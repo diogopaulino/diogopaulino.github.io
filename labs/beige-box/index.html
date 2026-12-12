@@ -138,13 +138,13 @@
             <div class="loading-card">
                 <p class="bios-kicker">AMBERTRON BIOS 4.94</p>
                 <h1>Beige Box</h1>
-                <p id="loadingText" class="bios-line">Detectando 486DX2-66…</p>
+                <p id="loadingText" role="status" class="bios-line">Detectando 486DX2-66…</p>
                 <div class="loading-bar"><i id="loadingFill"></i></div>
                 <p class="bios-foot">640K OK · CMOS checksum good</p>
             </div>
         </div>
 
-        <div id="errorOverlay" class="overlay" hidden>
+        <div id="errorOverlay" class="overlay" role="alert" hidden>
             <div class="overlay-card">
                 <p class="eyebrow eyebrow--danger"><i></i> WebGL indisponível</p>
                 <h2>O 486 não conseguiu<br>ligar o vídeo.</h2>
@@ -157,7 +157,7 @@
     </main>
 
     <script src="/labs/shared.js?v=16" defer></script>
-    <script type="module" src="src/main.js?v=6"></script>
+    <script type="module" src="src/main.js?v=7"></script>
 </body>
 
 </html>

@@ -54,6 +54,7 @@ function backMarkup() {
 export function cardElement(cardId, { faceDown = false, dealDelay = 0, flip = false } = {}) {
     const el = document.createElement('div');
     el.className = 'card';
+    el.setAttribute('role', 'img');
     el.style.setProperty('--deal-delay', `${dealDelay}ms`);
     el.style.setProperty('--deal-x', `${36 + Math.random() * 28}px`);
     el.style.setProperty('--deal-y', `${-48 - Math.random() * 36}px`);
@@ -63,9 +64,8 @@ export function cardElement(cardId, { faceDown = false, dealDelay = 0, flip = fa
     const valid = cardId && cardId !== '?' && cardId.length >= 2;
 
     if (valid) {
-        const { suit } = parseCard(cardId);
+        const { suit, rank } = parseCard(cardId);
         el.classList.add(SUIT_COLOR[suit] === 'red' ? 'is-red' : 'is-black');
-        const { rank } = parseCard(cardId);
         el.setAttribute(
             'aria-label',
             faceDown && !flip ? 'Carta fechada' : `${RANK_LABEL[rank]} de ${suitName(suit)}`
@@ -77,7 +77,7 @@ export function cardElement(cardId, { faceDown = false, dealDelay = 0, flip = fa
     // Flip: ambas as faces. Face-up: só frente. Face-down: só verso.
     let inner;
     if (flip && valid) {
-        el.classList.add('is-back', 'is-flipping', 'has-flip');
+        el.classList.add('has-flip');
         inner = `${frontMarkup(cardId)}${backMarkup()}`;
     } else if (faceDown || !valid) {
         el.classList.add('is-back');
@@ -87,15 +87,6 @@ export function cardElement(cardId, { faceDown = false, dealDelay = 0, flip = fa
     }
 
     el.innerHTML = `<div class="card-inner">${inner}</div>`;
-
-    if (flip && valid) {
-        requestAnimationFrame(() => {
-            requestAnimationFrame(() => {
-                el.classList.remove('is-back');
-            });
-        });
-        setTimeout(() => el.classList.remove('is-flipping'), 750);
-    }
 
     return el;
 }

@@ -43,6 +43,7 @@
  * canvas. Sem alvo de cor float (GPU antiga): o pós roda em 8 bits com a luz da
  * cena em meia escala e a exposição dobrada, para não estourar os claros.
  */
+import { displayRatio, scaleRatio, watchContext } from './display.js';
 import * as THREE from 'three';
 import { createSky } from './sky.js';
 import { createSunRig } from './rig.js';
@@ -324,7 +325,8 @@ export function createStage({
     }
 
     // ---------- tamanho ----------
-    let pixelRatio = Math.min(window.devicePixelRatio || 1, cfg.pixelRatio);
+    let pixelRatio = 1;
+    let maxPR = 0;
     let appliedRatio = 0;
     function resize() {
         const w = canvas.clientWidth || (canvas.isConnected ? 0 : window.innerWidth);
@@ -332,6 +334,11 @@ export function createStage({
         if (w < 2 || h < 2) {
             state.sizeOk = false;
             return false;
+        }
+        const limit = displayRatio(w, h, cfg.pixelRatio);
+        if (limit !== maxPR) {
+            pixelRatio = scaleRatio(pixelRatio, maxPR, limit);
+            maxPR = limit;
         }
         if (state.sizeOk && state.width === w && state.height === h && appliedRatio === pixelRatio) return true;
         appliedRatio = pixelRatio;
@@ -370,8 +377,8 @@ export function createStage({
             rig.sun.shadow.map = null;
         }
         stage.shadowRadius = Math.min(stage.shadowRadius, cfg.shadowRadius);
-        const limit = Math.min(window.devicePixelRatio || 1, cfg.pixelRatio);
-        pixelRatio = preserveResolution ? Math.min(pixelRatio, limit) : limit;
+        maxPR = displayRatio(state.width, state.height, cfg.pixelRatio);
+        pixelRatio = preserveResolution ? Math.min(pixelRatio, maxPR) : maxPR;
         resize();
         for (const fn of tierListeners) fn(tier);
     }
@@ -388,7 +395,6 @@ export function createStage({
         perf.acc = 0;
         perf.frames = 0;
         if (!adaptive) return;
-        const maxPR = Math.min(window.devicePixelRatio || 1, cfg.pixelRatio);
         const minPR = Math.min(0.6, maxPR);
         let next = pixelRatio;
         if (perf.fps < 42) next = Math.max(minPR, pixelRatio - 0.1);
@@ -410,14 +416,13 @@ export function createStage({
     const autoFocus = new THREE.Vector3();
     let ground = null;
     let disposed = false;
-    let contextLost = false;
 
     /**
      * Desenha um quadro. Devolve false (sem tocar na GPU) se o canvas está sem
      * tamanho, a aba está oculta ou o contexto foi perdido.
      */
     function render(dt = 1 / 60, elapsed = dt) {
-        if (disposed || contextLost || document.hidden) return false;
+        if (disposed || context.lost || document.hidden) return false;
         if (!state.sizeOk && !resize()) return false;
         state.t += dt;
         sky.update(state.t, dt);
@@ -450,7 +455,8 @@ export function createStage({
     function loop(now) {
         raf = requestAnimationFrame(loop);
         timer.update(now);
-        if (document.hidden) return;
+        // Sem imagem, também congela a simulação e o relógio da partida.
+        if (document.hidden || context.lost || (!state.sizeOk && !resize())) return;
         // A física limita o passo. O orçamento da GPU precisa do tempo real do quadro.
         const elapsed = timer.getDelta();
         const dt = Math.min(0.05, elapsed);
@@ -462,18 +468,16 @@ export function createStage({
         if (!document.hidden) timer.reset();
     };
     document.addEventListener('visibilitychange', onVisibility);
-    const onLost = (e) => {
-        e.preventDefault();
-        contextLost = true;
-    };
-    const onRestored = () => {
-        contextLost = false;
-        state.sizeOk = false;
-        sky.refresh();
-        resize();
-    };
-    canvas.addEventListener('webglcontextlost', onLost);
-    canvas.addEventListener('webglcontextrestored', onRestored);
+    const context = watchContext(canvas, {
+        onRestored() {
+            state.sizeOk = false;
+            sky.refresh();
+            resize();
+            timer.reset();
+            perf.acc = perf.frames = perf.slow = 0;
+            perf.warm = 1.5;
+        }
+    });
 
     const stage = {
         renderer,
@@ -551,8 +555,7 @@ export function createStage({
             window.removeEventListener('resize', resize);
             window.removeEventListener('orientationchange', resize);
             document.removeEventListener('visibilitychange', onVisibility);
-            canvas.removeEventListener('webglcontextlost', onLost);
-            canvas.removeEventListener('webglcontextrestored', onRestored);
+            context.dispose();
             pipeline.dispose();
             sky.dispose();
             rig.sun.shadow.map?.dispose();

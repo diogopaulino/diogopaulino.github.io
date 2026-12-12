@@ -16,6 +16,7 @@
  * dt do quadro limitado a 1/20 s (sem saltos de física após travadas).
  */
 
+import { displayRatio, scaleRatio, watchContext } from '../../shared/gfx/display.js';
 import * as THREE from 'three';
 import { createPipeline } from '../../shared/gfx/post.js';
 import { configureTextures } from '../../shared/gfx/textures.js';
@@ -159,20 +160,23 @@ class App {
             this.ui.showError('WebGL indisponível. Ative a aceleração de hardware ou tente outro navegador.');
             return;
         }
-        this.canvas.addEventListener('webglcontextlost', (e) => {
-            e.preventDefault();
-            this.state = 'error';
-            this.ui.showError('A placa de vídeo reiniciou a cena (memória ou economia de energia). Toque em tentar de novo.');
+        this.graphics = watchContext(this.canvas, {
+            onLost: () => { if (this.state === 'playing') this.setPaused(true); },
+            onRestored: () => {
+                this._last = 0;
+                this.world?.sky.refresh();
+                this.onResize();
+            }
         });
 
         const software = detectSoftwareGL(this.renderer);
         const tier = software ? 'low' : pickTier(this.settings.quality);
         this.quality = QUALITY[tier];
         const deviceCap = detectMobile() || coarsePointer() ? 1.5 : 2;
-        this.maxPixelRatio = Math.min(window.devicePixelRatio || 1, this.quality.pixelRatio, deviceCap);
+        this.ratioLimit = Math.min(this.quality.pixelRatio, deviceCap);
+        this.maxPixelRatio = displayRatio(innerWidth, innerHeight, this.ratioLimit);
         this.pixelRatio = this.maxPixelRatio;
-        this.renderer.setPixelRatio(this.pixelRatio);
-        this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+        this.renderer.setDrawingBufferSize(innerWidth, innerHeight, this.pixelRatio);
         this.renderer.shadowMap.enabled = this.quality.shadows;
         this.renderer.shadowMap.type = THREE.PCFShadowMap;
         this.renderer.info.autoReset = false;
@@ -468,7 +472,10 @@ class App {
             if (document.hidden) {
                 if (this.state === 'playing') this.setPaused(true);
                 this.audio.suspend();
-            } else if (!this.paused) this.audio.resume();
+            } else {
+                this._last = 0;
+                if (!this.paused) this.audio.resume();
+            }
         });
         window.addEventListener('blur', () => {
             if (this.state === 'playing' && this.rig.phase === 'walk') this.setPaused(true);
@@ -568,15 +575,17 @@ class App {
         const h = window.innerHeight;
         this.camera.aspect = w / h;
         this.camera.updateProjectionMatrix();
-        this.renderer.setPixelRatio(this.pixelRatio);
-        this.renderer.setSize(w, h, false);
+        const limit = displayRatio(w, h, this.ratioLimit);
+        this.pixelRatio = scaleRatio(this.pixelRatio, this.maxPixelRatio, limit);
+        this.maxPixelRatio = limit;
+        this.renderer.setDrawingBufferSize(w, h, this.pixelRatio);
         this.post?.setSize();
     };
 
     adaptResolution(fps) {
         if (this.settings.quality !== 'auto') return;
         let next = this.pixelRatio;
-        if (fps < 42) next = Math.max(0.6, next - 0.1);
+        if (fps < 42) next = Math.max(Math.min(0.6, this.maxPixelRatio), next - 0.1);
         else if (fps > 57) next = Math.min(this.maxPixelRatio, next + 0.05);
         if (Math.abs(next - this.pixelRatio) < 0.04) return;
         this.pixelRatio = next;
@@ -667,15 +676,15 @@ class App {
 
     loop = (now) => {
         requestAnimationFrame(this.loop);
-        if (document.hidden || this.state === 'error') {
+        if (document.hidden || this.graphics.lost || this.state === 'error') {
             this._last = now;
             return;
         }
-        const dt = Math.min(MAX_DT, Math.max(0, (now - (this._last || now)) / 1000));
+        const elapsed = Math.max(0, (now - (this._last || now)) / 1000);
         this._last = now;
         if (this.state === 'loading') return;
         try {
-            this.frame(dt);
+            this.frame(Math.min(MAX_DT, elapsed), elapsed);
         } catch (err) {
             // um quadro ruim não derruba o lab: registra uma vez e segue
             if (!this._frameErr) console.error(err);
@@ -684,7 +693,7 @@ class App {
     };
 
     /** Um passo de simulação + render. */
-    frame(dt) {
+    frame(dt, elapsed = dt) {
         if (this._pendingResize) {
             this._pendingResize = false;
             this.onResize();
@@ -761,7 +770,7 @@ class App {
         this.renderer.info.reset();
         this.post.render(this.scene, this.camera, dt);
 
-        this.fpsAccum += dt;
+        this.fpsAccum += elapsed;
         this.fpsFrames++;
         if (this.fpsAccum >= 0.5) {
             const fps = this.fpsFrames / this.fpsAccum;

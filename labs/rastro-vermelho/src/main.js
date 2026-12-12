@@ -31,6 +31,7 @@
  *   • A física da montaria (andaduras, potência, curva por aderência, colisão com deslize) está
  *     documentada em simulation.js › stepRiding.
  */
+import { displayRatio, scaleRatio, watchContext } from '../../shared/gfx/display.js';
 import * as THREE from 'three';
 import { createPipeline } from '../../shared/gfx/post.js';
 import { configureTextures } from '../../shared/gfx/textures.js';
@@ -65,8 +66,14 @@ class RastroVermelho {
         this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', alpha: false, stencil: false });
         this.software = detectSoftwareGL(this.renderer);
         this.profile = this.pickQuality();
-        this.maxPr = Math.min(devicePixelRatio || 1, this.profile.pr); this.pr = this.maxPr;
-        this.renderer.setPixelRatio(this.pr);
+        this.graphics = watchContext(canvas, {
+            onLost: () => { if (this.state === 'play') this.togglePause(); },
+            onRestored: () => {
+                this._last = performance.now();
+                this.world?.sky.refresh();
+                this.resize();
+            }
+        });
         this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap;
         this.renderer.info.autoReset = false;
         configureTextures(this.renderer);
@@ -119,12 +126,13 @@ class RastroVermelho {
         else { const run = () => { requestAnimationFrame(run); if (!document.hidden) tick(); }; requestAnimationFrame(run); }
         const resize = () => { this.resize(); this.placeCamera(true); };
         if (window.LabRuntime) LabRuntime.debounceResize(resize); else addEventListener('resize', resize);
-        canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); if (this.state === 'play') this.togglePause(); this.ui.pauseTitle.textContent = 'Reconectando o cenário…'; this.ui.resumeButton.disabled = true; });
-        canvas.addEventListener('webglcontextrestored', () => { this.ui.pauseTitle.textContent = 'A trilha está pronta.'; this.ui.resumeButton.disabled = false; });
     }
     resize() {
         const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
-        this.renderer.setPixelRatio(this.pr); this.renderer.setSize(w, h, false);
+        const limit = displayRatio(w, h, this.profile.pr);
+        this.pr = scaleRatio(this.pr, this.maxPr, limit);
+        this.maxPr = limit;
+        this.renderer.setDrawingBufferSize(w, h, this.pr);
         this.camera.aspect = w / Math.max(1, h);
         // retrato estreito: abre o campo de visão para cavalo e trilha caberem entre os painéis
         this.baseFov = this.camera.aspect < .8 ? 62 : 49;
@@ -155,7 +163,7 @@ class RastroVermelho {
         });
         addEventListener('keyup', event => { this.keys[event.code] = false; });
         addEventListener('blur', () => { this.clearInput(); if (this.state === 'play') this.togglePause(); });
-        document.addEventListener('visibilitychange', () => { if (document.hidden) { this.clearInput(); if (this.state === 'play') this.togglePause(); } });
+        document.addEventListener('visibilitychange', () => { if (document.hidden) { this.clearInput(); if (this.state === 'play') this.togglePause(); } else this._last = performance.now(); });
         addEventListener('pagehide', () => this.persist());
         canvas.addEventListener('contextmenu', e => e.preventDefault());
         const bindLook = el => {
@@ -282,7 +290,7 @@ class RastroVermelho {
         this.pad.previous = pressed;
     }
     frame() {
-        if (document.hidden) return;
+        if (document.hidden || this.graphics.lost) return;
         // um erro num quadro não pode derrubar o laço: registra uma vez e segue desenhando
         try { this.step(); } catch (error) { if (!this.frameError) console.error(error); this.frameError = true; }
     }

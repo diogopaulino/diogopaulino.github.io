@@ -35,7 +35,7 @@
     <link rel="stylesheet" href="/assets/fonts/fraunces/font.css">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <link rel="stylesheet" href="/labs/shared.css?v=15">
-    <link rel="stylesheet" href="style.css?v=3">
+    <link rel="stylesheet" href="style.css?v=4">
 
     <script type="importmap">
     {
@@ -171,7 +171,7 @@
             </div>
         </div>
 
-        <div id="loadingOverlay" class="overlay loading-overlay">
+        <div id="loadingOverlay" class="overlay loading-overlay" role="status">
             <div class="overlay-card compact-card">
                 <p class="eyebrow"><i></i> three.js · Porto de Santos · 1908</p>
                 <h2>Montando o<br>estuário.</h2>
@@ -182,31 +182,33 @@
 
         <div id="intro" class="overlay" hidden>
             <div class="overlay-card intro-card">
-                <p class="eyebrow"><i></i> Reconstrução cinematográfica</p>
-                <h2>Santos, 1908</h2>
-                <p class="lede">Um filme 3D de três minutos no navegador: a câmera acompanha o
-                    <strong>Kasato Maru</strong> entrando no Porto de Santos em 18 de junho de 1908,
-                    com 781 imigrantes japoneses, no auge da era do café.</p>
-                <ul class="feature-list">
-                    <li>Dossiê histórico com fontes e nível de confiança (<a href="research.md">research.md</a>)</li>
-                    <li>Mar → estuário → porto vivo → atracação → Valongo → ascensão</li>
-                    <li>Navio com inércia real: 7 nós no canal, freada de ~5 minutos até parar no armazém 14 — o filme corta o tempo entre os planos, como um documentário</li>
-                    <li>Céu físico de inverno, mar com ondas e esteira, navio modelado baliza a baliza, cais, cidade, trem e gente com esqueleto</li>
-                </ul>
-                <div class="settings-row">
-                    <label class="field">
-                        <span>Qualidade</span>
-                        <select id="qualitySelect">
-                            <option value="auto">Automática</option>
-                            <option value="low">Leve</option>
-                            <option value="medium">Equilibrada</option>
-                            <option value="high">Cinemática</option>
-                        </select>
-                    </label>
-                    <label class="field">
-                        <span>Volume <b id="volumeValue">70</b></span>
-                        <input id="volumeSlider" type="range" min="0" max="100" step="1" value="70">
-                    </label>
+                <div class="intro-content">
+                    <p class="eyebrow"><i></i> Reconstrução cinematográfica</p>
+                    <h2>Santos, 1908</h2>
+                    <p class="lede">Um filme 3D de três minutos no navegador: a câmera acompanha o
+                        <strong>Kasato Maru</strong> entrando no Porto de Santos em 18 de junho de 1908,
+                        com 781 imigrantes japoneses, no auge da era do café.</p>
+                    <ul class="feature-list">
+                        <li>Dossiê histórico com fontes e nível de confiança (<a href="research.md">research.md</a>)</li>
+                        <li>Mar → estuário → porto vivo → atracação → Valongo → ascensão</li>
+                        <li>Navio com inércia real: 7 nós no canal, freada de ~5 minutos até parar no armazém 14 — o filme corta o tempo entre os planos, como um documentário</li>
+                        <li>Céu físico de inverno, mar com ondas e esteira, navio modelado baliza a baliza, cais, cidade, trem e gente com esqueleto</li>
+                    </ul>
+                    <div class="settings-row">
+                        <label class="field">
+                            <span>Qualidade</span>
+                            <select id="qualitySelect">
+                                <option value="auto">Automática</option>
+                                <option value="low">Leve</option>
+                                <option value="medium">Equilibrada</option>
+                                <option value="high">Cinemática</option>
+                            </select>
+                        </label>
+                        <label class="field">
+                            <span>Volume <b id="volumeValue">70</b></span>
+                            <input id="volumeSlider" type="range" min="0" max="100" step="1" value="70">
+                        </label>
+                    </div>
                 </div>
                 <footer class="card-actions">
                     <button id="startButton" class="primary-button" type="button">
@@ -217,7 +219,7 @@
             </div>
         </div>
 
-        <div id="errorOverlay" class="overlay" hidden>
+        <div id="errorOverlay" class="overlay" role="alert" hidden>
             <div class="overlay-card compact-card">
                 <p class="eyebrow eyebrow--danger"><i></i> WebGL indisponível</p>
                 <h2>O porto não abriu.</h2>
@@ -235,7 +237,7 @@
 
     <script src="/labs/shared.js?v=16" defer></script>
     <script type="module" src="../shared/gfx/check-webgl.js"></script>
-    <script type="module" src="src/main.js?v=3"></script>
+    <script type="module" src="src/main.js?v=4"></script>
 </body>
 
 </html>

@@ -1,3 +1,4 @@
+import { displayRatio, graphicsNotice } from '../../shared/gfx/display.js';
 import { detectSoftwareGL } from '../../shared/gfx/capabilities.js';
 import { initGamepad } from './gamepad.js?v=1';
 var __defProp = Object.defineProperty;
@@ -1134,6 +1135,15 @@ var init_ProductScene = __esm({
         const diag = window;
         diag.__backend = backend?.isWebGPUBackend ? "webgpu" : "webgl2";
         diag.__scene = this;
+        // O WebGPURenderer encerra o dispositivo mesmo no backend WebGL.
+        const onDeviceLost = this.renderer.onDeviceLost.bind(this.renderer);
+        this.renderer.onDeviceLost = (info) => {
+          if (this.disposed || this.deviceLost) return;
+          this.deviceLost = true;
+          this.stop();
+          onDeviceLost(info);
+          graphicsNotice(false);
+        };
         this.canvas = this.renderer.domElement;
         this.canvas.className = "stage__canvas";
         this.canvas.setAttribute("aria-hidden", "true");
@@ -1296,13 +1306,10 @@ var init_ProductScene = __esm({
         this.width = window.innerWidth;
         this.height = window.innerHeight;
         this.framing = FRAMING[this.breakpoint()];
-        const raw = window.devicePixelRatio || 1;
         const cap = this.breakpoint() === "mobile" ? 1.75 : 2;
         const budget = this.breakpoint() === "mobile" ? 25e5 : 5e6;
-        const byArea = Math.sqrt(budget / (this.width * this.height));
-        const dpr = Math.max(1, Math.min(raw, cap, byArea));
-        this.renderer.setPixelRatio(dpr);
-        this.renderer.setSize(this.width, this.height, false);
+        const dpr = displayRatio(this.width, this.height, cap, budget);
+        this.renderer.setDrawingBufferSize(this.width, this.height, dpr);
         this.background?.setAspect(this.width, this.height);
         this.frameCamera();
       }
@@ -1353,7 +1360,7 @@ var init_ProductScene = __esm({
         this.frameCamera();
       }
       start() {
-        if (this.running || this.disposed || document.hidden) return;
+        if (this.running || this.disposed || this.deviceLost || document.hidden) return;
         this.running = true;
         this.lastTime = performance.now();
         this.renderer.setAnimationLoop(this.tick);

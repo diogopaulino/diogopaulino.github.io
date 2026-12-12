@@ -182,7 +182,7 @@
             <div class="loading-card">
                 <span class="ring-loader" aria-hidden="true"></span>
                 <h1>A Menina da Lanterna</h1>
-                <p id="loadingText">Acendendo o pavio…</p>
+                <p id="loadingText" role="status">Acendendo o pavio…</p>
                 <div class="loading-bar"><i id="loadingFill"></i></div>
                 <button id="reloadButton" class="ghost-button" type="button" hidden>Recarregar a página</button>
             </div>
@@ -308,7 +308,7 @@
             </div>
         </div>
 
-        <div id="errorOverlay" class="overlay" hidden>
+        <div id="errorOverlay" class="overlay" role="alert" hidden>
             <div class="overlay-card compact-card">
                 <p class="eyebrow eyebrow--danger"><i></i> WebGL indisponível</p>
                 <h2>A lanterna não<br>pôde acender.</h2>
@@ -322,7 +322,7 @@
 
     <script src="/labs/shared.js?v=16" defer></script>
     <script type="module" src="../shared/gfx/check-webgl.js"></script>
-    <script type="module" src="src/main.js?v=22"></script>
+    <script type="module" src="src/main.js?v=23"></script>
 </body>
 
 </html>

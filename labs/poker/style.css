@@ -623,8 +623,20 @@ body {
     3px 2px 0 rgba(30, 22, 14, 0.25);
 }
 
-.card.is-flipping .card-inner {
-  transition: transform 0.7s var(--ease-spring);
+/* As cartas já estão na mesa. No showdown, só viram, sem repetir a distribuição. */
+.card.has-flip {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .card.has-flip .card-inner {
+    animation: revealCard 0.7s var(--ease-spring) var(--deal-delay) backwards;
+  }
+}
+
+@keyframes revealCard {
+  from { transform: rotateY(180deg) rotateZ(var(--tilt)); }
+  to { transform: rotateY(0deg) rotateZ(var(--tilt)); }
 }
 
 .card:nth-child(1) { --tilt: -2.5deg; }
@@ -785,13 +797,6 @@ body {
   transform: rotateY(180deg) translateZ(1px);
 }
 
-.card.has-flip.is-back .card-inner {
-  transform: rotateY(180deg) rotateZ(var(--tilt));
-}
-
-.card.has-flip:not(.is-back) .card-inner {
-  transform: rotateY(0deg) rotateZ(var(--tilt));
-}
 
 .card-back i {
   position: absolute;
@@ -1964,4 +1969,26 @@ body {
   .opponents[data-count="3"] .seat:first-child,
   .opponents[data-count="3"] .seat:last-child { margin-top: 0; }
   .opponents .hand-name, .opponents .seat-act { font-size: 0.56rem; margin: 0; }
+}
+
+/* Mesa e ações ao lado das regras para caberem juntas no celular deitado. */
+@media (min-width: 580px) and (max-height: 520px) and (orientation: landscape) {
+  #intro .overlay-card {
+    width: min(46rem, 100%);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "tag settings" "title settings" "lead actions" "rules actions" "rules note";
+    gap: 0.4rem 1.3rem;
+    align-items: center;
+    padding: 1rem;
+  }
+  #intro .intro-fan { display: none; }
+  #intro .eyebrow { grid-area: tag; margin: 0; }
+  #intro h1 { grid-area: title; font-size: 2.3rem; margin: 0; }
+  #intro .lede { grid-area: lead; font-size: 0.85rem; margin: 0; }
+  #intro .howto { grid-area: rules; margin: 0; font-size: 0.8rem; }
+  #intro .intro-fields { grid-area: settings; }
+  #intro .intro-diff { margin: 0; min-width: 0; }
+  #intro .intro-actions { grid-area: actions; flex-direction: column; }
+  #intro .intro-note { grid-area: note; margin: 0; }
 }

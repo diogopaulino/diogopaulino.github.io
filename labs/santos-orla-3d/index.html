@@ -200,7 +200,7 @@
             <div class="loading-card">
                 <span class="loading-mark" aria-hidden="true">◈</span>
                 <h1>Santos Orla 3D</h1>
-                <p id="loadingText">Mapeando a enseada…</p>
+                <p id="loadingText" role="status">Mapeando a enseada…</p>
                 <div class="loading-bar"><i id="loadingFill"></i></div>
             </div>
         </div>
@@ -289,7 +289,7 @@
             </div>
         </div>
 
-        <div id="errorOverlay" class="overlay" hidden>
+        <div id="errorOverlay" class="overlay" role="alert" hidden>
             <div class="overlay-card compact-card">
                 <p class="eyebrow eyebrow--danger"><i></i> Algo travou</p>
                 <h2>Não deu para abrir<br>a orla neste aparelho.</h2>
@@ -306,7 +306,7 @@
     </main>
 
     <script src="/labs/shared.js?v=16" defer></script>
-    <script type="module" src="src/main.js?v=5"></script>
+    <script type="module" src="src/main.js?v=6"></script>
 </body>
 
 </html>

@@ -9,6 +9,7 @@
  * 10 % (piso de 62 % do teto do tier), acima de 58 devolve 5 % até o teto.
  */
 
+import { displayRatio, scaleRatio, watchContext } from '../../shared/gfx/display.js';
 import * as THREE from 'three';
 import { createPipeline } from '../../shared/gfx/post.js';
 import { configureTextures } from '../../shared/gfx/textures.js';
@@ -137,6 +138,7 @@ class Game {
         else window.addEventListener('resize', () => this.resize());
         document.addEventListener('visibilitychange', () => {
             if (document.hidden && this.state === 'play') this.pause();
+            if (!document.hidden) this._last = performance.now();
         });
     }
 
@@ -157,9 +159,14 @@ class Game {
 
         this.software = softwareGL(this.renderer);
         this.quality = this.qualityPreset();
-        this.maxPr = Math.min(window.devicePixelRatio || 1, this.quality.pr);
-        this.pr = this.maxPr;
-        this.renderer.setPixelRatio(this.pr);
+        this.graphics = watchContext(this.canvas, {
+            onLost: () => { if (this.state === 'play') this.pause(); },
+            onRestored: () => {
+                this._last = performance.now();
+                this.world?.sky.refresh();
+                this.resize();
+            }
+        });
         this.renderer.shadowMap.enabled = !!this.quality.shadows;
         this.renderer.shadowMap.type = THREE.PCFShadowMap;
         this.renderer.info.autoReset = false;
@@ -288,7 +295,9 @@ class Game {
 
     loop = () => {
         const tick = () => {
-            const dt = Math.min(0.033, this.delta());
+            if (this.graphics.lost) return;
+            const elapsed = this.delta();
+            const dt = Math.min(0.033, elapsed);
             if (this.state === 'play') {
                 this.update(dt);
             } else if (this.world) {
@@ -303,7 +312,7 @@ class Game {
                 this.effects.update(slow);
             }
             this.render(dt);
-            this.measure(dt);
+            this.measure(elapsed);
         };
         if (window.LabRuntime) {
             this._raf = LabRuntime.createLoop(() => tick());
@@ -470,7 +479,7 @@ class Game {
         this.fps = this._frames / this._acc;
         this._acc = 0;
         this._frames = 0;
-        if (this.state !== 'play' || this.software) return;
+        if (this.state !== 'play' || this.software || this.settings.quality !== 'auto') return;
         let next = this.pr;
         if (this.fps < 50) next = Math.max(this.maxPr * 0.62, this.pr * 0.9);
         else if (this.fps > 58) next = Math.min(this.maxPr, this.pr * 1.05);
@@ -516,8 +525,10 @@ class Game {
     resize() {
         const w = this.canvas.clientWidth || innerWidth;
         const h = this.canvas.clientHeight || innerHeight;
-        this.renderer.setPixelRatio(this.pr);
-        this.renderer.setSize(w, h, false);
+        const limit = displayRatio(w, h, this.quality.pr);
+        this.pr = scaleRatio(this.pr, this.maxPr, limit);
+        this.maxPr = limit;
+        this.renderer.setDrawingBufferSize(w, h, this.pr);
         this.camera.aspect = w / Math.max(1, h);
         // retrato estreito: abre o campo de visão para o Nico não sumir atrás do HUD
         this.camera.fov = this.camera.aspect < 0.8 ? 68 : 56;

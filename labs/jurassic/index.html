@@ -31,7 +31,7 @@
     <link rel="stylesheet" href="/assets/fonts/cormorant-garamond/font.css">
     <link rel="stylesheet" href="/assets/fonts/barlow/font.css">
     <link rel="stylesheet" href="/labs/shared.css?v=15">
-    <link rel="stylesheet" href="style.css?v=6">
+    <link rel="stylesheet" href="style.css?v=7">
 
     <script type="importmap">
     {
@@ -170,7 +170,7 @@
             <div class="loading-card">
                 <span class="amber-loader" aria-hidden="true"></span>
                 <h1>Jurassic</h1>
-                <p id="loadingText">Acendendo os geradores…</p>
+                <p id="loadingText" role="status">Acendendo os geradores…</p>
                 <div class="loading-bar"><i id="loadingFill"></i></div>
                 <div id="loadingStuck" class="loading-stuck" hidden>
                     <p>Está demorando mais que o normal. Conexão lenta ou aparelho sem aceleração gráfica?</p>
@@ -293,7 +293,7 @@
             </div>
         </div>
 
-        <div id="errorOverlay" class="overlay" hidden>
+        <div id="errorOverlay" class="overlay" role="alert" hidden>
             <div class="overlay-card compact-card">
                 <p class="eyebrow eyebrow--danger"><i></i> WebGL indisponível</p>
                 <h2>Os geradores<br>não ligaram.</h2>
@@ -310,7 +310,7 @@
 
     <script src="/labs/shared.js?v=16" defer></script>
     <script type="module" src="../shared/gfx/check-webgl.js"></script>
-    <script type="module" src="src/main.js?v=23"></script>
+    <script type="module" src="src/main.js?v=24"></script>
 </body>
 
 </html>

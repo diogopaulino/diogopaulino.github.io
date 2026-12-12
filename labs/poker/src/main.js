@@ -22,7 +22,7 @@ import {
 } from './engine.js?v=5';
 import { aiThinkDelay, chooseAction } from './ai.js?v=5';
 import { HAND_PLAIN, HAND_RANK_CHART, LESSONS, liveTip } from './coach.js?v=5';
-import { renderCards, revealCards } from './cards.js?v=5';
+import { renderCards, revealCards } from './cards.js?v=6';
 import { flyChips, renderChipStack } from './chips.js?v=4';
 import { isMuted, setMuted, sfxChip, sfxClick, sfxDeal, sfxFold, sfxWin } from './audio.js';
 

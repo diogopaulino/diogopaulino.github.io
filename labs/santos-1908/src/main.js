@@ -6,6 +6,7 @@
  * Tempo: `filmT` (0–180 s) é a única fonte de verdade — todo movimento é função de t,
  * então seek/replay reproduzem o mesmo quadro.
  */
+import { displayRatio, scaleRatio, watchContext } from '../../shared/gfx/display.js';
 import * as THREE from 'three';
 import { pickTier, detectSoftwareGL } from '../../shared/gfx/core.js';
 import { configureTextures } from '../../shared/gfx/textures.js';
@@ -108,6 +109,7 @@ class Santos1908 {
         }
         // Aba oculta ou janela sem foco: pausa o filme e cala o som (retoma no botão).
         document.addEventListener('visibilitychange', () => {
+            this.last = 0;
             if (document.hidden) {
                 if (this.state === 'playing') this.togglePause();
                 this.audio?.setEnabled(false);
@@ -178,14 +180,22 @@ class Santos1908 {
             this.fail(new Error('WebGL indisponível neste aparelho.'));
             return;
         }
+        this.graphics = watchContext(this.canvas, {
+            onLost: () => { if (this.state === 'playing') this.togglePause(); },
+            onRestored: () => {
+                this.last = 0;
+                this.sky?.refresh();
+                this.resize();
+            }
+        });
         try {
             const renderer = this.renderer;
             const software = detectSoftwareGL(renderer);
             this.tier = software ? 'low' : pickTier(this.settings.quality);
             this.quality = QUALITY[this.tier];
-            this.pixelRatio = Math.min(window.devicePixelRatio || 1, this.quality.pr);
-            renderer.setPixelRatio(this.pixelRatio);
-            renderer.setSize(window.innerWidth, window.innerHeight, false);
+            this.maxPixelRatio = displayRatio(innerWidth, innerHeight, this.quality.pr);
+            this.pixelRatio = this.maxPixelRatio;
+            renderer.setDrawingBufferSize(innerWidth, innerHeight, this.pixelRatio);
             renderer.shadowMap.enabled = this.quality.shadows;
             renderer.shadowMap.type = THREE.PCFShadowMap;
             renderer.info.autoReset = false;
@@ -385,7 +395,10 @@ class Santos1908 {
         const h = window.innerHeight;
         this.camera.aspect = w / h;
         this.camera.updateProjectionMatrix();
-        this.renderer.setSize(w, h, false);
+        const limit = displayRatio(w, h, this.quality.pr);
+        this.pixelRatio = scaleRatio(this.pixelRatio, this.maxPixelRatio, limit);
+        this.maxPixelRatio = limit;
+        this.renderer.setDrawingBufferSize(w, h, this.pixelRatio);
         this.post?.setSize();
     }
 
@@ -393,11 +406,10 @@ class Santos1908 {
     adapt(fps) {
         if (this.settings.quality !== 'auto') return;
         let next = this.pixelRatio;
-        if (fps < 42) next = Math.max(0.7, next - 0.1);
-        else if (fps > 57) next = Math.min(Math.min(window.devicePixelRatio || 1, this.quality.pr), next + 0.05);
+        if (fps < 42) next = Math.max(Math.min(0.7, this.maxPixelRatio), next - 0.1);
+        else if (fps > 57) next = Math.min(this.maxPixelRatio, next + 0.05);
         if (Math.abs(next - this.pixelRatio) < 0.04) return;
         this.pixelRatio = next;
-        this.renderer.setPixelRatio(next);
         this.resize();
     }
 
@@ -432,11 +444,12 @@ class Santos1908 {
 
     loop = (now) => {
         requestAnimationFrame(this.loop);
-        if (document.hidden) {
+        if (document.hidden || this.graphics.lost) {
             this.last = now;
             return;
         }
-        const dt = Math.min(0.05, (now - (this.last || now)) / 1000);
+        const elapsed = Math.max(0, (now - (this.last || now)) / 1000);
+        const dt = Math.min(0.05, elapsed);
         this.last = now;
         let t = 0;
         let ch = CHAPTERS[0];
@@ -487,7 +500,7 @@ class Santos1908 {
             const v = t.toFixed(1);
             if (scrub.value !== v) scrub.value = v;
         }
-        this.fpsAcc += dt;
+        this.fpsAcc += elapsed;
         this.fpsN++;
         if (this.fpsAcc >= 1) {
             this.fps = Math.round(this.fpsN / this.fpsAcc);

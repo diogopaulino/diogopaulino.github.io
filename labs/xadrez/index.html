@@ -148,7 +148,7 @@
             <div class="overlay-card compact-card">
                 <p class="eyebrow"><i></i> Xadrez</p>
                 <h2>Preparando<br>a mesa.</h2>
-                <p class="lede" id="loadingText">Carregando o tabuleiro e as peças.</p>
+                <p class="lede" id="loadingText" role="status">Carregando o tabuleiro e as peças.</p>
                 <div class="load-bar" aria-hidden="true"><i id="loadingFill"></i></div>
             </div>
         </div>
@@ -249,7 +249,7 @@
             </div>
         </div>
 
-        <div id="errorOverlay" class="overlay" hidden>
+        <div id="errorOverlay" class="overlay" role="alert" hidden>
             <div class="overlay-card compact-card">
                 <p class="eyebrow eyebrow--danger"><i></i> WebGL indisponível</p>
                 <h2>O atelier não abriu.</h2>
@@ -268,7 +268,7 @@
     <script src="https://cdn.babylonjs.com/v9.25.0/babylon.js"></script>
     
     <script src="/labs/shared.js?v=16" defer></script>
-    <script type="module" src="src/main.js?v=6"></script>
+    <script type="module" src="src/main.js?v=7"></script>
 </body>
 
 </html>

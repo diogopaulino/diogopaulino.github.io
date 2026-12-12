@@ -205,6 +205,7 @@ class Game {
         this.hud.setVolumeLabel(this.settings.volume);
         this.hud.setMuted(this.settings.muted);
         // aba oculta ou janela sem foco: pausa o turno (o palco já para de desenhar)
+        this.canvas.addEventListener('webglcontextlost', () => this.pause());
         document.addEventListener('visibilitychange', () => { if (document.hidden) this.pause(); });
         window.addEventListener('blur', () => this.pause());
         this.hud.setLoading(1, 'O portão está aberto.');

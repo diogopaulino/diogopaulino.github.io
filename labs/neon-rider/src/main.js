@@ -17,6 +17,7 @@
  *     Fita também recarrega 25 % do nitro; "por um triz" recarrega 8 %.
  */
 
+import { displayRatio, watchContext } from '../../shared/gfx/display.js';
 import * as THREE from 'three';
 import { configureCinematicRenderer, applyCinematicEnvironment } from '../../shared/cinematic.js?v=2';
 
@@ -164,10 +165,14 @@ class Game {
             return;
         }
 
-        // pixelRatio ≤ 2 sempre; o preset de qualidade baixa mais (celular = 1)
-        const pr = Math.min(window.devicePixelRatio || 1, this.quality.pixelRatio, 2);
-        this.renderer.setPixelRatio(pr);
-        this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+        this.graphics = watchContext(this.canvas, {
+            onLost: () => this.pause(),
+            onRestored: () => {
+                this.lastFrame = performance.now();
+                this.resize();
+            }
+        });
+        this.renderer.setDrawingBufferSize(innerWidth, innerHeight, displayRatio(innerWidth, innerHeight, this.quality.pixelRatio));
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
         this.renderer.toneMappingExposure = 1.12;
         this.renderer.shadowMap.enabled = this.quality.shadows;
@@ -675,6 +680,7 @@ class Game {
     }
 
     frame(now) {
+        if (this.graphics.lost) return;
         const dt = clamp((now - this.lastFrame) / 1000, 0, MAX_FRAME);
         this.lastFrame = now;
 
@@ -955,7 +961,10 @@ class Game {
         const h = window.innerHeight;
         this.camera.aspect = w / h;
         this.camera.updateProjectionMatrix();
-        this.renderer.setSize(w, h, false);
+        const pr = displayRatio(w, h, this.quality.pixelRatio);
+        const changed = this.renderer.getPixelRatio() !== pr;
+        this.renderer.setDrawingBufferSize(w, h, pr);
+        if (changed) this.composer?.setPixelRatio(pr);
         this.composer?.setSize(w, h);
     }
 }

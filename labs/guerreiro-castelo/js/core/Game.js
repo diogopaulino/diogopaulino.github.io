@@ -137,6 +137,7 @@ export class Game {
             if (this.running && !this.paused && !this.loading && !this._failing) this.pauseMenu.toggle(true);
         };
         window.addEventListener('blur', this._onBlur);
+        this.canvas.addEventListener('webglcontextlost', this._onBlur);
 
         // Atores principais
         this.player = new Player(this.collision);

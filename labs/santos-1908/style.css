@@ -339,6 +339,24 @@ button {
     box-shadow: 0 24px 80px oklch(0% 0 0 / 0.45);
 }
 
+.intro-card {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.intro-content {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 3px;
+}
+
+.intro-card .card-actions {
+    flex-shrink: 0;
+    margin-top: 0.75rem;
+}
+
 .compact-card {
     text-align: center;
     max-width: 22rem;
@@ -581,6 +599,25 @@ body[data-state='ready'] .hud {
 
     .intro-card .lede {
         font-size: 0.85rem;
+    }
+
+    .intro-card .eyebrow {
+        display: none;
+    }
+
+    .intro-card h2 {
+        font-size: 1.65rem;
+        margin-bottom: 0.4rem;
+    }
+
+    .intro-card .settings-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        margin-top: 0.65rem;
+    }
+
+    .intro-card .card-actions {
+        padding: 0;
+        border: 0;
     }
 }
 

@@ -155,7 +155,7 @@
             <div class="loading-card">
                 <span class="star-loader" aria-hidden="true">🫐</span>
                 <h1>Nina</h1>
-                <p id="loadingText">Acordando os filhotes…</p>
+                <p id="loadingText" role="status">Acordando os filhotes…</p>
                 <div class="loading-bar"><i id="loadingFill"></i></div>
             </div>
         </div>
@@ -247,7 +247,7 @@
             </div>
         </div>
 
-        <div id="errorOverlay" class="overlay" hidden>
+        <div id="errorOverlay" class="overlay" role="alert" hidden>
             <div class="overlay-card compact-card">
                 <p class="eyebrow eyebrow--danger"><i></i> WebGL indisponível</p>
                 <h2>O vale não<br>pôde abrir.</h2>
@@ -261,7 +261,7 @@
 
     <script src="/labs/shared.js?v=16" defer></script>
     <script type="module" src="../shared/gfx/check-webgl.js"></script>
-    <script type="module" src="src/main.js?v=23"></script>
+    <script type="module" src="src/main.js?v=24"></script>
 </body>
 
 </html>

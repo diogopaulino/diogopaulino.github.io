@@ -1,3 +1,4 @@
+import { displayRatio, scaleRatio, watchContext } from '../../shared/gfx/display.js';
 import { detectSoftwareGL } from '../../shared/gfx/capabilities.js';
 /**
  * Xadrez — atelier 3D em Babylon.js.
@@ -299,7 +300,21 @@ class Atelier {
         }
 
         this.quality = pickQuality(this.settings.quality);
-        this.engine.setHardwareScalingLevel(1 / Math.min(devicePixelRatio || 1, this.quality.pr));
+        this.updateScale(true);
+        this.graphics = watchContext(this.canvas, {
+            onLost: () => {
+                this.cancelDrag();
+                this.pointerIds?.clear();
+            },
+            onRestored: () => {
+                this.resumeClock();
+                this.renderDirty = true;
+            }
+        });
+        this.engine.onContextRestoredObservable.add(() => {
+            this.lights?.shadowGen.getShadowMap().resetRefreshCounter();
+            this.renderDirty = true;
+        });
 
         // Câmera orbital elegante. Radius maior + FOV mais fechado do que o
         // padrão do Babylon (0.8) achatam a perspectiva: sem isso, a casa mais
@@ -366,7 +381,7 @@ class Atelier {
         document.body.dataset.state = 'intro';
 
         this._renderLoop = () => {
-            if (document.hidden) return;
+            if (document.hidden || this.graphics.lost) return;
             const now = performance.now();
             // Teto de 60 fps mesmo em monitores 120/144 Hz. Cena parada não
             // redesenha: só o pulso do xeque (20 fps). Depois de cada mudança a
@@ -410,6 +425,9 @@ class Atelier {
     // Travar o FOV horizontal garante a largura do tabuleiro em qualquer tela.
     fitCameraFov() {
         if (!this.camera || !this.engine) return;
+        // Redimensionar apaga o buffer até no menu, onde o laço dorme.
+        this.renderDirty = true;
+        this.updateScale();
         const aspect = this.engine.getRenderWidth() / this.engine.getRenderHeight();
         const portrait = aspect < 1;
         this.camera.fovMode = portrait
@@ -1160,8 +1178,7 @@ class Atelier {
         }
         applyShadowQuality(window.BABYLON, this.lights, this.quality);
         this.world.reflection.setEnabled(this.quality.reflections);
-        this.renderScale = Math.min(devicePixelRatio || 1, this.quality.pr);
-        this.engine.setHardwareScalingLevel(1 / this.renderScale);
+        this.updateScale(true);
         this.scene.shadowsEnabled = this.quality.shadows;
         this.lights.shadowGen.mapSize = this.quality.shadowMap;
         // Trocar filtro ou tamanho recria o mapa: a sombra volta a ser desenhada
@@ -1173,6 +1190,14 @@ class Atelier {
         this.adaptiveFrames = this.adaptiveTime = 0;
         document.getElementById('qualityLabel').textContent = this.settings.quality === 'auto' ? 'Automática' : { low: 'Leve', medium: 'Equilibrada', high: 'Alta' }[this.quality.id];
         this.renderDirty = true;
+    }
+
+    updateScale(reset = false) {
+        const limit = displayRatio(this.canvas.clientWidth, this.canvas.clientHeight, this.quality.pr);
+        if (!reset && limit === this.maxScale) return;
+        this.renderScale = reset ? limit : scaleRatio(this.renderScale, this.maxScale, limit);
+        this.maxScale = limit;
+        this.engine.setHardwareScalingLevel(1 / this.renderScale);
     }
 
     adaptQuality(ms, moving, elapsed) {
@@ -1491,7 +1516,7 @@ class Atelier {
         const c = this.clock;
         if (!c) return;
         const t = performance.now();
-        const running = c.started && !this.flagged && document.body.dataset.state === 'play' && !document.hidden && !this.game.status().over;
+        const running = c.started && !this.flagged && document.body.dataset.state === 'play' && !document.hidden && !this.graphics?.lost && !this.game.status().over;
         if (running) {
             const side = this.game.side;
             c[side] = Math.max(0, c[side] - (t - c.last));

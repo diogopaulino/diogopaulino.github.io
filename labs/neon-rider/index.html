@@ -202,7 +202,7 @@
             <div class="loading-card">
                 <span class="loading-mark" aria-hidden="true">▣</span>
                 <h1>NEON RIDER</h1>
-                <p id="loadingText">Ligando o tubo…</p>
+                <p id="loadingText" role="status">Ligando o tubo…</p>
                 <div class="loading-bar"><i id="loadingFill"></i></div>
             </div>
         </div>
@@ -324,7 +324,7 @@
                 </div>
             </div>
         </div>
-        <div id="errorOverlay" class="overlay" hidden>
+        <div id="errorOverlay" class="overlay" role="alert" hidden>
             <div class="overlay-card compact-card">
                 <p class="eyebrow eyebrow--danger"><i></i> Falha ao ligar</p>
                 <h2>O tubo não<br>acendeu.</h2>
@@ -337,7 +337,7 @@
     </main>
 
     <script src="/labs/shared.js?v=16" defer></script>
-    <script type="module" src="src/main.js?v=17"></script>
+    <script type="module" src="src/main.js?v=18"></script>
 </body>
 
 </html>

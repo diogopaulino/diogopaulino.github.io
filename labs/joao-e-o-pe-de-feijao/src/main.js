@@ -218,6 +218,7 @@ class Game {
         });
         this.skipEl?.addEventListener('click', () => this._skip());
         // aba oculta ou janela sem foco: o palco para de desenhar, o conto pausa e nenhuma tecla fica presa
+        this.canvas.addEventListener('webglcontextlost', () => this.pause());
         document.addEventListener('visibilitychange', () => {
             if (!document.hidden) return;
             this.input.release();

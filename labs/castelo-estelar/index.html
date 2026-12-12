@@ -155,7 +155,7 @@
             <div class="overlay-card compact-card">
                 <p class="eyebrow"><i></i> three.js · PBR · noite</p>
                 <h2>Acendendo<br>as torres.</h2>
-                <p class="lede" id="loadText">A lua sobe sobre o lago. Um instante.</p>
+                <p class="lede" id="loadText" role="status">A lua sobe sobre o lago. Um instante.</p>
                 <div class="load-track" role="progressbar" aria-label="Carregando" aria-valuemin="0" aria-valuemax="100" aria-valuenow="4"><i id="loadBar"></i></div>
                 <div id="loadRetry" class="card-actions retry-row" hidden>
                     <button id="retryLoad" class="ghost-button" type="button">Tentar de novo</button>
@@ -229,7 +229,7 @@
             </div>
         </div>
 
-        <div id="errorOverlay" class="overlay" hidden>
+        <div id="errorOverlay" class="overlay" role="alert" hidden>
             <div class="overlay-card compact-card">
                 <p class="eyebrow eyebrow--danger"><i></i> WebGL indisponível</p>
                 <h2>O céu não abriu.</h2>
@@ -243,7 +243,7 @@
 
     <script src="/labs/shared.js?v=16" defer></script>
     <script type="module" src="../shared/gfx/check-webgl.js"></script>
-    <script type="module" src="src/main.js?v=8"></script>
+    <script type="module" src="src/main.js?v=9"></script>
 </body>
 
 </html>

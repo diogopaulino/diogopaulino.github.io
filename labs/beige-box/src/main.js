@@ -1,3 +1,4 @@
+import { displayRatio, watchContext } from '../../shared/gfx/display.js';
 import { detectSoftwareGL } from '../../shared/gfx/capabilities.js';
 /**
  * Beige Box — diorama 3D retrô.
@@ -33,9 +34,9 @@ function detectQuality() {
         return { pixelRatio: 1, shadow: 0, bloom: false, aniso: 1, dust: 40, antialias: false, shadows: false };
     }
     if (mobile) {
-        return { pixelRatio: Math.min(window.devicePixelRatio || 1, 1.25), shadow: 512, bloom: false, aniso: 2, dust: 70, antialias: false, shadows: true };
+        return { pixelRatio: 1.25, shadow: 512, bloom: false, aniso: 2, dust: 70, antialias: false, shadows: true };
     }
-    return { pixelRatio: Math.min(window.devicePixelRatio || 1, 2), shadow: 2048, bloom: true, aniso: 8, dust: 240, antialias: true, shadows: true };
+    return { pixelRatio: 2, shadow: 2048, bloom: true, aniso: 8, dust: 240, antialias: true, shadows: true };
 }
 
 class BeigeBox {
@@ -105,8 +106,13 @@ class BeigeBox {
             return;
         }
 
-        this.renderer.setPixelRatio(quality.pixelRatio);
-        this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+        this.graphics = watchContext(this.canvas, {
+            onRestored: () => {
+                this._last = performance.now();
+                this.resize();
+            }
+        });
+        this.renderer.setDrawingBufferSize(innerWidth, innerHeight, displayRatio(innerWidth, innerHeight, this.quality.pixelRatio));
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
         this.renderer.toneMappingExposure = 1.05;
         this.renderer.shadowMap.enabled = quality.shadows !== false && quality.shadow > 0;
@@ -779,7 +785,7 @@ class BeigeBox {
     }
 
     frame() {
-        if (document.hidden) return;
+        if (document.hidden || this.graphics.lost) return;
         const tNow = performance.now();
         // dt limitado a 50 ms: voltar de outra aba não dá um “salto” na animação.
         const dt = Math.min(0.05, Math.max(0, (tNow - this._last) / 1000));
@@ -937,8 +943,11 @@ class BeigeBox {
         const h = window.innerHeight;
         this.camera.aspect = w / h;
         this.camera.updateProjectionMatrix();
-        this.renderer.setSize(w, h, false);
-        if (this.composer) this.composer.setSize(w, h);
+        const pr = displayRatio(w, h, this.quality.pixelRatio);
+        const changed = this.renderer.getPixelRatio() !== pr;
+        this.renderer.setDrawingBufferSize(w, h, pr);
+        if (changed) this.composer?.setPixelRatio(pr);
+        this.composer?.setSize(w, h);
     }
 }
 

@@ -14,6 +14,7 @@
  *   vertical: a câmera só sobe quando o personagem passa de 30% acima do centro.
  *   tremor: deslocamento aleatório que decai junto com `shake`.
  */
+import { displayRatio } from '../../shared/gfx/display.js';
 import * as THREE from 'three';
 import { createSky } from '../../shared/gfx/sky.js';
 import { createSunRig } from '../../shared/gfx/rig.js';
@@ -78,8 +79,7 @@ export function createStage(canvas, { quality = 'auto', loadingManager } = {}) {
     function resize(width, height) {
         const w = Math.max(160, Math.floor(width));
         const h = Math.max(120, Math.floor(height));
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixelRatio));
-        renderer.setSize(w, h, false);
+        renderer.setDrawingBufferSize(w, h, displayRatio(w, h, q.pixelRatio));
         post.setSize();
         view.aspect = w / h;
         view.w = view.force || Math.min(24, Math.max(clamp(6.5 + 6.5 * view.aspect, 11, 18), 9.2 * view.aspect));

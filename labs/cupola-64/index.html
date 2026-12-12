@@ -162,7 +162,7 @@
             <div class="loading-card">
                 <span class="star-loader" aria-hidden="true">★</span>
                 <h1>Cúpola 64</h1>
-                <p id="loadingText">Preparando a ilha…</p>
+                <p id="loadingText" role="status">Preparando a ilha…</p>
                 <div class="loading-bar"><i id="loadingFill"></i></div>
             </div>
         </div>
@@ -267,7 +267,7 @@
             </div>
         </div>
 
-        <div id="errorOverlay" class="overlay" hidden>
+        <div id="errorOverlay" class="overlay" role="alert" hidden>
             <div class="overlay-card compact-card">
                 <p class="eyebrow eyebrow--danger"><i></i> WebGL indisponível</p>
                 <h2>WebGL<br>indisponível.</h2>
@@ -281,7 +281,7 @@
 
     <script src="/labs/shared.js?v=16" defer></script>
     <script type="module" src="../shared/gfx/check-webgl.js"></script>
-    <script type="module" src="src/main.js?v=20"></script>
+    <script type="module" src="src/main.js?v=21"></script>
 </body>
 
 </html>

@@ -1,3 +1,4 @@
+import { displayRatio, watchContext } from '../../shared/gfx/display.js';
 import { detectSoftwareGL } from '../../shared/gfx/capabilities.js';
 /**
  * Orbis — observatório do Sistema Solar.
@@ -146,6 +147,7 @@ class Orbis {
         this.uiHidden = false;
         this.loopErrors = 0;
         this.labelEls = [];
+        this.labelObstacles = [];
         this.labelState = [];
         this.text = new Map();
         this.dateFmt = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -168,8 +170,13 @@ class Orbis {
             this.showLoadProblem('Seu navegador não conseguiu iniciar o WebGL. Ative a aceleração de hardware e tente de novo.');
             return;
         }
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.quality.pr, 2));
-        this.renderer.setSize(window.innerWidth, window.innerHeight);
+        this.graphics = watchContext(this.canvas, {
+            onRestored: () => {
+                this.lastTime = performance.now();
+                this.resize();
+            }
+        });
+        this.renderer.setDrawingBufferSize(innerWidth, innerHeight, displayRatio(innerWidth, innerHeight, this.quality.pr));
         this.renderer.outputColorSpace = THREE.SRGBColorSpace;
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
         this.renderer.toneMappingExposure = 1.08;
@@ -192,6 +199,7 @@ class Orbis {
         this.controls.target.set(0, 0, 0);
 
         this.system = new StarSystem(this.scene, this.quality);
+        this.system.setPixelRatio(this.renderer.getPixelRatio());
         this.system.setScaleMode(this.settings.scaleReal, true);
         this.system.setOrbitVisible(this.settings.orbits);
 
@@ -647,6 +655,9 @@ class Orbis {
         const list = rectOf($('.hud-left'));
         const info = rectOf(document.body.classList.contains('forge-open') ? $('#forge') : $('#infoPanel'));
         const dock = rectOf($('.dock'));
+        // Guarda as áreas ocupadas junto com o enquadramento. Não lê o layout
+        // a cada quadro, nem deixa um nome aparecer cortado atrás de um painel.
+        this.labelObstacles = [list, info, dock, rectOf($('[data-lab-header]'))].filter(Boolean);
         if (list) {
             if (list.width > w * 0.6) top = Math.max(top, list.bottom);
             else left = Math.max(left, list.right);
@@ -924,11 +935,11 @@ class Orbis {
         const h = window.innerHeight;
         this.camera.aspect = w / h;
         this.camera.updateProjectionMatrix();
-        const pr = Math.min(window.devicePixelRatio, this.quality.pr, 2);
-        this.renderer.setPixelRatio(pr);
-        this.renderer.setSize(w, h);
+        const pr = displayRatio(w, h, this.quality.pr);
+        const changed = this.renderer.getPixelRatio() !== pr;
+        this.renderer.setDrawingBufferSize(w, h, pr);
         this.system.setPixelRatio(pr);
-        this.composer?.setPixelRatio(pr);
+        if (changed) this.composer?.setPixelRatio(pr);
         this.composer?.setSize(w, h);
         if (!this.fly.active) this.finishFly();
         this.updateViewOffset();
@@ -953,7 +964,15 @@ class Orbis {
             const pr = (this.system.getPlanetRadius(n - 1) / (dist * tanHalf)) * (h / 2);
             st.cx = (this.tmp2.x * 0.5 + 0.5) * w;
             st.cy = (-this.tmp2.y * 0.5 + 0.5) * h + Math.min(pr, 60) + 4;
+            const x0 = st.cx - st.w / 2, x1 = st.cx + st.w / 2;
+            if (x0 < 0 || x1 > w || st.cy < 0 || st.cy + 22 > h) continue;
             st.ok = true;
+            for (const rect of this.labelObstacles) {
+                if (x1 > rect.left && x0 < rect.right && st.cy + 22 > rect.top && st.cy < rect.bottom) {
+                    st.ok = false;
+                    break;
+                }
+            }
         }
         // Colisão simples O(n²) com 9 rótulos: quem tem prioridade fica.
         const order = this.labelOrder;
@@ -987,6 +1006,7 @@ class Orbis {
     /* ---------- loop ---------- */
 
     frame() {
+        if (this.graphics.lost) return;
         try {
             const now = performance.now();
             const elapsed = (now - this.lastTime) / 1000;

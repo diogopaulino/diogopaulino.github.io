@@ -210,6 +210,7 @@ class Game {
         // O palco cuida do laço (THREE.Timer), da pausa com a aba oculta, do
         // redimensionamento (ResizeObserver) e de não desenhar com canvas de tamanho zero.
         stage.start((dt) => this.frame(dt));
+        this.canvas.addEventListener('webglcontextlost', () => this.pause());
         document.addEventListener('visibilitychange', () => {
             if (document.hidden && this.state === 'playing') this.pause();
         });

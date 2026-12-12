@@ -226,6 +226,7 @@ class Game {
         });
         this.skipEl?.addEventListener('click', () => this._skip());
         // aba oculta: o palco já para de desenhar; o jogo pausa para não voltar no meio de um perigo
+        this.canvas.addEventListener('webglcontextlost', () => this.pause());
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) {
                 this.input.release();

@@ -174,7 +174,7 @@
             <div class="loading-card">
                 <span class="bean-loader" aria-hidden="true"></span>
                 <h1>João e o Pé de Feijão</h1>
-                <p id="loadingText">Regando os feijões…</p>
+                <p id="loadingText" role="status">Regando os feijões…</p>
                 <div class="loading-bar"><i id="loadingFill"></i></div>
             </div>
         </div>
@@ -297,7 +297,7 @@
             </div>
         </div>
 
-        <div id="errorOverlay" class="overlay" hidden>
+        <div id="errorOverlay" class="overlay" role="alert" hidden>
             <div class="overlay-card compact-card">
                 <p class="eyebrow eyebrow--danger"><i></i> WebGL indisponível</p>
                 <h2>Os feijões<br>não germinaram.</h2>
@@ -311,7 +311,7 @@
 
     <script src="/labs/shared.js?v=16" defer></script>
     <script type="module" src="../shared/gfx/check-webgl.js"></script>
-    <script type="module" src="src/main.js?v=12"></script>
+    <script type="module" src="src/main.js?v=13"></script>
 </body>
 
 </html>

@@ -5,6 +5,7 @@
  * carrega os assets, monta o mundo, traduz eventos do jogo em som, partículas e
  * câmera, e cuida de HUD, menus, teclado e toque.
  */
+import { watchContext } from '../../shared/gfx/display.js';
 import * as THREE from 'three';
 import { updateWind } from '../../shared/gfx/flora.js';
 import { FIXED_STEP, RUN_SPEED, STORAGE_QUALITY, WATER_LEVEL, WORLD_WIDTH, toX, toY, U } from './config.js';
@@ -351,6 +352,7 @@ const mascotState = { x: 0, y: 0, vx: 0, vy: 0, grounded: true, facing: 1, skid:
 function frame(now) {
     rafId = document.hidden ? 0 : requestAnimationFrame(frame);
     timer.update(now);
+    if (stage.graphics.lost) return;
     // Trava a 250ms: uma aba que voltou do background não replica meio segundo
     // de física de uma vez.
     const delta = Math.min(timer.getDelta(), 0.25);
@@ -496,6 +498,13 @@ async function boot() {
         if (loadBar) loadBar.hidden = true;
         return;
     }
+    stage.graphics = watchContext(canvas, {
+        onLost: () => { if (game.state === 'playing') togglePause(); },
+        onRestored: () => {
+            timer.reset();
+            stage.sky.refresh();
+        }
+    });
     const { scene, quality } = stage;
     const themeApi = window.LabTheme;
     const themeReady = stage.setTheme(themeApi ? themeApi.current() : 'light');

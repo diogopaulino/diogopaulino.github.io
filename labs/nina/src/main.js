@@ -148,6 +148,7 @@ class Nina {
             run: document.getElementById('btnRun')
         });
 
+        this.canvas.addEventListener('webglcontextlost', () => this.pause());
         document.addEventListener('visibilitychange', () => {
             if (document.hidden && this.state === 'play') this.pause();
         });

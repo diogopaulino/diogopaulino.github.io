@@ -205,8 +205,39 @@ async function checkControls(path, evaluate, reload) {
         await evaluate("document.querySelector('#victoryMenuButton').click()");
         await waitFor("window.__lab.game.state === 'menu'");
     }
+    if (lab === 'orbis') {
+        await waitFor("!document.querySelector('#loading')");
+        const budget = await evaluate(`import('/labs/shared/gfx/display.js').then(({ displayRatio, scaleRatio }) => {
+            const pr = displayRatio(3840, 2160, 2);
+            return [Math.floor(3840 * pr) * Math.floor(2160 * pr), scaleRatio(0.75, 1, 2)];
+        })`);
+        assert.ok(budget[0] > 4_000_000 && budget[0] <= 4_194_304);
+        assert.equal(budget[1], 1.5);
+        // A extensão é opcional. Onde disponível, força uma perda real sem recarregar.
+        const canLose = await evaluate(`(() => {
+            const gl = document.querySelector('#scene').getContext('webgl2');
+            window.testLoss = gl.getExtension('WEBGL_lose_context');
+            window.testLoss?.loseContext();
+            return !!window.testLoss;
+        })()`);
+        if (canLose) {
+            await waitFor("document.querySelector('dialog.graphics-notice[open]') !== null");
+            await evaluate('window.testLoss.restoreContext()');
+            await waitFor("!document.querySelector('dialog.graphics-notice')");
+            assert.ok(await evaluate("!document.querySelector('#scene').getContext('webgl2').isContextLost()"));
+        }
+    }
     if (path === '/labs/poker/') {
         await waitFor("document.querySelector('#intro').open");
+        const revealed = await evaluate(`import('/labs/poker/src/cards.js?v=6').then(({ revealCards }) => {
+            const box = document.createElement('div');
+            revealCards(box, ['As', 'Kh']);
+            return Array.from(box.children, card => [
+                card.classList.contains('has-flip'), card.classList.contains('is-back'),
+                card.querySelectorAll('.card-face').length, card.getAttribute('aria-label')
+            ]);
+        })`);
+        assert.deepEqual(revealed, [[true, false, 2, 'A de espadas'], [true, false, 2, 'K de copas']]);
         await evaluate("document.querySelector('#btnAcademyIntro').click()");
         assert.ok(await evaluate("!document.querySelector('#academyPanel').hidden"));
         await evaluate("document.querySelector('#nextLesson').click()");

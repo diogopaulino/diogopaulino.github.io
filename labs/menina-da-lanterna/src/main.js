@@ -270,6 +270,7 @@ class Game {
         });
         this.skipEl?.addEventListener('click', () => this._skip());
         // aba oculta: o palco para de desenhar e a noite pausa
+        this.canvas.addEventListener('webglcontextlost', () => this.pause());
         document.addEventListener('visibilitychange', () => {
             if (document.hidden && this.state === 'playing') this.pause();
         });
@@ -415,10 +416,12 @@ class Game {
         sprint?.addEventListener('pointerup', endSprint);
         sprint?.addEventListener('pointercancel', endSprint);
         sprint?.addEventListener('pointerleave', endSprint);
-        window.addEventListener('blur', () => {
+        const releaseTouch = () => {
             endSprint();
             end();
-        });
+        };
+        window.addEventListener('blur', releaseTouch);
+        this.canvas.addEventListener('webglcontextlost', releaseTouch);
     }
 
     async _loadChapter(index, { menu = false } = {}) {

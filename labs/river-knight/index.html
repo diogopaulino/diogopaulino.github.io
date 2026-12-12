@@ -207,7 +207,7 @@
             <div class="loading-card">
                 <span class="loading-mark" aria-hidden="true">⚔️</span>
                 <h1>River Knight</h1>
-                <p id="loadingText">Forjando o rio…</p>
+                <p id="loadingText" role="status">Forjando o rio…</p>
                 <div class="loading-bar"><i id="loadingFill"></i></div>
             </div>
         </div>
@@ -319,7 +319,7 @@
             </div>
         </div>
 
-        <div id="errorOverlay" class="overlay" hidden>
+        <div id="errorOverlay" class="overlay" role="alert" hidden>
             <div class="overlay-card compact-card">
                 <p class="eyebrow eyebrow--danger"><i></i> WebGL indisponível</p>
                 <h2>Seu navegador não<br>conseguiu abrir o rio.</h2>
@@ -332,7 +332,7 @@
     </main>
 
     <script src="/labs/shared.js?v=16" defer></script>
-    <script type="module" src="src/main.js?v=60"></script>
+    <script type="module" src="src/main.js?v=61"></script>
 </body>
 
 </html>

@@ -180,6 +180,13 @@ class CasteloEstelar {
         });
         // perder o foco nunca deixa tecla presa nem o passeio correndo sozinho
         window.addEventListener('blur', () => this.onBlur());
+        this.canvas.addEventListener('webglcontextlost', () => {
+            this.onBlur();
+            this.audio.suspend();
+        });
+        this.canvas.addEventListener('webglcontextrestored', () => {
+            if (!document.hidden && !this.settings.muted) this.audio.resume();
+        });
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) {
                 this.onBlur();

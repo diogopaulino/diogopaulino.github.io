@@ -822,8 +822,8 @@ body.is-paused .rate {
     display: grid;
     place-items: start center;
     min-width: var(--touch);
-    min-height: 34px;
-    margin-left: calc(var(--touch) / -2);
+    min-height: var(--touch);
+    translate: -50% 0;
     padding: 0.15rem 0.3rem;
     pointer-events: auto;
     will-change: transform;
@@ -839,8 +839,6 @@ body.is-paused .rate {
     background: color-mix(in oklab, var(--void) 55%, transparent);
     border: 1px solid var(--line-soft);
     white-space: nowrap;
-    transform: translateX(-50%);
-    margin-left: 50%;
     transition: color 0.2s var(--ease), border-color 0.2s var(--ease);
 }
 
@@ -1139,7 +1137,7 @@ body.ui-hidden header * {
 
     .world-card {
         width: 100%;
-        min-height: 40px;
+        min-height: var(--touch);
         border-radius: 12px;
     }
 
