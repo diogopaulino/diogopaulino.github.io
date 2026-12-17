@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import { createPalmKit, createTreeKit, createShrubKit, instanceKit } from '../../shared/gfx/flora.js';
 import { seeded } from '../../shared/gfx/core.js';
-import { ZONES, CANALS, LAND_Y, GARDEN_KEEPOUT, groundY } from './config.js';
+import { ZONES, CANALS, LAND_Y, GARDEN_KEEPOUT, PLATFORMS, groundY } from './config.js';
 import { gardenPathA, gardenPathB, X_WEST, X_EAST } from './terrain.js';
 import { kioskSpots, postoSpots, KIOSK_Z } from './props.js';
 
@@ -35,8 +35,11 @@ export function createGarden(quality, terrain) {
         && Math.abs(z - gardenPathA(x)) > m && Math.abs(z - gardenPathB(x)) > m
         && !cross.some((cx) => Math.abs(x - cx) < m + 0.6);
 
+    // Preserva as linhas de visão dos dois marcos do lado da avenida.
+    const facadeView = (x) => Math.abs(x - 86) < 7 || Math.abs(x + 18) < 6;
+    const fronds = quality.id === 'high' ? 21 : quality.id === 'low' ? 13 : 16;
     const kits = {
-        imperial: [createPalmKit({ kind: 'imperial', seed: 1 }), createPalmKit({ kind: 'imperial', seed: 2 })],
+        imperial: [createPalmKit({ kind: 'imperial', fronds, seed: 1 }), createPalmKit({ kind: 'imperial', fronds, seed: 2 })],
         coco: [createPalmKit({ kind: 'coco', seed: 3 }), createPalmKit({ kind: 'coco', seed: 4 })],
         amendoeira: [createTreeKit({ kind: 'amendoeira', seed: 1 }), createTreeKit({ kind: 'amendoeira', seed: 2 }), createTreeKit({ kind: 'amendoeira', seed: 5 })],
         round: [createTreeKit({ kind: 'round', seed: 3 }), createTreeKit({ kind: 'round', seed: 6 })],
@@ -50,20 +53,20 @@ export function createGarden(quality, terrain) {
     };
     const lists = {};
     const put = (kind, variant, pl) => {
-        const key = `${kind}:${variant}`;
+        const key = `${kind}:${variant % kits[kind].length}`;
         (lists[key] ||= { kit: kits[kind][variant % kits[kind].length], items: [] }).items.push(pl);
     };
     const taken = [];
     const farFrom = (x, z, d) => taken.every((t) => (t.x - x) ** 2 + (t.z - z) ** 2 > d * d);
 
     // budget: o tier define quantas palmeiras/árvores cabem
-    const palmStep = quality.palms >= 240 ? 13 : quality.palms >= 160 ? 18 : 30;
+    const palmStep = quality.palms >= 240 ? 11 : quality.palms >= 160 ? 14 : 18;
 
     // alameda de imperiais: borda do calçadão, passeio da praia e canteiro central
     let i = 0;
     for (let x = X_WEST + 8; x < X_EAST - 4; x += palmStep) {
         const jx = x + (rnd() - 0.5) * 1.6;
-        if (!inCanal(jx, 3)) {
+        if (!inCanal(jx, 3) && !facadeView(jx) && Math.abs(jx + 104) > 4) {
             put('imperial', i, { x: jx, y: LAND_Y, z: ZONES.garden[0] + 1.6, rot: rnd() * 6.28, scale: 0.92 + rnd() * 0.2 });
             taken.push({ x: jx, z: ZONES.garden[0] + 1.6 });
         }
@@ -73,7 +76,7 @@ export function createGarden(quality, terrain) {
             put('imperial', i + 1, { x: kx, y: LAND_Y, z: ZONES.garden[1] - 1.8, rot: rnd() * 6.28, scale: 0.85 + rnd() * 0.25 });
             taken.push({ x: kx, z: ZONES.garden[1] - 1.8 });
         }
-        if (i % 2 === 0 && !inCanal(x, 10)) {
+        if (i % 2 === 0 && !inCanal(x, 10) && !facadeView(x + 4)) {
             put('imperial', i, { x: x + 4, y: LAND_Y + 0.05, z: (ZONES.median[0] + ZONES.median[1]) / 2, rot: rnd() * 6.28, scale: 0.8 + rnd() * 0.15 });
         }
         i++;
@@ -81,7 +84,7 @@ export function createGarden(quality, terrain) {
 
     // oitis na calçada dos prédios
     for (let x = X_WEST + 5; x < X_EAST - 3; x += 12.5) {
-        if (inCanal(x, 13)) continue;
+        if (inCanal(x, 13) || facadeView(x)) continue;
         put('round', i++, { x: x + (rnd() - 0.5) * 2, y: LAND_Y, z: ZONES.cityWalk[1] - 1.1, rot: rnd() * 6.28, scale: 0.62 + rnd() * 0.14 });
     }
 
@@ -92,10 +95,10 @@ export function createGarden(quality, terrain) {
         tries++;
         const x = X_WEST + 6 + rnd() * (X_EAST - X_WEST - 12);
         const z = ZONES.garden[0] + 5 + rnd() * (ZONES.garden[1] - ZONES.garden[0] - 10);
-        if (!free(x, z, 3.2) || !farFrom(x, z, 11.5)) continue;
+        if (!free(x, z, 3.2) || !farFrom(x, z, 8.2)) continue;
         taken.push({ x, z });
         const r = rnd();
-        if (r < 0.7) put('amendoeira', planted, { x, y: LAND_Y, z, rot: rnd() * 6.28, scale: 0.85 + rnd() * 0.3 });
+        if (r < 0.7) put('amendoeira', planted, { x, y: LAND_Y, z, rot: rnd() * 6.28, scale: 1.05 + rnd() * 0.5 });
         else if (r < 0.86) put('round', planted, { x, y: LAND_Y, z, rot: rnd() * 6.28, scale: 0.9 + rnd() * 0.25 });
         else put('ipe', planted, { x, y: LAND_Y, z, rot: rnd() * 6.28, scale: 0.85 + rnd() * 0.25 });
         planted++;
@@ -105,7 +108,7 @@ export function createGarden(quality, terrain) {
     const cocoN = Math.round(quality.palms * 0.12);
     for (let k = 0; k < cocoN; k++) {
         const x = X_WEST + 10 + rnd() * (X_EAST - X_WEST - 20);
-        if (inCanal(x, 5)) continue;
+        if (x > 245 || inCanal(x, 5) || PLATFORMS.some((p) => x > p.x0 - 2 && x < p.x1 + 2)) continue;
         const z = ZONES.sandTop + 1.5 + rnd() * 7;
         put('coco', k, { x, y: groundY(x, z) - 0.05, z, rot: rnd() * 6.28, scale: 0.85 + rnd() * 0.35 });
     }
@@ -138,7 +141,10 @@ export function createGarden(quality, terrain) {
 
     for (const { kit, items } of Object.values(lists)) {
         if (!items.length) continue;
-        root.add(instanceKit(kit, items, { castShadow: true }));
+        for (const part of kit.parts) {
+            if (part.material.alphaTest) part.material.color.set(0xb7b48c);
+        }
+        root.add(instanceKit(kit, items, { castShadow: true, receiveShadow: true }));
     }
 
     return { root, trees: taken, update() {}, setNight() {} };

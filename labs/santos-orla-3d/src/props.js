@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { paint, seeded } from '../../shared/gfx/core.js';
-import { ZONES, CANALS, LAND_Y, GARDEN_KEEPOUT, PLATFORMS, groundY } from './config.js';
+import { ZONES, CANALS, LAND_Y, GARDEN_KEEPOUT, PLATFORMS, groundY, shoreline } from './config.js';
 import { X_WEST, X_EAST, gardenPathA } from './terrain.js';
 
 const strip = (g) => {
@@ -136,8 +136,8 @@ function netTexture() {
 
 /** Postos de salvamento: na borda do jardim, sem obstruir o passeio da praia. */
 export function postoSpots() {
-    // o posto 7 fica a oeste do canal para não tapar a entrada do Aquário
-    return CANALS.map((c) => ({ x: c.x + (c.id === 7 ? -17 : 17), z: 36.8, id: c.id }));
+    // O Cine Arte fica no Posto 4, no Gonzaga, junto ao canal 3.
+    return [-271, -186, -138, -68, 18, 108, 199].map((x, i) => ({ x, z: 36.8, id: i + 1 }));
 }
 
 export const KIOSK_Z = 33.4;
@@ -148,7 +148,7 @@ export function kioskSpots(openings = []) {
     for (let x = -330; x < X_EAST - 20; x += 49) {
         let kx = x;
         if (inCanal(kx, 10) || openings.some((o) => Math.abs(o - kx) < 5)) kx += 13;
-        if (inCanal(kx, 10)) continue;
+        if (inCanal(kx, 10) || postoSpots().some(p => Math.abs(kx - p.x) < 11)) continue;
         if (GARDEN_KEEPOUT.some((k) => (k.r ? Math.abs(kx - k.x) < k.r + 9 : kx > k.x0 - 9 && kx < k.x1 + 9))) continue;
         out.push(kx);
     }
@@ -215,10 +215,7 @@ export function createProps(quality, terrain) {
         map: glowTexture(), color: 0xffb060, transparent: true, opacity: 0, depthWrite: false,
         blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4
     });
-    const poolMesh = instances(poolGeo, poolMat, pools, { cast: false });
-    poolMesh.renderOrder = 3;
-    poolMesh.visible = false;
-    root.add(poolMesh);
+
 
     // ---------- bancos e lixeiras ----------
     const benchParts = [];
@@ -233,7 +230,7 @@ export function createProps(quality, terrain) {
     for (let x = X_WEST + 9; x < X_EAST - 4; x += 14) {
         if (inCanal(x, 3)) continue;
         // calçadão: de costas para a avenida, olhando o mar
-        benches.push({ x, y: LAND_Y, z: ZONES.walk[0] + 0.7, ry: 0 });
+        if (!terrain.crossings.some((c) => Math.abs(c - x) < 3)) benches.push({ x, y: LAND_Y, z: ZONES.walk[0] + 0.7, ry: 0 });
         // passeio da praia: de frente para o mar
         if (!nearOpening(x + 7, 3)) benches.push({ x: x + 7, y: LAND_Y, z: ZONES.promenade[0] + 0.8, ry: 0 });
         if (Math.floor(x / 14) % 3 === 0) {
@@ -326,9 +323,21 @@ export function createProps(quality, terrain) {
     root.add(instances(showerGeo, mat, openings.map((x) => ({ x: x + 2.5, y: groundY(x, ZONES.sandTop + 1), z: ZONES.sandTop + 1, ry: Math.PI }))));
 
     // ---------- areia: guarda-sóis + cadeiras ----------
-    const canopy = new THREE.ConeGeometry(1.25, 0.42, 10, 1, true);
+    // Painéis de lona com costuras, aba e haste clara.
+    const canopy = new THREE.ConeGeometry(1.3, 0.46, 12, 2, true);
     canopy.translate(0, 2.02, 0);
-    const umbrellaGeo = P.merge([P.geo(canopy, 0xffffff), P.cyl(0.02, 0.02, 2.1, 0, 1.05, 0, 0xffffff, 5)]);
+    const umbrellaGeo = P.merge([P.geo(canopy, 0xffffff), P.cyl(1.30, 1.31, 0.105, 0, 1.74, 0, 0xffffff, 12)]);
+    const ribs = [P.cyl(0.023, 0.023, 2.37, 0, 1.12, 0, WHITE, 6)];
+    for (let k = 0; k < 12; k += 2) {
+        // Um gomo triangular sem subdivisões adicionais.
+        const vertex = (a) => [1.30 * Math.sin(a), 1.799, 1.30 * Math.cos(a)];
+        const face = new THREE.BufferGeometry();
+        face.setAttribute('position', new THREE.Float32BufferAttribute([
+            0, 2.259, 0, ...vertex(k * Math.PI / 6), ...vertex((k + 1) * Math.PI / 6)
+        ], 3));
+        face.computeVertexNormals();
+        ribs.push(P.geo(face, WHITE));
+    }
     const chairGeo = P.merge([
         P.box(0.5, 0.03, 0.5, 0, 0.26, 0, 0xffffff, 0, -0.12),
         P.box(0.5, 0.6, 0.03, 0, 0.55, -0.3, 0xffffff, 0, -0.42),
@@ -343,7 +352,7 @@ export function createProps(quality, terrain) {
     while (umbrellas.length < quality.beachSets && guard++ < quality.beachSets * 8) {
         const x = -335 + rnd() * 670;
         const z = 58 + Math.pow(rnd(), 0.8) * 42;
-        if (inCanal(x, 5) || PLATFORMS.some((pl) => x > pl.x0 - 3 && x < pl.x1 + 3)) continue;
+        if (z > shoreline(x) - 6 || inCanal(x, 5) || PLATFORMS.some((pl) => x > pl.x0 - 3 && x < pl.x1 + 3)) continue;
         if (beachSpots.some((b) => Math.hypot(b.x - x, b.z - z) < 4.2)) continue;
         const y = groundY(x, z);
         const color = rnd.pick(UMB);
@@ -351,12 +360,16 @@ export function createProps(quality, terrain) {
         umbrellas.push({ x, y, z, ry: rnd() * 6, rz: (rnd() - 0.5) * 0.2, color, s: 0.95 + rnd() * 0.2 });
         const n = 1 + Math.floor(rnd() * 3);
         for (let k = 0; k < n; k++) {
-            const a = Math.PI / 2 + (k - (n - 1) / 2) * 0.75;
-            chairs.push({ x: x + Math.cos(a) * 1.1 * (k - (n - 1) / 2), y, z: z + 0.9 + rnd() * 0.3, ry: (rnd() - 0.5) * 0.5, color: rnd.pick(UMB) });
+            const offset = k - (n - 1) / 2;
+            const cx = x + offset * 0.95;
+            const cz = z + 0.86 - Math.abs(offset) * 0.3 + rnd() * 0.22;
+            chairs.push({ x: cx, y: groundY(cx, cz), z: cz, ry: -offset * 0.46, color: rnd.pick(UMB) });
         }
     }
     const tintMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide });
-    root.add(instances(umbrellaGeo, tintMat, umbrellas, { colors: true }), instances(chairGeo, tintMat, chairs, { colors: true }));
+    root.add(instances(umbrellaGeo, tintMat, umbrellas, { colors: true, receive: true }),
+        instances(P.merge(ribs), tintMat, umbrellas, { cast: false }),
+        instances(chairGeo, tintMat, chairs, { colors: true, receive: true }));
 
     // ---------- traves e redes ----------
     const goalGeo = P.merge([
@@ -365,7 +378,7 @@ export function createProps(quality, terrain) {
     ]);
     const goals = [];
     const nets = [];
-    for (let x = -300; x < 330; x += 62) {
+    for (let x = -300; x < 200; x += 62) {
         if (inCanal(x, 34)) continue;
         const z = 74 + rnd() * 8;
         goals.push({ x: x - 16, y: groundY(x, z), z, ry: Math.PI / 2 }, { x: x + 16, y: groundY(x, z), z, ry: Math.PI / 2 });
@@ -393,12 +406,10 @@ export function createProps(quality, terrain) {
         P.box(3.0, 0.06, 0.4, 0, 0.5, -0.4, WOOD)
     ]);
     const stops = [];
-    for (let x = -300; x < 330; x += 96) if (!inCanal(x, 16)) stops.push({ x, y: LAND_Y, z: ZONES.cityWalk[1] - 0.9, ry: 0 }, { x: x + 40, y: LAND_Y, z: ZONES.walk[0] + 0.3, ry: Math.PI });
+    for (let x = -300; x < 330; x += 96) if (!inCanal(x, 16) && Math.abs(x - 86) > 12) stops.push({ x, y: LAND_Y, z: ZONES.cityWalk[1] - 0.9, ry: 0 }, { x: x + 40, y: LAND_Y, z: ZONES.walk[0] + 0.3, ry: Math.PI });
     root.add(instances(stopGeo, mat, stops.filter((s) => !inCanal(s.x, 14))));
 
     // poças de luz (adiciona as dos quiosques)
-    poolMesh.dispose?.();
-    root.remove(poolMesh);
     const poolFinal = instances(poolGeo, poolMat, pools, { cast: false });
     poolFinal.renderOrder = 3;
     poolFinal.visible = false;
@@ -411,6 +422,8 @@ export function createProps(quality, terrain) {
         kiosks,
         postos,
         beachSpots,
+        bins,
+        poles: [...walk, ...avenue],
         update() {},
         setNight(k) {
             bulbMat.emissiveIntensity = 0.05 + k * 9;

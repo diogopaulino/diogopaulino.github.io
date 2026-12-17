@@ -4,7 +4,7 @@
  * Carroceria: perfil lateral (Shape) extrudado na largura com chanfro arredondado
  * (ExtrudeGeometry + bevel) → cantos macios de carro, não caixa. A cabine envidraçada é
  * um segundo perfil mais estreito; rodas são cilindros. A pintura é a cor de vértice
- * branca multiplicada pela cor da instância (vidros/pneus são escuros e quase não mudam).
+ * branca multiplicada pela cor da instância. Vidros, placas e pneus preservam a cor original.
  *
  * Mão brasileira (direita): pista sul segue para leste, pista norte para oeste.
  * Faixa da guia = estacionamento; as outras duas rodam em anel (saem numa ponta, voltam na outra).
@@ -65,8 +65,26 @@ function carGeometry(kind) {
     // teto e colunas (pintura)
     parts.push(profile([[a1 - 0.04, roof - 0.07], [a1 + 0.03, roof], [b1 - 0.03, roof], [b1 + 0.05, roof - 0.07]], W - 0.3, 0.05, 0xffffff));
     for (const s of [-1, 1]) {
-        parts.push(P.box(0.06, roof - h, 0.1, s * (W / 2 - 0.15), (roof + h) / 2 - 0.02, (a1 + b1) / 2 + 0.15, 0xffffff));
+        parts.push(P.box(0.06, roof - h, 0.1, s * (W / 2 - 0.12), (roof + h) / 2 - 0.02, (a1 + b1) / 2 + 0.15, 0xffffff));
     }
+    // Colunas dos vidros, frisos laterais e maçanetas.
+    for (const s of [-1, 1]) {
+        const side = s * (W / 2 - 0.135);
+        for (const [lo, hi] of [[a0, a1], [b0, b1]]) {
+            const dy = roof - h;
+            parts.push(P.box(0.09, Math.hypot(dy, hi - lo), 0.105, side,
+                (h + roof) / 2, (lo + hi) / 2, 0xffffff, 0, Math.atan2(hi - lo, dy)));
+        }
+        parts.push(P.box(0.05, 0.05, b0 - a0, side, h + 0.04, (b0 + a0) / 2, 0x969da0));
+        for (const z of [b0 - 0.85, a0 + 0.33]) {
+            parts.push(P.box(0.048, 0.046, 0.21, s * W / 2, h - 0.08, z, 0x52575e));
+        }
+        parts.push(P.box(0.39, 0.146, 0.12, s * (W / 2 - 0.31), h - 0.23, f + 0.01, 0xdde6e8));
+        parts.push(P.box(0.41, 0.18, 0.13, s * (W / 2 - 0.31), h - 0.13, -f - 0.025, 0xb21618));
+        parts.push(P.box(0.44, 0.14, 0.05, 0, g0 + 0.2, s * (f + 0.11), 0xe4e2d8));
+        parts.push(P.box(0.55, 0.025, 0.04, 0, g0 + 0.2, s * (f + 0.14), 0x45474d));
+    }
+    parts.push(P.box(0.76, 0.18, 0.15, 0, h - 0.25, f + 0.02, 0x151b21));
     // rodas + calotas
     for (const z of [-f + 0.78, f - 0.82]) {
         for (const s of [-1, 1]) {
@@ -75,7 +93,7 @@ function carGeometry(kind) {
         }
     }
     // para-choques, placas, retrovisores
-    parts.push(P.box(W - 0.1, 0.16, 0.12, 0, g0 + 0.16, f - 0.02, 0x1a1c1f), P.box(W - 0.1, 0.16, 0.12, 0, g0 + 0.16, -f + 0.02, 0x1a1c1f));
+    parts.push(P.box(W - 0.1, 0.15, 0.12, 0, g0 + 0.09, f + 0.05, 0x1a1c1f), P.box(W - 0.1, 0.15, 0.12, 0, g0 + 0.09, -f - 0.05, 0x1a1c1f));
     for (const s of [-1, 1]) parts.push(P.box(0.16, 0.1, 0.08, s * (W / 2 + 0.04), h + 0.08, b0 - 0.15, 0x1a1c1f));
     return { geometry: mergeGeometries(parts), L, W, h };
 }
@@ -106,6 +124,13 @@ export function createTraffic(quality) {
     root.name = 'traffic';
     const rnd = seeded(0xca55);
     const mat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.35, clearcoat: 0.7, clearcoatRoughness: 0.2, envMapIntensity: 1.1 });
+    mat.onBeforeCompile = (shader) => {
+        shader.vertexShader = shader.vertexShader.replace('#include <color_vertex>', `
+            // Apenas a lataria branca recebe a pintura da instância.
+            #include <color_vertex>
+            if (min(color.r, min(color.g, color.b)) < 0.999) vColor.rgb = color.rgb;
+        `);
+    };
     const kinds = [carGeometry('hatch'), carGeometry('sedan'), carGeometry('suv')];
     const bus = busGeometry();
 
@@ -275,7 +300,7 @@ export function createTraffic(quality) {
             r.z1 = c.lane.z + c.wid * 0.5;
             if (night > 0.05) {
                 const k = c.kind === 3 ? bus : kinds[c.kind];
-                const half = k.L / 2 + 0.02;
+                const half = k.L / 2 + 0.10;
                 const y = ROAD_Y + (c.kind === 3 ? 0.75 : 0.62);
                 qf.setFromAxisAngle(up, yaw);
                 qb.setFromAxisAngle(up, yaw + Math.PI);
@@ -299,7 +324,7 @@ export function createTraffic(quality) {
     return {
         root,
         update,
-        footprints,
+        footprints, cars,
         /** cb(x, z) quando um carro freia forte por causa do visitante */
         set onHonk(cb) { onHonk = cb; },
         setNight(k) {

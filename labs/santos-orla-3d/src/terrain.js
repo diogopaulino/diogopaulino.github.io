@@ -4,15 +4,16 @@
  * faixa molhada e os canais 1–7 (calha de concreto, pontes, passarelas e comportas).
  *
  * Tudo é fundido por material (≈ 12 draw calls). UVs em metros: a textura mede o mundo.
- * Areia molhada: wet = smoothstep(linha d'água − 16 m, − 3 m, z + ruído(x)); escurece o
- * albedo (×0,55) e derruba a rugosidade (→ 0,16), então reflete o céu como areia de verdade.
+ * Areia molhada: wet = 1 − smoothstep(0,10 m, 0,45 m, altura + ruído(x)); escurece o
+ * albedo (×0,46) e derruba a rugosidade (→ 0,14), então reflete o céu como areia de verdade.
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { pbrSet, preload } from '../../shared/gfx/assets.js';
 import { pbr, textureSet } from '../../shared/gfx/textures.js';
 import { applyWorldUV, fbm2, seeded } from '../../shared/gfx/core.js';
 import {
-    ZONES, CANALS, LAND_Y, SAND_Y0, SAND_SLOPE, FOOTBRIDGE_Z, PLATFORMS, groundY
+    ZONES, CANALS, LAND_Y, SAND_Y0, sandY, shoreline, canalEnd, FOOTBRIDGE_Z, PLATFORMS, groundY
 } from './config.js';
 
 export const X_WEST = -440;
@@ -108,20 +109,87 @@ function inCanal(x, margin = 0) {
     return CANALS.some((c) => Math.abs(x - c.x) < c.width / 2 + margin);
 }
 
+// Troca cada mapa apenas depois de carregado. O material procedural continua
+// válido em conexões lentas ou quando um dos arquivos não estiver disponível.
+function surface(material, name) {
+    preload({ textures: [name] }).then(() => {
+        const maps = pbrSet(name);
+        for (const key of ['map', 'normalMap', 'roughnessMap']) {
+            if (maps[key].image) material[key] = maps[key];
+        }
+        material.needsUpdate = true;
+    });
+    return material;
+}
+
+/** Pedra portuguesa. Cada fiada de pedras acompanha a curva da onda. As
+ * juntas desencontradas e a variação de tom são periódicas nas duas bordas.
+ * Em 6 m de passeio há 96 pedras de aproximadamente 6 cm. */
+let paving;
+export function mosaicMaterial() {
+    if (paving) return paving;
+    const rnd = seeded(541);
+    const canvas = document.createElement('canvas');
+    const size = 1024;
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    const count = 96;
+    const unit = size / count;
+    ctx.fillStyle = '#84796b';
+    ctx.fillRect(0, 0, size, size);
+    const wave = (x) => 3 * Math.sin(4 * Math.PI * x / count);
+    for (let j = -4; j < count + 4; j++) {
+        const dark = ((j + count) % 24) < 9;
+        const row = [];
+        for (let i = 0; i < count; i++) {
+            const light = dark ? 43 + rnd() * 28 : 178 + rnd() * 54;
+            row.push({ x: i + rnd() * 0.28 + (j & 1) * 0.45, light });
+        }
+        for (let i = -1; i < count; i++) {
+            const stone = row[(i + count) % count];
+            const x = stone.x - (i < 0 ? count : 0);
+            const end = row[(i + 1) % count].x + (i === count - 1 ? count : 0);
+            const y = j + wave(x);
+            const edge = j + wave(end);
+            const l = stone.light;
+            ctx.fillStyle = `rgb(${l + 4} ${l} ${l - (dark ? 0 : 12)})`;
+            ctx.beginPath();
+            ctx.moveTo(x * unit, (y + 0.08) * unit);
+            ctx.lineTo((end - 0.06) * unit, (edge + rnd() * 0.09) * unit);
+            ctx.lineTo(end * unit, (edge + 0.91) * unit);
+            ctx.lineTo((x + rnd() * 0.1) * unit, (y + 1) * unit);
+            ctx.fill();
+        }
+    }
+    const map = new THREE.CanvasTexture(canvas);
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = 8;
+    const stone = textureSet('concrete');
+    paving = new THREE.MeshStandardMaterial({
+        map, normalMap: stone.normalMap,
+        roughnessMap: stone.roughnessMap, roughness: 0.91
+    });
+    paving.normalScale.setScalar(0.35);
+    return paving;
+}
+
 function sandMaterial() {
-    const m = pbr('sand', { vertexColors: true, normalScale: 1.1 });
+    const m = surface(pbr('sand', { vertexColors: true, normalScale: 0.24 }), 'sand_01');
     m.onBeforeCompile = (sh) => {
-        sh.uniforms.uWaterline = { value: ZONES.waterline };
         sh.vertexShader = sh.vertexShader
             .replace('#include <common>', '#include <common>\nvarying vec3 vOrlaWp;')
             .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOrlaWp = (modelMatrix * vec4(position, 1.0)).xyz;');
         sh.fragmentShader = sh.fragmentShader
-            .replace('#include <common>', '#include <common>\nvarying vec3 vOrlaWp;\nuniform float uWaterline;\nfloat orlaWet;')
+            .replace('#include <common>', '#include <common>\nvarying vec3 vOrlaWp;\nfloat orlaWet;')
             .replace('#include <color_fragment>', `#include <color_fragment>
                 {
                     float n = sin(vOrlaWp.x * 0.071) * 1.6 + sin(vOrlaWp.x * 0.193 + 1.0) * 0.9 + sin(vOrlaWp.x * 0.53) * 0.35;
-                    orlaWet = smoothstep(uWaterline - 15.0, uWaterline - 3.5, vOrlaWp.z + n * 1.6);
-                    diffuseColor.rgb *= mix(1.0, 0.56, orlaWet);
+                    orlaWet = 1.0 - smoothstep(0.10, 0.45, vOrlaWp.y - n * 0.025);
+                    // Duas escalas disfarçam a repetição da areia.
+                    vec3 patchColor = texture2D(map, vMapUv.yx * 0.17).rgb;
+                    diffuseColor.rgb = mix(diffuseColor.rgb, patchColor * vColor.rgb, 0.24);
+                    diffuseColor.rgb *= mix(1.0, 0.46, orlaWet);
                 }`)
             .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
                 roughnessFactor = mix(roughnessFactor, 0.14, orlaWet * orlaWet);`)
@@ -144,11 +212,11 @@ export function createTerrain() {
     G.concrete.push(rect(X_WEST, X_EAST, ZONES.cityWalk[0], ZONES.cityWalk[1], LAND_Y, 3));
     G.asphalt.push(rect(X_WEST, X_EAST, ZONES.roadN[0], ZONES.roadN[1], ROAD_Y, 5));
     G.asphalt.push(rect(X_WEST, X_EAST, ZONES.roadS[0], ZONES.roadS[1], ROAD_Y, 5));
-    G.mosaic.push(rect(X_WEST, X_EAST, ZONES.walk[0], ZONES.walk[1], LAND_Y, 3.6));
+    G.mosaic.push(rect(X_WEST, X_EAST, ZONES.walk[0], ZONES.walk[1], LAND_Y, 6));
     G.concrete.push(rect(X_WEST, X_EAST, ZONES.walk[1], ZONES.bike[0], LAND_Y, 3));
     G.bike.push(rect(X_WEST, X_EAST, ZONES.bike[0], ZONES.bike[1], LAND_Y - 0.02, 3));
     G.concrete.push(rect(X_WEST, X_EAST, ZONES.bike[1], ZONES.garden[0], LAND_Y, 3));
-    G.concrete.push(rect(X_WEST, X_EAST, ZONES.promenade[0], ZONES.wall, LAND_Y, 3));
+    G.mosaic.push(rect(X_WEST, X_EAST, ZONES.promenade[0], ZONES.wall, LAND_Y, 5.8));
     // canteiro central gramado
     G.lawn.push(rect(X_WEST, X_EAST, ZONES.median[0] + 0.25, ZONES.median[1] - 0.25, LAND_Y + 0.04, 4, 60, 1));
 
@@ -213,12 +281,16 @@ export function createTerrain() {
         G.path.push(rect(x - 1.3, x + 1.3, ZONES.garden[0], ZONES.garden[1], LAND_Y + 0.05, 3));
     }
 
+    // Acesso pavimentado sob a marquise do Aquário.
+    G.path.push(rect(261, 273, 29.5, 40, LAND_Y + 0.055, 3));
+
     // ---------- mureta com acessos à areia ----------
     const openings = [];
-    for (let x = -332; x < 345; x += 34) {
+    for (let x = -332; x < 248; x += 34) {
         if (inCanal(x, 8) || PLATFORMS.some((p) => x > p.x0 - 3 && x < p.x1 + 3)) continue;
         openings.push(x);
     }
+    openings.push(252);
     const wallTop = LAND_Y + 0.62;
     let wx = X_WEST;
     const wallCuts = [...openings.map((x) => [x - 1.8, x + 1.8]), ...CANALS.map((c) => [c.x - c.width / 2 - 0.4, c.x + c.width / 2 + 0.4]),
@@ -226,7 +298,7 @@ export function createTerrain() {
         .sort((a, b) => a[0] - b[0]);
     for (const [a, b] of [...wallCuts, [X_EAST, X_EAST]]) {
         if (a - wx > 0.3) {
-            G.wall.push(box(wx, a, SAND_Y0 - 0.9, wallTop, ZONES.wall - 0.22, ZONES.wall + 0.22, 1.6));
+            G.wall.push(box(wx, a, a > 235 ? -2 : SAND_Y0 - 0.9, wallTop, ZONES.wall - 0.22, ZONES.wall + 0.22, 1.6));
             G.curb.push(box(wx, a, wallTop, wallTop + 0.07, ZONES.wall - 0.3, ZONES.wall + 0.3, 1.2));
         }
         wx = b;
@@ -246,23 +318,23 @@ export function createTerrain() {
     }
 
     // ---------- areia ----------
-    {
-        const z0 = ZONES.wall + 0.2;
+    // Recorta a areia na boca dos sete canais, sem superfícies sobrepostas.
+    const sandPatch = (x0, x1, z0) => {
         const z1 = 190;
-        const segX = 150;
-        const segZ = 40;
-        const g = new THREE.PlaneGeometry(X_EAST - X_WEST, z1 - z0, segX, segZ);
+        const segX = Math.ceil((x1 - x0) / 2.5);
+        const segZ = x1 > 190 ? 70 : 40;
+        const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0, segX, segZ);
         g.rotateX(-Math.PI / 2);
-        g.translate((X_WEST + X_EAST) / 2, 0, (z0 + z1) / 2);
+        g.translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
         const p = g.attributes.position;
         const uv = g.attributes.uv;
         const col = new Float32Array(p.count * 3);
         for (let i = 0; i < p.count; i++) {
             const x = p.getX(i);
             const z = p.getZ(i);
-            const dune = (fbm2(x * 0.05, z * 0.05, 3, 0, 7) - 0.5) * 0.16 * Math.min(1, (z - z0) / 6) * Math.max(0, Math.min(1, (ZONES.waterline - 14 - z) / 12));
-            p.setY(i, SAND_Y0 - (Math.max(z, ZONES.sandTop) - ZONES.sandTop) * SAND_SLOPE + dune);
-            uv.setXY(i, x / 3.2, z / 3.2);
+            const dune = (fbm2(x * 0.05, z * 0.05, 3, 0, 7) - 0.5) * 0.16 * Math.min(1, (z - z0) / 6) * Math.max(0, Math.min(1, (shoreline(x) - 14 - z) / 12));
+            p.setY(i, sandY(x, z) + dune);
+            uv.setXY(i, x / 5.6, z / 5.6);
             const tone = 0.9 + fbm2(x * 0.03, z * 0.03, 3, 0, 21) * 0.2;
             const trampled = 1 - 0.08 * Math.max(0, 1 - Math.abs(z - 62) / 14);
             col[i * 3] = tone * trampled;
@@ -272,7 +344,9 @@ export function createTerrain() {
         g.setAttribute('color', new THREE.BufferAttribute(col, 3));
         g.computeVertexNormals();
         G.sand.push(g);
-    }
+    };
+    for (const [x0, x1] of landSpans()) sandPatch(x0, x1, ZONES.wall + 0.2);
+    for (const c of CANALS) sandPatch(c.x - c.width / 2, c.x + c.width / 2, canalEnd(c));
 
     // ---------- canais ----------
     const canalWater = [];
@@ -280,11 +354,11 @@ export function createTerrain() {
         const hw = c.width / 2;
         const t = 0.45; // espessura da parede
         const zN = ZONES.inland;
-        const zS = 109;
-        const floorY = 0.35;
+        const zS = canalEnd(c);
+        const floorY = 0;
         const topAt = (z) => (z <= ZONES.wall ? LAND_Y : groundY(c.x, z) + 0.5);
         // paredes em trechos (acompanham a areia na praia)
-        const cuts = [zN, ZONES.wall, 60, 75, 90, zS];
+        const cuts = [zN, ZONES.wall, ...[60, 75, 90].filter(z => z < zS), zS];
         for (let i = 0; i < cuts.length - 1; i++) {
             const za = cuts[i];
             const zb = cuts[i + 1];
@@ -306,7 +380,7 @@ export function createTerrain() {
         }
         G.canal.push(rect(c.x - hw, c.x + hw, zN, zS, floorY, 2.4));
         // lâmina d'água: plana até a mureta, depois desce acompanhando a areia até o mar
-        canalWater.push(rect(c.x - hw, c.x + hw, zN, ZONES.wall, floorY + 0.55, 4));
+        canalWater.push(rect(c.x - hw, c.x + hw, zN, ZONES.wall, floorY + 0.9, 4));
         {
             const g = new THREE.PlaneGeometry(c.width, zS - ZONES.wall, 1, 12);
             g.rotateX(-Math.PI / 2);
@@ -315,7 +389,7 @@ export function createTerrain() {
             const uv = g.attributes.uv;
             for (let k = 0; k < p.count; k++) {
                 const z = p.getZ(k);
-                p.setY(k, Math.min(floorY + 0.55, SAND_Y0 - (Math.max(z, ZONES.sandTop) - ZONES.sandTop) * SAND_SLOPE + 0.16));
+                p.setY(k, Math.min(floorY + 0.9, sandY(c.x, z) + 0.035));
                 uv.setXY(k, p.getX(k) / 4, z / 4);
             }
             g.computeVertexNormals();
@@ -323,7 +397,7 @@ export function createTerrain() {
         }
 
         // lajes das pontes (avenida+calçadão e passeio da praia) e passarela do jardim
-        const slab = (z0, z1, thick = 0.55) => G.concrete.push(box(c.x - hw - 0.5, c.x + hw + 0.5, LAND_Y - thick, LAND_Y - 0.012, z0, z1, 3));
+        const slab = (z0, z1, thick = 0.55) => G.concrete.push(box(c.x - hw - 0.5, c.x + hw + 0.5, LAND_Y - thick, ROAD_Y - 0.02, z0, z1, 3));
         slab(ZONES.cityWalk[0], ZONES.garden[0]);
         slab(ZONES.promenade[0], ZONES.wall + 0.25);
         // passarela em arco
@@ -377,6 +451,7 @@ export function createTerrain() {
     }
 
     // ---------- interior (quadras atrás da orla) ----------
+    G.inland.push(rect(X_WEST, X_EAST, -620, ZONES.inland, ROAD_Y - 0.04, 6));
     for (const [x0, x1] of landSpans(10)) {
         G.inland.push(rect(x0, x1, -620, ZONES.cityWalk[0], LAND_Y, 6));
     }
@@ -389,9 +464,27 @@ export function createTerrain() {
         }
     }
 
+    // Eixo da Av. Ana Costa em frente à Praça das Bandeiras. As vias
+    // secundárias entre quadras são uma simplificação para a vista aérea.
+    for (const s of [-1, 1]) {
+        const center = -104 + s * 5;
+        G.asphalt.push(rect(center - 3.8, center + 3.8, -620, -25, LAND_Y + 0.024, 5));
+        const line = rect(center - 0.07, center + 0.07, -620, -25, LAND_Y + 0.043, 1);
+        const { position, uv } = line.attributes;
+        for (let i = 0; i < position.count; i++) uv.setXY(i, position.getZ(i) / 6, 0.5);
+        G.dash.push(line);
+    }
+    G.lawn.push(rect(-105.2, -102.8, -620, -30, LAND_Y + 0.04, 5));
+    for (let z = -96; z > -580; z -= 64) {
+        G.asphalt.push(rect(X_WEST, X_EAST, z - 3.8, z + 3.8, LAND_Y + 0.07, 5));
+        for (const c of CANALS) {
+            G.concrete.push(box(c.x - 5, c.x + 5, LAND_Y - 0.5, LAND_Y, z - 3.8, z + 3.8, 3));
+        }
+    }
+
     // ---------- borda leste: muro de cais da Ponta da Praia + enrocamento ----------
     G.wall.push(box(X_EAST - 0.3, X_EAST + 0.5, -4, LAND_Y + 0.62, -620, ZONES.wall + 0.3, 1.6));
-    G.wall.push(box(X_EAST - 0.3, X_EAST + 0.5, -4, 1.6, ZONES.wall + 0.3, 150, 1.6));
+
 
     // ---------- materiais e malhas ----------
     const add = (list, material, { receive = true, cast = false, order = 0 } = {}) => {
@@ -415,10 +508,10 @@ export function createTerrain() {
 
     add(G.asphalt, pbr('asphalt', { color: 0xdedede, envMapIntensity: 0.7 }));
     add(G.concrete, pbr('concrete', { color: 0xd9d6cf }), { cast: true });
-    add(G.mosaic, pbr('mosaic', { envMapIntensity: 0.8 }));
+    add(G.mosaic, mosaicMaterial());
     add(G.bike, pbr('concrete', { color: 0xc04a3c, roughness: 0.9 }));
     {
-        const lawnMat = pbr('grass', { color: 0xc8d8b8, envMapIntensity: 0.6 });
+        const lawnMat = surface(pbr('grass', { color: 0xdeecbe, normalScale: 0.65, envMapIntensity: 0.7 }), 'leafy_grass');
         add(G.lawn, lawnMat);
     }
     add(G.sand, sandMaterial());

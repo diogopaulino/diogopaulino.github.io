@@ -18,12 +18,14 @@
 
 import * as THREE from 'three';
 import { createPipeline } from '../../shared/gfx/post.js';
+import { configureAssets } from '../../shared/gfx/assets.js';
 import { configureTextures } from '../../shared/gfx/textures.js';
 import { pickTier, detectSoftwareGL, detectMobile } from '../../shared/gfx/core.js';
 import { Guide } from '../../shared/gfx/guide.js';
 
 import { STORAGE_KEY, QUALITY, VIEW_MODES, LANDMARKS, DAY_STOPS, DISCOVER_RADIUS, WALK, groundY } from './config.js';
 import { World } from './world.js';
+import { Pedal } from './pedal.js';
 import { Player } from './player.js';
 import { OrlaCamera } from './camera.js';
 import { Input } from './input.js';
@@ -126,7 +128,7 @@ class App {
     }
 
     loadSettings() {
-        const fallback = { quality: 'auto', volume: 65, muted: false, mode: 'tourist', day: 1, visited: [], onboarded: false };
+        const fallback = { quality: 'auto', volume: 65, muted: false, mode: 'tourist', day: 2, visited: [], onboarded: false };
         try {
             const raw = localStorage.getItem(STORAGE_KEY);
             const parsed = raw ? JSON.parse(raw) : null;
@@ -177,9 +179,10 @@ class App {
         this.renderer.shadowMap.type = THREE.PCFShadowMap;
         this.renderer.info.autoReset = false;
         configureTextures(this.renderer);
+        configureAssets(this.renderer, null, tier);
 
         this.scene = new THREE.Scene();
-        this.camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.25, this.quality.far);
+        this.camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.35, this.quality.far);
 
         this.world = new World(this.scene, this.renderer, this.quality);
         this.world.dayIndex = Number.isInteger(this.settings.day) && DAY_STOPS[this.settings.day] ? this.settings.day : 1;
@@ -193,12 +196,14 @@ class App {
         this.timing.build = Math.round(performance.now() - t0);
         this.post = createPipeline(this.renderer, { tier, sky: this.world.sky, software });
         Object.assign(this.post.params, {
-            bloom: 0.085, ao: 0.9, aoRadius: 1.4, fogFalloff: 0.05, fogBase: 0, rays: 0.5, fogSunGlow: 0.45,
-            saturation: 1.08, contrast: 1.06, vignette: 0.26, grain: 0.012
+            bloom: 0.057, ao: 0.86, aoRadius: 1.7, fogFalloff: 0.012, fogBase: 0, rays: 0.17, fogSunGlow: 0.035,
+            saturation: 1.07, contrast: 1.0, vignette: 0.15, grain: 0.005
         });
 
         this.player = new Player(this.scene, this.world.parts.terrain.openings);
         this.player.blockers = this.world.playerSolids();
+        this.race = new Pedal(this.scene);
+        this.race.record(this.settings.pedalBest);
         this.rig = new OrlaCamera(this.camera);
         this.rig.blockers = this.world.blockers();
         this.rig.update(0.016, this.player, window.innerWidth / window.innerHeight);
@@ -224,7 +229,7 @@ class App {
         this.timing.ready = Math.round(performance.now() - t0);
         this.bindUI();
         this.input.bind();
-        window.addEventListener('resize', this.onResize);
+        window.addEventListener('resize', () => { this._pendingResize = true; });
         this.onResize();
 
         this.ui.hideLoading();
@@ -234,15 +239,16 @@ class App {
     }
 
     hintText() {
-        if (this.mode === 'map') return 'Mapa · toque ou clique num ponto para ir até lá';
-        if (this.mode === 'cinematic') return 'Voo de drone · T ou Turista para voltar a andar';
-        return coarsePointer()
-            ? 'Stick para andar · arraste à direita para olhar · Correr e Bike nos botões'
-            : 'WASD andar · Shift correr · B bike · arraste o mouse para olhar · roda: zoom';
+        if (this.mode !== 'tourist' || coarsePointer()) return '';
+        return 'WASD andar · Shift correr · B bike · arraste para olhar';
     }
 
     applyMode(mode) {
         if (!VIEW_MODES[mode]) return;
+        if (this.race.active && mode !== 'tourist') {
+            this.race.stop(this.player);
+            this.ui.toast('Pedal encerrado');
+        }
         this.mode = mode;
         this.settings.mode = mode;
         this.saveSettings();
@@ -251,6 +257,7 @@ class App {
             if (this.rig.phase !== 'intro') this.rig.setMode(mode);
             else this.rig.mode = mode;
             this.ui.setHint(this.hintText());
+            if (mode !== 'tourist') this.dismissCoach();
         }
     }
 
@@ -261,42 +268,100 @@ class App {
         this.ui.setDay(this.dayStop);
     }
 
+    startRace() {
+        if (this.paused) this.setPaused(false);
+        if (this.state === 'menu') this.start({ skipIntro: true });
+        this.dismissCoach();
+        this.applyMode('tourist');
+        this.input.clear();
+        this.ui.els.toast.hidden = true;
+        this.ui.setHint('');
+        this.input.runToggle = false;
+        document.getElementById('runButton').setAttribute('aria-pressed', 'false');
+        this.race.start(this.player);
+        this.syncBikeUi();
+        this.rig.orbit = 0;
+        this.rig.pitch = 0.21;
+        this.rig.zoom = 1;
+        this.rig.phase = 'walk';
+        this.rig.snap(this.player);
+        this.target = null;
+        this.canvas.focus?.({ preventScroll: true });
+    }
+
     toggleBike() {
-        if (this.state !== 'playing' || this.paused) return;
+        if (this.state !== 'playing' || this.paused || this.rig.phase !== 'walk') return;
+        if (this.race.active) this.race.stop(this.player);
         const msg = this.player.toggleBike();
-        this.ui.setHint(msg, 3500);
+        this.ui.setHint(coarsePointer() && this.player.riding ? 'Bike · empurre para pedalar e puxe para frear' : msg, 2800);
         this.syncBikeUi();
     }
 
     syncBikeUi() {
         const on = String(!!this.player?.riding);
+        const run = document.getElementById('runButton');
+        const stick = document.getElementById('moveStick');
+        stick.querySelector('.stick-hint').textContent = this.player.riding ? 'pedalar' : 'andar';
+        stick.setAttribute('aria-label', this.player.riding ? 'Pedalar e virar' : 'Andar');
+        run.textContent = this.player.riding ? 'Sprint' : 'Correr';
+        run.setAttribute('aria-label', run.textContent);
         document.getElementById('bikeButton')?.setAttribute('aria-pressed', on);
         document.getElementById('bikeTouchButton')?.setAttribute('aria-pressed', on);
     }
 
     /** Teleporte para um marco (menu "Roteiro", rótulo no mapa) ou para o início. */
-    goTo(x, z, yaw) {
+    goTo(x, z, yaw, pitch = 0.2) {
         if (this.state === 'menu') this.start({ skipIntro: true });
+        this.race.stop(this.player);
         this.player.reset(x, z, yaw);
         if (this.player.riding && !this.player.canRide()) {
             this.player.toggleBike();
             this.syncBikeUi();
         }
         this.rig.orbit = 0;
-        this.rig.pitch = 0.2;
         if (this.mode === 'map' || this.mode === 'cinematic') this.applyMode('tourist');
-        else if (this.rig.phase === 'walk') this.rig._beginBlend();
+        this.rig.pitch = pitch;
+        if (this.rig.phase === 'walk') this.rig.snap(this.player);
+        this.ui.setHint('');
         this.target = null;
     }
 
     goToLandmark(id) {
         const lm = LANDMARKS.find((l) => l.id === id);
-        if (lm) this.goTo(lm.x, lm.z, lm.face ?? 0);
+        if (lm) this.goTo(lm.x, lm.z, lm.face ?? 0, lm.pitch);
     }
 
     bindUI() {
         const $ = (id) => document.getElementById(id);
-        $('startButton')?.addEventListener('click', () => this.start());
+        const routes = $('routeSheet');
+        $('raceButton').addEventListener('click', () => {
+            routes.close();
+            this.startRace();
+        });
+        $('raceRetry').addEventListener('click', () => this.startRace());
+        const settings = $('settingsSheet');
+        $('routeButton').addEventListener('click', () => routes.showModal());
+        $('settingsButton').addEventListener('click', () => settings.showModal());
+        for (const sheet of [routes, settings]) {
+            sheet.querySelector('[data-close]').addEventListener('click', () => sheet.close());
+            sheet.addEventListener('click', (e) => {
+                if (e.target !== sheet) return;
+                const rect = sheet.getBoundingClientRect();
+                if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) sheet.close();
+            });
+        }
+        document.querySelectorAll('[data-day]').forEach((button) => {
+            button.addEventListener('click', () => {
+                const index = Number(button.dataset.day);
+                this.dayStop = this.world.setDay(index, true);
+                this.settings.day = index;
+                this.saveSettings();
+                this.ui.setDay(this.dayStop);
+            });
+        });
+        $('startButton').addEventListener('click', () => this.start({
+            skipIntro: this.mode === 'map' || this.mode === 'cinematic' || matchMedia('(prefers-reduced-motion: reduce)').matches
+        }));
         $('resumeButton')?.addEventListener('click', () => this.setPaused(false));
         $('pauseMenuButton')?.addEventListener('click', () => {
             this.setPaused(false);
@@ -317,6 +382,14 @@ class App {
         $('pauseButton')?.addEventListener('click', () => this.setPaused(!this.paused));
         $('soundButton')?.addEventListener('click', () => this.toggleMute());
         $('dayButton')?.addEventListener('click', () => this.cycleDay());
+        $('viewButton').addEventListener('click', (event) => {
+            this.rig.firstPerson = !this.rig.firstPerson;
+            this.rig.walkReady = false;
+            this.rig.pitch = 0.2;
+            const label = this.rig.firstPerson ? 'Câmera no ombro' : 'Primeira pessoa';
+            event.currentTarget.title = label;
+            event.currentTarget.setAttribute('aria-label', label);
+        });
         $('bikeButton')?.addEventListener('click', () => this.toggleBike());
         $('bikeTouchButton')?.addEventListener('click', () => this.toggleBike());
         $('runButton')?.addEventListener('click', (e) => {
@@ -358,7 +431,10 @@ class App {
 
         $('landmarkList')?.addEventListener('click', (e) => {
             const btn = e.target.closest('[data-goto]');
-            if (btn) this.goToLandmark(btn.dataset.goto);
+            if (btn) {
+                routes.close();
+                this.goToLandmark(btn.dataset.goto);
+            }
         });
         // rótulos do mapa: toque/clique leva até o ponto
         $('worldLabels')?.addEventListener('click', (e) => {
@@ -442,11 +518,12 @@ class App {
         window.addEventListener('keydown', (e) => {
             const tag = e.target?.tagName;
             if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.repeat) return;
+            if (routes.open || settings.open || e.metaKey || e.ctrlKey) return;
             if (this.state !== 'playing') {
                 if (e.code === 'KeyM') this.toggleMute();
                 return;
             }
-            if (this.rig.phase === 'intro' && (e.code === 'Space' || e.code === 'Enter')) {
+            if (this.rig.phase === 'intro' && !this.paused && (e.code === 'Space' || e.code === 'Enter')) {
                 e.preventDefault();
                 this.rig.skipIntro();
                 return;
@@ -468,7 +545,7 @@ class App {
             if (document.hidden) {
                 if (this.state === 'playing') this.setPaused(true);
                 this.audio.suspend();
-            } else if (!this.paused) this.audio.resume();
+            } else if (!this.paused && this.state === 'playing') this.audio.resume();
         });
         window.addEventListener('blur', () => {
             if (this.state === 'playing' && this.rig.phase === 'walk') this.setPaused(true);
@@ -485,18 +562,22 @@ class App {
     }
 
     start({ skipIntro = false } = {}) {
-        this.audio.init();
+        if (!this.settings.muted) this.audio.init();
         this.audio.setEnabled(!this.settings.muted);
         this.audio.setVolume(this.settings.volume / 100);
 
         this.ui.showMenu(false);
+        this.ui.els.toast.hidden = true;
         this.ui.showHud(true);
         this.state = 'playing';
+        this.fpsAccum = this.fpsFrames = 0;
         this.paused = false;
         this.input.clear();
         this.rig.mode = this.mode;
+        this.rig.pitch = 0.2;
         if (skipIntro) {
             this.rig.setMode(this.mode);
+            if (this.rig.phase === 'walk' && this.rig.reducedMotion) this.rig.snap(this.player);
             this._landedOnce = true;
             this.onLanded();
         } else {
@@ -504,13 +585,13 @@ class App {
             this._landedOnce = false;
         }
         this.ui.setMode(this.mode);
-        this.ui.setHint(this.hintText());
+        this.ui.setHint(skipIntro ? this.hintText() : '');
         this.syncBikeUi();
     }
 
     /** Primeira chegada ao chão: onboarding curto (uma vez por aparelho). */
     onLanded() {
-        if (!this.settings.onboarded && this.coachT < 0) {
+        if (this.mode === 'tourist' && this.rig.phase === 'walk' && !this.settings.onboarded && this.coachT < 0) {
             this.coachT = 0;
             this.coachStart = this.player.travelled;
             this.ui.showCoach(true);
@@ -528,23 +609,28 @@ class App {
 
     backToMenu() {
         this.state = 'menu';
+        this.audio.suspend();
         this.rig.phase = 'menu';
+        this.race.stop(this.player);
         this.input.clear();
         if (this.coachT >= 0) this.dismissCoach();
         this.guide.hide();
         this.beacon.group.visible = false;
         this.ui.showHud(false);
         this.ui.showMenu(true);
-        this.ui.setStartLabel(this.visited.size ? 'Sobrevoar e continuar' : 'Sobrevoar a orla');
+        this.ui.setStartLabel(this.visited.size ? 'Continuar' : 'Explorar a orla');
     }
 
     setPaused(p) {
         if (p && this.state !== 'playing') return;
         this.paused = p;
         this.input.clear();
+        document.getElementById('raceRetry').textContent = this.race.active ? 'Reiniciar pedal' : 'Pedal dos canais';
         this.ui.showPause(p);
+        this.ui.els.hud.inert = p;
+        this.ui.els.labels.inert = p;
         if (p) this.audio.suspend();
-        else this.audio.resume();
+        else if (!this.settings.muted) this.audio.init();
         const btn = document.getElementById('pauseButton');
         btn?.setAttribute('aria-label', p ? 'Continuar' : 'Pausar');
     }
@@ -558,6 +644,7 @@ class App {
 
     toggleMute() {
         this.settings.muted = !this.settings.muted;
+        if (!this.settings.muted && !this.paused && this.state === 'playing') this.audio.init();
         this.audio.setEnabled(!this.settings.muted);
         this.saveSettings();
         this.updateMuteUi();
@@ -588,6 +675,7 @@ class App {
     /** Teleporte de depuração: posiciona visitante e câmera sem transição. */
     tp(x, z, yaw = Math.PI / 2, pitch = 0.2) {
         if (this.state === 'menu') this.start({ skipIntro: true });
+        this.race.stop(this.player);
         this.player.reset(x, z, yaw);
         this.rig.pitch = pitch;
         this.rig.orbit = 0;
@@ -656,7 +744,7 @@ class App {
             this.ui.toast(`Roteiro completo! Os ${total} pontos da orla de Santos. Explore à vontade.`, 6000);
             this.audio.chime(true);
         } else {
-            this.ui.toast(`Descoberto · ${lm.name} (${n}/${total})`, 4200);
+            this.ui.toast(`✓ ${lm.name} · ${n}/${total}`, 2400);
             this.audio.chime(false);
         }
         // vibração curta só em toque e após gesto (evita aviso do navegador)
@@ -671,11 +759,19 @@ class App {
             this._last = now;
             return;
         }
-        const dt = Math.min(MAX_DT, Math.max(0, (now - (this._last || now)) / 1000));
+        // Na pausa o compositor conserva a última imagem. Só redesenha se a
+        // orientação/tamanho mudar. Na abertura limita o voo de fundo a 30 Hz.
+        if (this.paused && !this._pendingResize) {
+            this._last = now;
+            return;
+        }
+        if (this.state === 'menu' && now - this._last < 32) return;
+        const elapsed = Math.max(0, (now - (this._last || now)) / 1000);
+        const dt = Math.min(MAX_DT, elapsed);
         this._last = now;
         if (this.state === 'loading') return;
         try {
-            this.frame(dt);
+            this.frame(dt, elapsed);
         } catch (err) {
             // um quadro ruim não derruba o lab: registra uma vez e segue
             if (!this._frameErr) console.error(err);
@@ -684,7 +780,7 @@ class App {
     };
 
     /** Um passo de simulação + render. */
-    frame(dt) {
+    frame(dt, elapsed = dt) {
         if (this._pendingResize) {
             this._pendingResize = false;
             this.onResize();
@@ -704,6 +800,7 @@ class App {
             const input = this.input.poll();
             const locked = this.rig.phase !== 'walk';
             this.player.update(step, input, locked);
+            if (this.race.active) this.race.update(elapsed, this);
             if (!locked) this.rig.drag(0, -input.lookY * 260 * step);
             cam = this.rig.update(step, this.player, aspect);
             this.ui.setIntro(cam.introProgress, cam.landed);
@@ -714,8 +811,9 @@ class App {
             }
             const near = this.nearestLandmark();
             this.ui.updatePlace(this.player.x, near, this._nearDist);
-            this.ui.syncLabels(this.camera, LANDMARKS, this.ui.showLabels && cam.landed, this.rig.phase === 'walk' ? 240 : Infinity);
-            if (cam.landed) this.updateTour();
+            this.camera.updateMatrixWorld();
+            this.ui.syncLabels(this.camera, LANDMARKS, this.ui.showLabels && cam.landed && !this.race.active, this.rig.phase === 'walk' ? 240 : Infinity, this.player);
+            if (cam.landed && this.rig.phase === 'walk' && !this.race.active) this.updateTour();
             if (this.coachT >= 0) {
                 this.coachT += step;
                 if (this.coachT > 16 || this.player.travelled - this.coachStart > 25) this.dismissCoach();
@@ -723,29 +821,39 @@ class App {
         }
 
         // objetivo: seta + farol
-        const showGuide = this.state === 'playing' && cam.landed && this.rig.phase === 'walk' && this.target;
+        this.player.mesh.visible = !(this.rig.phase === 'walk' && this.mode === 'resident' && this.rig.firstPerson);
+        const showGuide = this.state === 'playing' && cam.landed && this.mode === 'tourist' && this.rig.phase === 'walk' && this.target;
         if (showGuide) {
             const t = this.target;
             this.guide.update(this.camera, this.player.x, this.player.z, { x: t.x, z: t.z, name: t.name, near: DISCOVER_RADIUS * 0.6 });
         } else this.guide.hide();
-        const beaconOn = this.state === 'playing' && cam.landed && this.target && (this.rig.phase === 'walk' || this.rig.phase === 'map');
+        const beaconOn = this.state === 'playing' && cam.landed && this.target && this.mode === 'tourist';
         this.beacon.group.visible = !!beaconOn;
         if (beaconOn) {
             this.beacon.group.position.set(this.target.x, groundY(this.target.x, this.target.z), this.target.z);
             this.beacon.update(this.time);
         }
 
-        // HUD lento (4×/s): velocidade e áudio
+        if (!frozen && this.state === 'playing') {
+            this.audio.update(this.player, this.camera, this.world.sky.night, this.world.parts, this.rig.phase === 'walk');
+        }
+        // Velocidade no HUD a 4 Hz
         this.hudAccum += dt;
         if (this.hudAccum > 0.25 && this.state === 'playing') {
             this.hudAccum = 0;
             this.ui.setSpeed(this.player.gait, this.player.speed);
-            if (!frozen) this.audio.update(this.player.z, this.player.speed, this.world.sky.night > 0.5);
         }
 
         // sombra: raio cresce com a altura da câmera (mapa/drone enxergam longe)
         const camH = this.camera.position.y - groundY(this.camera.position.x, this.camera.position.z);
-        const radius = Math.min(420, Math.max(this.quality.shadowRadius, camH * 1.25));
+        // Aumenta o plano próximo em altitude para preservar a precisão da profundidade
+        // (a neblina depende dela) e manter a serra contínua até o horizonte.
+        const near = Math.max(0.35, Math.min(4, camH * 0.055));
+        if (Math.abs(this.camera.near - near) > 0.01) {
+            this.camera.near = near;
+            this.camera.updateProjectionMatrix();
+        }
+        const radius = Math.min(420, Math.max(this.quality.shadowRadius, camH * 3.6));
         this.world.update(this.time, step, this.camera, this.rig.focus, radius, this.player);
 
         const p = this.post.params;
@@ -753,15 +861,18 @@ class App {
         p.exposure = env.exposure;
         p.fogDensity = env.fog;
         p.haze = env.haze;
-        const drone = this.rig.phase === 'cinematic' || this.rig.phase === 'menu';
+        const drone = this.rig.phase === 'cinematic';
         p.dofRange = drone ? Math.max(30, this.rig.focusDist * 0.9) : 0;
         p.dofFocus = this.rig.focusDist;
-        p.dofMax = 0.55;
+        p.dofMax = 0.12;
+        const light = this.world.warmth;
+        p.fogTint.setRGB(0.43 + light * 0.36, 0.53 + light * 0.28, 0.65 + light * 0.4);
+        p.bloom = 0.052 + this.world.sky.night * 0.075;
 
         this.renderer.info.reset();
         this.post.render(this.scene, this.camera, dt);
 
-        this.fpsAccum += dt;
+        this.fpsAccum += elapsed;
         this.fpsFrames++;
         if (this.fpsAccum >= 0.5) {
             const fps = this.fpsFrames / this.fpsAccum;

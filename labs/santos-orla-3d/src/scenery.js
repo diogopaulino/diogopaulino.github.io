@@ -27,11 +27,15 @@ function heightfield({ x0, x1, z0, z1, nx, nz, fn, uvScale = 80, skipBelow = nul
     for (let i = 0; i < p.count; i++) {
         const x = p.getX(i);
         const z = p.getZ(i);
-        const y = fn(x, z);
+        // Baixa as bordas até o nível de base para fechar a silhueta ao
+        // observar uma encosta lateralmente do mar ou do drone.
+        const border = Math.min((x - x0) / (x1 - x0), (x1 - x) / (x1 - x0),
+            (z - z0) / (z1 - z0), (z1 - z) / (z1 - z0));
+        const y = (fn(x, z) + 2) * smoothstep(0, 0.065, border) - 2;
         p.setY(i, y);
         uv.setXY(i, x / uvScale, z / uvScale);
         // base mais escura/rochosa, cumes mais claros
-        const k = 0.72 + smoothstep(0, 140, y) * 0.4 + (fbm2(x * 0.01, z * 0.01, 2, 0, 5) - 0.5) * 0.25;
+        const k = 0.64 + smoothstep(0, 140, y) * 0.42 + (fbm2(x * 0.018, z * 0.018, 4, 0, 5) - 0.5) * 0.76;
         const shore = smoothstep(4, 0.5, y);
         col[i * 3] = k * (1 + shore * 0.5);
         col[i * 3 + 1] = k * (1 + shore * 0.25);
@@ -173,7 +177,14 @@ function sailboat() {
 export function createScenery(quality) {
     const root = new THREE.Group();
     root.name = 'scenery';
-    const canopy = pbr('canopy', { vertexColors: true, envMapIntensity: 0.5, normalScale: 1.4 });
+    const canopy = pbr('canopy', { vertexColors: true, color: 0x879489, envMapIntensity: 0.45, normalScale: 0.12, roughness: 1 });
+
+    canopy.roughnessMap = null;
+    // O veludo das copas à distância não deve refletir o disco solar.
+    canopy.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_fragment>',
+            '#include <lights_physical_fragment>\nmaterial.specularColor *= 0.03;');
+    };
 
     // ---------- morros de Santos (atrás da cidade) ----------
     const cityHills = (x, z) => {
@@ -181,7 +192,7 @@ export function createScenery(quality) {
             + gauss(x, z, -30, -980, 152, 230, 170) + gauss(x, z, -560, -900, 185, 250, 200)
             + gauss(x, z, 190, -1150, 118, 240) + gauss(x, z, -760, -620, 120, 180);
         y *= 0.8 + fbm2(x * 0.006, z * 0.006, 4, 0, 3) * 0.45;
-        return y + LAND_Y - 0.5;
+        return y * smoothstep(-1450, -1250, z) + LAND_Y - 0.5;
     };
     const hills = new THREE.Mesh(heightfield({
         x0: -1300, x1: 800, z0: -1500, z1: -470, nx: 84, nz: 46, fn: cityHills, uvScale: 70, skipBelow: LAND_Y + 1.5
@@ -192,10 +203,11 @@ export function createScenery(quality) {
     const serra = (x, z) => {
         const ridge = Math.exp(-(((z + 3250) / 520) ** 2));
         const n = fbm2(x * 0.0011, z * 0.0011, 5, 0, 11);
-        return ridge * (520 + n * 430) - 30;
+        const ends = smoothstep(3350, 2200, Math.abs(x));
+        return ridge * (305 + n * 360) * ends - 30;
     };
     root.add(new THREE.Mesh(heightfield({
-        x0: -5200, x1: 5200, z0: -4300, z1: -2300, nx: 110, nz: 18, fn: serra, uvScale: 260, skipBelow: 0
+        x0: -3400, x1: 3400, z0: -4300, z1: -2300, nx: 110, nz: 18, fn: serra, uvScale: 260, skipBelow: 0
     }), canopy));
 
     // ---------- Guarujá, do outro lado do canal do porto ----------
@@ -208,31 +220,68 @@ export function createScenery(quality) {
         return Math.max(y, plain) - 1.2;
     };
     root.add(new THREE.Mesh(heightfield({
-        x0: 440, x1: 1800, z0: -1100, z1: 760, nx: 70, nz: 76, fn: guaruja, uvScale: 70, skipBelow: -0.4
+        x0: 405, x1: 1800, z0: -1100, z1: 760, nx: 70, nz: 76, fn: guaruja, uvScale: 70, skipBelow: -0.4
     }), canopy));
 
     // ---------- Ilha Porchat e São Vicente (oeste) ----------
     const west = (x, z) => {
-        let y = gauss(x, z, -640, 96, 66, 92, 80) + gauss(x, z, -980, -300, 150, 260)
-            + gauss(x, z, -1380, 130, 210, 360) + gauss(x, z, -820, 60, 30, 90);
+        let y = gauss(x, z, -690, 102, 42, 70, 64) + gauss(x, z, -980, -300, 165, 260)
+            + gauss(x, z, -1530, -175, 165, 355, 215) + gauss(x, z, -840, 42, 46, 82);
         y *= 0.78 + fbm2(x * 0.008, z * 0.008, 4, 0, 41) * 0.5;
-        const plain = smoothstep(120, 40, z + (x + 440) * 0.12) * 3.0;
-        return Math.max(y, plain) - 1.0;
+        const plain = smoothstep(95, 32, z + (x + 440) * 0.06) * smoothstep(-1240, -940, x) * 3.0;
+        const edge = smoothstep(-1950, -1680, x) * smoothstep(360, 190, z);
+        return Math.max(y * edge * 0.77, plain) - 1.0;
     };
     root.add(new THREE.Mesh(heightfield({
-        x0: -1900, x1: -440, z0: -700, z1: 560, nx: 72, nz: 62, fn: west, uvScale: 70, skipBelow: -0.3
+        x0: -1950, x1: -360, z0: -700, z1: 420, nx: 130, nz: 90, fn: west, uvScale: 70, skipBelow: -0.3
+    }), canopy));
+
+    // A transição de areia para costão fecha a borda oeste da malha da praia.
+    const point = (x, z) => {
+        const rise = gauss(x, z, -471, 46, 42, 29, 58) + gauss(x, z, -449, 119, 15, 12, 28);
+        return rise * (0.65 + fbm2(x * 0.06, z * 0.06, 4, 0, 75) * 0.65) - 1;
+    };
+    root.add(new THREE.Mesh(heightfield({
+        x0: -548, x1: -403, z0: -99, z1: 192, nx: 46, nz: 60, fn: point, uvScale: 18, skipBelow: -0.5
     }), canopy));
 
     // ---------- Ilha Urubuqueçaba ----------
     const urubu = (x, z) => {
-        const y = gauss(x, z, -364, 124, 15, 12, 15) * (0.8 + fbm2(x * 0.09, z * 0.09, 3, 0, 9) * 0.5);
+        const y = gauss(x, z, -364, 179, 15, 12, 15) * (0.8 + fbm2(x * 0.09, z * 0.09, 3, 0, 9) * 0.5);
         return y - 0.9;
     };
     const island = new THREE.Mesh(heightfield({
-        x0: -392, x1: -338, z0: 96, z1: 154, nx: 30, nz: 30, fn: urubu, uvScale: 16, skipBelow: -0.6
+        x0: -392, x1: -338, z0: 141, z1: 209, nx: 30, nz: 30, fn: urubu, uvScale: 16, skipBelow: -0.6
     }), canopy);
     island.castShadow = true;
     root.add(island);
+
+    // Silhueta irregular da Mata Atlântica. Compartilha uma malha de copa entre
+    // a ilha, o costão e as encostas, com matizes e proporções por instância.
+    const forest = seeded(120);
+    const trees = [];
+    const plant = (fn, cx, cz, w, d, size, count) => {
+        for (let i = 0; i < count; i++) {
+            const x = cx + (forest() - 0.5) * w;
+            const z = cz + (forest() - 0.5) * d;
+            const y = fn(x, z);
+            if (y > 1.8) trees.push({ x, z, y, r: size * (0.55 + forest() * 0.9) });
+        }
+    };
+    plant(urubu, -364, 179, 32, 43, 1.65, 330);
+    plant(point, -466, 63, 90, 155, 3.3, 580);
+    plant(west, -725, 90, 285, 132, 5.2, 600);
+    plant(guaruja, 617, 125, 266, 321, 7, 640);
+    const grove = new THREE.InstancedMesh(paint(new THREE.IcosahedronGeometry(1, 0), 0xffffff), canopy, trees.length);
+    const transform = new THREE.Matrix4();
+    const shade = new THREE.Color();
+    trees.forEach(({ x, y, z, r }, i) => {
+        transform.makeScale(r, r * (0.8 + forest() * 0.6), r);
+        transform.setPosition(x, y + r * 0.24, z);
+        grove.setMatrixAt(i, transform);
+        grove.setColorAt(i, shade.setRGB(0.65 + forest() * 0.7, 0.7 + forest() * 0.45, 0.55 + forest() * 0.3));
+    });
+    root.add(grove);
 
     // ---------- Fortaleza de Santo Amaro da Barra Grande (Guarujá) ----------
     {

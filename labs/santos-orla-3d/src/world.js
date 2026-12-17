@@ -7,6 +7,7 @@
  * cor, neblina, exposição e luzes acompanham sem "cortes".
  */
 import * as THREE from 'three';
+import { addClouds, detailSurf } from './atmosphere.js';
 import { createSky } from '../../shared/gfx/sky.js';
 import { createOcean } from '../../shared/gfx/ocean.js';
 import { createSunRig } from '../../shared/gfx/rig.js';
@@ -20,6 +21,7 @@ import { createGarden } from './garden.js';
 import { createProps } from './props.js';
 import { createLandmarks } from './landmarks.js';
 import { createTraffic } from './traffic.js';
+import { createVisibility } from './visibility.js';
 import { createLife } from './life.js';
 
 // cede a vez ao navegador entre etapas (setTimeout: funciona mesmo com a aba em segundo plano)
@@ -64,8 +66,9 @@ export class World {
                 envIntensity: 1.0
             });
             this.sky.setHour(this.hour);
+            addClouds(this.sky);
             this.rig = createSunRig(this.scene, this.sky, {
-                shadows: q.shadows, mapSize: q.shadowMap, radius: q.shadowRadius, depth: 420
+                shadows: q.shadows, mapSize: q.shadowMap, radius: q.shadowRadius, depth: 970
             });
             // preenchimento mínimo: evita sombras 100 % pretas quando o IBL é fraco (noite)
             this.fill = new THREE.HemisphereLight(0xbfd4ff, 0x54483a, 0.18);
@@ -77,19 +80,20 @@ export class World {
                 tier: q.id,
                 depthGLSL: SEA_DEPTH_GLSL,
                 surf: true,
-                surfAmp: 0.34,
+                surfAmp: 0.28,
                 // cristas a cada ~18 m: k = 2π / (18 m · declive 0,029); ω ≈ 0,8 → ~2,3 m/s rumo à areia
                 surfK: 12,
                 surfSpeed: 0.8,
                 surfDepth: 1.25,
-                swash: 0.1,
-                waveScale: 0.62,
-                deep: 0x0c3b42,
-                shallow: 0x3f7a66,
+                swash: 0.13,
+                waveScale: 0.74,
+                deep: 0x0a3845,
+                shallow: 0x387d74,
                 scatter: 0x3a9a84,
                 deepDepth: 7,
                 wakes: 1
             });
+            detailSurf(this.ocean);
             this.scene.add(this.ocean.mesh);
         });
 
@@ -133,6 +137,7 @@ export class World {
             this.scene.add(this.parts.life.root);
         });
 
+        this.cull = createVisibility(this.parts, q);
         this.setDay(this.dayIndex, true);
         this.sky.flush();
         onProgress?.(0.96, 'Pronto.');
@@ -169,6 +174,9 @@ export class World {
     playerSolids() {
         const out = this.blockers();
         for (const t of this.parts.garden?.trees || []) out.push({ x: t.x, z: t.z, r: 0.3 });
+        const props = this.parts.props;
+        for (const b of props.benches) out.push({ x0: b.x - 0.9, x1: b.x + 0.9, z0: b.z - 0.27, z1: b.z + 0.27 });
+        for (const b of [...props.bins, ...props.poles, ...props.beachSpots]) out.push({ x: b.x, z: b.z, r: 0.14 });
         for (const f of this.parts.traffic?.footprints || []) out.push(f);
         return out;
     }
@@ -187,7 +195,11 @@ export class World {
         this.env.haze = lerp(this.fromStop.haze, this.toStop.haze, e);
         const night = this.sky.night;
         for (const part of Object.values(this.parts)) part.setNight?.(night);
-        this.fill.intensity = 0.1 + night * 0.6;
+        this.fill.intensity = 0.52 - night * 0.26;
+        const lowSun = 1 - THREE.MathUtils.smoothstep(this.sky.sunDir.y, 0.04, 0.41);
+        this.fill.intensity += lowSun * (1 - night) * 0.58;
+        this.warmth = lowSun * (1 - night);
+        this.scene.environmentIntensity = 0.85 + this.warmth * 0.3;
     }
 
     /**
@@ -204,6 +216,13 @@ export class World {
         }
         this.sky.update(t, dt);
         this.rig.update(focus, shadowRadius);
+        this.cull(camera, focus);
+        const sun = this.rig.sun;
+        sun.color.g *= 1 - this.warmth * 0.23;
+        sun.color.b *= 1 - this.warmth * 0.48;
+        sun.intensity *= 1 + this.warmth * 0.23;
+        sun.shadow.bias = -0.00006;
+        sun.shadow.normalBias = 0.025 + shadowRadius / this.quality.shadowMap * 0.45;
         updateWind(t, 0.8 + Math.sin(t * 0.13) * 0.35);
         this.ocean.update(t, camera, this.sky.daylight);
         const ctx = { t, dt, camera, player, ocean: this.ocean, sky: this.sky, night: this.sky.night };

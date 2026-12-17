@@ -1,83 +1,108 @@
-/**
- * Áudio ambiente sintético: mar, vento, cidade distante — mais buzina e sino de descoberta.
- * Só nasce após um gesto (start); qualquer falha da Web Audio é engolida (o lab segue mudo).
- * Buzina: dois quadrados a 415/523 Hz (≈ buzina dupla de carro), volume ∝ 1/(1 + d/12).
+/** Paisagem estéreo. Gravações locais, carregadas depois do primeiro gesto.
+ * O áudio procedural continua disponível offline se uma faixa falhar.
+ * Fontes e licenças em assets/audio/creditos.txt.
  */
+import { ZONES, shoreline, platformAt } from './config.js';
+
+const unit = (x) => Math.max(0, Math.min(1, x));
 
 export class OrlaAudio {
     constructor() {
-        this.ctx = null;
         this.enabled = true;
         this.volume = 0.65;
-        this.started = false;
+        this.layers = {};
+        this.lastStep = -1;
+        this.mixAt = 0;
     }
 
     init() {
+        if (this.ctx) return this.resume();
         try {
-            if (this.ctx) {
-                if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
-                return;
-            }
-            const Ctx = window.AudioContext || window.webkitAudioContext;
-            if (!Ctx) return;
-            const ctx = new Ctx();
-            this.ctx = ctx;
+            const ctx = this.ctx = new AudioContext();
             this.master = ctx.createGain();
-            this.master.gain.value = this.enabled ? this.volume : 0;
+            this.master.gain.value = 0;
             this.master.connect(ctx.destination);
-
-            this.sea = this._noisePad(0.22, 800, 0.35);
-            this.wind = this._noisePad(0.1, 400, 0.5);
-            this.city = this._drone(110, 0.04);
+            this.noise = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
+            const data = this.noise.getChannelData(0);
+            for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+            for (const [name, freq] of Object.entries({
+                waves: 950, city: 190, birds: 0, 'summer-night': 0, wind: 390, 'coffee-shop': 0, tires: 600, passing: 450
+            })) this._layer(name, freq);
             this.started = true;
-        } catch {
-            this.ctx = null;
-            this.started = false;
-        }
+            this.resume();
+        } catch { this.ctx = null; }
     }
 
-    /** Pausa/aba oculta: congela o contexto (não gasta CPU nem toca no fundo). */
     suspend() {
-        if (this.ctx?.state === 'running') this.ctx.suspend().catch(() => {});
+        this.ctx?.suspend().catch(() => {});
     }
 
     resume() {
-        if (this.ctx?.state === 'suspended') this.ctx.resume().catch(() => {});
+        this.ctx?.resume().catch(() => {});
     }
 
-    _noisePad(gain, filterFreq, q) {
+    _layer(name, freq) {
         const ctx = this.ctx;
-        const bufferSize = 2 * ctx.sampleRate;
-        const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-        const data = buffer.getChannelData(0);
-        for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+        const level = ctx.createGain();
+        level.gain.value = 0;
+        const pan = ctx.createStereoPanner();
+        level.connect(pan).connect(this.master);
+        const layer = this.layers[name] = { level: level.gain, pan: pan.pan };
+        if (freq) {
+            const pad = ctx.createBufferSource();
+            pad.buffer = this.noise;
+            pad.loop = true;
+            const filter = layer.filter = ctx.createBiquadFilter();
+            filter.type = 'bandpass';
+            filter.frequency.value = freq;
+            filter.Q.value = 0.7;
+            const fade = ctx.createGain();
+            fade.gain.value = 0.45;
+            pad.connect(filter).connect(fade).connect(level);
+            pad.start(0, Math.random() * 2);
+            layer.pad = pad;
+            layer.fade = fade;
+        }
+        if (name === 'tires' || name === 'passing') return;
+        const file = new URL('../assets/audio/' + name + '.mp3', import.meta.url);
+        fetch(file).then((res) => {
+            if (!res.ok) throw new Error(name);
+            return res.arrayBuffer();
+        }).then((bytes) => ctx.decodeAudioData(bytes)).then((buffer) => {
+            const source = ctx.createBufferSource();
+            source.buffer = buffer;
+            source.loop = true;
+            const gain = ctx.createGain();
+            gain.gain.value = 0;
+            gain.gain.setTargetAtTime(1, ctx.currentTime, 0.32);
+            source.connect(gain).connect(level);
+            source.start();
+            layer.pad?.stop(ctx.currentTime + 1.5);
+            layer.fade?.gain.setTargetAtTime(0, ctx.currentTime, 0.25);
+            layer.source = source;
+        }).catch(() => { /* mantém o ruído filtrado, sem interromper o passeio */ });
+    }
+
+    // Transientes independentes por pé. Ataque do calcanhar seguido de atrito
+    // ou respingo. A defasagem de π corresponde aos dois apoios de cada passada.
+    _step(freq, length, amp, side, delay = 0) {
+        const ctx = this.ctx;
         const src = ctx.createBufferSource();
-        src.buffer = buffer;
-        src.loop = true;
-        const filter = ctx.createBiquadFilter();
-        filter.type = 'bandpass';
-        filter.frequency.value = filterFreq;
-        filter.Q.value = q;
+        const f = ctx.createBiquadFilter();
         const g = ctx.createGain();
-        g.gain.value = gain;
-        src.connect(filter);
-        filter.connect(g);
-        g.connect(this.master);
-        src.start();
-        return { src, filter, gain: g };
-    }
-
-    _drone(freq, gain) {
-        const ctx = this.ctx;
-        const osc = ctx.createOscillator();
-        osc.type = 'sine';
-        osc.frequency.value = freq;
-        const g = ctx.createGain();
-        g.gain.value = gain;
-        osc.connect(g);
-        g.connect(this.master);
-        osc.start();
-        return { osc, gain: g };
+        const pan = ctx.createStereoPanner();
+        const t = ctx.currentTime + delay;
+        src.buffer = this.noise;
+        f.type = 'bandpass';
+        f.frequency.value = freq * (0.89 + Math.random() * 0.22);
+        f.Q.value = 0.75;
+        pan.pan.value = side * 0.18;
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(amp, t + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + length);
+        src.connect(f).connect(g).connect(pan).connect(this.master);
+        src.start(t, Math.random() * 2);
+        src.stop(t + length + 0.02);
     }
 
     _tone(type, freq, start, dur, peak, filterHz = 0) {
@@ -137,13 +162,67 @@ export class OrlaAudio {
         }
     }
 
-    /** Intensidade conforme proximidade do mar e velocidade. */
-    update(z, speed, night) {
-        if (!this.started || this.ctx.state !== 'running') return;
-        const seaProx = Math.max(0, Math.min(1, (z - 5) / 40));
+    update(player, camera, night, parts, walking) {
+        if (!this.started || !this.enabled || this.ctx.state !== 'running') return;
         const t = this.ctx.currentTime;
-        this.sea.gain.gain.setTargetAtTime(0.12 + seaProx * 0.28, t, 0.2);
-        this.wind.gain.gain.setTargetAtTime(0.05 + speed * 0.012 + (night ? 0.04 : 0), t, 0.2);
-        this.city.gain.gain.setTargetAtTime(night ? 0.025 : 0.045, t, 0.3);
+        const { x, z, speed, riding } = player;
+        const beach = shoreline(x);
+        const foot = Math.floor(player.phase / Math.PI + 0.5);
+        if (walking && !riding && speed > 0.3 && foot !== this.lastStep) {
+            const side = foot % 2 ? 1 : -1;
+            const wood = platformAt(x, z);
+            const water = !wood && z > beach - 1.5;
+            const soft = !wood && (z > ZONES.wall || (z > 7 && z < 40));
+            this._step(wood ? 235 : 140, 0.14, soft ? 0.20 : 0.46, side);
+            this._step(water ? 3100 : soft ? 1600 : 930, water ? 0.48 : soft ? 0.29 : 0.16,
+                water ? 0.24 : soft ? 0.11 : 0.14, side, 0.035);
+        }
+        this.lastStep = foot;
+        if (t < this.mixAt) return;
+        this.mixAt = t + 0.08;
+        const eye = camera.position;
+        const right = camera.matrixWorld.elements;
+        const pan = (dx, dz) => (dx * right[0] + dz * right[2]) / Math.max(1, Math.hypot(dx, dz));
+        const height = unit(1 - (eye.y - 6) / 95);
+        const mix = (name, level, direction = 0) => {
+            const l = this.layers[name];
+            l.level.setTargetAtTime(level, t, 0.26);
+            l.pan.setTargetAtTime(direction, t, 0.16);
+        };
+        const surf = 1 / (1 + Math.abs(shoreline(eye.x) - eye.z) / 24);
+        const road = 1 / (1 + Math.abs(eye.z + 11) / 13);
+        const garden = unit(1 - Math.abs(eye.z - 21) / 54) * height;
+        let nearest = 19, dir = 0;
+        for (const k of parts.props.kiosks) {
+            const dx = k.x - eye.x, dz = k.z - eye.z;
+            const d = Math.hypot(dx, dz);
+            if (d < nearest) { nearest = d; dir = pan(dx, dz); }
+        }
+        mix('waves', 0.10 + 0.8 * surf * height, 0.46 * pan(0, shoreline(eye.x) - eye.z));
+        mix('city', road * (0.54 - night * 0.29) * height, 0.52 * pan(0, -11 - eye.z));
+        // Pneus dos carros em movimento. Posiciona o som mais próximo no
+        // campo estéreo e desloca o filtro pela velocidade radial (Doppler).
+        let weight = 0, side = 0, doppler = 1;
+        for (const car of parts.traffic.cars) {
+            const dx = car.x - eye.x, dz = car.lane.z - eye.z;
+            const d = Math.max(1, Math.hypot(dx, dz, eye.y - 3));
+            const power = unit(car.v / 12) * unit(1 - d / 23) ** 2;
+            if (power <= weight) continue;
+            weight = power;
+            side = pan(dx, dz);
+            doppler = 343 / (343 + car.lane.dir * car.v * dx / d);
+        }
+        mix('passing', weight * 0.42, side * 0.88);
+        this.layers.passing.filter.frequency.setTargetAtTime(820 * doppler, t, 0.08);
+        mix('wind', 0.044 + (1 - height) * 0.12 + speed * 0.016);
+        mix('birds', 0.20 * garden * (1 - night), 0.25 * pan(0, 21 - eye.z));
+        mix('summer-night', 0.14 * garden * night);
+        mix('coffee-shop', height * (1 - nearest / 19) ** 2 * 0.42, dir * 0.8);
+        mix('tires', riding && walking ? unit(speed / 6) * 0.32 : 0);
+        this.layers.tires.filter.frequency.setTargetAtTime(300 + speed * 92, t, 0.08);
+        if (riding && walking && speed > 1.4 && t >= (this.clickAt || 0)) {
+            this._step(3800, 0.045, 0.036, 1);
+            this.clickAt = t + 0.56 / speed;
+        }
     }
 }

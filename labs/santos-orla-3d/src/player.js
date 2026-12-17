@@ -21,9 +21,11 @@
  *     para ele sair — nunca trava. A velocidade vira o deslocamento real (bater zera).
  */
 import * as THREE from 'three';
-import { createHuman, poseHuman } from '../../shared/gfx/human.js';
+import { person, stride, ride } from './people.js';
+import { P, propMaterial } from './props.js';
+import { poseHuman } from '../../shared/gfx/human.js';
 import { clamp, damp, smoothstep, lerp } from '../../shared/gfx/core.js';
-import { ORLA_HALF, CANALS, WALK, BIKE, ZONES, FOOTBRIDGE_Z, PLATFORMS, platformAt, groundY, seaDepth } from './config.js';
+import { ORLA_HALF, CANALS, WALK, BIKE, ZONES, FOOTBRIDGE_Z, PLATFORMS, platformAt, groundY, seaDepth, shoreline, canalEnd } from './config.js';
 import { bikeGeometry } from './life.js';
 
 const G = 9.81;
@@ -61,10 +63,11 @@ export class Player {
         this.root.name = 'player';
         this.tilt = new THREE.Group();
         this.root.add(this.tilt);
-        this.human = createHuman({
-            detail: 2, skin: 0xc68e62, hair: 0x2a1c12, top: 'tee', topColor: 0x1e6b9e,
-            bottom: 'bermuda', bottomColor: 0xd9d2c0, shoes: 'sneaker', shoeColor: 0xf2f0ea
-        });
+        this.human = person({
+            detail: 2, skin: 0xc68e62, hair: 0x2a1c12, top: 'tee', topColor: 0x225368,
+            bottom: 'shorts', bottomColor: 0x394453, shoes: 'sneaker', shoeColor: 0xd7d5ca,
+            hat: 'cap', hatColor: 0x273341
+        }, true);
         this.mesh = this.human.object;
         this.tilt.add(this.mesh);
         // bicicleta: InstancedMesh de 1 para tingir só o quadro (cor por instância)
@@ -73,12 +76,20 @@ export class Player {
             new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.5 }),
             1
         );
-        this.bike.setMatrixAt(0, new THREE.Matrix4().makeTranslation(0, -0.02, 0));
+        this.bike.setMatrixAt(0, new THREE.Matrix4());
         this.bike.setColorAt(0, new THREE.Color(BIKE.color));
         this.bike.castShadow = true;
         this.bike.frustumCulled = false;
         this.bike.visible = false;
         this.tilt.add(this.bike);
+        const crank = [];
+        for (const side of [-1, 1]) {
+            crank.push(P.box(0.015, 0.17, 0.02, side * 0.072, side * 0.08, 0, 0x666970),
+                P.cyl(0.019, 0.019, 0.098, side * 0.118, side * 0.16, 0, 0x1a2024, 8, 0, Math.PI / 2));
+        }
+        this.crank = new THREE.Mesh(P.merge(crank), propMaterial());
+        this.crank.position.set(0, 0.34, -0.06);
+        this.tilt.add(this.crank);
         scene?.add(this.root);
         this.sync(0);
     }
@@ -89,6 +100,7 @@ export class Player {
         this.yaw = yaw;
         this.speed = 0;
         this.vx = this.vz = 0;
+        this.mesh.rotation.y = 0;
         this.bv = 0;
         this.steer = 0;
         this.lean = 0;
@@ -108,6 +120,8 @@ export class Player {
     toggleBike() {
         if (this.riding) {
             this.riding = false;
+            this.speed = 0;
+            this.lean = 0;
             this.bv = 0;
             this.vx = this.vz = 0;
             this.sync(0);
@@ -124,27 +138,30 @@ export class Player {
     get gait() {
         if (this.riding) return this.speed < 0.2 ? 'Bike parada' : 'Pedalando';
         if (this.speed < 0.15) return 'Parado';
-        const depth = platformAt(this.x, this.z) ? 0 : seaDepth(this.z);
+        const depth = platformAt(this.x, this.z) ? 0 : seaDepth(this.z, this.x);
         if (depth > 0.2) return 'Na água';
         return this.speed > 2.4 ? 'Correndo' : 'Caminhando';
     }
 
     sync(dt) {
-        const depth = platformAt(this.x, this.z) ? 0 : Math.max(0, seaDepth(this.z));
+        const depth = platformAt(this.x, this.z) ? 0 : Math.max(0, seaDepth(this.z, this.x));
         this.root.position.set(this.x, groundY(this.x, this.z) - Math.min(depth, 0.05), this.z);
         this.root.rotation.y = this.yaw;
         this.tilt.rotation.z = -this.lean;
-        this.bike.visible = this.riding;
+        this.bike.visible = this.crank.visible = this.riding;
         if (this.riding) {
-            this.mesh.position.y = 0.44;
-            poseHuman(this.human, 'cycle', this.pedal);
+            this.mesh.rotation.y = 0;
+            this.crank.rotation.x = this.pedal;
+            ride(this.human, this.pedal);
             return;
         }
-        this.mesh.position.y = 0;
+        this.human.bones.hips.position.z = 0;
+        // A malha segue o deslocamento real. A câmera mantém a direção do olhar.
+        const angle = this.speed > 0.15 ? Math.atan2(this.vx, this.vz) - this.yaw : 0;
+        const delta = angle - this.mesh.rotation.y;
+        this.mesh.rotation.y += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-13 * dt));
         if (this.speed > 0.15) {
-            const run = this.speed > 2.4;
-            poseHuman(this.human, run ? 'run' : 'walk', this.phase,
-                run ? clamp(this.speed / WALK.runSpeed, 0.65, 1) : clamp(this.speed / WALK.speed, 0.35, 1.1));
+            stride(this.human, this.phase, this.speed);
         } else {
             this.idleT += dt;
             poseHuman(this.human, 'idle', this.idleT);
@@ -170,8 +187,10 @@ export class Player {
                 if (nx < here.x0 + 0.6 || nx > here.x1 - 0.6 || nz > here.z1 - 0.6) return true;
             } else if (there && this.z > ZONES.wall) return true;
         }
+        // Enrocamento contínuo entre a praia estreita e o canal do porto.
+        if (nx > 268 && nz > ZONES.wall && !here && !platformAt(nx, nz)) return true;
         // bike não entra no mar
-        if (this.riding && !here && !platformAt(nx, nz) && seaDepth(nz) > 0.25) return true;
+        if (this.riding && !here && !platformAt(nx, nz) && seaDepth(nz, nx) > 0.25) return true;
         // canais
         for (let i = 0; i < CANALS.length; i++) {
             const c = CANALS[i];
@@ -179,7 +198,7 @@ export class Player {
             if (Math.abs(nx - c.x) < half) {
                 const inGarden = nz > ZONES.garden[0] + 0.3 && nz < ZONES.promenade[0] - 0.3
                     && !(nz > FOOTBRIDGE_Z[0] + 0.3 && nz < FOOTBRIDGE_Z[1] - 0.3);
-                const inSand = nz > ZONES.wall + 0.1 && nz < 109.5;
+                const inSand = nz > ZONES.wall + 0.1 && nz < canalEnd(c) + r;
                 if (inGarden || inSand) return true;
             }
         }
@@ -189,8 +208,12 @@ export class Player {
     /** Move de (x, z) até (nx, nz) respeitando limites, mureta e obstáculos; aplica o resultado. */
     _move(nx, nz, r) {
         nx = clamp(nx, -ORLA_HALF + 2, ORLA_HALF - 1.5);
+        if (this.onCourse) {
+            nx = Math.max(CANALS[0].x, nx);
+            nz = clamp(nz, ZONES.bike[0] + 0.53, ZONES.bike[1] - 0.53);
+        }
         const onDeck = platformAt(this.x, this.z);
-        nz = clamp(nz, ZONES.buildFront + r + 0.3, onDeck ? onDeck.z1 : ZONES.walkMax);
+        nz = clamp(nz, ZONES.buildFront + r + 0.3, onDeck ? onDeck.z1 : ZONES.walkMax + shoreline(nx) - ZONES.waterline);
 
         // mureta: só nos acessos
         const crossing = (this.z - ZONES.wall) * (nz - ZONES.wall) < 0 || Math.abs(nz - ZONES.wall) < 0.45;
@@ -236,7 +259,7 @@ export class Player {
         this.yaw += input.turn * WALK.turnSpeed * dt;
         this.lean = damp(this.lean, 0, 8, dt);
 
-        const depth = platformAt(this.x, this.z) ? 0 : Math.max(0, seaDepth(this.z));
+        const depth = platformAt(this.x, this.z) ? 0 : Math.max(0, seaDepth(this.z, this.x));
         const wade = 1 - clamp(depth / 0.9, 0, 1) * 0.55;
         const vmax = (input.run ? WALK.runSpeed : WALK.speed) * wade;
         const len = Math.hypot(input.forward, input.strafe);
@@ -309,6 +332,12 @@ export class Player {
         let omega = (v * Math.tan(delta)) / B.wheelbase;
         if (Math.abs(v) < 1.2) omega += this.steer * 0.9 * (1 - Math.abs(v) / 1.2);
         this.yaw += omega * dt;
+        // Assistência só no contra-relógio. Sem comando, a direção se alinha
+        // de novo ao eixo da ciclovia. A inclinação continua vindo de v·ω/g.
+        if (this.onCourse) {
+            this.yaw = damp(this.yaw, Math.PI / 2 + steerIn * 0.19, 8, dt);
+            this.yaw = clamp(this.yaw, Math.PI / 2 - 0.26, Math.PI / 2 + 0.26);
+        }
 
         const x0 = this.x;
         const z0 = this.z;
