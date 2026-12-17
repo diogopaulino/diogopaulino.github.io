@@ -35,6 +35,7 @@ const ACCENTS = [0x7a8a94, 0x8a6a52, 0x556b7a, 0x9a9a92, 0x6e7f6a, 0xa0522d, 0x3
 /** Lotes reservados (sem torre): avenidas dos canais e marcos. */
 const RESERVED = [
     ...CANALS.map((c) => [c.x - 16, c.x + 16]),
+    [-115, -93], // Av. Ana Costa
     [-36, -4],  // Pinacoteca
     [70, 102],  // Basílica do Embaré
     [288, 352]  // Aquário / Ponta da Praia (prédios baixos)
@@ -146,7 +147,12 @@ function facadeMaterial(nightUniform) {
 
                         // parede: laje marcada, leve variação por pavimento, sujeira descendo
                         float slab = 1.0 - smoothstep(0.045, 0.045 + aa.y, f.y);
-                        vec3 wcol = wall * (0.96 + 0.06 * facHash(vec2(cell.y, seed)));
+                        // Pastilhas e faixas verticais delimitam os apartamentos.
+                        float band = step(0.68, facHash(vec2(cell.x, seed * 13.0)));
+                        vec3 tile = mix(vec3(0.37,0.55,0.59), vec3(0.69,0.42,0.29), step(0.6, seed));
+                        vec3 wcol = wall * mix(vec3(1.0), tile, band * 0.64);
+                        wcol *= 0.92 + 0.09 * facHash(vec2(cell.y, seed));
+                        wcol *= 0.73 + 0.27 * smoothstep(0.0, 3.0, vFacUv.y);
                         wcol = mix(wcol, wall * 1.06, slab * (1.0 - ground));
                         float streak = facHash(vec2(floor(vFacUv.x * 9.0), seed)) * smoothstep(0.0, 0.5, f.y);
                         wcol *= 1.0 - 0.07 * streak;
@@ -159,20 +165,25 @@ function facadeMaterial(nightUniform) {
                         float blind = step(f.y, wmin.y + (wmax.y - wmin.y) * (0.35 + 0.65 * h2));
                         vec3 curtainCol = mix(vec3(0.78, 0.74, 0.66), vec3(0.62, 0.66, 0.7), step(0.5, h2));
                         float cur = curtain * mix(1.0, blind, step(0.8, h1));
-                        vec3 gcol = mix(vec3(0.34, 0.42, 0.5), curtainCol, cur);
+                        float pane = facHash(vec2(seed * 6.0, cell.x));
+                        vec3 tint = mix(vec3(0.08,0.13,0.17), vec3(0.31,0.47,0.52), pane);
+                        float folds = 0.76 + 0.24 * sin(f.x * 50.0 + h1) * detail;
+                        vec3 gcol = mix(tint, curtainCol * folds * (0.26 + 0.58 * h2), cur);
+                        // Sombra do teto sobre o interior e reflexo mais claro nos pisos altos.
+                        gcol *= (0.55 + 0.45 * smoothstep(0.0, 9.0, vFacUv.y)) * (0.75 + 0.25 * h1);
                         gcol *= 1.0 - reveal * 0.45;
 
-                        vec3 col = mix(wcol, vec3(0.86, 0.87, 0.88) * (0.75 + 0.25 * step(0.5, seed)), frame);
+                        vec3 col = mix(wcol, vec3(0.70, 0.71, 0.72) * (0.22 + 0.78 * step(0.5, seed)), frame);
                         col = mix(col, gcol, glass);
                         diffuseColor.rgb = col;
                         facGlass = glass * (1.0 - cur);
                         facRough = mix(0.86, mix(0.07, 0.6, cur), glass);
 
                         // luzes à noite
-                        float lit = step(1.0 - 0.38 * uNightLights - ground * 0.3, h2) * step(0.02, uNightLights);
-                        vec3 warm = mix(vec3(1.0, 0.72, 0.38), vec3(0.72, 0.84, 1.0), step(0.86, h1));
+                        float lit = step(1.0 - 0.30 * uNightLights - ground * 0.3, h2) * step(0.02, uNightLights);
+                        vec3 warm = mix(vec3(1.0, 0.47, 0.17), vec3(0.61, 0.79, 1.0), step(0.86, h1));
                         float room = 0.45 + 0.55 * smoothstep(wmin.y, wmax.y, f.y) + 0.25 * sin(f.x * 9.0 + h1 * 6.0);
-                        facEmit = warm * glass * lit * room * uNightLights * (1.3 + 1.4 * h1) * mix(1.0, 0.45, cur);
+                        facEmit = warm * glass * lit * room * uNightLights * (0.37 + 1.35 * h1 * h1) * mix(1.0, 0.45, cur);
                     }
                 }`)
             .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
@@ -193,6 +204,7 @@ export function createCity(quality) {
     const uNight = { value: 0 };
 
     const towers = [];
+    const detailRnd = seeded(3325);
     const tops = [];
     const slabs = [];   // { matrix, sx, sz }
     const rails = [];
@@ -229,6 +241,23 @@ export function createCity(quality) {
         if (front && rnd() < 0.5) topParts.push(plainBox(w * 0.9, 0.35, d * 0.7, 0, h + 2.9, -d * 0.1, accent, seed)); // pérgola/laje de lazer
         // embasamento: marquise sobre a entrada
         if (front) topParts.push(plainBox(Math.min(8, w * 0.5), 0.3, 3.2, 0, FLOOR_H + 0.25, d / 2 + 1.4, 0xe9e6df, seed));
+        if (front) {
+            // Empenas, laterais de varanda, cobertura e pilotis. Usa a mesma
+            // matriz de inclinação do edifício, inclusive nas torres antigas.
+            const reach = kind === 0 ? 1.57 : 0.4;
+            for (const side of [-1, 1]) {
+                topParts.push(plainBox(0.48, h, reach, side * (w / 2 - 0.24), 0, d / 2 + reach / 2, tint, seed));
+                topParts.push(plainBox(0.48, FLOOR_H + 0.32, 0.5, side * 3, 0, d / 2 + 2.5, accent, seed));
+                if (seed > 0.3) topParts.push(plainBox(0.42, h, d * 0.24, side * w / 2, 0, -d * 0.13, accent, seed));
+            }
+            if (kind === 0 && seed > 0.28) {
+                topParts.push(plainBox(1.05, h - 3, 1.85, 0, 3, d / 2 + 0.85, accent, seed));
+            }
+            for (let j = 0; j < 4; j++) {
+                topParts.push(plainBox(1.3, 1.1, 1.4, j * 1.65 - 2.5, h + 0.9, d * 0.35, 0xb8b6ac, seed));
+            }
+            if (detailRnd() > 0.3) topParts.push(plainBox(0.13, 3 + detailRnd() * 5, 0.13, w * 0.23, h, -d * 0.27, accent, seed));
+        }
         for (const t of topParts) {
             t.applyMatrix4(tilt);
             tops.push(t);
@@ -270,7 +299,7 @@ export function createCity(quality) {
             }
         }
         const central = 1 - Math.min(1, Math.abs(x + w / 2 - 20) / 330);
-        const floors = Math.round(11 + rnd() * 9 + central * 5);
+        const floors = Math.round(9 + rnd() * 12 + central * 4);
         const cx = x + w / 2;
         const old = cx > -50 && cx < 225 && floors < 19 && rnd() < 0.34;
         addTower({
@@ -287,7 +316,7 @@ export function createCity(quality) {
         let bx = X_WEST + 4 + rnd() * 10;
         while (bx < X_EAST - 6 && placed < quality.buildingsBack) {
             const w = 13 + rnd() * 12;
-            if (CANALS.some((c) => bx + w + 1 > c.x - 15 && bx - 1 < c.x + 15)) {
+            if ((bx + w > -115 && bx < -93) || CANALS.some((c) => bx + w + 1 > c.x - 15 && bx - 1 < c.x + 15)) {
                 bx += 8;
                 continue;
             }
@@ -303,6 +332,27 @@ export function createCity(quality) {
         }
     }
 
+    // Quadras de fundo e continuação da costa. Só fachadas, sem varandas
+    // ou peças técnicas distantes. Mantém as avenidas dos canais livres.
+    const farBlock = (x, z, w, d, floors) => {
+        const g = towerGeometry(w, floors * FLOOR_H, d, floors, Math.round(w / BAY), Math.round(d / BAY),
+            detailRnd.pick(TINTS), detailRnd(), detailRnd() > 0.55 ? 1 : 0);
+        g.translate(x, 1, z);
+        towers.push(g);
+    };
+    for (let z = -78; z >= -564; z -= 32) {
+        for (let x = X_WEST + 12; x < 339; x += 21) {
+            if (Math.abs(x + 104) < 21 || CANALS.some((c) => Math.abs(c.x - x) < 23)) continue;
+            if (footprints.some((fp) => Math.abs(fp.x - x) < fp.w / 2 + 9 && Math.abs(fp.z - z) < fp.d / 2 + 10)) continue;
+            const floors = 2 + Math.floor(detailRnd() ** 2 * (z < -320 ? 7 : 15));
+            farBlock(x, z, 14 + detailRnd() * 4, 18, floors);
+        }
+    }
+    for (let x = -526; x > -990; x -= 22) {
+        for (let z = 12; z >= -180; z -= 37) {
+            farBlock(x, z, 14 + detailRnd() * 6, 19, 4 + Math.floor(detailRnd() * 13));
+        }
+    }
     const facade = facadeMaterial(uNight);
     const towerMesh = new THREE.Mesh(mergeGeometries(towers), facade);
     towerMesh.castShadow = true;
@@ -319,7 +369,7 @@ export function createCity(quality) {
     const slabMesh = new THREE.InstancedMesh(slabGeo, slabMat, slabs.length);
     const railGeo = new THREE.BoxGeometry(1, 1.05, 0.05);
     const railMat = new THREE.MeshPhysicalMaterial({
-        color: 0x86a39c, roughness: 0.08, metalness: 0.55, envMapIntensity: 1.1
+        color: 0x9cb6ba, roughness: 0.21, metalness: 0.46, envMapIntensity: 1.1
     });
     const railMesh = new THREE.InstancedMesh(railGeo, railMat, rails.length);
     const sc = new THREE.Matrix4();
@@ -331,7 +381,7 @@ export function createCity(quality) {
     rails.forEach((r, i) => {
         sc.makeScale(r.sx, 1, 1);
         railMesh.setMatrixAt(i, m4.multiplyMatrices(r.m, sc));
-        railMesh.setColorAt(i, col.set(r.tint ? 0xe8e6e0 : 0xffffff));
+        railMesh.setColorAt(i, col.set(r.tint ? 0xd7b48e : 0xffffff));
     });
     slabMesh.castShadow = true;
     slabMesh.receiveShadow = true;

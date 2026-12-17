@@ -34,8 +34,6 @@ export class UI {
             errorText: $('errorText'),
             pause: $('pauseOverlay'),
             pauseProgress: $('pauseProgress'),
-            dayLabel: $('dayLabel'),
-            facts: $('factsStrip'),
             toast: $('toast'),
             coach: $('coach'),
             tourCount: $('tourCount'),
@@ -49,7 +47,6 @@ export class UI {
         this._place = '';
         this._buildModeChips();
         this._buildLandmarkList();
-        this._buildFacts();
     }
 
     _buildModeChips() {
@@ -75,17 +72,6 @@ export class UI {
                 <strong><i class="hotspot-check" aria-hidden="true"></i>${lm.name}</strong><span>${lm.blurb}</span>
             </button>`
         ).join('');
-    }
-
-    _buildFacts() {
-        if (!this.els.facts) return;
-        this.els.facts.innerHTML = `
-            <span>~7 km de praia</span>
-            <span>5.335 m de jardins</span>
-            <span>218.800 m² de área verde</span>
-            <span>Ciclovia 7,9 km</span>
-            <span>Canais 1–7</span>
-        `;
     }
 
     /** Marca os pontos descobertos no menu, no HUD e no pause. */
@@ -163,6 +149,13 @@ export class UI {
     setMode(modeId) {
         const mode = VIEW_MODES[modeId];
         this.showLabels = !!mode?.showLabels;
+        this.els.hud.dataset.mode = modeId;
+        if (modeId === 'map') {
+            this.els.toast.hidden = true;
+            this.els.hint.hidden = true;
+        }
+        setText(document.getElementById('modeHint'), mode.hint);
+        for (const state of this.labelState) state.x = -1;
         this.els.labels?.classList.toggle('is-map', modeId === 'map');
         this.els.labels?.setAttribute('aria-hidden', modeId === 'map' ? 'false' : 'true');
         this.labelNodes.forEach((el) => { el.tabIndex = modeId === 'map' ? 0 : -1; });
@@ -172,7 +165,12 @@ export class UI {
     }
 
     setDay(stop) {
-        setText(this.els.dayLabel, stop.label);
+        document.querySelectorAll('[data-day]').forEach((button) => {
+            button.setAttribute('aria-pressed', String(DAY_STOPS[button.dataset.day] === stop));
+        });
+        const dayButton = document.getElementById('dayButton');
+        dayButton.title = stop.label + ' · Avançar a hora (L)';
+        dayButton.setAttribute('aria-label', dayButton.title);
         const h = Math.floor(stop.hour);
         const m = Math.round((stop.hour - h) * 60);
         setText(this.els.clock, `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`);
@@ -205,8 +203,8 @@ export class UI {
             blurb = canal.avenue;
         } else {
             key = 'orla';
-            name = 'Av. Bartolomeu de Gusmão';
-            blurb = 'Orla contínua · José Menino → Ponta da Praia';
+            name = 'Orla de Santos';
+            blurb = 'José Menino → Ponta da Praia';
         }
         key += beach.id;
         if (key === this._place) return;
@@ -219,6 +217,7 @@ export class UI {
 
     setIntro(progress, landed) {
         const banner = this.els.introBanner;
+        this.els.hud.classList.toggle('flying', !landed);
         if (!banner) return;
         if (!landed) {
             if (banner.hidden) banner.hidden = false;
@@ -237,7 +236,7 @@ export class UI {
         const el = this.els.hint;
         if (!el) return;
         el.textContent = text;
-        el.hidden = !text;
+        el.hidden = !text || this.els.hud.dataset.mode === 'map';
         el.classList.remove('is-faded');
         clearTimeout(this._hintTimer);
         if (text) this._hintTimer = setTimeout(() => el.classList.add('is-faded'), ms);
@@ -247,7 +246,7 @@ export class UI {
         if (this.els.fps && !this.els.fps.hidden) setText(this.els.fps, `${n} fps`);
     }
 
-    syncLabels(camera, landmarks, show, maxDist = Infinity) {
+    syncLabels(camera, landmarks, show, maxDist = Infinity, player = null) {
         const host = this.els.labels;
         if (!host) return;
         if (!show) {
@@ -267,14 +266,41 @@ export class UI {
             ).join('');
             this.labelNodes = [...host.querySelectorAll('.world-label')];
             this.labelState = this.labelNodes.map(() => ({ x: -1, y: -1, o: -1 }));
+            this.canalNodes = CANALS.map((c) => {
+                const el = document.createElement('span');
+                el.className = 'map-canal';
+                el.textContent = c.id;
+                el.title = c.name + ' · ' + c.avenue;
+                host.append(el);
+                return el;
+            });
+            this.pin = document.createElement('span');
+            this.pin.className = 'map-position';
+            this.pin.setAttribute('role', 'img');
+            this.pin.setAttribute('aria-label', 'Você está aqui');
+            host.append(this.pin);
             if (this._visited) this.setTour(this._visited);
-            this.setMode(host.classList.contains('is-map') ? 'map' : 'tourist');
+            this.setMode(this.els.hud.dataset.mode);
         }
         const w = window.innerWidth;
         const h = window.innerHeight;
         const cp = camera.position;
         // a faixa do topo é do HUD (local, seta do objetivo): rótulos não passam por baixo dele
-        const topCut = this.els.labels.classList.contains('is-map') ? 40 : Math.min(h * 0.3, 230);
+        const map = host.classList.contains('is-map');
+        const portrait = h > w;
+        if (map && player) {
+            const marker = (node, x, z) => {
+                _v.set(x, 3, z).project(camera);
+                const left = Math.max(18, Math.round((_v.x + 1) * w / 2));
+                let top = Math.round((1 - _v.y) * h / 2);
+                if (node !== this.pin && !portrait && h <= 520 && left > w - 184) top = Math.min(top, 42);
+                const pos = 'translate(' + left + 'px,' + top + 'px)';
+                if (node.style.transform !== pos) node.style.transform = pos;
+            };
+            marker(this.pin, player.x, player.z);
+            CANALS.forEach((c, i) => marker(this.canalNodes[i], c.x, portrait ? -201 : -146));
+        }
+        const topCut = map ? 0 : Math.min(h * 0.3, 230);
         for (let i = 0; i < landmarks.length; i++) {
             const lm = landmarks[i];
             const el = this.labelNodes[i];
@@ -287,11 +313,18 @@ export class UI {
                 if (_v.z < 1) {
                     x = Math.round((_v.x * 0.5 + 0.5) * w);
                     y = Math.round((-_v.y * 0.5 + 0.5) * h);
+                    if (map) {
+                        // Alterna os lados, inclusive nos dois pares de pontos muito
+                        // próximos nos extremos. A linha liga o nome à coordenada.
+                        const side = i % 2 ? 1 : -1;
+                        if (portrait) x = Math.min(w - 64, x + side * Math.min(64, w * 0.16));
+                        else y = Math.min(h - 44, y + side * Math.min(64, h * 0.14));
+                    }
                     o = x > 0 && x < w && y > topCut && y < h - 40 ? 1 : 0;
                 }
             }
             if (o && (x !== st.x || y !== st.y)) {
-                el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
+                el.style.transform = `translate(${x}px, ${y}px) translate(-50%, ${map ? '-50%' : '-100%'})`;
                 st.x = x;
                 st.y = y;
             }

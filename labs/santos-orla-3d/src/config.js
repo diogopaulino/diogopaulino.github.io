@@ -47,15 +47,44 @@ export const SAND_Y0 = 2.0;
 export const SAND_SLOPE = SAND_Y0 / (ZONES.waterline - ZONES.sandTop);
 
 /** Profundidade do mar (m, positivo = submerso) — mesma função usada no shader do oceano. */
-export function seaDepth(z) {
-    return (z - ZONES.waterline) * SAND_SLOPE + Math.max(0, z - 160) * 0.035;
+export function seaDepth(z, x = 0) {
+    return (z - shoreline(x)) * SAND_SLOPE + Math.max(0, z - 160) * 0.035;
+}
+
+// Curvatura aproximada da enseada e pequenas ondulações da maré (mesma função no GLSL).
+export function shoreline(x) {
+    const u = Math.min(1, Math.abs(x / 360));
+    const bay = ZONES.waterline + 17 * u * u + 2.6 * Math.sin(x * 0.039) + 1.1 * Math.sin(x * 0.092);
+    // A faixa estreita na Aparecida e cede lugar ao cais depois do Aquário.
+    // Suavização cúbica para manter contínua a normal ao longo da costa.
+    const t = Math.max(0, Math.min(1, (x - 153) / 142));
+    return bay + (ZONES.wall + 0.35 - bay) * t * t * (3 - 2 * t);
+}
+
+export function canalEnd(c) {
+    return c.id === 7 ? ZONES.wall + 1 : shoreline(c.x) - 7;
+}
+
+export function sandY(x, z) {
+    const shore = shoreline(x);
+    const width = Math.max(0, shore - ZONES.sandTop);
+    const depth = (z - shore) * SAND_SLOPE;
+    // A areia submersa conserva o declive do mar. No seco, a altura
+    // máxima diminui à medida que a faixa termina junto ao enrocamento.
+    return depth >= 0 ? -depth : Math.min(2 / Math.max(18, width), 0.11) * (shore - z);
 }
 // A leste de x = 352 fica o canal do porto (estuário): fundo desce rápido junto ao cais.
 export const SEA_DEPTH_GLSL = /* glsl */ `
 float gfxSeaDepth(vec2 xz) {
-    float beach = (xz.y - ${ZONES.waterline.toFixed(1)}) * ${SAND_SLOPE.toFixed(6)} + max(0.0, xz.y - 160.0) * 0.035;
+    float u = min(1.0, abs(xz.x / 360.0));
+    float shore = ${ZONES.waterline.toFixed(1)} + 17.0 * u*u + 2.6 * sin(xz.x*0.039) + 1.1 * sin(xz.x*0.092);
+    shore = mix(shore, 46.15, smoothstep(153.0, 295.0, xz.x));
+    float beach = (xz.y - shore) * ${SAND_SLOPE.toFixed(6)} + max(0.0, xz.y - 160.0) * 0.035;
+    // Fora dos dois extremos da faixa de areia, o oceano continua
+    // sob os morros. Evita uma borda reta no horizonte da baía.
+    float west = clamp((-xz.x - 445.0) * 0.3, -2.0, 9.0);
     float channel = clamp((xz.x - 352.6) * 0.7, -2.0, 9.0);
-    return max(beach, channel);
+    return max(beach, max(west, channel));
 }`;
 
 /**
@@ -75,22 +104,32 @@ export function platformAt(x, z) {
 /** Áreas do jardim sem árvores/canteiros (praças, fontes, edifícios). */
 export const GARDEN_KEEPOUT = [
     { x: -104, z: 24, r: 14.5 },
+    { x: 86, z: 13, r: 7 },
     { x: 175, z: 26, r: 10.5 },
-    { x0: 286, x1: 326, z0: 11, z1: 37 }
+    { x0: 246, x1: 288, z0: 11, z1: 37 },
+    { x0: -123, x1: -108, z0: 12, z1: 19 }
 ];
 
 /** Altura do chão caminhável em (x, z). */
 export function groundY(x, z) {
+    if (z > FOOTBRIDGE_Z[0] && z < FOOTBRIDGE_Z[1]) {
+        for (const c of CANALS) {
+            const u = (x - c.x) / (c.width / 2 + 1.2);
+            if (Math.abs(u) <= 1) return LAND_Y + 0.03 + (1 - u * u) * 0.42;
+        }
+    }
+    if ((z > ZONES.roadN[0] && z < ZONES.roadN[1]) || (z > ZONES.roadS[0] && z < ZONES.roadS[1])) return LAND_Y - 0.14;
+    if (z > ZONES.bike[0] && z < ZONES.bike[1]) return LAND_Y - 0.02;
     if (z <= ZONES.wall || platformAt(x, z)) return LAND_Y;
-    if (z <= ZONES.sandTop) return LAND_Y - (LAND_Y - SAND_Y0) * ((z - ZONES.wall) / (ZONES.sandTop - ZONES.wall));
-    return SAND_Y0 - (z - ZONES.sandTop) * SAND_SLOPE;
+    if (z <= ZONES.sandTop) return LAND_Y - (LAND_Y - sandY(x, ZONES.sandTop)) * ((z - ZONES.wall) / (ZONES.sandTop - ZONES.wall));
+    return sandY(x, z);
 }
 
 /**
  * Canais da orla (referência popular 1–7, oeste→leste). Largura do canal em metros.
  */
 export const CANALS = [
-    { id: 1, name: 'Canal 1', avenue: 'Av. Pinheiro Machado', x: -250, width: 7 },
+    { id: 1, name: 'Canal 1', avenue: 'Av. Sen. Pinheiro Machado', x: -250, width: 7 },
     { id: 2, name: 'Canal 2', avenue: 'Av. Bernardino de Campos', x: -155, width: 7 },
     { id: 3, name: 'Canal 3', avenue: 'Av. Washington Luís', x: -55, width: 7.5 },
     { id: 4, name: 'Canal 4', avenue: 'Av. Siqueira Campos', x: 40, width: 7 },
@@ -126,28 +165,28 @@ export const LANDMARKS = [
         x: -318, z: 60, y: 9, kind: 'park'
     },
     {
-        id: 'urubuquecaba', short: 'Urubuqueçaba', face: -0.8,
+        id: 'urubuquecaba', short: 'Urubuqueçaba', face: -0.29,
         name: 'Ilha Urubuqueçaba',
         blurb: 'Ilhota rochosa coberta de mata no extremo oeste — marco do José Menino.',
-        x: -345, z: 106, y: 16, lx: -364, lz: 124, kind: 'rock'
+        x: -345, z: 124, y: 16, lx: -364, lz: 179, kind: 'rock'
     },
     {
         id: 'bandeiras', short: 'Bandeiras', face: 0,
         name: 'Praça das Bandeiras',
-        blurb: 'Coração do Gonzaga: mastros com bandeiras e o trecho mais movimentado dos jardins.',
-        x: -104, z: 14, y: 13, kind: 'district'
+        blurb: 'Bonde 46 e Fonte 9 de Julho, no fim da Avenida Ana Costa.',
+        x: -104, z: 14, pitch: -0.04, y: 13, kind: 'district'
     },
     {
         id: 'pinacoteca', short: 'Pinacoteca', face: Math.PI,
-        name: 'Pinacoteca Benedito Calixto',
+        name: 'Pinacoteca Benedicto Calixto',
         blurb: 'Casarão branco de 1900 que sobreviveu entre as torres do Boqueirão.',
-        x: -18, z: -4, y: 15, kind: 'building'
+        x: -18, z: 1, pitch: -0.12, y: 15, kind: 'building'
     },
     {
         id: 'basilica', short: 'Basílica', face: Math.PI,
         name: 'Basílica do Embaré',
         blurb: 'Santo Antônio do Embaré — neogótico de frente para o mar.',
-        x: 86, z: -4, y: 40, kind: 'building'
+        x: 86, z: 15, pitch: -0.32, y: 40, kind: 'building'
     },
     {
         id: 'fonte-sapo', short: 'Fonte do Sapo', face: 0,
@@ -159,7 +198,7 @@ export const LANDMARKS = [
         id: 'aquario', short: 'Aquário', face: Math.PI,
         name: 'Aquário Municipal',
         blurb: 'Primeiro aquário do Brasil (1945), na Ponta da Praia.',
-        x: 306, z: 38.5, y: 12, kind: 'building'
+        x: 267, z: 42, pitch: -0.25, y: 12, kind: 'building'
     },
     {
         id: 'deck', short: 'Deck', face: 0,
@@ -174,13 +213,13 @@ export const VIEW_MODES = {
     tourist: {
         id: 'tourist',
         label: 'Turista',
-        hint: 'Hotspots e nomes dos trechos em evidência',
+        hint: 'Siga a seta para descobrir os oito pontos da orla.',
         showLabels: true
     },
     resident: {
         id: 'resident',
         label: 'Morador',
-        hint: 'Caminhada livre, HUD mínimo',
+        hint: 'Primeira pessoa. Alterne para a câmera no ombro com o botão de câmera.',
         showLabels: false
     },
     map: {
@@ -193,7 +232,7 @@ export const VIEW_MODES = {
         id: 'cinematic',
         label: 'Drone',
         hint: 'Voo cinematográfico ao longo da orla',
-        showLabels: true
+        showLabels: false
     }
 };
 
@@ -205,17 +244,17 @@ export const QUALITY = {
     low: {
         id: 'low', pixelRatio: 1, shadows: true, shadowMap: 1024, shadowRadius: 45,
         buildingsBack: 40, palms: 90, trees: 40, shrubs: 220, people: 16, cyclists: 4,
-        cars: 14, parked: 16, beachSets: 30, birds: 8, ships: 6, far: 2600
+        cars: 14, parked: 16, beachSets: 94, birds: 8, ships: 6, far: 2600
     },
     medium: {
         id: 'medium', pixelRatio: 1.5, shadows: true, shadowMap: 2048, shadowRadius: 60,
         buildingsBack: 70, palms: 170, trees: 80, shrubs: 520, people: 34, cyclists: 8,
-        cars: 26, parked: 34, beachSets: 60, birds: 14, ships: 10, far: 4200
+        cars: 26, parked: 34, beachSets: 154, birds: 14, ships: 10, far: 4200
     },
     high: {
         id: 'high', pixelRatio: 2, shadows: true, shadowMap: 4096, shadowRadius: 75,
         buildingsBack: 100, palms: 260, trees: 120, shrubs: 900, people: 56, cyclists: 12,
-        cars: 40, parked: 52, beachSets: 90, birds: 20, ships: 14, far: 5200
+        cars: 40, parked: 52, beachSets: 210, birds: 20, ships: 14, far: 5200
     }
 };
 
@@ -224,14 +263,14 @@ export const QUALITY = {
  * `exposure` compensa a adaptação do olho; `fog`/`haze` dão a bruma de cada período.
  */
 export const DAY_STOPS = [
-    { id: 'dawn', label: 'Amanhecer', hour: 6.15, exposure: 1.25, fog: 0.0042, haze: 0.00022, clouds: 0.46 },
-    { id: 'day', label: 'Tarde', hour: 14.6, exposure: 1.0, fog: 0.0007, haze: 0.00007, clouds: 0.4 },
-    { id: 'golden', label: 'Horário nobre', hour: 17.85, exposure: 1.12, fog: 0.0019, haze: 0.00013, clouds: 0.5 },
-    { id: 'night', label: 'Noite', hour: 21.5, exposure: 2.6, fog: 0.0012, haze: 0.0001, clouds: 0.34 }
+    { id: 'dawn', label: 'Amanhecer', hour: 6, exposure: 1.25, fog: 0.001, haze: 0.00037, clouds: 0.46 },
+    { id: 'day', label: 'Tarde', hour: 15.5, exposure: 0.96, fog: 0.00052, haze: 0.00032, clouds: 0.4 },
+    { id: 'golden', label: 'Pôr do sol', hour: 18, exposure: 1.17, fog: 0.00065, haze: 0.00031, clouds: 0.41 },
+    { id: 'night', label: 'Noite', hour: 21.5, exposure: 1.38, fog: 0.00085, haze: 0.00048, clouds: 0.34 }
 ];
 
-/** Declinação solar usada (graus): −18 ≈ fim de janeiro, alto verão em Santos. */
-export const SUN_DECLINATION = -18;
+/** Declinação solar usada (graus): −9 ≈ meados de outubro em Santos. */
+export const SUN_DECLINATION = -9;
 
 /**
  * Locomoção a pé (unidades SI). Referências: caminhada urbana confortável ≈ 1,4 m/s
@@ -250,8 +289,7 @@ export const WALK = {
     radius: 0.32,       // m — raio do corpo para colisão
     spawnZ: 0,
     cycleWalk: 1.38,    // m por ciclo (2 passos de 0,69 m)
-    cycleRun: 2.8,      // m por ciclo correndo
-    stepsPerMeter: 1.45 // cadência dos pedestres da cidade (life.js)
+    cycleRun: 2.8       // m por ciclo correndo
 };
 
 /**
@@ -284,5 +322,5 @@ export const BIKE = {
 };
 
 export const INTRO = {
-    duration: 8.5
+    duration: 6.8
 };

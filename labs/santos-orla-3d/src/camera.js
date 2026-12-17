@@ -13,7 +13,7 @@
  * Troca de modo (mapa/drone → caminhada): mistura de 0,9 s entre a pose antiga e a nova.
  * Drone: spline Catmull-Rom fechada ao longo da orla, percorrida a ~13 m/s, olhando
  *   um ponto mais à frente na própria curva projetado no calçadão.
- * Mapa: vista alta inclinada; em telas estreitas acompanha o X do visitante.
+ * Mapa: eixo longo da orla alinhado ao maior lado da tela.
  */
 import * as THREE from 'three';
 import { INTRO, ZONES, groundY } from './config.js';
@@ -44,7 +44,8 @@ export class OrlaCamera {
         this.introT = 0;
         this.pitch = 0.2;
         this.orbit = 0;      // desvio de yaw em relação ao visitante (arrasto)
-        this.dist = 4.6;
+        this.dist = 4.9;
+        this.firstPerson = true;
         this.zoom = 1;       // roda do mouse / pinça: 0,6–1,8 × distância
         this.camYaw = 0;
         this.arm = 4.6;
@@ -63,6 +64,7 @@ export class OrlaCamera {
         this.fromLook = new THREE.Vector3();
         this.blendT = 1;
         this.menuT = 0;
+        this.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
         this.blockers = [];
         this.walkReady = false;
     }
@@ -71,7 +73,9 @@ export class OrlaCamera {
         this._skip = false;
         this.phase = 'intro';
         this.introT = 0;
-        this.setFov(50);
+        this.fromPos.copy(this.camera.position);
+        this.fromLook.copy(this.look);
+        this.fromFov = this.camera.fov;
     }
 
     /** Pula a descida aérea (toque/tecla): termina com uma mistura curta. */
@@ -88,12 +92,14 @@ export class OrlaCamera {
 
     setMode(mode) {
         const wasWalk = this.phase === 'walk';
+        if (mode !== this.mode) this.pitch = 0.2;
         this.mode = mode;
         if (mode === 'map') this.phase = 'map';
         else if (mode === 'cinematic') this.phase = 'cinematic';
         else {
             this.phase = 'walk';
-            if (!wasWalk) this._beginBlend();
+            if (!wasWalk && !this.reducedMotion) this._beginBlend();
+            else this.walkReady = false;
         }
     }
 
@@ -107,7 +113,7 @@ export class OrlaCamera {
     drag(dx, dy) {
         if (this.phase !== 'walk') return;
         this.orbit -= dx * 0.005;
-        this.pitch = clamp(this.pitch + dy * 0.004, -0.12, 1.1);
+        this.pitch = clamp(this.pitch + dy * 0.004, this.mode === 'resident' && this.firstPerson ? -1 : -0.32, 1.1);
     }
 
     zoomBy(f) {
@@ -175,9 +181,19 @@ export class OrlaCamera {
         const pz = smooth ? this.pivot.z : player.z;
         const cp = Math.cos(this.pitch);
         const sp = Math.sin(this.pitch);
-        const side = tourist ? 0 : 0.45;
+        // Ao olhar para cima, tire o visitante do centro da fachada.
+        const side = tourist ? -0.76 * smoothstep(0.02, 0.28, -this.pitch) : 0.45;
         const ox = px + Math.cos(yaw) * side;
         const oz = pz - Math.sin(yaw) * side;
+        // Modo morador em primeira pessoa. Inclinação independente da altura,
+        // com balanço vertical de até 1,5 cm sincronizado aos passos.
+        if (!tourist && this.firstPerson) {
+            const bob = riding || this.reducedMotion ? 0 : 0.015 * Math.sin(player.phase * 2) * Math.min(1, player.speed);
+            out.set(px, py + bob, pz);
+            const pitch = this.pitch - 0.14;
+            lookOut.set(px + Math.sin(yaw), py + bob - Math.tan(pitch), pz + Math.cos(yaw));
+            return 0;
+        }
         this._dir.set(-Math.sin(yaw) * cp, sp + 0.25 / Math.max(d, 1), -Math.cos(yaw) * cp).normalize();
         const free = Math.max(ARM_MIN, this._clearance(ox, py, oz, this._dir, d + ARM_MARGIN) - ARM_MARGIN);
         const want = Math.min(d, free);
@@ -191,7 +207,7 @@ export class OrlaCamera {
         const floor = groundY(out.x, out.z) + 0.35;
         if (out.y < floor) out.y = floor;
         // olha um pouco à frente do visitante
-        lookOut.set(ox + Math.sin(yaw) * 2.2, py + 0.1 - sp * 0.4, oz + Math.cos(yaw) * 2.2);
+        lookOut.set(ox + Math.sin(yaw) * 2.2, py + 0.055 - sp * 0.5, oz + Math.cos(yaw) * 2.2);
         return arm;
     }
 
@@ -215,15 +231,17 @@ export class OrlaCamera {
         const cam = this.camera;
         this._dt = dt;
         if (this.phase === 'menu') {
-            this.menuT += dt;
-            const t = this.menuT * 0.045;
-            this.setFov(46);
-            this.pos.set(-70 + Math.sin(t) * 150, 34 + Math.sin(t * 0.7) * 10, 150 + Math.cos(t * 0.8) * 26);
-            this.look.set(this.pos.x * 0.55 + 30, 16, -10);
+            if (!this.reducedMotion) this.menuT += dt;
+            // Travelling paralelo à praia. A enseada ocupa o centro também em retrato.
+            const t = this.menuT * 0.056;
+            const narrow = 1 - smoothstep(0.5, 1.55, aspect);
+            this.setFov(43 + 11 * narrow);
+            this.pos.set(142 + Math.sin(t) * 22, 53 + 6 * Math.cos(t) + narrow * 18, 172 + 10 * Math.sin(t * 0.65));
+            this.look.set(this.pos.x - 248, 17 - narrow * 13, 110 - narrow * 6);
             cam.position.copy(this.pos);
             cam.lookAt(this.look);
-            this.focus.set(this.pos.x * 0.7, 2, 40);
-            this.focusDist = 150;
+            this.focus.set(this.pos.x - 108, 2, 52);
+            this.focusDist = this.pos.distanceTo(this.look);
             this.walkReady = false;
             return { introProgress: 0, landed: false };
         }
@@ -240,15 +258,18 @@ export class OrlaCamera {
             const u = clamp(this.introT / INTRO.duration, 0, 1);
             const e = u * u * (3 - 2 * u);
             this._walkTarget(player, this._a, this._b);
-            // começa alto sobre a baía, de frente para a cidade
-            const sx = player.x * 0.4;
-            const k = Math.pow(e, 1.25);
-            this.pos.set(lerp(sx, this._a.x, k), lerp(430, this._a.y, Math.pow(e, 0.82)), lerp(560, this._a.z, k));
-            this.look.set(lerp(sx * 0.6, this._b.x, e), lerp(20, this._b.y, e), lerp(-20, this._b.z, e));
+            // Continua do enquadramento do menu, sobe sobre a baía e alinha a
+            // aproximação final com o visitante, sem atravessar as copas.
+            const arc = 4 * e * (1 - e);
+            this.pos.lerpVectors(this.fromPos, this._a, e);
+            this.pos.x -= 100 * arc;
+            this.pos.y += 70 * arc;
+            this.pos.z += 42 * arc;
+            this.look.lerpVectors(this.fromLook, this._b, e);
             cam.position.copy(this.pos);
             cam.lookAt(this.look);
-            this.setFov(lerp(46, 58, e));
-            this.focus.set(lerp(sx, player.x, e), 2, lerp(40, player.z, e));
+            this.setFov(lerp(this.fromFov, 58, e));
+            this.focus.set(this.look.x, 2, this.look.z);
             this.focusDist = this.pos.distanceTo(this.look);
             if (u >= 1) {
                 this.phase = this.mode === 'map' ? 'map' : this.mode === 'cinematic' ? 'cinematic' : 'walk';
@@ -258,15 +279,18 @@ export class OrlaCamera {
         }
 
         if (this.phase === 'map') {
+            // A franja útil mede 2h·tan(fov/2). Reserva as bordas para
+            // os rótulos do roteiro e gira a costa em retrato.
             this.setFov(40);
-            const narrow = aspect < 1.2;
-            const tx = narrow ? player.x * 0.92 : clamp(player.x * 0.35, -120, 120);
-            const h = narrow ? 330 : 610;
-            this.pos.set(damp(cam.position.x, tx, 4, dt), damp(cam.position.y, h, 4, dt), damp(cam.position.z, h * 0.42 + 20, 4, dt));
+            const portrait = aspect < 1;
+            const span = portrait ? 1020 : 930 / aspect;
+            const h = Math.max(450, span / (2 * Math.tan(Math.PI / 9)));
+            this.pos.set(-10, h, 38 + h * 0.08);
+            this.look.set(-10, 0, 38);
             cam.position.copy(this.pos);
-            this.look.set(damp(this.look.x, tx, 4, dt), 0, damp(this.look.z, 28, 4, dt));
             cam.lookAt(this.look);
-            this.focus.set(tx, 2, 30);
+            if (portrait) cam.rotateZ(-Math.PI / 2);
+            this.focus.set(-10, 2, 30);
             this.focusDist = h;
             this.walkReady = false;
             return { introProgress: 1, landed: true };

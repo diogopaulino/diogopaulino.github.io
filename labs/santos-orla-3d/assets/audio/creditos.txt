@@ -1,0 +1,25 @@
+Santos Orla 3D · Paisagem sonora
+
+Gravações de ambiente selecionadas do projeto Blanket
+https://github.com/rafaelmardojai/blanket/blob/master/SOUNDS_LICENSING.md
+Edição dos loops originais por Porrumentzio (mar, trânsito, aves e vento).
+Para este lab recortei os áudios, filtrei graves, normalizei o volume, cruzei
+as pontas e converti para MP3. As gravações não foram feitas em Santos.
+
+waves.mp3 — oceanwavescrushing.wav · Luftrum
+https://freesound.org/people/Luftrum/sounds/48412/
+CC BY 4.0 · https://creativecommons.org/licenses/by/4.0/
+
+city.mp3 — NYC_street leve02l.wav · gezortenplotz
+https://freesound.org/people/gezortenplotz/sounds/44796/
+CC BY 3.0 · https://creativecommons.org/licenses/by/3.0/
+
+birds.mp3 — kvgarlic · https://freesound.org/people/kvgarlic/sounds/156826/
+wind.mp3 — felix.blume · https://freesound.org/people/felix.blume/sounds/217506/
+CC0 · https://creativecommons.org/publicdomain/zero/1.0/
+
+summer-night.mp3 — Crickets Chirping At Night · Lisa Redfern
+https://soundbible.com/2083-Crickets-Chirping-At-Night.html
+coffee-shop.mp3 — Restaurant Ambiance · stephan
+https://soundbible.com/1664-Restaurant-Ambiance.html
+Domínio público

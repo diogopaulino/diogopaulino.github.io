@@ -14,15 +14,16 @@
  *       v = v_cruzeiro · clamp((distância − 0,6) / 2,5, 0,25, 1);
  *   - ciclistas freiam para o visitante na ciclovia e seguem quem vai à frente
  *       v_alvo = min(v_cruzeiro, v_líder se vão < 5 m, (vão − 1,5)·1,2 s⁻¹), a ≤ 1 m/s², freio 3,5 m/s²;
- *   - nível de detalhe: além de 140 m a pose não é recalculada; além de 320 m some;
+ *   - nível de detalhe: além de 140 m a pose não é recalculada; além de 130–220 m some;
  *   - aves: um único InstancedMesh; a batida de asa é feita no vertex shader
  *       y += |aWing| · sin(t·f + fase) · amplitude   (urubus planam: amplitude ≈ 0).
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createHuman, poseHuman, SKIN_TONES, HAIR_TONES } from '../../shared/gfx/human.js';
+import { person, ride, stride } from './people.js';
+import { poseHuman, SKIN_TONES, HAIR_TONES } from '../../shared/gfx/human.js';
 import { seeded, paint } from '../../shared/gfx/core.js';
-import { ZONES, CANALS, LAND_Y, PLATFORMS, WALK, groundY, seaDepth } from './config.js';
+import { ZONES, CANALS, LAND_Y, PLATFORMS, WALK, groundY, seaDepth, shoreline } from './config.js';
 import { gardenPathA, gardenPathB, X_WEST, X_EAST } from './terrain.js';
 import { P, propMaterial } from './props.js';
 
@@ -134,7 +135,7 @@ export function createLife(quality, terrain, props) {
     const walkers = [];
 
     const spawn = (opts, mode) => {
-        const h = createHuman(opts);
+        const h = person(opts);
         h.mode = mode;
         h.t0 = rnd() * 20;
         h.phase = rnd() * 6;
@@ -160,7 +161,7 @@ export function createLife(quality, terrain, props) {
         { z: () => 43.0, w: 1.4, n: 0.2, span: null, kind: 'street' },                 // passeio da praia
         { z: gardenPathA, w: 0.5, n: 0.12, span: 'canal', kind: 'street' },
         { z: gardenPathB, w: 0.4, n: 0.08, span: 'canal', kind: 'street' },
-        { z: (x) => 110.5 + Math.sin(x * 0.05) * 1.6, w: 1.6, n: 0.2, span: null, kind: 'beach' } // beira d'água
+        { z: (x) => shoreline(x) - 3.5, w: 1.6, n: 0.2, span: null, kind: 'beach' } // beira d'água
     ];
     const nWalk = Math.round(quality.people * 0.52);
     for (let i = 0; i < nWalk; i++) {
@@ -172,44 +173,66 @@ export function createLife(quality, terrain, props) {
         }
         const jog = lane.kind === 'street' && !lane.span && rnd() < 0.2;
         const x = -330 + rnd() * 665;
-        const [a, b] = lane.span === 'canal' ? canalSpan(x) : [-342, lane.kind === 'beach' ? 330 : 346];
-        if (b - a < 12) continue;
+        // Evita que o caminho do jardim atravesse a fonte, o bonde e o Aquário.
+        const [a, b] = lane.kind === 'beach' || lane.span === 'canal' ? canalSpan(x) : [-342, 346];
+        if (b - a < 12 || (lane.kind === 'beach' && (x < -296 || x > 246))) continue;
+        let start = lane.kind === 'beach' ? Math.max(a, -296) : a;
+        let end = lane.kind === 'beach' ? Math.min(b, 246) : b;
+        if (lane.span) {
+            for (const [west, east] of [[-124, -89], [164, 186], [246, 288]]) {
+                if (x < (west + east) / 2) end = Math.min(end, west);
+                else start = Math.max(start, east);
+            }
+            if (end - start < 10) continue;
+        }
         const h = spawn(outfit(rnd, jog ? 'jog' : lane.kind), jog ? 'run' : 'walk');
         Object.assign(h, {
-            x: Math.min(b - 1, Math.max(a + 1, x)), lane, off: (rnd() - 0.5) * 2 * lane.w, dir: rnd.sign(),
-            speed: (jog ? 3.1 : 1.15) * (0.85 + rnd() * 0.4), a, b, stride: h.height / 1.75
+            x: Math.min(end - 1, Math.max(start + 1, x)), lane, off: (rnd() - 0.5) * 2 * lane.w, dir: rnd.sign(),
+            speed: (jog ? 3.1 : 1.15) * (0.85 + rnd() * 0.4), a: start, b: end, stride: h.height / 1.75
         });
         h.cur = h.speed;
         h.dodge = 0;
         walkers.push(h);
     }
+    // Gente em duplas na avenida e na praia. A mesma velocidade mantém
+    // o par junto, mas as fases são individuais e cada um desvia do visitante.
+    for (let i = 0; i < (quality.id === 'low' ? 6 : 12); i++) {
+        const dir = i % 2 ? -1 : 1;
+        for (let j = 0; j < 2; j++) {
+            const h = spawn(outfit(rnd, 'street'), 'walk');
+            Object.assign(h, { x: -88 + i * 53 - (i > 7 ? 675 : 0) + j * 0.28,
+                lane: lanes[i % 3], off: j * 0.88 - 0.4, dir, a: -342, b: 346,
+                speed: 1.09 + i * 0.028, cur: 1.09, dodge: 0, stride: h.height / 1.75 });
+            walkers.push(h);
+        }
+    }
     const laneGroups = lanes.map((l) => walkers.filter((w) => w.lane === l));
 
     // ---------- sentados (bancos e cadeiras de praia) ----------
-    const benches = props?.benches || [];
-    const chairs = props?.chairs || [];
+    const benches = [...props.benches];
+    const chairs = [...props.chairs];
     const nBench = Math.min(benches.length, Math.round(quality.people * 0.12));
     for (let i = 0; i < nBench; i++) {
-        const b = benches[Math.floor(rnd() * benches.length)];
-        const h = spawn(outfit(rnd, 'street'), 'sit');
-        h.object.position.set(b.x + (rnd() - 0.5) * 1.0, b.y - 0.07, b.z - 0.06);
+        const b = benches.splice(Math.floor(rnd() * benches.length), 1)[0];
+        const h = spawn({ ...outfit(rnd, 'street'), child: false, height: 1.69 }, 'sit');
+        h.object.position.set(b.x + (rnd() - 0.5) * 1.0, b.y + 0.56 - 0.52 * h.object.scale.y, b.z - 0.06);
         h.object.rotation.y = b.ry || 0;
     }
     const nChair = Math.min(chairs.length, Math.round(quality.people * 0.14));
     for (let i = 0; i < nChair; i++) {
-        const c = chairs[Math.floor(rnd() * chairs.length)];
+        const c = chairs.splice(Math.floor(rnd() * chairs.length), 1)[0];
         const h = spawn(outfit(rnd, 'beach'), 'sit');
-        h.object.position.set(c.x, c.y - 0.24, c.z - 0.05);
+        h.object.position.set(c.x, c.y + 0.34 - 0.52 * h.object.scale.y, c.z - 0.05);
         h.object.rotation.y = c.ry || 0;
     }
 
     // ---------- banhistas (parados na areia e na água) ----------
     const nBath = Math.round(quality.people * 0.14);
     for (let i = 0; i < nBath; i++) {
-        const x = -320 + rnd() * 640;
+        const x = -320 + rnd() * 561;
         if (CANALS.some((c) => Math.abs(x - c.x) < 8) || PLATFORMS.some((p) => x > p.x0 - 2 && x < p.x1 + 2)) continue;
         const inWater = rnd() < 0.55;
-        const z = inWater ? ZONES.waterline + 16 + rnd() * 20 : 62 + rnd() * 40;
+        const z = inWater ? shoreline(x) + 16 + rnd() * 20 : 55 + rnd() * (shoreline(x) - 62);
         const h = spawn(outfit(rnd, 'beach'), rnd() < 0.25 ? 'wave' : rnd() < 0.5 ? 'talk' : 'idle');
         h.object.position.set(x, groundY(x, z), z);
         h.object.rotation.y = rnd() * Math.PI * 2;
@@ -268,7 +291,8 @@ export function createLife(quality, terrain, props) {
             x: -335 + rnd() * 670, dir, z: (ZONES.bike[0] + ZONES.bike[1]) / 2 + dir * 0.7, speed: 4.6 + rnd() * 2.6, index: i
         });
         h.cur = h.speed;
-        bikes.setColorAt(i, bc.set(rnd.pick([0xd8283a, 0x1f6fb8, 0xf2c230, 0x15171a, 0x22aa88, 0xf4f1ea])));
+        h.bikeColor = rnd.pick([0xd8283a, 0x1f6fb8, 0xf2c230, 0x15171a, 0x22aa88, 0xf4f1ea]);
+        bikes.setColorAt(i, bc.set(h.bikeColor));
         cyclists.push(h);
     }
     if (bikes.instanceColor) bikes.instanceColor.needsUpdate = true;
@@ -308,7 +332,8 @@ export function createLife(quality, terrain, props) {
     root.add(birdMesh);
 
     for (const h of actors) {
-        if (h.mode === 'sit' || h.mode === 'lean') poseHuman(h, h.mode, h.t0);
+        if (h.mode === 'cycle') ride(h, h.phase);
+        else poseHuman(h, h.mode, h.t0);
     }
 
     const m = new THREE.Matrix4();
@@ -355,12 +380,16 @@ export function createLife(quality, terrain, props) {
                 if (h.x > h.b) { h.x = h.b; h.dir = -1; }
                 if (h.x < h.a) { h.x = h.a; h.dir = 1; }
                 const z = h.lane.z(h.x) + h.off + h.dodge;
-                const dz = h.lane.z(h.x + h.dir * 0.5) - h.lane.z(h.x);
+                const dz = h.lane.z(h.x + h.dir * 0.5) - h.lane.z(h.x) + (dodge - h.dodge) * 0.36;
                 h.object.position.set(h.x, groundY(h.x, z), z);
-                h.object.rotation.y = Math.atan2(h.dir * 0.5, dz);
-                h.phase += h.cur * dt * Math.PI * WALK.stepsPerMeter / h.stride;
+                const turn = Math.atan2(h.dir * 0.5, dz) - h.object.rotation.y;
+                h.object.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (frame === 1 ? 1 : 1 - Math.exp(-7 * dt));
+                h.phase += h.cur * dt * Math.PI * 2 / ((h.mode === 'run' ? WALK.cycleRun : WALK.cycleWalk) * h.stride);
             }
         }
+        let visibleBikes = 0;
+        // Ciclovia reservada durante a tomada de tempo.
+        bikes.visible = !player?.onCourse;
         for (let i = 0; i < cyclists.length; i++) {
             const h = cyclists[i];
             let target = h.speed;
@@ -380,14 +409,19 @@ export function createLife(quality, terrain, props) {
             if (h.x > 346) h.x = -340;
             if (h.x < -340) h.x = 346;
             const yaw = h.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
-            h.object.position.set(h.x, LAND_Y + 0.42, h.z);
+            h.object.position.set(h.x, LAND_Y - 0.02, h.z);
             h.object.rotation.y = yaw;
-            if (h.cur > 0.3) h.phase += h.cur * dt * 2.1;
+            if (h.cur > 0.3) h.phase += h.cur * dt * 1.197;
             q.setFromAxisAngle(v.set(0, 1, 0), yaw);
             m.compose(v.set(h.x, LAND_Y - 0.02, h.z), q, one);
-            bikes.setMatrixAt(h.index, m);
+            const range = quality.id === 'low' ? 130 : 220;
+            if ((h.x - cam.x) ** 2 + (h.z - cam.z) ** 2 + (h.object.position.y - cam.y) ** 2 * 0.25 < range ** 2) {
+                bikes.setMatrixAt(visibleBikes, m);
+                bikes.setColorAt(visibleBikes++, bc.set(h.bikeColor));
+            }
         }
-        bikes.instanceMatrix.needsUpdate = true;
+        bikes.count = visibleBikes;
+        bikes.instanceColor.needsUpdate = bikes.instanceMatrix.needsUpdate = true;
 
         for (let i = 0; i < surfers.length; i++) {
             const h = surfers[i];
@@ -406,15 +440,16 @@ export function createLife(quality, terrain, props) {
             const h = actors[i];
             const p = h.object.position;
             const d2 = (p.x - cam.x) ** 2 + (p.z - cam.z) ** 2 + (p.y - cam.y) ** 2 * 0.25;
-            const vis = d2 < 320 * 320;
+            const vis = d2 < (quality.id === 'low' ? 130 : 220) ** 2 && (h.mode !== 'cycle' || bikes.visible);
+            h.object.castShadow = d2 < 48 ** 2;
             if (h.object.visible !== vis) h.object.visible = vis;
             if (!vis || d2 > 140 * 140) continue;
             if (d2 > 55 * 55 && (frame + i) % 2) continue;
-            if (h.mode === 'walk' || h.mode === 'run') poseHuman(h, h.mode, h.phase, 1);
-            else if (h.mode === 'cycle') poseHuman(h, 'cycle', h.phase);
+            if (h.mode === 'walk' || h.mode === 'run') stride(h, h.phase, h.cur);
+            else if (h.mode === 'cycle') ride(h, h.phase);
             else if (h.water) {
                 poseHuman(h, h.mode, t + h.t0);
-                const depth = seaDepth(p.z);
+                const depth = seaDepth(p.z, p.x);
                 p.y = groundY(p.x, p.z) + Math.max(0, depth - 1.05) + (ocean ? ocean.heightAt(p.x, p.z, t) * 0.25 : 0);
             } else poseHuman(h, h.mode, t + h.t0);
         }
