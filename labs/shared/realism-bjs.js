@@ -149,9 +149,15 @@ export function createTorso(scene, name, { height = 0.55, girth = 0.18, style = 
     return mesh;
 }
 
-const irisCache = new Map();
+const irisByScene = new WeakMap();
 
 function irisTexture(scene, hex) {
+    // A textura pertence ao engine desta cena e morre junto com ele.
+    let irisCache = irisByScene.get(scene);
+    if (!irisCache) {
+        irisCache = new Map();
+        irisByScene.set(scene, irisCache);
+    }
     if (irisCache.has(hex)) return irisCache.get(hex);
     const tex = new (B().DynamicTexture)(`iris_${hex}`, { width: 128, height: 128 }, scene, false);
     const ctx = tex.getContext();

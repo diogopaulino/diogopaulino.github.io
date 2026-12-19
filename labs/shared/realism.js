@@ -230,7 +230,7 @@ export function limbGeometry({
     seg = 16,
     rings = 12
 } = {}) {
-    const key = `limb:${length}:${r0}:${r1}:${bulge}:${bulgeAt}:${pinch}:${seg}`;
+    const key = `limb:${length}:${r0}:${r1}:${bulge}:${bulgeAt}:${pinch}:${seg}:${rings}`;
     return cachedGeo(key, () => {
         const pts = [new THREE.Vector2(0.001, 0.012)];
         for (let i = 0; i <= rings; i++) {
@@ -239,9 +239,9 @@ export function limbGeometry({
             pts.push(new THREE.Vector2(limbRadius(t, r0, r1, bulge, bulgeAt, pinch), y));
         }
         pts.push(new THREE.Vector2(0.001, -length - 0.01));
-        const g = new THREE.LatheGeometry(pts, seg);
-        g.computeVertexNormals();
-        return g;
+        // LatheGeometry percorre o perfil de baixo para cima. A origem anatômica
+        // fica no alto do membro, por isso os anéis foram construídos ao contrário.
+        return new THREE.LatheGeometry(pts.reverse(), seg);
     });
 }
 
@@ -263,14 +263,13 @@ export function torsoGeometry({
         }
         pts.unshift(new THREE.Vector2(0.001, -0.01));
         pts.push(new THREE.Vector2(0.001, height + 0.02));
-        const g = new THREE.LatheGeometry(pts, seg);
-        g.computeVertexNormals();
-        return g;
+        // A normal analítica da revolução também é contínua na costura UV.
+        return new THREE.LatheGeometry(pts, seg);
     });
 }
 
 function displaceSphere(radius, style, segW = 36, segH = 28) {
-    const key = `head:${radius}:${style}:${segW}`;
+    const key = `head:${radius}:${style}:${segW}:${segH}`;
     return cachedGeo(key, () => {
         const g = new THREE.SphereGeometry(radius, segW, segH);
         const pos = g.attributes.position;
@@ -571,8 +570,9 @@ export function profileTube({ axis = 'z', length = 1, rings = 14, seg = 16, radi
         }
     }
     const start = positions.length / 3;
-    positions.push(0, 0, axis === 'z' ? -length / 2 : 0);
-    if (axis === 'y') positions[positions.length - 2] = -length / 2;
+    if (axis === 'z') positions.push(0, 0, -length / 2);
+    else if (axis === 'y') positions.push(0, -length / 2, 0);
+    else positions.push(-length / 2, 0, 0);
     uvs.push(0.5, 0);
     const end = positions.length / 3;
     if (axis === 'z') positions.push(0, 0, length / 2);
@@ -583,11 +583,30 @@ export function profileTube({ axis = 'z', length = 1, rings = 14, seg = 16, radi
         indices.push(start, j, j + 1);
         indices.push(end, rings * row + j + 1, rings * row + j);
     }
+    // As parametrizações em X e Y permutam dois eixos em relação a Z.
+    // Corrigir a ordem dos triângulos também nas tampas evita faces internas.
+    if (axis === 'z') {
+        for (let i = 0; i < indices.length; i += 3) {
+            const tmp = indices[i + 1];
+            indices[i + 1] = indices[i + 2];
+            indices[i + 2] = tmp;
+        }
+    }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     g.setIndex(indices);
     g.computeVertexNormals();
+    // Mesmo ponto, duas coordenadas de textura. Iluminação contínua entre 0 e 2π.
+    const normal = g.attributes.normal;
+    const avg = new THREE.Vector3();
+    const other = new THREE.Vector3();
+    for (let i = 0; i <= rings; i++) {
+        const first = i * row;
+        avg.fromBufferAttribute(normal, first).add(other.fromBufferAttribute(normal, first + seg)).normalize();
+        normal.setXYZ(first, avg.x, avg.y, avg.z);
+        normal.setXYZ(first + seg, avg.x, avg.y, avg.z);
+    }
     return g;
 }
 
