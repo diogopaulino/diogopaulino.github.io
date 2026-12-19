@@ -3165,7 +3165,25 @@
     }
 
     playPauseBtn.addEventListener('click', () => setRunning(!running));
-    stepBtn.addEventListener('click', stepOnce);
+    // Segurar no toque equivale a Shift+N. Efetivar ao soltar para permitir
+    // cancelar o gesto saindo do botão. Clique de teclado mantém a semântica.
+    let pressedAt = null;
+    let single = false;
+    stepBtn.addEventListener('pointerdown', e => {
+        if (!e.isPrimary) return;
+        single = false;
+        pressedAt = e.pointerType === 'mouse' ? null : performance.now();
+    });
+    stepBtn.addEventListener('pointerup', e => {
+        if (e.isPrimary) single = pressedAt !== null && performance.now() - pressedAt >= 450;
+    });
+    stepBtn.addEventListener('pointercancel', () => { single = false; pressedAt = null; });
+    stepBtn.addEventListener('contextmenu', e => { if (pressedAt !== null) e.preventDefault(); });
+    stepBtn.addEventListener('click', e => {
+        stepOnce(single && e.detail ? { shiftKey: true } : e);
+        single = false;
+        pressedAt = null;
+    });
     undoBtn.addEventListener('click', undo);
     restartBtn.addEventListener('click', () => loadScenario(scene.id, { undoable: true }));
     clearBtn.addEventListener('click', clearAll);

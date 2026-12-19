@@ -880,6 +880,7 @@ para perguntar como cada lab foi construído.`
   cat <file>        ler arquivo
   pwd · whoami      caminho atual · identidade
   clear             limpar tela (Ctrl+L)
+  Ctrl+U / Ctrl+K   apagar até o começo / o fim da linha
   neofetch          status do sistema
   uptime · date     tempo de sessão · data
   open | run <app>  terminal|firewall|oracle|cipher
@@ -1191,6 +1192,20 @@ Dica: explore ~/secrets e ~/projects`;
 
   termInput.addEventListener('keydown', (e) => {
     if (e.isComposing) return;
+    // Edição de linha do terminal. O trecho à direita do cursor é preservado.
+    if (e.ctrlKey && !e.metaKey && !e.altKey && ['u', 'k'].includes(e.key)) {
+      e.preventDefault();
+      let a = termInput.selectionStart;
+      let b = termInput.selectionEnd;
+      if (a === b) {
+        if (e.key === 'u') a = 0;
+        if (e.key === 'k') b = termInput.value.length;
+      }
+      termInput.setRangeText('', a, b, 'end');
+      histIndex = history.length;
+      histDraft = termInput.value;
+      return;
+    }
     if (e.key === 'Tab' && !e.shiftKey && termInput.value) {
       e.preventDefault();
       handleTabComplete();

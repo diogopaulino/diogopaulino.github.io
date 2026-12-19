@@ -478,7 +478,10 @@ export function initGamepad(app) {
             p[3] = out.y;
             caps[s].setAttribute('transform', `translate(${(out.x * (STICK_R - 10)).toFixed(2)} ${(out.y * (STICK_R - 10)).toFixed(2)})`);
             raws[s].setAttribute('transform', `translate(${(rx * STICK_R).toFixed(2)} ${(ry * STICK_R).toFixed(2)})`);
-            axisOuts[s].textContent = `x ${out.x.toFixed(2)} · y ${out.y.toFixed(2)}`;
+            // Atualizar a leitura só no limiar exibido, sem perder o movimento
+            // de precisão no desenho nem disparar eventos de saída a cada frame.
+            const reading = `x ${out.x.toFixed(2)} · y ${out.y.toFixed(2)}`;
+            if (axisOuts[s].textContent !== reading) axisOuts[s].textContent = reading;
         }
         // Vibração ao vivo pelos gatilhos (a cada 100 ms, efeitos de 140 ms se sobrepõem)
         if (prefs.liveRumble && now - liveRumbleAt > 100) {

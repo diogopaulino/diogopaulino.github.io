@@ -1192,7 +1192,7 @@ body.game-mode .toast-msg {
 .game-help .how-steps { margin-bottom: 1rem; }
 .game-cover { box-shadow: 0 3px 0 var(--border-strong), 0 10px 20px var(--shadow-md); }
 
-#library-retry {
+#library-local, #library-retry {
     margin-top: .25rem;
     min-height: 44px;
     color: inherit;
@@ -1206,3 +1206,5 @@ body.game-mode .toast-msg {
 }
 .game-card[hidden], .empty-games[hidden] { display: none; }
 .empty-games { grid-column: 1 / -1; text-align: center; padding: 2rem; }
+
+#library-local { margin-right: 1rem; text-decoration: none; border: 1px solid currentColor; border-radius: 5px; padding-inline: .75rem; }

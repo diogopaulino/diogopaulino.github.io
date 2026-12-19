@@ -1369,6 +1369,7 @@ function applyScene(key, silent) {
     setText('glowValue', scene.aurora + '%');
 
     document.querySelectorAll('.scene-chip').forEach((c) => {
+        c.tabIndex = c.dataset.scene === key ? 0 : -1;
         c.classList.toggle('active', c.dataset.scene === key);
         c.setAttribute('aria-selected', c.dataset.scene === key ? 'true' : 'false');
         if (c.dataset.scene === key && !silent && c.scrollIntoView) {
@@ -1421,6 +1422,7 @@ function buildSceneRail() {
         const btn = document.createElement('button');
         btn.className = 'scene-chip' + (key === currentKey ? ' active' : '');
         btn.dataset.scene = key;
+        btn.tabIndex = key === currentKey ? 0 : -1;
         btn.setAttribute('role', 'option');
         btn.setAttribute('aria-selected', key === currentKey ? 'true' : 'false');
         btn.style.setProperty('--chip-gradient', `linear-gradient(135deg, ${scene.colors[0]}, ${scene.colors[1]})`);
@@ -1632,7 +1634,20 @@ document.addEventListener('fullscreenchange', () => {
 });
 
 document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
     const tag = document.activeElement?.tagName;
+    if (tag === 'BUTTON' && e.key === ' ') return;
+    if (e.target.closest?.('#sceneRail') && ['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) {
+        e.preventDefault();
+        const cells = [...document.querySelectorAll('#sceneRail .scene-chip')];
+        const i = cells.indexOf(e.target.closest('.scene-chip'));
+        const next = e.key === 'Home' ? 0 : e.key === 'End' ? cells.length - 1
+            : (i + (e.key === 'ArrowLeft' ? -1 : 1) + cells.length) % cells.length;
+        cells[next].focus({ preventScroll: true });
+        cells[next].click();
+        return;
+    }
+    if (e.repeat) return;
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
     const key = e.key.toLowerCase();
     const sceneKeys = Object.keys(scenes);

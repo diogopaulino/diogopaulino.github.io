@@ -278,6 +278,13 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     boardElement.addEventListener('keydown', event => {
         const cell = event.target.closest('.cell');
+        if (cell && (event.key === 'Home' || event.key === 'End')) {
+            event.preventDefault();
+            const first = event.key === 'Home';
+            const r = event.ctrlKey || event.metaKey ? (first ? 0 : board.length - 1) : +cell.dataset.r;
+            board[r][first ? 0 : board[r].length - 1].element.focus();
+            return;
+        }
         const step = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[event.key];
         if (!cell || !step) return;
         event.preventDefault();

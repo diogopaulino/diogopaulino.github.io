@@ -830,8 +830,13 @@ class Orbis {
         on('#dateInput', 'change', (e) => {
             const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(e.target.value || '');
             if (!m) return;
-            const ms = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12);
+            // Trocar de dia mantém a hora observada em UTC. Pausar impede
+            // que a data escolhida desapareça no primeiro quadro acelerado.
+            const now = new Date(msFromDays(this.simDays));
+            const ms = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]),
+                now.getUTCHours(), now.getUTCMinutes(), now.getUTCSeconds(), now.getUTCMilliseconds());
             if (Number.isNaN(ms)) return;
+            if (!this.paused) this.togglePause();
             this.setDays(daysSinceJ2000(ms), `Indo para ${m[3]}/${m[2]}/${m[1]}`);
         });
         on('#forgeToggle', 'click', () => {

@@ -155,7 +155,9 @@ const App = {
         });
         window.addEventListener('blur', () => this.releaseAllInputs());
 
-        document.getElementById('open-local-rom').addEventListener('click', () => romInput.click());
+        for (const id of ['open-local-rom', 'library-local']) {
+            document.getElementById(id).addEventListener('click', () => romInput.click());
+        }
         romInput?.addEventListener('change', e => {
             const file = e.target.files[0];
             romInput.value = '';
