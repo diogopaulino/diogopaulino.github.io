@@ -2590,6 +2590,9 @@ var App = class {
     root2.append(stage, this.shell, this.menu.element, this.loader.element);
     try {
       const { ProductScene: ProductScene2 } = await Promise.resolve().then(() => (init_ProductScene(), ProductScene_exports));
+      // A decodificação do primeiro modelo pode atravessar uma rotação de tela.
+      // Uma sessão iniciada no celular só baixa as outras malhas sob demanda.
+      this.allowPreload = ProductScene2.shouldPrefetch();
       this.scene = new ProductScene2();
       await this.scene.init(stage, (ratio) => this.loader.set(ratio));
     } catch (error) {
@@ -2649,7 +2652,7 @@ var App = class {
    */
   async warm() {
     const { ProductScene: ProductScene2 } = await Promise.resolve().then(() => (init_ProductScene(), ProductScene_exports));
-    const prefetch = ProductScene2.shouldPrefetch();
+    const prefetch = this.allowPreload && ProductScene2.shouldPrefetch();
     const active = PRODUCTS[getState().index];
     const promo = await this.artwork(active, "promo");
     if (promo && PRODUCTS[getState().index] === active) this.promo.setArtwork(promo);

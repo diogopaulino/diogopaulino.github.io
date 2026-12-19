@@ -327,6 +327,9 @@ async function checkControls(path, evaluate, reload) {
         await shuffle();
     }
     if (path === '/labs/ps5-controller/') {
+        await waitFor("document.querySelector('.cta')?.offsetWidth");
+        const models = await evaluate("performance.getEntriesByType('resource').filter(r => r.name.endsWith('.glb')).length");
+        assert.ok(models <= 1, 'Mudança de tamanho carregou edições não selecionadas');
         for (const [selector, side] of [['.cta', 'front'], ['.promo-card__button', 'back']]) {
             await evaluate(`document.querySelector('${selector}').click()`);
             await waitFor(`document.querySelector('.edition-photo').open &&
