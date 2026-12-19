@@ -143,6 +143,10 @@ async function checkControls(path, evaluate, reload) {
         assert.ok(await evaluate("!!document.querySelector('#labs-easter-egg.revealed a[href=\"/labs/\"]')"));
     }
     if (path === '/labs/') {
+        if (process.env.CHECK_IMAGES === '1') {
+            const { checkAssets } = await import('./visual-assets.mjs');
+            await checkAssets(evaluate);
+        }
         const visibleCards = "[...document.querySelectorAll('#projectsGrid .project-card:not([hidden])')]";
         assert.equal(await evaluate(visibleCards + '.length'), pages.length);
         await evaluate(`document.querySelector('[data-filter="music"]').click();

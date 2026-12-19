@@ -13,6 +13,7 @@
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
     <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/labs/marks/quimera.svg">
     <meta property="og:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
     <meta property="og:image:alt" content="Diogo Paulino">
     <meta property="og:locale" content="pt_BR">
@@ -32,7 +33,7 @@
     <link rel="stylesheet" href="/assets/fonts/fraunces/font.css">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
-    <link rel="stylesheet" href="/labs/shared.css?v=17">
+    <link rel="stylesheet" href="/labs/shared.css?v=18">
     <link rel="stylesheet" href="style.css?v=8">
 
     <script type="importmap">
@@ -96,7 +97,7 @@
         <header data-lab-header data-title="Quimera" data-back-label="Labs">
             <template data-slot="logo">
                 <div class="app-logo">
-                    <span class="brand-mark" aria-hidden="true"></span>
+                    <img class="lab-mark" src="/labs/marks/quimera.svg" width="24" height="24" alt="">
                     <span>Quimera</span>
                 </div>
             </template>
@@ -147,10 +148,10 @@
             <!-- Guardar a criação: foto em PNG e link que remonta a mesma combinação (#cabeca-corpo-acessorio). -->
             <div class="mix-actions">
                 <button id="photoBtn" class="chip-btn" type="button" title="Salvar foto (P)" aria-label="Salvar uma foto do personagem">
-                    <span aria-hidden="true">📸</span><span class="chip-label">Foto</span>
+                    <span aria-hidden="true"><svg width="16" height="16" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg></span><span class="chip-label">Foto</span>
                 </button>
                 <button id="shareBtn" class="chip-btn" type="button" title="Compartilhar link (L)" aria-label="Compartilhar o link desta combinação">
-                    <span aria-hidden="true">🔗</span><span class="chip-label">Compartilhar</span>
+                    <span aria-hidden="true"><svg width="16" height="16" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 6l2-2a6 6 0 0 1 8 8l-2 2M6 10l-2 2a6 6 0 0 0 8 8l2-2M9 15l6-6"/></svg></span><span class="chip-label">Compartilhar</span>
                 </button>
                 <!-- Desfazer: volta à combinação anterior (útil depois de uma Surpresa sem querer). -->
                 <button id="undoBtn" class="chip-btn chip-icon" type="button" title="Desfazer (Ctrl+Z ou U)" aria-label="Desfazer a última troca" disabled>

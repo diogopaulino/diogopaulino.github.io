@@ -676,3 +676,6 @@ canvas {
 .lcd-btn-small {
     margin-top: max(0px, calc(46px / var(--device-scale, 1) - 33px));
 }
+
+#btnMute[aria-pressed="true"] .waves,
+#btnMute[aria-pressed="false"] .silent { display: none; }

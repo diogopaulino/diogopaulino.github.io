@@ -21,13 +21,14 @@
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
     <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/labs/marks/winamp.svg">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
     <meta property="og:image:alt" content="Diogo Paulino">
     <meta name="twitter:title" content="Winamp JS — player retrô completo | Diogo Paulino">
     <meta name="twitter:description" content="Player retrô 100% vanilla: playlist, equalizador, visualizador e músicas chiptune sintetizadas no navegador.">
     <meta name="twitter:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
     <link rel="stylesheet" href="/assets/css/tokens.css">
-    <link rel="stylesheet" href="/labs/shared.css?v=17">
+    <link rel="stylesheet" href="/labs/shared.css?v=18">
     <link rel="stylesheet" href="style.css?v=10">
     <script type="application/ld+json">
     {
@@ -80,7 +81,9 @@
 <body>
     <a class="skip-link" href="#winamp-stage">Pular para o Winamp</a>
 
-    <header data-lab-header data-fullscreen data-title="Winamp JS" data-back-href="/labs/" data-back-label="Labs"></header>
+    <header data-lab-header data-fullscreen data-title="Winamp JS" data-back-href="/labs/" data-back-label="Labs">
+            <template data-slot="logo"><div class="app-logo"><img class="lab-mark" src="/labs/marks/winamp.svg" width="24" height="24" alt=""> Winamp JS</div></template>
+        </header>
 
     <div class="desktop" id="desktop" data-skin="classic">
         <nav class="desktop-icons" aria-label="Atalhos da área de trabalho">
@@ -426,7 +429,7 @@
             </button>
             <div class="taskbar-spacer"></div>
             <div class="system-tray">
-                <span class="tray-speaker" aria-hidden="true">🔊</span>
+                <span class="tray-speaker" aria-hidden="true"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9h5l5-5v16l-5-5H2zM16 9q3 3 0 6m3-9q6 6 0 12"/></svg></span>
                 <time id="system-clock" aria-label="Hora atual">--:--</time>
             </div>
         </footer>

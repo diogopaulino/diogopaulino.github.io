@@ -127,7 +127,6 @@ function syncMuteButton() {
     const muted = audio.isMuted();
     muteBtn.setAttribute('aria-pressed', String(muted));
     muteBtn.setAttribute('aria-label', muted ? 'Ativar som' : 'Desativar som');
-    muteBtn.textContent = muted ? '🔇' : '🔊';
 }
 
 function readMode() {

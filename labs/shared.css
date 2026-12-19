@@ -729,3 +729,19 @@ footer.lab-foot a:hover {
 @media not all and (pointer: coarse) {
     .menu-disclosure .keys--touch { display: none; }
 }
+
+/* O emblema é decorativo. O nome do lab e os comandos têm prioridade. */
+header .app-logo .lab-mark {
+    display: inline-block;
+    width: 1.25em;
+    height: 1.25em;
+    max-width: 28px;
+    max-height: 28px;
+    flex: none;
+    object-fit: contain;
+    vertical-align: middle;
+}
+@media (max-width: 420px) {
+    header .app-logo .lab-mark { width: 1.1em; height: 1.1em; }
+    header:has(.header-actions > :nth-child(3)) .lab-mark { display: none; }
+}

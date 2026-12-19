@@ -13,6 +13,7 @@
   <meta name="author" content="Diogo Paulino">
   <meta name="robots" content="index, follow">
   <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/svg+xml" href="/labs/marks/piano.svg">
   <meta property="og:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
   <meta property="og:image:alt" content="Diogo Paulino">
   <meta property="og:locale" content="pt_BR">
@@ -26,7 +27,7 @@
     <meta name="twitter:title" content="Piano — sintetizador realista de 4 oitavas | Diogo Paulino">
     <meta name="twitter:description" content="Piano de quatro oitavas no navegador, com timbre realista, sensibilidade à velocidade, sustain, multitoque, MIDI e controle pelo teclado.">
   <link rel="stylesheet" href="/assets/css/tokens.css">
-  <link rel="stylesheet" href="/labs/shared.css?v=17">
+  <link rel="stylesheet" href="/labs/shared.css?v=18">
   <link rel="stylesheet" href="style.css?v=5">
   <script type="application/ld+json">
   {
@@ -79,9 +80,7 @@
 <body>
   <div class="container">
     <header data-lab-header data-fullscreen data-title="Piano">
-      <template data-slot="logo">
-        🎹 Piano
-      </template>
+      <template data-slot="logo"><div class="app-logo"><img class="lab-mark" src="/labs/marks/piano.svg" width="24" height="24" alt=""> Piano</div></template>
     </header>
 
     <main class="piano-stage" aria-labelledby="piano-title">
