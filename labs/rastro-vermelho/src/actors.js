@@ -529,7 +529,12 @@ export async function createMount() {
             horse.actions.Walk.setEffectiveTimeScale(clamp((speed / 1.9) * 1.167, 0.6, 2.4));
             horse.actions.Gallop.setEffectiveTimeScale(clamp((speed / 6.6) * 0.6, 0.75, 1.7));
             horse.mixer.update(dt);
-            st.t += dt * (speed > 6 ? clamp(speed / 6.6, 0.75, 1.7) * Math.PI * 2 / 0.6 : 3 + speed);
+            // O tronco acompanha a passada dos clipes ativos inclusive no
+            // intervalo trote/galope. A fase é contínua ao cruzar 6 m/s.
+            const walkHz = horse.actions.Walk.getEffectiveTimeScale() / horse.actions.Walk.getClip().duration;
+            const gallopHz = horse.actions.Gallop.getEffectiveTimeScale() / horse.actions.Gallop.getClip().duration;
+            const strideHz = walkHz + (gallopHz - walkHz) * st.wGallop;
+            st.t += dt * (3 * st.wIdle + Math.PI * 2 * strideHz * move);
             st.aim = damp(st.aim, aiming ? 1 : 0, aiming ? 18 : 5, dt);
             st.lean = damp(st.lean, -steer * 0.1 * clamp(speed / 9, 0, 1), 5, dt);
             poseRider(rider, st.t, speed, st.lean, st.aim, aimYaw, aimPitch);
@@ -540,7 +545,9 @@ export async function createMount() {
             [tack.bitL, tack.bitR].forEach((bit, k) => {
                 bit.getWorldPosition(pa).applyMatrix4(inv);
                 for (let i = 0; i < 12; i++) {
-                    const u = i / 11, sag = Math.sin(u * Math.PI) * 0.13;
+                    const u = i / 11;
+                    const taut = clamp(steer * (k ? 1 : -1), 0, 1);
+                    const sag = Math.sin(u * Math.PI) * (0.13 - 0.09 * taut + 0.014 * move * Math.cos(st.t));
                     reinPos[(k * 12 + i) * 3] = pa.x + (pb.x - pa.x) * u + (k ? -1 : 1) * Math.sin(u * Math.PI) * 0.05;
                     reinPos[(k * 12 + i) * 3 + 1] = pa.y + (pb.y - pa.y) * u - sag;
                     reinPos[(k * 12 + i) * 3 + 2] = pa.z + (pb.z - pa.z) * u;

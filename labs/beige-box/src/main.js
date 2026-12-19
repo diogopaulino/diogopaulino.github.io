@@ -110,7 +110,7 @@ class BeigeBox {
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
         this.renderer.toneMappingExposure = 1.05;
         this.renderer.shadowMap.enabled = quality.shadows !== false && quality.shadow > 0;
-        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        this.renderer.shadowMap.type = THREE.PCFShadowMap;
         this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
         this.scene = new THREE.Scene();
@@ -195,12 +195,16 @@ class BeigeBox {
         this.moon.shadow.camera.top = 3;
         this.moon.shadow.camera.bottom = -3;
         this.moon.shadow.bias = -0.00025;
-        this.moon.shadow.normalBias = 0.02;
+        this.moon.shadow.normalBias = 0.009;
+        this.moon.shadow.radius = 2.8;
         this.scene.add(this.moon);
 
         this.lampLight = new THREE.SpotLight(0xffd8a0, 3.4, 4.2, 0.55, 0.45, 1.1);
         this.lampLight.castShadow = true;
-        this.lampLight.shadow.mapSize.set(1024, 1024);
+        const lampMap = Math.min(1024, this.quality.shadow || 512);
+        this.lampLight.shadow.mapSize.set(lampMap, lampMap);
+        this.lampLight.shadow.normalBias = 0.004;
+        this.lampLight.shadow.radius = 2.2;
         this.lampLight.shadow.bias = -0.0002;
         this.lampTarget = new THREE.Object3D();
         this.lampTarget.position.set(0.1, 0.74, 0.05);

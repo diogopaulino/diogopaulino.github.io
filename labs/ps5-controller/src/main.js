@@ -1467,7 +1467,7 @@ var init_ProductScene = __esm({
        */
       static shouldPrefetch() {
         const nav = navigator;
-        if (window.innerWidth < 1024) return false;
+        if (window.innerWidth < 1024 || document.hidden || matchMedia("(pointer: coarse)").matches) return false;
         if ((nav.deviceMemory ?? 8) <= 4) return false;
         const connection = nav.connection;
         if (!connection) return true;
@@ -2661,6 +2661,7 @@ var App = class {
     }
     if (!prefetch) return;
     for (let i = 0; i < PRODUCTS.length; i++) {
+      if (document.hidden || !ProductScene2.shouldPrefetch()) break;
       if (i !== getState().index) await this.scene.preload(PRODUCTS[i]);
     }
   }
@@ -2779,7 +2780,13 @@ var App = class {
       if (event.defaultPrevented || document.querySelector("dialog[open]")) return;
       if (getState().menuOpen) return;
       const target = event.target;
-      if (target && target.closest(".variants")) return;
+      if (target?.closest(".variants, input, select, textarea, [contenteditable]")) return;
+      if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.repeat) return;
+      if (event.key === "Home" || event.key === "End") {
+        event.preventDefault();
+        this.goTo(event.key === "Home" ? 0 : PRODUCTS.length - 1);
+        return;
+      }
       if (event.key === "ArrowRight") this.step(1);
       if (event.key === "ArrowLeft") this.step(-1);
     });

@@ -250,7 +250,8 @@ class Atelier {
         window.addEventListener('blur', () => { if (this.drag?.active) this.cancelDrag(); this.pointerIds?.clear(); });
         window.addEventListener('pagehide', () => this.saveGame());
         window.addEventListener('keydown', (e) => {
-            if (e.target.closest('select, input, textarea, button') || e.altKey) return;
+            if (e.target.closest('select, input, textarea, button') || e.altKey || e.repeat) return;
+            if ((e.ctrlKey || e.metaKey) && e.code !== 'KeyZ') return;
             if (document.body.dataset.state === 'intro' && (e.code === 'Enter' || e.code === 'Space' || e.code === 'Escape')) {
                 e.preventDefault();
                 // Com partida salva/em andamento, Enter continua (nunca descarta sem querer).
@@ -410,7 +411,9 @@ class Atelier {
     // Travar o FOV horizontal garante a largura do tabuleiro em qualquer tela.
     fitCameraFov() {
         if (!this.camera || !this.engine) return;
-        const aspect = this.engine.getRenderWidth() / this.engine.getRenderHeight();
+        const w = this.engine.getRenderWidth(), h = this.engine.getRenderHeight();
+        if (!w || !h) return;
+        const aspect = w / h;
         const portrait = aspect < 1;
         this.camera.fovMode = portrait
             ? window.BABYLON.Camera.FOVMODE_HORIZONTAL_FIXED
@@ -428,7 +431,9 @@ class Atelier {
      */
     viewPose(view) {
         const portrait = this.engine.getRenderWidth() < this.engine.getRenderHeight();
-        if (view === 'top') return { beta: 0.02, radius: portrait ? 16.2 : 21.5 };
+        // A projeção de cima independe da perspectiva. Mantém a mesma
+        // margem no lado menor em paisagem, sem encolher as casas no desktop.
+        if (view === 'top') return { beta: 0.02, radius: portrait ? 16.2 : 17.4 };
         if (view === 'detail') return { beta: 1.3, radius: 16.5 };
         return portrait ? { beta: 0.54, radius: 16.4 } : { beta: 0.9, radius: 21.5 };
     }

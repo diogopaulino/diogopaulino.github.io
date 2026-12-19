@@ -1241,3 +1241,7 @@ body.ui-hidden header * {
         backdrop-filter: none;
     }
 }
+
+@media (pointer: coarse) {
+    .world-card { min-height: 44px; }
+}

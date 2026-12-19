@@ -529,17 +529,23 @@ export class Jeep {
             this.roll = rollT;
             this.pitchV = this.rollV = 0;
         } else {
-            this.vy += (90 * (target - this.y) - 11 * this.vy) * dt;
-            this.y += this.vy * dt;
-            if (this.y < target - 0.12) {
-                this.y = target - 0.12;
-                if (this.vy < 0) this.vy = 0;
-            } else if (this.y > target + 0.3) this.y = target + 0.3;
-            // oscilador amortecido (ω = 9, ζ = 0,45)
-            this.pitchV += (81 * (pitchT - this.pitch) - 8.1 * this.pitchV) * dt;
-            this.rollV += (81 * (rollT - this.roll) - 8.1 * this.rollV) * dt;
-            this.pitch = clamp(this.pitch + this.pitchV * dt, -0.5, 0.5);
-            this.roll = clamp(this.roll + this.rollV * dt, -0.5, 0.5);
+            // A mola segue a mesma frequência máxima dos pneus (120 Hz).
+            // Evita que a carroceria endureça quando o render cai para 20–30 Hz.
+            const steps = Math.max(1, Math.ceil(dt / SUB));
+            const h = dt / steps;
+            for (let i = 0; i < steps; i++) {
+                this.vy += (90 * (target - this.y) - 11 * this.vy) * h;
+                this.y += this.vy * h;
+                if (this.y < target - 0.12) {
+                    this.y = target - 0.12;
+                    if (this.vy < 0) this.vy = 0;
+                } else if (this.y > target + 0.3) this.y = target + 0.3;
+                // oscilador amortecido (ω = 9, ζ = 0,45)
+                this.pitchV += (81 * (pitchT - this.pitch) - 8.1 * this.pitchV) * h;
+                this.rollV += (81 * (rollT - this.roll) - 8.1 * this.rollV) * h;
+                this.pitch = clamp(this.pitch + this.pitchV * h, -0.5, 0.5);
+                this.roll = clamp(this.roll + this.rollV * h, -0.5, 0.5);
+            }
         }
         this.mesh.position.set(this.x, this.y, this.z);
         this.mesh.rotation.set(0, this.yaw, 0);

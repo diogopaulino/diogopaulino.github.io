@@ -814,6 +814,7 @@ class Orbis {
         on('#labelsBtn', 'click', () => this.toggleLabels());
         on('#orbitsBtn', 'click', () => this.toggleOrbits());
         on('#infoToggle', 'click', () => this.setInfoOpen(!this.infoOpen()));
+        $('#dateBtn').title = 'Escolher data · Page Up/Down muda um dia · Shift muda uma hora';
         on('#dateBtn', 'click', () => {
             const input = $('#dateInput');
             if (!input) return;
@@ -890,6 +891,13 @@ class Orbis {
                 if (e.target?.matches?.('button')) return; // Espaço já ativa o botão focado
                 e.preventDefault();
                 this.togglePause();
+            } else if (k === 'PageUp' || k === 'PageDown') {
+                // Um dia juliano por toque. Shift avança uma hora mantendo o UTC.
+                e.preventDefault();
+                this.paused = true;
+                this.syncClockUi();
+                this.setDays(this.simDays + (k === 'PageUp' ? 1 : -1) * (e.shiftKey ? 1 / 24 : 1));
+                this.updateLive();
             } else if (k === ',' || k === '<' || k === '-' || k === '[') {
                 this.setRate(this.settings.rate - 1);
             } else if (k === '.' || k === '>' || k === '=' || k === '+' || k === ']') {
