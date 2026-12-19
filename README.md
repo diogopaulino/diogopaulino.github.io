@@ -34,6 +34,10 @@ Gosto de construir coisas — de time e produto até interface e código. Nessa 
 
 Um laboratório aberto com **46 experimentos** que rodam direto no navegador — HTML, CSS e JavaScript puro, sem instalar nada. Catálogo completo em [diogopaulino.com.br/labs](https://diogopaulino.com.br/labs/).
 
+Uso a busca com várias palavras ou a tecla `/`. Os filtros ficam no endereço, como em [mundos 3D](https://diogopaulino.com.br/labs/?grupo=3d). A visualização em lista fica salva neste navegador.
+
+Registrei as medições, as mudanças e os testes no [comparativo dos 46 labs](tests/PLAYGROUND.md).
+
 Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaixo e da URL `https://diogopaulino.com.br/labs/<slug>/`.
 
 ### 🪐 Mundos 3D

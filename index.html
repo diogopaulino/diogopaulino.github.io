@@ -41,7 +41,7 @@
   <meta name="twitter:image:alt" content="Foto de Diogo Paulino">
 
   <link rel="stylesheet" href="assets/css/tokens.css">
-  <link rel="stylesheet" href="assets/css/style.css?v=3">
+  <link rel="stylesheet" href="assets/css/style.css?v=4">
   <link rel="manifest" href="/manifest.json">
 
   <!-- Preload critical scripts -->
@@ -124,7 +124,7 @@
 </head>
 
 <body>
-  <main>
+  <main class="portfolio">
     <article class="card-container minimal" itemscope itemtype="https://schema.org/Person">
       <button class="theme-toggle" aria-pressed="false" aria-label="Alternar tema" title="Alternar tema">
         <span class="theme-toggle-icon" aria-hidden="true">
@@ -144,9 +144,7 @@
       </button>
       <h1 class="main-name" itemprop="name">Diogo Paulino</h1>
       <div class="subtitle" itemprop="jobTitle">Tech Manager</div>
-      <div class="subdesc">Design & Code lover</div>
-      <p class="impact-phrase" itemprop="description">Construindo experiências digitais simples com design, código, música e
-        inteligência artificial :)</p>
+      <p class="impact-phrase" itemprop="description">Trabalho com tecnologia e design. No meu tempo livre, crio jogos, ferramentas e instrumentos musicais para o navegador.</p>
       <nav class="social-icons minimal" aria-label="Links de redes sociais">
         <a href="https://github.com/diogopaulino" target="_blank" aria-label="Perfil no GitHub de Diogo Paulino"
           class="icon-github-outline" rel="me noopener noreferrer" itemprop="sameAs" title="GitHub"></a>
@@ -160,15 +158,30 @@
       <div class="labs-easter-egg" id="labs-easter-egg">
         <a href="/labs/" class="labs-badge"
           aria-label="Explorar 46 labs de Diogo Paulino: jogos, código, música e IA">
-          <span class="labs-text">Explorar labs</span>
-          <svg class="labs-sparkles" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="none">
-            <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" />
-            <path d="M19 15L20 18L23 19L20 20L19 23L18 20L15 19L18 18L19 15Z" />
-            <path d="M5 16L6 19L9 20L6 21L5 24L4 21L1 20L4 19L5 16Z" />
+          <span class="labs-text">Explorar os 46 labs</span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M3 12h17m-7-7 7 7-7 7"/>
           </svg>
         </a>
       </div>
     </article>
+    <section class="highlights" aria-labelledby="featured">
+      <h2 id="featured">Playground</h2>
+      <div class="selection">
+        <a class="feature" href="/labs/river-knight/">
+          <img src="/labs/previews/river-knight.webp" alt="" width="512" height="328" fetchpriority="high">
+          <span>River Knight</span>
+        </a>
+        <a href="/labs/aurora-flow/">
+          <img src="/labs/previews/aurora-flow.webp" alt="" width="512" height="328" decoding="async">
+          <span>Aurora Flow</span>
+        </a>
+        <a href="/labs/partitura/">
+          <img src="/labs/previews/partitura.webp" alt="" width="512" height="328" decoding="async">
+          <span>Partitura</span>
+        </a>
+      </div>
+    </section>
   </main>
   <script src="assets/js/theme.js?v=2"></script>
   <script src="assets/js/easter-egg.js?v=2"></script>

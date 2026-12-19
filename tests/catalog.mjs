@@ -1,0 +1,48 @@
+// Verificação do conteúdo estático servido pelo GitHub Pages.
+import assert from 'node:assert/strict';
+import { readFile, readdir, stat } from 'node:fs/promises';
+
+const base = 'https://diogopaulino.com.br';
+const file = path => new URL('../' + path, import.meta.url);
+const read = path => readFile(file(path), 'utf8');
+const [gallery, readme, sitemap] = await Promise.all(['labs/index.html', 'README.md', 'sitemap.xml'].map(read));
+const paths = [];
+for (const name of await readdir(file('labs/'))) {
+    if (await stat(file('labs/' + name + '/index.html')).catch(() => false)) paths.push('/labs/' + name + '/');
+}
+const cards = [...gallery.matchAll(/<a href="(\/labs\/[a-z0-9-]+\/)" class="project-card"[\s\S]*?<h2>(.*?)<\/h2>/g)];
+assert.deepEqual(cards.map(match => match[1]).sort(), paths.sort());
+const graph = JSON.parse(gallery.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])['@graph'];
+const list = graph.find(entry => entry['@type'] === 'ItemList');
+assert.equal(list.numberOfItems, paths.length);
+assert.equal(list.itemListElement.length, cards.length);
+assert.ok(readme.includes('**' + paths.length + ' experimentos**'));
+const urls = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map(match => match[1]).sort();
+assert.deepEqual(urls, ['/', '/labs/', ...paths].map(path => base + path).sort());
+for (const [index, [card, path, title]] of cards.entries()) {
+    const slug = path.split('/')[2];
+    assert.ok(readme.includes('](' + base + path + ')'), slug + ' no README');
+    assert.ok(card.includes('./previews/' + slug + '.webp'), slug);
+    const preview = await readFile(file('labs/previews/' + slug + '.webp'));
+    assert.equal(preview.toString('ascii', 8, 12), 'WEBP', slug);
+    assert.deepEqual(list.itemListElement[index], { '@type': 'ListItem', url: base + path, name: title, position: index + 1 });
+}
+
+const errors = [];
+for (const path of ['/', '/labs/', ...paths]) {
+    const html = await read(path.slice(1) + 'index.html');
+    const meta = Object.fromEntries([...html.matchAll(/<meta (?:property|name)="([^"]+)"\s+content="([^"]+)"/g)].map(m => m.slice(1)));
+    const title = html.match(/<title>(.+?)<\/title>/)?.[1];
+    const check = (pass, label) => { if (!pass) errors.push(path + ' ' + label); };
+    check(html.includes('rel="canonical" href="' + base + path + '"'), 'canonical');
+    check(meta['og:url'] === base + path, 'og:url');
+    check(meta.author === 'Diogo Paulino' && title?.includes('Diogo Paulino'), 'autoria');
+    check(meta.viewport?.includes('viewport-fit=cover'), 'viewport');
+    for (const name of ['title', 'description', 'image']) {
+        const value = meta['og:' + name];
+        check(value && value === meta['twitter:' + name], name);
+        if (path === '/labs/' && name !== 'image') check(value?.includes(String(paths.length)), 'contagem');
+    }
+}
+assert.deepEqual(errors, []);
+console.log('Catálogo, metadados e previews conferidos em ' + cards.length + ' labs.');
