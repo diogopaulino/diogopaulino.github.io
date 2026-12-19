@@ -1965,3 +1965,11 @@ body {
   .opponents[data-count="3"] .seat:last-child { margin-top: 0; }
   .opponents .hand-name, .opponents .seat-act { font-size: 0.56rem; margin: 0; }
 }
+
+#intro .fan-card {
+  border: 2px solid #f0e1be;
+  background:
+    repeating-conic-gradient(#42678c 0 25%, #1b385c 25% 50%) 0 0 / 5px 5px;
+  box-shadow: inset 0 0 0 2px #193253, 0 3px 6px #0008;
+}
+#intro .overlay-card { box-shadow: inset 0 1px #ffefbc55, 0 20px 55px #000b; }

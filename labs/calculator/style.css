@@ -45,10 +45,15 @@ body {
     margin: auto 0;
     padding: clamp(14px, 4vw, 22px);
     border-radius: clamp(22px, 6vw, 32px);
-    background: var(--calc-surface);
+    background:
+        linear-gradient(110deg, #ffffff28, transparent 45%, #0d173516),
+        repeating-linear-gradient(0deg, transparent 0 2px, #17213f06 2px 3px),
+        var(--calc-surface);
     border: 1px solid var(--border-subtle);
     box-shadow:
-        0 30px 60px -20px var(--shadow-xl),
+        0 24px 42px -12px var(--shadow-xl),
+        0 6px 0 color-mix(in srgb, var(--calc-surface) 66%, #10172a),
+        inset 0 -3px 6px #0d17352b,
         0 2px 0 rgba(255, 255, 255, 0.35) inset;
     transition: width 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -326,7 +331,7 @@ body {
     height: clamp(52px, 14vw, 66px);
     border-radius: var(--calc-radius);
     border: 1px solid var(--calc-key-edge);
-    background: var(--calc-key);
+    background: linear-gradient(180deg, #ffffff18, #2932550d), var(--calc-key);
     color: var(--text-primary);
     font: 500 clamp(1.25rem, 5.4vw, 1.6rem) / 1 'Outfit', sans-serif;
     cursor: pointer;
@@ -336,7 +341,7 @@ body {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.5) inset, 0 2px 0 var(--calc-key-edge), 0 6px 14px -8px var(--shadow-lg);
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.5) inset, 0 3px 0 #c5cad4, 0 5px 6px #10234e1c;
     transition: transform 0.08s ease, background 0.15s ease, box-shadow 0.12s ease, filter 0.12s ease;
 }
 
@@ -999,4 +1004,12 @@ kbd {
         animation-duration: 0.001ms !important;
         transition-duration: 0.001ms !important;
     }
+}
+
+@media (min-width: 769px) and (max-height: 860px) {
+    header[data-lab-header] { margin-bottom: 1rem; }
+    .basic-keys .btn { height: clamp(48px, 7.6vh, 62px); }
+}
+@media (pointer: coarse) {
+    .mode-btn { min-height: 44px; }
 }

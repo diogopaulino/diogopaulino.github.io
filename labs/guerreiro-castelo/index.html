@@ -30,7 +30,9 @@
 
     <link rel="stylesheet" href="/assets/fonts/cinzel/font.css">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
-    <link rel="stylesheet" href="/labs/shared.css?v=15">
+    <link rel="stylesheet" href="../shared/loading.css">
+    <link rel="stylesheet" href="/assets/css/tokens.css">
+    <link rel="stylesheet" href="/labs/shared.css?v=17">
     <link rel="stylesheet" href="css/style.css?v=10">
 
     <script type="application/ld+json">
@@ -172,11 +174,12 @@
         </div>
 
         <div id="loadingOverlay" class="overlay loading-overlay">
+            <img class="loading-scene" src="../previews/guerreiro-castelo.webp" alt="" decoding="async" fetchpriority="low">
             <div class="loading-card">
                 <span class="ember" aria-hidden="true"></span>
                 <h1>O Guerreiro e o Castelo</h1>
                 <p class="sub">do outro lado do mar</p>
-                <p id="loadingText">Carregando...</p>
+                <p id="loadingText" role="status">Carregando...</p>
                 <div class="loading-bar"><i id="loadingFill"></i></div>
                 <p id="loadingPct" class="pct">0%</p>
             </div>
@@ -281,7 +284,7 @@
         <footer class="lab-foot" data-lab-footer data-home-href="/"></footer>
     </main>
 
-    <script src="/labs/shared.js?v=16" defer></script>
+    <script src="/labs/shared.js?v=17" defer></script>
     <script>
         window.guerreiroLoadError = function () {
             const loading = document.getElementById('loadingOverlay');

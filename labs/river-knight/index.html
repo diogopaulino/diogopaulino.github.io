@@ -30,7 +30,9 @@
 
     <link rel="stylesheet" href="/assets/fonts/cinzel/font.css">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
-    <link rel="stylesheet" href="/labs/shared.css?v=15">
+    <link rel="stylesheet" href="../shared/loading.css">
+    <link rel="stylesheet" href="/assets/css/tokens.css">
+    <link rel="stylesheet" href="/labs/shared.css?v=17">
     <link rel="stylesheet" href="style.css?v=12">
 
     <script type="importmap">
@@ -204,10 +206,11 @@
 
         <!-- ================= Overlays ================= -->
         <div id="loadingOverlay" class="overlay loading-overlay">
+            <img class="loading-scene" src="../previews/river-knight.webp" alt="" decoding="async" fetchpriority="low">
             <div class="loading-card">
                 <span class="loading-mark" aria-hidden="true">⚔️</span>
                 <h1>River Knight</h1>
-                <p id="loadingText">Forjando o rio…</p>
+                <p id="loadingText" role="status">Forjando o rio…</p>
                 <div class="loading-bar"><i id="loadingFill"></i></div>
             </div>
         </div>
@@ -331,7 +334,7 @@
         <footer class="lab-foot" data-lab-footer data-home-href="/"></footer>
     </main>
 
-    <script src="/labs/shared.js?v=16" defer></script>
+    <script src="/labs/shared.js?v=17" defer></script>
     <script type="module" src="src/main.js?v=60"></script>
 </body>
 

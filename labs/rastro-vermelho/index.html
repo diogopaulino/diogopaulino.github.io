@@ -30,7 +30,9 @@
 
     <link rel="stylesheet" href="/assets/fonts/cinzel/font.css">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
-    <link rel="stylesheet" href="/labs/shared.css?v=15">
+    <link rel="stylesheet" href="../shared/loading.css">
+    <link rel="stylesheet" href="/assets/css/tokens.css">
+    <link rel="stylesheet" href="/labs/shared.css?v=17">
     <link rel="stylesheet" href="style.css?v=8">
 
     <script type="importmap">
@@ -142,6 +144,7 @@
         </div>
 
         <div id="loadingOverlay" class="overlay loading-overlay">
+            <img class="loading-scene" src="../previews/rastro-vermelho.webp" alt="" decoding="async" fetchpriority="low">
             <div class="loading-card"><span class="sun-loader" aria-hidden="true"></span><p class="eyebrow">UM WESTERN INTERATIVO</p><h1>Rastro Vermelho</h1><p id="loadingText" role="status">Preparando a fronteira…</p><div class="loading-bar" role="progressbar" aria-label="Carregamento" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="loadingFill"></i></div></div>
         </div>
 
@@ -185,7 +188,7 @@
         <footer class="lab-foot" data-lab-footer data-home-href="/"></footer>
     </main>
 
-    <script src="/labs/shared.js?v=16" defer></script>
+    <script src="/labs/shared.js?v=17" defer></script>
     <script>
         window.rastroLoadError = function () {
             document.getElementById('loadingOverlay').hidden = true;

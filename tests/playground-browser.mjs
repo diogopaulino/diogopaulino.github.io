@@ -34,8 +34,33 @@ async function checkControls(path, evaluate, reload) {
     }
     await checkGameSettings(evaluate, reload, waitFor);
     const lab = path.split('/')[2];
+    if (path === '/labs/') {
+        const visibleCards = "[...document.querySelectorAll('#projectsGrid .project-card:not([hidden])')]";
+        assert.equal(await evaluate(visibleCards + '.length'), pages.length);
+        await evaluate(`document.querySelector('[data-filter="music"]').click();
+            document.getElementById('labsSearch').value = 'Piáno';
+            document.getElementById('labsSearch').dispatchEvent(new Event('input'))`);
+        assert.deepEqual(await evaluate(visibleCards + '.map(card => card.pathname)'), ['/labs/piano/']);
+        await reload();
+        assert.deepEqual(await evaluate(visibleCards + '.map(card => card.pathname)'), ['/labs/piano/']);
+        assert.equal(await evaluate("document.querySelector('[data-filter=music]').ariaPressed"), 'true');
+        await evaluate(`document.getElementById('labsSearch').value = 'xyz-inexistente';
+            document.getElementById('labsSearch').dispatchEvent(new Event('input'))`);
+        assert.ok(await evaluate("!document.getElementById('emptyResults').hidden"));
+        await evaluate("document.getElementById('resetFilters').click()");
+        assert.equal(await evaluate(visibleCards + '.length'), pages.length);
+    }
+    if (lab === 'image-editor') {
+        assert.ok(await evaluate("document.getElementById('controlsArea').inert"));
+        await evaluate("document.querySelector('.sample-item').click()");
+        await waitFor("!document.getElementById('controlsArea').inert");
+        await evaluate("document.getElementById('changeImageBtn').click()");
+        assert.ok(await evaluate("document.getElementById('controlsArea').inert"));
+    }
     if (lab === 'jungle-run') {
-        await waitFor('window.__lab?.game && document.querySelector("#startBtn")');
+        // O menu retoma a fase desbloqueada na execução anterior.
+        await waitFor('window.__lab?.game && document.querySelector("#levelGrid .level-card")');
+        await evaluate("document.querySelector('#levelGrid .level-card').click()");
         await evaluate("document.querySelector('#startBtn').click()");
         await waitFor("window.__lab.game.state === 'playing'");
         const cleared = new Set();

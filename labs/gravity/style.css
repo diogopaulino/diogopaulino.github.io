@@ -1187,3 +1187,12 @@ body.fullscreen:hover header {
         animation: hintOut 7s steps(1, end) forwards;
     }
 }
+
+.hint p {
+    color: #edf4ff;
+    background: #0a1023e6;
+    border: 1px solid #aecbff44;
+    text-wrap: balance;
+}
+.hud-scene { text-shadow: 0 1px 5px #0008; }
+.dock-tools { box-shadow: 0 8px 32px #0003, inset 0 1px #ffffff12; }

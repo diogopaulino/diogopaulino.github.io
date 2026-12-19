@@ -575,9 +575,10 @@ body[data-state='ready'] .hud {
         padding: 1rem 1.15rem;
     }
 
-    .feature-list {
-        display: none;
-    }
+    .intro-card .settings-row { grid-template-columns: 1fr 1fr; margin-top: .6rem; }
+    .intro-card .card-actions { margin-top: .6rem; }
+    .intro-card .eyebrow { margin-bottom: .3rem; }
+    .intro-card h2 { font-size: 1.6rem; margin: 0 0 .35rem; }
 
     .intro-card .lede {
         font-size: 0.85rem;
@@ -796,3 +797,19 @@ body[data-state='error'] .hud {
         display: none;
     }
 }
+
+#intro {
+    background: radial-gradient(ellipse at 50% 35%, #2e211590, #100904f2),
+        url("../previews/santos-1908.webp") center / cover;
+    backdrop-filter: none;
+}
+.intro-card .card-actions {
+    padding: 0;
+    border: none;
+}
+.intro-card .menu-disclosure {
+    margin-top: 1rem;
+    border-top: 1px solid var(--line);
+    color: var(--text-dim);
+}
+.intro-card summary { text-transform: none; letter-spacing: normal; }

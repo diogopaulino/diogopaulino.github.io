@@ -1187,3 +1187,23 @@ input[type="range"] {
         gap: 0.35rem;
     }
 }
+
+/* Graduação de minuto e de cinco minutos no aro, sem repintar o mostrador. */
+.timer-ring {
+    border-radius: 50%;
+    box-shadow: inset 0 2px 5px var(--shadow-md), 0 7px 22px var(--shadow-sm);
+    background: radial-gradient(circle at 38% 28%, var(--bg-card) 36%, var(--bg-body) 74%);
+}
+.timer-ring::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-radius: 50%;
+    background:
+        repeating-conic-gradient(var(--mode-color) 0 1deg, transparent 1deg 30deg),
+        repeating-conic-gradient(var(--text-tertiary) 0 .6deg, transparent .6deg 6deg);
+    mask-image: radial-gradient(closest-side, transparent 92%, black 93% 97%, transparent 98%);
+}
+.time { font-weight: 500; letter-spacing: -.045em; }
+.chip-extend { min-height: 44px; }

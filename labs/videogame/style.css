@@ -134,7 +134,7 @@ main {
     text-align: center
 }
 
-.cover-placeholder.is-visible {
+.cover-placeholder:not([hidden]) {
     display: flex
 }
 
@@ -1180,3 +1180,14 @@ body.game-mode .toast-msg {
         animation: none
     }
 }
+
+.game-help > summary {
+    cursor: pointer;
+    align-content: center;
+    min-height: 44px;
+    color: var(--accent);
+    font-weight: 600;
+}
+.game-help[open] > summary { margin-bottom: .5rem; }
+.game-help .how-steps { margin-bottom: 1rem; }
+.game-cover { box-shadow: 0 3px 0 var(--border-strong), 0 10px 20px var(--shadow-md); }

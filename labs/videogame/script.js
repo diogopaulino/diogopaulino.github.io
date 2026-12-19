@@ -1114,7 +1114,7 @@ const App = {
             img.src = next;
         } else {
             img.style.display = 'none';
-            img.nextElementSibling?.classList.add('is-visible');
+            img.nextElementSibling.hidden = false;
         }
     },
     renderGames(games) {
@@ -1133,14 +1133,15 @@ const App = {
             return `
                 <button class="game-card" data-id="${g.id}">
                     <div class="game-cover">
-                        <img alt="${t}" 
+                        <img alt=""
                              src="${first}" 
                              loading="lazy" 
                              decoding="async" 
-                             ${index < 12 ? 'fetchpriority="high"' : 'fetchpriority="low"'}
+                             ${index < 4 ? 'fetchpriority="high"' : 'fetchpriority="low"'}
+                             onload="this.nextElementSibling.hidden = true"
                              data-fallbacks='${fallbacks.replace(/'/g, "&#39;")}'
                              onerror="App.handleImageError(this)">
-                        <div class="cover-placeholder ${first ? '' : 'is-visible'}">
+                        <div class="cover-placeholder" aria-hidden="true">
                             <span>${g.title}</span>
                         </div>
                     </div>

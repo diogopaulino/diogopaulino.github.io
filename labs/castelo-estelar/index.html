@@ -31,7 +31,9 @@
 
     <link rel="stylesheet" href="/assets/fonts/cinzel/font.css">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
-    <link rel="stylesheet" href="/labs/shared.css?v=15">
+    <link rel="stylesheet" href="../shared/loading.css">
+    <link rel="stylesheet" href="/assets/css/tokens.css">
+    <link rel="stylesheet" href="/labs/shared.css?v=17">
     <link rel="stylesheet" href="style.css?v=5">
 
     <script type="importmap">
@@ -152,6 +154,7 @@
         </div>
 
         <div id="loadingOverlay" class="overlay loading-overlay">
+            <img class="loading-scene" src="../previews/castelo-estelar.webp" alt="" decoding="async" fetchpriority="low">
             <div class="overlay-card compact-card">
                 <p class="eyebrow"><i></i> three.js · PBR · noite</p>
                 <h2>Acendendo<br>as torres.</h2>
@@ -241,7 +244,7 @@
         <footer class="lab-foot" data-lab-footer data-home-href="/"></footer>
     </main>
 
-    <script src="/labs/shared.js?v=16" defer></script>
+    <script src="/labs/shared.js?v=17" defer></script>
     <script type="module" src="../shared/gfx/check-webgl.js"></script>
     <script type="module" src="src/main.js?v=8"></script>
 </body>

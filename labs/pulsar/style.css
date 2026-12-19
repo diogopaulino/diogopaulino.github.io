@@ -611,3 +611,13 @@ footer {
         animation: none;
     }
 }
+
+.instructions {
+    width: min(90vw, 29rem);
+    padding: .85rem 1rem;
+    border: 1px solid var(--panel-border);
+    background: var(--panel-bg);
+    border-radius: 16px;
+    text-wrap: balance;
+}
+.instructions p.sub { color: var(--text-primary); opacity: .84; }

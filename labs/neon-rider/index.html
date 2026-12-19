@@ -31,7 +31,9 @@
     <link rel="stylesheet" href="/assets/fonts/audiowide/font.css">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <link rel="stylesheet" href="/assets/fonts/share-tech-mono/font.css">
-    <link rel="stylesheet" href="/labs/shared.css?v=15">
+    <link rel="stylesheet" href="../shared/loading.css">
+    <link rel="stylesheet" href="/assets/css/tokens.css">
+    <link rel="stylesheet" href="/labs/shared.css?v=17">
     <link rel="stylesheet" href="style.css?v=17">
 
     <script type="importmap">
@@ -199,10 +201,11 @@
             </div>
         </div>
         <div id="loadingOverlay" class="overlay loading-overlay">
+            <img class="loading-scene" src="../previews/neon-rider.webp" alt="" decoding="async" fetchpriority="low">
             <div class="loading-card">
                 <span class="loading-mark" aria-hidden="true">▣</span>
                 <h1>NEON RIDER</h1>
-                <p id="loadingText">Ligando o tubo…</p>
+                <p id="loadingText" role="status">Ligando o tubo…</p>
                 <div class="loading-bar"><i id="loadingFill"></i></div>
             </div>
         </div>
@@ -336,7 +339,7 @@
         <footer class="lab-foot" data-lab-footer data-home-href="/"></footer>
     </main>
 
-    <script src="/labs/shared.js?v=16" defer></script>
+    <script src="/labs/shared.js?v=17" defer></script>
     <script type="module" src="src/main.js?v=17"></script>
 </body>
 

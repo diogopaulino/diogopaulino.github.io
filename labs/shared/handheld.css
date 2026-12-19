@@ -1,0 +1,63 @@
+/* A mesma carcaça para os dois portáteis. Luz de cima à esquerda, plástico
+   acetinado, rebaixo dos botões e reflexo no vidro, sem filtros no canvas. */
+body {
+    background:
+        radial-gradient(ellipse at 38% 12%, #fff8, transparent 72%),
+        linear-gradient(135deg, #e1e6ef, #bdc6d3);
+}
+
+[data-theme="dark"] body {
+    background: radial-gradient(ellipse at 40% 25%, #293449, #0c1019 78%);
+}
+
+:is(.game-boy, .handheld-device) {
+    --gb-body: #d8d6cf;
+    background-image:
+        linear-gradient(100deg, #fff5, transparent 25%, #2b293213),
+        linear-gradient(180deg, #ffffff52, transparent 7%, transparent 92%, #27212e14);
+    box-shadow: inset 2px 3px 4px #fffd, inset -3px -4px 5px #27213542,
+        1px 3px #88868b, 2px 7px #777781, 4px 10px 5px #15162642,
+        12px 24px 36px -8px #15162666;
+}
+
+[data-theme="dark"] :is(.game-boy, .handheld-device) {
+    --gb-body: #555863;
+    box-shadow: inset 2px 3px 4px #ffffff38, inset -3px -4px 5px #0006,
+        1px 3px #2e3139, 2px 7px #191c23, 4px 10px 5px #0005, 12px 24px 36px -8px #000b;
+}
+
+:is(.screen-bezel, .screen-border) {
+    background: linear-gradient(130deg, #696b7b, #444654);
+    box-shadow: inset 1px 2px 4px #0008, 0 1px 1px #ffffffa1;
+}
+
+.screen-glass { position: relative; }
+
+.screen-glass::after {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    inset: 0;
+    z-index: 6;
+    background: linear-gradient(125deg, #fff2, #ffffff08 39%, transparent 39.5%);
+    box-shadow: inset 3px 5px 8px #16220859;
+}
+
+:is(.game-boy, .handheld-device) :is(.btn-a, .btn-b) {
+    background: radial-gradient(circle at 34% 20%, #e84163, #ad1335 48%, #790924);
+    box-shadow: inset 0 2px 2px #ffffff59, 0 3px #57021a, 0 5px 6px #0006;
+}
+
+:is(.game-boy, .handheld-device) :is(.btn-a, .btn-b):active {
+    transform: translateY(3px);
+    box-shadow: inset 0 2px 4px #420017, 0 1px #57021a;
+}
+
+.d-pad > button {
+    background-image: linear-gradient(145deg, #ffffff12, #0003);
+}
+
+@media (min-height: 521px) {
+    .game-container { padding-top: 0; }
+    header[data-lab-header] { margin-bottom: clamp(1rem, 3vh, 2rem); }
+}

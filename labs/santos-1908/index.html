@@ -34,8 +34,10 @@
 
     <link rel="stylesheet" href="/assets/fonts/fraunces/font.css">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
-    <link rel="stylesheet" href="/labs/shared.css?v=15">
-    <link rel="stylesheet" href="style.css?v=3">
+    <link rel="stylesheet" href="../shared/loading.css">
+    <link rel="stylesheet" href="/assets/css/tokens.css">
+    <link rel="stylesheet" href="/labs/shared.css?v=17">
+    <link rel="stylesheet" href="style.css?v=4">
 
     <script type="importmap">
     {
@@ -172,6 +174,7 @@
         </div>
 
         <div id="loadingOverlay" class="overlay loading-overlay">
+            <img class="loading-scene" src="../previews/santos-1908.webp" alt="" decoding="async" fetchpriority="low">
             <div class="overlay-card compact-card">
                 <p class="eyebrow"><i></i> three.js · Porto de Santos · 1908</p>
                 <h2>Montando o<br>estuário.</h2>
@@ -187,12 +190,6 @@
                 <p class="lede">Um filme 3D de três minutos no navegador: a câmera acompanha o
                     <strong>Kasato Maru</strong> entrando no Porto de Santos em 18 de junho de 1908,
                     com 781 imigrantes japoneses, no auge da era do café.</p>
-                <ul class="feature-list">
-                    <li>Dossiê histórico com fontes e nível de confiança (<a href="research.md">research.md</a>)</li>
-                    <li>Mar → estuário → porto vivo → atracação → Valongo → ascensão</li>
-                    <li>Navio com inércia real: 7 nós no canal, freada de ~5 minutos até parar no armazém 14 — o filme corta o tempo entre os planos, como um documentário</li>
-                    <li>Céu físico de inverno, mar com ondas e esteira, navio modelado baliza a baliza, cais, cidade, trem e gente com esqueleto</li>
-                </ul>
                 <div class="settings-row">
                     <label class="field">
                         <span>Qualidade</span>
@@ -214,6 +211,15 @@
                         <i aria-hidden="true">→</i>
                     </button>
                 </footer>
+                <details class="menu-disclosure">
+                    <summary>Sobre a reconstrução e as fontes</summary>
+                    <ul class="feature-list">
+                        <li>Dossiê histórico com fontes e nível de confiança (<a href="research.md">research.md</a>)</li>
+                        <li>Mar → estuário → porto vivo → atracação → Valongo → ascensão</li>
+                        <li>Navio com inércia real: 7 nós no canal, freada de ~5 minutos até parar no armazém 14 — o filme corta o tempo entre os planos, como um documentário</li>
+                        <li>Céu físico de inverno, mar com ondas e esteira, navio modelado baliza a baliza, cais, cidade, trem e gente com esqueleto</li>
+                    </ul>
+                </details>
             </div>
         </div>
 
@@ -233,7 +239,7 @@
         <footer class="lab-foot" data-lab-footer data-home-href="/"></footer>
     </main>
 
-    <script src="/labs/shared.js?v=16" defer></script>
+    <script src="/labs/shared.js?v=17" defer></script>
     <script type="module" src="../shared/gfx/check-webgl.js"></script>
     <script type="module" src="src/main.js?v=3"></script>
 </body>

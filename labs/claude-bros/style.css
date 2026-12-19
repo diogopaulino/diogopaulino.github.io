@@ -530,3 +530,9 @@ body {
         display: flex;
     }
 }
+
+.overlay-card {
+    background: linear-gradient(145deg, #1b364af7, #0c1c2cec);
+    box-shadow: inset 0 1px #ffffff2e, 0 12px 38px #001b2880;
+}
+.hud-chip { background: #0c2034db; box-shadow: 0 2px 5px #06142238; }

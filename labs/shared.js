@@ -94,10 +94,13 @@
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'lab-icon-btn';
-            button.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg>';
+            button.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path/></svg>';
             const sync = () => {
                 const full = Boolean(document.fullscreenElement);
                 button.setAttribute('aria-pressed', String(full));
+                button.querySelector('path').setAttribute('d', full
+                    ? 'M3 8h5V3M21 8h-5V3M8 21v-5H3M16 21v-5h5'
+                    : 'M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5');
                 button.title = full ? 'Sair da tela cheia' : 'Tela cheia';
                 button.setAttribute('aria-label', button.title);
             };
@@ -494,11 +497,22 @@
             let id = null;
             let wantsRun = false;
             let loggedError = false;
+            const interval = options?.maxFps > 0 ? 1000 / options.maxFps : 0;
+            let nextFrame = 0;
 
             function tick(now) {
                 if (!wantsRun || document.hidden) {
                     id = null;
                     return;
+                }
+                // Mantém a fase em painéis de 90/120/144 Hz. O atraso de uma
+                // aba oculta é descartado para não renderizar quadros em rajada.
+                if (interval) {
+                    if (now + 0.5 < nextFrame) {
+                        id = requestAnimationFrame(tick);
+                        return;
+                    }
+                    nextFrame = (now - nextFrame >= interval ? now : nextFrame) + interval;
                 }
                 // Uma exceção num quadro não pode matar o laço (o jogo congelaria
                 // sem saída). Registra a primeira e segue no próximo quadro.
@@ -516,6 +530,7 @@
             function start() {
                 wantsRun = true;
                 if (document.hidden || id !== null) return;
+                nextFrame = 0;
                 id = requestAnimationFrame(tick);
             }
 
@@ -657,6 +672,12 @@
         }
 
         return Object.freeze({
+            // Um canvas RGBA com 4 milhões de pixels ocupa ~16 MB por camada.
+            // Evita multiplicar a área de monitores grandes pelo DPR ao quadrado.
+            canvasRatio(limit = 2) {
+                const area = Math.max(1, window.innerWidth * window.innerHeight);
+                return Math.min(window.devicePixelRatio || 1, limit, Math.sqrt(4_000_000 / area));
+            },
             createLoop,
             bindBabylonLoop,
             bindThreeLoop,

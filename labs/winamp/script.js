@@ -1657,12 +1657,8 @@ function init() {
         }, 250);
     }
 
-    showTip(
-        coarsePointer
-            ? "Pronto! Toque ▶ para ouvir a trilha chiptune. No iPhone, suba o volume e confira o modo silencioso."
-            : "Pronto! Pressione X, Espaço ou ▶ para ouvir a trilha chiptune.",
-        6500
-    );
+    if (coarsePointer) ui.tip.classList.add("is-hidden");
+    else showTip("Pronto! Pressione X, Espaço ou ▶ para ouvir a trilha chiptune.", 6500);
 }
 
 init();

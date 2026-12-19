@@ -1901,3 +1901,18 @@ body {
     .option-card { min-height: 44px; padding: 0.5rem 0.9rem; font-size: 1rem; }
     .btn-listen-large { padding-block: 0.6rem; }
 }
+
+/* As opções de idioma ficam à vista mesmo com o resumo semanal aberto. */
+header[data-lab-header] { margin-bottom: 1.25rem; }
+.language-select-screen { padding-top: 0; gap: 1.25rem; }
+.welcome-avatar { gap: 1rem; }
+.language-card {
+    box-shadow: 0 3px 0 var(--border-strong), 0 8px 16px var(--shadow-sm);
+}
+.language-card:active { transform: translateY(2px); box-shadow: none; }
+@media (max-width: 600px), (max-height: 720px) {
+    .language-select-screen { gap: .85rem; }
+    .welcome-avatar .avatar-container { width: 80px; height: 80px; }
+    .language-card { padding: .7rem .4rem; gap: .25rem; }
+    .language-grid { gap: .65rem; }
+}

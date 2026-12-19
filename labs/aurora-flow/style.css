@@ -689,3 +689,15 @@ footer[data-lab-footer] {
         animation: none;
     }
 }
+
+/* Protege a leitura quando as cortinas claras cruzam o título. */
+.hud, .hint p {
+    background: #050d1dcc;
+    border: 1px solid #cdfafa38;
+    border-radius: 18px;
+    padding: .55rem 1rem;
+    box-shadow: 0 6px 24px #0003;
+}
+.hud { --muted: #b8dadd; }
+.hint p { color: #edfaff; text-wrap: balance; }
+.scene-chip:not(.active), .tool-btn { color: #c5d4e8; }

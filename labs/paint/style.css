@@ -863,8 +863,8 @@ kbd {
     }
 
     .icon-btn {
-        min-width: 42px;
-        padding: 0 6px;
+        min-width: 44px;
+        padding: 0 5px;
     }
 
     .zoom-readout {
@@ -964,4 +964,10 @@ kbd {
         animation-duration: 0.001ms !important;
         transition-duration: 0.001ms !important;
     }
+}
+
+.topbar, .toolbar, .side-panel { box-shadow: 0 4px 12px var(--shadow-sm); }
+.tool-btn.is-active { box-shadow: inset 0 1px #ffffff38, 0 3px 8px var(--shadow-accent); }
+@media (pointer: coarse) {
+    .layer-actions .icon-btn, .layer-eye { min-width: 44px; min-height: 44px; }
 }

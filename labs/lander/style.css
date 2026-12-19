@@ -981,3 +981,13 @@ canvas {
         display: none;
     }
 }
+
+body {
+    background: radial-gradient(ellipse at 35% 18%, #ffffff26, transparent 75%),
+        linear-gradient(135deg, #c4e1df, #98c9cc);
+}
+[data-theme="dark"] body { background: linear-gradient(138deg, #125356, #06262c); }
+.win31-window {
+    box-shadow: 2px 3px #20283075, 0 14px 36px -8px #08262c66;
+}
+.title-bar { background: linear-gradient(95deg, #000080 5%, #147cba); }
