@@ -128,6 +128,23 @@ export async function checkTools(lab, evaluate, waitFor) {
         assert.ok(await evaluate("document.querySelector('#btn-stop-scale').disabled"));
         assert.ok(await evaluate("synth.voices.every(v => !v.signal || (v.signal.aborted && v.done))"));
         await waitFor("!synth.voices.some(v => v.signal)");
+        // Comparar o PCM de controle com a mesma nota agendada e interrompida.
+        const peaks = await evaluate(`(async () => {
+            const samples = [];
+            for (const instrument of ['piano', 'guitar', 'celesta']) {
+                for (const cancel of [false, true]) {
+                    const test = new WebAudioSynth();
+                    test.ctx = new OfflineAudioContext(1, 16000, 32000);
+                    test.bus = test.ctx.destination;
+                    test.scheduleNote('C4', { when: .08, dur: .2, instrument });
+                    if (cancel) test.fadeOut(test.voices[0], .012);
+                    const pcm = (await test.ctx.startRendering()).getChannelData(0);
+                    samples.push(pcm.reduce((v, x) => Math.max(v, Math.abs(x)), 0));
+                }
+            }
+            return samples;
+        })()`);
+        assert.ok(peaks.every((peak, i) => i % 2 ? peak === 0 : peak > .001), 'Escalas ' + peaks);
     }
     if (lab === 'pulsar') {
         assert.equal(await evaluate(`(() => {

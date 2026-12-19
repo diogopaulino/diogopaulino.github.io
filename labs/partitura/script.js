@@ -319,9 +319,11 @@ class WebAudioSynth {
     try {
       // Notas futuras ainda não soaram. Cancelar a fonte antes do início,
       // sem atacar por alguns milissegundos durante o fade das outras vozes.
-      if (v.start > t) {
+      if (v.start >= t) {
         v.gain.gain.cancelScheduledValues(t);
         v.gain.gain.setValueAtTime(0, t);
+        // Uma fonte parada antes do início pode ficar sem evento ended.
+        v.disconnect();
         v.sources.forEach(s => s.stop(t));
         return;
       }
@@ -353,6 +355,11 @@ class WebAudioSynth {
       }
       return;
     }
+    return this.scheduleNote(pitch, opts);
+  }
+
+  scheduleNote(pitch, opts) {
+    const ctx = this.ctx;
     const p = parsePitch(pitch);
     if (!p) return;
     const inst = opts.instrument || this.instrument;
@@ -463,12 +470,14 @@ class WebAudioSynth {
       out = pan;
     }
     out.connect(this.bus);
-    sources[0].onended = () => {
+    v.disconnect = () => {
+      sources[0].onended = null;
       v.done = true;
       const i = this.voices.indexOf(v);
       if (i !== -1) this.voices.splice(i, 1);
       try { out.disconnect(); } catch (e) { /* noop */ }
     };
+    sources[0].onended = v.disconnect;
     this.trackVoice(v);
     return t + dur + tail;
   }
@@ -1213,7 +1222,7 @@ function stopScale(silent) {
   const batch = scalePlayback.batch;
   if (batch) {
     batch.abort();
-    for (const voice of synth.voices) {
+    for (const voice of [...synth.voices]) {
       if (voice.signal === batch.signal) synth.fadeOut(voice, .012);
     }
     scalePlayback.batch = null;
