@@ -1537,3 +1537,8 @@ select {
     transition-duration: 0.01ms !important;
   }
 }
+
+@media (pointer: coarse), (max-width: 768px) {
+  #termInput, #termTab { min-height: 44px; }
+  #termTab { min-width: 44px; }
+}

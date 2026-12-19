@@ -196,7 +196,8 @@ para perguntar como cada lab foi construído.`
   const HOME = '/home/guest';
   let cwd = HOME;
   const history = [];
-  let histIndex = -1;
+  let histIndex = 0;
+  let histDraft = '';
   const bootedAt = Date.now();
 
   function normalizePath(input) {
@@ -1189,7 +1190,8 @@ Dica: explore ~/secrets e ~/projects`;
   });
 
   termInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Tab') {
+    if (e.isComposing) return;
+    if (e.key === 'Tab' && !e.shiftKey && termInput.value) {
       e.preventDefault();
       handleTabComplete();
       return;
@@ -1203,18 +1205,21 @@ Dica: explore ~/secrets e ~/projects`;
     if (e.ctrlKey && (e.key === 'c' || e.key === 'C') && termInput.selectionStart === termInput.selectionEnd) {
       e.preventDefault();
       print(`${termPrompt.textContent} ${termInput.value}^C`, 'line-cmd');
-      termInput.value = '';
+      termInput.value = histDraft = '';
+      histIndex = history.length;
       return;
     }
     if (e.key === 'ArrowUp') {
       e.preventDefault();
       if (!history.length) return;
+      if (histIndex === history.length) histDraft = termInput.value;
       histIndex = Math.max(0, histIndex - 1);
       termInput.value = history[histIndex] || '';
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
-      histIndex = Math.min(history.length, histIndex + 1);
-      termInput.value = history[histIndex] || '';
+      if (histIndex === history.length) return;
+      histIndex++;
+      termInput.value = history[histIndex] ?? histDraft;
     } else if (e.key.length === 1) {
       sfx.key();
     }

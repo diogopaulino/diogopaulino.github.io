@@ -244,7 +244,8 @@ let current = scenes.boreal;
 let frameCount = 0;
 let lastTime = performance.now();
 let fps = 60;
-let meteorTimer = 0;
+// Sorteio por evento. Testar um novo limiar por quadro favorecia telas de 120 Hz.
+let nextMeteor = 220 + Math.random() * 400;
 let warmFrames = 0;
 
 function fade(t) { return t * t * t * (t * (t * 6 - 15) + 10); }
@@ -1267,11 +1268,11 @@ function animate(frameNow) {
     frameStep = dtMs / FRAME_MS;
     const dtSec = dtMs / 1000;
 
-    time += 0.016 * flowSpeed * frameStep;
+    time += dtSec * flowSpeed;
     flash *= Math.pow(0.9, frameStep);
     if (reducedMotion) flash = 0;
     if (auroraIntensity > current.aurora) {
-        auroraIntensity += (current.aurora - auroraIntensity) * 0.02 * frameStep;
+        auroraIntensity += (current.aurora - auroraIntensity) * (1 - Math.pow(0.98, frameStep));
     }
 
     // O rastro depende do passo: fade = 1 − trail^frameStep mantém o mesmo
@@ -1285,9 +1286,9 @@ function animate(frameNow) {
     drawFieldLines();
     drawParticles();
 
-    meteorTimer += frameStep;
-    if (!reducedMotion && meteorTimer > 220 + Math.random() * 400) {
-        meteorTimer = 0;
+    nextMeteor -= frameStep;
+    if (!reducedMotion && nextMeteor <= 0) {
+        nextMeteor = 220 + Math.random() * 400;
         if (Math.random() < 0.55) spawnMeteor(false);
     }
     drawMeteors();

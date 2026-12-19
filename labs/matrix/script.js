@@ -14,6 +14,8 @@
     const ctx = canvas.getContext('2d', { alpha: false });
     const bloomCanvas = document.createElement('canvas');
     const bloomCtx = bloomCanvas.getContext('2d');
+    const halo = document.createElement('canvas');
+    const haloCtx = halo.getContext('2d');
 
     const STORAGE_KEY = 'labs:matrix:v1';
     const FONT_STACK = "'MS Gothic', 'Osaka-Mono', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', 'Noto Sans JP', monospace";
@@ -284,6 +286,8 @@
 
         bloomCanvas.width = Math.max(1, Math.round(width / 6));
         bloomCanvas.height = Math.max(1, Math.round(height / 6));
+        halo.width = Math.max(1, Math.round(width / 18));
+        halo.height = Math.max(1, Math.round(height / 18));
 
         buildAtlas();
         buildLayers();
@@ -525,8 +529,16 @@
         bloomCtx.drawImage(canvas, 0, 0, bloomCanvas.width, bloomCanvas.height);
 
         ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = Math.min(0.75, 0.3 * settings.glow);
         ctx.imageSmoothingEnabled = true;
+        // Halo difuso separado do brilho local para preservar a forma dos glifos.
+        const wide = settings.glow > 0.55 && !reducedMotionQuery.matches;
+        if (wide) {
+            haloCtx.globalCompositeOperation = 'copy';
+            haloCtx.drawImage(bloomCanvas, 0, 0, halo.width, halo.height);
+            ctx.globalAlpha = Math.min(0.17, 0.08 * settings.glow);
+            ctx.drawImage(halo, 0, 0, width, height);
+        }
+        ctx.globalAlpha = Math.min(0.75, (wide ? 0.23 : 0.3) * settings.glow);
         ctx.drawImage(bloomCanvas, 0, 0, width, height);
         ctx.globalAlpha = 1;
         ctx.globalCompositeOperation = 'source-over';
@@ -691,13 +703,12 @@
         el: document.getElementById('boot'),
         text: document.getElementById('bootText'),
         skip: document.getElementById('bootSkip'),
-        timers: [],
+        timer: 0,
         active: false
     };
 
     function clearBootTimers() {
-        boot.timers.forEach(clearTimeout);
-        boot.timers = [];
+        clearTimeout(boot.timer);
     }
 
     function endBoot() {
@@ -705,7 +716,7 @@
         boot.active = false;
         clearBootTimers();
         boot.el.classList.add('fading');
-        setTimeout(function () {
+        boot.timer = setTimeout(function () {
             boot.el.hidden = true;
             boot.el.classList.remove('fading');
         }, 900);
@@ -718,29 +729,22 @@
         boot.el.classList.remove('fading');
         boot.text.textContent = '';
 
-        let delay = 500;
-
-        BOOT_SEQUENCE.forEach(function (line, lineIndex) {
-            const chars = Array.from(line.text);
-            const step = 1000 / line.cps;
-
-            boot.timers.push(setTimeout(function () {
-                boot.text.textContent = '';
-            }, delay));
-
-            chars.forEach(function (char, i) {
-                boot.timers.push(setTimeout(function () {
-                    boot.text.textContent += char;
-                    if (char !== ' ') Sound.blip();
-                }, delay + step * (i + 1)));
-            });
-
-            delay += step * (chars.length + 1) + line.hold;
-
-            if (lineIndex === BOOT_SEQUENCE.length - 1) {
-                boot.timers.push(setTimeout(endBoot, delay));
+        // Um único temporizador cancelável, inclusive ao repetir a abertura.
+        let index = 0;
+        let count = 0;
+        function type() {
+            if (index === BOOT_SEQUENCE.length) return endBoot();
+            const line = BOOT_SEQUENCE[index];
+            boot.text.textContent = line.text.slice(0, ++count);
+            if (line.text[count - 1] !== ' ') Sound.blip();
+            const done = count === line.text.length;
+            if (done) {
+                index++;
+                count = 0;
             }
-        });
+            boot.timer = setTimeout(type, done ? line.hold * 0.5 : 600 / line.cps);
+        }
+        type();
     }
 
     boot.skip.addEventListener('click', endBoot);

@@ -3142,11 +3142,13 @@
     }
 
     /* Passo-a-passo: avança o equivalente a um quadro (1/60 s) na velocidade atual. */
-    function stepOnce() {
+    function stepOnce(event) {
         if (running) setRunning(false);
-        const n = Math.max(1, Math.min(maxSteps(), Math.round(rate() / 60 / world.dt)));
+        // Shift isola um passo do integrador, mesmo com o relógio acelerado.
+        const n = event.shiftKey ? 1 : Math.max(1, Math.min(maxSteps(), Math.round(rate() / 60 / world.dt)));
         try { simulate(n); } catch (err) { console.error(err); }
         stepsLastFrame = n;
+        if (!event.repeat) toast('Δt = ' + fmtDuration(n * world.dt));
         hudDirty = true;
     }
 
@@ -3239,7 +3241,7 @@
             e.preventDefault();
             setRunning(!running);
         } else if (k === 'n' || k === 'N' || k === '.') {
-            stepOnce();
+            stepOnce(e);
         } else if (k === '[') {
             changeSpeed(-1);
         } else if (k === ']') {
