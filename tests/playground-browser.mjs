@@ -10,7 +10,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 const origin = process.env.LAB_URL || 'http://localhost:8000';
 const chrome = process.env.CHROME_URL || 'http://localhost:9222';
-const viewports = [[375, 667], [390, 844], [667, 375], [1280, 800]];
+const mode = process.env.CAPTURE ? process.env.CAPTURE_MODE || 'entry' : 'entry';
+assert.ok(['entry', 'scene', 'tablet'].includes(mode), 'CAPTURE_MODE inválido');
+const viewports = mode === 'scene' ? [[1280, 800]] : mode === 'tablet' ? [[820, 1180]] : [[375, 667], [390, 844], [667, 375], [1280, 800]];
 const adventures = ['jornada-do-anel', 'joao-e-o-pe-de-feijao', 'menina-da-lanterna'];
 const root = new URL('../labs/', import.meta.url);
 const pages = [];
@@ -26,7 +28,7 @@ const paths = filters.length ? filters.map(slug => {
     const path = '/labs/' + slug + '/';
     assert.ok(pages.includes(path), 'Lab desconhecido: ' + slug);
     return path;
-}) : ['/', '/labs/', ...pages];
+}) : mode === 'scene' ? pages : ['/', '/labs/', ...pages];
 
 async function checkControls(path, evaluate, reload) {
     async function waitFor(expression) {
@@ -445,8 +447,8 @@ async function inspect(path) {
         await Promise.all(['Network', 'Runtime', 'Page'].map(domain => send(domain + '.enable')));
         await send('Network.setCacheDisabled', { cacheDisabled: true });
         for (const [width, height] of viewports) {
-            await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 768 });
-            await send('Emulation.setTouchEmulationEnabled', { enabled: width < 768 });
+            await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width <= 820 });
+            await send('Emulation.setTouchEmulationEnabled', { enabled: width <= 820 });
             if (!loaded) {
                 const url = new URL(path, origin);
                 if ([...adventures, 'river-knight', 'jungle-run', 'nina', 'jurassic', 'rock-kombat'].includes(path.split('/')[2])) url.searchParams.set('debug', '1');

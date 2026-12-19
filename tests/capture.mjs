@@ -42,7 +42,12 @@ export function createCapture(dir, path, errors) {
             if (method === 'Network.loadingFailed' && !params.canceled) log.failed.push(params.errorText);
         },
         async measure(send, evaluate, width) {
-            await delay(width === 375 ? 650 : 270);
+            if (process.env.CAPTURE_MODE === 'scene' && !['home','galeria'].includes(slug)) {
+                const { prepareScene } = await import('./scene-capture.mjs');
+                await prepareScene(slug, send, evaluate);
+            } else {
+                await delay(width === 375 ? 650 : 270);
+            }
             for (let i = 0; i < 60 && await evaluate('!!document.querySelector("#loadingOverlay")?.offsetWidth'); i++) {
                 await delay(150);
             }
