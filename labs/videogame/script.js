@@ -122,6 +122,12 @@ const App = {
             if (this.libraryOnline === false) this.probeLibrary();
         });
         window.addEventListener('offline', () => this.setLibraryOnline(false));
+        const covers = document.getElementById('external-covers');
+        covers.checked = this.getStoredSetting('covers', 'local', ['local', 'remote']) === 'remote';
+        covers.addEventListener('change', () => {
+            try { localStorage.setItem('emu-covers', covers.checked ? 'remote' : 'local'); } catch { /* Só nesta sessão. */ }
+            this.observeCovers();
+        });
         let searchTimeout;
         searchInput?.addEventListener('input', e => {
             clearTimeout(searchTimeout);
@@ -133,6 +139,7 @@ const App = {
                     card.hidden = !terms.every(term => card.textContent.toLowerCase().includes(term));
                     if (!card.hidden) visible++;
                 }
+                this.showCount(visible);
                 const empty = grid.querySelector('.empty-games');
                 if (empty) empty.hidden = visible > 0;
             }, 80);
@@ -1129,16 +1136,46 @@ const App = {
         if (Array.isArray(game.coverUrls)) urls.push(...game.coverUrls);
         return [...new Set(urls.filter(u => typeof u === 'string' && /^https?:\/\//.test(u)))];
     },
-    handleImageError(img) {
-        const fallbacks = JSON.parse(img.dataset.fallbacks || '[]');
-        if (fallbacks.length > 0) {
-            const next = fallbacks.shift();
-            img.dataset.fallbacks = JSON.stringify(fallbacks);
-            img.src = next;
-        } else {
-            img.style.display = 'none';
-            img.nextElementSibling.hidden = false;
-        }
+    showCount(total) {
+        document.getElementById('catalog-size').textContent = total === 1 ? '1 jogo' : total + ' jogos';
+    },
+    observeCovers() {
+        this.coverObserver?.disconnect();
+        const external = document.getElementById('external-covers').checked;
+        const load = img => {
+            const game = this.allGames[Number(img.dataset.cover)];
+            delete img.dataset.cover;
+            const sources = external ? this.buildCoverUrlList(game) : [];
+            const next = () => {
+                if (!img.isConnected) return;
+                const url = sources.shift();
+                img.parentElement.classList.toggle('illustrated', !url);
+                img.onerror = url ? next : null;
+                img.src = url || cartridgeArt(game.id);
+            };
+            next();
+        };
+        // Reaproveite as capas ao filtrar, inclusive quando a última passa
+        // para a primeira fileira. Descarte eventos da seleção anterior.
+        this.coverObserver = 'IntersectionObserver' in window ? new IntersectionObserver((entries, observer) => {
+            if (observer !== this.coverObserver) return;
+            for (const { target, isIntersecting } of entries) {
+                if (!isIntersecting) continue;
+                observer.unobserve(target);
+                load(target);
+            }
+        }, { rootMargin: '120px 0px' }) : null;
+        this.ui.grid.querySelectorAll('.game-cover img').forEach((previous, index) => {
+            const img = new Image();
+            img.alt = '';
+            img.decoding = 'async';
+            img.dataset.cover = index;
+            previous.nextElementSibling.hidden = false;
+            img.onload = () => { if (img.isConnected) img.nextElementSibling.hidden = true; };
+            previous.replaceWith(img);
+            if (this.coverObserver) this.coverObserver.observe(img);
+            else load(img);
+        });
     },
     renderGames(games) {
         if (!this.ui.grid) return;
@@ -1148,34 +1185,13 @@ const App = {
             return;
         }
 
-        // Cada capa externa pode pesar centenas de KB. Em vez de pré-carregar
-        // várias telas, buscamos somente a fileira seguinte e as capas visíveis.
-        this.coverObserver = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
-            for (const entry of entries) {
-                if (!entry.isIntersecting) continue;
-                const img = entry.target;
-                this.coverObserver.unobserve(img);
-                img.src = img.dataset.cover;
-                delete img.dataset.cover;
-            }
-        }, { rootMargin: '160px 0px' }) : null;
+        this.showCount(games.length);
         this.ui.grid.innerHTML = games.map((g, index) => {
             const t = g.title.replace(/"/g, '&quot;');
-            const urls = this.buildCoverUrlList(g);
-            const first = urls.shift() || '';
-            const fallbacks = JSON.stringify(urls);
-
             return `
                 <button class="game-card" data-id="${g.id}">
-                    <div class="game-cover">
-                        <img alt=""
-                             ${this.coverObserver ? 'data-cover' : 'src'}="${first}"
-                             loading="lazy" 
-                             decoding="async" 
-                             ${index < 4 ? 'fetchpriority="high"' : 'fetchpriority="low"'}
-                             onload="this.nextElementSibling.hidden = true"
-                             data-fallbacks='${fallbacks.replace(/'/g, "&#39;")}'
-                             onerror="App.handleImageError(this)">
+                    <div class="game-cover" aria-hidden="true" data-number="${String(index + 1).padStart(3, '0')}" data-label="${t}">
+                        <img alt="">
                         <div class="cover-placeholder" aria-hidden="true">
                             <span>${g.title}</span>
                         </div>
@@ -1189,7 +1205,7 @@ const App = {
                 </button>
             `;
         }).join('') + '<p class="empty-games" role="status" hidden>Nenhum jogo encontrado.</p>';
-        this.ui.grid.querySelectorAll('img[data-cover]').forEach(img => this.coverObserver.observe(img));
+        this.observeCovers();
     },
 };
 document.addEventListener('DOMContentLoaded', () => App.init());
