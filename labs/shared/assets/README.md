@@ -1,7 +1,6 @@
 # Assets compartilhados dos labs
 
-Binários usados pelos labs 3D via [`../gfx/assets.js`](../gfx/assets.js). São os únicos arquivos do site
-que não nascem de código: céus HDR, conjuntos de textura PBR e props fotogramétricos.
+A biblioteca reúne céus HDR, texturas PBR e objetos fotogramétricos usados pelos labs 3D via [`../gfx/assets.js`](../gfx/assets.js). O Piano também reutiliza o albedo de 512 px de `dark_wooden_planks` no gabinete. As [fotografias de exemplo](../../image-editor/samples/README.md) têm créditos próprios.
 
 | Pasta | Conteúdo | Origem | Licença |
 | --- | --- | --- | --- |

@@ -36,7 +36,7 @@ Um laboratório aberto com **46 experimentos** que rodam direto no navegador —
 
 Uso a busca com várias palavras ou a tecla `/`. Os filtros ficam no endereço, como em [mundos 3D](https://diogopaulino.com.br/labs/?grupo=3d). A visualização em lista fica salva neste navegador.
 
-Registrei as mudanças e as medições no [comparativo dos 46 labs](tests/REFINO.md) e na [auditoria inicial](tests/PLAYGROUND.md).
+Compare as [imagens e medições dos 46 labs](tests/IMAGENS.md), a [segunda revisão](tests/REFINO.md) e a [auditoria inicial](tests/PLAYGROUND.md).
 
 Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaixo e da URL `https://diogopaulino.com.br/labs/<slug>/`.
 

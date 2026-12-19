@@ -1,5 +1,7 @@
 # Playground · segunda revisão dos 46 labs
 
+[Imagens e medições da rodada seguinte](IMAGENS.md)
+
 Comparei o [primeiro corte do PR](https://github.com/diogopaulino/diogopaulino.github.io/tree/137fdd634132c000a5a2ab15204dca6e0c8642af) com [a revisão de 19 de dezembro](https://github.com/diogopaulino/diogopaulino.github.io/tree/fa700a34650a517f21926bb7ddda21bbe5382cc0). A home preserva os arquivos da `master`, inclusive a foto e o botão “Explorar labs”.
 
 [Auditoria e primeira rodada](PLAYGROUND.md) · [716 registros em CSV](../.github/comparativos/refino/metricas.csv) · [Como reproduzir](#como-reproduzir)
