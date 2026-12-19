@@ -11,9 +11,9 @@ import {
   PARRY_COOLDOWN, METER_GAIN, WORLD_W,
   LEFT_WALL, RIGHT_WALL, GROUND,
   PUSH_DISTANCE, COMBO_DECAY, MIN_SCALE, COMBO_TIERS
-} from './constants.js?v=24';
+} from './constants.js?v=25';
 import { clamp, lerp, random, overlap } from './utils.js';
-import audio from './audio.js?v=24';
+import audio from './audio.js?v=25';
 
 export { overlap };
 
@@ -403,7 +403,7 @@ export function spawnProjectile(match, owner, move, index = 0) {
     color: owner.data.color,
     secondary: owner.data.secondary || '#ffffff',
     dead: false,
-    hitsLeft: move.exMove && owner.data.id === 'volt' ? 2 : 1,
+    hitsLeft: move.exMove && owner.data.id === 'kurt' ? 2 : 1,
     hitCooldown: 0,
     superMove: move.superMove
   });

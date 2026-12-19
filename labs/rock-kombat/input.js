@@ -4,7 +4,7 @@
 // (Down -> Up), and zero-allocation gesture detection.
 // ==========================================================================
 
-import { INPUT_BUFFER, DASH_WINDOW } from './constants.js?v=24';
+import { INPUT_BUFFER, DASH_WINDOW } from './constants.js?v=25';
 
 export class InputBuffer {
   constructor() {

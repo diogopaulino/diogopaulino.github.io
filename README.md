@@ -67,7 +67,7 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 | 🤖 **[Claude Bros](https://diogopaulino.com.br/labs/claude-bros/)** | Plataforma 3D em WebGL: colete faíscas, pule nos musgosos e alcance o estandarte |
 | 🐒 **[Kong Kong](https://diogopaulino.com.br/labs/kong-kong/)** | Platformer estilo SNES — o macaquinho do lenço vermelho, canhões-barril e o Rei Croco |
 | 🎈 **[Ravi 1·2·3](https://diogopaulino.com.br/labs/ravi-123/)** | Festa surpresa com heróis — conte 1 a 9 estilo Mickey's 123 |
-| 🥊 **[Rock Kombat](https://diogopaulino.com.br/labs/rock-kombat/)** | Luta arcade com turnê, treino e duelo local |
+| 🥊 **[Rock Kombat](https://diogopaulino.com.br/labs/rock-kombat/)** | Luta arcade com Kurt Cobain, Axl Rose e John Lennon |
 | 🕹️ **[Videogame](https://diogopaulino.com.br/labs/videogame/)** | Emulador de Mega Drive com filtro CRT |
 | 🚀 **[Lunar Lander](https://diogopaulino.com.br/labs/lander/)** | Pouse o Módulo Lunar da Apollo com física real — 1,62 m/s², motor de 45 kN e propelente em kg |
 | 🏃 **[Jungle Run](https://diogopaulino.com.br/labs/jungle-run/)** | Plataforma retrô pela selva |

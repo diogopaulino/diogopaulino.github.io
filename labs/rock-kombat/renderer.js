@@ -7,7 +7,7 @@
 // - Chromatic afterimages, directional hit-slashes, dizzy stars & KO bursts
 // ==========================================================================
 
-import { W, H, WORLD_W, GROUND, SPRITE_SIZE, STEP, FRAME } from './constants.js?v=24';
+import { W, H, WORLD_W, GROUND, SPRITE_SIZE, STEP } from './constants.js?v=25';
 import { clamp, lerp } from './utils.js';
 
 export function initRenderer(canvas, onResize) {
@@ -92,10 +92,6 @@ export function initRenderer(canvas, onResize) {
   };
 }
 
-// Anchor each attack at its planted foot. The kick and sweep occupy most of
-// a square in the atlas, so their pivot sits behind the center of the cell.
-const anchors = [0, 0, 0, 0, 0, 9, 50, 63, 0, 0, -18, 0, 0, 0, 48, 0];
-
 function drawStrike(ctx, fighter, x, y) {
   const move = fighter.move;
   if (!move || move.projectile || move.superMove || move.level === 'throw') return;
@@ -142,14 +138,13 @@ function drawSheet(
 ) {
   if (!image) return;
   const cellW = image.width / 4;
-  const cellH = image.height / 4;
+  const cellH = image.height / 3;
   const col = index % 4;
   const row = Math.floor(index / 4);
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.translate(x, y);
   ctx.scale((facing < 0 ? -1 : 1) * scaleX, scaleY);
-  ctx.translate(anchors[index], 0);
   if (extra) extra(ctx);
   // The atlases share a foot line at 94% of the cell. Keep it planted across poses.
   ctx.drawImage(image, col * cellW, row * cellH, cellW, cellH, -size / 2, -size * 0.94, size, size);
@@ -447,12 +442,12 @@ export function render(ctx, match, frameNumber, images, renderState, interpolati
     const pose = inner => {
       const move = fighter.move;
       const time = fighter.stateFrame + interpolation;
-      if (frame === FRAME.down) return;
-      if (fighter.state === 'knockdown') {
-        // Pivot around the hips while falling, then plant the horizontal pose.
-        inner.translate(0, -142);
-        inner.rotate(-Math.min(time / 6, 1) * 1.14);
-        inner.translate(0, 142);
+      if (fighter.state === 'knockdown' || fighter.state === 'getup') {
+        const rotation = fighter.state === 'knockdown'
+          ? lerp(-0.34, -1.36, clamp(time / 7, 0, 1))
+          : lerp(-1.36, 0, clamp(time / 12, 0, 1));
+        inner.rotate(rotation);
+        inner.translate(0, -Math.abs(rotation) * 16);
       } else if (fighter.state === 'dizzy') {
         inner.rotate(Math.sin(time * 0.14) * 0.085);
       } else if (move) {

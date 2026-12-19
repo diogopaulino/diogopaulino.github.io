@@ -1,5 +1,5 @@
 import { $, $$ } from './utils.js';
-import { EX_COST, HYPER_COST, MAX_METER } from './constants.js?v=24';
+import { EX_COST, HYPER_COST, MAX_METER } from './constants.js?v=25';
 
 const hud = ['p1', 'p2'].map(side => {
   const life = $(`#${side}-life`);
@@ -116,8 +116,8 @@ export function showScreen(id, focusSelector) {
 }
 
 export function fillVersus(p1, p2, stage) {
-  $('#vs-p1-name').textContent = p1.short;
-  $('#vs-p2-name').textContent = p2.short;
+  $('#vs-p1-name').textContent = p1.name;
+  $('#vs-p2-name').textContent = p2.name;
   $('#vs-stage-name').textContent = stage.name;
   $('#versus-screen').style.setProperty('--versus-bg', `url("${stage.image}")`);
 

@@ -122,7 +122,7 @@ body:is([data-screen="arena-screen"], [data-screen="versus-screen"]) footer { di
   position: absolute;
   inset: var(--header-h) 0 0;
   z-index: -1;
-  background: url("assets/encore.webp") center 26% / cover no-repeat;
+  background: url("assets/legends.webp") center 26% / cover no-repeat;
 }
 .hero-inner {
   width: min(40vw, 72dvh, 670px);
@@ -182,8 +182,8 @@ body:is([data-screen="arena-screen"], [data-screen="versus-screen"]) footer { di
   .hero { align-items: end; justify-content: center; }
   .hero::before {
     bottom: auto;
-    height: min(56%, 108vw);
-    background-image: linear-gradient(transparent 55%, #120e11), url("assets/encore.webp");
+    height: min(56%, 98vw);
+    background-image: linear-gradient(transparent 55%, #120e11), url("assets/legends.webp");
     background-position: right top;
   }
   .hero-inner { width: min(99%, 54dvh); margin: auto; padding-block: min(38dvh, 86vw) max(2dvh, env(safe-area-inset-bottom)); }
@@ -296,7 +296,7 @@ body:is([data-screen="arena-screen"], [data-screen="versus-screen"]) footer { di
   display: block;
   height: 100%;
   aspect-ratio: 1;
-  background: var(--sheet) 0 0 / 400% 400% no-repeat;
+  background: var(--sheet) 0 0 / 400% 300% no-repeat;
 }
 .cpu .showcase-sprite, .versus-fighter.p2 .versus-sprite { scale: -1 1; }
 .showcase-card { padding: 13px; }
@@ -388,7 +388,8 @@ body:is([data-screen="arena-screen"], [data-screen="versus-screen"]) footer { di
   text-shadow: 3px 4px #0e0b0d;
   margin: -4% 0 8px;
   color: var(--fighter);
-  font: italic 900 clamp(20px, 5vw, 68px)/1 var(--heading);
+  text-transform: uppercase;
+  font: italic 900 clamp(19px, 4.5vw, 59px)/1 var(--heading);
 }
 #versus-title { z-index: 1; transform: rotate(-9deg); text-shadow: 3px 4px #e3201a, 6px 7px #0e0b0d; align-self: center; color: var(--ink); font: italic 900 clamp(32px, 7vw, 100px)/1 var(--heading); }
 #vs-stage-name { color: #e7d6c9; font-size: 12px; font-weight: 850; letter-spacing: .16em; }
@@ -564,7 +565,7 @@ body:is([data-screen="arena-screen"], [data-screen="versus-screen"]) footer { di
   aspect-ratio: 1;
   border-bottom: 2px solid var(--winner, var(--accent));
   border-radius: 50% 50% 8px 8px;
-  background: var(--sheet) 100% 66.6667% / 400% 400% no-repeat,
+  background: var(--sheet) 100% 100% / 400% 300% no-repeat,
     radial-gradient(ellipse at 50% 65%, color-mix(in srgb, var(--winner, var(--accent)) 34%, transparent), transparent 72%);
   filter: drop-shadow(0 9px 22px #0008);
 }
@@ -750,7 +751,7 @@ dialog h2 { margin-bottom: 16px; font: italic 900 clamp(28px, 5vw, 46px)/1 var(-
 #mode-hint { font-size: 13px; color: var(--ink); border-left: 3px solid var(--accent); padding-left: 10px; }
 #training-stats { font-size: 12px; color: var(--accent); font-weight: 800; }
 .select, .results {
-  background: linear-gradient(115deg,#0d0a0ff2 32%,#28121bea), url("assets/encore.webp") center / cover;
+  background: linear-gradient(115deg,#0d0a0ff2 32%,#28121bea), url("assets/legends.webp") center / cover;
 }
 .select :is(button, .showcase-side, .config-card, .pick-area) { border-radius: 2px; }
 .select .roster-portrait { border-bottom: 3px solid var(--fighter); }
@@ -765,15 +766,15 @@ dialog h2 { margin-bottom: 16px; font: italic 900 clamp(28px, 5vw, 46px)/1 var(-
 .showcase-card h3, .portrait-meta strong { font-family: var(--heading); font-style: italic; text-transform: uppercase; letter-spacing: .02em; }
 .portrait-meta strong { font-size: 18px; }
 .portrait-badges :is(.p1, .cpu) { color: var(--fighter); }
-[data-face="volt"] { --face: 52.4% 30%; }
-[data-face="riot"] { --face: 87.5% 2%; }
-[data-face="dub"] { --face: 98.3% 64%; }
+[data-face="kurt"] { --face: 53% 18%; --solo: 53% 21%; }
+[data-face="axl"] { --face: 90% 0%; --solo: 99% 5%; }
+[data-face="lennon"] { --face: 100% 66%; --solo: 100% 58%; }
 .hud-side { position: relative; --avatar: clamp(44px, 6.4vw, 82px); }
 .hud-side.p1 { padding-left: calc(var(--avatar) + 8px); }
 .hud-side.p2 { padding-right: calc(var(--avatar) + 8px); }
 .hud-side::before, .portrait-thumb, #solo::before {
   content: "";
-  background: url("assets/encore.webp") var(--face) / 500% auto no-repeat;
+  background: url("assets/legends.webp") var(--face) / 500% auto no-repeat;
 }
 .hud-side::before {
   position: absolute;
@@ -785,7 +786,7 @@ dialog h2 { margin-bottom: 16px; font: italic 900 clamp(28px, 5vw, 46px)/1 var(-
 }
 .p1.hud-side::before { left: 0; }
 .p2.hud-side::before { right: 0; }
-.p1:is([data-face=volt], [data-face=riot])::before, .p2[data-face=dub]::before { scale: -1 1; }
+.p1[data-face=kurt]::before, .p2:is([data-face=axl], [data-face=lennon])::before { scale: -1 1; }
 .hud-name strong { color: var(--fighter); }
 .life, .meter-track { transform: skewX(-12deg); border-radius: 0; }
 .life { box-shadow: 0 2px 0 #000; border-color: #fffd; }
@@ -804,13 +805,14 @@ dialog h2 { margin-bottom: 16px; font: italic 900 clamp(28px, 5vw, 46px)/1 var(-
   opacity: 0;
   pointer-events: none;
 }
-#solo::before { position: absolute; inset: 4% 0; background-size: 225% auto; clip-path: inherit; }
-#solo.show { animation: solo .46s both; }
-@keyframes solo {
-  0%,100% { opacity: 0; transform: translateX(-14%); }
-  15%,85% { opacity: 1; transform: translateX(0); }
-  100% { transform: translateX(14%); }
+#solo::before {
+  position: absolute;
+  inset: 4% 0;
+  background-size: 225% auto;
+  background-position: var(--solo);
+  clip-path: inherit;
 }
+#solo.show { opacity: 1; }
 @media (max-width: 768px) {
   .mode-label { margin: 0; }
   .roster-portrait { grid-template-columns: 35px 1fr; gap: 4px; }
@@ -838,10 +840,13 @@ dialog h2 { margin-bottom: 16px; font: italic 900 clamp(28px, 5vw, 46px)/1 var(-
 }
 @media (max-width: 520px) {
   .hud-name { gap: 3px; }
+  .hud-name strong { font-size: clamp(14px, 4.2vw, 18px); }
+  .portrait-meta strong { font-size: clamp(13px, 3.7vw, 18px); }
   body:not([data-mode=local]) .hud-name span { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .hero-inner, #solo.show { animation: none; }
+  .hero-inner { animation: none; }
+  #solo { display: none; }
   *, *::before, *::after { transition: none !important; }
   .announce.show, .combo.show, .callout.show { animation-timing-function: steps(1, jump-start); }
 }

@@ -21,15 +21,15 @@
 //   quadro, então um quadro longo nunca "teleporta" a física. Para em aba oculta.
 // ==========================================================================
 
-import { MAX_METER, STEP, FIGHTERS, STAGES, GROUND, GRAVITY, LEFT_WALL, RIGHT_WALL, AI_CONFIG, DEFAULT_DIFFICULTY } from './constants.js?v=24';
+import { MAX_METER, STEP, FIGHTERS, STAGES, GROUND, GRAVITY, LEFT_WALL, RIGHT_WALL, AI_CONFIG, DEFAULT_DIFFICULTY } from './constants.js?v=25';
 import { $, $$, approach, clamp } from './utils.js';
-import { InputBuffer, bindKeyboard, bindTouch } from './input.js?v=24';
-import audio from './audio.js?v=24';
-import { Fighter } from './fighter.js?v=24';
-import { resolveCombat, bodyPush, updateProjectiles, updateEffects, addDust } from './combat.js?v=24';
-import { updateCpu } from './ai.js?v=24';
-import { initRenderer, render } from './renderer.js?v=24';
-import { updateHud, announce, showCombo, showCallout, showScreen, renderRoster, fillVersus, resetCallouts } from './ui.js?v=24';
+import { InputBuffer, bindKeyboard, bindTouch } from './input.js?v=25';
+import audio from './audio.js?v=25';
+import { Fighter } from './fighter.js?v=25';
+import { resolveCombat, bodyPush, updateProjectiles, updateEffects, addDust } from './combat.js?v=25';
+import { updateCpu } from './ai.js?v=25';
+import { initRenderer, render } from './renderer.js?v=25';
+import { updateHud, announce, showCombo, showCallout, showScreen, renderRoster, fillVersus, resetCallouts } from './ui.js?v=25';
 
 let match = null;
 let paused = false;
@@ -326,9 +326,9 @@ function startMatch() {
     for (let i = 0; i < rgba.length; i += 4) {
       if (!rgba[i + 3]) continue;
       const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
-      const costume = selected.id === 'dub' ? g > r * 1.4 && b > r * 1.3
-        : selected.id === 'riot' ? r > g * 2.1 && r > b * 1.6
-          : g > r * .68 && g > b * 1.85;
+      // Axl usa vermelho. Kurt e John usam tons oliva, com pouco azul.
+      const costume = selected.id === 'axl' ? r > g * 2.1 && r > b * 1.6
+        : g > r * .82 && g > b * 1.24;
       if (costume) {
         rgba[i] = b * .68;
         rgba[i + 1] = Math.max(g, r) * .63;
@@ -446,7 +446,6 @@ function flushEvents() {
       solo.dataset.face = event.fighter.data.id;
       solo.style.setProperty('--fighter', event.fighter.data.color);
       solo.classList.add('show');
-      for (const animation of solo.getAnimations()) animation.currentTime = 0;
     } else if (event.type === 'combo') showCombo(event.fighter, match);
     else if (event.type === 'callout') showCallout(event.fighter, match, event.text, event.color);
     else if (event.type === 'dust') addDust(match, event.x, event.y);
@@ -495,7 +494,7 @@ function fixedUpdate() {
   snapshotFighters();
 
   if (match.freeze > 0) {
-    match.freeze--;
+    if (--match.freeze === 0) solo.classList.remove('show');
     updateEffects(match);
     flushEvents();
     return;

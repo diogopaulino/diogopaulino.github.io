@@ -13,10 +13,10 @@ import {
   PARRY_WINDOW, PARRY_COOLDOWN,
   MOVES, NORMAL_VARIANTS, METER_GAIN, FRAME, BODY_WIDTH, THROW_RANGE,
   GRAVITY, JUGGLE_GRAVITY, BACK_WALK, LAND_LAG, INPUT_BUFFER
-} from './constants.js?v=24';
+} from './constants.js?v=25';
 import { approach, clamp } from './utils.js';
-import audio from './audio.js?v=24';
-import { spawnProjectile, triggerPushblock } from './combat.js?v=24';
+import audio from './audio.js?v=25';
+import { spawnProjectile, triggerPushblock } from './combat.js?v=25';
 
 export function moveFor(fighter, name) {
   if (name !== 'special' && name !== 'hyper') {
@@ -27,11 +27,11 @@ export function moveFor(fighter, name) {
   const id = fighter.data.id;
 
   if (isHyper) {
-    if (id === 'riot') {
-      // Riot's Hyper: Red Riot (multi-hit full-screen blazing rush)
+    if (id === 'axl') {
+      // Axl's Hyper: Jungle Hurricane (multi-hit full-screen blazing rush)
       return {
         name: 'hyper',
-        title: 'RED RIOT',
+        title: 'JUNGLE HURRICANE',
         startup: 8,
         active: 32,
         recovery: 20,
@@ -55,11 +55,11 @@ export function moveFor(fighter, name) {
       };
     }
 
-    if (id === 'volt') {
-      // Volt's Hyper: Thunder Drive (colossal sonic beam across the entire stage)
+    if (id === 'kurt') {
+      // Kurt's Hyper: Nirvana Overdrive (colossal sonic beam across the entire stage)
       return {
         name: 'hyper',
-        title: 'THUNDER DRIVE',
+        title: 'NIRVANA OVERDRIVE',
         startup: 9,
         active: 34,
         recovery: 24,
@@ -82,10 +82,10 @@ export function moveFor(fighter, name) {
       };
     }
 
-    // Dub's Hyper: Bass Quake (psychedelic barrage of harmonic orbs)
+    // Lennon's Hyper: Imagine Supernova (psychedelic barrage of harmonic orbs)
     return {
       name: 'hyper',
-      title: 'BASS QUAKE',
+      title: 'IMAGINE SUPERNOVA',
       startup: 9,
       active: 30,
       recovery: 22,
@@ -110,10 +110,10 @@ export function moveFor(fighter, name) {
   }
 
   // 1-Bar EX Special Move
-  if (id === 'riot') {
+  if (id === 'axl') {
     return {
       name: 'special',
-      title: 'BLITZ RUSH',
+      title: 'PARADISE RUSH',
       startup: 7,
       active: 11,
       recovery: 18,
@@ -135,10 +135,10 @@ export function moveFor(fighter, name) {
     };
   }
 
-  const zoner = id === 'dub';
+  const zoner = id === 'lennon';
   return {
     name: 'special',
-    title: zoner ? 'SUB PULSE' : 'FEEDBACK WAVE',
+    title: zoner ? 'PEACE PULSE' : 'FEEDBACK WAVE',
     startup: zoner ? 10 : 9,
     active: 2,
     recovery: zoner ? 20 : 18,
@@ -691,7 +691,7 @@ export class Fighter {
         this.x += this.facing * this.move.rush;
       }
 
-      // Multi-hit resets (for Riot's Hyper or multi-hit specials)
+      // Multi-hit resets (for Axl's Hyper or multi-hit specials)
       if (this.move.multiHit && this.moveHitsLeft > 0 && this.moveHit
         && (this.moveFrame - this.move.startup) % this.move.hitInterval === 0) {
         this.moveHit = false;
@@ -818,9 +818,7 @@ export class Fighter {
   spriteFrame() {
     if (this.state === 'victory') return FRAME.victory;
     if (this.state === 'dizzy') return Math.floor(this.stateFrame / 10) % 2 ? FRAME.hit : FRAME.idleB;
-    if (this.state === 'hitstun') return FRAME.hit;
-    if (this.state === 'knockdown') return this.grounded() && this.stateFrame >= 5 ? FRAME.down : FRAME.hit;
-    if (this.state === 'getup') return this.stateFrame < 4 ? FRAME.down : FRAME.crouch;
+    if (this.state === 'hitstun' || this.state === 'knockdown' || this.state === 'getup') return FRAME.hit;
     if (this.state === 'blockstun') return FRAME.block;
     if (this.neutral() && this.match) {
       const opponent = this.opponent();
@@ -829,28 +827,18 @@ export class Fighter {
     }
     if (this.move) {
       const { startup, active, sprite, recovery, level } = this.move;
-      if (this.moveFrame < startup) {
-        if (!this.grounded()) return FRAME.jump;
-        if (level === 'low' || this.move.launch) return FRAME.crouch;
-        if (this.move.name === 'heavy' || this.move.superMove) return FRAME.back;
-        return FRAME.idleB;
-      }
-      if (this.moveFrame < startup + active + Math.min(5, recovery)) {
-        if (this.move.rush || (sprite === FRAME.kick && !this.grounded())) return FRAME.flyingKick;
-        return sprite;
-      }
-      return level === 'low' ? FRAME.crouch : this.grounded() ? FRAME.idleA : FRAME.jump;
+      if (this.moveFrame < startup) return level === 'low' ? FRAME.crouch : FRAME.idleB;
+      if (this.moveFrame < startup + active + Math.min(5, recovery)) return sprite;
+      return level === 'low' ? FRAME.crouch : this.grounded() ? FRAME.idleA : FRAME.forward;
     }
     if (this.state === 'crouch') return FRAME.crouch;
     if (this.state === 'dash') return FRAME.forward;
     if (this.state === 'backdash') return FRAME.back;
     if (this.state === 'walk') {
-      const stride = Math.sin(this.walkCycle);
-      if (stride < -0.4) return FRAME.step;
-      if (stride < 0.42) return FRAME.idleB;
+      if (Math.sin(this.walkCycle) < -0.24) return FRAME.idleB;
       return this.facing * this.walkVx < 0 ? FRAME.back : FRAME.forward;
     }
-    if (this.state === 'jump') return this.vy > 9 ? FRAME.step : FRAME.jump;
+    if (this.state === 'jump') return this.vy < 0 ? FRAME.forward : FRAME.kick;
     return Math.floor(this.stateFrame / 25) % 2 ? FRAME.idleB : FRAME.idleA;
   }
 }

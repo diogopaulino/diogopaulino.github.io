@@ -54,19 +54,19 @@ export const COMBO_TIERS = [
 
 export const FIGHTERS = [
   {
-    id: 'volt',
-    name: 'Volt',
-    short: 'VOLT',
-    title: 'SONIC STRIKER',
+    id: 'kurt',
+    name: 'Kurt Cobain',
+    short: 'KURT',
+    title: 'SEATTLE GRUNGE LEGEND',
     era: 'SEATTLE · GRUNGE',
     archetype: 'EQUILIBRADO · ONDA SÔNICA',
     style: 'Equilíbrio entre pressão de perto e controle de longe com ondas sonoras.',
     special: 'Feedback Wave',
     exSpecial: 'Feedback Wave (2 Hits · Wall Bounce)',
-    hyper: 'Thunder Drive',
+    hyper: 'Nirvana Overdrive',
     finisher: 'SMASHED AMP',
-    sheet: 'assets/fighter-volt.webp',
-    color: '#ffc72f',
+    sheet: 'assets/fighter-kurt-sheet-v2.webp',
+    color: '#e5b95c',
     secondary: '#52b7ff',
     glow: '#ffcf6e',
     speed: 6.4,
@@ -78,26 +78,26 @@ export const FIGHTERS = [
     standingHeight: 334,
     quote: 'Sem bis. O amplificador explodiu no último acorde.',
     moveset: [
-      { cmd: 'J → K → I', name: 'Combo elétrico', desc: 'Sequência rápida que encaixa no Especial' },
+      { cmd: 'J → K → I', name: 'Combo Grunge', desc: 'Sequência rápida que encaixa no Especial' },
       { cmd: 'H ou ↓ + I', name: 'Lançar pro Alto', desc: 'Joga o rival no ar — aperte W para Combo Aéreo!' },
       { cmd: 'Espaço · 1 barra', name: 'Feedback Wave', desc: 'Onda sônica de dois impactos' },
-      { cmd: 'P · 2 barras', name: 'Thunder Drive', desc: 'Feixe de distorção de até seis impactos' }
+      { cmd: 'P · 2 barras', name: 'Nirvana Overdrive', desc: 'Feixe de distorção de até seis impactos' }
     ]
   },
   {
-    id: 'riot',
-    name: 'Riot',
-    short: 'RIOT',
-    title: 'RED RIOT',
+    id: 'axl',
+    name: 'Axl Rose',
+    short: 'AXL',
+    title: 'JUNGLE HURRICANE',
     era: 'LOS ANGELES · HARD ROCK',
-    archetype: 'VELOZ · AGRESSIVA',
+    archetype: 'VELOZ · AGRESSIVO',
     style: 'Ataques rápidos e investidas para encurtar a distância e pressionar no canto.',
-    special: 'Blitz Rush',
-    exSpecial: 'Blitz Rush (Investida + Wall Bounce)',
-    hyper: 'Red Riot',
+    special: 'Paradise Rush',
+    exSpecial: 'Paradise Rush (Investida + Wall Bounce)',
+    hyper: 'Jungle Hurricane',
     finisher: 'PYRO ENCORE',
-    sheet: 'assets/fighter-riot.webp',
-    color: '#ff503f',
+    sheet: 'assets/fighter-axl-sheet-v2.webp',
+    color: '#ff4733',
     secondary: '#ffb338',
     glow: '#ff5e4d',
     speed: 7.35,
@@ -107,28 +107,28 @@ export const FIGHTERS = [
     mobility: 96,
     defense: 70,
     standingHeight: 347,
-    quote: 'Aumenta o volume. O palco é meu.',
+    quote: 'Bem-vindo à selva. O palco inteiro é meu.',
     moveset: [
-      { cmd: 'J → K → I', name: 'Blitz Combo', desc: 'Combo explosivo que empurra para o canto' },
-      { cmd: 'H ou ↓ + I', name: 'Gancho punk', desc: 'Anti-aéreo invulnerável que inicia Combo Aéreo' },
-      { cmd: 'Espaço · 1 barra', name: 'Blitz Rush', desc: 'Investida veloz que joga o rival na parede' },
-      { cmd: 'P · 2 barras', name: 'Red Riot', desc: 'Investida de até seis impactos' }
+      { cmd: 'J → K → I', name: 'Appetite Rush', desc: 'Combo explosivo que empurra para o canto' },
+      { cmd: 'H ou ↓ + I', name: 'Mic Stand Upper', desc: 'Anti-aéreo invulnerável que inicia Combo Aéreo' },
+      { cmd: 'Espaço · 1 barra', name: 'Paradise Rush', desc: 'Investida veloz que joga o rival na parede' },
+      { cmd: 'P · 2 barras', name: 'Jungle Hurricane', desc: 'Investida de até seis impactos' }
     ]
   },
   {
-    id: 'dub',
-    name: 'Dub',
-    short: 'DUB',
-    title: 'BASS ARCHITECT',
+    id: 'lennon',
+    name: 'John Lennon',
+    short: 'LENNON',
+    title: 'ABBEY ROAD ARCHITECT',
     era: 'LONDON · CLASSIC ROCK',
     archetype: 'CONTROLE · CONTRA-ATAQUE',
     style: 'Chutes de maior alcance e orbes para controlar o espaço e punir avanços.',
-    special: 'Sub Pulse',
-    exSpecial: 'Sub Pulse (Esfera Dupla Harmônica)',
-    hyper: 'Bass Quake',
-    finisher: 'TOTAL REVERB',
-    sheet: 'assets/fighter-dub.webp',
-    color: '#28efdc',
+    special: 'Peace Pulse',
+    exSpecial: 'Peace Pulse (Esfera Dupla Harmônica)',
+    hyper: 'Imagine Supernova',
+    finisher: 'ABBEY ROAD REVERB',
+    sheet: 'assets/fighter-lennon-sheet-v2.webp',
+    color: '#4de6b8',
     secondary: '#c58aff',
     glow: '#6dffdb',
     speed: 5.95,
@@ -138,12 +138,12 @@ export const FIGHTERS = [
     mobility: 74,
     defense: 94,
     standingHeight: 323,
-    quote: 'Sentiu o grave? Foi só a passagem de som.',
+    quote: 'Imagine um contra-ataque sem escapatória.',
     moveset: [
-      { cmd: 'J → K → I', name: 'Linha de baixo', desc: 'Golpes de longo alcance seguros na defesa' },
-      { cmd: 'H ou ↓ + I', name: 'Bass Lift', desc: 'Gancho luminoso que lança para Combo Aéreo' },
-      { cmd: 'Espaço · 1 barra', name: 'Sub Pulse', desc: 'Dispara esferas duplas que controlam a arena' },
-      { cmd: 'P · 2 barras', name: 'Bass Quake', desc: 'Dispara cinco orbes em alturas diferentes' }
+      { cmd: 'J → K → I', name: 'Revolver String', desc: 'Golpes de longo alcance seguros na defesa' },
+      { cmd: 'H ou ↓ + I', name: 'Revolution Lift', desc: 'Gancho luminoso que lança para Combo Aéreo' },
+      { cmd: 'Espaço · 1 barra', name: 'Peace Pulse', desc: 'Dispara esferas duplas que controlam a arena' },
+      { cmd: 'P · 2 barras', name: 'Imagine Supernova', desc: 'Dispara cinco orbes em alturas diferentes' }
     ]
   }
 ];
@@ -267,12 +267,12 @@ export const MOVES = {
 
 // Character adjustments preserve the command list with distinct reach and risk.
 export const NORMAL_VARIANTS = {
-  riot: {
+  axl: {
     light: { startup: 3, reach: 132, advance: 2.5 },
     medium: { startup: 5, reach: 168, advance: 4.1 },
     heavy: { startup: 8, reach: 185, advance: 5.1 }
   },
-  dub: {
+  lennon: {
     light: { reach: 156 },
     medium: { startup: 7, reach: 192, advance: 2.4 },
     heavy: { startup: 10, reach: 210, advance: 3.7 },
@@ -298,6 +298,5 @@ export const DEFAULT_DIFFICULTY = 'easy';
 export const FRAME = {
   idleA: 0, idleB: 1, forward: 2, back: 3,
   crouch: 4, punch: 5, kick: 6, sweep: 7,
-  uppercut: 8, block: 9, hit: 10, victory: 11,
-  step: 12, jump: 13, flyingKick: 14, down: 15
+  uppercut: 8, block: 9, hit: 10, victory: 11
 };

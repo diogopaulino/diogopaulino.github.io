@@ -6,9 +6,9 @@
 // - Uses Hyper Combos & Stage Finishers when opponent enters FINISH HIM dizzy state
 // ==========================================================================
 
-import { AI_CONFIG, EX_COST, HYPER_COST, PUSHBLOCK_COST, GROUND, BODY_WIDTH, THROW_RANGE } from './constants.js?v=24';
+import { AI_CONFIG, EX_COST, HYPER_COST, PUSHBLOCK_COST, GROUND, BODY_WIDTH, THROW_RANGE } from './constants.js?v=25';
 import { random } from './utils.js';
-import { moveFor } from './fighter.js?v=24';
+import { moveFor } from './fighter.js?v=25';
 
 export function updateCpu(match, difficulty, cpuInput) {
   const cpu = match.p2;
@@ -174,10 +174,10 @@ export function updateCpu(match, difficulty, cpuInput) {
   let intentName = 'medium';
   let downIntent = false;
 
-  if (cpu.meter >= hyperMeter && roll < 0.14 * config.attack && distance < (id === 'riot' ? 420 : 640)) {
+  if (cpu.meter >= hyperMeter && roll < 0.14 * config.attack && distance < (id === 'axl' ? 420 : 640)) {
     cpuInput.tap('hyper');
     return;
-  } else if (cpu.meter >= EX_COST && roll < config.attack * (id === 'dub' ? 0.44 : 0.32)) {
+  } else if (cpu.meter >= EX_COST && roll < config.attack * (id === 'lennon' ? 0.44 : 0.32)) {
     intentName = 'special';
   } else if (distance > 210 && distance < 440 && cpu.grounded() && Math.random() < config.dash) {
     cpuInput.tap('dash');
