@@ -40,6 +40,10 @@ export async function checkTools(lab, evaluate, waitFor) {
         assert.ok(changed);
         await waitFor(ready);
         assert.match(await evaluate("document.querySelector('#summaryStats').textContent"), /^2 imagens/);
+        await evaluate("document.querySelector('#clearListBtn').click()");
+        await waitFor("document.querySelector('#app').dataset.state === 'empty'");
+        await evaluate("document.querySelector('#tryBatch').click()");
+        await waitFor(ready);
     }
     if (lab === 'grao') {
         assert.equal(await evaluate(`(() => {
@@ -85,6 +89,11 @@ export async function checkTools(lab, evaluate, waitFor) {
         await waitFor("!document.querySelector('#finish-at').hidden");
         const end = () => evaluate("document.querySelector('#finish-at').textContent");
         const original = await end();
+        await evaluate("document.querySelector('#btn-focus').click()");
+        assert.ok(await evaluate("!document.querySelector('#task-panel').getClientRects().length"));
+        await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}))");
+        assert.ok(await evaluate("document.querySelector('#task-panel').getClientRects().length"));
+        assert.equal(await end(), original);
         await evaluate("document.querySelector('#btn-extend').click()");
         assert.notEqual(await end(), original);
         await evaluate("document.querySelector('#btn-toggle').click()");

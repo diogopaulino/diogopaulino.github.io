@@ -419,6 +419,31 @@ keepSmaller.addEventListener('change', () => {
 /* ---------------------------------------------------------
    Entrada de arquivos
    --------------------------------------------------------- */
+// Só buscar os exemplos sob demanda e dar preferência aos arquivos do usuário.
+const tryBatch = $('#tryBatch');
+tryBatch.addEventListener('click', async () => {
+    const label = tryBatch.textContent;
+    const start = idSeq;
+    tryBatch.disabled = true;
+    tryBatch.textContent = 'Carregando fotos…';
+    try {
+        const photos = await Promise.all(['city-dusk.jpg', 'sunset-horizon.jpg'].map(async name => {
+            const res = await fetch('../image-editor/samples/' + name);
+            if (!res.ok) throw new Error(name);
+            return new File([await res.blob()], name, { type: 'image/jpeg' });
+        }));
+        if (idSeq === start) {
+            addFiles(photos);
+            $('#qualityRange').focus({ preventScroll: true });
+        }
+    } catch {
+        if (idSeq === start) notice('Não foi possível carregar as fotos de exemplo. Tente de novo.');
+    } finally {
+        tryBatch.textContent = label;
+        tryBatch.disabled = false;
+    }
+});
+
 function addFiles(list) {
     const files = Array.from(list || []);
     if (!files.length) return;

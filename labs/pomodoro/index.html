@@ -83,7 +83,10 @@
         <header data-lab-header data-fullscreen data-title="Pomodoro">
             <template data-slot="logo">
                 <div class="app-logo">
-                    <span class="logo-mark" aria-hidden="true">🍅</span> Pomodoro
+                    <svg class="logo-mark" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                        <circle cx="12" cy="14" r="8"/><path d="M10 2h4m-2 0v3m0 9 3-4m3-3 2-2"/>
+                    </svg> Pomodoro
                 </div>
             </template>
             <template data-slot="actions">
@@ -179,13 +182,15 @@
                     </button>
                 </div>
 
+                <button type="button" id="btn-focus" aria-expanded="true" aria-controls="task-panel"
+                    aria-keyshortcuts="F" title="Alternar painel de tarefas (F)">Ocultar tarefas e estatísticas</button>
                 <p class="shortcuts-hint">
                     <kbd>Espaço</kbd> iniciar/pausar · <kbd>R</kbd> reiniciar · <kbd>S</kbd> pular ·
                     <kbd>+</kbd> +1 min · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> modos
                 </p>
             </section>
 
-            <div class="side-column">
+            <div class="side-column" id="task-panel">
                 <!-- Tarefas -->
                 <section class="card tasks-card" aria-labelledby="tasks-heading">
                     <div class="card-head">

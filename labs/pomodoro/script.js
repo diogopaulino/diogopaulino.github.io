@@ -735,6 +735,12 @@
             });
 
             // Atalhos de teclado
+            this.focusButton = document.getElementById('btn-focus');
+            this.focusButton.addEventListener('click', () => {
+                const solo = document.querySelector('.app').classList.toggle('timer-only');
+                this.focusButton.setAttribute('aria-expanded', String(!solo));
+                this.focusButton.textContent = solo ? 'Mostrar tarefas e estatísticas' : 'Ocultar tarefas e estatísticas';
+            });
             document.addEventListener('keydown', (event) => this.handleShortcut(event));
 
             // A aba voltou: sincroniza o relógio e o wake lock
@@ -1310,6 +1316,13 @@
             const onButton = target && target.tagName === 'BUTTON';
 
             switch (event.key) {
+                case 'Escape':
+                    if (this.focusButton.getAttribute('aria-expanded') === 'true') return;
+                    // Escape sai do modo concentrado sem alterar a sessão.
+                case 'f':
+                case 'F':
+                    this.focusButton.click();
+                    break;
                 case ' ':
                 case 'Spacebar':
                     if (onButton) return;

@@ -566,7 +566,10 @@ function syncControls() {
         input.value = String(state[key]);
         const out = input.closest('.slider-group').querySelector('.value');
         out.textContent = formatValue(key, state[key]);
-        input.closest('.slider-group').classList.toggle('is-changed', Number(state[key]) !== Number(input.dataset.default));
+        const group = input.closest('.slider-group');
+        const changed = Number(state[key]) !== Number(input.dataset.default);
+        group.classList.toggle('is-changed', changed);
+        group.querySelector('.reset-one').hidden = !changed;
         // Trilha preenchida a partir do zero (controles bipolares) ou do mínimo.
         const min = Number(input.min);
         const max = Number(input.max);
@@ -610,6 +613,17 @@ Object.entries(sliderEls).forEach(([key, input]) => {
         commit();
         scheduleRender();
     };
+    const undo = document.createElement('button');
+    undo.type = 'button';
+    undo.className = 'reset-one';
+    undo.textContent = '↺';
+    undo.title = 'Restaurar ' + input.labels[0].textContent.toLowerCase();
+    undo.setAttribute('aria-label', undo.title);
+    undo.addEventListener('click', () => {
+        reset();
+        input.focus({ preventScroll: true });
+    });
+    input.closest('.slider-group').querySelector('.slider-header').append(undo);
     input.addEventListener('dblclick', reset);
     input.closest('.slider-group').querySelector('.slider-header').addEventListener('dblclick', reset);
 });

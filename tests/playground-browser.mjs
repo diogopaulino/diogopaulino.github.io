@@ -131,6 +131,15 @@ async function checkControls(path, evaluate, reload) {
         assert.ok(await evaluate("document.getElementById('controlsArea').inert"));
         await evaluate("document.querySelector('.sample-item').click()");
         await waitFor("!document.getElementById('controlsArea').inert");
+        assert.ok(await evaluate(`(() => {
+            const slider = document.querySelector('#exposure');
+            slider.value = slider.max;
+            for (const type of ['input','change']) slider.dispatchEvent(new Event(type));
+            const reset = slider.closest('.slider-group').querySelector('.reset-one');
+            if (reset.hidden) return false;
+            reset.click();
+            return reset.hidden && slider.value === slider.dataset.default && document.activeElement === slider;
+        })()`));
         await evaluate("document.getElementById('changeImageBtn').click()");
         assert.ok(await evaluate("document.getElementById('controlsArea').inert"));
     }

@@ -341,9 +341,9 @@ function renderDrinks() {
     const grid = $('drink-grid');
     grid.innerHTML = CATALOG.map((drink) => `
         <button class="drink-btn" type="button" data-drink="${drink.id}">
-            <span class="icon" aria-hidden="true">${drink.icon}</span>
+            <span class="dose">${drink.mg}<small> mg</small></span>
             <span class="name">${drink.name}</span>
-            <span class="meta">${drink.hint} · ${drink.mg} mg</span>
+            <span class="meta">${drink.hint}</span>
         </button>
     `).join('');
 }

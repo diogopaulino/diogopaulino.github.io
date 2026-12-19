@@ -1121,3 +1121,20 @@ select {
     background: #255ae2;
     box-shadow: inset 0 1px #ffffff69, 0 6px 18px #0e2a6666;
 }
+
+#tryBatch {
+    align-self: center;
+    margin: 0 auto;
+    padding: .6rem 1rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: 7px;
+    font: inherit;
+    font-weight: 550;
+    font-size: .9rem;
+    color: var(--text-primary);
+    background: var(--bg-card);
+    min-height: 44px;
+    cursor: pointer;
+}
+#tryBatch:hover { border-color: var(--accent); }
+#tryBatch:disabled { cursor: progress; }

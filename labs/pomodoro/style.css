@@ -1207,3 +1207,28 @@ input[type="range"] {
 }
 .time { font-weight: 500; letter-spacing: -.045em; }
 .chip-extend { min-height: 44px; }
+
+#btn-focus {
+    background: none;
+    color: var(--text-secondary);
+    border: 0;
+    font: inherit;
+    font-size: .85rem;
+    cursor: pointer;
+    min-height: 44px;
+    padding-inline: .7rem;
+}
+#btn-focus:hover { color: var(--mode-color); text-decoration: underline; }
+.app.timer-only { grid-template-columns: 1fr; max-width: 560px; margin-inline: auto; }
+.timer-only :is(.side-column,.shortcuts-hint) { display: none; }
+.timer-only .timer-card { background: transparent; border-color: transparent; box-shadow: none; }
+.card { border-radius: 14px; box-shadow: 0 3px 12px var(--shadow-sm); }
+@media (min-height: 521px) {
+    .timer-card { gap: .85rem; }
+    .timer-only .timer-ring { width: min(100%, 49dvh, 400px); }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+    .app.timer-only { max-width: none; }
+    .timer-card { row-gap: .2rem; }
+    #btn-focus { grid-column: 2; }
+}
