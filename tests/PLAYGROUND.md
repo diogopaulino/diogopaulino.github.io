@@ -2,7 +2,7 @@
 
 [Antes e depois por página](#mudanças-por-página-e-medições-finais) · [432 medições em CSV](../.github/comparativos/playground/metricas.csv) · [Testes](#cobertura-e-reprodução)
 
-Comparei a `master` em `044b647` com a revisão em `f0e3142`. Comecei a auditoria em `3100f9e`, que já incluía o [PR #226](https://github.com/diogopaulino/diogopaulino.github.io/pull/226) de Rock Kombat. Esse PR entrou na branch intermediária depois que ela chegou à `master`. Para comparar com a base do PR atual, repeti na `master` as capturas da home, da galeria e de Rock Kombat. Os outros 45 labs e os módulos compartilhados eram idênticos nas duas bases. Na base inicial da auditoria, o total recebido pelos labs era 331,44 MB.
+Comparei a `master` em `044b647` com a revisão dos labs em `f0e3142` e a home restaurada em `6bb04cc`. Comecei a auditoria em `3100f9e`, que já incluía o [PR #226](https://github.com/diogopaulino/diogopaulino.github.io/pull/226) de Rock Kombat. Esse PR entrou na branch intermediária depois que ela chegou à `master`. Para comparar com a base do PR atual, repeti na `master` as capturas da home, da galeria e de Rock Kombat. Os outros 45 labs e os módulos compartilhados eram idênticos nas duas bases. Na base inicial da auditoria, o total recebido pelos labs era 331,44 MB.
 
 ## Como medi
 
@@ -65,7 +65,7 @@ Cada marca indica que abri a experiência nos quatro tamanhos. A prioridade comb
 - O palco já usa pós-processamento e ajusta a resolução. Ao perder o contexto, os mapas de ambiente gerados na GPU precisam ser refeitos. A simulação não deve avançar às cegas.
 - A régua de 44 px sinalizou controles compactos, inclusive campos auxiliares invisíveis, botões de portáteis com áreas estendidas e seletores nativos. A inspeção geométrica sozinha não comprova conformidade WCAG.
 - A sondagem da biblioteca de Videogame retornou `ERR_NAME_NOT_RESOLVED`. A busca e a abertura de arquivos locais têm que continuar disponíveis. A rede externa também afeta o carregamento de PixiJS, Babylon.js e GSAP.
-- A busca da galeria depende de uma substring contínua. O endereço não preserva o filtro ao ser compartilhado. A home não oferece acesso direto a nenhuma experiência.
+- A busca da galeria depende de uma substring contínua. O endereço não preserva o filtro ao ser compartilhado.
 
 ## Resultado da revisão
 
@@ -81,7 +81,7 @@ Usei o mesmo Chrome 159 em modo headless, servido pela raiz em HTTP. Repeti as m
 | Páginas com estouro horizontal nas quatro resoluções | 0 | 0 |
 | Peso dos 46 previews, bytes no disco | 642.520 | 639.876 |
 
-A queda de 39,7% nos bytes está concentrada nos mundos que passaram a escolher o perfil de toque e no carregamento das capas de Videogame. A troca de perfil pode reduzir a resolução das texturas. O ensaio começa em um viewport de celular com ponteiro grosso, um contato emulado, DPR 1 e agente de desktop. Uma visita iniciada no desktop ou no telefone físico pode escolher outro perfil. As miniaturas são capturas da interação, redimensionadas para 512×328 e codificadas em WebP. A home recebe três delas e passou de 0,05 a 0,11 MB. Na galeria a amostra passou de 0,36 a 0,41 MB.
+A queda de 39,7% nos bytes está concentrada nos mundos que passaram a escolher o perfil de toque e no carregamento das capas de Videogame. A troca de perfil pode reduzir a resolução das texturas. O ensaio começa em um viewport de celular com ponteiro grosso, um contato emulado, DPR 1 e agente de desktop. Uma visita iniciada no desktop ou no telefone físico pode escolher outro perfil. As miniaturas são capturas da interação, redimensionadas para 512×328 e codificadas em WebP. A home manteve os mesmos 49.480 bytes nas duas medições. Na galeria a amostra passou de 0,36 a 0,41 MB.
 
 O evento load demorou mais em 27 labs, com destaque para Neon Rider (860 → 1.502 ms) e Xadrez (1.135 → 1.557 ms). Houve uma amostra por versão, com outras sessões de teste em paralelo e recursos externos em algumas páginas. Não dá para atribuir as oscilações de tempo ou heap a uma mudança específica. Alguns carregamentos ainda estavam em andamento na captura. Os intervalos de entrada usam 49 amostras por página.
 
@@ -93,7 +93,7 @@ As setas mostram o antes e o depois da navegação de teste iniciada em 375×667
 
 | Página e captura | Mudança | MB | load (ms) | Heap JS (MiB) | rAF p95 (ms) |
 | --- | --- | ---: | ---: | ---: | ---: |
-| [home](../) <br>[Entrada 1280×800](../.github/comparativos/playground/home.webp) | Destaques com acesso direto a River Knight, Aurora Flow e Partitura, perfil em duas colunas e atalho para os 46 labs. | 0.05 → 0.11 | 20 → 24 | 0.88 | 16.7 |
+| [home](../) <br>[Entrada 1280×800](../.github/comparativos/playground/home.webp) | Mantive a página inicial original com a foto, os links de perfil e o botão “Explorar labs”. | 0.05 | 20 → 18 | 0.87 | 16.7 |
 | [galeria](../labs/) <br>[Entrada 1280×800](../.github/comparativos/playground/galeria.webp) | Busca com múltiplos termos, filtro 3D, lista compacta, endereço compartilhável, novos textos e 46 capturas WebP. | 0.36 → 0.41 | 31 | 1.16 | 16.7 |
 | [aurora-flow](../labs/aurora-flow/) <br>[Entrada 1280×800](../.github/comparativos/playground/aurora-flow.webp) | Tempo real no fluxo, amortecimento exponencial da luz e sorteio de meteoros por evento, independente da taxa da tela. | 0.18 | 32 → 35 | 2.37 | 16.7 |
 | [beige-box](../labs/beige-box/) <br>[Entrada 1280×800](../.github/comparativos/playground/beige-box.webp) | Ajuste do viés das sombras do quarto para reduzir artefatos de contato. | 1.41 | 824 → 1132 | 11.03 | 16.7 |
