@@ -30,7 +30,7 @@
     <meta name="twitter:description" content="Arcade espacial cyberpunk em canvas: destrua ondas inimigas, use power-ups e bata seu recorde com controles por teclado ou toque.">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=18">
-    <link rel="stylesheet" href="style.css?v=11">
+    <link rel="stylesheet" href="style.css?v=12">
     <link rel="stylesheet" href="/assets/fonts/press-start-2p/font.css">
     <script type="application/ld+json">
     {
@@ -217,15 +217,10 @@
             </section>
 
             <aside class="mission-panel" aria-label="Informações da missão">
-                <div class="mission-status">
-                    <span class="status-dot" aria-hidden="true"></span>
-                    SISTEMA ONLINE
-                </div>
-
                 <div class="mission-copy">
                     <span class="panel-kicker">OBJETIVO</span>
-                    <h2>Não deixe ninguém passar.</h2>
-                    <p>A cada 8 abates, ative o pulso para anular a salva inimiga. Cada tiro interceptado vale 25 pontos.</p>
+                    <h2>Defenda a órbita.</h2>
+                    <p>Derrube 8 invasores para carregar o pulso. Cada tiro interceptado vale 25 pontos.</p>
                 </div>
 
                 <div class="panel-stats">
@@ -240,11 +235,11 @@
                 </div>
 
                 <div class="power-legend">
-                    <span class="panel-kicker">POWER-UPS</span>
+                    <span class="panel-kicker">CÁPSULAS</span>
                     <ul>
                         <li><b class="pw pw-w">W</b> Laser +1 (até III)</li>
-                        <li><b class="pw pw-s">S</b> Escudo: segura 1 tiro</li>
-                        <li><b class="pw pw-r">R</b> Turbo: 10 s de tiro rápido</li>
+                        <li><b class="pw pw-s">S</b> Escudo para 1 tiro</li>
+                        <li><b class="pw pw-r">R</b> Tiro rápido por 10 s</li>
                         <li><b class="pw pw-h">♥</b> Vida extra</li>
                     </ul>
                 </div>
@@ -257,10 +252,6 @@
                     <div><span><kbd>P</kbd><kbd>ESC</kbd></span><p>Pausar</p></div>
                 </div>
 
-                <button id="soundToggle" class="sound-toggle" type="button" aria-pressed="true">
-                    <span aria-hidden="true">◉</span>
-                    <span>Som ativado</span>
-                </button>
             </aside>
         </main>
 
@@ -269,7 +260,7 @@
 
     <script src="/labs/shared.js?v=17" defer></script>
     <script src="/labs/shared/controls.js?v=1" defer></script>
-    <script src="script.js?v=10" defer></script>
+    <script src="script.js?v=11" defer></script>
 </body>
 
 </html>

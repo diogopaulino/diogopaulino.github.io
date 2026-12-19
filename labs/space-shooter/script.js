@@ -261,6 +261,7 @@ function resize() {
             object.x *= sx;
             object.y = topSafe + (object.y - previousTop) * sy;
         }
+        if (drag) drag = null;
         if (ufo) { ufo.x *= sx; ufo.y = topSafe - 4; }
         initStars();
     }
@@ -648,7 +649,10 @@ function enemyFire(shooter) {
     const sx = shooter.x + shooter.width / 2;
     const sy = shooter.y + shooter.height;
     const mul = MODES[mode].enemyBulletSpeed;
-    const speed = Math.min(340, 200 + level * 15) * mul;
+    // Ao deitar o celular, a faixa livre pode cair abaixo de 100 px.
+    // Alvo de 0,55 s até a nave, com piso de 50 px/s no fim da onda.
+    const gap = Math.max(0, player.y + player.height / 2 - sy - HIT_RADIUS - ENEMY_BULLET_RADIUS);
+    const speed = Math.min(Math.min(340, 200 + level * 15) * mul, Math.max(50, gap / 0.55));
     const push = (angle, v, color) => {
         enemyBullets.push({ x: sx, y: sy, vx: Math.sin(angle) * v, vy: Math.cos(angle) * v, color });
     };
@@ -1544,30 +1548,12 @@ bindHoldControl(document.getElementById('moveRight'), 'ArrowRight');
 
 bindFireControl(document.getElementById('shootBtn'));
 
-function syncSoundToggle() {
-    const btn = document.getElementById('soundToggle');
-    if (!btn) return;
-    btn.setAttribute('aria-pressed', String(soundEnabled));
-    btn.lastElementChild.textContent = soundEnabled ? 'Som ativado' : 'Som desativado';
-}
-
-document.getElementById('soundToggle').addEventListener('click', () => {
-    if (labAudio) {
-        labAudio.setMuted(!labAudio.isMuted());
-        soundEnabled = !labAudio.isMuted();
-    } else {
-        soundEnabled = !soundEnabled;
-    }
-    syncSoundToggle();
-});
-
+// O som deve ser alcançável inclusive quando a coluna lateral está recolhida.
 if (labAudio) {
-    labAudio.onChange((muted) => {
-        soundEnabled = !muted;
-        syncSoundToggle();
-    });
+    const toggle = labAudio.mountToggle('[data-lab-header] .header-actions');
+    if (toggle) toggle.id = 'soundToggle';
+    labAudio.onChange(muted => { soundEnabled = !muted; });
 }
-syncSoundToggle();
 
 // Aba escondida: pausa de verdade (overlay de PAUSA). Ao voltar, o jogador
 // decide quando continuar — a horda não avança sozinha nem de surpresa.
