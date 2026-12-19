@@ -391,6 +391,7 @@ function beginStroke(e, pt) {
         stamps: 0,
         box: { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity },
         startedAt: performance.now(),
+        lastSample: e.timeStamp,
         shift: e.shiftKey
     };
     if (tool === 'brush' || tool === 'eraser') {
@@ -407,8 +408,12 @@ function moveStroke(e) {
     const list = events && events.length ? events : [e];
     const s = stroke;
     if (s.tool === 'brush' || s.tool === 'eraser') {
-        const k = 1 - prefs.smoothing / 100;
+        // Mesmo amortecimento por segundo com mouse ou caneta de alta frequência.
+        const retention = Math.min(0.98, prefs.smoothing / 100);
         for (const ev of list) {
+            const elapsed = Math.max(0.25, Math.min(48, ev.timeStamp - s.lastSample));
+            s.lastSample = ev.timeStamp;
+            const k = 1 - Math.pow(retention, elapsed * 0.06);
             const pt = toDoc(ev.clientX, ev.clientY);
             const p = s.pen ? (ev.pressure || s.lp) : 1;
             s.mx += (pt.x - s.mx) * k;
@@ -1359,7 +1364,11 @@ function releasePointer(e) {
         panning = null;
         app.classList.remove('is-panning');
     }
-    if (stroke && e.pointerId === stroke.id) endStroke(true);
+    if (stroke && e.pointerId === stroke.id) {
+        // O último ponto pode chegar apenas na soltura, especialmente no toque.
+        if (e.type === 'pointerup') moveStroke(e);
+        endStroke(true);
+    }
 }
 canvas.addEventListener('pointerup', releasePointer);
 canvas.addEventListener('pointercancel', releasePointer);

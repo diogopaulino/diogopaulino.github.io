@@ -392,10 +392,15 @@ qualityRange.addEventListener('input', () => {
     qualityValue.textContent = String(prefs.quality);
     clearTimeout(qualityTimer);
     // Espera o dedo parar antes de recomprimir o lote todo.
-    qualityTimer = setTimeout(() => {
-        savePrefs();
-        reprocessAll();
-    }, 380);
+    downloadAllBtn.disabled = true;
+    qualityTimer = setTimeout(reprocessAll, 380);
+    grid.querySelectorAll('[data-act="download"]').forEach(link => {
+        link.setAttribute('aria-disabled', 'true');
+        link.removeAttribute('href');
+    });
+});
+qualityRange.addEventListener('change', () => {
+    if (qualityTimer) reprocessAll();
 });
 
 maxSide.addEventListener('change', () => {
@@ -497,6 +502,11 @@ function enqueue(item) {
 }
 
 function reprocessAll() {
+    if (qualityTimer) {
+        clearTimeout(qualityTimer);
+        qualityTimer = 0;
+        savePrefs();
+    }
     generation += 1;
     queue.length = 0;
     items.forEach((item) => enqueue(item));
@@ -698,6 +708,11 @@ function renderItem(item) {
     status.textContent = msg;
     status.dataset.tone = tone;
     li.classList.toggle('is-larger', tone === 'warn');
+    if (qualityTimer) {
+        dl.removeAttribute('href');
+        dl.setAttribute('aria-disabled', 'true');
+        return;
+    }
     dl.href = out.url;
     dl.download = out.name;
     dl.removeAttribute('aria-disabled');
@@ -761,14 +776,15 @@ function renderSummary() {
     if (done) {
         const saved = before ? Math.round((1 - after / before) * 100) : 0;
         text += ` · ${fmtBytes(before)} → ${fmtBytes(after)}`;
-        if (saved > 0) text += ` (−${saved}%)`;
+        if (saved > 0) text += ` (−${saved}%, ${fmtBytes(before - after)} a menos)`;
+        else if (saved < 0) text += ` (+${-saved}%)`;
     }
     if (pending) text += ` · processando ${done + errors + 1} de ${total}`;
     if (errors) text += ` · ${errors} com erro`;
     summaryStats.textContent = total ? text : '';
     summaryProgress.style.width = total ? `${((done + errors) / total) * 100}%` : '0%';
     summaryProgress.parentElement.classList.toggle('is-active', pending > 0);
-    downloadAllBtn.disabled = done === 0 || pending > 0;
+    downloadAllBtn.disabled = done === 0 || pending > 0 || !!qualityTimer;
     downloadAllBtn.querySelector('span').textContent = done > 1 ? `Baixar tudo (.zip)` : 'Baixar';
 }
 

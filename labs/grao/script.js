@@ -687,6 +687,7 @@ function drawChart(now) {
         ctx.fill();
     }
 
+    chart.canvas.setAttribute('aria-valuemax', Math.round((chart.end - chart.start) / 60000));
     $('chart-range').textContent = formatDayLabel(dayStart);
 }
 
@@ -706,6 +707,9 @@ function showHover(clientX) {
     hover.hidden = false;
     $('chart-hover-time').textContent = formatTime(new Date(t));
     $('chart-hover-mg').textContent = `${mg < 10 ? mg.toFixed(1) : Math.round(mg)} mg`;
+    chart.cursorTime = t;
+    chart.canvas.setAttribute('aria-valuenow', Math.round((t - chart.start) / 60000));
+    chart.canvas.setAttribute('aria-valuetext', $('chart-hover-time').textContent + ', ' + $('chart-hover-mg').textContent);
     // Mira: linha vertical + ponto sobre a curva (DOM, sem redesenhar o canvas).
     const x = xOf(t);
     const y = yOf(mg);
@@ -867,6 +871,20 @@ function bind() {
     });
 
     const canvas = $('curve');
+    const inspect = t => showHover(canvas.getBoundingClientRect().left + xOf(clamp(t, chart.start, chart.end)));
+    canvas.addEventListener('focus', () => inspect(Date.now()));
+    canvas.addEventListener('blur', hideHover);
+    canvas.addEventListener('keydown', event => {
+        const t = chart.cursorTime ?? Date.now();
+        const step = 15 * 60000;
+        const times = {
+            ArrowLeft: t - step, ArrowRight: t + step, ArrowDown: t - step, ArrowUp: t + step,
+            PageDown: t - 4 * step, PageUp: t + 4 * step, Home: chart.start, End: chart.end
+        };
+        if (!Object.hasOwn(times, event.key)) return;
+        event.preventDefault();
+        inspect(times[event.key]);
+    });
     canvas.addEventListener('pointermove', (event) => showHover(event.clientX));
     canvas.addEventListener('pointerdown', (event) => {
         // Best-effort: lança InvalidStateError se o ponteiro já terminou.

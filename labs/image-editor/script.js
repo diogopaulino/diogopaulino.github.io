@@ -77,6 +77,7 @@ const clone = (s) => ({ ...s, crop: { ...s.crop } });
 const sameState = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 let originalImage = null;
+let exportBase = 'imagem';
 let previewScale = 1;
 let state = defaultState();
 let committed = clone(state);
@@ -999,11 +1000,11 @@ function handleFile(file) {
         toast('Esse arquivo não é uma imagem');
         return;
     }
-    loadImageFromURL(URL.createObjectURL(file), true);
+    loadImageFromURL(URL.createObjectURL(file), true, file.name);
 }
 
 let imageLoadId = 0;
-function loadImageFromURL(url, revoke = false) {
+function loadImageFromURL(url, revoke = false, fileName = 'imagem') {
     const id = ++imageLoadId;
     const img = new Image();
     img.decoding = 'async';
@@ -1011,6 +1012,8 @@ function loadImageFromURL(url, revoke = false) {
     showError('');
     // Nada de carregamento infinito: 20 s e desiste com mensagem.
     const timer = setTimeout(() => {
+        img.onload = img.onerror = null;
+        if (revoke) URL.revokeObjectURL(url);
         if (id !== imageLoadId) return;
         imageLoadId++;
         setLoading(false);
@@ -1025,6 +1028,7 @@ function loadImageFromURL(url, revoke = false) {
             showError('Não foi possível ler essa imagem.');
             return;
         }
+        exportBase = fileName.replace(/\.[^.]+$/, '').trim() || 'imagem';
         onImageReady(img);
     };
     img.onerror = () => {
@@ -1174,7 +1178,7 @@ async function saveImage() {
     try {
         const { canvas: out, scaled } = exportCanvas(mime === 'image/jpeg' ? '#ffffff' : null);
         const { saveCanvas } = await import('../shared/save-canvas.js');
-        await saveCanvas(out, `imagem-editada.${ext}`, mime, quality);
+        await saveCanvas(out, `${exportBase}-editada.${ext}`, mime, quality);
         toast(scaled ? 'Baixada (reduzida a 16,7 MP, limite do navegador)' : `Baixada: ${out.width} × ${out.height} px`);
     } catch {
         toast('Falha ao salvar. Tente PNG ou JPG.');
