@@ -762,8 +762,7 @@ body.game-mode {
 .game-help[open] { flex-basis: 100%; }
 .game-help[open] summary { width: fit-content; }
 .library-status:not([hidden]) + .library-toolbar .upload-btn-header { display: none; }
-.cover-options + .games-grid { margin-top: -.25rem; }
-.game-cover.illustrated { overflow: hidden; }
+#catalog-size + .games-grid { margin-top: -.25rem; }
 .home .library-status { padding: .65rem .85rem; border-radius: 6px; }
 .home #library-local { margin-right: .5rem; }
 @media (max-width: 640px) {
@@ -1215,46 +1214,7 @@ body.game-mode .toast-msg {
 
 #library-local { margin-right: 1rem; text-decoration: none; border: 1px solid currentColor; border-radius: 5px; padding-inline: .75rem; }
 
-.cover-options, .cover-options label {
-    display: flex;
-    align-items: center;
-    gap: .5rem;
+#catalog-size {
     color: var(--text-secondary);
     font-size: .9rem;
 }
-.cover-options { justify-content: space-between; flex-wrap: wrap; }
-.cover-options label { min-height: 44px; cursor: pointer; }
-.cover-options input { width: 18px; height: 18px; accent-color: var(--accent); }
-.game-cover.illustrated {
-    border-radius: 4px;
-    container-type: inline-size;
-    background: #19192c;
-}
-.game-cover.illustrated::after {
-    content: attr(data-label) / "";
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
-    position: absolute;
-    inset: 76% 6% auto;
-    overflow: hidden;
-    text-wrap: balance;
-    font-size: 9cqw;
-    line-height: 1.06;
-    font-weight: 800;
-    letter-spacing: -.025em;
-    color: white;
-}
-.game-cover.illustrated::before {
-    content: 'MD  /  ' attr(data-number);
-    position: absolute;
-    z-index: 1;
-    top: 5%;
-    left: 6%;
-    padding: .25em .5em;
-    background: #121420;
-    color: white;
-    font: 600 6cqw/1.1 ui-monospace, monospace;
-    letter-spacing: .05em;
-}
-.game-card:hover .illustrated img { transform: none; }

@@ -127,14 +127,20 @@ async function checkControls(path, evaluate, reload) {
         assert.ok(await evaluate("document.querySelector('.game-card:last-of-type img[data-cover]')"));
         assert.ok(await evaluate(`(() => {
             const img = document.querySelector('.game-card img');
-            const remote = document.querySelector('#external-covers').checked;
-            return remote || (img.src.startsWith('data:image/svg+xml') && img.closest('.illustrated') !== null);
+            return img.src === gamesCatalog[0].cover && img.nextElementSibling.hidden
+                && document.querySelectorAll('.game-card').length === gamesCatalog.length;
         })()`));
+        await input('Turrican');
+        await waitFor(`document.querySelector('[data-id="turri.zip"] img')?.naturalWidth > 0`);
+        await input('Fido Dido');
+        await waitFor(`document.querySelector('[data-id="fido.zip"] .cover-placeholder')?.offsetWidth > 0`);
+        assert.ok(await evaluate(`!document.querySelector('[data-id="fido.zip"] img').hasAttribute('src')`));
         await input('zzzzxxyy');
         await waitFor("!document.querySelector('.empty-games').hidden");
         const last = await evaluate("document.querySelector('.game-card:last-of-type .game-title').textContent");
         await input(last);
-        await waitFor("document.querySelector('.game-card:last-of-type img[src]')");
+        await waitFor("document.querySelector('.game-card:last-of-type img')?.naturalWidth > 0");
+        assert.ok(await evaluate("document.querySelector('.game-card:last-of-type img').src === gamesCatalog.at(-1).cover"));
         await input('');
         await waitFor("!document.querySelector('.game-card[hidden]')");
     }

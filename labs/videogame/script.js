@@ -122,12 +122,6 @@ const App = {
             if (this.libraryOnline === false) this.probeLibrary();
         });
         window.addEventListener('offline', () => this.setLibraryOnline(false));
-        const covers = document.getElementById('external-covers');
-        covers.checked = this.getStoredSetting('covers', 'local', ['local', 'remote']) === 'remote';
-        covers.addEventListener('change', () => {
-            try { localStorage.setItem('emu-covers', covers.checked ? 'remote' : 'local'); } catch { /* Só nesta sessão. */ }
-            this.observeCovers();
-        });
         let searchTimeout;
         searchInput?.addEventListener('input', e => {
             clearTimeout(searchTimeout);
@@ -1139,40 +1133,35 @@ const App = {
     showCount(total) {
         document.getElementById('catalog-size').textContent = total === 1 ? '1 jogo' : total + ' jogos';
     },
-    observeCovers() {
-        this.coverObserver?.disconnect();
-        const external = document.getElementById('external-covers').checked;
+    observeCovers(games) {
         const load = img => {
-            const game = this.allGames[Number(img.dataset.cover)];
+            const sources = this.buildCoverUrlList(games[Number(img.dataset.cover)]);
             delete img.dataset.cover;
-            const sources = external ? this.buildCoverUrlList(game) : [];
             const next = () => {
                 if (!img.isConnected) return;
                 const url = sources.shift();
-                img.parentElement.classList.toggle('illustrated', !url);
-                img.onerror = url ? next : null;
-                img.src = url || cartridgeArt(game.id);
+                if (url) {
+                    img.src = url;
+                } else {
+                    // Se nenhuma edição estiver disponível, mantenha o título do cartucho.
+                    img.onerror = null;
+                    img.hidden = true;
+                }
             };
+            img.onload = () => { img.nextElementSibling.hidden = true; };
+            img.onerror = next;
             next();
         };
-        // Reaproveite as capas ao filtrar, inclusive quando a última passa
-        // para a primeira fileira. Descarte eventos da seleção anterior.
+        // A busca move as capas já carregadas sem solicitar a mesma imagem de novo.
         this.coverObserver = 'IntersectionObserver' in window ? new IntersectionObserver((entries, observer) => {
             if (observer !== this.coverObserver) return;
             for (const { target, isIntersecting } of entries) {
-                if (!isIntersecting) continue;
+                if (!isIntersecting || !target.hasAttribute('data-cover')) continue;
                 observer.unobserve(target);
                 load(target);
             }
         }, { rootMargin: '120px 0px' }) : null;
-        this.ui.grid.querySelectorAll('.game-cover img').forEach((previous, index) => {
-            const img = new Image();
-            img.alt = '';
-            img.decoding = 'async';
-            img.dataset.cover = index;
-            previous.nextElementSibling.hidden = false;
-            img.onload = () => { if (img.isConnected) img.nextElementSibling.hidden = true; };
-            previous.replaceWith(img);
+        this.ui.grid.querySelectorAll('.game-cover img').forEach(img => {
             if (this.coverObserver) this.coverObserver.observe(img);
             else load(img);
         });
@@ -1190,8 +1179,9 @@ const App = {
             const t = g.title.replace(/"/g, '&quot;');
             return `
                 <button class="game-card" data-id="${g.id}">
-                    <div class="game-cover" aria-hidden="true" data-number="${String(index + 1).padStart(3, '0')}" data-label="${t}">
-                        <img alt="">
+                    <div class="game-cover" aria-hidden="true">
+                        <img alt="" data-cover="${index}" decoding="async" loading="lazy"
+                             fetchpriority="${index < 4 ? 'high' : 'low'}">
                         <div class="cover-placeholder" aria-hidden="true">
                             <span>${g.title}</span>
                         </div>
@@ -1205,7 +1195,7 @@ const App = {
                 </button>
             `;
         }).join('') + '<p class="empty-games" role="status" hidden>Nenhum jogo encontrado.</p>';
-        this.observeCovers();
+        this.observeCovers(games);
     },
 };
 document.addEventListener('DOMContentLoaded', () => App.init());

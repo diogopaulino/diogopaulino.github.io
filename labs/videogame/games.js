@@ -214,7 +214,7 @@ const _g = [["addam.zip", "Addams Family, The", "Addams%20Family%2C%20The%20%28U
 ["toystory.zip", "Toy Story", "Toy%20Story%20%28USA%29%20%28Sample%29.png"],
 ["truelies.zip", "True Lies", "True%20Lies%20%28Europe%29.png"],
 ["truxton.zip", "Truxton", "Truxton%20%28Europe%29.png"],
-["turri.zip", "Turrican", "Turrican%20%28USA%29.png"],
+["turri.zip", "Turrican", "Turrican%20%28USA%2C%20Europe%29%20%28Unl%29.png"],
 ["twinhawk.zip", "Twin Hawk", "Twin%20Hawk%20%28Japan%2C%20Europe%29.png"],
 ["undeal.zip", "Undead Line", "Undead%20Line%20%28Japan%29.png"],
 ["vector2.zip", "Vectorman 2", "Vectorman%202%20%28USA%29%20%28Sample%29%20%281996-08-28%29.png"],
@@ -238,5 +238,6 @@ const gamesCatalog = _g.map(([id, title, coverFile]) => ({
   year: "199X",
   file: S + id,
   cover: coverFile ? (B + coverFile) : null,
-  coverUrls: generateUrls(title, coverFile)
+  // Fido Dido é um protótipo sem arte de caixa no catálogo.
+  coverUrls: coverFile ? generateUrls(title, coverFile) : []
 }));
