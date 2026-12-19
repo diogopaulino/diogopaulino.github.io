@@ -37,6 +37,41 @@ function box(x0, x1, y0, y1, z0, z1, uvScale = 2) {
     return applyWorldUV(g, uvScale);
 }
 
+// Mureta da Ponta da Praia. Vãos circulares atravessam a alvenaria.
+// As molduras e os pilaretes entram no lote do reboco, sem draw por vão.
+function balustrade(parts, x0, x1) {
+    const span = x1 - x0;
+    const n = Math.max(1, Math.round(span / 3.6));
+    const step = span / n;
+    const z = ZONES.wall;
+    const member = (a, b, y0, y1, r) => parts.push(box(a, b, LAND_Y + y0, LAND_Y + y1, z - r, z + r));
+    member(x0, x1, 0, 0.17, 0.17);
+    member(x0, x1, 0.78, 0.94, 0.18);
+    for (let i = 0; i <= n; i++) {
+        const x = x0 + 0.15 + (span - 0.3) * i / n;
+        member(x - 0.15, x + 0.15, 0, 1.02, 0.21);
+        member(x - 0.19, x + 0.19, 1.02, 1.09, 0.25);
+    }
+    const profile = new THREE.Shape();
+    profile.moveTo(0, 0);
+    profile.lineTo(0, 0.61);
+    profile.lineTo(span, 0.61);
+    profile.lineTo(span, 0);
+    profile.closePath();
+    const count = Math.max(1, Math.floor((step - 0.6) / 0.48));
+    for (let i = 0; i < n; i++) {
+        for (let j = 0; j < count; j++) {
+            const hole = new THREE.Path();
+            const x = i * step + 0.3 + (j + 0.5) * (step - 0.6) / count;
+            hole.absarc(x, 0.305, 0.19, 0, Math.PI * 2, false);
+            profile.holes.push(hole);
+        }
+    }
+    const panel = new THREE.ExtrudeGeometry(profile, { depth: 0.18, bevelEnabled: false, curveSegments: 8 });
+    panel.translate(x0, LAND_Y + 0.17, z - 0.09);
+    parts.push(applyWorldUV(panel, 1.6));
+}
+
 /** Faixas de X livres de canal (para gramado e quadras do interior). */
 function landSpans(margin = 0) {
     const spans = [];
@@ -297,11 +332,14 @@ export function createTerrain() {
         ...PLATFORMS.map((p) => [p.x0, p.x1])]
         .sort((a, b) => a[0] - b[0]);
     for (const [a, b] of [...wallCuts, [X_EAST, X_EAST]]) {
-        if (a - wx > 0.3) {
+        if (wx >= 252 && a - wx > 1.1) {
+            G.wall.push(box(wx, a, -2, LAND_Y, ZONES.wall - 0.22, ZONES.wall + 0.22, 1.6));
+            balustrade(G.wall, wx, a);
+        } else if (a - wx > 0.3) {
             G.wall.push(box(wx, a, a > 235 ? -2 : SAND_Y0 - 0.9, wallTop, ZONES.wall - 0.22, ZONES.wall + 0.22, 1.6));
             G.curb.push(box(wx, a, wallTop, wallTop + 0.07, ZONES.wall - 0.3, ZONES.wall + 0.3, 1.2));
         }
-        wx = b;
+        wx = Math.max(wx, b);
     }
     // rampas de acesso
     for (const x of openings) {
