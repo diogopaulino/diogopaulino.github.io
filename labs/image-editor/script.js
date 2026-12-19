@@ -1103,7 +1103,17 @@ fileInput.addEventListener('change', () => {
     handleFile(fileInput.files[0]);
     fileInput.value = '';
 });
-$$('.sample-item').forEach((btn) => btn.addEventListener('click', () => loadImageFromURL(btn.dataset.sample)));
+const sampleSets = $$('[data-gallery]');
+sampleSets.forEach(button => button.addEventListener('click', () => {
+    for (const option of sampleSets) {
+        option.setAttribute('aria-pressed', String(option === button));
+        document.getElementById(option.dataset.gallery).hidden = option !== button;
+    }
+}));
+$$('.sample-item').forEach(button => button.addEventListener('click', () => {
+    const src = button.dataset.sample;
+    loadImageFromURL(src, false, src.split('/').pop());
+}));
 
 ['dragover', 'dragenter'].forEach((evt) => {
     previewArea.addEventListener(evt, (e) => {

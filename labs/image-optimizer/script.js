@@ -427,7 +427,7 @@ tryBatch.addEventListener('click', async () => {
     tryBatch.disabled = true;
     tryBatch.textContent = 'Carregando fotos…';
     try {
-        const photos = await Promise.all(['city-dusk.jpg', 'sunset-horizon.jpg'].map(async name => {
+        const photos = await Promise.all(['monarca.jpg', 'manhattan.jpg'].map(async name => {
             const res = await fetch('../image-editor/samples/' + name);
             if (!res.ok) throw new Error(name);
             return new File([await res.blob()], name, { type: 'image/jpeg' });

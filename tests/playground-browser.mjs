@@ -171,6 +171,14 @@ async function checkControls(path, evaluate, reload) {
     }
     if (lab === 'image-editor') {
         assert.ok(await evaluate("document.getElementById('controlsArea').inert"));
+        assert.deepEqual(await evaluate(`(() => {
+            const current = () => [...document.querySelectorAll('.sample-item')]
+                .filter(b => b.offsetWidth).map(b => b.dataset.sample.split('/').pop());
+            document.querySelector('[data-gallery=art]').click();
+            const art = current();
+            document.querySelector('[data-gallery=photos]').click();
+            return [art.length, ...current()];
+        })()`), [4, 'monarca.jpg', 'chuva.jpg', 'canyon.jpg', 'manhattan.jpg']);
         await evaluate("document.querySelector('.sample-item').click()");
         await waitFor("!document.getElementById('controlsArea').inert");
         assert.ok(await evaluate(`(() => {

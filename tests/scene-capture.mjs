@@ -64,15 +64,6 @@ export async function prepareScene(slug, send, evaluate) {
         await evaluate("document.querySelector('#coachButton').click()");
     }
     if ([...intro, 'santos-1908', 'guerreiro-castelo'].includes(slug)) await delay(3900);
-    if (slug === 'image-optimizer') await evaluate(`(async () => {
-        const batch = new DataTransfer();
-        for (const name of ['city-dusk', 'sunset-horizon']) {
-            const blob = await (await fetch('/labs/image-editor/samples/' + name + '.jpg')).blob();
-            batch.items.add(new File([blob], name + '.jpg', { type: blob.type }));
-        }
-        const input = document.querySelector('#fileInput');
-        input.files = batch.files;
-        input.dispatchEvent(new Event('change'));
-    })()`);
+    if (slug === 'image-optimizer') await evaluate("document.querySelector('#tryBatch').click()");
     await delay(slug === 'matrix' ? 2200 : 1150);
 }
