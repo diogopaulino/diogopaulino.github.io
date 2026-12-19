@@ -105,7 +105,7 @@ function loadTexture(path, srgb) {
 /**
  * Conjunto PBR (texturas compartilhadas; carregam de forma assíncrona e o material
  * se atualiza sozinho).
- * @returns {{ map, normalMap, aoMap, roughnessMap, metalnessMap }}
+ * @returns {{ map, normalMap, aoMap, roughnessMap, metalnessMap, resolution, ready }}
  */
 export function pbrSet(name) {
     const folder = compactTextures ? `tex/${name}/512` : `tex/${name}`;
@@ -114,7 +114,11 @@ export function pbrSet(name) {
         const map = loadTexture(`${folder}/${diffuse}`, true);
         const normalMap = loadTexture(`${folder}/nor.jpg`, false);
         const arm = loadTexture(`${folder}/arm.jpg`, false);
-        setCache.set(folder, { map, normalMap, aoMap: arm, roughnessMap: arm, metalnessMap: arm });
+        setCache.set(folder, {
+            map, normalMap, aoMap: arm, roughnessMap: arm, metalnessMap: arm,
+            resolution: compactTextures ? 512 : 1024,
+            ready: Promise.all([map, normalMap, arm].map(t => textureReady.get(t)))
+        });
     }
     return setCache.get(folder);
 }
@@ -390,10 +394,7 @@ export async function loadFox({ length = 1.1 } = {}) {
 
 /** Pré-carrega em paralelo (para a tela de loading). Resolve quando tudo chegou ou falhou. */
 export async function preload({ models = [], textures = [] } = {}) {
-    const maps = textures.flatMap((name) => {
-        const { map, normalMap, roughnessMap } = pbrSet(name);
-        return [map, normalMap, roughnessMap].map((texture) => textureReady.get(texture));
-    });
+    const maps = textures.map(name => pbrSet(name).ready);
     const [loadedModels] = await Promise.all([Promise.all(models.map(loadGLTF)), Promise.all(maps)]);
     return loadedModels;
 }
