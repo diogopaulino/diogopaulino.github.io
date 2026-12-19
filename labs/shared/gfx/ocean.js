@@ -269,9 +269,14 @@ export function createOcean({
                     float crest = pow(max(sin(ph), 0.0), 3.0) * zone * step(0.001, uSurfAmp);
                     // Fora da arrebentação não há motivo para avaliar quatro oitavas
                     // extras de ruído. Espuma distante converge para a média.
-                    float breakNoise = crest > 0.35 ? gfxFbm(p * 0.35 + vec2(0.0, uTime * 0.25)) : 0.5;
+                    float breakNoise = 0.5;
+                    if (crest > 0.35 && dist < 320.0) {
+                        float rolls = gfxFbm(p * 0.35 + vec2(0.0, uTime * 0.25));
+                        breakNoise = mix(rolls, 0.5, smoothstep(160.0, 320.0, dist));
+                    }
                     float foamNoise = 0.5;
-                    if (dist < 230.0) {
+                    // Em água funda sem crista, o ruído não chega ao limiar de espuma.
+                    if (dist < 230.0 && (depth < uSurf.z || fold > 0.19 || GFX_WAKES > 0)) {
                         float bubbles = gfxFbm(p * 1.7 + dn * 3.0 + vec2(uTime * 0.07, -uTime * 0.11));
                         foamNoise = mix(bubbles, 0.5, smoothstep(80.0, 230.0, dist));
                     }
@@ -312,7 +317,6 @@ export function createOcean({
 
                     foam = clamp(foam, 0.0, 1.0);
                     gfxOceanN = normalize(n);
-                    gfxOceanFoam = foam;
                     gfxOceanCrest = max(vOceanY, 0.0);
 
                     float deepK = smoothstep(0.0, uDeepDepth, depth);
@@ -324,13 +328,27 @@ export function createOcean({
                     vec3 water = mix(uOceanDeep, uOceanShallow, filterRGB * (1.0 - deepK));
                     // areia em suspensão no raso
                     water = mix(vec3(0.42, 0.40, 0.30), water, smoothstep(0.0, 1.3, depth));
-                    diffuseColor.rgb = mix(water, uFoamTint * 0.92, foam);
+                    // A lâmina sobre a areia já tem transparência. Misturar o
+                    // reflexo difuso com o fundo, sem deixar um contorno branco
+                    // opaco no fim da onda. Os filamentos desviam com a normal.
+                    float fringe = smoothstep(-0.025, 0.085, thick + dn.x * 0.08);
+                    foam *= fringe;
+                    gfxOceanFoam = foam;
+                    float glints = dot(d1.xy, d2.xy);
+                    float shoal = (1.0 - deepK) * detailFade * uDaylight;
+                    water *= 1.0 + shoal * clamp(glints * 0.42, -0.10, 0.14);
+                    diffuseColor.rgb = mix(water, uFoamTint * (0.84 + foamNoise * 0.16), foam);
                     // lâmina fina deixa ver a areia
                     diffuseColor.a = clamp(max(smoothstep(0.0, 0.42, thick), foam), 0.0, 1.0);
                 }
             `)
             .replace('#include <roughnessmap_fragment>', /* glsl */ `#include <roughnessmap_fragment>
-                roughnessFactor = mix(roughnessFactor + clamp(vOceanDist * 0.00045, 0.0, 0.22), 0.72, gfxOceanFoam);
+                // A variância da normal no pixel alarga os reflexos em águas agitadas.
+                vec3 dx = dFdx(gfxOceanN);
+                vec3 dy = dFdy(gfxOceanN);
+                float variance = min(0.055, 0.18 * (dot(dx, dx) + dot(dy, dy)));
+                float r = roughnessFactor + clamp(vOceanDist * 0.00045, 0.0, 0.22);
+                roughnessFactor = mix(sqrt(r * r + variance), 0.72, gfxOceanFoam);
             `)
             .replace('#include <normal_fragment_maps>', /* glsl */ `
                 normal = normalize((viewMatrix * vec4(gfxOceanN, 0.0)).xyz);
