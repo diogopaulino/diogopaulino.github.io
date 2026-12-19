@@ -90,10 +90,6 @@ body.jungle-lab::before {
     backdrop-filter: blur(14px);
 }
 
-.jungle-lab .theme-toggle-thumb {
-    background: var(--fern);
-}
-
 .jungle-lab .game-wrapper {
     width: min(100%, 1080px);
     margin: 0 auto;

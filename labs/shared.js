@@ -234,13 +234,29 @@
             if (!ctx) {
                 const Ctx = window.AudioContext || window.webkitAudioContext;
                 if (!Ctx) return null;
-                ctx = new Ctx();
+                try { ctx = new Ctx({ latencyHint: 'interactive' }); }
+                catch { ctx = new Ctx(); }
                 master = ctx.createGain();
                 master.gain.value = volume;
                 master.connect(ctx.destination);
             }
             if (ctx.state === 'suspended') ctx.resume();
             return ctx;
+        }
+
+        // A panorâmica é opcional. Vozes centrais não alocam nós adicionais.
+        function output(node, pan) {
+            if (pan && ctx.createStereoPanner) {
+                const panner = ctx.createStereoPanner();
+                panner.pan.value = Math.max(-1, Math.min(1, pan));
+                node.connect(panner).connect(master);
+            } else node.connect(master);
+        }
+
+        function ramp() {
+            if (!master) return;
+            // Suaviza o corte para não introduzir clique no meio de uma onda.
+            master.gain.setTargetAtTime(muted ? 0 : volume, ctx.currentTime, 0.006);
         }
 
         /* Uma nota. `slideTo` faz o glissando usado em power-ups e quedas;
@@ -274,7 +290,8 @@
             amp.gain.linearRampToValueAtTime(gain, start + attack);
             amp.gain.exponentialRampToValueAtTime(0.0001, start + duration);
 
-            osc.connect(amp).connect(master);
+            osc.connect(amp);
+            output(amp, options?.pan);
             osc.start(start);
             osc.stop(start + duration + 0.03);
         }
@@ -306,7 +323,8 @@
             amp.gain.setValueAtTime(gain, start);
             amp.gain.exponentialRampToValueAtTime(0.0001, start + duration);
 
-            src.connect(biquad).connect(amp).connect(master);
+            src.connect(biquad).connect(amp);
+            output(amp, options?.pan);
             src.start(start, offset, duration);
             src.stop(start + duration + 0.02);
         }
@@ -314,13 +332,13 @@
         /* Arpejo: lista de frequências tocadas em passos regulares. */
         function sequence(freqs, options) {
             const { step = 0.07, duration = 0.1, type = 'square', gain = 0.16 } = options || {};
-            freqs.forEach((freq, i) => tone({ freq, duration, type, gain, delay: i * step }));
+            freqs.forEach((freq, i) => tone({ freq, duration, type, gain, pan: options?.pan, delay: i * step }));
         }
 
         function setMuted(next) {
             muted = Boolean(next);
             persist();
-            if (master) master.gain.value = muted ? 0 : volume;
+            ramp();
             listeners.forEach(fn => fn(muted));
         }
 
@@ -331,8 +349,8 @@
             }
             if (options && typeof options.volume === 'number') {
                 volume = Math.max(0, Math.min(1, options.volume));
-                if (master && !muted) master.gain.value = volume;
             }
+            ramp();
             return AudioAPI;
         }
 
@@ -725,7 +743,16 @@
         ensureFavicon();
         initChrome();
         document.querySelectorAll('.menu-disclosure:not([data-ready])').forEach((panel) => {
-            panel.open = !matchMedia('(max-width: 768px), (max-height: 520px)').matches;
+            // Um único painel aberto por vez mantém o botão de jogar ao alcance.
+            if (panel.closest('[data-scene]')) {
+                panel.setAttribute('name', 'world-menu');
+                panel.addEventListener('keydown', (event) => {
+                    if (event.key !== 'Escape' || !panel.open || event.defaultPrevented) return;
+                    event.preventDefault();
+                    panel.open = false;
+                    panel.querySelector('summary').focus();
+                });
+            } else panel.open = !matchMedia('(max-width: 768px), (max-height: 520px)').matches;
             panel.dataset.ready = 'true';
         });
         ensureThemeCore();

@@ -11,10 +11,15 @@
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
     <link rel="icon" href="/favicon.ico" sizes="any">
-    <meta property="og:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
-    <meta property="og:image:alt" content="Diogo Paulino">
+    <link rel="icon" type="image/svg+xml" href="/labs/marks/tetris.svg">
+    <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/tetris.jpg">
+    <meta property="og:image:alt" content="Peças em queda no visor de um console portátil">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="800">
+    <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
-    <meta name="twitter:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
+    <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/tetris.jpg">
+    <meta name="twitter:image:alt" content="Peças em queda no visor de um console portátil">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
     <meta property="og:url" content="https://diogopaulino.com.br/labs/tetris/">
@@ -24,7 +29,7 @@
     <meta name="twitter:title" content="Tetris 90s — clássico estilo Game Boy | Diogo Paulino">
     <meta name="twitter:description" content="Tetris com visual de Game Boy e regras modernas: rotação SRS com wall kicks, saco de 7, peça guardada, sombra, T-spin, DAS/ARR ajustáveis, teclado e toque.">
     <link rel="stylesheet" href="/assets/css/tokens.css">
-    <link rel="stylesheet" href="/labs/shared.css?v=17">
+    <link rel="stylesheet" href="/labs/shared.css?v=18">
     <link rel="stylesheet" href="style.css?v=6">
     <link rel="stylesheet" href="/assets/fonts/press-start-2p/font.css">
     <script type="application/ld+json">
@@ -45,7 +50,7 @@
             "name": "Diogo Paulino",
             "url": "https://diogopaulino.com.br/"
           },
-          "image": "https://diogopaulino.com.br/assets/img/diogo.jpeg"
+          "image": "https://diogopaulino.com.br/labs/previews/full/tetris.jpg"
         },
         {
           "@type": "BreadcrumbList",
@@ -73,15 +78,13 @@
       ]
     }
     </script>
-    <link rel="stylesheet" href="../shared/handheld.css">
+    <link rel="stylesheet" href="../shared/handheld.css?v=2">
 </head>
 
 <body>
     <div class="container">
         <header data-lab-header data-fullscreen data-title="Tetris 90s">
-            <template data-slot="logo">
-                🎮 Tetris 90s
-            </template>
+            <template data-slot="logo"><div class="app-logo"><img class="lab-mark" src="/labs/marks/tetris.svg" width="24" height="24" alt=""> Tetris 90s</div></template>
         </header>
 
         <main class="game-boy">
@@ -145,7 +148,7 @@
                         </div>
                     </div>
                 </div>
-                <div class="brand">NINTENDO <span class="model">GAME BOY</span></div>
+                <div class="brand">STACK <span class="model">90</span></div>
             </div>
             <div class="controls">
                 <div class="d-pad">
@@ -244,7 +247,8 @@
     </div>
 
     <script src="/labs/shared.js?v=17" defer></script>
-    <script src="script.js?v=6" defer></script>
+    <script src="/labs/shared/controls.js?v=1" defer></script>
+    <script src="script.js?v=7" defer></script>
 </body>
 
 </html>

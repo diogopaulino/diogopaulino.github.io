@@ -1,6 +1,6 @@
 import { VIEW_W, VIEW_H, STEP } from './config.js?v=5';
 import { KongAudio } from './audio.js?v=5';
-import { createInput } from './input.js?v=5';
+import { createInput } from './input.js?v=6';
 import { KongGame } from './game.js?v=5';
 import { LEVELS } from './levels.js?v=5';
 
@@ -240,6 +240,7 @@ let last = performance.now();
 let accumulator = 0;
 
 function frame(now) {
+  input.poll();
   // Passo fixo (STEP = 1/120 s) com acumulador: a física é a mesma em 60 Hz, 120 Hz
   // ou num frame perdido. dt limitado a 0,1 s: uma aba que volta não "teleporta" nada.
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));

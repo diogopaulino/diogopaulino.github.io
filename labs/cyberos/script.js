@@ -196,7 +196,8 @@ para perguntar como cada lab foi construído.`
   const HOME = '/home/guest';
   let cwd = HOME;
   const history = [];
-  let histIndex = -1;
+  let histIndex = 0;
+  let histDraft = '';
   const bootedAt = Date.now();
 
   function normalizePath(input) {
@@ -879,6 +880,7 @@ para perguntar como cada lab foi construído.`
   cat <file>        ler arquivo
   pwd · whoami      caminho atual · identidade
   clear             limpar tela (Ctrl+L)
+  Ctrl+U / Ctrl+K   apagar até o começo / o fim da linha
   neofetch          status do sistema
   uptime · date     tempo de sessão · data
   open | run <app>  terminal|firewall|oracle|cipher
@@ -1189,7 +1191,22 @@ Dica: explore ~/secrets e ~/projects`;
   });
 
   termInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Tab') {
+    if (e.isComposing) return;
+    // Edição de linha do terminal. O trecho à direita do cursor é preservado.
+    if (e.ctrlKey && !e.metaKey && !e.altKey && ['u', 'k'].includes(e.key)) {
+      e.preventDefault();
+      let a = termInput.selectionStart;
+      let b = termInput.selectionEnd;
+      if (a === b) {
+        if (e.key === 'u') a = 0;
+        if (e.key === 'k') b = termInput.value.length;
+      }
+      termInput.setRangeText('', a, b, 'end');
+      histIndex = history.length;
+      histDraft = termInput.value;
+      return;
+    }
+    if (e.key === 'Tab' && !e.shiftKey && termInput.value) {
       e.preventDefault();
       handleTabComplete();
       return;
@@ -1203,18 +1220,21 @@ Dica: explore ~/secrets e ~/projects`;
     if (e.ctrlKey && (e.key === 'c' || e.key === 'C') && termInput.selectionStart === termInput.selectionEnd) {
       e.preventDefault();
       print(`${termPrompt.textContent} ${termInput.value}^C`, 'line-cmd');
-      termInput.value = '';
+      termInput.value = histDraft = '';
+      histIndex = history.length;
       return;
     }
     if (e.key === 'ArrowUp') {
       e.preventDefault();
       if (!history.length) return;
+      if (histIndex === history.length) histDraft = termInput.value;
       histIndex = Math.max(0, histIndex - 1);
       termInput.value = history[histIndex] || '';
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
-      histIndex = Math.min(history.length, histIndex + 1);
-      termInput.value = history[histIndex] || '';
+      if (histIndex === history.length) return;
+      histIndex++;
+      termInput.value = history[histIndex] ?? histDraft;
     } else if (e.key.length === 1) {
       sfx.key();
     }

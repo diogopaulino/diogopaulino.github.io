@@ -74,6 +74,28 @@ void main() {
 }
 `;
 
+// A derivada de U na emenda de longitude cruza 1→0. Tire a volta
+// inteira antes de selecionar o mip, evitando uma faixa borrada no globo.
+const SURFACE_GLSL = /* glsl */ `
+vec3 sampleSphere(sampler2D atlas, vec2 uv) {
+    vec2 dx = dFdx(uv), dy = dFdy(uv);
+    dx.x -= round(dx.x);
+    dy.x -= round(dy.x);
+    return textureGrad(atlas, uv, dx, dy).rgb;
+}
+
+// dh/dx e dh/dy estão no espaço da tela. Projete o gradiente no plano
+// tangente em coordenadas de mundo antes de combinar com a direção solar.
+vec3 reliefNormal(vec3 n, vec3 positionWorld, float height, float strength) {
+    vec3 dx = dFdx(positionWorld), dy = dFdy(positionWorld);
+    vec3 tx = cross(dy, n), ty = cross(n, dx);
+    float det = dot(dx, tx);
+    vec3 slope = dFdx(height) * tx + dFdy(height) * ty;
+    float scale = sqrt(max(0.0, abs(det)));
+    return normalize(n - sign(det) * slope * strength / max(1e-7, scale));
+}
+`;
+
 export const PLANET_FRAG = /* glsl */ `
 uniform float uTime;
 uniform float uSeed;
@@ -105,6 +127,8 @@ varying vec3 vN;
 
 ${NOISE_GLSL}
 
+${SURFACE_GLSL}
+
 // Mapa equiretangular → esfera. +Y local = polo norte, +X = longitude 0 e o
 // leste cresce no sentido anti-horário visto do norte (−Z), como no globo real.
 // O CanvasTexture sobe com flipY, então a linha 0 do canvas (norte) fica em v = 1.
@@ -123,7 +147,7 @@ vec3 terrainColor(vec3 p, float h, float lat) {
     bio = mix(bio, uLandA * 1.15, smoothstep(0.55, 0.82, moisture) * (1.0 - heat * 0.35));
     float snowLine = mix(0.42, 0.92, heat);
     float snow = smoothstep(snowLine - 0.08, snowLine + 0.04, h + lat * uIce);
-    snow = max(snow, smoothstep(0.55, 0.22, heat) * smoothstep(0.35, 0.7, lat + uIce * 0.5));
+    snow = max(snow, (1.0 - smoothstep(0.22, 0.55, heat)) * smoothstep(0.35, 0.7, lat + uIce * 0.5));
     return mix(bio, uSnow, clamp(snow, 0.0, 1.0));
 }
 
@@ -136,13 +160,13 @@ void main() {
 
     if (uUseMap > 0.5 && uPaint > 0.97) {
         vec3 dir = normalize(vObj);
-        vec3 albedo = texture2D(uMap, sphereUv(dir)).rgb;
+        vec3 albedo = sampleSphere(uMap, sphereUv(dir));
         float lum = dot(albedo, vec3(0.3, 0.59, 0.11));
         float relief = (1.0 - step(0.5, uKind)) * (0.45 + uMountain * 0.55);
-        N = normalize(N - vec3(dFdx(lum), dFdy(lum), 0.0) * relief);
+        N = reliefNormal(N, vWorld, lum, relief);
         float light = pow(max(dot(N, L), 0.0), 0.85);
         float wrap = dot(N, L) * 0.5 + 0.5;
-        float night = smoothstep(0.18, -0.08, dot(N, L));
+        float night = (1.0 - smoothstep(-0.08, 0.18, dot(N, L)));
         float iceCap = smoothstep(0.78, 0.96, abs(dir.y)) * clamp(uIce * 1.35, 0.0, 1.0) * (1.0 - step(0.5, uKind));
         albedo = mix(albedo, vec3(0.95, 0.97, 1.0), iceCap);
         float landish = smoothstep(0.02, 0.2, albedo.g - albedo.b * 0.65);
@@ -167,14 +191,12 @@ void main() {
     h = mix(h, ridged(pw * 2.4), uMountain * 0.55);
 
     float lat = abs(p.y);
-    float dhx = dFdx(h);
-    float dhy = dFdy(h);
-    N = normalize(N - vec3(dhx, dhy, 0.0) * (uMountain * 1.8 + 0.15) * uBump);
+    N = reliefNormal(N, vWorld, h, (uMountain * 1.8 + 0.15) * uBump);
 
     ndotl = dot(N, L);
     float wrap = ndotl * 0.5 + 0.5;
     float light = pow(max(ndotl, 0.0), 0.85);
-    float night = smoothstep(0.18, -0.08, ndotl);
+    float night = (1.0 - smoothstep(-0.08, 0.18, ndotl));
     fres = pow(1.0 - max(dot(N, V), 0.0), 3.2);
 
     vec3 col;
@@ -196,7 +218,7 @@ void main() {
     } else {
         float waterLine = mix(0.22, 0.72, uWater);
         float ocean = 1.0 - smoothstep(waterLine - 0.016, waterLine + 0.018, h);
-        float depth = smoothstep(waterLine, waterLine - 0.22, h);
+        float depth = (1.0 - smoothstep(waterLine - 0.22, waterLine, h));
         vec3 oceanCol = mix(uOceanShallow, uOceanDeep, depth);
         oceanCol += vec3(0.05, 0.12, 0.16) * pow(max(ndotl, 0.0), 3.0);
 
@@ -211,8 +233,8 @@ void main() {
         col = mix(col, uLava, cracks * uEmissive * (1.0 - ocean) * 0.65);
 
         float city = smoothstep(0.64, 0.8, noise(p * 48.0 + seed));
-        city *= smoothstep(0.08, 0.02, ocean);
-        city *= smoothstep(0.72, 0.42, lat);
+        city *= (1.0 - smoothstep(0.02, 0.08, ocean));
+        city *= (1.0 - smoothstep(0.42, 0.72, lat));
         city *= uCities;
         col += vec3(1.0, 0.82, 0.52) * city * night * 1.6;
         col += vec3(0.45, 0.7, 1.0) * city * night * 0.35 * noise(p * 90.0);
@@ -223,7 +245,7 @@ void main() {
     cloudShadow = smoothstep(0.48, 0.72, cloudN) * 0.22;
 
     if (uUseMap > 0.5) {
-        vec3 albedo = texture2D(uMap, sphereUv(normalize(vObj))).rgb;
+        vec3 albedo = sampleSphere(uMap, sphereUv(normalize(vObj)));
         col = mix(col, albedo, uPaint);
     }
 
@@ -265,7 +287,7 @@ void main() {
     vec3 N = normalize(vN);
     vec3 L = normalize(uSunPos - vWorld);
     float light = pow(max(dot(N, L), 0.0), 0.7) * 0.85 + 0.15;
-    float night = smoothstep(0.15, -0.2, dot(N, L));
+    float night = (1.0 - smoothstep(-0.2, 0.15, dot(N, L)));
     vec3 col = mix(uColor * 0.35, uColor, light);
     col = mix(col, uColor * vec3(0.35, 0.4, 0.7), night * 0.65);
 
@@ -351,12 +373,12 @@ void main() {
     float u = (r - uInner) / max(uOuter - uInner, 0.0001);
     if (u < 0.0 || u > 1.0) discard;
 
-    float edge = smoothstep(0.0, 0.03, u) * smoothstep(1.0, 0.97, u);
+    float edge = smoothstep(0.0, 0.03, u) * (1.0 - smoothstep(0.97, 1.0, u));
     float bands = 0.55 + 0.45 * sin(u * 48.0 + uSeed);
     bands *= 0.6 + 0.4 * sin(u * 17.0 - uSeed * 2.0);
     // uGap = início/fim da divisão principal (Cassini em Saturno), em fração da largura.
     float gw = (uGap.y - uGap.x) * 0.3;
-    float cassini = 1.0 - smoothstep(uGap.x, uGap.x + gw, u) * smoothstep(uGap.y, uGap.y - gw, u);
+    float cassini = 1.0 - smoothstep(uGap.x, uGap.x + gw, u) * (1.0 - smoothstep(uGap.y - gw, uGap.y, u));
     float n = 0.65 + 0.35 * noise(vec3(vPos.xy * 6.0, uSeed));
     float alpha = edge * bands * cassini * n * uOpacity;
     if (alpha < 0.02) discard;
@@ -493,7 +515,7 @@ void main() {
     vec2 uv = gl_PointCoord - 0.5;
     float d = length(uv);
     if (d > 0.5) discard;
-    float core = smoothstep(0.5, 0.0, d);
+    float core = (1.0 - smoothstep(0.0, 0.5, d));
     float spark = pow(core, 3.2);
     float tw = 0.55 + 0.45 * sin(uTime * vTw);
     vec3 col = vColor * (core * 0.85 + spark * 1.4) * tw;
@@ -513,15 +535,17 @@ varying vec3 vN;
 
 ${NOISE_GLSL}
 
+${SURFACE_GLSL}
+
 void main() {
     vec3 p = normalize(vObj);
     vec2 uv = vec2(
         atan(-p.z, p.x) * 0.15915494 + 0.5,
         0.5 + asin(clamp(p.y, -1.0, 1.0)) * 0.31830989
     );
-    vec3 col = texture2D(uMap, uv).rgb * uColor;
+    vec3 col = sampleSphere(uMap, uv) * uColor;
     float lum = dot(col, vec3(0.3, 0.59, 0.11));
-    vec3 N = normalize(normalize(vN) - vec3(dFdx(lum), dFdy(lum), 0.0) * 1.4);
+    vec3 N = reliefNormal(normalize(vN), vWorld, lum, 1.4);
     vec3 L = normalize(uSunPos - vWorld);
     float light = pow(max(dot(N, L), 0.0), 0.9);
     col = col * (0.06 + light * 0.94);

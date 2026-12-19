@@ -12,10 +12,15 @@
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
     <link rel="icon" href="/favicon.ico" sizes="any">
-    <meta property="og:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
-    <meta property="og:image:alt" content="Diogo Paulino">
+    <link rel="icon" type="image/svg+xml" href="/labs/marks/pulsar.svg">
+    <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/pulsar.jpg">
+    <meta property="og:image:alt" content="Orbes luminosos no sequenciador musical">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="800">
+    <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
-    <meta name="twitter:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
+    <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/pulsar.jpg">
+    <meta name="twitter:image:alt" content="Orbes luminosos no sequenciador musical">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
     <meta property="og:url" content="https://diogopaulino.com.br/labs/pulsar/">
@@ -28,7 +33,7 @@
         content="Constelação musical de Diogo Paulino: plante orbes — a altura é a nota, a posição o tempo, e eles pulsam no BPM e se respondem em cânone.">
     <link rel="stylesheet" href="/assets/fonts/oxanium/font.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
-    <link rel="stylesheet" href="/labs/shared.css?v=17">
+    <link rel="stylesheet" href="/labs/shared.css?v=18">
     <link rel="stylesheet" href="style.css?v=5">
     <script type="application/ld+json">
     {
@@ -48,7 +53,7 @@
             "name": "Diogo Paulino",
             "url": "https://diogopaulino.com.br/"
           },
-          "image": "https://diogopaulino.com.br/assets/img/diogo.jpeg"
+          "image": "https://diogopaulino.com.br/labs/previews/full/pulsar.jpg"
         },
         {
           "@type": "BreadcrumbList",
@@ -83,14 +88,7 @@
         <header data-lab-header data-title="Pulsar">
             <template data-slot="logo">
                 <div class="app-logo">
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <circle cx="12" cy="12" r="2.2" />
-                        <path d="M12 5.5a6.5 6.5 0 0 1 6.5 6.5" opacity="0.85" />
-                        <path d="M12 2a10 10 0 0 1 10 10" opacity="0.5" />
-                        <path d="M5.5 12A6.5 6.5 0 0 1 12 5.5" opacity="0.85" />
-                        <path d="M2 12A10 10 0 0 1 12 2" opacity="0.5" />
-                    </svg>
+                    <img class="lab-mark" src="/labs/marks/pulsar.svg" width="24" height="24" alt="">
                     Pulsar
                 </div>
             </template>
@@ -131,7 +129,9 @@
         <div class="hud" aria-live="polite">
             <span id="hudPreset">Nebula</span>
             <span class="hud-dot" aria-hidden="true"></span>
-            <span id="hudMeta">72 BPM · 0 orbes</span>
+            <button type="button" id="hudMeta" title="Toque no ritmo para definir o BPM (T)" aria-keyshortcuts="T" aria-describedby="tapHelp">72 BPM · 0 orbes</button>
+            <input type="range" id="mixVolume" min="0" max="100" value="82" aria-label="Volume do Pulsar">
+            <span hidden id="tapHelp">Toque no ritmo para definir o andamento. Trocar de modo restaura o BPM original.</span>
         </div>
 
         <button type="button" class="audio-status" id="audioStatus" data-state="idle">
@@ -187,7 +187,7 @@
     </div>
 
     <script src="/labs/shared.js?v=17" defer></script>
-    <script src="script.js?v=5" defer></script>
+    <script src="script.js?v=6" defer></script>
 </body>
 
 </html>

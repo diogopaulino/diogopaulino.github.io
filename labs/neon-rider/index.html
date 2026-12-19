@@ -13,10 +13,15 @@
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
     <link rel="icon" href="/favicon.ico" sizes="any">
-    <meta property="og:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
-    <meta property="og:image:alt" content="Diogo Paulino">
+    <link rel="icon" type="image/svg+xml" href="/labs/marks/neon-rider.svg">
+    <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/neon-rider.jpg">
+    <meta property="og:image:alt" content="Moto na pista molhada entre edifícios iluminados">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="800">
+    <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
-    <meta name="twitter:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
+    <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/neon-rider.jpg">
+    <meta name="twitter:image:alt" content="Moto na pista molhada entre edifícios iluminados">
 
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
@@ -33,8 +38,9 @@
     <link rel="stylesheet" href="/assets/fonts/share-tech-mono/font.css">
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
-    <link rel="stylesheet" href="/labs/shared.css?v=17">
-    <link rel="stylesheet" href="style.css?v=17">
+    <link rel="stylesheet" href="/labs/shared.css?v=18">
+    <link rel="stylesheet" href="style.css?v=18">
+    <link rel="stylesheet" href="../shared/world-menu.css?v=1">
 
     <script type="importmap">
     {
@@ -62,7 +68,7 @@
             "name": "Diogo Paulino",
             "url": "https://diogopaulino.com.br/"
           },
-          "image": "https://diogopaulino.com.br/assets/img/diogo.jpeg"
+          "image": "https://diogopaulino.com.br/labs/previews/full/neon-rider.jpg"
         },
         {
           "@type": "BreadcrumbList",
@@ -97,7 +103,7 @@
         <header data-lab-header data-fullscreen data-title="Neon Rider" data-back-label="Labs">
             <template data-slot="logo">
                 <div class="app-logo">
-                    <span class="brand-mark" aria-hidden="true">▣</span>
+                    <img class="lab-mark" src="/labs/marks/neon-rider.svg" width="24" height="24" alt="">
                     <span>Neon Rider</span>
                 </div>
             </template>
@@ -210,18 +216,21 @@
             </div>
         </div>
 
-        <div id="menuOverlay" class="overlay menu-overlay" hidden>
+        <div id="menuOverlay" data-scene="pista" class="overlay menu-overlay" hidden>
             <div class="overlay-card menu-card">
                 <header class="menu-head">
-                    <p class="eyebrow"><i></i> Arcade · 1984 · meia-noite</p>
+                    <p class="eyebrow">1984 · Meia-noite</p>
                     <h1>Neon <span>Rider</span></h1>
-                    <p class="lede">Pilote uma moto de verdade pela avenida de néon até a linha de chegada.</p>
+                    <p class="lede">Desvie do trânsito, colete as fitas e cruze a linha de chegada.</p>
                 </header>
-                <ol class="howto" aria-label="Como jogar">
-                    <li><b class="howto-icon" aria-hidden="true">◀ ▶</b><span><strong>Incline e desvie</strong><small class="only-board">A/D ou setas · S freia</small><small class="only-touch">arraste o dedo na faixa da esquerda</small></span></li>
-                    <li><b class="howto-icon howto-icon--tape" aria-hidden="true">▣</b><span><strong>Pegue as fitas VHS</strong><small>mudam a rádio e enchem o nitro</small></span></li>
-                    <li><b class="howto-icon howto-icon--flag" aria-hidden="true">⚑</b><span><strong>Chegue ao fim</strong><small>bater de frente gasta um crédito</small></span></li>
-                </ol>
+                <details class="menu-disclosure field-guide">
+                    <summary>Como jogar</summary>
+                    <ol class="howto" aria-label="Como jogar">
+                        <li><b class="howto-icon" aria-hidden="true">◀ ▶</b><span><strong>Incline e desvie</strong><small class="only-board">A/D ou setas · S freia</small><small class="only-touch">arraste o dedo na faixa da esquerda</small></span></li>
+                        <li><b class="howto-icon howto-icon--tape" aria-hidden="true">▣</b><span><strong>Pegue as fitas VHS</strong><small>mudam a rádio e enchem o nitro</small></span></li>
+                        <li><b class="howto-icon howto-icon--flag" aria-hidden="true">⚑</b><span><strong>Chegue ao fim</strong><small>bater de frente gasta um crédito</small></span></li>
+                    </ol>
+                </details>
                 <section class="menu-section menu-difficulty">
                     <h2>Dificuldade</h2>
                     <div id="difficultyOptions" class="chip-row" role="radiogroup" aria-label="Dificuldade"></div>
@@ -286,8 +295,15 @@
 
         <div id="pauseOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="pauseTitle" hidden>
             <div class="overlay-card compact-card">
-                <p class="eyebrow"><i></i> PAUSE</p>
-                <h2 id="pauseTitle">A avenida espera.</h2>
+                <p class="eyebrow"><i></i> CORRIDA EM PAUSA</p>
+                <h2 id="pauseTitle"><span id="runLeft"></span></h2>
+                <progress id="runRoute" aria-label="Progresso da corrida"></progress>
+                <dl class="pit-data">
+                    <div><dt>Distância</dt><dd id="runDistance"></dd></div>
+                    <div><dt>Nitro</dt><dd id="runNitro"></dd></div>
+                    <div><dt>Melhor série</dt><dd id="runChain"></dd></div>
+                </dl>
+                <p class="pit-tip">Acima de 80 km/h, passe a menos de 90 cm sem encostar. Repita em até 3 s para ganhar até 16% de nitro por manobra.</p>
                 <div class="card-actions">
                     <button id="resumeButton" class="primary-button" type="button">
                         <span>Continuar</span><i aria-hidden="true">→</i>
@@ -340,7 +356,8 @@
     </main>
 
     <script src="/labs/shared.js?v=17" defer></script>
-    <script type="module" src="src/main.js?v=17"></script>
+    <script src="/labs/shared/controls.js?v=1" defer></script>
+    <script type="module" src="src/main.js?v=18"></script>
 </body>
 
 </html>

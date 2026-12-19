@@ -748,6 +748,10 @@ function syncBetLabels() {
     const h = state.match.hand;
     if (!btn || !h) return;
     const total = (h.streetContrib[state.match.heroSeat] || 0) + state.betAmount;
+    const stack = state.match.stacks[state.match.heroSeat];
+    const left = formatChips(stack - state.betAmount);
+    $('#betSlider').setAttribute('aria-valuetext', `${formatChips(state.betAmount)} fichas, sobram ${left}`);
+    btn.querySelector('.act-sub').textContent = `Restam ${left}`;
     btn.querySelector('.act-main').textContent = btn.dataset.action === 'bet'
         ? `Apostar ${formatChips(state.betAmount)}`
         : `Aumentar para ${formatChips(total)}`;
@@ -811,6 +815,8 @@ function renderActions() {
         $$('.size-chip').forEach((chip) => {
             const frac = Number(chip.dataset.frac);
             const amt = Math.min(max, Math.max(min, Math.round(pot * frac) || min));
+            chip.title = `${chip.textContent.trim()} · ${formatChips(amt)} fichas`;
+            chip.setAttribute('aria-label', chip.title);
             chip.onclick = () => {
                 state.betAmount = amt;
                 slider.value = amt;

@@ -13,10 +13,15 @@
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
     <link rel="icon" href="/favicon.ico" sizes="any">
-    <meta property="og:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
-    <meta property="og:image:alt" content="Diogo Paulino">
+    <link rel="icon" type="image/svg+xml" href="/labs/marks/castelo-estelar.svg">
+    <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/castelo-estelar.jpg">
+    <meta property="og:image:alt" content="Caminho de pedra iluminado e torres do castelo à noite">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="800">
+    <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
-    <meta name="twitter:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
+    <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/castelo-estelar.jpg">
+    <meta name="twitter:image:alt" content="Caminho de pedra iluminado e torres do castelo à noite">
 
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
@@ -33,8 +38,9 @@
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
-    <link rel="stylesheet" href="/labs/shared.css?v=17">
+    <link rel="stylesheet" href="/labs/shared.css?v=18">
     <link rel="stylesheet" href="style.css?v=5">
+    <link rel="stylesheet" href="../shared/world-menu.css?v=1">
 
     <script type="importmap">
     {
@@ -62,7 +68,7 @@
             "name": "Diogo Paulino",
             "url": "https://diogopaulino.com.br/"
           },
-          "image": "https://diogopaulino.com.br/assets/img/diogo.jpeg"
+          "image": "https://diogopaulino.com.br/labs/previews/full/castelo-estelar.jpg"
         },
         {
           "@type": "BreadcrumbList",
@@ -97,7 +103,7 @@
         <header data-lab-header data-fullscreen data-title="Castelo Estelar" data-back-label="Labs">
             <template data-slot="logo">
                 <div class="app-logo">
-                    <span class="brand-mark" aria-hidden="true">✦</span>
+                    <img class="lab-mark" src="/labs/marks/castelo-estelar.svg" width="24" height="24" alt="">
                     <span>Castelo Estelar</span>
                 </div>
             </template>
@@ -167,17 +173,19 @@
             </div>
         </div>
 
-        <div id="intro" class="overlay" hidden>
+        <div id="intro" data-scene="lua" class="overlay" hidden>
             <div class="overlay-card intro-card">
-                <p class="eyebrow"><i></i> Abertura cinematográfica</p>
+                <p class="eyebrow">À luz da lua</p>
                 <h2>Castelo Estelar</h2>
-                <p class="lede">A câmera voa sobre a água sob a lua, o calcário acende e os fogos estouram.
-                    Depois, desça à margem: seis estrelas caíram pelo reino e o castelo apagou.</p>
-                <ul class="feature-list">
-                    <li><b>Abertura</b> — plano-sequência de 38 s com fanfarra original, fada de faíscas e fogos</li>
-                    <li><b>Passeio</b> — recolha as estrelas seguindo a bússola e leve a última ao portão</li>
-                    <li>WASD/setas + Shift, ou o polegar na tela · arraste para olhar · Esc pausa</li>
-                </ul>
+                <p class="lede">Seis estrelas caíram e o castelo se apagou. Siga a bússola para encontrá-las e iluminar o portão.</p>
+                <details class="menu-disclosure field-guide">
+                    <summary>Sobre o passeio</summary>
+                    <ul class="feature-list">
+                        <li><b>Abertura</b> — plano-sequência de 38 s com fanfarra original, fada de faíscas e fogos</li>
+                        <li><b>Passeio</b> — recolha as estrelas seguindo a bússola e leve a última ao portão</li>
+                        <li>WASD/setas + Shift, ou o polegar na tela · arraste para olhar · Esc pausa</li>
+                    </ul>
+                </details>
                 <div class="settings-row">
                     <label class="field">
                         <span>Qualidade</span>

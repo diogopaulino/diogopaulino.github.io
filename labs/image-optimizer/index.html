@@ -11,10 +11,15 @@
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
     <link rel="icon" href="/favicon.ico" sizes="any">
-    <meta property="og:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
-    <meta property="og:image:alt" content="Diogo Paulino">
+    <link rel="icon" type="image/svg+xml" href="/labs/marks/image-optimizer.svg">
+    <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/image-optimizer.jpg">
+    <meta property="og:image:alt" content="Fotografias de demonstração na fila de compressão">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="800">
+    <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
-    <meta name="twitter:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
+    <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/image-optimizer.jpg">
+    <meta name="twitter:image:alt" content="Fotografias de demonstração na fila de compressão">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
     <meta property="og:url" content="https://diogopaulino.com.br/labs/image-optimizer/">
@@ -24,8 +29,8 @@
     <meta name="twitter:title" content="Image Optimizer — compressão local no navegador | Diogo Paulino">
     <meta name="twitter:description" content="Comprima, redimensione e converta várias imagens para JPG, PNG, WebP ou AVIF no navegador, com comparação antes/depois e download em ZIP, sem enviar nada a um servidor.">
     <link rel="stylesheet" href="/assets/css/tokens.css">
-    <link rel="stylesheet" href="/labs/shared.css?v=17">
-    <link rel="stylesheet" href="style.css?v=5">
+    <link rel="stylesheet" href="/labs/shared.css?v=18">
+    <link rel="stylesheet" href="style.css?v=6">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <script type="application/ld+json">
     {
@@ -45,7 +50,7 @@
             "name": "Diogo Paulino",
             "url": "https://diogopaulino.com.br/"
           },
-          "image": "https://diogopaulino.com.br/assets/img/diogo.jpeg"
+          "image": "https://diogopaulino.com.br/labs/previews/full/image-optimizer.jpg"
         },
         {
           "@type": "BreadcrumbList",
@@ -80,7 +85,7 @@
         <header data-lab-header data-fullscreen data-title="Image Optimizer">
             <template data-slot="logo">
                 <div class="app-logo">
-                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.6"/><path d="m21 15-4.5-4.5L7 20"/></svg>
+                    <img class="lab-mark" src="/labs/marks/image-optimizer.svg" width="24" height="24" alt="">
                     Image Optimizer
                 </div>
             </template>
@@ -104,8 +109,10 @@
 
             <p class="privacy-note when-empty">
                 <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-                Tudo roda no seu aparelho. Nada é enviado — e os metadados (EXIF, GPS) saem da imagem final.
+                As imagens ficam no seu dispositivo. Os arquivos originais são preservados.
             </p>
+
+            <button class="when-empty" id="tryBatch" type="button">Experimentar com duas fotos</button>
 
             <div class="workspace">
                 <!-- Ajustes -->
@@ -206,7 +213,7 @@
     </dialog>
 
     <script src="/labs/shared.js?v=17" defer></script>
-    <script type="module" src="script.js?v=5"></script>
+    <script type="module" src="script.js?v=6"></script>
 </body>
 
 </html>

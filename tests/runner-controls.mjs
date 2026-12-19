@@ -29,7 +29,7 @@ export function jungleLevel(game) {
 }
 
 export async function riverControls(game) {
-    const { centerX } = await import('/labs/river-knight/src/river.js?v=60');
+    const { centerX, halfWidth } = await import('/labs/river-knight/src/river.js?v=60');
     const press = keyboard();
     return () => {
         for (let i = 0; i < 300; i++) {
@@ -42,7 +42,13 @@ export async function riverControls(game) {
                 const nearest = obstacles.filter(e => e.active && z > e.position.z && z - e.position.z < 48)
                     .sort((a, b) => b.position.z - a.position.z)[0];
                 if (nearest && Math.abs(nearest.position.x - aim) < 10) {
-                    aim = nearest.position.x + (x > nearest.position.x ? 13 : -13);
+                    // Antecipar a curva evita que o desvio mais curto termine na margem.
+                    const bank = halfWidth(nearest.position.z) - 6;
+                    const mid = centerX(nearest.position.z);
+                    const routes = [nearest.position.x - 13, nearest.position.x + 13]
+                        .filter(side => Math.abs(side - mid) < bank)
+                        .sort((a, b) => Math.abs(a - x) - Math.abs(b - x));
+                    aim = routes[0] ?? mid;
                 }
             }
             // O drakkar vira pela proa (leme), não de lado: o piloto mira um ponto

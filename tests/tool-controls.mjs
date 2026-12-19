@@ -1,0 +1,197 @@
+import assert from 'node:assert/strict';
+
+export async function checkTools(lab, evaluate, waitFor) {
+    if (lab === 'menina-da-lanterna') {
+        const peaks = await evaluate(`(async () => {
+            const { playFootfall } = await import('/labs/shared/footsteps.js');
+            const samples = [];
+            for (const floor of ['stone', 'grass', 'wood', 'leaf']) {
+                const audio = new OfflineAudioContext(1, 8192, 48000);
+                playFootfall(audio, audio.destination, floor, 1.8);
+                const data = (await audio.startRendering()).getChannelData(0);
+                samples.push(data.reduce((v, x) => Math.max(v, Math.abs(x)), 0));
+            }
+            return samples;
+        })()`);
+        assert.ok(peaks.every(p => p > 0.0001 && p < 1), 'Picos dos passos ' + peaks);
+    }
+    if (lab === 'image-optimizer') {
+        // Fotos já distribuídas no editor. Nenhum upload sai do navegador.
+        await evaluate(`(async () => {
+            const batch = new DataTransfer();
+            for (const name of ['city-dusk', 'sunset-horizon']) {
+                const blob = await (await fetch('/labs/image-editor/samples/' + name + '.jpg')).blob();
+                batch.items.add(new File([blob], name + '.jpg', { type: blob.type }));
+            }
+            const input = document.querySelector('#fileInput');
+            input.files = batch.files;
+            input.dispatchEvent(new Event('change'));
+        })()`);
+        const ready = "!document.querySelector('#downloadAllBtn').disabled && document.querySelectorAll('[data-act=download][href]').length === 2";
+        await waitFor(ready);
+        const changed = await evaluate(`(() => {
+            const q = document.querySelector('#qualityRange');
+            q.value = q.value === '50' ? '82' : '50';
+            q.dispatchEvent(new Event('input'));
+            const blocked = document.querySelector('#downloadAllBtn').disabled && !document.querySelector('[data-act=download][href]');
+            q.dispatchEvent(new Event('change'));
+            return blocked;
+        })()`);
+        assert.ok(changed);
+        await waitFor(ready);
+        assert.match(await evaluate("document.querySelector('#summaryStats').textContent"), /^2 imagens/);
+        await evaluate("document.querySelector('#clearListBtn').click()");
+        await waitFor("document.querySelector('#app').dataset.state === 'empty'");
+        await evaluate("document.querySelector('#tryBatch').click()");
+        await waitFor(ready);
+    }
+    if (lab === 'ravi-123') {
+        await waitFor("window.__ravi");
+        await evaluate("document.body.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowLeft', bubbles:true}))");
+        assert.match(await evaluate("document.activeElement.ariaLabel"), /Número 9/);
+    }
+    if (lab === 'cyberos') {
+        assert.equal(await evaluate(`(() => {
+            const prompt = document.querySelector('#termInput');
+            prompt.value = 'abc def ghi';
+            prompt.setSelectionRange(4, 4);
+            prompt.dispatchEvent(new KeyboardEvent('keydown', {key:'u',ctrlKey:true}));
+            return prompt.value;
+        })()`), 'def ghi');
+    }
+    if (lab === 'paint') {
+        await waitFor("document.querySelector('.layer-row')");
+        assert.ok(await evaluate(`(() => {
+            const canvas = document.getElementById('canvas');
+            const slider = document.getElementById('brushSize');
+            const saved = slider.value;
+            const size = value => { slider.value = value; slider.dispatchEvent(new Event('input')); };
+            const move = (pointerType, pressure) => {
+                canvas.dispatchEvent(new PointerEvent('pointermove', { pointerType, pressure, buttons: 1 }));
+                return parseFloat(document.getElementById('brushCursor').style.width);
+            };
+            size(80);
+            const fine = move('pen', .1);
+            const broad = move('pen', 1);
+            const mouse = move('mouse', .1);
+            size(saved);
+            return fine > 0 && fine < broad && broad === mouse;
+        })()`));
+        assert.deepEqual(await evaluate(`(() => {
+            const hit = id => document.getElementById(id).click();
+            const count = () => document.querySelectorAll('.layer-row').length;
+            const start = count();
+            hit('layerAdd');
+            const merge = document.querySelector('#layerMerge');
+            const eye = () => document.querySelector('.layer-row .layer-eye').click();
+            eye();
+            const blocked = merge.disabled;
+            eye();
+            hit('layerMerge');
+            const merged = count();
+            hit('undoBtn');
+            const undo = count();
+            hit('redoBtn');
+            return [blocked, merged - start, undo - start, count() - start];
+        })()`), [true, 0, 1, 0]);
+    }
+    if (lab === 'snake' || lab === 'tetris') {
+        const snake = lab === 'snake';
+        const start = snake ? '#startScreen [data-action=start]' : '#overlayGo';
+        const resume = snake ? '#pauseScreen [data-action=resume]' : '#overlayGo';
+        await evaluate(`document.querySelector('${start}').click();
+            document.body.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', code:'Escape', bubbles:true}))`);
+        assert.ok(await evaluate(`document.querySelector('${resume}').matches(':focus')`));
+        await evaluate(`document.querySelector('${resume}').click()`);
+        assert.ok(await evaluate(`!document.querySelector('${resume}').offsetHeight`));
+    }
+    if (lab === 'grao') {
+        assert.equal(await evaluate("new Set([...document.querySelectorAll('.drink-btn .vessel path')].map(p => p.getAttribute('d'))).size"), 12);
+        assert.equal(await evaluate(`(() => {
+            const graph = document.getElementById('curve');
+            graph.focus();
+            for (const key of ['Home', 'ArrowRight', 'PageUp']) graph.dispatchEvent(new KeyboardEvent('keydown', { key }));
+            return graph.ariaValueNow;
+        })()`), '75');
+    }
+    if (lab === 'piano') {
+        const played = await evaluate(`(() => {
+            const key = code => window.dispatchEvent(new KeyboardEvent('keydown', { code }));
+            ['KeyZ','KeyC','KeyB'].forEach(key);
+            const label = document.querySelector('#played-notes');
+            const name = label.textContent;
+            window.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape'}));
+            return [name.split(' ')[0], label.hidden];
+        })()`);
+        assert.deepEqual(played, ['C',true]);
+        assert.deepEqual(await evaluate(`(() => {
+            const pedal = document.querySelector('#sustain-btn');
+            const lock = document.querySelector('#sustain-lock-btn');
+            window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }));
+            lock.click();
+            lock.click();
+            const held = pedal.ariaPressed;
+            window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' }));
+            return [held, pedal.ariaPressed];
+        })()`), ['true', 'false']);
+    }
+    if (lab === 'partitura') {
+        await evaluate(`document.querySelector('[data-mode=scales]').click();
+            document.querySelector('#btn-play-scale-desc').click();
+            document.querySelector('#scale-tempo').value = '90';
+            document.querySelector('#scale-tempo').dispatchEvent(new Event('change'))`);
+        assert.ok(await evaluate("!document.querySelector('#btn-stop-scale').disabled"));
+        await evaluate("document.querySelector('#btn-stop-scale').click()");
+        assert.ok(await evaluate("document.querySelector('#btn-stop-scale').disabled"));
+        assert.ok(await evaluate("synth.voices.every(v => !v.signal || (v.signal.aborted && v.done))"));
+        await waitFor("!synth.voices.some(v => v.signal)");
+        // Comparar o PCM de controle com a mesma nota agendada e interrompida.
+        const peaks = await evaluate(`(async () => {
+            const samples = [];
+            for (const instrument of ['piano', 'guitar', 'celesta']) {
+                for (const cancel of [false, true]) {
+                    const test = new WebAudioSynth();
+                    test.ctx = new OfflineAudioContext(1, 16000, 32000);
+                    test.bus = test.ctx.destination;
+                    test.scheduleNote('C4', { when: .08, dur: .2, instrument });
+                    if (cancel) test.fadeOut(test.voices[0], .012);
+                    const pcm = (await test.ctx.startRendering()).getChannelData(0);
+                    samples.push(pcm.reduce((v, x) => Math.max(v, Math.abs(x)), 0));
+                }
+            }
+            return samples;
+        })()`);
+        assert.ok(peaks.every((peak, i) => i % 2 ? peak === 0 : peak > .001), 'Escalas ' + peaks);
+    }
+    if (lab === 'pulsar') {
+        assert.equal(await evaluate(`(() => {
+            const volume = document.querySelector('#mixVolume');
+            volume.value = '35';
+            volume.dispatchEvent(new Event('input'));
+            return volume.getAttribute('aria-valuetext');
+        })()`), '35%');
+        await evaluate(`(async () => {
+            const tempo = document.querySelector('#hudMeta');
+            tempo.click();
+            await new Promise(resolve => setTimeout(resolve, 500));
+            tempo.click();
+        })()`);
+        const bpm = await evaluate("parseInt(document.querySelector('#hudMeta').textContent)");
+        assert.ok(bpm >= 100 && bpm <= 122, 'BPM medido ' + bpm);
+    }
+    if (lab === 'pomodoro') {
+        await evaluate("document.querySelector('#btn-toggle').click()");
+        await waitFor("!document.querySelector('#finish-at').hidden");
+        const end = () => evaluate("document.querySelector('#finish-at').textContent");
+        const original = await end();
+        await evaluate("document.querySelector('#btn-focus').click()");
+        assert.ok(await evaluate("!document.querySelector('#task-panel').getClientRects().length"));
+        await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}))");
+        assert.ok(await evaluate("document.querySelector('#task-panel').getClientRects().length"));
+        assert.equal(await end(), original);
+        await evaluate("document.querySelector('#btn-extend').click()");
+        assert.notEqual(await end(), original);
+        await evaluate("document.querySelector('#btn-toggle').click()");
+        assert.equal(await end(), '');
+    }
+}

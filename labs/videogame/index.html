@@ -11,10 +11,15 @@
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
     <link rel="icon" href="/favicon.ico" sizes="any">
-    <meta property="og:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
-    <meta property="og:image:alt" content="Diogo Paulino">
+    <link rel="icon" type="image/svg+xml" href="/labs/marks/videogame.svg">
+    <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/videogame.jpg">
+    <meta property="og:image:alt" content="Catálogo de Mega Drive com busca e capas originais dos jogos">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="800">
+    <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
-    <meta name="twitter:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
+    <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/videogame.jpg">
+    <meta name="twitter:image:alt" content="Catálogo de Mega Drive com busca e capas originais dos jogos">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
     <meta property="og:url" content="https://diogopaulino.com.br/labs/videogame/">
@@ -27,13 +32,13 @@
 
 
     <link rel="stylesheet" href="/assets/css/tokens.css">
-    <link rel="stylesheet" href="/labs/shared.css?v=17">
-    <link rel="stylesheet" href="style.css?v=1">
+    <link rel="stylesheet" href="/labs/shared.css?v=18">
+    <link rel="stylesheet" href="style.css?v=3">
     <link rel="stylesheet" href="mobile.css">
     <script src="/labs/videogame/lib/nostalgist.umd.js" defer></script>
     <script src="/labs/shared.js?v=17" defer></script>
-    <script src="games.js" defer></script>
-    <script src="script.js?v=3" defer></script>
+    <script src="games.js?v=2" defer></script>
+    <script src="script.js?v=5" defer></script>
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -52,7 +57,7 @@
             "name": "Diogo Paulino",
             "url": "https://diogopaulino.com.br/"
           },
-          "image": "https://diogopaulino.com.br/assets/img/diogo.jpeg"
+          "image": "https://diogopaulino.com.br/labs/previews/full/videogame.jpg"
         },
         {
           "@type": "BreadcrumbList",
@@ -86,20 +91,16 @@
     <div class="container">
         <div class="app-container">
             <header data-lab-header data-title="Videogame">
-                <template data-slot="logo">
-                    <div class="app-logo">🎮 Videogame</div>
-                </template>
+                <template data-slot="logo"><div class="app-logo"><img class="lab-mark" src="/labs/marks/videogame.svg" width="24" height="24" alt=""> Videogame</div></template>
             </header>
             <main id="main">
                 <section id="home" class="home">
-                    <div class="panel intro-panel">
+                    <div class="intro-panel">
                         <div class="intro-head">
-                            <h1 class="intro-title">Escolha um jogo e divirta-se</h1>
-                            <p class="intro-sub">Videogame retrô direto no navegador. Toque ou clique na capa para
-                                ligar o console.</p>
+                            <h1 class="intro-title">Biblioteca</h1>
                         </div>
                         <details class="game-help">
-                            <summary>Como jogar e usar os controles</summary>
+                            <summary>Como jogar</summary>
                             <ol class="how-steps">
                                 <li><span class="step-n">1</span><span><strong>Escolha</strong> um jogo na lista.</span></li>
                                 <li><span class="step-n">2</span><span>Quando abrir, aperte <strong>START</strong> para
@@ -129,8 +130,11 @@
                             <line x1="12" y1="9" x2="12" y2="13"></line>
                             <line x1="12" y1="17" x2="12.01" y2="17"></line>
                         </svg>
-                        <p><strong>A biblioteca online está fora do ar agora.</strong> As capas aparecem, mas os jogos
-                            não baixam. Você ainda pode jogar um arquivo seu em <em>Abrir jogo do computador</em>.</p>
+                        <div>
+                            <p>Não consegui conectar à biblioteca. Você pode abrir um jogo do seu dispositivo.</p>
+                            <button type="button" id="library-local">Abrir arquivo local</button>
+                            <button type="button" id="library-retry">Tentar novamente</button>
+                        </div>
                     </div>
                     <div class="library-toolbar">
                         <div class="search-container">
@@ -150,10 +154,11 @@
                                 <polyline points="17 8 12 3 7 8" />
                                 <line x1="12" y1="3" x2="12" y2="15" />
                             </svg>
-                            Abrir jogo do computador
+                            Abrir arquivo local
                         </button>
                         <input type="file" id="rom-file-input" accept=".md,.bin,.gen,.smd,.zip,.sfc,.smc" hidden>
                     </div>
+                    <span id="catalog-size" role="status"></span>
                     <div id="games-grid" class="games-grid"></div>
                     <div class="bottom-section">
                         <div class="panel">

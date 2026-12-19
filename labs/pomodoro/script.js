@@ -381,10 +381,12 @@
             this.el = {
                 body: document.body,
                 time: document.getElementById('time-display'),
+                finish: document.getElementById('finish-at'),
                 badge: document.getElementById('status-badge'),
                 cycle: document.getElementById('cycle-count'),
                 cycleTotal: document.getElementById('cycle-total'),
                 ring: document.querySelector('.ring-progress'),
+                hand: document.querySelector('.ring-hand'),
                 toggle: document.getElementById('btn-toggle'),
                 toggleLabel: document.getElementById('toggle-label'),
                 reset: document.getElementById('btn-reset'),
@@ -734,6 +736,12 @@
             });
 
             // Atalhos de teclado
+            this.focusButton = document.getElementById('btn-focus');
+            this.focusButton.addEventListener('click', () => {
+                const solo = document.querySelector('.app').classList.toggle('timer-only');
+                this.focusButton.setAttribute('aria-expanded', String(!solo));
+                this.focusButton.textContent = solo ? 'Mostrar tarefas e estatísticas' : 'Ocultar tarefas e estatísticas';
+            });
             document.addEventListener('keydown', (event) => this.handleShortcut(event));
 
             // A aba voltou: sincroniza o relógio e o wake lock
@@ -1293,6 +1301,7 @@
         /* ------------------------- atalhos ------------------------- */
 
         handleShortcut(event) {
+            if (event.repeat) return;
             if (event.metaKey || event.ctrlKey || event.altKey) return;
 
             if (!this.el.modal.hidden) {
@@ -1308,6 +1317,13 @@
             const onButton = target && target.tagName === 'BUTTON';
 
             switch (event.key) {
+                case 'Escape':
+                    if (this.focusButton.getAttribute('aria-expanded') === 'true') return;
+                    // Escape sai do modo concentrado sem alterar a sessão.
+                case 'f':
+                case 'F':
+                    this.focusButton.click();
+                    break;
                 case ' ':
                 case 'Spacebar':
                     if (onButton) return;
@@ -1382,9 +1398,18 @@
             const text = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 
             if (this.el.time.textContent !== text) this.el.time.textContent = text;
+            // A previsão compartilha a referência absoluta usada para retomar a sessão.
+            const deadline = this.running ? this.endsAt : 0;
+            if (deadline !== this.displayedEnd) {
+                this.displayedEnd = deadline;
+                this.el.finish.hidden = !deadline;
+                this.el.finish.textContent = deadline ? ' · até ' + new Date(deadline)
+                    .toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+            }
 
             const progress = remaining / total;
             const offset = RING_CIRCUMFERENCE * (1 - progress);
+            this.el.hand.style.transform = 'rotate(' + ((progress - 1) * 360) + 'deg)';
 
             if (options.jump) {
                 this.el.ring.classList.add('is-jumping');

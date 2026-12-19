@@ -34,6 +34,7 @@ const viewport = $('#viewport');
 const canvas = $('#canvas');
 const dctx = canvas.getContext('2d');
 const brushCursor = $('#brushCursor');
+let cursorDiameter = 0;
 const toastEl = $('#toast');
 const panel = $('#sidePanel');
 const backdrop = $('#sheetBackdrop');
@@ -391,6 +392,7 @@ function beginStroke(e, pt) {
         stamps: 0,
         box: { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity },
         startedAt: performance.now(),
+        lastSample: e.timeStamp,
         shift: e.shiftKey
     };
     if (tool === 'brush' || tool === 'eraser') {
@@ -407,8 +409,12 @@ function moveStroke(e) {
     const list = events && events.length ? events : [e];
     const s = stroke;
     if (s.tool === 'brush' || s.tool === 'eraser') {
-        const k = 1 - prefs.smoothing / 100;
+        // Mesmo amortecimento por segundo com mouse ou caneta de alta frequência.
+        const retention = Math.min(0.98, prefs.smoothing / 100);
         for (const ev of list) {
+            const elapsed = Math.max(0.25, Math.min(48, ev.timeStamp - s.lastSample));
+            s.lastSample = ev.timeStamp;
+            const k = 1 - Math.pow(retention, elapsed * 0.06);
             const pt = toDoc(ev.clientX, ev.clientY);
             const p = s.pen ? (ev.pressure || s.lp) : 1;
             s.mx += (pt.x - s.mx) * k;
@@ -780,6 +786,8 @@ function renderLayers() {
     $('#layerOpacityVal').textContent = `${Math.round(L.opacity * 100)}%`;
     $('#layerUp').disabled = active >= layers.length - 1;
     $('#layerDown').disabled = active <= 0;
+    $('#layerMerge').hidden = active <= 0;
+    $('#layerMerge').disabled = active <= 0 || !L.visible || !layers[active - 1].visible;
     $('#layerDelete').disabled = layers.length <= 1;
     $('#layerAdd').disabled = layers.length >= MAX_LAYERS;
     $('#layerDup').disabled = layers.length >= MAX_LAYERS;
@@ -834,6 +842,40 @@ $('#layerDup').addEventListener('click', () => {
     L.opacity = src.opacity;
     insertLayer(L, active + 1, 'Duplicar camada');
 });
+
+// Composição source-over, da base para o topo. Preservar os dois canvases
+// originais permite desfazer sem ler pixels da GPU ou perder transparência.
+function mergeDown() {
+    if (stroke || active < 1) return;
+    const pos = active - 1;
+    const base = layers[pos];
+    const top = layers[active];
+    if (!base.visible || !top.visible) return;
+    const merged = makeLayer(base.name);
+    for (const layer of [base, top]) {
+        merged.ctx.globalAlpha = layer.opacity;
+        merged.ctx.drawImage(layer.canvas, 0, 0);
+    }
+    merged.ctx.globalAlpha = 1;
+    const apply = () => {
+        layers.splice(pos, 2, merged);
+        active = pos;
+    };
+    apply();
+    pushEntry({
+        label: 'Mesclar camadas',
+        bytes: doc.w * doc.h * 8,
+        undo: () => {
+            layers.splice(pos, 1, base, top);
+            active = pos + 1;
+        },
+        redo: apply
+    });
+    renderLayers();
+    requestRender();
+    toast('Camadas mescladas. Ctrl+Z desfaz.');
+}
+$('#layerMerge').addEventListener('click', mergeDown);
 
 $('#layerDelete').addEventListener('click', () => {
     if (layers.length <= 1) return;
@@ -1245,8 +1287,10 @@ function setOpacity(v) {
 }
 
 /* Cursor do pincel (contorno do tamanho real no zoom atual). */
-function syncCursorSize() {
-    const d = Math.max(4, prefs.size * view.zoom);
+function syncCursorSize(pressure = 1, pen = false) {
+    const d = Math.max(4, 2 * radiusFor(pressure, pen) * view.zoom);
+    if (cursorDiameter === d) return;
+    cursorDiameter = d;
     brushCursor.style.width = `${d}px`;
     brushCursor.style.height = `${d}px`;
 }
@@ -1257,6 +1301,8 @@ function moveCursor(e) {
     const visible = show && !panning && !spaceDown && (t === 'brush' || t === 'eraser' || SHAPES.includes(t));
     brushCursor.classList.toggle('is-visible', visible);
     if (!visible) return;
+    const pen = e.pointerType === 'pen' && e.buttons !== 0 && !SHAPES.includes(t);
+    syncCursorSize(e.pressure || 0.5, pen);
     const r = viewport.getBoundingClientRect();
     brushCursor.style.transform = `translate(${e.clientX - r.left}px, ${e.clientY - r.top}px) translate(-50%, -50%)`;
 }
@@ -1312,6 +1358,7 @@ canvas.addEventListener('pointerdown', (e) => {
         floodFill(pt.x, pt.y);
         return;
     }
+    moveCursor(e);
     beginStroke(e, pt);
 });
 
@@ -1351,6 +1398,7 @@ canvas.addEventListener('pointermove', (e) => {
 });
 
 function releasePointer(e) {
+    if (e.pointerType === 'pen') syncCursorSize();
     pointers.delete(e.pointerId);
     if (pinch && Array.from(pointers.values()).filter((p) => p.type === 'touch').length < 2) {
         pinch = null;
@@ -1359,12 +1407,16 @@ function releasePointer(e) {
         panning = null;
         app.classList.remove('is-panning');
     }
-    if (stroke && e.pointerId === stroke.id) endStroke(true);
+    if (stroke && e.pointerId === stroke.id) {
+        // O último ponto pode chegar apenas na soltura, especialmente no toque.
+        if (e.type === 'pointerup') moveStroke(e);
+        endStroke(true);
+    }
 }
 canvas.addEventListener('pointerup', releasePointer);
 canvas.addEventListener('pointercancel', releasePointer);
 canvas.addEventListener('pointerleave', (e) => {
-    if (e.pointerType === 'mouse') brushCursor.classList.remove('is-visible');
+    if (e.pointerType !== 'touch') brushCursor.classList.remove('is-visible');
 });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -1432,6 +1484,7 @@ document.addEventListener('keydown', (e) => {
         if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
         else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); redo(); }
         else if (k === 's') { e.preventDefault(); saveImage(); }
+        else if (k === 'e' && active > 0) { e.preventDefault(); mergeDown(); }
         else if (k === 'o') { e.preventDefault(); $('#importInput').click(); }
         else if (k === 'n' && e.shiftKey) { e.preventDefault(); $('#layerAdd').click(); }
         else if (k === '0') { e.preventDefault(); fitView(); }

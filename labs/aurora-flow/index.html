@@ -12,10 +12,15 @@
     <meta name="robots" content="index, follow">
     <meta name="theme-color" content="#02060e">
     <link rel="icon" href="/favicon.ico" sizes="any">
-    <meta property="og:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
-    <meta property="og:image:alt" content="Diogo Paulino">
+    <link rel="icon" type="image/svg+xml" href="/labs/marks/aurora-flow.svg">
+    <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/aurora-flow.jpg">
+    <meta property="og:image:alt" content="Cortinas de luz boreal sobre as montanhas">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="800">
+    <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
-    <meta name="twitter:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
+    <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/aurora-flow.jpg">
+    <meta name="twitter:image:alt" content="Cortinas de luz boreal sobre as montanhas">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
     <meta property="og:url" content="https://diogopaulino.com.br/labs/aurora-flow/">
@@ -28,7 +33,7 @@
         content="Noite polar no browser: cortinas de oxigênio, fitas de plasma e um fiorde que reflete o céu. Arraste o campo magnético — por Diogo Paulino.">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
-    <link rel="stylesheet" href="/labs/shared.css?v=17">
+    <link rel="stylesheet" href="/labs/shared.css?v=18">
     <link rel="stylesheet" href="style.css?v=4">
     <script type="application/ld+json">
     {
@@ -48,7 +53,7 @@
             "name": "Diogo Paulino",
             "url": "https://diogopaulino.com.br/"
           },
-          "image": "https://diogopaulino.com.br/assets/img/diogo.jpeg"
+          "image": "https://diogopaulino.com.br/labs/previews/full/aurora-flow.jpg"
         },
         {
           "@type": "BreadcrumbList",
@@ -83,12 +88,7 @@
         <header data-lab-header data-title="Aurora Flow">
             <template data-slot="logo">
                 <div class="app-logo">
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                        aria-hidden="true">
-                        <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
-                        <path d="M17 4a2 2 0 0 0 2 2a2 2 0 0 0 -2 2a2 2 0 0 0 -2 -2a2 2 0 0 0 2 -2" />
-                        <path d="M19 11h2m-1 -1v2" />
-                    </svg>
+                    <img class="lab-mark" src="/labs/marks/aurora-flow.svg" width="24" height="24" alt="">
                     Aurora Flow
                 </div>
             </template>
@@ -125,7 +125,7 @@
         </div>
 
         <div class="dock">
-            <div class="scene-rail" id="sceneRail" role="listbox" aria-label="Cenas"></div>
+            <div class="scene-rail" id="sceneRail" role="listbox" aria-orientation="horizontal" aria-label="Cenas"></div>
 
             <div class="dock-tools">
                 <div class="tool-group" role="group" aria-label="Campo magnético">
@@ -239,7 +239,7 @@
     <footer data-lab-footer data-home-href="/"></footer>
 
     <script src="/labs/shared.js?v=17" defer></script>
-    <script src="script.js?v=4" defer></script>
+    <script src="script.js?v=5" defer></script>
 </body>
 
 </html>

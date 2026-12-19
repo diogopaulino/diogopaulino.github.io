@@ -3,6 +3,7 @@
  * Temas musicais dinâmicos por estágio, SFX táteis, passos e áudio posicional.
  */
 
+import { playFootfall } from '../../../shared/footsteps.js';
 import { clamp } from '../utils/math.js?v=50';
 
 const THEMES = {
@@ -47,7 +48,7 @@ export class AudioManager {
         }
         const Ctx = window.AudioContext || window.webkitAudioContext;
         if (!Ctx) return;
-        this.ctx = new Ctx();
+        this.ctx = new Ctx({ latencyHint: 'interactive' });
         /* ruído branco reaproveitado por duração (passos e impactos tocam toda hora) */
         this._noise = new Map();
         this.master = this.ctx.createGain();
@@ -214,8 +215,13 @@ export class AudioManager {
         }
     }
 
-    footstep(crouch) {
-        this.tone(crouch ? 70 : 95, 0.07, 'sine', crouch ? 0.03 : 0.05);
-        this.noise(0.06, crouch ? 0.02 : 0.04);
+    footstep(crouch, stage, sprinting) {
+        if (!this._enabled || this.muted) return;
+        // O navio continua de madeira mesmo quando a música muda na tempestade.
+        const deck = stage === 'ship' || stage === 'shipEscape' || stage === 'home';
+        const masonry = stage === 'interior' || stage === 'escape';
+        const force = crouch ? 0.36 : sprinting ? 1.3 : 1;
+        this.tone(crouch ? 70 : 95, 0.07, 'sine', 0.036 * force);
+        playFootfall(this.ctx, this.buses.sfx, deck ? 'wood' : masonry ? 'stone' : 'grass', force);
     }
 }

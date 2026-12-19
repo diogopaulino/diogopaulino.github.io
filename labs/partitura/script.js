@@ -317,6 +317,16 @@ class WebAudioSynth {
     v.done = true;
     const t = this.ctx.currentTime;
     try {
+      // Notas futuras ainda não soaram. Cancelar a fonte antes do início,
+      // sem atacar por alguns milissegundos durante o fade das outras vozes.
+      if (v.start >= t) {
+        v.gain.gain.cancelScheduledValues(t);
+        v.gain.gain.setValueAtTime(0, t);
+        // Uma fonte parada antes do início pode ficar sem evento ended.
+        v.disconnect();
+        v.sources.forEach(s => s.stop(t));
+        return;
+      }
       v.gain.gain.cancelScheduledValues(t);
       v.gain.gain.setValueAtTime(Math.max(0, v.gain.gain.value), t);
       v.gain.gain.setTargetAtTime(0, t, tau);
@@ -329,6 +339,7 @@ class WebAudioSynth {
    * instrument }. Nunca lança: se o áudio não estiver pronto, só não soa.
    */
   playNote(pitch, opts = {}) {
+    if (opts.signal?.aborted) return;
     const ctx = this.ensure();
     if (!ctx) return;
     if (ctx.state !== 'running') {
@@ -344,6 +355,11 @@ class WebAudioSynth {
       }
       return;
     }
+    return this.scheduleNote(pitch, opts);
+  }
+
+  scheduleNote(pitch, opts) {
+    const ctx = this.ctx;
     const p = parsePitch(pitch);
     if (!p) return;
     const inst = opts.instrument || this.instrument;
@@ -353,7 +369,7 @@ class WebAudioSynth {
     const f = midiToFreq(p.midi);
     const gain = ctx.createGain();
     const sources = [];
-    const v = { gain, sources, done: false };
+    const v = { gain, sources, done: false, signal: opts.signal, start: t };
     let tail = 0.6;
 
     gain.gain.setValueAtTime(0, t);
@@ -454,12 +470,14 @@ class WebAudioSynth {
       out = pan;
     }
     out.connect(this.bus);
-    sources[0].onended = () => {
+    v.disconnect = () => {
+      sources[0].onended = null;
       v.done = true;
       const i = this.voices.indexOf(v);
       if (i !== -1) this.voices.splice(i, 1);
       try { out.disconnect(); } catch (e) { /* noop */ }
     };
+    sources[0].onended = v.disconnect;
     this.trackVoice(v);
     return t + dur + tail;
   }
@@ -1199,6 +1217,16 @@ function handleNoteInput(pitchOrLetter, event) {
 
 // --- 8. ESCALAS (agendadas no relógio do áudio) ---------------------------
 function stopScale(silent) {
+  // O relógio de áudio agenda a escala inteira. Parar só os temporizadores
+  // da interface deixa notas tocando após mudar de escala, aba ou andamento.
+  const batch = scalePlayback.batch;
+  if (batch) {
+    batch.abort();
+    for (const voice of [...synth.voices]) {
+      if (voice.signal === batch.signal) synth.fadeOut(voice, .012);
+    }
+    scalePlayback.batch = null;
+  }
   scalePlayback.timers.forEach(clearTimeout);
   scalePlayback.timers = [];
   scalePlayback.playing = false;
@@ -1224,8 +1252,11 @@ function playSelectedScale(direction = 'asc') {
   const scale = SCALES[scaleId];
   if (!scale) return;
   const notes = direction === 'asc' ? scale.notes : [...scale.notes].reverse();
-  const gap = 0.42;
+  // Uma semínima por grau. Som e realce usam o mesmo intervalo em segundos.
+  const gap = 60 / Number(document.getElementById('scale-tempo').value);
+  scalePlayback.direction = direction;
   scalePlayback.playing = true;
+  scalePlayback.batch = new AbortController();
   const stopBtn = document.getElementById('btn-stop-scale');
   if (stopBtn) stopBtn.disabled = false;
   updateFeedback(`🎶 ${scale.name} ${direction === 'asc' ? 'subindo' : 'descendo'}…`);
@@ -1234,7 +1265,7 @@ function playSelectedScale(direction = 'asc') {
 
   const start = synth.now() + 0.08;
   notes.forEach((pitch, i) => {
-    synth.playNote(pitch, { when: start + i * gap, dur: i === notes.length - 1 ? 1.1 : 0.5, vel: 0.72 });
+    synth.playNote(pitch, { signal: scalePlayback.batch.signal, when: start + i * gap, dur: i === notes.length - 1 ? 1.1 : gap * 1.1, vel: 0.72 });
     scalePlayback.timers.push(setTimeout(() => {
       showScale(scaleId, i, direction);
       flashKey(pitch);
@@ -1523,6 +1554,9 @@ function setupControlBars() {
     savePrefs();
   });
 
+  document.getElementById('scale-tempo').addEventListener('change', () => {
+    if (scalePlayback.playing) playSelectedScale(scalePlayback.direction);
+  });
   document.getElementById('btn-play-scale')?.addEventListener('click', () => playSelectedScale('asc'));
   document.getElementById('btn-play-scale-desc')?.addEventListener('click', () => playSelectedScale('desc'));
   document.getElementById('btn-stop-scale')?.addEventListener('click', () => stopScale(false));

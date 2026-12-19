@@ -1,12 +1,12 @@
 const LANGUAGES = {
-    en: { name: 'English', flag: '🇺🇸', voice: 'en-US' },
-    es: { name: 'Español', flag: '🇪🇸', voice: 'es-ES' },
-    fr: { name: 'Français', flag: '🇫🇷', voice: 'fr-FR' },
-    de: { name: 'Deutsch', flag: '🇩🇪', voice: 'de-DE' },
-    it: { name: 'Italiano', flag: '🇮🇹', voice: 'it-IT' },
-    ja: { name: '日本語', flag: '🇯🇵', voice: 'ja-JP' },
-    ko: { name: '한국어', flag: '🇰🇷', voice: 'ko-KR' },
-    zh: { name: '中文', flag: '🇨🇳', voice: 'zh-CN' }
+    en: { name: 'English', letter: 'Aa', voice: 'en-US' },
+    es: { name: 'Español', letter: 'Ñ', voice: 'es-ES' },
+    fr: { name: 'Français', letter: 'Œ', voice: 'fr-FR' },
+    de: { name: 'Deutsch', letter: 'ß', voice: 'de-DE' },
+    it: { name: 'Italiano', letter: 'ì', voice: 'it-IT' },
+    ja: { name: '日本語', letter: 'あ', voice: 'ja-JP' },
+    ko: { name: '한국어', letter: '한', voice: 'ko-KR' },
+    zh: { name: '中文', letter: '文', voice: 'zh-CN' }
 };
 
 const LESSONS = {
@@ -2059,6 +2059,7 @@ function loadData() {
             const parsed = JSON.parse(raw);
             return {
                 languages: parsed.languages || {},
+                lastLanguage: Object.hasOwn(LANGUAGES, parsed.lastLanguage) ? parsed.lastLanguage : null,
                 daily: Object.assign({ lastDate: null, streak: 0, longestStreak: 0, history: {}, goalXp: 30 }, parsed.daily || {}),
                 achievements: parsed.achievements || []
             };
@@ -2496,7 +2497,7 @@ class SpeechManager {
         document.querySelectorAll('.btn-speak, .btn-listen-large').forEach((b) => b.classList.toggle('speaking', on));
     }
 
-    speak(text, lang = 'en-US') {
+    speak(text, lang = 'en-US', rate = 0.88) {
         if (!this.synth || !text) return;
 
         this._token = (this._token || 0) + 1;
@@ -2515,7 +2516,7 @@ class SpeechManager {
             utterance.lang = lang;
             const voice = this.voiceFor(lang);
             if (voice) utterance.voice = voice;
-            utterance.rate = 0.88;
+            utterance.rate = rate;
             utterance.pitch = 1;
 
             utterance.onstart = () => {
@@ -2590,6 +2591,7 @@ const DOM = {
     questionType: document.getElementById('question-type'),
     questionText: document.getElementById('question-text'),
     btnSpeak: document.getElementById('btn-speak'),
+    btnSlow: document.getElementById('btn-slow'),
     optionsContainer: document.getElementById('options-container'),
     feedbackArea: document.getElementById('feedback-area'),
     feedbackTitle: document.getElementById('feedback-title'),
@@ -2617,10 +2619,12 @@ const DOM = {
 function selectLanguage(langCode) {
     audio.playClick();
     gameState.currentLang = langCode;
+    appData.lastLanguage = langCode;
+    saveData();
     const lang = LANGUAGES[langCode];
 
     DOM.currentLang.innerHTML = `
-        <span class="current-flag">${lang.flag}</span>
+        <span class="current-flag" aria-hidden="true">${lang.letter}</span>
         <span class="current-name">${lang.name}</span>
     `;
 
@@ -2661,7 +2665,7 @@ function initGame() {
     DOM.gameOver.classList.add('hidden');
     DOM.levelComplete.classList.add('hidden');
     DOM.gameArea.classList.remove('hidden');
-    DOM.btnSpeak.hidden = !speech.canSpeak(LANGUAGES[gameState.currentLang].voice);
+    DOM.btnSlow.hidden = DOM.btnSpeak.hidden = !speech.canSpeak(LANGUAGES[gameState.currentLang].voice);
 
     loadNextExercise();
 }
@@ -3342,20 +3346,29 @@ function setupKeyboardShortcuts(count, callback) {
     };
 }
 
-function speakCurrentWord() {
+function speakCurrentWord(rate) {
     const exercise = gameState.currentExercise;
     if (!exercise) return;
     
     const langCode = LANGUAGES[gameState.currentLang].voice;
     
     if (exercise.type === 'listenWrite' || exercise.type === 'listenChoose' || exercise.type === 'orderWords' || exercise.type === 'fillBlank') {
-        speech.speak(exercise.lesson.sentence, langCode);
+        speech.speak(exercise.lesson.sentence, langCode, rate);
     } else {
-        speech.speak(exercise.lesson.word, langCode);
+        speech.speak(exercise.lesson.word, langCode, rate);
     }
 }
 
+const practiceAgain = document.getElementById('practice-again');
+practiceAgain.addEventListener('click', () => selectLanguage(appData.lastLanguage));
+
 function renderLanguageCards() {
+    const last = appData.lastLanguage;
+    practiceAgain.hidden = !last;
+    if (last) {
+        const due = dueLessons(last).length;
+        practiceAgain.textContent = 'Praticar ' + LANGUAGES[last].name + (due ? ' · ' + due + ' para revisar' : '') + ' →';
+    }
     DOM.languageGrid.querySelectorAll('.language-card').forEach(card => {
         const code = card.dataset.lang;
         const lang = appData.languages[code];
@@ -3464,6 +3477,7 @@ DOM.achievementsModal?.addEventListener('click', (e) => {
     if (e.target === DOM.achievementsModal) DOM.achievementsModal.classList.add('hidden');
 });
 
+DOM.btnSlow.addEventListener('click', () => speakCurrentWord(0.65));
 DOM.btnSpeak.addEventListener('click', () => {
     audio.playClick();
     speakCurrentWord();

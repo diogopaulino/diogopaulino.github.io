@@ -14,6 +14,8 @@
     const ctx = canvas.getContext('2d', { alpha: false });
     const bloomCanvas = document.createElement('canvas');
     const bloomCtx = bloomCanvas.getContext('2d');
+    const halo = document.createElement('canvas');
+    const haloCtx = halo.getContext('2d');
 
     const STORAGE_KEY = 'labs:matrix:v1';
     const FONT_STACK = "'MS Gothic', 'Osaka-Mono', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', 'Noto Sans JP', monospace";
@@ -166,12 +168,15 @@
         // Katakana halfwidth ocupa metade de um em: medir o avanço real mantém as
         // colunas justas como no filme, em vez de espalhadas por um em cheio.
         atlasBodyCtx.font = fontPx + 'px ' + FONT_STACK;
-        let advance = 0;
+        const widths = [];
         for (let i = 0; i < glyphs.length; i++) {
             const w = atlasBodyCtx.measureText(glyphs[i]).width;
-            if (w > advance) advance = w;
+            widths.push(w);
         }
-        atlas.advance = Math.max(3, advance * 1.06);
+        // Um único símbolo de largura cheia não deve duplicar a distância
+        // entre todas as colunas. Comprima só os glifos que ultrapassam a célula.
+        const sorted = widths.slice().sort((a, b) => a - b);
+        atlas.advance = Math.max(3, sorted[sorted.length >> 1] * 1.12, fontPx * 0.62);
 
         [
             [atlas.body, atlasBodyCtx, colors.body, fontPx * 0.16],
@@ -196,10 +201,22 @@
                 const cx = (i % ATLAS_COLS) * tile + tile / 2;
                 const cy = ((i / ATLAS_COLS) | 0) * tile + tile / 2;
                 c.save();
+                // O halo da cabeça não pode contaminar as células adjacentes.
+                c.beginPath();
+                c.rect(cx - tile / 2, cy - tile / 2, tile, tile);
+                c.clip();
                 c.translate(cx, cy);
+                const fit = Math.min(1, atlas.advance / Math.max(1, widths[i]));
+                c.scale(fit, 1);
                 // A fonte do filme é katakana espelhado na horizontal.
                 if (settings.mirror) c.scale(-1, 1);
                 c.fillText(glyphs[i], 0, 0);
+                if (surface === atlas.head) {
+                    c.shadowBlur = 0;
+                    c.globalAlpha = 0.6;
+                    c.fillStyle = '#fff';
+                    c.fillText(glyphs[i], 0, 0);
+                }
                 c.restore();
             }
         });
@@ -284,6 +301,8 @@
 
         bloomCanvas.width = Math.max(1, Math.round(width / 6));
         bloomCanvas.height = Math.max(1, Math.round(height / 6));
+        halo.width = Math.max(1, Math.round(width / 18));
+        halo.height = Math.max(1, Math.round(height / 18));
 
         buildAtlas();
         buildLayers();
@@ -435,7 +454,7 @@
             const headRow = Math.floor(stream.y);
             if (headRow < 0) continue;
 
-            const cx = (stream.x + 0.5) * cellW;
+            const cx = Math.round((stream.x + 0.5) * cellW);
             const base = stream.bright * layer.alpha;
             const len = stream.len;
 
@@ -445,7 +464,7 @@
                 if (row >= rows) continue;
 
                 let a = FALLOFF[((i / len) * 128) | 0] * base;
-                const cy = (row + 0.5) * cellH;
+                const cy = Math.round((row + 0.5) * cellH);
 
                 if (hasPulses) a += pulseBoost(cx, cy, row * cols + stream.x, grid);
                 if (flicker && Math.random() < 0.016) a *= 0.3;
@@ -525,8 +544,16 @@
         bloomCtx.drawImage(canvas, 0, 0, bloomCanvas.width, bloomCanvas.height);
 
         ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = Math.min(0.75, 0.3 * settings.glow);
         ctx.imageSmoothingEnabled = true;
+        // Halo difuso separado do brilho local para preservar a forma dos glifos.
+        const wide = settings.glow > 0.55 && !reducedMotionQuery.matches;
+        if (wide) {
+            haloCtx.globalCompositeOperation = 'copy';
+            haloCtx.drawImage(bloomCanvas, 0, 0, halo.width, halo.height);
+            ctx.globalAlpha = Math.min(0.17, 0.08 * settings.glow);
+            ctx.drawImage(halo, 0, 0, width, height);
+        }
+        ctx.globalAlpha = Math.min(0.75, (wide ? 0.23 : 0.3) * settings.glow);
         ctx.drawImage(bloomCanvas, 0, 0, width, height);
         ctx.globalAlpha = 1;
         ctx.globalCompositeOperation = 'source-over';
@@ -691,13 +718,12 @@
         el: document.getElementById('boot'),
         text: document.getElementById('bootText'),
         skip: document.getElementById('bootSkip'),
-        timers: [],
+        timer: 0,
         active: false
     };
 
     function clearBootTimers() {
-        boot.timers.forEach(clearTimeout);
-        boot.timers = [];
+        clearTimeout(boot.timer);
     }
 
     function endBoot() {
@@ -705,7 +731,7 @@
         boot.active = false;
         clearBootTimers();
         boot.el.classList.add('fading');
-        setTimeout(function () {
+        boot.timer = setTimeout(function () {
             boot.el.hidden = true;
             boot.el.classList.remove('fading');
         }, 900);
@@ -718,29 +744,22 @@
         boot.el.classList.remove('fading');
         boot.text.textContent = '';
 
-        let delay = 500;
-
-        BOOT_SEQUENCE.forEach(function (line, lineIndex) {
-            const chars = Array.from(line.text);
-            const step = 1000 / line.cps;
-
-            boot.timers.push(setTimeout(function () {
-                boot.text.textContent = '';
-            }, delay));
-
-            chars.forEach(function (char, i) {
-                boot.timers.push(setTimeout(function () {
-                    boot.text.textContent += char;
-                    if (char !== ' ') Sound.blip();
-                }, delay + step * (i + 1)));
-            });
-
-            delay += step * (chars.length + 1) + line.hold;
-
-            if (lineIndex === BOOT_SEQUENCE.length - 1) {
-                boot.timers.push(setTimeout(endBoot, delay));
+        // Um único temporizador cancelável, inclusive ao repetir a abertura.
+        let index = 0;
+        let count = 0;
+        function type() {
+            if (index === BOOT_SEQUENCE.length) return endBoot();
+            const line = BOOT_SEQUENCE[index];
+            boot.text.textContent = line.text.slice(0, ++count);
+            if (line.text[count - 1] !== ' ') Sound.blip();
+            const done = count === line.text.length;
+            if (done) {
+                index++;
+                count = 0;
             }
-        });
+            boot.timer = setTimeout(type, done ? line.hold * 0.5 : 600 / line.cps);
+        }
+        type();
     }
 
     boot.skip.addEventListener('click', endBoot);

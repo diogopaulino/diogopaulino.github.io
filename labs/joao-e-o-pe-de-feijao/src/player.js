@@ -165,6 +165,7 @@ export class Player {
      * Devolve INFO (objeto reaproveitado — não guarde a referência).
      */
     update(dt, input, world, camYaw) {
+        this.terrainHeight = world.heightAt;
         this.camYaw = camYaw;
         this.invuln = Math.max(0, this.invuln - dt);
         this.swing = Math.max(0, this.swing - dt);
@@ -513,6 +514,7 @@ export class Player {
         } else {
             a.upper = undefined;
         }
+        a.groundFn = this.grounded && !this.support ? this.terrainHeight : null;
         this.hero.update(dt, a);
     }
 

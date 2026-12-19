@@ -13,13 +13,15 @@
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow, max-image-preview:large">
     <link rel="icon" href="/favicon.ico" sizes="any">
-    <meta property="og:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
-    <meta property="og:image:alt" content="Diogo Paulino">
-    <meta property="og:image:width" content="771">
-    <meta property="og:image:height" content="771">
+    <link rel="icon" type="image/svg+xml" href="/labs/marks/santos-1908.svg">
+    <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/santos-1908.jpg">
+    <meta property="og:image:alt" content="Navio a vapor na névoa do estuário de Santos">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="800">
+    <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
-    <meta name="twitter:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
-    <meta name="twitter:image:alt" content="Diogo Paulino">
+    <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/santos-1908.jpg">
+    <meta name="twitter:image:alt" content="Navio a vapor na névoa do estuário de Santos">
 
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
@@ -36,8 +38,9 @@
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
-    <link rel="stylesheet" href="/labs/shared.css?v=17">
+    <link rel="stylesheet" href="/labs/shared.css?v=18">
     <link rel="stylesheet" href="style.css?v=4">
+    <link rel="stylesheet" href="../shared/world-menu.css?v=1">
 
     <script type="importmap">
     {
@@ -67,7 +70,7 @@
             "name": "Diogo Paulino",
             "url": "https://diogopaulino.com.br/"
           },
-          "image": "https://diogopaulino.com.br/assets/img/diogo.jpeg"
+          "image": "https://diogopaulino.com.br/labs/previews/full/santos-1908.jpg"
         },
         {
           "@type": "BreadcrumbList",
@@ -102,7 +105,7 @@
         <header data-lab-header data-fullscreen data-title="Santos, 1908" data-back-label="Labs">
             <template data-slot="logo">
                 <div class="app-logo">
-                    <span class="brand-mark" aria-hidden="true">⚓</span>
+                    <img class="lab-mark" src="/labs/marks/santos-1908.svg" width="24" height="24" alt="">
                     <span>Santos, 1908</span>
                 </div>
             </template>
@@ -183,13 +186,11 @@
             </div>
         </div>
 
-        <div id="intro" class="overlay" hidden>
+        <div id="intro" data-scene="porto" class="overlay" hidden>
             <div class="overlay-card intro-card">
-                <p class="eyebrow"><i></i> Reconstrução cinematográfica</p>
+                <p class="eyebrow">18 de junho de 1908 · Porto de Santos</p>
                 <h2>Santos, 1908</h2>
-                <p class="lede">Um filme 3D de três minutos no navegador: a câmera acompanha o
-                    <strong>Kasato Maru</strong> entrando no Porto de Santos em 18 de junho de 1908,
-                    com 781 imigrantes japoneses, no auge da era do café.</p>
+                <p class="lede">Acompanhe a chegada do <strong>Kasato Maru</strong> com 781 imigrantes japoneses. Um passeio de três minutos pelo porto na época do café.</p>
                 <div class="settings-row">
                     <label class="field">
                         <span>Qualidade</span>
@@ -214,7 +215,7 @@
                 <details class="menu-disclosure">
                     <summary>Sobre a reconstrução e as fontes</summary>
                     <ul class="feature-list">
-                        <li>Dossiê histórico com fontes e nível de confiança (<a href="research.md">research.md</a>)</li>
+                        <li>Dossiê histórico com fontes e nível de confiança (<a class="source-link" href="research.md">ler o dossiê</a>)</li>
                         <li>Mar → estuário → porto vivo → atracação → Valongo → ascensão</li>
                         <li>Navio com inércia real: 7 nós no canal, freada de ~5 minutos até parar no armazém 14 — o filme corta o tempo entre os planos, como um documentário</li>
                         <li>Céu físico de inverno, mar com ondas e esteira, navio modelado baliza a baliza, cais, cidade, trem e gente com esqueleto</li>

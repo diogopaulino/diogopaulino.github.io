@@ -13,6 +13,7 @@ body {
 :is(.game-boy, .handheld-device) {
     --gb-body: #d8d6cf;
     background-image:
+        url("case-grain.svg"),
         linear-gradient(100deg, #fff5, transparent 25%, #2b293213),
         linear-gradient(180deg, #ffffff52, transparent 7%, transparent 92%, #27212e14);
     box-shadow: inset 2px 3px 4px #fffd, inset -3px -4px 5px #27213542,
@@ -60,4 +61,44 @@ body {
 @media (min-height: 521px) {
     .game-container { padding-top: 0; }
     header[data-lab-header] { margin-bottom: clamp(1rem, 3vh, 2rem); }
+}
+
+/* A serigrafia muda com a carcaça. As ranhuras não interceptam o toque. */
+.handheld-device { --stripe: #81e1b7; }
+.game-boy { --stripe: #ffba71; }
+:is(.handheld-device, .game-boy) :is(.brand-text, .brand) {
+    color: #f6f6ed;
+    font: 800 italic 11px/1 Arial, sans-serif;
+    letter-spacing: .12em;
+}
+:is(.brand-text, .brand)::before {
+    content: "";
+    display: inline-block;
+    vertical-align: baseline;
+    width: 18px;
+    height: 8px;
+    margin-right: 4px;
+    transform: skew(-26deg);
+    background: repeating-linear-gradient(90deg, var(--stripe) 0 4px, transparent 4px 6px);
+}
+.d-pad > button::before {
+    content: "";
+    display: block;
+    position: absolute;
+    inset: 6px;
+    transform: rotate(var(--turn, 0deg));
+    background: linear-gradient(150deg, #080808, #242424);
+    clip-path: polygon(50% 0, 100% 48%, 69% 48%, 69% 85%, 31% 85%, 31% 48%, 0 48%);
+    pointer-events: none;
+}
+.d-pad > :is(.right, .d-pad-right) { --turn: 90deg; }
+.d-pad > :is(.down, .d-pad-down) { --turn: 180deg; }
+.d-pad > :is(.left, .d-pad-left) { --turn: -90deg; }
+.d-pad > :is(.center, .d-pad-center) {
+    background-image: radial-gradient(circle, #151515 0 34%, #494949 40%, transparent 45%);
+    box-shadow: none;
+}
+.speaker-grill span, .speaker .slot {
+    background: #39373b;
+    box-shadow: inset 1px 2px 2px #000a, 1px 1px 1px #fff8;
 }

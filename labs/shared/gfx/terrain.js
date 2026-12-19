@@ -279,8 +279,9 @@ function fillLayer(alb, nrm, i, size, set) {
     const off = i * n * 4;
     const a = alb.image.data;
     const m = nrm.image.data;
-    const arm = imagePixels(set.aoMap.image, size).slice();
-    const nor = imagePixels(set.normalMap.image, size).slice();
+    // getImageData já cria um buffer independente a cada leitura.
+    const arm = imagePixels(set.aoMap.image, size);
+    const nor = imagePixels(set.normalMap.image, size);
     const diff = imagePixels(set.map.image, size);
     let sum = 0;
     let sum2 = 0;
@@ -361,14 +362,17 @@ GfxLay gfxLayers(vec2 p, vec2 dx, vec2 dy, vec4 w, float mixB) {
             vec4 m = textureGrad(uGfxNrm, vec3(p * s, li), dx * s, dy * s);
             vec2 d = (m.xy * 2.0 - 1.0) * vec2(1.0, -1.0);
             #ifdef GFX_ANTITILE
-                float s2 = s * 0.27;
-                vec2 q = R * p * s2 + 0.37;
-                vec4 a2 = textureGrad(uGfxAlb, vec3(q, li), R * dx * s2, R * dy * s2);
-                vec4 m2 = textureGrad(uGfxNrm, vec3(q, li), R * dx * s2, R * dy * s2);
-                vec2 d2 = ((m2.xy * 2.0 - 1.0) * vec2(1.0, -1.0)) * R;
-                a = mix(a, a2, mixB);
-                d = mix(d, d2, mixB);
-                m.zw = mix(m.zw, m2.zw, mixB);
+                // Sem contribuição do segundo tile, evite as duas leituras.
+                if (mixB > 0.001) {
+                    float s2 = s * 0.27;
+                    vec2 q = R * p * s2 + 0.37;
+                    vec4 a2 = textureGrad(uGfxAlb, vec3(q, li), R * dx * s2, R * dy * s2);
+                    vec4 m2 = textureGrad(uGfxNrm, vec3(q, li), R * dx * s2, R * dy * s2);
+                    vec2 d2 = ((m2.xy * 2.0 - 1.0) * vec2(1.0, -1.0)) * R;
+                    a = mix(a, a2, mixB);
+                    d = mix(d, d2, mixB);
+                    m.zw = mix(m.zw, m2.zw, mixB);
+                }
             #endif
             A[i] = a;
             M[i] = vec4(d * uGfxNrmK[i], m.z, m.w * uGfxRoughK[i]);
@@ -445,17 +449,30 @@ const TERRAIN_FRAG_MAP = /* glsl */ `
         gL0 += l.l0 * k;
     }
     if (gSide > 0.001) {
-        bool ux = abs(gNg.x) > abs(gNg.z);
-        GfxLay l = gfxLayers(ux ? vGfxPos.zy : vGfxPos.xy, ux ? gDxX : gDxZ, ux ? gDyX : gDyZ, gW, gMixB);
-        vec3 ta = ux ? normalize(vec3(0.0, 0.0, 1.0) - gNg * gNg.z) : normalize(vec3(1.0, 0.0, 0.0) - gNg * gNg.x);
+        // Uma troca binária de projeção corta a rocha nas diagonais.
+        // Restrinja a leitura extra à transição no perfil alto.
+        float sideX = abs(gNg.x) - abs(gNg.z);
+        #ifdef GFX_CLIFF_BLEND
+            float wx = smoothstep(-0.22, 0.22, sideX);
+        #else
+            float wx = step(0.0, sideX);
+        #endif
         vec3 ty = normalize(vec3(0.0, 1.0, 0.0) - gNg * gNg.y);
-        gC += l.col * gSide;
-        gDW += (ta * l.nrm.x + ty * l.nrm.y) * gSide;
-        gAo += l.ao * gSide;
-        gRo += l.rough * gSide;
-        gCov += l.cov * gSide;
-        gH0 += l.h0 * gSide;
-        gL0 += l.l0 * gSide;
+        for (int face = 0; face < 2; face++) {
+            bool ux = face == 0;
+            float k = (ux ? wx : 1.0 - wx) * gSide;
+            if (k <= 0.0) continue;
+            GfxLay l = gfxLayers(ux ? vGfxPos.zy : vGfxPos.xy, ux ? gDxX : gDxZ, ux ? gDyX : gDyZ, gW, gMixB);
+            vec3 ta = ux ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+            ta = normalize(ta - gNg * dot(ta, gNg));
+            gC += l.col * k;
+            gDW += (ta * l.nrm.x + ty * l.nrm.y) * k;
+            gAo += l.ao * k;
+            gRo += l.rough * k;
+            gCov += l.cov * k;
+            gH0 += l.h0 * k;
+            gL0 += l.l0 * k;
+        }
     }
     // cobertura de grama: onde a camada 0 vence, o chão assume a cor da grama instanciada
     // (um pouco sob as lâminas; por inteiro além do alcance delas, para o campo não "acabar")
@@ -467,10 +484,20 @@ const TERRAIN_FRAG_MAP = /* glsl */ `
     float gMac = (gN2 - 0.5) * 2.0;
     gC *= 1.0 + uGfxMacro * (gMac * 0.2 + (gN1 - 0.5) * 0.24);
     gC = mix(gC, gC * vec3(1.12, 1.02, 0.82), clamp(gMac, 0.0, 1.0) * uGfxMacro * 0.6);
-    gC *= mix(1.0, 0.5, gS.a);
-    gfxTRough = mix(gRo, 0.2, gS.a * 0.75);
-    gfxTAO = gAo;
-    gfxTNrm = gDW;
+    // Os poros e as depressões umedecem primeiro. A película de água
+    // reduz o relevo aparente e concentra o reflexo nas superfícies planas.
+    float cavities = 1.0 - clamp(gAo, 0.0, 1.0);
+    float moisture = clamp(gS.a * (0.80 + 0.4 * gN1 + 0.48 * cavities), 0.0, 1.0);
+    float film = smoothstep(0.42, 0.96, moisture) * smoothstep(0.65, 0.96, gNg.y);
+    gC *= mix(1.0, 0.54, moisture) * (1.0 - 0.14 * cavities);
+    // A variância dos mapas normais diminui com a distância. A rugosidade
+    // compensatória retém os reflexos largos sem cintilar ao mover a câmera.
+    float footprint = max(dot(gDxT, gDxT), dot(gDyT, gDyT));
+    float unresolved = smoothstep(0.0001, 0.0064, footprint);
+    gfxTRough = clamp(mix(gRo, 0.41, moisture * 0.6) * (1.0 - 0.67 * film)
+        + 0.07 * unresolved, 0.12, 1.0);
+    gfxTAO = mix(gAo, 1.0, 0.22 * film);
+    gfxTNrm = gDW * (1.0 - 0.55 * film);
     diffuseColor.rgb *= gC;
 }
 `;
@@ -674,7 +701,9 @@ export function createTerrain({
     // ---------- camadas PBR ----------
     const L = layers.slice(0, 4);
     while (L.length < 4) L.push({ ...L[L.length - 1] });
-    const texSize = T.tex;
+    // Não ampliar os mapas de 512 para 1024 quando a conexão pede economia.
+    const sets = L.map(l => pbrSet(l.set));
+    const texSize = Math.min(T.tex, ...sets.map(set => set.resolution));
     const alb = arrayTexture(texSize, 4, true);
     const nrm = arrayTexture(texSize, 4, false);
     for (let i = 0; i < 4; i++) {
@@ -693,31 +722,47 @@ export function createTerrain({
             m[o + 3] = 235;
         }
     }
-    const sets = L.map((l) => pbrSet(l.set));
-    const pending = new Set([0, 1, 2, 3]);
-    let disposed = false;
-    const ready = new Promise((resolve) => {
-        const t0 = performance.now();
-        const tick = () => {
-            if (disposed) return resolve(false);
-            let changed = false;
-            for (const i of [...pending]) {
-                const s = sets[i];
-                if (s.map.image && s.normalMap.image && s.aoMap.image) {
-                    fillLayer(alb, nrm, i, texSize, s);
-                    pending.delete(i);
-                    changed = true;
+    // Três mapas por camada. Aguardar o trio evita leituras de imagens incompletas.
+    // Agrupar as camadas que chegam no mesmo frame faz só um upload por array.
+    let cancelLoading;
+    const ready = new Promise(resolve => {
+        let done = false;
+        let pending = 4;
+        let scheduled = 0;
+        const queue = [];
+        function finish(ok) {
+            done = true;
+            clearTimeout(timeout);
+            clearTimeout(scheduled);
+            resolve(ok);
+        }
+        cancelLoading = () => finish(false);
+        const timeout = setTimeout(cancelLoading, 20000);
+        function applyLayers() {
+            scheduled = 0;
+            const bytes = texSize * texSize * 4;
+            for (const set of queue) {
+                const first = sets.indexOf(set);
+                fillLayer(alb, nrm, first, texSize, set);
+                pending--;
+                // Camadas repetidas só diferem em escala e cor no shader.
+                for (let i = first + 1; i < sets.length; i++) {
+                    if (sets[i] !== set) continue;
+                    for (const tex of [alb, nrm]) tex.image.data.copyWithin(i * bytes, first * bytes, (first + 1) * bytes);
+                    pending--;
                 }
             }
-            if (changed) {
-                alb.needsUpdate = true;
-                nrm.needsUpdate = true;
-            }
-            if (!pending.size) resolve(true);
-            else if (performance.now() - t0 > 20000) resolve(false);
-            else setTimeout(tick, 60);
-        };
-        tick();
+            queue.length = 0;
+            alb.needsUpdate = nrm.needsUpdate = true;
+            if (!pending) finish(true);
+        }
+        for (const set of new Set(sets)) {
+            set.ready.then(() => {
+                if (done) return;
+                queue.push(set);
+                if (!scheduled) scheduled = setTimeout(applyLayers, 16);
+            });
+        }
     });
 
     const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0, envMapIntensity: 0.85 });
@@ -757,7 +802,8 @@ export function createTerrain({
     };
     material.defines = { GFX_WMIN: T.wMin.toFixed(3) };
     if (T.antiTile) material.defines.GFX_ANTITILE = '';
-    material.customProgramCacheKey = () => `gfxTerrain:${T.antiTile}:${T.wMin}`;
+    if (tn === 'high') material.defines.GFX_CLIFF_BLEND = '';
+    material.customProgramCacheKey = () => `gfxTerrain:${tn}:${T.antiTile}:${T.wMin}`;
 
     // ---------- malha ----------
     const object = new THREE.Group();
@@ -871,7 +917,7 @@ export function createTerrain({
             }
         },
         dispose() {
-            disposed = true;
+            cancelLoading();
             for (const c of chunkList) {
                 c.hi.dispose();
                 c.lo?.dispose();

@@ -13,10 +13,15 @@
   <meta name="author" content="Diogo Paulino">
   <meta name="robots" content="index, follow">
   <link rel="icon" href="/favicon.ico" sizes="any">
-  <meta property="og:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
-  <meta property="og:image:alt" content="Diogo Paulino">
+  <link rel="icon" type="image/svg+xml" href="/labs/marks/piano.svg">
+  <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/piano.jpg">
+  <meta property="og:image:alt" content="Teclas de marfim e ébano com controles do instrumento virtual">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="800">
+  <meta property="og:image:type" content="image/jpeg">
   <meta property="og:locale" content="pt_BR">
-  <meta name="twitter:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
+  <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/piano.jpg">
+  <meta name="twitter:image:alt" content="Teclas de marfim e ébano com controles do instrumento virtual">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
     <meta property="og:url" content="https://diogopaulino.com.br/labs/piano/">
@@ -26,8 +31,8 @@
     <meta name="twitter:title" content="Piano — sintetizador realista de 4 oitavas | Diogo Paulino">
     <meta name="twitter:description" content="Piano de quatro oitavas no navegador, com timbre realista, sensibilidade à velocidade, sustain, multitoque, MIDI e controle pelo teclado.">
   <link rel="stylesheet" href="/assets/css/tokens.css">
-  <link rel="stylesheet" href="/labs/shared.css?v=17">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="/labs/shared.css?v=18">
+  <link rel="stylesheet" href="style.css?v=6">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -46,7 +51,7 @@
           "name": "Diogo Paulino",
           "url": "https://diogopaulino.com.br/"
         },
-        "image": "https://diogopaulino.com.br/assets/img/diogo.jpeg"
+        "image": "https://diogopaulino.com.br/labs/previews/full/piano.jpg"
       },
       {
         "@type": "BreadcrumbList",
@@ -79,9 +84,7 @@
 <body>
   <div class="container">
     <header data-lab-header data-fullscreen data-title="Piano">
-      <template data-slot="logo">
-        🎹 Piano
-      </template>
+      <template data-slot="logo"><div class="app-logo"><img class="lab-mark" src="/labs/marks/piano.svg" width="24" height="24" alt=""> Piano</div></template>
     </header>
 
     <main class="piano-stage" aria-labelledby="piano-title">
@@ -99,6 +102,7 @@
         <div class="piano-fallboard" aria-hidden="true">
           <span class="fallboard-brand">Diogo Paulino</span>
           <span class="fallboard-model">Concert · 49</span>
+          <span id="played-notes" hidden></span>
         </div>
         <div class="piano-wrapper">
           <div class="piano" id="piano" role="application"

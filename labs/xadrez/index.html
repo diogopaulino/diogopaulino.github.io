@@ -13,10 +13,15 @@
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
     <link rel="icon" href="/favicon.ico" sizes="any">
-    <meta property="og:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
-    <meta property="og:image:alt" content="Diogo Paulino">
+    <link rel="icon" type="image/svg+xml" href="/labs/marks/xadrez.svg">
+    <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/xadrez.jpg">
+    <meta property="og:image:alt" content="Tabuleiro, peças de madeira e painel da partida">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="800">
+    <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
-    <meta name="twitter:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
+    <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/xadrez.jpg">
+    <meta name="twitter:image:alt" content="Tabuleiro, peças de madeira e painel da partida">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
     <meta property="og:url" content="https://diogopaulino.com.br/labs/xadrez/">
@@ -50,7 +55,7 @@
             "name": "Diogo Paulino",
             "url": "https://diogopaulino.com.br/"
           },
-          "image": "https://diogopaulino.com.br/assets/img/diogo.jpeg"
+          "image": "https://diogopaulino.com.br/labs/previews/full/xadrez.jpg"
         },
         {
           "@type": "BreadcrumbList",
@@ -157,14 +162,15 @@
 
         <div id="intro" class="overlay" hidden>
             <div class="overlay-card intro-card">
-                <p class="eyebrow">SUA PARTIDA</p>
-                <h2>À mesa.</h2>
-                <p class="lede">Um bom lugar para pensar.</p>
-                <ol class="howto" aria-label="Como jogar">
-                    <li><b>Toque numa peça.</b> <span>Pontos dourados mostram para onde ela pode ir.</span></li>
-                    <li><b>Toque num ponto.</b> <span>A peça anda e a máquina responde.</span></li>
-                    <li><b>Xeque-mate vence.</b> <span>Encurrale o rei rival até ele não ter para onde fugir.</span></li>
-                </ol>
+                <h2>Nova partida</h2>
+                <details class="rules">
+                    <summary>Como jogar</summary>
+                    <ol class="howto" aria-label="Como jogar">
+                        <li><b>Toque numa peça.</b> <span>Pontos dourados mostram para onde ela pode ir.</span></li>
+                        <li><b>Toque num ponto.</b> <span>A peça anda e a máquina responde.</span></li>
+                        <li><b>Xeque-mate vence.</b> <span>Encurrale o rei rival até ele não ter para onde fugir.</span></li>
+                    </ol>
+                </details>
                 <div class="settings-row">
                     <label class="field">
                         <span>Modo</span>

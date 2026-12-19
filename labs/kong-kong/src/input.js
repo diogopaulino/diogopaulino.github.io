@@ -1,3 +1,4 @@
+import { createPad } from '../../shared/gamepad.js';
 /**
  * Teclado + toque. Flags lidas a cada frame pelo jogo.
  * jumpPressed / rollPressed são pulsos (edge) consumidos pelo update.
@@ -20,8 +21,11 @@ export function createInput() {
     m: 'mute', M: 'mute'
   };
 
+  const physical = new Map();
   function onKey(e, isDown) {
-    const bind = map[e.key];
+    if (isDown && (e.ctrlKey || e.metaKey || e.altKey)) return;
+    const key = e.code || e.key;
+    const bind = isDown ? map[e.key] : physical.get(key);
     if (!bind) return;
     // Botões dos painéis (Jogar, Continuar…) usam Enter/Espaço nativos; o jogo não
     // recebe a mesma tecla em dobro. Esc e setas continuam chegando ao jogo.
@@ -31,6 +35,7 @@ export function createInput() {
       e.preventDefault();
     }
     if (isDown) {
+      physical.set(key, bind);
       if (!down[bind]) {
         if (bind === 'jump') pulse.jump = true;
         if (bind === 'roll') pulse.roll = true;
@@ -44,13 +49,18 @@ export function createInput() {
       }
       down[bind] = true;
     } else {
-      down[bind] = false;
+      physical.delete(key);
+      down[bind] = [...physical.values()].includes(bind);
     }
   }
 
   window.addEventListener('keydown', (e) => onKey(e, true), { passive: false });
   window.addEventListener('keyup', (e) => onKey(e, false));
+  const resetHolds = [];
   function releaseAll() {
+    for (const reset of resetHolds) reset();
+    physical.clear();
+    for (const k of Object.keys(pulse)) pulse[k] = false;
     for (const k of Object.keys(down)) down[k] = false;
     for (const k of Object.keys(touch)) touch[k] = false;
     document.querySelectorAll('.pad-btn.is-down').forEach((el) => el.classList.remove('is-down'));
@@ -62,37 +72,28 @@ export function createInput() {
 
   function bindHold(el, flag) {
     if (!el) return;
-    const start = (ev) => {
-      ev.preventDefault();
-      touch[flag] = true;
-      el.classList.add('is-down');
-      if (flag === 'jump') pulse.jump = true;
-      if (flag === 'roll') pulse.roll = true;
-      if (flag === 'up') pulse.up = true;
-    };
-    const end = (ev) => {
-      ev.preventDefault();
-      touch[flag] = false;
-      el.classList.remove('is-down');
-    };
-    el.addEventListener('pointerdown', start);
-    el.addEventListener('pointerup', end);
-    el.addEventListener('pointercancel', end);
-    el.addEventListener('pointerleave', end);
+    resetHolds.push(LabControls.hold(el, pressed => {
+      touch[flag] = pressed;
+      el.classList.toggle('is-down', pressed);
+      if (pressed && (flag === 'jump' || flag === 'roll' || flag === 'up')) pulse[flag] = true;
+    }));
   }
 
+  const pad = createPad({ left: 14, right: 15, up: 12, down: 13, jump: 0, roll: 2, start: 9, pause: 8 },
+    (key, pressed) => { if (pressed) pulse[key] = true; });
   return {
+    poll: pad.poll,
     down,
     touch,
     pulse,
     bindHold,
     releaseAll,
-    left() { return !!(down.left || touch.left); },
-    right() { return !!(down.right || touch.right); },
-    up() { return !!(down.up || touch.up); },
-    downHeld() { return !!(down.down || touch.down); },
-    jumpHeld() { return !!(down.jump || touch.jump); },
-    rollHeld() { return !!(down.roll || touch.roll); },
+    left() { return !!(down.left || touch.left || pad.held.has('left')); },
+    right() { return !!(down.right || touch.right || pad.held.has('right')); },
+    up() { return !!(down.up || touch.up || pad.held.has('up')); },
+    downHeld() { return !!(down.down || touch.down || pad.held.has('down')); },
+    jumpHeld() { return !!(down.jump || touch.jump || pad.held.has('jump')); },
+    rollHeld() { return !!(down.roll || touch.roll || pad.held.has('roll')); },
     consume(name) {
       const v = pulse[name];
       pulse[name] = false;

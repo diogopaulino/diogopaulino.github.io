@@ -971,3 +971,18 @@ kbd {
 @media (pointer: coarse) {
     .layer-actions .icon-btn, .layer-eye { min-width: 44px; min-height: 44px; }
 }
+
+#layerMerge {
+    width: 100%;
+    min-height: 44px;
+    margin-bottom: 8px;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: .85rem;
+    border-radius: 6px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-strong);
+    cursor: pointer;
+}
+#layerMerge:disabled { opacity: .55; cursor: default; }
+#layerMerge:enabled:hover { border-color: var(--accent); }

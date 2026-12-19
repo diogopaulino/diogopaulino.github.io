@@ -134,12 +134,17 @@ const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
 
 let dpr = 1;
 const starfield = document.createElement('canvas');
+// Apenas a faixa ocupada pelo solo é rasterizada, uma vez por relevo.
+// O módulo, os sinalizadores e as partículas continuam na câmera de voo.
+const groundStrip = document.createElement('canvas');
+let groundTop = 0;
+let groundDirty = true;
 let starfieldDirty = true;
 
 function syncHiDPI() {
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     if (canvas.width !== Math.round(LOGICAL_WIDTH * dpr) || canvas.height !== Math.round(LOGICAL_HEIGHT * dpr)) {
-        starfieldDirty = true;
+        starfieldDirty = groundDirty = true;
         canvas.width = Math.round(LOGICAL_WIDTH * dpr);
         canvas.height = Math.round(LOGICAL_HEIGHT * dpr);
     }
@@ -169,6 +174,7 @@ let engineParticleBudget = 0;
 let shake = 0;
 
 const keys = {};
+const flightControls = LabControls.sources((code, down) => { keys[code] = down; });
 
 /* Gradientes criados uma vez: o canvas aplica a transformação na hora de
    pintar, então o mesmo gradiente serve em qualquer posição/rotação/zoom. */
@@ -619,6 +625,7 @@ const lander = {
 };
 
 function clearKeys() {
+    flightControls.clear();
     Object.keys(keys).forEach(code => {
         keys[code] = false;
     });
@@ -661,6 +668,7 @@ function generateStars() {
 }
 
 function generateTerrain() {
+    groundDirty = true;
     const startY = LOGICAL_HEIGHT * 0.82;
     terrain = [
         { x: 0, y: LOGICAL_HEIGHT },
@@ -1171,6 +1179,18 @@ function setReadout(id, value) {
 
 let lastFuelRatio = -1;
 
+// Margem vertical para atingir a velocidade de toque. Projeta o empuxo
+// escolhido no eixo vertical, desconta a gravidade e reserva 0,45 s
+// para a reação e subida do motor. É uma indicação, sem alterar a física.
+function brakingHeight(mass, safeSpeed) {
+    const v = lander.vy;
+    const g = PHYSICS.gravity;
+    const a = PHYSICS.maxThrust * prefs.throttle * Math.cos(lander.angle) / mass - g;
+    if (a <= 0) return Infinity;
+    const lag = 0.45 * (1 - Math.min(1, lander.throttle / Math.max(0.01, prefs.throttle)));
+    return v * lag + g * lag * lag / 2 + ((v + g * lag) ** 2 - safeSpeed ** 2) / (2 * a);
+}
+
 function updateHUD() {
     const altitude = getCurrentAltitude();
     const angleDegrees = normalizeAngle(lander.angle) * 180 / Math.PI;
@@ -1223,7 +1243,9 @@ function updateHUD() {
         if (lander.fuel <= 0) setFlightStatus('SEM PROPELENTE', 'danger');
         else if (lowFuelWarned) setFlightStatus('PROPELENTE BAIXO', 'danger');
         else if (lander.contact) setFlightStatus('CONTATO', 'safe');
-        else if (altitude < 40) setFlightStatus('APROXIMAÇÃO', 'caution');
+        else if (lander.vy > lim.vy && altitude < brakingHeight(mass, lim.vy)) {
+            setFlightStatus('FREAR AGORA', 'danger');
+        } else if (altitude < 40) setFlightStatus('APROXIMAÇÃO', 'caution');
         else setFlightStatus('DESCIDA');
     }
 }
@@ -1262,16 +1284,31 @@ function drawStars(target) {
         target.fillRect(star.x, star.y, star.size, star.size);
     });
     target.globalAlpha = 1;
-    // A Terra no céu negro — referência de que o “chão” é a Lua.
-    target.fillStyle = '#1e3a8a';
-    target.beginPath();
-    target.arc(330, 70, 15, 0, Math.PI * 2);
-    target.fill();
-    target.fillStyle = '#7dd3fc';
-    target.beginPath();
-    target.arc(330, 70, 15, -Math.PI / 2, Math.PI / 2);
-    target.ellipse(330, 70, 6, 15, 0, Math.PI / 2, -Math.PI / 2, false);
-    target.fill();
+    // Esfera iluminada pela direita. A distância à borda reforça a atmosfera.
+    const halo = target.createRadialGradient(330, 70, 16, 330, 70, 40);
+    halo.addColorStop(0, '#48b6ff62');
+    halo.addColorStop(1, '#1060ca00');
+    target.fillStyle = halo;
+    target.fillRect(290, 30, 80, 80);
+    for (let y = -18; y < 18; y++) {
+        for (let x = -18; x < 18; x++) {
+            const u = (x + .5) / 18;
+            const v = (y + .5) / 18;
+            const r2 = u * u + v * v;
+            if (r2 >= 1) continue;
+            const z = Math.sqrt(1 - r2);
+            const light = clamp(.82 * u - .32 * v + .48 * z, .04, 1);
+            const rim = (1 - z) ** 3;
+            const clouds = Math.sin(v * 41 + Math.sin(7 * u) * 2) + Math.cos(25 * u + v * 16);
+            const white = Math.max(0, clouds - .55) * 118 + (Math.abs(v) > .86 ? 90 : 0);
+            const land = Math.sin(u * 12 + v * 4) + Math.cos(v * 13) + .25 * clouds > 1.05;
+            const red = (white + (land ? 115 : 34)) * light + 37 * rim;
+            const green = (white + (land ? 157 : 108)) * light + 119 * rim;
+            const blue = (white + (land ? 104 : 202)) * light + 158 * rim + 17;
+            target.fillStyle = `rgb(${red},${green},${blue})`;
+            target.fillRect(330 + x, 70 + y, 1, 1);
+        }
+    }
 }
 
 function drawTerrain(target) {
@@ -1279,37 +1316,55 @@ function drawTerrain(target) {
     target.save();
     target.beginPath();
     target.moveTo(0, LOGICAL_HEIGHT);
-    for (let i = 0; i < terrain.length; i++) target.lineTo(terrain[i].x, terrain[i].y);
+    for (const pt of terrain) target.lineTo(pt.x, pt.y);
     target.lineTo(LOGICAL_WIDTH, LOGICAL_HEIGHT);
     target.closePath();
-
-    // Regolito lunar com gradiente de profundidade realista
     target.fillStyle = g.regolith;
     target.fill();
-
-    // Recorte para desenhar crateras sombreadas e rochas dentro do solo lunar
     target.save();
     target.clip();
 
-    target.fillStyle = 'rgba(15, 23, 42, 0.42)';
+    // Os estratos seguem o perfil usado pela colisão. A semente local mantém
+    // os mesmos veios em telas de diferentes densidades sem afetar a física.
+    let seed = 2807;
+    const rand = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
+    for (let x = 0; x < LOGICAL_WIDTH; x++) {
+        const y = getGroundY(x);
+        const slope = getGroundY(x + 1) - y;
+        target.fillStyle = slope > 0 ? '#ecdbc632' : '#10141d45';
+        target.fillRect(x, y, 1, 8 + rand() * 17);
+        for (let i = 0; i < 36; i++) {
+            const depth = rand() ** 2 * (LOGICAL_HEIGHT - y);
+            target.fillStyle = rand() < .48 ? '#10121a55' : '#fff0cc3d';
+            target.fillRect(x, y + depth, 1 + rand() * 2, .5 + rand() * .7);
+        }
+    }
     for (const c of terrainCraters) {
+        target.save();
+        target.translate(c.x, c.y);
+        target.scale(c.rx, c.ry);
+        // Cuia em sombra no lado do sol, parede oposta recebendo luz.
+        const bowl = target.createRadialGradient(.3, -.2, .08, 0, 0, 1.12);
+        bowl.addColorStop(0, '#0d1119e6');
+        bowl.addColorStop(.63, '#1c2332b0');
+        bowl.addColorStop(.83, '#b7b6ad99');
+        bowl.addColorStop(1, '#171b2400');
+        target.fillStyle = bowl;
         target.beginPath();
-        target.ellipse(c.x, c.y, c.rx, c.ry, 0, 0, Math.PI * 2);
+        target.arc(0, 0, 1.13, 0, 2 * Math.PI);
         target.fill();
+        target.restore();
     }
-    target.strokeStyle = 'rgba(241, 245, 249, 0.35)';
-    target.lineWidth = 1.2;
-    for (const c of terrainCraters) {
+    for (const {x, y, w, h} of terrainRocks) {
+        target.fillStyle = '#141823aa';
         target.beginPath();
-        target.ellipse(c.x, c.y, c.rx, c.ry, 0, 0.1 * Math.PI, 0.9 * Math.PI);
-        target.stroke();
-    }
-
-    for (const r of terrainRocks) {
-        target.fillStyle = 'rgba(30, 41, 59, 0.55)';
-        target.fillRect(r.x, r.y, r.w, r.h);
-        target.fillStyle = 'rgba(248, 250, 252, 0.45)';
-        target.fillRect(r.x, r.y, r.w * 0.6, 1.2);
+        target.moveTo(x - w, y + h);
+        target.lineTo(x + w * .4, y - h * .3);
+        target.lineTo(x + w, y);
+        target.lineTo(x + w, y + h);
+        target.fill();
+        target.fillStyle = '#fcf1dab0';
+        target.fillRect(x + w * .5, y, w * .5, 1);
     }
     target.restore();
 
@@ -1482,7 +1537,16 @@ function draw() {
     }
     ctx.setTransform(z, 0, 0, z, (-camera.x0 * camera.z + sx) * dpr, (-camera.y0 * camera.z + sy) * dpr);
     const now = performance.now();
-    drawTerrain(ctx);
+    if (groundDirty) {
+        groundTop = Math.floor(Math.min(...terrain.map(p => p.y))) - 4;
+        groundStrip.width = canvas.width;
+        groundStrip.height = Math.ceil((LOGICAL_HEIGHT - groundTop) * dpr);
+        const ground = groundStrip.getContext('2d');
+        ground.setTransform(dpr, 0, 0, dpr, 0, -groundTop * dpr);
+        drawTerrain(ground);
+        groundDirty = false;
+    }
+    ctx.drawImage(groundStrip, 0, groundTop, LOGICAL_WIDTH, groundStrip.height / dpr);
     drawBeacons(ctx, now);
     drawLandingGuide(ctx);
     drawParticles(ctx);
@@ -1556,6 +1620,8 @@ function stopLoop() {
 }
 
 window.addEventListener('keydown', event => {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing ||
+        event.target.closest?.('input,select,textarea,[contenteditable=true]')) return;
     userGestured = true;
     if (event.code === 'Space' && event.target.closest?.('button:focus-visible')) return;
     const gameCodes = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyW', 'KeyA', 'KeyD'];
@@ -1587,11 +1653,11 @@ window.addEventListener('keydown', event => {
         startMission({ nextLevel: gameState === 'LANDED' });
     }
 
-    keys[event.code] = true;
+    if (!event.repeat && gameCodes.includes(event.code)) flightControls.set(event.code, 'key', true);
 });
 
 window.addEventListener('keyup', event => {
-    keys[event.code] = false;
+    flightControls.set(event.code, 'key', false);
 });
 
 // Perder o foco solta tudo e pausa o voo: ninguém volta e encontra a nave no chão.
@@ -1603,26 +1669,15 @@ window.addEventListener('blur', () => {
 function bindButton(id, code) {
     const element = document.getElementById(id);
 
-    const setPressed = pressed => {
-        keys[code] = pressed;
-        element.classList.toggle('active', pressed);
-    };
-
-    element.addEventListener('pointerdown', event => {
-        event.preventDefault();
-        userGestured = true;
-        capturePointer(element, event.pointerId);
-        if (paused) {
-            setPaused(false);
-        } else if (gameState !== 'PLAYING') {
-            startMission({ nextLevel: gameState === 'LANDED' });
+    LabControls.hold(element, down => {
+        if (down) {
+            userGestured = true;
+            if (paused) setPaused(false);
+            else if (gameState !== 'PLAYING') startMission({ nextLevel: gameState === 'LANDED' });
         }
-        setPressed(true);
+        flightControls.set(code, element, down);
+        element.classList.toggle('active', down);
     });
-    element.addEventListener('pointerup', () => setPressed(false));
-    element.addEventListener('pointercancel', () => setPressed(false));
-    element.addEventListener('lostpointercapture', () => setPressed(false));
-    element.addEventListener('contextmenu', event => event.preventDefault());
 }
 
 document.getElementById('btnNewGame').addEventListener('click', () => {
@@ -1719,3 +1774,16 @@ syncPauseButton();
 syncBest();
 draw();
 startLoop();
+
+LabControls.pad({ ArrowLeft: 14, ArrowRight: 15, ArrowUp: 0, Space: 7, less: 4, more: 5, start: 9 }, (action, down) => {
+    if (action === 'start' || (action === 'ArrowUp' && (paused || gameState !== 'PLAYING'))) {
+        if (!down) return;
+        if (gameState !== 'PLAYING') startMission({ nextLevel: gameState === 'LANDED' });
+        else setPaused(!paused);
+        return;
+    }
+    if (paused || gameState !== 'PLAYING') return;
+    if (action === 'less' || action === 'more') {
+        if (down) setThrottle(prefs.throttle + (action === 'more' ? 0.1 : -0.1));
+    } else flightControls.set(action, 'pad', down);
+});

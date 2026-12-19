@@ -122,14 +122,27 @@ function drawWood(ctx, w, h) {
         ctx.moveTo(0, y);
         ctx.lineTo(w, y);
         ctx.stroke();
-        ctx.strokeStyle = 'rgba(90,50,22,0.28)';
-        ctx.lineWidth = 1;
-        for (let k = 0; k < 9; k++) {
+        // O veio desvia ao redor do nó e fecha na mesma altura em ambas
+        // as bordas da textura. O relevo e o polimento usam a mesma matriz.
+        const knotX = w * (.2 + rand() * .6);
+        const knotY = y + ph * (.35 + rand() * .3);
+        for (let ring = 0; ring < 4; ring++) {
             ctx.beginPath();
-            const yy = y + 6 + rand() * (ph - 12);
-            ctx.moveTo(0, yy);
-            for (let x = 0; x <= w; x += 18) {
-                ctx.lineTo(x, yy + Math.sin(x * 0.04 + i + k) * 1.6);
+            ctx.ellipse(knotX, knotY, 5 + ring * 3, 1 + ring * 1.2, -.04, 0, 2 * Math.PI);
+            ctx.strokeStyle = 'rgba(59,29,12,.32)';
+            ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(90,50,22,0.25)';
+        ctx.lineWidth = 1;
+        for (let k = 0; k < 36; k++) {
+            ctx.beginPath();
+            ctx.lineWidth = .35 + rand() * .8;
+            const yy = y + 5 + rand() * (ph - 10);
+            const rise = Math.sign(yy - knotY) * Math.max(0, 1 - Math.abs(yy - knotY) / 18) * 7;
+            for (let x = 0; x <= w; x += 4) {
+                const phase = x / w * 2 * Math.PI;
+                const bend = rise * Math.exp(-((x - knotX) ** 2) / 840);
+                ctx.lineTo(x, yy + bend + Math.sin(phase * 3 + i + yy * .08) * 1.65 + Math.cos(phase * 8 + k * .4) * .42);
             }
             ctx.stroke();
         }

@@ -446,6 +446,25 @@ export function buildSteamer(mats, spec) {
     if (name) {
         const tex = signTexture(name, { w: 1024, h: 128, bg: null, fg: '#f2efe6', font: 'bold 92px Georgia, serif', border: false });
         const mat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.35, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2 });
+        // O registro de 1908 mostra as letras na popa. Projeta a faixa em
+        // cada seção da contra-almeida elíptica para não flutuar no ar.
+        if (detail > 1) {
+            const text = new THREE.PlaneGeometry(6.4, 0.84, 40, 4);
+            const pos = text.attributes.position;
+            for (let i = 0; i < pos.count; i++) {
+                const x = -pos.getX(i);
+                const y = h.deckYAt(-L / 2) - 1.45 + pos.getY(i);
+                let lo = -L / 2, hi = lo + 0.12 * L;
+                for (let j = 0; j < 13; j++) {
+                    const mid = (lo + hi) * 0.5;
+                    if (hb(mid, y) < Math.abs(x)) lo = mid;
+                    else hi = mid;
+                }
+                pos.setXYZ(i, x, y, lo - 0.085);
+            }
+            text.computeVertexNormals();
+            group.add(new THREE.Mesh(text, mat));
+        }
         for (const s of [1, -1]) {
             const z = L / 2 - 13;
             const y = h.deckYAt(z) - 1.25;

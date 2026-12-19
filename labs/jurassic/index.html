@@ -13,10 +13,15 @@
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
     <link rel="icon" href="/favicon.ico" sizes="any">
-    <meta property="og:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
-    <meta property="og:image:alt" content="Diogo Paulino — Jurassic, safári 3D de jipe">
+    <link rel="icon" type="image/svg+xml" href="/labs/marks/jurassic.svg">
+    <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/jurassic.jpg">
+    <meta property="og:image:alt" content="Veículo de safári diante da entrada do parque">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="800">
+    <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
-    <meta name="twitter:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
+    <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/jurassic.jpg">
+    <meta name="twitter:image:alt" content="Veículo de safári diante da entrada do parque">
 
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
@@ -32,8 +37,9 @@
     <link rel="stylesheet" href="/assets/fonts/barlow/font.css">
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
-    <link rel="stylesheet" href="/labs/shared.css?v=17">
+    <link rel="stylesheet" href="/labs/shared.css?v=18">
     <link rel="stylesheet" href="style.css?v=6">
+    <link rel="stylesheet" href="../shared/world-menu.css?v=1">
 
     <script type="importmap">
     {
@@ -61,7 +67,7 @@
             "name": "Diogo Paulino",
             "url": "https://diogopaulino.com.br/"
           },
-          "image": "https://diogopaulino.com.br/assets/img/diogo.jpeg"
+          "image": "https://diogopaulino.com.br/labs/previews/full/jurassic.jpg"
         },
         {
           "@type": "BreadcrumbList",
@@ -96,7 +102,7 @@
         <header data-lab-header data-fullscreen data-title="Jurassic" data-back-label="Labs">
             <template data-slot="logo">
                 <div class="app-logo">
-                    <span class="brand-mark" aria-hidden="true"></span>
+                    <img class="lab-mark" src="/labs/marks/jurassic.svg" width="24" height="24" alt="">
                     <span>Jurassic</span>
                 </div>
             </template>
@@ -182,18 +188,21 @@
             </div>
         </div>
 
-        <div id="menuOverlay" class="overlay menu-overlay" hidden>
+        <div id="menuOverlay" data-scene="safari" class="overlay menu-overlay" hidden>
             <div class="overlay-card menu-card">
                 <header class="menu-head">
-                    <p class="eyebrow"><i></i> Safári de jipe · seis espécies</p>
+                    <p class="eyebrow">Diário de campo</p>
                     <h1><span>Jurassic</span></h1>
-                    <p class="lede">Dirija o jipe pela ilha e observe os seis dinossauros para completar o diário.</p>
+                    <p class="lede">Dirija pela reserva, encontre as seis espécies e observe cada uma de perto.</p>
                 </header>
-                <ol class="howto" aria-label="Como jogar">
-                    <li><b class="howto-icon" aria-hidden="true">➜</b><span><strong>Siga a seta</strong><small>e a coluna de luz âmbar até o próximo dinossauro</small></span></li>
-                    <li><b class="howto-icon" aria-hidden="true">◉</b><span><strong>Chegue perto e observe</strong><small class="only-board">segure E (ou botão direito)</small><small class="only-touch">segure o botão OBSERVAR</small></span></li>
-                    <li><b class="howto-icon howto-icon--danger" aria-hidden="true">!</b><span><strong>Cuidado com o rex</strong><small>ele avisa antes do bote · 3 mordidas e o turno acaba</small></span></li>
-                </ol>
+                <details class="menu-disclosure field-guide">
+                    <summary>Como jogar</summary>
+                    <ol class="howto" aria-label="Como jogar">
+                        <li><b class="howto-icon" aria-hidden="true">➜</b><span><strong>Siga a seta</strong><small>e a coluna de luz âmbar até o próximo dinossauro</small></span></li>
+                        <li><b class="howto-icon" aria-hidden="true">◉</b><span><strong>Chegue perto e observe</strong><small class="only-board">segure E (ou botão direito)</small><small class="only-touch">segure o botão OBSERVAR</small></span></li>
+                        <li><b class="howto-icon howto-icon--danger" aria-hidden="true">!</b><span><strong>Cuidado com o rex</strong><small>ele avisa antes do bote · 3 mordidas e o turno acaba</small></span></li>
+                    </ol>
+                </details>
                 <div class="menu-foot menu-foot--top">
                     <button id="startButton" class="primary-button primary-button--big" type="button">
                         <span>Começar o safári</span>
@@ -221,6 +230,7 @@
                             <span><kbd>E</kbd> / direito observar</span>
                             <span><kbd>T</kbd> hora · <kbd>R</kbd> chuva · <kbd>L</kbd> faróis</span>
                             <span><kbd>C</kbd> câmera · <kbd>P</kbd> pausa · <kbd>M</kbd> som</span>
+                            <span>Controle · A observa, B aciona o freio de mão e X liga os faróis. Analógicos movem e giram a câmera. RT acelera, LT freia, Y muda a vista e Start pausa.</span>
                         </div>
                         <div class="keys keys--touch">
                             <span>Direcional da esquerda: para cima acelera, para baixo freia e dá ré, para os lados esterça. Arraste a área da direita para olhar.</span>
@@ -313,7 +323,8 @@
 
     <script src="/labs/shared.js?v=17" defer></script>
     <script type="module" src="../shared/gfx/check-webgl.js"></script>
-    <script type="module" src="src/main.js?v=23"></script>
+    <script src="/labs/shared/controls.js?v=1" defer></script>
+    <script type="module" src="src/main.js?v=24"></script>
 </body>
 
 </html>

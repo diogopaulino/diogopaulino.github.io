@@ -19,8 +19,8 @@ export const PLINTH_TOP = 0.2;
 
 const THEMES = {
     dark: {
-        hdri: 'dusk', env: 0.4, exposure: 1.0, cyc: 0x3a3144, floor: 0x1d1726, key: 0xffe8cc, keyI: 44, fill: 0xa9bcff, fillI: 11,
-        rim: 0xffa25e, rimI: 120, kick: 0xb58cff, kickI: 70, wash: 0xa87ac0, washI: 140, bloom: 0.05, vignette: 0.4, dust: 0xffd9a6, sky: 0x8a78b8, ground: 0x4a3a5a, ambI: 0.55, halo: 0xa0509a, haloI: 0.3, gloss: 0x1c1626
+        hdri: 'dusk', env: 0.4, exposure: 1.0, cyc: 0x3a3144, floor: 0x1d1726, key: 0xffe8cc, keyI: 44, fill: 0xc9d7ff, fillI: 18,
+        rim: 0xffa25e, rimI: 84, kick: 0xb58cff, kickI: 52, wash: 0xa87ac0, washI: 140, bloom: 0.05, vignette: 0.4, dust: 0xffd9a6, sky: 0x8a78b8, ground: 0x4a3a5a, ambI: 0.55, halo: 0xa0509a, haloI: 0.3, gloss: 0x1c1626
     },
     light: {
         hdri: 'overcast', env: 0.7, exposure: 0.95, cyc: 0xe9e2d6, floor: 0xd9d0c2, key: 0xfff3e2, keyI: 38, fill: 0xdfe8ff, fillI: 14,
@@ -143,7 +143,7 @@ export function createStudio({ canvas, theme = 'dark', tier = 'auto', loadingMan
     key.shadow.bias = -0.0003;
     key.shadow.normalBias = 0.012;
     key.shadow.radius = 3;
-    const fill = spot(3.6, 1.9, 3.2, 0, 1.2, 0, 0.5, 1);
+    const fill = spot(2.2, 1.45, 3.5, 0, 1.62, 0, 0.58, 0.85);
     const rim = spot(1.9, 3.6, -3.7, 0, 1.3, 0, 0.42, 0.8);
     const kick = spot(-2.6, 2.3, -3.0, 0, 1.2, 0, 0.45, 0.9);
     const wash = spot(0, 0.5, -3.2, 0, 3.4, -9.5, 0.75, 1);

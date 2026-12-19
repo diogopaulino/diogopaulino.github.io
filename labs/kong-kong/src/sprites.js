@@ -495,12 +495,82 @@ export function drawRollBarrel(ctx, x, y, spin) {
   ctx.restore();
 }
 
-function tileColor(theme, ch, tx, ty) {
-  const n = hash2(tx, ty);
-  if (ch === '#' || ch === '=' || ch === '*') {
-    return n > 0.5 ? theme.dirt : theme.dirtD;
+// Uma faixa contínua de floresta por distância. Desenhamos só quando muda o
+// bioma. Os 3 períodos senoidais fecham em 960 px, inclusive na volta da câmera.
+const STRIP = VIEW_W * 2;
+let scenery;
+function forest(theme, near, cavern) {
+  const layer = document.createElement('canvas');
+  layer.width = STRIP;
+  layer.height = VIEW_H;
+  const g = layer.getContext('2d');
+  const color = near ? theme.mid : theme.far;
+  const slope = x => {
+    const a = x * 2 * Math.PI / STRIP;
+    return Math.floor((near ? 164 : 103) + 22 * Math.sin(3 * a) + 14 * Math.sin(7 * a + near) + 5 * Math.sin(15 * a));
+  };
+  for (let x = 0; x < STRIP; x += 2) {
+    const y = slope(x) + Math.floor(hash2(x, 4) * 5);
+    g.fillStyle = color;
+    g.fillRect(x, y, 2, VIEW_H - y);
+    g.fillStyle = 'rgba(255,249,209,.08)';
+    g.fillRect(x, y, 2, 4 + Math.floor(12 * hash2(x, 3)));
   }
-  return theme.dirt;
+  for (let i = 0; i < 94; i++) {
+    const x = Math.floor(hash2(i, 3) * STRIP);
+    const y = slope(x);
+    const h = Math.floor(hash2(i, 7) ** 3 * (near ? 66 : 31)) + 9;
+    // Reproduzir as copas que atravessam a emenda do cenário.
+    for (const dx of [x, x - STRIP, x + STRIP]) {
+      if (dx < -30 || dx > STRIP + 30) continue;
+      g.fillStyle = color;
+      if (cavern) {
+        g.fillRect(dx, y - h, 12, h + 18);
+        g.fillStyle = '#ffffff13';
+        g.fillRect(dx, y - h, 3, h);
+        continue;
+      }
+      g.fillRect(dx, y - h, near ? 4 : 2, h + 12);
+      for (let j = 0; j < 7; j++) {
+        const px = dx + Math.floor(hash2(i, j) * 26) - 13;
+        const py = y - h + Math.floor(hash2(j, i) * 12);
+        const r = 4 + Math.floor(hash2(j + 6, i) * 9);
+        g.fillStyle = color;
+        ellipse(g, px, py, r, r * .7);
+        g.fillStyle = '#ffffbc24';
+        g.fillRect(px - 3, py - Math.floor(.7 * r), 6, 2);
+        if (j % 3 === 0) g.fillRect(px + r, py, 1, r + 6);
+      }
+    }
+  }
+  const haze = g.createLinearGradient(0, near ? 120 : 55, 0, VIEW_H);
+  haze.addColorStop(0, 'transparent');
+  haze.addColorStop(1, theme.sky[2]);
+  g.globalCompositeOperation = 'source-atop';
+  g.globalAlpha = near ? .36 : .84;
+  g.fillStyle = haze;
+  g.fillRect(0, 0, STRIP, VIEW_H);
+  return layer;
+}
+
+// O mosaico só define a colisão. Uma textura contínua de terra e raízes evita
+// que o padrão de quadrados seja visível por baixo das plataformas.
+function soil(theme) {
+  const atlas = document.createElement('canvas');
+  atlas.width = atlas.height = 128;
+  const g = atlas.getContext('2d');
+  g.fillStyle = theme.dirtD;
+  g.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 900; i++) {
+    const x = Math.floor(hash2(i, 45) * 128);
+    const y = Math.floor(hash2(i, 51) * 128);
+    const w = 1 + Math.floor(9 * hash2(i, 0));
+    g.fillStyle = i % 3 ? theme.dirt : '#180e1e4d';
+    g.fillRect(x, y, w, 3);
+    g.fillStyle = '#ffca742b';
+    g.fillRect(x, y, w >> 1, 1);
+  }
+  return atlas;
 }
 
 export function drawTile(ctx, ch, tx, ty, theme, t) {
@@ -567,23 +637,20 @@ export function drawTile(ctx, ch, tx, ty, theme, t) {
     return;
   }
 
-  ctx.fillStyle = tileColor(theme, ch, tx, ty);
-  ctx.fillRect(x, y, TILE, TILE);
+  ctx.drawImage(scenery.soil, x & 127, y & 127, TILE, TILE, x, y, TILE, TILE);
   if (ch === '=') {
+    ctx.fillStyle = '#210e1680';
+    ctx.fillRect(x, y + 4, TILE, 4);
     ctx.fillStyle = theme.grass;
     ctx.fillRect(x, y, TILE, 5);
     ctx.fillStyle = theme.grassL;
     ctx.fillRect(x, y, TILE, 2);
-    if (hash2(tx, ty + 9) > 0.7) {
+    for (let i = 0; i < TILE; i += 3) {
+      const tuft = Math.floor(4 * hash2(tx, ty + i));
+      ctx.fillStyle = theme.grass;
+      ctx.fillRect(x + i, y + 3, 2, 2 + tuft);
       ctx.fillStyle = theme.grassL;
-      ctx.fillRect(x + 4, y - 3, 2, 3);
-    }
-  } else {
-    ctx.fillStyle = 'rgba(0,0,0,0.12)';
-    ctx.fillRect(x, y, TILE, 1);
-    if (hash2(tx, ty) > 0.84) {
-      ctx.fillStyle = 'rgba(255,220,160,0.16)';
-      ctx.fillRect(x + 4, y + 6, 3, 2);
+      ctx.fillRect(x + i, y - tuft, 1, tuft);
     }
   }
 }
@@ -640,31 +707,17 @@ export function drawBackground(ctx, themeName, camX, camY, t) {
     }
   }
 
-  ctx.fillStyle = theme.far;
-  const par = camX * 0.18;
-  for (let i = -1; i < 8; i++) {
-    const bx = i * 110 - (par % 110);
-    ctx.beginPath();
-    ctx.moveTo(bx, VIEW_H);
-    ctx.lineTo(bx + 20, 110);
-    ctx.lineTo(bx + 55, 70);
-    ctx.lineTo(bx + 90, 120);
-    ctx.lineTo(bx + 120, VIEW_H);
-    ctx.fill();
+  if (scenery?.theme !== theme) {
+    const cavern = themeName === 'mine' || themeName === 'throne';
+    scenery = { theme, far: forest(theme, false, cavern), near: forest(theme, true, cavern), soil: soil(theme) };
   }
-
-  ctx.fillStyle = theme.mid;
-  const par2 = camX * 0.4;
-  for (let i = -1; i < 10; i++) {
-    const bx = i * 80 - (par2 % 80);
-    ctx.beginPath();
-    ctx.moveTo(bx, VIEW_H);
-    ctx.lineTo(bx + 18, 150);
-    ctx.lineTo(bx + 40, 128);
-    ctx.lineTo(bx + 64, 160);
-    ctx.lineTo(bx + 80, VIEW_H);
-    ctx.fill();
-  }
+  const scroll = (strip, speed) => {
+    const x = Math.floor(camX * speed) % STRIP;
+    ctx.drawImage(strip, -x, 0);
+    if (x + VIEW_W > STRIP) ctx.drawImage(strip, STRIP - x, 0);
+  };
+  scroll(scenery.far, .18);
+  scroll(scenery.near, .4);
 
   if (themeName === 'falls') {
     ctx.fillStyle = 'rgba(180, 230, 255, 0.22)';

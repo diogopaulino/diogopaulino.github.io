@@ -1340,3 +1340,49 @@ kbd {
     .glitch-layer.is-on { animation-duration: 0.01s; }
     .dash-rpm-fill, .grip-fill, .steer-knob, .pad, .primary-button { transition: none; }
 }
+
+/* No intervalo, o marcador de percurso usa as mesmas unidades da pista. */
+#pauseTitle {
+    font-size: clamp(1.18rem, 4vw, 1.65rem);
+    line-height: 1.2;
+    letter-spacing: .02em;
+    text-shadow: none;
+    text-transform: none;
+}
+#runRoute {
+    appearance: none;
+    border: none;
+    width: 100%;
+    height: 5px;
+    background: var(--line);
+    color: var(--neon-b);
+}
+#runRoute::-webkit-progress-bar { background: transparent; }
+#runRoute::-webkit-progress-value { background: var(--neon-b); }
+#runRoute::-moz-progress-bar { background: var(--neon-b); }
+.pit-data {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .25rem;
+    margin: 1.15rem 0;
+    font-variant-numeric: tabular-nums;
+}
+.pit-data dt { font-size: .82rem; color: var(--text-soft); }
+.pit-data dd { margin: .15rem 0 0; font: 1.24rem var(--font-mono); }
+.pit-data div + div { border-left: 1px solid var(--line); }
+.pit-data div:nth-child(2) dd { color: var(--gold); }
+.pit-tip { font-size: .94rem; line-height: 1.4; margin: 0; color: var(--text-soft); }
+#pauseOverlay button { min-height: 44px; }
+#pauseOverlay .card-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#pauseOverlay .card-actions button { padding-inline: .35rem; font-size: .84rem; }
+#pauseOverlay .primary-button { grid-column: 1 / -1; }
+@media (max-height: 520px) and (orientation: landscape) {
+    #pauseOverlay .compact-card { width: min(580px, 100%); }
+    #pauseOverlay .card-actions, .pit-data { margin: .45rem 0 0; }
+    #pauseOverlay.overlay .compact-card .card-actions {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        margin-top: .65rem;
+    }
+    #pauseOverlay .primary-button { grid-column: auto; }
+    .pit-tip { margin-top: .3rem; font-size: .86rem; }
+}

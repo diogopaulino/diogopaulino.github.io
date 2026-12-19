@@ -1,5 +1,6 @@
 :root {
     color-scheme: light;
+    --focus-ring: #1d4ed8;
 
     /* Insets do notch/home indicator expostos como token: qualquer lab pode usar
        var(--safe-top) sem repetir o fallback do env() (que é 0 fora do iOS). */
@@ -17,6 +18,7 @@
 
 [data-theme="dark"] {
     color-scheme: dark;
+    --focus-ring: #93c5fd;
     --glass-bg: rgba(23, 23, 23, 0.7);
     --glass-border: rgba(255, 255, 255, 0.08);
     --glass-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
@@ -149,14 +151,13 @@ header .app-logo svg {
     color: var(--text-secondary);
     text-decoration: none;
     font-size: 0.9rem;
-    padding: 0.6rem 1.2rem;
+    padding: .6rem .9rem;
     min-height: 44px;
     border: 1px solid var(--border-subtle);
-    border-radius: 2rem;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    font-weight: 500;
+    border-radius: .55rem;
+    transition: color .18s, border-color .18s, background-color .18s;
+    font-weight: 600;
     background: var(--bg-card);
-    box-shadow: inset 0 1px 0 #ffffff18, 0 2px 5px var(--shadow-sm);
 }
 
 .back-link svg {
@@ -226,88 +227,42 @@ header[data-lab-header] :is(.back-link, .lab-icon-btn):active {
     box-shadow: var(--shadow-inner);
 }
 
-/* Theme Toggle - Modern Switch */
+/* O tema ocupa a mesma área das ações de áudio e tela cheia. */
 .theme-switch-wrapper {
     grid-area: actions;
+    display: flex;
+    align-items: center;
     justify-self: end;
-    display: flex;
-    align-items: center;
-    min-height: 44px;
 }
-
 .theme-toggle {
-    width: 64px;
-    height: 32px;
-    min-width: 64px;
+    display: grid;
+    place-items: center;
+    width: var(--touch-target);
+    height: var(--touch-target);
+    min-width: var(--touch-target);
     padding: 0;
-    border-radius: 20px;
-    border: 1px solid var(--border-subtle);
+    color: var(--text-primary);
     background: var(--bg-card);
-    cursor: pointer;
+    border: 1px solid var(--border-subtle);
+    border-radius: .55rem;
     position: relative;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    box-shadow: var(--shadow-inner);
+    cursor: pointer;
+    transition: border-color .18s, color .18s;
 }
-
-.theme-toggle:hover {
-    border-color: var(--accent);
-    transform: translateY(-1px);
-    box-shadow: inset 0 1px 0 #ffffff18, 0 2px 5px var(--shadow-sm);
-}
-
-.theme-toggle-track {
-    position: absolute;
-    inset: 3px;
-    border-radius: 18px;
-    display: flex;
-    align-items: center;
-}
-
-.theme-toggle-thumb {
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    background: var(--accent);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.3s ease;
-    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.15);
-}
-
-[data-theme="dark"] .theme-toggle-thumb {
-    transform: translateX(32px);
-    background: var(--text-primary);
-}
-
+.theme-toggle:hover { border-color: var(--accent); }
+.theme-toggle-track, .theme-toggle-thumb { display: grid; place-items: center; }
 .theme-toggle svg {
-    position: absolute;
-    width: 14px;
-    height: 14px;
-    transition: opacity 0.3s ease, transform 0.3s ease, color 0.3s ease;
-    stroke-width: 2.5;
+    grid-area: 1 / 1;
+    width: 18px;
+    height: 18px;
+    stroke-width: 1.8;
+    transition: opacity .18s, transform .2s;
 }
-
-.theme-toggle .sun-icon {
-    color: #fff;
-    opacity: 1;
-}
-
-.theme-toggle .moon-icon {
-    color: var(--bg-body);
+.theme-toggle .moon-icon, [data-theme="dark"] .theme-toggle .sun-icon {
     opacity: 0;
-    transform: scale(0.5) rotate(-45deg);
+    transform: scale(.6) rotate(-42deg);
 }
-
-[data-theme="dark"] .theme-toggle .sun-icon {
-    opacity: 0;
-    transform: scale(0.5) rotate(45deg);
-}
-
-[data-theme="dark"] .theme-toggle .moon-icon {
-    opacity: 1;
-    transform: scale(1) rotate(0);
-}
+[data-theme="dark"] .theme-toggle .moon-icon { opacity: 1; transform: none; }
 
 /* Botão de ícone do header (som, ajuda, fullscreen…). Compartilhado porque
    vários labs precisam do mesmo affordance ao lado do switch de tema. */
@@ -322,14 +277,13 @@ header[data-lab-header] :is(.back-link, .lab-icon-btn):active {
     padding: 0;
     font-size: 1.1rem;
     line-height: 1;
-    border-radius: 50%;
+    border-radius: .55rem;
     border: 1px solid var(--border-subtle);
     background: var(--bg-card);
     color: var(--text-primary);
     cursor: pointer;
     font-family: inherit;
-    box-shadow: inset 0 1px 0 #ffffff18, 0 2px 5px var(--shadow-sm);
-    transition: border-color 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
+    transition: border-color .18s, background-color .18s;
 }
 
 .lab-icon-btn:hover {
@@ -458,17 +412,6 @@ footer a:hover {
     }
 }
 
-/* Mantém o indicador circular no centro da pista de 32px mesmo quando o
-   botão recebe uma área de toque de 44px. */
-@media (pointer: coarse) {
-    header .theme-toggle-track {
-        top: 50%;
-        bottom: auto;
-        height: 24px;
-        transform: translateY(-50%);
-    }
-}
-
 /* Celular estreito: com back + ações (tela cheia, som, tema) sobra pouco para o
    título, que era cortado com reticências ("Campo Minado 9…"). Deixa quebrar em
    até 2 linhas, ainda dentro dos 44px do header. */
@@ -514,24 +457,13 @@ footer a:hover {
     }
 }
 
-/* Toque: qualquer controle do chrome compartilhado precisa caber o dedo.
-   O switch de tema é visualmente 64x32, então a área clicável cresce por pseudo-elemento
-   em vez de esticar o desenho. */
+/* Tamanho mínimo das ações compartilhadas. */
 @media (pointer: coarse) {
     .back-link,
     .header-actions button,
     .header-actions a {
         min-height: var(--touch-target);
         min-width: var(--touch-target);
-    }
-
-    .theme-toggle::after {
-        content: "";
-        position: absolute;
-        inset: 50% auto auto 50%;
-        width: max(100%, var(--touch-target));
-        height: var(--touch-target);
-        transform: translate(-50%, -50%);
     }
 
     .back-link:hover,
@@ -757,6 +689,7 @@ footer.lab-foot a:hover {
 }
 
 @media (pointer: coarse), (max-width: 768px) {
+    #qualitySelect, #volumeSlider, button.chapter-chip,
     .menu-card .primary-button,
     #startButton.primary-button {
         min-block-size: 44px;
@@ -795,4 +728,20 @@ footer.lab-foot a:hover {
 }
 @media not all and (pointer: coarse) {
     .menu-disclosure .keys--touch { display: none; }
+}
+
+/* O emblema é decorativo. O nome do lab e os comandos têm prioridade. */
+header .app-logo .lab-mark {
+    display: inline-block;
+    width: 1.25em;
+    height: 1.25em;
+    max-width: 28px;
+    max-height: 28px;
+    flex: none;
+    object-fit: contain;
+    vertical-align: middle;
+}
+@media (max-width: 420px) {
+    header .app-logo .lab-mark { width: 1.1em; height: 1.1em; }
+    header:has(.header-actions > :nth-child(3)) .lab-mark { display: none; }
 }

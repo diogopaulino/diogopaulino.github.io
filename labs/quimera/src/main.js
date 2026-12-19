@@ -98,6 +98,13 @@ class Quimera {
         this.controls.enableDamping = true;
         this.controls.dampingFactor = 0.08;
         this.controls.enablePan = false;
+        // Uma órbita manual sempre tem prioridade sobre a apresentação da peça.
+        this.controls.addEventListener('start', () => {
+            this.yawHold = 0;
+            this.character.spin = 0;
+            this.dragging = true;
+        });
+        this.controls.addEventListener('end', () => { this.dragging = false; });
         this.controls.minPolarAngle = 0.75;
         this.controls.maxPolarAngle = 1.6;
         this.controls.target.set(0, 1.1, 0);
@@ -256,7 +263,7 @@ class Quimera {
         const accChanged = ids.accessory !== this.character.fig?.ids.accessory;
         this.ids = { ...ids };
         this.character.setMix(this.ids, { instant });
-        if (accChanged) this._present(instant);
+        this._present(instant, !instant && accChanged);
         this._persist();
         this._syncHud();
         this._layout(instant);
@@ -268,7 +275,7 @@ class Quimera {
         const i = wrapIndex(kitIndex(this.ids[slot]) + dir);
         this.ids[slot] = KITS[i].id;
         this.character.setMix(this.ids);
-        if (slot === 'accessory') this._present(false);
+        this._present(false, slot === 'accessory');
         this._persist();
         this._syncHud();
         this._layout(false);
@@ -298,11 +305,11 @@ class Quimera {
      * Gira a plataforma para um 3/4 que mostre o acessório novo: 0,45 rad à frente da câmera para
      * itens de mão/ombro; 2,35 rad (3/4 de costas) para mochila, jato e katana embainhada.
      */
-    _present(snap) {
+    _present(snap, showAccessory) {
         const cam = this.camera.position;
-        const back = this.character.fig?.view === 'back';
+        const back = showAccessory && this.character.fig?.view === 'back';
         this.yawTarget = Math.atan2(cam.x, cam.z) + (back ? 2.35 : -0.45);
-        this.yawHold = snap ? 0 : 2.4;
+        this.yawHold = snap ? 1.5 : 2.4;
         if (snap) this.studio.turntable.rotation.y = this.yawTarget;
     }
 
@@ -540,7 +547,7 @@ class Quimera {
             this.yawHold -= dt;
             const d = Math.atan2(Math.sin(this.yawTarget - tt.rotation.y), Math.cos(this.yawTarget - tt.rotation.y));
             tt.rotation.y += d * (1 - Math.exp(-5 * dt));
-        } else tt.rotation.y += ((this.autoRotate ? 0.28 : 0) + c.spin) * dt;
+        } else if (!this.dragging) tt.rotation.y += ((this.autoRotate ? 0.28 : 0) + c.spin) * dt;
 
         // reenquadra com suavidade depois de troca/redimensionamento (até o usuário mexer)
         if (this.refit > 0) {

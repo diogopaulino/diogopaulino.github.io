@@ -77,6 +77,7 @@ const clone = (s) => ({ ...s, crop: { ...s.crop } });
 const sameState = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 let originalImage = null;
+let exportBase = 'imagem';
 let previewScale = 1;
 let state = defaultState();
 let committed = clone(state);
@@ -565,7 +566,10 @@ function syncControls() {
         input.value = String(state[key]);
         const out = input.closest('.slider-group').querySelector('.value');
         out.textContent = formatValue(key, state[key]);
-        input.closest('.slider-group').classList.toggle('is-changed', Number(state[key]) !== Number(input.dataset.default));
+        const group = input.closest('.slider-group');
+        const changed = Number(state[key]) !== Number(input.dataset.default);
+        group.classList.toggle('is-changed', changed);
+        group.querySelector('.reset-one').hidden = !changed;
         // Trilha preenchida a partir do zero (controles bipolares) ou do mínimo.
         const min = Number(input.min);
         const max = Number(input.max);
@@ -609,6 +613,17 @@ Object.entries(sliderEls).forEach(([key, input]) => {
         commit();
         scheduleRender();
     };
+    const undo = document.createElement('button');
+    undo.type = 'button';
+    undo.className = 'reset-one';
+    undo.textContent = '↺';
+    undo.title = 'Restaurar ' + input.labels[0].textContent.toLowerCase();
+    undo.setAttribute('aria-label', undo.title);
+    undo.addEventListener('click', () => {
+        reset();
+        input.focus({ preventScroll: true });
+    });
+    input.closest('.slider-group').querySelector('.slider-header').append(undo);
     input.addEventListener('dblclick', reset);
     input.closest('.slider-group').querySelector('.slider-header').addEventListener('dblclick', reset);
 });
@@ -999,11 +1014,11 @@ function handleFile(file) {
         toast('Esse arquivo não é uma imagem');
         return;
     }
-    loadImageFromURL(URL.createObjectURL(file), true);
+    loadImageFromURL(URL.createObjectURL(file), true, file.name);
 }
 
 let imageLoadId = 0;
-function loadImageFromURL(url, revoke = false) {
+function loadImageFromURL(url, revoke = false, fileName = 'imagem') {
     const id = ++imageLoadId;
     const img = new Image();
     img.decoding = 'async';
@@ -1011,6 +1026,8 @@ function loadImageFromURL(url, revoke = false) {
     showError('');
     // Nada de carregamento infinito: 20 s e desiste com mensagem.
     const timer = setTimeout(() => {
+        img.onload = img.onerror = null;
+        if (revoke) URL.revokeObjectURL(url);
         if (id !== imageLoadId) return;
         imageLoadId++;
         setLoading(false);
@@ -1025,6 +1042,7 @@ function loadImageFromURL(url, revoke = false) {
             showError('Não foi possível ler essa imagem.');
             return;
         }
+        exportBase = fileName.replace(/\.[^.]+$/, '').trim() || 'imagem';
         onImageReady(img);
     };
     img.onerror = () => {
@@ -1085,7 +1103,17 @@ fileInput.addEventListener('change', () => {
     handleFile(fileInput.files[0]);
     fileInput.value = '';
 });
-$$('.sample-item').forEach((btn) => btn.addEventListener('click', () => loadImageFromURL(btn.dataset.sample)));
+const sampleSets = $$('[data-gallery]');
+sampleSets.forEach(button => button.addEventListener('click', () => {
+    for (const option of sampleSets) {
+        option.setAttribute('aria-pressed', String(option === button));
+        document.getElementById(option.dataset.gallery).hidden = option !== button;
+    }
+}));
+$$('.sample-item').forEach(button => button.addEventListener('click', () => {
+    const src = button.dataset.sample;
+    loadImageFromURL(src, false, src.split('/').pop());
+}));
 
 ['dragover', 'dragenter'].forEach((evt) => {
     previewArea.addEventListener(evt, (e) => {
@@ -1174,7 +1202,7 @@ async function saveImage() {
     try {
         const { canvas: out, scaled } = exportCanvas(mime === 'image/jpeg' ? '#ffffff' : null);
         const { saveCanvas } = await import('../shared/save-canvas.js');
-        await saveCanvas(out, `imagem-editada.${ext}`, mime, quality);
+        await saveCanvas(out, `${exportBase}-editada.${ext}`, mime, quality);
         toast(scaled ? 'Baixada (reduzida a 16,7 MP, limite do navegador)' : `Baixada: ${out.width} × ${out.height} px`);
     } catch {
         toast('Falha ao salvar. Tente PNG ou JPG.');

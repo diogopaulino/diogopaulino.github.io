@@ -74,12 +74,14 @@ void main() {
     float ang = ign(gl_FragCoord.xy) * 6.2831853;
     float occ = 0.0;
     // Mantém o contato dos pés e das rodas com o chão sem sombrear planos distantes.
-    float bias = 0.008 * dist + 0.015;
+    float bias = 0.004 * dist + 0.012;
     for (int i = 0; i < AO_SAMPLES; i++) {
         float fi = float(i);
-        float r = sqrt((fi + 0.5) / float(AO_SAMPLES));
+        // Amostras próximas preservam o contato dos pés sem ampliar o halo.
+        float r = (fi + 0.5) / float(AO_SAMPLES);
         float a = ang + fi * 2.39996323;
         vec2 uv = vUv + vec2(cos(a), sin(a)) * r * rUv;
+        if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) continue;
         vec3 S = gfxViewPos(uv);
         vec3 v = S - P;
         float vv = dot(v, v);
@@ -104,8 +106,10 @@ void main() {
     for (int y = -2; y <= 1; y++) {
         for (int x = -2; x <= 1; x++) {
             vec2 s = texture2D(tAO, vUv + (vec2(float(x), float(y)) + 0.5) * uTexel).xy;
-            float w = 1.0 / (1e-4 + abs(s.y - c.y) * 4000.0);
-            w = min(w, 1.0);
+            // O filtro bilateral compara a profundidade relativa, inclusive no
+            // horizonte, onde os valores do depth buffer convergem para 1.
+            float dz = abs(s.y - c.y) / max(1.0 - c.y, 0.0001);
+            float w = 1.0 / (1.0 + 900.0 * dz * dz);
             sum += s.x * w;
             wsum += w;
         }

@@ -1,7 +1,6 @@
 # Assets compartilhados dos labs
 
-Binários usados pelos labs 3D via [`../gfx/assets.js`](../gfx/assets.js). São os únicos arquivos do site
-que não nascem de código: céus HDR, conjuntos de textura PBR e props fotogramétricos.
+A biblioteca reúne céus HDR, texturas PBR e objetos fotogramétricos usados pelos labs 3D via [`../gfx/assets.js`](../gfx/assets.js). O Piano também reutiliza o albedo de 512 px de `dark_wooden_planks` no gabinete. As [fotografias de exemplo](../../image-editor/samples/README.md) têm créditos próprios.
 
 | Pasta | Conteúdo | Origem | Licença |
 | --- | --- | --- | --- |
@@ -27,3 +26,10 @@ O nome de cada pasta é o identificador do asset no Poly Haven (`https://polyhav
 2. Salve seguindo o layout acima, com os nomes `diff.jpg` / `nor.jpg` / `arm.jpg` no caso de textura.
 3. Recomprima os JPEG e registre o nome em `TEXTURE_SETS`, `MODELS` ou `HDRIS` em `gfx/assets.js`.
 4. Acrescente a origem e a licença nesta tabela se não for Poly Haven.
+
+## Referências de modelagem
+
+- [Muretas da Ponta da Praia, Prefeitura de Santos](https://www.santos.sp.gov.br/?q=noticia%2Fmuretas-acompanham-andancas-e-vida-de-santistas). Usei a fotografia de Isabela Carrari como referência para os vãos, pilares e molduras da balaustrada. As medidas da malha são aproximadas.
+- [Kasato Maru no cais, acervo reproduzido pelo Novo Milênio](https://www.novomilenio.inf.br/santos/fotos088.htm). A foto da popa orientou a inscrição sobre o casco e a disposição das espias. A tipografia e as voltas de cabo são interpretações procedurais.
+
+As fotos serviram apenas de referência. Não estão no repositório nem são carregadas pelos labs.

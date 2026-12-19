@@ -62,7 +62,7 @@ float gfxSeaDepth(vec2 p) {
     float cA = max(0.0, (-470.0 - p.y) * 1.3);
     float cB = -430.0 - max(0.0, (-560.0 - p.y) * 0.8);
     float d = min(min(cA - p.x, p.x - cB), 1300.0 - p.y);
-    float sea = smoothstep(-430.0, -780.0, p.y);
+    float sea = 1.0 - smoothstep(-780.0, -430.0, p.y);
     return clamp(d * 0.1 + 0.5, -2.0, mix(1.35, 30.0, sea));
 }
 `;

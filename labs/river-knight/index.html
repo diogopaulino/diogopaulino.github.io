@@ -13,10 +13,15 @@
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
     <link rel="icon" href="/favicon.ico" sizes="any">
-    <meta property="og:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
-    <meta property="og:image:alt" content="Diogo Paulino">
+    <link rel="icon" type="image/svg+xml" href="/labs/marks/river-knight.svg">
+    <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/river-knight.jpg">
+    <meta property="og:image:alt" content="Barco a vela entre encostas rochosas e corredeiras">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="800">
+    <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
-    <meta name="twitter:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
+    <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/river-knight.jpg">
+    <meta name="twitter:image:alt" content="Barco a vela entre encostas rochosas e corredeiras">
 
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
@@ -32,8 +37,9 @@
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
-    <link rel="stylesheet" href="/labs/shared.css?v=17">
-    <link rel="stylesheet" href="style.css?v=12">
+    <link rel="stylesheet" href="/labs/shared.css?v=18">
+    <link rel="stylesheet" href="style.css?v=13">
+    <link rel="stylesheet" href="../shared/world-menu.css?v=1">
 
     <script type="importmap">
     {
@@ -61,7 +67,7 @@
             "name": "Diogo Paulino",
             "url": "https://diogopaulino.com.br/"
           },
-          "image": "https://diogopaulino.com.br/assets/img/diogo.jpeg"
+          "image": "https://diogopaulino.com.br/labs/previews/full/river-knight.jpg"
         },
         {
           "@type": "BreadcrumbList",
@@ -96,7 +102,7 @@
         <header data-lab-header data-fullscreen data-title="River Knight" data-back-label="Labs">
             <template data-slot="logo">
                 <div class="app-logo">
-                    <span class="brand-mark" aria-hidden="true">⚔️</span>
+                    <img class="lab-mark" src="/labs/marks/river-knight.svg" width="24" height="24" alt="">
                     <span>River Knight</span>
                 </div>
             </template>
@@ -123,8 +129,8 @@
                     </div>
                     <div class="rail">
                         <i id="progressFill"></i>
-                        <span id="progressBoat" class="rail-boat" aria-hidden="true">⛵</span>
-                        <span class="rail-castle" aria-hidden="true">🏰</span>
+                        <span id="progressBoat" class="rail-boat" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 15h18l-4 5H7zM10 2v11H2zM12 3l8 10h-8z"/></svg></span>
+                        <span class="rail-castle" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 3h2v3h2V3h2v7h8V3h2v3h2V3h2v18h-8v-4a2 2 0 0 0-4 0v4H2z"/></svg></span>
                     </div>
                 </div>
 
@@ -185,7 +191,7 @@
             <!-- Controles de toque -->
             <div id="touchControls" class="touch-controls" hidden>
                 <div class="steer-zone" id="steerZone" aria-label="Arraste para navegar">
-                    <span class="steer-hint">◀ arraste para virar ▶</span>
+                    <span class="steer-hint">← Leme →</span>
                 </div>
                 <div class="touch-buttons">
                     <div class="gear-stack">
@@ -197,7 +203,17 @@
                         </div>
                         <button type="button" class="pad pad-gear" data-control="gearDown" aria-label="Remar mais devagar">▼</button>
                     </div>
-                    <button type="button" class="pad pad-throw" data-control="throw" aria-label="Disparar canhão">🔥</button>
+                    <button type="button" class="pad pad-throw" data-control="throw" aria-label="Disparar canhão">
+                        <svg viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="currentColor">
+                            <circle cx="32" cy="32" r="29" opacity=".18" stroke-width="3"/>
+                            <circle id="reloadArc" pathLength="100" stroke-dasharray="100" stroke-width="3" transform="rotate(-90 32 32)" cx="32" cy="32" r="29"/>
+                            <g stroke-width="2.5">
+                                <circle cx="32" cy="32" r="14"/>
+                                <path d="M32 10v13m0 18v13M10 32h13m18 0h13"/>
+                            </g>
+                            <circle cx="32" cy="32" r="4" fill="currentColor"/>
+                        </svg>
+                    </button>
                 </div>
             </div>
         </div>
@@ -208,27 +224,30 @@
         <div id="loadingOverlay" class="overlay loading-overlay">
             <img class="loading-scene" src="../previews/river-knight.webp" alt="" decoding="async" fetchpriority="low">
             <div class="loading-card">
-                <span class="loading-mark" aria-hidden="true">⚔️</span>
+                <span class="loading-mark" aria-hidden="true"><img src="/labs/marks/river-knight.svg" width="48" height="48" alt=""></span>
                 <h1>River Knight</h1>
                 <p id="loadingText" role="status">Forjando o rio…</p>
                 <div class="loading-bar"><i id="loadingFill"></i></div>
             </div>
         </div>
 
-        <div id="menuOverlay" class="overlay menu-overlay" hidden>
+        <div id="menuOverlay" data-scene="rio" class="overlay menu-overlay" hidden>
             <div class="overlay-card menu-card">
                 <header class="menu-head">
-                    <p class="eyebrow"><i></i> uma aventura rio abaixo</p>
+                    <p class="eyebrow">O cerco de Morvain</p>
                     <h1>River <span>Knight</span></h1>
-                    <p class="lede">A princesa está presa no castelo de Morvain. Leve o barco rio abaixo,
-                        derrube a Barcaça Negra e abra o portão.</p>
-                    <ul class="howto" aria-label="Como jogar">
-                        <li><b>Leme</b> <span class="k-desk"><kbd>←</kbd><kbd>→</kbd> ou <kbd>A</kbd><kbd>D</kbd></span><span class="k-touch">arraste o dedo no lado esquerdo</span> · o barco vira a proa com calma, como um navio de verdade</li>
-                        <li><b>Remos</b> <span class="k-desk"><kbd>W</kbd><kbd>S</kbd> ou <kbd>↑</kbd><kbd>↓</kbd></span><span class="k-touch">botões ▲ ▼</span> · Parar, Lento, Cruzeiro e Ataque (cansa os remadores)</li>
-                        <li><b>Atirar</b> <span class="k-desk"><kbd>Espaço</kbd> ou clique</span><span class="k-touch">botão 🔥</span> · a mira trava sozinha</li>
-                        <li><b>Pegue</b> ❤ para consertar o barco · fuja das pedras</li>
-                    </ul>
+                    <p class="lede">Desça o rio, afunde a Barcaça Negra e abra o portão do castelo para salvar a princesa.</p>
+
                 </header>
+                <details class="menu-disclosure field-guide">
+                    <summary>Como jogar</summary>
+                    <ul class="howto" aria-label="Como jogar">
+                            <li><b>Leme</b> <span class="k-desk"><kbd>←</kbd><kbd>→</kbd> ou <kbd>A</kbd><kbd>D</kbd></span><span class="k-touch">arraste o dedo no lado esquerdo</span> · o barco vira a proa com calma, como um navio de verdade</li>
+                            <li><b>Remos</b> <span class="k-desk"><kbd>W</kbd><kbd>S</kbd> ou <kbd>↑</kbd><kbd>↓</kbd></span><span class="k-touch">botões ▲ ▼</span> · Parar, Lento, Cruzeiro e Ataque (cansa os remadores)</li>
+                            <li><b>Atirar</b> <span class="k-desk"><kbd>Espaço</kbd> ou clique</span><span class="k-touch">botão de mira</span> · a mira trava sozinha</li>
+                            <li><b>Repare o casco</b> coletando corações · evite as pedras</li>
+                        </ul>
+                </details>
 
                 <section class="menu-start" aria-label="Começar">
                     <div class="menu-section">
@@ -335,7 +354,8 @@
     </main>
 
     <script src="/labs/shared.js?v=17" defer></script>
-    <script type="module" src="src/main.js?v=60"></script>
+    <script src="/labs/shared/controls.js?v=1" defer></script>
+    <script type="module" src="src/main.js?v=61"></script>
 </body>
 
 </html>

@@ -49,7 +49,11 @@ export function detailSurf(ocean) {
     material.onBeforeCompile = (shader) => {
         compile(shader);
         shader.fragmentShader = shader.fragmentShader.replace('foam = clamp(foam, 0.0, 1.0);', `
-            float bubbles = gfxFbm(p * vec2(0.68, 2.2) + dn * 2.8 + vec2(-0.19,0.84) * uTime);
+            float bubbles = 0.5;
+            if (dist < 210.0 && (zone > 0.0 || thick < 0.48 || foam > 0.0)) {
+                float cells = gfxFbm(p * vec2(0.68, 2.2) + dn * 2.8 + vec2(-0.19,0.84) * uTime);
+                bubbles = mix(cells, 0.5, smoothstep(90.0, 210.0, dist));
+            }
             float front = zone * max(0.0, sin(ph));
             float wash = 1.0 - smoothstep(0.0, 0.48, thick);
             float lace = smoothstep(0.4,0.68, bubbles + (breakNoise - 0.5) * 0.46);

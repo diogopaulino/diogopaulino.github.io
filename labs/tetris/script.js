@@ -109,25 +109,26 @@ const audio = window.LabAudio;
 
 function sfx(name, extra = 0) {
     if (!audio) return;
+    const pan = Math.max(-0.6, Math.min(0.6, ((player.x + 1.5) / COLS - 0.5) * 1.2));
     switch (name) {
         case 'move':
-            audio.tone({ freq: 220, duration: 0.03, gain: 0.05 });
+            audio.tone({ pan, freq: 220, duration: 0.03, gain: 0.05 });
             break;
         case 'rotate':
-            audio.tone({ freq: 440, duration: 0.05, gain: 0.07 });
+            audio.tone({ pan, freq: 440, duration: 0.05, gain: 0.07 });
             break;
         case 'kick':
-            audio.tone({ freq: 520, duration: 0.06, gain: 0.07, slideTo: 640 });
+            audio.tone({ pan, freq: 520, duration: 0.06, gain: 0.07, slideTo: 640 });
             break;
         case 'hold':
-            audio.tone({ freq: 330, duration: 0.08, gain: 0.08, slideTo: 495, type: 'triangle' });
+            audio.tone({ pan, freq: 330, duration: 0.08, gain: 0.08, slideTo: 495, type: 'triangle' });
             break;
         case 'lock':
-            audio.noise({ duration: 0.07, gain: 0.09, filter: 900 });
+            audio.noise({ pan, duration: 0.07, gain: 0.09, filter: 900 });
             break;
         case 'drop':
-            audio.tone({ freq: 520, duration: 0.12, gain: 0.1, slideTo: 120, type: 'square' });
-            audio.noise({ duration: 0.09, gain: 0.08, filter: 600 });
+            audio.tone({ pan, freq: 520, duration: 0.12, gain: 0.1, slideTo: 120, type: 'square' });
+            audio.noise({ pan, duration: 0.09, gain: 0.08, filter: 600 });
             break;
         case 'line':
             audio.sequence([523, 659, 784], { step: 0.05, duration: 0.09, gain: 0.12 });
@@ -565,13 +566,16 @@ function lockPiece(actionBeforeLock = lastAction) {
 }
 
 function finishClear() {
-    const rows = clearing.rows;
+    const { rows, hold, rotation } = clearing;
     clearing = null;
     // Remove de baixo para cima preservando a ordem das demais.
     for (let i = rows.length - 1; i >= 0; i--) arena.splice(rows[i], 1);
     for (let i = 0; i < rows.length; i++) arena.unshift(new Array(COLS).fill(0));
     boardDirty = true;
-    spawnNext();
+    if (!spawnNext()) return;
+    // A reserva precede o giro para orientar a peça que de fato entrou.
+    if (hold) holdPiece();
+    if (rotation && canAct()) tryRotate(rotation);
 }
 
 function score(lines, tspin) {
@@ -923,7 +927,26 @@ function releaseDir(dir) {
     input.charged = false;
 }
 
+// DAS e queda suave pertencem à ação, não à última tecla que mudou.
+// Giro e reserva são impulsos independentes (inclusive durante a limpeza).
+const sustained = LabControls.sources((action, down) => {
+    if (down) pressAction(action);
+    else releaseAction(action);
+});
+
+function command(action, source, down) {
+    if (state !== 'playing') return;
+    if (action === 'left' || action === 'right' || action === 'soft') {
+        sustained.set(action, source, down);
+    } else if (down) pressAction(action);
+}
+
 function releaseAllInput() {
+    sustained.clear();
+    if (clearing) {
+        clearing.hold = false;
+        clearing.rotation = 0;
+    }
     input.left = input.right = input.soft = false;
     input.dir = 0;
     input.dasTimer = input.arrTimer = 0;
@@ -1143,7 +1166,7 @@ function setState(next) {
         overlay.hidden = true;
         announce('Partida em andamento.');
     } else if (state === 'paused') {
-        setOverlay('PAUSA', 'Respire! A peça espera.', 'paused');
+        setOverlay('PAUSA', `${player.score} pontos · ${player.lines} linhas`, 'paused');
         announce('Jogo pausado.');
         overlayGo.focus({ preventScroll: true });
     } else if (state === 'over') {
@@ -1227,6 +1250,12 @@ const KEY_ACTIONS = {
 
 function pressAction(action) {
     if (state !== 'playing') return;
+    // Durante a animação da linha, guarde o último giro e uma reserva.
+    // Queda instantânea nunca atravessa a troca de peça.
+    if (clearing) {
+        if (action === 'cw' || action === 'ccw') clearing.rotation = action === 'cw' ? 1 : -1;
+        if (action === 'hold') clearing.hold = true;
+    }
     switch (action) {
         case 'left': pressDir(-1); break;
         case 'right': pressDir(1); break;
@@ -1270,7 +1299,7 @@ document.addEventListener('keydown', event => {
 
     if (event.code === 'Enter' || event.code === 'KeyP' || event.code === 'Escape' || event.code === 'F1') {
         event.preventDefault();
-        if (!event.repeat) toggleStartPause();
+        if (!event.repeat && (event.code !== 'Escape' || state === 'playing' || state === 'paused')) toggleStartPause();
         return;
     }
 
@@ -1283,12 +1312,12 @@ document.addEventListener('keydown', event => {
     if (!action) return;
     event.preventDefault();
     if (event.repeat) return; // o DAS/ARR do jogo é mais previsível que o do SO
-    pressAction(action);
+    command(action, event.code, true);
 });
 
 document.addEventListener('keyup', event => {
     const action = KEY_ACTIONS[event.code];
-    if (action) releaseAction(action);
+    if (action) command(action, event.code, false);
 });
 
 /* ---------- Botões do console (mouse e toque) ---------- */
@@ -1296,28 +1325,13 @@ document.addEventListener('keyup', event => {
 function bindHold(selector, action) {
     const el = document.querySelector(selector);
     if (!el) return;
-    let active = false;
-
-    el.addEventListener('pointerdown', event => {
-        event.preventDefault();
-        capturePointer(el, event.pointerId);
-        active = true;
-        pressAction(action);
-    });
-
-    const stop = () => {
-        if (!active) return;
-        active = false;
-        releaseAction(action);
-    };
-    el.addEventListener('pointerup', stop);
-    el.addEventListener('pointercancel', stop);
-    el.addEventListener('lostpointercapture', stop);
+    // Soltar um dedo não pode encerrar a pressão do outro no mesmo botão.
+    LabControls.hold(el, down => command(action, el, down), () => state === 'playing');
     /* Teclado: o botão continua acionável por Enter/Espaço via clique. */
     el.addEventListener('click', event => {
         if (event.detail === 0) {
-            pressAction(action);
-            releaseAction(action);
+            command(action, el, true);
+            command(action, el, false);
         }
     });
 }
@@ -1399,7 +1413,7 @@ if (screenEl) {
             gesture.done = true;
             gesture.acted = true;
         } else if (deltaY < -FLICK_MIN) {
-            holdPiece();
+            pressAction('hold');
             gesture.done = true;
             gesture.acted = true;
         } else if (event.clientY - gesture.softY > step) {
@@ -1421,7 +1435,7 @@ if (screenEl) {
         if (!gesture.acted) {
             // Toque curto: gira se estiver jogando; no menu/pausa faz o papel do Start.
             if (state === 'playing') {
-                if (quick) tryRotate(1);
+                if (quick) pressAction('cw');
             } else if (state !== 'over') {
                 toggleStartPause();
             }
@@ -1607,3 +1621,11 @@ fitConsole();
 startLoop();
 // A fonte em pixel muda a altura do header ao carregar: refaz a escala.
 document.fonts?.ready.then(fitConsole).catch(() => {});
+
+// D-pad ou analógico, A/B giram, LB reserva e Start pausa.
+LabControls.pad({ left: 14, right: 15, soft: 13, hard: 12, cw: 0, ccw: 1, hold: 4, start: 9 }, (action, down) => {
+    if (settingsDialog.open) return;
+    if (action === 'start' || (state !== 'playing' && action === 'cw')) {
+        if (down) toggleStartPause();
+    } else command(action, 'pad', down);
+});

@@ -360,7 +360,18 @@ export function createPort(ctx, world) {
         [P(-1.6, fc, 56), P(0.85, Y + 0.7, 81)], [P(-1.2, fc - 0.4, 50), P(0.85, Y + 0.7, 63)],
         [P(-2.2, 7.0, -57), P(0.85, Y + 0.7, -81)], [P(-1.3, 6.9, -52), P(0.85, Y + 0.7, -63)]
     ];
-    for (const [a, b] of lines) ab.add('rope', cable(a, b, 1.1, 0.045, 10), 0x9a8a62);
+    for (const [a, b] of lines) {
+        // Cabeços partem de quayZ0 + 9, separados por 18 m.
+        b.z = z0 + 9 + Math.round((b.z - z0 - 9) / 18) * 18;
+        // A espia de través fica mais tensa que a lançante longa.
+        const sag = Math.min(1.1, a.distanceTo(b) * 0.045);
+        ab.add('rope', cable(a, b, sag, 0.045, 12), 0x9a8a62);
+        for (let turn = 0; turn < 3; turn++) {
+            const coil = new THREE.TorusGeometry(0.31, 0.042, 5, 16);
+            coil.rotateX(Math.PI / 2).translate(b.x, b.y - 0.04 - turn * 0.077, b.z);
+            ab.add('rope', coil, turn === 2 ? 0x776747 : 0xb2a17b);
+        }
+    }
     after.add(ab.build(null, { name: 'after' }));
     after.visible = false;
     scene.add(after);

@@ -1285,7 +1285,9 @@ footer[data-lab-footer] {
 
 .staff-paper {
     background-image: linear-gradient(105deg, #b0894c1a, transparent 12% 90%, #96662919),
-        repeating-linear-gradient(0deg, #80654705 0 1px, transparent 1px 3px), linear-gradient(var(--paper), var(--paper-2));
+        url("fibra.svg"), linear-gradient(var(--paper), var(--paper-2));
     box-shadow: inset 0 2px 7px #5a402831, 0 2px 0 #b8a88c, 0 8px 22px #0004;
 }
 .neon-select, .audio-status { min-height: 44px; }
+
+#btn-open-badges, #scale-tempo { min-width: 44px; min-height: 44px; }

@@ -240,7 +240,11 @@ export class Player {
         // corpo acompanha a parábola do pulo
         const wantPitch = this.grounded ? 0 : THREE.MathUtils.clamp(-this.vel.y * 0.055, -0.45, 0.5);
         this.pitch = THREE.MathUtils.damp(this.pitch, wantPitch, 12, dt);
-        this.mesh.rotation.set(this.pitch, this.yaw, 0);
+        // Inclina o tronco para dentro da curva. A marcha continua guiada
+        // pela velocidade no chão e as patas mantêm o contato pelo groundFn.
+        const bank = this.grounded && !this.swim ? -turn * Math.min(0.17, hz * 0.028) : 0;
+        const roll = THREE.MathUtils.damp(this.mesh.rotation.z, bank, 9, dt);
+        this.mesh.rotation.set(this.pitch, this.yaw, roll);
 
         const a = this.anim;
         if (!this.grounded) {

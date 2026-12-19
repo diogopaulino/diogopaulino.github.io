@@ -12,7 +12,7 @@ main {
     width: 100%;
     display: flex;
     flex-direction: column;
-    gap: 2rem
+    gap: 1rem
 }
 
 .home.hidden {
@@ -753,13 +753,25 @@ body.game-mode {
 
 /* --- Home: como jogar, aviso da biblioteca e barra de busca --------------------------- */
 .intro-panel {
-    display: grid;
-    gap: 1.25rem;
-    background:
-        radial-gradient(120% 140% at 100% 0%, var(--accent-glow, rgba(59, 130, 246, .12)) 0%, transparent 55%),
-        var(--bg-card)
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
 }
-
+.game-help[open] { flex-basis: 100%; }
+.game-help[open] summary { width: fit-content; }
+.library-status:not([hidden]) + .library-toolbar .upload-btn-header { display: none; }
+#catalog-size + .games-grid { margin-top: -.25rem; }
+.home .library-status { padding: .65rem .85rem; border-radius: 6px; }
+.home #library-local { margin-right: .5rem; }
+@media (max-width: 640px) {
+    .home { gap: .625rem; }
+    .home .library-status { font-size: .875rem; }
+    .library-status svg { display: none; }
+    .home .games-grid { gap: 1.1rem .85rem; }
+    .home .game-card { gap: .5rem; }
+}
 .intro-title {
     font-size: clamp(1.3rem, 5vw, 1.75rem);
     line-height: 1.2;
@@ -767,13 +779,6 @@ body.game-mode {
     letter-spacing: -.02em;
     color: var(--text-primary);
     margin: 0 0 .35rem
-}
-
-.intro-sub {
-    color: var(--text-secondary);
-    font-size: .98rem;
-    line-height: 1.5;
-    margin: 0
 }
 
 .how-steps {
@@ -1191,3 +1196,25 @@ body.game-mode .toast-msg {
 .game-help[open] > summary { margin-bottom: .5rem; }
 .game-help .how-steps { margin-bottom: 1rem; }
 .game-cover { box-shadow: 0 3px 0 var(--border-strong), 0 10px 20px var(--shadow-md); }
+
+#library-local, #library-retry {
+    margin-top: .25rem;
+    min-height: 44px;
+    color: inherit;
+    font: inherit;
+    font-weight: 650;
+    text-decoration: underline;
+    text-underline-offset: .2em;
+    background: none;
+    border: 0;
+    cursor: pointer;
+}
+.game-card[hidden], .empty-games[hidden] { display: none; }
+.empty-games { grid-column: 1 / -1; text-align: center; padding: 2rem; }
+
+#library-local { margin-right: 1rem; text-decoration: none; border: 1px solid currentColor; border-radius: 5px; padding-inline: .75rem; }
+
+#catalog-size {
+    color: var(--text-secondary);
+    font-size: .9rem;
+}

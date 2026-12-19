@@ -13,10 +13,15 @@
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
     <link rel="icon" href="/favicon.ico" sizes="any">
-    <meta property="og:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
-    <meta property="og:image:alt" content="Diogo Paulino">
+    <link rel="icon" type="image/svg+xml" href="/labs/marks/rastro-vermelho.svg">
+    <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/rastro-vermelho.jpg">
+    <meta property="og:image:alt" content="Cavaleiro em um acampamento na paisagem do faroeste">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="800">
+    <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
-    <meta name="twitter:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
+    <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/rastro-vermelho.jpg">
+    <meta name="twitter:image:alt" content="Cavaleiro em um acampamento na paisagem do faroeste">
 
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
@@ -32,8 +37,9 @@
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
-    <link rel="stylesheet" href="/labs/shared.css?v=17">
+    <link rel="stylesheet" href="/labs/shared.css?v=18">
     <link rel="stylesheet" href="style.css?v=8">
+    <link rel="stylesheet" href="../shared/world-menu.css?v=1">
 
     <script type="importmap">
     {
@@ -62,7 +68,7 @@
             "name": "Diogo Paulino",
             "url": "https://diogopaulino.com.br/"
           },
-          "image": "https://diogopaulino.com.br/assets/img/diogo.jpeg"
+          "image": "https://diogopaulino.com.br/labs/previews/full/rastro-vermelho.jpg"
         },
         {
           "@type": "BreadcrumbList",
@@ -97,7 +103,7 @@
         <header data-lab-header data-fullscreen data-title="Rastro Vermelho" data-back-label="Labs">
             <template data-slot="logo">
                 <div class="app-logo">
-                    <span class="brand-mark" aria-hidden="true">★</span>
+                    <img class="lab-mark" src="/labs/marks/rastro-vermelho.svg" width="24" height="24" alt="">
                     <span>Rastro Vermelho</span>
                 </div>
             </template>
@@ -148,14 +154,17 @@
             <div class="loading-card"><span class="sun-loader" aria-hidden="true"></span><p class="eyebrow">UM WESTERN INTERATIVO</p><h1>Rastro Vermelho</h1><p id="loadingText" role="status">Preparando a fronteira…</p><div class="loading-bar" role="progressbar" aria-label="Carregamento" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="loadingFill"></i></div></div>
         </div>
 
-        <div id="menuOverlay" class="overlay menu-overlay" hidden>
+        <div id="menuOverlay" data-scene="oeste" class="overlay menu-overlay" hidden>
             <div class="menu-card">
-                <header class="menu-head"><p class="eyebrow"><i></i> FRONTEIRA DO NORTE · 1899</p><h1>Rastro<br><span>Vermelho</span></h1><p class="menu-tagline">Toda estrada deixa uma história.</p><p class="lede">Leve uma carta a cavalo por seis destinos do velho oeste.</p></header>
-                <ol class="howto" aria-label="Como jogar">
-                    <li><b aria-hidden="true">◇</b><span><strong>Siga o losango dourado</strong><small class="only-board">W para galopar · A/D para virar</small><small class="only-touch">empurre as rédeas para frente</small></span></li>
-                    <li><b aria-hidden="true">E</b><span><strong>Pare no destino</strong><small class="only-board">aperte E para entregar</small><small class="only-touch">toque no botão que aparece</small></span></li>
-                    <li><b aria-hidden="true">✦</b><span><strong>Bandidos? Atire!</strong><small class="only-board">F ou clique · a mira ajuda</small><small class="only-touch">botão Atirar · a mira ajuda</small></span></li>
-                </ol>
+                <header class="menu-head"><p class="eyebrow">Fronteira do Norte · 1899</p><h1>Rastro<br><span>Vermelho</span></h1><p class="lede">Entregue uma carta a cavalo. Seis destinos separam você do fim da trilha.</p></header>
+                <details class="menu-disclosure field-guide">
+                    <summary>Como jogar</summary>
+                    <ol class="howto" aria-label="Como jogar">
+                        <li><b aria-hidden="true">◇</b><span><strong>Siga o losango dourado</strong><small class="only-board">W para galopar · A/D para virar</small><small class="only-touch">empurre as rédeas para frente</small></span></li>
+                        <li><b aria-hidden="true">E</b><span><strong>Pare no destino</strong><small class="only-board">aperte E para entregar</small><small class="only-touch">toque no botão que aparece</small></span></li>
+                        <li><b aria-hidden="true">✦</b><span><strong>Bandidos? Atire!</strong><small class="only-board">F ou clique · a mira ajuda</small><small class="only-touch">botão Atirar · a mira ajuda</small></span></li>
+                    </ol>
+                </details>
                 <div class="menu-actions"><button id="startButton" class="primary-button primary-button--big" type="button"><span id="startLabel">Começar a jornada</span><i aria-hidden="true">→</i></button><button id="newButton" class="ghost-button" type="button" hidden>Nova jornada</button></div>
                 <p id="saveNote" class="section-note">O progresso é salvo em cada destino.</p>
                 <details class="settings"><summary>Controles e preferências <span>+</span></summary>

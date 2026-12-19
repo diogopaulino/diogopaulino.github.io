@@ -267,14 +267,25 @@ export function createOcean({
                     float zone = gfxSurfZone(depth);
                     float ph = gfxSurfPhase(p, depth);
                     float crest = pow(max(sin(ph), 0.0), 3.0) * zone * step(0.001, uSurfAmp);
-                    float breakNoise = gfxFbm(p * 0.35 + vec2(0.0, uTime * 0.25));
-                    float foamNoise = gfxFbm(p * 1.7 + dn * 3.0 + vec2(uTime * 0.07, -uTime * 0.11));
+                    // Fora da arrebentação não há motivo para avaliar quatro oitavas
+                    // extras de ruído. Espuma distante converge para a média.
+                    float breakNoise = 0.5;
+                    if (crest > 0.35 && dist < 320.0) {
+                        float rolls = gfxFbm(p * 0.35 + vec2(0.0, uTime * 0.25));
+                        breakNoise = mix(rolls, 0.5, smoothstep(160.0, 320.0, dist));
+                    }
+                    float foamNoise = 0.5;
+                    // Em água funda sem crista, o ruído não chega ao limiar de espuma.
+                    if (dist < 230.0 && (depth < uSurf.z || fold > 0.19 || GFX_WAKES > 0)) {
+                        float bubbles = gfxFbm(p * 1.7 + dn * 3.0 + vec2(uTime * 0.07, -uTime * 0.11));
+                        foamNoise = mix(bubbles, 0.5, smoothstep(80.0, 230.0, dist));
+                    }
 
                     float foam = smoothstep(0.34, 0.62, fold + foamNoise * 0.22 - 0.1) * 0.75;
                     foam += smoothstep(0.35, 0.9, crest) * (0.45 + 0.75 * breakNoise);
                     // rastro de espuma atrás da crista, se dissolvendo
                     float trail = fract(ph / 6.2831853 - 0.26);
-                    foam += zone * step(0.001, uSurfAmp) * smoothstep(0.32, 0.0, trail) * smoothstep(0.5, 0.82, foamNoise + (1.0 - trail) * 0.16) * 0.7;
+                    foam += zone * step(0.001, uSurfAmp) * (1.0 - smoothstep(0.0, 0.32, trail)) * smoothstep(0.5, 0.82, foamNoise + (1.0 - trail) * 0.16) * 0.7;
                     // franja do espraiamento na areia
                     float thick = vOceanY + depth;
                     foam += (1.0 - smoothstep(0.0, 0.22, thick)) * smoothstep(0.25, 0.6, foamNoise + 0.25) * step(0.001, uSwash);
@@ -291,6 +302,7 @@ export function createOcean({
                         float lat = abs(dot(rel, vec2(fw.y, -fw.x)));
                         float behind = -along;                // distância atrás da proa
                         float hullLen = wd.y;
+                        if (behind < -2.0 || behind > 4.5 * hullLen) continue;
                         float inWake = smoothstep(-2.0, 6.0, behind) * (1.0 - smoothstep(hullLen * 2.2, hullLen * 4.5, behind));
                         float widen = wd.x * (0.9 + max(behind - hullLen, 0.0) * 0.012);
                         float core = (1.0 - smoothstep(widen * 0.75, widen * 1.25, lat)) * smoothstep(hullLen * 0.72, hullLen * 1.05, behind);
@@ -305,20 +317,38 @@ export function createOcean({
 
                     foam = clamp(foam, 0.0, 1.0);
                     gfxOceanN = normalize(n);
-                    gfxOceanFoam = foam;
                     gfxOceanCrest = max(vOceanY, 0.0);
 
                     float deepK = smoothstep(0.0, uDeepDepth, depth);
-                    vec3 water = mix(uOceanShallow, uOceanDeep, deepK);
+                    // Beer–Lambert por canal. Olhando de raspão o caminho óptico
+                    // é mais longo. A luz vermelha se perde primeiro.
+                    float incidence = abs(dot(normalize(vViewPosition), (viewMatrix * vec4(gfxOceanN, 0.0)).xyz));
+                    float optical = max(thick, 0.0) / (max(0.5, incidence) * uDeepDepth);
+                    vec3 filterRGB = exp(-vec3(4.2, 2.1, 1.7) * optical);
+                    vec3 water = mix(uOceanDeep, uOceanShallow, filterRGB * (1.0 - deepK));
                     // areia em suspensão no raso
                     water = mix(vec3(0.42, 0.40, 0.30), water, smoothstep(0.0, 1.3, depth));
-                    diffuseColor.rgb = mix(water, uFoamTint * 0.92, foam);
+                    // A lâmina sobre a areia já tem transparência. Misturar o
+                    // reflexo difuso com o fundo, sem deixar um contorno branco
+                    // opaco no fim da onda. Os filamentos desviam com a normal.
+                    float fringe = smoothstep(-0.025, 0.085, thick + dn.x * 0.08);
+                    foam *= fringe;
+                    gfxOceanFoam = foam;
+                    float glints = dot(d1.xy, d2.xy);
+                    float shoal = (1.0 - deepK) * detailFade * uDaylight;
+                    water *= 1.0 + shoal * clamp(glints * 0.42, -0.10, 0.14);
+                    diffuseColor.rgb = mix(water, uFoamTint * (0.84 + foamNoise * 0.16), foam);
                     // lâmina fina deixa ver a areia
                     diffuseColor.a = clamp(max(smoothstep(0.0, 0.42, thick), foam), 0.0, 1.0);
                 }
             `)
             .replace('#include <roughnessmap_fragment>', /* glsl */ `#include <roughnessmap_fragment>
-                roughnessFactor = mix(roughnessFactor + clamp(vOceanDist * 0.00045, 0.0, 0.22), 0.72, gfxOceanFoam);
+                // A variância da normal no pixel alarga os reflexos em águas agitadas.
+                vec3 dx = dFdx(gfxOceanN);
+                vec3 dy = dFdy(gfxOceanN);
+                float variance = min(0.055, 0.18 * (dot(dx, dx) + dot(dy, dy)));
+                float r = roughnessFactor + clamp(vOceanDist * 0.00045, 0.0, 0.22);
+                roughnessFactor = mix(sqrt(r * r + variance), 0.72, gfxOceanFoam);
             `)
             .replace('#include <normal_fragment_maps>', /* glsl */ `
                 normal = normalize((viewMatrix * vec4(gfxOceanN, 0.0)).xyz);
@@ -327,7 +357,7 @@ export function createOcean({
                 totalEmissiveRadiance += uOceanScatter * gfxOceanCrest * 0.22 * uDaylight * (1.0 - gfxOceanFoam);
             `);
     };
-    mat.customProgramCacheKey = () => `gfxOcean:${N}:${wakes}:${surf}`;
+    mat.customProgramCacheKey = () => `gfxOcean:${wakes}:${depthGLSL}:${vertWaves}`;
 
     const g = GRID[tier] || GRID.medium;
     const mesh = new THREE.Mesh(buildGrid(g.n, g.uniform, g.cell, g.growth), mat);

@@ -1755,6 +1755,18 @@ function waitingForInput() {
   return !!(scene && scene.spots && (!timeline || timeline.done));
 }
 
+// Só percorrer os botões da cena atual. A área grande de avanço não é um número.
+export function chooseSpot(step = 0) {
+  if (!waitingForInput()) return null;
+  const spots = scene.spots.filter(sp => sp.w < 200 && sp.n >= 0);
+  if (!spots.length) return null;
+  const i = spots.findIndex(sp => sp.n === S.hover);
+  if (!step) return spots[i]?.n ?? null;
+  const next = i < 0 ? (step < 0 ? spots.length - 1 : 0) : (i + step + spots.length) % spots.length;
+  setHover(spots[next].n);
+  return spots[next].n;
+}
+
 export function setHover(n) {
   if (S) S.hover = n;
 }

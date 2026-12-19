@@ -171,6 +171,7 @@ export class Player {
      * @returns {{footstep: boolean, flash: boolean, moving: boolean}}
      */
     update(dt, input, world, chapter) {
+        this.terrainHeight = world.heightAt;
         this.invuln = Math.max(0, this.invuln - dt);
         this.flashT = Math.max(0, this.flashT - dt);
 
@@ -367,6 +368,7 @@ export class Player {
         if (speed > 0.3) p.amount = undefined;
         p.brow = this.hurtT > 0 ? 0.9 : pulse * 0.5;
         p.jaw = this.hurtT > 0 ? 0.4 : 0;
+        p.groundFn = this.grounded ? this.terrainHeight : null;
         this.hero.update(dt, p);
         this._updateLantern(pulse);
     }

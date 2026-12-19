@@ -12,10 +12,15 @@
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
     <link rel="icon" href="/favicon.ico" sizes="any">
-    <meta property="og:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
-    <meta property="og:image:alt" content="Diogo Paulino">
+    <link rel="icon" type="image/svg+xml" href="/labs/marks/calculator.svg">
+    <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/calculator.jpg">
+    <meta property="og:image:alt" content="Teclado numérico, histórico e modos de cálculo">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="800">
+    <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
-    <meta name="twitter:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
+    <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/calculator.jpg">
+    <meta name="twitter:image:alt" content="Teclado numérico, histórico e modos de cálculo">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
     <meta property="og:url" content="https://diogopaulino.com.br/labs/calculator/">
@@ -25,8 +30,8 @@
     <meta name="twitter:title" content="Calculator — cálculo científico e câmbio ao vivo | Diogo Paulino">
     <meta name="twitter:description" content="Calculadora online com precedência de operações, precisão decimal exata, modo científico, histórico e conversor de moedas em tempo real.">
     <link rel="stylesheet" href="/assets/css/tokens.css">
-    <link rel="stylesheet" href="/labs/shared.css?v=17">
-    <link rel="stylesheet" href="style.css?v=10">
+    <link rel="stylesheet" href="/labs/shared.css?v=18">
+    <link rel="stylesheet" href="style.css?v=11">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <script type="application/ld+json">
     {
@@ -46,7 +51,7 @@
             "name": "Diogo Paulino",
             "url": "https://diogopaulino.com.br/"
           },
-          "image": "https://diogopaulino.com.br/assets/img/diogo.jpeg"
+          "image": "https://diogopaulino.com.br/labs/previews/full/calculator.jpg"
         },
         {
           "@type": "BreadcrumbList",
@@ -81,7 +86,7 @@
         <header data-lab-header data-fullscreen data-title="Calculator">
             <template data-slot="logo">
                 <div class="app-logo">
-                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><rect x="7" y="5" width="10" height="4" rx="1"/><path d="M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01M16 17h.01"/></svg>
+                    <img class="lab-mark" src="/labs/marks/calculator.svg" width="24" height="24" alt="">
                     Calculator
                 </div>
             </template>
@@ -104,10 +109,11 @@
             <section class="calc-panel" id="calc-panel" aria-label="Calculadora">
                 <div class="display" id="display">
                     <div class="display-bar">
-                        <button class="chip-btn" type="button" id="btn-history" aria-haspopup="dialog" aria-controls="history-sheet" title="Histórico (H)">
+                        <button class="chip-btn" type="button" id="btn-history" aria-label="Histórico" aria-haspopup="dialog" aria-controls="history-sheet" title="Histórico (H)">
                             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
                             <span>Histórico</span>
                         </button>
+                        <button class="chip-btn" type="button" id="recall" aria-label="Reutilizar último resultado" hidden>Ans</button>
                         <div class="display-prev" id="display-prev" aria-hidden="true"></div>
                         <button class="toggle-chip sci-only" type="button" id="btn-2nd" aria-pressed="false" title="Funções inversas (2nd)">2nd</button>
                         <button class="toggle-chip sci-only" type="button" id="btn-angle" aria-pressed="false" title="Alternar graus/radianos">
@@ -182,6 +188,7 @@
                     <div class="history-head">
                         <h2 id="history-title">Histórico</h2>
                         <div class="history-actions">
+                            <button class="chip-btn" type="button" id="btn-history-copy" aria-label="Copiar histórico">Copiar</button>
                             <button class="chip-btn" type="button" id="btn-history-clear">Limpar</button>
                             <button class="chip-btn icon-only" type="button" id="btn-history-close" aria-label="Fechar histórico">
                                 <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
@@ -244,7 +251,7 @@
         <footer data-lab-footer data-home-href="/"></footer>
     </div>
     <script src="/labs/shared.js?v=17" defer></script>
-    <script type="module" src="script.js?v=3"></script>
+    <script type="module" src="script.js?v=4"></script>
 </body>
 
 </html>

@@ -324,6 +324,11 @@ function render() {
         displayMain.classList.remove('is-error');
         text = tokens.length ? tokensToText(tokens) : '0';
     }
+    // Mostra também a operação que ficou pendente pelo teclado físico.
+    const pending = !errorMsg && last()?.t === 'op' ? last().v : null;
+    for (const button of keypad.querySelectorAll('[data-op]')) {
+        button.classList.toggle('pending', button.dataset.op === pending);
+    }
     const ghost = errorMsg ? 0 : openParens(tokens);
     displayMain.textContent = text;
     if (ghost) {
@@ -421,10 +426,14 @@ async function copyResult() {
         toast('Nada para copiar');
         return;
     }
-    const text = plainDec(value);
+    await copyText(plainDec(value));
+}
+
+async function copyText(text) {
+    const confirmation = text.includes('\n') ? 'Histórico copiado' : `Copiado: ${text}`;
     try {
         await navigator.clipboard.writeText(text);
-        toast(`Copiado: ${text}`);
+        toast(confirmation);
     } catch {
         // Fallback para contextos sem a API (http, permissões).
         const ta = document.createElement('textarea');
@@ -437,7 +446,7 @@ async function copyResult() {
         let ok = false;
         try { ok = document.execCommand('copy'); } catch { ok = false; }
         ta.remove();
-        toast(ok ? `Copiado: ${text}` : 'Não foi possível copiar');
+        toast(ok ? confirmation : 'Não foi possível copiar');
     }
 }
 $('#btn-copy').addEventListener('click', copyResult);
@@ -554,6 +563,15 @@ const historyEmpty = $('#history-empty');
 const btnHistory = $('#btn-history');
 let history = store.get(KEYS.history, []);
 if (!Array.isArray(history)) history = [];
+const recall = $('#recall');
+function syncAnswer() {
+    recall.hidden = !history.length;
+    recall.title = history.length ? 'Último resultado ' + history[0].result : '';
+}
+syncAnswer();
+recall.addEventListener('click', () => {
+    if (history.length) insertAnswer(history[0]);
+});
 
 function pushHistory(expr, value) {
     const result = value.toString();
@@ -561,6 +579,7 @@ function pushHistory(expr, value) {
     if (top && top.expr === expr && top.result === result) return;
     history.unshift({ expr, result, at: Date.now() });
     history = history.slice(0, 60);
+    syncAnswer();
     store.set(KEYS.history, history);
     if (!historySheet.hidden) renderHistory();
 }
@@ -568,6 +587,7 @@ function pushHistory(expr, value) {
 function renderHistory() {
     historyList.textContent = '';
     historyEmpty.hidden = history.length > 0;
+    $('#btn-history-copy').hidden = history.length === 0;
     $('#btn-history-clear').hidden = history.length === 0;
     const frag = document.createDocumentFragment();
     history.forEach((item, idx) => {
@@ -608,8 +628,12 @@ function toggleHistory(force) {
 
 btnHistory.addEventListener('click', () => toggleHistory());
 $('#btn-history-close').addEventListener('click', () => toggleHistory(false));
+$('#btn-history-copy').addEventListener('click', () => {
+    copyText(history.map(item => `${item.expr} = ${item.result}`).join('\n'));
+});
 $('#btn-history-clear').addEventListener('click', () => {
     history = [];
+    syncAnswer();
     store.set(KEYS.history, history);
     renderHistory();
     toast('Histórico limpo');
@@ -619,8 +643,14 @@ historyList.addEventListener('click', (e) => {
     if (!btn) return;
     const item = history[Number(btn.dataset.idx)];
     if (!item) return;
+    toggleHistory(false);
+    insertAnswer(item);
+});
+
+function insertAnswer(item) {
     // Reusa o resultado como operando: se havia conta em andamento, entra nela.
     if (justEvaluated || errorMsg || !tokens.length) {
+        errorMsg = '';
         tokens = [{ t: 'ans', v: item.result }];
         justEvaluated = true;
         lastRepeat = null;
@@ -629,9 +659,8 @@ historyList.addEventListener('click', (e) => {
         if (endsOperand(last())) tokens.push({ t: 'op', v: '*' });
         tokens.push({ t: 'ans', v: item.result });
     }
-    toggleHistory(false);
     render();
-});
+}
 historySheet.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
         e.stopPropagation();

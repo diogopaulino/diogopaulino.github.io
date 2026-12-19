@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 620 310">
+  <defs>
+    <linearGradient id="steel" x2="0" y2="1">
+      <stop stop-color="#fff"/><stop offset=".6" stop-color="#fff9df"/><stop offset="1" stop-color="#d6b89a"/>
+    </linearGradient>
+    <linearGradient id="fire" x2="0" y2="1">
+      <stop stop-color="#fff480"/><stop offset=".45" stop-color="#ffc21b"/><stop offset="1" stop-color="#ff4b11"/>
+    </linearGradient>
+    <path id="o" fill-rule="evenodd" d="M0 14 14 0H69L80 12V116L65 130H12L0 117ZM30 27V103H48V27Z"/>
+    <path id="k" d="M0 0H31V49L52 0H87L57 59 89 137 49 126 31 77V130H0Z"/>
+    <g id="rock" transform="translate(133 9) scale(1.16 1)">
+      <path fill-rule="evenodd" d="M-26 -6 64 0 78 14V58L61 72 84 132 49 129 32 81V130H0V21ZM31 26V53H49V26Z"/>
+      <use xlink:href="#o" x="86"/>
+      <path d="M175 14 189 0H242L254 13V45L222 51V27H206V103H222V82L254 73V117L241 130H186L175 117Z"/>
+      <use xlink:href="#k" x="263"/>
+    </g>
+    <g id="kombat" transform="translate(40 148)">
+      <use xlink:href="#k"/>
+      <use xlink:href="#o" x="91"/>
+      <path d="M179 0H214L229 54 245 0H279V130H249V71L229 124 209 71V130L179 142Z"/>
+      <path fill-rule="evenodd" d="M287 0H354L367 12V51L355 61 369 72V116L355 130H287ZM318 25V51H337V25ZM318 76V104H338V76Z"/>
+      <path fill-rule="evenodd" d="M375 130 395 0H448L468 130H434L431 105H410L407 130ZM413 81H428L421 27Z"/>
+      <path d="M458 0H556L530 29H515V143L481 130V29H462Z"/>
+    </g>
+    <g id="type"><use xlink:href="#rock"/><use xlink:href="#kombat"/></g>
+  </defs>
+  <g transform="translate(44 15) rotate(-3 310 155) skewX(-12)">
+    <use xlink:href="#type" transform="translate(-6 9)" stroke="#e71919" stroke-width="13"/>
+    <use xlink:href="#type" stroke="#120c11" stroke-width="12"/>
+    <use xlink:href="#rock" fill="url(#steel)"/>
+    <use xlink:href="#kombat" fill="url(#fire)"/>
+    <path d="M12 271 142 218 72 251ZM484 50 612 9 511 50 565 29ZM80 113 220 82 143 104ZM366 292 499 246 447 269Z" fill="#110c11"/>
+  </g>
+</svg>

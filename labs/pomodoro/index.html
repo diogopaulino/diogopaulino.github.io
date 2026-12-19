@@ -12,10 +12,15 @@
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
     <link rel="icon" href="/favicon.ico" sizes="any">
-    <meta property="og:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
-    <meta property="og:image:alt" content="Diogo Paulino">
+    <link rel="icon" type="image/svg+xml" href="/labs/marks/pomodoro.svg">
+    <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/pomodoro.jpg">
+    <meta property="og:image:alt" content="Temporizador circular de foco e lista de tarefas">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="800">
+    <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
-    <meta name="twitter:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
+    <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/pomodoro.jpg">
+    <meta name="twitter:image:alt" content="Temporizador circular de foco e lista de tarefas">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
     <meta property="og:url" content="https://diogopaulino.com.br/labs/pomodoro/">
@@ -26,8 +31,8 @@
     <meta name="twitter:description" content="Timer Pomodoro com tarefas, estatísticas, sons personalizáveis e notificações do navegador.">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
-    <link rel="stylesheet" href="/labs/shared.css?v=17">
-    <link rel="stylesheet" href="style.css?v=8">
+    <link rel="stylesheet" href="/labs/shared.css?v=18">
+    <link rel="stylesheet" href="style.css?v=9">
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -46,7 +51,7 @@
             "name": "Diogo Paulino",
             "url": "https://diogopaulino.com.br/"
           },
-          "image": "https://diogopaulino.com.br/assets/img/diogo.jpeg"
+          "image": "https://diogopaulino.com.br/labs/previews/full/pomodoro.jpg"
         },
         {
           "@type": "BreadcrumbList",
@@ -83,7 +88,7 @@
         <header data-lab-header data-fullscreen data-title="Pomodoro">
             <template data-slot="logo">
                 <div class="app-logo">
-                    <span class="logo-mark" aria-hidden="true">🍅</span> Pomodoro
+                    <img class="lab-mark" src="/labs/marks/pomodoro.svg" width="24" height="24" alt=""> Pomodoro
                 </div>
             </template>
             <template data-slot="actions">
@@ -135,11 +140,12 @@
                     <svg class="ring-svg" viewBox="0 0 200 200" aria-hidden="true">
                         <circle class="ring-track" cx="100" cy="100" r="88"></circle>
                         <circle class="ring-progress" cx="100" cy="100" r="88"></circle>
+                        <circle class="ring-hand" cx="188" cy="100" r="4"></circle>
                     </svg>
                     <div class="ring-content">
                         <span class="status-badge" id="status-badge">Foco</span>
                         <span class="time" id="time-display">25:00</span>
-                        <span class="cycle-info">Ciclo <b id="cycle-count">1</b> de <b id="cycle-total">4</b></span>
+                        <span class="cycle-info">Ciclo <b id="cycle-count">1</b> de <b id="cycle-total">4</b><span id="finish-at" hidden></span></span>
                         <button id="btn-extend" class="chip-extend" type="button" title="Mais 1 minuto (+)" aria-label="Adicionar 1 minuto">+1 min</button>
                     </div>
                 </div>
@@ -179,13 +185,15 @@
                     </button>
                 </div>
 
+                <button type="button" id="btn-focus" aria-expanded="true" aria-controls="task-panel"
+                    aria-keyshortcuts="F" title="Alternar painel de tarefas (F)">Ocultar tarefas e estatísticas</button>
                 <p class="shortcuts-hint">
                     <kbd>Espaço</kbd> iniciar/pausar · <kbd>R</kbd> reiniciar · <kbd>S</kbd> pular ·
                     <kbd>+</kbd> +1 min · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> modos
                 </p>
             </section>
 
-            <div class="side-column">
+            <div class="side-column" id="task-panel">
                 <!-- Tarefas -->
                 <section class="card tasks-card" aria-labelledby="tasks-heading">
                     <div class="card-head">
@@ -372,7 +380,7 @@
     <p class="sr-only" id="live-region" role="status" aria-live="polite"></p>
 
     <script src="/labs/shared.js?v=17" defer></script>
-    <script src="script.js?v=6" defer></script>
+    <script src="script.js?v=7" defer></script>
 </body>
 
 </html>

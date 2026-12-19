@@ -151,6 +151,7 @@ export class Player {
      * @returns {{footstep: boolean, attacking: boolean, strike: boolean, moving: boolean, jump: boolean, land: boolean}}
      */
     update(dt, input, world) {
+        this.terrainHeight = world.heightAt;
         const info = this.info;
         info.footstep = info.attacking = info.strike = info.jump = info.land = false;
         this.invuln = Math.max(0, this.invuln - dt);
@@ -327,6 +328,7 @@ export class Player {
                 st.upperAmount = 1;
             }
         }
+        st.groundFn = this.grounded ? this.terrainHeight : null;
         this.hero.update(dt, st);
     }
 

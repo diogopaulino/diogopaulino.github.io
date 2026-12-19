@@ -904,8 +904,8 @@ body {
 .piano-case {
   background:
     linear-gradient(104deg, transparent 12%, #ffffff12 28%, transparent 46%),
-    repeating-linear-gradient(178deg, #faac650a 0 1px, transparent 2px 5px),
-    linear-gradient(#563124, #241512 12%, #130d0d 90%, #432518);
+    linear-gradient(#6a3928ac, #361711ad 15%, #1f0f0bb5 86%, #633922a6),
+    #281611 url("../shared/assets/tex/dark_wooden_planks/512/diff.webp") center 45% / 680px 420px repeat;
 }
 .piano-fallboard {
   border-bottom: 1px solid #bf9251;
@@ -914,4 +914,19 @@ body {
 .fallboard-model { opacity: .88; }
 .key.black:not(.active) {
   background: linear-gradient(95deg, #141313, #454241 9%, #232222 22%, #0b0a09 86%, #292625);
+}
+
+#audio-status { min-height: 44px; }
+
+.piano-fallboard:has(#played-notes:not([hidden])) :is(.fallboard-brand,.fallboard-model) { display: none; }
+#played-notes {
+  font: 600 clamp(.8rem, 1.3vw, .95rem)/1.2 ui-monospace, monospace;
+  text-transform: none;
+  white-space: pre;
+  color: #ffe1a2;
+  letter-spacing: .02em;
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .piano-stage:has(#played-notes:not([hidden])) #audio-status[data-state="running"] { visibility: hidden; }
 }

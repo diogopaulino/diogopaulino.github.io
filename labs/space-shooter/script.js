@@ -91,6 +91,20 @@ let highScore = readHighScore();
 const FIRE_INTERVAL = 0.14; // segundos entre disparos com o gatilho preso
 const RAPID_INTERVAL = 0.085;
 const firingPointers = new Set();
+// O pulso fica disponível a cada 8 abates. Apaga os projéteis já lançados,
+// interrompe a próxima salva e rende 25 pontos por projétil interceptado.
+const PULSE_COST = 8;
+const pulseButton = document.getElementById('pulseBtn');
+let pulseCharge = 0;
+let pulseTime = 0;
+let shotBuffer = 0;
+let kills = 0;
+let intercepted = 0;
+let shots = 0;
+const controls = LabControls.sources((key, down) => {
+    keys[key] = down;
+    if (key === 'Space' && down) shotBuffer = 0.1;
+});
 let fireCooldown = 0;
 let enemyFireCooldown = 1.4;
 let ufoTimer = 18;
@@ -152,22 +166,23 @@ if (labAudio) {
     soundEnabled = !labAudio.isMuted();
 }
 
-function playSound(type) {
+function playSound(type, x = player.x + player.width / 2) {
+    const pan = gameWidth ? (x / gameWidth - 0.5) * 1.5 : 0;
     if (!soundEnabled || !labAudio) return;
     switch (type) {
         case 'shoot':
-            labAudio.tone({ freq: 880, slideTo: 110, duration: 0.08, type: 'square', gain: 0.06 });
+            labAudio.tone({ pan, freq: 880, slideTo: 110, duration: 0.08, type: 'square', gain: 0.06 });
             break;
         case 'explosion':
-            labAudio.tone({ freq: 100, slideTo: 40, duration: 0.24, type: 'sawtooth', gain: 0.14 });
-            labAudio.noise({ duration: 0.16, gain: 0.08, filter: 1400 });
+            labAudio.tone({ pan, freq: 100, slideTo: 40, duration: 0.24, type: 'sawtooth', gain: 0.14 });
+            labAudio.noise({ pan, duration: 0.16, gain: 0.08, filter: 1400 });
             break;
         case 'playerHit':
-            labAudio.tone({ freq: 220, slideTo: 55, duration: 0.42, type: 'sawtooth', gain: 0.22 });
-            labAudio.noise({ duration: 0.35, gain: 0.16, filter: 700 });
+            labAudio.tone({ pan, freq: 220, slideTo: 55, duration: 0.42, type: 'sawtooth', gain: 0.22 });
+            labAudio.noise({ pan, duration: 0.35, gain: 0.16, filter: 700 });
             break;
         case 'shieldHit':
-            labAudio.tone({ freq: 660, slideTo: 220, duration: 0.25, type: 'triangle', gain: 0.16 });
+            labAudio.tone({ pan, freq: 660, slideTo: 220, duration: 0.25, type: 'triangle', gain: 0.16 });
             break;
         case 'power':
             labAudio.sequence([660, 880, 1320], { step: 0.05, duration: 0.09, gain: 0.1, type: 'triangle' });
@@ -193,6 +208,10 @@ function buzz(pattern) {
 function resize() {
     const parent = canvas.parentElement;
     const previousWidth = gameWidth;
+    const previousY = player.y;
+    const previousTop = topSafe;
+    const rows = formationTotal / ENEMY_COLS;
+    const old = gameRunning && previousWidth && enemies.length && rows >= 1 ? formationLayout(rows) : null;
     gameWidth = parent.clientWidth;
     gameHeight = parent.clientHeight;
 
@@ -219,8 +238,35 @@ function resize() {
     const barBottom = bar && getComputedStyle(bar).display !== 'none' ? bar.offsetTop + bar.offsetHeight : 0;
     topSafe = Math.max(hud ? hud.offsetHeight : 0, barBottom) + 10;
     buildBackdrop();
+    stepDown = Math.max(10, Math.min(20, gameHeight * 0.03));
+    if (old) {
+        // Rotação durante a onda: mantém fileiras vivas, progresso da descida
+        // e posição da formação entre as bordas, inclusive em pausa.
+        const next = formationLayout(rows);
+        const first = enemies[0];
+        const left = first.x - first.col * (old.enemyWidth + old.enemyPadding);
+        const top = first.y - first.row * (old.enemyHeight + old.padY);
+        const x = Math.max(0, Math.min(1, left / old.travel)) * next.travel;
+        const y = next.startY + (top - old.startY) / old.descent * next.descent;
+        const sx = gameWidth / previousWidth;
+        const sy = (player.y - topSafe) / Math.max(1, previousY - previousTop);
+        for (const enemy of enemies) {
+            enemy.x = x + enemy.col * (next.enemyWidth + next.enemyPadding);
+            enemy.y = y + enemy.row * (next.enemyHeight + next.padY);
+            enemy.width = next.enemyWidth;
+            enemy.height = next.enemyHeight;
+            if (enemy.charge > 0) enemy.aimX *= sx;
+        }
+        for (const object of [...bullets, ...enemyBullets, ...powerUps]) {
+            object.x *= sx;
+            object.y = topSafe + (object.y - previousTop) * sy;
+        }
+        if (drag) drag = null;
+        if (ufo) { ufo.x *= sx; ufo.y = topSafe - 4; }
+        initStars();
+    }
     player.x = previousWidth
-        ? Math.min(gameWidth - player.width, Math.max(0, player.x * (gameWidth / previousWidth)))
+        ? Math.min(gameWidth - player.width, Math.max(0, player.x * (gameWidth - player.width) / Math.max(1, previousWidth - player.width)))
         : gameWidth / 2 - player.width / 2;
 }
 
@@ -264,19 +310,49 @@ function buildBackdrop() {
     b.fillStyle = neb;
     b.fillRect(0, 0, gameWidth, gameHeight);
 
-    b.strokeStyle = 'rgba(89, 243, 255, .045)';
-    b.lineWidth = 1;
-    const horizon = gameHeight * .64;
+    // O horizonte curvo e o cinturão ficam no fundo estático. Preservar o
+    // contraste da formação, dos projéteis e do escudo durante a partida.
+    const w = gameWidth;
+    const h = gameHeight;
+    const radius = w * 1.42;
+    const x = .37 * w;
+    const y = h * .7 + radius;
+    const planet = b.createRadialGradient(x, y, radius - h * .29, x, y, radius + h * .18);
+    planet.addColorStop(0, '#040512');
+    planet.addColorStop(.5, '#141430');
+    planet.addColorStop(.594, '#28254b');
+    planet.addColorStop(.612, '#635787');
+    planet.addColorStop(.618, '#35385b');
+    planet.addColorStop(.68, '#222047aa');
+    planet.addColorStop(1, '#18124500');
+    b.fillStyle = planet;
+    b.fillRect(0, 0, w, h);
+
+    // Lua e poeira do anel em coordenadas locais.
+    let seed = 8972;
+    const random = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
+    b.save();
+    b.translate(.7 * w, .42 * h);
+    b.rotate(-.38);
+    const moon = b.createRadialGradient(-.045*w, -.04*w, 0, 0, 0, .1*w);
+    moon.addColorStop(0, '#62365d');
+    moon.addColorStop(.45, '#301943');
+    moon.addColorStop(.99, '#0b0a1c');
+    moon.addColorStop(1, '#754575');
+    b.fillStyle = moon;
     b.beginPath();
-    for (let y = horizon; y < gameHeight; y += 28) {
-        b.moveTo(0, y);
-        b.lineTo(gameWidth, y);
+    b.arc(0, 0, .1*w, 0, 2 * Math.PI);
+    b.fill();
+    for (let i = 0; i < 1700; i++) {
+        const a = random() * 2 * Math.PI;
+        const r = (.13 + random() ** 1.8 * .097) * w;
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r * .21;
+        if (py < 0 && px * px + py * py < .01 * w * w) continue;
+        b.fillStyle = r > .18*w ? '#683d9744' : '#a8659c5a';
+        b.fillRect(px, py, 1.3, .7);
     }
-    for (let x = -gameWidth; x < gameWidth * 2; x += 56) {
-        b.moveTo(gameWidth / 2, horizon);
-        b.lineTo(x, gameHeight);
-    }
-    b.stroke();
+    b.restore();
 }
 
 /* Passo de descida da formação: proporcional à altura, para a tela deitada
@@ -286,12 +362,10 @@ let topSafe = 64; // medido no resize (HUD + barra de recorde)
 
 const ROW_POINTS = [30, 20, 20, 10];
 
-function initEnemies() {
-    enemies = [];
+function formationLayout(rows) {
     const enemyPadding = Math.max(6, Math.min(ENEMY_PADDING, gameWidth * 0.025));
     // Tela baixa (celular deitado, ~250px): 3 fileiras e o topo logo abaixo do HUD.
     const short = gameHeight < 360;
-    const rows = short ? 3 : ENEMY_ROWS;
     const startY = Math.max(topSafe, short ? 0 : gameHeight * .1);
     // A formação ocupa no máximo ~42% do espaço entre o topo e a nave.
     const roomY = Math.max(56, (player.y - startY) * 0.42);
@@ -301,8 +375,14 @@ function initEnemies() {
     const padY = Math.max(4, Math.min(enemyPadding, (roomY - rows * enemyHeight) / (rows - 1)));
     const formationWidth = ENEMY_COLS * enemyWidth + (ENEMY_COLS - 1) * enemyPadding;
     const startX = Math.max(10, (gameWidth - formationWidth) / 2);
-    stepDown = Math.max(10, Math.min(20, gameHeight * 0.03));
+    const descent = Math.max(1, player.y + 4 - startY - rows * enemyHeight - (rows - 1) * padY);
+    return { enemyWidth, enemyHeight, enemyPadding, padY, startX, startY, descent, travel: Math.max(1, gameWidth - formationWidth) };
+}
 
+function initEnemies() {
+    enemies = [];
+    const rows = gameHeight < 360 ? 3 : ENEMY_ROWS;
+    const { enemyWidth, enemyHeight, enemyPadding, padY, startX, startY } = formationLayout(rows);
     for (let row = 0; row < rows; row++) {
         for (let col = 0; col < ENEMY_COLS; col++) {
             const species = row % 3;
@@ -358,11 +438,15 @@ function moveKey(e) {
 
 // Input Handling
 window.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing ||
+        e.target.closest?.('input, select, textarea, [contenteditable=true]')) return;
+    if (['Space','Enter'].includes(e.code) && e.target.closest?.('button:focus-visible, a, summary')) return;
+    if (e.code === 'KeyX' && gameRunning && !paused && !e.repeat) usePulse();
     const flag = moveKey(e);
     if (flag || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault();
     }
-    if (e.key === 'Enter' && !gameRunning) {
+    if (e.key === 'Enter' && !e.repeat && !gameRunning) {
         if (document.activeElement?.tagName !== 'BUTTON') startGame();
         return;
     }
@@ -371,19 +455,16 @@ window.addEventListener('keydown', e => {
         setPaused(!paused);
         return;
     }
-    if (e.key === 'Enter' && paused && document.activeElement?.tagName !== 'BUTTON') {
+    if (e.key === 'Enter' && !e.repeat && paused && document.activeElement?.tagName !== 'BUTTON') {
         setPaused(false);
         return;
     }
-    if (flag) keys[flag] = true;
-    if (flag === 'Space' && gameRunning && !e.repeat) {
-        fireCooldown = 0;
-    }
+    if (flag && !e.repeat && gameRunning && !paused) controls.set(flag, 'key', true);
 });
 
 window.addEventListener('keyup', e => {
     const flag = moveKey(e);
-    if (flag) keys[flag] = false;
+    if (flag) controls.set(flag, 'key', false);
 });
 
 // Cada dedo mantém o próprio disparo até ser solto, mesmo com o direcional em uso.
@@ -393,7 +474,7 @@ function bindFireControl(element) {
         event.preventDefault();
         capturePointer(element, event.pointerId);
         firingPointers.add(event.pointerId);
-        fireCooldown = Math.min(fireCooldown, 0);
+        shotBuffer = 0.1;
     });
     const release = event => firingPointers.delete(event.pointerId);
     element.addEventListener('pointerup', release);
@@ -407,6 +488,7 @@ bindFireControl(canvas);
 const DRAG_GAIN = 1.2;
 canvas.addEventListener('pointerdown', e => {
     if (!gameRunning || paused || e.button !== 0) return;
+    if (drag) return;
     drag = { id: e.pointerId, x: e.clientX, t: performance.now() };
 });
 canvas.addEventListener('pointermove', e => {
@@ -427,6 +509,7 @@ canvas.addEventListener('pointermove', e => {
 });
 
 function pushBullet(x, y, vx, color, w = 5, h = 14) {
+    shots++;
     bullets.push({ x, y, width: w, height: h, color, vx });
 }
 
@@ -542,11 +625,10 @@ function pickShooter() {
     // Só o invasor mais baixo de cada coluna atira.
     const bottom = [];
     for (const e of enemies) {
-        if (e.charge > 0) continue;
         const current = bottom[e.col];
         if (!current || e.y > current.y) bottom[e.col] = e;
     }
-    const candidates = bottom.filter(Boolean);
+    const candidates = bottom.filter(e => e && e.charge <= 0);
     if (!candidates.length) return null;
     // Leve preferência por quem está perto da nave: pressão sem injustiça.
     const px = player.x + player.width / 2;
@@ -555,23 +637,31 @@ function pickShooter() {
     return candidates[index];
 }
 
+// A mira trava no começo do aviso. O jogador pode sair da trajetória
+// enquanto a formação se desloca. A prévia e o disparo usam o mesmo ângulo.
+function aimAngle(enemy) {
+    const dx = enemy.aimX - (enemy.x + enemy.width / 2);
+    const dy = player.y + player.height / 2 - (enemy.y + enemy.height);
+    return Math.max(-0.61, Math.min(0.61, Math.atan2(dx, dy)));
+}
+
 function enemyFire(shooter) {
     const sx = shooter.x + shooter.width / 2;
     const sy = shooter.y + shooter.height;
     const mul = MODES[mode].enemyBulletSpeed;
-    const speed = Math.min(340, 200 + level * 15) * mul;
+    // Ao deitar o celular, a faixa livre pode cair abaixo de 100 px.
+    // Alvo de 0,55 s até a nave, com piso de 50 px/s no fim da onda.
+    const gap = Math.max(0, player.y + player.height / 2 - sy - HIT_RADIUS - ENEMY_BULLET_RADIUS);
+    const speed = Math.min(Math.min(340, 200 + level * 15) * mul, Math.max(50, gap / 0.55));
     const push = (angle, v, color) => {
         enemyBullets.push({ x: sx, y: sy, vx: Math.sin(angle) * v, vy: Math.cos(angle) * v, color });
     };
     if (shooter.species === 0) {
         // Mira: aponta para a nave, limitado a ±35° da vertical.
-        const px = player.x + player.width / 2;
-        const py = player.y + player.height / 2;
-        const angle = Math.max(-0.61, Math.min(0.61, Math.atan2(px - sx, py - sy)));
-        push(angle, speed, '#ff4fd8');
+        push(aimAngle(shooter), speed, '#ff4fd8');
     } else if (shooter.species === 2 && level >= 3) {
         // Leque de 3, mais lento — lê-se como um "V" fácil de atravessar pelo meio.
-        for (const a of [-0.31, 0, 0.31]) push(a, speed * 0.78, '#59f3ff');
+        for (const a of FAN_ANGLES) push(a, speed * 0.78, '#59f3ff');
     } else {
         push(0, speed * 0.85, shooter.species === 2 ? '#59f3ff' : '#4dff9a');
     }
@@ -589,12 +679,16 @@ function update(dt) {
 
     // Gatilho preso: dispara na cadência de FIRE_INTERVAL enquanto estiver ativo.
     // No Fácil o gatilho está sempre preso (tiro automático).
-    const fireOn = MODES[mode].autoFire || firingPointers.size || Boolean(keys.Space);
-    fireCooldown -= dt;
-    if (fireOn && fireCooldown <= 0) {
+    const fireOn = MODES[mode].autoFire || firingPointers.size || keys.Space || shotBuffer > 0;
+    if (fireOn && fireCooldown <= 1e-8) {
         fireBullet();
-        fireCooldown = player.rapid > 0 ? RAPID_INTERVAL : FIRE_INTERVAL;
+        shotBuffer = 0;
+        fireCooldown += player.rapid > 0 ? RAPID_INTERVAL : FIRE_INTERVAL;
     }
+    // Preserva a fração de passo excedente. Reapertar não zera a cadência.
+    fireCooldown = Math.max(fireOn ? -dt : 0, fireCooldown - dt);
+    shotBuffer = Math.max(0, shotBuffer - dt);
+    pulseTime = Math.max(0, pulseTime - dt);
 
     // Movimento com inércia: v → alvo com resposta exponencial (independe do dt).
     let targetVx = 0;
@@ -618,7 +712,10 @@ function update(dt) {
     enemyFireCooldown -= dt;
     if (enemyFireCooldown <= 0 && enemies.length > 0) {
         const shooter = pickShooter();
-        if (shooter) shooter.charge = 0.45;
+        if (shooter) {
+            shooter.charge = 0.45;
+            shooter.aimX = player.x + player.width / 2;
+        }
         enemyFireCooldown = Math.max(0.38, 1.55 - level * 0.12) * (0.75 + Math.random() * 0.5) * MODES[mode].enemyFire;
     }
 
@@ -626,6 +723,7 @@ function update(dt) {
     const hy = player.y + player.height / 2 - 2;
     const hitR = HIT_RADIUS + ENEMY_BULLET_RADIUS;
 
+    let contact = false;
     for (let i = enemyBullets.length - 1; i >= 0; i--) {
         const eb = enemyBullets[i];
         eb.x += eb.vx * dt;
@@ -637,10 +735,14 @@ function update(dt) {
         const ddx = eb.x - hx;
         const ddy = eb.y - hy;
         if (player.invuln <= 0 && ddx * ddx + ddy * ddy < hitR * hitR) {
-            enemyBullets.splice(i, 1);
-            handlePlayerHit();
-            if (!gameRunning) return;
+            contact = true;
         }
+    }
+    // A explosão limpa os tiros próximos. Só altere o conjunto após a
+    // varredura para que salvas sobrepostas custem exatamente uma vida.
+    if (contact) {
+        handlePlayerHit();
+        if (!gameRunning) return;
     }
 
     // Enemies: a formação acelera conforme encolhe (como no fliperama).
@@ -698,9 +800,10 @@ function update(dt) {
         if (ufo && b.x < ufo.x + ufo.w / 2 && b.x + b.width > ufo.x - ufo.w / 2 && b.y < ufo.y + ufo.h && b.y + b.height > ufo.y) {
             createParticles(ufo.x, ufo.y + ufo.h / 2, '#ffd23f', 30, 220);
             dropPowerUp(ufo.x, ufo.y + ufo.h, true);
+            kills++;
             score += ufo.value;
             showBanner(`NAVE-MÃE +${ufo.value}`, '#ffd23f');
-            playSound('explosion');
+            playSound('explosion', ufo.x);
             bullets.splice(i, 1);
             ufo = null;
             ufoTimer = 16 + Math.random() * 10;
@@ -718,10 +821,14 @@ function update(dt) {
                 // Hit!
                 createParticles(e.x + e.width / 2, e.y + e.height / 2, e.color);
                 dropPowerUp(e.x + e.width / 2, e.y + e.height / 2);
-                playSound('explosion');
+                playSound('explosion', e.x + e.width / 2);
                 enemies.splice(j, 1);
                 bullets.splice(i, 1);
                 score += e.points;
+                kills++;
+                if (pulseCharge < PULSE_COST && ++pulseCharge === PULSE_COST) {
+                    playSound('power');
+                }
                 updateHud();
 
                 // Check win/respawn
@@ -966,6 +1073,29 @@ function drawShip(starT, fireOn) {
     }
 }
 
+const FAN_ANGLES = [-0.31, 0, 0.31];
+const STRAIGHT = [0];
+function drawWarning(e) {
+    const angles = e.species === 2 && level >= 3 ? FAN_ANGLES : STRAIGHT;
+    const length = Math.min(74, Math.max(8, player.y - e.y - e.height));
+    ctx.save();
+    ctx.translate(e.x + e.width / 2, e.y + e.height);
+    ctx.strokeStyle = e.color;
+    ctx.globalAlpha = 0.35 + (1 - e.charge / 0.45) * 0.55;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (const a of angles) {
+        const angle = e.species === 0 ? aimAngle(e) : a;
+        const x = Math.sin(angle), y = Math.cos(angle);
+        for (let d = 4; d < length; d += 9) {
+            ctx.moveTo(x * d, y * d);
+            ctx.lineTo(x * (d + 5), y * (d + 5));
+        }
+    }
+    ctx.stroke();
+    ctx.restore();
+}
+
 function drawEnemy(e) {
     const w = e.width;
     const h = e.height;
@@ -1141,13 +1271,27 @@ function draw() {
 
     drawUfo(starT);
 
-    // Draw Enemies
-    for (const e of enemies) drawEnemy(e);
+    for (const e of enemies) {
+        if (e.charge > 0) drawWarning(e);
+        drawEnemy(e);
+    }
+    if (pulseTime > 0 && !reducedMotion.matches) {
+        const t = 1 - pulseTime / 0.44;
+        ctx.save();
+        ctx.globalAlpha = 1 - t;
+        ctx.strokeStyle = '#ffe397';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(player.x + player.width / 2, player.y + player.height / 2,
+            16 + t * Math.hypot(gameWidth, gameHeight), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+    }
 
     for (const p of powerUps) drawPowerUp(p);
 
     const fireOn = (gameRunning && MODES[mode].autoFire) || firingPointers.size || Boolean(keys.Space);
-    drawShip(starT, fireOn);
+    if (gameRunning) drawShip(starT, fireOn);
 
     // Tiros: os da nave primeiro, os inimigos por cima (são o que mata).
     for (const b of bullets) drawPlasmaCapsule(b);
@@ -1197,6 +1341,8 @@ function loop(timestamp) {
 }
 
 function clearControls() {
+    controls.clear();
+    shotBuffer = 0;
     firingPointers.clear();
     drag = null;
     for (const key of Object.keys(keys)) keys[key] = false;
@@ -1213,6 +1359,10 @@ function startGame() {
     clearControls();
     paused = false;
     highScoreAtStart = highScore;
+    kills = shots = intercepted = pulseTime = pulseCharge = 0;
+    document.getElementById('pauseBtn').setAttribute('aria-label', 'Pausar');
+    pulseButton.hidden = false;
+    document.querySelector('.game-container').classList.add('in-battle');
     document.getElementById('pauseScreen').classList.add('hidden');
     document.getElementById('pauseBtn').hidden = false;
     banner.time = 0;
@@ -1223,6 +1373,7 @@ function startGame() {
     score = 0;
     lives = MODES[mode].lives;
     level = 1;
+    enemies = [];
     bulletLevel = 1;
     bullets = [];
     enemyBullets = [];
@@ -1261,6 +1412,9 @@ function gameOver() {
     }
     updateHud();
     document.getElementById('pauseBtn').hidden = true;
+    pulseButton.hidden = true;
+    document.querySelector('.game-container').classList.remove('in-battle');
+    document.getElementById('finalStats').replaceChildren(battleStats());
     document.getElementById('finalScore').innerText = formatScore(score);
     document.getElementById('finalNote').textContent = score > highScoreAtStart && score > 0
         ? '★ NOVO RECORDE! ★'
@@ -1281,6 +1435,7 @@ function setPaused(next) {
     pauseBtn.setAttribute('aria-label', paused ? 'Continuar' : 'Pausar');
     if (paused) {
         cancelAnimationFrame(animationId);
+        document.getElementById('pauseStats').replaceChildren(battleStats());
         document.getElementById('resumeBtn').focus({ preventScroll: true });
     } else {
         lastTime = performance.now();
@@ -1289,6 +1444,8 @@ function setPaused(next) {
 }
 
 function showMenu() {
+    document.querySelector('.game-container').classList.remove('in-battle');
+    pulseButton.hidden = true;
     document.getElementById('gameOverScreen').classList.add('hidden');
     document.getElementById('pauseScreen').classList.add('hidden');
     document.getElementById('startScreen').classList.remove('hidden');
@@ -1332,7 +1489,43 @@ function formatScore(value) {
     return String(value).padStart(6, '0');
 }
 
+function battleStats() {
+    const accuracy = shots ? Math.round(100 * kills / shots) : 0;
+    const stats = [['Abates', kills], ['Precisão', accuracy + '%'], ['Defesas', intercepted]];
+    const fragment = document.createDocumentFragment();
+    for (const [name, value] of stats) {
+        const stat = document.createElement('span');
+        const amount = document.createElement('b');
+        amount.textContent = value;
+        stat.append(amount, name);
+        fragment.append(stat);
+    }
+    return fragment;
+}
+
+function usePulse() {
+    if (!gameRunning || paused || pulseCharge < PULSE_COST) return;
+    const n = enemyBullets.length;
+    for (const b of enemyBullets) createParticles(b.x, b.y, '#ffcf57', 7, 90);
+    enemyBullets.length = 0;
+    for (const enemy of enemies) enemy.charge = 0;
+    enemyFireCooldown = Math.max(0.85, enemyFireCooldown);
+    pulseCharge = 0;
+    pulseTime = 0.44;
+    intercepted += n;
+    score += 25 * n;
+    playSound('shieldHit');
+    buzz(22);
+    if (n) showBanner(`DEFESA +${25 * n}`, '#ffcf57');
+    updateHud();
+}
+pulseButton.addEventListener('click', usePulse);
+
 function updateHud() {
+    const ready = pulseCharge >= PULSE_COST;
+    pulseButton.setAttribute('aria-disabled', String(!ready));
+    pulseButton.setAttribute('aria-label', ready ? 'Ativar pulso defensivo' : `Pulso carregando, ${pulseCharge} de ${PULSE_COST}`);
+    pulseButton.lastElementChild.textContent = ready ? 'USAR' : `${pulseCharge}/${PULSE_COST}`;
     document.getElementById('score').innerText = formatScore(score);
     document.getElementById('level').innerText = String(level).padStart(2, '0');
     document.getElementById('lives').innerText = '♥'.repeat(Math.max(0, lives));
@@ -1347,19 +1540,7 @@ function updateHud() {
 }
 
 function bindHoldControl(element, keyName) {
-    const activate = e => {
-        e.preventDefault();
-        capturePointer(element, e.pointerId);
-        keys[keyName] = true;
-    };
-    const deactivate = e => {
-        e.preventDefault();
-        keys[keyName] = false;
-    };
-    element.addEventListener('pointerdown', activate);
-    element.addEventListener('pointerup', deactivate);
-    element.addEventListener('pointercancel', deactivate);
-    element.addEventListener('lostpointercapture', deactivate);
+    LabControls.hold(element, down => controls.set(keyName, element, down), () => gameRunning && !paused);
 }
 
 bindHoldControl(document.getElementById('moveLeft'), 'ArrowLeft');
@@ -1367,30 +1548,12 @@ bindHoldControl(document.getElementById('moveRight'), 'ArrowRight');
 
 bindFireControl(document.getElementById('shootBtn'));
 
-function syncSoundToggle() {
-    const btn = document.getElementById('soundToggle');
-    if (!btn) return;
-    btn.setAttribute('aria-pressed', String(soundEnabled));
-    btn.lastElementChild.textContent = soundEnabled ? 'Som ativado' : 'Som desativado';
-}
-
-document.getElementById('soundToggle').addEventListener('click', () => {
-    if (labAudio) {
-        labAudio.setMuted(!labAudio.isMuted());
-        soundEnabled = !labAudio.isMuted();
-    } else {
-        soundEnabled = !soundEnabled;
-    }
-    syncSoundToggle();
-});
-
+// O som deve ser alcançável inclusive quando a coluna lateral está recolhida.
 if (labAudio) {
-    labAudio.onChange((muted) => {
-        soundEnabled = !muted;
-        syncSoundToggle();
-    });
+    const toggle = labAudio.mountToggle('[data-lab-header] .header-actions');
+    if (toggle) toggle.id = 'soundToggle';
+    labAudio.onChange(muted => { soundEnabled = !muted; });
 }
-syncSoundToggle();
 
 // Aba escondida: pausa de verdade (overlay de PAUSA). Ao voltar, o jogador
 // decide quando continuar — a horda não avança sozinha nem de surpresa.
@@ -1427,3 +1590,11 @@ resize();
 initStars();
 updateHud();
 draw(); // Initial draw
+
+LabControls.pad({ ArrowLeft: 14, ArrowRight: 15, Space: 0, pulse: 2, start: 9 }, (action, down) => {
+    if (action === 'start' || (action === 'Space' && (!gameRunning || paused))) {
+        if (down) gameRunning ? setPaused(!paused) : startGame();
+    } else if (action === 'pulse') {
+        if (down) usePulse();
+    } else if (gameRunning && !paused) controls.set(action, 'pad', down);
+});

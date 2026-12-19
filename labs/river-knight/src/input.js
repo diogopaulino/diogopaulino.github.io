@@ -41,7 +41,13 @@ export class Input {
         this.listeners = new Map();
         this.enabled = true;
         this.touchOrigin = null;
-        this.gamepadIndex = null;
+        this.resetHolds = [];
+        this.sources = LabControls.sources((key, down) => {
+            if (down) this.keys.add(key);
+            else this.keys.delete(key);
+            if (key === 'fire') this.fireHeld = down;
+        });
+        this.fireBuffer = 0;
         /** Toques acumulados no telégrafo desde o último quadro. */
         this.gearQueue = 0;
         this._padGear = { up: false, down: false };
@@ -61,7 +67,9 @@ export class Input {
 
     _bind() {
         this._onKeyDown = (e) => {
-            if (e.repeat) return;
+            if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+            if (e.target.closest?.('input, select, textarea, [contenteditable]')) return;
+            if (e.code === 'Space' && e.target.closest?.('button, a, summary')) return;
             const action = ACTION_KEYS[e.code];
             if (action) {
                 // Enter só interessa quando o foco não está num botão.
@@ -72,38 +80,29 @@ export class Input {
             const key = KEY_MAP[e.code];
             if (!key) return;
             e.preventDefault();
-            this.keys.add(key);
+            this.sources.set(key, e.code, true);
             if (key === 'boost') this.gearQueue = Math.min(3, this.gearQueue + 1);
             else if (key === 'brake') this.gearQueue = Math.max(-3, this.gearQueue - 1);
-            if (key === 'fire') {
-                this.firePressed = true;
-                this.fireHeld = true;
-            }
+            if (key === 'fire') this.firePressed = true;
         };
 
         this._onKeyUp = (e) => {
             const key = KEY_MAP[e.code];
-            if (!key) return;
-            this.keys.delete(key);
-            if (key === 'fire') this.fireHeld = false;
+            if (key) this.sources.set(key, e.code, false);
         };
 
-        this._onBlur = () => {
-            this.keys.clear();
-            this.fireHeld = false;
-            this.touchSteer = 0;
-            this.touchBoost = false;
-            this.pointerFire = false;
-        };
+        this._onBlur = () => this.reset();
 
         this._onPointerDown = (e) => {
             if (e.pointerType === 'touch') return;
             if (e.button !== 0) return;
             this.firePressed = true;
+            this.firePointer = e.pointerId;
             this.pointerFire = true;
         };
 
-        this._onPointerUp = () => {
+        this._onPointerUp = (e) => {
+            if (e.pointerId !== this.firePointer) return;
             this.pointerFire = false;
         };
 
@@ -112,6 +111,7 @@ export class Input {
         window.addEventListener('blur', this._onBlur);
         this.canvas.addEventListener('pointerdown', this._onPointerDown);
         window.addEventListener('pointerup', this._onPointerUp);
+        window.addEventListener('pointercancel', this._onPointerUp);
         this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     }
 
@@ -120,8 +120,9 @@ export class Input {
         if (!steerZone) return;
 
         const start = (e) => {
+            if (this.touchOrigin || e.button !== 0) return;
             this.touchOrigin = { id: e.pointerId, x: e.clientX };
-            steerZone.setPointerCapture?.(e.pointerId);
+            try { steerZone.setPointerCapture(e.pointerId); } catch { /* gesto já encerrado */ }
             e.preventDefault();
         };
 
@@ -142,44 +143,32 @@ export class Input {
         steerZone.addEventListener('pointermove', move);
         steerZone.addEventListener('pointerup', end);
         steerZone.addEventListener('pointercancel', end);
+        steerZone.addEventListener('lostpointercapture', end);
 
         buttons?.forEach((btn) => {
             const control = btn.dataset.control;
-            const down = (e) => {
-                e.preventDefault();
-                btn.dataset.active = 'true';
+            this.resetHolds.push(LabControls.hold(btn, down => {
+                btn.dataset.active = String(down);
                 if (control === 'throw') {
-                    this.firePressed = true;
-                    this.fireHeld = true;
-                } else if (control === 'gearUp') {
-                    this.gearQueue += 1;
-                    navigator.vibrate?.(8);
-                } else if (control === 'gearDown') {
-                    this.gearQueue -= 1;
-                    navigator.vibrate?.(8);
-                } else if (control === 'boost') {
-                    this.touchBoost = true;
+                    this.sources.set('fire', btn, down);
+                    if (down) this.firePressed = true;
+                } else if (control === 'boost') this.touchBoost = down;
+                else if (down && (control === 'gearUp' || control === 'gearDown')) {
+                    this.gearQueue = clamp(this.gearQueue + (control === 'gearUp' ? 1 : -1), -3, 3);
+                    try { navigator.vibrate?.(8); } catch { /* sem vibração */ }
                 }
-            };
-            const up = () => {
-                btn.dataset.active = 'false';
-                if (control === 'throw') this.fireHeld = false;
-                else if (control === 'boost') this.touchBoost = false;
-            };
-            btn.addEventListener('pointerdown', down);
-            btn.addEventListener('pointerup', up);
-            btn.addEventListener('pointerleave', up);
-            btn.addEventListener('pointercancel', up);
+            }));
         });
     }
 
     _gamepad() {
-        if (!navigator.getGamepads) return null;
-        const pads = navigator.getGamepads();
-        for (const pad of pads) {
-            if (pad?.connected) return pad;
+        if (this.padBlocked || document.hidden || !document.hasFocus()) return null;
+        try {
+            return navigator.getGamepads?.().find(pad => pad?.connected && pad.mapping === 'standard') || null;
+        } catch {
+            this.padBlocked = true;
+            return null;
         }
-        return null;
     }
 
     /** Direção lateral desejada, de -1 (bombordo) a 1 (boreste). */
@@ -223,7 +212,7 @@ export class Input {
             if (down && !this._padGear.down) this.gearQueue -= 1;
             this._padGear.up = up;
             this._padGear.down = down;
-        }
+        } else this._padGear.up = this._padGear.down = false;
         if (!this.gearQueue) return 0;
         const step = Math.sign(this.gearQueue);
         this.gearQueue -= step;
@@ -233,29 +222,30 @@ export class Input {
     /** Verdadeiro apenas uma vez por toque/clique/tecla. */
     consumeFire() {
         const pad = this._gamepad();
-        if (pad?.buttons[0]?.pressed || pad?.buttons[2]?.pressed) {
-            if (!this._padFireHeld) {
-                this._padFireHeld = true;
-                return true;
-            }
-        } else {
-            this._padFireHeld = false;
-        }
+        const held = Boolean(pad?.buttons[0]?.pressed || pad?.buttons[2]?.pressed);
+        const pressed = this.firePressed || (held && !this._padFireHeld);
+        this._padFireHeld = held;
+        this.firePressed = false;
+        return pressed;
+    }
 
-        if (this.firePressed) {
-            this.firePressed = false;
-            return true;
-        }
-        return false;
+    // Um único disparo até 120 ms antes da recarga. Nunca altera a cadência.
+    wantsShot(dt) {
+        this.fireBuffer = this.consumeFire() ? 0.12 : Math.max(0, this.fireBuffer - dt);
+        return this.fireBuffer > 0;
     }
 
     /** Disparo contínuo (usado no modo fúria). */
     get firing() {
-        return this.fireHeld || this.pointerFire;
+        return this.fireHeld || this.pointerFire || this._padFireHeld;
     }
 
     reset() {
-        this.keys.clear();
+        for (const reset of this.resetHolds) reset();
+        this.sources.clear();
+        this.fireBuffer = 0;
+        this.touchOrigin = null;
+        this._padFireHeld = this._padGear.up = this._padGear.down = false;
         this.gearQueue = 0;
         this.firePressed = false;
         this.fireHeld = false;
@@ -269,6 +259,8 @@ export class Input {
         window.removeEventListener('keyup', this._onKeyUp);
         window.removeEventListener('blur', this._onBlur);
         window.removeEventListener('pointerup', this._onPointerUp);
+        window.removeEventListener('pointercancel', this._onPointerUp);
+        this.canvas.removeEventListener('pointerdown', this._onPointerDown);
         this.listeners.clear();
     }
 }

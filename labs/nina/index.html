@@ -13,10 +13,15 @@
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
     <link rel="icon" href="/favicon.ico" sizes="any">
-    <meta property="og:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
-    <meta property="og:image:alt" content="Diogo Paulino">
+    <link rel="icon" type="image/svg+xml" href="/labs/marks/nina.svg">
+    <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/nina.jpg">
+    <meta property="og:image:alt" content="Raposa diante de uma clareira no vale">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="800">
+    <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
-    <meta name="twitter:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
+    <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/nina.jpg">
+    <meta name="twitter:image:alt" content="Raposa diante de uma clareira no vale">
 
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
@@ -32,8 +37,9 @@
     <link rel="stylesheet" href="/assets/fonts/nunito/font.css">
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
-    <link rel="stylesheet" href="/labs/shared.css?v=17">
+    <link rel="stylesheet" href="/labs/shared.css?v=18">
     <link rel="stylesheet" href="style.css?v=23">
+    <link rel="stylesheet" href="../shared/world-menu.css?v=1">
 
     <script type="importmap">
     {
@@ -61,7 +67,7 @@
             "name": "Diogo Paulino",
             "url": "https://diogopaulino.com.br/"
           },
-          "image": "https://diogopaulino.com.br/assets/img/diogo.jpeg"
+          "image": "https://diogopaulino.com.br/labs/previews/full/nina.jpg"
         },
         {
           "@type": "BreadcrumbList",
@@ -96,7 +102,7 @@
         <header data-lab-header data-fullscreen data-title="Nina" data-back-label="Labs">
             <template data-slot="logo">
                 <div class="app-logo">
-                    <span class="brand-mark" aria-hidden="true">🫐</span>
+                    <img class="lab-mark" src="/labs/marks/nina.svg" width="24" height="24" alt="">
                     <span>Nina</span>
                 </div>
             </template>
@@ -163,18 +169,16 @@
             </div>
         </div>
 
-        <div id="menuOverlay" class="overlay menu-overlay" hidden>
+        <div id="menuOverlay" data-scene="vale" class="overlay menu-overlay" hidden>
             <div class="overlay-card menu-card">
                 <header class="menu-head">
-                    <p class="eyebrow"><i></i> Aventura 3D · 7 filhotes</p>
+                    <p class="eyebrow">Depois da chuva</p>
                     <h1>Nina</h1>
-                    <p class="lede">Sete filhotes se perderam depois da chuva! Pegue <b>amoras 🫐</b>,
-                        encoste num filhote para ele vir com você e leve todos ao <b>ninho</b>.
-                        A <b>seta ➤</b> no topo mostra para onde ir.</p>
+                    <p class="lede">Encontre os sete filhotes, colha amoras pelo caminho e leve a família de volta ao ninho.</p>
                 </header>
 
                 <div class="menu-grid">
-                    <details class="menu-section menu-disclosure" open>
+                    <details class="menu-section menu-disclosure">
                         <summary>Como brincar</summary>
                         <div class="keys keys--board">
                             <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> ou setas: andar</span>
@@ -190,7 +194,7 @@
                             <span>Encoste no filhote com uma amora e leve-o ao ninho. A seta dourada ➤ mostra o caminho.</span>
                         </div>
                     </details>
-                    <details class="menu-section menu-disclosure" open>
+                    <details class="menu-section menu-disclosure">
                         <summary>Ajustes</summary>
                         <div class="settings-grid">
                             <label class="field">

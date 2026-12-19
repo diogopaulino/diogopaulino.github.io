@@ -11,10 +11,15 @@
     <meta name="robots" content="index, follow">
     <meta name="theme-color" content="#04040c">
     <link rel="icon" href="/favicon.ico" sizes="any">
-    <meta property="og:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
-    <meta property="og:image:alt" content="Diogo Paulino">
+    <link rel="icon" type="image/svg+xml" href="/labs/marks/gravity.svg">
+    <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/gravity.jpg">
+    <meta property="og:image:alt" content="Corpos em órbita e controles da simulação gravitacional">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="800">
+    <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
-    <meta name="twitter:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
+    <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/gravity.jpg">
+    <meta name="twitter:image:alt" content="Corpos em órbita e controles da simulação gravitacional">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
     <meta property="og:url" content="https://diogopaulino.com.br/labs/gravity/">
@@ -25,7 +30,7 @@
     <meta name="twitter:description" content="Sandbox gravitacional N-corpos de Diogo Paulino: Sistema Solar real, binárias, anéis de Saturno, figura-8 de três corpos e buraco negro — integrador simplético e energia conservada.">
     <link rel="stylesheet" href="/assets/fonts/space-grotesk/font.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
-    <link rel="stylesheet" href="/labs/shared.css?v=17">
+    <link rel="stylesheet" href="/labs/shared.css?v=18">
     <link rel="stylesheet" href="style.css?v=4">
     <script type="application/ld+json">
     {
@@ -45,7 +50,7 @@
             "name": "Diogo Paulino",
             "url": "https://diogopaulino.com.br/"
           },
-          "image": "https://diogopaulino.com.br/assets/img/diogo.jpeg"
+          "image": "https://diogopaulino.com.br/labs/previews/full/gravity.jpg"
         },
         {
           "@type": "BreadcrumbList",
@@ -80,11 +85,7 @@
         <header data-lab-header data-title="Gravity">
             <template data-slot="logo">
                 <div class="app-logo">
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                        <circle cx="12" cy="12" r="3.2" />
-                        <ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(-18 12 12)" />
-                        <ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(28 12 12)" />
-                    </svg>
+                    <img class="lab-mark" src="/labs/marks/gravity.svg" width="24" height="24" alt="">
                     Gravity
                 </div>
             </template>
@@ -225,7 +226,7 @@
                             <path d="M7 4l13 8-13 8V4z" />
                         </svg>
                     </button>
-                    <button type="button" id="stepBtn" class="tool-btn" title="Avançar um passo (N)" aria-label="Avançar um passo">
+                    <button type="button" id="stepBtn" class="tool-btn" title="Avançar um quadro (N) ou um passo físico (Shift+N)" aria-label="Avançar um quadro. Segure ou use Shift para um passo físico" aria-keyshortcuts="N Shift+N">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                             <path d="M5 5l10 7-10 7V5z" />
                             <rect x="16" y="5" width="3" height="14" rx="1" />
@@ -288,7 +289,7 @@
     <footer data-lab-footer data-home-href="/"></footer>
 
     <script src="/labs/shared.js?v=17" defer></script>
-    <script src="script.js?v=4" defer></script>
+    <script src="script.js?v=5" defer></script>
 </body>
 
 </html>

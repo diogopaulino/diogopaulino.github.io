@@ -11,10 +11,15 @@
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
     <link rel="icon" href="/favicon.ico" sizes="any">
-    <meta property="og:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
-    <meta property="og:image:alt" content="Diogo Paulino">
+    <link rel="icon" type="image/svg+xml" href="/labs/marks/space-shooter.svg">
+    <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/space-shooter.jpg">
+    <meta property="og:image:alt" content="Nave diante de uma formação de inimigos acima de um planeta">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="800">
+    <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
-    <meta name="twitter:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
+    <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/space-shooter.jpg">
+    <meta name="twitter:image:alt" content="Nave diante de uma formação de inimigos acima de um planeta">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
     <meta property="og:url" content="https://diogopaulino.com.br/labs/space-shooter/">
@@ -24,8 +29,8 @@
     <meta name="twitter:title" content="Neon Invaders — arcade espacial cyberpunk | Diogo Paulino">
     <meta name="twitter:description" content="Arcade espacial cyberpunk em canvas: destrua ondas inimigas, use power-ups e bata seu recorde com controles por teclado ou toque.">
     <link rel="stylesheet" href="/assets/css/tokens.css">
-    <link rel="stylesheet" href="/labs/shared.css?v=17">
-    <link rel="stylesheet" href="style.css?v=10">
+    <link rel="stylesheet" href="/labs/shared.css?v=18">
+    <link rel="stylesheet" href="style.css?v=12">
     <link rel="stylesheet" href="/assets/fonts/press-start-2p/font.css">
     <script type="application/ld+json">
     {
@@ -45,7 +50,7 @@
             "name": "Diogo Paulino",
             "url": "https://diogopaulino.com.br/"
           },
-          "image": "https://diogopaulino.com.br/assets/img/diogo.jpeg"
+          "image": "https://diogopaulino.com.br/labs/previews/full/space-shooter.jpg"
         },
         {
           "@type": "BreadcrumbList",
@@ -81,7 +86,7 @@
         <header data-lab-header data-fullscreen data-title="Neon Invaders">
             <template data-slot="logo">
                 <div class="app-logo">
-                    <span class="brand-mark" aria-hidden="true">N</span>
+                    <img class="lab-mark" src="/labs/marks/space-shooter.svg" width="24" height="24" alt="">
                     <span>Neon Invaders</span>
                 </div>
             </template>
@@ -103,6 +108,10 @@
                             <span class="hud-label">Vidas</span>
                             <strong id="lives">♥ ♥ ♥</strong>
                         </div>
+                        <button id="pulseBtn" class="pulse-btn" type="button" aria-keyshortcuts="X"
+                            title="Pulso (X) · intercepta os tiros em voo" hidden>
+                            <span>Pulso</span><strong>0/8</strong>
+                        </button>
                         <button id="pauseBtn" class="hud-pause" type="button" aria-label="Pausar" hidden>
                             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
                                 <rect x="3" y="2" width="3.5" height="12" rx="1" fill="currentColor" />
@@ -125,15 +134,21 @@
                     <canvas id="gameCanvas" aria-label="Neon Invaders"></canvas>
 
                     <div id="startScreen" class="overlay start-overlay">
-                        <div class="eyebrow">ARCADE · 01</div>
+                        <svg class="crest" viewBox="0 0 140 36" aria-hidden="true">
+                            <path fill="#5eeaff" d="M66 2h8v6h4v8h6v-4h4v17h-6v-5H58v5h-6V12h4v4h6V8h4z"/>
+                            <path fill="#fff" d="M68 6h4v8h4v4H64v-4h4z"/>
+                            <path fill="#fe4bbd" d="M62 26h5v6h-5zm11 0h5v6h-5zm-5 1h4v9h-4z"/>
+                            <path stroke="#5eeaff" stroke-width="2" d="M3 17h36m-14 5h14m62-5h36m-36 5h14"/>
+                        </svg>
                         <h1>NEON<br><span>INVADERS</span></h1>
-                        <p class="lead">Destrua os invasores antes que eles cheguem lá embaixo!</p>
-                        <p class="how touch-only">Arraste o dedo na tela: a nave segue o movimento (sem ficar embaixo do dedo) e atira.</p>
+                        <p class="lead">Proteja a órbita. A cada 8 abates, use o pulso para interceptar os tiros.</p>
+                        <p class="how touch-only">Arraste para mover e atirar. Toque em Pulso quando estiver pronto.</p>
                         <p class="how how-power">Só o <strong>ponto branco</strong> leva dano · cápsulas
                             <strong>W</strong> <strong>S</strong> <strong>R</strong> <strong>♥</strong> dão poder.</p>
                         <div class="quick-controls fine-only" aria-label="Controles">
                             <span><kbd>←</kbd><kbd>→</kbd> mover</span>
                             <span><kbd>ESPAÇO</kbd> disparar</span>
+                            <span><kbd>X</kbd> pulso</span>
                             <span><kbd>P</kbd> pausa</span>
                         </div>
                         <div class="mode-pick" role="group" aria-label="Dificuldade">
@@ -160,6 +175,7 @@
                         <div class="result-card">
                             <span>Pontuação final</span>
                             <strong id="finalScore">000000</strong>
+                            <p id="finalStats" class="battle-stats"></p>
                             <em id="finalNote" class="result-note"></em>
                         </div>
                         <button id="restartBtn" class="primary-action" type="button">
@@ -175,6 +191,8 @@
                     <div id="pauseScreen" class="overlay pause-overlay hidden">
                         <div class="eyebrow">JOGO PAUSADO</div>
                         <h1>PAUSA</h1>
+                        <p id="pauseStats" class="battle-stats"></p>
+                        <p class="pulse-note">O pulso cancela a salva e vale 25 pontos por tiro interceptado.</p>
                         <button id="resumeBtn" class="primary-action" type="button">
                             <span class="action-icon" aria-hidden="true">▶</span>
                             <span class="action-copy">
@@ -182,7 +200,7 @@
                                 <strong>CONTINUAR</strong>
                             </span>
                         </button>
-                        <button id="quitBtn" class="secondary-action" type="button">Recomeçar do início</button>
+                        <button id="quitBtn" class="secondary-action" type="button">Voltar ao menu</button>
                     </div>
 
                     <div class="touch-controls" aria-label="Controles por toque">
@@ -199,15 +217,10 @@
             </section>
 
             <aside class="mission-panel" aria-label="Informações da missão">
-                <div class="mission-status">
-                    <span class="status-dot" aria-hidden="true"></span>
-                    SISTEMA ONLINE
-                </div>
-
                 <div class="mission-copy">
                     <span class="panel-kicker">OBJETIVO</span>
-                    <h2>Não deixe ninguém passar.</h2>
-                    <p>Destrua a formação antes que ela alcance sua nave.</p>
+                    <h2>Defenda a órbita.</h2>
+                    <p>Derrube 8 invasores para carregar o pulso. Cada tiro interceptado vale 25 pontos.</p>
                 </div>
 
                 <div class="panel-stats">
@@ -222,27 +235,23 @@
                 </div>
 
                 <div class="power-legend">
-                    <span class="panel-kicker">POWER-UPS</span>
+                    <span class="panel-kicker">CÁPSULAS</span>
                     <ul>
                         <li><b class="pw pw-w">W</b> Laser +1 (até III)</li>
-                        <li><b class="pw pw-s">S</b> Escudo: segura 1 tiro</li>
-                        <li><b class="pw pw-r">R</b> Turbo: 10 s de tiro rápido</li>
+                        <li><b class="pw pw-s">S</b> Escudo para 1 tiro</li>
+                        <li><b class="pw pw-r">R</b> Tiro rápido por 10 s</li>
                         <li><b class="pw pw-h">♥</b> Vida extra</li>
                     </ul>
                 </div>
 
                 <div class="desktop-controls">
                     <span class="panel-kicker">CONTROLES</span>
-                    <div><span><kbd>A</kbd><kbd>D</kbd></span><p>Mover nave</p></div>
+                    <div><span><kbd>X</kbd></span><p>Pulso defensivo</p></div>
                     <div><span><kbd>←</kbd><kbd>→</kbd></span><p>Mover nave</p></div>
                     <div><span><kbd>ESPAÇO</kbd></span><p>Disparar</p></div>
                     <div><span><kbd>P</kbd><kbd>ESC</kbd></span><p>Pausar</p></div>
                 </div>
 
-                <button id="soundToggle" class="sound-toggle" type="button" aria-pressed="true">
-                    <span aria-hidden="true">◉</span>
-                    <span>Som ativado</span>
-                </button>
             </aside>
         </main>
 
@@ -250,7 +259,8 @@
     </div>
 
     <script src="/labs/shared.js?v=17" defer></script>
-    <script src="script.js?v=9" defer></script>
+    <script src="/labs/shared/controls.js?v=1" defer></script>
+    <script src="script.js?v=11" defer></script>
 </body>
 
 </html>

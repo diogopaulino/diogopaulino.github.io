@@ -2,14 +2,50 @@
 // e --remote-debugging-port=9222. Execute: node tests/playground-browser.mjs
 // LAB_URL e CHROME_URL permitem escolher outras portas. Slugs opcionais filtram o catálogo.
 import assert from 'node:assert/strict';
+import { createCapture } from './capture.mjs';
+import { checkActionControls } from './action-controls.mjs';
+import { checkTools } from './tool-controls.mjs';
 import { checkGameSettings } from './game-settings.mjs';
 import { readdir, stat } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const origin = process.env.LAB_URL || 'http://localhost:8000';
 const chrome = process.env.CHROME_URL || 'http://localhost:9222';
-const viewports = [[375, 667], [390, 844], [667, 375], [1280, 800]];
+const mode = process.env.CAPTURE ? process.env.CAPTURE_MODE || 'entry' : 'entry';
+assert.ok(['entry', 'scene', 'tablet'].includes(mode), 'CAPTURE_MODE inválido');
+const viewports = mode === 'scene' ? [[1280, 800]] : mode === 'tablet' ? [[820, 1180]] : [[375, 667], [390, 844], [667, 375], [1280, 800]];
 const adventures = ['jornada-do-anel', 'joao-e-o-pe-de-feijao', 'menina-da-lanterna'];
+const touchTargets = {
+    snake: ['#startScreen button, .controls-area button', 11],
+    tetris: ['#overlay button:not([hidden]), .controls button', 12],
+    tamagotchi: ['.side-key, .bottom-key', 5],
+    lander: ['#btnNewGame, #btnPause', 2],
+    minesweeper: ['#noguess-toggle', 1]
+};
+
+// offsetWidth não inclui pseudo-elementos, escala do console ou sobreposições.
+// Meça dois segmentos contínuos que passam pelo centro de cada tecla. No
+// direcional, por exemplo, o alvo cresce para fora e não em direção ao centro.
+function measureTargets(selector) {
+    return Array.from(document.querySelectorAll(selector), button => {
+        const box = button.getBoundingClientRect();
+        const x = box.left + box.width / 2;
+        const y = box.top + box.height / 2;
+        function hits(px, py) {
+            const at = document.elementFromPoint(px, py);
+            return at && (button.contains(at) || at.closest('label')?.control === button);
+        }
+        function span(dx, dy) {
+            if (!hits(x, y)) return 0;
+            let length = 1;
+            for (const sign of [-1, 1]) {
+                for (let i = 1; i < 44 && hits(x + sign * i * dx, y + sign * i * dy); i++) length++;
+            }
+            return length;
+        }
+        return [button.id || button.className, span(1, 0), span(0, 1)];
+    });
+}
 const root = new URL('../labs/', import.meta.url);
 const pages = [];
 for (const entry of await readdir(root, { withFileTypes: true })) {
@@ -19,10 +55,12 @@ for (const entry of await readdir(root, { withFileTypes: true })) {
 }
 const filters = process.argv.slice(2);
 const paths = filters.length ? filters.map(slug => {
+    if (slug === 'home') return '/';
+    if (slug === 'galeria') return '/labs/';
     const path = '/labs/' + slug + '/';
     assert.ok(pages.includes(path), 'Lab desconhecido: ' + slug);
     return path;
-}) : ['/', '/labs/', ...pages];
+}) : mode === 'scene' ? pages : ['/', '/labs/', ...pages];
 
 async function checkControls(path, evaluate, reload) {
     async function waitFor(expression) {
@@ -32,28 +70,170 @@ async function checkControls(path, evaluate, reload) {
         }
         assert.fail('Controle não chegou ao estado esperado: ' + expression);
     }
+    if (await evaluate("!!document.querySelector('.overlay[data-scene]')")) {
+        await waitFor("document.querySelector('.overlay[data-scene] #startButton')?.offsetWidth");
+        const menu = await evaluate(`(() => {
+            const scene = document.querySelector('.overlay[data-scene]');
+            const guides = [...scene.querySelectorAll('.menu-disclosure')];
+            const chapters = scene.querySelector('#chapterList');
+            const results = [];
+            for (const guide of guides) {
+                guide.querySelector('summary').click();
+                results.push(guide.open && scene.querySelectorAll('details[open]').length === 1);
+            }
+            for (const guide of guides) guide.open = false;
+            return { panels: results, selected: chapters ? chapters.querySelectorAll('[aria-pressed="true"]').length : null };
+        })()`);
+        assert.ok(menu.panels.length && menu.panels.every(Boolean), path + ' painéis do menu');
+        if (menu.selected !== null) assert.equal(menu.selected, 1, path + ' capítulo atual');
+    }
+    if (path === '/labs/aurora-flow/') {
+        assert.ok(await evaluate(`(() => {
+            const scenes = [...document.querySelectorAll('#sceneRail [data-scene]')];
+            return scenes.length > 1 && scenes.every(btn => {
+                btn.click();
+                return btn.ariaSelected === 'true' && scenes.filter(b => b.ariaSelected === 'true').length === 1;
+            });
+        })()`));
+    }
     await checkGameSettings(evaluate, reload, waitFor);
     const lab = path.split('/')[2];
+    await checkTools(lab, evaluate, waitFor);
+    if (lab === 'castelo-estelar') {
+        await waitFor("document.querySelector('#exploreStart')?.offsetWidth");
+        const supported = await evaluate(`(() => {
+            const canvas = document.querySelector('#scene');
+            const gl = canvas.getContext('webgl2');
+            const ext = gl?.getExtension('WEBGL_lose_context');
+            if (!ext) return false;
+            window.restoreScene = () => ext.restoreContext();
+            ext.loseContext();
+            return true;
+        })()`);
+        if (supported) {
+            await waitFor("document.querySelector('#scene').ariaBusy === 'true'");
+            await evaluate("window.restoreScene()");
+            await waitFor("!document.querySelector('#scene').ariaBusy && !document.querySelector('#scene').getContext('webgl2').isContextLost()");
+            await evaluate("document.querySelector('#exploreStart').click()");
+            await delay(600);
+            assert.equal(await evaluate("document.querySelector('#scene').getContext('webgl2').getError()"), 0);
+        } else console.warn('WEBGL_lose_context indisponível, recuperação sem teste.');
+    }
+    if (lab === 'videogame') {
+        const input = value => evaluate(`document.querySelector('#game-search').value = ${JSON.stringify(value)};
+            document.querySelector('#game-search').dispatchEvent(new Event('input'))`);
+        await waitFor("document.querySelector('.game-card img[src]')");
+        await waitFor("document.querySelector('.game-card img').naturalWidth > 0");
+        assert.ok(await evaluate("document.querySelector('.game-card:last-of-type img[data-cover]')"));
+        assert.ok(await evaluate(`(() => {
+            const img = document.querySelector('.game-card img');
+            return img.src === gamesCatalog[0].cover && img.nextElementSibling.hidden
+                && document.querySelectorAll('.game-card').length === gamesCatalog.length;
+        })()`));
+        await input('Turrican');
+        await waitFor(`document.querySelector('[data-id="turri.zip"] img')?.naturalWidth > 0`);
+        await input('Fido Dido');
+        await waitFor(`document.querySelector('[data-id="fido.zip"] .cover-placeholder')?.offsetWidth > 0`);
+        assert.ok(await evaluate(`!document.querySelector('[data-id="fido.zip"] img').hasAttribute('src')`));
+        await input('zzzzxxyy');
+        await waitFor("!document.querySelector('.empty-games').hidden");
+        const last = await evaluate("document.querySelector('.game-card:last-of-type .game-title').textContent");
+        await input(last);
+        await waitFor("document.querySelector('.game-card:last-of-type img')?.naturalWidth > 0");
+        assert.ok(await evaluate("document.querySelector('.game-card:last-of-type img').src === gamesCatalog.at(-1).cover"));
+        await input('');
+        await waitFor("!document.querySelector('.game-card[hidden]')");
+    }
+    if (path === '/') {
+        await waitFor("document.querySelector('#profile-pic img')?.naturalWidth > 0");
+        assert.deepEqual(await evaluate("[...document.querySelectorAll('main a[href^=\"/labs/\"]')].map(a => a.pathname)"), ['/labs/']);
+        const theme = await evaluate("document.documentElement.dataset.theme");
+        await evaluate("document.querySelector('.theme-toggle').click()");
+        assert.notEqual(await evaluate("document.documentElement.dataset.theme"), theme);
+        await evaluate("document.querySelector('.theme-toggle').click()");
+        assert.equal(await evaluate("document.documentElement.dataset.theme"), theme);
+        await evaluate("document.querySelector('#profile-pic').click()");
+        assert.ok(await evaluate("!!document.querySelector('#labs-easter-egg.revealed a[href=\"/labs/\"]')"));
+    }
     if (path === '/labs/') {
+        assert.ok(await evaluate("!performance.getEntriesByType('resource').some(e => e.name.includes('/previews/full/'))"));
+        if (process.env.CHECK_IMAGES === '1') {
+            const { checkAssets } = await import('./visual-assets.mjs');
+            await checkAssets(evaluate);
+        }
         const visibleCards = "[...document.querySelectorAll('#projectsGrid .project-card:not([hidden])')]";
         assert.equal(await evaluate(visibleCards + '.length'), pages.length);
         await evaluate(`document.querySelector('[data-filter="music"]').click();
             document.getElementById('labsSearch').value = 'Piáno';
             document.getElementById('labsSearch').dispatchEvent(new Event('input'))`);
         assert.deepEqual(await evaluate(visibleCards + '.map(card => card.pathname)'), ['/labs/piano/']);
+        assert.equal(await evaluate("new URL(location.href).searchParams.get('grupo')"), 'music');
+        assert.equal(await evaluate("new URL(location.href).searchParams.get('q')"), 'Piáno');
         await reload();
         assert.deepEqual(await evaluate(visibleCards + '.map(card => card.pathname)'), ['/labs/piano/']);
         assert.equal(await evaluate("document.querySelector('[data-filter=music]').ariaPressed"), 'true');
+        await evaluate("document.querySelector('#showPreviews').click()");
+        assert.ok(await evaluate("document.querySelector('#preview').open && document.querySelector('#nextLab').disabled"));
+        assert.equal(await evaluate("document.querySelector('#openLab').pathname"), '/labs/piano/');
+        await evaluate("document.querySelector('#closePreview').click()");
+        await waitFor("document.activeElement.id === 'showPreviews'");
         await evaluate(`document.getElementById('labsSearch').value = 'xyz-inexistente';
             document.getElementById('labsSearch').dispatchEvent(new Event('input'))`);
-        assert.ok(await evaluate("!document.getElementById('emptyResults').hidden"));
+        assert.ok(await evaluate("!document.getElementById('emptyResults').hidden && document.querySelector('#showPreviews').disabled"));
         await evaluate("document.getElementById('resetFilters').click()");
         assert.equal(await evaluate(visibleCards + '.length'), pages.length);
+        await evaluate(`document.querySelector('[data-filter="3d"]').click();
+            document.querySelector('#labsSearch').value = 'orla santos';
+            document.querySelector('#labsSearch').dispatchEvent(new Event('input'));
+            document.querySelector('#listMode').click()`);
+        assert.deepEqual(await evaluate(visibleCards + '.map(card => card.pathname)'), ['/labs/santos-orla-3d/']);
+        const compact = await evaluate("document.querySelector('#listMode').ariaPressed");
+        await reload();
+        assert.equal(await evaluate("document.querySelector('#projectsGrid').classList.contains('compact')"), compact === 'true');
+        await evaluate("document.querySelector('#listMode').click(); document.querySelector('#resetFilters').click()");
+        const previews = await evaluate(`(async () => {
+            const image = document.querySelector('#previewImage');
+            const paths = [];
+            document.querySelector('#showPreviews').click();
+            for (const card of document.querySelectorAll('.project-card')) {
+                await image.decode();
+                if (!image.alt || image.naturalWidth !== 1280 || image.naturalHeight !== 800) throw Error(image.src);
+                const link = document.querySelector('#openLab');
+                if (link.href !== card.href || !image.src.endsWith('/' + card.pathname.split('/')[2] + '.jpg')) throw Error(link.href);
+                paths.push(link.pathname);
+                document.querySelector('#nextLab').click();
+            }
+            const jump = document.querySelector('#jumpLab');
+            jump.value = String(paths.length - 2);
+            jump.dispatchEvent(new Event('change'));
+            await image.decode();
+            if (document.querySelector('#openLab').pathname !== paths.at(-2)) throw Error('Seleção de prévia');
+            document.querySelector('#closePreview').click();
+            return paths.sort();
+        })()`);
+        assert.deepEqual(previews, [...pages].sort());
     }
     if (lab === 'image-editor') {
         assert.ok(await evaluate("document.getElementById('controlsArea').inert"));
+        assert.deepEqual(await evaluate(`(() => {
+            const current = () => [...document.querySelectorAll('.sample-item')]
+                .filter(b => b.offsetWidth).map(b => b.dataset.sample.split('/').pop());
+            document.querySelector('[data-gallery=art]').click();
+            const art = current();
+            document.querySelector('[data-gallery=photos]').click();
+            return [art.length, ...current()];
+        })()`), [4, 'monarca.jpg', 'chuva.jpg', 'canyon.jpg', 'manhattan.jpg']);
         await evaluate("document.querySelector('.sample-item').click()");
         await waitFor("!document.getElementById('controlsArea').inert");
+        assert.ok(await evaluate(`(() => {
+            const slider = document.querySelector('#exposure');
+            slider.value = slider.max;
+            for (const type of ['input','change']) slider.dispatchEvent(new Event(type));
+            const reset = slider.closest('.slider-group').querySelector('.reset-one');
+            if (reset.hidden) return false;
+            reset.click();
+            return reset.hidden && slider.value === slider.dataset.default && document.activeElement === slider;
+        })()`));
         await evaluate("document.getElementById('changeImageBtn').click()");
         assert.ok(await evaluate("document.getElementById('controlsArea').inert"));
     }
@@ -92,6 +272,10 @@ async function checkControls(path, evaluate, reload) {
             }
             assert.ok(await evaluate("!DOM.levelComplete.classList.contains('hidden')"), language);
             await evaluate('DOM.continueBtn.click(); DOM.btnBackLang.click()');
+            assert.ok(await evaluate("!document.querySelector('#practice-again').hidden"));
+            await evaluate("document.querySelector('#practice-again').click()");
+            assert.equal(await evaluate("gameState.currentLang"), language);
+            await evaluate('DOM.btnBackLang.click()');
         }
     }
     if (lab === 'calculator') {
@@ -104,13 +288,24 @@ async function checkControls(path, evaluate, reload) {
                 for (const label of labels) keys.find(k => k.textContent.trim() === label).click();
                 return document.querySelector('#display-main').textContent;
             };
-            return [press(['AC', '9', '×', '7', '=']), press(['AC', '2', '+', '3', '×', '4', '='])];
+            press(['AC', '9', '×']);
+            const op = document.querySelector('#keypad .pending')?.dataset.op;
+            return [op, press(['7', '=']), press(['AC', '2', '+', '3', '×', '4', '=']), !!document.querySelector('#keypad .pending')];
         })()`);
-        assert.deepEqual(result, ['63', '14']);
+        assert.deepEqual(result, ['*', '63', '14', false]);
+        assert.equal(await evaluate(`(() => {
+            const key = value => document.dispatchEvent(new KeyboardEvent('keydown', { key: value }));
+            key('+');
+            document.querySelector('#recall').click();
+            key('Enter');
+            return document.querySelector('#display-main').textContent;
+        })()`), '28');
+        await evaluate("document.getElementById('btn-history').click()");
+        assert.ok(await evaluate("document.getElementById('btn-history-copy').offsetWidth >= 44"));
     }
     if (lab === 'minesweeper') {
         const endings = await evaluate("import('/tests/board-controls.mjs').then(m => m.minefield())");
-        assert.deepEqual(endings, ['😵', '😎']);
+        assert.deepEqual(endings, ['#lost', '#won']);
     }
     if (lab === 'xadrez') {
         await waitFor("document.querySelector('#startButton').offsetWidth");
@@ -139,6 +334,7 @@ async function checkControls(path, evaluate, reload) {
     }
     if (lab === 'rock-kombat') {
         assert.ok(await evaluate("import('/tests/fight-controls.mjs').then(m => m.checkCombat())"));
+        assert.ok(await evaluate("import('/tests/fight-controls.mjs').then(m => m.checkModes())"));
         await evaluate(`document.querySelector('#enter-button').click();
             document.querySelectorAll('.roster-portrait')[0].click();
             document.querySelector('[data-pick="cpu"]').click();
@@ -259,8 +455,25 @@ async function checkControls(path, evaluate, reload) {
         await press('stop');
         await delay(500);
         assert.ok(await evaluate(lit('stop')));
+        const shuffle = () => evaluate("document.getElementById('wa-shuffle').click()");
+        const current = () => evaluate("document.querySelector('.wa-pl-item.is-current').id");
+        if (await evaluate("document.getElementById('wa-shuffle').ariaPressed === 'true'")) await shuffle();
+        await shuffle();
+        const size = await evaluate("document.querySelectorAll('.wa-pl-item').length");
+        const order = [await current()];
+        for (let i = 1; i < size; i++) {
+            await press('next');
+            order.push(await current());
+        }
+        assert.equal(new Set(order).size, size);
+        await press('prev');
+        assert.equal(await current(), order.at(-2));
+        await shuffle();
     }
     if (path === '/labs/ps5-controller/') {
+        await waitFor("document.querySelector('.cta')?.offsetWidth");
+        const models = await evaluate("performance.getEntriesByType('resource').filter(r => r.name.endsWith('.glb')).length");
+        assert.ok(models <= 1, 'Mudança de tamanho carregou edições não selecionadas');
         for (const [selector, side] of [['.cta', 'front'], ['.promo-card__button', 'back']]) {
             await evaluate(`document.querySelector('${selector}').click()`);
             await waitFor(`document.querySelector('.edition-photo').open &&
@@ -276,10 +489,15 @@ async function inspect(path) {
     const socket = new WebSocket(tab.webSocketDebuggerUrl);
     const pending = new Map();
     const errors = [];
+    const capture = process.env.CAPTURE ? createCapture(process.env.CAPTURE, path, errors) : null;
     let serial = 0;
     let loaded = false;
     socket.onmessage = ({ data }) => {
         const message = JSON.parse(data);
+        capture?.receive(message);
+        if (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error') {
+            errors.push(message.params.args.map(arg => arg.value ?? arg.description).join(' '));
+        }
         if (message.method === 'Page.loadEventFired') loaded = true;
         if (message.method === 'Runtime.exceptionThrown') {
             const error = message.params.exceptionDetails;
@@ -314,8 +532,8 @@ async function inspect(path) {
         await Promise.all(['Network', 'Runtime', 'Page'].map(domain => send(domain + '.enable')));
         await send('Network.setCacheDisabled', { cacheDisabled: true });
         for (const [width, height] of viewports) {
-            await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 768 });
-            await send('Emulation.setTouchEmulationEnabled', { enabled: width < 768 });
+            await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width <= 820 });
+            await send('Emulation.setTouchEmulationEnabled', { enabled: width <= 820 });
             if (!loaded) {
                 const url = new URL(path, origin);
                 if ([...adventures, 'river-knight', 'jungle-run', 'nina', 'jurassic', 'rock-kombat'].includes(path.split('/')[2])) url.searchParams.set('debug', '1');
@@ -324,10 +542,26 @@ async function inspect(path) {
                 for (let i = 0; !loaded && i < 150; i++) await delay(200);
                 assert.ok(loaded, 'Tempo de carregamento excedido');
             }
-            await delay(180);
+            if (capture) await capture.measure(send, evaluate, width);
+            else await delay(180);
             assert.ok(await evaluate('document.title && document.body.childElementCount'), 'Página vazia');
             const overflow = await evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth');
             assert.ok(overflow <= 1, width + '×' + height + ' excedeu a largura em ' + overflow + ' px');
+            const targets = touchTargets[path.split('/')[2]];
+            if (!capture && targets && width <= 667) {
+                const [selector, count] = targets;
+                await evaluate('document.fonts.ready.then(() => true)');
+                const areas = await evaluate(`(${measureTargets})(${JSON.stringify(selector)})`);
+                assert.equal(areas.length, count, 'Controles de ' + path);
+                for (const [name, w, h] of areas) {
+                    assert.ok(w >= 44 && h >= 44, `${name} em ${width}×${height} recebe toque em ${w}×${h}`);
+                }
+            }
+        }
+        if (capture) {
+            await capture.save();
+            assert.deepEqual(errors, []);
+            return;
         }
         await send('Page.bringToFront');
         await checkControls(path, evaluate, async () => {
@@ -336,6 +570,7 @@ async function inspect(path) {
             for (let i = 0; !loaded && i < 150; i++) await delay(200);
             assert.ok(loaded, 'Tempo de recarga excedido');
         });
+        await checkActionControls(path, evaluate, send);
         if (path === '/labs/rock-kombat/') {
             for (const [width, height] of viewports.slice(0, 3)) {
                 await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });

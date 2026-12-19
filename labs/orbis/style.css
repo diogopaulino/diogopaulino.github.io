@@ -1187,25 +1187,25 @@ body.ui-hidden header * {
 
     .today-btn {
         flex: none;
-        min-height: 40px;
+        min-height: 44px;
         padding-inline: 0.6rem;
     }
 
     .time-ctrl .icon-btn {
         flex: none;
-        width: 40px;
-        min-width: 40px;
-        height: 40px;
-        min-height: 40px;
+        width: 44px;
+        min-width: 44px;
+        height: 44px;
+        min-height: 44px;
     }
 
     .scale-toggle {
-        min-height: 40px;
+        min-height: 44px;
         padding-inline: 0.6rem;
     }
 
     .clock-date {
-        min-height: 40px;
+        min-height: 44px;
         padding-inline: 0.5rem;
     }
 
@@ -1240,4 +1240,8 @@ body.ui-hidden header * {
         -webkit-backdrop-filter: none;
         backdrop-filter: none;
     }
+}
+
+@media (pointer: coarse) {
+    .world-card { min-height: 44px; }
 }

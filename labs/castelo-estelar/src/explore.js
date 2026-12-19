@@ -175,6 +175,7 @@ export class WalkWorld {
 export class Walker {
     constructor(scene, world, { detail = 2 } = {}) {
         this.world = world;
+        this.terrainHeight = (x, z) => world.ground(x, z);
         this.hero = createHero({ preset: 'princess', detail });
         this.root = this.hero.object;
         this.root.name = 'princesa';
@@ -332,6 +333,7 @@ export class Walker {
             p.mode = 'idle';
             p.speed = 0;
         }
+        p.groundFn = this.grounded ? this.terrainHeight : null;
         this.hero.update(dt, p);
     }
 

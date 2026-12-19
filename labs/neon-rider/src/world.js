@@ -26,7 +26,9 @@ export function createSky() {
             varying vec3 vPos;
             void main() {
                 vPos = position;
-                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                // O céu fica no plano distante mesmo com distância de desenho reduzida.
+                vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                gl_Position = clip.xyww;
             }
         `,
         fragmentShader: /* glsl */ `
@@ -34,12 +36,30 @@ export function createSky() {
             uniform vec3 uHorizon;
             uniform vec3 uZenith;
             uniform vec3 uGround;
+            float hash21(vec2 p) {
+                vec3 h = fract(p.xyx * vec3(0.1331, 0.1217, 0.1093));
+                h += dot(h, h.yzx + 19.19);
+                return fract((h.x + h.z) * h.y);
+            }
             void main() {
-                float h = normalize(vPos).y;
-                vec3 col = mix(uHorizon, uZenith, smoothstep(0.0, 0.55, h));
-                col = mix(uGround, col, smoothstep(-0.22, 0.04, h));
-                float band = exp(-pow((h - 0.015) * 9.0, 2.0));
-                col += uHorizon * band * 0.5;
+                vec3 dir = normalize(vPos);
+                float h = dir.y;
+                vec3 col = mix(uHorizon * 0.40, uZenith, smoothstep(-0.04, 0.39, h));
+                float azimuth = atan(dir.x, -dir.z);
+                // Duas fileiras ao longe, além dos quarteirões transitáveis.
+                for (int i = 0; i < 2; i++) {
+                    float layer = float(i);
+                    float u = azimuth * (28.0 - layer * 14.0) + layer * 4.8;
+                    float height = 0.035 + hash21(vec2(floor(u), layer)) * (0.28 - layer * 0.09);
+                    vec2 window = vec2(u * 6.0, h * 100.0);
+                    vec2 uv = abs(fract(window) - 0.5);
+                    float lit = step(0.71, hash21(floor(window))) * (1.0 - smoothstep(0.17, 0.29, max(uv.x, uv.y)));
+                    vec3 towers = mix(uGround, uHorizon, 0.11 - layer * 0.07) + lit * vec3(0.14, 0.105, 0.06);
+                    col = mix(col, towers, 1.0 - smoothstep(height, height + 0.002, h));
+                }
+                float alt = (h - 0.015) * 15.0;
+                col += uHorizon * exp(-alt * alt) * 0.14;
+                col = mix(uGround, col, smoothstep(-0.06, 0.005, h));
                 gl_FragColor = vec4(col, 1.0);
                 #include <tonemapping_fragment>
                 #include <colorspace_fragment>
@@ -51,9 +71,26 @@ export function createSky() {
     return { mesh, uniforms };
 }
 
-export function createRoad(station, fogDensity = 0.008) {
+// O grão usa mipmaps para que o asfalto não cintile com a velocidade.
+// 64 KiB em R8 antes dos mipmaps, compartilhados pelas três escalas.
+function roadGrain() {
+    const random = mulberry32(1791);
+    const pixels = Uint8Array.from({ length: 256 * 256 }, () => random() * 256);
+    const map = new THREE.DataTexture(pixels, 256, 256, THREE.RedFormat);
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.generateMipmaps = true;
+    map.minFilter = THREE.LinearMipmapLinearFilter;
+    map.magFilter = THREE.LinearFilter;
+    map.needsUpdate = true;
+    return map;
+}
+
+export function createRoad(station, fogDensity = 0.008, lamps = 0) {
     const uniforms = {
-        uZ: { value: 0 },
+        uBike: { value: new THREE.Vector3() },
+        uGrain: { value: roadGrain() },
+        uLamp: { value: new THREE.Color(station.lamp) },
+        uPosts: { value: Array.from({ length: lamps }, () => new THREE.Vector3()) },
         uNeonA: { value: new THREE.Color(station.neonA) },
         uNeonB: { value: new THREE.Color(station.neonB) },
         uAsphalt: { value: new THREE.Color(station.asphalt) },
@@ -63,73 +100,86 @@ export function createRoad(station, fogDensity = 0.008) {
 
     const mat = new THREE.ShaderMaterial({
         uniforms,
-        lights: false,
-        fog: false,
+        defines: { POST_COUNT: lamps },
         vertexShader: /* glsl */ `
             varying vec3 vWorld;
-            varying vec3 vView;
-            varying vec3 vNormal;
             void main() {
                 vec4 world = modelMatrix * vec4(position, 1.0);
                 vWorld = world.xyz;
-                vNormal = normalize(mat3(modelMatrix) * normal);
-                vec4 mv = viewMatrix * world;
-                vView = -mv.xyz;
-                gl_Position = projectionMatrix * mv;
+                gl_Position = projectionMatrix * viewMatrix * world;
             }
         `,
         fragmentShader: /* glsl */ `
             varying vec3 vWorld;
-            varying vec3 vView;
-            varying vec3 vNormal;
-            uniform float uZ;
-            uniform vec3 uNeonA;
-            uniform vec3 uNeonB;
-            uniform vec3 uAsphalt;
-            uniform vec3 uFogColor;
+            uniform sampler2D uGrain;
+            uniform vec3 uBike, uLamp, uNeonA, uNeonB, uAsphalt, uFogColor;
             uniform float uFogDensity;
+            #if POST_COUNT > 0
+                uniform vec3 uPosts[POST_COUNT];
+            #endif
+
+            float line(float d, float width, float aa) {
+                return 1.0 - smoothstep(width - aa, width + aa, abs(d));
+            }
+
             void main() {
-                float x = vWorld.x;
-                float z = vWorld.z + uZ;
-                vec3 col = uAsphalt;
+                // A malha segue a moto, mas a tinta pertence ao mundo.
+                vec2 p = vWorld.xz;
+                float x = abs(p.x);
+                vec3 view = cameraPosition - vWorld;
+                float dist = length(view);
+                vec3 V = view / max(dist, 0.01);
+                float grit = texture2D(uGrain, p * 0.14).r;
+                float streak = texture2D(uGrain, p * vec2(0.052, 0.009)).r;
+                float wet = smoothstep(0.18, 0.88, texture2D(uGrain, p * 0.002).r * 0.72 + 0.28 * streak);
+                float track = line(abs(x - 1.86) - 0.74, 0.24, 0.23);
+                float aa = clamp(fwidth(p.x), 0.01, 0.23);
+                float longAA = clamp(fwidth(p.y), 0.02, 1.2);
+                float curb = smoothstep(7.55, 7.85, x);
+                float asphalt = (0.48 + grit + 0.38 * streak) * (1.0 - 0.4 * wet - 0.21 * track);
+                vec3 col = mix(uAsphalt * asphalt, vec3(0.035, 0.03, 0.052), curb);
 
-                float n = fract(sin(dot(floor(vWorld.xz * 2.4), vec2(12.9898, 78.233))) * 43758.5453);
-                col += (n - 0.5) * 0.035;
+                float crosswalk = line(mod(-p.y + 42.0, 104.0) - 52.0, 3.75, longAA);
+                float dash = line(mod(-p.y, 11.0) - 5.5, 2.45, longAA);
+                float stripe = line(fract(p.x * 0.55) - 0.5, 0.255, aa * 0.55);
+                float paint = max(crosswalk * stripe * step(x, 7.25), line(x - 3.6, 0.072, aa) * dash);
+                col = mix(col, vec3(0.4, 0.43, 0.52), paint * (0.46 + 0.45 * grit));
+                float center = line(x - 0.145, 0.055, aa) * (1.0 - crosswalk);
+                float edge = line(x - 7.35, 0.087, aa);
+                col += (center * uNeonA + edge * uNeonB) * (0.56 + 0.48 * grit);
 
-                float curb = smoothstep(7.55, 7.85, abs(x)) * (1.0 - smoothstep(8.7, 9.1, abs(x)));
-                col = mix(col, vec3(0.18, 0.16, 0.22), curb);
+                // F0 de uma superfície dielétrica. O reflexo se alonga em ângulos rasantes.
+                float fresnel = 0.04 + 0.96 * pow(1.0 - clamp(V.y, 0.0, 1.0), 5.0);
+                float ripple = (streak - 0.5) * 0.6 + (grit - 0.5) * 0.28;
+                float sheen = (0.13 + 0.87 * wet) * (0.38 + 0.84 * streak);
+                float band = 1.0 / (1.0 + 1.4 * pow(abs(x - 5.9 + ripple), 2.0));
+                vec3 tint = mix(uNeonA, uNeonB, smoothstep(-5.0, 5.0, p.x));
+                col += tint * (0.065 + band * 0.62) * sheen * (0.15 + fresnel);
 
-                float edge = 1.0 - smoothstep(0.08, 0.16, abs(abs(x) - 7.35));
-                col = mix(col, uNeonB, edge * 0.85);
-
-                float center = 1.0 - smoothstep(0.05, 0.12, abs(abs(x) - 0.14));
-                col = mix(col, uNeonA, center * step(0.45, fract(z * 0.12)));
-
-                float lane = min(abs(x - 3.6), abs(x + 3.6));
-                float dash = step(0.5, fract(z * 0.09));
-                float mark = (1.0 - smoothstep(0.04, 0.1, lane)) * dash;
-                col = mix(col, vec3(0.85, 0.9, 1.0), mark * 0.75);
-
-                float block = mod(-z, 104.0);
-                float xwalk = step(block, 7.5) * step(abs(x), 7.4);
-                float stripe = step(0.45, fract(x * 0.55));
-                col = mix(col, vec3(0.92, 0.92, 1.0), xwalk * stripe * 0.7);
-
-                vec3 N = normalize(vNormal);
-                vec3 V = normalize(vView);
-                float fres = pow(1.0 - max(dot(N, V), 0.0), 3.2);
-                col = mix(col, mix(uNeonA, uNeonB, 0.45), fres * 0.55);
-
-                float dist = length(vView);
-                float fogAmt = 1.0 - exp(-uFogDensity * uFogDensity * dist * dist);
-                col = mix(col, uFogColor, clamp(fogAmt, 0.0, 1.0));
-
+                // Farol alinhado ao movimento lateral da moto e manchas dos postes reais.
+                float ahead = uBike.y - p.y;
+                float beamX = abs(p.x - uBike.x - ahead * uBike.z);
+                float width = 0.8 + clamp(ahead, 0.0, 35.0) * 0.21;
+                float light = (1.0 - smoothstep(0.2 * width, width, beamX))
+                    * smoothstep(0.4, 4.2, ahead) * (1.0 - smoothstep(7.0, 32.0, ahead));
+                col += vec3(0.105, 0.104, 0.09) * light * asphalt;
+                #if POST_COUNT > 0
+                    for (int i = 0; i < POST_COUNT; i++) {
+                        vec2 d = p - uPosts[i].xy;
+                        d.x += ripple;
+                        float pool = 1.0 / (1.0 + dot(d, d) * 0.22);
+                        float gloss = 1.0 / (1.0 + dot(d * vec2(2.1, 0.15), d));
+                        col += uLamp * uPosts[i].z * (0.13 * pool + 0.4 * gloss * sheen);
+                    }
+                #endif
+                col = mix(uFogColor, col, exp(-uFogDensity * uFogDensity * dist * dist));
                 gl_FragColor = vec4(col, 1.0);
                 #include <tonemapping_fragment>
                 #include <colorspace_fragment>
             }
         `
     });
+    mat.addEventListener('dispose', () => uniforms.uGrain.value.dispose());
 
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(22, 420, 1, 1), mat);
     mesh.rotation.x = -Math.PI / 2;

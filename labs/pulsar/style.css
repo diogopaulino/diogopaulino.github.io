@@ -443,21 +443,6 @@ footer {
         border-radius: 12px;
     }
 
-    header .theme-toggle {
-        width: 48px;
-        min-width: 48px;
-        height: 28px;
-    }
-
-    header .theme-toggle-thumb {
-        width: 22px;
-        height: 22px;
-    }
-
-    [data-theme="dark"] header .theme-toggle-thumb {
-        transform: translateX(20px);
-    }
-
     #fullscreen {
         display: none;
     }
@@ -482,8 +467,15 @@ footer {
     }
 
     .hud {
-        display: none;
+        top: max(.35rem, env(safe-area-inset-top, 0px));
+        left: max(4.25rem, calc(env(safe-area-inset-left, 0px) + 4.25rem));
+        transform: none;
+        border: none;
+        background: none;
+        backdrop-filter: none;
+        padding: 0;
     }
+    .hud #hudPreset, .hud .hud-dot { display: none; }
 
     .floating-toolbar {
         bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
@@ -621,3 +613,32 @@ footer {
     text-wrap: balance;
 }
 .instructions p.sub { color: var(--text-primary); opacity: .84; }
+
+#hudMeta {
+    pointer-events: auto;
+    cursor: pointer;
+    min-height: 44px;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    background: transparent;
+    border: 0;
+    border-bottom: 1px dotted currentColor;
+    touch-action: manipulation;
+}
+#hudMeta:hover { color: var(--p-1); }
+.hud { padding-block: 0; }
+#audioStatus { min-height: 44px; }
+
+#mixVolume {
+    pointer-events: auto;
+    width: clamp(62px, 11vw, 96px);
+    min-width: 44px;
+    height: 44px;
+    accent-color: var(--p-1);
+    margin: 0;
+}
+@media (max-width: 410px), (max-height: 520px) and (orientation: landscape) {
+    .hud #hudPreset, .hud .hud-dot { display: none; }
+    #mixVolume { width: 62px; }
+}

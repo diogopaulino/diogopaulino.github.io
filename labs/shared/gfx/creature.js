@@ -394,8 +394,8 @@ function patternTexture(p, seed) {
 function eyeTexture(iris, pupil, sclera) {
     const key = `e:${iris}:${pupil}:${sclera}`;
     if (texCache.has(key)) return texCache.get(key);
-    const W = 128;
-    const Hh = 64;
+    const W = 256;
+    const Hh = 128;
     const ci = new THREE.Color(iris);
     const cs = new THREE.Color(sclera);
     const lin = (c) => Math.pow(clamp(c), 1 / 2.2) * 255;
@@ -413,7 +413,10 @@ function eyeTexture(iris, pupil, sclera) {
                 else pr = Math.hypot(x, y) / 0.5;
                 const inPupil = 1 - sstep(0.9, 1.05, pr);
                 const inIris = 1 - sstep(0.94, 1.04, r);
-                const streak = 0.75 + 0.25 * Math.sin(ph * 23 + r * 5) * Math.sin(ph * 7);
+                // Fibras radiais, colarete em torno da pupila e limbo mais escuro.
+                const fibre = Math.sin(ph * 31 + 2.4 * Math.sin(ph * 9) + 3 * r);
+                const collar = Math.exp(-32 * (pr - 1.15) ** 2);
+                const streak = 0.81 + 0.18 * fibre + 0.12 * Math.cos(ph * 13 - 6 * r) + 0.21 * collar;
                 const rim = 1 - 0.55 * sstep(0.7, 1, r);
                 let cr = lerp(cs.r, ci.r * streak * rim, inIris);
                 let cg = lerp(cs.g, ci.g * streak * rim, inIris);
@@ -446,7 +449,8 @@ const SKIN_LOOK = {
     skin: { sheen: 0.15, env: 0.9, ns: 0.7 }
 };
 function bodyMaterial(skin, pattern, seed) {
-    const key = `${skin.type}|${JSON.stringify(pattern)}|${seed}|${skin.rough ?? 1}`;
+    // Acabamentos diferentes do mesmo padrão não compartilham o material.
+    const key = JSON.stringify([skin.type, pattern, seed, skin.rough, skin.bump, skin.sheen, skin.sheenColor]);
     if (matCache.has(key)) return matCache.get(key);
     const det = detailTextures(skin.type);
     const look = SKIN_LOOK[skin.type] || SKIN_LOOK.short;

@@ -488,9 +488,13 @@ body .container {
 }
 
 .dock-glyph {
-  font-family: var(--font-display);
-  font-size: 1.35rem;
-  line-height: 1;
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* Prévia do encaixe */
@@ -1226,7 +1230,7 @@ select {
 /* Toque: botões das janelas crescem até o alvo de 44px. */
 @media (pointer: coarse) {
   :root {
-    --title-h: 44px;
+    --title-h: 45px;
   }
 
   .win-btn {
@@ -1536,4 +1540,9 @@ select {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+@media (pointer: coarse), (max-width: 768px) {
+  #termInput, #termTab { min-height: 44px; }
+  #termTab { min-width: 44px; }
 }

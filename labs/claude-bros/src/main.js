@@ -243,7 +243,7 @@ function startGame() {
 function togglePause() {
     if (game.state === 'playing') {
         game.state = 'paused';
-        showOverlay('Pausa', 'A fase espera por você.', 'Continuar', '⏸', true);
+        showOverlay('Pausa', `${game.score} pontos · ${game.coinsTaken} faíscas · ${hud.time.textContent}`, 'Continuar', '⏸', true);
         announce('Jogo pausado.');
     } else if (game.state === 'paused') {
         hideOverlay();
@@ -259,22 +259,44 @@ overlayButton.addEventListener('click', () => {
 
 /* ----------------------------------------------------------------- input --- */
 
+import { createPad } from '../../shared/gamepad.js';
+const held = new Set();
+const pad = createPad({ left: 14, right: 15, jump: 0, pause: 9 }, (key, pressed) => {
+    if (key === 'pause') {
+        if (pressed) togglePause();
+    } else if (key === 'jump') {
+        if (pressed && game.state === 'playing') game.pressJump();
+        else if (!pressed && !jumpHeld()) game.releaseJump();
+        else if (pressed && ['ready', 'over'].includes(game.state)) startGame();
+    } else syncDirections();
+});
 const KEY_MAP = {
     ArrowLeft: 'left', KeyA: 'left',
     ArrowRight: 'right', KeyD: 'right'
 };
 
+function syncDirections() {
+    game.keys.left = held.has('ArrowLeft') || held.has('KeyA') || held.has('touchLeft') || pad.held.has('left');
+    game.keys.right = held.has('ArrowRight') || held.has('KeyD') || held.has('touchRight') || pad.held.has('right');
+}
+function jumpHeld() {
+    return held.has('Space') || held.has('ArrowUp') || held.has('KeyW') || held.has('touchJump') || pad.held.has('jump');
+}
 window.addEventListener('keydown', (event) => {
-    if (event.repeat) return;
+    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.target instanceof HTMLSelectElement) return;
+    if (['Space', 'Enter'].includes(event.code) && event.target.closest?.('a,button') &&
+        event.target !== overlayButton && event.target.matches(':focus-visible')) return;
 
     if (KEY_MAP[event.code]) {
         event.preventDefault();
-        game.keys[KEY_MAP[event.code]] = true;
+        held.add(event.code);
+        syncDirections();
         return;
     }
     if (event.code === 'Space' || event.code === 'ArrowUp' || event.code === 'KeyW') {
         event.preventDefault();
+        held.add(event.code);
         if (game.state === 'playing') game.pressJump();
         // Pausado: o preventDefault acima impede o Espaço de "clicar" o botão Continuar
         // focado, então o próprio atalho retoma (antes o Espaço não fazia nada na pausa).
@@ -295,14 +317,16 @@ window.addEventListener('keydown', (event) => {
 });
 
 window.addEventListener('keyup', (event) => {
-    if (KEY_MAP[event.code]) game.keys[KEY_MAP[event.code]] = false;
-    if (event.code === 'Space' || event.code === 'ArrowUp' || event.code === 'KeyW') game.releaseJump();
+    if (!held.delete(event.code)) return;
+    if (KEY_MAP[event.code]) syncDirections();
+    else if (!jumpHeld()) game.releaseJump();
 });
 
 // Perdeu o foco com tecla presa: solta tudo para o personagem não correr sozinho.
 window.addEventListener('blur', () => {
-    game.keys.left = false;
-    game.keys.right = false;
+    held.clear();
+    pad.reset();
+    syncDirections();
     game.releaseJump();
 });
 
@@ -311,28 +335,20 @@ window.addEventListener('blur', () => {
 function bindHold(id, onPress, onRelease) {
     const el = document.getElementById(id);
     if (!el) return;
-    const release = (event) => {
-        if (event) el.releasePointerCapture?.(event.pointerId);
-        el.classList.remove('is-active');
-        onRelease?.();
-    };
-    el.addEventListener('pointerdown', (event) => {
-        event.preventDefault();
-        el.setPointerCapture?.(event.pointerId);
-        el.classList.add('is-active');
-        onPress();
+    LabControls.hold(el, down => {
+        el.classList.toggle('is-active', down);
+        if (down) onPress();
+        else onRelease?.();
     });
-    el.addEventListener('pointerup', release);
-    el.addEventListener('pointercancel', release);
-    el.addEventListener('contextmenu', (event) => event.preventDefault());
 }
 
-bindHold('btnLeft', () => { game.keys.left = true; }, () => { game.keys.left = false; });
-bindHold('btnRight', () => { game.keys.right = true; }, () => { game.keys.right = false; });
+bindHold('btnLeft', () => { held.add('touchLeft'); syncDirections(); }, () => { held.delete('touchLeft'); syncDirections(); });
+bindHold('btnRight', () => { held.add('touchRight'); syncDirections(); }, () => { held.delete('touchRight'); syncDirections(); });
 bindHold('btnJump', () => {
+    held.add('touchJump');
     if (game.state === 'playing') game.pressJump();
     else if (game.state === 'ready' || game.state === 'over' || (game.state === 'won' && !overlay.hidden)) startGame();
-}, () => game.releaseJump());
+}, () => { held.delete('touchJump'); if (!jumpHeld()) game.releaseJump(); });
 
 document.getElementById('btnPause')?.addEventListener('click', togglePause);
 
@@ -349,6 +365,7 @@ let moteClock = 0;
 const mascotState = { x: 0, y: 0, vx: 0, vy: 0, grounded: true, facing: 1, skid: false, mode: 'menu', visible: true };
 
 function frame(now) {
+    pad.poll();
     rafId = document.hidden ? 0 : requestAnimationFrame(frame);
     timer.update(now);
     // Trava a 250ms: uma aba que voltou do background não replica meio segundo

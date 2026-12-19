@@ -7,7 +7,7 @@
  */
 
 import * as THREE from 'three';
-import { limbGeometry, torsoGeometry, headGeometry, handGroup } from '../../shared/realism.js?v=3';
+import { limbGeometry, torsoGeometry, headGeometry, handGroup } from '../../shared/realism.js?v=4';
 import { COLORS } from './config.js?v=60';
 import { woodTexture, sailTexture, shieldTexture, stoneTexture, bannerTexture } from './textures.js?v=60';
 

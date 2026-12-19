@@ -4,6 +4,7 @@
  * Tudo aqui é determinístico (seeded) para o mundo nascer igual a cada visita.
  */
 import * as THREE from 'three';
+import { graphicsCapabilities } from './capabilities.js';
 
 export const TAU = Math.PI * 2;
 
@@ -111,10 +112,11 @@ export function ridged2(x, y, octaves = 4, period = 0, seed = 0) {
 }
 
 /** Worley F1 tileável (distância à célula mais próxima), retorna [dist, idCelula]. */
-export function worley2(x, y, period = 0, seed = 0) {
+export function worley2(x, y, period = 0, seed = 0, includeSecond = false) {
     const xi = Math.floor(x);
     const yi = Math.floor(y);
     let best = 9;
+    let second = 9;
     let id = 0;
     for (let j = -1; j <= 1; j++) {
         for (let i = -1; i <= 1; i++) {
@@ -126,11 +128,14 @@ export function worley2(x, y, period = 0, seed = 0) {
             const py = cy + hash2i(wx, wy, seed + 7);
             const d = (px - x) * (px - x) + (py - y) * (py - y);
             if (d < best) {
+                second = best;
                 best = d;
                 id = hash2i(wx, wy, seed + 13);
-            }
+            } else if (d < second) second = d;
         }
     }
+    // Na fronteira entre células as duas distâncias se igualam (F2 − F1 = 0).
+    if (includeSecond) return [Math.sqrt(best), id, Math.sqrt(second)];
     return [Math.sqrt(best), id];
 }
 
@@ -164,7 +169,8 @@ float gfxFbm(vec2 p) {
 /** Detecta GPU por software (SwiftShader etc.) — força a qualidade baixa. */
 export function detectSoftwareGL(renderer) {
     try {
-        const gl = renderer ? renderer.getContext() : document.createElement('canvas').getContext('webgl2');
+        if (!renderer) return graphicsCapabilities().software;
+        const gl = renderer.getContext();
         if (!gl) return true;
         const info = gl.getExtension('WEBGL_debug_renderer_info');
         if (!info) return false;
@@ -177,7 +183,8 @@ export function detectSoftwareGL(renderer) {
 
 export function detectMobile() {
     return /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)
-        || (navigator.maxTouchPoints > 1 && Math.min(screen.width, screen.height) < 900);
+        || (navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches
+            && Math.min(innerWidth, innerHeight) < 900);
 }
 
 export function detectTouch() {

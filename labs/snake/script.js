@@ -88,8 +88,9 @@ const audio = window.LabAudio;
 
 function sfxEat() {
     if (!audio) return;
-    audio.tone({ freq: 660, duration: 0.06, gain: 0.05 });
-    audio.tone({ freq: 990, duration: 0.07, gain: 0.05, delay: 0.055 });
+    const pan = snake[0].x / (TILE_COUNT_X - 1) - 0.5;
+    audio.tone({ pan, freq: 660, duration: 0.06, gain: 0.05 });
+    audio.tone({ pan, freq: 990, duration: 0.07, gain: 0.05, delay: 0.055 });
 }
 
 function sfxTurn() {
@@ -126,7 +127,6 @@ function syncMuteButton() {
     const muted = audio.isMuted();
     muteBtn.setAttribute('aria-pressed', String(muted));
     muteBtn.setAttribute('aria-label', muted ? 'Ativar som' : 'Desativar som');
-    muteBtn.textContent = muted ? '🔇' : '🔊';
 }
 
 function readMode() {
@@ -682,6 +682,8 @@ function setPaused(paused) {
     powerLed.classList.toggle('on', !paused);
     announce(paused ? 'Jogo pausado.' : 'Jogo retomado.');
     if (paused) {
+        document.getElementById('pauseScore').textContent = `${score} pts · recorde ${Math.max(score, highScore)}`;
+        pauseScreen.querySelector('[data-action="resume"]').focus({ preventScroll: true });
         stopLoop();
     } else {
         accumulator = 0;
@@ -767,10 +769,11 @@ const KEY_MAP = {
 };
 
 document.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
     const mapped = KEY_MAP[e.key];
     if (mapped) {
         e.preventDefault();
-        handleInput(mapped);
+        if (!e.repeat) handleInput(mapped);
         return;
     }
     if ((e.key === 'Enter' || e.key === ' ' || e.code === 'Space') && !e.target.closest('a, button')) {
@@ -956,3 +959,8 @@ fitDevice();
 draw();
 // A fonte em pixel muda a altura do header ao carregar: refaz a escala.
 document.fonts?.ready.then(fitDevice).catch(() => {});
+
+// A mesma fila de curvas vale para o direcional, o analógico e o teclado.
+LabControls.pad({ ArrowUp: 12, ArrowDown: 13, ArrowLeft: 14, ArrowRight: 15, Start: 9, Space: 0 }, (action, down) => {
+    if (down) handleInput(action);
+});

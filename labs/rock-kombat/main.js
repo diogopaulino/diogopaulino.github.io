@@ -21,21 +21,32 @@
 //   quadro, então um quadro longo nunca "teleporta" a física. Para em aba oculta.
 // ==========================================================================
 
-import { STEP, FIGHTERS, STAGES, GROUND, GRAVITY, LEFT_WALL, RIGHT_WALL, AI_CONFIG, DEFAULT_DIFFICULTY } from './constants.js?v=23';
+import { MAX_METER, STEP, FIGHTERS, STAGES, GROUND, GRAVITY, LEFT_WALL, RIGHT_WALL, AI_CONFIG, DEFAULT_DIFFICULTY } from './constants.js?v=25';
 import { $, $$, approach, clamp } from './utils.js';
-import { InputBuffer, bindKeyboard, bindTouch } from './input.js';
-import audio from './audio.js';
-import { Fighter } from './fighter.js';
-import { resolveCombat, bodyPush, updateProjectiles, updateEffects, addDust } from './combat.js';
-import { updateCpu } from './ai.js?v=23';
-import { initRenderer, render } from './renderer.js';
-import { updateHud, announce, showCombo, showCallout, showScreen, renderRoster, fillVersus, resetCallouts } from './ui.js';
+import { InputBuffer, bindKeyboard, bindTouch } from './input.js?v=26';
+import audio from './audio.js?v=25';
+import { Fighter } from './fighter.js?v=25';
+import { resolveCombat, bodyPush, updateProjectiles, updateEffects, addDust } from './combat.js?v=25';
+import { updateCpu } from './ai.js?v=25';
+import { initRenderer, render } from './renderer.js?v=25';
+import { updateHud, announce, showCombo, showCallout, showScreen, renderRoster, fillVersus, resetCallouts } from './ui.js?v=25';
 
 let match = null;
 let paused = false;
 let selected = null;
 let selectedCpu = null;
 let stageId = 'seattle';
+let mode = 'versus';
+let tour = [];
+let gig = 0;
+const modes = {
+  versus: ['Duelo', ''],
+  training: ['Treino livre', 'Tempo e energia infinitos. O rival fica parado e recupera a vida depois de cada sequência.'],
+  local: ['2 jogadores', 'Mesmo teclado · J1 usa WASD e F G H. J2 usa as setas e J K L. Veja os especiais em Comandos.'],
+  tour: ['Turnê', 'Vença nos três palcos. Escolha onde começar e quem enfrentar primeiro. A última luta é contra seu reflexo.']
+};
+const trainingStats = $('#training-stats');
+const solo = $('#solo');
 
 function readStored(key, fallback) {
   try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; }
@@ -113,6 +124,28 @@ function snapshotFighters() {
 
 function startRound() {
   match.timerFrames = 99 * 60;
+  solo.classList.remove('show');
+  if (mode === 'training') {
+    match.p1.meter = MAX_METER;
+    match.phase = 'fight';
+    match.p1.x = 708;
+    match.p2.x = 892;
+    match.p1.facing = 1;
+    match.p2.facing = -1;
+    snapshotFighters();
+    timerEl.textContent = '∞';
+    $('#round-label').textContent = 'TREINO';
+    trainingStats.textContent = 'Encaixe uma sequência de golpes';
+    resetCallouts();
+    roundHud.classList.remove('is-finish');
+    fightTip.classList.remove('show');
+    renderState.camX = 800;
+    renderState.camY = 360;
+    renderState.camZoom = 1.1;
+    updateHud(match);
+    announce('TREINO', 600);
+    return;
+  }
   match.phase = 'intro';
   match.phaseFrame = match.round === 1 ? 92 : 75;
   match.projectiles.length = 0;
@@ -156,7 +189,7 @@ function startRound() {
   roundHud.classList.remove('is-finish');
   $('#round-label').textContent = `ROUND ${match.round}`;
   timerEl.textContent = '99';
-  match.tipFrames = match.round === 1 ? TIP_FRAMES : 0;
+  match.tipFrames = match.round === 1 && mode !== 'local' ? TIP_FRAMES : 0;
   fightTip.classList.remove('show');
   updateHud(match);
   announce(`ROUND ${match.round}`, 720);
@@ -251,8 +284,23 @@ function finishMatch(winner) {
   $('#result-overline').textContent = playerWon
     ? match.stageFinisher || (match.hyperFinish ? 'HYPER K.O.' : 'VITÓRIA')
     : 'NÃO FOI DESSA VEZ';
+  const next = mode === 'tour' && playerWon && gig + 1 < tour.length;
+  $('#rematch-button').firstChild.textContent = mode === 'tour' && playerWon ? 'Nova turnê ' : 'Jogar de novo ';
+  $('#next-button').hidden = !next;
+  $('#rematch-button').hidden = next;
+  if (mode === 'local') {
+    $('#results-screen').classList.remove('is-loss');
+    $('#result-overline').textContent = playerWon ? 'JOGADOR 1' : 'JOGADOR 2';
+    $('#result-title').innerHTML = `${winner.data.short} <em>VENCEU!</em>`;
+    $('#result-copy').textContent = winner.data.quote;
+  }
+  if (mode === 'tour') {
+    $('#result-overline').textContent = `TURNÊ · PALCO ${gig + 1}/3`;
+    if (next) $('#result-copy').textContent = `A seguir, ${tour[gig + 1].rival.name} em ${STAGES[tour[gig + 1].stage].name}.`;
+    else if (playerWon) $('#result-title').innerHTML = 'TURNÊ <em>CONCLUÍDA!</em>';
+  }
   stopLoop();
-  showScreen('results-screen', '#rematch-button');
+  showScreen('results-screen', next ? '#next-button' : '#rematch-button');
 }
 
 function startMatch() {
@@ -264,9 +312,38 @@ function startMatch() {
 
   const p1 = new Fighter(selected, playerInput, false);
   const p2 = new Fighter(selectedCpu, cpuInput, true);
+  if (selectedCpu === selected) {
+    // Bake the alternate palette once. A per-frame canvas filter stalls mobile GPUs.
+    const base = images.get(selected.sheet);
+    const alt = document.createElement('canvas');
+    alt.width = base.width;
+    alt.height = base.height;
+    const context = alt.getContext('2d');
+    context.drawImage(base, 0, 0);
+    // Change saturated costume colors while preserving neutral ink and skin.
+    const palette = context.getImageData(0, 0, alt.width, alt.height);
+    const rgba = palette.data;
+    for (let i = 0; i < rgba.length; i += 4) {
+      if (!rgba[i + 3]) continue;
+      const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
+      // Axl usa vermelho. Kurt e John usam tons oliva, com pouco azul.
+      const costume = selected.id === 'axl' ? r > g * 2.1 && r > b * 1.6
+        : g > r * .82 && g > b * 1.24;
+      if (costume) {
+        rgba[i] = b * .68;
+        rgba[i + 1] = Math.max(g, r) * .63;
+        rgba[i + 2] = Math.max(r, g, b);
+      }
+    }
+    context.putImageData(palette, 0, 0);
+    p2.alt = alt;
+    p2.data = { ...selected, color: '#88acff' };
+  }
 
   match = {
-    p1, p2,
+    p1, p2, mode,
+    bestCombo: 0,
+    recovery: 0,
     round: 1,
     timerFrames: 99 * 60,
     phase: 'intro',
@@ -275,7 +352,7 @@ function startMatch() {
     freeze: 0,
     shake: 0,
     superFlash: 0,
-    hyperColor: '#ff4733',
+    hyperColor: '#ff503f',
     hyperFinish: false,
     firstHitDone: false,
     finishHimShown: false,
@@ -291,12 +368,17 @@ function startMatch() {
     cpuHold: [],
     stage: STAGES[stageId],
     stageId,
-    cpuDamage: AI_CONFIG[difficulty].damage ?? 1,
+    cpuDamage: mode === 'local' ? 1 : AI_CONFIG[difficulty].damage ?? 1,
     tipFrames: 0,
     roundWinner: null,
     reducedMotion: reducedMotion.matches
   };
 
+  trainingStats.hidden = $('#restart-training').hidden = mode !== 'training';
+  $('#single-help').hidden = mode !== 'versus' && mode !== 'tour';
+  $('#local-help').hidden = mode !== 'local';
+  $('.p1 .hud-name span').textContent = mode === 'local' ? 'J1' : 'Você';
+  $('.p2 .hud-name span').textContent = mode === 'local' ? 'J2' : mode === 'training' ? 'Alvo' : 'Rival';
   match.p1.setMatch(match);
   match.p2.setMatch(match);
   lastTime = performance.now();
@@ -318,6 +400,7 @@ async function beginVersus() {
   refreshFightButton();
   audio.ensure();
   fillVersus(selected, selectedCpu, STAGES[stageId]);
+  if (mode === 'tour') $('#vs-stage-name').textContent = `TURNÊ · ${gig + 1}/3 · ${STAGES[stageId].name}`;
   const action = $('#versus-start');
   const status = $('#versus-status');
   status.textContent = '';
@@ -359,7 +442,11 @@ function flushEvents() {
   for (let i = 0; i < match.events.length; i++) {
     const event = match.events[i];
     if (event.type === 'announce') announce(event.text, event.duration);
-    else if (event.type === 'combo') showCombo(event.fighter, match);
+    else if (event.type === 'solo') {
+      solo.dataset.face = event.fighter.data.id;
+      solo.style.setProperty('--fighter', event.fighter.data.color);
+      solo.classList.add('show');
+    } else if (event.type === 'combo') showCombo(event.fighter, match);
     else if (event.type === 'callout') showCallout(event.fighter, match, event.text, event.color);
     else if (event.type === 'dust') addDust(match, event.x, event.y);
   }
@@ -407,7 +494,7 @@ function fixedUpdate() {
   snapshotFighters();
 
   if (match.freeze > 0) {
-    match.freeze--;
+    if (--match.freeze === 0) solo.classList.remove('show');
     updateEffects(match);
     flushEvents();
     return;
@@ -464,7 +551,7 @@ function fixedUpdate() {
     }
   }
 
-  updateCpu(match, difficulty, cpuInput);
+  if (mode === 'versus' || mode === 'tour') updateCpu(match, difficulty, cpuInput);
   match.p1.update(match.p2);
   match.p2.update(match.p1);
   bodyPush(match);
@@ -474,6 +561,26 @@ function fixedUpdate() {
   updateProjectiles(match);
   updateEffects(match);
   flushEvents();
+
+  if (mode === 'training') {
+    const { p1, p2 } = match;
+    p1.meter = MAX_METER;
+    // Hold the last hit long enough to read the damage, then rearm the dummy.
+    if (p1.combo) {
+      match.recovery = 80;
+      if (match.lastDamage !== p1.comboDamage) {
+        match.lastDamage = p1.comboDamage;
+        match.bestCombo = Math.max(match.bestCombo, p1.combo);
+        trainingStats.textContent = `${p1.combo} golpes · ${p1.comboDamage} de dano · Recorde ${match.bestCombo}`;
+      }
+    } else if (match.recovery && --match.recovery === 0) {
+      match.lastDamage = 0;
+      p1.encore = true;
+      p2.health = p2.whiteHealth = 100;
+    }
+    updateHud(match);
+    return;
+  }
 
   const finishing = match.finishTimer > 0;
   if (finishing !== match.finishShown) {
@@ -500,6 +607,22 @@ function fixedUpdate() {
   if ((frameNumber & 1) === 0) updateHud(match);
 }
 
+import { createPad } from '../shared/gamepad.js';
+
+// Cada controle tem uma origem própria no buffer. Soltar o analógico
+// não cancela uma direção mantida pelo teclado ou pela tela de toque.
+const padMapping = { left: 14, right: 15, down: 13, jump: 12, light: 0, medium: 2,
+  heavy: 3, special: 1, launcher: 4, throw: 5, dash: 6, hyper: 7, pause: 9 };
+function fighterPad(input, index) {
+  return createPad(padMapping, (action, down) => {
+    if (action === 'pause') {
+      if (down && !paused) togglePause(true);
+    } else if (down && !paused) input.down(action, 'pad');
+    else input.up(action, 'pad');
+  }, index);
+}
+const firstPad = fighterPad(playerInput, 0);
+const secondPad = fighterPad(cpuInput, 1);
 let rafId = 0;
 
 function startLoop() {
@@ -514,6 +637,39 @@ function stopLoop() {
   cancelAnimationFrame(id);
 }
 
+// Com a simulação suspensa não há quadro de luta para ler Start.
+// Aguarde a soltura antes de rearmar, inclusive após uma troca de aba.
+// A consulta dorme se não houver controle conectado.
+let pauseFrame = 0;
+let allowResume = false;
+function checkResume() {
+  pauseFrame = 0;
+  if (!paused || !arenaActive() || document.hidden || !document.hasFocus()) return;
+  let devices;
+  try { devices = navigator.getGamepads?.(); } catch { return; }
+  if (!devices) return;
+  let count = 0;
+  let pressed = false;
+  for (const pad of devices) {
+    if (!pad?.connected || pad.mapping !== 'standard') continue;
+    pressed ||= !!pad.buttons[9]?.pressed;
+    if (++count === (mode === 'local' ? 2 : 1)) break;
+  }
+  if (!count) return;
+  if (pressed && allowResume && !helpOpen()) {
+    togglePause(false);
+    return;
+  }
+  allowResume = !pressed;
+  pauseFrame = requestAnimationFrame(checkResume);
+}
+function watchResume() {
+  allowResume = false;
+  if (paused && !pauseFrame) pauseFrame = requestAnimationFrame(checkResume);
+}
+addEventListener('focus', watchResume);
+addEventListener('gamepadconnected', watchResume);
+
 function togglePause(force) {
   if (!match || match.phase === 'complete') return;
   paused = typeof force === 'boolean' ? force : !paused;
@@ -521,9 +677,13 @@ function togglePause(force) {
   if (paused) {
     if (!dialog.open && !helpOpen()) dialog.showModal();
     playerInput.clear();
+    cpuInput.clear();
     audio.stopMusic();
     stopLoop();
+    watchResume();
   } else {
+    cancelAnimationFrame(pauseFrame);
+    pauseFrame = 0;
     dialog.close();
     canvas.focus({ preventScroll: true });
     lastTime = performance.now();
@@ -538,6 +698,10 @@ function loop(now) {
     rafId = 0;
     return;
   }
+  firstPad.poll();
+  if (mode === 'local') secondPad.poll();
+  else secondPad.reset();
+  if (paused) return;
   const delta = clamp(now - lastTime, 0, 50);
   lastTime = now;
   accumulator += delta;
@@ -553,19 +717,57 @@ function loop(now) {
   rafId = requestAnimationFrame(loop);
 }
 
-function goSelect() {
+function goSelect(next = mode) {
+  mode = next;
+  document.body.dataset.mode = mode;
+  const [label, hint] = modes[mode];
+  $('#mode-label').textContent = label;
+  $('#mode-hint').textContent = hint;
+  $('#mode-hint').hidden = !hint;
+  $('#level-picker').hidden = mode === 'training' || mode === 'local';
+  for (const slot of ['p1', 'cpu']) {
+    const text = mode === 'local' ? (slot === 'p1' ? 'J1' : 'J2') : (slot === 'p1' ? 'Você' : 'Rival');
+    $(`[data-pick="${slot}"]`).textContent = text;
+    $(`#${slot}-showcase .slot-pill`).textContent = text;
+    for (const badge of $$(`.portrait-badges .${slot}`)) badge.textContent = text;
+  }
+  rosterApi.refresh();
+  syncOptions(stageOptions, 'stage', stageId);
   showScreen('select-screen', '.roster-portrait');
 }
 
-$('#enter-button').addEventListener('click', () => {
-  audio.ensure();
-  audio.sfx('ui');
-  goSelect();
-});
+for (const button of $$('#enter-button, .modes button')) {
+  button.addEventListener('click', () => {
+    audio.ensure();
+    audio.sfx('ui');
+    goSelect(button.dataset.mode || 'versus');
+  });
+}
+
+function playGig() {
+  selectedCpu = tour[gig].rival;
+  stageId = tour[gig].stage;
+  beginVersus();
+}
+
+function playSelection() {
+  if (mode !== 'tour') return beginVersus();
+  gig = 0;
+  const others = FIGHTERS.filter(f => f !== selected);
+  if (others[1] === selectedCpu) others.reverse();
+  const stages = [stageId, ...Object.keys(STAGES).filter(id => id !== stageId)];
+  tour = [...others, selected].map((rival, i) => ({ rival, stage: stages[i] }));
+  playGig();
+}
+
+$('#next-button').addEventListener('click', () => { gig++; playGig(); });
+$('#restart-training').addEventListener('click', startMatch);
+$('#pause-help').addEventListener('click', () => $('#help-dialog').showModal());
 
 $('#quick-fight-button')?.addEventListener('click', () => {
   audio.ensure();
   audio.sfx('ui');
+  mode = document.body.dataset.mode = 'versus';
   rosterApi.reset();
   stageId = 'seattle';
   syncOptions(stageOptions, 'stage', stageId);
@@ -573,10 +775,15 @@ $('#quick-fight-button')?.addEventListener('click', () => {
 });
 
 $('#select-back').addEventListener('click', () => showScreen('hero-screen', '#enter-button'));
-$('#fight-button').addEventListener('click', beginVersus);
+$('#fight-button').addEventListener('click', playSelection);
 $('#versus-start').addEventListener('click', skipVersus);
-$('#versus-back').addEventListener('click', goSelect);
-$('#rematch-button').addEventListener('click', startMatch);
+$('#versus-back').addEventListener('click', () => goSelect());
+$('#rematch-button').addEventListener('click', () => {
+  if (mode === 'tour' && match.p1.wins === 2) {
+    gig = 0;
+    playGig();
+  } else startMatch();
+});
 
 $('#change-button').addEventListener('click', () => {
   match = null;
@@ -658,7 +865,8 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     if (match && !paused) togglePause(true);
     stopLoop();
-  } else if (match && match.phase !== 'complete' && !paused) {
+  } else if (paused) watchResume();
+  else if (match && match.phase !== 'complete') {
     lastTime = performance.now();
     startLoop();
   }
@@ -672,6 +880,7 @@ rosterApi = renderRoster(FIGHTERS, (p1, cpu) => {
 });
 
 bindKeyboard(playerInput, {
+  localInput: () => mode === 'local' ? cpuInput : null,
   shouldIgnore: () => helpOpen() || $('#pause-layer').open,
   isArena: () => arenaActive() && !paused,
   onEscape() {
@@ -698,7 +907,7 @@ bindKeyboard(playerInput, {
       return true;
     }
     if (results && event.code === 'Enter') {
-      $('#rematch-button').click();
+      $('#next-button').hidden ? $('#rematch-button').click() : $('#next-button').click();
       return true;
     }
     if (select) {
@@ -706,7 +915,7 @@ bindKeyboard(playerInput, {
       if (event.code === 'Digit2' || event.code === 'Numpad2') rosterApi.selectIndex(1);
       if (event.code === 'Digit3' || event.code === 'Numpad3') rosterApi.selectIndex(2);
       if (event.code === 'Enter' && !$('#fight-button').disabled) {
-        beginVersus();
+        playSelection();
         return true;
       }
       return ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'].includes(event.code);
@@ -717,15 +926,23 @@ bindKeyboard(playerInput, {
 
 addEventListener('keydown', () => audio.ensure(), { once: true });
 bindTouch(playerInput, () => arenaActive() && !paused);
-addEventListener('blur', () => playerInput.clear());
+addEventListener('blur', () => {
+  playerInput.clear();
+  cpuInput.clear();
+  if (arenaActive() && !paused) togglePause(true);
+});
 reducedMotion.addEventListener('change', () => {
   if (match) match.reducedMotion = reducedMotion.matches;
 });
 
-// Warm only the default matchup; other stages are decoded on demand.
-for (const path of [FIGHTERS[0].sheet, FIGHTERS[1].sheet, STAGES.seattle.image]) {
-  loadImage(path).catch(() => {});
+// Keep the poster on the critical path. Warm the quick match on intent.
+function warmQuickFight() {
+  for (const path of [FIGHTERS[0].sheet, FIGHTERS[1].sheet, STAGES.seattle.image]) {
+    loadImage(path).catch(() => {});
+  }
 }
+$('#quick-fight-button').addEventListener('pointerenter', warmQuickFight, { once: true });
+$('#quick-fight-button').addEventListener('focus', warmQuickFight, { once: true });
 
 if (new URLSearchParams(location.search).has('debug')) {
   window.__lab = { get match() { return match; }, step: fixedUpdate };

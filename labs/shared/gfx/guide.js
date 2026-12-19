@@ -42,7 +42,8 @@ export class Guide {
         const dx = target.x - px;
         const dz = target.z - pz;
         const d = Math.hypot(dx, dz);
-        if (d < (target.near ?? 2.6)) {
+        // Histerese evita alternar seta e aviso de interação na borda.
+        if (d < (target.near ?? 2.6) + (this.shown ? 0 : 0.18)) {
             this.hide();
             return;
         }
@@ -57,9 +58,12 @@ export class Guide {
             this.shown = true;
             this.el.hidden = false;
         }
-        if (Math.abs(a - this.lastA) > 0.026) {
-            this.lastA = a;
-            this.arrow.style.transform = `rotate(${a.toFixed(3)}rad)`;
+        // Cruza ±π pelo arco curto, inclusive durante a transição CSS.
+        const delta = a - this.lastA;
+        const turn = this.lastA === 999 ? delta : Math.atan2(Math.sin(delta), Math.cos(delta));
+        if (Math.abs(turn) > 0.026) {
+            this.lastA += turn;
+            this.arrow.style.transform = `rotate(${this.lastA.toFixed(3)}rad)`;
         }
         const m = Math.round(d);
         if (m !== this.lastD) {

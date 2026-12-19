@@ -11,10 +11,15 @@
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
     <link rel="icon" href="/favicon.ico" sizes="any">
-    <meta property="og:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
-    <meta property="og:image:alt" content="Diogo Paulino">
+    <link rel="icon" type="image/svg+xml" href="/labs/marks/image-editor.svg">
+    <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/image-editor.jpg">
+    <meta property="og:image:alt" content="Fotografia de uma borboleta no editor com ajustes de luz e cor">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="800">
+    <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
-    <meta name="twitter:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
+    <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/image-editor.jpg">
+    <meta name="twitter:image:alt" content="Fotografia de uma borboleta no editor com ajustes de luz e cor">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
     <meta property="og:url" content="https://diogopaulino.com.br/labs/image-editor/">
@@ -24,8 +29,8 @@
     <meta name="twitter:title" content="Image Editor — edição local no navegador | Diogo Paulino">
     <meta name="twitter:description" content="Editor de imagens no navegador: recorte com proporções, 20 filtros com intensidade, ajustes de luz e cor, desfazer ilimitado e zoom — tudo local, sem enviar nada a servidor.">
     <link rel="stylesheet" href="/assets/css/tokens.css">
-    <link rel="stylesheet" href="/labs/shared.css?v=17">
-    <link rel="stylesheet" href="style.css?v=4">
+    <link rel="stylesheet" href="/labs/shared.css?v=18">
+    <link rel="stylesheet" href="style.css?v=5">
     <link rel="stylesheet" href="/assets/fonts/inter/font.css">
     <script type="application/ld+json">
     {
@@ -45,7 +50,7 @@
             "name": "Diogo Paulino",
             "url": "https://diogopaulino.com.br/"
           },
-          "image": "https://diogopaulino.com.br/assets/img/diogo.jpeg"
+          "image": "https://diogopaulino.com.br/labs/previews/full/image-editor.jpg"
         },
         {
           "@type": "BreadcrumbList",
@@ -80,7 +85,7 @@
         <header data-lab-header data-fullscreen data-title="Image Editor">
             <template data-slot="logo">
                 <div class="app-logo">
-                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>
+                    <img class="lab-mark" src="/labs/marks/image-editor.svg" width="24" height="24" alt="">
                     Image Editor
                 </div>
             </template>
@@ -122,20 +127,37 @@
                             <p class="upload-error" id="uploadError" role="alert" hidden></p>
 
                             <div class="sample-gallery">
-                                <span class="sample-gallery-label">ou experimente um exemplo</span>
-                                <div class="sample-list" id="sampleList">
+                                <div class="sample-switch" role="group" aria-label="Exemplos para editar">
+                                    <button type="button" data-gallery="photos" aria-pressed="true">Fotografias</button>
+                                    <button type="button" data-gallery="art" aria-pressed="false">Ilustrações</button>
+                                </div>
+                                <div class="sample-list" id="photos">
+                                    <button type="button" class="sample-item" data-sample="samples/monarca.jpg"
+                                        style="background-image:url('samples/thumbs/monarca.webp')"
+                                        title="Borboleta-monarca em uma flor" aria-label="Editar borboleta-monarca em uma flor"></button>
+                                    <button type="button" class="sample-item" data-sample="samples/chuva.jpg"
+                                        style="background-image:url('samples/thumbs/chuva.webp')"
+                                        title="Rua à noite em Nova York" aria-label="Editar rua à noite em nova york"></button>
+                                    <button type="button" class="sample-item" data-sample="samples/canyon.jpg"
+                                        style="background-image:url('samples/thumbs/canyon.webp')"
+                                        title="Pôr do sol no Grand Canyon" aria-label="Editar pôr do sol no grand canyon"></button>
+                                    <button type="button" class="sample-item" data-sample="samples/manhattan.jpg"
+                                        style="background-image:url('samples/thumbs/manhattan.webp')"
+                                        title="Manhattan vista do rio" aria-label="Editar manhattan vista do rio"></button>
+                                </div>
+                                <div class="sample-list" id="art" hidden>
                                     <button type="button" class="sample-item" data-sample="samples/sunset-horizon.jpg"
-                                        style="background-image:url('samples/sunset-horizon.jpg')"
-                                        aria-label="Carregar exemplo: pôr do sol"></button>
+                                        style="background-image:url('samples/thumbs/sunset-horizon.webp')"
+                                        title="Pôr do sol" aria-label="Editar pôr do sol"></button>
                                     <button type="button" class="sample-item" data-sample="samples/city-dusk.jpg"
-                                        style="background-image:url('samples/city-dusk.jpg')"
-                                        aria-label="Carregar exemplo: skyline ao entardecer"></button>
+                                        style="background-image:url('samples/thumbs/city-dusk.webp')"
+                                        title="Cidade ao entardecer" aria-label="Editar cidade ao entardecer"></button>
                                     <button type="button" class="sample-item" data-sample="samples/portrait-bust.jpg"
-                                        style="background-image:url('samples/portrait-bust.jpg')"
-                                        aria-label="Carregar exemplo: retrato"></button>
+                                        style="background-image:url('samples/thumbs/portrait-bust.webp')"
+                                        title="Retrato" aria-label="Editar retrato"></button>
                                     <button type="button" class="sample-item" data-sample="samples/abstract-blobs.jpg"
-                                        style="background-image:url('samples/abstract-blobs.jpg')"
-                                        aria-label="Carregar exemplo: abstrato"></button>
+                                        style="background-image:url('samples/thumbs/abstract-blobs.webp')"
+                                        title="Formas abstratas" aria-label="Editar formas abstratas"></button>
                                 </div>
                             </div>
                         </div>
@@ -313,7 +335,7 @@
         <footer data-lab-footer data-home-href="/"></footer>
     </div>
     <script src="/labs/shared.js?v=17" defer></script>
-    <script type="module" src="script.js?v=5"></script>
+    <script type="module" src="script.js?v=6"></script>
 </body>
 
 </html>

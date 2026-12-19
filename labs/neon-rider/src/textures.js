@@ -4,6 +4,7 @@
  */
 
 import * as THREE from 'three';
+import { mulberry32 } from './utils.js?v=17';
 
 const cache = new Map();
 
@@ -59,6 +60,7 @@ function heightToNormal(height, size, strength = 3.5) {
 /** Fachada densas — mais janelas, molduras e relevo. */
 export function windowTexture(THREE) {
     return cached('windows', () => {
+        const random = mulberry32(5309);
         const size = 512;
         const height = new Float32Array(size * size);
         const canvas = makeCanvas(size, (ctx, s) => {
@@ -73,18 +75,24 @@ export function windowTexture(THREE) {
                 for (let x = 0; x < cols; x++) {
                     const px = pad + x * (bw + pad);
                     const py = pad + y * (bh + pad);
-                    const on = Math.random() > 0.22;
-                    const shade = on ? 170 + Math.random() * 85 : 14 + Math.random() * 16;
-                    const r = shade;
-                    const g = shade * (0.72 + Math.random() * 0.2);
-                    const b = shade * (0.55 + Math.random() * 0.25);
+                    const on = random() > 0.53;
+                    const shade = on ? 170 + random() * 85 : 14 + random() * 16;
+                    const cool = random() > 0.64;
+                    const r = shade * (cool ? 0.56 : 1);
+                    const g = shade * (0.72 + random() * 0.2);
+                    const b = shade * (cool ? 1.0 : 0.5 + random() * 0.23);
                     ctx.fillStyle = `rgb(${r | 0},${g | 0},${b | 0})`;
                     ctx.fillRect(px, py, bw, bh);
+                    // Peitoril, divisória e alturas diferentes de persianas.
+                    ctx.fillStyle = 'rgba(8, 9, 28, 0.69)';
+                    ctx.fillRect(px, py, bw, bh * random() * 0.64);
+                    ctx.fillRect(px + bw * 0.58, py, 2, bh);
+                    ctx.fillRect(px, py + bh * 0.82, bw, bh * 0.18);
                     // moldura
                     ctx.strokeStyle = 'rgba(40, 36, 60, 0.85)';
                     ctx.lineWidth = 1.5;
                     ctx.strokeRect(px + 0.5, py + 0.5, bw - 1, bh - 1);
-                    if (on && Math.random() > 0.55) {
+                    if (on && random() > 0.55) {
                         ctx.fillStyle = 'rgba(255, 180, 220, 0.12)';
                         ctx.fillRect(px + 2, py + 2, bw * 0.35, bh * 0.3);
                     }

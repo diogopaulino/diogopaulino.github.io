@@ -116,13 +116,27 @@ const App = {
             const card = e.target.closest('.game-card');
             if (card && card.dataset.id) this.startGameById(card.dataset.id)
         });
+        const retry = document.getElementById('library-retry');
+        retry.addEventListener('click', () => this.probeLibrary());
+        window.addEventListener('online', () => {
+            if (this.libraryOnline === false) this.probeLibrary();
+        });
+        window.addEventListener('offline', () => this.setLibraryOnline(false));
         let searchTimeout;
         searchInput?.addEventListener('input', e => {
             clearTimeout(searchTimeout);
             searchTimeout = setTimeout(() => {
-                const term = e.target.value.toLowerCase();
-                this.renderGames(this.allGames.filter(g => g.title.toLowerCase().includes(term)));
-            }, 300);
+                // Preserva as capas já decodificadas ao refinar a busca.
+                const terms = e.target.value.toLowerCase().trim().split(/\s+/);
+                let visible = 0;
+                for (const card of grid.querySelectorAll('.game-card')) {
+                    card.hidden = !terms.every(term => card.textContent.toLowerCase().includes(term));
+                    if (!card.hidden) visible++;
+                }
+                this.showCount(visible);
+                const empty = grid.querySelector('.empty-games');
+                if (empty) empty.hidden = visible > 0;
+            }, 80);
         });
 
         // Aba escondida: pausa o emulador e solta teclas presas. Ao voltar, retoma sozinho
@@ -142,7 +156,9 @@ const App = {
         });
         window.addEventListener('blur', () => this.releaseAllInputs());
 
-        document.getElementById('open-local-rom').addEventListener('click', () => romInput.click());
+        for (const id of ['open-local-rom', 'library-local']) {
+            document.getElementById(id).addEventListener('click', () => romInput.click());
+        }
         romInput?.addEventListener('change', e => {
             const file = e.target.files[0];
             romInput.value = '';
@@ -777,19 +793,27 @@ const App = {
     },
 
     // Sonda leve do servidor de ROMs: um HEAD sem CORS falha (TypeError) só se o host não
-    // responder (DNS/rede). Timeout não conta como "fora do ar" para evitar falso alarme.
+    // responder (DNS/rede). Após 8 s a pessoa pode repetir o teste.
     async probeLibrary() {
         const first = this.allGames.find(g => typeof g.file === 'string');
         if (!first || typeof fetch !== 'function') return;
         const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+        const retry = document.getElementById('library-retry');
+        if (retry.disabled) return;
+        retry.disabled = true;
+        retry.textContent = 'Verificando…';
         const timer = setTimeout(() => ctrl?.abort(), 8000);
         try {
             await fetch(first.file, { method: 'HEAD', mode: 'no-cors', cache: 'no-store', signal: ctrl?.signal });
             this.setLibraryOnline(true);
         } catch (err) {
-            if (err?.name !== 'AbortError') this.setLibraryOnline(false);
+            if (err?.name !== 'AbortError' || this.libraryOnline !== true) this.setLibraryOnline(false);
         } finally {
             clearTimeout(timer);
+            retry.disabled = false;
+            retry.textContent = this.libraryOnline === false ? 'Tentar novamente' : 'Verificar conexão';
+            if (this.libraryOnline === false) retry.parentNode.querySelector('p').textContent =
+                'Biblioteca indisponível. Abra um arquivo local ou tente conectar de novo.';
         }
     },
     setLibraryOnline(online) {
@@ -1106,41 +1130,58 @@ const App = {
         if (Array.isArray(game.coverUrls)) urls.push(...game.coverUrls);
         return [...new Set(urls.filter(u => typeof u === 'string' && /^https?:\/\//.test(u)))];
     },
-    handleImageError(img) {
-        const fallbacks = JSON.parse(img.dataset.fallbacks || '[]');
-        if (fallbacks.length > 0) {
-            const next = fallbacks.shift();
-            img.dataset.fallbacks = JSON.stringify(fallbacks);
-            img.src = next;
-        } else {
-            img.style.display = 'none';
-            img.nextElementSibling.hidden = false;
-        }
+    showCount(total) {
+        document.getElementById('catalog-size').textContent = total === 1 ? '1 jogo' : total + ' jogos';
+    },
+    observeCovers(games) {
+        const load = img => {
+            const sources = this.buildCoverUrlList(games[Number(img.dataset.cover)]);
+            delete img.dataset.cover;
+            const next = () => {
+                if (!img.isConnected) return;
+                const url = sources.shift();
+                if (url) {
+                    img.src = url;
+                } else {
+                    // Se nenhuma edição estiver disponível, mantenha o título do cartucho.
+                    img.onerror = null;
+                    img.hidden = true;
+                }
+            };
+            img.onload = () => { img.nextElementSibling.hidden = true; };
+            img.onerror = next;
+            next();
+        };
+        // A busca move as capas já carregadas sem solicitar a mesma imagem de novo.
+        this.coverObserver = 'IntersectionObserver' in window ? new IntersectionObserver((entries, observer) => {
+            if (observer !== this.coverObserver) return;
+            for (const { target, isIntersecting } of entries) {
+                if (!isIntersecting || !target.hasAttribute('data-cover')) continue;
+                observer.unobserve(target);
+                load(target);
+            }
+        }, { rootMargin: '120px 0px' }) : null;
+        this.ui.grid.querySelectorAll('.game-cover img').forEach(img => {
+            if (this.coverObserver) this.coverObserver.observe(img);
+            else load(img);
+        });
     },
     renderGames(games) {
         if (!this.ui.grid) return;
+        this.coverObserver?.disconnect();
         if (games.length === 0) {
             this.ui.grid.innerHTML = '<p style="color:var(--text-secondary);text-align:center;grid-column:1/-1;padding:2rem;">Nenhum jogo encontrado.</p>';
             return;
         }
 
+        this.showCount(games.length);
         this.ui.grid.innerHTML = games.map((g, index) => {
             const t = g.title.replace(/"/g, '&quot;');
-            const urls = this.buildCoverUrlList(g);
-            const first = urls.shift() || '';
-            const fallbacks = JSON.stringify(urls);
-
             return `
                 <button class="game-card" data-id="${g.id}">
-                    <div class="game-cover">
-                        <img alt=""
-                             src="${first}" 
-                             loading="lazy" 
-                             decoding="async" 
-                             ${index < 4 ? 'fetchpriority="high"' : 'fetchpriority="low"'}
-                             onload="this.nextElementSibling.hidden = true"
-                             data-fallbacks='${fallbacks.replace(/'/g, "&#39;")}'
-                             onerror="App.handleImageError(this)">
+                    <div class="game-cover" aria-hidden="true">
+                        <img alt="" data-cover="${index}" decoding="async" loading="lazy"
+                             fetchpriority="${index < 4 ? 'high' : 'low'}">
                         <div class="cover-placeholder" aria-hidden="true">
                             <span>${g.title}</span>
                         </div>
@@ -1153,7 +1194,8 @@ const App = {
                     </div>
                 </button>
             `;
-        }).join('');
+        }).join('') + '<p class="empty-games" role="status" hidden>Nenhum jogo encontrado.</p>';
+        this.observeCovers(games);
     },
 };
 document.addEventListener('DOMContentLoaded', () => App.init());

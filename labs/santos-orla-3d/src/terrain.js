@@ -37,6 +37,41 @@ function box(x0, x1, y0, y1, z0, z1, uvScale = 2) {
     return applyWorldUV(g, uvScale);
 }
 
+// Mureta da Ponta da Praia. Vãos circulares atravessam a alvenaria.
+// As molduras e os pilaretes entram no lote do reboco, sem draw por vão.
+function balustrade(parts, x0, x1) {
+    const span = x1 - x0;
+    const n = Math.max(1, Math.round(span / 3.6));
+    const step = span / n;
+    const z = ZONES.wall;
+    const member = (a, b, y0, y1, r) => parts.push(box(a, b, LAND_Y + y0, LAND_Y + y1, z - r, z + r));
+    member(x0, x1, 0, 0.17, 0.17);
+    member(x0, x1, 0.78, 0.94, 0.18);
+    for (let i = 0; i <= n; i++) {
+        const x = x0 + 0.15 + (span - 0.3) * i / n;
+        member(x - 0.15, x + 0.15, 0, 1.02, 0.21);
+        member(x - 0.19, x + 0.19, 1.02, 1.09, 0.25);
+    }
+    const profile = new THREE.Shape();
+    profile.moveTo(0, 0);
+    profile.lineTo(0, 0.61);
+    profile.lineTo(span, 0.61);
+    profile.lineTo(span, 0);
+    profile.closePath();
+    const count = Math.max(1, Math.floor((step - 0.6) / 0.48));
+    for (let i = 0; i < n; i++) {
+        for (let j = 0; j < count; j++) {
+            const hole = new THREE.Path();
+            const x = i * step + 0.3 + (j + 0.5) * (step - 0.6) / count;
+            hole.absarc(x, 0.305, 0.19, 0, Math.PI * 2, false);
+            profile.holes.push(hole);
+        }
+    }
+    const panel = new THREE.ExtrudeGeometry(profile, { depth: 0.18, bevelEnabled: false, curveSegments: 8 });
+    panel.translate(x0, LAND_Y + 0.17, z - 0.09);
+    parts.push(applyWorldUV(panel, 1.6));
+}
+
 /** Faixas de X livres de canal (para gramado e quadras do interior). */
 function landSpans(margin = 0) {
     const spans = [];
@@ -114,7 +149,7 @@ function inCanal(x, margin = 0) {
 function surface(material, name) {
     preload({ textures: [name] }).then(() => {
         const maps = pbrSet(name);
-        for (const key of ['map', 'normalMap', 'roughnessMap']) {
+        for (const key of ['map', 'normalMap', 'roughnessMap', 'aoMap']) {
             if (maps[key].image) material[key] = maps[key];
         }
         material.needsUpdate = true;
@@ -133,44 +168,68 @@ export function mosaicMaterial() {
     const size = 1024;
     canvas.width = canvas.height = size;
     const ctx = canvas.getContext('2d');
+    // R = altura e oclusão das juntas, G = rugosidade. O desenho da
+    // calçada alimenta os três mapas, sem confundir pedra escura com buraco.
+    const relief = document.createElement('canvas');
+    relief.width = relief.height = size;
+    const data = relief.getContext('2d');
     const count = 96;
     const unit = size / count;
     ctx.fillStyle = '#84796b';
     ctx.fillRect(0, 0, size, size);
-    const wave = (x) => 3 * Math.sin(4 * Math.PI * x / count);
-    for (let j = -4; j < count + 4; j++) {
-        const dark = ((j + count) % 24) < 9;
-        const row = [];
+    data.fillStyle = 'rgb(80 251 0)';
+    data.fillRect(0, 0, size, size);
+    const wave = x => 3 * Math.sin(4 * Math.PI * x / count);
+    for (let j = 0; j < count; j++) {
+        const dark = j % 24 < 9;
+        const row = Array.from({ length: count }, (_, i) => i + rnd() * 0.28 + (j & 1) * 0.45);
         for (let i = 0; i < count; i++) {
-            const light = dark ? 43 + rnd() * 28 : 178 + rnd() * 54;
-            row.push({ x: i + rnd() * 0.28 + (j & 1) * 0.45, light });
-        }
-        for (let i = -1; i < count; i++) {
-            const stone = row[(i + count) % count];
-            const x = stone.x - (i < 0 ? count : 0);
-            const end = row[(i + 1) % count].x + (i === count - 1 ? count : 0);
-            const y = j + wave(x);
-            const edge = j + wave(end);
-            const l = stone.light;
+            const x = row[i];
+            const end = row[i + 1] ?? row[0] + count;
+            const y = j + wave(x), edge = j + wave(end);
+            const l = dark ? 43 + rnd() * 28 : 178 + rnd() * 54;
+            const polish = rnd();
             ctx.fillStyle = `rgb(${l + 4} ${l} ${l - (dark ? 0 : 12)})`;
-            ctx.beginPath();
-            ctx.moveTo(x * unit, (y + 0.08) * unit);
-            ctx.lineTo((end - 0.06) * unit, (edge + rnd() * 0.09) * unit);
-            ctx.lineTo(end * unit, (edge + 0.91) * unit);
-            ctx.lineTo((x + rnd() * 0.1) * unit, (y + 1) * unit);
-            ctx.fill();
+            data.fillStyle = `rgb(${222 + polish * 33} ${215 - polish * 58} 0)`;
+            const stone = new Path2D();
+            stone.moveTo((x + 0.09) * unit, (y + 0.08) * unit);
+            stone.lineTo((end - 0.09) * unit, (edge + rnd() * 0.09) * unit);
+            stone.lineTo((end - 0.03) * unit, (edge + 0.84) * unit);
+            stone.lineTo((end - 0.13) * unit, (edge + 0.96) * unit);
+            stone.lineTo((x + rnd() * 0.1) * unit, (y + 0.96) * unit);
+            stone.lineTo(x * unit, (y + 0.22) * unit);
+            stone.closePath();
+            // Replique a mesma pedra na borda oposta, inclusive nos cantos.
+            const dy = Math.min(y, edge) < 0 ? size : Math.max(y, edge) + 1 > count ? -size : 0;
+            for (const g of [ctx, data]) {
+                g.fill(stone);
+                if (dy) {
+                    g.setTransform(1, 0, 0, 1, 0, dy);
+                    g.fill(stone);
+                }
+                if (end > count) {
+                    g.setTransform(1, 0, 0, 1, -size, 0);
+                    g.fill(stone);
+                    if (dy) {
+                        g.setTransform(1, 0, 0, 1, -size, dy);
+                        g.fill(stone);
+                    }
+                }
+                if (dy || end > count) g.resetTransform();
+            }
         }
     }
     const map = new THREE.CanvasTexture(canvas);
-    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    const detail = new THREE.CanvasTexture(relief);
+    for (const texture of [map, detail]) {
+        texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+        texture.anisotropy = 8;
+    }
     map.colorSpace = THREE.SRGBColorSpace;
-    map.anisotropy = 8;
-    const stone = textureSet('concrete');
     paving = new THREE.MeshStandardMaterial({
-        map, normalMap: stone.normalMap,
-        roughnessMap: stone.roughnessMap, roughness: 0.91
+        map, bumpMap: detail, bumpScale: 0.005,
+        roughnessMap: detail, aoMap: detail, aoMapIntensity: 0.48
     });
-    paving.normalScale.setScalar(0.35);
     return paving;
 }
 
@@ -297,11 +356,14 @@ export function createTerrain() {
         ...PLATFORMS.map((p) => [p.x0, p.x1])]
         .sort((a, b) => a[0] - b[0]);
     for (const [a, b] of [...wallCuts, [X_EAST, X_EAST]]) {
-        if (a - wx > 0.3) {
+        if (wx >= 252 && a - wx > 1.1) {
+            G.wall.push(box(wx, a, -2, LAND_Y, ZONES.wall - 0.22, ZONES.wall + 0.22, 1.6));
+            balustrade(G.wall, wx, a);
+        } else if (a - wx > 0.3) {
             G.wall.push(box(wx, a, a > 235 ? -2 : SAND_Y0 - 0.9, wallTop, ZONES.wall - 0.22, ZONES.wall + 0.22, 1.6));
             G.curb.push(box(wx, a, wallTop, wallTop + 0.07, ZONES.wall - 0.3, ZONES.wall + 0.3, 1.2));
         }
-        wx = b;
+        wx = Math.max(wx, b);
     }
     // rampas de acesso
     for (const x of openings) {

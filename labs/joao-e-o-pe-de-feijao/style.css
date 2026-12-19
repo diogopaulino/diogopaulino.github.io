@@ -358,8 +358,8 @@ body[data-state="playing"] .game-shell > header .app-logo {
 }
 
 .icon-button {
-    width: 42px;
-    height: 42px;
+    width: 44px;
+    height: 44px;
     border-radius: 12px;
     background: var(--panel-strong);
     border: 1px solid var(--line-soft);

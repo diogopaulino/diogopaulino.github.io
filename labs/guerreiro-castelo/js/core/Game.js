@@ -334,7 +334,7 @@ export class Game {
         // Passo e movimento do jogador
         const step = p.update(sdt, this.input, this.cameraRig.yaw);
         if (step) {
-            this.audio.footstep(p.crouching);
+            this.audio.footstep(p.crouching, this.stageId, p.sprinting);
         }
 
         // Companheiros

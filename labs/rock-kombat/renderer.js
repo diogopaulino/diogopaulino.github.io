@@ -7,7 +7,7 @@
 // - Chromatic afterimages, directional hit-slashes, dizzy stars & KO bursts
 // ==========================================================================
 
-import { W, H, WORLD_W, GROUND, SPRITE_SIZE, STEP } from './constants.js?v=23';
+import { W, H, WORLD_W, GROUND, SPRITE_SIZE, STEP } from './constants.js?v=25';
 import { clamp, lerp } from './utils.js';
 
 export function initRenderer(canvas, onResize) {
@@ -92,6 +92,37 @@ export function initRenderer(canvas, onResize) {
   };
 }
 
+function drawStrike(ctx, fighter, x, y) {
+  const move = fighter.move;
+  if (!move || move.projectile || move.superMove || move.level === 'throw') return;
+  const age = fighter.moveFrame - move.startup;
+  if (age < 0 || age > move.active + 3) return;
+  const fade = 1 - age / (move.active + 4);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(fighter.facing, 1);
+  ctx.globalCompositeOperation = 'screen';
+  ctx.globalAlpha = fade * .85;
+  const low = move.level === 'low';
+  const punch = move.sprite === 5;
+  ctx.translate(0, low ? -65 : -235);
+  if (move.launch) ctx.rotate(-1.03);
+  else if (low) ctx.rotate(.22);
+  else if (move.name === 'airheavy') ctx.rotate(.48);
+  const tip = move.reach + 32;
+  const bend = punch ? 12 : move.launch ? 180 : 94;
+  for (let i = 0; i < 2; i++) {
+    ctx.fillStyle = i ? '#fff' : fighter.data.color;
+    ctx.beginPath();
+    ctx.moveTo(20, bend);
+    ctx.quadraticCurveTo(tip * .85, bend, tip, -16);
+    ctx.quadraticCurveTo(tip * .78, bend * (i ? .85 : .52), 20, bend);
+    ctx.fill();
+    ctx.translate(0, 4);
+  }
+  ctx.restore();
+}
+
 function drawSheet(
   ctx,
   image,
@@ -106,8 +137,8 @@ function drawSheet(
   extra = null
 ) {
   if (!image) return;
-  const cellW = image.naturalWidth / 4;
-  const cellH = image.naturalHeight / 3;
+  const cellW = image.width / 4;
+  const cellH = image.height / 3;
   const col = index % 4;
   const row = Math.floor(index / 4);
   ctx.save();
@@ -121,7 +152,7 @@ function drawSheet(
 }
 
 function drawHyperBackground(ctx, match, frameNumber) {
-  const color = match.hyperColor || '#ff4733';
+  const color = match.hyperColor || '#ff503f';
   ctx.save();
   ctx.fillStyle = match.freeze > 0 ? '#080912b8' : '#08091260';
   ctx.fillRect(0, 0, W, H);
@@ -333,7 +364,7 @@ export function render(ctx, match, frameNumber, images, renderState, interpolati
 
   // Real-time Wet Stage Reflection of Fighters!
   function drawReflection(fighter, x, y) {
-    const sheet = images.get(fighter.data.sheet);
+    const sheet = fighter.alt || images.get(fighter.data.sheet);
     const air = GROUND - y;
     if (air > 260 || fighter.state === 'knockdown') return;
     const frame = fighter.spriteFrame();
@@ -381,7 +412,7 @@ export function render(ctx, match, frameNumber, images, renderState, interpolati
 
   // 5. Fighter Sprite + Chromatic Ghost Trail + Status Indicators
   function drawFighter(fighter, x, y) {
-    const sheet = images.get(fighter.data.sheet);
+    const sheet = fighter.alt || images.get(fighter.data.sheet);
 
     // Chromatic afterimage trail (Dash / Super Jump / EX / Hyper)
     if (!match.reducedMotion && fighter.trail.length) {
@@ -453,6 +484,7 @@ export function render(ctx, match, frameNumber, images, renderState, interpolati
       pose
     );
 
+    if (!match.reducedMotion) drawStrike(ctx, fighter, x, y);
     if (flash) {
       ctx.globalCompositeOperation = 'lighter';
       drawSheet(
@@ -478,7 +510,7 @@ export function render(ctx, match, frameNumber, images, renderState, interpolati
         const angle = frameNumber * 0.11 + (i * Math.PI * 0.5);
         const sx = x + Math.cos(angle) * 44;
         const sy = headY + Math.sin(angle) * 11;
-        ctx.fillStyle = i % 2 === 0 ? '#ffcf6e' : '#ff4733';
+        ctx.fillStyle = i % 2 === 0 ? '#ffcf6e' : '#ff503f';
         ctx.beginPath();
         ctx.arc(sx, sy, 5, 0, Math.PI * 2);
         ctx.fill();
@@ -571,6 +603,25 @@ export function render(ctx, match, frameNumber, images, renderState, interpolati
     const ring = match.rings[i];
     const progress = 1 - ring.life / ring.max;
     ctx.globalAlpha = 1 - progress;
+    if (progress < .6 && !match.reducedMotion) {
+      ctx.save();
+      ctx.translate(ring.x, ring.y);
+      const radius = (ring.heavy ? 115 : 79) * (1 - progress);
+      // Irregular spikes around a white core make the contact frame readable.
+      ctx.beginPath();
+      for (let j = 0; j < 24; j++) {
+        const angle = j * Math.PI / 12 + .23;
+        const length = radius * (j % 2 ? .18 : j % 3 ? .73 : 1.25);
+        ctx.lineTo(Math.cos(angle) * length, Math.sin(angle) * length);
+      }
+      ctx.closePath();
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = ring.color;
+      ctx.stroke();
+      ctx.fillStyle = '#fff8c8';
+      ctx.fill();
+      ctx.restore();
+    }
     ctx.strokeStyle = ring.color;
     ctx.lineWidth = (ring.heavy ? 8 : 5) * (1 - progress);
     ctx.beginPath();
@@ -620,7 +671,7 @@ export function render(ctx, match, frameNumber, images, renderState, interpolati
     ctx.globalCompositeOperation = 'screen';
     ctx.globalAlpha = clamp(match.koZoom / 38, 0, 0.55);
     ctx.translate(W * 0.5, H * 0.5);
-    ctx.fillStyle = match.hyperColor || '#ff4733';
+    ctx.fillStyle = match.hyperColor || '#ff503f';
     for (let i = 0; i < 16; i++) {
       ctx.rotate((Math.PI * 2) / 16);
       ctx.beginPath();

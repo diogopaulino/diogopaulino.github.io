@@ -13,10 +13,15 @@
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
     <link rel="icon" href="/favicon.ico" sizes="any">
-    <meta property="og:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
-    <meta property="og:image:alt" content="Diogo Paulino">
+    <link rel="icon" type="image/svg+xml" href="/labs/marks/menina-da-lanterna.svg">
+    <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/menina-da-lanterna.jpg">
+    <meta property="og:image:alt" content="Menina com uma lanterna entre casas e campos ao cair da noite">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="800">
+    <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
-    <meta name="twitter:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
+    <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/menina-da-lanterna.jpg">
+    <meta name="twitter:image:alt" content="Menina com uma lanterna entre casas e campos ao cair da noite">
 
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
@@ -32,8 +37,9 @@
     <link rel="stylesheet" href="/assets/fonts/nunito/font.css">
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
-    <link rel="stylesheet" href="/labs/shared.css?v=17">
-    <link rel="stylesheet" href="style.css?v=6">
+    <link rel="stylesheet" href="/labs/shared.css?v=18">
+    <link rel="stylesheet" href="style.css?v=7">
+    <link rel="stylesheet" href="../shared/world-menu.css?v=1">
 
     <script type="importmap">
     {
@@ -61,7 +67,7 @@
             "name": "Diogo Paulino",
             "url": "https://diogopaulino.com.br/"
           },
-          "image": "https://diogopaulino.com.br/assets/img/diogo.jpeg"
+          "image": "https://diogopaulino.com.br/labs/previews/full/menina-da-lanterna.jpg"
         },
         {
           "@type": "BreadcrumbList",
@@ -96,7 +102,7 @@
         <header data-lab-header data-fullscreen data-title="A Menina da Lanterna" data-back-label="Labs">
             <template data-slot="logo">
                 <div class="app-logo">
-                    <span class="brand-mark" aria-hidden="true">✦</span>
+                    <img class="lab-mark" src="/labs/marks/menina-da-lanterna.svg" width="24" height="24" alt="">
                     <span>A Menina da Lanterna</span>
                 </div>
             </template>
@@ -191,31 +197,31 @@
             </div>
         </div>
 
-        <div id="menuOverlay" class="overlay menu-overlay" hidden>
+        <div id="menuOverlay" data-scene="noite" class="overlay menu-overlay" hidden>
             <div class="overlay-card menu-card">
                 <!-- div, e não <header>/<footer>: o shared.css estiliza essas
                      tags como cabeçalho/rodapé de página e quebrava o card. -->
                 <div class="menu-head">
-                    <p class="eyebrow"><i></i> three.js · PBR · cinco noites</p>
+                    <p class="eyebrow">Vale da Bruma · Cinco noites</p>
                     <h1>A Menina <span>da Lanterna</span></h1>
-                    <p class="lede">Em Vale-da-Bruma a noite esqueceu de acabar. Clara, com a última chama da avó Nara,
-                        acende o que foi esquecido — lampiões, bóias, raízes — num mundo hiper-realista e lembra o dia de que ele existe.</p>
+                    <p class="lede">A noite não termina. Ajude Clara a reacender os lampiões do vale com a última chama de sua avó.</p>
                 </div>
 
                 <div class="menu-grid">
-                    <section class="menu-section">
-                        <h2>Capítulo</h2>
-                        <div id="chapterList" class="chapter-list" role="list"></div>
-                    </section>
+                    <details class="menu-section menu-disclosure">
+                        <summary>Capítulo <span id="chapterName"></span></summary>
+                        <div id="chapterList" class="chapter-list" role="group" aria-label="Escolher capítulo"></div>
+                    </details>
 
-                    <section class="menu-section howto" aria-labelledby="howtoTitle">
-                        <h2 id="howtoTitle">Como jogar</h2>
+                    <details class="menu-section menu-disclosure howto">
+                        <summary id="howtoTitle">Como jogar</summary>
                         <p class="howto-goal">Ajude Clara a acender a noite em 5 capítulos. Siga a <b class="howto-arrow" aria-hidden="true">➤</b> <b>seta dourada</b> e as <b>fagulhas no chão</b> até o próximo passo e, quando chegar perto, aperte <kbd>E</kbd> ou toque no aviso.</p>
                         <div class="keys keys--board">
                             <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> ou setas: andar</span>
                             <span><kbd>E</kbd> acender, falar e pegar</span>
                             <span><kbd>Espaço</kbd> pulso da lanterna (espanta sombras)</span>
                             <span><kbd>Shift</kbd> correr · <kbd>P</kbd> pausa · <kbd>M</kbd> som</span>
+                            <span>Controle · A ilumina e X interage. Analógicos movem e giram a câmera. Y muda a vista, RB acelera e Start pausa.</span>
                             <span>Mouse: clique para olhar em volta · roda: distância</span>
                         </div>
                         <div class="keys keys--touch">
@@ -224,9 +230,9 @@
                             <span><b>usar</b> ou o aviso: acender e falar · <b>✦</b> espanta sombras</span>
                         </div>
                         <p class="howto-note">Vaga-lumes enchem a chama e lampiões acesos a reacendem. Se a noite vencer, Clara volta à última luz que acendeu.</p>
-                    </section>
+                    </details>
 
-                    <details class="menu-section menu-disclosure" open>
+                    <details class="menu-section menu-disclosure">
                         <summary>Ajustes</summary>
                         <div class="settings-grid">
                             <label class="field">
@@ -325,7 +331,8 @@
 
     <script src="/labs/shared.js?v=17" defer></script>
     <script type="module" src="../shared/gfx/check-webgl.js"></script>
-    <script type="module" src="src/main.js?v=22"></script>
+    <script src="/labs/shared/controls.js?v=1" defer></script>
+    <script type="module" src="src/main.js?v=23"></script>
 </body>
 
 </html>

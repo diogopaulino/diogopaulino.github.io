@@ -814,6 +814,7 @@ class Orbis {
         on('#labelsBtn', 'click', () => this.toggleLabels());
         on('#orbitsBtn', 'click', () => this.toggleOrbits());
         on('#infoToggle', 'click', () => this.setInfoOpen(!this.infoOpen()));
+        $('#dateBtn').title = 'Escolher data · Page Up/Down muda um dia · Shift muda uma hora';
         on('#dateBtn', 'click', () => {
             const input = $('#dateInput');
             if (!input) return;
@@ -829,8 +830,13 @@ class Orbis {
         on('#dateInput', 'change', (e) => {
             const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(e.target.value || '');
             if (!m) return;
-            const ms = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12);
+            // Trocar de dia mantém a hora observada em UTC. Pausar impede
+            // que a data escolhida desapareça no primeiro quadro acelerado.
+            const now = new Date(msFromDays(this.simDays));
+            const ms = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]),
+                now.getUTCHours(), now.getUTCMinutes(), now.getUTCSeconds(), now.getUTCMilliseconds());
             if (Number.isNaN(ms)) return;
+            if (!this.paused) this.togglePause();
             this.setDays(daysSinceJ2000(ms), `Indo para ${m[3]}/${m[2]}/${m[1]}`);
         });
         on('#forgeToggle', 'click', () => {
@@ -890,6 +896,13 @@ class Orbis {
                 if (e.target?.matches?.('button')) return; // Espaço já ativa o botão focado
                 e.preventDefault();
                 this.togglePause();
+            } else if (k === 'PageUp' || k === 'PageDown') {
+                // Um dia juliano por toque. Shift avança uma hora mantendo o UTC.
+                e.preventDefault();
+                this.paused = true;
+                this.syncClockUi();
+                this.setDays(this.simDays + (k === 'PageUp' ? 1 : -1) * (e.shiftKey ? 1 / 24 : 1));
+                this.updateLive();
             } else if (k === ',' || k === '<' || k === '-' || k === '[') {
                 this.setRate(this.settings.rate - 1);
             } else if (k === '.' || k === '>' || k === '=' || k === '+' || k === ']') {

@@ -15,7 +15,7 @@ import { configureTextures } from '../../shared/gfx/textures.js';
 import { detectSoftwareGL as softwareGL } from '../../shared/gfx/core.js';
 import { STORAGE_KEY, QUALITY, QUEST, QUOTES, STAR_META } from './config.js?v=14';
 import { detectMobile, pick, formatTime } from './utils.js?v=13';
-import { Input } from './input.js?v=2';
+import { Input } from './input.js?v=3';
 import { GameAudio } from './audio.js';
 import { Hud } from './hud.js?v=14';
 import { World } from './world.js?v=18';
@@ -75,6 +75,7 @@ class Game {
         h.qualitySelect.value = this.settings.quality;
         h.volumeSlider.value = this.settings.volume;
         h.volumeValue.textContent = this.settings.volume;
+        h.volumeSlider.setAttribute('aria-valuetext', this.settings.volume + '%');
         this.hud.setBest(this.settings.best);
         this.hud.setSound(!this.settings.muted);
 
@@ -100,6 +101,7 @@ class Game {
         h.volumeSlider.addEventListener('input', () => {
             this.settings.volume = Number(h.volumeSlider.value);
             h.volumeValue.textContent = this.settings.volume;
+            h.volumeSlider.setAttribute('aria-valuetext', this.settings.volume + '%');
             this.audio.setVolume(this.settings.volume / 100);
             this.saveSettings();
         });
@@ -119,10 +121,21 @@ class Game {
             camR: document.getElementById('btnCamR')
         });
 
+        LabControls.pad({
+            left: 14, right: 15, up: 12, down: 13,
+            jump: 0, crouch: 1, camL: 4, camR: 5, pause: 9
+        }, (action, down) => {
+            if (down && action === 'pause') this.input.emit('pause');
+            else if (down && action === 'jump' && this.state !== 'play') {
+                if (this.state === 'pause') this.resume();
+                else this.start();
+            } else if (!down || this.state === 'play') this.input.sources.set(action, 'pad', down);
+        });
+
         // Enter/Espaço começam (menu) ou recomeçam (fim de jogo/vitória) sem caçar o botão;
         // Enter/Espaço com foco num botão ficam com o próprio botão.
         window.addEventListener('keydown', (e) => {
-            if (e.repeat || (e.code !== 'Enter' && e.code !== 'Space')) return;
+            if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || (e.code !== 'Enter' && e.code !== 'Space')) return;
             if (e.target.closest?.('button, select, input, summary, a')) return;
             if (this.state === 'menu' || this.state === 'over' || this.state === 'win') {
                 e.preventDefault();
@@ -135,6 +148,7 @@ class Game {
 
         if (window.LabRuntime) LabRuntime.debounceResize(() => this.resize());
         else window.addEventListener('resize', () => this.resize());
+        window.addEventListener('blur', () => this.pause());
         document.addEventListener('visibilitychange', () => {
             if (document.hidden && this.state === 'play') this.pause();
         });
@@ -221,6 +235,7 @@ class Game {
     }
 
     enterMenu() {
+        this.input.reset();
         this.state = 'menu';
         this.audio.setMode('menu');
         this.hud.showMenu();
@@ -235,6 +250,7 @@ class Game {
         this.audio.setVolume(this.settings.volume / 100);
         this.audio.setMode('play');
         this.elapsed = 0;
+        this.input.reset();
         this.player.lives = QUEST.lives;
         this.player.spawn(this.world);
         this.entities.reset();
@@ -256,6 +272,7 @@ class Game {
 
     pause() {
         if (this.state !== 'play') return;
+        this.input.reset();
         this.state = 'pause';
         this.hud.showPause();
         document.body.dataset.state = 'pause';

@@ -9,6 +9,21 @@ document.addEventListener('DOMContentLoaded', () => {
     const statusLive = document.getElementById('gameStatus');
     const audio = window.LabAudio;
 
+    // Os desenhos usam a mesma grade de 16 pixels em todos os sistemas.
+    function setPixelIcon(element, icon) {
+        let use = element.querySelector('use');
+        if (!use) {
+            const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            svg.setAttribute('aria-hidden', 'true');
+            svg.setAttribute('viewBox', '0 0 16 16');
+            svg.classList.add('pixel-icon');
+            use = document.createElementNS(svg.namespaceURI, 'use');
+            svg.append(use);
+            element.replaceChildren(svg);
+        }
+        use.setAttribute('href', '#' + icon);
+    }
+
     /* Regras ----------------------------------------------------------------
        · Abrir um quadrado sem mina mostra quantas das 8 casas vizinhas têm mina.
          Zero abre os vizinhos sozinho (flood fill).
@@ -93,7 +108,7 @@ document.addEventListener('DOMContentLoaded', () => {
     /* Caixa de resultado no estilo diálogo do Windows 95, sobre o campo. */
     function showResult(won, seconds = timer) {
         resultTitle.textContent = won ? 'Você venceu!' : 'Boom!';
-        resultIcon.textContent = won ? '🎉' : '💥';
+        setPixelIcon(resultIcon, won ? 'won' : 'mine');
         resultText.textContent = won
             ? `Campo limpo em ${seconds.toLocaleString('pt-BR')} s.${lastWasRecord ? ' Novo recorde! 🏆' : ' Parabéns!'}`
             : noGuess
@@ -183,7 +198,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!flagToggle) return;
         flagToggle.setAttribute('aria-pressed', String(flagMode));
         flagToggle.classList.toggle('is-on', flagMode);
-        flagToggle.textContent = flagMode ? '🚩' : '⛏️';
+        setPixelIcon(flagToggle, flagMode ? 'flag' : 'pick');
         flagToggle.title = flagMode ? 'Modo bandeira (ativo)' : 'Modo escavar';
         flagToggle.setAttribute('aria-label',
             flagMode ? 'Modo bandeira ativo — tocar marca a célula' : 'Modo escavar — tocar revela a célula');
@@ -193,11 +208,10 @@ document.addEventListener('DOMContentLoaded', () => {
         // Largura útil: viewport menos padding do body e moldura da janela Win95.
         const available = Math.min(document.documentElement.clientWidth - 48, 760);
         const fit = Math.floor(available / COLS);
-        // No toque a célula cabe na tela até o mínimo de 30px (Fácil e Iniciante
-        // cabem inteiros num iPhone SE); abaixo disso o campo rola dentro da
-        // janela em vez de virar alvo minúsculo. Com mouse, até 36px.
+        // A grade rola dentro da moldura quando o alvo de 44 px não cabe.
+        // Não reduzimos as células do modo avançado abaixo desse limite.
         const cell = window.matchMedia('(pointer: coarse)').matches
-            ? Math.max(30, Math.min(46, fit)) : Math.max(18, Math.min(36, fit));
+            ? Math.max(44, Math.min(46, fit)) : Math.max(18, Math.min(36, fit));
         document.documentElement.style.setProperty('--cell-size', cell + 'px');
         boardElement.style.gridTemplateColumns = `repeat(${COLS}, var(--cell-size))`;
         boardElement.style.gridTemplateRows = `repeat(${ROWS}, var(--cell-size))`;
@@ -230,7 +244,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // Update UI
         mineCountElement.innerText = formatNumber(MINES);
         timerElement.innerText = '000';
-        resetBtn.innerText = '🙂';
+        setPixelIcon(resetBtn, 'ready');
         boardElement.innerHTML = '';
 
         // Create board data structure
@@ -279,6 +293,13 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     boardElement.addEventListener('keydown', event => {
         const cell = event.target.closest('.cell');
+        if (cell && (event.key === 'Home' || event.key === 'End')) {
+            event.preventDefault();
+            const first = event.key === 'Home';
+            const r = event.ctrlKey || event.metaKey ? (first ? 0 : board.length - 1) : +cell.dataset.r;
+            board[r][first ? 0 : board[r].length - 1].element.focus();
+            return;
+        }
         const step = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[event.key];
         if (!cell || !step) return;
         event.preventDefault();
@@ -301,7 +322,7 @@ document.addEventListener('DOMContentLoaded', () => {
         clearTimeout(press.timer);
         press.lit?.forEach(el => el.classList.remove('pressed'));
         press = null;
-        if (!gameOver) resetBtn.innerText = '🙂';
+        if (!gameOver) setPixelIcon(resetBtn, 'ready');
     }
 
     /* Segurar um número aberto "afunda" os vizinhos fechados — a prévia do
@@ -325,7 +346,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const r = +cell.dataset.r, c = +cell.dataset.c;
         capturePointer(cell, event.pointerId);
         press = { id: event.pointerId, r, c, x: event.clientX, y: event.clientY, held: false };
-        resetBtn.innerText = '😮';
+        setPixelIcon(resetBtn, 'opening');
         if (board[r][c].isRevealed) {
             press.chord = true;
             press.lit = lightNeighbours(r, c);
@@ -336,7 +357,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!press) return;
             press.held = true;
             handleRightClick(r, c);
-            resetBtn.innerText = '🙂';
+            setPixelIcon(resetBtn, 'ready');
         }, 450);
     });
     boardElement.addEventListener('pointermove', (event) => {
@@ -350,9 +371,17 @@ document.addEventListener('DOMContentLoaded', () => {
         if (isChord) chord(r, c);
         else (flagMode ? handleRightClick : handleClick)(r, c);
     });
-    boardElement.addEventListener('lostpointercapture', (event) => {
+    // Nem todo cancelamento produz lostpointercapture. Interromper o timer
+    // aqui evita que um toque abandonado deixe uma bandeira após 450 ms.
+    const cancelPress = event => {
         if (press?.id === event.pointerId) endPress();
+    };
+    boardElement.addEventListener('pointercancel', cancelPress);
+    boardElement.addEventListener('lostpointercapture', cancelPress);
+    boardElement.addEventListener('pointerleave', event => {
+        if (press?.id === event.pointerId && !event.target.hasPointerCapture?.(event.pointerId)) endPress();
     });
+    window.addEventListener('blur', endPress);
     boardElement.addEventListener('contextmenu', (event) => {
         event.preventDefault();
         const cell = event.target.closest('.cell');
@@ -568,7 +597,7 @@ document.addEventListener('DOMContentLoaded', () => {
             revealAllMines();
             const cellElement = getCellElement(r, c);
             cellElement.classList.add('revealed', 'mine');
-            resetBtn.innerText = '😵';
+            setPixelIcon(resetBtn, 'lost');
             stopTimer();
             sfx('boom');
             buzz([40, 60, 120]);
@@ -624,7 +653,7 @@ document.addEventListener('DOMContentLoaded', () => {
             sfx('unflag');
         } else {
             cellData.isFlagged = true;
-            cellElement.innerText = '🚩';
+            setPixelIcon(cellElement, 'flag');
             flags++;
             sfx('flag');
             buzz(18);
@@ -674,14 +703,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (board[r][c].isMine) {
                     const cellElement = getCellElement(r, c);
                     if (!board[r][c].isFlagged) {
-                        cellElement.innerText = '💣';
+                        setPixelIcon(cellElement, 'mine');
                         labelCell(cellElement, 'mina');
                         cellElement.classList.add('revealed');
                     }
                 } else if (board[r][c].isFlagged) {
                     // Wrong flag
                     const cellElement = getCellElement(r, c);
-                    cellElement.innerText = '❌';
+                    setPixelIcon(cellElement, 'wrong');
                     labelCell(cellElement, 'bandeira incorreta');
                 }
             }
@@ -691,7 +720,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function checkWin() {
         if (revealedCount === (ROWS * COLS) - MINES) {
             gameOver = true;
-            resetBtn.innerText = '😎';
+            setPixelIcon(resetBtn, 'won');
             stopTimer();
             // Flag all remaining mines
             for (let r = 0; r < ROWS; r++) {
@@ -699,7 +728,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (board[r][c].isMine && !board[r][c].isFlagged) {
                         board[r][c].isFlagged = true;
                         const cellElement = getCellElement(r, c);
-                        cellElement.innerText = '🚩';
+                        setPixelIcon(cellElement, 'flag');
                         labelCell(cellElement, 'bandeira');
                     }
                 }
@@ -772,6 +801,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let timerPausedByTab = false;
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
+            endPress();
             timerPausedByTab = timerInterval !== null;
             stopTimer();
         } else if (timerPausedByTab && !gameOver && !firstClick) {

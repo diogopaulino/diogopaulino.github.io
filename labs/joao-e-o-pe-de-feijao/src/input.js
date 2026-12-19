@@ -3,7 +3,7 @@
  * Espaço = pulo; E = interagir / cortar.
  */
 
-import { bindGameKeyboard } from '../../shared/game-keyboard.js';
+import { bindGameKeyboard } from '../../shared/game-keyboard.js?v=2';
 import { clamp } from './utils.js?v=12';
 
 const MOVE = {
@@ -34,6 +34,7 @@ export class Input {
     constructor(canvas) {
         this.canvas = canvas;
         this.keys = new Set();
+        this.padX = this.padZ = 0;
         this.lookX = 0;
         this.lookY = 0;
         this.zoomDelta = 0;
@@ -77,7 +78,7 @@ export class Input {
 
     /** Solta tudo (pausa, troca de aba, fim de capítulo): nenhuma tecla fica presa. */
     release() {
-        this.keys.clear();
+        this.controls.clear();
         this.touchMove.x = this.touchMove.y = 0;
         this.touchSprint = false;
         this.interactPressed = false;
@@ -110,8 +111,8 @@ export class Input {
         const r = this.keys.has('right') ? 1 : 0;
         const l = this.keys.has('left') ? 1 : 0;
         const m = this._move;
-        m.x = clamp(r - l + this.touchMove.x, -1, 1);
-        m.z = clamp(f - b + this.touchMove.y, -1, 1);
+        m.x = clamp(r - l + this.touchMove.x + this.padX, -1, 1);
+        m.z = clamp(f - b + this.touchMove.y + this.padZ, -1, 1);
         m.sprint = this.keys.has('sprint') || this.touchSprint;
         return m;
     }
@@ -127,7 +128,7 @@ export class Input {
     }
 
     _bind() {
-        bindGameKeyboard({
+        this.controls = bindGameKeyboard({
             moves: MOVE, actions: ACTIONS, held: this.keys,
             enabled: () => this.enabled,
             onAction: action => this.emit(action),

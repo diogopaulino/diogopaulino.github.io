@@ -24,7 +24,7 @@ export const EX_COST = 100;       // 1 Bar
 export const HYPER_COST = 200;    // 2 Bars
 export const PUSHBLOCK_COST = 40; // Advancing Guard
 export const MAX_METER = 300;     // 3 Hyper Bars
-export const THROW_RANGE = 104;
+export const THROW_RANGE = 184;
 export const GRAVITY = 0.76;
 export const JUGGLE_GRAVITY = 0.58;
 export const BACK_WALK = 0.72;
@@ -41,8 +41,8 @@ export const METER_GAIN = Object.freeze({
 });
 
 export const SPRITE_SIZE = 415;
-export const BODY_WIDTH = 44;
-export const PUSH_DISTANCE = 94;
+export const BODY_WIDTH = 66;
+export const PUSH_DISTANCE = 168;
 
 // Callouts inspired by Marvel vs. Capcom & Mortal Kombat
 export const COMBO_TIERS = [
@@ -182,7 +182,7 @@ export const MOVES = {
   light: {
     startup: 4, active: 3, recovery: 8,
     damage: 4, hitstun: 15, blockstun: 10,
-    reach: 98, top: 250, bottom: 110,
+    reach: 144, top: 250, bottom: 110,
     push: 12, hitstop: 5, meter: 12,
     sprite: 5, level: 'mid', advance: 1.8,
     cancel: ['medium', 'heavy', 'sweep', 'launcher', 'special', 'hyper']
@@ -190,7 +190,7 @@ export const MOVES = {
   medium: {
     startup: 6, active: 4, recovery: 12,
     damage: 7, hitstun: 19, blockstun: 13,
-    reach: 138, top: 268, bottom: 80,
+    reach: 178, top: 268, bottom: 80,
     push: 18, hitstop: 7, meter: 18,
     sprite: 6, level: 'mid', advance: 3.4,
     cancel: ['heavy', 'sweep', 'launcher', 'special', 'hyper']
@@ -198,7 +198,7 @@ export const MOVES = {
   heavy: {
     startup: 9, active: 5, recovery: 17,
     damage: 11, hitstun: 23, blockstun: 16,
-    reach: 158, top: 278, bottom: 72,
+    reach: 194, top: 278, bottom: 72,
     push: 30, hitstop: 10, meter: 24,
     sprite: 6, level: 'mid', advance: 4.5,
     wallBounce: true,
@@ -207,7 +207,7 @@ export const MOVES = {
   crouchlight: {
     startup: 4, active: 3, recovery: 8,
     damage: 4, hitstun: 14, blockstun: 9,
-    reach: 96, top: 145, bottom: 15,
+    reach: 136, top: 145, bottom: 15,
     push: 11, hitstop: 5, meter: 11,
     sprite: 5, level: 'low', advance: 1.2,
     cancel: ['medium', 'sweep', 'launcher', 'special', 'hyper']
@@ -215,7 +215,7 @@ export const MOVES = {
   sweep: {
     startup: 9, active: 4, recovery: 21,
     damage: 9, hitstun: 16, blockstun: 14,
-    reach: 162, top: 92, bottom: 4,
+    reach: 198, top: 92, bottom: 4,
     push: 26, hitstop: 9, meter: 20,
     sprite: 7, level: 'low', knockdown: 42, otg: true,
     cancel: ['special', 'hyper']
@@ -223,7 +223,7 @@ export const MOVES = {
   launcher: {
     startup: 6, active: 6, recovery: 22,
     damage: 11, hitstun: 36, blockstun: 15,
-    reach: 116, top: 345, bottom: 26,
+    reach: 166, top: 345, bottom: 26,
     push: 10, hitstop: 12, meter: 26,
     sprite: 8, level: 'mid',
     launch: 16.2, advance: 3.5, invuln: 6,
@@ -233,7 +233,7 @@ export const MOVES = {
   airlight: {
     startup: 4, active: 6, recovery: 7,
     damage: 5, hitstun: 18, blockstun: 11,
-    reach: 106, top: 220, bottom: 45,
+    reach: 146, top: 220, bottom: 45,
     push: 10, hitstop: 5, meter: 13,
     sprite: 5, level: 'overhead', airJuggle: 6.8,
     cancel: ['airmedium', 'airheavy', 'special', 'hyper']
@@ -241,7 +241,7 @@ export const MOVES = {
   airmedium: {
     startup: 5, active: 7, recovery: 9,
     damage: 7, hitstun: 20, blockstun: 12,
-    reach: 126, top: 225, bottom: 30,
+    reach: 168, top: 225, bottom: 30,
     push: 12, hitstop: 7, meter: 17,
     sprite: 6, level: 'overhead', airJuggle: 7.4,
     cancel: ['airheavy', 'special', 'hyper']
@@ -249,7 +249,7 @@ export const MOVES = {
   airheavy: {
     startup: 7, active: 8, recovery: 12,
     damage: 11, hitstun: 26, blockstun: 14,
-    reach: 142, top: 235, bottom: 20,
+    reach: 184, top: 235, bottom: 20,
     push: 26, hitstop: 11, meter: 24,
     sprite: 6, level: 'overhead',
     airSlam: 15, knockdown: 48,
@@ -258,7 +258,7 @@ export const MOVES = {
   throw: {
     startup: 3, active: 4, recovery: 20,
     damage: 14, hitstun: 0, blockstun: 0,
-    reach: 84, top: 260, bottom: 35,
+    reach: THROW_RANGE - BODY_WIDTH + 1, top: 260, bottom: 35,
     push: 0, hitstop: 14, meter: 24,
     sprite: 5, level: 'throw',
     knockdown: 48, unblockable: true, wallBounce: true
@@ -268,15 +268,15 @@ export const MOVES = {
 // Character adjustments preserve the command list with distinct reach and risk.
 export const NORMAL_VARIANTS = {
   axl: {
-    light: { startup: 3, reach: 86, advance: 2.5 },
-    medium: { startup: 5, reach: 126, advance: 4.1 },
-    heavy: { startup: 8, reach: 147, advance: 5.1 }
+    light: { startup: 3, reach: 132, advance: 2.5 },
+    medium: { startup: 5, reach: 168, advance: 4.1 },
+    heavy: { startup: 8, reach: 185, advance: 5.1 }
   },
   lennon: {
-    light: { reach: 108 },
-    medium: { startup: 7, reach: 151, advance: 2.4 },
-    heavy: { startup: 10, reach: 175, advance: 3.7 },
-    sweep: { reach: 172, startup: 10 }
+    light: { reach: 156 },
+    medium: { startup: 7, reach: 192, advance: 2.4 },
+    heavy: { startup: 10, reach: 210, advance: 3.7 },
+    sweep: { reach: 212, startup: 10 }
   }
 };
 

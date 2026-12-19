@@ -26,8 +26,8 @@ import { World } from './world.js?v=60';
 import { Player } from './player.js?v=60';
 import { createCastle } from './castle.js?v=60';
 import { BossBarge } from './boss.js?v=60';
-import { Hud } from './hud.js?v=60';
-import { Input } from './input.js?v=60';
+import { Hud } from './hud.js?v=61';
+import { Input } from './input.js?v=61';
 import { GameAudio } from './audio.js?v=60';
 import { centerX, halfWidth } from './river.js?v=60';
 import { clamp, damp, detectTouch, formatTime, randRange } from './utils.js?v=60';
@@ -303,6 +303,9 @@ class Game {
             else if (this.state === 'paused') this.resume();
         });
 
+        LabControls.pad({ pause: 9, confirm: 3, camera: 10 }, (action, down) => {
+            if (down) this.input.emit(action);
+        });
         this.input.bindTouch({
             steerZone: hud.el.steerZone,
             buttons: Array.from(document.querySelectorAll('.touch-controls .pad'))
@@ -389,7 +392,7 @@ class Game {
         this.hud.setScore(0);
         this.hud.setCombo(1);
         this.hud.setTime(0);
-        this.hud.message('Rumo ao castelo — aponte o navio e dispare!', 'gold', 2200);
+        this.hud.clearMessage();
 
         this.updateCamera(1, true);
     }
@@ -406,6 +409,7 @@ class Game {
         if (this.state !== 'paused') return;
         this.state = 'playing';
         this.hud.setState('playing');
+        this.input.reset();
         this.hud.hidePause();
     }
 
@@ -670,8 +674,9 @@ class Game {
 
         // Escudeiro: o canhão dispara sozinho quando há alvo travado (só falta desviar).
         const autoFire = this.difficulty?.autoFire && this.player.canThrow() && this.player.getAimLock(this.entities, ctx.bossLock);
-        if (this.input.consumeFire() || autoFire || (this.player.hasFury && this.input.firing)) {
+        if (this.input.wantsShot(dt) || autoFire || (this.player.hasFury && this.input.firing)) {
             if (this.player.fireCannons(this.entities, ctx)) {
+                this.input.fireBuffer = 0;
                 this.audio.sfx('cannon', this.player.hasFury ? 1.15 : 1);
                 const lock = this.player._lastLock;
                 if (lock?.kind === 'towers') this.hud.message('Canhão na torre!', 'gold', 900);
@@ -742,7 +747,7 @@ class Game {
             this.hud.message(LANDMARKS[this.landmarkIndex].text, 'gold', 2400);
             this.landmarkIndex++;
         }
-        if (this.elapsed > 8) this.hud.setHint(false);
+        if (this.elapsed > 5 && this.elapsed - dt <= 5) this.hud.setHint(false);
 
         if (!this.player.alive) {
             this.gameOver();

@@ -111,7 +111,9 @@
     function midiToFreq(m) { return 440 * Math.pow(2, (m - 69) / 12); }
     function getPreset() { return PRESETS[state.presetIndex]; }
     function isDark() { return document.documentElement.getAttribute('data-theme') !== 'light'; }
-    function beatDuration() { return 60 / getPreset().bpm; }
+    let tapBpm = 0;
+    const taps = [];
+    function beatDuration() { return 60 / (tapBpm || getPreset().bpm); }
 
     function hexToRgb(hex) {
         const n = parseInt(hex.slice(1), 16);
@@ -515,13 +517,15 @@
 
         // Reancora preservando a posição no compasso (troca de BPM ou de
         // relógio não "pula" nem dispara rajadas atrasadas).
-        function reanchor() {
+        function reanchor(preservedBeat) {
             const wanted = AudioEngine.running() ? 'audio' : 'perf';
-            const beat = anchorTime ? currentBeat() : 0;
+            const beat = preservedBeat ?? (anchorTime ? currentBeat() : 0);
             source = wanted;
             anchorTime = now();
             anchorBeat = beat;
-            nextBeat = Math.ceil(beat - 1e-6);
+            // Um beat já enviado ao contexto de áudio não pode disparar duas vezes.
+            const upcoming = Math.ceil(beat - 1e-6);
+            nextBeat = preservedBeat == null ? upcoming : Math.max(upcoming, nextBeat);
             echoes = [];
         }
 
@@ -766,6 +770,25 @@
             g.fillStyle = gr;
             g.fillRect(n.x - n.r, n.y - n.r, n.r * 2, n.r * 2);
         }
+        // Filamentos da nebulosa na mesma camada de meia resolução.
+        // A semente fixa evita saltos na distribuição ao redimensionar.
+        let seed = 1589;
+        function random() {
+            seed = Math.imul(seed, 16807) >>> 0;
+            return seed / 4294967296;
+        }
+        const count = Math.min(2400, Math.round(width * height / 330));
+        for (let i = 0; i < count; i++) {
+            const t = random();
+            const offset = (random() + random() + random() - 1.5);
+            const x = width * t;
+            const y = height * (0.14 + 0.67 * t + 0.075 * Math.sin(t * 12) + 0.16 * offset);
+            const size = 1 + 2.5 * random();
+            g.globalAlpha = (1 - Math.abs(offset) * 0.62) * (dark ? 0.18 : 0.095);
+            g.fillStyle = stops[i % 3];
+            g.fillRect(x, y, size, size);
+        }
+        g.globalAlpha = 1;
         bgDirty = false;
     }
 
@@ -787,7 +810,8 @@
         const k = dark ? 0.7 : 0.35;
         for (let i = 0; i < stars.length; i++) {
             const s = stars[i];
-            const tw = reduceMotion ? 0.75 : 0.45 + 0.55 * Math.sin(t * s.s + s.p);
+            // Valores negativos de globalAlpha são ignorados pelo Canvas.
+            const tw = reduceMotion ? 0.75 : 0.56 + 0.44 * Math.sin(t * s.s + s.p);
             ctx.globalAlpha = s.a * tw * k;
             ctx.fillRect(s.x - s.r * 0.5, s.y - s.r * 0.5, s.r, s.r);
         }
@@ -922,7 +946,7 @@
         const count = orbs.length;
         const label = count === 1 ? '1 orbe' : count + ' orbes';
         if (hudPreset) hudPreset.textContent = p.name;
-        if (hudMeta) hudMeta.textContent = p.bpm + ' BPM · ' + label;
+        if (hudMeta) hudMeta.textContent = (tapBpm || p.bpm) + ' BPM · ' + label;
         if (presetNameEl) presetNameEl.textContent = p.name;
     }
 
@@ -1069,6 +1093,7 @@
                 v: 3,
                 presetIndex: state.presetIndex,
                 muted: AudioEngine.isMuted(),
+                volume: state.volume,
                 orbs: orbs.map(function (o) { return { rx: o.rx, ry: o.ry }; })
             }));
         } catch (err) { /* private mode */ }
@@ -1081,6 +1106,7 @@
             if (typeof data.presetIndex === 'number') {
                 state.presetIndex = clamp(data.presetIndex, 0, PRESETS.length - 1) | 0;
             }
+            if (Number.isFinite(data.volume)) state.volume = clamp(data.volume, 0, 1);
             if (data.muted) setMuted(true);
             data.orbs.slice(0, MAX_ORBS).forEach(function (o) {
                 if (typeof o.rx === 'number' && typeof o.ry === 'number') {
@@ -1108,12 +1134,15 @@
 
     function applyPreset(index) {
         AudioEngine.resume();
+        const beat = Clock.currentBeat();
+        taps.length = 0;
+        tapBpm = 0;
         state.presetIndex = ((index % PRESETS.length) + PRESETS.length) % PRESETS.length;
         applyThemeVars();
         retuneAll();
         AudioEngine.setReverb(getPreset().reverbMix);
         AudioEngine.refreshDrone();
-        Clock.reanchor(); // novo BPM continua do beat atual
+        Clock.reanchor(beat); // novo BPM continua do beat atual
         updateHud();
         scheduleSave();
     }
@@ -1171,7 +1200,10 @@
         audioChip.dataset.state = st;
         clearTimeout(chipTimer);
         if (st === 'running') {
-            if (AudioEngine.isMuted()) {
+            if (!state.volume) {
+                audioChip.hidden = false;
+                text.textContent = 'Volume em zero. Toque aqui para restaurar.';
+            } else if (AudioEngine.isMuted()) {
                 audioChip.hidden = false;
                 text.textContent = 'Mudo ligado — toque no alto-falante (M) para ouvir.';
             } else {
@@ -1201,13 +1233,40 @@
     if (audioChip) {
         audioChip.addEventListener('click', function () {
             AudioEngine.resume();
-            if (AudioEngine.isMuted()) setMuted(false);
+            if (!state.volume) {
+                state.volume = .82;
+                readVolume();
+            }
+            setMuted(false);
+            scheduleSave();
         });
     }
 
     // ---------------------------------------------------------------------
     // Botões e teclado
     // ---------------------------------------------------------------------
+
+    function tapTempo() {
+        const t = performance.now();
+        if (t - taps.at(-1) > 1500) taps.length = 0;
+        if (t - taps.at(-1) < 240) return;
+        taps.push(t);
+        if (taps.length > 6) taps.shift();
+        if (taps.length === 1) {
+            hudMeta.textContent = 'Toque de novo';
+            setTimeout(updateHud, 1500);
+            return;
+        }
+        // A mediana dos intervalos evita que uma batida imprecisa arraste o pulso.
+        const gaps = taps.slice(1).map((v, i) => v - taps[i]).sort((a, b) => a - b);
+        const mid = Math.floor(gaps.length / 2);
+        const ms = (gaps[mid] + gaps[gaps.length - 1 - mid]) / 2;
+        const beat = Clock.currentBeat();
+        tapBpm = Math.round(60000 / ms);
+        Clock.reanchor(beat);
+        updateHud();
+    }
+    hudMeta.addEventListener('click', tapTempo);
 
     const cycleBtn = document.getElementById('cyclePreset');
     if (cycleBtn) {
@@ -1273,7 +1332,10 @@
         if (e.metaKey || e.ctrlKey || e.altKey) return;
         const tag = (e.target && e.target.tagName) || '';
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-        if (e.code === 'Space') {
+        if (e.repeat) return;
+        if (e.code === 'KeyT') {
+            tapTempo();
+        } else if (e.code === 'Space') {
             if (tag === 'BUTTON') return; // o botão focado já trata o Espaço
             e.preventDefault();
             AudioEngine.resume();
@@ -1341,6 +1403,20 @@
     else window.addEventListener('resize', resize);
 
     if (!loadState()) seedDefault();
+    const volumeControl = document.getElementById('mixVolume');
+    function readVolume() {
+        volumeControl.value = Math.round(100 * state.volume);
+        volumeControl.setAttribute('aria-valuetext', volumeControl.value + '%');
+        volumeControl.title = 'Volume ' + volumeControl.value + '%';
+    }
+    readVolume();
+    volumeControl.addEventListener('input', () => {
+        state.volume = Number(volumeControl.value) / 100;
+        readVolume();
+        AudioEngine.resume();
+        setMuted(false);
+        scheduleSave();
+    });
     applyThemeVars();
     retuneAll();
     updateHud();

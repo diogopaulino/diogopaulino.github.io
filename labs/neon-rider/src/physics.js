@@ -183,6 +183,7 @@ export class BikePhysics {
         this.gripUse = 0;       // 0..1 do círculo de atrito
         this.limiter = false;
         this.scrape = 0;        // > 0 enquanto raspa no meio-fio
+        this.pitchRate = 0;
         this.pitch = 0;         // rad, mergulho (+) / agachamento (−) da suspensão, visual
         this.distance = 0;
         if (v0 > 0) this.gear = this.bestGear(v0);
@@ -340,7 +341,10 @@ export class BikePhysics {
         // ---------- carga e suspensão (visual) ----------
         // pitch ≈ transferência de carga: ΔN/m·g = h·a/L ; 1 g de freio ≈ 3,5° de mergulho do garfo
         const transfer = (b.cogHeight * -a) / (b.wheelbase * G);
-        this.pitch += (transfer * 0.14 - this.pitch) * Math.min(1, h * 10);
+        // Garfo com mola e retorno amortecido. ω=15 rad/s, ζ=0,72.
+        // Integra no passo curto dos pneus e não no tempo entre desenhos.
+        this.pitchRate += (225 * (transfer * 0.14 - this.pitch) - 21.6 * this.pitchRate) * h;
+        this.pitch += this.pitchRate * h;
         this.gripUse = Math.min(1, Math.sqrt(a * a + this.aLat * this.aLat) / muG);
     }
 

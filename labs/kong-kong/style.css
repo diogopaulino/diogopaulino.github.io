@@ -76,10 +76,6 @@ body.kong-lab {
     backdrop-filter: blur(12px);
 }
 
-.kong-lab .theme-toggle-thumb {
-    background: var(--leaf);
-}
-
 .stage-wrap {
     width: min(100%, 1080px);
     margin: 0 auto;
@@ -631,7 +627,7 @@ body.kong-lab {
     }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (pointer: coarse) and (orientation: portrait) and (max-width: 1100px) {
     body.kong-lab {
         padding: max(0.55rem, var(--safe-top))
             max(0.55rem, var(--safe-right))

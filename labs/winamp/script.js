@@ -650,12 +650,35 @@ function stop() {
     updateMediaSession();
 }
 
+// Embaralha uma vez por ciclo. Voltar refaz o percurso da fila já ouvida.
+let shuffleOrder = [];
+let shufflePos = 0;
+
+function resetShuffle() {
+    shuffleOrder = [];
+    shufflePos = 0;
+}
+
+function shuffleCycle(allowCurrent) {
+    const order = state.tracks.map((_, i) => i).filter(i => i !== state.index);
+    for (let i = order.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [order[i], order[j]] = [order[j], order[i]];
+    }
+    // Na virada de ciclo a última faixa também entra, mas nunca na primeira posição.
+    if (allowCurrent) order.splice(1 + Math.floor(Math.random() * order.length), 0, state.index);
+    else order.unshift(state.index);
+    shuffleOrder = order;
+    shufflePos = 0;
+}
+
 function pickNextIndex(step) {
     if (!state.tracks.length) return 0;
     if (state.shuffle && state.tracks.length > 1) {
-        let next = state.index;
-        while (next === state.index) next = Math.floor(Math.random() * state.tracks.length);
-        return next;
+        if (!shuffleOrder.length) shuffleCycle(false);
+        if (step < 0) shufflePos = Math.max(0, shufflePos - 1);
+        else if (++shufflePos === shuffleOrder.length) shuffleCycle(true);
+        return shuffleOrder[shufflePos];
     }
     return (state.index + step + state.tracks.length) % state.tracks.length;
 }
@@ -677,9 +700,12 @@ function skip(step) {
 }
 
 function handleTrackEnd() {
-    const isLast = state.index === state.tracks.length - 1;
+    const isLast = state.shuffle
+        ? state.tracks.length < 2 || shufflePos === shuffleOrder.length - 1
+        : state.index === state.tracks.length - 1;
     state.position = 0;
-    if (!state.repeat && isLast && !state.shuffle) {
+    if (!state.repeat && isLast) {
+        resetShuffle();
         state.playing = false;
         stop();
         showTip("Fim da playlist.");
@@ -692,6 +718,7 @@ function handleTrackEnd() {
 
 function playIndex(index) {
     if (index < 0 || index >= state.tracks.length) return;
+    resetShuffle();
     state.index = index;
     state.selected = index;
     state.position = 0;
@@ -832,11 +859,17 @@ function drawVisualizer(now) {
             const h = barLevel[i] * height;
             if (h > 0.5) canvasCtx.fillRect(x, height - h, barWidth, h);
         }
+        // Uma passada horizontal por nível separa os LEDs de todas as bandas.
+        const pitch = Math.max(3, Math.round(height / 14));
+        canvasCtx.fillStyle = bg;
+        for (let y = height - pitch; y > 0; y -= pitch) {
+            canvasCtx.fillRect(0, y, width, Math.max(1, Math.round(pitch / 4)));
+        }
         canvasCtx.fillStyle = "#d8d8d8";
         for (let i = 0; i < VIS_BARS; i++) {
             if (peakLevel[i] <= 0.01) continue;
             const x = i * (barWidth + gap);
-            canvasCtx.fillRect(x, height - peakLevel[i] * height - capH, barWidth, capH);
+            canvasCtx.fillRect(x, Math.max(0, height - peakLevel[i] * height - capH), barWidth, capH);
         }
         // Parado: deixa as barras caírem e então desliga o laço.
         if (!live) {
@@ -1048,6 +1081,7 @@ function loadFiles(fileList) {
 function restoreDemoPlaylist(announce = true) {
     cancelPendingPlayback();
     stopSource();
+    resetShuffle();
     state.tracks = SONGS.map(makeSongTrack);
     bufferOrder.length = 0;
     state.index = 0;
@@ -1065,6 +1099,7 @@ function restoreDemoPlaylist(announce = true) {
 function removeSelected() {
     if (!state.tracks.length) return;
     const removingCurrent = state.selected === state.index;
+    resetShuffle();
     state.tracks.splice(state.selected, 1);
     bufferOrder.length = 0;
 
@@ -1322,6 +1357,7 @@ function bindTransport() {
     });
 
     ui.shuffle.addEventListener("click", () => {
+        resetShuffle();
         state.shuffle = !state.shuffle;
         ui.shuffle.classList.toggle("is-on", state.shuffle);
         ui.shuffle.setAttribute("aria-pressed", String(state.shuffle));
@@ -1543,6 +1579,8 @@ function bindHotkeys() {
         if (target instanceof HTMLElement && target.matches("input, select, textarea, [contenteditable]")) return;
         if (document.querySelector("dialog[open]")) return;
 
+        // Uma tecla mantida só repete ajustes contínuos de posição e volume.
+        if (event.repeat && !event.key.startsWith("Arrow")) return;
         switch (event.key.toLowerCase()) {
             case "z":
                 skip(-1);

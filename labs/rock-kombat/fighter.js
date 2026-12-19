@@ -13,10 +13,10 @@ import {
   PARRY_WINDOW, PARRY_COOLDOWN,
   MOVES, NORMAL_VARIANTS, METER_GAIN, FRAME, BODY_WIDTH, THROW_RANGE,
   GRAVITY, JUGGLE_GRAVITY, BACK_WALK, LAND_LAG, INPUT_BUFFER
-} from './constants.js?v=23';
+} from './constants.js?v=25';
 import { approach, clamp } from './utils.js';
-import audio from './audio.js';
-import { spawnProjectile, triggerPushblock } from './combat.js';
+import audio from './audio.js?v=25';
+import { spawnProjectile, triggerPushblock } from './combat.js?v=25';
 
 export function moveFor(fighter, name) {
   if (name !== 'special' && name !== 'hyper') {
@@ -196,6 +196,7 @@ export class Fighter {
     this.walkCycle = 0;
     this.wallBounceReady = false;
     this.facing = this.isCpu ? -1 : 1;
+    this.encore = true;
     this.health = 100;
     this.whiteHealth = 100;
     this.meter = carriedMeter;
@@ -338,6 +339,7 @@ export class Fighter {
       this.match.shake = 12;
       this.match.superFlash = 26;
       this.match.hyperColor = this.data.color;
+      this.match.events.push({ type: 'solo', fighter: this });
       this.match.events.push({
         type: 'announce',
         text: next.title || 'HYPER COMBO!',
@@ -357,6 +359,19 @@ export class Fighter {
       input.consume('jump');
       this.move = null;
       this.startJump(true);
+      return true;
+    }
+
+    // Bis: depois do segundo acerto, interrompe a recuperação com um
+    // avanço. Só vale no chão, uma vez por round, sem cancelar a guarda.
+    if (this.encore && grounded && move && this.moveConnected && this.combo >= 2
+      && !move.superMove && !move.exMove && this.opponent()?.state === 'hitstun'
+      && !down && !this.awayHeld(this.opponent()) && input.fresh('dash', INPUT_BUFFER)) {
+      this.encore = false;
+      this.move = null;
+      this.tryDash(this.opponent());
+      this.match.events.push({ type: 'callout', fighter: this, text: 'BIS!' });
+      audio.sfx('encore');
       return true;
     }
 

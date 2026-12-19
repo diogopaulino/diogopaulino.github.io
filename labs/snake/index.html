@@ -12,22 +12,27 @@
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
     <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/labs/marks/snake.svg">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
-    <meta property="og:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
-    <meta property="og:image:alt" content="Diogo Paulino">
+    <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/snake.jpg">
+    <meta property="og:image:alt" content="Console portátil com o jogo da serpente no visor verde">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="800">
+    <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Retro Snake — cobrinha 8-bit no navegador | Diogo Paulino">
     <meta name="twitter:description" content="Snake retrô em um console portátil 8-bit: colete frutas, ganhe velocidade e bata o seu recorde.">
-    <meta name="twitter:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
+    <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/snake.jpg">
+    <meta name="twitter:image:alt" content="Console portátil com o jogo da serpente no visor verde">
     <meta property="og:type" content="website">
     <meta property="og:title" content="Retro Snake — cobrinha 8-bit no navegador | Diogo Paulino">
     <meta property="og:description"
         content="Snake retrô em um console portátil 8-bit: colete frutas, ganhe velocidade e bata o seu recorde.">
     <meta property="og:url" content="https://diogopaulino.com.br/labs/snake/">
     <link rel="stylesheet" href="/assets/css/tokens.css">
-    <link rel="stylesheet" href="/labs/shared.css?v=17">
-    <link rel="stylesheet" href="style.css?v=4">
+    <link rel="stylesheet" href="/labs/shared.css?v=18">
+    <link rel="stylesheet" href="style.css?v=5">
     <link rel="stylesheet" href="/assets/fonts/press-start-2p/font.css">
     <script type="application/ld+json">
     {
@@ -47,7 +52,7 @@
             "name": "Diogo Paulino",
             "url": "https://diogopaulino.com.br/"
           },
-          "image": "https://diogopaulino.com.br/assets/img/diogo.jpeg"
+          "image": "https://diogopaulino.com.br/labs/previews/full/snake.jpg"
         },
         {
           "@type": "BreadcrumbList",
@@ -75,18 +80,16 @@
       ]
     }
     </script>
-    <link rel="stylesheet" href="../shared/handheld.css">
+    <link rel="stylesheet" href="../shared/handheld.css?v=2">
 </head>
 
 <body>
     <div class="container">
         <header data-lab-header data-fullscreen data-title="Retro Snake">
-            <template data-slot="logo">
-                🐍 Retro Snake
-            </template>
+            <template data-slot="logo"><div class="app-logo"><img class="lab-mark" src="/labs/marks/snake.svg" width="24" height="24" alt=""> Retro Snake</div></template>
             <template data-slot="actions">
                 <button type="button" id="btnMute" class="lab-icon-btn" aria-pressed="false"
-                    aria-label="Desativar som">🔊</button>
+                    aria-label="Desativar som"><svg width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="waves" d="M16 9q3 3 0 6m3-9q6 6 0 12"/><path class="silent" d="M16 10l5 5m0-5-5 5"/></svg></button>
             </template>
         </header>
 
@@ -116,6 +119,7 @@
                             </div>
                             <div class="ui-overlay hidden" id="pauseScreen">
                                 <h2>PAUSA</h2>
+                                <p class="steady lcd-hint" id="pauseScore"></p>
                                 <button type="button" class="lcd-btn lcd-btn-go" data-action="resume">▶ CONTINUAR</button>
                             </div>
                             <div class="ui-overlay hidden" id="gameOverScreen">
@@ -129,7 +133,7 @@
                         </div>
                     </div>
                     <div class="power-led"></div>
-                    <div class="brand-text">NINTENDO-ISH</div>
+                    <div class="brand-text">COIL &nbsp; 01</div>
                 </div>
 
                 <div class="controls-area">
@@ -190,7 +194,8 @@
     </div>
 
     <script src="/labs/shared.js?v=17" defer></script>
-    <script src="script.js?v=10" defer></script>
+    <script src="/labs/shared/controls.js?v=1" defer></script>
+    <script src="script.js?v=12" defer></script>
 </body>
 
 </html>

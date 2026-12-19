@@ -3,28 +3,34 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>Rock Kombat — luta 2D com lendas do rock | Diogo Paulino</title>
-  <meta name="description" content="Lute com Kurt Cobain, Axl Rose e John Lennon em três arenas de rock com combos aéreos e golpes especiais.">
+  <title>Rock Kombat — luta arcade para um ou dois jogadores | Diogo Paulino</title>
+  <meta name="description" content="Lute com Kurt Cobain, Axl Rose e John Lennon em Rock Kombat. Jogue a turnê, treine combos aéreos ou dispute um duelo no mesmo teclado.">
   <meta name="theme-color" content="#090a0c">
   <link rel="canonical" href="https://diogopaulino.com.br/labs/rock-kombat/">
   <meta name="author" content="Diogo Paulino">
   <meta name="robots" content="index, follow">
   <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/svg+xml" href="/labs/marks/rock-kombat.svg">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Diogo Paulino · Labs">
-  <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/rock-kombat.webp">
-  <meta property="og:image:alt" content="Rock Kombat, jogo de luta 2D">
+  <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/rock-kombat.jpg">
+  <meta property="og:image:alt" content="Dois lutadores na arena portuária e indicadores de energia">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="800">
+  <meta property="og:image:type" content="image/jpeg">
   <meta property="og:locale" content="pt_BR">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Rock Kombat — luta 2D com lendas do rock | Diogo Paulino">
-  <meta name="twitter:description" content="Lute com Kurt Cobain, Axl Rose e John Lennon em três arenas de rock com combos aéreos e golpes especiais.">
-  <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/rock-kombat.webp">
-  <meta property="og:title" content="Rock Kombat — luta 2D com lendas do rock | Diogo Paulino">
-  <meta property="og:description" content="Lute com Kurt Cobain, Axl Rose e John Lennon em três arenas de rock com combos aéreos e golpes especiais.">
+  <meta name="twitter:title" content="Rock Kombat — luta arcade para um ou dois jogadores | Diogo Paulino">
+  <meta name="twitter:description" content="Lute com Kurt Cobain, Axl Rose e John Lennon em Rock Kombat. Jogue a turnê, treine combos aéreos ou dispute um duelo no mesmo teclado.">
+  <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/rock-kombat.jpg">
+  <meta name="twitter:image:alt" content="Dois lutadores na arena portuária e indicadores de energia">
+  <meta property="og:title" content="Rock Kombat — luta arcade para um ou dois jogadores | Diogo Paulino">
+  <meta property="og:description" content="Lute com Kurt Cobain, Axl Rose e John Lennon em Rock Kombat. Jogue a turnê, treine combos aéreos ou dispute um duelo no mesmo teclado.">
   <meta property="og:url" content="https://diogopaulino.com.br/labs/rock-kombat/">
   <link rel="stylesheet" href="/assets/css/tokens.css">
-  <link rel="stylesheet" href="/labs/shared.css?v=17">
-  <link rel="stylesheet" href="style.css?v=23">
+  <link rel="stylesheet" href="/labs/shared.css?v=18">
+  <link rel="preload" href="assets/legends.webp" as="image">
+  <link rel="stylesheet" href="style.css?v=25">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -33,7 +39,7 @@
         "@type": "WebApplication",
         "name": "Rock Kombat",
         "url": "https://diogopaulino.com.br/labs/rock-kombat/",
-        "description": "Lute com Kurt Cobain, Axl Rose e John Lennon em três arenas de rock com combos aéreos e golpes especiais.",
+        "description": "Lute com Kurt Cobain, Axl Rose e John Lennon em Rock Kombat. Jogue a turnê, treine combos aéreos ou dispute um duelo no mesmo teclado.",
         "applicationCategory": "GameApplication",
         "operatingSystem": "Any",
         "inLanguage": "pt-BR",
@@ -43,7 +49,7 @@
           "name": "Diogo Paulino",
           "url": "https://diogopaulino.com.br/"
         },
-        "image": "https://diogopaulino.com.br/labs/previews/rock-kombat.webp"
+        "image": "https://diogopaulino.com.br/labs/previews/full/rock-kombat.jpg"
       },
       {
         "@type": "BreadcrumbList",
@@ -86,24 +92,15 @@
   <main id="app">
     <section class="screen hero is-active" id="hero-screen" aria-labelledby="hero-title">
       <div class="hero-inner">
-        <div class="hero-copy">
-          <h1 id="hero-title">ROCK<br><em>KOMBAT</em></h1>
-          <p>Três lendas do rock disputam o palco. Vença dois rounds para levar o show.</p>
-          <div class="hero-actions">
-            <button class="cta" id="quick-fight-button" type="button">Jogar agora <span aria-hidden="true">▶</span></button>
-            <button class="secondary-cta" id="enter-button" type="button">Escolher lutador</button>
-          </div>
-          <!-- Como jogar: frases curtas para crianças. Teclado ou toque aparece conforme o tipo de ponteiro. -->
-          <ol class="how-to" aria-label="Como jogar">
-            <li><b>1</b><span>Chegue perto do rival.</span></li>
-            <li><b>2</b><span class="for-keys">Bata com <kbd>J</kbd> <kbd>K</kbd> <kbd>I</kbd> e ande com <kbd>A</kbd> <kbd>D</kbd>.</span><span class="for-touch">Bata com <i>Soco</i>, <i>Chute</i> e <i>Forte</i>. Ande com as setas.</span></li>
-            <li><b>3</b><span>Esvazie a barra dele duas vezes e vença!</span></li>
-          </ol>
+        <h1 id="hero-title"><img src="assets/wordmark.svg" width="620" height="310" alt="Rock Kombat"></h1>
+        <div class="hero-actions">
+          <button class="cta" id="quick-fight-button" type="button">Luta rápida <span aria-hidden="true">▶</span></button>
+          <button class="secondary-cta" id="enter-button" type="button">Escolher lutador <span aria-hidden="true">↗</span></button>
         </div>
-        <div class="hero-lineup">
-          <figure class="hero-fighter kurt"><i></i><figcaption>Kurt Cobain</figcaption></figure>
-          <figure class="hero-fighter axl"><i></i><figcaption>Axl Rose</figcaption></figure>
-          <figure class="hero-fighter lennon"><i></i><figcaption>John Lennon</figcaption></figure>
+        <div class="modes" aria-label="Modos de jogo" role="group">
+          <button data-mode="tour" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v7a5 5 0 0 1-10 0ZM7 5H2q0 7 5 7M17 5h5q0 7-5 7M12 15v6m-5 0h10"/></svg>Turnê</button>
+          <button data-mode="training" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 0v6m0 12v6M0 12h6m12 0h6"/></svg>Treino</button>
+          <button data-mode="local" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="8" r="3"/><circle cx="17" cy="8" r="3"/><path d="M1 20a6 6 0 0 1 12 0m0-5a6 6 0 0 1 10 5"/></svg>2 no teclado</button>
         </div>
       </div>
     </section>
@@ -113,6 +110,7 @@
         <div class="select-topbar">
           <button class="text-button" id="select-back" type="button">← Início</button>
           <h2 id="select-title">Escolha seu <em>lutador</em></h2>
+          <strong class="mode-label" id="mode-label"></strong>
         </div>
 
         <div class="pick-area">
@@ -149,6 +147,7 @@
           </div>
 
           <div class="config-card">
+            <p id="mode-hint" hidden></p>
             <div>
               <h3>Arena</h3>
               <div class="stage-selector" id="stage-options" role="group" aria-label="Arena">
@@ -157,7 +156,7 @@
                 <button class="stage-btn" data-stage="cellar" type="button" aria-pressed="false"><b>Abbey Cellar</b></button>
               </div>
             </div>
-            <div>
+            <div id="level-picker">
               <h3>Dificuldade</h3>
               <div class="difficulty" id="difficulty-options" role="group" aria-label="Dificuldade">
                 <button data-difficulty="easy" type="button">Fácil</button>
@@ -196,7 +195,7 @@
       <div class="arena-shell">
         <div class="hud">
           <div class="hud-side p1">
-            <div class="hud-name"><strong id="p1-name"></strong><span>Você</span></div>
+            <div class="hud-name"><strong id="p1-name"></strong><span>Você</span><b id="p1-encore" title="Dash após dois acertos">BIS</b></div>
             <div class="life"><b id="p1-chip"></b><i id="p1-life"></i></div>
             <div class="meter">
               <div class="meter-track"><i id="p1-meter"></i></div>
@@ -209,7 +208,7 @@
             <div class="round-wins" aria-label="Rounds vencidos"><i id="p1-win-1"></i><i id="p1-win-2"></i><i id="p2-win-1"></i><i id="p2-win-2"></i></div>
           </div>
           <div class="hud-side p2">
-            <div class="hud-name"><strong id="p2-name"></strong><span>Rival</span></div>
+            <div class="hud-name"><strong id="p2-name"></strong><span>Rival</span><b id="p2-encore" title="Dash após dois acertos">BIS</b></div>
             <div class="life"><b id="p2-chip"></b><i id="p2-life"></i></div>
             <div class="meter">
               <div class="meter-track"><i id="p2-meter"></i></div>
@@ -219,6 +218,7 @@
         </div>
 
         <div class="canvas-frame">
+          <div id="solo" aria-hidden="true"></div>
           <canvas id="game" width="1280" height="720" tabindex="-1" aria-label="Rock Kombat, jogo de luta 2D"></canvas>
           <div class="announce" id="announce" aria-live="polite"></div>
           <p class="fight-tip" id="fight-tip" aria-live="polite">
@@ -232,14 +232,17 @@
         </div>
 
         <div class="fight-toolbar">
-          <p class="fight-help" aria-label="Comandos rápidos">
+          <p id="local-help" class="fight-help" hidden>J1 · WASD / F G H / R T / Espaço V　　J2 · Setas / J K L / I O / Enter P</p>
+          <p id="single-help" class="fight-help" aria-label="Comandos rápidos">
             <span><kbd>A</kbd><kbd>D</kbd> Mover</span>
             <span><kbd>W</kbd> Pular</span>
             <span><kbd>J</kbd><kbd>K</kbd><kbd>I</kbd> Soco · Chute · Forte</span>
             <span><kbd>H</kbd> Lançar</span>
+            <span><kbd>Shift</kbd> Dash / Bis</span>
             <span><kbd>Espaço</kbd> Especial</span>
             <span><kbd>P</kbd> Hyper</span>
           </p>
+          <p id="training-stats" hidden></p>
           <button class="pause-button" id="pause-button" type="button" aria-label="Pausar" title="Pausar (Esc)">Ⅱ <span>Pausa</span></button>
         </div>
 
@@ -273,6 +276,7 @@
           <p class="result-score" id="result-score"></p>
           <p id="result-copy"></p>
           <div class="result-actions">
+            <button class="cta big" id="next-button" type="button" hidden>Próximo palco ▶</button>
             <button class="cta big" id="rematch-button" type="button">Jogar de novo <span aria-hidden="true">↻</span></button>
             <button class="secondary-cta" id="change-button" type="button">Trocar lutadores</button>
           </div>
@@ -290,6 +294,11 @@
         <p>Chegue perto do rival e bata. Cada golpe que acerta esvazia um pouco a barra de vida dele. Quem esvaziar a barra do outro ganha o round. Ganhe <b>2 rounds</b> para vencer a luta.</p>
         <p>Para se defender, segure a seta para <b>longe</b> do rival. No celular, use as setas à esquerda e os botões <b>Soco</b>, <b>Chute</b> e <b>Forte</b> à direita.</p>
       </article>
+      <article class="guide-basics">
+        <h3>Duelo local · dois no teclado</h3>
+        <p><b>J1</b> anda com WASD e bate com F G H. Use R para lançar, T para agarrar, Shift esquerdo para dash, Espaço para EX e V para Hyper.</p>
+        <p><b>J2</b> anda com as setas e bate com J K L. Use I para lançar, O para agarrar, Shift direito para dash, Enter para EX e P para Hyper.</p>
+      </article>
       <article>
         <h3>Movimento e defesa</h3>
         <p><kbd>A</kbd><kbd>D</kbd> movem, <kbd>W</kbd> pula e <kbd>S</kbd> agacha. As setas também funcionam. Segure para longe do rival para defender e acrescente baixo para bloquear rasteiras.</p>
@@ -303,6 +312,7 @@
       <article>
         <h3>Dash e salto alto</h3>
         <p>Aperte <kbd>Shift</kbd> para dar dash, inclusive durante um salto alto. No chão, segure para longe do rival para recuar. Dois toques na direção também funcionam.</p>
+        <p><b>Bis</b> · Após acertar dois golpes no chão, use <kbd>Shift</kbd> ou <b>Dash</b> para avançar e continuar o combo. Uma vez por round.</p>
         <p>Toque para baixo e pule logo depois para saltar mais alto. No celular, deslize o dedo pelo direcional para combinar direções.</p>
       </article>
       <article>
@@ -316,11 +326,13 @@
   <dialog class="pause-layer" id="pause-layer" aria-labelledby="pause-title">
     <h2 id="pause-title">Pausa</h2>
     <button class="cta" id="resume-button" type="button">Continuar luta</button>
+    <button class="secondary-cta" id="pause-help" type="button">Comandos</button>
+    <button class="secondary-cta" id="restart-training" type="button" hidden>Reiniciar treino</button>
     <button class="secondary-cta" id="quit-button" type="button">Voltar à seleção</button>
   </dialog>
 
   <footer data-lab-footer data-home-href="/"></footer>
   <script src="/labs/shared.js?v=17" defer></script>
-  <script type="module" src="main.js?v=23"></script>
+  <script type="module" src="main.js?v=26"></script>
 </body>
 </html>
