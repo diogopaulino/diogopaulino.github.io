@@ -631,7 +631,7 @@ body.kong-lab {
     }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (pointer: coarse) and (orientation: portrait) and (max-width: 1100px) {
     body.kong-lab {
         padding: max(0.55rem, var(--safe-top))
             max(0.55rem, var(--safe-right))

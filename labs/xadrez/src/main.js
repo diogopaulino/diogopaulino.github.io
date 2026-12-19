@@ -413,6 +413,9 @@ class Atelier {
         if (!this.camera || !this.engine) return;
         const w = this.engine.getRenderWidth(), h = this.engine.getRenderHeight();
         if (!w || !h) return;
+        // O resize limpa o framebuffer mesmo se o tabuleiro estiver parado.
+        // Reative o laço sob demanda também no menu e nas rotações sem jogada.
+        this.renderDirty = true;
         const aspect = w / h;
         const portrait = aspect < 1;
         this.camera.fovMode = portrait
