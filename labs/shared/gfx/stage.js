@@ -47,7 +47,7 @@ import * as THREE from 'three';
 import { createSky } from './sky.js';
 import { createSunRig } from './rig.js';
 import { createPipeline } from './post.js';
-import { configureAssets, loadHDRI } from './assets.js';
+import { configureAssets, loadHDRI, releaseEnvironments } from './assets.js';
 import { configureTextures } from './textures.js';
 import { updateWind } from './flora.js';
 import { pickTier, detectSoftwareGL, lerp } from './core.js';
@@ -364,7 +364,7 @@ export function createStage({
 
     // ---------- desempenho ----------
     const tierListeners = new Set();
-    const perf = { acc: 0, frames: 0, fps: 60, warm: 2.5, slow: 0 };
+    const perf = { acc: 0, frames: 0, fps: 60, warm: 2.5, slow: 0, fast: 0 };
     function setTier(next, preserveResolution = false) {
         if (next === tier || !STAGE_TIERS[next]) return;
         tier = next;
@@ -404,10 +404,14 @@ export function createStage({
         const maxPR = ratioLimit(state.width, state.height);
         const minPR = Math.min(0.6, maxPR);
         let next = pixelRatio;
+        // Aumentar o tamanho dos alvos HDR a cada meio segundo causava
+        // oscilações. Exige 2 s de folga contínua antes de recuperar detalhe.
+        perf.fast = perf.fps > 57 ? perf.fast + 1 : 0;
         if (pixelRatio > maxPR) next = maxPR;
         else if (perf.fps < 42) next = Math.max(minPR, pixelRatio - 0.1);
-        else if (perf.fps > 57) next = Math.min(maxPR, pixelRatio + 0.05);
+        else if (perf.fast >= 4) next = Math.min(maxPR, pixelRatio + 0.1);
         if (next !== pixelRatio) {
+            perf.fast = 0;
             pixelRatio = next;
             resize();
         }
@@ -464,7 +468,7 @@ export function createStage({
     function loop(now) {
         raf = requestAnimationFrame(loop);
         timer.update(now);
-        if (document.hidden) return;
+        if (document.hidden || contextLost) return;
         // A física limita o passo. O orçamento da GPU precisa do tempo real do quadro.
         const elapsed = timer.getDelta();
         const dt = Math.min(0.05, elapsed);
@@ -479,11 +483,16 @@ export function createStage({
     const onLost = (e) => {
         e.preventDefault();
         contextLost = true;
+        canvas.setAttribute('aria-busy', 'true');
     };
     const onRestored = () => {
         contextLost = false;
+        canvas.removeAttribute('aria-busy');
         state.sizeOk = false;
+        timer.reset();
+        Object.assign(perf, { acc: 0, frames: 0, warm: 2.5, slow: 0 });
         sky.refresh();
+        sky.flush();
         resize();
     };
     canvas.addEventListener('webglcontextlost', onLost);
@@ -570,6 +579,8 @@ export function createStage({
             pipeline.dispose();
             sky.dispose();
             rig.sun.shadow.map?.dispose();
+            tierListeners.clear();
+            releaseEnvironments(renderer);
             renderer.dispose();
         }
     };

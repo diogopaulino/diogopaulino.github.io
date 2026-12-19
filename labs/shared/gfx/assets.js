@@ -64,7 +64,7 @@ const pendingClones = new WeakMap(); // textura base ainda carregando → clones
 export function configureAssets(renderer, loadingManager = null, tier) {
     compactTextures = tier === 'low' || navigator.connection?.saveData === true;
     if (renderer) maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    if (loadingManager) manager = loadingManager;
+    manager = loadingManager || THREE.DefaultLoadingManager;
 }
 
 const url = (path) => `${ASSET_BASE}${path}?v=${VERSION}`;
@@ -79,6 +79,17 @@ function loadTexture(path, srgb) {
             pendingClones.delete(loaded);
             finish();
         }, undefined, () => {
+            // Cada mapa tem um neutro diferente. O normal plano aponta para +Z.
+            // Clones de repetição compartilham a Source, mas precisam de upload.
+            const pixel = document.createElement('canvas');
+            pixel.width = pixel.height = 1;
+            const ctx = pixel.getContext('2d');
+            ctx.fillStyle = path.endsWith('nor.jpg') ? '#8080ff' : path.endsWith('arm.jpg') ? '#ffff00' : '#fff';
+            ctx.fillRect(0, 0, 1, 1);
+            tex.image = pixel;
+            tex.needsUpdate = true;
+            for (const clone of pendingClones.get(tex) || []) clone.needsUpdate = true;
+            pendingClones.delete(tex);
             console.warn(`gfx/assets: textura indisponível (${path})`);
             finish();
         });
@@ -177,17 +188,44 @@ export function loadHDRI(which, renderer) {
         hdriCache.set(name, new Promise((resolve) => {
             new HDRLoader(manager).load(url(`hdri/${name}_1k.hdr`), (texture) => {
                 texture.mapping = THREE.EquirectangularReflectionMapping;
-                const pmrem = new THREE.PMREMGenerator(renderer);
-                const env = pmrem.fromEquirectangular(texture).texture;
-                pmrem.dispose();
-                resolve({ texture, env, name });
+                // PMREM só existe na GPU. Recria no mesmo alvo para preservar
+                // referências da cena e dos materiais sem baixar outro HDR.
+                let target;
+                function bake() {
+                    const pmrem = new THREE.PMREMGenerator(renderer);
+                    try {
+                        target = pmrem.fromEquirectangular(texture, target);
+                    } finally {
+                        pmrem.dispose();
+                    }
+                }
+                if (environments.get(renderer) !== hdriCache) {
+                    texture.dispose();
+                    resolve(null);
+                    return;
+                }
+                bake();
+                renderer.domElement.addEventListener('webglcontextrestored', bake);
+                resolve({ texture, env: target.texture, name, dispose() {
+                    renderer.domElement.removeEventListener('webglcontextrestored', bake);
+                    target.dispose();
+                    texture.dispose();
+                } });
             }, undefined, () => {
+                hdriCache.delete(name);
                 console.warn(`gfx/assets: HDRI indisponível (${name})`);
                 resolve(null);
             });
         }));
     }
     return hdriCache.get(name);
+}
+
+export function releaseEnvironments(renderer) {
+    const cache = environments.get(renderer);
+    if (!cache) return;
+    environments.delete(renderer);
+    for (const entry of cache.values()) entry.then(asset => asset?.dispose());
 }
 
 /**

@@ -4,6 +4,7 @@
  * Tudo aqui é determinístico (seeded) para o mundo nascer igual a cada visita.
  */
 import * as THREE from 'three';
+import { graphicsCapabilities } from './capabilities.js';
 
 export const TAU = Math.PI * 2;
 
@@ -164,7 +165,8 @@ float gfxFbm(vec2 p) {
 /** Detecta GPU por software (SwiftShader etc.) — força a qualidade baixa. */
 export function detectSoftwareGL(renderer) {
     try {
-        const gl = renderer ? renderer.getContext() : document.createElement('canvas').getContext('webgl2');
+        if (!renderer) return graphicsCapabilities().software;
+        const gl = renderer.getContext();
         if (!gl) return true;
         const info = gl.getExtension('WEBGL_debug_renderer_info');
         if (!info) return false;
@@ -177,7 +179,8 @@ export function detectSoftwareGL(renderer) {
 
 export function detectMobile() {
     return /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)
-        || (navigator.maxTouchPoints > 1 && Math.min(screen.width, screen.height) < 900);
+        || (navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches
+            && Math.min(innerWidth, innerHeight) < 900);
 }
 
 export function detectTouch() {
