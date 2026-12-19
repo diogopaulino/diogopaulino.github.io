@@ -58,7 +58,7 @@ window.LabControls = (() => {
 
     // Sem controle, não há importação nem laço extra. O botão Start continua
     // funcionando mesmo nos jogos que suspendem o próprio loop durante a pausa.
-    function pad(mapping, change) {
+    function pad(mapping, change, axes) {
         if (!navigator.getGamepads) return;
         let input, loading = false, frame = 0, afterBlur = false;
         const blocked = new Set();
@@ -76,14 +76,21 @@ window.LabControls = (() => {
             } catch { /* permissão do iframe */ }
             return false;
         };
+        let lastSample = 0;
         function stop() {
             cancelAnimationFrame(frame);
             frame = 0;
             input?.reset();
             afterBlur = !!input;
+            lastSample = 0;
+            axes?.(null, 0);
         }
-        function tick() {
-            input.poll();
+        function tick(now) {
+            const device = input.poll();
+            // O primeiro quadro após recuperar o foco não acumula movimento.
+            const dt = lastSample ? Math.min(.05, (now - lastSample) / 1000) : 0;
+            lastSample = now;
+            axes?.(device, dt);
             afterBlur = false;
             frame = requestAnimationFrame(tick);
         }
@@ -92,7 +99,7 @@ window.LabControls = (() => {
             if (!input) {
                 loading = true;
                 try {
-                    const { createPad } = await import('./gamepad.js');
+                    const { createPad } = await import('./gamepad.js?v=2');
                     input = createPad(mapping, onChange);
                 } catch { return; }
                 finally { loading = false; }

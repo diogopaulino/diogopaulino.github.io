@@ -44,7 +44,8 @@ import * as THREE from 'three';
 import { createStage } from '../../shared/gfx/stage.js';
 import { clamp, damp, smoothstep } from '../../shared/gfx/core.js';
 import { STORAGE_KEY, QUALITY, CAMERA, WORLD, SPECIES, DAY_STOPS, REX, JEEP } from './config.js?v=23';
-import { Input } from './input.js?v=23';
+import { Input } from './input.js?v=24';
+import { bindAdventurePad } from '../../shared/game-keyboard.js?v=2';
 import { ParkAudio } from './audio.js?v=23';
 import { Hud } from './hud.js?v=23';
 import { World } from './world.js?v=23';
@@ -182,6 +183,7 @@ class Game {
         this.scene.add(this.fx.object, this.rainFx.object, this.puddles.object, this.beacon.object);
 
         this.input = new Input(this.canvas);
+        bindAdventurePad(this, { observe: 0, handbrake: 1, lights: 2 });
         this.audio = new ParkAudio();
         stage.onTier((t) => this.world.setTier(t));
         this.world.setTier(stage.tier);
@@ -286,7 +288,7 @@ class Game {
         const bindStick = (el, setter) => {
             let pid = null;
             const go = (e) => {
-                const t = [...e.changedTouches].find((x) => x.identifier === pid) || e.touches[0];
+                const t = [...e.changedTouches].find((x) => x.identifier === pid);
                 if (!t) return;
                 const r = el.getBoundingClientRect();
                 const x = ((t.clientX - r.left) / r.width) * 2 - 1;
@@ -295,18 +297,21 @@ class Game {
                 if (knob && el === stick) knob.style.transform = `translate(${clamp(x, -1, 1) * 22}px, ${clamp(y, -1, 1) * 22}px)`;
             };
             el.addEventListener('touchstart', (e) => {
+                if (pid !== null) return;
                 pid = e.changedTouches[0].identifier;
                 go(e);
                 e.preventDefault();
             }, { passive: false });
             el.addEventListener('touchmove', (e) => { go(e); e.preventDefault(); }, { passive: false });
-            const end = () => {
+            const end = (e) => {
+                if (e && ![...e.changedTouches].some(t => t.identifier === pid)) return;
                 pid = null;
                 setter(0, 0);
                 if (knob && el === stick) knob.style.transform = '';
             };
             el.addEventListener('touchend', end);
             el.addEventListener('touchcancel', end);
+            window.addEventListener('blur', () => end());
         };
         bindStick(stick, (x, y) => {
             this.input.touchMove.x = clamp(x, -1, 1);
@@ -316,14 +321,7 @@ class Game {
             this.input.touchLook.x = clamp(x, -1, 1);
             this.input.touchLook.y = clamp(y, -1, 1);
         });
-        observe?.addEventListener('touchstart', (e) => {
-            this.input.observeHeld = true;
-            this.input.observePressed = true;
-            e.preventDefault();
-        }, { passive: false });
-        const release = () => { this.input.observeHeld = false; };
-        observe?.addEventListener('touchend', release);
-        observe?.addEventListener('touchcancel', release);
+        if (observe) LabControls.hold(observe, down => this.input.controls.set('observe', observe, down));
     }
 
     /** Solta o direcional na tela (ex.: a janela perdeu o foco no meio de um toque). */
@@ -405,6 +403,7 @@ class Game {
         this.hud.setState('pause');
         this.hud.showPause(true);
         // solta o binóculo: com a pausa o botão de observar pode nunca receber o "soltar"
+        this.input.controls.clear();
         this.input.observeHeld = false;
         this.input.touchMove.x = this.input.touchMove.y = 0;
         this.input.touchLook.x = this.input.touchLook.y = 0;

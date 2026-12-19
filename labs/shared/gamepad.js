@@ -39,6 +39,7 @@ export function createPad(mapping, onChange, slot = 0) {
             else held.delete(action);
             onChange(action, pressed);
         }
+        return pad;
     }
     return { poll, reset, held };
 }

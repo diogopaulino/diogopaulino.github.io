@@ -244,6 +244,7 @@ export class Hud {
             btn.type = 'button';
             btn.className = 'chapter-chip';
             btn.disabled = i > unlocked;
+            btn.setAttribute('aria-label', `Capítulo ${i + 1} · ${ch.title}${btn.disabled ? ' · bloqueado' : ''}`);
             btn.setAttribute('aria-pressed', String(ch.id === currentId));
             if (btn.disabled) btn.title = 'Conclua o capítulo anterior para abrir';
             btn.dataset.active = ch.id === currentId ? 'true' : 'false';

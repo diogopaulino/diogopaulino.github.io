@@ -49,7 +49,7 @@ test('sem controle não há loop e voltar à aba segurando Start não despausa',
     assert.ok(!frame);
     device.connected = true;
     window.dispatchEvent(new Event('gamepadconnected'));
-    await import('../labs/shared/gamepad.js');
+    await import('../labs/shared/gamepad.js?v=2');
     await new Promise(resolve => setImmediate(resolve));
     frame();
     window.dispatchEvent(new Event('blur'));

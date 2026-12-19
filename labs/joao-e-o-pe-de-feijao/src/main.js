@@ -36,9 +36,10 @@
 import * as THREE from 'three';
 import { CHAPTERS, QUALITY, STORAGE_KEY, CAMERA, PLAYER } from './config.js?v=12';
 import { clamp, lerp, formatTime } from './utils.js?v=12';
-import { Input } from './input.js?v=12';
+import { Input } from './input.js?v=13';
+import { bindAdventurePad } from '../../shared/game-keyboard.js?v=2';
 import { GameAudio } from './audio.js?v=12';
-import { Hud, statsBlock } from './hud.js?v=12';
+import { Hud, statsBlock } from './hud.js?v=13';
 import { Player } from './player.js?v=12';
 import { createWorld } from './world.js?v=12';
 import { nearestInteractable } from './npcs.js?v=12';
@@ -138,6 +139,7 @@ class Game {
         this.stage.focus = this.focus;
 
         this.input = new Input(this.canvas);
+        bindAdventurePad(this, { jump: 0, interact: 2 });
         this.audio = new GameAudio();
         this.player = new Player(this.stage.scene, this.quality.heroDetail);
         this.player.setVisible(false);
@@ -280,13 +282,15 @@ class Game {
 
         let stickId = null;
 
-        const end = () => {
+        const end = (e) => {
+            if (e && e.pointerId !== stickId) return;
             stickId = null;
             this.input.touchMove.x = 0;
             this.input.touchMove.y = 0;
             knob.style.transform = 'translate(0,0)';
         };
         stick.addEventListener('pointerdown', (e) => {
+            if (stickId !== null || e.button !== 0) return;
             stickId = e.pointerId;
             capturePointer(stick, e.pointerId);
             setFrom(e.clientX, e.clientY);
@@ -296,12 +300,14 @@ class Game {
         });
         stick.addEventListener('pointerup', end);
         stick.addEventListener('pointercancel', end);
+        stick.addEventListener('lostpointercapture', end);
 
         const lookZone = document.getElementById('lookZone');
         let lookId = null;
         let lx = 0;
         let ly = 0;
         lookZone?.addEventListener('pointerdown', (e) => {
+            if (lookId !== null || e.button !== 0) return;
             lookId = e.pointerId;
             capturePointer(lookZone, e.pointerId);
             lx = e.clientX;
@@ -314,35 +320,23 @@ class Game {
             lx = e.clientX;
             ly = e.clientY;
         });
-        const endLook = () => {
+        const endLook = (e) => {
+            if (e && e.pointerId !== lookId) return;
             lookId = null;
         };
         lookZone?.addEventListener('pointerup', endLook);
         lookZone?.addEventListener('pointercancel', endLook);
+        lookZone?.addEventListener('lostpointercapture', endLook);
+        window.addEventListener('blur', () => { end(); endLook(); });
 
         document.getElementById('btnInteract')?.addEventListener('click', () => {
             this.input.interactPressed = true;
         });
         // pulo no toque: segurar o botão = pulo alto, tocar rápido = pulo curto (como no teclado)
         const jumpBtn = document.getElementById('btnJump');
-        jumpBtn?.addEventListener('pointerdown', (e) => {
-            capturePointer(jumpBtn, e.pointerId);
-            this.input.jumpPressed = true;
-            this.input.jumpHeld = true;
-        });
-        const jumpUp = () => { this.input.jumpHeld = false; };
-        jumpBtn?.addEventListener('pointerup', jumpUp);
-        jumpBtn?.addEventListener('pointercancel', jumpUp);
-        jumpBtn?.addEventListener('lostpointercapture', jumpUp);
-        document.getElementById('btnSprint')?.addEventListener('pointerdown', () => {
-            this.input.touchSprint = true;
-        });
-        document.getElementById('btnSprint')?.addEventListener('pointerup', () => {
-            this.input.touchSprint = false;
-        });
-        document.getElementById('btnSprint')?.addEventListener('pointercancel', () => {
-            this.input.touchSprint = false;
-        });
+        if (jumpBtn) LabControls.hold(jumpBtn, down => this.input.controls.set('jump', jumpBtn, down));
+        const sprint = document.getElementById('btnSprint');
+        if (sprint) LabControls.hold(sprint, down => this.input.controls.set('sprint', sprint, down));
     }
 
     /** Monta o capítulo: estado lógico (world.js), céu/hora/névoa do palco e posição do João. */

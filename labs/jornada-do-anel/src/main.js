@@ -36,9 +36,10 @@ import { preload } from '../../shared/gfx/assets.js';
 import { CHAPTERS, ATMOSPHERES, STORAGE_KEY, CAMERA, LOAD_TIMEOUT } from './config.js?v=32';
 import { clamp, lerp, formatTime, wait, withTimeout } from './utils.js?v=32';
 import { CameraRig } from './camera.js?v=32';
-import { Input } from './input.js?v=32';
+import { Input } from './input.js?v=33';
+import { bindAdventurePad } from '../../shared/game-keyboard.js?v=2';
 import { GameAudio } from './audio.js?v=32';
-import { Hud, statsBlock } from './hud.js?v=32';
+import { Hud, statsBlock } from './hud.js?v=33';
 import { Player } from './player.js?v=32';
 import { nearestInteractable } from './actors.js?v=32';
 import { buildChapter } from './chapters.js?v=32';
@@ -143,6 +144,7 @@ class Game {
         stage.onTier((tier) => this.world?.grass?.setDensity(tier === 'low' ? 0.45 : 0.75));
 
         this.input = new Input(this.canvas);
+        bindAdventurePad(this, { jump: 0, attack: 1, interact: 2 });
         this.audio = new GameAudio();
         this.player = new Player(this.scene);
         this.player.root.visible = false;
@@ -297,13 +299,15 @@ class Game {
            derrubava o gesto. O id guardado mantém o arrasto funcionando. */
         let stickId = null;
 
-        const end = () => {
+        const end = (e) => {
+            if (e && e.pointerId !== stickId) return;
             stickId = null;
             this.input.touchMove.x = 0;
             this.input.touchMove.y = 0;
             knob.style.transform = 'translate(0,0)';
         };
         stick.addEventListener('pointerdown', (e) => {
+            if (stickId !== null || e.button !== 0) return;
             stickId = e.pointerId;
             capturePointer(stick, e.pointerId);
             setFrom(e.clientX, e.clientY);
@@ -314,6 +318,7 @@ class Game {
         stick.addEventListener('pointerup', end);
         stick.addEventListener('pointercancel', end);
         stick.addEventListener('lostpointercapture', end);
+        stick.addEventListener('lostpointercapture', end);
         // pausa/blur soltam tudo: o pino volta ao centro
         this.input.on('released', end);
 
@@ -322,6 +327,7 @@ class Game {
         let lx = 0;
         let ly = 0;
         lookZone?.addEventListener('pointerdown', (e) => {
+            if (lookId !== null || e.button !== 0) return;
             lookId = e.pointerId;
             capturePointer(lookZone, e.pointerId);
             lx = e.clientX;
@@ -336,33 +342,25 @@ class Game {
             lx = e.clientX;
             ly = e.clientY;
         });
-        const endLook = () => {
+        const endLook = (e) => {
+            if (e && e.pointerId !== lookId) return;
             lookId = null;
         };
         lookZone?.addEventListener('pointerup', endLook);
         lookZone?.addEventListener('pointercancel', endLook);
+        lookZone?.addEventListener('lostpointercapture', endLook);
+        window.addEventListener('blur', () => { end(); endLook(); });
 
         // pular: segurar = pulo alto, toque rápido = pulinho (pointer, não click: resposta imediata)
         const jump = document.getElementById('btnJump');
-        const jumpUp = () => {
-            this.input.touchJump = false;
-            jump?.classList.remove('is-down');
-        };
-        jump?.addEventListener('pointerdown', (e) => {
-            e.preventDefault();
-            capturePointer(jump, e.pointerId);
-            jump.classList.add('is-down');
-            if (this.state === 'dialogue') {
-                this._advanceDialogue();
-                return;
-            }
-            this.input.touchJump = true;
-            this.input.jumpPressed = true;
-        });
-        jump?.addEventListener('pointerup', jumpUp);
-        jump?.addEventListener('pointercancel', jumpUp);
-        jump?.addEventListener('lostpointercapture', jumpUp);
-        this.input.on('released', jumpUp);
+        if (jump) {
+            const reset = LabControls.hold(jump, down => {
+                jump.classList.toggle('is-down', down);
+                if (down && this.state === 'dialogue') this._advanceDialogue();
+                else this.input.controls.set('jump', jump, down);
+            });
+            this.input.on('released', reset);
+        }
 
         document.getElementById('btnInteract')?.addEventListener('click', () => {
             if (this.state === 'dialogue') this._advanceDialogue();

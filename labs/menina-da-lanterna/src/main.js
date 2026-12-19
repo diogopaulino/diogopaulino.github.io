@@ -29,9 +29,10 @@ import * as THREE from 'three';
 import { createStage, STAGE_TIERS } from '../../shared/gfx/stage.js';
 import { CHAPTERS, QUALITY, STORAGE_KEY, PLAYER, STORY, ROOT_ORDER, ROOT_NAMES } from './config.js?v=22';
 import { clamp, detectTouch, formatTime, lerp, damp, smoothstep } from './utils.js?v=22';
-import { Input } from './input.js?v=22';
+import { Input } from './input.js?v=23';
+import { bindAdventurePad } from '../../shared/game-keyboard.js?v=2';
 import { GameAudio } from './audio.js?v=22';
-import { Hud, statsBlock } from './hud.js?v=22';
+import { Hud, statsBlock } from './hud.js?v=23';
 import { Player } from './player.js?v=22';
 import { createValley } from './world.js?v=22';
 import { nearestInteractable } from './npcs.js?v=22';
@@ -135,6 +136,7 @@ class Game {
         });
 
         this.input = new Input(this.canvas);
+        bindAdventurePad(this, { flash: 0, interact: 2 });
         this.audio = new GameAudio();
         this.hud.setLoading(0.14, 'Abrindo Vale-da-Bruma…');
         await new Promise((r) => requestAnimationFrame(() => r()));
@@ -341,13 +343,15 @@ class Game {
            derrubava o gesto. O id guardado mantém o arrasto funcionando. */
         let stickId = null;
 
-        const end = () => {
+        const end = (e) => {
+            if (e && e.pointerId !== stickId) return;
             stickId = null;
             this.input.touchMove.x = 0;
             this.input.touchMove.y = 0;
             knob.style.transform = 'translate(0,0)';
         };
         stick.addEventListener('pointerdown', (e) => {
+            if (stickId !== null || e.button !== 0) return;
             stickId = e.pointerId;
             capturePointer(stick, e.pointerId);
             setFrom(e.clientX, e.clientY);
@@ -357,12 +361,14 @@ class Game {
         });
         stick.addEventListener('pointerup', end);
         stick.addEventListener('pointercancel', end);
+        stick.addEventListener('lostpointercapture', end);
 
         const lookZone = document.getElementById('lookZone');
         let lookId = null;
         let lx = 0;
         let ly = 0;
         lookZone?.addEventListener('pointerdown', (e) => {
+            if (lookId !== null || e.button !== 0) return;
             lookId = e.pointerId;
             capturePointer(lookZone, e.pointerId);
             lx = e.clientX;
@@ -379,11 +385,14 @@ class Game {
             lx = e.clientX;
             ly = e.clientY;
         });
-        const endLook = () => {
+        const endLook = (e) => {
+            if (e && e.pointerId !== lookId) return;
             lookId = null;
         };
         lookZone?.addEventListener('pointerup', endLook);
         lookZone?.addEventListener('pointercancel', endLook);
+        lookZone?.addEventListener('lostpointercapture', endLook);
+        window.addEventListener('blur', () => { end(); endLook(); });
 
         /* pointerdown em vez de click: responde no toque, sem o atraso e sem
            depender do dedo levantar em cima do botão. */
@@ -404,21 +413,8 @@ class Game {
             this.input.flashPressed = true;
         });
 
-        const sprint = press('btnSprint', () => {
-            this.input.touchSprint = true;
-        });
-        /* pointerup sozinho deixava o "correr" preso quando o dedo saía do
-           botão antes de levantar. */
-        const endSprint = () => {
-            this.input.touchSprint = false;
-        };
-        sprint?.addEventListener('pointerup', endSprint);
-        sprint?.addEventListener('pointercancel', endSprint);
-        sprint?.addEventListener('pointerleave', endSprint);
-        window.addEventListener('blur', () => {
-            endSprint();
-            end();
-        });
+        const sprint = document.getElementById('btnSprint');
+        if (sprint) LabControls.hold(sprint, down => this.input.controls.set('sprint', sprint, down));
     }
 
     async _loadChapter(index, { menu = false } = {}) {
@@ -605,6 +601,7 @@ class Game {
         if (this.state !== 'playing') return;
         this.guide.hide();
         this.trail.clear();
+        this.input.controls.clear();
         this.state = 'pause';
         this.hud.setState('pause');
         this.hud.showPause(true);
@@ -618,6 +615,8 @@ class Game {
         this.hud.setState('playing');
         this.hud.showPause(false);
         this.input.enabled = true;
+        this.input.controls.clear();
+        this.input.consumeFlash();
         this.input.consumeInteract();
         if (!this.touch) this.input.requestLock();
     }
