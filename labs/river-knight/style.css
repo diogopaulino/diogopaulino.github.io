@@ -1670,3 +1670,135 @@ body:not([data-state="playing"]) .nav-panel { display: none; }
     .gear-read { padding: 0.2rem 0.3rem; }
     .nav-panel { transform: scale(0.8); transform-origin: left bottom; }
 }
+
+/* Em combate, menu e instrumentos dividem a faixa do topo. Abaixo dela
+   cabe um único aviso por vez, fora do eixo do leme e da mira. */
+.hud { grid-template-columns: minmax(0, 1fr); }
+.hud-top, .boss-panel, .message { grid-column: 1; }
+.hud .hint-bar, .hud .message {
+    position: static;
+    align-self: start;
+    justify-self: center;
+    grid-area: 2 / 1;
+    margin: 0;
+    padding: .45rem .8rem;
+    width: fit-content;
+    max-width: min(100%, 33rem);
+    font: 500 .94rem/1.3 system-ui, sans-serif;
+    letter-spacing: 0;
+    background: rgba(17, 16, 24, .9);
+    color: var(--parchment);
+    border-radius: 5px;
+    text-wrap: balance;
+    translate: none;
+}
+.hud .message[data-tone="danger"] { color: #ffb6a5; }
+.hud .message[data-tone="gold"] { color: #ffdb8e; }
+.hud .message[data-show="true"] ~ .hint-bar { opacity: 0; transition: none; }
+.hud .boss-panel:not([hidden]) ~ .message { grid-row: 3; }
+.hud .reticle-label {
+    top: calc(100% + .85rem);
+    background: var(--panel-strong);
+    padding: .08rem .3rem;
+    border-radius: 3px;
+    color: var(--parchment);
+}
+.rail { margin-inline: 5px; }
+.rail-boat svg, .rail-castle svg {
+    display: block;
+    width: 18px;
+    fill: var(--parchment);
+    stroke: var(--ink);
+    stroke-width: .8;
+}
+.rail-castle svg { fill: var(--gold); }
+.pad-throw {
+    padding: 2px;
+    color: var(--gold);
+    box-shadow: 0 3px 10px #0005;
+    border-color: transparent;
+}
+.pad-throw svg { width: 100%; }
+.pad-throw[data-ready="false"] g { opacity: .42; }
+.pad-throw[data-ready="false"] circle:last-child { opacity: .2; }
+.touch-controls {
+    padding-inline: calc(.75rem + var(--safe-left)) calc(.75rem + var(--safe-right));
+    padding-bottom: calc(.85rem + var(--safe-bottom));
+}
+.pad-gear { min-height: 44px; }
+@media (max-width: 900px), (pointer: coarse), (max-height: 520px) {
+    .game-shell > header .app-logo { pointer-events: none; }
+    .hud {
+        padding: calc(4rem + var(--safe-top)) calc(.75rem + var(--safe-right)) 0 calc(.75rem + var(--safe-left));
+        grid-template-rows: auto auto 1fr;
+        gap: .4rem;
+    }
+    .hud .hud-actions {
+        position: absolute;
+        grid-area: auto;
+        top: calc(.9rem + var(--safe-top));
+        left: calc(50% - 1rem);
+        translate: -50% 0;
+        right: auto;
+        width: max-content;
+        gap: .5rem;
+    }
+    .hud-top {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.34fr) minmax(0, 1fr);
+        grid-template-areas: "hull voyage score";
+        align-items: center;
+        background: rgba(17, 16, 24, .85);
+        border: 1px solid var(--line);
+        padding: .38rem .55rem;
+        border-radius: 6px;
+        column-gap: .65rem;
+    }
+    .hud-top .panel {
+        width: 100%;
+        min-width: 0;
+        max-width: none;
+        border: 0;
+        padding: 0;
+        border-radius: 0;
+        background: transparent;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        box-shadow: none;
+        gap: .32rem;
+    }
+    .hud-top .hud-label { letter-spacing: .08em; opacity: 1; }
+    .hud-top .pip { width: min(1rem, 17%); height: 13px; border-radius: 2px 2px 5px 5px; }
+    .hud-top .pips { gap: 3px; }
+    .score-row, .voyage-head { gap: .18rem; }
+    .score-row strong, .voyage-head strong { font-size: .92rem; }
+    .hud .hint-bar, .hud .message { font-size: .84rem; padding: .34rem .64rem; }
+    .hud .boss-panel { margin: 0; gap: 2px; width: min(60%, 20rem); }
+    .boss-name { color: var(--parchment); background: var(--panel-strong); padding: 2px 6px; }
+    .touch-buttons { gap: .42rem; }
+    .pad-throw { width: 76px; height: 76px; }
+    .pad-gear { width: 50px; height: 44px; border-radius: 8px; }
+    .steer-zone { padding: .3rem; }
+}
+@media (max-width: 600px) {
+    .hull-panel > .hud-label, .score-row:first-child .hud-label { position: absolute; clip-path: inset(50%); }
+    .voyage-head { justify-content: center; }
+    .voyage-head .hud-label { display: none; }
+    .voyage-panel .rail { margin-inline: 9px; }
+    .score-row { justify-content: flex-end; }
+    .score-row--sub { justify-content: space-between; font-size: .73rem; }
+    .score-row--sub .combo { font-size: .73rem; padding: 0 .2rem; }
+    .gear-stack { gap: .2rem; }
+    .gear-read { padding: .18rem; }
+    .touch-buttons { flex-direction: column; align-items: center; }
+    .pad-gear { width: 60px; }
+    .touch-controls { height: 43%; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+    .hud .hud-actions { top: calc(.9rem + var(--safe-top)); }
+    .hud-top { grid-template-columns: 1fr 2fr 1fr; padding-block: .23rem; }
+    .hull-panel > .hud-label { display: none; }
+    .hud .hint-bar, .hud .message { padding-block: .2rem; }
+    .touch-buttons { flex-direction: row; align-items: flex-end; }
+    .gear-stack { gap: .16rem; }
+    .hud .boss-panel:not([hidden]) ~ .message { display: none; }
+}

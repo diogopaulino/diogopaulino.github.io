@@ -33,6 +33,7 @@ export class Hud {
             reticle: $('reticle'),
             reticleLabel: $('reticleLabel'),
             throwFill: $('throwFill'),
+            reload: $('reloadArc'),
             hintBar: $('hintBar'),
             navPanel: $('navPanel'),
             telegraph: Array.from(document.querySelectorAll('.telegraph [data-gear]')),
@@ -210,10 +211,9 @@ export class Hud {
     setHint(visible, autoFire = false, touch = false) {
         if (!this.el.hintBar) return;
         if (visible) {
-            const steer = touch ? 'Arraste à esquerda para o leme, ▲▼ para os remos' : 'Leme com ← →, remos com W/S';
-            this.el.hintBar.textContent = autoFire
-                ? `${steer}. O canhão atira sozinho!`
-                : `${steer} e dispare com ${touch ? '🔥' : 'Espaço'} — a mira é automática.`;
+            const steer = touch ? 'Arraste à esquerda para virar' : '← → leme · W/S remos';
+            const shot = autoFire ? 'Tiro automático' : (touch ? 'Toque na mira para atirar' : 'Espaço dispara');
+            this.el.hintBar.textContent = steer + ' · ' + shot;
         }
         this.el.hintBar.classList.toggle('is-on', Boolean(visible));
     }
@@ -256,7 +256,12 @@ export class Hud {
     /** 0 = recarregando, 1 = canhão pronto. */
     setThrowReady(ratio) {
         if (!this.el.throwFill) return;
-        this.el.throwFill.style.width = `${Math.max(0, Math.min(1, ratio)) * 100}%`;
+        const pct = Math.round(Math.max(0, Math.min(1, ratio)) * 100);
+        if (pct === this.lastReload) return;
+        this.lastReload = pct;
+        this.el.throwFill.style.width = pct + '%';
+        this.el.reload.style.strokeDashoffset = 100 - pct;
+        this.el.reload.closest('button').dataset.ready = String(pct === 100);
     }
 
     /* ---------------------------- overlays ------------------------------ */
