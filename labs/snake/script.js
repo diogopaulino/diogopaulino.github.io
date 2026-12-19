@@ -683,6 +683,8 @@ function setPaused(paused) {
     powerLed.classList.toggle('on', !paused);
     announce(paused ? 'Jogo pausado.' : 'Jogo retomado.');
     if (paused) {
+        document.getElementById('pauseScore').textContent = `${score} pts · recorde ${Math.max(score, highScore)}`;
+        pauseScreen.querySelector('[data-action="resume"]').focus({ preventScroll: true });
         stopLoop();
     } else {
         accumulator = 0;
@@ -768,6 +770,7 @@ const KEY_MAP = {
 };
 
 document.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
     const mapped = KEY_MAP[e.key];
     if (mapped) {
         e.preventDefault();

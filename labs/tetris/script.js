@@ -1144,7 +1144,7 @@ function setState(next) {
         overlay.hidden = true;
         announce('Partida em andamento.');
     } else if (state === 'paused') {
-        setOverlay('PAUSA', 'Respire! A peça espera.', 'paused');
+        setOverlay('PAUSA', `${player.score} pontos · ${player.lines} linhas`, 'paused');
         announce('Jogo pausado.');
         overlayGo.focus({ preventScroll: true });
     } else if (state === 'over') {
@@ -1271,7 +1271,7 @@ document.addEventListener('keydown', event => {
 
     if (event.code === 'Enter' || event.code === 'KeyP' || event.code === 'Escape' || event.code === 'F1') {
         event.preventDefault();
-        if (!event.repeat) toggleStartPause();
+        if (!event.repeat && (event.code !== 'Escape' || state === 'playing' || state === 'paused')) toggleStartPause();
         return;
     }
 
@@ -1297,18 +1297,18 @@ document.addEventListener('keyup', event => {
 function bindHold(selector, action) {
     const el = document.querySelector(selector);
     if (!el) return;
-    let active = false;
-
+    // Soltar um dedo não pode encerrar a pressão do outro no mesmo botão.
+    const fingers = new Set();
     el.addEventListener('pointerdown', event => {
         event.preventDefault();
         capturePointer(el, event.pointerId);
-        active = true;
+        fingers.add(event.pointerId);
+        if (fingers.size > 1) return;
         pressAction(action);
     });
 
-    const stop = () => {
-        if (!active) return;
-        active = false;
+    const stop = event => {
+        if (!fingers.delete(event.pointerId) || fingers.size) return;
         releaseAction(action);
     };
     el.addEventListener('pointerup', stop);

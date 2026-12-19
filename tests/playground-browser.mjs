@@ -206,6 +206,13 @@ async function checkControls(path, evaluate, reload) {
             return [press(['AC', '9', '×', '7', '=']), press(['AC', '2', '+', '3', '×', '4', '='])];
         })()`);
         assert.deepEqual(result, ['63', '14']);
+        assert.equal(await evaluate(`(() => {
+            const key = value => document.dispatchEvent(new KeyboardEvent('keydown', { key: value }));
+            key('+');
+            document.querySelector('#recall').click();
+            key('Enter');
+            return document.querySelector('#display-main').textContent;
+        })()`), '28');
         await evaluate("document.getElementById('btn-history').click()");
         assert.ok(await evaluate("document.getElementById('btn-history-copy').offsetWidth >= 44"));
     }

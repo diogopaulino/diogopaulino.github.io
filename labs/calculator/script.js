@@ -558,6 +558,15 @@ const historyEmpty = $('#history-empty');
 const btnHistory = $('#btn-history');
 let history = store.get(KEYS.history, []);
 if (!Array.isArray(history)) history = [];
+const recall = $('#recall');
+function syncAnswer() {
+    recall.hidden = !history.length;
+    recall.title = history.length ? 'Último resultado ' + history[0].result : '';
+}
+syncAnswer();
+recall.addEventListener('click', () => {
+    if (history.length) insertAnswer(history[0]);
+});
 
 function pushHistory(expr, value) {
     const result = value.toString();
@@ -565,6 +574,7 @@ function pushHistory(expr, value) {
     if (top && top.expr === expr && top.result === result) return;
     history.unshift({ expr, result, at: Date.now() });
     history = history.slice(0, 60);
+    syncAnswer();
     store.set(KEYS.history, history);
     if (!historySheet.hidden) renderHistory();
 }
@@ -618,6 +628,7 @@ $('#btn-history-copy').addEventListener('click', () => {
 });
 $('#btn-history-clear').addEventListener('click', () => {
     history = [];
+    syncAnswer();
     store.set(KEYS.history, history);
     renderHistory();
     toast('Histórico limpo');
@@ -627,8 +638,14 @@ historyList.addEventListener('click', (e) => {
     if (!btn) return;
     const item = history[Number(btn.dataset.idx)];
     if (!item) return;
+    toggleHistory(false);
+    insertAnswer(item);
+});
+
+function insertAnswer(item) {
     // Reusa o resultado como operando: se havia conta em andamento, entra nela.
     if (justEvaluated || errorMsg || !tokens.length) {
+        errorMsg = '';
         tokens = [{ t: 'ans', v: item.result }];
         justEvaluated = true;
         lastRepeat = null;
@@ -637,9 +654,8 @@ historyList.addEventListener('click', (e) => {
         if (endsOperand(last())) tokens.push({ t: 'op', v: '*' });
         tokens.push({ t: 'ans', v: item.result });
     }
-    toggleHistory(false);
     render();
-});
+}
 historySheet.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
         e.stopPropagation();

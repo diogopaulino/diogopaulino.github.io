@@ -104,10 +104,11 @@
             <section class="calc-panel" id="calc-panel" aria-label="Calculadora">
                 <div class="display" id="display">
                     <div class="display-bar">
-                        <button class="chip-btn" type="button" id="btn-history" aria-haspopup="dialog" aria-controls="history-sheet" title="Histórico (H)">
+                        <button class="chip-btn" type="button" id="btn-history" aria-label="Histórico" aria-haspopup="dialog" aria-controls="history-sheet" title="Histórico (H)">
                             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
                             <span>Histórico</span>
                         </button>
+                        <button class="chip-btn" type="button" id="recall" aria-label="Reutilizar último resultado" hidden>Ans</button>
                         <div class="display-prev" id="display-prev" aria-hidden="true"></div>
                         <button class="toggle-chip sci-only" type="button" id="btn-2nd" aria-pressed="false" title="Funções inversas (2nd)">2nd</button>
                         <button class="toggle-chip sci-only" type="button" id="btn-angle" aria-pressed="false" title="Alternar graus/radianos">

@@ -785,6 +785,8 @@ function renderLayers() {
     $('#layerOpacityVal').textContent = `${Math.round(L.opacity * 100)}%`;
     $('#layerUp').disabled = active >= layers.length - 1;
     $('#layerDown').disabled = active <= 0;
+    $('#layerMerge').hidden = active <= 0;
+    $('#layerMerge').disabled = active <= 0 || !L.visible || !layers[active - 1].visible;
     $('#layerDelete').disabled = layers.length <= 1;
     $('#layerAdd').disabled = layers.length >= MAX_LAYERS;
     $('#layerDup').disabled = layers.length >= MAX_LAYERS;
@@ -839,6 +841,40 @@ $('#layerDup').addEventListener('click', () => {
     L.opacity = src.opacity;
     insertLayer(L, active + 1, 'Duplicar camada');
 });
+
+// Composição source-over, da base para o topo. Preservar os dois canvases
+// originais permite desfazer sem ler pixels da GPU ou perder transparência.
+function mergeDown() {
+    if (stroke || active < 1) return;
+    const pos = active - 1;
+    const base = layers[pos];
+    const top = layers[active];
+    if (!base.visible || !top.visible) return;
+    const merged = makeLayer(base.name);
+    for (const layer of [base, top]) {
+        merged.ctx.globalAlpha = layer.opacity;
+        merged.ctx.drawImage(layer.canvas, 0, 0);
+    }
+    merged.ctx.globalAlpha = 1;
+    const apply = () => {
+        layers.splice(pos, 2, merged);
+        active = pos;
+    };
+    apply();
+    pushEntry({
+        label: 'Mesclar camadas',
+        bytes: doc.w * doc.h * 8,
+        undo: () => {
+            layers.splice(pos, 1, base, top);
+            active = pos + 1;
+        },
+        redo: apply
+    });
+    renderLayers();
+    requestRender();
+    toast('Camadas mescladas. Ctrl+Z desfaz.');
+}
+$('#layerMerge').addEventListener('click', mergeDown);
 
 $('#layerDelete').addEventListener('click', () => {
     if (layers.length <= 1) return;
@@ -1441,6 +1477,7 @@ document.addEventListener('keydown', (e) => {
         if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
         else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); redo(); }
         else if (k === 's') { e.preventDefault(); saveImage(); }
+        else if (k === 'e' && active > 0) { e.preventDefault(); mergeDown(); }
         else if (k === 'o') { e.preventDefault(); $('#importInput').click(); }
         else if (k === 'n' && e.shiftKey) { e.preventDefault(); $('#layerAdd').click(); }
         else if (k === '0') { e.preventDefault(); fitView(); }

@@ -45,6 +45,36 @@ export async function checkTools(lab, evaluate, waitFor) {
         await evaluate("document.querySelector('#tryBatch').click()");
         await waitFor(ready);
     }
+    if (lab === 'paint') {
+        await waitFor("document.querySelector('.layer-row')");
+        assert.deepEqual(await evaluate(`(() => {
+            const hit = id => document.getElementById(id).click();
+            const count = () => document.querySelectorAll('.layer-row').length;
+            const start = count();
+            hit('layerAdd');
+            const merge = document.querySelector('#layerMerge');
+            const eye = () => document.querySelector('.layer-row .layer-eye').click();
+            eye();
+            const blocked = merge.disabled;
+            eye();
+            hit('layerMerge');
+            const merged = count();
+            hit('undoBtn');
+            const undo = count();
+            hit('redoBtn');
+            return [blocked, merged - start, undo - start, count() - start];
+        })()`), [true, 0, 1, 0]);
+    }
+    if (lab === 'snake' || lab === 'tetris') {
+        const snake = lab === 'snake';
+        const start = snake ? '#startScreen [data-action=start]' : '#overlayGo';
+        const resume = snake ? '#pauseScreen [data-action=resume]' : '#overlayGo';
+        await evaluate(`document.querySelector('${start}').click();
+            document.body.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', code:'Escape', bubbles:true}))`);
+        assert.ok(await evaluate(`document.querySelector('${resume}').matches(':focus')`));
+        await evaluate(`document.querySelector('${resume}').click()`);
+        assert.ok(await evaluate(`!document.querySelector('${resume}').offsetHeight`));
+    }
     if (lab === 'grao') {
         assert.equal(await evaluate(`(() => {
             const graph = document.getElementById('curve');
