@@ -43,6 +43,9 @@ header {
   width: 100%;
   min-height: 620px;
   display: grid;
+  /* O tamanho intrínseco da carcaça não pode empurrar a coluna além do
+     padding da vitrine. Isso recortava a tecla direita e o guia. */
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   justify-items: center;
   gap: 1.3rem;
@@ -798,10 +801,7 @@ header {
         width: 100%;
         max-width: 100%;
     }
-    .tama-shell {
-        width: min(568px, calc(100vw - 1.5rem));
-        max-width: 100%;
-    }
+    .tama-shell { width: min(568px, 100%); }
 }
 
 /* Paisagem curta (celular deitado): o aparelho tem 568x421 e vinha com 6.8rem

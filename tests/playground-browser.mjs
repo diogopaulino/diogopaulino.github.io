@@ -14,6 +14,37 @@ const mode = process.env.CAPTURE ? process.env.CAPTURE_MODE || 'entry' : 'entry'
 assert.ok(['entry', 'scene', 'tablet'].includes(mode), 'CAPTURE_MODE inválido');
 const viewports = mode === 'scene' ? [[1280, 800]] : mode === 'tablet' ? [[820, 1180]] : [[375, 667], [390, 844], [667, 375], [1280, 800]];
 const adventures = ['jornada-do-anel', 'joao-e-o-pe-de-feijao', 'menina-da-lanterna'];
+const touchTargets = {
+    snake: ['#startScreen button, .controls-area button', 11],
+    tetris: ['#overlay button:not([hidden]), .controls button', 12],
+    tamagotchi: ['.side-key, .bottom-key', 5],
+    lander: ['#btnNewGame, #btnPause', 2],
+    minesweeper: ['#noguess-toggle', 1]
+};
+
+// offsetWidth não inclui pseudo-elementos, escala do console ou sobreposições.
+// Meça dois segmentos contínuos que passam pelo centro de cada tecla. No
+// direcional, por exemplo, o alvo cresce para fora e não em direção ao centro.
+function measureTargets(selector) {
+    return Array.from(document.querySelectorAll(selector), button => {
+        const box = button.getBoundingClientRect();
+        const x = box.left + box.width / 2;
+        const y = box.top + box.height / 2;
+        function hits(px, py) {
+            const at = document.elementFromPoint(px, py);
+            return at && (button.contains(at) || at.closest('label')?.control === button);
+        }
+        function span(dx, dy) {
+            if (!hits(x, y)) return 0;
+            let length = 1;
+            for (const sign of [-1, 1]) {
+                for (let i = 1; i < 44 && hits(x + sign * i * dx, y + sign * i * dy); i++) length++;
+            }
+            return length;
+        }
+        return [button.id || button.className, span(1, 0), span(0, 1)];
+    });
+}
 const root = new URL('../labs/', import.meta.url);
 const pages = [];
 for (const entry of await readdir(root, { withFileTypes: true })) {
@@ -462,6 +493,16 @@ async function inspect(path) {
             assert.ok(await evaluate('document.title && document.body.childElementCount'), 'Página vazia');
             const overflow = await evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth');
             assert.ok(overflow <= 1, width + '×' + height + ' excedeu a largura em ' + overflow + ' px');
+            const targets = touchTargets[path.split('/')[2]];
+            if (!capture && targets && width <= 667) {
+                const [selector, count] = targets;
+                await evaluate('document.fonts.ready.then(() => true)');
+                const areas = await evaluate(`(${measureTargets})(${JSON.stringify(selector)})`);
+                assert.equal(areas.length, count, 'Controles de ' + path);
+                for (const [name, w, h] of areas) {
+                    assert.ok(w >= 44 && h >= 44, `${name} em ${width}×${height} recebe toque em ${w}×${h}`);
+                }
+            }
         }
         if (capture) {
             await capture.save();

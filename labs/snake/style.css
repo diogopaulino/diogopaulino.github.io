@@ -198,6 +198,8 @@ canvas {
 .lcd-modes {
     display: flex;
     gap: 8px;
+    /* Separe a área expandida da dificuldade daquela de Jogar. */
+    margin-block: max(3px, calc(23px / var(--device-scale, 1) - 19px));
 }
 
 .lcd-btn {
@@ -446,7 +448,7 @@ canvas {
     top: 40px;
     right: 20px;
     display: flex;
-    gap: 15px;
+    gap: max(15px, calc(46px / var(--device-scale, 1) - 35px));
     transform: rotate(-15deg);
 }
 
@@ -537,7 +539,8 @@ canvas {
 .btn-start::after {
     content: '';
     position: absolute;
-    inset: calc((var(--touch-target, 44px) / var(--device-scale, 1) - 12px) / -2) 0;
+    inset: calc((var(--touch-target, 44px) / var(--device-scale, 1) - 12px) / -2)
+           min(0px, calc(25px - 22px / var(--device-scale, 1)));
 }
 
 .btn-select:hover,
@@ -669,8 +672,7 @@ canvas {
     }
 }
 
-/* O botão secundário fica logo abaixo do principal: sem expandir para cima,
-   a área ampliada dele não rouba o toque da parte de baixo de “JOGAR DE NOVO”. */
-.lcd-btn-small::after {
-    top: 0;
+/* Distância entre centros = 28px de botão + 5px de gap + margem. */
+.lcd-btn-small {
+    margin-top: max(0px, calc(46px / var(--device-scale, 1) - 33px));
 }
