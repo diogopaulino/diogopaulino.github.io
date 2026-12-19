@@ -381,6 +381,7 @@
             this.el = {
                 body: document.body,
                 time: document.getElementById('time-display'),
+                finish: document.getElementById('finish-at'),
                 badge: document.getElementById('status-badge'),
                 cycle: document.getElementById('cycle-count'),
                 cycleTotal: document.getElementById('cycle-total'),
@@ -1293,6 +1294,7 @@
         /* ------------------------- atalhos ------------------------- */
 
         handleShortcut(event) {
+            if (event.repeat) return;
             if (event.metaKey || event.ctrlKey || event.altKey) return;
 
             if (!this.el.modal.hidden) {
@@ -1382,6 +1384,14 @@
             const text = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 
             if (this.el.time.textContent !== text) this.el.time.textContent = text;
+            // A previsão compartilha a referência absoluta usada para retomar a sessão.
+            const deadline = this.running ? this.endsAt : 0;
+            if (deadline !== this.displayedEnd) {
+                this.displayedEnd = deadline;
+                this.el.finish.hidden = !deadline;
+                this.el.finish.textContent = deadline ? ' · até ' + new Date(deadline)
+                    .toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+            }
 
             const progress = remaining / total;
             const offset = RING_CIRCUMFERENCE * (1 - progress);

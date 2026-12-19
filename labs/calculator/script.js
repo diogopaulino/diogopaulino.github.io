@@ -421,10 +421,14 @@ async function copyResult() {
         toast('Nada para copiar');
         return;
     }
-    const text = plainDec(value);
+    await copyText(plainDec(value));
+}
+
+async function copyText(text) {
+    const confirmation = text.includes('\n') ? 'Histórico copiado' : `Copiado: ${text}`;
     try {
         await navigator.clipboard.writeText(text);
-        toast(`Copiado: ${text}`);
+        toast(confirmation);
     } catch {
         // Fallback para contextos sem a API (http, permissões).
         const ta = document.createElement('textarea');
@@ -437,7 +441,7 @@ async function copyResult() {
         let ok = false;
         try { ok = document.execCommand('copy'); } catch { ok = false; }
         ta.remove();
-        toast(ok ? `Copiado: ${text}` : 'Não foi possível copiar');
+        toast(ok ? confirmation : 'Não foi possível copiar');
     }
 }
 $('#btn-copy').addEventListener('click', copyResult);
@@ -568,6 +572,7 @@ function pushHistory(expr, value) {
 function renderHistory() {
     historyList.textContent = '';
     historyEmpty.hidden = history.length > 0;
+    $('#btn-history-copy').hidden = history.length === 0;
     $('#btn-history-clear').hidden = history.length === 0;
     const frag = document.createDocumentFragment();
     history.forEach((item, idx) => {
@@ -608,6 +613,9 @@ function toggleHistory(force) {
 
 btnHistory.addEventListener('click', () => toggleHistory());
 $('#btn-history-close').addEventListener('click', () => toggleHistory(false));
+$('#btn-history-copy').addEventListener('click', () => {
+    copyText(history.map(item => `${item.expr} = ${item.result}`).join('\n'));
+});
 $('#btn-history-clear').addEventListener('click', () => {
     history = [];
     store.set(KEYS.history, history);

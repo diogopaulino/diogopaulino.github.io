@@ -2496,7 +2496,7 @@ class SpeechManager {
         document.querySelectorAll('.btn-speak, .btn-listen-large').forEach((b) => b.classList.toggle('speaking', on));
     }
 
-    speak(text, lang = 'en-US') {
+    speak(text, lang = 'en-US', rate = 0.88) {
         if (!this.synth || !text) return;
 
         this._token = (this._token || 0) + 1;
@@ -2515,7 +2515,7 @@ class SpeechManager {
             utterance.lang = lang;
             const voice = this.voiceFor(lang);
             if (voice) utterance.voice = voice;
-            utterance.rate = 0.88;
+            utterance.rate = rate;
             utterance.pitch = 1;
 
             utterance.onstart = () => {
@@ -2590,6 +2590,7 @@ const DOM = {
     questionType: document.getElementById('question-type'),
     questionText: document.getElementById('question-text'),
     btnSpeak: document.getElementById('btn-speak'),
+    btnSlow: document.getElementById('btn-slow'),
     optionsContainer: document.getElementById('options-container'),
     feedbackArea: document.getElementById('feedback-area'),
     feedbackTitle: document.getElementById('feedback-title'),
@@ -2661,7 +2662,7 @@ function initGame() {
     DOM.gameOver.classList.add('hidden');
     DOM.levelComplete.classList.add('hidden');
     DOM.gameArea.classList.remove('hidden');
-    DOM.btnSpeak.hidden = !speech.canSpeak(LANGUAGES[gameState.currentLang].voice);
+    DOM.btnSlow.hidden = DOM.btnSpeak.hidden = !speech.canSpeak(LANGUAGES[gameState.currentLang].voice);
 
     loadNextExercise();
 }
@@ -3342,16 +3343,16 @@ function setupKeyboardShortcuts(count, callback) {
     };
 }
 
-function speakCurrentWord() {
+function speakCurrentWord(rate) {
     const exercise = gameState.currentExercise;
     if (!exercise) return;
     
     const langCode = LANGUAGES[gameState.currentLang].voice;
     
     if (exercise.type === 'listenWrite' || exercise.type === 'listenChoose' || exercise.type === 'orderWords' || exercise.type === 'fillBlank') {
-        speech.speak(exercise.lesson.sentence, langCode);
+        speech.speak(exercise.lesson.sentence, langCode, rate);
     } else {
-        speech.speak(exercise.lesson.word, langCode);
+        speech.speak(exercise.lesson.word, langCode, rate);
     }
 }
 
@@ -3464,6 +3465,7 @@ DOM.achievementsModal?.addEventListener('click', (e) => {
     if (e.target === DOM.achievementsModal) DOM.achievementsModal.classList.add('hidden');
 });
 
+DOM.btnSlow.addEventListener('click', () => speakCurrentWord(0.65));
 DOM.btnSpeak.addEventListener('click', () => {
     audio.playClick();
     speakCurrentWord();

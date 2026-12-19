@@ -1916,3 +1916,24 @@ header[data-lab-header] { margin-bottom: 1.25rem; }
     .language-card { padding: .7rem .4rem; gap: .25rem; }
     .language-grid { gap: .65rem; }
 }
+
+.btn-slow {
+    padding: 0;
+    background: none;
+    color: var(--text-primary);
+    font: inherit;
+    font-weight: 600;
+    font-size: .875rem;
+    border: none;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    cursor: pointer;
+    min-height: 44px;
+}
+@media (max-height: 520px) and (orientation: landscape) {
+    .welcome-avatar { display: none; }
+    .language-select-screen { gap: .75rem; padding-block: .5rem; }
+    .language-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 580px; gap: .5rem; }
+    .language-card { padding: .6rem .25rem; gap: .15rem; }
+    .lang-flag { font-size: 1.5rem; }
+}

@@ -1013,3 +1013,8 @@ kbd {
 @media (pointer: coarse) {
     .mode-btn { min-height: 44px; }
 }
+
+@media (max-width: 768px), (pointer: coarse) {
+    #btn-copy, #btn-history { min-width: 44px; min-height: 44px; }
+    .history-head { flex-wrap: wrap; gap: 6px; }
+}
