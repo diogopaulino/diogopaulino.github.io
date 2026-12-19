@@ -111,7 +111,9 @@
     function midiToFreq(m) { return 440 * Math.pow(2, (m - 69) / 12); }
     function getPreset() { return PRESETS[state.presetIndex]; }
     function isDark() { return document.documentElement.getAttribute('data-theme') !== 'light'; }
-    function beatDuration() { return 60 / getPreset().bpm; }
+    let tapBpm = 0;
+    const taps = [];
+    function beatDuration() { return 60 / (tapBpm || getPreset().bpm); }
 
     function hexToRgb(hex) {
         const n = parseInt(hex.slice(1), 16);
@@ -515,13 +517,15 @@
 
         // Reancora preservando a posição no compasso (troca de BPM ou de
         // relógio não "pula" nem dispara rajadas atrasadas).
-        function reanchor() {
+        function reanchor(preservedBeat) {
             const wanted = AudioEngine.running() ? 'audio' : 'perf';
-            const beat = anchorTime ? currentBeat() : 0;
+            const beat = preservedBeat ?? (anchorTime ? currentBeat() : 0);
             source = wanted;
             anchorTime = now();
             anchorBeat = beat;
-            nextBeat = Math.ceil(beat - 1e-6);
+            // Um beat já enviado ao contexto de áudio não pode disparar duas vezes.
+            const upcoming = Math.ceil(beat - 1e-6);
+            nextBeat = preservedBeat == null ? upcoming : Math.max(upcoming, nextBeat);
             echoes = [];
         }
 
@@ -922,7 +926,7 @@
         const count = orbs.length;
         const label = count === 1 ? '1 orbe' : count + ' orbes';
         if (hudPreset) hudPreset.textContent = p.name;
-        if (hudMeta) hudMeta.textContent = p.bpm + ' BPM · ' + label;
+        if (hudMeta) hudMeta.textContent = (tapBpm || p.bpm) + ' BPM · ' + label;
         if (presetNameEl) presetNameEl.textContent = p.name;
     }
 
@@ -1108,12 +1112,15 @@
 
     function applyPreset(index) {
         AudioEngine.resume();
+        const beat = Clock.currentBeat();
+        taps.length = 0;
+        tapBpm = 0;
         state.presetIndex = ((index % PRESETS.length) + PRESETS.length) % PRESETS.length;
         applyThemeVars();
         retuneAll();
         AudioEngine.setReverb(getPreset().reverbMix);
         AudioEngine.refreshDrone();
-        Clock.reanchor(); // novo BPM continua do beat atual
+        Clock.reanchor(beat); // novo BPM continua do beat atual
         updateHud();
         scheduleSave();
     }
@@ -1209,6 +1216,28 @@
     // Botões e teclado
     // ---------------------------------------------------------------------
 
+    function tapTempo() {
+        const t = performance.now();
+        if (t - taps.at(-1) > 1500) taps.length = 0;
+        if (t - taps.at(-1) < 240) return;
+        taps.push(t);
+        if (taps.length > 6) taps.shift();
+        if (taps.length === 1) {
+            hudMeta.textContent = 'Toque de novo';
+            setTimeout(updateHud, 1500);
+            return;
+        }
+        // A mediana dos intervalos evita que uma batida imprecisa arraste o pulso.
+        const gaps = taps.slice(1).map((v, i) => v - taps[i]).sort((a, b) => a - b);
+        const mid = Math.floor(gaps.length / 2);
+        const ms = (gaps[mid] + gaps[gaps.length - 1 - mid]) / 2;
+        const beat = Clock.currentBeat();
+        tapBpm = Math.round(60000 / ms);
+        Clock.reanchor(beat);
+        updateHud();
+    }
+    hudMeta.addEventListener('click', tapTempo);
+
     const cycleBtn = document.getElementById('cyclePreset');
     if (cycleBtn) {
         cycleBtn.addEventListener('click', function () {
@@ -1273,7 +1302,10 @@
         if (e.metaKey || e.ctrlKey || e.altKey) return;
         const tag = (e.target && e.target.tagName) || '';
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-        if (e.code === 'Space') {
+        if (e.repeat) return;
+        if (e.code === 'KeyT') {
+            tapTempo();
+        } else if (e.code === 'Space') {
             if (tag === 'BUTTON') return; // o botão focado já trata o Espaço
             e.preventDefault();
             AudioEngine.resume();

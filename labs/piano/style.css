@@ -915,3 +915,5 @@ body {
 .key.black:not(.active) {
   background: linear-gradient(95deg, #141313, #454241 9%, #232222 22%, #0b0a09 86%, #292625);
 }
+
+#audio-status { min-height: 44px; }

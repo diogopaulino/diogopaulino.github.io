@@ -621,3 +621,19 @@ footer {
     text-wrap: balance;
 }
 .instructions p.sub { color: var(--text-primary); opacity: .84; }
+
+#hudMeta {
+    pointer-events: auto;
+    cursor: pointer;
+    min-height: 44px;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    background: transparent;
+    border: 0;
+    border-bottom: 1px dotted currentColor;
+    touch-action: manipulation;
+}
+#hudMeta:hover { color: var(--p-1); }
+.hud { padding-block: 0; }
+#audioStatus { min-height: 44px; }

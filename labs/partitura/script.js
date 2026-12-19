@@ -1224,7 +1224,9 @@ function playSelectedScale(direction = 'asc') {
   const scale = SCALES[scaleId];
   if (!scale) return;
   const notes = direction === 'asc' ? scale.notes : [...scale.notes].reverse();
-  const gap = 0.42;
+  // Uma semínima por grau. Som e realce usam o mesmo intervalo em segundos.
+  const gap = 60 / Number(document.getElementById('scale-tempo').value);
+  scalePlayback.direction = direction;
   scalePlayback.playing = true;
   const stopBtn = document.getElementById('btn-stop-scale');
   if (stopBtn) stopBtn.disabled = false;
@@ -1234,7 +1236,7 @@ function playSelectedScale(direction = 'asc') {
 
   const start = synth.now() + 0.08;
   notes.forEach((pitch, i) => {
-    synth.playNote(pitch, { when: start + i * gap, dur: i === notes.length - 1 ? 1.1 : 0.5, vel: 0.72 });
+    synth.playNote(pitch, { when: start + i * gap, dur: i === notes.length - 1 ? 1.1 : gap * 1.1, vel: 0.72 });
     scalePlayback.timers.push(setTimeout(() => {
       showScale(scaleId, i, direction);
       flashKey(pitch);
@@ -1523,6 +1525,9 @@ function setupControlBars() {
     savePrefs();
   });
 
+  document.getElementById('scale-tempo').addEventListener('change', () => {
+    if (scalePlayback.playing) playSelectedScale(scalePlayback.direction);
+  });
   document.getElementById('btn-play-scale')?.addEventListener('click', () => playSelectedScale('asc'));
   document.getElementById('btn-play-scale-desc')?.addEventListener('click', () => playSelectedScale('desc'));
   document.getElementById('btn-stop-scale')?.addEventListener('click', () => stopScale(false));

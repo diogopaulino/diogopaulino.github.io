@@ -547,8 +547,16 @@
     });
   }
 
-  function setPedal(down) {
-    const next = pedalLocked ? true : !!down;
+  // Cada origem solta apenas o seu próprio pedal, inclusive canais MIDI distintos.
+  const pedals = new Set();
+  function setPedal(down, source = 'space') {
+    if (down) pedals.add(source);
+    else pedals.delete(source);
+    syncPedal();
+  }
+
+  function syncPedal() {
+    const next = pedalLocked || pedals.size > 0;
     if (next === pedalDown) return;
     pedalDown = next;
     Engine.setReverb(settings.reverb, pedalDown);
@@ -868,10 +876,14 @@
     const onMessage = (msg) => {
       const [status, d1, d2] = msg.data;
       const cmd = status & 0xf0;
-      if (cmd === 0x90 && d2 > 0) noteOn(d1, Math.pow(d2 / 127, 0.9), 'm');
-      else if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) noteOff(d1, 'm');
-      else if (cmd === 0xb0 && d1 === 64) setPedal(d2 >= 64);
-      else if (cmd === 0xb0 && (d1 === 123 || d1 === 120)) { releaseSources('m'); }
+      const source = `m:${msg.currentTarget.id}:${status & 15}:`;
+      if (cmd === 0x90 && d2 > 0) noteOn(d1, Math.pow(d2 / 127, 0.9), source);
+      else if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) noteOff(d1, source);
+      else if (cmd === 0xb0 && d1 === 64) setPedal(d2 >= 64, source);
+      else if (cmd === 0xb0 && (d1 === 123 || d1 === 120)) {
+        releaseSources(source);
+        if (d1 === 120) setPedal(false, source);
+      }
     };
     btn.addEventListener('click', () => {
       Engine.unlock();
@@ -884,7 +896,14 @@
           btn.querySelector('span').textContent = count ? `MIDI · ${count}` : 'MIDI: nenhum';
           btn.disabled = false;
         };
-        access.onstatechange = attach;
+        access.onstatechange = ({ port }) => {
+          if (port.type === 'input' && port.state === 'disconnected') {
+            const prefix = `m:${port.id}:`;
+            releaseSources(prefix);
+            for (const src of pedals) if (src.startsWith(prefix)) setPedal(false, src);
+          }
+          attach();
+        };
         attach();
       }).catch(() => {
         btn.querySelector('span').textContent = 'MIDI bloqueado';
@@ -919,28 +938,25 @@
 
     // Pedal momentâneo: segura enquanto o dedo/mouse está no botão.
     const pedalBtn = ui.sustainBtn;
-    const pedalPointers = new Set();
     pedalBtn.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       e.preventDefault();
       Engine.unlock();
-      pedalPointers.add(e.pointerId);
       try { pedalBtn.setPointerCapture(e.pointerId); } catch (err) { /* noop */ }
-      setPedal(true);
+      setPedal(true, 'p:' + e.pointerId);
     });
     const pedalUp = (e) => {
-      if (!pedalPointers.delete(e.pointerId)) return;
-      if (!pedalPointers.size) setPedal(false);
+      setPedal(false, 'p:' + e.pointerId);
     };
     pedalBtn.addEventListener('pointerup', pedalUp);
     pedalBtn.addEventListener('pointercancel', pedalUp);
     pedalBtn.addEventListener('lostpointercapture', pedalUp);
     pedalBtn.addEventListener('contextmenu', (e) => e.preventDefault());
     pedalBtn.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) setPedal(true); }
+      if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) setPedal(true, 'enter'); }
     });
     pedalBtn.addEventListener('keyup', (e) => {
-      if (e.key === 'Enter') { e.preventDefault(); setPedal(false); }
+      if (e.key === 'Enter') { e.preventDefault(); setPedal(false, 'enter'); }
     });
 
     ui.lockBtn.addEventListener('click', () => {
@@ -948,7 +964,7 @@
       pedalLocked = !pedalLocked;
       ui.lockBtn.classList.toggle('active', pedalLocked);
       ui.lockBtn.setAttribute('aria-pressed', String(pedalLocked));
-      setPedal(pedalLocked);
+      syncPedal();
     });
 
     ui.octDown.addEventListener('click', () => changeOctave(-1));
@@ -1012,6 +1028,8 @@
   function panic(keepPedalLock) {
     if (ui.releaseAllPointers) ui.releaseAllPointers();
     releaseSources('k:');
+    releaseSources('m:');
+    pedals.clear();
     if (!keepPedalLock) { pedalLocked = false; ui.lockBtn.classList.remove('active'); ui.lockBtn.setAttribute('aria-pressed', 'false'); }
     setPedal(false);
   }
@@ -1034,7 +1052,8 @@
     window.addEventListener('blur', () => {
       // Teclas soltas fora da janela nunca chegam como keyup.
       releaseSources('k:');
-      if (!pedalLocked) setPedal(false);
+      setPedal(false, 'enter');
+      setPedal(false);
     });
     window.addEventListener('pagehide', () => Engine.allOff(true));
     // Qualquer gesto retoma o áudio se o sistema o suspendeu (ligação, Siri…).
