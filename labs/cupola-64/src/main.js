@@ -75,6 +75,7 @@ class Game {
         h.qualitySelect.value = this.settings.quality;
         h.volumeSlider.value = this.settings.volume;
         h.volumeValue.textContent = this.settings.volume;
+        h.volumeSlider.setAttribute('aria-valuetext', this.settings.volume + '%');
         this.hud.setBest(this.settings.best);
         this.hud.setSound(!this.settings.muted);
 
@@ -100,6 +101,7 @@ class Game {
         h.volumeSlider.addEventListener('input', () => {
             this.settings.volume = Number(h.volumeSlider.value);
             h.volumeValue.textContent = this.settings.volume;
+            h.volumeSlider.setAttribute('aria-valuetext', this.settings.volume + '%');
             this.audio.setVolume(this.settings.volume / 100);
             this.saveSettings();
         });

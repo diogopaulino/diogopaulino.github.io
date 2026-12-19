@@ -18,7 +18,7 @@
   --border-strong: rgba(15, 23, 42, 0.12);
   --icon-default: #1e293b;
   --icon-hover: #ffffff;
-  --focus-ring: #93c5fd;
+  --focus-ring: #1d4ed8;
 }
 
 [data-theme="dark"] {
@@ -41,5 +41,5 @@
   --border-strong: rgba(255, 255, 255, 0.18);
   --icon-default: #e2e8f0;
   --icon-hover: #ffffff;
-  --focus-ring: #2563eb;
+  --focus-ring: #93c5fd;
 }

@@ -5,8 +5,10 @@ export function createPad(mapping, onChange, slot = 0) {
     const held = new Set();
     let unavailable = false;
     function reset() {
-        for (const action of held) onChange(action, false);
-        held.clear();
+        for (const action of held) {
+            held.delete(action);
+            onChange(action, false);
+        }
     }
     function poll() {
         if (unavailable || !navigator.getGamepads) return;

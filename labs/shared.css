@@ -757,6 +757,7 @@ footer.lab-foot a:hover {
 }
 
 @media (pointer: coarse), (max-width: 768px) {
+    #qualitySelect, #volumeSlider, button.chapter-chip,
     .menu-card .primary-button,
     #startButton.primary-button {
         min-block-size: 44px;
