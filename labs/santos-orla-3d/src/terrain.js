@@ -149,7 +149,7 @@ function inCanal(x, margin = 0) {
 function surface(material, name) {
     preload({ textures: [name] }).then(() => {
         const maps = pbrSet(name);
-        for (const key of ['map', 'normalMap', 'roughnessMap']) {
+        for (const key of ['map', 'normalMap', 'roughnessMap', 'aoMap']) {
             if (maps[key].image) material[key] = maps[key];
         }
         material.needsUpdate = true;
@@ -168,44 +168,68 @@ export function mosaicMaterial() {
     const size = 1024;
     canvas.width = canvas.height = size;
     const ctx = canvas.getContext('2d');
+    // R = altura e oclusão das juntas, G = rugosidade. O desenho da
+    // calçada alimenta os três mapas, sem confundir pedra escura com buraco.
+    const relief = document.createElement('canvas');
+    relief.width = relief.height = size;
+    const data = relief.getContext('2d');
     const count = 96;
     const unit = size / count;
     ctx.fillStyle = '#84796b';
     ctx.fillRect(0, 0, size, size);
-    const wave = (x) => 3 * Math.sin(4 * Math.PI * x / count);
-    for (let j = -4; j < count + 4; j++) {
-        const dark = ((j + count) % 24) < 9;
-        const row = [];
+    data.fillStyle = 'rgb(80 251 0)';
+    data.fillRect(0, 0, size, size);
+    const wave = x => 3 * Math.sin(4 * Math.PI * x / count);
+    for (let j = 0; j < count; j++) {
+        const dark = j % 24 < 9;
+        const row = Array.from({ length: count }, (_, i) => i + rnd() * 0.28 + (j & 1) * 0.45);
         for (let i = 0; i < count; i++) {
-            const light = dark ? 43 + rnd() * 28 : 178 + rnd() * 54;
-            row.push({ x: i + rnd() * 0.28 + (j & 1) * 0.45, light });
-        }
-        for (let i = -1; i < count; i++) {
-            const stone = row[(i + count) % count];
-            const x = stone.x - (i < 0 ? count : 0);
-            const end = row[(i + 1) % count].x + (i === count - 1 ? count : 0);
-            const y = j + wave(x);
-            const edge = j + wave(end);
-            const l = stone.light;
+            const x = row[i];
+            const end = row[i + 1] ?? row[0] + count;
+            const y = j + wave(x), edge = j + wave(end);
+            const l = dark ? 43 + rnd() * 28 : 178 + rnd() * 54;
+            const polish = rnd();
             ctx.fillStyle = `rgb(${l + 4} ${l} ${l - (dark ? 0 : 12)})`;
-            ctx.beginPath();
-            ctx.moveTo(x * unit, (y + 0.08) * unit);
-            ctx.lineTo((end - 0.06) * unit, (edge + rnd() * 0.09) * unit);
-            ctx.lineTo(end * unit, (edge + 0.91) * unit);
-            ctx.lineTo((x + rnd() * 0.1) * unit, (y + 1) * unit);
-            ctx.fill();
+            data.fillStyle = `rgb(${222 + polish * 33} ${215 - polish * 58} 0)`;
+            const stone = new Path2D();
+            stone.moveTo((x + 0.09) * unit, (y + 0.08) * unit);
+            stone.lineTo((end - 0.09) * unit, (edge + rnd() * 0.09) * unit);
+            stone.lineTo((end - 0.03) * unit, (edge + 0.84) * unit);
+            stone.lineTo((end - 0.13) * unit, (edge + 0.96) * unit);
+            stone.lineTo((x + rnd() * 0.1) * unit, (y + 0.96) * unit);
+            stone.lineTo(x * unit, (y + 0.22) * unit);
+            stone.closePath();
+            // Replique a mesma pedra na borda oposta, inclusive nos cantos.
+            const dy = Math.min(y, edge) < 0 ? size : Math.max(y, edge) + 1 > count ? -size : 0;
+            for (const g of [ctx, data]) {
+                g.fill(stone);
+                if (dy) {
+                    g.setTransform(1, 0, 0, 1, 0, dy);
+                    g.fill(stone);
+                }
+                if (end > count) {
+                    g.setTransform(1, 0, 0, 1, -size, 0);
+                    g.fill(stone);
+                    if (dy) {
+                        g.setTransform(1, 0, 0, 1, -size, dy);
+                        g.fill(stone);
+                    }
+                }
+                if (dy || end > count) g.resetTransform();
+            }
         }
     }
     const map = new THREE.CanvasTexture(canvas);
-    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    const detail = new THREE.CanvasTexture(relief);
+    for (const texture of [map, detail]) {
+        texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+        texture.anisotropy = 8;
+    }
     map.colorSpace = THREE.SRGBColorSpace;
-    map.anisotropy = 8;
-    const stone = textureSet('concrete');
     paving = new THREE.MeshStandardMaterial({
-        map, normalMap: stone.normalMap,
-        roughnessMap: stone.roughnessMap, roughness: 0.91
+        map, bumpMap: detail, bumpScale: 0.005,
+        roughnessMap: detail, aoMap: detail, aoMapIntensity: 0.48
     });
-    paving.normalScale.setScalar(0.35);
     return paving;
 }
 

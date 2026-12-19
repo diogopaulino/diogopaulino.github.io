@@ -29,7 +29,7 @@ function texMat(name, { normalScale = 1, ...opts } = {}) {
     const set = textureSet(name);
     const Ctor = opts.clearcoat || opts.sheen ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial;
     const m = new Ctor({
-        map: set.map, normalMap: set.normalMap, roughnessMap: set.roughnessMap,
+        map: set.map, normalMap: set.normalMap, aoMap: set.roughnessMap, roughnessMap: set.roughnessMap,
         roughness: 1, metalness: 0, vertexColors: true, ...opts
     });
     m.normalScale.set(normalScale, normalScale);

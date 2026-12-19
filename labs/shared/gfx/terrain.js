@@ -362,14 +362,17 @@ GfxLay gfxLayers(vec2 p, vec2 dx, vec2 dy, vec4 w, float mixB) {
             vec4 m = textureGrad(uGfxNrm, vec3(p * s, li), dx * s, dy * s);
             vec2 d = (m.xy * 2.0 - 1.0) * vec2(1.0, -1.0);
             #ifdef GFX_ANTITILE
-                float s2 = s * 0.27;
-                vec2 q = R * p * s2 + 0.37;
-                vec4 a2 = textureGrad(uGfxAlb, vec3(q, li), R * dx * s2, R * dy * s2);
-                vec4 m2 = textureGrad(uGfxNrm, vec3(q, li), R * dx * s2, R * dy * s2);
-                vec2 d2 = ((m2.xy * 2.0 - 1.0) * vec2(1.0, -1.0)) * R;
-                a = mix(a, a2, mixB);
-                d = mix(d, d2, mixB);
-                m.zw = mix(m.zw, m2.zw, mixB);
+                // Sem contribuição do segundo tile, evite as duas leituras.
+                if (mixB > 0.001) {
+                    float s2 = s * 0.27;
+                    vec2 q = R * p * s2 + 0.37;
+                    vec4 a2 = textureGrad(uGfxAlb, vec3(q, li), R * dx * s2, R * dy * s2);
+                    vec4 m2 = textureGrad(uGfxNrm, vec3(q, li), R * dx * s2, R * dy * s2);
+                    vec2 d2 = ((m2.xy * 2.0 - 1.0) * vec2(1.0, -1.0)) * R;
+                    a = mix(a, a2, mixB);
+                    d = mix(d, d2, mixB);
+                    m.zw = mix(m.zw, m2.zw, mixB);
+                }
             #endif
             A[i] = a;
             M[i] = vec4(d * uGfxNrmK[i], m.z, m.w * uGfxRoughK[i]);
@@ -446,17 +449,30 @@ const TERRAIN_FRAG_MAP = /* glsl */ `
         gL0 += l.l0 * k;
     }
     if (gSide > 0.001) {
-        bool ux = abs(gNg.x) > abs(gNg.z);
-        GfxLay l = gfxLayers(ux ? vGfxPos.zy : vGfxPos.xy, ux ? gDxX : gDxZ, ux ? gDyX : gDyZ, gW, gMixB);
-        vec3 ta = ux ? normalize(vec3(0.0, 0.0, 1.0) - gNg * gNg.z) : normalize(vec3(1.0, 0.0, 0.0) - gNg * gNg.x);
+        // Uma troca binária de projeção corta a rocha nas diagonais.
+        // Restrinja a leitura extra à transição no perfil alto.
+        float sideX = abs(gNg.x) - abs(gNg.z);
+        #ifdef GFX_CLIFF_BLEND
+            float wx = smoothstep(-0.22, 0.22, sideX);
+        #else
+            float wx = step(0.0, sideX);
+        #endif
         vec3 ty = normalize(vec3(0.0, 1.0, 0.0) - gNg * gNg.y);
-        gC += l.col * gSide;
-        gDW += (ta * l.nrm.x + ty * l.nrm.y) * gSide;
-        gAo += l.ao * gSide;
-        gRo += l.rough * gSide;
-        gCov += l.cov * gSide;
-        gH0 += l.h0 * gSide;
-        gL0 += l.l0 * gSide;
+        for (int face = 0; face < 2; face++) {
+            bool ux = face == 0;
+            float k = (ux ? wx : 1.0 - wx) * gSide;
+            if (k <= 0.0) continue;
+            GfxLay l = gfxLayers(ux ? vGfxPos.zy : vGfxPos.xy, ux ? gDxX : gDxZ, ux ? gDyX : gDyZ, gW, gMixB);
+            vec3 ta = ux ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+            ta = normalize(ta - gNg * dot(ta, gNg));
+            gC += l.col * k;
+            gDW += (ta * l.nrm.x + ty * l.nrm.y) * k;
+            gAo += l.ao * k;
+            gRo += l.rough * k;
+            gCov += l.cov * k;
+            gH0 += l.h0 * k;
+            gL0 += l.l0 * k;
+        }
     }
     // cobertura de grama: onde a camada 0 vence, o chão assume a cor da grama instanciada
     // (um pouco sob as lâminas; por inteiro além do alcance delas, para o campo não "acabar")
@@ -786,7 +802,8 @@ export function createTerrain({
     };
     material.defines = { GFX_WMIN: T.wMin.toFixed(3) };
     if (T.antiTile) material.defines.GFX_ANTITILE = '';
-    material.customProgramCacheKey = () => `gfxTerrain:${T.antiTile}:${T.wMin}`;
+    if (tn === 'high') material.defines.GFX_CLIFF_BLEND = '';
+    material.customProgramCacheKey = () => `gfxTerrain:${tn}:${T.antiTile}:${T.wMin}`;
 
     // ---------- malha ----------
     const object = new THREE.Group();

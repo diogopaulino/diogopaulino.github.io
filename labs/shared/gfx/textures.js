@@ -71,7 +71,14 @@ function bake(size, heightFn, shadeFn, strength = 2) {
             albedo[o + 2] = clamp(out[2], 0, 1) * 255;
             albedo[o + 3] = 255;
             const r = clamp(out[3], 0.02, 1) * 255;
-            rough[o] = 255;
+            // Cavidades recebem menos luz indireta. Compare a altura central
+            // com quatro vizinhos a 1 e a 4 texels, incluindo a emenda do tile.
+            const near = h[y * size + ((x + 1) & m)] + h[y * size + ((x - 1) & m)]
+                + h[((y + 1) & m) * size + x] + h[((y - 1) & m) * size + x];
+            const far = h[y * size + ((x + 4) & m)] + h[y * size + ((x - 4) & m)]
+                + h[((y + 4) & m) * size + x] + h[((y - 4) & m) * size + x];
+            const cavity = Math.max(0, (near + far) * 0.125 - h[i]);
+            rough[o] = (1 - Math.min(0.5, cavity * 1.35)) * 255;
             rough[o + 1] = r;
             rough[o + 2] = 0;
             rough[o + 3] = 255;
@@ -109,23 +116,29 @@ const RECIPES = {
     /** Areia fina e batida de Santos: grão + ondulações suaves + pegadas. */
     sand(size = 512) {
         const rnd = seeded(77);
-        const dents = Array.from({ length: 46 }, () => [rnd(), rnd(), 0.012 + rnd() * 0.016, rnd() * Math.PI]);
-        return bake(size, (u, v) => {
-            let h = fbm2(u * 6, v * 6, 4, 6, 3) * 0.55;
-            h += noise2(u * 96, v * 96, 96, 21) * 0.12 + noise2(u * 200, v * 200, 200, 4) * 0.08;
-            for (const d of dents) {
-                let dx = Math.abs(u - d[0]);
-                let dy = Math.abs(v - d[1]);
-                dx = Math.min(dx, 1 - dx);
-                dy = Math.min(dy, 1 - dy);
-                const c = Math.cos(d[3]);
-                const s = Math.sin(d[3]);
-                const ex = (dx * c + dy * s) / d[2];
-                const ey = (-dx * s + dy * c) / (d[2] * 0.45);
-                const r = ex * ex + ey * ey;
-                if (r < 1) h -= (1 - r) * 0.22;
+        // Rasterize só as caixas das marcas. As coordenadas locais conservam
+        // o sinal para a rotação e o módulo fecha as marcas na borda do mapa.
+        const dents = new Float32Array(size * size);
+        for (let k = 0; k < 46; k++) {
+            const x = rnd() * size;
+            const y = rnd() * size;
+            const r = (0.012 + rnd() * 0.016) * size;
+            const angle = rnd() * Math.PI;
+            const c = Math.cos(angle), s = Math.sin(angle);
+            for (let j = Math.ceil(y - r); j <= y + r; j++) {
+                for (let i = Math.ceil(x - r); i <= x + r; i++) {
+                    const ex = ((i - x) * c + (j - y) * s) / r;
+                    const ey = ((j - y) * c - (i - x) * s) / (r * 0.45);
+                    const depth = Math.max(0, 1 - ex * ex - ey * ey);
+                    dents[((j + size) % size) * size + (i + size) % size] += depth * depth * 0.22;
+                }
             }
-            return h;
+        }
+        return bake(size, (u, v) => {
+            const ripples = Math.sin(Math.PI * 2 * (v * 17 + 1.3 * noise2(u * 4, v * 4, 4, 2)));
+            const h = fbm2(u * 6, v * 6, 4, 6, 3) * 0.55 + ripples * 0.022;
+            return h + noise2(u * 96, v * 96, 96, 21) * 0.12 + noise2(u * 200, v * 200, 200, 4) * 0.08
+                - dents[v * size * size + u * size];
         }, (u, v, h, out) => {
             const g = noise2(u * 220, v * 220, 220, 2);
             const k = 0.84 + h * 0.26 + (g - 0.5) * 0.1;
@@ -137,8 +150,8 @@ const RECIPES = {
     asphalt(size = 512) {
         return bake(size, (u, v) => {
             const grain = noise2(u * 160, v * 160, 160, 3) * 0.5 + noise2(u * 320, v * 320, 320, 8) * 0.3;
-            const [d] = worley2(u * 9, v * 9, 9, 4);
-            const crack = smoothstep(0.045, 0.0, Math.abs(d - 0.52) ) * smoothstep(0.55, 0.75, fbm2(u * 3, v * 3, 2, 3, 12));
+            const [d1, , d2] = worley2(u * 9, v * 9, 9, 4, true);
+            const crack = (1 - smoothstep(0.008, 0.055, d2 - d1)) * smoothstep(0.55, 0.75, fbm2(u * 3, v * 3, 2, 3, 12));
             return grain * 0.6 + fbm2(u * 5, v * 5, 3, 5, 6) * 0.3 - crack * 0.6;
         }, (u, v, h, out) => {
             const patch = fbm2(u * 3, v * 3, 3, 3, 40);
@@ -460,6 +473,7 @@ export function pbr(name, {
         map: set.map,
         normalMap: set.normalMap,
         roughnessMap: set.roughnessMap,
+        aoMap: set.roughnessMap,
         roughness,
         metalness,
         envMapIntensity,

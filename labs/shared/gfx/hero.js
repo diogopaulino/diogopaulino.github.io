@@ -2420,8 +2420,8 @@ function skinTextures(old, freckles) {
     const fr = new Float32Array(S * S);
     for (const [fx, fy, r] of dots) {
         for (let y = Math.floor(fy - r - 1); y <= fy + r + 1; y++) for (let x = Math.floor(fx - r - 1); x <= fx + r + 1; x++) {
-            if (x < 0 || y < 0 || x >= S || y >= S) continue;
-            fr[y * S + x] = Math.max(fr[y * S + x], clamp(1.2 - Math.hypot(x - fx, y - fy) / r));
+            const index = ((y + S) % S) * S + (x + S) % S;
+            fr[index] = Math.max(fr[index], clamp(1.2 - Math.hypot(x - fx, y - fy) / r));
         }
     }
     skinTexCache[key] = canvasPair(S, (x, y) => {
@@ -2452,8 +2452,9 @@ function weaveTextures() {
     const S = 128;
     const N = 32;
     weaveTex = canvasPair(S, (x, y) => {
-        const u = (x / S) * N;
-        const v = (y / S) * N;
+        // Tensão irregular na trama. O ruído é periódico para unir as bordas.
+        const u = (x / S) * N + 0.25 * pnoise(x / S * 4, y / S * 7, 4, 7, 8);
+        const v = (y / S) * N + 0.22 * pnoise(x / S * 8, y / S * 3, 8, 3, 29);
         const iu = Math.floor(u);
         const iv = Math.floor(v);
         const over = (iu + iv) & 1;

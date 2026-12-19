@@ -112,10 +112,11 @@ export function ridged2(x, y, octaves = 4, period = 0, seed = 0) {
 }
 
 /** Worley F1 tileável (distância à célula mais próxima), retorna [dist, idCelula]. */
-export function worley2(x, y, period = 0, seed = 0) {
+export function worley2(x, y, period = 0, seed = 0, includeSecond = false) {
     const xi = Math.floor(x);
     const yi = Math.floor(y);
     let best = 9;
+    let second = 9;
     let id = 0;
     for (let j = -1; j <= 1; j++) {
         for (let i = -1; i <= 1; i++) {
@@ -127,11 +128,14 @@ export function worley2(x, y, period = 0, seed = 0) {
             const py = cy + hash2i(wx, wy, seed + 7);
             const d = (px - x) * (px - x) + (py - y) * (py - y);
             if (d < best) {
+                second = best;
                 best = d;
                 id = hash2i(wx, wy, seed + 13);
-            }
+            } else if (d < second) second = d;
         }
     }
+    // Na fronteira entre células as duas distâncias se igualam (F2 − F1 = 0).
+    if (includeSecond) return [Math.sqrt(best), id, Math.sqrt(second)];
     return [Math.sqrt(best), id];
 }
 

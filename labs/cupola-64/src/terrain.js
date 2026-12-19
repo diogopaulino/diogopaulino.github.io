@@ -373,7 +373,7 @@ export function smoothNormals(g) {
 export function rockMaterial(tint = 0xd9c9b4) {
     const set = textureSet('rock');
     const m = new THREE.MeshStandardMaterial({
-        color: tint, map: set.map, normalMap: set.normalMap, roughnessMap: set.roughnessMap,
+        color: tint, map: set.map, normalMap: set.normalMap, aoMap: set.roughnessMap, roughnessMap: set.roughnessMap,
         roughness: 1, metalness: 0, envMapIntensity: 0.8
     });
     m.normalScale.set(1.3, 1.3);

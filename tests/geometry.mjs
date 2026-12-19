@@ -39,3 +39,33 @@ for (const axis of ['x', 'y', 'z']) {
     assert.equal(position.getComponent(position.count - 2, index), -1);
     assert.equal(position.getComponent(position.count - 1, index), 1);
 }
+
+const { textureSet, pbr, disposeTextures } = await import('../labs/shared/gfx/textures.js');
+const { worley2 } = await import('../labs/shared/gfx/core.js');
+for (const x of [-0.25, 0, 0.75, 6.625]) {
+    const [first, cell, second] = worley2(x, 1.5, 9, 4, true);
+    assert.ok(first <= second);
+    assert.deepEqual([first, cell], worley2(x, 1.5, 9, 4));
+    const wrapped = worley2(x + 9, 1.5, 9, 4, true);
+    assert.ok(Math.abs(wrapped[0] - first) < 1e-10 && Math.abs(wrapped[2] - second) < 1e-10);
+}
+for (const name of ['asphalt', 'sand', 'woodPlanks', 'cobble', 'cloth']) {
+    const { map, normalMap, roughnessMap } = textureSet(name);
+    const material = pbr(name);
+    assert.equal(material.aoMap, roughnessMap);
+    assert.equal(map.colorSpace, 'srgb');
+    assert.equal(normalMap.colorSpace, '');
+    assert.equal(roughnessMap.colorSpace, '');
+    const n = normalMap.image.data;
+    const arm = roughnessMap.image.data;
+    let hasGroove = false;
+    for (let i = 0; i < n.length; i += 4) {
+        const length = Math.hypot(n[i] - 127.5, n[i + 1] - 127.5, n[i + 2] - 127.5);
+        assert.ok(Math.abs(length - 127.5) < 2, name);
+        assert.ok(arm[i] >= 127 && arm[i + 1] > 0);
+        if (arm[i] < 220) hasGroove = true;
+    }
+    assert.ok(hasGroove, name);
+    material.dispose();
+}
+disposeTextures();

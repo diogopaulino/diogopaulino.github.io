@@ -603,6 +603,9 @@ import {
   DataTexture,
   EquirectangularReflectionMapping,
   FloatType,
+  RedFormat,
+  UnsignedByteType,
+  LinearMipmapLinearFilter,
   LinearFilter,
   LinearSRGBColorSpace as LinearSRGBColorSpace2,
   RepeatWrapping,
@@ -616,27 +619,24 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 function getMicroGripBumpMap() {
   if (gripBumpTex) return gripBumpTex;
   const size = 64;
-  const data = new Float32Array(size * size * 4);
+  // O relevo só usa R. Pontos alternados e bordas contínuas evitam o
+  // degrau de altura que desenhava um halo em volta de cada ponto.
+  const data = new Uint8Array(size * size);
   for (let y = 0; y < size; y++) {
+    const offset = (y >> 3) % 2 * 4;
     for (let x = 0; x < size; x++) {
-      const gx = (x % 8) - 3.5;
-      const gy = (y % 8) - 3.5;
-      const d = Math.hypot(gx, gy);
-      const micro = d < 2.4 ? 0.5 + 0.5 * Math.cos((d / 2.4) * Math.PI) : 0.35;
-      const grain = 0.92 + 0.08 * Math.sin(x * 1.7 + y * 2.3);
-      const h = micro * grain;
-      const i = (y * size + x) * 4;
-      data[i] = h;
-      data[i + 1] = h;
-      data[i + 2] = h;
-      data[i + 3] = 1;
+      const d = Math.hypot(((x + offset) % 8) - 3.5, (y % 8) - 3.5);
+      const dot = 0.5 + 0.5 * Math.cos(Math.PI * Math.min(1, d / 2.9));
+      const grain = 0.95 + 0.05 * Math.sin((17 * x + 23 * y) * Math.PI * 2 / size);
+      data[y * size + x] = Math.round(255 * (0.22 + 0.78 * dot) * grain);
     }
   }
-  gripBumpTex = new DataTexture(data, size, size, RGBAFormat, FloatType);
+  gripBumpTex = new DataTexture(data, size, size, RedFormat, UnsignedByteType);
   gripBumpTex.wrapS = RepeatWrapping;
   gripBumpTex.wrapT = RepeatWrapping;
   gripBumpTex.repeat.set(28, 28);
-  gripBumpTex.minFilter = LinearFilter;
+  gripBumpTex.generateMipmaps = true;
+  gripBumpTex.minFilter = LinearMipmapLinearFilter;
   gripBumpTex.magFilter = LinearFilter;
   gripBumpTex.needsUpdate = true;
   return gripBumpTex;
@@ -695,8 +695,12 @@ function prepare(root2, anisotropy) {
     material.envMapIntensity = 1;
     material.roughness = Math.min(1, material.roughness ?? 1);
     material.metalness = material.metalness ?? 1;
-    material.normalScale?.set(1.15, 1.15);
-    if (!material.bumpMap && !originallyTransparent) {
+    // O carregador já corrige o sentido Y segundo a convenção do glTF.
+    if (material.normalMap && material.normalScale && !material.userData.gripPrepared) {
+      material.normalScale.multiplyScalar(1.15);
+      material.userData.gripPrepared = true;
+    }
+    if (!material.normalMap && !material.bumpMap && !originallyTransparent && mesh.geometry.attributes.uv) {
       material.bumpMap = microBump;
       material.bumpScale = 0.006;
     }
