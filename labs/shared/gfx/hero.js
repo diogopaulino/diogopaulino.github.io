@@ -68,6 +68,7 @@
  *   mode        chave de HERO_MODES (padrão 'idle'). Troca de modo mistura em `blend` s (padrão 0,22).
  *   speed       gait: velocidade no mundo (m/s) — a fase avança pelo comprimento real do passo, sem patinar;
  *               cycle: multiplicador do ritmo.
+ *   groundFn    altura em metros no ponto (x,z) do mundo, quando há apoio no terreno.
  *   phase       fixa a fase à mão (rad nos cíclicos; 0..1 em jump/attack/hit/die; s nos demais).
  *   amount      0..1 amplitude do passo (padrão derivado de speed). Em carry/hold, 0 = parado.
  *   duration    s para os modos de disparo único          blend   s de mistura na troca
@@ -3022,9 +3023,47 @@ export function createHero(options = {}) {
     const bodyK = ((M.thigh + M.shin) * M.scale) / 0.83;
     const exprv = { smile: 0, jaw: 0, brow: 0, blink: 0 };
 
+    // IK sagital com duas barras. Conserva o avanço do pé e a fase de
+    // balanço. Só a diferença de cota entre o tornozelo e a raiz altera o
+    // alcance. A pelve acompanha o lado mais baixo e o joelho oposto dobra.
+    const support = [0, 0];
+    const legs = [B.thighL, B.thighR];
+    function plantFeet(dt, heightAt) {
+        const L = M.thigh, S = M.shin;
+        const k = 1 - Math.exp(-24 * dt);
+        for (let i = 0; i < 2; i++) {
+            bones[legs[i] + 2].getWorldPosition(_v);
+            const dy = (heightAt(_v.x, _v.z) - root.position.y) / M.scale;
+            // Não tenta alcançar o fundo de precipícios nem o chão sob plataformas.
+            const target = Math.abs(dy) < 0.28 ? clamp(dy, -0.13, 0.13) : 0;
+            support[i] += (target - support[i]) * k;
+        }
+        const drop = Math.min(0, support[0], support[1]);
+        bones[0].position.y += drop;
+        for (let i = 0; i < 2; i++) {
+            const lift = support[i] - drop;
+            if (lift < 0.0001) continue;
+            const hip = bones[legs[i]].rotation;
+            const knee = bones[legs[i] + 1].rotation;
+            const ankle = bones[legs[i] + 2].rotation;
+            const a = bones[0].rotation.x + hip.x;
+            const b = a + knee.x;
+            const z = L * Math.sin(a) + S * Math.sin(b);
+            const y = Math.max(0.12, L * Math.cos(a) + S * Math.cos(b) - lift);
+            const flex = Math.acos(clamp((y*y + z*z - L*L - S*S) / (2*L*S), -1, 1));
+            const angle = Math.atan2(z, y) - Math.atan2(S * Math.sin(flex), L + S * Math.cos(flex));
+            hip.x += angle - a;
+            knee.x = flex;
+            ankle.x += b - angle - flex;
+        }
+    }
+
     function apply(P, dt, st) {
         for (let i = 0; i < NB; i++) bones[i].rotation.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
         bones[0].position.set(rest[0].x + P[HX], rest[0].y + P[HY], rest[0].z + P[HZ]);
+        if (st.groundFn && (HERO_MODES[hero.mode]?.type === 'gait' || hero.mode === 'idle')) {
+            plantFeet(dt, st.groundFn);
+        } else support[0] = support[1] = 0;
         const live = P[LOOK];
         const sp = named.spine.rotation;
         const ch = named.chest.rotation;
