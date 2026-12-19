@@ -4,6 +4,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const empty = document.getElementById('emptyResults');
     const grid = document.getElementById('projectsGrid');
     const list = document.getElementById('listMode');
+    const previews = document.getElementById('showPreviews');
     const filters = [...document.querySelectorAll('.filter-btn[data-filter]')];
 
     function normalize(text) {
@@ -17,7 +18,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const groups = card.dataset.groups.split(',');
         const slug = card.pathname.split('/')[2];
         const text = normalize([slug, card.textContent, groups.includes('3d') ? '3D' : ''].join(' '));
-        return { card, groups, text };
+        return { card, groups, text, slug };
     });
 
     // A URL também funciona em uma nova aba. Recupera seleções anteriores à migração.
@@ -39,6 +40,7 @@ document.addEventListener('DOMContentLoaded', () => {
             button.setAttribute('aria-pressed', String(button.dataset.filter === group));
         }
         count.textContent = visible === 0 ? 'Nenhum lab encontrado' : visible === 1 ? '1 lab' : `${visible} labs`;
+        previews.disabled = visible === 0;
         empty.hidden = visible !== 0;
     }
 
@@ -74,7 +76,7 @@ document.addEventListener('DOMContentLoaded', () => {
         search.focus();
     });
     document.addEventListener('keydown', event => {
-        if (event.key !== '/' || event.altKey || event.ctrlKey || event.metaKey || event.target === search) return;
+        if (dialog.open || event.key !== '/' || event.altKey || event.ctrlKey || event.metaKey || event.target === search) return;
         event.preventDefault();
         search.focus();
         search.select();
@@ -93,5 +95,89 @@ document.addEventListener('DOMContentLoaded', () => {
             else results[0]?.card.focus();
         }
     });
+    // A grade só precisa das miniaturas. A imagem grande é pedida ao abrir a prévia.
+    const dialog = document.getElementById('preview');
+    const image = document.getElementById('previewImage');
+    const error = document.getElementById('previewError');
+    const jump = document.getElementById('jumpLab');
+    const next = document.getElementById('nextLab');
+    const previous = document.getElementById('previousLab');
+    let selection = [];
+    let current = 0;
+
+    function showLab(index) {
+        current = (index + selection.length) % selection.length;
+        const { card, slug } = selection[current];
+        const name = card.querySelector('h2').textContent;
+        document.getElementById('previewPosition').textContent = `${current + 1} / ${selection.length}`;
+        document.getElementById('previewName').textContent = name;
+        document.getElementById('previewDescription').textContent = card.querySelector('p').textContent;
+        document.getElementById('openLab').href = card.href;
+        error.hidden = true;
+        image.hidden = false;
+        image.alt = card.querySelector('img').alt || name;
+        image.parentElement.style.backgroundImage = `url("${card.querySelector('img').src}")`;
+        image.style.opacity = '0';
+        image.src = `./previews/full/${slug}.jpg`;
+    }
+
+    image.addEventListener('load', () => {
+        image.style.opacity = '1';
+        image.parentElement.style.backgroundImage = '';
+    });
+    image.addEventListener('error', () => {
+        if (!dialog.open) return;
+        const fallback = selection[current].card.querySelector('img').src;
+        if (image.src !== fallback) image.src = fallback;
+        else {
+            image.hidden = true;
+            error.hidden = false;
+        }
+    });
+    previews.addEventListener('click', () => {
+        selection = cards.filter(({ card }) => !card.hidden);
+        if (!selection.length) return;
+        next.disabled = previous.disabled = jump.disabled = selection.length === 1;
+        const placeholder = new Option('Ir para…', '');
+        placeholder.disabled = true;
+        jump.replaceChildren(placeholder, ...selection.map(({ card }, index) =>
+            new Option(`${index + 1}. ${card.querySelector('h2').textContent}`, index)));
+        jump.selectedIndex = 0;
+        showLab(0);
+        dialog.showModal();
+    });
+    jump.addEventListener('change', () => {
+        if (jump.value === '') return;
+        showLab(Number(jump.value));
+        jump.selectedIndex = 0;
+    });
+    previous.addEventListener('click', () => showLab(current - 1));
+    next.addEventListener('click', () => showLab(current + 1));
+    document.getElementById('closePreview').addEventListener('click', () => dialog.close());
+    dialog.addEventListener('keydown', event => {
+        if (event.target === jump || event.altKey || event.ctrlKey || event.metaKey) return;
+        if (event.key === 'ArrowRight') next.click();
+        else if (event.key === 'ArrowLeft') previous.click();
+        else return;
+        event.preventDefault();
+    });
+    dialog.addEventListener('close', () => {
+        image.removeAttribute('src');
+        image.parentElement.style.backgroundImage = '';
+        previews.focus({ preventScroll: true });
+    });
+    let start = null;
+    image.addEventListener('touchstart', event => {
+        start = event.touches.length === 1 ? event.touches[0] : null;
+    }, { passive: true });
+    image.addEventListener('touchcancel', () => { start = null; });
+    image.addEventListener('touchend', event => {
+        if (!start) return;
+        const end = event.changedTouches[0];
+        const dx = end.clientX - start.clientX;
+        const dy = end.clientY - start.clientY;
+        start = null;
+        if (Math.abs(dx) > Math.max(45, Math.abs(dy) * 1.5)) (dx < 0 ? next : previous).click();
+    }, { passive: true });
     render();
 });

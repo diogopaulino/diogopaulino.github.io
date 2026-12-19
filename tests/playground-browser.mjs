@@ -122,7 +122,13 @@ async function checkControls(path, evaluate, reload) {
         const input = value => evaluate(`document.querySelector('#game-search').value = ${JSON.stringify(value)};
             document.querySelector('#game-search').dispatchEvent(new Event('input'))`);
         await waitFor("document.querySelector('.game-card img[src]')");
+        await waitFor("document.querySelector('.game-card img').naturalWidth > 0");
         assert.ok(await evaluate("document.querySelector('.game-card:last-of-type img[data-cover]')"));
+        assert.ok(await evaluate(`(() => {
+            const img = document.querySelector('.game-card img');
+            const remote = document.querySelector('#external-covers').checked;
+            return remote || (img.src.startsWith('data:image/svg+xml') && img.closest('.illustrated') !== null);
+        })()`));
         await input('zzzzxxyy');
         await waitFor("!document.querySelector('.empty-games').hidden");
         const last = await evaluate("document.querySelector('.game-card:last-of-type .game-title').textContent");
@@ -143,6 +149,7 @@ async function checkControls(path, evaluate, reload) {
         assert.ok(await evaluate("!!document.querySelector('#labs-easter-egg.revealed a[href=\"/labs/\"]')"));
     }
     if (path === '/labs/') {
+        assert.ok(await evaluate("!performance.getEntriesByType('resource').some(e => e.name.includes('/previews/full/'))"));
         if (process.env.CHECK_IMAGES === '1') {
             const { checkAssets } = await import('./visual-assets.mjs');
             await checkAssets(evaluate);
@@ -158,9 +165,14 @@ async function checkControls(path, evaluate, reload) {
         await reload();
         assert.deepEqual(await evaluate(visibleCards + '.map(card => card.pathname)'), ['/labs/piano/']);
         assert.equal(await evaluate("document.querySelector('[data-filter=music]').ariaPressed"), 'true');
+        await evaluate("document.querySelector('#showPreviews').click()");
+        assert.ok(await evaluate("document.querySelector('#preview').open && document.querySelector('#nextLab').disabled"));
+        assert.equal(await evaluate("document.querySelector('#openLab').pathname"), '/labs/piano/');
+        await evaluate("document.querySelector('#closePreview').click()");
+        await waitFor("document.activeElement.id === 'showPreviews'");
         await evaluate(`document.getElementById('labsSearch').value = 'xyz-inexistente';
             document.getElementById('labsSearch').dispatchEvent(new Event('input'))`);
-        assert.ok(await evaluate("!document.getElementById('emptyResults').hidden"));
+        assert.ok(await evaluate("!document.getElementById('emptyResults').hidden && document.querySelector('#showPreviews').disabled"));
         await evaluate("document.getElementById('resetFilters').click()");
         assert.equal(await evaluate(visibleCards + '.length'), pages.length);
         await evaluate(`document.querySelector('[data-filter="3d"]').click();
@@ -172,6 +184,27 @@ async function checkControls(path, evaluate, reload) {
         await reload();
         assert.equal(await evaluate("document.querySelector('#projectsGrid').classList.contains('compact')"), compact === 'true');
         await evaluate("document.querySelector('#listMode').click(); document.querySelector('#resetFilters').click()");
+        const previews = await evaluate(`(async () => {
+            const image = document.querySelector('#previewImage');
+            const paths = [];
+            document.querySelector('#showPreviews').click();
+            for (const card of document.querySelectorAll('.project-card')) {
+                await image.decode();
+                if (!image.alt || image.naturalWidth !== 1280 || image.naturalHeight !== 800) throw Error(image.src);
+                const link = document.querySelector('#openLab');
+                if (link.href !== card.href || !image.src.endsWith('/' + card.pathname.split('/')[2] + '.jpg')) throw Error(link.href);
+                paths.push(link.pathname);
+                document.querySelector('#nextLab').click();
+            }
+            const jump = document.querySelector('#jumpLab');
+            jump.value = String(paths.length - 2);
+            jump.dispatchEvent(new Event('change'));
+            await image.decode();
+            if (document.querySelector('#openLab').pathname !== paths.at(-2)) throw Error('Seleção de prévia');
+            document.querySelector('#closePreview').click();
+            return paths.sort();
+        })()`);
+        assert.deepEqual(previews, [...pages].sort());
     }
     if (lab === 'image-editor') {
         assert.ok(await evaluate("document.getElementById('controlsArea').inert"));
@@ -248,9 +281,11 @@ async function checkControls(path, evaluate, reload) {
                 for (const label of labels) keys.find(k => k.textContent.trim() === label).click();
                 return document.querySelector('#display-main').textContent;
             };
-            return [press(['AC', '9', '×', '7', '=']), press(['AC', '2', '+', '3', '×', '4', '='])];
+            press(['AC', '9', '×']);
+            const op = document.querySelector('#keypad .pending')?.dataset.op;
+            return [op, press(['7', '=']), press(['AC', '2', '+', '3', '×', '4', '=']), !!document.querySelector('#keypad .pending')];
         })()`);
-        assert.deepEqual(result, ['63', '14']);
+        assert.deepEqual(result, ['*', '63', '14', false]);
         assert.equal(await evaluate(`(() => {
             const key = value => document.dispatchEvent(new KeyboardEvent('keydown', { key: value }));
             key('+');

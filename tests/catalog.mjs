@@ -38,6 +38,17 @@ for (const path of ['/', '/labs/', ...paths]) {
     check(meta['og:url'] === base + path, 'og:url');
     check(meta.author === 'Diogo Paulino' && title?.includes('Diogo Paulino'), 'autoria');
     check(meta.viewport?.includes('viewport-fit=cover'), 'viewport');
+    if (paths.includes(path)) {
+        const slug = path.split('/')[2];
+        const image = '/labs/previews/full/' + slug + '.jpg';
+        const mark = '/labs/marks/' + slug + '.svg';
+        check(html.includes('href="' + mark + '"') && (await stat(file(mark.slice(1)))).size, 'emblema');
+        check(meta['og:image'] === base + image && (await stat(file(image.slice(1)))).size, 'imagem social');
+        check(meta['og:image:width'] === '1280' && meta['og:image:height'] === '800', 'dimensões');
+        check(meta['og:image:alt'] && meta['og:image:alt'] === meta['twitter:image:alt'], 'texto alternativo');
+        const data = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+        check(data['@graph'].some(item => item.image === base + image), 'imagem no JSON-LD');
+    }
     for (const name of ['title', 'description', 'image']) {
         const value = meta['og:' + name];
         check(value && value === meta['twitter:' + name], name);

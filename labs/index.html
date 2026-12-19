@@ -29,7 +29,7 @@
   <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
   <link rel="stylesheet" href="/assets/css/tokens.css">
   <link rel="stylesheet" href="/labs/shared.css?v=17">
-  <link rel="stylesheet" href="/labs/style.css?v=9">
+  <link rel="stylesheet" href="/labs/style.css?v=10">
   <script type="application/ld+json">
   {
   "@context": "https://schema.org",
@@ -403,6 +403,12 @@
 
     <div class="view-options">
       <p id="labsResultCount" class="labs-result-count" aria-live="polite">46 labs</p>
+      <button type="button" class="filter-btn" id="showPreviews" aria-haspopup="dialog" aria-controls="preview">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.6">
+          <rect x="2" y="3" width="16" height="14" rx="2"/><path d="m2 14 5-5 4 4 3-3 4 4"/><circle cx="13" cy="7" r="1"/>
+        </svg>
+        Prévias
+      </button>
       <button type="button" id="listMode" aria-pressed="false" aria-controls="projectsGrid" title="Lista compacta" aria-label="Lista compacta">
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.7">
           <path d="M1 4h3m3 0h12M1 10h3m3 0h12M1 16h3m3 0h12"/>
@@ -413,7 +419,7 @@
 
     <div id="projectsGrid" class="projects-grid">
       <a href="/labs/santos-orla-3d/" class="project-card" data-groups="creative,game,3d">
-        <img class="lab-preview" src="./previews/santos-orla-3d.webp" width="512" height="328" alt="" decoding="async" fetchpriority="high">
+        <img class="lab-preview" src="./previews/santos-orla-3d.webp" width="512" height="328" alt="Calçadão de pedra portuguesa, ciclovia e edifícios da orla" decoding="async" fetchpriority="high">
         <div class="project-content">
           <h2>Santos Orla 3D</h2>
           <p>Sobrevoe a orla e percorra os jardins e canais do José Menino à Ponta da Praia.</p>
@@ -425,7 +431,7 @@
         </div>
       </a>
       <a href="/labs/santos-1908/" class="project-card" data-groups="creative,3d">
-        <img class="lab-preview" src="./previews/santos-1908.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/santos-1908.webp" width="512" height="328" alt="Navio a vapor na névoa do estuário de Santos" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Santos, 1908</h2>
           <p>Acompanhe a chegada do Kasato Maru ao porto de Santos em uma viagem pelo tempo.</p>
@@ -437,7 +443,7 @@
         </div>
       </a>
       <a href="/labs/ps5-controller/" class="project-card" data-groups="game,creative,3d">
-        <img class="lab-preview" src="./previews/ps5-controller.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/ps5-controller.webp" width="512" height="328" alt="Controle de videogame em iluminação de estúdio com seletor de acabamento" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>PS5 Controller</h2>
           <p>Examine três edições do DualSense e teste os botões e a vibração do seu controle.</p>
@@ -449,7 +455,7 @@
         </div>
       </a>
       <a href="/labs/poker/" class="project-card" data-groups="game,creative,3d">
-        <img class="lab-preview" src="./previews/poker.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/poker.webp" width="512" height="328" alt="Cartas, fichas e posições dos jogadores na mesa de feltro verde" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Poker</h2>
           <p>Jogue Texas Hold’em contra até três adversários e aprenda a calcular as chances do pote.</p>
@@ -461,7 +467,7 @@
         </div>
       </a>
       <a href="/labs/xadrez/" class="project-card" data-groups="game,creative,3d">
-        <img class="lab-preview" src="./previews/xadrez.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/xadrez.webp" width="512" height="328" alt="Tabuleiro, peças de madeira e painel da partida" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Xadrez</h2>
           <p>Pratique contra o computador ou dispute uma partida local em um tabuleiro de marfim e ébano.</p>
@@ -473,7 +479,7 @@
         </div>
       </a>
       <a href="/labs/rastro-vermelho/" class="project-card" data-groups="game,creative,3d">
-        <img class="lab-preview" src="./previews/rastro-vermelho.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/rastro-vermelho.webp" width="512" height="328" alt="Cavaleiro em um acampamento na paisagem do faroeste" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Rastro Vermelho</h2>
           <p>Cavalgue por serras, cânions e pradarias em uma campanha de faroeste.</p>
@@ -485,7 +491,7 @@
         </div>
       </a>
             <a href="/labs/cupola-64/" class="project-card" data-groups="game,creative,3d">
-        <img class="lab-preview" src="./previews/cupola-64.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/cupola-64.webp" width="512" height="328" alt="Caminho entre moedas douradas até a porta da cúpula" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Cúpola 64</h2>
           <p>Use o salto triplo de Nico para encontrar as sete estrelas do vitral.</p>
@@ -497,7 +503,7 @@
         </div>
       </a>
       <a href="/labs/menina-da-lanterna/" class="project-card" data-groups="game,creative,3d">
-        <img class="lab-preview" src="./previews/menina-da-lanterna.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/menina-da-lanterna.webp" width="512" height="328" alt="Menina com uma lanterna entre casas e campos ao cair da noite" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>A Menina da Lanterna</h2>
           <p>Guie Clara pelas ruas de Vale-da-Bruma e proteja a última chama até o amanhecer.</p>
@@ -509,7 +515,7 @@
         </div>
       </a>
             <a href="/labs/nina/" class="project-card" data-groups="game,creative,3d">
-        <img class="lab-preview" src="./previews/nina.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/nina.webp" width="512" height="328" alt="Raposa diante de uma clareira no vale" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Nina</h2>
           <p>Ajude a raposinha a resgatar os filhotes e colher amoras para o piquenique.</p>
@@ -521,7 +527,7 @@
         </div>
       </a>
             <a href="/labs/quimera/" class="project-card" data-groups="game,creative,3d">
-        <img class="lab-preview" src="./previews/quimera.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/quimera.webp" width="512" height="328" alt="Personagem em um palco com seletores de roupa e acessórios" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Quimera</h2>
           <p>Combine cabeças, trajes e acessórios e fotografe sua criação no estúdio.</p>
@@ -533,7 +539,7 @@
         </div>
       </a>
       <a href="/labs/castelo-estelar/" class="project-card" data-groups="creative,3d">
-        <img class="lab-preview" src="./previews/castelo-estelar.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/castelo-estelar.webp" width="512" height="328" alt="Caminho de pedra iluminado e torres do castelo à noite" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Castelo Estelar</h2>
           <p>Recupere seis estrelas caídas e devolva a luz ao castelo.</p>
@@ -545,7 +551,7 @@
         </div>
       </a>
                               <a href="/labs/jurassic/" class="project-card" data-groups="game,creative,3d">
-        <img class="lab-preview" src="./previews/jurassic.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/jurassic.webp" width="512" height="328" alt="Veículo de safári diante da entrada do parque" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Jurassic</h2>
           <p>Dirija um jipe pela reserva e registre os dinossauros no diário de campo.</p>
@@ -557,7 +563,7 @@
         </div>
       </a>
                         <a href="/labs/grao/" class="project-card" data-groups="tools">
-        <img class="lab-preview" src="./previews/grao.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/grao.webp" width="512" height="328" alt="Consumo de cafeína, curva ao longo do dia e doses para registrar" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Grão</h2>
           <p>Registre suas bebidas e acompanhe a estimativa de cafeína ao longo do dia.</p>
@@ -569,7 +575,7 @@
         </div>
       </a>
       <a href="/labs/orbis/" class="project-card" data-groups="creative,3d">
-        <img class="lab-preview" src="./previews/orbis.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/orbis.webp" width="512" height="328" alt="Planetas, trajetórias e controles de tempo do Sistema Solar" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Orbis</h2>
           <p>Explore planetas e luas do Sistema Solar e avance no tempo para observar as órbitas.</p>
@@ -583,7 +589,7 @@
 
       
       <a href="/labs/neon-rider/" class="project-card" data-groups="game,creative,3d">
-        <img class="lab-preview" src="./previews/neon-rider.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/neon-rider.webp" width="512" height="328" alt="Moto na pista molhada entre edifícios iluminados" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Neon Rider</h2>
           <p>Troque as marchas e incline a moto nas curvas de uma avenida iluminada por néon.</p>
@@ -595,7 +601,7 @@
         </div>
       </a>
       <a href="/labs/guerreiro-castelo/" class="project-card" data-groups="game,creative,3d">
-        <img class="lab-preview" src="./previews/guerreiro-castelo.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/guerreiro-castelo.webp" width="512" height="328" alt="Duelo junto à lareira de um salão medieval" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>O Guerreiro e o Castelo</h2>
           <p>Atravesse o mar com Dico e Teco e encontre Camila no castelo.</p>
@@ -607,7 +613,7 @@
         </div>
       </a>
       <a href="/labs/river-knight/" class="project-card" data-groups="game,3d">
-        <img class="lab-preview" src="./previews/river-knight.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/river-knight.webp" width="512" height="328" alt="Barco a vela entre encostas rochosas e corredeiras" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>River Knight</h2>
           <p>Controle o leme e o ritmo das remadas para passar pelas torres e chegar ao castelo.</p>
@@ -619,7 +625,7 @@
         </div>
       </a>
       <a href="/labs/jornada-do-anel/" class="project-card" data-groups="game,creative,3d">
-        <img class="lab-preview" src="./previews/jornada-do-anel.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/jornada-do-anel.webp" width="512" height="328" alt="Viajante na estrada de terra entre campos e colinas" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>A Jornada do Anel</h2>
           <p>Saia do Condado e leve o anel em uma viagem de cinco capítulos.</p>
@@ -631,7 +637,7 @@
         </div>
       </a>
       <a href="/labs/joao-e-o-pe-de-feijao/" class="project-card" data-groups="game,creative,3d">
-        <img class="lab-preview" src="./previews/joao-e-o-pe-de-feijao.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/joao-e-o-pe-de-feijao.webp" width="512" height="328" alt="João e a vaca na trilha entre cercas e casas do vilarejo" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>João e o Pé de Feijão</h2>
           <p>Negocie a vaca Mimosa, suba o pé de feijão e procure os tesouros do gigante.</p>
@@ -643,7 +649,7 @@
         </div>
       </a>
       <a href="/labs/beige-box/" class="project-card" data-groups="creative,3d">
-        <img class="lab-preview" src="./previews/beige-box.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/beige-box.webp" width="512" height="328" alt="Computador, luminária e cartazes no quarto dos anos 90" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Beige Box</h2>
           <p>Ligue o 486, explore a escrivaninha e descubra o que há no disquete SECRET.</p>
@@ -655,7 +661,7 @@
         </div>
       </a>
             <a href="/labs/ravi-123/" class="project-card" data-groups="game,creative">
-        <img class="lab-preview" src="./previews/ravi-123.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/ravi-123.webp" width="512" height="328" alt="Festa em pixel art com números coloridos para escolher" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Ravi 1·2·3</h2>
           <p>Toque nos números e ajude Ravi a preparar uma festa surpresa.</p>
@@ -667,7 +673,7 @@
         </div>
       </a>
       <a href="/labs/rock-kombat/" class="project-card" data-groups="game,music">
-        <img class="lab-preview" src="./previews/rock-kombat.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/rock-kombat.webp" width="512" height="328" alt="Dois lutadores na arena portuária e indicadores de energia" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Rock Kombat</h2>
           <p>Treine golpes, entre na turnê ou chame alguém para um duelo local.</p>
@@ -679,7 +685,7 @@
         </div>
       </a>
       <a href="/labs/videogame/" class="project-card" data-groups="game">
-        <img class="lab-preview" src="./previews/videogame.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/videogame.webp" width="512" height="328" alt="Catálogo de jogos com busca e capas ilustradas" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Videogame</h2>
           <p>Abra sua ROM de Mega Drive e ajuste o efeito de tela de tubo.</p>
@@ -691,7 +697,7 @@
         </div>
       </a>
       <a href="/labs/lander/" class="project-card" data-groups="game">
-        <img class="lab-preview" src="./previews/lander.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/lander.webp" width="512" height="328" alt="Módulo de pouso sobre crateras e painel de voo" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Lunar Lander</h2>
           <p>Controle o empuxo, monitore o combustível e pouse na superfície lunar.</p>
@@ -703,7 +709,7 @@
         </div>
       </a>
       <a href="/labs/kong-kong/" class="project-card" data-groups="game">
-        <img class="lab-preview" src="./previews/kong-kong.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/kong-kong.webp" width="512" height="328" alt="Plataformas, moedas e camadas de mata na floresta" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Kong Kong</h2>
           <p>Salte entre plataformas e use os canhões para chegar ao Rei Croco.</p>
@@ -715,7 +721,7 @@
         </div>
       </a>
       <a href="/labs/jungle-run/" class="project-card" data-groups="game">
-        <img class="lab-preview" src="./previews/jungle-run.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/jungle-run.webp" width="512" height="328" alt="Percurso noturno na floresta com moedas e obstáculos" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Jungle Run</h2>
           <p>Passe por armadilhas e atravesse as cinco fases da floresta.</p>
@@ -727,7 +733,7 @@
         </div>
       </a>
       <a href="/labs/space-shooter/" class="project-card" data-groups="game">
-        <img class="lab-preview" src="./previews/space-shooter.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/space-shooter.webp" width="512" height="328" alt="Nave diante de uma formação de inimigos acima de um planeta" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Neon Invaders</h2>
           <p>Derrube as ondas de invasores antes que atravessem a linha de defesa.</p>
@@ -739,7 +745,7 @@
         </div>
       </a>
       <a href="/labs/tetris/" class="project-card" data-groups="game">
-        <img class="lab-preview" src="./previews/tetris.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/tetris.webp" width="512" height="328" alt="Peças em queda no visor de um console portátil" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Tetris 90s</h2>
           <p>Encaixe os blocos, guarde peças e pratique o T-spin em um console portátil.</p>
@@ -751,7 +757,7 @@
         </div>
       </a>
       <a href="/labs/claude-bros/" class="project-card" data-groups="game,creative,3d">
-        <img class="lab-preview" src="./previews/claude-bros.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/claude-bros.webp" width="512" height="328" alt="Plataformas de grama e passagens sobre a água" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Claude Bros</h2>
           <p>Colete faíscas, salte sobre os musgosos e alcance o estandarte.</p>
@@ -763,7 +769,7 @@
         </div>
       </a>
       <a href="/labs/snake/" class="project-card" data-groups="game">
-        <img class="lab-preview" src="./previews/snake.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/snake.webp" width="512" height="328" alt="Console portátil com o jogo da serpente no visor verde" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Retro Snake</h2>
           <p>Guie a cobrinha em uma tela de cristal líquido inspirada nos anos 90.</p>
@@ -775,7 +781,7 @@
         </div>
       </a>
       <a href="/labs/minesweeper/" class="project-card" data-groups="game">
-        <img class="lab-preview" src="./previews/minesweeper.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/minesweeper.webp" width="512" height="328" alt="Campo minado com cronômetro e seletor de dificuldade" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Campo Minado 95</h2>
           <p>Leia os números e marque as minas em um campo com visual de 1995.</p>
@@ -787,7 +793,7 @@
         </div>
       </a>
       <a href="/labs/tamagotchi/" class="project-card" data-groups="game,creative">
-        <img class="lab-preview" src="./previews/tamagotchi.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/tamagotchi.webp" width="512" height="328" alt="Bichinho virtual em um aparelho amarelo com visor de relógio" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>RakuRaku Dinokun</h2>
           <p>Alimente seu dinossauro de bolso, cuide do ambiente e jogue jan-ken-po.</p>
@@ -799,7 +805,7 @@
         </div>
       </a>
       <a href="/labs/cyberos/" class="project-card" data-groups="creative,game,tools">
-        <img class="lab-preview" src="./previews/cyberos.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/cyberos.webp" width="512" height="328" alt="Terminal verde e área de trabalho do sistema fictício" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>CyberOS Terminal</h2>
           <p>Explore arquivos pelo terminal e organize as janelas de um sistema fictício.</p>
@@ -811,7 +817,7 @@
         </div>
       </a>
       <a href="/labs/matrix/" class="project-card" data-groups="creative">
-        <img class="lab-preview" src="./previews/matrix.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/matrix.webp" width="512" height="328" alt="Colunas de caracteres verdes em várias profundidades" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Matrix</h2>
           <p>Ajuste a velocidade, a cor e o brilho de uma chuva de caracteres.</p>
@@ -823,7 +829,7 @@
         </div>
       </a>
       <a href="/labs/aurora-flow/" class="project-card" data-groups="creative">
-        <img class="lab-preview" src="./previews/aurora-flow.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/aurora-flow.webp" width="512" height="328" alt="Cortinas de luz boreal sobre as montanhas" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Aurora Flow</h2>
           <p>Mude o vento e observe as cortinas de luz refletidas no fiorde.</p>
@@ -835,7 +841,7 @@
         </div>
       </a>
       <a href="/labs/paint/" class="project-card" data-groups="creative,tools">
-        <img class="lab-preview" src="./previews/paint.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/paint.webp" width="512" height="328" alt="Pinceladas coloridas na tela com paleta e ferramentas de desenho" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Paint Lab</h2>
           <p>Desenhe em camadas com pincéis sensíveis à pressão e gestos de zoom.</p>
@@ -847,7 +853,7 @@
         </div>
       </a>
       <a href="/labs/gravity/" class="project-card" data-groups="creative">
-        <img class="lab-preview" src="./previews/gravity.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/gravity.webp" width="512" height="328" alt="Corpos em órbita e controles da simulação gravitacional" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Gravity</h2>
           <p>Altere massas e velocidades e acompanhe órbitas e colisões passo a passo.</p>
@@ -859,7 +865,7 @@
         </div>
       </a>
       <a href="/labs/image-optimizer/" class="project-card" data-groups="tools">
-        <img class="lab-preview" src="./previews/image-optimizer.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/image-optimizer.webp" width="512" height="328" alt="Fotografias de demonstração na fila de compressão" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Image Optimizer</h2>
           <p>Comprima e converta fotos em lote, compare o resultado e baixe um ZIP.</p>
@@ -871,7 +877,7 @@
         </div>
       </a>
       <a href="/labs/image-editor/" class="project-card" data-groups="tools">
-        <img class="lab-preview" src="./previews/image-editor.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/image-editor.webp" width="512" height="328" alt="Fotografia de uma borboleta no editor com ajustes de luz e cor" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Image Editor</h2>
           <p>Recorte fotos e ajuste luz, cor e intensidade dos filtros sem alterar o original.</p>
@@ -883,7 +889,7 @@
         </div>
       </a>
       <a href="/labs/pomodoro/" class="project-card" data-groups="tools">
-        <img class="lab-preview" src="./previews/pomodoro.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/pomodoro.webp" width="512" height="328" alt="Temporizador circular de foco e lista de tarefas" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Pomodoro</h2>
           <p>Alterne foco e descanso com uma lista de tarefas, sons e estatísticas.</p>
@@ -894,7 +900,7 @@
         </div>
       </a>
       <a href="/labs/english-duo/" class="project-card" data-groups="creative,tools">
-        <img class="lab-preview" src="./previews/english-duo.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/english-duo.webp" width="512" height="328" alt="Seleção dos oito idiomas disponíveis para praticar" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Talk</h2>
           <p>Pratique oito idiomas com exercícios de escuta, escrita e pronúncia.</p>
@@ -906,7 +912,7 @@
         </div>
       </a>
       <a href="/labs/calculator/" class="project-card" data-groups="tools">
-        <img class="lab-preview" src="./previews/calculator.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/calculator.webp" width="512" height="328" alt="Teclado numérico, histórico e modos de cálculo" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Calculator</h2>
           <p>Resolva expressões, consulte o histórico e converta moedas.</p>
@@ -918,7 +924,7 @@
         </div>
       </a>
       <a href="/labs/partitura/" class="project-card" data-groups="game,music,creative">
-        <img class="lab-preview" src="./previews/partitura.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/partitura.webp" width="512" height="328" alt="Notas na pauta e controles de reprodução de uma escala" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Partitura: Maestro Quest</h2>
           <p>Leia notas na pauta e ouça escalas em cinco andamentos.</p>
@@ -930,7 +936,7 @@
         </div>
       </a>
       <a href="/labs/piano/" class="project-card" data-groups="music">
-        <img class="lab-preview" src="./previews/piano.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/piano.webp" width="512" height="328" alt="Teclas de marfim e ébano com controles do instrumento virtual" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Piano</h2>
           <p>Toque quatro oitavas com o teclado, a tela sensível ao toque ou um instrumento MIDI.</p>
@@ -942,7 +948,7 @@
         </div>
       </a>
       <a href="/labs/winamp/" class="project-card" data-groups="music">
-        <img class="lab-preview" src="./previews/winamp.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/winamp.webp" width="512" height="328" alt="Reprodutor retrô com equalizador e fila de reprodução" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Winamp JS</h2>
           <p>Ouça suas faixas, ajuste o equalizador e acompanhe o espectro de áudio.</p>
@@ -954,7 +960,7 @@
         </div>
       </a>
       <a href="/labs/pulsar/" class="project-card" data-groups="music,creative">
-        <img class="lab-preview" src="./previews/pulsar.webp" width="512" height="328" alt="" decoding="async" loading="lazy">
+        <img class="lab-preview" src="./previews/pulsar.webp" width="512" height="328" alt="Orbes luminosos no sequenciador musical" decoding="async" loading="lazy">
         <div class="project-content">
           <h2>Pulsar</h2>
           <p>Posicione os orbes para compor e marque o ritmo com dois toques.</p>
@@ -973,8 +979,34 @@
     </main>
     <footer data-lab-footer data-home-href="/"></footer>
   </div>
+  <dialog id="preview" aria-labelledby="previewName">
+    <div class="preview-toolbar">
+      <button type="button" id="previousLab" aria-label="Lab anterior">
+        <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="m12 4-6 6 6 6"/></svg>
+      </button>
+      <span id="previewPosition"></span>
+      <button type="button" id="nextLab" aria-label="Próximo lab">
+        <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="m8 4 6 6-6 6"/></svg>
+      </button>
+      <select id="jumpLab" aria-label="Ir para outro lab"></select>
+      <button type="button" id="closePreview" aria-label="Fechar prévia" autofocus>
+        <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="m4 4 12 12M16 4 4 16"/></svg>
+      </button>
+    </div>
+    <div class="preview-stage">
+      <img id="previewImage" width="1280" height="800" alt="">
+      <p id="previewError" role="status" hidden>Prévia indisponível. Você ainda pode abrir o lab.</p>
+    </div>
+    <div class="preview-caption">
+      <div aria-live="polite" aria-atomic="true">
+        <h2 id="previewName"></h2>
+        <p id="previewDescription"></p>
+      </div>
+      <a id="openLab">Abrir lab <span aria-hidden="true">↗</span></a>
+    </div>
+  </dialog>
   <script src="/labs/shared.js?v=17"></script>
-  <script src="/labs/index.js?v=7"></script>
+  <script src="/labs/index.js?v=8"></script>
 </body>
 
 </html>
