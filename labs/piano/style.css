@@ -917,3 +917,16 @@ body {
 }
 
 #audio-status { min-height: 44px; }
+
+.piano-fallboard:has(#played-notes:not([hidden])) :is(.fallboard-brand,.fallboard-model) { display: none; }
+#played-notes {
+  font: 600 clamp(.8rem, 1.3vw, .95rem)/1.2 ui-monospace, monospace;
+  text-transform: none;
+  white-space: pre;
+  color: #ffe1a2;
+  letter-spacing: .02em;
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .piano-stage:has(#played-notes:not([hidden])) #audio-status[data-state="running"] { visibility: hidden; }
+}

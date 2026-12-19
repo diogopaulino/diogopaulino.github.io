@@ -1573,6 +1573,8 @@ function bindHotkeys() {
         if (target instanceof HTMLElement && target.matches("input, select, textarea, [contenteditable]")) return;
         if (document.querySelector("dialog[open]")) return;
 
+        // Uma tecla mantida só repete ajustes contínuos de posição e volume.
+        if (event.repeat && !event.key.startsWith("Arrow")) return;
         switch (event.key.toLowerCase()) {
             case "z":
                 skip(-1);

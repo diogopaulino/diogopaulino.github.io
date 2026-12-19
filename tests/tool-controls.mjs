@@ -54,6 +54,15 @@ export async function checkTools(lab, evaluate, waitFor) {
         })()`), '75');
     }
     if (lab === 'piano') {
+        const played = await evaluate(`(() => {
+            const key = code => window.dispatchEvent(new KeyboardEvent('keydown', { code }));
+            ['KeyZ','KeyC','KeyB'].forEach(key);
+            const label = document.querySelector('#played-notes');
+            const name = label.textContent;
+            window.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape'}));
+            return [name.split(' ')[0], label.hidden];
+        })()`);
+        assert.deepEqual(played, ['C',true]);
         assert.deepEqual(await evaluate(`(() => {
             const pedal = document.querySelector('#sustain-btn');
             const lock = document.querySelector('#sustain-lock-btn');
@@ -73,8 +82,16 @@ export async function checkTools(lab, evaluate, waitFor) {
         assert.ok(await evaluate("!document.querySelector('#btn-stop-scale').disabled"));
         await evaluate("document.querySelector('#btn-stop-scale').click()");
         assert.ok(await evaluate("document.querySelector('#btn-stop-scale').disabled"));
+        assert.ok(await evaluate("synth.voices.every(v => !v.signal || (v.signal.aborted && v.done))"));
+        await waitFor("!synth.voices.some(v => v.signal)");
     }
     if (lab === 'pulsar') {
+        assert.equal(await evaluate(`(() => {
+            const volume = document.querySelector('#mixVolume');
+            volume.value = '35';
+            volume.dispatchEvent(new Event('input'));
+            return volume.getAttribute('aria-valuetext');
+        })()`), '35%');
         await evaluate(`(async () => {
             const tempo = document.querySelector('#hudMeta');
             tempo.click();

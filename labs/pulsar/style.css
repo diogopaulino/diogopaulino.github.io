@@ -629,3 +629,16 @@ footer {
 #hudMeta:hover { color: var(--p-1); }
 .hud { padding-block: 0; }
 #audioStatus { min-height: 44px; }
+
+#mixVolume {
+    pointer-events: auto;
+    width: clamp(62px, 11vw, 96px);
+    min-width: 44px;
+    height: 44px;
+    accent-color: var(--p-1);
+    margin: 0;
+}
+@media (max-width: 410px), (max-height: 520px) and (orientation: landscape) {
+    .hud #hudPreset, .hud .hud-dot { display: none; }
+    #mixVolume { width: 62px; }
+}

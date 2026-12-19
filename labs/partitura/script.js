@@ -317,6 +317,14 @@ class WebAudioSynth {
     v.done = true;
     const t = this.ctx.currentTime;
     try {
+      // Notas futuras ainda não soaram. Cancelar a fonte antes do início,
+      // sem atacar por alguns milissegundos durante o fade das outras vozes.
+      if (v.start > t) {
+        v.gain.gain.cancelScheduledValues(t);
+        v.gain.gain.setValueAtTime(0, t);
+        v.sources.forEach(s => s.stop(t));
+        return;
+      }
       v.gain.gain.cancelScheduledValues(t);
       v.gain.gain.setValueAtTime(Math.max(0, v.gain.gain.value), t);
       v.gain.gain.setTargetAtTime(0, t, tau);
@@ -329,6 +337,7 @@ class WebAudioSynth {
    * instrument }. Nunca lança: se o áudio não estiver pronto, só não soa.
    */
   playNote(pitch, opts = {}) {
+    if (opts.signal?.aborted) return;
     const ctx = this.ensure();
     if (!ctx) return;
     if (ctx.state !== 'running') {
@@ -353,7 +362,7 @@ class WebAudioSynth {
     const f = midiToFreq(p.midi);
     const gain = ctx.createGain();
     const sources = [];
-    const v = { gain, sources, done: false };
+    const v = { gain, sources, done: false, signal: opts.signal, start: t };
     let tail = 0.6;
 
     gain.gain.setValueAtTime(0, t);
@@ -1199,6 +1208,16 @@ function handleNoteInput(pitchOrLetter, event) {
 
 // --- 8. ESCALAS (agendadas no relógio do áudio) ---------------------------
 function stopScale(silent) {
+  // O relógio de áudio agenda a escala inteira. Parar só os temporizadores
+  // da interface deixa notas tocando após mudar de escala, aba ou andamento.
+  const batch = scalePlayback.batch;
+  if (batch) {
+    batch.abort();
+    for (const voice of synth.voices) {
+      if (voice.signal === batch.signal) synth.fadeOut(voice, .012);
+    }
+    scalePlayback.batch = null;
+  }
   scalePlayback.timers.forEach(clearTimeout);
   scalePlayback.timers = [];
   scalePlayback.playing = false;
@@ -1228,6 +1247,7 @@ function playSelectedScale(direction = 'asc') {
   const gap = 60 / Number(document.getElementById('scale-tempo').value);
   scalePlayback.direction = direction;
   scalePlayback.playing = true;
+  scalePlayback.batch = new AbortController();
   const stopBtn = document.getElementById('btn-stop-scale');
   if (stopBtn) stopBtn.disabled = false;
   updateFeedback(`🎶 ${scale.name} ${direction === 'asc' ? 'subindo' : 'descendo'}…`);
@@ -1236,7 +1256,7 @@ function playSelectedScale(direction = 'asc') {
 
   const start = synth.now() + 0.08;
   notes.forEach((pitch, i) => {
-    synth.playNote(pitch, { when: start + i * gap, dur: i === notes.length - 1 ? 1.1 : gap * 1.1, vel: 0.72 });
+    synth.playNote(pitch, { signal: scalePlayback.batch.signal, when: start + i * gap, dur: i === notes.length - 1 ? 1.1 : gap * 1.1, vel: 0.72 });
     scalePlayback.timers.push(setTimeout(() => {
       showScale(scaleId, i, direction);
       flashKey(pitch);

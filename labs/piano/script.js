@@ -510,6 +510,32 @@
     el.classList.toggle('ringing', !held && pedalDown && Engine.isRinging(midi));
   }
 
+  // Usar as teclas pressionadas, sem confundir a cauda do pedal com o acorde.
+  // Intervalos em semitons a partir de cada possível fundamental, módulo 12.
+  const chords = new Map([
+    ['0,4,7', ''], ['0,3,7', 'm'], ['0,3,6', 'dim'],
+    ['0,4,7,10', '7'], ['0,4,7,11', 'maj7'], ['0,3,7,10', 'm7']
+  ]);
+
+  function showKeys() {
+    const label = document.getElementById('played-notes');
+    const keys = [...holders.keys()].filter(isHeld).sort((a, b) => a - b);
+    label.hidden = !keys.length;
+    const tones = [...new Set(keys.map(midi => midi % 12))];
+    let chord = '';
+    if (tones.length === 3 || tones.length === 4) {
+      for (const root of tones) {
+        const intervals = tones.map(n => (n - root + 12) % 12).sort((a, b) => a - b).join(',');
+        if (!chords.has(intervals)) continue;
+        chord = NOTE_NAMES[root] + chords.get(intervals);
+        if (tones[0] !== root) chord += '/' + NOTE_NAMES[tones[0]];
+        break;
+      }
+    }
+    const notes = keys.slice(0, 6).map(midiName).join('  ') + (keys.length > 6 ? ' …' : '');
+    label.textContent = chord ? chord + '   ·   ' + notes : notes;
+  }
+
   function noteOn(midi, velocity, source) {
     if (midi < 21 || midi > 108) return;
     let set = holders.get(midi);
@@ -524,6 +550,7 @@
       el.classList.add('key-strike');
     }
     paintKey(midi);
+    showKeys();
     hideHintSoon();
   }
 
@@ -532,19 +559,23 @@
     if (!set || !set.delete(source)) return;
     if (set.size === 0 && !pedalDown) Engine.noteOff(midi);
     paintKey(midi);
+    showKeys();
   }
 
   function releaseSources(prefix) {
+    let removed = false;
     holders.forEach((set, midi) => {
       let changed = false;
       set.forEach((src) => {
         if (src.startsWith(prefix)) { set.delete(src); changed = true; }
       });
       if (changed) {
+        removed = true;
         if (set.size === 0 && !pedalDown) Engine.noteOff(midi);
         paintKey(midi);
       }
     });
+    if (removed) showKeys();
   }
 
   // Cada origem solta apenas o seu próprio pedal, inclusive canais MIDI distintos.
@@ -825,7 +856,13 @@
   function bindKeyboard() {
     window.addEventListener('keydown', (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'Escape') {
+        panic(false);
+        Engine.allOff(false);
+        return;
+      }
       if (e.code === 'Space') {
+        if (e.target instanceof HTMLElement && e.target.closest('button')) return;
         if (isTypingTarget(e.target) && e.target.type !== 'range') return;
         e.preventDefault();
         if (!e.repeat) { Engine.unlock(); setPedal(true); }

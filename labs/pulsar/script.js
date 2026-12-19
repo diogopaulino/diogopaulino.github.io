@@ -1073,6 +1073,7 @@
                 v: 3,
                 presetIndex: state.presetIndex,
                 muted: AudioEngine.isMuted(),
+                volume: state.volume,
                 orbs: orbs.map(function (o) { return { rx: o.rx, ry: o.ry }; })
             }));
         } catch (err) { /* private mode */ }
@@ -1085,6 +1086,7 @@
             if (typeof data.presetIndex === 'number') {
                 state.presetIndex = clamp(data.presetIndex, 0, PRESETS.length - 1) | 0;
             }
+            if (Number.isFinite(data.volume)) state.volume = clamp(data.volume, 0, 1);
             if (data.muted) setMuted(true);
             data.orbs.slice(0, MAX_ORBS).forEach(function (o) {
                 if (typeof o.rx === 'number' && typeof o.ry === 'number') {
@@ -1178,7 +1180,10 @@
         audioChip.dataset.state = st;
         clearTimeout(chipTimer);
         if (st === 'running') {
-            if (AudioEngine.isMuted()) {
+            if (!state.volume) {
+                audioChip.hidden = false;
+                text.textContent = 'Volume em zero. Toque aqui para restaurar.';
+            } else if (AudioEngine.isMuted()) {
                 audioChip.hidden = false;
                 text.textContent = 'Mudo ligado — toque no alto-falante (M) para ouvir.';
             } else {
@@ -1208,7 +1213,12 @@
     if (audioChip) {
         audioChip.addEventListener('click', function () {
             AudioEngine.resume();
-            if (AudioEngine.isMuted()) setMuted(false);
+            if (!state.volume) {
+                state.volume = .82;
+                readVolume();
+            }
+            setMuted(false);
+            scheduleSave();
         });
     }
 
@@ -1373,6 +1383,20 @@
     else window.addEventListener('resize', resize);
 
     if (!loadState()) seedDefault();
+    const volumeControl = document.getElementById('mixVolume');
+    function readVolume() {
+        volumeControl.value = Math.round(100 * state.volume);
+        volumeControl.setAttribute('aria-valuetext', volumeControl.value + '%');
+        volumeControl.title = 'Volume ' + volumeControl.value + '%';
+    }
+    readVolume();
+    volumeControl.addEventListener('input', () => {
+        state.volume = Number(volumeControl.value) / 100;
+        readVolume();
+        AudioEngine.resume();
+        setMuted(false);
+        scheduleSave();
+    });
     applyThemeVars();
     retuneAll();
     updateHud();
