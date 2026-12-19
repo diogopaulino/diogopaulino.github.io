@@ -211,7 +211,7 @@ class Game {
             this.mats = createSharedMaterials(st);
 
             this.hud.setLoading(0.4, 'Asfaltando a avenida…');
-            this.road = createRoad(st, this.quality.fogDensity);
+            this.road = createRoad(st, this.quality.fogDensity, this.quality.lamps);
             this.scene.add(this.road.group);
 
             this.hud.setLoading(0.55, 'Erguendo o distrito…');
@@ -318,6 +318,7 @@ class Game {
         this.road?.uniforms.uNeonA.value.setHex(st.neonA);
         this.road?.uniforms.uNeonB.value.setHex(st.neonB);
         this.road?.uniforms.uAsphalt.value.setHex(st.asphalt);
+        this.road?.uniforms.uLamp.value.setHex(st.lamp);
         this.road?.uniforms.uFogColor.value.setHex(st.fog);
         if (this.hemi) {
             this.hemi.color.setHex(st.horizon);
@@ -333,7 +334,7 @@ class Game {
         if (this.player) {
             this.player.root.userData.glow.material.color.setHex(st.neonA);
             this.player.root.userData.paint.emissive.setHex(st.neonA);
-            this.player.root.userData.paint.emissiveIntensity = 0.35;
+            this.player.root.userData.paint.emissiveIntensity = 0.065;
         }
         this.audio?.setStation(this.stationIndex);
         document.documentElement.style.setProperty('--neon-a', '#' + st.neonA.toString(16).padStart(6, '0'));
@@ -854,7 +855,12 @@ class Game {
         this.city.recycle(z);
         this.city.updateLights(z);
         this.road.group.position.z = z - 80;
-        this.road.uniforms.uZ.value = z;
+        const { uBike, uPosts } = this.road.uniforms;
+        uBike.value.set(x, z, this.player.phys.vy * 0.6 / 22);
+        for (let i = 0; i < uPosts.value.length; i++) {
+            const lamp = this.city.lampLights[i];
+            uPosts.value[i].set(lamp.position.x, lamp.position.z, lamp.intensity / 2.2);
+        }
         this.sky.mesh.position.set(x * 0.05, 0, z);
         this.sun.position.set(x - 8, 18, z + 10);
         this.sun.target.position.set(x, 0, z - 20);

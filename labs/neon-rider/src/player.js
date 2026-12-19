@@ -88,9 +88,13 @@ export class Player {
         // ângulo de rumo: atan(vy / v) — a moto aponta para onde está indo
         this.root.rotation.y = p.v > 1 ? -Math.atan2(p.vy, p.v) : 0;
         // mergulho do garfo/agachamento (transferência de carga, physics.js)
-        this.root.rotation.x = -p.pitch;
+        this.root.userData.lean.rotation.x = -p.pitch;
         this.wheelSpin += (p.v / BIKE.wheelVisualRadius) * dt;
-        for (const w of this.root.userData.wheels) w.rotation.x = -this.wheelSpin;
+        for (const w of this.root.userData.wheels) {
+            w.rotation.x = this.wheelSpin;
+            // O garfo comprime, mas a roda continua a tocar o asfalto.
+            w.position.y = BIKE.wheelVisualRadius + w.position.z * Math.sin(p.pitch);
+        }
 
         // invulnerável: pisca a 10 Hz para ficar claro que está "fantasma"
         if (this.invuln > 0) {
@@ -101,7 +105,7 @@ export class Player {
         }
 
         const glow = this.root.userData.glow;
-        glow.material.opacity = Math.min(0.95, 0.28 + p.v / 160 + (p.nitroOn ? 0.3 : 0));
+        glow.material.opacity = Math.min(0.58, 0.10 + p.v / 280 + (p.nitroOn ? 0.22 : 0));
         glow.scale.x = 0.9 + Math.abs(lean) * 1.4;
     }
 
