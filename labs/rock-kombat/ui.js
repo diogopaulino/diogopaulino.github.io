@@ -1,5 +1,5 @@
 import { $, $$ } from './utils.js';
-import { EX_COST, HYPER_COST, MAX_METER } from './constants.js?v=23';
+import { EX_COST, HYPER_COST, MAX_METER } from './constants.js?v=25';
 
 const hud = ['p1', 'p2'].map(side => {
   const life = $(`#${side}-life`);
@@ -12,6 +12,7 @@ const hud = ['p1', 'p2'].map(side => {
     name: $(`#${side}-name`),
     meter,
     meterBox: meter.closest('.meter'),
+    encore: $(`#${side}-encore`),
     meterLabel: $(`#${side}-meter-label`),
     wins: [$(`#${side}-win-1`), $(`#${side}-win-2`)],
     combo: $(`#${side}-combo`),
@@ -29,17 +30,27 @@ function putText(element, text) {
 export function updateHud(match) {
   for (const view of hud) {
     const fighter = match[view.side];
-    const state = [fighter.data.id, fighter.health, Math.round(fighter.whiteHealth * 4), Math.floor(fighter.meter), fighter.wins];
-    const key = state.join('|');
-    if (view.key === key) continue;
-    view.key = key;
-
-    const [, health, trailingHealth, meter, wins] = state;
+    const { health, wins, data, encore } = fighter;
+    const trailingHealth = Math.round(fighter.whiteHealth * 4);
+    const meter = Math.floor(fighter.meter);
+    if (view.data === data && view.health === health && view.trailingHealth === trailingHealth
+      && view.power === meter && view.winsCount === wins && view.hasEncore === encore) continue;
+    if (view.data !== data) {
+      view.data = data;
+      putText(view.name, data.short);
+      const side = view.name.closest('.hud-side');
+      side.dataset.face = data.id;
+      side.style.setProperty('--fighter', data.color);
+    }
+    view.health = health;
+    view.trailingHealth = trailingHealth;
+    view.power = meter;
+    view.winsCount = wins;
+    view.hasEncore = encore;
+    view.encore.hidden = !fighter.encore;
     const specialReady = meter >= EX_COST;
     const hyperReady = meter >= HYPER_COST;
 
-    putText(view.name, fighter.data.short);
-    view.name.closest('.hud-side').style.setProperty('--fighter', fighter.data.color);
     view.life.style.transform = `scaleX(${health / 100})`;
     view.chip.style.transform = `scaleX(${trailingHealth / 400})`;
     view.healthTrack.classList.toggle('is-danger', health > 0 && health <= 24);
@@ -105,13 +116,14 @@ export function showScreen(id, focusSelector) {
 }
 
 export function fillVersus(p1, p2, stage) {
-  $('#vs-p1-name').textContent = p1.short;
-  $('#vs-p2-name').textContent = p2.short;
+  $('#vs-p1-name').textContent = p1.name;
+  $('#vs-p2-name').textContent = p2.name;
   $('#vs-stage-name').textContent = stage.name;
   $('#versus-screen').style.setProperty('--versus-bg', `url("${stage.image}")`);
 
   for (const [side, fighter] of [['p1', p1], ['p2', p2]]) {
     const sprite = $(`#vs-${side}-sprite`);
+    sprite.classList.toggle('mirror', side === 'p2' && p1 === p2);
     sprite.style.setProperty('--sheet', `url("${fighter.sheet}")`);
     sprite.parentElement.style.setProperty('--fighter', fighter.color);
   }
@@ -124,14 +136,17 @@ function touchCommand(cmd) {
 }
 
 function updateShowcaseSide(side, fighter) {
+  const commands = document.body.dataset.mode === 'local'
+    ? (side === 'p1' ? ['F → G → H', 'R', 'Espaço', 'V'] : ['J → K → L', 'I', 'Enter', 'P'])
+    : null;
   $(`#${side}-showcase`).style.setProperty('--fighter', fighter.color);
   $(`#${side}-showcase-sprite`).style.setProperty('--sheet', `url("${fighter.sheet}")`);
   $(`#${side}-showcase-name`).textContent = fighter.name;
   $(`#${side}-showcase-era`).textContent = fighter.archetype;
   $(`#${side}-showcase-style`).textContent = fighter.style;
-  $(`#${side}-moveset`).innerHTML = fighter.moveset.map(move => `
+  $(`#${side}-moveset`).innerHTML = fighter.moveset.map((move, i) => `
     <div class="showcase-move" title="${move.desc}">
-      <kbd class="for-keys">${move.cmd}</kbd><kbd class="for-touch">${touchCommand(move.cmd)}</kbd> <b>${move.name}</b>
+      ${commands ? `<kbd>${commands[i]}</kbd>` : `<kbd class="for-keys">${move.cmd}</kbd><kbd class="for-touch">${touchCommand(move.cmd)}</kbd>`} <b>${move.name}</b>
     </div>
   `).join('');
 }
@@ -139,9 +154,7 @@ function updateShowcaseSide(side, fighter) {
 export function renderRoster(fighters, onChange) {
   $('#roster').innerHTML = fighters.map((fighter, index) => `
     <button class="roster-portrait" data-fighter="${fighter.id}" style="--fighter:${fighter.color}" aria-label="${fighter.name}" type="button">
-      <span class="portrait-thumb" aria-hidden="true">
-        <i class="portrait-sprite" style="--sheet:url('${fighter.sheet}')"></i>
-      </span>
+      <span class="portrait-thumb" data-face="${fighter.id}" aria-hidden="true"></span>
       <span class="portrait-meta">
         <strong>${fighter.short}</strong>
         <span class="portrait-badges" aria-hidden="true"><i>${index + 1}</i><i class="p1" hidden>VOCÊ</i><i class="cpu" hidden>RIVAL</i></span>
@@ -156,6 +169,11 @@ export function renderRoster(fighters, onChange) {
   let previousCpu;
 
   function sync() {
+    // The mirror fight is reserved for the final show of a tour.
+    if (document.body.dataset.mode === 'tour' && state.p1 === state.cpu) {
+      const other = state.slot === 'p1' ? 'cpu' : 'p1';
+      state[other] = fighters.find(fighter => fighter !== state[state.slot]);
+    }
     for (const card of cards) {
       const id = card.dataset.fighter;
       card.setAttribute('aria-pressed', String(state[state.slot].id === id));
@@ -169,6 +187,7 @@ export function renderRoster(fighters, onChange) {
       button.setAttribute('aria-pressed', String(active));
     }
 
+    $('#cpu-showcase-sprite').classList.toggle('mirror', state.p1 === state.cpu);
     $('#p1-showcase').classList.toggle('is-picking', state.slot === 'p1');
     $('#cpu-showcase').classList.toggle('is-picking', state.slot === 'cpu');
     if (previousP1 !== state.p1) updateShowcaseSide('p1', state.p1);
@@ -193,7 +212,8 @@ export function renderRoster(fighters, onChange) {
   }
 
   $('#cpu-random').addEventListener('click', () => {
-    const others = fighters.filter(fighter => fighter !== state.cpu);
+    const tour = document.body.dataset.mode === 'tour';
+    const others = fighters.filter(fighter => fighter !== state.cpu && (!tour || fighter !== state.p1));
     state.cpu = others[Math.floor(Math.random() * others.length)];
     state.slot = 'cpu';
     sync();
@@ -202,6 +222,11 @@ export function renderRoster(fighters, onChange) {
   sync();
   return {
     selectIndex,
+    refresh() {
+      state.slot = 'p1';
+      previousP1 = previousCpu = null;
+      sync();
+    },
     reset() {
       state.slot = 'p1';
       state.p1 = fighters[0];

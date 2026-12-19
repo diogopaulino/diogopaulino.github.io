@@ -25,7 +25,7 @@ export function fightRounds() {
 
 // Exercita regressões do motor com os mesmos lutadores e comandos da arena.
 export async function checkCombat() {
-    const [{ FIGHTERS, GROUND, LEFT_WALL }, { InputBuffer }, { Fighter, moveFor }, combat] = await Promise.all([
+    const [{ FIGHTERS, GROUND, LEFT_WALL, PUSH_DISTANCE }, { InputBuffer }, { Fighter, moveFor }, combat] = await Promise.all([
         import('../labs/rock-kombat/constants.js'),
         import('../labs/rock-kombat/input.js'),
         import('../labs/rock-kombat/fighter.js'),
@@ -44,7 +44,7 @@ export async function checkCombat() {
         p1.setMatch(match);
         p2.setMatch(match);
         p1.reset(700);
-        p2.reset(800);
+        p2.reset(700 + PUSH_DISTANCE);
         let frame = 0;
 
         function step(count = 1) {
@@ -72,6 +72,12 @@ export async function checkCombat() {
         assert(p1.move?.name === 'medium' && p2.health < 100, 'Comando antecipado não encaixou no combo');
         step(8);
         assert(p1.combo === 2 && p1.comboDamage > 0, 'Segundo golpe não entrou no combo');
+        p1.input.tap('dash');
+        step();
+        assert(!p1.encore && p1.dashType === 'forward' && !p1.move, 'Bis não cancelou a recuperação');
+        p1.input.tap('light');
+        step(7);
+        assert(p1.combo === 3, 'Bis interrompeu a contagem do combo');
     }
 
     {
@@ -106,7 +112,7 @@ export async function checkCombat() {
         p1.x = LEFT_WALL;
         p2.x = LEFT_WALL + 4;
         bodyPush(match);
-        assert(p1.x === LEFT_WALL && p2.x - p1.x === 94, 'Colisão de corpo cedeu no canto');
+        assert(p1.x === LEFT_WALL && p2.x - p1.x === PUSH_DISTANCE, 'Colisão de corpo cedeu no canto');
         p1.beginMove('light');
         p2.beginMove('light');
         p1.moveFrame = p1.move.startup;
@@ -158,5 +164,71 @@ export async function checkCombat() {
         assert(p1.meter < 200 && p2.health < 88, `Hyper de ${p1.data.name} não atingiu o rival`);
     }
 
+    return true;
+}
+
+// Exercita as transições de tela e o teclado no próprio navegador, sem depender
+// da velocidade de renderização nem da dificuldade que ficou no localStorage.
+export async function checkModes() {
+    const click = selector => document.querySelector(selector).click();
+    const { step } = window.__lab;
+    const advance = n => { for (let frame = 0; frame < n; frame++) step(); };
+    function assert(ok, message) { if (!ok) throw new Error(message); }
+    async function start(button = '#fight-button') {
+        click(button);
+        const start = document.querySelector('#versus-start');
+        for (let i = 0; start.disabled && i < 200; i++) await new Promise(resolve => setTimeout(resolve, 20));
+        assert(!start.disabled && document.querySelector('#versus-back').hidden, 'Falha ao carregar a luta');
+        start.click();
+        advance(95);
+        return window.__lab.match;
+    }
+    function back() {
+        click('#pause-button');
+        click('#quit-button');
+        click('#select-back');
+    }
+    const key = (code, down) => window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code }));
+
+    click('[data-mode=training]');
+    const treino = await start();
+    key('KeyP', true);
+    key('KeyP', false);
+    advance(86);
+    assert(treino.p2.health < 100 && treino.p1.meter === 300, 'Energia ou dano no treino');
+    advance(240);
+    assert(treino.bestCombo >= 2 && treino.p2.health === 100 && treino.timerFrames === 99 * 60, 'Recuperação do treino');
+    back();
+
+    click('[data-mode=local]');
+    const local = await start();
+    key('KeyD', true);
+    key('ArrowLeft', true);
+    advance(30);
+    key('KeyD', false);
+    key('ArrowLeft', false);
+    key('KeyJ', true);
+    key('KeyJ', false);
+    advance(10);
+    assert(local.p1.health < 100 && local.p2.health === 100 && local.cpuDamage === 1, 'Controles do segundo jogador');
+    back();
+
+    click('[data-mode=tour]');
+    const stages = new Set();
+    const rivals = new Set();
+    for (let i = 0; i < 3; i++) {
+        const match = await start(i ? '#next-button' : '#fight-button');
+        stages.add(match.stageId);
+        rivals.add(match.p2.data.id);
+        if (i === 2) assert(match.p2.alt && match.p1.data.id === match.p2.data.id, 'Paleta do reflexo');
+        // Simula o fim do segundo round. fightRounds cobre a partida completa.
+        match.p1.wins = 1;
+        match.p2.health = 0;
+        advance(180);
+        assert(match.phase === 'complete' && document.querySelector('#next-button').hidden === (i === 2), 'Progressão da turnê');
+    }
+    assert(stages.size === 3 && rivals.size === 3, 'Rival ou palco repetido na turnê');
+    click('#change-button');
+    click('#select-back');
     return true;
 }

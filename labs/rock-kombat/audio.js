@@ -96,6 +96,14 @@ function sfx(name, strength = 1) {
   const s = Math.max(0.5, Math.min(1.65, strength));
 
   switch (name) {
+    case 'encore':
+      powerChord(110, 0.12, 0.08);
+      powerChord(165, 0.19, 0.07, 0.085);
+      break;
+    case 'riff':
+      // Pentatônica menor ascendente, uma nota por acerto do combo.
+      tone([220, 261.6, 293.7, 329.6, 392, 440][(strength - 2) % 6], 0.14, 0.042, 'sawtooth', 0.03, 1.02);
+      break;
     case 'ui':
       tone(520, 0.06, 0.08, 'square', 0, 1.35);
       tone(880, 0.07, 0.06, 'triangle', 0.035, 1.1);

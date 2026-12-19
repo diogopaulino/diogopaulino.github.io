@@ -11,9 +11,9 @@ import {
   PARRY_COOLDOWN, METER_GAIN, WORLD_W,
   LEFT_WALL, RIGHT_WALL, GROUND,
   PUSH_DISTANCE, COMBO_DECAY, MIN_SCALE, COMBO_TIERS
-} from './constants.js?v=23';
+} from './constants.js?v=25';
 import { clamp, lerp, random, overlap } from './utils.js';
-import audio from './audio.js';
+import audio from './audio.js?v=25';
 
 export { overlap };
 
@@ -131,14 +131,14 @@ export function applyHit(match, attacker, defender, move, projectile = null, cla
       type: 'callout',
       fighter: attacker,
       text: 'GOLPE NO CHÃO',
-      color: '#e5b95c'
+      color: '#ffc72f'
     });
   }
 
   const blocked = !move.unblockable && defender.blocking(attacker, move, facing);
   const parry = blocked && defender.parrying(attacker, facing);
   const impactX = projectile ? projectile.x : lerp(attacker.x, defender.x, 0.66);
-  const impactY = projectile ? projectile.y : defender.y - (move.level === 'low' ? 66 : 185);
+  const impactY = projectile ? projectile.y : defender.y - (move.level === 'low' ? 66 : 235);
   const counter = !blocked && !clash && defender.move && defender.moveFrame < defender.move.startup;
   const punish = !blocked && !clash && defender.move && defender.moveFrame >= defender.move.startup + defender.move.active;
 
@@ -224,7 +224,7 @@ export function applyHit(match, attacker, defender, move, projectile = null, cla
     }
 
     const wasDizzy = defender.state === 'dizzy';
-    defender.health = clamp(defender.health - damage, 0, 100);
+    defender.health = clamp(defender.health - damage, match.mode === 'training' ? 1 : 0, 100);
     const airborne = !defender.grounded() || defender.launched;
 
     defender.move = null;
@@ -313,6 +313,7 @@ export function applyHit(match, attacker, defender, move, projectile = null, cla
     audio.sfx(sfxType, damage / 9);
 
     if (attacker.combo >= 2) {
+      audio.sfx('riff', attacker.combo);
       match.events.push({ type: 'combo', fighter: attacker });
       for (let i = COMBO_TIERS.length - 1; i >= 0; i--) {
         if (attacker.combo === COMBO_TIERS[i].min) {
