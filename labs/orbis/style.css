@@ -822,7 +822,7 @@ body.is-paused .rate {
     display: grid;
     place-items: start center;
     min-width: var(--touch);
-    min-height: 34px;
+    min-height: var(--touch);
     margin-left: calc(var(--touch) / -2);
     padding: 0.15rem 0.3rem;
     pointer-events: auto;
@@ -832,11 +832,11 @@ body.is-paused .rate {
 .body-label span {
     padding: 0.12rem 0.45rem;
     border-radius: 999px;
-    font-size: 0.68rem;
+    font-size: 0.76rem;
     font-weight: 600;
-    letter-spacing: 0.04em;
-    color: var(--text-soft);
-    background: color-mix(in oklab, var(--void) 55%, transparent);
+    letter-spacing: 0.02em;
+    color: var(--text);
+    background: color-mix(in oklab, var(--void) 80%, transparent);
     border: 1px solid var(--line-soft);
     white-space: nowrap;
     transform: translateX(-50%);
@@ -1227,5 +1227,17 @@ body.ui-hidden header * {
     .info-toggle svg {
         animation: none;
         transition: none;
+    }
+}
+
+.hud-left, .hud-right, .forge, .dock {
+    background: color-mix(in srgb, var(--panel) 68%, #090d15);
+    box-shadow: inset 0 1px #ffffff12, 0 10px 28px #0004;
+}
+@media (pointer: coarse), (prefers-reduced-transparency: reduce) {
+    .hud-left, .hud-right, .forge, .dock {
+        background: color-mix(in srgb, var(--panel) 22%, #090d15);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
     }
 }

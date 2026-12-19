@@ -1078,3 +1078,9 @@ footer a {
         display: none;
     }
 }
+
+.start-overlay {
+    background-image: radial-gradient(ellipse at 50% 12%, #8126b83b, transparent 52%),
+        repeating-linear-gradient(0deg, #61e2ff06 0 1px, transparent 1px 4px);
+}
+.start-overlay h1 { text-shadow: 0 3px #4f215e, 0 0 24px #e745d875; }

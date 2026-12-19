@@ -272,7 +272,8 @@
     /* ------------------------------------------------------------------ */
 
     function resize() {
-        dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2) * qualityScale);
+        const ratio = window.LabRuntime?.canvasRatio?.() ?? Math.min(window.devicePixelRatio || 1, 2);
+        dpr = Math.min(ratio, Math.max(1, ratio * qualityScale));
         width = Math.max(1, Math.round(window.innerWidth * dpr));
         height = Math.max(1, Math.round(window.innerHeight * dpr));
 

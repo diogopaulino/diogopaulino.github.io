@@ -1322,7 +1322,8 @@
         if (cssW === 0 || cssH === 0) return;
         const oldMin = Math.min(width, height);
         const ratio = window.devicePixelRatio || 1;
-        dpr = Math.min(ratio, cssW < 768 ? 1.75 : 2);
+        const limit = cssW < 768 ? 1.75 : 2;
+        dpr = window.LabRuntime?.canvasRatio?.(limit) ?? Math.min(ratio, limit);
         width = cssW;
         height = cssH;
         canvas.width = Math.floor(cssW * dpr);

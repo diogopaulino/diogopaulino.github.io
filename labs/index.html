@@ -27,8 +27,9 @@
     content="46 experimentos de Diogo Paulino: jogos 3D, ferramentas, música e inteligência artificial em HTML, CSS e JavaScript puro.">
   <meta name="twitter:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
   <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
-  <link rel="stylesheet" href="/labs/shared.css?v=15">
-  <link rel="stylesheet" href="/labs/style.css?v=7">
+  <link rel="stylesheet" href="/assets/css/tokens.css">
+  <link rel="stylesheet" href="/labs/shared.css?v=17">
+  <link rel="stylesheet" href="/labs/style.css?v=8">
   <script type="application/ld+json">
   {
   "@context": "https://schema.org",
@@ -359,17 +360,23 @@
 
 <body>
   <div class="container">
-    <header data-lab-header data-title="Labs" data-subtitle="Jogos, código, música e IA" data-back-href="/"
-      data-back-label="Voltar">
+    <header data-lab-header data-title="Labs" data-back-href="/"
+      data-back-label="Início">
       <template data-slot="logo">
-        <h1>Labs</h1>
+        <h1 class="app-logo">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <rect x="2" y="2" width="9" height="9" rx="3"/><circle cx="17.5" cy="6.5" r="4.5"/>
+            <circle cx="6.5" cy="17.5" r="4.5"/><rect x="13" y="13" width="9" height="9" rx="3"/>
+          </svg>
+          Labs
+        </h1>
       </template>
     </header>
 
     <section class="labs-hero" aria-label="Playground de Diogo Paulino">
       <div class="labs-hero__copy">
-        <p class="labs-hero__eyebrow">Playground aberto · HTML, CSS e JS puro</p>
-        <p class="labs-hero__lead"><strong>46 experimentos</strong> de jogos 3D, ferramentas, música e IA — tudo roda direto no navegador, sem instalar nada.</p>
+        <h2>Playground</h2>
+        <p class="labs-hero__lead">Jogos, ferramentas e música direto no navegador.</p>
       </div>
       <div class="labs-toolbar">
         <label class="labs-search" for="labsSearch">
@@ -378,18 +385,18 @@
             <path d="M20 20l-3.5-3.5"></path>
           </svg>
           <input id="labsSearch" type="search" inputmode="search" autocomplete="off" enterkeyhint="search"
-            placeholder="Buscar lab, tag ou tecnologia…" aria-controls="projectsGrid" aria-describedby="labsResultCount">
+            aria-label="Buscar lab, tag ou tecnologia" placeholder="Buscar lab, tag ou tecnologia" aria-controls="projectsGrid" aria-describedby="labsResultCount">
         </label>
-        <p id="labsResultCount" class="labs-result-count" aria-live="polite">46 labs</p>
       </div>
     </section>
 
-    <div class="filters-container" role="toolbar" aria-label="Filtrar projetos">
+    <div class="filters-container" role="group" aria-label="Filtrar projetos">
       <button class="filter-btn" data-filter="all" aria-pressed="true">Todos</button>
       <button class="filter-btn" data-filter="game" aria-pressed="false">Games</button>
       <button class="filter-btn" data-filter="creative" aria-pressed="false">Experimentos</button>
       <button class="filter-btn" data-filter="tools" aria-pressed="false">Ferramentas</button>
       <button class="filter-btn" data-filter="music" aria-pressed="false">Música</button>
+      <p id="labsResultCount" class="labs-result-count" aria-live="polite">46 labs</p>
     </div>
 
     <div id="projectsGrid" class="projects-grid">
@@ -957,8 +964,8 @@
     </div>
     <footer data-lab-footer data-home-href="/"></footer>
   </div>
-  <script src="/labs/shared.js?v=16"></script>
-  <script src="/labs/index.js?v=5"></script>
+  <script src="/labs/shared.js?v=17"></script>
+  <script src="/labs/index.js?v=6"></script>
 </body>
 
 </html>

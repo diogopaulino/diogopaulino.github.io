@@ -761,3 +761,18 @@ body.has-modal {
 @media (prefers-reduced-motion: reduce) {
     .toast { animation: none; }
 }
+
+/* O visor tem contraste próprio, independente do tema ou da tendência. */
+.hero-card {
+    --text-primary: #fff6e5;
+    --text-secondary: #eedbc9;
+    --text-tertiary: #e1c4a2;
+    --bean: #f1c48f;
+    background:
+        radial-gradient(ellipse at 12% 0%, #995e3a88, transparent 58%),
+        linear-gradient(120deg, #442c23, #201713);
+    box-shadow: inset 0 1px #ffffff33, 0 14px 32px -14px #341c11aa;
+}
+.hero-kicker { font-weight: 700; letter-spacing: .14em; }
+.hero-meta { max-width: 54ch; margin-inline: auto; line-height: 1.5; }
+.bedtime-field input { min-height: 44px; }

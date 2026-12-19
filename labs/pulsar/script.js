@@ -742,7 +742,7 @@
 
     // Nebulosa pré-renderizada: 3 gradientes pagos uma vez por resize/tema.
     function renderBackgroundLayer() {
-        const dpr = Math.min(DPR_CAP, window.devicePixelRatio || 1) * 0.5; // nebulosa é borrada: meia resolução basta
+        const dpr = (window.LabRuntime?.canvasRatio?.(DPR_CAP) ?? Math.min(DPR_CAP, window.devicePixelRatio || 1)) * 0.5; // nebulosa é borrada: meia resolução basta
         if (!bgLayer) bgLayer = document.createElement('canvas');
         bgLayer.width = Math.max(1, (width * dpr) | 0);
         bgLayer.height = Math.max(1, (height * dpr) | 0);
@@ -940,7 +940,7 @@
     }
 
     function resize() {
-        const dpr = Math.min(DPR_CAP, window.devicePixelRatio || 1);
+        const dpr = (window.LabRuntime?.canvasRatio?.(DPR_CAP) ?? Math.min(DPR_CAP, window.devicePixelRatio || 1));
         const cssW = window.innerWidth;
         const cssH = window.innerHeight;
         canvas.width = Math.max(1, (cssW * dpr) | 0);
@@ -1347,7 +1347,7 @@
     renderAudioStatus();
     Clock.start();
     if (window.LabRuntime) {
-        LabRuntime.createLoop(frame).start();
+        LabRuntime.createLoop(frame, { maxFps: 60 }).start();
     } else {
         const fallbackLoop = () => {
             if (document.hidden) return;

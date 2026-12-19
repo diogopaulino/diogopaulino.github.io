@@ -915,7 +915,9 @@ body.cinema.pointer-idle .cinema-exit {
     position: fixed;
     inset: 0;
     z-index: 40;
-    background: #000;
+    background:
+        repeating-linear-gradient(0deg, #0002 0 1px, transparent 1px 4px),
+        radial-gradient(ellipse at 50% 42%, #062416 0%, #010a06 56%, #000);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1173,3 +1175,6 @@ body.cinema .pause-badge {
     .stats-bar { display: none; }
     .action-btn { min-height: 40px; padding-block: 8px; }
 }
+
+.boot-skip { font-size: .8rem; color: var(--mx); background: #06110f; }
+@media (pointer: coarse) { .boot-skip .keys-only { display: none; } }

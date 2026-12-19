@@ -977,3 +977,9 @@ header {
   font-weight: 700;
 }
 .reset-control.armed span { background: #b3261e; }
+
+.lcd-glass {
+  background: linear-gradient(120deg, #ffffff38, #ffffff08 35%, transparent 36% 74%, #15241422);
+  box-shadow: inset 3px 5px 9px #242f2954;
+}
+.device-guide { box-shadow: inset 0 1px #fff6, 0 6px 16px #4a2c161c; }

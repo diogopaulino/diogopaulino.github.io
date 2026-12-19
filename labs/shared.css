@@ -1,5 +1,3 @@
-@import url('/assets/css/tokens.css');
-
 :root {
     color-scheme: light;
 
@@ -158,7 +156,7 @@ header .app-logo svg {
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     font-weight: 500;
     background: var(--bg-card);
-    box-shadow: var(--shadow-sm);
+    box-shadow: inset 0 1px 0 #ffffff18, 0 2px 5px var(--shadow-sm);
 }
 
 .back-link svg {
@@ -171,7 +169,7 @@ header .app-logo svg {
     color: var(--accent);
     border-color: var(--accent);
     transform: translateY(-2px);
-    box-shadow: var(--shadow-md);
+    box-shadow: 0 5px 14px var(--shadow-md);
 }
 
 .back-link:hover svg {
@@ -209,6 +207,25 @@ header h1 {
     margin-top: 0.25rem;
 }
 
+/* Sem subtítulo, a segunda linha vazia da grade ainda consumia um gap. */
+header[data-lab-header]:not([data-subtitle]) {
+    row-gap: 0;
+}
+
+:where(button, a, select, input, summary, [tabindex]):focus-visible {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 3px;
+}
+
+:where(button, a, summary) {
+    touch-action: manipulation;
+}
+
+header[data-lab-header] :is(.back-link, .lab-icon-btn):active {
+    transform: translateY(1px);
+    box-shadow: var(--shadow-inner);
+}
+
 /* Theme Toggle - Modern Switch */
 .theme-switch-wrapper {
     grid-area: actions;
@@ -235,7 +252,7 @@ header h1 {
 .theme-toggle:hover {
     border-color: var(--accent);
     transform: translateY(-1px);
-    box-shadow: var(--shadow-sm);
+    box-shadow: inset 0 1px 0 #ffffff18, 0 2px 5px var(--shadow-sm);
 }
 
 .theme-toggle-track {
@@ -311,14 +328,14 @@ header h1 {
     color: var(--text-primary);
     cursor: pointer;
     font-family: inherit;
-    box-shadow: var(--shadow-sm);
+    box-shadow: inset 0 1px 0 #ffffff18, 0 2px 5px var(--shadow-sm);
     transition: border-color 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
 }
 
 .lab-icon-btn:hover {
     border-color: var(--accent);
     transform: translateY(-1px);
-    box-shadow: var(--shadow-md);
+    box-shadow: 0 5px 14px var(--shadow-md);
 }
 
 .lab-icon-btn:focus-visible {
@@ -438,6 +455,17 @@ footer a:hover {
         font-size: 0.8rem;
         flex-direction: column;
         gap: 0.25rem;
+    }
+}
+
+/* Mantém o indicador circular no centro da pista de 32px mesmo quando o
+   botão recebe uma área de toque de 44px. */
+@media (pointer: coarse) {
+    header .theme-toggle-track {
+        top: 50%;
+        bottom: auto;
+        height: 24px;
+        transform: translateY(-50%);
     }
 }
 

@@ -1050,7 +1050,7 @@ function onImageReady(img) {
     view.x = 0;
     view.y = 0;
     editor.dataset.state = 'ready';
-    controlsArea.classList.remove('disabled');
+    controlsArea.inert = false;
     if (cropMode) exitCrop();
     selectTab('adjust');
     syncControls();
@@ -1065,7 +1065,7 @@ function showUploadState() {
     if (cropMode) exitCrop();
     originalImage = null;
     editor.dataset.state = 'empty';
-    controlsArea.classList.add('disabled');
+    controlsArea.inert = true;
     setLoading(false);
     updateDimensionsBadge();
 }
@@ -1255,7 +1255,6 @@ window.addEventListener('beforeunload', (e) => {
 });
 
 /* Início */
-controlsArea.classList.add('disabled');
 buildFiltersUI();
 syncControls();
 updateHistoryButtons();

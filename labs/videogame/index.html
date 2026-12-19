@@ -26,13 +26,14 @@
 
 
 
-    <link rel="stylesheet" href="/labs/shared.css?v=15">
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="/assets/css/tokens.css">
+    <link rel="stylesheet" href="/labs/shared.css?v=17">
+    <link rel="stylesheet" href="style.css?v=1">
     <link rel="stylesheet" href="mobile.css">
     <script src="/labs/videogame/lib/nostalgist.umd.js" defer></script>
-    <script src="/labs/shared.js?v=16" defer></script>
+    <script src="/labs/shared.js?v=17" defer></script>
     <script src="games.js" defer></script>
-    <script src="script.js?v=2" defer></script>
+    <script src="script.js?v=3" defer></script>
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -97,26 +98,29 @@
                             <p class="intro-sub">Videogame retrô direto no navegador. Toque ou clique na capa para
                                 ligar o console.</p>
                         </div>
-                        <ol class="how-steps">
-                            <li><span class="step-n">1</span><span><strong>Escolha</strong> um jogo na lista.</span></li>
-                            <li><span class="step-n">2</span><span>Quando abrir, aperte <strong>START</strong> para
-                                    começar.</span></li>
-                            <li><span class="step-n">3</span><span>Ande com as <strong>setas</strong> e use
-                                    <strong>A</strong>, <strong>B</strong> e <strong>C</strong> para pular e
-                                    atacar.</span></li>
-                            <li><span class="step-n">4</span><span>Para <strong>pausar</strong>, salvar ou sair, abra
-                                    o <strong>menu</strong>.</span></li>
-                        </ol>
-                        <div class="controls-grid controls-keys" aria-label="Controles no teclado">
-                            <div class="control-item"><kbd>↑↓←→</kbd> Andar</div>
-                            <div class="control-item"><kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> A B C</div>
-                            <div class="control-item"><kbd>Enter</kbd> START</div>
-                            <div class="control-item"><kbd>Esc</kbd> <kbd>P</kbd> Menu / pausa</div>
-                            <div class="control-item"><kbd>F</kbd> Tela cheia</div>
-                            <div class="control-item"><kbd>Shift</kbd> SELECT</div>
-                        </div>
-                        <p class="controls-touch">Na tela de toque: direcional à esquerda, botões A, B e C à direita e
-                            <strong>⏸</strong> para abrir o menu. Não precisa de teclado.</p>
+                        <details class="game-help">
+                            <summary>Como jogar e usar os controles</summary>
+                            <ol class="how-steps">
+                                <li><span class="step-n">1</span><span><strong>Escolha</strong> um jogo na lista.</span></li>
+                                <li><span class="step-n">2</span><span>Quando abrir, aperte <strong>START</strong> para
+                                        começar.</span></li>
+                                <li><span class="step-n">3</span><span>Ande com as <strong>setas</strong> e use
+                                        <strong>A</strong>, <strong>B</strong> e <strong>C</strong> para pular e
+                                        atacar.</span></li>
+                                <li><span class="step-n">4</span><span>Para <strong>pausar</strong>, salvar ou sair, abra
+                                        o <strong>menu</strong>.</span></li>
+                            </ol>
+                            <div class="controls-grid controls-keys" aria-label="Controles no teclado">
+                                <div class="control-item"><kbd>↑↓←→</kbd> Andar</div>
+                                <div class="control-item"><kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> A B C</div>
+                                <div class="control-item"><kbd>Enter</kbd> START</div>
+                                <div class="control-item"><kbd>Esc</kbd> <kbd>P</kbd> Menu / pausa</div>
+                                <div class="control-item"><kbd>F</kbd> Tela cheia</div>
+                                <div class="control-item"><kbd>Shift</kbd> SELECT</div>
+                            </div>
+                            <p class="controls-touch">Na tela de toque: direcional à esquerda, botões A, B e C à direita e
+                                <strong>⏸</strong> para abrir o menu. Não precisa de teclado.</p>
+                        </details>
                     </div>
                     <div id="library-status" class="library-status" role="status" hidden>
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"

@@ -78,7 +78,7 @@ kbd {
 }
 
 .editor-container[data-state="empty"] .toolbar {
-    visibility: hidden;
+    display: none;
 }
 
 .tb-btn {
@@ -479,10 +479,10 @@ kbd {
     background: var(--ed-panel);
 }
 
-.controls-area.disabled .tab-content,
-.controls-area.disabled .tabs,
-.controls-area.disabled .actions {
-    opacity: 0.4;
+.controls-area[inert] .tab-content,
+.controls-area[inert] .tabs,
+.controls-area[inert] .actions {
+    opacity: 0.68;
     pointer-events: none;
 }
 
@@ -1057,4 +1057,20 @@ input[type="range"]:disabled {
         animation-duration: 0.001ms !important;
         transition-duration: 0.001ms !important;
     }
+}
+
+/* A área de trabalho só recebe a grade de enquadramento antes da importação. */
+.editor-container[data-state="empty"] .preview-area {
+    background:
+        radial-gradient(ellipse at 50% 45%, #24467388, transparent 72%),
+        linear-gradient(#b5d4ff0c 1px, transparent 1px) center / 24px 24px,
+        linear-gradient(90deg, #b5d4ff0c 1px, transparent 1px) center / 24px 24px,
+        #101523;
+}
+.upload-btn { background: #0a1224a8; border-color: #aecffe75; }
+.upload-btn svg { color: #8dc1ff; }
+.sample-item { box-shadow: 0 0 0 2px #ffffff54, 0 5px 12px #0006; }
+.tab-btn { min-height: 44px; }
+@media (pointer: coarse) {
+    .slider-group input[type="range"] { height: 44px; }
 }

@@ -551,3 +551,24 @@ button {
     .dos-chips::-webkit-scrollbar { display: none; }
     .dos-chip { flex: 0 0 auto; }
 }
+
+.hud-left, .hint-bar {
+    background: color-mix(in srgb, var(--panel) 68%, #090d15);
+    box-shadow: inset 0 1px #ffffff12, 0 10px 28px #0004;
+}
+@media (pointer: coarse), (prefers-reduced-transparency: reduce) {
+    .hud-left, .hint-bar {
+        background: color-mix(in srgb, var(--panel) 22%, #090d15);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+}
+
+@media (max-width: 480px) {
+    .hud-left { max-width: 100%; min-width: 0; }
+    .dos-chips { gap: 4px; }
+    .dos-chip { flex: 1 0 44px; padding-inline: 3px; letter-spacing: 0; }
+    .dos-chip:last-child { flex-basis: 52px; }
+    .hud { padding-bottom: calc(3.25rem + var(--safe-bottom)); }
+}
+.hint-bar { font-size: .8rem; color: #efe6d4; text-align: center; }

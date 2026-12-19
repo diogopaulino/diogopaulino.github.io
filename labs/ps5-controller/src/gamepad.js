@@ -278,7 +278,16 @@ export function initGamepad(app) {
         <pre class="pad-raw"></pre>
       </details>`;
 
-    document.body.append(fab, dialog);
+    // No celular, o botão flutuante cobria a seta de avançar no carrossel.
+    const compact = matchMedia('(max-width: 1023px)');
+    const utility = document.querySelector('.header__utility');
+    function placeTestButton() {
+        if (compact.matches && utility) utility.prepend(fab);
+        else document.body.append(fab);
+    }
+    compact.addEventListener('change', placeTestButton);
+    placeTestButton();
+    document.body.append(dialog);
 
     const status = dialog.querySelector('.pad-status');
     const lastEl = dialog.querySelector('.pad-last');

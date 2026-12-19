@@ -57,6 +57,10 @@ void main() {
     float d = texture2D(tDepth, vUv).x;
     if (d >= 0.99999) { gl_FragColor = vec4(1.0); return; }
     vec3 P = gfxViewPos(vUv);
+    // A oclusão some aos 260 m. Evita reconstruir normais e buscar vizinhos
+    // do outro lado dessa distância, mas preserva a profundidade para o filtro.
+    float dist = -P.z;
+    if (dist >= 260.0) { gl_FragColor = vec4(1.0, d, 0.0, 1.0); return; }
     vec3 Pr = gfxViewPos(vUv + vec2(uTexel.x, 0.0));
     vec3 Pl = gfxViewPos(vUv - vec2(uTexel.x, 0.0));
     vec3 Pu = gfxViewPos(vUv + vec2(0.0, uTexel.y));
@@ -64,13 +68,13 @@ void main() {
     vec3 dx = abs(Pr.z - P.z) < abs(P.z - Pl.z) ? Pr - P : P - Pl;
     vec3 dy = abs(Pu.z - P.z) < abs(P.z - Pd.z) ? Pu - P : P - Pd;
     vec3 N = normalize(cross(dx, dy));
-    float dist = -P.z;
     float radius = uRadius * (1.0 + dist * 0.02);
     vec2 rUv = radius * 0.5 * vec2(uProj[0][0], uProj[1][1]) / dist;
     rUv = min(rUv, vec2(0.12));
     float ang = ign(gl_FragCoord.xy) * 6.2831853;
     float occ = 0.0;
-    float bias = 0.012 * dist + 0.02;
+    // Mantém o contato dos pés e das rodas com o chão sem sombrear planos distantes.
+    float bias = 0.008 * dist + 0.015;
     for (int i = 0; i < AO_SAMPLES; i++) {
         float fi = float(i);
         float r = sqrt((fi + 0.5) / float(AO_SAMPLES));
@@ -274,7 +278,7 @@ float hash(vec2 p) {
 void main() {
     vec3 col = texture2D(tLit, vUv).rgb;
     #ifdef USE_DOF
-    if (uDofRange > 0.0) {
+    if (uDofRange > 0.0 && uDofMax > 0.0) {
         float d = texture2D(tDepth, vUv).x;
         vec4 v = uProjInv * vec4(vUv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
         float z = -v.z / v.w;
@@ -285,7 +289,7 @@ void main() {
     }
     #endif
     #ifdef USE_BLOOM
-    col = mix(col, texture2D(tBloom, vUv).rgb, uBloom);
+    if (uBloom > 0.0) col = mix(col, texture2D(tBloom, vUv).rgb, uBloom);
     #endif
     #ifdef USE_RAYS
     col += texture2D(tRays, vUv).rgb * uRayColor;
@@ -296,7 +300,10 @@ void main() {
 
     // grade: lift/gain, contraste em torno do cinza médio, saturação, sépia
     col = col * uGain + uLift * (1.0 - col);
-    col = (col - 0.5) * uContrast + 0.5;
+    // Curva em S com extremos fixos. O ganho cai a zero no preto e no branco
+    // para preservar textura nas sombras e nas superfícies iluminadas pelo sol.
+    vec3 range = clamp(col, 0.0, 1.0);
+    col += (col - 0.5) * (uContrast - 1.0) * 4.0 * range * (1.0 - range);
     float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
     col = mix(vec3(l), col, uSaturation);
     vec3 sep = vec3(l) * vec3(1.07, 0.96, 0.78);
@@ -305,7 +312,8 @@ void main() {
     vec2 q = vUv - 0.5;
     col *= 1.0 - uVignette * smoothstep(0.25, 1.05, dot(q, q) * 2.2);
 
-    col = pow(max(col, 0.0), vec3(1.0 / 2.2));
+    // Saída sRGB do canvas, inclusive o trecho linear nas baixas luzes.
+    col = sRGBTransferOETF(vec4(max(col, 0.0), 1.0)).rgb;
     float g = hash(gl_FragCoord.xy + fract(uTime) * 311.7) - 0.5;
     col += g * (uGrain + 1.0 / 255.0);
     col *= uFade;
@@ -484,7 +492,7 @@ export function createPipeline(renderer, { tier = 'medium', sky, software = fals
         pass(composeMat, litRT);
 
         // Bloom e profundidade de campo usam a mesma pirâmide de desfoque.
-        const needsBlur = params.bloom !== 0 || (cfg.dof && params.dofRange > 0 && params.dofMax > 0);
+        const needsBlur = params.bloom > 0 || (cfg.dof && params.dofRange > 0 && params.dofMax > 0);
         if (needsBlur) {
             let src = litRT.texture;
             for (let i = 0; i < down.length; i++) {
@@ -502,9 +510,12 @@ export function createPipeline(renderer, { tier = 'medium', sky, software = fals
         const fu = finalMat.uniforms;
         if (cfg.rays) {
             let strength = 0;
-            if (sky) {
-                sunProj.copy(sky.lightDir).multiplyScalar(1000).add(camPos).project(camera);
-                const front = sunProj.z < 1;
+            if (sky && params.rays > 0) {
+                // A luz está no infinito. Projete a direção no espaço da câmera
+                // para que o plano distante da câmera não corte os raios.
+                sunProj.copy(sky.lightDir).transformDirection(camera.matrixWorldInverse);
+                const front = sunProj.z < -0.001;
+                if (front) sunProj.applyMatrix4(camera.projectionMatrix);
                 const off = Math.max(Math.abs(sunProj.x), Math.abs(sunProj.y));
                 strength = front ? params.rays * Math.max(0, 1 - Math.max(0, off - 0.9) / 0.6) : 0;
                 sunUv.set(sunProj.x * 0.5 + 0.5, sunProj.y * 0.5 + 0.5);

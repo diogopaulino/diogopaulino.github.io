@@ -1,0 +1,43 @@
+/* A miniatura já está no cache de quem veio da galeria. A base opaca evita
+   recalcular o desfoque do canvas a cada quadro durante a compilação. */
+#loadingOverlay.loading-overlay {
+    isolation: isolate;
+    background: #070b12;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
+.loading-scene {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+    opacity: .72;
+    filter: blur(5px);
+    mask-image: linear-gradient(transparent 12%, #000 32%, #000 64%, transparent 90%);
+}
+
+#loadingOverlay > :is(.loading-card, .overlay-card) {
+    color: #fff;
+    background: linear-gradient(150deg, #1b2130f5, #090d15f5);
+    border: 1px solid #ffffff38;
+    border-radius: 20px;
+    box-shadow: 0 22px 75px #0008, inset 0 1px #ffffff14;
+    padding: clamp(1.25rem, 4vw, 2.5rem);
+    max-width: 100%;
+    max-height: 100%;
+    overflow-y: auto;
+}
+
+#loadingOverlay .loading-bar {
+    background: #ffffff24;
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+    #loadingOverlay > :is(.loading-card, .overlay-card) {
+        padding: .85rem 1.25rem;
+    }
+}

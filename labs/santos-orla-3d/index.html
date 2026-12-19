@@ -34,7 +34,9 @@
 
     <link rel="stylesheet" href="/assets/fonts/dm-sans/font.css">
     <link rel="stylesheet" href="/assets/fonts/fraunces/font.css">
-    <link rel="stylesheet" href="/labs/shared.css?v=15">
+    <link rel="stylesheet" href="../shared/loading.css">
+    <link rel="stylesheet" href="/assets/css/tokens.css">
+    <link rel="stylesheet" href="/labs/shared.css?v=17">
     <link rel="stylesheet" href="style.css?v=6">
 
     <script type="importmap">
@@ -208,12 +210,13 @@
         </div>
 
         <div id="loadingOverlay" class="overlay loading-overlay">
+            <img class="loading-scene" src="../previews/santos-orla-3d.webp" alt="" decoding="async" fetchpriority="low">
             <div class="loading-card">
                 <span class="loading-mark"><svg viewBox="0 0 36 26" width="34" height="26" class="waves" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2">
                         <path d="M10 12a8 8 0 0 1 16 0M2 14q4-3 8 0t8 0 8 0 8 0M2 20q4-3 8 0t8 0 8 0 8 0"/>
                     </svg></span>
                 <h1>Santos Orla 3D</h1>
-                <p id="loadingText">Mapeando a enseada…</p>
+                <p id="loadingText" role="status">Mapeando a enseada…</p>
                 <div class="loading-bar"><i id="loadingFill"></i></div>
             </div>
         </div>
@@ -338,7 +341,7 @@
         <footer class="lab-foot" data-lab-footer data-home-href="/"></footer>
     </main>
 
-    <script src="/labs/shared.js?v=16" defer></script>
+    <script src="/labs/shared.js?v=17" defer></script>
     <script type="module" src="src/main.js?v=6"></script>
 </body>
 

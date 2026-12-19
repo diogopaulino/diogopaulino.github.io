@@ -801,3 +801,15 @@ footer[data-lab-footer] a {
 .chip-icon .chip-label {
     display: none;
 }
+
+.hud-left, .dock {
+    background: color-mix(in srgb, var(--panel) 68%, #090d15);
+    box-shadow: inset 0 1px #ffffff12, 0 10px 28px #0004;
+}
+@media (pointer: coarse), (prefers-reduced-transparency: reduce) {
+    .hud-left, .dock {
+        background: color-mix(in srgb, var(--panel) 22%, #090d15);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+}

@@ -30,7 +30,9 @@
 
     <link rel="stylesheet" href="/assets/fonts/cormorant-garamond/font.css">
     <link rel="stylesheet" href="/assets/fonts/barlow/font.css">
-    <link rel="stylesheet" href="/labs/shared.css?v=15">
+    <link rel="stylesheet" href="../shared/loading.css">
+    <link rel="stylesheet" href="/assets/css/tokens.css">
+    <link rel="stylesheet" href="/labs/shared.css?v=17">
     <link rel="stylesheet" href="style.css?v=6">
 
     <script type="importmap">
@@ -167,10 +169,11 @@
         </div>
 
         <div id="loadingOverlay" class="overlay loading-overlay">
+            <img class="loading-scene" src="../previews/jurassic.webp" alt="" decoding="async" fetchpriority="low">
             <div class="loading-card">
                 <span class="amber-loader" aria-hidden="true"></span>
                 <h1>Jurassic</h1>
-                <p id="loadingText">Acendendo os geradores…</p>
+                <p id="loadingText" role="status">Acendendo os geradores…</p>
                 <div class="loading-bar"><i id="loadingFill"></i></div>
                 <div id="loadingStuck" class="loading-stuck" hidden>
                     <p>Está demorando mais que o normal. Conexão lenta ou aparelho sem aceleração gráfica?</p>
@@ -308,7 +311,7 @@
         <footer class="lab-foot" data-lab-footer data-home-href="/"></footer>
     </main>
 
-    <script src="/labs/shared.js?v=16" defer></script>
+    <script src="/labs/shared.js?v=17" defer></script>
     <script type="module" src="../shared/gfx/check-webgl.js"></script>
     <script type="module" src="src/main.js?v=23"></script>
 </body>

@@ -419,7 +419,14 @@ body.kong-lab {
     color: #3a2410;
 }
 
-/* No toque, as instruções de toque vêm primeiro (e vice-versa). */
+/* Na tela curta, a instrução da entrada ativa dá espaço ao botão Jogar. */
+@media (pointer: coarse) and (max-width: 768px) {
+    .how { grid-template-columns: 1fr; }
+    .how-keys { display: none; }
+    .how-touch ul { display: grid; grid-template-columns: 1fr 1fr; }
+}
+
+
 @media (pointer: fine) {
     .how-keys {
         order: -1;

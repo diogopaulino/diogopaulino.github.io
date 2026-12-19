@@ -640,3 +640,19 @@ body {
         flex-basis: 100%;
     }
 }
+
+body {
+    background: radial-gradient(ellipse at 35% 18%, #ffffff26, transparent 75%),
+        linear-gradient(135deg, #c4e1df, #98c9cc);
+}
+[data-theme="dark"] body { background: linear-gradient(138deg, #125356, #06262c); }
+.window {
+    box-shadow: 2px 3px #20283075, 0 14px 36px -8px #08262c66;
+}
+.title-bar { background: linear-gradient(95deg, #000080 5%, #147cba); }
+
+.counter { box-shadow: inset 0 2px 4px black; text-shadow: 0 0 5px #ff1706a6; }
+@media (pointer: coarse) {
+    .face-btn, .flag-toggle { min-height: 44px; min-width: 44px; }
+    .win-check { min-height: 44px; }
+}

@@ -1890,7 +1890,10 @@ noscript {
     .desktop-tip {
         right: 8px;
         left: 8px;
-        bottom: calc(var(--taskbar-height) + 8px);
+        /* Mensagens ocupam a faixa dos atalhos, longe do transporte. */
+        top: 4px;
+        bottom: auto;
+        pointer-events: none;
         max-width: none;
         font-size: 12px;
     }
@@ -1963,4 +1966,8 @@ noscript {
         min-width: 44px;
         height: 40px;
     }
+}
+
+@media (max-width: 760px) {
+    .wa-window-btn, .start-button, .task-button { min-height: 44px; }
 }

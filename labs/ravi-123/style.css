@@ -252,3 +252,17 @@ html[data-fit="side"] #rotate-hint {
    e o link "voltar para home" ficava tocável — uma criança saía do jogo.
    Some de verdade (o header continua com o caminho de volta). */
 .lab-foot { visibility: hidden; pointer-events: none; position: fixed; bottom: 0; left: 0; height: 0; overflow: hidden; }
+
+/* Vidro do monitor sobre o pixel art. O canvas continua com a resolução original. */
+#frame { position: relative; }
+#frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(115deg, #fff1, transparent 34%);
+  box-shadow: inset 0 0 22px #08062066;
+}
+@media (min-width: 760px) {
+  #frame::after { background: repeating-linear-gradient(#0001 0 1px, transparent 1px 4px); }
+}

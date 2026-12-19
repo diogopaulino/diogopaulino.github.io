@@ -274,8 +274,8 @@ export function createStage({
         state.exposureBase = p.exposure;
         Object.assign(pipeline.params, {
             fogDensity: p.fog, fogFalloff: p.falloff, haze: p.haze, fogSunGlow: p.fogGlow, bloom: minimal ? 0 : p.bloom,
-            rays: p.rays, saturation: p.saturation, contrast: p.contrast, vignette: p.vignette, grain: 0.012,
-            ao: 0.6, aoRadius: 1.2
+            rays: p.rays, saturation: p.saturation, contrast: p.contrast, vignette: p.vignette, grain: 0.006,
+            ao: 0.68, aoRadius: 1.05
         });
         pipeline.params.gain.setRGB(p.gain[0], p.gain[1], p.gain[2]);
         pipeline.params.fogTint.setRGB(p.fogTint[0], p.fogTint[1], p.fogTint[2]);
@@ -324,7 +324,14 @@ export function createStage({
     }
 
     // ---------- tamanho ----------
-    let pixelRatio = Math.min(window.devicePixelRatio || 1, cfg.pixelRatio);
+    // O custo dos alvos HDR + profundidade + MSAA cresce com a área, não
+    // só com o DPR. Limita o total de pixels nas telas grandes em modo adaptativo.
+    const pixelBudget = { low: 1_500_000, medium: 2_500_000, high: 4_000_000 };
+    function ratioLimit(w, h) {
+        const cap = adaptive ? Math.sqrt(pixelBudget[tier] / (w * h)) : Infinity;
+        return Math.min(window.devicePixelRatio || 1, cfg.pixelRatio, cap);
+    }
+    let pixelRatio = ratioLimit(canvas.clientWidth, canvas.clientHeight);
     let appliedRatio = 0;
     function resize() {
         const w = canvas.clientWidth || (canvas.isConnected ? 0 : window.innerWidth);
@@ -332,6 +339,12 @@ export function createStage({
         if (w < 2 || h < 2) {
             state.sizeOk = false;
             return false;
+        }
+        if (w !== state.width || h !== state.height) {
+            const limit = ratioLimit(w, h);
+            // Preserva a redução já feita por FPS, inclusive ao girar o aparelho.
+            pixelRatio = appliedRatio && pixelRatio < ratioLimit(state.width, state.height)
+                ? Math.min(limit, pixelRatio) : limit;
         }
         if (state.sizeOk && state.width === w && state.height === h && appliedRatio === pixelRatio) return true;
         appliedRatio = pixelRatio;
@@ -370,7 +383,7 @@ export function createStage({
             rig.sun.shadow.map = null;
         }
         stage.shadowRadius = Math.min(stage.shadowRadius, cfg.shadowRadius);
-        const limit = Math.min(window.devicePixelRatio || 1, cfg.pixelRatio);
+        const limit = ratioLimit(state.width, state.height);
         pixelRatio = preserveResolution ? Math.min(pixelRatio, limit) : limit;
         resize();
         for (const fn of tierListeners) fn(tier);
@@ -388,10 +401,11 @@ export function createStage({
         perf.acc = 0;
         perf.frames = 0;
         if (!adaptive) return;
-        const maxPR = Math.min(window.devicePixelRatio || 1, cfg.pixelRatio);
+        const maxPR = ratioLimit(state.width, state.height);
         const minPR = Math.min(0.6, maxPR);
         let next = pixelRatio;
-        if (perf.fps < 42) next = Math.max(minPR, pixelRatio - 0.1);
+        if (pixelRatio > maxPR) next = maxPR;
+        else if (perf.fps < 42) next = Math.max(minPR, pixelRatio - 0.1);
         else if (perf.fps > 57) next = Math.min(maxPR, pixelRatio + 0.05);
         if (next !== pixelRatio) {
             pixelRatio = next;

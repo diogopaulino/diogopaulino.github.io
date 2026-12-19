@@ -1,5 +1,5 @@
 import { detectSoftwareGL } from '../../shared/gfx/capabilities.js';
-import { initGamepad } from './gamepad.js?v=1';
+import { initGamepad } from './gamepad.js?v=2';
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res, err) => function __init() {

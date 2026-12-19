@@ -327,7 +327,8 @@ function sizeLayer(layer) {
 function resize() {
     width = window.innerWidth;
     height = window.innerHeight;
-    dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2);
+    const limit = isMobile ? 1.5 : 2;
+    dpr = window.LabRuntime?.canvasRatio?.(limit) ?? Math.min(window.devicePixelRatio || 1, limit);
     sizeLayer(canvas);
     sizeLayer(sky);
     sizeLayer(land);
@@ -1694,7 +1695,7 @@ buildSceneRail();
 resize();
 applyScene(currentKey, true);
 if (window.LabRuntime) {
-    LabRuntime.createLoop(animate).start();
+    LabRuntime.createLoop(animate, { maxFps: 60 }).start();
 } else {
     const fallbackLoop = (now) => {
         animate(now);

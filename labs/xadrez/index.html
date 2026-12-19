@@ -30,7 +30,8 @@
     <link rel="preconnect" href="https://cdn.babylonjs.com" crossorigin>
     <link rel="stylesheet" href="/assets/fonts/cinzel/font.css">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
-    <link rel="stylesheet" href="style.css?v=5">
+    <link rel="stylesheet" href="../shared/loading.css">
+    <link rel="stylesheet" href="style.css?v=6">
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -145,10 +146,11 @@
         </div>
 
         <div id="loadingOverlay" class="overlay loading-overlay">
+            <img class="loading-scene" src="../previews/xadrez.webp" alt="" decoding="async" fetchpriority="low">
             <div class="overlay-card compact-card">
                 <p class="eyebrow"><i></i> Xadrez</p>
                 <h2>Preparando<br>a mesa.</h2>
-                <p class="lede" id="loadingText">Carregando o tabuleiro e as peças.</p>
+                <p class="lede" id="loadingText" role="status">Carregando o tabuleiro e as peças.</p>
                 <div class="load-bar" aria-hidden="true"><i id="loadingFill"></i></div>
             </div>
         </div>
@@ -267,7 +269,7 @@
 
     <script src="https://cdn.babylonjs.com/v9.25.0/babylon.js"></script>
     
-    <script src="/labs/shared.js?v=16" defer></script>
+    <script src="/labs/shared.js?v=17" defer></script>
     <script type="module" src="src/main.js?v=6"></script>
 </body>
 
