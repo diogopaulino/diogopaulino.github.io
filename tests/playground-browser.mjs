@@ -3,6 +3,7 @@
 // LAB_URL e CHROME_URL permitem escolher outras portas. Slugs opcionais filtram o catálogo.
 import assert from 'node:assert/strict';
 import { createCapture } from './capture.mjs';
+import { checkActionControls } from './action-controls.mjs';
 import { checkTools } from './tool-controls.mjs';
 import { checkGameSettings } from './game-settings.mjs';
 import { readdir, stat } from 'node:fs/promises';
@@ -563,6 +564,7 @@ async function inspect(path) {
             for (let i = 0; !loaded && i < 150; i++) await delay(200);
             assert.ok(loaded, 'Tempo de recarga excedido');
         });
+        await checkActionControls(path, evaluate, send);
         if (path === '/labs/rock-kombat/') {
             for (const [width, height] of viewports.slice(0, 3)) {
                 await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });

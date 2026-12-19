@@ -66,3 +66,27 @@ test('sem controle não há loop e voltar à aba segurando Start não despausa',
     assert.ok(!frame);
     assert.equal(events.length, 4);
 });
+
+test('os dois analógicos separam deslocamento, câmera e pedais e respeitam a zona morta', async () => {
+    const { bindAdventurePad } = await import('../labs/shared/game-keyboard.js');
+    let tick;
+    globalThis.LabControls = { pad: (_, __, read) => { tick = read; } };
+    const input = { enabled: true, lookX: 0, lookY: 0 };
+    const game = { state: 'play', input };
+    bindAdventurePad(game, { handbrake: 1 });
+    const device = { axes: [.08, .08, .08, .08], buttons: [] };
+    tick(device, 1 / 60);
+    assert.ok(!input.padX && !input.padZ && !input.lookX && !input.lookY);
+    device.axes = [1, -1, 1, 0];
+    tick(device, 1 / 60);
+    assert.ok(Math.abs(Math.hypot(input.padX, input.padZ) - 1) < 1e-6);
+    assert.equal(input.lookX, 17.5);
+    device.buttons[7] = { value: .8 };
+    device.buttons[6] = { value: .3 };
+    tick(device, 1 / 30);
+    assert.equal(input.padZ, .5);
+    assert.equal(input.lookX, 52.5);
+    game.state = 'pause';
+    tick(device, 1 / 60);
+    assert.deepEqual([input.padX, input.padZ, input.lookX], [0, 0, 52.5]);
+});
