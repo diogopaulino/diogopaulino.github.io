@@ -773,7 +773,7 @@ document.addEventListener('keydown', (e) => {
     const mapped = KEY_MAP[e.key];
     if (mapped) {
         e.preventDefault();
-        handleInput(mapped);
+        if (!e.repeat) handleInput(mapped);
         return;
     }
     if ((e.key === 'Enter' || e.key === ' ' || e.code === 'Space') && !e.target.closest('a, button')) {
@@ -959,3 +959,8 @@ fitDevice();
 draw();
 // A fonte em pixel muda a altura do header ao carregar: refaz a escala.
 document.fonts?.ready.then(fitDevice).catch(() => {});
+
+// A mesma fila de curvas vale para o direcional, o analógico e o teclado.
+LabControls.pad({ ArrowUp: 12, ArrowDown: 13, ArrowLeft: 14, ArrowRight: 15, Start: 9, Space: 0 }, (action, down) => {
+    if (down) handleInput(action);
+});

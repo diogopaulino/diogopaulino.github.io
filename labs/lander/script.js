@@ -174,6 +174,7 @@ let engineParticleBudget = 0;
 let shake = 0;
 
 const keys = {};
+const flightControls = LabControls.sources((code, down) => { keys[code] = down; });
 
 /* Gradientes criados uma vez: o canvas aplica a transformação na hora de
    pintar, então o mesmo gradiente serve em qualquer posição/rotação/zoom. */
@@ -624,6 +625,7 @@ const lander = {
 };
 
 function clearKeys() {
+    flightControls.clear();
     Object.keys(keys).forEach(code => {
         keys[code] = false;
     });
@@ -1618,6 +1620,8 @@ function stopLoop() {
 }
 
 window.addEventListener('keydown', event => {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing ||
+        event.target.closest?.('input,select,textarea,[contenteditable=true]')) return;
     userGestured = true;
     if (event.code === 'Space' && event.target.closest?.('button:focus-visible')) return;
     const gameCodes = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyW', 'KeyA', 'KeyD'];
@@ -1649,11 +1653,11 @@ window.addEventListener('keydown', event => {
         startMission({ nextLevel: gameState === 'LANDED' });
     }
 
-    keys[event.code] = true;
+    if (!event.repeat && gameCodes.includes(event.code)) flightControls.set(event.code, 'key', true);
 });
 
 window.addEventListener('keyup', event => {
-    keys[event.code] = false;
+    flightControls.set(event.code, 'key', false);
 });
 
 // Perder o foco solta tudo e pausa o voo: ninguém volta e encontra a nave no chão.
@@ -1665,26 +1669,15 @@ window.addEventListener('blur', () => {
 function bindButton(id, code) {
     const element = document.getElementById(id);
 
-    const setPressed = pressed => {
-        keys[code] = pressed;
-        element.classList.toggle('active', pressed);
-    };
-
-    element.addEventListener('pointerdown', event => {
-        event.preventDefault();
-        userGestured = true;
-        capturePointer(element, event.pointerId);
-        if (paused) {
-            setPaused(false);
-        } else if (gameState !== 'PLAYING') {
-            startMission({ nextLevel: gameState === 'LANDED' });
+    LabControls.hold(element, down => {
+        if (down) {
+            userGestured = true;
+            if (paused) setPaused(false);
+            else if (gameState !== 'PLAYING') startMission({ nextLevel: gameState === 'LANDED' });
         }
-        setPressed(true);
+        flightControls.set(code, element, down);
+        element.classList.toggle('active', down);
     });
-    element.addEventListener('pointerup', () => setPressed(false));
-    element.addEventListener('pointercancel', () => setPressed(false));
-    element.addEventListener('lostpointercapture', () => setPressed(false));
-    element.addEventListener('contextmenu', event => event.preventDefault());
 }
 
 document.getElementById('btnNewGame').addEventListener('click', () => {
@@ -1781,3 +1774,16 @@ syncPauseButton();
 syncBest();
 draw();
 startLoop();
+
+LabControls.pad({ ArrowLeft: 14, ArrowRight: 15, ArrowUp: 0, Space: 7, less: 4, more: 5, start: 9 }, (action, down) => {
+    if (action === 'start' || (action === 'ArrowUp' && (paused || gameState !== 'PLAYING'))) {
+        if (!down) return;
+        if (gameState !== 'PLAYING') startMission({ nextLevel: gameState === 'LANDED' });
+        else setPaused(!paused);
+        return;
+    }
+    if (paused || gameState !== 'PLAYING') return;
+    if (action === 'less' || action === 'more') {
+        if (down) setThrottle(prefs.throttle + (action === 'more' ? 0.1 : -0.1));
+    } else flightControls.set(action, 'pad', down);
+});

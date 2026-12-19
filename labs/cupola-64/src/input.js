@@ -6,7 +6,9 @@ const MOVE = {
     KeyW: 'up', ArrowUp: 'up',
     KeyS: 'down', ArrowDown: 'down',
     KeyA: 'left', ArrowLeft: 'left',
-    KeyD: 'right', ArrowRight: 'right'
+    KeyD: 'right', ArrowRight: 'right',
+    KeyQ: 'camL', KeyE: 'camR', Space: 'jump',
+    ShiftLeft: 'crouch', ShiftRight: 'crouch', KeyZ: 'crouch', ControlLeft: 'crouch'
 };
 
 export class Input {
@@ -23,7 +25,15 @@ export class Input {
         this.crouchHeld = false;
         this.touchX = 0;
         this.touchY = 0;
-        this.touchCam = 0;
+        this.resetHolds = [];
+        this.sources = LabControls.sources((key, down) => {
+            if (down) this.keys.add(key);
+            else this.keys.delete(key);
+            if (key === 'jump') {
+                this.jumpDown = down;
+                if (down) this.jumpQueued = true;
+            }
+        });
         this.listeners = new Map();
         this.enabled = true;
         this.stickId = null;
@@ -69,44 +79,23 @@ export class Input {
         this.axisX = x;
         this.axisY = y;
 
-        let cam = this.touchCam;
+        let cam = 0;
         if (this.keys.has('camL')) cam -= 1;
         if (this.keys.has('camR')) cam += 1;
         this.camX = cam;
-        this.crouchHeld = this.keys.has('crouch') || this._touchCrouch;
+        this.crouchHeld = this.keys.has('crouch');
         return this;
     }
 
     bindTouch({ stick, knob, jump, crouch, camL, camR }) {
         this._knob = knob;
-        const hold = (el, setter) => {
-            if (!el) return;
-            const on = (e) => {
-                e.preventDefault();
-                setter(true);
-            };
-            const off = () => setter(false);
-            el.addEventListener('pointerdown', on);
-            el.addEventListener('pointerup', off);
-            el.addEventListener('pointercancel', off);
-            el.addEventListener('pointerleave', off);
-        };
-        hold(jump, (v) => {
-            this.jumpDown = v;
-            if (v) this.jumpQueued = true;
-        });
-        hold(crouch, (v) => {
-            this._touchCrouch = v;
-        });
-        hold(camL, (v) => {
-            this.touchCam = v ? -1 : (this.touchCam < 0 ? 0 : this.touchCam);
-        });
-        hold(camR, (v) => {
-            this.touchCam = v ? 1 : (this.touchCam > 0 ? 0 : this.touchCam);
-        });
+        for (const [el, action] of [[jump, 'jump'], [crouch, 'crouch'], [camL, 'camL'], [camR, 'camR']]) {
+            if (el) this.resetHolds.push(LabControls.hold(el, down => this.sources.set(action, el, down)));
+        }
 
         if (!stick) return;
         stick.addEventListener('pointerdown', (e) => {
+            if (this.stickId !== null || e.button !== 0) return;
             e.preventDefault();
             // Best-effort: lança InvalidStateError se o ponteiro já terminou.
             try {
@@ -134,6 +123,7 @@ export class Input {
         };
         stick.addEventListener('pointerup', end);
         stick.addEventListener('pointercancel', end);
+        stick.addEventListener('lostpointercapture', end);
     }
 
     _steer(e) {
@@ -155,40 +145,37 @@ export class Input {
         this._knob.style.transform = `translate(${x * 28}px, ${y * 28}px)`;
     }
 
+    reset() {
+        for (const reset of this.resetHolds) reset();
+        this.sources.clear();
+        this.touchX = this.touchY = this.axisX = this.axisY = this.camX = 0;
+        this.jumpQueued = this.crouchHeld = false;
+        this.look.dx = this.look.dy = this.zoom = 0;
+        this.stickId = this.lookId = this._lastLook = null;
+        this.canvas.classList.remove('is-dragging');
+        this._updateKnob(0, 0);
+    }
+
     _bind() {
         window.addEventListener('keydown', (e) => {
+            if (e.repeat || e.metaKey || e.altKey || (e.ctrlKey && e.code !== 'ControlLeft')) return;
+            if (e.target.closest?.('input, select, textarea, [contenteditable]')) return;
             if (e.code === 'KeyP' || e.code === 'Escape') this.emit('pause');
             if (e.code === 'KeyM') this.emit('mute');
             const move = MOVE[e.code];
-            if (move) {
-                e.preventDefault();
-                this.keys.add(move);
-            }
-            if (e.code === 'KeyQ') this.keys.add('camL');
-            if (e.code === 'KeyE') this.keys.add('camR');
-            if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyZ' || e.code === 'ControlLeft') {
-                this.keys.add('crouch');
-            }
-            if (e.code === 'Space') {
-                e.preventDefault();
-                this.jumpDown = true;
-                if (!e.repeat) this.jumpQueued = true;
-            }
-        }, { passive: false });
+            if (!move || document.body.dataset.state !== 'play') return;
+            if (e.code === 'Space' && e.target.closest?.('button, a, summary')) return;
+            e.preventDefault();
+            this.sources.set(move, e.code, true);
+        });
 
         window.addEventListener('keyup', (e) => {
-            const move = MOVE[e.code];
-            if (move) this.keys.delete(move);
-            if (e.code === 'KeyQ') this.keys.delete('camL');
-            if (e.code === 'KeyE') this.keys.delete('camR');
-            if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyZ' || e.code === 'ControlLeft') {
-                this.keys.delete('crouch');
-            }
-            if (e.code === 'Space') this.jumpDown = false;
+            if (MOVE[e.code]) this.sources.set(MOVE[e.code], e.code, false);
         });
 
         const el = this.canvas;
         el.addEventListener('pointerdown', (e) => {
+            if (this.lookId !== null || e.button !== 0) return;
             if (e.target.closest?.('.touch-controls, .hud-actions, header, .overlay')) return;
             // Best-effort: lança InvalidStateError se o ponteiro já terminou.
             try {
@@ -214,19 +201,12 @@ export class Input {
         };
         el.addEventListener('pointerup', up);
         el.addEventListener('pointercancel', up);
+        el.addEventListener('lostpointercapture', up);
         el.addEventListener('wheel', (e) => {
             e.preventDefault();
             this.zoom += e.deltaY;
         }, { passive: false });
 
-        window.addEventListener('blur', () => {
-            this.keys.clear();
-            this.touchX = this.touchY = 0;
-            this.touchCam = 0;
-            // pulo/agachar presos também soltam (senão o pulo variável nunca corta)
-            this.jumpDown = false;
-            this.jumpQueued = false;
-            this._touchCrouch = false;
-        });
+        window.addEventListener('blur', () => this.reset());
     }
 }

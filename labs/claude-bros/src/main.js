@@ -335,20 +335,11 @@ window.addEventListener('blur', () => {
 function bindHold(id, onPress, onRelease) {
     const el = document.getElementById(id);
     if (!el) return;
-    const release = (event) => {
-        if (event) el.releasePointerCapture?.(event.pointerId);
-        el.classList.remove('is-active');
-        onRelease?.();
-    };
-    el.addEventListener('pointerdown', (event) => {
-        event.preventDefault();
-        el.setPointerCapture?.(event.pointerId);
-        el.classList.add('is-active');
-        onPress();
+    LabControls.hold(el, down => {
+        el.classList.toggle('is-active', down);
+        if (down) onPress();
+        else onRelease?.();
     });
-    el.addEventListener('pointerup', release);
-    el.addEventListener('pointercancel', release);
-    el.addEventListener('contextmenu', (event) => event.preventDefault());
 }
 
 bindHold('btnLeft', () => { held.add('touchLeft'); syncDirections(); }, () => { held.delete('touchLeft'); syncDirections(); });

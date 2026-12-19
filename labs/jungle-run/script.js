@@ -187,6 +187,7 @@ class JungleRun {
         this.app = null;
         this.state = 'loading';
         this.keys = Object.create(null);
+        this.padHeld = {};
         this.touch = { left: false, right: false, jump: false, climbUp: false, climbDown: false, tap: false };
         
         // Game stats
@@ -749,16 +750,28 @@ class JungleRun {
 
         // Toque em qualquer ponto livre da cena = pular (segurar = pulo alto).
         // Os botões do pad ficam por cima e continuam com a própria função.
-        const tapJumpRelease = () => { this.touch.tap = false; };
-        this.canvas.addEventListener('pointerdown', (event) => {
-            if (this.state !== 'playing' || event.pointerType === 'mouse') return;
-            event.preventDefault();
-            this.touch.tap = true;
-            this.jumpBufferFrames = CONFIG.JUMP_BUFFER_FRAMES;
+        this.resetTouch = [LabControls.hold(this.canvas, down => {
+            this.touch.tap = down;
+            if (down) this.jumpBufferFrames = CONFIG.JUMP_BUFFER_FRAMES;
+        }, event => this.state === 'playing' && event.pointerType !== 'mouse')];
+
+        // Os comandos do controle usam chaves próprias para não cancelar o teclado.
+        LabControls.pad({ left: 14, right: 15, climbUp: 12, climbDown: 13, jump: 0, pause: 9 }, (action, down) => {
+            if (action === 'pause') {
+                if (down) this.togglePause();
+                return;
+            }
+            if (this.state !== 'playing') {
+                if (action !== 'jump' || !down || performance.now() < this.overlayLockUntil) return;
+                if (this.state === 'intro') this.startExpedition();
+                else if (this.state === 'over') this.restartGame();
+                else if (this.state === 'won') this.advanceToNextLevel();
+                else if (this.state === 'paused') this.togglePause();
+                return;
+            }
+            this.padHeld[action] = down;
+            if (down && action === 'jump') this.jumpBufferFrames = CONFIG.JUMP_BUFFER_FRAMES;
         });
-        this.canvas.addEventListener('pointerup', tapJumpRelease);
-        this.canvas.addEventListener('pointercancel', tapJumpRelease);
-        this.canvas.addEventListener('pointerleave', tapJumpRelease);
 
         this.bindHoldButton('leftBtn', 'left');
         this.bindHoldButton('rightBtn', 'right');
@@ -769,31 +782,11 @@ class JungleRun {
 
     bindHoldButton(id, control) {
         const button = document.getElementById(id);
-        const activate = (event) => {
-            event.preventDefault();
-            this.touch[control] = true;
-            if (control === 'jump') this.jumpBufferFrames = CONFIG.JUMP_BUFFER_FRAMES;
-            button.classList.add('is-active');
-            if (button.setPointerCapture && event.pointerId !== undefined) {
-                // Best-effort: lança InvalidStateError se o ponteiro já terminou.
-                try {
-                    button.setPointerCapture(event.pointerId);
-                } catch (err) {
-                    /* segue sem captura */
-                }
-            }
-        };
-        const release = (event) => {
-            if (event) event.preventDefault();
-            this.touch[control] = false;
-            button.classList.remove('is-active');
-        };
-
-        button.addEventListener('pointerdown', activate);
-        button.addEventListener('pointerup', release);
-        button.addEventListener('pointercancel', release);
-        button.addEventListener('lostpointercapture', release);
-        button.addEventListener('contextmenu', (event) => event.preventDefault());
+        this.resetTouch.push(LabControls.hold(button, down => {
+            this.touch[control] = down;
+            if (down && control === 'jump') this.jumpBufferFrames = CONFIG.JUMP_BUFFER_FRAMES;
+            button.classList.toggle('is-active', down);
+        }, () => this.state === 'playing'));
     }
 
     spawnInitialContent() {
@@ -1225,6 +1218,8 @@ class JungleRun {
     }
 
     releaseInputs() {
+        this.resetTouch?.forEach(reset => reset());
+        this.padHeld = {};
         this.releasedGrip = null;
         this.jumpBufferFrames = 0;
         this.player.jumpHeld = false;
@@ -1256,11 +1251,11 @@ class JungleRun {
     updateAmbient(delta) {}
 
     handleInput(delta) {
-        const left = this.keys.ArrowLeft || this.keys.KeyA || this.touch.left;
-        const right = this.keys.ArrowRight || this.keys.KeyD || this.touch.right;
-        const jump = this.keys.Space || this.keys.ArrowUp || this.keys.KeyW || this.touch.jump || this.touch.tap;
-        const climbUp = this.keys.KeyW || this.keys.ArrowUp || this.touch.climbUp;
-        const climbDown = this.keys.KeyS || this.keys.ArrowDown || this.touch.climbDown;
+        const left = this.keys.ArrowLeft || this.keys.KeyA || (this.touch.left || this.padHeld.left);
+        const right = this.keys.ArrowRight || this.keys.KeyD || (this.touch.right || this.padHeld.right);
+        const jump = this.keys.Space || this.keys.ArrowUp || this.keys.KeyW || (this.touch.jump || this.padHeld.jump) || this.touch.tap;
+        const climbUp = this.keys.KeyW || this.keys.ArrowUp || (this.touch.climbUp || this.padHeld.climbUp);
+        const climbDown = this.keys.KeyS || this.keys.ArrowDown || (this.touch.climbDown || this.padHeld.climbDown);
 
         if (jump && !this.player.jumpHeld) this.jumpBufferFrames = CONFIG.JUMP_BUFFER_FRAMES;
         this.player.jumpHeld = Boolean(jump);
@@ -1498,7 +1493,7 @@ class JungleRun {
 
         if (this.player.onVine || this.player.onTree) {
             const isClimbing = this.keys.KeyW || this.keys.ArrowUp || this.keys.KeyS || this.keys.ArrowDown ||
-                this.touch.climbUp || this.touch.climbDown;
+                (this.touch.climbUp || this.padHeld.climbUp) || (this.touch.climbDown || this.padHeld.climbDown);
             const bob = isClimbing ? Math.sin(time * 18) * 0.06 : 0;
             targetScaleX = 0.95 + bob;
             targetScaleY = 1.05 - bob;
@@ -1662,7 +1657,7 @@ class JungleRun {
             }
         }
 
-        const grabRequested = this.keys.ArrowUp || this.keys.KeyW || this.keys.Space || this.touch.jump || this.touch.tap || this.touch.climbUp;
+        const grabRequested = this.keys.ArrowUp || this.keys.KeyW || this.keys.Space || (this.touch.jump || this.padHeld.jump) || this.touch.tap || (this.touch.climbUp || this.padHeld.climbUp);
         if (!grabRequested) this.releasedGrip = null;
 
         // Tree trunk climbing check

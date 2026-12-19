@@ -56,7 +56,9 @@ export function createInput() {
 
   window.addEventListener('keydown', (e) => onKey(e, true), { passive: false });
   window.addEventListener('keyup', (e) => onKey(e, false));
+  const resetHolds = [];
   function releaseAll() {
+    for (const reset of resetHolds) reset();
     physical.clear();
     for (const k of Object.keys(pulse)) pulse[k] = false;
     for (const k of Object.keys(down)) down[k] = false;
@@ -70,23 +72,11 @@ export function createInput() {
 
   function bindHold(el, flag) {
     if (!el) return;
-    const start = (ev) => {
-      ev.preventDefault();
-      touch[flag] = true;
-      el.classList.add('is-down');
-      if (flag === 'jump') pulse.jump = true;
-      if (flag === 'roll') pulse.roll = true;
-      if (flag === 'up') pulse.up = true;
-    };
-    const end = (ev) => {
-      ev.preventDefault();
-      touch[flag] = false;
-      el.classList.remove('is-down');
-    };
-    el.addEventListener('pointerdown', start);
-    el.addEventListener('pointerup', end);
-    el.addEventListener('pointercancel', end);
-    el.addEventListener('pointerleave', end);
+    resetHolds.push(LabControls.hold(el, pressed => {
+      touch[flag] = pressed;
+      el.classList.toggle('is-down', pressed);
+      if (pressed && (flag === 'jump' || flag === 'roll' || flag === 'up')) pulse[flag] = true;
+    }));
   }
 
   const pad = createPad({ left: 14, right: 15, up: 12, down: 13, jump: 0, roll: 2, start: 9, pause: 8 },
