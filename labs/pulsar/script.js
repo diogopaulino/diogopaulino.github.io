@@ -770,6 +770,25 @@
             g.fillStyle = gr;
             g.fillRect(n.x - n.r, n.y - n.r, n.r * 2, n.r * 2);
         }
+        // Filamentos da nebulosa na mesma camada de meia resolução.
+        // A semente fixa evita saltos na distribuição ao redimensionar.
+        let seed = 1589;
+        function random() {
+            seed = Math.imul(seed, 16807) >>> 0;
+            return seed / 4294967296;
+        }
+        const count = Math.min(2400, Math.round(width * height / 330));
+        for (let i = 0; i < count; i++) {
+            const t = random();
+            const offset = (random() + random() + random() - 1.5);
+            const x = width * t;
+            const y = height * (0.14 + 0.67 * t + 0.075 * Math.sin(t * 12) + 0.16 * offset);
+            const size = 1 + 2.5 * random();
+            g.globalAlpha = (1 - Math.abs(offset) * 0.62) * (dark ? 0.18 : 0.095);
+            g.fillStyle = stops[i % 3];
+            g.fillRect(x, y, size, size);
+        }
+        g.globalAlpha = 1;
         bgDirty = false;
     }
 
@@ -791,7 +810,8 @@
         const k = dark ? 0.7 : 0.35;
         for (let i = 0; i < stars.length; i++) {
             const s = stars[i];
-            const tw = reduceMotion ? 0.75 : 0.45 + 0.55 * Math.sin(t * s.s + s.p);
+            // Valores negativos de globalAlpha são ignorados pelo Canvas.
+            const tw = reduceMotion ? 0.75 : 0.56 + 0.44 * Math.sin(t * s.s + s.p);
             ctx.globalAlpha = s.a * tw * k;
             ctx.fillRect(s.x - s.r * 0.5, s.y - s.r * 0.5, s.r, s.r);
         }

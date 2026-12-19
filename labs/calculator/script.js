@@ -324,6 +324,11 @@ function render() {
         displayMain.classList.remove('is-error');
         text = tokens.length ? tokensToText(tokens) : '0';
     }
+    // Mostra também a operação que ficou pendente pelo teclado físico.
+    const pending = !errorMsg && last()?.t === 'op' ? last().v : null;
+    for (const button of keypad.querySelectorAll('[data-op]')) {
+        button.classList.toggle('pending', button.dataset.op === pending);
+    }
     const ghost = errorMsg ? 0 : openParens(tokens);
     displayMain.textContent = text;
     if (ghost) {

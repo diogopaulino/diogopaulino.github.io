@@ -386,6 +386,7 @@
                 cycle: document.getElementById('cycle-count'),
                 cycleTotal: document.getElementById('cycle-total'),
                 ring: document.querySelector('.ring-progress'),
+                hand: document.querySelector('.ring-hand'),
                 toggle: document.getElementById('btn-toggle'),
                 toggleLabel: document.getElementById('toggle-label'),
                 reset: document.getElementById('btn-reset'),
@@ -1408,6 +1409,7 @@
 
             const progress = remaining / total;
             const offset = RING_CIRCUMFERENCE * (1 - progress);
+            this.el.hand.style.transform = 'rotate(' + ((progress - 1) * 360) + 'deg)';
 
             if (options.jump) {
                 this.el.ring.classList.add('is-jumping');

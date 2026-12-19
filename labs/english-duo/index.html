@@ -12,10 +12,14 @@
     <meta name="robots" content="index, follow">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" type="image/svg+xml" href="/labs/marks/english-duo.svg">
-    <meta property="og:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
-    <meta property="og:image:alt" content="Diogo Paulino">
+    <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/english-duo.jpg">
+    <meta property="og:image:alt" content="Seleção dos oito idiomas disponíveis para praticar">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="800">
+    <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
-    <meta name="twitter:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
+    <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/english-duo.jpg">
+    <meta name="twitter:image:alt" content="Seleção dos oito idiomas disponíveis para praticar">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
     <meta property="og:url" content="https://diogopaulino.com.br/labs/english-duo/">
@@ -26,7 +30,7 @@
     <meta name="twitter:description" content="Treine pronúncia, escuta e frases úteis em vários idiomas com lições interativas, áudio e progresso salvo no navegador.">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=18">
-    <link rel="stylesheet" href="style.css?v=4">
+    <link rel="stylesheet" href="style.css?v=5">
     <link rel="stylesheet" href="/assets/fonts/nunito/font.css">
     <script type="application/ld+json">
     {
@@ -46,7 +50,7 @@
             "name": "Diogo Paulino",
             "url": "https://diogopaulino.com.br/"
           },
-          "image": "https://diogopaulino.com.br/assets/img/diogo.jpeg"
+          "image": "https://diogopaulino.com.br/labs/previews/full/english-duo.jpg"
         },
         {
           "@type": "BreadcrumbList",
@@ -136,7 +140,10 @@
             <div id="language-select" class="language-select-screen">
                 <div class="daily-card" id="daily-card">
                     <div class="daily-streak">
-                        <span class="streak-flame">🔥</span>
+                        <svg class="streak-flame" viewBox="0 0 24 28" width="24" height="28" aria-hidden="true">
+                            <path fill="#e36020" d="M12 0C15 9 1 9 2 18a10 10 0 0 0 20 0c0-5-2-8-4-10 0 4-2 5-3 5C17 7 15 3 12 0Z"/>
+                            <path fill="#ffcf5a" d="M12 13c1 4-5 5-5 10a5 5 0 0 0 10 0c0-4-2-7-5-10Z"/>
+                        </svg>
                         <div class="daily-streak-info">
                             <span class="daily-streak-value" id="daily-streak-value">0</span>
                             <span class="daily-streak-label">dias seguidos</span>
@@ -179,42 +186,42 @@
                 <button type="button" id="practice-again" hidden></button>
                 <div class="language-grid" id="language-grid">
                     <button class="language-card" data-lang="en">
-                        <span class="lang-flag">🇺🇸</span>
+                        <span class="lang-flag" aria-hidden="true">Aa</span>
                         <span class="lang-name">English</span>
                         <span class="lang-native">Inglês</span>
                     </button>
                     <button class="language-card" data-lang="es">
-                        <span class="lang-flag">🇪🇸</span>
+                        <span class="lang-flag" aria-hidden="true">Ñ</span>
                         <span class="lang-name">Español</span>
                         <span class="lang-native">Espanhol</span>
                     </button>
                     <button class="language-card" data-lang="fr">
-                        <span class="lang-flag">🇫🇷</span>
+                        <span class="lang-flag" aria-hidden="true">Œ</span>
                         <span class="lang-name">Français</span>
                         <span class="lang-native">Francês</span>
                     </button>
                     <button class="language-card" data-lang="de">
-                        <span class="lang-flag">🇩🇪</span>
+                        <span class="lang-flag" aria-hidden="true">ß</span>
                         <span class="lang-name">Deutsch</span>
                         <span class="lang-native">Alemão</span>
                     </button>
                     <button class="language-card" data-lang="it">
-                        <span class="lang-flag">🇮🇹</span>
+                        <span class="lang-flag" aria-hidden="true">ì</span>
                         <span class="lang-name">Italiano</span>
                         <span class="lang-native">Italiano</span>
                     </button>
                     <button class="language-card" data-lang="ja">
-                        <span class="lang-flag">🇯🇵</span>
+                        <span class="lang-flag" aria-hidden="true">あ</span>
                         <span class="lang-name">日本語</span>
                         <span class="lang-native">Japonês</span>
                     </button>
                     <button class="language-card" data-lang="ko">
-                        <span class="lang-flag">🇰🇷</span>
+                        <span class="lang-flag" aria-hidden="true">한</span>
                         <span class="lang-name">한국어</span>
                         <span class="lang-native">Coreano</span>
                     </button>
                     <button class="language-card" data-lang="zh">
-                        <span class="lang-flag">🇨🇳</span>
+                        <span class="lang-flag" aria-hidden="true">文</span>
                         <span class="lang-name">中文</span>
                         <span class="lang-native">Mandarim</span>
                     </button>
@@ -230,7 +237,7 @@
                         </svg>
                     </button>
                     <div class="current-lang" id="current-lang">
-                        <span class="current-flag">🇺🇸</span>
+                        <span class="current-flag" aria-hidden="true">Aa</span>
                         <span class="current-name">English</span>
                     </div>
                     <div class="ai-badge" id="ai-badge" title="IA adaptativa: as perguntas se ajustam às palavras que você mais erra">
@@ -422,7 +429,7 @@
 
     <div id="toast-container" class="toast-container"></div>
     <script src="/labs/shared.js?v=17" defer></script>
-    <script src="script.js?v=4" defer></script>
+    <script src="script.js?v=5" defer></script>
 </body>
 
 </html>

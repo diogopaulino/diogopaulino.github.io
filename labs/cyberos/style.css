@@ -488,9 +488,13 @@ body .container {
 }
 
 .dock-glyph {
-  font-family: var(--font-display);
-  font-size: 1.35rem;
-  line-height: 1;
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* Prévia do encaixe */

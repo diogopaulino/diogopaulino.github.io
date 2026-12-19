@@ -168,12 +168,15 @@
         // Katakana halfwidth ocupa metade de um em: medir o avanço real mantém as
         // colunas justas como no filme, em vez de espalhadas por um em cheio.
         atlasBodyCtx.font = fontPx + 'px ' + FONT_STACK;
-        let advance = 0;
+        const widths = [];
         for (let i = 0; i < glyphs.length; i++) {
             const w = atlasBodyCtx.measureText(glyphs[i]).width;
-            if (w > advance) advance = w;
+            widths.push(w);
         }
-        atlas.advance = Math.max(3, advance * 1.06);
+        // Um único símbolo de largura cheia não deve duplicar a distância
+        // entre todas as colunas. Comprima só os glifos que ultrapassam a célula.
+        const sorted = widths.slice().sort((a, b) => a - b);
+        atlas.advance = Math.max(3, sorted[sorted.length >> 1] * 1.12, fontPx * 0.62);
 
         [
             [atlas.body, atlasBodyCtx, colors.body, fontPx * 0.16],
@@ -198,10 +201,22 @@
                 const cx = (i % ATLAS_COLS) * tile + tile / 2;
                 const cy = ((i / ATLAS_COLS) | 0) * tile + tile / 2;
                 c.save();
+                // O halo da cabeça não pode contaminar as células adjacentes.
+                c.beginPath();
+                c.rect(cx - tile / 2, cy - tile / 2, tile, tile);
+                c.clip();
                 c.translate(cx, cy);
+                const fit = Math.min(1, atlas.advance / Math.max(1, widths[i]));
+                c.scale(fit, 1);
                 // A fonte do filme é katakana espelhado na horizontal.
                 if (settings.mirror) c.scale(-1, 1);
                 c.fillText(glyphs[i], 0, 0);
+                if (surface === atlas.head) {
+                    c.shadowBlur = 0;
+                    c.globalAlpha = 0.6;
+                    c.fillStyle = '#fff';
+                    c.fillText(glyphs[i], 0, 0);
+                }
                 c.restore();
             }
         });
@@ -439,7 +454,7 @@
             const headRow = Math.floor(stream.y);
             if (headRow < 0) continue;
 
-            const cx = (stream.x + 0.5) * cellW;
+            const cx = Math.round((stream.x + 0.5) * cellW);
             const base = stream.bright * layer.alpha;
             const len = stream.len;
 
@@ -449,7 +464,7 @@
                 if (row >= rows) continue;
 
                 let a = FALLOFF[((i / len) * 128) | 0] * base;
-                const cy = (row + 0.5) * cellH;
+                const cy = Math.round((row + 0.5) * cellH);
 
                 if (hasPulses) a += pulseBoost(cx, cy, row * cols + stream.x, grid);
                 if (flicker && Math.random() < 0.016) a *= 0.3;

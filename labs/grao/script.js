@@ -337,10 +337,33 @@ function upcomingPeak(now) {
 
 /* ---------- Render ---------- */
 
+// Os identificadores antigos continuam válidos nos registros do diário.
+// Só os traçados deste catálogo entram no SVG.
+const vessels = new Map([
+    ['☕', 'M3 10h14v3a7 6 0 0 1-14 0zM17 11h2a3 3 0 0 1 0 6h-3M2 21h17M8 7Q6 5 8 3m4 4q-2-2 0-4'],
+    ['🫖', 'M4 3h16l-5 8H9ZM3 11h18M7 14h10l2 7H5zM10 18h4'],
+    ['🥛', 'M5 3h14l-2 18H7zM6 10h12M7 14h10'],
+    ['🫧', 'M3 10h15v3a7.5 7 0 0 1-15 0zM18 11q8 1 1 6h-2M4 10Q4 4 8 6q3-6 6 0 3-1 3 4'],
+    ['🥄', 'M7 13C2 10 3 4 7 3s8 4 5 8l9 8-2 2-9-9z'],
+    ['🍵', 'M2 10h20Q21 20 12 20T2 10ZM8 6q-2-2 0-4m4 4q-2-2 0-4m4 4q-2-2 0-4'],
+    ['🌿', 'M4 17C0 8 11 4 21 3c-1 10-5 19-14 16M3 22l13-13M9 16v-5'],
+    ['🧉', 'M6 8h12l-1 3q7 10-5 10T7 11zM6 11h12M13 8l3-6h4'],
+    ['⚡', 'M6 3h12v18H6zM6 6h12M13 8l-4 6h6l-4 5'],
+    ['🥤', 'M4 7h16l-2 14H6zM3 7h18M13 7l2-5h4M6 13h12'],
+    ['🍫', 'M5 3h14v18H5zM5 9h14M5 15h14M12 3v18'],
+    ['🌱', 'M3 12h17q-1 9-8 9t-9-9ZM12 12Q10 3 4 4q0 6 8 6M12 10q1-8 8-8-1 7-8 8']
+]);
+
+function drinkIcon(id) {
+    const path = vessels.get(id) || 'M4 12h16M12 4v16';
+    return `<svg viewBox="0 0 24 24" class="vessel" aria-hidden="true"><path d="${path}"/></svg>`;
+}
+
 function renderDrinks() {
     const grid = $('drink-grid');
     grid.innerHTML = CATALOG.map((drink) => `
         <button class="drink-btn" type="button" data-drink="${drink.id}">
+            ${drinkIcon(drink.icon)}
             <span class="dose">${drink.mg}<small> mg</small></span>
             <span class="name">${drink.name}</span>
             <span class="meta">${drink.hint}</span>
@@ -437,7 +460,7 @@ function renderLog(now) {
     list.replaceChildren(...today.map((d) => {
         const item = template.content.firstElementChild.cloneNode(true);
         const left = remainingFromDose(d.mg, d.at, now.getTime(), halfLifeMs());
-        item.querySelector('.icon').textContent = d.icon;
+        item.querySelector('.icon').innerHTML = drinkIcon(d.icon);
         item.querySelector('.name').textContent = d.name;
         item.querySelector('.when').textContent = `${formatTime(new Date(d.at))} · restam ${left < 10 ? left.toFixed(1) : Math.round(left)} mg`;
         item.querySelector('.mg').textContent = `${d.mg} mg`;

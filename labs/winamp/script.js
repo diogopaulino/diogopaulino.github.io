@@ -859,11 +859,17 @@ function drawVisualizer(now) {
             const h = barLevel[i] * height;
             if (h > 0.5) canvasCtx.fillRect(x, height - h, barWidth, h);
         }
+        // Uma passada horizontal por nível separa os LEDs de todas as bandas.
+        const pitch = Math.max(3, Math.round(height / 14));
+        canvasCtx.fillStyle = bg;
+        for (let y = height - pitch; y > 0; y -= pitch) {
+            canvasCtx.fillRect(0, y, width, Math.max(1, Math.round(pitch / 4)));
+        }
         canvasCtx.fillStyle = "#d8d8d8";
         for (let i = 0; i < VIS_BARS; i++) {
             if (peakLevel[i] <= 0.01) continue;
             const x = i * (barWidth + gap);
-            canvasCtx.fillRect(x, height - peakLevel[i] * height - capH, barWidth, capH);
+            canvasCtx.fillRect(x, Math.max(0, height - peakLevel[i] * height - capH), barWidth, capH);
         }
         // Parado: deixa as barras caírem e então desliga o laço.
         if (!live) {

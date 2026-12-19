@@ -61,6 +61,22 @@ export async function checkTools(lab, evaluate, waitFor) {
     }
     if (lab === 'paint') {
         await waitFor("document.querySelector('.layer-row')");
+        assert.ok(await evaluate(`(() => {
+            const canvas = document.getElementById('canvas');
+            const slider = document.getElementById('brushSize');
+            const saved = slider.value;
+            const size = value => { slider.value = value; slider.dispatchEvent(new Event('input')); };
+            const move = (pointerType, pressure) => {
+                canvas.dispatchEvent(new PointerEvent('pointermove', { pointerType, pressure, buttons: 1 }));
+                return parseFloat(document.getElementById('brushCursor').style.width);
+            };
+            size(80);
+            const fine = move('pen', .1);
+            const broad = move('pen', 1);
+            const mouse = move('mouse', .1);
+            size(saved);
+            return fine > 0 && fine < broad && broad === mouse;
+        })()`));
         assert.deepEqual(await evaluate(`(() => {
             const hit = id => document.getElementById(id).click();
             const count = () => document.querySelectorAll('.layer-row').length;
@@ -90,6 +106,7 @@ export async function checkTools(lab, evaluate, waitFor) {
         assert.ok(await evaluate(`!document.querySelector('${resume}').offsetHeight`));
     }
     if (lab === 'grao') {
+        assert.equal(await evaluate("new Set([...document.querySelectorAll('.drink-btn .vessel path')].map(p => p.getAttribute('d'))).size"), 12);
         assert.equal(await evaluate(`(() => {
             const graph = document.getElementById('curve');
             graph.focus();

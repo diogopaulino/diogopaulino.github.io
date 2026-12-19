@@ -1987,3 +1987,23 @@ header[data-lab-header] { margin-bottom: 1.25rem; }
     .language-select-screen .lang-flag { font-size: 1.15rem; }
     .language-select-screen .lang-name { font-size: .95rem; }
 }
+
+/* Amostras de escrita em vez de associar um idioma a um único país. */
+.lang-flag, .current-flag {
+    display: inline-grid;
+    place-items: center;
+    width: 1.8em;
+    height: 1.8em;
+    flex-shrink: 0;
+    background: #e0f6f1;
+    color: #005852;
+    border-radius: .35em;
+    font-family: Georgia, serif;
+    font-weight: 600;
+    line-height: 1;
+}
+.language-card:nth-child(4n+2) .lang-flag { color: #89401b; background: #ffefda; }
+.language-card:nth-child(4n+3) .lang-flag { color: #323f92; background: #e9edff; }
+.language-card:nth-child(4n) .lang-flag { color: #872c52; background: #ffe6f2; }
+.current-flag { font-size: .95rem; }
+@media (max-width: 499px) { .language-card .lang-flag { font-size: 1.05rem; } }

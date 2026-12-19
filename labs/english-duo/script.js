@@ -1,12 +1,12 @@
 const LANGUAGES = {
-    en: { name: 'English', flag: '🇺🇸', voice: 'en-US' },
-    es: { name: 'Español', flag: '🇪🇸', voice: 'es-ES' },
-    fr: { name: 'Français', flag: '🇫🇷', voice: 'fr-FR' },
-    de: { name: 'Deutsch', flag: '🇩🇪', voice: 'de-DE' },
-    it: { name: 'Italiano', flag: '🇮🇹', voice: 'it-IT' },
-    ja: { name: '日本語', flag: '🇯🇵', voice: 'ja-JP' },
-    ko: { name: '한국어', flag: '🇰🇷', voice: 'ko-KR' },
-    zh: { name: '中文', flag: '🇨🇳', voice: 'zh-CN' }
+    en: { name: 'English', letter: 'Aa', voice: 'en-US' },
+    es: { name: 'Español', letter: 'Ñ', voice: 'es-ES' },
+    fr: { name: 'Français', letter: 'Œ', voice: 'fr-FR' },
+    de: { name: 'Deutsch', letter: 'ß', voice: 'de-DE' },
+    it: { name: 'Italiano', letter: 'ì', voice: 'it-IT' },
+    ja: { name: '日本語', letter: 'あ', voice: 'ja-JP' },
+    ko: { name: '한국어', letter: '한', voice: 'ko-KR' },
+    zh: { name: '中文', letter: '文', voice: 'zh-CN' }
 };
 
 const LESSONS = {
@@ -2624,7 +2624,7 @@ function selectLanguage(langCode) {
     const lang = LANGUAGES[langCode];
 
     DOM.currentLang.innerHTML = `
-        <span class="current-flag">${lang.flag}</span>
+        <span class="current-flag" aria-hidden="true">${lang.letter}</span>
         <span class="current-name">${lang.name}</span>
     `;
 

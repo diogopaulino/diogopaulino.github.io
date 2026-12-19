@@ -1029,3 +1029,11 @@ kbd {
     #btn-history { flex-shrink: 0; }
     .display-bar { gap: 4px; }
 }
+
+.btn.op.pending, [data-theme="dark"] .btn.op.pending {
+    background: #2354aa;
+    color: #fff;
+    outline: 2px solid #2354aa;
+    outline-offset: 1px;
+}
+.btn.op.pending:focus-visible { outline-color: var(--text-primary); }

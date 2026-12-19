@@ -810,3 +810,17 @@ body.has-modal {
     .drink-btn { background: var(--bg-card); }
     .hero-meta { font-size: .8rem; }
 }
+
+.vessel {
+    width: 23px;
+    height: 23px;
+    fill: none;
+    stroke: var(--bean);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.6;
+}
+.drink-btn { position: relative; }
+.drink-btn .vessel { position: absolute; right: .7rem; top: .72rem; }
+.drink-btn .dose { padding-right: 25px; }
+.log-item .vessel { vertical-align: middle; }

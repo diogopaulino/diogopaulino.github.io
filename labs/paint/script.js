@@ -34,6 +34,7 @@ const viewport = $('#viewport');
 const canvas = $('#canvas');
 const dctx = canvas.getContext('2d');
 const brushCursor = $('#brushCursor');
+let cursorDiameter = 0;
 const toastEl = $('#toast');
 const panel = $('#sidePanel');
 const backdrop = $('#sheetBackdrop');
@@ -1286,8 +1287,10 @@ function setOpacity(v) {
 }
 
 /* Cursor do pincel (contorno do tamanho real no zoom atual). */
-function syncCursorSize() {
-    const d = Math.max(4, prefs.size * view.zoom);
+function syncCursorSize(pressure = 1, pen = false) {
+    const d = Math.max(4, 2 * radiusFor(pressure, pen) * view.zoom);
+    if (cursorDiameter === d) return;
+    cursorDiameter = d;
     brushCursor.style.width = `${d}px`;
     brushCursor.style.height = `${d}px`;
 }
@@ -1298,6 +1301,8 @@ function moveCursor(e) {
     const visible = show && !panning && !spaceDown && (t === 'brush' || t === 'eraser' || SHAPES.includes(t));
     brushCursor.classList.toggle('is-visible', visible);
     if (!visible) return;
+    const pen = e.pointerType === 'pen' && e.buttons !== 0 && !SHAPES.includes(t);
+    syncCursorSize(e.pressure || 0.5, pen);
     const r = viewport.getBoundingClientRect();
     brushCursor.style.transform = `translate(${e.clientX - r.left}px, ${e.clientY - r.top}px) translate(-50%, -50%)`;
 }
@@ -1353,6 +1358,7 @@ canvas.addEventListener('pointerdown', (e) => {
         floodFill(pt.x, pt.y);
         return;
     }
+    moveCursor(e);
     beginStroke(e, pt);
 });
 
@@ -1392,6 +1398,7 @@ canvas.addEventListener('pointermove', (e) => {
 });
 
 function releasePointer(e) {
+    if (e.pointerType === 'pen') syncCursorSize();
     pointers.delete(e.pointerId);
     if (pinch && Array.from(pointers.values()).filter((p) => p.type === 'touch').length < 2) {
         pinch = null;
@@ -1409,7 +1416,7 @@ function releasePointer(e) {
 canvas.addEventListener('pointerup', releasePointer);
 canvas.addEventListener('pointercancel', releasePointer);
 canvas.addEventListener('pointerleave', (e) => {
-    if (e.pointerType === 'mouse') brushCursor.classList.remove('is-visible');
+    if (e.pointerType !== 'touch') brushCursor.classList.remove('is-visible');
 });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 

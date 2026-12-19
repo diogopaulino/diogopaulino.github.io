@@ -1232,3 +1232,13 @@ input[type="range"] {
     .timer-card { row-gap: .2rem; }
     #btn-focus { grid-column: 2; }
 }
+
+.ring-hand {
+    transform-origin: 100px 100px;
+    fill: var(--bg-card);
+    stroke: var(--mode-color);
+    stroke-width: 2.5;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .ring-progress:not(.is-jumping) + .ring-hand { transition: transform .25s linear; }
+}

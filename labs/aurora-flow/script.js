@@ -799,6 +799,46 @@ function drawStars() {
     skyCtx.restore();
 }
 
+// Disco estático, amostrado uma vez. O halo acompanha a cena selecionada.
+let moonDisc;
+function makeMoonDisc() {
+    const disk = document.createElement('canvas');
+    disk.width = disk.height = 192;
+    const g = disk.getContext('2d');
+    g.translate(96, 96);
+    g.beginPath();
+    g.arc(0, 0, 96, 0, Math.PI * 2);
+    g.clip();
+    const light = g.createRadialGradient(-35, -33, 4, 0, 0, 97);
+    light.addColorStop(0, '#fcfbef');
+    light.addColorStop(0.7, '#dee5f7');
+    light.addColorStop(1, '#b1bfdb');
+    g.fillStyle = light;
+    g.fillRect(-96, -96, 192, 192);
+    // Mares de contorno irregular e crateras com borda iluminada.
+    for (let i = 0; i < 560; i++) {
+        const x = (hash1(i + 31) - 0.5) * 192;
+        const y = (hash1(i + 881) - 0.5) * 192;
+        const size = i < 17 ? 8 + 19 * hash1(i + 82) : 0.5 + 6 * hash1(i + 500) ** 3;
+        g.beginPath();
+        for (let j = 0; j < 16; j++) {
+            const a = j * Math.PI / 8;
+            const radius = size * (0.75 + hash1(17 * i + j) * 0.42);
+            g.lineTo(x + radius * Math.cos(a), y + radius * Math.sin(a));
+        }
+        g.closePath();
+        g.fillStyle = i < 17 ? 'rgba(86,102,137,.26)' : 'rgba(99,102,131,.16)';
+        g.fill();
+        if (i >= 17 && size > 3) {
+            g.beginPath();
+            g.arc(x, y, size, 0.1, 1.75);
+            g.strokeStyle = 'rgba(255,255,248,.68)';
+            g.stroke();
+        }
+    }
+    return disk;
+}
+
 function drawMoon() {
     if (current.sky === 'dawn') return;
     const mx = width * 0.78;
@@ -811,39 +851,8 @@ function drawMoon() {
     skyCtx.fillStyle = halo;
     skyCtx.fillRect(mx - r * 14, my - r * 14, r * 28, r * 28);
 
-    const g = skyCtx.createRadialGradient(mx - r * 0.3, my - r * 0.3, 0, mx, my, r);
-    g.addColorStop(0, '#f4f7ff');
-    g.addColorStop(1, '#c5d0e8');
-    skyCtx.save();
-    skyCtx.fillStyle = g;
-    skyCtx.beginPath();
-    skyCtx.arc(mx, my, r, 0, Math.PI * 2);
-    skyCtx.fill();
-    skyCtx.clip();
-
-    // Textura sutil de mares lunares e crateras no disco da lua
-    const craters = [
-        { dx: -0.28, dy: -0.18, cr: 0.26, a: 0.18 },
-        { dx: 0.22, dy: -0.12, cr: 0.32, a: 0.22 },
-        { dx: 0.08, dy: 0.28, cr: 0.22, a: 0.19 },
-        { dx: -0.34, dy: 0.24, cr: 0.17, a: 0.16 },
-        { dx: 0.36, dy: 0.2, cr: 0.14, a: 0.15 }
-    ];
-    for (const c of craters) {
-        const cx = mx + c.dx * r;
-        const cy = my + c.dy * r;
-        const cr = c.cr * r;
-        skyCtx.fillStyle = `rgba(135, 152, 188, ${c.a})`;
-        skyCtx.beginPath();
-        skyCtx.arc(cx, cy, cr, 0, Math.PI * 2);
-        skyCtx.fill();
-        skyCtx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-        skyCtx.lineWidth = Math.max(0.5, r * 0.04);
-        skyCtx.beginPath();
-        skyCtx.arc(cx - cr * 0.1, cy - cr * 0.1, cr * 0.9, -0.8, 1.8);
-        skyCtx.stroke();
-    }
-    skyCtx.restore();
+    moonDisc ??= makeMoonDisc();
+    skyCtx.drawImage(moonDisc, mx - r, my - r, 2 * r, 2 * r);
 }
 
 function horizonY() {

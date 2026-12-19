@@ -904,8 +904,8 @@ body {
 .piano-case {
   background:
     linear-gradient(104deg, transparent 12%, #ffffff12 28%, transparent 46%),
-    repeating-linear-gradient(178deg, #faac650a 0 1px, transparent 2px 5px),
-    linear-gradient(#563124, #241512 12%, #130d0d 90%, #432518);
+    linear-gradient(#6a3928ac, #361711ad 15%, #1f0f0bb5 86%, #633922a6),
+    #281611 url("../shared/assets/tex/dark_wooden_planks/512/diff.webp") center 45% / 680px 420px repeat;
 }
 .piano-fallboard {
   border-bottom: 1px solid #bf9251;

@@ -1769,35 +1769,58 @@
     /* Gigante gasoso em faixas (Júpiter com a Grande Mancha; Saturno sem). */
     function drawGasGiant(s, r, b, baseColor, bands, spot) {
         drawGlow(s, r, colorAlpha(b.color, 0.4), 1.9 + b.flash * 0.4);
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(s.x, s.y, r, 0, TAU);
-        ctx.clip();
-        ctx.fillStyle = baseColor;
-        ctx.fillRect(s.x - r, s.y - r, r * 2, r * 2);
-        ctx.globalAlpha = 0.75;
-        for (let i = 0; i < 7; i++) {
-            ctx.fillStyle = bands[i % bands.length];
-            ctx.fillRect(s.x - r, s.y - r + (i + 0.15 + Math.sin(b.spin + i) * 0.04) * r * 0.28, r * 2, r * 0.16);
-        }
-        ctx.globalAlpha = 1;
-        if (spot) {
+        // Projete as faixas pela latitude. O disco, filamentos e sombras
+        // são estáticos e compartilhados, a mancha acompanha a rotação.
+        const sprite = getPlanetSurfaceSprite('gas:' + baseColor, (g, cx, cy, cr) => {
+            g.save();
+            g.translate(cx, cy);
+            g.beginPath();
+            g.arc(0, 0, cr, 0, TAU);
+            g.clip();
+            g.fillStyle = baseColor;
+            g.fillRect(-cr, -cr, 2 * cr, 2 * cr);
+            for (let i = 0; i < 96; i++) {
+                const lat = (i / 96 - 0.5) * Math.PI;
+                g.strokeStyle = bands[(Math.floor(i / 7) + (i % 7 === 0 ? 1 : 0)) % bands.length];
+                g.globalAlpha = 0.54 + 0.28 * Math.sin(i * 1.91);
+                g.lineWidth = 1.35 + Math.cos(lat) * 1.5;
+                g.beginPath();
+                for (let x = -cr; x <= cr + 4; x += 3) {
+                    const wave = Math.sin(0.13 * x + i * 0.45) + 0.55 * Math.sin(0.32 * x + i * 0.2);
+                    g.lineTo(x, Math.sin(lat) * cr + wave * Math.cos(lat));
+                }
+                g.stroke();
+            }
+            const shade = g.createRadialGradient(-cr * 0.35, -cr * 0.4, 0, 0, 0, cr);
+            shade.addColorStop(0, 'rgba(255,249,218,0.23)');
+            shade.addColorStop(0.58, 'rgba(48,25,16,0.08)');
+            shade.addColorStop(1, 'rgba(24,14,22,0.66)');
+            g.globalAlpha = 1;
+            g.fillStyle = shade;
+            g.fillRect(-cr, -cr, 2 * cr, 2 * cr);
+            g.restore();
+        });
+        const d = r / 0.46;
+        ctx.drawImage(sprite, s.x - d / 2, s.y - d / 2, d, d);
+        const facing = Math.cos(b.spin);
+        if (spot && facing > 0 && r > 3) {
+            ctx.save();
+            ctx.globalAlpha = Math.sqrt(facing);
             ctx.fillStyle = spot;
+            ctx.strokeStyle = '#ffe3bc';
+            ctx.lineWidth = r * 0.032;
             ctx.beginPath();
-            ctx.ellipse(s.x + r * 0.32, s.y + r * 0.18, r * 0.28, r * 0.15, -0.3, 0, TAU);
+            ctx.ellipse(s.x + r * 0.86 * Math.sin(b.spin), s.y + r * 0.28,
+                r * 0.2 * facing, r * 0.087, -0.08, 0, TAU);
             ctx.fill();
+            ctx.stroke();
+            ctx.restore();
         }
-        const shade = ctx.createRadialGradient(s.x - r * 0.35, s.y - r * 0.35, r * 0.2, s.x, s.y, r);
-        shade.addColorStop(0, 'rgba(255,255,255,0.12)');
-        shade.addColorStop(1, 'rgba(0,0,0,0.45)');
-        ctx.fillStyle = shade;
-        ctx.fillRect(s.x - r, s.y - r, r * 2, r * 2);
-        ctx.restore();
     }
 
     function drawSaturn(s, r, b) {
         drawRings(s, r, b, 'back');
-        drawPlanet(s, r, b);
+        drawGasGiant(s, r, b, '#e9cf9e', SATURN_BANDS, null);
         drawRings(s, r, b, 'front');
     }
 
