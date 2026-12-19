@@ -133,7 +133,8 @@ const App = {
                     card.hidden = !terms.every(term => card.textContent.toLowerCase().includes(term));
                     if (!card.hidden) visible++;
                 }
-                grid.querySelector('.empty-games').hidden = visible > 0;
+                const empty = grid.querySelector('.empty-games');
+                if (empty) empty.hidden = visible > 0;
             }, 80);
         });
 

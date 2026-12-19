@@ -2,6 +2,7 @@
 // e --remote-debugging-port=9222. Execute: node tests/playground-browser.mjs
 // LAB_URL e CHROME_URL permitem escolher outras portas. Slugs opcionais filtram o catálogo.
 import assert from 'node:assert/strict';
+import { checkTools } from './tool-controls.mjs';
 import { checkGameSettings } from './game-settings.mjs';
 import { readdir, stat } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -34,6 +35,7 @@ async function checkControls(path, evaluate, reload) {
     }
     await checkGameSettings(evaluate, reload, waitFor);
     const lab = path.split('/')[2];
+    await checkTools(lab, evaluate, waitFor);
     if (path === '/labs/') {
         const visibleCards = "[...document.querySelectorAll('#projectsGrid .project-card:not([hidden])')]";
         assert.equal(await evaluate(visibleCards + '.length'), pages.length);
@@ -107,6 +109,8 @@ async function checkControls(path, evaluate, reload) {
             return [press(['AC', '9', '×', '7', '=']), press(['AC', '2', '+', '3', '×', '4', '='])];
         })()`);
         assert.deepEqual(result, ['63', '14']);
+        await evaluate("document.getElementById('btn-history').click()");
+        assert.ok(await evaluate("document.getElementById('btn-history-copy').offsetWidth >= 44"));
     }
     if (lab === 'minesweeper') {
         const endings = await evaluate("import('/tests/board-controls.mjs').then(m => m.minefield())");
@@ -260,6 +264,20 @@ async function checkControls(path, evaluate, reload) {
         await press('stop');
         await delay(500);
         assert.ok(await evaluate(lit('stop')));
+        const shuffle = () => evaluate("document.getElementById('wa-shuffle').click()");
+        const current = () => evaluate("document.querySelector('.wa-pl-item.is-current').id");
+        if (await evaluate("document.getElementById('wa-shuffle').ariaPressed === 'true'")) await shuffle();
+        await shuffle();
+        const size = await evaluate("document.querySelectorAll('.wa-pl-item').length");
+        const order = [await current()];
+        for (let i = 1; i < size; i++) {
+            await press('next');
+            order.push(await current());
+        }
+        assert.equal(new Set(order).size, size);
+        await press('prev');
+        assert.equal(await current(), order.at(-2));
+        await shuffle();
     }
     if (path === '/labs/ps5-controller/') {
         for (const [selector, side] of [['.cta', 'front'], ['.promo-card__button', 'back']]) {
