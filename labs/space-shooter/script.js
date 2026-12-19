@@ -265,19 +265,49 @@ function buildBackdrop() {
     b.fillStyle = neb;
     b.fillRect(0, 0, gameWidth, gameHeight);
 
-    b.strokeStyle = 'rgba(89, 243, 255, .045)';
-    b.lineWidth = 1;
-    const horizon = gameHeight * .64;
+    // O horizonte curvo e o cinturão ficam no fundo estático. Preservar o
+    // contraste da formação, dos projéteis e do escudo durante a partida.
+    const w = gameWidth;
+    const h = gameHeight;
+    const radius = w * 1.42;
+    const x = .37 * w;
+    const y = h * .7 + radius;
+    const planet = b.createRadialGradient(x, y, radius - h * .29, x, y, radius + h * .18);
+    planet.addColorStop(0, '#040512');
+    planet.addColorStop(.5, '#141430');
+    planet.addColorStop(.594, '#28254b');
+    planet.addColorStop(.612, '#635787');
+    planet.addColorStop(.618, '#35385b');
+    planet.addColorStop(.68, '#222047aa');
+    planet.addColorStop(1, '#18124500');
+    b.fillStyle = planet;
+    b.fillRect(0, 0, w, h);
+
+    // Lua e poeira do anel em coordenadas locais.
+    let seed = 8972;
+    const random = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
+    b.save();
+    b.translate(.7 * w, .42 * h);
+    b.rotate(-.38);
+    const moon = b.createRadialGradient(-.045*w, -.04*w, 0, 0, 0, .1*w);
+    moon.addColorStop(0, '#62365d');
+    moon.addColorStop(.45, '#301943');
+    moon.addColorStop(.99, '#0b0a1c');
+    moon.addColorStop(1, '#754575');
+    b.fillStyle = moon;
     b.beginPath();
-    for (let y = horizon; y < gameHeight; y += 28) {
-        b.moveTo(0, y);
-        b.lineTo(gameWidth, y);
+    b.arc(0, 0, .1*w, 0, 2 * Math.PI);
+    b.fill();
+    for (let i = 0; i < 1700; i++) {
+        const a = random() * 2 * Math.PI;
+        const r = (.13 + random() ** 1.8 * .097) * w;
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r * .21;
+        if (py < 0 && px * px + py * py < .01 * w * w) continue;
+        b.fillStyle = r > .18*w ? '#683d9744' : '#a8659c5a';
+        b.fillRect(px, py, 1.3, .7);
     }
-    for (let x = -gameWidth; x < gameWidth * 2; x += 56) {
-        b.moveTo(gameWidth / 2, horizon);
-        b.lineTo(x, gameHeight);
-    }
-    b.stroke();
+    b.restore();
 }
 
 /* Passo de descida da formação: proporcional à altura, para a tela deitada
