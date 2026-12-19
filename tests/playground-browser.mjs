@@ -72,6 +72,17 @@ async function checkControls(path, evaluate, reload) {
         await input('');
         await waitFor("!document.querySelector('.game-card[hidden]')");
     }
+    if (path === '/') {
+        await waitFor("document.querySelector('#profile-pic img')?.naturalWidth > 0");
+        assert.deepEqual(await evaluate("[...document.querySelectorAll('main a[href^=\"/labs/\"]')].map(a => a.pathname)"), ['/labs/']);
+        const theme = await evaluate("document.documentElement.dataset.theme");
+        await evaluate("document.querySelector('.theme-toggle').click()");
+        assert.notEqual(await evaluate("document.documentElement.dataset.theme"), theme);
+        await evaluate("document.querySelector('.theme-toggle').click()");
+        assert.equal(await evaluate("document.documentElement.dataset.theme"), theme);
+        await evaluate("document.querySelector('#profile-pic').click()");
+        assert.ok(await evaluate("!!document.querySelector('#labs-easter-egg.revealed a[href=\"/labs/\"]')"));
+    }
     if (path === '/labs/') {
         const visibleCards = "[...document.querySelectorAll('#projectsGrid .project-card:not([hidden])')]";
         assert.equal(await evaluate(visibleCards + '.length'), pages.length);
