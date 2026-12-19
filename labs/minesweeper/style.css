@@ -656,3 +656,16 @@ body {
     .face-btn, .flag-toggle { min-height: 44px; min-width: 44px; }
     .win-check { min-height: 44px; }
 }
+
+.pixel-icon {
+    display: inline-block;
+    width: 1.1em;
+    height: 1.1em;
+    max-width: 100%;
+    max-height: 100%;
+    vertical-align: middle;
+    pointer-events: none;
+    shape-rendering: crispEdges;
+}
+.face-btn .pixel-icon { width: 74%; height: 74%; }
+.cell .pixel-icon { width: 80%; height: 80%; }

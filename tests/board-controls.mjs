@@ -52,7 +52,10 @@ export function minefield() {
         } finally { Math.random = random; }
         if (win) cells.forEach((cell, i) => { if (!mines.includes(i)) cell.click(); });
         else cells[1].click();
-        results.push(reset.textContent.trim());
+        results.push(reset.querySelector('use').getAttribute('href'));
+        if (!document.querySelector(win ? '.cell use[href="#flag"]' : '.cell use[href="#mine"]')) {
+            throw Error('Faltou o ícone do campo ao terminar a partida');
+        }
     }
     if (noGuess && noGuess.checked !== noGuessWas) noGuess.click();
     return results;

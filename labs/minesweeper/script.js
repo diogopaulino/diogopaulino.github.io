@@ -9,6 +9,21 @@ document.addEventListener('DOMContentLoaded', () => {
     const statusLive = document.getElementById('gameStatus');
     const audio = window.LabAudio;
 
+    // Os desenhos usam a mesma grade de 16 pixels em todos os sistemas.
+    function setPixelIcon(element, icon) {
+        let use = element.querySelector('use');
+        if (!use) {
+            const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            svg.setAttribute('aria-hidden', 'true');
+            svg.setAttribute('viewBox', '0 0 16 16');
+            svg.classList.add('pixel-icon');
+            use = document.createElementNS(svg.namespaceURI, 'use');
+            svg.append(use);
+            element.replaceChildren(svg);
+        }
+        use.setAttribute('href', '#' + icon);
+    }
+
     /* Regras ----------------------------------------------------------------
        · Abrir um quadrado sem mina mostra quantas das 8 casas vizinhas têm mina.
          Zero abre os vizinhos sozinho (flood fill).
@@ -93,7 +108,7 @@ document.addEventListener('DOMContentLoaded', () => {
     /* Caixa de resultado no estilo diálogo do Windows 95, sobre o campo. */
     function showResult(won, seconds = timer) {
         resultTitle.textContent = won ? 'Você venceu!' : 'Boom!';
-        resultIcon.textContent = won ? '🎉' : '💥';
+        setPixelIcon(resultIcon, won ? 'won' : 'mine');
         resultText.textContent = won
             ? `Campo limpo em ${seconds.toLocaleString('pt-BR')} s.${lastWasRecord ? ' Novo recorde! 🏆' : ' Parabéns!'}`
             : noGuess
@@ -183,7 +198,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!flagToggle) return;
         flagToggle.setAttribute('aria-pressed', String(flagMode));
         flagToggle.classList.toggle('is-on', flagMode);
-        flagToggle.textContent = flagMode ? '🚩' : '⛏️';
+        setPixelIcon(flagToggle, flagMode ? 'flag' : 'pick');
         flagToggle.title = flagMode ? 'Modo bandeira (ativo)' : 'Modo escavar';
         flagToggle.setAttribute('aria-label',
             flagMode ? 'Modo bandeira ativo — tocar marca a célula' : 'Modo escavar — tocar revela a célula');
@@ -229,7 +244,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // Update UI
         mineCountElement.innerText = formatNumber(MINES);
         timerElement.innerText = '000';
-        resetBtn.innerText = '🙂';
+        setPixelIcon(resetBtn, 'ready');
         boardElement.innerHTML = '';
 
         // Create board data structure
@@ -307,7 +322,7 @@ document.addEventListener('DOMContentLoaded', () => {
         clearTimeout(press.timer);
         press.lit?.forEach(el => el.classList.remove('pressed'));
         press = null;
-        if (!gameOver) resetBtn.innerText = '🙂';
+        if (!gameOver) setPixelIcon(resetBtn, 'ready');
     }
 
     /* Segurar um número aberto "afunda" os vizinhos fechados — a prévia do
@@ -331,7 +346,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const r = +cell.dataset.r, c = +cell.dataset.c;
         capturePointer(cell, event.pointerId);
         press = { id: event.pointerId, r, c, x: event.clientX, y: event.clientY, held: false };
-        resetBtn.innerText = '😮';
+        setPixelIcon(resetBtn, 'opening');
         if (board[r][c].isRevealed) {
             press.chord = true;
             press.lit = lightNeighbours(r, c);
@@ -342,7 +357,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!press) return;
             press.held = true;
             handleRightClick(r, c);
-            resetBtn.innerText = '🙂';
+            setPixelIcon(resetBtn, 'ready');
         }, 450);
     });
     boardElement.addEventListener('pointermove', (event) => {
@@ -574,7 +589,7 @@ document.addEventListener('DOMContentLoaded', () => {
             revealAllMines();
             const cellElement = getCellElement(r, c);
             cellElement.classList.add('revealed', 'mine');
-            resetBtn.innerText = '😵';
+            setPixelIcon(resetBtn, 'lost');
             stopTimer();
             sfx('boom');
             buzz([40, 60, 120]);
@@ -630,7 +645,7 @@ document.addEventListener('DOMContentLoaded', () => {
             sfx('unflag');
         } else {
             cellData.isFlagged = true;
-            cellElement.innerText = '🚩';
+            setPixelIcon(cellElement, 'flag');
             flags++;
             sfx('flag');
             buzz(18);
@@ -680,14 +695,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (board[r][c].isMine) {
                     const cellElement = getCellElement(r, c);
                     if (!board[r][c].isFlagged) {
-                        cellElement.innerText = '💣';
+                        setPixelIcon(cellElement, 'mine');
                         labelCell(cellElement, 'mina');
                         cellElement.classList.add('revealed');
                     }
                 } else if (board[r][c].isFlagged) {
                     // Wrong flag
                     const cellElement = getCellElement(r, c);
-                    cellElement.innerText = '❌';
+                    setPixelIcon(cellElement, 'wrong');
                     labelCell(cellElement, 'bandeira incorreta');
                 }
             }
@@ -697,7 +712,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function checkWin() {
         if (revealedCount === (ROWS * COLS) - MINES) {
             gameOver = true;
-            resetBtn.innerText = '😎';
+            setPixelIcon(resetBtn, 'won');
             stopTimer();
             // Flag all remaining mines
             for (let r = 0; r < ROWS; r++) {
@@ -705,7 +720,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (board[r][c].isMine && !board[r][c].isFlagged) {
                         board[r][c].isFlagged = true;
                         const cellElement = getCellElement(r, c);
-                        cellElement.innerText = '🚩';
+                        setPixelIcon(cellElement, 'flag');
                         labelCell(cellElement, 'bandeira');
                     }
                 }

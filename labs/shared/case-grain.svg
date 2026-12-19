@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128">
+  <filter id="plastic" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency=".61" numOctaves="2" stitchTiles="stitch"/>
+    <feColorMatrix values="3 0 0 0 -1   3 0 0 0 -1   3 0 0 0 -1   0 0 0 0 .085"/>
+  </filter>
+  <rect width="128" height="128" filter="url(#plastic)"/>
+</svg>

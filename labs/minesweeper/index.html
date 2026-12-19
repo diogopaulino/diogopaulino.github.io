@@ -12,10 +12,14 @@
     <meta name="robots" content="index, follow">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" type="image/svg+xml" href="/labs/marks/minesweeper.svg">
-    <meta property="og:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
-    <meta property="og:image:alt" content="Diogo Paulino">
+    <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/minesweeper.jpg">
+    <meta property="og:image:alt" content="Campo minado com cronômetro e seletor de dificuldade">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="800">
+    <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
-    <meta name="twitter:image" content="https://diogopaulino.com.br/assets/img/diogo.jpeg">
+    <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/minesweeper.jpg">
+    <meta name="twitter:image:alt" content="Campo minado com cronômetro e seletor de dificuldade">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
     <meta property="og:url" content="https://diogopaulino.com.br/labs/minesweeper/">
@@ -27,7 +31,7 @@
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=18">
     <link rel="stylesheet" href="/assets/fonts/press-start-2p/font.css">
-    <link rel="stylesheet" href="style.css?v=7">
+    <link rel="stylesheet" href="style.css?v=8">
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -46,7 +50,7 @@
             "name": "Diogo Paulino",
             "url": "https://diogopaulino.com.br/"
           },
-          "image": "https://diogopaulino.com.br/assets/img/diogo.jpeg"
+          "image": "https://diogopaulino.com.br/labs/previews/full/minesweeper.jpg"
         },
         {
           "@type": "BreadcrumbList",
@@ -77,6 +81,42 @@
 </head>
 
 <body>
+    <svg aria-hidden="true" width="0" height="0" style="position:absolute">
+        <defs>
+            <g id="medal">
+                <path fill="#15151d" d="M5 0h6v1h2v1h1v1h1v2h1v6h-1v2h-1v1h-1v1h-2v1H5v-1H3v-1H2v-1H1v-2H0V5h1V3h1V2h1V1h2z"/>
+                <path fill="#f59f12" d="M5 1h6v1h2v1h1v2h1v6h-1v2h-1v1h-2v1H5v-1H3v-1H2v-2H1V5h1V3h1V2h2z"/>
+                <path fill="#ffe54a" d="M5 1h6v1h2v2h1v6h-1v2h-2v1H5v-1H3v-1H1V5h1V3h1V2h2z"/>
+                <path fill="#fffbc5" d="M4 2h3v1H4zm-1 1h1v2H3z"/>
+            </g>
+            <path id="eyes" d="M4 5h2v3H4zm6 0h2v3h-2z"/>
+            <path id="smile" d="M4 9h1v1h1v1h4v-1h1V9h1v2h-1v1H5v-1H4z"/>
+            <g id="ready"><use href="#medal"/><use href="#eyes"/><use href="#smile"/></g>
+            <g id="opening"><use href="#medal"/><use href="#eyes"/><path d="M7 9h2v1h1v2H9v1H7v-1H6v-2h1z"/></g>
+            <g id="won">
+                <use href="#medal"/><use href="#smile"/>
+                <path d="M1 5h14v1h-2v2H9V6H7v2H3V6H1z"/><path fill="#8ddfff" d="M4 6h2v1H4zm6 0h2v1h-2z"/>
+            </g>
+            <g id="lost">
+                <use href="#medal"/>
+                <path fill="none" stroke="black" d="m3 4 4 4m-4 0 4-4m2 0 4 4M9 8l4-4M5 12v-1h1v-1h4v1h1v1"/>
+            </g>
+            <g id="flag">
+                <path d="M9 1h1v11h2v1h2v2H2v-2h3v-1h4z"/>
+                <path fill="#ba091d" d="M1 5 9 1v8z"/><path fill="#ff3440" d="M1 5 9 1v4z"/>
+            </g>
+            <g id="pick">
+                <path fill="#683417" d="m3 2 11 11-2 2L1 4z"/>
+                <path fill="#111521" d="M0 10 2 6 6 2l6-2 3 1-5 2-7 7-2 5z"/>
+                <path fill="#fff" d="M3 7 8 2l4-1-4 2-5 5z"/>
+            </g>
+            <g id="mine">
+                <path d="M7 0h2v3h2l2-2 1 1-2 2v3h4v2h-3v2l2 2-2 2-2-2H9v3H7v-3H5l-2 2-2-2 2-2V9H0V7h3V5L1 3l2-2 2 2h2z"/>
+                <path fill="white" d="M5 5h3v2H5z"/>
+            </g>
+            <g id="wrong"><use href="#mine"/><path stroke="#de0b10" stroke-width="2" d="m1 1 14 14M1 15 15 1"/></g>
+        </defs>
+    </svg>
     <div class="container">
         <header data-lab-header data-fullscreen data-title="Campo Minado 95">
             <template data-slot="logo"><div class="app-logo"><img class="lab-mark" src="/labs/marks/minesweeper.svg" width="24" height="24" alt=""> Campo Minado 95</div></template>
@@ -113,9 +153,9 @@
                     <div class="counter" id="mine-count">010</div>
                     <div class="status-actions">
                         <button class="face-btn" id="reset-btn" type="button"
-                            aria-label="Nova partida">🙂</button>
+                            aria-label="Nova partida"><svg class="pixel-icon" aria-hidden="true" viewBox="0 0 16 16"><use href="#ready"/></svg></button>
                         <button class="face-btn flag-toggle" id="flag-toggle" type="button" aria-pressed="false"
-                            aria-label="Modo escavar — tocar revela a célula" title="Modo escavar">⛏️</button>
+                            aria-label="Modo escavar — tocar revela a célula" title="Modo escavar"><svg class="pixel-icon" aria-hidden="true" viewBox="0 0 16 16"><use href="#pick"/></svg></button>
                     </div>
                     <div class="counter" id="timer">000</div>
                 </div>
@@ -134,7 +174,7 @@
                                 <div class="title-bar-text" id="resultTitle">Campo Minado</div>
                             </div>
                             <div class="result-body">
-                                <span class="result-icon" id="resultIcon" aria-hidden="true">🎉</span>
+                                <span class="result-icon" id="resultIcon" aria-hidden="true"><svg class="pixel-icon" aria-hidden="true" viewBox="0 0 16 16"><use href="#won"/></svg></span>
                                 <p class="result-text" id="resultText"></p>
                                 <div class="result-actions">
                                     <button type="button" class="win-btn win-btn-primary" id="resultAgain">Jogar de
@@ -160,7 +200,7 @@
                     <span>Bandeira</span>
                 </div>
                 <div class="key-combo">
-                    <span class="mouse-btn">⛏️ / 🚩</span>
+                    <span class="mouse-btn"><svg class="pixel-icon" aria-hidden="true" viewBox="0 0 16 16"><use href="#pick"/></svg> / <svg class="pixel-icon" aria-hidden="true" viewBox="0 0 16 16"><use href="#flag"/></svg></span>
                     <span>Alternar modo (tecla F)</span>
                 </div>
                 <div class="key-combo">
@@ -184,7 +224,7 @@
     </div>
 
     <script src="/labs/shared.js?v=17" defer></script>
-    <script src="script.js?v=5" defer></script>
+    <script src="script.js?v=6" defer></script>
 </body>
 
 </html>

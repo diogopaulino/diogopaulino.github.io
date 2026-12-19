@@ -263,7 +263,7 @@ async function checkControls(path, evaluate, reload) {
     }
     if (lab === 'minesweeper') {
         const endings = await evaluate("import('/tests/board-controls.mjs').then(m => m.minefield())");
-        assert.deepEqual(endings, ['😵', '😎']);
+        assert.deepEqual(endings, ['#lost', '#won']);
     }
     if (lab === 'xadrez') {
         await waitFor("document.querySelector('#startButton').offsetWidth");
