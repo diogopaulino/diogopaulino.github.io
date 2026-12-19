@@ -1937,3 +1937,53 @@ header[data-lab-header] { margin-bottom: 1.25rem; }
     .language-card { padding: .6rem .25rem; gap: .15rem; }
     .lang-flag { font-size: 1.5rem; }
 }
+
+/* O rosto continua guiando a aula. A escolha do idioma cabe em uma lista curta. */
+.ambient-bg { display: none; }
+.welcome-avatar { flex-direction: row; justify-content: center; }
+.welcome-avatar .avatar-container { width: 78px; height: 78px; flex: none; }
+.welcome-avatar .avatar-speech {
+    padding: .55rem;
+    box-shadow: none;
+    background: transparent;
+    font-size: 1.2rem;
+    font-weight: 700;
+    text-align: start;
+}
+.welcome-avatar .avatar-glow { display: none; }
+.welcome-avatar .avatar-speech::before { display: none; }
+.language-grid { max-width: 580px; gap: .6rem; }
+.language-card {
+    border: 1px solid var(--border-subtle);
+    box-shadow: none;
+    border-radius: 10px;
+    transition: transform .15s ease, border-color .15s ease;
+}
+.language-card:hover { transform: translateY(-2px); box-shadow: none; }
+.lang-progress:empty { display: none; }
+.lang-flag { font-size: 1.75rem; }
+#practice-again {
+    width: min(100%,580px);
+    background: #00635e;
+    color: #fff;
+    min-height: 48px;
+    padding: .5rem;
+    border: 0;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+    border-radius: 8px;
+}
+@media (max-width: 499px) {
+    .welcome-avatar { gap: .5rem; }
+    .welcome-avatar .avatar-speech { font-size: 1rem; }
+    .language-card { display: grid; grid-template-columns: auto 1fr; text-align: left; gap: 0 .45rem; padding: .65rem .45rem; }
+    .lang-flag { grid-row: span 2; align-self: center; font-size: 1.4rem; }
+    .lang-name { font-size: 1rem; }
+    .lang-progress { grid-column: 1 / -1; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+    .language-select-screen .language-card { padding-block: .25rem; }
+    .language-select-screen .lang-flag { font-size: 1.15rem; }
+    .language-select-screen .lang-name { font-size: .95rem; }
+}

@@ -2059,6 +2059,7 @@ function loadData() {
             const parsed = JSON.parse(raw);
             return {
                 languages: parsed.languages || {},
+                lastLanguage: Object.hasOwn(LANGUAGES, parsed.lastLanguage) ? parsed.lastLanguage : null,
                 daily: Object.assign({ lastDate: null, streak: 0, longestStreak: 0, history: {}, goalXp: 30 }, parsed.daily || {}),
                 achievements: parsed.achievements || []
             };
@@ -2618,6 +2619,8 @@ const DOM = {
 function selectLanguage(langCode) {
     audio.playClick();
     gameState.currentLang = langCode;
+    appData.lastLanguage = langCode;
+    saveData();
     const lang = LANGUAGES[langCode];
 
     DOM.currentLang.innerHTML = `
@@ -3356,7 +3359,16 @@ function speakCurrentWord(rate) {
     }
 }
 
+const practiceAgain = document.getElementById('practice-again');
+practiceAgain.addEventListener('click', () => selectLanguage(appData.lastLanguage));
+
 function renderLanguageCards() {
+    const last = appData.lastLanguage;
+    practiceAgain.hidden = !last;
+    if (last) {
+        const due = dueLessons(last).length;
+        practiceAgain.textContent = 'Praticar ' + LANGUAGES[last].name + (due ? ' · ' + due + ' para revisar' : '') + ' →';
+    }
     DOM.languageGrid.querySelectorAll('.language-card').forEach(card => {
         const code = card.dataset.lang;
         const lang = appData.languages[code];

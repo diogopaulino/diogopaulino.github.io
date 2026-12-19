@@ -255,3 +255,16 @@ body[data-mode="academy"] .history-panel, body[data-mode="puzzles"] .history-pan
 @media (pointer: coarse) {
     .camera-bar button, .play-actions button, .mode-nav button { min-height: 44px; }
 }
+
+#intro .rules { margin-bottom: 18px; border-block: 1px solid var(--line); }
+#intro .rules summary { cursor: pointer; color: var(--gold-bright); line-height: 44px; }
+#intro .rules .howto { display: grid; margin: 4px 0 14px; }
+#intro .asset-credit { color: var(--muted); }
+#intro .overlay-card h2 { font-size: 1.65rem; margin-top: 0; }
+@media (max-width: 768px), (max-height: 520px) {
+    #intro .rules { margin-bottom: 10px; }
+    #intro .rules .howto { grid-template-columns: 1fr; gap: 8px; }
+    #intro .rules .howto li { text-align: left; padding: 0 0 0 32px; }
+    #intro .rules .howto li::before { left: 0; transform: none; }
+    #intro .rules .howto span { display: inline; }
+}

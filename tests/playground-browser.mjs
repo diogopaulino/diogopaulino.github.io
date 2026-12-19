@@ -36,10 +36,10 @@ async function checkControls(path, evaluate, reload) {
         }
         assert.fail('Controle não chegou ao estado esperado: ' + expression);
     }
-    if (await evaluate("!!document.querySelector('[data-scene]')")) {
-        await waitFor("document.querySelector('[data-scene] #startButton')?.offsetWidth");
+    if (await evaluate("!!document.querySelector('.overlay[data-scene]')")) {
+        await waitFor("document.querySelector('.overlay[data-scene] #startButton')?.offsetWidth");
         const menu = await evaluate(`(() => {
-            const scene = document.querySelector('[data-scene]');
+            const scene = document.querySelector('.overlay[data-scene]');
             const guides = [...scene.querySelectorAll('.menu-disclosure')];
             const chapters = scene.querySelector('#chapterList');
             const results = [];
@@ -52,6 +52,15 @@ async function checkControls(path, evaluate, reload) {
         })()`);
         assert.ok(menu.panels.length && menu.panels.every(Boolean), path + ' painéis do menu');
         if (menu.selected !== null) assert.equal(menu.selected, 1, path + ' capítulo atual');
+    }
+    if (path === '/labs/aurora-flow/') {
+        assert.ok(await evaluate(`(() => {
+            const scenes = [...document.querySelectorAll('#sceneRail [data-scene]')];
+            return scenes.length > 1 && scenes.every(btn => {
+                btn.click();
+                return btn.ariaSelected === 'true' && scenes.filter(b => b.ariaSelected === 'true').length === 1;
+            });
+        })()`));
     }
     await checkGameSettings(evaluate, reload, waitFor);
     const lab = path.split('/')[2];
@@ -178,6 +187,10 @@ async function checkControls(path, evaluate, reload) {
             }
             assert.ok(await evaluate("!DOM.levelComplete.classList.contains('hidden')"), language);
             await evaluate('DOM.continueBtn.click(); DOM.btnBackLang.click()');
+            assert.ok(await evaluate("!document.querySelector('#practice-again').hidden"));
+            await evaluate("document.querySelector('#practice-again').click()");
+            assert.equal(await evaluate("gameState.currentLang"), language);
+            await evaluate('DOM.btnBackLang.click()');
         }
     }
     if (lab === 'calculator') {

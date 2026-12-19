@@ -1973,3 +1973,46 @@ body {
   box-shadow: inset 0 0 0 2px #193253, 0 3px 6px #0008;
 }
 #intro .overlay-card { box-shadow: inset 0 1px #ffefbc55, 0 20px 55px #000b; }
+
+/* Na entrada, não aplicar o desfoque de tela inteira sobre o feltro. */
+#intro {
+  backdrop-filter: none;
+  background: radial-gradient(ellipse, #07100b85, #030605df);
+}
+#intro .overlay-card {
+  width: min(480px, 100%);
+  border-radius: 10px;
+  padding: clamp(1rem, 4vw, 2rem);
+}
+#intro .intro-fan { float: right; width: 84px; margin: 8px 0 0; }
+#intro :is(.fan-card--b,.fan-card--c) {
+  background: #f7eedc;
+  box-shadow: 0 3px 6px #0007, inset 0 0 0 1px #493a2220;
+  font: bold 16px/.95 Georgia, serif;
+  text-align: left;
+  padding: 3px;
+  color: #17212c;
+}
+#intro .fan-card--c { color: #a42520; left: 67%; z-index: 2; }
+#intro .fan-card--a { left: 30%; }
+#intro .rules { margin-bottom: 1.2rem; border-block: 1px solid #ddc39a40; }
+#intro .rules summary { cursor: pointer; line-height: 44px; color: var(--gold-soft); }
+#intro :is(select,.dock-btn) { min-height: 44px; }
+#intro .intro-actions button { flex: 1 1 auto; }
+#intro .intro-note { opacity: .83; line-height: 1.5; }
+#intro .lede { clear: both; }
+.chip::before {
+  inset: 0;
+  border: none;
+  background: repeating-conic-gradient(#fffae9 0 13deg, transparent 13deg 45deg);
+  mask: radial-gradient(ellipse closest-side, transparent 56%, black 60%);
+}
+@media (max-width: 470px) {
+  #intro .intro-actions { display: grid; grid-template-columns: 1fr; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  #intro .intro-fan, #intro .eyebrow { display: none; }
+  #intro .overlay-card { width: min(580px,100%); padding: 1rem; }
+  #intro .lede, #intro .rules { margin-block: .4rem; }
+  #intro h1 { font-size: 2rem; }
+}
