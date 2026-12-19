@@ -23,7 +23,7 @@
 
 import { MAX_METER, STEP, FIGHTERS, STAGES, GROUND, GRAVITY, LEFT_WALL, RIGHT_WALL, AI_CONFIG, DEFAULT_DIFFICULTY } from './constants.js?v=25';
 import { $, $$, approach, clamp } from './utils.js';
-import { InputBuffer, bindKeyboard, bindTouch } from './input.js?v=25';
+import { InputBuffer, bindKeyboard, bindTouch } from './input.js?v=26';
 import audio from './audio.js?v=25';
 import { Fighter } from './fighter.js?v=25';
 import { resolveCombat, bodyPush, updateProjectiles, updateEffects, addDust } from './combat.js?v=25';
@@ -637,6 +637,39 @@ function stopLoop() {
   cancelAnimationFrame(id);
 }
 
+// Com a simulação suspensa não há quadro de luta para ler Start.
+// Aguarde a soltura antes de rearmar, inclusive após uma troca de aba.
+// A consulta dorme se não houver controle conectado.
+let pauseFrame = 0;
+let allowResume = false;
+function checkResume() {
+  pauseFrame = 0;
+  if (!paused || !arenaActive() || document.hidden || !document.hasFocus()) return;
+  let devices;
+  try { devices = navigator.getGamepads?.(); } catch { return; }
+  if (!devices) return;
+  let count = 0;
+  let pressed = false;
+  for (const pad of devices) {
+    if (!pad?.connected || pad.mapping !== 'standard') continue;
+    pressed ||= !!pad.buttons[9]?.pressed;
+    if (++count === (mode === 'local' ? 2 : 1)) break;
+  }
+  if (!count) return;
+  if (pressed && allowResume && !helpOpen()) {
+    togglePause(false);
+    return;
+  }
+  allowResume = !pressed;
+  pauseFrame = requestAnimationFrame(checkResume);
+}
+function watchResume() {
+  allowResume = false;
+  if (paused && !pauseFrame) pauseFrame = requestAnimationFrame(checkResume);
+}
+addEventListener('focus', watchResume);
+addEventListener('gamepadconnected', watchResume);
+
 function togglePause(force) {
   if (!match || match.phase === 'complete') return;
   paused = typeof force === 'boolean' ? force : !paused;
@@ -647,7 +680,10 @@ function togglePause(force) {
     cpuInput.clear();
     audio.stopMusic();
     stopLoop();
+    watchResume();
   } else {
+    cancelAnimationFrame(pauseFrame);
+    pauseFrame = 0;
     dialog.close();
     canvas.focus({ preventScroll: true });
     lastTime = performance.now();
@@ -829,7 +865,8 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     if (match && !paused) togglePause(true);
     stopLoop();
-  } else if (match && match.phase !== 'complete' && !paused) {
+  } else if (paused) watchResume();
+  else if (match && match.phase !== 'complete') {
     lastTime = performance.now();
     startLoop();
   }
@@ -889,7 +926,11 @@ bindKeyboard(playerInput, {
 
 addEventListener('keydown', () => audio.ensure(), { once: true });
 bindTouch(playerInput, () => arenaActive() && !paused);
-addEventListener('blur', () => { playerInput.clear(); cpuInput.clear(); });
+addEventListener('blur', () => {
+  playerInput.clear();
+  cpuInput.clear();
+  if (arenaActive() && !paused) togglePause(true);
+});
 reducedMotion.addEventListener('change', () => {
   if (match) match.reducedMotion = reducedMotion.matches;
 });

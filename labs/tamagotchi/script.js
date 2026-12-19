@@ -1360,7 +1360,7 @@
     element.classList.add('pressed');
     shell.classList.add('is-pressing');
     heldButtons.add(code);
-    if (navigator.vibrate) navigator.vibrate(8);
+    try { navigator.vibrate?.(8); } catch { /* vibração indisponível */ }
 
     if (heldButtons.has('LEFT') && heldButtons.has('RIGHT') && !soundComboTimer) {
       soundComboTimer = setTimeout(() => {
@@ -1413,59 +1413,69 @@
     }
   }
 
-  document.querySelectorAll('[data-btn]').forEach((element) => {
+  // O último contato executa o toque. Cancelar um contato não pode soltar
+  // outro dedo nem disparar um comando quando o usuário mudou de janela.
+  const buttons = new Map();
+  const sources = new Map();
+  function own(code, source) {
+    const element = buttons.get(code);
+    if (!element || sources.has(source)) return;
+    sources.set(source, code);
+    if (!heldButtons.has(code)) pressButton(element, code);
+  }
+  function free(source, cancelled = false) {
+    const code = sources.get(source);
+    if (!code) return;
+    sources.delete(source);
+    for (const value of sources.values()) if (value === code) return;
+    releaseButton(buttons.get(code), code, cancelled);
+  }
+  function cancelAll() {
+    sources.clear();
+    for (const code of heldButtons) releaseButton(buttons.get(code), code, true);
+  }
+  document.querySelectorAll('[data-btn]').forEach(element => {
     const code = element.dataset.btn;
-    element.addEventListener('pointerdown', (event) => {
+    buttons.set(code, element);
+    element.addEventListener('pointerdown', event => {
+      if (event.button !== 0) return;
       event.preventDefault();
-      // Best-effort: lança InvalidStateError se o ponteiro já terminou.
-      try {
-          element.setPointerCapture(event.pointerId);
-      } catch (err) {
-          /* segue sem captura */
-      }
-      pressButton(element, code);
+      try { element.setPointerCapture(event.pointerId); } catch { /* gesto já encerrado */ }
+      own(code, event.pointerId);
     });
-    element.addEventListener('pointerup', (event) => {
-      event.preventDefault();
-      releaseButton(element, code);
+    element.addEventListener('pointerup', event => free(event.pointerId));
+    for (const type of ['pointercancel', 'lostpointercapture']) {
+      element.addEventListener(type, event => free(event.pointerId, true));
+    }
+    element.addEventListener('pointerleave', event => {
+      if (!element.hasPointerCapture(event.pointerId)) free(event.pointerId, true);
     });
-    element.addEventListener('pointercancel', () => releaseButton(element, code, true));
     element.addEventListener('click', event => {
-      if (event.detail === 0) {
+      if (event.detail === 0 && !heldButtons.has(code)) {
         handleButton(code);
         refreshDisplay();
       }
     });
   });
 
-  document.addEventListener('keydown', (event) => {
-    if (event.repeat) return;
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
+  const shortcuts = { ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', Escape: 'ESC', Enter: 'ENTER', c: 'CLOCK', C: 'CLOCK' };
+  document.addEventListener('keydown', event => {
+    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === 'Enter' && event.target.closest?.('button,a')) return;
-    const map = { ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', Escape: 'ESC', Enter: 'ENTER', c: 'CLOCK', C: 'CLOCK' };
-    const code = map[event.key];
+    const code = shortcuts[event.key];
     if (!code) return;
     event.preventDefault();
-    const element = document.querySelector(`[data-btn="${code}"]`);
-    if (element) pressButton(element, code);
+    own(code, event.code || code);
   });
-
-  document.addEventListener('keyup', (event) => {
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
-    if (event.key === 'Enter' && event.target.closest?.('button,a')) return;
-    const map = { ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', Escape: 'ESC', Enter: 'ENTER', c: 'CLOCK', C: 'CLOCK' };
-    const code = map[event.key];
-    if (!code) return;
+  document.addEventListener('keyup', event => {
+    // O foco ou os modificadores podem ter mudado desde a pressão.
+    const source = event.code || shortcuts[event.key];
+    if (!sources.has(source)) return;
     event.preventDefault();
-    const element = document.querySelector(`[data-btn="${code}"]`);
-    if (element) releaseButton(element, code);
+    free(source, event.ctrlKey || event.metaKey || event.altKey);
   });
-
-  window.addEventListener('blur', () => {
-    for (const code of heldButtons) {
-      releaseButton(document.querySelector(`[data-btn="${code}"]`), code, true);
-    }
-  });
+  window.addEventListener('blur', cancelAll);
+  window.addEventListener('pagehide', cancelAll);
 
   function resetDevice() {
     state = freshState();
@@ -1926,7 +1936,7 @@
   syncPet();
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) { syncPet(); refreshDisplay(); }
-    else saveState();
+    else { cancelAll(); saveState(); }
   });
   window.addEventListener('pagehide', saveState);
   function refreshDisplay() {

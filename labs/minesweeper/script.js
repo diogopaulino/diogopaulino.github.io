@@ -371,9 +371,17 @@ document.addEventListener('DOMContentLoaded', () => {
         if (isChord) chord(r, c);
         else (flagMode ? handleRightClick : handleClick)(r, c);
     });
-    boardElement.addEventListener('lostpointercapture', (event) => {
+    // Nem todo cancelamento produz lostpointercapture. Interromper o timer
+    // aqui evita que um toque abandonado deixe uma bandeira após 450 ms.
+    const cancelPress = event => {
         if (press?.id === event.pointerId) endPress();
+    };
+    boardElement.addEventListener('pointercancel', cancelPress);
+    boardElement.addEventListener('lostpointercapture', cancelPress);
+    boardElement.addEventListener('pointerleave', event => {
+        if (press?.id === event.pointerId && !event.target.hasPointerCapture?.(event.pointerId)) endPress();
     });
+    window.addEventListener('blur', endPress);
     boardElement.addEventListener('contextmenu', (event) => {
         event.preventDefault();
         const cell = event.target.closest('.cell');
@@ -793,6 +801,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let timerPausedByTab = false;
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
+            endPress();
             timerPausedByTab = timerInterval !== null;
             stopTimer();
         } else if (timerPausedByTab && !gameOver && !firstClick) {

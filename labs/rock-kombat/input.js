@@ -240,7 +240,7 @@ export function bindTouch(playerInput, isActive) {
     event.preventDefault();
     const pointer = { id: event.pointerId, action: button?.dataset.input, directional, actions: [] };
     pointers.set(pointer.id, pointer);
-    controls.setPointerCapture(pointer.id);
+    try { controls.setPointerCapture(pointer.id); } catch { /* contato já encerrado */ }
     update(pointer, actionsAt(pointer, event));
   });
 
@@ -257,6 +257,9 @@ export function bindTouch(playerInput, isActive) {
   }
 
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) controls.addEventListener(type, release);
+  controls.addEventListener('pointerleave', event => {
+    if (!controls.hasPointerCapture(event.pointerId)) release(event);
+  });
   controls.addEventListener('contextmenu', event => event.preventDefault());
   playerInput.onClear = () => {
     pointers.clear();
