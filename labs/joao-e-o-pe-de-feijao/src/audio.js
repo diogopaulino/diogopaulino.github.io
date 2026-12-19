@@ -9,6 +9,7 @@
  * escape — perseguição, tempo alto
  */
 
+import { playFootfall } from '../../shared/footsteps.js';
 import { clamp } from './utils.js?v=12';
 
 const THEMES = {
@@ -38,7 +39,7 @@ export class GameAudio {
         }
         const Ctx = window.AudioContext || window.webkitAudioContext;
         if (!Ctx) return;
-        this.ctx = new Ctx();
+        this.ctx = new Ctx({ latencyHint: 'interactive' });
         this.master = this.ctx.createGain();
         this.master.gain.value = this.muted ? 0 : this.volume;
         this.master.connect(this.ctx.destination);
@@ -158,21 +159,8 @@ export class GameAudio {
         osc.stop(now + 0.85);
     }
 
-    footstep() {
-        if (!this._enabled || this.muted) return;
-        const now = this.ctx.currentTime;
-        const buf = this.ctx.createBuffer(1, 2200, this.ctx.sampleRate);
-        const data = buf.getChannelData(0);
-        for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
-        const src = this.ctx.createBufferSource();
-        src.buffer = buf;
-        const f = this.ctx.createBiquadFilter();
-        f.type = 'lowpass';
-        f.frequency.value = 480;
-        const g = this.ctx.createGain();
-        g.gain.value = 0.11;
-        src.connect(f).connect(g).connect(this.master);
-        src.start(now);
+    footstep(surface, force = 1) {
+        if (this._enabled && !this.muted) playFootfall(this.ctx, this.master, surface, force);
     }
 
     pickup() {

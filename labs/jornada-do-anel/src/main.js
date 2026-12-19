@@ -704,7 +704,13 @@ class Game {
 
         this.rig.look(this.player, this.input, this.time);
         const info = this.player.update(dt, this.input, world);
-        if (info.footstep || info.land) this.audio.footstep();
+        if (info.footstep || info.land) {
+            const { x, z, sprinting } = this.player;
+            const stone = world.heightAt(x, z) > world.ground(x, z) + 0.01
+                || this.audio.theme === 'mines' || this.audio.theme === 'summit';
+            const floor = stone ? 'stone' : this.audio.theme === 'forest' ? 'leaf' : 'grass';
+            this.audio.footstep(floor, info.land ? 1.6 : sprinting ? 1.2 : 1);
+        }
         if (info.strike) {
             const hits = this.player.attackHit(world.goblins);
             for (const g of hits) {

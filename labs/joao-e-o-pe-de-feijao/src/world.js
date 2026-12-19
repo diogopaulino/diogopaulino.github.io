@@ -603,6 +603,11 @@ export async function createWorld(stage, quality, progress = () => {}) {
         const w = baseState(id);
         cur = w;
         const isSky = id === 'castle';
+        w.footing = (x, y, z) => {
+            if (isSky) return 'stone';
+            if (y > hAt(x, z) + 0.35) return 'leaf';
+            return Math.hypot(x - FAIR.x, z - FAIR.z) < 12 ? 'stone' : 'grass';
+        };
         ground.visible = !isSky;
         sky.visible = isSky;
         const night = id === 'night';

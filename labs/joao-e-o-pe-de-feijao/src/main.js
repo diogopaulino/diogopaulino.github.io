@@ -577,10 +577,11 @@ class Game {
             if (info.fell || longFall || !Number.isFinite(p.x + p.y + p.z)) {
                 this._rescue(info.fell && this.chapter.id === 'castle');
             } else {
-                if (info.footstep) this.audio.footstep();
-                if (info.jumped) this.audio.footstep();
+                if (info.footstep || info.jumped || info.landed > 0) {
+                    const force = info.landed > 0 ? 1 + Math.min(0.8, info.landed * 0.16) : p.sprinting ? 1.2 : 1;
+                    this.audio.footstep(w.footing(p.x, p.y, p.z), force);
+                }
                 if (info.landed > 0) {
-                    this.audio.footstep();
                     // aterrissagem pesada (> 2,5 m): tremor curto proporcional à queda
                     if (info.landed > 2.5) this.shake = Math.max(this.shake, Math.min(0.6, info.landed * 0.12));
                 }

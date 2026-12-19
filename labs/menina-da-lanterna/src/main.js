@@ -716,7 +716,11 @@ class Game {
 
         this.player.hero.lookAt(null);
         const info = this.player.update(dt, this.input, this.world, this.chapter);
-        if (info.footstep) this.audio.footstep();
+        if (info.footstep && this.player.grounded) {
+            const plank = this.world.bridgeOpen && this.world.onBridge(this.player.x, this.player.z);
+            const leaves = this.world.id === 'trilha' || this.world.id === 'arvore';
+            this.audio.footstep(plank ? 'wood' : leaves ? 'leaf' : 'grass');
+        }
         if (info.flash) {
             this.audio.flash();
             this._applyFlash();
