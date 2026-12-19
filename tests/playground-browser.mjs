@@ -20,6 +20,8 @@ for (const entry of await readdir(root, { withFileTypes: true })) {
 }
 const filters = process.argv.slice(2);
 const paths = filters.length ? filters.map(slug => {
+    if (slug === 'home') return '/';
+    if (slug === 'galeria') return '/labs/';
     const path = '/labs/' + slug + '/';
     assert.ok(pages.includes(path), 'Lab desconhecido: ' + slug);
     return path;
@@ -36,6 +38,39 @@ async function checkControls(path, evaluate, reload) {
     await checkGameSettings(evaluate, reload, waitFor);
     const lab = path.split('/')[2];
     await checkTools(lab, evaluate, waitFor);
+    if (lab === 'castelo-estelar') {
+        await waitFor("document.querySelector('#exploreStart')?.offsetWidth");
+        const supported = await evaluate(`(() => {
+            const canvas = document.querySelector('#scene');
+            const gl = canvas.getContext('webgl2');
+            const ext = gl?.getExtension('WEBGL_lose_context');
+            if (!ext) return false;
+            window.restoreScene = () => ext.restoreContext();
+            ext.loseContext();
+            return true;
+        })()`);
+        if (supported) {
+            await waitFor("document.querySelector('#scene').ariaBusy === 'true'");
+            await evaluate("window.restoreScene()");
+            await waitFor("!document.querySelector('#scene').ariaBusy && !document.querySelector('#scene').getContext('webgl2').isContextLost()");
+            await evaluate("document.querySelector('#exploreStart').click()");
+            await delay(600);
+            assert.equal(await evaluate("document.querySelector('#scene').getContext('webgl2').getError()"), 0);
+        } else console.warn('WEBGL_lose_context indisponível, recuperação sem teste.');
+    }
+    if (lab === 'videogame') {
+        const input = value => evaluate(`document.querySelector('#game-search').value = ${JSON.stringify(value)};
+            document.querySelector('#game-search').dispatchEvent(new Event('input'))`);
+        await waitFor("document.querySelector('.game-card img[src]')");
+        assert.ok(await evaluate("document.querySelector('.game-card:last-of-type img[data-cover]')"));
+        await input('zzzzxxyy');
+        await waitFor("!document.querySelector('.empty-games').hidden");
+        const last = await evaluate("document.querySelector('.game-card:last-of-type .game-title').textContent");
+        await input(last);
+        await waitFor("document.querySelector('.game-card:last-of-type img[src]')");
+        await input('');
+        await waitFor("!document.querySelector('.game-card[hidden]')");
+    }
     if (path === '/labs/') {
         const visibleCards = "[...document.querySelectorAll('#projectsGrid .project-card:not([hidden])')]";
         assert.equal(await evaluate(visibleCards + '.length'), pages.length);
@@ -43,6 +78,8 @@ async function checkControls(path, evaluate, reload) {
             document.getElementById('labsSearch').value = 'Piáno';
             document.getElementById('labsSearch').dispatchEvent(new Event('input'))`);
         assert.deepEqual(await evaluate(visibleCards + '.map(card => card.pathname)'), ['/labs/piano/']);
+        assert.equal(await evaluate("new URL(location.href).searchParams.get('grupo')"), 'music');
+        assert.equal(await evaluate("new URL(location.href).searchParams.get('q')"), 'Piáno');
         await reload();
         assert.deepEqual(await evaluate(visibleCards + '.map(card => card.pathname)'), ['/labs/piano/']);
         assert.equal(await evaluate("document.querySelector('[data-filter=music]').ariaPressed"), 'true');
@@ -51,6 +88,15 @@ async function checkControls(path, evaluate, reload) {
         assert.ok(await evaluate("!document.getElementById('emptyResults').hidden"));
         await evaluate("document.getElementById('resetFilters').click()");
         assert.equal(await evaluate(visibleCards + '.length'), pages.length);
+        await evaluate(`document.querySelector('[data-filter="3d"]').click();
+            document.querySelector('#labsSearch').value = 'orla santos';
+            document.querySelector('#labsSearch').dispatchEvent(new Event('input'));
+            document.querySelector('#listMode').click()`);
+        assert.deepEqual(await evaluate(visibleCards + '.map(card => card.pathname)'), ['/labs/santos-orla-3d/']);
+        const compact = await evaluate("document.querySelector('#listMode').ariaPressed");
+        await reload();
+        assert.equal(await evaluate("document.querySelector('#projectsGrid').classList.contains('compact')"), compact === 'true');
+        await evaluate("document.querySelector('#listMode').click(); document.querySelector('#resetFilters').click()");
     }
     if (lab === 'image-editor') {
         assert.ok(await evaluate("document.getElementById('controlsArea').inert"));
