@@ -145,13 +145,9 @@ header .app-logo svg {
     border-color: rgba(0, 255, 65, 0.4);
 }
 
-.theme-toggle-thumb {
-    background: var(--mx) !important;
-}
-
 .theme-toggle .sun-icon,
 .theme-toggle .moon-icon {
-    color: #001a06 !important;
+    color: var(--mx);
 }
 
 /* ---------- Botão de configurações ---------- */

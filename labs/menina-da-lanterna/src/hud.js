@@ -239,15 +239,27 @@ export class Hud {
     }
 
     fillChapters(unlocked, currentId, onPick) {
+        const list = this.el.chapterList;
+        const chapter = CHAPTERS.find(ch => ch.id === currentId);
+        const menu = list.closest('details');
+        if (chapter) document.getElementById('chapterName').textContent = chapter.roman + ' · ' + chapter.title;
         this.el.chapterList.innerHTML = '';
         CHAPTERS.forEach((ch, i) => {
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'chapter-chip';
             btn.disabled = i > unlocked;
+            btn.setAttribute('aria-pressed', String(ch.id === currentId));
+            if (btn.disabled) btn.title = 'Conclua o capítulo anterior para abrir';
             btn.dataset.active = ch.id === currentId ? 'true' : 'false';
             btn.innerHTML = `<b>${ch.roman}</b><span>${ch.title}</span>`;
-            btn.addEventListener('click', () => onPick(i));
+            btn.addEventListener('click', () => {
+                onPick(i);
+                if (menu?.open) {
+                    menu.open = false;
+                    menu.querySelector('summary').focus({ preventScroll: true });
+                }
+            });
             this.el.chapterList.appendChild(btn);
         });
     }

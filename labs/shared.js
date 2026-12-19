@@ -743,7 +743,16 @@
         ensureFavicon();
         initChrome();
         document.querySelectorAll('.menu-disclosure:not([data-ready])').forEach((panel) => {
-            panel.open = !matchMedia('(max-width: 768px), (max-height: 520px)').matches;
+            // Um único painel aberto por vez mantém o botão de jogar ao alcance.
+            if (panel.closest('[data-scene]')) {
+                panel.setAttribute('name', 'world-menu');
+                panel.addEventListener('keydown', (event) => {
+                    if (event.key !== 'Escape' || !panel.open || event.defaultPrevented) return;
+                    event.preventDefault();
+                    panel.open = false;
+                    panel.querySelector('summary').focus();
+                });
+            } else panel.open = !matchMedia('(max-width: 768px), (max-height: 520px)').matches;
             panel.dataset.ready = 'true';
         });
         ensureThemeCore();

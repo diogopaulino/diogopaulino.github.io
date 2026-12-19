@@ -76,10 +76,6 @@ body.kong-lab {
     backdrop-filter: blur(12px);
 }
 
-.kong-lab .theme-toggle-thumb {
-    background: var(--leaf);
-}
-
 .stage-wrap {
     width: min(100%, 1080px);
     margin: 0 auto;

@@ -236,6 +236,10 @@ export class Hud {
     }
 
     fillChapters(unlocked, currentId, onPick) {
+        const list = this.el.chapterList;
+        const chapter = CHAPTERS.find(ch => ch.id === currentId);
+        const menu = list.closest('details');
+        if (chapter) document.getElementById('chapterName').textContent = chapter.roman + ' · ' + chapter.title;
         this.el.chapterList.innerHTML = '';
         this.setMenuNotice('');
         CHAPTERS.forEach((ch, i) => {
@@ -247,7 +251,13 @@ export class Hud {
             btn.innerHTML = `<b>${ch.roman}</b><span>${ch.title}</span>`;
             btn.setAttribute('aria-pressed', ch.id === currentId ? 'true' : 'false');
             if (i > unlocked) btn.title = 'Conclua o capítulo anterior para abrir';
-            btn.addEventListener('click', () => onPick(i));
+            btn.addEventListener('click', () => {
+                onPick(i);
+                if (menu?.open) {
+                    menu.open = false;
+                    menu.querySelector('summary').focus({ preventScroll: true });
+                }
+            });
             this.el.chapterList.appendChild(btn);
             if (ch.id === currentId && this.el.chapterBlurb) this.el.chapterBlurb.textContent = ch.blurb;
         });

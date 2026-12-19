@@ -35,6 +35,7 @@
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=17">
     <link rel="stylesheet" href="style.css?v=5">
+    <link rel="stylesheet" href="../shared/world-menu.css?v=1">
 
     <script type="importmap">
     {
@@ -167,17 +168,19 @@
             </div>
         </div>
 
-        <div id="intro" class="overlay" hidden>
+        <div id="intro" data-scene="lua" class="overlay" hidden>
             <div class="overlay-card intro-card">
-                <p class="eyebrow"><i></i> Abertura cinematográfica</p>
+                <p class="eyebrow">À luz da lua</p>
                 <h2>Castelo Estelar</h2>
-                <p class="lede">A câmera voa sobre a água sob a lua, o calcário acende e os fogos estouram.
-                    Depois, desça à margem: seis estrelas caíram pelo reino e o castelo apagou.</p>
-                <ul class="feature-list">
-                    <li><b>Abertura</b> — plano-sequência de 38 s com fanfarra original, fada de faíscas e fogos</li>
-                    <li><b>Passeio</b> — recolha as estrelas seguindo a bússola e leve a última ao portão</li>
-                    <li>WASD/setas + Shift, ou o polegar na tela · arraste para olhar · Esc pausa</li>
-                </ul>
+                <p class="lede">Seis estrelas caíram e o castelo se apagou. Siga a bússola para encontrá-las e iluminar o portão.</p>
+                <details class="menu-disclosure field-guide">
+                    <summary>Sobre o passeio</summary>
+                    <ul class="feature-list">
+                        <li><b>Abertura</b> — plano-sequência de 38 s com fanfarra original, fada de faíscas e fogos</li>
+                        <li><b>Passeio</b> — recolha as estrelas seguindo a bússola e leve a última ao portão</li>
+                        <li>WASD/setas + Shift, ou o polegar na tela · arraste para olhar · Esc pausa</li>
+                    </ul>
+                </details>
                 <div class="settings-row">
                     <label class="field">
                         <span>Qualidade</span>

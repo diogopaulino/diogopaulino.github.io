@@ -34,6 +34,7 @@
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=17">
     <link rel="stylesheet" href="style.css?v=12">
+    <link rel="stylesheet" href="../shared/world-menu.css?v=1">
 
     <script type="importmap">
     {
@@ -215,20 +216,23 @@
             </div>
         </div>
 
-        <div id="menuOverlay" class="overlay menu-overlay" hidden>
+        <div id="menuOverlay" data-scene="rio" class="overlay menu-overlay" hidden>
             <div class="overlay-card menu-card">
                 <header class="menu-head">
-                    <p class="eyebrow"><i></i> uma aventura rio abaixo</p>
+                    <p class="eyebrow">O cerco de Morvain</p>
                     <h1>River <span>Knight</span></h1>
-                    <p class="lede">A princesa está presa no castelo de Morvain. Leve o barco rio abaixo,
-                        derrube a Barcaça Negra e abra o portão.</p>
-                    <ul class="howto" aria-label="Como jogar">
-                        <li><b>Leme</b> <span class="k-desk"><kbd>←</kbd><kbd>→</kbd> ou <kbd>A</kbd><kbd>D</kbd></span><span class="k-touch">arraste o dedo no lado esquerdo</span> · o barco vira a proa com calma, como um navio de verdade</li>
-                        <li><b>Remos</b> <span class="k-desk"><kbd>W</kbd><kbd>S</kbd> ou <kbd>↑</kbd><kbd>↓</kbd></span><span class="k-touch">botões ▲ ▼</span> · Parar, Lento, Cruzeiro e Ataque (cansa os remadores)</li>
-                        <li><b>Atirar</b> <span class="k-desk"><kbd>Espaço</kbd> ou clique</span><span class="k-touch">botão 🔥</span> · a mira trava sozinha</li>
-                        <li><b>Pegue</b> ❤ para consertar o barco · fuja das pedras</li>
-                    </ul>
+                    <p class="lede">Desça o rio, afunde a Barcaça Negra e abra o portão do castelo para salvar a princesa.</p>
+
                 </header>
+                <details class="menu-disclosure field-guide">
+                    <summary>Como jogar</summary>
+                    <ul class="howto" aria-label="Como jogar">
+                            <li><b>Leme</b> <span class="k-desk"><kbd>←</kbd><kbd>→</kbd> ou <kbd>A</kbd><kbd>D</kbd></span><span class="k-touch">arraste o dedo no lado esquerdo</span> · o barco vira a proa com calma, como um navio de verdade</li>
+                            <li><b>Remos</b> <span class="k-desk"><kbd>W</kbd><kbd>S</kbd> ou <kbd>↑</kbd><kbd>↓</kbd></span><span class="k-touch">botões ▲ ▼</span> · Parar, Lento, Cruzeiro e Ataque (cansa os remadores)</li>
+                            <li><b>Atirar</b> <span class="k-desk"><kbd>Espaço</kbd> ou clique</span><span class="k-touch">botão 🔥</span> · a mira trava sozinha</li>
+                            <li><b>Pegue</b> ❤ para consertar o barco · fuja das pedras</li>
+                        </ul>
+                </details>
 
                 <section class="menu-start" aria-label="Começar">
                     <div class="menu-section">

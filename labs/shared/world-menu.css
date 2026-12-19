@@ -1,0 +1,285 @@
+/* O cenário é o próprio canvas em execução. O véu só ocupa o lado de leitura. */
+[data-scene="bosque"] { --veil: 8 27 18; --glint: #bbef81; }
+[data-scene="anel"]   { --veil: 32 21 10; --glint: #ffce77; }
+[data-scene="noite"]  { --veil: 10 14 39; --glint: #ffca80; }
+[data-scene="lua"]    { --veil: 8 17 35; --glint: #fae6bc; }
+[data-scene="porto"]  { --veil: 25 21 18; --glint: #f6cc9b; }
+[data-scene="safari"] { --veil: 6 24 19; --glint: #ffcb6e; }
+[data-scene="pista"]  { --veil: 17 5 32; --glint: #70f1ff; }
+[data-scene="ilha"]   { --veil: 9 35 72; --glint: #ffda68; }
+[data-scene="rio"]    { --veil: 7 23 30; --glint: #ffcc82; }
+[data-scene="vale"]   { --veil: 46 12 33; --glint: #ffbbcb; }
+[data-scene="oeste"]  { --veil: 32 17 12; --glint: #ffb581; }
+
+.overlay[data-scene]:not([hidden]) {
+    display: grid;
+    place-items: center start;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    padding: calc(4.6rem + var(--safe-top)) max(6vw, var(--safe-right)) calc(2rem + var(--safe-bottom)) max(6vw, var(--safe-left));
+    overflow: hidden;
+    max-height: none;
+    background: linear-gradient(90deg, rgb(var(--veil) / .98), rgb(var(--veil) / .88) min(38vw, 30rem), transparent max(76vw, 45rem));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    color: #fff;
+}
+.overlay[data-scene] > :is(.menu-card,.intro-card) {
+    display: block;
+    position: relative;
+    width: min(100%, 29rem);
+    margin: 0;
+    padding: .55rem .65rem;
+    color: inherit;
+    background: none;
+    border: 0;
+    box-shadow: none;
+    border-radius: 0;
+    max-height: 100%;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: .75rem;
+    scrollbar-color: #fff6 transparent;
+    scrollbar-width: thin;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+[data-scene] .menu-card::before { content: none; }
+[data-scene] .menu-card .menu-head {
+    display: block;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    max-width: none;
+}
+[data-scene] :is(.menu-head h1, .intro-card h2) {
+    display: block;
+    margin: 0 0 .95rem;
+    max-width: 100%;
+    font-size: clamp(2.65rem, 5.4vw, 4.6rem);
+    line-height: .99;
+    letter-spacing: -.038em;
+    text-align: left;
+    text-wrap: balance;
+    text-shadow: 0 2px 10px #0004;
+}
+[data-scene="noite"] .menu-head h1,
+[data-scene="bosque"] .menu-head h1,
+[data-scene="anel"] .menu-head h1 { font-weight: 600; }
+[data-scene="porto"] .intro-card h2 { font-family: Georgia, serif; font-weight: 400; }
+[data-scene="safari"] .menu-head h1 { font-size: clamp(3.5rem, 7vw, 6rem); }
+[data-scene="pista"] .menu-head h1 { font-size: clamp(2.5rem, 4.3vw, 3.6rem); font-style: italic; }
+[data-scene="oeste"] .menu-head h1 { font-size: clamp(2.55rem, 5.2vw, 4.1rem); }
+[data-scene] .menu-card .menu-head .eyebrow, [data-scene] .intro-card .eyebrow {
+    display: flex;
+    justify-content: start;
+    align-items: center;
+    margin: 0 0 1rem;
+    font: 650 .73rem/1.4 system-ui,sans-serif;
+    letter-spacing: .15em;
+    text-transform: uppercase;
+    color: var(--glint);
+}
+[data-scene] .menu-card .menu-head .eyebrow::before, [data-scene] .intro-card .eyebrow::before {
+    content: "";
+    width: 2rem;
+    height: 2px;
+    background: currentColor;
+    margin-right: .75rem;
+}
+[data-scene] .menu-card .menu-head .lede, [data-scene] .intro-card .lede {
+    font: 450 1.035rem/1.53 system-ui,sans-serif;
+    color: #fff;
+    margin: 0 0 1.4rem;
+    text-align: left;
+    text-wrap: pretty;
+    max-width: 45ch;
+    display: block;
+    text-shadow: 0 1px 6px #0008;
+}
+[data-scene] .menu-card .menu-grid, [data-scene] .menu-card .menu-section {
+    display: block;
+    overflow: visible;
+    background: none;
+    max-height: none;
+    padding: 0;
+    margin: 0;
+    border: 0;
+}
+[data-scene] .menu-card details, [data-scene] .intro-card details {
+    border-top: 1px solid #ffffff40;
+    border-radius: 0;
+    padding-inline: 0;
+    margin: 0;
+}
+[data-scene] details[open] { padding-bottom: 1rem; }
+[data-scene] details > summary {
+    font: 550 .95rem/1.3 system-ui,sans-serif;
+    color: #f7f8fc;
+    min-height: 48px;
+    letter-spacing: .01em;
+    text-transform: none;
+    text-align: left;
+    gap: .7rem;
+}
+[data-scene] details > summary:hover, [data-scene] details[open] > summary { color: var(--glint); }
+[data-scene] details > summary::after { flex: none; }
+[data-scene] #chapterName {
+    flex: 1;
+    text-align: right;
+    font-weight: 450;
+    color: var(--glint);
+}
+[data-scene] .chapter-list { display: grid; grid-template-columns: 1fr; gap: .25rem; }
+[data-scene] .chapter-list .chapter-chip {
+    min-height: 44px;
+    padding: .5rem .8rem;
+    border-radius: 4px;
+    text-align: left;
+    opacity: 1;
+    color: white;
+    border: 1px solid #fff3;
+}
+[data-scene] .chapter-chip:disabled { color: #e5e3db; opacity: .75; }
+[data-scene] .chapter-chip:disabled::after {
+    content: "";
+    margin-left: auto;
+    width: 16px;
+    height: 16px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='white' stroke-width='1.5'%3E%3Crect x='4' y='9' width='12' height='9' rx='2'/%3E%3Cpath d='M6 9V6a4 4 0 0 1 8 0v3'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+[data-scene] .chapter-chip[data-active="true"] { color: var(--glint); border-color: currentColor; }
+[data-scene] :is(.menu-head,.menu-grid) .chapter-blurb:empty { display: none; }
+[data-scene] .field-guide .howto { grid-template-columns: 1fr; margin-top: 0; }
+[data-scene] .field-guide .howto li { background: none; box-shadow: none; border: 0; padding: .35rem 0; }
+[data-scene] .menu-card :is(.menu-start,.menu-foot,.menu-actions),
+[data-scene] .intro-card .card-actions {
+    min-width: 0;
+    display: flex;
+    position: static;
+    padding: 0;
+    background: none;
+    border: 0;
+    gap: .8rem;
+    flex-wrap: wrap;
+    margin-block: 1rem;
+    justify-content: flex-start;
+    align-items: center;
+    text-align: left;
+    width: auto;
+}
+[data-scene] .menu-card :is(.menu-start,.menu-difficulty) { padding-top: .55rem; }
+[data-scene] .menu-card :is(.menu-start,.menu-difficulty) .chip-row { flex-wrap: wrap; }
+[data-scene] .menu-card :is(.menu-start,.menu-difficulty) button { min-height: 44px; }
+[data-scene] .menu-card .primary-button, [data-scene] .intro-card .primary-button {
+    min-height: 50px;
+    min-width: min(13.5rem, 100%);
+    max-width: 100%;
+    border-radius: 6px;
+    padding: .85rem 1.45rem;
+    font-size: 1rem;
+    font-weight: 750;
+    box-shadow: none;
+    letter-spacing: .015em;
+    text-shadow: none;
+}
+[data-scene] .menu-card .menu-foot:last-child { margin-bottom: 0; }
+[data-scene] .intro-card .settings-row { margin-block: .85rem; }
+[data-scene] :is(.settings-row,.settings-grid) :is(input,select) { min-height: 44px; }
+[data-scene] select { color-scheme: dark; background-color: #101522bb; color: #fff; }
+[data-scene] :focus-visible { outline: 2px solid var(--glint); outline-offset: 2px; }
+[data-scene] .chapter-blurb { font-style: italic; }
+[data-scene] .menu-card .chapter-blurb:empty { display: none; }
+
+/* Em retrato a cena ocupa o topo. Permitir que a própria coluna role evita
+   aninhar duas rolagens ao abrir um capítulo ou os ajustes. */
+@media (max-width: 850px) {
+    .overlay[data-scene]:not([hidden]) {
+        place-items: end center;
+        padding: calc(3.9rem + var(--safe-top)) max(4vw, var(--safe-right)) calc(.9rem + var(--safe-bottom)) max(4vw, var(--safe-left));
+        background: linear-gradient(0deg, rgb(var(--veil) / .99) 8%, rgb(var(--veil) / .91) 53%, rgb(var(--veil) / .12) 92%);
+    }
+    [data-scene] .menu-head h1, [data-scene] .intro-card h2 { font-size: clamp(2.2rem, 10vw, 3.2rem); line-height: 1.03; }
+    [data-scene] .menu-card .menu-head .lede, [data-scene] .intro-card .lede { font-size: .95rem; margin-bottom: .85rem; }
+    [data-scene] .menu-card .primary-button, [data-scene] .intro-card .primary-button { width: 100%; justify-content: center; }
+    [data-scene] .menu-card .menu-foot { margin-block: .7rem; }
+    [data-scene] .intro-card .card-actions { gap: .55rem; }
+    .overlay[data-scene]:has(details[open]) { background-color: rgb(var(--veil) / .74); }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+    .overlay[data-scene]:not([hidden]) {
+        align-items: start;
+        padding-top: calc(3.4rem + var(--safe-top));
+        padding-bottom: calc(.35rem + var(--safe-bottom));
+        background: rgb(var(--veil) / .83);
+    }
+    .overlay[data-scene] > :is(.menu-card,.intro-card) { width: 100%; max-width: 55rem; }
+    [data-scene] .menu-card .menu-head .eyebrow, [data-scene] .intro-card .eyebrow { display: none; }
+    [data-scene] .menu-head h1, [data-scene] .intro-card h2 { font-size: 1.85rem; margin: 0 0 .35rem; }
+    [data-scene] h1 br { display: none; }
+    [data-scene] h1 span { margin-left: .15em; }
+    [data-scene] .menu-card .menu-head .lede, [data-scene] .intro-card .lede { font-size: .88rem; max-width: 75ch; margin-bottom: .5rem; }
+    [data-scene] .menu-card:not(:has(details[open])) .menu-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(28%,1fr)); gap: .85rem; }
+    [data-scene] details > summary { min-height: 44px; font-size: .82rem; }
+    [data-scene] #chapterName { display: none; }
+    [data-scene] .menu-card :is(.menu-start,.menu-foot,.menu-actions), [data-scene] .intro-card .card-actions { margin-block: .4rem; }
+    [data-scene] .menu-card .primary-button, [data-scene] .intro-card .primary-button { min-height: 44px; width: auto; padding: .6rem 1rem; }
+    [data-scene] :is(.settings-row,.settings-grid) { display: grid; grid-template-columns: 1fr 1fr; margin-block: 0; }
+}
+
+/* O cabeçalho volta a exibir o nome assim que o título da cena sai. */
+.game-shell:has(> [data-scene]:not([hidden])) > header[data-lab-header] {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 65;
+    pointer-events: none;
+    padding: max(.5rem, var(--safe-top)) max(.8rem, var(--safe-right)) 0 max(.8rem, var(--safe-left));
+    margin: 0;
+    background: none;
+}
+.game-shell:has(> [data-scene]:not([hidden])) > header .app-logo { visibility: hidden; }
+.game-shell:has(> [data-scene]:not([hidden])) > header :is(button,a) { pointer-events: auto; }
+[data-scene] .menu-card .primary-button { justify-content: center; }
+[data-scene="bosque"] .menu-card .primary-button { background: #b9df80; color: #11210a; }
+[data-scene="bosque"] .menu-head h1 span { color: #c2ea8b; }
+[data-scene="pista"] .menu-card .primary-button { border-radius: 0; transform: skewX(-7deg); }
+[data-scene="oeste"] .menu-card .primary-button { border-radius: 2px; }
+[data-scene="vale"] .menu-card .primary-button,
+[data-scene="ilha"] .menu-card .primary-button { border-radius: 1.6rem; }
+[data-scene] .menu-card .menu-section.menu-disclosure { border-top: 1px solid #ffffff35; }
+[data-scene] .menu-card .section-note, [data-scene] .field > span { color: #f4f1ea; }
+[data-scene] .menu-card .menu-head h1 { text-align: left; }
+[data-scene] .intro-card .field select { min-height: 44px; }
+[data-scene] .menu-card .chapter-chip:disabled { color: #ddd; }
+[data-scene] .menu-card .chapter-chip[data-active="true"] { border-color: var(--glint); }
+[data-scene] .menu-card .menu-section.menu-disclosure[open] { padding-bottom: .9rem; }
+[data-scene] .menu-grid:has(details[open]) { min-height: auto; }
+@media (max-height: 520px) and (orientation: landscape) {
+    [data-scene] .menu-card .menu-head h1 { font-size: 1.75rem; }
+    [data-scene] .intro-card .field select { padding-block: .25rem; }
+}
+
+/* Pausa, fim de partida e retomada usam a paleta de cada mundo. */
+:is(#pauseOverlay,#victoryOverlay,#defeatOverlay) .compact-card {
+    border-radius: 10px;
+    max-height: min(88dvh, 45rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+}
+:is(#pauseOverlay,#victoryOverlay,#defeatOverlay) .card-actions button {
+    min-height: 44px;
+    border-radius: 6px;
+}
+@media (max-height: 520px) and (orientation: landscape) {
+    :is(#pauseOverlay,#victoryOverlay,#defeatOverlay) .compact-card {
+        max-height: calc(100dvh - 5rem - var(--safe-top) - var(--safe-bottom));
+        padding: .9rem 1.25rem;
+    }
+    :is(#pauseOverlay,#victoryOverlay,#defeatOverlay) .compact-card .card-actions {
+        display: grid;
+        grid-template-columns: repeat(auto-fit,minmax(min(11rem, 100%),1fr));
+        gap: .45rem;
+    }
+}

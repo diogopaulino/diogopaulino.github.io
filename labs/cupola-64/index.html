@@ -34,6 +34,7 @@
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=17">
     <link rel="stylesheet" href="style.css?v=5">
+    <link rel="stylesheet" href="../shared/world-menu.css?v=1">
 
     <script type="importmap">
     {
@@ -170,17 +171,16 @@
             </div>
         </div>
 
-        <div id="menuOverlay" class="overlay menu-overlay" hidden>
+        <div id="menuOverlay" data-scene="ilha" class="overlay menu-overlay" hidden>
             <div class="overlay-card menu-card">
                 <header class="menu-head">
-                    <p class="eyebrow"><i></i> Aventura 3D · 7 estrelas</p>
+                    <p class="eyebrow">A ilha das estrelas</p>
                     <h1>Cúpola <span>64</span></h1>
-                    <p class="lede">Ajude o Nico a achar as <b>7 estrelas</b> da ilha!
-                        Siga a <b>seta ➤</b> no topo da tela: ela aponta para a próxima estrela.</p>
+                    <p class="lede">Guie Nico pelas plataformas da ilha. Siga a seta para encontrar as sete estrelas.</p>
                 </header>
 
                 <div class="menu-grid">
-                    <details class="menu-section menu-disclosure" open>
+                    <details class="menu-section menu-disclosure">
                         <summary>Como jogar</summary>
                         <div class="keys keys--board">
                             <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> ou setas: andar</span>
@@ -195,7 +195,7 @@
                             <span>↺ e ↻ giram a câmera. Arrastar a tela também gira.</span>
                         </div>
                     </details>
-                    <details class="menu-section menu-disclosure" open>
+                    <details class="menu-section menu-disclosure">
                         <summary>Estrelas e ajustes</summary>
                         <p class="section-note">Topo da montanha, telhado do castelo, 8 moedas vermelhas,
                             ilha no céu (entre no canhão), gruta, bomba-rei (pule 3 vezes na cabeça dela)

@@ -443,21 +443,6 @@ footer {
         border-radius: 12px;
     }
 
-    header .theme-toggle {
-        width: 48px;
-        min-width: 48px;
-        height: 28px;
-    }
-
-    header .theme-toggle-thumb {
-        width: 22px;
-        height: 22px;
-    }
-
-    [data-theme="dark"] header .theme-toggle-thumb {
-        transform: translateX(20px);
-    }
-
     #fullscreen {
         display: none;
     }

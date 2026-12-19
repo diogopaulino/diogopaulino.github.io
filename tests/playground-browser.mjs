@@ -36,6 +36,23 @@ async function checkControls(path, evaluate, reload) {
         }
         assert.fail('Controle não chegou ao estado esperado: ' + expression);
     }
+    if (await evaluate("!!document.querySelector('[data-scene]')")) {
+        await waitFor("document.querySelector('[data-scene] #startButton')?.offsetWidth");
+        const menu = await evaluate(`(() => {
+            const scene = document.querySelector('[data-scene]');
+            const guides = [...scene.querySelectorAll('.menu-disclosure')];
+            const chapters = scene.querySelector('#chapterList');
+            const results = [];
+            for (const guide of guides) {
+                guide.querySelector('summary').click();
+                results.push(guide.open && scene.querySelectorAll('details[open]').length === 1);
+            }
+            for (const guide of guides) guide.open = false;
+            return { panels: results, selected: chapters ? chapters.querySelectorAll('[aria-pressed="true"]').length : null };
+        })()`);
+        assert.ok(menu.panels.length && menu.panels.every(Boolean), path + ' painéis do menu');
+        if (menu.selected !== null) assert.equal(menu.selected, 1, path + ' capítulo atual');
+    }
     await checkGameSettings(evaluate, reload, waitFor);
     const lab = path.split('/')[2];
     await checkTools(lab, evaluate, waitFor);
