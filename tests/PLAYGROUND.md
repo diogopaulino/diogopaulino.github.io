@@ -60,3 +60,110 @@ Cada marca indica que abri a experiência nos quatro tamanhos. A prioridade comb
 - A régua de 44 px sinalizou controles compactos, inclusive campos auxiliares invisíveis, botões de portáteis com áreas estendidas e seletores nativos. A inspeção geométrica sozinha não comprova conformidade WCAG.
 - A sondagem da biblioteca de Videogame retornou `ERR_NAME_NOT_RESOLVED`. A busca e a abertura de arquivos locais têm que continuar disponíveis. A rede externa também afeta o carregamento de PixiJS, Babylon.js e GSAP.
 - A busca da galeria depende de uma substring contínua. O endereço não preserva o filtro ao ser compartilhado. A home não oferece acesso direto a nenhuma experiência.
+
+## Resultado da revisão
+
+Usei o mesmo Chrome 159 em modo headless, servido pela raiz em HTTP. Repeti as medições das páginas que mudaram após a primeira rodada de verificação. A coluna MB é decimal. As medianas consideram os 46 labs e excluem a home e a galeria.
+
+| Amostra | Antes | Depois |
+| --- | ---: | ---: |
+| MB recebidos, soma das 46 navegações | 331,44 | 200,14 |
+| Mediana do evento load, ms | 49,5 | 47,0 |
+| Mediana do heap JS, MiB | 1,76 | 1,79 |
+| Mediana do p95 de rAF na entrada, ms | 16,7 | 16,7 |
+| Ocorrências de controles abaixo de 44 px nas três telas de celular | 295 | 97 |
+| Páginas com estouro horizontal nas quatro resoluções | 0 | 0 |
+| Peso dos 46 previews, bytes no disco | 680.220 | 639.876 |
+
+A queda de 39,6% nos bytes está concentrada nos mundos que passaram a escolher o perfil de toque e no carregamento das capas de Videogame. A troca de perfil pode reduzir a resolução das texturas. O ensaio começa em um viewport de celular com ponteiro grosso, um contato emulado, DPR 1 e agente de desktop. Uma visita iniciada no desktop ou no telefone físico pode escolher outro perfil. As miniaturas são capturas da interação, redimensionadas para 512×328 e codificadas em WebP. A home recebe três delas e passou de 0,05 a 0,11 MB. Na galeria a amostra passou de 0,36 a 0,41 MB.
+
+O evento load demorou mais em 26 labs, com destaque para Neon Rider (860 → 1.502 ms) e Xadrez (1.135 → 1.557 ms). Houve uma amostra por versão, com outras sessões de teste em paralelo e recursos externos em algumas páginas. Não dá para atribuir as oscilações de tempo ou heap a uma mudança específica. Alguns carregamentos ainda estavam em andamento na captura. Os intervalos de entrada usam 49 amostras por página.
+
+## Mudanças por página e medições finais
+
+| Página | Mudança | MB | load (ms) | Heap JS (MiB) | rAF p95 (ms) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| [home](../) | Destaques com acesso direto a River Knight, Aurora Flow e Partitura, perfil em duas colunas e atalho para os 46 labs. | 0.11 | 24 | 0.88 | 16.7 |
+| [galeria](../labs/) | Busca com múltiplos termos, filtro 3D, lista compacta, endereço compartilhável, novos textos e 46 capturas WebP. | 0.41 | 31 | 1.16 | 16.7 |
+| [aurora-flow](../labs/aurora-flow/) | Tempo real no fluxo, amortecimento exponencial da luz e sorteio de meteoros por evento, independente da taxa da tela. | 0.18 | 35 | 2.37 | 16.7 |
+| [beige-box](../labs/beige-box/) | Ajuste do viés das sombras do quarto para reduzir artefatos de contato. | 1.41 | 1132 | 11.03 | 16.7 |
+| [calculator](../labs/calculator/) | Cópia do histórico inteiro com expressões e valores decimais, sem alterar o cálculo em andamento. | 0.19 | 30 | 1.07 | 16.8 |
+| [castelo-estelar](../labs/castelo-estelar/) | Pés apoiados na altura do terreno, ajuste da bússola e teste de recuperação do contexto WebGL. | 8.89 | 1089 | 15.61 | 16.7 |
+| [claude-bros](../labs/claude-bros/) | Gamepad padrão, teclas simultâneas e seleção de texturas pelo perfil de toque. | 10.69 | 676 | 11.19 | 16.7 |
+| [cupola-64](../labs/cupola-64/) | Área de toque dos ajustes de qualidade e volume, porcentagem anunciada e melhorias compartilhadas de pós-processamento. | 1.29 | 43 | 9.44 | 16.8 |
+| [cyberos](../labs/cyberos/) | Histórico recupera o texto em edição, Tab libera o foco na linha vazia e Shift+Tab sai do terminal. | 0.21 | 29 | 1.15 | 16.8 |
+| [english-duo](../labs/english-duo/) | Reprodução lenta quando há síntese de voz e escolha de idioma compacta em paisagem. | 0.30 | 41 | 1.11 | 16.7 |
+| [grao](../labs/grao/) | Inspeção da curva por teclado em passos de 15 ou 60 minutos, com horário e valor acessíveis. | 0.15 | 45 | 1.53 | 16.7 |
+| [gravity](../labs/gravity/) | Shift+N avança um passo físico do integrador, com indicação do tempo simulado. | 0.27 | 38 | 2.01 | 16.7 |
+| [guerreiro-castelo](../labs/guerreiro-castelo/) | Impacto dos passos por fase e postura, texturas por perfil de toque e tratamento de falhas na carga de materiais. | 33.27 | 350 | 17.02 | 16.7 |
+| [image-editor](../labs/image-editor/) | Exportação usa o nome da imagem de origem e libera a URL temporária ao expirar o carregamento. | 0.36 | 22 | 1.10 | 16.8 |
+| [image-optimizer](../labs/image-optimizer/) | Recompressão ao soltar o controle, bloqueio de downloads desatualizados e economia de bytes por lote. | 0.17 | 23 | 1.10 | 16.8 |
+| [joao-e-o-pe-de-feijao](../labs/joao-e-o-pe-de-feijao/) | Pés adaptados ao relevo, passos sobre folhas, grama e pedra e impacto proporcional à queda. | 27.75 | 372 | 15.41 | 16.8 |
+| [jornada-do-anel](../labs/jornada-do-anel/) | Apoio em rampas e pontes, som por piso e intensidade na corrida ou aterrissagem. | 18.34 | 147 | 19.53 | 16.8 |
+| [jungle-run](../labs/jungle-run/) | Navegação de fases pelo teclado e preservação da progressão. | 0.40 | 336 | 5.15 | 16.7 |
+| [jurassic](../labs/jurassic/) | Subpassos de física na suspensão do jipe para estabilizar o safári em quadros longos. | 11.26 | 44 | 54.87 | 16.8 |
+| [kong-kong](../labs/kong-kong/) | Direcional digital ou analógico, salto e rolamento pelo gamepad. Em tablet, o palco reserva espaço para controles. | 0.25 | 47 | 1.79 | 16.7 |
+| [lander](../labs/lander/) | Aviso de frenagem com base na descida, gravidade, massa e empuxo disponíveis. | 0.16 | 37 | 1.51 | 16.8 |
+| [matrix](../labs/matrix/) | Abertura cancelável com um único temporizador e halo em duas escalas para a chuva digital. | 0.15 | 43 | 1.60 | 16.8 |
+| [menina-da-lanterna](../labs/menina-da-lanterna/) | Pés no relevo e passos distintos na mata, nas tábuas da ponte e na grama. | 12.40 | 90 | 24.87 | 16.8 |
+| [minesweeper](../labs/minesweeper/) | Células de pelo menos 44 px no toque e rolagem interna para tabuleiros maiores. | 0.12 | 35 | 1.05 | 16.7 |
+| [neon-rider](../labs/neon-rider/) | Suspensão dianteira com mola e amortecimento e normais externas nos braços do piloto. | 1.21 | 1502 | 13.05 | 16.7 |
+| [nina](../labs/nina/) | Inclinação da raposa nas curvas e ajuste do carregamento para toque. | 16.76 | 114 | 18.55 | 16.8 |
+| [orbis](../labs/orbis/) | Page Up e Page Down avançam ou recuam um dia UTC, com Shift para uma hora. Controles maiores em paisagem. | 1.13 | 84 | 7.31 | 16.7 |
+| [paint](../labs/paint/) | Suavização baseada no tempo das amostras da caneta e inclusão do ponto de soltura. | 0.19 | 29 | 0.81 | 16.8 |
+| [partitura](../labs/partitura/) | Cinco andamentos de 60 a 180 BPM para escalas ascendentes e descendentes, sincronizados com o realce na pauta. | 0.20 | 36 | 1.23 | 16.8 |
+| [piano](../labs/piano/) | Pedais independentes por origem, dispositivo e canal MIDI. Soltura das notas na desconexão. | 0.13 | 33 | 1.13 | 16.7 |
+| [poker](../labs/poker/) | Saldo e valor da aposta com retorno acessível ao ajustar a jogada. | 0.49 | 65 | 1.10 | 16.7 |
+| [pomodoro](../labs/pomodoro/) | Horário previsto de término atualizado ao estender, pausar e retomar. Atalhos sem repetição acidental. | 0.20 | 169 | 1.11 | 16.7 |
+| [ps5-controller](../labs/ps5-controller/) | Ajuste da carga antecipada em dispositivos de toque e do tratamento de atalhos. | 8.04 | 322 | 16.67 | 16.8 |
+| [pulsar](../labs/pulsar/) | Andamento por toque ou tecla T. A troca de modo preserva a fase do compasso. | 0.15 | 34 | 1.12 | 16.7 |
+| [quimera](../labs/quimera/) | Luz de preenchimento no rosto e área útil maior nos seletores de peças. | 4.02 | 343 | 14.93 | 16.8 |
+| [rastro-vermelho](../labs/rastro-vermelho/) | Fase da montaria vinculada à animação do cavalo e correção da tensão das rédeas. | 8.25 | 57 | 25.04 | 16.8 |
+| [ravi-123](../labs/ravi-123/) | Prevenção de acionamentos duplicados por toque e ajuste do foco ao usar o teclado. | 0.25 | 45 | 1.78 | 16.8 |
+| [river-knight](../labs/river-knight/) | Empuxo em três pontos da quilha e correção da orientação das malhas dos membros. | 15.81 | 482 | 25.85 | 16.8 |
+| [rock-kombat](../labs/rock-kombat/) | Dois gamepads locais com mapeamento padrão, separados por jogador, e pausa durante a luta. | 0.79 | 35 | 0.85 | 16.8 |
+| [santos-1908](../labs/santos-1908/) | Inscrição de popa do Kasato Maru, alinhamento das espias com o cais e acesso ao dossiê. | 1.33 | 351 | 19.60 | 16.7 |
+| [santos-orla-3d](../labs/santos-orla-3d/) | Balaustrada da Ponta da Praia com vãos reais na malha, pilares e moldura modelados a partir de fotografia. | 3.68 | 48 | 28.10 | 16.7 |
+| [snake](../labs/snake/) | Posição estéreo do alimento e transição de volume sem salto brusco de ganho. | 0.12 | 135 | 1.06 | 16.7 |
+| [space-shooter](../labs/space-shooter/) | Disparos e explosões posicionados no estéreo conforme a posição horizontal na arena. | 0.15 | 47 | 1.31 | 16.8 |
+| [tamagotchi](../labs/tamagotchi/) | Ajuste das regiões tocáveis nas laterais e nos três botões inferiores. | 0.16 | 41 | 1.19 | 16.7 |
+| [tetris](../labs/tetris/) | Posição estéreo dos efeitos de movimento e encaixe da peça. | 0.15 | 42 | 1.26 | 16.7 |
+| [videogame](../labs/videogame/) | Busca mantém capas já carregadas, fila de download limitada à área próxima e nova tentativa de conexão com a biblioteca. | 2.87 | 45 | 1.68 | 16.8 |
+| [winamp](../labs/winamp/) | Reprodução aleatória sem repetir na mesma volta, histórico para voltar e respeito ao fim da lista sem repetição. | 0.18 | 160 | 1.15 | 16.7 |
+| [xadrez](../labs/xadrez/) | Vista superior, redesenho do tabuleiro após rotação e proteção dos atalhos nativos. | 5.66 | 1557 | 60.13 | 16.7 |
+
+## Sete cenas abertas
+
+Em uma navegação adicional a 1280×800, iniciei a exploração ou a primeira fase e aguardei a abertura. Em cada cena, medi cerca de 7 s de callbacks consecutivos com performance.now(). Consultei também as estatísticas do palco a cada meio segundo com debug habilitado, no perfil alto. A leitura de chamadas de desenho e triângulos inclui os passes auxiliares. O modo de depuração pode mudar o ajuste automático. Não há linha de base equivalente para essas sete cenas em jogo.
+
+| Cena | Intervalos | p50 (ms) | p95 (ms) | Acima de 50 ms | Chamadas, mediana | Triângulos, mediana |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Castelo Estelar | 420 | 16,7 | 20,1 | 0 | 173 | 998.705 |
+| João e o Pé de Feijão | 412 | 16,7 | 18,3 | 0 | 282 | 1.105.833 |
+| Jornada do Anel | 420 | 16,7 | 19,5 | 0 | 386 | 1.626.691 |
+| Jurassic | 419 | 16,6 | 18,5 | 0 | 383 | 1.047.036 |
+| A Menina da Lanterna | 420 | 16,7 | 18,6 | 0 | 400 | 1.685.638 |
+| Nina | 420 | 16,7 | 19,5 | 0 | 251 | 1.469.362 |
+| River Knight | 392 | 16,6 | 18,2 | 3 | 265 | 1.640.226 |
+
+Seis cenas ficaram acima da referência de 250 chamadas do perfil alto indicada em stage.js. River Knight, Jornada do Anel e A Menina da Lanterna também passaram de 1,5 milhão de triângulos. Em River Knight, a razão de pixels chegou a 0,9. Estes intervalos medem a cadência do navegador. Não há medição direta de tempo da GPU nem garantia de 60 ou 30 FPS.
+
+## Cobertura e reprodução
+
+- A suíte funcional passou nas 48 páginas. Repeti os testes das páginas alteradas nas revisões finais. Há cobertura de campanhas, resgate, fases de plataforma, lutas, pouso, tabuleiros, idiomas, imagens em lote, histórico, pedal, andamento e controles de reprodução. O teste de Castelo Estelar força perda e restauração do contexto WebGL quando a extensão está disponível.
+- Registrei também 48 capturas a 820×1180 com toque emulado. Não houve estouro horizontal de página. Testei a lista compacta e o modo escuro na home e na galeria onde aplicável.
+- A única falha de rede registrada nas entradas foi a consulta de disponibilidade da biblioteca de Videogame. O endereço de armazenamento retornou ERR_NAME_NOT_RESOLVED antes e depois. Testei busca e carga de capas. O catálogo remoto e a execução de ROMs não foram validados.
+- As 97 ocorrências de controles compactos incluem repetições por tamanho, campos auxiliares e botões com área de toque ampliada em CSS. Não validei integralmente WCAG 2.2 AA, todas as combinações de comandos, hardware MIDI ou gamepad real, áudio em alto-falantes, Safari, aparelhos móveis físicos ou uso prolongado de memória. O teste de gamepad é simulado. O teste de síntese verifica picos digitais em quatro superfícies.
+- A revisão mantém os modelos e universos existentes. Há melhorias específicas de geometria, física, som, carregamento e interface. Não reconstruí por completo os personagens e os ambientes dos 46 labs. As proporções de Santos são interpretações visuais. [Referências e créditos de modelagem](../labs/shared/assets/README.md).
+
+Para reproduzir, sirva a raiz com `python3 -m http.server 8000` e abra o Chrome com um perfil de teste separado e `--remote-debugging-port=9222`. Use Node 22.15 ou superior. A variável CAPTURE troca os testes de interação pela coleta das quatro resoluções e salva JPEG e JSON fora do site. Use um perfil limpo por versão ao comparar.
+
+```sh
+node tests/catalog.mjs
+node tests/geometry.mjs
+node tests/gamepad.mjs
+node tests/playground-browser.mjs
+CAPTURE=/tmp/playground-capturas node tests/playground-browser.mjs
+```
+
+Os argumentos opcionais do teste de navegador selecionam páginas, por exemplo `node tests/playground-browser.mjs home galeria paint piano`. LAB_URL e CHROME_URL permitem escolher outras portas.
