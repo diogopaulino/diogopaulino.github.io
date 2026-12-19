@@ -1,5 +1,7 @@
 # Playground · auditoria dos 46 labs
 
+[Segunda revisão dos 46 labs, capturas e medições atualizadas](REFINO.md)
+
 [Antes e depois por página](#mudanças-por-página-e-medições-finais) · [432 medições em CSV](../.github/comparativos/playground/metricas.csv) · [Testes](#cobertura-e-reprodução)
 
 Comparei a `master` em `044b647` com a revisão dos labs em `f0e3142` e a home restaurada em `6bb04cc`. Comecei a auditoria em `3100f9e`, que já incluía o [PR #226](https://github.com/diogopaulino/diogopaulino.github.io/pull/226) de Rock Kombat. Esse PR entrou na branch intermediária depois que ela chegou à `master`. Para comparar com a base do PR atual, repeti na `master` as capturas da home, da galeria e de Rock Kombat. Os outros 45 labs e os módulos compartilhados eram idênticos nas duas bases. Na base inicial da auditoria, o total recebido pelos labs era 331,44 MB.
