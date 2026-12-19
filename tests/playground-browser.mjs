@@ -2,6 +2,7 @@
 // e --remote-debugging-port=9222. Execute: node tests/playground-browser.mjs
 // LAB_URL e CHROME_URL permitem escolher outras portas. Slugs opcionais filtram o catálogo.
 import assert from 'node:assert/strict';
+import { createCapture } from './capture.mjs';
 import { checkTools } from './tool-controls.mjs';
 import { checkGameSettings } from './game-settings.mjs';
 import { readdir, stat } from 'node:fs/promises';
@@ -341,10 +342,15 @@ async function inspect(path) {
     const socket = new WebSocket(tab.webSocketDebuggerUrl);
     const pending = new Map();
     const errors = [];
+    const capture = process.env.CAPTURE ? createCapture(process.env.CAPTURE, path, errors) : null;
     let serial = 0;
     let loaded = false;
     socket.onmessage = ({ data }) => {
         const message = JSON.parse(data);
+        capture?.receive(message);
+        if (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error') {
+            errors.push(message.params.args.map(arg => arg.value ?? arg.description).join(' '));
+        }
         if (message.method === 'Page.loadEventFired') loaded = true;
         if (message.method === 'Runtime.exceptionThrown') {
             const error = message.params.exceptionDetails;
@@ -389,10 +395,16 @@ async function inspect(path) {
                 for (let i = 0; !loaded && i < 150; i++) await delay(200);
                 assert.ok(loaded, 'Tempo de carregamento excedido');
             }
-            await delay(180);
+            if (capture) await capture.measure(send, evaluate, width);
+            else await delay(180);
             assert.ok(await evaluate('document.title && document.body.childElementCount'), 'Página vazia');
             const overflow = await evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth');
             assert.ok(overflow <= 1, width + '×' + height + ' excedeu a largura em ' + overflow + ' px');
+        }
+        if (capture) {
+            await capture.save();
+            assert.deepEqual(errors, []);
+            return;
         }
         await send('Page.bringToFront');
         await checkControls(path, evaluate, async () => {

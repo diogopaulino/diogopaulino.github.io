@@ -1,6 +1,20 @@
 import assert from 'node:assert/strict';
 
 export async function checkTools(lab, evaluate, waitFor) {
+    if (lab === 'menina-da-lanterna') {
+        const peaks = await evaluate(`(async () => {
+            const { playFootfall } = await import('/labs/shared/footsteps.js');
+            const samples = [];
+            for (const floor of ['stone', 'grass', 'wood', 'leaf']) {
+                const audio = new OfflineAudioContext(1, 8192, 48000);
+                playFootfall(audio, audio.destination, floor, 1.8);
+                const data = (await audio.startRendering()).getChannelData(0);
+                samples.push(data.reduce((v, x) => Math.max(v, Math.abs(x)), 0));
+            }
+            return samples;
+        })()`);
+        assert.ok(peaks.every(p => p > 0.0001 && p < 1), 'Picos dos passos ' + peaks);
+    }
     if (lab === 'image-optimizer') {
         // Fotos já distribuídas no editor. Nenhum upload sai do navegador.
         await evaluate(`(async () => {
