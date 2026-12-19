@@ -6,9 +6,9 @@
 // - Uses Hyper Combos & Stage Finishers when opponent enters FINISH HIM dizzy state
 // ==========================================================================
 
-import { AI_CONFIG, EX_COST, HYPER_COST, PUSHBLOCK_COST, GROUND, BODY_WIDTH } from './constants.js?v=23';
+import { AI_CONFIG, EX_COST, HYPER_COST, PUSHBLOCK_COST, GROUND, BODY_WIDTH, THROW_RANGE } from './constants.js?v=24';
 import { random } from './utils.js';
-import { moveFor } from './fighter.js';
+import { moveFor } from './fighter.js?v=24';
 
 export function updateCpu(match, difficulty, cpuInput) {
   const cpu = match.p2;
@@ -98,7 +98,7 @@ export function updateCpu(match, difficulty, cpuInput) {
       cpuInput.tap('hyper');
       return;
     }
-    if (distance > 125) {
+    if (distance > 220) {
       cpuInput.tap('dash');
       cpuInput.down(toward);
       match.cpuHold = [toward];
@@ -116,7 +116,7 @@ export function updateCpu(match, difficulty, cpuInput) {
     && player.moveFrame >= react
     && player.moveFrame <= player.move.startup + player.move.active + 4
     && distance < (player.move.reach || 240) + 115;
-  const guess = !player.move && distance < 190 && player.grounded()
+  const guess = !player.move && distance < 236 && player.grounded()
     && Math.random() < (config.anticipate ?? 0.1);
 
   const projectileThreat = match.projectiles.some(p =>
@@ -158,13 +158,13 @@ export function updateCpu(match, difficulty, cpuInput) {
   }
 
   // 7. Anti-Air Launcher against jumping player
-  if (!player.grounded() && player.y < GROUND - 75 && distance < 155 && Math.random() < config.punish) {
+  if (!player.grounded() && player.y < GROUND - 75 && distance < 215 && Math.random() < config.punish) {
     cpuInput.tap('launcher');
     return;
   }
 
   // 8. Close-range Throw mix-up against blocking player
-  if (distance <= 98 && player.grounded() && player.awayHeld(cpu) && Math.random() < config.attack * 0.55) {
+  if (distance <= THROW_RANGE && player.grounded() && player.awayHeld(cpu) && Math.random() < config.attack * 0.55) {
     cpuInput.tap('throw');
     return;
   }
@@ -174,10 +174,10 @@ export function updateCpu(match, difficulty, cpuInput) {
   let intentName = 'medium';
   let downIntent = false;
 
-  if (cpu.meter >= hyperMeter && roll < 0.14 * config.attack && distance < (id === 'axl' ? 420 : 640)) {
+  if (cpu.meter >= hyperMeter && roll < 0.14 * config.attack && distance < (id === 'riot' ? 420 : 640)) {
     cpuInput.tap('hyper');
     return;
-  } else if (cpu.meter >= EX_COST && roll < config.attack * (id === 'lennon' ? 0.44 : 0.32)) {
+  } else if (cpu.meter >= EX_COST && roll < config.attack * (id === 'dub' ? 0.44 : 0.32)) {
     intentName = 'special';
   } else if (distance > 210 && distance < 440 && cpu.grounded() && Math.random() < config.dash) {
     cpuInput.tap('dash');
@@ -213,7 +213,7 @@ export function updateCpu(match, difficulty, cpuInput) {
   if (Math.random() < config.attack) {
     if (downIntent) cpuInput.down('down');
     cpuInput.tap(intentName);
-  } else if (distance < 120) {
+  } else if (distance < 202) {
     cpuInput.down(away);
     match.cpuHold = [away];
   } else {

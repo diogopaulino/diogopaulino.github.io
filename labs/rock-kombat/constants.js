@@ -24,7 +24,7 @@ export const EX_COST = 100;       // 1 Bar
 export const HYPER_COST = 200;    // 2 Bars
 export const PUSHBLOCK_COST = 40; // Advancing Guard
 export const MAX_METER = 300;     // 3 Hyper Bars
-export const THROW_RANGE = 104;
+export const THROW_RANGE = 184;
 export const GRAVITY = 0.76;
 export const JUGGLE_GRAVITY = 0.58;
 export const BACK_WALK = 0.72;
@@ -41,8 +41,8 @@ export const METER_GAIN = Object.freeze({
 });
 
 export const SPRITE_SIZE = 415;
-export const BODY_WIDTH = 44;
-export const PUSH_DISTANCE = 94;
+export const BODY_WIDTH = 66;
+export const PUSH_DISTANCE = 168;
 
 // Callouts inspired by Marvel vs. Capcom & Mortal Kombat
 export const COMBO_TIERS = [
@@ -54,19 +54,19 @@ export const COMBO_TIERS = [
 
 export const FIGHTERS = [
   {
-    id: 'kurt',
-    name: 'Kurt Cobain',
-    short: 'KURT',
-    title: 'SEATTLE GRUNGE LEGEND',
+    id: 'volt',
+    name: 'Volt',
+    short: 'VOLT',
+    title: 'SONIC STRIKER',
     era: 'SEATTLE · GRUNGE',
     archetype: 'EQUILIBRADO · ONDA SÔNICA',
     style: 'Equilíbrio entre pressão de perto e controle de longe com ondas sonoras.',
     special: 'Feedback Wave',
     exSpecial: 'Feedback Wave (2 Hits · Wall Bounce)',
-    hyper: 'Nirvana Overdrive',
+    hyper: 'Thunder Drive',
     finisher: 'SMASHED AMP',
-    sheet: 'assets/fighter-kurt-sheet-v2.webp',
-    color: '#e5b95c',
+    sheet: 'assets/fighter-volt.webp',
+    color: '#ffc72f',
     secondary: '#52b7ff',
     glow: '#ffcf6e',
     speed: 6.4,
@@ -78,26 +78,26 @@ export const FIGHTERS = [
     standingHeight: 334,
     quote: 'Sem bis. O amplificador explodiu no último acorde.',
     moveset: [
-      { cmd: 'J → K → I', name: 'Combo Grunge', desc: 'Sequência rápida que encaixa no Especial' },
+      { cmd: 'J → K → I', name: 'Combo elétrico', desc: 'Sequência rápida que encaixa no Especial' },
       { cmd: 'H ou ↓ + I', name: 'Lançar pro Alto', desc: 'Joga o rival no ar — aperte W para Combo Aéreo!' },
       { cmd: 'Espaço · 1 barra', name: 'Feedback Wave', desc: 'Onda sônica de dois impactos' },
-      { cmd: 'P · 2 barras', name: 'Nirvana Overdrive', desc: 'Feixe de distorção de até seis impactos' }
+      { cmd: 'P · 2 barras', name: 'Thunder Drive', desc: 'Feixe de distorção de até seis impactos' }
     ]
   },
   {
-    id: 'axl',
-    name: 'Axl Rose',
-    short: 'AXL',
-    title: 'JUNGLE HURRICANE',
+    id: 'riot',
+    name: 'Riot',
+    short: 'RIOT',
+    title: 'RED RIOT',
     era: 'LOS ANGELES · HARD ROCK',
-    archetype: 'VELOZ · AGRESSIVO',
+    archetype: 'VELOZ · AGRESSIVA',
     style: 'Ataques rápidos e investidas para encurtar a distância e pressionar no canto.',
-    special: 'Paradise Rush',
-    exSpecial: 'Paradise Rush (Investida + Wall Bounce)',
-    hyper: 'Jungle Hurricane',
+    special: 'Blitz Rush',
+    exSpecial: 'Blitz Rush (Investida + Wall Bounce)',
+    hyper: 'Red Riot',
     finisher: 'PYRO ENCORE',
-    sheet: 'assets/fighter-axl-sheet-v2.webp',
-    color: '#ff4733',
+    sheet: 'assets/fighter-riot.webp',
+    color: '#ff503f',
     secondary: '#ffb338',
     glow: '#ff5e4d',
     speed: 7.35,
@@ -107,28 +107,28 @@ export const FIGHTERS = [
     mobility: 96,
     defense: 70,
     standingHeight: 347,
-    quote: 'Bem-vindo à selva. O palco inteiro é meu.',
+    quote: 'Aumenta o volume. O palco é meu.',
     moveset: [
-      { cmd: 'J → K → I', name: 'Appetite Rush', desc: 'Combo explosivo que empurra para o canto' },
-      { cmd: 'H ou ↓ + I', name: 'Mic Stand Upper', desc: 'Anti-aéreo invulnerável que inicia Combo Aéreo' },
-      { cmd: 'Espaço · 1 barra', name: 'Paradise Rush', desc: 'Investida veloz que joga o rival na parede' },
-      { cmd: 'P · 2 barras', name: 'Jungle Hurricane', desc: 'Investida de até seis impactos' }
+      { cmd: 'J → K → I', name: 'Blitz Combo', desc: 'Combo explosivo que empurra para o canto' },
+      { cmd: 'H ou ↓ + I', name: 'Gancho punk', desc: 'Anti-aéreo invulnerável que inicia Combo Aéreo' },
+      { cmd: 'Espaço · 1 barra', name: 'Blitz Rush', desc: 'Investida veloz que joga o rival na parede' },
+      { cmd: 'P · 2 barras', name: 'Red Riot', desc: 'Investida de até seis impactos' }
     ]
   },
   {
-    id: 'lennon',
-    name: 'John Lennon',
-    short: 'LENNON',
-    title: 'ABBEY ROAD ARCHITECT',
+    id: 'dub',
+    name: 'Dub',
+    short: 'DUB',
+    title: 'BASS ARCHITECT',
     era: 'LONDON · CLASSIC ROCK',
     archetype: 'CONTROLE · CONTRA-ATAQUE',
     style: 'Chutes de maior alcance e orbes para controlar o espaço e punir avanços.',
-    special: 'Peace Pulse',
-    exSpecial: 'Peace Pulse (Esfera Dupla Harmônica)',
-    hyper: 'Imagine Supernova',
-    finisher: 'ABBEY ROAD REVERB',
-    sheet: 'assets/fighter-lennon-sheet-v2.webp',
-    color: '#4de6b8',
+    special: 'Sub Pulse',
+    exSpecial: 'Sub Pulse (Esfera Dupla Harmônica)',
+    hyper: 'Bass Quake',
+    finisher: 'TOTAL REVERB',
+    sheet: 'assets/fighter-dub.webp',
+    color: '#28efdc',
     secondary: '#c58aff',
     glow: '#6dffdb',
     speed: 5.95,
@@ -138,12 +138,12 @@ export const FIGHTERS = [
     mobility: 74,
     defense: 94,
     standingHeight: 323,
-    quote: 'Imagine um contra-ataque sem escapatória.',
+    quote: 'Sentiu o grave? Foi só a passagem de som.',
     moveset: [
-      { cmd: 'J → K → I', name: 'Revolver String', desc: 'Golpes de longo alcance seguros na defesa' },
-      { cmd: 'H ou ↓ + I', name: 'Revolution Lift', desc: 'Gancho luminoso que lança para Combo Aéreo' },
-      { cmd: 'Espaço · 1 barra', name: 'Peace Pulse', desc: 'Dispara esferas duplas que controlam a arena' },
-      { cmd: 'P · 2 barras', name: 'Imagine Supernova', desc: 'Dispara cinco orbes em alturas diferentes' }
+      { cmd: 'J → K → I', name: 'Linha de baixo', desc: 'Golpes de longo alcance seguros na defesa' },
+      { cmd: 'H ou ↓ + I', name: 'Bass Lift', desc: 'Gancho luminoso que lança para Combo Aéreo' },
+      { cmd: 'Espaço · 1 barra', name: 'Sub Pulse', desc: 'Dispara esferas duplas que controlam a arena' },
+      { cmd: 'P · 2 barras', name: 'Bass Quake', desc: 'Dispara cinco orbes em alturas diferentes' }
     ]
   }
 ];
@@ -182,7 +182,7 @@ export const MOVES = {
   light: {
     startup: 4, active: 3, recovery: 8,
     damage: 4, hitstun: 15, blockstun: 10,
-    reach: 98, top: 250, bottom: 110,
+    reach: 144, top: 250, bottom: 110,
     push: 12, hitstop: 5, meter: 12,
     sprite: 5, level: 'mid', advance: 1.8,
     cancel: ['medium', 'heavy', 'sweep', 'launcher', 'special', 'hyper']
@@ -190,7 +190,7 @@ export const MOVES = {
   medium: {
     startup: 6, active: 4, recovery: 12,
     damage: 7, hitstun: 19, blockstun: 13,
-    reach: 138, top: 268, bottom: 80,
+    reach: 178, top: 268, bottom: 80,
     push: 18, hitstop: 7, meter: 18,
     sprite: 6, level: 'mid', advance: 3.4,
     cancel: ['heavy', 'sweep', 'launcher', 'special', 'hyper']
@@ -198,7 +198,7 @@ export const MOVES = {
   heavy: {
     startup: 9, active: 5, recovery: 17,
     damage: 11, hitstun: 23, blockstun: 16,
-    reach: 158, top: 278, bottom: 72,
+    reach: 194, top: 278, bottom: 72,
     push: 30, hitstop: 10, meter: 24,
     sprite: 6, level: 'mid', advance: 4.5,
     wallBounce: true,
@@ -207,7 +207,7 @@ export const MOVES = {
   crouchlight: {
     startup: 4, active: 3, recovery: 8,
     damage: 4, hitstun: 14, blockstun: 9,
-    reach: 96, top: 145, bottom: 15,
+    reach: 136, top: 145, bottom: 15,
     push: 11, hitstop: 5, meter: 11,
     sprite: 5, level: 'low', advance: 1.2,
     cancel: ['medium', 'sweep', 'launcher', 'special', 'hyper']
@@ -215,7 +215,7 @@ export const MOVES = {
   sweep: {
     startup: 9, active: 4, recovery: 21,
     damage: 9, hitstun: 16, blockstun: 14,
-    reach: 162, top: 92, bottom: 4,
+    reach: 198, top: 92, bottom: 4,
     push: 26, hitstop: 9, meter: 20,
     sprite: 7, level: 'low', knockdown: 42, otg: true,
     cancel: ['special', 'hyper']
@@ -223,7 +223,7 @@ export const MOVES = {
   launcher: {
     startup: 6, active: 6, recovery: 22,
     damage: 11, hitstun: 36, blockstun: 15,
-    reach: 116, top: 345, bottom: 26,
+    reach: 166, top: 345, bottom: 26,
     push: 10, hitstop: 12, meter: 26,
     sprite: 8, level: 'mid',
     launch: 16.2, advance: 3.5, invuln: 6,
@@ -233,7 +233,7 @@ export const MOVES = {
   airlight: {
     startup: 4, active: 6, recovery: 7,
     damage: 5, hitstun: 18, blockstun: 11,
-    reach: 106, top: 220, bottom: 45,
+    reach: 146, top: 220, bottom: 45,
     push: 10, hitstop: 5, meter: 13,
     sprite: 5, level: 'overhead', airJuggle: 6.8,
     cancel: ['airmedium', 'airheavy', 'special', 'hyper']
@@ -241,7 +241,7 @@ export const MOVES = {
   airmedium: {
     startup: 5, active: 7, recovery: 9,
     damage: 7, hitstun: 20, blockstun: 12,
-    reach: 126, top: 225, bottom: 30,
+    reach: 168, top: 225, bottom: 30,
     push: 12, hitstop: 7, meter: 17,
     sprite: 6, level: 'overhead', airJuggle: 7.4,
     cancel: ['airheavy', 'special', 'hyper']
@@ -249,7 +249,7 @@ export const MOVES = {
   airheavy: {
     startup: 7, active: 8, recovery: 12,
     damage: 11, hitstun: 26, blockstun: 14,
-    reach: 142, top: 235, bottom: 20,
+    reach: 184, top: 235, bottom: 20,
     push: 26, hitstop: 11, meter: 24,
     sprite: 6, level: 'overhead',
     airSlam: 15, knockdown: 48,
@@ -258,7 +258,7 @@ export const MOVES = {
   throw: {
     startup: 3, active: 4, recovery: 20,
     damage: 14, hitstun: 0, blockstun: 0,
-    reach: 84, top: 260, bottom: 35,
+    reach: THROW_RANGE - BODY_WIDTH + 1, top: 260, bottom: 35,
     push: 0, hitstop: 14, meter: 24,
     sprite: 5, level: 'throw',
     knockdown: 48, unblockable: true, wallBounce: true
@@ -267,16 +267,16 @@ export const MOVES = {
 
 // Character adjustments preserve the command list with distinct reach and risk.
 export const NORMAL_VARIANTS = {
-  axl: {
-    light: { startup: 3, reach: 86, advance: 2.5 },
-    medium: { startup: 5, reach: 126, advance: 4.1 },
-    heavy: { startup: 8, reach: 147, advance: 5.1 }
+  riot: {
+    light: { startup: 3, reach: 132, advance: 2.5 },
+    medium: { startup: 5, reach: 168, advance: 4.1 },
+    heavy: { startup: 8, reach: 185, advance: 5.1 }
   },
-  lennon: {
-    light: { reach: 108 },
-    medium: { startup: 7, reach: 151, advance: 2.4 },
-    heavy: { startup: 10, reach: 175, advance: 3.7 },
-    sweep: { reach: 172, startup: 10 }
+  dub: {
+    light: { reach: 156 },
+    medium: { startup: 7, reach: 192, advance: 2.4 },
+    heavy: { startup: 10, reach: 210, advance: 3.7 },
+    sweep: { reach: 212, startup: 10 }
   }
 };
 
@@ -298,5 +298,6 @@ export const DEFAULT_DIFFICULTY = 'easy';
 export const FRAME = {
   idleA: 0, idleB: 1, forward: 2, back: 3,
   crouch: 4, punch: 5, kick: 6, sweep: 7,
-  uppercut: 8, block: 9, hit: 10, victory: 11
+  uppercut: 8, block: 9, hit: 10, victory: 11,
+  step: 12, jump: 13, flyingKick: 14, down: 15
 };

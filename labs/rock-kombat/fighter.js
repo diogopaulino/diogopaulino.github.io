@@ -13,10 +13,10 @@ import {
   PARRY_WINDOW, PARRY_COOLDOWN,
   MOVES, NORMAL_VARIANTS, METER_GAIN, FRAME, BODY_WIDTH, THROW_RANGE,
   GRAVITY, JUGGLE_GRAVITY, BACK_WALK, LAND_LAG, INPUT_BUFFER
-} from './constants.js?v=23';
+} from './constants.js?v=24';
 import { approach, clamp } from './utils.js';
-import audio from './audio.js';
-import { spawnProjectile, triggerPushblock } from './combat.js';
+import audio from './audio.js?v=24';
+import { spawnProjectile, triggerPushblock } from './combat.js?v=24';
 
 export function moveFor(fighter, name) {
   if (name !== 'special' && name !== 'hyper') {
@@ -27,11 +27,11 @@ export function moveFor(fighter, name) {
   const id = fighter.data.id;
 
   if (isHyper) {
-    if (id === 'axl') {
-      // Axl's Hyper: Jungle Hurricane (multi-hit full-screen blazing rush)
+    if (id === 'riot') {
+      // Riot's Hyper: Red Riot (multi-hit full-screen blazing rush)
       return {
         name: 'hyper',
-        title: 'JUNGLE HURRICANE',
+        title: 'RED RIOT',
         startup: 8,
         active: 32,
         recovery: 20,
@@ -55,11 +55,11 @@ export function moveFor(fighter, name) {
       };
     }
 
-    if (id === 'kurt') {
-      // Kurt's Hyper: Nirvana Overdrive (colossal sonic beam across the entire stage)
+    if (id === 'volt') {
+      // Volt's Hyper: Thunder Drive (colossal sonic beam across the entire stage)
       return {
         name: 'hyper',
-        title: 'NIRVANA OVERDRIVE',
+        title: 'THUNDER DRIVE',
         startup: 9,
         active: 34,
         recovery: 24,
@@ -82,10 +82,10 @@ export function moveFor(fighter, name) {
       };
     }
 
-    // Lennon's Hyper: Imagine Supernova (psychedelic barrage of harmonic orbs)
+    // Dub's Hyper: Bass Quake (psychedelic barrage of harmonic orbs)
     return {
       name: 'hyper',
-      title: 'IMAGINE SUPERNOVA',
+      title: 'BASS QUAKE',
       startup: 9,
       active: 30,
       recovery: 22,
@@ -110,10 +110,10 @@ export function moveFor(fighter, name) {
   }
 
   // 1-Bar EX Special Move
-  if (id === 'axl') {
+  if (id === 'riot') {
     return {
       name: 'special',
-      title: 'PARADISE RUSH',
+      title: 'BLITZ RUSH',
       startup: 7,
       active: 11,
       recovery: 18,
@@ -135,10 +135,10 @@ export function moveFor(fighter, name) {
     };
   }
 
-  const zoner = id === 'lennon';
+  const zoner = id === 'dub';
   return {
     name: 'special',
-    title: zoner ? 'PEACE PULSE' : 'FEEDBACK WAVE',
+    title: zoner ? 'SUB PULSE' : 'FEEDBACK WAVE',
     startup: zoner ? 10 : 9,
     active: 2,
     recovery: zoner ? 20 : 18,
@@ -196,6 +196,7 @@ export class Fighter {
     this.walkCycle = 0;
     this.wallBounceReady = false;
     this.facing = this.isCpu ? -1 : 1;
+    this.encore = true;
     this.health = 100;
     this.whiteHealth = 100;
     this.meter = carriedMeter;
@@ -338,6 +339,7 @@ export class Fighter {
       this.match.shake = 12;
       this.match.superFlash = 26;
       this.match.hyperColor = this.data.color;
+      this.match.events.push({ type: 'solo', fighter: this });
       this.match.events.push({
         type: 'announce',
         text: next.title || 'HYPER COMBO!',
@@ -357,6 +359,19 @@ export class Fighter {
       input.consume('jump');
       this.move = null;
       this.startJump(true);
+      return true;
+    }
+
+    // Bis: depois do segundo acerto, interrompe a recuperação com um
+    // avanço. Só vale no chão, uma vez por round, sem cancelar a guarda.
+    if (this.encore && grounded && move && this.moveConnected && this.combo >= 2
+      && !move.superMove && !move.exMove && this.opponent()?.state === 'hitstun'
+      && !down && !this.awayHeld(this.opponent()) && input.fresh('dash', INPUT_BUFFER)) {
+      this.encore = false;
+      this.move = null;
+      this.tryDash(this.opponent());
+      this.match.events.push({ type: 'callout', fighter: this, text: 'BIS!' });
+      audio.sfx('encore');
       return true;
     }
 
@@ -676,7 +691,7 @@ export class Fighter {
         this.x += this.facing * this.move.rush;
       }
 
-      // Multi-hit resets (for Axl's Hyper or multi-hit specials)
+      // Multi-hit resets (for Riot's Hyper or multi-hit specials)
       if (this.move.multiHit && this.moveHitsLeft > 0 && this.moveHit
         && (this.moveFrame - this.move.startup) % this.move.hitInterval === 0) {
         this.moveHit = false;
@@ -803,7 +818,9 @@ export class Fighter {
   spriteFrame() {
     if (this.state === 'victory') return FRAME.victory;
     if (this.state === 'dizzy') return Math.floor(this.stateFrame / 10) % 2 ? FRAME.hit : FRAME.idleB;
-    if (this.state === 'hitstun' || this.state === 'knockdown' || this.state === 'getup') return FRAME.hit;
+    if (this.state === 'hitstun') return FRAME.hit;
+    if (this.state === 'knockdown') return this.grounded() && this.stateFrame >= 5 ? FRAME.down : FRAME.hit;
+    if (this.state === 'getup') return this.stateFrame < 4 ? FRAME.down : FRAME.crouch;
     if (this.state === 'blockstun') return FRAME.block;
     if (this.neutral() && this.match) {
       const opponent = this.opponent();
@@ -812,18 +829,28 @@ export class Fighter {
     }
     if (this.move) {
       const { startup, active, sprite, recovery, level } = this.move;
-      if (this.moveFrame < startup) return level === 'low' ? FRAME.crouch : FRAME.idleB;
-      if (this.moveFrame < startup + active + Math.min(5, recovery)) return sprite;
-      return level === 'low' ? FRAME.crouch : this.grounded() ? FRAME.idleA : FRAME.forward;
+      if (this.moveFrame < startup) {
+        if (!this.grounded()) return FRAME.jump;
+        if (level === 'low' || this.move.launch) return FRAME.crouch;
+        if (this.move.name === 'heavy' || this.move.superMove) return FRAME.back;
+        return FRAME.idleB;
+      }
+      if (this.moveFrame < startup + active + Math.min(5, recovery)) {
+        if (this.move.rush || (sprite === FRAME.kick && !this.grounded())) return FRAME.flyingKick;
+        return sprite;
+      }
+      return level === 'low' ? FRAME.crouch : this.grounded() ? FRAME.idleA : FRAME.jump;
     }
     if (this.state === 'crouch') return FRAME.crouch;
     if (this.state === 'dash') return FRAME.forward;
     if (this.state === 'backdash') return FRAME.back;
     if (this.state === 'walk') {
-      if (Math.sin(this.walkCycle) < -0.24) return FRAME.idleB;
+      const stride = Math.sin(this.walkCycle);
+      if (stride < -0.4) return FRAME.step;
+      if (stride < 0.42) return FRAME.idleB;
       return this.facing * this.walkVx < 0 ? FRAME.back : FRAME.forward;
     }
-    if (this.state === 'jump') return this.vy < 0 ? FRAME.forward : FRAME.kick;
+    if (this.state === 'jump') return this.vy > 9 ? FRAME.step : FRAME.jump;
     return Math.floor(this.stateFrame / 25) % 2 ? FRAME.idleB : FRAME.idleA;
   }
 }

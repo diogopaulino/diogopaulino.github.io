@@ -139,6 +139,7 @@ async function checkControls(path, evaluate, reload) {
     }
     if (lab === 'rock-kombat') {
         assert.ok(await evaluate("import('/tests/fight-controls.mjs').then(m => m.checkCombat())"));
+        assert.ok(await evaluate("import('/tests/fight-controls.mjs').then(m => m.checkModes())"));
         await evaluate(`document.querySelector('#enter-button').click();
             document.querySelectorAll('.roster-portrait')[0].click();
             document.querySelector('[data-pick="cpu"]').click();
@@ -151,7 +152,7 @@ async function checkControls(path, evaluate, reload) {
         const fight = await evaluate("import('/tests/fight-controls.mjs').then(m => m.fightRounds())");
         assert.deepEqual(fight, { hits: true, phase: 'complete', wins: 2 });
         await waitFor("document.querySelector('#results-screen').classList.contains('is-active')");
-        assert.match(await evaluate("document.querySelector('#result-score').textContent"), /KURT [0-2] × [0-2] AXL/);
+        assert.match(await evaluate("document.querySelector('#result-score').textContent"), /VOLT [0-2] × [0-2] RIOT/);
         await evaluate("document.querySelector('#rematch-button').click()");
         await waitFor("window.__lab.match.round === 1 && document.querySelector('#arena-screen').classList.contains('is-active')");
     }

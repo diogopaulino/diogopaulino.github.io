@@ -4,7 +4,7 @@
 // (Down -> Up), and zero-allocation gesture detection.
 // ==========================================================================
 
-import { INPUT_BUFFER, DASH_WINDOW } from './constants.js?v=23';
+import { INPUT_BUFFER, DASH_WINDOW } from './constants.js?v=24';
 
 export class InputBuffer {
   constructor() {
@@ -152,6 +152,18 @@ export function bindKeyboard(playerInput, hooks = {}) {
     ShiftLeft: 'dash', ShiftRight: 'dash'
   };
 
+  // Separate layouts avoid a shared button firing on both sides.
+  const j1 = {
+    KeyA: 'left', KeyD: 'right', KeyS: 'down', KeyW: 'jump',
+    KeyF: 'light', KeyG: 'medium', KeyH: 'heavy', KeyR: 'launcher',
+    KeyT: 'throw', ShiftLeft: 'dash', Space: 'special', KeyV: 'hyper'
+  };
+  const j2 = {
+    ArrowLeft: 'left', ArrowRight: 'right', ArrowDown: 'down', ArrowUp: 'jump',
+    KeyJ: 'light', KeyK: 'medium', KeyL: 'heavy', KeyI: 'launcher',
+    KeyO: 'throw', ShiftRight: 'dash', Enter: 'special', KeyP: 'hyper'
+  };
+
   addEventListener('keydown', event => {
     if (event.code === 'Escape') {
       if (hooks.shouldIgnore?.()) return;
@@ -167,17 +179,21 @@ export function bindKeyboard(playerInput, hooks = {}) {
       return;
     }
 
-    const action = keyMap[event.code];
+    const second = hooks.localInput?.();
+    const action = second ? j1[event.code] || j2[event.code] : keyMap[event.code];
     if (!action || !hooks.isArena?.()) return;
     if (event.target instanceof Element && event.target.closest('button, a')
       && (event.code === 'Space' || event.code === 'Enter')) return;
     event.preventDefault();
-    if (!event.repeat) playerInput.down(action, event.code);
+    const target = second && j2[event.code] ? second : playerInput;
+    if (!event.repeat) target.down(action, event.code);
   });
 
   addEventListener('keyup', event => {
-    const action = keyMap[event.code];
+    const second = hooks.localInput?.();
+    const action = second ? j1[event.code] : keyMap[event.code];
     if (action) playerInput.up(action, event.code);
+    if (second && j2[event.code]) second.up(j2[event.code], event.code);
   });
 }
 
