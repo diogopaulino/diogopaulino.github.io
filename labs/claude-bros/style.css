@@ -536,3 +536,10 @@ body {
     box-shadow: inset 0 1px #ffffff2e, 0 12px 38px #001b2880;
 }
 .hud-chip { background: #0c2034db; box-shadow: 0 2px 5px #06142238; }
+
+@media (min-width: 820px) and (min-height: 521px) {
+    .overlay { justify-content: flex-start; padding-inline: 5%; background: linear-gradient(90deg,#07182480,transparent 75%); }
+    .overlay-card { align-items: flex-start; text-align: start; max-width: 24rem; border-radius: .75rem; }
+    .overlay-card .primary-btn { width: 100%; }
+    .overlay-emoji { display: none; }
+}

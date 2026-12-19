@@ -243,7 +243,7 @@ function startGame() {
 function togglePause() {
     if (game.state === 'playing') {
         game.state = 'paused';
-        showOverlay('Pausa', 'A fase espera por você.', 'Continuar', '⏸', true);
+        showOverlay('Pausa', `${game.score} pontos · ${game.coinsTaken} faíscas · ${hud.time.textContent}`, 'Continuar', '⏸', true);
         announce('Jogo pausado.');
     } else if (game.state === 'paused') {
         hideOverlay();
@@ -285,6 +285,8 @@ function jumpHeld() {
 window.addEventListener('keydown', (event) => {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.target instanceof HTMLSelectElement) return;
+    if (['Space', 'Enter'].includes(event.code) && event.target.closest?.('a,button') &&
+        event.target !== overlayButton && event.target.matches(':focus-visible')) return;
 
     if (KEY_MAP[event.code]) {
         event.preventDefault();

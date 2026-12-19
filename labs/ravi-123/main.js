@@ -7,7 +7,7 @@
 import { initScreen, fit, toBuffer } from './screen.js';
 import { Audio } from './audio.js';
 import { hitTest } from './scenes.js';
-import { initGame, update, draw, handleNumber, currentSpots, debugApi, setHover } from './game.js';
+import { initGame, update, draw, handleNumber, currentSpots, debugApi, setHover, chooseSpot } from './game.js';
 import { buildSprites } from './sprites.js';
 
 const STEP = 1 / 60;
@@ -56,6 +56,16 @@ function onKeyDown(event) {
   if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
 
   if (event.target.closest?.('button, a') && (event.key === ' ' || event.key === 'Enter')) return;
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    const n = chooseSpot(event.key === 'ArrowLeft' ? -1 : 1);
+    if (n !== null) {
+      event.preventDefault();
+      const screen = document.getElementById('screen');
+      screen.setAttribute('aria-label', `Número ${n}. Enter para confirmar.`);
+      screen.focus({ preventScroll: true });
+    }
+    return;
+  }
   if (/^[0-9]$/.test(event.key)) {
     event.preventDefault();
     handleNumber(Number(event.key));
@@ -63,7 +73,7 @@ function onKeyDown(event) {
   }
   if (event.key === ' ' || event.key === 'Enter') {
     event.preventDefault();
-    handleNumber(-1);
+    handleNumber(event.target.id === 'screen' ? chooseSpot() ?? -1 : -1);
     return;
   }
   if (event.key === 'r' || event.key === 'R') {
@@ -138,6 +148,8 @@ async function boot() {
     if (typeof window !== 'undefined') window.__ravi = debugApi();
 
     window.addEventListener('keydown', onKeyDown);
+    const help = canvas.getAttribute('aria-label');
+    canvas.addEventListener('blur', () => { setHover(null); canvas.setAttribute('aria-label', help); });
     canvas.addEventListener('pointerdown', onPointerDown);
     canvas.addEventListener('pointermove', onPointerMove);
     canvas.addEventListener('pointerleave', () => setHover(null));

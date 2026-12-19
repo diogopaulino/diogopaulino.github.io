@@ -45,6 +45,20 @@ export async function checkTools(lab, evaluate, waitFor) {
         await evaluate("document.querySelector('#tryBatch').click()");
         await waitFor(ready);
     }
+    if (lab === 'ravi-123') {
+        await waitFor("window.__ravi");
+        await evaluate("document.body.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowLeft', bubbles:true}))");
+        assert.match(await evaluate("document.activeElement.ariaLabel"), /Número 9/);
+    }
+    if (lab === 'cyberos') {
+        assert.equal(await evaluate(`(() => {
+            const prompt = document.querySelector('#termInput');
+            prompt.value = 'abc def ghi';
+            prompt.setSelectionRange(4, 4);
+            prompt.dispatchEvent(new KeyboardEvent('keydown', {key:'u',ctrlKey:true}));
+            return prompt.value;
+        })()`), 'def ghi');
+    }
     if (lab === 'paint') {
         await waitFor("document.querySelector('.layer-row')");
         assert.deepEqual(await evaluate(`(() => {

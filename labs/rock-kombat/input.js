@@ -165,6 +165,7 @@ export function bindKeyboard(playerInput, hooks = {}) {
   };
 
   addEventListener('keydown', event => {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
     if (event.code === 'Escape') {
       if (hooks.shouldIgnore?.()) return;
       event.preventDefault();

@@ -1060,3 +1060,10 @@ body[data-debug] .fps { display: inline; }
     }
     .toast { top: 50%; }
 }
+
+.quick-help summary { line-height: 44px; cursor: pointer; color: #efcf92; }
+.quick-help:not([open]) { margin-bottom: .75rem; }
+.menu-card #btnContinue:disabled { display: none; }
+.menu-actions { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.menu-actions #btnNewGame, .menu-actions #btnContinue { grid-column: 1 / -1; }
+.menu-actions button { min-height: 44px; }

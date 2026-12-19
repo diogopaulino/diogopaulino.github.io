@@ -1834,8 +1834,9 @@
     }
   }
 
-  function render(timestamp) {
-    frame += 1;
+  function render(timestamp, advance) {
+    // Atualizar o LCD após uma tecla não deve acelerar a caminhada nem o piscar.
+    if (advance) frame += 1;
     updateGuide();
     finishRpsReveal();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -1906,7 +1907,7 @@
     }
 
     const maxWalkRight = state.dirty ? 29 : 34;
-    if (frame % 3 === 0) {
+    if (advance && frame % 3 === 0) {
       walkX += walkDirection;
       const spriteWidth = matrixSize(getDinoFrames()[frame % 2]).width;
       if (walkX + spriteWidth >= maxWalkRight) walkDirection = -1;
@@ -1924,19 +1925,22 @@
   };
   syncPet();
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) syncPet();
+    if (!document.hidden) { syncPet(); refreshDisplay(); }
     else saveState();
   });
   window.addEventListener('pagehide', saveState);
   function refreshDisplay() {
-    render(performance.now());
+    render(performance.now(), false);
   }
-  refreshDisplay();
+  function tickDisplay() {
+    render(performance.now(), true);
+  }
+  tickDisplay();
   if (window.LabRuntime) {
-    LabRuntime.createInterval(refreshDisplay, 430).start();
+    LabRuntime.createInterval(tickDisplay, 430).start();
     LabRuntime.createInterval(syncPet, 30 * 1000).start();
   } else {
-    setInterval(() => { if (!document.hidden) refreshDisplay(); }, 430);
+    setInterval(() => { if (!document.hidden) tickDisplay(); }, 430);
     setInterval(() => {
       if (document.hidden) return;
       syncPet();
