@@ -1191,3 +1191,18 @@ body.game-mode .toast-msg {
 .game-help[open] > summary { margin-bottom: .5rem; }
 .game-help .how-steps { margin-bottom: 1rem; }
 .game-cover { box-shadow: 0 3px 0 var(--border-strong), 0 10px 20px var(--shadow-md); }
+
+#library-retry {
+    margin-top: .25rem;
+    min-height: 44px;
+    color: inherit;
+    font: inherit;
+    font-weight: 650;
+    text-decoration: underline;
+    text-underline-offset: .2em;
+    background: none;
+    border: 0;
+    cursor: pointer;
+}
+.game-card[hidden], .empty-games[hidden] { display: none; }
+.empty-games { grid-column: 1 / -1; text-align: center; padding: 2rem; }

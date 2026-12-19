@@ -607,6 +607,22 @@ function fixedUpdate() {
   if ((frameNumber & 1) === 0) updateHud(match);
 }
 
+import { createPad } from '../shared/gamepad.js';
+
+// Cada controle tem uma origem própria no buffer. Soltar o analógico
+// não cancela uma direção mantida pelo teclado ou pela tela de toque.
+const padMapping = { left: 14, right: 15, down: 13, jump: 12, light: 0, medium: 2,
+  heavy: 3, special: 1, launcher: 4, throw: 5, dash: 6, hyper: 7, pause: 9 };
+function fighterPad(input, index) {
+  return createPad(padMapping, (action, down) => {
+    if (action === 'pause') {
+      if (down && !paused) togglePause(true);
+    } else if (down && !paused) input.down(action, 'pad');
+    else input.up(action, 'pad');
+  }, index);
+}
+const firstPad = fighterPad(playerInput, 0);
+const secondPad = fighterPad(cpuInput, 1);
 let rafId = 0;
 
 function startLoop() {
@@ -646,6 +662,10 @@ function loop(now) {
     rafId = 0;
     return;
   }
+  firstPad.poll();
+  if (mode === 'local') secondPad.poll();
+  else secondPad.reset();
+  if (paused) return;
   const delta = clamp(now - lastTime, 0, 50);
   lastTime = now;
   accumulator += delta;

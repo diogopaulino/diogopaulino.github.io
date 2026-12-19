@@ -240,6 +240,7 @@ let last = performance.now();
 let accumulator = 0;
 
 function frame(now) {
+  input.poll();
   // Passo fixo (STEP = 1/120 s) com acumulador: a física é a mesma em 60 Hz, 120 Hz
   // ou num frame perdido. dt limitado a 0,1 s: uma aba que volta não "teleporta" nada.
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));

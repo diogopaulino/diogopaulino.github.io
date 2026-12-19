@@ -116,13 +116,25 @@ const App = {
             const card = e.target.closest('.game-card');
             if (card && card.dataset.id) this.startGameById(card.dataset.id)
         });
+        const retry = document.getElementById('library-retry');
+        retry.addEventListener('click', () => this.probeLibrary());
+        window.addEventListener('online', () => {
+            if (this.libraryOnline === false) this.probeLibrary();
+        });
+        window.addEventListener('offline', () => this.setLibraryOnline(false));
         let searchTimeout;
         searchInput?.addEventListener('input', e => {
             clearTimeout(searchTimeout);
             searchTimeout = setTimeout(() => {
-                const term = e.target.value.toLowerCase();
-                this.renderGames(this.allGames.filter(g => g.title.toLowerCase().includes(term)));
-            }, 300);
+                // Preserva as capas já decodificadas ao refinar a busca.
+                const terms = e.target.value.toLowerCase().trim().split(/\s+/);
+                let visible = 0;
+                for (const card of grid.querySelectorAll('.game-card')) {
+                    card.hidden = !terms.every(term => card.textContent.toLowerCase().includes(term));
+                    if (!card.hidden) visible++;
+                }
+                grid.querySelector('.empty-games').hidden = visible > 0;
+            }, 80);
         });
 
         // Aba escondida: pausa o emulador e solta teclas presas. Ao voltar, retoma sozinho
@@ -777,19 +789,27 @@ const App = {
     },
 
     // Sonda leve do servidor de ROMs: um HEAD sem CORS falha (TypeError) só se o host não
-    // responder (DNS/rede). Timeout não conta como "fora do ar" para evitar falso alarme.
+    // responder (DNS/rede). Após 8 s a pessoa pode repetir o teste.
     async probeLibrary() {
         const first = this.allGames.find(g => typeof g.file === 'string');
         if (!first || typeof fetch !== 'function') return;
         const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+        const retry = document.getElementById('library-retry');
+        if (retry.disabled) return;
+        retry.disabled = true;
+        retry.textContent = 'Verificando…';
         const timer = setTimeout(() => ctrl?.abort(), 8000);
         try {
             await fetch(first.file, { method: 'HEAD', mode: 'no-cors', cache: 'no-store', signal: ctrl?.signal });
             this.setLibraryOnline(true);
         } catch (err) {
-            if (err?.name !== 'AbortError') this.setLibraryOnline(false);
+            if (err?.name !== 'AbortError' || this.libraryOnline !== true) this.setLibraryOnline(false);
         } finally {
             clearTimeout(timer);
+            retry.disabled = false;
+            retry.textContent = this.libraryOnline === false ? 'Tentar novamente' : 'Verificar conexão';
+            if (this.libraryOnline === false) retry.parentNode.querySelector('p').textContent =
+                'Biblioteca indisponível. Abra um arquivo local ou tente conectar de novo.';
         }
     },
     setLibraryOnline(online) {
@@ -1153,7 +1173,7 @@ const App = {
                     </div>
                 </button>
             `;
-        }).join('');
+        }).join('') + '<p class="empty-games" role="status" hidden>Nenhum jogo encontrado.</p>';
     },
 };
 document.addEventListener('DOMContentLoaded', () => App.init());

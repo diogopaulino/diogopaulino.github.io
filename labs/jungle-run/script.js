@@ -411,6 +411,17 @@ class JungleRun {
             `;
             
             if (!locked) {
+                card.addEventListener('keydown', event => {
+                    const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+                    if (!keys.includes(event.key) || event.altKey || event.metaKey || event.ctrlKey) return;
+                    event.preventDefault();
+                    const levels = [...grid.querySelectorAll('button:enabled')];
+                    const offset = event.key === 'ArrowLeft' ? -1 : 1;
+                    const index = event.key === 'Home' ? 0 : event.key === 'End' ? levels.length - 1
+                        : (levels.indexOf(card) + offset + levels.length) % levels.length;
+                    levels[index].focus();
+                    levels[index].click();
+                });
                 card.addEventListener('click', () => {
                     this.audio.play('select');
                     document.querySelectorAll('.level-card').forEach(c => {
