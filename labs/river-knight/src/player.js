@@ -199,11 +199,16 @@ export class Player {
         }
 
         // --- assentamento sobre as ondas: arfagem, cabeceio e adernamento ---
-        const wy = waterHeight(this.x, this.z, time);
+        const mid = waterHeight(this.x, this.z, time);
         waterSlope(this.x, this.z, time, tmpSlope);
         const fx = Math.sin(this.heading);
         const fz = -Math.cos(this.heading);
-        const slopeFwd = tmpSlope.dx * fx + tmpSlope.dz * fz;
+        // Três amostras ao longo da quilha. A média de Simpson aproxima
+        // o empuxo distribuído, sem fazer o casco inteiro seguir cada marola.
+        const bow = waterHeight(this.x + fx * 4, this.z + fz * 4, time);
+        const stern = waterHeight(this.x - fx * 4, this.z - fz * 4, time);
+        const wy = (bow + 4 * mid + stern) / 6;
+        const slopeFwd = (bow - stern) / 8;
         const slopeRight = tmpSlope.dx * Math.cos(this.heading) + tmpSlope.dz * Math.sin(this.heading);
 
         // Molas amortecidas (ω, ζ): o casco não "cola" na onda, ele responde a ela.

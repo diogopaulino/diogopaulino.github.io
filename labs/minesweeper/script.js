@@ -193,11 +193,10 @@ document.addEventListener('DOMContentLoaded', () => {
         // Largura útil: viewport menos padding do body e moldura da janela Win95.
         const available = Math.min(document.documentElement.clientWidth - 48, 760);
         const fit = Math.floor(available / COLS);
-        // No toque a célula cabe na tela até o mínimo de 30px (Fácil e Iniciante
-        // cabem inteiros num iPhone SE); abaixo disso o campo rola dentro da
-        // janela em vez de virar alvo minúsculo. Com mouse, até 36px.
+        // A grade rola dentro da moldura quando o alvo de 44 px não cabe.
+        // Não reduzimos as células do modo avançado abaixo desse limite.
         const cell = window.matchMedia('(pointer: coarse)').matches
-            ? Math.max(30, Math.min(46, fit)) : Math.max(18, Math.min(36, fit));
+            ? Math.max(44, Math.min(46, fit)) : Math.max(18, Math.min(36, fit));
         document.documentElement.style.setProperty('--cell-size', cell + 'px');
         boardElement.style.gridTemplateColumns = `repeat(${COLS}, var(--cell-size))`;
         boardElement.style.gridTemplateRows = `repeat(${ROWS}, var(--cell-size))`;

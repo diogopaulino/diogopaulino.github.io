@@ -55,7 +55,8 @@ function startLoop() {
 function onKeyDown(event) {
   if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
 
-  if (event.key >= '0' && event.key <= '9') {
+  if (event.target.closest?.('button, a') && (event.key === ' ' || event.key === 'Enter')) return;
+  if (/^[0-9]$/.test(event.key)) {
     event.preventDefault();
     handleNumber(Number(event.key));
     return;
@@ -83,6 +84,7 @@ function onKeyDown(event) {
 }
 
 function onPointerDown(event) {
+  if (!event.isPrimary || event.button !== 0) return;
   const point = toBuffer(event.clientX, event.clientY);
   if (!point) return;
   // Dedo (criança pequena) ganha margem maior que o mouse.

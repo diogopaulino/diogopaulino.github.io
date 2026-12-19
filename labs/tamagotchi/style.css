@@ -457,15 +457,22 @@ header {
   border: 0;
   color: #64110c;
   cursor: pointer;
-  background:
-    radial-gradient(circle at 36% 28%, rgba(255, 255, 255, 0.42), transparent 17%),
-    linear-gradient(145deg, var(--key-light), var(--key) 48%, var(--key-dark));
+  background: transparent;
   filter: drop-shadow(0 4px 0 var(--key-dark)) drop-shadow(0 8px 6px rgba(65, 20, 7, 0.28));
   transition: transform 70ms ease, filter 70ms ease;
 }
 
-.side-key-left { clip-path: polygon(100% 5%, 100% 95%, 10% 50%); }
-.side-key-right { clip-path: polygon(0 5%, 0 95%, 90% 50%); }
+/* O triângulo é a pintura do botão. A área interativa inclui os cantos. */
+.side-key::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 36% 28%, rgba(255, 255, 255, 0.42), transparent 17%),
+    linear-gradient(145deg, var(--key-light), var(--key) 48%, var(--key-dark));
+}
+.side-key-left::before { clip-path: polygon(100% 5%, 100% 95%, 10% 50%); }
+.side-key-right::before { clip-path: polygon(0 5%, 0 95%, 90% 50%); }
 
 .side-key span {
   position: absolute;
@@ -983,3 +990,14 @@ header {
   box-shadow: inset 3px 5px 9px #242f2954;
 }
 .device-guide { box-shadow: inset 0 1px #fff6, 0 6px 16px #4a2c161c; }
+
+@media (pointer: coarse) {
+  .side-key::after, .bottom-key::after {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+}

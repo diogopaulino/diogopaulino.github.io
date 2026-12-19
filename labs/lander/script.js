@@ -1171,6 +1171,18 @@ function setReadout(id, value) {
 
 let lastFuelRatio = -1;
 
+// Margem vertical para atingir a velocidade de toque. Projeta o empuxo
+// escolhido no eixo vertical, desconta a gravidade e reserva 0,45 s
+// para a reação e subida do motor. É uma indicação, sem alterar a física.
+function brakingHeight(mass, safeSpeed) {
+    const v = lander.vy;
+    const g = PHYSICS.gravity;
+    const a = PHYSICS.maxThrust * prefs.throttle * Math.cos(lander.angle) / mass - g;
+    if (a <= 0) return Infinity;
+    const lag = 0.45 * (1 - Math.min(1, lander.throttle / Math.max(0.01, prefs.throttle)));
+    return v * lag + g * lag * lag / 2 + ((v + g * lag) ** 2 - safeSpeed ** 2) / (2 * a);
+}
+
 function updateHUD() {
     const altitude = getCurrentAltitude();
     const angleDegrees = normalizeAngle(lander.angle) * 180 / Math.PI;
@@ -1223,7 +1235,9 @@ function updateHUD() {
         if (lander.fuel <= 0) setFlightStatus('SEM PROPELENTE', 'danger');
         else if (lowFuelWarned) setFlightStatus('PROPELENTE BAIXO', 'danger');
         else if (lander.contact) setFlightStatus('CONTATO', 'safe');
-        else if (altitude < 40) setFlightStatus('APROXIMAÇÃO', 'caution');
+        else if (lander.vy > lim.vy && altitude < brakingHeight(mass, lim.vy)) {
+            setFlightStatus('FREAR AGORA', 'danger');
+        } else if (altitude < 40) setFlightStatus('APROXIMAÇÃO', 'caution');
         else setFlightStatus('DESCIDA');
     }
 }

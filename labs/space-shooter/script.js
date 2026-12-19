@@ -152,22 +152,23 @@ if (labAudio) {
     soundEnabled = !labAudio.isMuted();
 }
 
-function playSound(type) {
+function playSound(type, x = player.x + player.width / 2) {
+    const pan = gameWidth ? (x / gameWidth - 0.5) * 1.5 : 0;
     if (!soundEnabled || !labAudio) return;
     switch (type) {
         case 'shoot':
-            labAudio.tone({ freq: 880, slideTo: 110, duration: 0.08, type: 'square', gain: 0.06 });
+            labAudio.tone({ pan, freq: 880, slideTo: 110, duration: 0.08, type: 'square', gain: 0.06 });
             break;
         case 'explosion':
-            labAudio.tone({ freq: 100, slideTo: 40, duration: 0.24, type: 'sawtooth', gain: 0.14 });
-            labAudio.noise({ duration: 0.16, gain: 0.08, filter: 1400 });
+            labAudio.tone({ pan, freq: 100, slideTo: 40, duration: 0.24, type: 'sawtooth', gain: 0.14 });
+            labAudio.noise({ pan, duration: 0.16, gain: 0.08, filter: 1400 });
             break;
         case 'playerHit':
-            labAudio.tone({ freq: 220, slideTo: 55, duration: 0.42, type: 'sawtooth', gain: 0.22 });
-            labAudio.noise({ duration: 0.35, gain: 0.16, filter: 700 });
+            labAudio.tone({ pan, freq: 220, slideTo: 55, duration: 0.42, type: 'sawtooth', gain: 0.22 });
+            labAudio.noise({ pan, duration: 0.35, gain: 0.16, filter: 700 });
             break;
         case 'shieldHit':
-            labAudio.tone({ freq: 660, slideTo: 220, duration: 0.25, type: 'triangle', gain: 0.16 });
+            labAudio.tone({ pan, freq: 660, slideTo: 220, duration: 0.25, type: 'triangle', gain: 0.16 });
             break;
         case 'power':
             labAudio.sequence([660, 880, 1320], { step: 0.05, duration: 0.09, gain: 0.1, type: 'triangle' });
@@ -700,7 +701,7 @@ function update(dt) {
             dropPowerUp(ufo.x, ufo.y + ufo.h, true);
             score += ufo.value;
             showBanner(`NAVE-MÃE +${ufo.value}`, '#ffd23f');
-            playSound('explosion');
+            playSound('explosion', ufo.x);
             bullets.splice(i, 1);
             ufo = null;
             ufoTimer = 16 + Math.random() * 10;
@@ -718,7 +719,7 @@ function update(dt) {
                 // Hit!
                 createParticles(e.x + e.width / 2, e.y + e.height / 2, e.color);
                 dropPowerUp(e.x + e.width / 2, e.y + e.height / 2);
-                playSound('explosion');
+                playSound('explosion', e.x + e.width / 2);
                 enemies.splice(j, 1);
                 bullets.splice(i, 1);
                 score += e.points;

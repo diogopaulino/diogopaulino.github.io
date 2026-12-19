@@ -109,25 +109,26 @@ const audio = window.LabAudio;
 
 function sfx(name, extra = 0) {
     if (!audio) return;
+    const pan = Math.max(-0.6, Math.min(0.6, ((player.x + 1.5) / COLS - 0.5) * 1.2));
     switch (name) {
         case 'move':
-            audio.tone({ freq: 220, duration: 0.03, gain: 0.05 });
+            audio.tone({ pan, freq: 220, duration: 0.03, gain: 0.05 });
             break;
         case 'rotate':
-            audio.tone({ freq: 440, duration: 0.05, gain: 0.07 });
+            audio.tone({ pan, freq: 440, duration: 0.05, gain: 0.07 });
             break;
         case 'kick':
-            audio.tone({ freq: 520, duration: 0.06, gain: 0.07, slideTo: 640 });
+            audio.tone({ pan, freq: 520, duration: 0.06, gain: 0.07, slideTo: 640 });
             break;
         case 'hold':
-            audio.tone({ freq: 330, duration: 0.08, gain: 0.08, slideTo: 495, type: 'triangle' });
+            audio.tone({ pan, freq: 330, duration: 0.08, gain: 0.08, slideTo: 495, type: 'triangle' });
             break;
         case 'lock':
-            audio.noise({ duration: 0.07, gain: 0.09, filter: 900 });
+            audio.noise({ pan, duration: 0.07, gain: 0.09, filter: 900 });
             break;
         case 'drop':
-            audio.tone({ freq: 520, duration: 0.12, gain: 0.1, slideTo: 120, type: 'square' });
-            audio.noise({ duration: 0.09, gain: 0.08, filter: 600 });
+            audio.tone({ pan, freq: 520, duration: 0.12, gain: 0.1, slideTo: 120, type: 'square' });
+            audio.noise({ pan, duration: 0.09, gain: 0.08, filter: 600 });
             break;
         case 'line':
             audio.sequence([523, 659, 784], { step: 0.05, duration: 0.09, gain: 0.12 });

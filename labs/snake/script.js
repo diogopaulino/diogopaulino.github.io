@@ -88,8 +88,9 @@ const audio = window.LabAudio;
 
 function sfxEat() {
     if (!audio) return;
-    audio.tone({ freq: 660, duration: 0.06, gain: 0.05 });
-    audio.tone({ freq: 990, duration: 0.07, gain: 0.05, delay: 0.055 });
+    const pan = snake[0].x / (TILE_COUNT_X - 1) - 0.5;
+    audio.tone({ pan, freq: 660, duration: 0.06, gain: 0.05 });
+    audio.tone({ pan, freq: 990, duration: 0.07, gain: 0.05, delay: 0.055 });
 }
 
 function sfxTurn() {
