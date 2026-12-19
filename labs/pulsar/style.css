@@ -482,8 +482,15 @@ footer {
     }
 
     .hud {
-        display: none;
+        top: max(.35rem, env(safe-area-inset-top, 0px));
+        left: max(4.25rem, calc(env(safe-area-inset-left, 0px) + 4.25rem));
+        transform: none;
+        border: none;
+        background: none;
+        backdrop-filter: none;
+        padding: 0;
     }
+    .hud #hudPreset, .hud .hud-dot { display: none; }
 
     .floating-toolbar {
         bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));

@@ -1140,11 +1140,23 @@ const App = {
     },
     renderGames(games) {
         if (!this.ui.grid) return;
+        this.coverObserver?.disconnect();
         if (games.length === 0) {
             this.ui.grid.innerHTML = '<p style="color:var(--text-secondary);text-align:center;grid-column:1/-1;padding:2rem;">Nenhum jogo encontrado.</p>';
             return;
         }
 
+        // Cada capa externa pode pesar centenas de KB. Em vez de pré-carregar
+        // várias telas, buscamos somente a fileira seguinte e as capas visíveis.
+        this.coverObserver = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
+            for (const entry of entries) {
+                if (!entry.isIntersecting) continue;
+                const img = entry.target;
+                this.coverObserver.unobserve(img);
+                img.src = img.dataset.cover;
+                delete img.dataset.cover;
+            }
+        }, { rootMargin: '160px 0px' }) : null;
         this.ui.grid.innerHTML = games.map((g, index) => {
             const t = g.title.replace(/"/g, '&quot;');
             const urls = this.buildCoverUrlList(g);
@@ -1155,7 +1167,7 @@ const App = {
                 <button class="game-card" data-id="${g.id}">
                     <div class="game-cover">
                         <img alt=""
-                             src="${first}" 
+                             ${this.coverObserver ? 'data-cover' : 'src'}="${first}"
                              loading="lazy" 
                              decoding="async" 
                              ${index < 4 ? 'fetchpriority="high"' : 'fetchpriority="low"'}
@@ -1175,6 +1187,7 @@ const App = {
                 </button>
             `;
         }).join('') + '<p class="empty-games" role="status" hidden>Nenhum jogo encontrado.</p>';
+        this.ui.grid.querySelectorAll('img[data-cover]').forEach(img => this.coverObserver.observe(img));
     },
 };
 document.addEventListener('DOMContentLoaded', () => App.init());

@@ -1226,7 +1226,7 @@ select {
 /* Toque: botões das janelas crescem até o alvo de 44px. */
 @media (pointer: coarse) {
   :root {
-    --title-h: 44px;
+    --title-h: 45px;
   }
 
   .win-btn {

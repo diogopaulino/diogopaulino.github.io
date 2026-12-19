@@ -373,6 +373,7 @@ header[data-lab-header] {
 .slot-face {
     position: relative;
     height: 2.4rem;
+    min-height: calc(var(--touch-target, 44px) + 2px);
     display: grid;
     place-items: center;
     border-radius: 12px;
