@@ -39,7 +39,7 @@
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=18">
-    <link rel="stylesheet" href="style.css?v=17">
+    <link rel="stylesheet" href="style.css?v=18">
     <link rel="stylesheet" href="../shared/world-menu.css?v=1">
 
     <script type="importmap">
@@ -295,8 +295,15 @@
 
         <div id="pauseOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="pauseTitle" hidden>
             <div class="overlay-card compact-card">
-                <p class="eyebrow"><i></i> PAUSE</p>
-                <h2 id="pauseTitle">A avenida espera.</h2>
+                <p class="eyebrow"><i></i> CORRIDA EM PAUSA</p>
+                <h2 id="pauseTitle"><span id="runLeft"></span></h2>
+                <progress id="runRoute" aria-label="Progresso da corrida"></progress>
+                <dl class="pit-data">
+                    <div><dt>Distância</dt><dd id="runDistance"></dd></div>
+                    <div><dt>Nitro</dt><dd id="runNitro"></dd></div>
+                    <div><dt>Melhor série</dt><dd id="runChain"></dd></div>
+                </dl>
+                <p class="pit-tip">Acima de 80 km/h, passe a menos de 90 cm sem encostar. Repita em até 3 s para ganhar até 16% de nitro por manobra.</p>
                 <div class="card-actions">
                     <button id="resumeButton" class="primary-button" type="button">
                         <span>Continuar</span><i aria-hidden="true">→</i>
@@ -349,7 +356,8 @@
     </main>
 
     <script src="/labs/shared.js?v=17" defer></script>
-    <script type="module" src="src/main.js?v=17"></script>
+    <script src="/labs/shared/controls.js?v=1" defer></script>
+    <script type="module" src="src/main.js?v=18"></script>
 </body>
 
 </html>

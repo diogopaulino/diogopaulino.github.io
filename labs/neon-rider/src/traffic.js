@@ -17,6 +17,7 @@
  */
 
 import * as THREE from 'three';
+import { passedClose } from './overtake.js';
 import { createCar, createCassette } from './models.js?v=17';
 import { hash, randRange } from './utils.js?v=17';
 
@@ -78,6 +79,8 @@ export class Traffic {
                 dir: 0,
                 live: false,
                 passed: false,
+                closest: Infinity,
+                contact: false,
                 w: 1.8,
                 l: car.userData.length || 4.2
             });
@@ -142,6 +145,8 @@ export class Traffic {
         car.signalT = 0;
         car.dir = 0;
         car.passed = false;
+        car.closest = Infinity;
+        car.contact = false;
         car.live = true;
         car.mesh.visible = true;
         car.sigL.visible = car.sigR.visible = false;
@@ -314,13 +319,9 @@ export class Traffic {
      */
     nearMisses(player) {
         let count = 0;
+        const bike = player.bounds();
         for (const car of this.cars) {
-            if (!car.live || car.passed) continue;
-            if (car.z - car.l * 0.5 > player.z + 1.05) {
-                car.passed = true;
-                const edgeGap = Math.abs(car.x - player.x) - (car.w + 0.8) * 0.5;
-                if (edgeGap < 0.9 && edgeGap > 0 && player.speed > 80 / KMH && player.invuln <= 0) count++;
-            }
+            if (car.live && passedClose(car, bike, player.speed, player.invuln)) count++;
         }
         return count;
     }

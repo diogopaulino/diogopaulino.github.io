@@ -57,6 +57,7 @@ export class Input {
         this.padPrev = [];
 
         this._onKeyDown = (e) => {
+            if (e.metaKey || e.ctrlKey || e.altKey) return;
             if (e.target instanceof Element && e.target.closest('input, select, textarea')) return;
             const action = ACTIONS[e.code];
             if (action) {
@@ -76,7 +77,7 @@ export class Input {
             this.keys.delete(e.code);
         };
 
-        const clear = () => this.clear();
+        const clear = () => { this.clear(); this.guardPad = true; };
         window.addEventListener('blur', clear);
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) clear();
@@ -113,15 +114,22 @@ export class Input {
 
     /** Controle: lê o primeiro gamepad conectado e dispara ações na borda de subida dos botões. */
     readPad() {
-        const pads = navigator.getGamepads?.();
-        if (!pads) return null;
-        let pad = null;
-        for (const p of pads) if (p && p.connected) { pad = p; break; }
-        if (!pad) return null;
+        if (document.hidden || !document.hasFocus() || this.padBlocked) return null;
+        let pad;
+        try {
+            pad = navigator.getGamepads?.().find(p => p?.connected && p.mapping === 'standard');
+        } catch {
+            this.padBlocked = true;
+        }
+        if (!pad) {
+            this.padPrev.length = 0;
+            this.guardPad = false;
+            return null;
+        }
         const btn = (i) => (pad.buttons[i] ? pad.buttons[i].value || (pad.buttons[i].pressed ? 1 : 0) : 0);
         const edge = (i, action) => {
             const down = btn(i) > 0.5;
-            if (down && !this.padPrev[i]) this.emit(action);
+            if (down && !this.guardPad && !this.padPrev[i]) this.emit(action);
             this.padPrev[i] = down;
         };
         edge(9, 'pause');      // Start
@@ -129,6 +137,7 @@ export class Input {
         edge(2, 'radio');      // X / □
         edge(8, 'mute');       // Select / Back
         edge(0, 'confirm');    // A / ✕ (menus)
+        this.guardPad = false;
         const ax = pad.axes[0] || 0;
         const steer = Math.abs(ax) < DEADZONE ? 0 : (ax - Math.sign(ax) * DEADZONE) / (1 - DEADZONE);
         const out = {

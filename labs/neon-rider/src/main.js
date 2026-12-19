@@ -14,7 +14,7 @@
  *     Raspão (toque de lado ou Δv pequeno, ou carro encostando por trás): empurra, −12 % de
  *     velocidade, sem custo. Sem créditos = fim de jogo.
  *   • Placar = metros + 300 · fitas + 150 · ultrapassagens "por um triz" (config.js#SCORE).
- *     Fita também recarrega 25 % do nitro; "por um triz" recarrega 8 %.
+ *     Fita também recarrega 25 % do nitro; "por um triz" recarrega de 8 a 16 % em sequência.
  */
 
 import * as THREE from 'three';
@@ -28,10 +28,11 @@ import { KMH, BIKES } from './physics.js?v=17';
 import { createSharedMaterials, tintMaterials } from './models.js?v=17';
 import { City, createSky, createRoad } from './world.js?v=17';
 import { Player } from './player.js?v=17';
-import { Traffic } from './traffic.js?v=17';
+import { Traffic } from './traffic.js?v=18';
+import { passStreak } from './overtake.js';
 import { Effects } from './effects.js?v=17';
 import { GameAudio } from './audio.js?v=17';
-import { Input } from './input.js?v=17';
+import { Input } from './input.js?v=18';
 import { Hud } from './hud.js?v=17';
 
 /** Passo fixo da física (s) e maior quadro aceito (s). */
@@ -454,7 +455,7 @@ class Game {
             if (steerId !== null) return;
             steerId = e.pointerId;
             rect = zone.getBoundingClientRect();
-            zone.setPointerCapture?.(e.pointerId);
+            try { zone.setPointerCapture(e.pointerId); } catch { /* ponteiro já solto */ }
             zone.classList.add('is-active');
             this.input.touchActive = true;
             readSteer(e);
@@ -463,33 +464,17 @@ class Game {
         zone.addEventListener('pointermove', (e) => { if (e.pointerId === steerId) readSteer(e); });
         for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) zone.addEventListener(type, endSteer);
 
-        const hold = (el, setter) => {
-            let id = null;
-            el.addEventListener('pointerdown', (e) => {
-                id = e.pointerId;
-                el.setPointerCapture?.(e.pointerId);
-                el.classList.add('is-held');
-                this.input.touchActive = true;
-                setter(true);
-                e.preventDefault();
-            });
-            const up = (e) => {
-                if (e.pointerId !== id) return;
-                id = null;
-                el.classList.remove('is-held');
-                setter(false);
-            };
-            for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(type, up);
-            el.addEventListener('contextmenu', (e) => e.preventDefault());
-        };
-        hold(boost, (v) => this.input.setTouchBoost(v));
-        hold(brake, (v) => this.input.setTouchBrake(v));
+        const hold = (el, setter) => LabControls.hold(el, down => {
+            el.classList.toggle('is-held', down);
+            if (down) this.input.touchActive = true;
+            setter(down);
+        }, () => this.state === 'playing');
+        const releaseBoost = hold(boost, v => this.input.setTouchBoost(v));
+        const releaseBrake = hold(brake, v => this.input.setTouchBrake(v));
         this.releaseTouch = () => {
-            endSteer({ pointerId: steerId });
-            this.input.setTouchBoost(false);
-            this.input.setTouchBrake(false);
-            boost.classList.remove('is-held');
-            brake.classList.remove('is-held');
+            endSteer();
+            releaseBoost();
+            releaseBrake();
         };
     }
 
@@ -552,6 +537,8 @@ class Game {
 
     resetRun(attract) {
         const diff = DIFFICULTY[this.settings.difficulty];
+        this.lastPass = -Infinity;
+        this.chain = this.bestChain = 0;
         this.lives = attract ? 99 : diff.lives;
         this.tapes = 0;
         this.nearMisses = 0;
@@ -581,6 +568,14 @@ class Game {
         if (this.state !== 'playing') return;
         this.state = 'paused';
         this.hud.setState('paused');
+        const fmt = n => Math.round(n).toLocaleString('pt-BR');
+        document.getElementById('runDistance').textContent = fmt(this.distance) + ' m';
+        document.getElementById('runNitro').textContent = fmt(this.player.phys.nitro * 100) + '%';
+        document.getElementById('runChain').textContent = this.bestChain + '×';
+        const route = document.getElementById('runRoute');
+        route.max = this.goal;
+        route.value = this.distance;
+        document.getElementById('runLeft').textContent = fmt(Math.max(0, this.goal - this.distance)) + ' m até a chegada';
         this.hud.showPause(true);
         this.releaseTouch?.();
         this.input.clear();
@@ -680,9 +675,12 @@ class Game {
         this.lastFrame = now;
 
         try {
-            const running = this.state === 'playing' || this.state === 'menu' || this.state === 'over' || this.state === 'won';
-            if (running) {
-                if (this.state === 'playing' || this.state === 'menu') this.input.sample(dt);
+            // A borda de Start precisa chegar mesmo com a física parada.
+            const before = this.state;
+            if (before === 'playing' || before === 'menu') this.input.sample(dt);
+            else this.input.readPad();
+            if (this.state === 'paused' || before !== this.state) return;
+            if (this.state === 'playing' || this.state === 'menu' || this.state === 'over' || this.state === 'won') {
                 this.acc += dt;
                 let steps = 0;
                 while (this.acc >= H && steps < 8) {
@@ -789,9 +787,11 @@ class Game {
         const near = this.traffic.nearMisses(p);
         if (near) {
             this.nearMisses += near;
-            p.phys.nitro = Math.min(1, p.phys.nitro + 0.08 * near);
+            const bonus = passStreak(this, near);
+            p.phys.nitro = Math.min(1, p.phys.nitro + bonus / 100);
             this.audio.whoosh();
-            this.hud.message(`por um triz +${SCORE.nearMiss * near}`, 700);
+            const label = this.chain === 1 ? 'por um triz' : `sequência ×${this.chain}`;
+            this.hud.message(`${label} · +${SCORE.nearMiss * near} · nitro +${bonus}%`, 1050);
         }
 
         const car = this.traffic.collideCars(p);
@@ -812,6 +812,7 @@ class Game {
 
     /** Classifica o contato (ver REGRAS no topo) e aplica a consequência. */
     resolveContact(car) {
+        this.chain = 0;
         const p = this.player;
         const dx = p.x - car.x;
         const lateralPen = (car.w + BIKE.width) * 0.5 - Math.abs(dx);
@@ -963,6 +964,7 @@ class Game {
         this.camera.updateProjectionMatrix();
         this.renderer.setSize(w, h, false);
         this.composer?.setSize(w, h);
+        if (this.state === 'paused') this.render();
     }
 }
 
