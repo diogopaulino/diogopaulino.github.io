@@ -986,3 +986,15 @@ kbd {
 }
 #layerMerge:disabled { opacity: .55; cursor: default; }
 #layerMerge:enabled:hover { border-color: var(--accent); }
+
+.brush-library:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: .65rem; }
+.brush-library button { padding: .32rem; background: #18253b; border: 1px solid #465777; border-radius: 11px; font-weight: 500; font-size: .77rem; font-family: inherit; color: #f2f6ff; min-height: 48px; cursor: pointer; }
+.brush-library button:hover { background: #203862; }
+.brush-library button[aria-pressed=true] { border-color: #54c4fd; box-shadow: inset 0 0 0 1px #54c4fd; background: #133b67; }
+.brush-library canvas { width: 100%; height: 24px; display: block; margin: 0 auto; pointer-events: none; }
+.panel-section .switch-field { min-height: 44px; cursor: pointer; }
+.color-palette .color-swatch { box-shadow: 0 1px 3px #06132830, inset 0 2px 3px #fff4; }
+@media (max-width: 899px) {
+    .brush-library:not([hidden]) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .brush-library button { font-size: .72rem; }
+}

@@ -701,3 +701,17 @@ footer[data-lab-footer] {
 .hud { --muted: #b8dadd; }
 .hint p { color: #edfaff; text-wrap: balance; }
 .scene-chip:not(.active), .tool-btn { color: #c5d4e8; }
+
+#resetScene {
+    grid-column: 1 / -1;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    min-height: 44px;
+    background: #9be9ee12;
+    color: var(--a1);
+    font: inherit;
+    cursor: pointer;
+}
+#resetScene:hover { background: #9be9ee24; }
+
+#playPause svg[hidden] { display: none; }

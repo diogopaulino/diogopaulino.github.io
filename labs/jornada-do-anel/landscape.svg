@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 112" width="960" height="224">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#373050"/><stop offset=".62" stop-color="#bd7c52"/><stop offset="1" stop-color="#f8d690"/>
+    </linearGradient>
+    <linearGradient id="ridge" x2=".2" y2="1">
+      <stop stop-color="#7a4752"/><stop offset="1" stop-color="#362339"/>
+    </linearGradient>
+    <radialGradient id="light">
+      <stop stop-color="#fffdd9"/><stop offset=".15" stop-color="#ffdd84" stop-opacity=".8"/><stop offset="1" stop-color="#ffd591" stop-opacity="0"/>
+    </radialGradient>
+    <path id="glint" d="M0-5 1-1 5 0 1 1 0 5-1 1-5 0-1-1Z" fill="#fff8bf"/>
+    <path id="pine" d="M0-37 5-24 3-25 8-15 5-16 11-5 2-7 2 0H-2V-7L-10-4-5-15-8-14-3-25-6-23Z"/>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h480v112H0z"/>
+  <g fill="#1a1326">
+
+    <circle fill="url(#light)" cx="238" cy="53" r="127"/>
+    <path fill="#ffe5ab" d="M28 37q30-7 68-5l94-1-108 4zm199 5 71-10 71 4-54-1zm125-25 70-9h58v6z" opacity=".6"/>
+    <path fill="#ad6964" d="M0 55 63 25 119 53 149 29 235 75 297 28 327 49 354 38 388 64 445 21 480 43V112H0Z"/>
+    <path fill="url(#ridge)" d="M0 44 48 30 104 55 146 14 225 76 254 61 277 64 341 10 386 60 417 51 449 32 480 60v52H0Z"/>
+    <path fill="#ffdb99" d="m97 62 49-48 49 39-44-23 11 12-22-10-10 15 1-7zm180 2 64-54 36 40-36-24-13 21 2-14-28 21 4-6z"/>
+    <path fill="#402540" d="m0 60 114 11 65-13 56 21 49-11 26 3 37-22 133 6v57H0Z"/>
+    <path d="M0 33q88 39 165 42l73 11Q341 68 480 37v75H0Z"/>
+    <path fill="#e9a05a" d="M242 83q-31 7 30 8 51 2 15 7-80 7-38 14h-61q-7-15 72-16 54-1-6-4-45-3-12-9"/>
+    <g transform="translate(240 43) rotate(-20)" fill="none">
+      <ellipse rx="34" ry="29" stroke="#9b4f22" stroke-width="8"/>
+      <ellipse rx="34" ry="29" stroke="#ffd064" stroke-width="5"/>
+      <ellipse rx="36" ry="32" stroke="#ffe8bb" stroke-width="1.5"/>
+      <ellipse rx="34" ry="29" stroke="#c8763c" stroke-width="2" stroke-dasharray="2 7"/>
+    </g>
+    <use href="#glint" transform="translate(209 27) scale(1.7)"/>
+    <use href="#pine" transform="translate(48 76) scale(2)"/><use href="#pine" transform="translate(77 84) scale(1.5)"/>
+    <use href="#pine" transform="translate(99 75)"/><use href="#pine" transform="translate(428 72) scale(1.9)"/><use href="#pine" transform="translate(364 72) scale(1.35)"/>
+    <path fill="none" stroke="#36233c" stroke-width="1.8" d="m168 13 7 3 6-6m1 14 6 2 6-5m84-9 7 5 6-4"/>
+  </g>
+</svg>

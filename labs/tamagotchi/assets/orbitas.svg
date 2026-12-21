@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 550 400">
+  <defs>
+    <path id="star" d="m0-15 5 10 11 1-8 8 2 12-10-6-10 6 2-12-8-8 11-1Z" stroke-linejoin="round"/>
+    <g id="orbit">
+      <path fill="none" stroke="#fff4cf" stroke-width="4" stroke-linecap="round" d="M30 120q18-55 96-77M32 271q39 75 121 81"/>
+      <path fill="none" stroke="#3b659d" stroke-width="4" stroke-linecap="round" d="M35 125q17-53 83-71M34 264q41 73 121 80"/>
+      <path fill="none" stroke="#e35237" stroke-width="4" stroke-linecap="round" d="M40 130q17-53 70-65M36 257q41 70 119 79"/>
+      <use href="#star" transform="translate(120 50) rotate(13)" fill="#fff0ba" stroke="#45437e" stroke-width="3"/>
+      <use href="#star" transform="translate(146 344) rotate(21)" fill="#fff0ba" stroke="#45437e" stroke-width="3"/>
+      <g fill="#fff9de">
+        <circle cx="87" cy="48" r="4"/><circle cx="138" cy="31" r="3"/><circle cx="26" cy="139" r="5"/>
+        <circle cx="116" cy="354" r="5"/><circle cx="153" cy="316" r="3"/>
+      </g>
+    </g>
+  </defs>
+  <g opacity=".83"><use href="#orbit"/><use href="#orbit" transform="translate(550 0) scale(-1 1)"/></g>
+  <g stroke="#55310c" stroke-width="3.5" stroke-linecap="round" opacity=".48">
+    <path d="M251 377h1m8 0h1m8 0h1m8 0h1m8 0h1m8 0h1M256 382h1m8 0h1m8 0h1m8 0h1m8 0h1"/>
+  </g>
+</svg>

@@ -7,11 +7,11 @@
  */
 import * as THREE from 'three';
 import { updateWind } from '../../shared/gfx/flora.js';
-import { FIXED_STEP, RUN_SPEED, STORAGE_QUALITY, WATER_LEVEL, WORLD_WIDTH, toX, toY, U } from './config.js';
+import { GROUND_ROW, LEVEL, TILE, FIXED_STEP, RUN_SPEED, STORAGE_QUALITY, WATER_LEVEL, WORLD_WIDTH, toX, toY, U } from './config.js';
 import { createGame } from './game.js?v=2';
 import { createStage } from './stage.js';
 import { buildTerrain, decorate, grassWind } from './terrain.js';
-import { buildBackdrop } from './backdrop.js';
+import { buildBackdrop } from './backdrop.js?v=2';
 import { createMascot } from './mascot.js';
 import { createCritters } from './critters.js';
 import { createItems } from './items.js';
@@ -38,7 +38,7 @@ const statusLive = document.getElementById('gameStatus');
 const touchLayer = document.getElementById('touchControls');
 const audio = window.LabAudio;
 const params = new URLSearchParams(location.search);
-const INTRO_TEXT = 'Leve o Claude até a bandeira 🚩 no fim da fase!';
+const INTRO_TEXT = 'Atravesse o vale até a bandeira vermelha.';
 
 let stage = null;
 let mascot = null;
@@ -185,9 +185,27 @@ function updateHud() {
 }
 
 /* Barra de progresso até a bandeira: só escreve no DOM quando muda 1%. */
+// A posição salva é definida pela ilha onde os pés tocaram o chão.
+// Os marcos mostram o retorno real, inclusive ao voltar à ilha anterior.
+const islands = Array.from(LEVEL[GROUND_ROW].matchAll(/#+/g), match => match.index);
+const finish = LEVEL.find(row => row.includes('F')).indexOf('F');
+const marks = islands.map(start => {
+    const mark = document.createElement('b');
+    mark.style.left = `${100 * (start + 1) / finish}%`;
+    progressFill.parentElement.appendChild(mark);
+    return mark;
+});
+let lastIsland = -1;
 let shownProgress = -1;
 function updateProgress() {
     if (!progressFill || !game.goal) return;
+    const island = Math.max(0, islands.findLastIndex(start => start * TILE <= game.checkpoint.x));
+    if (island !== lastIsland) {
+        marks[lastIsland]?.classList.remove('active');
+        marks[island].classList.add('active');
+        if (lastIsland >= 0) announce(`Retorno na ilha ${island + 1} de ${islands.length}.`);
+        lastIsland = island;
+    }
     const k = Math.round(Math.max(0, Math.min(1, (game.player.x + game.player.w) / game.goal.tileX)) * 100);
     if (k === shownProgress) return;
     shownProgress = k;
@@ -213,6 +231,11 @@ function showOverlay(title, text, button, emoji = '✦', howto = false) {
     if (overlayEmoji) overlayEmoji.textContent = emoji;
     if (overlayHowto) overlayHowto.hidden = !howto;
     overlay.dataset.mode = game.state;
+    const route = document.getElementById('routeState');
+    route.textContent = game.state === 'won' ? `Travessia em ${hud.time.textContent} · ${game.lives} vidas`
+        : game.state === 'paused' ? `Retorno na ilha ${lastIsland + 1} de ${islands.length} · ${shownProgress}%`
+        : `${shownProgress}% do vale percorrido`;
+    route.hidden = false;
     overlay.hidden = false;
     // foco no botão grande: Enter/Espaço/toque continuam a partida sem caçar o mouse
     requestAnimationFrame(() => overlayButton.focus({ preventScroll: true }));
@@ -232,7 +255,11 @@ function startGame() {
     game.reset();
     hideOverlay();
     game.state = 'playing';
+    timer.update(performance.now());
+    accumulator = 0;
     shownSecond = -1;
+    lastIsland = -1;
+    marks.forEach(mark => mark.classList.remove('active'));
     updateTime();
     updateProgress();
     snapCamera = true;
@@ -243,7 +270,7 @@ function startGame() {
 function togglePause() {
     if (game.state === 'playing') {
         game.state = 'paused';
-        showOverlay('Pausa', `${game.score} pontos · ${game.coinsTaken} faíscas · ${hud.time.textContent}`, 'Continuar', '⏸', true);
+        showOverlay('Pausa', `${game.score} pontos · ${game.coinsTaken} faíscas · ${hud.time.textContent}`, 'Continuar', '⏸');
         announce('Jogo pausado.');
     } else if (game.state === 'paused') {
         hideOverlay();
@@ -251,6 +278,8 @@ function togglePause() {
         announce('Jogo retomado.');
     }
 }
+
+document.getElementById('restartRoute').addEventListener('click', startGame);
 
 overlayButton.addEventListener('click', () => {
     if (game.state === 'paused') togglePause();
@@ -357,6 +386,7 @@ document.getElementById('btnPause')?.addEventListener('click', togglePause);
 const timer = new THREE.Timer();
 let accumulator = 0;
 let rafId = 0;
+let nextMenuFrame = 0;
 let time = 0;
 let snapCamera = true;
 let redrawPaused = true;
@@ -369,6 +399,12 @@ const mascotState = { x: 0, y: 0, vx: 0, vy: 0, grounded: true, facing: 1, skid:
 function frame(now) {
     pad.poll();
     rafId = document.hidden ? 0 : requestAnimationFrame(frame);
+    // A vinheta do menu não precisa renderizar na frequência máxima do
+    // monitor. O gamepad é lido a cada quadro e os controles respondem já.
+    if (!overlay.hidden && game.state !== 'paused') {
+        if (now < nextMenuFrame) return;
+        nextMenuFrame = now + 1000 / (stage.software ? 12 : 30);
+    }
     timer.update(now);
     // O controle continua podendo retomar. Na pausa, só redesenhe após
     // trocar de tema, restaurar o contexto ou mudar o tamanho do palco.
@@ -548,7 +584,7 @@ async function boot() {
 
     const decor = decorate(scene, terrain, quality);
     // Se algum asset travar, o jogo abre mesmo assim depois de 20 s (os loaders têm fallback).
-    await Promise.race([Promise.all([decor, themeReady, assets]), new Promise((resolve) => setTimeout(resolve, 20000))]);
+    await Promise.race([Promise.all([decor, themeReady, assets, backdrop.valley]), new Promise((resolve) => setTimeout(resolve, 20000))]);
 
     const applyLook = () => {
         const dark = stage.theme === 'dark';

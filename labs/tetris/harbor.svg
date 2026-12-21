@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 720 440" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#171635"/><stop offset=".38" stop-color="#734e90"/><stop offset=".73" stop-color="#ec8474"/><stop offset="1" stop-color="#ffcf76"/>
+    </linearGradient>
+    <linearGradient id="ocean" x2="0" y2="1">
+      <stop stop-color="#a75f8e"/><stop offset=".38" stop-color="#44335f"/><stop offset="1" stop-color="#171633"/>
+    </linearGradient>
+    <linearGradient id="reflection" x2="0" y2="1"><stop stop-color="#ffe09d"/><stop offset="1" stop-color="#ff8055" stop-opacity="0"/></linearGradient>
+    <pattern id="halftone" width="3" height="3" patternUnits="userSpaceOnUse"><path fill="#180e2d" opacity=".12" d="M0 0H3V.5H0Z"/></pattern>
+    <pattern id="windows" width="12" height="15" patternUnits="userSpaceOnUse">
+      <path fill="#50497d" d="M1 2h3v2H1zm6 0h3v2H7zM1 7h3v2H1zm0 5h3v2H1z"/>
+      <path fill="#f19a6e" d="M7 6h3v2H7zM7 12h2v2H7z"/>
+    </pattern>
+    <g id="tower">
+      <path d="M0 99V14h5V8h8V0h1V8h10v6h6V99Z" fill="#27244f"/>
+      <path d="M-1 99V14h5V8h2v91Z" fill="#523469"/>
+      <path d="M7 18h21v81H7Z" fill="url(#windows)"/>
+      <path d="M13 1h2v2h-2Z" fill="#ff7475"/>
+    </g>
+    <g id="port">
+      <use xlink:href="#tower" transform="translate(-3 0)"/>
+      <use xlink:href="#tower" transform="translate(28 40) scale(.8 .6)"/>
+      <use xlink:href="#tower" transform="translate(49 15) scale(.83 .86)"/>
+      <use xlink:href="#tower" transform="translate(81 66) scale(1 .34)"/>
+      <use xlink:href="#tower" transform="translate(130 54) scale(1.3 .46)"/>
+      <use xlink:href="#tower" transform="translate(175 43) scale(.73 .57)"/>
+      <use xlink:href="#tower" transform="translate(198 22) scale(.91 .78)"/>
+      <use xlink:href="#tower" transform="translate(229 56) scale(.62 .44)"/>
+      <path fill="#161a38" d="M0 70h32v8h8v-4h14v10h20v10h29v-7h25v8h23v-8h10v-6h41v-8h28v7h25v-15h84v38H0Z"/>
+      <path fill="#ffbe7b" d="M17 74h9v2h-9zm47 15h3v2h-3zm95 0h29v2h-29zm45-12h15v2h-15z"/>
+    </g>
+    <g id="crane" fill="none" stroke="#242048">
+      <path d="M0 65L6 0l9 65M-27 18h90" stroke-width="3"/>
+      <path d="M-27 17L6 0l57 17M1 54l11-8-9-7 7-6-6-8M53 18v27M-20 18v10h10V18"/>
+      <path fill="#1c1c3a" d="M41 45h25v8H41zM2 18h12v7H2zm-24 0h14v10h-14Z"/>
+      <path d="M50 46v6m5-6v6m5-6v6" stroke="#68446c"/>
+    </g>
+    <g id="cloud"><path d="M0 0h11v-2h23v-3h19v2h19v2h21v1h27v2H57v2h-9V2H0Z" fill="#ffc185"/><path d="M98 6h9v1h-9zm-8-8h27v1H90Z" fill="#fec889"/></g>
+    <pattern id="waves" width="60" height="12" patternUnits="userSpaceOnUse">
+      <path fill="#1b183d" opacity=".45" d="M0 1h28v2H0zm35 4h12v1H35zm-17 4h26v2H18Z"/>
+    </pattern>
+    <g id="star"><path d="M0-3V3M-3 0H3" stroke="#fddcc6" stroke-width="1"/></g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H720V319H0Z"/>
+  <circle cx="130" cy="223" r="54" fill="#ffc376" opacity=".27"/>
+  <circle cx="130" cy="223" r="48" fill="#fff4b2"/>
+  <g shape-rendering="crispEdges">
+    <g opacity=".53"><use xlink:href="#cloud" x="64" y="148"/><use xlink:href="#cloud" x="149" y="202"/>
+      <use xlink:href="#cloud" x="517" y="137"/><use xlink:href="#cloud" x="622" y="112"/></g>
+    <path fill="#d5737d" d="M1 218h190v2H1zm42 8h204v3H43zm-12 10h221v4H31zm-4 11h221v5H27z"/>
+    <g opacity=".9"><use xlink:href="#star" x="41" y="92"/><use xlink:href="#star" x="164" y="59"/><use xlink:href="#star" x="648" y="84"/>
+      <use xlink:href="#star" x="563" y="31"/><use xlink:href="#star" x="520" y="97"/></g>
+    <path fill="#874872" d="M0 217h16v11h8v14h20v9h14v8h26v10h37v-5h60v-9h21v-9h23v-9h11v-10h246v-28h41v11h29v12h25v15h22v10h30v7h37v-17h23v-10h31v94H0Z"/>
+    <use xlink:href="#port" x="0" y="212"/>
+    <use xlink:href="#port" transform="translate(720 183) scale(-1 1.3)"/>
+    <use xlink:href="#crane" transform="translate(596 218) scale(-1.5 1.4)"/>
+    <use xlink:href="#crane" transform="translate(489 182) scale(2.1 2)"/>
+    <path fill="url(#ocean)" d="M0 315H720V440H0Z"/>
+    <path fill="url(#reflection)" d="M90 315h88l-26 125h-45ZM485 315h19l-7 92h-9Zm156 0h43l-9 99h-19Z"/>
+    <path fill="url(#waves)" d="M0 315H720V440H0Z"/>
+    <path fill="#15152f" d="M0 350h122v5h-12v33H99v-33H50v44H38v-44H0zm720 10H609v8h14v33h10v-33h28v33h11v-33h48Z"/>
+  </g>
+  <path fill="url(#halftone)" d="M0 0H720V440H0Z"/>
+</svg>

@@ -3,6 +3,9 @@ import { HOME, BEFRIEND_R, BERRY_R, HOME_R, WORLD_RADIUS } from '/labs/nina/src/
 
 export function valleyControls(game) {
     const { player, valley } = game;
+    // O piloto usa passos fixos de 1/60 s. Evite um segundo relógio
+    // avançando o personagem entre as chamadas vindas do navegador.
+    game.stage.stop();
     let held = [];
     let route = [];
     let previous;
@@ -48,7 +51,10 @@ export function valleyControls(game) {
             press(keys);
             for (let frame = 0; frame < 6; frame++) game.step(1 / 60, true);
         }
-        if (game.won) press([]);
+        if (game.won) {
+            press([]);
+            game.stage.start(dt => game.frame(dt));
+        }
         return { won: game.won, home: game.homeCount(), following: game.followers().length };
     };
 }

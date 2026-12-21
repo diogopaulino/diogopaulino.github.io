@@ -99,6 +99,19 @@ let pulseCharge = 0;
 let pulseTime = 0;
 let shotBuffer = 0;
 let kills = 0;
+// Bônus de 100 pontos a cada cinco abates sem perder vida.
+// Um escudo absorve o impacto e preserva a série.
+let streak = 0;
+let bestStreak = 0;
+function registerKill() {
+    kills++;
+    streak++;
+    bestStreak = Math.max(streak, bestStreak);
+    if (streak % 5 === 0) {
+        score += 100;
+        showBanner(`SÉRIE ${streak}  +100`, '#ffdf83');
+    }
+}
 let intercepted = 0;
 let shots = 0;
 const controls = LabControls.sources((key, down) => {
@@ -591,6 +604,7 @@ function handlePlayerHit() {
         return;
     }
     lives--;
+    streak = 0;
     player.invuln = 1.6;
     if (!reducedMotion.matches) shake = 0.35;
     createParticles(hx, hy, '#ff3366', 26, 200);
@@ -840,9 +854,9 @@ function update(dt) {
         if (ufo && b.x < ufo.x + ufo.w / 2 && b.x + b.width > ufo.x - ufo.w / 2 && b.y < ufo.y + ufo.h && b.y + b.height > ufo.y) {
             createParticles(ufo.x, ufo.y + ufo.h / 2, '#ffd23f', 30, 220);
             dropPowerUp(ufo.x, ufo.y + ufo.h, true);
-            kills++;
             score += ufo.value;
             showBanner(`NAVE-MÃE +${ufo.value}`, '#ffd23f');
+            registerKill();
             playSound('explosion', ufo.x);
             bullets.splice(i, 1);
             ufo = null;
@@ -865,7 +879,7 @@ function update(dt) {
                 enemies.splice(j, 1);
                 bullets.splice(i, 1);
                 score += e.points;
-                kills++;
+                registerKill();
                 if (pulseCharge < PULSE_COST && ++pulseCharge === PULSE_COST) {
                     playSound('power');
                 }
@@ -1439,7 +1453,7 @@ function startGame() {
     clearControls();
     paused = false;
     highScoreAtStart = highScore;
-    kills = shots = intercepted = pulseTime = pulseCharge = 0;
+    streak = bestStreak = kills = shots = intercepted = pulseTime = pulseCharge = 0;
     document.getElementById('pauseBtn').setAttribute('aria-label', 'Pausar');
     pulseButton.hidden = false;
     document.querySelector('.game-container').classList.add('in-battle');
@@ -1484,6 +1498,7 @@ function startGame() {
 function gameOver() {
     gameRunning = false;
     paused = false;
+    document.getElementById('pauseScreen').classList.add('hidden');
     cancelAnimationFrame(animationId);
     clearControls();
     if (score > highScore) {
@@ -1524,6 +1539,18 @@ function setPaused(next) {
 }
 
 function showMenu() {
+    // Limpar a arena antes de voltar à seleção durante a pausa.
+    if (score > highScore) {
+        highScore = score;
+        saveHighScore(score);
+    }
+    enemies.length = bullets.length = enemyBullets.length = powerUps.length = 0;
+    for (const p of particles) p.life = 0;
+    ufo = null;
+    pulseTime = shake = banner.time = 0;
+    bulletLevel = 1;
+    updateHud();
+    draw();
     document.querySelector('.game-container').classList.remove('in-battle');
     pulseButton.hidden = true;
     document.getElementById('gameOverScreen').classList.add('hidden');
@@ -1571,7 +1598,7 @@ function formatScore(value) {
 
 function battleStats() {
     const accuracy = shots ? Math.round(100 * kills / shots) : 0;
-    const stats = [['Abates', kills], ['Precisão', accuracy + '%'], ['Defesas', intercepted]];
+    const stats = [['Abates', kills], ['Precisão', accuracy + '%'], ['Defesas', intercepted], ['Série', bestStreak]];
     const fragment = document.createDocumentFragment();
     for (const [name, value] of stats) {
         const stat = document.createElement('span');
@@ -1603,6 +1630,11 @@ pulseButton.addEventListener('click', usePulse);
 
 function updateHud() {
     const ready = pulseCharge >= PULSE_COST;
+    document.querySelector('.mission-copy h2').textContent = gameRunning
+        ? `Série de ${streak} ${streak === 1 ? 'abate' : 'abates'}` : 'Defenda a órbita.';
+    document.querySelector('.mission-copy p').textContent = gameRunning
+        ? `${streak % 5 === 4 ? "Falta 1" : "Faltam " + (5 - streak % 5)} para +100 sem perder vida. ${ready ? 'Aperte X para usar o pulso.' : 'Pulso em carga · ' + pulseCharge + ' / ' + PULSE_COST}`
+        : 'Cada 5 abates sem perder vida rendem 100 pontos extras. Cada tiro interceptado vale 25.';
     pulseButton.setAttribute('aria-disabled', String(!ready));
     pulseButton.setAttribute('aria-label', ready ? 'Ativar pulso defensivo' : `Pulso carregando, ${pulseCharge} de ${PULSE_COST}`);
     pulseButton.lastElementChild.textContent = ready ? 'USAR' : `${pulseCharge}/${PULSE_COST}`;

@@ -74,12 +74,7 @@ export class WalkWorld {
         // grade de troncos (8 m) para consulta O(1); chave numérica = sem string por consulta
         this.cell = 8;
         this.grid = new Map();
-        for (const t of K.trees) {
-            const key = Math.floor(t.x / 8) * 4096 + Math.floor(t.z / 8);
-            let list = this.grid.get(key);
-            if (!list) this.grid.set(key, (list = []));
-            list.push(t.x, t.z, 0.3 * (t.s ?? t.scale ?? 1) + WALK.radius);
-        }
+        for (const t of K.trees) this.addPost(t.x, t.z, 0.3 * (t.s ?? t.scale ?? 1));
         // casas: retângulo orientado (u ao longo da largura, d do comprimento — como em createHamlet)
         //   u = cos ry·Δx − sin ry·Δz,  d = sin ry·Δx + cos ry·Δz;  bloqueia se |u| < w/2 + r e |d| < l/2 + r
         const r = WALK.radius + 0.15;
@@ -96,6 +91,13 @@ export class WalkWorld {
             }
         }
         this.onDeck = false;
+    }
+
+    addPost(x, z, radius) {
+        const key = Math.floor(x / this.cell) * 4096 + Math.floor(z / this.cell);
+        let list = this.grid.get(key);
+        if (!list) this.grid.set(key, (list = []));
+        list.push(x, z, radius + WALK.radius);
     }
 
     /** Coordenadas no viaduto: u ao longo de A→B (m), w para o lado (m). */
@@ -437,6 +439,7 @@ export class Shards {
     }
 
     reset() {
+        this.destination = null;
         this.count = 0;
         for (const s of this.items) {
             s.got = false;
@@ -461,6 +464,8 @@ export class Shards {
 
     /** Próximo alvo da bússola: a estrela pendente mais próxima (o portão por último). */
     next(px, pz) {
+        const s = this.destination;
+        if (s && !s.got && (!s.final || this.unlocked)) return s;
         let best = null;
         let bd = Infinity;
         for (const s of this.items) {

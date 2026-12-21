@@ -1,6 +1,6 @@
 /** A Jornada do Anel — despacho dos cinco capítulos. */
 
-import { buildShire } from './ch-shire.js?v=32';
+import { buildShire } from './ch-shire.js?v=33';
 import { buildForest } from './ch-forest.js?v=32';
 import { buildVale } from './ch-vale.js?v=32';
 import { buildMines } from './ch-mines.js?v=32';

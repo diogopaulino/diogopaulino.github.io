@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 250" preserveAspectRatio="xMidYMax slice" shape-rendering="crispEdges">
+  <defs>
+    <path id="cloud" d="M0 14h5v-3h12V6h5V2h14V0h12v3h7v6h9v3h12v2z"/>
+    <g id="fir"><path fill="#205459" d="M0 0l4 10H2l5 9H4l6 10H-10l6-10h-3l5-9h-2z"/><path fill="#103d48" d="M0 5v30h2v-6h8l-6-10h3l-5-9h2z"/></g>
+    <pattern id="forest" width="30" height="46" patternUnits="userSpaceOnUse"><use href="#fir" x="4" y="12"/><use href="#fir" x="12" y="7"/><use href="#fir" x="24" y="14"/><path fill="#153f48" d="M0 39h30v7H0z"/></pattern>
+  </defs>
+  <circle fill="#fff3c8" cx="314" cy="70" r="22"/>
+  <g fill="#fffae5"><use href="#cloud" x="14" y="54"/><use href="#cloud" x="92" y="29"/><use href="#cloud" x="310" y="68"/><use href="#cloud" x="270" y="86"/></g>
+  <path fill="#78a5b0" d="M0 93l12 5 17-11 9 3 23-18 24 18 9-5 60 50 84-25 26-26 32 28 41-19 13 6 33-23 17 11v90H0z"/>
+  <path fill="#cde5dc" d="M38 90l23-18 24 18-12-4-4 3-9-9-7 7-2-3zM350 99l33-23 17 11v7l-15-9-4 4-7-1z"/>
+  <path fill="#519293" d="M0 111l20-6 89 28 133-17 56 16 78-23 24 5v77H0z"/>
+  <path fill="#36797b" d="M0 118l78 20 88 3 156-4 78-20v33H0z"/>
+  <path fill="#83b7b0" d="M0 150h400v100H0z"/>
+  <path stroke="#cfe3cc" d="M24 156h101m-53 4h16m-5 8h63m151-12h30m-22 6h52m-68 7h33m-21 6h41"/>
+  <path fill="url(#forest)" d="M0 142h90v42H0zM328 142h72v42h-72z"/>
+  <path fill="#153f48" d="M0 184h99l67 30 123-9 33-21h78v66H0z"/>
+  <use href="#fir" transform="translate(14 101) scale(3)"/><use href="#fir" transform="translate(54 136) scale(2)"/>
+  <use href="#fir" transform="translate(376 96) scale(3.4)"/><use href="#fir" transform="translate(349 138) scale(2)"/>
+  <path fill="#0c303e" d="M0 180l85 23 49 3 91 23 175-38v59H0z"/>
+</svg>

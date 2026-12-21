@@ -31,7 +31,7 @@
     <meta name="twitter:description" content="Recriação pesquisada do RakuRaku Dinokun / Dinkie Dino: carcaça, LCD, controles e ciclo de cuidado em tempo real.">
   <link rel="stylesheet" href="/assets/css/tokens.css">
   <link rel="stylesheet" href="/labs/shared.css?v=18">
-  <link rel="stylesheet" href="style.css?v=18">
+  <link rel="stylesheet" href="style.css?v=19">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -90,7 +90,13 @@
       <section class="device-area" aria-label="RakuRaku Dinokun interativo">
         <div class="exhibit-label" aria-hidden="true">
           <span>referência de 1997</span>
-          <strong>TK-910 · versão amarela</strong>
+          <strong id="caseName">TK-910 · amarelo</strong>
+        </div>
+
+        <div class="shell-picker" role="group" aria-label="Cor do aparelho">
+          <button type="button" data-color="amarelo" aria-label="Amarelo" aria-pressed="true"></button>
+          <button type="button" data-color="menta" aria-label="Menta" aria-pressed="false"></button>
+          <button type="button" data-color="lilás" aria-label="Lilás" aria-pressed="false"></button>
         </div>
 
         <div class="tama-shell" id="tamaShell">
@@ -160,6 +166,12 @@
           <span class="guide-icon" id="guideIcon" aria-hidden="true">⏰</span>
           <p class="guide-text" id="guideText">Primeiro, acerte o relógio do aparelho.</p>
           <button class="guide-action" id="guideAction" type="button" hidden></button>
+          <div id="care" role="group" aria-label="Cuidados rápidos" hidden>
+            <button type="button" data-care="food">Comida<small></small></button>
+            <button type="button" data-care="drink">Água<small></small></button>
+            <button type="button" data-care="play">Brincar<small></small></button>
+            <button type="button" data-care="stats">Estado<small></small></button>
+          </div>
         </div>
 
         <div class="device-actions" aria-label="Controles físicos adicionais">
@@ -191,7 +203,7 @@
   </div>
 
   <script src="/labs/shared.js?v=17" defer></script>
-  <script src="script.js?v=14" defer></script>
+  <script src="script.js?v=15" defer></script>
 </body>
 
 </html>

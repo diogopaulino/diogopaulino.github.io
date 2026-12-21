@@ -31,6 +31,7 @@ import { OrlaCamera } from './camera.js';
 import { Input } from './input.js';
 import { OrlaAudio } from './audio.js';
 import { UI } from './ui.js';
+import { paintChart } from './chart.js';
 
 const MAX_DT = 1 / 20;
 const LOAD_TIMEOUT = 35000;
@@ -121,6 +122,7 @@ class App {
         this.player = null;
         this.pixelRatio = 1;
         this._landedOnce = false;
+        this.pinned = null;
         this.target = null;
         this.coachT = -1;
         this.guide = new Guide(document.getElementById('guide'));
@@ -168,6 +170,10 @@ class App {
         });
 
         const software = detectSoftwareGL(this.renderer);
+        // O fundo do menu só precisa de um quadro ao entrar, mudar a luz ou girar
+        // o aparelho em renderização por software ou com movimento reduzido.
+        this.staticMenu = software || matchMedia('(prefers-reduced-motion: reduce)').matches;
+        this.menuDirty = true;
         const tier = software ? 'low' : pickTier(this.settings.quality);
         this.quality = QUALITY[tier];
         const deviceCap = detectMobile() || coarsePointer() ? 1.5 : 2;
@@ -285,6 +291,7 @@ class App {
         this.rig.zoom = 1;
         this.rig.phase = 'walk';
         this.rig.snap(this.player);
+        this.pinned = null;
         this.target = null;
         this.canvas.focus?.({ preventScroll: true });
     }
@@ -323,6 +330,7 @@ class App {
         this.rig.pitch = pitch;
         if (this.rig.phase === 'walk') this.rig.snap(this.player);
         this.ui.setHint('');
+        this.pinned = null;
         this.target = null;
     }
 
@@ -340,7 +348,36 @@ class App {
         });
         $('raceRetry').addEventListener('click', () => this.startRace());
         const settings = $('settingsSheet');
-        $('routeButton').addEventListener('click', () => routes.showModal());
+        // O roteiro pode ser consultado do menu, da pausa ou da própria bússola.
+        let autoResume = false;
+        let guided = false;
+        const setTravel = (on) => {
+            guided = on;
+            for (const button of routes.querySelectorAll('[data-travel]')) {
+                button.setAttribute('aria-pressed', String((button.dataset.travel === 'guided') === guided));
+            }
+            $('routeHelp').textContent = guided
+                ? 'Escolha um destino e siga a seta a pé ou de bike.'
+                : 'Escolha um ponto para começar o passeio lá.';
+        };
+        for (const button of routes.querySelectorAll('[data-travel]')) {
+            button.addEventListener('click', () => setTravel(button.dataset.travel === 'guided'));
+        }
+        const showRoutes = () => {
+            autoResume = this.state === 'playing' && !this.paused;
+            if (autoResume) this.setPaused(true);
+            setTravel(!!this.pinned || autoResume);
+            paintChart($('coastChart'), this.visited, this.player, this.pinned);
+            routes.showModal();
+            routes.scrollTop = 0;
+        };
+        $('routeButton').addEventListener('click', showRoutes);
+        $('pauseRoutes').addEventListener('click', showRoutes);
+        $('guide').addEventListener('click', showRoutes);
+        routes.addEventListener('close', () => {
+            if (autoResume && this.paused && !document.hidden) this.setPaused(false);
+            autoResume = false;
+        });
         $('settingsButton').addEventListener('click', () => settings.showModal());
         for (const sheet of [routes, settings]) {
             sheet.querySelector('[data-close]').addEventListener('click', () => sheet.close());
@@ -354,6 +391,7 @@ class App {
             button.addEventListener('click', () => {
                 const index = Number(button.dataset.day);
                 this.dayStop = this.world.setDay(index, true);
+                this.menuDirty = true;
                 this.settings.day = index;
                 this.saveSettings();
                 this.ui.setDay(this.dayStop);
@@ -375,6 +413,7 @@ class App {
             this.visited.clear();
             this.saveSettings();
             this.ui.setTour(this.visited);
+            this.pinned = null;
             this.target = null;
             this.ui.toast('Roteiro zerado — 8 pontos para descobrir');
         });
@@ -432,8 +471,22 @@ class App {
         $('landmarkList')?.addEventListener('click', (e) => {
             const btn = e.target.closest('[data-goto]');
             if (btn) {
+                autoResume = false;
                 routes.close();
-                this.goToLandmark(btn.dataset.goto);
+                if (this.paused) this.setPaused(false);
+                if (!guided) {
+                    this.goToLandmark(btn.dataset.goto);
+                    return;
+                }
+                if (this.state === 'menu') this.start({ skipIntro: true });
+                this.race.stop(this.player);
+                this.applyMode('tourist');
+                this.dismissCoach();
+                this.input.clear();
+                this.pinned = LANDMARKS.find(lm => lm.id === btn.dataset.goto);
+                this.target = this.pinned;
+                this.ui.toast('Destino · ' + this.pinned.name, 2000);
+                this.canvas.focus({ preventScroll: true });
             }
         });
         // rótulos do mapa: toque/clique leva até o ponto
@@ -608,6 +661,7 @@ class App {
     }
 
     backToMenu() {
+        this.menuDirty = true;
         this.state = 'menu';
         this.audio.suspend();
         this.rig.phase = 'menu';
@@ -726,6 +780,14 @@ class App {
             if (this.visited.has(lm.id)) continue;
             if (d < bestD) { bestD = d; best = lm; }
         }
+        // O destino explícito vale até a chegada, mesmo que o usuário já o tenha visitado.
+        if (this.pinned) {
+            if (Math.hypot(this.pinned.x - px, this.pinned.z - pz) > DISCOVER_RADIUS) {
+                this.target = this.pinned;
+                return;
+            }
+            this.pinned = null;
+        }
         // histerese: só troca de alvo se o novo estiver 25 % mais perto
         if (this.target && !this.visited.has(this.target.id) && best && best !== this.target) {
             const cur = Math.hypot(this.target.x - px, this.target.z - pz);
@@ -765,7 +827,14 @@ class App {
             this._last = now;
             return;
         }
-        if (this.state === 'menu' && now - this._last < 32) return;
+        if (this.state === 'menu') {
+            if (this.staticMenu && !this.menuDirty && !this._pendingResize) {
+                this._last = now;
+                return;
+            }
+            if (now - this._last < 32) return;
+            this.menuDirty = false;
+        }
         const elapsed = Math.max(0, (now - (this._last || now)) / 1000);
         const dt = Math.min(MAX_DT, elapsed);
         this._last = now;

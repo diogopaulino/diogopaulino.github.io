@@ -1115,3 +1115,21 @@ input[type="range"]:disabled {
     .sample-item { height: 62px; width: 95px; }
     .upload-placeholder { gap: .5rem; padding-block: .5rem; }
 }
+
+.tonal-panel { margin: 6px 0 16px; background: #101a2a; border-radius: 14px; padding: 3px 12px 10px; color: #e5eefb; }
+.tonal-top, .tonal-key { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.tonal-top { font-size: .82rem; font-weight: 600; }
+.tonal-key { font-size: .7rem; margin-top: 5px; color: #bbcee3; }
+#balance { color: #94f5de; font: inherit; min-height: 44px; border: 0; background: none; cursor: pointer; }
+#balance:hover { color: white; }
+#balance:disabled { opacity: .6; }
+#histogram { width: 100%; display: block; height: 56px; background: repeating-linear-gradient(90deg, #93bbef26 0 1px, transparent 1px 25%), linear-gradient(0deg, #ffffff08, transparent); }
+.preview-col { background: #0a101b; }
+.editor-container[data-state="ready"] .preview-area { background-color: #171f2b; }
+#canvas { box-shadow: 0 8px 34px #0005; }
+#adjust-tab .slider-group.is-changed { border-left: 3px solid var(--accent, #3375eb); padding-left: 9px; }
+#adjust-tab .slider-header .value { font-variant-numeric: tabular-nums; }
+@media (max-height: 520px), (max-width: 720px) {
+    .tonal-panel { margin-bottom: 8px; }
+    #histogram { height: 35px; }
+}

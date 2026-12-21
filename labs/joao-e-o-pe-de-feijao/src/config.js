@@ -128,7 +128,7 @@ export const CHAPTERS = [
         subtitle: 'O pé que cresce',
         blurb: 'A mãe joga os feijões. Ao relento, algo verde sobe até as nuvens.',
         objective: 'Fale com a mãe, veja o pé crescer e suba até as nuvens.',
-        hint: 'Pule junto ao caule para agarrar. W sobe; folhas com vagem dourada valem glória.',
+        hint: 'Pule junto ao caule para agarrar. Na pausa, localize as vagens douradas.',
         music: 'night',
         sky: { preset: 'noite-lua', hour: 22.4, clouds: 0.22 }
     },
@@ -150,7 +150,7 @@ export const CHAPTERS = [
         subtitle: 'O machado',
         blurb: 'O gigante desce. Embaixo, um machado espera na lenha.',
         objective: 'Desça, pegue o machado e corte o pé de feijão.',
-        hint: 'Segure S para descer (Shift escorrega). Embaixo, E no machado e depois no tronco.',
+        hint: 'Desça pelo caule e corra para escorregar. Pegue o machado junto à pilha de lenha.',
         music: 'escape',
         sky: { preset: 'entardecer', hour: 17.55, clouds: 0.42 }
     }

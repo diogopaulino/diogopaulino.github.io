@@ -736,11 +736,31 @@
             });
 
             // Atalhos de teclado
+            document.querySelectorAll('[data-rhythm]').forEach(button => {
+                button.addEventListener('click', () => {
+                    const { focus, short, long } = this.el.inputs;
+                    const values = button.dataset.rhythm.split(',');
+                    [focus, short, long].forEach((field, index) => { field.value = values[index]; });
+                    focus.focus();
+                });
+            });
+            this.ambience = document.getElementById('quick-ambient');
+            this.ambience.value = this.settings.ambient;
+            this.ambience.addEventListener('change', () => {
+                this.sound.unlock();
+                this.settings.ambient = this.ambience.value;
+                this.persistSettings();
+                this.syncAmbient();
+                if (this.settings.ambient !== 'none') {
+                    if (this.settings.muted) this.toast('Som desativado. Use o botão de áudio para ouvir.');
+                    else if (!this.running || this.mode !== 'focus') this.toast('O ambiente toca durante o foco.');
+                }
+            });
             this.focusButton = document.getElementById('btn-focus');
             this.focusButton.addEventListener('click', () => {
                 const solo = document.querySelector('.app').classList.toggle('timer-only');
                 this.focusButton.setAttribute('aria-expanded', String(!solo));
-                this.focusButton.textContent = solo ? 'Mostrar tarefas e estatísticas' : 'Ocultar tarefas e estatísticas';
+                this.focusButton.textContent = solo ? 'Mostrar tarefas' : 'Ocultar tarefas';
             });
             document.addEventListener('keydown', (event) => this.handleShortcut(event));
 
@@ -781,6 +801,7 @@
             this.askNotificationsOnce();
             this.startLoop();
             this.requestWakeLock();
+            this.renderTime();
             this.renderControls();
             this.persistState();
             this.syncAmbient();
@@ -886,7 +907,8 @@
         }
 
         switchMode(mode, options = {}) {
-            if (!MODES[mode]) return;
+            // Um toque na aba ativa não deve descartar o progresso.
+            if (!MODES[mode] || (options.manual && mode === this.mode)) return;
 
             this.stopLoop();
             this.running = false;
@@ -959,6 +981,7 @@
         }
 
         applySettingsToTimer() {
+            this.ambience.value = this.settings.ambient;
             this.el.cycleTotal.textContent = this.settings.interval;
             this.round = clamp(this.round, 0, this.settings.interval);
             // Ciclo intocado pega a nova duração; em andamento/pausado mantém o total.
@@ -1388,7 +1411,7 @@
 
         renderControls() {
             this.el.toggle.classList.toggle('is-running', this.running);
-            this.el.toggleLabel.textContent = this.running ? 'Pausar' : 'Iniciar';
+            this.el.toggleLabel.textContent = this.running ? 'Pausar' : this.remaining < this.total ? 'Retomar' : 'Iniciar';
         }
 
         renderTime(options = {}) {

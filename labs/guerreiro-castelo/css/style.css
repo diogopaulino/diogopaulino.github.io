@@ -1067,3 +1067,18 @@ body[data-debug] .fps { display: inline; }
 .menu-actions { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .menu-actions #btnNewGame, .menu-actions #btnContinue { grid-column: 1 / -1; }
 .menu-actions button { min-height: 44px; }
+
+#newGameWarning {
+    grid-column: 1 / -1;
+    background: #1e0d0c;
+    border: 1px solid #edb57373;
+    padding: .85rem;
+}
+#newGameWarning p { margin: 0 0 .65rem; }
+#newGameWarning button { margin: .15rem 0; }
+#newGameWarning[hidden], #btnNewGame[hidden], #recap[hidden] { display: none; }
+#recap { padding-block: 0 .35rem; }
+#recap b { color: var(--book-foil); font-size: .8rem; letter-spacing: .08em; }
+#recap p { margin-bottom: .55rem; }
+#pauseOverlay :is(#btnResume, #btnQuitMenu) { grid-column: 1 / -1; }
+.game-shell:has(#menuOverlay:not([hidden])) > header .app-logo { visibility: hidden; }

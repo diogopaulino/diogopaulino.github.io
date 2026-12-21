@@ -1,0 +1,7 @@
+<svg viewBox="0 0 80 80" xmlns="http://www.w3.org/2000/svg">
+  <g fill="none" stroke="#ebe0b6" stroke-opacity=".12" stroke-width=".8">
+    <path d="M40 0Q40 40 0 40Q40 40 40 80Q40 40 80 40Q40 40 40 0ZM0 0 80 80M0 80 80 0"/>
+    <path d="M40 24Q43 37 56 40Q43 43 40 56Q37 43 24 40Q37 37 40 24Z" fill="#ebe0b6" fill-opacity=".06"/>
+    <circle cx="40" cy="40" r="12"/>
+  </g>
+</svg>

@@ -11,6 +11,7 @@
  * Tema claro/escuro do site troca a cor do ciclorama, o HDRI (overcast/dusk) e as luzes.
  */
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createStage } from '../../shared/gfx/stage.js';
 import { applyHDRI, pbrSet, tiledTexture } from '../../shared/gfx/assets.js';
 import { revolve, loop, mesh, xf } from './sculpt.js';
@@ -127,6 +128,61 @@ export function createStudio({ canvas, theme = 'dark', tier = 'auto', loadingMan
     gloss.receiveShadow = true;
     scene.add(gloss);
 
+    // Astrolábio de latão e opalas, modelado no Blender (tests/blender/astrolabio.py).
+    // A alidade avança um setor por combinação. O eixo segue a órbita da câmera,
+    // mantendo o ornamento no fundo, atrás da plataforma, mesmo no close.
+    const dial = new THREE.Group();
+    scene.add(dial);
+    let arm, opal;
+    let targetAngle = 0;
+    let angle = 0;
+    let lastMix = '';
+    const tint = new THREE.Color(0xffbe7d);
+    const dialReady = new GLTFLoader(loadingManager || undefined)
+        .loadAsync(new URL('../assets/astrolabio.glb', import.meta.url).href)
+        .then(({ scene: model }) => {
+            arm = model.getObjectByName('Alidade');
+            const metals = new Set();
+            model.traverse(node => {
+                if (!node.material) return;
+                if (node.material.name === 'Opala') opal = node.material;
+                else metals.add(node.material);
+            });
+            for (const mat of metals) {
+                mat.color.multiplyScalar(0.72);
+                mat.emissive.multiplyScalar(0.6);
+            }
+            dial.add(model);
+        })
+        .catch(() => { dial.visible = false; });
+
+    // Cortinas de veludo sob a luz difusa. As dobras largas e o fio vertical
+    // são gravados uma vez, incluindo a queda de luz nas laterais do palco.
+    const velvet = document.createElement('canvas');
+    velvet.width = 1024;
+    velvet.height = 256;
+    const gc = velvet.getContext('2d');
+    for (let i = 0; i < velvet.width; i++) {
+        const u = i / velvet.width;
+        const edge = Math.pow(Math.abs(u * 2 - 1), 0.65);
+        const phase = 195 * u + Math.sin(u * 54) * 2 + Math.sin(u * 15);
+        const fold = 0.48 + Math.sin(phase) * 0.27 + Math.sin(2 * phase - 1) * 0.15;
+        const shade = 255 * (1 - edge * (0.38 + fold * 0.58) - Math.random() * 0.048);
+        const grad = gc.createLinearGradient(0, 0, 0, 256);
+        const color = 'rgb(' + shade + ',' + shade + ',' + shade + ')';
+        grad.addColorStop(0, color);
+        grad.addColorStop(0.87, color);
+        grad.addColorStop(1, 'transparent');
+        gc.fillStyle = grad;
+        gc.fillRect(i, 0, 1, 256);
+    }
+    const drape = new THREE.Mesh(new THREE.PlaneGeometry(17, 8),
+        new THREE.MeshBasicMaterial({
+            map: new THREE.CanvasTexture(velvet), transparent: true, depthWrite: false, fog: false
+        }));
+    scene.add(drape);
+    drape.renderOrder = -2;
+
     // ---- luzes ----
     const spot = (x, y, z, tx, ty, tz, angle, pen) => {
         const l = new THREE.SpotLight(0xffffff, 1, 30, angle, pen, 2);
@@ -235,6 +291,8 @@ export function createStudio({ canvas, theme = 'dark', tier = 'auto', loadingMan
         if (current === name) return;
         current = name;
         cycMat.color.set(T.cyc);
+        drape.material.color.set(name === 'light' ? 0xe7cfaa : 0x411d48);
+        drape.material.opacity = name === 'light' ? 0.6 : 0.92;
         renderer.setClearColor(T.cyc, 1);
         key.color.set(T.key);
         key.intensity = T.keyI;
@@ -280,7 +338,15 @@ export function createStudio({ canvas, theme = 'dark', tier = 'auto', loadingMan
     setTheme(theme);
 
     return {
-        stage, scene, turntable, key, burst, setTheme,
+        stage, scene, turntable, key, burst, setTheme, dialReady,
+        setMixColor(mix, accent) {
+            if (mix === lastMix) return;
+            if (lastMix) targetAngle += Math.PI / 6;
+            lastMix = mix;
+            tint.set(accent).lerp(new THREE.Color(0xffb450), 0.35);
+            led.emissive.copy(tint);
+            sparkU.uColor.value.copy(tint);
+        },
         /** Foco do desfoque de fundo: nítido até ~1,3 m além do personagem; o ciclorama derrete. */
         setFocus(dist) {
             const p = stage.pipeline.params;
@@ -288,12 +354,23 @@ export function createStudio({ canvas, theme = 'dark', tier = 'auto', loadingMan
             p.dofRange = 3.6;
             p.dofMax = 0.4;
         },
-        update(dt, t) {
+        update(dt, t, animateDial) {
             const cam = stage.camera.position;
             const hl = Math.hypot(cam.x, cam.z) || 1;
             halo.position.set((-cam.x / hl) * 4.5, 1.5, (-cam.z / hl) * 4.5);
             halo.lookAt(cam.x, 1.5, cam.z);
             dustU.uTime.value = t;
+            drape.position.set((-cam.x / hl) * 6, 3.96, (-cam.z / hl) * 6);
+            drape.lookAt(cam.x, drape.position.y, cam.z);
+            dial.position.set((-cam.x / hl) * 1.65, 1.14, (-cam.z / hl) * 1.65);
+            dial.lookAt(cam.x, dial.position.y, cam.z);
+            dial.scale.setScalar(0.99);
+            if (arm) {
+                if (animateDial) targetAngle += dt * 0.047;
+                angle += (targetAngle - angle) * (animateDial ? 1 - Math.exp(-4 * dt) : 1);
+                arm.rotation.z = angle;
+            }
+            if (opal) opal.emissive.copy(tint);
             const h = renderer.domElement.height;
             dustU.uScale.value = h / 720;
             sparkU.uScale.value = h / 720;

@@ -64,6 +64,7 @@
         mutation: 1,
         glow: 1,
         mirror: true,
+        floor: true,
         flicker: true,
         scanlines: true,
         vignette: true,
@@ -104,6 +105,9 @@
     let fpsFrames = 0;
     let scanPattern = null;
     let vignetteGrad = null;
+    let projection = null;
+    let floorPhase = 0;
+    let horizonGlow;
 
     const atlas = {
         body: document.createElement('canvas'),
@@ -319,6 +323,12 @@
         lineCtx.fillStyle = 'rgba(0, 0, 0, 0.26)';
         lineCtx.fillRect(0, 0, 1, unit);
         scanPattern = ctx.createPattern(line, 'repeat');
+        horizonGlow = ctx.createLinearGradient(0, height * .66, 0, height);
+        horizonGlow.addColorStop(0, 'transparent');
+        horizonGlow.addColorStop(.47, hexToRgba(preset().glow, .04));
+        horizonGlow.addColorStop(.53, hexToRgba(preset().glow, .26));
+        horizonGlow.addColorStop(.7, hexToRgba(preset().glow, .06));
+        horizonGlow.addColorStop(1, 'transparent');
 
         const radius = Math.max(width, height) * 0.75;
         vignetteGrad = ctx.createRadialGradient(
@@ -371,6 +381,8 @@
             if (pulse.life <= 0) pulses.splice(i, 1);
         }
 
+        floorPhase = (floorPhase + dt * settings.speed * motionScale * .9) % 1;
+        if (projection && (projection.age += dt) >= 4) projection = null;
         updateMessages(dt);
     }
 
@@ -427,6 +439,8 @@
             drawLayer(layers[l]);
         }
 
+        if (settings.floor) drawFloor(colors);
+        drawPulses(colors);
         drawMessages(colors);
 
         ctx.globalCompositeOperation = 'source-over';
@@ -435,6 +449,71 @@
         if (settings.glow > 0.05) applyBloom();
         if (settings.scanlines) drawScanlines();
         if (settings.vignette) drawVignette();
+        if (projection) drawProjection(colors);
+    }
+
+    // Plano em perspectiva. As faixas aceleram conforme se aproximam
+    // da câmera (z²). Os reflexos usam os mesmos glifos da camada frontal.
+    function drawFloor(colors) {
+        const y = height * .84;
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = horizonGlow;
+        ctx.fillRect(0, height * .66, width, height * .34);
+        ctx.strokeStyle = colors.body;
+        ctx.lineWidth = dpr;
+        ctx.beginPath();
+        const cx = width / 2;
+        const n = Math.ceil(width / (74 * dpr));
+        for (let i = -n; i <= n; i++) {
+            const offset = cx * i / (n / 2);
+            ctx.moveTo(cx + offset * .24, y);
+            ctx.lineTo(cx + offset, height);
+        }
+        for (let i = 0; i < 9; i++) {
+            const z = (i + (reducedMotionQuery.matches ? 0 : floorPhase)) / 9;
+            const row = y + (height - y) * z * z;
+            ctx.moveTo(0, row);
+            ctx.lineTo(width, row);
+        }
+        ctx.globalAlpha = .22;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+    }
+
+    function drawPulses(colors) {
+        ctx.lineWidth = 1.3 * dpr;
+        ctx.strokeStyle = colors.head;
+        for (const pulse of pulses) {
+            ctx.globalAlpha = pulse.life * .6;
+            ctx.beginPath();
+            ctx.arc(pulse.x, pulse.y, pulse.r + 4 * dpr, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+    }
+
+    function drawProjection(colors) {
+        const { chars, age } = projection;
+        const still = paused || reducedMotionQuery.matches;
+        const visible = still ? chars.length : Math.floor(chars.length * Math.min(1, age / 1.1));
+        const message = chars.map((c, i) => i < visible ? c : glyphs[(i + Math.floor(age * 20)) % glyphs.length]).join('');
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, (4 - age) / .7);
+        ctx.fillStyle = 'rgba(0, 0, 0, .84)';
+        const font = Math.max(16 * dpr, Math.min(44 * dpr, width / (chars.length * .74)));
+        const half = Math.ceil(chars.length / 2);
+        const lines = chars.length * font * .65 > width * .92
+            ? [Array.from(message).slice(0, half).join(''), Array.from(message).slice(half).join('')] : [message];
+        const h = font * (lines.length + 1.3);
+        ctx.fillRect(0, (height - h) / 2, width, h);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '700 ' + font + 'px monospace';
+        ctx.fillStyle = colors.head;
+        ctx.shadowColor = colors.glow;
+        ctx.shadowBlur = 14 * dpr;
+        lines.forEach((line, i) => ctx.fillText(line, width / 2, height / 2 + (i - (lines.length - 1) / 2) * font * 1.2, width * .94));
+        ctx.restore();
     }
 
     function drawLayer(layer) {
@@ -447,6 +526,8 @@
         const rows = layer.rows;
         const grid = layer.grid;
         const hasPulses = pulses.length > 0;
+        const horizon = settings.floor ? height * .84 : Infinity;
+        const reflect = settings.floor && layer === front();
         const flicker = settings.flicker && motionScale === 1;
 
         for (let s = 0; s < layer.streams.length; s++) {
@@ -465,6 +546,7 @@
 
                 let a = FALLOFF[((i / len) * 128) | 0] * base;
                 const cy = Math.round((row + 0.5) * cellH);
+                if (cy > horizon) continue;
 
                 if (hasPulses) a += pulseBoost(cx, cy, row * cols + stream.x, grid);
                 if (flicker && Math.random() < 0.016) a *= 0.3;
@@ -481,6 +563,13 @@
                     sx, sy, tile, tile,
                     cx - half, cy - half, dest, dest
                 );
+                if (reflect && cy > height * .60) {
+                    const depth = (horizon - cy) / (height * .24);
+                    const stretch = (cx - width * .5) * .34 * depth;
+                    ctx.globalAlpha = a * .72 * (1 - depth);
+                    ctx.drawImage(atlas.body, sx, sy, tile, tile,
+                        cx + stretch - half, horizon + depth * height * .16 - half * .7, dest, dest * .7);
+                }
             }
         }
     }
@@ -789,7 +878,7 @@
         glow: function (v) { return v.toFixed(2) + 'x'; }
     };
 
-    const SWITCHES = ['mirror', 'flicker', 'scanlines', 'vignette', 'sound'];
+    const SWITCHES = ['floor', 'mirror', 'flicker', 'scanlines', 'vignette', 'sound'];
 
     function selectGroup(selector, attr, value) {
         document.querySelectorAll(selector).forEach(function (btn) {
@@ -833,7 +922,9 @@
         });
 
         ui.message.value = settings.message;
+        document.getElementById('injectMessage').disabled = !settings.message.trim();
         applyPresetColors();
+        buildOverlays();
     }
 
     document.querySelectorAll('.preset-btn').forEach(function (btn) {
@@ -841,6 +932,7 @@
             settings.preset = btn.dataset.preset;
             selectGroup('.preset-btn', 'preset', settings.preset);
             applyPresetColors();
+            buildOverlays();
             buildAtlas();
             saveSettings();
         });
@@ -903,15 +995,34 @@
 
     ui.message.addEventListener('input', function () {
         settings.message = ui.message.value;
+        document.getElementById('injectMessage').disabled = !settings.message.trim();
+        if (!settings.message.trim()) {
+            projection = null;
+            messageStreams.length = 0;
+        }
         saveSettings();
     });
 
     ui.message.addEventListener('keydown', function (event) {
-        if (event.key === 'Enter') spawnMessage();
+        if (!event.isComposing && event.key === 'Enter') projectMessage();
+        if (event.key === 'Escape') {
+            setControls(false);
+            ui.toggleControls.focus({ preventScroll: true });
+        }
         event.stopPropagation();
     });
 
-    document.getElementById('injectMessage').addEventListener('click', spawnMessage);
+    function projectMessage() {
+        const message = settings.message.trim();
+        if (!message) return;
+        setControls(false);
+        ui.message.blur();
+        projection = { chars: Array.from(message.toUpperCase()), age: 0 };
+        messageTimer = 4;
+        if (paused) setPaused(false);
+        needsDraw = true;
+    }
+    document.getElementById('injectMessage').addEventListener('click', projectMessage);
     document.getElementById('replayIntro').addEventListener('click', function () {
         setControls(false);
         runBoot();
@@ -936,6 +1047,10 @@
 
     document.getElementById('reset').addEventListener('click', function () {
         const message = settings.message;
+        if (settings.sound) Sound.stop();
+        messageStreams.length = 0;
+        projection = null;
+        pulses.length = 0;
         Object.assign(settings, DEFAULTS, { message: message });
         rebuildAll();
     });
@@ -1018,8 +1133,8 @@
 
     function syncFullscreenIcon() {
         const on = isFullscreen();
-        ui.fullscreen.querySelector('.fs-enter').hidden = on;
-        ui.fullscreen.querySelector('.fs-exit').hidden = !on;
+        ui.fullscreen.querySelector('.fs-enter').toggleAttribute('hidden', on);
+        ui.fullscreen.querySelector('.fs-exit').toggleAttribute('hidden', !on);
         ui.fullscreen.classList.toggle('is-active', on);
     }
 
@@ -1042,8 +1157,8 @@
         pauseBtn.setAttribute('aria-label', on ? 'Continuar a chuva' : 'Pausar a chuva');
         pauseBtn.title = on ? 'Continuar (Espaço)' : 'Pausar (Espaço)';
         pauseBtn.classList.toggle('is-active', on);
-        pauseBtn.querySelector('.ic-pause').hidden = on;
-        pauseBtn.querySelector('.ic-play').hidden = !on;
+        pauseBtn.querySelector('.ic-pause').toggleAttribute('hidden', on);
+        pauseBtn.querySelector('.ic-play').toggleAttribute('hidden', !on);
     }
 
     pauseBtn.addEventListener('click', function () { setPaused(!paused); });
@@ -1056,7 +1171,7 @@
             x: clientX * dpr,
             y: clientY * dpr,
             r: 0,
-            speed: Math.max(width, height) * 0.8,
+            speed: reducedMotionQuery.matches ? 12 * dpr : Math.max(width, height) * 0.8,
             band: 90 * dpr,
             life: 1
         });
@@ -1064,7 +1179,15 @@
         needsDraw = true;
     }
 
+    let lastPulse = 0;
     canvas.addEventListener('pointerdown', function (event) {
+        if (projection) projection = null;
+        lastPulse = event.timeStamp;
+        addPulse(event.clientX, event.clientY);
+    });
+    canvas.addEventListener('pointermove', function (event) {
+        if (!event.buttons || paused || reducedMotionQuery.matches || event.timeStamp - lastPulse < 120) return;
+        lastPulse = event.timeStamp;
         addPulse(event.clientX, event.clientY);
     });
 

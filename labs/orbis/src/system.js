@@ -30,7 +30,7 @@ import {
     NEBULA_VERT, NEBULA_FRAG,
     STARFIELD_VERT, STARFIELD_FRAG,
     MOON_FRAG
-} from './shaders.js?v=6';
+} from './shaders.js?v=7';
 import {
     GM_SUN, G, makeOrbit, orbitPosition, orbitPointAtE, orbitSpeed,
     poleToEcliptic, primeNodeToEcliptic, axialTilt, wrapPi
@@ -158,6 +158,7 @@ export class StarSystem {
         this.orbitLines = new THREE.Group();
         this.group.add(this.orbitLines);
         this._tex = new Map();
+        this._details = new Map();
     }
 
     _map(id) {
@@ -172,38 +173,65 @@ export class StarSystem {
         return this._tex.get(id);
     }
 
-    // A visão geral usa as pinturas. Só o primeiro voo para a Terra pede
-    // os mapas orbitais. O atlas antigo continua válido durante a decodificação.
-    _earthDetail(body) {
-        if (body.loadingEarth || body.uniforms.uEarth.value) return;
-        body.loadingEarth = true;
-        const load = async id => {
-            const image = new Image();
-            image.src = new URL('../../shared/assets/' + id + '.webp', import.meta.url).href;
-            await image.decode();
-            return image;
-        };
-        const replace = (id, image) => {
-            const map = this._map(id);
-            // Não redimensione uma textura que já foi enviada à GPU.
+    // As pinturas procedurais bastam para a visão geral. Os voos para um
+    // planeta reaproveitam o mesmo mapa e a mesma decodificação, mesmo se o
+    // usuário alternar entre planetas enquanto o primeiro ainda carrega.
+    _surface(id) {
+        if (this._details.has(id)) return this._details.get(id);
+        const image = new Image();
+        const nasa = ['earth', 'earth-night', 'moon'].includes(id);
+        const dir = nasa ? '../../shared/assets/' : '../../shared/assets/planets/';
+        image.decoding = 'async';
+        image.src = new URL(dir + id + '.webp', import.meta.url).href;
+        const pending = image.decode().then(() => {
+            const map = id === 'earth-night' ? new THREE.Texture() : this._map(id);
+            // O tamanho alocado na GPU não pode mudar depois do upload.
             map.dispose();
+            map.colorSpace = THREE.SRGBColorSpace;
+            map.wrapS = THREE.RepeatWrapping;
             map.image = image;
             map.needsUpdate = true;
-        };
-        // A Lua pode terminar de carregar depois da Terra.
-        load('moon').then(image => replace('moon', image)).catch(() => {});
-        Promise.all([load('earth'), load('earth-night')]).then(([day, night]) => {
-            replace('earth', day);
-            const lights = new THREE.Texture(night);
-            lights.colorSpace = THREE.SRGBColorSpace;
-            lights.wrapS = THREE.RepeatWrapping;
-            lights.needsUpdate = true;
-            body.uniforms.uNightMap.value = lights;
-            body.uniforms.uEarth.value = true;
+            return map;
         }).catch(() => {
-            // Sem rede, mantenha a pintura e permita tentar no próximo voo.
-            body.loadingEarth = false;
+            // Preserve a pintura e permita outra tentativa no próximo voo.
+            this._details.delete(id);
+            return null;
         });
+        this._details.set(id, pending);
+        return pending;
+    }
+
+    // As duas luas menores de Marte têm contorno irregular. A geometria
+    // gerada no Blender substitui as esferas só quando o foco chega a Marte.
+    async _martianMoons(body) {
+        if (body.rockyMoons) return;
+        body.rockyMoons = true;
+        try {
+            const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+            const { scene } = await new GLTFLoader().loadAsync(new URL('../assets/marte.glb', import.meta.url).href);
+            if (!this.bodies.includes(body)) return;
+            for (const { def, mesh } of body.moons) {
+                const rock = scene.getObjectByName(def.texture);
+                if (!rock) continue;
+                const radius = mesh.geometry.parameters.radius;
+                mesh.geometry.dispose();
+                mesh.geometry = rock.geometry.scale(radius, radius, radius);
+            }
+        } catch {
+            body.rockyMoons = false;
+        }
+    }
+
+    async _detail(body) {
+        const id = body.params.texture;
+        if (id === 'mars') this._martianMoons(body);
+        if (id !== 'earth') return this._surface(id);
+        this._surface('moon');
+        const [day, night] = await Promise.all([this._surface(id), this._surface('earth-night')]);
+        if (day && night) {
+            body.uniforms.uNightMap.value = night;
+            body.uniforms.uEarth.value = true;
+        }
     }
 
     _buildBackground() {
@@ -771,7 +799,7 @@ export class StarSystem {
     setSolo(index) {
         this.focusIndex = index;
         const body = this.bodies[index];
-        if (body?.params.texture === 'earth') this._earthDetail(body);
+        if (body?.params.texture) this._detail(body);
         this.bodies.forEach((b, i) => {
             b.root.visible = true;
             b.moons.forEach((m) => { m.line.visible = i === index; });

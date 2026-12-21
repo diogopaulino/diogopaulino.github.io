@@ -38,7 +38,8 @@
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=18">
-    <link rel="stylesheet" href="css/style.css?v=10">
+    <link rel="stylesheet" href="css/style.css?v=11">
+    <link rel="stylesheet" href="../shared/storybook.css?v=1">
 
     <script type="application/ld+json">
     {
@@ -89,7 +90,7 @@
     </script>
 </head>
 
-<body>
+<body data-story="guerreiro">
     <main class="game-shell">
         <header data-lab-header data-fullscreen data-title="O Guerreiro e o Castelo" data-back-href="/labs/" data-back-label="Labs">
             <template data-slot="logo">
@@ -181,6 +182,7 @@
         <div id="loadingOverlay" class="overlay loading-overlay">
             <img class="loading-scene" src="../previews/guerreiro-castelo.webp" alt="" decoding="async" fetchpriority="low">
             <div class="loading-card">
+                <img class="story-art" src="landscape.svg" width="480" height="112" alt="">
                 <span class="ember" aria-hidden="true"></span>
                 <h1>O Guerreiro e o Castelo</h1>
                 <p class="sub">do outro lado do mar</p>
@@ -193,9 +195,10 @@
         <div id="menuOverlay" class="overlay menu-overlay">
             <div class="overlay-card menu-card">
                 <div class="menu-head">
+                    <img class="story-art" src="landscape.svg" width="480" height="112" alt="">
                     <p class="eyebrow">uma história antes de dormir</p>
                     <h1>O Guerreiro e o Castelo<br><span>do Outro Lado do Mar</span></h1>
-                    <p class="lede">Dico atravessa o mar com Teco para resgatar Camila. Tempestade, stealth, um tigre e a fuga sob flechas.</p>
+                    <p class="lede">Dico atravessa o mar com Teco para resgatar Camila. Evite os guardas, enfrente o tigre e fuja sob uma chuva de flechas.</p>
                     <details class="quick-help">
                     <summary>Comandos rápidos</summary>
                     <ul class="howto" aria-label="Como jogar">
@@ -209,6 +212,11 @@
                 <div class="menu-actions">
                     <button id="btnContinue" class="primary-button" type="button" disabled>Continuar</button>
                     <button id="btnNewGame" class="primary-button" type="button">Novo jogo</button>
+                    <div id="newGameWarning" hidden>
+                        <p>Começar outra história apaga o avanço salvo neste navegador.</p>
+                        <button id="btnKeepSave" class="ghost-button" type="button">Cancelar</button>
+                        <button id="btnReplaceSave" class="primary-button" type="button">Apagar e começar</button>
+                    </div>
                     <button id="btnControls" class="ghost-button" type="button">Controles</button>
                     <button id="btnSettings" class="ghost-button" type="button">Configurações</button>
                 </div>
@@ -255,6 +263,10 @@
             <div class="overlay-card" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
                 <h2 id="pauseTitle">Pausa</h2>
                 <p id="pauseObjective" class="pause-objective"></p>
+                <details id="recap" class="chapter-notes" hidden>
+                    <summary>Reler a conversa</summary>
+                    <div id="recapLines"></div>
+                </details>
                 <div class="menu-actions">
                     <button id="btnResume" class="primary-button" type="button">Continuar</button>
                     <button id="btnRestartCp" class="ghost-button" type="button">Reiniciar checkpoint</button>
@@ -267,6 +279,7 @@
 
         <div id="endOverlay" class="overlay end-overlay" hidden>
             <div class="overlay-card end-card">
+                <img class="story-art" src="landscape.svg" width="480" height="112" alt="">
                 <p class="eyebrow">fim</p>
                 <h1>O Guerreiro e o Castelo<br><span>do Outro Lado do Mar</span></h1>
                 <p class="lede">Fim da história. Dico, Teco e Camila voltaram em segurança para casa.</p>
@@ -309,7 +322,7 @@
         }
     }
     </script>
-    <script type="module" src="js/main.js?v=50" onerror="guerreiroLoadError()"></script>
+    <script type="module" src="js/main.js?v=51" onerror="guerreiroLoadError()"></script>
 </body>
 
 </html>

@@ -1138,3 +1138,29 @@ select {
 }
 #tryBatch:hover { border-color: var(--accent); }
 #tryBatch:disabled { cursor: progress; }
+
+#purpose { margin-bottom: 12px; min-height: 44px; }
+.volume:not([hidden]) {
+    display: grid; grid-template-columns: minmax(0,1fr) auto;
+    margin: 0 0 18px; gap: clamp(14px, 4vw, 38px); align-items: center;
+    border-radius: 16px; padding: 18px 22px; background: radial-gradient(circle at 95% 0, #264c66, transparent 53%), #101d34;
+    color: #eff8ff; font-variant-numeric: tabular-nums;
+}
+.volume-chart div { display: flex; justify-content: space-between; gap: 6px; font-size: .8rem; }
+.volume-chart i { display: block; height: 7px; margin-top: 5px; background: #90a7c4; border-radius: 5px; }
+#source-bar { margin-bottom: 12px; }
+#result-bar { background: linear-gradient(90deg, #22a5dc, #64efd1); }
+.volume-figure { display: grid; text-align: right; gap: 3px; }
+.volume-figure strong { font-size: clamp(1.45rem, 3vw, 2.25rem); color: #76f2d7; letter-spacing: -.045em; }
+.volume-figure span { font-size: .78rem; color: #d4e7fa; }
+.bigger .volume-figure strong { color: #ffc880; }
+.bigger #result-bar { background: #ffc880; }
+.card .thumb { background: #0e1f36; }
+.app-container:not([data-state="filled"]) .upload-zone {
+    background: radial-gradient(ellipse at 52% 56%, #3d82ef21, transparent 65%),
+        radial-gradient(circle, #5c8cb633 1px, transparent 1.1px) 0 0 / 18px 18px, var(--bg-card);
+}
+@media(max-width: 500px) {
+    .volume:not([hidden]) { padding: 14px 12px; }
+    .volume-chart div { font-size: .75rem; }
+}

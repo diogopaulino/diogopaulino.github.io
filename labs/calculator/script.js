@@ -616,6 +616,7 @@ function toggleHistory(force) {
     if (prefs.mode === 'currency') return;
     const open = typeof force === 'boolean' ? force : historySheet.hidden;
     historySheet.hidden = !open;
+    if (!open) disarmClear();
     btnHistory.setAttribute('aria-expanded', String(open));
     if (open) {
         renderHistory();
@@ -631,7 +632,20 @@ $('#btn-history-close').addEventListener('click', () => toggleHistory(false));
 $('#btn-history-copy').addEventListener('click', () => {
     copyText(history.map(item => `${item.expr} = ${item.result}`).join('\n'));
 });
-$('#btn-history-clear').addEventListener('click', () => {
+const historyClear = $('#btn-history-clear');
+let armClear = 0;
+function disarmClear() {
+    clearTimeout(armClear);
+    armClear = 0;
+    historyClear.textContent = 'Limpar';
+}
+historyClear.addEventListener('click', () => {
+    if (!armClear) {
+        historyClear.textContent = 'Confirmar?';
+        armClear = setTimeout(disarmClear, 4000);
+        return;
+    }
+    disarmClear();
     history = [];
     syncAnswer();
     store.set(KEYS.history, history);
@@ -645,6 +659,40 @@ historyList.addEventListener('click', (e) => {
     if (!item) return;
     toggleHistory(false);
     insertAnswer(item);
+});
+
+// A memória guarda a representação decimal completa. O visor pode
+// arredondar a exibição sem introduzir erro nas próximas operações.
+const memorySlot = $('#memory-value');
+let memory = null;
+try {
+    if (prefs.memory != null) memory = Dec.parse(prefs.memory);
+} catch { delete prefs.memory; }
+
+function showMemory() {
+    const text = memory ? formatDec(memory) : '—';
+    memorySlot.textContent = text;
+    memorySlot.title = memory ? memory.toString() : 'Memória vazia';
+    for (const key of ['read', 'clear']) $(`[data-memory="${key}"]`).disabled = !memory;
+}
+showMemory();
+$('.memory-bank').addEventListener('click', event => {
+    const action = event.target.closest('[data-memory]')?.dataset.memory;
+    if (!action) return;
+    if (action === 'read') {
+        if (memory) insertAnswer({ expr: 'MR', result: memory.toString() });
+        return;
+    }
+    if (action === 'clear') memory = null;
+    else {
+        const value = currentValue();
+        if (!value) return toast('Complete a expressão primeiro');
+        memory = (memory || Dec.zero)[action](value);
+    }
+    prefs.memory = memory?.toString() ?? null;
+    savePrefs();
+    showMemory();
+    announce(memory ? 'Memória ' + formatDec(memory) : 'Memória limpa');
 });
 
 function insertAnswer(item) {
@@ -904,6 +952,8 @@ function formatRate(r) {
 }
 
 function convert(direction) {
+    const total = $('#fee-total');
+    total.textContent = '';
     if (!rates) return;
     const from = currencyOne.value;
     const to = currencyTwo.value;
@@ -918,6 +968,7 @@ function convert(direction) {
     b.textContent = `1 ${to} = ${formatRate(1 / cross)} ${from}`;
     rateEl.append(a, b);
 
+    amountSide = direction;
     const srcInput = direction === 'one' ? amountOne : amountTwo;
     const dstInput = direction === 'one' ? amountTwo : amountOne;
     const factor = direction === 'one' ? cross : 1 / cross;
@@ -928,6 +979,14 @@ function convert(direction) {
         return;
     }
     dstInput.value = formatMoney(v * factor);
+    const fee = $('#fee');
+    const percent = fee.valueAsNumber;
+    if (!fee.validity.valid) total.textContent = 'Use um percentual de 0 a 100.';
+    else if (percent > 0) {
+        const target = direction === 'one' ? v * factor : v;
+        const extra = target * percent / 100;
+        total.textContent = `Com acréscimo · ${formatMoney(target + extra)} ${to} (+${formatMoney(extra)} ${to})`;
+    }
     dstInput.classList.remove('is-invalid');
     prefs.from = from;
     prefs.to = to;
@@ -946,6 +1005,8 @@ function initCurrency() {
 
 currencyOne.addEventListener('change', () => convert('one'));
 currencyTwo.addEventListener('change', () => convert('one'));
+let amountSide = 'one';
+$('#fee').addEventListener('input', () => convert(amountSide));
 amountOne.addEventListener('input', () => convert('one'));
 amountTwo.addEventListener('input', () => convert('two'));
 [amountOne, amountTwo].forEach((input) => {

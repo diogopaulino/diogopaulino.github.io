@@ -52,10 +52,15 @@ export function createSky() {
                     float layer = float(i);
                     float u = azimuth * (28.0 - layer * 14.0) + layer * 4.8;
                     float height = 0.035 + hash21(vec2(floor(u), layer)) * (0.28 - layer * 0.09);
-                    vec2 window = vec2(u * 6.0, h * 100.0);
+                    // Recuo dos últimos andares e antenas das torres.
+                    float edge = abs(fract(u) - 0.5);
+                    height += 0.022 * step(edge, 0.32) + 0.035 * step(edge, 0.022);
+                    vec2 window = vec2(u * 8.0, h * 135.0);
                     vec2 uv = abs(fract(window) - 0.5);
                     float lit = step(0.71, hash21(floor(window))) * (1.0 - smoothstep(0.17, 0.29, max(uv.x, uv.y)));
                     vec3 towers = mix(uGround, uHorizon, 0.11 - layer * 0.07) + lit * vec3(0.14, 0.105, 0.06);
+                    towers += vec3(0.85,0.08,0.02) * step(height-0.005, h) * step(edge, 0.022);
+                    towers += uHorizon * smoothstep(0.465, 0.496, edge) * 0.15;
                     col = mix(col, towers, 1.0 - smoothstep(height, height + 0.002, h));
                 }
                 float alt = (h - 0.015) * 15.0;
@@ -244,6 +249,40 @@ export function createRoad(station, fogDensity = 0.008, lamps = 0) {
     return { group, uniforms, sidewalkMat };
 }
 
+// Passarela com vigas trianguladas, guarda-corpo e sinalização suspensa.
+// Cada cor vira uma única malha compartilhada por todas as passarelas.
+function viaduct(mats) {
+    const group = new THREE.Group();
+    const parts = new Map();
+    const beam = (mat, x, y, z, w, h, d, roll = 0) => {
+        if (!parts.has(mat)) parts.set(mat, []);
+        parts.get(mat).push(new THREE.BoxGeometry(w, h, d).rotateZ(roll).translate(x, y, z));
+    };
+    beam(mats.dark, 0, 6.2, 0, 27, .62, 3.6);
+    beam(mats.dark, 0, 8.25, 0, 27, .23, 3.6);
+    for (const side of [-1, 1]) {
+        const lamp = side < 0 ? mats.neonA : mats.neonB;
+        const x = side * 8.55;
+        beam(mats.dark, x, 3, 0, .6, 6, 2);
+        beam(mats.dark, side * 7.48, 5.42, 0, 2.9, .38, 1.5, -.56 * side);
+        beam(lamp, x, 3.1, 1.01, .13, 5.2, .06);
+        beam(lamp, side * 6.6, 6.34, 1.8, 13.2, .1, .08);
+        beam(lamp, side * 6.6, 8.22, 1.8, 13.2, .07, .08);
+        for (let i = 0; i < 7; i++) {
+            beam(mats.dark, side * (i * 1.9 + .95), 7.31, 1.62, 2.56, .13, .18, side * (i % 2 ? .73 : -.73));
+        }
+        for (const lane of [1.8, 5.4]) {
+            beam(mats.dark, side * lane, 5.82, 1.7, 1.6, .82, .27);
+            for (const s of [-1, 1]) beam(lamp, side * lane + s * .22, 5.82, 1.86, .62, .13, .05, s * .64);
+        }
+    }
+    for (const [mat, list] of parts) {
+        group.add(new THREE.Mesh(mergeGeometries(list), mat));
+        for (const part of list) part.dispose();
+    }
+    return group;
+}
+
 export class City {
     constructor(scene, quality, mats) {
         this.scene = scene;
@@ -252,6 +291,7 @@ export class City {
         this.chunks = [];
         this.lampLights = [];
         this.seed = 1;
+        this.bridge = viaduct(mats);
 
         for (let i = 0; i < CHUNK.count; i++) {
             const chunk = this.buildChunk(i);
@@ -317,6 +357,11 @@ export class City {
             group.add(board);
         }
         this.mergeChunk(group);
+        if (index % 4 === 1) {
+            const crossing = this.bridge.clone();
+            crossing.position.z = 19;
+            group.add(crossing);
+        }
     }
 
     /**

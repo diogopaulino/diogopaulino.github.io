@@ -7,7 +7,7 @@
 import { initScreen, fit, toBuffer } from './screen.js';
 import { Audio } from './audio.js';
 import { hitTest } from './scenes.js';
-import { initGame, update, draw, handleNumber, currentSpots, debugApi, setHover, chooseSpot } from './game.js';
+import { initGame, update, draw, handleNumber, currentSpots, debugApi, setHover, chooseSpot, partyPlan, restart } from './game.js';
 import { buildSprites } from './sprites.js';
 
 const STEP = 1 / 60;
@@ -18,9 +18,68 @@ let accumulator = 0;
 let last = 0;
 let running = true;
 let rafId = 0;
+const plan = document.getElementById('plan');
+const pad = document.getElementById('number-pad');
+const planCount = document.getElementById('plan-count');
+let previousSpots;
+let previousCount = -1;
+
+function refreshChoices() {
+  const spots = currentSpots();
+  if (spots === previousSpots) return;
+  previousSpots = spots;
+  const count = partyPlan().checks.filter(Boolean).length;
+  if (previousCount !== count) {
+    previousCount = count;
+    planCount.textContent = count + '/3';
+    document.getElementById('btn-plan').setAttribute('aria-label', `Preparativos da festa, ${count} de 3`);
+  }
+  pad.replaceChildren();
+  for (const spot of spots || []) {
+    if (spot.n < 0 || spot.w >= 200) continue;
+    const button = document.createElement('button');
+    button.className = 'hud-btn';
+    button.type = 'button';
+    button.textContent = spot.n;
+    button.addEventListener('click', () => handleNumber(spot.n));
+    pad.append(button);
+  }
+}
+
+function setupPlan() {
+  const again = document.getElementById('plan-again');
+  document.getElementById('btn-plan').addEventListener('click', () => {
+    const { checks, note, tips } = partyPlan();
+    document.getElementById('plan-note').textContent = note;
+    plan.querySelectorAll('li').forEach((li, i) => {
+      li.classList.toggle('done', checks[i]);
+      li.querySelector('span').textContent = tips[i];
+    });
+    again.textContent = 'Recomeçar';
+    plan.showModal();
+    Audio.suspend();
+  });
+  again.addEventListener('click', () => {
+    if (again.textContent === 'Recomeçar') {
+      again.textContent = 'Confirmar reinício';
+      return;
+    }
+    restart();
+    plan.close();
+  });
+  plan.addEventListener('close', () => {
+    last = 0;
+    accumulator = 0;
+    if (!document.hidden) {
+      Audio.resume();
+      if (currentSpots()) Audio.repeatLast();
+      startLoop();
+    }
+  });
+}
 
 function loop(now) {
-  if (!running) {
+  if (!running || plan.open) {
     rafId = 0;
     return;
   }
@@ -40,6 +99,7 @@ function loop(now) {
   if (guard === 8) accumulator = 0;
 
   draw(ctx);
+  refreshChoices();
   rafId = requestAnimationFrame(loop);
 }
 
@@ -53,7 +113,7 @@ function startLoop() {
    -------------------------------------------------------------------------- */
 
 function onKeyDown(event) {
-  if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (plan.open || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
 
   if (event.target.closest?.('button, a') && (event.key === ' ' || event.key === 'Enter')) return;
   if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
@@ -145,6 +205,7 @@ async function boot() {
   try {
     await buildSprites();
     initGame();
+    setupPlan();
     if (typeof window !== 'undefined') window.__ravi = debugApi();
 
     window.addEventListener('keydown', onKeyDown);
@@ -162,7 +223,7 @@ async function boot() {
 
     // Perdeu o foco (outra janela/app): som suspende; volta ao focar.
     window.addEventListener('blur', () => Audio.suspend());
-    window.addEventListener('focus', () => { if (!document.hidden) Audio.resume(); });
+    window.addEventListener('focus', () => { if (!document.hidden && !plan.open) Audio.resume(); });
 
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
@@ -177,7 +238,7 @@ async function boot() {
         running = true;
         last = 0;
         accumulator = 0;
-        Audio.resume();
+        if (!plan.open) Audio.resume();
         startLoop();
       }
     });

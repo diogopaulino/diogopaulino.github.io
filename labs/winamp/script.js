@@ -1,3 +1,5 @@
+import { cover, drawPeaks } from "./art.js";
+
 /**
  * Winamp 2.91 — recriação 100% vanilla (HTML + CSS + Web Audio API).
  *
@@ -468,6 +470,10 @@ function updateTimeDisplay() {
         `${formatTime(position)} de ${formatTime(duration)} — clique para alternar decorrido/restante`
     );
 
+    const wave = $("#wa-wave-seek");
+    wave.value = duration > 0 ? String(Math.round(position / duration * 1000)) : "0";
+    wave.setAttribute("aria-valuetext", formatTime(position) + " de " + formatTime(duration));
+    wave.parentElement.style.setProperty("--played", Number(wave.value) / 10 + "%");
     if (!state.seeking && duration > 0) {
         ui.seek.value = String(Math.round((position / duration) * 1000));
         ui.seek.setAttribute("aria-valuetext", `${formatTime(position)} de ${formatTime(duration)}`);
@@ -475,6 +481,7 @@ function updateTimeDisplay() {
 }
 
 function updateTransportUi() {
+    updateSleeve();
     ui.lamps.play.classList.toggle("is-lit", state.playing);
     ui.lamps.pause.classList.toggle("is-lit", state.paused);
     ui.lamps.stop.classList.toggle("is-lit", !state.playing && !state.paused);
@@ -522,7 +529,9 @@ function stopSource() {
     audio.source = null;
 }
 
+let retryTimer = 0;
 function cancelPendingPlayback() {
+    clearTimeout(retryTimer);
     state.pendingPlayback?.controller.abort();
     state.pendingPlayback = null;
 }
@@ -601,14 +610,17 @@ async function play(offset = state.position) {
             state.index = pickNextIndex(1);
             state.selected = state.index;
             state.position = 0;
-            window.setTimeout(() => play(0), 300);
+            retryTimer = window.setTimeout(() => play(0), 300);
         } else {
             setMarquee("Nenhuma faixa pôde ser tocada");
             showTip("Nenhuma faixa da playlist pôde ser tocada. Restaure as demos (↺ demos) ou tente outro arquivo.", 8000);
             failedInARow = 0;
         }
     } finally {
-        if (state.pendingPlayback === request) state.pendingPlayback = null;
+        if (state.pendingPlayback === request) {
+            state.pendingPlayback = null;
+            if (!state.playing) updateSleeve();
+        }
     }
 }
 
@@ -923,31 +935,33 @@ function stopVisualizer(force) {
    9b. MEDIA SESSION — controles na tela de bloqueio, fones e teclas de mídia
    ========================================================================== */
 
-let artworkUrl = "";
-function makeArtwork() {
-    if (artworkUrl) return artworkUrl;
-    try {
-        const c = document.createElement("canvas");
-        c.width = c.height = 256;
-        const g = c.getContext("2d");
-        const grad = g.createLinearGradient(0, 0, 256, 256);
-        grad.addColorStop(0, "#0b1f0f");
-        grad.addColorStop(1, "#000");
-        g.fillStyle = grad;
-        g.fillRect(0, 0, 256, 256);
-        g.fillStyle = "#21e654";
-        for (let i = 0; i < 9; i++) {
-            const h = 30 + Math.abs(Math.sin(i * 1.7)) * 120;
-            g.fillRect(28 + i * 23, 210 - h, 16, h);
-        }
-        g.font = "bold 40px Tahoma, sans-serif";
-        g.fillStyle = "#f5d142";
-        g.fillText("⚡", 24, 64);
-        artworkUrl = c.toDataURL("image/png");
-    } catch (error) {
-        artworkUrl = "";
+let displayedTrack = null;
+let shownBuffer = null;
+function updateSleeve() {
+    const track = currentTrack();
+    $("#wa-sleeve").hidden = !track;
+    $("#wa-up").disabled = state.selected <= 0;
+    $("#wa-down").disabled = state.selected >= state.tracks.length - 1;
+    if (!track) {
+        displayedTrack = shownBuffer = null;
+        return;
     }
-    return artworkUrl;
+    if (displayedTrack !== track) {
+        $("#wa-cover").src = cover(SONGS.indexOf(track.song));
+        $("#wa-cover-title").textContent = track.title;
+        const info = track.song ? track.song.bpm + " BPM · " + track.song.bars + " compassos"
+            : track.file.name.split(".").pop().toUpperCase();
+        $("#wa-track-info").textContent = track.artist + " · " + info;
+        displayedTrack = track;
+    }
+    if (shownBuffer !== track.buffer) {
+        drawPeaks($("#wa-peaks"), track.buffer);
+        shownBuffer = track.buffer;
+    }
+    const status = state.playing ? "Tocando" : state.paused ? "Em pausa" : state.pendingPlayback ? "Carregando" : "Parado";
+    $("#wa-track-number").textContent = "Faixa " + String(state.index + 1).padStart(2, "0") + " / " + status;
+    $("#wa-wave-seek").disabled = !track.duration;
+    updateTimeDisplay();
 }
 
 let mediaSessionBound = false;
@@ -983,7 +997,7 @@ function updateMediaSession() {
     const track = currentTrack();
     try {
         if (track && (state.playing || state.paused) && "MediaMetadata" in window) {
-            const art = makeArtwork();
+            const art = cover(SONGS.indexOf(track.song));
             ms.metadata = new MediaMetadata({
                 title: track.title,
                 artist: track.artist,
@@ -1009,8 +1023,11 @@ function seekTo(seconds) {
     if (!track || !track.duration) return;
     const target = Math.max(0, Math.min(track.duration - 0.05, seconds));
     state.position = target;
-    if (state.playing) play(target);
-    else updateTimeDisplay();
+    if (state.playing || state.pendingPlayback) play(target);
+    else {
+        state.paused = target > 0;
+        updateTransportUi();
+    }
     updateMediaSession();
 }
 
@@ -1025,6 +1042,7 @@ function seekBy(delta) {
    ========================================================================== */
 
 function renderPlaylist() {
+    updateSleeve();
     const fragment = document.createDocumentFragment();
     let total = 0;
 
@@ -1386,27 +1404,24 @@ function bindTransport() {
         savePrefs();
     });
 
-    const beginSeek = () => {
-        state.seeking = true;
-    };
-    const commitSeek = () => {
-        const track = currentTrack();
-        if (!track) return;
-        const target = (Number(ui.seek.value) / 1000) * track.duration;
-        state.seeking = false;
-        seekTo(target);
-    };
-
-    ui.seek.addEventListener("pointerdown", beginSeek);
-    ui.seek.addEventListener("keydown", beginSeek);
-    ui.seek.addEventListener("input", () => {
-        const track = currentTrack();
-        if (!track) return;
-        state.seeking = true;
-        state.position = (Number(ui.seek.value) / 1000) * track.duration;
-        updateTimeDisplay();
-    });
-    ui.seek.addEventListener("change", commitSeek);
+    for (const slider of [ui.seek, $("#wa-wave-seek")]) {
+        slider.addEventListener("input", () => {
+            const track = currentTrack();
+            if (!track?.duration) return;
+            state.seeking = true;
+            state.position = Number(slider.value) * track.duration / 1000;
+            ui.seek.value = slider.value;
+            updateTimeDisplay();
+        });
+        const commit = () => {
+            if (!state.seeking) return;
+            state.seeking = false;
+            seekTo(state.position);
+        };
+        slider.addEventListener("change", commit);
+        slider.addEventListener("pointercancel", commit);
+        slider.addEventListener("blur", commit);
+    }
 }
 
 function bindEqualizer() {
@@ -1441,7 +1456,26 @@ function bindPlaylist() {
     const selectIndex = (index) => {
         state.selected = index;
         renderPlaylist();
+        const item = ui.playlist.children[index];
+        if (!item) return;
+        const box = ui.playlist.getBoundingClientRect();
+        const row = item.getBoundingClientRect();
+        if (row.top < box.top) ui.playlist.scrollTop += row.top - box.top - 4;
+        if (row.bottom > box.bottom) ui.playlist.scrollTop += row.bottom - box.bottom + 4;
     };
+
+    const moveSelected = (step) => {
+        const to = state.selected + step;
+        if (to < 0 || to >= state.tracks.length) return;
+        const playing = currentTrack();
+        const [moved] = state.tracks.splice(state.selected, 1);
+        state.tracks.splice(to, 0, moved);
+        state.index = state.tracks.indexOf(playing);
+        resetShuffle();
+        selectIndex(to);
+    };
+    $("#wa-up").addEventListener("click", () => moveSelected(-1));
+    $("#wa-down").addEventListener("click", () => moveSelected(1));
 
     ui.playlist.addEventListener("click", (event) => {
         const item = event.target.closest(".wa-pl-item");
@@ -1458,7 +1492,10 @@ function bindPlaylist() {
 
     ui.playlist.addEventListener("keydown", (event) => {
         if (!state.tracks.length) return;
-        if (event.key === "ArrowDown") {
+        if (event.altKey && ["ArrowUp", "ArrowDown"].includes(event.key)) {
+            event.preventDefault();
+            moveSelected(event.key === "ArrowUp" ? -1 : 1);
+        } else if (event.key === "ArrowDown") {
             event.preventDefault();
             selectIndex(Math.min(state.tracks.length - 1, state.selected + 1));
         } else if (event.key === "ArrowUp") {

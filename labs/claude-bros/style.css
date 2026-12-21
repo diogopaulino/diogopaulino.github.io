@@ -543,3 +543,81 @@ body {
     .overlay-card .primary-btn { width: 100%; }
     .overlay-emoji { display: none; }
 }
+
+/* Cartão do vale. O enquadramento inicial deixa o protagonista à vista. */
+.stage:has(.overlay:not([hidden])) :is(.hud, .touch-controls) { visibility: hidden; }
+.stage .overlay-card {
+    --inset: clamp(14px, 2vw, 24px);
+    padding: var(--inset);
+    gap: .65rem;
+    border-radius: 23px;
+    border: 2px solid #dfeacb95;
+    background: linear-gradient(#113347 115px, #0e2438 75%);
+    box-shadow: 0 6px #0a1828, 0 12px 32px #041d3699;
+}
+.valley-postcard {
+    align-self: center;
+    flex: none;
+    width: calc(100% + 2 * var(--inset));
+    height: auto;
+    margin: calc(-1 * var(--inset)) 0 -.55rem;
+}
+.overlay-card .overlay-emoji { display: none; }
+.overlay-card #overlayTitle {
+    color: #fff2b4;
+    font-weight: 900;
+    letter-spacing: -.035em;
+    line-height: 1.1;
+    text-shadow: 0 2px #b7461a, 0 4px #803319, 0 6px 8px #071626;
+}
+#routeState { color: #97e4d2; font-weight: 600; font-variant-numeric: tabular-nums; }
+#restartRoute {
+    display: none;
+    align-self: center;
+    min-height: 44px;
+    padding: .25rem .8rem;
+    color: #f2f9ff;
+    font: inherit;
+    font-size: .88rem;
+    background: transparent;
+    border: none;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+.overlay[data-mode="paused"] #restartRoute { display: block; }
+.overlay[data-mode] .overlay-hint { display: none; }
+.overlay-card .primary-btn {
+    flex-shrink: 0;
+    border: 1px solid #ffe596;
+    color: #54250e;
+    background: linear-gradient(#ffe791, #ffad38);
+    box-shadow: 0 4px #bd571c, 0 8px 16px #061c34;
+    font-weight: 800;
+}
+.hud-progress b {
+    position: absolute;
+    width: 8px;
+    height: 8px;
+    margin-left: -4px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 2px #122a3d;
+    background: #f9f3ca;
+}
+.hud-progress .active {
+    transform: scale(1.6);
+    background: #39ffd6;
+    box-shadow: inset 0 0 0 1px #193853, 0 0 4px #88ffd7;
+}
+@media (min-width: 820px) and (min-height: 521px) {
+    .stage .overlay { justify-content: flex-end; background: linear-gradient(-90deg,#07182480,transparent 70%); }
+    .overlay-card { width: min(24rem, 44%); }
+    .overlay-card #overlayTitle { font-size: clamp(1.85rem, 3.8vw, 2.8rem); }
+}
+@media (max-height: 740px) {
+    .stage .overlay-card { --inset: 1rem; gap: .48rem; }
+    .valley-postcard { max-height: 12vh; object-fit: cover; }
+}
+@media (max-height: 620px) {
+    .valley-postcard { display: none; }
+}

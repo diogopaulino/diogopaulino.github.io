@@ -38,7 +38,7 @@
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=18">
-    <link rel="stylesheet" href="style.css?v=13">
+    <link rel="stylesheet" href="style.css?v=14">
     <link rel="stylesheet" href="../shared/world-menu.css?v=1">
 
     <script type="importmap">
@@ -119,6 +119,10 @@
                     <div class="fury">
                         <span class="hud-label">Fúria</span>
                         <div class="meter"><i id="furyFill"></i></div>
+                    </div>
+                    <div class="fury shield">
+                        <span class="hud-label">Escudo</span>
+                        <div class="meter"><i id="shieldFill"></i></div>
                     </div>
                 </div>
 
@@ -262,6 +266,7 @@
                     </button>
                 </section>
 
+                <div id="sails" role="group" aria-label="Brasão da vela"></div>
                 <div class="menu-grid">
                     <details class="menu-section menu-disclosure">
                         <summary>Todos os comandos</summary>
@@ -303,7 +308,9 @@
         <div id="pauseOverlay" class="overlay" hidden>
             <div class="overlay-card compact-card">
                 <p class="eyebrow"><i></i> Âncora lançada</p>
+                <canvas class="voyage-flag" width="132" height="132" aria-hidden="true"></canvas>
                 <h2>O rio espera.</h2>
+                <p class="voyage-log"></p>
                 <div class="card-actions">
                     <button id="resumeButton" class="primary-button" type="button">
                         <span>Continuar</span><i aria-hidden="true">→</i>
@@ -316,7 +323,9 @@
         <div id="gameOverOverlay" class="overlay" hidden>
             <div class="overlay-card compact-card defeat-card">
                 <p class="eyebrow eyebrow--danger"><i></i> O casco cedeu</p>
+                <canvas class="voyage-flag" width="132" height="132" aria-hidden="true"></canvas>
                 <h2>O rio levou<br>o guerreiro.</h2>
+                <p class="voyage-log"></p>
                 <div id="defeatStats" class="stats"></div>
                 <div class="card-actions">
                     <button id="retryButton" class="primary-button primary-button--big" type="button">
@@ -330,7 +339,9 @@
         <div id="victoryOverlay" class="overlay" hidden>
             <div class="overlay-card compact-card victory-card">
                 <p class="eyebrow eyebrow--gold"><i></i> Portão tomado</p>
+                <canvas class="voyage-flag" width="132" height="132" aria-hidden="true"></canvas>
                 <h2>A princesa<br>está livre.</h2>
+                <p class="voyage-log"></p>
                 <div id="victoryStats" class="stats"></div>
                 <div class="card-actions">
                     <button id="replayButton" class="primary-button primary-button--big" type="button">
@@ -355,7 +366,7 @@
 
     <script src="/labs/shared.js?v=17" defer></script>
     <script src="/labs/shared/controls.js?v=1" defer></script>
-    <script type="module" src="src/main.js?v=61"></script>
+    <script type="module" src="src/main.js?v=62"></script>
 </body>
 
 </html>

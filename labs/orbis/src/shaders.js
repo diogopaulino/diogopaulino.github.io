@@ -198,6 +198,8 @@ void main() {
         vec3 diffuse = albedo * (light * 0.94 + wrap * 0.1);
         vec3 rim = vec3(0.62, 0.78, 1.0) * fres * 0.16;
         gl_FragColor = vec4(ambient + diffuse + spec * vec3(1.0, 0.97, 0.9) + rim + city, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
         return;
     }
 
@@ -278,6 +280,8 @@ void main() {
     outc += col * night * 0.03;
 
     gl_FragColor = vec4(outc, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
 }
 `;
 
@@ -457,9 +461,12 @@ void main() {
     spots = smoothstep(0.78, 0.92, spots) * uSpot;
     col *= 1.0 - spots * 0.55;
 
-    col *= limb;
-    col += uColor * pow(ndotv, 4.0) * 0.25;
-    col *= 1.65;
+    // Granulação da fotosfera. O aquecimento aparente cresce em
+    // direção ao centro pelo escurecimento do limbo.
+    float cell = smoothstep(0.16, 0.85, gran2);
+    col *= vec3(1.0, 0.37 + cell * 0.5, 0.09 + cell * 0.53);
+    col *= limb * (0.82 + cell * 0.78);
+    col += uColor * pow(ndotv, 4.0) * 0.16;
 
     gl_FragColor = vec4(col, 1.0);
 }
@@ -499,11 +506,16 @@ void main() {
     vec3 d = normalize(position);
     float n = fbm(d * 2.2 + uSeed);
     float n2 = fbm(d * 5.0 + vec3(uTime * 0.004, uSeed, 0.0));
-    vec3 col = mix(uA, uB, n);
-    col += mix(uB, uA, n2) * 0.35;
-    float veil = smoothstep(0.25, 0.85, n) * 0.22 + n2 * 0.08;
-    float poles = 0.65 + 0.35 * abs(d.y);
-    vVeil = vec4(col * poles, veil);
+    // Faixa de poeira inclinada, deformada pela nébula. O sulco
+    // central absorve luz. A esfera gira só com a câmera.
+    float plane = dot(d, normalize(vec3(0.28, 1.0, -0.27))) + (n2 - 0.5) * 0.39;
+    float dust = exp(-abs(plane) * 7.5);
+    float gap = smoothstep(0.0, 0.062, abs(plane + (n - 0.5) * 0.15));
+    vec3 col = mix(uA, uB, n) * (0.65 + n2);
+    col += mix(vec3(0.055, 0.136, 0.24), vec3(0.23, 0.115, 0.095), n)
+        * dust * gap * (0.42 + n2);
+    float veil = 0.04 + n * 0.14 + dust * (0.20 + 0.29 * gap);
+    vVeil = vec4(col, veil);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }
 `;

@@ -841,7 +841,7 @@ kbd {
 }
 
 /* Telas baixas (SE, paisagem): o teclado encolhe, nunca abaixo de 44px. */
-@media (max-height: 740px) {
+@media (max-height: 845px) {
     header {
         margin-bottom: 0.75rem;
     }
@@ -901,8 +901,8 @@ kbd {
     .calculator-wrapper:not([data-mode="currency"]) {
         display: grid;
         grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
-        grid-template-rows: auto minmax(0, 1fr);
-        grid-template-areas: "mode keys" "display keys";
+        grid-template-rows: auto minmax(0, 1fr) auto;
+        grid-template-areas: "mode keys" "display keys" "mem keys";
         column-gap: 12px;
     }
 
@@ -1037,3 +1037,43 @@ kbd {
     outline-offset: 1px;
 }
 .btn.op.pending:focus-visible { outline-color: var(--text-primary); }
+
+/* Visor de contraste fixo e teclas com relevo mecânico. */
+.calculator-wrapper {
+    --accent: #087876;
+    border-radius: 25px;
+    box-shadow: inset 0 1px 0 #fff8, 0 4px 0 #29464f30, 0 21px 50px -15px #152d4055;
+    background: linear-gradient(130deg, color-mix(in srgb, var(--bg-card) 89%, #afc6cf), var(--bg-card) 50%, color-mix(in srgb, var(--bg-card) 82%, #96aab8));
+}
+[data-theme="dark"] .calculator-wrapper { --accent: #72e5cc; }
+.display {
+    background: linear-gradient(156deg, #3468664d, transparent 60%),
+        repeating-linear-gradient(90deg, #cee5f306 0 1px, transparent 1px 5px),
+        linear-gradient(126deg,#142e36,#091c25);
+    color: #dbfff3;
+    box-shadow: inset 0 3px 9px #061118b8, 0 1px 0 #fff7;
+}
+.display-main { color: #ecfff7; text-shadow: 0 0 15px #afffe230; }
+.display-preview { color: #79e9d7; }
+.memory-bank { margin-bottom: 10px; display: grid; grid-template-columns: repeat(4, minmax(44px,1fr)) minmax(60px,1.5fr); gap: 5px; }
+.memory-bank button, .memory-bank output {
+    font: 600 .84rem/1 ui-monospace, monospace; border: 0; border-radius: 8px;
+    color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--bg-card));
+    min-height: 44px; cursor: pointer;
+}
+.memory-bank button:disabled { cursor: default; color: var(--text-tertiary); }
+.memory-bank button:not(:disabled):hover { background: var(--accent); color: var(--bg-card); }
+.memory-bank output { cursor: text; display: block; padding-inline: 6px; line-height: 44px; text-align: right; white-space: nowrap; overflow: auto; scrollbar-width: thin; background: var(--bg-card); }
+.keypad .btn { border-radius: 13px; box-shadow: inset 0 1px #fff2, 0 3px #1b344734, 0 4px 5px #0c293014; }
+.keypad .btn.op { background: #175962; color: white; }
+.keypad .btn.fn { background: #306e74; color: white; }
+.keypad .btn.eq { background: #cf481c; color: #fff; }
+.keypad .btn:is(.op,.fn,.eq):hover { filter: brightness(1.12); }
+.keypad .btn:is(:active,.is-pressed) { box-shadow: inset 0 2px 5px #041a302c; transform: translateY(2px); }
+.fees { display: grid; grid-template-columns: 1fr 100px; align-items: center; font-size: .9rem; }
+#fee { background: var(--bg-body); color: var(--text-primary); min-height: 44px; border: 1px solid var(--border-subtle); padding: 8px; border-radius: 12px; font: inherit; width: 100%; }
+#fee-total { grid-column: 1/-1; color: var(--accent); font-weight: 600; margin-top: 8px; overflow-wrap: anywhere; }
+@media(max-height:520px) and (orientation:landscape) {
+    .memory-bank { grid-area: mem; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 6px 0 0; gap: 2px; }
+    .memory-bank output { display: none; }
+}

@@ -21,7 +21,24 @@ function suitName(s) {
 }
 
 function centerPip(rank, sym) {
-    if (['J', 'Q', 'K', 'A'].includes(rank)) {
+    if (['J', 'Q', 'K'].includes(rank)) {
+        // Duas metades invertidas como na gravura de um baralho de corte.
+        const hat = {
+            K: 'M6 11 4 1l8 5 6-6 6 6 8-5-2 10Z',
+            Q: 'M6 11Q6 2 13 6L18 0l5 6Q30 2 30 11Z',
+            J: 'M3 10Q9-4 26 4l8 6Z'
+        }[rank];
+        const half = `<g stroke="#292536" stroke-width="1.2">
+            <path fill="currentColor" d="M0 38V27l8-4V9h19v16l9 2v11Z"/>
+            <path fill="#f2ce9b" d="M11 9h14v7l3 3h-4v5l-6 2-7-5Z"/>
+            <path fill="#dbac47" d="${hat}M6 10h24v3H6Z"/>
+            <path d="M18 16h4m-3 5h4M3 28l12 10m17-10-10 10" stroke="#ac752c" stroke-width="2.6"/>
+            <path fill="#e5a43d" d="M1 26l7-4 19 16h-9Z"/>
+            <circle cx="20" cy="17" r="1"/><circle cx="18" cy="8" r="2.5" fill="currentColor"/>
+        </g>`;
+        return `<svg class="court" aria-hidden="true" viewBox="0 0 36 76">${half}<g transform="rotate(180 18 38)">${half}</g></svg>`;
+    }
+    if (rank === 'A') {
         return `<span class="pip">${sym}</span>`;
     }
     const layout = PIP_LAYOUTS[rank];

@@ -21,6 +21,7 @@
  */
 
 import * as THREE from 'three';
+import { perch } from '../../shared/gfx/coruja.js';
 import { fbm2, smoothstep, lerp, seeded } from '../../shared/gfx/core.js';
 import {
     createCourse, carveBasin, createTerrain, createGrass, createForest, createWater, createPath, createFence,
@@ -96,6 +97,7 @@ export class Valley {
         this._mushrooms();
         this._friends();
         this._life();
+        this.owl = perch(this.root, -3.3, this.groundHeight(-3.3, 3.6), 3.6, .65);
         /** Resolve quando texturas do terreno, impostores e modelos glTF chegaram (ou falharam). */
         /** Resolve quando texturas do terreno e modelos glTF chegaram (ou falharam). */
         this.ready = Promise.all([this.terrain.ready, ...this.pending]).catch(() => {});
@@ -540,6 +542,7 @@ export class Valley {
      * @param {number} pxScale    px por metro a 1 m de distância (tamanho dos pontos)
      */
     update(dt, camera, party, followers, tramplers, pxScale) {
+        this.owl(dt, tramplers[0]);
         this.clock += dt;
         const t = this.clock;
         const terrain = this.terrain;

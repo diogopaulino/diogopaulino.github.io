@@ -1242,3 +1242,55 @@ input[type="range"] {
 @media (prefers-reduced-motion: no-preference) {
     .ring-progress:not(.is-jumping) + .ring-hand { transition: transform .25s linear; }
 }
+
+/* A ilustração permanece estática. O ponteiro é a única animação contínua. */
+.timer-card, .timer-only .timer-card {
+    background: linear-gradient(0deg, #0b1626f7 0%, #121a2ed6 22%, #1e183224 57%, #36294325),
+        url(vale.webp) center / cover #73514a;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: 22px;
+    box-shadow: inset 0 0 0 1px #613c351c, 0 12px 36px #2617281f;
+}
+.timer-card .mode-tabs { box-shadow: 0 4px 20px #24161530; }
+.timer-card .timer-ring {
+    box-shadow: inset 0 0 0 1px #fff6, 0 12px 30px #19133245;
+    background: color-mix(in srgb, var(--bg-card) 93%, transparent);
+}
+.timer-card .btn-ghost { background: #161d2cbf; border-color: #ffffff6b; color: white; }
+.timer-card .btn-ghost:hover { background: #324455; }
+.timer-card .active-task { background: #121727b3; border: 1px solid #fff3; padding: .55rem 1rem; }
+.timer-card .active-task-label, .timer-card .active-task-name,
+.timer-card .active-task.is-empty .active-task-name { color: #fff6e5; }
+.timer-card .active-task-label { opacity: .85; }
+.session-tools, .ambience, .rhythms { display: flex; gap: .6rem; justify-content: center; align-items: center; }
+.session-tools { flex-wrap: wrap; max-width: 100%; }
+.session-tools #btn-focus, .ambience {
+    color: #fff; border-radius: 22px; background: #1b2435c9;
+    border: 1px solid #fffb; padding: 0 .8rem;
+}
+.ambience select {
+    appearance: auto; background: none; font: inherit; font-size: .85rem; color: white;
+    width: auto; padding: 0; min-height: 44px; cursor: pointer; border: 0;
+}
+.ambience option { background: #162136; color: white; }
+.session-tools #btn-focus:hover, .ambience:focus-within { background: #415272; color: white; }
+.rhythms { margin-bottom: .8rem; }
+.rhythms button { cursor: pointer; flex: 1; min-height: 44px; background: var(--mode-soft); color: var(--text-primary); border: 1px solid var(--mode-color); border-radius: 10px; font: inherit; font-size: .85rem; }
+.timer-card .shortcuts-hint { color: #efe4d8; font-size: .76rem; }
+.timer-card kbd { color: #fff; background: #fff1; border-color: #fff5; }
+.app.timer-only { max-width: 1100px; }
+.timer-only .timer-card { min-height: min(75dvh, 680px); justify-content: center; }
+@media(max-width: 560px) {
+    .timer-card { padding: .85rem .6rem; gap: .75rem; }
+    .session-tools { gap: .35rem; }
+    .session-tools #btn-focus, .ambience { padding-inline: .6rem; }
+    .ambience select, .session-tools #btn-focus { font-size: .78rem; }
+    .timer-card .timer-ring { width: min(70vw, 32dvh); }
+    .timer-card .time { font-size: clamp(2.5rem, 6.5dvh, 3.5rem); }
+    .ring-content { gap: .2rem; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+    .timer-card .session-tools { grid-column: 2; }
+    .timer-card .timer-ring { grid-row: 1 / 5; }
+}

@@ -40,6 +40,7 @@
     <link rel="stylesheet" href="/labs/shared.css?v=18">
     <link rel="stylesheet" href="style.css?v=7">
     <link rel="stylesheet" href="../shared/world-menu.css?v=1">
+    <link rel="stylesheet" href="../shared/storybook.css?v=1">
 
     <script type="importmap">
     {
@@ -97,7 +98,7 @@
     </script>
 </head>
 
-<body>
+<body data-story="clara">
     <main class="game-shell">
         <header data-lab-header data-fullscreen data-title="A Menina da Lanterna" data-back-label="Labs">
             <template data-slot="logo">
@@ -189,6 +190,7 @@
         <div id="loadingOverlay" class="overlay loading-overlay">
             <img class="loading-scene" src="../previews/menina-da-lanterna.webp" alt="" decoding="async" fetchpriority="low">
             <div class="loading-card">
+                <img class="story-art" src="landscape.svg" width="480" height="112" alt="">
                 <span class="ring-loader" aria-hidden="true"></span>
                 <h1>A Menina da Lanterna</h1>
                 <p id="loadingText" role="status">Acendendo o pavio…</p>
@@ -202,6 +204,7 @@
                 <!-- div, e não <header>/<footer>: o shared.css estiliza essas
                      tags como cabeçalho/rodapé de página e quebrava o card. -->
                 <div class="menu-head">
+                    <img class="story-art" src="landscape.svg" width="480" height="112" alt="">
                     <p class="eyebrow">Vale da Bruma · Cinco noites</p>
                     <h1>A Menina <span>da Lanterna</span></h1>
                     <p class="lede">A noite não termina. Ajude Clara a reacender os lampiões do vale com a última chama de sua avó.</p>
@@ -229,7 +232,7 @@
                             <span><b>Arraste</b> a tela: olhar em volta</span>
                             <span><b>usar</b> ou o aviso: acender e falar · <b>✦</b> espanta sombras</span>
                         </div>
-                        <p class="howto-note">Vaga-lumes enchem a chama e lampiões acesos a reacendem. Se a noite vencer, Clara volta à última luz que acendeu.</p>
+                        <p class="howto-note">Recupere a chama com vaga-lumes e lampiões acesos. Depois da aldeia, a pausa revela o caminho das lembranças.</p>
                     </details>
 
                     <details class="menu-section menu-disclosure">
@@ -267,7 +270,6 @@
             <div class="overlay-card compact-card">
                 <p class="eyebrow"><i></i> A chama espera</p>
                 <h2>A noite<br>está pausada.</h2>
-                <p class="lede pause-lede">Siga a seta e as fagulhas douradas. Chama fraca? Fique perto de um lampião aceso.</p>
                 <div class="card-actions">
                     <button id="resumeButton" class="primary-button" type="button">
                         <span>Continuar</span><i aria-hidden="true">→</i>
@@ -281,13 +283,18 @@
         <div id="dialogueOverlay" class="overlay dialogue-overlay" hidden>
             <div class="dialogue-card">
                 <p id="dialogueSpeaker" class="dialogue-speaker">Tomás</p>
-                <p id="dialogueText" class="dialogue-text"></p>
-                <button id="dialogueContinue" class="ghost-button" type="button">Continuar</button>
+                <p aria-live="polite" id="dialogueText" class="dialogue-text"></p>
+                <div class="dialogue-actions">
+                    <button id="dialogueBack" class="ghost-button" type="button" disabled>Anterior</button>
+                    <span id="dialoguePage"></span>
+                    <button id="dialogueContinue" class="ghost-button" type="button">Continuar</button>
+                </div>
             </div>
         </div>
 
         <div id="gameOverOverlay" class="overlay" hidden>
             <div class="overlay-card compact-card defeat-card">
+                <img class="story-art" src="landscape.svg" width="480" height="112" alt="">
                 <p class="eyebrow eyebrow--danger"><i></i> A chama tremeu</p>
                 <h2>A noite ficou<br>grande demais.</h2>
                 <p id="defeatReason" class="lede"></p>
@@ -303,6 +310,7 @@
 
         <div id="victoryOverlay" class="overlay" hidden>
             <div class="overlay-card compact-card victory-card">
+                <img class="story-art" src="landscape.svg" width="480" height="112" alt="">
                 <p class="eyebrow eyebrow--gold"><i></i> O primeiro sol</p>
                 <h2>Clara trouxe<br>o dia de volta.</h2>
                 <p class="lede">A lanterna agora é dela — não para afastar o escuro, mas para lembrar o dia
@@ -332,7 +340,7 @@
     <script src="/labs/shared.js?v=17" defer></script>
     <script type="module" src="../shared/gfx/check-webgl.js"></script>
     <script src="/labs/shared/controls.js?v=1" defer></script>
-    <script type="module" src="src/main.js?v=23"></script>
+    <script type="module" src="src/main.js?v=24"></script>
 </body>
 
 </html>

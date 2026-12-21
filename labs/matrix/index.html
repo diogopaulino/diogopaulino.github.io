@@ -32,7 +32,7 @@
     <link rel="stylesheet" href="/assets/fonts/share-tech-mono/font.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=18">
-    <link rel="stylesheet" href="style.css?v=7">
+    <link rel="stylesheet" href="style.css?v=8">
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -246,6 +246,11 @@
                     <h2 class="section-title">Efeitos</h2>
                     <div class="switch-list">
                         <label class="switch-row">
+                            <span>Piso de luz</span>
+                            <input type="checkbox" id="floor" checked>
+                            <i class="switch" aria-hidden="true"></i>
+                        </label>
+                        <label class="switch-row">
                             <span>Glifos espelhados</span>
                             <input type="checkbox" id="mirror" checked>
                             <i class="switch" aria-hidden="true"></i>
@@ -276,16 +281,16 @@
                 <section class="control-section">
                     <h2 class="section-title">Mensagem no código</h2>
                     <div class="message-row">
-                        <input type="text" id="message" maxlength="42" placeholder="WAKE UP NEO" autocomplete="off"
+                        <input type="text" id="message" maxlength="42" placeholder="Escreva uma frase" autocomplete="off"
                             spellcheck="false" aria-label="Mensagem injetada no código">
-                        <button id="injectMessage" class="mini-btn" type="button" title="Injetar agora">
+                        <button id="injectMessage" class="mini-btn" type="button" aria-label="Projetar mensagem agora" title="Projetar mensagem agora">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                                 stroke-width="2" stroke-linecap="round">
                                 <path d="M12 5v14M5 12l7 7 7-7" />
                             </svg>
                         </button>
                     </div>
-                    <p class="hint">A frase desce entre os glifos, legível, a cada poucos segundos.</p>
+                    <p class="hint">Pressione Enter para projetar no centro. A frase volta na chuva até você limpar o texto.</p>
                 </section>
 
                 <section class="control-section">
@@ -349,7 +354,7 @@
     </main>
 
     <script src="/labs/shared.js?v=17" defer></script>
-    <script src="script.js?v=6" defer></script>
+    <script src="script.js?v=7" defer></script>
 </body>
 
 </html>

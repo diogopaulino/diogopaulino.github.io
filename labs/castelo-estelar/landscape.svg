@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 112" width="960" height="224">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#121235"/><stop offset=".62" stop-color="#51499b"/><stop offset="1" stop-color="#ea8eae"/>
+    </linearGradient>
+    <linearGradient id="ridge" x2=".2" y2="1">
+      <stop stop-color="#544785"/><stop offset="1" stop-color="#342063"/>
+    </linearGradient>
+    <radialGradient id="light">
+      <stop stop-color="#fffdd9"/><stop offset=".15" stop-color="#ffdd84" stop-opacity=".8"/><stop offset="1" stop-color="#ffd591" stop-opacity="0"/>
+    </radialGradient>
+    <path id="glint" d="M0-5 1-1 5 0 1 1 0 5-1 1-5 0-1-1Z" fill="#fff8bf"/>
+    <path id="pine" d="M0-37 5-24 3-25 8-15 5-16 11-5 2-7 2 0H-2V-7L-10-4-5-15-8-14-3-25-6-23Z"/>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h480v112H0z"/>
+  <g fill="#171638">
+
+    <circle fill="url(#light)" opacity=".4" cx="259" cy="49" r="104"/>
+    <circle fill="#fff6df" cx="259" cy="47" r="34"/>
+    <path fill="#c3b9fc" opacity=".52" d="M26 58q12-14 55-13 30-9 66 0l38 5L65 55zm251-18q80-5 98-15l39 6 27 4z"/>
+    <path fill="url(#ridge)" d="M0 25 32 36 52 51 99 44 163 73 239 68 357 48 379 59 416 36 446 50 480 41V112H0Z"/>
+    <path d="M0 52q148 36 177 28l28-17 67-3 42 23q133-10 166-32v61H0Z"/>
+    <path fill="#463879" d="M68 90h376l-87 22H141z"/>
+    <path fill="#b394e9" d="m193 93 94-1-41 3 17 2-62 1 27 3 45 1-19 3 21 4-70-1 22-2-30-2 12-4-26-3 25-2z"/>
+    <path d="M189 79V55h-3l11-20 8 20h-3v7h9V37h-3l10-21 10 21h-4v7h7V32h-6l13-26 11 26h-4v21h6V42h-3l11-21 9 21h-4v23h8V54h-3l10-20 9 20h-4v27z"/>
+    <path fill="#ffcd8a" d="M194 58h3v6h-3zm22-17h3v7h-3zm21-6h3v10h-3zm18 10h4v9h-4zm22 12h2v7h-2zm-46 16V63q6-13 12 0v10z"/>
+    <path d="M292 65h125v17h-7a13 14 0 0 0-26 0h-6a13 14 0 0 0-26 0h-6a13 14 0 0 0-26 0h-6a10 14 0 0 0-20 0Z"/>
+    <use href="#pine" x="83" y="79"/><use href="#pine" transform="translate(51 91) scale(2.1)"/><use href="#pine" transform="translate(458 90) scale(1.8)"/>
+    <path stroke="#ffdc9d" stroke-width="1.2" fill="none" d="M119 32q-12-16-26-16m28 14q-3-16-13-23m18 20 2-21m1 24q12-22 22-19m-20 22q19-9 33-8m-47 11q-25-9-35 3"/>
+    <use href="#glint" x="124" y="35"/><use href="#glint" x="320" y="17"/><use href="#glint" x="402" y="43"/><use href="#glint" x="177" y="19"/><use href="#glint" x="237" y="8"/>
+  </g>
+</svg>

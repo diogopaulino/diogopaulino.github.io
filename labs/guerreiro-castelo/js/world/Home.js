@@ -11,6 +11,7 @@
  */
 
 import * as THREE from 'three';
+import { storyProp } from '../../../shared/story-props.js';
 import { loadModel } from '../../../shared/gfx/assets.js';
 import { pbrMaterial } from '../../../shared/gfx/assets.js';
 import { Kit, block, wallGeo, mat, shadowAll } from './Build.js?v=50';
@@ -124,10 +125,11 @@ export async function buildHomeInterior(game) {
         g.add(m);
         return m;
     };
-    const [, , table] = await Promise.all([
+    const [, , table, crest] = await Promise.all([
         put('GothicBed_01', { height: 1.5 }, -2.6, 0, 1.6, 0),
         put('wooden_bookshelf_worn', { height: 2.05 }, W - 0.33, 0, -2.2, -Math.PI / 2),
         put('WoodenTable_01', { height: 0.78 }, W - 0.55, 0, 2.2, Math.PI / 2),
+        storyProp(new URL('../../brasao.glb', import.meta.url)),
         put('WoodenChair_01', { height: 1.25 }, W - 1.35, 0, 2.3, Math.PI / 2),
         put('wine_barrel_01', { height: 0.85 }, -W + 0.5, 0, -D + 0.5, 0.4),
         put('wooden_bucket_01', { height: 0.32 }, 1.75, 0, -D + 0.5, 1),
@@ -139,6 +141,10 @@ export async function buildHomeInterior(game) {
     const door = await put('large_castle_door', { height: 2.3 }, 1.6, 0, D + 0.05, 0);
     if (door) door.scale.x *= 0.62;
     void table;
+    if (crest) {
+        crest.position.set(0, 1.56, -D + 0.69);
+        g.add(crest);
+    }
 
     // brinquedo: cavalinho — é ele que o Teco leva no epílogo
     const toy = await put('horse_statue_01', { height: 0.24 }, HOME_MARKS.toy.x, HOME_MARKS.toy.y, HOME_MARKS.toy.z, 0.8);

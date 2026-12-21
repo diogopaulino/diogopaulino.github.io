@@ -22,7 +22,7 @@ import {
 } from './engine.js?v=5';
 import { aiThinkDelay, chooseAction } from './ai.js?v=5';
 import { HAND_PLAIN, HAND_RANK_CHART, LESSONS, liveTip } from './coach.js?v=5';
-import { renderCards, revealCards } from './cards.js?v=5';
+import { renderCards, revealCards } from './cards.js?v=6';
 import { flyChips, renderChipStack } from './chips.js?v=4';
 import { isMuted, setMuted, sfxChip, sfxClick, sfxDeal, sfxFold, sfxWin } from './audio.js';
 
@@ -172,15 +172,19 @@ function bindUi() {
         showIntro(false);
         setMode('academy');
         $('#coachToggle').focus();
+        $('#coach').scrollIntoView({ block: 'nearest' });
     });
 
     $('#modePlay')?.addEventListener('click', () => {
         if (state.match.hand) setMode('play');
         else beginMatch();
+        $('.table-stage').scrollIntoView({ block: 'start' });
+        $('.hud').scrollTop = 0;
     });
     $('#modeAcademy')?.addEventListener('click', () => {
         setMode('academy');
         $('#coachToggle').focus();
+        $('#coach').scrollIntoView({ block: 'nearest' });
     });
     $('#modeRanks')?.addEventListener('click', () => openRanks(true));
 
@@ -249,6 +253,9 @@ function openRanks(show) {
     if (show) {
         renderRankChart();
         el.showModal();
+        const current = $('#rankList [aria-current]');
+        if (current) current.scrollIntoView({ block: 'center' });
+        else $('#rankList').scrollTop = 0;
     } else el.close();
 }
 
@@ -650,6 +657,7 @@ function renderBoard() {
     for (let i = board.children.length; i < 5; i++) {
         const ph = document.createElement('div');
         ph.className = 'card card-slot';
+        ph.textContent = i < 3 ? 'Flop' : i === 3 ? 'Turn' : 'River';
         ph.setAttribute('aria-hidden', 'true');
         board.appendChild(ph);
     }
@@ -747,6 +755,9 @@ function syncBetLabels() {
     const btn = $('#actions [data-action="bet"], #actions [data-action="raise"]');
     const h = state.match.hand;
     if (!btn || !h) return;
+    for (const chip of $$('.size-chip')) {
+        chip.classList.toggle('is-sized', Number(chip.dataset.amount) === state.betAmount);
+    }
     const total = (h.streetContrib[state.match.heroSeat] || 0) + state.betAmount;
     const stack = state.match.stacks[state.match.heroSeat];
     const left = formatChips(stack - state.betAmount);
@@ -808,15 +819,22 @@ function renderActions() {
             state.betAmount = Math.min(max, Math.max(min, Math.round((min + Math.min(max, state.match.hand.pot)) / 2)));
         }
         slider.value = state.betAmount;
-        $('#betLabel').textContent = betOrRaise.type === 'bet' ? 'Quanto apostar' : 'Quanto aumentar';
+        $('#betLabel').textContent = betOrRaise.type === 'bet' ? 'Quanto apostar' : 'Quanto colocar agora';
         box.appendChild(actionButton(betOrRaise.type, '', betOrRaise.type));
 
-        const pot = h.pot;
+        // Um aumento do tamanho do pote primeiro cobre o valor em aberto.
+        // A fração incide sobre o pote depois de pagar, com o limite da pilha.
+        const call = legal.find((a) => a.type === 'call')?.amount || 0;
         $$('.size-chip').forEach((chip) => {
             const frac = Number(chip.dataset.frac);
-            const amt = Math.min(max, Math.max(min, Math.round(pot * frac) || min));
+            const amt = Math.min(max, Math.max(min, call + Math.round((h.pot + call) * frac)));
+            chip.dataset.amount = amt;
+            chip.querySelector('strong')?.remove();
+            const value = document.createElement('strong');
+            value.textContent = formatChips(amt);
             chip.title = `${chip.textContent.trim()} · ${formatChips(amt)} fichas`;
             chip.setAttribute('aria-label', chip.title);
+            chip.append(value);
             chip.onclick = () => {
                 state.betAmount = amt;
                 slider.value = amt;
@@ -956,9 +974,15 @@ function renderAcademy() {
 
 function renderRankChart() {
     const list = $('#rankList');
-    list.innerHTML = HAND_RANK_CHART.map(
-        (r) => `<li><strong>${escapeHtml(r.name)}</strong><span>${escapeHtml(r.example)}</span></li>`
-    ).join('');
+    const h = state.match.hand;
+    const mine = h && [...h.holes[state.match.heroSeat], ...h.board];
+    const current = mine?.length >= 5 ? evaluateHand(mine).category : null;
+    list.innerHTML = HAND_RANK_CHART.map((r) => {
+        const cards = r.example.split(' ').map(c =>
+            `<b class="rank-sample ${/[♦♥]/.test(c) ? 'red' : ''}">${escapeHtml(c)}</b>`).join('');
+        const label = current === r.cat ? '<small>Sua combinação</small>' : '';
+        return `<li${label ? ' aria-current="true"' : ''}><strong>${escapeHtml(r.name)}${label}</strong><span>${cards}</span></li>`;
+    }).join('');
 }
 
 function escapeHtml(s) {

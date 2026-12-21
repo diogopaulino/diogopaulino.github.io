@@ -15,6 +15,23 @@ export async function checkTools(lab, evaluate, waitFor) {
         })()`);
         assert.ok(peaks.every(p => p > 0.0001 && p < 1), 'Picos dos passos ' + peaks);
     }
+    if (lab === 'calculator') {
+        assert.deepEqual(await evaluate(`(() => {
+            const hit = selector => document.querySelector(selector).click();
+            const key = name => hit('[data-memory=' + name + ']');
+            key('clear');
+            hit('[data-digit="3"]');
+            key('add');
+            hit('[data-key=clear]');
+            hit('[data-digit="5"]');
+            key('sub');
+            hit('[data-key=clear]');
+            key('read');
+            const shown = document.querySelector('#display-main').textContent;
+            key('clear');
+            return [shown, document.querySelector('[data-memory=read]').disabled];
+        })()`), ['−2', true]);
+    }
     if (lab === 'image-optimizer') {
         // Fotos já distribuídas no editor. Nenhum upload sai do navegador.
         await evaluate(`(async () => {
@@ -44,6 +61,12 @@ export async function checkTools(lab, evaluate, waitFor) {
         await waitFor("document.querySelector('#app').dataset.state === 'empty'");
         await evaluate("document.querySelector('#tryBatch').click()");
         await waitFor(ready);
+        await evaluate(`const purpose = document.querySelector('#purpose');
+            purpose.value = 'thumb';
+            purpose.dispatchEvent(new Event('change'))`);
+        await waitFor(ready);
+        assert.equal(await evaluate("document.querySelector('#maxSide').value"), '512');
+        assert.ok(await evaluate("!document.querySelector('#volume').hidden"));
     }
     if (lab === 'ravi-123') {
         await waitFor("window.__ravi");
@@ -61,6 +84,14 @@ export async function checkTools(lab, evaluate, waitFor) {
     }
     if (lab === 'paint') {
         await waitFor("document.querySelector('.layer-row')");
+        assert.deepEqual(await evaluate(`(() => {
+            const tips = [...document.querySelectorAll('[data-tip]')];
+            const mirror = document.querySelector('#mirrorStroke');
+            mirror.click();
+            const enabled = mirror.checked;
+            mirror.click();
+            return [tips.length, enabled, mirror.checked];
+        })()`), [4, true, false]);
         assert.ok(await evaluate(`(() => {
             const canvas = document.getElementById('canvas');
             const slider = document.getElementById('brushSize');
@@ -106,6 +137,18 @@ export async function checkTools(lab, evaluate, waitFor) {
         assert.ok(await evaluate(`!document.querySelector('${resume}').offsetHeight`));
     }
     if (lab === 'grao') {
+        assert.deepEqual(await evaluate(`(() => {
+            const el = s => document.querySelector(s);
+            const total = () => el('#today-total').textContent;
+            const before = total();
+            el('#dose-plan').click();
+            el('[data-drink=coado]').click();
+            const predicted = total() === before && el('#forecast').textContent.includes('sem a dose');
+            el('#dose-save').click();
+            const recorded = total() !== before;
+            el('.toast-action').click();
+            return [predicted, recorded, total() === before];
+        })()`), [true, true, true]);
         assert.equal(await evaluate("new Set([...document.querySelectorAll('.drink-btn .vessel path')].map(p => p.getAttribute('d'))).size"), 12);
         assert.equal(await evaluate(`(() => {
             const graph = document.getElementById('curve');
@@ -184,6 +227,8 @@ export async function checkTools(lab, evaluate, waitFor) {
         await waitFor("!document.querySelector('#finish-at').hidden");
         const end = () => evaluate("document.querySelector('#finish-at').textContent");
         const original = await end();
+        await evaluate("document.querySelector('[data-mode=focus].mode-btn').click()");
+        assert.equal(await end(), original);
         await evaluate("document.querySelector('#btn-focus').click()");
         assert.ok(await evaluate("!document.querySelector('#task-panel').getClientRects().length"));
         await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}))");

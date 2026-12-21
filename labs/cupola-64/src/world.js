@@ -13,6 +13,7 @@
  */
 
 import * as THREE from 'three';
+import { storyProp } from '../../shared/story-props.js';
 import { createSky } from '../../shared/gfx/sky.js';
 import { createOcean } from '../../shared/gfx/ocean.js';
 import { createSunRig } from '../../shared/gfx/rig.js';
@@ -97,6 +98,7 @@ export class World {
     }
 
     async build(onProgress) {
+        const bannerTask = storyProp(new URL('../estandarte.glb', import.meta.url));
         const step = async (p, text, fn) => {
             onProgress?.(p, text);
             await nextFrame();
@@ -108,6 +110,18 @@ export class World {
         await step(0.5, 'Esculpindo a montanha…', () => { this._mountainBits(); this._platforms(); this._cannon(); });
         await step(0.62, 'Modelando o terreno…', () => this._terrain());
         await step(0.76, 'Plantando a ilha…', () => this._flora());
+        // O vão entre os mastros deixa a escadaria e todas as moedas livres.
+        const standard = await bannerTask;
+        if (standard) {
+            for (const x of [-3.45, 3.45]) {
+                const banner = standard.clone();
+                const y = heightAt(x, 17.8);
+                banner.position.set(x, y, 17.8);
+                banner.rotation.y = Math.sign(x) * 0.22;
+                this.group.add(banner);
+                this.solids.push({ x, z: 17.8, r: 0.32, top: y + 3.5 });
+            }
+        }
         this.sky.flush();
     }
 

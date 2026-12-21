@@ -39,7 +39,7 @@
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=18">
-    <link rel="stylesheet" href="style.css?v=5">
+    <link rel="stylesheet" href="style.css?v=6">
     <link rel="stylesheet" href="../shared/world-menu.css?v=1">
 
     <script type="importmap">
@@ -127,7 +127,10 @@
         <div id="hud" class="hud" hidden>
             <div class="hud-meta">
                 <div class="hud-titles">
-                    <p id="chapterLabel" class="chapter">Mar aberto</p>
+                    <button type="button" class="chapter-button" data-chapters aria-haspopup="dialog">
+                        <span id="chapterLabel" class="chapter">Mar aberto</span>
+                        <span>Capítulos ▴</span>
+                    </button>
                     <p id="captionLabel" class="caption">Kasato Maru · 123 m, ~6.000 t de arqueação · 50 dias desde Kōbe (K02, D03)</p>
                 </div>
                 <p class="meta-row">
@@ -171,6 +174,7 @@
                         <span>Assistir de novo</span>
                         <i aria-hidden="true">↻</i>
                     </button>
+                    <button type="button" data-chapters class="chapter-open" aria-haspopup="dialog">Ver capítulos</button>
                     <a class="ghost-link" href="research.md">Ler o dossiê histórico</a>
                 </footer>
             </div>
@@ -211,6 +215,7 @@
                         <span>Entrar no porto</span>
                         <i aria-hidden="true">→</i>
                     </button>
+                    <button type="button" data-chapters class="chapter-open" aria-haspopup="dialog">Ver capítulos</button>
                 </footer>
                 <details class="menu-disclosure">
                     <summary>Sobre a reconstrução e as fontes</summary>
@@ -223,6 +228,17 @@
                 </details>
             </div>
         </div>
+
+        <dialog id="chapters" class="logbook" aria-labelledby="chapterHeading">
+            <button id="closeChapters" type="button" aria-label="Fechar capítulos">×</button>
+            <div class="book-cover">
+                <p>18 de junho de 1908</p>
+                <h2 id="chapterHeading">Diário de bordo</h2>
+                <img width="620" height="224" src="vapor.svg" alt="O Kasato Maru de perfil">
+                <p>Kōbe · Santos</p>
+            </div>
+            <div class="chapter-list" id="chapterList"></div>
+        </dialog>
 
         <div id="errorOverlay" class="overlay" hidden>
             <div class="overlay-card compact-card">
@@ -242,7 +258,7 @@
 
     <script src="/labs/shared.js?v=17" defer></script>
     <script type="module" src="../shared/gfx/check-webgl.js"></script>
-    <script type="module" src="src/main.js?v=4"></script>
+    <script type="module" src="src/main.js?v=5"></script>
 </body>
 
 </html>

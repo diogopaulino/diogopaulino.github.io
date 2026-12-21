@@ -20,6 +20,8 @@
  */
 
 import * as THREE from 'three';
+import { storyProp } from '../../shared/story-props.js';
+import { chooseRoute } from '../../shared/storybook.js';
 import { createStage } from '../../shared/gfx/stage.js';
 import { smoothstep } from '../../shared/gfx/core.js';
 import { Guide } from '../../shared/gfx/guide.js';
@@ -27,7 +29,7 @@ import { createKingdom } from './world.js?v=7';
 import { Magic } from './effects.js?v=6';
 import { CineCamera, FollowCamera, INTRO_DURATION, FAIRY } from './camera.js?v=7';
 import { FanfareAudio } from './audio.js?v=7';
-import { WalkWorld, Walker, Shards, Companion, SPAWN } from './explore.js?v=7';
+import { WalkWorld, Walker, Shards, Companion, SPAWN } from './explore.js?v=8';
 import { Input } from './input.js?v=7';
 
 const STORAGE = 'castelo-estelar-settings';
@@ -231,6 +233,7 @@ class CasteloEstelar {
             return;
         }
         this.stage = stage;
+        const astrolabeTask = storyProp(new URL('../astrolabio.glb', import.meta.url));
         const P = stage.pipeline.params;
         // noite legível sem estourar: exposição menor que a do preset, bloom contido, névoa rasteira
         Object.assign(P, {
@@ -270,6 +273,15 @@ class CasteloEstelar {
         // passeio: chão, princesa, estrelas, fada, câmera de ombro e controles
         this.progress(0.86, 'Chamando a princesa…');
         this.walk = new WalkWorld(K);
+        const astrolabe = await astrolabeTask;
+        if (astrolabe) {
+            // A argola vertical fica de frente para a chegada à aldeia.
+            const x = 148.9, z = 84.1;
+            astrolabe.position.set(x, this.walk.ground(x, z), z);
+            astrolabe.rotation.y = -1.08;
+            stage.scene.add(astrolabe);
+            this.walk.addPost(x, z, 0.5);
+        }
         this.walker = new Walker(stage.scene, this.walk, { detail: stage.tier === 'low' ? 1 : 2 });
         this.walker.spawn(SPAWN.x, SPAWN.z, SPAWN.heading);
         this.shards = new Shards(stage.scene, this.walk);
@@ -482,6 +494,15 @@ class CasteloEstelar {
             const st = this.$('pauseStats');
             if (st) st.textContent = `${this.shards.count}/${this.shards.total} estrelas · ${fmtTime(this.walkTime)}`;
             this.show('#pauseOverlay');
+            const options = this.shards.items.map(s => ({
+                key: s, name: s.name, done: s.got, disabled: s.got || (s.final && !this.shards.unlocked),
+                hint: s.got ? 'Devolvida' : s.final && !this.shards.unlocked ? 'Recolha as outras cinco' :
+                    Math.round(Math.hypot(this.walker.x - s.x, this.walker.z - s.z)) + ' m'
+            }));
+            chooseRoute('Guiar a fada', options, this.shards.destination, shard => {
+                this.shards.destination = shard;
+                this.setPaused(false);
+            });
             this.$('resumeButton')?.focus({ preventScroll: true });
         } else {
             this.hide('#pauseOverlay');
@@ -517,6 +538,7 @@ class CasteloEstelar {
     }
 
     collect(s) {
+        if (s === this.shards.destination) this.shards.destination = null;
         const n = this.shards.count;
         const total = this.shards.total;
         this.audio.pickup(n);

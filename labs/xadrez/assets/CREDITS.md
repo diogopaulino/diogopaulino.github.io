@@ -11,3 +11,5 @@ Luz e reflexos (o cenário visível é a sala panorâmica abaixo): **Wooden Loun
 Sala panorâmica: imagem original gerada para este laboratório com a ferramenta integrada **ImageGen** em 6 de setembro de 2026. Arquivo: `reading-room.webp` (1774 × 887, panorama 2:1, WebP). O panorama compõe o ambiente; mesa, tabuleiro e peças são geometria 3D interativa.
 
 Brief utilizado: panorama equiretangular 360 × 180 de uma sala de leitura com paredes verde-escuras, boiserie de nogueira, estantes com livros, janelas com cortinas de linho, quadros, luminárias de latão, poltrona de couro e tapete persa; luz lateral difusa de fim de tarde, materiais fotográficos, centro vazio sem mesa ou peças, sem pessoas ou texto.
+
+O forro das bandejas de captura (`velvet.jpg`) é original. Fios dourados modelados com curvas, seda em losangos e veludo procedural foram renderizados em projeção ortográfica no Blender 4.3.2 com Cycles. O jogo aplica o mapa ao tecido com relevo e brilho em tempo real. Para gerar novamente, rode `blender -b -t 2 -P tools/weave-tray.py` a partir de `labs/xadrez`.

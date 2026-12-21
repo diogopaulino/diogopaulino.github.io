@@ -10,6 +10,7 @@
  * velocidades diferentes, e somado:  n = normalize(n1(uv + v1·t) + n2(1,7·uv − v2·t)).
  */
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { pbrMaterial } from '../../shared/gfx/assets.js';
 import { createTreeKit, instanceKit } from '../../shared/gfx/flora.js';
 import { createParticles } from '../../shared/gfx/particles.js';
@@ -51,6 +52,36 @@ export function hillHeight(x, z) {
     const rise = smoothstep(-9, -21, z);
     const far = smoothstep(-12, -48, z);
     return -3.3 + rise * (1.1 + 1.2 * fbm2(x * 0.09, z * 0.09, 3, 0, 5) + 4.2 * far * fbm2(x * 0.03 + 4, z * 0.035, 4, 0, 8));
+}
+
+// Três malhas do Blender com cores de vértice e pivô das pás no centro do cubo.
+// clone() compartilha geometria e material. A câmera só desenha os exemplares visíveis.
+async function populateValley(group, windmills, balloons) {
+    const url = new URL('../assets/valley.glb', import.meta.url);
+    const { scene } = await new GLTFLoader().loadAsync(url.href);
+    const tower = scene.getObjectByName('Tower');
+    const rotor = scene.getObjectByName('Rotor');
+    const balloon = scene.getObjectByName('Balloon');
+    if (!tower || !rotor || !balloon) return;
+
+    for (const [x, z, scale, angle] of [[5, -24, 1.22, -.32], [36, -36, 1.5, .32], [60, -23, .94, .41], [94, -31, 1.4, -.48]]) {
+        const mill = tower.clone();
+        mill.position.set(x, hillHeight(x, z) - .22, z);
+        mill.rotation.y = angle;
+        mill.scale.setScalar(scale);
+        const blades = rotor.clone();
+        blades.position.set(0, 4.05, 1.66);
+        mill.add(blades);
+        group.add(mill);
+        windmills.push({ blades, phase: x, rate: .46 / scale });
+    }
+    for (const [x, y, z, scale] of [[-8, 4.5, -36, 1.55], [24, 4.8, -29, 1.42], [46, 2.25, -26, .96], [74, 6, -40, 1.64]]) {
+        const craft = balloon.clone();
+        craft.position.set(x, y, z);
+        craft.scale.setScalar(scale);
+        group.add(craft);
+        balloons.push({ craft, x, y });
+    }
 }
 
 export function buildBackdrop(scene, sky, terrain, quality) {
@@ -254,12 +285,26 @@ export function buildBackdrop(scene, sky, terrain, quality) {
         mists.push(mist);
     }
 
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    const windmills = [];
+    const balloons = [];
+    const valley = populateValley(group, windmills, balloons).catch(error => {
+        console.warn('O cenário do vale ficou sem os moinhos.', error);
+    });
     scene.add(group);
     return {
+        valley,
         group,
         water,
         update(t) {
             time.value = t;
+            const breeze = reducedMotion.matches ? 0 : t;
+            for (const mill of windmills) mill.blades.rotation.z = mill.phase - breeze * mill.rate;
+            for (const { craft, x, y } of balloons) {
+                craft.position.x = x + 2.1 * Math.sin(.084 * breeze + y);
+                craft.position.y = y + .44 * Math.sin(.43 * breeze + x);
+                craft.rotation.z = .052 * Math.cos(.73 * breeze + y);
+            }
             for (const m of mists) m.update(t);
         },
         /** A névoa pega a cor do céu no horizonte (muda com o tema). */

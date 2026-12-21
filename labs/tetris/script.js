@@ -74,20 +74,8 @@ const NEXT_COUNT = 3;
 
 // Game Boy Palette (synchronized with theme)
 const PALETTES = {
-    light: [
-        null,
-        '#0f380f', // 1: Darkest (ink)
-        '#306230', // 2: Dark (mid-dark)
-        '#8bac0f', // 3: Light (screen bg)
-        '#9bbc0f', // 4: Lightest (highlight)
-    ],
-    dark: [
-        null,
-        '#072207', // 1: Deepest LCD ink
-        '#245224', // 2: Mid-dark olive
-        '#6e8c0b', // 3: Dimmed backlit LCD bg
-        '#88ab14', // 4: Backlit highlight
-    ]
+    light: [null, '#332133', '#99523f', '#ffcf7e', '#fff0c4'],
+    dark: [null, '#251528', '#784037', '#d99c62', '#ffde90']
 };
 
 let colors = PALETTES.light.slice();
@@ -625,8 +613,8 @@ function score(lines, tspin) {
 
     player.score += points;
 
+    const previousLevel = player.level;
     if (lines > 0) {
-        const previousLevel = player.level;
         player.lines += lines;
         player.level = Math.floor(player.lines / 10) + 1;
         if (tspin === 'full') sfx('tspin');
@@ -645,6 +633,8 @@ function score(lines, tspin) {
     if (label) parts.push(label);
     if (b2b) parts.push('B2B');
     if (combo > 0) parts.push(`COMBO ${combo}`);
+    if (player.level > previousLevel) parts.push(`NÍVEL ${player.level}`);
+    if (lines && !parts.length) parts.push(`+${points}`);
     if (parts.length) showAction(parts.join('\n'));
 }
 
@@ -694,7 +684,7 @@ function resizeCanvases() {
 
 function drawBlock(ctx, bx, by, value) {
     // Sombra projetada sutil no cristal líquido
-    ctx.fillStyle = 'rgba(15, 56, 15, 0.22)';
+    ctx.fillStyle = 'rgba(51, 33, 51, 0.22)';
     ctx.fillRect(bx + 0.08, by + 0.08, 0.96, 0.96);
 
     // Base escura (contorno 1px em escala 20x)
@@ -784,7 +774,7 @@ function draw() {
     context.fillRect(0, -1, COLS, VISIBLE_ROWS + 2);
 
     // Grade sutil da matriz LCD
-    context.fillStyle = 'rgba(15, 56, 15, 0.065)';
+    context.fillStyle = 'rgba(51, 33, 51, 0.075)';
     for (let y = 0; y < VISIBLE_ROWS; y++) {
         for (let x = 0; x < COLS; x++) {
             context.fillRect(x + 0.04, y + 0.04, 0.9, 0.9);
@@ -980,12 +970,23 @@ function updateAutoShift(dt) {
 /* --- Laço ----------------------------------------------------------------- */
 let lastTime = 0;
 
+// A faixa se esgota no intervalo de ajuste entre tocar o chão e travar.
+// A peça ainda pode ser girada ou deslocada enquanto restar tempo.
+const lockMeter = document.getElementById('lockMeter');
+const levelMeter = document.getElementById('levelMeter');
+let lastLock = 0;
 function tick(time) {
     // dt limitado: um quadro longo (GC, aba lenta) não despeja 10 linhas de uma vez.
     const dt = lastTime ? Math.min(time - lastTime, 50) : 16.7;
     lastTime = time;
 
     if (state === 'playing') simulate(dt);
+    const remaining = player.type && lockTimer > 0
+        ? Math.max(0, 1 - lockTimer / MODES[mode].lockDelay) : 0;
+    if (remaining !== lastLock) {
+        lockMeter.style.transform = `scaleX(${remaining})`;
+        lastLock = remaining;
+    }
 
     // Efeitos decaem em tempo real.
     let animating = false;
@@ -1077,6 +1078,9 @@ function updateScore() {
     scoreEl.textContent = player.score;
     levelEl.textContent = player.level;
     linesEl.textContent = player.lines;
+    const inLevel = player.lines % 10;
+    levelMeter.style.setProperty('--progress', `${inLevel * 10}%`);
+    levelMeter.setAttribute('aria-valuenow', String(inLevel));
 
     if (player.score > highScore) {
         highScore = player.score;
@@ -1160,19 +1164,20 @@ function setState(next) {
     lastTime = 0;
 
     if (state === 'ready') {
-        setOverlay('TETRIS', 'Encaixe as peças e complete linhas!');
+        setOverlay('TETRIS', 'Complete 10 linhas para subir de nível.');
         announce('Escolha o modo e pressione Jogar, Start ou Enter para começar.');
     } else if (state === 'playing') {
         overlay.hidden = true;
         announce('Partida em andamento.');
     } else if (state === 'paused') {
-        setOverlay('PAUSA', `${player.score} pontos · ${player.lines} linhas`, 'paused');
+        setOverlay('PAUSA', `${player.score} pontos · ${player.lines} linhas`, 'paused',
+            `Nível ${player.level} · faltam ${10 - player.lines % 10} p/ subir`);
         announce('Jogo pausado.');
         overlayGo.focus({ preventScroll: true });
     } else if (state === 'over') {
         const record = player.score > highScoreAtStart && player.score > 0;
         setOverlay('FIM DE JOGO', `${player.score} pontos · ${player.lines} linhas`, 'over',
-            record ? '★ NOVO RECORDE! ★' : `Melhor: ${highScore}`);
+            record ? '★ NOVO RECORDE! ★' : `Nível ${player.level} · Melhor ${highScore}`);
         announce(`Fim de jogo. ${player.score} pontos em ${player.lines} linhas.`);
         overlayGo.focus({ preventScroll: true });
     }

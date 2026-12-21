@@ -33,7 +33,7 @@
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=18">
-    <link rel="stylesheet" href="style.css?v=8">
+    <link rel="stylesheet" href="style.css?v=9">
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -327,6 +327,16 @@
 
                     <section class="panel-section" aria-labelledby="brush-title">
                         <h2 class="panel-title" id="brush-title">Pincel</h2>
+                        <div class="brush-library" role="group" aria-label="Tipo de ponta" data-for="brush">
+                            <button type="button" data-tip="round">Redondo</button>
+                            <button type="button" data-tip="ink">Pena</button>
+                            <button type="button" data-tip="chalk">Giz</button>
+                            <button type="button" data-tip="bristle">Cerdas</button>
+                        </div>
+                        <label class="switch-field" data-for="brush eraser">
+                            <input type="checkbox" id="mirrorStroke">
+                            Espelhar traço
+                        </label>
                         <div class="property-group">
                             <label for="brushSize">Tamanho <output id="brushSizeVal">12 px</output></label>
                             <input type="range" id="brushSize" min="1" max="200" value="12">
@@ -402,7 +412,7 @@
         <footer data-lab-footer data-home-href="/"></footer>
     </div>
     <script src="/labs/shared.js?v=17" defer></script>
-    <script type="module" src="script.js?v=7"></script>
+    <script type="module" src="script.js?v=8"></script>
 </body>
 
 </html>

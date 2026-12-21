@@ -1525,6 +1525,25 @@
      na ordem de urgência (doença > fome > sede > sujeira > temperatura >
      tristeza) — e oferece o atalho quando existe (hora certa, ovo novo).
      Os ícones do LCD que resolvem a necessidade piscam junto. */
+  const caseButtons = document.querySelectorAll('.shell-picker button');
+  function changeCase(color) {
+    if (![...caseButtons].some(b => b.dataset.color === color)) return;
+    shell.dataset.color = color;
+    document.getElementById('caseName').textContent = 'TK-910 · ' + color;
+    for (const b of caseButtons) b.setAttribute('aria-pressed', String(b.dataset.color === color));
+  }
+  const caseKey = 'dinokun:cor';
+  try { changeCase(localStorage.getItem(caseKey)); } catch { /* Sem armazenamento. */ }
+  for (const button of caseButtons) button.addEventListener('click', () => {
+    changeCase(button.dataset.color);
+    try { localStorage.setItem(caseKey, button.dataset.color); } catch { /* Só nesta visita. */ }
+  });
+
+  const care = document.getElementById('care');
+  const careButtons = [...care.querySelectorAll('button')];
+  for (const button of careButtons) button.addEventListener('click', () => iconElements[button.dataset.care].click());
+  const meals = ['Hambúrguer', 'Frango', 'Macarrão', 'Sorvete', 'Cenoura', 'Maçã'];
+  const hands = { rock: 'pedra', paper: 'papel', scissors: 'tesoura' };
   const NEED_ICON = { sick: 'medicine', food: 'food', drink: 'drink', dirty: 'bath', hot: 'ac', cold: 'ac', sad: 'play' };
   let guideKey = '';
 
@@ -1536,8 +1555,21 @@
       return { key: 'clock_set', icon: '⏰', text: '◀ muda o número piscando · ▶ troca hora/minuto · Enter confirma.', action: 'now' };
     }
     if (uiMode === 'clock') return { key: 'clock', icon: '🕒', text: 'Esse é o relógio. Aperte Clock ou Esc para voltar ao Dino.' };
-    if (uiMode === 'food') return { key: 'food', icon: '🍔', text: '◀ ▶ escolhe a comida · Enter dá para o Dino · Esc volta.' };
-    if (uiMode === 'rps') return { key: 'rps', icon: '✊', text: 'Pedra, papel ou tesoura! ◀ ▶ escolhe a mão · Enter joga.' };
+    if (animation) {
+      const activity = { drink: 'Bebendo água', eat: 'Hora de comer', pet: 'Recebendo carinho', bath: 'No banho', study: 'Estudando', ac: 'Ajustando o ar', medicine: 'Tomando o remédio', refuse: isSleeping() ? 'Ele está dormindo' : 'Ele recusou' };
+      return { key: 'activity', icon: '🦕', text: (activity[animation.type] || 'Um instante') + '…' };
+    }
+    if (uiMode === 'food') {
+      const command = canEat(FOODS[foodChoice]) ? 'Enter para servir.' : 'Ele prefere outro prato.';
+      return { key: 'food', icon: '🍽️', text: `${meals[foodChoice]} · ◀ ▶ troca o prato. ${command}` };
+    }
+    if (uiMode === 'rps') {
+      const reveal = rps.reveal;
+      const result = reveal && (reveal.player === reveal.dino ? 'Empate!' : reveal.dinoWon ? 'O Dino ganhou!' : 'Você ganhou!');
+      const text = reveal ? `${result} Você jogou ${hands[reveal.player]} e ele jogou ${hands[reveal.dino]}.`
+        : `Rodada ${rps.round + 1}/5 · Sua escolha é ${hands[RPS[rps.choice]]}. ◀ ▶ troca · Enter joga.`;
+      return { key: 'rps', icon: '✊', text };
+    }
     if (uiMode === 'stats') return { key: 'stats', icon: '📋', text: '◀ ▶ mostra humor, estudo, peso, comida, bebida e temperatura · Esc volta.' };
     if (!state.initialized) return { key: 'none', icon: '⏰', text: 'Aperte Enter para começar.' };
     if (!state.alive || state.ending === 'grave') {
@@ -1562,23 +1594,37 @@
     if (state.food === 0) return { key: 'food0', icon: '🍔', text: 'Ele está com fome! Toque na comida e escolha um prato.', need: 'food' };
     if (state.drink === 0) return { key: 'drink0', icon: '🥤', text: 'Ele está com sede! Toque no copo para dar água.', need: 'drink' };
     if (state.dirty) return { key: 'dirty', icon: '🛁', text: 'Fez sujeira! Toque na banheira para dar banho.', need: 'dirty' };
-    if (state.temperature > 30) return { key: 'hot', icon: '🥵', text: `Está calor (${Math.round(state.temperature)}°C)! Ligue o ar-condicionado.`, need: 'hot' };
-    if (state.temperature < 20) return { key: 'cold', icon: '🥶', text: `Está frio (${Math.round(state.temperature)}°C)! Desligue o ar-condicionado.`, need: 'cold' };
+    if (state.temperature > 30 && !state.acOn) return { key: 'hot', icon: '🥵', text: `Está calor (${Math.round(state.temperature)}°C)! Ligue o ar-condicionado.`, need: 'hot' };
+    if (state.temperature < 20 && state.acOn) return { key: 'cold', icon: '🥶', text: `Está frio (${Math.round(state.temperature)}°C)! Desligue o ar-condicionado.`, need: 'cold' };
+    if (state.temperature > 30 || state.temperature < 20) {
+      return { key: 'climate', icon: '🌡️', text: `O ar está ${state.acOn ? 'ligado' : 'desligado'}. A temperatura muda a cada hora.` };
+    }
     if (state.mood === 0) return { key: 'sad', icon: '🎮', text: 'Ele está triste. Brinque de pedra, papel e tesoura!', need: 'sad' };
     return { key: 'ok', icon: '🦕', text: 'Tudo certo! Toque nos ícones da tela para cuidar do Dino.' };
   }
 
   function updateGuide() {
     const g = guideState();
-    const key = `${g.key}|${g.text}`;
+    const key = [g.key, g.text, state.food, state.drink, state.mood, state.temperature, uiMode].join('|');
     if (key === guideKey) return;
     guideKey = key;
     guideIcon.textContent = g.icon;
     guideText.textContent = g.text;
-    guideAction.hidden = !g.action;
+    care.hidden = !state.initialized || !state.alive || !!state.ending || !['idle', 'animation'].includes(uiMode);
+    if (!care.hidden) {
+      const levels = [[state.food, 8], [state.drink, 4], [state.mood, 5], [state.temperature, 0]];
+      careButtons.forEach((button, i) => {
+        const [value, max] = levels[i];
+        button.disabled = !!animation;
+        button.style.setProperty('--level', (max ? value / max * 100 : 100) + '%');
+        button.querySelector('small').textContent = max ? `${i === 2 ? 'Humor ' : ''}${value}/${max}` : `${Math.round(value)} °C`;
+      });
+    }
+    guideAction.hidden = !g.action && !g.need;
+    if (g.need) guideAction.textContent = ({ light: state.lightsOn ? 'Apagar a luz' : 'Acender a luz', sick: 'Dar remédio', food: 'Ver pratos', drink: 'Dar água', dirty: 'Dar banho', hot: 'Ajustar o ar', cold: 'Ajustar o ar', sad: 'Brincar' })[g.need];
     if (g.action === 'now') guideAction.textContent = '⏰ Usar a hora certa';
     if (g.action === 'egg') guideAction.textContent = '🥚 Chocar ovo novo';
-    guideAction.dataset.action = g.action || '';
+    guideAction.dataset.action = g.action || g.need || '';
     const needIcon = g.need === 'light' ? 'light' : NEED_ICON[g.need];
     for (const id of ALL_ICONS) iconElements[id].classList.toggle('needs', id === needIcon);
   }
@@ -1592,6 +1638,9 @@
       applyClock();
     } else if (guideAction.dataset.action === 'egg') {
       resetDevice();
+    } else {
+      const need = guideAction.dataset.action;
+      iconElements[NEED_ICON[need] || need]?.click();
     }
     refreshDisplay();
   });
@@ -1720,6 +1769,14 @@
       display = clockField === 'hour' ? `  :${String(minute).padStart(2, '0')}` : `${String(hour).padStart(2, '0')}:  `;
     }
     drawText(display, GRID_W / 2, 9, 2, true);
+    // Segmentos de um nascer do sol no LCD de acerto inicial.
+    if (uiMode === 'clock_wait') {
+      pixel(13, 6, 12); pixel(16, 4, 6, 2); pixel(17, 3, 4);
+      pixel(12, 4, 2); pixel(24, 4, 2); pixel(14, 2); pixel(23, 2);
+      pixel(18, 0, 2, 2);
+      for (let x = 5; x < 34; x += 5) pixel(x, 21, 3);
+      pixel(4 + frame % 28, 22, 3);
+    }
   }
 
   function drawMoodFace(level) {
@@ -1847,8 +1904,8 @@
   function render(timestamp, advance) {
     // Atualizar o LCD após uma tecla não deve acelerar a caminhada nem o piscar.
     if (advance) frame += 1;
-    updateGuide();
     finishRpsReveal();
+    updateGuide();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
     const screenOff = state.initialized && !state.lightsOn;

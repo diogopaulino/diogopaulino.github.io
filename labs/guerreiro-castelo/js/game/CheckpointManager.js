@@ -18,7 +18,20 @@ export const CHECKPOINTS = [
     'ending'
 ];
 
+const NAMES = {
+    home_intro: 'Sala da lareira', ship_start: 'Convés', storm_start: 'Tempestade',
+    storm_rope: 'Leme solto', castle_beach: 'Praia', castle_exterior: 'Muralhas',
+    secret_door: 'Porta secreta', sleeping_guard: 'Guarda adormecido',
+    princess_cell: 'Cela de Camila', tiger_room: 'Salão do tigre',
+    princess_rescued: 'Camila a salvo', escape_start: 'Fuga do castelo',
+    beach_escape: 'De volta à praia', ship_escape: 'Velas ao vento', ending: 'Epílogo'
+};
+
 export class CheckpointManager {
+    label(id = this.current) {
+        return NAMES[id] || 'Sala da lareira';
+    }
+
     constructor() {
         this.current = 'home_intro';
         this.data = this.load() || { checkpoint: 'home_intro', flags: {}, inventory: {} };

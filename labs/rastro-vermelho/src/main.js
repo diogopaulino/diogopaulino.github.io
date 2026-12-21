@@ -36,10 +36,11 @@ import { createPipeline } from '../../shared/gfx/post.js';
 import { configureTextures } from '../../shared/gfx/textures.js';
 import { detectSoftwareGL } from '../../shared/gfx/core.js';
 import { clamp, damp, lerp, angleDelta, terrainHeight, roadX, biomeAt, LANDMARKS, freshPlayer, stepRiding, worldClock, loadSettings, saveSettings, loadJourney, saveJourney } from './simulation.js?v=16';
-import { World, PROFILES } from './world.js?v=17';
+import { World, PROFILES } from './world.js?v=18';
 import { loadKits } from './assets.js?v=14';
-import { createMount, createOutlaw } from './actors.js?v=17';
+import { createMount, createOutlaw } from './actors.js?v=18';
 import { Effects } from './effects.js?v=14';
+import { openAtlas, drawRelief } from './atlas.js?v=1';
 import { Soundscape } from './audio.js';
 const $ = s => document.querySelector(s), canvas = $('#scene');
 const CHAPTERS = ['I · A carta', 'II · Santa Luz', 'III · A passagem', 'IV · Provisões', 'V · Sol poente', 'VI · A promessa'];
@@ -158,6 +159,11 @@ class RastroVermelho {
         const controls = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyE', 'KeyF', 'KeyR', 'KeyQ', 'KeyC', 'KeyG', 'KeyP', 'KeyM', 'Escape']);
         addEventListener('keydown', event => {
             if (event.code === 'Tab' && ['menu', 'pause', 'end'].includes(this.state)) { this.trapFocus(event); return; }
+            if (this.state === 'pause' && (event.code === 'Escape' || event.code === 'KeyP') && !event.repeat && !event.target.matches?.('select')) {
+                event.preventDefault();
+                this.togglePause();
+                return;
+            }
             if (editable(event.target)) return;
             if (!['play', 'pause'].includes(this.state) || !controls.has(event.code)) return;
             event.preventDefault();
@@ -249,6 +255,7 @@ class RastroVermelho {
     }
     clearInput() { this.keys = {}; this.touch = { x: 0, z: 0, sprint: false }; this.pad.steer = this.pad.throttle = 0; this.pad.sprint = false; this.releaseStick?.(); this.cancelLook?.(); }
     setState(state) {
+        if (this.ui[state + 'Atlas']) openAtlas(this.ui[state + 'Atlas'], this.player, this.stage);
         this.state = state; document.body.dataset.state = state; this.clearInput();
         this.ui.menuOverlay.hidden = state !== 'menu'; this.ui.pauseOverlay.hidden = state !== 'pause'; this.ui.endOverlay.hidden = state !== 'end';
         this.ui.hud.hidden = !['play', 'pause'].includes(state); this.ui.focusVeil.hidden = state !== 'play' || !this.focusActive;
@@ -581,7 +588,7 @@ class RastroVermelho {
         this.persist(); this.setState('end');
         this.ui.endEyebrow.textContent = success ? 'A FRONTEIRA SE LEMBRA' : 'A ESTRADA COBROU SEU PREÇO';
         this.ui.endTitle.innerHTML = success ? 'Promessa<br>cumprida.' : 'O rastro<br>não termina aqui.';
-        this.ui.endText.textContent = success ? `Você entregou a carta nos seis destinos! ${Math.round(this.player.distance)} metros de estrada e $\u00a0${this.player.money} em recompensas.` : 'Tudo bem! Você volta ao último destino, com o cavalo descansado e o tambor cheio. Dica: galope em zigue-zague para os bandidos errarem.';
+        this.ui.endText.textContent = success ? `Você completou as seis etapas da jornada! ${Math.round(this.player.distance)} metros de estrada e $\u00a0${this.player.money} em recompensas.` : 'Tudo bem! Você volta ao último destino, com o cavalo descansado e o tambor cheio. Dica: galope em zigue-zague para os bandidos errarem.';
         this.ui.retryButton.textContent = success ? 'Continuar explorando →' : 'Tentar de novo →';
         this.ui.endNewButton.hidden = !success;
         this.ui.retryButton.focus({ preventScroll: true });
@@ -600,7 +607,8 @@ class RastroVermelho {
         if (this.hudStage !== this.stage) { ui.markPips.innerHTML = LANDMARKS.map((_, i) => `<i data-on="${i < this.stage}"></i>`).join(''); ui.markPips.setAttribute('aria-label', `${this.stage} de 6 destinos concluídos`); this.hudStage = this.stage; }
         const action = this.interaction(); ui.interactButton.hidden = !action; ui.interactButton.disabled = !!action?.blocked; ui.interactionText.textContent = action?.label || '';
         const aim = this.aimTarget(); ui.reticle.dataset.target = !!aim; ui.reticle.classList.toggle('threat', !!this.shooter);
-        this.drawMap(); this.updateWaypoint();
+        if (this.ui.minimap.offsetWidth) this.drawMap();
+        this.updateWaypoint();
     }
     updateWaypoint() {
         const ui = this.ui; ui.waypoint.hidden = this.stage >= 6;
@@ -616,17 +624,34 @@ class RastroVermelho {
     drawMap() {
         const ctx = this.ui.minimap.getContext('2d'), p = this.player, size = 240, scale = 1.4;
         ctx.clearRect(0, 0, size, size); ctx.save(); ctx.beginPath(); ctx.arc(120, 120, 113, 0, Math.PI * 2); ctx.clip();
-        ctx.fillStyle = '#d0bd92'; ctx.fillRect(0, 0, size, size);
-        ctx.strokeStyle = '#aa996f'; ctx.lineWidth = 1;
-        for (let i = -8; i < 9; i++) { ctx.beginPath(); for (let x = 0; x <= 240; x += 8) { const y = 120 + i * 22 + Math.sin(x * .025 + i + p.z * .006) * 13; x ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.stroke(); }
+        drawRelief(ctx, p, scale);
         const map = (x, z) => [120 + (x - p.x) * scale, 120 - (z - p.z) * scale];
         ctx.strokeStyle = '#8c7858'; ctx.lineWidth = 5; ctx.beginPath();
         for (let z = p.z - 95; z <= p.z + 95; z += 3) { const [x, y] = map(roadX(z), z); z === p.z - 95 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); } ctx.stroke();
         for (const l of LANDMARKS) { const [x, y] = map(l.x, l.z); ctx.fillStyle = l.id < this.stage ? '#62583b' : '#752b21'; ctx.save(); ctx.translate(x, y); ctx.rotate(Math.PI / 4); ctx.fillRect(-4, -4, 8, 8); ctx.restore(); }
         for (const e of this.enemies) { if (e.health <= 0) continue; const [x, y] = map(e.x, e.z); ctx.fillStyle = e.warning ? '#ffebbe' : '#a02c22'; ctx.beginPath(); ctx.arc(x, y, e.warning ? 6 : 4, 0, Math.PI * 2); ctx.fill(); }
+        if (this.stage < LANDMARKS.length) {
+            const target = this.target();
+            const dx = target.x - p.x, dz = target.z - p.z;
+            const length = Math.hypot(dx, dz);
+            if (length * scale > 102) {
+                ctx.save();
+                ctx.translate(120, 120);
+                ctx.rotate(Math.atan2(dx, dz));
+                ctx.beginPath();
+                ctx.moveTo(0, -111);
+                ctx.lineTo(10, -92);
+                ctx.lineTo(-10, -92);
+                ctx.closePath();
+                ctx.fillStyle = '#8c190f';
+                ctx.strokeStyle = '#ffe18f';
+                ctx.lineWidth = 3;
+                ctx.stroke(); ctx.fill(); ctx.restore();
+            }
+        }
         ctx.translate(120, 120); ctx.rotate(p.yaw); ctx.fillStyle = '#262c28'; ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(6, 7); ctx.lineTo(0, 4); ctx.lineTo(-6, 7); ctx.closePath(); ctx.fill(); ctx.restore();
         ctx.strokeStyle = '#e8d6ac'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(120, 120, 115, 0, Math.PI * 2); ctx.stroke();
-        ctx.fillStyle = '#f5e9cb'; ctx.font = 'bold 17px Georgia'; ctx.textAlign = 'center'; ctx.fillText('N', 120, 17);
+        ctx.fillStyle = '#412f1a'; ctx.font = 'bold 20px Georgia'; ctx.textAlign = 'center'; ctx.fillText('N', 120, 48);
     }
     /** Diagnóstico para testes: fps medido e carga de desenho do último quadro. */
     stats() { const i = this.renderer.info.render; return { fps: Math.round(this.fps || 0), calls: i.calls, triangles: i.triangles, pr: +this.pr.toFixed(2), tier: this.profile.id }; }

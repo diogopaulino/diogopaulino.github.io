@@ -11,8 +11,8 @@ import { detectSoftwareGL } from '../../shared/gfx/capabilities.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { generateSystem, SHOWCASE, SLIDERS, moonLine } from './catalog.js?v=5';
-import { StarSystem } from './system.js?v=7';
-import { daysSinceJ2000, msFromDays, AU, LIGHT_SPEED } from './kepler.js?v=1';
+import { StarSystem } from './system.js?v=8';
+import { daysSinceJ2000, msFromDays, orbitPointAtE, AU, LIGHT_SPEED } from './kepler.js?v=1';
 import { clamp } from './rng.js';
 
 const QUALITY = {
@@ -132,6 +132,9 @@ class Orbis {
         this.planetPos = new THREE.Vector3();
         this.tmp = new THREE.Vector3();
         this.tmp2 = new THREE.Vector3();
+        this.viewDir = new THREE.Vector3();
+        this.viewTurn = new THREE.Quaternion();
+        this.viewStep = new THREE.Quaternion();
         this.fly = {
             active: false, t: 0, dur: 0.9, index: -1, toDist: 10,
             fromTarget: new THREE.Vector3(), dir: new THREE.Vector3(), fromDist: 10
@@ -189,6 +192,10 @@ class Orbis {
         this.controls.maxPolarAngle = Math.PI - 0.05;
         this.controls.autoRotate = this.settings.autoRotate;
         this.controls.autoRotateSpeed = 0.3;
+        this.controls.addEventListener('start', () => {
+            // Após um zoom manual, abrir a ficha não deve desfazer o enquadramento.
+            this.autoFrame = false;
+        });
         this.controls.target.set(0, 0, 0);
 
         this.system = new StarSystem(this.scene, this.quality);
@@ -297,17 +304,30 @@ class Orbis {
         return (R / Math.tan(Math.min(vHalf, hHalf))) * 1.04;
     }
 
+    planetDistance(index) {
+        const r = this.system.getPlanetRadius(index);
+        const w = this.freeWidth || window.innerWidth;
+        const h = this.freeHeight || window.innerHeight;
+        // No plano de imagem um globo projeta um raio f·r/√(d²-r²).
+        // Reserva horizontal para os anéis de Saturno e vertical para a ficha.
+        const focal = window.innerHeight / (2 * Math.tan(this.camera.fov * Math.PI / 360));
+        const ring = this.data.planets[index]?.name === 'Saturno';
+        const px = Math.max(32, Math.min(h * 0.39, w * (ring ? 0.21 : 0.39)));
+        return r * clamp(Math.hypot(1, focal / px), 3.85, 35);
+    }
+
     systemRadius() {
         // Até o afélio de Júpiter. Comprimida: (1,2 + 4,55·√5,2)·1,048 ≈ 12,1. Real: 2,6·5,45 ≈ 14,2.
         return this.settings.scaleReal ? 14.5 : 12.4;
     }
 
-    startFly(index, toDist) {
+    startFly(index, toDist, face = 0) {
         const f = this.fly;
         f.active = true;
         f.t = 0;
         f.dur = reduceMotion ? 0 : 0.95;
         f.index = index;
+        f.face = face;
         f.toDist = toDist;
         f.fromTarget.copy(this.controls.target);
         f.dir.copy(this.camera.position).sub(this.controls.target);
@@ -343,7 +363,16 @@ class Orbis {
             const k = f.dur > 0 ? easeInOut(Math.min(1, f.t / f.dur)) : 1;
             this.controls.target.lerpVectors(f.fromTarget, this.planetPos, k);
             const dist = f.fromDist + (f.toDist - f.fromDist) * k;
-            this.camera.position.copy(this.controls.target).addScaledVector(f.dir, dist);
+            // Interpolar na esfera evita atravessar o planeta quando
+            // a câmera passa de um hemisfério para o oposto.
+            this.viewDir.copy(f.dir);
+            if (f.face) {
+                this.tmp.copy(this.planetPos).normalize().multiplyScalar(-f.face);
+                this.tmp.y += .19;
+                this.viewTurn.setFromUnitVectors(f.dir, this.tmp.normalize());
+                this.viewDir.applyQuaternion(this.viewStep.identity().slerp(this.viewTurn, k));
+            }
+            this.camera.position.copy(this.controls.target).addScaledVector(this.viewDir, dist);
             if (k >= 1) this.finishFly();
             return;
         }
@@ -389,7 +418,8 @@ class Orbis {
         this.controls.autoRotate = this.settings.autoRotate;
         this.camera.near = Math.max(0.002, r * 0.08);
         this.camera.updateProjectionMatrix();
-        this.startFly(index, r * (narrow() ? 6.2 : 4.6));
+        this.autoFrame = true;
+        this.startFly(index, this.planetDistance(index), 1);
         document.body.dataset.view = 'planet';
         this.renderCatalog();
         this.renderMeta();
@@ -404,6 +434,7 @@ class Orbis {
             <label class="slider">
                 <span>${s.label}</span>
                 <input type="range" min="${s.min}" max="${s.max}" step="${s.step}" data-key="${s.key}" />
+                <output></output>
             </label>
         `).join('');
         this.syncToggles();
@@ -440,13 +471,12 @@ class Orbis {
                 <span class="world-orb is-sun"></span>
                 <span class="world-copy"><strong>Sol</strong><em>Estrela G2V · ${this.data.planets.length} planetas</em></span>
             </button>`;
+        const restoreFocus = list.contains(document.activeElement);
         list.innerHTML = sun + this.data.planets.map((p, i) => {
             const on = i === this.focus && this.mode === 'planet';
-            const swatch = `rgb(${Math.round(p.landA[0] * 255)} ${Math.round(p.landA[1] * 255)} ${Math.round(p.landA[2] * 255)})`;
-            const ocean = `rgb(${Math.round(p.oceanDeep[0] * 255)} ${Math.round(p.oceanDeep[1] * 255)} ${Math.round(p.oceanDeep[2] * 255)})`;
             return `
                 <button class="world-card${on ? ' is-active' : ''}" data-index="${i}" type="button" aria-current="${on}">
-                    <span class="world-orb" style="background: radial-gradient(circle at 32% 28%, ${swatch}, ${ocean} 72%)"></span>
+                    <span class="world-orb" aria-hidden="true"></span>
                     <span class="world-copy">
                         <strong>${p.name}</strong>
                         <em>${p.label} · ${moonLine(p)}</em>
@@ -456,7 +486,8 @@ class Orbis {
             `;
         }).join('');
         const active = list.querySelector('.is-active');
-        if (active && narrow()) active.scrollIntoView({ block: 'nearest', inline: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
+        if (restoreFocus) active?.focus({ preventScroll: true });
+        if (active) active.scrollIntoView({ block: 'nearest', inline: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
     }
 
     stat(label, value, id = '') {
@@ -467,6 +498,8 @@ class Orbis {
         if (!this.data) return;
         $('#systemName').textContent = this.data.name;
         $('#planetCount').textContent = String(this.data.planets.length);
+        this.drawOrbit();
+        $('#infoPanel').scrollTop = 0;
         const grid = $('#statsGrid');
         if (this.mode === 'system' || this.focus < 0) {
             const s = this.data.star;
@@ -521,6 +554,42 @@ class Orbis {
         this.updateViewOffset();
     }
 
+    // Vista do polo do plano orbital. A distância neste diagrama
+    // está em UA mesmo que a cena principal use distâncias comprimidas.
+    drawOrbit() {
+        this.orbitIndex = this.focus < 0 ? this.data.planets.findIndex(p => p.name === 'Terra') : this.focus;
+        const planet = this.data.planets[this.orbitIndex];
+        const orbit = this.system.bodies[this.orbitIndex].orbitData;
+        this.plotScale = 43 / (orbit.a * (1 + orbit.e));
+        $('#orbitTitle').textContent = 'Órbita de ' + planet.name;
+        let path = '';
+        for (let i = 0; i < 96; i++) {
+            const point = orbitPointAtE(orbit, i * Math.PI / 48, this.tmp);
+            const [x, y] = this.plotPoint(point, orbit);
+            path += (i ? 'L' : 'M') + x.toFixed(2) + ' ' + y.toFixed(2);
+        }
+        $('#orbitPath').setAttribute('d', path + 'Z');
+    }
+
+    plotPoint(p, o) {
+        const x = p.x * o.px + p.y * o.py + p.z * o.pz;
+        const y = p.x * o.qx + p.y * o.qy + p.z * o.qz;
+        return [50 + x * this.plotScale, 50 - y * this.plotScale];
+    }
+
+    placeMarker() {
+        if (!this.infoOpen() || this.uiHidden) return;
+        const body = this.system.bodies[this.orbitIndex];
+        if (!body?.r) return;
+        const [x, y] = this.plotPoint(body.ecl, body.orbitData);
+        const degrees = (360 + Math.atan2(50 - y, x - 50) * 180 / Math.PI) % 360;
+        this.setText('orbitAngle', fmt1.format(degrees) + '°');
+        const mark = $('#orbitMark');
+        mark.setAttribute('cx', x);
+        mark.setAttribute('cy', y);
+        $('#orbitRay').setAttribute('d', 'M50 50L' + x + ' ' + y);
+    }
+
     setText(id, value) {
         if (this.text.get(id) === value) return;
         this.text.set(id, value);
@@ -530,6 +599,7 @@ class Orbis {
 
     /** Valores que mudam com o tempo simulado (chamado ~8×/s). */
     updateLive() {
+        this.placeMarker();
         const earthIdx = this.data.planets.findIndex((p) => p.name === 'Terra');
         const earth = this.system.getHelio(earthIdx, this.earth);
         if (this.mode === 'system' || this.focus < 0) {
@@ -656,8 +726,19 @@ class Orbis {
             else right = Math.min(right, info.left);
         }
         if (dock && dock.width > w * 0.6) bottom = Math.min(bottom, dock.top);
+        if (!this.uiHidden) top = Math.max(top, rectOf($('header'))?.bottom || 0);
+        this.freeWidth = Math.max(75, right - left);
+        this.freeHeight = Math.max(75, bottom - top);
+        if (this.mode === 'planet' && this.autoFrame) {
+            const distance = this.planetDistance(this.focus);
+            if (this.fly.active) this.fly.toDist = distance;
+            else {
+                this.tmp.copy(this.camera.position).sub(this.controls.target).setLength(distance);
+                this.camera.position.copy(this.controls.target).add(this.tmp);
+            }
+        }
         const ox = clamp(w / 2 - (left + right) / 2, -w * 0.22, w * 0.22);
-        const oy = clamp(h / 2 - (top + bottom) / 2, -h * 0.22, h * 0.22);
+        const oy = clamp(h / 2 - (top + bottom) / 2, -h * 0.4, h * 0.4);
         this.camera.setViewOffset(w, h, Math.round(ox), Math.round(oy), w, h);
         this.camera.updateProjectionMatrix();
     }
@@ -676,9 +757,14 @@ class Orbis {
         if (this.focus < 0) return;
         const p = this.data.planets[this.focus];
         if (!p) return;
+        $('#forgeBody').textContent = p.name;
         SLIDERS.forEach((s) => {
             const input = document.querySelector(`input[data-key="${s.key}"]`);
-            if (input) input.value = p[s.key];
+            if (!input) return;
+            input.value = p[s.key];
+            input.nextElementSibling.value = Math.round(p[s.key] * 100) + '%';
+            // Não há oceanos, continentes ou cidades no shader dos gigantes.
+            input.parentElement.hidden = p.kind > .5 && ['water', 'ice', 'temp', 'cities'].includes(s.key);
         });
     }
 
@@ -803,6 +889,21 @@ class Orbis {
             if (!btn) return;
             this.selectBody(Number(btn.dataset.index));
         });
+        for (const [button, face] of [['#faceDay', 1], ['#faceNight', -1]]) {
+            on(button, 'click', () => {
+                if (this.focus < 0) return;
+                this.autoFrame = true;
+                this.startFly(this.focus, this.planetDistance(this.focus), face);
+            });
+        }
+        on('#resetWorld', 'click', () => {
+            const p = this.data.planets[this.focus];
+            if (!p) return;
+            Object.assign(p, p.base, { paint: 1 });
+            this.system.applyParams(this.focus, p);
+            this.syncForge();
+            this.toast('Visual de ' + p.name + ' restaurado');
+        });
         on('#backSystem', 'click', () => this.enterSystem(true));
         on('#pauseBtn', 'click', () => this.togglePause());
         on('#reverseBtn', 'click', () => this.toggleReverse());
@@ -856,7 +957,8 @@ class Orbis {
             if (!key || this.focus < 0) return;
             const p = this.data.planets[this.focus];
             p[key] = Number(e.target.value);
-            const forgeKeys = ['water', 'temp', 'mountain', 'cities', 'emissive'];
+            e.target.nextElementSibling.value = Math.round(p[key] * 100) + '%';
+            const forgeKeys = ['water', 'temp', 'ice', 'mountain', 'cities', 'emissive'];
             let delta = 0;
             for (const k of forgeKeys) delta += Math.abs(p[k] - (p.base?.[k] ?? p[k]));
             p.paint = Math.max(0.22, 1 - delta * 0.85);
@@ -865,6 +967,7 @@ class Orbis {
 
         this.canvas.addEventListener('pointerdown', (e) => {
             if (e.button !== 0) return;
+            if (!e.isPrimary) { this.ptrStart = null; return; }
             this.dragging = false;
             this.ptrStart = { x: e.clientX, y: e.clientY, id: e.pointerId };
         });
@@ -877,7 +980,7 @@ class Orbis {
         this.canvas.addEventListener('pointerup', (e) => {
             const start = this.ptrStart;
             this.ptrStart = null;
-            if (!start || this.dragging || !this.data) return;
+            if (!start || start.id !== e.pointerId || this.dragging || !this.data) return;
             const hit = this.pickAt(e.clientX, e.clientY);
             if (hit < -1) return;
             const already = hit === -1 ? this.mode === 'system' : hit === this.focus && this.mode === 'planet';
@@ -890,6 +993,11 @@ class Orbis {
         });
 
         window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && !$('#forge').hidden) {
+                this.closeForge();
+                $('#forgeToggle').focus({ preventScroll: true });
+                return;
+            }
             if (e.target?.matches?.('input, textarea, select') || e.ctrlKey || e.metaKey || e.altKey) return;
             const k = e.key;
             if (e.code === 'Space') {
@@ -944,7 +1052,8 @@ class Orbis {
         this.composer?.setPixelRatio(pr);
         this.composer?.setSize(w, h);
         if (!this.fly.active) this.finishFly();
-        this.updateViewOffset();
+        this.setInfoOpen(this.infoOpen(), false);
+        $('#planetList .is-active')?.scrollIntoView({ block: 'nearest', inline: 'center' });
     }
 
     /* ---------- rótulos 3D ---------- */

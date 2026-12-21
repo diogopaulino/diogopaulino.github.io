@@ -426,7 +426,7 @@ export function initGamepad(app) {
                 if (dialog.open) {
                     updatePanel(gp, now);
                     handlePanelButtons(gp);
-                } else {
+                } else if (!document.querySelector('.edition-photo[open]')) {
                     driveShowcase(gp, dt, now);
                 }
                 for (let i = 0; i < prevPressed.length; i++) prevPressed[i] = Boolean(gp.buttons[i] && gp.buttons[i].pressed);
@@ -548,6 +548,7 @@ export function initGamepad(app) {
                 // Curva quadrática: precisão perto do centro, velocidade no fim de curso.
                 const cx = out.x * Math.abs(out.x);
                 const cy = out.y * Math.abs(out.y);
+                app.scene.poseTween?.kill();
                 drag.velocityYaw = 0;
                 drag.velocityPitch = 0;
                 drag.yaw += cx * ROTATE_SPEED * dt;

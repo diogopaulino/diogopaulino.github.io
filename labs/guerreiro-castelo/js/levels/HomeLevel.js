@@ -7,7 +7,7 @@
 
 import * as THREE from 'three';
 import { Level } from './Level.js?v=50';
-import { buildHomeInterior, addHomeColliders, HOME_MARKS } from '../world/Home.js?v=50';
+import { buildHomeInterior, addHomeColliders, HOME_MARKS } from '../world/Home.js?v=51';
 import { EnvironmentFX } from '../world/Environment.js?v=50';
 import { makeHero } from '../characters/cast.js?v=50';
 

@@ -34,7 +34,7 @@
 
   <link rel="stylesheet" href="/assets/css/tokens.css">
   <link rel="stylesheet" href="/labs/shared.css?v=18">
-  <link rel="stylesheet" href="style.css?v=29">
+  <link rel="stylesheet" href="style.css?v=30">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -94,12 +94,30 @@
     </div>
 
     <nav id="hud" aria-label="Controles">
+      <button id="btn-plan" class="hud-btn" type="button" aria-haspopup="dialog" aria-controls="plan" aria-label="Ver os preparativos da festa">
+        <svg viewBox="0 0 24 24" width="20" fill="currentColor" aria-hidden="true"><path d="M3 11h8v10H3zm10 0h8v10h-8zM2 6h9v4H2zm11 0h9v4h-9zM5 2h4v2H7v2H5zm4 2h2v2H9zm6-2h4v4h-2V4h-2zm-2 2h2v2h-2z"/></svg>
+        <span id="plan-count">0/3</span>
+      </button>
       <span class="hud-spacer"></span>
       <button id="btn-sound" class="hud-btn" type="button" title="Som (M)" aria-label="Desligar o som"
         aria-pressed="true">&#9834;</button>
       <button id="btn-fs" class="hud-btn" type="button" title="Tela cheia (F)" aria-label="Tela cheia">&#9974;</button>
     </nav>
 
+    <div id="number-pad" role="group" aria-label="Números desta cena"></div>
+    <dialog id="plan" aria-labelledby="plan-title">
+      <h2 id="plan-title">Preparativos da festa</h2>
+      <p id="plan-note"></p>
+      <ol>
+        <li><strong>1 · Fazer um presente</strong><span></span></li>
+        <li><strong>2 · Ir ao mercado</strong><span></span></li>
+        <li><strong>3 · Enviar convites</strong><span></span></li>
+      </ol>
+      <form method="dialog">
+        <button class="hud-btn" type="submit" autofocus>Continuar</button>
+        <button class="hud-btn" type="button" id="plan-again">Recomeçar</button>
+      </form>
+    </dialog>
     <p id="rotate-hint">Vire o aparelho na horizontal para jogar melhor.</p>
 
     <p id="announcer" class="sr-only" aria-live="polite"></p>
@@ -113,7 +131,7 @@
     </p>
   </noscript>
 
-  <script type="module" src="main.js?v=28"></script>
+  <script type="module" src="main.js?v=29"></script>
   <script src="/labs/shared.js?v=17" defer></script>
 </body>
 

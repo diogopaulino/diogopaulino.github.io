@@ -66,7 +66,7 @@ const store = {
 const PREFS_KEY = 'paint-lab:prefs:v2';
 const prefs = Object.assign({
     tool: 'brush', color: '#111111', size: 12, opacity: 100, hardness: 85,
-    smoothing: 40, tolerance: 24, pressure: true, fillShapes: false, recent: []
+    smoothing: 40, tolerance: 24, pressure: true, fillShapes: false, recent: [], tip: 'round', mirror: false
 }, store.get(PREFS_KEY, {}));
 if (!TOOL_NAMES[prefs.tool]) prefs.tool = 'brush';
 if (!Array.isArray(prefs.recent)) prefs.recent = [];
@@ -286,10 +286,45 @@ tipCanvas.height = TIP;
 const tipCtx = tipCanvas.getContext('2d');
 let tipKey = '';
 
+// As miniaturas e o traço usam o mesmo carimbo. A trama é gerada
+// uma vez por mudança de ponta, cor ou dureza, sem ruído entre eventos.
+function paintTexture(context, kind, hard, color) {
+    if (kind === 'round') return;
+    const r = TIP / 2;
+    let seed = 1432;
+    const rnd = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
+    context.save();
+    context.translate(r, r);
+    if (kind === 'ink') {
+        context.globalCompositeOperation = 'destination-in';
+        context.beginPath();
+        context.ellipse(0, 0, r, r * (.15 + .1 * (1 - hard)), -Math.PI / 4, 0, Math.PI * 2);
+        context.fillStyle = '#000';
+        context.fill();
+    } else if (kind === 'bristle') {
+        context.clearRect(-r, -r, TIP, TIP);
+        context.rotate(-.68);
+        context.fillStyle = color;
+        for (let i = 0; i < 108; i++) {
+            const offset = (rnd() * 2 - 1) * r * .87;
+            const length = (4 + 23 * rnd()) * (1 - Math.abs(offset) / r);
+            context.globalAlpha = (.3 + hard * .7) * (.35 + .65 * rnd());
+            context.fillRect(offset, (rnd() - .5) * 26 - length * .5, .6 + rnd() * 1.1, length);
+        }
+    } else {
+        context.globalCompositeOperation = 'destination-out';
+        for (let i = 0; i < 4400; ++i) {
+            context.globalAlpha = .45 + rnd() * .55;
+            context.fillRect(rnd() * TIP - r, rnd() * TIP - r, 1 + rnd() * 3, 1 + rnd() * 3);
+        }
+    }
+    context.restore();
+}
 function buildTip() {
     const color = prefs.color;
     const hard = prefs.hardness / 100;
-    const key = `${color}|${hard}`;
+    const kind = prefs.tool === 'eraser' ? 'round' : prefs.tip;
+    const key = `${color}|${hard}|${kind}`;
     if (key === tipKey) return;
     tipKey = key;
     const r = TIP / 2;
@@ -310,7 +345,46 @@ function buildTip() {
     tipCtx.beginPath();
     tipCtx.arc(r, r, r, 0, Math.PI * 2);
     tipCtx.fill();
+    paintTexture(tipCtx, kind, hard, color);
 }
+
+const tipButtons = $$('[data-tip]');
+function syncTips() {
+    for (const btn of tipButtons) btn.ariaPressed = String(prefs.tip === btn.dataset.tip);
+}
+for (const btn of tipButtons) {
+    const icon = document.createElement('canvas');
+    icon.width = 180;
+    icon.height = 52;
+    icon.ariaHidden = 'true';
+    const ink = icon.getContext('2d');
+    const stamp = document.createElement('canvas');
+    stamp.width = stamp.height = TIP;
+    const brush = stamp.getContext('2d');
+    brush.fillStyle = '#68b1ff';
+    brush.beginPath();
+    brush.arc(64, 64, 64, 0, Math.PI * 2);
+    brush.fill();
+    paintTexture(brush, btn.dataset.tip, .85, '#68b1ff');
+    for (let i = 0; i <= 80; i++) {
+        const t = i / 80, r = 2 + Math.sin(Math.PI * t) * 11;
+        ink.drawImage(stamp, 8 + 164*t - r, 26 - Math.sin(6*t)*10 - r, 2*r, 2*r);
+    }
+    btn.prepend(icon);
+    btn.addEventListener('click', () => {
+        prefs.tip = btn.dataset.tip;
+        savePrefs();
+        syncTips();
+    });
+}
+syncTips();
+const mirror = $('#mirrorStroke');
+mirror.checked = !!prefs.mirror;
+mirror.addEventListener('change', () => {
+    prefs.mirror = mirror.checked;
+    savePrefs();
+    syncHud();
+});
 
 function hexToRgb(hex) {
     const h = hex.replace('#', '');
@@ -340,9 +414,20 @@ function grow(b, x, y, r) {
 
 function stampAt(x, y, r) {
     // Dureza < 100% acumula: carimbos um pouco translúcidos dão borda macia sem "contas".
-    sctx.globalAlpha = prefs.hardness >= 95 ? 1 : 0.55;
+    sctx.globalAlpha = stroke.tool === 'brush' && prefs.tip === 'chalk' ? .32 :
+        prefs.hardness >= 95 ? 1 : .55;
     sctx.drawImage(tipCanvas, x - r, y - r, r * 2, r * 2);
     grow(stroke.box, x, y, r + 1);
+    // Reflita a orientação das cerdas, além da posição. Os dois lados
+    // pertencem à mesma camada e ao mesmo passo do histórico.
+    if (stroke.mirror) {
+        sctx.save();
+        sctx.translate(doc.w, 0);
+        sctx.scale(-1, 1);
+        sctx.drawImage(tipCanvas, x - r, y - r, r * 2, r * 2);
+        sctx.restore();
+        grow(stroke.box, doc.w - x, y, r + 1);
+    }
     stroke.stamps += 1;
 }
 
@@ -379,6 +464,7 @@ function beginStroke(e, pt) {
     sctx.clearRect(0, 0, doc.w, doc.h);
     stroke = {
         tool,
+        mirror: !!prefs.mirror,
         pen: isPen,
         id: e.pointerId,
         sx: pt.x,
@@ -1195,7 +1281,8 @@ function syncHud() {
     const extra = t === 'fill' ? `tolerância ${prefs.tolerance}`
         : t === 'picker' || t === 'hand' ? ''
             : `${prefs.size} px · ${prefs.opacity}%`;
-    $('#hudSize').textContent = extra;
+    const mirrored = prefs.mirror && (t === 'brush' || t === 'eraser');
+    $('#hudSize').textContent = extra + (mirrored ? ' · espelho' : '');
     $('#hudSize').previousSibling.textContent = extra ? ' · ' : '';
 }
 

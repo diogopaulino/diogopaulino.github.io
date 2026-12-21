@@ -11,7 +11,7 @@ import {
   drawKong, drawScarfPickup, drawBanana, drawLetter, drawBalloon, drawBarrel,
   drawEnemy, drawBoss, drawExit, drawTile, drawBackground, drawForeground,
   drawWorldMap, drawTitle, drawHud, drawRollBarrel, roundRect
-} from './sprites.js?v=6';
+} from './sprites.js?v=7';
 
 const SOLID = new Set(['#', '=', '@', '*']);
 // Conjuntos fixos: evitam criar um Set novo a cada frame em overlapsTile().

@@ -30,7 +30,7 @@
     <meta name="twitter:description" content="Treine pronúncia, escuta e frases úteis em vários idiomas com lições interativas, áudio e progresso salvo no navegador.">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=18">
-    <link rel="stylesheet" href="style.css?v=5">
+    <link rel="stylesheet" href="style.css?v=6">
     <link rel="stylesheet" href="/assets/fonts/nunito/font.css">
     <script type="application/ld+json">
     {
@@ -321,6 +321,7 @@
                         <div class="feedback-text">
                             <h3 id="feedback-title">Correto!</h3>
                             <p id="feedback-message"></p>
+                            <p id="feedback-example"></p>
                         </div>
                         <button id="next-btn" class="btn-next" type="button">
                             <span class="next-label">Continuar</span>
@@ -362,6 +363,7 @@
                                 <span class="final-stat-label">XP Ganho</span>
                             </div>
                         </div>
+                        <details class="word-notes"><summary>Rever as palavras</summary><div></div></details>
                         <button id="restart-btn" class="btn-restart">
                             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                                 stroke-width="2">
@@ -401,6 +403,7 @@
                                 <span id="reward-xp">+50 XP</span>
                             </div>
                         </div>
+                        <details class="word-notes"><summary>Rever as palavras</summary><div></div></details>
                         <button id="continue-btn" class="btn-continue">
                             Nova Lição
                         </button>
@@ -429,7 +432,7 @@
 
     <div id="toast-container" class="toast-container"></div>
     <script src="/labs/shared.js?v=17" defer></script>
-    <script src="script.js?v=5" defer></script>
+    <script src="script.js?v=6" defer></script>
 </body>
 
 </html>

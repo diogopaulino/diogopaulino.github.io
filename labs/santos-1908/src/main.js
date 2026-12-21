@@ -60,10 +60,6 @@ class Santos1908 {
         this.focus = new THREE.Vector3();
         this.pose = {};
         this.bindUi();
-        // Carregamento nunca infinito: passou do limite, mostra o erro com "tentar de novo".
-        this._watchdog = setTimeout(() => {
-            if (this.state === 'boot') this.fail(new Error('O porto demorou demais para carregar. Tente de novo ou use a qualidade Leve.'));
-        }, BOOT_TIMEOUT_MS);
         this.boot();
     }
 
@@ -82,7 +78,56 @@ class Santos1908 {
         } catch { /* modo privado */ }
     }
 
+    bindChapters() {
+        const dialog = $('chapters');
+        const list = $('chapterList');
+        let resume = false;
+        const options = CHAPTERS.map((chapter, i) => {
+            const entry = document.createElement('button');
+            entry.type = 'button';
+            entry.dataset.chapter = chapter.id;
+            const number = document.createElement('span');
+            number.textContent = String(i + 1).padStart(2, '0');
+            const label = document.createElement('strong');
+            label.textContent = chapter.label;
+            const time = document.createElement('time');
+            time.dateTime = 'PT' + chapter.t + 'S';
+            time.textContent = fmt(chapter.t);
+            const caption = document.createElement('small');
+            caption.textContent = CAPTIONS[chapter.id];
+            entry.append(number, label, time, caption);
+            list.append(entry);
+            entry.addEventListener('click', () => {
+                const playFromHere = resume || this.state === 'ended';
+                resume = false;
+                dialog.close();
+                if (this.state === 'ready') this.start();
+                this.seek(chapter.t + 0.5);
+                if (playFromHere && this.state === 'paused') this.togglePause();
+                $('pauseBtn').focus({ preventScroll: true });
+            });
+            return entry;
+        });
+        for (const button of document.querySelectorAll('[data-chapters]')) {
+            button.addEventListener('click', () => {
+                if (!this.cine || dialog.open) return;
+                resume = this.state === 'playing';
+                if (resume) this.togglePause();
+                const current = CHAPTERS.indexOf(chapterAt(this.cine.filmT));
+                options.forEach((entry, i) => entry.setAttribute('aria-current', String(i === current)));
+                dialog.showModal();
+                options[current].focus();
+            });
+        }
+        $('closeChapters').addEventListener('click', () => dialog.close());
+        dialog.addEventListener('close', () => {
+            if (resume && this.state === 'paused' && !document.hidden) this.togglePause();
+            resume = false;
+        });
+    }
+
     bindUi() {
+        this.bindChapters();
         $('startButton')?.addEventListener('click', () => this.start());
         $('pauseBtn')?.addEventListener('click', () => this.togglePause());
         $('replayButton')?.addEventListener('click', () => this.replay());
@@ -135,6 +180,7 @@ class Santos1908 {
         if ($('qualitySelect')) $('qualitySelect').value = this.settings.quality;
 
         window.addEventListener('keydown', (e) => {
+            if ($('chapters').open || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input,select')) return;
             if (e.code === 'Space' && (this.state === 'playing' || this.state === 'paused' || this.state === 'ended')) {
                 if (e.target.closest?.('button, input, select')) return;
                 e.preventDefault();
@@ -169,7 +215,19 @@ class Santos1908 {
     async boot() {
         const t0 = performance.now();
         const bar = $('loadProgress');
-        const progress = (p) => { if (bar) bar.style.width = `${Math.round(p * 100)}%`; };
+        // Detecta 30 segundos sem progresso. Em renderização por software,
+        // compilar os materiais pode levar mais tempo do que construir o porto.
+        const progress = (p) => {
+            if (this.state !== 'boot') return;
+            if (bar) bar.style.width = `${Math.round(p * 100)}%`;
+            clearTimeout(this._watchdog);
+            if (p < 1) {
+                this._watchdog = setTimeout(() => {
+                    this.fail(new Error('O porto demorou demais para carregar. Tente de novo ou use a qualidade Leve.'));
+                }, BOOT_TIMEOUT_MS);
+            }
+        };
+        progress(0);
         // setTimeout (não rAF): o boot avança mesmo com a aba em segundo plano
         const frame = () => new Promise((r) => setTimeout(r, 0));
         try {
@@ -243,7 +301,8 @@ class Santos1908 {
             this.step(0, 0);
             await renderer.compileAsync(this.scene, this.camera);
             this.resize();
-            this.post.render(this.scene, this.camera, 0);
+            // A gravura de abertura é opaca. Só aquece o pós na GPU.
+            if (!software) this.post.render(this.scene, this.camera, 0);
             await frame();
             progress(1);
 
@@ -296,10 +355,12 @@ class Santos1908 {
         // "voltar" no meio de um capítulo volta ao início dele, como num player de vídeo
         if (dir < 0 && t - CHAPTERS[i].t > 2) dir = 0;
         i = Math.max(0, Math.min(CHAPTERS.length - 1, i + dir));
-        this.seek(CHAPTERS[i].t + 0.01);
+        this.seek(CHAPTERS[i].t + 0.5);
     }
 
     seek(t) {
+        clearTimeout(this._title);
+        $('titleCard').hidden = true;
         this.cine.seek(t);
         if (this.state === 'ended') {
             $('endCard').hidden = true;
@@ -433,7 +494,7 @@ class Santos1908 {
 
     loop = (now) => {
         requestAnimationFrame(this.loop);
-        if (document.hidden) {
+        if (document.hidden || this.state === 'ready') {
             this.last = now;
             return;
         }
@@ -504,7 +565,11 @@ class Santos1908 {
         const scrub = $('timeline');
         if (scrub && !this._scrubbing) {
             const v = t.toFixed(1);
-            if (scrub.value !== v) scrub.value = v;
+            if (scrub.value !== v) {
+                scrub.value = v;
+                scrub.style.setProperty('--progress', (100 * t / FILM_DURATION).toFixed(2) + '%');
+                scrub.setAttribute('aria-valuetext', fmt(t) + ' · ' + ch.label);
+            }
         }
     };
 }

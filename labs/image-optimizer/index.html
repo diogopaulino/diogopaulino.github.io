@@ -30,7 +30,7 @@
     <meta name="twitter:description" content="Comprima, redimensione e converta várias imagens para JPG, PNG, WebP ou AVIF no navegador, com comparação antes/depois e download em ZIP, sem enviar nada a um servidor.">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=18">
-    <link rel="stylesheet" href="style.css?v=6">
+    <link rel="stylesheet" href="style.css?v=7">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <script type="application/ld+json">
     {
@@ -118,6 +118,14 @@
                 <!-- Ajustes -->
                 <aside class="controls-panel" id="controlsPanel" aria-label="Ajustes de saída">
                     <div class="settings-group">
+                        <label class="settings-label" for="purpose">Otimizar para</label>
+                        <select id="purpose">
+                            <option value="manual">Ajuste manual</option>
+                            <option value="web">Site · 1280 px</option>
+                            <option value="photo">Fotografia · 2560 px</option>
+                            <option value="thumb">Miniatura · 512 px</option>
+                            <option value="graphics">Ilustração · PNG sem perdas</option>
+                        </select>
                         <span class="settings-label" id="format-label">Formato</span>
                         <div class="segmented" role="radiogroup" aria-labelledby="format-label" id="formatGroup">
                             <button type="button" role="radio" class="seg-btn" data-format="original" aria-checked="true">Original</button>
@@ -174,6 +182,13 @@
                         </div>
                     </div>
                     <div class="summary-progress" aria-hidden="true"><span id="summaryProgress"></span></div>
+                    <div class="volume" id="volume" hidden>
+                        <div class="volume-chart">
+                            <div>Entrada <strong id="source-size"></strong></div><i id="source-bar"></i>
+                            <div>Saída <strong id="result-size"></strong></div><i id="result-bar"></i>
+                        </div>
+                        <div class="volume-figure"><strong id="delta"></strong><span id="delta-caption"></span></div>
+                    </div>
                     <ul class="results-grid" id="resultsGrid"></ul>
                 </section>
             </div>
@@ -213,7 +228,7 @@
     </dialog>
 
     <script src="/labs/shared.js?v=17" defer></script>
-    <script type="module" src="script.js?v=6"></script>
+    <script type="module" src="script.js?v=7"></script>
 </body>
 
 </html>

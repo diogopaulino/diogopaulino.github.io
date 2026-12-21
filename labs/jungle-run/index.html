@@ -34,7 +34,7 @@
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=18">
-    <link rel="stylesheet" href="style.css?v=7">
+    <link rel="stylesheet" href="style.css?v=8">
     <script src="https://cdn.jsdelivr.net/npm/pixi.js@8.6.6/dist/pixi.min.js" defer></script>
     <script type="application/ld+json">
     {
@@ -207,9 +207,9 @@
 
                     <div id="pauseScreen" class="overlay pause-overlay hidden" aria-hidden="true">
                         <div class="overlay-content pause-content">
-                            <p class="eyebrow">EXPEDIÇÃO EM PAUSA</p>
+                            <p class="eyebrow" id="pauseRoute">Expedição</p>
                             <h2>Pausa</h2>
-                            <p>Respire fundo. A selva espera por você.</p>
+                            <p id="pauseProgress"></p>
                             <div class="overlay-actions">
                                 <button id="resumeBtn" class="game-btn primary-btn" type="button">
                                     <span>Continuar</span><span class="btn-arrow" aria-hidden="true">▶</span>
@@ -255,6 +255,7 @@
                         <div class="overlay-content level-complete-content">
                             <p class="eyebrow">OBJETIVO ALCANÇADO</p>
                             <h2>Você conseguiu!<br><em id="completeLevelName">Trilha do Alvorecer</em></h2>
+                            <p id="collectionResult"></p>
                             <div class="stars-container" id="starsContainer">
                                 <span class="star" id="star1">★</span>
                                 <span class="star" id="idStar2">★</span>
@@ -328,7 +329,7 @@
 
     <script src="/labs/shared.js?v=17" defer></script>
     <script src="/labs/shared/controls.js?v=1" defer></script>
-    <script src="script.js?v=12" defer></script>
+    <script src="script.js?v=13" defer></script>
 </body>
 
 </html>

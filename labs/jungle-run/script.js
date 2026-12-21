@@ -431,6 +431,7 @@ class JungleRun {
                 });
             }
             
+            card.prepend(this.valley(level.id, true));
             grid.appendChild(card);
         });
 
@@ -444,6 +445,125 @@ class JungleRun {
     updateStartLabel() {
         const label = document.getElementById('startBtn').querySelector('span');
         label.textContent = this.currentLevel.id === 5 ? 'Jogar: Infinito' : `Jogar fase ${this.currentLevel.id}`;
+    }
+
+    // O postal e a camada distante da corrida compartilham a mesma paisagem.
+    valley(id, postcard = false) {
+        const tile = document.createElement('canvas');
+        tile.width = postcard ? 352 : 1024;
+        tile.height = postcard ? 154 : CONFIG.GROUND_Y;
+        tile.setAttribute('aria-hidden', 'true');
+        const g = tile.getContext('2d');
+        if (postcard) g.scale(.344, .344);
+        const random = this.seededRandom(id * 548);
+        const [sky, light, stone, shade] = [
+            ['#185077','#ff9e6f','#347479','#1a4659'],
+            ['#07534a','#c2ef84','#217b60','#0f4e44'],
+            ['#143276','#54d5e9','#29849d','#1b4063'],
+            ['#231954','#ae96f2','#564b87','#261f4d'],
+            ['#691b53','#ff855f','#963a5a','#45214f']
+        ][id - 1];
+        if (postcard) {
+            const wash = g.createLinearGradient(0, 0, 0, 360);
+            wash.addColorStop(0, sky);
+            wash.addColorStop(.73, light);
+            g.fillStyle = wash;
+            g.fillRect(0, 0, 1024, 460);
+            g.fillStyle = '#fff3bd';
+            g.beginPath();
+            g.arc(720, 146, 86, 0, 2 * Math.PI);
+            g.fill();
+        }
+
+        for (let k = 0; k < 2; k++) {
+            g.fillStyle = k ? stone : shade;
+            g.globalAlpha = k ? .64 : .44;
+            g.beginPath();
+            g.moveTo(0, 460);
+            for (let x = 0; x <= 1024; x += 4) {
+                const a = 2 * Math.PI * x / 1024;
+                g.lineTo(x, 205 + 56 * k + Math.sin(2 * a + k) * 53 + 15 * Math.sin(a * 7) + 9 * random());
+            }
+            g.lineTo(1024, 460);
+            g.fill();
+        }
+        g.globalAlpha = 1;
+
+        const tower = (x, y, scale) => {
+            g.save();
+            g.translate(x, y);
+            g.scale(scale, scale);
+            for (let step = 0; step < 9; step++) {
+                const w = 28 + 16 * step, h = step * 22;
+                g.fillStyle = stone;
+                g.fillRect(-w, h, w * 2, 24);
+                g.fillStyle = shade;
+                g.fillRect(-w, h, w * 1.37, 23);
+                g.fillRect(-w - 5, h, 2 * w + 10, 6);
+                g.fillStyle = light;
+                g.fillRect(w * .37, h, w * .63 + 4, 1.5);
+                g.fillStyle = '#08172e80';
+                for (let j = -w; j < w; j += 16) {
+                    g.fillRect(j + 4, h + 6, 2, 8 + random() * 9);
+                    if (random() < .3) g.fillRect(j, h + 2, 3, 34 * random());
+                }
+            }
+            g.fillStyle = light;
+            g.fillRect(-3, 7, 8, 15);
+            g.fillRect(0, -32, 2, 30);
+            g.fillStyle = shade;
+            g.fillRect(-6, -18, 13, 19);
+            g.restore();
+        };
+        if (id === 2) {
+            // Passarela suspensa entre as árvores do dossel.
+            g.fillStyle = shade;
+            for (let j = 0; j < 4; j++) {
+                const x = 110 + j * 248, y = 106 + random() * 40;
+                g.fillRect(x, y, 20, 315);
+                for (let i = 0; i < 25; i++) {
+                    g.beginPath();
+                    g.ellipse(x + 10 + random() * 104 - 52, y + random() * 26, 33, 19, 0, 0, Math.PI * 2);
+                    g.fill();
+                }
+            }
+            for (let x = 112; x < 860; x += 5) {
+                const y = 168 + Math.abs(Math.sin((x - 112) * Math.PI / 248)) * 47;
+                g.fillRect(x, y, 6, 4);
+                g.fillRect(x, y + 23, 6, 7);
+                if (x % 3 === 0) g.fillRect(x, y, 3, 26);
+            }
+        } else if (id === 3) {
+            for (let x = 200; x <= 650; x += 90) {
+                const y = 196 - Math.sin((x - 200) * .15) * 58;
+                g.fillStyle = shade;
+                g.fillRect(x, y, 44, 240);
+                g.fillRect(x - 7, y, 58, 12);
+                g.fillStyle = stone;
+                g.fillRect(x + 30, y + 12, 11, 220);
+                g.fillStyle = '#befffdb0';
+                for (let j = 0; j < 7; j++) g.fillRect(x + 44 + j * 6, y, 5, random() * 110 + 54);
+            }
+        } else {
+            tower(726, 186, .65);
+            tower(432, id === 1 ? 136 : 98, 1.42);
+            if (id === 5) tower(193, 149, .84);
+        }
+        const mist = g.createLinearGradient(0, 148, 0, 411);
+        mist.addColorStop(0, light + '00');
+        mist.addColorStop(.58, light + '44');
+        mist.addColorStop(1, shade);
+        g.fillStyle = mist;
+        g.fillRect(0, 148, 1024, 310);
+        return tile;
+    }
+
+    updateValley() {
+        if (this.valleyId === this.currentLevel.id) return;
+        this.valleyId = this.currentLevel.id;
+        const previous = this.valleyLayer.texture;
+        this.valleyLayer.texture = PIXI.Texture.from(this.valley(this.valleyId));
+        previous.destroy(true);
     }
 
     createBackdrop() {
@@ -488,6 +608,8 @@ class JungleRun {
         }
         this.app.stage.addChild(stars);
 
+        this.valleyId = this.currentLevel.id;
+        this.valleyLayer = this.createParallaxLayer(PIXI.Texture.from(this.valley(this.valleyId)), .048, 0, CONFIG.GROUND_Y);
         this.createParallaxLayer(this.forestLayer(0), 0.08, 0, CONFIG.GROUND_Y);
         this.createParallaxLayer(this.forestLayer(1), 0.20, 0, CONFIG.GROUND_Y);
         this.createParallaxLayer(this.forestLayer(2), 0.45, 0, CONFIG.GROUND_Y);
@@ -564,6 +686,7 @@ class JungleRun {
         tilingSprite.alpha = speed === 0.08 ? 0.55 : (speed === 0.20 ? 0.76 : 0.94);
         this.app.stage.addChild(tilingSprite);
         this.parallaxLayers.push({ sprite: tilingSprite, speed });
+        return tilingSprite;
     }
 
     seededRandom(seed) {
@@ -880,7 +1003,7 @@ class JungleRun {
 
         // Pista livre perto da bandeira: a chegada nunca fica atrás de um buraco.
         if (this.finishX && x > this.finishX - 420) {
-            if (x < this.finishX + 200 && Math.random() < 0.5) this.spawnCollectible(x + 120, true);
+            if (x + 120 < this.finishX && Math.random() < 0.5) this.spawnCollectible(x + 120, true);
             return;
         }
         
@@ -1129,6 +1252,10 @@ class JungleRun {
         this.state = 'paused';
         this.releaseInputs();
         if (this.app?.ticker) this.app.ticker.stop();
+        const goal = this.currentLevel.distanceGoal;
+        const progress = goal === Infinity ? `${this.distance} m` : `${this.distance} de ${goal} m`;
+        document.getElementById('pauseRoute').textContent = this.currentLevel.name;
+        document.getElementById('pauseProgress').textContent = `${progress} · ${this.collectCount} coletas · ${this.lives} vidas`;
         document.getElementById('pauseScreen').classList.remove('hidden');
         document.getElementById('pauseScreen').setAttribute('aria-hidden', 'false');
         document.getElementById('hud').classList.add('is-dimmed');
@@ -1206,6 +1333,7 @@ class JungleRun {
         
         this.app.renderer.background.color = this.currentLevel.bgColor;
         this.sky.tint = [0xffffff, 0x83ffce, 0x7fd9ff, 0x9493ff, 0xffcaaf][this.currentLevel.id - 1];
+        this.updateValley();
         this.createFinishLine();
         
         this.spawnInitialContent();
@@ -1969,6 +2097,8 @@ class JungleRun {
             this.saveNumber('jungleRunUnlockedLevel', this.unlockedLevel);
         }
 
+        // O placar final e o recorde da fase devem incluir o bônus de vidas.
+        this.score += this.lives * 150;
         const lvlBest = this.readLevelBestScore(this.currentLevel.id);
         if (this.score > lvlBest) {
             this.saveLevelBestScore(this.currentLevel.id, this.score, this.distance);
@@ -1992,8 +2122,8 @@ class JungleRun {
         document.getElementById('completeDistance').textContent = `${this.distance}m`;
         document.getElementById('completeLivesBonus').textContent = `${this.lives}/${this.maxLives} (+${this.lives * 150})`;
         
-        this.score += this.lives * 150;
-        document.getElementById('completeScore').textContent = this.pad(this.score, 4);
+        document.getElementById('collectionResult').textContent =
+            `${this.collectCount} de ${this.spawnedCollectiblesCount} coletas · ${Math.floor(collectRatio * 100)}%`;
 
         document.getElementById('star1').className = 'star active';
         document.getElementById('idStar2').className = stars >= 2 ? 'star active' : 'star';

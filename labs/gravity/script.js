@@ -1126,6 +1126,7 @@
     let selected = null;
     let mouseMode = 'body';
     let camTouched = false;
+    let closeUp = false;
 
     const cam = { x: 0, y: 0, s: 1, follow: false, vcx: 0, vcy: 0, fitR: 100, lastX: 0, lastY: 0 };
 
@@ -1162,6 +1163,7 @@
     const settings = {
         theme: 'nebula',
         trails: true,
+        guides: true,
         labels: true,
         predict: true,
         collide: true,
@@ -1275,10 +1277,14 @@
 
     function clampScale(s) {
         const f = fitScale();
-        return Math.max(f / 25, Math.min(f * 20000, s));
+        return Math.max(f / 25, Math.min(f * 200000, s));
     }
 
     function zoomAt(px, py, factor) {
+        if (closeUp) {
+            closeUp = false;
+            syncFollowBtn();
+        }
         const bx = wx(px), by = wy(py);
         cam.s = clampScale(cam.s * factor);
         cam.x += bx - wx(px);
@@ -1364,6 +1370,62 @@
         }
     }
 
+    // Faixa de gás e poeira calculada uma vez no redimensionamento. Ruído
+    // de valor em cinco escalas desloca a faixa escura entre duas nuvens.
+    function interstellarGas(g, pad) {
+        const table = new Float32Array(256 * 256);
+        let seed = 25163;
+        const random = () => {
+            seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+            return seed / 4294967296;
+        };
+        for (let i = 0; i < table.length; i++) table[i] = random();
+        function noise(x, y) {
+            const ix = Math.floor(x), iy = Math.floor(y);
+            const a = (iy & 255) * 256, b = ((iy + 1) & 255) * 256;
+            const u = ix & 255, v = (ix + 1) & 255;
+            let m = x - ix, n = y - iy;
+            m *= m * (3 - 2 * m);
+            n *= n * (3 - 2 * n);
+            return (1 - n) * (table[a + u] * (1 - m) + table[a + v] * m)
+                + n * (table[b + u] * (1 - m) + table[b + v] * m);
+        }
+        const clouds = document.createElement('canvas');
+        const w = clouds.width = Math.min(512, Math.ceil((width + pad * 2) / 2));
+        const h = clouds.height = Math.min(360, Math.ceil((height + pad * 2) / 2));
+        const layer = clouds.getContext('2d');
+        const image = layer.createImageData(w, h);
+        for (let i = 0; i < w * h; i++) {
+            const u = (i % w) / w, v = Math.floor(i / w) / h;
+            let gas = 0, amp = 0.53;
+            for (let k = 6; k < 128; k *= 2) {
+                gas += (noise(u * k, v * k) - 0.5) * amp;
+                amp *= 0.63;
+            }
+            const d = v - 0.82 + u * 0.72 + gas * 0.19;
+            const dust = Math.min(1, Math.abs(d) * 17 + 0.11);
+            const band = Math.exp(-d * d * 45) * dust;
+            const density = Math.max(0, 0.42 + gas + (random() - 0.5) * 0.24);
+            const mask = 0.24 + Math.abs(u - 0.5) * 1.9;
+            image.data[i * 4] = 100 + 122 * u;
+            image.data[i * 4 + 1] = 133 - 45 * u;
+            image.data[i * 4 + 2] = 224;
+            image.data[i * 4 + 3] = density * density * band * mask * 133;
+        }
+        layer.putImageData(image, 0, 0);
+        g.save();
+        g.globalCompositeOperation = 'lighter';
+        g.drawImage(clouds, 0, 0, g.canvas.width, g.canvas.height);
+        g.fillStyle = '#dbeaff';
+        for (let i = 0; i < 3200; i++) {
+            const u = random(), v = 0.82 - 0.72 * u + (random() + random() - 1) * 0.32;
+            const size = 0.2 + random() * 0.92;
+            g.globalAlpha = random() * 0.45;
+            g.fillRect(u * g.canvas.width, v * g.canvas.height, size, size);
+        }
+        g.restore();
+    }
+
     function generateNebula() {
         const nebula = [
             { x: 0.18, y: 0.28, r: 0.42, c: 'rgba(88, 40, 160, 0.16)' },
@@ -1390,6 +1452,7 @@
             nctx.arc(x, y, rad, 0, TAU);
             nctx.fill();
         }
+        interstellarGas(nctx, pad);
     }
 
     function drawBackdrop(t) {
@@ -1401,7 +1464,7 @@
         // Paralaxe em pixels de tela: independe da escala física do cenário.
         const panX = cam.x * cam.s;
         const panY = -cam.y * cam.s;
-        if (nebulaCanvas) {
+        if (settings.stars && nebulaCanvas) {
             const ox = Math.max(-110, Math.min(110, -panX * 0.03));
             const oy = Math.max(-110, Math.min(110, -panY * 0.03));
             ctx.drawImage(nebulaCanvas, ox - 120, oy - 120, width + 240, height + 240);
@@ -1415,6 +1478,13 @@
             x = ((x % width) + width) % width;
             y = ((y % height) + height) % height;
             const tw = reduceMotion ? 0.75 : 0.28 + 0.72 * (0.5 + 0.5 * Math.sin(t * 0.0007 * s.speed + s.phase));
+            if (s.r > 1.37) {
+                ctx.globalAlpha = tw * 0.24;
+                ctx.drawImage(getGlowSprite(s.tint), x - 4, y - 4, 8, 8);
+                ctx.fillStyle = s.tint;
+                ctx.fillRect(x - 6, y, 12, 0.65);
+                ctx.fillRect(x, y - 6, 0.65, 12);
+            }
             ctx.globalAlpha = tw * 0.85;
             ctx.fillStyle = s.tint;
             ctx.beginPath();
@@ -1447,7 +1517,7 @@
 
     function getPlanetSurfaceSprite(key, builder) {
         if (surfaceCache.has(key)) return surfaceCache.get(key);
-        const size = 128;
+        const size = key.startsWith('sun:') ? 256 : 160;
         const c = document.createElement('canvas');
         c.width = size;
         c.height = size;
@@ -1480,6 +1550,15 @@
     function drawSun(s, r, b) {
         const t = b.spin;
         const glowR = r * (2.6 + Math.sin(t * 2) * 0.12 + b.flash * 0.4);
+        if (r > 4 && settings.glow) {
+            const extent = Math.min(1.5 * width, r * 10);
+            const corona = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, extent);
+            corona.addColorStop(0, colorAlpha(b.color, 0.54));
+            corona.addColorStop(0.3, colorAlpha(b.color, 0.18));
+            corona.addColorStop(1, colorAlpha(b.color, 0));
+            ctx.fillStyle = corona;
+            ctx.fillRect(s.x - extent, s.y - extent, extent * 2, extent * 2);
+        }
         drawGlow(s, r, colorAlpha(b.color, 0.75), glowR / r);
 
         ctx.save();
@@ -1489,11 +1568,12 @@
         ctx.lineCap = 'round';
         ctx.lineWidth = Math.max(1.2, r * 0.12);
         ctx.beginPath();
-        for (let i = 0; i < 10; i++) {
-            const a = i * TAU / 10;
-            const len = r * (1.55 + 0.35 * Math.sin(t * 3 + i));
-            ctx.moveTo(Math.cos(a) * r * 0.85, Math.sin(a) * r * 0.85);
-            ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+        for (let i = 0; i < 24; i++) {
+            const a = i * TAU / 24 + 0.12 * Math.cos(i * 27);
+            const len = r * (1.33 + 0.36 * Math.sin(t * 2 + i));
+            ctx.moveTo(Math.cos(a) * r * 0.92, Math.sin(a) * r * 0.92);
+            ctx.quadraticCurveTo(Math.cos(a) * len, Math.sin(a) * len,
+                Math.cos(a + 0.23) * r, Math.sin(a + 0.23) * r);
         }
         ctx.stroke();
         ctx.restore();
@@ -1502,14 +1582,34 @@
             const core = sctx.createRadialGradient(cx - cr * 0.2, cy - cr * 0.2, cr * 0.1, cx, cy, cr);
             core.addColorStop(0, '#fff7d1');
             core.addColorStop(0.45, b.color);
-            core.addColorStop(1, '#ea580c');
+            core.addColorStop(1, b.color === '#ffd35c' ? '#ea580c' : b.color);
             sctx.fillStyle = core;
             sctx.beginPath();
             sctx.arc(cx, cy, cr, 0, TAU);
             sctx.fill();
+            sctx.clip();
+            // Células de convecção e manchas solares gravadas no sprite.
+            for (let i = 0; i < 9200; i++) {
+                const a = i * 2.399963 + Math.cos(17 * i) * 0.03;
+                const radius = Math.sqrt((i + 0.5) / 9200) * cr;
+                const x = cx + Math.cos(a) * radius;
+                const y = cy + Math.sin(a) * radius;
+                const spot = Math.sin(x * 0.058 + Math.sin(y * 0.15)) * Math.cos(y * 0.119);
+                sctx.fillStyle = i % 3 ? '#fffcd4' : '#a22d03';
+                sctx.globalAlpha = 0.05 + 0.29 * (0.5 + Math.sin(i * 73) * 0.5);
+                sctx.fillRect(x, y, 2, 2);
+                if (spot > 0.95) {
+                    sctx.fillStyle = '#92330f';
+                    sctx.fillRect(x, y, 4, 3);
+                }
+            }
         });
         const d = r / 0.46;
-        ctx.drawImage(sunSprite, s.x - d / 2, s.y - d / 2, d, d);
+        ctx.save();
+        ctx.translate(s.x, s.y);
+        ctx.rotate(t * 0.14);
+        ctx.drawImage(sunSprite, -d / 2, -d / 2, d, d);
+        ctx.restore();
     }
 
     /* Núcleo galáctico: bojo difuso (perfil ~ exponencial) em vez de disco sólido. */
@@ -1527,7 +1627,10 @@
 
         ctx.save();
         ctx.translate(s.x, s.y);
-        ctx.rotate(b.spin * 0.7);
+        ctx.rotate(-0.2);
+        // A inclinação do disco é fixa. Filamentos próximos do centro
+        // avançam mais rápido (velocidade angular kepleriana ~ r^(-3/2)).
+        ctx.save();
         ctx.scale(1, 0.34);
         const disk = ctx.createRadialGradient(0, 0, r * 0.85, 0, 0, r * 2.7);
         disk.addColorStop(0, 'rgba(0,0,0,0)');
@@ -1539,6 +1642,23 @@
         ctx.beginPath();
         ctx.arc(0, 0, r * 2.7, 0, TAU);
         ctx.fill();
+        ctx.restore();
+        ctx.lineWidth = Math.max(0.8, r * 0.036);
+        for (let i = 0; i < 32; i++) {
+            const a = 1.24 + i * 0.049;
+            const phase = b.spin * 4 / Math.pow(a, 1.5) + i * 5.19;
+            ctx.strokeStyle = i % 3 ? 'rgba(255,165,82,0.55)' : 'rgba(255,245,212,0.85)';
+            ctx.beginPath();
+            ctx.ellipse(0, 0, r * a, r * a * 0.32, 0, phase, phase + 0.9);
+            ctx.stroke();
+        }
+        // Arcos de luz desviada acima e abaixo da sombra.
+        for (let i = 0; i < 10; i++) {
+            ctx.strokeStyle = colorAlpha('#ffc47b', 0.53 - i * 0.045);
+            ctx.beginPath();
+            ctx.ellipse(0, 0, r * (1.26 + i * 0.07), r * (1.21 + i * 0.044), 0, 3.24, 6.21);
+            ctx.stroke();
+        }
         ctx.restore();
 
         ctx.strokeStyle = 'rgba(160, 190, 255, 0.28)';
@@ -1926,8 +2046,36 @@
     const order = [];
 
     function bodyRadiusPx(b) {
-        if (b.kind === 'blackhole') return Math.max(b.R * cam.s, 5 * uiK);
-        return Math.max(b.Rphys * cam.s, b.vis * uiK);
+        if (b.kind === 'blackhole') return Math.max(b.R * cam.s, 8 * uiK);
+        const detail = b.kind === 'planet' ? 1.24 : 1;
+        return Math.max(b.Rphys * cam.s, b.vis * uiK * detail);
+    }
+
+    // Elipses osculantes no instante atual. O vetor excentricidade
+    // e = (v × (r × v))/μ − r̂ aponta para o periastro. No canvas, y
+    // cresce para baixo. São referências locais, não previsões de N corpos.
+    const guideHost = {};
+    const elements = {};
+    function drawGuide(b) {
+        if (b === heaviest || !b.alive) return;
+        if (b !== selected && (b.kind !== 'planet' || world.bodies.length > 32)) return;
+        const host = Physics.hostAt(world, b.x, b.y, b, guideHost);
+        if (host.m <= 0) return;
+        const mu = G * (b.m + host.m);
+        const x = b.x - host.x, y = b.y - host.y;
+        const vx = b.vx - host.vx, vy = b.vy - host.vy;
+        Physics.elements(mu, x, y, vx, vy, elements);
+        const a = elements.a * cam.s;
+        const e = elements.e;
+        if (!(a > 8 && a < 8 * Math.max(width, height) && e < 1 && elements.r > 0)) return;
+        const h = (x * vy - y * vx) / mu;
+        const ex = vy * h - x / elements.r, ey = -vx * h - y / elements.r;
+        const angle = Math.atan2(-ey, ex);
+        ctx.beginPath();
+        ctx.ellipse(sx(host.x) - a * ex, sy(host.y) + a * ey, a, a * Math.sqrt(1 - e * e), angle, 0, TAU);
+        ctx.lineWidth = b === selected ? 1.5 : 0.95;
+        ctx.strokeStyle = b === selected ? colorAlpha(b.color, 0.87) : 'rgba(154,193,245,0.35)';
+        ctx.stroke();
     }
 
     function drawParticles(ex) {
@@ -2034,13 +2182,106 @@
         }
     }
 
+    // Ortográfico no plano do visor: z = √(1−x²−y²), longitude = atan2(x,z)
+    // e latitude = asin(y). Uma tabela atende todos os mundos. A luz vem
+    // do quadrante superior esquerdo e a rotação é ilustrativa.
+    const maps = {
+        Terra: 'earth', Lua: 'moon', Mercúrio: 'planets/mercury',
+        Vênus: 'planets/venus', Marte: 'planets/mars', Júpiter: 'planets/jupiter',
+        Saturno: 'planets/saturn', Urano: 'planets/uranus', Netuno: 'planets/neptune'
+    };
+    const atlas = new Map();
+    const globeSize = 224;
+    const mapWidth = 768;
+    const mapHeight = mapWidth / 2;
+    let sphere = null;
+
+    function makeSphereTable() {
+        const n = globeSize * globeSize;
+        const u = new Uint16Array(n);
+        const row = new Int32Array(n).fill(-1);
+        const light = new Float32Array(n);
+        const haze = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+            const x = 2 * (i % globeSize + 0.5) / globeSize - 1;
+            const y = 2 * (Math.floor(i / globeSize) + 0.5) / globeSize - 1;
+            const d = 1 - x * x - y * y;
+            if (d <= 0) continue;
+            const z = Math.sqrt(d);
+            u[i] = mapWidth * (0.5 + Math.atan2(x, z) / TAU);
+            row[i] = mapWidth * Math.floor(mapHeight * (0.5 + Math.asin(y) / Math.PI));
+            light[i] = 0.12 + 1.07 * Math.sqrt(Math.max(0, 0.8 * z - 0.5 * x - 0.32 * y));
+            haze[i] = Math.pow(1 - z, 3);
+        }
+        return { u, row, light, haze };
+    }
+
+    function requestMap(path) {
+        // O atlas em memória é criado somente para discos ampliados. Enquanto
+        // o arquivo não chega, inclusive sem rede, fica a pintura no canvas.
+        atlas.set(path, null);
+        const img = new Image();
+        img.decoding = 'async';
+        img.onload = () => {
+            const c = document.createElement('canvas');
+            c.width = mapWidth;
+            c.height = mapHeight;
+            const g = c.getContext('2d');
+            g.drawImage(img, 0, 0, mapWidth, mapHeight);
+            const pixels = g.getImageData(0, 0, mapWidth, mapHeight).data;
+            c.width = c.height = globeSize;
+            const sprite = g.createImageData(globeSize, globeSize);
+            sphere ??= makeSphereTable();
+            atlas.set(path, { pixels, sprite, g, lon: -1 });
+        };
+        img.src = '../shared/assets/' + path + '.webp';
+    }
+
+    function drawGlobe(s, r, b) {
+        if (r < 18 || scene.id !== 'solar' || !Object.hasOwn(maps, b.name)) return false;
+        const path = maps[b.name];
+        if (!atlas.has(path)) requestMap(path);
+        const entry = atlas.get(path);
+        if (!entry) return false;
+        const { g, pixels, sprite } = entry;
+        const lon = Math.floor((b.spin / (TAU * 5) % 1) * mapWidth);
+        if (entry.lon !== lon) {
+            // Só o deslocamento longitudinal muda de um quadro para outro.
+            const { row, u, light, haze } = sphere;
+            const sky = path === 'earth' ? 1 : path === 'moon' ? 0 : 0.32;
+            for (let i = 0; i < row.length; i++) {
+                if (row[i] < 0) continue;
+                const x = (u[i] + lon) % mapWidth;
+                const src = (row[i] + x) * 4, dst = i * 4;
+                const limb = haze[i] * sky;
+                sprite.data[dst] = pixels[src] * light[i] + limb * 60;
+                sprite.data[dst + 1] = pixels[src + 1] * light[i] + limb * 144;
+                sprite.data[dst + 2] = pixels[src + 2] * light[i] + limb * 225;
+                sprite.data[dst + 3] = 255;
+            }
+            g.putImageData(sprite, 0, 0);
+            entry.lon = lon;
+        }
+        drawGlow(s, r, colorAlpha(b.color, 0.36), 1.8);
+        if (b.tex === 'saturn') drawRings(s, r, b, 'back');
+        ctx.save();
+        ctx.translate(s.x, s.y);
+        if (b.tex === 'saturn') ctx.rotate(-0.35);
+        else if (path === 'earth') ctx.rotate(0.409);
+        else if (b.name === 'Urano') ctx.rotate(1.707);
+        ctx.drawImage(g.canvas, -r, -r, 2 * r, 2 * r);
+        ctx.restore();
+        if (b.tex === 'saturn') drawRings(s, r, b, 'front');
+        return true;
+    }
+
     function drawBody(b, ex) {
         SP.x = sx(b.x + b.vx * ex);
         SP.y = sy(b.y + b.vy * ex);
         const r = bodyRadiusPx(b);
         if (SP.x < -r * 5 - 40 || SP.x > width + r * 5 + 40 || SP.y < -r * 5 - 40 || SP.y > height + r * 5 + 40) return false;
 
-        switch (b.tex) {
+        if (!drawGlobe(SP, r, b)) switch (b.tex) {
             case 'blackhole': drawBlackHole(SP, r, b); break;
             case 'sun':
             case 'star': drawSun(SP, r, b); break;
@@ -2474,6 +2715,14 @@
 
     function selectBody(b) {
         selected = b;
+        if (b && cam.follow) {
+            cam.lastX = b.x;
+            cam.lastY = b.y;
+            if (closeUp) {
+                cam.x = b.x;
+                cam.y = b.y;
+            }
+        }
         syncInspect();
     }
 
@@ -2686,7 +2935,11 @@
         undoBtn.disabled = undoStack.length === 0;
         if (!s) return;
         cancelInput();
-        if (s.scene !== scene.id) setScene(Scenes.byId(s.scene), false);
+        if (s.scene !== scene.id) {
+            setScene(Scenes.byId(s.scene), false);
+            fitCamera();
+            history.replaceState(null, '', '#' + s.scene);
+        }
         world.bodies.length = 0;
         for (let i = 0; i < s.bodies.length; i++) world.bodies.push(s.bodies[i]);
         const P = world.P;
@@ -2834,11 +3087,22 @@
 
         // Câmera seguindo: acompanha o deslocamento do alvo e converge sem atraso acumulado.
         if (cam.follow && selected && selected.alive) {
-            const k = reduceMotion ? 1 : 1 - Math.exp(-10 * dtReal);
-            cam.x += selected.x - cam.lastX + (selected.x - cam.x) * k;
-            cam.y += selected.y - cam.lastY + (selected.y - cam.y) * k;
-            cam.lastX = selected.x;
-            cam.lastY = selected.y;
+            // Projetar no mesmo instante de drawBody evita trepidação em
+            // altas ampliações. A distância ao centro decai exponencialmente.
+            const ex = running ? acc : 0;
+            const x = selected.x + selected.vx * ex;
+            const y = selected.y + selected.vy * ex;
+            const decay = reduceMotion ? 0 : Math.exp(-13 * dtReal);
+            cam.x = x + (cam.x - cam.lastX) * decay;
+            cam.y = y + (cam.y - cam.lastY) * decay;
+            cam.lastX = x;
+            cam.lastY = y;
+            if (closeUp) {
+                const radius = selected.kind === 'blackhole' ? selected.R : selected.Rphys;
+                const target = clampScale(cam.fitR * 0.34 / Math.max(1e-20, radius));
+                // Zoom geométrico, com o centro preso ao alvo durante a aproximação.
+                cam.s *= Math.pow(target / cam.s, reduceMotion ? 1 : 1 - Math.exp(-5 * dtReal));
+            }
         }
 
         render(now, dtReal);
@@ -2867,6 +3131,7 @@
             if (b.flash > 0) b.flash = Math.max(0, b.flash - dtReal * 2.2);
         }
 
+        if (settings.guides) for (let i = 0; i < B.length; i++) drawGuide(B[i]);
         drawParticles(ex);
         if (settings.trails) for (let i = 0; i < B.length; i++) drawTrail(B[i]);
         for (let i = 0; i < B.length; i++) drawBody(B[i], ex);
@@ -3001,17 +3266,35 @@
             orbit = orbit ? orbit + ' · ' + part : part;
         }
         setText(inspectOrbit, orbit);
+        syncBodyMenu();
     }
 
+    const exploreBtn = document.getElementById('exploreBtn');
+    const bodySelect = document.getElementById('bodySelect');
+    const focusBody = document.getElementById('focusBody');
+    let menuBodies = [];
+    function syncBodyMenu() {
+        const bodies = world.bodies;
+        if (menuBodies.length !== bodies.length || menuBodies.some((b, i) => b !== bodies[i])) {
+            menuBodies = bodies.slice();
+            bodySelect.replaceChildren(...menuBodies.map((b, i) => new Option(b.name || 'Corpo ' + (i + 1), i)));
+        }
+        bodySelect.selectedIndex = menuBodies.indexOf(selected);
+    }
     function syncInspect() {
         if (!selected || !selected.alive || world.bodies.indexOf(selected) === -1) {
             selected = null;
             inspectEl.hidden = true;
+            exploreBtn.setAttribute('aria-expanded', 'false');
+            if (closeUp) fitCamera();
             cam.follow = false;
             syncFollowBtn();
             return;
         }
         inspectEl.hidden = false;
+        exploreBtn.setAttribute('aria-expanded', 'true');
+        dismissHint();
+        syncBodyMenu();
         inspectName.textContent = selected.name || 'Corpo';
         inspectSwatch.style.background = selected.kind === 'blackhole' ? 'radial-gradient(circle, #000 45%, #fb923c 70%, transparent 72%)' : selected.color;
         updateInspectMeta();
@@ -3022,7 +3305,35 @@
         const on = cam.follow && !!selected;
         followBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
         followBtn.textContent = on ? 'Seguindo' : 'Seguir';
+        if (!on) closeUp = false;
+        focusBody.setAttribute('aria-pressed', String(closeUp));
+        focusBody.title = closeUp ? 'Voltar ao sistema' : 'Aproximar corpo';
+        focusBody.setAttribute('aria-label', focusBody.title);
     }
+
+    exploreBtn.addEventListener('click', () => {
+        if (selected) return selectBody(null);
+        if (!world.bodies.length) return toast('Crie um corpo para começar a explorar.');
+        selectBody(world.bodies[0]);
+        bodySelect.focus({ preventScroll: true });
+    });
+    bodySelect.addEventListener('change', () => {
+        const b = menuBodies[bodySelect.selectedIndex];
+        if (!b || !b.alive) return;
+        cam.follow = true;
+        camTouched = true;
+        selectBody(b);
+    });
+    focusBody.addEventListener('click', () => {
+        if (!selected) return;
+        if (closeUp) return fitCamera();
+        closeUp = true;
+        cam.follow = true;
+        camTouched = true;
+        cam.x = cam.lastX = selected.x;
+        cam.y = cam.lastY = selected.y;
+        syncFollowBtn();
+    });
 
     followBtn.addEventListener('click', () => {
         if (!selected) return;
@@ -3232,6 +3543,7 @@
         return el;
     }
     const trailsCheckbox = bindCheck('orbits', 'trails');
+    bindCheck('guides', 'guides');
     const labelsCheckbox = bindCheck('labels', 'labels');
     bindCheck('predict', 'predict', () => { predDirty = true; });
     bindCheck('collide', 'collide', () => { world.collide = settings.collide; });
@@ -3269,6 +3581,11 @@
 
     document.addEventListener('keydown', (e) => {
         const tag = e.target && e.target.tagName;
+        if (tag === 'SELECT' && e.target === bodySelect && e.key === 'Escape') {
+            selectBody(null);
+            exploreBtn.focus();
+            return;
+        }
         if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
         const k = e.key;
         if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'Z')) {
@@ -3291,6 +3608,8 @@
             zoomAt(cam.vcx, cam.vcy, 1.25);
         } else if (k === '-' || k === '_') {
             zoomAt(cam.vcx, cam.vcy, 0.8);
+        } else if (k === 'i' || k === 'I') {
+            exploreBtn.click();
         } else if (k === '0') {
             fitCamera();
         } else if (k === 'R') {

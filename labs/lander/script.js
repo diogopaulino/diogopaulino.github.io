@@ -956,6 +956,7 @@ function setPaused(next) {
         lander.thrusting = false;
         stopLoop();
         draw();
+        setReadout('approachSummary', `Missão ${level} · ${fmt(getCurrentAltitude())} m de altitude · ${Math.floor(lander.fuel)} kg restantes`);
         document.getElementById('btnResume').focus({ preventScroll: true });
     } else {
         lastTime = 0;
@@ -978,6 +979,8 @@ function syncSafeReadout() {
 }
 
 function syncModeButtons() {
+    setReadout('flightTip', mode === 'easy' ? 'Os pontos mostram a queda se o motor for desligado.'
+        : 'Ao soltar o giro, o módulo conserva a inclinação.');
     document.querySelectorAll('[data-mode]').forEach(btn => {
         btn.setAttribute('aria-pressed', String(btn.dataset.mode === mode));
     });
@@ -1033,6 +1036,27 @@ function clearParticles() {
     for (const p of pool) p.alive = false;
 }
 
+// Distância da tubeira ao primeiro ponto atingido pelo jato. Para cada
+// trecho y = a.x + b, resolvemos y0 + t.dy = a.(x0 + t.dx) + b.
+// No vácuo o eixo do jato segue a inclinação da nave, sem vento.
+function plumeDistance(dx, dy) {
+    if (dy <= 0 || lander.y + 30 * PX_PER_M < groundTop) return Infinity;
+    let nearest = Infinity;
+    for (let i = 1; i < terrain.length; i++) {
+        const left = terrain[i - 1];
+        const right = terrain[i];
+        if (right.x === left.x) continue;
+        const slope = (right.y - left.y) / (right.x - left.x);
+        const approach = dy - slope * dx;
+        if (approach <= 0) continue;
+        const t = (left.y - lander.y + slope * (lander.x - left.x)) / approach;
+        if (t < 0 || t >= nearest) continue;
+        const x = lander.x + t * dx;
+        if (x >= left.x && x <= right.x) nearest = t;
+    }
+    return nearest;
+}
+
 function emitEngineParticles(h, level01) {
     engineParticleBudget += (30 + 110 * level01) * h;
     const count = Math.floor(engineParticleBudget);
@@ -1041,14 +1065,15 @@ function emitEngineParticles(h, level01) {
 
     const exhaustX = -Math.sin(lander.angle);
     const exhaustY = Math.cos(lander.angle);
-    const groundY = getGroundY(lander.x);
-    const altM = (groundY - (lander.y + FOOT_Y)) * M_PER_PX;
+    const range = plumeDistance(exhaustX, exhaustY);
+    const hitX = Number.isFinite(range) ? lander.x + exhaustX * range : 0;
+    const altM = range * M_PER_PX;
 
     for (let i = 0; i < count; i++) {
         const speed = 70 + Math.random() * 40;
         spawn(0,
             lander.x + exhaustX * 9 + (Math.random() - 0.5) * 4,
-            lander.y + 5 + exhaustY * 8,
+            lander.y + exhaustY * 9,
             exhaustX * speed + lander.vx * PX_PER_M + (Math.random() - 0.5) * 22,
             exhaustY * speed + lander.vy * PX_PER_M,
             0.12 + Math.random() * 0.18,
@@ -1059,10 +1084,11 @@ function emitEngineParticles(h, level01) {
             const side = Math.random() < 0.5 ? -1 : 1;
             const strength = (30 - altM) / 30;
             const dustSpeed = (60 + strength * 140) * (0.6 + Math.random() * 0.6);
+            const x = hitX + side * (4 + Math.random() * 10);
             spawn(1,
-                lander.x + side * (4 + Math.random() * 10),
-                groundY - 1,
-                side * dustSpeed,
+                x,
+                getGroundY(x) - 1,
+                (side + exhaustX * .42) * dustSpeed,
                 -4 - Math.random() * 10 * strength,
                 0.5 + Math.random() * 0.6,
                 Math.random() > 0.4 ? '#cbd5e1' : '#94a3b8');
@@ -1193,6 +1219,18 @@ function updateHUD() {
     const mass = lander.mass();
     const twr = (PHYSICS.maxThrust * prefs.throttle) / (mass * PHYSICS.gravity);
 
+    // Potência para pairar: F cos θ = mg. Se a nave estiver deitada,
+    // invertida ou sem combustível, nenhuma posição do acelerador basta.
+    const hover = mass * PHYSICS.gravity / (PHYSICS.maxThrust * Math.cos(lander.angle));
+    setReadout('hoverPower', lander.fuel > 0 && hover > 0 && hover <= 1
+        ? `Sustentar ≈ ${Math.round(hover * 100)}%` : 'Sustentar —');
+    setReadout('flightLabel', gameState === 'START' ? 'Pré-voo' : `Missão ${String(level).padStart(2, '0')}`);
+    const plumb = hudEl('plumb');
+    const tilt = angleDegrees.toFixed(1);
+    if (plumb.dataset.tilt !== tilt) {
+        plumb.dataset.tilt = tilt;
+        plumb.style.transform = `rotate(${tilt}deg)`;
+    }
     setReadout('hudMission', String(level).padStart(2, '0'));
     setReadout('hudScore', String(score).padStart(6, '0'));
     setReadout('hudAlt', altitude >= 100 ? altitude.toFixed(0) : fmt(altitude));
@@ -1643,6 +1681,26 @@ function draw() {
         groundDirty = false;
     }
     ctx.drawImage(groundStrip, 0, groundTop, LOGICAL_WIDTH, groundStrip.height / dpr);
+    if (lander.engineOn && !lander.crashed) {
+        const dx = -Math.sin(lander.angle);
+        const range = plumeDistance(dx, Math.cos(lander.angle));
+        if (range < 30 * PX_PER_M) {
+            const x = lander.x + range * dx;
+            const y = getGroundY(x);
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(Math.atan((getGroundY(x + 2) - getGroundY(x - 2)) / 4));
+            ctx.scale(22, 7);
+            ctx.globalAlpha = lander.throttle * (1 - range / (30 * PX_PER_M));
+            ctx.globalCompositeOperation = 'lighter';
+            const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+            glow.addColorStop(0, '#f8bd8f');
+            glow.addColorStop(1, '#ffa86e00');
+            ctx.fillStyle = glow;
+            ctx.fillRect(-1, -1, 2, 2);
+            ctx.restore();
+        }
+    }
     drawBeacons(ctx, now);
     drawLandingGuide(ctx);
     drawParticles(ctx);
@@ -1790,6 +1848,11 @@ document.getElementById('btnContinue').addEventListener('click', () => {
 
 document.getElementById('btnMenu')?.addEventListener('click', () => {
     setGameState('START');
+    level = 1;
+    score = shake = 0;
+    generateTerrain();
+    lander.reset();
+    setFlightStatus('PRONTO');
     document.getElementById('gameOverMsg').classList.add('hidden');
     document.getElementById('startMsg').classList.remove('hidden');
     syncBest();

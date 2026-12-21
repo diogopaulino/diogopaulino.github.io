@@ -1802,3 +1802,28 @@ body:not([data-state="playing"]) .nav-panel { display: none; }
     .gear-stack { gap: .16rem; }
     .hud .boss-panel:not([hidden]) ~ .message { display: none; }
 }
+
+/* Estandartes do porto */
+#sails { display:flex; gap:.38rem; margin:.75rem 0; }
+#sails button {
+    display:flex; flex:1; justify-content:center; align-items:center; gap:.45rem; color:var(--parchment);
+    border:1px solid #f5da9726; background:#14101990; border-radius:3px;
+    min-height:48px; cursor:pointer; font:600 .84rem/1.2 Georgia,serif;
+}
+#sails button[aria-pressed=true], #sails button:hover { background:#5c493d80; border-color:var(--gold); color:var(--gold); }
+#sails canvas, .voyage-flag {
+    width:2rem; height:2.3rem; position:static; flex:none;
+    clip-path:polygon(0 0,100% 0,100% 80%,50% 100%,0 80%);
+}
+.voyage-flag { width:3.6rem; height:4.3rem; float:right; margin-left:1rem; }
+.voyage-log { clear:both; font-size:.9rem; color:var(--parchment); line-height:1.5; }
+.hull-panel .fury { display:grid; grid-template-columns:4em auto; }
+.hull-panel .fury .hud-label { display:block; margin:0; letter-spacing:.07em; font-size:.58rem; }
+.hull-panel .fury .meter { height:6px; }
+#shieldFill { background:linear-gradient(90deg,#1cb8ed,#94ecff); animation:none; }
+@media (max-width:560px), (max-height:520px) {
+    #sails button { flex-direction:column; padding:.35rem 0; font-size:.8rem; gap:.25rem; }
+    .hull-panel .fury { grid-template-columns:min-content 1fr; gap:.17rem; }
+    .hull-panel .fury .hud-label { font-size:.52rem; }
+    .hull-panel .fury .meter { min-width:8px; height:4px; }
+}

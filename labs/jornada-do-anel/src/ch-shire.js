@@ -7,6 +7,7 @@
  */
 
 import * as THREE from 'three';
+import { storyProp } from '../../shared/story-props.js';
 import { fbm2, smoothstep, lerp, seeded } from '../../shared/gfx/core.js';
 import {
     createCourse, createTerrain, createGrass, createForest, createWater, createPath, createFence, scatter, scatterModel
@@ -164,6 +165,16 @@ export function buildShire(ctx) {
         const oz = -bs * sx * (BR.w * 0.5 - 0.1);
         world.addWall(BR.x + ox - bs * bridge.half, BR.z + oz - bc * bridge.half, BR.x + ox + bs * bridge.half, BR.z + oz + bc * bridge.half, 0.22, { top: 1.2 });
     }
+
+    // O marco olha para a estrada. A seta aponta para a toca, a noroeste.
+    world.pending.push(storyProp(new URL('../marco.glb', import.meta.url)).then(post => {
+        if (!post || world.disposed) return;
+        const x = 17.2, z = 21.5;
+        post.position.set(x, terrain.heightAt(x, z), z);
+        post.rotation.y = -0.54;
+        world.group.add(post);
+        world.addCollider(x, z, 0.19, { block: true, top: 2.8 });
+    }));
 
     // ---------- campo da festa ----------
     const fy = (x, z) => terrain.heightAt(x, z);

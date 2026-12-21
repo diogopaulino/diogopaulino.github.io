@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 105">
+  <defs>
+    <linearGradient id="air" x2="0" y2="1">
+      <stop stop-color="#2e91b6"/><stop offset=".8" stop-color="#f7eec1"/>
+    </linearGradient>
+    <linearGradient id="grass" x2=".15" y2="1">
+      <stop stop-color="#caec6b"/><stop offset="1" stop-color="#4bbd88"/>
+    </linearGradient>
+    <g id="sail">
+      <path fill="#fff5c6" d="M0-30H8V-9H0Z"/>
+      <path fill="#e65a2b" d="M0-29h8v4H0zm0 17h8v2H0z"/>
+      <path fill="none" stroke="#733d29" stroke-width="1.5" d="M0 0v-30.5"/>
+    </g>
+    <g id="spruce">
+      <path stroke="#1e6667" stroke-width="4" d="M0 0v-22"/>
+      <path fill="#29816a" d="m0-40 9 22-3-1 7 12h-25l6-12-3 1z"/>
+      <path fill="#225662" d="m0-40 9 22-3-1 7 12H0Z"/>
+    </g>
+    <path id="gleam" fill="#fffbaf" d="M0-9Q1-1 6 0 1 1 0 9-1 1-6 0-1-1 0-9"/>
+  </defs>
+  <path fill="url(#air)" d="M0 0h400v105H0z"/>
+  <circle cx="298" cy="49" r="45" fill="#fff5bd"/>
+  <g fill="#ffffffa6">
+    <path d="M0 15Q27 2 48 27Q68 13 76 26Q89 20 106 33H0Z"/>
+    <path d="M400 5Q366 4 350 23Q336 16 331 27Q310 23 303 35h97Z"/>
+  </g>
+  <path fill="#649bac" d="m0 45 66 16 63-30 31 20 33-25 46 39 65-19 53 14 43-23v68H0Z"/>
+  <path fill="#e4f7f2" d="m109 41 20-10 15 10-12-2-1 4-6-4zm65 0 19-15 21 18-17-8-5 5-8-4z"/>
+  <path fill="#409685" d="M0 69Q75 41 141 70T263 65Q322 40 400 65v40H0Z"/>
+  <path fill="url(#grass)" d="M0 90Q99 45 211 91Q330 51 400 82v23H0Z"/>
+  <g transform="translate(95 42)">
+    <path fill="#fff7d4" d="M-11-7h22l5 48h-32z"/>
+    <path fill="#f1b864" d="M0-7h11l5 48H0z"/>
+    <path fill="#e75125" d="M-15-6 0-23 15-6Z"/>
+    <path fill="#784124" d="M-15-7h30v3h-30zm-1 19h32v3h-32zM-4 41V29a4 4 0 0 1 8 0v12z"/>
+    <g transform="rotate(24)">
+      <use href="#sail"/><use href="#sail" transform="rotate(90)"/><use href="#sail" transform="rotate(180)"/><use href="#sail" transform="rotate(270)"/>
+    </g>
+    <circle r="3" fill="#743524" stroke="#ffbd48"/>
+  </g>
+  <g transform="translate(275 24)">
+    <path fill="#ff622f" d="M-19 8a19 19 0 0 1 38 0Q18 19 4 31h-8Q-18 19-19 8Z"/>
+    <path fill="#fff4bf" d="M-10 8q0-19 10-19T10 8Q10 16 2 31h-4Q-10 16-10 8Z"/>
+    <path fill="#25829c" d="M-19 6h38l-1 6h-36Z"/>
+    <path fill="#934c28" d="M-4 36h8l-1 6h-6Z"/>
+    <path stroke="#724423" d="M-4 30v6m8-6v6"/>
+  </g>
+  <use href="#spruce" x="27" y="86"/><use href="#spruce" x="56" y="95"/><use href="#spruce" x="369" y="81"/>
+  <use href="#spruce" x="340" y="92"/><use href="#spruce" x="317" y="100"/>
+  <path fill="#145762" d="M0 76Q104 110 172 96Q290 76 320 85Q371 83 400 66v39H0Z"/>
+  <path fill="#113347" d="M0 80Q66 65 166 95Q233 97 281 91Q365 78 400 90v15H0Z"/>
+  <use href="#gleam" x="214" y="65"/><use href="#gleam" x="239" y="56"/><use href="#gleam" x="191" y="77"/>
+</svg>

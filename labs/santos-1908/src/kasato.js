@@ -8,6 +8,7 @@
  * viagem; mantemos uma minoria de quimonos (mulheres) — ver research.md H02.
  */
 import * as THREE from 'three';
+import { installLifebuoys } from '../../shared/gfx/lifebuoy.js';
 import { createHuman, poseHuman, SKIN_TONES } from '../../shared/gfx/human.js';
 import { createParticles } from '../../shared/gfx/particles.js';
 import { seeded, clamp, smoothstep } from '../../shared/gfx/core.js';
@@ -25,6 +26,14 @@ export function createKasato(ctx, world) {
     });
     ship.group.name = 'kasato';
     scene.add(ship.group);
+    const rings = [];
+    for (const side of [-1, 1]) {
+        // Alinhadas com o guarda-corpo, entre as baleeiras e junto à ponte.
+        for (const z of [-26, -9, 3]) {
+            rings.push([side * LAYOUT.kasatoBeam / 2, ship.boatDeckY + 0.64, z, side * Math.PI / 2]);
+        }
+    }
+    installLifebuoys(ship.group, rings, ctx.tier === 'low');
 
     const rnd = seeded(1908);
     const people = [];

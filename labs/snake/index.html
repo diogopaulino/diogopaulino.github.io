@@ -32,7 +32,7 @@
     <meta property="og:url" content="https://diogopaulino.com.br/labs/snake/">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=18">
-    <link rel="stylesheet" href="style.css?v=6">
+    <link rel="stylesheet" href="style.css?v=7">
     <link rel="stylesheet" href="/assets/fonts/press-start-2p/font.css">
     <script type="application/ld+json">
     {
@@ -106,7 +106,13 @@
                             <canvas id="gameCanvas" width="400" height="340" role="img"
                                 aria-label="Tabuleiro do jogo Snake"></canvas>
                             <div class="ui-overlay" id="startScreen">
-                                <h2>SNAKE</h2>
+                                <h2 class="snake-title">
+                                    <svg viewBox="0 0 50 34" fill="currentColor" aria-hidden="true" shape-rendering="crispEdges">
+                                        <path fill-rule="evenodd" d="M1 12h6v10h19v-6H12V4h4V1h14v4h4v7H18v1h14v3h2v9h-4v3H5v-3H1ZM24 5v4h4V5Z"/>
+                                        <path d="M36 10h6V8h3v3h-3v2h-6zm2 9h4v-4h4v4h3v10h-3v3h-8v-3h-3v-8h3Z"/>
+                                    </svg>
+                                    SNAKE
+                                </h2>
                                 <p class="steady lcd-how">Coma as maçãs e cresça!</p>
                                 <div class="lcd-modes" role="group" aria-label="Dificuldade">
                                     <button type="button" class="lcd-btn" data-mode="easy"
@@ -121,6 +127,7 @@
                                 <h2>PAUSA</h2>
                                 <p class="steady lcd-hint" id="pauseScore"></p>
                                 <button type="button" class="lcd-btn lcd-btn-go" data-action="resume">▶ CONTINUAR</button>
+                                <button type="button" class="lcd-btn lcd-btn-small" data-action="menu">ENCERRAR PARTIDA</button>
                             </div>
                             <div class="ui-overlay hidden" id="gameOverScreen">
                                 <h2>FIM DE JOGO</h2>
@@ -195,7 +202,7 @@
 
     <script src="/labs/shared.js?v=17" defer></script>
     <script src="/labs/shared/controls.js?v=1" defer></script>
-    <script src="script.js?v=12" defer></script>
+    <script src="script.js?v=13" defer></script>
 </body>
 
 </html>

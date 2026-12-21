@@ -32,7 +32,7 @@
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=18">
-    <link rel="stylesheet" href="style.css?v=9">
+    <link rel="stylesheet" href="style.css?v=10">
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -185,8 +185,21 @@
                     </button>
                 </div>
 
-                <button type="button" id="btn-focus" aria-expanded="true" aria-controls="task-panel"
-                    aria-keyshortcuts="F" title="Alternar painel de tarefas (F)">Ocultar tarefas e estatísticas</button>
+                <div class="session-tools">
+                    <label class="ambience" title="Som ambiente durante o foco">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                            <path d="M3 10v4M7.5 6v12M12 3v18M16.5 8v8M21 10v4"/>
+                        </svg>
+                        <select id="quick-ambient" aria-label="Som durante o foco">
+                            <option value="none">Sem ambiente</option>
+                            <option value="rain">Chuva</option>
+                            <option value="waves">Ondas do mar</option>
+                            <option value="brown">Ruído marrom</option>
+                        </select>
+                    </label>
+                    <button type="button" id="btn-focus" aria-expanded="true" aria-controls="task-panel"
+                    aria-keyshortcuts="F" title="Alternar painel de tarefas (F)">Ocultar tarefas</button>
+                </div>
                 <p class="shortcuts-hint">
                     <kbd>Espaço</kbd> iniciar/pausar · <kbd>R</kbd> reiniciar · <kbd>S</kbd> pular ·
                     <kbd>+</kbd> +1 min · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> modos
@@ -273,6 +286,11 @@
             <div class="modal-body">
                 <fieldset class="setting-group">
                     <legend>Duração (minutos)</legend>
+                    <div class="rhythms" role="group" aria-label="Preencher tempos de foco e pausas, em minutos">
+                        <button type="button" data-rhythm="15,3,10">15 · 3 · 10</button>
+                        <button type="button" data-rhythm="25,5,15">25 · 5 · 15</button>
+                        <button type="button" data-rhythm="50,10,25">50 · 10 · 25</button>
+                    </div>
                     <div class="duration-grid">
                         <label class="duration-field">
                             <span>Foco</span>
@@ -380,7 +398,7 @@
     <p class="sr-only" id="live-region" role="status" aria-live="polite"></p>
 
     <script src="/labs/shared.js?v=17" defer></script>
-    <script src="script.js?v=7" defer></script>
+    <script src="script.js?v=8" defer></script>
 </body>
 
 </html>

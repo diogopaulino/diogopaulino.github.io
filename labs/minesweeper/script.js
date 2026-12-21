@@ -105,15 +105,70 @@ document.addEventListener('DOMContentLoaded', () => {
         difficultySelect.value = 'easy';
     }
 
+    const tip = document.getElementById('tip');
+    const clue = document.getElementById('clue');
+    const safeCount = document.getElementById('safe-count');
+    const gauge = document.querySelector('.gauge i');
+    const highlighted = [];
+    function resetTip() {
+        for (const cell of highlighted) cell.classList.remove('hint-source', 'hint-target');
+        highlighted.length = 0;
+        clue.disabled = gameOver;
+        tip.textContent = gameOver ? 'Toque no rosto para jogar de novo.' : flagMode
+            ? 'Bandeiras ativas. Toque no ícone da bandeira para voltar a escavar.'
+            : firstClick ? 'Abra um quadrado. O primeiro toque é seguro.'
+                : 'Cada número indica quantas minas estão ao redor.';
+        const goal = ROWS * COLS - MINES;
+        safeCount.textContent = `${revealedCount} / ${goal} abertas`;
+        gauge.style.width = `${revealedCount / goal * 100}%`;
+    }
+
+    // Só informações visíveis. Não consultar a posição secreta das minas.
+    clue.addEventListener('click', () => {
+        resetTip();
+        if (gameOver) return;
+        const all = board.flat();
+        const neighbors = neighbourList();
+        const explain = (source, targets, message) => {
+            source.element.classList.add('hint-source');
+            highlighted.push(source.element);
+            for (const cell of targets) {
+                cell.element.classList.add('hint-target');
+                highlighted.push(cell.element);
+            }
+            source.element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            tip.textContent = message;
+            announce(`Linha ${source.r + 1}, coluna ${source.c + 1}. ${message}`);
+        };
+        if (firstClick) {
+            const start = all.find(cell => !cell.isFlagged);
+            if (start) explain(start, [], flagMode ? 'Volte à picareta e abra a casa azul.' : 'Comece na casa azul. A primeira abertura é segura.');
+            else tip.textContent = 'Retire uma bandeira para começar.';
+            return;
+        }
+        for (const [i, source] of all.entries()) {
+            if (!source.isRevealed) continue;
+            const closed = neighbors[i].map(n => all[n]).filter(c => !c.isRevealed);
+            const marked = closed.filter(c => c.isFlagged);
+            const rest = closed.filter(c => !c.isFlagged);
+            const n = source.neighborMines;
+            if (marked.length > n) return explain(source, marked, `Só há ${n} ao redor. Retire as bandeiras em excesso.`);
+            if (!rest.length) continue;
+            if (n === closed.length) return explain(source, rest, 'Todos os vizinhos fechados são minas. Marque os amarelos.');
+            if (n === marked.length) return explain(source, rest, 'Se as bandeiras estão certas, abra os amarelos.');
+        }
+        tip.textContent = 'Compare dois números vizinhos e conte as casas fechadas em comum.';
+        announce(tip.textContent);
+    });
+
     /* Caixa de resultado no estilo diálogo do Windows 95, sobre o campo. */
     function showResult(won, seconds = timer) {
         resultTitle.textContent = won ? 'Você venceu!' : 'Boom!';
         setPixelIcon(resultIcon, won ? 'won' : 'mine');
         resultText.textContent = won
             ? `Campo limpo em ${seconds.toLocaleString('pt-BR')} s.${lastWasRecord ? ' Novo recorde! 🏆' : ' Parabéns!'}`
-            : noGuess
-                ? 'Você abriu uma mina. Este campo dava para resolver só com lógica — tente de novo!'
-                : 'Você abriu uma mina. Tente de novo — o primeiro toque é sempre seguro.';
+            : `Uma mina! Você abriu ${revealedCount} de ${ROWS * COLS - MINES} casas seguras em ${seconds} s.`;
+        resetTip();
         resultEl.dataset.tone = won ? 'win' : 'lose';
         resultEl.hidden = false;
         resultAgain.focus({ preventScroll: true });
@@ -195,6 +250,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function setFlagMode(next) {
         flagMode = next;
+        resetTip();
         if (!flagToggle) return;
         flagToggle.setAttribute('aria-pressed', String(flagMode));
         flagToggle.classList.toggle('is-on', flagMode);
@@ -279,6 +335,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
         boardElement.appendChild(cells);
+        resetTip();
     }
 
     function labelCell(cell, state) {
@@ -605,6 +662,7 @@ document.addEventListener('DOMContentLoaded', () => {
             showResult(false);
         } else {
             revealCell(r, c);
+            resetTip();
             sfx('reveal');
             checkWin();
         }
@@ -658,6 +716,7 @@ document.addEventListener('DOMContentLoaded', () => {
             sfx('flag');
             buzz(18);
         }
+        resetTip();
         cellElement.classList.toggle('flagged', cellData.isFlagged);
         labelCell(cellElement, cellData.isFlagged ? 'bandeira' : 'fechada');
         mineCountElement.innerText = formatNumber(MINES - flags);
@@ -822,7 +881,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 /* Sem storage a escolha vale só nesta visita. */
             }
             // Vale a partir do próximo campo; se ainda não houve toque, já vale neste.
-            announce(noGuess ? 'Sem chute ativado: os campos se resolvem só com lógica.' : 'Sem chute desativado.');
+            announce(noGuess ? 'O próximo sorteio vai priorizar campos que se resolvem só com lógica.' : 'Sem chute desativado.');
         });
     }
 

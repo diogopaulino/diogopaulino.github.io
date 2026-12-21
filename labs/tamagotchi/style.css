@@ -125,18 +125,18 @@ header {
   width: 568px;
   height: 421px;
   max-width: calc(100vw - 56px);
-  border: 1px solid #9e6800;
+  border: 1px solid var(--shell-dark);
   border-radius: 44% 44% 48% 48% / 39% 39% 52% 52%;
   background:
     radial-gradient(ellipse at 31% 12%, rgba(255, 255, 255, 0.7) 0 1%, rgba(255, 255, 255, 0.23) 4%, transparent 13%),
     radial-gradient(ellipse at 67% 85%, transparent 0 58%, rgba(121, 72, 0, 0.09) 78%),
-    radial-gradient(ellipse at 50% -6%, #ffe144 0, transparent 35%),
-    linear-gradient(126deg, #ffdc2c 0%, var(--shell) 42%, #dda104 78%, var(--shell-dark) 100%);
+    radial-gradient(ellipse at 50% -6%, var(--shell-light) 0, transparent 35%),
+    linear-gradient(126deg, var(--shell-light) 0%, var(--shell) 42%, var(--shell-mid,#dda104) 78%, var(--shell-dark) 100%);
   box-shadow:
     inset 8px 12px 18px rgba(255, 255, 255, 0.32),
     inset -16px -20px 25px rgba(99, 57, 0, 0.2),
     inset 0 -2px 1px rgba(83, 48, 0, 0.24),
-    0 5px 0 #986504,
+    0 5px 0 var(--shell-dark),
     0 10px 10px rgba(74, 46, 5, 0.2),
     0 25px 34px var(--plastic-shadow);
   transform: perspective(950px) rotateX(1.1deg) rotateZ(-0.22deg);
@@ -153,6 +153,7 @@ header {
   border: 1px solid rgba(98, 59, 0, 0.24);
   border-top-color: rgba(255, 244, 157, 0.34);
   border-radius: inherit;
+  background: url("assets/orbitas.svg") center / 100% 100% no-repeat;
   box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.18);
   pointer-events: none;
 }
@@ -1000,4 +1001,101 @@ header {
     height: max(100%, 44px);
     transform: translate(-50%, -50%);
   }
+}
+
+/* Acabamentos da carcaça. O LCD e a tinta mantêm a cor original. */
+[data-color="menta"] {
+  --shell-light: #affce2;
+  --shell: #48d7c1;
+  --shell-mid: #2eb9ad;
+  --shell-dark: #15756d;
+}
+[data-color="lilás"] {
+  --shell-light: #faddff;
+  --shell: #cda2ff;
+  --shell-mid: #ac80d6;
+  --shell-dark: #6f3c94;
+}
+.shell-picker { display: flex; position: absolute; z-index: 5; right: 18px; top: 18px; }
+.shell-picker button {
+  width: 44px;
+  height: 44px;
+  padding: 6px;
+  border: 0;
+  background: transparent;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.shell-picker button::before {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: radial-gradient(circle at 32% 18%, white, transparent 24%),
+    linear-gradient(160deg, var(--shell-light), var(--shell) 48%, var(--shell-dark));
+  box-shadow: inset 0 -2px 2px #4f271b3d, 0 2px 3px #654d3b55;
+}
+.shell-picker [aria-pressed="true"]::before { outline: 2px solid #493f37; outline-offset: 2px; }
+#care:not([hidden]) { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; width: 100%; }
+#care button {
+  border: 1px solid #57462a33;
+  border-radius: 9px;
+  background: linear-gradient(#fffdf9, #efe9e0);
+  color: #282522;
+  min-height: 48px;
+  font: 600 13px/1.2 system-ui, sans-serif;
+  padding: 4px 0;
+  cursor: pointer;
+  box-shadow: 0 2px #5d483c49;
+}
+#care button:active { transform: translateY(2px); box-shadow: none; }
+#care small { display: block; font-size: 12px; font-variant-numeric: tabular-nums; font-weight: 500; }
+#care button::after {
+  content: "";
+  display: block;
+  margin: 4px auto 0;
+  width: 75%;
+  height: 4px;
+  border-radius: 3px;
+  background: linear-gradient(to right, #197158 var(--level), #cbc4b8 var(--level));
+}
+#care button:disabled { opacity: .65; cursor: wait; }
+#care button:last-child::after { background: #52609c; }
+@media (max-width: 500px) {
+  .shell-picker { top: 9px; right: 5px; }
+  .exhibit-label { left: 14px; top: 15px; }
+}
+@media (max-width: 430px) {
+  .shell-picker { flex-direction: column; top: 8px; }
+  .shell-picker button { padding: 9px; }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .shell-picker { position: static; grid-row: 3; flex-direction: row; }
+}
+/* Em paisagem curta, guia e medidores ficam ao alcance ao lado do LCD. */
+@media (min-width: 610px) and (max-height: 540px) and (orientation: landscape) {
+  .device-area {
+    grid-template-columns: minmax(0, 1.45fr) minmax(220px, 1fr);
+    align-items: center;
+    gap: .3rem .75rem;
+  }
+  .tama-shell { grid-row: 1 / 4; width: min(100%, max(305px, (100dvh - 7rem) * 568 / 421)); }
+  .tama-cap { transform: translateX(-50%) scale(.65); transform-origin: bottom center; }
+  .screen-row { top: 19%; height: 53%; grid-template-columns: 32px minmax(0, 1fr) 32px; }
+  .screen-bezel { height: 100%; padding: 2%; border-radius: 22px; }
+  .side-key { width: 32px; height: 47px; }
+  .brand-mark { top: 5.7%; font-size: 17px; }
+  .brand-dino { width: 30px; }
+  .lcd { padding: 2% 1.5%; grid-template-columns: 23px minmax(0, 1fr) 23px; }
+  .lcd-icon, .lcd-icon svg { width: 18px; height: 18px; }
+  .bottom-controls { bottom: 9.5%; width: 52%; gap: 2%; }
+  .bottom-controls label { font-size: 11px; }
+  .bottom-key { width: 40px; height: 20px; }
+  .shell-picker { grid-area: 1 / 2; }
+  .device-guide { grid-area: 2 / 2; gap: 6px; padding: .55rem; }
+  .device-actions { grid-area: 3 / 2; padding: 0 .25rem; }
+  .guide-icon { display: none; }
+  .guide-action { padding-inline: .6rem; font-size: .83rem; }
+  #care button, #care small { font-size: 11px; }
 }

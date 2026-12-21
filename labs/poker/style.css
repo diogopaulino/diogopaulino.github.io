@@ -1984,7 +1984,20 @@ body {
   border-radius: 10px;
   padding: clamp(1rem, 4vw, 2rem);
 }
-#intro .intro-fan { float: right; width: 84px; margin: 8px 0 0; }
+#intro .intro-fan { float: right; width: 84px; height: 70px; margin: 8px 0 0; }
+/* Cerâmica renderizada no Blender. Arquivo reprodutível em tools/chips.py. */
+#intro .intro-fan img {
+  position: absolute;
+  width: 126px;
+  height: auto;
+  right: 40px;
+  top: 5px;
+  z-index: 3;
+  filter: drop-shadow(0 5px 6px #0006);
+}
+@media (max-width: 410px) {
+  #intro .intro-fan img { width: 96px; top: 20px; right: 24px; }
+}
 #intro :is(.fan-card--b,.fan-card--c) {
   background: #f7eedc;
   box-shadow: 0 3px 6px #0007, inset 0 0 0 1px #493a2220;
@@ -2015,4 +2028,99 @@ body {
   #intro .overlay-card { width: min(580px,100%); padding: 1rem; }
   #intro .lede, #intro .rules { margin-block: .4rem; }
   #intro h1 { font-size: 2rem; }
+}
+
+/* Marchetaria, linhas de costura e impressão a duas tintas. */
+.felt-rim {
+  border: 1px solid #e6ce843b;
+  border-radius: 42% / 50%;
+  outline: 1px solid #e6ce841c;
+  outline-offset: 5px;
+}
+.felt-weave {
+  background: url("felt.svg") center / 80px;
+  opacity: .68;
+}
+.rail-edge { border: 1px dashed #cb9f708c; }
+.table-scene .seat-info {
+  padding: 4px 8px;
+  border: 1px solid #f9df9a30;
+  border-radius: .75rem;
+  background: linear-gradient(165deg, #10251ee6, #030f0cd9);
+  box-shadow: inset 0 1px #fff1, 0 3px 6px #0004;
+}
+.table-scene .seat.is-turn .seat-info {
+  border-color: #ffdb8e;
+  box-shadow: 0 0 15px #e4b24a52, inset 0 -3px #e6bc68;
+}
+.table-scene .seat.is-winner .seat-info { border-color: #72ffb9; }
+.card-slot {
+  display: grid;
+  place-items: center;
+  color: #eed49588;
+  font: 600 clamp(8px, calc(var(--card-w) * .155), 13px) Georgia, serif;
+  text-transform: uppercase;
+  border: 1px solid #ecde963b;
+  background: #001b1360;
+}
+.card-front .corner { position: absolute; font-size: calc(var(--card-w) * .235); }
+.card-front .tl { top: 5%; left: 5%; }
+.card-front .br { bottom: 5%; right: 5%; }
+.card-front .pip, .card-front .pip-grid { position: absolute; inset: 13% 18%; }
+.card-front .pip-grid { font-size: calc(var(--card-w) * .195); }
+.pip-grid span:nth-child(n+4) { transform: rotate(180deg); }
+.card-front .court { position: absolute; inset: 14% 26%; width: 48%; height: 72%; }
+.card-front .pip { font-size: calc(var(--card-w) * .53); }
+.size-chip strong { display: block; font-size: .84rem; color: var(--gold-soft); }
+.size-chip.is-sized { background: #e9c47138; border-color: #d3b870; box-shadow: inset 0 -2px #d3b870; }
+.size-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.size-chip { padding-inline: .1rem; border-radius: .7rem; }
+#ranksClose { background: #224332; width: 100%; }
+.ranks-card { display: flex; flex-direction: column; }
+.ranks-card .rank-list { overflow-y: auto; scrollbar-width: thin; overscroll-behavior: contain; min-height: 5rem; }
+.ranks-card .rank-list span { opacity: 1; }
+@media (max-width: 440px) {
+  .dock .dock-btn { flex: 1 1 auto; padding-inline: .3rem; font-size: .76rem; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .ranks-card { padding: .75rem 1rem; }
+  .ranks-card h2 { margin-block: 4px; font-size: 1.3rem; }
+}
+@media (min-width: 800px) and (min-height: 521px) {
+  .sizing { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, .85fr); column-gap: 1.2rem; }
+  .size-row { grid-column: 2; grid-row: 1 / 3; margin: 0; align-self: center; }
+}
+.rank-list li { align-items: center; }
+.rank-list li[aria-current] { background: #d9bd6026; }
+.rank-list li small { display: block; color: var(--gold-soft); }
+.rank-list li span { display: flex; gap: 2px; }
+.rank-sample {
+  display: grid;
+  place-items: center;
+  font: 700 clamp(12px, 3vw, 16px) Georgia, serif;
+  width: clamp(25px, 7vw, 36px);
+  aspect-ratio: .76;
+  color: #17202c;
+  background: linear-gradient(140deg, #fffcf1, #e7d9bf);
+  border-radius: 3px;
+}
+.rank-sample.red { color: #a51d19; }
+@media (max-width: 520px), (max-height: 520px) and (orientation: landscape) {
+  .table-scene .seat-info { padding: 2px 4px; }
+  .opponents .seat-info .dealer-btn { left: 0; }
+  .card-slot { font-size: 8px; }
+  .rank-list li { flex-wrap: wrap; gap: .35rem; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .table-scene .board-wrap { min-width: 0; transform: none; }
+  .table-scene .board { width: 96%; }
+  .table-scene .board .card { min-width: 0; }
+  .seat--hero .seat-info { min-width: 0; width: 100%; }
+  .seat--hero .hole-cards { --card-w: clamp(24px, 4vw, 32px); }
+  .seat--hero .seat-stack small, .opponents .seat-stack small { display: none; }
+  .seat--hero .hand-meter i { display: none; }
+  .seat--hero .seat-stack { font-size: .76rem; }
+  .table-scene .seat { min-width: 0; }
+  .table-scene .opponents:not([data-count="1"]) .seat .hole-cards { gap: 3px; }
+  .table-scene:has(.opponents:not([data-count="1"])) .board { --card-w: clamp(22px, 4vw, 44px); gap: 2px; }
 }

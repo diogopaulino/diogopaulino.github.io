@@ -108,6 +108,7 @@
     function clamp(v, min, max) { return v < min ? min : v > max ? max : v; }
     function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
     function perfNow() { return performance.now() * 0.001; }
+    let pausedBeat = 0;
     function midiToFreq(m) { return 440 * Math.pow(2, (m - 69) / 12); }
     function getPreset() { return PRESETS[state.presetIndex]; }
     function isDark() { return document.documentElement.getAttribute('data-theme') !== 'light'; }
@@ -141,14 +142,24 @@
     function tForY(y) { return 1 - clamp(y / Math.max(1, height), 0, 1); }
     function bucketForY(y) { return Math.min(COLOR_BUCKETS - 1, (tForY(y) * COLOR_BUCKETS) | 0); }
 
-    function freqForY(y) {
+    function midiForY(y) {
         const preset = getPreset();
         const scale = SCALES[preset.scale];
         const t = tForY(y);
         const steps = Math.max(1, (scale.length * OCTAVES) | 0);
         const idx = Math.min(steps - 1, (t * steps) | 0);
         const midi = (NOTE_MIDI[preset.root] || 52) + ((idx / scale.length) | 0) * 12 + scale[idx % scale.length];
-        return midiToFreq(midi);
+        return midi;
+    }
+
+    function freqForY(y) {
+        return midiToFreq(midiForY(y));
+    }
+
+    const notes = ['Dó', 'Dó♯', 'Ré', 'Ré♯', 'Mi', 'Fá', 'Fá♯', 'Sol', 'Sol♯', 'Lá', 'Lá♯', 'Si'];
+    function pitchLabel(y) {
+        const midi = midiForY(y);
+        return notes[midi % 12] + (Math.floor(midi / 12) - 1);
     }
 
     function periodForY(y) {
@@ -161,7 +172,7 @@
     }
 
     function radiusForPeriod(period) {
-        return period === 8 ? 13 : period === 4 ? 10.5 : 8;
+        return period === 8 ? 16 : period === 4 ? 13 : 10;
     }
 
     // ---------------------------------------------------------------------
@@ -195,8 +206,10 @@
                 const r = s / 2;
                 const gr = g.createRadialGradient(r * 0.75, r * 0.7, r * 0.1, r, r, r);
                 gr.addColorStop(0, dark ? '#fff' : 'rgba(255,255,255,0.95)');
-                gr.addColorStop(0.35, rgba(col, 1));
-                gr.addColorStop(1, rgba(col, 0.75));
+                gr.addColorStop(0.19, rgba(col, 1));
+                gr.addColorStop(0.69, rgba(lerpColor(col, { r: 4, g: 6, b: 28 }, .63), 1));
+                gr.addColorStop(0.93, rgba(col, 1));
+                gr.addColorStop(1, '#fff');
                 g.fillStyle = gr;
                 g.beginPath();
                 g.arc(r, r, r - 0.5, 0, Math.PI * 2);
@@ -682,7 +695,28 @@
         updateHud();
     }
 
+    const history = [];
+    const undo = document.getElementById('undoOrb');
+    const snapshot = () => orbs.map(({ rx, ry }) => [rx, ry]);
+    function remember(points) {
+        history.push(points);
+        if (history.length > 32) history.shift();
+        undo.disabled = false;
+    }
+    function restore(points) {
+        clearOrbs();
+        for (const [x, y] of points) addOrb(x * width, y * height, { silent: true });
+        scheduleSave();
+    }
+    undo.addEventListener('click', () => {
+        if (!history.length || dragState) return;
+        restore(history.pop());
+        undo.disabled = !history.length;
+    });
+
     function clearOrbs() {
+        ghost = null;
+        lastTap.id = null;
         orbs = [];
         orbsById.clear();
         echoes = [];
@@ -788,6 +822,25 @@
             g.fillStyle = stops[i % 3];
             g.fillRect(x, y, size, size);
         }
+        // Feixes harmônicos. Cada modo tem uma relação de frequências
+        // própria. Todo o desenho é reutilizado pela camada de fundo.
+        const wave = g.createLinearGradient(0, 0, width, 0);
+        stops.forEach((color, i) => wave.addColorStop(i / 2, color));
+        g.strokeStyle = wave;
+        const ratio = [3, 5, 2, 4][state.presetIndex];
+        for (let i = 0; i < 78; i++) {
+            const phase = i / 77;
+            g.globalAlpha = (.015 + .105 * phase ** 3) * (dark ? 1 : .7);
+            g.lineWidth = 1.2 + 0.9 * phase;
+            g.beginPath();
+            for (let j = 0; j <= 150; j++) {
+                const u = j / 150;
+                const y = .50 + .18 * Math.sin(5.5 * u + phase * 2.6)
+                    + .10 * Math.cos(ratio * Math.PI * u - phase * 3.1) + .15 * (phase - .5);
+                g.lineTo(u * width, y * height);
+            }
+            g.stroke();
+        }
         g.globalAlpha = 1;
         bgDirty = false;
     }
@@ -802,10 +855,10 @@
         const pulse = 0.85 + downbeatFlash * (reduceMotion ? 0.05 : 0.2);
         const wob = reduceMotion ? 0 : Math.sin(t * 0.12) * 10;
         ctx.globalAlpha = clamp(pulse, 0, 1);
-        ctx.globalCompositeOperation = dark ? 'screen' : 'multiply';
+        ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over';
         ctx.drawImage(bgLayer, wob - 12, -6, width + 24, height + 12);
 
-        ctx.globalCompositeOperation = dark ? 'screen' : 'source-over';
+        ctx.globalCompositeOperation = 'source-over';
         ctx.fillStyle = dark ? '#ffffff' : '#28325a';
         const k = dark ? 0.7 : 0.35;
         for (let i = 0; i < stars.length; i++) {
@@ -821,7 +874,7 @@
 
     function drawConnections(t) {
         const dark = isDark();
-        ctx.globalCompositeOperation = dark ? 'screen' : 'multiply';
+        ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over';
         for (let i = 0; i < orbs.length; i++) {
             const a = orbs[i];
             const burstA = clamp(1 - (t - a.lastTrigger) / 0.4, 0, 1);
@@ -848,7 +901,7 @@
 
     function drawSparks(t) {
         if (!sparks.length) return;
-        ctx.globalCompositeOperation = isDark() ? 'screen' : 'source-over';
+        ctx.globalCompositeOperation = isDark() ? 'lighter' : 'source-over';
         let w = 0;
         for (let i = 0; i < sparks.length; i++) {
             const s = sparks[i];
@@ -867,7 +920,7 @@
 
     function drawRipples(t) {
         if (!ripples.length) return;
-        ctx.globalCompositeOperation = isDark() ? 'screen' : 'source-over';
+        ctx.globalCompositeOperation = isDark() ? 'lighter' : 'source-over';
         let w = 0;
         for (let i = 0; i < ripples.length; i++) {
             const rp = ripples[i];
@@ -922,6 +975,24 @@
         ctx.globalAlpha = base;
         ctx.drawImage(sprites.body[o.bucket], o.x - r, o.y - r, r * 2, r * 2);
 
+        // Um ciclo por período. O satélite cruza o topo quando a nota toca.
+        if (!ghosted) {
+            const angle = -Math.PI * (.5 + 2 * until / o.period);
+            const orbit = o.r + 12;
+            ctx.strokeStyle = sprites.css[o.bucket];
+            ctx.globalAlpha = .6;
+            ctx.lineWidth = 1.3;
+            ctx.beginPath();
+            ctx.arc(o.x, o.y, orbit, 0, Math.PI * 2);
+            ctx.stroke();
+            if (!reduceMotion) {
+                ctx.globalAlpha = 1;
+                ctx.fillStyle = isDark() ? '#fff' : '#282047';
+                ctx.beginPath();
+                ctx.arc(o.x + orbit * Math.cos(angle), o.y + orbit * Math.sin(angle), 2.6, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
         if (approach > 0.05 && !ghosted) {
             ctx.strokeStyle = sprites.css[o.bucket];
             ctx.globalAlpha = approach * 0.6;
@@ -934,11 +1005,34 @@
     }
 
     function drawOrbs(t) {
-        const beats = Clock.currentBeat();
-        ctx.globalCompositeOperation = isDark() ? 'screen' : 'source-over';
+        const beats = state.playing ? Clock.currentBeat() : pausedBeat;
+        // Conserva as sombras do material mesmo sobre um brilho intenso.
+        ctx.globalCompositeOperation = 'source-over';
         for (let i = 0; i < orbs.length; i++) drawOrb(orbs[i], t, beats, false);
         if (ghost) drawOrb(ghost, t, beats, true);
         ctx.globalCompositeOperation = 'source-over';
+        const o = dragState?.orb || ghost;
+        if (!o) return;
+        // A grade visual usa as mesmas divisões da escala e do compasso do som.
+        const rows = Math.floor(SCALES[getPreset().scale].length * OCTAVES);
+        const h = height / rows, w = width / o.period;
+        ctx.save();
+        ctx.fillStyle = sprites.css[o.bucket];
+        ctx.globalAlpha = .12;
+        ctx.fillRect(0, Math.min(rows - 1, Math.floor(o.y / h)) * h, width, h);
+        ctx.fillRect(o.phase * w, 0, w, height);
+        ctx.globalAlpha = 1;
+        const x = clamp(o.x, 77, width - 77);
+        const y = o.y > 180 ? o.y - 58 : o.y + 55;
+        ctx.fillStyle = '#080d20ef';
+        ctx.beginPath();
+        ctx.roundRect(x - 72, y - 16, 144, 32, 16);
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.font = '600 13px system-ui';
+        ctx.textAlign = 'center';
+        ctx.fillText(pitchLabel(o.y) + '  ·  tempo ' + (o.phase + 1) + '/' + o.period, x, y + 5);
+        ctx.restore();
     }
 
     function updateHud() {
@@ -948,6 +1042,11 @@
         if (hudPreset) hudPreset.textContent = p.name;
         if (hudMeta) hudMeta.textContent = (tapBpm || p.bpm) + ' BPM · ' + label;
         if (presetNameEl) presetNameEl.textContent = p.name;
+        const clear = document.getElementById('clear');
+        clear.title = count ? 'Limpar orbes (C)' : 'Restaurar composição inicial (C)';
+        clear.setAttribute('aria-label', clear.title);
+        clear.querySelector('svg').toggleAttribute('hidden', !count);
+        clear.querySelector('span').hidden = !!count;
     }
 
     function frame() {
@@ -1013,12 +1112,13 @@
         AudioEngine.resume();
         const pos = getPos(e);
         ghost = null;
+        const previous = snapshot();
         const hit = findOrbAt(pos.x, pos.y);
         if (hit) {
-            dragState = { orb: hit, isNew: false, moved: false, startX: pos.x, startY: pos.y, pointerId: e.pointerId };
+            dragState = { previous, orb: hit, isNew: false, moved: false, startX: pos.x, startY: pos.y, pointerId: e.pointerId };
         } else {
             const orb = addOrb(pos.x, pos.y);
-            dragState = { orb: orb, isNew: true, moved: false, startX: pos.x, startY: pos.y, pointerId: e.pointerId };
+            dragState = { previous, orb: orb, isNew: true, moved: false, startX: pos.x, startY: pos.y, pointerId: e.pointerId };
         }
         try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* pointer already up */ }
         hideHint();
@@ -1028,7 +1128,8 @@
         const pos = getPos(e);
         if (dragState) {
             if (e.pointerId !== dragState.pointerId) return;
-            if (Math.hypot(pos.x - dragState.startX, pos.y - dragState.startY) > 6) dragState.moved = true;
+            if (!dragState.moved && Math.hypot(pos.x - dragState.startX, pos.y - dragState.startY) <= 6) return;
+            dragState.moved = true;
             const o = dragState.orb;
             o.x = pos.x;
             o.y = pos.y;
@@ -1051,10 +1152,13 @@
         const orb = dragState.orb;
         const isNew = dragState.isNew;
         const moved = dragState.moved;
+        const previous = dragState.previous;
+        if (moved || isNew) remember(previous);
         dragState = null;
         if (!isNew && !moved) {
             const t = perfNow();
             if (lastTap.id === orb.id && (t - lastTap.time) < 0.42) {
+                remember(previous);
                 removeOrb(orb);
                 lastTap = { id: null, time: 0 };
             } else {
@@ -1070,9 +1174,15 @@
     }
 
     canvas.addEventListener('pointerup', endDrag);
-    canvas.addEventListener('pointercancel', function (e) {
-        if (dragState && e.pointerId === dragState.pointerId) dragState = null;
-    });
+    function abortDrag(e) {
+        if (!dragState || (e.pointerId != null && dragState.pointerId !== e.pointerId)) return;
+        restore(dragState.previous);
+        dragState = null;
+    }
+    canvas.addEventListener('pointercancel', abortDrag);
+    canvas.addEventListener('lostpointercapture', abortDrag);
+    window.addEventListener('blur', abortDrag);
+    window.addEventListener('pagehide', saveState);
 
     let hintHidden = false;
     function hideHint() {
@@ -1113,7 +1223,7 @@
                     addOrb(clamp(o.rx, 0, 1) * width, clamp(o.ry, 0, 1) * height, { silent: true });
                 }
             });
-            return orbs.length > 0;
+            return true;
         } catch (err) {
             return false;
         }
@@ -1148,9 +1258,10 @@
     }
 
     function setPlaying(on) {
+        if (!on) pausedBeat = Clock.currentBeat();
         state.playing = on;
         const btn = document.getElementById('playPause');
-        if (on) Clock.reanchor();
+        if (on) Clock.reanchor(pausedBeat);
         else { echoes = []; }
         if (!btn) return;
         btn.setAttribute('aria-pressed', String(on));
@@ -1158,8 +1269,8 @@
         btn.setAttribute('title', on ? 'Pausar (Espaço)' : 'Tocar (Espaço)');
         const pauseIcon = btn.querySelector('.icon-pause');
         const playIcon = btn.querySelector('.icon-play');
-        if (pauseIcon) pauseIcon.hidden = !on;
-        if (playIcon) playIcon.hidden = on;
+        pauseIcon?.toggleAttribute('hidden', !on);
+        playIcon?.toggleAttribute('hidden', on);
     }
 
     function setDrone(on) {
@@ -1179,8 +1290,8 @@
         btn.setAttribute('aria-label', on ? 'Ligar som' : 'Mudo');
         const sound = btn.querySelector('.icon-sound');
         const mute = btn.querySelector('.icon-mute');
-        if (sound) sound.hidden = on;
-        if (mute) mute.hidden = !on;
+        sound?.toggleAttribute('hidden', on);
+        mute?.toggleAttribute('hidden', !on);
         renderAudioStatus();
     }
 
@@ -1246,8 +1357,10 @@
     // Botões e teclado
     // ---------------------------------------------------------------------
 
-    function tapTempo() {
-        const t = performance.now();
+    function tapTempo(event) {
+        // A hora do evento preserva o intervalo do gesto se o quadro
+        // anterior demorou e os dois toques chegaram na mesma fila.
+        const t = event.timeStamp;
         if (t - taps.at(-1) > 1500) taps.length = 0;
         if (t - taps.at(-1) < 240) return;
         taps.push(t);
@@ -1294,7 +1407,10 @@
     const clearBtn = document.getElementById('clear');
     if (clearBtn) {
         clearBtn.addEventListener('click', function () {
-            clearOrbs();
+            if (dragState) return;
+            remember(snapshot());
+            if (orbs.length) clearOrbs();
+            else seedDefault();
             scheduleSave();
         });
     }
@@ -1323,18 +1439,23 @@
             const on = !!document.fullscreenElement;
             const enter = fullscreenBtn.querySelector('.fullscreen-enter');
             const exit = fullscreenBtn.querySelector('.fullscreen-exit');
-            if (enter) enter.hidden = on;
-            if (exit) exit.hidden = !on;
+            enter?.toggleAttribute('hidden', on);
+            exit?.toggleAttribute('hidden', !on);
         });
     }
 
     window.addEventListener('keydown', function (e) {
-        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        if ((e.metaKey || e.ctrlKey) && e.code === 'KeyZ' && !undo.disabled) {
+            e.preventDefault();
+            undo.click();
+            return;
+        }
+        if (e.metaKey || e.ctrlKey || e.altKey || dragState) return;
         const tag = (e.target && e.target.tagName) || '';
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
         if (e.repeat) return;
         if (e.code === 'KeyT') {
-            tapTempo();
+            tapTempo(e);
         } else if (e.code === 'Space') {
             if (tag === 'BUTTON') return; // o botão focado já trata o Espaço
             e.preventDefault();
@@ -1346,8 +1467,7 @@
             AudioEngine.resume();
             setDrone(!state.droneOn);
         } else if (e.key === 'c' || e.key === 'C') {
-            clearOrbs();
-            scheduleSave();
+            clearBtn.click();
         } else if (e.key === 'm' || e.key === 'M') {
             AudioEngine.resume();
             setMuted(!AudioEngine.isMuted());
@@ -1356,6 +1476,7 @@
             if (fullscreenBtn && !fullscreenBtn.hidden) fullscreenBtn.click();
         } else if (e.key === 'Backspace' || e.key === 'Delete') {
             if (orbs.length) {
+                remember(snapshot());
                 removeOrb(orbs[orbs.length - 1]);
                 scheduleSave();
             }

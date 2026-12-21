@@ -100,7 +100,7 @@ export const STAR_META = [
     { id: 'sky', title: 'Ilha no céu', hint: 'Canhão ou pulo triplo.' },
     { id: 'cave', title: 'Gruta do farol', hint: 'Entre pela boca da montanha.' },
     { id: 'king', title: 'Rei da Colina', hint: 'Pule três vezes na bomba-rei.' },
-    { id: 'coins', title: 'Cinquenta moedas', hint: 'Junte 50 moedas douradas.' }
+    { id: 'coins', title: 'Cinquenta moedas', hint: 'Junte 50 moedas. Vermelhas valem 2.' }
 ];
 
 export const QUOTES = {

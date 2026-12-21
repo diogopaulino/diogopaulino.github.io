@@ -10,6 +10,67 @@
 import { W, H, WORLD_W, GROUND, SPRITE_SIZE, STEP } from './constants.js?v=25';
 import { clamp, lerp } from './utils.js';
 
+// Cones de luz num só bitmap por arena, sem gradientes por quadro.
+function lightBeam(tint) {
+  const el = document.createElement('canvas');
+  el.width = 280;
+  el.height = 480;
+  const c = el.getContext('2d');
+  const wash = c.createLinearGradient(0, 0, 0, 480);
+  wash.addColorStop(0, tint + '78');
+  wash.addColorStop(0.5, tint + '25');
+  wash.addColorStop(1, tint + '06');
+  c.fillStyle = wash;
+  c.beginPath();
+  c.moveTo(133, 0);
+  c.lineTo(147, 0);
+  c.lineTo(280, 480);
+  c.lineTo(0, 480);
+  c.fill();
+  c.globalCompositeOperation = 'destination-in';
+  const fade = c.createLinearGradient(0, 0, 280, 0);
+  fade.addColorStop(0, '#0000');
+  fade.addColorStop(0.5, '#000');
+  fade.addColorStop(1, '#0000');
+  c.fillStyle = fade;
+  c.fillRect(0, 0, 280, 480);
+  return el;
+}
+
+function stageLight(ctx, stageId, state, frame) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  if (stageId === 'seattle') {
+    // Cada impacto de chuva abre um anel curto na perspectiva das tábuas.
+    ctx.strokeStyle = '#acd4ff';
+    ctx.lineWidth = 1.4;
+    for (let i = 0; i < 65; i++) {
+      const age = ((frame + i * 17) % 32) / 32;
+      const drop = Math.floor((frame + i * 17) / 32);
+      const x = (i * 149 + drop * 457) % WORLD_W;
+      const y = GROUND - 86 + (i * 31 + drop * 41) % 188;
+      ctx.globalAlpha = (1 - age) * .43;
+      ctx.beginPath();
+      ctx.ellipse(x, y, age * 17, age * 3.4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  } else {
+    const live = stageId === 'coliseum';
+    const beam = live ? state.amberBeam : state.greenBeam;
+    for (let i = 0; i < 4; i++) {
+      const x = WORLD_W * (.2 + i * .2);
+      const tilt = (i - 1.5) * .22 + Math.sin(frame * .012 + i) * (live ? .35 : .025);
+      ctx.save();
+      ctx.translate(x, -15);
+      ctx.rotate(tilt);
+      ctx.globalAlpha = live ? .76 : .48;
+      ctx.drawImage(beam, -140, 0, 280, GROUND + 20);
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+
 export function initRenderer(canvas, onResize) {
   const ctx = canvas.getContext('2d', { alpha: false });
 
@@ -76,6 +137,8 @@ export function initRenderer(canvas, onResize) {
   return {
     ctx,
     renderState: {
+      amberBeam: lightBeam('#ffb06d'),
+      greenBeam: lightBeam('#72e3b9'),
       floorShade,
       vignette,
       rain,
@@ -318,7 +381,8 @@ export function render(ctx, match, frameNumber, images, renderState, interpolati
   }
 
   // 2. Stage Atmospheric Effects
-  if (match.stageId === 'seattle' && !match.reducedMotion) {
+  if (match.stageEffects && !match.reducedMotion) stageLight(ctx, match.stageId, renderState, frameNumber);
+  if (match.stageEffects && match.stageId === 'seattle' && !match.reducedMotion) {
     const shift = (frameNumber * 8) % H;
     ctx.drawImage(renderState.rain, clampedCamX - W * 0.5, shift);
     ctx.drawImage(renderState.rain, clampedCamX - W * 0.5, shift - H);
@@ -329,7 +393,7 @@ export function render(ctx, match, frameNumber, images, renderState, interpolati
       ctx.drawImage(renderState.seattleGlow, lx - 130, 50, 260, 260);
     }
     ctx.restore();
-  } else if (match.stageId === 'coliseum') {
+  } else if (match.stageEffects && match.stageId === 'coliseum' && !match.reducedMotion) {
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
     for (let i = 0; i < 6; i++) {
@@ -337,7 +401,7 @@ export function render(ctx, match, frameNumber, images, renderState, interpolati
       ctx.drawImage(renderState.coliseumGlow, x - 120, 55, 240, 240);
     }
     ctx.restore();
-  } else if (!match.reducedMotion) {
+  } else if (match.stageEffects && !match.reducedMotion) {
     ctx.save();
     ctx.globalAlpha = 0.22;
     for (let i = 0; i < 20; i++) {

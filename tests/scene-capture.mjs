@@ -58,6 +58,10 @@ export async function prepareScene(slug, send, evaluate) {
         }
         await delay(380);
     }
+    if (intro.includes(slug)) {
+        const opacity = await evaluate("Number(getComputedStyle(document.querySelector('#fade')).opacity)");
+        if (opacity > .01) throw Error(slug + ' manteve a cortina após pular a abertura');
+    }
     if (slug === 'paint') await drawSample(send, evaluate);
     if (slug === 'santos-orla-3d') {
         await delay(1600);
@@ -65,5 +69,16 @@ export async function prepareScene(slug, send, evaluate) {
     }
     if ([...intro, 'santos-1908', 'guerreiro-castelo'].includes(slug)) await delay(3900);
     if (slug === 'image-optimizer') await evaluate("document.querySelector('#tryBatch').click()");
-    await delay(slug === 'matrix' ? 2200 : 1150);
+    const ready = {
+        'image-optimizer': "!document.querySelector('#downloadAllBtn').disabled",
+        'ps5-controller': "!document.querySelector('.loader') && document.querySelector('.cta')?.checkVisibility({opacityProperty:true})"
+    }[slug];
+    if (ready) {
+        for (let i = 0; i < 300; i++) {
+            if (await evaluate(ready)) break;
+            if (i === 299) throw Error(slug + ' ainda em carregamento');
+            await delay(200);
+        }
+    }
+    await delay(slug === 'matrix' ? 2200 : slug === 'ps5-controller' ? 8200 : 1150);
 }

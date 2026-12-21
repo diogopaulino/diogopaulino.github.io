@@ -256,61 +256,102 @@ function drawNightSky(ctx, w, h) {
     ctx.beginPath();
     ctx.arc(mx + 6, my - 2, 14, 0, Math.PI * 2);
     ctx.fill();
+    // Vista de apartamentos, antenas de TV e janelas acesas.
+    for (let row = 0; row < 3; row++) {
+        for (let x = 0; x < w;) {
+            const bw = Math.round(rand() * 44 + 26);
+            const y = Math.round((0.46 + row * 0.15 + rand() * 0.18) * h);
+            const shade = ['#292342', '#171932', '#0e0e25'][row];
+            ctx.fillStyle = shade;
+            ctx.fillRect(x, y, bw, h - y);
+            ctx.fillRect(x + 12, y - 18, 2, 18);
+            ctx.fillRect(x + 6, y - 16, 14, 1);
+            for (let k = 6; k < bw - 4; k += 9) {
+                for (let b = y + 6; b < h; b += 13) {
+                    ctx.fillStyle = rand() < 0.28 ? (rand() < 0.2 ? '#91c2dd' : '#ffce87') : '#353049';
+                    ctx.fillRect(x + k, b, 5, 7);
+                }
+            }
+            x += bw + 1;
+        }
+    }
 }
 
 function drawPoster(ctx, w, h, kind) {
-    if (kind === 'os') {
-        const g = ctx.createLinearGradient(0, 0, w, h);
-        g.addColorStop(0, '#1a3a8a');
-        g.addColorStop(1, '#0a1028');
-        ctx.fillStyle = g;
-        ctx.fillRect(0, 0, w, h);
-        ctx.fillStyle = '#3ec6ff';
-        ctx.fillRect(w * 0.18, h * 0.22, w * 0.64, h * 0.08);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = `bold ${Math.round(h * 0.11)}px sans-serif`;
+    const os = kind === 'os', band = kind === 'band';
+    const paper = os ? '#121e60' : band ? '#240f30' : '#142b38';
+    const print = os ? '#48d9ff' : band ? '#ff3654' : '#a4ee68';
+    ctx.fillStyle = paper;
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = print;
+    ctx.lineWidth = 5;
+    ctx.strokeRect(16, 16, w - 32, h - 32);
+    const text = (str, y, px, color) => {
+        ctx.fillStyle = color;
+        ctx.font = '900 ' + px + 'px ' + (px > 24 ? 'sans-serif' : 'monospace');
         ctx.textAlign = 'center';
-        ctx.fillText('NEXUS 95', w / 2, h * 0.48);
-        ctx.font = `${Math.round(h * 0.045)}px sans-serif`;
-        ctx.fillStyle = '#9ad4ff';
-        ctx.fillText('where do you want to go', w / 2, h * 0.6);
-        ctx.fillText('today?', w / 2, h * 0.68);
-        ctx.strokeStyle = '#d8c070';
-        ctx.lineWidth = 10;
-        ctx.strokeRect(8, 8, w - 16, h - 16);
-    } else if (kind === 'band') {
-        ctx.fillStyle = '#12080c';
-        ctx.fillRect(0, 0, w, h);
-        ctx.fillStyle = '#e23a4a';
-        ctx.beginPath();
-        ctx.moveTo(w * 0.5, h * 0.18);
-        ctx.bezierCurveTo(w * 0.9, h * 0.05, w * 1.05, h * 0.55, w * 0.5, h * 0.82);
-        ctx.bezierCurveTo(w * -0.05, h * 0.55, w * 0.1, h * 0.05, w * 0.5, h * 0.18);
-        ctx.fill();
-        ctx.fillStyle = '#f4e8d0';
-        ctx.font = `bold ${Math.round(h * 0.08)}px sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.fillText('STATIC HEARTS', w / 2, h * 0.92);
-        ctx.strokeStyle = '#f4e8d0';
-        ctx.lineWidth = 8;
-        ctx.strokeRect(10, 10, w - 20, h - 20);
-    } else {
-        ctx.fillStyle = '#0c1a12';
-        ctx.fillRect(0, 0, w, h);
-        ctx.strokeStyle = '#7dff9a';
-        ctx.lineWidth = 3;
-        for (let i = 0; i < 8; i++) {
+        ctx.fillText(str, w / 2, y, w - 82);
+    };
+    text(os ? 'NEXUS 95' : band ? 'STATIC' : 'DISKETTE', 126, 100, '#fff2cd');
+    text(os ? 'SISTEMA OPERACIONAL' : band ? 'H E A R T S' : 'F E S T    9 4', 179, 36, print);
+    ctx.save();
+    ctx.translate(w / 2, 378);
+    ctx.rotate(-0.16);
+    if (os) {
+        // Globo vetorial com meridianos e horizonte em perspectiva.
+        ctx.lineWidth = 4;
+        for (let k = 0; k < 9; k++) {
             ctx.beginPath();
-            ctx.arc(w / 2, h / 2, 18 + i * 16, 0, Math.PI * 2);
+            ctx.ellipse(0, 0, 18 * k + 4, 148, 0, 0, 2 * Math.PI);
             ctx.stroke();
         }
-        ctx.fillStyle = '#7dff9a';
-        ctx.font = `bold ${Math.round(h * 0.09)}px sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.fillText('DISKETTE', w / 2, h * 0.52);
-        ctx.font = `${Math.round(h * 0.04)}px sans-serif`;
-        ctx.fillText('FEST 94', w / 2, h * 0.62);
+        for (let k = -7; k <= 7; k++) {
+            ctx.beginPath();
+            ctx.ellipse(0, k * 18, Math.sqrt(148 ** 2 - (18 * k) ** 2), 14, 0, 0, 2 * Math.PI);
+            ctx.stroke();
+        }
+        ctx.strokeStyle = '#ffe56d';
+        ctx.lineWidth = 13;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 202, 51, -0.37, 0, Math.PI);
+        ctx.stroke();
+    } else if (band) {
+        ctx.fillStyle = print;
+        ctx.beginPath();
+        ctx.moveTo(0, 165);
+        ctx.bezierCurveTo(-315, -64, -103, -228, 0, -109);
+        ctx.bezierCurveTo(103, -228, 315, -64, 0, 165);
+        ctx.fill();
+        ctx.strokeStyle = '#fff2cd';
+        ctx.lineWidth = 12;
+        ctx.beginPath();
+        for (const [x, y] of [[-192, 0], [-93, 0], [-72,-34], [-34, 38], [-6, -70],
+            [22, 66], [48,-15], [67,0], [192,0]]) ctx.lineTo(x, y);
+        ctx.stroke();
+        for (let i = 0; i < 25; i++) {
+            ctx.fillStyle = paper;
+            ctx.fillRect(-165, i * 11 - 132, 330, 2);
+        }
+    } else {
+        ctx.fillStyle = print;
+        ctx.fillRect(-145, -144, 290, 286);
+        ctx.fillStyle = paper;
+        ctx.fillRect(-89, -144, 178, 107);
+        ctx.fillStyle = '#c1dbe1';
+        ctx.fillRect(-46, -144, 129, 99);
+        ctx.fillStyle = paper;
+        ctx.fillRect(20, -124, 39, 65);
+        ctx.fillStyle = '#fff2cd';
+        ctx.fillRect(-108, -4, 216, 146);
+        ctx.fillStyle = '#ee5334';
+        ctx.fillRect(-108, 106, 216, 36);
+        for (let y = 30; y < 101; y += 28) ctx.fillRect(-96, y, 192, 3);
     }
+    ctx.restore();
+    text(os ? 'DIGITE WIN' : band ? 'TURNÊ 1994' : 'UNIDADE A', 615, 43, '#fff2cd');
+    text(os ? 'O MUNDO EM UMA JANELA' : band ? 'LADO B   /   HUNTER2' : '3½ POL.   /   1,44 MB', 655, 22, print);
+    grain(ctx, w, h, 24, 194);
+
 }
 
 function drawGrille(ctx, w, h) {

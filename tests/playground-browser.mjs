@@ -11,6 +11,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 const origin = process.env.LAB_URL || 'http://localhost:8000';
 const chrome = process.env.CHROME_URL || 'http://localhost:9222';
+// Vários testes WebGL em paralelo com renderização por CPU podem atrasar
+// as respostas do Chrome. O prazo padrão permanece em 30 s.
+const commandTimeout = Number(process.env.CHROME_TIMEOUT_MS) || 30000;
 const mode = process.env.CAPTURE ? process.env.CAPTURE_MODE || 'entry' : 'entry';
 assert.ok(['entry', 'scene', 'tablet'].includes(mode), 'CAPTURE_MODE inválido');
 const viewports = mode === 'scene' ? [[1280, 800]] : mode === 'tablet' ? [[820, 1180]] : [[375, 667], [390, 844], [667, 375], [1280, 800]];
@@ -241,6 +244,15 @@ async function checkControls(path, evaluate, reload) {
             if (reset.hidden) return false;
             reset.click();
             return reset.hidden && slider.value === slider.dataset.default && document.activeElement === slider;
+        })()`));
+        await waitFor("document.querySelector('#tone-mean').textContent.startsWith('Média ')");
+        assert.ok(await evaluate(`(() => {
+            const sliders = () => ['exposure', 'contrast'].map(id => document.getElementById(id).value).join('/');
+            const before = sliders();
+            document.querySelector('#balance').click();
+            const adjusted = sliders();
+            document.querySelector('#undoBtn').click();
+            return before !== adjusted && sliders() === before;
         })()`));
         await evaluate("document.getElementById('changeImageBtn').click()");
         assert.ok(await evaluate("document.getElementById('controlsArea').inert"));
@@ -545,7 +557,7 @@ async function inspect(path) {
     function send(method, params = {}) {
         const id = ++serial;
         return new Promise((resolve, reject) => {
-            const timeout = setTimeout(() => reject(new Error(method + ' expirou')), 30000);
+            const timeout = setTimeout(() => reject(new Error(method + ' expirou')), commandTimeout);
             pending.set(id, reply => {
                 clearTimeout(timeout);
                 if (reply.error) reject(new Error(reply.error.message));
@@ -571,7 +583,7 @@ async function inspect(path) {
                 if ([...adventures, 'river-knight', 'jungle-run', 'nina', 'jurassic', 'rock-kombat'].includes(path.split('/')[2])) url.searchParams.set('debug', '1');
                 const response = await send('Page.navigate', { url: url.href });
                 assert.ok(!response.errorText, response.errorText);
-                for (let i = 0; !loaded && i < 150; i++) await delay(200);
+                for (let i = 0; !loaded && i * 200 < commandTimeout; i++) await delay(200);
                 assert.ok(loaded, 'Tempo de carregamento excedido');
             }
             if (capture) await capture.measure(send, evaluate, width);
@@ -599,7 +611,7 @@ async function inspect(path) {
         await checkControls(path, evaluate, async () => {
             loaded = false;
             await send('Page.reload', { ignoreCache: true });
-            for (let i = 0; !loaded && i < 150; i++) await delay(200);
+            for (let i = 0; !loaded && i * 200 < commandTimeout; i++) await delay(200);
             assert.ok(loaded, 'Tempo de recarga excedido');
         });
         await checkActionControls(path, evaluate, send);

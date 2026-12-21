@@ -61,6 +61,7 @@ export class Input {
     _bind() {
         window.addEventListener('keydown', (e) => {
             if (e.target.closest?.('input, select, textarea')) return;
+            if (e.code === 'Space' && e.target.closest?.('button, a, summary')) return;
             if (e.code === 'Space') e.preventDefault();
             if (e.repeat) return;
             if (e.code === 'KeyP' || e.code === 'Escape') this.emit('pause');

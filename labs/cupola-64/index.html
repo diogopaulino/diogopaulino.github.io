@@ -40,6 +40,7 @@
     <link rel="stylesheet" href="/labs/shared.css?v=18">
     <link rel="stylesheet" href="style.css?v=5">
     <link rel="stylesheet" href="../shared/world-menu.css?v=1">
+    <link rel="stylesheet" href="../shared/storybook.css?v=1">
 
     <script type="importmap">
     {
@@ -97,7 +98,7 @@
     </script>
 </head>
 
-<body data-state="intro">
+<body data-story="cupola" data-state="intro">
     <main class="game-shell">
         <header data-lab-header data-fullscreen data-title="Cúpola 64" data-back-label="Labs">
             <template data-slot="logo">
@@ -169,6 +170,7 @@
         <div id="loadingOverlay" class="overlay loading-overlay">
             <img class="loading-scene" src="../previews/cupola-64.webp" alt="" decoding="async" fetchpriority="low">
             <div class="loading-card">
+                <img class="story-art" src="landscape.svg" width="480" height="112" alt="">
                 <span class="star-loader" aria-hidden="true">★</span>
                 <h1>Cúpola 64</h1>
                 <p id="loadingText" role="status">Preparando a ilha…</p>
@@ -179,9 +181,10 @@
         <div id="menuOverlay" data-scene="ilha" class="overlay menu-overlay" hidden>
             <div class="overlay-card menu-card">
                 <header class="menu-head">
+                    <img class="story-art" src="landscape.svg" width="480" height="112" alt="">
                     <p class="eyebrow">A ilha das estrelas</p>
                     <h1>Cúpola <span>64</span></h1>
-                    <p class="lede">Guie Nico pelas plataformas da ilha. Siga a seta para encontrar as sete estrelas.</p>
+                    <p class="lede">Salte pelas plataformas com Nico e encontre as sete estrelas. Na pausa, escolha qual delas seguir.</p>
                 </header>
 
                 <div class="menu-grid">
@@ -251,6 +254,7 @@
 
         <div id="gameOverOverlay" class="overlay" hidden>
             <div class="overlay-card compact-card defeat-card">
+                <img class="story-art" src="landscape.svg" width="480" height="112" alt="">
                 <p class="eyebrow eyebrow--danger"><i></i> Acabaram as vidas</p>
                 <h2>Quase lá!<br>Vamos de novo?</h2>
                 <div id="defeatStats" class="stats"></div>
@@ -265,6 +269,7 @@
 
         <div id="victoryOverlay" class="overlay" hidden>
             <div class="overlay-card compact-card victory-card">
+                <img class="story-art" src="landscape.svg" width="480" height="112" alt="">
                 <p class="eyebrow eyebrow--gold"><i></i> Ilha completa!</p>
                 <h2>Você achou<br>as 7 estrelas!</h2>
                 <p class="lede">As sete estrelas voltaram ao vitral. A ilha inteira brilha de novo.</p>
@@ -293,7 +298,7 @@
     <script src="/labs/shared.js?v=17" defer></script>
     <script type="module" src="../shared/gfx/check-webgl.js"></script>
     <script src="/labs/shared/controls.js?v=1" defer></script>
-    <script type="module" src="src/main.js?v=21"></script>
+    <script type="module" src="src/main.js?v=22"></script>
 </body>
 
 </html>

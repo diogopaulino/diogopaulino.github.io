@@ -20,6 +20,7 @@
  */
 
 import * as THREE from 'three';
+import { perch } from '../../shared/gfx/coruja.js';
 import { clamp, lerp, smoothstep, seeded, fbm2, damp, applyWorldUV } from '../../shared/gfx/core.js';
 import {
     createCourse, carveBasin, createTerrain, createGrass, createForest, createWater, createPath, createFence,
@@ -411,6 +412,7 @@ export async function createValley(stage, q, progress = () => {}) {
     zA.overview.set(17, H(0, 120) + 9, 144);
     zA.progress.lampsNeeded = 4;
     zA.needTalk = true;
+    const owl = perch(scene, -2.6, H(-2.6, 135.5), 135.5, .48);
 
     const houses = [];
     /** Casa virada para a praça. `link` = índice do lampião que acende as janelas. */
@@ -1055,6 +1057,7 @@ export async function createValley(stage, q, progress = () => {}) {
         },
 
         update(dt, t, player, camera) {
+            owl(dt, player);
             FX_TIME.value = t;
             terrain.update(camera);
             tramplers[0].x = player.x;

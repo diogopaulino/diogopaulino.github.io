@@ -1178,3 +1178,12 @@ body.cinema .pause-badge {
 @media (max-width: 768px), (pointer: coarse) {
     #cinemaExit, #random, #reset { min-width: 44px; min-height: 44px; }
 }
+
+#matrix { touch-action: none; }
+.controls .switch-row { min-height: 44px; }
+#injectMessage { width: 44px; min-height: 44px; }
+#injectMessage:disabled { opacity: .4; cursor: default; }
+#message { min-width: 0; min-height: 44px; }
+
+
+.icon-btn svg[hidden] { display: none; }

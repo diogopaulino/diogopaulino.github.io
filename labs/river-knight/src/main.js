@@ -4,6 +4,7 @@
  */
 
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createStage } from '../../shared/gfx/stage.js';
 
 import {
@@ -26,7 +27,8 @@ import { World } from './world.js?v=60';
 import { Player } from './player.js?v=60';
 import { createCastle } from './castle.js?v=60';
 import { BossBarge } from './boss.js?v=60';
-import { Hud } from './hud.js?v=61';
+import { Hud } from './hud.js?v=62';
+import { equipSail } from './heraldry.js?v=1';
 import { Input } from './input.js?v=61';
 import { GameAudio } from './audio.js?v=60';
 import { centerX, halfWidth } from './river.js?v=60';
@@ -178,6 +180,12 @@ class Game {
 
         this.hud.setLoading(0.3, 'Preparando o guerreiro…');
         this.player = new Player(this.scene, quality);
+        // Peça opcional do Blender, uma malha com pigmentos por vértice.
+        new GLTFLoader().loadAsync('assets/windrose.glb').then(({ scene }) => {
+            const { yardY, z } = this.player.parts.mast;
+            scene.position.set(0, yardY + .46, z);
+            this.player.ship.add(scene);
+        }).catch(error => console.warn('Acessório indisponível', error));
         this.castle.lookAt(this.player.position);
 
         this.audio = new GameAudio();
@@ -249,6 +257,10 @@ class Game {
     bindUi() {
         const hud = this.hud;
 
+        equipSail(this.player.parts.sail.material, this.settings.sail, id => {
+            this.settings.sail = id;
+            this.saveSettings();
+        });
         hud.buildDifficulties(this.settings.difficulty, (id) => {
             this.settings.difficulty = id;
             this.saveSettings();
@@ -387,7 +399,7 @@ class Game {
         this.world.reset(0);
 
         this.hud.setHull(this.player.hull, this.player.maxHull);
-        this.hud.setFury(0, false);
+        this.hud.setPowers(0, 0);
         this.hud.setProgress(0, COURSE_LENGTH);
         this.hud.setScore(0);
         this.hud.setCombo(1);
@@ -397,10 +409,19 @@ class Game {
         this.updateCamera(1, true);
     }
 
+    logVoyage() {
+        const pct = this.state === 'victory' ? 100 : Math.floor(clamp(this.player.distance / COURSE_LENGTH, 0, 1) * 100);
+        const place = this.state === 'victory' ? 'Castelo de Morvain' : this.bossStarted ? 'Muralhas de Morvain'
+            : LANDMARKS[this.landmarkIndex - 1]?.text || 'Porto de partida';
+        const line = `${place} · ${pct}% da rota · ${this.coins} ${this.coins === 1 ? 'moeda' : 'moedas'}`;
+        for (const log of document.querySelectorAll('.voyage-log')) log.textContent = line;
+    }
+
     pause() {
         if (this.state !== 'playing') return;
         this.state = 'paused';
         this.hud.setState('paused');
+        this.logVoyage();
         this.hud.showPause();
         this.input.reset();
     }
@@ -432,6 +453,7 @@ class Game {
         this.hud.showHud(false);
         this.hud.setTouchVisible(false);
         this.registerScore();
+        this.logVoyage();
         this.hud.showGameOver([
             { label: 'Glória', value: Math.round(this.score).toLocaleString('pt-BR'), gold: true },
             { label: 'Distância', value: `${Math.round(Math.min(COURSE_LENGTH, this.player.distance))} m` },
@@ -458,6 +480,7 @@ class Game {
         this.hud.setState('victory');
         this.hud.showHud(false);
         this.registerScore();
+        this.logVoyage();
         this.hud.showVictory([
             { label: 'Glória', value: Math.round(this.score).toLocaleString('pt-BR'), gold: true },
             { label: 'Tempo', value: formatTime(this.elapsed) },
@@ -972,8 +995,7 @@ class Game {
 
         this.hud.setNav(this.player);
 
-        const furyRatio = this.player.hasFury ? this.player.furyTime / 9 : this.player.hasShield ? this.player.shieldTime / 8 : 0;
-        this.hud.setFury(furyRatio, this.player.hasFury);
+        this.hud.setPowers(this.player.furyTime / 9, this.player.shieldTime / 8);
     }
 
     updateDefeat(dt) {

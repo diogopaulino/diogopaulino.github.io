@@ -28,7 +28,7 @@ import audio from './audio.js?v=25';
 import { Fighter } from './fighter.js?v=25';
 import { resolveCombat, bodyPush, updateProjectiles, updateEffects, addDust } from './combat.js?v=25';
 import { updateCpu } from './ai.js?v=25';
-import { initRenderer, render } from './renderer.js?v=25';
+import { initRenderer, render } from './renderer.js?v=26';
 import { updateHud, announce, showCombo, showCallout, showScreen, renderRoster, fillVersus, resetCallouts } from './ui.js?v=25';
 
 let match = null;
@@ -252,7 +252,24 @@ function endRound() {
   updateHud(match);
 }
 
+function showRounds(target) {
+  const list = $(target);
+  list.replaceChildren();
+  match.rounds.forEach(({ name, duration }, index) => {
+    const row = document.createElement('li');
+    const winner = document.createElement('b');
+    winner.textContent = name;
+    row.append(`R${index + 1}`, winner, duration + ' s');
+    list.append(row);
+  });
+}
+
 function finishRound() {
+  const winner = match.roundWinner;
+  match.rounds.push({
+    name: winner ? winner.data.short : 'Empate',
+    duration: Math.ceil(99 - Math.max(0, match.timerFrames) / 60)
+  });
   if (match.roundWinner && match.roundWinner.wins >= 2) {
     finishMatch(match.roundWinner);
     return;
@@ -272,6 +289,7 @@ function finishMatch(winner) {
   const figure = $('#result-figure');
   figure.style.setProperty('--sheet', `url("${winner.data.sheet}")`);
   figure.style.setProperty('--winner', winner.data.color);
+  showRounds('#result-rounds');
   $('#results-screen').classList.toggle('is-loss', !playerWon);
   // Kid-friendly result copy: clear "you won / try again" plus one simple tip on a loss.
   $('#result-title').innerHTML = playerWon ? 'VOCÊ <em>VENCEU!</em>' : `${winner.data.short} <em>VENCEU</em>`;
@@ -345,6 +363,8 @@ function startMatch() {
     bestCombo: 0,
     recovery: 0,
     round: 1,
+    rounds: [],
+    stageEffects: $('#stage-effects').checked,
     timerFrames: 99 * 60,
     phase: 'intro',
     phaseFrame: 0,
@@ -399,6 +419,7 @@ async function beginVersus() {
   loadingMatch = true;
   refreshFightButton();
   audio.ensure();
+  syncOptions(stageOptions, 'stage', stageId);
   fillVersus(selected, selectedCpu, STAGES[stageId]);
   if (mode === 'tour') $('#vs-stage-name').textContent = `TURNÊ · ${gig + 1}/3 · ${STAGES[stageId].name}`;
   const action = $('#versus-start');
@@ -675,6 +696,8 @@ function togglePause(force) {
   paused = typeof force === 'boolean' ? force : !paused;
   const dialog = $('#pause-layer');
   if (paused) {
+    showRounds('#pause-rounds');
+    $('#venue-pause').textContent = `${match.stage.name} · ${modes[mode][0]}`;
     if (!dialog.open && !helpOpen()) dialog.showModal();
     playerInput.clear();
     cpuInput.clear();
@@ -832,7 +855,20 @@ function updateSoundButton() {
 }
 updateSoundButton();
 
+const ambient = $('#stage-effects');
+ambient.checked = readStored('rk-atmosphere', '1') !== '0';
+ambient.addEventListener('change', () => {
+  if (match) match.stageEffects = ambient.checked;
+  writeStored('rk-atmosphere', ambient.checked ? '1' : '0');
+});
+
 function syncOptions(selector, dataKey, value) {
+  if (dataKey === 'stage') {
+    const venue = STAGES[value];
+    $('#venue').textContent = venue.sub;
+    document.documentElement.style.setProperty('--venue', `url("${venue.image}")`);
+    document.documentElement.style.setProperty('--venue-light', venue.tint);
+  }
   for (const button of $$(selector)) {
     const active = button.dataset[dataKey] === value;
     button.classList.toggle('is-active', active);

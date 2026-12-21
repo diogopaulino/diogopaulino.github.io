@@ -24,6 +24,7 @@
  */
 
 import * as THREE from 'three';
+import { perch } from '../../shared/gfx/coruja.js';
 import { fbm2, smoothstep, lerp } from '../../shared/gfx/core.js';
 import {
     createCourse, createTerrain, createGrass, createForest, createWater, createPath, createFence,
@@ -125,6 +126,7 @@ export async function createWorld(stage, quality, progress = () => {}) {
     });
     ground.add(terrain.object);
     const hAt = terrain.heightAt;
+    const owl = perch(ground, 7.6, hAt(7.6, 5.1), 5.1, -.55);
     createPath({ terrain, course: road, ruts: true });
     // chão batido: soleira da cabana, poço, canteiro dos feijões, horta; calçamento da praça
     const door = local(CABIN, 0.95, 3.6);
@@ -797,6 +799,7 @@ export async function createWorld(stage, quality, progress = () => {}) {
 
     /** Atualização por quadro do cenário visível (vento, grama, LOD, partículas, atores secundários). */
     function update(dt, t, camera, player, talking) {
+        if (ground.visible) owl(dt, player);
         const w = cur;
         if (!w) return;
         if (ground.visible) {

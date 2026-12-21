@@ -15,6 +15,7 @@ export class Hud {
             hullPips: $('hullPips'),
             hullPanel: document.querySelector('.hull-panel'),
             furyFill: $('furyFill'),
+            shieldFill: $('shieldFill'),
             distance: $('distanceValue'),
             progressFill: $('progressFill'),
             progressBoat: $('progressBoat'),
@@ -120,9 +121,10 @@ export class Hud {
         }
     }
 
-    setFury(ratio, active) {
+    setPowers(ratio, shield) {
         this.el.furyFill.style.width = `${Math.max(0, Math.min(1, ratio)) * 100}%`;
-        this.el.hullPanel.dataset.fury = String(Boolean(active));
+        this.el.hullPanel.dataset.fury = String(ratio > 0);
+        this.el.shieldFill.style.width = `${Math.max(0, Math.min(1, shield)) * 100}%`;
     }
 
     setProgress(ratio, metersLeft) {

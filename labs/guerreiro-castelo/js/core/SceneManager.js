@@ -3,7 +3,7 @@
  * o jogador renasce dentro dele ("Continuar" e "Reiniciar checkpoint" passam por aqui).
  */
 import * as THREE from 'three';
-import { HomeLevel } from '../levels/HomeLevel.js?v=50';
+import { HomeLevel } from '../levels/HomeLevel.js?v=51';
 import { ShipLevel } from '../levels/ShipLevel.js?v=50';
 import { BeachLevel } from '../levels/BeachLevel.js?v=50';
 import { CastleExteriorLevel } from '../levels/CastleExteriorLevel.js?v=50';

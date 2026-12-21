@@ -298,7 +298,7 @@ function drape(a, b, th, z0, z1, lift = () => 0, segU = 18, segV = 10, th0 = -th
 }
 
 /** Arreios de vaqueiro presos ao osso do dorso; devolve { group, seat (Object3D do assento) }. */
-export function createTack(horse, { bags = true } = {}) {
+export function createTack(horse, { bags = true, saddlery = null } = {}) {
     const { info } = horse;
     const tack = new THREE.Group();
     // seção do costado ≈ elipse: semi-largura medida na malha, semi-altura = metade de dorso→barriga
@@ -337,13 +337,12 @@ export function createTack(horse, { bags = true } = {}) {
         return g;
     });
     if (bags) {
-        const bag = [];
-        for (const s of [-1, 1]) {
-            bag.push(place(new THREE.CapsuleGeometry(0.11, 0.12, 4, 10), s * (a + 0.03), y - 0.22, z - 0.52, 0, 0, s * 0.3, 0.55, 1.1, 1.25));
-            bag.push(place(new THREE.BoxGeometry(0.02, 0.16, 0.2), s * (a + 0.075), y - 0.14, z - 0.52, 0, 0, s * 0.3));
+        // Alforjes do Blender em metros, ancorados à mesma sela que acompanha o dorso.
+        if (saddlery) {
+            saddlery.position.set(0, y, z);
+            saddlery.scale.x = (a + .035) / .379;
+            tack.add(saddlery);
         }
-        bag.push(place(new THREE.BoxGeometry(0.5, 0.02, 0.2), 0, y + 0.03, z - 0.5));
-        add(merge(bag), leatherDark);
         const roll = add(place(new THREE.CylinderGeometry(0.085, 0.085, 0.6, 14), 0, y + 0.12, z - 0.44, 0, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ map: blanketTexture(), roughness: 1 }));
         roll.castShadow = true;
         add(merge([place(new THREE.TorusGeometry(0.088, 0.008, 5, 14), -0.18, y + 0.12, z - 0.44, 0, Math.PI / 2), place(new THREE.TorusGeometry(0.088, 0.008, 5, 14), 0.18, y + 0.12, z - 0.44, 0, Math.PI / 2)]), leatherDark);
@@ -552,8 +551,11 @@ function messengerMantle() {
 
 /** Cavalo do jogador com arreios e cavaleiro. API: root, update(dt, speed, steer, aim), muzzleWorld(v). */
 export async function createMount() {
-    const horse = await createHorse('bay');
-    const tack = createTack(horse);
+    const [horse, kitModel] = await Promise.all([
+        createHorse('bay'),
+        loadGLTF('assets/saddlery.glb').catch(() => null)
+    ]);
+    const tack = createTack(horse, { saddlery: kitModel?.scene });
     const rider = createHuman({ height: 1.8, build: 1.05, skin: 0xb98a66, hair: 0x2a1a10, top: 'jacket', topColor: 0x6a5842, bottom: 'pants', bottomColor: 0x34383c, shoes: 'boot', shoeColor: 0x2b1c12, hat: 'none', detail: 2 });
     const kit = dress(rider, { hatColor: 0x4a3c2c, scarfColor: 0x9a2e22, stubble: true, mustache: true });
     const mantle = messengerMantle();

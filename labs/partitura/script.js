@@ -895,10 +895,20 @@ class StaffSVGRenderer {
     const offset = n === 1 ? (startX + endX) / 2 - startX : (span - step * (n - 1)) / 2;
     pitches.forEach((pitch, idx) => {
       const isTarget = idx === highlightIndex;
+      const x = startX + offset + idx * step;
+      if (isTarget) {
+        const band = Math.min(48, (step || 64) - 4);
+        const marker = svgEl('rect', {
+          x: x - band / 2, y: 19, width: band, height: 217, rx: 8,
+          fill: this.accent, opacity: 0.105
+        }, this.svg);
+        this.svg.prepend(marker);
+        svgEl('path', { d: 'M' + x + ' 32l-5 -6h10Z', fill: this.accent }, this.svg);
+      }
       const showLabel = this.guideMode || n > 1;
-      this.drawNote(pitch, startX + offset + idx * step, {
+      this.drawNote(pitch, x, {
         id: `svg-note-${idx}`,
-        color: isTarget ? this.accent : INK,
+        color: isTarget ? this.accent : practice && idx < practice.index ? '#047857' : INK,
         className: isTarget ? 'note-glow' : '',
         label: showLabel ? this.noteLabel(pitch) : '',
         labelColor: isTarget ? this.accent : '#5b5a66'
@@ -1048,8 +1058,9 @@ function updateKeyboardZones() {
   const left = document.getElementById('zone-left');
   const right = document.getElementById('zone-right');
   if (!left || !right) return;
-  left.classList.toggle('active-zone', currentClefSetting !== 'treble');
-  right.classList.toggle('active-zone', currentClefSetting !== 'bass');
+  const clef = currentMode === 'scales' ? renderer.clef : currentClefSetting;
+  left.classList.toggle('active-zone', clef !== 'treble');
+  right.classList.toggle('active-zone', clef !== 'bass');
 }
 
 function updateNotationButtons() {
@@ -1100,6 +1111,7 @@ function pickTarget() {
 }
 
 function setTargetClefAndPitch() {
+  clearTimeout(retrySound);
   clearTimeout(nextNoteTimer);
   nextNoteTimer = null;
   answerLocked = false;
@@ -1148,11 +1160,80 @@ function eventPoint(event) {
   return { x: window.innerWidth / 2, y: window.innerHeight / 3 };
 }
 
+// Exercício sem relógio. Os pads recebem a grafia da escala. A entrada
+// cromática aceita o mesmo som em outro registro ou enarmonia (Ré♯ = Mi♭).
+let practice = null;
+let retrySound;
+function scalePad(letter) {
+  const scale = SCALES[document.getElementById('scale-select').value];
+  const expected = practice?.notes[practice.index];
+  if (expected && expected[0] === letter) return expected;
+  const pitches = scale.notes.filter(n => n[0] === letter);
+  return pitches.find(n => n.length === 2) || pitches[0] || letter + scale.notes[0].slice(-1);
+}
+
+function paintScalePads() {
+  const pads = document.querySelectorAll('.trigger-pad');
+  for (const pad of pads) {
+    const pitch = scalePad(pad.dataset.note);
+    const text = renderer.noteLabel(pitch);
+    pad.querySelector('.note-name').textContent = text;
+    pad.querySelector('.note-cifra').textContent = useLatinNotation ? pitch.slice(0, -1) : LATIN[pitch[0]];
+    pad.classList.toggle('is-target', !!practice && pitch === practice.notes[practice.index]);
+  }
+}
+
+function showPractice() {
+  const { index, notes, id } = practice;
+  const pitch = notes[index];
+  showScale(id, index);
+  scrollKeyboardTo(pitch);
+  setText('mode-instruction-text', 'Sua vez · ' + (index + 1) + ' de ' + notes.length);
+  updateFeedback('Toque <strong>' + renderer.noteLabel(pitch) + '</strong> no painel ou no teclado.');
+}
+
+function endPractice() {
+  if (!practice) return;
+  practice = null;
+  document.getElementById('btn-practice').ariaPressed = 'false';
+  setText('mode-instruction-text', MODE_COPY.scales.instr);
+  paintScalePads();
+}
+
+function practiceScale() {
+  if (practice) { stopScale(false); return; }
+  stopScale(true);
+  synth.unlock();
+  const id = document.getElementById('scale-select').value;
+  practice = { id, notes: SCALES[id].notes, index: 0, misses: 0 };
+  document.getElementById('btn-practice').ariaPressed = 'true';
+  document.getElementById('btn-stop-scale').disabled = false;
+  showPractice();
+}
+
+function checkPractice(played) {
+  const { notes, index, misses, id } = practice;
+  const pitch = notes[index];
+  if ((played.midi - parsePitch(pitch).midi) % 12 !== 0) {
+    practice.misses++;
+    renderer.animateError();
+    updateFeedback('Tente outra vez. Procure <strong>' + renderer.noteLabel(pitch) + '</strong> em destaque.', 'error');
+    return;
+  }
+  if (++practice.index < notes.length) { showPractice(); return; }
+  const count = notes.length;
+  stopScale(true);
+  showScale(id);
+  const accuracy = Math.round(100 * count / (count + misses));
+  updateFeedback('<strong>' + SCALES[id].name + ' completa!</strong> ' + count + ' notas · ' + accuracy + '% de precisão. Toque Praticar para repetir.', 'success');
+}
+
 function handleNoteInput(pitchOrLetter, event) {
   synth.unlock();
   hideAudioHintSoon();
   const fromPad = pitchOrLetter.length === 1;
-  const soundPitch = fromPad ? resolvePadPitch(pitchOrLetter) : pitchOrLetter;
+  const soundPitch = !fromPad ? pitchOrLetter : currentMode === 'scales'
+    ? scalePad(pitchOrLetter) : resolvePadPitch(pitchOrLetter);
   const played = parsePitch(soundPitch);
   if (!played) return;
 
@@ -1160,7 +1241,8 @@ function handleNoteInput(pitchOrLetter, event) {
   flashKey(soundPitch);
 
   if (currentMode === 'scales') {
-    if (!scalePlayback.playing) updateFeedback(`Você tocou <strong>${renderer.noteLabel(soundPitch)}${played.octave}</strong>.`);
+    if (practice) checkPractice(played);
+    else if (!scalePlayback.playing) updateFeedback(`Você tocou <strong>${renderer.noteLabel(soundPitch)}${played.octave}</strong>.`);
     return;
   }
 
@@ -1176,6 +1258,7 @@ function handleNoteInput(pitchOrLetter, event) {
   const correctName = nameOf(target.letter);
 
   if (isCorrect) {
+    clearTimeout(retrySound);
     answerLocked = true;
     synth.playSFX('correct');
     renderer.animateSuccess();
@@ -1202,7 +1285,8 @@ function handleNoteInput(pitchOrLetter, event) {
     const playedName = `${nameOf(played.letter)}${played.acc > 0 ? '♯' : played.acc < 0 ? '♭' : ''}`;
     if (currentMode === 'ear') {
       updateFeedback(`Não é <strong>${playedName}</strong>. Ouça de novo (<kbd>R</kbd>) e compare.`, 'error');
-      setTimeout(() => playTargetSound(0), 500);
+      clearTimeout(retrySound);
+      retrySound = setTimeout(() => playTargetSound(0), 500);
     } else if (currentMode === 'arcade') {
       updateFeedback(`Era <strong>${correctName}</strong> (${where}).`, 'error');
       renderer.animateError();
@@ -1217,6 +1301,8 @@ function handleNoteInput(pitchOrLetter, event) {
 
 // --- 8. ESCALAS (agendadas no relógio do áudio) ---------------------------
 function stopScale(silent) {
+  endPractice();
+  scalePlayback.highlight = -1;
   // O relógio de áudio agenda a escala inteira. Parar só os temporizadores
   // da interface deixa notas tocando após mudar de escala, aba ou andamento.
   const batch = scalePlayback.batch;
@@ -1232,7 +1318,10 @@ function stopScale(silent) {
   scalePlayback.playing = false;
   const stopBtn = document.getElementById('btn-stop-scale');
   if (stopBtn) stopBtn.disabled = true;
-  if (!silent) updateFeedback('Escala interrompida.');
+  if (!silent) {
+    showScale(document.getElementById('scale-select').value);
+    updateFeedback('Escala interrompida.');
+  }
 }
 
 function showScale(scaleId, highlight = -1, dir = 'asc') {
@@ -1241,6 +1330,9 @@ function showScale(scaleId, highlight = -1, dir = 'asc') {
   const notes = dir === 'asc' ? scale.notes : [...scale.notes].reverse();
   renderer.renderStaff(scale.clef, scale.keySig);
   renderer.drawNotes(notes, highlight);
+  updateKeyboardZones();
+  scalePlayback.highlight = highlight;
+  paintScalePads();
   const theory = document.getElementById('scale-theory-desc');
   if (theory) theory.innerHTML = scale.theory;
 }
@@ -1330,6 +1422,7 @@ function pauseArcade(msg) {
   arcade.paused = true;
   arcade.remaining = Math.max(0, arcade.endsAt - performance.now());
   clearInterval(arcade.timer);
+  clearTimeout(retrySound);
   clearTimeout(nextNoteTimer);
   nextNoteTimer = null;
   updateFeedback(`${msg} Toque <strong>Continuar</strong> quando quiser.`);
@@ -1359,6 +1452,7 @@ function stopArcade() {
 function finishArcade() {
   const score = arcade.score;
   stopArcade();
+  clearTimeout(retrySound);
   clearTimeout(nextNoteTimer);
   nextNoteTimer = null;
   answerLocked = true;
@@ -1437,6 +1531,7 @@ const MODE_COPY = {
 function switchMode(mode) {
   if (!MODE_COPY[mode]) return;
   stopScale(true);
+  clearTimeout(retrySound);
   clearTimeout(nextNoteTimer);
   nextNoteTimer = null;
   if (arcade.running) stopArcade();
@@ -1445,6 +1540,9 @@ function switchMode(mode) {
   renderArcadeButton();
 
   currentMode = mode;
+  updateNotationButtons();
+  document.getElementById('clef-select').disabled = mode === 'scales';
+  document.getElementById('toggle-hint-btn').disabled = mode === 'scales' || mode === 'ear';
   document.querySelectorAll('.tab-btn').forEach((t) => {
     const on = t.dataset.mode === mode;
     t.classList.toggle('active', on);
@@ -1453,6 +1551,7 @@ function switchMode(mode) {
   });
   document.getElementById('toolbar-scales')?.classList.toggle('hidden', mode !== 'scales');
   document.getElementById('toolbar-arcade')?.classList.toggle('hidden', mode !== 'arcade');
+  updateKeyboardZones();
   const replay = document.getElementById('btn-replay');
   if (replay) replay.hidden = mode !== 'ear';
   document.body.dataset.mode = mode;
@@ -1531,7 +1630,9 @@ function setupControlBars() {
   document.getElementById('toggle-notation-btn')?.addEventListener('click', () => {
     useLatinNotation = !useLatinNotation;
     updateNotationButtons();
-    if (currentMode === 'scales') showScale(document.getElementById('scale-select').value);
+    if (practice) showPractice();
+    else if (currentMode === 'scales') showScale(document.getElementById('scale-select').value,
+      scalePlayback.highlight, scalePlayback.playing ? scalePlayback.direction : 'asc');
     else if (currentMode !== 'ear' && !answerLocked) { renderer.renderStaff(questionClef); renderer.drawNotes([currentTargetPitch], 0); }
     savePrefs();
   });
@@ -1557,6 +1658,7 @@ function setupControlBars() {
   document.getElementById('scale-tempo').addEventListener('change', () => {
     if (scalePlayback.playing) playSelectedScale(scalePlayback.direction);
   });
+  document.getElementById('btn-practice').addEventListener('click', practiceScale);
   document.getElementById('btn-play-scale')?.addEventListener('click', () => playSelectedScale('asc'));
   document.getElementById('btn-play-scale-desc')?.addEventListener('click', () => playSelectedScale('desc'));
   document.getElementById('btn-stop-scale')?.addEventListener('click', () => stopScale(false));
@@ -1588,7 +1690,11 @@ function setupControlBars() {
     if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
     const t = e.target;
     if (t instanceof HTMLElement && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
-    if (e.key === 'Escape') { closeModal(); return; }
+    if (e.key === 'Escape') {
+      if (document.getElementById('modal-badges').classList.contains('hidden') && (practice || scalePlayback.playing)) stopScale(false);
+      else closeModal();
+      return;
+    }
     if (!document.getElementById('modal-badges')?.classList.contains('hidden')) return;
 
     if (/^Digit[1-7]$/.test(e.code)) {
@@ -1653,6 +1759,7 @@ function setupLifecycle() {
   let suspendTimer = 0;
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
+      clearTimeout(retrySound);
       if (arcade.running) pauseArcade('Pausado porque você saiu da aba.');
       if (scalePlayback.playing) stopScale(true);
       suspendTimer = setTimeout(() => synth.suspend(), 1200);
@@ -1689,7 +1796,9 @@ function init() {
     const before = renderer.width;
     renderer.fitWidth();
     if (renderer.width === before) return;
-    if (currentMode === 'scales') showScale(document.getElementById('scale-select').value);
+    if (practice) showPractice();
+    else if (currentMode === 'scales') showScale(document.getElementById('scale-select').value,
+      scalePlayback.highlight, scalePlayback.playing ? scalePlayback.direction : 'asc');
     else if (currentMode === 'ear') { renderer.renderStaff(questionClef); renderer.drawMystery(); }
     else if (currentMode === 'arcade' && !arcade.running) { renderer.renderStaff(questionClef); renderer.drawMystery(); }
     else { renderer.renderStaff(questionClef); renderer.drawNotes([currentTargetPitch], 0); }

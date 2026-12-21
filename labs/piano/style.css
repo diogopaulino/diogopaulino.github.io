@@ -930,3 +930,112 @@ body {
 @media (max-height: 520px) and (orientation: landscape) {
   .piano-stage:has(#played-notes:not([hidden])) #audio-status[data-state="running"] { visibility: hidden; }
 }
+
+/* Gravador integrado ao tampo. O visor permanece na mesma altura ao ligar o som. */
+.piano-stage { gap: 0; }
+.take {
+  display: grid;
+  justify-items: center;
+  padding: .85rem .85rem 0;
+  border: 1px solid #ffffff29;
+  border-bottom: 0;
+  border-radius: 18px 18px 0 0;
+  background:
+    linear-gradient(90deg,#10060675,#ffc68315 40%,#12090682),
+    repeating-linear-gradient(179deg,#ffd17805 0 1px,#18080112 2px 3px),
+    linear-gradient(#a65e39a8,#361711ad),
+    #371911 url("../shared/assets/tex/dark_wooden_planks/512/diff.webp") center / 680px 420px;
+  box-shadow: inset 0 2px 2px #ffc68459,inset 0 9px 16px #1706018f;
+}
+.take-panel {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  width: min(100%, 790px);
+  min-width: 0;
+  padding: .35rem;
+  background: linear-gradient(#4c433e,#231d1b);
+  border: 1px solid #e4b87d77;
+  border-radius: 10px;
+  box-shadow: 0 2px 0 #ca914060, 0 -2px 5px #190703;
+}
+.take-btn {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  color: #fff1d3;
+  background: linear-gradient(#5e5248,#39312b 90%,#29221d 91%);
+  box-shadow: inset 0 1px #f8e7ce47,0 2px 3px #0007;
+  border: 1px solid #1b1512;
+  border-radius: 5px;
+  font: inherit; font-size: .78rem; font-weight: 600;
+  padding: 0 14px;
+  gap: .45rem;
+  cursor: pointer;
+}
+.take-btn:disabled { color: #cfbcab; cursor: default; background: #372f29; }
+.take-btn:focus-visible { outline: 2px solid #fff0bf; }
+.take-btn:not(:disabled):hover { filter: brightness(1.18); }
+.take-btn[aria-pressed=true] { background: #261c18; box-shadow: inset 0 2px 3px #100b07; }
+.take-btn i { width: 10px; height: 10px; background: #ff746b; border-radius: 50%; box-shadow: 0 0 8px #ff56385e; }
+#take-play i { background: currentColor; clip-path: polygon(0 0,100% 50%,0 100%); border-radius: 0; }
+.take-btn[aria-pressed=true] i { border-radius: 1px; background: #ff614d; clip-path: none !important; }
+.take-roll {
+  flex: 1;
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 46px;
+  padding: 0 14px;
+  color: #f8d393;
+  border: 1px solid #756450;
+  border-radius: 4px;
+  box-shadow: inset 0 2px 5px #000a;
+  background: repeating-linear-gradient(0deg,#fdd8a006 0 1px,transparent 1px 7px),
+    repeating-linear-gradient(90deg,#fdd8a00b 0 1px,transparent 1px 20px),#171915;
+  font: 600 .78rem/1.3 ui-monospace,monospace;
+}
+.take-roll canvas { position: absolute; left: 30%; width: 51%; height: 100%; }
+#take-clock { white-space: nowrap; }
+.piano-case { border-radius: 0 0 18px 18px; border-top: none; }
+.piano-fallboard { position: relative; }
+.piano-fallboard::before,.piano-fallboard::after {
+  content: "";
+  height: 10px;
+  width: 10px;
+  position: absolute;
+  inset: 35% auto auto .3rem;
+  border-radius: 50%;
+  background: linear-gradient(35deg,transparent 42%,#251706 47% 53%,transparent 58%),
+    radial-gradient(circle at 35% 30%,#f3db96,#956235 70%,#624329);
+  box-shadow: 0 1px #f8cf8733,0 -1px #0008;
+}
+.piano-fallboard::after { left: auto; right:.3rem; transform: rotate(-66deg); }
+.key.white:not(.active) {
+  background: linear-gradient(90deg,#6a503219, transparent 15%, transparent 78%,#6a50321b),
+    linear-gradient(#c8b998,#fffef8 14%,#f9f7ee 75%,#f4eddd 95%,#dfd2bd);
+}
+.key.black:not(.active) {
+  background: linear-gradient(174deg,#0e0b0d99 0%,#48403c22 42%,#e2ebf01f 44%, transparent 48%),
+    linear-gradient(91deg,#100f11,#545252 10%,#262628 18%,#0f0e0f 85%,#3c3937 94%,#101010);
+}
+@media (max-width: 768px) {
+  .take { padding: .5rem .4rem 0; }
+  .take-panel { gap: 4px; padding: 4px; }
+  .take-btn { font-size: .72rem; padding: 0 6px; gap: 4px; }
+  #take-save span { display: none; }
+  .take-roll { padding: 0 4px; font-size: .66rem; flex-direction: column; justify-content: center; }
+  .take-roll span { position: relative; text-shadow: 0 1px 2px black; }
+  .take-roll canvas { inset: 0; width: 100%; opacity: .38; }
+  .piano { --kh: clamp(168px, 32dvh, 274px); }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .take { padding: .2rem .5rem 0; }
+  .take-panel { padding: 2px; }
+  .take-roll { height: 42px; }
+  .piano { --kh: clamp(124px, calc(100dvh - 249px), 240px); }
+  #audio-status { position: static; transform: none; }
+}

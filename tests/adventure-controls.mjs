@@ -3,6 +3,9 @@ import { findRoute } from './navigation.mjs';
 // Piloto de teste para os três jogos de capítulos. Observa destinos e colisões;
 // todas as ações do personagem entram pelo teclado ou pelos botões do jogo.
 export function adventureControls(lab, game) {
+    // O piloto usa passos fixos de 1/60 s. Evite um segundo relógio
+    // avançando o personagem entre as chamadas vindas do navegador.
+    game.stage.stop();
     let held = new Set();
     let route = [];
     let destination = '';
@@ -129,6 +132,10 @@ export function adventureControls(lab, game) {
                 tap(target.kind === 'cage' ? 'Space' : 'KeyE');
                 advance(4);
             } else walk(target);
+        }
+        if (game.state === 'victory') {
+            const tick = game._safeUpdate || game._frame || game._update;
+            game.stage.start(dt => tick.call(game, dt));
         }
         return { state: game.state, chapter: game.chapter.id, destination };
     };

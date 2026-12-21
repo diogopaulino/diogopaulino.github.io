@@ -910,6 +910,17 @@ Dica: explore ~/secrets e ~/projects`;
     encrypt: 'cipher'
   };
 
+  // Os atalhos chamam o mesmo interpretador. Listas antigas continuam
+  // válidas em outra pasta porque cada nome guarda o caminho absoluto.
+  $('.terminal-body').addEventListener('click', (event) => {
+    const action = event.target.closest('[data-cmd]');
+    if (!action) return;
+    runCommand(action.dataset.cmd);
+    if (action.hasAttribute('data-browse') && action.dataset.cmd.startsWith('cd ')) runCommand('ls');
+    if (!compact) termInput.focus({ preventScroll: true });
+    else termOutput.focus({ preventScroll: true });
+  });
+
   function cmdLs(args) {
     const flags = args.filter((a) => a.startsWith('-')).join('');
     const showHidden = flags.includes('a');
@@ -919,14 +930,21 @@ Dica: explore ~/secrets e ~/projects`;
     if (node.type !== 'dir') return print(full.split('/').pop());
     const entries = listDir(full, showHidden);
     if (!entries.length) return print(showHidden ? '(vazio)' : '(vazio — tente ls -a)');
-    print(
-      entries
-        .map((name) => {
-          const child = FS[full === '/' ? `/${name}` : `${full}/${name}`];
-          return child && child.type === 'dir' ? name + '/' : name;
-        })
-        .join('  ')
-    );
+    const row = document.createElement('div');
+    row.className = 'file-list';
+    for (const name of entries) {
+      const path = (full === '/' ? '/' : full + '/') + name;
+      const dir = FS[path]?.type === 'dir';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = dir ? '▸ ' + name + '/' : name;
+      btn.dataset.cmd = (dir ? 'cd ' : 'cat ') + '"' + path + '"';
+      if (dir) btn.dataset.browse = '';
+      row.append(btn);
+    }
+    termOutput.append(row);
+    while (termOutput.childElementCount > MAX_LINES) termOutput.firstElementChild.remove();
+    termOutput.scrollTop = termOutput.scrollHeight;
   }
 
   function cmdCd(args) {
@@ -1727,20 +1745,47 @@ Dica: explore ~/secrets e ~/projects`;
     'Welcome, guest. Type help to begin.'
   ];
 
+  // Projeção ortográfica de uma esfera de raio 140 inclinada em 22°.
+  // Só as amostras na frente da esfera (z ≥ 0) formam os traços.
+  function buildGlobe() {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    let d = '';
+    function curve(parallel, angle) {
+      let visible = false;
+      for (let i = -180; i <= 180; i += 3) {
+        const lon = (parallel ? i : angle) * Math.PI / 180;
+        const lat = (parallel ? angle : i / 2) * Math.PI / 180;
+        const x = 140 * Math.cos(lat) * Math.sin(lon);
+        const y = 140 * Math.sin(lat);
+        const z = 140 * Math.cos(lat) * Math.cos(lon);
+        const front = y * .375 + z * .927 > 0;
+        if (front) d += (visible ? 'L' : 'M') + (210 + x).toFixed(1) + ' ' + (210 - y * .927 + z * .375).toFixed(1);
+        visible = front;
+      }
+    }
+    for (let angle = -80; angle <= 80; angle += 10) curve(true, angle);
+    for (let angle = -180; angle < 180; angle += 12) curve(false, angle);
+    path.setAttribute('d', d);
+    path.setAttribute('transform', 'rotate(17 210 210)');
+    $('#globeGrid').append(path);
+  }
+
   let booted = false;
 
   function finishBoot() {
     if (booted) return;
     booted = true;
+    buildGlobe();
     bootScreen.classList.add('is-done');
     crtFrame.hidden = false;
     setTimeout(() => {
       bootScreen.hidden = true;
     }, 520);
     updatePrompt();
-    print('CyberOS v3.0 — session started', 'line-ok');
-    print('Digite help · explore ~/projects · ou abra apps no dock');
-    print('');
+    print('▮▮▮ CyberOS  v3.0', 'session-banner');
+    print('Sessão local de guest', 'line-ok');
+    print('Abra uma pasta ou digite help para ver os comandos.');
+    cmdLs([]);
 
     // Restaura as janelas da última sessão; se nada estava aberto, abre o terminal.
     const ordered = Array.from(wins.values());

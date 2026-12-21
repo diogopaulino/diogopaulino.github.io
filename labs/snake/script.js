@@ -292,7 +292,7 @@ function update() {
         head.x = (head.x + TILE_COUNT_X) % TILE_COUNT_X;
         head.y = (head.y + TILE_COUNT_Y) % TILE_COUNT_Y;
     } else if (head.x < 0 || head.x >= TILE_COUNT_X || head.y < 0 || head.y >= TILE_COUNT_Y) {
-        gameOver();
+        gameOver(false, 'Parede');
         return;
     }
 
@@ -605,6 +605,47 @@ function stepAlpha() {
     return Math.min(1, accumulator / stepInterval);
 }
 
+// Antes da primeira curva, marque as direções disponíveis. Perto da
+// borda, o par de portais indica onde a cobra sairá no modo Fácil.
+// No Normal, a faixa hachurada sinaliza a parede a três casas de distância.
+function drawGuide() {
+    const head = snake[0];
+    if (!head || !isGameRunning) return;
+    ctx.fillStyle = COLORS.snake;
+    if (awaitingFirstMove) {
+        for (const [x, y, angle] of [[7, 8, 0], [6, 7, -Math.PI / 2], [6, 9, Math.PI / 2], [3, 8, Math.PI]]) {
+            if (food && x === food.x && y === food.y) continue;
+            ctx.save();
+            ctx.translate((x + .5) * GRID_SIZE, (y + .5) * GRID_SIZE);
+            ctx.rotate(angle);
+            ctx.globalAlpha = .63;
+            for (let k = -2; k <= 2; k++) ctx.fillRect(3 - 3 * Math.abs(k), k * 3 - 1, 4, 3);
+            ctx.restore();
+        }
+        return;
+    }
+    const dir = nextDirection();
+    const horizontal = dir.dx !== 0;
+    const forward = horizontal ? dir.dx : dir.dy;
+    const pos = horizontal ? cx(head) : cy(head);
+    const extent = horizontal ? BOARD_W : BOARD_H;
+    const distance = forward > 0 ? extent - pos : pos;
+    if (distance > GRID_SIZE * 3) return;
+    ctx.save();
+    if (!horizontal) ctx.transform(0, 1, 1, 0, 0, 0);
+    ctx.translate(0, horizontal ? cy(head) : cx(head));
+    ctx.globalAlpha = .78;
+    if (MODES[mode].wrap) {
+        for (const edge of [0, extent - 5]) {
+            ctx.fillRect(edge, -13, 5, 6);
+            ctx.fillRect(edge, 7, 5, 6);
+        }
+    } else {
+        for (let i = -3; i <= 3; i++) ctx.fillRect(forward > 0 ? extent - 5 : 0, i * 8 - 2, 5, 5);
+    }
+    ctx.restore();
+}
+
 function draw() {
     ctx.fillStyle = COLORS.bg;
     ctx.fillRect(0, 0, BOARD_W, BOARD_H);
@@ -616,6 +657,7 @@ function draw() {
     ctx.stroke(gridPath);
     ctx.globalAlpha = 1;
 
+    drawGuide();
     if (food) drawFood();
     drawSnake(stepAlpha());
 
@@ -644,7 +686,7 @@ function resizeCanvas() {
     draw();
 }
 
-function gameOver(won = false) {
+function gameOver(won = false, cause = 'Cauda') {
     isGameRunning = false;
     isPaused = false;
     deathFlash = won ? 0 : 1;
@@ -665,12 +707,13 @@ function gameOver(won = false) {
         if (finalNote) finalNote.textContent = '★ NOVO RECORDE! ★';
         announce(`${result}. Novo recorde: ${score} pontos.`);
     } else {
-        if (finalNote) finalNote.textContent = `Recorde: ${highScore}`;
+        if (finalNote) finalNote.textContent = won ? 'Todas as casas!' : `${cause} · ${snake.length} segmentos`;
         announce(`${result}. ${score} pontos.`);
     }
 
     updateHud();
     gameOverScreen.classList.remove('hidden');
+    gameOverScreen.querySelector('[data-action="start"]').focus({ preventScroll: true });
     powerLed.classList.remove('on');
     draw();
 }
@@ -723,6 +766,10 @@ function queueDirection(nextDx, nextDy) {
 // Input Handling
 function handleInput(key) {
     if (!isGameRunning) {
+        if (!startScreen.classList.contains('hidden') && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+            setMode(key === 'ArrowLeft' ? 'easy' : 'normal');
+            sfxTurn();
+        }
         if (key === 'Enter' || key === 'Start' || key === 'Space') {
             initGame();
         }
@@ -891,6 +938,15 @@ document.querySelectorAll('[data-mode]').forEach((btn) => {
 });
 
 function showMenu() {
+    stopLoop();
+    isGameRunning = isPaused = awaitingFirstMove = false;
+    if (score > highScore) saveHighScore(highScore = score);
+    snake.length = 0;
+    food = null;
+    deathFlash = score = 0;
+    stepInterval = BASE_SPEED;
+    updateHud();
+    draw();
     gameOverScreen.classList.add('hidden');
     pauseScreen.classList.add('hidden');
     startScreen.classList.remove('hidden');

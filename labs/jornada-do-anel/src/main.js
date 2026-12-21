@@ -30,6 +30,7 @@
  */
 
 import * as THREE from 'three';
+import { chapterNotes, readPage } from '../../shared/storybook.js';
 import { createStage, PRESETS } from '../../shared/gfx/stage.js';
 import { pickTier } from '../../shared/gfx/core.js';
 import { preload } from '../../shared/gfx/assets.js';
@@ -42,7 +43,7 @@ import { GameAudio } from './audio.js?v=32';
 import { Hud, statsBlock } from './hud.js?v=33';
 import { Player } from './player.js?v=32';
 import { nearestInteractable } from './actors.js?v=32';
-import { buildChapter } from './chapters.js?v=32';
+import { buildChapter } from './chapters.js?v=33';
 import { Guide } from '../../shared/gfx/guide.js?v=1';
 
 Object.assign(PRESETS, ATMOSPHERES);
@@ -222,6 +223,10 @@ class Game {
         });
         // tocar em qualquer lugar do diálogo também avança (criança não acha o botão)
         this.hud.el.dialogue.addEventListener('click', () => this._advanceDialogue());
+        document.getElementById('dialogueBack').addEventListener('click', (event) => {
+            event.stopPropagation();
+            if (this.dialogue?.page > 0) readPage(this.hud, this.dialogue, this.dialogue.page - 1);
+        });
         // o aviso "E …" é um botão: tocar nele interage
         this.hud.el.prompt.addEventListener('click', () => {
             if (this.state === 'playing') this.input.interactPressed = true;
@@ -390,6 +395,7 @@ class Game {
         const ch = CHAPTERS[index];
         this.chapterIndex = index;
         this.chapter = ch;
+        this.seekPage = false;
         const stage = this.stage;
 
         if (this.world) {
@@ -503,7 +509,13 @@ class Game {
 
     /** Botão "Pular": encerra a abertura do capítulo. */
     _skip() {
-        if (this.state === 'intro') this.introT = 99;
+        if (this.state === 'intro') {
+            // Ao pular a câmera, encerre também a cortina. Com poucos
+            // quadros por segundo ela ainda cobria os primeiros comandos.
+            this.fade = 0;
+            this.fadeEl.style.opacity = '0';
+            this.introT = 99;
+        }
     }
 
     /** Fade para preto → carrega → abertura do capítulo. Falha ao montar → volta ao mapa. */
@@ -566,6 +578,20 @@ class Game {
         this.state = 'pause';
         this.hud.setState('pause');
         this.hud.showPause(true);
+        const p = this.player;
+        const goal = this.world.interactables.find(i => i.id === this.world.goal && !i.done);
+        const bearing = goal ? ' · ' + this.chapter.goalName + ' a ' + Math.round(Math.hypot(goal.x - p.x, goal.z - p.z)) + ' m' : '';
+        const page = this.world.page;
+        chapterNotes(this.chapter, (p.hasRing ? 'Anel em mãos' : 'Sem o Anel') + bearing,
+            this.chapter.hint, page && !page.done ? {
+                active: this.seekPage,
+                label: 'Localizar página da crônica',
+                toggle: () => {
+                    this.seekPage = !this.seekPage;
+                    this.bestGoalD = Infinity;
+                    this.resume();
+                }
+            } : null);
         this.input.release();
         this.input.exitLock();
         // o teclado segue ligado para P/Esc tirarem da pausa (o mundo não anda em 'pause')
@@ -741,8 +767,11 @@ class Game {
         this.guideAcc = 0;
         const world = this.world;
         const goal = world.goalItem || (world.goalItem = world.interactables.find((i) => i.id === world.goal));
-        const target = goal && !goal.done ? goal : null;
-        this.guide.update(this.camera, this.player.x, this.player.z, target ? { x: target.x, z: target.z, name: this.chapter.goalName, near: target.r + 0.4 } : null);
+        const page = this.seekPage && world.page && !world.page.done;
+        const target = page ? world.page : goal && !goal.done ? goal : null;
+        this.guide.update(this.camera, this.player.x, this.player.z, target ? {
+            x: target.x, z: target.z, name: page ? 'Crônica' : this.chapter.goalName, near: target.r + 0.4
+        } : null);
         if (!target) return;
         const d = Math.hypot(target.x - this.player.x, target.z - this.player.z);
         if (this.bestGoalD === undefined || d < this.bestGoalD - 3) {
@@ -863,6 +892,8 @@ class Game {
             near.done = true;
             near.mesh.visible = false;
             this.pages += 1;
+            this.seekPage = false;
+            this.bestGoalD = Infinity;
             this.score += 80;
             this.audio.pickup();
             this.hud.setPages(this.pages, CHAPTERS.length);
@@ -906,14 +937,13 @@ class Game {
         this.hud.setPrompt('');
         this.input.exitLock();
         this.input.enabled = true;
-        this.hud.showDialogue(speaker, lines[0]);
-        this.dialogue.lines.shift();
+        readPage(this.hud, this.dialogue, 0);
     }
 
     _advanceDialogue() {
         if (!this.dialogue) return;
-        if (this.dialogue.lines.length) {
-            this.hud.showDialogue(this.dialogue.speaker, this.dialogue.lines.shift());
+        if (this.dialogue.page + 1 < this.dialogue.lines.length) {
+            readPage(this.hud, this.dialogue, this.dialogue.page + 1);
             this.audio.chime();
             return;
         }

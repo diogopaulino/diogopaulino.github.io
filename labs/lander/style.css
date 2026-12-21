@@ -18,131 +18,82 @@ body {
     min-width: 0;
 }
 
-/* Windows 3.1 Window Style */
-.win31-window {
-    background-color: #c0c0c0;
-    /* Classic Win Gray */
-    border: 2px solid;
-    border-color: #dfdfdf #404040 #404040 #dfdfdf;
-    /* Bevel */
-    /* Cabe inteira na tela: a largura também respeita a altura disponível
-       (canvas 4:3 + cabeçalho do site + barras da janela). */
-    width: min(820px, 100%, calc((100dvh - 230px) * 4 / 3));
+.flight-console {
+    width: min(900px, 100%, calc((100dvh - 232px) * 4 / 3));
     max-width: 100%;
     min-width: 0;
-    box-shadow: 10px 10px 0 rgba(0, 0, 0, 0.5);
-    font-family: Arial, sans-serif;
     margin: 0 auto;
-    /* Center it */
-}
-
-.title-bar {
-    background-color: #000080;
-    /* Win Blue */
-    color: white;
-    padding: 2px 4px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-weight: bold;
-    letter-spacing: 1px;
+    overflow: hidden;
+    border: 1px solid #85b6c554;
+    border-radius: 16px;
+    background: #0b1c2a;
+    box-shadow: inset 0 1px #c5f4ff33, 0 28px 56px #0009;
 }
 
 .title-text {
-    margin-left: 4px;
+    color: #9ee4ec;
+    font: 700 13px monospace;
+    letter-spacing: .11em;
 }
 
-.window-controls {
+.menu-bar, .flight-strip {
+    padding: 0 16px;
     display: flex;
-    gap: 2px;
-}
-
-.win-btn {
-    background-color: #c0c0c0;
-    border: 1px solid;
-    border-color: #fff #808080 #808080 #fff;
-    width: 20px;
-    height: 18px;
-    font-size: 10px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    color: black;
-}
-
-.menu-bar {
-    background-color: white;
-    padding: 2px 8px;
-    border-bottom: 1px solid #808080;
-    font-size: 14px;
-    display: flex;
-    align-items: center;
     justify-content: space-between;
+    align-items: center;
+    background: linear-gradient(105deg,#213645,#112637);
 }
 
-.menu-items {
-    display: flex;
-    gap: 6px;
-}
-
-.menu-item:disabled {
-    color: #808080;
-    cursor: default;
-}
-
-.menu-item:disabled:hover {
-    background: transparent;
-    color: #808080;
-}
-
+.menu-items { display: flex; gap: 8px; }
 .menu-item {
-    appearance: none;
+    color: #e0f8ff;
+    border: none;
     background: transparent;
-    border: 0;
-    color: #000;
-    font: inherit;
-    padding: 1px 4px;
+    min-height: 44px;
+    padding: 0 6px;
+    font: 600 13px system-ui;
     cursor: pointer;
-    /* A barra de menu imita o Windows 95, então o item continua raso; o alvo
-       tocável cresce por pseudo-elemento sem engordar a barra. O z-index é o
-       que faz esse alvo valer: sem ele o conteúdo que vem depois no DOM ficava
-       por cima da parte que transborda da barra e comia 10px do toque. */
-    position: relative;
-    z-index: 3;
 }
+.menu-item:disabled { opacity: .55; cursor: auto; }
+.menu-item:enabled:is(:hover, :focus-visible) { color: #ffbf83; }
+.menu-help { font: 11px monospace; color: #b6d2de; }
 
-.menu-item::after {
-    content: "";
+.flight-strip {
+    height: 36px;
+    font: 600 11px monospace;
+    line-height: 1;
+    text-transform: uppercase;
+    color: #b7dfe6;
+}
+.attitude {
     position: absolute;
-    inset: 50% auto auto 50%;
-    width: 100%;
-    height: var(--touch-target);
-    transform: translate(-50%, -50%);
+    left: 50%;
+    transform: translateX(-50%);
+    width: 62px;
+    height: 20px;
+    overflow: hidden;
+    background: linear-gradient(#5c8791, #5c8791) center / 100% 1px no-repeat;
 }
-
-.menu-item:hover,
-.menu-item:focus-visible {
-    background-color: #000080;
-    color: white;
-    outline: none;
+.attitude i {
+    display: block;
+    height: 2px;
+    margin: 9px 10px;
+    background: #ffb36e;
 }
-
-.menu-help {
-    color: #555;
-    font-family: 'Courier New', monospace;
-    font-size: 11px;
+.attitude i::before {
+    content: "";
+    display: block;
+    margin: auto;
+    width: 2px;
+    height: 7px;
+    background: inherit;
+    transform: translateY(-6px);
 }
 
 .game-viewport {
     position: relative;
     background-color: black;
-    border: 1px solid #808080;
-    /* Inset look */
-    border-top-color: #404040;
-    border-left-color: #404040;
-    border-bottom-color: #fff;
-    border-right-color: #fff;
+    border-block: 1px solid #547f8e55;
     /* Height is controlled by canvas now aspect ratio, let it flow */
     aspect-ratio: 4/3;
     overflow: hidden;
@@ -261,7 +212,7 @@ canvas {
         padding-bottom: max(14px, env(safe-area-inset-bottom, 0px));
     }
 
-    .win31-window {
+    .flight-console {
         grid-area: win;
     }
 
@@ -289,7 +240,7 @@ canvas {
         padding: 4px max(8px, env(safe-area-inset-right, 0px)) 4px max(8px, env(safe-area-inset-left, 0px));
     }
 
-    .win31-window {
+    .flight-console {
         width: min(100%, calc((100dvh - 120px) * 4 / 3));
         box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.5);
     }
@@ -531,7 +482,7 @@ canvas {
         padding: 0;
     }
 
-    .win31-window {
+    .flight-console {
         width: 100%;
         max-width: 100%;
     }
@@ -597,7 +548,7 @@ canvas {
         padding: 0;
     }
 
-    .win31-window {
+    .flight-console {
         width: 100%;
     }
 
@@ -664,7 +615,7 @@ canvas {
 }
 /* --- lab-responsive-pass --- */
 @media (max-width: 600px) {
-    .win31-window { width: 100%; max-width: 100%; }
+    .flight-console { width: 100%; max-width: 100%; }
     .hud-stats { min-width: 0; max-width: 48%; font-size: 12px; }
     .onscreen-controls {
         bottom: max(8px, env(safe-area-inset-bottom, 0px));
@@ -818,7 +769,7 @@ canvas {
 /* Paisagem curta com toque: a janela é limitada pela altura (as regras de
    `max-width` acima forçavam 100% e o chão saía da tela). */
 @media (max-height: 520px) and (orientation: landscape) {
-    .game-area .win31-window {
+    .game-area .flight-console {
         width: min(100%, calc((100dvh - 122px) * 4 / 3));
     }
 
@@ -982,12 +933,88 @@ canvas {
     }
 }
 
-body {
-    background: radial-gradient(ellipse at 35% 18%, #ffffff26, transparent 75%),
-        linear-gradient(135deg, #c4e1df, #98c9cc);
+body, [data-theme="dark"] body { background: #071526 url(assets/navigation.svg) center / cover fixed; }
+[data-theme="dark"] body { background-image: linear-gradient(#03071666, #03071666), url(assets/navigation.svg); }
+body header .app-logo, body footer a { color: #e2f6ff; }
+.game-area { padding-block: 8px; }
+.game-viewport { container-type: inline-size; }
+.hud-stats {
+    padding: 7px 11px;
+    background: #071423b8;
+    border-right: 2px solid #7bd5da;
+    border-radius: 7px 0 0 7px;
 }
-[data-theme="dark"] body { background: linear-gradient(138deg, #125356, #06262c); }
-.win31-window {
-    box-shadow: 2px 3px #20283075, 0 14px 36px -8px #08262c66;
+.stat-row .label { color: #9fc2d0; }
+.flight-status { color: #8cdfe6; border-color: #668f9e; }
+.center-msg {
+    box-sizing: border-box;
+    background: linear-gradient(115deg, #0a192bf2, #0d1b2cf2);
+    border: 1px solid #afdbed4a;
+    border-radius: 14px;
+    max-height: 96%;
+    overflow: auto;
+    padding: 18px 24px;
+    text-shadow: none;
+    box-shadow: 0 15px 48px #02061799;
 }
-.title-bar { background: linear-gradient(95deg, #000080 5%, #147cba); }
+.center-msg strong {
+    font-family: system-ui;
+    font-weight: 850;
+    font-size: clamp(18px, 4.1cqw, 36px);
+    letter-spacing: .015em;
+}
+.center-msg strong b, .center-msg .lead b, .center-msg .best { color: #ffc178; }
+.center-msg .best:empty { display: none; }
+.mode-btn {
+    flex: 1;
+    background: #04101c;
+    border: 1px solid #48606f;
+    border-radius: 7px;
+    color: #dceef5;
+}
+.mode-btn em { color: #a8bac9; }
+.mode-btn[aria-pressed=true] { background: #12394b; border-color: #79e1da; color: #a3f4e4; }
+.mode-btn[aria-pressed=true] em { color: #bce5df; }
+.start-button {
+    animation: none;
+    background: #ffbd6f;
+    color: #151a27;
+    border: none;
+    border-radius: 7px;
+    width: 100%;
+}
+.start-button:hover { background: #ffdaae; }
+.control-btn {
+    background: linear-gradient(#203951,#152a40);
+    border: 1px solid #7aa4bf70;
+    color: #d1f6ff;
+    box-shadow: inset 0 2px #76c2f333, 0 3px #07101f;
+    border-radius: 12px;
+}
+.control-thrust { background: #ffb669; color: #151b22; }
+.control-btn:is(.active, :active) { color: #112632; background: #b4f4fb; border: 1px solid #a5ffec; }
+@container (max-width: 575px) {
+    .center-msg { width: min(96%, 390px); padding: 8px 12px; }
+    .center-msg strong { margin-bottom: 3px; }
+    .center-msg .best:empty { display: none; }
+    .center-msg small { line-height: 1.1; }
+    .center-msg .tip { display: none; }
+}
+@media (max-height: 520px) and (orientation: landscape), (max-width: 600px) {
+    .game-area { padding-block: 0; }
+    .hud-stats { padding: 3px 6px; }
+    .flight-strip { font-size: 10px; height: 27px; }
+    .attitude { width: 42px; }
+    .menu-help { display: none; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+    .game-area .flight-console { width: min(100%, calc((100dvh - 142px) * 4 / 3)); }
+    .menu-bar { padding-inline: 8px; }
+    .flight-strip { padding: 0 9px; }
+}
+.control-btn svg { fill: currentColor; }
+.center-msg[data-tone=success] { color: #89f4cd; }
+.center-msg[data-tone=danger] { color: #ff9a87; }
+#missionResult strong { display: block; }
+.game-viewport:not([data-state=playing]) .hud-stats,
+.game-viewport:has(#pauseMsg:not(.hidden)) .hud-stats { visibility: hidden; }

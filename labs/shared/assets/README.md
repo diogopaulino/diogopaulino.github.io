@@ -45,3 +45,14 @@ O [Lunar Lander](../../lander/assets/earth.webp) usa uma cópia reduzida do Blue
 - [Kasato Maru no cais, acervo reproduzido pelo Novo Milênio](https://www.novomilenio.inf.br/santos/fotos088.htm). A foto da popa orientou a inscrição sobre o casco e a disposição das espias. A tipografia e as voltas de cabo são interpretações procedurais.
 
 As fotos serviram apenas de referência. Não estão no repositório nem são carregadas pelos labs.
+
+## Demais planetas de Orbis e Gravity
+
+[Solar System Scope](https://www.solarsystemscope.com/textures/) disponibiliza mapas baseados em dados e imagens da NASA sob licença [Creative Commons Atribuição 4.0 Internacional](https://creativecommons.org/licenses/by/4.0/). Estes mapas são representações ajustadas pelo autor. As cores, a cobertura de nuvens e a iluminação da simulação variam com os controles.
+
+Converti os JPEG de 2K para WebP em [planets](planets). Mantive 2048 × 1024 em [Mercúrio](https://www.solarsystemscope.com/textures/download/2k_mercury.jpg), [Vênus](https://www.solarsystemscope.com/textures/download/2k_venus_surface.jpg), [Marte](https://www.solarsystemscope.com/textures/download/2k_mars.jpg) e [Júpiter](https://www.solarsystemscope.com/textures/download/2k_jupiter.jpg). Reduzi [Saturno](https://www.solarsystemscope.com/textures/download/2k_saturn.jpg), [Urano](https://www.solarsystemscope.com/textures/download/2k_uranus.jpg) e [Netuno](https://www.solarsystemscope.com/textures/download/2k_neptune.jpg) para 1024 × 512. Cada mapa é solicitado no primeiro foco naquele planeta.
+
+## Arte e versões leves
+
+- A [documentação de modelagem](../../../tests/blender/README.md) reúne os arquivos do Blender para a coruja e os adereços, além das instruções de regeneração. Os GLTF leves em `models` usam os materiais e os mapas dos respectivos modelos originais.
+- O Grão usa [uma imagem de espresso](../../grao/espresso.webp) e o Pomodoro usa [um vale ao amanhecer](../../pomodoro/vale.webp). As duas imagens foram geradas com IA para essas interfaces e convertidas para WebP.

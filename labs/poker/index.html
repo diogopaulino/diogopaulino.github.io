@@ -35,7 +35,7 @@
   <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
   <link rel="stylesheet" href="/assets/css/tokens.css">
   <link rel="stylesheet" href="/labs/shared.css?v=18">
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=7">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -224,7 +224,7 @@
           </div>
           <input id="betSlider" type="range" min="10" max="1000" value="40" aria-label="Tamanho da aposta">
           <div class="size-row" role="group" aria-label="Atalhos de tamanho">
-            <button type="button" class="size-chip" data-frac="0.33">⅓ pote</button>
+            <button type="button" class="size-chip" data-frac="0.3333333333333333">⅓ pote</button>
             <button type="button" class="size-chip" data-frac="0.5">½ pote</button>
             <button type="button" class="size-chip" data-frac="0.75">¾ pote</button>
             <button type="button" class="size-chip" data-frac="1">Pote</button>
@@ -243,6 +243,7 @@
     <dialog id="intro" class="overlay" aria-labelledby="introTitle">
       <div class="overlay-card">
         <div class="intro-fan" aria-hidden="true">
+          <img src="chips.webp" alt="" width="400" height="260">
           <span class="fan-card fan-card--a"></span>
           <span class="fan-card fan-card--b">A<br>♠</span>
           <span class="fan-card fan-card--c">A<br>♥</span>
@@ -314,7 +315,7 @@
   </footer>
 
   <script src="/labs/shared.js?v=17" defer></script>
-  <script type="module" src="src/main.js?v=5"></script>
+  <script type="module" src="src/main.js?v=6"></script>
 </body>
 
 </html>

@@ -39,7 +39,7 @@
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=18">
-    <link rel="stylesheet" href="style.css?v=6">
+    <link rel="stylesheet" href="style.css?v=7">
 
     <script type="importmap">
     {
@@ -135,14 +135,15 @@
                 </div>
             </div>
 
-            <div id="guide" class="guide" hidden>
+            <button type="button" id="guide" class="guide" aria-haspopup="dialog" title="Escolher destino no roteiro" hidden>
                 <i data-guide-arrow aria-hidden="true"></i>
                 <span>
                     <small class="guide-eyebrow">Próximo ponto · <b id="tourCount">0/8</b></small>
                     <b data-guide-name></b>
                     <small data-guide-dist class="mono">0 m</small>
                 </span>
-            </div>
+                <span class="guide-link" aria-hidden="true">›</span>
+            </button>
             <p id="toast" class="toast" role="status" aria-live="polite" hidden></p>
 
             <div id="introBanner" class="intro-banner" hidden>
@@ -260,11 +261,21 @@
                 <h2 id="routeTitle">Roteiro <small id="menuTourCount">0/8</small></h2>
                 <button type="button" class="icon-button" aria-label="Fechar roteiro" data-close>×</button>
             </div>
+            <canvas id="coastChart" width="1600" height="480" role="img"
+                aria-label="Carta da Baía de Santos. Os números correspondem aos oito pontos na lista abaixo."></canvas>
+            <div class="chart-key">
+                <span>Você</span><span>Por descobrir</span><span>Visitado</span>
+            </div>
+            <div class="travel-mode" role="group" aria-label="Como chegar">
+                <button type="button" data-travel="direct" aria-pressed="true">Ir direto</button>
+                <button type="button" data-travel="guided" aria-pressed="false">Seguir a seta</button>
+            </div>
+            <p class="section-note" id="routeHelp" role="status">Escolha um ponto para começar o passeio lá.</p>
+            <div id="landmarkList" class="hotspot-list"></div>
             <button id="raceButton" class="hotspot-btn" type="button">
                 <strong>Pedal dos canais <b id="raceBest"></b></strong>
                 <span>Do Canal 1 ao 6 de bike. Passe pelos cinco arcos na ciclovia. Cada erro soma 3 s.</span>
             </button>
-            <div id="landmarkList" class="hotspot-list"></div>
             <p class="section-note">A distância ao longo da orla foi reduzida a um décimo para facilitar o passeio.</p>
         </dialog>
 
@@ -320,6 +331,7 @@
                         <span>Continuar</span><i aria-hidden="true">→</i>
                     </button>
                     <button id="raceRetry" class="ghost-button" type="button">Pedal dos canais</button>
+                    <button id="pauseRoutes" class="ghost-button" type="button" aria-haspopup="dialog">Escolher destino</button>
                     <button id="respawnButton" class="ghost-button" type="button">Voltar ao Gonzaga</button>
                     <button id="resetTourButton" class="ghost-button" type="button">Recomeçar roteiro</button>
                     <button id="pauseMenuButton" class="ghost-button" type="button">Menu</button>
@@ -344,7 +356,7 @@
     </main>
 
     <script src="/labs/shared.js?v=17" defer></script>
-    <script type="module" src="src/main.js?v=6"></script>
+    <script type="module" src="src/main.js?v=7"></script>
 </body>
 
 </html>

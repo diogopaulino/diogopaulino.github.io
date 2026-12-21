@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 112" width="960" height="224">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#251b2e"/><stop offset=".62" stop-color="#985458"/><stop offset="1" stop-color="#ffa664"/>
+    </linearGradient>
+    <linearGradient id="ridge" x2=".2" y2="1">
+      <stop stop-color="#834150"/><stop offset="1" stop-color="#301d39"/>
+    </linearGradient>
+    <radialGradient id="light">
+      <stop stop-color="#fffdd9"/><stop offset=".15" stop-color="#ffdd84" stop-opacity=".8"/><stop offset="1" stop-color="#ffd591" stop-opacity="0"/>
+    </radialGradient>
+    <path id="glint" d="M0-5 1-1 5 0 1 1 0 5-1 1-5 0-1-1Z" fill="#fff8bf"/>
+    <path id="pine" d="M0-37 5-24 3-25 8-15 5-16 11-5 2-7 2 0H-2V-7L-10-4-5-15-8-14-3-25-6-23Z"/>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h480v112H0z"/>
+  <g fill="#180f21">
+
+    <circle fill="url(#light)" cx="284" cy="67" r="134"/>
+    <circle fill="#ffe4b4" cx="284" cy="67" r="42"/>
+    <path fill="#3c2336" d="M0 0h480v19l-67-8-87 10 35-11-80-2-83 18 21-10-97 24 15-9-82 4-55 15z"/>
+    <path fill="#fff1c1" d="m252 14-25 22 8-2-17 21 10-16-9 4z"/>
+    <path fill="url(#ridge)" d="M0 58 43 43 107 68 142 60 196 77 357 77 435 37 480 35V112H0Z"/>
+    <path fill="#6d3344" d="M0 80h480v32H0Z"/>
+    <path fill="#ffb36d" d="m189 82 132-1-25 4-46 1 30 2 29-1 8 2-45 3 35 3-49 3 25 4-63-4 22-5-45-1 65-3-43-2z"/>
+    <path d="m23 94 54-30 52-3 49 24 21 10-94-5zm44-22V45h-4l12-20 12 20h-5v9h8V36h-4l14-25 12 24h-5v16h12V32h4v4h5v-4h5v38z"/>
+    <path fill="#f3a067" d="M98 38h3v8h-3zm-25 9h3v6h-3zm51-4h3v6h-3zm-20 17h4v7h-4z"/>
+    <path d="M215 68q58 17 113-3l-20 18-78 1zm50 7V19h2v56zm33-2V30h2v43zm-58 0V37h2v36z"/>
+    <path fill="#3d1c2a" d="M263 26q-15 19-17 39l17-4zm6 1 24 34-24-1zm33 9 16 24-16 4zm-65 8-13 20 14-2z"/>
+    <path fill="#d43232" d="M266 19q-14 1-23-3 14 15 23 9zm33 12-15-4 15 8z"/>
+    <path d="M0 79q34-7 48 10 72-9 108 14 19-16 51-8l33 12q37-17 81-12-7-7-18-6 56-10 65 6 36-40 112-37v54H0Z"/>
+    <path fill="none" stroke="#ffcb89" d="M76 96q31-6 70 10m197-4q41-17 64-21m-214-2 29 4"/>
+  </g>
+</svg>

@@ -1,3 +1,4 @@
+import { fixedBatches } from './runner-controls.mjs';
 import { findRoute } from './navigation.mjs';
 
 // Dirige pelos dois ramais e pela volta principal. Para ao avistar uma espécie
@@ -27,7 +28,7 @@ export function islandControls(game) {
         for (const code of keys) if (!held.includes(code)) window.dispatchEvent(new KeyboardEvent('keydown', { code }));
         held = keys;
     }
-    return () => {
+    return fixedBatches(game, 'play', (dt, t) => game._frame(dt, t), () => {
         for (let step = 0; step < 180 && game.state === 'play'; step++) {
             const j = game.jeep;
             const [x, z] = stops[index];
@@ -78,5 +79,5 @@ export function islandControls(game) {
         }
         if (game.state !== 'play') input([]);
         return { state: game.state, seen: [...game.logged], stop: index, x: game.jeep.x, z: game.jeep.z };
-    };
+    });
 }

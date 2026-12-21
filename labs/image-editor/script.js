@@ -400,6 +400,73 @@ function isHeavy(o = state) {
     return o.sharpen > 0 || !!(def && def.pixel);
 }
 
+// A leitura de pixels ocorre numa cópia de no máximo 192 × 192.
+// Não force sincronização da imagem toda enquanto um controle é arrastado.
+const sample = document.createElement('canvas');
+const readback = sample.getContext('2d', { willReadFrequently: true });
+const histogram = $('#histogram').getContext('2d');
+const bins = Array.from({ length: 4 }, () => new Float32Array(256));
+let tonalWeight = 0;
+
+function measureTones() {
+    const scale = Math.min(1, 192 / Math.max(canvas.width, canvas.height));
+    sample.width = Math.max(1, Math.round(canvas.width * scale));
+    sample.height = Math.max(1, Math.round(canvas.height * scale));
+    readback.drawImage(canvas, 0, 0, sample.width, sample.height);
+    const pixels = readback.getImageData(0, 0, sample.width, sample.height).data;
+    for (const bin of bins) bin.fill(0);
+    let sum = 0;
+    tonalWeight = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+        // A transparência não deve tornar o histograma artificialmente escuro.
+        const weight = pixels[i + 3] / 255;
+        const tone = Math.round(.2126 * pixels[i] + .7152 * pixels[i + 1] + .0722 * pixels[i + 2]);
+        for (let c = 0; c < 3; c++) bins[c][pixels[i + c]] += weight;
+        bins[3][tone] += weight;
+        sum += tone * weight;
+        tonalWeight += weight;
+    }
+    const { width, height } = histogram.canvas;
+    histogram.clearRect(0, 0, width, height);
+    histogram.globalCompositeOperation = 'lighter';
+    const max = Math.log1p(Math.max(1, ...bins[0], ...bins[1], ...bins[2]));
+    for (const [channel, color] of ['#fa5140aa', '#32db79aa', '#3a82faaa'].entries()) {
+        histogram.fillStyle = color;
+        histogram.beginPath();
+        histogram.moveTo(0, height);
+        for (let x = 0; x < 256; x++) {
+            histogram.lineTo(x * 2, height - Math.log1p(bins[channel][x]) / max * (height - 4));
+        }
+        histogram.lineTo(width, height);
+        histogram.fill();
+    }
+    $('#balance').disabled = !tonalWeight;
+    $('#tone-mean').textContent = tonalWeight ? 'Média ' + Math.round(sum / tonalWeight) : 'Transparente';
+}
+
+function percentile(fraction) {
+    let target = fraction * tonalWeight;
+    for (let t = 0; t < 255; t++) if ((target -= bins[3][t]) <= 0) return t;
+    return 255;
+}
+
+$('#balance').addEventListener('click', () => {
+    if (!originalImage || isComparing || cropMode) return;
+    render();
+    if (!tonalWeight) return;
+    const low = percentile(.02), high = percentile(.98);
+    const middle = percentile(.5);
+    // Ajuste conservador. Evite estourar a cauda clara ou ampliar
+    // excessivamente o contraste de uma foto já equilibrada.
+    const gain = Math.min(1.32, 249 / Math.max(1, high), 124 / Math.max(1, middle));
+    state.exposure = Math.round(Math.max(-100, Math.min(100,
+        state.exposure + 100 * Math.log2(Math.max(.8, gain)))));
+    state.contrast = Math.round(Math.min(100, state.contrast + Math.max(0, Math.min(24, (207 - (high - low)) / 3))));
+    commit();
+    syncControls();
+    scheduleRender();
+});
+
 function render() {
     if (!originalImage) return;
     try {
@@ -419,6 +486,7 @@ function render() {
             composeFrame(ctx, canvas, originalImage, base);
         }
         layout();
+        if (!interactive && !cropMode && !isComparing) measureTones();
     } catch (err) {
         console.warn('Falha ao renderizar:', err);
     }

@@ -850,3 +850,31 @@ dialog h2 { margin-bottom: 16px; font: italic 900 clamp(28px, 5vw, 46px)/1 var(-
   *, *::before, *::after { transition: none !important; }
   .announce.show, .combo.show, .callout.show { animation-timing-function: steps(1, jump-start); }
 }
+
+/* Cartaz, iluminação da arena e bilhete dos rounds */
+.ticket-line {
+  display:flex; align-items:center; justify-content:center; gap:.6rem; color:#ffe0a1;
+  text-transform:uppercase; letter-spacing:.12em; font:700 clamp(.58rem,1vw,.83rem)/1.3 monospace;
+  text-shadow:0 1px 4px #000;
+}
+.ticket-line i { width:2.5em; height:1em; background:repeating-linear-gradient(90deg,currentColor 0 2px,transparent 2px 4px,currentColor 4px 5px,transparent 5px 7px); }
+#venue, #venue-pause {
+  margin:0 0 .55rem; color:#ffe097; font:700 .7rem/1.35 ui-monospace,monospace; letter-spacing:.05em;
+}
+#venue { padding-left:.5rem; border-left:4px solid var(--venue-light); }
+.select.is-active, .results.is-active { background:linear-gradient(106deg,#0d0b0ff7,#100d13d4),var(--venue) center/cover; }
+.select .showcase-arena {
+  background:linear-gradient(0deg,#09090ee6 9%,#0c0a158c 72%,#0c0b125e),var(--venue) center/cover;
+  box-shadow:inset 0 -3px 0 var(--venue-light);
+}
+.stage-effects { display:flex; align-items:center; gap:.65rem; min-height:44px; cursor:pointer; font-size:.9rem; }
+.stage-effects input { width:1.1rem; height:1.1rem; accent-color:var(--accent); }
+.setlist:not(:empty) {
+  display:flex; gap:4px; margin:.7rem 0 .85rem; padding:0; list-style:none; flex-wrap:wrap;
+}
+.setlist li {
+  flex:1; min-width:62px; padding:.4rem; text-align:center; background:#ead5af;
+  color:#38231e; border-bottom:3px solid var(--venue-light); font:700 .74rem/1.4 monospace;
+}
+.setlist b { display:block; text-transform:uppercase; font:italic 900 1rem/1.3 var(--heading); }
+@media (max-height:530px) { .ticket-line { display:none; } }

@@ -30,7 +30,7 @@
     <meta name="twitter:description" content="Pouse o Módulo Lunar da Apollo com física real: gravidade de 1,62 m/s², motor de 45 kN acelerável, propelente em kg e pouso seguro abaixo de 2 m/s.">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=18">
-    <link rel="stylesheet" href="style.css?v=9">
+    <link rel="stylesheet" href="style.css?v=10">
     <link rel="stylesheet" href="/assets/fonts/vt323/font.css">
     <script type="application/ld+json">
     {
@@ -105,21 +105,15 @@
                 </button>
             </div>
 
-            <!-- Windows 3.1 Window Frame -->
-            <div class="win31-window">
-                <div class="title-bar">
-                    <div class="title-text">Lander</div>
-                    <div class="window-controls" aria-hidden="true">
-                        <span class="win-btn minimize">▼</span>
-                        <span class="win-btn maximize">▲</span>
-                    </div>
-                </div>
+            <!-- Painel do módulo lunar -->
+            <div class="flight-console">
                 <div class="menu-bar">
+                    <div class="title-text">LM · DPS</div>
                     <div class="menu-items">
                         <button id="btnNewGame" class="menu-item" type="button"><u>N</u>ovo jogo</button>
                         <button id="btnPause" class="menu-item" type="button" disabled><u>P</u>ausa</button>
                     </div>
-                    <span class="menu-help fine-only">Z/X: acelerador · R: reiniciar · P: pausa</span>
+                    <span class="menu-help fine-only">Z / X &nbsp; Empuxo &nbsp; · &nbsp; R &nbsp; Reinício &nbsp; · &nbsp; P &nbsp; Pausa</span>
                 </div>
                 <div class="game-viewport">
                     <canvas id="gameCanvas" width="800" height="600" aria-label="Área de pouso lunar">
@@ -177,12 +171,12 @@
                         </div>
 
                         <div id="startMsg" class="center-msg">
-                            <strong>LANDER</strong>
+                            <strong>LUNAR <b>LANDER</b></strong>
                             <small class="lead">Pouse o Módulo Lunar <b>devagar</b> e <b>reto</b> numa plataforma
                                 amarela. Gravidade lunar: 1,62 m/s².</small>
                             <small class="fine-only">↑ ou Espaço: motor · ← →: girar · Z / X: acelerador · P: pausa</small>
                             <small class="touch-only">Segure MOTOR · ◀ ▶ giram · − + ajustam o acelerador</small>
-                            <small class="tip">No Fácil, os pontos mostram a queda com o motor desligado.</small>
+                            <small class="tip" id="flightTip">No Fácil, os pontos mostram a queda com o motor desligado.</small>
                             <div class="mode-pick" role="group" aria-label="Dificuldade">
                                 <button type="button" class="mode-btn" data-mode="easy" aria-pressed="true">FÁCIL
                                     <em>auto-nivela · 1.100 kg</em></button>
@@ -199,10 +193,16 @@
                         </div>
                         <div id="pauseMsg" class="center-msg hidden">
                             <strong>PAUSA</strong>
+                            <small id="approachSummary"></small>
                             <button id="btnResume" class="start-button" type="button">▶ CONTINUAR</button>
                             <button id="btnRestart" class="text-button" type="button">↻ Recomeçar a missão</button>
                         </div>
                     </div>
+                </div>
+                <div class="flight-strip">
+                    <span id="flightLabel">Pré-voo</span>
+                    <div class="attitude" aria-hidden="true"><i id="plumb"></i></div>
+                    <span id="hoverPower" title="Potência para compensar a gravidade no ângulo atual"></span>
                 </div>
             </div>
 
@@ -230,7 +230,7 @@
 
     <script src="/labs/shared.js?v=17" defer></script>
     <script src="/labs/shared/controls.js?v=1" defer></script>
-    <script src="script.js?v=10" defer></script>
+    <script src="script.js?v=11" defer></script>
 </body>
 
 </html>

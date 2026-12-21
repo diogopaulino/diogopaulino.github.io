@@ -34,14 +34,16 @@
  */
 
 import * as THREE from 'three';
-import { CHAPTERS, QUALITY, STORAGE_KEY, CAMERA, PLAYER } from './config.js?v=12';
+import { storyProp } from '../../shared/story-props.js';
+import { chapterNotes, readPage } from '../../shared/storybook.js';
+import { CHAPTERS, QUALITY, STORAGE_KEY, CAMERA, PLAYER } from './config.js?v=13';
 import { clamp, lerp, formatTime } from './utils.js?v=12';
 import { Input } from './input.js?v=13';
 import { bindAdventurePad } from '../../shared/game-keyboard.js?v=2';
 import { GameAudio } from './audio.js?v=12';
 import { Hud, statsBlock } from './hud.js?v=13';
 import { Player } from './player.js?v=12';
-import { createWorld } from './world.js?v=12';
+import { createWorld } from './world.js?v=13';
 import { nearestInteractable } from './npcs.js?v=12';
 import { CameraRig } from './camera.js?v=12';
 import { createMarkers } from './markers.js?v=12';
@@ -148,10 +150,18 @@ class Game {
 
         this._bindUi();
 
+        const scarecrow = storyProp(new URL('../espantalho.glb', import.meta.url));
         this.worlds = await createWorld(this.stage, this.quality, (p, text) => {
             stageP = p;
             this.hud.setLoading(p, text);
         });
+        this.scarecrow = await scarecrow;
+        if (this.scarecrow) {
+            const x = -0.6, z = 8.9;
+            this.scarecrow.position.set(x, this.worlds.terrain.heightAt(x, z), z);
+            this.scarecrow.rotation.y = 1.1;
+            this.worlds.ground.add(this.scarecrow);
+        }
         this.stage.onTier((t) => {
             this.quality = QUALITY[t];
             this.worlds.grass.setDensity(t === 'low' ? 0.5 : 1);
@@ -214,6 +224,10 @@ class Game {
         });
         // tocar em qualquer lugar do diálogo também avança
         this.hud.el.dialogue.addEventListener('click', () => this._advanceDialogue());
+        document.getElementById('dialogueBack').addEventListener('click', (event) => {
+            event.stopPropagation();
+            if (this.dialogue?.page > 0) readPage(this.hud, this.dialogue, this.dialogue.page - 1);
+        });
         // o aviso "E …" é um botão: tocar nele interage
         this.hud.el.prompt.addEventListener('click', () => {
             if (this.state === 'playing') this.input.interactPressed = true;
@@ -344,12 +358,21 @@ class Game {
         const ch = CHAPTERS[index];
         this.chapterIndex = index;
         this.chapter = ch;
+        this.seekPods = false;
         this.cut = null;
         this.clearing = null;
         this.shake = 0;
 
         this.world = this.worlds.enter(ch.id);
         const w = this.world;
+        // Só na primeira visita, antes que o caule ocupe o mesmo canteiro.
+        if (this.scarecrow) {
+            this.scarecrow.visible = ch.id === 'cottage';
+            if (this.scarecrow.visible) {
+                const { x, z } = this.scarecrow.position;
+                w.colliders.push({ x, z, r: 0.27 });
+            }
+        }
         const st = this.stage;
         st.setPreset(ch.sky.preset);
         st.setTimeOfDay(ch.sky.hour);
@@ -385,7 +408,7 @@ class Game {
                 c.axis(s.y, AXP);
                 p.grabStalk(c, s.y, Math.atan2(s.x - AXP.x, s.z - AXP.z));
             }
-            if (index >= 1) p.beans = 5;
+            if (index >= 2) p.beans = 5;
             if (index >= 4) p.treasures = { gold: true, hen: true, harp: true };
             this.rig.reset(p, p.climbing ? p.climbAng + CAMERA.climbSide : s.yaw + Math.PI);
             this.rig.solve(1 / 60, p, w);
@@ -413,7 +436,7 @@ class Game {
         this.elapsed = 0;
         this.score = 0;
         this.caught = 0;
-        this.player.beans = index >= 1 ? 5 : 0;
+        this.player.beans = index >= 2 ? 5 : 0;
         this.player.treasures = index >= 4
             ? { gold: true, hen: true, harp: true }
             : { gold: false, hen: false, harp: false };
@@ -442,6 +465,10 @@ class Game {
     /** "Pular": encerra a abertura ou a cutscene atual (o pé termina de crescer na hora). */
     _skip() {
         if (this.state === 'intro') {
+            // Ao pular a câmera, encerre também a cortina. Com poucos
+            // quadros por segundo ela ainda cobria os primeiros comandos.
+            this.fade = 0;
+            this.fadeEl.style.opacity = '0';
             this.introT = 99;
         } else if (this.state === 'cutscene' && this.cut) {
             const w = this.world;
@@ -485,6 +512,26 @@ class Game {
         this.state = 'pause';
         this.hud.setState('pause');
         this.hud.showPause(true);
+        const p = this.player;
+        const loot = p.treasureCount;
+        const status = {
+            cottage: p.hasCow ? 'Mimosa está seguindo João' : 'Mimosa está no pasto',
+            fair: 'Feijões mágicos · ' + p.beans,
+            night: 'Altura · ' + Math.max(0, Math.round(p.y)) + ' m',
+            castle: 'Tesouros · ' + loot + '/3',
+            escape: p.hasAxe ? 'Machado em mãos' : 'Falta pegar o machado'
+        };
+        const target = this._guideTarget();
+        const pods = this.chapter.id === 'night' && this.world.pods.some(pod => !pod.taken);
+        chapterNotes(this.chapter, status[this.chapter.id] + (target ? ' · ' + target.name : ''),
+            this.chapter.hint, pods ? {
+                active: this.seekPods,
+                label: 'Localizar vagens douradas',
+                toggle: () => {
+                    this.seekPods = !this.seekPods;
+                    this.resume();
+                }
+            } : null);
         this.hud.setPrompt('');
         this.markers.hide();
         this.input.exitLock();
@@ -817,6 +864,7 @@ class Game {
             pod.taken = true;
             pod.mesh.visible = false;
             this.podsTaken += 1;
+            if (this.podsTaken === this.world.pods.length) this.seekPods = false;
             this.score += 50;
             this.audio.pickup();
             this.hud.say(`Vagem dourada! ${this.podsTaken}/${this.world.pods.length} · +50 de glória`, 2.6);
@@ -846,6 +894,19 @@ class Game {
             case 'night':
                 if (!f.talkedMother) return at(find('mother'), 'Mãe');
                 if (!f.grown) return at(find('beans'), 'Feijões');
+                if (this.seekPods && (p.climbing || p.y > 4)) {
+                    // A seta mostra o lado da folha e o rótulo dá a altura
+                    // relativa. A folha mais próxima no eixo Y vem primeiro.
+                    let pod = null;
+                    for (const v of w.pods) {
+                        if (!v.taken && (!pod || Math.abs(v.y - p.y) < Math.abs(pod.y - p.y))) pod = v;
+                    }
+                    if (pod) {
+                        const dy = Math.round(pod.y - p.y);
+                        const label = Math.abs(dy) <= 1 ? 'Vagem' : 'Vagem ' + (dy > 0 ? '↑' : '↓') + Math.abs(dy) + ' m';
+                        return { x: pod.x, z: pod.z, name: label, near: 0.8 };
+                    }
+                }
                 if (p.climbing || p.y > 4) return null;
                 return { x: w.stalk.x, z: w.stalk.z, name: 'Pé de feijão', near: 3 };
             case 'castle':
@@ -1214,14 +1275,13 @@ class Game {
         this.player.facing = Math.atan2(item.x - this.player.x, item.z - this.player.z);
         this.player.yaw = this.player.facing;
         this.player.sync();
-        this.hud.showDialogue(speaker, lines[0]);
-        this.dialogue.lines.shift();
+        readPage(this.hud, this.dialogue, 0);
     }
 
     _advanceDialogue() {
         if (!this.dialogue) return;
-        if (this.dialogue.lines.length) {
-            this.hud.showDialogue(this.dialogue.speaker, this.dialogue.lines.shift());
+        if (this.dialogue.page + 1 < this.dialogue.lines.length) {
+            readPage(this.hud, this.dialogue, this.dialogue.page + 1);
             this.audio.chime();
             return;
         }

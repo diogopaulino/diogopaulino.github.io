@@ -6,6 +6,7 @@ export class DialogueManager {
     constructor(game) {
         this.game = game;
         this.queue = [];
+        this.history = [];
         this.current = null;
         this.timer = 0;
         this.blocking = false;
@@ -35,6 +36,9 @@ export class DialogueManager {
             this.game.hud.setDialogue(this.current);
         }
         if (this.current) {
+            // Só as falas já ouvidas desta fase. Não revele a fila futura.
+            this.history.push(this.current);
+            if (this.history.length > 6) this.history.shift();
             this.game.audio?.play('speech');
         } else {
             this.blocking = false;
@@ -47,6 +51,7 @@ export class DialogueManager {
     /** Esvazia a fila (troca de fase, reinício de checkpoint). */
     clear() {
         this.queue.length = 0;
+        this.history.length = 0;
         this.current = null;
         this.onDone = null;
         this.blocking = false;
