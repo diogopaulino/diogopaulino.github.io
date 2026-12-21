@@ -735,6 +735,24 @@ kbd {
     }
 }
 
+/* Não esticar a bússola sobre o vale inteiro. Em telas grandes de toque,
+   reserve uma linha própria para as ações, inclusive com teclado conectado. */
+@media (min-width: 821px) {
+    .hud-top {
+        grid-template-columns: auto minmax(0, 26rem) auto;
+        justify-content: space-between;
+        align-items: start;
+    }
+
+    .hud:has(.touch-controls:not([hidden])) .hud-actions {
+        bottom: calc(7rem + var(--safe-bottom));
+    }
+}
+
+.touch-controls[hidden] {
+    display: none;
+}
+
 @media (pointer: fine) {
     .touch-controls {
         display: none !important;
@@ -813,7 +831,7 @@ kbd {
 
     .touch-controls {
         bottom: calc(0.5rem + var(--safe-bottom));
-        inset-inline: calc(0.7rem + var(--safe-right)) calc(0.7rem + var(--safe-left));
+        inset-inline: calc(0.7rem + var(--safe-left)) calc(0.7rem + var(--safe-right));
     }
 
     .stick {

@@ -104,6 +104,7 @@ export class Player {
         this.action = '';
         this.support = null;
         this.grounded = y == null;
+        this.coyote = this.jumpBuf = this.footTimer = this.airT = 0;
         this.fallTop = this.y;
         this.speed = 0;
         this.swing = 0;
@@ -191,6 +192,7 @@ export class Player {
         const climb = this._stalk(world);
         const px = this.x;
         const pz = this.z;
+        const wasWalking = this.grounded && !this.climbing;
         this.target = null;
         this.action = '';
 
@@ -204,7 +206,10 @@ export class Player {
             if (this.y < world.voidY) INFO.fell = true;
         }
 
-        this.speed = dt > 0 ? Math.hypot(this.x - px, this.z - pz) / dt : 0;
+        const moved = Math.hypot(this.x - px, this.z - pz);
+        this.speed = dt > 0 ? moved / dt : 0;
+        // Meça o passo depois da colisão para não ouvir passos contra o muro.
+        if (wasWalking && this.grounded) this.footTimer = this.speed > 0.3 ? this.footTimer + moved : 0;
         this.yaw = lerpAngle(this.yaw, this.facing, this.climbing ? 18 : PLAYER.turnSpeed, dt);
         this._animate(dt, mz);
 
@@ -213,7 +218,7 @@ export class Player {
 
         if (this.climbing) INFO.footstep = this.footTimer > 1.1;
         else INFO.footstep = this.grounded && this.footTimer > 1.25;
-        if (INFO.footstep) this.footTimer = 0;
+        if (INFO.footstep) this.footTimer -= this.climbing ? 1.1 : 1.25;
         INFO.moving = len > 0.08;
         INFO.climbing = this.climbing;
         return INFO;
@@ -246,8 +251,6 @@ export class Player {
         if (hs < 0.02 && mag < 0.05) this.vx = this.vz = 0;
         if (mag > 0.08 && this.grounded) this.facing = Math.atan2(wx, wz);
         else if (hs > 0.6) this.facing = Math.atan2(this.vx, this.vz);
-        if (this.grounded && hs > 0.3) this.footTimer += dt * hs;
-        else if (this.grounded) this.footTimer = 0;
 
         // horizontal com colisão por eixo (desliza na parede e zera a componente bloqueada)
         const b = world.bounds;

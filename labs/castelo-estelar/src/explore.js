@@ -87,11 +87,12 @@ export class WalkWorld {
         for (const h of K.houses) {
             const c = Math.cos(h.ry);
             const sn = Math.sin(h.ry);
-            this.houses.push([h.x, h.z, c, sn, h.w / 2 + r, h.l / 2 + r]);
+            const ridge = h.y + h.h + h.w * 0.62; // cumeeira em createHamlet
+            this.houses.push([h.x, h.z, c, sn, h.w / 2 + r, h.l / 2 + r, ridge]);
             // torre sineira da igreja: quadrada de 3,2 m, 1,6 m à frente da empena
             if (h.church) {
                 const d = h.l / 2 + 1.6;
-                this.houses.push([h.x + sn * d, h.z + c * d, c, sn, 1.6 + r, 1.6 + r]);
+                this.houses.push([h.x + sn * d, h.z + c * d, c, sn, 1.6 + r, 1.6 + r, ridge + 11.7]);
             }
         }
         this.onDeck = false;
@@ -122,13 +123,18 @@ export class WalkWorld {
         return this.ground(x, z);
     }
 
-    blocked(x, z) {
-        if (Math.hypot(x, z - 90) > 178) return true;
+    // A câmera usa os mesmos volumes da caminhada, mas pode olhar por
+    // cima dos telhados e parapeitos, além de ultrapassar a borda do mapa.
+    blocked(x, z, cameraY = null) {
+        if (cameraY === null && x * x + (z - 90) ** 2 > 178 ** 2) return true;
         const q = this.deckUW(x, z, this._uw || (this._uw = { u: 0, w: 0 }));
         if (q.u > -0.4 && q.u < this.L + 0.4) {
             const aw = Math.abs(q.w);
             if (aw <= this.half) return false; // no tabuleiro: só o parapeito importa
-            if (aw < this.half + 0.9 + WALK.radius) return true; // parapeito
+            if (aw < this.half + 0.9 + WALK.radius) {
+                const deckY = this.ay + (this.by - this.ay) * q.u / this.L;
+                return cameraY === null || cameraY < deckY + 1.25;
+            } // parapeito
         }
         // castelo: dentro do polígono, perto de um lanço ou de uma torre
         if (Math.abs(x) < 34 && z > -32 && z < 34) {
@@ -142,7 +148,8 @@ export class WalkWorld {
             }
             if (inside) return true;
         }
-        for (const [hx, hz, c, sn, hw, hl] of this.houses) {
+        for (const [hx, hz, c, sn, hw, hl, top] of this.houses) {
+            if (cameraY !== null && cameraY > top) continue;
             const dx = x - hx;
             const dz = z - hz;
             if (dx * dx + dz * dz > 100) continue;
@@ -238,16 +245,17 @@ export class Walker {
         // frente da câmera no chão = (−sin ψ, −cos ψ); direita = (cos ψ, −sin ψ)
         let dx = -sin * move.y + cos * move.x;
         let dz = -cos * move.y - sin * move.x;
-        const mag = Math.min(1, Math.hypot(dx, dz));
+        const lenInput = Math.hypot(dx, dz);
+        const mag = Math.min(1, lenInput);
         let vmax = (move.sprint ? WALK.sprint : WALK.jog) * mag;
         if (mag > 0.01) {
-            const l = Math.hypot(dx, dz);
-            dx /= l;
-            dz /= l;
+            dx /= lenInput;
+            dz /= lenInput;
             const g0 = W.ground(this.x, this.z);
+            const inWater = g0 < -0.05 && !W.onDeck;
             const rise = (W.ground(this.x + dx * 0.6, this.z + dz * 0.6) - g0) / 0.6;
             if (rise > 0) vmax *= 1 - 0.45 * Math.min(1, rise / 0.7);
-            if (g0 < -0.05 && !W.onDeck) vmax *= 0.55;
+            if (inWater) vmax *= 0.55;
         }
         const tx = dx * vmax;
         const tz = dz * vmax;
@@ -311,7 +319,7 @@ export class Walker {
         const len = this.speed > 2.4 ? 1.3 : 0.75;
         this.info.step = false;
         if (this.stride > len) {
-            this.stride = 0;
+            this.stride -= len;
             this.info.step = this.grounded;
         }
         this.info.surface = this.surface;

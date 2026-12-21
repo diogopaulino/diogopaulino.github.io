@@ -20,7 +20,11 @@ export async function chessMatch() {
         }
         if (square !== target) throw Error('Casa inacessível pelo teclado: ' + target);
         key('Enter');
-        await delay(800);
+        // O próximo comando precisa do fim da animação e da troca de turno.
+        // Na última jogada o botão de dica permanece desabilitado pelo mate.
+        if (target !== 'h4') {
+            for (let i = 0; i < 120 && document.querySelector('#hintBtn').disabled; i++) await delay(50);
+        }
     }
 }
 

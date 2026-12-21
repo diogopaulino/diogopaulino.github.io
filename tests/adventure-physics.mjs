@@ -1,0 +1,131 @@
+// Node 22.15+. Mesmo import map dos módulos de cena, sem instalar dependências.
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+
+const vendor = new URL('../labs/shared/vendor/three-0.185.1/', import.meta.url);
+registerHooks({
+    resolve(specifier, context, next) {
+        if (specifier === 'three') return next(new URL('build/three.module.min.js', vendor).href, context);
+        if (specifier.startsWith('three/addons/')) {
+            return next(new URL(specifier.replace('three/addons/', 'examples/jsm/'), vendor).href, context);
+        }
+        return next(specifier, context);
+    }
+});
+
+const { Vector3 } = await import('three');
+const { PlayerController } = await import('../labs/guerreiro-castelo/js/player/PlayerController.js');
+const { CollisionWorld } = await import('../labs/guerreiro-castelo/js/world/CollisionWorld.js');
+const { Player: Nico } = await import('../labs/cupola-64/src/player.js');
+const { Player: Drakkar } = await import('../labs/river-knight/src/player.js');
+
+function warrior(hz) {
+    const floor = new CollisionWorld();
+    floor.addFloor(0, 0, 12, 12);
+    floor.addWall(2, 0, 0.4, 8, 4);
+    const player = { collider: { radius: 0.32, standing: 1.78 }, position: new Vector3(), grounded: true };
+    const controller = new PlayerController(player, floor);
+    const input = { move: { x: 0, z: 0, jump: true, jumpHeld: true } };
+    let apex = 0;
+    for (let i = 0; i < hz; i++) {
+        controller.update(1 / hz, input, 0);
+        apex = Math.max(apex, player.position.y);
+    }
+    input.move.x = 1;
+    input.move.sprint = true;
+    for (let i = 0; i < hz; i++) controller.update(1 / hz, input, 0);
+    return { apex, player };
+}
+
+function island(hz, sprint) {
+    const world = { groundAt: () => 0, collide: (x, z) => ({ x, z }) };
+    const p = Object.assign(Object.create(Nico.prototype), {
+        x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, grounded: true, jumpCombo: 0, jumpBuf: 0
+    });
+    const input = { consumeJump: () => false, jumpDown: true };
+    // Corrida → 100 ms agachado → pulo, mantendo o direcional.
+    for (let i = 0; i < hz; i++) p._move(1 / hz, 1, 0, 1, !sprint, input, world, {});
+    for (let i = 0; i < Math.round(0.1 * hz); i++) p._move(1 / hz, 1, 0, 1, true, input, world, {});
+    input.consumeJump = () => true;
+    p._move(1 / hz, 1, 0, 1, true, input, world, {});
+    return p;
+}
+
+for (const hz of [30, 60, 120, 144, 240]) {
+    const { apex, player } = warrior(hz);
+    const fast = island(hz, true);
+    const slow = island(hz, false);
+    assert.ok(Math.abs(apex - 1) < 0.01, 'Altura do salto em ' + hz + ' Hz');
+    assert.ok(player.grounded && player.position.x > 1.46 && player.position.x <= 1.48);
+    assert.ok(player.speed < 0.01 && !player.sprinting && player.noise < 0.1);
+    assert.ok(fast.longJump && fast.vx > 12 && fast.jumpCombo === 0);
+    assert.ok(!slow.longJump && slow.vx <= 3.25 && slow.jumpCombo === 1);
+}
+
+// Com a proa para norte, uma pancada frontal não empurra o barco de lado.
+// Em qualquer rumo a energia independe da orientação do referencial local.
+for (const angle of [0, 0.5, -1.3]) {
+    const boat = Object.assign(Object.create(Drakkar.prototype), { heading: angle, u: 0, v: 0, r: 0 });
+    boat.bump(-Math.sin(angle), Math.cos(angle), 3);
+    assert.ok(Math.abs(boat.v) < 1e-8 && Math.abs(boat.r) < 1e-8);
+    assert.ok(Math.abs(boat.u + 3) < 1e-8);
+    boat.u = 0;
+    boat.bump(1, 0.4, 3);
+    assert.ok(Math.abs(Math.hypot(boat.u, boat.v) - 3) < 1e-8);
+}
+
+const { freeReach } = await import('../labs/shared/camera-collision.js');
+const pivot = new Vector3(0, 2, 0);
+const blocked = (wall, x, y, z) => z >= wall;
+assert.equal(freeReach(pivot, 0, 0, 1, 6, 10, 8, blocked), 6);
+for (let wall = 0.1; wall < 6; wall += 0.077) {
+    const free = freeReach(pivot, 0, 0, 1, 6, 10, wall, blocked);
+    assert.ok(free <= wall && wall - free <= 0.6 / 16 + 1e-8, 'Limite livre antes do muro');
+}
+
+const { Zone } = await import('../labs/menina-da-lanterna/src/world.js');
+const { Player: Clara } = await import('../labs/menina-da-lanterna/src/player.js');
+const zone = new Zone('teste');
+const clara = Object.assign(Object.create(Clara.prototype), {
+    x: 0, y: 0, z: 0, camPitch: 0, camYaw: 0, camDist: 10.5, camFree: 10.5
+});
+const cam = new Vector3();
+let heights = 0;
+zone.heightAt = () => { heights++; return 0; };
+for (let i = 0; i < 120; i++) zone.addCollider(12, i, 0.5);
+zone.addBox(0, 3.2, 2, 0.05);
+clara.cameraPosition(cam, zone, 1 / 60);
+assert.ok(cam.z <= 2.9 && cam.z >= 2.87);
+assert.ok(heights < 24, 'Não consultar o terreno dos obstáculos fora do raio');
+zone.boxes.length = 0;
+clara.cameraPosition(cam, zone, 1 / 60);
+assert.ok(cam.z > 2.9 && cam.z < 3.5, 'Afastamento suave ao sair da parede');
+
+// Um único comando no fim da recuperação inicia o segundo golpe. Encostado
+// na parede o herói continua atacando, mas não faz barulho de corrida.
+const { Player: Bearer } = await import('../labs/jornada-do-anel/src/player.js');
+const bearer = Object.assign(Object.create(Bearer.prototype), {
+    x: 0, y: 0, z: 0, camYaw: 0, facing: 0, yaw: 0, alive: true, hurtT: 0, info: {},
+    root: {}, animate() {}, sync() {}
+});
+bearer.stop();
+const wall = { bounds: zone.bounds, heightAt: () => 0, blockedAt: () => true };
+let strikes = 0;
+for (let frame = 0; frame < 90; frame++) {
+    const info = bearer.update(1 / 60, {
+        move: { x: 1, z: 0, sprint: true },
+        consumeJump: () => false,
+        consumeAttack: () => frame === 0 || frame === 25
+    }, wall);
+    if (info.strike) strikes++;
+    assert.ok(!info.footstep && !info.moving);
+}
+assert.equal(strikes, 2);
+
+const { PerspectiveCamera } = await import('three');
+const { FollowCamera } = await import('../labs/castelo-estelar/src/camera.js');
+const follow = new FollowCamera(new PerspectiveCamera(), () => 0, (x, y, z) => z >= 2.3);
+follow.snap(0, 0, 0, -Math.PI);
+assert.ok(follow.camera.position.z < 2.3 && follow.camera.position.z > 2.25);
+follow.update(1 / 30, 0, 0, 0, 0, 3);
+assert.equal(follow.yaw, 0, 'Recuar deve manter a orientação da câmera');

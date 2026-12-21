@@ -11,7 +11,7 @@ import { detectSoftwareGL } from '../../shared/gfx/capabilities.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { generateSystem, SHOWCASE, SLIDERS, moonLine } from './catalog.js?v=5';
-import { StarSystem } from './system.js?v=6';
+import { StarSystem } from './system.js?v=7';
 import { daysSinceJ2000, msFromDays, AU, LIGHT_SPEED } from './kepler.js?v=1';
 import { clamp } from './rng.js';
 
@@ -1024,7 +1024,7 @@ class Orbis {
 
             this.system.update(this.simDays, dt, dd);
             this.updateCamera(flyDt);
-            this.controls.update();
+            this.controls.update(dt);
             this.system.followCamera(this.camera.position);
             if (this.composer) this.composer.render();
             else this.renderer.render(this.scene, this.camera);

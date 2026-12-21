@@ -309,7 +309,6 @@ export function createScenery(quality) {
     const fleet = [];
     const classes = [cargoShip('container', 3), cargoShip('bulk', 8)];
     const perClass = Math.ceil(quality.ships / 2);
-    const lightPos = [];
     classes.forEach((cls, ci) => {
         const mesh = new THREE.InstancedMesh(cls.geometry, shipMat, perClass + (ci === 0 ? 1 : 0));
         mesh.frustumCulled = false;
@@ -322,7 +321,6 @@ export function createScenery(quality) {
                 speed: 0, phase: rnd() * 6
             };
             fleet.push(s);
-            lightPos.push(s);
         }
         if (ci === 0) {
             // um porta-contêiner em movimento, entrando no canal do porto
@@ -359,6 +357,7 @@ export function createScenery(quality) {
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const e = new THREE.Euler();
+    const pose = {};
     const v = new THREE.Vector3();
     const one = new THREE.Vector3(1, 1, 1);
 
@@ -370,7 +369,7 @@ export function createScenery(quality) {
             }
             const roll = Math.sin(t * 0.35 + s.phase) * 0.012;
             const pitch = Math.sin(t * 0.27 + s.phase * 1.7) * 0.006;
-            e.set(pitch, s.yaw, roll);
+            e.set(pitch, s.yaw, roll, 'YXZ');
             q.setFromEuler(e);
             v.set(s.x, Math.sin(t * 0.4 + s.phase) * 0.25, s.z);
             m.compose(v, q, one);
@@ -397,10 +396,13 @@ export function createScenery(quality) {
             b.x += Math.sin(b.yaw) * b.speed * dt;
             b.z += Math.cos(b.yaw) * b.speed * dt;
             if (b.z < 205 || b.z > 640 || b.x < -360 || b.x > 420) b.yaw += Math.PI * 0.6 * dt;
-            const y = ocean ? ocean.heightAt(b.x, b.z, t) * 0.6 : 0;
-            e.set(Math.sin(t * 0.9 + b.phase) * 0.05, b.yaw, 0.16 + Math.sin(t * 0.7 + b.phase) * 0.05);
+            ocean.floatAt(b.x, b.z, t, b.yaw, 3.5, 1.2, pose);
+            // A banda da vela depende do vento transversal e se inverte
+            // com a virada. A marola acompanha o mesmo casco no shader.
+            const heel = Math.sin(b.yaw - 0.45) * (0.13 + 0.03 * Math.sin(t * 0.7 + b.phase));
+            e.set(pose.pitch, b.yaw, heel + pose.roll * 0.8, 'YXZ');
             q.setFromEuler(e);
-            v.set(b.x, y, b.z);
+            v.set(b.x, pose.y, b.z);
             m.compose(v, q, one);
             sails.setMatrixAt(i, m);
         });

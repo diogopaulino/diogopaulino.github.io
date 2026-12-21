@@ -72,27 +72,50 @@ function outfit(rnd, kind) {
     };
 }
 
-export function bikeGeometry() {
+// A bicicleta do visitante anima ambas as rodas no mesmo lote. Para os
+// demais ciclistas fundimos as rodas ao quadro de cada instância.
+export function wheelGeometry(detail = false) {
+    const tire = new THREE.TorusGeometry(0.33, 0.028, detail ? 9 : 6, detail ? 36 : 20);
+    const rim = new THREE.TorusGeometry(0.3, 0.012, 4, detail ? 32 : 16);
+    const parts = [
+        P.geo(tire.rotateY(Math.PI / 2), 0x1d1f23),
+        P.geo(rim.rotateY(Math.PI / 2), 0xb8bcc0)
+    ];
+    const pairs = detail ? 10 : 6;
+    for (let s = 0; s < pairs; s++) {
+        parts.push(P.box(0.005, 0.6, 0.005, 0, 0, 0, 0xb8bcc0, 0, s * Math.PI / pairs));
+    }
+    if (detail) {
+        parts.push(P.cyl(0.028, 0.028, 0.11, 0, 0, 0, 0x94989d, 12, 0, Math.PI / 2));
+        for (const side of [-1, 1]) {
+            parts.push(P.box(0.009, 0.085, 0.022, 0, side * 0.238, 0, 0xf7a638));
+        }
+    }
+    return P.merge(parts);
+}
+
+export function bikeGeometry(rolling = false, frameColor = 0xffffff) {
     const D = 0x1d1f23;
     const parts = [];
-    for (const z of [-0.53, 0.53]) {
-        const tire = new THREE.TorusGeometry(0.33, 0.028, 6, 20);
-        tire.rotateY(Math.PI / 2);
-        tire.translate(0, 0.36, z);
-        parts.push(P.geo(tire, D));
-        const rim = new THREE.TorusGeometry(0.3, 0.012, 4, 16);
-        rim.rotateY(Math.PI / 2);
-        rim.translate(0, 0.36, z);
-        parts.push(P.geo(rim, 0xb8bcc0));
-        for (let s = 0; s < 6; s++) parts.push(P.box(0.006, 0.6, 0.006, 0, 0.36, z, 0xb8bcc0, 0, (s / 6) * Math.PI));
+    if (rolling) {
+        // Cubo, corrente e refletor traseiro. Apenas o quadro recebe a tinta.
+        parts.push(P.cyl(0.06, 0.06, 0.018, 0.055, 0.36, -0.53, 0x65696c, 12, 0, Math.PI / 2));
+        for (const side of [-1, 1]) {
+            parts.push(P.tube([[0.055, 0.36 + side * 0.06, -0.53], [0.055, 0.34 + side * 0.09, -0.06]], 0.006, D));
+            parts.push(P.box(0.12, 0.033, 0.033, side * 0.2, 1.02, 0.33, D));
+        }
+        parts.push(P.box(0.08, 0.045, 0.025, 0, 0.912, -0.265, 0xbc1e11));
+    } else {
+        const wheel = wheelGeometry();
+        parts.push(wheel.clone().translate(0, 0.36, -0.53), wheel.translate(0, 0.36, 0.53));
     }
-    const F = 0xffffff; // quadro tingido por instância
+    const F = frameColor;
     parts.push(P.tube([[0, 0.36, -0.53], [0, 0.78, -0.2]], 0.018, F), P.tube([[0, 0.78, -0.2], [0, 0.84, 0.36]], 0.02, F));
     parts.push(P.tube([[0, 0.36, -0.53], [0, 0.34, -0.06], [0, 0.84, 0.36]], 0.02, F), P.tube([[0, 0.34, -0.06], [0, 0.78, -0.2], [0, 0.96, -0.24]], 0.018, F));
     parts.push(P.tube([[0, 0.36, 0.53], [0, 0.86, 0.37], [0, 1.02, 0.33]], 0.018, 0xb8bcc0));
     parts.push(P.box(0.5, 0.025, 0.025, 0, 1.02, 0.33, D), P.box(0.13, 0.04, 0.26, 0, 0.98, -0.25, D));
-    parts.push(P.cyl(0.09, 0.09, 0.02, 0, 0.34, -0.06, 0xb8bcc0, 10, 0, Math.PI / 2));
-    return mergeGeometries(parts);
+    parts.push(P.cyl(0.09, 0.09, 0.02, rolling ? 0.055 : 0, 0.34, -0.06, 0xb8bcc0, 10, 0, Math.PI / 2));
+    return P.merge(parts);
 }
 
 function birdGeometry() {
@@ -246,6 +269,7 @@ export function createLife(quality, terrain, props) {
         return paint(g.toNonIndexed(), 0xffffff);
     })();
     const surfers = [];
+    const boardPose = {};
     const nSurf = quality.id === 'low' ? 2 : 5;
     const boards = new THREE.InstancedMesh(boardGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35 }), nSurf);
     boards.frustumCulled = false;
@@ -425,12 +449,17 @@ export function createLife(quality, terrain, props) {
 
         for (let i = 0; i < surfers.length; i++) {
             const h = surfers[i];
-            const y = ocean ? ocean.heightAt(h.x, h.z, t) : 0;
-            h.object.position.set(h.x, y - 0.5, h.z);
-            h.object.rotation.set(Math.sin(t * 0.9 + i) * 0.05, h.yaw, Math.sin(t * 0.7 + i * 2) * 0.06);
-            e.set(Math.sin(t * 0.9 + i) * 0.06, h.yaw, 0);
+            const depth = seaDepth(h.z, h.x);
+            const y = ocean.surfaceAt(h.x, h.z, t, depth);
+            ocean.floatAt(h.x, h.z, t, h.yaw, 0.88, 0.25, boardPose, Math.min(1, depth * 0.3));
+            e.set(boardPose.pitch, h.yaw, boardPose.roll, 'YXZ');
             q.setFromEuler(e);
-            m.compose(v.set(h.x, y + 0.02, h.z), q, one);
+            // A prancha e o assento compartilham a mesma orientação; o centro
+            // de rotação passa pelo assento em vez dos pés submersos.
+            h.object.position.set(0, -0.5, 0).applyQuaternion(q);
+            h.object.position.add(v.set(h.x, y + 0.02, h.z));
+            h.object.quaternion.copy(q);
+            m.compose(v, q, one);
             boards.setMatrixAt(i, m);
         }
         boards.instanceMatrix.needsUpdate = true;
@@ -450,7 +479,9 @@ export function createLife(quality, terrain, props) {
             else if (h.water) {
                 poseHuman(h, h.mode, t + h.t0);
                 const depth = seaDepth(p.z, p.x);
-                p.y = groundY(p.x, p.z) + Math.max(0, depth - 1.05) + (ocean ? ocean.heightAt(p.x, p.z, t) * 0.25 : 0);
+                // Os pés continuam no fundo até a água sustentar o banhista.
+                const waterY = ocean.surfaceAt(p.x, p.z, t, depth);
+                p.y = Math.max(groundY(p.x, p.z), waterY - 1.05);
             } else poseHuman(h, h.mode, t + h.t0);
         }
 
@@ -461,7 +492,7 @@ export function createLife(quality, terrain, props) {
             const x = b.cx + Math.cos(a) * b.r;
             const z = b.cz + Math.sin(a) * b.r * 0.7;
             const y = b.h + Math.sin(a * 2.3 + b.ph) * 2.2;
-            e.set(0, -a + (b.w > 0 ? 0 : Math.PI), (b.w > 0 ? -1 : 1) * 0.28);
+            e.set(0, -a + (b.w > 0 ? 0 : Math.PI), (b.w > 0 ? -1 : 1) * 0.28, 'XYZ');
             q.setFromEuler(e);
             m.compose(v.set(x, y, z), q, s.setScalar(b.scale));
             birdMesh.setMatrixAt(i, m);

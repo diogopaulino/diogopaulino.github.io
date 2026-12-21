@@ -17,17 +17,18 @@
  *
  * Colisão: do pivô até a posição desejada, 18 amostras; a primeira dentro de
  * chão, colisor, teto ou parede (`world.solidAt`, que inclui `camBounds` dos
- * ambientes fechados) define d_livre = d·(i − 1)/18 − 0,12. A distância
+ * ambientes fechados) é refinada por bisseção e recebe 0,12 m de folga. A distância
  * encolhe NA HORA (a câmera nunca atravessa parede) e volta a 3 m/s.
  * Por fim a câmera fica ≥ 0,3 m acima do chão e abaixo do teto.
  */
 
 import * as THREE from 'three';
+import { freeReach } from '../../shared/camera-collision.js';
 import { CAMERA } from './config.js?v=32';
 import { clamp, damp } from '../../shared/gfx/core.js';
 
 const TAU = Math.PI * 2;
-const SAMPLES = 18;
+const blocked = (world, x, y, z) => world.solidAt(x, y, z, CAMERA.skin);
 const POS = new THREE.Vector3();
 
 const wrap = (a) => {
@@ -75,11 +76,9 @@ export class CameraRig {
 
     /** Maior distância livre do pivô até a posição desejada. */
     freeDistance(player, world, want) {
-        for (let i = 1; i <= SAMPLES; i++) {
-            const d = (want * i) / SAMPLES;
-            player.cameraPosition(POS, d, this.pivot);
-            if (world.solidAt(POS.x, POS.y, POS.z, CAMERA.skin)) return Math.max(0.7, (want * (i - 1)) / SAMPLES - 0.12);
-        }
+        player.cameraPosition(POS, 1, this.pivot).sub(this.pivot);
+        const free = freeReach(this.pivot, POS.x, POS.y, POS.z, want, 18, world, blocked);
+        if (free < want) return Math.max(0.7, free - 0.12);
         return want;
     }
 

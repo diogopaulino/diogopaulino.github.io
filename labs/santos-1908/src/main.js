@@ -224,8 +224,8 @@ class Santos1908 {
             // Manhã de inverno: bruma baixa sobre o estuário, grade levemente quente/sépia
             Object.assign(this.post.params, {
                 exposure: 1.06, bloom: 0.1, ao: 0.8, aoRadius: 1.3,
-                fogDensity: 0.0032, fogFalloff: 0.03, fogBase: 0, haze: 0.00016, fogSunGlow: 0.95,
-                rays: 0.6, saturation: 0.96, contrast: 1.05, sepia: 0.12, vignette: 0.16, grain: 0.012
+                fogDensity: 0.0021, fogFalloff: 0.025, fogBase: 0, haze: 0.00016, fogSunGlow: 0.75,
+                rays: 0.5, saturation: 1.02, contrast: 1.085, sepia: 0.105, vignette: 0.14, grain: 0.009
             });
             this.post.params.gain.setRGB(1.03, 1.0, 0.95);
             this.post.params.lift.setRGB(0.012, 0.009, 0.004);
@@ -386,6 +386,7 @@ class Santos1908 {
         this.camera.aspect = w / h;
         this.camera.updateProjectionMatrix();
         this.renderer.setSize(w, h, false);
+        this._resized = true;
         this.post?.setSize();
     }
 
@@ -436,8 +437,25 @@ class Santos1908 {
             this.last = now;
             return;
         }
-        const dt = Math.min(0.05, (now - (this.last || now)) / 1000);
+        const elapsed = (now - (this.last || now)) / 1000;
+        const dt = Math.min(0.05, elapsed);
         this.last = now;
+        // A composição do navegador mantém a última imagem durante a pausa.
+        // Avance dois quadros após cada corte, pois os passageiros são
+        // animados em duas metades. O arrasto e o retorno do olhar continuam.
+        if (this._resized || this._lastFilmT !== this.cine.filmT || this.cine.moving || this.state === 'playing') {
+            this._settle = 2;
+        } else if (!this._settle) return;
+        this.fpsAcc += elapsed;
+        this.fpsN++;
+        if (this.fpsAcc >= 1) {
+            this.fps = Math.round(this.fpsN / this.fpsAcc);
+            if (this.state === 'playing') this.adapt(this.fps);
+            this.fpsAcc = 0;
+            this.fpsN = 0;
+        }
+        this._settle--;
+        this._resized = false;
         let t = 0;
         let ch = CHAPTERS[0];
         try {
@@ -447,6 +465,7 @@ class Santos1908 {
             ch = chapterAt(t);
             this.audio.update(t, dt, ch.id, this.state === 'playing');
             this.render(dt);
+            this._lastFilmT = t;
         } catch (err) {
             // um quadro com erro não congela o filme: registra uma vez e segue
             if (!this._loopErr) console.error(err);
@@ -486,14 +505,6 @@ class Santos1908 {
         if (scrub && !this._scrubbing) {
             const v = t.toFixed(1);
             if (scrub.value !== v) scrub.value = v;
-        }
-        this.fpsAcc += dt;
-        this.fpsN++;
-        if (this.fpsAcc >= 1) {
-            this.fps = Math.round(this.fpsN / this.fpsAcc);
-            if (this.state === 'playing') this.adapt(this.fps);
-            this.fpsAcc = 0;
-            this.fpsN = 0;
         }
     };
 }

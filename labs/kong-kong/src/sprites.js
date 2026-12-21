@@ -83,7 +83,8 @@ export function drawKong(ctx, x, y, opt) {
   const flash = opt.flash && Math.floor(t * 20) % 2 === 0;
   if (flash) return;
 
-  const bob = state === 'run' ? Math.sin(t * 16) * 1.2
+  const stride = opt.stride ?? t * 16;
+  const bob = state === 'run' ? -Math.abs(Math.sin(stride)) * 1.2
     : state === 'idle' ? Math.sin(t * 3) * 0.6
     : state === 'climb' ? Math.sin(t * 10) * 1
     : 0;
@@ -94,14 +95,16 @@ export function drawKong(ctx, x, y, opt) {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(facing * (1 + squash * 0.16), 1 - squash * 0.22);
-  if (roll) ctx.rotate(t * 18);
+  if (opt.grounded) ellipse(ctx, 0, 2, 9, 2.4, 'rgba(0,0,0,0.32)');
+  if (roll) {
+    // Pivô no centro do corpo. O sombreamento permanece no chão.
+    ctx.translate(0, -10);
+    ctx.rotate(opt.spin ?? t * 18);
+    ctx.scale(.84, .75);
+    ctx.translate(0, 13);
+  }
 
-  ctx.fillStyle = 'rgba(0,0,0,0.22)';
-  ctx.beginPath();
-  ctx.ellipse(0, 2, 9, 2.4, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  const legSwing = state === 'run' ? Math.sin(t * 16) * 5
+  const legSwing = state === 'run' ? Math.sin(stride) * 5
     : state === 'climb' ? Math.sin(t * 10) * 4
     : 0;
   if (!roll) {
@@ -112,8 +115,8 @@ export function drawKong(ctx, x, y, opt) {
     ellipse(ctx, -4, -2.6 + bob + Math.max(0, -legSwing * 0.15), 2.6, 3.6);
     ellipse(ctx, 4, -2.6 + bob + Math.max(0, legSwing * 0.15), 2.6, 3.6);
     ctx.fillStyle = PAL.skin;
-    ellipse(ctx, -4.2, 1.2 + bob, 2.2, 1.5);
-    ellipse(ctx, 4.2, 1.2 + bob, 2.2, 1.5);
+    ellipse(ctx, -4.2 - legSwing * .35, 1.2 + bob - Math.max(0, legSwing * .4), 2.2, 1.5);
+    ellipse(ctx, 4.2 + legSwing * .35, 1.2 + bob - Math.max(0, -legSwing * .4), 2.2, 1.5);
   }
 
   const by = -9 + bob;
@@ -122,8 +125,8 @@ export function drawKong(ctx, x, y, opt) {
   ctx.fillStyle = PAL.skin;
   ellipse(ctx, 0.6, by + 2.2, 4.6, 3.8);
 
-  const armSwing = state === 'run' ? Math.sin(t * 16 + Math.PI) * 6
-    : state === 'jump' || state === 'fall' ? -8
+  const armSwing = state === 'run' ? -Math.sin(stride) * 28
+    : state === 'jump' ? -84 : state === 'fall' ? -50
     : state === 'climb' ? Math.sin(t * 10 + Math.PI) * 6
     : 2;
   if (!roll) {

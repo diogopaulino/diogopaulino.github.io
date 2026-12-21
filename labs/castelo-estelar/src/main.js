@@ -274,7 +274,9 @@ class CasteloEstelar {
         this.walker.spawn(SPAWN.x, SPAWN.z, SPAWN.heading);
         this.shards = new Shards(stage.scene, this.walk);
         this.companion = new Companion(stage.scene, { light: stage.tier !== 'low' });
-        this.follow = new FollowCamera(stage.camera, (x, z) => this.walk.floorAt(x, z));
+        this.follow = new FollowCamera(stage.camera,
+            (x, z) => this.walk.floorAt(x, z),
+            (x, y, z) => this.walk.blocked(x, z, y));
         this.input = new Input(this.canvas, { zone: this.$('stickZone'), base: this.$('stickBase'), knob: this.$('stickKnob') });
         this.guide = new Guide(this.$('guide'));
         this.hidden = [...K.reflectionHidden, ...this.magic.reflectionHidden, this.shards.group];

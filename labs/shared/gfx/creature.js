@@ -535,7 +535,8 @@ class MeshBuilder {
         this.uv1.push(u1, v1);
         const two = w.length > 2;
         this.si.push(w[0], two ? w[2] : w[0], 0, 0);
-        this.sw.push(two ? w[1] : 1, two ? 1 - w[1] : 0, 0, 0);
+        const w0 = two ? Math.round(65535 * w[1]) : 65535;
+        this.sw.push(w0, 65535 - w0, 0, 0);
         return this.pos.length / 3 - 1;
     }
 
@@ -701,14 +702,15 @@ class MeshBuilder {
         this.tube(pts, rad, up, { ct: color, w, segs, capStart: false });
     }
 
-    build() {
+    build(boneCount) {
         const geo = new THREE.BufferGeometry();
         geo.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
         geo.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
         geo.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
         geo.setAttribute('uv1', new THREE.Float32BufferAttribute(this.uv1, 2));
-        geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(this.si, 4));
-        geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(this.sw, 4));
+        const Index = boneCount > 256 ? THREE.Uint16BufferAttribute : THREE.Uint8BufferAttribute;
+        geo.setAttribute('skinIndex', new Index(this.si, 4));
+        geo.setAttribute('skinWeight', new THREE.Uint16BufferAttribute(this.sw, 4, true));
         geo.setIndex(this.idx);
         geo.computeVertexNormals();
         // solda as normais na costura do ventre (vértices duplicados por causa do UV)
@@ -2022,7 +2024,7 @@ export function createCreature(preset = 'fox', opts = {}) {
     for (const l of [...legRecs, ...armRecs]) for (const j of l.J) j.z -= zc;
     for (const e of eyes) e.pos.z -= zc;
     for (const s of sockDefs) s[2].z -= zc;
-    const geometry = mb.build();
+    const geometry = mb.build(BN.length);
     geometry.computeBoundingBox();
     const bb = geometry.boundingBox;
 

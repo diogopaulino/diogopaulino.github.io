@@ -298,9 +298,6 @@ class JungleRun {
                 PIXI.Assets.load('./assets/collectible-coin.png'),
                 PIXI.Assets.load('./assets/platform.png'),
                 PIXI.Assets.load('./assets/moon.png'),
-                PIXI.Assets.load('./assets/background-layer1.png'),
-                PIXI.Assets.load('./assets/background-layer2.png'),
-                PIXI.Assets.load('./assets/background-layer3.png'),
                 PIXI.Assets.load('./assets/explorer-climb-1.webp'),
                 PIXI.Assets.load('./assets/explorer-climb-2.webp'),
                 PIXI.Assets.load('./assets/tree-trunk.png')
@@ -318,12 +315,8 @@ class JungleRun {
             this.platformTexture = textures[10];
             this.moonTexture = textures[11];
             
-            this.bgLayer1 = textures[12];
-            this.bgLayer2 = textures[13];
-            this.bgLayer3 = textures[14];
-
-            this.playerClimbTextures = [textures[15], textures[16]];
-            this.treeTrunkTexture = textures[17];
+            this.playerClimbTextures = [textures[12], textures[13]];
+            this.treeTrunkTexture = textures[14];
 
             this.createBackdrop();
             this.createWorld();
@@ -454,9 +447,28 @@ class JungleRun {
     }
 
     createBackdrop() {
-        const sky = new PIXI.Graphics();
-        sky.rect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT).fill(0x040c0b);
-        this.app.stage.addChild(sky);
+        // A névoa e o contraluz são pintados uma vez. O tom de cada fase é
+        // aplicado à textura inteira pelo Pixi, sem regenerar a floresta.
+        const sky = document.createElement('canvas');
+        sky.width = CONFIG.WIDTH;
+        sky.height = CONFIG.GROUND_Y;
+        const ctx = sky.getContext('2d');
+        const dawn = ctx.createLinearGradient(0, 0, 0, sky.height);
+        dawn.addColorStop(0, '#071128');
+        dawn.addColorStop(.36, '#24516b');
+        dawn.addColorStop(.64, '#82bbad');
+        dawn.addColorStop(.85, '#ffd699');
+        dawn.addColorStop(1, '#ee8551');
+        ctx.fillStyle = dawn;
+        ctx.fillRect(0, 0, sky.width, sky.height);
+        const halo = ctx.createRadialGradient(760, 110, 36, 760, 110, 230);
+        halo.addColorStop(0, '#fffbe3b0');
+        halo.addColorStop(.38, '#ffe6b237');
+        halo.addColorStop(1, '#f7ffd200');
+        ctx.fillStyle = halo;
+        ctx.fillRect(0, 0, sky.width, sky.height);
+        this.sky = new PIXI.Sprite(PIXI.Texture.from(sky));
+        this.app.stage.addChild(this.sky);
 
         const moon = new PIXI.Sprite(this.moonTexture);
         moon.anchor.set(0.5);
@@ -476,20 +488,80 @@ class JungleRun {
         }
         this.app.stage.addChild(stars);
 
-        this.createParallaxLayer(this.bgLayer3, 0.08, 200, 400);
-        this.createParallaxLayer(this.bgLayer2, 0.20, 150, 450);
-        this.createParallaxLayer(this.bgLayer1, 0.45, 100, 500);
+        this.createParallaxLayer(this.forestLayer(0), 0.08, 0, CONFIG.GROUND_Y);
+        this.createParallaxLayer(this.forestLayer(1), 0.20, 0, CONFIG.GROUND_Y);
+        this.createParallaxLayer(this.forestLayer(2), 0.45, 0, CONFIG.GROUND_Y);
+    }
+
+    // Cada copa repete as folhas que cruzam a costura. Cor, altura e
+    // velocidade das três faixas dão profundidade ao vale sem filtros de GPU.
+    forestLayer(depth) {
+        const rng = this.seededRandom(218 + depth);
+        const tile = document.createElement('canvas');
+        const w = tile.width = 1024;
+        const h = tile.height = CONFIG.GROUND_Y;
+        const ctx = tile.getContext('2d');
+        const color = ['#235664', '#113e46', '#061d23'][depth];
+        const light = ['#346875', '#195258', '#15504a'][depth];
+        const count = [32, 14, 5][depth];
+        const size = [58, 116, 213][depth];
+        for (let i = 0; i < count; i++) {
+            const x = (i + .25 + rng() * .5) * w / count;
+            const y = h - size * (1 + rng() * .75);
+            const lean = (rng() - .5) * size * .7;
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.moveTo(x - lean - size * .078, h);
+            ctx.quadraticCurveTo(x - lean * .7 - size * .035, y + size * .28, x - size * .01, y);
+            ctx.lineTo(x + size * .01, y);
+            ctx.quadraticCurveTo(x - lean * .7 + size * .035, y + size * .28, x - lean + size * .065, h);
+            ctx.fill();
+
+            for (let j = 0; j < 12; j++) {
+                const direction = j % 2 ? 1 : -1;
+                const reach = direction * size * (.22 + rng() * .42);
+                const lift = size * (.05 + rng() * .3);
+                const droop = size * (.24 + rng() * .25);
+                ctx.fillStyle = j < 4 ? light : color;
+                ctx.beginPath();
+                for (let k = 0; k < 26; k++) {
+                    const t = k / 26;
+                    const px = x + reach * t;
+                    const py = y - lift * t * 2 + droop * t * t;
+                    const length = size * (.02 + .12 * Math.sin(t * Math.PI)) * (.6 + rng() * .55);
+                    const copies = px < size || px > w - size ? 2 : 1;
+                    for (let copy = 0; copy < copies; copy++) {
+                        const dx = copy * (px > w / 2 ? -w : w);
+                        ctx.moveTo(px + dx, py);
+                        ctx.lineTo(px + dx + reach * .065, py + .077 * (droop * t - lift));
+                        ctx.lineTo(px + dx + reach * .105, py + length);
+                    }
+                }
+                ctx.fill();
+            }
+        }
+        // Sub-bosque: pequenas folhas lanceoladas contra a névoa.
+        for (let n = 0; n < 850; n++) {
+            const x = rng() * w;
+            const length = (4 + 2.8 * depth) * (1 + 3 * rng());
+            const y = h - rng() * length * 1.7;
+            ctx.fillStyle = n % 5 ? color : light;
+            ctx.beginPath();
+            ctx.ellipse(x, y, length * .22, length, rng() * 2.4 - 1.2, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        return PIXI.Texture.from(tile);
     }
 
     createParallaxLayer(texture, speed, y, height) {
         const tilingSprite = new PIXI.TilingSprite({
             texture: texture,
-            width: CONFIG.WIDTH + 320,
+            width: CONFIG.WIDTH,
             height: height
         });
         tilingSprite.y = y;
         tilingSprite.tileScale.set(1);
-        tilingSprite.alpha = speed === 0.08 ? 0.35 : (speed === 0.20 ? 0.55 : 0.75);
+        tilingSprite.alpha = speed === 0.08 ? 0.55 : (speed === 0.20 ? 0.76 : 0.94);
         this.app.stage.addChild(tilingSprite);
         this.parallaxLayers.push({ sprite: tilingSprite, speed });
     }
@@ -631,6 +703,8 @@ class JungleRun {
         this.player.y = CONFIG.GROUND_Y;
         this.player.vx = 0;
         this.player.vy = 0;
+        this.stride = 0;
+        this.landing = 0;
         this.player.onGround = true;
         this.player.onVine = null;
         this.player.onTree = null;
@@ -646,7 +720,7 @@ class JungleRun {
 
         this.player.visual = new PIXI.Container();
         this.player.baseSpriteScale = 108 / this.playerTexture.height;
-        this.player.pose = 'run-0';
+        this.player.pose = 'run-3';
 
         const rim = new PIXI.Sprite(this.playerTexture);
         rim.anchor.set(0.5, 0.98);
@@ -863,7 +937,7 @@ class JungleRun {
         platform.height = 20;
         platform.type = 'platform';
         platform.platformWidth = width;
-        this.world.addChild(platform);
+        this.world.addChildAt(platform, this.world.getChildIndex(this.playerShadow));
         this.platforms.push(platform);
     }
 
@@ -1116,14 +1190,22 @@ class JungleRun {
         this.player.y = CONFIG.GROUND_Y;
         this.player.vx = 0;
         this.player.vy = 0;
+        this.stride = 0;
+        this.landing = 0;
         this.player.onGround = true;
         this.player.onVine = null;
         this.player.onTree = null;
         this.player.alpha = 1;
+        this.player.facing = 1;
+        this.player.rotation = 0;
         this.player.scale.set(1);
+        this.updatePlayerAnimation(0, 0);
+        this.playerShadow.position.set(this.player.x, this.player.y + 3);
+        this.updateCamera();
         this.world.x = 0;
         
         this.app.renderer.background.color = this.currentLevel.bgColor;
+        this.sky.tint = [0xffffff, 0x83ffce, 0x7fd9ff, 0x9493ff, 0xffcaaf][this.currentLevel.id - 1];
         this.createFinishLine();
         
         this.spawnInitialContent();
@@ -1231,7 +1313,6 @@ class JungleRun {
     gameLoop(ticker) {
         const delta = Math.min(ticker.deltaTime, 2);
         this.frameDelta = delta;
-        this.updateAmbient(delta);
         if (this.state !== 'playing') return;
 
         this.handleInput(delta);
@@ -1247,8 +1328,6 @@ class JungleRun {
         this.syncHud();
         this.checkVictoryCondition();
     }
-
-    updateAmbient(delta) {}
 
     handleInput(delta) {
         const left = this.keys.ArrowLeft || this.keys.KeyA || (this.touch.left || this.padHeld.left);
@@ -1382,11 +1461,13 @@ class JungleRun {
         ) * this.diff.speedMul;
 
         this.player.vy += CONFIG.GRAVITY * delta;
+        const prevX = this.player.x;
         this.player.x += (autoSpeed + this.player.vx) * delta;
         this.player.y += this.player.vy * delta;
         
         this.player.x = Math.max(this.cameraX + 40, this.player.x);
 
+        const impact = this.player.vy;
         let onPlat = false;
         for (const plat of this.platforms) {
             const prevY = this.player.y - this.player.vy * delta;
@@ -1424,32 +1505,37 @@ class JungleRun {
                 this.player.y = CONFIG.GROUND_Y;
                 this.player.vy = 0;
                 this.player.onGround = true;
-                if (!wasOnGround) {
-                    this.audio.play('land');
-                    this.emitDust(this.player.x, this.player.y, 6);
-                }
             }
         } else if (!onPlat) {
             this.player.onGround = false;
         }
 
+        if (!wasOnGround && this.player.onGround && impact > 1) {
+            this.landing = Math.min(1, impact / 14);
+            this.stride = 0;
+            this.audio.play('land');
+            this.emitDust(this.player.x, this.player.y, Math.ceil(6 * this.landing));
+        }
         const settle = 1 - Math.pow(0.8, delta);
         this.player.rotation += (0 - this.player.rotation) * settle;
-        this.player.scale.x = this.player.facing;
         this.player.scale.y += (1 - this.player.scale.y) * settle;
 
         this.playerShadow.x = this.player.x;
-        this.playerShadow.y = CONFIG.GROUND_Y + 7;
-        const h = Math.max(0, CONFIG.GROUND_Y - this.player.y);
+        this.playerShadow.y = onPlat ? this.player.y + 2 : CONFIG.GROUND_Y + 3;
+        const h = Math.max(0, this.playerShadow.y - this.player.y);
         this.playerShadow.scale.x = Math.max(0.4, 1.0 - h / 240);
         this.playerShadow.alpha = Math.max(0.06, 0.35 - h / 550);
 
         this.distance = Math.max(0, Math.floor((this.player.x - 150) / 10));
-        this.updatePlayerAnimation(delta, autoSpeed + Math.abs(this.player.vx));
+        // O avanço real evita "correr parado" ao frear contra o movimento automático.
+        const dx = this.player.x - prevX;
+        if (this.player.onGround && Math.abs(dx) > .02) this.player.facing = Math.sign(dx);
+        this.player.scale.x = this.player.facing;
+        this.updatePlayerAnimation(delta, Math.abs(dx) / Math.max(.01, delta));
 
         if (this.invincibleFrames > 0) {
             this.invincibleFrames -= delta;
-            this.player.alpha = Math.floor(this.invincibleFrames / 4) % 2 ? 0.3 : 1.0;
+            this.player.alpha = this.reducedMotion ? .88 : .88 + .12 * Math.cos(this.invincibleFrames * .32);
         } else {
             this.player.alpha = 1.0;
         }
@@ -1458,8 +1544,13 @@ class JungleRun {
     updatePlayerAnimation(delta, speed) {
         const time = this.app.ticker.lastTime / 1000;
         const visual = this.player.visual;
-        const frameRate = 7.0 + Math.min(5.0, speed * 0.5);
-        const runFrame = Math.floor(time * frameRate) % this.playerRunTextures.length;
+        // Integre a fase, não multiplique o relógio pela velocidade instantânea:
+        // trocar de direção e pausar já não pulam poses da sequência.
+        if (this.player.onGround) {
+            const rate = Math.min(17, speed * 3.9, 7 + speed * 1.2);
+            this.stride = (this.stride + rate * delta / 60) % this.playerRunTextures.length;
+        }
+        const runFrame = Math.floor(this.stride);
         const climbFrame = Math.floor(time * 8.0) % 2;
         
         let nextPose = 'run-0';
@@ -1499,7 +1590,7 @@ class JungleRun {
             targetScaleY = 1.05 - bob;
             targetRot = 0;
         } else if (this.player.onGround && speed > 0.3) {
-            const phase = time * frameRate * Math.PI * 0.5;
+            const phase = this.stride * Math.PI * 0.5;
             const str = Math.sin(phase);
             targetY = Math.abs(str) * 2.0;
             targetRot = str * 0.02;
@@ -1511,10 +1602,17 @@ class JungleRun {
             targetScaleY = 0.98;
         }
 
+        if (!this.reducedMotion) {
+            targetScaleX += this.landing * .09;
+            targetScaleY -= this.landing * .15;
+        }
+        this.landing *= Math.pow(.76, delta);
         visual.y += (targetY - visual.y) * 0.28 * delta;
         visual.rotation += (targetRot - visual.rotation) * 0.20 * delta;
 
-        const base = this.player.baseSpriteScale;
+        // Todas as poses têm a mesma escala corporal, inclusive nas escaladas.
+        const base = 108 / this.player.sprite.texture.height;
+        this.player.baseSpriteScale = base;
         this.player.sprite.scale.x += (base * targetScaleX - this.player.sprite.scale.x) * 0.20 * delta;
         this.player.sprite.scale.y += (base * targetScaleY - this.player.sprite.scale.y) * 0.20 * delta;
         

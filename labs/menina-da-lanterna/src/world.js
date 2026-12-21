@@ -105,18 +105,19 @@ export class Zone {
     /** Há obstáculo num círculo de raio r em (x, z)? `y` (opcional) ignora obstáculos mais baixos (câmera). */
     blocked(x, z, r, y = null) {
         for (const c of this.colliders) {
-            if (y !== null && y > this.heightAt(c.x, c.z) + c.h) continue;
             const dx = x - c.x;
             const dz = z - c.z;
-            if (dx * dx + dz * dz < (r + c.r) * (r + c.r)) return true;
+            // A altura do terreno só interessa se a lente toca a projeção em XZ.
+            if (dx * dx + dz * dz < (r + c.r) * (r + c.r)
+                && (y === null || y <= this.heightAt(c.x, c.z) + c.h)) return true;
         }
         for (const b of this.boxes) {
-            if (y !== null && y > this.heightAt(b.x, b.z) + b.h) continue;
             const dx = x - b.x;
             const dz = z - b.z;
             const lx = dx * b.c - dz * b.s;
             const lz = dx * b.s + dz * b.c;
-            if (Math.abs(lx) < b.hw + r && Math.abs(lz) < b.hd + r) return true;
+            if (Math.abs(lx) < b.hw + r && Math.abs(lz) < b.hd + r
+                && (y === null || y <= this.heightAt(b.x, b.z) + b.h)) return true;
         }
         // o rio só se cruza pela ponte (e só depois de as bóias acenderem)
         if (this.river && y === null && this.river.dist(x, z, 6) < 3.7 + r) {

@@ -113,7 +113,7 @@ export class CollisionWorld {
      * Devolve um objeto reaproveitado — leia/copie os campos antes da próxima chamada.
      * @returns {{x:number,y:number,z:number,grounded:boolean,hit:boolean}}
      */
-    resolveCapsule(px, py, pz, radius, height, vx, vz, dt, step = 0.42) {
+    resolveCapsule(px, py, pz, radius, height, vx, vz, dt, step = 0.42, snapDown = 0.08) {
         let x = px + vx * dt;
         let z = pz + vz * dt;
         let y = py;
@@ -183,7 +183,7 @@ export class CollisionWorld {
         if (fnGround !== null && (ground === null || fnGround > ground)) ground = fnGround;
         let grounded = false;
         if (ground !== null) {
-            if (y <= ground + 0.08) {
+            if (y <= ground + snapDown) {
                 y = ground;
                 grounded = true;
             }

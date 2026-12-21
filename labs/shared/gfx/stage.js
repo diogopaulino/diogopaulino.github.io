@@ -34,7 +34,7 @@
  * `GL_INVALID_FRAMEBUFFER_OPERATION: Attachment has zero size`.
  *
  * RESOLUÇÃO DINÂMICA — a cada 0,5 s mede o fps médio:
- *   fps < 42 → pixelRatio −0,1 (mín. 0,6)   ·   fps > 57 → +0,05 (máx. do tier)
+ *   fps < 42 → pixelRatio −0,1 (mín. 0,6)   ·   fps > 57 por 2 s → +0,1 (máx. do tier)
  * Se já está no mínimo e o fps segue < 30 por 3 s, o tier cai um degrau
  * (high → medium → low): o pós é recriado mais leve, a sombra encolhe e os
  * ouvintes de `stage.onTier(fn)` são avisados (grama/floresta reduzem a carga).
@@ -437,6 +437,9 @@ export function createStage({
     function render(dt = 1 / 60, elapsed = dt) {
         if (disposed || contextLost || document.hidden) return false;
         if (!state.sizeOk && !resize()) return false;
+        // Redimensionar o drawing buffer apaga o quadro. Aplique a mudança
+        // antes do desenho, inclusive no primeiro quadro após trocar de tier.
+        measure(elapsed);
         state.t += dt;
         sky.update(state.t, dt);
         let focus = stage.focus;
@@ -457,7 +460,6 @@ export function createStage({
         updateWind(state.t, state.wind * (0.85 + Math.sin(state.t * 0.13) * 0.3));
         renderer.info.reset();
         pipeline.render(scene, camera, dt);
-        measure(elapsed);
         return true;
     }
 

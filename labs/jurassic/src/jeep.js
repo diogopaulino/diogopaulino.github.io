@@ -41,7 +41,7 @@
  *   arfagem e rolagem: oscilador amortecido θ'' = ω²(θ_alvo − θ) − 2ζω·θ',  ω = 9 rad/s, ζ = 0,45
  *   carroceria: mola-amortecedor  y'' = k·(ȳ − y) − c·y',  k = 90, c = 11  (quica ao passar em lombadas)
  *   fora da trilha: costela de vaca  ±0,012 rad · min(1, v/8) de vibração nos alvos
- *   curso de cada roda = clamp(g_i − y; ±0,20 m): a roda acompanha o chão dentro do batente
+ *   curso da roda relativo ao chassi inclinado: ±0,20 m; relevo uniforme não esgota a suspensão
  * CÂMBIO (só som e HUD): marcha k enquanto v < 0,92·gears[k];  rpm = 850 + 3150·v / gears[k]
  */
 
@@ -122,8 +122,10 @@ function tireGeometry() {
 }
 
 function rimGeometry() {
+    // Perfil no sentido do fundo até a face externa, para que as
+    // normais do disco apontem para o mesmo lado que as porcas.
     const dish = lathe([[0.0, 0.05], [0.07, 0.05], [0.09, 0.02], [0.17, 0.0], [0.22, 0.05], [0.262, 0.12], [0.27, 0.13],
-        [0.262, 0.14], [0.25, 0.13], [0.25, -0.12], [0.262, -0.13]], 28);
+        [0.262, 0.14], [0.25, 0.13], [0.25, -0.12], [0.262, -0.13]].reverse(), 28);
     const parts = [dish];
     for (let i = 0; i < 5; i++) {
         const a = (i / 5) * Math.PI * 2;
@@ -163,6 +165,39 @@ function emblemTexture() {
     });
 }
 
+// Lona encerada com sarja, costuras, reforços e número de identificação
+// da patrulha. O eixo longo da textura segue o comprimento da capota.
+function canopyTexture() {
+    return canvasTexture(384, 512, (ctx, w, h) => {
+        ctx.fillStyle = '#c2a476';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#194843';
+        for (const x of [14, w - 44]) {
+            ctx.fillRect(x, 0, 30, h);
+            ctx.fillRect(x < w / 2 ? x + 35 : x - 10, 0, 5, h);
+        }
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#20483e';
+        ctx.font = '900 182px sans-serif';
+        ctx.fillText('04', w / 2, 326);
+        ctx.fillStyle = '#b79768';
+        ctx.fillRect(62, 257, 260, 7);
+        ctx.strokeStyle = '#f3e5ba';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 3]);
+        for (const x of [23, 36, w - 23, w - 36]) {
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, h);
+            ctx.stroke();
+        }
+        // O entrelaçamento some nos mipmaps, sem cintilar à distância.
+        ctx.fillStyle = 'rgba(49,27,11,.16)';
+        for (let y = 0; y < h; y += 3) ctx.fillRect(0, y, w, 1);
+        for (let x = 0; x < w; x += 3) ctx.fillRect(x, 0, 1, h);
+    });
+}
+
 export function buildJeep(quality) {
     const root = new THREE.Group();
     root.name = 'jeep';
@@ -177,7 +212,7 @@ export function buildJeep(quality) {
     const steel = new THREE.MeshStandardMaterial({ color: 0xb9c0c4, roughness: 0.3, metalness: 0.95 });
     const rubber = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.92, metalness: 0, side: THREE.DoubleSide });
     const rimMat = new THREE.MeshStandardMaterial({ color: 0xd9d3c2, roughness: 0.5, metalness: 0.55 });
-    const canvas = new THREE.MeshStandardMaterial({ color: 0xd8ccae, roughness: 0.95, metalness: 0, side: THREE.DoubleSide });
+    const canvas = new THREE.MeshStandardMaterial({ map: canopyTexture(), roughness: 0.95, metalness: 0, side: THREE.DoubleSide });
     const leather = pbrMaterial('brown_leather', { color: 0xb08a66, repeat: 2 });
     leather.color.multiplyScalar(2.4); // o couro fotogramétrico é escuro: ganho para ler como caramelo
     const glass = new THREE.MeshPhysicalMaterial({
@@ -188,6 +223,7 @@ export function buildJeep(quality) {
         color: 0xffffff, roughness: 0.05, transparent: true, opacity: 0.35, envMapIntensity: 2, clearcoat: 1, depthWrite: false
     });
     const lampMat = new THREE.MeshStandardMaterial({ color: 0xfff4d6, emissive: 0xffe9b8, emissiveIntensity: 0.4, roughness: 0.25, metalness: 0.6 });
+    const reverseMat = new THREE.MeshStandardMaterial({ color: 0xc6c0ad, emissive: 0xfff1c6, emissiveIntensity: 0, roughness: 0.24 });
     const tailMat = new THREE.MeshStandardMaterial({ color: 0x5a0d08, emissive: 0xff2a14, emissiveIntensity: 0.3, roughness: 0.3 });
 
     // ── carroceria pintada ──
@@ -244,6 +280,11 @@ export function buildJeep(quality) {
             dark.push(xf(g, s * 0.93, 0.5, z));
         }
     }
+    // Molduras das lanternas e abas dos para-barros.
+    for (const s of [-1, 1]) {
+        dark.push(xf(rbox(.192, .322, .072, .02, 1), s * .72, .85, -1.956));
+        dark.push(xf(rbox(.312, .41, .036, .014, 1), s * TR, .41, -1.8, -.1));
+    }
     body.add(mesh(merge(dark), trim, { name: 'jeepTrim' }));
 
     // ── aço: grade horizontal, para-choques, quebra-mato, santantônio, guincho ──
@@ -291,7 +332,13 @@ export function buildJeep(quality) {
         }
         top.push(ring);
     }
-    body.add(mesh(loft(top), canvas, { name: 'jeepCanopy' }));
+    const canopy = loft(top);
+    const { position, uv } = canopy.attributes;
+    // Projeção superior. O eixo +X do carro aponta à esquerda do motorista.
+    for (let i = 0; i < position.count; i++) {
+        uv.setXY(i, .5 - position.getX(i) / 1.48, (position.getZ(i) + 1.66) / 1.86);
+    }
+    body.add(mesh(canopy, canvas, { name: 'jeepCanopy' }));
 
     // ── bancos de couro ──
     const seats = [];
@@ -332,8 +379,12 @@ export function buildJeep(quality) {
     body.add(mesh(merge(housing), steel, { name: 'jeepLampHousing' }));
     body.add(mesh(merge(lampGeo), lampMat, { cast: false, name: 'jeepLamps' }));
     body.add(mesh(merge(lensGeo), lens, { cast: false, receive: false }));
-    const tails = [];
-    for (const s of [-1, 1]) tails.push(xf(rbox(0.12, 0.2, 0.05, 0.02, 1), s * 0.72, 0.9, -1.945));
+    const tails = [], reverse = [];
+    for (const s of [-1, 1]) {
+        tails.push(xf(rbox(.15, .175, .052, .018, 1), s * .72, .902, -1.995));
+        reverse.push(xf(rbox(.15, .075, .052, .016, 1), s * .72, .761, -1.995));
+    }
+    body.add(mesh(merge(reverse), reverseMat, { cast: false }));
     body.add(mesh(merge(tails), tailMat, { cast: false }));
 
     // ── emblema nas portas e no capô ──
@@ -351,8 +402,9 @@ export function buildJeep(quality) {
     const rimGeo = rimGeometry();
     const spare = new THREE.Group();
     spare.add(mesh(tireGeo, rubber), mesh(rimGeo, rimMat));
-    spare.rotation.y = -Math.PI / 2;
-    spare.position.set(0, 1.0, -2.06);
+    // A face abaulada e os parafusos do estepe apontam para trás (−Z).
+    spare.rotation.y = Math.PI / 2;
+    spare.position.set(0, 1.0, -2.095);
     body.add(spare);
 
     // ── rodas: pivô (direção) → giro ──
@@ -401,11 +453,12 @@ export function buildJeep(quality) {
     driver.object.position.set(0.4, 1.06 - driver.seatHeight, -0.1);
     body.add(driver.object);
 
-    return { root, body, wheels, lights, lampMat, tailMat, steerWheel, driver };
+    return { root, body, wheels, lights, lampMat, tailMat, reverseMat, steerWheel, driver };
 }
 
 const G = 9.81;
 const SUB = 1 / 120;
+const STEERING_STEP = 1 / 60;
 
 export class Jeep {
     constructor(scene, quality) {
@@ -425,6 +478,7 @@ export class Jeep {
         this.slip = 0;
         this.yawRate = 0;
         this.steer = 0;
+        this.steerClock = 0;
         this.delta = 0;
         this.throttle = 0;
         this.brake = 0;
@@ -441,11 +495,15 @@ export class Jeep {
         this.rpm = 850;
         this.reverseHold = 0;
         this.lightsOn = true;
+        this.runningLight = .3;
         this.onRoad = true;
         this.grip = 1;
         this.collider = null;
         this.head = new THREE.Vector3();
-        this.driverState = { mode: 'sit', upper: 'ride', speed: 1 };
+        // Assenta o guarda antes do primeiro quadro, evitando a transição
+        // de pé para sentado através da capota.
+        this.driverState = { mode: 'sit', upper: 'ride', speed: 1, blend: 0 };
+        this.driver.update(.001, this.driverState);
         this._out = { x: 0, z: 0, y: 0, speed: 0 };
     }
 
@@ -455,7 +513,7 @@ export class Jeep {
         this.yaw = spawn.yaw;
         this.vx = this.vz = 0;
         this.speed = this.slip = this.yawRate = 0;
-        this.steer = this.delta = 0;
+        this.steer = this.delta = this.steerClock = 0;
         this.throttle = this.brake = 0;
         this.aLong = this.aLat = 0;
         this.pitch = this.roll = this.pitchV = this.rollV = 0;
@@ -464,6 +522,11 @@ export class Jeep {
         this.gear = 1;
         this.rpm = 850;
         this.reverseHold = 0;
+        this.handbrake = false;
+        this.reverseMat.emissiveIntensity = 0;
+        this.tailMat.emissiveIntensity = this.runningLight;
+        this.steerWheel.rotation.z = 0;
+        for (const w of this.wheels) w.pivot.rotation.y = w.spin.rotation.x = 0;
         this.y = world ? world.heightAt(this.x, this.z) : 0;
         // o jipe também é obstáculo para os dinossauros (dinâmico; ele mesmo se ignora em collide)
         if (world && !this.collider) this.collider = world.addCollider(this.x, this.z, 1.7, false);
@@ -472,12 +535,14 @@ export class Jeep {
             this.collider.z = this.z;
         }
         this._place(world, 0, true);
+        Object.assign(this._out, { x: this.x, y: this.y, z: this.z, speed: 0 });
     }
 
     setLights(on, night = 1) {
         this.lightsOn = on;
         this.lampMat.emissiveIntensity = on ? 2 + night * 4 : 0.15;
-        this.tailMat.emissiveIntensity = on ? 1.5 + night * 3 : 0.2;
+        this.runningLight = on ? 0.65 + night * 1.5 : 0.12;
+        this.tailMat.emissiveIntensity = this.runningLight;
         for (const l of this.lights) {
             l.intensity = on ? 30 + night * 110 : 0;
             // a sombra do farol só é desenhada com ele aceso (o mapa custa uma passada da cena)
@@ -551,9 +616,12 @@ export class Jeep {
         this.mesh.rotation.set(0, this.yaw, 0);
         this.body.rotation.set(this.pitch, 0, this.roll, 'YXZ');
         this.body.position.y = 0.03;
+        // O batente limita apenas o curso relativo à carroceria. Antes,
+        // numa rampa de 20°, a roda dianteira afundava 26 cm no solo.
+        const dz = -Math.sin(this.pitch), dx = Math.sin(this.roll) * Math.cos(this.pitch);
         for (const w of this.wheels) {
-            // curso da roda: ela acompanha o chão dentro do batente da suspensão
-            w.pivot.position.y = WR + clamp(w.g - this.y, -0.2, 0.2);
+            const base = dx * w.x + dz * w.z;
+            w.pivot.position.y = WR + base + clamp(w.g - this.y - base, -.2, .2);
         }
         this.head.set(this.x, this.y + 1.75, this.z);
     }
@@ -666,6 +734,7 @@ export class Jeep {
     }
 
     update(dt, input, world, wet = 0) {
+        if (!(dt > 0)) return this._out;
         dt = Math.min(dt, 1 / 20);
         const J = JEEP;
         const move = input.move;
@@ -695,14 +764,23 @@ export class Jeep {
 
         // caixa de direção com velocidade finita; ângulo máximo cai com a velocidade
         const steerIn = clamp(move.x, -1, 1);
-        const rate = J.steerRate * (Math.abs(steerIn) < 0.05 ? 1.4 : 1) * dt;
-        this.steer += clamp(steerIn - this.steer, -rate, rate);
-        this.delta = this.steer * J.steerMax / (1 + Math.abs(this.speed) / 9);
+        const rate = J.steerRate * (Math.abs(steerIn) < 0.05 ? 1.4 : 1);
         this.onRoad = world.onRoad(this.x, this.z);
 
         const n = Math.max(1, Math.ceil(dt / SUB));
         const h = dt / n;
-        for (let i = 0; i < n; i++) this._step(h, world, wet);
+        // A direção mantém a resposta original de 60 Hz. Os pneus
+        // integram até duas vezes por comando, inclusive em telas lentas.
+        for (let i = 0; i < n; i++) {
+            if (this.steerClock <= 1e-9) {
+                const limit = rate * STEERING_STEP;
+                this.steer += clamp(steerIn - this.steer, -limit, limit);
+                this.delta = this.steer * J.steerMax / (1 + Math.abs(this.speed) / 9);
+                this.steerClock += STEERING_STEP;
+            }
+            this.steerClock -= h;
+            this._step(h, world, wet);
+        }
         if (this.collider) {
             this.collider.x = this.x;
             this.collider.z = this.z;
@@ -722,12 +800,20 @@ export class Jeep {
         const rpmT = 850 + 3150 * clamp(av / top, 0, 1.05) + (Math.abs(this.throttle) > 0 && av < 1 ? 900 * Math.abs(this.throttle) : 0);
         this.rpm = damp(this.rpm, rpmT, 10, dt);
 
-        // rodas: giro = distância / raio; as dianteiras esterçam
-        const spin = (this.speed * dt) / WR;
+        // Ackermann: a roda interna descreve um raio menor. Projeta-se
+        // V + ω × r na direção de cada pneu, inclusive em ré e ao derrapar.
+        const tan = Math.tan(-this.delta);
         for (const w of this.wheels) {
-            w.spin.rotation.x += spin;
-            if (w.front) w.pivot.rotation.y = -this.delta;
+            const angle = w.front ? Math.atan2(tan, 1 - w.x * tan / J.wheelBase) : 0;
+            w.pivot.rotation.y = angle;
+            if (!w.front && this.handbrake) continue;
+            const along = this.speed - w.x * this.yawRate;
+            const across = this.slip + w.z * this.yawRate;
+            w.spin.rotation.x += (along * Math.cos(angle) + across * Math.sin(angle)) * dt / WR;
         }
+        // O assistente de rampa não acende a luz de freio sem pedal.
+        this.tailMat.emissiveIntensity = this.handbrake || (z !== 0 && this.brake > 0) ? 7 : this.runningLight;
+        this.reverseMat.emissiveIntensity = this.gear < 0 || this.throttle < 0 ? 3 : 0;
         this.steerWheel.rotation.z = this.steer * 1.9;
         this.driver.update(dt, this.driverState);
 

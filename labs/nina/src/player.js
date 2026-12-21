@@ -24,7 +24,7 @@
  *     θ ← θ + Δ(θ, yaw+π)·(1 − exp(−1,8·(v/galope)·dt))
  *   oclusão: amostra o relevo em 10 pontos do segmento alvo→câmera e testa troncos
  *   (círculos) e o celeiro (caixa); encurta o raio até antes do primeiro obstáculo
- *   (aproxima rápido, 18/s; volta devagar, 3/s). Se o obstáculo é o relevo, a câmera
+ *   (aproxima na hora; volta devagar, 3/s). Se o obstáculo é o relevo, a câmera
  *   também sobe (φ −= 0,9 rad/s até 0,85). Nunca abaixo de chão/água + 0,32 m.
  *
  * Trilha de migalhas (para a fila de filhotes): um ponto a cada 0,2 m andados,
@@ -32,6 +32,7 @@
  */
 
 import * as THREE from 'three';
+import { freeReach } from '../../shared/camera-collision.js';
 import { createCreature } from '../../shared/gfx/creature.js';
 import { gaitFor } from './animals.js?v=23';
 import { BARN_SIZE } from './builds.js?v=23';
@@ -49,7 +50,7 @@ const SPAWN = { x: 0, z: 6.5 };
 /** Altura típica das copas/troncos e do celeiro para a oclusão da câmera (m). */
 const TRUNK_H = 4.5;
 const BARN_H = BARN_SIZE.ridge;
-const CAM_SAMPLES = 10;
+const terrainBlocks = (valley, x, y, z) => y < valley.groundHeight(x, z) + 0.3;
 const RECENTER_K = 1.8;
 
 function wrap(a) {
@@ -427,17 +428,7 @@ export class Player {
         const dx = want.x - lt.x;
         const dy = want.y - lt.y;
         const dz = want.z - lt.z;
-        let hit = 1;
-        // relevo
-        for (let i = 1; i <= CAM_SAMPLES; i++) {
-            const t = i / CAM_SAMPLES;
-            const x = lt.x + dx * t;
-            const z = lt.z + dz * t;
-            if (lt.y + dy * t < valley.groundHeight(x, z) + 0.3) {
-                hit = (i - 1) / CAM_SAMPLES;
-                break;
-            }
-        }
+        let hit = freeReach(lt, dx, dy, dz, 1, 10, valley, terrainBlocks);
         this.terrainHit = hit < 1;
         // troncos (círculo 2D + altura)
         const len2 = dx * dx + dz * dz;
@@ -482,7 +473,7 @@ export class Player {
         }
         const fit = Math.max(this.minR * 0.45, this.spherical.radius * hit - 0.2);
         const target = Math.min(this.spherical.radius, fit);
-        this.camR = THREE.MathUtils.damp(this.camR, target, target < this.camR ? 18 : 3, dt);
+        this.camR = target < this.camR ? target : THREE.MathUtils.damp(this.camR, target, 3, dt);
         const cam = this.camera.position;
         const r = this.camR / Math.max(this.spherical.radius, 1e-3);
         cam.set(lt.x + dx * r, lt.y + dy * r, lt.z + dz * r);

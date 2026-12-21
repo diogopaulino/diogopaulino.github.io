@@ -58,7 +58,7 @@ const num = (v) => {
 };
 
 /** Gera o trecho GLSL das ondas já desenrolado (evita índices dinâmicos). */
-function gerstnerGLSL() {
+export function gerstnerGLSL() {
     let body = '';
     for (const w of WAVES) {
         const k = TWO_PI / w.len;

@@ -84,11 +84,10 @@ vec3 gfxAtmosphere(vec3 dir) {
 }
 
 float gfxCloudNoise(vec2 uv) {
-    float n = texture2D(uNoiseTex, uv).r * 0.5;
-    n += texture2D(uNoiseTex, uv * 2.13 + 0.37).r * 0.26;
-    n += texture2D(uNoiseTex, uv * 4.71 + 0.11).r * 0.14;
-    n += texture2D(uNoiseTex, uv * 9.37 + 0.63).r * 0.10;
-    return n;
+    // O atlas já contém três frequências independentes (8, 16 e 32).
+    // O canal mais fino perturba o contorno e evita faixas paralelas.
+    vec3 layers = texture2D(uNoiseTex, uv).rgb;
+    return dot(layers, vec3(0.56, 0.29, 0.15));
 }
 
 float gfxCloudDensity(vec2 uv) {
@@ -108,8 +107,10 @@ vec4 gfxClouds(vec3 dir) {
     vec3 L = mix(uSunDir, uMoonDir, uNight);
     vec2 ls = normalize(L.xz + 1e-4) * 0.035 * (1.2 - L.y);
     float d2 = gfxCloudDensity(uv + ls);
-    float d3 = gfxCloudDensity(uv + ls * 2.2);
-    float shade = exp(-(d2 * 1.5 + d3 * 0.9));
+    // Longe da borda, basta estimar a massa de nuvem na escala maior.
+    float d3 = smoothstep(0.93 - uCloudCover, 1.35 - uCloudCover,
+                          texture2D(uNoiseTex, uv + ls * 2.2).r);
+    float shade = exp(-(d2 * 1.5 + d3 * 0.9 + d * 0.25));
     float mu = max(dot(dir, L), 0.0);
     vec3 col = mix(uCloudShade, uCloudLit, shade * (0.55 + 0.45 * (1.0 - d)));
     col += uCloudLit * pow(mu, 10.0) * (1.0 - d) * 0.9; // contorno prateado
@@ -202,8 +203,9 @@ export function createSky({
     generateEnvironment = true
 } = {}) {
     const noiseTex = makeNoiseTexture();
+    const hdr = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
     const lutRT = new THREE.WebGLRenderTarget(512, 256, {
-        type: THREE.HalfFloatType,
+        type: hdr ? THREE.HalfFloatType : THREE.UnsignedByteType,
         format: THREE.RGBAFormat,
         depthBuffer: false,
         magFilter: THREE.LinearFilter,
@@ -290,7 +292,7 @@ export function createSky({
                     vec3 sp = dir * 190.0;
                     vec3 cell = floor(sp);
                     float h = hash3(cell);
-                    float star = smoothstep(0.988, 1.0, h) * smoothstep(0.42, 0.0, length(fract(sp) - 0.5));
+                    float star = smoothstep(0.988, 1.0, h) * (1.0 - smoothstep(0.0, 0.42, length(fract(sp) - 0.5)));
                     float tw = 0.7 + 0.3 * sin(uTime * (2.0 + h * 5.0) + h * 40.0);
                     vec3 sc = mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.9, 0.75), fract(h * 31.0));
                     col += sc * star * tw * 1.6 * uNight * smoothstep(0.0, 0.25, dir.y) * (1.0 - md);
@@ -300,7 +302,7 @@ export function createSky({
                 col = col * (1.0 - cl.a) + cl.rgb;
 
                 // abaixo do horizonte: tom de chão/neblina (quase nunca visível)
-                col = mix(col, uGroundColor * (0.35 + 0.65 * (1.0 - uNight)), smoothstep(0.0, -0.06, dir.y));
+                col = mix(col, uGroundColor * (0.35 + 0.65 * (1.0 - uNight)), smoothstep(0.0, 0.06, -dir.y));
                 gl_FragColor = vec4(col, 1.0);
             }
         `
@@ -335,14 +337,15 @@ export function createSky({
                 col = col * (1.0 - cl.a) + cl.rgb;
                 // hemisfério inferior: rebote do chão, tingido pelo céu do horizonte
                 vec3 gnd = uGroundColor * (dot(col, vec3(0.333)) * 1.1 + 0.02);
-                col = mix(col, gnd, smoothstep(0.0, -0.12, dir.y));
+                col = mix(col, gnd, smoothstep(0.0, 0.12, -dir.y));
                 gl_FragColor = vec4(col, 1.0);
             }
         `
     });
     const lutQuad = new FullScreenQuad(lutMat);
 
-    const pmrem = generateEnvironment ? new THREE.PMREMGenerator(renderer) : null;
+    // O PMREM do Three exige um destino de meia precisão.
+    const pmrem = generateEnvironment && hdr ? new THREE.PMREMGenerator(renderer) : null;
     if (scene) scene.environmentIntensity = envIntensity;
     let envRT = null;
 
@@ -484,6 +487,7 @@ export function createSky({
         },
 
         setClouds(cover) {
+            if (uniforms.uCloudCover.value === cover) return;
             uniforms.uCloudCover.value = cover;
             state.dirty = true;
             state.envDirty = true;
@@ -496,16 +500,16 @@ export function createSky({
             state.envCooldown -= dt;
             if (state.dirty) bake();
             if (state.envDirty && state.envCooldown <= 0) {
-                if (state.dirty) bake();
                 bakeEnvironment();
                 state.envCooldown = 0.35;
             }
         },
 
-        /** Força LUT + IBL imediatamente (use no boot, antes de compilar shaders). */
+        /** Sincroniza antes do primeiro quadro. O warmup pode ocorrer
+         * depois da montagem do palco, sem mudar o céu entre as duas chamadas. */
         flush() {
-            bake();
-            bakeEnvironment();
+            if (state.dirty) bake();
+            if (state.envDirty) bakeEnvironment();
         },
 
         dispose() {

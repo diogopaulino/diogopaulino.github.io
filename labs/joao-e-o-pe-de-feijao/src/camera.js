@@ -12,11 +12,12 @@
  *   colisão raio P → C amostrado a cada ≤ 0,3 m contra: caixas (paredes), cilindro do caule
  *           (casca + 0,15 m),
  *           lâminas das folhas (faixa de ±0,5 m na superfície, pegada + 0,35 m), terreno
- *           (+0,3 m) — a distância encolhe na hora (λ = 40) e volta devagar (λ = 3)
+ *           (+0,3 m) — a distância encolhe na hora e volta devagar (λ = 3)
  *   piso    C_y ≥ chão(C) + 0,45 · dentro do salão do castelo, presa às paredes
  */
 
 import * as THREE from 'three';
+import { freeReach } from '../../shared/camera-collision.js';
 import { CAMERA } from './config.js?v=12';
 import { clamp, lerpAngle } from './utils.js?v=12';
 import { leafSurface, angDiff } from './leaves.js?v=12';
@@ -114,9 +115,7 @@ export class CameraRig {
         const dy = Math.sin(this.pitch);
         const dz = Math.cos(this.yaw) * cp;
         const free = this._cast(world, this.pivot, dx, dy, dz, want);
-        const k = free < this.cur ? 40 : 3;
-        this.cur += (free - this.cur) * (1 - Math.exp(-k * dt));
-        this.cur = Math.min(this.cur, free); // nunca além do ponto livre: sem atravessar nada
+        this.cur = free <= this.cur ? free : this.cur + (free - this.cur) * (1 - Math.exp(-3 * dt));
 
         const P = this.pivot;
         this.pos.set(P.x + dx * this.cur, P.y + dy * this.cur, P.z + dz * this.cur);
@@ -155,18 +154,12 @@ export class CameraRig {
         const y0 = Math.min(P.y, P.y + dy * maxD) - 1;
         const y1 = Math.max(P.y, P.y + dy * maxD) + 1;
         for (const l of world.platforms) if (l.y > y0 && l.y < y1) NEAR_LEAVES.push(l);
-        const sc = world.stalkCam;
-        for (let i = 1; i <= n; i++) {
-            const t = (i / n) * maxD;
-            const x = P.x + dx * t;
-            const y = P.y + dy * t;
-            const z = P.z + dz * t;
-            if (this._blocked(world, x, y, z, sc)) return Math.max(CAMERA.near, t - maxD / n - 0.2);
-        }
-        return maxD;
+        const free = freeReach(P, dx, dy, dz, maxD, n, world, this._blocked);
+        return free < maxD ? Math.max(CAMERA.near, free - 0.2) : maxD;
     }
 
-    _blocked(world, x, y, z, sc) {
+    _blocked(world, x, y, z) {
+        const sc = world.stalkCam;
         // terreno/nuvem entre o João e a câmera
         if (world.heightAt(x, z) + 0.3 > y) return true;
         // caule: cilindro de raio casca + 0,15 m em volta do eixo serpenteante (o João agarra

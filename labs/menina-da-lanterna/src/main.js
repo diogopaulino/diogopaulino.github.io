@@ -886,7 +886,9 @@ class Game {
         this.player.cameraPosition(CAM, this.world, dt || 0.016);
         this.player.lookAt(LOOK);
         const k = 1 - Math.exp(-12 * (dt || 0.016));
-        this.camera.position.lerp(CAM, k);
+        // Não amortecer a aproximação de novo depois de uma colisão.
+        if (this.player.camFree < this.player.camDist - 0.01) this.camera.position.copy(CAM);
+        else this.camera.position.lerp(CAM, k);
         this.camera.lookAt(LOOK);
     }
 

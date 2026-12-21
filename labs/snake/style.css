@@ -367,10 +367,11 @@ canvas {
 
    O aparelho inteiro é escalado por `--device-scale` (0,79 num iPhone SE), e o
    `transform` encolhe o alvo junto: 44px de CSS viravam ~35px de dedo. Dividir
-   pelo fator devolve os 44px físicos. Com scale 1 a conta dá exatamente os -7px
-   e -14px de antes. */
+   pelo fator compensa a escala. A folga de 2px evita perder um pixel
+   de toque no arredondamento das bordas em coordenadas fracionárias. */
 .d-pad {
-    --hit: calc((var(--touch-target, 44px) / var(--device-scale, 1) - 30px) / 2);
+    --cross-hit: calc((var(--touch-target, 44px) / var(--device-scale, 1) - 30px) / 2);
+    --hit: calc(((var(--touch-target, 44px) + 2px) / var(--device-scale, 1) - 30px) / 2);
 }
 
 .d-pad > button::after {
@@ -380,7 +381,7 @@ canvas {
 }
 
 .d-pad > .d-pad-up::after {
-    inset: calc(var(--hit) * -2) calc(var(--hit) * -1) 0 calc(var(--hit) * -1);
+    inset: calc(var(--hit) * -2) calc(var(--cross-hit) * -1) 0 calc(var(--cross-hit) * -1);
     /* `.d-pad > ` no seletor: sem ele a regra genérica `.d-pad > button::after`
        (mais específica) vencia, e a área de “baixo” cobria o centro da seta
        esquerda no iPhone SE.
@@ -390,7 +391,7 @@ canvas {
 }
 
 .d-pad > .d-pad-down::after {
-    inset: 0 calc(var(--hit) * -1) calc(var(--hit) * -2) calc(var(--hit) * -1);
+    inset: 0 calc(var(--cross-hit) * -1) calc(var(--hit) * -2) calc(var(--cross-hit) * -1);
     z-index: 1;
 }
 

@@ -8,7 +8,7 @@
  *   pulo 1  → vy = JUMP
  *   pulo 2  (pouso < 0.28 s) → vy = JUMP_DBL
  *   pulo 3  (pouso < 0.32 s e correndo) → vy = JUMP_TRI
- *   long jump (agachar + velocidade) → vy = JUMP_LONG, |xz| *= 1.45
+ *   long jump (agachado acima de 7,5 m/s) → vy = JUMP_LONG, |xz| = min(|xz| × 1,48, RUN × 1,35)
  *   ground pound (agachar no ar) → vy = -POUND, xz trava
  *   dive (pulo no ar sem combo) → empurrão para frente
  *

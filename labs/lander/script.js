@@ -698,7 +698,9 @@ function generateTerrain() {
         if (x >= LOGICAL_WIDTH - 65) break;
 
         const baseWidth = Math.max(40, 74 - level * 2);
-        const padWidth = Math.round(baseWidth - Math.random() * 22);
+        // Mesmo no fim da campanha o trem inteiro precisa caber. Com 40 px
+        // de base, o sorteio antigo podia oferecer só 18 px para 23,6 de pernas.
+        const padWidth = Math.max(2 * LANDER_HALF_WIDTH + 4, Math.round(baseWidth - Math.random() * 22));
         const padEnd = Math.min(x + padWidth, LOGICAL_WIDTH - 8);
         const multiplier = padWidth <= 46 ? 5 : padWidth <= 59 ? 3 : 2;
 
@@ -778,13 +780,6 @@ function getCurrentAltitude() {
     const left = getGroundY(f.lx) - f.ly;
     const right = getGroundY(f.rx) - f.ry;
     return Math.max(0, Math.min(left, right) * M_PER_PX);
-}
-
-function findPadAt(screenX) {
-    return landingPads.find(pad => (
-        screenX - LANDER_HALF_WIDTH >= pad.x1
-        && screenX + LANDER_HALF_WIDTH <= pad.x2
-    ));
 }
 
 function padUnder(xa, xb) {
@@ -1284,31 +1279,115 @@ function drawStars(target) {
         target.fillRect(star.x, star.y, star.size, star.size);
     });
     target.globalAlpha = 1;
-    // Esfera iluminada pela direita. A distância à borda reforça a atmosfera.
-    const halo = target.createRadialGradient(330, 70, 16, 330, 70, 40);
-    halo.addColorStop(0, '#48b6ff62');
+    const halo = target.createRadialGradient(330, 84, 35, 330, 84, 77);
+    halo.addColorStop(0, '#48b6ff82');
+    halo.addColorStop(.24, '#2e77cb26');
     halo.addColorStop(1, '#1060ca00');
     target.fillStyle = halo;
-    target.fillRect(290, 30, 80, 80);
-    for (let y = -18; y < 18; y++) {
-        for (let x = -18; x < 18; x++) {
-            const u = (x + .5) / 18;
-            const v = (y + .5) / 18;
-            const r2 = u * u + v * v;
-            if (r2 >= 1) continue;
-            const z = Math.sqrt(1 - r2);
-            const light = clamp(.82 * u - .32 * v + .48 * z, .04, 1);
+    target.fillRect(253, 7, 154, 154);
+    if (earth.width) target.drawImage(earth, 292, 46, 76, 76);
+    drawHighlands(target);
+}
+
+// Textura NASA Blue Marble em resolução própria para o HUD. O disco usa
+// projeção ortográfica, incidência solar N·L e espalhamento próximo à borda.
+// Calculado uma vez ao decodificar a imagem, fora da simulação.
+const earth = document.createElement('canvas');
+earth.width = 0;
+const atlas = new Image();
+atlas.onload = () => {
+    earth.width = atlas.width;
+    earth.height = atlas.height;
+    const globe = earth.getContext('2d');
+    globe.drawImage(atlas, 0, 0);
+    const map = globe.getImageData(0, 0, atlas.width, atlas.height).data;
+    const diameter = earth.width = earth.height = 152;
+    const image = globe.createImageData(diameter, diameter);
+    for (let y = 0; y < diameter; y++) {
+        for (let x = 0; x < diameter; x++) {
+            const u = (2 * x + 1) / diameter - 1;
+            const v = (2 * y + 1) / diameter - 1;
+            if (u * u + v * v >= 1) continue;
+            const z = Math.sqrt(1 - u * u - v * v);
+            const light = clamp(1.28 * (.82 * u - .32 * v + .48 * z), .025, 1.2);
             const rim = (1 - z) ** 3;
-            const clouds = Math.sin(v * 41 + Math.sin(7 * u) * 2) + Math.cos(25 * u + v * 16);
-            const white = Math.max(0, clouds - .55) * 118 + (Math.abs(v) > .86 ? 90 : 0);
-            const land = Math.sin(u * 12 + v * 4) + Math.cos(v * 13) + .25 * clouds > 1.05;
-            const red = (white + (land ? 115 : 34)) * light + 37 * rim;
-            const green = (white + (land ? 157 : 108)) * light + 119 * rim;
-            const blue = (white + (land ? 104 : 202)) * light + 158 * rim + 17;
-            target.fillStyle = `rgb(${red},${green},${blue})`;
-            target.fillRect(330 + x, 70 + y, 1, 1);
+            const lon = Math.floor(atlas.width * (.41 + Math.atan2(u, z) / (2 * Math.PI)));
+            const lat = Math.floor(atlas.height * (.5 + Math.asin(v) / Math.PI));
+            const src = (lon + lat * atlas.width) * 4;
+            const dst = (x + y * diameter) * 4;
+            const swirl = v * 26 + Math.sin(8 * u + 5 * v) * 4;
+            const clouds = Math.sin(swirl) + Math.cos(u * 19 - v * 9)
+                + Math.sin(swirl * 4 + 36 * u) * .34 + Math.cos(97 * v + x * 5) * .65;
+            const white = Math.max(0, clouds - .65) * 83;
+            image.data[dst] = (map[src] + white + 15) * light + 57 * rim;
+            image.data[dst + 1] = (map[src + 1] + white + 48) * light + 146 * rim;
+            image.data[dst + 2] = (map[src + 2] + white + 90) * light + 205 * rim;
+            image.data[dst + 3] = 255;
         }
     }
+    globe.putImageData(image, 0, 0);
+    starfieldDirty = true;
+};
+atlas.src = './assets/earth.webp';
+
+// Relevo distante sem colisão, calculado só na criação do fundo. Seções da
+// frente para trás ocultam os vales. O gradiente de altura dá a normal local
+// e a maior elevação à direita recorta a sombra projetada pelo sol rasante.
+let highlands;
+function drawHighlands(target) {
+    const width = LOGICAL_WIDTH;
+    const height = 286;
+    if (highlands) {
+        target.drawImage(highlands, 0, LOGICAL_HEIGHT - height);
+        return;
+    }
+    const pixels = target.createImageData(width, height);
+    let seed = 1729;
+    const noise = new Float32Array(256 * 256);
+    for (let i = 0; i < noise.length; i++) {
+        seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+        noise[i] = seed / 4294967296;
+    }
+    function sample(x, z) {
+        const u = x | 0, v = z | 0;
+        const dx = x - u, dz = z - v;
+        const k = (u & 255) + (v & 255) * 256;
+        return (noise[k] * (1 - dx) + noise[(k + 1) & 65535] * dx) * (1 - dz)
+            + (noise[(k + 256) & 65535] * (1 - dx) + noise[(k + 257) & 65535] * dx) * dz;
+    }
+    const ridge = new Float32Array(width);
+    const previous = new Int16Array(width).fill(height);
+    for (let z = 182; z >= 0; z--) {
+        let horizon = 0;
+        for (let x = width - 1; x >= 0; x--) {
+            let elevation = 0;
+            for (let scale = 128; scale >= 2; scale /= 2) {
+                elevation += scale * (.5 - Math.abs(.5 - sample((x + .52 * z) / scale, z / scale)));
+            }
+            const dx = x + 1 < width ? ridge[x + 1] - elevation : 0;
+            const dz = elevation - ridge[x];
+            const l = (.44 - dx - dz * .4) / Math.sqrt(1 + dx * dx + dz * dz);
+            const sun = elevation < horizon ? 0 : Math.max(0, l);
+            horizon = Math.max(horizon, elevation) - .42;
+            ridge[x] = elevation;
+            const shade = 15 + z * .035 + sun * (79 - z * .28);
+            const top = Math.max(0, (135 + z * 1.15 - elevation) | 0);
+            for (let y = top; y < previous[x] && y < height; y++) {
+                const i = (y * width + x) * 4;
+                pixels.data[i] = shade;
+                pixels.data[i + 1] = shade + 5;
+                pixels.data[i + 2] = shade + 14;
+                pixels.data[i + 3] = 255;
+            }
+            previous[x] = Math.min(previous[x], top);
+        }
+    }
+    const strip = document.createElement('canvas');
+    strip.width = width;
+    strip.height = height;
+    strip.getContext('2d').putImageData(pixels, 0, 0);
+    highlands = strip;
+    target.drawImage(highlands, 0, LOGICAL_HEIGHT - height);
 }
 
 function drawTerrain(target) {
@@ -1453,6 +1532,22 @@ function drawLandingGuide(target) {
     if (gameState !== 'PLAYING' || lander.crashed) return;
     const lim = limits();
 
+    // No Fácil, mostre a deriva se o motor for cortado agora. Uma marca
+    // a cada meio segundo de voo balístico (sem empuxo residual), até 6 s.
+    if (mode === 'easy') {
+        const f = computeFeet();
+        target.fillStyle = '#a4dcffbd';
+        const r = 1.5 / camera.z;
+        for (let t = .5; t <= 6; t += .5) {
+            const dx = lander.vx * t * PX_PER_M;
+            const dy = (lander.vy * t + PHYSICS.gravity * t * t / 2) * PX_PER_M;
+            const x = lander.x + dx, y = lander.y + dy;
+            if (x < 0 || x > LOGICAL_WIDTH || y < CEILING) break;
+            if (f.ly + dy >= getGroundY(f.lx + dx) || f.ry + dy >= getGroundY(f.rx + dx)) break;
+            if (dx * dx + dy * dy > 20 * 20) target.fillRect(x - r, y - r, 2 * r, 2 * r);
+        }
+    }
+
     // Vetor velocidade
     const speed = Math.hypot(lander.vx, lander.vy);
     if (speed > 0.15) {
@@ -1478,7 +1573,8 @@ function drawLandingGuide(target) {
     if (altitude > 56) return;
     const ok = Math.abs(lander.vx) <= lim.vx && lander.vy <= lim.vy
         && Math.abs(normalizeAngle(lander.angle)) * 180 / Math.PI <= lim.angle;
-    const pad = findPadAt(lander.x);
+    // getCurrentAltitude atualizou as sapatas. Use o mesmo critério da colisão.
+    const pad = padUnder(feet.lx, feet.rx);
     const groundY = getGroundY(lander.x);
     const alpha = 0.35 + 0.65 * (1 - altitude / 56);
     target.save();

@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { updateWind } from '../../shared/gfx/flora.js';
 import { FIXED_STEP, RUN_SPEED, STORAGE_QUALITY, WATER_LEVEL, WORLD_WIDTH, toX, toY, U } from './config.js';
-import { createGame } from './game.js';
+import { createGame } from './game.js?v=2';
 import { createStage } from './stage.js';
 import { buildTerrain, decorate, grassWind } from './terrain.js';
 import { buildBackdrop } from './backdrop.js';
@@ -359,6 +359,8 @@ let accumulator = 0;
 let rafId = 0;
 let time = 0;
 let snapCamera = true;
+let redrawPaused = true;
+canvas.addEventListener('webglcontextrestored', () => { redrawPaused = true; });
 let stepDust = 0;
 let leafClock = 0;
 let moteClock = 0;
@@ -368,6 +370,14 @@ function frame(now) {
     pad.poll();
     rafId = document.hidden ? 0 : requestAnimationFrame(frame);
     timer.update(now);
+    // O controle continua podendo retomar. Na pausa, só redesenhe após
+    // trocar de tema, restaurar o contexto ou mudar o tamanho do palco.
+    if (game.state === 'paused') {
+        if (redrawPaused) draw(0);
+        redrawPaused = false;
+        return;
+    }
+    redrawPaused = true;
     // Trava a 250ms: uma aba que voltou do background não replica meio segundo
     // de física de uma vez.
     const delta = Math.min(timer.getDelta(), 0.25);
@@ -521,6 +531,7 @@ async function boot() {
     const resize = () => {
         const rect = stageEl.getBoundingClientRect();
         stage.resize(rect.width, rect.height);
+        redrawPaused = true;
         if (ready && !rafId && !document.hidden) rafId = requestAnimationFrame(frame);
     };
     new ResizeObserver(resize).observe(stageEl);
@@ -543,6 +554,7 @@ async function boot() {
         const dark = stage.theme === 'dark';
         fx.uniforms.uLight.value.setRGB(dark ? 0.7 : 1, dark ? 0.52 : 0.98, dark ? 0.42 : 0.94);
         backdrop.tint(stage.sky.horizonColor);
+        redrawPaused = true;
     };
     applyLook();
     themeApi?.onChange((name) => {

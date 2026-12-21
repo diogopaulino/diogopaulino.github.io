@@ -11,6 +11,18 @@ A biblioteca reúne céus HDR, texturas PBR e objetos fotogramétricos usados pe
 
 O nome de cada pasta é o identificador do asset no Poly Haven (`https://polyhaven.com/a/<nome>`).
 
+## Terra e Lua
+
+Os mapas abaixo são dados de visualização da NASA, convertidos para WebP. O Orbis mantém pinturas locais como reserva e pede as imagens somente ao selecionar a Terra. As luzes representam um mosaico de 2016, independentemente da data da simulação.
+
+| Arquivo | Resolução | Fonte e crédito |
+| --- | --- | --- |
+| `earth.webp` | 2048 × 1024 | [Blue Marble](https://svs.gsfc.nasa.gov/2915/), NASA Goddard Space Flight Center, Scientific Visualization Studio, Eric Sokolowsky. [Arquivo original](https://svs.gsfc.nasa.gov/vis/a000000/a002900/a002915/bluemarble-2048.png) |
+| `earth-night.webp` | 2048 × 1024 | [Black Marble 2016](https://assets.science.nasa.gov/content/dam/science/esd/eo/images/imagerecords/144000/144898/BlackMarble_2016_3km.jpg), NASA Earth Observatory, Joshua Stevens, dados de Suomi NPP VIIRS e Miguel Román, NASA GSFC |
+| `moon.webp` | 1024 × 512 | [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720/), NASA GSFC, Ernie Wright (USRA), mosaico LROC, NASA/GSFC/Arizona State University. [Mapa de cor](https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_poles_2k.tif) |
+
+O [Lunar Lander](../../lander/assets/earth.webp) usa uma cópia reduzida do Blue Marble para desenhar um disco de 76 px. [Orientações de uso de imagens da NASA](https://www.nasa.gov/nasa-brand-center/images-and-media/).
+
 ## Processamento
 
 - Resolução 1k em tudo: é o ponto em que a textura ainda segura um close em terceira pessoa e o conjunto

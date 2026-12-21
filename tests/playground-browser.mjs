@@ -115,8 +115,13 @@ async function checkControls(path, evaluate, reload) {
             await evaluate("window.restoreScene()");
             await waitFor("!document.querySelector('#scene').ariaBusy && !document.querySelector('#scene').getContext('webgl2').isContextLost()");
             await evaluate("document.querySelector('#exploreStart').click()");
-            await delay(600);
+            // O erro de framebuffer do contexto antigo só aparecia ao trocar de resolução.
+            await evaluate(`new Promise(resolve => {
+                document.querySelector('#scene').style.width = '95%';
+                requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)));
+            })`);
             assert.equal(await evaluate("document.querySelector('#scene').getContext('webgl2').getError()"), 0);
+            await evaluate("document.querySelector('#scene').style.removeProperty('width')");
         } else console.warn('WEBGL_lose_context indisponível, recuperação sem teste.');
     }
     if (lab === 'videogame') {
@@ -157,6 +162,9 @@ async function checkControls(path, evaluate, reload) {
     }
     if (path === '/labs/') {
         assert.ok(await evaluate("!performance.getEntriesByType('resource').some(e => e.name.includes('/previews/full/'))"));
+        if (process.env.CHECK_RENDER === '1') {
+            console.log('Renderização', await evaluate("import('/tests/render-pipeline.mjs').then(m => m.checkRender())"));
+        }
         if (process.env.CHECK_IMAGES === '1') {
             const { checkAssets } = await import('./visual-assets.mjs');
             await checkAssets(evaluate);
@@ -425,6 +433,17 @@ async function checkControls(path, evaluate, reload) {
         assert.equal(chapters.size, 5);
         await evaluate("document.querySelector('#victoryMenuButton').click()");
         await waitFor("window.__lab.game.state === 'menu'");
+    }
+    if (path === '/labs/orbis/') {
+        const earth = `document.querySelector('.world-card[data-index="2"]')`;
+        const maps = `performance.getEntriesByType('resource').filter(e =>
+            ['earth', 'earth-night', 'moon'].some(id => e.name.endsWith('/shared/assets/' + id + '.webp')))`;
+        await waitFor('!!' + earth);
+        assert.equal(await evaluate(maps + '.length'), 0, 'Mapas carregados antes de selecionar a Terra');
+        await evaluate(earth + '.click()');
+        await waitFor(earth + ".ariaCurrent === 'true'");
+        await waitFor(maps + '.length >= 3');
+        assert.equal(await evaluate(`new Set(${maps}.filter(e => e.decodedBodySize > 0).map(e => e.name)).size`), 3);
     }
     if (path === '/labs/poker/') {
         await waitFor("document.querySelector('#intro').open");

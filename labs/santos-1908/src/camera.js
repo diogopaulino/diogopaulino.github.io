@@ -144,6 +144,7 @@ export function createCamera(ctx) {
     return {
         get filmT() { return state.filmT; },
         get playing() { return state.playing; },
+        get moving() { return state.drag || state.release > 0 || state.changed; },
         set playing(v) { state.playing = v; if (v) state.ended = false; },
         get ended() { return state.ended; },
         /** Velocidade de reprodução (0,5× / 1× / 2×) — o filme inteiro, não só o navio. */
@@ -156,7 +157,10 @@ export function createCamera(ctx) {
             state.yaw = state.pitch = 0;
             apply(0);
         },
-        free(pos, lookAt, fov) { state.debug = pos ? { pos, look: lookAt, fov } : null; },
+        free(pos, lookAt, fov) {
+            state.debug = pos ? { pos, look: lookAt, fov } : null;
+            state.changed = true;
+        },
         seek(t) {
             state.filmT = clamp(t, 0, FILM_DURATION - 0.01);
             state.ended = false;
@@ -164,6 +168,7 @@ export function createCamera(ctx) {
             apply(state.filmT);
         },
         update(dt) {
+            state.changed = false;
             if (state.playing) {
                 state.filmT += dt * state.rate;
                 // fim do filme: para no último quadro (main.js mostra o cartão final)

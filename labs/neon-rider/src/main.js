@@ -25,10 +25,10 @@ import {
 } from './config.js?v=17';
 import { clamp, damp, detectMobile, detectSoftwareGL } from './utils.js?v=17';
 import { KMH, BIKES } from './physics.js?v=17';
-import { createSharedMaterials, tintMaterials } from './models.js?v=17';
-import { City, createSky, createRoad } from './world.js?v=17';
-import { Player } from './player.js?v=17';
-import { Traffic } from './traffic.js?v=18';
+import { createSharedMaterials, tintMaterials } from './models.js?v=19';
+import { City, createSky, createRoad } from './world.js?v=19';
+import { Player } from './player.js?v=19';
+import { Traffic } from './traffic.js?v=19';
 import { passStreak } from './overtake.js';
 import { Effects } from './effects.js?v=17';
 import { GameAudio } from './audio.js?v=17';

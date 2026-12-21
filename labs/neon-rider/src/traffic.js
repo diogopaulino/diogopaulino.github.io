@@ -18,7 +18,7 @@
 
 import * as THREE from 'three';
 import { passedClose } from './overtake.js';
-import { createCar, createCassette } from './models.js?v=17';
+import { createCar, createCassette } from './models.js?v=19';
 import { hash, randRange } from './utils.js?v=17';
 
 const LANES = [-5.4, -1.8, 1.8, 5.4];
@@ -38,6 +38,7 @@ function aabbHit(a, bx, bz, bw, bl) {
 export class Traffic {
     constructor(scene, mats, quality) {
         this.scene = scene;
+        this.mats = mats;
         this.cars = [];
         this.tapes = [];
         this.difficulty = { density: 2, kmh: [45, 70], shift: 0.1, tapes: 1 };
@@ -53,11 +54,11 @@ export class Traffic {
             const car = createCar(mats, i);
             car.visible = false;
             // carro gira π: o +x local vira −x do mundo e a traseira fica em −z local
-            const half = (car.userData.length || 4.2) / 2;
+            const half = car.userData.length / 2;
             const sigL = new THREE.Mesh(signalGeo, this.signalMat);
-            sigL.position.set(0.78, 0.62, -half + 0.05);
+            sigL.position.set(0.79, 0.62, -half - 0.022);
             const sigR = new THREE.Mesh(signalGeo, this.signalMat);
-            sigR.position.set(-0.78, 0.62, -half + 0.05);
+            sigR.position.set(-0.79, 0.62, -half - 0.022);
             sigL.visible = sigR.visible = false;
             car.add(sigL, sigR);
             scene.add(car);
@@ -120,7 +121,12 @@ export class Traffic {
         let mask = 0;
         for (const other of this.cars) {
             if (!other.live || other === skip) continue;
-            if (Math.abs(other.z - z) < span) mask |= 1 << other.lane;
+            if (Math.abs(other.z - z) >= span) continue;
+            mask |= 1 << other.lane;
+            // A seta reserva o destino. Durante o deslocamento, a origem
+            // segue ocupada até o carro terminar de atravessar a divisória.
+            if (other.signalT > 0) mask |= 1 << other.nextLane;
+            if (other.shiftT >= 0) mask |= 1 << (other.lane - other.dir);
         }
         return mask;
     }
@@ -141,6 +147,7 @@ export class Traffic {
         car.z = car.prevZ = z;
         car.cruise = (lo + hash(z * 3.1) * (hi - lo)) / KMH * LANE_SPEED[lane];
         car.speed = car.cruise;
+        car.brakeTimer = 0;
         car.shiftT = -1;
         car.signalT = 0;
         car.dir = 0;
@@ -229,6 +236,8 @@ export class Traffic {
             let target = car.cruise;
             if (leaderGap < safe) target = Math.min(car.cruise, leaderSpeed * Math.max(0, leaderGap / safe));
             const dv = target - car.speed;
+            // Persistência mínima de 200 ms para ler a frenagem até em telas lentas.
+            car.brakeTimer = dv < -.05 ? .2 : Math.max(0, car.brakeTimer - h);
             // freia até 4 m/s² por carro; pela moto, frenagem de emergência (8 m/s²)
             const decel = bikeLeads && leaderGap < safe * 0.6 ? 8 : 4;
             car.speed = Math.max(0, car.speed + Math.max(-decel * h, Math.min(1.5 * h, dv)));
@@ -289,6 +298,7 @@ export class Traffic {
                 yaw = Math.atan2(vx, car.speed);
             }
             car.mesh.rotation.y = Math.PI - yaw;
+            car.mesh.userData.tails.material = car.brakeTimer > 0 ? this.mats.braking : this.mats.running;
             const signalling = car.dir !== 0 && blinkOn;
             car.sigL.visible = signalling && car.dir < 0;
             car.sigR.visible = signalling && car.dir > 0;

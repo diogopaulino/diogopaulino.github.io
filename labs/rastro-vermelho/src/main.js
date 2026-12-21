@@ -36,9 +36,9 @@ import { createPipeline } from '../../shared/gfx/post.js';
 import { configureTextures } from '../../shared/gfx/textures.js';
 import { detectSoftwareGL } from '../../shared/gfx/core.js';
 import { clamp, damp, lerp, angleDelta, terrainHeight, roadX, biomeAt, LANDMARKS, freshPlayer, stepRiding, worldClock, loadSettings, saveSettings, loadJourney, saveJourney } from './simulation.js?v=16';
-import { World, PROFILES } from './world.js?v=16';
+import { World, PROFILES } from './world.js?v=17';
 import { loadKits } from './assets.js?v=14';
-import { createMount, createOutlaw } from './actors.js?v=15';
+import { createMount, createOutlaw } from './actors.js?v=17';
 import { Effects } from './effects.js?v=14';
 import { Soundscape } from './audio.js';
 const $ = s => document.querySelector(s), canvas = $('#scene');
@@ -296,7 +296,6 @@ class RastroVermelho {
             if (this.state === 'menu') { this.world.update(p.x, p.z); this.menuCamera(dt); }
             this.updateHorse(live, 0); this.updateAtmosphere(live); this.effects.update(live);
         }
-        this.render(dt);
         // Adapta só a qualidade automática, sob pressão contínua de GPU e com o streaming em dia.
         this._acc = (this._acc || 0) + raw; this._frames = (this._frames || 0) + 1;
         if (this._acc >= .6) {
@@ -307,6 +306,7 @@ class RastroVermelho {
                 if (Math.abs(next - this.pr) >= .03) { this.pr = next; this.resize(); }
             }
         }
+        this.render(dt);
     }
     update(dt) {
         this.elapsed += dt; this.lastHud += dt; this.lastSave += dt;
@@ -358,7 +358,8 @@ class RastroVermelho {
         // inclinação real da curva: tan φ = a_lat / g, com a_lat = ω·v (limitada a ~12°)
         root.rotation.z = damp(root.rotation.z, clamp((p.yawRate || 0) * p.speed / 9.81, -.21, .21) * .6, 4, dt || 1);
         const aiming = this.aimTimer > 0 || (this.focusActive && this.aliveCount() > 0);
-        this.horse.update(dt, Math.abs(p.speed), steer, aiming, clamp(angleDelta(0, this.look.yaw), -1.5, 1.5), clamp((this.aimPitch || 0), -.5, .5));
+        this.horse.update(dt, p.speed, steer, aiming, clamp(angleDelta(0, this.look.yaw), -1.5, 1.5),
+            clamp((this.aimPitch || 0), -.5, .5), this.settings.reducedMotion || this.reducedMotion);
     }
     /** Poeira a cada batida de casco: o osso da canela passa pelo ponto mais baixo (dy troca de sinal). */
     updateHooves() {

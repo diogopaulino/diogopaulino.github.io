@@ -24,6 +24,7 @@ import { makeBearer, turnTo } from './actors.js?v=32';
 
 const ATTACK_TIME = 0.5;
 const STRIKE_AT = 0.2;
+const ATTACK_BUFFER = 0.12; // guarda um único toque no fim da recuperação
 /** tempo de "aterrissagem pesada" (s) depois de cair com |vy| > 7 m/s */
 const LAND_TIME = 0.2;
 
@@ -47,7 +48,7 @@ export class Player {
         this.maxHealth = 3;
         this.invuln = 0;
         this.hasRing = false;
-        this.attackT = 0;
+        this.attackT = this.attackBuffer = 0;
         this.struck = true;
         this.hurtT = 0;
         this.footTimer = 0;
@@ -111,7 +112,7 @@ export class Player {
         this.jumping = this.jumpAnim = false;
         this.coyoteT = this.bufferT = this.airT = this.landT = 0;
         this.invuln = 0;
-        this.attackT = 0;
+        this.attackT = this.attackBuffer = this.footTimer = 0;
         this.struck = true;
         this.moving = this.sprinting = this.wantsMove = false;
     }
@@ -194,14 +195,11 @@ export class Player {
         if (!this.grounded) k *= PLAYER.airControl;
         this.vx = damp(this.vx, tvx, k, dt);
         this.vz = damp(this.vz, tvz, k, dt);
-        const speed = Math.hypot(this.vx, this.vz);
-        this.speed = speed;
-        this.moving = speed > 0.3;
-        this.sprinting = this.moving && move.sprint && speed > PLAYER.jog + 0.4;
+        const requested = Math.hypot(this.vx, this.vz);
 
         // giro do corpo: mais rápido parado, arco mais aberto em corrida
         if (active) this.facing = Math.atan2(dx, dz);
-        const turn = PLAYER.turnSlow + (PLAYER.turnFast - PLAYER.turnSlow) * clamp(speed / PLAYER.sprint, 0, 1);
+        const turn = PLAYER.turnSlow + (PLAYER.turnFast - PLAYER.turnSlow) * clamp(requested / PLAYER.sprint, 0, 1);
         this.yaw = turnTo(this.yaw, this.facing, 1 - Math.exp(-turn * (this.grounded ? 1 : 0.5) * dt));
 
         // ---- pulo: coyote + buffer + altura variável ----
@@ -226,6 +224,8 @@ export class Player {
 
         // ---- horizontal: eixo a eixo (desliza ao longo de paredes) ----
         const b = world.bounds;
+        const px = this.x;
+        const pz = this.z;
         const hereG = world.heightAt(this.x, this.z);
         const ref = this.grounded ? Math.max(this.y, hereG) : this.y;
         const nx = clamp(this.x + this.vx * dt, b.minX, b.maxX);
@@ -238,6 +238,14 @@ export class Player {
             if (this._free(world, this.x, nz, ref)) this.z = nz;
             else this.vz *= 0.2;
         }
+
+        // Passos, corrida e recentralização seguem o deslocamento efetivo.
+        // Assim, segurar o direcional contra uma parede não produz passos.
+        const moved = Math.hypot(this.x - px, this.z - pz);
+        const speed = moved / Math.max(dt, 1e-4);
+        this.speed = speed;
+        this.moving = speed > 0.3;
+        this.sprinting = this.moving && move.sprint && speed > PLAYER.jog + 0.4;
 
         // ---- vertical ----
         const wasGrounded = this.grounded;
@@ -275,13 +283,17 @@ export class Player {
                 info.strike = true;
             }
         }
-        if (!this.pose && input.consumeAttack() && this.attackT <= 0) {
+        if (this.pose || !this.alive) this.attackBuffer = 0;
+        else if (input.consumeAttack()) this.attackBuffer = ATTACK_BUFFER;
+        else this.attackBuffer = Math.max(0, this.attackBuffer - dt);
+        if (this.attackBuffer > 0 && this.attackT <= 0) {
+            this.attackBuffer = 0;
             this.attackT = ATTACK_TIME;
             this.struck = false;
             info.attacking = true;
         }
 
-        if (this.moving && this.grounded) this.footTimer += dt * speed;
+        if (this.moving && this.grounded) this.footTimer += moved;
         else if (!this.moving) this.footTimer = 0;
 
         this.animate(dt, speed);
@@ -290,7 +302,7 @@ export class Player {
 
         // passo a cada ~0,9 m (passada do halfling)
         info.footstep = this.footTimer > 0.9 && this.grounded;
-        if (info.footstep) this.footTimer = 0;
+        if (info.footstep) this.footTimer -= 0.9;
         info.moving = this.moving;
         return info;
     }

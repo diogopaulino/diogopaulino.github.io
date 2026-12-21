@@ -305,7 +305,8 @@ class Game {
 
     loop = () => {
         const tick = () => {
-            const dt = Math.min(0.033, this.delta());
+            const elapsed = this.delta();
+            const dt = Math.min(0.033, elapsed);
             if (this.state === 'play') {
                 this.update(dt);
             } else if (this.world) {
@@ -319,8 +320,8 @@ class Game {
                 this.world.update(slow, this.worldTime, this.camera, this.focus);
                 this.effects.update(slow);
             }
+            this.measure(elapsed);
             this.render(dt);
-            this.measure(dt);
         };
         if (window.LabRuntime) {
             this._raf = LabRuntime.createLoop(() => tick());

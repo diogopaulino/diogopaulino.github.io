@@ -386,10 +386,9 @@ class Atelier {
             const interval = moving || this.renderDirty ? 1000 / 60 : 1000 / 20;
             if (now - (this.lastRenderAt || 0) < interval - 1) return;
             const elapsed = now - (this.lastRenderAt || now);
-            const dt = Math.min(0.05, Math.max(0, elapsed / 1000));
             this.lastRenderAt = now;
             const start = performance.now();
-            this.frame(dt);
+            this.frame(now);
             this.scene.render();
             this.frameCount = (this.frameCount || 0) + 1;
             if (this._dirtyFrames > 0) this._dirtyFrames--;
@@ -995,7 +994,7 @@ class Atelier {
 
     tween(dur, fn) {
         return new Promise((resolve) => {
-            this.anims.push({ t: 0, dur: this.reducedMotion ? 0.01 : dur, fn, resolve });
+            this.anims.push({ start: performance.now(), dur: this.reducedMotion ? 0.01 : dur, fn, resolve });
         });
     }
 
@@ -1236,7 +1235,7 @@ class Atelier {
         this.scene.stopAnimation(this.camera);
         this.camera.inertialAlphaOffset = this.camera.inertialBetaOffset = this.camera.inertialRadiusOffset = 0;
         const delta = Math.atan2(Math.sin(alpha - this.camera.alpha), Math.cos(alpha - this.camera.alpha));
-        this.cameraTransition = { t: 0, from: [this.camera.alpha, this.camera.beta, this.camera.radius], to: [this.camera.alpha + delta, beta, radius] };
+        this.cameraTransition = { start: performance.now(), from: [this.camera.alpha, this.camera.beta, this.camera.radius], to: [this.camera.alpha + delta, beta, radius] };
         this.renderDirty = true;
     }
 
@@ -1626,11 +1625,12 @@ class Atelier {
         document.getElementById('startLabel').textContent = 'Nova partida';
     }
 
-    frame(dt) {
+    // As curvas são analíticas. O tempo do lance começa na entrada,
+    // sem contar quadros ociosos nem alongar o bloqueio em GPU lenta.
+    frame(now) {
         if (this.cameraTransition) {
             const c = this.cameraTransition;
-            c.t += dt;
-            const t = this.reducedMotion ? 1 : Math.min(1, c.t / 0.55);
+            const t = this.reducedMotion ? 1 : Math.min(1, (now - c.start) / 550);
             const k = easeInOut(t);
             [this.camera.alpha, this.camera.beta, this.camera.radius] = c.from.map((v, i) => v + (c.to[i] - v) * k);
             if (t === 1) this.cameraTransition = null;
@@ -1639,8 +1639,7 @@ class Atelier {
         if (this.anims.length) this.lights.shadowGen.getShadowMap().resetRefreshCounter();
         for (let i = this.anims.length - 1; i >= 0; i--) {
             const a = this.anims[i];
-            a.t += dt;
-            const k = Math.min(1, a.t / a.dur);
+            const k = Math.min(1, (now - a.start) / (a.dur * 1000));
             a.fn(k);
             if (k >= 1) {
                 a.resolve();

@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { createHuman, poseHuman, SKIN_TONES } from '../../shared/gfx/human.js';
 import { createParticles } from '../../shared/gfx/particles.js';
-import { seeded, clamp } from '../../shared/gfx/core.js';
+import { seeded, clamp, smoothstep } from '../../shared/gfx/core.js';
 import { buildSteamer } from './ships.js';
 import { kasatoPose, LAYOUT, SHIP_DYN } from './config.js';
 
@@ -98,6 +98,7 @@ export function createKasato(ctx, world) {
     scene.add(smoke.mesh);
 
     const pose = {};
+    const float = {};
     const top = new THREE.Vector3();
     const bow = new THREE.Vector3();
     let frame = 0;
@@ -109,8 +110,11 @@ export function createKasato(ctx, world) {
             kasatoPose(t, pose);
             const moving = clamp(pose.speed / SHIP_DYN.vmax, 0, 1);
             const g = ship.group;
-            g.position.set(pose.x, Math.sin(t * 0.5) * 0.06 * (0.3 + moving), pose.z);
-            g.rotation.set(Math.sin(t * 0.42) * 0.006 * (0.4 + moving), pose.heading, Math.sin(t * 0.31 + 1) * 0.008 * (0.4 + moving));
+            // O vapor responde menos à ondulação no canal abrigado e junto ao cais.
+            const swell = (1 - 0.6 * smoothstep(-780, -430, pose.z)) * (0.11 + moving * 0.36);
+            world.ocean.floatAt(pose.x, pose.z, t, pose.heading, LAYOUT.kasatoLength * 0.36, LAYOUT.kasatoBeam * 0.47, float, swell);
+            g.position.set(pose.x, float.y, pose.z);
+            g.rotation.set(float.pitch, pose.heading, float.roll * 0.55, 'YXZ');
             g.updateMatrixWorld();
 
             top.copy(ship.funnelTop).applyMatrix4(g.matrixWorld);
@@ -123,7 +127,7 @@ export function createKasato(ctx, world) {
             smoke.update(t);
 
             bow.set(0, 0, LAYOUT.kasatoLength / 2).applyMatrix4(g.matrixWorld);
-            world.ocean.setWake(0, bow.x, bow.z, pose.heading, moving * 0.36, LAYOUT.kasatoBeam / 2, LAYOUT.kasatoLength);
+            world.ocean.setWake(0, bow.x, bow.z, pose.heading, moving * 0.51, LAYOUT.kasatoBeam / 2, LAYOUT.kasatoLength);
 
             // pessoas: só anima perto da câmera (metade por frame)
             frame++;

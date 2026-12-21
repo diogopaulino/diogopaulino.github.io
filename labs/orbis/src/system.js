@@ -30,7 +30,7 @@ import {
     NEBULA_VERT, NEBULA_FRAG,
     STARFIELD_VERT, STARFIELD_FRAG,
     MOON_FRAG
-} from './shaders.js?v=5';
+} from './shaders.js?v=6';
 import {
     GM_SUN, G, makeOrbit, orbitPosition, orbitPointAtE, orbitSpeed,
     poleToEcliptic, primeNodeToEcliptic, axialTilt, wrapPi
@@ -80,6 +80,8 @@ function planetUniforms(p) {
         uSunPos: { value: new THREE.Vector3(0, 0, 0) },
         uMap: { value: null },
         uUseMap: { value: 0 },
+        uNightMap: { value: null },
+        uEarth: { value: false },
         uPaint: { value: p.paint ?? 1 },
         uSpecGain: { value: p.spec ?? 0.15 }
     };
@@ -170,6 +172,40 @@ export class StarSystem {
         return this._tex.get(id);
     }
 
+    // A visão geral usa as pinturas. Só o primeiro voo para a Terra pede
+    // os mapas orbitais. O atlas antigo continua válido durante a decodificação.
+    _earthDetail(body) {
+        if (body.loadingEarth || body.uniforms.uEarth.value) return;
+        body.loadingEarth = true;
+        const load = async id => {
+            const image = new Image();
+            image.src = new URL('../../shared/assets/' + id + '.webp', import.meta.url).href;
+            await image.decode();
+            return image;
+        };
+        const replace = (id, image) => {
+            const map = this._map(id);
+            // Não redimensione uma textura que já foi enviada à GPU.
+            map.dispose();
+            map.image = image;
+            map.needsUpdate = true;
+        };
+        // A Lua pode terminar de carregar depois da Terra.
+        load('moon').then(image => replace('moon', image)).catch(() => {});
+        Promise.all([load('earth'), load('earth-night')]).then(([day, night]) => {
+            replace('earth', day);
+            const lights = new THREE.Texture(night);
+            lights.colorSpace = THREE.SRGBColorSpace;
+            lights.wrapS = THREE.RepeatWrapping;
+            lights.needsUpdate = true;
+            body.uniforms.uNightMap.value = lights;
+            body.uniforms.uEarth.value = true;
+        }).catch(() => {
+            // Sem rede, mantenha a pintura e permita tentar no próximo voo.
+            body.loadingEarth = false;
+        });
+    }
+
     _buildBackground() {
         // Fundo "no infinito": acompanha a câmera (sem paralaxe) e é desenhado
         // antes de tudo, sem depth — nenhum planeta distante some atrás dele.
@@ -177,7 +213,7 @@ export class StarSystem {
         this.background.scale.setScalar(1.6); // estrelas a 61–138 u: pontos finos, como no céu real
         this.scene.add(this.background);
 
-        const nebGeo = new THREE.SphereGeometry(90, 32, 20);
+        const nebGeo = new THREE.SphereGeometry(90, 112, 64);
         this.nebulaUniforms = {
             uA: { value: new THREE.Color(0.03, 0.05, 0.14) },
             uB: { value: new THREE.Color(0.1, 0.03, 0.07) },
@@ -470,6 +506,7 @@ export class StarSystem {
         );
         clouds.scale.set(1, flat, 1);
         clouds.userData.planetIndex = index;
+        clouds.visible = p.clouds >= 0.01;
         holder.add(clouds);
 
         const atmosUniforms = {
@@ -493,6 +530,7 @@ export class StarSystem {
             })
         );
         atmos.scale.set(1, flat, 1);
+        atmos.visible = p.atmos > 0;
         holder.add(atmos);
 
         const span = p.ringSpan || [1.45, 2.35];
@@ -677,6 +715,8 @@ export class StarSystem {
         u.uPaint.value = params.paint ?? 1;
         u.uSpecGain.value = params.spec ?? u.uSpecGain.value;
 
+        body.clouds.visible = params.clouds >= 0.01;
+        body.atmos.visible = params.atmos > 0;
         body.cloudUniforms.uCover.value = params.clouds;
         body.atmosUniforms.uDensity.value = params.atmos;
         body.atmosUniforms.uAurora.value = params.aurora;
@@ -730,6 +770,8 @@ export class StarSystem {
     /** Foco: realça a órbita e mostra as órbitas das luas do planeta (−1 = sistema). */
     setSolo(index) {
         this.focusIndex = index;
+        const body = this.bodies[index];
+        if (body?.params.texture === 'earth') this._earthDetail(body);
         this.bodies.forEach((b, i) => {
             b.root.visible = true;
             b.moons.forEach((m) => { m.line.visible = i === index; });
