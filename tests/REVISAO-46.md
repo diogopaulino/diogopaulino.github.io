@@ -158,13 +158,26 @@ Testei guardar e recuperar uma combinação, sortear, desfazer, voltar à origin
 
 ### [Matrix](../labs/matrix/)
 
-Piso em perspectiva, reflexos dos glifos, ondas de luz ao arrastar e letras que se transformam na mensagem escolhida.
+A chuva digital ocupa a tela inteira. Os símbolos têm desenho vetorial próprio. Cada coluna acende uma linha por vez, deixa um rastro verde e se apaga em outra velocidade. O piso com reflexos continua disponível nos efeitos.
 
-Testei ativar e desativar o piso, projetar uma frase, pausar e restaurar ajustes. A projeção também aceita Enter.
+Testei pausa, ajustes, projeção por Enter, toque para sair do cinema e captura em PNG sem os controles. Quem já tinha preferências salvas pode usar **Restaurar** para ver os novos padrões.
 
 | Antes | Depois |
 |---|---|
 | [![Matrix antes](../.github/comparativos/revisao-46/matrix-antes.webp)](../.github/comparativos/revisao-46/matrix-antes.webp) | [![Matrix depois](../.github/comparativos/revisao-46/matrix-depois.webp)](../.github/comparativos/revisao-46/matrix-depois.webp) |
+
+#### Nova revisão da chuva digital
+
+[Antes com o piso ligado](../.github/comparativos/matrix-anterior.webp) · [Depois em tela inteira](../.github/comparativos/matrix-atual.webp) · [Ver cinco segundos de movimento](../.github/comparativos/matrix-movimento.webp)
+
+Este par compara a [revisão anterior do PR](https://github.com/diogopaulino/diogopaulino.github.io/tree/a774cd260eb68c228cb1c032740c6539bae075dc) com a nova chuva. As duas capturas usam o canvas do navegador em 1280 × 800, no modo cinema, após 2,5 segundos simulados a 60 Hz. O relógio e a semente inicial foram os mesmos. A distribuição dos símbolos mudou.
+
+| Medição no Chromium sem aceleração gráfica | Anterior | Atual |
+| --- | ---: | ---: |
+| Primeira execução | 26,2 fps | 59,2 fps |
+| Segunda execução | 32,0 fps | 58,1 fps |
+
+Cronometrei 150 intervalos de `requestAnimationFrame` por execução após 2,8 segundos de aquecimento, em 1280 × 800 e escala de tela 1. O teste usou o modo cinema e as configurações padrão de cada versão. Os resultados representam o intervalo entre quadros neste ambiente, com o piso desligado na configuração atual. Ainda falta medir em celulares físicos.
 
 ### [CyberOS Terminal](../labs/cyberos/)
 

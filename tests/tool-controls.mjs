@@ -15,6 +15,56 @@ export async function checkTools(lab, evaluate, waitFor) {
         })()`);
         assert.ok(peaks.every(p => p > 0.0001 && p < 1), 'Picos dos passos ' + peaks);
     }
+    if (lab === 'matrix') {
+        await evaluate("document.querySelector('#bootSkip').click()");
+        await waitFor("!document.querySelector('#boot').open");
+        assert.deepEqual(await evaluate(`(() => {
+            const el = id => document.getElementById(id);
+            const key = name => document.activeElement.dispatchEvent(
+                new KeyboardEvent('keydown', { key: name, bubbles: true }));
+            el('toggleControls').click();
+            const focus = document.activeElement.id;
+            el('reset').click();
+            const floor = el('floor').checked;
+            el('speed').focus();
+            key('Escape');
+            const closed = el('controls').inert && document.activeElement === el('toggleControls');
+            el('cinema').click();
+            key('c');
+            const visible = !document.body.classList.contains('cinema') && !el('controls').inert;
+            el('message').value = 'TESTE 47';
+            el('message').dispatchEvent(new Event('input'));
+            el('message').focus();
+            key('Enter');
+            return [focus, floor, closed, visible, el('controls').inert];
+        })()`), ['closeControls', false, true, true, true]);
+
+        await evaluate("document.querySelector('#cinema').click()");
+        await waitFor("document.body.classList.contains('pointer-idle')");
+        assert.deepEqual(await evaluate(`(async () => {
+            const el = id => document.getElementById(id);
+            const canvas = el('matrix');
+            canvas.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true }));
+            const awake = !document.body.classList.contains('pointer-idle') && !el('cinemaTools').inert;
+            el('cinemaPause').click();
+            const paint = () => new Promise(requestAnimationFrame);
+            await paint();
+            const pixels = () => canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+            const frame = pixels();
+            await paint();
+            await paint();
+            const next = pixels();
+            const still = frame.every((v, i) => v === next[i]);
+            const lit = frame.some((v, i) => i % 4 === 1 && v > 100);
+            el('pauseBadge').click();
+            el('cinemaExit').click();
+            el('toggleControls').click();
+            el('message').value = '';
+            el('message').dispatchEvent(new Event('input'));
+            el('closeControls').click();
+            return [awake, still, lit, el('pauseBadge').hidden, el('cinemaTools').inert];
+        })()`), [true, true, true, true, true]);
+    }
     if (lab === 'calculator') {
         assert.deepEqual(await evaluate(`(() => {
             const hit = selector => document.querySelector(selector).click();

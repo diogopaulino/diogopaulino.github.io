@@ -6,33 +6,33 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Matrix — chuva digital interativa | Diogo Paulino</title>
     <meta name="description"
-        content="Simulação fiel da chuva digital de Matrix: glifos katakana espelhados, bloom CRT, scanlines e controles completos.">
+        content="Explore uma chuva digital inspirada em Matrix, com glifos espelhados, rastros luminosos e mensagens que você projeta no código.">
     <link rel="canonical" href="https://diogopaulino.com.br/labs/matrix/">
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" type="image/svg+xml" href="/labs/marks/matrix.svg">
     <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/matrix.jpg">
-    <meta property="og:image:alt" content="Colunas de caracteres verdes em várias profundidades">
+    <meta property="og:image:alt" content="Chuva de símbolos espelhados com pontas brancas e rastros verdes sobre fundo preto">
     <meta property="og:image:width" content="1280">
     <meta property="og:image:height" content="800">
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
     <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/matrix.jpg">
-    <meta name="twitter:image:alt" content="Colunas de caracteres verdes em várias profundidades">
+    <meta name="twitter:image:alt" content="Chuva de símbolos espelhados com pontas brancas e rastros verdes sobre fundo preto">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
     <meta property="og:url" content="https://diogopaulino.com.br/labs/matrix/">
     <meta property="og:title" content="Matrix — chuva digital interativa | Diogo Paulino">
-    <meta property="og:description" content="Simulação fiel da chuva digital de Matrix: glifos katakana espelhados, bloom CRT, scanlines e controles completos.">
+    <meta property="og:description" content="Explore uma chuva digital inspirada em Matrix, com glifos espelhados, rastros luminosos e mensagens que você projeta no código.">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Matrix — chuva digital interativa | Diogo Paulino">
-    <meta name="twitter:description" content="Simulação fiel da chuva digital de Matrix: glifos katakana espelhados, bloom CRT, scanlines e controles completos.">
+    <meta name="twitter:description" content="Explore uma chuva digital inspirada em Matrix, com glifos espelhados, rastros luminosos e mensagens que você projeta no código.">
     <meta name="theme-color" content="#000000">
     <link rel="stylesheet" href="/assets/fonts/share-tech-mono/font.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=18">
-    <link rel="stylesheet" href="style.css?v=8">
+    <link rel="stylesheet" href="style.css?v=9">
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -41,7 +41,7 @@
           "@type": "WebApplication",
           "name": "Matrix",
           "url": "https://diogopaulino.com.br/labs/matrix/",
-          "description": "Simulação fiel da chuva digital de Matrix: glifos katakana espelhados, bloom CRT, scanlines e controles completos.",
+          "description": "Explore uma chuva digital inspirada em Matrix, com glifos espelhados, rastros luminosos e mensagens que você projeta no código.",
           "applicationCategory": "WebApplication",
           "operatingSystem": "Any",
           "inLanguage": "pt-BR",
@@ -96,7 +96,7 @@
             </template>
             <template data-slot="actions">
                 <button id="pauseBtn" class="icon-btn" aria-label="Pausar a chuva" aria-pressed="false"
-                    title="Pausar (Espaço)" type="button">
+                    aria-keyshortcuts="P Space" title="Pausar (Espaço)" type="button">
                     <svg class="ic-pause" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                         stroke-width="2" stroke-linecap="round" aria-hidden="true">
                         <path d="M9 5v14M15 5v14" />
@@ -106,14 +106,14 @@
                         <path d="M7 5l12 7-12 7z" />
                     </svg>
                 </button>
-                <button id="cinema" class="icon-btn" aria-label="Modo cinema" title="Modo cinema (H)" type="button">
+                <button id="cinema" class="icon-btn" aria-label="Modo cinema" aria-keyshortcuts="H" title="Modo cinema (H)" type="button">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                         stroke-linecap="round">
                         <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" />
                         <circle cx="12" cy="12" r="3" />
                     </svg>
                 </button>
-                <button id="fullscreen" class="icon-btn" aria-label="Tela cheia" title="Tela cheia (F)" type="button">
+                <button id="fullscreen" class="icon-btn" aria-label="Tela cheia" aria-keyshortcuts="F" title="Tela cheia (F)" type="button">
                     <svg class="fs-enter" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                         stroke-width="2" stroke-linecap="round">
                         <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
@@ -126,14 +126,26 @@
             </template>
         </header>
 
-        <button id="cinemaExit" class="cinema-exit" type="button">sair [esc]</button>
+        <div id="cinemaTools" class="cinema-tools" inert>
+            <button id="cinemaPause" class="icon-btn" type="button" aria-label="Pausar a chuva"
+                aria-keyshortcuts="P Space" title="Pausar (Espaço)">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                    <path d="M9 5v14M15 5v14" />
+                </svg>
+            </button>
+            <button id="cinemaExit" class="cinema-exit" type="button" aria-keyshortcuts="Escape">
+                Sair<span class="keys-only"> [Esc]</span>
+            </button>
+        </div>
 
         <button id="pauseBadge" class="pause-badge" type="button" hidden>
-            <span aria-hidden="true">❚❚</span> pausado · toque para continuar
+            <span aria-hidden="true">❚❚</span> Pausado · continuar
         </button>
 
         <button id="toggleControls" class="toggle-controls-btn" type="button"
-            aria-label="Mostrar configurações" title="Configurações (C)">
+            aria-label="Mostrar configurações" aria-controls="controls" aria-expanded="false"
+            aria-keyshortcuts="C" title="Configurações (C)">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path
                     d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
@@ -141,9 +153,9 @@
             </svg>
         </button>
 
-        <aside class="controls" id="controls" aria-label="Configurações da simulação">
+        <aside class="controls" id="controls" aria-label="Configurações da simulação" inert>
             <div class="controls-header">
-                <span>&gt; config.sys</span>
+                <span>&gt; Configurações</span>
                 <button id="closeControls" class="close-btn" type="button" aria-label="Fechar configurações">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M18 6L6 18M6 6l12 12" />
@@ -154,9 +166,9 @@
             <div class="controls-scroll">
                 <section class="control-section">
                     <h2 class="section-title">Modo</h2>
-                    <div class="preset-grid" id="presetGrid">
+                    <div class="preset-grid" id="presetGrid" role="group" aria-label="Modo">
                         <button class="preset-btn is-active" data-preset="matrix" type="button">
-                            <span style="background:#00ff41"></span><small>1999</small>
+                            <span style="background:#47ff80"></span><small>1999</small>
                         </button>
                         <button class="preset-btn" data-preset="reloaded" type="button">
                             <span style="background:#8fff2b"></span><small>Reloaded</small>
@@ -178,28 +190,28 @@
 
                 <section class="control-section">
                     <h2 class="section-title">Código-fonte</h2>
-                    <div class="glyph-grid" id="glyphGrid">
+                    <div class="glyph-grid" id="glyphGrid" role="group" aria-label="Código-fonte">
                         <button class="glyph-btn is-active" data-glyphs="matrix" type="button">
-                            <em class="glyph-sample">ﾊﾐ7</em><span>Filme</span>
+                            <em class="glyph-sample" aria-hidden="true">ﾊﾐ7</em><span>Misto</span>
                         </button>
                         <button class="glyph-btn" data-glyphs="kana" type="button">
-                            <em class="glyph-sample">ｱｲｳ</em><span>Kana</span>
+                            <em class="glyph-sample" aria-hidden="true">ｱｲｳ</em><span>Kana</span>
                         </button>
                         <button class="glyph-btn" data-glyphs="binary" type="button">
-                            <em class="glyph-sample">010</em><span>Binário</span>
+                            <em class="glyph-sample" aria-hidden="true">010</em><span>Binário</span>
                         </button>
                         <button class="glyph-btn" data-glyphs="latin" type="button">
-                            <em class="glyph-sample">A9Z</em><span>Latino</span>
+                            <em class="glyph-sample" aria-hidden="true">A9Z</em><span>Latino</span>
                         </button>
                         <button class="glyph-btn" data-glyphs="terminal" type="button">
-                            <em class="glyph-sample">&lt;#&gt;</em><span>Terminal</span>
+                            <em class="glyph-sample" aria-hidden="true">&lt;#&gt;</em><span>Terminal</span>
                         </button>
                     </div>
                 </section>
 
                 <section class="control-section">
                     <h2 class="section-title">Profundidade</h2>
-                    <div class="depth-grid" id="depthGrid">
+                    <div class="depth-grid" id="depthGrid" role="group" aria-label="Profundidade">
                         <button class="depth-btn" data-depth="1" type="button">1 camada</button>
                         <button class="depth-btn is-active" data-depth="2" type="button">2 camadas</button>
                         <button class="depth-btn" data-depth="3" type="button">3 camadas</button>
@@ -216,8 +228,8 @@
                         </div>
                         <div class="slider-group">
                             <div class="slider-header"><label for="fontSize">Tamanho</label><span class="slider-value"
-                                    id="fontSizeValue">16px</span></div>
-                            <input type="range" id="fontSize" min="8" max="34" step="1" value="16">
+                                    id="fontSizeValue">19px</span></div>
+                            <input type="range" id="fontSize" min="8" max="34" step="1" value="19">
                         </div>
                         <div class="slider-group">
                             <div class="slider-header"><label for="trail">Rastro</label><span class="slider-value"
@@ -247,7 +259,7 @@
                     <div class="switch-list">
                         <label class="switch-row">
                             <span>Piso de luz</span>
-                            <input type="checkbox" id="floor" checked>
+                            <input type="checkbox" id="floor">
                             <i class="switch" aria-hidden="true"></i>
                         </label>
                         <label class="switch-row">
@@ -295,13 +307,21 @@
 
                 <section class="control-section">
                     <h2 class="section-title">Sistema</h2>
+                    <button id="capture" class="wide-btn" type="button" aria-describedby="captureStatus">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" />
+                        </svg>
+                        Salvar imagem PNG
+                    </button>
+                    <p class="hint" id="captureStatus" role="status">Salva a cena atual sem os controles.</p>
                     <button id="replayIntro" class="wide-btn" type="button">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                             stroke-width="2" stroke-linecap="round">
                             <path d="M4 17V7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" />
                             <path d="M8 9l3 3-3 3M13 15h4" />
                         </svg>
-                        Rodar sequência de abertura
+                        Rever abertura
                     </button>
                 </section>
             </div>
@@ -317,7 +337,7 @@
                             <path d="M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8" />
                             <path d="m18 14 4 4-4 4" />
                         </svg>
-                        Anomalia
+                        Sortear
                     </button>
                     <button id="reset" class="action-btn reset-btn" type="button">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -325,7 +345,7 @@
                             <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
                             <path d="M3 3v5h5" />
                         </svg>
-                        Reset
+                        Restaurar
                     </button>
                 </div>
                 <div class="stats-bar">
@@ -338,23 +358,24 @@
         </aside>
 
         <div class="hud" id="hud" aria-hidden="true">
-            <span><b>C</b> config</span>
+            <span><b>C</b> ajustes</span>
             <span><b>H</b> cinema</span>
             <span><b>F</b> tela cheia</span>
             <span><b>Espaço</b> pausar</span>
             <span><b>Clique</b> pulso</span>
+            <span class="touch-only">Toque para criar um pulso</span>
         </div>
 
-        <div class="boot" id="boot" hidden>
-            <pre class="boot-text" id="bootText"></pre>
+        <dialog class="boot" id="boot" aria-label="Abertura" hidden>
+            <pre class="boot-text" id="bootText" aria-hidden="true"></pre>
             <button class="boot-skip" id="bootSkip" type="button">Pular abertura<span class="keys-only"> [Esc]</span></button>
-        </div>
+        </dialog>
 
         <footer data-lab-footer data-home-href="/"></footer>
     </main>
 
     <script src="/labs/shared.js?v=17" defer></script>
-    <script src="script.js?v=7" defer></script>
+    <script src="script.js?v=8" defer></script>
 </body>
 
 </html>
