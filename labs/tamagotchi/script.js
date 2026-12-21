@@ -541,6 +541,8 @@
     };
   }
 
+  const saveStatus = document.getElementById('saveStatus');
+
   function loadState() {
     const initial = freshState();
     try {
@@ -572,7 +574,7 @@
       initial.mood = clamp(initial.mood, 0, 5);
       initial.education = clamp(initial.education, 0, GRADES.length - 1);
     } catch (error) {
-      /* O jogo também funciona se o navegador bloquear o armazenamento. */
+      if (!(error instanceof SyntaxError)) saveStatus.hidden = false;
     }
     return initial;
   }
@@ -595,7 +597,7 @@
   lcdGrid.height = canvas.height;
   const gridContext = lcdGrid.getContext('2d');
   gridContext.fillStyle = 'rgba(17, 29, 19, 0.055)';
-  for (let y = 0; y < GRID_H; y++) {
+  for (let y = 0; y < lcdGrid.height / CELL; y++) {
     for (let x = 0; x < GRID_W; x++) {
       gridContext.fillRect(x * CELL + 0.5, y * CELL + 0.5, CELL - 1, CELL - 1);
     }
@@ -617,8 +619,9 @@
       if (snapshot === lastSave) return;
       localStorage.setItem(STORAGE_KEY, snapshot);
       lastSave = snapshot;
+      saveStatus.hidden = true;
     } catch (error) {
-      /* Sem armazenamento persistente, o Dino segue ativo nesta aba. */
+      saveStatus.hidden = false;
     }
   }
 
@@ -666,7 +669,7 @@
     return audioContext;
   }
 
-  function tone(frequency, duration = 0.055, delay = 0, volume = 0.035) {
+  function tone(frequency, duration = 0.055, delay = 0, volume = 0.018) {
     const audio = ensureAudio();
     if (!audio) return;
     const start = audio.currentTime + delay;
@@ -675,21 +678,26 @@
     oscillator.type = 'square';
     oscillator.frequency.setValueAtTime(frequency, start);
     gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.exponentialRampToValueAtTime(volume, start + 0.004);
+    gain.gain.linearRampToValueAtTime(volume, start + 0.002);
+    gain.gain.setValueAtTime(volume, start + duration - 0.008);
     gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
     oscillator.connect(gain).connect(audio.destination);
     oscillator.start(start);
     oscillator.stop(start + duration + 0.01);
   }
 
+  // Bipe curto do piezo. Na gravação de André Vieira (youtu.be/uu73JD_NgrQ)
+  // há picos em ~4 e ~12 kHz por cerca de 60 ms. A onda quadrada já inclui
+  // o terceiro harmônico. Os avisos e as melodias são interpretações.
+  const keyBeep = () => tone(4000, 0.06);
   const sound = {
-    key: () => tone(1350, 0.035),
-    enter: () => { tone(950, 0.045); tone(1350, 0.06, 0.05); },
-    cancel: () => { tone(750, 0.05); tone(480, 0.07, 0.055); },
-    alert: () => { tone(2050, 0.075, 0, 0.05); tone(2050, 0.075, 0.16, 0.05); },
-    happy: () => { [880, 1100, 1320, 1760].forEach((note, index) => tone(note, 0.065, index * 0.07)); },
-    sad: () => { tone(560, 0.09); tone(380, 0.14, 0.1); },
-    death: () => { [420, 330, 250, 190].forEach((note, index) => tone(note, 0.18, index * 0.18, 0.045)); }
+    key: keyBeep,
+    enter: keyBeep,
+    cancel: keyBeep,
+    alert: () => { tone(4000, 0.075); tone(4000, 0.075, 0.16); },
+    happy: () => { [2000, 2520, 3000, 4000].forEach((note, index) => tone(note, 0.065, index * 0.08)); },
+    sad: () => { tone(3170, 0.09); tone(2000, 0.14, 0.1); },
+    death: () => { [2000, 1585, 1335, 1000].forEach((note, index) => tone(note, 0.18, index * 0.2)); }
   };
 
   function updateSoundLabel() {
@@ -1187,6 +1195,7 @@
   }
 
   function pressButton(element, code) {
+    shell.focus({ preventScroll: true });
     audioUnlocked = true;
     ensureAudio();
     element.classList.add('pressed');
@@ -1323,35 +1332,6 @@
   const back = shell.querySelector('.back');
   const flip = document.getElementById('flipDevice');
   const confirmReset = document.getElementById('confirmReset');
-  const caseButtons = document.querySelectorAll('.shell-picker button');
-  const caseKey = 'dinokun:cor'; // Preserva a preferência das versões anteriores.
-  const finishes = {
-    amarelo: ['assets/amarelo.webp', 'assets/verso-amarelo.webp'],
-    menta: ['assets/menta.webp', 'assets/verso-menta.webp'],
-    'lilás': ['assets/lilas.webp', 'assets/verso-lilas.webp']
-  };
-
-  // Cada face é um render do mesmo modelo. A frente usa a textura das teclas
-  // separadamente. Só buscamos os outros acabamentos quando o usuário escolhe.
-  function changeCase(color) {
-    if (!Object.hasOwn(finishes, color)) return;
-    shell.dataset.color = color;
-    const [frontSrc, backSrc] = finishes[color];
-    face.querySelector('.plastic').src = frontSrc;
-    back.querySelector('.plastic').src = backSrc;
-    for (const b of caseButtons) b.setAttribute('aria-pressed', String(b.dataset.color === color));
-  }
-  let initialColor = 'amarelo';
-  try {
-    const saved = localStorage.getItem(caseKey);
-    if (Object.hasOwn(finishes, saved)) initialColor = saved;
-  } catch { /* Sem armazenamento. */ }
-  changeCase(initialColor);
-  for (const button of caseButtons) button.addEventListener('click', () => {
-    changeCase(button.dataset.color);
-    try { localStorage.setItem(caseKey, button.dataset.color); } catch { /* Só nesta visita. */ }
-  });
-
   let turnTimer;
   function turnDevice(reversed) {
     cancelAll();
@@ -1421,15 +1401,12 @@
     if (!document.querySelector('dialog[open]')) setPocketMode(restore.hidden);
   });
 
-  function resetDevice() {
+  function showPet() {
     cancelAll();
-    const soundOn = state.soundOn;
-    state = freshState();
-    state.soundOn = soundOn;
     welcomeBack = null;
     walkX = 8;
     walkDirection = 1;
-    uiMode = 'clock_wait';
+    uiMode = state.initialized ? 'idle' : 'clock_wait';
     selectedSide = null;
     selectedIndex = -1;
     clockHour = 12;
@@ -1439,6 +1416,26 @@
     rps = null;
     updateIconSelection();
     updateSoundLabel();
+  }
+
+  // Outra aba pode ter alimentado o mesmo Dino, trocado o som ou reiniciado
+  // o aparelho. Antes do próximo comando, passe a usar a partida mais recente.
+  window.addEventListener('storage', event => {
+    if (event.key !== STORAGE_KEY && event.key !== null) return;
+    const latest = loadState();
+    const snapshot = JSON.stringify(latest);
+    if (snapshot === lastSave) return;
+    state = latest;
+    lastSave = snapshot;
+    confirmReset.close();
+    menu.close();
+    showPet();
+    refreshDisplay();
+  });
+
+  function resetDevice() {
+    state = { ...freshState(), soundOn: state.soundOn };
+    showPet();
     saveState();
     sound.enter();
     turnDevice(false);
@@ -1496,6 +1493,7 @@
 
   function chooseIcon(id) {
     if (controlsBlocked() || animation || !state.initialized || uiMode === 'clock_set') return;
+    shell.focus({ preventScroll: true });
     audioUnlocked = true;
     ensureAudio();
     uiMode = 'idle';
@@ -1638,15 +1636,15 @@
   }
 
   function pixel(x, y, width = 1, height = 1) {
-    const pxX = Math.round(x * CELL);
-    const pxY = Math.round(y * CELL);
-    const pxW = Math.round(width * CELL);
-    const pxH = Math.round(height * CELL);
-    const shadowOffset = Math.max(0.9, CELL * 0.15);
-    ctx.fillStyle = 'rgba(17, 29, 19, 0.16)';
-    ctx.fillRect(pxX + shadowOffset, pxY + shadowOffset, pxW, pxH);
-    ctx.fillStyle = cachedInk;
-    ctx.fillRect(pxX, pxY, pxW, pxH);
+    // Um intervalo de um ponto separa cada célula, mesmo nos traços longos.
+    for (let row = y; row < y + height; row++) {
+      for (let col = x; col < x + width; col++) {
+        ctx.fillStyle = 'rgba(17, 29, 19, 0.2)';
+        ctx.fillRect(col * CELL + 1, row * CELL + 1, CELL - 1, CELL - 1);
+        ctx.fillStyle = cachedInk;
+        ctx.fillRect(col * CELL, row * CELL, CELL - 1, CELL - 1);
+      }
+    }
   }
 
   function drawDirt() {
@@ -1751,11 +1749,6 @@
     const hour = setting ? clockHour : now.getHours();
     const minute = setting ? clockMinute : now.getMinutes();
     const display = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
-    if (uiMode === 'clock_wait') {
-      peeking(0);
-      drawText(display, GRID_W / 2, 13, 2, true);
-      return;
-    }
     drawText(display, GRID_W / 2, 7, 2, true);
     // O sublinhado pulsa no campo editável. Os números continuam legíveis.
     if (setting) pixel(clockField === 'hour' ? 2 : 22, 19, 14, 1 + frame % 2);
@@ -1937,26 +1930,37 @@
     drawMatrix(WINGS[bob], 26, 8 + bob * 3, true);
   }
 
+  const idleFace = rows(`
+    ..####..
+    .#....#.
+    #......#
+    #.#..#.#
+    #......#
+    #......#
+    .######.
+  `);
+
   function render(timestamp, advance) {
     // Atualizar o LCD após uma tecla não deve acelerar a caminhada nem o piscar.
     if (advance) frame += 1;
     finishRpsReveal();
     updateGuide();
+    ctx.resetTransform();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    const screenOff = state.initialized && !state.lightsOn;
+    const screenOff = state.initialized && !state.lightsOn && uiMode === 'idle';
     lcd.classList.toggle('screen-off', screenOff);
-
-    if (!screenOff || uiMode === 'clock_wait' || uiMode === 'clock_set') {
-      ctx.drawImage(lcdGrid, 0, 0);
-    }
+    if (!screenOff) ctx.drawImage(lcdGrid, 0, 0);
+    // Centraliza a área de jogo de 38 × 24 células no novo vidro quadrado.
+    ctx.translate(0, (canvas.height - GRID_H * CELL) / 2);
     ctx.fillStyle = cachedInk;
 
-    if (uiMode === 'clock_wait' || uiMode === 'clock_set') {
-      lcd.classList.remove('screen-off');
-      drawClock(true);
+    if (uiMode === 'clock_wait') {
+      ctx.scale(2, 2);
+      drawMatrix(idleFace, 5 + Math.round(Math.sin(frame / 4)), 3);
       return;
     }
+    if (uiMode === 'clock_set') { drawClock(true); return; }
     if (uiMode === 'clock') { drawClock(false); return; }
     if (uiMode === 'stats') { drawStats(); return; }
     if (uiMode === 'food') { drawFoodPicker(); return; }

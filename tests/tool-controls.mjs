@@ -5,11 +5,19 @@ export async function checkTools(lab, evaluate, waitFor, reload) {
         // Usa o mesmo formato das partidas salvas antes da nova carcaça.
         const key = 'dinkie-dino-researched-v1';
         const saved = await evaluate(`localStorage.getItem('${key}')`);
+        const savedColor = await evaluate("localStorage.getItem('dinokun:cor')");
         const read = () => evaluate(`JSON.parse(localStorage.getItem('${key}'))`);
         const press = code => evaluate(`document.querySelector('[data-btn="${code}"]').click()`);
         try {
-            await evaluate(`localStorage.removeItem('${key}')`);
+            await evaluate(`localStorage.removeItem('${key}'); localStorage.removeItem('dinokun:cor')`);
             await reload();
+            const color = () => evaluate("document.querySelector('#tamaShell').dataset.color");
+            assert.equal(await color(), 'vermelho');
+            for (const finish of ['turquesa', 'branco', 'vermelho', 'amarelo']) {
+                await evaluate(`document.querySelector('button[data-color=${finish}]').click()`);
+                assert.equal(await color(), finish);
+            }
+            await evaluate("document.querySelector('#soundToggle').click()");
             for (const code of ['ENTER', 'ENTER', 'ENTER']) await press(code);
             await waitFor("!document.querySelector('#care').hidden && !document.querySelector('[data-care=food]').disabled");
             // 12h no relógio do jogo. A ação deve sobreviver à recarga durante a animação.
@@ -17,6 +25,9 @@ export async function checkTools(lab, evaluate, waitFor, reload) {
             await press('ENTER');
             await reload();
             assert.equal((await read()).food, 1);
+            assert.equal((await read()).soundOn, false);
+            assert.equal(await color(), 'amarelo');
+            await waitFor("document.querySelectorAll('.face canvas.plastic:not([hidden])').length === 2");
             await press('LEFT');
             await press('ENTER');
             assert.equal((await read()).drink, 1);
@@ -66,6 +77,8 @@ export async function checkTools(lab, evaluate, waitFor, reload) {
         } finally {
             await evaluate(saved === null ? `localStorage.removeItem('${key}')`
                 : `localStorage.setItem('${key}', ${JSON.stringify(saved)})`);
+            await evaluate(savedColor === null ? "localStorage.removeItem('dinokun:cor')"
+                : `localStorage.setItem('dinokun:cor', ${JSON.stringify(savedColor)})`);
             await reload();
         }
     }

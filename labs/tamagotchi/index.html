@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#ece9e2" data-theme-color-light="#ece9e2" data-theme-color-dark="#0a0a0a">
+  <meta name="theme-color" content="#36185a" data-theme-color-light="#36185a" data-theme-color-dark="#1e0e35">
   <title>Dino de Bolso — pet virtual retrô | Diogo Paulino</title>
   <meta name="description"
     content="Cuide de um dinossauro em um chaveiro virtual dos anos 90. Ajuste o relógio, escolha refeições e acompanhe o crescimento pelo visor LCD.">
@@ -14,13 +14,13 @@
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="icon" type="image/svg+xml" href="/labs/marks/tamagotchi.svg">
   <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/tamagotchi.jpg">
-  <meta property="og:image:alt" content="Dino de Bolso em um chaveiro amarelo com visor LCD e cinco botões vermelhos">
+  <meta property="og:image:alt" content="Dino de Bolso no chaveiro RakuRaku Dinokun vermelho com cinco botões amarelos">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="800">
   <meta property="og:image:type" content="image/jpeg">
   <meta property="og:locale" content="pt_BR">
   <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/tamagotchi.jpg">
-  <meta name="twitter:image:alt" content="Dino de Bolso em um chaveiro amarelo com visor LCD e cinco botões vermelhos">
+  <meta name="twitter:image:alt" content="Dino de Bolso no chaveiro RakuRaku Dinokun vermelho com cinco botões amarelos">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Diogo Paulino · Labs">
   <meta property="og:url" content="https://diogopaulino.com.br/labs/tamagotchi/">
@@ -31,9 +31,9 @@
   <meta name="twitter:description" content="Cuide de um dinossauro em um chaveiro virtual dos anos 90. Ajuste o relógio, escolha refeições e acompanhe o crescimento pelo visor LCD.">
   <link rel="stylesheet" href="/assets/css/tokens.css">
   <link rel="stylesheet" href="/assets/fonts/nunito/font.css">
-  <link rel="preload" href="assets/amarelo.webp" as="image">
+  <link rel="preload" href="assets/dinokun-red.webp" as="image">
   <link rel="stylesheet" href="/labs/shared.css?v=18">
-  <link rel="stylesheet" href="style.css?v=20">
+  <link rel="stylesheet" href="style.css?v=21">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -85,7 +85,7 @@
 <body>
   <div class="container">
     <header data-lab-header data-fullscreen data-title="Dino de Bolso">
-      <template data-slot="logo"><div class="app-logo"><img class="lab-mark" src="/labs/marks/tamagotchi.svg" width="24" height="24" alt=""> Dino de Bolso</div></template>
+      <template data-slot="logo"><div class="app-logo">Dino <span>de</span> Bolso</div></template>
       <template data-slot="actions">
         <button id="isolate" type="button" class="lab-icon-btn" aria-label="Mostrar só o chaveiro" title="Mostrar só o chaveiro">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
@@ -96,21 +96,20 @@
     </header>
     <button type="button" id="restore" hidden aria-label="Mostrar controles e guia">× <span>Voltar</span></button>
 
-
     <main class="game-container">
       <section class="device-area" aria-label="Chaveiro virtual interativo">
         <div class="shell-picker" role="group" aria-label="Cor da carcaça">
-          <button type="button" data-color="amarelo" aria-label="Amarelo" aria-pressed="true" title="Amarelo"></button>
-          <button type="button" data-color="menta" aria-label="Menta" aria-pressed="false" title="Menta"></button>
-          <button type="button" data-color="lilás" aria-label="Lilás" aria-pressed="false" title="Lilás"></button>
+          <button type="button" data-color="vermelho" aria-label="Vermelho" aria-pressed="true" title="Vermelho"></button>
+          <button type="button" data-color="amarelo" aria-label="Amarelo" aria-pressed="false" title="Amarelo"></button>
+          <button type="button" data-color="turquesa" aria-label="Turquesa" aria-pressed="false" title="Turquesa"></button>
+          <button type="button" data-color="branco" aria-label="Branco" aria-pressed="false" title="Branco"></button>
         </div>
 
         <div class="stage">
-          <div class="tama-shell" id="tamaShell" data-color="amarelo">
+          <div class="tama-shell" id="tamaShell" data-color="vermelho" tabindex="-1" role="group" aria-label="RakuRaku Dinokun">
             <div class="spine" aria-hidden="true"></div>
             <div class="front face">
-              <img src="assets/amarelo.webp" alt="" class="plastic" width="1280" height="1280" draggable="false">
-              <img src="assets/estampa.svg" alt="" class="decal" draggable="false">
+              <img src="assets/dinokun-red.webp" alt="" class="plastic" width="1254" height="1254" draggable="false">
               <button class="side-key side-key-left" data-btn="LEFT" type="button" aria-label="Seta esquerda"></button>
               <div class="lcd" id="lcd">
                 <button class="lcd-icons lcd-icons-left" type="button" aria-haspopup="dialog" aria-label="Água, comida, luz, carinho e estado">
@@ -122,7 +121,8 @@
                 </button>
 
                 <div class="lcd-center">
-                  <canvas id="petCanvas" width="228" height="144" aria-label="Tela LCD do Dino"></canvas>
+                  <span class="printed-eyes" aria-hidden="true"></span>
+                  <canvas id="petCanvas" width="228" height="228" aria-label="Tela LCD do Dino"></canvas>
                 </div>
 
                 <button class="lcd-icons lcd-icons-right" type="button" aria-haspopup="dialog" aria-label="Brincar, estudar, banho, temperatura e remédio">
@@ -139,13 +139,8 @@
               <button class="bottom-key" data-btn="CLOCK" type="button" aria-label="Clock"></button>
             </div>
             <div class="back face" inert>
-              <img class="plastic" alt="" width="1280" height="1280" draggable="false">
-              <button id="resetButton" type="button" aria-label="Reset do aparelho" aria-haspopup="dialog">RESET</button>
-              <div class="battery" aria-hidden="true">
-                <strong>Dino de Bolso</strong>
-                <span>DB-01 · 2 × LR44 · 3 V</span>
-                <span>− &nbsp;▰▰&nbsp; +</span>
-              </div>
+              <img src="assets/dinokun-back.webp" class="plastic" alt="" width="1254" height="1254" draggable="false" fetchpriority="low">
+              <button id="resetButton" type="button" aria-label="Reset do aparelho" aria-haspopup="dialog"></button>
             </div>
           </div>
         </div>
@@ -184,8 +179,9 @@
           <button type="button" data-care="stats">Estado<small></small></button>
         </div>
       </div>
-      <p id="backGuide" hidden>O botão <b>RESET</b> fica ao lado do alto-falante. Vire o aparelho para voltar ao Dino.</p>
+      <p id="backGuide" hidden>O botão preto à esquerda reinicia o aparelho. Vire o aparelho para voltar ao Dino.</p>
     </main>
+    <p id="saveStatus" role="status" hidden>Não foi possível salvar neste navegador. Se fechar a página, você pode perder o progresso.</p>
 
     <dialog class="paper" id="manual" aria-labelledby="manualTitle">
       <form method="dialog"><button class="close" aria-label="Fechar manual">×</button></form>
@@ -201,8 +197,8 @@
         <div><dt>◀ + ▶</dt><dd>Segure por três segundos para alternar o som.</dd></div>
       </dl>
       <p>O botão com o olho deixa só o chaveiro na tela. Nesse modo, use as cinco teclas do aparelho. Para sair, toque fora do chaveiro ou pressione V.</p>
-      <p>O Dino dorme das 21h às 9h. Apague a luz à noite. O tempo continua passando quando você sai. O progresso fica neste navegador.</p>
-      <p>Para começar de novo, vire o aparelho e pressione o botão RESET no verso.</p>
+      <p>O Dino dorme das 21h às 9h. Apague a luz à noite. O tempo continua passando quando você sai. A partida, a cor e o som ficam salvos neste navegador. Limpar os dados do site apaga a partida.</p>
+      <p>Para começar de novo, vire o aparelho e aperte o botão preto à esquerda. Depois, confirme o reinício.</p>
     </dialog>
     <dialog class="paper" id="careMenu" aria-labelledby="menuTitle">
       <form method="dialog"><button class="close" aria-label="Fechar funções">×</button></form>
@@ -223,7 +219,8 @@
   </div>
 
   <script src="/labs/shared.js?v=17" defer></script>
-  <script src="script.js?v=16" defer></script>
+  <script type="module" src="carcaca.js?v=1"></script>
+  <script src="script.js?v=18" defer></script>
 </body>
 
 </html>
