@@ -15,6 +15,7 @@ node tests/compact-models.mjs
 | [driving.py](driving.py) | Bagageiro, suspensão da moto, alforjes e rosa dos ventos. |
 | [water-blender.py](water-blender.py) | Boias de salvamento em dois níveis de detalhe e caneca de Beige Box. |
 | [windmill.py](windmill.py) | Estrutura do moinho, rotor separado e balão. |
+| [pocket.py](pocket.py) | Frente e verso do Dino de Bolso em três acabamentos, mais as teclas em uma camada transparente. O visor e a estampa são aplicados pelo navegador. |
 | [chips.py](../../labs/poker/tools/chips.py) | Render das fichas do Poker. |
 | [weave-tray.py](../../labs/xadrez/tools/weave-tray.py) | Textura renderizada de veludo e bordado das bandejas do Xadrez. |
 | [compact.py](compact.py) | Versões leves de 13 peças do [acervo](../../labs/shared/assets/README.md). |

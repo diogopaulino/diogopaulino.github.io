@@ -101,7 +101,7 @@ async function checkControls(path, evaluate, reload) {
     }
     await checkGameSettings(evaluate, reload, waitFor);
     const lab = path.split('/')[2];
-    await checkTools(lab, evaluate, waitFor);
+    await checkTools(lab, evaluate, waitFor, reload);
     if (lab === 'castelo-estelar') {
         await waitFor("document.querySelector('#exploreStart')?.offsetWidth");
         const supported = await evaluate(`(() => {

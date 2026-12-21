@@ -5,42 +5,44 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#ece9e2" data-theme-color-light="#ece9e2" data-theme-color-dark="#0a0a0a">
-  <title>RakuRaku Dinokun — pet virtual retrô | Diogo Paulino</title>
+  <title>Dino de Bolso — pet virtual retrô | Diogo Paulino</title>
   <meta name="description"
-    content="Recriação pesquisada do RakuRaku Dinokun / Dinkie Dino: carcaça, LCD, controles e ciclo de cuidado em tempo real.">
-    <link rel="canonical" href="https://diogopaulino.com.br/labs/tamagotchi/">
+    content="Cuide de um dinossauro em um chaveiro virtual dos anos 90. Ajuste o relógio, escolha refeições e acompanhe o crescimento pelo visor LCD.">
+  <link rel="canonical" href="https://diogopaulino.com.br/labs/tamagotchi/">
   <meta name="author" content="Diogo Paulino">
   <meta name="robots" content="index, follow">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="icon" type="image/svg+xml" href="/labs/marks/tamagotchi.svg">
   <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/tamagotchi.jpg">
-  <meta property="og:image:alt" content="Bichinho virtual em um aparelho amarelo com visor de relógio">
+  <meta property="og:image:alt" content="Dino de Bolso em um chaveiro amarelo com visor LCD e cinco botões vermelhos">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="800">
   <meta property="og:image:type" content="image/jpeg">
   <meta property="og:locale" content="pt_BR">
   <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/tamagotchi.jpg">
-  <meta name="twitter:image:alt" content="Bichinho virtual em um aparelho amarelo com visor de relógio">
-    <meta property="og:type" content="website">
-    <meta property="og:site_name" content="Diogo Paulino · Labs">
-    <meta property="og:url" content="https://diogopaulino.com.br/labs/tamagotchi/">
-    <meta property="og:title" content="RakuRaku Dinokun — pet virtual retrô | Diogo Paulino">
-    <meta property="og:description" content="Recriação pesquisada do RakuRaku Dinokun / Dinkie Dino: carcaça, LCD, controles e ciclo de cuidado em tempo real.">
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="RakuRaku Dinokun — pet virtual retrô | Diogo Paulino">
-    <meta name="twitter:description" content="Recriação pesquisada do RakuRaku Dinokun / Dinkie Dino: carcaça, LCD, controles e ciclo de cuidado em tempo real.">
+  <meta name="twitter:image:alt" content="Dino de Bolso em um chaveiro amarelo com visor LCD e cinco botões vermelhos">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Diogo Paulino · Labs">
+  <meta property="og:url" content="https://diogopaulino.com.br/labs/tamagotchi/">
+  <meta property="og:title" content="Dino de Bolso — pet virtual retrô | Diogo Paulino">
+  <meta property="og:description" content="Cuide de um dinossauro em um chaveiro virtual dos anos 90. Ajuste o relógio, escolha refeições e acompanhe o crescimento pelo visor LCD.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Dino de Bolso — pet virtual retrô | Diogo Paulino">
+  <meta name="twitter:description" content="Cuide de um dinossauro em um chaveiro virtual dos anos 90. Ajuste o relógio, escolha refeições e acompanhe o crescimento pelo visor LCD.">
   <link rel="stylesheet" href="/assets/css/tokens.css">
+  <link rel="stylesheet" href="/assets/fonts/nunito/font.css">
+  <link rel="preload" href="assets/amarelo.webp" as="image">
   <link rel="stylesheet" href="/labs/shared.css?v=18">
-  <link rel="stylesheet" href="style.css?v=19">
+  <link rel="stylesheet" href="style.css?v=20">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@graph": [
       {
         "@type": "WebApplication",
-        "name": "RakuRaku Dinokun",
+        "name": "Dino de Bolso",
         "url": "https://diogopaulino.com.br/labs/tamagotchi/",
-        "description": "Recriação pesquisada do RakuRaku Dinokun / Dinkie Dino: carcaça, LCD, controles e ciclo de cuidado em tempo real.",
+        "description": "Cuide de um dinossauro em um chaveiro virtual dos anos 90. Ajuste o relógio, escolha refeições e acompanhe o crescimento pelo visor LCD.",
         "applicationCategory": "GameApplication",
         "operatingSystem": "Any",
         "inLanguage": "pt-BR",
@@ -70,7 +72,7 @@
           {
             "@type": "ListItem",
             "position": 3,
-            "name": "RakuRaku Dinokun",
+            "name": "Dino de Bolso",
             "item": "https://diogopaulino.com.br/labs/tamagotchi/"
           }
         ]
@@ -82,128 +84,146 @@
 
 <body>
   <div class="container">
-    <header data-lab-header data-fullscreen data-title="RakuRaku Dinokun">
-      <template data-slot="logo"><div class="app-logo"><img class="lab-mark" src="/labs/marks/tamagotchi.svg" width="24" height="24" alt=""> RakuRaku Dinokun</div></template>
+    <header data-lab-header data-fullscreen data-title="Dino de Bolso">
+      <template data-slot="logo"><div class="app-logo"><img class="lab-mark" src="/labs/marks/tamagotchi.svg" width="24" height="24" alt=""> Dino de Bolso</div></template>
+      <template data-slot="actions">
+        <button id="isolate" type="button" class="lab-icon-btn" aria-label="Mostrar só o chaveiro" title="Mostrar só o chaveiro">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>
+          </svg>
+        </button>
+      </template>
     </header>
+    <button type="button" id="restore" hidden aria-label="Mostrar controles e guia">× <span>Voltar</span></button>
+
 
     <main class="game-container">
-      <section class="device-area" aria-label="RakuRaku Dinokun interativo">
-        <div class="exhibit-label" aria-hidden="true">
-          <span>referência de 1997</span>
-          <strong id="caseName">TK-910 · amarelo</strong>
+      <section class="device-area" aria-label="Chaveiro virtual interativo">
+        <div class="shell-picker" role="group" aria-label="Cor da carcaça">
+          <button type="button" data-color="amarelo" aria-label="Amarelo" aria-pressed="true" title="Amarelo"></button>
+          <button type="button" data-color="menta" aria-label="Menta" aria-pressed="false" title="Menta"></button>
+          <button type="button" data-color="lilás" aria-label="Lilás" aria-pressed="false" title="Lilás"></button>
         </div>
 
-        <div class="shell-picker" role="group" aria-label="Cor do aparelho">
-          <button type="button" data-color="amarelo" aria-label="Amarelo" aria-pressed="true"></button>
-          <button type="button" data-color="menta" aria-label="Menta" aria-pressed="false"></button>
-          <button type="button" data-color="lilás" aria-label="Lilás" aria-pressed="false"></button>
-        </div>
-
-        <div class="tama-shell" id="tamaShell">
-          <div class="tama-cap" aria-hidden="true">
-            <span class="cap-neck"></span>
-            <span class="key-ring"></span>
-          </div>
-
-          <div class="brand-mark" aria-hidden="true">
-            <span>RakuRaku</span>
-            <svg class="brand-dino" viewBox="0 0 36 25">
-              <path d="M5 18c-3-5 0-12 7-13 4-6 13-5 16 1 7 1 8 10 2 13-4 3-8 1-11 1-5 4-11 3-14-2Z" />
-              <circle cx="14" cy="11" r="1.3" />
-              <circle cx="22" cy="11" r="1.3" />
-              <path d="M15 16c2 1 4 1 6 0" />
-            </svg>
-            <span>Dinokun</span>
-          </div>
-
-          <div class="screen-row">
-            <button class="side-key side-key-left" data-btn="LEFT" type="button" aria-label="Botão esquerdo">
-              <span aria-hidden="true">◀</span>
-            </button>
-
-            <div class="screen-bezel">
+        <div class="stage">
+          <div class="tama-shell" id="tamaShell" data-color="amarelo">
+            <div class="spine" aria-hidden="true"></div>
+            <div class="front face">
+              <img src="assets/amarelo.webp" alt="" class="plastic" width="1280" height="1280" draggable="false">
+              <img src="assets/estampa.svg" alt="" class="decal" draggable="false">
+              <button class="side-key side-key-left" data-btn="LEFT" type="button" aria-label="Seta esquerda"></button>
               <div class="lcd" id="lcd">
-                <div class="lcd-icons lcd-icons-left" aria-hidden="true">
+                <button class="lcd-icons lcd-icons-left" type="button" aria-haspopup="dialog" aria-label="Água, comida, luz, carinho e estado">
                   <span class="lcd-icon" data-icon="drink"><svg viewBox="0 0 20 20"><path d="M6 1h8v3l2 2-2 13H6L4 6l2-2V1Zm1 7 1 8h4l1-8H7Z" /></svg></span>
                   <span class="lcd-icon" data-icon="food"><svg viewBox="0 0 20 20"><path d="M2 11h16c0 5-3 7-8 7s-8-2-8-7Zm3-2c0-4 2-6 5-6s5 2 5 6H5Zm3-5V1h4v3H8Z" /></svg></span>
                   <span class="lcd-icon" data-icon="light"><svg viewBox="0 0 20 20"><path d="M10 1a6 6 0 0 1 4 11c-1 1-1 2-1 3H7c0-1 0-2-1-3A6 6 0 0 1 10 1Zm-3 15h6v2H7v-2Zm2 3h2v1H9v-1Z" /></svg></span>
                   <span class="lcd-icon" data-icon="discipline"><svg viewBox="0 0 20 20"><path d="M10 19 3 12C-2 6 4-1 10 5c6-6 12 1 7 7l-7 7Z" /></svg></span>
                   <span class="lcd-icon" data-icon="stats"><svg viewBox="0 0 20 20"><path d="M3 2h14v16H3V2Zm3 3v2h8V5H6Zm0 4v2h8V9H6Zm0 4v2h8v-2H6Z" /></svg></span>
-                </div>
+                </button>
 
                 <div class="lcd-center">
-                  <div class="printed-eyes" aria-hidden="true"><span></span><span></span></div>
-                  <canvas id="petCanvas" width="228" height="144" aria-label="Tela LCD do Dinkie Dino"></canvas>
-                  <div class="lcd-grid" aria-hidden="true"></div>
-                  <div class="lcd-glass" aria-hidden="true"></div>
+                  <canvas id="petCanvas" width="228" height="144" aria-label="Tela LCD do Dino"></canvas>
                 </div>
 
-                <div class="lcd-icons lcd-icons-right" aria-hidden="true">
+                <button class="lcd-icons lcd-icons-right" type="button" aria-haspopup="dialog" aria-label="Brincar, estudar, banho, temperatura e remédio">
                   <span class="lcd-icon" data-icon="play"><svg viewBox="0 0 20 20"><path d="M2 8h6v10H2V8Zm10-4h6v14h-6V4ZM5 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4Zm10-2a2 2 0 1 1 0 4 2 2 0 0 1 0-4Z" /></svg></span>
                   <span class="lcd-icon" data-icon="study"><svg viewBox="0 0 20 20"><path d="M1 3c4-1 7 0 9 2 2-2 5-3 9-2v14c-4-1-7 0-9 2-2-2-5-3-9-2V3Zm8 3C7 5 5 5 3 5v9c2 0 4 0 6 1V6Zm2 0v9c2-1 4-1 6-1V5c-2 0-4 0-6 1Z" /></svg></span>
                   <span class="lcd-icon" data-icon="bath"><svg viewBox="0 0 20 20"><path d="M1 10h18v5c0 2-2 3-4 3H5c-2 0-4-1-4-3v-5Zm3-6h3v6H4V4Zm8-2a2 2 0 1 1 0 4 2 2 0 0 1 0-4Zm5 4a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3Z" /></svg></span>
                   <span class="lcd-icon" data-icon="ac"><svg viewBox="0 0 20 20"><path d="M2 3h16v12H2V3Zm3 3v2h10V6H5Zm0 4v2h10v-2H5Zm2 6h2v3H7v-3Zm4 0h2v3h-2v-3Z" /></svg></span>
                   <span class="lcd-icon" data-icon="medicine"><svg viewBox="0 0 20 20"><path d="M6 1h8v4l2 2v12H4V7l2-2V1Zm3 6v3H6v5h3v3h4v-3h3v-5h-3V7H9Z" /></svg></span>
-                </div>
+                </button>
+              </div>
+              <button class="side-key side-key-right" data-btn="RIGHT" type="button" aria-label="Seta direita"></button>
+              <button class="bottom-key" data-btn="ESC" type="button" aria-label="Esc"></button>
+              <button class="bottom-key" data-btn="ENTER" type="button" aria-label="Enter"></button>
+              <button class="bottom-key" data-btn="CLOCK" type="button" aria-label="Clock"></button>
+            </div>
+            <div class="back face" inert>
+              <img class="plastic" alt="" width="1280" height="1280" draggable="false">
+              <button id="resetButton" type="button" aria-label="Reset do aparelho" aria-haspopup="dialog">RESET</button>
+              <div class="battery" aria-hidden="true">
+                <strong>Dino de Bolso</strong>
+                <span>DB-01 · 2 × LR44 · 3 V</span>
+                <span>− &nbsp;▰▰&nbsp; +</span>
               </div>
             </div>
-
-            <button class="side-key side-key-right" data-btn="RIGHT" type="button" aria-label="Botão direito">
-              <span aria-hidden="true">▶</span>
-            </button>
-          </div>
-
-          <div class="bottom-controls">
-            <label><span>Esc</span><button class="bottom-key" data-btn="ESC" type="button" aria-label="Esc"></button></label>
-            <label><span>Enter</span><button class="bottom-key" data-btn="ENTER" type="button" aria-label="Enter"></button></label>
-            <label><span>Clock</span><button class="bottom-key" data-btn="CLOCK" type="button" aria-label="Clock"></button></label>
           </div>
         </div>
 
-        <!-- Guia: diz em uma frase o que fazer agora (acertar o relógio, dar
-             comida, dar banho…) e oferece o atalho certo quando existe. -->
-        <div class="device-guide" id="guide" aria-live="polite">
-          <span class="guide-icon" id="guideIcon" aria-hidden="true">⏰</span>
-          <p class="guide-text" id="guideText">Primeiro, acerte o relógio do aparelho.</p>
-          <button class="guide-action" id="guideAction" type="button" hidden></button>
-          <div id="care" role="group" aria-label="Cuidados rápidos" hidden>
-            <button type="button" data-care="food">Comida<small></small></button>
-            <button type="button" data-care="drink">Água<small></small></button>
-            <button type="button" data-care="play">Brincar<small></small></button>
-            <button type="button" data-care="stats">Estado<small></small></button>
-          </div>
-        </div>
-
-        <div class="device-actions" aria-label="Controles físicos adicionais">
-          <button id="resetButton" class="reset-control" type="button" title="Botão rebaixado no verso do aparelho">
-            <span aria-hidden="true"></span> reset traseiro
+        <div class="device-actions" role="group" aria-label="Controles do aparelho">
+          <button id="soundToggle" type="button" aria-pressed="true" aria-label="Som">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 9h4l5-5v16l-5-5H4z"/>
+              <path class="waves" d="M16 8q3 4 0 8M19 5q5 7 0 14"/>
+              <path class="muted" d="m17 10 4 4m0-4-4 4"/>
+            </svg>
+            <span id="soundState" class="sr-only" aria-live="polite">Som ligado</span>
+            <span aria-hidden="true">Som</span>
           </button>
-          <span class="sound-indicator"><i aria-hidden="true"></i><b id="soundState" aria-live="polite">som ligado</b></span>
+          <button id="flipDevice" type="button" aria-pressed="false" aria-controls="tamaShell" aria-label="Virar aparelho">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="4"/>
+              <path d="M4 9c-6 4 1 7 8 7s14-3 8-7M3 6v4h4"/></svg>
+            <span>Virar</span>
+          </button>
+          <button id="openManual" type="button" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6C9 4 5 4 2 5v14q5-2 10 0 5-2 10 0V5q-5-2-10 1v13"/></svg>
+            <span>Manual</span>
+          </button>
         </div>
       </section>
 
-      <section class="manual" aria-labelledby="manualTitle">
-        <div>
-          <p class="manual-kicker">TK-910 · 2 × AG13/LR44 · 1997</p>
-          <h2 id="manualTitle">Controles do aparelho</h2>
+      <div class="device-guide" id="guide">
+        <div class="prompt">
+          <p class="guide-text" id="guideText" aria-live="polite">Aperte Enter para acertar o relógio.</p>
+          <button class="guide-action" id="guideAction" type="button" hidden></button>
         </div>
-        <dl>
-          <div><dt>◀ / ▶</dt><dd>percorrem as cinco funções do lado correspondente</dd></div>
-          <div><dt>Enter</dt><dd>confirma a função ou a escolha exibida</dd></div>
-          <div><dt>Esc</dt><dd>cancela e retorna à tela do dinossauro</dd></div>
-          <div><dt>Clock</dt><dd>alterna entre o relógio e o dinossauro</dd></div>
-          <div><dt>Esc + Enter</dt><dd>ajusta o relógio</dd></div>
-          <div><dt>◀ + ▶ por 3 s</dt><dd>liga ou desliga o som</dd></div>
-        </dl>
-        <p class="manual-note">O tempo não é acelerado: ele dorme das 21h às 9h e evolui ao acordar, como no aparelho.</p>
-      </section>
+        <div id="care" role="group" aria-label="Cuidados rápidos" hidden>
+          <button type="button" data-care="food">Comida<small></small></button>
+          <button type="button" data-care="drink">Água<small></small></button>
+          <button type="button" data-care="play">Brincar<small></small></button>
+          <button type="button" data-care="stats">Estado<small></small></button>
+        </div>
+      </div>
+      <p id="backGuide" hidden>O botão <b>RESET</b> fica ao lado do alto-falante. Vire o aparelho para voltar ao Dino.</p>
     </main>
+
+    <dialog class="paper" id="manual" aria-labelledby="manualTitle">
+      <form method="dialog"><button class="close" aria-label="Fechar manual">×</button></form>
+      <div class="edition">DB-01 &nbsp; / &nbsp; Manual de bolso</div>
+      <h2 id="manualTitle">Como cuidar do Dino</h2>
+      <p>Acerte o relógio para o ovo chocar. O Dino cresce ao acordar, e a alimentação muda a espécie que ele vai se tornar.</p>
+      <dl>
+        <div><dt>◀ &nbsp; ▶</dt><dd>Percorra os cinco símbolos de cada lado. Toque na coluna para ver a lista.</dd></div>
+        <div><dt>ENTER</dt><dd>Confirme uma escolha. Ao acertar o relógio, segure ◀ para avançar e use ▶ para alternar entre horas e minutos.</dd></div>
+        <div><dt>ESC</dt><dd>Cancele a escolha e volte ao Dino.</dd></div>
+        <div><dt>CLOCK</dt><dd>Veja a hora. No teclado, pressione C.</dd></div>
+        <div><dt>ESC + ENTER</dt><dd>Segure juntos para reajustar o relógio.</dd></div>
+        <div><dt>◀ + ▶</dt><dd>Segure por três segundos para alternar o som.</dd></div>
+      </dl>
+      <p>O botão com o olho deixa só o chaveiro na tela. Nesse modo, use as cinco teclas do aparelho. Para sair, toque fora do chaveiro ou pressione V.</p>
+      <p>O Dino dorme das 21h às 9h. Apague a luz à noite. O tempo continua passando quando você sai. O progresso fica neste navegador.</p>
+      <p>Para começar de novo, vire o aparelho e pressione o botão RESET no verso.</p>
+    </dialog>
+    <dialog class="paper" id="careMenu" aria-labelledby="menuTitle">
+      <form method="dialog"><button class="close" aria-label="Fechar funções">×</button></form>
+      <h2 id="menuTitle">Cuidados</h2>
+      <div class="care-list"></div>
+    </dialog>
+    <dialog class="paper" id="confirmReset" aria-labelledby="resetTitle" aria-describedby="resetMessage">
+      <div class="edition">DB-01 &nbsp; / &nbsp; RESET</div>
+      <h2 id="resetTitle">Chocar outro ovo?</h2>
+      <p id="resetMessage">O Dino atual e todo o progresso serão apagados deste navegador. Não é possível desfazer.</p>
+      <div class="choices">
+        <button id="keepPet" type="button" autofocus>Cancelar</button>
+        <button id="newPet" type="button">Apagar e reiniciar</button>
+      </div>
+    </dialog>
 
     <footer data-lab-footer data-home-href="/"></footer>
   </div>
 
   <script src="/labs/shared.js?v=17" defer></script>
-  <script src="script.js?v=15" defer></script>
+  <script src="script.js?v=16" defer></script>
 </body>
 
 </html>

@@ -365,15 +365,17 @@ Dicas explicam os números e realçam as células sem consultar as minas ocultas
 |---|---|
 | [![Campo Minado 95 antes](../.github/comparativos/revisao-46/minesweeper-antes.webp)](../.github/comparativos/revisao-46/minesweeper-antes.webp) | [![Campo Minado 95 depois](../.github/comparativos/revisao-46/minesweeper-depois.webp)](../.github/comparativos/revisao-46/minesweeper-depois.webp) |
 
-### [RakuRaku Dinokun](../labs/tamagotchi/)
+### [Dino de Bolso](../labs/tamagotchi/)
 
-Carcaças amarela, menta e lilás com estrelas e faixas desenhadas em SVG, nascer do sol no LCD e indicadores de cuidado.
+[Modo chaveiro em movimento](../.github/comparativos/dino-jogando.webp) · [Verso do aparelho](../.github/comparativos/dino-verso.webp) · [Fases e animações do visor](../.github/comparativos/dino-fases.png) · [No celular](../.github/comparativos/dino-celular.webp)
 
-Testei persistência da cor, ajuste manual do relógio, alimentação, bebida e pedra, papel e tesoura. O guia mostra o prato escolhido e o resultado de cada rodada.
+Modelei frente, verso, argola, corrente e teclas no Blender. O chaveiro tem três cores, uma estampa original e um visor de 38 × 24 pixels com três caminhos de evolução.
+
+Testei o modo de cinco teclas, o relógio, as refeições, o minijogo de cinco rodadas, a evolução ao acordar, o retorno após uma ausência e o cancelamento do RESET. A partida e a cor da carcaça ficam guardadas no navegador.
 
 | Antes | Depois |
 |---|---|
-| [![RakuRaku Dinokun antes](../.github/comparativos/revisao-46/tamagotchi-antes.webp)](../.github/comparativos/revisao-46/tamagotchi-antes.webp) | [![RakuRaku Dinokun depois](../.github/comparativos/revisao-46/tamagotchi-depois.webp)](../.github/comparativos/revisao-46/tamagotchi-depois.webp) |
+| [![Dino de Bolso antes](../.github/comparativos/revisao-46/tamagotchi-antes.webp)](../.github/comparativos/revisao-46/tamagotchi-antes.webp) | [![Dino de Bolso depois](../.github/comparativos/revisao-46/tamagotchi-depois.webp)](../.github/comparativos/revisao-46/tamagotchi-depois.webp) |
 
 ### [Ravi 1·2·3](../labs/ravi-123/)
 
@@ -521,7 +523,7 @@ Testei os traços no canvas, a pressão, o espelho, desfazer e refazer. O par de
 
 ## Validação
 
-As verificações locais cobriram 567 imagens, 85 modelos GLB ou glTF e seis ambientes HDR. As 92 capturas da galeria têm 512 × 328 e 1280 × 800 pixels. Os 41 testes dos motores de Poker e Xadrez, dos controles e das ultrapassagens passaram. O roteiro de Nina levou os sete animais para casa. Os de João, da Menina e da Jornada chegaram ao final dos cinco capítulos de cada história. O recurso de pular a abertura agora remove a cortina escura mesmo se o navegador estiver desenhando poucos quadros.
+As verificações locais cobriram 574 imagens, 85 modelos GLB ou glTF e seis ambientes HDR. As 92 capturas da galeria têm 512 × 328 e 1280 × 800 pixels. Os 41 testes dos motores de Poker e Xadrez, dos controles e das ultrapassagens passaram. O roteiro de Nina levou os sete animais para casa. Os de João, da Menina e da Jornada chegaram ao final dos cinco capítulos de cada história. O recurso de pular a abertura agora remove a cortina escura mesmo se o navegador estiver desenhando poucos quadros.
 
 O Chromium abriu os apps em 375 × 667, 390 × 844, 667 × 375 e 1280 × 800. A automação verifica carregamento, erros no console, largura do documento e os controles específicos de cada roteiro. Alguns roteiros avançam a simulação em passos fixos. Para inspecionar certos estados, como telas finais, foram usados pontos de teste e cenários preparados. Isso não cobre todas as combinações de fases, entradas, dispositivos e opções.
 

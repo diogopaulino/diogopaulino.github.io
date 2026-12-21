@@ -79,7 +79,7 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 | 🧱 **[Tetris 90s](https://diogopaulino.com.br/labs/tetris/)** | Clássico estilo Game Boy com regras modernas — SRS, hold, sombra e T-spin |
 | 🐍 **[Retro Snake](https://diogopaulino.com.br/labs/snake/)** | Cobrinha Nokia 3310 |
 | 💣 **[Campo Minado 95](https://diogopaulino.com.br/labs/minesweeper/)** | Visual Windows 95 autêntico |
-| 🐣 **[RakuRaku Dinokun](https://diogopaulino.com.br/labs/tamagotchi/)** | Réplica do Dinkie Dino de 1997 |
+| 🐣 **[Dino de Bolso](https://diogopaulino.com.br/labs/tamagotchi/)** | Chaveiro virtual com cinco teclas, visor LCD e três caminhos de evolução |
 
 ### 🎨 Arte & Simulações
 

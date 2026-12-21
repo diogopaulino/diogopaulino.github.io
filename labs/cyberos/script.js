@@ -1496,7 +1496,7 @@ Dica: explore ~/secrets e ~/projects`;
     {
       keys: ['tamagotchi', 'dino', 'pet'],
       answer:
-        'RakuRaku Dinokun recria o Dinkie Dino de 1997: hardware virtual, jan-ken-po e até ar-condicionado. Nostalgia com regras fiéis.'
+        'Dino de Bolso é um chaveiro virtual inspirado nos anos 90. Cuide do filhote, jogue pedra, papel e tesoura e descubra como ele cresce.'
     },
     {
       keys: ['winamp', 'mp3', 'equalizer'],

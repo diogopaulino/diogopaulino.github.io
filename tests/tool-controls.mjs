@@ -1,6 +1,74 @@
 import assert from 'node:assert/strict';
 
-export async function checkTools(lab, evaluate, waitFor) {
+export async function checkTools(lab, evaluate, waitFor, reload) {
+    if (lab === 'tamagotchi') {
+        // Usa o mesmo formato das partidas salvas antes da nova carcaça.
+        const key = 'dinkie-dino-researched-v1';
+        const saved = await evaluate(`localStorage.getItem('${key}')`);
+        const read = () => evaluate(`JSON.parse(localStorage.getItem('${key}'))`);
+        const press = code => evaluate(`document.querySelector('[data-btn="${code}"]').click()`);
+        try {
+            await evaluate(`localStorage.removeItem('${key}')`);
+            await reload();
+            for (const code of ['ENTER', 'ENTER', 'ENTER']) await press(code);
+            await waitFor("!document.querySelector('#care').hidden && !document.querySelector('[data-care=food]').disabled");
+            // 12h no relógio do jogo. A ação deve sobreviver à recarga durante a animação.
+            await evaluate("document.querySelector('[data-care=food]').click()");
+            await press('ENTER');
+            await reload();
+            assert.equal((await read()).food, 1);
+            await press('LEFT');
+            await press('ENTER');
+            assert.equal((await read()).drink, 1);
+
+            // Acordar alimentado aos 15 kg aumenta o peso e avança uma fase.
+            await evaluate(`(() => {
+                const now = Date.now();
+                const morning = new Date(now);
+                morning.setHours(9, 5, 0, 0);
+                const clockOffset = morning.getTime() - now;
+                morning.setHours(8, 0, 0, 0);
+                const lastProcessedHour = Math.ceil(morning.getTime() / 3600000);
+                localStorage.setItem('${key}', JSON.stringify({
+                    version: 1, initialized: true, clockOffset, lastProcessedHour,
+                    food: 8, drink: 4, weight: 15, wakeCount: 1, soundOn: false
+                }));
+            })()`);
+            await reload();
+            const awake = await read();
+            assert.deepEqual([awake.stage, awake.weight, awake.wakeCount], [1, 16, 2]);
+            await reload();
+            assert.deepEqual(await read(), awake, 'A mesma manhã só conta uma vez');
+
+            // Durante uma ausência longa, o prazo do remédio começa na volta.
+            const away = { ...awake, stage: 0, weight: 1, food: 0, drink: 0, sick: true,
+                sickSeenAt: null, lastProcessedHour: awake.lastProcessedHour - 40 * 24 };
+            await evaluate(`localStorage.setItem('${key}', JSON.stringify(${JSON.stringify(away)}))`);
+            await reload();
+            const returned = await read();
+            assert.equal(returned.lastProcessedHour, awake.lastProcessedHour);
+            assert.ok(returned.alive && returned.sickSeenAt > 0, 'A primeira visão inicia o prazo');
+            await evaluate("document.querySelector('.lcd-icons-right').click()");
+            await evaluate("document.querySelector('[data-choice=medicine]').click()");
+            assert.equal((await read()).sick, false);
+
+            // A tecla rebaixada do verso nunca apaga um Dino vivo no primeiro toque.
+            await evaluate("document.querySelector('#flipDevice').click()");
+            assert.ok(await evaluate("document.querySelector('.front').inert"));
+            await evaluate("document.querySelector('#resetButton').click()");
+            assert.ok(await evaluate("document.querySelector('#confirmReset').open"));
+            await evaluate("document.querySelector('#keepPet').click()");
+            assert.ok((await read()).initialized);
+            await evaluate("document.querySelector('#isolate').click()");
+            assert.ok(await evaluate("document.body.classList.contains('pocket') && !document.querySelector('.front').inert"));
+            await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'v' }))");
+            assert.ok(await evaluate("!document.body.classList.contains('pocket')"));
+        } finally {
+            await evaluate(saved === null ? `localStorage.removeItem('${key}')`
+                : `localStorage.setItem('${key}', ${JSON.stringify(saved)})`);
+            await reload();
+        }
+    }
     if (lab === 'menina-da-lanterna') {
         const peaks = await evaluate(`(async () => {
             const { playFootfall } = await import('/labs/shared/footsteps.js');
