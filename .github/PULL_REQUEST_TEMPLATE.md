@@ -7,6 +7,10 @@
 <!-- Lista curta. Um item por mudança visível. -->
 -
 
+## 📸 Prints
+
+<!-- Inclua sempre prints do resultado. Para mudanças visuais, mostre desktop e celular. -->
+
 ## 🧪 Como testar
 
 1. Na raiz do repo: `python3 -m http.server 8000`
