@@ -339,6 +339,19 @@ async function checkControls(path, evaluate, reload) {
         assert.equal(journey.state, 'end');
         await evaluate('__rastro.ui.retryButton.click()');
         await waitFor("__rastro.state === 'play'");
+        await evaluate('__rastro.ui.pauseButton.click()');
+        await waitFor("__rastro.state === 'pause'");
+        const paused = await evaluate(`(() => {
+            const game = __rastro;
+            game.step();
+            const { time, elapsed } = game;
+            const { frame } = game.renderer.info.render;
+            game.step();
+            return time === game.time && elapsed === game.elapsed && frame === game.renderer.info.render.frame;
+        })()`);
+        assert.ok(paused, 'A pausa deve congelar a cena e o relógio da partida');
+        await evaluate('__rastro.ui.resumeButton.click()');
+        await waitFor("__rastro.state === 'play'");
     }
     if (lab === 'rock-kombat') {
         assert.ok(await evaluate("import('/tests/fight-controls.mjs').then(m => m.checkCombat())"));

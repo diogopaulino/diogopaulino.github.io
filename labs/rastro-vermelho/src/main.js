@@ -65,7 +65,10 @@ class RastroVermelho {
         this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', alpha: false, stencil: false });
         this.software = detectSoftwareGL(this.renderer);
         this.profile = this.pickQuality();
-        this.maxPr = Math.min(devicePixelRatio || 1, this.profile.pr); this.pr = this.maxPr;
+        // Na rasterização por CPU, ¾ da resolução por eixo mantém o HUD
+        // nativo e poupa 44% dos pixels de cena em uma tela de densidade 1.
+        this.maxPr = Math.min(devicePixelRatio || 1, this.software ? .75 : this.profile.pr);
+        this.pr = this.maxPr;
         this.renderer.setPixelRatio(this.pr);
         this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap;
         this.renderer.info.autoReset = false;
@@ -119,8 +122,21 @@ class RastroVermelho {
         else { const run = () => { requestAnimationFrame(run); if (!document.hidden) tick(); }; requestAnimationFrame(run); }
         const resize = () => { this.resize(); this.placeCamera(true); };
         if (window.LabRuntime) LabRuntime.debounceResize(resize); else addEventListener('resize', resize);
-        canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); if (this.state === 'play') this.togglePause(); this.ui.pauseTitle.textContent = 'Reconectando o cenário…'; this.ui.resumeButton.disabled = true; });
-        canvas.addEventListener('webglcontextrestored', () => { this.ui.pauseTitle.textContent = 'A trilha está pronta.'; this.ui.resumeButton.disabled = false; });
+        canvas.addEventListener('webglcontextlost', e => {
+            e.preventDefault();
+            if (this.state === 'play') this.togglePause();
+            this.contextLost = true;
+            this.ui.pauseTitle.textContent = 'Reconectando o cenário…';
+            this.ui.resumeButton.disabled = true;
+        });
+        canvas.addEventListener('webglcontextrestored', () => {
+            this.world.sky.refresh();
+            this.world.sky.flush();
+            this.resize();
+            this.contextLost = false;
+            this.ui.pauseTitle.textContent = 'A trilha está pronta.';
+            this.ui.resumeButton.disabled = false;
+        });
     }
     resize() {
         const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
@@ -131,8 +147,13 @@ class RastroVermelho {
         this.camera.fov = this.baseFov; this.camera.updateProjectionMatrix();
         this.camera.userData.bufferHeight = h * this.pr;
         this.post?.setSize();
+        this.needsRender = true;
     }
-    render(dt) { this.renderer.info.reset(); this.post.render(this.scene, this.camera, dt); }
+    render(dt) {
+        this.renderer.info.reset();
+        this.post.render(this.scene, this.camera, dt);
+        this.needsRender = false;
+    }
     bindInput() {
         const controls = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyE', 'KeyF', 'KeyR', 'KeyQ', 'KeyC', 'KeyG', 'KeyP', 'KeyM', 'Escape']);
         addEventListener('keydown', event => {
@@ -241,6 +262,7 @@ class RastroVermelho {
     }
     menu() { this.persist(); this.setState('menu'); this.updateMenu(); this.ui.startButton.focus({ preventScroll: true }); }
     togglePause() {
+        if (this.contextLost) return;
         if (this.state === 'play') { this.persist(); this.setState('pause'); this.ui.resumeButton.focus({ preventScroll: true }); }
         else if (this.state === 'pause') { this.setState('play'); this.audio.start(this.settings); canvas.focus({ preventScroll: true }); }
     }
@@ -282,20 +304,29 @@ class RastroVermelho {
         this.pad.previous = pressed;
     }
     frame() {
-        if (document.hidden) return;
+        if (document.hidden || this.contextLost) return;
         // um erro num quadro não pode derrubar o laço: registra uma vez e segue desenhando
         try { this.step(); } catch (error) { if (!this.frameError) console.error(error); this.frameError = true; }
     }
     step() {
         const now = performance.now(), raw = Math.max(0, (now - this._last) / 1000), dt = Math.min(raw, .05); this._last = now;
-        this.time += dt;
         this.readGamepad(dt);
+        // Continue lendo o controle para retomar a partida. Na pausa,
+        // só há um novo quadro se o tamanho ou o contexto mudar.
+        if (this.state === 'pause') {
+            if (this.needsRender) this.render(0);
+            return;
+        }
+        this.time += dt;
         if (this.state === 'play') this.update(dt);
         else {
-            const p = this.player, live = this.state === 'pause' ? 0 : dt;
+            const p = this.player;
             if (this.state === 'menu') { this.world.update(p.x, p.z); this.menuCamera(dt); }
-            this.updateHorse(live, 0); this.updateAtmosphere(live); this.effects.update(live);
+            this.updateHorse(dt, 0); this.effects.update(dt);
         }
+        // Uma atualização de sol, reflexos e vegetação por quadro exibido,
+        // independentemente de quantos passos a simulação tenha avançado.
+        this.updateAtmosphere(dt);
         // Adapta só a qualidade automática, sob pressão contínua de GPU e com o streaming em dia.
         this._acc = (this._acc || 0) + raw; this._frames = (this._frames || 0) + 1;
         if (this._acc >= .6) {
@@ -327,7 +358,7 @@ class RastroVermelho {
         if (riding.obstacle && !this.obstacleCooldown) { this.say('Obstáculo à frente. O cavalo desvia — reduza e contorne.'); this.obstacleCooldown = 3; }
         this.obstacleCooldown = Math.max(0, (this.obstacleCooldown || 0) - dt);
         this.aimTimer = Math.max(0, this.aimTimer - dt);
-        this.updateHorse(simDt, steer); this.placeCamera(false, dt); this.world.update(p.x, p.z); this.updateAtmosphere(dt);
+        this.updateHorse(simDt, steer); this.placeCamera(false, dt); this.world.update(p.x, p.z);
         this.updateEncounter(simDt); this.updateHooves(); this.effects.update(simDt);
         if (this.hitRemaining > 0) {
             this.hitRemaining = Math.max(0, this.hitRemaining - simDt);

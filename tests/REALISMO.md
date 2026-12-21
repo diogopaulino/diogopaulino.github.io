@@ -21,7 +21,7 @@ O catálogo tem 46 apps. Esta revisão concentra as mudanças em 21 jogos e simu
 - **Renderização.** Com uma caixa em frente ao céu e o sol enquadrado, os perfis leve, médio e alto executam respectivamente 5, 12 e 14 passagens além da cena. Com brilho, neblina, oclusão e raios desativados, basta uma passagem de saída.
 - **Apoio do pé.** O teste acompanha o tornozelo esquerdo no eixo de avanço a 120 passos de simulação por segundo. Mede a distância entre os extremos nas janelas de 25% a 75% do ciclo ao andar e 40% a 60% ao correr. O salto do Guerreiro também é testado a 30, 60, 120, 144 e 240 Hz, com tolerância de 1 cm para a altura de 1 m.
 
-O Chromium usou SwiftShader para WebGL. Os resultados medem geometria, trabalho de renderização e simulação. FPS sustentados, consumo de bateria e uso total de memória da GPU ainda dependem de testes em aparelhos físicos.
+O Chromium usou SwiftShader para WebGL. Nesse modo de renderização por CPU, Rastro Vermelho limita a cena 3D a 75% da resolução em cada eixo. O painel e os controles mantêm a resolução nativa. Os resultados medem geometria, trabalho de renderização e simulação. FPS sustentados, consumo de bateria e uso total de memória da GPU ainda dependem de testes em aparelhos físicos.
 
 ## Cenas
 
@@ -141,4 +141,4 @@ LAB_URL=http://127.0.0.1:8000 CHROME_URL=http://127.0.0.1:9222 CHECK_IMAGES=1 CH
 
 Em máquinas sem GPU, acrescente `--use-angle=swiftshader --enable-unsafe-swiftshader` ao Chromium de teste. A suíte aceita os nomes dos apps como argumentos. Use `galeria` para executar as medições de renderização e a verificação de imagens isoladamente.
 
-O roteiro cobre a home, a galeria e as 46 rotas em 375 × 667, 390 × 844, 667 × 375 e 1280 × 800. Os testes específicos incluem a recuperação do WebGL após redimensionamento em Castelo Estelar, o registro das seis espécies em Jurassic e a conclusão dos cinco capítulos em cada uma das três aventuras narrativas.
+O roteiro cobre a home, a galeria e as 46 rotas em 375 × 667, 390 × 844, 667 × 375 e 1280 × 800. Os testes específicos incluem a recuperação do WebGL após redimensionamento em Castelo Estelar, o registro das seis espécies em Jurassic e a conclusão dos cinco capítulos em cada uma das três aventuras narrativas. Em Rastro Vermelho, o teste percorre os seis destinos, continua a exploração e confirma que a pausa suspende o relógio e o desenho da cena.
