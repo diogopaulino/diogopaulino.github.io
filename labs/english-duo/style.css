@@ -1324,12 +1324,12 @@ body {
 }
 
 .feedback-area.correct .btn-next {
-    background: var(--talk-success);
+    background: #126342;
     color: white;
 }
 
 .feedback-area.wrong .btn-next {
-    background: var(--talk-danger);
+    background: #a12d36;
     color: white;
 }
 
@@ -2007,3 +2007,92 @@ header[data-lab-header] { margin-bottom: 1.25rem; }
 .language-card:nth-child(4n) .lang-flag { color: #872c52; background: #ffe6f2; }
 .current-flag { font-size: .95rem; }
 @media (max-width: 499px) { .language-card .lang-flag { font-size: 1.05rem; } }
+
+/* Cartões ilustrados e amostras do sistema de escrita. */
+.language-select-screen .language-card {
+    padding: 0 0 .7rem;
+    gap: .18rem;
+    border-radius: 15px;
+    box-shadow: 0 2px 0 var(--border-subtle);
+}
+.language-card .postcard { display: block; width: 100%; aspect-ratio: 200 / 96; margin-bottom: .45rem; }
+.language-card .lang-flag {
+    position: absolute;
+    left: .4rem;
+    top: .4rem;
+    font-size: .82rem;
+    box-shadow: 0 0 0 1px #fff9, 0 3px 6px #31374b22;
+}
+.lang-progress { width: calc(100% - 12px); }
+.current-lang .postcard { width: 60px; flex-shrink: 0; border-radius: 7px; overflow: hidden; }
+.current-lang .current-flag { display: none; }
+.feedback-area { max-height: 84dvh; overflow-y: auto; }
+#feedback-example { margin-top: .35rem; line-height: 1.38; opacity: 1; }
+#feedback-example:empty { display: none; }
+#feedback-example strong { display: block; }
+.game-over, .level-complete { padding: max(.7rem, env(safe-area-inset-top)) 1rem max(.7rem, env(safe-area-inset-bottom)); }
+.game-over-content, .level-complete-content {
+    max-width: 480px;
+    max-height: 90dvh;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: clamp(1rem, 4vw, 2rem);
+    color: var(--text-primary);
+}
+.word-notes {
+    border: 1px solid var(--border-strong);
+    border-radius: .85rem;
+    margin-bottom: 1rem;
+    text-align: start;
+    background: var(--bg-body);
+    font-size: .95rem;
+}
+.word-notes summary { padding: .8rem; min-height: 48px; cursor: pointer; font-weight: 700; }
+.word-notes article { padding: .85rem; border-top: 1px solid var(--border-subtle); line-height: 1.5; overflow-wrap: anywhere; }
+.word-notes article span {
+    display: inline-block;
+    color: #723806;
+    background: #ffe2ab;
+    font-weight: 700;
+    font-size: .78rem;
+    margin-left: .5rem;
+    border-radius: 5px;
+    padding: .12rem .32rem;
+}
+.word-notes article p { margin: .5rem 0 0; color: inherit; font-weight: 600; }
+.word-notes article button {
+    display: block;
+    background: none;
+    color: var(--talk-primary);
+    padding: .4rem 0;
+    cursor: pointer;
+    min-height: 44px;
+    border: 0;
+    text-decoration: underline;
+    font: inherit;
+}
+@media (max-width: 499px) {
+    .language-select-screen .language-card {
+        grid-template-columns: minmax(0, 36%) minmax(0, 1fr);
+        gap: 0 .45rem;
+        padding: .35rem .2rem .35rem .35rem;
+        border-radius: 11px;
+        align-items: center;
+    }
+    .language-card .postcard { grid-row: span 2; width: 100%; height: 54px; overflow: hidden; border-radius: 8px; margin: 0; }
+    .language-card .lang-flag { display: none; }
+    .language-card .lang-name { align-self: end; font-size: clamp(.78rem, 3.7vw, 1rem); }
+    .language-card .lang-native { align-self: start; }
+    .current-lang .postcard { display: none; }
+    .current-lang .current-flag { display: inline-grid; }
+    .feedback-content { padding: .8rem 1rem; gap: .25rem; }
+    .feedback-area { padding: .6rem .6rem max(.6rem, env(safe-area-inset-bottom)); }
+    .feedback-icon-wrapper { display: none; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+    .language-select-screen .language-card { gap: 0; padding-bottom: .35rem; }
+    .language-card .postcard { max-height: 52px; margin-bottom: .25rem; }
+    .feedback-area { padding-block: .5rem; }
+    .feedback-content { padding: .75rem; }
+    .level-avatar, .game-over-avatar { display: none; }
+}

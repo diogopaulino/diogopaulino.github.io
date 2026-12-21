@@ -186,6 +186,8 @@ header .app-logo .logo-mark {
     touch-action: none;
 }
 
+.chart-hover[hidden] { display: none; }
+
 .chart-hover {
     position: absolute;
     top: 12px;
@@ -824,3 +826,41 @@ body.has-modal {
 .drink-btn .vessel { position: absolute; right: .7rem; top: .72rem; }
 .drink-btn .dose { padding-right: 25px; }
 .log-item .vessel { vertical-align: middle; }
+
+/* O café ocupa a direita da fotografia. A faixa escura preserva a leitura. */
+:root { --projection: #086a63; }
+[data-theme="dark"] { --projection: #77dcc6; }
+.hero-card {
+    text-align: left;
+    background: linear-gradient(0deg, #180b04ef, #180b0444 65%, transparent),
+        url(espresso.webp) 60% center / cover, #29170d;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 218px;
+    padding: clamp(18px, 2.4vw, 32px);
+    text-shadow: 0 1px 6px #140802;
+}
+.hero-level { justify-content: start; margin-bottom: 12px; }
+.hero-status { font-size: 1rem; text-wrap: pretty; }
+.hero-meta { margin-left: 0; max-width: 49ch; color: #f5deca; }
+.hero-value { font-family: Georgia, serif; font-weight: 500; }
+.card-head h2 { letter-spacing: -.025em; }
+.dose-mode { display: flex; gap: 4px; background: var(--steam); padding: 4px; border-radius: 12px; margin-bottom: .85rem; }
+.dose-mode button {
+    font: inherit; font-size: .88rem; font-weight: 600; color: var(--bean-strong);
+    flex: 1; min-height: 44px; border-radius: 9px; border: 0; background: none; cursor: pointer;
+}
+.dose-mode [aria-pressed=true] { background: var(--bg-card); box-shadow: 0 2px 5px #30150826; }
+.projection:not([hidden]) { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 1rem; }
+.projection p { flex: 1 1 200px; font-size: .86rem; line-height: 1.5; color: var(--projection); }
+.drink-btn { border-radius: 13px; background: linear-gradient(125deg, var(--bg-card), color-mix(in srgb, var(--steam) 52%, var(--bg-card))); }
+.drink-btn[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--projection); }
+.drink-btn .vessel { padding: 6px; width: 36px; height: 36px; top: .55rem; right: .5rem; border-radius: 12px; background: var(--steam); }
+.drink-btn:nth-child(n+6):nth-child(-n+8) .vessel { background: #70be922e; stroke: var(--projection); }
+.drink-btn .dose { padding-right: 30px; }
+.drink-btn .name { margin-top: .5rem; }
+@media(max-width: 420px) {
+    .drink-btn .vessel { width: 28px; height: 28px; padding: 4px; }
+    .hero-card { background-position: 63% center; }
+}

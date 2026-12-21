@@ -69,7 +69,9 @@ void main() {
     vObj = position;
     vec4 wp = modelMatrix * vec4(position, 1.0);
     vWorld = wp.xyz;
-    vN = normalize(mat3(modelMatrix) * normal);
+    // A escala polar dos gigantes exige a inversa transposta. A matriz
+    // normal do Three já a fornece no espaço da câmera.
+    vN = normalize(vec3(vec4(normalMatrix * normal, 0.0) * viewMatrix));
     gl_Position = projectionMatrix * viewMatrix * wp;
 }
 `;
@@ -118,6 +120,8 @@ uniform vec3 uLava;
 uniform vec3 uSunPos;
 uniform sampler2D uMap;
 uniform float uUseMap;
+uniform bool uEarth;
+uniform sampler2D uNightMap;
 uniform float uPaint;
 uniform float uSpecGain;
 
@@ -161,6 +165,23 @@ void main() {
     if (uUseMap > 0.5 && uPaint > 0.97) {
         vec3 dir = normalize(vObj);
         vec3 albedo = sampleSphere(uMap, sphereUv(dir));
+        if (uEarth) {
+            // Transição no terminador. Black Marble também traz relevo azul,
+            // então só o excesso de vermelho sobre azul emite luz de cidade.
+            vec3 night = sampleSphere(uNightMap, sphereUv(dir));
+            float city = max(0.0, night.r - 0.7 * night.b);
+            float day = smoothstep(-0.12, 0.16, ndotl);
+            float ocean = smoothstep(0.012, 0.04, albedo.b - max(albedo.r, albedo.g));
+            float spec = pow(max(0.0, dot(N, normalize(V + L))), 155.0) * ocean * uSpecGain * 0.56;
+            vec3 sea = vec3(0.005, 0.05, 0.12) * ocean;
+            vec3 surface = (albedo + sea) * (0.035 + max(0.0, ndotl) * 1.35);
+            vec3 lights = vec3(1.0, 0.64, 0.28) * city * uCities * 5.0;
+            vec3 air = vec3(0.14, 0.42, 0.92) * fres * (0.08 + 0.85 * day);
+            gl_FragColor = vec4(surface + air + mix(lights, vec3(spec), day), 1.0);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+            return;
+        }
         float lum = dot(albedo, vec3(0.3, 0.59, 0.11));
         float relief = (1.0 - step(0.5, uKind)) * (0.45 + uMountain * 0.55);
         N = reliefNormal(N, vWorld, lum, relief);
@@ -177,6 +198,8 @@ void main() {
         vec3 diffuse = albedo * (light * 0.94 + wrap * 0.1);
         vec3 rim = vec3(0.62, 0.78, 1.0) * fres * 0.16;
         gl_FragColor = vec4(ambient + diffuse + spec * vec3(1.0, 0.97, 0.9) + rim + city, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
         return;
     }
 
@@ -257,6 +280,8 @@ void main() {
     outc += col * night * 0.03;
 
     gl_FragColor = vec4(outc, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
 }
 `;
 
@@ -280,7 +305,10 @@ void main() {
     vec3 p = normalize(vObj);
     float n = fbm(p * 3.4 + vec3(uTime * 0.02, uSeed * 0.05, -uTime * 0.01));
     float n2 = fbm(p * 7.0 + 12.0);
-    float c = smoothstep(1.0 - uCover * 0.85 - 0.12, 1.0 - uCover * 0.25, n * 0.7 + n2 * 0.3);
+    // Recortes de alta frequência acompanham a mesma rotação das nuvens.
+    float detail = noise(p * 95.0);
+    float c = smoothstep(0.9 - uCover * 1.03, 0.94 - uCover * 0.55,
+                         n * 0.56 + n2 * 0.35 + detail * 0.09);
     c *= mix(0.65, 1.0, n2);
     if (c < 0.04) discard;
 
@@ -288,8 +316,8 @@ void main() {
     vec3 L = normalize(uSunPos - vWorld);
     float light = pow(max(dot(N, L), 0.0), 0.7) * 0.85 + 0.15;
     float night = (1.0 - smoothstep(-0.2, 0.15, dot(N, L)));
-    vec3 col = mix(uColor * 0.35, uColor, light);
-    col = mix(col, uColor * vec3(0.35, 0.4, 0.7), night * 0.65);
+    vec3 col = mix(uColor * 0.16, uColor, light);
+    col = mix(col, uColor * vec3(0.04, 0.055, 0.09), night);
 
     gl_FragColor = vec4(col, c * 0.82);
 }
@@ -317,23 +345,26 @@ void main() {
     vec3 p = normalize(vObj);
     float ndotv = abs(dot(N, V));
     float fres = pow(1.0 - ndotv, 2.4);
-    float limb = pow(1.0 - ndotv, 4.2);
+    // Distância mínima do raio ao centro, em raios planetários.
+    // O halo perde densidade em altitude e termina antes da borda da casca.
+    float height = max(0.0, 1.12 * sqrt(max(0.0, 1.0 - ndotv * ndotv)) - 1.0);
+    float falloff = exp(-height * 41.0) * smoothstep(0.0, 0.1, ndotv);
 
     vec3 L = normalize(uSunPos - vWorld);
     float sun = pow(max(dot(V, -L), 0.0), 8.0);
-    float day = clamp(dot(p, normalize(uSunPos)), 0.0, 1.0);
+    // Sol na origem. Use a direção relativa, no mesmo espaço da normal.
+    float day = smoothstep(-0.25, 0.55, dot(N, L));
 
     vec3 col = mix(uColor, uColor2, fres);
     col += uColor2 * sun * 0.85;
     col *= 0.35 + day * 0.75;
 
-    float polar = smoothstep(0.42, 0.78, abs(p.y));
+    float polar = smoothstep(0.72, 0.9, abs(p.y)) * (1.0 - day);
     float aur = polar * uAurora * (0.45 + 0.55 * fbm(p * 6.0 + vec3(0.0, uTime * 0.12, uTime * 0.07)));
     vec3 aurCol = mix(vec3(0.15, 1.0, 0.55), vec3(0.75, 0.25, 1.0), fbm(p * 3.0 + 8.0));
     col += aurCol * aur * 1.4;
 
-    float alpha = (fres * 0.75 + limb * 0.55) * uDensity;
-    alpha += aur * 0.35 * uDensity;
+    float alpha = (0.8 + aur * 0.35) * falloff * uDensity;
     if (alpha < 0.01) discard;
 
     gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.92));
@@ -430,9 +461,12 @@ void main() {
     spots = smoothstep(0.78, 0.92, spots) * uSpot;
     col *= 1.0 - spots * 0.55;
 
-    col *= limb;
-    col += uColor * pow(ndotv, 4.0) * 0.25;
-    col *= 1.65;
+    // Granulação da fotosfera. O aquecimento aparente cresce em
+    // direção ao centro pelo escurecimento do limbo.
+    float cell = smoothstep(0.16, 0.85, gran2);
+    col *= vec3(1.0, 0.37 + cell * 0.5, 0.09 + cell * 0.53);
+    col *= limb * (0.82 + cell * 0.78);
+    col += uColor * pow(ndotv, 4.0) * 0.16;
 
     gl_FragColor = vec4(col, 1.0);
 }
@@ -457,34 +491,39 @@ void main() {
 `;
 
 export const NEBULA_VERT = /* glsl */ `
-varying vec3 vDir;
-
-void main() {
-    vec4 wp = modelMatrix * vec4(position, 1.0);
-    vDir = position;
-    gl_Position = projectionMatrix * viewMatrix * wp;
-}
-`;
-
-export const NEBULA_FRAG = /* glsl */ `
 uniform vec3 uA;
 uniform vec3 uB;
 uniform float uSeed;
 uniform float uTime;
 
-varying vec3 vDir;
+varying vec4 vVeil;
 
 ${NOISE_GLSL}
 
 void main() {
-    vec3 d = normalize(vDir);
+    // A nébula varia suavemente. Interpole a cor na malha da esfera
+    // em vez de refazer dez oitavas de ruído em cada pixel do fundo.
+    vec3 d = normalize(position);
     float n = fbm(d * 2.2 + uSeed);
     float n2 = fbm(d * 5.0 + vec3(uTime * 0.004, uSeed, 0.0));
-    vec3 col = mix(uA, uB, n);
-    col += mix(uB, uA, n2) * 0.35;
-    float veil = smoothstep(0.25, 0.85, n) * 0.22 + n2 * 0.08;
-    float poles = 0.65 + 0.35 * abs(d.y);
-    gl_FragColor = vec4(col * poles, veil);
+    // Faixa de poeira inclinada, deformada pela nébula. O sulco
+    // central absorve luz. A esfera gira só com a câmera.
+    float plane = dot(d, normalize(vec3(0.28, 1.0, -0.27))) + (n2 - 0.5) * 0.39;
+    float dust = exp(-abs(plane) * 7.5);
+    float gap = smoothstep(0.0, 0.062, abs(plane + (n - 0.5) * 0.15));
+    vec3 col = mix(uA, uB, n) * (0.65 + n2);
+    col += mix(vec3(0.055, 0.136, 0.24), vec3(0.23, 0.115, 0.095), n)
+        * dust * gap * (0.42 + n2);
+    float veil = 0.04 + n * 0.14 + dust * (0.20 + 0.29 * gap);
+    vVeil = vec4(col, veil);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`;
+
+export const NEBULA_FRAG = /* glsl */ `
+varying vec4 vVeil;
+void main() {
+    gl_FragColor = vVeil;
 }
 `;
 
@@ -501,7 +540,7 @@ void main() {
     vColor = aColor;
     vTw = aTwinkle;
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
-    gl_PointSize = aSize * uPixelRatio * (180.0 / -mv.z);
+    gl_PointSize = uPixelRatio * min(5.0, aSize * 120.0 / max(1.0, -mv.z));
     gl_Position = projectionMatrix * mv;
 }
 `;
@@ -548,8 +587,9 @@ void main() {
     vec3 N = reliefNormal(normalize(vN), vWorld, lum, 1.4);
     vec3 L = normalize(uSunPos - vWorld);
     float light = pow(max(dot(N, L), 0.0), 0.9);
-    col = col * (0.06 + light * 0.94);
-
+    col = col * (0.025 + light * 0.975);
     gl_FragColor = vec4(col, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
 }
 `;

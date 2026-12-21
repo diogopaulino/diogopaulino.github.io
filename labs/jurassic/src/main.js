@@ -41,15 +41,16 @@
  */
 
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createStage } from '../../shared/gfx/stage.js';
 import { clamp, damp, smoothstep } from '../../shared/gfx/core.js';
 import { STORAGE_KEY, QUALITY, CAMERA, WORLD, SPECIES, DAY_STOPS, REX, JEEP } from './config.js?v=23';
 import { Input } from './input.js?v=24';
 import { bindAdventurePad } from '../../shared/game-keyboard.js?v=2';
 import { ParkAudio } from './audio.js?v=23';
-import { Hud } from './hud.js?v=23';
-import { World } from './world.js?v=23';
-import { Jeep } from './jeep.js?v=23';
+import { Hud } from './hud.js?v=24';
+import { World } from './world.js?v=26';
+import { Jeep } from './jeep.js?v=25';
 import { spawnDinosaurs } from './dinosaurs.js?v=23';
 import { buildStructures } from './structures.js?v=23';
 import { createParticles, createRain, createPuddles, createBeacon } from './fx.js?v=23';
@@ -172,6 +173,10 @@ class Game {
         progress(0.84, 'Abastecendo a Unidade 4…');
         await nextTask();
         this.jeep = new Jeep(this.scene, this.quality);
+        // Peça opcional do Blender, uma malha com pigmentos por vértice.
+        new GLTFLoader().loadAsync('assets/expedition.glb').then(({ scene }) => {
+            this.jeep.body.add(scene);
+        }).catch(error => console.warn('Acessório indisponível', error));
         this.jeep.reset(WORLD.spawn, this.world);
         this.ctx.jeep = this.jeep;
         this.ctx.jeepHead = this.jeep.head;
@@ -243,6 +248,13 @@ class Game {
         });
         const on = (id, fn) => document.getElementById(id).addEventListener('click', fn);
         on('startButton', () => this.start());
+        document.getElementById('pauseJournal').addEventListener('click', (event) => {
+            const id = event.target.closest('[data-track]')?.dataset.track;
+            if (!id || this.logged.has(id)) return;
+            this.trackId = this.trackId === id ? null : id;
+            this.hud.showJournal('pause', this.logged, this.trackId);
+            document.querySelector(`[data-track="${id}"]`).focus({ preventScroll: true });
+        });
         on('resumeButton', () => this.resume());
         on('pauseMenuButton', () => this.toMenu());
         on('restartButton', () => this.start());
@@ -334,6 +346,7 @@ class Game {
 
     start() {
         this.logged.clear();
+        this.trackId = null;
         this.hud._fillCatalog();
         this.elapsed = 0;
         this.observeT = 0;
@@ -401,6 +414,7 @@ class Game {
         if (this.state !== 'play') return;
         this.state = 'pause';
         this.hud.setState('pause');
+        this.hud.showJournal('pause', this.logged, this.trackId);
         this.hud.showPause(true);
         // solta o binóculo: com a pausa o botão de observar pode nunca receber o "soltar"
         this.input.controls.clear();
@@ -573,10 +587,11 @@ class Game {
 
     /** Exemplar mais próximo de uma espécie que ainda falta (alvo da seta-guia). */
     _guideTarget() {
+        if (this.logged.has(this.trackId)) this.trackId = null;
         let best = null;
         let bestD = 1e9;
         for (const d of this.dinos.list) {
-            if (this.logged.has(d.spec.id)) continue;
+            if (this.logged.has(d.spec.id) || (this.trackId && d.spec.id !== this.trackId)) continue;
             const dist = Math.hypot(d.position.x - this.jeep.x, d.position.z - this.jeep.z);
             if (dist < bestD) {
                 bestD = dist;
@@ -604,7 +619,7 @@ class Game {
         const bearing = Math.atan2(g.d.position.x - this.jeep.x, g.d.position.z - this.jeep.z);
         const rel = Math.atan2(Math.sin(bearing - heading), Math.cos(bearing - heading));
         const inRange = g.dist < g.d.spec.observe;
-        this.hud.setGuide(g.d.spec.common, g.dist, rel, inRange);
+        this.hud.setGuide(g.d.spec.common, g.dist, rel, inRange, !!this.trackId);
     }
 
     _updateObserve(dt) {
@@ -647,6 +662,7 @@ class Game {
     _win() {
         this.state = 'victory';
         this.hud.setState('victory');
+        this.hud.showJournal('victory', this.logged, this.trackId);
         this.input.exitLock();
         this.hud.setThreat(0);
         this.hud.showHud(false);
@@ -660,6 +676,7 @@ class Game {
     _caught() {
         this.state = 'caught';
         this.hud.setState('caught');
+        this.hud.showJournal('caught', this.logged, this.trackId);
         this.input.exitLock();
         this.hud.setThreat(0);
         this.hud.showHud(false);

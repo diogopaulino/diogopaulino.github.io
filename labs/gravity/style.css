@@ -1196,3 +1196,51 @@ body.fullscreen:hover header {
 }
 .hud-scene { text-shadow: 0 1px 5px #0008; }
 .dock-tools { box-shadow: 0 8px 32px #0003, inset 0 1px #ffffff12; }
+
+/* O catálogo nativo também alcança pequenos satélites que se sobrepõem. */
+.inspect { width: min(494px, calc(100% - 20px)); }
+.inspect-chooser {
+    position: relative;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 32px;
+}
+.inspect-chooser::after { content: '⌄'; color: #c4b5fd; }
+.inspect-chooser .inspect-swatch { width: 16px; height: 16px; }
+.inspect-chooser select {
+    position: absolute;
+    inset: -6px 0 auto;
+    min-height: 44px;
+    width: 100%;
+    opacity: 0;
+    cursor: pointer;
+}
+.inspect-chooser:focus-within strong { color: #ffe395; text-decoration: underline; }
+#focusBody { color: #a1d9ff; }
+#focusBody[aria-pressed="true"] { color: #182237; background: #a1d9ff; }
+#focusBody[aria-pressed="true"] #focusPlus { display: none; }
+@media (max-width: 540px) {
+    .inspect { gap: 6px; padding-inline: 5px; }
+    .inspect-follow { padding-inline: 7px; font-size: .64rem; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+    .inspect {
+        left: max(8px, env(safe-area-inset-left));
+        width: 35vw;
+        transform: none;
+        display: grid;
+        grid-template-columns: 44px 1fr 44px;
+        gap: 4px;
+        padding: 6px;
+    }
+    .inspect-copy { grid-row: 1; grid-column: 1 / -1; }
+    #focusBody { grid-row: 2; }
+    .inspect[hidden] { display: none; }
+}
+
+.keys a { display: inline-flex; align-items: center; min-height: 44px; color: #90cfff; }
+@media (max-height: 520px) and (orientation: landscape) {
+    body:has(.inspect:not([hidden])) .toast { top: 34%; bottom: auto; left: auto; right: 8px; width: 28vw; transform: none; }
+}

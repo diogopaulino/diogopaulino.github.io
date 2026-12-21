@@ -31,7 +31,7 @@
     <link rel="stylesheet" href="/assets/fonts/space-grotesk/font.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=18">
-    <link rel="stylesheet" href="style.css?v=4">
+    <link rel="stylesheet" href="style.css?v=5">
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -90,6 +90,12 @@
                 </div>
             </template>
             <template data-slot="actions">
+                <button id="exploreBtn" class="icon-btn" type="button" aria-label="Explorar corpos do sistema" title="Explorar corpos (I)" aria-controls="inspect" aria-expanded="false">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                        <circle cx="12" cy="12" r="8"/>
+                        <ellipse cx="12" cy="12" rx="12" ry="3.5" transform="rotate(-30 12 12)"/>
+                    </svg>
+                </button>
                 <button id="fitBtn" class="icon-btn" type="button" aria-label="Enquadrar cena" title="Enquadrar (0)">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -153,9 +159,17 @@
         <div class="sling-hint" id="slingHint" aria-hidden="true"></div>
 
         <aside class="inspect" id="inspect" aria-label="Corpo selecionado" hidden>
-            <span class="inspect-swatch" id="inspectSwatch"></span>
+            <button type="button" class="inspect-close" id="focusBody" aria-label="Aproximar corpo" title="Aproximar corpo" aria-pressed="false">
+                <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                    <circle cx="10" cy="10" r="7.2"/><path d="M15 15l6 6M7 10h6"/><path id="focusPlus" d="M10 7v6"/>
+                </svg>
+            </button>
             <div class="inspect-copy">
-                <strong id="inspectName">—</strong>
+                <label class="inspect-chooser">
+                    <span class="inspect-swatch" id="inspectSwatch"></span>
+                    <strong id="inspectName">—</strong>
+                    <select id="bodySelect" aria-label="Selecionar outro corpo"></select>
+                </label>
                 <span id="inspectMeta"></span>
                 <span id="inspectOrbit" class="inspect-orbit"></span>
             </div>
@@ -270,6 +284,7 @@
                 </div>
                 <div class="checkbox-grid">
                     <label class="checkbox-label"><input type="checkbox" id="orbits" checked><span>Rastros (T)</span></label>
+                    <label class="checkbox-label" title="Órbitas instantâneas de dois corpos"><input type="checkbox" id="guides" checked><span>Guias orbitais</span></label>
                     <label class="checkbox-label"><input type="checkbox" id="labels" checked><span>Nomes (L)</span></label>
                     <label class="checkbox-label"><input type="checkbox" id="predict" checked><span>Prever trajetória</span></label>
                     <label class="checkbox-label"><input type="checkbox" id="collide" checked><span>Fusão em colisões</span></label>
@@ -279,6 +294,7 @@
                     <label class="checkbox-label"><input type="checkbox" id="additive"><span>Aditivo</span></label>
                 </div>
                 <p class="diag" id="diag" aria-live="off"></p>
+                <p class="keys">Mapas • NASA e <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System Scope</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>)</p>
                 <p class="keys">Atalhos: Espaço pausa · N passo · [ ] velocidade · R reinicia · Ctrl+Z desfaz · 1–8 cenas · + − 0 zoom · setas movem</p>
             </div>
         </div>
@@ -289,7 +305,7 @@
     <footer data-lab-footer data-home-href="/"></footer>
 
     <script src="/labs/shared.js?v=17" defer></script>
-    <script src="script.js?v=5" defer></script>
+    <script src="script.js?v=6" defer></script>
 </body>
 
 </html>

@@ -20,12 +20,14 @@
  */
 
 import * as THREE from 'three';
+import { storyProp } from '../../shared/story-props.js';
+import { chooseRoute } from '../../shared/storybook.js';
 import { createStage } from '../../shared/gfx/stage.js';
 import { pickTier } from '../../shared/gfx/core.js';
-import { Valley } from './world.js?v=23';
+import { Valley } from './world.js?v=24';
 import { Player } from './player.js?v=23';
 import { Effects } from './effects.js?v=23';
-import { Input } from './input.js?v=23';
+import { Input } from './input.js?v=24';
 import { Hud } from './hud.js?v=23';
 import { NinaAudio } from './audio.js?v=23';
 import { updateFriend } from './animals.js?v=23';
@@ -209,6 +211,15 @@ class Nina {
             this.hud.setLoading(0.1, 'Plantando o gramado…');
             await this.nextFrame();
             this.valley = new Valley(stage);
+            const birdhouse = storyProp(new URL('../casinha.glb', import.meta.url)).then(model => {
+                if (!model) return;
+                // Afastada da roda de 2,15 m dos filhotes na festa.
+                const x = 3.2, z = 3.5;
+                model.position.set(x, this.valley.groundHeight(x, z), z);
+                model.rotation.y = -0.57;
+                this.valley.root.add(model);
+                this.valley.colliders.push({ x, z, r: 0.14 });
+            });
             this.friendCtx.valley = this.valley;
 
             this.hud.setLoading(0.2, 'Chamando Nina…');
@@ -223,7 +234,7 @@ class Nina {
 
             this.hud.setLoading(0.24, 'Acordando os filhotes…');
             // um asset que não chega não trava o jogo: segue depois de 25 s com o que houver
-            await Promise.race([this.valley.ready, new Promise((r) => setTimeout(r, 25000))]);
+            await Promise.race([Promise.all([this.valley.ready, birdhouse]), new Promise((r) => setTimeout(r, 25000))]);
 
             this.hud.setLoading(0.94, 'Acendendo o sol…');
             this.menuCamera(0);
@@ -266,6 +277,7 @@ class Nina {
         this.party = 0;
         clearTimeout(this.winTimer);
         this.valley.reset();
+        this.chosenFriend = null;
         for (const f of this.valley.friends) f.asked = false;
         this.player.reset(this.valley);
         this.effects.clear();
@@ -293,6 +305,16 @@ class Nina {
         if (this.state !== 'play') return;
         this.state = 'pause';
         this.hud.showPause();
+        const options = this.valley.friends.map(f => ({
+            key: f, name: f.name, done: f.state === 'home', disabled: f.state !== 'lost',
+            hint: f.state === 'lost' ? f.hint : f.state === 'home' ? 'No ninho' : 'Com Nina'
+        }));
+        chooseRoute('Procurar filhote', options, this.chosenFriend, friend => {
+            this.chosenFriend = friend;
+            this.syncHud();
+            this.resume();
+            if (friend && !this.player.berries) this.hud.say('Pegue uma amora para ' + friend.name + '.');
+        });
     }
 
     resume() {
@@ -407,6 +429,7 @@ class Nina {
 
     /** Gasta uma amora e o filhote entra na fila. */
     befriend(friend) {
+        if (this.chosenFriend === friend) this.chosenFriend = null;
         this.player.berries--;
         // a tartaruga é lenta demais para a fila: vai de carona no dorso (ver animals.js)
         const rides = friend.kind === 'turtle';
@@ -455,11 +478,12 @@ class Nina {
         const T = this.target;
         const prevRef = T.ref;
         const prevKind = T.kind;
-        const lost = this.nearestLost();
+        // Ao escolher um filhote, ainda precisamos de uma amora antes do encontro.
+        const lost = this.chosenFriend || this.nearestLost();
         const following = this.followers().length;
         let kind = 'done';
         let ref = null;
-        if (following && !(lost && this.player.berries > 0 && this.nearestLostD < DETOUR_R)) {
+        if (!this.chosenFriend && following && !(lost && this.player.berries > 0 && this.nearestLostD < DETOUR_R)) {
             kind = 'home';
             T.x = HOME.x; T.z = HOME.z; T.y = this.valley.groundHeight(HOME.x, HOME.z) + 0.6;
         } else if (lost && this.player.berries < 1) {

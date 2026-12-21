@@ -1,6 +1,7 @@
 (() => {
   'use strict';
 
+  // Identificador histórico, mantido para recuperar partidas existentes.
   const STORAGE_KEY = 'dinkie-dino-researched-v1';
   const HOUR_MS = 60 * 60 * 1000;
   const ALERT_REPEAT_MS = 4 * 60 * 1000;
@@ -22,7 +23,6 @@
   const soundState = document.getElementById('soundState');
   const resetButton = document.getElementById('resetButton');
   const iconElements = Object.fromEntries(ALL_ICONS.map((id) => [id, document.querySelector(`[data-icon="${id}"]`)]));
-  const guideIcon = document.getElementById('guideIcon');
   const guideText = document.getElementById('guideText');
   const guideAction = document.getElementById('guideAction');
 
@@ -30,558 +30,314 @@
     return source.trim().split('\n').map((row) => row.trim());
   }
 
-  /* Pixel art transcribed from photographed/scanned Dinkie Dino LCD frames. */
+  // Pixel art original para o LCD. @ marca o olho e m a boca. Cada perfil
+  // tem duas bases com apoios diferentes das patas e contrapeso da cauda.
+  function dino(offset, head, standing, stepping) {
+    const face = rows(head);
+    const poses = [rows(standing), rows(stepping)];
+    const width = Math.max(offset + matrixSize(face).width, ...poses.map(p => matrixSize(p).width));
+    function feature(marker) {
+      const y = face.findIndex(line => line.includes(marker));
+      return { x: offset + face[y].indexOf(marker), y };
+    }
+    return { face, offset, poses, width, eye: feature('@'), mouth: feature('m') };
+  }
+
+  const chick = `
+      ...######.
+      ..#......#
+      .#........##.
+      #.@.........#
+      #.........#.#
+      #.....m.....#
+      .#..........#
+      ..#........#
+      ..#...#####
+  `;
+  const young = `
+      ..#######.
+      .#.......##
+      #..........##
+      #..@.........#
+      #..........#.#
+      #......m.....#
+      .#...........#
+      ..#.........#
+      ..#....#####
+  `;
+  const grown = `
+      ...#######.
+      ..#.......##
+      .#..........###
+      #...@..........#
+      #............#.#
+      #.......m......#
+      .#.............#
+      ..#...........#
+      ...#....######
+  `;
+  const hatchling = dino(4, chick, `
+      #.....#....##
+      ##...#......#
+      #.###..#....#
+      .#......##..#
+      ..###......#
+      .....##.###
+      ....#..#...#
+      ....####.###
+  `, `
+      ......#...##.
+      .....#......#
+      ##..#..#....#
+      #.##....##..#
+      .#.........#
+      ..####..#####
+      .....#.#..###
+      .....###....
+  `);
+
+  function small(crest) {
+    return dino(5, crest + young, `
+      ......#.....##
+      ....##.......##
+      #...##...#....#
+      ##.#..#...##..#
+      #.##..#......#
+      .#.........##
+      ..####...###
+      .....#..#...#
+      .....####.###
+    `, `
+      ......#.....##
+      ....##.......#
+      ....##...#....#
+      ...#..#...##..#
+      ###...#......#
+      #...........#
+      .####...######
+      ....#..#...###
+      ....####
+    `);
+  }
+
+  // A crista de três pontas acompanha as pintas e, mais tarde, os dentes.
+  function predator(crest, face) {
+    return dino(6, crest + face, `
+      ....##..#....##
+      ..#.####......###
+      #.###..#..#....##
+      ##.#...#...##...#
+      #....#.........#
+      .###........###
+      ....####..###
+      ......#..#...#
+      ......####.###
+    `, `
+      ....##..#....##
+      ....####......#
+      ..#.##.#..#....#
+      ..###..#...##..##
+      ###..#.........##
+      #.............#
+      .#####..#######
+      .....#..#...###
+      .....####
+    `);
+  }
+
+  // O pescoço se alonga e duas folhinhas nascem na cabeça.
+  function herbivore(crest, face) {
+    return dino(7, crest + face, `
+      .........#...#
+      .........#...#
+      ......###....###
+      #..###..#.......#
+      ###..#....##..#.#
+      .#..............#
+      ..###..##...##..#
+      .....#.######.#.#
+      .....###.##.#####
+    `, `
+      .........#...#
+      .........#...#
+      ......###....###
+      ...###..#.......#
+      ..#..#....##..#.#
+      ##..............#
+      .###..##..##..#.#
+      ....#.####..#####
+      ....###.##..##
+    `);
+  }
+
+  // Coroa larga, focinho com chifre e cauda em clava.
+  function horned(crest, face) {
+    return dino(7, crest + face, `
+      ...##.##.#....#
+      .#.######......##
+      ###.#..#....#....#
+      .###............##
+      ..#...#...#......#
+      ...#.............#
+      ....##...####..##
+      .....#..###.#..##
+      .....####...####.
+    `, `
+      ...##.##.#....#
+      ...######......##
+      ...##..#....#....#
+      .##.............##
+      ###...#...#......#
+      .###.............#
+      ....#..#####..###
+      ....#..#..##..#.#
+      ....####...######
+    `);
+  }
+
   const SPRITES = {
-    common: [
-      [
-        rows(`
-          ..####..
-          .#....#.
-          #......#
-          #.#..#.#
-          #......#
-          #......#
-          .######.
-        `),
-        rows(`
-          ..####..
-          .#....#.
-          #......#
-          #......#
-          #......#
-          .######.
-        `)
-      ],
-      [
-        rows(`
-          ...######...
-          ..#......#..
-          .#........#.
-          #..........#
-          #..........#
-          #...#..#...#
-          #..........#
-          #..........#
-          #..........#
-          .#........#.
-          ..########..
-        `),
-        rows(`
-          ...########...
-          ..#........#..
-          .#..........#.
-          #............#
-          #............#
-          #...#....#...#
-          #............#
-          .#..........#.
-          ..##########..
-        `)
-      ]
-    ],
+    common: [hatchling, small('...##.##')],
     meat: [
-      [
-        rows(`
-          .....##.......
-          ...######.....
-          ..#......#....
-          .#........#...
-          #..........#..
-          #..........#..
-          #..#...#...#..
-          #..........#..
-          #..........##.
-          #...........##
-          .#...........#
-          ..###########.
-        `),
-        rows(`
-          .....##.......
-          ...######.....
-          ..#......#....
-          .#........#...
-          #..........#..
-          #..........#..
-          #..#...#....##
-          #............#
-          #...........#.
-          .#.........#..
-          ..#########...
-        `)
-      ],
-      [
-        rows(`
-          ....###......
-          ..#######....
-          .#......##...
-          #........#...
-          #.........#..
-          #..#..#...#..
-          #.........#..
-          #.........##.
-          #..........#.
-          #..........#.
-          .#..........#
-          .#..##..####.
-          ..##..##.....
-        `),
-        rows(`
-          ....###......
-          ..#######....
-          .#.......#...
-          #.........#..
-          #.........#..
-          #..#..#...#..
-          #..........##
-          #...........#
-          #...........#
-          .#.........#.
-          ..#..##..##..
-          ...##..##....
-        `)
-      ],
-      [
-        rows(`
-          ....###.......
-          ..######......
-          .#.....##.....
-          #.......##....
-          #........#....
-          #.#..#...##...
-          #.........#...
-          #.........##..
-          .#.........#..
-          ##...#.....##.
-          .#..........#.
-          .#...........#
-          .#..##..#####.
-          ..##..###.....
-        `),
-        rows(`
-          ....###.......
-          ..######......
-          .#.....##.....
-          #.......##....
-          #.#..#...#....
-          #........##...
-          #.........#...
-          #.........##..
-          .#..........##
-          ##.....#.....#
-          .#..........#.
-          .#.........#..
-          #..##..####...
-          .##..###......
-        `)
-      ],
-      [
-        rows(`
-          ....###.........
-          ..######........
-          .#.....##.......
-          .#......##......
-          #..#.#...##.....
-          #........##.....
-          #.........##....
-          .##........##...
-          ..#...#.....##..
-          ###..##......###
-          ..#............#
-          ..#...#......##.
-          .##..##...####..
-          .#...#...##.....
-          ..###.####......
-        `),
-        rows(`
-          ....###.........
-          ..######........
-          .#.....##.......
-          .#......##......
-          #........##.....
-          #..#.#...##.....
-          #.........##....
-          #..........##...
-          .##...##....##..
-          ..#....#.....##.
-          ..#...........##
-          ..#....#.......#
-          .##...##...####.
-          .#....#...##....
-          ..####.####.....
-        `)
-      ]
+      small('..#.##.##\n..#######'),
+      predator('..#.##.##\n..#######', young),
+      predator('..##.##.##\n..########', grown),
+      predator('...#.##.#.##\n...#########', `
+        ..##########
+        .#..........###
+        #..............##
+        #...@...........#
+        #.............#.#
+        #.......m.......#
+        .#..............#
+        ..#..........#.#
+        ..#....########
+      `)
     ],
     vegetable: [
-      [
-        rows(`
-          ...######.....
-          ..#......#....
-          .#........#...
-          #..........#..
-          #..........#..
-          #..#...#...#..
-          #..........#..
-          #..........##.
-          #...........##
-          .#...........#
-          ..###########.
-        `),
-        rows(`
-          ...######.....
-          ..#......#....
-          .#........#...
-          #..........#..
-          #..........#..
-          #..#...#....##
-          #............#
-          #...........#.
-          .#.........#..
-          ..#########...
-        `)
-      ],
-      [
-        rows(`
-          ...######......
-          ..#......#.....
-          .#........#....
-          .#........#....
-          #..........#...
-          #..#...#...#...
-          #..........#...
-          #..........##..
-          #...........##.
-          #............##
-          .#............#
-          ..#..##..#####.
-          ...##..##......
-        `),
-        rows(`
-          ...######......
-          ..#......#.....
-          .#........#....
-          #..........#...
-          #..........#...
-          #..#...#...#...
-          #...........###
-          #.............#
-          #............##
-          .#..........##.
-          .#..####..###..
-          ..##....##.....
-        `)
-      ],
-      [
-        rows(`
-          ..#####.......
-          .#.....#......
-          #.......#.....
-          #.#..#..#.....
-          #.......#.....
-          #.......#.....
-          .##.....##....
-          ..#......##...
-          .#........##..
-          .#.........###
-          .#...........#
-          .#..#..#..####
-          ..##.##.###...
-        `),
-        rows(`
-          ..#####.......
-          .#.....#......
-          #.......#.....
-          #.......#.....
-          #.#..#..#.....
-          #.......#.....
-          .##.....##....
-          ..#......##...
-          .#........####
-          .#...........#
-          .#.........##.
-          #..#..#..##...
-          .##.##.###....
-        `)
-      ],
-      [
-        rows(`
-          ..####...........
-          .#....#..........
-          #......#.........
-          #.#.#..#.........
-          #......#.........
-          #......#.........
-          .###...#.........
-          ...#...#.........
-          ...#....##.......
-          ..#......###.....
-          .##........##....
-          .#..........##...
-          .#...........###.
-          .#..#..........##
-          .#..#..##..######
-          ..##.###.###.....
-        `),
-        rows(`
-          ..####...........
-          .#....#..........
-          #......#.........
-          #.#..#.#.........
-          #......#.........
-          #......#.........
-          .###...#.........
-          ...#...#.........
-          ...#....##.......
-          ..#......###...##
-          .##........####.#
-          .#..............#
-          .#............##.
-          .#.#.........##..
-          .#.#..##..####...
-          ..#.###.###......
-        `)
-      ]
+      small('....##...#\n.....####'),
+      herbivore('....##...#\n.....####', young),
+      herbivore('...##...##\n....#####', `
+        ..######.
+        .#......##
+        #..@......##
+        #..........#
+        #.....m....#
+        .#.........#
+        ..#.......#
+        ..#...####
+        ..#...#
+      `),
+      herbivore('...##...###\n....#####', `
+        ..######.
+        .#......###
+        #..@.......#
+        #........#.#
+        .#....m....#
+        ..#........#
+        ..#.......#
+        ..#...####
+        ..#...#
+      `)
     ],
     pasta: [
-      [
-        rows(`
-          ...######.....
-          #.#......#....
-          ##........#...
-          #..........#..
-          #..........#..
-          #..#...#...#..
-          #..........#..
-          #..........##.
-          #...........##
-          .#...........#
-          ..###########.
-        `),
-        rows(`
-          ...######.....
-          #.#......#....
-          ##........#...
-          #..........#..
-          #..........#..
-          #..#...#....##
-          #............#
-          #...........#.
-          .#.........#..
-          ..#########...
-        `)
-      ],
-      [
-        rows(`
-          ...######......
-          #.#......#.....
-          ##........#....
-          ##........#....
-          #..........#...
-          #..#...#...#...
-          #..........#...
-          #..........##..
-          #...........##.
-          #............##
-          .#............#
-          ..#..##..#####.
-          ...##..##......
-        `),
-        rows(`
-          ...######......
-          #.#......#.....
-          ##........#....
-          #..........#...
-          #..........#...
-          #..#...#...#...
-          #...........###
-          #.............#
-          #............##
-          .#..........##.
-          .#..####..###..
-          ..##....##.....
-        `)
-      ],
-      [
-        rows(`
-          #..#####.........
-          ###....##........
-          ##......##.......
-          #........##......
-          #..#.#....#......
-          #.........#......
-          #.........##.....
-          #..........##....
-          .#..........##...
-          ..#..........##..
-          ..#............#.
-          ..#.............#
-          ..#..#..##...###.
-          ...##.##..###....
-        `),
-        rows(`
-          #..#####........
-          ###....##.......
-          ##......##......
-          #........##.....
-          #.#...#...#.....
-          #.........#.....
-          #.........##....
-          #..........##...
-          .#..........#.##
-          ..#..........#.#
-          ..#............#
-          ..#...........#.
-          .#..#..##...##..
-          ..##.##..###....
-        `)
-      ],
-      [
-        rows(`
-          ....#####..........
-          ...#######.........
-          #.##....###........
-          ###......###.......
-          ##........##.......
-          #..#..#...##.......
-          #.........####.....
-          #.........##.##....
-          .#.......##...##.##
-          ..##....##.....##.#
-          ...#####..........#
-          ...#.............#.
-          ...#...#....#..##..
-          ...#..#...##...#...
-          ....##.###..###....
-        `),
-        rows(`
-          #...#####..........
-          ##.#######.........
-          ####....###........
-          ###......###.......
-          ##........##.......
-          #..#.#....##.......
-          #.........####.....
-          #.........##.##....
-          .#.......##...##...
-          ..##....##.....##..
-          ...#####........##.
-          ...#.............##
-          ..##..#....#......#
-          ..#..#...##...####.
-          ...##.###..###.....
-        `)
-      ]
-    ],
-    angel: [
-      rows(`
-        ........##.........
-        ......######.......
-        .....#......#......
-        ....#..#..#..#.....
-        ....#........#.....
-        ....#.#....#.#.....
-        ....#..####..#.....
-        .####........#####.
-        #....#......#.....#
-        .#....#######....#.
-        ..#...#.....#..##..
-        ...####......##....
-        ......#........#...
-        .......#........#..
-        ........########...
+      small('..##....##\n.#..####..#'),
+      horned('..##....##\n.#..####..#', young),
+      horned('..###..##..##\n.#...##..##..#', `
+        #..#######....#
+        #.#.......#..##
+        .#.........####
+        #...@..........#
+        #............#.#
+        #.......m......#
+        .#.............#
+        ..#...........#
+        ..#....#######
       `),
-      rows(`
-        ........##.........
-        ..#...######..#....
-        .....#......#......
-        .#..#..#..#..#..#.
-        ....#........#.....
-        ....#.#....#.#.....
-        .##.#.######.#.###.
-        #..##.######.##...#
-        #...#..####..#....#
-        .#...#......#....#.
-        ..#...#######...#..
-        ...#..#.....#..#...
-        ....###......####..
-        ......#.........#..
-        .......#.......#...
-        ........#######....
-      `)
-    ],
-    devil: [
-      rows(`
-        ..#............#...
-        ...###......###....
-        ....##########.....
-        .....#......#......
-        ##..#.##..##.#...##
-        ###.#........#.####
-        #####.######.######
-        #####.#.##.#.######
-        #####.#.##.#.######
-        #.###..####..####.#
-        ..#.##......###.#..
-        ....###.....##.....
-        ......#.......##...
-        ......#........#...
-        .......#......#....
-        ........######.....
-      `),
-      rows(`
-        ...###......###....
-        ..#.##########.#...
-        .....#......#......
-        ....#........#.....
-        ....#.##..##.#.....
-        ....#........#.....
-        ..###.#....#.###...
-        .####.######.#####.
-        #####..#..#..######
-        ######......#######
-        #.#.###.....###.#.#
-        ......#......#.....
-        ......#.......#....
-        .......#.......#...
-        ........#######....
-      `)
-    ],
-    grave: [
-      rows(`
-        ...#####......##..
-        ..#.....#.....##..
-        .#.......#..######
-        ..#.....#...######
-        ...#####......##..
-        ..............##..
-        ..#######.....##..
-        .#.......#....##..
-        #.........#.......
-        #.........###.....
-        #..#...#..#..#....
-        #.###.###.#...#...
-        #..#...#..#....##.
-        .#.......#.......#
-        ..#######.######..
-      `),
-      rows(`
-        ..............##..
-        ...#####......##..
-        ..#.....#...######
-        ...#####....######
-        ..............##..
-        ..............##..
-        ..#######.....##..
-        .#.......#....##..
-        #.........#.......
-        #.........###.....
-        #..#...#..#..#....
-        #.###.###.#...#...
-        #..#...#..#....##.
-        .#.......#.......#
-        ..#######.######..
+      horned('...###..##..##\n..#...##..##..#', `
+        ##.########....#
+        #.#........#..##
+        .#..........####
+        #...@...........#
+        #.............#.#
+        #.......m.......#
+        .#..............#
+        ..#............#
+        ..#....########
       `)
     ]
   };
+
+  const EYES = {
+    awake: ['.##', '#.#', '###'],
+    happy: ['...', '.#.', '#.#'],
+    blink: ['...', '...', '###'],
+    sad: ['#..', '.##', '.#.']
+  };
+  const SMILE = ['#..#', '.##.'];
+  const FROWN = ['.##.', '#..#'];
+  const OPEN_MOUTH = ['####', '.##.'];
+  const HEART = ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'];
+  const CRACK = ['#....#....#...#', '.#..#.#..#.#.#.', '..##...##...#..'];
+  const EGG = rows(`
+    .....#####.....
+    ...##.....##...
+    ..#.........#..
+    .#..##.......#.
+    .#..##...#...#.
+    #............#.
+    #.............#
+    #.............#
+    #.............#
+    #.........##..#
+    #..#......##..#
+    .#...........#.
+    ..##.......##..
+    ....#######....
+  `);
+
+  // Miniaturas das seis refeições para caberem ao lado do adulto.
+  const BITES = {
+    burger: ['..####..', '.#.#..#.', '#......#', '########', '########', '#......#', '.######.'],
+    chicken: ['..###...', '.#####.#', '#######.', '#.####.#', '.####...'],
+    noodles: ['..#.#.#.', '########', '.#.#.#..', '#......#', '.######.', '..####..'],
+    icecream: ['..###..', '.#.##..', '.#####.', '#######', '.#...#.', '..#.#..', '...#...'],
+    carrot: ['#.#.#', '.###.', '#####', '.###.', '.###.', '..#..'],
+    apple: ['...#.##', '...###.', '.##.##.', '#.....#', '#.....#', '.#...#.', '..###..']
+  };
+  const BOOK = rows(`
+    ###....###
+    #..####..#
+    #...##...#
+    #...##...#
+    #...##...#
+    #...##...#
+    ####..####
+    ....##....
+  `);
+  const BUBBLE = ['.##.', '#..#', '#..#', '.##.'];
+  const SNOW = ['#..#..#', '.#.#.#.', '..###..', '#######', '..###..', '.#.#.#.', '#..#..#'];
+  const SUN = ['...#...', '.#...#.', '..###..', '#.###.#', '..###..', '.#...#.', '...#...'];
+  const AID = ['..###..', '..###..', '#######', '#######', '#######', '..###..', '..###..'];
+  const WINGS = [
+    ['#.....', '###...', '#..##.', '.#...#', '..##..', '..#..#', '...##.'],
+    ['...##.', '..#..#', '.#...#', '#..##.', '#.#...', '##....']
+  ];
+  const MEMORIAL = rows(`
+    .....######.....
+    ...##......##...
+    ..#..........#..
+    ..#..........#..
+    ..#..........#..
+    ..#..........#..
+    ..#..........#..
+    ..#..........#..
+    ..#..........#..
+    ..#..........#..
+    ..#..........#..
+    .##############.
+    #..............#
+    ################
+  `);
 
   const FOOD_SPRITES = {
     burger: rows(`
@@ -786,16 +542,43 @@
   }
 
   function loadState() {
+    const initial = freshState();
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-      if (saved && saved.version === 1) return Object.assign(freshState(), saved);
+      if (saved?.version !== initial.version) return initial;
+      // Recupera os campos válidos da memória antiga sem carregar índices
+      // inválidos para as tabelas de sprites, comidas e notas.
+      for (const [key, fallback] of Object.entries(initial)) {
+        const value = saved[key];
+        if (typeof fallback === 'boolean' && typeof value === 'boolean') initial[key] = value;
+        if (typeof fallback === 'number' && Number.isSafeInteger(value)) initial[key] = value;
+      }
+      for (const key of ['birthAt', 'sickSince', 'sickSeenAt', 'lastEducationHour', 'lastProcessedHour', 'endingWake']) {
+        if (Number.isSafeInteger(saved[key])) initial[key] = saved[key];
+      }
+      for (const group of Object.keys(initial.foodBias)) {
+        const count = saved.foodBias?.[group];
+        if (Number.isSafeInteger(count) && count >= 0) initial.foodBias[group] = count;
+        if (saved.branch === group) initial.branch = group;
+        if (saved.lastFoodGroup === group) initial.lastFoodGroup = group;
+      }
+      if (['angel', 'devil', 'grave'].includes(saved.ending)) initial.ending = saved.ending;
+      if (Math.abs(initial.clockOffset) > 25 * HOUR_MS) initial.clockOffset = 0;
+      initial.stage = clamp(initial.stage, 0, 5);
+      initial.weight = clamp(initial.weight, 1, 99);
+      initial.temperature = clamp(initial.temperature, 10, 40);
+      initial.food = clamp(initial.food, 0, 8);
+      initial.drink = clamp(initial.drink, 0, 4);
+      initial.mood = clamp(initial.mood, 0, 5);
+      initial.education = clamp(initial.education, 0, GRADES.length - 1);
     } catch (error) {
-      /* A reset below is equivalent to pressing the rear button after bad memory. */
+      /* O jogo também funciona se o navegador bloquear o armazenamento. */
     }
-    return freshState();
+    return initial;
   }
 
   let state = loadState();
+  let lastSave = JSON.stringify(state);
   let uiMode = state.initialized ? 'idle' : 'clock_wait';
   let selectedSide = null;
   let selectedIndex = -1;
@@ -825,13 +608,17 @@
      console e nenhum som). */
   let audioUnlocked = false;
   let welcomeBack = null;
-  let resetArmedUntil = 0;
 
   function saveState() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      // visibilitychange e pagehide podem ocorrer juntos. Uma aba antiga
+      // sem alterações não deve sobrescrever os cuidados feitos em outra.
+      const snapshot = JSON.stringify(state);
+      if (snapshot === lastSave) return;
+      localStorage.setItem(STORAGE_KEY, snapshot);
+      lastSave = snapshot;
     } catch (error) {
-      /* The original keeps running even if its retained memory cannot be written. */
+      /* Sem armazenamento persistente, o Dino segue ativo nesta aba. */
     }
   }
 
@@ -844,7 +631,11 @@
   }
 
   function hourIndex(realTimestamp = Date.now()) {
-    return Math.floor(gameTimestamp(realTimestamp) / HOUR_MS);
+    // O índice representa a hora local mesmo em fusos de meia hora ou 45 min.
+    // processHour usa new Date(index * HOUR_MS) para recuperar essa mesma hora.
+    const date = gameDate(realTimestamp);
+    date.setMinutes(0, 0, 0);
+    return Math.ceil(date.getTime() / HOUR_MS);
   }
 
   function isSleeping() {
@@ -902,7 +693,16 @@
   };
 
   function updateSoundLabel() {
-    soundState.textContent = state.soundOn ? 'som ligado' : 'som desligado';
+    soundState.textContent = state.soundOn ? 'Som ligado' : 'Som desligado';
+    document.getElementById('soundToggle')?.setAttribute('aria-pressed', String(state.soundOn));
+  }
+
+  function toggleSound() {
+    audioUnlocked = true;
+    state.soundOn = !state.soundOn;
+    updateSoundLabel();
+    if (state.soundOn) sound.enter();
+    saveState();
   }
 
   function updateIconSelection(activeId = null) {
@@ -919,9 +719,12 @@
   }
 
   function beginAnimation(type, duration, onDone, data = {}) {
+    // O cuidado já foi aplicado. Um fechamento durante a animação não pode
+    // perder a ação nem executá-la de novo quando a página voltar.
+    saveState();
     animation = { type, startedAt: performance.now(), duration, onDone, data };
     uiMode = 'animation';
-    updateIconSelection(type);
+    updateIconSelection(type === 'eat' ? 'food' : type === 'pet' ? 'discipline' : type);
   }
 
   function finishAnimation() {
@@ -930,8 +733,8 @@
     animation = null;
     uiMode = 'idle';
     updateIconSelection();
+    updateGuide();
     if (done) done();
-    saveState();
   }
 
   function chooseBranch() {
@@ -941,14 +744,14 @@
     return tied.includes(state.lastFoodGroup) ? state.lastFoodGroup : tied[0];
   }
 
-  /* A documented play log records the six displayed ages as 1, 2, 3, 5, 7 and 9. */
+  // Quantidade mínima de manhãs para cada transição de fase.
   const EVOLUTION_DAYS = [2, 3, 5, 7, 9];
 
   function checkEvolution() {
     if (!state.alive || state.ending || state.stage >= 5) return;
     if (state.wakeCount < EVOLUTION_DAYS[state.stage]) return;
-    /* Trial-and-error testing confirms the first change occurs at exactly 15 kg. */
-    if (state.stage === 0 && state.weight !== 15) return;
+    // O ganho de peso da manhã pode levar o filhote de 15 para 16 kg.
+    if (state.stage === 0 && state.weight < 15) return;
     state.stage += 1;
     if (state.stage === 2 && !state.branch) state.branch = chooseBranch();
     sound.happy();
@@ -958,6 +761,7 @@
     if (!state.initialized || !state.alive) return;
     const date = new Date(index * HOUR_MS);
     const hour = date.getHours();
+    const hourStart = date.setMinutes(0, 0, 0);
 
     if (state.ending === 'angel' || state.ending === 'devil') {
       if (hour === 9) {
@@ -1007,8 +811,8 @@
     const neglected = state.food === 0 || state.drink === 0 || (asleepAtThisHour && state.lightsOn);
     if (!state.sick && (unsafeTemperature || neglected) && randomAt(index + 251) < 0.24) {
       state.sick = true;
-      state.sickSince = index * HOUR_MS;
-      sound.alert();
+      state.sickSince = hourStart;
+      state.lastAlertAt = 0; // maybeAlert sinaliza uma vez após a atualização.
     }
 
     /* Justiça com quem fechou a aba: a doença só mata 6 h depois de o dono
@@ -1016,38 +820,50 @@
        que começou com a aba fechada fica esperando: ao voltar, o relógio dos
        6 h começa a contar e o guia manda dar remédio. Fome, sede, sujeira e
        temperatura continuam correndo em tempo real enquanto você está fora. */
-    if (state.sick && state.sickSeenAt !== null && index * HOUR_MS - state.sickSeenAt > 6 * HOUR_MS) {
-      state.alive = false;
-      state.ending = 'grave';
-      sound.death();
-    }
+    checkSickness(hourStart);
+  }
+
+  function checkSickness(now) {
+    if (!state.alive || state.ending || !state.sick || state.sickSeenAt === null) return;
+    if (now - state.sickSeenAt < 6 * HOUR_MS) return;
+    state.alive = false;
+    state.ending = 'grave';
+    sound.death();
   }
 
   function catchUp() {
     if (!state.initialized || !state.alive) return;
     const current = hourIndex();
-    if (state.lastProcessedHour === null || current < state.lastProcessedHour) {
-      state.lastProcessedHour = current;
-      saveState();
-      return;
-    }
+    const previous = state.lastProcessedHour;
+    const elapsed = Math.max(0, current - (previous ?? current));
+    // A retomada sempre termina na hora atual. Um intervalo muito longo
+    // nunca deixa o pet dias atrasado, processando lotes a cada 30 segundos.
     const maximumCatchUp = 24 * 30;
-    let processed = 0;
-    while (state.lastProcessedHour < current && processed < maximumCatchUp) {
-      state.lastProcessedHour += 1;
-      processHour(state.lastProcessedHour);
-      processed += 1;
+    for (let i = Math.min(elapsed, maximumCatchUp); i > 0 && state.alive; i--) {
+      processHour(current - i + 1);
+    }
+    state.lastProcessedHour = current;
+    checkSickness(gameTimestamp());
+    // A aba pode ter sido fechada no cardápio ou durante uma partida.
+    if (state.ending || (isSleeping() && ['food', 'rps'].includes(uiMode))) {
+      uiMode = 'idle';
+      rps = null;
+      animation = null;
+      selectedSide = null;
+      selectedIndex = -1;
+      updateIconSelection();
     }
     // Ficou fora 3 h ou mais: o guia dá as boas-vindas e resume o que mudou.
-    if (processed >= 3 && state.alive && !state.ending) {
-      welcomeBack = { hours: processed, until: Date.now() + 9000 };
+    if (elapsed >= 3 && state.alive && !state.ending) {
+      welcomeBack = { hours: elapsed, until: Date.now() + 9000 };
     }
-    saveState();
+    if (current !== previous || !state.alive) saveState();
   }
 
   /** Página visível com o Dino doente = o dono viu. Daqui a 6 h sem remédio, ele morre. */
   function markSickSeen() {
-    if (document.hidden || !state.sick || !state.alive || state.sickSeenAt !== null) return;
+    if (!state.sick || !state.alive || state.ending || state.sickSeenAt !== null) return;
+    if (document.hidden || controlsBlocked() || uiMode !== 'idle') return;
     state.sickSeenAt = gameTimestamp();
     saveState();
   }
@@ -1060,7 +876,8 @@
   }
 
   function maybeAlert() {
-    if (!needsAttention()) return;
+    if (!state.initialized || !state.soundOn || !audioUnlocked || !needsAttention()) return;
+    if (isSleeping() && !state.lightsOn && !state.sick) return;
     const now = Date.now();
     if (now - state.lastAlertAt >= ALERT_REPEAT_MS) {
       state.lastAlertAt = now;
@@ -1084,6 +901,9 @@
   }
 
   function executeAction(id) {
+    selectedIndex = -1;
+    selectedSide = null;
+    updateIconSelection();
     if (!state.alive || state.ending) {
       sound.cancel();
       return;
@@ -1095,10 +915,8 @@
     }
 
     if (id === 'drink') {
-      beginAnimation('drink', 1500, () => {
-        state.drink = clamp(state.drink + 1, 0, 4);
-        sound.enter();
-      });
+      state.drink = clamp(state.drink + 1, 0, 4);
+      beginAnimation('drink', 1500, sound.enter);
       return;
     }
     if (id === 'food') {
@@ -1113,11 +931,9 @@
       saveState();
       return;
     }
-    if (id === 'discipline') {
-      beginAnimation('pet', 1600, () => {
-        improveEducation();
-        sound.happy();
-      });
+    if (id === 'discipline' || id === 'study') {
+      improveEducation();
+      beginAnimation(id === 'discipline' ? 'pet' : 'study', 1600, sound.happy);
       return;
     }
     if (id === 'stats') {
@@ -1127,28 +943,19 @@
       return;
     }
     if (id === 'play') {
-      rps = { round: 0, dinoWins: 0, choice: 0, reveal: null, revealUntil: 0 };
+      rps = { round: 0, dinoWins: 0, playerWins: 0, choice: 0, reveal: null, revealUntil: 0 };
       uiMode = 'rps';
       sound.enter();
       return;
     }
-    if (id === 'study') {
-      beginAnimation('study', 1650, () => {
-        improveEducation();
-        sound.happy();
-      });
-      return;
-    }
     if (id === 'bath') {
-      beginAnimation('bath', 1700, () => {
-        state.dirty = false;
-        sound.happy();
-      });
+      state.dirty = false;
+      beginAnimation('bath', 1700, sound.happy);
       return;
     }
     if (id === 'ac') {
       state.acOn = !state.acOn;
-      beginAnimation('ac', 1100, () => sound.enter(), { on: state.acOn });
+      beginAnimation('ac', 1100, sound.enter, { on: state.acOn });
       return;
     }
     if (id === 'medicine') {
@@ -1156,34 +963,30 @@
         beginAnimation('refuse', 1050, () => sound.cancel());
         return;
       }
-      beginAnimation('medicine', 1650, () => {
-        state.sick = false;
-        state.sickSince = null;
-        state.sickSeenAt = null;
-        state.mood = 0;
-        state.food = 0;
-        state.drink = 0;
-        state.education = 0;
-        sound.enter();
-      });
+      state.sick = false;
+      state.sickSince = null;
+      state.sickSeenAt = null;
+      state.mood = 0;
+      state.food = 0;
+      state.drink = 0;
+      state.education = 0;
+      beginAnimation('medicine', 1650, sound.enter);
     }
   }
 
   function confirmFood() {
     const food = FOODS[foodChoice];
-    if (!canEat(food)) {
+    if (isSleeping() || !canEat(food)) {
       beginAnimation('refuse', 1100, () => sound.cancel());
       return;
     }
-    beginAnimation('eat', 1550, () => {
-      state.food = clamp(state.food + 1, 0, 8);
-      if (food.group === 'treat') state.mood = clamp(state.mood + 1, 0, 5);
-      else {
-        state.foodBias[food.group] += 1;
-        state.lastFoodGroup = food.group;
-      }
-      sound.enter();
-    }, { food });
+    state.food = clamp(state.food + 1, 0, 8);
+    if (food.group === 'treat') state.mood = clamp(state.mood + 1, 0, 5);
+    else {
+      state.foodBias[food.group] += 1;
+      state.lastFoodGroup = food.group;
+    }
+    beginAnimation('eat', 1550, sound.enter, { food });
   }
 
   function beats(first, second) {
@@ -1200,13 +1003,15 @@
     if (dinoWon) {
       rps.dinoWins += 1;
       state.mood = clamp(state.mood + 1, 0, 5);
+      saveState();
       sound.happy();
     } else {
+      if (player !== dino) rps.playerWins += 1;
       sound.key();
     }
     rps.reveal = { player, dino, dinoWon };
-    rps.revealUntil = performance.now() + 950;
     rps.round += 1;
+    rps.revealUntil = performance.now() + (rps.round === 5 ? 2200 : 950);
   }
 
   function finishRpsReveal() {
@@ -1216,31 +1021,42 @@
       uiMode = 'idle';
       rps = null;
       updateIconSelection();
-      saveState();
     }
   }
 
-  function applyClock() {
+  function applyClock(useLocalTime = false) {
     const realNow = new Date();
     const target = new Date(realNow);
-    target.setHours(clockHour, clockMinute, 0, 0);
+    if (!useLocalTime) target.setHours(clockHour, clockMinute, 0, 0);
+    const firstBoot = !state.initialized;
+    const previousOffset = state.clockOffset;
+    const previousHour = hourIndex(realNow.getTime());
     state.clockOffset = target.getTime() - realNow.getTime();
-    if (!state.initialized) {
+    state.lastProcessedHour = hourIndex(realNow.getTime());
+    if (firstBoot) {
       state.initialized = true;
       state.birthAt = target.getTime();
-      state.lastProcessedHour = Math.floor(target.getTime() / HOUR_MS);
+      beginAnimation('hatch', 1450, sound.happy);
     } else {
-      state.lastProcessedHour = Math.floor(target.getTime() / HOUR_MS);
+      // Acertar a hora não deve adiantar a doença nem reiniciar a educação.
+      for (const key of ['birthAt', 'sickSince', 'sickSeenAt']) {
+        if (state[key] !== null) state[key] += state.clockOffset - previousOffset;
+      }
+      if (state.lastEducationHour !== null) state.lastEducationHour += state.lastProcessedHour - previousHour;
+      uiMode = 'idle';
+      saveState();
     }
-    uiMode = 'idle';
     sound.enter();
-    saveState();
   }
 
   function handleButton(code) {
     audioUnlocked = true;
     ensureAudio();
     if (animation) return;
+    if (restore.hidden === false && state.initialized && (!state.alive || state.ending) && code === 'ENTER') {
+      resetDevice();
+      return;
+    }
 
     if (uiMode === 'clock_wait') {
       if (code === 'ENTER') {
@@ -1266,8 +1082,8 @@
         } else {
           applyClock();
         }
-      } else if (code === 'ESC' && state.initialized) {
-        uiMode = 'idle';
+      } else if (code === 'ESC') {
+        uiMode = state.initialized ? 'idle' : 'clock_wait';
         sound.cancel();
       }
       return;
@@ -1355,34 +1171,58 @@
   const consumedButtons = new Set();
   let soundComboTimer = null;
   let clockComboTimer = null;
+  let clockRepeatTimer = null;
+
+  function controlsBlocked() {
+    return shell.classList.contains('flipped') || !!document.querySelector('dialog[open]');
+  }
+
+  // Um toque avança uma unidade. Segurar evita até 59 toques nos minutos.
+  function repeatClock() {
+    if (uiMode !== 'clock_set' || !heldButtons.has('LEFT') || heldButtons.size !== 1 || controlsBlocked()) return;
+    consumedButtons.add('LEFT');
+    handleButton('LEFT');
+    refreshDisplay();
+    clockRepeatTimer = setTimeout(repeatClock, 130);
+  }
 
   function pressButton(element, code) {
+    audioUnlocked = true;
+    ensureAudio();
     element.classList.add('pressed');
     shell.classList.add('is-pressing');
     heldButtons.add(code);
     try { navigator.vibrate?.(8); } catch { /* vibração indisponível */ }
 
+    clearTimeout(clockRepeatTimer);
+    if (code === 'LEFT' && uiMode === 'clock_set' && heldButtons.size === 1) {
+      clockRepeatTimer = setTimeout(repeatClock, 470);
+    }
+
     if (heldButtons.has('LEFT') && heldButtons.has('RIGHT') && !soundComboTimer) {
       soundComboTimer = setTimeout(() => {
-        state.soundOn = !state.soundOn;
+        if (controlsBlocked()) return;
         consumedButtons.add('LEFT');
         consumedButtons.add('RIGHT');
-        updateSoundLabel();
-        if (state.soundOn) sound.enter();
-        saveState();
+        toggleSound();
       }, 3000);
     }
 
-    if (heldButtons.has('ESC') && heldButtons.has('ENTER') && !clockComboTimer && state.initialized && uiMode === 'idle') {
+    if (heldButtons.has('ESC') && heldButtons.has('ENTER') && !clockComboTimer && state.initialized && ['idle', 'clock'].includes(uiMode)) {
       clockComboTimer = setTimeout(() => {
+        if (controlsBlocked()) return;
         const now = gameDate();
         clockHour = now.getHours();
         clockMinute = now.getMinutes();
         clockField = 'hour';
         uiMode = 'clock_set';
+        selectedSide = null;
+        selectedIndex = -1;
+        updateIconSelection();
         consumedButtons.add('ESC');
         consumedButtons.add('ENTER');
         sound.enter();
+        refreshDisplay();
       }, 420);
     }
   }
@@ -1391,6 +1231,7 @@
     if (!heldButtons.has(code)) return;
     element.classList.remove('pressed');
     heldButtons.delete(code);
+    if (code === 'LEFT') clearTimeout(clockRepeatTimer);
     if (!shell.querySelector('.pressed')) shell.classList.remove('is-pressing');
 
     if (!(heldButtons.has('LEFT') && heldButtons.has('RIGHT'))) {
@@ -1406,7 +1247,7 @@
       consumedButtons.delete(code);
       return;
     }
-    if (!cancelled) {
+    if (!cancelled && !controlsBlocked()) {
       handleButton(code);
       // Resposta imediata no LCD (o timer de 430ms deixava o toque “atrasado”).
       refreshDisplay();
@@ -1419,7 +1260,7 @@
   const sources = new Map();
   function own(code, source) {
     const element = buttons.get(code);
-    if (!element || sources.has(source)) return;
+    if (!element || sources.has(source) || controlsBlocked()) return;
     sources.set(source, code);
     if (!heldButtons.has(code)) pressButton(element, code);
   }
@@ -1451,7 +1292,7 @@
       if (!element.hasPointerCapture(event.pointerId)) free(event.pointerId, true);
     });
     element.addEventListener('click', event => {
-      if (event.detail === 0 && !heldButtons.has(code)) {
+      if (event.detail === 0 && !heldButtons.has(code) && !controlsBlocked()) {
         handleButton(code);
         refreshDisplay();
       }
@@ -1460,8 +1301,9 @@
 
   const shortcuts = { ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', Escape: 'ESC', Enter: 'ENTER', c: 'CLOCK', C: 'CLOCK' };
   document.addEventListener('keydown', event => {
-    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-    if (event.key === 'Enter' && event.target.closest?.('button,a')) return;
+    if (event.defaultPrevented || event.isComposing || event.repeat || event.ctrlKey || event.metaKey || event.altKey || controlsBlocked()) return;
+    if (event.target.closest?.('input,textarea,select,[contenteditable="true"]')) return;
+    if (event.key === 'Enter' && event.target.closest?.('button,a,summary')) return;
     const code = shortcuts[event.key];
     if (!code) return;
     event.preventDefault();
@@ -1477,8 +1319,116 @@
   window.addEventListener('blur', cancelAll);
   window.addEventListener('pagehide', cancelAll);
 
+  const face = shell.querySelector('.front');
+  const back = shell.querySelector('.back');
+  const flip = document.getElementById('flipDevice');
+  const confirmReset = document.getElementById('confirmReset');
+  const caseButtons = document.querySelectorAll('.shell-picker button');
+  const caseKey = 'dinokun:cor'; // Preserva a preferência das versões anteriores.
+  const finishes = {
+    amarelo: ['assets/amarelo.webp', 'assets/verso-amarelo.webp'],
+    menta: ['assets/menta.webp', 'assets/verso-menta.webp'],
+    'lilás': ['assets/lilas.webp', 'assets/verso-lilas.webp']
+  };
+
+  // Cada face é um render do mesmo modelo. A frente usa a textura das teclas
+  // separadamente. Só buscamos os outros acabamentos quando o usuário escolhe.
+  function changeCase(color) {
+    if (!Object.hasOwn(finishes, color)) return;
+    shell.dataset.color = color;
+    const [frontSrc, backSrc] = finishes[color];
+    face.querySelector('.plastic').src = frontSrc;
+    back.querySelector('.plastic').src = backSrc;
+    for (const b of caseButtons) b.setAttribute('aria-pressed', String(b.dataset.color === color));
+  }
+  let initialColor = 'amarelo';
+  try {
+    const saved = localStorage.getItem(caseKey);
+    if (Object.hasOwn(finishes, saved)) initialColor = saved;
+  } catch { /* Sem armazenamento. */ }
+  changeCase(initialColor);
+  for (const button of caseButtons) button.addEventListener('click', () => {
+    changeCase(button.dataset.color);
+    try { localStorage.setItem(caseKey, button.dataset.color); } catch { /* Só nesta visita. */ }
+  });
+
+  let turnTimer;
+  function turnDevice(reversed) {
+    cancelAll();
+    if (shell.classList.contains('flipped') !== reversed) {
+      shell.classList.add('turning');
+      clearTimeout(turnTimer);
+      turnTimer = setTimeout(() => shell.classList.remove('turning'), 560);
+    }
+    shell.classList.toggle('flipped', reversed);
+    face.inert = reversed;
+    back.inert = !reversed;
+    document.getElementById('guide').hidden = reversed;
+    document.getElementById('backGuide').hidden = !reversed;
+    flip.setAttribute('aria-pressed', String(reversed));
+    flip.querySelector('span').textContent = reversed ? 'Voltar' : 'Virar';
+    if (!reversed) refreshDisplay();
+  }
+
+  flip.addEventListener('click', () => turnDevice(back.inert));
+  document.getElementById('soundToggle').addEventListener('click', toggleSound);
+  document.getElementById('openManual').addEventListener('click', () => {
+    cancelAll();
+    document.getElementById('manual').showModal();
+  });
+
+  // A rotação do chaveiro altera o reflexo sobre o visor. No toque
+  // mantemos a frente imóvel para apertar dois botões simultaneamente.
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const stage = shell.parentElement;
+  stage.addEventListener('pointermove', event => {
+    if (motion.matches || event.pointerType !== 'mouse' || event.buttons) return;
+    const box = stage.getBoundingClientRect();
+    const x = (event.clientX - box.left) / box.width - .5;
+    const y = (event.clientY - box.top) / box.height - .5;
+    shell.style.setProperty('--pitch', (-y * 8).toFixed(2) + 'deg');
+    shell.style.setProperty('--yaw', (x * 9).toFixed(2) + 'deg');
+    shell.style.setProperty('--glint', (x * 48 + 21).toFixed(1) + '%');
+  });
+  stage.addEventListener('pointerleave', () => {
+    for (const key of ['--pitch', '--yaw', '--glint']) shell.style.removeProperty(key);
+  });
+
+  // Modo chaveiro. Não depende da API de tela cheia e conserva o relógio,
+  // a partida em andamento e o acesso a todos os comandos pelas cinco teclas.
+  const isolate = document.getElementById('isolate');
+  const restore = document.getElementById('restore');
+  function setPocketMode(on) {
+    cancelAll();
+    if (!back.inert) turnDevice(false);
+    document.body.classList.toggle('pocket', on);
+    restore.hidden = !on;
+    lcd.inert = on;
+    if (on) {
+      isolate.blur();
+      window.scrollTo(0, 0);
+    } else {
+      isolate.focus({ preventScroll: true });
+    }
+  }
+  isolate.addEventListener('click', () => setPocketMode(true));
+  restore.addEventListener('click', () => setPocketMode(false));
+  document.addEventListener('pointerdown', event => {
+    if (!restore.hidden && !stage.contains(event.target) && !restore.contains(event.target)) setPocketMode(false);
+  });
+  document.addEventListener('keydown', event => {
+    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.key.toLowerCase() !== 'v') return;
+    if (!document.querySelector('dialog[open]')) setPocketMode(restore.hidden);
+  });
+
   function resetDevice() {
+    cancelAll();
+    const soundOn = state.soundOn;
     state = freshState();
+    state.soundOn = soundOn;
+    welcomeBack = null;
+    walkX = 8;
+    walkDirection = 1;
     uiMode = 'clock_wait';
     selectedSide = null;
     selectedIndex = -1;
@@ -1491,130 +1441,187 @@
     updateSoundLabel();
     saveState();
     sound.enter();
-    refreshDisplay();
+    turnDevice(false);
+    buttons.get('ENTER').focus({preventScroll: true});
   }
 
-  /* Reset apaga o Dino: com um bichinho vivo, pede um segundo toque em 3 s
-     (um esbarrão no celular não pode matar dias de cuidado). */
-  const resetLabel = resetButton.innerHTML;
   resetButton.addEventListener('click', () => {
     audioUnlocked = true;
-    const precious = state.initialized && state.alive && !state.ending;
-    if (precious && Date.now() > resetArmedUntil) {
-      resetArmedUntil = Date.now() + 3000;
-      resetButton.classList.add('armed');
-      resetButton.innerHTML = '<span aria-hidden="true"></span> toque de novo para zerar';
-      sound.cancel();
-      setTimeout(() => {
-        if (Date.now() >= resetArmedUntil) {
-          resetButton.classList.remove('armed');
-          resetButton.innerHTML = resetLabel;
-        }
-      }, 3100);
-      return;
-    }
-    resetArmedUntil = 0;
-    resetButton.classList.remove('armed');
-    resetButton.innerHTML = resetLabel;
+    cancelAll();
+    if (!state.initialized || state.ending || !state.alive) return resetDevice();
+    sound.cancel();
+    confirmReset.showModal();
+  });
+  document.getElementById('keepPet').addEventListener('click', () => confirmReset.close());
+  document.getElementById('newPet').addEventListener('click', () => {
+    confirmReset.close();
     resetDevice();
   });
 
-  /* --- Guia para iniciantes ----------------------------------------------
-     O aparelho original não explica nada: tela 12:00 piscando e cinco ícones
-     sem legenda. O guia lê o estado e diz, em uma frase, o que fazer agora —
-     na ordem de urgência (doença > fome > sede > sujeira > temperatura >
-     tristeza) — e oferece o atalho quando existe (hora certa, ovo novo).
-     Os ícones do LCD que resolvem a necessidade piscam junto. */
+  // No LCD cada símbolo mede poucos milímetros. A coluna abre uma lista com
+  // nomes e alvos de toque grandes, além da seleção pelas duas teclas físicas.
+  const menu = document.getElementById('careMenu');
+  const actionNames = {
+    drink: 'Dar água', food: 'Escolher comida', light: 'Luz', discipline: 'Dar carinho',
+    stats: 'Ver estado', play: 'Pedra, papel e tesoura', study: 'Estudar',
+    bath: 'Dar banho', ac: 'Ar-condicionado', medicine: 'Dar remédio'
+  };
+  function actionName(id) {
+    if (id === 'light') return state.lightsOn ? 'Apagar a luz' : 'Acender a luz';
+    if (id === 'ac') return state.acOn ? 'Desligar o ar' : 'Ligar o ar';
+    return actionNames[id];
+  }
+
+  for (const column of lcd.querySelectorAll('.lcd-icons')) {
+    column.addEventListener('click', () => {
+      if (controlsBlocked() || animation || !state.initialized || uiMode === 'clock_set') return;
+      cancelAll();
+      const choices = column.classList.contains('lcd-icons-left') ? LEFT_ICONS : RIGHT_ICONS;
+      const list = menu.querySelector('.care-list');
+      list.replaceChildren();
+      for (const id of choices) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.choice = id;
+        button.append(iconElements[id].firstElementChild.cloneNode(true), actionName(id));
+        button.addEventListener('click', () => {
+          menu.close();
+          chooseIcon(id);
+        });
+        list.append(button);
+      }
+      menu.showModal();
+    });
+  }
+
+  function chooseIcon(id) {
+    if (controlsBlocked() || animation || !state.initialized || uiMode === 'clock_set') return;
+    audioUnlocked = true;
+    ensureAudio();
+    uiMode = 'idle';
+    rps = null;
+    executeAction(id);
+    refreshDisplay();
+  }
+
+  const care = document.getElementById('care');
+  const careButtons = [...care.querySelectorAll('button')];
+  for (const button of careButtons) button.addEventListener('click', () => chooseIcon(button.dataset.care));
+  const meals = ['Hambúrguer', 'Frango', 'Macarrão', 'Sorvete', 'Cenoura', 'Maçã'];
+  const hands = { rock: 'pedra', paper: 'papel', scissors: 'tesoura' };
   const NEED_ICON = { sick: 'medicine', food: 'food', drink: 'drink', dirty: 'bath', hot: 'ac', cold: 'ac', sad: 'play' };
   let guideKey = '';
 
   function guideState() {
     if (uiMode === 'clock_wait') {
-      return { key: 'clock_wait', icon: '⏰', text: 'Primeiro, acerte o relógio: aperte Enter — ou use a hora certa.', action: 'now' };
+      return { key: 'clock_wait', text: 'Aperte ENTER para ajustar o relógio.', action: 'start' };
     }
     if (uiMode === 'clock_set') {
-      return { key: 'clock_set', icon: '⏰', text: '◀ muda o número piscando · ▶ troca hora/minuto · Enter confirma.', action: 'now' };
+      return { key: 'clock_set', text: 'Segure ◀ para avançar. ▶ alterna hora e minuto. ENTER confirma.', action: 'now' };
     }
-    if (uiMode === 'clock') return { key: 'clock', icon: '🕒', text: 'Esse é o relógio. Aperte Clock ou Esc para voltar ao Dino.' };
-    if (uiMode === 'food') return { key: 'food', icon: '🍔', text: '◀ ▶ escolhe a comida · Enter dá para o Dino · Esc volta.' };
-    if (uiMode === 'rps') return { key: 'rps', icon: '✊', text: 'Pedra, papel ou tesoura! ◀ ▶ escolhe a mão · Enter joga.' };
-    if (uiMode === 'stats') return { key: 'stats', icon: '📋', text: '◀ ▶ mostra humor, estudo, peso, comida, bebida e temperatura · Esc volta.' };
-    if (!state.initialized) return { key: 'none', icon: '⏰', text: 'Aperte Enter para começar.' };
+    if (uiMode === 'clock') return { key: 'clock', text: 'Esse é o relógio. Aperte Clock ou Esc para voltar ao Dino.' };
+    if (animation) {
+      const activity = { hatch: 'O ovo está chocando', drink: 'Bebendo água', eat: 'Hora de comer', pet: 'Recebendo carinho', bath: 'No banho', study: 'Estudando', ac: 'Ajustando o ar', medicine: 'Tomando o remédio', refuse: isSleeping() ? 'Ele está dormindo' : 'Ele recusou' };
+      return { key: 'activity', text: (activity[animation.type] || 'Um instante') + '…' };
+    }
+    if (uiMode === 'food') {
+      const command = canEat(FOODS[foodChoice]) ? 'Enter para servir.' : 'Ele prefere outro prato.';
+      return { key: 'food', text: `${meals[foodChoice]} · ◀ ▶ troca o prato. ${command}` };
+    }
+    if (uiMode === 'rps') {
+      const reveal = rps.reveal;
+      const result = reveal && (reveal.player === reveal.dino ? 'Empate!' : reveal.dinoWon ? 'O Dino ganhou!' : 'Você ganhou!');
+      if (reveal && rps.round === 5) {
+        return { key: 'score', text: 'Placar final · Você ' + rps.playerWins + ' × ' + rps.dinoWins + ' Dino' };
+      }
+      const text = reveal ? `${result} Você jogou ${hands[reveal.player]} e ele jogou ${hands[reveal.dino]}.`
+        : `Rodada ${rps.round + 1}/5 · Sua escolha é ${hands[RPS[rps.choice]]}. ◀ ▶ troca · Enter joga.`;
+      return { key: 'rps', text };
+    }
+    if (uiMode === 'stats') {
+      const pages = ['Humor', 'Estudo', 'Peso', 'Comida', 'Água', 'Temperatura'];
+      return { key: 'stats', text: pages[statsPage] + ' · ' + (statsPage + 1) + '/6 · ◀ ▶ muda a página. ESC volta.' };
+    }
+    if (!state.initialized) return { key: 'none', text: 'Aperte Enter para começar.' };
     if (!state.alive || state.ending === 'grave') {
-      return { key: 'grave', icon: '🌟', text: 'O Dino virou estrelinha. Que tal chocar um ovo novo?', action: 'egg' };
+      return { key: 'grave', text: 'O Dino virou estrelinha. Que tal chocar um ovo novo?', action: 'egg' };
     }
     if (state.ending === 'angel' || state.ending === 'devil') {
-      return { key: 'ending', icon: state.ending === 'angel' ? '😇' : '😈', text: 'O Dino cresceu e partiu em aventura! Quer começar outro?', action: 'egg' };
+      return { key: 'ending', text: 'O Dino cresceu e partiu em aventura! Quer começar outro?', action: 'egg' };
     }
-    if (!state.lightsOn && !isSleeping()) return { key: 'dark', icon: '💡', text: 'A luz está apagada. Toque na lâmpada para acender.', need: 'light' };
+    if (state.sick) return { key: 'sick', text: 'O Dino ficou doente e precisa de remédio.', need: 'sick' };
+    if (!state.lightsOn && !isSleeping()) return { key: 'dark', text: 'O Dino já acordou. Acenda a luz.', need: 'light' };
+    if (isSleeping()) {
+      return state.lightsOn
+        ? { key: 'sleep-light', text: 'O Dino dorme das 21h às 9h. Apague a luz.', need: 'light' }
+        : { key: 'sleep', text: 'Zzz… O Dino dorme até as 9h. Volte de manhã!' };
+    }
     if (welcomeBack && Date.now() < welcomeBack.until) {
       const h = welcomeBack.hours;
       const away = h >= 48 ? `${Math.round(h / 24)} dias` : `${h} h`;
-      const what = state.sick ? 'Ele ficou doente — o remédio é urgente.' : (state.food === 0 || state.drink === 0) ? 'Ele está com fome ou sede.' : 'Ele sentiu sua falta.';
-      return { key: `welcome${h}`, icon: '👋', text: `Você ficou fora ${away}. ${what}`, need: state.sick ? 'sick' : state.food === 0 ? 'food' : state.drink === 0 ? 'drink' : undefined };
+      const need = state.food === 0 ? 'food' : state.drink === 0 ? 'drink' : undefined;
+      return { key: 'welcome', text: `Depois de ${away}, o Dino sentiu sua falta!`, need };
     }
-    if (isSleeping()) {
-      return state.lightsOn
-        ? { key: 'sleep-light', icon: '💡', text: 'Ele está dormindo (21h às 9h). Apague a luz na lâmpada.', need: 'light' }
-        : { key: 'sleep', icon: '💤', text: 'Zzz… O Dino dorme até as 9h. Volte de manhã!' };
+    if (state.food === 0) return { key: 'food0', text: 'O Dino está com fome. Escolha um prato.', need: 'food' };
+    if (state.drink === 0) return { key: 'drink0', text: 'O Dino está com sede.', need: 'drink' };
+    if (state.dirty) return { key: 'dirty', text: 'Hora do banho. O Dino fez sujeira.', need: 'dirty' };
+    if (state.temperature > 30 && !state.acOn) return { key: 'hot', text: `Está calor (${Math.round(state.temperature)}°C)! Ligue o ar-condicionado.`, need: 'hot' };
+    if (state.temperature < 20 && state.acOn) return { key: 'cold', text: `Está frio (${Math.round(state.temperature)}°C)! Desligue o ar-condicionado.`, need: 'cold' };
+    if (state.temperature > 30 || state.temperature < 20) {
+      return { key: 'climate', text: `O ar está ${state.acOn ? 'ligado' : 'desligado'}. A temperatura muda a cada hora.` };
     }
-    if (state.sick) return { key: 'sick', icon: '💊', text: 'Ele está doente! Toque no remédio (último ícone da direita).', need: 'sick' };
-    if (state.food === 0) return { key: 'food0', icon: '🍔', text: 'Ele está com fome! Toque na comida e escolha um prato.', need: 'food' };
-    if (state.drink === 0) return { key: 'drink0', icon: '🥤', text: 'Ele está com sede! Toque no copo para dar água.', need: 'drink' };
-    if (state.dirty) return { key: 'dirty', icon: '🛁', text: 'Fez sujeira! Toque na banheira para dar banho.', need: 'dirty' };
-    if (state.temperature > 30) return { key: 'hot', icon: '🥵', text: `Está calor (${Math.round(state.temperature)}°C)! Ligue o ar-condicionado.`, need: 'hot' };
-    if (state.temperature < 20) return { key: 'cold', icon: '🥶', text: `Está frio (${Math.round(state.temperature)}°C)! Desligue o ar-condicionado.`, need: 'cold' };
-    if (state.mood === 0) return { key: 'sad', icon: '🎮', text: 'Ele está triste. Brinque de pedra, papel e tesoura!', need: 'sad' };
-    return { key: 'ok', icon: '🦕', text: 'Tudo certo! Toque nos ícones da tela para cuidar do Dino.' };
+    if (state.mood === 0) return { key: 'sad', text: 'Ele está triste. Brinque de pedra, papel e tesoura!', need: 'sad' };
+    return { key: 'ok', text: 'Tudo certo! Toque nos ícones da tela para cuidar do Dino.' };
   }
 
   function updateGuide() {
-    const g = guideState();
-    const key = `${g.key}|${g.text}`;
+    const id = currentIcon();
+    const g = uiMode === 'idle' && id && state.alive && !state.ending && !animation
+      ? {key: 'selection', text: actionName(id) + ' · ENTER confirma. ESC volta.'}
+      : guideState();
+    const key = [g.key, g.text, state.food, state.drink, state.mood, state.temperature, uiMode].join('|');
     if (key === guideKey) return;
     guideKey = key;
-    guideIcon.textContent = g.icon;
+    for (const column of lcd.querySelectorAll('.lcd-icons')) {
+      column.disabled = !state.initialized || !!animation || !state.alive || !!state.ending || uiMode === 'clock_set';
+    }
     guideText.textContent = g.text;
-    guideAction.hidden = !g.action;
-    if (g.action === 'now') guideAction.textContent = '⏰ Usar a hora certa';
-    if (g.action === 'egg') guideAction.textContent = '🥚 Chocar ovo novo';
-    guideAction.dataset.action = g.action || '';
+    care.hidden = !state.initialized || !state.alive || !!state.ending || !['idle', 'animation'].includes(uiMode);
+    if (!care.hidden) {
+      const levels = [[state.food, 8], [state.drink, 4], [state.mood, 5], [state.temperature, 0]];
+      careButtons.forEach((button, i) => {
+        const [value, max] = levels[i];
+        button.disabled = !!animation;
+        button.style.setProperty('--level', (max ? value / max * 100 : 100) + '%');
+        button.querySelector('small').textContent = max ? `${i === 2 ? 'Humor ' : ''}${value}/${max}` : `${Math.round(value)} °C`;
+      });
+    }
+    guideAction.hidden = !g.action && !g.need;
+    if (g.need) guideAction.textContent = ({ light: state.lightsOn ? 'Apagar a luz' : 'Acender a luz', sick: 'Dar remédio', food: 'Ver pratos', drink: 'Dar água', dirty: 'Dar banho', hot: 'Ajustar o ar', cold: 'Ajustar o ar', sad: 'Brincar' })[g.need];
+    if (g.action === 'start') guideAction.textContent = 'Chocar às 12h';
+    if (g.action === 'now') guideAction.textContent = 'Usar hora local';
+    if (g.action === 'egg') guideAction.textContent = 'Chocar ovo novo';
+    guideAction.dataset.action = g.action || g.need || '';
     const needIcon = g.need === 'light' ? 'light' : NEED_ICON[g.need];
     for (const id of ALL_ICONS) iconElements[id].classList.toggle('needs', id === needIcon);
   }
 
   guideAction.addEventListener('click', () => {
     audioUnlocked = true;
-    if (guideAction.dataset.action === 'now') {
-      const now = new Date();
-      clockHour = now.getHours();
-      clockMinute = now.getMinutes();
+    if (guideAction.dataset.action === 'start') {
+      clockHour = 12;
+      clockMinute = 0;
       applyClock();
+    } else if (guideAction.dataset.action === 'now') {
+      applyClock(true);
     } else if (guideAction.dataset.action === 'egg') {
       resetDevice();
+    } else {
+      const need = guideAction.dataset.action;
+      chooseIcon(NEED_ICON[need] || need);
     }
     refreshDisplay();
   });
-
-  for (const id of ALL_ICONS) {
-    const el = iconElements[id];
-    if (!el) continue;
-    el.addEventListener('click', (event) => {
-      event.preventDefault();
-      audioUnlocked = true;
-      ensureAudio();
-      if (animation || uiMode === 'clock_wait' || uiMode === 'clock_set') return;
-      selectedSide = LEFT_ICONS.includes(id) ? 'left' : 'right';
-      selectedIndex = (selectedSide === 'left' ? LEFT_ICONS : RIGHT_ICONS).indexOf(id);
-      if (uiMode !== 'idle') {
-        uiMode = 'idle';
-        rps = null;
-      }
-      updateIconSelection();
-      executeAction(id);
-      refreshDisplay();
-    });
-  }
 
   let cachedInk = '#17231b';
   function syncInkColor() {
@@ -1700,26 +1707,58 @@
 
   function getDinoFrames() {
     if (state.stage < 2) return SPRITES.common[state.stage];
-    const branch = state.branch || 'pasta';
-    return SPRITES[branch][state.stage - 2];
+    return SPRITES[state.branch || 'pasta'][state.stage - 2];
   }
 
-  function drawDinoAt(x, floorY, flip = false, forcedFrame = null) {
-    const frames = getDinoFrames();
-    const sprite = frames[forcedFrame === null ? frame % 2 : forcedFrame % frames.length];
-    const size = matrixSize(sprite);
-    drawMatrix(sprite, x, floorY - size.height, flip);
+  function drawFace(profile, x, y, flip, mood) {
+    const { face, offset, eye, mouth, width } = profile;
+    const lips = mood === 'sad' ? FROWN : mood === 'bite' ? OPEN_MOUTH : SMILE;
+    const stamp = (matrix, dx, dy) => {
+      const start = flip ? width - dx - matrixSize(matrix).width : dx;
+      drawMatrix(matrix, x + start, y + dy, flip);
+    };
+    stamp(face, offset, 0);
+    stamp(EYES[mood] || EYES.awake, eye.x, eye.y);
+    stamp(lips, mouth.x, mouth.y);
+  }
+
+  function drawDinoAt(x, floorY, flip, step, mood, profile = getDinoFrames()) {
+    const body = profile.poses[step];
+    const neckY = floorY - body.length;
+    drawFace(profile, x, neckY - profile.face.length, flip, mood);
+    const dx = flip ? profile.width - matrixSize(body).width : 0;
+    drawMatrix(body, x + dx, neckY, flip);
+  }
+
+  function sparkle(x, y, bright) {
+    pixel(x, y);
+    if (bright) {
+      pixel(x - 1, y); pixel(x + 1, y);
+      pixel(x, y - 1); pixel(x, y + 1);
+    }
+  }
+
+  function peeking(y) {
+    const bob = frame % 2;
+    drawFace(hatchling, 8 + bob, y, false, frame % 9 === 0 ? 'blink' : 'awake');
+    drawMatrix(CRACK, 11, y + 9);
+    sparkle(7, y + 6, bob);
+    sparkle(30, y + 3, !bob);
   }
 
   function drawClock(setting = false) {
     const now = setting ? null : gameDate();
     const hour = setting ? clockHour : now.getHours();
     const minute = setting ? clockMinute : now.getMinutes();
-    let display = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
-    if (setting && uiMode === 'clock_set' && frame % 2 === 0) {
-      display = clockField === 'hour' ? `  :${String(minute).padStart(2, '0')}` : `${String(hour).padStart(2, '0')}:  `;
+    const display = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+    if (uiMode === 'clock_wait') {
+      peeking(0);
+      drawText(display, GRID_W / 2, 13, 2, true);
+      return;
     }
-    drawText(display, GRID_W / 2, 9, 2, true);
+    drawText(display, GRID_W / 2, 7, 2, true);
+    // O sublinhado pulsa no campo editável. Os números continuam legíveis.
+    if (setting) pixel(clockField === 'hour' ? 2 : 22, 19, 14, 1 + frame % 2);
   }
 
   function drawMoodFace(level) {
@@ -1763,20 +1802,20 @@
   function drawStats() {
     if (statsPage === 0) drawMoodFace(state.mood);
     if (statsPage === 1) {
-      drawMoodFace(Math.max(2, state.mood));
-      drawText(GRADES[state.education], 29, 9, 1, true);
+      drawMatrix(BOOK, 5, 8);
+      drawText(GRADES[state.education], 26, 7, 2, true);
     }
     if (statsPage === 2) {
-      drawText(`${state.weight}KG`, 25, 4, 1, true);
-      drawText(String(displayDay()), 25, 14, 2, true);
-      drawDinoAt(4, 22, false, 0);
+      drawFace(getDinoFrames(), 1 - getDinoFrames().offset, 6, false, 'awake');
+      drawText(`${state.weight}KG`, 28, 3, 1, true);
+      drawText(String(displayDay()), 28, 11, 2, true);
     }
     if (statsPage === 3) drawPlates();
     if (statsPage === 4) drawGlasses();
     if (statsPage === 5) {
-      drawText(`${Math.round(state.temperature)}C`, 23, 8, 2, true);
+      drawText(`${Math.round(state.temperature)}C`, 20, 7, 2, true);
       pixel(3, 5, 1, 14); pixel(2, 18, 3, 3); pixel(4, 6, 2, 1);
-      pixel(31, 4, 1, 15); pixel(26, 9, 11, 1); pixel(28, 6, 7, 7);
+      if (state.acOn) drawMatrix(SNOW, 30, 1);
     }
   }
 
@@ -1800,55 +1839,109 @@
       pixel(18, 11, 2, 7); pixel(15, 14, 8, 1);
     } else {
       drawMatrix(HANDS[RPS[rps.choice]], 3, 9);
-      drawDinoAt(24, 22, true);
+      const dino = getDinoFrames();
+      drawFace(dino, 36 - dino.width + dino.offset, 8, true, frame % 6 ? 'awake' : 'blink');
     }
   }
 
   function drawAnimation(progress) {
-    const type = animation.type;
-    const phase = Math.floor(progress * 8);
-    const bob = phase % 2;
-    const dinoX = type === 'eat' || type === 'drink' ? 9 + Math.min(5, phase) : 10;
-    drawDinoAt(dinoX, 22 - bob, false);
+    const { type, data } = animation;
+    const phase = Math.min(3, Math.floor(progress * 4));
+    const step = phase % 2;
+    const width = getDinoFrames().width;
+    const centered = Math.round((GRID_W - width) / 2);
 
-    if (type === 'eat') {
-      const foodSprite = FOOD_SPRITES[animation.data.food.id];
-      if (progress < 0.72) drawMatrix(foodSprite, 23, Math.max(5, 20 - foodSprite.length));
+    if (type === 'hatch') {
+      if (phase < 2) {
+        drawMatrix(EGG, 11 + phase, 8);
+        if (phase) drawMatrix(CRACK, 12, 14);
+      } else if (phase === 2) {
+        peeking(7);
+        drawMatrix(EGG.slice(-3), 11, 19);
+      } else {
+        drawDinoAt(centered, 20, false, 1, 'happy');
+        sparkle(5, 8, true); sparkle(32, 5, true);
+      }
+      return;
     }
-    if (type === 'drink') {
-      pixel(29, 9, 6, 1); pixel(29, 10, 1, 10); pixel(34, 10, 1, 10); pixel(30, 18, 4, 2);
-      if (phase % 2 === 0) { pixel(25, 12, 1, 1); pixel(27, 14, 1, 1); }
-    }
-    if (type === 'pet') {
-      pixel(27, 4, 2, 2); pixel(25, 6, 2, 2); pixel(29, 6, 2, 2); pixel(24, 8, 8, 3); pixel(26, 11, 4, 2);
-    }
-    if (type === 'study') {
-      pixel(23, 12, 13, 1); pixel(23, 13, 1, 8); pixel(35, 13, 1, 8); pixel(24, 20, 11, 1); pixel(29, 13, 1, 8);
-      if (phase % 2) pixel(30, 10, 4, 2);
-    }
+
     if (type === 'bath') {
-      pixel(2, 3, 34, 2);
-      for (let index = 0; index < 8; index += 1) pixel(4 + index * 4, 6 + ((phase + index) % 4) * 3, 1, 2);
+      drawDinoAt(centered, 21 + step, false, 0, step ? 'happy' : 'blink');
+      drawMatrix(BUBBLE, 2, 14 - phase * 3);
+      drawMatrix(BUBBLE, 32, 12 - phase * 3);
+      sparkle(4, 4 + phase * 3, step);
+      sparkle(33, 18 - phase, !step);
+      for (let x = 2; x < 36; x += 2) pixel(x, 21 + (x / 2 + step) % 2, 2);
+      return;
     }
-    if (type === 'ac') {
-      for (let index = 0; index < 4; index += 1) {
-        const x = 4 + ((phase * 3 + index * 9) % 30);
-        pixel(x, 5 + index * 3, 5, 1); pixel(x + 2, 3 + index * 3, 1, 5);
+
+    // Reserva um lado do visor para os objetos, até nos estágios mais largos.
+    const x = Math.floor((26 - width) / 2);
+    const end = phase === 3;
+    if (type === 'eat' || type === 'drink') {
+      const mealX = 27;
+      drawDinoAt(mealX - width - Math.abs(phase - 2), 22 - step, false,
+        step, end ? 'happy' : step ? 'bite' : 'awake');
+      if (type === 'drink') {
+        pixel(29, 8, 1, 11); pixel(36, 8, 1, 11); pixel(30, 19, 6);
+        if (!end) pixel(30, 12 + phase * 2, 6, 6 - phase * 2);
+        pixel(26, 8, 5); pixel(31, 9, 1, 4);
+      } else if (!end) {
+        const bite = BITES[data.food.id];
+        drawMatrix(bite.slice(phase * 2), mealX + 1, 14 - bite.length + phase * 2);
+        if (phase) { pixel(28, 16); pixel(31, 18); }
+      }
+      if (end) sparkle(31, 5, true);
+    } else if (type === 'study') {
+      drawDinoAt(x, 22 + step, false, 0, end ? 'happy' : 'awake');
+      drawMatrix(BOOK, 27, 13);
+      pixel(step ? 28 : 34, 15, 2, 3);
+      if (end) sparkle(32, 7, true);
+    } else if (type === 'ac') {
+      drawDinoAt(x, 22, false, step, 'awake');
+      drawMatrix(data.on ? SNOW : SUN, 29, 4 + step);
+      pixel(27 + step, 14, 6); pixel(29 - step, 17, 6);
+    } else if (type === 'medicine') {
+      drawDinoAt(x, 22 - step, false, 0, end ? 'happy' : 'sad');
+      drawMatrix(AID, 28, 11 - 2 * phase);
+      if (end) sparkle(32, 16, true);
+    } else if (type === 'pet') {
+      drawDinoAt(x, 22 - step, false, step, 'happy');
+      drawMatrix(HEART, 28, 13 - 3 * phase);
+      sparkle(34, 6 + phase * 3, step);
+    } else if (type === 'refuse') {
+      drawDinoAt(x + step, 22, true, 0, 'sad');
+      for (let i = 0; i < 7; i++) {
+        pixel(28 + i, 7 + i + step);
+        if (i !== 3) pixel(34 - i, 7 + i + step);
       }
     }
-    if (type === 'medicine') {
-      pixel(29, 9, 6, 11); pixel(31, 6, 2, 3); pixel(31, 11, 2, 7); pixel(28, 14, 8, 2);
+  }
+
+  function drawEnding() {
+    const bob = frame % 2;
+    if (!state.alive || state.ending === 'grave') {
+      drawMatrix(MEMORIAL, 11, 8);
+      drawMatrix(HEART, 16, 11);
+      sparkle(7, 7, bob); sparkle(30, 5, !bob);
+      return;
     }
-    if (type === 'refuse') {
-      pixel(27, 7, 2, 2); pixel(33, 7, 2, 2); pixel(29, 9, 4, 2); pixel(27, 13, 2, 2); pixel(33, 13, 2, 2); pixel(29, 11, 4, 2);
+    const angel = state.ending === 'angel';
+    drawDinoAt(9, 22 - bob, false, bob, angel ? 'happy' : 'awake', hatchling);
+    if (angel) {
+      pixel(16, 1 - bob, 7); pixel(15, 2 - bob); pixel(23, 2 - bob); pixel(16, 3 - bob, 7);
+    } else {
+      drawMatrix(['#......#', '##....##', '###..###'], 15, 2 - bob);
     }
+    drawMatrix(WINGS[bob], 4, 8 + bob * 3);
+    drawMatrix(WINGS[bob], 26, 8 + bob * 3, true);
   }
 
   function render(timestamp, advance) {
     // Atualizar o LCD após uma tecla não deve acelerar a caminhada nem o piscar.
     if (advance) frame += 1;
-    updateGuide();
     finishRpsReveal();
+    updateGuide();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
     const screenOff = state.initialized && !state.lightsOn;
@@ -1877,53 +1970,41 @@
     }
 
     if (!state.initialized) return;
-    if (!state.alive || state.ending === 'grave') {
-      drawCentered(SPRITES.grave[frame % 2], GRID_W / 2, 13);
-      return;
-    }
-    if (state.ending === 'angel' || state.ending === 'devil') {
-      drawCentered(SPRITES[state.ending][frame % 2], GRID_W / 2, 13);
+    if (!state.alive || state.ending) {
+      drawEnding();
       return;
     }
     if (screenOff) return;
+    if (state.dirty) drawDirt();
 
-    if (state.dirty) {
-      drawDirt();
-    }
-
+    const width = getDinoFrames().width;
+    const rest = Math.floor((28 - width) / 2);
+    const bob = frame % 2;
     if (isSleeping()) {
-      drawDinoAt(11, 22, false, 1);
-      drawText('Z', 28, 5, 1);
-      drawText('Z', 31, 2, 1);
+      drawDinoAt(rest, 22 + bob, false, 0, 'blink');
+      drawText('Z', 28, 7 - bob);
+      drawText('Z', 33, 3 - bob);
       return;
     }
 
-    if (state.sick) {
-      drawDinoAt(11, 22, false, frame % 2);
-      pixel(31, 4, 1, 7); pixel(28, 7, 7, 1);
+    const cold = state.temperature < 20;
+    if (state.sick || cold || state.temperature > 30) {
+      drawDinoAt(rest + (cold ? bob : 0), 22, false, 0, 'sad');
+      drawMatrix(state.sick ? AID : cold ? SNOW : SUN, 29, 4 + bob);
       return;
     }
 
-    if (state.temperature > 30) {
-      drawDinoAt(11, 22, false, 0);
-      pixel(28, 5, 1, 5); pixel(26, 8, 5, 1); pixel(32, 5, 1, 5); pixel(30, 8, 5, 1);
-      return;
-    }
-
-    if (state.temperature < 20) {
-      drawDinoAt(10 + (frame % 2), 22, false);
-      pixel(30, 4, 1, 7); pixel(27, 7, 7, 1); pixel(28, 5, 5, 5);
-      return;
-    }
-
-    const maxWalkRight = state.dirty ? 29 : 34;
-    if (advance && frame % 3 === 0) {
-      walkX += walkDirection;
-      const spriteWidth = matrixSize(getDinoFrames()[frame % 2]).width;
-      if (walkX + spriteWidth >= maxWalkRight) walkDirection = -1;
-      if (walkX <= 4) walkDirection = 1;
-    }
-    drawDinoAt(walkX, 22, walkDirection < 0);
+    // Há espaço para mudar de direção mesmo se crescer ao acordar ou
+    // surgir sujeira no canto. Alterna passos, uma pausa e uma piscada.
+    const right = (state.dirty ? 29 : 36) - width;
+    const moving = frame % 10 < 7;
+    if (advance && moving) walkX += walkDirection;
+    walkX = clamp(walkX, 2, right);
+    if (walkX >= right) walkDirection = -1;
+    if (walkX <= 2) walkDirection = 1;
+    const pose = moving ? bob : 0;
+    const mood = frame % 10 === 8 ? 'blink' : state.mood === 0 ? 'sad' : 'awake';
+    drawDinoAt(walkX, 22 - pose, walkDirection < 0, pose, mood);
   }
 
   updateSoundLabel();

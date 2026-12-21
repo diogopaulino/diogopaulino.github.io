@@ -109,8 +109,10 @@ export function traySlot(color, n) {
 
 function buildTrays(B, scene, tex, woodMat) {
     const feltMat = new B.PBRMaterial('tray_felt', scene);
-    feltMat.albedoColor = new B.Color3(0.06, 0.2, 0.12);
-    feltMat.albedoTexture = tex.felt.map; feltMat.bumpTexture = tex.felt.normalMap;
+    // A face de cima da caixa usa U ao longo da profundidade do estojo.
+    const velvet = new B.Texture(new URL('../assets/velvet.jpg', import.meta.url).href, scene);
+    velvet.anisotropicFilteringLevel = 4;
+    feltMat.albedoTexture = velvet; feltMat.bumpTexture = tex.felt.normalMap;
     feltMat.metallic = 0; feltMat.roughness = 1;
     feltMat.sheen.isEnabled = true; feltMat.sheen.intensity = 0.5;
     feltMat.sheen.color = new B.Color3(0.3, 0.62, 0.4);
@@ -295,6 +297,16 @@ export function buildWorld(B, scene, tex, quality) {
         rail.position[axis] = sign * 4.165; rail.position.y = 0.043; rail.material = brass;
         inlays.push(rail);
     }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        for (let i = 0; i < 8; i++) {
+            const angle = i * Math.PI / 4;
+            const petal = B.MeshBuilder.CreateBox('petal', { width: .038, depth: .09, height: .009 }, scene);
+            petal.position.set(sx * 4.36 + .08 * Math.sin(angle), .043, sz * 4.36 + .08 * Math.cos(angle));
+            petal.rotation.y = angle;
+            petal.material = brass;
+            inlays.push(petal);
+        }
+    }
     const rails = B.Mesh.MergeMeshes(inlays, true, true); rails.isPickable = false; rails.receiveShadows = true;
 
     // Um atlas + uma malha para as 32 coordenadas, legíveis dos dois lados.
@@ -349,11 +361,13 @@ function buildMarks(BABYLON, scene) {
         ctx.beginPath(); ctx.roundRect(inset, inset, 256 - inset * 2, 256 - inset * 2, 10); ctx.stroke();
     };
     const shapes = {
-        // Ponto macio: indica a casa sem esconder o veio.
+        // O contorno escuro mantém o ponto legível também no bordo claro.
         dot: ctx => {
-            const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 44);
-            g.addColorStop(0, 'rgba(255,255,255,0.95)'); g.addColorStop(0.72, 'rgba(255,255,255,0.9)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-            ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 256);
+            ctx.fillStyle = '#271508'; ctx.strokeStyle = '#ffdf81'; ctx.lineWidth = 9;
+            ctx.beginPath(); ctx.arc(128, 128, 44, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(128, 128, 34, 0, Math.PI * 2); ctx.stroke();
+            ctx.fillStyle = '#fff3bf';
+            ctx.beginPath(); ctx.arc(128, 128, 14, 0, Math.PI * 2); ctx.fill();
         },
         // Captura: quatro colchetes nos cantos da casa.
         corners: ctx => {
@@ -410,6 +424,9 @@ function buildMarks(BABYLON, scene) {
     const select = plane('mark_select', material('sel', 'frame', '#ffd27a', 0.95));
     const hint = plane('mark_hint', material('hint', 'ring', '#5cd4ff', 0.95));
     const dotMat = material('dot', 'dot', '#fff3d6', 0.72);
+    dotMat.emissiveTexture = tex.dot;
+    dotMat.emissiveColor = B.Color3.Black();
+    dotMat.alpha = .95;
     const dots = Array.from({ length: 28 }, (_, i) => plane(`dot_${i}`, dotMat));
     const capMat = material('cap', 'corners', '#ff5a3c', 0.95);
     const caps = Array.from({ length: 16 }, (_, i) => plane(`cap_${i}`, capMat));

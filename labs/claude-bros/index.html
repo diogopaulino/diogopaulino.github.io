@@ -81,7 +81,7 @@
 
   <link rel="stylesheet" href="/assets/css/tokens.css">
   <link rel="stylesheet" href="/labs/shared.css?v=18">
-  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="style.css?v=8">
 </head>
 
 <body>
@@ -112,16 +112,19 @@
 
       <div class="overlay" id="overlay">
         <div class="overlay-card">
+          <img class="valley-postcard" src="assets/postcard.svg" width="400" height="105" alt="">
           <span class="overlay-emoji" id="overlayEmoji" aria-hidden="true">✦</span>
           <h2 id="overlayTitle">Claude Bros</h2>
-          <p id="overlayText">Leve o Claude até a bandeira 🚩 no fim da fase!</p>
+          <p id="overlayText">Atravesse o vale até a bandeira vermelha.</p>
+          <p id="routeState" hidden></p>
           <ul class="howto" id="overlayHowto">
             <li><b>✦</b> Pegue as faíscas douradas</li>
-            <li><b>🌿</b> Pule em cima dos musgosos verdes</li>
-            <li><b>🌊</b> Cuidado com a água e as estacas</li>
+            <li><b>🌿</b> Pule sobre os musgosos</li>
+            <li><b>🌊</b> Evite a água e as estacas</li>
           </ul>
           <div class="load-bar" id="loadBar" role="presentation"><span id="loadFill"></span></div>
           <button type="button" class="primary-btn" id="overlayButton">Começar</button>
+          <button id="restartRoute" type="button">Recomeçar do início</button>
           <p class="overlay-hint fine-only"><kbd>←</kbd><kbd>→</kbd> andar · <kbd>Espaço</kbd> pular · <kbd>P</kbd> pausa</p>
           <p class="overlay-hint touch-only"><b>◀ ▶</b> andam · <b>▲</b> pula · segure ▲ para pular mais alto</p>
           <label class="quality-row" for="qualitySelect">
@@ -152,7 +155,7 @@
 
   <script src="/labs/shared.js?v=17" defer></script>
   <script src="/labs/shared/controls.js?v=1" defer></script>
-  <script type="module" src="src/main.js?v=8"></script>
+  <script type="module" src="src/main.js?v=10"></script>
 </body>
 
 </html>

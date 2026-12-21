@@ -10,15 +10,16 @@
  */
 
 import * as THREE from 'three';
+import { chooseRoute } from '../../shared/storybook.js';
 import { createPipeline } from '../../shared/gfx/post.js';
 import { configureTextures } from '../../shared/gfx/textures.js';
 import { detectSoftwareGL as softwareGL } from '../../shared/gfx/core.js';
-import { STORAGE_KEY, QUALITY, QUEST, QUOTES, STAR_META } from './config.js?v=14';
+import { STORAGE_KEY, QUALITY, QUEST, QUOTES, STAR_META } from './config.js?v=15';
 import { detectMobile, pick, formatTime } from './utils.js?v=13';
 import { Input } from './input.js?v=3';
 import { GameAudio } from './audio.js';
 import { Hud } from './hud.js?v=14';
-import { World } from './world.js?v=18';
+import { World } from './world.js?v=19';
 import { Player } from './player.js?v=15';
 import { Entities } from './entities.js?v=16';
 import { Effects } from './effects.js?v=13';
@@ -254,6 +255,7 @@ class Game {
         this.player.lives = QUEST.lives;
         this.player.spawn(this.world);
         this.entities.reset();
+        this.chosenStar = null;
         this.state = 'play';
         this.post.params.dofRange = 0;
         this.hud.showPlay();
@@ -276,6 +278,15 @@ class Game {
         this.state = 'pause';
         this.hud.showPause();
         document.body.dataset.state = 'pause';
+        const options = this.entities.stars.map(s => ({
+            key: s.id, name: s.meta.title, hint: s.taken ? 'Encontrada' : s.meta.hint,
+            disabled: s.taken, done: s.taken
+        }));
+        chooseRoute('Mirar estrela', options, this.chosenStar, id => {
+            this.chosenStar = id;
+            this.resume();
+            this.guide();
+        });
     }
 
     resume() {
@@ -305,7 +316,8 @@ class Game {
 
     loop = () => {
         const tick = () => {
-            const dt = Math.min(0.033, this.delta());
+            const elapsed = this.delta();
+            const dt = Math.min(0.033, elapsed);
             if (this.state === 'play') {
                 this.update(dt);
             } else if (this.world) {
@@ -319,8 +331,8 @@ class Game {
                 this.world.update(slow, this.worldTime, this.camera, this.focus);
                 this.effects.update(slow);
             }
+            this.measure(elapsed);
             this.render(dt);
-            this.measure(dt);
         };
         if (window.LabRuntime) {
             this._raf = LabRuntime.createLoop(() => tick());
@@ -370,6 +382,7 @@ class Game {
                 this.effects.sparkle(ev.pos, 14, [1.0, 0.25, 0.2]);
                 this.hud.say(ev.left > 0 ? `${ev.left} vermelhas restantes` : pick(QUOTES.red));
             } else if (ev.type === 'star') {
+                if (this.chosenStar === ev.meta.id) this.chosenStar = null;
                 this.audio.star();
                 this.effects.burst(ev.pos, 26);
                 this.player.celebrate();
@@ -454,7 +467,10 @@ class Game {
                 hint = h;
             }
         };
+        // Uma estrela ainda oculta aponta primeiro para seus pré-requisitos.
+        const id = this.chosenStar;
         for (const s of E.stars) {
+            if (id && id !== s.id) continue;
             if (s.taken || !s.mesh.visible) continue;
             if (s.id === 'sky' && p.y < 12 && !p.inCannon) {
                 const c = this.world.cannonPos;
@@ -462,12 +478,15 @@ class Game {
             } else consider(s.x, s.z, s.meta.title, s.meta.hint);
         }
         if (best === Infinity) {
-            if (E.redCount < QUEST.redCoins) {
+            if ((!id || id === 'red') && E.redCount < QUEST.redCoins) {
                 for (const c of E.reds) if (!c.taken) consider(c.x, c.z, STAR_META[2].title, `Moedas vermelhas: ${E.redCount}/${QUEST.redCoins}`);
             }
-            if (E.king.alive) consider(E.king.x, E.king.z, STAR_META[5].title, `Pule na cabeça dela: ${E.kingHits}/${QUEST.kingHits}`);
-            if (best === Infinity && E.coinCount < QUEST.coinStar) {
-                for (const c of E.coins) if (!c.taken) consider(c.x, c.z, STAR_META[6].title, `Moedas: ${E.coinCount}/${QUEST.coinStar}`);
+            if ((!id || id === 'king') && E.king.alive) consider(E.king.x, E.king.z, STAR_META[5].title, `Pule na cabeça dela: ${E.kingHits}/${QUEST.kingHits}`);
+            if ((!id || id === 'coins') && best === Infinity && E.coinCount < QUEST.coinStar) {
+                // A ilha tem 48 douradas. Cada vermelha também vale duas.
+                const hint = `Moedas ${E.coinCount}/${QUEST.coinStar} · vermelhas valem 2`;
+                for (const c of E.coins) if (!c.taken) consider(c.x, c.z, STAR_META[6].title, hint);
+                for (const c of E.reds) if (!c.taken) consider(c.x, c.z, STAR_META[6].title, hint);
             }
         }
         if (best === Infinity) return;

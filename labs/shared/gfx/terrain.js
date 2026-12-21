@@ -19,12 +19,13 @@
  *
  *   pesos:        w0 = 1 − (w1 + w2 + w3), com w1..w3 lidos da textura de splat (RGB);
  *                 A = umidade (escurece o albedo ×0,5 e baixa a rugosidade)
- *   height-blend: b_i = max(h_i + w_i − (max_j(h_j + w_j) − δ), 0);  cor = Σ b_i·c_i / Σ b_i
+ *   height-blend: H_i = w_i + h_i·smoothstep(wMin, wMin + 0,16, w_i)
+ *                 b_i = max(H_i − (max_j(H_j) − δ), 0);  cor = Σ b_i·c_i / Σ b_i
  *                 h_i = altura do detalhe (luminância normalizada do albedo, no alfa);
  *                 δ = `blend` (0,22): a camada "mais alta" vence, a borda segue o
  *                 relevo da textura em vez de virar degradê.
  *   anti-tiling:  c = mix(tex(p·s), tex(R37°·p·s·0,27 + 0,37), k)
- *                 k = mix(0,6·smoothstep(0,42, 0,78, ruído(p·0,043)), 0,92, smoothstep(14 m, 60 m, dist))
+ *                 k = mix(0,6·smoothstep(0,42, 0,78, ruído(p·0,043)), 1, smoothstep(14 m, 60 m, dist))
  *                 perto: manchas da escala grande quebram a grade; longe: só a
  *                 escala grande (período 3,7× maior, sem repetição visível).
  *   macro:        cor ×= 1 + macro·(0,2·n₂ + 0,12·n₁)   (n₂: ruído de ~100 m, n₁: ~23 m)
@@ -41,8 +42,8 @@
  * A densidade cai por anéis de distância (frações em GRASS_LEVELS) e a largura da
  * lâmina cresce com a distância para manter a cobertura:
  *   largura(d) = w·(1 + 0,045·d)        altura some entre 0,72·alcance e o alcance
- * Lâmina = faixa de 4 segmentos (perto) ou 2 (longe), curvada em parábola:
- *   p(t) = raiz + lado·x·largura + dobra·H·t² + ŷ·H·t·(1 − 0,35·min(|dobra|², 1)·t)
+ * Tufo = lâmina curva e brotos laterais (4 ou 5 triângulos perto, 1 longe).
+ *   p(t) = raiz + lado·x·largura + dobra·H·t² + ŷ·H·t·(1 − 0,42·|dobra|²·t)
  *   dobra = direção·inclinação + vento + empurrão dos pisadores
  *   vento = dir·(1,4·ruído(xz·0,045 + t·(0,32; 0,21)) − 0,35 + 0,22·tremor)·força
  *   pisador i (centro c, raio r): empurra para fora com k = 1 − smoothstep(0,35·r, r, |raiz − c|)
@@ -351,6 +352,7 @@ GfxLay gfxLayers(vec2 p, vec2 dx, vec2 dy, vec4 w, float mixB) {
     #endif
     vec4 A[4];
     vec4 M[4];
+    vec4 heights = vec4(0.0);
     float hmax = -1.0;
     for (int i = 0; i < 4; i++) {
         A[i] = vec4(0.0);
@@ -358,12 +360,24 @@ GfxLay gfxLayers(vec2 p, vec2 dx, vec2 dy, vec4 w, float mixB) {
         if (w[i] > GFX_WMIN) {
             float s = uGfxTile[i];
             float li = float(i);
-            vec4 a = textureGrad(uGfxAlb, vec3(p * s, li), dx * s, dy * s);
-            vec4 m = textureGrad(uGfxNrm, vec3(p * s, li), dx * s, dy * s);
+            vec2 q0 = p * s, dx0 = dx * s, dy0 = dy * s;
+            #ifdef GFX_ANTITILE
+                // Além da transição só há uma escala. Trabalhar na projeção
+                // distante desde a primeira amostra economiza duas leituras.
+                if (mixB >= 1.0) {
+                    q0 = R * q0 * 0.27 + 0.37;
+                    dx0 = R * dx0 * 0.27;
+                    dy0 = R * dy0 * 0.27;
+                }
+            #endif
+            vec4 a = textureGrad(uGfxAlb, vec3(q0, li), dx0, dy0);
+            vec4 m = textureGrad(uGfxNrm, vec3(q0, li), dx0, dy0);
             vec2 d = (m.xy * 2.0 - 1.0) * vec2(1.0, -1.0);
             #ifdef GFX_ANTITILE
                 // Sem contribuição do segundo tile, evite as duas leituras.
-                if (mixB > 0.001) {
+                if (mixB >= 1.0) {
+                    d = d * R;
+                } else if (mixB > 0.001) {
                     float s2 = s * 0.27;
                     vec2 q = R * p * s2 + 0.37;
                     vec4 a2 = textureGrad(uGfxAlb, vec3(q, li), R * dx * s2, R * dy * s2);
@@ -376,7 +390,10 @@ GfxLay gfxLayers(vec2 p, vec2 dx, vec2 dy, vec4 w, float mixB) {
             #endif
             A[i] = a;
             M[i] = vec4(d * uGfxNrmK[i], m.z, m.w * uGfxRoughK[i]);
-            hmax = max(hmax, a.a + w[i]);
+            // O relevo de uma camada quase ausente não deve furar o chão
+            // quando seu peso ultrapassa GFX_WMIN na borda de uma trilha.
+            heights[i] = w[i] + a.a * smoothstep(GFX_WMIN, GFX_WMIN + 0.16, w[i]);
+            hmax = max(hmax, heights[i]);
         }
     }
     float tot = 0.0;
@@ -385,7 +402,7 @@ GfxLay gfxLayers(vec2 p, vec2 dx, vec2 dy, vec4 w, float mixB) {
     vec4 mm = vec4(0.0);
     for (int i = 0; i < 4; i++) {
         if (w[i] > GFX_WMIN) {
-            float b = max(A[i].a + w[i] - (hmax - uGfxBlend), 0.0);
+            float b = max(heights[i] - (hmax - uGfxBlend), 0.0);
             c += A[i].rgb * uGfxTint[i] * b;
             mm += M[i] * b;
             tot += b;
@@ -416,7 +433,7 @@ const TERRAIN_FRAG_MAP = /* glsl */ `
     float gN2 = gfxNoise(gP * 0.0097 + 7.3);
     float gMixB = 0.0;
     #ifdef GFX_ANTITILE
-        gMixB = clamp(mix(smoothstep(0.42, 0.78, gN1) * 0.6, 0.92, smoothstep(14.0, 60.0, gDist)), 0.0, 1.0);
+        gMixB = mix(smoothstep(0.42, 0.78, gN1) * 0.6, 1.0, smoothstep(14.0, 60.0, gDist));
     #endif
     // derivadas das três projeções, tiradas fora dos desvios (dentro delas o resultado é indefinido)
     vec2 gDxT = dFdx(gP);
@@ -599,7 +616,7 @@ export function createTerrain({
         }
     }
 
-    function heightAt(x, z) {
+    function heightAt(x, z, onMesh = false) {
         const fx = clamp((x - minX) / cellX, 0, segX);
         const fz = clamp((z - minZ) / cellZ, 0, segZ);
         const i = Math.min(segX - 1, Math.floor(fx));
@@ -611,6 +628,9 @@ export function createTerrain({
         const b = H[o + 1];
         const c = H[o + nx];
         const d = H[o + nx + 1];
+        // A raiz precisa coincidir com um dos triângulos a,c,b ou b,c,d.
+        // O movimento continua com a interpolação bilinear, mais suave.
+        if (onMesh === true) return a + (b - a) * u + (c - a) * v + (a - b - c + d) * Math.max(0, u + v - 1);
         return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
     }
     function normalAt(x, z, target = V3()) {
@@ -1253,29 +1273,48 @@ function foliageTexture(kind) {
 
 /** Atlas de flores: [0,⅓) margarida · [⅓,⅔) papoula · [⅔,1) haste verde. Pétala branca → tingida por instância. */
 function flowerAtlas() {
-    return cached('flowers', () => drawnTexture(192, 64, (g) => {
-        const petals = (cx, n, len, wid) => {
-            g.fillStyle = '#ffffff';
+    return cached('flowers', () => drawnTexture(384, 128, (g) => {
+        const rnd = seeded(781);
+        g.scale(2, 2);
+        const petals = (cx, n, len, wid, center) => {
             for (let i = 0; i < n; i++) {
                 g.save();
                 g.translate(cx, 32);
-                g.rotate((i / n) * TAU);
+                g.rotate((i / n) * TAU + rnd.range(-0.035, 0.035));
+                g.scale(rnd.range(0.93, 1.04), rnd.range(0.91, 1.1));
+                const shade = g.createLinearGradient(5, -wid, len, wid * 0.48);
+                shade.addColorStop(0, '#878691');
+                shade.addColorStop(0.55, '#ede9f1');
+                shade.addColorStop(1, '#fffef1');
+                g.fillStyle = shade;
                 g.beginPath();
                 g.ellipse(len * 0.55, 0, len * 0.5, wid, 0, 0, TAU);
                 g.fill();
+                g.strokeStyle = '#86696044';
+                g.lineWidth = 0.6;
+                for (let j = -1; j <= 1; j++) {
+                    g.beginPath();
+                    g.moveTo(5, 0);
+                    g.quadraticCurveTo(13, j * wid * 0.6, len * 0.88, j * wid * 0.46);
+                    g.stroke();
+                }
                 g.restore();
             }
+            g.fillStyle = center;
+            g.beginPath();
+            g.arc(cx, 32, 7.6, 0, TAU);
+            g.fill();
+            // Estames em espiral de ângulo áureo.
+            for (let j = 0; j < 49; j++) {
+                const r = Math.sqrt(j);
+                g.fillStyle = hsl(31 + rnd() * 23, 92, 43 + rnd() * 29);
+                g.beginPath();
+                g.arc(cx + Math.cos(j * 2.4) * r, 32 + Math.sin(j * 2.4) * r, 0.74, 0, TAU);
+                g.fill();
+            }
         };
-        petals(32, 12, 28, 5.5);
-        g.fillStyle = '#f0b400';
-        g.beginPath();
-        g.arc(32, 32, 8, 0, TAU);
-        g.fill();
-        petals(96, 5, 29, 15);
-        g.fillStyle = '#2a1c08';
-        g.beginPath();
-        g.arc(96, 32, 6.5, 0, TAU);
-        g.fill();
+        petals(32, 13, 26, 4.5, '#bd6613');
+        petals(96, 6, 25, 13, '#402413');
         g.fillStyle = '#4f7a2a';
         g.fillRect(128, 0, 64, 64);
     }));
@@ -1340,6 +1379,8 @@ function createField({ cell, range, near, maxPerCell, levels = GRASS_LEVELS, gen
     let frame = 0;
     let first = true;
     let density = 1;
+    let lastX = Infinity;
+    let lastZ = Infinity;
     const radius = Math.hypot(cell, cell) * 0.5 + height;
 
     function makeSlot() {
@@ -1354,10 +1395,12 @@ function createField({ cell, range, near, maxPerCell, levels = GRASS_LEVELS, gen
 
     function alloc(slot, capacity) {
         slot.gNear?.dispose();
-        slot.gFar?.dispose();
+        if (slot.gFar !== slot.gNear) slot.gFar?.dispose();
         slot.cap = capacity;
         slot.root = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
-        slot.data = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
+        // A raiz continua em metros (float). Ângulo, altura relativa, dobra e
+        // semente usam UNORM16, reduzindo a instância de 28 para 20 bytes.
+        slot.data = new THREE.InstancedBufferAttribute(new Uint16Array(capacity * 4), 4, true);
         const mk = (base) => {
             const g = new THREE.InstancedBufferGeometry();
             g.index = base.index;
@@ -1380,15 +1423,29 @@ function createField({ cell, range, near, maxPerCell, levels = GRASS_LEVELS, gen
         generate(slot.cx, slot.cz, c, cand, slot.counts, slot.root.array, slot.data.array, slot.sphere);
         slot.sphere.radius = Math.max(slot.sphere.radius, radius);
         slot.level = level;
-        slot.root.needsUpdate = true;
-        slot.data.needsUpdate = true;
+        for (const attr of [slot.root, slot.data]) {
+            attr.clearUpdateRanges();
+            attr.addUpdateRange(0, slot.counts[level] * attr.itemSize);
+            attr.needsUpdate = true;
+        }
         slot.queued = false;
     }
 
+    function display(slot) {
+        const g = slot.dist - cell * 0.5 < near ? slot.gNear : slot.gFar;
+        if (slot.mesh.geometry !== g) slot.mesh.geometry = g;
+        g.instanceCount = Math.round(slot.counts[Math.max(slot.want, slot.level)] * density);
+        slot.mesh.visible = g.instanceCount > 0;
+    }
+
     function update(camera, budget = 2) {
-        frame++;
         const px = camera.position.x;
         const pz = camera.position.z;
+        // Rotação, vento e pisoteio independem da escolha das células.
+        if (!queue.length && px === lastX && pz === lastZ) return;
+        lastX = px;
+        lastZ = pz;
+        frame++;
         const ccx = Math.floor(px / cell);
         const ccz = Math.floor(pz / cell);
         for (let dz = -R; dz <= R; dz++) {
@@ -1397,8 +1454,10 @@ function createField({ cell, range, near, maxPerCell, levels = GRASS_LEVELS, gen
                 const cz = ccz + dz;
                 const mx = (cx + 0.5) * cell - px;
                 const mz = (cz + 0.5) * cell - pz;
-                const d = Math.hypot(mx, mz);
-                if (d - cell * 0.71 > range) continue;
+                const dxMin = Math.max(0, Math.abs(mx) - cell * 0.5);
+                const dzMin = Math.max(0, Math.abs(mz) - cell * 0.5);
+                if (dxMin * dxMin + dzMin * dzMin > range * range) continue;
+                const d = Math.sqrt(mx * mx + mz * mz);
                 const key = cx * 65536 + cz;
                 let slot = active.get(key);
                 if (!slot) {
@@ -1413,21 +1472,12 @@ function createField({ cell, range, near, maxPerCell, levels = GRASS_LEVELS, gen
                 slot.seen = frame;
                 slot.dist = d;
                 const level = ring(Math.max(0, d - cell * 0.5));
+                slot.want = level;
                 if (slot.level > level && !slot.queued) {
                     slot.queued = true;
-                    slot.want = level;
                     queue.push(slot);
-                } else if (slot.queued) {
-                    slot.want = Math.min(slot.want, level);
                 }
-                if (slot.level !== 99) {
-                    const useNear = d - cell * 0.5 < near;
-                    const g = useNear ? slot.gNear : slot.gFar;
-                    if (slot.mesh.geometry !== g) slot.mesh.geometry = g;
-                    const n = Math.round(slot.counts[Math.max(level, slot.level)] * density);
-                    g.instanceCount = n;
-                    slot.mesh.visible = n > 0;
-                }
+                if (slot.level !== 99) display(slot);
             }
         }
         for (const [key, slot] of active) {
@@ -1442,11 +1492,12 @@ function createField({ cell, range, near, maxPerCell, levels = GRASS_LEVELS, gen
             let left = first ? Infinity : budget;
             while (queue.length && left > 0) {
                 const slot = queue.pop();
-                if (slot.seen !== frame || !slot.queued) {
+                if (slot.seen !== frame || !slot.queued || slot.level <= slot.want) {
                     slot.queued = false;
                     continue;
                 }
                 build(slot, slot.want);
+                display(slot);
                 left--;
             }
             first = false;
@@ -1455,7 +1506,11 @@ function createField({ cell, range, near, maxPerCell, levels = GRASS_LEVELS, gen
 
     return {
         update,
-        setDensity(k) { density = clamp(k, 0, 1); },
+        setDensity(k) {
+            if (density === k) return;
+            density = clamp(k, 0, 1);
+            lastX = Infinity;
+        },
         /** Instâncias ativas; com `camera`, só as de células dentro do frustum (o que de fato é desenhado). */
         instances(camera = null) {
             if (camera) _frustum.setFromProjectionMatrix(_m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -1468,31 +1523,31 @@ function createField({ cell, range, near, maxPerCell, levels = GRASS_LEVELS, gen
         dispose() {
             for (const s of [...active.values(), ...free]) {
                 s.gNear?.dispose();
-                s.gFar?.dispose();
+                if (s.gFar !== s.gNear) s.gFar?.dispose();
                 group.remove(s.mesh);
             }
             active.clear();
             free.length = 0;
+            queue.length = 0;
         }
     };
 }
 
-/** Lâmina: faixa com `segs` segmentos e ponta. position = (x afinado, t, lado −1|0|+1). */
-function bladeGeometry(segs) {
-    const pos = [];
+/** position = (meia largura com sinal, altura relativa, índice do broto). */
+function bladeGeometry(shoots) {
+    const pos = [-0.5, 0, 0, 0.5, 0, 0, 0, 1, 0];
     const idx = [];
-    for (let j = 0; j < segs; j++) {
-        const t = j / segs;
-        const w = 0.5 * (1 - Math.pow(t, 1.8) * 0.82);
-        pos.push(-w, t, -1, w, t, 1);
-    }
-    pos.push(0, 1, 0);
-    for (let j = 0; j < segs - 1; j++) {
-        const a = j * 2;
-        idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-    }
-    const a = (segs - 1) * 2;
-    idx.push(a, a + 1, a + 2);
+    if (shoots) {
+        pos.push(-0.32, 0.53, 0, 0.32, 0.53, 0);
+        idx.push(0, 1, 3, 1, 4, 3, 3, 4, 2);
+        // Os brotos compartilham as duas raízes. Uma ponta por broto basta
+        // para abrir o leque, inclusive nos campos mais esparsos do celular.
+        for (let i = 0; i < shoots; i++) {
+            const side = i === 0 ? -1 : 1;
+            idx.push(0, 1, pos.length / 3);
+            pos.push(0, 1, side);
+        }
+    } else idx.push(0, 1, 2);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     // normal de enfeite: sem o atributo o three compila o material como FLAT_SHADED
@@ -1512,6 +1567,8 @@ uniform float uGfxRange;
 uniform float uGfxWind;
 uniform vec2 uGfxWindDir;
 uniform vec4 uGfxTramp[${MAX_TRAMPLERS}];
+uniform int uGfxTrampCount;
+uniform float uGfxHeight;
 varying vec3 vGfxCol;
 varying float vGfxT;
 ${GLSL_NOISE}
@@ -1525,9 +1582,10 @@ vec2 gfxFieldWind(vec2 p, float seed) {
 vec3 gfxTrample(vec3 root) {
     vec3 r = vec3(0.0);
     for (int i = 0; i < ${MAX_TRAMPLERS}; i++) {
+        if (i >= uGfxTrampCount) break;
         vec4 tp = uGfxTramp[i];
-        if (tp.w > 0.0) {
-            vec2 dv = root.xz - tp.xz;
+        vec2 dv = root.xz - tp.xz;
+        if (tp.w > 0.0 && dot(dv, dv) < tp.w * tp.w) {
             float dl = length(dv);
             float k = (1.0 - smoothstep(tp.w * 0.35, tp.w, dl)) * (1.0 - smoothstep(0.6, 1.8, abs(root.y - tp.y)));
             r.xy += dv / max(dl, 0.001) * k;
@@ -1564,7 +1622,7 @@ const glslTranslucency = (amount, weight = '1.0') => /* glsl */ `
  * @param {{minX,maxX,minZ,maxZ}} [o.area]            limite (padrão: o terreno todo)
  * @param {(x,z,h,slope)=>number} [o.maskFn]          0..1: probabilidade e altura relativa da lâmina.
  *        Padrão: onde a camada 0 (grama) domina e não há umidade/água — caminhos e margens pintados ficam limpos.
- * @param {number} [o.density]       lâminas por m² perto da câmera (padrão por tier: 150 / 70 / 50)
+ * @param {number} [o.density]       tufos por m² perto da câmera (padrão por tier: 150 / 70 / 50)
  * @param {number} [o.range]         alcance de desenho (m)
  * @param {number} [o.bladeHeight]   altura média (m)        [o.bladeWidth] largura na base (m)
  * @param {boolean} [o.cover]        tinge a camada 0 do terreno com a cor da grama (sob as lâminas e além do alcance)
@@ -1605,7 +1663,7 @@ export function createGrass({
     const w5 = [0, 0, 0, 0, 0];
     const defaultMask = (x, z) => {
         terrain.weightsAt(x, z, w5);
-        return smoothstep(0.38, 0.8, w5[0]) * (1 - smoothstep(0.04, 0.3, w5[4]));
+        return smoothstep(0.27, 0.84, w5[0]) * (1 - smoothstep(0.04, 0.3, w5[4]));
     };
     const mask = maskFn ? (x, z) => maskFn(x, z, terrain.heightAt(x, z), terrain.slopeAt(x, z)) : defaultMask;
 
@@ -1619,14 +1677,17 @@ export function createGrass({
         uGfxRange: { value: RANGE },
         uGfxWind: { value: windStrength },
         uGfxWindDir: { value: wd },
+        uGfxTrampCount: { value: 0 },
         uGfxTramp: { value: tramp }
     };
 
     // ---------- lâminas ----------
     const uniforms = {
         ...shared,
-        // com menos lâminas por m² (tiers baixos) cada uma alarga para manter a cobertura: w·clamp(√(110/D), 1, 2,6)
-        uGfxWidth: { value: bladeWidth * clamp(Math.sqrt(110 / D), 1, 2.6) },
+        // Com menos tufos por m² há um broto extra, sem alargar demais as folhas.
+        uGfxWidth: { value: bladeWidth * clamp(Math.sqrt(95 / D), 0.85, 1.55) },
+        uGfxHeight: { value: bladeHeight * 2 },
+        uGfxNear: { value: T.grassNear },
         uGfxBase: { value: new THREE.Color(colors.base ?? 0x1c3410) },
         uGfxTip: { value: new THREE.Color(colors.tip ?? 0x5e8a2e) },
         uGfxDry: { value: new THREE.Color(colors.dry ?? 0x9c9448) },
@@ -1646,6 +1707,7 @@ export function createGrass({
             .replace('#include <common>', `#include <common>
                 ${GLSL_FIELD_VERT_HEAD}
                 uniform float uGfxWidth;
+                uniform float uGfxNear;
                 uniform vec3 uGfxBase;
                 uniform vec3 uGfxTip;
                 uniform vec3 uGfxDry;
@@ -1654,24 +1716,35 @@ export function createGrass({
                 float gT = position.y;
                 float gDist = distance(aRoot, cameraPosition);
                 float gFade = 1.0 - smoothstep(uGfxRange * 0.72, uGfxRange, gDist);
-                vec2 gDir = vec2(cos(aData.x), sin(aData.x));
+                // Os brotos saem em leque da mesma raiz. Na troca de LOD,
+                // desaparecem sob a folha central, agora mais larga e reta.
+                float gDetail = 1.0 - smoothstep(uGfxNear * 0.74, uGfxNear, gDist);
+                float gShoot = abs(position.z);
+                float gYaw = aData.x * 6.2831853 + position.z * (1.55 + aData.z);
+                vec2 gDir = vec2(cos(gYaw), sin(gYaw));
                 vec2 gSide = vec2(-gDir.y, gDir.x);
                 vec3 gTr = gfxTrample(aRoot);
-                float gH = aData.y * gFade * (1.0 - gTr.z * 0.55);
-                vec2 gBend = gDir * aData.z + gfxFieldWind(aRoot.xz, aData.w) + gTr.xy * 0.9;
-                float gBl = min(dot(gBend, gBend), 1.0);
-                float gW = position.x * uGfxWidth * (1.0 + gDist * 0.045) * (0.75 + aData.w * 0.5);
+                float gH = aData.y * uGfxHeight * gFade * (1.0 - gTr.z * 0.55)
+                    * mix(1.0, (0.64 + 0.22 * aData.z + 0.12 * position.z) * gDetail, gShoot);
+                vec2 gBend = gDir * (0.14 + 0.58 * aData.z + 0.16 * gShoot)
+                    + gfxFieldWind(aRoot.xz, aData.w) + gTr.xy * 0.9;
+                // Limite a extensão sob rajadas fortes ou vários pisadores.
+                gBend *= inversesqrt(max(1.0, dot(gBend, gBend)));
+                float gBl = dot(gBend, gBend);
+                float gW = position.x * uGfxWidth * (1.0 + gDist * 0.045) * (0.72 + aData.w * 0.56)
+                    * mix(1.42, 1.0, gDetail) * gFade;
+                float gArc = mix(gT, gT * gT, gDetail);
                 vec3 gPos = aRoot;
-                gPos.xz += gSide * gW + gBend * gH * gT * gT;
-                gPos.y += gH * gT * (1.0 - 0.35 * gBl * gT);
+                gPos.xz += (gSide + gDir * ((aData.w - 0.5) * gT)) * gW + gBend * gH * gArc;
+                gPos.y += gH * (gT - 0.42 * gBl * gArc) - 0.009;
                 // normal "de tapete": quase a do chão, arredondada de um lado ao outro da lâmina
                 vec3 objectNormal = normalize(vec3(0.0, 1.0, 0.0) + vec3(gDir.x, 0.0, gDir.y) * 0.22
-                    + vec3(gSide.x, 0.0, gSide.y) * position.z * 0.32 + vec3(gBend.x, 0.0, gBend.y) * 0.5 * gT);
+                    + vec3(gSide.x, 0.0, gSide.y) * position.x * 0.78 + vec3(gBend.x, 0.0, gBend.y) * 0.5 * gT);
                 float gPatch = gfxNoise(aRoot.xz * 0.035 + 11.0);
-                vec3 gCol = mix(uGfxBase, uGfxTip, pow(gT, 1.25));
+                vec3 gCol = mix(uGfxBase, uGfxTip, gT * (0.64 + 0.36 * gT));
                 gCol = mix(gCol, uGfxDry, smoothstep(0.5, 0.9, gPatch + (aData.w - 0.5) * 0.5) * uGfxDryAmt * (0.35 + 0.65 * gT));
-                gCol *= 0.8 + 0.4 * aData.w;
-                gCol *= mix(0.5, 1.0, smoothstep(0.0, 0.7, gT));
+                gCol *= mix(vec3(0.72, 0.8, 0.95), vec3(1.28, 1.16, 0.82), aData.w);
+                gCol *= mix(0.42, 1.0, smoothstep(0.0, 0.64, gT)) * (1.0 - 0.18 * gShoot);
                 vGfxCol = gCol;
                 vGfxT = gT;`)
             .replace('#include <begin_vertex>', 'vec3 transformed = gPos;');
@@ -1703,15 +1776,15 @@ export function createGrass({
             if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
             const m = mask(x, z);
             if (m < 0.03 || r1 > m) continue;
-            const y = terrain.heightAt(x, z);
+            const y = terrain.heightAt(x, z, true);
             const clump = noise2(x * 0.42, z * 0.42, 0, seed);
             root[k * 3] = x;
             root[k * 3 + 1] = y;
             root[k * 3 + 2] = z;
-            data[k * 4] = r2 * TAU;
-            data[k * 4 + 1] = bladeHeight * (0.5 + 0.5 * m) * (0.55 + 0.9 * clump) * (0.7 + 0.6 * r3);
-            data[k * 4 + 2] = 0.12 + r4 * 0.5;
-            data[k * 4 + 3] = r3;
+            data[k * 4] = r2 * 65535;
+            data[k * 4 + 1] = 32767 * (0.22 + 0.78 * Math.min(m, 1)) * (0.55 + 0.9 * clump) * (0.7 + 0.6 * r3);
+            data[k * 4 + 2] = r4 * 65535;
+            data[k * 4 + 3] = r3 * 65535;
             if (y < lo) lo = y;
             if (y > hi) hi = y;
             k++;
@@ -1725,7 +1798,7 @@ export function createGrass({
     };
     const field = createField({
         cell, range: RANGE, near: T.grassNear, maxPerCell, generate: gen, material,
-        geoNear: bladeGeometry(3), geoFar: bladeGeometry(1), group, height: bladeHeight * 2
+        geoNear: bladeGeometry(D < 35 ? 2 : 1), geoFar: bladeGeometry(0), group, height: bladeHeight * 2
     });
 
     // ---------- flores ----------
@@ -1734,29 +1807,34 @@ export function createGrass({
     if (flowers) {
         const fo = { density: 1.6, range: T.flowerRange, patch: 26, height: 0.34, colors: [0xffffff, 0xf2c21e, 0xb48ae0, 0xe0412e, 0xf07aa8, 0x6f9be8], ...flowers };
         const palette = Array.from({ length: 6 }, (_, i) => new THREE.Color(fo.colors[i % fo.colors.length]));
-        const fu = { ...shared, uGfxRange: { value: fo.range }, uGfxPalette: { value: palette } };
+        const fu = { ...shared, uGfxHeight: { value: fo.height }, uGfxRange: { value: fo.range }, uGfxPalette: { value: palette } };
         flowerMat = new THREE.MeshStandardMaterial({ map: flowerAtlas(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.7, metalness: 0, envMapIntensity: 0.5 });
         flowerMat.name = 'gfxFlowers';
         flowerMat.onBeforeCompile = (shader) => {
             Object.assign(shader.uniforms, fu);
             shader.vertexShader = shader.vertexShader
                 .replace('#include <common>', `#include <common>\n${GLSL_FIELD_VERT_HEAD}\nuniform vec3 uGfxPalette[6];`)
-                .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv.x += step(0.5, position.z) * mod(floor(aData.w), 2.0) / 3.0;')
+                .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv.x += step(0.5, position.z) * mod(floor(aData.w * 6.0), 2.0) / 3.0;')
                 .replace('#include <beginnormal_vertex>', /* glsl */ `
                     float gT = position.y;
                     float gDist = distance(aRoot, cameraPosition);
                     float gFade = 1.0 - smoothstep(uGfxRange * 0.7, uGfxRange, gDist);
-                    float gCs = cos(aData.x);
-                    float gSn = sin(aData.x);
+                    float gCs = cos(aData.x * 6.2831853);
+                    float gSn = sin(aData.x * 6.2831853);
                     vec3 gTr = gfxTrample(aRoot);
-                    float gH = aData.y * gFade * (1.0 - gTr.z * 0.6);
-                    vec2 gBend = (gfxFieldWind(aRoot.xz, fract(aData.w)) * 0.55 + gTr.xy * 0.8);
-                    vec3 gLoc = normal * mix(1.0, aData.z * gFade, step(0.5, position.z));
+                    float gH = uGfxHeight * (0.65 + 0.7 * aData.y) * gFade * (1.0 - gTr.z * 0.6);
+                    vec2 gBend = (gfxFieldWind(aRoot.xz, aData.y) * 0.55 + gTr.xy * 0.8);
+                    vec3 gLoc = normal * mix(1.0, (0.05 + 0.04 * aData.z) * gFade, step(0.5, position.z));
+                    // Inclinação da corola e seu eixo de iluminação acompanham a haste.
+                    float gTilt = 0.27 + 0.8 * aData.y;
+                    float gLift = sqrt(1.0 + gTilt * gTilt);
+                    gLoc.yz = mat2(1.0, -gTilt, gTilt, 1.0) * gLoc.yz / gLift;
                     vec3 gPos = aRoot + vec3(gLoc.x * gCs - gLoc.z * gSn, gLoc.y, gLoc.x * gSn + gLoc.z * gCs);
                     gPos.xz += gBend * gH * gT * gT;
                     gPos.y += gH * gT * (1.0 - 0.3 * min(dot(gBend, gBend), 1.0));
-                    vec3 objectNormal = normalize(vec3(gBend.x * 0.4, 1.0, gBend.y * 0.4));
-                    vGfxCol = uGfxPalette[int(mod(floor(aData.w), 6.0))];
+                    vec2 gN = gBend * 0.4 + vec2(gSn, -gCs) * gTilt * position.z * 0.8;
+                    vec3 objectNormal = normalize(vec3(gN.x, 1.0, gN.y));
+                    vGfxCol = uGfxPalette[int(aData.w * 6.0)];
                     vGfxT = gT;`)
                 .replace('#include <begin_vertex>', 'vec3 transformed = gPos;');
             shader.fragmentShader = shader.fragmentShader
@@ -1768,29 +1846,34 @@ export function createGrass({
         };
         flowerMat.customProgramCacheKey = () => 'gfxFlowers';
 
-        // geometria: haste (2 segmentos) + corola (um quadro deitado e um em pé). normal = deslocamento local.
+        // Haste e um único cálice côncavo. A textura antes aparecia duplicada
+        // onde os dois planos se cruzavam. normal = deslocamento local.
         const pos = [];
         const loc = [];
         const uv = [];
         const idx = [];
         const sw = 0.005;
-        for (let j = 0; j <= 2; j++) {
-            pos.push(0, j / 2, 0, 0, j / 2, 0);
+        const segments = tn === 'low' ? 1 : 2;
+        const sides = tn === 'low' ? 6 : 8;
+        for (let j = 0; j <= segments; j++) {
+            pos.push(0, j / segments, 0, 0, j / segments, 0);
             loc.push(-sw, 0, 0, sw, 0, 0);
             uv.push(0.75, 0.5, 0.85, 0.5);
+            const a = j * 2;
+            if (j < segments) idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
         }
-        idx.push(0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4);
-        const quad = (ax, ay, az, bx, by, bz) => {
-            const o = pos.length / 3;
-            for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-                pos.push(0, 1, 1);
-                loc.push(ax * u + bx * v, ay * u + by * v, az * u + bz * v);
-                uv.push((u * 0.5 + 0.5) / 3, v * 0.5 + 0.5);
-            }
-            idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
-        };
-        quad(1, 0, 0, 0, 0.42, 0.9);
-        quad(0.34, 0, 0.94, 0, 1, 0);
+        const center = pos.length / 3;
+        pos.push(0, 1, 1);
+        loc.push(0, 0, 0);
+        uv.push(1 / 6, 0.5);
+        for (let i = 0; i < sides; i++) {
+            const x = Math.cos(i * TAU / sides);
+            const z = Math.sin(i * TAU / sides);
+            pos.push(0, 1, 1);
+            loc.push(x, 0.28 + 0.14 * (i % 2), z);
+            uv.push((0.5 + x * 0.49) / 3, 0.5 + z * 0.49);
+            idx.push(center, center + 1 + (i + 1) % sides, center + 1 + i);
+        }
         const fg = new THREE.BufferGeometry();
         fg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
         fg.setAttribute('normal', new THREE.Float32BufferAttribute(loc, 3));
@@ -1820,14 +1903,14 @@ export function createGrass({
                 if (m < 0.5) continue;
                 // cada mancha tem uma espécie dominante (ruído de baixa frequência) com alguma mistura
                 const sp = Math.floor(noise2(x / (fo.patch * 0.8) + 71, z / (fo.patch * 0.8) + 9, 0, seed) * 5.99 + (r3 < 0.2 ? r2 * 6 : 0)) % 6;
-                const y = terrain.heightAt(x, z);
+                const y = terrain.heightAt(x, z, true);
                 root[k * 3] = x;
                 root[k * 3 + 1] = y;
                 root[k * 3 + 2] = z;
-                data[k * 4] = r2 * TAU;
-                data[k * 4 + 1] = fo.height * (0.65 + 0.7 * r3);
-                data[k * 4 + 2] = 0.045 + 0.035 * r2;
-                data[k * 4 + 3] = sp + r3 * 0.99;
+                data[k * 4] = r2 * 65535;
+                data[k * 4 + 1] = r3 * 65535;
+                data[k * 4 + 2] = r2 * 65535;
+                data[k * 4 + 3] = (sp + 0.5) * 65535 / 6;
                 if (y < lo) lo = y;
                 if (y > hi) hi = y;
                 k++;
@@ -1851,7 +1934,9 @@ export function createGrass({
          * Chame todo quadro. `tramplers`: [{x, y, z, radius}] (ou Vector3 com .radius) — até 8.
          */
         update(camera, dt = 0.016, tramplers = null) {
-            for (let i = 0; i < MAX_TRAMPLERS; i++) {
+            const count = Math.min(MAX_TRAMPLERS, tramplers?.length || 0);
+            shared.uGfxTrampCount.value = count;
+            for (let i = 0; i < count; i++) {
                 const t = tramplers?.[i];
                 if (t) tramp[i].set(t.x, t.y, t.z, t.radius ?? 0.8);
                 else tramp[i].w = 0;
@@ -1859,12 +1944,12 @@ export function createGrass({
             field.update(camera);
             flowerField?.update(camera);
         },
-        /** 0..1: fração das lâminas desenhadas (use em stage.onTier para aliviar a carga). */
+        /** 0..1: fração dos tufos desenhados (use em stage.onTier para aliviar a carga). */
         setDensity(k) {
             field.setDensity(k);
             flowerField?.setDensity(k);
         },
-        /** { blades, flowers }: com `camera`, conta só o que está no frustum. */
+        /** { blades, flowers }: instâncias de tufos e flores. Com `camera`, conta só o que está no frustum. */
         stats: (camera = null) => ({ blades: field.instances(camera), flowers: flowerField?.instances(camera) ?? 0 }),
         dispose() {
             field.dispose();
@@ -2195,7 +2280,9 @@ function genBroadleaf(rnd, P, detail) {
                     ay.set((rnd() - 0.5) * 0.3, 1, (rnd() - 0.5) * 0.3).normalize().multiplyScalar(s * 1.1);
                     _v.copy(a.p).y -= s * 0.75;
                 } else {
-                    const tilt = (rnd() - 0.5) * 1.5;
+                    // Ramos quase verticais quebram a silhueta de prateleiras
+                    // vista de baixo sem acrescentar cartões à copa.
+                    const tilt = (rnd() - 0.5) * 2.72;
                     ax.set(Math.cos(yaw), 0, Math.sin(yaw));
                     ay.set(-Math.sin(yaw) * Math.cos(tilt), Math.sin(tilt), Math.cos(yaw) * Math.cos(tilt));
                     if (i === 0) ay.set(-Math.sin(yaw) * 0.94, 0.34, Math.cos(yaw) * 0.94); // um cartão quase deitado fecha a copa vista de baixo

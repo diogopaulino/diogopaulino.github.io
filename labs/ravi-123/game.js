@@ -276,6 +276,25 @@ function go(next) {
   if (scene.enter) scene.enter();
 }
 
+// Estado de leitura do caderno. Nunca pula uma etapa do roteiro.
+export function partyPlan() {
+  const checks = [S.presentDone, S.marketDone, S.inviteDone];
+  const guests = S.invited.map(i => HEROES[i].name);
+  const items = Object.values(S.cart).reduce((sum, n) => sum + n, 0);
+  return {
+    checks,
+    note: scene === SCENES.title || scene === SCENES.dream
+      ? 'Primeiro, escolha um número e conte os carneirinhos.'
+      : readyForParty() ? 'Tudo pronto para a festa de ' + honoree().name + '!'
+        : 'Surpresa para ' + honoree().name + '! Na rua, escolha uma das placas.',
+    tips: [
+      S.presentDone ? 'Presente pronto e embrulhado!' : 'Escolha um brinquedo na fábrica.',
+      S.marketDone ? items + ' itens no carrinho.' : 'Escolha a quantidade de cada produto.',
+      guests.length ? guests.join(', ') : 'Escolha um amigo. Depois toque em 0.'
+    ]
+  };
+}
+
 export function currentSpots() {
   return scene ? scene.spots : null;
 }
@@ -311,6 +330,10 @@ const SCENES = {
     draw(ctx) {
       const pen = getPen(ctx);
       const sleep = raviPose('sleep', clock);
+      for (let i = 0; i < 3; i++) {
+        const y = 110 - i * 8 - (reduceMotion ? 0 : wave(clock, .7, 2, i));
+        F.text(ctx, 'Z', 175 + i * 6, y, K.WHITE, { shadow: K.NAVY });
+      }
       const sw = Math.round(sleep.w * 1.5);
       const sh = Math.round(sleep.h * 1.5);
       ctx.drawImage(sleep.canvas, 152 - (sw >> 1), 148 - sh, sw, sh);
@@ -324,19 +347,30 @@ const SCENES = {
       });
       F.textCenter(ctx, 'A GRANDE FESTA', 160, 23, K.WHITE, { shadow: K.BLACK });
 
+      // Lâmpadas do letreiro e costuras de cada balão.
+      for (let i = 0; i < 6; i++) {
+        for (const x of [49 + i * 8, 271 - i * 8]) {
+          const lit = reduceMotion || (Math.floor(clock * 2) + i) % 3 !== 0;
+          pen.col(lit ? K.YEL_L : K.OCHRE).ellipse(x, 17, 2, 2);
+          pen.col(K.WHITE).px(x - 1, 16);
+        }
+      }
       const colors = [K.RED, K.YEL, K.GRN, K.BLU, K.PINK, K.ORANGE, K.CYAN, K.PUR, K.RED_L];
+      const shades = [K.RED_D, K.OCHRE, K.GRN_D, K.BLU_D, K.PINK_D, K.FLOOR_D, K.TEAL, K.PUR_D, K.RED_D];
       for (const spot of this.spots) {
-        const bob = wave(clock, 1.4, 2, spot.n * 0.8);
+        const bob = reduceMotion ? 0 : wave(clock, 1.4, 2, spot.n * 0.8);
         const cx = Math.round(spot.x + spot.w / 2);
         const cy = spot.y + 16 + bob;
         const color = colors[spot.n - 1];
 
-        pen.col(K.CREAM).vline(cx, cy + 16, 16);
+        const drift = reduceMotion ? 0 : wave(clock, 1, 3, spot.n);
+        pen.col(K.CREAM).line(cx, cy + 16, cx + drift, cy + 25).line(cx + drift, cy + 25, cx, cy + 33);
         pen.col(K.BLACK).ellipse(cx + 1, cy + 2, 13, 14);
         pen.col(K.BLACK).ellipse(cx, cy, 14, 15);
-        pen.col(color).ellipse(cx, cy, 13, 14);
-        pen.col(K.WHITE).ellipse(cx - 4, cy - 5, 3, 3);
-        pen.col(color).px(cx, cy + 15);
+        pen.col(shades[spot.n - 1]).ellipse(cx, cy, 13, 14);
+        pen.col(color).ellipse(cx - 1, cy - 2, 12, 12).rect(cx - 2, cy + 15, 5, 2);
+        pen.col(K.WHITE).line(cx - 9, cy - 6, cx - 5, cy - 10).px(cx - 10, cy - 3);
+        pen.col(K.CREAM).hline(cx - 4, cy - 11, 4);
 
         const label = String(spot.n);
         const tw = F.measure(label, 2);
@@ -392,6 +426,7 @@ const SCENES = {
         const along = Math.min(1, Math.max(0, (x - 30) / 220));
         const jump = Math.sin(along * Math.PI) * 30;
         const foot = 142 - jump;
+        Sc.footShadow(ctx, x, 148, 10 - Math.round(jump / 6));
         blitFoot(ctx, SPR.misc.sheep, x, foot);
         Sc.smallTag(ctx, sh.i, x, foot - 24);
       }
@@ -1720,7 +1755,7 @@ export function initGame() {
   if (scene.enter) scene.enter();
 }
 
-function restart() {
+export function restart() {
   Audio.stopSpeech();
   S = freshState();
   go(SCENES.title);

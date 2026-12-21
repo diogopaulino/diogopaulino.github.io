@@ -212,13 +212,17 @@ button {
     flex-direction: column;
     align-items: stretch;
     gap: 0.55rem;
+    --text-soft: oklch(91% 0.022 75);
+    --text-dim: oklch(81% 0.022 75);
+    --ochre: oklch(81% 0.115 75);
     padding:
-        0.75rem
+        clamp(2rem, 8vh, 5rem)
         max(1rem, var(--safe-right))
         max(0.9rem, calc(0.6rem + var(--safe-bottom)))
         max(1rem, var(--safe-left));
     pointer-events: none;
-    background: linear-gradient(to top, oklch(8% 0.02 70 / 0.75), transparent 70%);
+    text-shadow: 0 1px 3px rgb(0 0 0 / 0.78);
+    background: linear-gradient(to top, rgb(9 10 12 / 0.9), rgb(9 10 12 / 0.58) 85%, transparent);
 }
 
 .hud-meta {
@@ -798,11 +802,6 @@ body[data-state='error'] .hud {
     }
 }
 
-#intro {
-    background: radial-gradient(ellipse at 50% 35%, #2e211590, #100904f2),
-        url("../previews/santos-1908.webp") center / cover;
-    backdrop-filter: none;
-}
 .intro-card .card-actions {
     padding: 0;
     border: none;
@@ -815,3 +814,141 @@ body[data-state='error'] .hud {
 .intro-card summary { text-transform: none; letter-spacing: normal; }
 
 .source-link { display: inline-flex; min-height: 44px; align-items: center; }
+
+/* Vinheta do vapor e índice do diário de bordo. */
+#intro {
+    backdrop-filter: none;
+    background: linear-gradient(90deg, #160e08f7, #21150ebd 42%, #28180d57 80%, #1a100aac),
+        url("../previews/santos-1908.webp") center / cover;
+}
+
+.chapter-button {
+    display: flex;
+    align-items: center;
+    justify-self: start;
+    pointer-events: auto;
+    border: 0;
+    color: var(--ochre);
+    background: none;
+    padding: 0;
+    gap: .8rem;
+    min-height: 44px;
+    margin-block: -7px;
+}
+
+.chapter-button span:last-child { font-size: .8rem; font-weight: 600; }
+.chapter-button:hover span:last-child { text-decoration: underline; }
+.chapter-open {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 48px;
+    padding: .7rem 1rem;
+    background: #21181280;
+    color: #ffdcaf;
+    border: 1px solid #f6cc9b85;
+    border-radius: 6px;
+    font-weight: 600;
+}
+.chapter-open:hover { background: #633b26; }
+.timeline::-webkit-slider-runnable-track {
+    background: linear-gradient(to right, var(--ochre) var(--progress, 0%), #ffffff48 var(--progress, 0%));
+}
+.timeline::-moz-range-progress { background: var(--ochre); }
+
+.logbook {
+    width: min(57rem, 94vw);
+    max-height: calc(95dvh - var(--safe-top) - var(--safe-bottom));
+    overscroll-behavior: contain;
+    overflow-y: auto;
+    padding: 0;
+    border: 1px solid #ab8756;
+    color: #321f16;
+    border-radius: 8px;
+    background: #f4e8ca;
+    box-shadow: 0 30px 80px #0009;
+    margin: auto;
+}
+.logbook[open] { display: grid; grid-template-columns: 37% minmax(0, 1fr); }
+.logbook::backdrop { background: #130d08cc; }
+#closeChapters {
+    z-index: 1;
+    position: absolute;
+    top: 8px;
+    right: 10px;
+    width: 44px;
+    height: 44px;
+    background: #362219;
+    color: #ffebc5;
+    font-size: 1.6rem;
+    border-radius: 50%;
+    border: 1px solid #ae8b60;
+}
+
+.book-cover {
+    display: grid;
+    align-content: center;
+    gap: 1.4rem;
+    text-align: center;
+    padding: 1rem;
+    background: radial-gradient(ellipse, #5d3929, #2f1b15);
+    color: #fcdba8;
+    outline: 3px double #dab47c99;
+    outline-offset: -10px;
+}
+.book-cover img { width: 100%; height: auto; }
+.book-cover h2 { font: 400 clamp(1.7rem, 4vw, 2.4rem) Georgia, serif; margin: 0; color: inherit; }
+.book-cover p { font-size: .73rem; letter-spacing: .15em; text-transform: uppercase; margin: 0; }
+.chapter-list { padding: 3.5rem 1.4rem 1.25rem; }
+.chapter-list button {
+    display: grid;
+    width: 100%;
+    grid-template-columns: 1.7rem 1fr auto;
+    gap: .2rem .55rem;
+    align-items: baseline;
+    padding: .65rem .6rem;
+    text-align: left;
+    min-height: 44px;
+    border: 0;
+    border-bottom: 1px solid #75462c40;
+    border-radius: 0;
+    background: transparent;
+    color: inherit;
+}
+.chapter-list strong { font: 600 1.05rem Georgia, serif; }
+.chapter-list span, .chapter-list time { color: #82451d; font: 500 .85rem monospace; }
+.chapter-list small { grid-column: 2 / -1; line-height: 1.4; color: #604c39; font-size: .81rem; }
+.chapter-list button[aria-current=true] { box-shadow: inset 3px 0 #8b4520; background: #9d581012; }
+.chapter-list button:is(:hover, :focus-visible) { background: #e3c898; outline: 2px solid #8b4520; }
+
+@media (min-width: 1010px) and (min-height: 570px) {
+    #intro::after {
+        content: "";
+        position: absolute;
+        right: 5vw;
+        bottom: 9vh;
+        width: 41vw;
+        aspect-ratio: 620 / 224;
+        background: url("vapor.svg") center / contain no-repeat;
+        pointer-events: none;
+        filter: drop-shadow(0 4px 7px #1a0905);
+    }
+}
+@media (max-width: 850px) {
+    #intro {
+        background: linear-gradient(0deg, #160d09 10%, #21150ef2 58%, #28180d66 94%),
+            url("../previews/santos-1908.webp") center / cover;
+    }
+    .logbook[open] { grid-template-columns: 1fr; }
+    .book-cover { padding: 1.3rem 3.6rem 1.25rem 1.4rem; gap: .35rem; text-align: left; }
+    .book-cover img, .book-cover p:last-child { display: none; }
+    .chapter-list { padding: .45rem .8rem .9rem; }
+    .chapter-list button { grid-template-columns: 1.25rem 1fr auto; padding: .6rem .45rem; }
+    .chapter-list strong { font-size: 1rem; }
+}
+@media (max-width: 850px) and (orientation: portrait) {
+    .intro-card .chapter-open { width: 100%; }
+    .dock { display: flex; justify-content: center; align-items: center; gap: 4px; }
+    .dock-btn { min-width: 44px; min-height: 44px; padding-inline: 5px; }
+    .dock-btn.icon { min-width: 44px; width: 44px; }
+}

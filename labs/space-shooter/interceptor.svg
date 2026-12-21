@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 246 76">
+  <defs>
+    <linearGradient id="hull" x2=".3" y2=".9">
+      <stop stop-color="white"/><stop offset=".35" stop-color="#82f7ff"/><stop offset=".55" stop-color="#3aa7dc"/><stop offset="1" stop-color="#6422cb"/>
+    </linearGradient>
+    <g id="wing">
+      <path fill="#ff32bc" d="M109 44h11l-1 7-4 22-7-22zM85 42h6l-4 17z"/>
+      <path fill="white" d="M111 47h6l-2 13z"/>
+      <path fill="url(#hull)" stroke="#8efaff" d="M123 2 113 26 96 36 68 15 50 3 71 31 81 48 102 46 104 51 123 45Z"/>
+      <path fill="#281458" d="M109 33 103 46 71 31 60 14l26 25 11 2zm4-7 10-24v12z"/>
+      <path fill="#fe38aa" d="M64 22 49 3l22 15 17 17z"/>
+      <path fill="#f3ffff" d="M108 18h2v19l-3 4zM80 40l10 2v3h-8z"/>
+      <path stroke="#83faff" d="M0 34h50M24 39h31M41 44h18"/>
+    </g>
+  </defs>
+  <use href="#wing"/><use href="#wing" transform="translate(246 0) scale(-1 1)"/>
+  <path fill="#220e44" stroke="white" d="m123 11-6 20 6 6 6-6z"/>
+  <path fill="#ff5ae1" d="m123 15-2 13 5-3z"/>
+</svg>

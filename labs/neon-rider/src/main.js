@@ -18,17 +18,18 @@
  */
 
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { configureCinematicRenderer, applyCinematicEnvironment } from '../../shared/cinematic.js?v=2';
 
 import {
     QUALITY, DIFFICULTY, STATIONS, BIKE, SCORE, loadSettings, saveSettings
 } from './config.js?v=17';
-import { clamp, damp, detectMobile, detectSoftwareGL } from './utils.js?v=17';
+import { formatTime, clamp, damp, detectMobile, detectSoftwareGL } from './utils.js?v=17';
 import { KMH, BIKES } from './physics.js?v=17';
-import { createSharedMaterials, tintMaterials } from './models.js?v=17';
-import { City, createSky, createRoad } from './world.js?v=17';
-import { Player } from './player.js?v=17';
-import { Traffic } from './traffic.js?v=18';
+import { createSharedMaterials, tintMaterials } from './models.js?v=19';
+import { City, createSky, createRoad } from './world.js?v=20';
+import { Player } from './player.js?v=19';
+import { Traffic } from './traffic.js?v=19';
 import { passStreak } from './overtake.js';
 import { Effects } from './effects.js?v=17';
 import { GameAudio } from './audio.js?v=17';
@@ -220,6 +221,10 @@ class Game {
 
             this.hud.setLoading(0.7, 'Montando a moto…');
             this.player = new Player(this.scene, this.mats);
+            // Peça opcional do Blender, uma malha com pigmentos por vértice.
+            new GLTFLoader().loadAsync('assets/rearset.glb').then(({ scene }) => {
+                this.player.root.userData.tail.parent.add(scene);
+            }).catch(error => console.warn('Acessório indisponível', error));
             this.headlight = new THREE.SpotLight(0xfff2d8, 3.2, 60, 0.42, 0.45, 1.1);
             this.headlight.position.set(0, 1.1, 0);
             this.headlight.target.position.set(0, 0.4, -16);
@@ -554,6 +559,11 @@ class Game {
         this.player.reset({ bike: diff.bike, speed: attract ? 70 / KMH : 0 });
         this.player.auto = attract;
         this.goal = diff.goal;
+        this.splits = [];
+        this.splitStart = 0;
+        this.sectorClock = document.getElementById('sectorClock');
+        this.sectorClock.textContent = 'S1 · 0:00';
+        this.splitSecond = 0;
         this.finishZ = -this.goal;
         this.finish.position.set(0, 0, this.finishZ);
         this.finish.visible = false;
@@ -562,6 +572,35 @@ class Game {
         this.traffic.reset(this.player.z);
         this.hud.setBike(BIKES[diff.bike]);
         this.updateCamera(1, true);
+    }
+
+    splitTable(id) {
+        const length = this.goal / 3;
+        document.getElementById(id).innerHTML = [0, 1, 2].map(i => {
+            const lap = this.splits[i];
+            const running = this.splits.length === i;
+            const seconds = lap || (running ? this.time - (this.splitStart || 0) : 0);
+            const meters = lap ? length : this.distance - i * length;
+            const mean = seconds > 0 ? Math.round(meters / seconds * KMH) : 0;
+            return `<div data-complete="${!!lap}">Setor 0${i + 1}<strong>${seconds ? formatTime(seconds, true) : '—'}</strong>
+                <small>${mean ? mean + ' km/h' : '—'}</small></div>`;
+        }).join('');
+    }
+
+    // Três trechos iguais permitem comparar o ritmo, inclusive entre tentativas.
+    updateSplits() {
+        const next = this.splits.length + 1;
+        if (next <= 3 && this.distance >= this.goal * next / 3) {
+            const elapsed = this.time - this.splitStart;
+            this.splits.push(elapsed);
+            this.splitStart = this.time;
+            this.splitSecond = -1;
+            if (next < 3) this.hud.message(`SETOR 0${next}  ·  ${formatTime(elapsed, true)}  ·  ${Math.round(this.goal * KMH / (3 * elapsed))} km/h`, 2200);
+        }
+        const second = Math.floor(this.time - this.splitStart);
+        if (this.splitSecond === second) return;
+        this.splitSecond = second;
+        this.sectorClock.textContent = `S${Math.min(3, this.splits.length + 1)} · ${formatTime(second)}`;
     }
 
     pause() {
@@ -576,6 +615,7 @@ class Game {
         route.max = this.goal;
         route.value = this.distance;
         document.getElementById('runLeft').textContent = fmt(Math.max(0, this.goal - this.distance)) + ' m até a chegada';
+        this.splitTable('pauseSplits');
         this.hud.showPause(true);
         this.releaseTouch?.();
         this.input.clear();
@@ -621,6 +661,7 @@ class Game {
     }
 
     endRun() {
+        this.splitTable(this.state === 'won' ? 'winSplits' : 'overSplits');
         this.player.alive = false;
         this.hud.showHud(false);
         this.hud.setTouchVisible(false);
@@ -751,7 +792,8 @@ class Game {
         if (this.countdown > 0) return;
 
         this.time += h;
-        this.distance = p.phys.distance;
+        this.distance = p.z <= this.finishZ ? this.goal : p.phys.distance;
+        this.updateSplits();
         if (p.speed > this.topSpeed) this.topSpeed = p.speed;
         this.scrapeCooldown = Math.max(0, this.scrapeCooldown - h);
 

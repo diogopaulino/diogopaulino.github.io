@@ -34,7 +34,7 @@
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=18">
-    <link rel="stylesheet" href="style.css?v=5">
+    <link rel="stylesheet" href="style.css?v=6">
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -122,8 +122,16 @@
 
             <section class="card drinks-card" aria-labelledby="drinks-heading">
                 <div class="card-head">
-                    <h2 id="drinks-heading">Registrar</h2>
+                    <h2 id="drinks-heading">Bebidas e alimentos</h2>
                     <button id="btn-custom" class="text-btn" type="button">Personalizar</button>
+                </div>
+                <div class="dose-mode" role="group" aria-label="Ação ao escolher uma dose">
+                    <button type="button" id="dose-add" aria-pressed="true">Registrar agora</button>
+                    <button type="button" id="dose-plan" aria-pressed="false" aria-controls="projection">Simular dose</button>
+                </div>
+                <div class="projection" id="projection" hidden>
+                    <p role="status" id="forecast"></p>
+                    <button type="button" class="btn-primary" id="dose-save">Registrar</button>
                 </div>
                 <div class="drink-grid" id="drink-grid"></div>
             </section>
@@ -144,15 +152,13 @@
                     </div>
                 </div>
                 <p class="chart-caption" id="chart-caption">
-                    A curva sobe enquanto o café é absorvido (pico ~50 min depois) e cai pela meia-vida. A
-                    linha pontilhada é o teto na hora de dormir — passe o cursor (ou o dedo) para ver o mg em cada
-                    horário.
+                    A linha contínua estima a cafeína no corpo. Arraste ou use as setas para consultar cada horário. O limite de sono é o escolhido nas configurações.
                 </p>
             </section>
 
             <section class="card sleep-card" aria-labelledby="sleep-heading">
                 <div class="card-head">
-                    <h2 id="sleep-heading">Portão do sono</h2>
+                    <h2 id="sleep-heading">Hora de dormir</h2>
                     <label class="bedtime-field">
                         <span class="sr-only">Horário de dormir</span>
                         <input id="bedtime" type="time" value="23:00" aria-label="Horário de dormir">
@@ -166,7 +172,7 @@
                         <p class="sleep-hint" id="cutoff-hint">para um espresso</p>
                     </article>
                     <article class="sleep-stat">
-                        <p class="sleep-label">Livre às</p>
+                        <p class="sleep-label">Abaixo do limite</p>
                         <p class="sleep-value" id="clear-time">—</p>
                         <p class="sleep-hint" id="clear-hint">abaixo do teto</p>
                     </article>
@@ -265,7 +271,7 @@
             <form class="modal-body" id="custom-form">
                 <label class="field">
                     <span>O que foi</span>
-                    <input id="custom-name" type="text" maxlength="40" placeholder="Café do padaria, mate…" required>
+                    <input id="custom-name" type="text" maxlength="40" placeholder="Café da padaria, mate…" required>
                 </label>
                 <label class="field">
                     <span>Cafeína (mg)</span>
@@ -284,7 +290,7 @@
     <p class="sr-only" id="live-region" role="status" aria-live="polite"></p>
 
     <script src="/labs/shared.js?v=17" defer></script>
-    <script type="module" src="script.js?v=4"></script>
+    <script type="module" src="script.js?v=5"></script>
 </body>
 
 </html>

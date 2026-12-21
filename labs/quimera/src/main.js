@@ -18,7 +18,7 @@ import {
     wrapIndex, kitIndex, randomIds, mixTitle, parseHash, toHash
 } from './config.js?v=3';
 import { Character } from './character.js?v=82';
-import { createStudio, PLINTH_TOP } from './studio.js?v=81';
+import { createStudio, PLINTH_TOP } from './studio.js?v=82';
 import { setSculptTier } from './sculpt.js';
 import { preload } from '../../shared/gfx/assets.js';
 import { StudioAudio } from './audio.js?v=83';
@@ -27,6 +27,9 @@ const $ = (sel) => document.querySelector(sel);
 const QUERY = new URLSearchParams(location.search);
 const DEBUG = QUERY.has('debug');   // ?debug=1 expõe window.__lab; ?tier=low|medium|high força a qualidade
 const PREFS_KEY = 'quimera-prefs-v1';
+const COLLECTION_KEY = 'quimera-collection-v1';
+const MAX_MIXES = 12;
+const ORIGINAL = { head: 'pirate', body: 'sailor', accessory: 'astronaut' };
 const HISTORY_MAX = 40;             // passos de desfazer guardados
 const LOAD_TIMEOUT = 6000;          // ms: texturas/modelos opcionais — passado o prazo, abre com o que chegou
 const WARMUP_TIMEOUT = 8000;        // ms: compilação de shaders; depois disso compila sob demanda
@@ -37,7 +40,8 @@ class Quimera {
     constructor() {
         this.canvas = $('#scene');
         this.audio = new StudioAudio();
-        this.ids = { head: 'pirate', body: 'sailor', accessory: 'astronaut' };
+        this.ids = { ...ORIGINAL };
+        this.collection = [];
         this.history = [];                  // combinações anteriores (pilha do Desfazer)
         this.autoRotate = !REDUCED_MOTION;  // movimento reduzido: plataforma parada por padrão
         this.uiHidden = false;
@@ -119,7 +123,7 @@ class Quimera {
         this._events();
         // texturas e modelos usados pelas peças chegam atrás da tela de carregamento
         await withTimeout(
-            Promise.all([stage.ready, preload({ textures: ['rusty_metal_02', 'brown_leather', 'fabric_pattern_07', 'denim_fabric', 'oak_wood_planks', 'dark_wooden_planks'] })]),
+            Promise.all([stage.ready, this.studio.dialReady, preload({ textures: ['rusty_metal_02', 'brown_leather', 'fabric_pattern_07', 'denim_fabric', 'oak_wood_planks', 'dark_wooden_planks'] })]),
             LOAD_TIMEOUT
         );
         this.applyMix(this.ids, { instant: true, silent: true, record: false });
@@ -201,6 +205,7 @@ class Quimera {
     }
 
     _hud() {
+        this._setupCollection();
         this._fillSelect('head');
         this._fillSelect('body');
         this._fillSelect('accessory');
@@ -234,12 +239,87 @@ class Quimera {
         });
     }
 
+    _setupCollection() {
+        const dialog = $('#collection');
+        const save = $('#saveMix');
+        const list = $('#collectionList');
+        const status = $('#collectionStatus');
+        try {
+            const items = JSON.parse(localStorage.getItem(COLLECTION_KEY));
+            if (Array.isArray(items)) {
+                this.collection = items.slice(0, MAX_MIXES)
+                    .filter(id => typeof id === 'string').map(parseHash).filter(Boolean);
+            }
+        } catch { /* usa a memória da sessão */ }
+
+        const render = (persist = false) => {
+            let temporary = false;
+            if (persist) {
+                try {
+                    localStorage.setItem(COLLECTION_KEY, JSON.stringify(this.collection.map(toHash)));
+                } catch { temporary = true; }
+            }
+            const n = this.collection.length;
+            const saved = this.collection.some(item => toHash(item) === toHash(this.ids));
+            save.disabled = saved || n === MAX_MIXES;
+            save.textContent = saved ? 'Combinação guardada' : n === MAX_MIXES ? 'Coleção cheia' : 'Guardar combinação';
+            status.textContent = n + ' de ' + MAX_MIXES + (temporary ? ' · só nesta sessão' : ' · neste aparelho');
+            list.replaceChildren();
+            this.collection.forEach((ids, i) => {
+                const row = document.createElement('li');
+                row.className = 'collection-line';
+                const recall = document.createElement('button');
+                recall.type = 'button';
+                recall.textContent = mixTitle(ids).title;
+                for (const id of [ids.accessory, ids.body, ids.head]) {
+                    const swatch = document.createElement('i');
+                    swatch.style.backgroundColor = '#' + KIT_BY_ID[id].colors.primary.toString(16).padStart(6, '0');
+                    recall.prepend(swatch);
+                }
+                recall.addEventListener('click', () => {
+                    dialog.close();
+                    this.applyMix(ids);
+                });
+                const del = document.createElement('button');
+                del.type = 'button';
+                del.className = 'chip-btn chip-icon';
+                del.setAttribute('aria-label', 'Remover ' + recall.textContent);
+                del.textContent = '×';
+                del.addEventListener('click', () => {
+                    this.collection.splice(i, 1);
+                    render(true);
+                    (list.children[i]?.firstChild || $('#closeCollection')).focus();
+                });
+                row.append(recall, del);
+                list.append(row);
+            });
+        };
+        $('#collectionBtn').addEventListener('click', () => {
+            render();
+            dialog.showModal();
+        });
+        save.addEventListener('click', () => {
+            this.collection.unshift({ ...this.ids });
+            render(true);
+            list.firstChild.firstChild.focus();
+        });
+        $('#closeCollection').addEventListener('click', () => dialog.close());
+        $('#originalMix').addEventListener('click', () => {
+            dialog.close();
+            this.frame = 'full';
+            this.camera.position.set(2.2, 1.6, 5.4);
+            this.applyMix(ORIGINAL);
+            this._savePrefs();
+        });
+    }
+
     _fillSelect(slot) {
         const sel = document.querySelector(`[data-slot-select="${slot}"]`);
         sel.innerHTML = KITS.map((k) => `<option value="${k.id}">${k.emoji} ${k.name}</option>`).join('');
     }
 
     _syncHud() {
+        this.studio.setMixColor(toHash(this.ids), KIT_BY_ID[this.ids.body].colors.accent);
         const title = mixTitle(this.ids);
         $('#mixKicker').textContent = title.kicker;
         $('#mixTitle').textContent = title.title;
@@ -467,6 +547,7 @@ class Quimera {
         this.canvas.addEventListener('wheel', () => {
             this.refit = 0;
         }, { passive: true });
+        this.canvas.addEventListener('pointercancel', () => { this.pointerDown = null; });
         this.canvas.addEventListener('pointerup', (e) => {
             if (!this.pointerDown) return;
             const dx = e.clientX - this.pointerDown.x;
@@ -483,7 +564,7 @@ class Quimera {
         });
 
         window.addEventListener('keydown', (e) => {
-            if (e.target.closest?.('input, select, textarea')) return;
+            if ($('#collection').open || e.target.closest?.('input, select, textarea')) return;
             const k = (e.key || '').toLowerCase();
             // Ctrl/⌘+Z: único atalho com modificador
             if ((e.ctrlKey || e.metaKey) && k === 'z') {
@@ -510,6 +591,7 @@ class Quimera {
             else if (k === 'p') this.photo();
             else if (k === 'l') this.share();
             else if (k === 'u') this.undo();
+            else if (k === 'g') $('#collectionBtn').click();
         });
     }
 
@@ -568,7 +650,7 @@ class Quimera {
         } else this.lookPoint.copy(this.camera.position);
         c.lookAt(this.lookPoint);
         c.update(dt, t);
-        this.studio.update(dt, t);
+        this.studio.update(dt, t, this.autoRotate && !REDUCED_MOTION);
         this.studio.setFocus(this.camera.position.distanceTo(this.controls.target));
     }
 }

@@ -77,6 +77,7 @@ let auroraIntensity = 80;
 let auroraAltitude = 0.7;
 let flowStyle = 'drift';
 let paused = false;
+let refreshPaused = false;
 let flash = 0;
 
 let mouseX = -1000;
@@ -453,16 +454,87 @@ function drawPine(c, x, y, h, snowTint = false) {
     c.fillRect(x - 1.2, y - h * 0.14, 2.4, h * 0.2);
 }
 
+// Três planos de relevo. Amostramos o perfil a cada 2 px apenas ao
+// trocar a cena ou o tamanho da janela. As facetas seguem a inclinação.
 function buildMountain(layer, layers, base) {
     const profile = [];
-    for (let x = -20; x <= width + 20; x += 7) {
-        const n = noise3D(x * 0.0028 + layer * 31, layer * 9.1, 0.21);
-        const n2 = noise3D(x * 0.011 + layer * 7, 3.2, 0.4);
-        const n3 = noise3D(x * 0.027 + layer * 13, 1.7, 0.8) * 4;
-        const peak = Math.max(0, n * 0.55 + 0.42) * (70 + layer * 54) * (layer === layers - 1 ? 1.2 : 0.72);
-        profile.push({ x, y: base - peak + n2 * 10 + n3 });
+    const depth = layer / (layers - 1);
+    const span = Math.min(height * 0.245, width * 0.32, 220);
+    for (let x = -20; x <= width + 20; x += 2) {
+        const u = x / span + 3.6 * layer;
+        const ridges = 1 - Math.abs(noise3D(u, layer + 0.2, 0.55)) * 1.45;
+        const ledges = fbm(u * 2.5, 0.9, 0.28) * 0.6 + fbm(u * 15, 2, 0.34) * 0.14;
+        const valley = Math.abs(2 * x / width - 1);
+        const peak = (0.12 + ridges * 0.53 + ledges + valley * 0.32) * (1 - depth * 0.76);
+        profile.push({ x, y: base - span * Math.max(0.08, peak) });
     }
     return profile;
+}
+
+function snowCaps(profile, base, depth) {
+    const c = landCtx;
+    c.save();
+    c.clip();
+    const edge = current.sky === 'dawn' ? '#ffcfb3' : '#bcddff';
+    const ice = current.terrain === 'ice';
+    c.fillStyle = edge;
+    for (let i = 4; i < profile.length - 4; i++) {
+        const { x, y } = profile[i];
+        const slope = (profile[i + 4].y - profile[i - 4].y) / 16;
+        const light = clamp(0.52 - slope * 0.48, 0.08, 1);
+        const snow = Math.max(0, base - y - height * (ice ? 0.032 : 0.07));
+        const run = (0.24 + hash1(i) * 0.5 + noise3D(x * 0.045, 1.8, 2) * 0.5) * snow;
+        const drift = run * (-0.18 + slope * 0.44 + hash1(i * 3) * 0.2);
+        c.globalAlpha = (0.08 + 0.36 * light) * (1 - depth);
+        c.beginPath();
+        c.moveTo(x - 2.5, y - 2);
+        c.lineTo(x + 3, y);
+        c.lineTo(x + drift, y + run);
+        c.fill();
+        c.globalAlpha *= 0.55;
+        c.beginPath();
+        c.moveTo(x - 5, y - 1);
+        c.lineTo(x + 5, y);
+        c.lineTo(x + drift * 0.8, y + run * 0.8);
+        c.fill();
+    }
+    c.restore();
+}
+
+// Casas de pescadores com fachadas de madeira e janelas acesas na margem.
+function fishingVillage(c, hzn) {
+    c.save();
+    const scale = clamp(width / 1080, 0.65, 1.4);
+    c.translate(width * 0.68, hzn + 8);
+    c.scale(scale, scale);
+    for (let i = 0; i < 5; i++) {
+        c.save();
+        c.translate(i * 31 + hash1(i) * 10, 0);
+        const size = 0.55 + hash1(2 * i) * 0.55;
+        c.scale(size, size);
+        c.fillStyle = '#502827';
+        c.fillRect(0, -14, 26, 14);
+        c.fillStyle = '#160f1a';
+        c.fillRect(0, -14, 9, 14);
+        c.fillRect(17, -24, 4, 8);
+        c.beginPath();
+        c.moveTo(-2, -14);
+        c.lineTo(5, -22);
+        c.lineTo(22, -22);
+        c.lineTo(29, -14);
+        c.closePath();
+        c.fillStyle = '#7493ac';
+        c.fill();
+        c.fillStyle = '#ffd79a';
+        c.shadowColor = '#ff9c47';
+        c.shadowBlur = 8 * dpr;
+        for (const x of [3, 12, 20]) {
+            c.fillRect(x, -10, 3.5, 5);
+            c.fillRect(x + 1, -10, 1, 5);
+        }
+        c.restore();
+    }
+    c.restore();
 }
 
 function buildTerrain() {
@@ -475,7 +547,7 @@ function buildTerrain() {
     let frontProfile = [];
 
     for (let layer = 0; layer < layers; layer++) {
-        const base = hzn + 6 - layer * 10;
+        const base = hzn + 6;
         const profile = buildMountain(layer, layers, base);
         if (layer === layers - 1) frontProfile = profile;
 
@@ -487,30 +559,13 @@ function buildTerrain() {
         }
         landCtx.lineTo(width + 20, height);
         landCtx.closePath();
-        const g = landCtx.createLinearGradient(0, hzn - 200, 0, height);
-        if (current.sky === 'dawn' && layer === layers - 1) {
-            g.addColorStop(0, '#0c0814');
-            g.addColorStop(1, '#1a0c10');
-        } else {
-            g.addColorStop(0, layer === layers - 1 ? '#070b14' : `rgba(${5 + layer * 3},${9 + layer * 4},${18 + layer * 5},0.92)`);
-            g.addColorStop(1, '#02040a');
-        }
+        const depth = layer / (layers - 1);
+        const g = landCtx.createLinearGradient(0, hzn - height * 0.25, 0, hzn);
+        g.addColorStop(0, depth === 0 ? '#436384' : '#152542');
+        g.addColorStop(1, depth === 1 ? '#040911' : depth === 0 ? '#224663' : '#152744');
         landCtx.fillStyle = g;
         landCtx.fill();
-
-        if (layer === layers - 1) {
-            landCtx.save();
-            landCtx.clip();
-            landCtx.strokeStyle = 'rgba(214, 228, 255, 0.22)';
-            landCtx.lineWidth = 1.6;
-            landCtx.beginPath();
-            profile.forEach((pt, idx) => {
-                if (idx === 0) landCtx.moveTo(pt.x, pt.y);
-                else landCtx.lineTo(pt.x, pt.y);
-            });
-            landCtx.stroke();
-            landCtx.restore();
-        }
+        if (depth < 1) snowCaps(profile, base, depth);
     }
 
     // Linha de pinheiros boreais procedurais acompanhando a crista próxima e a margem do fiorde
@@ -540,6 +595,7 @@ function buildTerrain() {
 
     landCtx.fillStyle = current.terrain === 'ice' ? '#0a121c' : '#050910';
     landCtx.fillRect(0, hzn + 8, width, 16);
+    if (current.terrain === 'fjord') fishingVillage(landCtx, hzn);
 }
 
 class Particle {
@@ -920,7 +976,7 @@ function drawAurora(dtSec) {
     const hzn = horizonY();
     const skyH = Math.max(90, hzn) / AURORA_DOWNSCALE;
     const sheets = isMobile || height < 520 ? Math.min(current.sheets, 3) : current.sheets;
-    const step = isMobile ? 2 : 1; // colunas do layer (já em 1/3 da resolução)
+    const step = isMobile || fps < 28 ? 2 : 1; // colunas do layer (já em 1/3 da resolução)
     const altitude = clamp(auroraAltitude, 0.3, 1);
 
     ac.globalCompositeOperation = 'lighter';
@@ -1024,20 +1080,20 @@ function drawParticles() {
     skyCtx.lineCap = 'round';
     skyCtx.lineJoin = 'round';
     // Plasma tênue: alfa baixo para não competir com as cortinas.
-    const soft = current.terrain === 'void' ? 0.9 : 0.45;
+    const soft = current.terrain === 'void' ? 0.62 : 0.065;
     for (let c = 0; c < nColors; c++) {
         const group = particleBuckets[c];
         if (!group.length) continue;
         skyCtx.strokeStyle = current.colors[c];
-        skyCtx.globalAlpha = 0.14 * soft;
-        skyCtx.lineWidth = particleSize * 2.4;
         skyCtx.beginPath();
         for (let i = 0; i < group.length; i++) group[i].trace(skyCtx);
-        skyCtx.stroke();
+        if (current.terrain === 'void' && fps >= 28) {
+            skyCtx.globalAlpha = 0.14 * soft;
+            skyCtx.lineWidth = particleSize * 2.4;
+            skyCtx.stroke();
+        }
         skyCtx.globalAlpha = 0.42 * soft;
         skyCtx.lineWidth = particleSize;
-        skyCtx.beginPath();
-        for (let i = 0; i < group.length; i++) group[i].trace(skyCtx);
         skyCtx.stroke();
     }
 
@@ -1126,13 +1182,14 @@ function updateRipplesAndWakes() {
                 continue;
             }
             ctx.beginPath();
-            ctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
+            const aspect = r.y > horizonY() ? 0.18 : 1;
+            ctx.ellipse(r.x, r.y, r.radius, r.radius * aspect, 0, 0, Math.PI * 2);
             ctx.strokeStyle = current.colors[i % current.colors.length];
             ctx.globalAlpha = r.alpha * 0.55;
             ctx.lineWidth = 2;
             ctx.stroke();
             ctx.beginPath();
-            ctx.arc(r.x, r.y, r.radius * 0.55, 0, Math.PI * 2);
+            ctx.ellipse(r.x, r.y, r.radius * 0.55, r.radius * 0.55 * aspect, 0, 0, Math.PI * 2);
             ctx.globalAlpha = r.alpha * 0.22;
             ctx.stroke();
         }
@@ -1177,42 +1234,44 @@ function drawReticle() {
     ctx.restore();
 }
 
+const mirror = document.createElement('canvas');
+const mirrorCtx = mirror.getContext('2d');
+
 function drawLake() {
-    const hzn = horizonY();
+    const hzn = horizonY() + 8;
     const lakeH = height - hzn;
     if (current.terrain === 'void' || lakeH <= 8) return;
 
     ctx.fillStyle = current.terrain === 'ice' ? '#040a14' : '#020812';
     ctx.fillRect(0, hzn, width, lakeH);
 
-    // Reflexos ondulados (water ripples) fatiando o céu espelhado na superfície do lago ártico
+    // Compor o reflexo em baixa resolução sem ler do canvas de saída.
+    // O relevo e a vila ficam na frente da cortina inclusive no espelho.
+    const rw = Math.ceil(width * 0.58);
+    const rh = Math.ceil(hzn * 0.55);
+    if (mirror.width !== rw || mirror.height !== rh) {
+        mirror.width = rw;
+        mirror.height = rh;
+    }
+    mirrorCtx.drawImage(sky, 0, 0, sky.width, hzn * dpr, 0, 0, rw, rh);
+    mirrorCtx.globalCompositeOperation = 'lighter';
+    mirrorCtx.drawImage(auroraLayer, 0, 0, auroraLayer.width, auroraLayer.height * hzn / height, 0, 0, rw, rh);
+    mirrorCtx.globalCompositeOperation = 'source-over';
+    mirrorCtx.drawImage(land, 0, 0, land.width, hzn * dpr, 0, 0, rw, rh);
     ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, hzn, width, lakeH);
-    ctx.clip();
-
-    const strips = isMobile ? 22 : 38;
-    const stripH = lakeH / strips;
-    const skySrcH = sky.height * (hzn / height);
+    ctx.translate(0, hzn + lakeH);
+    ctx.scale(1, -1);
+    const strips = Math.min(fps < 28 ? 32 : isMobile ? 52 : 80, Math.ceil(lakeH / 1.8));
     for (let i = 0; i < strips; i++) {
         const ratio = i / strips;
-        const dstY = hzn + i * stripH;
-        const srcY = Math.max(0, skySrcH * (1 - (i + 1) / strips));
-        const srcH = Math.max(1, skySrcH / strips);
-        const rippleX = Math.sin(time * 2.4 + i * 0.55) * (1.2 + ratio * 7.5);
-        ctx.globalAlpha = (0.38 - ratio * 0.22) * (current.terrain === 'ice' ? 0.75 : 1);
-        ctx.drawImage(sky, 0, srcY, sky.width, srcH, rippleX, dstY, width, stripH + 0.8);
-        // Reflexo da cortina (camada própria em 1/3 da resolução).
-        const aSrcY = (srcY / sky.height) * auroraLayer.height;
-        const aSrcH = Math.max(1, (srcH / sky.height) * auroraLayer.height);
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.drawImage(auroraLayer, 0, aSrcY, auroraLayer.width, aSrcH, rippleX, dstY, width, stripH + 0.8);
-        ctx.globalCompositeOperation = 'source-over';
+        const phase = i * 2.35 + Math.sin(time + i * 0.3);
+        const ripple = Math.sin(time * 2.4 + phase) * (0.7 + ratio * 9);
+        const shift = Math.sin(time * 1.3 + phase * 1.7) * ratio * 4;
+        ctx.globalAlpha = (0.76 - ratio * 0.3) * (current.terrain === 'ice' ? 0.75 : 1);
+        ctx.drawImage(mirror, 0, rh * (1 - (i + 1) / strips) + shift, rw, rh / strips,
+            ripple - 10, lakeH * (1 - (i + 1) / strips), width + 20, lakeH / strips + 0.5);
     }
     ctx.restore();
-
-    ctx.fillStyle = current.terrain === 'ice' ? 'rgba(8, 16, 28, 0.42)' : 'rgba(2, 10, 18, 0.45)';
-    ctx.fillRect(0, hzn, width, lakeH);
 
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -1267,7 +1326,8 @@ const FRAME_MS = 1000 / 60;
 let lastFrameAt = -Infinity;
 
 function animate(frameNow) {
-    if (paused) return;
+    if (paused && !refreshPaused) return;
+    refreshPaused = false;
 
     const stamp = frameNow === undefined ? performance.now() : frameNow;
     // dt real, limitado a 1/20 s (aba que volta, engasgo) e expresso em
@@ -1307,8 +1367,8 @@ function animate(frameNow) {
     ctx.globalAlpha = 1;
     ctx.drawImage(sky, 0, 0, sky.width, sky.height, 0, 0, width, height);
     compositeAurora();
-    drawLake();
     ctx.drawImage(land, 0, 0, land.width, land.height, 0, 0, width, height);
+    drawLake();
 
     if (flash > 0.02) {
         ctx.fillStyle = hexAlpha(current.colors[0], flash * 0.18);
@@ -1343,15 +1403,17 @@ function applyThemeVars() {
 }
 
 function applyScene(key, silent) {
-    const scene = scenes[key];
-    if (!scene) return;
+    if (!Object.hasOwn(scenes, key)) return;
+    const scene = { ...scenes[key], ...tuning[key] };
+    refreshPaused = true;
+    ripples.length = wakes.length = 0;
     currentKey = key;
     current = scene;
 
     flowStyle = scene.flow;
     interactionMode = scene.interaction;
     blendMode = scene.blend;
-    flowSpeed = scene.speed * (reducedMotion ? 0.35 : 1);
+    flowSpeed = tuning[key]?.speed ?? (scene.speed * (reducedMotion ? 0.35 : 1));
     particleSize = scene.size;
     trailLength = scene.trail / 100;
     turbulence = scene.turb;
@@ -1362,7 +1424,7 @@ function applyScene(key, silent) {
 
     // Densidade mais contida: o plasma acompanha, quem manda é a cortina.
     const density = Math.round((isMobile ? Math.max(360, scene.density * 0.4) : scene.density * 0.62));
-    setDensity(density);
+    setDensity(scene.particles ?? density);
 
     const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
     const setText = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
@@ -1387,6 +1449,7 @@ function applyScene(key, silent) {
     });
     document.querySelectorAll('.tool-btn[data-mode]').forEach((b) => {
         b.classList.toggle('active', b.dataset.mode === interactionMode);
+        b.setAttribute('aria-pressed', b.dataset.mode === interactionMode);
     });
 
     const hud = document.getElementById('hudScene');
@@ -1412,14 +1475,28 @@ function applyScene(key, silent) {
 const SETTINGS_KEY = 'aurora-flow-v2';
 function saveSettings() {
     try {
-        localStorage.setItem(SETTINGS_KEY, JSON.stringify({ scene: currentKey }));
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify({ scene: currentKey, tuning }));
     } catch (err) { /* armazenamento indisponível */ }
 }
+
+const tuning = Object.create(null);
+const sliders = {
+    flowSpeed: 'speed', density: 'particles', trailLength: 'trail',
+    force: 'force', altitude: 'altitude', glow: 'aurora',
+};
 
 function loadSettings() {
     try {
         const data = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
-        if (data && scenes[data.scene]) currentKey = data.scene;
+        if (data && Object.hasOwn(scenes, data.scene)) currentKey = data.scene;
+        for (const key of Object.keys(scenes)) {
+            for (const [id, prop] of Object.entries(sliders)) {
+                const value = data?.tuning?.[key]?.[prop];
+                if (!Number.isFinite(value)) continue;
+                const input = document.getElementById(id);
+                (tuning[key] ??= {})[prop] = clamp(value, +input.min, +input.max);
+            }
+        }
     } catch (err) { /* noop */ }
 }
 
@@ -1469,8 +1546,8 @@ function showToast(message) {
 function handlePointer(x, y) {
     mouseVelocityX = x - lastMouseX;
     mouseVelocityY = y - lastMouseY;
-    lastMouseX = mouseX;
-    lastMouseY = mouseY;
+    lastMouseX = x;
+    lastMouseY = y;
     mouseX = x;
     mouseY = y;
     mouseActive = true;
@@ -1545,7 +1622,10 @@ function dismissHint() {
 
 document.querySelectorAll('.tool-btn[data-mode]').forEach((btn) => {
     btn.addEventListener('click', () => {
-        document.querySelectorAll('.tool-btn[data-mode]').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('.tool-btn[data-mode]').forEach((b) => {
+            b.classList.remove('active');
+            b.setAttribute('aria-pressed', b === btn);
+        });
         btn.classList.add('active');
         interactionMode = btn.dataset.mode;
         showToast(
@@ -1566,10 +1646,13 @@ function togglePause() {
     paused = !paused;
     const pauseIcon = document.querySelector('.pause-icon');
     const playIcon = document.querySelector('.play-icon');
-    if (pauseIcon && playIcon) {
-        pauseIcon.hidden = paused;
-        playIcon.hidden = !paused;
-    }
+    pauseIcon?.toggleAttribute('hidden', paused);
+    playIcon?.toggleAttribute('hidden', !paused);
+    const label = paused ? 'Retomar' : 'Pausar';
+    const control = document.getElementById('playPause');
+    control.setAttribute('aria-label', label);
+    control.title = label + ' (Espaço)';
+    lastFrameAt = -Infinity;
     showToast(paused ? 'Pausado' : 'Retomado');
 }
 
@@ -1623,6 +1706,18 @@ document.getElementById('glow')?.addEventListener('input', (e) => {
     auroraIntensity = parseInt(e.target.value, 10);
     current.aurora = auroraIntensity;
     document.getElementById('glowValue').textContent = e.target.value + '%';
+});
+
+tunePanel.addEventListener('input', e => {
+    if (!Object.hasOwn(sliders, e.target.id)) return;
+    (tuning[currentKey] ??= {})[sliders[e.target.id]] = +e.target.value;
+    refreshPaused = true;
+});
+tunePanel.addEventListener('change', saveSettings);
+document.getElementById('resetScene').addEventListener('click', () => {
+    delete tuning[currentKey];
+    applyScene(currentKey, true);
+    showToast('Ajustes originais de ' + current.name);
 });
 
 function toggleFullscreen() {

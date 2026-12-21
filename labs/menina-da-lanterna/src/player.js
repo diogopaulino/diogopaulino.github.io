@@ -22,14 +22,15 @@
  * avisando antes do HUD.
  *
  * Câmera: órbita em torno do ombro. O raio é encurtado quando o caminho até a
- * câmera cruza chão, casa ou tronco (8 amostras ao longo do raio) e volta devagar:
- *   raio' = damp(raio, livre, livre < raio ? 18 : 3,5)
+ * câmera cruza chão, casa ou tronco (passos ≤ 45 cm) e volta devagar:
+ *   raio' = min(livre, damp(raio, livre, 3,5))
  *
  * Corpo: `createHero({ preset: 'redHood' })` do kit — corre com a lanterna erguida
  * (`upper: 'hold'`), para e olha em volta, cambaleia ao ser tocada.
  */
 
 import * as THREE from 'three';
+import { freeReach } from '../../shared/camera-collision.js';
 import { PLAYER, CAMERA, LANTERN } from './config.js?v=22';
 import { clamp, damp, smoothstep } from './utils.js?v=22';
 import { createHero } from '../../shared/gfx/hero.js';
@@ -38,6 +39,10 @@ const _v = new THREE.Vector3();
 /** Normalização de Tobler: velocidade relativa em chão plano (g = 0). */
 const TOBLER0 = Math.exp(-3.5 * 0.05);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+function blocksCamera(world, x, y, z) {
+    return y < world.heightAt(x, z) + 0.35 || world.blocked(x, z, 0.25, y);
+}
 
 export class Player {
     /**
@@ -296,10 +301,11 @@ export class Player {
 
         // passos por distância percorrida: uma passada (dois passos) a cada 2·L,
         // L = 0,42 m no trote leve → 0,78 m correndo (passo de criança)
-        this.footDist += real * dt;
+        if (this.grounded) this.footDist += real * dt;
         const stride = 2 * (0.42 + 0.36 * smoothstep(1.6, PLAYER.sprint, this.moveSpeed));
         const footstep = this.footDist > stride;
-        if (footstep || real < 0.2) this.footDist = 0;
+        if (footstep) this.footDist -= stride;
+        if (real < 0.2 || !this.grounded) this.footDist = 0;
         this.info.footstep = footstep && real > 0.5;
         this.info.flash = flashed;
         this.info.moving = mag > 0;
@@ -427,22 +433,14 @@ export class Player {
         const dyv = Math.sin(cp);
         const dz = Math.cos(cy) * Math.cos(cp);
         const oy = this.y + CAMERA.height;
-        let free = this.camDist;
-        if (world) {
-            const N = 8;
-            for (let i = 1; i <= N; i++) {
-                const d = (this.camDist * i) / N;
-                const sx = this.x + dx * d;
-                const sz = this.z + dz * d;
-                const sy = oy + dyv * d;
-                if (sy < world.heightAt(sx, sz) + 0.35 || (d > 0.8 && world.blocked(sx, sz, 0.25, sy))) {
-                    free = Math.max(1.1, d - this.camDist / N);
-                    break;
-                }
-            }
-        }
-        this.camFree = damp(this.camFree, free, free < this.camFree ? 18 : 3.5, dt);
-        const dist = Math.min(this.camFree, this.camDist);
+        target.set(this.x, oy, this.z);
+        // Passo ≤ 45 cm: até no zoom máximo alcança uma parede fina com
+        // folga de 25 cm para cada lado. Reabre a órbita sem cruzar o limite.
+        const reach = world ? freeReach(target, dx, dyv, dz, this.camDist,
+            Math.ceil(this.camDist / 0.45), world, blocksCamera) : this.camDist;
+        const free = Math.max(0.75, reach);
+        this.camFree = free < this.camFree ? free : damp(this.camFree, free, 3.5, dt);
+        const dist = this.camFree;
         target.set(this.x + dx * dist, oy + dyv * dist, this.z + dz * dist);
         if (world) {
             const gy = world.heightAt(target.x, target.z) + 0.4;

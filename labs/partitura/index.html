@@ -34,7 +34,7 @@
   <link rel="stylesheet" href="/assets/fonts/space-mono/font.css">
   <link rel="stylesheet" href="/assets/css/tokens.css">
   <link rel="stylesheet" href="/labs/shared.css?v=18">
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=7">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -123,13 +123,13 @@
     <section class="control-deck" aria-label="Modo e ajustes">
       <nav class="mode-tabs" role="tablist" aria-label="Modos de treino">
         <button class="tab-btn active" data-mode="quiz" role="tab" aria-selected="true" type="button">
-          <span aria-hidden="true">🎯</span> Leitura</button>
+          <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 6h16M4 10h16M4 14h16M4 18h16M15 5v10l-2 2h-2l-1-2 2-2h3"/></svg> Leitura</button>
         <button class="tab-btn" data-mode="ear" role="tab" aria-selected="false" type="button">
-          <span aria-hidden="true">🎧</span> Ouvido</button>
+          <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 15v-3a9 9 0 0 1 18 0v3M3 13h4v7H5q-2 0-2-2ZM21 13h-4v7h2q2 0 2-2Z"/></svg> Ouvido</button>
         <button class="tab-btn" data-mode="arcade" role="tab" aria-selected="false" type="button">
-          <span aria-hidden="true">⚡</span> 60s</button>
+          <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M10 2h4M12 2v3M12 5a8 8 0 1 0 .01 0M12 13l4-4M18 7l2-2"/></svg> 60s</button>
         <button class="tab-btn" data-mode="scales" role="tab" aria-selected="false" type="button">
-          <span aria-hidden="true">📈</span> Escalas</button>
+          <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 18h5v-5h5V8h5V3h3M3 21h18"/></svg> Escalas</button>
       </nav>
 
       <div class="deck-controls">
@@ -188,6 +188,7 @@
         <div class="scale-actions">
           <button id="btn-play-scale" class="action-btn primary" type="button">▲ Subir</button>
           <button id="btn-play-scale-desc" class="action-btn" type="button">▼ Descer</button>
+          <button id="btn-practice" type="button" class="action-btn" aria-pressed="false">Praticar</button>
           <button id="btn-stop-scale" class="action-btn" type="button" disabled>■ Parar</button>
         </div>
       </div>
@@ -285,7 +286,7 @@
   </div>
 
   <script src="/labs/shared.js?v=17" defer></script>
-  <script src="script.js?v=4" defer></script>
+  <script src="script.js?v=5" defer></script>
 </body>
 
 </html>

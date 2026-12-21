@@ -1,0 +1,27 @@
+<svg viewBox="0 0 420 160" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="housing" x1="170" y1="45" x2="196" y2="145" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6c7090"/><stop offset=".5" stop-color="#393a5f"/><stop offset="1" stop-color="#20233f"/>
+    </linearGradient>
+    <linearGradient id="button" x2=".3" y2="1"><stop stop-color="#ffc5bd"/><stop offset=".22" stop-color="#ff796b"/><stop offset="1" stop-color="#c82357"/></linearGradient>
+    <pattern id="grid" patternUnits="userSpaceOnUse" width="19" height="19"><path d="M0 19V0H19" stroke="#7789be" opacity=".26"/></pattern>
+    <path id="shape" d="M126 29Q143 13 176 25Q224 38 263 25Q312 7 327 57L344 123Q346 161 311 146L264 112H168L125 146Q81 157 92 119L105 72Q110 43 126 29Z"/>
+    <g id="switch"><circle r="15" fill="#11142e"/><circle r="11.5" cy="-2" fill="url(#button)"/></g>
+  </defs>
+  <path fill="url(#grid)" d="M5 0H400V160H5z"/>
+  <path d="M40 0Q15 65 75 41C194 -8 32 -5 190 -46Q222 -54 216 43" stroke="#0b0f23" stroke-width="12"/>
+  <path d="M40 0Q15 65 75 41C194 -8 32 -5 190 -46Q222 -54 216 43" stroke="#465781" stroke-width="5"/>
+  <g transform="rotate(-10 211 80)">
+    <use href="#shape" y="8" fill="#0b1027" stroke="#5de9ed" stroke-opacity=".55"/>
+    <use href="#shape" fill="url(#housing)" stroke="#8079ae" stroke-width="2"/>
+    <path d="M136 32Q150 20 176 28Q217 44 270 26" stroke="#d7dbed" opacity=".56" stroke-width="2"/>
+    <circle cx="154" cy="70" r="37" fill="#25294d" stroke="#8b86ac"/>
+    <path d="M145 41H164V60H183V80H164V99H145V80H126V60H145Z" stroke="#080c21" fill="#12142a" stroke-width="3"/>
+    <path d="M128 66H149V46H160M164 64H178" stroke="#9692aa" stroke-width="2"/>
+    <use href="#switch" x="259" y="80"/><use href="#switch" x="285" y="61"/><use href="#switch" x="311" y="78"/>
+    <path d="M200 85L213 81M224 85L237 81" stroke="#15142d" stroke-width="9" stroke-linecap="round"/>
+    <path d="M202 83L212 80M226 83L236 80" stroke="#a2a4c6" stroke-width="3" stroke-linecap="round"/>
+    <path d="M206 57H229" stroke="#5de9ed" stroke-width="5"/>
+  </g>
+  <path d="M352 46H400M362 57H386M52 116H85M45 128H69" stroke="#ffb26a" stroke-width="4"/>
+</svg>

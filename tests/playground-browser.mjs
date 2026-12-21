@@ -11,6 +11,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 const origin = process.env.LAB_URL || 'http://localhost:8000';
 const chrome = process.env.CHROME_URL || 'http://localhost:9222';
+// Vários testes WebGL em paralelo com renderização por CPU podem atrasar
+// as respostas do Chrome. O prazo padrão permanece em 30 s.
+const commandTimeout = Number(process.env.CHROME_TIMEOUT_MS) || 30000;
 const mode = process.env.CAPTURE ? process.env.CAPTURE_MODE || 'entry' : 'entry';
 assert.ok(['entry', 'scene', 'tablet'].includes(mode), 'CAPTURE_MODE inválido');
 const viewports = mode === 'scene' ? [[1280, 800]] : mode === 'tablet' ? [[820, 1180]] : [[375, 667], [390, 844], [667, 375], [1280, 800]];
@@ -98,7 +101,7 @@ async function checkControls(path, evaluate, reload) {
     }
     await checkGameSettings(evaluate, reload, waitFor);
     const lab = path.split('/')[2];
-    await checkTools(lab, evaluate, waitFor);
+    await checkTools(lab, evaluate, waitFor, reload);
     if (lab === 'castelo-estelar') {
         await waitFor("document.querySelector('#exploreStart')?.offsetWidth");
         const supported = await evaluate(`(() => {
@@ -115,8 +118,13 @@ async function checkControls(path, evaluate, reload) {
             await evaluate("window.restoreScene()");
             await waitFor("!document.querySelector('#scene').ariaBusy && !document.querySelector('#scene').getContext('webgl2').isContextLost()");
             await evaluate("document.querySelector('#exploreStart').click()");
-            await delay(600);
+            // O erro de framebuffer do contexto antigo só aparecia ao trocar de resolução.
+            await evaluate(`new Promise(resolve => {
+                document.querySelector('#scene').style.width = '95%';
+                requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)));
+            })`);
             assert.equal(await evaluate("document.querySelector('#scene').getContext('webgl2').getError()"), 0);
+            await evaluate("document.querySelector('#scene').style.removeProperty('width')");
         } else console.warn('WEBGL_lose_context indisponível, recuperação sem teste.');
     }
     if (lab === 'videogame') {
@@ -157,6 +165,9 @@ async function checkControls(path, evaluate, reload) {
     }
     if (path === '/labs/') {
         assert.ok(await evaluate("!performance.getEntriesByType('resource').some(e => e.name.includes('/previews/full/'))"));
+        if (process.env.CHECK_RENDER === '1') {
+            console.log('Renderização', await evaluate("import('/tests/render-pipeline.mjs').then(m => m.checkRender())"));
+        }
         if (process.env.CHECK_IMAGES === '1') {
             const { checkAssets } = await import('./visual-assets.mjs');
             await checkAssets(evaluate);
@@ -233,6 +244,15 @@ async function checkControls(path, evaluate, reload) {
             if (reset.hidden) return false;
             reset.click();
             return reset.hidden && slider.value === slider.dataset.default && document.activeElement === slider;
+        })()`));
+        await waitFor("document.querySelector('#tone-mean').textContent.startsWith('Média ')");
+        assert.ok(await evaluate(`(() => {
+            const sliders = () => ['exposure', 'contrast'].map(id => document.getElementById(id).value).join('/');
+            const before = sliders();
+            document.querySelector('#balance').click();
+            const adjusted = sliders();
+            document.querySelector('#undoBtn').click();
+            return before !== adjusted && sliders() === before;
         })()`));
         await evaluate("document.getElementById('changeImageBtn').click()");
         assert.ok(await evaluate("document.getElementById('controlsArea').inert"));
@@ -331,6 +351,19 @@ async function checkControls(path, evaluate, reload) {
         assert.equal(journey.state, 'end');
         await evaluate('__rastro.ui.retryButton.click()');
         await waitFor("__rastro.state === 'play'");
+        await evaluate('__rastro.ui.pauseButton.click()');
+        await waitFor("__rastro.state === 'pause'");
+        const paused = await evaluate(`(() => {
+            const game = __rastro;
+            game.step();
+            const { time, elapsed } = game;
+            const { frame } = game.renderer.info.render;
+            game.step();
+            return time === game.time && elapsed === game.elapsed && frame === game.renderer.info.render.frame;
+        })()`);
+        assert.ok(paused, 'A pausa deve congelar a cena e o relógio da partida');
+        await evaluate('__rastro.ui.resumeButton.click()');
+        await waitFor("__rastro.state === 'play'");
     }
     if (lab === 'rock-kombat') {
         assert.ok(await evaluate("import('/tests/fight-controls.mjs').then(m => m.checkCombat())"));
@@ -426,6 +459,17 @@ async function checkControls(path, evaluate, reload) {
         await evaluate("document.querySelector('#victoryMenuButton').click()");
         await waitFor("window.__lab.game.state === 'menu'");
     }
+    if (path === '/labs/orbis/') {
+        const earth = `document.querySelector('.world-card[data-index="2"]')`;
+        const maps = `performance.getEntriesByType('resource').filter(e =>
+            ['earth', 'earth-night', 'moon'].some(id => e.name.endsWith('/shared/assets/' + id + '.webp')))`;
+        await waitFor('!!' + earth);
+        assert.equal(await evaluate(maps + '.length'), 0, 'Mapas carregados antes de selecionar a Terra');
+        await evaluate(earth + '.click()');
+        await waitFor(earth + ".ariaCurrent === 'true'");
+        await waitFor(maps + '.length >= 3');
+        assert.equal(await evaluate(`new Set(${maps}.filter(e => e.decodedBodySize > 0).map(e => e.name)).size`), 3);
+    }
     if (path === '/labs/poker/') {
         await waitFor("document.querySelector('#intro').open");
         await evaluate("document.querySelector('#btnAcademyIntro').click()");
@@ -513,7 +557,7 @@ async function inspect(path) {
     function send(method, params = {}) {
         const id = ++serial;
         return new Promise((resolve, reject) => {
-            const timeout = setTimeout(() => reject(new Error(method + ' expirou')), 30000);
+            const timeout = setTimeout(() => reject(new Error(method + ' expirou')), commandTimeout);
             pending.set(id, reply => {
                 clearTimeout(timeout);
                 if (reply.error) reject(new Error(reply.error.message));
@@ -539,7 +583,7 @@ async function inspect(path) {
                 if ([...adventures, 'river-knight', 'jungle-run', 'nina', 'jurassic', 'rock-kombat'].includes(path.split('/')[2])) url.searchParams.set('debug', '1');
                 const response = await send('Page.navigate', { url: url.href });
                 assert.ok(!response.errorText, response.errorText);
-                for (let i = 0; !loaded && i < 150; i++) await delay(200);
+                for (let i = 0; !loaded && i * 200 < commandTimeout; i++) await delay(200);
                 assert.ok(loaded, 'Tempo de carregamento excedido');
             }
             if (capture) await capture.measure(send, evaluate, width);
@@ -567,7 +611,7 @@ async function inspect(path) {
         await checkControls(path, evaluate, async () => {
             loaded = false;
             await send('Page.reload', { ignoreCache: true });
-            for (let i = 0; !loaded && i < 150; i++) await delay(200);
+            for (let i = 0; !loaded && i * 200 < commandTimeout; i++) await delay(200);
             assert.ok(loaded, 'Tempo de recarga excedido');
         });
         await checkActionControls(path, evaluate, send);

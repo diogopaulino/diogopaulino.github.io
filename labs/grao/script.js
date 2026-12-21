@@ -223,8 +223,9 @@ function drinksToday(now = new Date()) {
 }
 
 function addDrink({ name, mg, icon, at }) {
+    const id = uid();
     state.drinks.push({
-        id: uid(),
+        id,
         name,
         mg: clamp(mg, 1, 500),
         icon: icon || '☕',
@@ -233,7 +234,7 @@ function addDrink({ name, mg, icon, at }) {
     state.drinks.sort((a, b) => a.at - b.at);
     persist();
     render();
-    toast(`${name} · ${Math.round(mg)} mg`);
+    toast(`${name} · ${Math.round(mg)} mg`, { label: 'Desfazer', run: () => removeDrink(id) });
     announce(`Registrado ${name}, ${Math.round(mg)} miligramas.`);
 }
 
@@ -359,6 +360,22 @@ function drinkIcon(id) {
     return `<svg viewBox="0 0 24 24" class="vessel" aria-hidden="true"><path d="${path}"/></svg>`;
 }
 
+// A simulação nunca entra no diário. Toda projeção usa o mesmo modelo
+// de absorção das doses registradas e a próxima hora de dormir configurada.
+let previewDose = null;
+function setPreview(drink) {
+    previewDose = drink;
+    $('dose-add').ariaPressed = String(!drink);
+    $('dose-plan').ariaPressed = String(!!drink);
+    $('projection').hidden = !drink;
+    for (const button of $('drink-grid').children) {
+        if (drink) button.ariaPressed = String(button.dataset.drink === drink.id);
+        else button.removeAttribute('aria-pressed');
+    }
+    hideHover();
+    drawChart(new Date());
+}
+
 function renderDrinks() {
     const grid = $('drink-grid');
     grid.innerHTML = CATALOG.map((drink) => `
@@ -373,7 +390,7 @@ function renderDrinks() {
 
 function renderHero(now) {
     const mg = totalAt(now.getTime());
-    const rounded = mg < 10 ? mg.toFixed(1) : Math.round(mg);
+    const rounded = mg < 10 ? mg.toFixed(1).replace('.', ',') : Math.round(mg);
     $('current-mg').textContent = rounded;
     $('greeting').textContent = greetingFor(now);
     $('status-label').textContent = statusFor(mg, state.settings.sleepThresholdMg);
@@ -570,13 +587,24 @@ function drawChart(now) {
     chart.start = dayStart.getTime();
     chart.end = dayEnd.getTime();
 
+    const doseMg = previewDose?.mg || 0;
+    const instant = now.getTime();
+    const tau = halfLifeMs();
+    if (previewDose) {
+        const bed = nextBedtime(now);
+        const base = totalAt(bed.getTime());
+        const estimated = base + remainingFromDose(doseMg, instant, bed.getTime(), tau);
+        $('forecast').textContent = `Às ${formatTime(bed)}, cerca de ${Math.round(base)} mg sem a dose ou ${Math.round(estimated)} mg com ela. A linha tracejada mostra a simulação.`;
+        $('dose-save').textContent = 'Registrar ' + previewDose.name;
+    }
     chart.points = [];
     let peak = state.settings.sleepThresholdMg;
     for (let i = 0; i <= CHART_SAMPLES; i += 1) {
         const t = chart.start + ((chart.end - chart.start) * i) / CHART_SAMPLES;
         const mg = totalAt(t);
-        peak = Math.max(peak, mg);
-        chart.points.push({ t, mg });
+        const estimate = mg + remainingFromDose(doseMg, instant, t, tau);
+        peak = Math.max(peak, estimate);
+        chart.points.push({ t, mg, estimate });
     }
     chart.maxY = Math.max(80, Math.ceil((peak * 1.18) / 20) * 20);
 
@@ -684,6 +712,16 @@ function drawChart(now) {
     ctx.lineCap = 'round';
     ctx.stroke();
 
+    if (previewDose) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(xOf(instant), yOf(totalAt(instant)));
+        for (const p of chart.points) if (p.t > instant) ctx.lineTo(xOf(p.t), yOf(p.estimate));
+        ctx.setLineDash([6, 5]);
+        ctx.strokeStyle = cssVar('--projection', '#137764');
+        ctx.stroke();
+        ctx.restore();
+    }
     const nx = xOf(now.getTime());
     const ny = yOf(totalAt(now.getTime()));
     if (now.getTime() >= chart.start && now.getTime() <= chart.end) {
@@ -730,6 +768,10 @@ function showHover(clientX) {
     hover.hidden = false;
     $('chart-hover-time').textContent = formatTime(new Date(t));
     $('chart-hover-mg').textContent = `${mg < 10 ? mg.toFixed(1) : Math.round(mg)} mg`;
+    if (previewDose && t > Date.now()) {
+        const simulated = mg + remainingFromDose(previewDose.mg, Date.now(), t, halfLifeMs());
+        $('chart-hover-mg').textContent += ' · sim. ' + Math.round(simulated) + ' mg';
+    }
     chart.cursorTime = t;
     chart.canvas.setAttribute('aria-valuenow', Math.round((t - chart.start) / 60000));
     chart.canvas.setAttribute('aria-valuetext', $('chart-hover-time').textContent + ', ' + $('chart-hover-mg').textContent);
@@ -790,12 +832,22 @@ function toLocalInput(date) {
 function bind() {
     renderDrinks();
 
+    $('dose-plan').addEventListener('click', () => setPreview(previewDose || CATALOG[0]));
+    $('dose-add').addEventListener('click', () => setPreview(null));
+    $('dose-save').addEventListener('click', () => {
+        if (!previewDose) return;
+        const drink = previewDose;
+        setPreview(null);
+        addDrink(drink);
+        $('dose-add').focus({ preventScroll: true });
+    });
     $('drink-grid').addEventListener('click', (event) => {
         const btn = event.target.closest('[data-drink]');
         if (!btn) return;
         const drink = catalogById(btn.dataset.drink);
         if (!drink) return;
-        addDrink({ name: drink.name, mg: drink.mg, icon: drink.icon });
+        if (previewDose) setPreview(drink);
+        else addDrink(drink);
     });
 
     $('log-list').addEventListener('click', (event) => {

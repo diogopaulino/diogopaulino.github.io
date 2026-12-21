@@ -231,7 +231,7 @@ export class Player {
             /* cadência ~ 1,9 passos/s andando, 2,9 trotando/correndo */
             this.footTimer += dt * (speed > 3 ? 2.9 : 1.9);
             if (this.footTimer > 1) {
-                this.footTimer = 0;
+                this.footTimer -= 1;
                 this._footstep = true;
             }
         }

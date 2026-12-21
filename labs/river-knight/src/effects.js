@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { fireLights } from './lights.js?v=60';
 import { sparkTexture, smokeTexture, foamTexture } from './textures.js?v=60';
-import { waterHeight } from './water.js?v=60';
+import { gerstnerGLSL } from './water.js?v=60';
 
 /* ------------------------------------------------------------------ */
 /* Partículas                                                          */
@@ -167,18 +167,26 @@ class ParticleSystem {
 /* Esteira (rastro de espuma atrás do barco)                           */
 /* ------------------------------------------------------------------ */
 
+// Uma faixa com seis divisões transversais acompanha as ondas de Gerstner
+// no shader. A distância acumulada ancora a textura apesar da troca de amostras.
+const WAKE_COLS = 7;
+
 class Wake {
     constructor(samples = 46) {
         this.samples = samples;
         this.trail = [];
-        this.positions = new Float32Array(samples * 2 * 3);
-        this.uvs = new Float32Array(samples * 2 * 2);
-        this.alphas = new Float32Array(samples * 2);
+        this.pool = Array.from({ length: samples }, () => ({}));
+        this.positions = new Float32Array(samples * WAKE_COLS * 3);
+        this.uvs = new Float32Array(samples * WAKE_COLS * 2);
+        this.alphas = new Float32Array(samples * WAKE_COLS);
 
         const indices = [];
-        for (let i = 0; i < samples - 1; i++) {
-            const a = i * 2;
-            indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+        for (let row = 0; row < samples - 1; row++) {
+            for (let col = 0; col < WAKE_COLS - 1; col++) {
+                const a = row * WAKE_COLS + col;
+                const b = a + WAKE_COLS;
+                indices.push(a, a + 1, b, a + 1, b + 1, b);
+            }
         }
 
         const geo = new THREE.BufferGeometry();
@@ -186,6 +194,7 @@ class Wake {
         geo.setAttribute('uv', new THREE.BufferAttribute(this.uvs, 2));
         geo.setAttribute('aAlpha', new THREE.BufferAttribute(this.alphas, 1));
         geo.setIndex(indices);
+        geo.setDrawRange(0, 0);
         geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
         this.geometry = geo;
 
@@ -201,10 +210,15 @@ class Wake {
                 attribute float aAlpha;
                 varying float vAlpha;
                 varying vec2 vUv;
+                uniform float uTime;
+                ${gerstnerGLSL()}
                 void main() {
                     vAlpha = aAlpha;
                     vUv = uv;
-                    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                    vec3 disp, normalWave;
+                    float phase;
+                    rkGerstner(position.xz, uTime, disp, normalWave, phase);
+                    gl_Position = projectionMatrix * modelViewMatrix * vec4(position + disp, 1.0);
                 }
             `,
             fragmentShader: /* glsl */ `
@@ -214,10 +228,12 @@ class Wake {
                 varying float vAlpha;
                 varying vec2 vUv;
                 void main() {
-                    float edge = smoothstep(0.0, 0.42, vUv.x) * (1.0 - smoothstep(0.58, 1.0, vUv.x));
-                    vec2 uv2 = vec2(vUv.x * 1.4, vUv.y * 2.2 - uTime * 0.04);
+                    float side = abs(vUv.x * 2.0 - 1.0);
+                    vec2 uv2 = vec2(vUv.y * 0.12 - uTime * 0.16, vUv.x * 1.5);
                     float f = texture2D(uMap, uv2).a;
-                    float a = vAlpha * edge * (0.18 + f * 0.85);
+                    float crest = 1.0 - smoothstep(0.05, 0.33, abs(side - 0.69 + 0.13 * f));
+                    float center = 0.32 * (1.0 - smoothstep(0.12, 0.72, side));
+                    float a = vAlpha * (crest + center) * (0.1 + f * 1.25);
                     if (a <= 0.005) discard;
                     gl_FragColor = vec4(vec3(0.95, 0.97, 1.0) * uGain, a * 0.8);
                 }
@@ -233,67 +249,46 @@ class Wake {
 
     push(x, z, width, strength) {
         const last = this.trail[this.trail.length - 1];
-        if (last) {
-            const dx = x - last.x;
-            const dz = z - last.z;
-            if (dx * dx + dz * dz < 1.6) return;
-        }
-        this.trail.push({ x, z, width, strength, age: 0 });
-        if (this.trail.length > this.samples) this.trail.shift();
+        const gap = last ? Math.hypot(x - last.x, z - last.z) : 0;
+        if (last && gap < 0.9) return;
+        const s = this.pool.pop() || this.trail.shift();
+        s.x = x;
+        s.z = z;
+        s.width = width;
+        s.strength = strength;
+        s.age = 0;
+        s.distance = (last?.distance ?? 0) + gap;
+        this.trail.push(s);
     }
 
     update(dt, time) {
         const trail = this.trail;
-        for (let i = trail.length - 1; i >= 0; i--) {
-            trail[i].age += dt;
-            trail[i].width += dt * 1.95;
-            if (trail[i].age > 3.3) trail.splice(i, 1);
-        }
+        for (const s of trail) s.age += dt;
+        while (trail.length && trail[0].age > 3.3) this.pool.push(trail.shift());
+        this.geometry.setDrawRange(0, Math.max(0, trail.length - 1) * (WAKE_COLS - 1) * 6);
+        if (trail.length < 2) return;
 
-        const n = this.samples;
-        for (let i = 0; i < n; i++) {
-            const idx = i - (n - trail.length);
-            const s = idx >= 0 ? trail[idx] : null;
-            const a = i * 6;
-            const u = i * 4;
-
-            if (!s) {
-                this.alphas[i * 2] = 0;
-                this.alphas[i * 2 + 1] = 0;
-                continue;
-            }
-
-            const prev = idx > 0 ? trail[idx - 1] : s;
-            const next = idx < trail.length - 1 ? trail[idx + 1] : s;
-            let dx = next.x - prev.x;
-            let dz = next.z - prev.z;
+        for (let i = 0; i < trail.length; i++) {
+            const s = trail[i];
+            const prev = trail[i - 1] || s;
+            const next = trail[i + 1] || s;
+            const dx = next.x - prev.x;
+            const dz = next.z - prev.z;
             const len = Math.hypot(dx, dz) || 1;
-            dx /= len;
-            dz /= len;
-            // Perpendicular no plano da água.
-            const px = -dz;
-            const pz = dx;
-
-            const w = Math.min(s.width, 5.2);
-            const y = waterHeight(s.x, s.z, time) + 0.04;
-            this.positions[a] = s.x - px * w;
-            this.positions[a + 1] = y;
-            this.positions[a + 2] = s.z - pz * w;
-            this.positions[a + 3] = s.x + px * w;
-            this.positions[a + 4] = y;
-            this.positions[a + 5] = s.z + pz * w;
-
-            this.uvs[u] = 0;
-            this.uvs[u + 1] = idx / this.samples;
-            this.uvs[u + 2] = 1;
-            this.uvs[u + 3] = idx / this.samples;
-
-            const headFade = Math.min(1, s.age / 0.35);
-            const fade = Math.max(0, 1 - s.age / 3.3) ** 1.45 * s.strength * 0.85 * headFade;
-            this.alphas[i * 2] = fade;
-            this.alphas[i * 2 + 1] = fade;
+            const w = Math.min(s.width + 1.95 * s.age, 5.2);
+            const fade = (1 - s.age / 3.3) ** 1.45 * s.strength * Math.min(1, s.age / 0.18);
+            for (let j = 0; j < WAKE_COLS; j++) {
+                const v = i * WAKE_COLS + j;
+                const u = j / (WAKE_COLS - 1);
+                const offset = (2 * u - 1) * w / len;
+                this.positions[v * 3] = s.x - dz * offset;
+                this.positions[v * 3 + 1] = 0.07;
+                this.positions[v * 3 + 2] = s.z + dx * offset;
+                this.uvs[v * 2] = u;
+                this.uvs[v * 2 + 1] = s.distance;
+                this.alphas[v] = fade;
+            }
         }
-
         this.material.uniforms.uTime.value = time;
         this.geometry.attributes.position.needsUpdate = true;
         this.geometry.attributes.uv.needsUpdate = true;
@@ -301,9 +296,8 @@ class Wake {
     }
 
     reset() {
-        this.trail.length = 0;
-        this.alphas.fill(0);
-        this.geometry.attributes.aAlpha.needsUpdate = true;
+        while (this.trail.length) this.pool.push(this.trail.pop());
+        this.geometry.setDrawRange(0, 0);
     }
 }
 

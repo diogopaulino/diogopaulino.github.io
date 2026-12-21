@@ -38,8 +38,9 @@
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=18">
-    <link rel="stylesheet" href="style.css?v=23">
+    <link rel="stylesheet" href="style.css?v=24">
     <link rel="stylesheet" href="../shared/world-menu.css?v=1">
+    <link rel="stylesheet" href="../shared/storybook.css?v=1">
 
     <script type="importmap">
     {
@@ -97,7 +98,7 @@
     </script>
 </head>
 
-<body data-state="intro">
+<body data-story="nina" data-state="intro">
     <main class="game-shell">
         <header data-lab-header data-fullscreen data-title="Nina" data-back-label="Labs">
             <template data-slot="logo">
@@ -162,6 +163,7 @@
         <div id="loadingOverlay" class="overlay loading-overlay">
             <img class="loading-scene" src="../previews/nina.webp" alt="" decoding="async" fetchpriority="low">
             <div class="loading-card">
+                <img class="story-art" src="landscape.svg" width="480" height="112" alt="">
                 <span class="star-loader" aria-hidden="true">🫐</span>
                 <h1>Nina</h1>
                 <p id="loadingText" role="status">Acordando os filhotes…</p>
@@ -172,9 +174,10 @@
         <div id="menuOverlay" data-scene="vale" class="overlay menu-overlay" hidden>
             <div class="overlay-card menu-card">
                 <header class="menu-head">
+                    <img class="story-art" src="landscape.svg" width="480" height="112" alt="">
                     <p class="eyebrow">Depois da chuva</p>
                     <h1>Nina</h1>
-                    <p class="lede">Encontre os sete filhotes, colha amoras pelo caminho e leve a família de volta ao ninho.</p>
+                    <p class="lede">Dê uma amora a cada filhote e leve os sete ao ninho. Na pausa, escolha quem procurar.</p>
                 </header>
 
                 <div class="menu-grid">
@@ -240,6 +243,7 @@
 
         <div id="victoryOverlay" class="overlay" hidden>
             <div class="overlay-card compact-card victory-card">
+                <img class="story-art" src="landscape.svg" width="480" height="112" alt="">
                 <p class="eyebrow"><i></i> Piquenique completo</p>
                 <h2>Todos<br>chegaram em casa.</h2>
                 <p class="lede">Piu, Pata, Fofo, Lã, Miau, Ouri e Tata comem amoras no ninho.
@@ -268,7 +272,7 @@
 
     <script src="/labs/shared.js?v=17" defer></script>
     <script type="module" src="../shared/gfx/check-webgl.js"></script>
-    <script type="module" src="src/main.js?v=23"></script>
+    <script type="module" src="src/main.js?v=24"></script>
 </body>
 
 </html>

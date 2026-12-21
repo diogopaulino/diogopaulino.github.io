@@ -433,11 +433,20 @@ const RECIPES = {
             const f = 2 + Math.floor(rnd() * 9) + (i > 8 ? 8 : 0);
             return [Math.round(Math.cos(a) * f), Math.round(Math.sin(a) * f), rnd() * 6.28, 1 / (1 + f * 0.35)];
         });
-        return bake(size, (u, v) => {
+        // O shader já lê as normais com mipmaps. Leve o mesmo ruído periódico
+        // no alfa para recortar a espuma sem recalcular fBm em cada fragmento.
+        const foam = new Uint8Array(size * size);
+        let i = 0;
+        const set = bake(size, (u, v) => {
             let h = 0;
             for (const w of waves) h += Math.sin((u * w[0] + v * w[1]) * Math.PI * 2 + w[2]) * w[3];
-            return h * 0.12 + 0.5 + fbm2(u * 16, v * 16, 3, 16, 2) * 0.25;
+            const cells = fbm2(u * 16, v * 16, 3, 16, 2);
+            foam[i++] = cells * 255;
+            return h * 0.12 + 0.5 + cells * 0.25;
         }, (u, v, h, out) => shadeRGB(out, 1, 1, 1, h, 0.1), 3.5);
+        const pixels = set.normalMap.image.data;
+        for (let j = 0; j < foam.length; j++) pixels[4 * j + 3] = foam[j];
+        return set;
     }
 };
 

@@ -68,7 +68,8 @@ export class UI {
         const list = document.getElementById('landmarkList');
         if (!list) return;
         list.innerHTML = LANDMARKS.map(
-            (lm) => `<button type="button" class="hotspot-btn" data-goto="${lm.id}">
+            (lm, index) => `<button type="button" class="hotspot-btn" data-goto="${lm.id}">
+                <b class="chart-number" aria-hidden="true">${index + 1}</b>
                 <strong><i class="hotspot-check" aria-hidden="true"></i>${lm.name}</strong><span>${lm.blurb}</span>
             </button>`
         ).join('');
@@ -86,7 +87,7 @@ export class UI {
         document.querySelectorAll('#landmarkList [data-goto]').forEach((b) => {
             const done = visited.has(b.dataset.goto);
             b.classList.toggle('is-done', done);
-            b.setAttribute('aria-label', `${b.querySelector('strong')?.textContent || ''}${done ? ' (descoberto)' : ''}`);
+            b.setAttribute('aria-label', `${b.querySelector('.chart-number').textContent}. ${b.querySelector('strong').textContent}${done ? ' (descoberto)' : ''}`);
         });
         this._visited = visited;
         this.labelNodes.forEach((el) => el.classList.toggle('is-done', visited.has(el.dataset.id)));

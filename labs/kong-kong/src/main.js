@@ -1,7 +1,7 @@
 import { VIEW_W, VIEW_H, STEP } from './config.js?v=5';
 import { KongAudio } from './audio.js?v=5';
 import { createInput } from './input.js?v=6';
-import { KongGame } from './game.js?v=5';
+import { KongGame } from './game.js?v=7';
 import { LEVELS } from './levels.js?v=5';
 
 const canvas = document.getElementById('game');
@@ -117,11 +117,11 @@ document.getElementById('mapHome').addEventListener('click', () => game.toTitle(
 
 /** Conteúdo de cada tela: [kicker, título, texto, primário, secundário]. */
 const MENU = {
-  pause: () => ['Pausa', 'Pausado', 'Respire fundo. O jogo espera você.', ['Continuar', () => game.resume()], ['Mapa', () => game.toMap()]],
+  pause: () => ['Pausa', game.level.def.title, game.level.def.hint, ['Continuar', () => game.resume()], ['Mapa', () => game.toMap()]],
   clear: () => [
     `Fase ${game.levelIndex + 1} de ${LEVELS.length}`,
     'Fase concluída!',
-    'Muito bem! Kong Kong chegou à bandeira.',
+    `A seguir · ${LEVELS[game.levelIndex + 1]?.title ?? 'Ilha do Lenço'}`,
     ['Próxima fase', () => game.nextLevel()],
     ['Mapa', () => game.toMap()]
   ],
@@ -161,7 +161,9 @@ let shownMode = '';
 let shownCursor = -1;
 function syncMapLabel() {
   shownCursor = game.cursor;
-  mapPlay.textContent = `Jogar fase ${game.cursor + 1}`;
+  mapPlay.textContent = `${game.cursor + 1} · ${LEVELS[game.cursor].title}`;
+  document.getElementById('mapPrev').disabled = game.cursor === 0;
+  document.getElementById('mapNext').disabled = game.cursor >= game.save.unlocked - 1;
   mapPlay.setAttribute('aria-label', `Jogar fase ${game.cursor + 1}: ${LEVELS[game.cursor].title}`);
 }
 function syncScreens() {
@@ -193,10 +195,14 @@ function syncScreens() {
     primaryAction = primary[1];
     secondaryAction = secondary[1];
     menuStats.replaceChildren();
-    if (mode === 'clear' || mode === 'credits') {
+    if (mode === 'clear' || mode === 'credits' || mode === 'pause') {
       menuStats.append(stat(' bananas', String(game.levelBananas)), stat(' vidas', String(Math.max(0, game.lives))));
     } else if (mode === 'gameover') {
       menuStats.append(stat(' bananas nesta fase', String(game.levelBananas)));
+    }
+    if (game.level?.letters.length) {
+      const word = Object.entries(game.gotLetters).map(([letter, got]) => got ? letter : '·').join(' ');
+      menuStats.append(stat(' letras', word));
     }
     menuScreen.dataset.kind = mode;
   }

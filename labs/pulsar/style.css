@@ -642,3 +642,15 @@ footer {
     .hud #hudPreset, .hud .hud-dot { display: none; }
     #mixVolume { width: 62px; }
 }
+
+#undoOrb:disabled { opacity: .38; cursor: default; }
+@media (max-width: 410px) {
+    .floating-toolbar { gap: 2px; }
+    .floating-toolbar .divider { display: none; }
+}
+@media (max-width: 340px) { .floating-toolbar .preset-name { display: none; } }
+@media (min-height: 640px) {
+    .instructions { top: auto; bottom: calc(6rem + env(safe-area-inset-bottom)); transform: translateX(-50%); }
+}
+
+button svg[hidden] { display: none; }

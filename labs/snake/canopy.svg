@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="air" x2="0" y2="100%">
+      <stop stop-color="#85daca"/><stop offset=".46" stop-color="#c8edbc"/><stop offset="1" stop-color="#0a6964"/>
+    </linearGradient>
+    <radialGradient id="sun"><stop stop-color="#fffbbc"/><stop offset="1" stop-color="#f7eeb7" stop-opacity="0"/></radialGradient>
+    <linearGradient id="leaf" x2=".42" y2="1"><stop stop-color="#3eaa77"/><stop offset="1" stop-color="#064551"/></linearGradient>
+    <g id="leaflet">
+      <path d="M0 0Q-38-58-16-128L-11-80Q-11-108-15-136Q-11-156 1-175Q16-143 16-109L7-81L17-97L15-42Q11-22 0 0" fill="url(#leaf)"/>
+      <path d="M0 0L1-175Q16-143 16-109L7-81L17-97L15-42Q11-22 0 0" fill="#072f3d" opacity=".34"/>
+      <path d="M0 0L-1-151" stroke="#b7eb8a" opacity=".35" stroke-width="2"/>
+    </g>
+    <g id="palm">
+      <use xlink:href="#leaflet" transform="rotate(-30) scale(.66)"/><use xlink:href="#leaflet" transform="rotate(22) scale(.78)"/>
+      <use xlink:href="#leaflet" transform="rotate(78) scale(.8)"/><use xlink:href="#leaflet" transform="rotate(56) scale(1.13)"/>
+      <use xlink:href="#leaflet" transform="rotate(-9) scale(.95)"/><use xlink:href="#leaflet" transform="rotate(32) scale(.74)"/>
+    </g>
+    <g id="fern">
+      <path d="M0 0Q44-170 203-161Q117-142 97-106L127-115Q70-91 43-51L80-72Q23-28 0 0" fill="#07504f"/>
+      <path d="M0 0Q44-170 203-161Q48-160 0 0" fill="#6fc78d"/>
+    </g>
+    <g id="shore">
+      <path d="M-40 356Q120 345 240 483T723 503V900H-40Z" fill="#489d85"/>
+      <path d="M-35 390Q82 475 160 447Q181 437 221 501T621 631V900H-35Z" fill="#268374"/>
+      <path d="M-20 550Q175 531 302 636T750 722V900H-20Z" fill="#126464"/>
+      <path d="M-15 900Q138 690 318 782T784 841V900" fill="#08454a"/>
+      <path d="M30 832C7 573 211 518 148 137C189 423 28 509 -52 182" fill="none" stroke="#237763" stroke-width="7"/>
+      <path d="M86 644Q47 473 105 308Q121 273 100 250Q118 275 106 254Q82 227 89 198L76 236Q56 174 0 177V236Q68 300 16 439L-10 390V620" fill="#0d5150"/>
+      <g transform="translate(87 284) scale(.79)">
+        <use xlink:href="#fern"/><use xlink:href="#fern" transform="rotate(-28)"/><use xlink:href="#fern" transform="rotate(29)"/>
+      </g>
+      <use xlink:href="#palm" transform="translate(-5,655) scale(1.8)"/>
+      <use xlink:href="#palm" transform="translate(224,799) rotate(-21)"/>
+      <use xlink:href="#palm" transform="translate(65,924) rotate(15) scale(2.25)"/>
+      <use xlink:href="#palm" transform="translate(458,906) rotate(-46) scale(1.12)"/>
+      <path d="M-20 720Q108 658 234 758T429 867L558 920H-20" fill="#072e39"/>
+      <g transform="translate(308 818) rotate(17)"><use xlink:href="#palm" transform="scale(-1 1)"/></g>
+    </g>
+    <pattern id="dither" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="2" height="2" fill="#062b2a" opacity=".07"/></pattern>
+  </defs>
+  <path fill="url(#air)" d="M0 0H1440V900H0Z"/>
+  <circle cx="1070" cy="350" r="470" fill="url(#sun)"/>
+  <circle cx="1070" cy="350" r="87" fill="#fffbd6" opacity=".88"/>
+  <path d="M0 360Q160 290 227 401L315 365Q389 304 462 376L822 412Q922 403 948 376Q990 321 1030 405Q1124 385 1233 312T1440 290V900H0Z" fill="#58b7a2" opacity=".47"/>
+  <path d="M240 306q14-6 25 4q6-12 19-15m15-30q10-5 18 4q6-8 14-9m851-19q12-3 22 8q8-11 19-10" fill="none" stroke="#267868" stroke-width="3"/>
+  <use xlink:href="#shore"/><use xlink:href="#shore" transform="translate(1440 0) scale(-1 1)"/>
+  <path fill="url(#dither)" d="M0 0H1440V900H0Z"/>
+</svg>

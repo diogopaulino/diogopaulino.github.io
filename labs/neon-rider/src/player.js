@@ -7,7 +7,7 @@
 
 import { BIKE, ROAD } from './config.js?v=17';
 import { BikePhysics, BIKES } from './physics.js?v=17';
-import { createBike } from './models.js?v=17';
+import { createBike } from './models.js?v=19';
 
 /** Meia-largura útil (m): a moto encosta no meio-fio sem subir na calçada. */
 const HALF = ROAD.halfWidth - 0.45;
@@ -32,6 +32,8 @@ export class Player {
         this.auto = false;
         this.wheelSpin = 0;
         this.blink = 0;
+        this.braking = false;
+        this.box = { x: 0, z: 0, w: BIKE.width, l: BIKE.length };
     }
 
     get speed() { return this.phys.v; }
@@ -46,6 +48,8 @@ export class Player {
         this.invuln = 0;
         this.wobble = 0;
         this.alive = true;
+        this.braking = false;
+        this.wheelSpin = 0;
         this.root.visible = true;
         this.root.position.set(0, 0, 0);
         this.root.rotation.set(0, 0, 0);
@@ -57,6 +61,7 @@ export class Player {
         this.prevX = this.x;
         this.prevZ = this.z;
         this.prevLean = this.phys.lean;
+        this.braking = !this.alive || c.brake > .05;
         if (!this.alive) {
             // fim de corrida: freio suave até parar, sem esterço
             this.phys.step(h, IDLE_BRAKE, HALF);
@@ -104,8 +109,12 @@ export class Player {
             this.root.visible = true;
         }
 
-        const glow = this.root.userData.glow;
-        glow.material.opacity = Math.min(0.58, 0.10 + p.v / 280 + (p.nitroOn ? 0.22 : 0));
+        const { glow, tail, neck, mats } = this.root.userData;
+        neck.rotation.set(Math.min(.27, p.v * .004), -.4 * lean, -.48 * lean, 'YXZ');
+        tail.material = this.braking ? mats.braking : mats.neonA;
+        glow.material.color.copy(tail.material.color);
+        glow.position.z = this.braking ? .7 : 0;
+        glow.material.opacity = Math.min(0.58, (this.braking ? .36 : .1) + p.v / 280 + (p.nitroOn ? 0.22 : 0));
         glow.scale.x = 0.9 + Math.abs(lean) * 1.4;
     }
 
@@ -125,7 +134,9 @@ export class Player {
     }
 
     bounds() {
-        return { x: this.x, z: this.z, w: BIKE.width, l: BIKE.length };
+        this.box.x = this.x;
+        this.box.z = this.z;
+        return this.box;
     }
 }
 

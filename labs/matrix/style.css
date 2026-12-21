@@ -1,11 +1,10 @@
 :root {
-    --mx: #00ff41;
-    --mx-dim: rgba(0, 255, 65, 0.45);
-    --mx-glow: rgba(0, 255, 65, 0.25);
+    --mx: #47ff80;
+    --mx-glow: rgba(71, 255, 128, 0.25);
     --panel-bg: rgba(2, 8, 4, 0.92);
-    --panel-border: rgba(0, 255, 65, 0.16);
+    --panel-border: rgba(71, 255, 128, 0.16);
     --text-primary: rgba(215, 255, 225, 0.95);
-    --text-secondary: rgba(150, 220, 170, 0.55);
+    --text-secondary: #b4d5bc;
     --mono: 'Share Tech Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
@@ -32,6 +31,7 @@ body {
 }
 
 .container {
+    --focus-ring: var(--mx);
     position: relative;
     width: 100%;
     height: 100%;
@@ -49,7 +49,7 @@ body {
     display: block;
     background: #000;
     cursor: crosshair;
-    touch-action: manipulation;
+    touch-action: none;
 }
 
 /* ---------- Header ---------- */
@@ -62,11 +62,11 @@ header {
     z-index: 20;
     padding: 1.1rem 1.4rem !important;
     padding-top: max(1.1rem, env(safe-area-inset-top)) !important;
+    padding-inline: max(1.4rem, var(--safe-left)) max(1.4rem, var(--safe-right)) !important;
     margin: 0 !important;
     display: grid !important;
-    grid-template-columns: auto 1fr auto !important;
     align-items: center !important;
-    gap: 1rem !important;
+    gap: 0.5rem !important;
     max-width: none !important;
     width: auto !important;
     background: linear-gradient(to bottom, rgba(0, 0, 0, 0.85), transparent);
@@ -74,7 +74,7 @@ header {
 }
 
 header .back-link {
-    background: rgba(0, 255, 65, 0.06);
+    background: rgba(2, 16, 9, 0.84);
     border: 1px solid var(--panel-border);
     color: var(--text-secondary);
     font-family: var(--mono);
@@ -83,8 +83,8 @@ header .back-link {
 }
 
 header .back-link:hover {
-    background: rgba(0, 255, 65, 0.14);
-    border-color: rgba(0, 255, 65, 0.4);
+    background: #082216;
+    border-color: rgba(71, 255, 128, 0.4);
     color: var(--mx);
     box-shadow: 0 0 18px var(--mx-glow);
 }
@@ -114,7 +114,7 @@ header .app-logo svg {
 }
 
 .icon-btn {
-    background: rgba(0, 255, 65, 0.06);
+    background: rgba(2, 16, 9, 0.84);
     border: 1px solid var(--panel-border);
     color: var(--text-secondary);
     padding: 0.5rem;
@@ -128,8 +128,8 @@ header .app-logo svg {
 
 .icon-btn:hover,
 .icon-btn.is-active {
-    background: rgba(0, 255, 65, 0.15);
-    border-color: rgba(0, 255, 65, 0.4);
+    background: #082216;
+    border-color: rgba(71, 255, 128, 0.4);
     color: var(--mx);
     box-shadow: 0 0 16px var(--mx-glow);
 }
@@ -137,12 +137,12 @@ header .app-logo svg {
 /* Deixa o switch de tema com a cara do terminal */
 .theme-toggle {
     border-color: var(--panel-border);
-    background: rgba(0, 255, 65, 0.06);
+    background: rgba(2, 16, 9, 0.84);
     box-shadow: none;
 }
 
 .theme-toggle:hover {
-    border-color: rgba(0, 255, 65, 0.4);
+    border-color: rgba(71, 255, 128, 0.4);
 }
 
 .theme-toggle .sun-icon,
@@ -155,7 +155,7 @@ header .app-logo svg {
 .toggle-controls-btn {
     position: fixed;
     bottom: max(24px, env(safe-area-inset-bottom));
-    right: 24px;
+    right: max(24px, var(--safe-right));
     z-index: 15;
     background: var(--panel-bg);
     backdrop-filter: blur(16px);
@@ -177,7 +177,7 @@ header .app-logo svg {
 .toggle-controls-btn.hidden {
     opacity: 0;
     pointer-events: none;
-    transform: scale(0.8) translateY(16px);
+    transform: translateY(16px);
 }
 
 .toggle-controls-btn svg {
@@ -189,9 +189,9 @@ header .app-logo svg {
 .controls {
     position: fixed;
     top: 84px;
-    right: 20px;
-    bottom: 20px;
-    width: 310px;
+    right: max(20px, var(--safe-right));
+    bottom: max(20px, var(--safe-bottom));
+    width: min(350px, 100%);
     display: flex;
     flex-direction: column;
     background: var(--panel-bg);
@@ -199,7 +199,7 @@ header .app-logo svg {
     -webkit-backdrop-filter: blur(20px) saturate(140%);
     border: 1px solid var(--panel-border);
     border-radius: 16px;
-    box-shadow: 0 10px 50px rgba(0, 0, 0, 0.7), 0 0 70px rgba(0, 255, 65, 0.06);
+    box-shadow: 0 10px 50px rgba(0, 0, 0, 0.7), 0 0 70px rgba(71, 255, 128, 0.06);
     z-index: 18;
     overflow: hidden;
     transform: translateX(calc(100% + 40px));
@@ -218,9 +218,9 @@ header .app-logo svg {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 14px 16px;
+    padding: 6px 8px 6px 16px;
     border-bottom: 1px solid var(--panel-border);
-    background: rgba(0, 255, 65, 0.04);
+    background: rgba(71, 255, 128, 0.04);
 }
 
 .controls-header span {
@@ -235,19 +235,22 @@ header .app-logo svg {
     border: none;
     color: var(--text-secondary);
     cursor: pointer;
-    padding: 4px;
+    display: grid;
+    place-items: center;
     border-radius: 6px;
-    display: flex;
     transition: all 0.2s ease;
 }
 
 .close-btn:hover {
     color: var(--mx);
-    background: rgba(0, 255, 65, 0.12);
+    background: rgba(71, 255, 128, 0.12);
 }
 
 .controls-scroll {
     flex: 1;
+    min-height: 0;
+    overscroll-behavior: contain;
+    scroll-padding-block: 12px;
     overflow-y: auto;
     overflow-x: hidden;
     padding: 16px;
@@ -255,7 +258,7 @@ header .app-logo svg {
     flex-direction: column;
     gap: 18px;
     scrollbar-width: thin;
-    scrollbar-color: rgba(0, 255, 65, 0.3) transparent;
+    scrollbar-color: rgba(71, 255, 128, 0.3) transparent;
 }
 
 .controls-scroll::-webkit-scrollbar {
@@ -263,7 +266,7 @@ header .app-logo svg {
 }
 
 .controls-scroll::-webkit-scrollbar-thumb {
-    background: rgba(0, 255, 65, 0.3);
+    background: rgba(71, 255, 128, 0.3);
     border-radius: 2px;
 }
 
@@ -317,7 +320,7 @@ header .app-logo svg {
 }
 
 .preset-btn small {
-    font-size: 0.6rem;
+    font-size: 0.72rem;
     letter-spacing: 0.5px;
     color: var(--text-secondary);
     text-transform: uppercase;
@@ -332,7 +335,7 @@ header .app-logo svg {
 }
 
 .preset-btn.is-active {
-    background: rgba(0, 255, 65, 0.08);
+    background: rgba(71, 255, 128, 0.08);
     border-color: var(--panel-border);
 }
 
@@ -373,11 +376,24 @@ header .app-logo svg {
     font-size: 0.85rem;
     line-height: 1;
     letter-spacing: -1px;
+}
+
+.mirrored .glyph-sample {
     transform: scaleX(-1);
 }
 
+.glyph-sample svg {
+    display: block;
+    height: 1em;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.65;
+    stroke-linecap: square;
+    stroke-linejoin: bevel;
+}
+
 .glyph-btn span {
-    font-size: 0.5rem;
+    font-size: 0.66rem;
     text-transform: uppercase;
     letter-spacing: 0.4px;
 }
@@ -411,7 +427,7 @@ header .app-logo svg {
     border-radius: 8px;
     color: var(--text-secondary);
     font-family: var(--mono);
-    font-size: 0.65rem;
+    font-size: 0.76rem;
     letter-spacing: 0.5px;
     cursor: pointer;
     transition: all 0.22s ease;
@@ -451,14 +467,14 @@ header .app-logo svg {
 }
 
 .slider-header label {
-    font-size: 0.6rem;
+    font-size: 0.72rem;
     text-transform: uppercase;
     letter-spacing: 0.8px;
     color: var(--text-secondary);
 }
 
 .slider-value {
-    font-size: 0.65rem;
+    font-size: 0.76rem;
     color: var(--mx);
     font-variant-numeric: tabular-nums;
     text-shadow: 0 0 8px var(--mx-glow);
@@ -481,14 +497,14 @@ input[type="range"] {
 input[type="range"]::-webkit-slider-runnable-track {
     height: 3px;
     border-radius: 2px;
-    background: rgba(0, 255, 65, 0.15);
+    background: rgba(71, 255, 128, 0.15);
     border: none;
 }
 
 input[type="range"]::-moz-range-track {
     height: 3px;
     border-radius: 2px;
-    background: rgba(0, 255, 65, 0.15);
+    background: rgba(71, 255, 128, 0.15);
     border: none;
 }
 
@@ -581,8 +597,8 @@ input[type="range"]:focus-visible {
 }
 
 .switch-row input:checked~.switch {
-    background: rgba(0, 255, 65, 0.18);
-    border-color: rgba(0, 255, 65, 0.5);
+    background: rgba(71, 255, 128, 0.18);
+    border-color: rgba(71, 255, 128, 0.5);
 }
 
 .switch-row input:checked~.switch::after {
@@ -612,18 +628,18 @@ input[type="range"]:focus-visible {
     padding: 9px 11px;
     color: var(--mx);
     font-family: var(--mono);
-    font-size: 0.78rem;
-    letter-spacing: 1px;
+    font-size: 1rem;
+    letter-spacing: 0.25px;
     outline: none;
     transition: all 0.2s ease;
 }
 
 #message::placeholder {
-    color: rgba(150, 220, 170, 0.3);
+    color: #8aa990;
 }
 
 #message:focus {
-    border-color: rgba(0, 255, 65, 0.5);
+    border-color: rgba(71, 255, 128, 0.5);
     box-shadow: 0 0 14px var(--mx-glow);
 }
 
@@ -633,7 +649,7 @@ input[type="range"]:focus-visible {
     display: flex;
     align-items: center;
     justify-content: center;
-    background: rgba(0, 255, 65, 0.1);
+    background: rgba(71, 255, 128, 0.1);
     border: 1px solid var(--panel-border);
     border-radius: 8px;
     color: var(--mx);
@@ -642,15 +658,14 @@ input[type="range"]:focus-visible {
 }
 
 .mini-btn:hover {
-    background: rgba(0, 255, 65, 0.22);
+    background: rgba(71, 255, 128, 0.22);
     box-shadow: 0 0 14px var(--mx-glow);
 }
 
 .hint {
-    font-size: 0.6rem;
+    font-size: 0.72rem;
     line-height: 1.5;
     color: var(--text-secondary);
-    opacity: 0.75;
 }
 
 .wide-btn {
@@ -666,15 +681,15 @@ input[type="range"]:focus-visible {
     border-radius: 8px;
     color: var(--text-secondary);
     font-family: var(--mono);
-    font-size: 0.68rem;
+    font-size: 0.79rem;
     letter-spacing: 0.5px;
     cursor: pointer;
     transition: all 0.22s ease;
 }
 
 .wide-btn:hover {
-    background: rgba(0, 255, 65, 0.12);
-    border-color: rgba(0, 255, 65, 0.4);
+    background: rgba(71, 255, 128, 0.12);
+    border-color: rgba(71, 255, 128, 0.4);
     color: var(--mx);
 }
 
@@ -683,7 +698,7 @@ input[type="range"]:focus-visible {
 .control-footer {
     padding: 12px 16px;
     border-top: 1px solid var(--panel-border);
-    background: rgba(0, 255, 65, 0.03);
+    background: rgba(71, 255, 128, 0.03);
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -706,7 +721,7 @@ input[type="range"]:focus-visible {
     border: 1px solid;
     cursor: pointer;
     font-family: var(--mono);
-    font-size: 0.68rem;
+    font-size: 0.79rem;
     text-transform: uppercase;
     letter-spacing: 1px;
     transition: all 0.22s ease;
@@ -717,13 +732,13 @@ input[type="range"]:focus-visible {
 }
 
 .random-btn {
-    background: rgba(0, 255, 65, 0.1);
-    border-color: rgba(0, 255, 65, 0.3);
+    background: rgba(71, 255, 128, 0.1);
+    border-color: rgba(71, 255, 128, 0.3);
     color: var(--mx);
 }
 
 .random-btn:hover {
-    background: rgba(0, 255, 65, 0.2);
+    background: rgba(71, 255, 128, 0.2);
     box-shadow: 0 0 18px var(--mx-glow);
     transform: translateY(-1px);
 }
@@ -772,7 +787,7 @@ input[type="range"]:focus-visible {
 }
 
 .stat-label {
-    font-size: 0.55rem;
+    font-size: 0.67rem;
     text-transform: uppercase;
     letter-spacing: 0.8px;
     color: var(--text-secondary);
@@ -799,13 +814,13 @@ input[type="range"]:focus-visible {
     border: 1px solid var(--panel-border);
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
-    font-size: 0.62rem;
+    font-size: 0.74rem;
     letter-spacing: 0.5px;
     color: var(--text-secondary);
     white-space: nowrap;
     z-index: 12;
     pointer-events: none;
-    animation: hudFade 7s forwards;
+    transition: opacity 0.22s ease;
 }
 
 .hud b {
@@ -813,15 +828,19 @@ input[type="range"]:focus-visible {
     font-weight: 400;
 }
 
-@keyframes hudFade {
-    0%, 72% {
-        opacity: 1;
-    }
+.hud .touch-only,
+body:has(.controls.visible) .hud {
+    display: none;
+}
 
-    100% {
-        opacity: 0;
-        visibility: hidden;
-    }
+/* Atalhos não se sobrepõem ao link de retorno nem aparecem em telas de toque. */
+@media (max-width: 900px) {
+    .hud { display: none; }
+}
+
+@media (pointer: coarse) {
+    .hud span, .keys-only { display: none; }
+    .hud .touch-only { display: inline; }
 }
 
 /* ---------- Rodapé ---------- */
@@ -829,80 +848,66 @@ input[type="range"]:focus-visible {
 footer {
     position: fixed;
     bottom: max(16px, env(safe-area-inset-bottom));
-    left: 20px;
+    left: max(20px, var(--safe-left));
     width: auto;
     max-width: none;
     margin: 0;
     padding: 0;
     border: none;
     color: var(--text-secondary);
-    font-size: 0.65rem;
+    font-size: 0.76rem;
     z-index: 12;
     transition: opacity 0.35s ease;
 }
 
 footer a {
     color: var(--mx);
-    opacity: 0.55;
-    transition: opacity 0.2s ease;
+    text-shadow: 0 1px 4px #000, 0 0 8px #000;
+    background: #030e08c9;
+    border-radius: 8px;
 }
 
 footer a:hover {
-    opacity: 1;
+    color: #fff;
 }
 
 /* ---------- Modo cinema / tela cheia ---------- */
 
-body.cinema header,
-body.cinema footer,
-body.cinema .hud,
-body.cinema .toggle-controls-btn,
-body.cinema .controls {
-    opacity: 0;
-    pointer-events: none;
-    transform: translateY(-10px);
-}
-
-body.cinema .controls {
-    transform: translateX(calc(100% + 40px));
-}
-
-body.cinema.pointer-idle #matrix {
-    cursor: none;
-}
-
-body.cinema .cinema-exit {
-    opacity: 1;
-    pointer-events: auto;
+.cinema-tools {
+    position: fixed;
+    top: max(16px, var(--safe-top));
+    right: max(16px, var(--safe-right));
+    z-index: 30;
+    display: flex;
+    gap: 8px;
+    transition: opacity 0.2s ease;
 }
 
 .cinema-exit {
-    position: fixed;
-    top: 16px;
-    right: 16px;
-    z-index: 30;
-    padding: 8px 12px;
+    padding-inline: 14px;
     border-radius: 8px;
-    background: rgba(0, 0, 0, 0.6);
+    background: #021009db;
     border: 1px solid var(--panel-border);
     color: var(--text-secondary);
-    font-family: var(--mono);
-    font-size: 0.62rem;
+    font: 0.8rem var(--mono);
     letter-spacing: 1px;
     cursor: pointer;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.3s ease, color 0.2s ease;
 }
 
-body.cinema.pointer-idle .cinema-exit {
+.cinema-exit:hover { color: var(--mx); }
+
+/* A interface continua disponível ao teclado quando só está inativa.
+   No cinema, o JS também retira os controles normais da ordem de foco. */
+body:is(.cinema, .pointer-idle, :has(.boot[open])) :is(header, footer, .hud, .toggle-controls-btn),
+body.pointer-idle .cinema-tools,
+body.cinema.pointer-idle .pause-badge,
+.cinema-tools[inert] {
     opacity: 0;
     pointer-events: none;
 }
 
-.cinema-exit:hover {
-    color: var(--mx);
-    border-color: rgba(0, 255, 65, 0.4);
+body.pointer-idle #matrix {
+    cursor: none;
 }
 
 /* ---------- Sequência de abertura ---------- */
@@ -911,34 +916,32 @@ body.cinema.pointer-idle .cinema-exit {
     position: fixed;
     inset: 0;
     z-index: 40;
-    background:
-        repeating-linear-gradient(0deg, #0002 0 1px, transparent 1px 4px),
-        radial-gradient(ellipse at 50% 42%, #062416e0 0%, #010a06de 56%, #000b);
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    background: radial-gradient(ellipse at center, #010904b8, #0002 65%);
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 2rem;
-    transition: opacity 0.9s ease;
+    padding: 1rem;
+    transition: opacity 0.2s ease;
 }
 
-/* Precisa vencer o `display: flex` acima quando o atributo hidden é aplicado. */
-.boot[hidden] {
-    display: none;
-}
-
-.boot.fading {
-    opacity: 0;
-    pointer-events: none;
-}
+.boot::backdrop { background: transparent; }
+.boot[hidden] { display: none; }
+.boot.fading { opacity: 0; }
 
 .boot-text {
     font-family: var(--mono);
-    font-size: clamp(0.95rem, 2.6vw, 1.6rem);
+    font-size: clamp(1rem, 2.6vw, 1.6rem);
     line-height: 1.9;
     color: var(--mx);
     text-shadow: 0 0 8px var(--mx-glow), 0 0 26px var(--mx-glow);
     white-space: pre-wrap;
-    max-width: 30ch;
+    width: min(23ch, 100%);
     margin: 0;
 }
 
@@ -965,13 +968,13 @@ body.cinema.pointer-idle .cinema-exit {
     min-height: var(--touch-target);
     bottom: max(28px, var(--safe-bottom));
     right: max(28px, var(--safe-right));
-    background: transparent;
+    background: #06110f;
     border: 1px solid var(--panel-border);
     border-radius: 6px;
     padding: 7px 12px;
-    color: var(--text-secondary);
+    color: var(--mx);
     font-family: var(--mono);
-    font-size: 0.65rem;
+    font-size: 0.8rem;
     letter-spacing: 1px;
     cursor: pointer;
     transition: all 0.2s ease;
@@ -979,7 +982,7 @@ body.cinema.pointer-idle .cinema-exit {
 
 .boot-skip:hover {
     color: var(--mx);
-    border-color: rgba(0, 255, 65, 0.4);
+    border-color: rgba(71, 255, 128, 0.4);
 }
 
 /* ---------- Responsivo ---------- */
@@ -987,45 +990,44 @@ body.cinema.pointer-idle .cinema-exit {
 @media (max-width: 768px) {
     header {
         padding: 0.9rem 1rem !important;
+        padding-top: max(0.9rem, var(--safe-top)) !important;
+        padding-inline: max(1rem, var(--safe-left)) max(1rem, var(--safe-right)) !important;
     }
 
     header .app-logo {
-        font-size: 1.05rem;
-        letter-spacing: 0.25em;
+        letter-spacing: 0.12em;
+        text-indent: 0;
+        font-size: clamp(0.9rem, 4vw, 1rem);
     }
 
     .controls {
         top: auto;
-        bottom: 78px;
-        right: 14px;
-        left: 14px;
+        bottom: max(68px, calc(56px + var(--safe-bottom)));
+        right: max(14px, var(--safe-right));
+        left: max(14px, var(--safe-left));
         width: auto;
-        max-height: 62vh;
+        max-height: 68vh;
+        max-height: min(68dvh, 100dvh - 150px - var(--safe-top) - var(--safe-bottom));
     }
 
     .toggle-controls-btn {
         bottom: max(18px, env(safe-area-inset-bottom));
-        right: 18px;
-    }
-
-    .hud {
-        gap: 10px;
-        font-size: 0.55rem;
-        padding: 6px 10px;
-        max-width: calc(100% - 110px);
-        left: 14px;
-        transform: none;
-        overflow: hidden;
+        right: max(18px, var(--safe-right));
     }
 
     footer {
-        left: 14px;
+        left: max(14px, var(--safe-left));
         bottom: max(12px, env(safe-area-inset-bottom));
-        font-size: 0.6rem;
+        font-size: 0.72rem;
     }
 }
 
 @media (max-width: 420px) {
+    /* Tela cheia já ativa o cinema em telas estreitas. */
+    #cinema { display: none; }
+    header .app-logo { white-space: nowrap; }
+    .action-btn { letter-spacing: 0.4px; }
+
     .sliders-grid {
         grid-template-columns: 1fr;
     }
@@ -1034,48 +1036,27 @@ body.cinema.pointer-idle .cinema-exit {
         padding: 13px;
         gap: 15px;
     }
-
-    .hud span:nth-child(n+4) {
-        display: none;
-    }
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .boot-text::after {
-        animation: none;
-    }
+.icon-btn, .back-link, .close-btn, .glyph-btn, .switch-row, .cinema-exit, #injectMessage {
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
 }
-/* --- lab-responsive-pass --- */
-@media (max-width: 768px) {
-    header {
-        padding-top: max(0.9rem, env(safe-area-inset-top, 0px)) !important;
-        padding-inline: max(1rem, env(safe-area-inset-left, 0px)) max(1rem, env(safe-area-inset-right, 0px)) !important;
-    }
-    header .app-logo {
-        letter-spacing: 0.12em;
-        text-indent: 0;
-        font-size: clamp(0.8rem, 3.5vw, 0.95rem);
-    }
-    .icon-btn,
-    .close-btn { min-width: 44px; min-height: 44px; }
 
-    /* Painel de controles: no toque cada botão precisa dos 44px, mesmo os
-       compactos desenhados para o mouse. */
-    .glyph-btn { min-height: var(--touch-target, 44px); }
-    .mini-btn { width: var(--touch-target, 44px); min-height: var(--touch-target, 44px); }
-}
+#injectMessage { width: var(--touch-target); }
+#injectMessage:disabled, #capture[aria-busy] { opacity: .55; cursor: default; }
+#message { min-height: var(--touch-target); }
 
 /* --- remaster: pausa visível e acessível também no toque --- */
-.icon-btn .ic-play[hidden],
-.icon-btn .ic-pause[hidden] {
+.icon-btn[hidden], .icon-btn svg[hidden] {
     display: none;
 }
 
 .pause-badge {
     position: fixed;
-    top: 50%;
+    bottom: max(18px, var(--safe-bottom));
     left: 50%;
-    transform: translate(-50%, -50%);
+    transform: translateX(-50%);
     z-index: 14;
     display: inline-flex;
     align-items: center;
@@ -1107,74 +1088,40 @@ body.cinema.pointer-idle .cinema-exit {
 }
 
 @keyframes pauseIn {
-    from { opacity: 0; transform: translate(-50%, -40%); }
+    from { opacity: 0; transform: translate(-50%, 5px); }
 }
 
-body.cinema .pause-badge {
-    opacity: 0.85;
-}
-
-@media (max-width: 420px) {
-    .pause-badge {
-        max-width: calc(100vw - 32px);
-        letter-spacing: 0.1em;
-        font-size: 0.66rem;
-        white-space: normal;
-        text-align: center;
-    }
-}
-
-@media (max-height: 520px) and (orientation: landscape) {
-    .controls {
-        top: max(64px, env(safe-area-inset-top, 0px));
-        bottom: max(12px, env(safe-area-inset-bottom, 0px));
-        left: auto;
-        right: max(12px, env(safe-area-inset-right, 0px));
-        width: min(360px, 60vw);
-        max-height: none;
-    }
-
-    .hud {
-        display: none;
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .pause-badge {
-        animation: none;
-    }
+body.is-paused .hud,
+body:has(.controls.visible) .pause-badge {
+    display: none;
 }
 
 @media (max-width: 768px) {
-    /* HUD de atalhos acima do rodapé “voltar para home” (antes se sobrepunham). */
-    .hud {
-        bottom: calc(max(12px, env(safe-area-inset-bottom)) + 34px);
-    }
-}
-
-@media (max-width: 420px) {
-    /* No celular a tela cheia já cai no modo cinema; o botão extra só
-       espremia o título “MATRIX” em duas linhas. */
-    #cinema {
-        display: none;
-    }
-
-    header .app-logo {
+    .pause-badge {
+        bottom: calc(max(18px, var(--safe-bottom)) + 58px);
+        letter-spacing: 0.08em;
+        font-size: 0.72rem;
         white-space: nowrap;
     }
 }
 
 @media (max-height: 520px) and (orientation: landscape) {
-    /* Deitado sobra pouca altura: rodapé do painel compacto para a lista rolar. */
-    .controls-header { padding-block: 10px; }
+    .controls {
+        top: calc(max(8px, var(--safe-top)) + 56px);
+        bottom: max(12px, var(--safe-bottom));
+        left: auto;
+        right: max(12px, var(--safe-right));
+        width: min(360px, 60vw);
+        max-height: none;
+    }
+    header { padding-block: max(8px, var(--safe-top)) 4px !important; }
+    .controls-header { padding-block: 3px; }
     .control-footer { padding: 8px 12px; gap: 8px; }
-    .stats-bar { display: none; }
-    .action-btn { min-height: 40px; padding-block: 8px; }
+    .hud, .stats-bar { display: none; }
+    .pause-badge { bottom: max(18px, var(--safe-bottom)); }
 }
 
-.boot-skip { font-size: .8rem; color: var(--mx); background: #06110f; }
-@media (pointer: coarse) { .boot-skip .keys-only { display: none; } }
-
-@media (max-width: 768px), (pointer: coarse) {
-    #cinemaExit, #random, #reset { min-width: 44px; min-height: 44px; }
+@media (prefers-reduced-motion: reduce) {
+    .boot-text::after, .pause-badge { animation: none; }
+    .container * { transition: none; }
 }

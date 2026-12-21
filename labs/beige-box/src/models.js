@@ -1,11 +1,12 @@
 /**
- * Quarto 1994 construído só com primitivas e texturas de canvas.
+ * Quarto 1994 com texturas de canvas e caneca modelada no Blender.
  * Cada objeto interativo recebe `userData.iid` para o raycaster.
  */
 
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { applyMaps } from './textures.js?v=3';
+import { applyMaps } from './textures.js?v=4';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const interactives = [];
 
@@ -168,33 +169,37 @@ function buildWindow(room, mats, tex, refs) {
     win.position.set(-2.66, 1.45, -0.35);
 
     add(win, new THREE.BoxGeometry(0.08, 1.28, 1.52), mats.wood, { pos: [0.02, 0, 0] });
-    const sky = add(win, new THREE.PlaneGeometry(1.36, 1.12), std({
-        map: tex.nightSky, roughness: 1, metalness: 0, emissive: 0x1a2240, emissiveIntensity: 0.45
-    }), { pos: [-0.04, 0.02, 0], rot: [0, Math.PI / 2, 0], cast: false });
-    sky.material.map = tex.nightSky;
+    add(win, new THREE.PlaneGeometry(1.36, 1.12), std({
+        map: tex.nightSky, roughness: 1, metalness: 0,
+        emissiveMap: tex.nightSky, emissive: 0xb7cfff, emissiveIntensity: 1.25
+    }), { pos: [0.062, 0.02, 0], rot: [0, Math.PI / 2, 0], cast: false });
+    add(win, new THREE.BoxGeometry(0.2, 0.05, 1.6), mats.wood, { pos: [0.095, -0.57, 0] });
+    for (const z of [-0.53, 0.53]) {
+        add(win, new THREE.BoxGeometry(0.003, 1.05, 0.009), mats.beigeDark, { pos: [0.156, 0.026, z] });
+    }
 
-    const pane = add(win, new THREE.PlaneGeometry(1.32, 1.08), phys({
+    add(win, new THREE.PlaneGeometry(1.32, 1.08), phys({
         color: 0x88aacc,
         roughness: 0.05,
         metalness: 0.1,
         transparent: true,
         opacity: 0.18,
         clearcoat: 1
-    }), { pos: [0.05, 0.02, 0], rot: [0, Math.PI / 2, 0], cast: false });
+    }), { pos: [0.066, 0.02, 0], rot: [0, Math.PI / 2, 0], cast: false });
 
     const slats = new THREE.Group();
-    const slatGeo = new THREE.BoxGeometry(0.04, 0.045, 1.38);
+    const slatGeo = new THREE.BoxGeometry(0.007, 0.058, 1.38);
     const slatMat = std({ color: 0xe8dcc4, roughness: 0.7 });
     refs.blindSlats = [];
     for (let i = 0; i < 18; i++) {
         const s = add(slats, slatGeo, slatMat, {
-            pos: [0.08, 0.52 - i * 0.058, 0], cast: true
+            pos: [0.12, 0.52 - i * 0.058, 0], cast: true
         });
         refs.blindSlats.push(s);
     }
     win.add(slats);
     refs.blinds = slats;
-    refs.blindsOpen = 0.35;
+    refs.blindsOpen = 0.75;
     tag(win, 'blinds', 'Persianas', 'Abrir / fechar a lua');
     room.add(win);
 }
@@ -296,6 +301,28 @@ function buildDesk(root, mats, tex) {
     });
     add(desk, new RoundedBoxGeometry(0.42, 0.38, 0.72, 2, 0.01), mats.wood, { pos: [0.68, 0.38, 0] });
     add(desk, new RoundedBoxGeometry(0.38, 0.04, 0.68, 2, 0.008), mats.beigeDark, { pos: [0.68, 0.28, 0.02] });
+    // Uma única projeção de oclusão local, também nos aparelhos sem sombras.
+    const surface = document.createElement('canvas');
+    surface.width = 1024;
+    surface.height = 512;
+    const ink = surface.getContext('2d');
+    ink.filter = 'blur(11px)';
+    ink.fillStyle = '#1b0d08bf';
+    for (const [x, z, w, d] of [
+        [0.06, -0.18, 0.41, 0.35], [-0.68, -0.08, 0.23, 0.46], [0.08, 0.20, 0.47, 0.16],
+        [-0.28, -0.22, 0.13, 0.15], [0.4, -0.22, 0.13, 0.15], [0.62, 0.28, 0.09, 0.09],
+        [-0.48, 0.26, 0.14, 0.11], [0.70, -0.12, 0.22, 0.2], [0.78, 0.08, 0.18, 0.16],
+        [0.38, 0.3, 0.12, 0.12], [-0.38, 0.08, 0.20, 0.16]
+    ]) {
+        ink.fillRect((x - w / 2 + 0.92) * 1024 / 1.84, (z - d / 2 + 0.41) * 512 / 0.82,
+            w * 1024 / 1.84, d * 512 / 0.82);
+    }
+    const ao = new THREE.MeshBasicMaterial({
+        map: new THREE.CanvasTexture(surface), transparent: true, depthWrite: false
+    });
+    add(desk, new THREE.PlaneGeometry(1.84, 0.82), ao, {
+        pos: [0, 0.7629, 0], rot: [-Math.PI / 2, 0, 0], cast: false, receive: false
+    });
     root.add(desk);
 }
 
@@ -327,7 +354,7 @@ function buildCrt(root, mats, tex, screenTexture, refs) {
     refs.screenMat = screenMat;
     refs.screenTime = { value: 0 };
 
-    add(crt, new THREE.PlaneGeometry(0.305, 0.228), phys({
+    const cover = add(crt, new THREE.PlaneGeometry(0.305, 0.228), phys({
         color: 0x88aa99,
         roughness: 0.06,
         metalness: 0.12,
@@ -336,6 +363,9 @@ function buildCrt(root, mats, tex, screenTexture, refs) {
         clearcoat: 1,
         clearcoatRoughness: 0.04
     }), { pos: [0, 0.225, 0.162], cast: false });
+
+    // O vidro só reflete a sala. O mouse precisa atingir o fósforo curvo atrás dele.
+    cover.raycast = () => {};
 
     refs.crtLed = add(crt, new THREE.CylinderGeometry(0.012, 0.012, 0.01, 16), std({
         color: 0x111, roughness: 0.4, emissive: 0x22ff66, emissiveIntensity: 0
@@ -651,15 +681,23 @@ function buildSpeakers(root, mats, tex, refs) {
 function buildMug(root, mats, refs) {
     const g = new THREE.Group();
     g.position.set(0.62, 0.762, 0.28);
-    const mugMat = phys({ color: 0xf2efe8, roughness: 0.35, clearcoat: 0.4 });
-    add(g, new THREE.CylinderGeometry(0.032, 0.028, 0.07, 20, 1, true), mugMat, { pos: [0, 0.036, 0] });
-    add(g, new THREE.CylinderGeometry(0.028, 0.028, 0.004, 20), mugMat, { pos: [0, 0.002, 0] });
-    add(g, new THREE.TorusGeometry(0.022, 0.006, 8, 16, Math.PI), mugMat, {
-        pos: [0.032, 0.036, 0], rot: [0, 0, Math.PI / 2]
-    });
-    add(g, new THREE.CircleGeometry(0.027, 20), std({
-        color: 0x3a2210, roughness: 0.7, emissive: 0x221408, emissiveIntensity: 0.15
-    }), { pos: [0, 0.068, 0], rot: [-Math.PI / 2, 0, 0], cast: false });
+    const body = add(g, new THREE.CylinderGeometry(0.04, 0.036, 0.083, 20, 1, true),
+        phys({ color: 0xf2efe8, roughness: 0.29, clearcoat: 0.5 }), { pos: [0, 0.042, 0] });
+    // O esmalte, os filetes e a alça formam uma única malha autoral no Blender.
+    const url = new URL('../assets/caneca.glb', import.meta.url).href;
+    new GLTFLoader().load(url, (model) => {
+        const ceramic = model.scene.children[0];
+        body.geometry.dispose();
+        body.geometry = ceramic.geometry;
+        body.position.set(0, 0, 0);
+        body.material.vertexColors = true;
+        body.material.color.set(0xffffff);
+        body.material.needsUpdate = true;
+        ceramic.material.dispose();
+    }, undefined, () => { /* O cilindro mantém o objeto interativo sem rede. */ });
+    add(g, new THREE.CircleGeometry(0.036, 32), std({
+        color: 0x361907, roughness: 0.26
+    }), { pos: [0, 0.076, 0], rot: [-Math.PI / 2, 0, 0], cast: false });
     tag(g, 'mug', 'Caneca de café', 'Vapor ainda sobe');
     refs.mug = g;
     root.add(g);

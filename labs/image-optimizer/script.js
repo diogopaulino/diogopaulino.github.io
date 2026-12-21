@@ -349,7 +349,32 @@ function outputTypeFor(file) {
     return 'image/png';
 }
 
+// Só ofereça o codec que o navegador realmente consegue codificar.
+const purpose = $('#purpose');
+function profiles() {
+    const web = encodable.includes('image/webp') ? 'image/webp' : 'original';
+    return {
+        web: { format: web, quality: 79, maxSide: 1280 },
+        photo: { format: 'original', quality: 92, maxSide: 2560 },
+        thumb: { format: web, quality: 74, maxSide: 512 },
+        graphics: { format: 'image/png', quality: 100, maxSide: 0 }
+    };
+}
+function syncPurpose() {
+    purpose.value = Object.entries(profiles()).find(([, profile]) =>
+        Object.keys(profile).every(key => profile[key] === prefs[key]))?.[0] || 'manual';
+}
+purpose.addEventListener('change', () => {
+    const opts = profiles()[purpose.value];
+    if (!opts) return;
+    Object.assign(prefs, opts);
+    savePrefs();
+    syncControls();
+    reprocessAll();
+});
+
 function syncControls() {
+    syncPurpose();
     $$('.seg-btn').forEach((btn) => btn.setAttribute('aria-checked', String(btn.dataset.format === prefs.format)));
     qualityRange.value = String(prefs.quality);
     qualityValue.textContent = String(prefs.quality);
@@ -389,6 +414,8 @@ $$('.seg-btn').forEach((btn) => {
 let qualityTimer = 0;
 qualityRange.addEventListener('input', () => {
     prefs.quality = Number(qualityRange.value);
+    syncPurpose();
+    $('#volume').hidden = true;
     qualityValue.textContent = String(prefs.quality);
     clearTimeout(qualityTimer);
     // Espera o dedo parar antes de recomprimir o lote todo.
@@ -405,6 +432,7 @@ qualityRange.addEventListener('change', () => {
 
 maxSide.addEventListener('change', () => {
     prefs.maxSide = Number(maxSide.value) || 0;
+    syncPurpose();
     savePrefs();
     reprocessAll();
 });
@@ -797,6 +825,20 @@ function renderSummary() {
         return acc + (out ? out.blob.size : 0);
     }, 0);
     const pending = total - done - errors;
+    const volume = $('#volume');
+    volume.hidden = !before || !!pending || !!qualityTimer;
+    if (!volume.hidden) {
+        const base = Math.max(before, after);
+        $('#source-size').textContent = fmtBytes(before);
+        $('#result-size').textContent = fmtBytes(after);
+        $('#source-bar').style.width = (100 * before / base) + '%';
+        $('#result-bar').style.width = (100 * after / base) + '%';
+        const delta = (after / before - 1) * 100;
+        $('#delta').textContent = delta.toLocaleString('pt-BR', { signDisplay: 'exceptZero', maximumFractionDigits: 1 }) + '%';
+        volume.classList.toggle('bigger', after > before);
+        $('#delta-caption').textContent = before === after ? 'Sem alteração' :
+            fmtBytes(Math.abs(after - before)) + (after > before ? ' a mais' : ' a menos');
+    }
     let text = `${total} ${total === 1 ? "imagem" : "imagens"}`;
     if (done) {
         const saved = before ? Math.round((1 - after / before) * 100) : 0;
@@ -831,16 +873,16 @@ downloadAllBtn.addEventListener('click', async () => {
     label.textContent = 'Gerando ZIP…';
     try {
         // Nomes únicos dentro do ZIP.
-        const used = new Map();
-        const files = outs.map((o) => {
-            let name = o.name;
-            const n = used.get(name) || 0;
-            used.set(name, n + 1);
-            if (n) {
-                const dot = name.lastIndexOf('.');
-                name = `${name.slice(0, dot)}-${n + 1}${name.slice(dot)}`;
-            }
-            return { name, blob: o.blob };
+        const used = new Set();
+        const files = outs.map(({ name: fileName, blob }) => {
+            // a.jpg + outra a.jpg + a-2.jpg também precisam de três nomes.
+            const dot = fileName.lastIndexOf('.');
+            const stem = dot > 0 ? fileName.slice(0, dot) : fileName;
+            const ext = dot > 0 ? fileName.slice(dot) : '';
+            let name = fileName, suffix = 2;
+            while (used.has(name.toLowerCase())) name = `${stem}-${suffix++}${ext}`;
+            used.add(name.toLowerCase());
+            return { name, blob };
         });
         const zip = await makeZip(files);
         const url = URL.createObjectURL(zip);

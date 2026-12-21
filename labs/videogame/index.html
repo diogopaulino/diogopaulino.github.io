@@ -33,12 +33,12 @@
 
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=18">
-    <link rel="stylesheet" href="style.css?v=3">
+    <link rel="stylesheet" href="style.css?v=4">
     <link rel="stylesheet" href="mobile.css">
     <script src="/labs/videogame/lib/nostalgist.umd.js" defer></script>
     <script src="/labs/shared.js?v=17" defer></script>
     <script src="games.js?v=2" defer></script>
-    <script src="script.js?v=5" defer></script>
+    <script src="script.js?v=6" defer></script>
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -97,6 +97,7 @@
                 <section id="home" class="home">
                     <div class="intro-panel">
                         <div class="intro-head">
+                            <span class="console-label">16 bits</span>
                             <h1 class="intro-title">Biblioteca</h1>
                         </div>
                         <details class="game-help">
@@ -143,7 +144,7 @@
                                 <circle cx="11" cy="11" r="8"></circle>
                                 <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                             </svg>
-                            <input type="text" id="game-search" placeholder="Buscar jogos..." class="search-input"
+                            <input type="search" id="game-search" placeholder="Buscar jogos..." class="search-input"
                                 aria-label="Buscar jogos">
                         </div>
                         <button class="upload-btn-header" id="open-local-rom" type="button"
@@ -158,7 +159,14 @@
                         </button>
                         <input type="file" id="rom-file-input" accept=".md,.bin,.gen,.smd,.zip,.sfc,.smc" hidden>
                     </div>
-                    <span id="catalog-size" role="status"></span>
+                    <div class="shelf-bar">
+                        <div role="group" aria-label="Filtrar biblioteca">
+                            <button data-shelf="all" aria-pressed="true">Todos</button>
+                            <button data-shelf="favorites" aria-pressed="false">Favoritos</button>
+                            <button data-shelf="recent" aria-pressed="false">Recentes</button>
+                        </div>
+                        <span id="catalog-size" role="status"></span>
+                    </div>
                     <div id="games-grid" class="games-grid"></div>
                     <div class="bottom-section">
                         <div class="panel">
@@ -272,6 +280,11 @@
                             <div class="pause-row">
                                 <button type="button" class="pause-btn" data-menu="full">Tela cheia</button>
                                 <button type="button" class="pause-btn" data-menu="restart">Recomeçar</button>
+                            </div>
+                            <div class="btn-group pause-filter" role="group" aria-label="Filtro de imagem" data-setting="filter">
+                                <button data-value="pixel">Nítido</button>
+                                <button data-value="retro">CRT</button>
+                                <button data-value="smooth">Suave</button>
                             </div>
                             <button type="button" class="pause-btn danger" data-menu="exit">Sair para a
                                 biblioteca</button>

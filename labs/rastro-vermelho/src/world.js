@@ -18,7 +18,7 @@ import { hash, roadDistance, roadX, LANDMARKS, worldClock, clamp, lerp } from '.
 import { CHUNK, hAt, biome, terrainMaterial, terrainGeometry, GrassRing } from './terrain.js?v=15';
 import { variantMesh } from './assets.js?v=14';
 import { createMaterials, Batch, building, waterTower, windmill, fence, hitchingPost, wagon, tent, campfireLogs, watchtower, mineEntrance, cactusGeometry, mesaGeometry } from './props.js?v=14';
-import { createFolk, createTetheredHorse } from './actors.js?v=15';
+import { createFolk, createTetheredHorse } from './actors.js?v=18';
 
 export const CHUNK_SIZE = CHUNK;
 /** pr = teto do pixel ratio; radius = blocos em cada direção; grass = tufos do anel. */

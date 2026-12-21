@@ -11,7 +11,7 @@ import { limbGeometry, torsoGeometry } from '../../shared/realism.js?v=4';
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
 const CYL = new THREE.CylinderGeometry(1, 1, 1, 36);
-const SPH = new THREE.SphereGeometry(1, 36, 28);
+const SPH = new THREE.SphereGeometry(1, 18, 12);
 const CONE = new THREE.ConeGeometry(1, 1, 24);
 
 /**
@@ -65,34 +65,6 @@ const LAMP_HEAD = (() => {
         new THREE.Vector2(0.03, 0.16)
     ], 12);
     g.rotateZ(-Math.PI / 2);
-    return g;
-})();
-const SEDAN_FENDER = new THREE.LatheGeometry([
-    new THREE.Vector2(0.05, -0.55),
-    new THREE.Vector2(0.18, -0.15),
-    new THREE.Vector2(0.22, 0.2),
-    new THREE.Vector2(0.1, 0.48),
-    new THREE.Vector2(0.03, 0.62)
-], 16);
-SEDAN_FENDER.rotateZ(-Math.PI / 2);
-
-/** Capota de vidro da van: arco baixo, no lugar da caixa 1.55×0.42×1.5. */
-const VAN_GLASS = (() => {
-    const s = new THREE.Shape();
-    s.moveTo(-0.72, 0);
-    s.quadraticCurveTo(0, 0.18, 0.72, 0);
-    s.lineTo(0.6, -0.06);
-    s.quadraticCurveTo(0, 0.08, -0.6, -0.06);
-    s.closePath();
-    const g = new THREE.ExtrudeGeometry(s, {
-        depth: 1.4,
-        bevelEnabled: true,
-        bevelThickness: 0.015,
-        bevelSize: 0.02,
-        bevelSegments: 1,
-        curveSegments: 6
-    });
-    g.translate(0, 0, -0.7);
     return g;
 })();
 
@@ -161,20 +133,15 @@ export function createSharedMaterials(station) {
             color: station.neonB,
             toneMapped: false
         }),
+        // Vidro fumê fechado e fita translúcida dispensam a segunda
+        // renderização da cidade que transmission exigia a cada quadro.
         glass: new THREE.MeshPhysicalMaterial({
-            color: 0x081018,
-            roughness: 0.05,
-            metalness: 0.2,
-            transmission: 0.55,
-            thickness: 0.2,
-            clearcoat: 1,
-            clearcoatRoughness: 0.04,
-            transparent: true,
-            opacity: 0.7,
-            side: THREE.DoubleSide,
-            emissive: 0x112244,
-            emissiveIntensity: 0.35
+            color: 0x071528, roughness: .17, metalness: .48, clearcoat: 1,
+            clearcoatRoughness: .08, emissive: 0x102044, emissiveIntensity: .33
         }),
+        ground: carContact(),
+        running: new THREE.MeshBasicMaterial({ color: 0xc81d38, toneMapped: false }),
+        braking: new THREE.MeshBasicMaterial({ color: 0xff6246, toneMapped: false }),
         palm: new THREE.MeshPhysicalMaterial({
             color: 0x0d2a18,
             roughness: 0.75,
@@ -202,8 +169,6 @@ export function createSharedMaterials(station) {
             color: 0x8aa0c8,
             roughness: 0.08,
             metalness: 0.25,
-            transmission: 0.35,
-            thickness: 0.08,
             clearcoat: 0.8,
             emissive: 0x334466,
             emissiveIntensity: 0.55,
@@ -408,7 +373,16 @@ export function createBike(mats) {
     rider.add(chest, mesh(ball, suit, .19, .13, .17, 0, 1.013, -.3));
     const helmet = mesh(ball, paint, .158, .17, .18, 0, 1.475, .116);
     const visor = mesh(ball, mats.chrome, .16, .087, .138, 0, 1.492, .18);
-    rider.add(helmet, visor, mesh(ball, mats.neonB, .159, .017, .181, 0, 1.44, .115));
+    // Cabeça articulada na base do pescoço. O olhar antecipa a curva
+    // enquanto o guidão e as luvas continuam presos à carenagem.
+    const neck = new THREE.Group();
+    neck.position.set(0, 1.36, .045);
+    frame.add(neck);
+    for (const part of [helmet, visor, mesh(ball, mats.neonB, .159, .017, .181, 0, 1.44, .115)]) {
+        part.position.sub(neck.position);
+        part.castShadow = true;
+        neck.add(part);
+    }
     rider.add(mesh(ball, suit, .11, .144, .11, 0, 1.36, .045));
     const v = (x, y, z) => new THREE.Vector3(x, y, z);
     for (const sign of [-1, 1]) {
@@ -427,6 +401,10 @@ export function createBike(mats) {
         rider.add(mesh(ball, mats.neonB, .101, .033, .082, shoulder.x, shoulder.y + .022, shoulder.z - .008));
         rider.add(mesh(ball, mats.rubber, .074, .07, .073, elbow.x, elbow.y, elbow.z));
         rider.add(mesh(ball, mats.rubber, .086, .079, .095, knee.x, knee.y, knee.z));
+        // Duas faixas refletivas em V acompanham a inclinação da jaqueta.
+        const stripe = mesh(BOX, mats.neonB, .03, .268, .022, .079 * sign, 1.231, -.247);
+        stripe.rotation.set(.74, 0, -.38 * sign);
+        rider.add(stripe);
         const pipe = mesh(CYL, mats.chrome, .071, .51, .071, .204 * sign, .499, -.688);
         pipe.rotation.x = -1.23;
         const outlet = mesh(CYL, mats.dark, .055, .025, .055, pipe.position.x, .586, -.932);
@@ -447,119 +425,119 @@ export function createBike(mats) {
         for (const part of parts) part.dispose();
     }
 
-    root.userData = { lean, wheels, glow, paint, head, tail };
+    root.userData = { lean, wheels, glow, paint, head, tail, neck, mats };
     return root;
 }
 
+// O asfalto usa shader próprio e não recebe shadow maps. Oclusão
+// sob o chassi e manchas de luz são uma única textura por toda a frota.
+function carContact() {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.filter = 'blur(5px)';
+    ctx.fillStyle = '#02020bef';
+    ctx.fillRect(24, 59, 80, 138);
+    for (const x of [45, 83]) {
+        const light = ctx.createLinearGradient(0, 61, 0, 0);
+        light.addColorStop(0, '#fa143da8');
+        light.addColorStop(1, '#ff001100');
+        ctx.fillStyle = light;
+        ctx.fillRect(x - 7, 0, 14, 65);
+    }
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    return new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false });
+}
+
+/**
+ * Seções horizontais com cantos chanfrados. Cada anel descreve altura,
+ * meia largura e extremos longitudinais, em metros. A cintura, o teto
+ * e o recuo do vidro variam com a carroceria e a caixa de colisão.
+ */
+function coachwork(rings) {
+    const pos = [], uv = [], indices = [];
+    const corners = [[1, .8], [.91, 1], [-.91, 1], [-1, .8], [-1, -.8], [-.91, -1], [.91, -1], [1, -.8]];
+    for (const [y, width, back, front] of rings) {
+        const start = pos.length / 3;
+        for (const [x, z] of corners) {
+            pos.push(width * x, y, (front + back + z * (front - back)) * .5);
+            uv.push(x, z);
+        }
+        if (start) for (let i = 0; i < 8; i++) {
+            const a = start + i, b = start + (i + 1) % 8;
+            indices.push(a - 8, a, b - 8, b - 8, a, b);
+        }
+    }
+    const top = pos.length / 3 - 8;
+    for (let i = 1; i < 7; i++) indices.push(0, i, i + 1, top, top + i + 1, top + i);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    return geo;
+}
+
+function carGeometry(style) {
+    const van = style === 1, coupe = style === 2;
+    const half = van ? 2.4 : 2.1, belt = coupe ? .78 : .9, roof = van ? 1.8 : coupe ? 1.22 : 1.44;
+    const back = van ? -2.22 : coupe ? -1.69 : -1.32;
+    const front = van ? 1.65 : 1.35, rearRoof = back + (van ? .13 : .63);
+    const box = (x, y, z, w, h, d) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+    const shell = [coachwork([
+        [.22, .76, -half + .16, half - .18], [.34, .89, -half, half],
+        [.52, .909, -half, half], [belt - .06, .88, -half + .05, half - .08],
+        [belt, .82, -half + .14, half - .18]
+    ]), coachwork([[roof - .05, .71, rearRoof, front - .63], [roof, .64, rearRoof + .12, front - .74]])];
+    const rubber = [box(0, .39, -half, 1.74, .105, .07), box(0, .39, half, 1.74, .105, .07)];
+    const chrome = [box(0, .59, -half, .41, .14, .04)];
+    const tails = [], headlights = [];
+    for (const s of [-1, 1]) {
+        // Coluna B, retrovisor e uma frisa na soleira.
+        shell.push(box(s * .75, (roof + belt) / 2, -.21, .105, roof - belt, .077));
+        shell.push(box(s * .896, belt, front - .22, .23, .105, .13));
+        chrome.push(box(s * .902, .46, 0, .025, .025, half * 2 - 2));
+        tails.push(box(s * .51, .62, -half + .01, .44, .12, .07));
+        headlights.push(box(s * .53, .61, half - .01, .47, .14, .07));
+        for (const axle of [-1, 1]) {
+            const wheel = (r, d) => new THREE.CylinderGeometry(r, r, d, 16)
+                .rotateZ(Math.PI / 2).translate(s * .83, .32, axle * (half - .7));
+            rubber.push(wheel(.32, .22));
+            chrome.push(wheel(.195, .235));
+        }
+    }
+    return {
+        contact: new THREE.PlaneGeometry(3.4, half * 4).rotateX(-Math.PI / 2).translate(0, .016, 0),
+        length: half * 2, body: mergeGeometries(shell), rubber: mergeGeometries(rubber),
+        chrome: mergeGeometries(chrome), tails: mergeGeometries(tails), headlights: mergeGeometries(headlights),
+        glass: coachwork([[belt - .02, .81, back, front], [roof - .05, .705, rearRoof, front - .63]])
+    };
+}
+
+// O pool compartilha três conjuntos de geometrias. Cada carro usa seis
+// chamadas opacas, independentemente da quantidade de rodas e faróis.
+const cars = new Map();
 export function createCar(mats, kind = 0) {
     const g = new THREE.Group();
-    const bodyCol = [0x1a2030, 0x2a1520, 0x102028, 0x241810, 0x181828][kind % 5];
+    const style = kind % 3;
+    if (!cars.has(style)) cars.set(style, carGeometry(style));
+    const geo = cars.get(style);
     const body = new THREE.MeshPhysicalMaterial({
-        color: bodyCol,
-        roughness: 0.28,
-        metalness: 0.78,
-        clearcoat: 0.85,
-        clearcoatRoughness: 0.14,
-        roughnessMap: mats._scratch
+        color: [0x395886, 0x8b263e, 0x167673, 0x87421c, 0x514278][kind % 5],
+        roughness: .36, metalness: .6, clearcoat: .85, clearcoatRoughness: .14
     });
-
-    if (kind % 3 === 0) {
-        // Sedã — perfil lathe (comprimento ~4.2)
-        const sedanPts = [
-            new THREE.Vector2(0.35, -2.05),
-            new THREE.Vector2(0.72, -1.7),
-            new THREE.Vector2(0.82, -0.4),
-            new THREE.Vector2(0.78, 0.9),
-            new THREE.Vector2(0.55, 1.7),
-            new THREE.Vector2(0.22, 2.05)
-        ];
-        const sedanGeo = new THREE.LatheGeometry(sedanPts, 32);
-        sedanGeo.rotateX(Math.PI / 2);
-        sedanGeo.scale(0.95, 0.58, 1);
-        const sedan = new THREE.Mesh(sedanGeo, body);
-        sedan.name = 'carBody';
-        sedan.position.y = 0.55;
-        sedan.castShadow = true;
-        g.add(sedan);
-        g.add(mesh(SPH, mats.glass, 0.95, 0.38, 1.35, 0, 1.0, -0.15));
-        const fender = new THREE.Mesh(SEDAN_FENDER, body);
-        fender.position.set(0, 0.92, -1.2);
-        fender.scale.set(1.15, 0.55, 0.7);
-        fender.castShadow = true;
-        g.add(fender);
-    } else if (kind % 3 === 1) {
-        // Van / wagon
-        const vanPts = [
-            new THREE.Vector2(0.55, -2.2),
-            new THREE.Vector2(0.85, -1.6),
-            new THREE.Vector2(0.9, 0.2),
-            new THREE.Vector2(0.85, 1.5),
-            new THREE.Vector2(0.5, 2.1)
-        ];
-        const vanGeo = new THREE.LatheGeometry(vanPts, 28);
-        vanGeo.rotateX(Math.PI / 2);
-        vanGeo.scale(0.95, 0.75, 1);
-        const van = new THREE.Mesh(vanGeo, body);
-        van.name = 'carBody';
-        van.position.y = 0.75;
-        van.castShadow = true;
-        g.add(van);
-        const cabin = new THREE.Mesh(VAN_GLASS, mats.glass);
-        cabin.position.set(0, 1.2, 0.35);
-        cabin.castShadow = false;
-        cabin.receiveShadow = true;
-        g.add(cabin);
-    } else {
-        // Coupé baixo
-        const coupePts = [
-            new THREE.Vector2(0.28, -1.75),
-            new THREE.Vector2(0.68, -1.35),
-            new THREE.Vector2(0.75, -0.2),
-            new THREE.Vector2(0.7, 0.9),
-            new THREE.Vector2(0.4, 1.45),
-            new THREE.Vector2(0.15, 1.75)
-        ];
-        const coupeGeo = new THREE.LatheGeometry(coupePts, 28);
-        coupeGeo.rotateX(Math.PI / 2);
-        coupeGeo.scale(0.92, 0.48, 1);
-        const coupe = new THREE.Mesh(coupeGeo, body);
-        coupe.name = 'carBody';
-        coupe.position.y = 0.48;
-        coupe.castShadow = true;
-        g.add(coupe);
-        g.add(mesh(SPH, mats.glass, 0.75, 0.28, 1.2, 0, 0.82, 0.1));
+    for (const [key, mat] of Object.entries({ body, rubber: mats.rubber, chrome: mats.chrome,
+        glass: mats.glass, headlights: mats.neonB, tails: mats.running })) {
+        const part = new THREE.Mesh(geo[key], mat);
+        part.castShadow = key === 'body' || key === 'glass';
+        part.receiveShadow = part.castShadow;
+        if (key === 'tails') g.userData.tails = part;
+        g.add(part);
     }
-
-    const lampGeo = new THREE.LatheGeometry([
-        new THREE.Vector2(0.015, 0),
-        new THREE.Vector2(0.055, 0.015),
-        new THREE.Vector2(0.07, 0.04),
-        new THREE.Vector2(0.055, 0.07),
-        new THREE.Vector2(0.02, 0.09)
-    ], 14);
-    lampGeo.rotateX(Math.PI / 2);
-    const addLamp = (mat, x, y, z, rear) => {
-        const m = new THREE.Mesh(lampGeo, mat);
-        m.name = 'carLamp';
-        m.position.set(x, y, z);
-        m.scale.set(2.2, 0.9, 1);
-        if (rear) m.rotation.y = Math.PI;
-        g.add(m);
-    };
-    addLamp(mats.neonB, 0.32, 0.52, 1.82, false);
-    addLamp(mats.neonB, -0.32, 0.52, 1.82, false);
-    addLamp(mats.neonA, 0.36, 0.5, -1.78, true);
-    addLamp(mats.neonA, -0.36, 0.5, -1.78, true);
-
-    for (const [x, z] of [[0.7, 1.35], [-0.7, 1.35], [0.7, -1.4], [-0.7, -1.4]]) {
-        const tire = mesh(CYL, mats.rubber, 0.28, 0.18, 0.28, x, 0.28, z);
-        tire.rotation.z = Math.PI / 2;
-        const rim = mesh(CYL, mats.chrome, 0.16, 0.19, 0.16, x, 0.28, z);
-        rim.rotation.z = Math.PI / 2;
-        g.add(tire, rim);
-    }
-
-    g.userData.length = kind % 3 === 1 ? 4.8 : 4.2;
+    g.add(new THREE.Mesh(geo.contact, mats.ground));
+    g.userData.length = geo.length;
     g.userData.width = 1.9;
     return g;
 }

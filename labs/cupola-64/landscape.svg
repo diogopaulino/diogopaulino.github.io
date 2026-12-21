@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 112" width="960" height="224">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#243cad"/><stop offset=".62" stop-color="#5eceff"/><stop offset="1" stop-color="#b0ecde"/>
+    </linearGradient>
+    <linearGradient id="ridge" x2=".2" y2="1">
+      <stop stop-color="#578dd8"/><stop offset="1" stop-color="#284583"/>
+    </linearGradient>
+    <radialGradient id="light">
+      <stop stop-color="#fffdd9"/><stop offset=".15" stop-color="#ffdd84" stop-opacity=".8"/><stop offset="1" stop-color="#ffd591" stop-opacity="0"/>
+    </radialGradient>
+    <path id="glint" d="M0-5 1-1 5 0 1 1 0 5-1 1-5 0-1-1Z" fill="#fff8bf"/>
+    <path id="pine" d="M0-37 5-24 3-25 8-15 5-16 11-5 2-7 2 0H-2V-7L-10-4-5-15-8-14-3-25-6-23Z"/>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h480v112H0z"/>
+  <g fill="#16296b">
+
+    <g fill="#eafdf9">
+      <path d="M0 24q19-7 30 12Q70 1 93 38q30-6 49 6H0zm316 10q12-19 38-7 23-32 56-3 49-7 70 10zm-209-8q21-21 44-3l42 3z"/>
+    </g>
+    <path fill="url(#ridge)" d="M0 67q42-19 85 5 73-14 131-7 112 13 137 2 43-14 70-4 33-23 57-3v52H0Z"/>
+    <path fill="#9edfee" d="M0 75h480v37H0Z"/>
+    <path fill="#4aa4d1" d="M0 83h104l-21 4h-60l50 7H0zm480 8-134-3 67-2 14-5 53-2zM54 105h352l-65 4H74Z"/>
+    <path fill="#d69574" d="M85 80q48-16 111-23t189 23l-78 22H152Z"/>
+    <ellipse fill="#85da63" cx="236" cy="77" rx="151" ry="16"/>
+    <path fill="#3aab76" d="M118 69q-10-17 12-21 6-15 21-5 23-4 29 20zm184-2q4-26 24-20 19-23 37 6l-8 14z"/>
+    <path fill="#fff7d6" stroke="#253774" stroke-width="2" d="M175 78V44h23v10h16V36h52v18h16V44h23v34z"/>
+    <path fill="#e94b4d" stroke="#672d5a" stroke-width="2" d="M170 44l16-27 17 27zm106 0 17-27 17 27zm-66-7q27-46 60 0z"/>
+    <path d="M184 52h5v12h-5zm106 0h5v12h-5zm-63 27V65a13 12 0 0 1 26 0v14z"/>
+    <path fill="#ffea87" stroke="#dd9025" stroke-width="2" d="m240 4 6 11 15 3-11 10 3 14-13-6-13 6 2-14-10-10 15-3Z"/>
+    <path fill="#ffdb9e" d="M230 77h21l42 16H189z"/>
+    <use href="#glint" x="136" y="30"/><use href="#glint" x="329" y="14"/><use href="#glint" x="380" y="49"/>
+    <g fill="#ffe079" stroke="#e58838" stroke-width="3">
+      <ellipse cx="55" cy="59" rx="7" ry="11"/><ellipse cx="80" cy="51" rx="7" ry="11"/>
+      <ellipse cx="397" cy="55" rx="7" ry="11"/><ellipse cx="424" cy="47" rx="7" ry="11"/>
+    </g>
+  </g>
+</svg>

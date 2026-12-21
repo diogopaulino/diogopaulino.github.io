@@ -237,7 +237,12 @@ class Builder {
         const w = V.w;
         const sum = w[1] + w[3] + w[5] + w[7] || 1;
         this.si.push(w[0], w[2], w[4], w[6]);
-        this.sw.push(w[1] / sum, w[3] / sum, w[5] / sum, w[7] / sum);
+        // Quantiza as fronteiras acumuladas. As quatro parcelas sempre somam 65535,
+        // inclusive nas emendas de três ou quatro ossos. A GPU lê o valor normalizado.
+        const a = Math.round(65535 * w[1] / sum);
+        const b = Math.round(65535 * (w[1] + w[3]) / sum);
+        const c = Math.round(65535 * (w[1] + w[3] + w[5]) / sum);
+        this.sw.push(a, b - a, c - b, 65535 - c);
         return this.n++;
     }
 
@@ -321,8 +326,8 @@ class Builder {
         geo.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
         geo.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
         geo.setAttribute('aPbr', new THREE.Float32BufferAttribute(this.pbr, 3));
-        geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(this.si, 4));
-        geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(this.sw, 4));
+        geo.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(this.si, 4));
+        geo.setAttribute('skinWeight', new THREE.Uint16BufferAttribute(this.sw, 4, true));
         const slots = Object.keys(this.idx);
         const all = [];
         for (const s of slots) {
@@ -1435,7 +1440,7 @@ function buildGeometry(o) {
 
     // pelve / tronco
     const botIsSkin = o.bottom === 'none' && !clothed;
-    const pelvisMat = o.bottom === 'loincloth' ? mat(botC, 0.85) : botIsSkin ? (V) => skinV(V) : mat(o.bottom === 'none' ? topC : botC, 0.95);
+    const pelvisMat = longTop ? topMat : o.bottom === 'loincloth' ? mat(botC, 0.85) : botIsSkin ? (V) => skinV(V) : mat(o.bottom === 'none' ? topC : botC, 0.95);
     torsoShell(0.845, 1.03, { slot: botIsSkin ? 'skin' : o.bottom === 'loincloth' ? 'hard' : 'fabric', col: pelvisMat, infl: botIsSkin || longTop ? 0.003 : 0.013, capBot: true });
     if (!clothed) {
         torsoShell(1.0, 1.48, {
@@ -1452,12 +1457,25 @@ function buildGeometry(o) {
             }
         });
     } else {
-        const hemY = longTop ? 1.0 : 0.925;
+        // A camisa termina sobre o cós. Um pouco de folga na cintura evita
+        // que as calças atravessem o tecido; as dobras partem dos pontos de tensão.
+        const hemY = longTop ? 1.0 : o.vest != null ? 0.925 : 0.975;
+        const shirtInfl = (yc, th) => {
+            const waist = gs(yc - 1.085, 0.082);
+            const drape = Math.cos(6 * th + 2 * Math.cos(th) + 26 * yc);
+            const fold = Math.cos(3 * th - 31 * yc);
+            return topInfl + waist * (0.0045 * drape + 0.0025 * fold) * ss(1.0, 1.06, yc)
+                + (longTop ? 0 : (o.vest != null ? 0.006 : 0.008) * ss(1.12, 1.02, yc));
+        };
         torsoShell(hemY, 1.48, {
             slot: 'fabric', weld: longTop ? 'gown' : null, seg: longTop ? gownSeg : 0,
-            col: shadeMat(topMat, topInfl),
-            infl: (yc, th) => topInfl + wrinkle(yc, th, 1.09, o.belt != null ? 0.0035 : 0.0015) * ss(1.0, 1.04, yc) + (longTop ? 0 : 0.002 * ss(1.0, 0.93, yc)),
-            hem: longTop ? 0 : 0.006
+            col: (V, th, yc, inf) => {
+                topMat(V);
+                // Oclusão sob o braço e nos vales da dobra, calculada uma vez na malha.
+                const pit = gs(Math.abs(th) - PI / 2, 0.53) * gs(yc - 1.28, 0.14);
+                V.c.multiplyScalar(clamp(1 + (inf - topInfl) * 35, 0.65, 1.12) * (1 - 0.44 * pit));
+            },
+            infl: shirtInfl, hem: longTop ? 0 : 0.004
         });
         // gola
         if (!lo) torsoShell(1.448, 1.482, { slot: 'fabric', col: mat(trimC, 0.9), infl: topInfl + 0.005 });
@@ -1473,25 +1491,42 @@ function buildGeometry(o) {
                 : sl === 'puff' ? (yc) => 0.007 + 0.027 * gs(yc - 1.35, 0.07)
                     : (yc, th) => base + wrinkle(yc, th, 1.14, 0.0055) + wrinkle(yc, th + 1, 0.97, 0.004) + wrinkle(yc, th + 2, 1.3, 0.003);
             limbShell('arm', side, ARM_TOP, hem, { slot: 'fabric', col: shadeMat(plate ? mat(mailC, 0.5, 0.85) : topMat, base), infl, capTop: true, cuff: sl === 'wide' ? 0.002 : 0.005 });
+            // Punho dobrado com debrum e friso. Usa o mesmo grupo de tecido da manga.
+            if (!lo && !mail && !plate && !halfPlate && sl !== 'wide' && o.gloves === 'none') {
+                const width = hem > 1 ? 0.032 : 0.055;
+                const cuff = [0, 0.18, 0.27, 0.65, 0.76, 0.94, 1];
+                bd.grid(D.segL, cuff.length - 1, (V, u, t, i, j) => {
+                    const th = u * TAU - PI;
+                    const yc = hem + (1 - cuff[j]) * width;
+                    const edge = j === 0 || j === cuff.length - 1;
+                    armPoint(side, th, yc, base + (edge ? 0.005 : 0.009), V.p);
+                    armW(V, side, yc);
+                    V.c.copy(j === 1 || j === 4 || j === 5 ? trimC : topC);
+                    if (edge) V.c.multiplyScalar(0.55);
+                    V.u = u * 0.3125;
+                    V.v = V.p.y;
+                    V.r = 0.86;
+                }, { slot: 'fabric' });
+            }
             if (sl === 'wide' || hem > 0.95) limbShell('arm', side, Math.min(ARM_TOP, hem + (sl === 'wide' ? 0.3 : 0.03)), 0.885, { slot: 'skin', col: skinLimb(1.14, -1) });
         } else {
             limbShell('arm', side, ARM_TOP, 0.885, { slot: 'skin', col: skinLimb(1.14, -1), capTop: true });
         }
     }
 
-    // pernas
+    // pernas — a parte da coxa coberta pela túnica não precisa de outra casca.
     const bootTop = o.shoes === 'boots' ? 0.36 : o.shoes === 'tall' ? 0.5 : sab ? 0.2 : 0;
     for (const side of [1, -1]) {
         const bt = o.bottom;
         let hem = bt === 'pants' ? 0.105 : bt === 'shorts' ? 0.57 : bt === 'breeches' ? 0.42 : 9;
         if (bootTop && hem < bootTop) hem = bootTop - 0.04;
         if (hem < 2) {
-            limbShell('leg', side, LEG_TOP, hem, {
+            limbShell('leg', side, longTop ? 0.77 : LEG_TOP, hem, {
                 slot: 'fabric', col: shadeMat(mat(botC, 0.95), 0.009), capTop: true, cuff: bootTop && hem < bootTop ? 0 : 0.005,
                 infl: (yc, th) => 0.009 + wrinkle(yc, th, 0.5, 0.0055) + wrinkle(yc, th + 2, 0.2, 0.0045) + wrinkle(yc, th + 1, 0.76, 0.003) + 0.004 * gs(yc - 0.8, 0.12)
             });
         }
-        const skinTop = hem < 2 ? hem + 0.03 : LEG_TOP;
+        const skinTop = hem < 2 ? hem + 0.03 : longTop ? 0.77 : LEG_TOP;
         const skinBot = bootTop ? bootTop - 0.04 : 0.07;
         if (skinTop > skinBot + 0.02) limbShell('leg', side, skinTop, skinBot, { slot: 'skin', col: skinLimb(0.5, 1), capTop: hem > 2 });
         if (bootTop) {
@@ -1521,6 +1556,12 @@ function buildGeometry(o) {
             const n = Math.max(2, Math.round((top - q.y0) / (D.gap * 1.6)));
             for (let k = rows.length ? 1 : 0; k <= n; k++) rows.push(lerp(top, q.y0, k / n));
         }
+        // As faixas fazem parte da saia. A barra acompanha exatamente as
+        // mesmas pregas e os mesmos ossos; não há uma segunda casca sobreposta.
+        if (q.trim && !lo) {
+            rows.pop();
+            rows.push(q.y0 + 0.042, q.y0 + 0.035, q.y0 + 0.021, q.y0 + 0.015, q.y0 + 0.004, q.y0);
+        }
         const lip = q.hem !== false;
         const a0 = q.arc ? q.arc[0] : -PI;
         const a1 = q.arc ? q.arc[1] : PI;
@@ -1544,12 +1585,12 @@ function buildGeometry(o) {
                 const sn = Math.sin(th);
                 const cs = Math.cos(th);
                 fd = Math.sin(th * (q.nFold || 9) + 1.3 + 2 * f) * 0.5 + 0.5;
-                const k = 1 + (q.fold || 0) * fe * (fd - 0.5) * 2 - (isLip ? 0.03 : 0);
+                const k = 1 + (top === 'tunic' ? 0.08 * ss(0.94, 0.8, yc) : 0) + (q.fold || 0) * fe * (fd - 0.5) * 2 - (isLip ? 0.03 : 0);
                 const rx = lerp(rx0, q.hemRx, fe) * k;
                 const rz = lerp(rz0, q.hemRz, fe) * k;
                 V.p.set(rx * spow(sn, 0.87), Y(yc), -0.006 * dK + (q.zOff || 0) * fe + rz * spow(cs, 0.87));
                 // pesos
-                const kT = 0.96 * ss(0.93, 0.74, yc);
+                const kT = 0.96 * ss(0.93, top === 'tunic' ? 0.83 : 0.74, yc);
                 const kS = ss(0.52, 0.22, yc) * 0.9;
                 const sL = ss(-0.05, 0.05, V.p.x);
                 V.w[0] = B.skirt;
@@ -1564,7 +1605,15 @@ function buildGeometry(o) {
             V.u = s * U;
             V.v = V.p.y;
             q.col(V, th, yc, fd);
-            if (yc < 0.93) V.c.multiplyScalar(0.62 + 0.42 * fd);
+            if (q.trim && yc < q.y0 + 0.038) {
+                const edge = yc - q.y0;
+                if (edge > 0.018 || edge < 0.007) {
+                    V.c.copy(trimC);
+                    V.r = 0.64;
+                }
+            }
+            if (yc < 0.93) V.c.multiplyScalar(0.54 + 0.52 * fd);
+            if (isLip) V.c.multiplyScalar(0.48);
         }, { slot: q.slot, wrap: !q.arc, inside: V3(0, Y((q.y0 + q.y1) / 2), 0), weld: q.weld });
     }
     const hipW = 0.176 * torsoWK(0.93);
@@ -1572,8 +1621,7 @@ function buildGeometry(o) {
         const S = top === 'dress' ? { y0: 0.075, rx: 0.33, rz: 0.31, fold: 0.125, n: 10 }
             : top === 'robe' ? { y0: 0.05, rx: 0.25, rz: 0.22, fold: 0.095, n: 8 }
                 : { y0: mail ? 0.7 : 0.66, rx: hipW + 0.045, rz: 0.118 * dK + 0.05, fold: mail ? 0.02 : 0.075, n: 9 };
-        skirtShell({ y1: 1.0, y0: S.y0, hemRx: Math.max(S.rx, hipW + 0.03), hemRz: Math.max(S.rz, 0.12 * dK + 0.03), fold: S.fold, nFold: S.n, infl: topInfl, slot: 'fabric', col: topMat, weld: 'gown', seg: gownSeg });
-        if (!mail) skirtShell({ y1: S.y0 + 0.045, y0: S.y0 - 0.004, hemRx: Math.max(S.rx, hipW + 0.03) + 0.004, hemRz: Math.max(S.rz, 0.12 * dK + 0.03) + 0.004, fold: S.fold, nFold: S.n, infl: topInfl, slot: 'fabric', col: mat(trimC, 0.9), hem: false, seg: gownSeg });
+        skirtShell({ y1: 1.0, y0: S.y0, hemRx: Math.max(S.rx, hipW + 0.03), hemRz: Math.max(S.rz, 0.12 * dK + 0.03), fold: S.fold, nFold: S.n, infl: topInfl, slot: 'fabric', col: topMat, weld: 'gown', seg: gownSeg, trim: !mail });
     }
     if (o.bottom === 'skirt') {
         skirtShell({ y1: 1.03, y0: 0.36, hemRx: 0.27, hemRz: 0.25, fold: 0.07, nFold: 10, infl: 0.012, slot: 'fabric', col: mat(botC, 0.95) });
@@ -1618,7 +1666,7 @@ function buildGeometry(o) {
                 V.r = 0.9;
                 if (th < 0.24 || th > TAU - 0.24) V.c.multiplyScalar(0.7);
             },
-            infl: (yc) => topInfl + 0.009 + 0.004 * ss(1.1, 0.96, yc)
+            infl: (yc) => topInfl + 0.011 + 0.006 * ss(1.1, 0.96, yc)
         });
     }
 
@@ -1808,9 +1856,17 @@ function buildGeometry(o) {
     const hl = (th) => hairlineY(Math.abs(th));
     const jit = (th, k = 2.6) => vnoise(th * k + o.seed * 3.1) - 0.5;
     const clump = (th, tt) => 0.5 + 0.5 * Math.sin(th * 7 + tt * 2.2 + 2.5 * vnoise(th * 1.7 + 5 + o.seed));
+    // A nuca faz a curva sobre os ombros, recuando até as costas. O mesmo
+    // deslocamento vale para a casca e as mechas soltas da ponta.
+    function drapeHair(p, th, tt, y) {
+        const neck = ss(0.065, -0.105, y) * ss(1.08, 1.92, Math.abs(th));
+        const curl = Math.sin(th * 10 + 2.8 * Math.sin(14 * y));
+        p.x *= 1 + neck * (0.35 + 0.1 * curl);
+        p.z -= neck * ((0.125 * dK + 0.055) / kH - 0.095 + 0.01 * curl);
+    }
     const hairCol = (V, th, tt, y, tuckRow) => {
         const cl = clump(th, tt);
-        V.c.copy(hairC).multiplyScalar((0.76 + 0.36 * cl) * (tuckRow ? 0.45 : 1) * (0.85 + 0.15 * tt));
+        V.c.copy(hairC).multiplyScalar((0.60 + 0.54 * cl) * (tuckRow ? 0.45 : 1) * (0.85 + 0.15 * tt));
         V.r = 0.86;
     };
     const hairW = (V, th, tt, y) => {
@@ -1846,9 +1902,11 @@ function buildGeometry(o) {
         }
         capShell({
             slot: 'hair', edge, top, thick, col: hairCol, w: HS === 'long' || HS === 'wild' ? hairW : null, tuck: HS !== 'balding',
-            rows: HS === 'long' && hi ? [0, 0.07, 0.15, 0.24, 0.33, 0.42, 0.52, 0.62, 0.72, 0.81, 0.9, 0.96, 1] : null,
-            vLen: HS === 'long' ? 0.4 : 0.16,
-            shape: HS === 'bob' ? (p, th, tt, y) => {
+            rows: HS === 'long' && !lo ? hi
+                ? [0, 0.017, 0.05, 0.1, 0.16, 0.24, 0.33, 0.42, 0.52, 0.62, 0.72, 0.81, 0.9, 0.96, 1]
+                : [0, 0.035, 0.105, 0.21, 0.36, 0.52, 0.69, 0.86, 1] : null,
+            vLen: HS === 'long' ? 0.4 : 0.16, backK: HS === 'long' ? 0.35 : 1,
+            shape: HS === 'long' ? drapeHair : HS === 'bob' ? (p, th, tt, y) => {
                 if (y < 0.04) {
                     p.x *= 1 - 3 * (0.04 - y);
                 }
@@ -1860,7 +1918,8 @@ function buildGeometry(o) {
                 const tt = j / 4;
                 const y = y0 - len * tt;
                 const a = th + sweep * tt * tt + ((s - 0.5) * w * Math.pow(Math.sin(PI * Math.min(1, tt * 0.9 + 0.1)), 0.7)) / 0.085;
-                shellPos(a, y, lift + T * 0.3 * Math.sin(PI * tt), V.p, 0.5, 1);
+                shellPos(a, y, lift + T * 0.3 * Math.sin(PI * tt), V.p, 0.5, HS === 'long' ? 0.35 : 1);
+                if (HS === 'long') drapeHair(V.p, a, tt, y);
                 HT(V.p);
                 V.c.copy(hairC).multiplyScalar(0.78 + 0.34 * rnd(th * 31 + i * 3));
                 V.r = 0.86;
@@ -2151,13 +2210,13 @@ function buildGeometry(o) {
     // CAPA, CAPELETE, CAPUZ
     // =====================================================================
     const capeC = C(o.capeColor);
-    const capeLin = capeC.clone().multiplyScalar(0.6);
+    const piping = o.hood === 'up' ? topC : trimC;
     if (o.cape !== 'none') {
         const yEnd = o.cape === 'short' ? 0.92 : 0.26;
         const nv = hi ? 14 : lo ? 4 : 8;
-        const nu = hi ? 16 : lo ? 6 : 10;
+        const nu = hi ? 24 : lo ? 6 : 14;
         const CY = [1.435, 1.16, 0.88, 0.6];
-        const baseZ = 0.108 * dK + 0.03 + (o.armor !== 'none' ? 0.02 : 0);
+        const baseZ = 0.108 * dK + 0.03 + (o.armor !== 'none' ? 0.035 : 0) + (o.mantle ? 0.035 : 0);
         bd.grid(nu, nv, (V, s, t, i, j) => {
             const a = (s * 2 - 1) * lerp(1.22, 1.0, t);
             const tt = Math.pow(t, 0.9);
@@ -2165,11 +2224,12 @@ function buildGeometry(o) {
             const yc = lerp(yTop, yEnd, tt);
             const rx = lerp(shX + 0.012, shX + 0.14, tt);
             const rz = lerp(baseZ, baseZ + 0.05 + 0.02 * dK, Math.pow(tt, 0.7)) + 0.025 * dK * gs(yc - 0.93, 0.12);
-            const fold = Math.cos(a * 7.5 + 0.6) * tt;
-            V.p.set(Math.sin(a) * rx, Y(yc), -Math.cos(a) * rz * (1 + 0.14 * fold) - 0.004);
-            V.c.copy(capeC).multiplyScalar(0.68 + 0.36 * (fold * 0.5 + 0.5));
-            if (t > 0.965) V.c.copy(trimC);
-            V.r = 0.95;
+            const fold = Math.cos(a * 9 + 0.5 * Math.sin(tt * PI)) * (0.35 + 0.65 * tt);
+            const hem = ss(0.75, 1, tt) * (0.03 * a * a - 0.012 * fold);
+            V.p.set(Math.sin(a) * rx, Y(yc + hem), -Math.cos(a) * rz * (1 + 0.18 * fold) - 0.004);
+            const border = i === 0 || i === nu || j === nv;
+            V.c.copy(border ? piping : capeC).multiplyScalar((0.8 + 0.28 * fold) * (0.72 + 0.28 * ss(0, 0.45, tt)));
+            V.r = border ? 0.58 : 0.95;
             V.u = s * 0.9;
             V.v = V.p.y;
             if (yc > 1.38) w2(V, B.chest, B.cape1, ss(1.46, 1.38, yc));
@@ -2180,7 +2240,6 @@ function buildGeometry(o) {
             }
             if (yc > 1.3) wAdd(V, V.p.x > 0 ? B.clavL : B.clavR, 0.35 * ss(1.3, 1.44, yc) * ss(0.08, 0.16, Math.abs(V.p.x)));
         }, { slot: 'fabric', wrap: false, inside: V3(0, Y(1.0), 0) });
-        void capeLin;
     }
     if (o.cape !== 'none' || o.mantle || o.hood !== 'none') {
         // cordão/gola e broche
@@ -2261,7 +2320,7 @@ function buildGeometry(o) {
         tris: built.tris,
         J,
         M: {
-            top: topY, hipsY: Y(0.96), hipJ: Y(0.915), thigh: Y(0.915) - Y(0.5), shin: Y(0.5) - Y(0.085), ankle: Y(0.085),
+            top: topY, hipX, hipsY: Y(0.96), hipJ: Y(0.915), thigh: Y(0.915) - Y(0.5), shin: Y(0.5) - Y(0.085), ankle: Y(0.085),
             toe: 0.115 * P.feet, heel: 0.06 * P.feet, armOut: 0.07 + P.armOut + (o.sex === 'f' ? 0.03 : 0) + (longSkirt ? 0.06 : 0),
             hunch: P.hunch, depth: 0.11 * dK, scale: o.height / topY, stride: longSkirt ? 0.62 : 1,
             grip: [shX + 0.017 - 0.027 * hk, Ya(0.885) - 0.076 * hk, 0.004 * hk],
@@ -2606,36 +2665,69 @@ function stand(t, k = 1) {
     ground();
 }
 
+// A fase do ciclo e o trajeto dos pés usam o mesmo comprimento, em unidades do modelo.
+function strideLength(M, amt, run) {
+    return 4 * (M.thigh + M.shin) * Math.sin(lerp(0.43, 0.80, run) * amt) * (1 + 0.23 * run);
+}
+
 /**
- * Marcha (2 passos = 2π). Perna esquerda balança em torno de φ=0:
- *   coxa = −A·sen φ − viés · joelho = base + K·max(0, cos φ)^1.4
- * `run` 0..1 mistura andar→correr (A 0,5→0,85 rad; K 1,05→1,9; tronco inclina; fase de voo);
- * `crouch` 0..1 agacha (furtivo).
+ * Marcha por cinemática inversa. Ciclo de dois passos, apoio centrado em φ=π.
+ * Na caminhada um pé apoia por meio ciclo. Na corrida o apoio dura 20% e há
+ * dois intervalos de voo. No apoio, o tornozelo recua à velocidade da raiz.
+ * No balanço, uma cúbica de Hermite preserva a velocidade de saída e chegada.
  */
+function strideLeg(side, phase, amt, run, stride, hipY, lean, twistY, roll) {
+    const t = phase - Math.floor(phase) - 0.5;
+    const end = run ? 0.10 : 0.25;
+    const length = _M.thigh + _M.shin;
+    let z = -t * stride;
+    let lift = 0;
+    if (Math.abs(t) > end) {
+        const swing = 1 - 2 * end;
+        const u = (t + (t < 0 ? 1 : 0) - end) / swing;
+        const arc = 16 * u * u * (1 - u) * (1 - u);
+        z = stride * (u * u * (3 - 2 * u) - end - u * swing);
+        // A canela dobra logo após o impulso. O calcanhar passa atrás do joelho.
+        z -= length * amt * arc * (run ? 0.19 : 0.08);
+        lift = length * amt * arc * (run ? 0.43 : 0.125) * (1.35 - 0.7 * u);
+    }
+    // Compensa o giro da pelve e a altura da sola ao rolar do calcanhar à ponta.
+    const sole = _M.ankle * Math.cos(roll) + (roll > 0 ? _M.toe : -_M.heel) * Math.sin(roll);
+    const dy = hipY - sole - lift;
+    const dz = z + _M.hipX * side * Math.sin(twistY) + (_M.hipsY - _M.hipJ) * Math.sin(lean);
+    // Coxa e canela iguais em todas as proporções: meia flexão = acos(distância / comprimento).
+    // Últimos 1,5%–4% com extensão progressiva. Evita travar e soltar o joelho ao atingir o limite.
+    const reach = Math.sqrt(dy * dy + dz * dz) / length;
+    const soft = (run ? 0.04 : 0.015) * amt;
+    const bend = Math.acos(clamp(soft > 0 && reach > 1 - soft ? 1 - soft * soft / (reach - 1 + 2 * soft) : reach));
+    leg(side, -Math.atan2(dz, dy) - bend - lean, 2 * bend, 0, 0.02);
+}
+
 function gait(ph, amt, run, crouch) {
     const s = Math.sin(ph);
     const c = Math.cos(ph);
-    const A = lerp(0.5, 0.86, run) * amt;
-    const K = lerp(1.05, 1.9, run) * amt;
-    const kb = lerp(0.06, 0.28, run) * Math.min(1, amt * 3) + crouch * 0.75;
     const lean = lerp(0.045, 0.25, run) * amt + crouch * 0.42;
-    const tb = -kb * 0.5 - crouch * 0.2 - run * 0.1 * amt;
-    leg(1, -A * s + tb, kb + K * Math.pow(Math.max(0, c), 1.4), 0, 0.02);
-    leg(-1, A * s + tb, kb + K * Math.pow(Math.max(0, -c), 1.4), 0, 0.02);
     torso(lean, 0.03 + crouch * 0.1, 0.02 + crouch * 0.1, -lean * 0.45 - crouch * 0.25, -lean * 0.4 - crouch * 0.2);
     const tw = lerp(0.07, 0.12, run) * amt;
     twist(-tw * s, tw * 0.9 * s, tw * 1.1 * s, -tw * 0.9 * s);
     _P[2] = 0.035 * c * amt;
     _P[B.spine * 3 + 2] = -0.03 * c * amt;
-    // pés: ponta para baixo enquanto a perna está atrás, calcanhar primeiro quando chega à frente
-    const roll = (sv, cv) => (0.5 + 0.25 * run) * Math.max(0, -sv) * amt - 0.3 * Math.max(0, sv) * ss(-0.6, 0.3, cv) * amt;
-    flatFeet(roll(s, c), roll(-s, -c));
+    const stride = strideLength(_M, amt, run);
+    // Correndo, a pelve desce durante o apoio e sobe no voo. Caminhando ocorre o inverso.
+    const drop = run ? 0.128 - 0.091 * s * s : 0.006 + 0.079 * s * s;
+    _P[HY] = -(_M.thigh + _M.shin) * (drop * amt * amt + 0.12 * crouch);
+    const heel = (run ? 0.12 : 0.22) * amt;
+    const toe = (run ? 0.66 : 0.43) * amt;
+    const left = toe * Math.max(0, -s) ** 2 - heel * Math.max(0, s) ** 2;
+    const right = toe * Math.max(0, s) ** 2 - heel * Math.max(0, -s) ** 2;
+    strideLeg(1, ph / TAU, amt, run, stride, _M.hipJ + _P[HY], lean, _P[1], left);
+    strideLeg(-1, ph / TAU + 0.5, amt, run, stride, _M.hipJ + _P[HY], lean, _P[1], right);
+    flatFeet(left, right);
     const AA = lerp(0.55, 1.0, run) * amt;
     const el = lerp(0.3, 1.45, run) * Math.min(1, amt * 2 + 0.2) + crouch * 0.9;
     arm(1, AA * s - run * 0.1 - crouch * 0.4, 0.02 + crouch * 0.2, el + 0.3 * Math.max(0, -s) * amt, 0.15);
     arm(-1, -AA * s - run * 0.1 - crouch * 0.4, 0.02 + crouch * 0.2, el + 0.3 * Math.max(0, s) * amt, 0.15);
     _P[HX] = -0.018 * c * amt;
-    ground(run * amt * 0.075 * _M.hipJ * Math.pow(Math.abs(s), 1.6));
 }
 
 const GUARD_MODES = { idle: 1, walk: 1, run: 1, sneak: 1, talk: 1, hit: 1, jump: 1, fall: 1, attack: 1, cheer: 0 };
@@ -3018,6 +3110,8 @@ export function createHero(options = {}) {
     let hairA = 0;
     let hairV = 0;
     let hasPrev = false;
+    let lastYaw = 0;
+    let bank = 0;
     const prev = V3();
     let relSpeed = 0;
     const upright = [];
@@ -3150,7 +3244,13 @@ export function createHero(options = {}) {
             let vl = 0;
             const e = root.matrixWorld.elements;
             const ws = Math.hypot(e[4], e[5], e[6]) * M.scale * (M.top / 1.75) || 1;
+            const yaw = Math.atan2(e[8], e[10]);
+            // Menor arco entre rumos. Suprime o impulso em teleportes e cortes de câmera.
+            let turn = 0;
             if (hasPrev) {
+                const dy = yaw - lastYaw;
+                const arc = dy - TAU * Math.round(dy / TAU);
+                if (Math.abs(arc) < 0.8) turn = clamp(arc / dt, -6, 6);
                 _v2.subVectors(_v, prev).divideScalar(dt * ws);
                 if (_v2.lengthSq() < 900) {
                     _v3.set(e[8], e[9], e[10]).normalize();
@@ -3161,20 +3261,36 @@ export function createHero(options = {}) {
                 }
             }
             prev.copy(_v);
+            lastYaw = yaw;
             hasPrev = true;
             if (Math.abs(vf) < 0.05) vf = relSpeed;
-            const h = Math.min(dt, 0.033);
+            // Inclinação para dentro da curva proporcional à aceleração lateral v·ω.
+            // A roupa se atrasa nas curvas e volta ao repouso por mola amortecida.
+            const lean = relSpeed ? clamp(-0.013 * relSpeed * turn, -0.24, 0.24) : 0;
+            bank += (lean - bank) * (1 - Math.exp(-10 * dt));
             const base = clamp(0.03 + 0.1 * vf - 0.14 * Math.min(0, vy), 0, 1.3);
             const fl = 0.012 + 0.03 * Math.min(1, Math.abs(vf) / 4);
+            const swayTarget = clamp(0.04 * turn - 0.07 * vl, -0.3, 0.3);
+            const hairTarget = clamp(0.07 * vf - 0.1 * Math.min(0, vy), 0, 0.6);
+            // Subpassos de até 1/60 s. Um quadro lento não congela os acessórios.
+            const steps = Math.ceil(dt * 60);
+            const h = dt / steps;
             for (let i = 0; i < 4; i++) {
                 const target = base * CAPE_W[i] + Math.sin(t * (3.6 + i * 1.3) - i * 0.9) * fl * (1 + i * 0.5);
-                capeV[i] += (CAPE_K[i] * (target - capeA[i]) - CAPE_D[i] * capeV[i]) * h;
-                capeA[i] += capeV[i] * h;
+                for (let j = 0; j < steps; j++) {
+                    capeV[i] += (CAPE_K[i] * (target - capeA[i]) - CAPE_D[i] * capeV[i]) * h;
+                    capeA[i] += capeV[i] * h;
+                }
             }
-            swayV += (40 * (clamp(-0.07 * vl, -0.3, 0.3) - swayA) - 6 * swayV) * h;
-            swayA += swayV * h;
-            hairV += (50 * (clamp(0.07 * vf - 0.1 * Math.min(0, vy), 0, 0.6) - hairA) - 7 * hairV) * h;
-            hairA += hairV * h;
+            for (let j = 0; j < steps; j++) {
+                swayV += (40 * (swayTarget - swayA) - 6 * swayV) * h;
+                swayA += swayV * h;
+                hairV += (50 * (hairTarget - hairA) - 7 * hairV) * h;
+                hairA += hairV * h;
+            }
+            sp.z += bank * 0.55;
+            ch.z += bank * 0.45;
+            nk.z -= bank * 0.55;
         }
         const back = Math.max(0, -(P[0] + sp.x + ch.x)) * live;
         named.cape1.rotation.set(back + Math.max(-0.02, capeA[0]), 0, swayA * 0.3);
@@ -3190,10 +3306,11 @@ export function createHero(options = {}) {
 
         if (upright.length) {
             // objetos pendurados (lanterna): mantêm o prumo do mundo
-            root.updateWorldMatrix(true, true);
+            // getWorldQuaternion atualiza os ancestrais. Evita recalcular
+            // o esqueleto inteiro e todas as peças presas aos outros sockets.
+            root.getWorldQuaternion(_q2);
             for (const ob of upright) {
                 ob.parent.getWorldQuaternion(_q1).invert();
-                root.getWorldQuaternion(_q2);
                 ob.quaternion.copy(_q1).multiply(_q2);
             }
         }
@@ -3220,8 +3337,7 @@ export function createHero(options = {}) {
             const sp = st.speed ?? (still ? 0 : defSp);
             if (st.amount === undefined) amt = clamp(Math.pow(Math.abs(sp) / defSp, 0.6), 0, 1.25);
             amt = Math.min(amt, M.stride * (1 + 0.3 * def.run));   // saia longa encurta o passo
-            const A = lerp(0.5, 0.86, def.run) * amt;
-            const stride = 4 * (M.thigh + M.shin) * M.scale * Math.sin(A) * (1 + 0.4 * def.run);
+            const stride = strideLength(M, amt, def.run) * M.scale;
             if (amt > 0.02) gaitPh += (TAU * sp * dt) / Math.max(0.05, stride);
             ph = st.phase ?? gaitPh;
             relSpeed = (sp / bodyK) * (amt > 0.02 ? 1 : 0);

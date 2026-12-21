@@ -38,7 +38,7 @@
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=18">
-    <link rel="stylesheet" href="style.css?v=8">
+    <link rel="stylesheet" href="style.css?v=9">
     <link rel="stylesheet" href="../shared/world-menu.css?v=1">
 
     <script type="importmap">
@@ -167,7 +167,11 @@
                 </details>
                 <div class="menu-actions"><button id="startButton" class="primary-button primary-button--big" type="button"><span id="startLabel">Começar a jornada</span><i aria-hidden="true">→</i></button><button id="newButton" class="ghost-button" type="button" hidden>Nova jornada</button></div>
                 <p id="saveNote" class="section-note">O progresso é salvo em cada destino.</p>
-                <details class="settings"><summary>Controles e preferências <span>+</span></summary>
+                <details class="settings"><summary>Mapa da jornada <span>+</span></summary><div id="menuAtlas" class="trail-chart">
+                    <canvas width="1080" height="276" aria-label="Rota da pradaria ao refúgio. O triângulo vermelho indica seu avanço."></canvas>
+                    <select aria-label="Consultar destinos"></select>
+                    <p aria-live="polite"></p>
+                </div></details><details class="settings"><summary>Controles e preferências <span>+</span></summary>
                     <div class="settings-content">
                         <div class="keys"><span><kbd>WASD</kbd> / setas · cavalgar, frear e recuar</span><span><kbd>Shift</kbd> disparada · <kbd>G</kbd> marcha automática</span><span><kbd>E</kbd> interagir · <kbd>F</kbd> / clique · atirar</span><span><kbd>Q</kbd> concentração · <kbd>R</kbd> recarregar</span><span><kbd>C</kbd> câmera · <kbd>P</kbd> pausa · <kbd>M</kbd> som</span><span>Arraste para olhar · roda para aproximar</span><span>Controle: analógicos · RT tiro · A galope · X recarga · Y interação · LB foco · Start pausa</span></div>
                         <div class="settings-grid">
@@ -184,10 +188,18 @@
         </div>
 
         <div id="pauseOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="pauseTitle" hidden>
-            <div class="overlay-card compact-card"><p class="eyebrow">O CAVALO ESPERA</p><h2 id="pauseTitle">Um respiro<br>na estrada.</h2><p class="lede">Sua jornada está pausada.</p><div class="card-actions"><button id="resumeButton" class="primary-button" type="button">Continuar →</button><button id="pauseCheckpointButton" class="ghost-button" type="button">Voltar ao último destino</button><button id="pauseMenuButton" class="ghost-button" type="button">Controles e preferências</button></div></div>
+            <div class="overlay-card compact-card"><p class="eyebrow">JORNADA PAUSADA</p><h2 id="pauseTitle">Mapa da jornada</h2><div id="pauseAtlas" class="trail-chart">
+                    <canvas width="1080" height="276" aria-label="Rota da pradaria ao refúgio. O triângulo vermelho indica seu avanço."></canvas>
+                    <select aria-label="Consultar destinos"></select>
+                    <p aria-live="polite"></p>
+                </div><div class="card-actions"><button id="resumeButton" class="primary-button" type="button">Continuar →</button><button id="pauseCheckpointButton" class="ghost-button" type="button">Voltar ao último destino</button><button id="pauseMenuButton" class="ghost-button" type="button">Controles e preferências</button></div></div>
         </div>
         <div id="endOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="endTitle" hidden>
-            <div class="overlay-card compact-card"><p id="endEyebrow" class="eyebrow">A FRONTEIRA SE LEMBRA</p><h2 id="endTitle">Promessa<br>cumprida.</h2><p id="endText" class="lede"></p><div class="card-actions"><button id="retryButton" class="primary-button primary-button--big" type="button">Continuar explorando →</button><button id="endNewButton" class="ghost-button" type="button" hidden>Jogar de novo</button><button id="endMenuButton" class="ghost-button" type="button">Voltar ao menu</button></div></div>
+            <div class="overlay-card compact-card"><p id="endEyebrow" class="eyebrow">A FRONTEIRA SE LEMBRA</p><h2 id="endTitle">Promessa<br>cumprida.</h2><p id="endText" class="lede"></p><div id="endAtlas" class="trail-chart">
+                    <canvas width="1080" height="276" aria-label="Rota da pradaria ao refúgio. O triângulo vermelho indica seu avanço."></canvas>
+                    <select aria-label="Consultar destinos"></select>
+                    <p aria-live="polite"></p>
+                </div><div class="card-actions"><button id="retryButton" class="primary-button primary-button--big" type="button">Continuar explorando →</button><button id="endNewButton" class="ghost-button" type="button" hidden>Jogar de novo</button><button id="endMenuButton" class="ghost-button" type="button">Voltar ao menu</button></div></div>
         </div>
         <div id="errorOverlay" class="overlay" role="alert" hidden>
             <div class="overlay-card compact-card"><p class="eyebrow">A TRILHA NÃO CARREGOU</p><h2>O oeste não<br>pôde abrir.</h2><p class="lede" id="errorText">Este laboratório precisa de WebGL e de acesso aos recursos 3D. Tente novamente ou reative a aceleração de hardware do navegador.</p><button class="primary-button" type="button" onclick="location.reload()">Tentar novamente</button><a class="ghost-button" href="/labs/">Voltar aos labs</a></div>
@@ -204,6 +216,6 @@
             document.getElementById('errorOverlay').hidden = false;
         };
     </script>
-    <script type="module" src="src/main.js?v=16" onerror="rastroLoadError()"></script>
+    <script type="module" src="src/main.js?v=19" onerror="rastroLoadError()"></script>
 </body>
 </html>

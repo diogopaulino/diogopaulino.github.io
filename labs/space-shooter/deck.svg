@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 238 720" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#080d24"/><stop offset=".6" stop-color="#351956"/><stop offset=".8" stop-color="#171431"/><stop offset="1" stop-color="#08091c"/>
+    </linearGradient>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#ffd15c"/><stop offset=".42" stop-color="#f15084"/><stop offset="1" stop-color="#cc21ff"/>
+    </linearGradient>
+    <pattern id="stars" width="133" height="201" patternUnits="userSpaceOnUse" fill="#58fcff">
+      <path d="M48 40h1v4h4v1h-4v4h-1v-4h-4v-1h4zm64 101h1v5h-1zM110 143h5v1h-5z"/>
+      <circle r=".7" cx="30" cy="102"/><circle r="1.4" cx="128" cy="65"/><circle r=".7" cx="69" cy="10"/><circle r="1" cx="13" cy="190"/>
+    </pattern>
+    <clipPath id="disc"><circle cx="134" cy="371" r="79"/></clipPath>
+    <path id="circuit" d="M0 0v144l19 19v34m-8-197v136l24 24v113m11-273v26l-19 19v72l47 47v28l28 28v26"/>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h238v720H0z"/>
+  <path fill="url(#stars)" d="M0 0h238v720H0z"/>
+  <g stroke="#7a60ec" stroke-width="1.4" opacity=".56" fill="none">
+    <use href="#circuit" x="14"/><use href="#circuit" transform="translate(230 0) scale(-.58 .72)"/>
+    <path stroke="#6ffaff" stroke-width="4" d="M25 93v43l24 24v23M41 48v16M142 84l21-21m-15 26 25-25m-23 34 29-29"/>
+    <circle cx="49" cy="278" r="5"/><circle cx="116" cy="250" r="4"/>
+    <path stroke="#fb4089" stroke-width="2.5" d="M148 269l56-56m-37 49 21-21M212 12v80"/>
+  </g>
+  <g clip-path="url(#disc)" fill="url(#sun)"><path d="M48 284h172v62H48zm0 64h172v12H48zm0 15h172v10H48zm0 14h172v9H48zm0 14h172v8H48zm0 14h172v7H48zm0 15h172v5H48zm0 15h172v4H48z"/></g>
+  <path fill="#241334" stroke="#ef56de" d="m-5 370 31 36 25-17 23 35 34-18 52 33 40-52 42 24v72H-5Z"/>
+  <path fill="#0c0c21" stroke="#6360c4" d="M-5 322 24 385l17 5 20 34 31 3 23 42 41-40 23 10 18-38 37-37 9-18v164H-5Z"/>
+  <g stroke="#33cbf7" opacity=".66" fill="none">
+    <path d="M0 473h238M0 478h238M0 486h238M0 500h238M0 521h238M0 552h238M0 604h238M0 681h238M0 521l128-48L0 584m0 136 128-247-37 247m59 0-22-247 94 247m16-112L128 473l110 50"/>
+    <path stroke-width="4" d="M0 473h238M10 662l32-62m-26 68 20-39"/>
+  </g>
+</svg>

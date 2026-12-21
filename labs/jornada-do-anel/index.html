@@ -40,6 +40,7 @@
     <link rel="stylesheet" href="/labs/shared.css?v=18">
     <link rel="stylesheet" href="style.css?v=7">
     <link rel="stylesheet" href="../shared/world-menu.css?v=1">
+    <link rel="stylesheet" href="../shared/storybook.css?v=1">
 
     <script type="importmap">
     {
@@ -97,7 +98,7 @@
     </script>
 </head>
 
-<body>
+<body data-story="anel">
     <main class="game-shell">
         <header data-lab-header data-fullscreen data-title="A Jornada do Anel" data-back-label="Labs">
             <template data-slot="logo">
@@ -187,6 +188,7 @@
         <div id="loadingOverlay" class="overlay loading-overlay">
             <img class="loading-scene" src="../previews/jornada-do-anel.webp" alt="" decoding="async" fetchpriority="low">
             <div class="loading-card">
+                <img class="story-art" src="landscape.svg" width="480" height="112" alt="">
                 <span class="ring-loader" aria-hidden="true"></span>
                 <h1>A Jornada do Anel</h1>
                 <p id="loadingText" role="status">Acendendo as lanternas…</p>
@@ -197,6 +199,7 @@
         <div id="menuOverlay" data-scene="anel" class="overlay menu-overlay" hidden>
             <div class="overlay-card menu-card">
                 <div class="menu-head">
+                    <img class="story-art" src="landscape.svg" width="480" height="112" alt="">
                     <div class="menu-title">
                         <p class="eyebrow">Do Condado à montanha</p>
                         <h1>A Jornada <span>do Anel</span></h1>
@@ -225,7 +228,7 @@
                             <span><b>Arraste</b> a tela: olhar em volta</span>
                             <span><b>pular</b> · <b>⚔</b> atacar · <b>usar</b> ou o aviso: pegar e falar</span>
                         </div>
-                        <p class="howto-note">Perdeu os corações? O capítulo recomeça do início dele. Empacou? A pausa tem “Voltar ao caminho” e “Pular capítulo”.</p>
+                        <p class="howto-note">Cada capítulo esconde uma página da crônica. Na pausa, procure a página ou volte ao caminho.</p>
                     </details>
 
                     <details class="menu-section menu-disclosure">
@@ -282,13 +285,18 @@
         <div id="dialogueOverlay" class="overlay dialogue-overlay" hidden>
             <div class="dialogue-card">
                 <p id="dialogueSpeaker" class="dialogue-speaker">O Mago Errante</p>
-                <p id="dialogueText" class="dialogue-text"></p>
-                <button id="dialogueContinue" class="ghost-button" type="button">Continuar</button>
+                <p aria-live="polite" id="dialogueText" class="dialogue-text"></p>
+                <div class="dialogue-actions">
+                    <button id="dialogueBack" class="ghost-button" type="button" disabled>Anterior</button>
+                    <span id="dialoguePage"></span>
+                    <button id="dialogueContinue" class="ghost-button" type="button">Continuar</button>
+                </div>
             </div>
         </div>
 
         <div id="gameOverOverlay" class="overlay" hidden>
             <div class="overlay-card compact-card defeat-card">
+                <img class="story-art" src="landscape.svg" width="480" height="112" alt="">
                 <p class="eyebrow eyebrow--danger"><i></i> A sombra venceu</p>
                 <h2>A jornada<br>se quebrou.</h2>
                 <p id="defeatReason" class="lede"></p>
@@ -304,6 +312,7 @@
 
         <div id="victoryOverlay" class="overlay" hidden>
             <div class="overlay-card compact-card victory-card">
+                <img class="story-art" src="landscape.svg" width="480" height="112" alt="">
                 <p class="eyebrow eyebrow--gold"><i></i> A companhia se parte</p>
                 <h2>O Anel segue<br>para o leste.</h2>
                 <p class="lede">Você atravessou as cinco cenas. A estrada não acaba aqui — mas esta jornada, sim.</p>
@@ -337,7 +346,7 @@
     <script src="/labs/shared.js?v=17" defer></script>
     <script type="module" src="../shared/gfx/check-webgl.js"></script>
     <script src="/labs/shared/controls.js?v=1" defer></script>
-    <script type="module" src="src/main.js?v=33"></script>
+    <script type="module" src="src/main.js?v=34"></script>
 </body>
 
 </html>

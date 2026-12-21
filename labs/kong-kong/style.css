@@ -853,3 +853,32 @@ body.kong-lab {
         animation: none;
     }
 }
+
+/* Moldura de madeira e corda. */
+#titleScreen {
+    background: radial-gradient(ellipse, #07171870, #092d2224 65%, #051f2160);
+}
+.screen .panel {
+    border: 3px solid #cc8840;
+    border-radius: 22px 18px 25px 16px;
+    background:
+        radial-gradient(circle 7px at 15px 15px, #fbe2a0 35%, #a36633 65%, transparent 80%),
+        radial-gradient(circle 7px at calc(100% - 15px) 15px, #fbe2a0 35%, #a36633 65%, transparent 80%),
+        repeating-linear-gradient(179deg, transparent 0 8px, #fcbc5c07 9px 10px, transparent 11px 15px),
+        linear-gradient(#633418 0%, #442513 28%, #2c1a13f7 70%);
+    box-shadow: 0 6px #562712, 0 22px 28px #0c1d238a, inset 0 2px #ffe288;
+}
+.panel .panel-h {
+    color: #ffdf52;
+    text-shadow: 0 2px #fc9720, 0 4px #db5017, 0 6px #711e0e, 0 8px 12px #391303;
+}
+.panel-title .panel-h { transform: rotate(-2deg); }
+.panel .lead strong { color: #ffa493; }
+.panel .mode-btn[aria-pressed="true"] { background: #287344; color: #fffacc; }
+.map-bar button:disabled { opacity: .48; cursor: default; }
+.map-bar .btn-map { font-size: clamp(.8rem, 1.8vw, 1.1rem); }
+@media (max-width: 430px) and (orientation: portrait) {
+    .screen .panel-title { padding: 10px 12px; }
+    .panel-title .how, .panel-title .mode-switch, .panel-title .btn-primary { margin-top: .6rem; }
+    .panel-title .lead { margin-top: .4rem; }
+}

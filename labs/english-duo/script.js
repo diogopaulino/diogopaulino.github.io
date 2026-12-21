@@ -2616,6 +2616,11 @@ const DOM = {
     achievementsClose: document.getElementById('achievements-close')
 };
 
+// Um único atlas vetorial local para os oito cartões e a aula.
+function postcard(code) {
+    return `<svg class="postcard" viewBox="0 0 200 96" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><use href="postcards.svg#${code}"></use></svg>`;
+}
+
 function selectLanguage(langCode) {
     audio.playClick();
     gameState.currentLang = langCode;
@@ -2624,6 +2629,7 @@ function selectLanguage(langCode) {
     const lang = LANGUAGES[langCode];
 
     DOM.currentLang.innerHTML = `
+        ${postcard(langCode)}
         <span class="current-flag" aria-hidden="true">${lang.letter}</span>
         <span class="current-name">${lang.name}</span>
     `;
@@ -2655,6 +2661,7 @@ function initGame() {
     gameState.isProcessing = false;
     gameState.matchedPairs.clear();
     gameState.recorded = new Set();
+    gameState.notebook = new Map();
     gameState.lastType = null;
     gameState.queue = buildLessonQueue(gameState.currentLang);
     gameState.totalQuestions = gameState.queue.length;
@@ -3084,6 +3091,7 @@ function selectMatchCard(btn, item) {
                 if (gameState.currentExercise !== exercise) return;
                 // Os pares de apoio também contam como revisão (acerto).
                 exercise.pairs.forEach((l) => {
+                    noteWord(l, false);
                     if (l !== exercise.lesson) recordWordResult(gameState.currentLang, l.word, true);
                 });
                 const clean = exercise.misses < 3;
@@ -3093,6 +3101,8 @@ function selectMatchCard(btn, item) {
     } else {
         // Tropeço no par não custa vida (como nos apps): só sacode e conta.
         exercise.misses++;
+        noteWord(first.item.lesson, true);
+        noteWord(item.lesson, true);
         first.btn.classList.add('wrong');
         btn.classList.add('wrong');
         first.btn.classList.remove('selected');
@@ -3187,6 +3197,7 @@ function processAnswer(isCorrect, correctAnswer, note = '') {
     const word = ex?.lesson?.word;
     // Apresentação de palavra nova não custa vida nem conta para o SRS.
     const free = ex?.type === 'introduce';
+    if (word) noteWord(ex.lesson, !isCorrect);
     if (word && !free) recordWordResult(gameState.currentLang, word, isCorrect);
     if (!free && item && !item.retryType && !item.counted) {
         item.counted = true;
@@ -3250,6 +3261,15 @@ function showFeedback(isCorrect, message = '', correctText = '') {
         ? (gameState.streak >= 3 ? `Correto! ${gameState.streak} seguidas` : 'Correto!')
         : 'Ainda não';
     DOM.feedbackMessage.textContent = message;
+    const sample = document.getElementById('feedback-example');
+    sample.replaceChildren();
+    const current = gameState.currentExercise;
+    if (current?.lesson && current.type !== 'matchPairs') {
+        const phrase = document.createElement('strong');
+        phrase.lang = gameState.currentLang;
+        phrase.textContent = current.lesson.sentence;
+        sample.append(phrase, document.createTextNode(current.lesson.sentenceTranslation));
+    }
     const label = DOM.nextBtn.querySelector('.next-label');
     if (label) label.textContent = gameState.hearts <= 0 ? 'Ver resultado' : 'Continuar';
 
@@ -3264,11 +3284,63 @@ function showFeedback(isCorrect, message = '', correctText = '') {
     DOM.nextBtn.focus({ preventScroll: true });
 }
 
+// O caderno é da aula atual. Consultar um exemplo não dá XP nem altera
+// o calendário das revisões. Acertar a repetição preserva a dúvida original.
+function noteWord(lesson, missed) {
+    const entry = gameState.notebook.get(lesson.word);
+    gameState.notebook.set(lesson.word, { lesson, missed: missed || !!entry?.missed });
+}
+
+function fillNotebook(panel) {
+    document.onkeydown = null;
+    const details = panel.querySelector('.word-notes');
+    const list = details.querySelector('div');
+    const entries = [...gameState.notebook.values()].sort((a, b) => Number(b.missed) - Number(a.missed));
+    details.open = false;
+    details.hidden = !entries.length;
+    const missed = entries.filter(entry => entry.missed).length;
+    const summary = details.querySelector('summary');
+    summary.textContent = `Rever palavras (${entries.length})` + (missed ? ` · ${missed} para treinar` : '');
+    list.replaceChildren();
+    const lang = gameState.currentLang;
+    const voice = LANGUAGES[lang].voice;
+    for (const { lesson, missed } of entries) {
+        const row = document.createElement('article');
+        const word = document.createElement('strong');
+        word.lang = lang;
+        word.textContent = lesson.word;
+        row.append(word, ' · ' + lesson.translation);
+        if (missed) {
+            const tag = document.createElement('span');
+            tag.textContent = 'Treinar';
+            row.append(tag);
+        }
+        const sentence = document.createElement('p');
+        sentence.lang = lang;
+        sentence.textContent = lesson.sentence;
+        row.append(sentence, lesson.sentenceTranslation);
+        if (speech.canSpeak(voice)) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = 'Ouvir devagar';
+            button.setAttribute('aria-label', 'Ouvir devagar · ' + lesson.sentence);
+            button.addEventListener('click', () => {
+                speech.stop();
+                speech.speak(lesson.sentence, voice, .7);
+            });
+            row.append(button);
+        }
+        list.append(row);
+    }
+    details.parentElement.scrollTop = 0;
+}
+
 function showGameOver() {
     speech.stop();
     DOM.gameArea.classList.add('hidden');
     DOM.feedbackArea.classList.add('hidden');
     DOM.gameOver.classList.remove('hidden');
+    fillNotebook(DOM.gameOver);
     DOM.finalStreak.textContent = gameState.sessionBestStreak;
     DOM.finalXp.textContent = gameState.xp;
     saveData();
@@ -3280,6 +3352,7 @@ function showLevelComplete() {
     DOM.gameArea.classList.add('hidden');
     DOM.feedbackArea.classList.add('hidden');
     DOM.levelComplete.classList.remove('hidden');
+    fillNotebook(DOM.levelComplete);
 
     const perfect = gameState.mistakes === 0;
     const bonusXp = 20 + gameState.hearts * 5;
@@ -3291,7 +3364,7 @@ function showLevelComplete() {
     const due = dueLessons(gameState.currentLang).length;
     const summary = document.getElementById('lesson-summary');
     if (summary) {
-        const parts = [`${acc}% de acerto de primeira`];
+        const parts = [`${acc}% de acerto de primeira nos testes`];
         if (st.news) parts.push(`${st.news} palavra${st.news === 1 ? '' : 's'} nova${st.news === 1 ? '' : 's'}`);
         if (st.reviews) parts.push(`${st.reviews} revis${st.reviews === 1 ? 'ão' : 'ões'}`);
         parts.push(due ? `${due} para revisar agora` : 'revisões em dia');
@@ -3310,6 +3383,7 @@ function showLevelComplete() {
 }
 
 function createConfetti() {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const container = document.getElementById('confetti');
     if (!container) return;
     container.innerHTML = '';
@@ -3371,6 +3445,7 @@ function renderLanguageCards() {
     }
     DOM.languageGrid.querySelectorAll('.language-card').forEach(card => {
         const code = card.dataset.lang;
+        if (!card.querySelector('.postcard')) card.insertAdjacentHTML('afterbegin', postcard(code));
         const lang = appData.languages[code];
 
         let progressEl = card.querySelector('.lang-progress');

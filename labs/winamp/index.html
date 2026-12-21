@@ -33,7 +33,7 @@
     <meta name="twitter:image:alt" content="Reprodutor retrô com equalizador e fila de reprodução">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=18">
-    <link rel="stylesheet" href="style.css?v=10">
+    <link rel="stylesheet" href="style.css?v=11">
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -270,6 +270,18 @@
                         </header>
 
                         <div class="wa-pl-body">
+                            <div class="wa-sleeve" id="wa-sleeve" hidden>
+                                <img id="wa-cover" width="144" height="144" alt="">
+                                <div class="wa-record">
+                                    <span id="wa-track-number"></span>
+                                    <strong id="wa-cover-title"></strong>
+                                    <span id="wa-track-info"></span>
+                                    <div class="wa-wave" title="Arraste para buscar na faixa">
+                                        <canvas width="640" height="88" id="wa-peaks" aria-hidden="true"></canvas>
+                                        <input type="range" id="wa-wave-seek" min="0" max="1000" value="0" aria-label="Posição na faixa">
+                                    </div>
+                                </div>
+                            </div>
                             <ol class="wa-pl-list" id="wa-pl-list" tabindex="0" role="listbox"
                                 aria-label="Faixas da playlist"><!-- gerado por script.js --></ol>
                             <p class="wa-pl-empty" id="wa-pl-empty" hidden>
@@ -277,6 +289,8 @@
                             </p>
                             <footer class="wa-pl-footer">
                                 <div class="wa-pl-actions">
+                                    <button type="button" class="wa-pl-btn" id="wa-up" title="Subir seleção (Alt + ↑)" aria-label="Subir faixa selecionada">↑</button>
+                                    <button type="button" class="wa-pl-btn" id="wa-down" title="Descer seleção (Alt + ↓)" aria-label="Descer faixa selecionada">↓</button>
                                     <button type="button" class="wa-pl-btn" data-pl-action="add">+ arquivo</button>
                                     <button type="button" class="wa-pl-btn" data-pl-action="remove">− remover</button>
                                     <button type="button" class="wa-pl-btn" data-pl-action="restore">↺ demos</button>
@@ -443,7 +457,7 @@
 
     <noscript>Ative o JavaScript para usar o player.</noscript>
     <script src="/labs/shared.js?v=17" defer></script>
-    <script type="module" src="script.js?v=10"></script>
+    <script type="module" src="script.js?v=11"></script>
 </body>
 
 </html>

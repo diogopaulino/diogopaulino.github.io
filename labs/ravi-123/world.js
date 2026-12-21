@@ -90,6 +90,30 @@ function woodPlanks(pen, y0, night) {
   }
 }
 
+function bunting(pen, y, drop) {
+  const colors = [K.RED, K.YEL, K.CYAN, K.PINK, K.GRN_L];
+  const low = x => y + Math.round(drop * Math.abs(Math.sin(x * Math.PI / 160)));
+  for (let x = 0; x < W; x++) pen.col(K.CREAM).px(x, low(x));
+  for (let x = 8, i = 0; x < W; x += 16, i++) {
+    const cy = low(x) + 1;
+    pen.col(K.PUR_D).poly([[x - 6, cy], [x + 6, cy], [x + 1, cy + 10]]);
+    pen.col(colors[i % colors.length]).poly([[x - 6, cy], [x + 5, cy], [x, cy + 9]]);
+    pen.col(K.WHITE).hline(x - 4, cy + 1, 7);
+  }
+}
+
+// Iluminação pré-calculada nas superfícies, sem gradientes por quadro.
+function glow(pen, x, y, radius, color) {
+  const ctx = pen.ctx;
+  const g = ctx.createRadialGradient(x, y, 0, x, y, radius);
+  g.addColorStop(0, color + '88');
+  g.addColorStop(1, color + '00');
+  ctx.save();
+  ctx.fillStyle = g;
+  ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+  ctx.restore();
+}
+
 function houseRoom(pen, night) {
   // Parede superior + lambris de madeira trabalhada na parte baixa
   pen.col(night ? K.NAVY : K.CREAM).rect(0, 0, W, 82);
@@ -115,6 +139,10 @@ function houseRoom(pen, night) {
   // Assoalho de madeira com tábuas e juntas
   woodPlanks(pen, 114, night);
 
+  for (let x = 5; x < W; x += 11) {
+    pen.col(night ? K.BLU_D : K.GOLD_L).vline(x, 0, 74);
+    for (let y = 7; y < 74; y += 14) pen.hline(x - 1, y, 3);
+  }
   windowFrame(pen, 10, 18, 66, 56, night);
 
   // Quadro emoldurado na parede
@@ -130,6 +158,13 @@ function houseRoom(pen, night) {
   pen.col(K.RED).ellipse(160, 148, 64, 10);
   pen.col(K.YEL).ellipse(160, 148, 50, 7);
   pen.col(K.CREAM).ellipse(160, 148, 34, 4);
+
+  for (let i = 0; i < 32; i++) {
+    const x = 160 + Math.round(Math.cos(i * Math.PI / 16) * 56);
+    const y = 148 + Math.round(Math.sin(i * Math.PI / 16) * 9);
+    pen.col(K.CREAM).hline(x - 1, y, 3);
+    pen.col(K.OCHRE).px(x, y - 1).px(x, y + 1);
+  }
 
   // Poltrona estofada com encosto, braços arredondados e almofadas
   pen.col(K.BLACK).ellipse(160, 141, 44, 4);
@@ -171,8 +206,27 @@ function houseRoom(pen, night) {
       const bx = 273 + i * 9;
       const bh = 15 + (i % 2) * 2;
       pen.bevel(bx, sy + 18 - bh, 8, bh, books[(row * 4 + i) % books.length], K.WHITE, K.BLACK);
+      pen.col(K.GOLD_L).hline(bx + 2, sy + 5, 4).hline(bx + 2, sy + 14, 4);
     }
   }
+  // Carrinho com rodas de madeira e cubos de montar ao lado do tapete.
+  for (const [x, y, color] of [[46, 127, K.CYAN], [63, 127, K.YEL], [55, 110, K.RED_L]]) {
+    pen.col(K.BLACK).rect(x, y, 17, 17);
+    pen.bevel(x + 1, y + 1, 15, 15, color, K.CREAM, K.WOOD_D);
+    pen.col(K.WOOD_D).frame(x + 3, y + 3, 11, 11);
+    pen.col(K.CREAM).ellipse(x + 8, y + 8, 3, 3);
+  }
+  pen.col(K.BLACK).ellipse(65, 154, 29, 3);
+  pen.bevel(40, 144, 50, 6, K.RED, K.RED_L, K.RED_D);
+  for (const x of [49, 79]) {
+    pen.col(K.BLACK).ellipse(x, 150, 5, 5);
+    pen.col(K.SAND).ellipse(x, 150, 3, 3);
+    pen.col(K.BROWN).px(x, 150);
+  }
+  if (night) {
+    glow(pen, 239, 110, 57, '#ffc366');
+    glow(pen, 49, 46, 48, '#60b3ff');
+  } else glow(pen, 32, 35, 65, '#fff9b3');
 }
 
 function paintHouseNight(pen) {
@@ -210,6 +264,14 @@ function paintField(pen) {
     pen.col(K.FOREST).poly([[tx - 11, 106], [tx + 11, 106], [tx, 84]]);
     pen.col(K.GRN_D).poly([[tx - 9, 96], [tx + 9, 96], [tx, 78]]);
   }
+
+  // Capim, flores do campo e pinheiros na encosta iluminada pela lua.
+  for (let i = 0; i < 38; i++) {
+    const x = (i * 37) % W, y = 115 + (i * 7) % 9;
+    pen.col(K.FOREST).line(x, y, x - 2, y - 3).line(x, y, x + 1, y - 4);
+    if (i % 3 === 0) pen.col(K.LILAC).hline(x, y - 4, 3);
+  }
+  glow(pen, 268, 26, 54, '#a8ccff');
 
   // Cerca de madeira 3D com chanfro e sombra
   for (let x = 10; x < W; x += 28) {
@@ -276,6 +338,13 @@ function paintStreet(pen) {
   tree(pen, 226, 82);
   house(pen, 238, 54, K.BLU, K.BLU_L, K.CREAM);
 
+  for (let i = 0; i < 32; i++) {
+    const x = 4 + i * 10, y = 102 + (i * 5) % 9;
+    pen.col(K.GRN_D).vline(x, y - 3, 6).hline(x - 2, y, 4);
+    pen.col(i % 2 ? K.WHITE : K.PINK_L).ellipse(x, y - 4, 2, 2);
+    pen.col(K.YEL).px(x, y - 4);
+  }
+  glow(pen, 42, 22, 46, '#fff29e');
   // Meio-fio de pedra e rua asfaltada
   pen.col(K.BLACK).hline(0, 113, W);
   pen.bevel(0, 114, W, 5, K.GRAY_L, K.WHITE, K.GRAY_D);
@@ -326,6 +395,11 @@ function paintFactory(pen) {
   pen.col(K.GRAY).rect(0, 100, W, STAGE_H - 100);
   pen.col(K.GRAY_L).hline(0, 101, W);
   pen.col(K.GRAY_D).rect(0, 148, W, STAGE_H - 148);
+  for (let x = 0; x < W; x += 16) {
+    pen.col(K.GRAY_XD).rect(x, 160, 16, 5);
+    pen.col(K.YEL).poly([[x,160],[x+7,160],[x+12,165],[x+5,165]]);
+  }
+  for (const x of [34, 242]) glow(pen, x + 21, 27, 40, '#b9e7ff');
 }
 
 function blobFruit(pen, x, y, c) {
@@ -346,6 +420,10 @@ function paintMarket(pen) {
     pen.col(isRed ? K.RED_D : K.GRAY_L).rect(x, 16, 16, 2);
   }
   pen.col(K.BLACK).hline(0, 18, W);
+  for (let x = 0; x < W; x += 16) {
+    pen.col(x % 32 ? K.RED_D : K.GRAY_L).ellipse(x + 7, 17, 7, 4);
+    pen.col(x % 32 ? K.RED : K.WHITE).ellipse(x + 7, 15, 7, 4);
+  }
 
   // Piso de ladrilho xadrez com junta fina
   pen.col(K.BLACK).hline(0, 95, W);
@@ -453,6 +531,10 @@ function paintPost(pen) {
   pen.col(K.GOLD_L).rect(0, 92, W, 18);
   pen.bevel(0, 0, W, 20, K.NAVY, K.BLU, K.NIGHT);
   pen.col(K.YEL).hline(0, 19, W);
+  for (let x = 3; x < W; x += 12) {
+    pen.col(x % 24 === 3 ? K.RED_L : K.CREAM).line(x, 16, x + 5, 12).line(x + 1, 16, x + 6, 12);
+  }
+  pen.col(K.NAVY).rect(117, 3, 86, 14);
   F.textCenter(pen.ctx, 'CORREIOS', 160, 6, K.YEL_L, { shadow: K.BLACK });
 
   // Balcão de madeira polida
@@ -490,6 +572,8 @@ function paintParty(pen) {
   pen.col(K.WOOD_D).rect(279, 93, 22, 4);
   pen.col(K.ORANGE).rect(280, 76, 20, 16);
   pen.col(K.YEL).rect(284, 82, 12, 8);
+  glow(pen, 289, 86, 38, '#ffbd54');
+  bunting(pen, 0, 10);
 }
 
 const PAINTERS = {
@@ -534,6 +618,12 @@ function getPen(ctx) {
 
 export function drawAmbient(ctx, id, t) {
   const pen = getPen(ctx);
+  if (id === 'field') {
+    for (let i = 0; i < 6; i++) {
+      const x = 14 + ((i * 53) % 230), y = 8 + ((i * 19) % 48);
+      if (Math.sin(i + 2 * t) > .65) pen.col(K.YEL_L).hline(x - 1, y, 3).vline(x, y - 1, 3);
+    }
+  }
   if (id === 'party') {
     const h = 8 + hop(t, 5, 3);
     pen.col(K.ORANGE).rect(280, 92 - h, 20, h);

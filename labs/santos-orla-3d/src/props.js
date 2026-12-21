@@ -10,6 +10,7 @@
  *   aditivo com gradiente radial (custo quase zero, sem luz dinâmica).
  */
 import * as THREE from 'three';
+import { installLifebuoys } from '../../shared/gfx/lifebuoy.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { paint, seeded } from '../../shared/gfx/core.js';
 import { ZONES, CANALS, LAND_Y, GARDEN_KEEPOUT, PLATFORMS, groundY, shoreline } from './config.js';
@@ -291,6 +292,15 @@ export function createProps(quality, terrain) {
     // ---------- postos de salvamento (1–7) ----------
     const postoGeo = P.merge([
         P.box(7.5, 2.9, 4.6, 0, 1.45, 0, WHITE),
+        P.box(7.54, 0.36, 4.64, 0, 0.23, 0, 0x164f8b),
+        P.box(7.54, 0.08, 4.64, 0, 0.51, 0, 0x298aac),
+        P.box(7.54, 0.07, 4.64, 0, 2.56, 0, 0x164f8b),
+        P.box(0.42, 0.07, 0.13, 0.48, 1.95, 2.34, 0x343a42),
+        P.box(1.08, 0.09, 0.56, 2.2, 2.16, 2.5, 0x1c5fa8),
+        P.box(0.055, 0.31, 0.07, 2.56, 1.05, 2.39, 0xc2a972),
+        P.box(1.75, 0.08, 0.32, -1.6, 1.22, 2.39, 0xb7bab6),
+        ...[-2.4, -1.6, -0.8].map(x => P.box(0.055, 0.92, 0.08, x, 1.7, 2.36, WHITE)),
+        ...[-2.47, -1.94, -1.4, -0.86, -0.33].map(x => P.box(0.065, 1.14, 0.07, x, 4.6, 1.57, WHITE)),
         P.box(7.9, 0.22, 5.0, 0, 3.0, 0, 0x1c5fa8),
         P.box(3.2, 2.5, 3.0, -1.4, 4.35, 0, WHITE),
         P.box(3.8, 0.2, 3.6, -1.4, 5.7, 0, 0x1c5fa8),
@@ -304,6 +314,7 @@ export function createProps(quality, terrain) {
     ]);
     const postos = postoSpots().map((p) => ({ ...p, y: LAND_Y, ry: 0 }));
     root.add(instances(postoGeo, mat, postos, { receive: true }));
+    installLifebuoys(root, postos.map((p) => [p.x + 0.48, LAND_Y + 1.53, p.z + 2.43]), quality.id === 'low');
     for (const p of postos) {
         const sign = new THREE.Mesh(
             new THREE.PlaneGeometry(2.6, 1.0),

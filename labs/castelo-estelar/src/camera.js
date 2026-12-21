@@ -13,6 +13,7 @@
  */
 
 import * as THREE from 'three';
+import { freeReach } from '../../shared/camera-collision.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 export const INTRO_DURATION = 38;
@@ -153,14 +154,15 @@ export class CineCamera {
  *
  *   alvo      a = pé + (0; 1,55; 0), suavizado: a ← damp(a, alvo, 10)   (tira o tranco dos degraus)
  *   posição   c = a + d·(sin ψ·cos θ; sin θ; cos ψ·cos θ)              ψ = guinada, θ = arfagem
- *   colisão   10 amostras em a→c; a 1ª abaixo do chão + 0,45 m encurta o raio.
- *             O raio encolhe rápido (λ = 20) e volta devagar (λ = 3), sem "pulos".
+ *   colisão   passos de até 0,6 m em a→c contra chão, casas, muralha e troncos.
+ *             O raio encolhe na hora e volta devagar (λ = 3), sem "pulos".
  *   recentra  parado o mouse/dedo por 1,4 s e andando, ψ desliza para trás do herói:
  *             ψ ← ψ + Δψ·(1 − e^(−λ·dt)),  λ = 0,9·min(1, v / 3,4 m/s)
  *   lente     fov 52° (paisagem) · 66° (retrato), para o herói e o caminho caberem.
  */
 export class FollowCamera {
-    constructor(camera, groundAt) {
+    constructor(camera, groundAt, blocked = null) {
+        this.blocked = blocked;
         this.camera = camera;
         this.groundAt = groundAt;
         this.yaw = 0;
@@ -205,9 +207,14 @@ export class FollowCamera {
         if (this.idle > 1.4 && speed > 0.6) {
             let d = heading + Math.PI - this.yaw;
             d = Math.atan2(Math.sin(d), Math.cos(d));
-            this.yaw += d * (1 - Math.exp(-0.9 * Math.min(1, speed / 3.4) * dt));
+            // Recuar ou andar de lado não deve virar a câmera junto com a personagem.
+            if (Math.abs(d) < 1.45) this.yaw += d * (1 - Math.exp(-0.9 * Math.min(1, speed / 3.4) * dt));
         }
         this.place(dt);
+    }
+
+    _blocked(rig, x, y, z) {
+        return y < rig.groundAt(x, z) + 0.45 || rig.blocked?.(x, y, z);
     }
 
     place(dt) {
@@ -216,20 +223,10 @@ export class FollowCamera {
         const dx = Math.sin(this.yaw) * cp;
         const dy = Math.sin(this.pitch);
         const dz = Math.cos(this.yaw) * cp;
-        let free = this.dist;
-        const N = 10;
-        for (let i = 1; i <= N; i++) {
-            const d = (this.dist * i) / N;
-            const sx = t.x + dx * d;
-            const sz = t.z + dz * d;
-            if (t.y + dy * d < this.groundAt(sx, sz) + 0.45) {
-                free = Math.max(1.4, d - this.dist / N);
-                break;
-            }
-        }
-        const lam = free < this.free ? 20 : 3;
-        this.free += (free - this.free) * (dt >= 1 ? 1 : 1 - Math.exp(-lam * dt));
-        const dist = Math.min(this.free, this.dist);
+        const reach = freeReach(t, dx, dy, dz, this.dist, Math.ceil(this.dist / 0.6), this, this._blocked);
+        const free = Math.max(0.85, reach);
+        this.free = free <= this.free || dt >= 1 ? free : this.free + (free - this.free) * (1 - Math.exp(-3 * dt));
+        const dist = this.free;
         const pos = this._pos.set(t.x + dx * dist, t.y + dy * dist, t.z + dz * dist);
         const g = this.groundAt(pos.x, pos.z) + 0.9;
         if (pos.y < g) pos.y = g;

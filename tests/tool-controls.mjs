@@ -1,6 +1,74 @@
 import assert from 'node:assert/strict';
 
-export async function checkTools(lab, evaluate, waitFor) {
+export async function checkTools(lab, evaluate, waitFor, reload) {
+    if (lab === 'tamagotchi') {
+        // Usa o mesmo formato das partidas salvas antes da nova carcaça.
+        const key = 'dinkie-dino-researched-v1';
+        const saved = await evaluate(`localStorage.getItem('${key}')`);
+        const read = () => evaluate(`JSON.parse(localStorage.getItem('${key}'))`);
+        const press = code => evaluate(`document.querySelector('[data-btn="${code}"]').click()`);
+        try {
+            await evaluate(`localStorage.removeItem('${key}')`);
+            await reload();
+            for (const code of ['ENTER', 'ENTER', 'ENTER']) await press(code);
+            await waitFor("!document.querySelector('#care').hidden && !document.querySelector('[data-care=food]').disabled");
+            // 12h no relógio do jogo. A ação deve sobreviver à recarga durante a animação.
+            await evaluate("document.querySelector('[data-care=food]').click()");
+            await press('ENTER');
+            await reload();
+            assert.equal((await read()).food, 1);
+            await press('LEFT');
+            await press('ENTER');
+            assert.equal((await read()).drink, 1);
+
+            // Acordar alimentado aos 15 kg aumenta o peso e avança uma fase.
+            await evaluate(`(() => {
+                const now = Date.now();
+                const morning = new Date(now);
+                morning.setHours(9, 5, 0, 0);
+                const clockOffset = morning.getTime() - now;
+                morning.setHours(8, 0, 0, 0);
+                const lastProcessedHour = Math.ceil(morning.getTime() / 3600000);
+                localStorage.setItem('${key}', JSON.stringify({
+                    version: 1, initialized: true, clockOffset, lastProcessedHour,
+                    food: 8, drink: 4, weight: 15, wakeCount: 1, soundOn: false
+                }));
+            })()`);
+            await reload();
+            const awake = await read();
+            assert.deepEqual([awake.stage, awake.weight, awake.wakeCount], [1, 16, 2]);
+            await reload();
+            assert.deepEqual(await read(), awake, 'A mesma manhã só conta uma vez');
+
+            // Durante uma ausência longa, o prazo do remédio começa na volta.
+            const away = { ...awake, stage: 0, weight: 1, food: 0, drink: 0, sick: true,
+                sickSeenAt: null, lastProcessedHour: awake.lastProcessedHour - 40 * 24 };
+            await evaluate(`localStorage.setItem('${key}', JSON.stringify(${JSON.stringify(away)}))`);
+            await reload();
+            const returned = await read();
+            assert.equal(returned.lastProcessedHour, awake.lastProcessedHour);
+            assert.ok(returned.alive && returned.sickSeenAt > 0, 'A primeira visão inicia o prazo');
+            await evaluate("document.querySelector('.lcd-icons-right').click()");
+            await evaluate("document.querySelector('[data-choice=medicine]').click()");
+            assert.equal((await read()).sick, false);
+
+            // A tecla rebaixada do verso nunca apaga um Dino vivo no primeiro toque.
+            await evaluate("document.querySelector('#flipDevice').click()");
+            assert.ok(await evaluate("document.querySelector('.front').inert"));
+            await evaluate("document.querySelector('#resetButton').click()");
+            assert.ok(await evaluate("document.querySelector('#confirmReset').open"));
+            await evaluate("document.querySelector('#keepPet').click()");
+            assert.ok((await read()).initialized);
+            await evaluate("document.querySelector('#isolate').click()");
+            assert.ok(await evaluate("document.body.classList.contains('pocket') && !document.querySelector('.front').inert"));
+            await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'v' }))");
+            assert.ok(await evaluate("!document.body.classList.contains('pocket')"));
+        } finally {
+            await evaluate(saved === null ? `localStorage.removeItem('${key}')`
+                : `localStorage.setItem('${key}', ${JSON.stringify(saved)})`);
+            await reload();
+        }
+    }
     if (lab === 'menina-da-lanterna') {
         const peaks = await evaluate(`(async () => {
             const { playFootfall } = await import('/labs/shared/footsteps.js');
@@ -14,6 +82,73 @@ export async function checkTools(lab, evaluate, waitFor) {
             return samples;
         })()`);
         assert.ok(peaks.every(p => p > 0.0001 && p < 1), 'Picos dos passos ' + peaks);
+    }
+    if (lab === 'matrix') {
+        await evaluate("document.querySelector('#bootSkip').click()");
+        await waitFor("!document.querySelector('#boot').open");
+        assert.deepEqual(await evaluate(`(() => {
+            const el = id => document.getElementById(id);
+            const key = name => document.activeElement.dispatchEvent(
+                new KeyboardEvent('keydown', { key: name, bubbles: true }));
+            el('toggleControls').click();
+            const focus = document.activeElement.id;
+            el('reset').click();
+            const floor = el('floor').checked;
+            el('speed').focus();
+            key('Escape');
+            const closed = el('controls').inert && document.activeElement === el('toggleControls');
+            el('cinema').click();
+            key('c');
+            const visible = !document.body.classList.contains('cinema') && !el('controls').inert;
+            el('message').value = 'TESTE 47';
+            el('message').dispatchEvent(new Event('input'));
+            el('message').focus();
+            key('Enter');
+            return [focus, floor, closed, visible, el('controls').inert];
+        })()`), ['closeControls', false, true, true, true]);
+
+        await evaluate("document.querySelector('#cinema').click()");
+        await waitFor("document.body.classList.contains('pointer-idle')");
+        assert.deepEqual(await evaluate(`(async () => {
+            const el = id => document.getElementById(id);
+            const canvas = el('matrix');
+            canvas.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true }));
+            const awake = !document.body.classList.contains('pointer-idle') && !el('cinemaTools').inert;
+            el('cinemaPause').click();
+            const paint = () => new Promise(requestAnimationFrame);
+            await paint();
+            const pixels = () => canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+            const frame = pixels();
+            await paint();
+            await paint();
+            const next = pixels();
+            const still = frame.every((v, i) => v === next[i]);
+            const lit = frame.some((v, i) => i % 4 === 1 && v > 100);
+            el('pauseBadge').click();
+            el('cinemaExit').click();
+            el('toggleControls').click();
+            el('message').value = '';
+            el('message').dispatchEvent(new Event('input'));
+            el('closeControls').click();
+            return [awake, still, lit, el('pauseBadge').hidden, el('cinemaTools').inert];
+        })()`), [true, true, true, true, true]);
+    }
+    if (lab === 'calculator') {
+        assert.deepEqual(await evaluate(`(() => {
+            const hit = selector => document.querySelector(selector).click();
+            const key = name => hit('[data-memory=' + name + ']');
+            key('clear');
+            hit('[data-digit="3"]');
+            key('add');
+            hit('[data-key=clear]');
+            hit('[data-digit="5"]');
+            key('sub');
+            hit('[data-key=clear]');
+            key('read');
+            const shown = document.querySelector('#display-main').textContent;
+            key('clear');
+            return [shown, document.querySelector('[data-memory=read]').disabled];
+        })()`), ['−2', true]);
     }
     if (lab === 'image-optimizer') {
         // Fotos já distribuídas no editor. Nenhum upload sai do navegador.
@@ -44,6 +179,12 @@ export async function checkTools(lab, evaluate, waitFor) {
         await waitFor("document.querySelector('#app').dataset.state === 'empty'");
         await evaluate("document.querySelector('#tryBatch').click()");
         await waitFor(ready);
+        await evaluate(`const purpose = document.querySelector('#purpose');
+            purpose.value = 'thumb';
+            purpose.dispatchEvent(new Event('change'))`);
+        await waitFor(ready);
+        assert.equal(await evaluate("document.querySelector('#maxSide').value"), '512');
+        assert.ok(await evaluate("!document.querySelector('#volume').hidden"));
     }
     if (lab === 'ravi-123') {
         await waitFor("window.__ravi");
@@ -61,6 +202,14 @@ export async function checkTools(lab, evaluate, waitFor) {
     }
     if (lab === 'paint') {
         await waitFor("document.querySelector('.layer-row')");
+        assert.deepEqual(await evaluate(`(() => {
+            const tips = [...document.querySelectorAll('[data-tip]')];
+            const mirror = document.querySelector('#mirrorStroke');
+            mirror.click();
+            const enabled = mirror.checked;
+            mirror.click();
+            return [tips.length, enabled, mirror.checked];
+        })()`), [4, true, false]);
         assert.ok(await evaluate(`(() => {
             const canvas = document.getElementById('canvas');
             const slider = document.getElementById('brushSize');
@@ -106,6 +255,18 @@ export async function checkTools(lab, evaluate, waitFor) {
         assert.ok(await evaluate(`!document.querySelector('${resume}').offsetHeight`));
     }
     if (lab === 'grao') {
+        assert.deepEqual(await evaluate(`(() => {
+            const el = s => document.querySelector(s);
+            const total = () => el('#today-total').textContent;
+            const before = total();
+            el('#dose-plan').click();
+            el('[data-drink=coado]').click();
+            const predicted = total() === before && el('#forecast').textContent.includes('sem a dose');
+            el('#dose-save').click();
+            const recorded = total() !== before;
+            el('.toast-action').click();
+            return [predicted, recorded, total() === before];
+        })()`), [true, true, true]);
         assert.equal(await evaluate("new Set([...document.querySelectorAll('.drink-btn .vessel path')].map(p => p.getAttribute('d'))).size"), 12);
         assert.equal(await evaluate(`(() => {
             const graph = document.getElementById('curve');
@@ -184,6 +345,8 @@ export async function checkTools(lab, evaluate, waitFor) {
         await waitFor("!document.querySelector('#finish-at').hidden");
         const end = () => evaluate("document.querySelector('#finish-at').textContent");
         const original = await end();
+        await evaluate("document.querySelector('[data-mode=focus].mode-btn').click()");
+        assert.equal(await end(), original);
         await evaluate("document.querySelector('#btn-focus').click()");
         assert.ok(await evaluate("!document.querySelector('#task-panel').getClientRects().length"));
         await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}))");

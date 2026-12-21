@@ -1579,3 +1579,80 @@ dialog { margin: auto; }
     .is-map .map-canal { width: 18px; height: 18px; font-size: .65rem; }
 }
 #settingsSheet .section-note a { display: inline-flex; align-items: center; min-height: 44px; color: var(--sun); }
+
+/* Carta ilustrada e escolha do trajeto. */
+#routeSheet { width: min(760px, calc(100vw - 24px - var(--safe-left) - var(--safe-right))); }
+#coastChart { display: block; width: 100%; height: auto; border-radius: 13px; }
+.chart-key {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .3rem 1rem;
+    margin-block: .6rem 1rem;
+    color: var(--foam);
+    font-size: .78rem;
+}
+.chart-key span::before {
+    display: inline-block;
+    content: '';
+    width: .72rem;
+    height: .72rem;
+    border-radius: 50%;
+    margin-right: .36rem;
+    border: 1px solid #fff5d7;
+    background: #99491e;
+    vertical-align: -.05em;
+}
+.chart-key span:first-child::before { background: #1177f0; }
+.chart-key span:last-child::before { background: #1b7260; }
+.travel-mode {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 4px;
+    gap: 5px;
+    background: #04141d;
+    border-radius: 14px;
+}
+.travel-mode button {
+    border-radius: 11px;
+    min-height: 44px;
+    padding: .5rem;
+    color: #d3e7e7;
+    background: transparent;
+    font-weight: 600;
+}
+.travel-mode button[aria-pressed=true] { background: #fee3ac; color: #372611; }
+#routeHelp { margin-block: .65rem; color: #d5e7e9; }
+#landmarkList { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+#landmarkList .hotspot-btn {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: .25rem .65rem;
+    align-content: start;
+    padding: .85rem;
+    border-color: #b9d7eb3b;
+}
+#landmarkList .hotspot-btn span { color: #ccd7dc; display: block; line-height: 1.45; }
+.chart-number {
+    width: 1.7rem;
+    height: 1.7rem;
+    display: grid;
+    place-items: center;
+    grid-row: 1 / 3;
+    font-size: .86rem;
+    background: #783f21;
+    color: #fff4d7;
+    border: 1px solid #edd9b9;
+    border-radius: 50%;
+}
+.is-done .chart-number { background: #175346; }
+#raceButton { margin-top: 1rem; background: #103a45; width: 100%; }
+button.guide { pointer-events: auto; text-align: left; min-height: 44px; }
+button.guide:hover { border-color: var(--sun); }
+.guide .guide-link { color: var(--sun); font-size: 1.4rem; }
+@media (max-width: 600px) {
+    #landmarkList { grid-template-columns: 1fr; }
+    .chart-key { gap: .25rem .7rem; font-size: .72rem; }
+    #landmarkList .hotspot-btn { padding: .65rem; }
+    .guide .guide-link { display: none; }
+}

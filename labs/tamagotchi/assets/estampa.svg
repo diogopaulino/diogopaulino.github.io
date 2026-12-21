@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1000 1000" fill="#1d2253" stroke-linecap="round" stroke-linejoin="round">
+  <title>Dino de Bolso</title>
+  <defs>
+    <!-- Letras desenhadas em curvas para manter o contorno da impressão em qualquer escala. -->
+    <g id="dino" fill-rule="evenodd">
+      <path transform="rotate(-7 278 254)" d="M254 229Q254 223 262 222L277 221Q310 220 310 254Q310 286 276 286H262Q254 286 254 278ZM274 239V269Q290 269 290 254Q290 238 274 239Z"/>
+      <path transform="rotate(4 323 254)" d="M314 243Q314 238 319 238H328Q333 238 333 243V279Q333 284 327 284H319Q314 284 314 279ZM313 224Q313 215 324 215Q335 215 335 224Q335 233 324 233Q313 233 313 224Z"/>
+      <path transform="rotate(-4 362 258)" d="M338 242Q338 234 346 234H349Q353 234 355 239Q362 231 371 232Q387 232 387 252V277Q387 283 380 283H374Q368 283 368 277V255C368 246 357 246 357 256V278Q357 284 350 284H345Q338 284 338 277Z"/>
+      <path transform="rotate(7 415 256)" d="M390 257Q390 230 415 230Q440 230 440 256Q440 282 415 282Q390 282 390 257ZM408 256C408 271 422 271 422 256C422 241 408 241 408 256Z"/>
+    </g>
+    <g id="bolso" fill-rule="evenodd">
+      <path transform="rotate(-6 570 253)" d="M545 229Q545 221 552 221H570Q592 221 592 237Q592 245 585 250Q596 254 596 266Q596 283 572 283H552Q545 283 545 276ZM563 236V245H569C577 245 577 236 569 236ZM563 258V269H570C580 269 580 258 570 258Z"/>
+      <path transform="rotate(3 622 258)" d="M598 258Q598 234 621 234Q644 234 644 258Q644 283 621 283Q598 283 598 258ZM614 258C614 272 628 272 628 258C628 244 614 244 614 258Z"/>
+      <path transform="rotate(5 657 253)" d="M648 224Q648 218 654 218H660Q666 218 666 224V277Q666 283 660 283H654Q648 283 648 277Z"/>
+      <path transform="rotate(-6 687 259)" d="M670 270Q671 267 676 269C682 272 692 273 692 269C692 265 669 267 669 251Q669 234 691 235Q708 236 705 244L704 248Q703 251 699 250C692 247 684 247 684 251C684 255 707 253 707 269Q707 285 687 285Q666 284 669 275Z"/>
+      <path transform="rotate(8 729 262)" d="M709 261Q709 237 729 237Q751 237 751 262Q751 286 729 286Q709 286 709 261ZM723 261C723 275 736 275 736 262C736 248 723 247 723 261Z"/>
+    </g>
+    <g id="words">
+      <use xlink:href="#dino"/>
+      <use xlink:href="#bolso"/>
+    </g>
+    <g id="crest">
+      <path d="M464 233Q457 224 461 221Q464 219 478 223Q482 214 488 214Q492 214 498 222Q509 215 513 218Q516 221 515 229Z"/>
+    </g>
+    <path id="face" d="M455 245C455 231 467 224 486 224C502 224 513 226 517 235Q535 236 535 249Q535 269 496 269H476Q446 269 455 245Z"/>
+    <path id="tag" d="M463 262Q449 262 449 279Q449 296 466 296H518Q534 296 534 279Q534 262 517 262Z"/>
+  </defs>
+  <g transform="translate(0 84) scale(1 .73)">
+  <g stroke="#fffbea" stroke-width="17">
+    <use xlink:href="#words"/>
+    <use xlink:href="#crest" stroke-width="12"/>
+    <use xlink:href="#face" stroke-width="14"/>
+    <use xlink:href="#tag" stroke-width="13"/>
+  </g>
+  <g stroke="#1d2253" stroke-width="9" transform="translate(0 2)">
+    <use xlink:href="#words"/>
+  </g>
+  <use xlink:href="#words" stroke="#1d2253" stroke-width="8"/>
+  <use xlink:href="#dino" fill="#2364d2"/>
+  <use xlink:href="#bolso" fill="#fa493c"/>
+  <g fill="none" stroke="#fffbea" stroke-width="4" opacity=".8">
+    <path d="M256 240L255 233Q255 228 260 228L271 226M319 223L322 220M343 247V241M362 240Q366 237 371 237M395 255Q396 242 408 238"/>
+    <path d="M548 240V233Q548 228 554 228L564 227M603 254Q604 242 616 240M655 225V233M673 251Q674 243 684 241M714 256Q716 245 727 243"/>
+  </g>
+  <g stroke="#1d2253" stroke-width="5">
+    <use xlink:href="#crest" fill="#ff7641"/>
+    <use xlink:href="#face" fill="#51d19a"/>
+  </g>
+  <path fill="#fff5ce" d="M463 255C476 254 485 245 502 245Q516 244 531 249Q531 267 492 267Q475 267 463 255Z"/>
+  <ellipse cx="465" cy="248" rx="6" ry="4" fill="#ff7964"/>
+  <ellipse cx="479" cy="241" rx="5.5" ry="8"/>
+  <ellipse cx="505" cy="239" rx="5" ry="7"/>
+  <g fill="#fffbea">
+    <circle cx="477" cy="238" r="2"/>
+    <circle cx="503" cy="237" r="2"/>
+  </g>
+  <circle cx="524" cy="245" r="2.6"/>
+  <path fill="none" stroke="#1d2253" stroke-width="4" d="M482 252Q487 262 500 254"/>
+  <use xlink:href="#tag"/>
+  <g fill-rule="evenodd" fill="#fffbea">
+    <path d="M481 274V269Q481 267 484 267H486Q488 267 488 270V288Q488 291 485 291Q481 291 481 289Q477 293 472 291C462 288 466 268 481 274ZM473 282C473 289 481 289 481 282C481 276 473 276 473 282Z"/>
+    <path d="M497 284Q499 288 506 286Q509 284 510 288Q510 292 501 292Q490 292 490 282Q490 272 501 272Q511 272 511 282Q511 284 508 284ZM497 280H505Q502 273 497 280Z"/>
+  </g>
+  <g fill="#51d19a" stroke="#1d2253" stroke-width="4">
+    <path d="M451 276C443 270 452 259 462 263C473 267 466 279 460 276Q456 280 451 276Z"/>
+    <path d="M531 276C539 270 530 259 520 263C509 267 516 279 522 276Q526 280 531 276Z"/>
+  </g>
+  </g>
+  <defs>
+    <path id="star" d="M-3-31Q0-36 3-31L11-13 30-10Q36-9 32-4L17 10 20 30Q21 35 16 32L0 22-16 32Q-21 35-20 30L-17 10-32-4Q-36-9-30-10L-11-13Z"/>
+    <g id="track" fill="none" stroke-width="9">
+      <path stroke="#fffbea" d="M95 407Q123 347 178 295"/>
+      <path stroke="#2454bd" d="M110 416Q138 348 201 294"/>
+      <path stroke="#f44835" d="M130 415Q138 388 146 378"/>
+    </g>
+    <path id="wink" d="M-22 0Q-3-4 0-28Q4-4 22 0Q4 4 0 28Q-4 4-22 0Z"/>
+    <g id="trails">
+      <use xlink:href="#track"/>
+      <use xlink:href="#star" transform="translate(214 284) rotate(-19) scale(.70)" fill="#fffbea" stroke="#1d2253" stroke-width="5"/>
+      <use xlink:href="#star" transform="translate(214 284) rotate(-19) scale(.70) scale(.58)" fill="#18b898"/>
+      <use xlink:href="#wink" transform="translate(92 424) scale(.32)" fill="#1d2253"/>
+      <path d="M69 636Q91 742 188 828" stroke="#fffbea" stroke-width="10" fill="none"/>
+      <path d="M86 646Q112 742 201 821" stroke="#2454bd" stroke-width="10" fill="none"/>
+      <path d="M107 672Q136 747 201 802" stroke="#f44835" stroke-width="10" fill="none"/>
+      <circle cx="182" cy="845" r="6" fill="#fffbea"/>
+      <use xlink:href="#star" transform="translate(223 828) rotate(12) scale(.87)" fill="#fffbea" stroke="#1d2253" stroke-width="5"/>
+      <use xlink:href="#star" transform="translate(223 828) rotate(12) scale(.5)" fill="#18b898"/>
+      <circle cx="106" cy="653" r="6.5" fill="#1d2253"/>
+      <use xlink:href="#wink" transform="translate(175 746) scale(.62)" fill="#1d2253"/>
+      <circle cx="198" cy="768" r="5.5" fill="#fffbea"/>
+    </g>
+  </defs>
+  <use xlink:href="#trails"/>
+  <use xlink:href="#trails" transform="translate(1000 0) scale(-1 1)"/>
+  <!-- Inscrições em traço arredondado sobre cada tecla. -->
+  <defs>
+    <path id="E" d="M6-9H-6V9H6M-6 0H4"/>
+    <path id="S" d="M6-8C-9-14-11-1 0 0C11 1 9 14-6 8"/>
+    <path id="C" d="M6-8C-10-15-12 15 6 8"/>
+    <path id="N" d="M-7 9V-9L7 9V-9"/>
+    <path id="T" d="M-7-9H7M0-9V9"/>
+    <path id="R" d="M-6 9V-9H0C9-9 9 2 0 2H-6M2 2L7 9"/>
+    <path id="L" d="M-6-9V9H6"/>
+    <ellipse id="O" rx="8" ry="9.5"/>
+    <path id="K" d="M-6-9V9M6-9L-6 3M-1-2L7 9"/>
+  </defs>
+  <g stroke="#1d2253" stroke-width="5.6" fill="none" transform="translate(0 750)">
+    <g transform="translate(326)">
+      <use xlink:href="#E" x="-22"/>
+      <use xlink:href="#S"/>
+      <use xlink:href="#C" x="22"/>
+    </g>
+    <g transform="translate(500)">
+      <use xlink:href="#E" x="-46"/>
+      <use xlink:href="#N" x="-23"/>
+      <use xlink:href="#T" x="1"/>
+      <use xlink:href="#E" x="23"/>
+      <use xlink:href="#R" x="45"/>
+    </g>
+    <g transform="translate(674)">
+      <use xlink:href="#C" x="-45"/>
+      <use xlink:href="#L" x="-24"/>
+      <use xlink:href="#O" x="-1"/>
+      <use xlink:href="#C" x="23"/>
+      <use xlink:href="#K" x="45"/>
+    </g>
+  </g>
+</svg>

@@ -814,3 +814,70 @@ footer[data-lab-footer] a {
         backdrop-filter: none;
     }
 }
+
+/* Coleção persistente de misturas. Os três discos seguem a ordem das peças. */
+#collection {
+    width: min(28rem, 94vw);
+    margin: auto;
+    max-height: min(82dvh, 38rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: 24px;
+    background: var(--panel-strong);
+    color: var(--text);
+    border: 1px solid var(--line);
+    padding: 1rem;
+    backdrop-filter: blur(20px);
+}
+#collection::backdrop { background: #05030ab8; }
+#collection h2 { font: italic 600 1.55rem 'Fraunces', Georgia, serif; margin: 0; }
+#collectionList { padding: 0; list-style: none; }
+#collectionStatus { font-size: .85rem; color: var(--text-soft); }
+#collection .chip-btn { width: auto; min-width: 44px; padding: 0 .8rem; }
+#collection .btn { width: 100%; min-height: 44px; }
+#collection .btn:disabled { opacity: .68; }
+.collection-line { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+li.collection-line { padding-block: 6px; border-top: 1px solid var(--line-soft); }
+.collection-line button:first-child {
+    flex: 1;
+    text-align: left;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    min-height: 44px;
+    line-height: 1.5;
+}
+.collection-line button:first-child:hover { color: var(--gold); }
+.collection-line i { display: inline-block; width: 15px; height: 15px; border-radius: 50%; margin-right: -3px; border: 1px solid #fff6; vertical-align: middle; }
+.collection-line i:last-of-type { margin-right: 8px; }
+@media (min-width: 901px) {
+    .mix-actions { flex-wrap: nowrap; }
+    .mix-actions .chip-btn:not(.chip-icon) { padding-inline: .65rem; }
+}
+@media (max-width: 540px) {
+    .hud-left h2 { font-size: .94rem; overflow-wrap: anywhere; }
+    .mix-actions { gap: 2px; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+    .hud-left { display: block; max-width: max(222px, 35vw); }
+    .hud-left h2 { font-size: .9rem; }
+    .mix-actions { margin-top: .35rem; }
+}
+[data-theme="light"] :is(.dock, .hud-left) { background: var(--panel-strong); }
+
+@media (min-width: 901px) and (max-width: 1380px) {
+    footer[data-lab-footer] { display: none !important; }
+}
+@media (min-width: 901px) {
+    .hint {
+        inset: auto max(1rem, var(--safe-right)) calc(var(--safe-bottom) + 9rem) auto;
+        transform: none;
+        width: min(21vw, 17rem);
+        text-align: right;
+        line-height: 1.85;
+        color: var(--text);
+        background: var(--panel);
+        border-radius: 16px;
+        padding: .75rem 1rem;
+    }
+}

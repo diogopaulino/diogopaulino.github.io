@@ -12,7 +12,7 @@
  * AO (Scalable Ambient Obscurance, McGuire 2012):
  *   A = max(0, 1 − (2σ/n) · Σ max(0, v·n − β) / (v·v + ε))
  *
- * Custo: low = 3 passes fullscreen; high = ~12 passes pequenas (a maioria em ½–1/32 res).
+ * Custo com bloom: low = 5 passes e high ≤ 14. Só composição e saída usam resolução cheia.
  */
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
@@ -26,10 +26,12 @@ void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
 const GLSL_DEPTH = /* glsl */ `
 uniform sampler2D tDepth;
 uniform mat4 uProjInv;
-vec3 gfxViewPos(vec2 uv) {
-    float d = texture2D(tDepth, uv).x;
+vec3 gfxViewPos(vec2 uv, float d) {
     vec4 v = uProjInv * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
     return v.xyz / v.w;
+}
+vec3 gfxViewPos(vec2 uv) {
+    return gfxViewPos(uv, texture2D(tDepth, uv).x);
 }
 `;
 
@@ -56,11 +58,14 @@ float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00
 void main() {
     float d = texture2D(tDepth, vUv).x;
     if (d >= 0.99999) { gl_FragColor = vec4(1.0); return; }
-    vec3 P = gfxViewPos(vUv);
+    vec3 P = gfxViewPos(vUv, d);
     // A oclusão some aos 260 m. Evita reconstruir normais e buscar vizinhos
     // do outro lado dessa distância, mas preserva a profundidade para o filtro.
     float dist = -P.z;
-    if (dist >= 260.0) { gl_FragColor = vec4(1.0, d, 0.0, 1.0); return; }
+    // Distância logarítmica de 4 mm a 260 m mantém a resolução relativa
+    // em RG8 e RG16F. Profundidade bruta já arredondava para 1 no vale.
+    if (dist >= 260.0) { gl_FragColor = vec4(1.0); return; }
+    float logDepth = clamp((log2(dist) + 8.0) / 16.0, 0.0, 1.0);
     vec3 Pr = gfxViewPos(vUv + vec2(uTexel.x, 0.0));
     vec3 Pl = gfxViewPos(vUv - vec2(uTexel.x, 0.0));
     vec3 Pu = gfxViewPos(vUv + vec2(0.0, uTexel.y));
@@ -91,7 +96,7 @@ void main() {
     }
     float ao = max(0.0, 1.0 - occ * (2.4 * radius / float(AO_SAMPLES)));
     ao = mix(ao, 1.0, smoothstep(140.0, 260.0, dist));
-    gl_FragColor = vec4(ao, d, 0.0, 1.0);
+    gl_FragColor = vec4(ao, logDepth, 0.0, 1.0);
 }
 `;
 
@@ -101,15 +106,16 @@ uniform vec2 uTexel;
 varying vec2 vUv;
 void main() {
     vec2 c = texture2D(tAO, vUv).xy;
-    float sum = 0.0;
-    float wsum = 0.0;
-    for (int y = -2; y <= 1; y++) {
-        for (int x = -2; x <= 1; x++) {
-            vec2 s = texture2D(tAO, vUv + (vec2(float(x), float(y)) + 0.5) * uTexel).xy;
-            // O filtro bilateral compara a profundidade relativa, inclusive no
-            // horizonte, onde os valores do depth buffer convergem para 1.
-            float dz = abs(s.y - c.y) / max(1.0 - c.y, 0.0001);
-            float w = 1.0 / (1.0 + 900.0 * dz * dz);
+    // Núcleo bilateral 3×3 centrado no texel. Amostras a meio texel
+    // interpolavam profundidades de objetos distintos antes de rejeitá-las.
+    float sum = 4.0 * c.x;
+    float wsum = 4.0;
+    for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+            if (x == 0 && y == 0) continue;
+            vec2 s = texture2D(tAO, vUv + vec2(float(x), float(y)) * uTexel).xy;
+            float dz = (s.y - c.y) * 200.0;
+            float w = (x == 0 || y == 0 ? 2.0 : 1.0) / (1.0 + dz * dz);
             sum += s.x * w;
             wsum += w;
         }
@@ -141,7 +147,7 @@ void main() {
     float d = texture2D(tDepth, vUv).x;
     if (d < 0.99999) {
         #ifdef USE_AO
-        float ao = texture2D(tAO, vUv).r;
+        float ao = uAo > 0.0 ? texture2D(tAO, vUv).r : 1.0;
         float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
         col *= mix(1.0, mix(ao, 1.0, smoothstep(1.5, 5.0, lum)), uAo);
         #endif
@@ -293,10 +299,24 @@ void main() {
     }
     #endif
     #ifdef USE_BLOOM
-    if (uBloom > 0.0) col = mix(col, texture2D(tBloom, vUv).rgb, uBloom);
+    if (uBloom > 0.0) {
+        // A primeira redução já mede a vizinhança. Recupere contraste fino
+        // antes do espalhamento, sem criar um passe ou bordas pretas no céu.
+        vec3 local = texture2D(tBlurA, vUv).rgb;
+        const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
+        float y = dot(col, luma);
+        float avg = dot(local, luma);
+        float detail = (y - avg) / (y + avg + 0.06);
+        float sharp = 0.32;
+        #ifdef USE_DOF
+            if (uDofRange > 0.0 && uDofMax > 0.0) sharp = 0.0;
+        #endif
+        col *= 1.0 + sharp * detail * (1.0 - abs(detail));
+        col = mix(col, texture2D(tBloom, vUv).rgb, uBloom);
+    }
     #endif
     #ifdef USE_RAYS
-    col += texture2D(tRays, vUv).rgb * uRayColor;
+    col += texture2D(tRays, vUv).r * uRayColor;
     #endif
 
     col *= uExposure;
@@ -326,7 +346,7 @@ void main() {
 `;
 
 const TIERS = {
-    low: { msaa: 2, ao: false, bloomLevels: 3, rays: false, dof: false },
+    low: { msaa: 2, ao: false, bloomLevels: 2, rays: false, dof: false },
     medium: { msaa: 4, ao: true, bloomLevels: 4, rays: true, dof: true },
     high: { msaa: 4, ao: true, bloomLevels: 5, rays: true, dof: true }
 };
@@ -348,9 +368,13 @@ export function createPipeline(renderer, { tier = 'medium', sky, software = fals
     depthTex.minFilter = depthTex.magFilter = THREE.NearestFilter;
     const sceneRT = new THREE.WebGLRenderTarget(4, 4, { ...rtOpts, depthBuffer: true, depthTexture: depthTex, samples: cfg.msaa });
     const litRT = new THREE.WebGLRenderTarget(4, 4, rtOpts);
-    const aoRT = cfg.ao ? new THREE.WebGLRenderTarget(4, 4, rtOpts) : null;
-    const aoBlurRT = cfg.ao ? new THREE.WebGLRenderTarget(4, 4, { ...rtOpts, type: THREE.UnsignedByteType }) : null;
-    const raysRT = cfg.rays ? new THREE.WebGLRenderTarget(4, 4, { ...rtOpts, type: THREE.UnsignedByteType }) : null;
+    // O primeiro alvo guarda só oclusão e distância. Após o filtro
+    // tanto a oclusão quanto os raios precisam de um único canal.
+    const aoRT = cfg.ao ? new THREE.WebGLRenderTarget(4, 4, {
+        ...rtOpts, format: THREE.RGFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter
+    }) : null;
+    const aoBlurRT = cfg.ao ? new THREE.WebGLRenderTarget(4, 4, { ...rtOpts, format: THREE.RedFormat, type: THREE.UnsignedByteType }) : null;
+    const raysRT = cfg.rays ? new THREE.WebGLRenderTarget(4, 4, { ...rtOpts, format: THREE.RedFormat, type: THREE.UnsignedByteType }) : null;
     const down = [];
     const up = [];
     for (let i = 0; i < cfg.bloomLevels; i++) {
@@ -388,7 +412,6 @@ export function createPipeline(renderer, { tier = 'medium', sky, software = fals
     const viewProjInv = new THREE.Matrix4();
     const proj = new THREE.Matrix4();
     const camPos = new THREE.Vector3();
-    const texelFull = new THREE.Vector2();
     const texelHalf = new THREE.Vector2();
 
     const aoMat = cfg.ao ? mat(AO_FRAG, {
@@ -449,7 +472,6 @@ export function createPipeline(renderer, { tier = 'medium', sky, software = fals
         aoRT?.setSize(hw, hh);
         aoBlurRT?.setSize(hw, hh);
         raysRT?.setSize(Math.max(1, w >> 2), Math.max(1, h >> 2));
-        texelFull.set(1 / w, 1 / h);
         texelHalf.set(1 / hw, 1 / hh);
         let cw = w;
         let ch = h;
@@ -493,12 +515,16 @@ export function createPipeline(renderer, { tier = 'medium', sky, software = fals
         cu.uFogMax.value = params.fogMax;
         cu.uFogSunGlow.value = params.fogSunGlow;
         if (sky) cu.uSunColor.value.copy(sky.lightColor).multiplyScalar(sky.lightIntensity * 0.5);
-        pass(composeMat, litRT);
+        // Sem névoa nem AO (estúdio no modo leve), pule a cópia em tela cheia.
+        const compose = (cfg.ao && params.ao > 0) ||
+            (params.fogMax > 0 && (params.fogDensity > 0 || params.haze > 0));
+        if (compose) pass(composeMat, litRT);
+        const lit = compose ? litRT.texture : sceneRT.texture;
 
         // Bloom e profundidade de campo usam a mesma pirâmide de desfoque.
         const needsBlur = params.bloom > 0 || (cfg.dof && params.dofRange > 0 && params.dofMax > 0);
         if (needsBlur) {
-            let src = litRT.texture;
+            let src = lit;
             for (let i = 0; i < down.length; i++) {
                 downMats[i].uniforms.tSrc.value = src;
                 pass(downMats[i], down[i]);
@@ -534,9 +560,10 @@ export function createPipeline(renderer, { tier = 'medium', sky, software = fals
             }
         }
 
-        fu.tBloom.value = needsBlur ? up[0].texture : litRT.texture;
-        fu.tBlurA.value = needsBlur ? down[0].texture : litRT.texture;
-        fu.tBlurB.value = needsBlur ? up[1].texture : litRT.texture;
+        fu.tLit.value = lit;
+        fu.tBloom.value = needsBlur ? up[0].texture : lit;
+        fu.tBlurA.value = needsBlur ? down[0].texture : lit;
+        fu.tBlurB.value = needsBlur && cfg.dof ? up[1].texture : lit;
         fu.uExposure.value = params.exposure;
         fu.uBloom.value = params.bloom;
         fu.uDofFocus.value = params.dofFocus;
@@ -553,8 +580,17 @@ export function createPipeline(renderer, { tier = 'medium', sky, software = fals
         renderer.autoClear = prevAuto;
     }
 
-    function dispose() {
+    // O Three registra um listener dispose por alvo no contexto em uso.
+    // Solte-o enquanto o contexto está perdido. Senão, no primeiro resize
+    // após a restauração, ele tenta apagar framebuffers do contexto antigo.
+    function releaseTargets() {
         [sceneRT, litRT, aoRT, aoBlurRT, raysRT, ...down, ...up].forEach((rt) => rt?.dispose());
+    }
+    renderer.domElement.addEventListener('webglcontextlost', releaseTargets);
+
+    function dispose() {
+        renderer.domElement.removeEventListener('webglcontextlost', releaseTargets);
+        releaseTargets();
         [aoMat, aoBlurMat, composeMat, raysMat, finalMat, ...downMats, ...upMats].forEach((m) => m?.dispose());
         depthTex.dispose();
         quad.dispose();

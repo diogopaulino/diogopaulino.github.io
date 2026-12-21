@@ -40,6 +40,7 @@
     <link rel="stylesheet" href="/labs/shared.css?v=18">
     <link rel="stylesheet" href="style.css?v=8">
     <link rel="stylesheet" href="../shared/world-menu.css?v=1">
+    <link rel="stylesheet" href="../shared/storybook.css?v=1">
 
     <script type="importmap">
     {
@@ -98,7 +99,7 @@
     </script>
 </head>
 
-<body>
+<body data-story="joao">
     <main class="game-shell">
         <header data-lab-header data-fullscreen data-title="João e o Pé de Feijão" data-back-label="Labs">
             <template data-slot="logo">
@@ -181,6 +182,7 @@
         <div id="loadingOverlay" class="overlay loading-overlay">
             <img class="loading-scene" src="../previews/joao-e-o-pe-de-feijao.webp" alt="" decoding="async" fetchpriority="low">
             <div class="loading-card">
+                <img class="story-art" src="landscape.svg" width="480" height="112" alt="">
                 <span class="bean-loader" aria-hidden="true"></span>
                 <h1>João e o Pé de Feijão</h1>
                 <p id="loadingText" role="status">Regando os feijões…</p>
@@ -191,6 +193,7 @@
         <div id="menuOverlay" data-scene="bosque" class="overlay menu-overlay" hidden>
             <div class="overlay-card menu-card">
                 <div class="menu-head">
+                    <img class="story-art" src="landscape.svg" width="480" height="112" alt="">
                     <p class="eyebrow">O vale · Cinco capítulos</p>
                     <h1>João e o <span>Pé de Feijão</span></h1>
                     <p class="lede">João trocou a última vaca da família por cinco feijões. Ao amanhecer, um pé de feijão atravessa as nuvens.</p>
@@ -220,7 +223,7 @@
                             <span><b>pular</b> salta (segure para ir mais alto) · <b>usar</b> ou o aviso: falar, pegar e cortar</span>
                             <span>No caule, o <b>anel dourado</b> marca a folha do salto · bolinha até o fim do curso corre</span>
                         </div>
-                        <p class="howto-note">Caiu do pé de feijão? Volta na hora ao último ponto seguro, sem perder nada. Cair das nuvens ou ser alcançado pelo gigante custa um coração; sem corações, o capítulo recomeça.</p>
+                        <p class="howto-note">Na subida, abra a pausa para localizar as vagens douradas. Se cair, João volta à última folha segura. Nas nuvens, cada queda custa um coração.</p>
                     </details>
 
                     <details class="menu-section menu-disclosure">
@@ -270,13 +273,18 @@
         <div id="dialogueOverlay" class="overlay dialogue-overlay" hidden>
             <div class="dialogue-card">
                 <p id="dialogueSpeaker" class="dialogue-speaker">Mãe</p>
-                <p id="dialogueText" class="dialogue-text"></p>
-                <button id="dialogueContinue" class="ghost-button" type="button">Continuar</button>
+                <p aria-live="polite" id="dialogueText" class="dialogue-text"></p>
+                <div class="dialogue-actions">
+                    <button id="dialogueBack" class="ghost-button" type="button" disabled>Anterior</button>
+                    <span id="dialoguePage"></span>
+                    <button id="dialogueContinue" class="ghost-button" type="button">Continuar</button>
+                </div>
             </div>
         </div>
 
         <div id="gameOverOverlay" class="overlay" hidden>
             <div class="overlay-card compact-card defeat-card">
+                <img class="story-art" src="landscape.svg" width="480" height="112" alt="">
                 <p class="eyebrow eyebrow--danger"><i></i> Fee-fi-fo-fum</p>
                 <h2>O gigante<br>venceu o conto.</h2>
                 <p id="defeatReason" class="lede"></p>
@@ -292,6 +300,7 @@
 
         <div id="victoryOverlay" class="overlay" hidden>
             <div class="overlay-card compact-card victory-card">
+                <img class="story-art" src="landscape.svg" width="480" height="112" alt="">
                 <p class="eyebrow eyebrow--gold"><i></i> E foram felizes</p>
                 <h2>O pé caiu.<br>O ouro ficou.</h2>
                 <p class="lede">A Mimosa foi embora, os feijões acordaram, e a cabana nunca mais ficou vazia.
@@ -321,7 +330,7 @@
     <script src="/labs/shared.js?v=17" defer></script>
     <script type="module" src="../shared/gfx/check-webgl.js"></script>
     <script src="/labs/shared/controls.js?v=1" defer></script>
-    <script type="module" src="src/main.js?v=13"></script>
+    <script type="module" src="src/main.js?v=14"></script>
 </body>
 
 </html>

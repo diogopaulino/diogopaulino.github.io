@@ -39,7 +39,7 @@
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=18">
-    <link rel="stylesheet" href="style.css?v=18">
+    <link rel="stylesheet" href="style.css?v=19">
     <link rel="stylesheet" href="../shared/world-menu.css?v=1">
 
     <script type="importmap">
@@ -134,7 +134,7 @@
                     </div>
                 </div>
                 <div class="goal-track" aria-hidden="true">
-                    <span class="goal-label">Chegada</span>
+                    <span class="goal-label" id="sectorClock">S1 · 0:00</span>
                     <div class="goal-bar"><i id="goalFill"></i><b id="goalBike">▶</b></div>
                     <span id="goalText" class="mono goal-text">0 / 3 km</span>
                 </div>
@@ -221,7 +221,7 @@
                 <header class="menu-head">
                     <p class="eyebrow">1984 · Meia-noite</p>
                     <h1>Neon <span>Rider</span></h1>
-                    <p class="lede">Desvie do trânsito, colete as fitas e cruze a linha de chegada.</p>
+                    <p class="lede">Três setores cronometrados. Desvie do trânsito e colete fitas para recuperar o nitro.</p>
                 </header>
                 <details class="menu-disclosure field-guide">
                     <summary>Como jogar</summary>
@@ -298,6 +298,7 @@
                 <p class="eyebrow"><i></i> CORRIDA EM PAUSA</p>
                 <h2 id="pauseTitle"><span id="runLeft"></span></h2>
                 <progress id="runRoute" aria-label="Progresso da corrida"></progress>
+                <section id="pauseSplits" class="splits" aria-label="Tempo e velocidade média por setor"></section>
                 <dl class="pit-data">
                     <div><dt>Distância</dt><dd id="runDistance"></dd></div>
                     <div><dt>Nitro</dt><dd id="runNitro"></dd></div>
@@ -319,6 +320,7 @@
                 <p class="eyebrow eyebrow--danger"><i></i> GAME OVER</p>
                 <h2 id="overTitle">Acabaram<br>os créditos.</h2>
                 <p class="lede">Tudo bem! Dica: freie reto antes de desviar — deitada, a moto tem pouco freio.</p>
+                <section id="overSplits" class="splits" aria-label="Tempo e velocidade média por setor"></section>
                 <div id="overStats" class="stats"></div>
                 <div class="card-actions">
                     <button id="retryButton" class="primary-button primary-button--big" type="button">
@@ -334,6 +336,7 @@
                 <p class="eyebrow eyebrow--gold"><i></i> Linha de chegada</p>
                 <h2 id="winTitle">Você<br>chegou!</h2>
                 <p id="winText" class="lede">A avenida inteira, de ponta a ponta.</p>
+                <section id="winSplits" class="splits" aria-label="Tempo e velocidade média por setor"></section>
                 <div id="winStats" class="stats"></div>
                 <div class="card-actions">
                     <button id="winRetryButton" class="primary-button primary-button--big" type="button">
@@ -357,7 +360,7 @@
 
     <script src="/labs/shared.js?v=17" defer></script>
     <script src="/labs/shared/controls.js?v=1" defer></script>
-    <script type="module" src="src/main.js?v=18"></script>
+    <script type="module" src="src/main.js?v=20"></script>
 </body>
 
 </html>

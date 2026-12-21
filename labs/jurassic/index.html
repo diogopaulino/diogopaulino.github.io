@@ -38,7 +38,7 @@
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=18">
-    <link rel="stylesheet" href="style.css?v=6">
+    <link rel="stylesheet" href="style.css?v=7">
     <link rel="stylesheet" href="../shared/world-menu.css?v=1">
 
     <script type="importmap">
@@ -198,7 +198,7 @@
                 <details class="menu-disclosure field-guide">
                     <summary>Como jogar</summary>
                     <ol class="howto" aria-label="Como jogar">
-                        <li><b class="howto-icon" aria-hidden="true">➜</b><span><strong>Siga a seta</strong><small>e a coluna de luz âmbar até o próximo dinossauro</small></span></li>
+                        <li><b class="howto-icon" aria-hidden="true">➜</b><span><strong>Siga a seta</strong><small>ou escolha uma espécie no diário de pausa</small></span></li>
                         <li><b class="howto-icon" aria-hidden="true">◉</b><span><strong>Chegue perto e observe</strong><small class="only-board">segure E (ou botão direito)</small><small class="only-touch">segure o botão OBSERVAR</small></span></li>
                         <li><b class="howto-icon howto-icon--danger" aria-hidden="true">!</b><span><strong>Cuidado com o rex</strong><small>ele avisa antes do bote · 3 mordidas e o turno acaba</small></span></li>
                     </ol>
@@ -211,7 +211,7 @@
                 </div>
                 <div class="menu-grid">
                     <details class="menu-section menu-disclosure">
-                        <summary>Onde estão os dinossauros</summary>
+                        <summary>Atlas das espécies</summary>
                         <ul class="species-preview">
                             <li>Braquiossauro no lago</li>
                             <li>Tiranossauro no paddock</li>
@@ -264,8 +264,10 @@
 
         <div id="pauseOverlay" class="overlay" hidden>
             <div class="overlay-card compact-card">
-                <p class="eyebrow"><i></i> Motor em ponto morto</p>
-                <h2>O turno<br>está pausado.</h2>
+                <p class="eyebrow"><i></i> Turno pausado</p>
+                <h2>Diário de campo</h2>
+                <div id="pauseJournal" class="field-plates"></div>
+                <p id="journalStatus" role="status"></p>
                 <div class="card-actions">
                     <button id="resumeButton" class="primary-button" type="button">
                         <span>Continuar</span><i aria-hidden="true">→</i>
@@ -281,6 +283,7 @@
                 <p class="eyebrow eyebrow--danger"><i></i> Contenção falhou</p>
                 <h2>O rex<br>parou o jipe!</h2>
                 <p class="lede">Ufa, foi só um susto. Dica: quando o aviso “bote” piscar, vire e acelere — e não pare perto da cerca quebrada.</p>
+                <div id="caughtJournal" class="field-plates"></div>
                 <div id="caughtStats" class="stats"></div>
                 <div class="card-actions">
                     <button id="retryButton" class="primary-button primary-button--big" type="button">
@@ -296,6 +299,7 @@
                 <p class="eyebrow eyebrow--gold"><i></i> Missão cumprida</p>
                 <h2>Diário<br>completo!</h2>
                 <p class="lede">Você encontrou os seis dinossauros da ilha. A central registrou o seu safári.</p>
+                <div id="victoryJournal" class="field-plates"></div>
                 <div id="victoryStats" class="stats"></div>
                 <div class="card-actions">
                     <button id="replayButton" class="primary-button primary-button--big" type="button">
@@ -324,7 +328,7 @@
     <script src="/labs/shared.js?v=17" defer></script>
     <script type="module" src="../shared/gfx/check-webgl.js"></script>
     <script src="/labs/shared/controls.js?v=1" defer></script>
-    <script type="module" src="src/main.js?v=24"></script>
+    <script type="module" src="src/main.js?v=27"></script>
 </body>
 
 </html>

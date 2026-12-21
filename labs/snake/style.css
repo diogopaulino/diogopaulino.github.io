@@ -367,10 +367,11 @@ canvas {
 
    O aparelho inteiro é escalado por `--device-scale` (0,79 num iPhone SE), e o
    `transform` encolhe o alvo junto: 44px de CSS viravam ~35px de dedo. Dividir
-   pelo fator devolve os 44px físicos. Com scale 1 a conta dá exatamente os -7px
-   e -14px de antes. */
+   pelo fator compensa a escala. A folga de 2px evita perder um pixel
+   de toque no arredondamento das bordas em coordenadas fracionárias. */
 .d-pad {
-    --hit: calc((var(--touch-target, 44px) / var(--device-scale, 1) - 30px) / 2);
+    --cross-hit: calc((var(--touch-target, 44px) / var(--device-scale, 1) - 30px) / 2);
+    --hit: calc(((var(--touch-target, 44px) + 2px) / var(--device-scale, 1) - 30px) / 2);
 }
 
 .d-pad > button::after {
@@ -380,7 +381,7 @@ canvas {
 }
 
 .d-pad > .d-pad-up::after {
-    inset: calc(var(--hit) * -2) calc(var(--hit) * -1) 0 calc(var(--hit) * -1);
+    inset: calc(var(--hit) * -2) calc(var(--cross-hit) * -1) 0 calc(var(--cross-hit) * -1);
     /* `.d-pad > ` no seletor: sem ele a regra genérica `.d-pad > button::after`
        (mais específica) vencia, e a área de “baixo” cobria o centro da seta
        esquerda no iPhone SE.
@@ -390,7 +391,7 @@ canvas {
 }
 
 .d-pad > .d-pad-down::after {
-    inset: 0 calc(var(--hit) * -1) calc(var(--hit) * -2) calc(var(--hit) * -1);
+    inset: 0 calc(var(--cross-hit) * -1) calc(var(--hit) * -2) calc(var(--cross-hit) * -1);
     z-index: 1;
 }
 
@@ -444,6 +445,7 @@ canvas {
 
 /* Action Buttons */
 .action-buttons {
+    --touch-target: 46px;
     position: absolute;
     top: 40px;
     right: 20px;
@@ -504,6 +506,7 @@ canvas {
 
 /* Meta Buttons (Start/Select) */
 .meta-controls {
+    --touch-target: 48px;
     position: absolute;
     bottom: 60px;
     left: 50%;
@@ -679,3 +682,68 @@ canvas {
 
 #btnMute[aria-pressed="true"] .waves,
 #btnMute[aria-pressed="false"] .silent { display: none; }
+
+/* COIL 01 · a mata envolve o aparelho, a grade do LCD fica livre. */
+:root body {
+    background: #095054 url(canopy.svg) center / cover fixed;
+}
+:root[data-theme="dark"] body {
+    background-image: linear-gradient(#06172dbd, #06282e55), url(canopy.svg);
+}
+:root .handheld-device {
+    background-color: #a7ecd2;
+    border: 1px solid #f0fff5a6;
+    box-shadow: inset 3px 4px 6px #fff9, inset -5px -4px 10px #0e616954,
+        1px 4px #399491, 2px 8px #2a756b, 5px 12px 4px #053b3580, 10px 26px 34px #0429357d;
+}
+:root[data-theme="dark"] .handheld-device { background-color: #20877a; }
+:root .handheld-device .screen-bezel {
+    background: linear-gradient(148deg, #24505a, #052731 64%, #123841);
+}
+.handheld-device .controls-area {
+    background:
+        radial-gradient(circle, #396d67 1px, #317b73 3px, #def7e0 4px, transparent 5px) 0 100%/15px 15px no-repeat,
+        repeating-linear-gradient(115deg, transparent 0 3px, #1e7b731f 3px 6px) left 7px top/100% 6px no-repeat;
+}
+.handheld-device :is(.d-pad, .action-buttons)::before {
+    content: "";
+    position: absolute;
+    inset: -9px;
+    border-radius: 55px;
+    box-shadow: inset 1px 2px 6px #11302d54, 1px 1px #ffffffa3;
+    pointer-events: none;
+}
+.handheld-device .action-buttons::before { bottom: 6px; }
+.handheld-device :is(.btn-a, .btn-b) {
+    background: radial-gradient(circle at 35% 16%, #ffe398, #fb9144 51%, #d76426);
+    box-shadow: inset 0 2px 2px #fff7, 0 3px #963919, 0 6px 6px #382a1488;
+}
+.handheld-device :is(.btn-select, .btn-start) { background: linear-gradient(#486164, #19373c); }
+.handheld-device .label { color: #10383c; }
+[data-theme=dark] .handheld-device .label { color: #f0fff4; }
+:root .instructions {
+    margin-top: 24px;
+    color: #f2ffe7;
+    text-shadow: 0 1px 3px #042528;
+}
+:root .game-container { padding-bottom: 0; }
+.snake-title { display: flex; align-items: center; gap: 9px; }
+.snake-title svg { width: 47px; height: 32px; }
+.handheld-device .lcd-hint { font-size: 8px !important; opacity: .98; }
+.handheld-device .lcd-btn-go {
+    --touch-target: 46px;
+    background-color: var(--gb-pixel-dark);
+    color: var(--gb-screen-bg);
+}
+.handheld-device .lcd-btn-go:focus-visible {
+    outline: 1px dashed var(--gb-pixel-dark);
+    outline-offset: 2px;
+}
+#gameOverScreen, #pauseScreen { background: var(--gb-screen-bg); }
+#pauseScreen .lcd-btn-small { margin-top: max(13px, calc(46px / var(--device-scale, 1) - 33px)); }
+@media (max-height: 500px) and (orientation: landscape) {
+    .handheld-device .controls-area { background: none; }
+    .snake-title svg { width: 32px; height: 22px; }
+    #startScreen { gap: 4px; }
+}
+body footer[data-lab-footer] a { color: #e7f9fc; }

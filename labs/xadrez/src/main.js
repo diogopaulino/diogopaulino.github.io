@@ -12,7 +12,7 @@ import { PieceFactory } from './pieces.js?v=3';
 import {
     buildWorld, setupLights, setupEnvironment, setupPostProcess, applyShadowQuality,
     squareToWorld, worldToSquare, placeMark, traySlot, BOARD_Y, TRAY_Y
-} from './world.js?v=4';
+} from './world.js?v=5';
 import { SalonAudio } from './audio.js?v=2';
 
 const STORAGE = 'xadrez-settings';
@@ -386,10 +386,9 @@ class Atelier {
             const interval = moving || this.renderDirty ? 1000 / 60 : 1000 / 20;
             if (now - (this.lastRenderAt || 0) < interval - 1) return;
             const elapsed = now - (this.lastRenderAt || now);
-            const dt = Math.min(0.05, Math.max(0, elapsed / 1000));
             this.lastRenderAt = now;
             const start = performance.now();
-            this.frame(dt);
+            this.frame(now);
             this.scene.render();
             this.frameCount = (this.frameCount || 0) + 1;
             if (this._dirtyFrames > 0) this._dirtyFrames--;
@@ -725,8 +724,8 @@ class Atelier {
         }
         if (this.busy || this.pendingPromo) return;
         const square = this.resolveTap(hit);
-        if (square < 0) { this.selected = -1; this.legal = []; this.refreshMarks(); return; }
-        this.onSquare(square);
+        if (square < 0) { this.selected = -1; this.legal = []; this.refreshMarks(); this.renderHud(); return; }
+        if (square !== drag.square) this.onSquare(square);
         this.updateHover();
     }
 
@@ -756,7 +755,7 @@ class Atelier {
         } else if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault(); e.stopPropagation(); this.onSquare(this.keyboardSquare);
         } else if (e.key === 'Escape') {
-            this.selected = -1; this.legal = []; this.refreshMarks();
+            this.selected = -1; this.legal = []; this.refreshMarks(); this.renderHud();
         } else return;
         const p = this.game.board[this.keyboardSquare];
         document.getElementById('boardAnnouncement').textContent = `${alg(this.keyboardSquare)}, ${p ? `${PIECE_NAME[p.t]} ${p.c === 'w' ? 'branco' : 'preto'}` : 'vazia'}`;
@@ -831,12 +830,12 @@ class Atelier {
     }
 
     explainPiece(piece, index) {
-        const moves = this.game.legalMovesFrom(index);
+        const moves = this.legal;
         const name = PIECE_NAME[piece.t];
         const how = PIECE_HOW[piece.t];
         const n = moves.length;
         const hang = this.game.hanging(index) ? ' Esta peça está desprotegida.' : '';
-        this.coach(name, `${how}${hang}`, n ? `${n} lance${n > 1 ? 's' : ''} legal${n > 1 ? 'is' : ''} a partir de ${alg(index)}.` : `Nenhum lance legal em ${alg(index)} — talvez esteja cravada.`);
+        this.coach(name, `${how}${hang}`, n ? `${n} ${n > 1 ? 'lances legais' : 'lance legal'} a partir de ${alg(index)}.` : `Nenhum lance legal em ${alg(index)} — talvez esteja cravada.`);
     }
 
     tryMove(move) {
@@ -995,8 +994,29 @@ class Atelier {
 
     tween(dur, fn) {
         return new Promise((resolve) => {
-            this.anims.push({ t: 0, dur: this.reducedMotion ? 0.01 : dur, fn, resolve });
+            const duration = this.reducedMotion ? 10 : dur * 1000;
+            // Se a GPU atrasar o próximo quadro, o relógio e o teclado ainda
+            // precisam passar a vez. A aba oculta retoma pelo laço normal.
+            const timer = setTimeout(() => {
+                if (document.hidden) return;
+                const i = this.anims.indexOf(anim);
+                if (i >= 0) this.stepAnimation(i, 1);
+            }, Math.ceil(duration) + 34);
+            const anim = {
+                start: performance.now(), duration, fn,
+                resolve() { clearTimeout(timer); resolve(); }
+            };
+            this.anims.push(anim);
         });
+    }
+
+    stepAnimation(index, t) {
+        const anim = this.anims[index];
+        anim.fn(t);
+        if (t === 1) {
+            this.anims.splice(index, 1);
+            anim.resolve();
+        }
     }
 
     afterMove(san, move, captured) {
@@ -1236,7 +1256,7 @@ class Atelier {
         this.scene.stopAnimation(this.camera);
         this.camera.inertialAlphaOffset = this.camera.inertialBetaOffset = this.camera.inertialRadiusOffset = 0;
         const delta = Math.atan2(Math.sin(alpha - this.camera.alpha), Math.cos(alpha - this.camera.alpha));
-        this.cameraTransition = { t: 0, from: [this.camera.alpha, this.camera.beta, this.camera.radius], to: [this.camera.alpha + delta, beta, radius] };
+        this.cameraTransition = { start: performance.now(), from: [this.camera.alpha, this.camera.beta, this.camera.radius], to: [this.camera.alpha + delta, beta, radius] };
         this.renderDirty = true;
     }
 
@@ -1316,9 +1336,29 @@ class Atelier {
         if (m.hover) m.hover.isVisible = false;
     }
 
+    renderDestinations() {
+        if (this.shownMoves === this.legal) return;
+        this.shownMoves = this.legal;
+        const list = document.getElementById('destinations');
+        list.replaceChildren();
+        // A promoção é decidida no seletor, não duplique as casas de destino.
+        for (const to of new Set(this.legal.map(move => move.to))) {
+            const choice = document.createElement('button');
+            choice.type = 'button';
+            const capture = this.legal.some(m => m.to === to && (m.captured || m.flag === 'e'));
+            choice.textContent = (capture ? '×' : '') + alg(to);
+            choice.setAttribute('aria-label', (capture ? 'Capturar em ' : 'Mover para ') + alg(to));
+            choice.addEventListener('click', () => {
+                if (!this.pendingPromo && !this.busy) this.onSquare(to);
+            });
+            list.append(choice);
+        }
+    }
+
     refreshMarks() {
         this.renderDirty = true;
         this.clearMarks();
+        this.renderDestinations();
         const m = this.world.marks;
         if (this.selected >= 0) placeMark(m.select, this.selected);
         if (this.hover >= 0) {
@@ -1373,6 +1413,10 @@ class Atelier {
                 : `${this.game.side === 'w' ? 'Brancas' : 'Pretas'} jogam`;
             line.classList.toggle('is-check', st.check);
         }
+        if (this.selected >= 0 && !st.over && !st.check && !this.expect) {
+            const count = new Set(this.legal.map(m => m.to)).size;
+            line.textContent = `${PIECE_NAME[this.game.board[this.selected].t]} ${alg(this.selected)} · ${count ? count + (count === 1 ? ' destino' : ' destinos') : 'sem saída'}`;
+        }
         if (this.thinking && this.mode === 'cpu' && !st.over) line.textContent = 'A máquina pensa…';
         document.getElementById('undoBtn').disabled = !this.game.stack.length || !!this.pendingPromo;
         document.getElementById('hintBtn').disabled = this.busy || st.over || !!this.pendingPromo;
@@ -1386,14 +1430,25 @@ class Atelier {
         for (const u of this.game.stack) {
             if (u.captured) taken[u.captured.c][u.captured.t] += 1;
         }
-        let html = '';
+        // A posição atual já inclui eventuais promoções e posições de estudo.
+        const values = { k: 0, q: 9, r: 5, b: 3, n: 3, p: 1 };
+        const total = { w: 0, b: 0 };
+        for (const piece of this.game.board) if (piece) total[piece.c] += values[piece.t];
+        const delta = total.w - total.b;
+        const rack = document.getElementById('captured');
+        rack.replaceChildren();
+        const caption = document.createElement('div');
+        caption.textContent = delta ? `${delta > 0 ? 'Brancas' : 'Pretas'} +${Math.abs(delta)} em material` : 'Material equilibrado';
+        caption.title = 'Peão 1 · Bispo e cavalo 3 · Torre 5 · Dama 9';
+        const bar = document.createElement('div');
+        bar.className = 'balance';
+        bar.style.setProperty('--white', `${100 * (total.w + 1) / (total.w + total.b + 2)}%`);
+        rack.append(caption, bar);
         for (const c of ['w', 'b']) {
-            for (const t of ['q', 'r', 'b', 'n', 'p']) {
-                for (let i = 0; i < taken[c][t]; i++) html += GLYPH[c][t];
-            }
-            if (c === 'w') html += '  ';
+            const row = document.createElement('span');
+            for (const t of ['q', 'r', 'b', 'n', 'p']) row.textContent += GLYPH[c][t].repeat(taken[c][t]);
+            if (row.textContent) rack.append(row);
         }
-        document.getElementById('captured').textContent = html.trim() || '—';
     }
 
     renderMoves() {
@@ -1626,11 +1681,12 @@ class Atelier {
         document.getElementById('startLabel').textContent = 'Nova partida';
     }
 
-    frame(dt) {
+    // As curvas são analíticas. O tempo do lance começa na entrada,
+    // sem contar quadros ociosos nem alongar o bloqueio em GPU lenta.
+    frame(now) {
         if (this.cameraTransition) {
             const c = this.cameraTransition;
-            c.t += dt;
-            const t = this.reducedMotion ? 1 : Math.min(1, c.t / 0.55);
+            const t = this.reducedMotion ? 1 : Math.min(1, (now - c.start) / 550);
             const k = easeInOut(t);
             [this.camera.alpha, this.camera.beta, this.camera.radius] = c.from.map((v, i) => v + (c.to[i] - v) * k);
             if (t === 1) this.cameraTransition = null;
@@ -1639,13 +1695,7 @@ class Atelier {
         if (this.anims.length) this.lights.shadowGen.getShadowMap().resetRefreshCounter();
         for (let i = this.anims.length - 1; i >= 0; i--) {
             const a = this.anims[i];
-            a.t += dt;
-            const k = Math.min(1, a.t / a.dur);
-            a.fn(k);
-            if (k >= 1) {
-                a.resolve();
-                this.anims.splice(i, 1);
-            }
+            this.stepAnimation(i, Math.min(1, (now - a.start) / a.duration));
         }
         // Sombra de contato acompanha a altura de cada peça (lance, arraste).
         for (const mesh of this.pieces.values()) this.factory.syncContact(mesh);

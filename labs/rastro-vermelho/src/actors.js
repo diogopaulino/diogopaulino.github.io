@@ -267,13 +267,17 @@ const steel = new THREE.MeshStandardMaterial({ color: 0x8c8c8a, roughness: 0.32,
 const gunmetal = new THREE.MeshStandardMaterial({ color: 0x25262a, roughness: 0.35, metalness: 0.85 });
 const felt = (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.92, side: THREE.DoubleSide });
 
+let blanketMap;
 function blanketTexture() {
+    if (blanketMap) return blanketMap;
     const c = document.createElement('canvas'); c.width = 64; c.height = 256;
+    const rnd = seeded(1864);
     const g = c.getContext('2d');
     const bands = ['#7a2a20', '#7a2a20', '#d9c7a0', '#27323a', '#d9c7a0', '#7a2a20', '#b8862e', '#7a2a20', '#27323a', '#7a2a20'];
     bands.forEach((col, i) => { g.fillStyle = col; g.fillRect(0, (i / bands.length) * 256, 64, 256 / bands.length + 1); });
-    for (let i = 0; i < 1500; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.12})`; g.fillRect(Math.random() * 64, Math.random() * 256, 1, 3); }
+    for (let i = 0; i < 1500; i++) { g.fillStyle = `rgba(0,0,0,${rnd() * 0.12})`; g.fillRect(rnd() * 64, rnd() * 256, 1, 3); }
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    blanketMap = t;
     return t;
 }
 
@@ -294,7 +298,7 @@ function drape(a, b, th, z0, z1, lift = () => 0, segU = 18, segV = 10, th0 = -th
 }
 
 /** Arreios de vaqueiro presos ao osso do dorso; devolve { group, seat (Object3D do assento) }. */
-export function createTack(horse, { bags = true } = {}) {
+export function createTack(horse, { bags = true, saddlery = null } = {}) {
     const { info } = horse;
     const tack = new THREE.Group();
     // seção do costado ≈ elipse: semi-largura medida na malha, semi-altura = metade de dorso→barriga
@@ -333,14 +337,13 @@ export function createTack(horse, { bags = true } = {}) {
         return g;
     });
     if (bags) {
-        const bag = [];
-        for (const s of [-1, 1]) {
-            bag.push(place(new THREE.CapsuleGeometry(0.11, 0.12, 4, 10), s * (a + 0.03), y - 0.22, z - 0.52, 0, 0, s * 0.3, 0.55, 1.1, 1.25));
-            bag.push(place(new THREE.BoxGeometry(0.02, 0.16, 0.2), s * (a + 0.075), y - 0.14, z - 0.52, 0, 0, s * 0.3));
+        // Alforjes do Blender em metros, ancorados à mesma sela que acompanha o dorso.
+        if (saddlery) {
+            saddlery.position.set(0, y, z);
+            saddlery.scale.x = (a + .035) / .379;
+            tack.add(saddlery);
         }
-        bag.push(place(new THREE.BoxGeometry(0.5, 0.02, 0.2), 0, y + 0.03, z - 0.5));
-        add(merge(bag), leatherDark);
-        const roll = add(place(new THREE.CylinderGeometry(0.085, 0.085, 0.6, 14), 0, y + 0.12, z - 0.44, 0, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x6b6046, roughness: 1 }));
+        const roll = add(place(new THREE.CylinderGeometry(0.085, 0.085, 0.6, 14), 0, y + 0.12, z - 0.44, 0, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ map: blanketTexture(), roughness: 1 }));
         roll.castShadow = true;
         add(merge([place(new THREE.TorusGeometry(0.088, 0.008, 5, 14), -0.18, y + 0.12, z - 0.44, 0, Math.PI / 2), place(new THREE.TorusGeometry(0.088, 0.008, 5, 14), 0.18, y + 0.12, z - 0.44, 0, Math.PI / 2)]), leatherDark);
     }
@@ -487,12 +490,76 @@ function poseRider(h, t, speed, lean, aim, aimYaw, aimPitch) {
     b.hips.position.set(0, h.hipsRest, 0);
 }
 
+/** Pala de lã do mensageiro: gola fechada, ombros largos e ponta
+ * solta nas costas. O vento levanta só a barra, com o tecido preso
+ * ao peito. A GPU interpola a posição e as normais entre as poses. */
+function messengerMantle() {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#a13523';
+    ctx.fillRect(0, 0, 512, 256);
+    for (const [y, h, color] of [[0, 28, '#571718'], [30, 5, '#da9c50'], [145, 78, '#691c1b'],
+        [150, 4, '#e4bb75'], [160, 48, '#243842'], [214, 5, '#e4bb75'], [247, 9, '#491613']]) {
+        ctx.fillStyle = color;
+        ctx.fillRect(0, y, 512, h);
+    }
+    for (let x = 0; x < 512; x += 64) {
+        ctx.fillStyle = '#e4bb75';
+        ctx.beginPath();
+        ctx.moveTo(x, 184);
+        ctx.lineTo(x + 32, 158);
+        ctx.lineTo(x + 64, 184);
+        ctx.lineTo(x + 32, 210);
+        ctx.fill();
+        ctx.fillStyle = '#a13523';
+        ctx.fillRect(x + 23, 175, 18, 18);
+    }
+    const rnd = seeded(1907);
+    for (let i = 0; i < 7000; i++) {
+        ctx.fillStyle = i % 2 ? '#ffc48428' : '#1b0a0738';
+        ctx.fillRect(rnd() * 512, rnd() * 256, 1, 4);
+    }
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const widths = [.078, .111, .222, .258, .272, .255, .24, .22];
+    const depths = [.087, .104, .129, .15, .161, .168, .177, .19];
+    function pose(wind) {
+        const grid = new THREE.PlaneGeometry(1, 1, 40, widths.length - 1);
+        const { position, uv } = grid.attributes;
+        for (let i = 0; i < position.count; i++) {
+            const row = Math.floor(i / 41), u = uv.getX(i), theta = Math.PI * 2 * u;
+            const rear = Math.max(0, -Math.cos(theta));
+            const edge = sstep(3, 7, row);
+            const folds = Math.cos(theta * 12 + edge) * (.003 + edge * .009);
+            const lift = wind * rear * edge;
+            const y = .259 - row * .041 - edge * (.23 * rear * rear + .032 * Math.cos(2 * theta));
+            position.setXYZ(i, (widths[row] + folds) * Math.sin(theta),
+                y + .073 * lift, (depths[row] + folds) * Math.cos(theta) - .195 * lift);
+        }
+        grid.computeVertexNormals();
+        return grid;
+    }
+    const still = pose(0), lifted = pose(1);
+    for (const attr of ['position', 'normal']) still.morphAttributes[attr] = [lifted.attributes[attr]];
+    const mantle = new THREE.Mesh(still, new THREE.MeshStandardMaterial({
+        map, roughness: .95, side: THREE.DoubleSide
+    }));
+    mantle.castShadow = mantle.receiveShadow = true;
+    return mantle;
+}
+
 /** Cavalo do jogador com arreios e cavaleiro. API: root, update(dt, speed, steer, aim), muzzleWorld(v). */
 export async function createMount() {
-    const horse = await createHorse('bay');
-    const tack = createTack(horse);
+    const [horse, kitModel] = await Promise.all([
+        createHorse('bay'),
+        loadGLTF('assets/saddlery.glb').catch(() => null)
+    ]);
+    const tack = createTack(horse, { saddlery: kitModel?.scene });
     const rider = createHuman({ height: 1.8, build: 1.05, skin: 0xb98a66, hair: 0x2a1a10, top: 'jacket', topColor: 0x6a5842, bottom: 'pants', bottomColor: 0x34383c, shoes: 'boot', shoeColor: 0x2b1c12, hat: 'none', detail: 2 });
     const kit = dress(rider, { hatColor: 0x4a3c2c, scarfColor: 0x9a2e22, stubble: true, mustache: true });
+    const mantle = messengerMantle();
+    rider.bones.chest.add(mantle);
     const s = rider.object.scale.x;
     rider.object.position.set(0, tack.seatY + 0.085 - rider.hipsRest * s, tack.seatZ - 0.03);
     tack.tack.add(rider.object);
@@ -518,15 +585,20 @@ export async function createMount() {
     const pa = new THREE.Vector3(), pb = new THREE.Vector3(), inv = new THREE.Matrix4();
     const api = {
         root: horse.root, horse, rider, kit, state: st,
-        update(dt, speed, steer, aiming, aimYaw = 0, aimPitch = 0) {
-            const wIdle = 1 - sstep(0.05, 0.6, speed), wGallop = sstep(4.5, 8, speed);
+        update(dt, speed, steer, aiming, aimYaw = 0, aimPitch = 0, reducedMotion = false) {
+            const reverse = speed < 0;
+            speed = Math.abs(speed);
+            const wIdle = 1 - sstep(0.05, 0.6, Math.max(speed, Math.abs(steer) * .55)), wGallop = sstep(4.5, 8, speed);
             st.wIdle = damp(st.wIdle, wIdle, 8, dt); st.wGallop = damp(st.wGallop, wGallop, 5, dt);
             const move = 1 - st.wIdle;
             horse.actions.Idle.setEffectiveWeight(st.wIdle);
             horse.actions.Walk.setEffectiveWeight(move * (1 - st.wGallop));
             horse.actions.Gallop.setEffectiveWeight(move * st.wGallop);
             // ciclos/s = v / passada; duração dos clipes: passo 1,167 s, galope 0,6 s
-            horse.actions.Walk.setEffectiveTimeScale(clamp((speed / 1.9) * 1.167, 0.6, 2.4));
+            // Ao recuar, o clipe muda de sentido sem reiniciar a passada.
+            // Durante o pivô parado, as patas acompanham o giro da montaria.
+            const walkSpeed = Math.max(speed, Math.abs(steer) * 1.15);
+            horse.actions.Walk.setEffectiveTimeScale((reverse ? -1 : 1) * clamp((walkSpeed / 1.9) * 1.167, .22, 2.4));
             horse.actions.Gallop.setEffectiveTimeScale(clamp((speed / 6.6) * 0.6, 0.75, 1.7));
             horse.mixer.update(dt);
             // O tronco acompanha a passada dos clipes ativos inclusive no
@@ -535,6 +607,9 @@ export async function createMount() {
             const gallopHz = horse.actions.Gallop.getEffectiveTimeScale() / horse.actions.Gallop.getClip().duration;
             const strideHz = walkHz + (gallopHz - walkHz) * st.wGallop;
             st.t += dt * (3 * st.wIdle + Math.PI * 2 * strideHz * move);
+            // A pressão do ar varia com v². Parte do balanço vem da passada.
+            const lift = reducedMotion ? 0 : clamp((speed / 12) ** 2, 0, 1) * (.82 + .18 * Math.sin(st.t));
+            mantle.morphTargetInfluences[0] = damp(mantle.morphTargetInfluences[0], lift, 8, dt);
             st.aim = damp(st.aim, aiming ? 1 : 0, aiming ? 18 : 5, dt);
             st.lean = damp(st.lean, -steer * 0.1 * clamp(speed / 9, 0, 1), 5, dt);
             poseRider(rider, st.t, speed, st.lean, st.aim, aimYaw, aimPitch);
@@ -542,17 +617,19 @@ export async function createMount() {
             inv.copy(horse.root.matrixWorld).invert();
             rider.bones.handL.getWorldPosition(pb).applyMatrix4(inv);
             pb.y -= 0.08;
-            [tack.bitL, tack.bitR].forEach((bit, k) => {
+            for (let k = 0; k < 2; k++) {
+                const bit = k ? tack.bitR : tack.bitL;
+                const taut = clamp(steer * (k ? 1 : -1), 0, 1);
+                const slack = .13 - .09 * taut + .014 * move * Math.cos(st.t);
                 bit.getWorldPosition(pa).applyMatrix4(inv);
                 for (let i = 0; i < 12; i++) {
                     const u = i / 11;
-                    const taut = clamp(steer * (k ? 1 : -1), 0, 1);
-                    const sag = Math.sin(u * Math.PI) * (0.13 - 0.09 * taut + 0.014 * move * Math.cos(st.t));
+                    const sag = Math.sin(u * Math.PI) * slack;
                     reinPos[(k * 12 + i) * 3] = pa.x + (pb.x - pa.x) * u + (k ? -1 : 1) * Math.sin(u * Math.PI) * 0.05;
                     reinPos[(k * 12 + i) * 3 + 1] = pa.y + (pb.y - pa.y) * u - sag;
                     reinPos[(k * 12 + i) * 3 + 2] = pa.z + (pb.z - pa.z) * u;
                 }
-            });
+            }
             reinGeo.attributes.position.needsUpdate = true;
         },
         muzzleWorld(v) { return kit.muzzle.getWorldPosition(v); }

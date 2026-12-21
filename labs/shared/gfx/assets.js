@@ -274,20 +274,35 @@ function prepareModel(root) {
     return root;
 }
 
+// As versões do Blender reutilizam os materiais e os mapas dos originais.
+const compactModels = new Set([
+    'Chandelier_01', 'GothicBed_01', 'Lantern_01', 'WoodenChair_01',
+    'dutch_ship_medium', 'large_iron_gate', 'moon_rock_01', 'rock_face_01',
+    'rock_moss_set_01', 'street_lamp_01', 'treasure_chest', 'tree_stump_01',
+    'wicker_basket_01'
+]);
+
 function loadGLTF(name) {
-    if (!modelCache.has(name)) {
-        const path = name === 'fox' ? 'models/fox/Fox.glb' : `models/${name}/${name}.gltf`;
-        modelCache.set(name, new Promise((resolve) => {
-            new GLTFLoader(manager).load(url(path), (gltf) => {
-                prepareModel(gltf.scene);
-                resolve(gltf);
-            }, undefined, (err) => {
-                console.warn(`gfx/assets: modelo indisponível (${name})`, err?.message || '');
-                resolve(null);
-            });
-        }));
+    const light = compactTextures && compactModels.has(name);
+    const file = light ? 'low' : name;
+    const path = name === 'fox' ? 'models/fox/Fox.glb' : `models/${name}/${file}.gltf`;
+    if (!modelCache.has(path)) {
+        const loader = new GLTFLoader(manager);
+        const load = loader.loadAsync(url(path)).catch(err => {
+            // Um deploy parcial não deve tornar o objeto invisível.
+            if (light) return loader.loadAsync(url(`models/${name}/${name}.gltf`));
+            throw err;
+        }).then(gltf => {
+            prepareModel(gltf.scene);
+            return gltf;
+        }).catch(err => {
+            modelCache.delete(path);
+            console.warn(`gfx/assets: modelo indisponível (${name})`, err?.message || '');
+            return null;
+        });
+        modelCache.set(path, load);
     }
-    return modelCache.get(name);
+    return modelCache.get(path);
 }
 
 const _box = new THREE.Box3();

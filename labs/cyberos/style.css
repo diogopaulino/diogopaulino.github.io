@@ -1546,3 +1546,71 @@ select {
   #termInput, #termTab { min-height: 44px; }
   #termTab { min-width: 44px; }
 }
+
+
+/* Esfera vetorial desenhada uma vez. A mesma cor acompanha o fósforo. */
+.orbit-station {
+  position: absolute;
+  right: 2%;
+  top: 50%;
+  transform: translateY(-50%);
+  width: min(33%, 52dvh);
+  margin: 0;
+  color: var(--phosphor);
+  opacity: .79;
+  pointer-events: none;
+  text-align: center;
+}
+.orbit-station svg { width: 100%; filter: drop-shadow(0 0 5px var(--phosphor-dim)); }
+.orbit-station figcaption { letter-spacing: .25em; margin-top: 1.2rem; font-size: .7rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .satellite-signal { animation: satellite-signal 2.4s ease-out infinite; }
+  @keyframes satellite-signal { from { r: 7px; } to { r: 26px; opacity: 0; } }
+}
+.is-compact .orbit-station { opacity: .25; }
+[data-phosphor=amber] .window { background: #0f0903; }
+.crt-bezel { background-image: repeating-linear-gradient(130deg,#ffffff06 0 1px,transparent 1px 3px), linear-gradient(150deg,#323732,#151815 45%,#1a1d1a); }
+.terminal-body { background: radial-gradient(ellipse at 5% 0, var(--phosphor-fade), transparent 65%); }
+.terminal-body .session-banner {
+  font: 700 clamp(.9rem,2vw,1.45rem) var(--font-mono);
+  text-shadow: var(--phosphor-glow);
+  margin: .8rem 0 .3rem;
+  letter-spacing: .035em;
+}
+.term-actions, .file-list { display: flex; gap: 4px; }
+.term-actions { overflow-x: auto; flex: none; scrollbar-width: thin; }
+.file-list { flex-wrap: wrap; margin: .4rem 0 .8rem; }
+.terminal-body [data-cmd] {
+  padding: .35rem .6rem;
+  min-width: 44px;
+  min-height: 44px;
+  max-width: 100%;
+  color: var(--phosphor);
+  background: rgba(var(--phosphor-rgb), .05);
+  border: 1px solid var(--phosphor-soft);
+  border-radius: 3px;
+  cursor: pointer;
+  font: 600 .75rem var(--font-mono);
+  flex: none;
+  overflow-wrap: anywhere;
+}
+.term-actions [data-cmd] { white-space: nowrap; }
+.file-list [data-browse] { color: var(--warn); }
+.terminal-body [data-cmd]:is(:hover,:focus-visible) { color: #080a08; background: var(--phosphor); }
+@media (max-width: 440px) {
+  .terminal-body [data-cmd] { padding-inline: .35rem; font-size: .69rem; }
+}
+
+
+.terminal-scope { display: none; pointer-events: none; }
+.is-compact .terminal-body { position: relative; isolation: isolate; }
+.is-compact .terminal-scope {
+  display: block;
+  position: absolute;
+  width: min(89%, 48dvh);
+  right: -5%;
+  bottom: 5%;
+  color: var(--phosphor);
+  opacity: .12;
+  z-index: -1;
+}

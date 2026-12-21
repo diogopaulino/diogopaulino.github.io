@@ -32,7 +32,7 @@
     <meta name="twitter:description" content="Piano de quatro oitavas no navegador, com timbre realista, sensibilidade à velocidade, sustain, multitoque, MIDI e controle pelo teclado.">
   <link rel="stylesheet" href="/assets/css/tokens.css">
   <link rel="stylesheet" href="/labs/shared.css?v=18">
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=7">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -90,14 +90,21 @@
     <main class="piano-stage" aria-labelledby="piano-title">
       <h1 id="piano-title" class="sr-only">Piano de 49 teclas</h1>
 
-      <button type="button" id="audio-status" class="audio-status" data-state="idle">
-        <span class="audio-status-dot" aria-hidden="true"></span>
-        <span class="audio-status-body" aria-live="polite">
-          <span class="audio-status-text">Toque em uma tecla para ligar o som.</span>
-          <small class="audio-status-extra" hidden></small>
-        </span>
-      </button>
-
+      <section class="take" aria-label="Gravar e ouvir uma frase musical">
+        <div class="take-panel">
+          <button class="take-btn" id="take-record" title="Nova gravação de até 60 segundos"><i aria-hidden="true"></i><span>Gravar</span></button>
+          <button class="take-btn" id="take-play" disabled><i aria-hidden="true"></i><span>Ouvir</span></button>
+          <div class="take-roll">
+            <canvas id="take-roll" width="1100" height="100" aria-hidden="true"></canvas>
+            <span id="take-label" role="status">Até 60 s</span><span id="take-clock">0,0 s</span>
+          </div>
+          <button id="take-save" class="take-btn" disabled aria-label="Baixar gravação em MIDI" title="Baixar MIDI">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/>
+            </svg><span>.mid</span>
+          </button>
+        </div>
+      </section>
       <div class="piano-case">
         <div class="piano-fallboard" aria-hidden="true">
           <span class="fallboard-brand">Diogo Paulino</span>
@@ -177,6 +184,14 @@
       </div>
     </section>
 
+      <button type="button" id="audio-status" class="audio-status" data-state="idle">
+        <span class="audio-status-dot" aria-hidden="true"></span>
+        <span class="audio-status-body" aria-live="polite">
+          <span class="audio-status-text">Toque para ligar o som</span>
+          <small class="audio-status-extra" hidden></small>
+        </span>
+      </button>
+
     <div class="instructions">
       <p class="hint-touch">Deslize entre as teclas para glissando · perto da borda = mais forte · arraste a faixa
         acima dos controles para navegar</p>
@@ -188,7 +203,7 @@
   </div>
 
   <script src="/labs/shared.js?v=17" defer></script>
-  <script src="script.js?v=4" defer></script>
+  <script src="script.js?v=5" defer></script>
 </body>
 
 </html>

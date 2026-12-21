@@ -30,7 +30,7 @@
     <meta name="twitter:description" content="Tetris com visual de Game Boy e regras modernas: rotação SRS com wall kicks, saco de 7, peça guardada, sombra, T-spin, DAS/ARR ajustáveis, teclado e toque.">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=18">
-    <link rel="stylesheet" href="style.css?v=6">
+    <link rel="stylesheet" href="style.css?v=7">
     <link rel="stylesheet" href="/assets/fonts/press-start-2p/font.css">
     <script type="application/ld+json">
     {
@@ -110,11 +110,13 @@
                             <div class="stat">
                                 <div class="label">LINHAS</div>
                                 <div class="value" id="lines">0</div>
+                                <div class="level-meter" id="levelMeter" role="progressbar" aria-label="Linhas neste nível" aria-valuemin="0" aria-valuemax="10" aria-valuenow="0"></div>
                             </div>
                         </div>
                         <div class="game-area">
                             <canvas id="tetris" width="200" height="400" role="img"
                                 aria-label="Tabuleiro do Tetris"></canvas>
+                            <div class="lock-meter" id="lockMeter" aria-hidden="true"></div>
                             <p class="action-text" id="actionText" aria-hidden="true"></p>
                         </div>
                         <!-- Coluna direita: fila das próximas 3 peças e recorde. -->
@@ -248,7 +250,7 @@
 
     <script src="/labs/shared.js?v=17" defer></script>
     <script src="/labs/shared/controls.js?v=1" defer></script>
-    <script src="script.js?v=7" defer></script>
+    <script src="script.js?v=8" defer></script>
 </body>
 
 </html>

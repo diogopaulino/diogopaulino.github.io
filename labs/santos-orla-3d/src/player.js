@@ -26,7 +26,7 @@ import { P, propMaterial } from './props.js';
 import { poseHuman } from '../../shared/gfx/human.js';
 import { clamp, damp, smoothstep, lerp } from '../../shared/gfx/core.js';
 import { ORLA_HALF, CANALS, WALK, BIKE, ZONES, FOOTBRIDGE_Z, PLATFORMS, platformAt, groundY, seaDepth, shoreline, canalEnd } from './config.js';
-import { bikeGeometry } from './life.js';
+import { bikeGeometry, wheelGeometry } from './life.js';
 
 const G = 9.81;
 
@@ -70,18 +70,19 @@ export class Player {
         }, true);
         this.mesh = this.human.object;
         this.tilt.add(this.mesh);
-        // bicicleta: InstancedMesh de 1 para tingir só o quadro (cor por instância)
-        this.bike = new THREE.InstancedMesh(
-            bikeGeometry(),
-            new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.5 }),
-            1
-        );
-        this.bike.setMatrixAt(0, new THREE.Matrix4());
-        this.bike.setColorAt(0, new THREE.Color(BIKE.color));
+        const metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.5 });
+        this.bike = new THREE.Mesh(bikeGeometry(true, BIKE.color), metal);
         this.bike.castShadow = true;
-        this.bike.frustumCulled = false;
         this.bike.visible = false;
         this.tilt.add(this.bike);
+        this.wheels = new THREE.InstancedMesh(wheelGeometry(true), propMaterial(), 2);
+        this.wheels.castShadow = true;
+        this.wheels.frustumCulled = false;
+        this.wheels.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        this.bike.add(this.wheels);
+        this.wheelPose = new THREE.Matrix4();
+        this.wheelRotation = new THREE.Euler(0, 0, 0, 'YXZ');
+        this.wheelAngle = this.wheelSteer = 0;
         const crank = [];
         for (const side of [-1, 1]) {
             crank.push(P.box(0.015, 0.17, 0.02, side * 0.072, side * 0.08, 0, 0x666970),
@@ -102,7 +103,7 @@ export class Player {
         this.vx = this.vz = 0;
         this.mesh.rotation.y = 0;
         this.bv = 0;
-        this.steer = 0;
+        this.steer = this.wheelSteer = 0;
         this.lean = 0;
         this.sync(0);
     }
@@ -122,7 +123,7 @@ export class Player {
             this.riding = false;
             this.speed = 0;
             this.lean = 0;
-            this.bv = 0;
+            this.bv = this.steer = this.wheelSteer = 0;
             this.vx = this.vz = 0;
             this.sync(0);
             return 'Bike devolvida — seguindo a pé';
@@ -152,6 +153,13 @@ export class Player {
         if (this.riding) {
             this.mesh.rotation.y = 0;
             this.crank.rotation.x = this.pedal;
+            const m = this.wheelPose;
+            // Giro no eixo local e depois direção, em volta do próprio cubo.
+            m.makeRotationX(this.wheelAngle);
+            this.wheels.setMatrixAt(0, m.setPosition(0, 0.36, -0.53));
+            m.makeRotationFromEuler(this.wheelRotation.set(this.wheelAngle, this.wheelSteer, 0));
+            this.wheels.setMatrixAt(1, m.setPosition(0, 0.36, 0.53));
+            this.wheels.instanceMatrix.needsUpdate = true;
             ride(this.human, this.pedal);
             return;
         }
@@ -304,7 +312,9 @@ export class Player {
 
         // forças longitudinais (N) → aceleração
         let F = 0;
-        if (throttle > 0 && v >= -0.05) F += ((input.run ? B.sprintPower : B.power) * throttle) / Math.max(Math.abs(v), B.v0);
+        // Retomar o pedal enquanto empurra de ré primeiro freia até zero.
+        if (throttle > 0 && v < 0) v = Math.min(0, v + B.brake * throttle * dt);
+        if (throttle > 0 && v >= 0) F += ((input.run ? B.sprintPower : B.power) * throttle) / Math.max(Math.abs(v), B.v0);
         const resist = (sand ? B.crrSand : B.crr) * B.mass * G + 0.5 * B.rho * B.cda * v * v;
         let a = F / B.mass;
         const vPrev = v;
@@ -352,7 +362,11 @@ export class Player {
 
         const leanT = clamp(Math.atan((v * omega) / G), -0.45, 0.45);
         this.lean = damp(this.lean, Math.abs(v) > 1 ? leanT : 0, 8, dt);
-        // pedivela: roda 2,1 m de perímetro, relação 2,5 → ~64 rpm a 20 km/h (roda livre ao embalar)
-        if (throttle > 0 && v > 0) this.pedal = (this.pedal + ((v / 2.1 / 2.5) * TAU) * dt) % (TAU * 1000);
+        // Rolamento sem deslize: Δθ = distância real / raio externo.
+        // A catraca desacopla o pedivela ao embalar. Em ré, só a roda gira.
+        const spin = Math.sign(v) * dist / 0.358;
+        this.wheelAngle = (this.wheelAngle + spin) % TAU;
+        this.wheelSteer = delta;
+        if (throttle > 0 && v > 0) this.pedal = (this.pedal + spin / 2.5) % (TAU * 1000);
     }
 }

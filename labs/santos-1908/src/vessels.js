@@ -83,6 +83,7 @@ export function createVessels(ctx, world) {
     });
 
     const pose = {};
+    const float = {};
     const tmp = new THREE.Vector3();
     return {
         update(t) {
@@ -104,8 +105,10 @@ export function createVessels(ctx, world) {
             const tx = pose.x + lx * c + lz * s;
             const tz = pose.z - lx * s + lz * c;
             const g = tug.group;
-            g.position.set(tx, oc.heightAt(tx, tz, t, 0.35), tz);
-            g.rotation.set(Math.sin(t * 0.9) * 0.012, pose.heading - away * 0.9, Math.sin(t * 0.7) * 0.02);
+            const yaw = pose.heading - away * 0.9;
+            oc.floatAt(tx, tz, t, yaw, 9.2, 2.6, float, 0.86 - 0.5 * smoothstep(-780, -430, tz));
+            g.position.set(tx, float.y, tz);
+            g.rotation.set(float.pitch, yaw, float.roll * 0.7, 'YXZ');
             g.updateMatrixWorld();
             const sp = clamp(pose.speed / SHIP_DYN.vmax + away * (1 - smoothstep(116, 124, t)) * 0.6, 0, 1);
             tmp.set(0, 0, 12).applyMatrix4(g.matrixWorld);
@@ -119,9 +122,10 @@ export function createVessels(ctx, world) {
                 const k = u < 0.5 ? u * 2 : 2 - u * 2;
                 const x = lerp(cn.a[0], cn.b[0], k);
                 const z = lerp(cn.a[1], cn.b[1], k);
-                cn.group.position.set(x, oc.heightAt(x, z, t, 0.3) + 0.02, z);
                 const dir = Math.atan2(cn.b[0] - cn.a[0], cn.b[1] - cn.a[1]) + (u < 0.5 ? 0 : Math.PI);
-                cn.group.rotation.set(Math.sin(t * 1.1 + cn.off * 9) * 0.03, dir, Math.sin(t * 0.8 + cn.off * 5) * 0.04);
+                oc.floatAt(x, z, t, dir, 2.5, 0.7, float, 0.4);
+                cn.group.position.set(x, float.y + 0.02, z);
+                cn.group.rotation.set(float.pitch, dir, float.roll, 'YXZ');
                 const stroke = Math.sin(t * 2.2 + cn.off * 20);
                 poseHuman(cn.rower, 'sit', t, 1);
                 // remada: tronco vai e volta, braços estendem

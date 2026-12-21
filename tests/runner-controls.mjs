@@ -28,34 +28,82 @@ export function jungleLevel(game) {
     return { state: game.state, level: game.currentLevel.id };
 }
 
+// No WebGL por software, o RAF concorreria com os passos de 1/60 s dos pilotos.
+// Primeiro exija um quadro real com simulação e desenho. Entre lotes, só o piloto
+// avança o relógio. O teclado continua ligado e o palco volta ao terminar ou falhar.
+export function fixedBatches(game, expected, update, batch) {
+    const { stage } = game;
+    if (!stage.software) return batch;
+    let manual = false;
+    return async () => {
+        if (!manual) {
+            const before = game.elapsed;
+            await new Promise(requestAnimationFrame);
+            if (game.state !== expected || !(game.elapsed > before) || !stage.stats().calls) {
+                throw Error('A partida não avançou em um quadro real do navegador');
+            }
+            stage.stop();
+            manual = true;
+        }
+        let keep = false;
+        try {
+            const result = batch();
+            keep = game.state === expected || game.state === 'defeat' || game.state === 'victory-seq';
+            return result;
+        } finally {
+            if (!keep) {
+                manual = false;
+                stage.start(update);
+            }
+        }
+    };
+}
+
 export async function riverControls(game) {
     const { centerX, halfWidth } = await import('/labs/river-knight/src/river.js?v=60');
     const press = keyboard();
-    return () => {
-        for (let i = 0; i < 300; i++) {
-            if (['victory', 'gameover', 'menu'].includes(game.state)) break;
-            const { x, z } = game.player;
-            let aim = centerX(z - 20);
-            if (game.boss.active) aim = game.boss.group.position.x;
-            else {
-                const obstacles = ['rocks', 'barricades', 'enemyShips'].flatMap(k => game.entities.pools[k]);
-                const nearest = obstacles.filter(e => e.active && z > e.position.z && z - e.position.z < 48)
-                    .sort((a, b) => b.position.z - a.position.z)[0];
-                if (nearest && Math.abs(nearest.position.x - aim) < 10) {
-                    // Antecipar a curva evita que o desvio mais curto termine na margem.
-                    const bank = halfWidth(nearest.position.z) - 6;
-                    const mid = centerX(nearest.position.z);
-                    const routes = [nearest.position.x - 13, nearest.position.x + 13]
-                        .filter(side => Math.abs(side - mid) < bank)
-                        .sort((a, b) => Math.abs(a - x) - Math.abs(b - x));
-                    aim = routes[0] ?? mid;
+    // Compare faixas paralelas à correnteza. Só desviar da primeira pedra
+    // deixa o casco apontado para a segunda quando as duas nascem juntas.
+    function lane({ x, z, hull, maxHull }) {
+        const pools = game.entities.pools;
+        const ahead = ['rocks', 'barricades', 'enemyShips', 'pickups'].flatMap(key => pools[key])
+            .filter(e => e.active && !e.sinking && !e.crumble && z - e.position.z > -4 && z - e.position.z < 64)
+            .map(e => ({
+                x: e.position.x - centerX(e.position.z),
+                weight: Math.min(1, (64 - z + e.position.z) / 24),
+                bonus: e.type === 'shield' || (e.type === 'heart' && hull < maxHull),
+                radius: e.radius,
+                pickup: e.kind === 'pickup'
+            }));
+        const current = x - centerX(z);
+        const bound = Math.floor(Math.min(halfWidth(z), halfWidth(z - 36)) - 6);
+        let best = 0;
+        let lowest = Infinity;
+        for (let side = -bound; side <= bound; side++) {
+            let cost = Math.abs(side - current) * 0.4 + Math.abs(side) * 0.5;
+            for (const e of ahead) {
+                const gap = Math.abs(e.x - side);
+                if (e.pickup) {
+                    if (e.bonus) cost -= Math.max(0, 6 - gap) * 3 * e.weight;
+                } else {
+                    // Meia boca efetiva de 3,6 m + folga para deriva e guinada.
+                    cost += Math.max(0, e.radius + 8 - gap) * 7 * e.weight;
                 }
             }
-            // O drakkar vira pela proa (leme), não de lado: o piloto mira um ponto
-            // ~26 m à frente e corrige o rumo, com amortecimento pela taxa de guinada.
-            const want = Math.atan2(aim - x, 26);
-            const err = want - game.player.heading - game.player.r * 0.6;
-            const keys = ['KeyW'];
+            if (cost < lowest) { best = side; lowest = cost; }
+        }
+        return best;
+    }
+    return fixedBatches(game, 'playing', dt => game.frame(dt), () => {
+        let side = 0;
+        for (let i = 0; i < 300; i++) {
+            if (['victory', 'gameover', 'menu'].includes(game.state)) break;
+            const { x, z, heading, r, gear, stamina } = game.player;
+            if (i % 6 === 0) side = lane(game.player);
+            const aim = game.boss.active ? game.boss.group.position.x : centerX(z - 22) + side;
+            // O drakkar vira pela proa (leme). Antecipe o giro que resta ao soltar a tecla.
+            const err = Math.atan2(aim - x, 22) - heading - r * 0.75;
+            const keys = gear < 3 && stamina > .85 ? ['KeyW'] : [];
             if (Math.abs(err) > 0.04) keys.push(err > 0 ? 'KeyD' : 'KeyA');
             if (i % 4 < 2) keys.push('Space');
             press(keys);
@@ -63,5 +111,5 @@ export async function riverControls(game) {
         }
         if (game.state !== 'playing') press([]);
         return game.state;
-    };
+    });
 }

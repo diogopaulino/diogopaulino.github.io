@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1440 880" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <pattern id="grid" patternUnits="userSpaceOnUse" width="80" height="80">
+      <path d="M0 80V0H80" stroke="#6babc4" opacity=".22" fill="none"/>
+      <path d="M36 40h8m-4-4v8" stroke="#b6d3da" opacity=".23"/>
+    </pattern>
+    <radialGradient id="blue"><stop stop-color="#1a5066"/><stop offset="1" stop-color="#071526"/></radialGradient>
+    <pattern id="hatch" patternUnits="userSpaceOnUse" width="5" height="5">
+      <path d="M0 5L5 0" stroke="#81d3da" opacity=".5"/>
+    </pattern>
+    <g id="legs" stroke-linejoin="round">
+      <path d="M53 24l71 78h-20L53 35l44 27-28-48-17 33zm10 16 51 62m-50-81 28 44 6-8-22-32M103 96l6 9h11l-6-9z"/>
+      <path d="M123 102v3h-19v-3l4-4h12z" fill="#85d7e3"/>
+      <path d="M14-59l20-23 10 7 10 49-39 9zm9-4 12-12 5 3 8 38-27 6zM18-24l36-5 5 24H14z" fill="url(#hatch)"/>
+      <path d="M51-54h14l7 13v35H59M65-4v34H16V-4zM17 30l24-32 22 29m-43-29 24 31L62-3M59-58l18-12 4 11z"/>
+      <path d="M11 30l18 32H8v-3m5-28v27h15"/>
+    </g>
+    <g id="lm" stroke="#87dce6" stroke-width="1.1" fill="none">
+      <use xlink:href="#legs"/><use xlink:href="#legs" transform="scale(-1 1)"/>
+      <path d="M-17-78h34V28h-34zm3 9h28v41h-28zm-8 49H9v13h-18zm1-56v-13m-6 0H0M12-82v-18m-9 5h17M32-76l-6-19M20-109q-11 17 19 12z"/>
+      <path stroke-width=".6" stroke-dasharray="4 5" d="M-143 98H143M-123-76H120M0-156V155M-160 0H160"/>
+      <circle r="139" stroke-width=".65"/><circle r="153" stroke-dasharray="1 8" stroke-width="3"/>
+    </g>
+    <g id="cross" stroke="#ffad67" stroke-width="2" fill="none"><circle r="6"/><path d="M-11 0h22M0-11v22"/></g>
+  </defs>
+  <path fill="url(#blue)" d="M0 0H1440V880H0Z"/>
+  <path fill="url(#grid)" d="M0 0H1440V880H0Z"/>
+  <g opacity=".74">
+    <use xlink:href="#lm" transform="translate(136 394) rotate(-14) scale(.88)"/>
+    <path d="M210 287l51-52h133M58 499L6 551H0" fill="none" stroke="#9abfcc"/>
+    <use xlink:href="#cross" x="213" y="284"/>
+  </g>
+  <g stroke="#8ee2e6" fill="none" opacity=".52">
+    <circle cx="1440" cy="542" r="200" fill="url(#hatch)"/>
+    <circle cx="1440" cy="542" r="239" stroke-dasharray="4 5"/>
+    <circle cx="1440" cy="542" r="300"/>
+    <path d="M1299 402Q880 111 1524 40M1299 402Q1096 131 1511 112"/>
+    <path d="M1440 342V742m-271-200H1440m-205 156 205-156-199-200"/>
+    <ellipse cx="1389" cy="410" rx="25" ry="11" transform="rotate(-29 1389 410)"/>
+    <ellipse cx="1305" cy="542" rx="24" ry="32"/><ellipse cx="1305" cy="542" rx="17" ry="25"/>
+    <circle cx="1381" cy="636" r="46"/><circle cx="1381" cy="636" r="39"/>
+  </g>
+  <use xlink:href="#cross" x="1299" y="402"/><use xlink:href="#cross" x="1171" y="210"/>
+</svg>

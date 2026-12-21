@@ -1,0 +1,132 @@
+/* Gravuras originais de cada conto. Usar a mesma arte nas telas de espera e
+   desfecho poupa uma segunda requisição, mesmo que o 3D ainda não esteja pronto. */
+[data-story="nina"] { --book-ink: #35172c; --book-paper: #643553; --book-foil: #ffca91; --book-cut: 1.6rem; }
+[data-story="joao"] { --book-ink: #10271e; --book-paper: #264b37; --book-foil: #caf78e; --book-cut: 1rem 1rem .3rem .3rem; }
+[data-story="clara"] { --book-ink: #10152b; --book-paper: #303659; --book-foil: #ffd18a; --book-cut: .35rem; }
+[data-story="anel"] { --book-ink: #201916; --book-paper: #453429; --book-foil: #ffda98; --book-cut: 2px; }
+[data-story="cupola"] { --book-ink: #122554; --book-paper: #224f84; --book-foil: #ffe481; --book-cut: 1rem; }
+[data-story="castelo"] { --book-ink: #101633; --book-paper: #37315c; --book-foil: #ffe8b8; --book-cut: .55rem; }
+[data-story="guerreiro"] { --book-ink: #1e1415; --book-paper: #4c2d28; --book-foil: #ffe3ad; --book-cut: .2rem; }
+
+.story-art {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin: 0 0 1.1rem;
+    border-radius: var(--book-cut);
+    outline: 1px solid #ffffff38;
+    outline-offset: -1px;
+}
+[data-story="castelo"] .story-art, [data-story="clara"] .story-art { border-radius: 55% 55% .45rem .45rem / 40% 40% .45rem .45rem; }
+[data-story="anel"] .story-art { clip-path: polygon(3% 0,97% 0,100% 12%,100% 88%,97% 100%,3% 100%,0 88%,0 12%); }
+[data-story="cupola"] .story-art { box-shadow: 0 4px #122651, 0 5px #4997e2; }
+[data-story="guerreiro"] #menuOverlay .menu-card,
+[data-story] #loadingOverlay > :is(.loading-card,.overlay-card),
+[data-story] :is(#pauseOverlay,#gameOverOverlay,#victoryOverlay,#doneOverlay,#endOverlay) > .overlay-card,
+[data-story] .dialogue-overlay .dialogue-card {
+    color: #fff;
+    background: linear-gradient(148deg, var(--book-paper), var(--book-ink) 53%);
+    border: 1px solid color-mix(in srgb, var(--book-foil) 34%, transparent);
+    border-radius: var(--book-cut);
+    box-shadow: 0 18px 74px #0008, inset 0 1px #ffffff20;
+    max-height: calc(100dvh - 6.6rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+}
+[data-story] #loadingOverlay > :is(.loading-card,.overlay-card) { width: min(27rem,100%); }
+[data-story] #loadingOverlay :is(.star-loader,.bean-loader,.ring-loader) { display: none; }
+[data-story] :is(#pauseOverlay,#gameOverOverlay,#victoryOverlay,#doneOverlay,#endOverlay) :is(button,summary),
+[data-story] #dialogueOverlay button { min-height: 44px; }
+[data-story] #gameOverOverlay .story-art { filter: grayscale(.65); opacity: .82; }
+[data-story] #pauseOverlay h2 { font-size: clamp(1.5rem,4vw,2.15rem); line-height: 1.1; }
+[data-story] #pauseOverlay .lede { margin-bottom: .8rem; }
+[data-story] .overlay :focus-visible { outline: 2px solid var(--book-foil); outline-offset: 2px; }
+
+.route-panel, .chapter-notes {
+    background: #08071044;
+    border-block: 1px solid #ffffff23;
+    margin: 1rem 0;
+    text-align: left;
+    font: 500 .925rem/1.4 system-ui,sans-serif;
+    color: #fffcf5;
+}
+.route-panel summary, .chapter-notes summary {
+    color: var(--book-foil);
+    padding: .8rem .7rem;
+    cursor: pointer;
+    text-wrap: pretty;
+    min-height: 44px;
+}
+.route-panel button {
+    display: flex;
+    gap: .6rem;
+    width: 100%;
+    padding: .55rem .75rem;
+    align-items: center;
+    font: inherit;
+    font-size: .88rem;
+    line-height: 1.3;
+    text-align: left;
+    color: #fff;
+    border: none;
+    border-top: 1px solid #ffffff23;
+    background: none;
+    cursor: pointer;
+}
+.route-panel button[aria-pressed="true"], .route-panel button:enabled:hover { background: #ffffff18; color: var(--book-foil); }
+.route-panel button:disabled { cursor: default; color: #ffffffa8; }
+.route-panel button small { display: block; color: #ffffffbf; }
+.route-panel button i { font-style: normal; color: var(--book-foil); min-width: 1em; text-align: center; }
+.chapter-notes { padding: .9rem; }
+.chapter-notes strong, .chapter-notes .route-status { display: block; color: var(--book-foil); margin: 0 0 .4rem; }
+.chapter-notes p { margin: 0; }
+.chapter-notes .route-status { font-size: .85rem; margin: .5rem 0 0; }
+.chapter-notes details { border-top: 1px solid #ffffff26; margin: .85rem 0 -.45rem; }
+.chapter-notes summary { padding: .75rem 0; }
+.chapter-notes details p { padding: 0 0 .7rem; }
+.dialogue-actions { display: flex; justify-content: space-between; align-items: center; gap: .6rem; }
+.dialogue-actions span { white-space: nowrap; color: var(--book-foil); font-variant-numeric: tabular-nums; }
+.dialogue-actions button { width: auto; min-width: 0; }
+.dialogue-actions button:disabled { visibility: hidden; }
+[data-story] .dialogue-card .dialogue-speaker { color: var(--book-foil); }
+[data-story] .dialogue-card .dialogue-text { text-wrap: pretty; }
+[data-story="guerreiro"] :is(#btnContinue,#btnRestartCp) small { display: block; font-weight: 500; margin-top: .25rem; }
+[data-story="guerreiro"] #btnRestartCp { grid-column: 1 / -1; }
+
+@media (min-width: 851px) and (max-height: 830px) {
+    [data-story] .menu-head .story-art, .intro-card .story-art { width: min(100%, 49dvh); margin-bottom: .8rem; }
+    [data-story] [data-scene] .menu-head h1, [data-story] .intro-card h2 { font-size: clamp(2.3rem, 6.4dvh, 3.5rem); }
+    [data-story] [data-scene] .menu-card .menu-head .lede { margin-bottom: .9rem; }
+}
+@media (max-width: 850px) {
+    .story-art { margin-bottom: .85rem; }
+    [data-story="castelo"] #intro .settings-row { margin-block: .5rem; }
+    .dialogue-actions button { font-size: .825rem; padding: .45rem .7rem; }
+    [data-story] .overlay :is(.menu-card,.intro-card) .eyebrow { margin-bottom: .6rem; }
+}
+@media (max-width: 768px) and (max-height: 720px) {
+    [data-story] .menu-head .story-art, .intro-card .story-art { width: min(100%,17rem); }
+    [data-story] [data-scene] .menu-card .menu-head .lede { line-height: 1.35; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+    :is(.menu-head,.intro-card,.end-card,.compact-card) .story-art { display: none; }
+    #loadingOverlay .story-art { width: min(100%,16rem); margin: 0 auto .65rem; }
+    [data-story] #pauseOverlay .overlay-card, [data-story] .dialogue-card { padding: .8rem 1rem; }
+    .route-panel, .chapter-notes { margin: .65rem 0; }
+    .chapter-notes { padding: .55rem .7rem; }
+}
+
+.chapter-notes .detour-button {
+    display: block;
+    width: 100%;
+    margin-top: .85rem;
+    padding: .5rem .8rem;
+    border-radius: .35rem;
+    border: 1px solid #ffffff52;
+    background: #ffffff0c;
+    font: 600 .89rem/1.3 system-ui,sans-serif;
+    color: #fff;
+    cursor: pointer;
+}
+.chapter-notes .detour-button:hover { border-color: var(--book-foil); color: var(--book-foil); }

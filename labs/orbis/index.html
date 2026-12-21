@@ -38,7 +38,7 @@
     <link rel="stylesheet" href="/assets/fonts/syne/font.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=18">
-    <link rel="stylesheet" href="style.css?v=7">
+    <link rel="stylesheet" href="style.css?v=8">
 
     <script type="importmap">
     {
@@ -176,26 +176,47 @@
                 <div class="stat"><dt id="liveBLabel">Velocidade</dt><dd id="liveB" class="mono">—</dd></div>
             </dl>
             <div id="infoBody" class="info-body">
+                <div class="observer">
+                    <svg viewBox="0 0 100 100" class="ephemeris" aria-hidden="true">
+                        <path d="M50 1v98M1 50h98" stroke="currentColor" opacity=".21"/>
+                        <path id="orbitPath" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".66"/>
+                        <path id="orbitRay" stroke="currentColor" stroke-dasharray="3 3" opacity=".8"/>
+                        <circle cx="50" cy="50" r="4.7" fill="var(--gold)"/>
+                        <circle id="orbitMark" r="3.4" fill="var(--cyan)" />
+                    </svg>
+                    <div>
+                        <p class="eyebrow" id="orbitTitle"></p>
+                        <strong class="mono" id="orbitAngle"></strong>
+                        <p>Desde o periélio</p>
+                    </div>
+                </div>
+                <div class="hud-actions">
+                    <button id="faceDay" class="btn" type="button" title="Enquadrar o hemisfério iluminado">Dia</button>
+                    <button id="faceNight" class="btn" type="button" title="Enquadrar o hemisfério escuro">Noite</button>
+                    <button id="forgeToggle" class="btn" type="button" aria-expanded="false" aria-controls="forge">Atelier</button>
+                </div>
                 <dl id="statsGrid" class="stats"></dl>
                 <p id="planetLore" class="lore">Toque num planeta para aproximar.</p>
                 <div class="hud-actions">
                     <button id="backSystem" class="btn ghost" type="button">Ver sistema</button>
-                    <button id="forgeToggle" class="btn" type="button" aria-expanded="false" aria-controls="forge">Atelier</button>
                 </div>
+                <p class="map-credit">Mapas · NASA e <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System Scope</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>)</p>
             </div>
         </section>
 
         <div id="forge" class="forge" hidden>
             <div class="forge-head">
                 <strong>Atelier do mundo</strong>
-                <span>Shaders em tempo real</span>
+                <span id="forgeBody"></span>
                 <button id="forgeClose" class="icon-btn forge-close" type="button" aria-label="Fechar atelier">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                         <path d="M18 6 6 18M6 6l12 12" />
                     </svg>
                 </button>
             </div>
+            <p class="forge-note">Ajustes visuais para este planeta. Os dados astronômicos permanecem iguais.</p>
             <div id="sliders" class="sliders"></div>
+            <button id="resetWorld" type="button" class="btn ghost">Restaurar planeta</button>
         </div>
 
         <footer class="dock" aria-label="Relógio da simulação">
@@ -252,7 +273,7 @@
     <footer class="lab-foot" data-lab-footer data-home-href="/"></footer>
 
     <script src="/labs/shared.js?v=17" defer></script>
-    <script type="module" src="./src/main.js?v=6"></script>
+    <script type="module" src="./src/main.js?v=8"></script>
 </body>
 
 </html>

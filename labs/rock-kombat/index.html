@@ -30,7 +30,7 @@
   <link rel="stylesheet" href="/assets/css/tokens.css">
   <link rel="stylesheet" href="/labs/shared.css?v=18">
   <link rel="preload" href="assets/legends.webp" as="image">
-  <link rel="stylesheet" href="style.css?v=25">
+  <link rel="stylesheet" href="style.css?v=26">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -93,6 +93,7 @@
     <section class="screen hero is-active" id="hero-screen" aria-labelledby="hero-title">
       <div class="hero-inner">
         <h1 id="hero-title"><img src="assets/wordmark.svg" width="620" height="310" alt="Rock Kombat"></h1>
+        <div class="ticket-line" aria-hidden="true">Ao vivo <i></i> Turnê de três palcos</div>
         <div class="hero-actions">
           <button class="cta" id="quick-fight-button" type="button">Luta rápida <span aria-hidden="true">▶</span></button>
           <button class="secondary-cta" id="enter-button" type="button">Escolher lutador <span aria-hidden="true">↗</span></button>
@@ -149,7 +150,7 @@
           <div class="config-card">
             <p id="mode-hint" hidden></p>
             <div>
-              <h3>Arena</h3>
+              <h3>Arena</h3><p id="venue" aria-live="polite"></p>
               <div class="stage-selector" id="stage-options" role="group" aria-label="Arena">
                 <button class="stage-btn is-active" data-stage="seattle" type="button" aria-pressed="true"><b>Seattle Rain</b></button>
                 <button class="stage-btn" data-stage="coliseum" type="button" aria-pressed="false"><b>Red Colosseum</b></button>
@@ -274,6 +275,7 @@
           <p class="overline" id="result-overline"></p>
           <h2 id="result-title"></h2>
           <p class="result-score" id="result-score"></p>
+          <ol class="setlist" id="result-rounds" aria-label="Resultados por round"></ol>
           <p id="result-copy"></p>
           <div class="result-actions">
             <button class="cta big" id="next-button" type="button" hidden>Próximo palco ▶</button>
@@ -325,6 +327,9 @@
 
   <dialog class="pause-layer" id="pause-layer" aria-labelledby="pause-title">
     <h2 id="pause-title">Pausa</h2>
+    <p id="venue-pause"></p>
+    <ol class="setlist" id="pause-rounds" aria-label="Rounds concluídos"></ol>
+    <label class="stage-effects"><input type="checkbox" id="stage-effects"> Efeitos do palco</label>
     <button class="cta" id="resume-button" type="button">Continuar luta</button>
     <button class="secondary-cta" id="pause-help" type="button">Comandos</button>
     <button class="secondary-cta" id="restart-training" type="button" hidden>Reiniciar treino</button>
@@ -333,6 +338,6 @@
 
   <footer data-lab-footer data-home-href="/"></footer>
   <script src="/labs/shared.js?v=17" defer></script>
-  <script type="module" src="main.js?v=26"></script>
+  <script type="module" src="main.js?v=27"></script>
 </body>
 </html>

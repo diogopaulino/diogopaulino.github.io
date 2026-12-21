@@ -93,7 +93,7 @@ export class World {
                 deepDepth: 7,
                 wakes: 1
             });
-            detailSurf(this.ocean);
+            this.surfSteps = detailSurf(this.ocean);
             this.scene.add(this.ocean.mesh);
         });
 
@@ -225,6 +225,7 @@ export class World {
         sun.shadow.normalBias = 0.025 + shadowRadius / this.quality.shadowMap * 0.45;
         updateWind(t, 0.8 + Math.sin(t * 0.13) * 0.35);
         this.ocean.update(t, camera, this.sky.daylight);
+        this.surfSteps(t, player);
         const ctx = { t, dt, camera, player, ocean: this.ocean, sky: this.sky, night: this.sky.night };
         const transit = this.parts.scenery?.update(t, dt, this.ocean, this.sky.night);
         if (transit) this.ocean.setWake(0, transit.x, transit.z - 115, Math.PI, 0.4, 17, 230);

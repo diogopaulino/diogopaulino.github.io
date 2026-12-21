@@ -17,7 +17,7 @@
  */
 import * as THREE from 'three';
 import { textureSet } from './textures.js';
-import { GLSL_NOISE } from './core.js';
+import { smoothstep } from './core.js';
 
 const G = 9.81;
 const f = (v) => {
@@ -42,16 +42,18 @@ function buildGrid(n, uniform, cell, growth) {
         return Math.sign(i) * d * cell;
     };
     const side = n * 2 + 1;
+    const axis = Float32Array.from({ length: side }, (_, i) => coord(i - n));
     const pos = new Float32Array(side * side * 3);
     let o = 0;
     for (let j = -n; j <= n; j++) {
         for (let i = -n; i <= n; i++) {
-            pos[o++] = coord(i);
+            pos[o++] = axis[i + n];
             pos[o++] = 0;
-            pos[o++] = coord(j);
+            pos[o++] = axis[j + n];
         }
     }
-    const idx = new Uint32Array((side - 1) * (side - 1) * 6);
+    // Maior grade: 209² = 43.681 vértices. Índices de 16 bits bastam.
+    const idx = new Uint16Array((side - 1) * (side - 1) * 6);
     o = 0;
     for (let j = 0; j < side - 1; j++) {
         for (let i = 0; i < side - 1; i++) {
@@ -160,7 +162,7 @@ export function createOcean({
         uDaylight: { value: 1 },
         uFoamTint: { value: new THREE.Color(1, 1, 1) },
         uWake: { value: Array.from({ length: Math.max(1, wakes) }, () => new THREE.Vector4(0, 0, 0, 0)) },
-        uWakeDim: { value: Array.from({ length: Math.max(1, wakes) }, () => new THREE.Vector4(8, 120, 1, 0)) }
+        uWakeDim: { value: Array.from({ length: Math.max(1, wakes) }, () => new THREE.Vector4(8, 0, 0, 0)) }
     };
 
     const COMMON = /* glsl */ `
@@ -225,7 +227,6 @@ export function createOcean({
         shader.fragmentShader = shader.fragmentShader
             .replace('#include <common>', /* glsl */ `#include <common>
                 ${COMMON}
-                ${GLSL_NOISE}
                 uniform sampler2D uOceanNormal;
                 uniform vec3 uOceanDeep;
                 uniform vec3 uOceanShallow;
@@ -236,6 +237,27 @@ export function createOcean({
                 #if GFX_WAKES > 0
                 uniform vec4 uWake[GFX_WAKES];
                 uniform vec4 uWakeDim[GFX_WAKES];
+                float gfxHullShade;
+                // Aproxima o costado por um cilindro de seção elíptica. O raio
+                // refletido pela onda cruza o disco unitário no sistema do navio.
+                // Se o primeiro encontro fica abaixo do convés, o casco oculta o céu.
+                float gfxHull(vec2 local, vec3 ray, float waveY, float beam, float len) {
+                    vec2 scale = vec2(1.0 / beam, 2.0 / len);
+                    vec2 o = local * scale;
+                    vec2 d = ray.xz * scale;
+                    float inv = inversesqrt(max(dot(d, d), 1e-8));
+                    d *= inv;
+                    float proj = -dot(o, d);
+                    vec2 nearP = o + proj * d;
+                    float miss = dot(nearP, nearP);
+                    float t = (proj - sqrt(max(0.0, 1.0 - miss))) * inv;
+                    float hitY = max(0.0, t) * max(ray.y, 0.015) + waveY;
+                    float hit = (1.0 - smoothstep(0.78, 1.08, miss))
+                        * (1.0 - smoothstep(0.5, 1.1, hitY / beam))
+                        * (1.0 - smoothstep(0.4, 1.2, t / len)) * step(0.0, proj);
+                    float contact = 1.0 - smoothstep(0.98, 1.7, dot(o, o));
+                    return max(hit * 0.72, contact * 0.36);
+                }
                 #endif
                 varying vec2 vOceanBase;
                 varying float vOceanY;
@@ -255,31 +277,24 @@ export function createOcean({
                     float fold = 0.0;
                     ${fragWaves}
 
-                    // microdetalhe: 3 camadas de normal map rolando em direções distintas
-                    vec3 d1 = texture2D(uOceanNormal, p * 0.19 + uTime * vec2(0.031, -0.043)).xyz * 2.0 - 1.0;
-                    vec3 d2 = texture2D(uOceanNormal, p * 0.071 + uTime * vec2(-0.017, -0.026)).xyz * 2.0 - 1.0;
-                    vec3 d3 = texture2D(uOceanNormal, p * 0.017 + uTime * vec2(0.006, -0.009)).xyz * 2.0 - 1.0;
+                    // Três escalas de marola. A fase no canal alfa acompanha as
+                    // normais e se dissolve ao longe pelo mesmo filtro de mipmap.
+                    vec4 fine = texture2D(uOceanNormal, p * 0.19 + uTime * vec2(0.031, -0.043));
+                    vec4 mid = texture2D(uOceanNormal, p * 0.071 + uTime * vec2(-0.017, -0.026));
+                    vec4 broad = texture2D(uOceanNormal, p * 0.017 + uTime * vec2(0.006, -0.009));
+                    vec2 d1 = fine.xy * 2.0 - 1.0;
+                    vec2 d2 = mid.xy * 2.0 - 1.0;
+                    vec2 d3 = broad.xy * 2.0 - 1.0;
                     float detailFade = 1.0 / (1.0 + dist * 0.012);
-                    vec2 dn = d1.xy * 0.16 * detailFade + d2.xy * 0.14 * (0.4 + 0.6 * detailFade) + d3.xy * 0.10;
+                    vec2 dn = d1 * 0.18 * detailFade + d2 * 0.17 * (0.4 + 0.6 * detailFade) + d3 * 0.11;
                     n.xz += dn;
 
                     // arrebentação: face do rolo + espuma
                     float zone = gfxSurfZone(depth);
                     float ph = gfxSurfPhase(p, depth);
                     float crest = pow(max(sin(ph), 0.0), 3.0) * zone * step(0.001, uSurfAmp);
-                    // Fora da arrebentação não há motivo para avaliar quatro oitavas
-                    // extras de ruído. Espuma distante converge para a média.
-                    float breakNoise = 0.5;
-                    if (crest > 0.35 && dist < 320.0) {
-                        float rolls = gfxFbm(p * 0.35 + vec2(0.0, uTime * 0.25));
-                        breakNoise = mix(rolls, 0.5, smoothstep(160.0, 320.0, dist));
-                    }
-                    float foamNoise = 0.5;
-                    // Em água funda sem crista, o ruído não chega ao limiar de espuma.
-                    if (dist < 230.0 && (depth < uSurf.z || fold > 0.19 || GFX_WAKES > 0)) {
-                        float bubbles = gfxFbm(p * 1.7 + dn * 3.0 + vec2(uTime * 0.07, -uTime * 0.11));
-                        foamNoise = mix(bubbles, 0.5, smoothstep(80.0, 230.0, dist));
-                    }
+                    float breakNoise = broad.a;
+                    float foamNoise = 0.5 + 0.74 * (mid.a - 0.5) + 0.54 * (fine.a - 0.5);
 
                     float foam = smoothstep(0.34, 0.62, fold + foamNoise * 0.22 - 0.1) * 0.75;
                     foam += smoothstep(0.35, 0.9, crest) * (0.45 + 0.75 * breakNoise);
@@ -291,27 +306,58 @@ export function createOcean({
                     foam += (1.0 - smoothstep(0.0, 0.22, thick)) * smoothstep(0.25, 0.6, foamNoise + 0.25) * step(0.001, uSwash);
                     foam += (1.0 - smoothstep(0.0, 0.05, thick)) * step(0.001, uSwash);
 
+                    // Posição deslocada: esteiras e respingos ficam presos à
+                    // proa e aos pés mesmo quando uma crista passa.
+                    vec3 toEye = vViewPosition * mat3(viewMatrix);
+                    vec2 pos = cameraPosition.xz - toEye.xz;
                     #if GFX_WAKES > 0
+                    gfxHullShade = 0.0;
+                    vec3 ray = reflect(-normalize(toEye), normalize(n));
                     for (int i = 0; i < GFX_WAKES; i++) {
                         vec4 wk = uWake[i];
                         vec4 wd = uWakeDim[i];
-                        if (wk.w <= 0.001) continue;
-                        vec2 rel = p - wk.xy;
-                        vec2 fw = vec2(sin(wk.z), cos(wk.z));
-                        float along = dot(rel, fw);          // + = à frente da popa
-                        float lat = abs(dot(rel, vec2(fw.y, -fw.x)));
-                        float behind = -along;                // distância atrás da proa
-                        float hullLen = wd.y;
-                        if (behind < -2.0 || behind > 4.5 * hullLen) continue;
-                        float inWake = smoothstep(-2.0, 6.0, behind) * (1.0 - smoothstep(hullLen * 2.2, hullLen * 4.5, behind));
-                        float widen = wd.x * (0.9 + max(behind - hullLen, 0.0) * 0.012);
-                        float core = (1.0 - smoothstep(widen * 0.75, widen * 1.25, lat)) * smoothstep(hullLen * 0.72, hullLen * 1.05, behind);
-                        float arm = abs(lat - wd.x - max(behind, 0.0) * 0.33);
-                        float kelvin = (1.0 - smoothstep(0.0, 2.2 + behind * 0.035, arm));
-                        float ring = (1.0 - smoothstep(0.0, 1.6, abs(lat - wd.x))) * step(0.0, behind) * step(behind, hullLen);
-                        float wf = (core * (0.55 + 0.6 * foamNoise) + kelvin * 0.55 * smoothstep(0.3, 0.7, foamNoise + 0.2) + ring * 0.6 * foamNoise) * inWake;
-                        foam += wf * wk.w;
-                        n.xz += (d1.xy * 0.5) * core * inWake * wk.w;
+                        vec2 fw = wd.zw;
+                        vec2 side = vec2(fw.y, -fw.x);
+                        vec2 rel = pos - wk.xy;
+                        float len = wd.y;
+                        if (len <= 0.0) continue;
+                        float beam = wd.x;
+                        float behind = -dot(rel, fw);
+                        float across = dot(rel, side);
+                        float lat = abs(across);
+                        if (behind < -1.2 * len || behind > 4.5 * len || lat > 1.8 * len) continue;
+                        if (behind < 2.2 * len) {
+                            vec2 local = vec2(across, 0.5 * len - behind);
+                            vec3 r = vec3(dot(ray.xz, side), ray.y, dot(ray.xz, fw));
+                            gfxHullShade = max(gfxHullShade, gfxHull(local, r, vOceanY, beam, len));
+                        }
+                        if (wk.w <= 0.001 || behind < -1.5) continue;
+
+                        // Perfil afilado à proa e à popa. A espuma enrola em
+                        // volta da roda de proa e abre no ângulo de Kelvin (19,47°).
+                        float fraction = behind / len;
+                        float taper = max(0.0, 1.0 - fraction / 0.28);
+                        float hull = beam * (1.0 - taper * taper) * (1.0 - smoothstep(0.82, 1.04, fraction));
+                        float bow = 1.0 - smoothstep(0.0, 0.48, fraction);
+                        float jitter = (broad.a - 0.5) * (0.6 + 0.05 * behind) + dn.x * 3.0;
+                        float edge = lat - jitter - hull;
+                        float wash = (1.0 - smoothstep(0.0, beam * (0.14 + 0.42 * bow), abs(edge)))
+                            * (1.0 - smoothstep(0.96, 1.1, fraction));
+                        float arm = lat - jitter - max(0.0, behind) * 0.354;
+                        float band = max(0.6, beam * 0.21 + behind * 0.034);
+                        float kelvin = 1.0 - smoothstep(0.0, band, abs(arm));
+                        float astern = max(behind - len, 0.0);
+                        float width = beam * 0.85 + astern * 0.083;
+                        float prop = (1.0 - smoothstep(0.4, 1.2, abs(lat - jitter) / width))
+                            * smoothstep(0.86, 1.05, fraction);
+                        float swirls = clamp(foamNoise + 0.78 * (broad.a - 0.5), 0.0, 1.0);
+                        float speed = wk.w * smoothstep(-1.5, 1.0, behind) * (1.0 - smoothstep(1.3, 4.5, fraction));
+                        float bubbles = wash * (0.6 + 2.3 * bow) + kelvin * 0.72 + prop * 1.56;
+                        foam += bubbles * speed * (0.1 + 1.35 * smoothstep(0.17, 0.82, swirls));
+                        // Laços internos de ondas divergentes e ondulação de hélice.
+                        float bands = sin((arm + 0.2 * astern) * (4.6 / beam));
+                        n.xz += speed * (side * sign(across) * (kelvin * bands * 0.32 + wash * 0.26)
+                            + d1 * (prop + wash));
                     }
                     #endif
 
@@ -353,6 +399,12 @@ export function createOcean({
             .replace('#include <normal_fragment_maps>', /* glsl */ `
                 normal = normalize((viewMatrix * vec4(gfxOceanN, 0.0)).xyz);
             `)
+            .replace('#include <opaque_fragment>', /* glsl */ `
+                #if GFX_WAKES > 0
+                outgoingLight *= 1.0 - gfxHullShade * (1.0 - gfxOceanFoam);
+                #endif
+                #include <opaque_fragment>
+            `)
             .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
                 totalEmissiveRadiance += uOceanScatter * gfxOceanCrest * 0.22 * uDaylight * (1.0 - gfxOceanFoam);
             `);
@@ -380,6 +432,38 @@ export function createOcean({
             return y * atten;
         },
 
+        /** Flutuação no raso com a atenuação, maré e crista do shader.
+         * Como heightAt, amostra a coluna sem o desvio horizontal de Gerstner. */
+        surfaceAt(x, z, t, depth) {
+            let y = this.heightAt(x, z, t, Math.max(0.12, Math.min(1, depth * 0.3)));
+            if (swash && depth < 1.6) {
+                const phase = t * 0.52 + x * 0.045 + Math.sin(x * 0.011) * 2.2;
+                y += swash * Math.sin(phase) * (1 - smoothstep(0, 1.6, depth));
+            }
+            if (surf && depth < surfDepth) {
+                const phase = depth * surfK + t * surfSpeed + Math.sin(x * 0.021 + Math.sin(x * 0.0063) * 2.3) * 1.4;
+                const zone = smoothstep(0.04, 0.3, depth) * (1 - smoothstep(surfDepth * 0.5, surfDepth, depth));
+                y += surfAmp * Math.max(0, Math.sin(phase)) ** 3 * zone;
+            }
+            return y;
+        },
+
+        /** Casco com eixo longitudinal +Z. Pares de amostras simétricas
+         * filtram a marola curta e dão a inclinação no referencial local (YXZ).
+         * Rotação X positiva abaixa a proa; Z positiva ergue o lado +X. */
+        floatAt(x, z, t, yaw, halfLength, halfBeam, out, atten = 1) {
+            const sx = Math.sin(yaw);
+            const sz = Math.cos(yaw);
+            const bow = this.heightAt(x + sx * halfLength, z + sz * halfLength, t, atten);
+            const stern = this.heightAt(x - sx * halfLength, z - sz * halfLength, t, atten);
+            const left = this.heightAt(x + sz * halfBeam, z - sx * halfBeam, t, atten);
+            const right = this.heightAt(x - sz * halfBeam, z + sx * halfBeam, t, atten);
+            out.y = (bow + stern + left + right) * 0.25;
+            out.pitch = Math.atan2(stern - bow, 2 * halfLength);
+            out.roll = Math.atan2(left - right, 2 * halfBeam);
+            return out;
+        },
+
         /** Normal aproximada da superfície (para inclinar embarcações). */
         slopeAt(x, z, t, out, atten = 1) {
             let nx = 0;
@@ -397,7 +481,7 @@ export function createOcean({
         setWake(idx, x, z, dir, strength, halfBeam = 8, length = 120) {
             if (idx >= wakes) return;
             uniforms.uWake.value[idx].set(x, z, dir, strength);
-            uniforms.uWakeDim.value[idx].set(halfBeam, length, 0, 0);
+            uniforms.uWakeDim.value[idx].set(halfBeam, length, Math.sin(dir), Math.cos(dir));
         },
 
         update(t, camera, daylight = 1) {

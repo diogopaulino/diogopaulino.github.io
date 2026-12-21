@@ -371,7 +371,7 @@ kbd {
     background: rgba(255,255,255,.05);
 }
 
-.result-card span {
+.result-card > span {
     display: block;
     margin-bottom: 10px;
     color: rgba(255,255,255,.42);
@@ -1056,7 +1056,7 @@ footer a {
 .hud-label { color: #b6bbd3; font: 600 11px/1.15 Outfit, sans-serif; letter-spacing: .06em; }
 .ui-layer .level-board { flex: .72; }
 .hud-pause { margin-left: 0; border-radius: 6px; }
-.crest { width: clamp(100px, 18dvh, 140px); flex-shrink: 0; margin: 0 0 1rem; }
+.crest { width: clamp(118px, 24dvh, 230px); height: auto; filter: drop-shadow(0 0 12px #396def); flex-shrink: 0; margin: 0 0 1rem; }
 .battle-stats, .pulse-note {
     max-width: 33ch;
     margin-top: 12px;
@@ -1066,14 +1066,16 @@ footer a {
 }
 .pulse-note { color: #ffdf83; }
 .battle-stats {
+    max-width: 100%;
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    width: min(100%, 300px);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: min(100%, 360px);
     font-size: 13px;
     text-transform: uppercase;
     letter-spacing: .04em;
     color: #aab9cf;
 }
+.result-card .battle-stats { font-size: 11px; letter-spacing: normal; }
 .battle-stats b { display: block; font-size: 20px; color: white; }
 .battle-stats span + span { border-left: 1px solid #ffffff2b; }
 .game-container:has(.overlay:not(.hidden)) :is(.ui-layer,.touch-controls) { visibility: hidden; }
@@ -1112,4 +1114,25 @@ footer a {
 @media (max-width: 480px) {
     header[data-lab-header] .app-logo { font-size: clamp(9px, 2.8vw, 12px); }
     header[data-lab-header] .header-actions { gap: 4px; }
+}
+
+/* As artes laterais ocupam a folga do gabinete, fora da área de tiro. */
+@media (min-width: 901px) {
+    .game-panel { position: relative; isolation: isolate; }
+    .game-panel::before, .game-panel::after {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        pointer-events: none;
+        inset: 0 auto 0 0;
+        width: clamp(0px, calc(50% - 37.5cqh + 7px), 45%);
+        background: url("deck.svg") center/100% 100% no-repeat;
+        opacity: .82;
+    }
+    .game-panel { container-type: size; }
+    .game-panel::after { left: auto; right: 0; transform: scaleX(-1); filter: hue-rotate(31deg); }
+    .game-panel:has(.in-battle)::before, .game-panel:has(.in-battle)::after { opacity: .42; }
+}
+@media(max-width: 410px) {
+    .battle-stats { font-size: 11px; letter-spacing: normal; }
 }

@@ -30,7 +30,7 @@
     <meta name="twitter:description" content="Editor de imagens no navegador: recorte com proporções, 20 filtros com intensidade, ajustes de luz e cor, desfazer ilimitado e zoom — tudo local, sem enviar nada a servidor.">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=18">
-    <link rel="stylesheet" href="style.css?v=5">
+    <link rel="stylesheet" href="style.css?v=6">
     <link rel="stylesheet" href="/assets/fonts/inter/font.css">
     <script type="application/ld+json">
     {
@@ -193,6 +193,14 @@
                     </div>
 
                     <div class="tab-content active" id="adjust-tab" role="tabpanel">
+                        <div class="tonal-panel">
+                            <div class="tonal-top">
+                                <span>Tons · RGB</span>
+                                <button type="button" id="balance" title="Ajustar exposição e contraste usando os tons da foto">✦ Automático</button>
+                            </div>
+                            <canvas id="histogram" width="512" height="106" role="img" aria-label="Histograma de canais de cor"></canvas>
+                            <div class="tonal-key"><span>Sombras</span><span id="tone-mean"></span><span>Luzes</span></div>
+                        </div>
                         <p class="group-title">Luz</p>
                         <div class="slider-group" data-unit="">
                             <div class="slider-header">
@@ -335,7 +343,7 @@
         <footer data-lab-footer data-home-href="/"></footer>
     </div>
     <script src="/labs/shared.js?v=17" defer></script>
-    <script type="module" src="script.js?v=6"></script>
+    <script type="module" src="script.js?v=7"></script>
 </body>
 
 </html>

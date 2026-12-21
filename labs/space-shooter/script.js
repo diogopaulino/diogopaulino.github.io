@@ -99,6 +99,19 @@ let pulseCharge = 0;
 let pulseTime = 0;
 let shotBuffer = 0;
 let kills = 0;
+// Bônus de 100 pontos a cada cinco abates sem perder vida.
+// Um escudo absorve o impacto e preserva a série.
+let streak = 0;
+let bestStreak = 0;
+function registerKill() {
+    kills++;
+    streak++;
+    bestStreak = Math.max(streak, bestStreak);
+    if (streak % 5 === 0) {
+        score += 100;
+        showBanner(`SÉRIE ${streak}  +100`, '#ffdf83');
+    }
+}
 let intercepted = 0;
 let shots = 0;
 const controls = LabControls.sources((key, down) => {
@@ -317,12 +330,12 @@ function buildBackdrop() {
     const radius = w * 1.42;
     const x = .37 * w;
     const y = h * .7 + radius;
-    const planet = b.createRadialGradient(x, y, radius - h * .29, x, y, radius + h * .18);
+    const planet = b.createRadialGradient(x, y, Math.max(0, radius - h * .29), x, y, radius + h * .18);
     planet.addColorStop(0, '#040512');
     planet.addColorStop(.5, '#141430');
-    planet.addColorStop(.594, '#28254b');
-    planet.addColorStop(.612, '#635787');
-    planet.addColorStop(.618, '#35385b');
+    planet.addColorStop(.594, '#2d285d');
+    planet.addColorStop(.612, '#987ada');
+    planet.addColorStop(.618, '#5173c8');
     planet.addColorStop(.68, '#222047aa');
     planet.addColorStop(1, '#18124500');
     b.fillStyle = planet;
@@ -332,24 +345,58 @@ function buildBackdrop() {
     let seed = 8972;
     const random = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
     b.save();
+    // Cidades da face noturna: aglomerados que acompanham a curvatura
+    // e se comprimem no horizonte. Esta textura só muda ao redimensionar.
+    for (let i = 0; i < 42; i++) {
+        const center = random() * w;
+        const depth = .018 + random() ** 2 * .27;
+        const spread = w * (.02 + .08 * random());
+        const extent = 15 + random() * 95;
+        b.fillStyle = i % 3 ? '#ef9677' : '#b7abff';
+        for (let j = 0; j < extent; j++) {
+            const px = center + spread * (random() + random() - 1);
+            const d = depth * h + (px - center) * .16 + (random() - .5) * 190 * depth;
+            if (d < 2) continue;
+            const py = y - Math.sqrt(radius ** 2 - (px - x) ** 2) + d;
+            b.globalAlpha = (.13 + random() * .42) * (1 - depth * 2);
+            b.fillRect(px, py, .65 + random() * 1.2, .5 + depth * 3);
+        }
+    }
+    b.restore();
+
+    // Franjas de gás iluminadas e anéis inclinados.
+    b.save();
     b.translate(.7 * w, .42 * h);
     b.rotate(-.38);
     const moon = b.createRadialGradient(-.045*w, -.04*w, 0, 0, 0, .1*w);
-    moon.addColorStop(0, '#62365d');
-    moon.addColorStop(.45, '#301943');
-    moon.addColorStop(.99, '#0b0a1c');
-    moon.addColorStop(1, '#754575');
+    moon.addColorStop(0, '#a7627f');
+    moon.addColorStop(.45, '#44255d');
+    moon.addColorStop(.97, '#0b0a1c');
+    moon.addColorStop(1, '#93547a');
     b.fillStyle = moon;
     b.beginPath();
     b.arc(0, 0, .1*w, 0, 2 * Math.PI);
     b.fill();
-    for (let i = 0; i < 1700; i++) {
+    b.save();
+    b.clip();
+    for (let i = 0; i < 96; i++) {
+        const lat = (random() - .5) * .21 * w;
+        b.strokeStyle = i % 3 ? '#ffc19c17' : '#03042344';
+        b.lineWidth = .3 + random() * .004 * w;
+        b.beginPath();
+        b.moveTo(-.11 * w, lat);
+        b.quadraticCurveTo(0, lat + .045 * w, .11 * w, lat);
+        b.stroke();
+    }
+    b.restore();
+    for (let i = 0; i < 2900; i++) {
         const a = random() * 2 * Math.PI;
         const r = (.13 + random() ** 1.8 * .097) * w;
         const px = Math.cos(a) * r;
         const py = Math.sin(a) * r * .21;
         if (py < 0 && px * px + py * py < .01 * w * w) continue;
-        b.fillStyle = r > .18*w ? '#683d9744' : '#a8659c5a';
+        if (r > .159 * w && r < .168 * w) continue;
+        b.fillStyle = r > .18*w ? '#683d9744' : '#de96ab69';
         b.fillRect(px, py, 1.3, .7);
     }
     b.restore();
@@ -429,6 +476,7 @@ function createParticles(x, y, color, count = 12, speed = 140) {
 
 // A/D usam e.code para Caps Lock e Shift não inverterem o key em 'A'/'D'.
 function moveKey(e) {
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') return 'precision';
     if (e.code === 'KeyA') return 'a';
     if (e.code === 'KeyD') return 'd';
     if (e.code === 'Space' || e.key === ' ') return 'Space';
@@ -443,7 +491,7 @@ window.addEventListener('keydown', e => {
     if (['Space','Enter'].includes(e.code) && e.target.closest?.('button:focus-visible, a, summary')) return;
     if (e.code === 'KeyX' && gameRunning && !paused && !e.repeat) usePulse();
     const flag = moveKey(e);
-    if (flag || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    if ((flag && flag !== 'precision') || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault();
     }
     if (e.key === 'Enter' && !e.repeat && !gameRunning) {
@@ -459,12 +507,12 @@ window.addEventListener('keydown', e => {
         setPaused(false);
         return;
     }
-    if (flag && !e.repeat && gameRunning && !paused) controls.set(flag, 'key', true);
+    if (flag && !e.repeat && gameRunning && !paused) controls.set(flag, e.code, true);
 });
 
 window.addEventListener('keyup', e => {
     const flag = moveKey(e);
-    if (flag) controls.set(flag, 'key', false);
+    if (flag) controls.set(flag, e.code, false);
 });
 
 // Cada dedo mantém o próprio disparo até ser solto, mesmo com o direcional em uso.
@@ -504,7 +552,10 @@ canvas.addEventListener('pointermove', e => {
 });
 ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(type => {
     canvas.addEventListener(type, e => {
-        if (drag && drag.id === e.pointerId) drag = null;
+        if (drag && drag.id === e.pointerId) {
+            drag = null;
+            player.vx = 0; // a inclinação visual do arraste não vira movimento ao soltar
+        }
     });
 });
 
@@ -553,6 +604,7 @@ function handlePlayerHit() {
         return;
     }
     lives--;
+    streak = 0;
     player.invuln = 1.6;
     if (!reducedMotion.matches) shake = 0.35;
     createParticles(hx, hy, '#ff3366', 26, 200);
@@ -694,7 +746,9 @@ function update(dt) {
     let targetVx = 0;
     if (keys.ArrowLeft || keys.a) targetVx -= player.maxSpeed;
     if (keys.ArrowRight || keys.d) targetVx += player.maxSpeed;
-    const blend = 1 - Math.exp(-player.response * dt);
+    // Shift reduz a velocidade a 38% e encurta a frenagem entre projéteis.
+    if (keys.precision) targetVx *= .38;
+    const blend = 1 - Math.exp(-player.response * (keys.precision ? 2 : 1) * dt);
     player.vx += (targetVx - player.vx) * blend;
     if (!drag) player.x += player.vx * dt;
     if (player.x < 0) { player.x = 0; if (player.vx < 0) player.vx = 0; }
@@ -800,9 +854,9 @@ function update(dt) {
         if (ufo && b.x < ufo.x + ufo.w / 2 && b.x + b.width > ufo.x - ufo.w / 2 && b.y < ufo.y + ufo.h && b.y + b.height > ufo.y) {
             createParticles(ufo.x, ufo.y + ufo.h / 2, '#ffd23f', 30, 220);
             dropPowerUp(ufo.x, ufo.y + ufo.h, true);
-            kills++;
             score += ufo.value;
             showBanner(`NAVE-MÃE +${ufo.value}`, '#ffd23f');
+            registerKill();
             playSound('explosion', ufo.x);
             bullets.splice(i, 1);
             ufo = null;
@@ -825,7 +879,7 @@ function update(dt) {
                 enemies.splice(j, 1);
                 bullets.splice(i, 1);
                 score += e.points;
-                kills++;
+                registerKill();
                 if (pulseCharge < PULSE_COST && ++pulseCharge === PULSE_COST) {
                     playSound('power');
                 }
@@ -1052,6 +1106,13 @@ function drawShip(starT, fireOn) {
     ctx.stroke();
     ctx.globalAlpha = 1;
 
+    if (keys.precision) {
+        ctx.strokeStyle = '#a1ffff';
+        ctx.beginPath();
+        ctx.arc(cx, hy, HIT_RADIUS + 3, 0, Math.PI * 2);
+        ctx.stroke();
+    }
+
     // Escudo: anel pulsante.
     if (player.shield) {
         ctx.globalAlpha = 0.55 + 0.2 * Math.sin(starT * 6);
@@ -1096,14 +1157,21 @@ function drawWarning(e) {
     ctx.restore();
 }
 
+// 3 espécies × 16 poses em uma única textura (48 × 64² pixels). A fase
+// segue o relógio da simulação, sem reconstruir as curvas de 32 inimigos.
+const POSES = 16;
+const CELL = 64;
+const invaders = document.createElement('canvas');
+invaders.width = POSES * CELL;
+invaders.height = 3 * CELL;
+const readySpecies = new Set();
+
 function drawEnemy(e) {
     const w = e.width;
     const h = e.height;
     const cx = e.x + w * 0.5;
-    const cy = e.y + h * 0.5;
     const species = e.species;
     const phase = simTime * 7.2 + e.col * 0.7 + e.row * 0.5;
-    const pulse = Math.sin(phase);
 
     // Carga do tiro: halo que cresce nos 0,45 s antes de disparar.
     if (e.charge > 0) {
@@ -1116,12 +1184,39 @@ function drawEnemy(e) {
         ctx.globalAlpha = 1;
     }
 
-    ctx.save();
-    ctx.translate(cx, cy);
+    if (!readySpecies.has(species)) {
+        const brush = invaders.getContext('2d');
+        for (let i = 0; i < POSES; i++) {
+            brush.save();
+            brush.translate((i + .5) * CELL, (species + .5) * CELL);
+            brush.scale(2, 2);
+            paintInvader(brush, e, 2 * Math.PI * i / POSES);
+            brush.restore();
+        }
+        readySpecies.add(species);
+    }
+    const pose = Math.round(POSES * phase / (2 * Math.PI)) % POSES;
+    ctx.drawImage(invaders, pose * CELL, species * CELL, CELL, CELL,
+        e.x - w / 6, e.y - h / 6, w * 4 / 3, h * 4 / 3);
+}
 
+function paintInvader(ctx, e, phase) {
+    const w = 24, h = 24;
+    const species = e.species;
+    const pulse = Math.sin(phase);
+    const glow = ctx.createRadialGradient(0, 0, 3, 0, 0, 16);
+    glow.addColorStop(0, e.color + '84');
+    glow.addColorStop(1, e.color + '00');
+    ctx.fillStyle = glow;
+    ctx.fillRect(-16, -16, 32, 32);
+    const armor = ctx.createLinearGradient(-5, -10, 3, 11);
+    armor.addColorStop(0, '#dffcff');
+    armor.addColorStop(.25, e.color);
+    armor.addColorStop(.6, e.color);
+    armor.addColorStop(1, '#231248');
+    ctx.fillStyle = armor;
     if (species === 0) {
         // Espécie 0: Cefalópode biomecânico imperial com tentáculos oscilantes e coroa neural
-        ctx.fillStyle = e.color;
         for (let t = -2; t <= 2; t++) {
             const sway = Math.sin(phase + t * 0.8) * (w * 0.08);
             ctx.beginPath();
@@ -1141,7 +1236,6 @@ function drawEnemy(e) {
     } else if (species === 1) {
         // Espécie 1: Invasor aracnídeo com asas bio-plasma batendo
         const wingFlap = pulse * h * 0.14;
-        ctx.fillStyle = e.color;
         ctx.beginPath();
         ctx.moveTo(-w * 0.15, -h * 0.1);
         ctx.lineTo(-w * 0.48, -h * 0.25 + wingFlap);
@@ -1160,7 +1254,6 @@ function drawEnemy(e) {
     } else {
         // Espécie 2:Manta cibernética com mandíbulas articuladas
         const jaw = Math.abs(pulse) * w * 0.08;
-        ctx.fillStyle = e.color;
         ctx.beginPath();
         ctx.moveTo(0, -h * 0.42);
         ctx.quadraticCurveTo(w * 0.48, -h * 0.08, w * 0.36, h * 0.28);
@@ -1176,15 +1269,16 @@ function drawEnemy(e) {
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.ellipse(-w * 0.13, -h * 0.06, w * 0.07, h * 0.08, 0, 0, Math.PI * 2);
+    ctx.moveTo(w * .2, -h * .06);
     ctx.ellipse(w * 0.13, -h * 0.06, w * 0.07, h * 0.08, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#090d16';
     ctx.beginPath();
     ctx.arc(-w * 0.13, -h * 0.05, w * 0.032, 0, Math.PI * 2);
+    ctx.moveTo(w * .162, -h * .05);
     ctx.arc(w * 0.13, -h * 0.05, w * 0.032, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.restore();
 }
 
 function drawUfo(t) {
@@ -1359,7 +1453,7 @@ function startGame() {
     clearControls();
     paused = false;
     highScoreAtStart = highScore;
-    kills = shots = intercepted = pulseTime = pulseCharge = 0;
+    streak = bestStreak = kills = shots = intercepted = pulseTime = pulseCharge = 0;
     document.getElementById('pauseBtn').setAttribute('aria-label', 'Pausar');
     pulseButton.hidden = false;
     document.querySelector('.game-container').classList.add('in-battle');
@@ -1404,6 +1498,7 @@ function startGame() {
 function gameOver() {
     gameRunning = false;
     paused = false;
+    document.getElementById('pauseScreen').classList.add('hidden');
     cancelAnimationFrame(animationId);
     clearControls();
     if (score > highScore) {
@@ -1444,6 +1539,18 @@ function setPaused(next) {
 }
 
 function showMenu() {
+    // Limpar a arena antes de voltar à seleção durante a pausa.
+    if (score > highScore) {
+        highScore = score;
+        saveHighScore(score);
+    }
+    enemies.length = bullets.length = enemyBullets.length = powerUps.length = 0;
+    for (const p of particles) p.life = 0;
+    ufo = null;
+    pulseTime = shake = banner.time = 0;
+    bulletLevel = 1;
+    updateHud();
+    draw();
     document.querySelector('.game-container').classList.remove('in-battle');
     pulseButton.hidden = true;
     document.getElementById('gameOverScreen').classList.add('hidden');
@@ -1491,7 +1598,7 @@ function formatScore(value) {
 
 function battleStats() {
     const accuracy = shots ? Math.round(100 * kills / shots) : 0;
-    const stats = [['Abates', kills], ['Precisão', accuracy + '%'], ['Defesas', intercepted]];
+    const stats = [['Abates', kills], ['Precisão', accuracy + '%'], ['Defesas', intercepted], ['Série', bestStreak]];
     const fragment = document.createDocumentFragment();
     for (const [name, value] of stats) {
         const stat = document.createElement('span');
@@ -1523,6 +1630,11 @@ pulseButton.addEventListener('click', usePulse);
 
 function updateHud() {
     const ready = pulseCharge >= PULSE_COST;
+    document.querySelector('.mission-copy h2').textContent = gameRunning
+        ? `Série de ${streak} ${streak === 1 ? 'abate' : 'abates'}` : 'Defenda a órbita.';
+    document.querySelector('.mission-copy p').textContent = gameRunning
+        ? `${streak % 5 === 4 ? "Falta 1" : "Faltam " + (5 - streak % 5)} para +100 sem perder vida. ${ready ? 'Aperte X para usar o pulso.' : 'Pulso em carga · ' + pulseCharge + ' / ' + PULSE_COST}`
+        : 'Cada 5 abates sem perder vida rendem 100 pontos extras. Cada tiro interceptado vale 25.';
     pulseButton.setAttribute('aria-disabled', String(!ready));
     pulseButton.setAttribute('aria-label', ready ? 'Ativar pulso defensivo' : `Pulso carregando, ${pulseCharge} de ${PULSE_COST}`);
     pulseButton.lastElementChild.textContent = ready ? 'USAR' : `${pulseCharge}/${PULSE_COST}`;

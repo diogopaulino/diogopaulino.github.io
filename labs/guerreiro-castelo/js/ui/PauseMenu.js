@@ -5,7 +5,7 @@
  * leva o foco do teclado para "Continuar".
  */
 
-import { CHECKPOINT_STAGE } from '../core/SceneManager.js?v=50';
+import { CHECKPOINT_STAGE } from '../core/SceneManager.js?v=51';
 
 export class PauseMenu {
     constructor(game) {
@@ -50,7 +50,21 @@ export class PauseMenu {
             this.game.input.exitLock();
             const obj = document.getElementById('pauseObjective');
             const cur = document.getElementById('objective')?.textContent;
-            if (obj) obj.textContent = cur ? `Objetivo: ${cur}` : '';
+            if (obj) obj.textContent = cur || '';
+            document.getElementById('btnRestartCp').textContent = 'Reiniciar · ' + this.game.checkpoints.label();
+            const history = this.game.dialogue.history;
+            const recap = document.getElementById('recap');
+            recap.open = false;
+            recap.hidden = !history.length;
+            const lines = document.getElementById('recapLines');
+            lines.replaceChildren();
+            for (const { speaker, text } of history) {
+                const p = document.createElement('p');
+                const b = document.createElement('b');
+                b.textContent = speaker;
+                p.append(b, ' · ' + text);
+                lines.append(p);
+            }
             /* foco no primeiro botão: Enter/Espaço continua, Tab navega */
             requestAnimationFrame(() => document.getElementById('btnResume')?.focus({ preventScroll: true }));
         } else {

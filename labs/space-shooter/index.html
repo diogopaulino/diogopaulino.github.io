@@ -30,7 +30,7 @@
     <meta name="twitter:description" content="Arcade espacial cyberpunk em canvas: destrua ondas inimigas, use power-ups e bata seu recorde com controles por teclado ou toque.">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=18">
-    <link rel="stylesheet" href="style.css?v=12">
+    <link rel="stylesheet" href="style.css?v=13">
     <link rel="stylesheet" href="/assets/fonts/press-start-2p/font.css">
     <script type="application/ld+json">
     {
@@ -134,12 +134,7 @@
                     <canvas id="gameCanvas" aria-label="Neon Invaders"></canvas>
 
                     <div id="startScreen" class="overlay start-overlay">
-                        <svg class="crest" viewBox="0 0 140 36" aria-hidden="true">
-                            <path fill="#5eeaff" d="M66 2h8v6h4v8h6v-4h4v17h-6v-5H58v5h-6V12h4v4h6V8h4z"/>
-                            <path fill="#fff" d="M68 6h4v8h4v4H64v-4h4z"/>
-                            <path fill="#fe4bbd" d="M62 26h5v6h-5zm11 0h5v6h-5zm-5 1h4v9h-4z"/>
-                            <path stroke="#5eeaff" stroke-width="2" d="M3 17h36m-14 5h14m62-5h36m-36 5h14"/>
-                        </svg>
+                        <img class="crest" src="interceptor.svg" width="246" height="76" alt="">
                         <h1>NEON<br><span>INVADERS</span></h1>
                         <p class="lead">Proteja a órbita. A cada 8 abates, use o pulso para interceptar os tiros.</p>
                         <p class="how touch-only">Arraste para mover e atirar. Toque em Pulso quando estiver pronto.</p>
@@ -220,7 +215,7 @@
                 <div class="mission-copy">
                     <span class="panel-kicker">OBJETIVO</span>
                     <h2>Defenda a órbita.</h2>
-                    <p>Derrube 8 invasores para carregar o pulso. Cada tiro interceptado vale 25 pontos.</p>
+                    <p>Cada 5 abates sem perder vida rendem 100 pontos extras. Cada tiro interceptado vale 25.</p>
                 </div>
 
                 <div class="panel-stats">
@@ -247,7 +242,7 @@
                 <div class="desktop-controls">
                     <span class="panel-kicker">CONTROLES</span>
                     <div><span><kbd>X</kbd></span><p>Pulso defensivo</p></div>
-                    <div><span><kbd>←</kbd><kbd>→</kbd></span><p>Mover nave</p></div>
+                    <div><span><kbd>←</kbd><kbd>→</kbd></span><p>Mover · Shift para precisão</p></div>
                     <div><span><kbd>ESPAÇO</kbd></span><p>Disparar</p></div>
                     <div><span><kbd>P</kbd><kbd>ESC</kbd></span><p>Pausar</p></div>
                 </div>
@@ -260,7 +255,7 @@
 
     <script src="/labs/shared.js?v=17" defer></script>
     <script src="/labs/shared/controls.js?v=1" defer></script>
-    <script src="script.js?v=11" defer></script>
+    <script src="script.js?v=13" defer></script>
 </body>
 
 </html>

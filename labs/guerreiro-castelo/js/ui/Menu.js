@@ -13,7 +13,20 @@ export class Menu {
         this.settings = document.getElementById('settingsOverlay');
         this.loading = document.getElementById('loadingOverlay');
 
-        document.getElementById('btnNewGame')?.addEventListener('click', () => game.startNewGame());
+        const newGame = document.getElementById('btnNewGame');
+        const warning = document.getElementById('newGameWarning');
+        newGame.addEventListener('click', () => {
+            if (!game.checkpoints.hasSave()) return game.startNewGame();
+            warning.hidden = false;
+            newGame.hidden = true;
+            document.getElementById('btnKeepSave').focus();
+        });
+        document.getElementById('btnKeepSave').addEventListener('click', () => {
+            warning.hidden = true;
+            newGame.hidden = false;
+            newGame.focus();
+        });
+        document.getElementById('btnReplaceSave').addEventListener('click', () => game.startNewGame());
         document.getElementById('btnContinue')?.addEventListener('click', () => game.continueGame());
         document.getElementById('btnControls')?.addEventListener('click', () => this.showControls(true));
         document.getElementById('btnSettings')?.addEventListener('click', () => this.showSettings(true));
@@ -81,7 +94,11 @@ export class Menu {
 
     syncContinue() {
         const btn = document.getElementById('btnContinue');
-        if (btn) btn.disabled = !this.game.checkpoints.hasSave();
+        const save = this.game.checkpoints.load();
+        document.getElementById('btnNewGame').hidden = false;
+        document.getElementById('newGameWarning').hidden = true;
+        btn.disabled = !save?.checkpoint;
+        btn.textContent = save?.checkpoint ? 'Continuar · ' + this.game.checkpoints.label(save.checkpoint) : 'Continuar';
     }
 
     setProgress(p) {

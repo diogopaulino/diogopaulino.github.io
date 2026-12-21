@@ -31,7 +31,7 @@
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=18">
     <link rel="stylesheet" href="/assets/fonts/press-start-2p/font.css">
-    <link rel="stylesheet" href="style.css?v=8">
+    <link rel="stylesheet" href="style.css?v=9">
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -129,9 +129,7 @@
                      botões — como <button> eles entravam na navegação por Tab e
                      eram anunciados como controles acionáveis. -->
                 <div class="title-bar-controls" aria-hidden="true">
-                    <span></span>
-                    <span></span>
-                    <span></span>
+                    <span>_</span><span>□</span><span>×</span>
                 </div>
             </div>
             <div class="window-body">
@@ -142,7 +140,7 @@
                         <option value="intermediate">Intermediário (16x16)</option>
                         <option value="expert">Especialista (30x16)</option>
                     </select>
-                    <label class="win-check" title="O campo sempre se resolve só com lógica, sem precisar adivinhar">
+                    <label class="win-check" title="Procura um campo que se resolve só com lógica">
                         <input type="checkbox" id="noguess-toggle" checked>
                         <span>Sem chute</span>
                     </label>
@@ -159,8 +157,11 @@
                     </div>
                     <div class="counter" id="timer">000</div>
                 </div>
-                <p class="tip" id="tip">Toque num quadrado para abrir. O número diz quantas minas estão
-                    encostadas nele. Ache todos os quadrados sem mina!</p>
+                <div class="assistant-bar">
+                    <button class="win-btn" id="clue" type="button">Dica</button>
+                    <p class="tip" id="tip"></p>
+                </div>
+                <div class="survey"><span id="safe-count"></span><div class="gauge" aria-hidden="true"><i></i></div></div>
                 <div class="board-wrap">
                     <div class="board-scroll">
                         <div class="game-board" id="board" role="group" aria-label="Campo minado"></div>
@@ -213,7 +214,7 @@
                 </div>
                 <div class="key-combo">
                     <span class="mouse-btn">Sem chute</span>
-                    <span>Todo campo se resolve só com lógica</span>
+                    <span>Prefere campos que se resolvem só com lógica</span>
                 </div>
             </div>
         </div>
@@ -224,7 +225,7 @@
     </div>
 
     <script src="/labs/shared.js?v=17" defer></script>
-    <script src="script.js?v=7" defer></script>
+    <script src="script.js?v=8" defer></script>
 </body>
 
 </html>

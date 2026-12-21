@@ -2,7 +2,7 @@
  * Matrix - chuva digital.
  *
  * Renderização: os glifos são pré-desenhados uma única vez num atlas offscreen
- * (espelhados na horizontal, como a fonte usada no filme) e depois compostos
+ * (com espelhamento horizontal opcional) e depois compostos
  * com drawImage, o que permite milhares de células por frame sem custo de texto.
  * Cada camada guarda os glifos numa grade fixa: os streams só controlam a
  * posição da cabeça, então glifos que já passaram continuam mutando no lugar.
@@ -12,18 +12,14 @@
 
     const canvas = document.getElementById('matrix');
     const ctx = canvas.getContext('2d', { alpha: false });
-    const bloomCanvas = document.createElement('canvas');
-    const bloomCtx = bloomCanvas.getContext('2d');
-    const halo = document.createElement('canvas');
-    const haloCtx = halo.getContext('2d');
 
     const STORAGE_KEY = 'labs:matrix:v1';
     const FONT_STACK = "'MS Gothic', 'Osaka-Mono', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', 'Noto Sans JP', monospace";
     const ATLAS_COLS = 12;
-    const CELL_RATIO = 1.12;
+    const CELL_RATIO = 1.035;
 
     const GLYPH_SETS = {
-        matrix: 'ﾊﾐﾋｰｳｼﾅﾓﾆｻﾜﾂｵﾘｱﾎﾃﾏｹﾒｴｶｷﾑﾕﾗｾﾈｽﾀﾇﾍｦｲｸｺｿﾁﾄﾉﾌﾔﾖﾙﾚﾛﾝ0123456789:."=*+-<>¦｜ç',
+        matrix: 'ﾊﾐﾋｰｳｼﾅﾓﾆｻﾜﾂｵﾘｱﾎﾃﾏｹﾒｴｶｷﾑﾕﾗｾﾈｽﾀﾇﾍｦｲｸｺｿﾁﾄﾉﾌﾔﾖﾙﾚﾛﾝ0123456789:"=*+<>¦',
         kana: 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ',
         binary: '01',
         latin: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
@@ -31,7 +27,7 @@
     };
 
     const PRESETS = {
-        matrix: { body: '#00ff41', head: '#d8ffe2', glow: '#00ff41', bg: '#000300' },
+        matrix: { body: '#47ff80', head: '#e4fff2', glow: '#04ff63', bg: '#000000' },
         reloaded: { body: '#8fff2b', head: '#f4ffd8', glow: '#b6ff3d', bg: '#010400' },
         nabucodonosor: { body: '#ffb000', head: '#fff2cf', glow: '#ff8a00', bg: '#070300' },
         sentinela: { body: '#ff2d2d', head: '#ffdbdb', glow: '#ff0033', bg: '#080000' },
@@ -43,12 +39,12 @@
     const DEPTH_LAYERS = {
         1: [{ scale: 1, alpha: 1, speed: 1 }],
         2: [
-            { scale: 0.62, alpha: 0.32, speed: 0.7 },
+            { scale: 0.69, alpha: 0.33, speed: 0.7 },
             { scale: 1, alpha: 1, speed: 1 }
         ],
         3: [
             { scale: 0.44, alpha: 0.18, speed: 0.52 },
-            { scale: 0.68, alpha: 0.4, speed: 0.76 },
+            { scale: 0.72, alpha: 0.36, speed: 0.76 },
             { scale: 1, alpha: 1, speed: 1 }
         ]
     };
@@ -58,12 +54,13 @@
         glyphSet: 'matrix',
         depth: 2,
         speed: 1,
-        fontSize: 16,
+        fontSize: 19,
         trail: 1,
         density: 100,
         mutation: 1,
         glow: 1,
         mirror: true,
+        floor: false,
         flicker: true,
         scanlines: true,
         vignette: true,
@@ -102,22 +99,25 @@
     }
     let fpsAccum = 0;
     let fpsFrames = 0;
-    let scanPattern = null;
-    let vignetteGrad = null;
+    const overlay = document.createElement('canvas');
+    const background = document.createElement('canvas');
+    const backCtx = background.getContext('2d', { alpha: false });
+    let backgroundAge = 0;
+    let projection = null;
+    let floorPhase = 0;
+    let horizonGlow;
 
+    let shimmerTime = 0;
     const atlas = {
-        body: document.createElement('canvas'),
-        head: document.createElement('canvas'),
-        tile: 0,
-        advance: 0
+        sheet: document.createElement('canvas'),
+        glow: document.createElement('canvas'),
+        tile: 0, advance: 0, band: 0, distant: new Map()
     };
-    const atlasBodyCtx = atlas.body.getContext('2d');
-    const atlasHeadCtx = atlas.head.getContext('2d');
 
     // Queda do brilho ao longo do rastro, pré-calculada.
     const FALLOFF = new Float32Array(129);
     for (let i = 0; i <= 128; i++) {
-        FALLOFF[i] = Math.pow(1 - i / 128, 1.55);
+        FALLOFF[i] = Math.pow(1 - i / 128, 1.02);
     }
 
     /* ------------------------------------------------------------------ */
@@ -127,7 +127,22 @@
     function loadSettings() {
         try {
             const raw = localStorage.getItem(STORAGE_KEY);
-            return raw ? JSON.parse(raw) : {};
+            if (!raw) return {};
+            const data = JSON.parse(raw);
+            const valid = {};
+            for (const [key, fallback] of Object.entries(DEFAULTS)) {
+                const value = data?.[key];
+                if (typeof value !== typeof fallback) continue;
+                if (key === 'depth' && ![1, 2, 3].includes(value)) continue;
+                if (key === 'preset' && !Object.hasOwn(PRESETS, value)) continue;
+                if (key === 'glyphSet' && !Object.hasOwn(GLYPH_SETS, value)) continue;
+                if (typeof value === 'number' && key !== 'depth') {
+                    const range = document.getElementById(key);
+                    if (!(value >= +range.min && value <= +range.max)) continue;
+                }
+                valid[key] = key === 'message' ? value.slice(0, 42) : value;
+            }
+            return valid;
         } catch (err) {
             return {};
         }
@@ -154,130 +169,258 @@
         return (Math.random() * glyphs.length) | 0;
     }
 
-    function buildAtlas() {
-        glyphs = Array.from(GLYPH_SETS[settings.glyphSet] || GLYPH_SETS.matrix);
+    // Traços originais numa grade de 12 × 16. O desenho vetorial mantém o
+    // mesmo peso e espaçamento mesmo sem uma fonte japonesa no dispositivo.
+    const STROKES = {
+        'ｱ': 'M1 2H11L8 8M5.5 6Q5.5 12 2 15',
+        'ｲ': 'M1 10Q7 7 10 1M6.5 6V15',
+        'ｳ': 'M6 1V4M1.5 8V4H10.5Q10 13 4 15',
+        'ｴ': 'M2 3H10M6 3V13M1 13H11',
+        'ｵ': 'M1 5H11M7.5 1V15L5 14M7 5Q5 10 1 12',
+        'ｶ': 'M1 5H10.5L9.5 14H7M5 1Q5 11 1 15',
+        'ｷ': 'M1 5L10 3.5M1 10.5L11 9M4.5 1L7 15',
+        'ｸ': 'M5 1Q4 5 1 8M4.5 3H11Q9 12 3 15',
+        'ｹ': 'M4 1L1 8M3 4H11M8 4Q8 12 4 15',
+        'ｺ': 'M2 3H10V14M1 13H10',
+        'ｻ': 'M1 5H11M3 2V9M8.5 1V7Q8.5 13 5 15',
+        'ｼ': 'M2 1L5 3M1 6L4 8M2 14Q9 12 11 4',
+        'ｽ': 'M2 2H10Q7 11 1 14M6.5 8.5L11 14',
+        'ｾ': 'M1 7L11 4L8.5 9M4 1V12Q4 15 10 14',
+        'ｿ': 'M1 2L4 7M10.5 2Q10 11 3 15',
+        'ﾀ': 'M5 1Q4 5 1 8M4.5 3H11Q9 12 2 15M4 7L8 10',
+        'ﾁ': 'M2 3L9 1M1 7H11M6.5 2Q7 12 3 15',
+        'ﾂ': 'M1 3L2.5 7M5 2L6 6M11 3Q10 12 4 15',
+        'ﾃ': 'M2 2H10M1 7H11M6.5 7Q6 13 3 15',
+        'ﾄ': 'M4 1V15M4 6L10 10',
+        'ﾅ': 'M1 6H11M7 1Q7 12 3 15',
+        'ﾆ': 'M2 3H10M1 13H11',
+        'ﾇ': 'M2 2H10Q8 11 1 15M3 6L10 13',
+        'ﾈ': 'M5 1L7 2M1.5 5H10Q7 10 1 12M6 9V15M8 9L11 12',
+        'ﾉ': 'M9 1Q8 11 2 15',
+        'ﾊ': 'M4 3Q3 11 1 14M8 3Q10 8 11 14',
+        'ﾋ': 'M2 1V12Q2 15 10 14M2 7L10 4',
+        'ﾌ': 'M1 3H11Q10 12 3 15',
+        'ﾍ': 'M1 9L4.5 3L11 13',
+        'ﾎ': 'M1 5H11M6 1V15L4 14M3 9L1 13M9 9L11 13',
+        'ﾏ': 'M1 3H11L6 11M3 8L8 15',
+        'ﾐ': 'M2 1L10 4M3 7L9 9M2 12L10 15',
+        'ﾑ': 'M7 1L1 14L10 12M8 8L11 15',
+        'ﾒ': 'M10 1Q8 10 1 15M2 5L10 12',
+        'ﾓ': 'M2 2H10M1 8H11M5 2V12Q5 15 10 14',
+        'ﾔ': 'M1 7L11 4L9 9M3 1L6 15',
+        'ﾕ': 'M2 4H9L8 13M1 13H11',
+        'ﾖ': 'M2 2H10V14H1.5M3 8H10',
+        'ﾗ': 'M2 2H10M1 6H11Q10 13 4 15',
+        'ﾘ': 'M2.5 2V9M9 1V7Q9 13 4 15',
+        'ﾙ': 'M4 3Q4 12 1 14M7 1V14Q10 12 11 8',
+        'ﾚ': 'M3 1V14Q9 12 11 6',
+        'ﾛ': 'M2 14V3H10V14M2 13H10',
+        'ﾜ': 'M2 8V3H10.5Q10 13 4 15',
+        'ﾝ': 'M1 2L5 5M2 14Q9 12 11 4',
+        'ｦ': 'M1 2H11Q10 13 4 15M2 7H10',
+        'ｰ': 'M1 7L2 8H11',
+        '0': 'M2 4L4 1H8L10 4V12L8 15H4L2 12ZM3 12L9 4',
+        '1': 'M3 4L6.5 1V15M3 15H10',
+        '2': 'M2 4L4 1H8L10 3V6L2 13V15H10',
+        '3': 'M2 1H10V2L5 7H8L10 9V13L8 15H4L2 13',
+        '4': 'M8 15V1H7L1 10V11H11',
+        '5': 'M10 1H2V7H8L10 9V13L8 15H4L2 13',
+        '6': 'M9 1H6L2 6V13L4 15H8L10 13V9L8 7H2',
+        '7': 'M2 4V1H10V3L5 15M5 8H9',
+        '8': 'M4 1H8L10 3V6L8 8H4L2 6V3ZM4 8L2 10V13L4 15H8L10 13V10L8 8',
+        '9': 'M10 9H4L2 7V3L4 1H8L10 3V10L6 15H3',
+        ':': 'M6 4V5M6 11V12',
+        '"': 'M3 1V5M8 1V5',
+        '=': 'M1 5H11M1 11H11',
+        '*': 'M6 2V14M1 5L11 11M1 11L11 5',
+        '+': 'M6 3V13M1 8H11',
+        '<': 'M9 2L2 8L9 14',
+        '>': 'M3 2L10 8L3 14',
+        '¦': 'M6 1V6M6 10V15'
+    };
 
-        const fontPx = Math.round(settings.fontSize * dpr);
-        const pad = Math.ceil(fontPx * 0.45);
-        const tile = Math.ceil(fontPx * CELL_RATIO) + pad * 2;
+    // Mostra o mesmo desenho nos seletores, mesmo sem fontes orientais.
+    function buildGlyphSamples() {
+        const ns = 'http://www.w3.org/2000/svg';
+        document.querySelectorAll('.glyph-sample').forEach(sample => {
+            const chars = Array.from(sample.textContent);
+            if (!chars.every(ch => STROKES[ch])) return;
+            const svg = document.createElementNS(ns, 'svg');
+            svg.setAttribute('viewBox', '0 0 ' + (chars.length * 14) + ' 18');
+            chars.forEach((ch, i) => {
+                const path = document.createElementNS(ns, 'path');
+                path.setAttribute('transform', 'translate(' + (1 + i * 14) + ' 1)');
+                path.setAttribute('d', STROKES[ch]);
+                svg.append(path);
+            });
+            sample.replaceChildren(svg);
+        });
+    }
+
+    function buildAtlas() {
+        ui.controls.classList.toggle('mirrored', settings.mirror);
+        glyphs = Array.from(GLYPH_SETS[settings.glyphSet] || GLYPH_SETS.matrix);
+        const px = settings.fontSize * dpr;
+        const tile = Math.ceil(px * .85) * 2;
         const rows = Math.ceil(glyphs.length / ATLAS_COLS);
         const colors = preset();
 
+        atlas.distant.clear();
         atlas.tile = tile;
+        atlas.advance = px * .715;
+        // Um atlas único evita trocar a textura a cada cabeça. Cada faixa
+        // guarda um estado do fósforo, da cauda verde até o núcleo branco.
+        atlas.band = tile * rows;
+        atlas.sheet.width = tile * ATLAS_COLS;
+        atlas.sheet.height = atlas.band * 3;
+        const c = atlas.sheet.getContext('2d');
+        c.font = '600 ' + px + 'px monospace';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.lineJoin = 'bevel';
+        c.lineCap = 'square';
+        c.lineWidth = 1.66;
+        c.shadowColor = colors.glow;
 
-        // Katakana halfwidth ocupa metade de um em: medir o avanço real mantém as
-        // colunas justas como no filme, em vez de espalhadas por um em cheio.
-        atlasBodyCtx.font = fontPx + 'px ' + FONT_STACK;
-        const widths = [];
-        for (let i = 0; i < glyphs.length; i++) {
-            const w = atlasBodyCtx.measureText(glyphs[i]).width;
-            widths.push(w);
-        }
-        // Um único símbolo de largura cheia não deve duplicar a distância
-        // entre todas as colunas. Comprima só os glifos que ultrapassam a célula.
-        const sorted = widths.slice().sort((a, b) => a - b);
-        atlas.advance = Math.max(3, sorted[sorted.length >> 1] * 1.12, fontPx * 0.62);
-
-        [
-            [atlas.body, atlasBodyCtx, colors.body, fontPx * 0.16],
-            [atlas.head, atlasHeadCtx, colors.head, fontPx * 0.42]
-        ].forEach(function (entry) {
-            const surface = entry[0];
-            const c = entry[1];
-            const color = entry[2];
-            const blur = entry[3];
-
-            surface.width = tile * ATLAS_COLS;
-            surface.height = tile * rows;
-            c.clearRect(0, 0, surface.width, surface.height);
-            c.font = fontPx + 'px ' + FONT_STACK;
-            c.textAlign = 'center';
-            c.textBaseline = 'middle';
-            c.fillStyle = color;
-            c.shadowColor = colors.glow;
-            c.shadowBlur = blur;
-
+        const paths = glyphs.map(ch => STROKES[ch] ? new Path2D(STROKES[ch]) : null);
+        for (let band = 0; band < 3; band++) {
+            c.fillStyle = c.strokeStyle = band === 2 ? colors.head : colors.body;
+            c.shadowBlur = px * [.16, .21, .30][band];
             for (let i = 0; i < glyphs.length; i++) {
-                const cx = (i % ATLAS_COLS) * tile + tile / 2;
-                const cy = ((i / ATLAS_COLS) | 0) * tile + tile / 2;
+                const x = (i % ATLAS_COLS) * tile;
+                const y = Math.floor(i / ATLAS_COLS) * tile + band * atlas.band;
+                const path = paths[i];
                 c.save();
-                // O halo da cabeça não pode contaminar as células adjacentes.
                 c.beginPath();
-                c.rect(cx - tile / 2, cy - tile / 2, tile, tile);
+                c.rect(x, y, tile, tile);
                 c.clip();
-                c.translate(cx, cy);
-                const fit = Math.min(1, atlas.advance / Math.max(1, widths[i]));
-                c.scale(fit, 1);
-                // A fonte do filme é katakana espelhado na horizontal.
+                c.translate(x + tile / 2, y + tile / 2);
                 if (settings.mirror) c.scale(-1, 1);
-                c.fillText(glyphs[i], 0, 0);
-                if (surface === atlas.head) {
-                    c.shadowBlur = 0;
-                    c.globalAlpha = 0.6;
-                    c.fillStyle = '#fff';
-                    c.fillText(glyphs[i], 0, 0);
+                if (path) {
+                    c.scale(px / 20, px / 19);
+                    c.translate(-6, -8);
+                }
+                if (path) c.stroke(path);
+                else c.fillText(glyphs[i], 0, 0, atlas.advance * .9);
+                if (band) {
+                    c.globalAlpha = band === 2 ? 1 : .53;
+                    c.shadowBlur = px * .13;
+                    c.shadowColor = colors.head;
+                    c.strokeStyle = c.fillStyle = band === 2 ? '#fff' : colors.head;
+                    if (path) c.stroke(path);
+                    else c.fillText(glyphs[i], 0, 0, atlas.advance * .9);
                 }
                 c.restore();
             }
-        });
+        }
+
+        // O halo largo acompanha cada coluna. A textura já sai desfocada,
+        // então não precisamos reduzir e ampliar o quadro inteiro a cada ciclo.
+        const glow = atlas.glow.getContext('2d');
+        atlas.glow.width = 64;
+        atlas.glow.height = 128;
+        glow.scale(32, 112);
+        const light = glow.createRadialGradient(1, 1, 0, 1, 1, 1);
+        light.addColorStop(0, hexToRgba(colors.glow, .36));
+        light.addColorStop(.32, hexToRgba(colors.glow, .14));
+        light.addColorStop(.75, hexToRgba(colors.glow, .026));
+        light.addColorStop(1, 'transparent');
+        glow.fillStyle = light;
+        glow.fillRect(0, 0, 2, 1);
+        glow.setTransform(32, 0, 0, -16, 0, 128);
+        glow.fillRect(0, 0, 2, 1);
     }
 
     /* ------------------------------------------------------------------ */
     /* Camadas e streams                                                   */
     /* ------------------------------------------------------------------ */
 
-    function newStream(layer, spread) {
-        return {
-            x: (Math.random() * layer.cols) | 0,
-            y: spread ? Math.random() * layer.rows : -Math.random() * layer.rows * 0.4 - 4,
-            speed: 6 + Math.random() * 13,
-            len: Math.max(3, Math.round((7 + Math.random() * 22) * settings.trail)),
-            bright: 0.68 + Math.random() * 0.32,
-            lastRow: -9999
-        };
+    // Pré-reduz e desfoca a camada distante uma só vez, em vez de
+    // redimensionar milhares de glifos individuais a cada quadro.
+    function atlasFor(scale) {
+        if (scale === 1) return atlas;
+        if (atlas.distant.has(scale)) return atlas.distant.get(scale);
+        const tile = Math.ceil(atlas.tile * scale * .5) * 2;
+        const sheet = document.createElement('canvas');
+        sheet.width = tile * ATLAS_COLS;
+        sheet.height = tile * (atlas.band / atlas.tile);
+        const c = sheet.getContext('2d');
+        c.filter = 'blur(' + Math.max(.65, tile * .041) + 'px)';
+        c.drawImage(atlas.sheet, 0, 0, atlas.sheet.width, atlas.band, 0, 0, sheet.width, sheet.height);
+        const distant = { tile, sheet, band: 0 };
+        atlas.distant.set(scale, distant);
+        return distant;
+    }
+
+    function startStream(layer, stream, spread) {
+        // A cauda ocupa uma fração da tela, com limites em linhas para
+        // preservar detalhes tanto no celular deitado quanto em monitores altos.
+        const span = Math.min(52, Math.max(22, layer.rows * .83));
+        stream.length = Math.round(span * (.44 + Math.random() * .97));
+        stream.len = Math.max(3, Math.round(stream.length * settings.trail));
+        stream.speed = 7 + Math.random() * 13;
+        stream.bright = .57 + Math.random() * .64;
+        stream.hot = Math.random() < .79;
+        // Distribuir pela trajetória inteira evita uma onda de reinícios e
+        // uma faixa vazia no topo alguns segundos depois de abrir a página.
+        stream.y = spread ? Math.random() * (layer.rows + stream.len) : -Math.random() * 4;
     }
 
     function seedStreams(layer) {
-        /* As camadas de fundo usam células menores, então têm mais colunas — e
-           com a mesma densidade por coluna acabavam gerando 1,6x mais streams
-           que a camada da frente. Medido a 375px: a camada de trás (alpha 0,32)
-           respondia por 73% dos glifos do frame. O fator `scale` iguala a
-           contagem à da frente: a névoa de parallax continua lá, o custo não. */
-        const count = Math.max(1, Math.round(layer.cols * layer.scale * (settings.density / 100) * 1.2));
-        layer.streams = new Array(count);
-        for (let i = 0; i < count; i++) {
-            layer.streams[i] = newStream(layer, true);
+        const count = Math.max(1, Math.round(layer.cols * layer.scale * settings.density * .0108));
+        const streams = layer.streams;
+        if (count < streams.length) streams.length = count;
+        for (const stream of streams) {
+            stream.len = Math.max(3, Math.round(stream.length * settings.trail));
+        }
+
+        // Um sorteio sem reposição na primeira passagem evita amontoar as
+        // colunas no mesmo pixel. As passagens seguintes preenchem intervalos.
+        const order = layer.order;
+        while (streams.length < count) {
+            const i = streams.length % layer.cols;
+            const j = i + Math.floor(Math.random() * (layer.cols - i));
+            [order[i], order[j]] = [order[j], order[i]];
+            const stream = { x: order[i] };
+            startStream(layer, stream, true);
+            streams.push(stream);
         }
     }
 
     function buildLayers() {
         const configs = DEPTH_LAYERS[settings.depth] || DEPTH_LAYERS[2];
-
+        const previous = layers;
         layers = configs.map(function (cfg) {
             const cellW = Math.max(3, atlas.advance * cfg.scale);
             const cellH = Math.max(4, settings.fontSize * dpr * CELL_RATIO * cfg.scale);
             const cols = Math.max(1, Math.ceil(width / cellW));
-            const rows = Math.max(1, Math.ceil(height / cellH) + 2);
-            const grid = new Uint8Array(cols * rows);
-
-            for (let i = 0; i < grid.length; i++) {
-                grid[i] = randGlyph();
+            const rows = Math.max(1, Math.ceil(height / cellH));
+            // Reuso em tela cheia, ao alternar profundidade ou reduzir o DPR.
+            const old = previous.find(l => l.scale === cfg.scale && l.cols === cols &&
+                l.rows === rows && l.glyphSet === settings.glyphSet);
+            if (old) {
+                old.cellW = cellW;
+                old.cellH = cellH;
+                seedStreams(old);
+                return old;
             }
 
+            const grid = new Uint8Array(cols * rows);
+            const energy = new Float32Array(grid.length);
+            for (let i = 0; i < grid.length; i++) {
+                grid[i] = randGlyph();
+                energy[i] = Math.random();
+            }
             const layer = {
-                scale: cfg.scale,
-                alpha: cfg.alpha,
-                speedMul: cfg.speed,
-                cellW: cellW,
-                cellH: cellH,
-                cols: cols,
-                rows: rows,
-                grid: grid,
-                streams: []
+                scale: cfg.scale, alpha: cfg.alpha, speedMul: cfg.speed,
+                cellW, cellH, cols, rows, grid, energy,
+                glyphSet: settings.glyphSet, mutations: 0, streams: [],
+                order: Array.from({ length: cols }, (_, i) => i)
             };
             seedStreams(layer);
             return layer;
         });
+        for (const message of messageStreams) message.x %= front().cols;
     }
 
     function front() {
@@ -296,13 +439,10 @@
 
         canvas.width = width;
         canvas.height = height;
+        background.width = width;
+        background.height = height;
         canvas.style.width = window.innerWidth + 'px';
         canvas.style.height = window.innerHeight + 'px';
-
-        bloomCanvas.width = Math.max(1, Math.round(width / 6));
-        bloomCanvas.height = Math.max(1, Math.round(height / 6));
-        halo.width = Math.max(1, Math.round(width / 18));
-        halo.height = Math.max(1, Math.round(height / 18));
 
         buildAtlas();
         buildLayers();
@@ -311,23 +451,34 @@
     }
 
     function buildOverlays() {
-        const line = document.createElement('canvas');
-        const lineCtx = line.getContext('2d');
-        const unit = Math.max(2, Math.round(2 * dpr));
-        line.width = 1;
-        line.height = unit * 2;
-        lineCtx.fillStyle = 'rgba(0, 0, 0, 0.26)';
-        lineCtx.fillRect(0, 0, 1, unit);
-        scanPattern = ctx.createPattern(line, 'repeat');
-
-        const radius = Math.max(width, height) * 0.75;
-        vignetteGrad = ctx.createRadialGradient(
-            width / 2, height / 2, radius * 0.32,
-            width / 2, height / 2, radius
-        );
-        vignetteGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-        vignetteGrad.addColorStop(0.65, 'rgba(0, 0, 0, 0.35)');
-        vignetteGrad.addColorStop(1, 'rgba(0, 0, 0, 0.92)');
+        // A vinheta e a trama CRT são estáticas. Uma camada pré-composta
+        // substitui o cálculo do gradiente e do padrão em milhões de pixels.
+        overlay.width = width;
+        overlay.height = height;
+        const screen = overlay.getContext('2d');
+        if (settings.scanlines) {
+            const unit = Math.max(1, Math.round(dpr));
+            screen.fillStyle = 'rgba(0, 0, 0, .12)';
+            for (let y = 0; y < height; y += unit * 3) screen.fillRect(0, y, width, unit);
+        }
+        if (settings.vignette) {
+            const radius = Math.max(width, height) * .75;
+            const edge = screen.createRadialGradient(
+                width / 2, height / 2, radius * .32,
+                width / 2, height / 2, radius
+            );
+            edge.addColorStop(0, 'transparent');
+            edge.addColorStop(.65, 'rgba(0, 0, 0, .18)');
+            edge.addColorStop(1, 'rgba(0, 0, 0, .72)');
+            screen.fillStyle = edge;
+            screen.fillRect(0, 0, width, height);
+        }
+        horizonGlow = ctx.createLinearGradient(0, height * .66, 0, height);
+        horizonGlow.addColorStop(0, 'transparent');
+        horizonGlow.addColorStop(.47, hexToRgba(preset().glow, .04));
+        horizonGlow.addColorStop(.53, hexToRgba(preset().glow, .26));
+        horizonGlow.addColorStop(.7, hexToRgba(preset().glow, .06));
+        horizonGlow.addColorStop(1, 'transparent');
     }
 
     /* ------------------------------------------------------------------ */
@@ -335,32 +486,29 @@
     /* ------------------------------------------------------------------ */
 
     function update(dt) {
-        for (let l = 0; l < layers.length; l++) {
-            const layer = layers[l];
+        shimmerTime += dt * 5;
+        backgroundAge += dt;
+        for (const layer of layers) {
             const step = layer.speedMul * settings.speed * motionScale * dt;
-
-            for (let s = 0; s < layer.streams.length; s++) {
-                const stream = layer.streams[s];
+            for (const stream of layer.streams) {
+                const prev = Math.floor(stream.y);
                 stream.y += stream.speed * step;
-
-                const head = Math.floor(stream.y);
-                if (head !== stream.lastRow) {
-                    // Cada nova célula alcançada pela cabeça recebe um glifo novo.
-                    if (head >= 0 && head < layer.rows) {
-                        layer.grid[head * layer.cols + stream.x] = randGlyph();
-                    }
-                    stream.lastRow = head;
+                // Preenche também as linhas atravessadas entre dois frames.
+                for (let row = Math.max(0, prev + 1); row <= stream.y && row < layer.rows; row++) {
+                    const index = row * layer.cols + stream.x;
+                    layer.grid[index] = randGlyph();
+                    layer.energy[index] = Math.random();
                 }
-
-                if (stream.y - stream.len > layer.rows) {
-                    layer.streams[s] = newStream(layer, false);
-                }
+                if (stream.y - stream.len > layer.rows) startStream(layer, stream, false);
             }
 
-            // Mutação dos glifos já em tela — é o que faz o código "ferver".
-            const mutations = Math.round(layer.grid.length * 0.3 * settings.mutation * dt);
-            for (let i = 0; i < mutations; i++) {
-                layer.grid[(Math.random() * layer.grid.length) | 0] = randGlyph();
+            // Acumular a parte fracionária independe do FPS até em grades pequenas.
+            layer.mutations += layer.grid.length * .66 * settings.mutation * dt * motionScale;
+            while (layer.mutations >= 1) {
+                const index = Math.floor(Math.random() * layer.grid.length);
+                layer.grid[index] = randGlyph();
+                layer.energy[index] = Math.random();
+                layer.mutations--;
             }
         }
 
@@ -371,6 +519,8 @@
             if (pulse.life <= 0) pulses.splice(i, 1);
         }
 
+        floorPhase = (floorPhase + dt * settings.speed * motionScale * .9) % 1;
+        if (projection && (projection.age += dt) >= 4) projection = null;
         updateMessages(dt);
     }
 
@@ -418,69 +568,171 @@
 
         ctx.globalCompositeOperation = 'source-over';
         ctx.globalAlpha = 1;
-        ctx.fillStyle = colors.bg;
-        ctx.fillRect(0, 0, width, height);
-
-        ctx.globalCompositeOperation = 'lighter';
-
-        for (let l = 0; l < layers.length; l++) {
-            drawLayer(layers[l]);
+        // Os planos desfocados levam mais tempo para avançar uma linha.
+        // Reaproveita o fundo por até 1/18 s, exceto em interações, troca de
+        // ajustes ou velocidades altas. A simulação continua em todos os frames.
+        if (layers.length > 1) {
+            if (needsDraw || pulses.length || backgroundAge * Math.max(1, settings.speed) >= 1 / 18) {
+                backCtx.globalAlpha = 1;
+                backCtx.fillStyle = colors.bg;
+                backCtx.fillRect(0, 0, width, height);
+                for (let l = 0; l < layers.length - 1; l++) drawLayer(layers[l], backCtx);
+                backgroundAge = 0;
+            }
+            ctx.drawImage(background, 0, 0);
+        } else {
+            ctx.fillStyle = colors.bg;
+            ctx.fillRect(0, 0, width, height);
         }
+        drawLayer(front(), ctx);
 
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = 'lighter';
+        if (settings.floor) drawFloor(colors);
+        drawPulses(colors);
         drawMessages(colors);
 
         ctx.globalCompositeOperation = 'source-over';
         ctx.globalAlpha = 1;
 
-        if (settings.glow > 0.05) applyBloom();
-        if (settings.scanlines) drawScanlines();
-        if (settings.vignette) drawVignette();
+        if (settings.scanlines || settings.vignette) ctx.drawImage(overlay, 0, 0);
+        if (projection) drawProjection(colors);
     }
 
-    function drawLayer(layer) {
-        const tile = atlas.tile;
-        const dest = tile * layer.scale;
-        const half = dest / 2;
-        const cellW = layer.cellW;
-        const cellH = layer.cellH;
-        const cols = layer.cols;
-        const rows = layer.rows;
-        const grid = layer.grid;
+    // Plano em perspectiva. As faixas aceleram conforme se aproximam
+    // da câmera (z²). Os reflexos usam os mesmos glifos da camada frontal.
+    function drawFloor(colors) {
+        const y = height * .84;
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = horizonGlow;
+        ctx.fillRect(0, height * .66, width, height * .34);
+        ctx.strokeStyle = colors.body;
+        ctx.lineWidth = dpr;
+        ctx.beginPath();
+        const cx = width / 2;
+        const n = Math.ceil(width / (74 * dpr));
+        for (let i = -n; i <= n; i++) {
+            const offset = cx * i / (n / 2);
+            ctx.moveTo(cx + offset * .24, y);
+            ctx.lineTo(cx + offset, height);
+        }
+        for (let i = 0; i < 9; i++) {
+            const z = (i + (reducedMotionQuery.matches ? 0 : floorPhase)) / 9;
+            const row = y + (height - y) * z * z;
+            ctx.moveTo(0, row);
+            ctx.lineTo(width, row);
+        }
+        ctx.globalAlpha = .22;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+    }
+
+    function drawPulses(colors) {
+        ctx.lineWidth = 1.3 * dpr;
+        ctx.strokeStyle = colors.head;
+        for (const pulse of pulses) {
+            ctx.globalAlpha = pulse.life * .6;
+            ctx.beginPath();
+            ctx.arc(pulse.x, pulse.y, pulse.r + 4 * dpr, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+    }
+
+    function drawProjection(colors) {
+        const { chars, age } = projection;
+        const still = paused || reducedMotionQuery.matches;
+        const visible = still ? chars.length : Math.floor(chars.length * Math.min(1, age / 1.1));
+        const message = chars.map((c, i) => i < visible ? c : glyphs[(i + Math.floor(age * 20)) % glyphs.length]).join('');
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, (4 - age) / .7);
+        ctx.fillStyle = 'rgba(0, 0, 0, .84)';
+        const font = Math.max(16 * dpr, Math.min(44 * dpr, width / (chars.length * .74)));
+        const half = Math.ceil(chars.length / 2);
+        const lines = chars.length * font * .65 > width * .92
+            ? [Array.from(message).slice(0, half).join(''), Array.from(message).slice(half).join('')] : [message];
+        const h = font * (lines.length + 1.3);
+        ctx.fillRect(0, (height - h) / 2, width, h);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '700 ' + font + 'px monospace';
+        ctx.fillStyle = colors.head;
+        ctx.shadowColor = colors.glow;
+        ctx.shadowBlur = 14 * dpr;
+        lines.forEach((line, i) => ctx.fillText(line, width / 2, height / 2 + (i - (lines.length - 1) / 2) * font * 1.2, width * .94));
+        ctx.restore();
+    }
+
+    function drawLayer(layer, ctx) {
+        const { tile, sheet, band: stride } = atlasFor(layer.scale);
+        const half = tile / 2;
+        const { cellW, cellH, cols, rows, grid, energy } = layer;
+        // Recorta a margem transparente da célula durante a composição.
+        const padX = Math.max(0, Math.floor(half - cellW * .78));
+        const padY = Math.max(0, Math.floor(half - cellH * .71));
+        const w = tile - padX * 2;
+        const h = tile - padY * 2;
         const hasPulses = pulses.length > 0;
+        const horizon = settings.floor ? height * .84 : Infinity;
+        const reflect = settings.floor && layer === front();
         const flicker = settings.flicker && motionScale === 1;
 
-        for (let s = 0; s < layer.streams.length; s++) {
-            const stream = layer.streams[s];
-            const headRow = Math.floor(stream.y);
-            if (headRow < 0) continue;
-
-            const cx = Math.round((stream.x + 0.5) * cellW);
+        for (const stream of layer.streams) {
+            const head = Math.floor(stream.y);
+            if (head < 0) continue;
+            const fraction = stream.y - head;
+            const cx = Math.round((stream.x + .5) * cellW);
             const base = stream.bright * layer.alpha;
             const len = stream.len;
+            const hot = stream.hot && layer === front();
+            const lead = (stream.y + .18) * cellH;
 
-            for (let i = 0; i <= len; i++) {
-                const row = headRow - i;
-                if (row < 0) break;
-                if (row >= rows) continue;
+            if (settings.glow && lead < horizon && layer === front()) {
+                const span = Math.min(14, len * .60) * cellH;
+                const radius = cellW * (hot ? 2.7 : 1.65);
+                ctx.globalAlpha = Math.min(1, base * settings.glow * (hot ? .94 : .52));
+                ctx.drawImage(atlas.glow, cx - radius, lead - span, radius * 2, span * 8 / 7);
+            }
 
-                let a = FALLOFF[((i / len) * 128) | 0] * base;
-                const cy = Math.round((row + 0.5) * cellH);
+            for (let i = Math.max(0, head - rows + 1); i <= len && i <= head; i++) {
+                const row = head - i;
+                const cy = Math.round((row + .5) * cellH);
+                if (cy > horizon) continue;
+                const index = row * cols + stream.x;
+                const charge = energy[index];
+                // O glifo fica preso à grade. A frente avança uma linha por
+                // vez, enquanto a luz e a exposição da cauda decaem sem saltos.
+                let a = FALLOFF[Math.min(128, ((i + fraction) / len * 128) | 0)] * base;
+                if (i > 1) {
+                    a *= .44 + .82 * charge;
+                    if (flicker) a *= .96 + .12 * Math.sin(shimmerTime + 54 * charge);
+                }
+                if (hasPulses) a += pulseBoost(cx, cy, index, grid);
+                if (a <= .024) continue;
 
-                if (hasPulses) a += pulseBoost(cx, cy, row * cols + stream.x, grid);
-                if (flicker && Math.random() < 0.016) a *= 0.3;
-                if (a <= 0.025) continue;
-                if (a > 1) a = 1;
-
-                const gi = grid[row * cols + stream.x];
+                const gi = grid[index];
+                const band = hot && i < 2 ? 2 - i : 0;
                 const sx = (gi % ATLAS_COLS) * tile;
-                const sy = ((gi / ATLAS_COLS) | 0) * tile;
-
-                ctx.globalAlpha = a;
-                ctx.drawImage(
-                    i === 0 ? atlas.head : atlas.body,
-                    sx, sy, tile, tile,
-                    cx - half, cy - half, dest, dest
-                );
+                const sy = Math.floor(gi / ATLAS_COLS) * tile;
+                // Enquanto uma célula acende, a anterior continua quente
+                // por uma fração de passo. A 7 linhas/s o brilho persiste
+                // mais tempo do que a 20 linhas/s, sem deslocar a tipografia.
+                const rise = band === 2 ? .55 + .45 * Math.min(1, fraction * 3) : 1;
+                ctx.globalAlpha = Math.min(1, band ? a * 1.48 : a) * rise;
+                ctx.drawImage(sheet, sx + padX, sy + padY + band * stride, w, h,
+                    cx - w / 2, cy - h / 2, w, h);
+                if (band === 1) {
+                    ctx.globalAlpha = (1 - fraction) * .84;
+                    ctx.drawImage(sheet, sx + padX, sy + padY + 2 * stride, w, h,
+                        cx - w / 2, cy - h / 2, w, h);
+                }
+                if (reflect && cy > height * .60) {
+                    const depth = (horizon - cy) / (height * .24);
+                    const stretch = (cx - width * .5) * .34 * depth;
+                    ctx.globalAlpha = Math.min(1, a * .72 * (1 - depth));
+                    ctx.drawImage(atlas.sheet, sx, sy, tile, tile,
+                        cx + stretch - half, horizon + depth * height * .16 - half * .7, tile, tile * .7);
+                }
             }
         }
     }
@@ -538,39 +790,6 @@
         ctx.globalAlpha = 1;
     }
 
-    function applyBloom() {
-        // Bloom barato: reduz o frame para 1/6, devolve escalado e soma por cima.
-        bloomCtx.globalCompositeOperation = 'copy';
-        bloomCtx.drawImage(canvas, 0, 0, bloomCanvas.width, bloomCanvas.height);
-
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.imageSmoothingEnabled = true;
-        // Halo difuso separado do brilho local para preservar a forma dos glifos.
-        const wide = settings.glow > 0.55 && !reducedMotionQuery.matches;
-        if (wide) {
-            haloCtx.globalCompositeOperation = 'copy';
-            haloCtx.drawImage(bloomCanvas, 0, 0, halo.width, halo.height);
-            ctx.globalAlpha = Math.min(0.17, 0.08 * settings.glow);
-            ctx.drawImage(halo, 0, 0, width, height);
-        }
-        ctx.globalAlpha = Math.min(0.75, (wide ? 0.23 : 0.3) * settings.glow);
-        ctx.drawImage(bloomCanvas, 0, 0, width, height);
-        ctx.globalAlpha = 1;
-        ctx.globalCompositeOperation = 'source-over';
-    }
-
-    function drawScanlines() {
-        if (!scanPattern) return;
-        ctx.fillStyle = scanPattern;
-        ctx.fillRect(0, 0, width, height);
-    }
-
-    function drawVignette() {
-        if (!vignetteGrad) return;
-        ctx.fillStyle = vignetteGrad;
-        ctx.fillRect(0, 0, width, height);
-    }
-
     /* ------------------------------------------------------------------ */
     /* Loop                                                                */
     /* ------------------------------------------------------------------ */
@@ -578,13 +797,13 @@
     function frame(now) {
         if (!lastTime) lastTime = now;
         const raw = (now - lastTime) / 1000;
-        const dt = Math.min(raw, 0.05);
+        const dt = Math.min(raw, 0.1);
         lastTime = now;
 
         // Pausado: nada muda, então nada é desenhado (antes repintava 60×/s).
         if (paused && !needsDraw) return;
 
-        fpsAccum += dt;
+        fpsAccum += raw;
         fpsFrames++;
         if (fpsAccum >= 0.5) {
             ui.fps.textContent = paused ? '—' : Math.round(fpsFrames / fpsAccum);
@@ -705,15 +924,7 @@
     /* Sequência de abertura                                               */
     /* ------------------------------------------------------------------ */
 
-    const BOOT_SEQUENCE = [
-        { text: 'Call trans opt: received.', cps: 42, hold: 260 },
-        { text: '2-19-98 13:24:18 REC:Log>', cps: 42, hold: 420 },
-        { text: 'Trace program: running', cps: 34, hold: 900 },
-        { text: 'Wake up, Neo...', cps: 11, hold: 1300 },
-        { text: 'The Matrix has you...', cps: 11, hold: 1300 },
-        { text: 'Follow the white rabbit.', cps: 12, hold: 1500 }
-    ];
-
+    const BOOT_SEQUENCE = ['Sinal detectado.', 'Conexão estabelecida.'];
     const boot = {
         el: document.getElementById('boot'),
         text: document.getElementById('bootText'),
@@ -722,46 +933,46 @@
         active: false
     };
 
-    function clearBootTimers() {
-        clearTimeout(boot.timer);
-    }
-
     function endBoot() {
         if (!boot.active) return;
         boot.active = false;
-        clearBootTimers();
+        clearTimeout(boot.timer);
         boot.el.classList.add('fading');
         boot.timer = setTimeout(function () {
+            boot.el.close();
             boot.el.hidden = true;
             boot.el.classList.remove('fading');
-        }, 900);
+            markPointerActive();
+        }, reducedMotionQuery.matches ? 0 : 200);
     }
 
     function runBoot() {
-        clearBootTimers();
+        clearTimeout(boot.timer);
         boot.active = true;
         boot.el.hidden = false;
         boot.el.classList.remove('fading');
-        boot.text.textContent = '';
+        boot.el.showModal();
 
-        // Um único temporizador cancelável, inclusive ao repetir a abertura.
-        let index = 0;
-        let count = 0;
+        // O tempo da abertura independe da taxa de quadros e do custo do efeito.
+        const start = performance.now();
         function type() {
-            if (index === BOOT_SEQUENCE.length) return endBoot();
-            const line = BOOT_SEQUENCE[index];
-            boot.text.textContent = line.text.slice(0, ++count);
-            if (line.text[count - 1] !== ' ') Sound.blip();
-            const done = count === line.text.length;
-            if (done) {
-                index++;
-                count = 0;
-            }
-            boot.timer = setTimeout(type, done ? line.hold * 0.5 : 600 / line.cps);
+            const elapsed = performance.now() - start;
+            const second = elapsed >= 700;
+            const line = BOOT_SEQUENCE[second ? 1 : 0];
+            const age = second ? elapsed - 700 : elapsed;
+            const count = reducedMotionQuery.matches ? line.length : 1 + Math.floor(age / 21);
+            if (count <= line.length && line[count - 1] !== ' ') Sound.blip();
+            boot.text.textContent = line.slice(0, count);
+            if (elapsed >= 1700) endBoot();
+            else boot.timer = setTimeout(type, count < line.length ? 21 : Math.max(0, (second ? 1700 : 700) - elapsed));
         }
         type();
     }
 
+    boot.el.addEventListener('cancel', function (event) {
+        event.preventDefault();
+        endBoot();
+    });
     boot.skip.addEventListener('click', endBoot);
 
     /* ------------------------------------------------------------------ */
@@ -775,6 +986,8 @@
         toggleControls: document.getElementById('toggleControls'),
         closeControls: document.getElementById('closeControls'),
         cinema: document.getElementById('cinema'),
+        cinemaTools: document.getElementById('cinemaTools'),
+        cinemaPause: document.getElementById('cinemaPause'),
         cinemaExit: document.getElementById('cinemaExit'),
         fullscreen: document.getElementById('fullscreen'),
         message: document.getElementById('message')
@@ -789,11 +1002,13 @@
         glow: function (v) { return v.toFixed(2) + 'x'; }
     };
 
-    const SWITCHES = ['mirror', 'flicker', 'scanlines', 'vignette', 'sound'];
+    const SWITCHES = ['floor', 'mirror', 'flicker', 'scanlines', 'vignette', 'sound'];
 
     function selectGroup(selector, attr, value) {
         document.querySelectorAll(selector).forEach(function (btn) {
-            btn.classList.toggle('is-active', btn.dataset[attr] === String(value));
+            const selected = btn.dataset[attr] === String(value);
+            btn.classList.toggle('is-active', selected);
+            btn.setAttribute('aria-pressed', String(selected));
         });
     }
 
@@ -833,6 +1048,7 @@
         });
 
         ui.message.value = settings.message;
+        document.getElementById('injectMessage').disabled = !settings.message.trim();
         applyPresetColors();
     }
 
@@ -841,6 +1057,7 @@
             settings.preset = btn.dataset.preset;
             selectGroup('.preset-btn', 'preset', settings.preset);
             applyPresetColors();
+            buildOverlays();
             buildAtlas();
             saveSettings();
         });
@@ -851,7 +1068,7 @@
             settings.glyphSet = btn.dataset.glyphs;
             selectGroup('.glyph-btn', 'glyphs', settings.glyphSet);
             buildAtlas();
-            // A largura da célula muda junto com o conjunto de glifos.
+            // Os índices da grade pertencem ao alfabeto selecionado.
             buildLayers();
             saveSettings();
         });
@@ -892,6 +1109,7 @@
             settings[key] = input.checked;
 
             if (key === 'mirror') buildAtlas();
+            if (key === 'scanlines' || key === 'vignette') buildOverlays();
             if (key === 'sound') {
                 if (input.checked) Sound.start();
                 else Sound.stop();
@@ -903,18 +1121,56 @@
 
     ui.message.addEventListener('input', function () {
         settings.message = ui.message.value;
+        document.getElementById('injectMessage').disabled = !settings.message.trim();
+        if (!settings.message.trim()) {
+            projection = null;
+            messageStreams.length = 0;
+        }
         saveSettings();
     });
 
     ui.message.addEventListener('keydown', function (event) {
-        if (event.key === 'Enter') spawnMessage();
-        event.stopPropagation();
+        if (event.isComposing || event.key !== 'Enter') return;
+        // O foco volta para o botão de ajustes. O mesmo Enter não deve reabri-lo.
+        event.preventDefault();
+        projectMessage();
     });
 
-    document.getElementById('injectMessage').addEventListener('click', spawnMessage);
+    function projectMessage() {
+        const message = settings.message.trim();
+        if (!message) return;
+        setControls(false);
+        projection = { chars: Array.from(message.toUpperCase()), age: 0 };
+        messageTimer = 4;
+        if (paused) setPaused(false);
+        needsDraw = true;
+    }
+    document.getElementById('injectMessage').addEventListener('click', projectMessage);
     document.getElementById('replayIntro').addEventListener('click', function () {
         setControls(false);
         runBoot();
+    });
+
+    // O canvas já tem a composição final, sem o painel e os botões sobrepostos.
+    const capture = document.getElementById('capture');
+    const captureStatus = document.getElementById('captureStatus');
+    capture.addEventListener('click', function () {
+        if (capture.getAttribute('aria-busy') === 'true') return;
+        const size = canvas.width + ' × ' + canvas.height;
+        capture.setAttribute('aria-busy', 'true');
+        canvas.toBlob(function (blob) {
+            capture.removeAttribute('aria-busy');
+            if (!blob) {
+                captureStatus.textContent = 'Não foi possível criar a imagem. Tente novamente.';
+                return;
+            }
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = 'matrix-' + Date.now() + '.png';
+            link.click();
+            captureStatus.textContent = 'PNG gerado · ' + size + ' px';
+            setTimeout(function () { URL.revokeObjectURL(link.href); }, 30000);
+        }, 'image/png');
     });
 
     document.getElementById('random').addEventListener('click', function () {
@@ -927,21 +1183,26 @@
         settings.speed = Number((0.4 + Math.random() * 2).toFixed(1));
         settings.fontSize = 10 + ((Math.random() * 20) | 0);
         settings.trail = Number((0.5 + Math.random() * 1.8).toFixed(1));
-        settings.density = 40 + ((Math.random() * 140) | 0);
+        settings.density = 40 + 5 * Math.floor(Math.random() * 29);
         settings.mutation = Number((Math.random() * 3).toFixed(1));
-        settings.glow = Number((0.3 + Math.random() * 1.5).toFixed(2));
+        settings.glow = (6 + Math.floor(Math.random() * 31)) / 20;
 
         rebuildAll();
     });
 
     document.getElementById('reset').addEventListener('click', function () {
         const message = settings.message;
+        if (settings.sound) Sound.stop();
+        messageStreams.length = 0;
+        projection = null;
+        pulses.length = 0;
         Object.assign(settings, DEFAULTS, { message: message });
         rebuildAll();
     });
 
     function rebuildAll() {
         syncUI();
+        buildOverlays();
         buildAtlas();
         buildLayers();
         saveSettings();
@@ -950,9 +1211,15 @@
     /* Painel */
 
     function setControls(open) {
+        if (open && document.body.classList.contains('cinema')) leaveImmersive();
+        if (open === ui.controls.classList.contains('visible')) return;
         ui.controls.classList.toggle('visible', open);
+        ui.controls.inert = !open;
         ui.toggleControls.classList.toggle('hidden', open);
+        ui.toggleControls.inert = open;
         ui.toggleControls.setAttribute('aria-expanded', String(open));
+        markPointerActive();
+        (open ? ui.closeControls : ui.toggleControls).focus({ preventScroll: true });
     }
 
     ui.toggleControls.addEventListener('click', function () { setControls(true); });
@@ -960,19 +1227,32 @@
 
     /* Modo cinema */
 
+    let cinemaTrigger;
     function setCinema(on) {
-        document.body.classList.toggle('cinema', on);
-        ui.cinema.classList.toggle('is-active', on);
+        if (on === document.body.classList.contains('cinema')) return;
         if (on) {
             setControls(false);
-            markPointerActive();
+            cinemaTrigger = document.activeElement;
+        }
+        document.body.classList.toggle('cinema', on);
+        ui.cinemaTools.inert = !on;
+        ui.toggleControls.inert = on;
+        document.querySelector('header').inert = on;
+        document.querySelector('footer').inert = on;
+        markPointerActive();
+        if (on) {
+            (paused ? pauseBadge : ui.cinemaPause).focus({ preventScroll: true });
+        } else {
+            cinemaTrigger?.focus({ preventScroll: true });
         }
     }
 
-    ui.cinema.addEventListener('click', function () {
-        setCinema(!document.body.classList.contains('cinema'));
-    });
+    function toggleCinema() {
+        if (document.body.classList.contains('cinema')) leaveImmersive();
+        else setCinema(true);
+    }
 
+    ui.cinema.addEventListener('click', toggleCinema);
     ui.cinemaExit.addEventListener('click', leaveImmersive);
 
     /* Tela cheia */
@@ -991,21 +1271,20 @@
         setCinema(false);
     }
 
-    function toggleFullscreen() {
+    async function toggleFullscreen() {
         if (isFullscreen()) {
             exitFullscreen();
             return;
         }
-
         const root = document.documentElement;
         const request = root.requestFullscreen || root.webkitRequestFullscreen;
-        const attempt = request ? request.call(root) : Promise.reject();
-
-        Promise.resolve(attempt).catch(function () {
-            // Safari no iPhone e páginas embutidas bloqueiam a Fullscreen API;
-            // o modo cinema entrega o mesmo resultado dentro da janela.
-            setCinema(true);
-        });
+        if (!request) return toggleCinema();
+        try {
+            await request.call(root);
+        } catch {
+            // Em páginas incorporadas o navegador pode bloquear a tela cheia.
+            toggleCinema();
+        }
     }
 
     function onFullscreenChange() {
@@ -1018,8 +1297,8 @@
 
     function syncFullscreenIcon() {
         const on = isFullscreen();
-        ui.fullscreen.querySelector('.fs-enter').hidden = on;
-        ui.fullscreen.querySelector('.fs-exit').hidden = !on;
+        ui.fullscreen.querySelector('.fs-enter').toggleAttribute('hidden', on);
+        ui.fullscreen.querySelector('.fs-exit').toggleAttribute('hidden', !on);
         ui.fullscreen.classList.toggle('is-active', on);
     }
 
@@ -1038,15 +1317,19 @@
         lastTime = 0;
         document.body.classList.toggle('is-paused', on);
         pauseBadge.hidden = !on;
+        ui.cinemaPause.hidden = on;
+        if (on) ui.fps.textContent = '—';
+        markPointerActive();
         pauseBtn.setAttribute('aria-pressed', String(on));
         pauseBtn.setAttribute('aria-label', on ? 'Continuar a chuva' : 'Pausar a chuva');
         pauseBtn.title = on ? 'Continuar (Espaço)' : 'Pausar (Espaço)';
         pauseBtn.classList.toggle('is-active', on);
-        pauseBtn.querySelector('.ic-pause').hidden = on;
-        pauseBtn.querySelector('.ic-play').hidden = !on;
+        pauseBtn.querySelector('.ic-pause').toggleAttribute('hidden', on);
+        pauseBtn.querySelector('.ic-play').toggleAttribute('hidden', !on);
     }
 
     pauseBtn.addEventListener('click', function () { setPaused(!paused); });
+    ui.cinemaPause.addEventListener('click', function () { setPaused(true); });
     pauseBadge.addEventListener('click', function () { setPaused(false); });
 
     /* Pulso ao clicar */
@@ -1056,7 +1339,7 @@
             x: clientX * dpr,
             y: clientY * dpr,
             r: 0,
-            speed: Math.max(width, height) * 0.8,
+            speed: reducedMotionQuery.matches ? 12 * dpr : Math.max(width, height) * 0.8,
             band: 90 * dpr,
             life: 1
         });
@@ -1064,39 +1347,51 @@
         needsDraw = true;
     }
 
+    let lastPulse = 0;
     canvas.addEventListener('pointerdown', function (event) {
+        if (!ui.controls.inert) {
+            setControls(false);
+            return;
+        }
+        if (paused) return;
+        if (projection) projection = null;
+        lastPulse = event.timeStamp;
+        addPulse(event.clientX, event.clientY);
+    });
+    canvas.addEventListener('pointermove', function (event) {
+        if (!event.buttons || paused || reducedMotionQuery.matches || event.timeStamp - lastPulse < 120) return;
+        lastPulse = event.timeStamp;
         addPulse(event.clientX, event.clientY);
     });
 
     /* Teclado */
 
     document.addEventListener('keydown', function (event) {
-        if (event.target instanceof HTMLInputElement || event.ctrlKey || event.metaKey || event.altKey) return;
-        // Espaço/Enter num botão focado devem acionar o botão, não pausar.
-        const k = event['key'];
-        if ((k === ' ' || k === 'Enter') && event.target.closest && event.target.closest('button')) return;
-
+        if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+        markPointerActive();
         const key = event.key.toLowerCase();
-
+        if (boot.el.open) {
+            if (key === 'escape' || key === ' ') {
+                event.preventDefault();
+                endBoot();
+            }
+            return;
+        }
         if (key === 'escape') {
-            if (boot.active) endBoot();
-            else if (document.body.classList.contains('cinema')) leaveImmersive();
-            else if (ui.controls.classList.contains('visible')) setControls(false);
+            if (document.body.classList.contains('cinema')) leaveImmersive();
+            else if (!ui.controls.inert) setControls(false);
             return;
         }
-
-        if (boot.active && key === ' ') {
-            endBoot();
-            event.preventDefault();
-            return;
-        }
+        if (event.target instanceof HTMLInputElement || event.repeat) return;
+        // Espaço e Enter em um botão acionam o próprio botão.
+        if ((key === ' ' || key === 'enter') && event.target.closest('button')) return;
 
         switch (key) {
             case 'c':
                 setControls(!ui.controls.classList.contains('visible'));
                 break;
             case 'h':
-                setCinema(!document.body.classList.contains('cinema'));
+                toggleCinema();
                 break;
             case 'f':
                 toggleFullscreen();
@@ -1114,19 +1409,21 @@
         }
     });
 
-    /* Esconde o cursor e o botão de saída quando o mouse fica parado no cinema */
+    /* Um toque também revela os controles, sem exigir que o dedo se mova. */
 
-    let idleTimer = null;
-
+    let idleTimer;
     function markPointerActive() {
         document.body.classList.remove('pointer-idle');
         clearTimeout(idleTimer);
+        if (!ui.controls.inert || boot.el.open) return;
         idleTimer = setTimeout(function () {
             document.body.classList.add('pointer-idle');
-        }, 2200);
+        }, document.body.classList.contains('cinema') ? 1800 : 4000);
     }
 
+    document.addEventListener('pointerdown', markPointerActive);
     document.addEventListener('pointermove', markPointerActive);
+    document.addEventListener('focusin', markPointerActive);
 
     /* Ciclo de vida */
 
@@ -1148,6 +1445,7 @@
         }, 500);
     }
 
+    buildGlyphSamples();
     syncUI();
     resize();
 
@@ -1171,6 +1469,7 @@
     }
 
     if (!introSeen && !reducedMotionQuery.matches) runBoot();
+    else markPointerActive();
 
     if (window.LabRuntime) {
         window.LabVisibility?.whenVisible(() => { lastTime = 0; });

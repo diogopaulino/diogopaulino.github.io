@@ -83,7 +83,8 @@ export function drawKong(ctx, x, y, opt) {
   const flash = opt.flash && Math.floor(t * 20) % 2 === 0;
   if (flash) return;
 
-  const bob = state === 'run' ? Math.sin(t * 16) * 1.2
+  const stride = opt.stride ?? t * 16;
+  const bob = state === 'run' ? -Math.abs(Math.sin(stride)) * 1.2
     : state === 'idle' ? Math.sin(t * 3) * 0.6
     : state === 'climb' ? Math.sin(t * 10) * 1
     : 0;
@@ -94,14 +95,16 @@ export function drawKong(ctx, x, y, opt) {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(facing * (1 + squash * 0.16), 1 - squash * 0.22);
-  if (roll) ctx.rotate(t * 18);
+  if (opt.grounded) ellipse(ctx, 0, 2, 9, 2.4, 'rgba(0,0,0,0.32)');
+  if (roll) {
+    // Pivô no centro do corpo. O sombreamento permanece no chão.
+    ctx.translate(0, -10);
+    ctx.rotate(opt.spin ?? t * 18);
+    ctx.scale(.84, .75);
+    ctx.translate(0, 13);
+  }
 
-  ctx.fillStyle = 'rgba(0,0,0,0.22)';
-  ctx.beginPath();
-  ctx.ellipse(0, 2, 9, 2.4, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  const legSwing = state === 'run' ? Math.sin(t * 16) * 5
+  const legSwing = state === 'run' ? Math.sin(stride) * 5
     : state === 'climb' ? Math.sin(t * 10) * 4
     : 0;
   if (!roll) {
@@ -112,8 +115,8 @@ export function drawKong(ctx, x, y, opt) {
     ellipse(ctx, -4, -2.6 + bob + Math.max(0, -legSwing * 0.15), 2.6, 3.6);
     ellipse(ctx, 4, -2.6 + bob + Math.max(0, legSwing * 0.15), 2.6, 3.6);
     ctx.fillStyle = PAL.skin;
-    ellipse(ctx, -4.2, 1.2 + bob, 2.2, 1.5);
-    ellipse(ctx, 4.2, 1.2 + bob, 2.2, 1.5);
+    ellipse(ctx, -4.2 - legSwing * .35, 1.2 + bob - Math.max(0, legSwing * .4), 2.2, 1.5);
+    ellipse(ctx, 4.2 + legSwing * .35, 1.2 + bob - Math.max(0, -legSwing * .4), 2.2, 1.5);
   }
 
   const by = -9 + bob;
@@ -122,8 +125,8 @@ export function drawKong(ctx, x, y, opt) {
   ctx.fillStyle = PAL.skin;
   ellipse(ctx, 0.6, by + 2.2, 4.6, 3.8);
 
-  const armSwing = state === 'run' ? Math.sin(t * 16 + Math.PI) * 6
-    : state === 'jump' || state === 'fall' ? -8
+  const armSwing = state === 'run' ? -Math.sin(stride) * 28
+    : state === 'jump' ? -84 : state === 'fall' ? -50
     : state === 'climb' ? Math.sin(t * 10 + Math.PI) * 6
     : 2;
   if (!roll) {
@@ -499,6 +502,100 @@ export function drawRollBarrel(ctx, x, y, spin) {
 // bioma. Os 3 períodos senoidais fecham em 960 px, inclusive na volta da câmera.
 const STRIP = VIEW_W * 2;
 let scenery;
+// Recortes da ilha em duas profundidades, pré-renderizados na troca de bioma.
+function landscape(theme, cavern, rim) {
+  const layer = document.createElement('canvas');
+  layer.width = STRIP;
+  layer.height = VIEW_H;
+  const g = layer.getContext('2d');
+  if (rim) {
+    for (let n = 0; n < 24; n++) {
+      const x = n * 40;
+      const height = 10 + Math.floor(28 * hash2(n, 85));
+      for (const dx of [x, x + STRIP]) {
+        g.fillStyle = theme.mid;
+        g.fillRect(dx, 0, 1, height);
+        for (let y = height; y > 5; y -= 6) {
+          g.fillStyle = theme.grass;
+          g.fillRect(dx + (y % 4 ? 1 : -3), y - 2, 3, 4);
+        }
+        for (let j = -3; j < 4; j++) {
+          const len = Math.floor(8 + hash2(n, j + 4) * 18);
+          g.save();
+          g.translate(dx, -3);
+          g.rotate(j * .46);
+          g.beginPath();
+          g.moveTo(-4, 0);
+          g.quadraticCurveTo(-9, len * .7, 0, len);
+          g.quadraticCurveTo(7, len * .6, 5, 0);
+          g.fillStyle = j % 2 ? theme.mid : '#0a352c';
+          g.fill();
+          g.fillStyle = '#dfff731f';
+          g.fillRect(-1, 0, 1, len - 3);
+          g.restore();
+        }
+      }
+    }
+    return layer;
+  }
+  for (let n = 0; n < 7; n++) {
+    const x = 48 + n * 141;
+    const y = 23 + Math.floor(40 * hash2(n, 9));
+    if (cavern) {
+      // Cristais iluminados entre as colunas de basalto.
+      const glow = theme === THEMES.throne ? '#ff9e37' : '#41f7f8';
+      g.fillStyle = radGrad(g, x, y, 46, glow + '88', glow + '00', 0, 0);
+      g.fillRect(x - 46, y - 46, 92, 92);
+      for (let j = 0; j < 5; j++) {
+        const p = x + j * 12 - 30;
+        const h = Math.floor(26 * hash2(j, n));
+        g.fillStyle = theme.mid;
+        g.fillRect(p, 0, 12, h);
+        g.fillStyle = glow + '77';
+        g.fillRect(p, h, 12, 3);
+        g.fillRect(p + 3, h, 2, 12 + h);
+      }
+      continue;
+    }
+    // Paredões de arenito com nascentes, rachaduras e patamares.
+    const stone = theme === THEMES.ruins ? '#aa6240' : '#438595';
+    g.fillStyle = stone;
+    g.fillRect(x - 31, y, 62, 134);
+    for (let j = -7; j <= 7; j++) {
+      const px = x + j * 5;
+      const py = y + Math.floor(16 * hash2(j + 7, n) + .55 * j * j);
+      g.fillStyle = stone;
+      g.fillRect(px, py, 6, 110);
+      g.fillStyle = j < 1 ? '#09204b35' : '#fffed238';
+      g.fillRect(px, py, 3, Math.floor(24 + 56 * hash2(n, j)));
+      g.fillStyle = theme.far;
+      g.fillRect(px, py - 4, 7, 10);
+      g.fillStyle = theme.grassL;
+      g.fillRect(px - 1, py - 5, 8, 3);
+    }
+    g.fillStyle = theme.far;
+    g.fillRect(x - 33, y - 3, 66, 11);
+    g.fillStyle = theme.grassL;
+    g.fillRect(x - 33, y - 4, 66, 4);
+    if (theme === THEMES.ruins) {
+      for (let k = 0; k < 3; k++) {
+        g.fillStyle = stone;
+        g.fillRect(x - 19 + k * 6, y - k * 7 - 11, 38 - k * 12, 7);
+        g.fillStyle = '#66392d';
+        g.fillRect(x - 21 + k * 6, y - k * 7 - 11, 42 - k * 12, 2);
+      }
+    } else if (n % 2 === 0 || theme === THEMES.falls) {
+      g.fillStyle = '#72d9de';
+      g.fillRect(x - 8, y - 4, 16, 114);
+      for (let k = 0; k < 7; k++) {
+        g.fillStyle = k % 2 ? '#d9ffe9' : '#9fefff';
+        g.fillRect(x + k * 2 - 7, y - 4, 2, Math.floor(hash2(k, n) * 54) + 10);
+      }
+    }
+  }
+  return layer;
+}
+
 function forest(theme, near, cavern) {
   const layer = document.createElement('canvas');
   layer.width = STRIP;
@@ -507,7 +604,7 @@ function forest(theme, near, cavern) {
   const color = near ? theme.mid : theme.far;
   const slope = x => {
     const a = x * 2 * Math.PI / STRIP;
-    return Math.floor((near ? 164 : 103) + 22 * Math.sin(3 * a) + 14 * Math.sin(7 * a + near) + 5 * Math.sin(15 * a));
+    return Math.floor((near ? 172 : 118) + 22 * Math.sin(3 * a) + 14 * Math.sin(7 * a + near) + 5 * Math.sin(15 * a));
   };
   for (let x = 0; x < STRIP; x += 2) {
     const y = slope(x) + Math.floor(hash2(x, 4) * 5);
@@ -709,13 +806,19 @@ export function drawBackground(ctx, themeName, camX, camY, t) {
 
   if (scenery?.theme !== theme) {
     const cavern = themeName === 'mine' || themeName === 'throne';
-    scenery = { theme, far: forest(theme, false, cavern), near: forest(theme, true, cavern), soil: soil(theme) };
+    scenery = {
+      theme,
+      horizon: landscape(theme, cavern, false),
+      fringe: cavern ? null : landscape(theme, cavern, true),
+      far: forest(theme, false, cavern), near: forest(theme, true, cavern), soil: soil(theme)
+    };
   }
   const scroll = (strip, speed) => {
     const x = Math.floor(camX * speed) % STRIP;
     ctx.drawImage(strip, -x, 0);
     if (x + VIEW_W > STRIP) ctx.drawImage(strip, STRIP - x, 0);
   };
+  scroll(scenery.horizon, .12);
   scroll(scenery.far, .18);
   scroll(scenery.near, .4);
 
@@ -743,33 +846,33 @@ export function drawBackground(ctx, themeName, camX, camY, t) {
 
 export function drawForeground(ctx, themeName, camX, t) {
   if (themeName === 'mine' || themeName === 'throne') return;
-  ctx.fillStyle = 'rgba(20, 80, 30, 0.35)';
-  const par = camX * 0.92;
-  for (let i = -1; i < 8; i++) {
-    const x = i * 90 - (par % 90);
-    ctx.beginPath();
-    ctx.ellipse(x + 20, 16, 28, 18, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(x + 60, 8, 22, 14, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  const x = Math.floor(camX * .92) % STRIP;
+  ctx.drawImage(scenery.fringe, -x, 0);
+  if (x + VIEW_W > STRIP) ctx.drawImage(scenery.fringe, STRIP - x, 0);
 }
 
 export function drawWorldMap(ctx, save, cursor, t) {
   drawBackground(ctx, 'jungle', t * 12, 0, t);
-  ctx.fillStyle = '#2a8a50';
-  ctx.beginPath();
-  ctx.ellipse(240, 168, 200, 72, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#48b45a';
-  ctx.beginPath();
-  ctx.ellipse(240, 160, 188, 62, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#f0d48a';
-  ctx.beginPath();
-  ctx.ellipse(240, 176, 70, 18, 0, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.fillStyle = '#0f7880';
+  ctx.fillRect(0, 92, VIEW_W, VIEW_H - 92);
+  for (let i = 1; i < 64; i++) {
+    ctx.fillStyle = i % 3 ? '#94fcde66' : '#2aaab9';
+    ctx.fillRect((hash2(i, 0) * VIEW_W + t * 5) % VIEW_W, 94 + 164 * hash2(i, 2), i % 13 + 4, 1);
+  }
+  for (let i = 0; i < 3; i++) {
+    const c = ['#65dbc2', '#eec674', '#318352'][i];
+    ellipse(ctx, 222, 162 - 3 * i, 197 - i * 6, 68 - i * 6, c);
+    ellipse(ctx, 364, 142 - 3 * i, 99 - i * 6, 51 - i * 6, c);
+    ellipse(ctx, 117, 160 - 3 * i, 88 - i * 6, 52 - i * 6, c);
+  }
+  for (let i = 0; i < 18; i++) {
+    const x = 96 + i * 15;
+    const y = 123 - 14 * Math.sin(i * .28);
+    ctx.fillStyle = '#754528';
+    ctx.fillRect(x, y - 10, 4, 13);
+    ellipse(ctx, x + 2, y - 9, 8, 6, '#16603e');
+    ellipse(ctx, x, y - 13, 8, 4, '#72b741');
+  }
 
   const nodes = [
     { x: 90, y: 176, name: 'Trilha' },
@@ -805,6 +908,9 @@ export function drawWorldMap(ctx, save, cursor, t) {
     }
     ctx.fillStyle = '#fff6ea';
     ctx.font = 'bold 9px "Nunito", system-ui';
+    ctx.strokeStyle = '#16353b';
+    ctx.lineWidth = 3;
+    ctx.strokeText(n.name, n.x, n.y + 20);
     ctx.fillText(n.name, n.x, n.y + 20);
     if (i === cursor) {
       ctx.strokeStyle = '#fff';
@@ -822,10 +928,15 @@ export function drawWorldMap(ctx, save, cursor, t) {
   ctx.font = '22px "Titan One", "Lilita One", system-ui';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+  ctx.strokeStyle = '#402510';
+  ctx.lineWidth = 5;
+  ctx.strokeText('ILHA DO LENÇO', 240, 30);
   ctx.fillText('ILHA DO LENÇO', 240, 30);
   ctx.font = 'bold 11px "Nunito", system-ui';
   ctx.fillStyle = 'rgba(255,246,234,0.9)';
-  ctx.fillText('Escolha uma fase e aperte Jogar', 240, 54);
+  const progress = `${save.clear.length} / ${nodes.length} fases concluídas`;
+  ctx.strokeText(progress, 240, 54);
+  ctx.fillText(progress, 240, 54);
 }
 
 /** Fundo animado da tela inicial; título, regras e botões ficam no painel HTML. */
@@ -835,12 +946,12 @@ export function drawTitle(ctx, t) {
   for (let i = 0; i < 8; i++) {
     drawBanana(ctx, 40 + i * 56, 36 + Math.sin(t * 2 + i) * 6, t, i % 3 === 0);
   }
-  ctx.fillStyle = 'rgba(30, 70, 26, 0.9)';
-  ctx.fillRect(0, 236, VIEW_W, 34);
-  ctx.fillStyle = '#3d9a3a';
-  ctx.fillRect(0, 236, VIEW_W, 4);
+  for (let x = 0; x < VIEW_W; x += TILE) {
+    drawTile(ctx, '=', x / TILE, 15, THEMES.jungle, t);
+    drawTile(ctx, '#', x / TILE, 16, THEMES.jungle, t);
+  }
   const run = (t * 70) % (VIEW_W + 60) - 30;
-  drawKong(ctx, run, 236, { facing: 1, t, state: 'run', scarf: true });
+  drawKong(ctx, run, 240, { facing: 1, t, state: 'run', scarf: true });
 }
 
 /**

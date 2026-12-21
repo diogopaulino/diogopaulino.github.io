@@ -35,14 +35,17 @@ export function makeHull({
     const keelY = (s) => {
         const counter = Math.pow(smoothstep(0.13, 0, s), 1.4);
         const fore = smoothstep(0.955, 1, s);
-        return lerp(lerp(-draft, 1.5, counter), -draft * 0.55, fore);
+        // A popa de uma catraia é baixa. Elevar a quilha em 1,50 m como
+        // no vapor atravessaria o convés e inverteria as primeiras seções.
+        const stern = Math.min(1.5, freeboard * 0.55);
+        return lerp(lerp(-draft, stern, counter), -draft * 0.55, fore);
     };
     const fine = (s) => Math.max(smoothstep(0.7, 1, s), smoothstep(0.22, 0, s));
     const xAt = (s, u) => {
         const f = fine(s);
         const uc = lerp(0.42, 1, f);
         const e = lerp(0.5, 1.25, f);
-        return halfB(s) * Math.pow(Math.sin((Math.min(1, u / uc) * Math.PI) / 2), e);
+        return halfB(s) * Math.pow(Math.sin((clamp(u / uc, 0, 1) * Math.PI) / 2), e);
     };
 
     // estações: uniformes + degraus do castelo/tombadilho
@@ -51,7 +54,11 @@ export function makeHull({
     for (const b of [fc, pp]) if (b > 0 && b < 1) ss.push(b - 0.0015, b + 0.0015);
     ss.sort((a, b) => a - b);
 
-    const ring = pts * 2 + 1;
+    // Dois pares de balizas adicionais separam o antifouling do costado.
+    // Interpolar vermelho e preto entre as balizas originais borrava até 1,3 m.
+    const waterline = L > 35;
+    const rows = waterline ? pts + 4 : pts;
+    const ring = rows * 2 + 1;
     const pos = [];
     const uv = [];
     const col = [];
@@ -65,9 +72,24 @@ export function makeHull({
         let girth = 0;
         let px = 0;
         let py = 0;
+        const levels = [];
+        if (waterline && yt - yk > 0.7) {
+            // Distribui as faixas dos dois lados da pintura, sem pontos
+            // coincidentes quando a popa sobe para fora da água.
+            const edge = clamp(bootTop, yk + 0.29, yt - 0.33);
+            const below = Math.ceil(pts * 0.55);
+            const above = rows - below - 3;
+            const lower = (edge - 0.24 - yk) / (yt - yk);
+            const upper = (edge + 0.28 - yk) / (yt - yk);
+            for (let i = 0; i <= below; i++) levels.push(lower * i / below);
+            levels.push((edge - 0.015 - yk) / (yt - yk), (edge + 0.015 - yk) / (yt - yk));
+            for (let i = 0; i <= above; i++) levels.push(lerp(upper, 1, i / above));
+        } else {
+            for (let i = 0; i <= rows; i++) levels.push(i / rows);
+        }
         for (let j = 0; j < ring; j++) {
-            const sideSign = j <= pts ? 1 : -1;
-            const u = j <= pts ? 1 - j / pts : (j - pts) / pts;
+            const sideSign = j <= rows ? 1 : -1;
+            const u = levels[Math.abs(rows - j)];
             const x = xAt(s, u) * sideSign;
             const y = yk + (yt - yk) * u;
             if (j > 0) girth += Math.hypot(x - px, y - py);
@@ -76,7 +98,8 @@ export function makeHull({
             pos.push(x, y, z);
             uv.push(z / 6, girth / 6);
             const c = y < bootTop ? cB : y > yt - 0.55 ? cK : cS;
-            col.push(c.r, c.g, c.b);
+            const wet = waterline ? 0.64 + 0.36 * smoothstep(bootTop - 0.24, bootTop + 0.28, y) : 1;
+            col.push(c.r * wet, c.g * wet, c.b * wet);
         }
     }
     const idx = [];
@@ -386,6 +409,26 @@ export function buildSteamer(mats, spec) {
         railing(bt, edge(h.fcZ + 0.4, L / 2 - 1.2, stepR).map((z) => P(s * (hb(z, h.deckYAt(z)) - 0.06), h.deckYAt(z), z)), 1.0);
         railing(bt, edge(-L / 2 + 1.8, h.poopZ - 0.4, stepR).map((z) => P(s * (hb(z, h.deckYAt(z)) - 0.06), h.deckYAt(z), z)), 1.0);
         railing(bt, edge(mh0 - 1, mh1 + 1, stepR + 0.6).map((z) => P(s * (B / 2 - 0.12), bdY + 0.16, z)), 1.0);
+    }
+
+    // Alcatrate de madeira e escovéns de amarração nas duas bordas dos porões.
+    if (detail > 1) {
+        for (const side of [-1, 1]) {
+            for (const [from, to] of [[h.poopZ + 1, mh0 - 1], [mh1 + 1, h.fcZ - 1]]) {
+                const start = Math.ceil(from);
+                for (let z = start; z < to - 1; z++) {
+                    const rail = (p) => P(side * hb(p, h.topYAt(p)), h.topYAt(p), p);
+                    bt.add('wood', bar(rail(z), rail(z + 1), 0.087, 6), 0x91562f, 1.4);
+                    if ((z - start) % 6 !== 2) continue;
+                    const y = h.topYAt(z) - 0.52;
+                    const x = side * (hb(z, y) + 0.025);
+                    const slope = -side * Math.atan(hb(z + 0.5, y) - hb(z - 0.5, y));
+                    const rim = new THREE.TorusGeometry(0.16, 0.038, 5, 12);
+                    rim.scale(1.55, 1, 1).rotateY(side * Math.PI / 2 + slope).translate(x, y, z);
+                    bt.add('iron', rim, 0x785442);
+                }
+            }
+        }
     }
 
     // ---------- baleeiras em turcos ----------

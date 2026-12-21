@@ -20,6 +20,7 @@
  */
 
 import * as THREE from 'three';
+import { perch } from '../../shared/gfx/coruja.js';
 import { clamp, lerp, smoothstep, seeded, fbm2, damp, applyWorldUV } from '../../shared/gfx/core.js';
 import {
     createCourse, carveBasin, createTerrain, createGrass, createForest, createWater, createPath, createFence,
@@ -105,18 +106,19 @@ export class Zone {
     /** Há obstáculo num círculo de raio r em (x, z)? `y` (opcional) ignora obstáculos mais baixos (câmera). */
     blocked(x, z, r, y = null) {
         for (const c of this.colliders) {
-            if (y !== null && y > this.heightAt(c.x, c.z) + c.h) continue;
             const dx = x - c.x;
             const dz = z - c.z;
-            if (dx * dx + dz * dz < (r + c.r) * (r + c.r)) return true;
+            // A altura do terreno só interessa se a lente toca a projeção em XZ.
+            if (dx * dx + dz * dz < (r + c.r) * (r + c.r)
+                && (y === null || y <= this.heightAt(c.x, c.z) + c.h)) return true;
         }
         for (const b of this.boxes) {
-            if (y !== null && y > this.heightAt(b.x, b.z) + b.h) continue;
             const dx = x - b.x;
             const dz = z - b.z;
             const lx = dx * b.c - dz * b.s;
             const lz = dx * b.s + dz * b.c;
-            if (Math.abs(lx) < b.hw + r && Math.abs(lz) < b.hd + r) return true;
+            if (Math.abs(lx) < b.hw + r && Math.abs(lz) < b.hd + r
+                && (y === null || y <= this.heightAt(b.x, b.z) + b.h)) return true;
         }
         // o rio só se cruza pela ponte (e só depois de as bóias acenderem)
         if (this.river && y === null && this.river.dist(x, z, 6) < 3.7 + r) {
@@ -410,6 +412,7 @@ export async function createValley(stage, q, progress = () => {}) {
     zA.overview.set(17, H(0, 120) + 9, 144);
     zA.progress.lampsNeeded = 4;
     zA.needTalk = true;
+    const owl = perch(scene, -2.6, H(-2.6, 135.5), 135.5, .48);
 
     const houses = [];
     /** Casa virada para a praça. `link` = índice do lampião que acende as janelas. */
@@ -1054,6 +1057,7 @@ export async function createValley(stage, q, progress = () => {}) {
         },
 
         update(dt, t, player, camera) {
+            owl(dt, player);
             FX_TIME.value = t;
             terrain.update(camera);
             tramplers[0].x = player.x;

@@ -41,6 +41,7 @@
     <link rel="stylesheet" href="/labs/shared.css?v=18">
     <link rel="stylesheet" href="style.css?v=5">
     <link rel="stylesheet" href="../shared/world-menu.css?v=1">
+    <link rel="stylesheet" href="../shared/storybook.css?v=1">
 
     <script type="importmap">
     {
@@ -98,7 +99,7 @@
     </script>
 </head>
 
-<body data-state="boot">
+<body data-story="castelo" data-state="boot">
     <main class="game-shell">
         <header data-lab-header data-fullscreen data-title="Castelo Estelar" data-back-label="Labs">
             <template data-slot="logo">
@@ -162,6 +163,7 @@
         <div id="loadingOverlay" class="overlay loading-overlay">
             <img class="loading-scene" src="../previews/castelo-estelar.webp" alt="" decoding="async" fetchpriority="low">
             <div class="overlay-card compact-card">
+                <img class="story-art" src="landscape.svg" width="480" height="112" alt="">
                 <p class="eyebrow"><i></i> three.js · PBR · noite</p>
                 <h2>Acendendo<br>as torres.</h2>
                 <p class="lede" id="loadText">A lua sobe sobre o lago. Um instante.</p>
@@ -175,9 +177,10 @@
 
         <div id="intro" data-scene="lua" class="overlay" hidden>
             <div class="overlay-card intro-card">
+                <img class="story-art" src="landscape.svg" width="480" height="112" alt="">
                 <p class="eyebrow">À luz da lua</p>
                 <h2>Castelo Estelar</h2>
-                <p class="lede">Seis estrelas caíram e o castelo se apagou. Siga a bússola para encontrá-las e iluminar o portão.</p>
+                <p class="lede">Devolva as seis estrelas ao castelo. Siga a fada ou escolha a próxima parada na pausa.</p>
                 <details class="menu-disclosure field-guide">
                     <summary>Sobre o passeio</summary>
                     <ul class="feature-list">
@@ -229,6 +232,7 @@
 
         <div id="doneOverlay" class="overlay overlay--soft" hidden>
             <div class="overlay-card compact-card" role="dialog" aria-modal="true" aria-labelledby="doneTitle">
+                <img class="story-art" src="landscape.svg" width="480" height="112" alt="">
                 <p class="eyebrow"><i></i> Passeio concluído</p>
                 <h2 id="doneTitle">O reino acendeu.</h2>
                 <p class="lede" id="doneText">Você devolveu as estrelas.</p>
@@ -254,7 +258,7 @@
 
     <script src="/labs/shared.js?v=17" defer></script>
     <script type="module" src="../shared/gfx/check-webgl.js"></script>
-    <script type="module" src="src/main.js?v=8"></script>
+    <script type="module" src="src/main.js?v=9"></script>
 </body>
 
 </html>

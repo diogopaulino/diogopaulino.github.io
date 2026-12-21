@@ -5,11 +5,12 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { windowTexture } from './textures.js?v=17';
 import { CHUNK, ROAD } from './config.js?v=17';
 import { hash, mulberry32 } from './utils.js?v=17';
 import {
     createBuilding, createLamp, createPalm, createBillboard, tintMaterials
-} from './models.js?v=17';
+} from './models.js?v=19';
 
 export function createSky() {
     const uniforms = {
@@ -51,10 +52,15 @@ export function createSky() {
                     float layer = float(i);
                     float u = azimuth * (28.0 - layer * 14.0) + layer * 4.8;
                     float height = 0.035 + hash21(vec2(floor(u), layer)) * (0.28 - layer * 0.09);
-                    vec2 window = vec2(u * 6.0, h * 100.0);
+                    // Recuo dos últimos andares e antenas das torres.
+                    float edge = abs(fract(u) - 0.5);
+                    height += 0.022 * step(edge, 0.32) + 0.035 * step(edge, 0.022);
+                    vec2 window = vec2(u * 8.0, h * 135.0);
                     vec2 uv = abs(fract(window) - 0.5);
                     float lit = step(0.71, hash21(floor(window))) * (1.0 - smoothstep(0.17, 0.29, max(uv.x, uv.y)));
                     vec3 towers = mix(uGround, uHorizon, 0.11 - layer * 0.07) + lit * vec3(0.14, 0.105, 0.06);
+                    towers += vec3(0.85,0.08,0.02) * step(height-0.005, h) * step(edge, 0.022);
+                    towers += uHorizon * smoothstep(0.465, 0.496, edge) * 0.15;
                     col = mix(col, towers, 1.0 - smoothstep(height, height + 0.002, h));
                 }
                 float alt = (h - 0.015) * 15.0;
@@ -89,6 +95,7 @@ export function createRoad(station, fogDensity = 0.008, lamps = 0) {
     const uniforms = {
         uBike: { value: new THREE.Vector3() },
         uGrain: { value: roadGrain() },
+        uFacade: { value: windowTexture(THREE).map },
         uLamp: { value: new THREE.Color(station.lamp) },
         uPosts: { value: Array.from({ length: lamps }, () => new THREE.Vector3()) },
         uNeonA: { value: new THREE.Color(station.neonA) },
@@ -111,7 +118,7 @@ export function createRoad(station, fogDensity = 0.008, lamps = 0) {
         `,
         fragmentShader: /* glsl */ `
             varying vec3 vWorld;
-            uniform sampler2D uGrain;
+            uniform sampler2D uGrain, uFacade;
             uniform vec3 uBike, uLamp, uNeonA, uNeonB, uAsphalt, uFogColor;
             uniform float uFogDensity;
             #if POST_COUNT > 0
@@ -156,6 +163,22 @@ export function createRoad(station, fogDensity = 0.008, lamps = 0) {
                 vec3 tint = mix(uNeonA, uNeonB, smoothstep(-5.0, 5.0, p.x));
                 col += tint * (0.065 + band * 0.62) * sheen * (0.15 + fresnel);
 
+                // Reflexo aproximado na água. O raio espelhado encontra uma
+                // fachada virtual em x = ±12 m. Reutiliza o atlas dos prédios
+                // sem câmera extra. O grão quebra as linhas retas das janelas.
+                float t = max(12.0 - x, 0.0) / max(abs(V.x), 0.05);
+                vec2 facade = vec2(p.y - V.z * t, V.y * t) / vec2(18.0, 24.0);
+                vec3 windows = texture2D(uFacade, facade + vec2(.048, .024) * ripple).rgb;
+                float side = smoothstep(.02, .26, abs(V.x)) * (1.0 - curb);
+                col += (windows * uLamp + .055 * tint) * side * sheen * (.18 + fresnel);
+
+                // Olhos de gato a cada 11 m e grelhas na sarjeta. A largura
+                // projetada suaviza as bordas quando se aproximam do horizonte.
+                float stud = line(x - 3.6, .105, aa) * line(mod(p.y + 2.75, 11.0) - 2.75, .085, longAA);
+                col += uLamp * stud * (1.0 - crosswalk) * (1.0 - smoothstep(.12, .55, longAA)) * 1.8;
+                float drain = line(x - 8.38, .21, aa) * line(mod(p.y, 13.0) - 6.5, .6, longAA);
+                col *= 1.0 - drain * (.5 + .4 * cos(p.y * 65.0) * (1.0 - smoothstep(.02, .08, longAA)));
+
                 // Farol alinhado ao movimento lateral da moto e manchas dos postes reais.
                 float ahead = uBike.y - p.y;
                 float beamX = abs(p.x - uBike.x - ahead * uBike.z);
@@ -185,10 +208,35 @@ export function createRoad(station, fogDensity = 0.008, lamps = 0) {
     mesh.rotation.x = -Math.PI / 2;
     mesh.receiveShadow = true;
 
-    const sidewalkMat = new THREE.MeshStandardMaterial({
-        color: 0x16141f,
-        roughness: 0.9,
-        metalness: 0.05
+    // As juntas da calçada ficam presas às coordenadas da rua mesmo
+    // quando o grupo é recentralizado. Inclui o meio-fio refletivo.
+    const sidewalkMat = new THREE.ShaderMaterial({
+        uniforms,
+        vertexShader: mat.vertexShader,
+        fragmentShader: /* glsl */ `
+            varying vec3 vWorld;
+            uniform vec3 uNeonA, uNeonB, uFogColor;
+            uniform float uFogDensity;
+            uniform sampler2D uGrain;
+            void main() {
+                vec2 p = vec2(abs(vWorld.x) - 8.7, vWorld.z);
+                vec2 tile = vec2((p.x - .26) / 1.15, p.y / 1.7);
+                vec2 gap = abs(fract(tile + .5) - .5);
+                vec2 joint = smoothstep(vec2(.007), .014 + fwidth(tile), gap);
+                float grit = texture2D(uGrain, p * .09).r;
+                float pool = .5 + .5 * cos(p.y * .35);
+                vec3 tint = vWorld.x < 0.0 ? uNeonA : uNeonB;
+                vec3 col = vec3(.045, .042, .066) + tint * (.026 + .035 * pool);
+                col *= (.5 + .8 * grit) * (.32 + .68 * joint.x * joint.y);
+                float curb = 1.0 - smoothstep(.21, .26, p.x);
+                col += curb * mix(tint, vec3(.08), smoothstep(.46, .54, fract(p.y * .33))) * .41;
+                float dist = distance(cameraPosition, vWorld);
+                col = mix(uFogColor, col, exp(-uFogDensity * uFogDensity * dist * dist));
+                gl_FragColor = vec4(col, 1.0);
+                #include <tonemapping_fragment>
+                #include <colorspace_fragment>
+            }
+        `
     });
     const left = new THREE.Mesh(new THREE.BoxGeometry(9, 0.28, 420), sidewalkMat);
     left.position.set(-13.2, 0.12, 0);
@@ -201,6 +249,40 @@ export function createRoad(station, fogDensity = 0.008, lamps = 0) {
     return { group, uniforms, sidewalkMat };
 }
 
+// Passarela com vigas trianguladas, guarda-corpo e sinalização suspensa.
+// Cada cor vira uma única malha compartilhada por todas as passarelas.
+function viaduct(mats) {
+    const group = new THREE.Group();
+    const parts = new Map();
+    const beam = (mat, x, y, z, w, h, d, roll = 0) => {
+        if (!parts.has(mat)) parts.set(mat, []);
+        parts.get(mat).push(new THREE.BoxGeometry(w, h, d).rotateZ(roll).translate(x, y, z));
+    };
+    beam(mats.dark, 0, 6.2, 0, 27, .62, 3.6);
+    beam(mats.dark, 0, 8.25, 0, 27, .23, 3.6);
+    for (const side of [-1, 1]) {
+        const lamp = side < 0 ? mats.neonA : mats.neonB;
+        const x = side * 8.55;
+        beam(mats.dark, x, 3, 0, .6, 6, 2);
+        beam(mats.dark, side * 7.48, 5.42, 0, 2.9, .38, 1.5, -.56 * side);
+        beam(lamp, x, 3.1, 1.01, .13, 5.2, .06);
+        beam(lamp, side * 6.6, 6.34, 1.8, 13.2, .1, .08);
+        beam(lamp, side * 6.6, 8.22, 1.8, 13.2, .07, .08);
+        for (let i = 0; i < 7; i++) {
+            beam(mats.dark, side * (i * 1.9 + .95), 7.31, 1.62, 2.56, .13, .18, side * (i % 2 ? .73 : -.73));
+        }
+        for (const lane of [1.8, 5.4]) {
+            beam(mats.dark, side * lane, 5.82, 1.7, 1.6, .82, .27);
+            for (const s of [-1, 1]) beam(lamp, side * lane + s * .22, 5.82, 1.86, .62, .13, .05, s * .64);
+        }
+    }
+    for (const [mat, list] of parts) {
+        group.add(new THREE.Mesh(mergeGeometries(list), mat));
+        for (const part of list) part.dispose();
+    }
+    return group;
+}
+
 export class City {
     constructor(scene, quality, mats) {
         this.scene = scene;
@@ -209,6 +291,7 @@ export class City {
         this.chunks = [];
         this.lampLights = [];
         this.seed = 1;
+        this.bridge = viaduct(mats);
 
         for (let i = 0; i < CHUNK.count; i++) {
             const chunk = this.buildChunk(i);
@@ -274,6 +357,11 @@ export class City {
             group.add(board);
         }
         this.mergeChunk(group);
+        if (index % 4 === 1) {
+            const crossing = this.bridge.clone();
+            crossing.position.z = 19;
+            group.add(crossing);
+        }
     }
 
     /**

@@ -58,9 +58,9 @@ class Builder {
         this.col.push(color.r, color.g, color.b);
         const b0 = w[0];
         const b1 = w.length > 2 ? w[2] : w[0];
-        const w0 = w.length > 2 ? w[1] : 1;
+        const w0 = w.length > 2 ? Math.round(65535 * w[1]) : 65535;
         this.si.push(b0, b1, 0, 0);
-        this.sw.push(w0, 1 - w0, 0, 0);
+        this.sw.push(w0, 65535 - w0, 0, 0);
         return this.pos.length / 3 - 1;
     }
 
@@ -134,8 +134,8 @@ class Builder {
         const geo = new THREE.BufferGeometry();
         geo.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
         geo.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-        geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(this.si, 4));
-        geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(this.sw, 4));
+        geo.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(this.si, 4));
+        geo.setAttribute('skinWeight', new THREE.Uint16BufferAttribute(this.sw, 4, true));
         geo.setIndex(this.idx);
         geo.computeVertexNormals();
         return geo;

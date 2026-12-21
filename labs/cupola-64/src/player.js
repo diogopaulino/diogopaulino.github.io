@@ -9,16 +9,18 @@
  *   joelho = K·max(0, ±cos φ) + base       dobra na fase de balanço
  *   braço  = ±B·sin φ, cotovelo fecha até ~80° na corrida
  *   quadril sobe/desce |sin φ|, tronco inclina com a velocidade e rola nas curvas
- * Squash & stretch conserva volume: escala (s, 2 − s, s).
+ * Squash & stretch conserva volume: escala (1/√s, s, 1/√s).
  */
 
 import * as THREE from 'three';
+import { freeReach } from '../../shared/camera-collision.js';
 import { PLAYER, CAMERA, ISLAND } from './config.js?v=14';
 import { clamp, damp, wrapPi, lerpAngle } from './utils.js?v=13';
 import { createNico } from './models.js?v=15';
 
 /** Altura máxima (m) acima do último chão que os quiques na parede alcançam. */
 const WALL_CLIMB = 9;
+const blocksCamera = (world, x, y, z) => y < world.cameraFloor(x, z) + CAMERA.clearance;
 
 export class Player {
     constructor(scene) {
@@ -95,7 +97,9 @@ export class Player {
         this.pounding = false;
         this.diving = false;
         this.inCannon = false;
-        this.jumpCombo = 0;
+        this.jumpCombo = this.landTimer = 0;
+        this.jumpHeld = this.longJump = false;
+        this.squash = 1;
         this.coyote = 0;
         this.jumpBuf = 0;
         this.invuln = 1.1;
@@ -123,6 +127,7 @@ export class Player {
         this.lives -= 1;
         this.invuln = PLAYER.invuln;
         this.hurtT = 0.45;
+        this.longJump = false;
         this.vy = 8;
         this.grounded = false;
         if (this.lives <= 0) {
@@ -222,8 +227,13 @@ export class Player {
 
     _move(dt, wishX, wishZ, mag, crouch, input, world, flags) {
         const running = mag > 0.72 && !crouch;
+        const previousSpeed = Math.hypot(this.vx, this.vz);
+        // Deslize agachado: perde até 20 m/s a cada segundo. Ao agachar
+        // a 11,5 m/s há ~0,2 s para saltar antes de cruzar 7,5 m/s.
+        // Limitar imediatamente a 0,45 × walk impedia todo pulo longo.
+        const crouchCap = Math.max(PLAYER.walk * 0.45, previousSpeed - 20 * dt);
         const max = this.grounded
-            ? (crouch ? PLAYER.walk * 0.45 : (running ? PLAYER.run : PLAYER.walk * (0.45 + mag * 0.55)))
+            ? (crouch ? crouchCap : (running ? PLAYER.run : PLAYER.walk * (0.45 + mag * 0.55)))
             : PLAYER.run;
         const acc = this.grounded ? PLAYER.accel : PLAYER.airAccel;
 
@@ -233,7 +243,6 @@ export class Player {
             this.facing = Math.atan2(wishX, wishZ);
         }
 
-        const spd = Math.hypot(this.vx, this.vz);
         if (this.grounded) {
             const fr = mag > 0.08 ? 2.2 : PLAYER.friction;
             const keep = Math.exp(-fr * dt);
@@ -262,7 +271,7 @@ export class Player {
              · coyote = COYOTE enquanto pisa; decai ao sair do chão sem pular
              · pulo de chão quando há buffer e (chão OU coyote) — inclui o pouso logo depois
              · no ar, o aperto só vira pound/dive se o pouso previsto estiver a mais de
-               JUMP_BUFFER s (t = altura acima do chão / |vy|); senão fica guardado */
+               JUMP_BUFFER s (queda Δh = |vy|·t + g·t²/2); senão fica guardado */
         const pressed = input.consumeJump();
         this.jumpBuf = pressed ? PLAYER.jumpBuffer : Math.max(0, this.jumpBuf - dt);
         this.coyote = this.grounded ? PLAYER.coyote : Math.max(0, this.coyote - dt);
@@ -270,18 +279,21 @@ export class Player {
         let airAction = false;
         if (pressed && !canGroundJump && !this.pounding && !this.diving) {
             const below = world.groundAt(this.x, this.z, this.y);
-            const tLand = this.vy < 0 ? (this.y - below) / -this.vy : Infinity;
-            airAction = crouch || tLand > PLAYER.jumpBuffer;
+            const t = PLAYER.jumpBuffer;
+            const reach = Math.min(PLAYER.maxFall * t, -this.vy * t + 0.5 * PLAYER.fallGravity * t * t);
+            airAction = crouch || this.vy >= 0 || this.y - below > reach;
         }
         const jump = this.jumpBuf > 0 && canGroundJump;
         if (jump) {
             this.jumpBuf = 0;
             this.coyote = 0;
             const speed = Math.hypot(this.vx, this.vz);
-            if (crouch && speed > 7.5) {
+            this.longJump = crouch && speed > 7.5;
+            if (this.longJump) {
                 this.vy = PLAYER.jumpLong;
-                this.vx *= PLAYER.longBoost;
-                this.vz *= PLAYER.longBoost;
+                const boost = Math.min(PLAYER.longBoost, PLAYER.run * 1.35 / speed);
+                this.vx *= boost;
+                this.vz *= boost;
                 this.jumpCombo = 0;
             } else if (this.jumpCombo >= 2 && this.landTimer > 0 && speed > 6) {
                 this.vy = PLAYER.jumpTri;
@@ -299,6 +311,7 @@ export class Player {
             flags.jumped = true;
             this.squash = 1.22;
         } else if (airAction) {
+            this.longJump = false;
             this.jumpBuf = 0;
             if (crouch) {
                 this.pounding = true;
@@ -329,8 +342,16 @@ export class Player {
         let nz = this.z + this.vz * dt;
         const hit = world.collide(nx, nz, PLAYER.radius, this.y);
         if (hit.x !== nx || hit.z !== nz) {
-            this.vx *= 0.35;
-            this.vz *= 0.35;
+            // A correção da posição segue a normal n da parede.
+            // Conserve o movimento tangente em vez de frear os dois eixos.
+            const dx = hit.x - nx;
+            const dz = hit.z - nz;
+            const d2 = dx * dx + dz * dz;
+            if (d2 > 1e-12) {
+                const into = Math.min(0, this.vx * dx + this.vz * dz) / d2;
+                this.vx -= dx * into;
+                this.vz -= dz * into;
+            }
             /* Quique na parede: subindo contra um sólido, Nico ganha outro impulso. Encadeado,
                ele escala — é assim que se chega ao telhado do castelo. Limite: no máximo
                WALL_CLIMB m acima do último chão (antes não havia teto: segurando contra uma
@@ -371,12 +392,13 @@ export class Player {
             this.vy = 0;
             this.grounded = true;
             this.groundY = ground;
+            this.longJump = false;
             this.pounding = false;
             this.diving = false;
             if (wasAir) {
                 flags.landed = true;
                 this.landTimer = this.jumpCombo >= 2 ? PLAYER.tripleWindow : PLAYER.comboWindow;
-                this.squash = 0.72;
+                this.squash = 0.78;
             }
         } else if (this.y > ground + 0.04) {
             this.grounded = false;
@@ -388,7 +410,7 @@ export class Player {
     }
 
     _swim(dt, wishX, wishZ, mag, input, world, flags) {
-        this.pounding = false;
+        this.pounding = this.longJump = false;
         this.diving = false;
         // boia com o peito na lâmina d'água (pés 0,62 m abaixo do nível)
         this.y = damp(this.y, ISLAND.waterY - 0.62, 6, dt);
@@ -460,7 +482,8 @@ export class Player {
         this.vx = this.vy = this.vz = 0;
         this.grounded = true;
         this.groundY = this.y;
-        this.pounding = this.diving = false;
+        this.pounding = this.diving = this.longJump = this.jumpHeld = false;
+        this.jumpBuf = this.landTimer = this.jumpCombo = 0;
         this.invuln = Math.max(this.invuln, 1.5);
         this.fell = true;
     }
@@ -468,8 +491,7 @@ export class Player {
     /**
      * Câmera orbital com colisão. A posição desejada é esférica em torno do Nico;
      * depois marchamos do alvo até a câmera em 18 passos e, se algum ponto cair abaixo
-     * de (piso + folga), a distância é encurtada até ali. O encurtamento é rápido
-     * (λ = 22) e o retorno é lento (λ = 2,5) para a câmera não "pipocar".
+     * de (piso + folga), a distância é encurtada até ali. O encurtamento é imediato e o retorno é lento (λ = 2,5) para a câmera não "pipocar".
      */
     _camera(dt, input, world, camera) {
         const look = input.consumeLook();
@@ -490,18 +512,10 @@ export class Player {
         const oz = Math.cos(this.camYaw) * Math.sin(this.camPhi) * dist;
 
         const clr = CAMERA.clearance;
-        let free = 1;
-        const N = 18;
-        for (let i = 2; i <= N; i++) {
-            const t = i / N;
-            if (ly + oy * t < world.cameraFloor(lx + ox * t, lz + oz * t) + clr) {
-                free = (i - 1) / N;
-                break;
-            }
-        }
-        free = Math.max(free, 0.16);
-        this.camK = damp(this.camK, free, free < this.camK ? 22 : 2.5, dt);
-        const k = Math.min(this.camK, free + 0.06);
+        this._look.set(lx, ly, lz);
+        const free = Math.max(0.16, freeReach(this._look, ox, oy, oz, 1, 18, world, blocksCamera));
+        this.camK = free < this.camK ? free : damp(this.camK, free, 2.5, dt);
+        const k = this.camK;
 
         let cx = lx + ox * k;
         let cy = ly + oy * k;
@@ -509,7 +523,6 @@ export class Player {
         const floor = world.cameraFloor(cx, cz) + clr;
         if (cy < floor) cy = floor;
         this._camPos.set(cx, cy, cz);
-        this._look.set(lx, ly, lz);
         camera.position.copy(this._camPos);
         camera.lookAt(this._look);
     }
@@ -575,6 +588,14 @@ export class Player {
             // sentada no ar: joelhos ao peito, braços abertos
             thL = thR = -1.55; knL = knR = 1.1; spine = -0.15;
             shLz = -1.9; shRz = 1.9; elL = elR = -0.3; headX = 0.2;
+        } else if (this.longJump && !this.grounded) {
+            // Passada em extensão: abre os braços e recolhe as pernas para o pouso.
+            const tuck = clamp(-this.vy / 9, 0, 1);
+            tiltX = 0.36 - 0.24 * tuck;
+            thL = -1.35; thR = 0.45 - tuck;
+            knL = 0.32 + tuck; knR = 0.62 + 0.5 * tuck;
+            shLz = -1.08; shRz = 1.08; shLx = shRx = 0.58;
+            headX = -0.25;
         } else if (!this.grounded) {
             if (this.vy > 1.5) {
                 // subida: punho direito no alto, joelho esquerdo puxado
@@ -650,7 +671,8 @@ export class Player {
         } else {
             P.tilt.rotation.x = damp(P.tilt.rotation.x, tiltX, 12, dt);
         }
-        P.tilt.scale.set(this.squash, 2 - this.squash, this.squash);
+        const width = 1 / Math.sqrt(this.squash);
+        P.tilt.scale.set(width, this.squash, width);
 
         // piscar: fecha por ~0,11 s a cada 2–5 s
         this.blink -= dt;

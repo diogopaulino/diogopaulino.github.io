@@ -1971,3 +1971,102 @@ noscript {
 @media (max-width: 760px) {
     .wa-window-btn, .start-button, .task-button { min-height: 44px; }
 }
+
+/* Encarte e navegação na forma de onda. */
+.wa-sleeve:not([hidden]) {
+    display: grid;
+    grid-template-columns: 148px minmax(0, 1fr);
+    gap: 16px;
+    flex: none;
+    align-items: center;
+    padding: 8px;
+    margin-bottom: 5px;
+    background: var(--wa-lcd-bg);
+    color: var(--wa-lcd-fg);
+    border: 2px inset var(--wa-face-light);
+}
+
+#wa-cover {
+    width: 100%;
+    height: auto;
+    image-rendering: pixelated;
+    border: 2px outset var(--wa-face-light);
+}
+
+.wa-record {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+    padding-right: 6px;
+}
+
+.wa-record > :is(span, strong) {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 12px;
+}
+
+#wa-track-number {
+    font: bold 12px monospace;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+}
+
+#wa-cover-title {
+    font-size: 20px;
+    color: #fff;
+}
+
+.wa-wave {
+    --played: 0%;
+    position: relative;
+    height: 56px;
+    margin-top: 4px;
+    background: linear-gradient(to right, color-mix(in srgb, currentColor 34%, transparent) var(--played), transparent var(--played)),
+        repeating-linear-gradient(90deg, #ffffff20 0 1px, transparent 1px 5%),
+        repeating-linear-gradient(0deg, #ffffff20 0 1px, transparent 1px 25%);
+    border-block: 1px solid currentColor;
+}
+
+.wa-wave::before {
+    position: absolute;
+    content: "";
+    inset: 0 auto 0 var(--played);
+    width: 2px;
+    background: currentColor;
+}
+
+.wa-wave canvas,
+#wa-wave-seek {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    width: 100%;
+    height: 100%;
+}
+
+#wa-wave-seek {
+    opacity: 0;
+    cursor: ew-resize;
+}
+
+.wa-wave:focus-within { outline: 2px solid var(--wa-focus); }
+.wa-pl-btn:disabled { opacity: .6; }
+
+@media (max-width: 760px) {
+    .wa-sleeve:not([hidden]) { grid-template-columns: 30% minmax(0, 1fr); gap: 10px; }
+    #wa-cover-title { font-size: 16px; }
+    #wa-track-number { letter-spacing: 1px; }
+    .wa-record { padding: 0; }
+    .wa-wave { height: 44px; }
+    footer.wa-pl-footer { height: auto; }
+    .wa-pl-actions { grid-template-columns: 44px 44px repeat(3, minmax(0, 1fr)); gap: 3px; }
+    .wa-pl-btn { padding-inline: 1px; }
+}
+@media (max-width: 760px) and (orientation: portrait) {
+    .desktop-tip { z-index: 35; top: 6px; min-height: 52px; display: flex; align-items: center; }
+}
+@media (max-width: 760px) and (orientation: landscape) {
+    .desktop-tip { top: auto; bottom: calc(var(--taskbar-height) + 4px); }
+}

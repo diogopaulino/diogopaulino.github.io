@@ -1759,3 +1759,49 @@ body.jungle-lab {
     box-shadow: inset 0 1px #fff5, 0 3px 0 #0d281a, 0 8px 24px #0006;
     background-image: linear-gradient(135deg, #fff59c24, transparent 75%);
 }
+
+/* Postais de cada trilha. A imagem é parte do cartão e preserva a área de toque. */
+.level-grid .level-card {
+    overflow: hidden;
+    min-width: 0;
+    background-color: #081d18;
+}
+.level-grid .locked { opacity: .86; }
+.level-card canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 3.45rem;
+    object-fit: cover;
+    pointer-events: none;
+}
+.level-card .level-card-number {
+    position: relative;
+    color: #fffddb;
+    text-shadow: 0 2px 4px #000;
+    z-index: 1;
+}
+.level-card .level-card-lock-icon { z-index: 1; }
+.level-card .level-card-number small { color: #fffddb; }
+.level-card .level-card-number::before {
+    content: "";
+    position: absolute;
+    inset: -6px -8px;
+    background: #061b13b0;
+    border-radius: 6px;
+    z-index: -1;
+}
+.level-card .level-card-title { margin-top: .65rem; }
+.level-card .level-card-desc { color: #b4cbbf; }
+#startScreen {
+    background: linear-gradient(#04202363, #021e1bd9 48%, #03140ef0 90%);
+    backdrop-filter: none;
+}
+.overlay-foliage { display: none; }
+.intro-content .tagline { text-shadow: 0 1px 4px #000; color: #f7ffe6; }
+#collectionResult { font-size: .94rem; color: var(--cream); }
+@media (max-width: 768px) {
+    .level-card canvas { height: 100%; }
+    .level-card .level-card-number::before { inset: -3px -4px; }
+}
+.game-container:has(#startScreen:not(.hidden)) :is(.hud, .mobile-controls) { visibility: hidden; }

@@ -536,11 +536,175 @@
     label.textContent = chord ? chord + '   ·   ' + notes : notes;
   }
 
+  // Uma tomada em memória. Captura eventos musicais, sem abrir o microfone.
+  // A gravação só substitui a anterior quando a primeira tecla é tocada.
+  function createRecorder() {
+    const rec = document.getElementById('take-record');
+    const play = document.getElementById('take-play');
+    const save = document.getElementById('take-save');
+    const clock = document.getElementById('take-clock');
+    const label = document.getElementById('take-label');
+    const canvas = document.getElementById('take-roll');
+    const ctx = canvas.getContext('2d');
+    const events = [];
+    const open = new Set();
+    const limit = 60000;
+    let start = 0, duration = 0, index = 0, timer = 0, state = 'idle';
+
+    function draw(position) {
+      clock.textContent = (position / 1000).toFixed(1).replace('.', ',') + ' s';
+      const { width, height } = canvas;
+      const scale = width / Math.max(1000, duration);
+      ctx.clearRect(0, 0, width, height);
+      const end = Math.min(width, position * scale);
+      ctx.fillStyle = '#ffdf9170';
+      for (let i = 0; i <= 32; i++) {
+        const tick = i % 8 === 0 ? 13 : 6;
+        ctx.fillRect(Math.floor((width - 2) * i / 32), 3, 2, tick);
+        ctx.fillRect(Math.floor((width - 2) * i / 32), height - 3 - tick, 2, tick);
+      }
+      ctx.fillStyle = '#f1cf8420';
+      ctx.fillRect(0, 0, end, height);
+      for (const e of events) {
+        if (e.status !== 144) continue;
+        // Cada oitava ocupa uma faixa horizontal no rolo.
+        ctx.fillStyle = e.t <= position ? '#ffdb91' : '#846f51';
+        ctx.fillRect(e.t * scale, (108 - e.key) * (height - 8) / 87, Math.max(4, ((e.end ?? duration) - e.t) * scale), 4 + e.value / 26);
+      }
+      if (duration) {
+        ctx.fillStyle = '#fff3d4';
+        ctx.fillRect(end - 2, 0, 2, height);
+      }
+    }
+
+    function controls() {
+      rec.disabled = state === 'play';
+      rec.ariaPressed = String(state === 'record');
+      rec.lastElementChild.textContent = state === 'record' ? 'Parar' : 'Gravar';
+      play.disabled = state === 'record' || !duration;
+      play.ariaPressed = String(state === 'play');
+      play.lastElementChild.textContent = state === 'play' ? 'Parar' : 'Ouvir';
+      save.disabled = !duration || state !== 'idle';
+      label.textContent = state === 'record' ? (start ? 'Gravando' : 'Toque uma nota') :
+        state === 'play' ? 'Reproduzindo' : duration ? 'Sua gravação' : 'Até 60 s';
+    }
+
+    function append(status, key, value, t) {
+      // Na rearticulação, encerra o ataque anterior antes de gravar o novo.
+      // Isso mantém os pares NoteOn/NoteOff equilibrados no arquivo MIDI.
+      if (status === 144 && [...open].some(e => e.key === key)) append(128, key, 0, t);
+      const item = { status, key, value, t };
+      events.push(item);
+      if (status === 144) open.add(item);
+      if (status === 128) {
+        for (const e of open) if (e.key === key) { e.end = t; open.delete(e); }
+      }
+    }
+
+    function stop() {
+      if (state === 'idle') return;
+      clearTimeout(timer);
+      if (state === 'record' && start) {
+        duration = clamp(performance.now() - start, 1, limit);
+        for (const e of open) append(128, e.key, 0, duration);
+        if (pedalDown) append(176, 64, 0, duration);
+      }
+      state = 'idle';
+      releaseSources('take');
+      setPedal(false, 'take');
+      controls();
+      draw(duration);
+    }
+
+    function tick() {
+      const elapsed = performance.now() - start;
+      if (state === 'record') {
+        duration = Math.min(limit, elapsed);
+        if (elapsed >= limit) return stop();
+      } else if (state === 'play') {
+        while (index < events.length && events[index].t <= elapsed) {
+          const e = events[index++];
+          if (e.status === 144) noteOn(e.key, e.value / 127, 'take');
+          else if (e.status === 128) noteOff(e.key, 'take');
+          else setPedal(e.value !== 0, 'take');
+        }
+        if (elapsed >= duration) return stop();
+      }
+      draw(elapsed);
+      const untilNext = state === 'play' && events[index] ? events[index].t - elapsed : 40;
+      timer = setTimeout(tick, clamp(untilNext, 1, 40));
+    }
+
+    function write(status, key, value) {
+      if (state !== 'record') return;
+      if (!start) {
+        if (status !== 144) return;
+        events.length = 0;
+        start = performance.now();
+        if (pedalDown) append(176, 64, 127, 0);
+        controls();
+        tick();
+      }
+      append(status, key, value, Math.min(performance.now() - start, limit));
+    }
+
+    rec.onclick = (event) => {
+      // Após um clique, o espaço volta a comandar o pedal. Via teclado, preserva o foco.
+      if (event.detail) rec.blur();
+      if (state === 'record') return stop();
+      Engine.unlock();
+      state = 'record';
+      start = 0;
+      controls();
+      draw(0);
+    };
+    play.onclick = (event) => {
+      if (event.detail) play.blur();
+      if (state === 'play') return stop();
+      Engine.unlock();
+      state = 'play';
+      index = 0;
+      start = performance.now();
+      controls();
+      tick();
+    };
+
+    // Standard MIDI File 0. A 120 BPM e 500 pulsos por semínima,
+    // cada pulso dura 1 ms. Deltas usam grupos de 7 bits, do maior ao menor.
+    save.onclick = () => {
+      const track = [];
+      let last = 0;
+      for (const e of events) {
+        const time = Math.round(e.t);
+        const delta = time - last;
+        if (delta >= 16384) track.push(128 | (delta >> 14));
+        if (delta >= 128) track.push(128 | ((delta >> 7) & 127));
+        track.push(delta & 127, e.status, e.key, e.value);
+        last = time;
+      }
+      track.push(0, 255, 47, 0);
+      const n = track.length;
+      const header = [77,84,104,100, 0,0,0,6, 0,0, 0,1, 1,244, 77,84,114,107, n>>>24,n>>>16,n>>>8,n];
+      const file = new Blob([new Uint8Array(header), new Uint8Array(track)], { type: 'audio/midi' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(file);
+      link.download = 'piano.mid';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    };
+    controls();
+    draw(0);
+    return { write, stop };
+  }
+
+  let recorder;
+
   function noteOn(midi, velocity, source) {
     if (midi < 21 || midi > 108) return;
     let set = holders.get(midi);
     if (!set) { set = new Set(); holders.set(midi, set); }
     set.add(source);
+    recorder.write(144, midi, Math.max(1, Math.round(velocity * 127)));
     Engine.noteOn(midi, velocity);
     const el = keyEls.get(midi);
     if (el) {
@@ -557,7 +721,7 @@
   function noteOff(midi, source) {
     const set = holders.get(midi);
     if (!set || !set.delete(source)) return;
-    if (set.size === 0 && !pedalDown) Engine.noteOff(midi);
+    if (set.size === 0) { recorder.write(128, midi, 0); if (!pedalDown) Engine.noteOff(midi); }
     paintKey(midi);
     showKeys();
   }
@@ -571,7 +735,7 @@
       });
       if (changed) {
         removed = true;
-        if (set.size === 0 && !pedalDown) Engine.noteOff(midi);
+        if (set.size === 0) { recorder.write(128, midi, 0); if (!pedalDown) Engine.noteOff(midi); }
         paintKey(midi);
       }
     });
@@ -590,6 +754,7 @@
     const next = pedalLocked || pedals.size > 0;
     if (next === pedalDown) return;
     pedalDown = next;
+    recorder.write(176, 64, next ? 127 : 0);
     Engine.setReverb(settings.reverb, pedalDown);
     ui.sustainBtn.classList.toggle('active', pedalDown);
     ui.sustainBtn.setAttribute('aria-pressed', String(pedalDown));
@@ -891,6 +1056,7 @@
 
     window.addEventListener('keyup', (e) => {
       if (e.code === 'Space') {
+        if (e.target.closest?.('button') && !pedals.has('space')) return;
         if (isTypingTarget(e.target) && e.target.type !== 'range') return;
         e.preventDefault();
         setPedal(false);
@@ -1063,6 +1229,7 @@
   // ----- Ciclo de vida: aba oculta, foco perdido -----
 
   function panic(keepPedalLock) {
+    recorder.stop();
     if (ui.releaseAllPointers) ui.releaseAllPointers();
     releaseSources('k:');
     releaseSources('m:');
@@ -1124,6 +1291,7 @@
     ui.hint = document.querySelector('.instructions');
     if (!ui.piano || !ui.wrapper) return;
 
+    recorder = createRecorder();
     buildKeyboard();
     refreshShortcutLabels();
     bindPointer();

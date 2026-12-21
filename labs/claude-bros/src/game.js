@@ -31,6 +31,7 @@ function overlapsInset(a, b, inset) {
 
 export function createGame(emit = () => {}) {
     const solids = [];   // tiles com colisão
+    const byColumn = [];
     const coins = [];
     const enemies = [];
     const spikes = [];
@@ -118,6 +119,16 @@ export function createGame(emit = () => {}) {
                 }
             }
         }
+        // As caixas móveis têm largura menor que TILE, então invadem no
+        // máximo a coluna seguinte. Inclua também a anterior para correções
+        // de quina. A ordem original (linha, coluna) é preservada.
+        byColumn.length = 0;
+        for (let col = 0; col < COLS; col++) byColumn.push([]);
+        for (const tile of solids) {
+            for (let col = Math.max(0, tile.col - 1); col <= Math.min(COLS - 1, tile.col + 1); col++) {
+                byColumn[col].push(tile);
+            }
+        }
         // Sem 'P' no mapa, nasce no primeiro chão à esquerda.
         if (!hasSpawn) game.spawn = { x: TILE * 2, y: (ROWS - 3) * TILE + (TILE - player.h) };
     }
@@ -131,6 +142,8 @@ export function createGame(emit = () => {}) {
         player.grounded = false;
         player.skid = false;
         player.splashed = false;
+        player.airTime = 0;
+        player.coyote = 0;
         player.buffer = 0;
     }
 
@@ -151,13 +164,18 @@ export function createGame(emit = () => {}) {
 
     /* -------------------------------------------------------------- colisão --- */
 
+    function nearby(entity) {
+        const col = Math.max(0, Math.min(COLS - 1, Math.floor(entity.x / TILE)));
+        return byColumn[col];
+    }
+
     /* Movimento resolvido eixo a eixo: primeiro X (e empurra para fora), depois Y.
        Fazer os dois juntos faria o jogador "escalar" paredes ao correr contra elas. */
     function moveAxis(entity, dx, dy, isPlayer) {
         let landed = false;
 
         entity.x += dx;
-        for (const tile of solids) {
+        for (const tile of nearby(entity)) {
             if (!overlaps(entity, tile)) continue;
             if (dx > 0) entity.x = tile.x - entity.w;
             else if (dx < 0) entity.x = tile.x + tile.w;
@@ -165,7 +183,7 @@ export function createGame(emit = () => {}) {
         }
 
         entity.y += dy;
-        for (const tile of solids) {
+        for (const tile of nearby(entity)) {
             if (!overlaps(entity, tile)) continue;
             if (dy > 0) {
                 entity.y = tile.y - entity.h;
@@ -180,7 +198,7 @@ export function createGame(emit = () => {}) {
                     if (nudge !== 0) {
                         const keepX = entity.x;
                         entity.x += nudge;
-                        if (!solids.some((other) => overlaps(entity, other))) continue;
+                        if (!nearby(entity).some((other) => overlaps(entity, other))) continue;
                         entity.x = keepX;
                     }
                 }
@@ -360,7 +378,7 @@ export function createGame(emit = () => {}) {
             if (landed) {
                 probe.x = enemy.vx > 0 ? enemy.x + enemy.w + 2 : enemy.x - 4;
                 probe.y = enemy.y + enemy.h + 2;
-                if (!solids.some((tile) => overlaps(probe, tile))) enemy.vx *= -1;
+                if (!nearby(probe).some((tile) => overlaps(probe, tile))) enemy.vx *= -1;
             }
             if (enemy.y > WORLD_HEIGHT + TILE * 3) enemy.alive = false;
 

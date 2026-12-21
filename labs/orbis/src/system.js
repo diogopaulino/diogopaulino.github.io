@@ -30,7 +30,7 @@ import {
     NEBULA_VERT, NEBULA_FRAG,
     STARFIELD_VERT, STARFIELD_FRAG,
     MOON_FRAG
-} from './shaders.js?v=5';
+} from './shaders.js?v=7';
 import {
     GM_SUN, G, makeOrbit, orbitPosition, orbitPointAtE, orbitSpeed,
     poleToEcliptic, primeNodeToEcliptic, axialTilt, wrapPi
@@ -80,6 +80,8 @@ function planetUniforms(p) {
         uSunPos: { value: new THREE.Vector3(0, 0, 0) },
         uMap: { value: null },
         uUseMap: { value: 0 },
+        uNightMap: { value: null },
+        uEarth: { value: false },
         uPaint: { value: p.paint ?? 1 },
         uSpecGain: { value: p.spec ?? 0.15 }
     };
@@ -156,6 +158,7 @@ export class StarSystem {
         this.orbitLines = new THREE.Group();
         this.group.add(this.orbitLines);
         this._tex = new Map();
+        this._details = new Map();
     }
 
     _map(id) {
@@ -170,6 +173,67 @@ export class StarSystem {
         return this._tex.get(id);
     }
 
+    // As pinturas procedurais bastam para a visão geral. Os voos para um
+    // planeta reaproveitam o mesmo mapa e a mesma decodificação, mesmo se o
+    // usuário alternar entre planetas enquanto o primeiro ainda carrega.
+    _surface(id) {
+        if (this._details.has(id)) return this._details.get(id);
+        const image = new Image();
+        const nasa = ['earth', 'earth-night', 'moon'].includes(id);
+        const dir = nasa ? '../../shared/assets/' : '../../shared/assets/planets/';
+        image.decoding = 'async';
+        image.src = new URL(dir + id + '.webp', import.meta.url).href;
+        const pending = image.decode().then(() => {
+            const map = id === 'earth-night' ? new THREE.Texture() : this._map(id);
+            // O tamanho alocado na GPU não pode mudar depois do upload.
+            map.dispose();
+            map.colorSpace = THREE.SRGBColorSpace;
+            map.wrapS = THREE.RepeatWrapping;
+            map.image = image;
+            map.needsUpdate = true;
+            return map;
+        }).catch(() => {
+            // Preserve a pintura e permita outra tentativa no próximo voo.
+            this._details.delete(id);
+            return null;
+        });
+        this._details.set(id, pending);
+        return pending;
+    }
+
+    // As duas luas menores de Marte têm contorno irregular. A geometria
+    // gerada no Blender substitui as esferas só quando o foco chega a Marte.
+    async _martianMoons(body) {
+        if (body.rockyMoons) return;
+        body.rockyMoons = true;
+        try {
+            const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+            const { scene } = await new GLTFLoader().loadAsync(new URL('../assets/marte.glb', import.meta.url).href);
+            if (!this.bodies.includes(body)) return;
+            for (const { def, mesh } of body.moons) {
+                const rock = scene.getObjectByName(def.texture);
+                if (!rock) continue;
+                const radius = mesh.geometry.parameters.radius;
+                mesh.geometry.dispose();
+                mesh.geometry = rock.geometry.scale(radius, radius, radius);
+            }
+        } catch {
+            body.rockyMoons = false;
+        }
+    }
+
+    async _detail(body) {
+        const id = body.params.texture;
+        if (id === 'mars') this._martianMoons(body);
+        if (id !== 'earth') return this._surface(id);
+        this._surface('moon');
+        const [day, night] = await Promise.all([this._surface(id), this._surface('earth-night')]);
+        if (day && night) {
+            body.uniforms.uNightMap.value = night;
+            body.uniforms.uEarth.value = true;
+        }
+    }
+
     _buildBackground() {
         // Fundo "no infinito": acompanha a câmera (sem paralaxe) e é desenhado
         // antes de tudo, sem depth — nenhum planeta distante some atrás dele.
@@ -177,7 +241,7 @@ export class StarSystem {
         this.background.scale.setScalar(1.6); // estrelas a 61–138 u: pontos finos, como no céu real
         this.scene.add(this.background);
 
-        const nebGeo = new THREE.SphereGeometry(90, 32, 20);
+        const nebGeo = new THREE.SphereGeometry(90, 112, 64);
         this.nebulaUniforms = {
             uA: { value: new THREE.Color(0.03, 0.05, 0.14) },
             uB: { value: new THREE.Color(0.1, 0.03, 0.07) },
@@ -470,6 +534,7 @@ export class StarSystem {
         );
         clouds.scale.set(1, flat, 1);
         clouds.userData.planetIndex = index;
+        clouds.visible = p.clouds >= 0.01;
         holder.add(clouds);
 
         const atmosUniforms = {
@@ -493,6 +558,7 @@ export class StarSystem {
             })
         );
         atmos.scale.set(1, flat, 1);
+        atmos.visible = p.atmos > 0;
         holder.add(atmos);
 
         const span = p.ringSpan || [1.45, 2.35];
@@ -677,6 +743,8 @@ export class StarSystem {
         u.uPaint.value = params.paint ?? 1;
         u.uSpecGain.value = params.spec ?? u.uSpecGain.value;
 
+        body.clouds.visible = params.clouds >= 0.01;
+        body.atmos.visible = params.atmos > 0;
         body.cloudUniforms.uCover.value = params.clouds;
         body.atmosUniforms.uDensity.value = params.atmos;
         body.atmosUniforms.uAurora.value = params.aurora;
@@ -730,6 +798,8 @@ export class StarSystem {
     /** Foco: realça a órbita e mostra as órbitas das luas do planeta (−1 = sistema). */
     setSolo(index) {
         this.focusIndex = index;
+        const body = this.bodies[index];
+        if (body?.params.texture) this._detail(body);
         this.bodies.forEach((b, i) => {
             b.root.visible = true;
             b.moons.forEach((m) => { m.line.visible = i === index; });

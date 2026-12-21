@@ -36,7 +36,7 @@ Um laboratório aberto com **46 experimentos** que rodam direto no navegador —
 
 Uso a busca com várias palavras ou a tecla `/`. Os filtros ficam no endereço, como em [mundos 3D](https://diogopaulino.com.br/labs/?grupo=3d). A visualização em lista fica salva neste navegador.
 
-Compare as [imagens e medições dos 46 labs](tests/IMAGENS.md), a [segunda revisão](tests/REFINO.md) e a [auditoria inicial](tests/PLAYGROUND.md).
+Veja a [revisão dos 46 apps com capturas antes e depois](tests/REVISAO-46.md), as [medições de modelos e movimento](tests/REALISMO.md), as [imagens e medições dos 46 labs](tests/IMAGENS.md), a [segunda revisão](tests/REFINO.md) e a [auditoria inicial](tests/PLAYGROUND.md).
 
 Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaixo e da URL `https://diogopaulino.com.br/labs/<slug>/`.
 
@@ -79,14 +79,14 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 | 🧱 **[Tetris 90s](https://diogopaulino.com.br/labs/tetris/)** | Clássico estilo Game Boy com regras modernas — SRS, hold, sombra e T-spin |
 | 🐍 **[Retro Snake](https://diogopaulino.com.br/labs/snake/)** | Cobrinha Nokia 3310 |
 | 💣 **[Campo Minado 95](https://diogopaulino.com.br/labs/minesweeper/)** | Visual Windows 95 autêntico |
-| 🐣 **[RakuRaku Dinokun](https://diogopaulino.com.br/labs/tamagotchi/)** | Réplica do Dinkie Dino de 1997 |
+| 🐣 **[Dino de Bolso](https://diogopaulino.com.br/labs/tamagotchi/)** | Chaveiro virtual com cinco teclas, visor LCD e três caminhos de evolução |
 
 ### 🎨 Arte & Simulações
 
 | Projeto | O que é? |
 | :--- | :--- |
 | 💻 **[CyberOS Terminal](https://diogopaulino.com.br/labs/cyberos/)** | SO hacker no browser: janelas com encaixe, terminal, firewall, Oracle e cipher |
-| 🟢 **[Matrix](https://diogopaulino.com.br/labs/matrix/)** | Chuva Katakana com glow CRT |
+| 🟢 **[Matrix](https://diogopaulino.com.br/labs/matrix/)** | Chuva digital com katakana vetorial, modo cinema e captura em PNG |
 | 🌌 **[Aurora Flow](https://diogopaulino.com.br/labs/aurora-flow/)** | Noite polar generativa — cortinas, fiorde e campo magnético |
 | 🎨 **[Paint Lab](https://diogopaulino.com.br/labs/paint/)** | Desenho digital com pressão de caneta, camadas, zoom e autossalvamento |
 | 🪐 **[Gravity](https://diogopaulino.com.br/labs/gravity/)** | Sandbox orbital com integrador simplético — planetas, anéis, binárias e o horizonte de eventos |

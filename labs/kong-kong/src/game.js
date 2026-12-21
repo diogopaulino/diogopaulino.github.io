@@ -11,14 +11,13 @@ import {
   drawKong, drawScarfPickup, drawBanana, drawLetter, drawBalloon, drawBarrel,
   drawEnemy, drawBoss, drawExit, drawTile, drawBackground, drawForeground,
   drawWorldMap, drawTitle, drawHud, drawRollBarrel, roundRect
-} from './sprites.js?v=5';
+} from './sprites.js?v=7';
 
 const SOLID = new Set(['#', '=', '@', '*']);
 // Conjuntos fixos: evitam criar um Set novo a cada frame em overlapsTile().
 const VINE = new Set(['|']);
 const WATER = new Set(['~']);
 const SPIKES = new Set(['^']);
-const ONE_WAY = new Set(['-']);
 
 /** Tempo (s) em que telas de resultado ignoram pulo/Enter — evita pular a tela sem querer. */
 const SCREEN_LOCK = 0.5;
@@ -325,6 +324,8 @@ export class KongGame {
       jumpBuf: 0,
       state: 'idle',
       rollT: 0,
+      stride: 0,
+      spin: 0,
       invuln: 1.1,
       climbing: false,
       inBarrel: null,
@@ -543,14 +544,15 @@ export class KongGame {
       return;
     }
 
-    const rolling = p.rollT > 0;
-    if (inpt.consume('roll') && p.onGround && !rolling) {
+    if (inpt.consume('roll') && p.onGround && p.rollT <= 0) {
+      p.spin = 0;
       p.rollT = PHYS.ROLL_TIME;
       p.vx = p.facing * PHYS.ROLL_SPEED;
       this.audio.play('roll');
       this.burst(p.x + p.w / 2, p.y + p.h, 6, '#c07838', 50);
     }
 
+    const rolling = p.rollT > 0;
     if (rolling) {
       p.vx = p.facing * PHYS.ROLL_SPEED;
       p.state = 'roll';
@@ -619,7 +621,14 @@ export class KongGame {
 
     const wasGrounded = p.onGround;
     const fallSpeed = p.vy;
-    this.moveActor(p, dt, { ignoreOneWay: inpt.downHeld() && p.vy >= 0 && this.overlapsTile(p, ONE_WAY) });
+    const prevX = p.x;
+    // Os pés em repouso tocam a face superior de '-' sem invadir seu tile.
+    // Teste a intenção ao resolver o eixo Y, inclusive no primeiro passo.
+    this.moveActor(p, dt, { ignoreOneWay: inpt.downHeld() && p.vy >= 0 });
+    // Uma passada a cada 48 px. Na cambalhota, ângulo = distância / raio.
+    const travel = Math.abs(p.x - prevX);
+    if (rolling) p.spin += travel / 10;
+    else if (p.onGround) p.stride += travel * Math.PI / 24;
 
     if (!wasGrounded && p.onGround && fallSpeed > 260 && !rolling) {
       this.landingImpact(fallSpeed);
@@ -1322,19 +1331,23 @@ export class KongGame {
       }
     }
 
-    drawExit(ctx, level.exit.x, level.exit.y, this.t);
+    // Continue simulando o mapa inteiro. Evite desenhar objetos fora do
+    // enquadramento, reservando folga para halos, balanço e tremor.
+    const left = this.camX - 48;
+    const right = this.camX + VIEW_W + 48;
+    if (level.exit.x > left && level.exit.x < right) drawExit(ctx, level.exit.x, level.exit.y, this.t);
 
     for (const b of level.bananas) {
-      if (!b.taken) drawBanana(ctx, b.x, b.y, this.t, b.bunch);
+      if (!b.taken && b.x > left && b.x < right) drawBanana(ctx, b.x, b.y, this.t, b.bunch);
     }
     for (const L of level.letters) {
-      if (!L.taken) drawLetter(ctx, L.x, L.y, L.ch, this.t);
+      if (!L.taken && L.x > left && L.x < right) drawLetter(ctx, L.x, L.y, L.ch, this.t);
     }
     for (const e of level.extras) {
-      if (!e.taken) drawBalloon(ctx, e.x, e.y, this.t);
+      if (!e.taken && e.x > left && e.x < right) drawBalloon(ctx, e.x, e.y, this.t);
     }
     for (const b of level.barrels) {
-      if (b.used) continue;
+      if (b.used || b.x <= left || b.x >= right) continue;
       const chargeMax = b.kind === 'tnt' ? 1.05 : 0.85;
       const charge = b.occupied && (b.kind === 'tnt' || b.kind === 'cannon')
         ? clamp(1 - b.fuse / chargeMax, 0, 1)
@@ -1342,7 +1355,7 @@ export class KongGame {
       drawBarrel(ctx, b.x, b.y, b.kind === 'cannon' ? 'cannon' : b.kind, this.t, b.angle || 0, charge);
     }
     for (const e of level.enemies) {
-      if (e.alive) drawEnemy(ctx, e, this.t);
+      if (e.alive && e.x > left && e.x < right) drawEnemy(ctx, e, this.t);
     }
     for (const h of level.hazards) drawRollBarrel(ctx, h.x + h.w / 2, h.y + h.h / 2, h.spin);
     if (level.boss && (level.boss.alive || level.boss.state === 'dead')) {
@@ -1360,7 +1373,10 @@ export class KongGame {
         state: p.state,
         scarf: p.scarf,
         flash: p.invuln > 0 && !p.dead,
-        squash: p.squash
+        squash: p.squash,
+        stride: p.stride,
+        spin: p.spin,
+        grounded: p.onGround
       });
     }
 

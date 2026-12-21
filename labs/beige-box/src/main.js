@@ -9,8 +9,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 
-import { createTextures } from './textures.js?v=3';
-import { buildWorld } from './models.js?v=5';
+import { createTextures } from './textures.js?v=4';
+import { buildWorld } from './models.js?v=6';
 import { CrtOs } from './crt.js?v=3';
 import { DeskAudio } from './audio.js?v=2';
 
@@ -42,6 +42,10 @@ class BeigeBox {
     constructor() {
         this.canvas = document.getElementById('scene');
         this.dom = {
+            pcPower: document.getElementById('pcPower'),
+            monitor: document.getElementById('monitorView'),
+            lamp: document.getElementById('deskLight'),
+            shade: document.getElementById('shade'),
             hud: document.getElementById('hud'),
             status: document.getElementById('statusLine'),
             tooltip: document.getElementById('tooltip'),
@@ -392,6 +396,16 @@ class BeigeBox {
             this.dom.sound.setAttribute('aria-pressed', this.muted ? 'false' : 'true');
         });
         this.dom.reset.addEventListener('click', () => this.resetCamera());
+        this.dom.pcPower.addEventListener('click', () => {
+            this.audio.init();
+            this.togglePower();
+        });
+        this.dom.monitor.addEventListener('click', () => {
+            if (this.monitorView) this.resetCamera();
+            else this.showMonitor();
+        });
+        this.dom.lamp.addEventListener('click', () => this.interact('lamp'));
+        this.dom.shade.addEventListener('click', () => this.interact('blinds'));
         this.bindMobileKeyboard();
         if (window.matchMedia('(pointer: coarse)').matches && this.dom.hint) {
             this.dom.hint.textContent = 'Arraste para orbitar · pinça para zoom · toque para mexer';
@@ -421,6 +435,7 @@ class BeigeBox {
         btn.addEventListener('click', () => {
             this.audio.init();
             if (!this.crt.power) this.togglePower();
+            this.showMonitor();
             this.crt.skipBoot();
             if (this.crt.mode === 'saver') this.crt.mode = 'win';
             input.value = '';
@@ -458,6 +473,7 @@ class BeigeBox {
 
     runQuickCommand(cmd) {
         if (!cmd) return;
+        if (!this.monitorView) this.showMonitor();
         this.audio.init();
         if (!this.crt.power) {
             this.togglePower();
@@ -549,7 +565,8 @@ class BeigeBox {
                 this.togglePower();
                 return;
             }
-            this.togglePower();
+            if (id === 'crt' && this.crt.power) this.showMonitor();
+            else this.togglePower();
             return;
         }
 
@@ -565,7 +582,7 @@ class BeigeBox {
             return;
         }
         if (id === 'blinds') {
-            refs.blindsOpen = refs.blindsOpen > 0.5 ? 0.08 : 0.85;
+            this.syncBlinds(refs.blindsOpen > 0.5 ? 0.08 : 0.85);
             this.audio.blinds();
             this.say(refs.blindsOpen > 0.5 ? 'A lua entra inteira.' : 'Persianas quase fechadas.');
             return;
@@ -630,6 +647,9 @@ class BeigeBox {
             return;
         }
         if (id === 'mug') {
+            this.intro = 0;
+            this.controls.minDistance = 0.22;
+            this.focus = { target: new THREE.Vector3(0.62, 0.81, 0.28), cam: new THREE.Vector3(0.68, 0.94, 0.50), t: 0 };
             this.say('Café de 1994. O vapor insiste em existir.');
             return;
         }
@@ -682,6 +702,8 @@ class BeigeBox {
 
     togglePower() {
         const on = this.crt.togglePower();
+        this.dom.pcPower.setAttribute('aria-pressed', String(on));
+        this.dom.pcPower.textContent = on ? 'Desligar' : 'Ligar PC';
         if (on) {
             this.audio.crtOn();
             this.say('POST. 640K OK. O fósforo acende em verde.');
@@ -719,6 +741,7 @@ class BeigeBox {
 
     syncLamp(on) {
         this.refs.lampOn = on;
+        this.dom.lamp.setAttribute('aria-pressed', String(on));
         this.lampLight.intensity = on ? 3.4 : 0;
         this.refs.lampBulb.material.emissiveIntensity = on ? 1.8 : 0.05;
         this.renderer.toneMappingExposure = on ? 1.05 : 0.82;
@@ -726,6 +749,7 @@ class BeigeBox {
 
     syncBlinds(open) {
         this.refs.blindsOpen = open;
+        this.dom.shade.setAttribute('aria-pressed', String(open > 0.5));
     }
 
     pressKey(i) {
@@ -734,14 +758,37 @@ class BeigeBox {
     }
 
     focusObject(obj) {
+        this.intro = 0;
         obj.getWorldPosition(this._v);
-        this.focus = {
-            target: this._v.clone(),
-            t: 0
-        };
+        const target = this._v.clone();
+        this.focus = { target, t: 0 };
+        if (obj.userData.iid?.startsWith('poster-')) {
+            const distance = Math.max(1.36, 0.86 / this.camera.aspect);
+            this.focus.cam = target.clone().add(new THREE.Vector3(0, 0.21 * distance, distance));
+        }
+    }
+
+    setMonitorView(enabled) {
+        this.monitorView = enabled;
+        this.intro = 0;
+        this.dom.hud.classList.toggle('is-monitor', enabled);
+        this.dom.monitor.setAttribute('aria-pressed', String(enabled));
+        this.dom.monitor.textContent = enabled ? 'Ver mesa' : 'Ampliar tela';
+        this.controls.minDistance = enabled ? 0.38 : 0.85;
+        this.controls.maxPolarAngle = enabled ? Math.PI / 2 : 1.42;
+        this.refs.chair.visible = !enabled;
+    }
+
+    showMonitor() {
+        this.setMonitorView(true);
+        const target = this.refs.screenMesh.getWorldPosition(new THREE.Vector3());
+        const distance = Math.max(0.53, 0.43 / this.camera.aspect);
+        const cam = target.clone().add(new THREE.Vector3(0, 0.006, distance));
+        this.focus = { target, cam, t: 0 };
     }
 
     resetCamera() {
+        this.setMonitorView(false);
         this.focus = {
             target: HOME_TARGET.clone(),
             cam: HOME_CAM.clone(),
@@ -773,6 +820,10 @@ class BeigeBox {
             this.say('Alt+F4 emocional. De volta ao prompt.');
             return;
         }
+        if (e.key === 'Escape' && this.monitorView) {
+            this.resetCamera();
+            return;
+        }
         if (!this.crt.power) return;
         if (e.key === 'Enter' || e.key === 'Backspace' || e.key.length === 1) {
             e.preventDefault();
@@ -790,7 +841,7 @@ class BeigeBox {
         this._last = tNow;
         this.time += dt;
 
-        this.controls.enabled = this.intro <= 0 && !this.focus && !this.screenDrag;
+        this.controls.enabled = this.intro <= 0 && !this.focus && !this.screenDrag && !this.monitorView;
         if (this.intro > 0) {
             this.intro = Math.max(0, this.intro - dt * 0.35);
             const k = 1 - Math.pow(this.intro, 2);
@@ -800,10 +851,10 @@ class BeigeBox {
 
         if (this.focus) {
             this.focus.t += dt;
-            const k = 1 - Math.exp(-dt * 4.2);
+            const k = REDUCED_MOTION ? 1 : 1 - Math.exp(-dt * 7);
             this.controls.target.lerp(this.focus.target, k);
             if (this.focus.cam) this.camera.position.lerp(this.focus.cam, k);
-            if (this.focus.t > 1.4) this.focus = null;
+            if (REDUCED_MOTION || this.focus.t > 0.95) this.focus = null;
         }
 
         this.controls.update();
@@ -831,7 +882,7 @@ class BeigeBox {
 
         const open = this.refs.blindsOpen;
         this.refs.blindSlats.forEach((s) => {
-            s.rotation.x += (open * 0.95 - s.rotation.x) * Math.min(1, dt * 4);
+            s.rotation.z += (open * 1.66 - s.rotation.z) * (1 - Math.exp(-dt * 5));
         });
         this.moon.intensity = 0.35 + open * 0.9;
         this.windowGlow.intensity = 1.2 + open * 1.4;
@@ -940,6 +991,7 @@ class BeigeBox {
         const w = window.innerWidth;
         const h = window.innerHeight;
         this.camera.aspect = w / h;
+        if (this.monitorView) this.showMonitor();
         this.camera.updateProjectionMatrix();
         this.renderer.setSize(w, h, false);
         if (this.composer) this.composer.setSize(w, h);

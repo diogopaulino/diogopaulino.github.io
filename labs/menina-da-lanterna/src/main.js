@@ -26,15 +26,17 @@
  */
 
 import * as THREE from 'three';
+import { storyProp } from '../../shared/story-props.js';
+import { chapterNotes, readPage } from '../../shared/storybook.js';
 import { createStage, STAGE_TIERS } from '../../shared/gfx/stage.js';
-import { CHAPTERS, QUALITY, STORAGE_KEY, PLAYER, STORY, ROOT_ORDER, ROOT_NAMES } from './config.js?v=22';
+import { CHAPTERS, QUALITY, STORAGE_KEY, PLAYER, STORY, ROOT_ORDER, ROOT_NAMES } from './config.js?v=23';
 import { clamp, detectTouch, formatTime, lerp, damp, smoothstep } from './utils.js?v=22';
 import { Input } from './input.js?v=23';
 import { bindAdventurePad } from '../../shared/game-keyboard.js?v=2';
 import { GameAudio } from './audio.js?v=22';
 import { Hud, statsBlock } from './hud.js?v=23';
 import { Player } from './player.js?v=22';
-import { createValley } from './world.js?v=22';
+import { createValley } from './world.js?v=23';
 import { nearestInteractable } from './npcs.js?v=22';
 import { LightTrail } from './trail.js?v=22';
 import { Guide } from '../../shared/gfx/guide.js?v=1';
@@ -141,7 +143,17 @@ class Game {
         this.hud.setLoading(0.14, 'Abrindo Vale-da-Bruma…');
         await new Promise((r) => requestAnimationFrame(() => r()));
 
+        const arch = storyProp(new URL('../arco.glb', import.meta.url));
         this.valley = await createValley(stage, this.quality, (p, text) => this.hud.setLoading(p, text));
+        this.villageArch = await arch;
+        if (this.villageArch) {
+            const x = 1.3, z = 133.5;
+            const village = this.valley.zones[0];
+            this.villageArch.position.set(x, village.heightAt(x, z), z);
+            this.scene.add(this.villageArch);
+            // A corda deixa a trilha livre. Colisão só nos dois mastros.
+            for (const side of [-1, 1]) village.addCollider(x + side * 3.65, z, 0.16, 3.8);
+        }
         const shadowSize = this._lanternShadowSize();
         this.player = new Player(this.scene, this.valley, { shadow: shadowSize > 0, shadowSize: shadowSize || 512, detail: stage.tier === 'low' ? 1 : 2 });
         this.trail = new LightTrail(this.valley.glows, 10);
@@ -266,6 +278,10 @@ class Game {
         });
         // tocar em qualquer lugar do diálogo também avança
         this.hud.el.dialogue.addEventListener('click', () => this._advanceDialogue());
+        document.getElementById('dialogueBack').addEventListener('click', (event) => {
+            event.stopPropagation();
+            if (this.dialogue?.page > 0) readPage(this.hud, this.dialogue, this.dialogue.page - 1);
+        });
         // o aviso "E …" é um botão: tocar nele interage
         this.hud.el.prompt.addEventListener('click', () => {
             if (this.state === 'playing') this.input.interactPressed = true;
@@ -421,6 +437,7 @@ class Game {
         const ch = CHAPTERS[index];
         this.chapterIndex = index;
         this.chapter = ch;
+        this.seekMemory = false;
         this.world = this.valley.enter(index);
         if (menu) this.valley.calm();
         this.dawn = 0;
@@ -565,8 +582,13 @@ class Game {
 
     /** "Pular": encerra a abertura do capítulo ou adianta o nascer do sol final. */
     _skip() {
-        if (this.state === 'intro') this.introT = 99;
-        else if (this.state === 'dawn') this.dawnT = Math.max(this.dawnT, 15);
+        if (this.state === 'intro') {
+            // Ao pular a câmera, encerre também a cortina. Com poucos
+            // quadros por segundo ela ainda cobria os primeiros comandos.
+            this.fade = 0;
+            this.fadeEl.style.opacity = '0';
+            this.introT = 99;
+        } else if (this.state === 'dawn') this.dawnT = Math.max(this.dawnT, 15);
     }
 
     _beginIntro() {
@@ -605,6 +627,19 @@ class Game {
         this.state = 'pause';
         this.hud.setState('pause');
         this.hud.showPause(true);
+        const target = this._guideTarget();
+        const status = Math.round(this.player.fuel) + '% de chama';
+        const hint = this.lowFuel ? 'Apanhe vaga-lumes ou pare ao lado de um lampião aceso para recuperar a chama.' : this.chapter.hint;
+        const memory = this.world.interactables.find(i => i.kind === 'memory' && !i.done && i.id !== 'carta');
+        chapterNotes(this.chapter, status + (target ? ' · ' + target.name : ''), hint, memory ? {
+            active: this.seekMemory,
+            label: 'Localizar lembrança',
+            toggle: () => {
+                this.seekMemory = !this.seekMemory;
+                this.resume();
+                if (this.seekMemory && this.lowFuel) this.hud.say('Recupere a chama primeiro. A trilha volta à lembrança depois.', 4);
+            }
+        } : null);
         this.input.exitLock();
         // o teclado segue ligado para P/Esc tirarem da pausa (o mundo não anda em 'pause')
     }
@@ -793,6 +828,11 @@ class Game {
             }
         }
 
+        // Uma chama fraca sempre tem prioridade sobre a busca opcional.
+        if (this.seekMemory) {
+            const memory = first('memory');
+            if (memory) return at(memory, 'Lembrança');
+        }
         if (id === 'aldeia') {
             if (!w.progress.talked) return at(first('talk'), 'Tomás');
             const carta = first('memory', (m) => m.id === 'carta');
@@ -886,7 +926,9 @@ class Game {
         this.player.cameraPosition(CAM, this.world, dt || 0.016);
         this.player.lookAt(LOOK);
         const k = 1 - Math.exp(-12 * (dt || 0.016));
-        this.camera.position.lerp(CAM, k);
+        // Não amortecer a aproximação de novo depois de uma colisão.
+        if (this.player.camFree < this.player.camDist - 0.01) this.camera.position.copy(CAM);
+        else this.camera.position.lerp(CAM, k);
         this.camera.lookAt(LOOK);
     }
 
@@ -1043,6 +1085,7 @@ class Game {
         if (near.kind === 'memory') {
             near.collect();
             this.memories += 1;
+            this.seekMemory = false;
             this.score += 90;
             this.audio.pickup();
             this.hud.setMemories(this.memories, CHAPTERS.length);
@@ -1165,14 +1208,13 @@ class Game {
         this.hud.setState('dialogue');
         this.input.exitLock();
         this.input.enabled = true;
-        this.hud.showDialogue(speaker, lines[0]);
-        this.dialogue.lines.shift();
+        readPage(this.hud, this.dialogue, 0);
     }
 
     _advanceDialogue() {
         if (!this.dialogue) return;
-        if (this.dialogue.lines.length) {
-            this.hud.showDialogue(this.dialogue.speaker, this.dialogue.lines.shift());
+        if (this.dialogue.page + 1 < this.dialogue.lines.length) {
+            readPage(this.hud, this.dialogue, this.dialogue.page + 1);
             this.audio.chime();
             return;
         }

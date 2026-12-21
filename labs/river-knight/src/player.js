@@ -158,12 +158,15 @@ export class Player {
 
     /** Empurrão de colisão: (nx, nz) aponta para longe do obstáculo, `j` em m/s. */
     bump(nx, nz, j, surgeLoss = 0.45) {
-        // projeta o impulso no referencial do casco
-        const fx = Math.sin(this.heading);
-        const fz = -Math.cos(this.heading);
-        this.u = this.u * (1 - surgeLoss) + (nx * fx + nz * fz) * j;
-        this.v += nx * Math.cos(this.heading) + nz * Math.sin(this.heading) > 0 ? j : -j;
-        this.r += (Math.random() - 0.5) * 0.4;
+        // Projeções ortogonais na proa e em boreste. O impacto frontal
+        // desacelera sem inventar uma deriva lateral nem girar por sorteio.
+        const sin = Math.sin(this.heading);
+        const cos = Math.cos(this.heading);
+        const impulse = j / (Math.hypot(nx, nz) || 1);
+        const side = (nx * cos + nz * sin) * impulse;
+        this.u = this.u * (1 - surgeLoss) + (nx * sin - nz * cos) * impulse;
+        this.v += side;
+        this.r = clamp(this.r + side * 0.06, -BOAT.maxYawRate, BOAT.maxYawRate);
     }
 
     get position() {
@@ -194,7 +197,7 @@ export class Player {
         }
         this.distance = -this.z;
         if (this.bankContact) {
-            if (Math.random() < 0.35) effects.splash(this.x + this.bankContact * 2, 0.2, this.z, 3, 0.6);
+            if (Math.random() < 21 * dt) effects.splash(this.x + this.bankContact * 2, 0.2, this.z, 3, 0.6);
             ctx.onScrape?.();
         }
 
@@ -253,13 +256,15 @@ export class Player {
         const sternZ = this.z - fz * 8.6;
         const wakeW = 1.2 + speedRatio * 1.5;
         const wakeA = 0.35 + speedRatio * 0.75;
-        effects.wake.push(sternX - rx * 1.15, sternZ - rz * 1.15, wakeW, wakeA);
-        effects.wake.push(sternX + rx * 1.15, sternZ + rz * 1.15, wakeW, wakeA);
+        // Um ponto por seção da esteira. Alternar os bordos do casco
+        // a cada quadro fazia a faixa dobrar sobre si mesma e durar menos em 120 Hz.
+        effects.wake.push(sternX, sternZ, wakeW, wakeA);
 
-        if (Math.random() < speedRatio * 0.55) {
+        // Taxas em emissões/s para preservar a densidade em telas rápidas.
+        if (Math.random() < speedRatio * 33 * dt) {
             effects.splash(this.x + fx * 7.4, wy + 0.05, this.z + fz * 7.4, 2, 0.16 + speedRatio * 0.3);
         }
-        if (Math.random() < 0.06 + speedRatio * 0.16) {
+        if (Math.random() < (3.6 + speedRatio * 9.6) * dt) {
             const side = Math.random() < 0.5 ? -1 : 1;
             effects.splash(this.x + rx * side * 2.2, wy + 0.02, this.z + rz * side * 2.2, 1, 0.12 + speedRatio * 0.16);
         }
@@ -285,7 +290,7 @@ export class Player {
             const glow = 0.6 + Math.sin(time * 12) * 0.4;
             this.parts.setEmissive(glow * 0.16, glow * 0.05, 0);
             this._furyOn = true;
-            if (Math.random() < 0.4) {
+            if (Math.random() < 24 * dt) {
                 effects.fire(this.x, wy + 1.6, this.z + 1.2, 1, 0.7);
             }
         } else if (this._furyOn) {

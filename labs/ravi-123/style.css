@@ -266,3 +266,51 @@ html[data-fit="side"] #rotate-hint {
 @media (min-width: 760px) {
   #frame::after { background: repeating-linear-gradient(#0001 0 1px, transparent 1px 4px); }
 }
+
+/* Caderno da festa. O jogo fica em pausa enquanto o caderno está aberto. */
+#btn-plan { width: 76px; gap: 5px; font-size: 14px; }
+#plan {
+  margin: auto;
+  width: min(90vw, 410px);
+  max-height: 90dvh;
+  padding: clamp(14px, 4vw, 24px);
+  color: #322a52;
+  font: 600 16px/1.4 "Trebuchet MS", system-ui, sans-serif;
+  background: repeating-linear-gradient(transparent 0 23px,#ad793b19 23px 24px), #fff4d3;
+  border: 5px solid #ce8d24;
+  border-radius: 14px;
+  box-shadow: 0 0 0 3px #191026, inset 0 0 0 2px #fffbe7;
+}
+#plan::backdrop { background: #070820b8; }
+#plan h2 { font-size: clamp(20px, 5vw, 26px); }
+#plan p { margin-top: 6px; }
+#plan ol { list-style: none; margin-block: 15px; }
+#plan li { position: relative; padding: 8px 0 8px 35px; }
+#plan li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 7px;
+  border: 2px solid;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  text-align: center;
+}
+#plan li.done::before { content: "✓"; background: #23764a; color: #fff; }
+#plan li span { display: block; font-size: 14px; font-weight: 500; }
+#plan form { display: flex; gap: 6px; }
+#plan button { flex: 1; font-size: 14px; }
+#plan-again { border-color: #8e4932; background: #fff4db; color: #8e4932; }
+#number-pad { display: none; }
+@media (max-width: 500px) and (min-height: 680px), (max-width: 395px) and (min-height: 620px) {
+  #number-pad:not(:empty) {
+    position: absolute;
+    top: calc(50% + var(--top) / 2 + var(--sh) / 2 + 16px);
+    display: grid;
+    gap: 6px;
+    grid-template-columns: repeat(5, 48px);
+  }
+  #number-pad button { width: 48px; }
+  #rotate-hint { display: none; }
+}

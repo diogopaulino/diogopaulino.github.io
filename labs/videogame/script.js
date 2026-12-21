@@ -6,6 +6,9 @@ const App = {
     isManualFullscreen: false,
     basePath: window.location.href.substring(0, window.location.href.lastIndexOf('/') + 1),
     allGames: [],
+    shelf: 'all',
+    favorites: new Set(),
+    recent: [],
     settings: {
         scale: 'max',
         filter: 'pixel'
@@ -72,6 +75,53 @@ const App = {
         this.loadCatalog();
         this.db.open().catch(() => { });
     },
+    // Só IDs conhecidos da biblioteca. Arquivos abertos no aparelho ficam fora do histórico.
+    readShelf(name) {
+        try {
+            const raw = JSON.parse(localStorage.getItem('emu-' + name));
+            return Array.isArray(raw) ? raw.filter(id => this.allGames.some(g => g.id === id)) : [];
+        } catch { return []; }
+    },
+    writeShelf(name, ids) {
+        try { localStorage.setItem('emu-' + name, JSON.stringify([...ids])); }
+        catch { /* A seleção continua valendo enquanto esta página estiver aberta. */ }
+    },
+    rememberGame(rom) {
+        const game = this.allGames.find(g => g.file === rom);
+        if (!game) return;
+        this.recent = [game.id, ...this.recent.filter(id => id !== game.id)].slice(0, 12);
+        this.writeShelf('recent', this.recent);
+    },
+    changeShelf(name) {
+        this.shelf = name;
+        for (const tab of document.querySelectorAll('[data-shelf]')) {
+            tab.setAttribute('aria-pressed', String(tab.dataset.shelf === name));
+        }
+        this.filterLibrary();
+    },
+    filterLibrary() {
+        // O filtro não desmonta capas decodificadas nem reinicia a observação.
+        const terms = this.ui.searchInput.value.toLocaleLowerCase('pt-BR').trim().split(/\s+/);
+        let visible = 0;
+        for (const card of this.ui.grid.querySelectorAll('.game-card')) {
+            const { id } = card.dataset;
+            const order = this.shelf === 'recent' ? this.recent.indexOf(id) : 0;
+            const eligible = this.shelf !== 'favorites' || this.favorites.has(id);
+            card.hidden = !eligible || order < 0 || !terms.every(term => card.dataset.search.includes(term));
+            card.style.order = String(order);
+            if (!card.hidden) visible++;
+        }
+        this.showCount(visible);
+        const empty = this.ui.grid.querySelector('.empty-games');
+        if (empty) {
+            empty.hidden = visible > 0;
+            if (!visible) empty.textContent = this.shelf === 'favorites' && !this.favorites.size
+                ? 'Marque uma estrela para guardar um jogo aqui.'
+                : this.shelf === 'recent' && !this.recent.length
+                    ? 'Seus últimos 12 jogos da biblioteca aparecerão aqui.'
+                    : 'Nenhum jogo encontrado.';
+        }
+    },
     loadSettings() {
         this.settings.scale = this.getStoredSetting('scale', 'max', ['max', 'stretch']);
         this.settings.filter = this.getStoredSetting('filter', 'pixel', ['pixel', 'retro', 'smooth']);
@@ -114,7 +164,22 @@ const App = {
 
         grid?.addEventListener('click', e => {
             const card = e.target.closest('.game-card');
-            if (card && card.dataset.id) this.startGameById(card.dataset.id)
+            if (!card) return;
+            const star = e.target.closest('.favorite');
+            if (!star) return this.startGameById(card.dataset.id);
+            const id = card.dataset.id;
+            if (this.favorites.has(id)) this.favorites.delete(id);
+            else this.favorites.add(id);
+            star.setAttribute('aria-pressed', String(this.favorites.has(id)));
+            this.writeShelf('favorites', this.favorites);
+            this.filterLibrary();
+            if (card.hidden) {
+                const next = grid.querySelector('.game-card:not([hidden]) .favorite');
+                (next || document.querySelector('[data-shelf="favorites"]')).focus();
+            }
+        });
+        document.querySelectorAll('[data-shelf]').forEach(tab => {
+            tab.addEventListener('click', () => this.changeShelf(tab.dataset.shelf));
         });
         const retry = document.getElementById('library-retry');
         retry.addEventListener('click', () => this.probeLibrary());
@@ -123,20 +188,9 @@ const App = {
         });
         window.addEventListener('offline', () => this.setLibraryOnline(false));
         let searchTimeout;
-        searchInput?.addEventListener('input', e => {
+        searchInput?.addEventListener('input', () => {
             clearTimeout(searchTimeout);
-            searchTimeout = setTimeout(() => {
-                // Preserva as capas já decodificadas ao refinar a busca.
-                const terms = e.target.value.toLowerCase().trim().split(/\s+/);
-                let visible = 0;
-                for (const card of grid.querySelectorAll('.game-card')) {
-                    card.hidden = !terms.every(term => card.textContent.toLowerCase().includes(term));
-                    if (!card.hidden) visible++;
-                }
-                this.showCount(visible);
-                const empty = grid.querySelector('.empty-games');
-                if (empty) empty.hidden = visible > 0;
-            }, 80);
+            searchTimeout = setTimeout(() => this.filterLibrary(), 80);
         });
 
         // Aba escondida: pausa o emulador e solta teclas presas. Ao voltar, retoma sozinho
@@ -332,10 +386,15 @@ const App = {
             // Set initial state
             buttons.forEach(btn => {
                 btn.classList.toggle('active', btn.dataset.value === this.settings[setting]);
+                btn.setAttribute('aria-pressed', String(btn.dataset.value === this.settings[setting]));
 
                 btn.addEventListener('click', () => {
                     this.saveSetting(setting, btn.dataset.value);
-                    buttons.forEach(b => b.classList.toggle('active', b === btn));
+                    for (const b of document.querySelectorAll(`[data-setting="${setting}"] button`)) {
+                        const active = b.dataset.value === btn.dataset.value;
+                        b.classList.toggle('active', active);
+                        b.setAttribute('aria-pressed', String(active));
+                    }
                 });
             });
         });
@@ -404,7 +463,8 @@ const App = {
         if (this.isManualFullscreen) this.exitManualFullscreen();
         // Devolve o foco ao último jogo escolhido (navegação por teclado não se perde).
         const card = this.lastCardId && this.ui.grid.querySelector(`[data-id="${CSS.escape(this.lastCardId)}"]`);
-        card?.focus({ preventScroll: false });
+        this.filterLibrary();
+        card?.querySelector('.game-launch')?.focus({ preventScroll: false });
         await this.stopEmulator()
     },
     showPlayer(name) {
@@ -723,6 +783,7 @@ const App = {
             if (id !== this.launchId) return;
             this.emulator = emulator;
             this.currentCore = core;
+            this.rememberGame(rom);
             this.applySettings();
             if (typeof romToLoad === 'string') this.setLibraryOnline(true);
             this.showStartHint();
@@ -1114,6 +1175,8 @@ const App = {
         try {
             if (typeof gamesCatalog !== 'undefined') {
                 this.allGames = gamesCatalog;
+                this.favorites = new Set(this.readShelf('favorites'));
+                this.recent = this.readShelf('recent');
                 this.renderGames(this.allGames);
                 this.probeLibrary();
             } else throw new Error('Catálogo não encontrado')
@@ -1178,7 +1241,8 @@ const App = {
         this.ui.grid.innerHTML = games.map((g, index) => {
             const t = g.title.replace(/"/g, '&quot;');
             return `
-                <button class="game-card" data-id="${g.id}">
+                <article class="game-card" data-id="${g.id}" data-search="${(t + ' ' + g.platform).toLowerCase()}">
+                    <button type="button" class="game-launch">
                     <div class="game-cover" aria-hidden="true">
                         <img alt="" data-cover="${index}" decoding="async" loading="lazy"
                              fetchpriority="${index < 4 ? 'high' : 'low'}">
@@ -1192,7 +1256,12 @@ const App = {
                             <span class="game-platform">${g.platform}</span>
                         </div>
                     </div>
-                </button>
+                    </button>
+                    <button class="favorite" type="button" aria-pressed="${this.favorites.has(g.id)}"
+                        aria-label="Favorito · ${t}"><svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M12 2l3.1 6.3 7 .9-5 5 1.2 7L12 18 5.7 21.2l1.2-7-5-5 7-.9Z"/>
+                        </svg></button>
+                </article>
             `;
         }).join('') + '<p class="empty-games" role="status" hidden>Nenhum jogo encontrado.</p>';
         this.observeCovers(games);

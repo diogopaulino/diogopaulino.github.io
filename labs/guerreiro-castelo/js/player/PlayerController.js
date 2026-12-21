@@ -124,9 +124,8 @@ export class PlayerController {
         this.vz += (tz - this.vz) * k;
 
         /* pulo: buffer + coyote time */
-        if (input.move.jump) this.jumpBuffer = BUFFER;
+        this.jumpBuffer = input.move.jump ? BUFFER : Math.max(0, this.jumpBuffer - dt);
         input.move.jump = false;
-        this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
         this.coyote = p.grounded ? COYOTE : Math.max(0, this.coyote - dt);
         if (this.jumpBuffer > 0 && this.coyote > 0 && !crouch && this.stunT <= 0) {
             this.vy = this.jumpSpeed;
@@ -139,15 +138,25 @@ export class PlayerController {
         /* gravidade assimétrica + corte do pulo variável */
         let g = this.vy > 0 ? G_UP : G_DOWN;
         if (this.vy > 0 && this.jumping && !input.move.jumpHeld) g *= JUMP_CUT;
-        this.vy = Math.max(-TERMINAL, this.vy - g * dt);
-        const y = p.position.y + this.vy * dt;
+        // A média entre v inicial e final integra a parábola de cada fase.
+        // Desligue o encaixe de 8 cm na subida: em 120 Hz o primeiro passo
+        // do salto é de apenas 5,7 cm e seria absorvido pelo chão.
+        const vy0 = this.vy;
+        this.vy = Math.max(-TERMINAL, vy0 - g * dt);
+        const y = p.position.y + (vy0 + this.vy) * 0.5 * dt;
 
         const res = this.collision.resolveCapsule(
             p.position.x, y, p.position.z,
             p.collider.radius, p.collider.height,
-            this.vx, this.vz, dt, 0.42
+            this.vx, this.vz, dt, 0.42, vy0 > 0 ? 0 : 0.08
         );
 
+        // A componente bloqueada não contribui para a passada, o som
+        // percebido pelos guardas, a corrida ou o campo de visão.
+        if (dt > 0) {
+            this.vx = clamp((res.x - p.position.x) / dt, -Math.abs(this.vx), Math.abs(this.vx));
+            this.vz = clamp((res.z - p.position.z) / dt, -Math.abs(this.vz), Math.abs(this.vz));
+        }
         p.position.set(res.x, res.y, res.z);
         p.grounded = res.grounded;
         if (res.grounded && this.vy < 0) {

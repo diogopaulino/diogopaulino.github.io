@@ -268,3 +268,11 @@ body[data-mode="academy"] .history-panel, body[data-mode="puzzles"] .history-pan
     #intro .rules .howto li::before { left: 0; transform: none; }
     #intro .rules .howto span { display: inline; }
 }
+
+/* O saldo usa os pontos das peças em jogo, inclusive promoções. */
+.captured { font-size: 13px; letter-spacing: 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: #080e0c66; }
+.captured span { display: block; margin-top: 4px; font: 20px/1.1 Georgia, serif; color: #dfc997; overflow-wrap: anywhere; }
+.balance { height: 6px; margin-top: 8px; border-radius: 6px; background: linear-gradient(to right,#ebd5ae var(--white),#73523b var(--white)); }
+#destinations { display: flex; flex-wrap: wrap; gap: 5px; }
+#destinations:not(:empty) { margin-block: 12px; }
+#destinations button { min-width: 44px; min-height: 44px; padding: 6px; color: var(--gold-bright); border-color: #d2b47655; }

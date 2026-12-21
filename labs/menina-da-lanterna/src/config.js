@@ -107,7 +107,7 @@ export const CHAPTERS = [
         subtitle: 'Vale-da-Bruma',
         blurb: 'Os lampiões morreram. A avó Nara saiu com a lanterna e não voltou.',
         objective: 'Fale com Tomás, acenda os 4 lampiões e pegue a carta na casa.',
-        hint: 'Espaço pulsa a chama. E acende o que estiver perto.',
+        hint: 'Aproxime-se para acender um lampião. Use o pulso para afastar as sombras.',
         music: 'aldeia',
         dark: true,
         atmos: { hour: 22.6, clouds: 0.3, fog: [0.034, 0.008], falloff: 0.075, haze: [0.0016, 0.0004], sat: [0.7, 0.92], exposure: [2.5, 2.25], gain: [[0.84, 0.95, 1.14], [1.03, 1.0, 0.95]], fill: [1.25, 0.95], tint: [1.5, 1.6, 1.75] }
@@ -142,7 +142,7 @@ export const CHAPTERS = [
         title: 'A Árvore Oca',
         subtitle: 'O ninho da noite',
         blurb: 'Quatro raízes cantam a canção de ninar. A Noite tenta soprar a chama.',
-        objective: 'Acenda as 4 raízes na ordem da canção e suba ao copo.',
+        objective: 'Acenda as 4 raízes na ordem da canção e suba até a copa.',
         hint: 'A ordem é a da carta: dourado, azul, rosa, verde. Pulse se a Noite chegar.',
         music: 'arvore',
         dark: true,
@@ -155,7 +155,7 @@ export const CHAPTERS = [
         subtitle: 'A colina que lembra o dia',
         blurb: 'Nara segurou a noite. Agora a lanterna cabe na mão de Clara.',
         objective: 'Coloque a lanterna na Pedra da Aurora e traga o dia.',
-        hint: 'Suba a colina. E na pedra dourada.',
+        hint: 'Suba a colina e use a lanterna na pedra dourada.',
         music: 'alvorecer',
         dark: false,
         atmos: { hour: 4.75, dawn: 7.1, clouds: 0.42, fog: [0.03, 0.02], falloff: 0.09, haze: [0.0012, 0.0006], sat: [0.72, 1.1], exposure: [2.6, 1.0], gain: [[0.92, 0.95, 1.1], [1.05, 1.0, 0.94]], fill: [1.3, 0.22], tint: [1.5, 1.6, 1.75], dawnTint: [1.0, 0.62, 0.38] }

@@ -303,7 +303,10 @@ export class World {
     /** Água funda demais para o jipe (lago ou mar). */
     flooded(x, z) {
         const h = this.terrain.heightAt(x, z);
-        if (h < -0.25) return true;
+        // O shader do oceano descarta fragmentos quando a profundidade
+        // da costa é < −0,75 m. Depressões secas no interior (como a curva
+        // da trilha após o portão) podem ficar abaixo do nível do mar.
+        if (h < -0.25 && (Math.hypot(x, z) - coastRadius(x, z)) * BEACH_SLOPE >= -0.75) return true;
         return h < LAKE_LEVEL - 0.55 && Math.hypot(x - WORLD.lake.x, z - WORLD.lake.z) < WORLD.lake.radius * 1.4;
     }
 

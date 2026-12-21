@@ -1,5 +1,6 @@
 import { detectSoftwareGL } from '../../shared/gfx/capabilities.js';
-import { initGamepad } from './gamepad.js?v=2';
+import { initGamepad } from './gamepad.js?v=3';
+import { gallery, studioControls } from './inspection.js?v=1';
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res, err) => function __init() {
@@ -21,17 +22,16 @@ var init_products = __esm({
   "src/data/products.ts"() {
     "use strict";
     SPECS = [
-      { icon: "battery", value: "12 hr", label: "Battery Life" },
-      { icon: "latency", value: "1 ms", label: "Low Latency" }
+      { icon: "battery", value: "USB-C", label: "Recarga" },
+      { icon: "latency", value: "PS5", label: "Plataforma" }
     ];
     PRODUCTS = [
       {
         id: "first-light",
         name: "007 First Light DualSense Wireless Controller",
         titleLines: ["007 FIRST", "LIGHT"],
-        category: "PS5 CONTROLLER",
-        description: "Style. Power. Precision. Make your mark and don't live tomorrow with the 007 First Light limited edition DualSense controller.",
-        price: "$79.99",
+        category: "Controle PS5",
+        description: "Acabamento dourado e textura radial no painel de toque. Gire o controle para ver o contraste com a base escura.",
         model: "/labs/ps5-controller/assets/models/first-light-controller.glb",
         photography: {
           front: "/labs/ps5-controller/assets/photography/first-light-front.webp",
@@ -69,9 +69,8 @@ var init_products = __esm({
         id: "genshin-impact",
         name: "Genshin Impact DualSense Wireless Controller",
         titleLines: ["GENSHIN", "IMPACT"],
-        category: "PS5 CONTROLLER",
-        description: "Master elemental energy in Teyvat with an ethereal design, dual tone gradients inspired by iconic Lumine, Paimon and elemental arches.",
-        price: "$79.99",
+        category: "Controle PS5",
+        description: "As linhas douradas atravessam o azul e o branco da carcaça. A luz lateral destaca a textura das empunhaduras.",
         model: "/labs/ps5-controller/assets/models/genshin-impact-controller.glb",
         photography: {
           front: "/labs/ps5-controller/assets/photography/genshin-impact-front.webp",
@@ -112,9 +111,8 @@ var init_products = __esm({
         id: "god-of-war",
         name: "God of War DualSense Wireless Controller",
         titleLines: ["GOD OF", "WAR"],
-        category: "PS5 CONTROLLER",
-        description: "Unleash your Spartan Rage with the God of War PS5 controller, inspired by Kratos' iconic blades and his relentless journey.",
-        price: "$79.99",
+        category: "Controle PS5",
+        description: "Uma faixa vermelha corta a carcaça clara. Confira como o desenho envolve os botões e continua até a empunhadura.",
         model: "/labs/ps5-controller/assets/models/god-of-war-controller.glb",
         photography: {
           front: "/labs/ps5-controller/assets/photography/god-of-war-front.webp",
@@ -1219,6 +1217,7 @@ var init_ProductScene = __esm({
       /* ------------------------------------------------------ direct control -- */
       onDragStart = (event) => {
         if (this.drag.active || event.button !== 0) return;
+        this.poseTween?.kill();
         const surface = event.currentTarget;
         this.drag.active = true;
         this.drag.pointerId = event.pointerId;
@@ -1268,7 +1267,24 @@ var init_ProductScene = __esm({
         this.drag.surface = null;
       };
       /** Eases the visitor's rotation back to the hero pose during a product change. */
+      turnTo(angle) {
+        const drag = this.drag;
+        if (drag.active) return;
+        this.poseTween?.kill();
+        drag.releasedAt = drag.velocityYaw = drag.velocityPitch = 0;
+        // Distância angular mínima mesmo depois de várias voltas manuais.
+        const yaw = angle + Math.round((drag.yaw - angle) / TAU) * TAU;
+        this.poseTween = gsap.to(drag, { yaw, pitch: 0, duration: dur(.72), ease: "power2.inOut" });
+      }
+      lightFromSide(enabled) {
+        const [x, y, z] = enabled ? [3.6, .9, .7] : [-1.9, 3.1, 2.6];
+        gsap.to(this.lighting.key.position, { x, y, z, overwrite: true, duration: dur(.65) });
+        gsap.to(this.lighting.fill.position, {
+          x: enabled ? -3.1 : 2.6, z: enabled ? .32 : 2.2, overwrite: true, duration: dur(.65)
+        });
+      }
       resetDrag(timeline, at) {
+        this.poseTween?.kill();
         this.drag.active = false;
         this.drag.velocityYaw = 0;
         this.drag.velocityPitch = 0;
@@ -1357,7 +1373,7 @@ var init_ProductScene = __esm({
         this.frameCamera();
       }
       start() {
-        if (this.running || this.disposed || document.hidden) return;
+        if (this.running || this.disposed || document.hidden || document.querySelector('.edition-photo[open]')) return;
         this.running = true;
         this.lastTime = performance.now();
         this.renderer.setAnimationLoop(this.tick);
@@ -1429,10 +1445,15 @@ var init_ProductScene = __esm({
       async ensureModel(product, onProgress) {
         const existing = this.models.get(product.id);
         if (existing) return existing;
-        const root2 = await loadModel(product.model, {
-          onProgress,
-          anisotropy: this.maxAnisotropy
-        });
+        // Uma só resolução por visita, inclusive após girar o aparelho.
+        // Os GLBs simplificados mantêm os mesmos mapas e coordenadas UV.
+        this.compactModels ??= matchMedia("(max-width: 1023px), (pointer: coarse)").matches ||
+          navigator.connection?.saveData === true || (navigator.deviceMemory ?? 8) <= 4;
+        const options = { onProgress, anisotropy: this.maxAnisotropy };
+        const root2 = this.compactModels
+          ? await loadModel(product.model.replace(".glb", "-low.glb"), options)
+            .catch(() => loadModel(product.model, options))
+          : await loadModel(product.model, options);
         const model = new ProductModel(root2);
         model.setFinish(product.theme.finish);
         this.models.set(product.id, model);
@@ -1865,11 +1886,6 @@ var close = `
 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
   ${stroke("M6 6l12 12M18 6 6 18", 1.9)}
 </svg>`;
-var dragHandle = `
-<svg class="icon" viewBox="0 0 26 12" aria-hidden="true">
-  <path d="M8.6 2.4 4.1 6l4.5 3.6Z" fill="currentColor"/>
-  <path d="M17.4 2.4 21.9 6l-4.5 3.6Z" fill="currentColor"/>
-</svg>`;
 var SPEC_ICONS = { battery, latency };
 
 // src/ui/CarouselControls.ts
@@ -1878,16 +1894,16 @@ var CarouselControls = class {
     this.onStep = onStep;
     this.element = el("div", "carousel");
     this.element.innerHTML = `
-      <div class="carousel__progress" role="group" aria-label="Product position">
+      <div class="carousel__progress" role="group" aria-label="Edição selecionada">
         ${PRODUCTS.map(
       (_, i) => `<span class="carousel__segment" data-index="${i}"><i></i></span>`
     ).join("")}
       </div>
       <div class="carousel__buttons">
-        <button class="arrow-button arrow-button--prev" type="button" aria-label="Previous controller">
+        <button class="arrow-button arrow-button--prev" type="button" aria-label="Controle anterior">
           ${arrowLeft}
         </button>
-        <button class="arrow-button arrow-button--next" type="button" aria-label="Next controller">
+        <button class="arrow-button arrow-button--next" type="button" aria-label="Próximo controle">
           ${arrowRight}
         </button>
       </div>
@@ -2148,7 +2164,7 @@ var ProductInfo = class {
     this.line1.textContent = product.titleLines[0];
     this.line2.textContent = product.titleLines[1];
     this.description.textContent = product.description;
-    this.price.innerHTML = `<span class="visually-hidden">Price </span>${esc(product.price)}`;
+    this.price.textContent = `0${PRODUCTS.indexOf(product) + 1} / 0${PRODUCTS.length}`;
     this.cta.setAttribute("aria-label", `Ampliar foto de ${product.name}`);
   }
   get lines() {
@@ -2483,7 +2499,7 @@ var SpecCards = class {
   cards;
   constructor(product) {
     this.element = el("ul", "spec-cards");
-    this.element.setAttribute("aria-label", "Key specifications");
+    this.element.setAttribute("aria-label", "Ficha técnica");
     this.element.innerHTML = product.specs.map(
       (spec) => `
         <li class="spec-card">
@@ -2559,24 +2575,11 @@ var App = class {
     this.specs = new SpecCards(product);
     this.specs.element.id = "specifications";
     this.specs.element.tabIndex = -1;
-    const photo = document.createElement("dialog");
-    photo.className = "edition-photo";
-    photo.innerHTML = '<img alt=""><form method="dialog"><button type="submit">Fechar</button></form>';
-    const openPhoto = side => {
-      const current = PRODUCTS[getState().index];
-      const label = (side === "front" ? "Frente" : "Verso") + " · " + current.name;
-      photo.setAttribute("aria-label", label);
-      const image = photo.querySelector("img");
-      image.alt = label;
-      image.src = current.photography[side];
-      photo.showModal();
-    };
+    const openPhoto = gallery(root2, this, () => PRODUCTS[getState().index]);
     this.info.cta.addEventListener("click", () => openPhoto("front"));
     this.promo.element.querySelector("button").addEventListener("click", () => openPhoto("back"));
-    root2.append(photo);
     const indicator = new ProductIndicator();
-    const handle = el("div", "stage__handle", dragHandle);
-    handle.setAttribute("aria-hidden", "true");
+    const handle = studioControls(this);
     this.heroSpace = el("div", "hero__space");
     this.heroSpace.setAttribute("aria-hidden", "true");
     const hero = el("main", "hero");
