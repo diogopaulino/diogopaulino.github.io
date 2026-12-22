@@ -210,7 +210,9 @@ async function checkControls(path, evaluate, reload) {
                 await image.decode();
                 if (!image.alt || image.naturalWidth !== 1280 || image.naturalHeight !== 800) throw Error(image.src);
                 const link = document.querySelector('#openLab');
-                if (link.href !== card.href || !image.src.endsWith('/' + card.pathname.split('/')[2] + '.jpg')) throw Error(link.href);
+                const version = new URL(card.querySelector('img').src).search;
+                const full = '/labs/previews/full/' + card.pathname.split('/')[2] + '.jpg' + version;
+                if (link.href !== card.href || image.src !== location.origin + full) throw Error(link.href);
                 paths.push(link.pathname);
                 document.querySelector('#nextLab').click();
             }

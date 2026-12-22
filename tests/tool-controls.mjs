@@ -4,6 +4,7 @@ export async function checkTools(lab, evaluate, waitFor, reload) {
     if (lab === 'tamagotchi') {
         // Usa o mesmo formato das partidas salvas antes da nova carcaça.
         const key = 'dinkie-dino-researched-v1';
+        const hourMs = 3_600_000;
         const saved = await evaluate(`localStorage.getItem('${key}')`);
         const savedColor = await evaluate("localStorage.getItem('dinokun:cor')");
         const read = () => evaluate(`JSON.parse(localStorage.getItem('${key}'))`);
@@ -16,9 +17,12 @@ export async function checkTools(lab, evaluate, waitFor, reload) {
                 const clock = new Date(now);
                 clock.setHours(${hour}, 5, 0, 0);
                 const clockOffset = clock.getTime() - now;
-                const lastProcessedHour = Math.ceil(clock.setMinutes(0, 0, 0) / 3600000) - 1;
+                const lastProcessedHour = Math.ceil(clock.setMinutes(0, 0, 0) / ${hourMs}) - 1;
+                // Fixe a sorte do banho para não adoecer por sujeira
+                // durante os testes isolados de alimentação.
+                const seed = (lastProcessedHour + 1 + 137) ^ 1;
                 localStorage.setItem('${key}', JSON.stringify({
-                    ...${JSON.stringify(pet)}, clockOffset, lastProcessedHour
+                    ...${JSON.stringify(pet)}, clockOffset, lastProcessedHour, seed
                 }));
                 window.dispatchEvent(new StorageEvent('storage', { key: '${key}' }));
                 document.dispatchEvent(new Event('visibilitychange'));
@@ -65,22 +69,46 @@ export async function checkTools(lab, evaluate, waitFor, reload) {
             await waitFor("!document.querySelector('#care').hidden && !document.querySelector('[data-care=food]').disabled");
             const newborn = await read();
             assert.deepEqual([newborn.stage, newborn.wakeCount], [0, 1]);
+            assert.ok(newborn.foodEmptyAt > 0 && newborn.drinkEmptyAt > 0);
             // 12h no relógio do jogo. A ação deve sobreviver à recarga durante a animação.
             await evaluate("document.querySelector('[data-care=food]').click()");
             await press('ENTER');
             await reload();
-            assert.equal((await read()).food, 1);
-            assert.equal((await read()).soundOn, false);
+            const firstMeal = await read();
+            assert.deepEqual([firstMeal.food, firstMeal.foodEmptyAt, firstMeal.drinkEmptyAt], [1, null, newborn.drinkEmptyAt]);
+            assert.equal(firstMeal.soundOn, false);
             assert.equal(await color(), 'amarelo');
             await waitFor("document.querySelectorAll('.face canvas.plastic:not([hidden])').length === 2");
             await press('LEFT');
             await press('ENTER');
-            assert.equal((await read()).drink, 1);
+            const firstDrink = await read();
+            assert.deepEqual([firstDrink.drink, firstDrink.drinkEmptyAt], [1, null]);
 
             // No nível 1, o consumo é dobrado. Durante o sono, ele para.
-            const fed = { ...newborn, food: 8, drink: 4, temperature: 21 };
+            const fullMeal = { food: 8, drink: 4, foodEmptyAt: null, drinkEmptyAt: null, temperature: 21 };
+            const fed = { ...newborn, ...fullMeal, birthAt: newborn.birthAt - 24 * hourMs };
             const evening = await resume(fed, 20);
             assert.deepEqual([evening.food, evening.drink, evening.weight], [4, 2, 2]);
+
+            // O prato continua selecionado depois da animação para repetir a porção.
+            const menu = "!!document.querySelector('.lcd.browsing .lcd-icon.active[data-icon=food]')";
+            const guide = () => evaluate("document.querySelector('#guideText').textContent");
+            await evaluate("document.querySelector('[data-care=food]').click()");
+            assert.ok(await evaluate(menu));
+            for (const dish of ['Hambúrguer', 'Frango', 'Maçã', 'Cenoura', 'Sorvete', 'Macarrão']) {
+                if (dish !== 'Hambúrguer') await press('RIGHT');
+                assert.ok((await guide()).startsWith(dish), dish);
+            }
+            const started = await evaluate('performance.now()');
+            await press('ENTER');
+            assert.ok(await evaluate("!!document.querySelector('.lcd:not(.browsing) .lcd-icon.active[data-icon=food]')"));
+            await waitFor(menu);
+            assert.ok(await evaluate('performance.now()') - started >= 1760);
+            assert.ok((await guide()).startsWith('Macarrão'));
+            assert.equal((await read()).food, 5);
+            await press('ESC');
+            assert.ok(await evaluate("!document.querySelector('.lcd.browsing, .lcd-icon.active') && !document.querySelector('#care').hidden"));
+
             const night = await resume(evening, 21);
             assert.deepEqual([night.food, night.drink, night.weight], [4, 2, 2]);
 
@@ -91,6 +119,11 @@ export async function checkTools(lab, evaluate, waitFor, reload) {
             }
             const second = await resume({ ...fed, weight: 14 });
             assert.deepEqual([second.weight, second.stage, second.wakeCount, second.branch], [15, 1, 2, null]);
+            await evaluate("document.querySelector('[data-care=food]').click()");
+            await press('ENTER');
+            assert.match(await guide(), /recusou/);
+            const refused = await read();
+            assert.deepEqual([refused.food, refused.foodBias], [8, second.foodBias]);
             const heavy = await resume({ ...fed, weight: 14 }, 20);
             assert.deepEqual([heavy.weight, heavy.stage], [15, 0], 'O peso sozinho não antecipa a evolução');
             const nextMorning = await resume({ ...heavy, temperature: 21 });
@@ -100,7 +133,7 @@ export async function checkTools(lab, evaluate, waitFor, reload) {
 
             // Sem ganho de peso, continua no nível 2. A dieta ainda pode mudar.
             // Frango e cenoura enchem uma tigela. Macarrão enche meia.
-            for (const [branch, choice, portions] of [['meat', 1, 2], ['vegetable', 4, 2], ['pasta', 2, 1]]) {
+            for (const [branch, choice, portions] of [['meat', 1, 2], ['vegetable', 3, 2], ['pasta', 5, 1]]) {
                 const same = await resume({ ...second, food: 1, drink: 1, temperature: 21 });
                 assert.deepEqual([same.weight, same.stage, same.wakeCount, same.branch], [15, 1, 2, null]);
                 await evaluate("document.querySelector('[data-care=food]').click()");
@@ -108,13 +141,13 @@ export async function checkTools(lab, evaluate, waitFor, reload) {
                 await press('ENTER');
                 let pet = await read();
                 assert.equal(pet.food, 1 + portions);
-                const stages = [2, 2, 3, 3, 4, 4, 5, 5, 5, 5];
+                const stages = [2, 2, 3, 3, 4, 4, 5, 5];
                 for (const [i, stage] of stages.entries()) {
-                    pet = await resume({ ...pet, food: 8, drink: 4, temperature: 21 });
+                    pet = await resume({ ...pet, ...fullMeal });
                     assert.deepEqual([pet.wakeCount, pet.stage, pet.branch, pet.ending], [i + 3, stage, branch, null]);
                 }
                 pet = await resume({ ...pet, temperature: 21 });
-                assert.ok(['angel', 'vampire'].includes(pet.ending) && pet.wakeCount === 13);
+                assert.ok(['angel', 'vampire'].includes(pet.ending) && pet.wakeCount === 11);
                 assert.ok(await evaluate("document.querySelector('#care').hidden && document.querySelector('#guideAction').hidden"));
                 pet = await resume(pet);
                 assert.ok(!pet.alive && pet.ending === 'grave');
@@ -144,17 +177,63 @@ export async function checkTools(lab, evaluate, waitFor, reload) {
             await reload();
             assert.deepEqual(await read(), awake, 'A mesma manhã só conta uma vez');
 
-            // Durante uma ausência longa, o prazo do remédio começa na volta.
-            const away = { ...awake, stage: 0, weight: 1, food: 0, drink: 0, sick: true,
-                sickSeenAt: null, lastProcessedHour: awake.lastProcessedHour - 40 * 24 };
+            // Às 10h esvazia só um dos medidores. A falta de qualquer um deles
+            // por duas horas causa doença. Sem remédio, mais duas horas levam à lápide.
+            for (const [food, drink, empty, other] of [
+                [2, 4, 'foodEmptyAt', 'drinkEmptyAt'], [8, 1, 'drinkEmptyAt', 'foodEmptyAt']
+            ]) {
+                let pet = await resume({ ...awake, food, drink, temperature: 21 }, 10);
+                const start = pet[empty];
+                assert.ok(start > 0 && pet[other] === null && !pet.sick);
+                pet = await resume({ ...pet, temperature: 21 }, 11);
+                assert.ok(!pet.sick && pet[empty] === start);
+                pet = await resume({ ...pet, temperature: 21 }, 12);
+                assert.deepEqual([pet.sick, pet.sickAt, pet[other]], [true, start + 2 * hourMs, null]);
+                pet = await resume({ ...pet, temperature: 21 }, 13);
+                assert.ok(pet.sick && pet.alive);
+                pet = await resume({ ...pet, temperature: 21 }, 14);
+                assert.ok(!pet.alive && pet.ending === 'grave');
+            }
+
+            // Água às 10h e comida às 11h. O guia deve pedir a água primeiro.
+            const thirsty = await resume({ ...awake, food: 4, drink: 1, temperature: 21 }, 10);
+            await resume({ ...thirsty, temperature: 21 }, 11);
+            assert.equal(await evaluate("document.querySelector('#guideAction').dataset.action"), 'drink');
+            await evaluate("document.querySelector('#openManual').click(); document.querySelector('#timeline').open = true");
+            await waitFor("document.querySelector('#today').textContent.includes('Água em até 55 min')");
+            await evaluate("document.querySelector('#manual').close()");
+
+            // De ontem às 20h até hoje às 9h só passou uma hora acordado.
+            // Tanto a fome quanto o prazo do remédio retomam de onde pararam.
+            const morning = await evaluate(`(() => {
+                const date = new Date(${awake.lastProcessedHour} * ${hourMs});
+                return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 2;
+            })()`);
+            for (const sick of [false, true]) {
+                const yesterday = sick ? { sick, sickAt: morning - hourMs } : { food: 0, foodEmptyAt: morning - hourMs };
+                let pet = await resume({ ...awake, ...yesterday, lightsOn: false, temperature: 21 }, 8);
+                assert.ok(pet.alive && pet.sick === sick);
+                pet = await resume({ ...pet, temperature: 21 }, 9);
+                assert.ok(pet.alive && pet.sick === sick);
+                pet = await resume({ ...pet, temperature: 21 }, 10);
+                assert.ok(sick ? pet.ending === 'grave' : pet.sick && pet.alive);
+            }
+
+            // Mesmo saindo com prato e copo cheios, 40 dias sem cuidados encerram a partida.
+            const away = { ...awake, lastProcessedHour: awake.lastProcessedHour - 40 * 24 };
             await evaluate(`localStorage.setItem('${key}', JSON.stringify(${JSON.stringify(away)}))`);
             await reload();
             const returned = await read();
             assert.equal(returned.lastProcessedHour, awake.lastProcessedHour);
-            assert.ok(returned.alive && returned.sickSeenAt > 0, 'A primeira visão inicia o prazo');
+            assert.ok(!returned.alive && returned.ending === 'grave');
+
+            // Uma doença recente ainda pode ser tratada.
+            const recent = await resume({ ...awake, sick: true, sickAt: morning, temperature: 21 }, 10);
+            assert.ok(recent.alive && recent.sick);
             await evaluate("document.querySelector('.lcd-icons-right').click()");
             await evaluate("document.querySelector('[data-choice=medicine]').click()");
-            assert.equal((await read()).sick, false);
+            const cured = await read();
+            assert.deepEqual([cured.alive, cured.sick, cured.sickAt], [true, false, null]);
 
             // A tecla rebaixada do verso nunca apaga um Dino vivo no primeiro toque.
             await evaluate("document.querySelector('#flipDevice').click()");

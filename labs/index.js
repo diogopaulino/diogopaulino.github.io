@@ -115,10 +115,11 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('openLab').href = card.href;
         error.hidden = true;
         image.hidden = false;
-        image.alt = card.querySelector('img').alt || name;
-        image.parentElement.style.backgroundImage = `url("${card.querySelector('img').src}")`;
+        const thumbnail = card.querySelector('img');
+        image.alt = thumbnail.alt || name;
+        image.parentElement.style.backgroundImage = `url("${thumbnail.src}")`;
         image.style.opacity = '0';
-        image.src = `./previews/full/${slug}.jpg`;
+        image.src = `./previews/full/${slug}.jpg` + new URL(thumbnail.src).search;
     }
 
     image.addEventListener('load', () => {
