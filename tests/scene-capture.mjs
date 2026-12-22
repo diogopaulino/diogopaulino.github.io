@@ -14,7 +14,7 @@ const actions = {
     gravity: '#playPauseBtn #stepBtn', 'aurora-flow': '#meteor', 'beige-box': '#resetCamera',
     partitura: '[data-mode=scales] #btn-play-scale', grao: '.drink-btn',
     calculator: '.mode-btn[data-mode=scientific]', videogame: '#game-search',
-    'ps5-controller': '', tamagotchi: '[data-btn=ENTER]', minesweeper: '#flag-toggle',
+    tamagotchi: '[data-btn=ENTER]', minesweeper: '#flag-toggle',
     paint: '#zoomInBtn', 'image-optimizer': '', 'ravi-123': '#btn-sound'
 };
 const intro = ['joao-e-o-pe-de-feijao', 'jornada-do-anel', 'menina-da-lanterna'];
@@ -70,8 +70,7 @@ export async function prepareScene(slug, send, evaluate) {
     if ([...intro, 'santos-1908', 'guerreiro-castelo'].includes(slug)) await delay(3900);
     if (slug === 'image-optimizer') await evaluate("document.querySelector('#tryBatch').click()");
     const ready = {
-        'image-optimizer': "!document.querySelector('#downloadAllBtn').disabled",
-        'ps5-controller': "!document.querySelector('.loader') && document.querySelector('.cta')?.checkVisibility({opacityProperty:true})"
+        'image-optimizer': "!document.querySelector('#downloadAllBtn').disabled"
     }[slug];
     if (ready) {
         for (let i = 0; i < 300; i++) {
@@ -80,5 +79,5 @@ export async function prepareScene(slug, send, evaluate) {
             await delay(200);
         }
     }
-    await delay(slug === 'matrix' ? 2200 : slug === 'ps5-controller' ? 8200 : 1150);
+    await delay(slug === 'matrix' ? 2200 : 1150);
 }

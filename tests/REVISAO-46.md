@@ -13,7 +13,6 @@ A coluna da esquerda mostra o app antes. A da direita mostra o resultado. Clique
 | Grupo | Triângulos originais | Triângulos no modo leve | Tamanho original | Tamanho leve |
 | --- | ---: | ---: | ---: | ---: |
 | Geometria de 13 peças de cenário | 506.032 | 208.408 | 13.955.812 B | 6.762.632 B |
-| Três controles da vitrine PS5 | 5.856.606 | 614.928 | 16.046.028 B | 5.298.180 B |
 
 Os números somam os arquivos das variantes. O navegador solicita os objetos da cena em uso. A primeira linha compara os arquivos de geometria BIN, com os mesmos mapas externos. A segunda compara GLBs completos, com imagens incorporadas idênticas. Os arquivos originais continuam disponíveis. Manter os dois níveis aumenta o tamanho do repositório.
 
@@ -250,16 +249,6 @@ Testei busca, carregamento sob demanda, favoritos após recarregar e os estados 
 | Antes | Depois |
 |---|---|
 | [![Videogame antes](../.github/comparativos/revisao-46/videogame-antes.webp)](../.github/comparativos/revisao-46/videogame-antes.webp) | [![Videogame depois](../.github/comparativos/revisao-46/videogame-depois.webp)](../.github/comparativos/revisao-46/videogame-depois.webp) |
-
-### [PS5 Controller](../labs/ps5-controller/)
-
-Três modelos compactados no Blender para telas menores, iluminação lateral de estúdio e galeria fotográfica com ampliação.
-
-A vitrine permite girar por ângulos e consultar os dois lados. Validei o carregamento de um único modelo móvel, o giro de 90°, a luz lateral e as fotos de frente e verso com zoom 2×.
-
-| Antes | Depois |
-|---|---|
-| [![PS5 Controller antes](../.github/comparativos/revisao-46/ps5-controller-antes.webp)](../.github/comparativos/revisao-46/ps5-controller-antes.webp) | [![PS5 Controller depois](../.github/comparativos/revisao-46/ps5-controller-depois.webp)](../.github/comparativos/revisao-46/ps5-controller-depois.webp) |
 
 ## Arcade
 

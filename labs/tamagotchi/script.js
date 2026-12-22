@@ -1,14 +1,20 @@
+import { createScenes, dishes } from './acoes.js';
+import { configureAlerts } from './avisos.js';
+import { HOUR_MS, WAKE, SLEEP, awakeTime, careDeadline, checkHealth, moveCareClock } from './ritmo.js';
 import { sinkKey } from './carcaca.js?v=2';
-import { prepareRotation, rotateShell } from './giro.js';
+import { prepareRotation, rotateShell } from './giro.js?v=2';
 
 (() => {
   'use strict';
 
   // Identificador histórico, mantido para recuperar partidas existentes.
   const STORAGE_KEY = 'dinkie-dino-researched-v1';
-  const HOUR_MS = 60 * 60 * 1000;
   const ALERT_REPEAT_MS = 4 * 60 * 1000;
   const IDEAL_TEMP = 25;
+  // O relato de Wolfnanaki descreve mau humor prolongado e perda de uma
+  // nota ao jogar demais. Os dois limiares são aproximações para este lab.
+  const SULK_HOURS = 3;
+  const GAMES_PER_GRADE = 3;
   const GRID_W = 19;
   const GRID_H = 16;
   const CELL = 12;
@@ -22,7 +28,9 @@ import { prepareRotation, rotateShell } from './giro.js';
   const STAGE_DAYS = [1, 2, 3, 5, 7, 9];
   const FIRST_GROWTH_KG = 15;
   const MAX_KG = 99;
-  const FAREWELL_DAY = 13;
+  // Dois dias como adulto, depois 24 h de despedida. A espera pelo peso
+  // mínimo pode prolongar a duração real da partida.
+  const FAREWELL_DAY = STAGE_DAYS.at(-1) + 2;
 
   const canvas = document.getElementById('petCanvas');
   const ctx = canvas.getContext('2d');
@@ -312,20 +320,6 @@ import { prepareRotation, rotateShell } from './giro.js';
     `)
   };
 
-  const EYES = {
-    awake: ['.#', '##'],
-    happy: ['##', '..'],
-    blink: ['..', '##'],
-    sad: ['#.', '.#']
-  };
-  const SMILE = ['#.#', '.#.'];
-  const FROWN = ['.#.', '#.#'];
-  const HEART = ['.#.#.', '#####', '.###.', '..#..'];
-  const SUN = ['#...#', '..#..', '.###.', '..#..', '#...#'];
-  const SNOW = ['#.#.#', '.###.', '#####', '.###.', '#.#.#'];
-  const AID = ['..#..', '..#..', '#####', '..#..', '..#..'];
-  const BOOK = ['##.##', '#.#.#', '#.#.#', '##.##', '..#..'];
-  const BUBBLE = ['.#.', '#.#', '.#.'];
   const EGG = rows(`
     ....###....
     ...#...#...
@@ -348,102 +342,28 @@ import { prepareRotation, rotateShell } from './giro.js';
     ..##.....##..
     ....#####....
   `);
-  const BITES = {
-    burger: ['.###.', '#...#', '#####', '.###.'],
-    chicken: ['.##..', '####.', '###..', '...#.', '....#'],
-    noodles: ['.#.#.', '#.#..', '#####', '#...#', '.###.'],
-    icecream: ['.###.', '#####', '.#.#.', '..#..'],
-    carrot: ['#.#.#', '.###.', '.###.', '..#..'],
-    apple: ['..##.', '##.##', '#####', '.###.']
-  };
-  const FOOD_SPRITES = {
-    burger: rows(`
-      ...#####...
-      .##.....##.
-      .#..#.#..#.
-      #.#......##
-      ###########
-      #...#.....#
-      ###########
-      .#.......#.
-      ..#######..
-    `),
-    chicken: rows(`
-      ..####.....
-      .#....#....
-      #..#...#...
-      #.#....#...
-      #......#...
-      .#....#.##.
-      ..####.#..#
-      .......#.#.
-      ........#..
-    `),
-    noodles: rows(`
-      ...#..#....
-      ..#..#.....
-      ...#..#....
-      ...........
-      ###########
-      .#.......#.
-      .#..#.#..#.
-      ..#.....#..
-      ...#####...
-      ....###....
-    `),
-    icecream: rows(`
-      ...###...
-      ..#...#..
-      .#.#...#.
-      #.......#
-      #########
-      .#.....#.
-      ..#.#.#..
-      ..##.##..
-      ...#.#...
-      ....#....
-    `),
-    carrot: rows(`
-      ......#..#
-      .....##.#.
-      ......##.#
-      ....##..##
-      ...#..#...
-      ..#....#..
-      ..##..#...
-      .#...#....
-      .#..#.....
-      #.##......
-      ##........
-    `),
-    apple: rows(`
-      .....#.###.
-      .....####..
-      .....#.....
-      ..###.###..
-      .#.......#.
-      #..#......#
-      #.#.......#
-      #.........#
-      .#.......#.
-      ..###.###..
-    `)
-  };
-
-  // Cada tigela do LCD vale duas porções. O sorvete só melhora o humor.
+  // O lado direito avança no cardápio. Cada tigela vale duas porções.
+  // A ordem vem de https://aurelio.net/tamagotchi/ e das fotos do Dinokun.
   const FOODS = [
-    { id: 'burger', group: 'meat', portions: 1 },
-    { id: 'chicken', group: 'meat', portions: 2 },
-    { id: 'noodles', group: 'pasta', portions: 1 },
-    { id: 'icecream', group: 'treat', portions: 0 },
-    { id: 'carrot', group: 'vegetable', portions: 2 },
-    { id: 'apple', group: 'vegetable', portions: 1 }
+    { id: 'burger', name: 'Hambúrguer', group: 'meat', portions: 1 },
+    { id: 'chicken', name: 'Frango', group: 'meat', portions: 2 },
+    { id: 'apple', name: 'Maçã', group: 'vegetable', portions: 1 },
+    { id: 'carrot', name: 'Cenoura', group: 'vegetable', portions: 2 },
+    { id: 'icecream', name: 'Sorvete', group: 'treat', portions: 0 },
+    { id: 'noodles', name: 'Macarrão', group: 'pasta', portions: 1 }
   ];
+  const scenes = createScenes(pixel);
 
   const HANDS = {
     rock: ['..####.', '.#..#.#', '#....##', '#.....#', '#....##', '.#####.'],
     scissors: ['..#...#', '..#..#.', '...##..', '#######', '#....#.', '#...##.', '.###...'],
-    paper: ['..#.#..', '.#####.', '.#####.', '.#####.', '######.', '.#####.', '..###..']
+    paper: ['..#.#..', '#.#.#.#', '#.#.#.#', '#.....#', '#.....#', '.#...#.', '..###..']
+  };
+
+  const PAWS = {
+    rock: ['..###..', '.#####.', '#######', '#######', '#######', '.#####.', '..###..'],
+    scissors: ['.#...#.', '##..##.', '.####..', '.#####.', '#######', '.#####.', '..###..'],
+    paper: ['...#.#.', '.#.#.#.', '.#.#.##', '.######', '#######', '.#####.', '..###..']
   };
 
   const FONT = {
@@ -481,7 +401,9 @@ import { prepareRotation, rotateShell } from './giro.js';
       branch: null,
       food: 0,
       drink: 0,
-      mood: 3,
+      mood: 0,
+      lowMoodHours: 0,
+      gamesInRow: 0,
       education: 0,
       weight: 1,
       stageWeight: 1,
@@ -490,14 +412,14 @@ import { prepareRotation, rotateShell } from './giro.js';
       lightsOn: true,
       dirty: false,
       sick: false,
-      sickSince: null,
-      // Momento (relógio do jogo) em que o dono VIU o Dino doente — ver processHour.
-      sickSeenAt: null,
+      foodEmptyAt: null,
+      drinkEmptyAt: null,
+      sickAt: null,
+      missedBedtime: false,
       alive: true,
       ending: null,
       foodBias: { meat: 0, vegetable: 0, pasta: 0 },
       lastFoodGroup: 'pasta',
-      lastEducationHour: null,
       lastProcessedHour: null,
       lastAlertAt: 0,
       soundOn: true,
@@ -522,8 +444,11 @@ import { prepareRotation, rotateShell } from './giro.js';
         if (typeof fallback === 'boolean' && typeof value === 'boolean') initial[key] = value;
         if (typeof fallback === 'number' && Number.isSafeInteger(value)) initial[key] = value;
       }
-      for (const key of ['birthAt', 'sickSince', 'sickSeenAt', 'lastEducationHour', 'lastProcessedHour']) {
+      for (const key of ['birthAt', 'foodEmptyAt', 'drinkEmptyAt', 'sickAt', 'lastProcessedHour']) {
         if (Number.isSafeInteger(saved[key])) initial[key] = saved[key];
+      }
+      if (initial.sick && initial.sickAt === null && Number.isSafeInteger(saved.sickSince)) {
+        initial.sickAt = awakeTime(saved.sickSince);
       }
       for (const group of Object.keys(initial.foodBias)) {
         const count = saved.foodBias?.[group];
@@ -548,6 +473,8 @@ import { prepareRotation, rotateShell } from './giro.js';
       initial.food = clamp(initial.food, 0, 8);
       initial.drink = clamp(initial.drink, 0, 4);
       initial.mood = clamp(initial.mood, 0, 5);
+      initial.lowMoodHours = clamp(initial.lowMoodHours, 0, SULK_HOURS);
+      initial.gamesInRow = clamp(initial.gamesInRow, 0, GAMES_PER_GRADE - 1);
       initial.education = clamp(initial.education, 0, GRADES.length - 1);
     } catch (error) {
       if (!(error instanceof SyntaxError)) saveStatus.hidden = false;
@@ -563,6 +490,8 @@ import { prepareRotation, rotateShell } from './giro.js';
   let statsPage = 0;
   let foodChoice = 0;
   let clockField = 'hour';
+  let clockShownAt = 0;
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let clockHour = state.initialized ? gameDate().getHours() : 12;
   let clockMinute = state.initialized ? gameDate().getMinutes() : 0;
   let animation = null;
@@ -619,7 +548,7 @@ import { prepareRotation, rotateShell } from './giro.js';
 
   function isSleeping() {
     const hour = gameDate().getHours();
-    return hour >= 21 || hour < 9;
+    return hour >= SLEEP || hour < WAKE;
   }
 
   function displayDay() {
@@ -645,6 +574,7 @@ import { prepareRotation, rotateShell } from './giro.js';
   }
 
   function tone(frequency, duration = 0.055, delay = 0, volume = 0.018) {
+    if (document.hidden) return;
     const audio = ensureAudio();
     if (!audio) return;
     const start = audio.currentTime + delay;
@@ -689,6 +619,7 @@ import { prepareRotation, rotateShell } from './giro.js';
   }
 
   function updateIconSelection(activeId = null) {
+    lcd.classList.toggle('browsing', ['food', 'stats', 'rps'].includes(uiMode));
     for (const id of ALL_ICONS) {
       iconElements[id].classList.toggle('selected', id === currentIcon());
       iconElements[id].classList.toggle('active', id === activeId);
@@ -702,20 +633,23 @@ import { prepareRotation, rotateShell } from './giro.js';
   }
 
   function beginAnimation(type, duration, onDone, data = {}) {
+    checkHealth(state, gameTimestamp());
     // O cuidado já foi aplicado. Um fechamento durante a animação não pode
     // perder a ação nem executá-la de novo quando a página voltar.
     saveState();
     animation = { type, startedAt: performance.now(), duration, onDone, data };
     uiMode = 'animation';
-    updateIconSelection(type === 'eat' ? 'food' : type === 'pet' ? 'discipline' : type);
+    updateIconSelection(data.icon || (type === 'eat' ? 'food' : type === 'pet' ? 'discipline' : type));
   }
 
   function finishAnimation() {
     if (!animation) return;
-    const done = animation.onDone;
+    // Outra porção com ENTER, mesmo prato selecionado. ESC encerra a refeição.
+    const { onDone: done, type, data } = animation;
+    const serving = (type === 'eat' || data.icon === 'food') && !isSleeping() && !state.ending;
     animation = null;
-    uiMode = 'idle';
-    updateIconSelection();
+    uiMode = serving ? 'food' : 'idle';
+    updateIconSelection(serving ? 'food' : null);
     updateGuide();
     if (done) done();
   }
@@ -728,9 +662,6 @@ import { prepareRotation, rotateShell } from './giro.js';
   }
 
   function growOnWaking(index) {
-    // Uma doença ainda não vista com os dois medidores vazios interrompe
-    // o crescimento. A ausência não pode consumir a vida toda antes do remédio.
-    if (state.sick && state.sickSeenAt === null && !state.food && !state.drink) return;
     // https://tasvideos.org/HomePages/MUGG/DinkieDino#EvolutionLevel
     // O relato só quantifica o primeiro salto. Para os seguintes, combinamos
     // a duração mínima de cada fase com ganho de peso desde a última troca.
@@ -757,85 +688,81 @@ import { prepareRotation, rotateShell } from './giro.js';
   }
 
   function processHour(index) {
-    if (!state.initialized || !state.alive) return;
     const date = new Date(index * HOUR_MS);
     const hour = date.getHours();
     const hourStart = date.setMinutes(0, 0, 0);
-
     if (state.ending) {
       // A despedida dura até o próximo despertar, inclusive em partidas antigas.
-      if (hour === 9 && state.ending !== 'grave') {
+      if (hour === WAKE && state.ending !== 'grave') {
         state.wakeCount += 1;
         state.alive = false;
         state.ending = 'grave';
-        sound.death();
       }
       return;
     }
+    if (hour === SLEEP) {
+      state.missedBedtime = state.lightsOn;
+      if (state.lightsOn) state.careBad += 1;
+      return;
+    }
+    if (hour < WAKE || hour > SLEEP) return;
 
-    const temperatureStep = Math.floor(randomAt(index) * 9);
-    state.temperature = clamp(state.temperature + (state.acOn ? -temperatureStep : temperatureStep), 10, 40);
-
-    // Com água e comida completas, ganha 1 kg a cada hora acordado.
-    // A primeira refeição é consumida às 10h e a última às 20h.
-    if (hour >= 9 && hour < 21 && state.food === 8 && state.drink === 4) {
+    // A noite não consome comida nem água. O quilo ganho às 9h já
+    // entra na verificação dos 15 kg, antes da primeira refeição às 10h.
+    const badNight = hour === WAKE && state.lightsOn && state.missedBedtime;
+    if (state.food === 8 && state.drink === 4) {
       state.weight = clamp(state.weight + 1, 1, MAX_KG);
     }
-    if (hour === 9) {
+    if (hour === WAKE) {
       state.lightsOn = true;
-      growOnWaking(index);
+      state.missedBedtime = false;
+      if (!state.sick) growOnWaking(index);
       if (state.ending) return;
-    } else if (hour >= 10 && hour < 21) {
-      const early = state.stage === 0;
-      state.food = clamp(state.food - (early ? 4 : 2), 0, 8);
-      state.drink = clamp(state.drink - (early ? 2 : 1), 0, 4);
-      if (hour === 10 || hour === 12 || hour === 14) state.mood = clamp(state.mood - 1, 0, 5);
+    } else {
+      const servings = state.stage === 0 ? 2 : 1;
+      state.food = Math.max(0, state.food - servings * 2);
+      state.drink = Math.max(0, state.drink - servings);
+      if (hour === 10 || hour === 12 || hour === 14) state.mood = Math.max(0, state.mood - 1);
+      if (state.lowMoodHours < SULK_HOURS) {
+        state.lowMoodHours = state.mood <= 2 ? state.lowMoodHours + 1 : 0;
+      }
+      if (!state.dirty && randomAt(index + 137) < .075) state.dirty = true;
     }
 
-    if (hour === 21 && state.lightsOn) state.careBad += 1;
-    if (state.food === 0 || state.drink === 0) state.careBad += 1;
+    if (!state.food || !state.drink) state.careBad += 1;
     else state.careGood += 1;
 
-    if (!state.dirty && hour >= 10 && hour <= 20 && randomAt(index + 137) < 0.075) state.dirty = true;
-
-    const unsafeTemperature = state.temperature > 30 || state.temperature < 20;
-    const asleepAtThisHour = hour >= 21 || hour < 9;
-    const neglected = state.food === 0 || state.drink === 0 || (asleepAtThisHour && state.lightsOn);
-    if (!state.sick && (unsafeTemperature || neglected) && randomAt(index + 251) < 0.24) {
-      state.sick = true;
-      state.sickSince = hourStart;
-      state.lastAlertAt = 0; // maybeAlert sinaliza uma vez após a atualização.
-    }
-
-    /* Justiça com quem fechou a aba: a doença só mata 6 h depois de o dono
-       tê-la VISTO (sickSeenAt, gravado quando a página está visível). Doença
-       que começou com a aba fechada fica esperando: ao voltar, o relógio dos
-       6 h começa a contar e o guia manda dar remédio. Fome, sede, sujeira e
-       temperatura continuam correndo em tempo real enquanto você está fora. */
-    checkSickness(hourStart);
-  }
-
-  function checkSickness(now) {
-    if (!state.alive || state.ending || !state.sick || state.sickSeenAt === null) return;
-    if (now - state.sickSeenAt < 6 * HOUR_MS) return;
-    state.alive = false;
-    state.ending = 'grave';
-    sound.death();
+    const step = Math.floor(randomAt(index) * 9);
+    state.temperature = clamp(state.temperature + (state.acOn ? -step : step), 10, 40);
+    // A temperatura ideal é 25 °C. Aumenta o risco se o ar continuar
+    // no sentido errado, se faltar banho ou se a luz ficar acesa à noite.
+    const climate = state.acOn ? state.temperature < 20 : state.temperature > 30;
+    const risk = (climate ? .12 : 0) + (state.dirty ? .12 : 0) + (badNight ? .24 : 0);
+    checkHealth(state, hourStart, randomAt(index + 251) < risk);
   }
 
   function catchUp() {
     if (!state.initialized || !state.alive) return;
+    const now = gameTimestamp();
     const current = hourIndex();
     const previous = state.lastProcessedHour;
     const elapsed = Math.max(0, current - (previous ?? current));
-    // A retomada sempre termina na hora atual. Um intervalo muito longo
-    // nunca deixa o pet dias atrasado, processando lotes a cada 30 segundos.
-    const maximumCatchUp = 24 * 30;
-    for (let i = Math.min(elapsed, maximumCatchUp); i > 0 && state.alive; i--) {
-      processHour(current - i + 1);
+    // Uma ausência longa começa na primeira hora perdida. Sem nenhuma
+    // intervenção, bastam dois ciclos diários para chegar à despedida ou
+    // à falta de cuidados. A margem evita laços enormes após trocar a data.
+    const start = current - elapsed;
+    const first = new Date(start * HOUR_MS).setMinutes(0, 0, 0);
+    let changed = elapsed && checkHealth(state, first);
+    for (let i = 1; i <= Math.min(elapsed, 72) && state.alive; i++) {
+      const index = start + i;
+      checkHealth(state, new Date(index * HOUR_MS).setMinutes(0, 0, 0));
+      if (state.alive) processHour(index);
     }
     state.lastProcessedHour = current;
-    checkSickness(gameTimestamp());
+    changed = checkHealth(state, now) || changed;
+    if (!state.alive && !document.hidden) sound.death();
+    if (elapsed === 1 && gameDate().getHours() === SLEEP && !state.ending) sound.sad();
+
     // A aba pode ter sido fechada no cardápio ou durante uma partida.
     if (state.ending || (isSleeping() && ['food', 'rps'].includes(uiMode))) {
       if (state.ending) menu.close();
@@ -846,31 +773,19 @@ import { prepareRotation, rotateShell } from './giro.js';
       selectedIndex = -1;
       updateIconSelection();
     }
-    // Ficou fora 3 h ou mais: o guia dá as boas-vindas e resume o que mudou.
     if (elapsed >= 3 && state.alive && !state.ending) {
       welcomeBack = { hours: elapsed, until: Date.now() + 9000 };
     }
-    if (current !== previous || !state.alive) saveState();
-  }
-
-  /** Página visível com o Dino doente = o dono viu. Daqui a 6 h sem remédio, ele morre. */
-  function markSickSeen() {
-    if (!state.sick || !state.alive || state.ending || state.sickSeenAt !== null) return;
-    if (document.hidden || controlsBlocked() || uiMode !== 'idle') return;
-    state.sickSeenAt = gameTimestamp();
-    saveState();
-  }
-
-  function needsAttention() {
-    return state.alive && !state.ending && (
-      state.food === 0 || state.drink === 0 || state.mood === 0 || state.dirty || state.sick ||
-      state.temperature > 30 || state.temperature < 20
-    );
+    if (changed || current !== previous) saveState();
   }
 
   function maybeAlert() {
-    if (!state.initialized || !state.soundOn || !audioUnlocked || !needsAttention()) return;
-    if (isSleeping() && !state.lightsOn && !state.sick) return;
+    const need = state.initialized && state.alive && !state.ending ? careState() : null;
+    // Um único motivo para o guia, o bip e a notificação de sistema.
+    const quiet = isSleeping() && need?.need !== 'light';
+    const key = quiet ? null : need?.need;
+    notify(key, need?.text);
+    if (!key || document.hidden || !state.soundOn || !audioUnlocked) return;
     const now = Date.now();
     if (now - state.lastAlertAt >= ALERT_REPEAT_MS) {
       state.lastAlertAt = now;
@@ -880,17 +795,16 @@ import { prepareRotation, rotateShell } from './giro.js';
   }
 
   function canEat(food) {
-    if (state.stage < 2 || !state.branch || food.group === 'treat') return true;
+    if (food.group === 'treat') return state.mood < 5 || state.lowMoodHours === SULK_HOURS;
+    if (state.food >= 8) return false;
+    if (state.stage < 2 || !state.branch) return true;
     // O tricerátops também aceita frutas e legumes. Todos comem macarrão.
     if (state.branch === 'meat') return food.group === 'meat' || food.group === 'pasta';
     return food.group === 'vegetable' || food.group === 'pasta';
   }
 
   function improveEducation() {
-    const hour = hourIndex();
-    if (state.lastEducationHour === hour) return;
     state.education = clamp(state.education + 1, 0, 4);
-    state.lastEducationHour = hour;
   }
 
   function executeAction(id) {
@@ -903,23 +817,27 @@ import { prepareRotation, rotateShell } from './giro.js';
     }
     const sleeping = isSleeping();
     if (sleeping && !['light', 'stats', 'ac', 'medicine'].includes(id)) {
-      beginAnimation('refuse', 1050, () => sound.cancel());
+      beginAnimation('refuse', 1050, sound.cancel, { icon: id });
       return;
     }
 
+    if (id !== 'play' && id !== 'stats') state.gamesInRow = 0;
     if (id === 'drink') {
-      state.drink = clamp(state.drink + 1, 0, 4);
+      if (state.drink === 4) return beginAnimation('refuse', 1050, sound.cancel, { icon: id });
+      state.drink += 1;
       beginAnimation('drink', 1500, sound.enter);
       return;
     }
     if (id === 'food') {
       uiMode = 'food';
+      updateIconSelection('food');
       foodChoice = 0;
       sound.enter();
       return;
     }
     if (id === 'light') {
       state.lightsOn = !state.lightsOn;
+      if (sleeping && !state.lightsOn) state.missedBedtime = false;
       sound.enter();
       saveState();
       return;
@@ -932,12 +850,14 @@ import { prepareRotation, rotateShell } from './giro.js';
     if (id === 'stats') {
       statsPage = 0;
       uiMode = 'stats';
+      updateIconSelection('stats');
       sound.enter();
       return;
     }
     if (id === 'play') {
       rps = { round: 0, dinoWins: 0, playerWins: 0, choice: 0, reveal: null, revealUntil: 0 };
       uiMode = 'rps';
+      updateIconSelection('play');
       sound.enter();
       return;
     }
@@ -953,13 +873,15 @@ import { prepareRotation, rotateShell } from './giro.js';
     }
     if (id === 'medicine') {
       if (!state.sick) {
-        beginAnimation('refuse', 1050, () => sound.cancel());
+        beginAnimation('refuse', 1050, sound.cancel, { icon: id });
         return;
       }
       state.sick = false;
-      state.sickSince = null;
-      state.sickSeenAt = null;
+      state.sickAt = null;
+      state.foodEmptyAt = null;
+      state.drinkEmptyAt = null;
       state.mood = 0;
+      state.lowMoodHours = 0;
       state.food = 0;
       state.drink = 0;
       state.education = 0;
@@ -970,16 +892,18 @@ import { prepareRotation, rotateShell } from './giro.js';
   function confirmFood() {
     const food = FOODS[foodChoice];
     if (isSleeping() || !canEat(food)) {
-      beginAnimation('refuse', 1100, () => sound.cancel());
+      beginAnimation('refuse', 1100, sound.cancel, { icon: 'food' });
       return;
     }
     state.food = clamp(state.food + food.portions, 0, 8);
-    if (food.group === 'treat') state.mood = clamp(state.mood + 1, 0, 5);
-    else if (!state.branch) {
+    if (food.group === 'treat') {
+      state.mood = clamp(state.mood + 1, 0, 5);
+      state.lowMoodHours = 0;
+    } else if (!state.branch) {
       state.foodBias[food.group] += 1;
       state.lastFoodGroup = food.group;
     }
-    beginAnimation('eat', 1550, sound.enter, { food });
+    beginAnimation('eat', 1760, sound.enter, { food });
   }
 
   function beats(first, second) {
@@ -996,15 +920,21 @@ import { prepareRotation, rotateShell } from './giro.js';
     if (dinoWon) {
       rps.dinoWins += 1;
       state.mood = clamp(state.mood + 1, 0, 5);
-      saveState();
+      if (state.mood > 2 && state.lowMoodHours < SULK_HOURS) state.lowMoodHours = 0;
       sound.happy();
     } else {
-      if (player !== dino) rps.playerWins += 1;
+      // Como no chaveiro, o empate conta para o jogador.
+      rps.playerWins += 1;
       sound.key();
     }
     rps.reveal = { player, dino, dinoWon };
     rps.round += 1;
-    rps.revealUntil = performance.now() + (rps.round === 5 ? 2200 : 950);
+    rps.revealUntil = performance.now() + (rps.round === 5 ? 2200 : 1250);
+    if (rps.round === 5 && ++state.gamesInRow === GAMES_PER_GRADE) {
+      state.gamesInRow = 0;
+      state.education = Math.max(0, state.education - 1);
+    }
+    saveState();
   }
 
   function finishRpsReveal() {
@@ -1023,7 +953,6 @@ import { prepareRotation, rotateShell } from './giro.js';
     if (!useLocalTime) target.setHours(clockHour, clockMinute, 0, 0);
     const firstBoot = !state.initialized;
     const previousOffset = state.clockOffset;
-    const previousHour = hourIndex(realNow.getTime());
     state.clockOffset = target.getTime() - realNow.getTime();
     state.lastProcessedHour = hourIndex(realNow.getTime());
     if (firstBoot) {
@@ -1031,11 +960,8 @@ import { prepareRotation, rotateShell } from './giro.js';
       state.birthAt = target.getTime();
       beginAnimation('hatch', 1450, sound.happy);
     } else {
-      // Acertar a hora não deve adiantar a doença nem reiniciar a educação.
-      for (const key of ['birthAt', 'sickSince', 'sickSeenAt']) {
-        if (state[key] !== null) state[key] += state.clockOffset - previousOffset;
-      }
-      if (state.lastEducationHour !== null) state.lastEducationHour += state.lastProcessedHour - previousHour;
+      moveCareClock(state, realNow.getTime() + previousOffset, target.getTime());
+      if (state.birthAt !== null) state.birthAt += state.clockOffset - previousOffset;
       uiMode = 'idle';
       saveState();
     }
@@ -1046,6 +972,7 @@ import { prepareRotation, rotateShell } from './giro.js';
     audioUnlocked = true;
     ensureAudio();
     if (animation) return;
+    catchUp();
     if (state.ending || !state.alive) {
       if (!restore.hidden && state.ending === 'grave' && code === 'ENTER') resetDevice();
       return;
@@ -1096,6 +1023,7 @@ import { prepareRotation, rotateShell } from './giro.js';
         sound.key();
       } else if (code === 'ESC' || code === 'ENTER' || code === 'CLOCK') {
         uiMode = 'idle';
+        updateIconSelection();
         sound.cancel();
       }
       return;
@@ -1109,6 +1037,7 @@ import { prepareRotation, rotateShell } from './giro.js';
         confirmFood();
       } else if (code === 'ESC') {
         uiMode = 'idle';
+        updateIconSelection();
         sound.cancel();
       }
       return;
@@ -1117,6 +1046,7 @@ import { prepareRotation, rotateShell } from './giro.js';
     if (uiMode === 'rps') {
       if (code === 'ESC') {
         uiMode = 'idle';
+        updateIconSelection();
         rps = null;
         sound.cancel();
       } else if (!rps.reveal && (code === 'LEFT' || code === 'RIGHT')) {
@@ -1130,6 +1060,7 @@ import { prepareRotation, rotateShell } from './giro.js';
 
     if (code === 'CLOCK') {
       uiMode = 'clock';
+      clockShownAt = performance.now();
       selectedSide = null;
       selectedIndex = -1;
       updateIconSelection();
@@ -1337,8 +1268,37 @@ import { prepareRotation, rotateShell } from './giro.js';
   document.getElementById('soundToggle').addEventListener('click', toggleSound);
   document.getElementById('openManual').addEventListener('click', () => {
     cancelAll();
+    catchUp();
     document.getElementById('manual').showModal();
+    updateTimeline();
   });
+  const timeline = document.getElementById('timeline');
+  timeline.addEventListener('toggle', updateTimeline);
+  function updateTimeline() {
+    if (!timeline.open || !timeline.closest('dialog').open) return;
+    const today = document.getElementById('today');
+    if (!state.initialized) {
+      today.textContent = 'Ao chocar o ovo, você acompanha aqui a hora do Dino e o próximo cuidado.';
+      return;
+    }
+    const now = gameDate();
+    const clock = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    const remaining = Math.ceil((careDeadline(state) - awakeTime(now.getTime())) / 60000);
+    let next;
+    if (state.ending) next = state.alive ? 'Despedida até as 9h.' : 'A partida terminou.';
+    else if (Number.isFinite(remaining)) {
+      const need = state.sick ? 'Remédio' : state.foodEmptyAt === state.drinkEmptyAt ? 'Comida e água'
+        : needsWaterFirst() ? 'Água' : 'Comida';
+      const hours = Math.floor(remaining / 60);
+      const minutes = remaining % 60;
+      const duration = [hours && hours + 'h', minutes && minutes + ' min'].filter(Boolean).join(' ');
+      next = `${need} em até ${duration}.`;
+      if (isSleeping()) next += ' Contagem pausada até as 9h.';
+    } else if (isSleeping()) next = 'Acorda às 9h.';
+    else if (now.getHours() === 20) next = 'Hora de dormir às 21h.';
+    else next = `Próximo consumo às ${now.getHours() + 1}h.`;
+    today.textContent = `${clock} · Nível ${state.stage + 1} · ${state.weight} kg — ${next}`;
+  }
 
   const stage = shell.parentElement;
   const sizeToggle = document.getElementById('sizeToggle');
@@ -1413,6 +1373,7 @@ import { prepareRotation, rotateShell } from './giro.js';
     confirmReset.close();
     menu.close();
     showPet();
+    updateTimeline();
     refreshDisplay();
   });
 
@@ -1475,6 +1436,7 @@ import { prepareRotation, rotateShell } from './giro.js';
   }
 
   function chooseIcon(id) {
+    catchUp();
     if (controlsBlocked() || animation || !state.initialized || uiMode === 'clock_set') return;
     shell.focus({ preventScroll: true });
     audioUnlocked = true;
@@ -1488,9 +1450,8 @@ import { prepareRotation, rotateShell } from './giro.js';
   const care = document.getElementById('care');
   const careButtons = [...care.querySelectorAll('button')];
   for (const button of careButtons) button.addEventListener('click', () => chooseIcon(button.dataset.care));
-  const meals = ['Hambúrguer', 'Frango', 'Macarrão', 'Sorvete', 'Cenoura', 'Maçã'];
   const hands = { rock: 'pedra', paper: 'papel', scissors: 'tesoura' };
-  const NEED_ICON = { sick: 'medicine', food: 'food', drink: 'drink', dirty: 'bath', hot: 'ac', cold: 'ac', sad: 'play' };
+  const NEED_ICON = { sulk: 'food', sick: 'medicine', food: 'food', drink: 'drink', dirty: 'bath', hot: 'ac', cold: 'ac', sad: 'play' };
   let guideKey = '';
 
   function guideState() {
@@ -1506,12 +1467,15 @@ import { prepareRotation, rotateShell } from './giro.js';
       return { key: 'activity', text: (activity[animation.type] || 'Um instante') + '…' };
     }
     if (uiMode === 'food') {
-      const command = canEat(FOODS[foodChoice]) ? 'Enter para servir.' : 'Ele prefere outro prato.';
-      return { key: 'food', text: `${meals[foodChoice]} · ◀ ▶ troca o prato. ${command}` };
+      const food = FOODS[foodChoice];
+      const portion = ['+1 de humor', '½ tigela', '1 tigela'][food.portions];
+      const label = canEat(food) ? portion : food.group === 'treat' ? 'Humor no máximo'
+        : state.food >= 8 ? 'Já está cheio' : 'Prefere outro prato';
+      return { key: 'food', action: 'serve', text: `${food.name} · ${label} · ◀ ▶ troca · ESC sai` };
     }
     if (uiMode === 'rps') {
       const reveal = rps.reveal;
-      const result = reveal && (reveal.player === reveal.dino ? 'Empate!' : reveal.dinoWon ? 'O Dino ganhou!' : 'Você ganhou!');
+      const result = reveal && (reveal.player === reveal.dino ? 'Empate, ponto seu!' : reveal.dinoWon ? 'O Dino ganhou!' : 'Você ganhou!');
       if (reveal && rps.round === 5) {
         return { key: 'score', text: 'Placar final · Você ' + rps.playerWins + ' × ' + rps.dinoWins + ' Dino' };
       }
@@ -1531,27 +1495,37 @@ import { prepareRotation, rotateShell } from './giro.js';
       const form = state.ending === 'angel' ? 'anjo' : 'vampiro';
       return { key: 'ending', text: `O Dino virou ${form}. A despedida termina às 9h.` };
     }
-    if (state.sick) return { key: 'sick', text: 'O Dino ficou doente e precisa de remédio.', need: 'sick' };
+    const care = careState();
+    if (care.need || isSleeping()) return care;
+    if (welcomeBack && Date.now() < welcomeBack.until) {
+      const h = welcomeBack.hours;
+      const away = h >= 48 ? Math.round(h / 24) + ' dias' : h + ' h';
+      return { key: 'welcome', text: `Depois de ${away}, o Dino sentiu sua falta!` };
+    }
+    return care;
+  }
+
+  function needsWaterFirst() {
+    return state.drink === 0 && (state.food > 0 || state.drinkEmptyAt < state.foodEmptyAt);
+  }
+
+  function careState() {
+    if (state.sick) return { key: 'sick', text: 'O Dino está doente. Dê remédio.', need: 'sick' };
     if (!state.lightsOn && !isSleeping()) return { key: 'dark', text: 'O Dino já acordou. Acenda a luz.', need: 'light' };
     if (isSleeping()) {
       return state.lightsOn
         ? { key: 'sleep-light', text: 'O Dino dorme das 21h às 9h. Apague a luz.', need: 'light' }
         : { key: 'sleep', text: 'Zzz… O Dino dorme até as 9h. Volte de manhã!' };
     }
-    if (welcomeBack && Date.now() < welcomeBack.until) {
-      const h = welcomeBack.hours;
-      const away = h >= 48 ? `${Math.round(h / 24)} dias` : `${h} h`;
-      const need = state.food === 0 ? 'food' : state.drink === 0 ? 'drink' : undefined;
-      return { key: 'welcome', text: `Depois de ${away}, o Dino sentiu sua falta!`, need };
-    }
+    if (needsWaterFirst()) return { key: 'drink0', text: 'O Dino está com sede.', need: 'drink' };
     if (state.food === 0) return { key: 'food0', text: 'O Dino está com fome. Escolha um prato.', need: 'food' };
-    if (state.drink === 0) return { key: 'drink0', text: 'O Dino está com sede.', need: 'drink' };
     if (state.dirty) return { key: 'dirty', text: 'Hora do banho. O Dino fez sujeira.', need: 'dirty' };
     if (state.temperature > 30 && !state.acOn) return { key: 'hot', text: `Está calor (${Math.round(state.temperature)}°C)! Ligue o ar-condicionado.`, need: 'hot' };
     if (state.temperature < 20 && state.acOn) return { key: 'cold', text: `Está frio (${Math.round(state.temperature)}°C)! Desligue o ar-condicionado.`, need: 'cold' };
     if (state.temperature > 30 || state.temperature < 20) {
       return { key: 'climate', text: `O ar está ${state.acOn ? 'ligado' : 'desligado'}. A temperatura muda a cada hora.` };
     }
+    if (state.lowMoodHours === SULK_HOURS) return { key: 'sulk', text: 'O Dino está de mau humor. Ofereça um sorvete.', need: 'sulk' };
     if (state.mood === 0) return { key: 'sad', text: 'Ele está triste. Brinque de pedra, papel e tesoura!', need: 'sad' };
     return { key: 'ok', text: 'Tudo certo! Toque nos ícones da tela para cuidar do Dino.' };
   }
@@ -1568,7 +1542,7 @@ import { prepareRotation, rotateShell } from './giro.js';
       column.disabled = !state.initialized || !!animation || !state.alive || !!state.ending || uiMode === 'clock_set';
     }
     guideText.textContent = g.text;
-    care.hidden = !state.initialized || !state.alive || !!state.ending || !['idle', 'animation'].includes(uiMode);
+    care.hidden = !state.initialized || !state.alive || !!state.ending || !['idle', 'food', 'animation'].includes(uiMode);
     if (!care.hidden) {
       const levels = [[state.food, 8], [state.drink, 4], [state.mood, 5], [state.temperature, 0]];
       careButtons.forEach((button, i) => {
@@ -1579,8 +1553,9 @@ import { prepareRotation, rotateShell } from './giro.js';
       });
     }
     guideAction.hidden = !g.action && !g.need;
-    if (g.need) guideAction.textContent = ({ light: state.lightsOn ? 'Apagar a luz' : 'Acender a luz', sick: 'Dar remédio', food: 'Ver pratos', drink: 'Dar água', dirty: 'Dar banho', hot: 'Ajustar o ar', cold: 'Ajustar o ar', sad: 'Brincar' })[g.need];
-    if (g.action === 'start') guideAction.textContent = 'Chocar às 12h';
+    if (g.need) guideAction.textContent = ({ light: state.lightsOn ? 'Apagar a luz' : 'Acender a luz', sick: 'Dar remédio', food: 'Ver pratos', drink: 'Dar água', dirty: 'Dar banho', hot: 'Ajustar o ar', cold: 'Ajustar o ar', sad: 'Brincar', sulk: 'Ver sorvete' })[g.need];
+    if (g.action === 'serve') guideAction.textContent = 'Servir';
+    if (g.action === 'start') guideAction.textContent = 'Chocar agora';
     if (g.action === 'now') guideAction.textContent = 'Usar hora local';
     if (g.action === 'egg') guideAction.textContent = 'Chocar ovo novo';
     guideAction.dataset.action = g.action || g.need || '';
@@ -1590,17 +1565,17 @@ import { prepareRotation, rotateShell } from './giro.js';
 
   guideAction.addEventListener('click', () => {
     audioUnlocked = true;
-    if (guideAction.dataset.action === 'start') {
-      clockHour = 12;
-      clockMinute = 0;
-      applyClock();
-    } else if (guideAction.dataset.action === 'now') {
-      applyClock(true);
+    if (['start', 'now'].includes(guideAction.dataset.action)) {
+      catchUp();
+      if (!state.ending) applyClock(true);
+    } else if (guideAction.dataset.action === 'serve') {
+      handleButton('ENTER');
     } else if (guideAction.dataset.action === 'egg') {
       resetDevice();
     } else {
       const need = guideAction.dataset.action;
       chooseIcon(NEED_ICON[need] || need);
+      if (need === 'sulk' && uiMode === 'food') foodChoice = FOODS.findIndex(food => food.group === 'treat');
     }
     refreshDisplay();
   });
@@ -1636,11 +1611,6 @@ import { prepareRotation, rotateShell } from './giro.js';
         const px = x + (flip ? width - 1 - col : col);
         if (mark === '#' || mark === 'o') dot(px, y + row);
         if (mark === 'o' && mood === 'blink') dot(px + (flip ? -1 : 1), y + row);
-        if (mark === '@') drawMatrix(EYES[mood] || EYES.awake, px - Number(flip), y + row, flip, 2, mood, dot);
-        if (mark === 'm') {
-          const lips = mood === 'sad' ? FROWN : SMILE;
-          drawMatrix(lips, px - (flip ? 2 : 0), y + row, flip, 3, mood, dot);
-        }
       }
     });
   }
@@ -1654,7 +1624,7 @@ import { prepareRotation, rotateShell } from './giro.js';
     for (const glyph of glyphs) {
       glyph.forEach((line, row) => {
         for (let col = 0; col < line.length; col++) {
-          if (line[col] === '1') pixel(x + col, y + row);
+          if (line[col] === '1' && x + col < GRID_W) pixel(x + col, y + row);
         }
       });
       x += glyph[0].length + 1;
@@ -1718,19 +1688,37 @@ import { prepareRotation, rotateShell } from './giro.js';
     const now = setting ? null : gameDate();
     const hour = setting ? clockHour : now.getHours();
     const minute = setting ? clockMinute : now.getMinutes();
-    drawText(`${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`, 5);
+    const two = value => String(value).padStart(2, '0');
+    // O relógio entra da direita em quatro passos inteiros do LCD.
+    const offset = setting || reducedMotion.matches ? 0 :
+      Math.max(0, 4 - Math.floor((performance.now() - clockShownAt) / 70)) * 4;
+    drawText(two(hour % 12 || 12) + ':' + two(minute), 1, 9 + offset);
+    drawText(hour < 12 ? 'AM' : 'PM', 10, 4 + offset);
+    drawText(two(setting ? 0 : now.getSeconds()), 10, 14 + offset);
     // Só o sublinhado pulsa. Todos os algarismos seguem acesos durante o ajuste.
-    if (setting) pixel(clockField === 'hour' ? 1 : 11, 11, 7, 1 + frame % 2);
+    if (setting) pixel(clockField === 'hour' ? 1 : 11, 7, 7, 1 + frame % 2);
   }
 
+  // Seis expressões de humor, sem barra extra no LCD.
+  const mouths = [
+    ['.#####.', '#.....#', '#.....#'],
+    ['..###..', '.#...#.'],
+    ['.......', '.#####.'],
+    ['.#...#.', '..###..'],
+    ['#.....#', '.#####.'],
+    ['#######', '.#####.', '..###..']
+  ];
   function drawMoodFace(level) {
-    drawMatrix(['...#####...', '.##.....##.', '#.........#', '#.@....@..#', '#.........#',
-      '#...m.....#', '.#.......#.', '..#######..'], 4, 1, false, 11,
-      level < 2 ? 'sad' : level === 5 ? 'happy' : 'awake');
-    for (let i = 0; i < 5; i++) {
-      pixel(3 + i * 3, 13, 2);
-      if (i < level) pixel(3 + i * 3, 11, 2, 2);
-    }
+    drawMatrix(['....#######....', '..##.......##..', '.#...........#.',
+      '#.............#', '#.............#', '#.............#', '#.............#',
+      '#.............#', '#.............#', '#.............#', '.#...........#.',
+      '..##.......##..', '....#######....'], 2, 1);
+    const eye = level < 2 ? ['#..', '.##'] : level < 4 ? ['.#.', '.#.'] : ['.#.', '#.#'];
+    drawMatrix(eye, 5, 5);
+    drawMatrix(eye, 11, 5, true);
+    drawMatrix(mouths[level], 6, 8);
+    if (level === 0) { pixel(4, 7); pixel(14, 7); }
+    if (level === 5) { sparkle(1, 2, true); sparkle(17, 12, true); }
   }
 
   function drawPlates() {
@@ -1756,54 +1744,49 @@ import { prepareRotation, rotateShell } from './giro.js';
   function drawStats() {
     if (statsPage === 0) drawMoodFace(state.mood);
     if (statsPage === 1) {
-      drawMatrix(['###.###', '#..#..#', '#..#..#', '#..#..#', '#..#..#', '###.###', '...#...'], 1, 4);
-      drawText(GRADES[state.education], 5, 14);
+      drawMatrix(['....###....', '..##...##..', '###########', '..#.....#.#', '.#.......#.',
+        '.#..#.#..#.', '.#.......#.', '..#..#..#..', '...#####...'], 0, 1);
+      drawText(GRADES[state.education], 10, 14);
     }
     if (statsPage === 2) {
-      drawText(`${state.weight}KG`, 2);
-      drawText(`${displayDay()}D`, 9);
+      drawText(state.weight + 'KG', 1, 11);
+      drawMatrix(SPRITES.common[0], 0, 8);
+      drawText(String(displayDay()), 10, 14);
     }
     if (statsPage === 3) drawPlates();
     if (statsPage === 4) drawGlasses();
     if (statsPage === 5) {
-      drawText(`${Math.round(state.temperature)}C`, 7, 12);
-      pixel(3, 3, 1, 8); pixel(2, 11, 3, 3); pixel(5, 4); pixel(5, 7);
-      if (state.acOn) drawMatrix(SNOW, 10, 0);
+      drawMatrix(['..###..', '..#.#.#', '..#.#..', '..#.#.#', '..#.#..', '..#.#.#',
+        '..#.#..', '..#.#.#', '..#.#..', '.#...#.', '#.###.#', '#.###.#', '.#...#.', '..###..'], 0, 1);
+      const level = Math.round((state.temperature - 10) / 30 * 7);
+      pixel(3, 10 - level, 1, level + 1);
+      drawText(String(state.temperature), 2, 11);
+      pixel(15, 1);
+      drawText('C', 2, 17);
+      if (state.acOn) drawMatrix(['#.#.#', '.###.', '#####', '.###.', '#.#.#'], 11, 9);
     }
   }
 
   function drawFoodPicker() {
-    const dish = FOOD_SPRITES[FOODS[foodChoice].id];
-    drawMatrix(dish, Math.floor((GRID_W - dish[0].length) / 2), Math.floor((13 - dish.length) / 2));
-    const arrow = ['.#', '#.', '.#'];
-    drawMatrix(arrow, 0, 5);
-    drawMatrix(arrow, 17, 5, true);
-    for (let i = 0; i < FOODS.length; i++) {
-      pixel(2 + i * 3, 14);
-      if (i === foodChoice) pixel(1 + i * 3, 13, 3);
-    }
+    const dish = dishes[FOODS[foodChoice].id];
+    drawMatrix(dish, Math.floor((GRID_W - dish[0].length) / 2), Math.floor((GRID_H - dish.length) / 2));
   }
 
   function drawRps() {
     if (!rps) return;
-    drawText(`${rps.playerWins}:${rps.dinoWins}`, 0);
-    if (rps.reveal) {
-      drawMatrix(HANDS[rps.reveal.player], 1, 7);
-      drawMatrix(HANDS[rps.reveal.dino], 11, 7, true);
-    } else {
-      drawMatrix(HANDS[RPS[rps.choice]], 1, 7);
-      drawMatrix(['.####..', '#....#.', '#.@..##', '#.....#', '#..#..#', '.#..##.', '..##...'],
-        11, 7, true, 7, frame % 7 ? 'awake' : 'blink');
+    // A mão do jogador é vazada. A pata do Dino só aparece na revelação.
+    if (rps.reveal && performance.now() > rps.revealUntil - (rps.round === 5 ? 1400 : 550)) {
+      scenes.condition(getDino(), rps.reveal.dinoWon ? 'win' : 'sulk', frame);
+      return;
     }
+    drawMatrix(HANDS[RPS[rps.choice]], 1, 5);
+    if (rps.reveal) drawMatrix(PAWS[rps.reveal.dino], 11, 5, true);
   }
 
   function drawAnimation(progress) {
     const { type, data } = animation;
-    const phase = Math.min(3, Math.floor(progress * 4));
-    const step = phase % 2;
-    const width = getDino()[0].length;
-    const end = phase === 3;
     if (type === 'hatch') {
+      const phase = Math.min(3, Math.floor(progress * 4));
       const centered = centerDino();
       if (phase < 2) {
         drawMatrix(EGG, 4 + phase, 2);
@@ -1818,51 +1801,27 @@ import { prepareRotation, rotateShell } from './giro.js';
       return;
     }
 
-    // Nos perfis largos, só o canto acima da cauda fica livre em todas
-    // as fases. Mova os acessórios para lá, nunca corte ou escale o Dino.
-    const wide = width > 13;
-    const x = wide ? 0 : 13 - width;
-    const y = wide ? 0 : 6;
-    const blink = type === 'bath' || type === 'pet' || type === 'refuse';
-    drawDinoAt(x, 15 + step, !wide && type !== 'refuse', blink && !step ? 'blink' : 'awake');
-    if (type === 'bath') {
-      drawMatrix(BUBBLE, 16, 3 - phase);
-      if (!wide) drawMatrix(BUBBLE, 14, 10 - phase);
-    } else if (type === 'eat' || type === 'drink') {
-      if (end) {
-        sparkle(16, y + 2, true);
-      } else if (type === 'drink') {
-        pixel(14, y, 1, 5); pixel(18, y, 1, 5); pixel(15, y + 5, 3);
-        pixel(15, y + 1 + phase, 3, 4 - phase);
-      } else {
-        const bite = BITES[data.food.id];
-        drawMatrix(bite.slice(phase), 14, y + phase);
-        if (phase) pixel(15 + phase, y + 5);
-      }
-    } else if (type === 'study') {
-      drawMatrix(BOOK, 14, y);
-      pixel(step ? 15 : 17, y + 2);
-    } else if (type === 'ac') {
-      drawMatrix(data.on ? SNOW : SUN, 14, step);
-    } else if (type === 'medicine') {
-      if (end) sparkle(16, y + 2, true);
-      else drawMatrix(AID, 14, wide ? step : 8 - 2 * phase);
-    } else if (type === 'pet') {
-      drawMatrix(HEART, 14, wide ? 2 - Math.floor(phase / 2) : 10 - 3 * phase);
-    } else if (type === 'refuse') {
-      drawMatrix(['#...#', '.#.#.', '..#..', '.#.#.', '#...#'], 14, y + step);
-    }
+    scenes.activity(getDino(), type, Math.min(7, Math.floor(progress * 8)), data);
   }
 
   function render(timestamp, advance) {
     // Atualizar o LCD após uma tecla não deve acelerar a caminhada nem o piscar.
     if (advance) frame += 1;
+    if (animation && timestamp - animation.startedAt >= animation.duration) finishAnimation();
     finishRpsReveal();
     updateGuide();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     const screenOff = state.initialized && state.alive && !state.ending && !state.lightsOn && uiMode === 'idle';
     lcd.classList.toggle('screen-off', screenOff);
-    if (screenOff) return;
+    if (screenOff) {
+      ctx.fillStyle = cachedInk;
+      pixel(0, 0, GRID_W, GRID_H);
+      if (isSleeping()) {
+        ctx.fillStyle = '#9eab8b';
+        scenes.condition(getDino(), 'sleep', frame);
+      }
+      return;
+    }
     ctx.drawImage(lcdGrid, 0, 0);
     ctx.fillStyle = cachedInk;
     if (uiMode === 'clock_wait') {
@@ -1878,7 +1837,6 @@ import { prepareRotation, rotateShell } from './giro.js';
     if (animation) {
       const progress = clamp((timestamp - animation.startedAt) / animation.duration, 0, 1);
       drawAnimation(progress);
-      if (progress >= 1) finishAnimation();
       return;
     }
 
@@ -1891,24 +1849,14 @@ import { prepareRotation, rotateShell } from './giro.js';
 
     const width = getDino()[0].length;
     const bob = frame % 2;
-    const asleep = isSleeping();
-    const cold = state.temperature < 20;
-    const alert = state.sick || cold || state.temperature > 30;
-    const wide = width > 13;
-    if (asleep || alert || (state.dirty && wide)) {
-      drawDinoAt(Math.max(0, 13 - width), 15 + bob, false, asleep ? 'blink' : 'awake');
-      // Alterne os avisos quando só há espaço para um símbolo.
-      if (state.dirty && wide && (!(asleep || alert) || frame % 6 < 2)) {
-        drawDirt(0, bob);
-      } else {
-        if (asleep) drawText('Z', bob, 16);
-        else drawMatrix(state.sick ? AID : cold ? SNOW : SUN, 14, bob);
-        if (state.dirty && !wide) drawDirt(9, bob);
-      }
+    const condition = isSleeping() ? 'sleep' : state.sick ? 'sick'
+      : state.temperature < 20 ? 'cold' : state.temperature > 30 ? 'hot'
+      : state.dirty ? 'dirty' : state.lowMoodHours === SULK_HOURS ? 'sulk' : null;
+    if (condition) {
+      scenes.condition(getDino(), condition, frame, frame % 4 < 2);
       return;
     }
-    if (state.dirty) drawDirt(9, bob);
-    const right = (state.dirty ? 13 : GRID_W) - width;
+    const right = GRID_W - width;
     const moving = frame % 10 < 7;
     if (advance && moving) walkX += walkDirection;
     walkX = clamp(walkX, 0, right);
@@ -1918,39 +1866,50 @@ import { prepareRotation, rotateShell } from './giro.js';
     drawDinoAt(walkX, floor + (moving ? bob : 0), walkDirection > 0, frame % 10 === 8 ? 'blink' : 'awake');
   }
 
-  function drawDirt(y, bob) {
-    drawMatrix(['..#..', '.###.', '#####'], 14, y + 3);
-    pixel(15 + bob, y + 1); pixel(17 - bob, y);
-  }
-
   updateSoundLabel();
   updateIconSelection();
+  const bell = document.getElementById('notifyToggle');
+  const notify = configureAlerts(bell, document.getElementById('notifyStatus'));
   const syncPet = () => {
     catchUp();
-    markSickSeen();
     maybeAlert();
+    updateTimeline();
   };
   syncPet();
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) { syncPet(); refreshDisplay(); }
-    else { cancelAll(); saveState(); }
-  });
-  window.addEventListener('pagehide', saveState);
+  // Um único timer. Acorde no próximo quadro do gesto e use a cadência
+  // mais lenta do LCD em repouso. Uma aba oculta não desenha o aparelho.
+  let displayTimer;
+  function scheduleDisplay() {
+    clearTimeout(displayTimer);
+    if (document.hidden) return;
+    let delay = 430;
+    if (uiMode === 'clock') {
+      delay = !reducedMotion.matches && performance.now() - clockShownAt < 280
+        ? 70 : 1000 - gameDate().getMilliseconds();
+    } else if (animation) {
+      const step = animation.duration / (animation.type === 'hatch' ? 4 : 8);
+      const elapsed = performance.now() - animation.startedAt;
+      delay = Math.max(1, Math.ceil(step - elapsed % step));
+    }
+    displayTimer = setTimeout(tickDisplay, delay);
+  }
   function refreshDisplay() {
     render(performance.now(), false);
+    scheduleDisplay();
   }
   function tickDisplay() {
     render(performance.now(), true);
+    scheduleDisplay();
   }
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) { syncPet(); refreshDisplay(); }
+    else { clearTimeout(displayTimer); cancelAll(); syncPet(); saveState(); }
+  });
+  window.addEventListener('pagehide', saveState);
   tickDisplay();
-  if (window.LabRuntime) {
-    LabRuntime.createInterval(tickDisplay, 430).start();
-    LabRuntime.createInterval(syncPet, 30 * 1000).start();
-  } else {
-    setInterval(() => { if (!document.hidden) tickDisplay(); }, 430);
-    setInterval(() => {
-      if (document.hidden) return;
-      syncPet();
-    }, 30 * 1000);
-  }
+  // O visor para em segundo plano. Só há trabalho em abas ocultas se
+  // o dono pediu avisos. A retomada sempre usa a hora, não o número de ticks.
+  setInterval(() => {
+    if (!document.hidden || bell.getAttribute('aria-pressed') === 'true') syncPet();
+  }, 30 * 1000);
 })();

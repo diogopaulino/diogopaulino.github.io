@@ -44,7 +44,6 @@ Cada marca indica que abri a experiência nos quatro tamanhos. A prioridade comb
 | ✓ [piano](../labs/piano/) | M/M | Teclas, pedal e resposta do áudio | 0.12 | 27 | 1.1 | 16.7 |
 | ✓ [poker](../labs/poker/) | M/M | Legibilidade da mesa e da aposta | 0.49 | 68 | 1.1 | 16.7 |
 | ✓ [pomodoro](../labs/pomodoro/) | M/B | Controle da sessão e retorno à aba | 0.20 | 142 | 1.1 | 16.7 |
-| ✓ [ps5-controller](../labs/ps5-controller/) | A/M | Carga da vitrine e navegação entre edições | 8.04 | 117 | 9.8 | 16.8 |
 | ✓ [pulsar](../labs/pulsar/) | M/M | Transporte e controle sonoro | 0.15 | 28 | 1.1 | 16.7 |
 | ✓ [quimera](../labs/quimera/) | A/M | Iluminação de rosto e seletor de partes | 8.96 | 321 | 13.7 | 16.7 |
 | ✓ [rastro-vermelho](../labs/rastro-vermelho/) | A/A | Resposta do cavalo e ambientação | 8.25 | 61 | 24.1 | 16.7 |
@@ -127,7 +126,6 @@ As setas mostram o antes e o depois da navegação de teste iniciada em 375×667
 | [piano](../labs/piano/) <br>[Entrada 375×667](../.github/comparativos/playground/piano.webp) | Pedais independentes por origem, dispositivo e canal MIDI. Soltura das notas na desconexão. | 0.12 → 0.13 | 27 → 33 | 1.13 | 16.7 |
 | [poker](../labs/poker/) <br>[Entrada 375×667](../.github/comparativos/playground/poker.webp) | Saldo e valor da aposta com retorno acessível ao ajustar a jogada. | 0.49 | 68 → 65 | 1.10 | 16.7 |
 | [pomodoro](../labs/pomodoro/) <br>[Entrada 667×375](../.github/comparativos/playground/pomodoro.webp) | Horário previsto de término atualizado ao estender, pausar e retomar. Atalhos sem repetição acidental. | 0.20 | 142 → 169 | 1.11 | 16.7 |
-| [ps5-controller](../labs/ps5-controller/) <br>[Entrada 375×667](../.github/comparativos/playground/ps5-controller.webp) | Ajuste da carga antecipada em dispositivos de toque e do tratamento de atalhos. | 8.04 | 117 → 322 | 16.67 | 16.8 |
 | [pulsar](../labs/pulsar/) <br>[Entrada 667×375](../.github/comparativos/playground/pulsar.webp) | Andamento por toque ou tecla T. A troca de modo preserva a fase do compasso. | 0.15 | 28 → 34 | 1.12 | 16.7 |
 | [quimera](../labs/quimera/) <br>[Entrada 1280×800](../.github/comparativos/playground/quimera.webp) | Luz de preenchimento no rosto e área útil maior nos seletores de peças. | 8.96 → 4.02 | 321 → 343 | 14.93 | 16.8 |
 | [rastro-vermelho](../labs/rastro-vermelho/) <br>[Cena 1280×800](../.github/comparativos/playground/rastro-vermelho.webp) | Fase da montaria vinculada à animação do cavalo e correção da tensão das rédeas. | 8.25 | 61 → 57 | 25.04 | 16.8 |

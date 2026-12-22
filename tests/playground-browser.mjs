@@ -210,7 +210,9 @@ async function checkControls(path, evaluate, reload) {
                 await image.decode();
                 if (!image.alt || image.naturalWidth !== 1280 || image.naturalHeight !== 800) throw Error(image.src);
                 const link = document.querySelector('#openLab');
-                if (link.href !== card.href || !image.src.endsWith('/' + card.pathname.split('/')[2] + '.jpg')) throw Error(link.href);
+                const version = new URL(card.querySelector('img').src).search;
+                const full = '/labs/previews/full/' + card.pathname.split('/')[2] + '.jpg' + version;
+                if (link.href !== card.href || image.src !== location.origin + full) throw Error(link.href);
                 paths.push(link.pathname);
                 document.querySelector('#nextLab').click();
             }
@@ -523,18 +525,6 @@ async function checkControls(path, evaluate, reload) {
         await press('prev');
         assert.equal(await current(), order.at(-2));
         await shuffle();
-    }
-    if (path === '/labs/ps5-controller/') {
-        await waitFor("document.querySelector('.cta')?.offsetWidth");
-        const models = await evaluate("performance.getEntriesByType('resource').filter(r => r.name.endsWith('.glb')).length");
-        assert.ok(models <= 1, 'Mudança de tamanho carregou edições não selecionadas');
-        for (const [selector, side] of [['.cta', 'front'], ['.promo-card__button', 'back']]) {
-            await evaluate(`document.querySelector('${selector}').click()`);
-            await waitFor(`document.querySelector('.edition-photo').open &&
-                document.querySelector('.edition-photo img').naturalWidth > 0 &&
-                document.querySelector('.edition-photo img').src.endsWith('-${side}.webp')`);
-            await evaluate("document.querySelector('.edition-photo form button').click()");
-        }
     }
 }
 

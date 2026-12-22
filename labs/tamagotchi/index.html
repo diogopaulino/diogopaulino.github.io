@@ -33,7 +33,7 @@
   <link rel="stylesheet" href="/assets/fonts/nunito/font.css">
   <link rel="preload" href="assets/dinokun-red.webp" as="image">
   <link rel="stylesheet" href="/labs/shared.css?v=18">
-  <link rel="stylesheet" href="style.css?v=23">
+  <link rel="stylesheet" href="style.css?v=25">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -85,8 +85,13 @@
 <body>
   <div class="container">
     <header data-lab-header data-fullscreen data-title="Dino de Bolso">
-      <template data-slot="logo"><h1 class="app-logo"><img src="assets/estampa.svg#marca" alt="Dino de Bolso" width="520" height="90"></h1></template>
+      <template data-slot="logo"><h1 class="sr-only">Dino de Bolso</h1></template>
       <template data-slot="actions">
+        <button id="notifyToggle" type="button" class="lab-icon-btn" aria-pressed="false" aria-label="Ativar notificações" title="Ativar notificações">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 9a6 6 0 0 0-12 0c0 6-2.5 6-2.5 8h17C20.5 15 18 15 18 9M10 20a2.4 2.4 0 0 0 4 0"/>
+          </svg>
+        </button>
         <button id="isolate" type="button" class="lab-icon-btn" aria-label="Mostrar só o chaveiro" title="Mostrar só o chaveiro">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
             <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>
@@ -94,6 +99,7 @@
         </button>
       </template>
     </header>
+    <p id="notifyStatus" role="status" hidden></p>
     <button type="button" id="restore" hidden aria-label="Mostrar controles e guia">× <span>Voltar</span></button>
 
     <main class="game-container">
@@ -113,11 +119,11 @@
               <button class="side-key side-key-left" data-btn="LEFT" type="button" aria-label="Seta esquerda"></button>
               <div class="lcd" id="lcd">
                 <button class="lcd-icons lcd-icons-left" type="button" aria-haspopup="dialog" aria-label="Água, comida, luz, carinho e estado">
-                  <span class="lcd-icon" data-icon="drink"><svg viewBox="0 0 20 20"><path d="M6 1h8v3l2 2-2 13H6L4 6l2-2V1Zm1 7 1 8h4l1-8H7Z" /></svg></span>
-                  <span class="lcd-icon" data-icon="food"><svg viewBox="0 0 20 20"><path d="M2 11h16c0 5-3 7-8 7s-8-2-8-7Zm3-2c0-4 2-6 5-6s5 2 5 6H5Zm3-5V1h4v3H8Z" /></svg></span>
-                  <span class="lcd-icon" data-icon="light"><svg viewBox="0 0 20 20"><path d="M10 1a6 6 0 0 1 4 11c-1 1-1 2-1 3H7c0-1 0-2-1-3A6 6 0 0 1 10 1Zm-3 15h6v2H7v-2Zm2 3h2v1H9v-1Z" /></svg></span>
-                  <span class="lcd-icon" data-icon="discipline"><svg viewBox="0 0 20 20"><path d="M10 19 3 12C-2 6 4-1 10 5c6-6 12 1 7 7l-7 7Z" /></svg></span>
-                  <span class="lcd-icon" data-icon="stats"><svg viewBox="0 0 20 20"><path d="M3 2h14v16H3V2Zm3 3v2h8V5H6Zm0 4v2h8V9H6Zm0 4v2h8v-2H6Z" /></svg></span>
+                  <span class="lcd-icon" data-icon="drink"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 6h9l2-5h8v3h-6l-1 2h8l-3 17H5ZM6 10l2 10h8l2-10Z"/><path d="M8 13q2 2 4 0t4 0l-1 6H9Z"/></svg></span>
+                  <span class="lcd-icon" data-icon="food"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M1 10C1 5 5 1 12 1s11 4 11 9ZM7 6v2h2V6Zm4-2v2h2V4Zm4 2v2h2V6Z"/><path d="M2 12h20a2 2 0 0 1 0 4h-5l-3 2-4-2H2a2 2 0 0 1 0-4Zm0 6h7l5 2.5 4-2.5h4q-1 5-6 5H8q-5 0-6-5Z"/></svg></span>
+                  <span class="lcd-icon" data-icon="light"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M10.5 0h3v5L23 12v2h-6a5 5 0 0 1-10 0H1v-2l9.5-7ZM10 14a2 2 0 0 0 4 0Z"/><path d="m4 16 2 2-4 4-2-2Zm16 0 4 4-2 2-4-4Zm-9.5 4h3v4h-3Z"/></svg></span>
+                  <span class="lcd-icon" data-icon="discipline"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M23 1v8l-4 1-4 3-2-2 2-3-9 1 1-3 6-2 5-1Z"/><path fill-rule="evenodd" d="M2 13q2-3 8-3l2 3H8c-7 0-7 8 0 8h3q6 0 5-7l3-2q3 11-8 11H8Q-2 23 2 13Z"/><path d="M5 15h3v3H5Zm6 0h3v3h-3Z"/></svg></span>
+                  <span class="lcd-icon" data-icon="stats"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M8 1h8v2h5v20H3V3h5ZM6 7v13h12V7Z"/><path d="M8 9h8v3H8Zm0 5h8v3H8Z"/></svg></span>
                 </button>
 
                 <div class="lcd-center">
@@ -126,11 +132,11 @@
                 </div>
 
                 <button class="lcd-icons lcd-icons-right" type="button" aria-haspopup="dialog" aria-label="Brincar, estudar, banho, temperatura e remédio">
-                  <span class="lcd-icon" data-icon="play"><svg viewBox="0 0 20 20"><path d="M2 8h6v10H2V8Zm10-4h6v14h-6V4ZM5 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4Zm10-2a2 2 0 1 1 0 4 2 2 0 0 1 0-4Z" /></svg></span>
-                  <span class="lcd-icon" data-icon="study"><svg viewBox="0 0 20 20"><path d="M1 3c4-1 7 0 9 2 2-2 5-3 9-2v14c-4-1-7 0-9 2-2-2-5-3-9-2V3Zm8 3C7 5 5 5 3 5v9c2 0 4 0 6 1V6Zm2 0v9c2-1 4-1 6-1V5c-2 0-4 0-6 1Z" /></svg></span>
-                  <span class="lcd-icon" data-icon="bath"><svg viewBox="0 0 20 20"><path d="M1 10h18v5c0 2-2 3-4 3H5c-2 0-4-1-4-3v-5Zm3-6h3v6H4V4Zm8-2a2 2 0 1 1 0 4 2 2 0 0 1 0-4Zm5 4a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3Z" /></svg></span>
-                  <span class="lcd-icon" data-icon="ac"><svg viewBox="0 0 20 20"><path d="M2 3h16v12H2V3Zm3 3v2h10V6H5Zm0 4v2h10v-2H5Zm2 6h2v3H7v-3Zm4 0h2v3h-2v-3Z" /></svg></span>
-                  <span class="lcd-icon" data-icon="medicine"><svg viewBox="0 0 20 20"><path d="M6 1h8v4l2 2v12H4V7l2-2V1Zm3 6v3H6v5h3v3h4v-3h3v-5h-3V7H9Z" /></svg></span>
+                  <span class="lcd-icon" data-icon="play"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 3q-2-4-5-2T1 7l8 11-2 1 2 4 7-4-2-3-2 1Z"/><circle cx="17.5" cy="7.5" r="5" fill="none" stroke="currentColor" stroke-width="2.8"/><path d="M15 3q4 2 4 9" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>
+                  <span class="lcd-icon" data-icon="study"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M0 3q6-2 12 1 6-3 12-1v18q-6-2-12 1-6-3-12-1ZM3 5v12q4 0 7.5 1V6Q7 5 3 5Zm18 0v12q-4 0-7.5 1V6Q17 5 21 5Z"/><path d="M4 8h5v2H4Zm11 0h5v2h-5ZM4 12h5v2H4Zm11 0h5v2h-5Z"/></svg></span>
+                  <span class="lcd-icon" data-icon="bath"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M0 10h24l-2 8q-1 5-6 5H8q-5 0-6-5Zm4 3 1 4q.5 3 3 3h8q2.5 0 3-3l1-4Z"/><circle cx="5" cy="3" r="2.5"/><circle cx="7" cy="8" r="1.5"/><path fill-rule="evenodd" d="M10 10V7a6 6 0 0 1 12 0v3Zm2.5-2h7V7a3.5 3.5 0 0 0-7 0Z"/><path d="M13 6h2v2h-2Zm4 0h2v2h-2Z"/></svg></span>
+                  <span class="lcd-icon" data-icon="ac"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M4 1h16q3 0 3 3v8q0 3-3 3H4q-3 0-3-3V4q0-3 3-3Zm0 4v2h16V5Zm0 4v2h16V9Z"/><path d="M6 17h3q0 5-5 6l-1-2q3-1 3-4Zm6 0h3q0 5-5 6l-1-2q3-1 3-4Zm6 0h3q0 5-5 6l-1-2q3-1 3-4Z"/></svg></span>
+                  <span class="lcd-icon" data-icon="medicine"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M8 1h8v3h4q3 0 3 3v12q0 3-3 3H4q-3 0-3-3V7q0-3 3-3h4ZM4 7v12h16V7Z"/><path d="M10 8h4v3h3v4h-3v3h-4v-3H7v-4h3Z"/></svg></span>
                 </button>
               </div>
               <button class="side-key side-key-right" data-btn="RIGHT" type="button" aria-label="Seta direita"></button>
@@ -191,7 +197,26 @@
       <form method="dialog"><button class="close" aria-label="Fechar manual">×</button></form>
       <div class="edition">DB-01 &nbsp; / &nbsp; Manual de bolso</div>
       <h2 id="manualTitle">Como cuidar do Dino</h2>
-      <p>Acerte o relógio para chocar o ovo. O Dino cresce quando acorda, e a alimentação define a espécie.</p>
+      <p>Toque em <b>Chocar agora</b> para usar a hora local ou aperte ENTER para escolher a hora do brinquedo.</p>
+      <details id="timeline">
+        <summary>Rotina do Dino</summary>
+        <p id="today"></p>
+        <dl>
+          <div><dt>9h</dt><dd>O Dino acorda e a luz acende. Com pratos e copos cheios, ganha 1 kg antes da evolução.</dd></div>
+          <div><dt>10h às 20h</dt><dd>A cada hora cheia, ganha 1 kg se estiver cheio. Depois consome dois pratos e dois copos no nível 1 e um de cada nos demais. O humor cai às 10h, 12h e 14h.</dd></div>
+          <div><dt>21h às 9h</dt><dd>Apague a luz. O sono pausa a fome, a sede e o prazo do remédio. Ao acordar, a contagem continua.</dd></div>
+        </dl>
+        <p><b>Quando cuidar</b></p>
+        <p>Após 2 horas acordado sem comida ou água, ele adoece. Sem remédio por mais 2 horas acordado, ele morre. Esses prazos são estimativas. O remédio zera comida, água, humor e estudo.</p>
+        <p>Mantenha a temperatura perto de 25 °C e dê banho quando aparecer sujeira. Calor, frio, sujeira e luz acesa à noite aumentam o risco de doença.</p>
+        <p>Cada vitória do Dino melhora o humor. Empates dão um ponto a você. Depois de três partidas de cinco rodadas seguidas, a nota cai um nível. Estudo e carinho recuperam a nota até A+.</p>
+      </details>
+      <details id="meals">
+        <summary>Comida e água</summary>
+        <p>Pressione ◀ duas vezes e ENTER para abrir o cardápio. Troque o prato com as setas. ENTER serve outra porção do mesmo prato. ESC fecha o cardápio.</p>
+        <p>Frango e cenoura enchem uma tigela. Hambúrguer, maçã e macarrão enchem meia. O sorvete melhora o humor e acalma o Dino se ele ficar emburrado.</p>
+        <p>Para dar um copo de água, pressione ◀ uma vez e ENTER. Confira as quatro tigelas e os quatro copos em Estado.</p>
+      </details>
       <details id="growth">
         <summary>Fases de crescimento</summary>
         <p>Às 9h, o Dino acorda e confere o peso. Com 15 kg, passa ao nível 2. O que ele mais comeu até o nível 3 define a espécie.</p>
@@ -215,7 +240,7 @@
           </svg>
           <div class="endings" role="group" aria-label="Despedida"></div>
         </div>
-        <p>Nos próximos níveis, mantenha os pratos e os copos cheios para ele ganhar peso. No fim, o Dino vira anjo ou vampiro por um dia. Depois da despedida, você pode chocar outro ovo.</p>
+        <p>Os níveis começam nos dias 1, 2, 3, 5, 7 e 9 do visor. Se faltar peso, a evolução espera. Depois de dois dias como adulto, o Dino vira anjo ou vampiro por um dia. Após a despedida, você pode chocar outro ovo.</p>
       </details>
       <dl>
         <div><dt>◀ &nbsp; ▶</dt><dd>Percorra os cinco símbolos de cada lado. Toque na coluna para ver a lista.</dd></div>
@@ -227,7 +252,8 @@
       </dl>
       <p class="size-help">A régua aproxima a largura do brinquedo (4,8 cm). O tamanho físico varia com a tela e o zoom.</p>
       <p>O botão com o olho deixa só o chaveiro na tela. Nesse modo, use as cinco teclas do aparelho. Para sair, toque fora do chaveiro ou pressione V.</p>
-      <p>O Dino dorme das 21h às 9h. Apague a luz à noite. O tempo continua passando quando você sai. A partida, a cor e o som ficam salvos neste navegador. Limpar os dados do site apaga a partida.</p>
+      <p>O sino ativa avisos de cuidado com a aba em segundo plano. O navegador pode suspender os avisos. Com a aba fechada, o tempo continua passando e o jogo atualiza a partida quando você volta.</p>
+      <p>A partida, a cor e o som ficam salvos neste navegador. Limpar os dados do site apaga a partida.</p>
       <p>Para começar de novo, vire o aparelho e aperte o botão preto à esquerda. Depois, confirme o reinício.</p>
     </dialog>
     <dialog class="paper" id="careMenu" aria-labelledby="menuTitle">
@@ -249,7 +275,7 @@
   </div>
 
   <script src="/labs/shared.js?v=17" defer></script>
-  <script type="module" src="script.js?v=20"></script>
+  <script type="module" src="script.js?v=22"></script>
 </body>
 
 </html>

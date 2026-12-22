@@ -18,11 +18,15 @@ void main() {
   if (part > 0) p.x += 19. * (1. + c);
   if (part == 1) {
     // A lingueta e o fecho são recortes finos presos ao eixo.
-    p.z = (float(gl_InstanceID) - 4.) * 3.4;
-    // Fecho e argola compartilham o pivô. A largura mínima do fecho
-    // mantém os elos visíveis no instante em que a caixa fica de perfil.
-    float projection = (c < 0. ? -1. : 1.) * max(.16, abs(c));
-    p.x += 115.*(c/projection - 1.);
+    float layers = abs(c) < .17 ? 16. : 8.;
+    p.z = (float(gl_InstanceID)/layers - .5) * 27.2;
+    // A espessura mínima acompanha o eixo diagonal do fecho. Assim a
+    // extremidade de baixo continua presa à caixa de um lado ao outro.
+    float axis = clamp(-p.y - 274., 0., 232.) + 19.*(1. + c);
+    float projection = (c < 0. ? -1. : 1.) * max(.055, abs(c));
+    p.x += axis*(c/projection - 1.);
+    // Em perfil a lingueta termina na emenda, sem invadir a tampa.
+    p.y -= (1. - smoothstep(.025,.17,abs(c))) * max(0.,p.y + 225.);
     c = projection;
   }
   coord = uv;
@@ -43,6 +47,9 @@ in float depth;
 out vec4 color;
 void main() {
   vec4 surface = texture(photo, coord);
+  // O filtro das texturas trabalha com alfa pré-multiplicado. Desfaça a
+  // multiplicação só após a amostragem, inclusive nos níveis menores.
+  surface.rgb /= max(surface.a, .001);
   vec3 N = normalize(n);
   if (part == 1) {
     if (surface.a < .48) discard;
@@ -50,7 +57,7 @@ void main() {
     vec2 p = coord*1254.;
     if (p.x > 806. && p.y < 202. && depth < 11.) discard;
     float edge = 1. - step(13.,abs(depth));
-    vec3 ferrule = mix(vec3(.55,.52,.48), texture(photo,vec2(.44,.312)).rgb,step(309.,p.y));
+    vec3 ferrule = mix(vec3(.55,.52,.48), texture(photo,vec2(.47,.312)).rgb,step(309.,p.y));
     color = vec4(mix(surface.rgb,ferrule,edge)*(.93+.07*cos(depth*.32)),1.);
     return;
   }
@@ -67,12 +74,16 @@ void main() {
   vec3 light = normalize(vec3(-.56,-.75,.64));
   float diffuse = clamp(.79 + .25*dot(N,light),.52,1.06);
   float shine = pow(max(0., dot(N,normalize(light+vec3(0,0,1)))), 34.);
-  vec3 paint = mix(surface.rgb, plastic, side*smoothstep(.0,.44,turn.y));
-  paint *= mix(1., diffuse, max(side, turn.y));
-  paint += (shine*.44 + .08*pow(1.-abs(N.z),3.))*turn.y;
-  // Vinco rebaixado e as duas arestas polidas do encaixe das tampas.
-  paint *= .32 + .68*smoothstep(1.,5.,abs(depth));
-  paint += .12*exp(-abs(depth-7.)*.42);
+  // A foto termina um pouco antes da malha no ombro. Onde a cobertura
+  // acaba, complete com o pigmento da caixa em vez do fundo do recorte.
+  float coverage = smoothstep(.5, .98, surface.a);
+  vec3 paint = mix(plastic, surface.rgb, coverage*(1. - side*smoothstep(.0,.44,turn.y)));
+  paint *= mix(1., diffuse, turn.y);
+  paint += (shine*.32 + .05*pow(1.-abs(N.z),3.))*turn.y;
+  // A emenda só aparece quando a lateral de fato está voltada à câmera.
+  float seam = smoothstep(.10,.55,turn.y)*smoothstep(.08,.55,N.z);
+  paint *= 1. - seam*.38*(1. - smoothstep(.5,4.,abs(depth)));
+  paint += seam*.09*exp(-abs(depth-6.)*.42);
   color = vec4(paint,1.);
 }`;
 
@@ -85,7 +96,7 @@ function geometry() {
     [465,888],[460,950],[443,1010],[415,1067],[376,1116],[330,1157],
     [277,1188],[222,1212],[167,1231],[112,1243],[56,1249],[0,1250]];
   const outline = edge.concat(edge.slice(1,-1).reverse().map(([x,y]) => [-x,y]));
-  const data = [];
+  const data = [], indices = [];
   const count = outline.length;
   const at = i => outline[(i + count) % count];
 
@@ -104,6 +115,18 @@ function geometry() {
     return [x,y,(y1-y)/length,(x-x1)/length];
   });
   points.push(points[0]);
+  // Indexe a grade para cada ponto curvo ser calculado apenas uma vez.
+  function grid(rows, cols, vertexAt) {
+    const start = data.length / 8;
+    for (let j = 0; j <= rows; j++) {
+      for (let i = 0; i <= cols; i++) {
+        vertexAt(i, j);
+        if (i === cols || j === rows) continue;
+        const a = start + j * (cols + 1) + i, b = a + cols + 1;
+        indices.push(a, b, b+1, a, b+1, a+1);
+      }
+    }
+  }
   for (const face of [1,-1]) {
     const row = (point, level) => {
       const theta = Math.max(0, level-1) / 16 * Math.PI / 2;
@@ -112,27 +135,27 @@ function geometry() {
       const [x,y,nx,ny] = points[point];
       const normal = Math.sin(theta);
       const u = x*radius, v = 827 + (y-827)*radius;
+      // Reserve uma margem de cor dentro do recorte nos últimos anéis.
+      // O centro plano (tela, teclas e letras) continua na escala da foto.
+      const inset = 1 - .036 * Math.pow(normal, 4);
       data.push(u, v-627, face*150*Math.cos(theta),
         nx*normal, ny*normal, face*Math.cos(theta),
-        ((face > 0 ? 588 : 632) + u*face)/1254, v/1254);
+        ((face > 0 ? 588 : 632) + u*face*inset)/1254, (827 + (v-827)*inset)/1254);
     };
-    for (let j=0; j<17; j++) {
-      for (let i=0; i<count*4; i++) {
-        row(i,j); row(i,j+1); row(i+1,j+1);
-        row(i,j); row(i+1,j+1); row(i+1,j);
-      }
-    }
+    grid(17, count * 4, row);
   }
-  const countPerFace = data.length/16;
+  const countPerFace = indices.length / 2;
   // União por baixo da caixa e gancho acima do aro.
   function quad(right, top, bottom) {
-    for (const [x,y] of [[500,top],[right,top],[right,bottom],[500,top],[right,bottom],[500,bottom]]) {
+    const first = data.length / 8;
+    indices.push(first, first+1, first+2, first, first+2, first+3);
+    for (const [x,y] of [[500,top],[right,top],[right,bottom],[500,bottom]]) {
       data.push(x-627, y-627, 0, 0,0,1, x/1254,y/1254);
     }
   }
   quad(894, 104, 199);
   quad(814, 199, 410);
-  const ringStart = data.length/8;
+  const ringStart = indices.length;
   // Toro elíptico com seção circular. A foto fornece o reflexo em repouso.
   function ring(i,j) {
     const a = i*Math.PI/56, b = j*Math.PI/8;
@@ -140,13 +163,8 @@ function geometry() {
     const x = 1018 + (182 + 20*dr)*dx, y = 217 + (187 + 21*dr)*dy;
     data.push(x-627,y-627,21*Math.sin(b), dx*dr,dy*dr,Math.sin(b), x/1254,y/1254);
   }
-  for (let i=0; i<112; i++) {
-    for (let j=0; j<16; j++) {
-      ring(i,j); ring(i+1,j); ring(i,j+1);
-      ring(i+1,j+1); ring(i,j+1); ring(i+1,j);
-    }
-  }
-  return { vertices: new Float32Array(data), countPerFace, ringStart };
+  grid(16, 112, ring);
+  return { vertices: new Float32Array(data), indices: new Uint16Array(indices), countPerFace, ringStart };
 }
 
 function build(canvas) {
@@ -166,8 +184,11 @@ function build(canvas) {
   const turn = gl.getUniformLocation(program,'turn');
   const part = gl.getUniformLocation(program,'part');
   const plastic = gl.getUniformLocation(program,'plastic');
-  const { vertices, countPerFace, ringStart } = geometry();
-  const ringCount = vertices.length/8 - ringStart;
+  const { vertices, indices, countPerFace, ringStart } = geometry();
+  const ringCount = indices.length - ringStart;
+  const stride = indices.BYTES_PER_ELEMENT;
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
   for (const [slot, size, start] of [[0,3,0],[1,3,12],[2,2,24]]) {
@@ -175,6 +196,7 @@ function build(canvas) {
     gl.enableVertexAttribArray(slot);
   }
   gl.enable(gl.DEPTH_TEST);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
   const textures = [gl.createTexture(),gl.createTexture()];
   let finish;
   return (shell, c, s) => {
@@ -184,6 +206,8 @@ function build(canvas) {
         const surface = surfaceFor(i);
         if (surface instanceof HTMLImageElement && !surface.naturalWidth) return false;
         gl.bindTexture(gl.TEXTURE_2D, textures[i]);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, surface);
         gl.generateMipmap(gl.TEXTURE_2D);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -198,13 +222,13 @@ function build(canvas) {
     gl.uniform1i(part,0);
     for (let i=0; i<2; i++) {
       gl.bindTexture(gl.TEXTURE_2D,textures[i]);
-      gl.drawArrays(gl.TRIANGLES,i*countPerFace,countPerFace);
+      gl.drawElements(gl.TRIANGLES, countPerFace, gl.UNSIGNED_SHORT, i*countPerFace*stride);
     }
     gl.uniform1i(part,1);
     gl.bindTexture(gl.TEXTURE_2D,textures[0]);
-    gl.drawArraysInstanced(gl.TRIANGLES,countPerFace*2,12,9);
+    gl.drawElementsInstanced(gl.TRIANGLES, 12, gl.UNSIGNED_SHORT, countPerFace*2*stride, Math.abs(c) < .17 ? 17 : 9);
     gl.uniform1i(part,2);
-    gl.drawArrays(gl.TRIANGLES,ringStart,ringCount);
+    gl.drawElements(gl.TRIANGLES, ringCount, gl.UNSIGNED_SHORT, ringStart*stride);
     return true;
   };
 }
@@ -248,7 +272,7 @@ export function rotateShell(shell, reversed) {
   let start;
   function step(now) {
     start ??= now;
-    const t = Math.min(1,(now-start)/duration);
+    const t = now === undefined ? 0 : Math.min(1, (now-start)/duration);
     angle = from + (target-from)*(.5-.5*Math.cos(t*Math.PI));
     const c = Math.cos(angle), s = Math.sin(angle);
     if (t === 1 || !draw?.(shell, c, s)) return finish();
@@ -258,7 +282,10 @@ export function rotateShell(shell, reversed) {
     lcd.style.transform = 'translateX(' + s*150/1254*100 + 'cqw) scaleX(' + c + ')';
     request = requestAnimationFrame(step);
   }
-  shell.classList.add('turning');
-  canvas.hidden = false;
-  request = requestAnimationFrame(step);
+  // Desenhe antes de ocultar a foto para não expor a sombra sozinha.
+  step();
+  if (angle !== target) {
+    shell.classList.add('turning');
+    canvas.hidden = false;
+  }
 }
