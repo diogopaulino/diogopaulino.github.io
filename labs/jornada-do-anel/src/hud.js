@@ -2,7 +2,7 @@
  * HUD, menus e overlays — tudo que é DOM.
  */
 
-import { CHAPTERS } from './config.js?v=32';
+import { CHAPTERS } from './config.js?v=35';
 import { formatTime } from './utils.js?v=32';
 
 const $ = (id) => document.getElementById(id);
@@ -16,6 +16,9 @@ export class Hud {
             objective: $('objective'),
             prompt: $('prompt'),
             message: $('message'),
+            duel: $('duel'),
+            duelHp: $('duelHp'),
+            duelCue: $('duelCue'),
             stealth: $('stealthMeter'),
             stealthFill: $('stealthFill'),
             ringBadge: $('ringBadge'),
@@ -135,6 +138,24 @@ export class Hud {
         this.el.stealthFill.style.transform = `scaleX(${Math.min(1, alert)})`;
         this.el.stealth.dataset.danger = alert > 0.55 ? 'true' : 'false';
         this.el.vignette.style.opacity = String(Math.min(0.55, alert * 0.6));
+    }
+
+    setDuel(orc) {
+        const active = Boolean(orc?.active && orc.alive);
+        const cue = !active ? '' : orc.mode === 'windup'
+            ? (orc.jumpNow ? 'Salte!' : 'Saia do círculo')
+            : orc.mode === 'recover' ? 'Ataque · dano duplo' : 'Ataque ou fuja';
+        if (this.duelCue === cue && this.duelHp === orc?.hp) return;
+        this.duelCue = cue;
+        this.duelHp = orc?.hp;
+        this.el.duel.hidden = !active;
+        this.el.objective.hidden = active;
+        this.el.chapterTag.hidden = active;
+        if (!active) return;
+        this.el.duelHp.max = orc.maxHp;
+        this.el.duelHp.value = orc.hp;
+        this.el.duelCue.textContent = cue;
+        this.el.duel.dataset.mode = orc.mode;
     }
 
     setRing(has) {

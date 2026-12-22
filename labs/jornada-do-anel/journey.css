@@ -1,0 +1,259 @@
+/* Capa e vinhetas. O menu não precisa manter um mundo WebGL em execução. */
+body[data-story="anel"] {
+    --book-paper: #22251d;
+    --book-ink: #0b100e;
+    --book-foil: #f5cf8b;
+}
+#menuOverlay:not([hidden]) {
+    --glint: #f7d494;
+    --cover: url("assets/condado.webp") 64% 50% / cover no-repeat;
+    background:
+        linear-gradient(90deg, #040b0af7, #060f0de0 21%, #070e0b9c 34%, transparent 63%),
+        linear-gradient(0deg, #070a09b3, transparent 32%), var(--cover);
+    padding-inline: max(5vw, var(--safe-left)) max(4vw, var(--safe-right));
+    padding-block: calc(3.6rem + var(--safe-top)) calc(3.4rem + var(--safe-bottom));
+}
+#menuOverlay .menu-card {
+    --inset: 7%;
+    width: min(37vw, 33rem);
+    max-height: min(100%, 92dvh);
+    touch-action: pan-y;
+}
+body:has(.menu-disclosure[open]), body:is([data-state="pause"],[data-state="defeat"],[data-state="victory"]) { touch-action: pan-y; }
+#menuOverlay .menu-head h1 {
+    font: 500 clamp(2.7rem, 5.45vw, 5rem)/1 "Cinzel", Georgia, serif;
+    text-align: center;
+    margin: 0;
+    color: #fff2d9;
+    letter-spacing: -.045em;
+    text-shadow: 0 2px 18px #0008;
+}
+#menuOverlay h1 span {
+    display: block;
+    color: #f9d28e;
+    font-size: 1.09em;
+    margin: 0;
+}
+#menuOverlay .menu-head .eyebrow {
+    display: block;
+    text-align: center;
+    font: 400 clamp(.66rem, .95vw, .86rem)/1.35 "Outfit", sans-serif;
+    margin: .95rem 0 0;
+    letter-spacing: .26em;
+    color: #efd8b3;
+}
+#menuOverlay .eyebrow::before { display: none; }
+.insignia {
+    margin: 0 auto 1.2rem;
+    width: 57%;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+.insignia::before, .insignia::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, #ebbe77);
+}
+.insignia::after { transform: rotate(180deg); }
+.insignia i {
+    position: relative;
+    background: linear-gradient(150deg, #976325, #fffacf 21%, #b16a1f 44%, #fff5be 79%, #ae6921);
+    border-radius: 50%;
+    width: clamp(2rem, 5.2dvh, 3.4rem);
+    aspect-ratio: 1;
+    box-shadow: 0 0 1.6rem #dc8f2570;
+}
+.insignia i::before {
+    content: "";
+    position: absolute;
+    inset: 9%;
+    background: #111711;
+    border-radius: inherit;
+    box-shadow: inset 0 0 .42rem #e3a549b5;
+}
+.insignia i::after {
+    content: "";
+    position: absolute;
+    inset: -13% -1% 65% 53%;
+    background: #fff4cb;
+    clip-path: polygon(50% 0, 57% 43%, 100% 50%, 57% 57%, 50% 100%, 43% 57%, 0 50%, 43% 43%);
+}
+#menuOverlay .menu-foot { margin: clamp(1.5rem, 4.3dvh, 3rem) var(--inset) .9rem; }
+#startButton {
+    width: 100%;
+    min-height: clamp(3rem, 6.7dvh, 3.75rem);
+    background: linear-gradient(174deg, #ffe4a3, #e9b960 65%, #cb8d39);
+    border-radius: 2px;
+    border: 1px solid #ffe2a7;
+    outline: 1px solid #82521d82;
+    outline-offset: -5px;
+    color: #241906;
+    font: 750 1.08rem/1 "Cinzel", Georgia, serif;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    transition: filter .18s, box-shadow .18s;
+}
+#startButton:is(:hover,:focus-visible) { box-shadow: 0 0 24px #e5a04644; filter: brightness(1.12); }
+#startButton:focus-visible { outline: 2px solid ivory; outline-offset: 3px; }
+#startButton svg { width: 1rem; }
+#menuOverlay .menu-grid {
+    display: block;
+    margin-inline: var(--inset);
+    min-height: 0;
+    border-bottom: 1px solid #eac99b40;
+}
+#menuOverlay .menu-section.menu-disclosure { border-color: #eac99b40; }
+#menuOverlay .menu-section:first-child { border-top: 0; }
+#menuOverlay summary {
+    color: #fff2df;
+    justify-content: flex-start;
+    padding: .35rem .35rem;
+    min-height: clamp(46px, 6.5dvh, 58px);
+    font: 450 1rem/1.3 "Outfit", system-ui, sans-serif;
+    transition: color .2s, background-color .2s;
+}
+#menuOverlay summary::after { margin-left: auto; color: var(--glint); }
+#menuOverlay summary:hover, #menuOverlay [open] summary { color: var(--glint); background: #ffdc9910; }
+#menuOverlay summary svg {
+    flex: none;
+    width: 21px;
+    fill: none;
+    stroke: var(--glint);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+#menuOverlay #chapterName { font-size: .91em; }
+#menuOverlay .chapter-blurb { margin: 0 0 .8rem; color: #f3e9d2; }
+#menuOverlay :is(.howto-note, .keys) { color: #d8d7c7; }
+body[data-state="menu"] .lab-foot { z-index: 36; opacity: 1; color: #eee4d0; }
+body[data-state="menu"] .lab-foot a { display: inline-flex; align-items: center; min-height: 44px; }
+#travelCard { background: radial-gradient(ellipse at center, #151911bb, #040807ef), url("assets/condado.webp") center / cover; }
+#travelCard p { color: #ede1c9; }
+#travelCard .chapter-roman { letter-spacing: .15em; }
+@media (max-width: 980px) {
+    #menuOverlay .menu-card { --inset: 2%; width: min(100%, 22rem); }
+    #menuOverlay:not([hidden]) { place-items: center start; }
+}
+@media (max-width: 768px) and (orientation: portrait), (max-aspect-ratio: 4/5) {
+    #menuOverlay:not([hidden]) {
+        place-items: end center;
+        padding-bottom: calc(3.8rem + var(--safe-bottom));
+        background: linear-gradient(0deg, #060e0c 4%, #05100df2 30%, #06100bd4 49%, transparent 77%),
+            url("assets/condado.webp") 74% top / auto 67% no-repeat, #07130e;
+    }
+    #menuOverlay:has(details[open]) { background-color: #030a08; background-blend-mode: normal, soft-light; }
+    #menuOverlay .menu-head h1 { font-size: clamp(2.3rem, min(13vw, 6.6dvh), 3.5rem); }
+    #menuOverlay .menu-foot { margin-block: 1.45rem .55rem; }
+    #menuOverlay .insignia { margin-bottom: .8rem; }
+    #menuOverlay .menu-head .eyebrow { margin-top: .65rem; }
+    #menuOverlay summary { font-size: .94rem; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+    #menuOverlay:not([hidden]) {
+        padding-block: calc(3.35rem + var(--safe-top)) calc(.45rem + var(--safe-bottom));
+        background: linear-gradient(90deg, #040b0af7, #060f0de3 39%, transparent 73%), var(--cover);
+    }
+    #menuOverlay .menu-card { width: min(48vw, 22rem); }
+    #menuOverlay .menu-head h1 { font-size: clamp(1.5rem, 7.7dvh, 2.4rem); }
+    #menuOverlay .menu-head .eyebrow, #menuOverlay .insignia { display: none; }
+    #menuOverlay .menu-foot { margin-block: .6rem .18rem; }
+    #menuOverlay summary, #startButton { min-height: 44px; font-size: .9rem; }
+    #menuOverlay #chapterName { display: block; }
+    body[data-state="menu"] .lab-foot { left: 57%; right: var(--safe-right); width: auto; }
+}
+
+/* Mantém a área de jogo livre durante os planos de câmera. */
+body:is([data-state="intro"],[data-state="scene"],[data-state="dialogue"]) .hud > :not(.skip-button,.message),
+body:not([data-state="playing"],[data-state="scene"]) .hud .message,
+body:is([data-state="scene"],[data-state="transition"]) .lab-foot,
+body:is([data-state="intro"],[data-state="scene"],[data-state="dialogue"]) .app-logo,
+#skipChapterButton[hidden], #chapterCard[hidden], #duel[hidden], #chapterTag[hidden], .objective[hidden] {
+    display: none;
+}
+body:is([data-state="intro"],[data-state="scene"],[data-state="dialogue"]) .game-shell::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-block: min(7dvh, 62px) solid #040503;
+    pointer-events: none;
+    z-index: 19;
+}
+#chapterCard {
+    align-content: end;
+    padding: 0 1rem calc(13dvh + var(--safe-bottom));
+    background: linear-gradient(transparent 37%, #030603b0);
+    text-shadow: 0 1px 10px #000;
+}
+#chapterCard .chapter-roman { font-size: 1rem; letter-spacing: .08em; }
+#chapterCard h2 { font-weight: 500; }
+#chapterCard p { color: #f7e2bd; }
+#skipButton { top: calc(4.3rem + var(--safe-top)); }
+#dialogueOverlay {
+    background: linear-gradient(0deg, #030503ee, transparent 62%);
+    backdrop-filter: none;
+}
+#dialogueOverlay .dialogue-card {
+    margin-bottom: max(0px, 5dvh - 1rem);
+    border-inline: none;
+    background: linear-gradient(120deg, #0d120ff2, #111815eb);
+}
+#dialogueOverlay button { margin-top: 0; }
+#duel { width: 100%; color: #ffdc9d; }
+#duel > div { display: flex; gap: .4rem; align-items: center; justify-content: space-between; }
+#duel strong { font: 600 1rem "Cinzel", Georgia, serif; }
+#duelCue { text-align: right; line-height: 1.12; }
+#duel[data-mode="windup"] #duelCue { color: #ffad8e; }
+#duel[data-mode="recover"] #duelCue { color: #93e6ff; }
+#duelHp { display: block; width: 100%; margin-top: .42rem; height: 7px; border: 0; background: #371e17; accent-color: #fa683f; }
+#duelHp::-webkit-progress-bar { background: #371e17; }
+#duelHp::-webkit-progress-value { background: linear-gradient(90deg, #b93a24, #ff9a58); transition: width .2s; }
+.hud-top { align-items: start; }
+.heart-panel { justify-self: start; }
+.hud .panel { background: #07110fce; border-color: #fdd69744; border-radius: 6px; }
+.hud .heart-panel, .hud .score-panel { min-width: 9rem; }
+#fpsCounter { display: none; }
+.hud .message {
+    font: 450 .96rem/1.4 'Outfit', system-ui, sans-serif;
+    color: #fff7e8;
+    background: #07100ed9;
+    border-inline: 2px solid #ddae66bf;
+    width: max-content;
+    padding: .55rem 1rem;
+    border-radius: 2px;
+    bottom: calc(4.2rem + var(--safe-bottom));
+}
+.hud:has(.prompt:not([hidden]), #duel:not([hidden])) .message { display: none; }
+.hud .stealth { color: #fff; text-shadow: 1px 1px 5px black; font-size: .7rem; }
+.hud .stealth i { background: #131311b5; }
+body[data-state="scene"] .hud .message { bottom: calc(12dvh + var(--safe-bottom)); }
+body:is([data-state="playing"], [data-state="intro"]) .game-shell > header .app-logo { visibility: hidden; pointer-events: none; }
+.pause-grid:has(#skipChapterButton[hidden]) #pauseMenuButton { grid-column: 1 / -1; }
+@media (pointer: coarse), (max-width: 860px) {
+    .hud-actions { top: calc(.72rem + var(--safe-top)); bottom: auto; right: calc(8.9rem + var(--safe-right)); }
+    .hud .message, button.prompt { bottom: calc(11rem + var(--safe-bottom)); }
+    button.prompt { width: max-content; max-width: min(84vw, 28rem); }
+}
+@media (max-width: 860px) {
+    .hud .heart-panel, .hud .score-panel { min-width: 0; }
+    .hud-top { align-items: stretch; }
+    .hud .message { font-size: .87rem; max-width: min(84vw, 30rem); }
+    #duel { font-size: .8rem; }
+    #duel strong { font-size: .9rem; }
+    #duelHp { margin-top: .3rem; }
+}
+@media (max-width: 768px) {
+    .hud { padding-inline: calc(.65rem + var(--safe-left)) calc(.65rem + var(--safe-right)); }
+    .hud .panel { padding: .4rem .5rem; }
+    #chapterCard h2 { font-size: clamp(1.55rem, 7vw, 2.3rem); }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+    .hud .message, button.prompt { bottom: calc(.85rem + var(--safe-bottom)); max-width: min(49vw, 28rem); font-size: .8rem; }
+    .hud .guide { margin-top: .25rem; padding-block: .12rem; }
+    .hud .stealth { margin-top: .4rem; }
+    .hud:has(.stealth:not([hidden])) .guide { position: absolute; top: calc(7.3rem + var(--safe-top)); left: calc(.8rem + var(--safe-left)); }
+    #dialogueOverlay .dialogue-card { padding: .65rem 1rem; margin-bottom: 0; width: min(90%, 35rem); }
+    #dialogueOverlay .dialogue-text { font-size: .9rem; line-height: 1.3; margin-bottom: .4rem; }
+}

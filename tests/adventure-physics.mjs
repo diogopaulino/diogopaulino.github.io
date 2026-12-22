@@ -13,7 +13,7 @@ registerHooks({
     }
 });
 
-const { Vector3 } = await import('three');
+const { Vector3, Group } = await import('three');
 const { PlayerController } = await import('../labs/guerreiro-castelo/js/player/PlayerController.js');
 const { CollisionWorld } = await import('../labs/guerreiro-castelo/js/world/CollisionWorld.js');
 const { Player: Nico } = await import('../labs/cupola-64/src/player.js');
@@ -121,6 +121,34 @@ for (let frame = 0; frame < 90; frame++) {
     assert.ok(!info.footstep && !info.moving);
 }
 assert.equal(strikes, 2);
+
+// Nas minas, o golpe atinge quem fica no chão. O aviso deve permitir
+// tanto o salto imediato quanto uma reação 200 ms depois.
+const { Duel } = await import('../labs/jornada-do-anel/src/duel.js');
+for (const hz of [30, 60, 120]) {
+    for (const delay of [0, 0.2, Infinity]) {
+        const room = { ...wall, group: new Group(), heightAt: () => -3, disposers: [] };
+        const orc = new Duel({ object: new Group(), lookAt() {}, update() {} }, 0, 68, room);
+        bearer.stop();
+        Object.assign(bearer, { x: 0, y: -3, z: 66.5 });
+        let cue = Infinity, impact = null;
+        for (let frame = 0; frame < 2 * hz && orc.mode !== 'recover'; frame++) {
+            if (orc.jumpNow && cue === Infinity) cue = frame + Math.round(delay * hz);
+            bearer.update(1 / hz, {
+                move: { x: 0, z: 0 }, consumeJump: () => frame === cue,
+                jumpHeld: frame >= cue, consumeAttack: () => false
+            }, room);
+            impact = orc.update(1 / hz, bearer, room);
+        }
+        assert.equal(orc.mode, 'recover');
+        assert.equal(impact, delay === Infinity ? 'hit' : null, 'Martelo a ' + hz + ' Hz');
+        orc.hit();
+        assert.equal(orc.hp, orc.maxHp - 2);
+        bearer.z = 75;
+        orc.update(1 / hz, bearer, room);
+        assert.ok(!orc.active && !orc.signal.visible, 'Atravessar a ponte encerra o duelo');
+    }
+}
 
 const { PerspectiveCamera } = await import('three');
 const { FollowCamera } = await import('../labs/castelo-estelar/src/camera.js');

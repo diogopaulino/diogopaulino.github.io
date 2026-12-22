@@ -34,16 +34,16 @@ import { chapterNotes, readPage } from '../../shared/storybook.js';
 import { createStage, PRESETS } from '../../shared/gfx/stage.js';
 import { pickTier } from '../../shared/gfx/core.js';
 import { preload } from '../../shared/gfx/assets.js';
-import { CHAPTERS, ATMOSPHERES, STORAGE_KEY, CAMERA, LOAD_TIMEOUT } from './config.js?v=32';
+import { CHAPTERS, ATMOSPHERES, STORAGE_KEY, CAMERA, LOAD_TIMEOUT } from './config.js?v=35';
 import { clamp, lerp, formatTime, wait, withTimeout } from './utils.js?v=32';
-import { CameraRig } from './camera.js?v=32';
+import { CameraRig } from './camera.js?v=35';
 import { Input } from './input.js?v=33';
 import { bindAdventurePad } from '../../shared/game-keyboard.js?v=2';
 import { GameAudio } from './audio.js?v=32';
-import { Hud, statsBlock } from './hud.js?v=33';
-import { Player } from './player.js?v=32';
-import { nearestInteractable } from './actors.js?v=32';
-import { buildChapter } from './chapters.js?v=33';
+import { Hud, statsBlock } from './hud.js?v=35';
+import { Player } from './player.js?v=35';
+import { nearestInteractable } from './actors.js?v=35';
+import { buildChapter } from './chapters.js?v=35';
 import { Guide } from '../../shared/gfx/guide.js?v=1';
 
 Object.assign(PRESETS, ATMOSPHERES);
@@ -72,7 +72,7 @@ class Game {
         this.dialogue = null;
         this.hudAccum = 0;
         this.fpsAccum = 0;
-        this.orbit = 0.6;
+        this.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
         this.pendingChapter = 0;
         this.loadToken = 0;
         /** trilha de chão firme (mais recente no fim) para respawn de queda/preso */
@@ -153,13 +153,8 @@ class Game {
         this._bindUi();
 
         preload({ models: ['antique_estoc', 'wooden_lantern_01'] });
-        stage.start((dt) => this._safeUpdate(dt));
-        await withTimeout(this.player.equip({ drawn: false }), 8000);
-        const ok = await this._loadChapter(0, { menu: true });
-        if (ok === null) {
-            this.hud.showError('O cenário não pôde ser montado. Recarregue a página.');
-            return;
-        }
+        // A capa é estática. Montar o Condado aqui duplicava a carga de todos
+        // os modelos, mesmo para quem ia continuar nas minas.
         this.hud.setLoading(1, 'A estrada espera.');
         this.hud.hideLoading();
         // menu já aponta para onde a jornada parou
@@ -323,7 +318,6 @@ class Game {
         stick.addEventListener('pointerup', end);
         stick.addEventListener('pointercancel', end);
         stick.addEventListener('lostpointercapture', end);
-        stick.addEventListener('lostpointercapture', end);
         // pausa/blur soltam tudo: o pino volta ao centro
         this.input.on('released', end);
 
@@ -390,7 +384,7 @@ class Game {
      * Cada espera tem prazo: o capítulo abre com o que chegou (o resto aparece
      * depois). Devolve true (pronto), false (carga obsoleta) ou null (falhou).
      */
-    async _loadChapter(index, { menu = false } = {}) {
+    async _loadChapter(index) {
         const token = ++this.loadToken;
         const ch = CHAPTERS[index];
         this.chapterIndex = index;
@@ -398,13 +392,7 @@ class Game {
         this.seekPage = false;
         const stage = this.stage;
 
-        if (this.world) {
-            const old = this.world;
-            this.world = null;
-            try {
-                old.dispose();
-            } catch (err) { console.warn('[jornada] descarte do capítulo', err); }
-        }
+        this._disposeWorld();
         let world;
         try {
             if (stage.tier !== this.wantedTier() && !stage.software) stage.setTier(this.wantedTier());
@@ -421,18 +409,12 @@ class Game {
         }
         this.audio.setTheme(ch.music);
         // câmera já no lugar para a grama e a floresta gerarem o que vai aparecer
-        if (menu) {
-            this.player.root.visible = false;
-            this._menuCam(world);
-        } else {
-            const s = world.spawn;
-            this.player.spawn(s.x, s.z, s.yaw, world.heightAt);
-            this.player.setHasRing(index > 0);
-            this.world = world;
-            this.rig.snap(this.player);
-            this.rig.update(1 / 60, this.player, world);
-        }
         this.world = world;
+        const s = world.spawn;
+        this.player.spawn(s.x, s.z, s.yaw, world.heightAt);
+        this.player.setHasRing(index > 0);
+        this.rig.snap(this.player);
+        this.rig.update(1 / 60, this.player, world);
         this.trail.length = 0;
         await withTimeout(Promise.all([world.ready(), this.player.equip(world.gear || {})]), LOAD_TIMEOUT);
         if (token !== this.loadToken) return false;
@@ -468,6 +450,7 @@ class Game {
             this.hud.showPause(false);
             this.hud.showHud(false);
 
+            this.stage.start((dt) => this._safeUpdate(dt));
             await this._travel(index);
         } finally {
             this.busy = false;
@@ -498,10 +481,10 @@ class Game {
 
     /**
      * Pausa → "Pular capítulo": válvula de escape para quem empacou. Abre o
-     * próximo capítulo (sem a glória de concluir); no último, encerra a jornada.
+     * próximo capítulo (sem a glória de concluir). O último exige chegar ao trono.
      */
     skipChapter() {
-        if (this.state !== 'pause') return;
+        if (this.state !== 'pause' || this.chapterIndex === CHAPTERS.length - 1) return;
         this.hud.showPause(false);
         this.state = 'playing';
         this._completeChapter(200, { skipped: true });
@@ -527,6 +510,7 @@ class Game {
         this.input.exitLock();
         this.guide.hide();
         this.fadeDir = 1;
+        this.hud.showHud(false);
         this.hud.setTravel(CHAPTERS[index]);
         await wait(Math.max(60, (1 - this.fade) * 900));
         this.fade = 1;
@@ -564,12 +548,16 @@ class Game {
         this.hud.setRing(this.player.hasRing);
         this.hud.setPages(this.pages, CHAPTERS.length);
         this.hud.setStealth(0);
+        this.hud.setDuel(null);
+        this.hud.setTime(this.elapsed);
+        document.getElementById('skipChapterButton').hidden = this.chapterIndex === CHAPTERS.length - 1;
         this.hud.setPrompt('');
         this.hud.showChapterCard(this.chapter);
-        this.hud.say(this.chapter.objective, 5);
+        this.hud.el.message.dataset.show = 'false';
         this.input.enabled = false;
         this.fade = 1;
         this.fadeDir = -1;
+        if (this.reducedMotion.matches) this._skip();
     }
 
     pause() {
@@ -621,17 +609,11 @@ class Game {
             this.input.exitLock();
             this.input.release();
             this.dialogue = null;
-            this.state = 'transition';
-            this.hud.setState('transition');
-            this.fadeDir = 1;
-            await wait(700);
-            this.fade = 1;
+            this.stage.stop();
+            this.audio.setMuted(true);
             this.player.root.visible = false;
-            const ok = await this._loadChapter(0, { menu: true });
-            if (ok === null && !this.world) {
-                this.hud.showError('O cenário não pôde ser montado. Recarregue a página.');
-                return;
-            }
+            this._disposeWorld();
+            this.fade = 1;
             this.input.enabled = true;
             const saved = this.settings.saved;
             this.pendingChapter = saved && saved.chapter <= this.settings.unlocked ? saved.chapter : Math.min(this.pendingChapter, this.settings.unlocked);
@@ -689,11 +671,6 @@ class Game {
         const frozen = this.state === 'pause';
         if (!frozen) world.tick(dt, this.time, this.camera, this.player);
 
-        if (this.state === 'menu' || this.state === 'loading') {
-            this.orbit += dt * 0.05;
-            this._menuCam(world);
-            return;
-        }
         if (this.state === 'intro') {
             this.player.animate(dt, 0);
             this._updateIntro(dt);
@@ -703,7 +680,7 @@ class Game {
             if (this.player.root.visible) {
                 this.player.animate(dt, 0);
                 this._followCamera(dt);
-            } else this._menuCam(world);
+            }
             return;
         }
         if (this.state === 'dialogue') {
@@ -712,8 +689,9 @@ class Game {
         }
         if (this.state === 'dialogue' || this.state === 'defeat' || this.state === 'victory' || this.state === 'scene') {
             this.player.animate(dt, 0);
-            if (this.state === 'scene' || this.state === 'victory') this.player.camYaw += dt * 0.22;
-            this._followCamera(dt);
+            if (this.state === 'dialogue') this._conversationCamera(dt);
+            else if (this.state === 'scene' || this.state === 'victory') this._outroCamera(dt);
+            else this._followCamera(dt);
             return;
         }
         if (frozen) return;
@@ -741,16 +719,22 @@ class Game {
                 this.audio.hit();
                 if (g.hit(this.player.x, this.player.z)) {
                     this.kills += 1;
-                    this.score += 40;
+                    this.score += g === world.duel ? 240 : 40;
+                    if (g === world.duel) {
+                        this.audio.chime();
+                        this.hud.say('Orc derrotado · +240 de glória', 3);
+                    }
                 }
             }
         }
-        this.rig.recenter(this.player, dt, this.time);
+        this.rig.recenter(this.player, dt, this.time, world.duel);
 
         this._updateNpcs(dt);
         if (this.state !== 'playing') return; // derrota neste quadro
         this._updateInteract();
+        if (this.state !== 'playing') return;
         this._checkHazards(dt);
+        if (this.state !== 'playing') return;
         this._followCamera(dt);
         this._updateGuide(dt);
     }
@@ -768,9 +752,16 @@ class Game {
         const world = this.world;
         const goal = world.goalItem || (world.goalItem = world.interactables.find((i) => i.id === world.goal));
         const page = this.seekPage && world.page && !world.page.done;
-        const target = page ? world.page : goal && !goal.done ? goal : null;
+        // Até a travessia, a seta indica a entrada da ponte em vez de
+        // apontar através da fenda. O combate no salão pode ser evitado.
+        const bridge = world.duel && this.player.z < 73;
+        if (world.duel?.active && !page && !this.player.sprinting) {
+            this.guide.hide();
+            return;
+        }
+        const target = page ? world.page : bridge ? { x: 0, z: 74, r: 1 } : goal && !goal.done ? goal : null;
         this.guide.update(this.camera, this.player.x, this.player.z, target ? {
-            x: target.x, z: target.z, name: page ? 'Crônica' : this.chapter.goalName, near: target.r + 0.4
+            x: target.x, z: target.z, name: page ? 'Crônica' : bridge ? 'Ponte' : this.chapter.goalName, near: target.r
         } : null);
         if (!target) return;
         const d = Math.hypot(target.x - this.player.x, target.z - this.player.z);
@@ -785,16 +776,56 @@ class Game {
         }
     }
 
-    /** Câmera do menu: órbita lenta em volta do ponto de interesse do capítulo, sem entrar no relevo. */
-    _menuCam(world) {
-        const o = world.overview;
-        const l = world.overviewLook;
-        const r = Math.hypot(o.x, o.z);
-        const a = this.orbit + Math.atan2(o.x, o.z);
-        const x = l.x + Math.sin(a) * r;
-        const z = l.z + Math.cos(a) * r;
-        this.camera.position.set(x, Math.max(l.y + o.y, world.heightAt(x, z) + 2.4), z);
-        this.camera.lookAt(l);
+    _disposeWorld() {
+        const old = this.world;
+        this.world = null;
+        // O palco retém o terreno para calcular as sombras. Solte a referência
+        // antes de descartar as malhas, inclusive ao ficar no menu.
+        if (old) this.stage.follow({ heightAt: () => 0 });
+        try {
+            old?.dispose();
+        } catch (err) { console.warn('[jornada] descarte do capítulo', err); }
+    }
+
+    /** Sobre o ombro do portador, olhando para o interlocutor. O giro é
+     * relativo à linha entre os dois para funcionar de qualquer direção. */
+    _conversationCamera(dt) {
+        const p = this.player;
+        const d = this.dialogue;
+        d.time += dt;
+        const npc = d.item;
+        const yaw = Math.atan2(npc.x - p.x, npc.z - p.z);
+        const t = this.reducedMotion.matches ? 1 : 1 - Math.exp(-6 * d.time);
+        const h = npc.id === 'wizard' ? 1.45 : 0.91;
+        const side = this.camera.aspect < 1 ? 0.48 : 0.78;
+        const a = yaw + Math.PI;
+        const x = p.x + Math.sin(a) * 1.55 + Math.cos(a) * side;
+        const z = p.z + Math.cos(a) * 1.55 - Math.sin(a) * side;
+        CAM.set(x, Math.max(p.y + 1.25, this.world.heightAt(x, z) + .65), z);
+        LOOK.set(npc.x, this.world.heightAt(npc.x, npc.z) + h - .3, npc.z);
+        this.rig.update(dt, p, this.world);
+        if (this.world.solidAt(CAM.x, CAM.y, CAM.z)) return;
+        this.camera.position.lerp(CAM, t);
+        this.camera.lookAt(TMP.copy(this.rig.pivot).lerp(LOOK, t));
+    }
+
+    /** Ao terminar, afasta a câmera para revelar a paisagem. No cume,
+     * a câmera termina voltada para o rio, além do assento de pedra. */
+    _outroCamera(dt) {
+        const p = this.player;
+        this.outroT += dt;
+        const t = this.reducedMotion.matches ? 0 : Math.min(1, this.outroT / this.outroDuration);
+        const k = t * t * (3 - 2 * t);
+        if (p.pose === 'sit') {
+            // O encosto fica atrás do portador. O plano lateral gira dentro
+            // do raio de 7 m das colunas, sem cruzar o encosto nem a estátua.
+            const offset = Math.min(1, this.camera.aspect);
+            this.camera.position.set(p.x - 2 + 3.12 * k, p.y + .98 + 1.45 * k, p.z - 2.25 - 2.87 * k);
+            this.camera.lookAt(p.x - (.4 + .57 * k) * offset, p.y + .6, p.z);
+            return;
+        }
+        p.camYaw = this.outroYaw + .56 * k;
+        this.rig.update(dt, p, this.world, k);
     }
 
     /** Abertura: voo da vista do capítulo até a câmera de jogo (3,6 s, suavizado). */
@@ -825,7 +856,10 @@ class Game {
             this.input.consumeJump();
             this.bestGoalD = undefined;
             if (this.skipEl) this.skipEl.hidden = true;
-            this.hud.say(this.mobile ? 'Siga a seta dourada. Arraste a tela para olhar.' : 'Siga a seta dourada. Clique no mundo para olhar com o mouse.', 3.6);
+            this.hud.el.chapterCard.hidden = true;
+            this.hud.say(this.chapterIndex === 0
+                ? (this.mobile ? 'Siga a seta dourada. Arraste para olhar.' : 'WASD para andar · Clique para olhar · E para interagir')
+                : this.chapter.hint, 4.5);
         }
     }
 
@@ -863,6 +897,7 @@ class Game {
             }
         }
         this.hud.setStealth(world.riders.length ? maxAlert : 0);
+        const previous = world.duel?.mode;
 
         for (const g of world.goblins) {
             const ev = g.update(dt, this.player, world);
@@ -873,6 +908,18 @@ class Game {
                     this.hud.setHearts(this.player.health, this.player.maxHealth);
                     if (!this.player.alive) this._defeat('A escuridão das minas venceu.');
                 }
+            }
+        }
+        if (world.duel) {
+            const duel = world.duel;
+            if (duel.mode !== previous) {
+                if (duel.mode === 'windup') this.audio.danger();
+                if (duel.mode === 'recover') this.audio.hit();
+            }
+            this.hud.setDuel(duel);
+            if (!duel.alive || this.player.z >= 73) {
+                const objective = 'Atravesse a ponte e alcance o portão iluminado.';
+                if (this.hud.el.objective.textContent !== objective) this.hud.el.objective.textContent = objective;
             }
         }
     }
@@ -924,14 +971,16 @@ class Game {
                 this.player.setPose('sit');
                 this.player.sync();
             }
-            this._completeChapter(near.sit ? 3200 : 1400);
+            this._completeChapter(near.sit ? 4100 : 2100);
         }
     }
 
     _openDialogue(speaker, lines, item) {
         this.guide.hide();
         this.hintT = 0;
-        this.dialogue = { speaker, lines: [...lines], item };
+        this.dialogue = { speaker, lines: [...lines], item, time: 0 };
+        this.player.root.visible = true;
+        this.input.release();
         this.state = 'dialogue';
         this.hud.setState('dialogue');
         this.hud.setPrompt('');
@@ -1060,14 +1109,19 @@ class Game {
     async _completeChapter(hold = 1400, { skipped = false } = {}) {
         if (this.state === 'transition' || this.state === 'scene') return;
         this.state = 'scene';
-        this.hud.setState('transition');
+        this.outroT = 0;
+        this.outroDuration = hold / 1000;
+        this.outroYaw = this.player.camYaw;
+        this.player.root.visible = true;
+        this.hud.setState('scene');
+        this.hud.setStealth(0);
         this.hud.setPrompt('');
         this.guide.hide();
         this.input.enabled = false;
         this.input.release();
         this.input.exitLock();
         if (!skipped) this.score += 200;
-        this.hud.say(skipped ? 'Capítulo pulado. A estrada continua.' : this.chapterIndex === CHAPTERS.length - 1 ? 'A jornada segue…' : 'A estrada continua.', 2.5);
+        this.hud.say(skipped ? 'Capítulo pulado.' : 'Capítulo ' + this.chapter.roman + ' concluído', this.outroDuration);
         await wait(hold);
 
         const next = this.chapterIndex + 1;
@@ -1090,6 +1144,7 @@ class Game {
     _defeat(reason) {
         if (this.state === 'defeat') return;
         this.guide.hide();
+        this.player.root.visible = true;
         this.state = 'defeat';
         this.hud.setState('defeat');
         this.hud.setPrompt('');
@@ -1114,11 +1169,12 @@ class Game {
         if (total > this.settings.best) this.settings.best = total;
         this.settings.saved = null; // jornada completa: o menu volta a "Jogar"
         this.saveSettings();
+        this.audio.chime();
         this.hud.showVictory(statsBlock([
             ['Glória', String(total)],
             ['Tempo', formatTime(this.elapsed)],
             ['Páginas', `${this.pages}/${CHAPTERS.length}`],
-            ['Cavaleiros', this.caught === 0 ? 'nunca o alcançaram' : `alcançaram ${this.caught}×`]
+            ['Inimigos derrotados', String(this.kills)]
         ]));
         this.hud.setBest(this.settings.best);
     }

@@ -18,9 +18,9 @@
  */
 
 import * as THREE from 'three';
-import { PLAYER, CAMERA } from './config.js?v=32';
+import { PLAYER, CAMERA } from './config.js?v=35';
 import { clamp, damp } from '../../shared/gfx/core.js';
-import { makeBearer, turnTo } from './actors.js?v=32';
+import { makeBearer, turnTo } from './actors.js?v=35';
 
 const ATTACK_TIME = 0.5;
 const STRIKE_AT = 0.2;
@@ -199,6 +199,18 @@ export class Player {
 
         // giro do corpo: mais rápido parado, arco mais aberto em corrida
         if (active) this.facing = Math.atan2(dx, dz);
+        // Assistência curta só durante o golpe. O corpo mira o inimigo
+        // mais próximo sem alterar o deslocamento, inclusive no analógico.
+        if ((this.attackT > 0 || input.attackPressed) && world.goblins?.length) {
+            let reach = 2.5;
+            for (const enemy of world.goblins) {
+                if (!enemy.alive) continue;
+                const d = Math.hypot(enemy.x - this.x, enemy.z - this.z);
+                if (d >= reach) continue;
+                reach = d;
+                this.facing = Math.atan2(enemy.x - this.x, enemy.z - this.z);
+            }
+        }
         const turn = PLAYER.turnSlow + (PLAYER.turnFast - PLAYER.turnSlow) * clamp(requested / PLAYER.sprint, 0, 1);
         this.yaw = turnTo(this.yaw, this.facing, 1 - Math.exp(-turn * (this.grounded ? 1 : 0.5) * dt));
 
@@ -386,7 +398,7 @@ export class Player {
             const d = Math.hypot(dx, dz);
             if (d > range) continue;
             const dot = (dx * fx + dz * fz) / (d || 1);
-            if (dot > 0.15) hits.push(n);
+            if (d < 0.35 || dot > 0.15) hits.push(n);
         }
         return hits;
     }

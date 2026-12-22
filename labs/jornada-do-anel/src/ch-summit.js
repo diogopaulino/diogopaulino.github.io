@@ -7,9 +7,10 @@
 import * as THREE from 'three';
 import { fbm2, smoothstep, lerp } from '../../shared/gfx/core.js';
 import { createCourse, createTerrain, createGrass, createForest, createWater, createPath, scatter, scatterModel } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, own, makePage, lightShaft, addAmbient } from './world.js?v=32';
+import { ChapterWorld, own, makePage, lightShaft, addAmbient } from './world.js?v=35';
 import { Batch, trs, block, turned, column, arch, addStoneSeat, TAU } from './build.js?v=32';
-import { makeGardener, Extra } from './actors.js?v=32';
+import { highlands } from './ch-shire.js?v=35';
+import { makeGardener, Extra } from './actors.js?v=35';
 
 export function buildSummit(ctx) {
     const world = new ChapterWorld(ctx);
@@ -77,6 +78,8 @@ export function buildSummit(ctx) {
         scatterModel({ terrain, preset: 'samambaias', count: Math.round(120 * q.props), seed: 9, area, keepOff: [path], maskFn: (x, z) => smoothstep(10, 18, Math.hypot(x, z)) }).then(add)
     );
 
+    highlands(world);
+
     // ---------- ruínas ----------
     const batch = new Batch();
     const y0 = terrain.heightAt(0, 0);
@@ -121,11 +124,12 @@ export function buildSummit(ctx) {
     beacon.position.set(SEAT.x, y0 + 0.5, SEAT.z);
     world.group.add(beacon);
     world.updateFns.push((t) => {
+        beacon.visible = !seat.done;
         beacon.material.uniforms.uOpacity.value = 0.16 + Math.sin(t * 2) * 0.05;
     });
-    world.addInteract({
+    const seat = world.addInteract({
         x: SEAT.x - 0.6, z: SEAT.z, r: 2.3, id: 'seat', kind: 'goal', label: 'Sentar no trono e seguir adiante', done: false,
-        sit: { x: SEAT.x - 0.08, z: SEAT.z, seatY: y0 + 0.42 + 0.46 * SEAT.s, yaw: SEAT.yaw }
+        sit: { x: SEAT.x - 0.35, z: SEAT.z, seatY: y0 + 0.42 + 0.46 * SEAT.s, yaw: SEAT.yaw }
     });
     world.goal = 'seat';
 

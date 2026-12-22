@@ -24,7 +24,7 @@
 
 import * as THREE from 'three';
 import { freeReach } from '../../shared/camera-collision.js';
-import { CAMERA } from './config.js?v=32';
+import { CAMERA } from './config.js?v=35';
 import { clamp, damp } from '../../shared/gfx/core.js';
 
 const TAU = Math.PI * 2;
@@ -63,8 +63,16 @@ export class CameraRig {
     }
 
     /** Recentraliza atrás do portador enquanto ele anda (sem mexida manual recente). */
-    recenter(player, dt, now) {
+    recenter(player, dt, now, duel) {
         if (now - this.manualAt < CAMERA.recenterDelay) return;
+        // No salão, mantenha o martelo no quadro mesmo ao recuar. Mouse e
+        // toque continuam tendo preferência por 1,1 s após o último gesto.
+        if (duel?.active && !player.sprinting && Math.hypot(duel.x - player.x, duel.z - player.z) > 0.4) {
+            const aim = Math.atan2(player.x - duel.x, player.z - duel.z);
+            player.camYaw += wrap(aim - player.camYaw) * (1 - Math.exp(-4 * dt));
+            player.camPitch = damp(player.camPitch, 0.39, 3, dt);
+            return;
+        }
         if (player.speed < 0.6 || player.attackT > 0) return;
         const behind = player.yaw + Math.PI;
         const d = wrap(behind - player.camYaw);
@@ -82,11 +90,13 @@ export class CameraRig {
         return want;
     }
 
-    update(dt, player, world) {
+    update(dt, player, world, pullback = 0) {
         dt = dt || 1 / 60;
         const p = this.pivot;
         const tx = player.x;
-        const ty = player.y + CAMERA.pivotY;
+        // Reserve espaço para o martelo acima do orc em telas baixas.
+        const lift = world.duel?.active ? clamp(this.camera.aspect * .45, .25, .8) : 0;
+        const ty = player.y + CAMERA.pivotY + lift;
         const tz = player.z;
         if (Math.abs(tx - p.x) + Math.abs(ty - p.y) + Math.abs(tz - p.z) > 4) p.set(tx, ty, tz);
         else {
@@ -94,7 +104,8 @@ export class CameraRig {
             p.z = damp(p.z, tz, CAMERA.followXZ, dt);
             p.y = damp(p.y, ty, player.grounded ? 10 : 3, dt);
         }
-        const free = this.freeDistance(player, world, player.camDist);
+        const distance = world.duel?.active ? Math.max(player.camDist, 5.6) : player.camDist;
+        const free = this.freeDistance(player, world, distance + pullback * 2.8);
         // encolhe na hora (nunca atravessa parede); volta devagar
         this.free = free < this.free ? free : Math.min(free, this.free + CAMERA.regrow * dt);
         player.cameraPosition(POS, this.free, p);

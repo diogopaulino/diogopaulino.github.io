@@ -8,13 +8,13 @@
 
 import * as THREE from 'three';
 import { storyProp } from '../../shared/story-props.js';
-import { fbm2, smoothstep, lerp, seeded } from '../../shared/gfx/core.js';
+import { fbm2, ridged2, smoothstep, lerp, seeded } from '../../shared/gfx/core.js';
 import {
     createCourse, createTerrain, createGrass, createForest, createWater, createPath, createFence, scatter, scatterModel
 } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, own, makeRing, lightShaft, makePage, halo, emitter, addAmbient } from './world.js?v=32';
+import { ChapterWorld, own, makeRing, lightShaft, makePage, halo, emitter, addAmbient } from './world.js?v=35';
 import { Batch, trs, block, turned, stoneBridge, addBurrow, addTent, TAU } from './build.js?v=32';
-import { makeVillager, makeWizard, Extra, Critter, createCreature } from './actors.js?v=32';
+import { makeVillager, makeWizard, Extra, Critter, createCreature } from './actors.js?v=35';
 
 /** Tocas: centro da fachada (x, z), direção para onde a porta olha e cor da porta. */
 const MAIN_DEF = { x: -21.5, z: -6.5, face: Math.atan2(8, 7), door: 0x3f7f3a, H: 4.4, R: 10.5, w: 6.8 };
@@ -32,6 +32,68 @@ const BURROWS = [
     H: 3.3, R: 8.6, w: 6.2, face: Math.atan2(-b.x, -b.z) + Math.sin(i * 2.3) * 0.35, ...b
 }));
 const MAIN = BURROWS[0];
+
+// Duas linhas de cristas além do terreno jogável. A malha em anéis dá
+// paralaxe no voo de entrada, inclusive quando a câmera olha para trás.
+export function highlands(world) {
+    const n = world.low ? 176 : 352;
+    const geo = new THREE.PlaneGeometry(1, 1, n, 8);
+    const pos = geo.attributes.position;
+    const colors = new Float32Array(pos.count * 3);
+    const haze = new THREE.Color(0x91a89f);
+    const snow = new THREE.Color(0xffefd7);
+    const color = new THREE.Color();
+    const elevation = [-14, 4, 13, 7, 2, 15, 28, 20, 0];
+    for (let i = 0; i < pos.count; i++) {
+        const a = (i % (n + 1)) * TAU / n;
+        const row = Math.floor(i / (n + 1));
+        const r = 106 + row * 34;
+        const x = r * Math.cos(a), z = r * Math.sin(a);
+        const peak = ridged2(x * 0.009, z * 0.009, 5);
+        const h = elevation[row] * (0.55 + 2.4 * peak);
+        pos.setXYZ(i, x, h, z);
+        color.set(row < 4 ? 0x395234 : 0x435265).lerp(haze, 0.35 * (1 - peak));
+        color.lerp(snow, smoothstep(41, 55, h + peak * 10)).toArray(colors, i * 3);
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.computeVertexNormals();
+    const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    world.group.add(own(new THREE.Mesh(geo, material)));
+    world.disposers.push(() => material.dispose());
+}
+
+/** As duas fileiras acompanham a curva da estrada, deixando a vista da festa aberta. */
+function bunting(world, batch) {
+    const rnd = seeded(142);
+    const dyes = [0xe04428, 0xffc240, 0x348787, 0xffeed2];
+    for (const side of [-1, 1]) {
+        let last;
+        for (const [cx, cz] of [[17, 27], [14.4, 20], [10.2, 12.4]]) {
+            const x = cx + 2.65 * side, z = cz - 1.2 * side;
+            const y = world.ground(x, z);
+            const pole = trs(x, y, z);
+            batch.add('woodDark', turned([[0.1, -0.25], [0.08, 0.3], [0.058, 2.2], [0.1, 2.25], [0.06, 2.5]], 9), pole);
+            batch.add('glow', turned([[0.06, 2.45], [0.14, 2.53], [0.14, 2.75], [0.05, 2.83]], 8), pole);
+            batch.add('brass', turned([[0.16, 2.76], [0.1, 2.83], [0.001, 2.94]], 8), pole);
+            world.addCollider(x, z, 0.12, { top: 2.9 });
+            const tip = new THREE.Vector3(x, y + 2.26, z);
+            if (last) {
+                const point = u => last.clone().lerp(tip, u).addScaledVector(THREE.Object3D.DEFAULT_UP, -2 * u * (1 - u));
+                const curve = new THREE.CatmullRomCurve3([last, point(0.5), tip]);
+                batch.add('woodDark', new THREE.TubeGeometry(curve, 18, 0.016, 4));
+                for (let i = 0; i < 12; i++) {
+                    const a = curve.getPoint((i + 0.13) / 12);
+                    const b = curve.getPoint((i + 0.87) / 12);
+                    const c = a.clone().lerp(b, 0.5);
+                    c.y -= rnd.range(0.5, 0.68);
+                    c.x += rnd.range(0.12, 0.3);
+                    batch.add('cloth', new THREE.BufferGeometry().setFromPoints([a, b, c]), null, dyes[i % dyes.length], 0.56);
+                }
+            }
+            last = tip;
+        }
+    }
+}
 
 export function buildShire(ctx) {
     const world = new ChapterWorld(ctx);
@@ -131,6 +193,8 @@ export function buildShire(ctx) {
 
     // ---------- alvenaria ----------
     const batch = new Batch();
+    highlands(world);
+    bunting(world, batch);
     for (const b of BURROWS) {
         const M = trs(b.x, b.y, b.z, b.face);
         addBurrow(batch, M, { door: b.door, width: b.w, height: b === MAIN ? 3.2 : 2.9, chimneyY: b.H });
@@ -139,6 +203,15 @@ export function buildShire(ctx) {
             trs(b.x - b.sin * 1.75, b.y, b.z - b.cos * 1.75, b.face, [1, b === MAIN ? 1.1 : 1, 0.42]), 0xcfd0bc, 1.4);
         world.addWall(b.x - b.cos * b.w * 0.5, b.z + b.sin * b.w * 0.5, b.x + b.cos * b.w * 0.5, b.z - b.sin * b.w * 0.5, 0.55, { block: true, top: 3 });
         world.addCollider(b.x - b.sin * 3.2, b.z - b.cos * 3.2, 2.6, { top: 4 });
+        if (b === MAIN || (!low && b.x === -5)) {
+            const smoke = emitter(world, {
+                count: 20, life: 6, origin: new THREE.Vector3(b.w * 0.2, b.H + 1.3, -3.1).applyMatrix4(M),
+                spread: new THREE.Vector3(0.07, 0.05, 0.07), velocity: new THREE.Vector3(0.3, 1.05, 0.1),
+                accel: new THREE.Vector3(0.22, -0.07, 0), velocitySpread: new THREE.Vector3(0.14, 0.1, 0.09),
+                size: [0.75, 4.5], opacity: 0.36, color: 0xefe3cc
+            });
+            world.updateFns.push(t => smoke.update(t));
+        }
     }
 
     // ponte de pedra onde a estrada cruza o riacho

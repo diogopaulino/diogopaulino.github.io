@@ -193,8 +193,8 @@ export const CHAPTERS = [
         goalName: 'Saída',
         subtitle: 'A ponte',
         blurb: 'Pilares sem fim, tambores na escuridão e uma fenda que não perdoa.',
-        objective: 'Atravesse o salão e a ponte antes que a Sombra chegue.',
-        hint: 'Ataque com ⚔ (clique ou J). Corra quando a ponte tremer.',
+        objective: 'Cruze o salão. Derrote o orc ou escape pela ponte.',
+        hint: 'Saia do círculo ou segure o pulo ao ver “Salte!”. O aro azul indica dano dobrado.',
         music: 'mines',
         atmosphere: 'minas',
         loading: 'Acendendo os braseiros do salão…'
@@ -207,7 +207,7 @@ export const CHAPTERS = [
         subtitle: 'A partida',
         blurb: 'Ruínas no alto, o grande rio abaixo. A companhia se parte — e a jornada continua.',
         objective: 'Sente-se no trono de pedra e escolha seguir adiante.',
-        hint: 'Suba até o assento no cume.',
+        hint: 'Suba pelo caminho de terra. No alto, procure a luz entre as colunas.',
         music: 'summit',
         atmosphere: 'cume',
         loading: 'O vento varre as ruínas do cume…'
