@@ -202,8 +202,13 @@ header :is(.back-link,.lab-icon-btn,.theme-toggle):hover { color: var(--pen); ba
 
 .stage {
   position: relative;
-  aspect-ratio: 1;
+  /* A mesma dimensão governa os dois eixos: evita que o grid comprima a foto,
+     o visor e as áreas de toque de forma independente (inclusive no Safari). */
   width: var(--case);
+  height: var(--case);
+  aspect-ratio: 1;
+  flex-shrink: 0;
+  align-self: center;
   container-type: inline-size;
   user-select: none;
   -webkit-user-select: none;
@@ -223,7 +228,7 @@ header :is(.back-link,.lab-icon-btn,.theme-toggle):hover { color: var(--pen); ba
 }
 .face { transition-property: none; }
 .front { left: 3.1%; }
-.plastic, .turn-view { pointer-events: none; }
+.plastic, .turn-view { pointer-events: none; object-fit: contain; }
 .face[inert], .turning .face { visibility: hidden; }
 .turning .front { pointer-events: none; }
 /* A caixa é mais alta do que a argola, por isso projeta uma segunda sombra. */
@@ -647,7 +652,11 @@ footer a:hover { color: var(--pen); }
   #sizeToggle, .size-help, .game-container::after { display: none; }
 }
 @media (max-width: 768px) and (min-height: 521px), (max-width: 559px) {
-  :root { --case: min(96vw, 460px, max(242px, 100dvh - 320px)); }
+  :root {
+    /* A largura disponível já desconta o padding e as áreas seguras do iPhone.
+       No retrato, prioriza o brinquedo e deixa a página rolar se faltar altura. */
+    --case: min(calc(100vw - max(12px, var(--safe-left)) - max(12px, var(--safe-right))), 460px, max(242px, 100svh - 280px));
+  }
   header[data-lab-header] { padding-inline: 0; }
   .game-container::before {
     width: clamp(61px, 19vw, 94px);
@@ -659,9 +668,9 @@ footer a:hover { color: var(--pen); }
   .device-guide, .device-area { max-width: 460px; }
   .device-area {
     grid-template-columns: auto minmax(0, 1fr);
-    grid-template-rows: auto auto;
+    grid-template-rows: var(--case) auto;
     justify-content: space-between;
-    gap: 21px 0;
+    gap: clamp(12px, 2.4svh, 21px) 0;
   }
   .stage { grid-area: 1/1/2/3; justify-self: center; min-width: 0; }
   .shell-picker { justify-self: start; }
@@ -687,7 +696,7 @@ footer a:hover { color: var(--pen); }
   #care small { font-size: 11px; }
 }
 @media (max-height: 520px) and (orientation: landscape) and (min-width: 560px) {
-  :root { --case: min(calc(100vw - 270px), 100dvh - 65px - var(--safe-bottom)); }
+  :root { --case: min(calc(100vw - 270px - var(--safe-left) - var(--safe-right)), calc(100dvh - 65px - var(--safe-top) - var(--safe-bottom))); }
   body { padding-block: max(4px, var(--safe-top)) max(4px, var(--safe-bottom)); }
   .game-container::before { display: none; }
   .container { max-width: 800px; }
@@ -722,7 +731,7 @@ footer a:hover { color: var(--pen); }
 
 /* Sem guia, moldura da página ou atalhos de cuidado. */
 body.pocket {
-  --case: min(96vw, calc(98dvh - var(--safe-top) - var(--safe-bottom)), 740px);
+  --case: min(calc(96vw - var(--safe-left) - var(--safe-right)), calc(98dvh - var(--safe-top) - var(--safe-bottom)), 740px);
   padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
   overflow: hidden;
   justify-content: center;
@@ -762,5 +771,11 @@ body.pocket {
   header[data-lab-header] { padding-inline: 0; gap: 4px; }
   header .header-actions { gap: 3px; }
   .device-actions button { font-size: 10px; }
-  .device-area { width: 100vw; padding-inline: 4px; }
+  /* Os controles não devem forçar o grid do brinquedo a ficar mais largo que a tela. */
+  body:not(.pocket) .device-area {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: var(--case) auto auto;
+  }
+  body:not(.pocket) .stage { grid-area: 1 / 1; }
+  body:not(.pocket) :is(.shell-picker, .device-actions) { justify-self: center; }
 }
