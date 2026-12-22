@@ -8,11 +8,54 @@ export async function checkTools(lab, evaluate, waitFor, reload) {
         const savedColor = await evaluate("localStorage.getItem('dinokun:cor')");
         const read = () => evaluate(`JSON.parse(localStorage.getItem('${key}'))`);
         const press = code => evaluate(`document.querySelector('[data-btn="${code}"]').click()`);
+        // Simule uma hora pendente ao voltar à aba. Cada passo usa o relógio
+        // local do navegador e os mesmos eventos que sincronizam a partida.
+        async function resume(pet, hour = 9) {
+            await evaluate(`(() => {
+                const now = Date.now();
+                const clock = new Date(now);
+                clock.setHours(${hour}, 5, 0, 0);
+                const clockOffset = clock.getTime() - now;
+                const lastProcessedHour = Math.ceil(clock.setMinutes(0, 0, 0) / 3600000) - 1;
+                localStorage.setItem('${key}', JSON.stringify({
+                    ...${JSON.stringify(pet)}, clockOffset, lastProcessedHour
+                }));
+                window.dispatchEvent(new StorageEvent('storage', { key: '${key}' }));
+                document.dispatchEvent(new Event('visibilitychange'));
+            })()`);
+            return read();
+        }
         try {
             await evaluate(`localStorage.removeItem('${key}'); localStorage.removeItem('dinokun:cor')`);
             await reload();
             const color = () => evaluate("document.querySelector('#tamaShell').dataset.color");
             assert.equal(await color(), 'vermelho');
+            await evaluate("document.querySelector('#openManual').click(); document.querySelector('#growth').open = true");
+            await waitFor("document.querySelectorAll('#growth canvas').length === 17");
+            // A moldura é sempre 19 × 16. Meça só os pontos acesos de cada desenho.
+            const chart = await evaluate(`Array.from(document.querySelectorAll('#growth canvas'), tile => {
+                const { width, height } = tile;
+                const { data } = tile.getContext('2d').getImageData(0, 0, width, height);
+                const x = [], y = [];
+                for (let i = 0; i < width * height; i++) {
+                    if (!data[4 * i + 3]) continue;
+                    x.push(i % width);
+                    y.push(Math.floor(i / width));
+                }
+                const span = values => Math.max(...values) - Math.min(...values) + 1;
+                return { width, height, size: [span(x), span(y), x.length] };
+            })`);
+            assert.ok(chart.every(tile => tile.width === 19 && tile.height === 16));
+            // Largura, altura e pontos acesos da cartela. Filhotes, frango/hambúrguer,
+            // maçã/cenoura, macarrão e as três telas de despedida.
+            assert.deepEqual(chart.map(tile => tile.size), [
+                [8, 7, 22], [12, 11, 34],
+                [14, 12, 41], [13, 12, 38], [14, 14, 50], [16, 15, 67],
+                [14, 11, 39], [15, 12, 42], [14, 13, 47], [17, 16, 62],
+                [14, 11, 41], [15, 12, 44], [17, 14, 54], [19, 15, 89],
+                [19, 16, 92], [19, 16, 124], [18, 15, 91]
+            ]);
+            await evaluate("document.querySelector('#manual').close()");
             for (const finish of ['turquesa', 'branco', 'vermelho', 'amarelo']) {
                 await evaluate(`document.querySelector('button[data-color=${finish}]').click()`);
                 assert.equal(await color(), finish);
@@ -20,6 +63,8 @@ export async function checkTools(lab, evaluate, waitFor, reload) {
             await evaluate("document.querySelector('#soundToggle').click()");
             for (const code of ['ENTER', 'ENTER', 'ENTER']) await press(code);
             await waitFor("!document.querySelector('#care').hidden && !document.querySelector('[data-care=food]').disabled");
+            const newborn = await read();
+            assert.deepEqual([newborn.stage, newborn.wakeCount], [0, 1]);
             // 12h no relógio do jogo. A ação deve sobreviver à recarga durante a animação.
             await evaluate("document.querySelector('[data-care=food]').click()");
             await press('ENTER');
@@ -32,21 +77,69 @@ export async function checkTools(lab, evaluate, waitFor, reload) {
             await press('ENTER');
             assert.equal((await read()).drink, 1);
 
-            // Acordar alimentado aos 15 kg aumenta o peso e avança uma fase.
-            await evaluate(`(() => {
-                const now = Date.now();
-                const morning = new Date(now);
-                morning.setHours(9, 5, 0, 0);
-                const clockOffset = morning.getTime() - now;
-                morning.setHours(8, 0, 0, 0);
-                const lastProcessedHour = Math.ceil(morning.getTime() / 3600000);
-                localStorage.setItem('${key}', JSON.stringify({
-                    version: 1, initialized: true, clockOffset, lastProcessedHour,
-                    food: 8, drink: 4, weight: 15, wakeCount: 1, soundOn: false
-                }));
-            })()`);
-            await reload();
-            const awake = await read();
+            // No nível 1, o consumo é dobrado. Durante o sono, ele para.
+            const fed = { ...newborn, food: 8, drink: 4, temperature: 21 };
+            const evening = await resume(fed, 20);
+            assert.deepEqual([evening.food, evening.drink, evening.weight], [4, 2, 2]);
+            const night = await resume(evening, 21);
+            assert.deepEqual([night.food, night.drink, night.weight], [4, 2, 2]);
+
+            // Às 9h o quilo ganho com os dois medidores cheios já conta para a evolução.
+            for (const meal of [{ weight: 13 }, { weight: 14, food: 7 }, { weight: 14, drink: 3 }]) {
+                const small = await resume({ ...fed, ...meal });
+                assert.deepEqual([small.weight, small.stage, small.wakeCount], [14, 0, 1]);
+            }
+            const second = await resume({ ...fed, weight: 14 });
+            assert.deepEqual([second.weight, second.stage, second.wakeCount, second.branch], [15, 1, 2, null]);
+            const heavy = await resume({ ...fed, weight: 14 }, 20);
+            assert.deepEqual([heavy.weight, heavy.stage], [15, 0], 'O peso sozinho não antecipa a evolução');
+            const nextMorning = await resume({ ...heavy, temperature: 21 });
+            assert.deepEqual([nextMorning.weight, nextMorning.stage], [15, 1]);
+            const limit = await resume({ ...fed, weight: 99, stageWeight: 99, stage: 4, wakeCount: 8, branch: 'meat' });
+            assert.deepEqual([limit.stage, limit.weight], [5, 99], 'O limite do visor não trava a evolução');
+
+            // Sem ganho de peso, continua no nível 2. A dieta ainda pode mudar.
+            // Frango e cenoura enchem uma tigela. Macarrão enche meia.
+            for (const [branch, choice, portions] of [['meat', 1, 2], ['vegetable', 4, 2], ['pasta', 2, 1]]) {
+                const same = await resume({ ...second, food: 1, drink: 1, temperature: 21 });
+                assert.deepEqual([same.weight, same.stage, same.wakeCount, same.branch], [15, 1, 2, null]);
+                await evaluate("document.querySelector('[data-care=food]').click()");
+                for (let i = 0; i < choice; i++) await press('RIGHT');
+                await press('ENTER');
+                let pet = await read();
+                assert.equal(pet.food, 1 + portions);
+                const stages = [2, 2, 3, 3, 4, 4, 5, 5, 5, 5];
+                for (const [i, stage] of stages.entries()) {
+                    pet = await resume({ ...pet, food: 8, drink: 4, temperature: 21 });
+                    assert.deepEqual([pet.wakeCount, pet.stage, pet.branch, pet.ending], [i + 3, stage, branch, null]);
+                }
+                pet = await resume({ ...pet, temperature: 21 });
+                assert.ok(['angel', 'vampire'].includes(pet.ending) && pet.wakeCount === 13);
+                assert.ok(await evaluate("document.querySelector('#care').hidden && document.querySelector('#guideAction').hidden"));
+                pet = await resume(pet);
+                assert.ok(!pet.alive && pet.ending === 'grave');
+                assert.equal(await evaluate("document.querySelector('#guideAction').dataset.action"), 'egg');
+            }
+
+            // A despedida resiste ao ENTER no modo de bolso até as 9h seguintes.
+            // Partidas antigas gravavam o vampiro como "devil".
+            for (const ending of ['angel', 'devil']) {
+                const farewell = await resume({ ...fed, stage: 5, wakeCount: 13, ending }, 8);
+                assert.equal(farewell.ending, ending === 'devil' ? 'vampire' : 'angel');
+                await evaluate("document.querySelector('#isolate').click()");
+                await press('ENTER');
+                assert.deepEqual(await read(), farewell);
+                await evaluate("document.querySelector('#restore').click()");
+                assert.equal((await resume(farewell)).ending, 'grave');
+            }
+
+            // Mesmo com dias acumulados na versão anterior, cresce só uma fase.
+            const old = await resume({ ...fed, wakeCount: 18, weight: 14 });
+            assert.deepEqual([old.wakeCount, old.stage, old.branch], [2, 1, null]);
+            const awake = await resume({
+                version: 1, initialized: true, food: 8, drink: 4, weight: 15,
+                wakeCount: 1, temperature: 21, soundOn: false
+            });
             assert.deepEqual([awake.stage, awake.weight, awake.wakeCount], [1, 16, 2]);
             await reload();
             assert.deepEqual(await read(), awake, 'A mesma manhã só conta uma vez');
