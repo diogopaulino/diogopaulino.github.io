@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#36185a" data-theme-color-light="#36185a" data-theme-color-dark="#1e0e35">
+  <meta name="theme-color" content="#f6f0dc" data-theme-color-light="#f6f0dc" data-theme-color-dark="#20293c">
   <title>Dino de Bolso — pet virtual retrô | Diogo Paulino</title>
   <meta name="description"
     content="Cuide de um dinossauro em um chaveiro virtual dos anos 90. Ajuste o relógio, escolha refeições e acompanhe o crescimento pelo visor LCD.">
@@ -33,7 +33,7 @@
   <link rel="stylesheet" href="/assets/fonts/nunito/font.css">
   <link rel="preload" href="assets/dinokun-red.webp" as="image">
   <link rel="stylesheet" href="/labs/shared.css?v=18">
-  <link rel="stylesheet" href="style.css?v=21">
+  <link rel="stylesheet" href="style.css?v=22">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -85,7 +85,7 @@
 <body>
   <div class="container">
     <header data-lab-header data-fullscreen data-title="Dino de Bolso">
-      <template data-slot="logo"><div class="app-logo">Dino <span>de</span> Bolso</div></template>
+      <template data-slot="logo"><h1 class="app-logo"><img src="assets/estampa.svg#marca" alt="Dino de Bolso" width="520" height="90"></h1></template>
       <template data-slot="actions">
         <button id="isolate" type="button" class="lab-icon-btn" aria-label="Mostrar só o chaveiro" title="Mostrar só o chaveiro">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
@@ -107,7 +107,7 @@
 
         <div class="stage">
           <div class="tama-shell" id="tamaShell" data-color="vermelho" tabindex="-1" role="group" aria-label="RakuRaku Dinokun">
-            <div class="spine" aria-hidden="true"></div>
+            <canvas class="turn-view" aria-hidden="true" hidden></canvas>
             <div class="front face">
               <img src="assets/dinokun-red.webp" alt="" class="plastic" width="1254" height="1254" draggable="false">
               <button class="side-key side-key-left" data-btn="LEFT" type="button" aria-label="Seta esquerda"></button>
@@ -122,7 +122,7 @@
 
                 <div class="lcd-center">
                   <span class="printed-eyes" aria-hidden="true"></span>
-                  <canvas id="petCanvas" width="228" height="228" aria-label="Tela LCD do Dino"></canvas>
+                  <canvas id="petCanvas" width="228" height="192" aria-label="Tela LCD do Dino"></canvas>
                 </div>
 
                 <button class="lcd-icons lcd-icons-right" type="button" aria-haspopup="dialog" aria-label="Brincar, estudar, banho, temperatura e remédio">
@@ -160,6 +160,10 @@
               <path d="M4 9c-6 4 1 7 8 7s14-3 8-7M3 6v4h4"/></svg>
             <span>Virar</span>
           </button>
+          <button id="sizeToggle" type="button" aria-pressed="false" aria-label="Aproximar o tamanho físico do chaveiro" title="Tamanho aproximado do original">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 16 14-14 6 6-14 14zM6 12l3 3m0-6 2 2m1-5 3 3"/></svg>
+            <span>1:1</span>
+          </button>
           <button id="openManual" type="button" aria-haspopup="dialog">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6C9 4 5 4 2 5v14q5-2 10 0 5-2 10 0V5q-5-2-10 1v13"/></svg>
             <span>Manual</span>
@@ -187,7 +191,12 @@
       <form method="dialog"><button class="close" aria-label="Fechar manual">×</button></form>
       <div class="edition">DB-01 &nbsp; / &nbsp; Manual de bolso</div>
       <h2 id="manualTitle">Como cuidar do Dino</h2>
-      <p>Acerte o relógio para o ovo chocar. O Dino cresce ao acordar, e a alimentação muda a espécie que ele vai se tornar.</p>
+      <p>Acerte o relógio para chocar o ovo. O Dino cresce quando acorda, e a alimentação define a espécie.</p>
+      <details id="growth">
+        <summary>Fases de crescimento</summary>
+        <p>No terceiro dia, às 9h, aparece a primeira cauda. A espécie depende do que ele mais comeu até ali.</p>
+        <div class="growth-chart"></div>
+      </details>
       <dl>
         <div><dt>◀ &nbsp; ▶</dt><dd>Percorra os cinco símbolos de cada lado. Toque na coluna para ver a lista.</dd></div>
         <div><dt>ENTER</dt><dd>Confirme uma escolha. Ao acertar o relógio, segure ◀ para avançar e use ▶ para alternar entre horas e minutos.</dd></div>
@@ -196,6 +205,7 @@
         <div><dt>ESC + ENTER</dt><dd>Segure juntos para reajustar o relógio.</dd></div>
         <div><dt>◀ + ▶</dt><dd>Segure por três segundos para alternar o som.</dd></div>
       </dl>
+      <p class="size-help">A régua aproxima a largura do brinquedo (4,8 cm). O tamanho físico varia com a tela e o zoom.</p>
       <p>O botão com o olho deixa só o chaveiro na tela. Nesse modo, use as cinco teclas do aparelho. Para sair, toque fora do chaveiro ou pressione V.</p>
       <p>O Dino dorme das 21h às 9h. Apague a luz à noite. O tempo continua passando quando você sai. A partida, a cor e o som ficam salvos neste navegador. Limpar os dados do site apaga a partida.</p>
       <p>Para começar de novo, vire o aparelho e aperte o botão preto à esquerda. Depois, confirme o reinício.</p>
@@ -219,8 +229,7 @@
   </div>
 
   <script src="/labs/shared.js?v=17" defer></script>
-  <script type="module" src="carcaca.js?v=1"></script>
-  <script src="script.js?v=18" defer></script>
+  <script type="module" src="script.js?v=19"></script>
 </body>
 
 </html>

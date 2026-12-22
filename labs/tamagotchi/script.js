@@ -1,3 +1,6 @@
+import { sinkKey } from './carcaca.js?v=2';
+import { prepareRotation, rotateShell } from './giro.js';
+
 (() => {
   'use strict';
 
@@ -6,15 +9,18 @@
   const HOUR_MS = 60 * 60 * 1000;
   const ALERT_REPEAT_MS = 4 * 60 * 1000;
   const IDEAL_TEMP = 25;
-  const GRID_W = 38;
-  const GRID_H = 24;
-  const CELL = 6;
+  const GRID_W = 19;
+  const GRID_H = 16;
+  const CELL = 12;
 
   const LEFT_ICONS = ['drink', 'food', 'light', 'discipline', 'stats'];
   const RIGHT_ICONS = ['play', 'study', 'bath', 'ac', 'medicine'];
   const ALL_ICONS = LEFT_ICONS.concat(RIGHT_ICONS);
   const GRADES = ['E+', 'D+', 'C+', 'B+', 'A+'];
   const RPS = ['rock', 'scissors', 'paper'];
+  // O primeiro dia é o do nascimento. Cada número marca a estreia da nova fase.
+  const STAGE_DAYS = [1, 2, 3, 5, 7, 9];
+  const FAREWELL_DAY = 13;
 
   const canvas = document.getElementById('petCanvas');
   const ctx = canvas.getContext('2d');
@@ -30,453 +36,466 @@
     return source.trim().split('\n').map((row) => row.trim());
   }
 
-  // Pixel art original para o LCD. @ marca o olho e m a boca. Cada perfil
-  // tem duas bases com apoios diferentes das patas e contrapeso da cauda.
-  function dino(offset, head, standing, stepping) {
-    const face = rows(head);
-    const poses = [rows(standing), rows(stepping)];
-    const width = Math.max(offset + matrixSize(face).width, ...poses.map(p => matrixSize(p).width));
-    function feature(marker) {
-      const y = face.findIndex(line => line.includes(marker));
-      return { x: offset + face[y].indexOf(marker), y };
-    }
-    return { face, offset, poses, width, eye: feature('@'), mouth: feature('m') };
+  // Pinagem de referência do LCD (19 colunas e dois blocos de 8 linhas)
+  // https://forum.arduino.cc/uploads/short-url/9Q8pZjRlsISJWYAA7sgeOB9zamj.pdf
+  // Desenhos próprios na matriz física de 19 × 16. Cada # é um segmento,
+  // @ recebe o olho. A boca mede 3 × 2, de frente (m) ou perfil (s).
+  function dino(head, rest, step) {
+    const top = rows(head);
+    const poses = [rows(rest), rows(step)];
+    const width = Math.max(...[...top, ...poses.flat()].map(line => line.length));
+    return { top, poses, width };
   }
 
-  const chick = `
-      ...######.
-      ..#......#
-      .#........##.
-      #.@.........#
-      #.........#.#
-      #.....m.....#
-      .#..........#
-      ..#........#
-      ..#...#####
-  `;
-  const young = `
-      ..#######.
-      .#.......##
-      #..........##
-      #..@.........#
-      #..........#.#
-      #......m.....#
-      .#...........#
-      ..#.........#
-      ..#....#####
-  `;
-  const grown = `
-      ...#######.
-      ..#.......##
-      .#..........###
-      #...@..........#
-      #............#.#
-      #.......m......#
-      .#.............#
-      ..#...........#
-      ...#....######
-  `;
-  const hatchling = dino(4, chick, `
-      #.....#....##
-      ##...#......#
-      #.###..#....#
-      .#......##..#
-      ..###......#
-      .....##.###
-      ....#..#...#
-      ....####.###
+  // Dias 1 e 2. O filhote se desloca aos pulinhos, ainda sem patas.
+  const hatchling = dino(`
+    ....###....
+    ..##...##..
+    .#.......#.
+    #.@....@..#
+    #.........#
+    #.........#
+    #...m.....#
+    #.........#
   `, `
-      ......#...##.
-      .....#......#
-      ##..#..#....#
-      #.##....##..#
-      .#.........#
-      ..####..#####
-      .....#.#..###
-      .....###....
+    .##.....##.
+    ...#####...
+  `, `
+    .#.......#.
+    ..#######..
+  `);
+  const baby = dino(`
+    .....#.#....
+    ...######...
+    ..#......#..
+    .#........#.
+    .#.@....@.#.
+    #..........#
+    #..........#
+    #....m.....#
+    #..........#
+  `, `
+    .#..#.....#.
+    ..##....##..
+    ....####....
+  `, `
+    #..#......#.
+    .##......#..
+    ...######...
   `);
 
-  function small(crest) {
-    return dino(5, crest + young, `
-      ......#.....##
-      ....##.......##
-      #...##...#....#
-      ##.#..#...##..#
-      #.##..#......#
-      .#.........##
-      ..####...###
-      .....#..#...#
-      .....####.###
-    `, `
-      ......#.....##
-      ....##.......#
-      ....##...#....#
-      ...#..#...##..#
-      ###...#......#
-      #...........#
-      .####...######
-      ....#..#...###
-      ....####
-    `);
-  }
-
-  // A crista de três pontas acompanha as pintas e, mais tarde, os dentes.
-  function predator(crest, face) {
-    return dino(6, crest + face, `
-      ....##..#....##
-      ..#.####......###
-      #.###..#..#....##
-      ##.#...#...##...#
-      #....#.........#
-      .###........###
-      ....####..###
-      ......#..#...#
-      ......####.###
-    `, `
-      ....##..#....##
-      ....####......#
-      ..#.##.#..#....#
-      ..###..#...##..##
-      ###..#.........##
-      #.............#
-      .#####..#######
-      .....#..#...###
-      .....####
-    `);
-  }
-
-  // O pescoço se alonga e duas folhinhas nascem na cabeça.
-  function herbivore(crest, face) {
-    return dino(7, crest + face, `
-      .........#...#
-      .........#...#
-      ......###....###
-      #..###..#.......#
-      ###..#....##..#.#
-      .#..............#
-      ..###..##...##..#
-      .....#.######.#.#
-      .....###.##.#####
-    `, `
-      .........#...#
-      .........#...#
-      ......###....###
-      ...###..#.......#
-      ..#..#....##..#.#
-      ##..............#
-      .###..##..##..#.#
-      ....#.####..#####
-      ....###.##..##
-    `);
-  }
-
-  // Coroa larga, focinho com chifre e cauda em clava.
-  function horned(crest, face) {
-    return dino(7, crest + face, `
-      ...##.##.#....#
-      .#.######......##
-      ###.#..#....#....#
-      .###............##
-      ..#...#...#......#
-      ...#.............#
-      ....##...####..##
-      .....#..###.#..##
-      .....####...####.
-    `, `
-      ...##.##.#....#
-      ...######......##
-      ...##..#....#....#
-      .##.............##
-      ###...#...#......#
-      .###.............#
-      ....#..#####..###
-      ....#..#..##..#.#
-      ....####...######
-    `);
-  }
+  // Dia 3, a primeira cauda. Nos dias 5, 7 e 9 crescem patas, crista e focinho.
+  const tail = [`
+    #.#.....#.
+    .#...#...#
+    ..#.....#.
+    ...#####..
+  `, `
+    ..#.....#.
+    ##...#...#
+    .#......#.
+    ..######..
+  `];
+  const steps = [`
+    #.#....#.#
+    .#..#....#
+    ..#.....#.
+    ...#.###..
+    ...##..##.
+  `, `
+    ..#....#.#
+    ##..#....#
+    .#......#.
+    ..###.#.##
+    .....##...
+  `];
 
   const SPRITES = {
-    common: [hatchling, small('...##.##')],
+    common: [hatchling, baby],
+    // Crista dentada e duas patinhas curtas na frente.
     meat: [
-      small('..#.##.##\n..#######'),
-      predator('..#.##.##\n..#######', young),
-      predator('..##.##.##\n..########', grown),
-      predator('...#.##.#.##\n...#########', `
-        ..##########
-        .#..........###
-        #..............##
-        #...@...........#
-        #.............#.#
-        #.......m.......#
-        .#..............#
-        ..#..........#.#
-        ..#....########
-      `)
-    ],
-    vegetable: [
-      small('....##...#\n.....####'),
-      herbivore('....##...#\n.....####', young),
-      herbivore('...##...##\n....#####', `
-        ..######.
-        .#......##
-        #..@......##
-        #..........#
-        #.....m....#
-        .#.........#
+      dino(`
+        .....#.#...
+        ....#####..
+        ...#.....#.
+        ..#.@.....#
+        ..#...s...#
         ..#.......#
-        ..#...####
-        ..#...#
-      `),
-      herbivore('...##...###\n....#####', `
-        ..######.
-        .#......###
-        #..@.......#
-        #........#.#
-        .#....m....#
+        ..#.......#
+      `, ...tail),
+      dino(`
+        ....#.#.#...
+        ....######..
+        ...#......#.
+        ...#.@.....#
+        ...#...s...#
         ..#........#
-        ..#.......#
-        ..#...####
-        ..#...#
+        ..#........#
+        ..#....####.
+      `, ...steps),
+      dino(`
+        ...#.#.#.#...
+        ...#######...
+        ..#.......##.
+        ..#..@......#
+        ...#....s...#
+        ..#.........#
+        ..#.........#
+        ..#....#####.
+      `, `
+        .#.#....#.#..
+        #.#..#..##...
+        .#....#..#...
+        ..#.....#....
+        ...#.###.#...
+        ...###.###...
+      `, `
+        .#.#....#.#..
+        ..#..#...##..
+        ##....#..#...
+        .##.....#....
+        ...###.#.##..
+        .....###.....
+      `),
+      dino(`
+        ...#.#.#.#...
+        ..#########..
+        ..#........#.
+        .##..@......#
+        ..#.....s...#
+        .##.........#
+        ..#.........#
+        .#.....#####.
+        ..#.#....#...
+      `, `
+        #.#....#.##..
+        .#..#..##....
+        .#...#...#...
+        ..##....#....
+        ....#.##.#...
+        ....###.###..
+      `, `
+        ..#....#..#..
+        ##..#...##...
+        .#...#...#...
+        ..##.....##..
+        ....##.#.##..
+        ......##.....
       `)
     ],
-    pasta: [
-      small('..##....##\n.#..####..#'),
-      horned('..##....##\n.#..####..#', young),
-      horned('..###..##..##\n.#...##..##..#', `
-        #..#######....#
-        #.#.......#..##
-        .#.........####
-        #...@..........#
-        #............#.#
-        #.......m......#
-        .#.............#
-        ..#...........#
-        ..#....#######
+    // O broto cresce em duas folhas e o pescoço fica longo.
+    vegetable: [
+      dino(`
+        ....##..#..
+        ......##...
+        ....#####..
+        ...#.....#.
+        ..#.@.....#
+        ..#...s...#
+        ..#.......#
+        ..#.......#
+      `, ...tail),
+      dino(`
+        ....##..##..
+        ......##....
+        .....#####..
+        ....#.....#.
+        ...#.@.....#
+        ...#...s...#
+        ...#.......#
+        ...#......#.
+        ..#....####.
+      `, ...steps),
+      dino(`
+        .....##...##.
+        .......###...
+        ......#####..
+        .....#.....#.
+        ....#.@.....#
+        ....#...s...#
+        .....#......#
+        .....#......#
+        ...##...####.
+      `, `
+        #.#..#..#....
+        .#.......#...
+        .#..#..#.#...
+        ..#.....#....
+        ..#.####.#...
+        ..##....##...
+      `, `
+        ..#..#..#....
+        ##.......#...
+        .#..#..#.#...
+        ..#.....#....
+        .##.###.##...
+        ...##.##.....
       `),
-      horned('...###..##..##\n..#...##..##..#', `
-        ##.########....#
-        #.#........#..##
-        .#..........####
-        #...@...........#
-        #.............#.#
-        #.......m.......#
-        .#..............#
-        ..#............#
-        ..#....########
+      dino(`
+        .....##...###
+        ......####...
+        ......#####..
+        .....#.....#.
+        ....#.@.....#
+        ....#...s...#
+        .....#......#
+        .....#......#
+        .....#..####.
+        ....##..#....
+      `, `
+        #.##.#...#...
+        .#.....#..#..
+        .#..#.....#..
+        ..#.####.##..
+        ..###..###...
+      `, `
+        ..##.#...#...
+        ##.....#..#..
+        .#..#.....#..
+        .##.###.#.#..
+        ...##.##..#..
+      `)
+    ],
+    // Gola em leque, chifre no nariz e uma clava na ponta da cauda.
+    pasta: [
+      dino(`
+        ...##..##..
+        ..#..##..#.
+        ..#......#.
+        ..#.@....##
+        .#....s...#
+        ..#.......#
+        ..#.......#
+      `, ...tail),
+      dino(`
+        ...##..##...
+        ..#..##..#..
+        ..#......#..
+        ...#.@...##.
+        ..#....s...#
+        ..#........#
+        ..#........#
+        ..#....####.
+      `, ...steps),
+      dino(`
+        ...##.##.##..
+        ..#..#..#..#.
+        ..#.......#..
+        ...#..@...#.#
+        ..#.....s...#
+        ..#.........#
+        ..#.........#
+        ..#.....####.
+      `, `
+        ##.#....#....
+        ##...#...#...
+        .#.......#...
+        ..#.....#....
+        ..#.####.#...
+        ..###..###...
+      `, `
+        ...#....#....
+        ##...#...#...
+        ##.......#...
+        .##.....#....
+        .##.###.##...
+        ...##.##.....
+      `),
+      dino(`
+        ...##.##.##..
+        ..#..#..#..#.
+        .#..#...#..#.
+        ..#.......#..
+        ..#...@..##.#
+        .#......s...#
+        ..#.........#
+        ..#.........#
+        .#......####.
+      `, `
+        ##.#.....#...
+        ##...#....#..
+        .#........#..
+        ..#..#...#...
+        ..#.#####.#..
+        ..###...###..
+      `, `
+        ...#.....#...
+        ##...#....#..
+        ##........#..
+        .##..#...#...
+        .##.####.##..
+        ...##..##....
       `)
     ]
   };
 
   const EYES = {
-    awake: ['.##', '#.#', '###'],
-    happy: ['...', '.#.', '#.#'],
-    blink: ['...', '...', '###'],
-    sad: ['#..', '.##', '.#.']
+    wide: ['##', '##'],
+    awake: ['.#', '##'],
+    happy: ['##', '..'],
+    blink: ['..', '##'],
+    sad: ['#.', '.#']
   };
-  const SMILE = ['#..#', '.##.'];
-  const FROWN = ['.##.', '#..#'];
-  const OPEN_MOUTH = ['####', '.##.'];
-  const HEART = ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'];
-  const CRACK = ['#....#....#...#', '.#..#.#..#.#.#.', '..##...##...#..'];
-  const EGG = rows(`
-    .....#####.....
-    ...##.....##...
-    ..#.........#..
-    .#..##.......#.
-    .#..##...#...#.
-    #............#.
-    #.............#
-    #.............#
-    #.............#
-    #.........##..#
-    #..#......##..#
-    .#...........#.
-    ..##.......##..
-    ....#######....
-  `);
-
-  // Miniaturas das seis refeições para caberem ao lado do adulto.
-  const BITES = {
-    burger: ['..####..', '.#.#..#.', '#......#', '########', '########', '#......#', '.######.'],
-    chicken: ['..###...', '.#####.#', '#######.', '#.####.#', '.####...'],
-    noodles: ['..#.#.#.', '########', '.#.#.#..', '#......#', '.######.', '..####..'],
-    icecream: ['..###..', '.#.##..', '.#####.', '#######', '.#...#.', '..#.#..', '...#...'],
-    carrot: ['#.#.#', '.###.', '#####', '.###.', '.###.', '..#..'],
-    apple: ['...#.##', '...###.', '.##.##.', '#.....#', '#.....#', '.#...#.', '..###..']
-  };
-  const BOOK = rows(`
-    ###....###
-    #..####..#
-    #...##...#
-    #...##...#
-    #...##...#
-    #...##...#
-    ####..####
-    ....##....
-  `);
-  const BUBBLE = ['.##.', '#..#', '#..#', '.##.'];
-  const SNOW = ['#..#..#', '.#.#.#.', '..###..', '#######', '..###..', '.#.#.#.', '#..#..#'];
-  const SUN = ['...#...', '.#...#.', '..###..', '#.###.#', '..###..', '.#...#.', '...#...'];
-  const AID = ['..###..', '..###..', '#######', '#######', '#######', '..###..', '..###..'];
+  const SMILE = ['#.#', '.#.'];
+  const SIDE_SMILE = ['..#', '##.'];
+  const FROWN = ['.#.', '#.#'];
+  const OPEN_MOUTH = ['###', '###'];
+  const HEART = ['.#.#.', '#####', '.###.', '..#..'];
+  const SUN = ['#...#', '..#..', '.###.', '..#..', '#...#'];
+  const SNOW = ['#.#.#', '.###.', '#####', '.###.', '#.#.#'];
+  const AID = ['..#..', '..#..', '#####', '..#..', '..#..'];
+  const BOOK = ['##.##', '#.#.#', '#.#.#', '##.##', '..#..'];
+  const BUBBLE = ['.#.', '#.#', '.#.'];
   const WINGS = [
-    ['#.....', '###...', '#..##.', '.#...#', '..##..', '..#..#', '...##.'],
-    ['...##.', '..#..#', '.#...#', '#..##.', '#.#...', '##....']
+    ['#...', '###.', '#..#', '.##.', '..##'],
+    ['..##', '.#.#', '#.#.', '##..']
   ];
+  const EGG = rows(`
+    ....###....
+    ...#...#...
+    ..#.....#..
+    .#..##...#.
+    .#..##...#.
+    #.........#
+    #.........#
+    #......#..#
+    #..#......#
+    .#.......#.
+    ..##...##..
+    ....###....
+  `);
+  const PEEK = rows(`
+    ......##.....
+    .....####....
+    ...##....##..
+    ..#........#.
+    .#.@.....@..#
+    #...........#
+    #...........#
+    #....m......#
+    .#.........#.
+  `);
+  const SHELL = rows(`
+    #...#...#...#
+    ##.#.#.#.#.##
+    #.#...#...#.#
+    .#.......#.#.
+    ..##.....##..
+    ....#####....
+  `);
   const MEMORIAL = rows(`
-    .....######.....
-    ...##......##...
-    ..#..........#..
-    ..#..........#..
-    ..#..........#..
-    ..#..........#..
-    ..#..........#..
-    ..#..........#..
-    ..#..........#..
-    ..#..........#..
-    ..#..........#..
-    .##############.
-    #..............#
-    ################
+    ...#####...
+    ..#.....#..
+    .#.......#.
+    .#.......#.
+    .#.......#.
+    .#.......#.
+    .#.......#.
+    .#.......#.
+    .#.......#.
+    ###########
+    #.........#
+    ###########
   `);
 
+  // No cardápio cada prato ocupa até 11 colunas. Ao comer,
+  // a miniatura de cinco colunas cabe até ao lado do adulto.
+  const BITES = {
+    burger: ['.###.', '#...#', '#####', '.###.'],
+    chicken: ['.##..', '####.', '###..', '...#.', '....#'],
+    noodles: ['.#.#.', '#.#..', '#####', '#...#', '.###.'],
+    icecream: ['.###.', '#####', '.#.#.', '..#..'],
+    carrot: ['#.#.#', '.###.', '.###.', '..#..'],
+    apple: ['..##.', '##.##', '#####', '.###.']
+  };
   const FOOD_SPRITES = {
     burger: rows(`
-      ...###########...
-      ..#....#......#..
-      .#...#....#....#.
-      .#.............#.
-      #################
-      #################
-      #################
-      .#.............#.
-      .#.............#.
-      ..#############..
+      ...#####...
+      .##.....##.
+      .#..#.#..#.
+      #.#......##
+      ###########
+      #...#.....#
+      ###########
+      .#.......#.
+      ..#######..
     `),
     chicken: rows(`
-      ...#######........
-      ..#.......#.......
-      .#.........#......
-      #....#.....#...##.
-      #.......#...#.#..#
-      #..#........###..#
-      #.....#.....#...#.
-      #.#.........###..#
-      #......#....#.#..#
-      .#.........#...##.
-      ..#.......#.......
-      ...#######........
+      ..####.....
+      .#....#....
+      #..#...#...
+      #.#....#...
+      #......#...
+      .#....#.##.
+      ..####.#..#
+      .......#.#.
+      ........#..
     `),
     noodles: rows(`
-      ....#..#..#......
-      ....#..#..#......
-      ...#..#..#.......
-      #################
-      ...#..#..#.......
-      #################
-      ...#..#..#.......
-      ....#..#..#......
-      .#############...
-      .##.........##...
-      ..##.......##....
-      ...##.....##.....
-      ....#######......
+      ...#..#....
+      ..#..#.....
+      ...#..#....
+      ...........
+      ###########
+      .#.......#.
+      .#..#.#..#.
+      ..#.....#..
+      ...#####...
+      ....###....
     `),
     icecream: rows(`
-      ....######....
-      ...#......#...
-      ..#..#.....#..
-      .#..#.......#.
-      .#....#.....#.
-      #..#.........#
-      #............#
-      .############.
-      .#..........#.
-      .##........##.
-      ..#........#..
-      ...##....##...
-      ....#....#....
-      ....######....
+      ...###...
+      ..#...#..
+      .#.#...#.
+      #.......#
+      #########
+      .#.....#.
+      ..#.#.#..
+      ..##.##..
+      ...#.#...
+      ....#....
     `),
     carrot: rows(`
-      ....###...
-      ##..###.##
-      ###.##..##
-      .###.#.#..
-      ...####...
-      ..#....#..
-      .#......#.
-      .#...####.
-      .#......#.
-      .#....###.
-      .###....#.
-      ..#....#..
+      ......#..#
+      .....##.#.
+      ......##.#
+      ....##..##
       ...#..#...
-      ....##....
+      ..#....#..
+      ..##..#...
+      .#...#....
+      .#..#.....
+      #.##......
+      ##........
     `),
     apple: rows(`
-      ......#.####..
-      ......#######.
-      ......#.####..
-      ......#.......
-      ...########...
-      .##........##.
-      ##..........##
-      #............#
-      #............#
-      #............#
-      #............#
-      .#..........#.
-      ..##......##..
-      ...########...
+      .....#.###.
+      .....####..
+      .....#.....
+      ..###.###..
+      .#.......#.
+      #..#......#
+      #.#.......#
+      #.........#
+      .#.......#.
+      ..###.###..
     `)
   };
 
+  // Cada tigela do LCD vale duas porções. O sorvete só melhora o humor.
   const FOODS = [
-    { id: 'burger', group: 'meat' },
-    { id: 'chicken', group: 'meat' },
-    { id: 'noodles', group: 'pasta' },
-    { id: 'icecream', group: 'treat' },
-    { id: 'carrot', group: 'vegetable' },
-    { id: 'apple', group: 'vegetable' }
+    { id: 'burger', group: 'meat', portions: 1 },
+    { id: 'chicken', group: 'meat', portions: 2 },
+    { id: 'noodles', group: 'pasta', portions: 1 },
+    { id: 'icecream', group: 'treat', portions: 0 },
+    { id: 'carrot', group: 'vegetable', portions: 2 },
+    { id: 'apple', group: 'vegetable', portions: 1 }
   ];
 
   const HANDS = {
-    rock: rows(`
-      ..##...
-      .#..##.
-      ##....#
-      .....##
-      ......#
-      .....##
-      ......#
-      .....##
-      ##....#
-      ..####.
-    `),
-    scissors: rows(`
-      ..##......
-      .#..#.....
-      ##...#####
-      .........#
-      .....####.
-      .........#
-      .....#####
-      .....#....
-      ##...#....
-      .####.....
-    `),
-    paper: rows(`
-      ..##.....
-      .#..####.
-      ##......#
-      .....####
-      ........#
-      .....####
-      ........#
-      .....####
-      ##......#
-      ..######.
-    `)
+    rock: ['..####.', '.#..#.#', '#....##', '#.....#', '#....##', '.#####.'],
+    scissors: ['..#...#', '..#..#.', '...##..', '#######', '#....#.', '#...##.', '.###...'],
+    paper: ['..#.#..', '.#####.', '.#####.', '.#####.', '######.', '.#####.', '..###..']
   };
 
   const FONT = {
@@ -535,7 +554,7 @@
       soundOn: true,
       careGood: 0,
       careBad: 0,
-      wakeCount: 0,
+      wakeCount: 1,
       endingWake: null,
       seed: Math.floor(Date.now() % 2147483647)
     };
@@ -566,7 +585,13 @@
       }
       if (['angel', 'devil', 'grave'].includes(saved.ending)) initial.ending = saved.ending;
       if (Math.abs(initial.clockOffset) > 25 * HOUR_MS) initial.clockOffset = 0;
-      initial.stage = clamp(initial.stage, 0, 5);
+      initial.stage = clamp(initial.stage, 0, STAGE_DAYS.length - 1);
+      // Partidas antigas começavam no dia zero e podiam acumular manhãs
+      // à espera de 15 kg. Conserve a fase sem cobrar esses dias de uma vez.
+      if (!initial.ending) {
+        const next = STAGE_DAYS[initial.stage + 1] ?? FAREWELL_DAY;
+        initial.wakeCount = clamp(initial.wakeCount, STAGE_DAYS[initial.stage], next - 1);
+      }
       initial.weight = clamp(initial.weight, 1, 99);
       initial.temperature = clamp(initial.temperature, 10, 40);
       initial.food = clamp(initial.food, 0, 8);
@@ -597,12 +622,12 @@
   lcdGrid.height = canvas.height;
   const gridContext = lcdGrid.getContext('2d');
   gridContext.fillStyle = 'rgba(17, 29, 19, 0.055)';
-  for (let y = 0; y < lcdGrid.height / CELL; y++) {
+  for (let y = 0; y < GRID_H; y++) {
     for (let x = 0; x < GRID_W; x++) {
-      gridContext.fillRect(x * CELL + 0.5, y * CELL + 0.5, CELL - 1, CELL - 1);
+      gridContext.fillRect(x * CELL, y * CELL, CELL - 1, CELL - 1);
     }
   }
-  let walkX = 8;
+  let walkX = 4;
   let walkDirection = 1;
   let audioContext = null;
   /* Áudio só depois do primeiro gesto: o alerta de “precisa de atenção” roda
@@ -647,8 +672,7 @@
   }
 
   function displayDay() {
-    if (state.ending) return 13;
-    return [1, 2, 3, 5, 7, 9][state.stage] || 1;
+    return state.ending ? FAREWELL_DAY : state.wakeCount;
   }
 
   function randomAt(value) {
@@ -752,16 +776,20 @@
     return tied.includes(state.lastFoodGroup) ? state.lastFoodGroup : tied[0];
   }
 
-  // Quantidade mínima de manhãs para cada transição de fase.
-  const EVOLUTION_DAYS = [2, 3, 5, 7, 9];
-
-  function checkEvolution() {
-    if (!state.alive || state.ending || state.stage >= 5) return;
-    if (state.wakeCount < EVOLUTION_DAYS[state.stage]) return;
-    // O ganho de peso da manhã pode levar o filhote de 15 para 16 kg.
-    if (state.stage === 0 && state.weight < 15) return;
-    state.stage += 1;
-    if (state.stage === 2 && !state.branch) state.branch = chooseBranch();
+  function growOnWaking(index) {
+    // Uma doença ainda não vista com os dois medidores vazios interrompe
+    // o crescimento. A ausência não pode consumir a vida toda antes do remédio.
+    if (state.sick && state.sickSeenAt === null && !state.food && !state.drink) return;
+    state.wakeCount += 1;
+    if (state.wakeCount === FAREWELL_DAY) {
+      state.ending = randomAt(index + 71) < 0.5 ? 'angel' : 'devil';
+      state.endingWake = state.wakeCount;
+      state.careGood += 1;
+    } else if (state.wakeCount === STAGE_DAYS[state.stage + 1]) {
+      state.stage += 1;
+      // A dieta dos dois primeiros dias define a espécie ao acordar no terceiro.
+      if (state.stage === 2 && !state.branch) state.branch = chooseBranch();
+    } else return;
     sound.happy();
   }
 
@@ -787,21 +815,15 @@
     const temperatureStep = Math.floor(randomAt(index) * 9);
     state.temperature = clamp(state.temperature + (state.acOn ? -temperatureStep : temperatureStep), 10, 40);
 
-    if (hour === 9) {
-      state.wakeCount += 1;
-      state.lightsOn = true;
-      if (state.food === 8 && state.drink === 4) state.weight = clamp(state.weight + 1, 1, 99);
-      checkEvolution();
-      if (state.wakeCount >= 13 && state.stage === 5) {
-        state.ending = randomAt(index + 71) < 0.5 ? 'angel' : 'devil';
-        state.endingWake = state.wakeCount;
-        state.careGood += 1;
-        sound.happy();
-      }
+    // Com água e comida completas, ganha 1 kg a cada hora acordado.
+    // A primeira refeição é consumida às 10h e a última às 20h.
+    if (hour >= 9 && hour < 21 && state.food === 8 && state.drink === 4) {
+      state.weight = clamp(state.weight + 1, 1, 99);
     }
-
-    if (hour >= 10 && hour <= 15) {
-      if (state.food === 8 && state.drink === 4) state.weight = clamp(state.weight + 1, 1, 99);
+    if (hour === 9) {
+      state.lightsOn = true;
+      growOnWaking(index);
+    } else if (hour >= 10 && hour < 21) {
       const early = state.stage === 0;
       state.food = clamp(state.food - (early ? 4 : 2), 0, 8);
       state.drink = clamp(state.drink - (early ? 2 : 1), 0, 4);
@@ -896,7 +918,7 @@
 
   function canEat(food) {
     if (state.stage < 2 || !state.branch || food.group === 'treat') return true;
-    if (state.branch === 'pasta') return food.group === 'pasta';
+    // O tricerátops também aceita frutas e legumes. Todos comem macarrão.
     if (state.branch === 'meat') return food.group === 'meat' || food.group === 'pasta';
     return food.group === 'vegetable' || food.group === 'pasta';
   }
@@ -988,9 +1010,9 @@
       beginAnimation('refuse', 1100, () => sound.cancel());
       return;
     }
-    state.food = clamp(state.food + 1, 0, 8);
+    state.food = clamp(state.food + food.portions, 0, 8);
     if (food.group === 'treat') state.mood = clamp(state.mood + 1, 0, 5);
-    else {
+    else if (!state.branch) {
       state.foodBias[food.group] += 1;
       state.lastFoodGroup = food.group;
     }
@@ -1199,7 +1221,7 @@
     audioUnlocked = true;
     ensureAudio();
     element.classList.add('pressed');
-    shell.classList.add('is-pressing');
+    sinkKey(element);
     heldButtons.add(code);
     try { navigator.vibrate?.(8); } catch { /* vibração indisponível */ }
 
@@ -1241,7 +1263,6 @@
     element.classList.remove('pressed');
     heldButtons.delete(code);
     if (code === 'LEFT') clearTimeout(clockRepeatTimer);
-    if (!shell.querySelector('.pressed')) shell.classList.remove('is-pressing');
 
     if (!(heldButtons.has('LEFT') && heldButtons.has('RIGHT'))) {
       clearTimeout(soundComboTimer);
@@ -1302,6 +1323,7 @@
     });
     element.addEventListener('click', event => {
       if (event.detail === 0 && !heldButtons.has(code) && !controlsBlocked()) {
+        sinkKey(element);
         handleButton(code);
         refreshDisplay();
       }
@@ -1332,14 +1354,9 @@
   const back = shell.querySelector('.back');
   const flip = document.getElementById('flipDevice');
   const confirmReset = document.getElementById('confirmReset');
-  let turnTimer;
   function turnDevice(reversed) {
     cancelAll();
-    if (shell.classList.contains('flipped') !== reversed) {
-      shell.classList.add('turning');
-      clearTimeout(turnTimer);
-      turnTimer = setTimeout(() => shell.classList.remove('turning'), 560);
-    }
+    if (face.inert !== reversed) rotateShell(shell, reversed);
     shell.classList.toggle('flipped', reversed);
     face.inert = reversed;
     back.inert = !reversed;
@@ -1350,6 +1367,9 @@
     if (!reversed) refreshDisplay();
   }
 
+  // Inicia o contexto gráfico quando o usuário chega ao controle de giro.
+  flip.addEventListener('pointerenter', () => prepareRotation(shell), { once: true });
+  flip.addEventListener('focus', () => prepareRotation(shell), { once: true });
   flip.addEventListener('click', () => turnDevice(back.inert));
   document.getElementById('soundToggle').addEventListener('click', toggleSound);
   document.getElementById('openManual').addEventListener('click', () => {
@@ -1357,21 +1377,21 @@
     document.getElementById('manual').showModal();
   });
 
-  // A rotação do chaveiro altera o reflexo sobre o visor. No toque
-  // mantemos a frente imóvel para apertar dois botões simultaneamente.
-  const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const stage = shell.parentElement;
-  stage.addEventListener('pointermove', event => {
-    if (motion.matches || event.pointerType !== 'mouse' || event.buttons) return;
-    const box = stage.getBoundingClientRect();
-    const x = (event.clientX - box.left) / box.width - .5;
-    const y = (event.clientY - box.top) / box.height - .5;
-    shell.style.setProperty('--pitch', (-y * 8).toFixed(2) + 'deg');
-    shell.style.setProperty('--yaw', (x * 9).toFixed(2) + 'deg');
-    shell.style.setProperty('--glint', (x * 48 + 21).toFixed(1) + '%');
-  });
-  stage.addEventListener('pointerleave', () => {
-    for (const key of ['--pitch', '--yaw', '--glint']) shell.style.removeProperty(key);
+  const sizeToggle = document.getElementById('sizeToggle');
+  function setSize(small) {
+    document.body.classList.toggle('original-size', small);
+    sizeToggle.setAttribute('aria-pressed', String(small));
+    sizeToggle.querySelector('span').textContent = small ? 'Ampliar' : '1:1';
+    sizeToggle.title = small ? 'Ampliar chaveiro' : 'Tamanho aproximado do original';
+  }
+  try { setSize(localStorage.getItem('dinokun:escala') === '1:1'); }
+  catch { /* A escala continua disponível nesta sessão. */ }
+  sizeToggle.addEventListener('click', () => {
+    const small = !document.body.classList.contains('original-size');
+    setSize(small);
+    try { localStorage.setItem('dinokun:escala', small ? '1:1' : 'auto'); }
+    catch { saveStatus.hidden = false; }
   });
 
   // Modo chaveiro. Não depende da API de tela cheia e conserva o relógio,
@@ -1404,7 +1424,7 @@
   function showPet() {
     cancelAll();
     welcomeBack = null;
-    walkX = 8;
+    walkX = 4;
     walkDirection = 1;
     uiMode = state.initialized ? 'idle' : 'clock_wait';
     selectedSide = null;
@@ -1635,71 +1655,45 @@
     });
   }
 
+  // Uma célula física por ponto, sem ampliar letras nem deslocar meios tons.
   function pixel(x, y, width = 1, height = 1) {
-    // Um intervalo de um ponto separa cada célula, mesmo nos traços longos.
     for (let row = y; row < y + height; row++) {
       for (let col = x; col < x + width; col++) {
-        ctx.fillStyle = 'rgba(17, 29, 19, 0.2)';
-        ctx.fillRect(col * CELL + 1, row * CELL + 1, CELL - 1, CELL - 1);
-        ctx.fillStyle = cachedInk;
         ctx.fillRect(col * CELL, row * CELL, CELL - 1, CELL - 1);
       }
     }
   }
 
-  function drawDirt() {
-    // Classic pixel-art dirt/poop coil in bottom-right corner (up to x: 38, y: 20..22)
-    const baseX = 31;
-    const baseY = 18;
-    pixel(baseX + 2, baseY, 2, 1);
-    pixel(baseX + 1, baseY + 1, 4, 1);
-    pixel(baseX, baseY + 2, 6, 1);
-    pixel(baseX, baseY + 3, 6, 1);
-    // Animated stink waves rising above
-    const waveShift = frame % 2;
-    pixel(baseX + 1 + waveShift, baseY - 2, 1, 1);
-    pixel(baseX + 2 - waveShift, baseY - 3, 1, 1);
-    pixel(baseX + 4 + waveShift, baseY - 2, 1, 1);
-    pixel(baseX + 5 - waveShift, baseY - 4, 1, 1);
-  }
-
-  function drawMatrix(matrix, x, y, flip = false) {
-    const width = Math.max(...matrix.map((line) => line.length));
+  function drawMatrix(matrix, x, y, flip = false, width = matrix[0].length, mood = 'awake', dot = pixel) {
     matrix.forEach((line, row) => {
-      for (let column = 0; column < line.length; column += 1) {
-        if (line[column] !== '#') continue;
-        pixel(x + (flip ? width - column - 1 : column), y + row);
+      for (let col = 0; col < line.length; col++) {
+        const mark = line[col];
+        if (mark === '.') continue;
+        const px = x + (flip ? width - 1 - col : col);
+        if (mark === '#') dot(px, y + row);
+        if (mark === '@') drawMatrix(EYES[mood] || EYES.awake, px - Number(flip), y + row, flip, 2, mood, dot);
+        if (mark === 'm' || mark === 's') {
+          const smile = mark === 's' ? SIDE_SMILE : SMILE;
+          const lips = mood === 'sad' ? FROWN : mood === 'bite' ? OPEN_MOUTH : smile;
+          drawMatrix(lips, px - (flip ? 2 : 0), y + row, flip, 3, mood, dot);
+        }
       }
     });
   }
 
-  function matrixSize(matrix) {
-    return { width: Math.max(...matrix.map((line) => line.length)), height: matrix.length };
-  }
-
-  function drawCentered(matrix, centerX = GRID_W / 2, centerY = GRID_H / 2, flip = false) {
-    const size = matrixSize(matrix);
-    drawMatrix(matrix, Math.round(centerX - size.width / 2), Math.round(centerY - size.height / 2), flip);
-  }
-
-  function textWidth(text, scale = 1) {
-    return Array.from(text).reduce((total, character, index) => {
-      const glyph = FONT[character] || FONT[' '];
-      return total + glyph[0].length * scale + (index < text.length - 1 ? scale : 0);
-    }, 0);
-  }
-
-  function drawText(text, x, y, scale = 1, centered = false) {
-    const value = String(text).toUpperCase();
-    let cursor = centered ? x - Math.floor(textWidth(value, scale) / 2) : x;
-    for (const character of value) {
-      const glyph = FONT[character] || FONT[' '];
+  // A fonte de 3 × 5 deixa um intervalo de uma coluna entre dígitos.
+  // Com o separador de um ponto, HH:MM ocupa 17 das 19 colunas.
+  function drawText(text, y, center = 9) {
+    const glyphs = Array.from(text, char => FONT[char]);
+    const width = glyphs.reduce((sum, glyph) => sum + glyph[0].length + 1, -1);
+    let x = center - Math.floor(width / 2);
+    for (const glyph of glyphs) {
       glyph.forEach((line, row) => {
-        for (let column = 0; column < line.length; column += 1) {
-          if (line[column] === '1') pixel(cursor + column * scale, y + row * scale, scale, scale);
+        for (let col = 0; col < line.length; col++) {
+          if (line[col] === '1') pixel(x + col, y + row);
         }
       });
-      cursor += glyph[0].length * scale + scale;
+      x += glyph[0].length + 1;
     }
   }
 
@@ -1708,25 +1702,45 @@
     return SPRITES[state.branch || 'pasta'][state.stage - 2];
   }
 
-  function drawFace(profile, x, y, flip, mood) {
-    const { face, offset, eye, mouth, width } = profile;
-    const lips = mood === 'sad' ? FROWN : mood === 'bite' ? OPEN_MOUTH : SMILE;
-    const stamp = (matrix, dx, dy) => {
-      const start = flip ? width - dx - matrixSize(matrix).width : dx;
-      drawMatrix(matrix, x + start, y + dy, flip);
-    };
-    stamp(face, offset, 0);
-    stamp(EYES[mood] || EYES.awake, eye.x, eye.y);
-    stamp(lips, mouth.x, mouth.y);
+  function drawDinoAt(x, floorY, flip, step, mood, profile = getDinoFrames()) {
+    const base = profile.poses[step];
+    const waist = floorY - base.length;
+    const young = profile === hatchling || profile === baby;
+    const expression = young && mood === 'awake' ? 'wide' : mood;
+    drawMatrix(profile.top, x, waist - profile.top.length, flip, profile.width, expression);
+    drawMatrix(base, x, waist, flip, profile.width);
   }
 
-  function drawDinoAt(x, floorY, flip, step, mood, profile = getDinoFrames()) {
-    const body = profile.poses[step];
-    const neckY = floorY - body.length;
-    drawFace(profile, x, neckY - profile.face.length, flip, mood);
-    const dx = flip ? profile.width - matrixSize(body).width : 0;
-    drawMatrix(body, x + dx, neckY, flip);
-  }
+  // A cartela no manual usa as mesmas poses do LCD sem avançar a partida.
+  document.getElementById('growth').addEventListener('toggle', event => {
+    const chart = event.target.querySelector('.growth-chart');
+    for (const [branch, name, meals] of [
+      ['meat', 'Tiranossauro', 'Hambúrguer ou frango'],
+      ['vegetable', 'Brontossauro', 'Cenoura ou maçã'],
+      ['pasta', 'Tricerátops', 'Macarrão']
+    ]) {
+      const heading = document.createElement('h3');
+      const food = document.createElement('span');
+      food.textContent = meals;
+      heading.append(name, food);
+      chart.append(heading);
+      [...SPRITES.common, ...SPRITES[branch]].forEach(({ top, poses, width }, i) => {
+        const frame = document.createElement('figure');
+        const label = document.createElement('figcaption');
+        label.textContent = 'Dia ' + STAGE_DAYS[i];
+        const image = document.createElement('canvas');
+        image.width = GRID_W;
+        image.height = GRID_H;
+        const ink = image.getContext('2d');
+        ink.fillStyle = '#1b3359';
+        const sprite = top.concat(poses[0]);
+        drawMatrix(sprite, Math.floor((GRID_W - width) / 2), GRID_H - sprite.length,
+          false, width, 'awake', (x, y) => ink.fillRect(x, y, 1, 1));
+        frame.append(image, label);
+        chart.append(frame);
+      });
+    }
+  }, { once: true });
 
   function sparkle(x, y, bright) {
     pixel(x, y);
@@ -1736,104 +1750,97 @@
     }
   }
 
-  function peeking(y) {
-    const bob = frame % 2;
-    drawFace(hatchling, 8 + bob, y, false, frame % 9 === 0 ? 'blink' : 'awake');
-    drawMatrix(CRACK, 11, y + 9);
-    sparkle(7, y + 6, bob);
-    sparkle(30, y + 3, !bob);
+  function peeking() {
+    const bob = Math.floor(frame / 2) % 2;
+    const eyes = frame % 10 === 0 ? 'blink' : frame % 5 ? 'wide' : 'awake';
+    drawMatrix(PEEK, 2, bob, false, 13, eyes);
+    if (!bob) { pixel(3, 9); pixel(13, 9); }
+    drawMatrix(SHELL, 2, 10);
+    drawMatrix(HEART, 14, 1 - bob);
+    sparkle(1, 2, !bob);
+    sparkle(17, 10, bob);
   }
 
   function drawClock(setting = false) {
     const now = setting ? null : gameDate();
     const hour = setting ? clockHour : now.getHours();
     const minute = setting ? clockMinute : now.getMinutes();
-    const display = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
-    drawText(display, GRID_W / 2, 7, 2, true);
-    // O sublinhado pulsa no campo editável. Os números continuam legíveis.
-    if (setting) pixel(clockField === 'hour' ? 2 : 22, 19, 14, 1 + frame % 2);
+    drawText(`${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`, 5);
+    // Só o sublinhado pulsa. Todos os algarismos seguem acesos durante o ajuste.
+    if (setting) pixel(clockField === 'hour' ? 1 : 11, 11, 7, 1 + frame % 2);
   }
 
   function drawMoodFace(level) {
-    const eyeY = level <= 1 ? 7 : 6;
-    pixel(10, 4, 18, 1); pixel(8, 5, 2, 2); pixel(28, 5, 2, 2);
-    pixel(7, 7, 1, 10); pixel(30, 7, 1, 10); pixel(9, 17, 2, 2); pixel(27, 17, 2, 2); pixel(11, 19, 16, 1);
-    if (level === 0) {
-      pixel(12, eyeY, 1, 1); pixel(14, eyeY + 1, 1, 1); pixel(23, eyeY + 1, 1, 1); pixel(25, eyeY, 1, 1);
-      pixel(14, 15, 1, 1); pixel(15, 14, 8, 1); pixel(23, 15, 1, 1);
-    } else if (level === 1) {
-      pixel(12, eyeY, 2, 1); pixel(24, eyeY, 2, 1); pixel(14, 14, 10, 1); pixel(13, 15, 1, 1); pixel(24, 15, 1, 1);
-    } else if (level === 2) {
-      pixel(12, eyeY, 2, 1); pixel(24, eyeY, 2, 1); pixel(14, 15, 10, 1);
-    } else {
-      pixel(12, eyeY, 2, 2); pixel(24, eyeY, 2, 2);
-      const lift = level - 3;
-      pixel(14 - lift, 13, 1, 1); pixel(15 - lift, 14, 8 + lift * 2, 1); pixel(23 + lift, 13, 1, 1);
+    drawMatrix(['...#####...', '.##.....##.', '#.........#', '#.@....@..#', '#.........#',
+      '#...m.....#', '.#.......#.', '..#######..'], 4, 1, false, 11,
+      level < 2 ? 'sad' : level === 5 ? 'happy' : 'awake');
+    for (let i = 0; i < 5; i++) {
+      pixel(3 + i * 3, 13, 2);
+      if (i < level) pixel(3 + i * 3, 11, 2, 2);
     }
   }
 
   function drawPlates() {
-    for (let index = 0; index < 4; index += 1) {
-      const x = 8 + (index % 2) * 14;
-      const y = 5 + Math.floor(index / 2) * 10;
-      pixel(x, y + 5, 10, 1); pixel(x + 1, y + 6, 8, 1); pixel(x + 2, y + 7, 6, 1);
-      const plateFill = clamp(state.food - index * 2, 0, 2);
-      if (plateFill > 0) pixel(x + 3, y + 3, 4, 2);
-      if (plateFill > 1) pixel(x + 2, y + 2, 6, 1);
+    for (let i = 0; i < 4; i++) {
+      const x = 1 + i % 2 * 10;
+      const y = 1 + Math.floor(i / 2) * 8;
+      drawMatrix(['#######', '.#...#.', '..###..'], x, y + 3);
+      const fill = state.food - i * 2;
+      if (fill > 0) pixel(x + 2, y + 2, 3);
+      if (fill > 1) { pixel(x + 1, y + 1, 5); pixel(x + 2, y, 3); }
     }
   }
 
   function drawGlasses() {
-    for (let index = 0; index < 4; index += 1) {
-      const x = 9 + (index % 2) * 13;
-      const y = 4 + Math.floor(index / 2) * 10;
-      pixel(x, y, 8, 1); pixel(x, y + 1, 1, 7); pixel(x + 7, y + 1, 1, 7); pixel(x + 1, y + 8, 6, 1);
-      if (index < state.drink) pixel(x + 1, y + 3, 6, 5);
+    for (let i = 0; i < 4; i++) {
+      const x = 2 + i % 2 * 10;
+      const y = 1 + Math.floor(i / 2) * 8;
+      pixel(x, y, 1, 5); pixel(x + 4, y, 1, 5); pixel(x + 1, y + 5, 3);
+      if (i < state.drink) pixel(x + 1, y + 2, 3, 3);
     }
   }
 
   function drawStats() {
     if (statsPage === 0) drawMoodFace(state.mood);
     if (statsPage === 1) {
-      drawMatrix(BOOK, 5, 8);
-      drawText(GRADES[state.education], 26, 7, 2, true);
+      drawMatrix(['###.###', '#..#..#', '#..#..#', '#..#..#', '#..#..#', '###.###', '...#...'], 1, 4);
+      drawText(GRADES[state.education], 5, 14);
     }
     if (statsPage === 2) {
-      drawFace(getDinoFrames(), 1 - getDinoFrames().offset, 6, false, 'awake');
-      drawText(`${state.weight}KG`, 28, 3, 1, true);
-      drawText(String(displayDay()), 28, 11, 2, true);
+      drawText(`${state.weight}KG`, 2);
+      drawText(`${displayDay()}D`, 9);
     }
     if (statsPage === 3) drawPlates();
     if (statsPage === 4) drawGlasses();
     if (statsPage === 5) {
-      drawText(`${Math.round(state.temperature)}C`, 20, 7, 2, true);
-      pixel(3, 5, 1, 14); pixel(2, 18, 3, 3); pixel(4, 6, 2, 1);
-      if (state.acOn) drawMatrix(SNOW, 30, 1);
+      drawText(`${Math.round(state.temperature)}C`, 7, 12);
+      pixel(3, 3, 1, 8); pixel(2, 11, 3, 3); pixel(5, 4); pixel(5, 7);
+      if (state.acOn) drawMatrix(SNOW, 10, 0);
     }
   }
 
   function drawFoodPicker() {
-    const sprite = FOOD_SPRITES[FOODS[foodChoice].id];
-    drawCentered(sprite, GRID_W / 2, GRID_H / 2);
-    pixel(2, 11, 3, 1); pixel(2, 10, 1, 3);
-    pixel(33, 11, 3, 1); pixel(35, 10, 1, 3);
-    for (let index = 0; index < FOODS.length; index += 1) pixel(13 + index * 2, 22, index === foodChoice ? 2 : 1, 1);
+    const dish = FOOD_SPRITES[FOODS[foodChoice].id];
+    drawMatrix(dish, Math.floor((GRID_W - dish[0].length) / 2), Math.floor((13 - dish.length) / 2));
+    const arrow = ['.#', '#.', '.#'];
+    drawMatrix(arrow, 0, 5);
+    drawMatrix(arrow, 17, 5, true);
+    for (let i = 0; i < FOODS.length; i++) {
+      pixel(2 + i * 3, 14);
+      if (i === foodChoice) pixel(1 + i * 3, 13, 3);
+    }
   }
 
   function drawRps() {
     if (!rps) return;
-    for (let index = 0; index < 5; index += 1) {
-      pixel(4 + index * 6, 2, 4, 1);
-      if (index < rps.dinoWins) pixel(5 + index * 6, 3, 2, 2);
-    }
+    drawText(`${rps.playerWins}:${rps.dinoWins}`, 0);
     if (rps.reveal) {
-      drawMatrix(HANDS[rps.reveal.player], 3, 9);
-      drawMatrix(HANDS[rps.reveal.dino], 25, 9, true);
-      pixel(18, 11, 2, 7); pixel(15, 14, 8, 1);
+      drawMatrix(HANDS[rps.reveal.player], 1, 7);
+      drawMatrix(HANDS[rps.reveal.dino], 11, 7, true);
     } else {
-      drawMatrix(HANDS[RPS[rps.choice]], 3, 9);
-      const dino = getDinoFrames();
-      drawFace(dino, 36 - dino.width + dino.offset, 8, true, frame % 6 ? 'awake' : 'blink');
+      drawMatrix(HANDS[RPS[rps.choice]], 1, 7);
+      drawMatrix(['.####..', '#....#.', '#.@..##', '#.....#', '#..#..#', '.#..##.', '..##...'],
+        11, 7, true, 7, frame % 7 ? 'awake' : 'blink');
     }
   }
 
@@ -1842,126 +1849,99 @@
     const phase = Math.min(3, Math.floor(progress * 4));
     const step = phase % 2;
     const width = getDinoFrames().width;
-    const centered = Math.round((GRID_W - width) / 2);
-
+    const centered = Math.floor((GRID_W - width) / 2);
+    const end = phase === 3;
     if (type === 'hatch') {
       if (phase < 2) {
-        drawMatrix(EGG, 11 + phase, 8);
-        if (phase) drawMatrix(CRACK, 12, 14);
+        drawMatrix(EGG, 4 + phase, 2);
+        if (phase) drawMatrix(['#...#...#', '.#.#.#.#.', '..#...#..'], 6, 6);
       } else if (phase === 2) {
-        peeking(7);
-        drawMatrix(EGG.slice(-3), 11, 19);
+        peeking();
       } else {
-        drawDinoAt(centered, 20, false, 1, 'happy');
-        sparkle(5, 8, true); sparkle(32, 5, true);
+        drawDinoAt(4, 13, false, 1, 'happy', hatchling);
+        sparkle(1, 6, true); sparkle(17, 4, true);
       }
       return;
     }
 
     if (type === 'bath') {
-      drawDinoAt(centered, 21 + step, false, 0, step ? 'happy' : 'blink');
-      drawMatrix(BUBBLE, 2, 14 - phase * 3);
-      drawMatrix(BUBBLE, 32, 12 - phase * 3);
-      sparkle(4, 4 + phase * 3, step);
-      sparkle(33, 18 - phase, !step);
-      for (let x = 2; x < 36; x += 2) pixel(x, 21 + (x / 2 + step) % 2, 2);
+      drawDinoAt(centered, 15 + step, false, 0, step ? 'happy' : 'blink');
+      drawMatrix(BUBBLE, 0, 10 - phase * 3);
+      drawMatrix(BUBBLE, 16, 7 - phase * 2);
       return;
     }
 
-    // Reserva um lado do visor para os objetos, até nos estágios mais largos.
-    const x = Math.floor((26 - width) / 2);
-    const end = phase === 3;
+    // O adulto ocupa no máximo 13 colunas. Uma coluna livre o separa
+    // das cinco destinadas a objetos, símbolos e refeições.
+    const x = 13 - width;
     if (type === 'eat' || type === 'drink') {
-      const mealX = 27;
-      drawDinoAt(mealX - width - Math.abs(phase - 2), 22 - step, false,
-        step, end ? 'happy' : step ? 'bite' : 'awake');
-      if (type === 'drink') {
-        pixel(29, 8, 1, 11); pixel(36, 8, 1, 11); pixel(30, 19, 6);
-        if (!end) pixel(30, 12 + phase * 2, 6, 6 - phase * 2);
-        pixel(26, 8, 5); pixel(31, 9, 1, 4);
-      } else if (!end) {
+      drawDinoAt(x, 15 + step, false, step, end ? 'happy' : step ? 'bite' : 'awake');
+      if (end) {
+        sparkle(16, 5, true);
+      } else if (type === 'drink') {
+        pixel(14, 6, 1, 6); pixel(18, 6, 1, 6); pixel(15, 12, 3);
+        pixel(15, 7 + phase * 2, 3, 5 - phase * 2);
+        pixel(13, 4, 4); pixel(16, 5, 1, 2);
+      } else {
         const bite = BITES[data.food.id];
-        drawMatrix(bite.slice(phase * 2), mealX + 1, 14 - bite.length + phase * 2);
-        if (phase) { pixel(28, 16); pixel(31, 18); }
+        drawMatrix(bite.slice(phase), 14, 10 - bite.length + phase);
+        if (phase) pixel(15 + phase, 11 + phase);
       }
-      if (end) sparkle(31, 5, true);
     } else if (type === 'study') {
-      drawDinoAt(x, 22 + step, false, 0, end ? 'happy' : 'awake');
-      drawMatrix(BOOK, 27, 13);
-      pixel(step ? 28 : 34, 15, 2, 3);
-      if (end) sparkle(32, 7, true);
+      drawDinoAt(x, 15 + step, false, 0, end ? 'happy' : 'awake');
+      drawMatrix(BOOK, 14, 9);
+      pixel(step ? 15 : 17, 11);
+      if (end) sparkle(16, 5, true);
     } else if (type === 'ac') {
-      drawDinoAt(x, 22, false, step, 'awake');
-      drawMatrix(data.on ? SNOW : SUN, 29, 4 + step);
-      pixel(27 + step, 14, 6); pixel(29 - step, 17, 6);
+      drawDinoAt(x, 15, false, step, 'awake');
+      drawMatrix(data.on ? SNOW : SUN, 14, 2 + step);
+      pixel(14 + step, 10, 4); pixel(15 - step, 12, 4);
     } else if (type === 'medicine') {
-      drawDinoAt(x, 22 - step, false, 0, end ? 'happy' : 'sad');
-      drawMatrix(AID, 28, 11 - 2 * phase);
-      if (end) sparkle(32, 16, true);
+      drawDinoAt(x, 15 + step, false, 0, end ? 'happy' : 'sad');
+      drawMatrix(AID, 14, 8 - 2 * phase);
+      if (end) sparkle(16, 11, true);
     } else if (type === 'pet') {
-      drawDinoAt(x, 22 - step, false, step, 'happy');
-      drawMatrix(HEART, 28, 13 - 3 * phase);
-      sparkle(34, 6 + phase * 3, step);
+      drawDinoAt(x, 15 + step, false, step, 'happy');
+      drawMatrix(HEART, 14, 10 - 3 * phase);
     } else if (type === 'refuse') {
-      drawDinoAt(x + step, 22, true, 0, 'sad');
-      for (let i = 0; i < 7; i++) {
-        pixel(28 + i, 7 + i + step);
-        if (i !== 3) pixel(34 - i, 7 + i + step);
-      }
+      drawDinoAt(x, 15 + step, true, 0, 'sad');
+      drawMatrix(['#...#', '.#.#.', '..#..', '.#.#.', '#...#'], 14, 4 + step);
     }
   }
 
   function drawEnding() {
     const bob = frame % 2;
     if (!state.alive || state.ending === 'grave') {
-      drawMatrix(MEMORIAL, 11, 8);
-      drawMatrix(HEART, 16, 11);
-      sparkle(7, 7, bob); sparkle(30, 5, !bob);
+      drawMatrix(MEMORIAL, 4, 3);
+      drawMatrix(HEART, 7, 6);
+      sparkle(2, 6, bob); sparkle(16, 4, !bob);
       return;
     }
     const angel = state.ending === 'angel';
-    drawDinoAt(9, 22 - bob, false, bob, angel ? 'happy' : 'awake', hatchling);
+    drawDinoAt(4, 14 - bob, false, bob, angel ? 'happy' : 'awake', hatchling);
     if (angel) {
-      pixel(16, 1 - bob, 7); pixel(15, 2 - bob); pixel(23, 2 - bob); pixel(16, 3 - bob, 7);
+      drawMatrix(['.#####.', '#.....#', '.#####.'], 6, 1 - bob);
     } else {
-      drawMatrix(['#......#', '##....##', '###..###'], 15, 2 - bob);
+      drawMatrix(['#.....#', '##...##', '.##.##.'], 6, 2 - bob);
     }
-    drawMatrix(WINGS[bob], 4, 8 + bob * 3);
-    drawMatrix(WINGS[bob], 26, 8 + bob * 3, true);
+    drawMatrix(WINGS[bob], 0, 6 + bob * 3);
+    drawMatrix(WINGS[bob], 15, 6 + bob * 3, true);
   }
-
-  const idleFace = rows(`
-    ..####..
-    .#....#.
-    #......#
-    #.#..#.#
-    #......#
-    #......#
-    .######.
-  `);
 
   function render(timestamp, advance) {
     // Atualizar o LCD após uma tecla não deve acelerar a caminhada nem o piscar.
     if (advance) frame += 1;
     finishRpsReveal();
     updateGuide();
-    ctx.resetTransform();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    const screenOff = state.initialized && !state.lightsOn && uiMode === 'idle';
+    const screenOff = state.initialized && state.alive && !state.ending && !state.lightsOn && uiMode === 'idle';
     lcd.classList.toggle('screen-off', screenOff);
-    if (!screenOff) ctx.drawImage(lcdGrid, 0, 0);
-    // Centraliza a área de jogo de 38 × 24 células no novo vidro quadrado.
-    ctx.translate(0, (canvas.height - GRID_H * CELL) / 2);
+    if (screenOff) return;
+    ctx.drawImage(lcdGrid, 0, 0);
     ctx.fillStyle = cachedInk;
-
-    if (uiMode === 'clock_wait') {
-      ctx.scale(2, 2);
-      drawMatrix(idleFace, 5 + Math.round(Math.sin(frame / 4)), 3);
-      return;
-    }
+    if (uiMode === 'clock_wait') { peeking(); return; }
     if (uiMode === 'clock_set') { drawClock(true); return; }
-    if (uiMode === 'clock') { drawClock(false); return; }
+    if (uiMode === 'clock') { drawClock(); return; }
     if (uiMode === 'stats') { drawStats(); return; }
     if (uiMode === 'food') { drawFoodPicker(); return; }
     if (uiMode === 'rps') { drawRps(); return; }
@@ -1974,41 +1954,39 @@
     }
 
     if (!state.initialized) return;
-    if (!state.alive || state.ending) {
-      drawEnding();
-      return;
-    }
-    if (screenOff) return;
-    if (state.dirty) drawDirt();
+    if (!state.alive || state.ending) { drawEnding(); return; }
 
     const width = getDinoFrames().width;
-    const rest = Math.floor((28 - width) / 2);
+    const rest = 13 - width;
     const bob = frame % 2;
+    if (state.dirty) {
+      drawMatrix(['..#..', '.###.', '#####'], 14, 12);
+      pixel(15 + bob, 10); pixel(17 - bob, 9);
+    }
     if (isSleeping()) {
-      drawDinoAt(rest, 22 + bob, false, 0, 'blink');
-      drawText('Z', 28, 7 - bob);
-      drawText('Z', 33, 3 - bob);
+      drawDinoAt(rest, 15 + bob, false, 0, 'blink');
+      drawText('Z', 2 - bob, 16);
       return;
     }
 
     const cold = state.temperature < 20;
     if (state.sick || cold || state.temperature > 30) {
-      drawDinoAt(rest + (cold ? bob : 0), 22, false, 0, 'sad');
-      drawMatrix(state.sick ? AID : cold ? SNOW : SUN, 29, 4 + bob);
+      drawDinoAt(rest, 15 + (cold ? bob : 0), false, 0, 'sad');
+      drawMatrix(state.sick ? AID : cold ? SNOW : SUN, 14, 1 + bob);
       return;
     }
 
-    // Há espaço para mudar de direção mesmo se crescer ao acordar ou
-    // surgir sujeira no canto. Alterna passos, uma pausa e uma piscada.
-    const right = (state.dirty ? 29 : 36) - width;
+    // Reserva a lateral quando há sujeira, inclusive se o Dino crescer.
+    const right = (state.dirty ? 13 : GRID_W) - width;
     const moving = frame % 10 < 7;
     if (advance && moving) walkX += walkDirection;
-    walkX = clamp(walkX, 2, right);
+    walkX = clamp(walkX, 0, right);
     if (walkX >= right) walkDirection = -1;
-    if (walkX <= 2) walkDirection = 1;
+    if (walkX <= 0) walkDirection = 1;
     const pose = moving ? bob : 0;
     const mood = frame % 10 === 8 ? 'blink' : state.mood === 0 ? 'sad' : 'awake';
-    drawDinoAt(walkX, 22 - pose, walkDirection < 0, pose, mood);
+    const floor = state.stage < 2 ? 13 : 15;
+    drawDinoAt(walkX, floor + pose, walkDirection < 0, pose, mood);
   }
 
   updateSoundLabel();

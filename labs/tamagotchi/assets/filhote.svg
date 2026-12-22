@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 182 186" stroke="#292846" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <path id="casca" d="M28 104l23 13 9-16 18 17 17-18 15 17 19-17 6 17 14-10c2 39-21 64-61 64-38 0-62-25-60-67Z"/>
+    <path id="crista" d="M37 95Q7 88 14 71q4-8 18-7Q10 48 22 38q7-7 25 2Q35 17 49 15q14-3 24 19Z"/>
+    <path id="dino" d="M42 121c8-14-13-26-13-54 0-46 63-60 84-24 33-1 42 14 39 30-4 23-33 25-48 25l-2 30Z"/>
+    <path id="brilho" d="M0-15Q2-3 12 0 2 3 0 15-2 3-12 0-2-3 0-15Z"/>
+    <pattern id="pontos" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
+      <circle cx="2" cy="2" r="1.2" fill="#312944" stroke="none"/>
+    </pattern>
+    <g id="silhueta">
+      <use xlink:href="#crista"/><use xlink:href="#dino"/><use xlink:href="#casca"/>
+      <use xlink:href="#brilho" transform="translate(142 28)"/>
+    </g>
+  </defs>
+  <use xlink:href="#silhueta" stroke="#fffdf3" stroke-width="19" fill="#fffdf3"/>
+  <use xlink:href="#brilho" transform="translate(142 28)" fill="#ffcf3a" stroke-width="3"/>
+  <use xlink:href="#crista" fill="#ff7458"/>
+  <use xlink:href="#dino" fill="#45cbb6"/>
+  <path d="M32 60Q30 76 53 95l9 25H44c7-21-18-37-12-60" stroke="none" fill="#1ca99f"/>
+  <path d="M60 118Q63 94 87 89C97 54 125 77 150 68q1 27-48 28l-3 22" fill="#ffedbc" stroke="none"/>
+  <path d="M43 47q6-12 21-16" fill="none" stroke="#ffffdb" stroke-width="5"/>
+  <ellipse cx="65" cy="74" rx="11" ry="7" fill="#ff8b81" stroke="none"/>
+  <g fill="#282743" stroke="none">
+    <ellipse cx="80" cy="55" rx="9.5" ry="13"/>
+    <circle cx="83" cy="50" r="4" fill="#fff"/>
+    <circle cx="127" cy="58" r="3.3"/>
+    <circle cx="140" cy="60" r="2.4"/>
+  </g>
+  <path d="M83 74q16 7 36 1c-9 22-27 22-36-1Z" fill="#fc817a" stroke-width="3.5"/>
+  <use xlink:href="#casca" fill="#ffedbd"/>
+  <path d="M31 120q20 39 75 31 26-4 38-22-10 40-56 40-47 0-57-49" fill="#ffc763" stroke="none"/>
+  <g fill="#fc835d" stroke="none">
+    <circle cx="56" cy="137" r="9"/><circle cx="100" cy="152" r="11"/>
+    <circle cx="126" cy="128" r="6"/><circle cx="86" cy="128" r="4"/>
+  </g>
+  <use xlink:href="#silhueta" fill="url(#pontos)" opacity=".12" stroke="none"/>
+  <path d="M42 107c-3 12 18 17 20 6 3-16-17-17-20-6Zm60 4c0 11 21 9 21-1 0-16-21-13-21 1Z" fill="#50cdb2" stroke-width="4"/>
+</svg>

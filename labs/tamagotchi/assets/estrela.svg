@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 190 134" stroke-linejoin="round" stroke-linecap="round" stroke="#282645" stroke-width="4">
+  <defs>
+    <path id="rastro" d="M41 73Q68 8 169 14l-20 23 17 10-17 8 12 17q-49-14-94 21Z"/>
+    <path id="estrela" d="M24 47q-2-12 9-8l24 10 21-15q9-6 9 6l-2 25 20 16q8 7-3 10l-24 5-9 22q-4 10-12 2l-14-21-25-1q-11-1-5-11l16-19Z"/>
+    <pattern id="reticula" width="5" height="5" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#272442" stroke="none"/>
+    </pattern>
+  </defs>
+  <g stroke="#fffdf4" stroke-width="18" fill="#fffdf4">
+    <use xlink:href="#rastro"/><use xlink:href="#estrela"/>
+  </g>
+  <use xlink:href="#rastro" fill="#fa7664"/>
+  <path d="M60 70q34-42 89-33l17 10-17 8q-47-7-78 23" fill="#ffb541"/>
+  <path d="M74 80q30-28 75-25l12 17Q111 58 79 88Z" fill="#42cbbb"/>
+  <use xlink:href="#estrela" fill="#ffd447"/>
+  <use xlink:href="#estrela" fill="url(#reticula)" opacity=".18" stroke="none"/>
+  <path d="m34 58-2-11 14 6" fill="none" stroke="#fffabe" stroke-width="5"/>
+  <path d="m44 72 1 5m21-9 1 5" stroke-width="6"/>
+  <path d="M52 82q6 6 11-2" fill="none" stroke-width="3"/>
+</svg>

@@ -8,11 +8,36 @@ export async function checkTools(lab, evaluate, waitFor, reload) {
         const savedColor = await evaluate("localStorage.getItem('dinokun:cor')");
         const read = () => evaluate(`JSON.parse(localStorage.getItem('${key}'))`);
         const press = code => evaluate(`document.querySelector('[data-btn="${code}"]').click()`);
+        // Simule uma hora pendente ao voltar à aba. Cada passo usa o relógio
+        // local do navegador e os mesmos eventos que sincronizam a partida.
+        async function resume(pet, hour = 9) {
+            await evaluate(`(() => {
+                const now = Date.now();
+                const clock = new Date(now);
+                clock.setHours(${hour}, 5, 0, 0);
+                const clockOffset = clock.getTime() - now;
+                const lastProcessedHour = Math.ceil(clock.setMinutes(0, 0, 0) / 3600000) - 1;
+                localStorage.setItem('${key}', JSON.stringify({
+                    ...${JSON.stringify(pet)}, clockOffset, lastProcessedHour
+                }));
+                window.dispatchEvent(new StorageEvent('storage', { key: '${key}' }));
+                document.dispatchEvent(new Event('visibilitychange'));
+            })()`);
+            return read();
+        }
         try {
             await evaluate(`localStorage.removeItem('${key}'); localStorage.removeItem('dinokun:cor')`);
             await reload();
             const color = () => evaluate("document.querySelector('#tamaShell').dataset.color");
             assert.equal(await color(), 'vermelho');
+            await evaluate("document.querySelector('#openManual').click(); document.querySelector('#growth').open = true");
+            await waitFor("document.querySelectorAll('#growth canvas').length === 18");
+            const chart = await evaluate(`Array.from(document.querySelectorAll('#growth canvas'), tile =>
+                [tile.width, tile.height, tile.toDataURL()])`);
+            assert.ok(chart.every(([w, h]) => w === 19 && h === 16));
+            // Dois filhotes comuns e quatro formas distintas por espécie.
+            assert.equal(new Set(chart.map(([, , image]) => image)).size, 14);
+            await evaluate("document.querySelector('#manual').close()");
             for (const finish of ['turquesa', 'branco', 'vermelho', 'amarelo']) {
                 await evaluate(`document.querySelector('button[data-color=${finish}]').click()`);
                 assert.equal(await color(), finish);
@@ -20,6 +45,8 @@ export async function checkTools(lab, evaluate, waitFor, reload) {
             await evaluate("document.querySelector('#soundToggle').click()");
             for (const code of ['ENTER', 'ENTER', 'ENTER']) await press(code);
             await waitFor("!document.querySelector('#care').hidden && !document.querySelector('[data-care=food]').disabled");
+            const newborn = await read();
+            assert.deepEqual([newborn.stage, newborn.wakeCount], [0, 1]);
             // 12h no relógio do jogo. A ação deve sobreviver à recarga durante a animação.
             await evaluate("document.querySelector('[data-care=food]').click()");
             await press('ENTER');
@@ -32,21 +59,39 @@ export async function checkTools(lab, evaluate, waitFor, reload) {
             await press('ENTER');
             assert.equal((await read()).drink, 1);
 
-            // Acordar alimentado aos 15 kg aumenta o peso e avança uma fase.
-            await evaluate(`(() => {
-                const now = Date.now();
-                const morning = new Date(now);
-                morning.setHours(9, 5, 0, 0);
-                const clockOffset = morning.getTime() - now;
-                morning.setHours(8, 0, 0, 0);
-                const lastProcessedHour = Math.ceil(morning.getTime() / 3600000);
-                localStorage.setItem('${key}', JSON.stringify({
-                    version: 1, initialized: true, clockOffset, lastProcessedHour,
-                    food: 8, drink: 4, weight: 15, wakeCount: 1, soundOn: false
-                }));
-            })()`);
-            await reload();
-            const awake = await read();
+            // No dia 1, o consumo é dobrado. Durante o sono, ele para.
+            const evening = await resume({ ...newborn, food: 8, drink: 4, temperature: 21 }, 20);
+            assert.deepEqual([evening.food, evening.drink, evening.weight], [4, 2, 2]);
+            const night = await resume(evening, 21);
+            assert.deepEqual([night.food, night.drink, night.weight], [4, 2, 2]);
+
+            // Frango e cenoura enchem uma tigela. Macarrão enche meia.
+            for (const [branch, choice, portions] of [['meat', 1, 2], ['vegetable', 4, 2], ['pasta', 2, 1]]) {
+                const second = await resume({ ...newborn, food: 1, drink: 1, temperature: 21 });
+                assert.deepEqual([second.stage, second.weight, second.wakeCount, second.branch], [1, 1, 2, null]);
+                await evaluate("document.querySelector('[data-care=food]').click()");
+                for (let i = 0; i < choice; i++) await press('RIGHT');
+                await press('ENTER');
+                let pet = await read();
+                assert.equal(pet.food, 1 + portions);
+                const stages = [2, 2, 3, 3, 4, 4, 5, 5, 5, 5];
+                for (const [i, stage] of stages.entries()) {
+                    pet = await resume({ ...pet, temperature: 21 });
+                    assert.deepEqual([pet.wakeCount, pet.stage, pet.branch, pet.ending], [i + 3, stage, branch, null]);
+                }
+                pet = await resume(pet);
+                assert.ok(['angel', 'devil'].includes(pet.ending) && pet.endingWake === 13);
+                pet = await resume(pet);
+                assert.ok(!pet.alive && pet.ending === 'grave');
+            }
+
+            // Mesmo com dias acumulados na versão anterior, cresce só uma fase.
+            const old = await resume({ ...newborn, wakeCount: 18, food: 8, drink: 4, temperature: 21 });
+            assert.deepEqual([old.wakeCount, old.stage, old.branch], [2, 1, null]);
+            const awake = await resume({
+                version: 1, initialized: true, food: 8, drink: 4, weight: 15,
+                wakeCount: 1, temperature: 21, soundOn: false
+            });
             assert.deepEqual([awake.stage, awake.weight, awake.wakeCount], [1, 16, 2]);
             await reload();
             assert.deepEqual(await read(), awake, 'A mesma manhã só conta uma vez');
