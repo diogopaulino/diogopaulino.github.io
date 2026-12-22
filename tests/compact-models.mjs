@@ -3,7 +3,6 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
 const models = new URL('../labs/shared/assets/models/', import.meta.url);
-const pads = new URL('../labs/ps5-controller/assets/models/', import.meta.url);
 const read = url => JSON.parse(readFileSync(url, 'utf8'));
 
 function compare(original, light, totals) {
@@ -61,28 +60,3 @@ for (const name of readdirSync(models)) {
 }
 assert.equal(shared.files, 13);
 console.log('Cenários', shared);
-
-function glb(name) {
-    const file = readFileSync(new URL(name, pads));
-    assert.equal(file.readUInt32LE(8), file.length);
-    const end = 20 + file.readUInt32LE(12);
-    const data = JSON.parse(file.toString('utf8', 20, end));
-    const images = data.images.map(img => {
-        const v = data.bufferViews[img.bufferView];
-        const start = end + 8 + (v.byteOffset || 0);
-        return file.subarray(start, start + v.byteLength);
-    });
-    return { data, images, bytes: file.length };
-}
-const controllers = { files: 0, full: 0, light: 0, beforeBytes: 0, afterBytes: 0 };
-for (const name of readdirSync(pads).filter(path => path.endsWith('-low.glb'))) {
-    const full = glb(name.replace('-low.glb', '.glb'));
-    const low = glb(name);
-    compare(full.data, low.data, controllers);
-    assert.deepEqual(low.images, full.images, 'Mapas incorporados em ' + name);
-    assert.ok(low.bytes < full.bytes);
-    controllers.beforeBytes += full.bytes;
-    controllers.afterBytes += low.bytes;
-}
-assert.equal(controllers.files, 3);
-console.log('Controles', controllers);
