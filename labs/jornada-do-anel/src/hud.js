@@ -2,7 +2,7 @@
  * HUD, menus e overlays — tudo que é DOM.
  */
 
-import { CHAPTERS } from './config.js?v=35';
+import { CHAPTERS } from './config.js?v=36';
 import { formatTime } from './utils.js?v=32';
 
 const $ = (id) => document.getElementById(id);
@@ -191,7 +191,7 @@ export class Hud {
         this.el.chapterSub.textContent = ch.subtitle;
         this.el.chapterCard.hidden = false;
         this.el.chapterCard.classList.add('is-on');
-        this.cardTimer = 3.6;
+        this.cardTimer = 2;
     }
 
     tick(dt) {
@@ -214,7 +214,8 @@ export class Hud {
         if (!el) return;
         el.hidden = !ch;
         if (ch) {
-            this.el.travelRoman.textContent = ch.roman;
+            this.el.travelRoman.textContent = 'Capítulo ' + ch.roman;
+            this.el.travel.style.setProperty('--progress', (CHAPTERS.indexOf(ch) + 1) / CHAPTERS.length);
             this.el.travelTitle.textContent = ch.title;
             this.el.travelText.textContent = ch.loading || 'A estrada continua…';
         }

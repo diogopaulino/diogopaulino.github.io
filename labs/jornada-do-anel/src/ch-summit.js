@@ -1,5 +1,5 @@
 /**
- * V — O Monte da Visão. Cume ao entardecer: ruínas de pedra clara (anel de
+ * XII — O Monte da Visão. Cume ao entardecer: ruínas de pedra clara (anel de
  * colunas quebradas, arcos, estátuas), pinhal nas encostas, o grande rio a oeste,
  * vento e folhas. Objetivo: sentar-se no assento de pedra do cume.
  */
@@ -7,9 +7,9 @@
 import * as THREE from 'three';
 import { fbm2, smoothstep, lerp } from '../../shared/gfx/core.js';
 import { createCourse, createTerrain, createGrass, createForest, createWater, createPath, scatter, scatterModel } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, own, makePage, lightShaft, addAmbient } from './world.js?v=35';
-import { Batch, trs, block, turned, column, arch, addStoneSeat, TAU } from './build.js?v=32';
-import { highlands } from './ch-shire.js?v=35';
+import { ChapterWorld, own, makePage, lightShaft, addAmbient } from './world.js?v=36';
+import { Batch, trs, block, turned, column, arch, addStoneSeat, TAU } from './build.js?v=35';
+import { highlands } from './ch-shire.js?v=36';
 import { makeGardener, Extra } from './actors.js?v=35';
 
 export function buildSummit(ctx) {

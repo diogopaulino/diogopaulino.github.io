@@ -1,5 +1,5 @@
 /**
- * II — A Fuga. Floresta à noite com névoa rasteira; a estrada serpenteia até o
+ * III — A Fuga. Floresta à noite com névoa rasteira; a estrada serpenteia até o
  * vau do rio enquanto três cavaleiros sombrios patrulham montados.
  *
  * Furtividade (ver actors.js): troncos e rochas cortam a linha de visão; correr
@@ -9,8 +9,8 @@
 import * as THREE from 'three';
 import { fbm2, smoothstep, lerp } from '../../shared/gfx/core.js';
 import { createCourse, createTerrain, createGrass, createForest, createWater, createPath, scatter, scatterModel } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, own, makePage, halo, lightShaft, addAmbient } from './world.js?v=35';
-import { Batch, trs, turned } from './build.js?v=32';
+import { ChapterWorld, own, makePage, halo, lightShaft, addAmbient } from './world.js?v=36';
+import { Batch, trs, turned } from './build.js?v=35';
 import { makeDarkRider, makeBlackHorse, mount, Rider, makeElf, Extra, createCreature } from './actors.js?v=35';
 
 export function buildForest(ctx) {

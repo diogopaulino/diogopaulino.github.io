@@ -12,6 +12,7 @@ export function adventureControls(lab, game) {
     let blockedSteps = 0;
     let sidesteps = 0;
     let forestStage = 0;
+    const ring = lab === 'jornada-do-anel';
     const player = game.player;
     const distance = point => Math.hypot(point.x - player.x, point.z - player.z);
 
@@ -39,7 +40,12 @@ export function adventureControls(lab, game) {
         const items = world.interactables.filter(item => !item.done);
         const kind = name => items.find(item => item.kind === name);
         const id = name => items.find(item => item.id === name);
-        if (lab === 'jornada-do-anel') {
+        if (ring) {
+            if (chapter === 'battle' || chapter === 'ambush') {
+                const enemies = world.goblins.filter(g => g.alive);
+                const enemy = enemies.sort((a, b) => distance(a) - distance(b))[0];
+                if (enemy) return { kind: 'enemy', id: 'combate', x: enemy.x, z: enemy.z, r: 1.5 };
+            }
             // Contorna a patrulha pela mata e volta ao vau.
             if (chapter === 'forest') {
                 if (player.z < 5 && Math.abs(player.x) < 2) forestStage = 0;
@@ -47,6 +53,8 @@ export function adventureControls(lab, game) {
                 while (flanks[forestStage] && distance(flanks[forestStage]) < 2) forestStage++;
                 if (flanks[forestStage]) return { ...flanks[forestStage], r: 1.6, id: 'desvio' };
             }
+            // Braseiros, selos e luzes da passarela mudam de alvo ao chegar perto.
+            if (world.goalItem && !world.goalItem.done) return world.goalItem;
             return kind('ring') || kind('goal');
         }
         if (lab === 'joao-e-o-pe-de-feijao') {
@@ -64,6 +72,8 @@ export function adventureControls(lab, game) {
         const world = game.world;
         const b = world.bounds;
         if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ || world.heightAt(x, z) < -14) return false;
+        // A tábua da carroça é mais alta que um degrau. Passe pela lateral.
+        if (ring && game.chapter.id === 'town' && world.heightAt(x, z) > 0.5) return false;
         if (world.blockedAt) return !world.blockedAt(x, z, 0.47);
         if (world.blocked) return !world.blocked(x, z, 0.66);
         return !player._blocked(x, z, world);
@@ -76,7 +86,8 @@ export function adventureControls(lab, game) {
             route = [];
             blockedSteps = 0;
         }
-        if (!route.length) route = findRoute(player, target, traversable);
+        // Na passarela, os corrimãos conduzem o movimento entre os patamares.
+        if (!route.length && !(ring && game.chapter.id === 'grove')) route = findRoute(player, target, traversable);
         while (route.length && distance(route[0]) < 0.75) route.shift();
         const aim = route[0] || target;
         const dx = aim.x - player.x;
@@ -87,12 +98,25 @@ export function adventureControls(lab, game) {
         const forward = -dx * sin - dz * cos;
         const threshold = 0.4 * Math.max(Math.abs(sideways), Math.abs(forward));
         const keys = ['ShiftLeft'];
+        if (ring && target.kind === 'enemy' && distance(target) < 2.8) keys.push('KeyJ');
         if (Math.abs(sideways) > threshold) keys.push(sideways > 0 ? 'KeyD' : 'KeyA');
         if (Math.abs(forward) > threshold) keys.push(forward > 0 ? 'KeyW' : 'KeyS');
         press(keys);
         const before = { x: player.x, z: player.z };
         advance(4);
         blockedSteps = distance(before) < 0.015 ? blockedSteps + 1 : 0;
+    }
+
+    // Centro de cada passagem entre rochas (z, x). O barco avança sozinho
+    // e mantém um pouco de velocidade lateral depois de soltar a tecla.
+    const channels = [[22, -3], [40, 0.5], [59, 3], [78, -3], [91, 2], [114, -3],
+        [132, -1], [151, 3], [167, -3], [185, 3]];
+    function paddle() {
+        const gate = channels.find(([z]) => player.z < z);
+        const dx = (gate?.[1] ?? 0) - (player.x + player.vx / 9);
+        destination = 'river/' + (gate?.[0] ?? 'cais');
+        press(Math.abs(dx) < 0.24 ? [] : [dx > 0 ? 'KeyA' : 'KeyD']);
+        advance(4);
     }
 
     return function playBatch() {
@@ -111,9 +135,13 @@ export function adventureControls(lab, game) {
                 advance(10);
                 continue;
             }
+            if (ring && game.chapter.id === 'river') {
+                paddle();
+                continue;
+            }
             const target = objective();
             if (!target) { advance(4); continue; }
-            const name = [game.chapter.id, target.id || target.label, Math.round(target.x), Math.round(target.z)].join('/');
+            const name = [game.chapter.id, target.id || target.label || target.name, Math.round(target.x), Math.round(target.z)].join('/');
             if (destination !== name) { destination = name; route = []; blockedSteps = 0; }
             if (target.id === 'clouds' && player.y < 66 && (player.climbing || distance(target) < 2.7)) {
                 if (!player.climbing) tap('Space');
@@ -127,7 +155,11 @@ export function adventureControls(lab, game) {
                 const threatened = world.shadows.some(shadow => !shadow.stun && distance(shadow) < 3.7);
                 if (threatened || (world.night && !world.night.stun && distance(world.night) < 4.2)) tap('Space');
             }
-            if (distance(target) < target.r - 0.1) {
+            if (ring && target.kind === 'enemy' && distance(target) < target.r) {
+                route = [];
+                press(['KeyJ']);
+                advance(4);
+            } else if (distance(target) < target.r - 0.1) {
                 route = [];
                 tap(target.kind === 'cage' ? 'Space' : 'KeyE');
                 advance(4);

@@ -1,5 +1,5 @@
 /**
- * IV — As Minas. Salão subterrâneo de colunas colossais, escadaria, braseiros,
+ * IX — As Minas. Salão subterrâneo de colunas colossais, escadaria, braseiros,
  * cristais, a ponte estreita sobre o abismo e o portão de saída. Sem sol: a luz
  * vem do fogo e do cajado do mago, que acompanha o portador.
  *
@@ -10,11 +10,11 @@
 
 import * as THREE from 'three';
 import { smoothstep } from '../../shared/gfx/core.js';
-import { ChapterWorld, own, makePage, lightShaft, halo, addFire, addAmbient } from './world.js?v=35';
-import { Batch, mat, trs, block, column, arch, stairs, crystal, stoneBridge, addBrazier } from './build.js?v=32';
+import { ChapterWorld, own, makePage, lightShaft, halo, addFire, addAmbient } from './world.js?v=36';
+import { Batch, mat, trs, block, column, arch, stairs, crystal, stoneBridge, addBrazier } from './build.js?v=35';
 import { makeGoblin, GoblinAI, makeWizard, turnTo, createCreature } from './actors.js?v=35';
 import { Duel } from './duel.js?v=35';
-import { makeStaff } from './ch-shire.js?v=35';
+import { makeStaff } from './ch-shire.js?v=36';
 
 const HALF = 17; // meia largura do salão
 const LOW = -3;

@@ -125,13 +125,41 @@ body:has(.menu-disclosure[open]), body:is([data-state="pause"],[data-state="defe
     stroke-linecap: round;
     stroke-linejoin: round;
 }
-#menuOverlay #chapterName { font-size: .91em; }
+#menuOverlay #chapterName { font-size: .91em; min-width: 0; }
+#chapterList {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.4rem), 1fr));
+    gap: .35rem;
+}
+#chapterList .chapter-chip {
+    min-height: 44px;
+    align-items: center;
+    padding: .42rem .55rem;
+    gap: .45rem;
+    font: 450 .88rem/1.25 "Outfit", sans-serif;
+}
+#chapterList .chapter-chip b { min-width: 2.1rem; text-align: center; font-weight: 500; }
+#chapterList .chapter-chip:disabled::after { flex: none; }
+#chapterList .chapter-chip[data-active="true"] { background: #9a672a44; }
+#menuOverlay .keys, #menuOverlay .howto-note { line-height: 1.45; }
+#menuOverlay .field :is(input, select) { min-height: 44px; }
 #menuOverlay .chapter-blurb { margin: 0 0 .8rem; color: #f3e9d2; }
 #menuOverlay :is(.howto-note, .keys) { color: #d8d7c7; }
 body[data-state="menu"] .lab-foot { z-index: 36; opacity: 1; color: #eee4d0; }
 body[data-state="menu"] .lab-foot a { display: inline-flex; align-items: center; min-height: 44px; }
 #travelCard { background: radial-gradient(ellipse at center, #151911bb, #040807ef), url("assets/condado.webp") center / cover; }
-#travelCard p { color: #ede1c9; }
+#travelCard { padding: max(1rem, var(--safe-top)) max(1.5rem, var(--safe-right)) max(1rem, var(--safe-bottom)) max(1.5rem, var(--safe-left)); }
+#travelCard p { color: #ede1c9; max-width: 42ch; line-height: 1.45; text-wrap: balance; }
+#travelCard::after {
+    content: "";
+    width: min(68vw, 19rem);
+    height: 4px;
+    margin-top: 1rem;
+    background: linear-gradient(90deg, #ffd67c calc(var(--progress) * 100%), #ffe7be38 0);
+    mask: repeating-linear-gradient(90deg, black 0 calc(100% / 13 - 3px), transparent 0 calc(100% / 13));
+}
+body[data-chapter="battle"] #ringBadge { display: none; }
+#chapterCard.is-on { animation-duration: 2s; }
+#unstuckButton[hidden] { display: none; }
 #travelCard .chapter-roman { letter-spacing: .15em; }
 @media (max-width: 980px) {
     #menuOverlay .menu-card { --inset: 2%; width: min(100%, 22rem); }
@@ -158,7 +186,8 @@ body[data-state="menu"] .lab-foot a { display: inline-flex; align-items: center;
     }
     #menuOverlay .menu-card { width: min(48vw, 22rem); }
     #menuOverlay .menu-head h1 { font-size: clamp(1.5rem, 7.7dvh, 2.4rem); }
-    #menuOverlay .menu-head .eyebrow, #menuOverlay .insignia { display: none; }
+    #menuOverlay .insignia { display: none; }
+    #menuOverlay .menu-head .eyebrow { margin: .25rem 0 0; font-size: .61rem; letter-spacing: .17em; }
     #menuOverlay .menu-foot { margin-block: .6rem .18rem; }
     #menuOverlay summary, #startButton { min-height: 44px; font-size: .9rem; }
     #menuOverlay #chapterName { display: block; }
@@ -214,6 +243,26 @@ body:is([data-state="intro"],[data-state="scene"],[data-state="dialogue"]) .game
 .heart-panel { justify-self: start; }
 .hud .panel { background: #07110fce; border-color: #fdd69744; border-radius: 6px; }
 .hud .heart-panel, .hud .score-panel { min-width: 9rem; }
+/* O bônus ocupa o lugar do indicador do Anel enquanto a sequência dura.
+   Assim não disputa espaço com a bússola nem com os controles de toque. */
+.heart-panel:has(#combo:not([hidden])) .ring-badge { display: none; }
+#combo:not([hidden]) {
+    display: block;
+    color: #ffe5ab;
+    font: 650 .88rem/1.2 "Outfit", system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 0 .55rem #ff9c2b9c;
+    background: linear-gradient(90deg, #b55b193d, transparent);
+    border-left: 2px solid #ffb955;
+    padding-left: .3rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+    #combo:not([hidden]) { animation: combo-in .16s ease-out; }
+    @keyframes combo-in { from { opacity: .4; transform: translateY(.2rem); } }
+}
+#btnDodge { padding-inline: .48rem; border-color: #a9dbe5a8; color: #c6ebf3; }
+body:not([data-chapter="river"]) #moveStick .on-river,
+body[data-chapter="river"] :is(.touch-buttons, #lookZone, #moveStick .on-foot) { display: none; }
 #fpsCounter { display: none; }
 .hud .message {
     font: 450 .96rem/1.4 'Outfit', system-ui, sans-serif;
@@ -238,6 +287,7 @@ body:is([data-state="playing"], [data-state="intro"]) .game-shell > header .app-
 }
 @media (max-width: 860px) {
     .hud .heart-panel, .hud .score-panel { min-width: 0; }
+    #combo:not([hidden]) { font-size: .66rem; max-width: 5rem; padding-left: .18rem; }
     .hud-top { align-items: stretch; }
     .hud .message { font-size: .87rem; max-width: min(84vw, 30rem); }
     #duel { font-size: .8rem; }

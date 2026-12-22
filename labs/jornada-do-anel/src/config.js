@@ -1,7 +1,7 @@
 /**
  * A Jornada do Anel — constantes, capítulos e presets de qualidade.
  *
- * Homenagem em cinco cenas à aventura clássica de fantasia: cada capítulo
+ * Homenagem em treze capítulos à aventura clássica de fantasia: cada capítulo
  * tem um objetivo, uma atmosfera e um clima sonoro próprios. Textos, música,
  * mapas e figurinos são originais deste lab.
  */
@@ -15,15 +15,9 @@ export const LOAD_TIMEOUT = 14000;
  * O portador é um halfling de ~1,1 m (preset 'hobbit' do kit). Tudo abaixo
  * está em metros e segundos, escalado para esse tamanho — não para um humano.
  *
- * Velocidades (escala de Froude: v ∝ √(comprimento da perna); a perna do
- * halfling tem ~0,5 da humana → ~0,7× as velocidades de um adulto):
- *   caminhada   1,25 m/s  (analógico até a metade)       humano: 1,4–2
- *   trote       2,9 m/s   (analógico/teclas no máximo)    humano: 3,5–4
- *   corrida     4,5 m/s   (Shift ou botão "correr")       humano: 5–6
- *
- * Aceleração exponencial  v ← v + (alvo − v)·(1 − e^(−k·dt))
- *   k = 9/s acelerando (≈ 0,25 s até 90 %), 12/s freando, 6/s invertendo
- *   o sentido (derrapa um pouco), × 0,35 no ar (pouco controle aéreo).
+ * Analógico proporcional até 4,5 m/s. Shift ou borda do controle de
+ * toque elevam o limite a 6,7 m/s. k=20/s leva 115 ms até 90% da
+ * velocidade alvo. Ao inverter a direção, k=27/s evita a derrapagem.
  *
  * Pulo (altura de apex h, gravidade de subida g↑):
  *   v₀ = √(2·g↑·h) = √(2·24·0,72) ≈ 5,9 m/s  → apex em v₀/g↑ ≈ 0,25 s
@@ -35,14 +29,14 @@ export const LOAD_TIMEOUT = 14000;
  * o chão vira parede (só alcança pulando). Desce colado ao chão até 0,4 m.
  */
 export const PLAYER = {
-    walk: 1.25,
-    jog: 2.9,
-    sprint: 4.5,
-    accel: 9,
-    decel: 12,
-    reverse: 6,
-    airControl: 0.35,
-    radius: 0.38,
+    walk: 1.85,
+    jog: 4.5,
+    sprint: 6.7,
+    accel: 20,
+    decel: 28,
+    reverse: 27,
+    airControl: 0.68,
+    radius: 0.34,
     height: 1.1,
     eye: 0.92,
     jumpHeight: 0.72,
@@ -56,8 +50,8 @@ export const PLAYER = {
     stepMax: 1.1,
     snapDown: 0.4,
     /** giro do corpo (1/s): rápido parado, mais aberto em corrida */
-    turnSlow: 14,
-    turnFast: 7,
+    turnSlow: 23,
+    turnFast: 15,
     invuln: 1.4
 };
 
@@ -80,7 +74,7 @@ export const CAMERA = {
     mouseSens: 0.0022,
     touchSens: 0.0050,
     /** pivô segue o portador: horizontal rápido, vertical lento (pulo não sacode) */
-    followXZ: 12,
+    followXZ: 19,
     followY: 6,
     /** s sem mexer a câmera até ela voltar sozinha para trás do portador */
     recenterDelay: 1.1,
@@ -88,8 +82,8 @@ export const CAMERA = {
     recenterRate: 1.6,
     /** folga entre a câmera e o que estiver no caminho (m) */
     skin: 0.3,
-    /** a distância encolhe na hora e volta a 3/s quando o caminho libera */
-    regrow: 3
+    /** a distância encolhe na hora e volta a 5 m/s quando o caminho libera */
+    regrow: 5
 };
 
 /**
@@ -110,31 +104,31 @@ export const QUALITY = {
  * hora, nuvens, exposição, sol/ambiente, névoa de altura, bruma, bloom, raios, grade).
  */
 export const ATMOSPHERES = {
-    // I — fim de tarde dourado
+    // fim de tarde dourado
     condado: {
         hour: 16.7, clouds: 0.34, exposure: 1.1, sun: 1.05, env: 1.25, fog: 0.0024, falloff: 0.03, haze: 0.00018,
         fogGlow: 0.55, bloom: 0.1, rays: 0.6, saturation: 1.12, contrast: 1.05, vignette: 0.26,
         fogTint: [0.9, 0.84, 0.74], gain: [1.05, 1.0, 0.92], lift: [0.012, 0.008, 0.004], wind: 0.7, fill: 0.24
     },
-    // II — noite de lua, névoa rasteira
+    // noite de lua, névoa rasteira
     fuga: {
         hour: 23, clouds: 0.3, exposure: 2.6, sun: 1.7, env: 1.25, fog: 0.016, falloff: 0.1, haze: 0.0011,
         fogGlow: 0.55, bloom: 0.14, rays: 0.55, saturation: 0.84, contrast: 1.1, vignette: 0.46,
         fogTint: [0.74, 0.86, 1.06], gain: [0.9, 0.98, 1.1], lift: [0.004, 0.008, 0.02], wind: 0.45, fill: 0.5
     },
-    // III — amanhecer com bruma e raios de sol
+    // amanhecer com bruma e raios de sol
     vale: {
         hour: 7.4, clouds: 0.4, exposure: 1.1, sun: 0.95, env: 1.2, fog: 0.011, falloff: 0.05, haze: 0.0005,
         fogGlow: 1.4, bloom: 0.14, rays: 1.0, saturation: 1.05, contrast: 1.03, vignette: 0.28,
         fogTint: [1.0, 0.95, 0.86], gain: [1.05, 1.01, 0.94], lift: [0.016, 0.016, 0.014], wind: 0.4, fill: 0.22
     },
-    // IV — subterrâneo: sem sol, só fogo e cajado
+    // subterrâneo: sem sol, só fogo e cajado
     minas: {
         hour: 12, clouds: 0, exposure: 1.45, sun: 0, env: 0.05, fog: 0.03, falloff: 0.02, haze: 0.006,
         fogGlow: 0, bloom: 0.2, rays: 0, saturation: 0.96, contrast: 1.1, vignette: 0.5,
         fogTint: [0.02, 0.016, 0.014], gain: [1.05, 0.98, 0.9], lift: [0.002, 0.001, 0.0], wind: 0, fill: 0.03
     },
-    // V — entardecer com vento
+    // entardecer com vento
     cume: {
         hour: 17.35, clouds: 0.5, exposure: 1.25, sun: 1.05, env: 1.3, fog: 0.0028, falloff: 0.03, haze: 0.0002,
         fogGlow: 0.45, bloom: 0.12, rays: 0.6, saturation: 0.98, contrast: 1.05, vignette: 0.32,
@@ -142,14 +136,32 @@ export const ATMOSPHERES = {
     }
 };
 
+ATMOSPHERES.neve = {
+    ...ATMOSPHERES.vale, hour: 12, clouds: .86, fog: .014, wind: 1.8, rays: .15,
+    gain: [.9, .99, 1.08], fogTint: [.78, .88, 1.02], saturation: .7, exposure: .92
+};
+
 /**
- * Cinco capítulos da jornada. Textos originais — nenhum diálogo copiado.
+ * A ordem é a da campanha. IDs são estáveis para migrar partidas antigas.
  * `goalName` é o rótulo curto da bússola do HUD (guide.js).
  */
 export const CHAPTERS = [
     {
-        id: 'shire',
+        id: 'battle',
         roman: 'I',
+        title: 'A batalha',
+        goalName: 'Portão',
+        subtitle: 'Antes da jornada',
+        blurb: 'Sob uma chuva de brasas, os últimos defensores protegem a muralha.',
+        objective: 'Derrote a tropa que invadiu a muralha.',
+        hint: 'Segure o ataque para encadear três golpes. Esquive para sair do cerco.',
+        music: 'battle',
+        atmosphere: 'cume',
+        loading: 'Muito antes da viagem, a guerra pelo Anel chegou às muralhas.'
+    },
+    {
+        id: 'shire',
+        roman: 'II',
         title: 'O Condado',
         goalName: 'Toca',
         subtitle: 'A toca redonda',
@@ -158,11 +170,11 @@ export const CHAPTERS = [
         hint: 'Siga as lanternas até a colina mais alta.',
         music: 'shire',
         atmosphere: 'condado',
-        loading: 'Erguendo as colinas do Condado…'
+        loading: 'A guerra passou. O Anel repousa agora na colina, a poucos passos da festa.'
     },
     {
         id: 'forest',
-        roman: 'II',
+        roman: 'III',
         title: 'A Fuga',
         goalName: 'Vau do rio',
         subtitle: 'Cavaleiros na estrada',
@@ -171,11 +183,37 @@ export const CHAPTERS = [
         hint: 'Esconda-se atrás das árvores. Eles enxergam à frente.',
         music: 'forest',
         atmosphere: 'fuga',
-        loading: 'A noite cai sobre a estrada…'
+        loading: 'Os cavaleiros já estão na estrada. A mata oferece abrigo até o vau.'
+    },
+    {
+        id: 'town',
+        roman: 'IV',
+        title: 'A vila',
+        goalName: 'Pousada',
+        subtitle: 'Uma rua na chuva',
+        blurb: 'Portas trancadas e a luz de uma pousada no fim da rua.',
+        objective: 'Escape dos cavaleiros e entre na pousada.',
+        hint: 'Corra entre as carroças. Salte as barreiras baixas ou contorne pelas laterais.',
+        music: 'forest',
+        atmosphere: 'fuga',
+        loading: 'Depois do rio, as luzes da pousada oferecem uma chance de despistar os cavaleiros.'
+    },
+    {
+        id: 'ruins',
+        roman: 'V',
+        title: 'As ruínas',
+        goalName: 'Portão',
+        subtitle: 'Fogo na escuridão',
+        blurb: 'Os braseiros da antiga fortaleza podem deter as sombras.',
+        objective: 'Reacenda os três braseiros. 0/3',
+        hint: 'Aproxime-se dos braseiros azuis. O fogo afasta as sombras.',
+        music: 'forest',
+        atmosphere: 'fuga',
+        loading: 'As sombras cercam a fortaleza. O fogo ainda pode afastá-las.'
     },
     {
         id: 'vale',
-        roman: 'III',
+        roman: 'VI',
         title: 'O Vale Élfico',
         goalName: 'Conselho',
         subtitle: 'O conselho',
@@ -184,11 +222,37 @@ export const CHAPTERS = [
         hint: 'Cruze a ponte e suba até o terraço das colunas.',
         music: 'vale',
         atmosphere: 'vale',
-        loading: 'A bruma sobe das quedas d’água…'
+        loading: 'No vale, o conselho espera uma decisão sobre o destino do Anel.'
+    },
+    {
+        id: 'pass',
+        roman: 'VII',
+        title: 'A montanha',
+        goalName: 'Passagem',
+        subtitle: 'Um caminho na neve',
+        blurb: 'As encostas cedem. Do outro lado, a trilha desce até um lago.',
+        objective: 'Alcance a passagem entre os archotes.',
+        hint: 'Saia da faixa vermelha antes da avalanche.',
+        music: 'pass',
+        atmosphere: 'neve',
+        loading: 'A companhia segue para as montanhas. A neve começa a ceder.'
+    },
+    {
+        id: 'lake',
+        roman: 'VIII',
+        title: 'O lago',
+        goalName: 'Portas',
+        subtitle: 'A entrada das minas',
+        blurb: 'Sob a lua, três selos de pedra guardam a entrada das minas.',
+        objective: 'Pise nos três selos e entre pelas portas.',
+        hint: 'Segure o pulo quando a onda chegar.',
+        music: 'forest',
+        atmosphere: 'fuga',
+        loading: 'O caminho pelo alto se fechou. Há outra entrada à margem do lago.'
     },
     {
         id: 'mines',
-        roman: 'IV',
+        roman: 'IX',
         title: 'As Minas',
         goalName: 'Saída',
         subtitle: 'A ponte',
@@ -197,19 +261,58 @@ export const CHAPTERS = [
         hint: 'Saia do círculo ou segure o pulo ao ver “Salte!”. O aro azul indica dano dobrado.',
         music: 'mines',
         atmosphere: 'minas',
-        loading: 'Acendendo os braseiros do salão…'
+        loading: 'As portas se abrem. Tambores ecoam no fundo do salão.'
+    },
+    {
+        id: 'grove',
+        roman: 'X',
+        title: 'O bosque',
+        goalName: 'Cais',
+        subtitle: 'Entre as copas',
+        blurb: 'Entre as folhas douradas, siga as luzes pelas passarelas até o rio.',
+        objective: 'Siga as quatro luzes até o cais.',
+        hint: 'Alcance cada luz em até seis segundos para ganhar glória extra.',
+        music: 'vale',
+        atmosphere: 'condado',
+        loading: 'Do outro lado da ponte, as passarelas levam até o rio.'
+    },
+    {
+        id: 'river',
+        roman: 'XI',
+        title: 'As corredeiras',
+        goalName: 'Porto',
+        subtitle: 'A viagem pelo rio',
+        blurb: 'A correnteza ganha força entre as paredes de pedra.',
+        objective: 'Desvie das rochas e alcance o porto.',
+        hint: 'Mova para os lados para virar, para frente para acelerar e para trás para frear.',
+        music: 'river',
+        atmosphere: 'vale',
+        loading: 'A viagem continua de barco. A correnteza aperta entre os paredões.'
     },
     {
         id: 'summit',
-        roman: 'V',
+        roman: 'XII',
         title: 'O Monte da Visão',
         goalName: 'Trono',
-        subtitle: 'A partida',
-        blurb: 'Ruínas no alto, o grande rio abaixo. A companhia se parte — e a jornada continua.',
-        objective: 'Sente-se no trono de pedra e escolha seguir adiante.',
+        subtitle: 'O mirante',
+        blurb: 'Do alto das ruínas, procure uma rota até os barcos.',
+        objective: 'Sente-se no trono e observe o rio.',
         hint: 'Suba pelo caminho de terra. No alto, procure a luz entre as colunas.',
         music: 'summit',
         atmosphere: 'cume',
-        loading: 'O vento varre as ruínas do cume…'
+        loading: 'Do alto das ruínas é possível enxergar as duas margens.'
+    },
+    {
+        id: 'ambush',
+        roman: 'XIII',
+        title: 'A emboscada',
+        goalName: 'Barcos',
+        subtitle: 'À margem do rio',
+        blurb: 'A última defesa da companhia entre a floresta e o embarcadouro.',
+        objective: 'Vença a primeira onda e abra caminho até os barcos.',
+        hint: 'Cada onda vencida recupera um coração. O terceiro golpe alcança o grupo inteiro.',
+        music: 'battle',
+        atmosphere: 'cume',
+        loading: 'Os barcos estão à vista, mas a companhia foi cercada.'
     }
 ];

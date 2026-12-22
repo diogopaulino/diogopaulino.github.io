@@ -1,5 +1,5 @@
 /**
- * I — O Condado. Colinas verdes ao fim da tarde, tocas de porta redonda
+ * II — O Condado. Colinas verdes ao fim da tarde, tocas de porta redonda
  * escavadas no relevo, a grande árvore da festa com lanternas, riacho com
  * ponte de pedra, hortas, cercas e aldeões.
  *
@@ -12,8 +12,8 @@ import { fbm2, ridged2, smoothstep, lerp, seeded } from '../../shared/gfx/core.j
 import {
     createCourse, createTerrain, createGrass, createForest, createWater, createPath, createFence, scatter, scatterModel
 } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, own, makeRing, lightShaft, makePage, halo, emitter, addAmbient } from './world.js?v=35';
-import { Batch, trs, block, turned, stoneBridge, addBurrow, addTent, TAU } from './build.js?v=32';
+import { ChapterWorld, own, makeRing, lightShaft, makePage, halo, emitter, addAmbient } from './world.js?v=36';
+import { Batch, trs, block, turned, stoneBridge, addBurrow, addTent, TAU } from './build.js?v=35';
 import { makeVillager, makeWizard, Extra, Critter, createCreature } from './actors.js?v=35';
 
 /** Tocas: centro da fachada (x, z), direção para onde a porta olha e cor da porta. */
