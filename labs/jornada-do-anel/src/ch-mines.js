@@ -1,5 +1,5 @@
 /**
- * IV — As Minas. Salão subterrâneo de colunas colossais, escadaria, braseiros,
+ * IX — As Minas. Salão subterrâneo de colunas colossais, escadaria, braseiros,
  * cristais, a ponte estreita sobre o abismo e o portão de saída. Sem sol: a luz
  * vem do fogo e do cajado do mago, que acompanha o portador.
  *
@@ -10,10 +10,11 @@
 
 import * as THREE from 'three';
 import { smoothstep } from '../../shared/gfx/core.js';
-import { ChapterWorld, own, makePage, lightShaft, halo, addFire, addAmbient } from './world.js?v=32';
-import { Batch, mat, trs, block, column, arch, stairs, crystal, stoneBridge, addBrazier } from './build.js?v=32';
-import { makeGoblin, GoblinAI, makeWizard, turnTo, createCreature } from './actors.js?v=32';
-import { makeStaff } from './ch-shire.js?v=32';
+import { ChapterWorld, own, makePage, lightShaft, halo, addFire, addAmbient } from './world.js?v=36';
+import { Batch, mat, trs, block, column, arch, stairs, crystal, stoneBridge, addBrazier } from './build.js?v=35';
+import { makeGoblin, GoblinAI, makeWizard, turnTo, createCreature } from './actors.js?v=35';
+import { Duel } from './duel.js?v=35';
+import { makeStaff } from './ch-shire.js?v=36';
 
 const HALF = 17; // meia largura do salão
 const LOW = -3;
@@ -54,8 +55,10 @@ export function buildMines(ctx) {
         world.addWall(sx * (1.3 + RAIL), 92.4 + RAIL, sx * 15.5, 92.4 + RAIL, RAIL, { top: 0.4 });
     }
     world.applyAtmosphere = (stage) => {
-        stage.fill.intensity = 0.16;
-        stage.fill.color.set(0x8a7a9a);
+        // Reflexo frio dos cristais nas pedras escuras, inclusive na ponte
+        // que fica fora do alcance da luz direta dos braseiros.
+        stage.fill.intensity = 0.46;
+        stage.fill.color.set(0xa1beec);
     };
 
     const batch = new Batch();
@@ -118,21 +121,25 @@ export function buildMines(ctx) {
     world.group.add(own(batch.build({ name: 'minas' })));
     mat('crystal').vertexColors = true;
 
-    // fogo: os mais próximos do caminho ganham luz (orçamento por tier)
-    braziers.forEach(([x, y, z], i) => addFire(world, x, y + 1.3, z, { size: 1.5, light: i % 2 === 0 || !world.low, intensity: 26, distance: 24 }));
-    for (const [x, y, z] of [gems[2], gems[0]]) world.addLight(x - Math.sign(x) * 0.8, y + 1.2, z, 0x58c8ff, 16, 14);
+    // Alterna luz quente dos braseiros com faixas de luz fria. No celular
+    // as três luzes cobrem a chegada, o primeiro combate e a ponte.
+    const lit = world.low ? [0, 4] : [0, 1, 2, 4];
+    braziers.forEach(([x, y, z], i) => addFire(world, x, y + 1.3, z, { size: 1.5, light: tier === 'high' || lit.includes(i), intensity: 34, distance: 27 }));
+    for (const [x, y, z] of [gems[0], gems[2]]) world.addLight(x - Math.sign(x) * 2.2, y + 2, z, 0x58c8ff, 58, 24);
 
     // luz do dia atrás do portão
-    const day = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 7), new THREE.MeshBasicMaterial({ color: 0xfff2d0, toneMapped: false }));
+    const day = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 7.6), new THREE.MeshBasicMaterial({ color: 0xffdeb1, toneMapped: false }));
     day.material.color.multiplyScalar(3);
     day.userData.own = true;
-    day.position.set(0, LOW + 3.4, 112.1);
+    // A parede de fundo começa em z=112. O vão iluminado precisa ficar
+    // entre ela e a face frontal do arco (z=110,1).
+    day.position.set(0, LOW + 3.75, 111.8);
     day.rotation.y = Math.PI;
     world.group.add(day);
     const shaft = lightShaft(7, 2.6, 0xffe6b0);
     shaft.position.set(0, LOW, 109.5);
     world.group.add(shaft);
-    const exitLight = new THREE.SpotLight(0xffe2b0, 400, 30, 0.5, 0.6, 1.4);
+    const exitLight = new THREE.SpotLight(0xffe2b0, 230, 33, 0.68, 0.74, 1.4);
     exitLight.position.set(0, LOW + 4, 112);
     exitLight.target.position.set(0, LOW, 100);
     world.group.add(exitLight, exitLight.target);
@@ -145,20 +152,44 @@ export function buildMines(ctx) {
     ember.rotation.x = -Math.PI / 2;
     ember.position.set(0, -34, 83);
     world.group.add(ember);
-    const emberLight = new THREE.PointLight(0xff5a1c, 90, 60, 1.2);
-    emberLight.position.set(0, -22, 83);
+    const emberLight = new THREE.PointLight(0xff5a1c, 145, 46, 1.2);
+    emberLight.position.set(0, -12, 83);
     world.group.add(emberLight);
+    // Contraluz sob o tabuleiro. A corrente ascendente levanta brasas
+    // nos dois lados do vão sem riscar o piso por onde o jogador corre.
+    for (const side of [-1, 1]) {
+        const glow = halo(0xff4c13, 18, 0.44);
+        glow.position.set(side * 5.8, -6.7, 84);
+        world.group.add(glow);
+        world.disposers.push(() => glow.material.dispose());
+        const cinders = addAmbient(world, {
+            count: 150, life: 5.8, origin: new THREE.Vector3(side * 7.2, -7.5, 83),
+            spread: new THREE.Vector3(5.4, 1.4, 8.2), velocity: new THREE.Vector3(0, 2.9, 0.14),
+            velocitySpread: new THREE.Vector3(0.3, 1.1, 0.45), turbulence: 1.4,
+            size: [0.15, 0.045], stretch: 1.2, color: 0xff9f36, opacity: 1, additive: true
+        }, { follow: false });
+        world.updateFns.push(t => {
+            const heat = world.shadowAwake ? 1.5 : 1;
+            glow.material.opacity = (0.35 + 0.045 * Math.sin(t * 3.5 + side)) * heat;
+            cinders.uniforms.uVel.value.y = 2.9 * heat;
+        });
+    }
 
     // ---------- goblins ----------
     const npc = q.npc;
     const horde = [
-        [-4, 22, 0], [4, 26, 0], [-6, 36, 0], [5, 40, 1], [-3, 60, 0], [4, 62, 0], [-6, 68, 0], [2, 69, 1]
+        [-4, 22, 0], [4, 26, 0], [-6, 36, 0], [5, 40, 1], [-3, 50, 0], [4, 52, 0], [-5, 58, 0], [0, 68, 1]
     ];
     horde.forEach(([x, z, big], i) => {
         const hero = makeGoblin(i, big ? Math.max(npc, 1) : npc, !!big);
         hero.equip({ handR: big ? 'hammer' : 'axe' });
         world.group.add(hero.object);
-        world.goblins.push(new GoblinAI(hero, x, z, { hp: big ? 3 : 2, speed: big ? 2.3 : 2.75, big: !!big, heightAt: world.heightAt }));
+        if (i === horde.length - 1) {
+            world.duel = new Duel(hero, x, z, world);
+            world.goblins.push(world.duel);
+        } else {
+            world.goblins.push(new GoblinAI(hero, x, z, { hp: big ? 3 : 2, speed: big ? 2.3 : 2.75, big: !!big, heightAt: world.heightAt }));
+        }
     });
 
     // ---------- o mago e a luz do cajado ----------
@@ -167,7 +198,7 @@ export function buildMines(ctx) {
     wizard.attach('handR', staff, { position: [0, -0.86, 0], upright: true });
     staff.userData.glow.scale.setScalar(1.6);
     world.group.add(wizard.object);
-    const staffLight = new THREE.PointLight(0xd8ecff, 46, 30, 1.5);
+    const staffLight = new THREE.PointLight(0xd8ecff, 30, 30, 1.5);
     if (q.pointShadow) {
         staffLight.castShadow = true;
         staffLight.shadow.mapSize.set(q.pointShadow, q.pointShadow);
@@ -180,8 +211,11 @@ export function buildMines(ctx) {
     world.updateFns.push((t, dt, p) => {
         if (!p) return;
         // segue 2,4 m atrás e à direita do portador; não entra na ponte antes dele
-        const tx = p.x - Math.sin(p.yaw) * 2.2 + Math.cos(p.yaw) * 1.0;
-        const tz = p.z - Math.cos(p.yaw) * 2.2 - Math.sin(p.yaw) * 1.0;
+        // No duelo, afasta o mago do eixo da câmera. A luz do cajado
+        // ilumina lateralmente os dois combatentes, sem outra luz dinâmica.
+        const duel = world.duel.active;
+        const tx = duel ? world.duel.x + 3.25 : p.x - Math.sin(p.yaw) * 2.2 + Math.cos(p.yaw);
+        const tz = duel ? world.duel.z - 1.5 : p.z - Math.cos(p.yaw) * 2.2 - Math.sin(p.yaw);
         const dx = tx - w.x;
         const dz = tz - w.z;
         const d = Math.hypot(dx, dz);
@@ -202,7 +236,7 @@ export function buildMines(ctx) {
         wizard.object.rotation.y = w.yaw;
         wizard.update(dt, w.st);
         staffLight.position.set(w.x + Math.sin(w.yaw) * 0.5, y + 2.9, w.z + Math.cos(w.yaw) * 0.5);
-        staffLight.intensity = 46 * (1 + Math.sin(t * 3.1) * 0.05);
+        staffLight.intensity = (duel ? 54 : 30) * (1 + Math.sin(t * 3.1) * 0.05);
     });
 
     // ---------- a Sombra: fera alada que sobe do abismo ----------

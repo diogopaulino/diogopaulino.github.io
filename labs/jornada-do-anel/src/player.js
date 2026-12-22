@@ -4,33 +4,38 @@
  * estado. Constantes e fórmulas em config.js (PLAYER).
  *
  * Resumo das regras (unidades SI):
- *   alvo         analógico < 0,6 → caminhada proporcional; ≥ 0,6 → caminhada…trote;
- *                Shift/"correr" → corrida (4,5 m/s)
- *   aceleração   v ← v + (alvo − v)·(1 − e^(−k·dt)); k = 9 acelerando, 12 freando,
- *                6 invertendo; no ar k × 0,35
- *   giro         yaw → direção pedida pelo caminho mais curto, 14/s parado … 7/s correndo
+ *   direção      resposta contínua do analógico e velocidade limitada na diagonal
+ *   aceleração   v ← v + (alvo − v)·(1 − e^(−k·dt)), inclusive ao frear e inverter
+ *   esquiva      impulso na direção pedida, livre de dano por 220 ms
  *   pulo         v₀ = √(2·g·h); g↓ = 1,55·g na descida; soltar cedo: vy × 0,45
  *                coyote 0,1 s · buffer 0,12 s · terminal 16 m/s
  *   degraus      anda para (x,z) só se chão_novo − pés ≤ 0,5 m (acima disso é parede:
  *                pulando, os pés sobem e a beirada passa a caber)
- *   golpe        dura 0,5 s; acerta aos 0,2 s quem estiver a ≤ 1,9 m num arco de ±81°
+ *   golpe        dois cortes rápidos e um giro, ou golpe forte independente
  *   dano         invulnerável por 1,4 s depois de cada golpe sofrido
  */
 
 import * as THREE from 'three';
-import { PLAYER, CAMERA } from './config.js?v=32';
+import { PLAYER, CAMERA } from './config.js?v=36';
 import { clamp, damp } from '../../shared/gfx/core.js';
-import { makeBearer, turnTo } from './actors.js?v=32';
+import { makeBearer, makeHuman, turnTo } from './actors.js?v=35';
 
-const ATTACK_TIME = 0.5;
-const STRIKE_AT = 0.2;
-const ATTACK_BUFFER = 0.12; // guarda um único toque no fim da recuperação
+// Duração, instante de contato e alcance em metros. Um toque antecipa
+// o próximo corte durante os últimos 180 ms. Segurar mantém a sequência.
+const CUTS = [
+    null,
+    { time: .31, contact: .10, reach: 2.18 },
+    { time: .32, contact: .11, reach: 2.28 },
+    { time: .47, contact: .18, reach: 2.56 },
+    { time: .52, contact: .23, reach: 2.4 }
+];
 /** tempo de "aterrissagem pesada" (s) depois de cair com |vy| > 7 m/s */
 const LAND_TIME = 0.2;
 
 export class Player {
     constructor(scene) {
-        this.hero = makeBearer(2);
+        this.bearer = this.hero = makeBearer(2);
+        this.guard = false;
         this.root = this.hero.object;
         scene.add(this.root);
 
@@ -86,6 +91,20 @@ export class Player {
         await this.hero.equip({ [drawn ? 'handR' : 'back']: 'sword', ...(lantern ? { hipR: 'lantern' } : {}) });
     }
 
+    // Reaproveita os dois modelos. Só o guarda já existente joga o prólogo.
+    setGuard(guard) {
+        if (guard === this.guard) return;
+        this.guard = guard;
+        this.root.visible = false;
+        const scene = this.root.parent;
+        this.root.removeFromParent();
+        if (guard) this.soldier ??= makeHuman(0, 2);
+        this.hero = guard ? this.soldier : this.bearer;
+        this.root = this.hero.object;
+        scene.add(this.root);
+        this.armed = null;
+    }
+
     spawn(x, z, yaw, heightAt) {
         this.x = x;
         this.z = z;
@@ -113,6 +132,9 @@ export class Player {
         this.coyoteT = this.bufferT = this.airT = this.landT = 0;
         this.invuln = 0;
         this.attackT = this.attackBuffer = this.footTimer = 0;
+        this.step = this.linkT = this.dodgeT = this.dodgeCooldown = 0;
+        this.heavy = this.inCombat = false;
+        this.hurtT = 0;
         this.struck = true;
         this.moving = this.sprinting = this.wantsMove = false;
     }
@@ -122,7 +144,7 @@ export class Player {
     }
 
     hurt(amount = 1) {
-        if (this.invuln > 0 || !this.alive) return false;
+        if (this.invuln > 0 || this.dodgeT > 0 || !this.alive) return false;
         this.health -= amount;
         this.invuln = PLAYER.invuln;
         this.hurtT = 0.4;
@@ -154,10 +176,19 @@ export class Player {
     update(dt, input, world) {
         this.terrainHeight = world.heightAt;
         const info = this.info;
-        info.footstep = info.attacking = info.strike = info.jump = info.land = false;
+        info.dodge = info.footstep = info.attacking = info.strike = info.jump = info.land = false;
         this.invuln = Math.max(0, this.invuln - dt);
         this.hurtT = Math.max(0, this.hurtT - dt);
         this.landT = Math.max(0, this.landT - dt);
+        this.dodgeT = Math.max(0, this.dodgeT - dt);
+        this.dodgeCooldown = Math.max(0, this.dodgeCooldown - dt);
+        this.linkT = Math.max(0, this.linkT - dt);
+        const heavy = input.consumeHeavy?.();
+        const attack = input.consumeAttack();
+        if (heavy || attack) {
+            this.attackBuffer = .18;
+            this.heavy = !!heavy;
+        } else this.attackBuffer = Math.max(0, this.attackBuffer - dt);
 
         // ---- intenção (relativa à câmera) ----
         const move = input.move;
@@ -174,16 +205,25 @@ export class Player {
         let top = 0;
         if (active) {
             if (move.sprint) top = PLAYER.sprint * Math.max(0.6, len);
-            else if (len < 0.6) top = PLAYER.walk * (len / 0.6);
-            else top = PLAYER.walk + (PLAYER.jog - PLAYER.walk) * ((len - 0.6) / 0.4);
+            else top = PLAYER.jog * ((len - .12) / .88);
             if (this.landT > 0) top *= 0.45; // recompõe a postura depois de uma queda alta
-            if (this.attackT > 0 && this.grounded) top *= 0.55; // golpe trava um pouco o passo
+            if (this.attackT > 0 && this.grounded) top *= this.step === 4 ? .62 : .84;
         }
         const sin = Math.sin(this.camYaw);
         const cos = Math.cos(this.camYaw);
         // frente da câmera no XZ (do portador para longe da câmera) e direita da tela
         const dx = active ? (-sin * mz + cos * mx) / len : 0;
         const dz = active ? (-cos * mz - sin * mx) / len : 0;
+        // A esquiva cancela um ataque, mas nunca atravessa uma parede.
+        // Parado, recua na direção oposta ao olhar. Recarga de 0,62 s.
+        if (input.consumeDodge?.() && !this.pose && this.alive && this.grounded && !this.dodgeCooldown) {
+            this.dodgeT = .22;
+            this.dodgeCooldown = .62;
+            this.vx = (active ? dx : -Math.sin(this.yaw)) * 10;
+            this.vz = (active ? dz : -Math.cos(this.yaw)) * 10;
+            this.attackT = this.attackBuffer = 0;
+            info.dodge = true;
+        }
         const tvx = dx * top;
         const tvz = dz * top;
 
@@ -193,14 +233,29 @@ export class Player {
         else if (this.vx * tvx + this.vz * tvz < 0) k = PLAYER.reverse;
         else k = PLAYER.accel;
         if (!this.grounded) k *= PLAYER.airControl;
-        this.vx = damp(this.vx, tvx, k, dt);
-        this.vz = damp(this.vz, tvz, k, dt);
+        if (this.dodgeT <= 0) {
+            this.vx = damp(this.vx, tvx, k, dt);
+            this.vz = damp(this.vz, tvz, k, dt);
+        }
         const requested = Math.hypot(this.vx, this.vz);
 
         // giro do corpo: mais rápido parado, arco mais aberto em corrida
         if (active) this.facing = Math.atan2(dx, dz);
+        // Assistência curta só durante o golpe. O corpo mira o inimigo
+        // mais próximo sem alterar o deslocamento, inclusive no analógico.
+        this.inCombat = world.goblins?.some(g => g.alive && Math.hypot(g.x - this.x, g.z - this.z) < 5);
+        if (this.inCombat && (this.attackT > 0 || this.attackBuffer || input.attackHeld)) {
+            let reach = 2.8;
+            for (const enemy of world.goblins) {
+                if (!enemy.alive) continue;
+                const d = Math.hypot(enemy.x - this.x, enemy.z - this.z);
+                if (d >= reach) continue;
+                reach = d;
+                this.facing = Math.atan2(enemy.x - this.x, enemy.z - this.z);
+            }
+        }
         const turn = PLAYER.turnSlow + (PLAYER.turnFast - PLAYER.turnSlow) * clamp(requested / PLAYER.sprint, 0, 1);
-        this.yaw = turnTo(this.yaw, this.facing, 1 - Math.exp(-turn * (this.grounded ? 1 : 0.5) * dt));
+        this.yaw = turnTo(this.yaw, this.facing, 1 - Math.exp(-turn * (this.grounded ? 1 : .75) * dt));
 
         // ---- pulo: coyote + buffer + altura variável ----
         if (this.grounded) this.coyoteT = PLAYER.coyote;
@@ -230,13 +285,30 @@ export class Player {
         const ref = this.grounded ? Math.max(this.y, hereG) : this.y;
         const nx = clamp(this.x + this.vx * dt, b.minX, b.maxX);
         const nz = clamp(this.z + this.vz * dt, b.minZ, b.maxZ);
-        if (nx !== this.x) {
-            if (this._free(world, nx, this.z, ref)) this.x = nx;
-            else this.vx *= 0.2;
+        // Desliza pela tangente da árvore/coluna em vez de frear nos dois
+        // eixos. O teste normal de terreno ainda protege degraus e paredes.
+        let sx = nx, sz = nz;
+        if (world.colliders && world.blockedAt(nx, nz, PLAYER.radius)) {
+            for (const c of world.colliders) {
+                const rx = sx - c.x, rz = sz - c.z, radius = PLAYER.radius + c.r;
+                const d = Math.hypot(rx, rz);
+                if (d >= radius || d < .001) continue;
+                sx = clamp(c.x + rx * (radius + .001) / d, b.minX, b.maxX);
+                sz = clamp(c.z + rz * (radius + .001) / d, b.minZ, b.maxZ);
+            }
         }
-        if (nz !== this.z) {
-            if (this._free(world, this.x, nz, ref)) this.z = nz;
-            else this.vz *= 0.2;
+        if ((sx !== nx || sz !== nz) && this._free(world, sx, sz, ref)) {
+            this.x = sx;
+            this.z = sz;
+        } else {
+            if (nx !== this.x) {
+                if (this._free(world, nx, this.z, ref)) this.x = nx;
+                else this.vx *= 0.2;
+            }
+            if (nz !== this.z) {
+                if (this._free(world, this.x, nz, ref)) this.z = nz;
+                else this.vz *= 0.2;
+            }
         }
 
         // Passos, corrida e recentralização seguem o deslocamento efetivo.
@@ -275,20 +347,21 @@ export class Player {
             this.airT += dt;
         }
 
-        // ---- golpe ----
+        // O instante do impacto independe da taxa de quadros.
         if (this.attackT > 0) {
             this.attackT = Math.max(0, this.attackT - dt);
-            if (!this.struck && ATTACK_TIME - this.attackT >= STRIKE_AT) {
+            const cut = CUTS[this.step];
+            if (!this.struck && cut.time - this.attackT >= cut.contact) {
                 this.struck = true;
                 info.strike = true;
             }
         }
-        if (this.pose || !this.alive) this.attackBuffer = 0;
-        else if (input.consumeAttack()) this.attackBuffer = ATTACK_BUFFER;
-        else this.attackBuffer = Math.max(0, this.attackBuffer - dt);
-        if (this.attackBuffer > 0 && this.attackT <= 0) {
+        if (!this.pose && this.alive && !this.dodgeT && !this.attackT && (this.attackBuffer || input.attackHeld)) {
+            const heavyCut = this.attackBuffer && this.heavy;
+            this.step = heavyCut ? 4 : (this.linkT && this.step < 3 ? this.step + 1 : 1);
             this.attackBuffer = 0;
-            this.attackT = ATTACK_TIME;
+            this.attackT = CUTS[this.step].time;
+            this.linkT = this.attackT + .35;
             this.struck = false;
             info.attacking = true;
         }
@@ -329,10 +402,13 @@ export class Player {
             } else if (speed > PLAYER.jog + 0.3) st.mode = 'run';
             else if (speed > 0.25) st.mode = speed > PLAYER.walk + 0.5 ? 'run' : 'walk';
             else st.mode = 'idle';
-            st.speed = speed;
-            if (this.attackT > 0) {
+            st.speed = Math.min(5.3, speed);
+            if (this.dodgeT) {
+                st.upper = 'block';
+                st.upperAmount = .72;
+            } else if (this.attackT > 0) {
                 st.upper = 'attack';
-                st.upperPhase = 1 - this.attackT / ATTACK_TIME;
+                st.upperPhase = 1 - this.attackT / CUTS[this.step].time;
                 st.upperAmount = 1;
             } else if (this.hurtT > 0) {
                 st.upper = 'hit';
@@ -346,7 +422,8 @@ export class Player {
 
     sync() {
         this.root.position.set(this.x, this.y, this.z);
-        this.root.rotation.y = this.yaw;
+        const spin = this.step === 3 && this.attackT ? 2 * Math.PI * (1 - this.attackT / CUTS[3].time) : 0;
+        this.root.rotation.y = this.yaw + spin;
         this.trample.x = this.x;
         this.trample.y = this.y;
         this.trample.z = this.z;
@@ -375,7 +452,7 @@ export class Player {
         return target;
     }
 
-    attackHit(npcs, range = 1.9) {
+    attackHit(npcs, range = CUTS[this.step]?.reach || 2.18) {
         const hits = [];
         const fx = Math.sin(this.yaw);
         const fz = Math.cos(this.yaw);
@@ -386,7 +463,7 @@ export class Player {
             const d = Math.hypot(dx, dz);
             if (d > range) continue;
             const dot = (dx * fx + dz * fz) / (d || 1);
-            if (dot > 0.15) hits.push(n);
+            if (this.step === 3 || d < .45 || dot > .08) hits.push(n);
         }
         return hits;
     }

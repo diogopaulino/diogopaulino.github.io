@@ -1,5 +1,5 @@
 /**
- * II — A Fuga. Floresta à noite com névoa rasteira; a estrada serpenteia até o
+ * III — A Fuga. Floresta à noite com névoa rasteira; a estrada serpenteia até o
  * vau do rio enquanto três cavaleiros sombrios patrulham montados.
  *
  * Furtividade (ver actors.js): troncos e rochas cortam a linha de visão; correr
@@ -9,9 +9,9 @@
 import * as THREE from 'three';
 import { fbm2, smoothstep, lerp } from '../../shared/gfx/core.js';
 import { createCourse, createTerrain, createGrass, createForest, createWater, createPath, scatter, scatterModel } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, own, makePage, halo, lightShaft, addAmbient } from './world.js?v=32';
-import { Batch, trs, turned } from './build.js?v=32';
-import { makeDarkRider, makeBlackHorse, mount, Rider, makeElf, Extra, createCreature } from './actors.js?v=32';
+import { ChapterWorld, own, makePage, halo, lightShaft, addAmbient } from './world.js?v=36';
+import { Batch, trs, turned } from './build.js?v=35';
+import { makeDarkRider, makeBlackHorse, mount, Rider, makeElf, Extra, createCreature } from './actors.js?v=35';
 
 export function buildForest(ctx) {
     const world = new ChapterWorld(ctx);
@@ -55,6 +55,15 @@ export function buildForest(ctx) {
         terrain, count: Math.round(330 * q.trees), minDist: 4.2, seed: 21, slopeMax: 0.45, keepOff: [road, river], margin: 3.4,
         maskFn: (x, z) => (z > 114 ? 0.25 : 1)
     });
+    // Troncos próximos dão escala à estrada mesmo com a mata rarefeita do
+    // modo econômico. Deixam livres as curvas e os trajetos das patrulhas.
+    for (const [x, z, s] of [[-4, 6, 1.5], [5.5, 9, 1.8], [-3, 16, 1.4], [8, 23, 1.6],
+        [-10, 40, 1.5], [8, 47, 1.4], [-6, 57, 1.7], [11, 65, 1.4],
+        [-10, 81, 1.4], [7, 88, 1.6], [-9, 105, 1.8], [7, 112, 1.5]]) {
+        if (trees.every(p => Math.hypot(p.x - x, p.z - z) > 3)) {
+            trees.push({ x, z, s, species: 'carvalho' });
+        }
+    }
     const forest = createForest({
         terrain, renderer: stage.renderer, tier, seed: 9, placements: trees, lodDistance: world.low ? 22 : 38,
         species: [{ kind: 'pinheiro', weight: 3 }, { kind: 'carvalho', weight: 3 }, { kind: 'morta', weight: 2, scale: [0.9, 1.3] }]
@@ -85,6 +94,9 @@ export function buildForest(ctx) {
     spawns.forEach((s, i) => {
         const horse = makeBlackHorse(tier === 'low' ? 0 : 1, i);
         const rider = mount(horse, makeDarkRider(tier === 'low' ? 0 : 1));
+        // Durante a abertura a IA ainda está parada. Deixar as três montarias
+        // na origem as colocava entre a câmera e o jogador por todo o voo.
+        horse.object.position.set(s.x, terrain.heightAt(s.x, s.z), s.z);
         world.group.add(horse.object);
         world.riders.push(new Rider(horse, rider, s.x, s.z, s.wps));
         world.disposers.push(() => horse.dispose());
@@ -102,6 +114,27 @@ export function buildForest(ctx) {
     glow.position.set(2.6, gy + 2.5, 125.6);
     world.group.add(glow);
     world.addLight(2.2, gy + 2.4, 125, 0x9fc4ff, 10, 16);
+    // Fachos de luar entre as copas, paralelos à iluminação do céu.
+    // A bruma só brilha perto da câmera para não atravessar a mata ao longe.
+    const moon = [];
+    for (const [x, z] of [[2.8, 12], [-1, 26], [1, 42], [-3, 55], [6, 76], [-4, 90], [2, 108]]) {
+        for (const dx of world.low ? [0] : [0, 2.4]) {
+            const beam = lightShaft(22, dx ? 0.65 : 2.1, 0x92ccff);
+            beam.position.set(x + dx, terrain.heightAt(x + dx, z) - 0.6, z);
+            beam.quaternion.setFromUnitVectors(THREE.Object3D.DEFAULT_UP, stage.sky.lightDir);
+            world.group.add(beam);
+            moon.push(beam);
+        }
+    }
+    world.updateFns.push((t, dt, p, camera) => {
+        for (const beam of moon) {
+            const d = camera.position.distanceTo(beam.position);
+            beam.visible = d < 38;
+            beam.material.uniforms.uOpacity.value = (0.019 + 0.003 * Math.sin(t + beam.position.z))
+                * smoothstep(2, 7, d) * (1 - smoothstep(18, 38, d));
+        }
+    });
+    world.disposers.push(() => moon.forEach(beam => beam.material.dispose()));
     world.addInteract({ x: 0, z: 123.5, r: 3.4, id: 'ford', kind: 'goal', label: 'Atravessar o vau', done: false });
     world.goal = 'ford';
     const elf = makeElf(2, q.npc);
@@ -116,12 +149,15 @@ export function buildForest(ctx) {
     world.disposers.push(() => grey.dispose());
 
     // ---------- luz da lanterna do portador + vaga-lumes + bruma ----------
-    const lamp = new THREE.PointLight(0xffa860, 7, 11, 1.7);
+    const lamp = new THREE.PointLight(0xffb369, 3.6, 11, 1.7);
     world.group.add(lamp);
     world.updateFns.push((t, dt, p) => {
         if (!p) return;
-        lamp.position.set(p.x + Math.sin(p.yaw) * 0.3, p.y + 0.75, p.z + Math.cos(p.yaw) * 0.3);
-        lamp.intensity = 7 * (1 + Math.sin(t * 9) * 0.06);
+        // Lanterna no quadril direito. Afasta a fonte da malha do corpo para
+        // modelar a silhueta sem apagar o relevo da trilha na luz direta.
+        const c = Math.cos(p.facing), s = Math.sin(p.facing);
+        lamp.position.set(p.x + s * 0.18 - c * 0.37, p.y + 0.84, p.z + c * 0.18 + s * 0.37);
+        lamp.intensity = 3.6 * (1 + Math.sin(t * 9) * 0.06);
         beacon.material.uniforms.uOpacity.value = 0.2 + Math.sin(t * 2) * 0.06;
     });
     addAmbient(world, {

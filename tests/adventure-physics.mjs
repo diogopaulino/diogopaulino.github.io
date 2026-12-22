@@ -13,7 +13,7 @@ registerHooks({
     }
 });
 
-const { Vector3 } = await import('three');
+const { Vector3, Group } = await import('three');
 const { PlayerController } = await import('../labs/guerreiro-castelo/js/player/PlayerController.js');
 const { CollisionWorld } = await import('../labs/guerreiro-castelo/js/world/CollisionWorld.js');
 const { Player: Nico } = await import('../labs/cupola-64/src/player.js');
@@ -101,7 +101,7 @@ zone.boxes.length = 0;
 clara.cameraPosition(cam, zone, 1 / 60);
 assert.ok(cam.z > 2.9 && cam.z < 3.5, 'Afastamento suave ao sair da parede');
 
-// Um único comando no fim da recuperação inicia o segundo golpe. Encostado
+// Um novo comando depois do primeiro corte inicia o segundo. Encostado
 // na parede o herói continua atacando, mas não faz barulho de corrida.
 const { Player: Bearer } = await import('../labs/jornada-do-anel/src/player.js');
 const bearer = Object.assign(Object.create(Bearer.prototype), {
@@ -121,6 +121,70 @@ for (let frame = 0; frame < 90; frame++) {
     assert.ok(!info.footstep && !info.moving);
 }
 assert.equal(strikes, 2);
+
+// Deslocamento medido pelo controlador de jogo. Em 120 ms o trote alcança
+// 90% do alvo, inclusive na diagonal. Inverter o analógico não gira a câmera.
+const road = { bounds: { minX: -30, maxX: 30, minZ: -30, maxZ: 30 }, heightAt: () => 0, blockedAt: () => false };
+for (const hz of [30, 60, 120]) {
+    const dt = 1 / hz;
+    const input = {
+        move: { x: 1, z: 1 }, consumeJump: () => false, consumeAttack: () => false,
+        consumeDodge: () => false, attackHeld: false
+    };
+    bearer.stop();
+    Object.assign(bearer, { x: 0, z: 0, y: 0, camYaw: 0 });
+    for (let i = 0; i < .12 * hz; i++) bearer.update(dt, input, road);
+    assert.ok(bearer.speed > 4.05 && bearer.speed <= 4.5);
+    input.move = { x: -1, z: 0, sprint: true };
+    bearer.update(dt, input, road);
+    bearer.update(dt, input, road);
+    assert.ok(bearer.vx < 0, 'A inversão deve acontecer em até dois quadros');
+    for (let i = 0; i < .3 * hz; i++) bearer.update(dt, input, road);
+    assert.ok(bearer.speed > 6.65 && bearer.speed <= 6.7);
+
+    input.consumeDodge = () => true;
+    assert.ok(bearer.update(dt, input, road).dodge);
+    assert.equal(bearer.hurt(), false, 'A esquiva protege do golpe');
+    assert.equal(bearer.update(dt, input, road).dodge, false, 'Esquiva em recarga');
+    input.consumeDodge = () => false;
+    input.move = { x: 0, z: 0 };
+    input.attackHeld = true;
+    const sequence = [];
+    for (let i = 0; i < 1.27 * hz; i++) {
+        if (bearer.update(dt, input, road).strike) sequence.push(bearer.step);
+    }
+    assert.deepEqual(sequence, [1, 2, 3], 'Combo completo segurando ataque');
+    const behind = { alive: true, x: bearer.x - Math.sin(bearer.yaw), z: bearer.z - Math.cos(bearer.yaw) };
+    assert.deepEqual(bearer.attackHit([behind]), [behind], 'O terceiro golpe cobre as costas');
+}
+
+// Nas minas, o golpe atinge quem fica no chão. O aviso deve permitir
+// tanto o salto imediato quanto uma reação 200 ms depois.
+const { Duel } = await import('../labs/jornada-do-anel/src/duel.js');
+for (const hz of [30, 60, 120]) {
+    for (const delay of [0, 0.2, Infinity]) {
+        const room = { ...wall, group: new Group(), heightAt: () => -3, disposers: [] };
+        const orc = new Duel({ object: new Group(), lookAt() {}, update() {} }, 0, 68, room);
+        bearer.stop();
+        Object.assign(bearer, { x: 0, y: -3, z: 66.5 });
+        let cue = Infinity, impact = null;
+        for (let frame = 0; frame < 2 * hz && orc.mode !== 'recover'; frame++) {
+            if (orc.jumpNow && cue === Infinity) cue = frame + Math.round(delay * hz);
+            bearer.update(1 / hz, {
+                move: { x: 0, z: 0 }, consumeJump: () => frame === cue,
+                jumpHeld: frame >= cue, consumeAttack: () => false
+            }, room);
+            impact = orc.update(1 / hz, bearer, room);
+        }
+        assert.equal(orc.mode, 'recover');
+        assert.equal(impact, delay === Infinity ? 'hit' : null, 'Martelo a ' + hz + ' Hz');
+        orc.hit();
+        assert.equal(orc.hp, orc.maxHp - 2);
+        bearer.z = 75;
+        orc.update(1 / hz, bearer, room);
+        assert.ok(!orc.active && !orc.signal.visible, 'Atravessar a ponte encerra o duelo');
+    }
+}
 
 const { PerspectiveCamera } = await import('three');
 const { FollowCamera } = await import('../labs/castelo-estelar/src/camera.js');

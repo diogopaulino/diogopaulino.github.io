@@ -440,14 +440,21 @@ async function checkControls(path, evaluate, reload) {
     }
     if (adventures.includes(lab)) {
         await waitFor("window.__lab?.game.state === 'menu'");
+        // Mesmo perfil de uma execução interrompida pode oferecer "Continuar".
+        if (lab === 'jornada-do-anel') await evaluate("document.querySelector('#chapterList button').click()");
         await evaluate("document.querySelector('#startButton').click()");
         await waitFor("window.__lab.game.state !== 'menu'");
+        // A jornada só monta o primeiro cenário depois da transição de abertura.
+        if (lab === 'jornada-do-anel') await waitFor("window.__lab.game.chapter?.id === 'battle'");
         await evaluate(`import('/tests/adventure-controls.mjs').then(({ adventureControls }) => {
             window.playBatch = adventureControls(${JSON.stringify(lab)}, window.__lab.game);
         })`);
         const chapters = new Set();
         let result;
-        for (let batch = 0; batch < 800; batch++) {
+        // O intervalo inclui a montagem dos cenários no WebGL por software.
+        // Mantém o mesmo orçamento de 160 consultas por capítulo.
+        const maxBatches = 160 * (lab === 'jornada-do-anel' ? 13 : 5);
+        for (let batch = 0; batch < maxBatches; batch++) {
             result = await evaluate('window.playBatch()');
             chapters.add(result.chapter);
             if (result.state === 'defeat') await evaluate("document.querySelector('#retryButton').click()");
@@ -455,7 +462,10 @@ async function checkControls(path, evaluate, reload) {
             await delay(100);
         }
         assert.equal(result.state, 'victory', result.destination);
-        assert.equal(chapters.size, 5);
+        if (lab === 'jornada-do-anel') {
+            assert.deepEqual([...chapters], ['battle', 'shire', 'forest', 'town', 'ruins', 'vale', 'pass',
+                'lake', 'mines', 'grove', 'river', 'summit', 'ambush']);
+        } else assert.equal(chapters.size, 5);
         await evaluate("document.querySelector('#victoryMenuButton').click()");
         await waitFor("window.__lab.game.state === 'menu'");
     }

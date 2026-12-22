@@ -6,6 +6,9 @@ import { playFootfall } from '../../shared/footsteps.js';
 import { clamp } from './utils.js?v=32';
 
 const THEMES = {
+    battle: { base: 98, mode: [0, 2, 3, 7, 10], tempo: 0.32, filter: 640, drone: 49 },
+    pass: { base: 146, mode: [0, 2, 7, 9, 12], tempo: 1.12, filter: 560, drone: 73 },
+    river: { base: 220, mode: [0, 4, 5, 7, 11], tempo: 0.48, filter: 950, drone: 110 },
     shire: { base: 196, mode: [0, 2, 4, 7, 9], tempo: 0.9, filter: 900, drone: 98 },
     forest: { base: 110, mode: [0, 3, 5, 7, 10], tempo: 0.55, filter: 420, drone: 55 },
     vale: { base: 262, mode: [0, 2, 4, 5, 7, 9], tempo: 0.75, filter: 1400, drone: 131 },
@@ -102,6 +105,7 @@ export class GameAudio {
         const interval = theme.tempo;
         if (this._step >= interval) {
             this._step -= interval;
+            if (this.theme === 'battle') this._drum();
             if (Math.random() > 0.35) this._note(theme);
         }
         if (this.theme === 'mines' && Math.random() < dt * 0.35) this._drum();
@@ -113,7 +117,7 @@ export class GameAudio {
         const oct = Math.random() > 0.7 ? 2 : 1;
         const freq = theme.base * oct * Math.pow(2, deg / 12);
         const osc = this.ctx.createOscillator();
-        osc.type = this.theme === 'vale' ? 'sine' : this.theme === 'shire' ? 'triangle' : 'sawtooth';
+        osc.type = ['vale', 'river', 'pass'].includes(this.theme) ? 'sine' : this.theme === 'shire' ? 'triangle' : 'sawtooth';
         osc.frequency.value = freq;
         const g = this.ctx.createGain();
         g.gain.setValueAtTime(0.0001, now);
@@ -163,6 +167,27 @@ export class GameAudio {
         osc.connect(g).connect(this.filter);
         osc.start(now);
         osc.stop(now + 1);
+    }
+
+    // Rajada curta de ruído filtrado. Reaproveita a amostra a cada golpe.
+    swish(pitch) {
+        if (!this._enabled || this.muted) return;
+        const c = this.ctx, now = c.currentTime;
+        if (!this.wind) {
+            this.wind = c.createBuffer(1, Math.ceil(c.sampleRate * .2), c.sampleRate);
+            const data = this.wind.getChannelData(0);
+            for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+        }
+        const src = c.createBufferSource(), band = c.createBiquadFilter(), gain = c.createGain();
+        src.buffer = this.wind;
+        band.type = 'bandpass';
+        band.frequency.setValueAtTime(2100 * pitch, now);
+        band.frequency.exponentialRampToValueAtTime(270 * pitch, now + .17);
+        gain.gain.setValueAtTime(0, now);
+        gain.gain.linearRampToValueAtTime(.2, now + .024);
+        gain.gain.exponentialRampToValueAtTime(.001, now + .19);
+        src.connect(band).connect(gain).connect(this.master);
+        src.start(now);
     }
 
     hit() {

@@ -2,7 +2,7 @@
  * Teclado, mouse (pointer lock), toque e atalhos de HUD.
  *
  * Mapa:  WASD/setas andar · Shift correr · Espaço pular · E/F usar e falar
- *        clique/J/K atacar · P/Esc pausa · M som · C distância da câmera
+ *        clique/J atacar · K golpe forte · Q/botão direito esquivar · P/Esc pausa · M som · C distância da câmera
  *
  * Pulo: `jumpPressed` é a borda de descida (consumida pelo Player com buffer
  * de 0,12 s); `jumpHeld` diz se o botão segue apertado (pulo variável: soltar
@@ -26,7 +26,8 @@ const MOVE = {
     ShiftRight: 'sprint',
     Space: 'jump',
     KeyJ: 'attack',
-    KeyK: 'attack',
+    KeyK: 'heavy',
+    KeyQ: 'dodge',
     KeyE: 'interact',
     KeyF: 'interact'
 };
@@ -51,12 +52,11 @@ export class Input {
         this.enabled = true;
         this.listeners = new Map();
         this.touchMove = { x: 0, y: 0 };
-        this.touchSprint = false;
         this.touchJump = false;
         this.interactPressed = false;
         this.attackPressed = false;
+        this.dodgePressed = this.heavyPressed = false;
         this.jumpPressed = false;
-        this.lockFailed = false;
         this._move = { x: 0, z: 0, sprint: false };
         this._look = { x: 0, y: 0 };
         this._bind();
@@ -94,6 +94,22 @@ export class Input {
         return v;
     }
 
+    consumeDodge() {
+        const v = this.dodgePressed;
+        this.dodgePressed = false;
+        return v;
+    }
+
+    consumeHeavy() {
+        const v = this.heavyPressed;
+        this.heavyPressed = false;
+        return v;
+    }
+
+    get attackHeld() {
+        return this.keys.has('attack');
+    }
+
     consumeAttack() {
         const v = this.attackPressed;
         this.attackPressed = false;
@@ -119,7 +135,7 @@ export class Input {
         const m = this._move;
         m.x = clamp(r - l + this.touchMove.x + this.padX, -1, 1);
         m.z = clamp(f - b + this.touchMove.y + this.padZ, -1, 1);
-        m.sprint = this.keys.has('sprint') || this.touchSprint;
+        m.sprint = this.keys.has('sprint') || Math.hypot(this.touchMove.x, this.touchMove.y) > .94;
         return m;
     }
 
@@ -128,6 +144,7 @@ export class Input {
         this.controls.clear();
         this.interactPressed = false;
         this.attackPressed = false;
+        this.dodgePressed = this.heavyPressed = false;
         this.jumpPressed = false;
         this.touchJump = false;
         this.touchMove.x = this.touchMove.y = 0;
@@ -155,11 +172,14 @@ export class Input {
             onPress: key => {
                 if (key === 'interact') this.interactPressed = true;
                 if (key === 'attack') this.attackPressed = true;
+                if (key === 'heavy') this.heavyPressed = true;
+                if (key === 'dodge') this.dodgePressed = true;
                 if (key === 'jump') this.jumpPressed = true;
             },
             onReset: () => {
                 this.interactPressed = false;
                 this.attackPressed = false;
+                this.dodgePressed = this.heavyPressed = false;
                 this.jumpPressed = false;
                 this.touchJump = false;
                 this.touchMove.x = this.touchMove.y = 0;
@@ -176,13 +196,19 @@ export class Input {
 
         this._onMouseDown = (e) => {
             if (!this.enabled) return;
+            // Mesmo o primeiro clique responde. O mouse segue ativo se a
+            // plataforma recusar a captura, e soltar fora do canvas também vale.
             if (e.button === 0) {
-                // o primeiro clique só trava o mouse (não sai golpe no vazio)
-                if (this.locked || this.lockFailed || !this.canvas.requestPointerLock) this.attackPressed = true;
+                this.controls.set('attack', 'mouse', true);
                 this.emit('pointerdown');
             }
+            if (e.button === 2) this.controls.set('dodge', 'mouse', true);
         };
 
+        window.addEventListener('mouseup', e => {
+            if (e.button === 0) this.controls.set('attack', 'mouse', false);
+            if (e.button === 2) this.controls.set('dodge', 'mouse', false);
+        });
         this._onWheel = (e) => {
             if (!this.enabled) return;
             this.zoomDelta += Math.sign(e.deltaY);
@@ -200,7 +226,5 @@ export class Input {
         this.canvas.addEventListener('wheel', this._onWheel, { passive: false });
         this.canvas.addEventListener('contextmenu', this._onContext);
         document.addEventListener('pointerlockchange', this._onLock);
-        // trava recusada (iframe, política do navegador): clique volta a ser golpe
-        document.addEventListener('pointerlockerror', () => { this.lockFailed = true; });
     }
 }

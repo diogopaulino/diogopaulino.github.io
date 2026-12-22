@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { clamp, smoothstep } from '../../shared/gfx/core.js';
 import { loadModel } from '../../shared/gfx/assets.js';
 import { createParticles } from '../../shared/gfx/particles.js';
-import { QUALITY } from './config.js?v=32';
+import { QUALITY } from './config.js?v=36';
 
 const _v = new THREE.Vector3();
 
