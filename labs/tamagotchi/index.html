@@ -33,7 +33,7 @@
   <link rel="stylesheet" href="/assets/fonts/nunito/font.css">
   <link rel="preload" href="assets/dinokun-red.webp" as="image">
   <link rel="stylesheet" href="/labs/shared.css?v=18">
-  <link rel="stylesheet" href="style.css?v=22">
+  <link rel="stylesheet" href="style.css?v=23">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -194,8 +194,28 @@
       <p>Acerte o relógio para chocar o ovo. O Dino cresce quando acorda, e a alimentação define a espécie.</p>
       <details id="growth">
         <summary>Fases de crescimento</summary>
-        <p>No terceiro dia, às 9h, aparece a primeira cauda. A espécie depende do que ele mais comeu até ali.</p>
-        <div class="growth-chart"></div>
+        <p>Às 9h, o Dino acorda e confere o peso. Com 15 kg, passa ao nível 2. O que ele mais comeu até o nível 3 define a espécie.</p>
+        <div class="growth-chart" role="group" aria-label="Evolução por nível e alimentação">
+          <div class="levels" aria-hidden="true"><b>1</b><b>2</b><b>3</b><b>4</b><b>5</b><b>6</b><b>Final</b></div>
+          <div class="line" data-path="common" aria-label="Filhotes" role="group"></div>
+          <svg class="fork" viewBox="0 0 20 100" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M0 50H9V1H19 M9 50H19 M9 50V99H19"/>
+          </svg>
+          <div class="line" data-path="meat" aria-label="Tiranossauro" role="group">
+            <span>Frango ou hambúrguer</span>
+          </div>
+          <div class="line" data-path="vegetable" aria-label="Brontossauro" role="group">
+            <span>Maçã ou cenoura</span>
+          </div>
+          <div class="line" data-path="pasta" aria-label="Tricerátops" role="group">
+            <span>Macarrão</span>
+          </div>
+          <svg class="join" viewBox="0 0 20 100" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M0 1H7V99H0 M0 50H7 M7 25H19 M7 75H19"/>
+          </svg>
+          <div class="endings" role="group" aria-label="Despedida"></div>
+        </div>
+        <p>Nos próximos níveis, mantenha os pratos e os copos cheios para ele ganhar peso. No fim, o Dino vira anjo ou vampiro por um dia. Depois da despedida, você pode chocar outro ovo.</p>
       </details>
       <dl>
         <div><dt>◀ &nbsp; ▶</dt><dd>Percorra os cinco símbolos de cada lado. Toque na coluna para ver a lista.</dd></div>
@@ -229,7 +249,7 @@
   </div>
 
   <script src="/labs/shared.js?v=17" defer></script>
-  <script type="module" src="script.js?v=19"></script>
+  <script type="module" src="script.js?v=20"></script>
 </body>
 
 </html>

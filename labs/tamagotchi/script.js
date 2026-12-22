@@ -18,8 +18,10 @@ import { prepareRotation, rotateShell } from './giro.js';
   const ALL_ICONS = LEFT_ICONS.concat(RIGHT_ICONS);
   const GRADES = ['E+', 'D+', 'C+', 'B+', 'A+'];
   const RPS = ['rock', 'scissors', 'paper'];
-  // O primeiro dia é o do nascimento. Cada número marca a estreia da nova fase.
+  // Idade de evolução mostrada pelo brinquedo. Esperar o peso não soma dias.
   const STAGE_DAYS = [1, 2, 3, 5, 7, 9];
+  const FIRST_GROWTH_KG = 15;
+  const MAX_KG = 99;
   const FAREWELL_DAY = 13;
 
   const canvas = document.getElementById('petCanvas');
@@ -38,318 +40,292 @@ import { prepareRotation, rotateShell } from './giro.js';
 
   // Pinagem de referência do LCD (19 colunas e dois blocos de 8 linhas)
   // https://forum.arduino.cc/uploads/short-url/9Q8pZjRlsISJWYAA7sgeOB9zamj.pdf
-  // Desenhos próprios na matriz física de 19 × 16. Cada # é um segmento,
-  // @ recebe o olho. A boca mede 3 × 2, de frente (m) ou perfil (s).
-  function dino(head, rest, step) {
-    const top = rows(head);
-    const poses = [rows(rest), rows(step)];
-    const width = Math.max(...[...top, ...poses.flat()].map(line => line.length));
-    return { top, poses, width };
-  }
-
-  // Dias 1 e 2. O filhote se desloca aos pulinhos, ainda sem patas.
-  const hatchling = dino(`
-    ....###....
-    ..##...##..
-    .#.......#.
-    #.@....@..#
-    #.........#
-    #.........#
-    #...m.....#
-    #.........#
-  `, `
-    .##.....##.
-    ...#####...
-  `, `
-    .#.......#.
-    ..#######..
-  `);
-  const baby = dino(`
-    .....#.#....
-    ...######...
-    ..#......#..
-    .#........#.
-    .#.@....@.#.
-    #..........#
-    #..........#
-    #....m.....#
-    #..........#
-  `, `
-    .#..#.....#.
-    ..##....##..
-    ....####....
-  `, `
-    #..#......#.
-    .##......#..
-    ...######...
-  `);
-
-  // Dia 3, a primeira cauda. Nos dias 5, 7 e 9 crescem patas, crista e focinho.
-  const tail = [`
-    #.#.....#.
-    .#...#...#
-    ..#.....#.
-    ...#####..
-  `, `
-    ..#.....#.
-    ##...#...#
-    .#......#.
-    ..######..
-  `];
-  const steps = [`
-    #.#....#.#
-    .#..#....#
-    ..#.....#.
-    ...#.###..
-    ...##..##.
-  `, `
-    ..#....#.#
-    ##..#....#
-    .#......#.
-    ..###.#.##
-    .....##...
-  `];
-
+  // Matrizes da cartela de evolução do Dinokun (TK-910).
+  // Cada bloco 2 × 2 da cartela vira um segmento no LCD. O olho (o)
+  // acende como # e fecha só na pose de sono ou ao piscar.
   const SPRITES = {
-    common: [hatchling, baby],
-    // Crista dentada e duas patinhas curtas na frente.
-    meat: [
-      dino(`
-        .....#.#...
-        ....#####..
-        ...#.....#.
-        ..#.@.....#
-        ..#...s...#
-        ..#.......#
-        ..#.......#
-      `, ...tail),
-      dino(`
-        ....#.#.#...
-        ....######..
-        ...#......#.
-        ...#.@.....#
-        ...#...s...#
-        ..#........#
-        ..#........#
-        ..#....####.
-      `, ...steps),
-      dino(`
-        ...#.#.#.#...
-        ...#######...
-        ..#.......##.
-        ..#..@......#
-        ...#....s...#
-        ..#.........#
-        ..#.........#
-        ..#....#####.
-      `, `
-        .#.#....#.#..
-        #.#..#..##...
-        .#....#..#...
-        ..#.....#....
-        ...#.###.#...
-        ...###.###...
-      `, `
-        .#.#....#.#..
-        ..#..#...##..
-        ##....#..#...
-        .##.....#....
-        ...###.#.##..
-        .....###.....
+    common: [
+      rows(`
+        ..####..
+        .#....#.
+        #......#
+        #.o..o.#
+        #......#
+        #......#
+        .######.
       `),
-      dino(`
-        ...#.#.#.#...
-        ..#########..
-        ..#........#.
-        .##..@......#
-        ..#.....s...#
-        .##.........#
-        ..#.........#
-        .#.....#####.
-        ..#.#....#...
-      `, `
-        #.#....#.##..
-        .#..#..##....
-        .#...#...#...
-        ..##....#....
-        ....#.##.#...
-        ....###.###..
-      `, `
-        ..#....#..#..
-        ##..#...##...
-        .#...#...#...
-        ..##.....##..
-        ....##.#.##..
-        ......##.....
-      `)
-    ],
-    // O broto cresce em duas folhas e o pescoço fica longo.
-    vegetable: [
-      dino(`
-        ....##..#..
-        ......##...
-        ....#####..
-        ...#.....#.
-        ..#.@.....#
-        ..#...s...#
-        ..#.......#
-        ..#.......#
-      `, ...tail),
-      dino(`
-        ....##..##..
-        ......##....
-        .....#####..
-        ....#.....#.
-        ...#.@.....#
-        ...#...s...#
-        ...#.......#
-        ...#......#.
-        ..#....####.
-      `, ...steps),
-      dino(`
-        .....##...##.
-        .......###...
-        ......#####..
-        .....#.....#.
-        ....#.@.....#
-        ....#...s...#
-        .....#......#
-        .....#......#
-        ...##...####.
-      `, `
-        #.#..#..#....
-        .#.......#...
-        .#..#..#.#...
-        ..#.....#....
-        ..#.####.#...
-        ..##....##...
-      `, `
-        ..#..#..#....
-        ##.......#...
-        .#..#..#.#...
-        ..#.....#....
-        .##.###.##...
-        ...##.##.....
-      `),
-      dino(`
-        .....##...###
-        ......####...
-        ......#####..
-        .....#.....#.
-        ....#.@.....#
-        ....#...s...#
-        .....#......#
-        .....#......#
-        .....#..####.
-        ....##..#....
-      `, `
-        #.##.#...#...
-        .#.....#..#..
-        .#..#.....#..
-        ..#.####.##..
-        ..###..###...
-      `, `
-        ..##.#...#...
-        ##.....#..#..
-        .#..#.....#..
-        .##.###.#.#..
-        ...##.##..#..
-      `)
-    ],
-    // Gola em leque, chifre no nariz e uma clava na ponta da cauda.
-    pasta: [
-      dino(`
-        ...##..##..
-        ..#..##..#.
-        ..#......#.
-        ..#.@....##
-        .#....s...#
-        ..#.......#
-        ..#.......#
-      `, ...tail),
-      dino(`
-        ...##..##...
-        ..#..##..#..
+      rows(`
+        ...######...
         ..#......#..
-        ...#.@...##.
-        ..#....s...#
-        ..#........#
-        ..#........#
-        ..#....####.
-      `, ...steps),
-      dino(`
-        ...##.##.##..
-        ..#..#..#..#.
-        ..#.......#..
-        ...#..@...#.#
-        ..#.....s...#
-        ..#.........#
-        ..#.........#
-        ..#.....####.
-      `, `
-        ##.#....#....
-        ##...#...#...
-        .#.......#...
-        ..#.....#....
-        ..#.####.#...
-        ..###..###...
-      `, `
-        ...#....#....
-        ##...#...#...
-        ##.......#...
-        .##.....#....
-        .##.###.##...
-        ...##.##.....
+        .#........#.
+        #..........#
+        #..........#
+        #...o..o...#
+        #..........#
+        #..........#
+        #..........#
+        .#........#.
+        ..########..
+      `)
+    ],
+    meat: [
+      rows(`
+        .....##.......
+        ...######.....
+        ..#......#....
+        .#........#...
+        #..........#..
+        #..........#..
+        #..o...o...#..
+        #..........#..
+        #..........##.
+        #...........##
+        .#...........#
+        ..###########.
       `),
-      dino(`
-        ...##.##.##..
-        ..#..#..#..#.
-        .#..#...#..#.
-        ..#.......#..
-        ..#...@..##.#
-        .#......s...#
-        ..#.........#
-        ..#.........#
-        .#......####.
-      `, `
-        ##.#.....#...
-        ##...#....#..
-        .#........#..
-        ..#..#...#...
-        ..#.#####.#..
-        ..###...###..
-      `, `
-        ...#.....#...
-        ##...#....#..
-        ##........#..
-        .##..#...#...
-        .##.####.##..
+      rows(`
+        ....###......
+        ..#######....
+        .#.......#...
+        #.........#..
+        #.........#..
+        #..o..o...#..
+        #..........##
+        #...........#
+        #...........#
+        .#.........#.
+        ..#..##..##..
         ...##..##....
+      `),
+      rows(`
+        ....###.......
+        ..######......
+        .#.....##.....
+        #.......##....
+        #.o..o...#....
+        #........##...
+        #.........#...
+        #.........##..
+        .#..........##
+        ##.....#.....#
+        .#..........#.
+        .#.........#..
+        #..##..####...
+        .##..###......
+      `),
+      rows(`
+        ....###.........
+        ..######........
+        .#.....##.......
+        .#......##......
+        #..o.o...##.....
+        #........##.....
+        #.........##....
+        .##........##...
+        ..#...#.....##..
+        ###..##......###
+        ..#............#
+        ..#...#......##.
+        .##..##...####..
+        .#...#...##.....
+        ..###.####......
+      `)
+    ],
+    vegetable: [
+      rows(`
+        ...######.....
+        ..#......#....
+        .#........#...
+        #..........#..
+        #..........#..
+        #..o...o...#..
+        #..........#..
+        #..........##.
+        #...........##
+        .#...........#
+        ..###########.
+      `),
+      rows(`
+        ...######......
+        ..#......#.....
+        .#........#....
+        #..........#...
+        #..........#...
+        #..o...o...#...
+        #...........###
+        #.............#
+        #............##
+        .#..........##.
+        .#..####..###..
+        ..##....##.....
+      `),
+      rows(`
+        ..#####.......
+        .#.....#......
+        #.......#.....
+        #.o..o..#.....
+        #.......#.....
+        #.......#.....
+        .##.....##....
+        ..#......##...
+        .#........##..
+        .#.........###
+        .#...........#
+        .#..#..#..####
+        ..##.##.###...
+      `),
+      rows(`
+        ..####...........
+        .#....#..........
+        #......#.........
+        #.o.o..#.........
+        #......#.........
+        #......#.........
+        .###...#.........
+        ...#...#.........
+        ...#....##.......
+        ..#......###.....
+        .##........##....
+        .#..........##...
+        .#...........###.
+        .#..#..........##
+        .#..#..##..######
+        ..##.###.###.....
+      `)
+    ],
+    pasta: [
+      rows(`
+        ...######.....
+        #.#......#....
+        ##........#...
+        #..........#..
+        #..........#..
+        #..o...o...#..
+        #..........#..
+        #..........##.
+        #...........#.
+        .#...........#
+        ..############
+      `),
+      rows(`
+        ...######......
+        #.#......#.....
+        ##........#....
+        #..........#...
+        #..........#...
+        #..o...o...#...
+        #...........###
+        #.............#
+        #............##
+        .#..........##.
+        .#..####..###..
+        ..##....##.....
+      `),
+      rows(`
+        #..#####.........
+        ###....##........
+        ##......##.......
+        #........##......
+        #..o.o....#......
+        #.........#......
+        #.........##.....
+        #..........##....
+        .#..........##...
+        ..#..........##..
+        ..#............#.
+        ..#.............#
+        ..#..#..##...###.
+        ...##.##..###....
+      `),
+      rows(`
+        #...#####..........
+        ##.#######.........
+        ####....###........
+        ###......###.......
+        ##........##.......
+        #..o.o....##.......
+        #.........####.....
+        #.........##.##....
+        .#.......##...##...
+        ..##....##.....##..
+        ...#####........##.
+        ...#.............##
+        ..##..#....#......#
+        ..#..#...##...####.
+        ...##.###..###.....
       `)
     ]
   };
+  const ENDINGS = {
+    angel: rows(`
+      ........##.........
+      ..#...######..#....
+      .....#......#......
+      .#..#..#..#..#..#..
+      ....#........#.....
+      ....#.#....#.#.....
+      .##.#.######.#.###.
+      #..##.######.##...#
+      #...#..####..#....#
+      .#...#......#....#.
+      ..#...#######...#..
+      ...#..#.....#..#...
+      ....###......####..
+      ......#.........#..
+      .......#.......#...
+      ........#######....
+    `),
+    vampire: rows(`
+      ..#............#...
+      ...###......###....
+      ....##########.....
+      .....#......#......
+      ##..#.##..##.#...##
+      ###.#........#.####
+      #####.######.######
+      #####.#.##.#.######
+      #####.#.##.#.######
+      #.###..####..####.#
+      ..#.##......###.#..
+      ....###.....##.....
+      ......#.......##...
+      ......#........#...
+      .......#......#....
+      ........######.....
+    `),
+    grave: rows(`
+      ...#####......##..
+      ..#.....#.....##..
+      .#.......#..######
+      ..#.....#...######
+      ...#####......##..
+      ..............##..
+      ..#######.....##..
+      .#.......#....##..
+      #.........#.......
+      #.........###.....
+      #..#...#..#..#....
+      #.###.###.#...#...
+      #..#...#..#....##.
+      .#.......#.......#
+      ..#######.######..
+    `)
+  };
 
   const EYES = {
-    wide: ['##', '##'],
     awake: ['.#', '##'],
     happy: ['##', '..'],
     blink: ['..', '##'],
     sad: ['#.', '.#']
   };
   const SMILE = ['#.#', '.#.'];
-  const SIDE_SMILE = ['..#', '##.'];
   const FROWN = ['.#.', '#.#'];
-  const OPEN_MOUTH = ['###', '###'];
   const HEART = ['.#.#.', '#####', '.###.', '..#..'];
   const SUN = ['#...#', '..#..', '.###.', '..#..', '#...#'];
   const SNOW = ['#.#.#', '.###.', '#####', '.###.', '#.#.#'];
   const AID = ['..#..', '..#..', '#####', '..#..', '..#..'];
   const BOOK = ['##.##', '#.#.#', '#.#.#', '##.##', '..#..'];
   const BUBBLE = ['.#.', '#.#', '.#.'];
-  const WINGS = [
-    ['#...', '###.', '#..#', '.##.', '..##'],
-    ['..##', '.#.#', '#.#.', '##..']
-  ];
   const EGG = rows(`
     ....###....
     ...#...#...
@@ -364,17 +340,6 @@ import { prepareRotation, rotateShell } from './giro.js';
     ..##...##..
     ....###....
   `);
-  const PEEK = rows(`
-    ......##.....
-    .....####....
-    ...##....##..
-    ..#........#.
-    .#.@.....@..#
-    #...........#
-    #...........#
-    #....m......#
-    .#.........#.
-  `);
   const SHELL = rows(`
     #...#...#...#
     ##.#.#.#.#.##
@@ -383,23 +348,6 @@ import { prepareRotation, rotateShell } from './giro.js';
     ..##.....##..
     ....#####....
   `);
-  const MEMORIAL = rows(`
-    ...#####...
-    ..#.....#..
-    .#.......#.
-    .#.......#.
-    .#.......#.
-    .#.......#.
-    .#.......#.
-    .#.......#.
-    .#.......#.
-    ###########
-    #.........#
-    ###########
-  `);
-
-  // No cardápio cada prato ocupa até 11 colunas. Ao comer,
-  // a miniatura de cinco colunas cabe até ao lado do adulto.
   const BITES = {
     burger: ['.###.', '#...#', '#####', '.###.'],
     chicken: ['.##..', '####.', '###..', '...#.', '....#'],
@@ -536,6 +484,7 @@ import { prepareRotation, rotateShell } from './giro.js';
       mood: 3,
       education: 0,
       weight: 1,
+      stageWeight: 1,
       temperature: IDEAL_TEMP,
       acOn: false,
       lightsOn: true,
@@ -555,7 +504,6 @@ import { prepareRotation, rotateShell } from './giro.js';
       careGood: 0,
       careBad: 0,
       wakeCount: 1,
-      endingWake: null,
       seed: Math.floor(Date.now() % 2147483647)
     };
   }
@@ -574,7 +522,7 @@ import { prepareRotation, rotateShell } from './giro.js';
         if (typeof fallback === 'boolean' && typeof value === 'boolean') initial[key] = value;
         if (typeof fallback === 'number' && Number.isSafeInteger(value)) initial[key] = value;
       }
-      for (const key of ['birthAt', 'sickSince', 'sickSeenAt', 'lastEducationHour', 'lastProcessedHour', 'endingWake']) {
+      for (const key of ['birthAt', 'sickSince', 'sickSeenAt', 'lastEducationHour', 'lastProcessedHour']) {
         if (Number.isSafeInteger(saved[key])) initial[key] = saved[key];
       }
       for (const group of Object.keys(initial.foodBias)) {
@@ -583,7 +531,8 @@ import { prepareRotation, rotateShell } from './giro.js';
         if (saved.branch === group) initial.branch = group;
         if (saved.lastFoodGroup === group) initial.lastFoodGroup = group;
       }
-      if (['angel', 'devil', 'grave'].includes(saved.ending)) initial.ending = saved.ending;
+      if (['angel', 'vampire', 'grave'].includes(saved.ending)) initial.ending = saved.ending;
+      if (saved.ending === 'devil') initial.ending = 'vampire';
       if (Math.abs(initial.clockOffset) > 25 * HOUR_MS) initial.clockOffset = 0;
       initial.stage = clamp(initial.stage, 0, STAGE_DAYS.length - 1);
       // Partidas antigas começavam no dia zero e podiam acumular manhãs
@@ -592,7 +541,9 @@ import { prepareRotation, rotateShell } from './giro.js';
         const next = STAGE_DAYS[initial.stage + 1] ?? FAREWELL_DAY;
         initial.wakeCount = clamp(initial.wakeCount, STAGE_DAYS[initial.stage], next - 1);
       }
-      initial.weight = clamp(initial.weight, 1, 99);
+      initial.weight = clamp(initial.weight, 1, MAX_KG);
+      initial.stageWeight = Number.isSafeInteger(saved.stageWeight)
+        ? clamp(saved.stageWeight, 1, initial.weight) : initial.weight;
       initial.temperature = clamp(initial.temperature, 10, 40);
       initial.food = clamp(initial.food, 0, 8);
       initial.drink = clamp(initial.drink, 0, 4);
@@ -627,8 +578,8 @@ import { prepareRotation, rotateShell } from './giro.js';
       gridContext.fillRect(x * CELL, y * CELL, CELL - 1, CELL - 1);
     }
   }
-  let walkX = 4;
-  let walkDirection = 1;
+  let walkX = centerDino();
+  let walkDirection = -1;
   let audioContext = null;
   /* Áudio só depois do primeiro gesto: o alerta de “precisa de atenção” roda
      num timer e, antes disso, criava um AudioContext bloqueado (aviso no
@@ -672,7 +623,7 @@ import { prepareRotation, rotateShell } from './giro.js';
   }
 
   function displayDay() {
-    return state.ending ? FAREWELL_DAY : state.wakeCount;
+    return state.ending ? FAREWELL_DAY : STAGE_DAYS[state.stage];
   }
 
   function randomAt(value) {
@@ -780,15 +731,27 @@ import { prepareRotation, rotateShell } from './giro.js';
     // Uma doença ainda não vista com os dois medidores vazios interrompe
     // o crescimento. A ausência não pode consumir a vida toda antes do remédio.
     if (state.sick && state.sickSeenAt === null && !state.food && !state.drink) return;
+    // https://tasvideos.org/HomePages/MUGG/DinkieDino#EvolutionLevel
+    // O relato só quantifica o primeiro salto. Para os seguintes, combinamos
+    // a duração mínima de cada fase com ganho de peso desde a última troca.
+    // Ao atingir o limite do visor, basta cumprir a duração.
+    const nextDay = STAGE_DAYS[state.stage + 1];
+    if (state.wakeCount + 1 === nextDay) {
+      const target = state.stage === 0 ? FIRST_GROWTH_KG : Math.min(MAX_KG, state.stageWeight + 1);
+      if (state.weight < target) return;
+    }
     state.wakeCount += 1;
     if (state.wakeCount === FAREWELL_DAY) {
-      state.ending = randomAt(index + 71) < 0.5 ? 'angel' : 'devil';
-      state.endingWake = state.wakeCount;
+      // Não há relação confirmada entre a dieta e o final.
+      state.ending = randomAt(index + 71) < 0.5 ? 'angel' : 'vampire';
       state.careGood += 1;
-    } else if (state.wakeCount === STAGE_DAYS[state.stage + 1]) {
+    } else if (state.wakeCount === nextDay) {
       state.stage += 1;
-      // A dieta dos dois primeiros dias define a espécie ao acordar no terceiro.
+      state.stageWeight = state.weight;
+      // A dieta dos dois primeiros níveis define a espécie no terceiro.
       if (state.stage === 2 && !state.branch) state.branch = chooseBranch();
+      walkX = centerDino();
+      walkDirection = -1;
     } else return;
     sound.happy();
   }
@@ -799,18 +762,16 @@ import { prepareRotation, rotateShell } from './giro.js';
     const hour = date.getHours();
     const hourStart = date.setMinutes(0, 0, 0);
 
-    if (state.ending === 'angel' || state.ending === 'devil') {
-      if (hour === 9) {
+    if (state.ending) {
+      // A despedida dura até o próximo despertar, inclusive em partidas antigas.
+      if (hour === 9 && state.ending !== 'grave') {
         state.wakeCount += 1;
-        if (state.endingWake !== null && state.wakeCount > state.endingWake) {
-          state.alive = false;
-          state.ending = 'grave';
-          sound.death();
-        }
+        state.alive = false;
+        state.ending = 'grave';
+        sound.death();
       }
       return;
     }
-    if (state.ending === 'grave') return;
 
     const temperatureStep = Math.floor(randomAt(index) * 9);
     state.temperature = clamp(state.temperature + (state.acOn ? -temperatureStep : temperatureStep), 10, 40);
@@ -818,11 +779,12 @@ import { prepareRotation, rotateShell } from './giro.js';
     // Com água e comida completas, ganha 1 kg a cada hora acordado.
     // A primeira refeição é consumida às 10h e a última às 20h.
     if (hour >= 9 && hour < 21 && state.food === 8 && state.drink === 4) {
-      state.weight = clamp(state.weight + 1, 1, 99);
+      state.weight = clamp(state.weight + 1, 1, MAX_KG);
     }
     if (hour === 9) {
       state.lightsOn = true;
       growOnWaking(index);
+      if (state.ending) return;
     } else if (hour >= 10 && hour < 21) {
       const early = state.stage === 0;
       state.food = clamp(state.food - (early ? 4 : 2), 0, 8);
@@ -876,6 +838,7 @@ import { prepareRotation, rotateShell } from './giro.js';
     checkSickness(gameTimestamp());
     // A aba pode ter sido fechada no cardápio ou durante uma partida.
     if (state.ending || (isSleeping() && ['food', 'rps'].includes(uiMode))) {
+      if (state.ending) menu.close();
       uiMode = 'idle';
       rps = null;
       animation = null;
@@ -1083,8 +1046,8 @@ import { prepareRotation, rotateShell } from './giro.js';
     audioUnlocked = true;
     ensureAudio();
     if (animation) return;
-    if (restore.hidden === false && state.initialized && (!state.alive || state.ending) && code === 'ENTER') {
-      resetDevice();
+    if (state.ending || !state.alive) {
+      if (!restore.hidden && state.ending === 'grave' && code === 'ENTER') resetDevice();
       return;
     }
 
@@ -1241,7 +1204,7 @@ import { prepareRotation, rotateShell } from './giro.js';
 
     if (heldButtons.has('ESC') && heldButtons.has('ENTER') && !clockComboTimer && state.initialized && ['idle', 'clock'].includes(uiMode)) {
       clockComboTimer = setTimeout(() => {
-        if (controlsBlocked()) return;
+        if (controlsBlocked() || state.ending) return;
         const now = gameDate();
         clockHour = now.getHours();
         clockMinute = now.getMinutes();
@@ -1424,8 +1387,8 @@ import { prepareRotation, rotateShell } from './giro.js';
   function showPet() {
     cancelAll();
     welcomeBack = null;
-    walkX = 4;
-    walkDirection = 1;
+    walkX = centerDino();
+    walkDirection = -1;
     uiMode = state.initialized ? 'idle' : 'clock_wait';
     selectedSide = null;
     selectedIndex = -1;
@@ -1465,7 +1428,7 @@ import { prepareRotation, rotateShell } from './giro.js';
   resetButton.addEventListener('click', () => {
     audioUnlocked = true;
     cancelAll();
-    if (!state.initialized || state.ending || !state.alive) return resetDevice();
+    if (!state.initialized || !state.alive) return resetDevice();
     sound.cancel();
     confirmReset.showModal();
   });
@@ -1557,15 +1520,16 @@ import { prepareRotation, rotateShell } from './giro.js';
       return { key: 'rps', text };
     }
     if (uiMode === 'stats') {
-      const pages = ['Humor', 'Estudo', 'Peso', 'Comida', 'Água', 'Temperatura'];
+      const pages = ['Humor', 'Estudo', `Peso · Nível ${state.stage + 1}`, 'Comida', 'Água', 'Temperatura'];
       return { key: 'stats', text: pages[statsPage] + ' · ' + (statsPage + 1) + '/6 · ◀ ▶ muda a página. ESC volta.' };
     }
     if (!state.initialized) return { key: 'none', text: 'Aperte Enter para começar.' };
     if (!state.alive || state.ending === 'grave') {
       return { key: 'grave', text: 'O Dino virou estrelinha. Que tal chocar um ovo novo?', action: 'egg' };
     }
-    if (state.ending === 'angel' || state.ending === 'devil') {
-      return { key: 'ending', text: 'O Dino cresceu e partiu em aventura! Quer começar outro?', action: 'egg' };
+    if (state.ending) {
+      const form = state.ending === 'angel' ? 'anjo' : 'vampiro';
+      return { key: 'ending', text: `O Dino virou ${form}. A despedida termina às 9h.` };
     }
     if (state.sick) return { key: 'sick', text: 'O Dino ficou doente e precisa de remédio.', need: 'sick' };
     if (!state.lightsOn && !isSleeping()) return { key: 'dark', text: 'O Dino já acordou. Acenda a luz.', need: 'light' };
@@ -1670,11 +1634,11 @@ import { prepareRotation, rotateShell } from './giro.js';
         const mark = line[col];
         if (mark === '.') continue;
         const px = x + (flip ? width - 1 - col : col);
-        if (mark === '#') dot(px, y + row);
+        if (mark === '#' || mark === 'o') dot(px, y + row);
+        if (mark === 'o' && mood === 'blink') dot(px + (flip ? -1 : 1), y + row);
         if (mark === '@') drawMatrix(EYES[mood] || EYES.awake, px - Number(flip), y + row, flip, 2, mood, dot);
-        if (mark === 'm' || mark === 's') {
-          const smile = mark === 's' ? SIDE_SMILE : SMILE;
-          const lips = mood === 'sad' ? FROWN : mood === 'bite' ? OPEN_MOUTH : smile;
+        if (mark === 'm') {
+          const lips = mood === 'sad' ? FROWN : SMILE;
           drawMatrix(lips, px - (flip ? 2 : 0), y + row, flip, 3, mood, dot);
         }
       }
@@ -1697,49 +1661,49 @@ import { prepareRotation, rotateShell } from './giro.js';
     }
   }
 
-  function getDinoFrames() {
+  function getDino() {
     if (state.stage < 2) return SPRITES.common[state.stage];
     return SPRITES[state.branch || 'pasta'][state.stage - 2];
   }
 
-  function drawDinoAt(x, floorY, flip, step, mood, profile = getDinoFrames()) {
-    const base = profile.poses[step];
-    const waist = floorY - base.length;
-    const young = profile === hatchling || profile === baby;
-    const expression = young && mood === 'awake' ? 'wide' : mood;
-    drawMatrix(profile.top, x, waist - profile.top.length, flip, profile.width, expression);
-    drawMatrix(base, x, waist, flip, profile.width);
+  function centerDino() {
+    return Math.floor((GRID_W - getDino()[0].length) / 2);
   }
 
-  // A cartela no manual usa as mesmas poses do LCD sem avançar a partida.
+  function drawDinoAt(x, floorY, flip = false, mood = 'awake') {
+    const sprite = getDino();
+    // O adulto de 16 linhas já ocupa toda a altura do LCD.
+    drawMatrix(sprite, x, Math.max(0, floorY - sprite.length), flip, sprite[0].length, mood);
+  }
+
+  // Manual e visor compartilham os mesmos pontos, sem ajustar cada desenho
+  // ao tamanho da moldura. As formas pequenas mantêm a escala do filhote.
   document.getElementById('growth').addEventListener('toggle', event => {
     const chart = event.target.querySelector('.growth-chart');
-    for (const [branch, name, meals] of [
-      ['meat', 'Tiranossauro', 'Hambúrguer ou frango'],
-      ['vegetable', 'Brontossauro', 'Cenoura ou maçã'],
-      ['pasta', 'Tricerátops', 'Macarrão']
-    ]) {
-      const heading = document.createElement('h3');
-      const food = document.createElement('span');
-      food.textContent = meals;
-      heading.append(name, food);
-      chart.append(heading);
-      [...SPRITES.common, ...SPRITES[branch]].forEach(({ top, poses, width }, i) => {
-        const frame = document.createElement('figure');
-        const label = document.createElement('figcaption');
-        label.textContent = 'Dia ' + STAGE_DAYS[i];
-        const image = document.createElement('canvas');
-        image.width = GRID_W;
-        image.height = GRID_H;
-        const ink = image.getContext('2d');
-        ink.fillStyle = '#1b3359';
-        const sprite = top.concat(poses[0]);
-        drawMatrix(sprite, Math.floor((GRID_W - width) / 2), GRID_H - sprite.length,
-          false, width, 'awake', (x, y) => ink.fillRect(x, y, 1, 1));
-        frame.append(image, label);
-        chart.append(frame);
-      });
+    function tile(parent, sprite, label) {
+      const figure = document.createElement('figure');
+      const image = document.createElement('canvas');
+      image.width = GRID_W;
+      image.height = GRID_H;
+      image.setAttribute('role', 'img');
+      image.setAttribute('aria-label', label);
+      const ink = image.getContext('2d');
+      ink.fillStyle = '#1b3359';
+      const width = sprite[0].length;
+      drawMatrix(sprite, Math.floor((GRID_W - width) / 2), Math.floor((GRID_H - sprite.length) / 2),
+        false, width, 'awake', (x, y) => ink.fillRect(x, y, 1, 1));
+      figure.append(image);
+      parent.append(figure);
     }
+    for (const line of chart.querySelectorAll('[data-path]')) {
+      const branch = line.dataset.path;
+      const first = branch === 'common' ? 1 : 3;
+      SPRITES[branch].forEach((sprite, i) => tile(line, sprite, 'Nível ' + (first + i)));
+    }
+    const endings = chart.querySelector('.endings');
+    tile(endings, ENDINGS.angel, 'Anjo');
+    tile(endings, ENDINGS.vampire, 'Vampiro');
+    tile(endings, ENDINGS.grave, 'Lápide');
   }, { once: true });
 
   function sparkle(x, y, bright) {
@@ -1748,17 +1712,6 @@ import { prepareRotation, rotateShell } from './giro.js';
       pixel(x - 1, y); pixel(x + 1, y);
       pixel(x, y - 1); pixel(x, y + 1);
     }
-  }
-
-  function peeking() {
-    const bob = Math.floor(frame / 2) % 2;
-    const eyes = frame % 10 === 0 ? 'blink' : frame % 5 ? 'wide' : 'awake';
-    drawMatrix(PEEK, 2, bob, false, 13, eyes);
-    if (!bob) { pixel(3, 9); pixel(13, 9); }
-    drawMatrix(SHELL, 2, 10);
-    drawMatrix(HEART, 14, 1 - bob);
-    sparkle(1, 2, !bob);
-    sparkle(17, 10, bob);
   }
 
   function drawClock(setting = false) {
@@ -1848,84 +1801,57 @@ import { prepareRotation, rotateShell } from './giro.js';
     const { type, data } = animation;
     const phase = Math.min(3, Math.floor(progress * 4));
     const step = phase % 2;
-    const width = getDinoFrames().width;
-    const centered = Math.floor((GRID_W - width) / 2);
+    const width = getDino()[0].length;
     const end = phase === 3;
     if (type === 'hatch') {
+      const centered = centerDino();
       if (phase < 2) {
         drawMatrix(EGG, 4 + phase, 2);
         if (phase) drawMatrix(['#...#...#', '.#.#.#.#.', '..#...#..'], 6, 6);
       } else if (phase === 2) {
-        peeking();
+        drawDinoAt(centered, 10);
+        drawMatrix(SHELL, 3, 10);
       } else {
-        drawDinoAt(4, 13, false, 1, 'happy', hatchling);
+        drawDinoAt(centered, 12);
         sparkle(1, 6, true); sparkle(17, 4, true);
       }
       return;
     }
 
+    // Nos perfis largos, só o canto acima da cauda fica livre em todas
+    // as fases. Mova os acessórios para lá, nunca corte ou escale o Dino.
+    const wide = width > 13;
+    const x = wide ? 0 : 13 - width;
+    const y = wide ? 0 : 6;
+    const blink = type === 'bath' || type === 'pet' || type === 'refuse';
+    drawDinoAt(x, 15 + step, !wide && type !== 'refuse', blink && !step ? 'blink' : 'awake');
     if (type === 'bath') {
-      drawDinoAt(centered, 15 + step, false, 0, step ? 'happy' : 'blink');
-      drawMatrix(BUBBLE, 0, 10 - phase * 3);
-      drawMatrix(BUBBLE, 16, 7 - phase * 2);
-      return;
-    }
-
-    // O adulto ocupa no máximo 13 colunas. Uma coluna livre o separa
-    // das cinco destinadas a objetos, símbolos e refeições.
-    const x = 13 - width;
-    if (type === 'eat' || type === 'drink') {
-      drawDinoAt(x, 15 + step, false, step, end ? 'happy' : step ? 'bite' : 'awake');
+      drawMatrix(BUBBLE, 16, 3 - phase);
+      if (!wide) drawMatrix(BUBBLE, 14, 10 - phase);
+    } else if (type === 'eat' || type === 'drink') {
       if (end) {
-        sparkle(16, 5, true);
+        sparkle(16, y + 2, true);
       } else if (type === 'drink') {
-        pixel(14, 6, 1, 6); pixel(18, 6, 1, 6); pixel(15, 12, 3);
-        pixel(15, 7 + phase * 2, 3, 5 - phase * 2);
-        pixel(13, 4, 4); pixel(16, 5, 1, 2);
+        pixel(14, y, 1, 5); pixel(18, y, 1, 5); pixel(15, y + 5, 3);
+        pixel(15, y + 1 + phase, 3, 4 - phase);
       } else {
         const bite = BITES[data.food.id];
-        drawMatrix(bite.slice(phase), 14, 10 - bite.length + phase);
-        if (phase) pixel(15 + phase, 11 + phase);
+        drawMatrix(bite.slice(phase), 14, y + phase);
+        if (phase) pixel(15 + phase, y + 5);
       }
     } else if (type === 'study') {
-      drawDinoAt(x, 15 + step, false, 0, end ? 'happy' : 'awake');
-      drawMatrix(BOOK, 14, 9);
-      pixel(step ? 15 : 17, 11);
-      if (end) sparkle(16, 5, true);
+      drawMatrix(BOOK, 14, y);
+      pixel(step ? 15 : 17, y + 2);
     } else if (type === 'ac') {
-      drawDinoAt(x, 15, false, step, 'awake');
-      drawMatrix(data.on ? SNOW : SUN, 14, 2 + step);
-      pixel(14 + step, 10, 4); pixel(15 - step, 12, 4);
+      drawMatrix(data.on ? SNOW : SUN, 14, step);
     } else if (type === 'medicine') {
-      drawDinoAt(x, 15 + step, false, 0, end ? 'happy' : 'sad');
-      drawMatrix(AID, 14, 8 - 2 * phase);
-      if (end) sparkle(16, 11, true);
+      if (end) sparkle(16, y + 2, true);
+      else drawMatrix(AID, 14, wide ? step : 8 - 2 * phase);
     } else if (type === 'pet') {
-      drawDinoAt(x, 15 + step, false, step, 'happy');
-      drawMatrix(HEART, 14, 10 - 3 * phase);
+      drawMatrix(HEART, 14, wide ? 2 - Math.floor(phase / 2) : 10 - 3 * phase);
     } else if (type === 'refuse') {
-      drawDinoAt(x, 15 + step, true, 0, 'sad');
-      drawMatrix(['#...#', '.#.#.', '..#..', '.#.#.', '#...#'], 14, 4 + step);
+      drawMatrix(['#...#', '.#.#.', '..#..', '.#.#.', '#...#'], 14, y + step);
     }
-  }
-
-  function drawEnding() {
-    const bob = frame % 2;
-    if (!state.alive || state.ending === 'grave') {
-      drawMatrix(MEMORIAL, 4, 3);
-      drawMatrix(HEART, 7, 6);
-      sparkle(2, 6, bob); sparkle(16, 4, !bob);
-      return;
-    }
-    const angel = state.ending === 'angel';
-    drawDinoAt(4, 14 - bob, false, bob, angel ? 'happy' : 'awake', hatchling);
-    if (angel) {
-      drawMatrix(['.#####.', '#.....#', '.#####.'], 6, 1 - bob);
-    } else {
-      drawMatrix(['#.....#', '##...##', '.##.##.'], 6, 2 - bob);
-    }
-    drawMatrix(WINGS[bob], 0, 6 + bob * 3);
-    drawMatrix(WINGS[bob], 15, 6 + bob * 3, true);
   }
 
   function render(timestamp, advance) {
@@ -1939,7 +1865,10 @@ import { prepareRotation, rotateShell } from './giro.js';
     if (screenOff) return;
     ctx.drawImage(lcdGrid, 0, 0);
     ctx.fillStyle = cachedInk;
-    if (uiMode === 'clock_wait') { peeking(); return; }
+    if (uiMode === 'clock_wait') {
+      drawDinoAt(centerDino(), 14 + frame % 2);
+      return;
+    }
     if (uiMode === 'clock_set') { drawClock(true); return; }
     if (uiMode === 'clock') { drawClock(); return; }
     if (uiMode === 'stats') { drawStats(); return; }
@@ -1954,39 +1883,44 @@ import { prepareRotation, rotateShell } from './giro.js';
     }
 
     if (!state.initialized) return;
-    if (!state.alive || state.ending) { drawEnding(); return; }
+    if (!state.alive || state.ending) {
+      const last = ENDINGS[state.ending || 'grave'];
+      drawMatrix(last, 0, GRID_H - last.length);
+      return;
+    }
 
-    const width = getDinoFrames().width;
-    const rest = 13 - width;
+    const width = getDino()[0].length;
     const bob = frame % 2;
-    if (state.dirty) {
-      drawMatrix(['..#..', '.###.', '#####'], 14, 12);
-      pixel(15 + bob, 10); pixel(17 - bob, 9);
-    }
-    if (isSleeping()) {
-      drawDinoAt(rest, 15 + bob, false, 0, 'blink');
-      drawText('Z', 2 - bob, 16);
-      return;
-    }
-
+    const asleep = isSleeping();
     const cold = state.temperature < 20;
-    if (state.sick || cold || state.temperature > 30) {
-      drawDinoAt(rest, 15 + (cold ? bob : 0), false, 0, 'sad');
-      drawMatrix(state.sick ? AID : cold ? SNOW : SUN, 14, 1 + bob);
+    const alert = state.sick || cold || state.temperature > 30;
+    const wide = width > 13;
+    if (asleep || alert || (state.dirty && wide)) {
+      drawDinoAt(Math.max(0, 13 - width), 15 + bob, false, asleep ? 'blink' : 'awake');
+      // Alterne os avisos quando só há espaço para um símbolo.
+      if (state.dirty && wide && (!(asleep || alert) || frame % 6 < 2)) {
+        drawDirt(0, bob);
+      } else {
+        if (asleep) drawText('Z', bob, 16);
+        else drawMatrix(state.sick ? AID : cold ? SNOW : SUN, 14, bob);
+        if (state.dirty && !wide) drawDirt(9, bob);
+      }
       return;
     }
-
-    // Reserva a lateral quando há sujeira, inclusive se o Dino crescer.
+    if (state.dirty) drawDirt(9, bob);
     const right = (state.dirty ? 13 : GRID_W) - width;
     const moving = frame % 10 < 7;
     if (advance && moving) walkX += walkDirection;
     walkX = clamp(walkX, 0, right);
     if (walkX >= right) walkDirection = -1;
-    if (walkX <= 0) walkDirection = 1;
-    const pose = moving ? bob : 0;
-    const mood = frame % 10 === 8 ? 'blink' : state.mood === 0 ? 'sad' : 'awake';
-    const floor = state.stage < 2 ? 13 : 15;
-    drawDinoAt(walkX, floor + pose, walkDirection < 0, pose, mood);
+    else if (walkX <= 0) walkDirection = 1;
+    const floor = state.stage < 2 ? 14 : 15;
+    drawDinoAt(walkX, floor + (moving ? bob : 0), walkDirection > 0, frame % 10 === 8 ? 'blink' : 'awake');
+  }
+
+  function drawDirt(y, bob) {
+    drawMatrix(['..#..', '.###.', '#####'], 14, y + 3);
+    pixel(15 + bob, y + 1); pixel(17 - bob, y);
   }
 
   updateSoundLabel();
