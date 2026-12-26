@@ -538,7 +538,7 @@ export function createTerrain(quality) {
     ground.add(G.path, S.path, 0xeee3cf);
     ground.add(G.soil, S.soil, 0x5b4431);
     ground.add(G.sand, S.sand);
-    const surface = groundMaterial(quality?.id === 'low' ? 256 : 512, uTime);
+    const surface = groundMaterial(512, uTime);
 
     const canalNormal = textureSet('waterNormal').normalMap.clone();
     canalNormal.needsUpdate = true;

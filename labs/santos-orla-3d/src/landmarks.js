@@ -474,9 +474,9 @@ export function createLandmarks(quality, batch, ground) {
     {
         const cx = 175;
         const cz = 26;
+        ground.add(applyWorldUV(new THREE.CircleGeometry(8.8, 40).rotateX(-Math.PI / 2).translate(cx, Y + 0.06, cz), 5.4), S.mosaic);
         const parts = [];
         parts.push(
-            P.cyl(8.8, 8.8, 0.06, cx, Y + 0.05, cz, 0xd8d2c4, 40),
             P.cyl(6.4, 6.6, 0.42, cx, Y + 0.22, cz, 0xe8e4da, 36),
             P.cyl(1.15, 1.5, 1.15, cx, Y + 0.86, cz, 0xc2bdb0, 16)
         );

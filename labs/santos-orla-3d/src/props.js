@@ -409,7 +409,7 @@ export function createProps(quality, terrain, batch) {
         ], totems);
     }
 
-    // ---------- placas das sete praias, no passeio ----------
+    // ---------- placas das sete praias, encostadas na mureta ----------
     const BEACHES = [['JOSÉ MENINO', -290], ['POMPÉIA', -204], ['GONZAGA', -92], ['BOQUEIRÃO', -6], ['EMBARÉ', 84], ['APARECIDA', 178], ['PONTA DA PRAIA', 262]];
     for (const [name, x] of BEACHES) {
         const face = batch.sign(256, 72, 2.3, 0.65, (g, w, h) => {
@@ -429,7 +429,7 @@ export function createProps(quality, terrain, batch) {
             P.box(2.38, 0.72, 0.05, 0, 2.35, 0, 0xe4e6e6),
             steel(P.cyl(0.04, 0.045, 2.72, -1.0, 1.36, 0, GALV, 8)),
             steel(P.cyl(0.04, 0.045, 2.72, 1.0, 1.36, 0, GALV, 8))
-        ], [{ x, y: LAND_Y, z: ZONES.promenade[1] - 1.5 }]);
+        ], [{ x, y: LAND_Y, z: ZONES.promenade[1] - 0.5 }]);
     }
 
     // ---------- bancos e lixeiras ----------

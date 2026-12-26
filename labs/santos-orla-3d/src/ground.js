@@ -226,8 +226,8 @@ function groundTextures(size) {
             }
         }
         bake(S.sand, h, 2.6, (i) => {
-            const v = 0.79 + (h[i] - 0.5) * 0.11 + (grain[i] - 0.5) * 0.075 + (grain[i] > 0.986 ? 0.1 : grain[i] < 0.012 ? -0.17 : 0);
-            set(v * 0.985, v * 0.91, v * 0.785, 0.94);
+            const v = 0.735 + (h[i] - 0.5) * 0.11 + (grain[i] - 0.5) * 0.075 + (grain[i] > 0.986 ? 0.1 : grain[i] < 0.012 ? -0.17 : 0);
+            set(v * 1.005, v * 0.905, v * 0.755, 0.94);
         });
     }
 
@@ -315,7 +315,6 @@ float roadPaint(vec3 p, int code, float wear) {
         else {
             float dash = bandAt(fract(p.x / 7.0) - 0.25, 0.25, ax / 7.0);
             k = max(bandAt(q - ${n2(lane)}, 0.065, az), bandAt(q - ${n2(lane * 2)}, 0.065, az)) * dash;
-            k = max(k, max(bandAt(q - 0.34, 0.05, az), bandAt(q - ${n2(lane * 3 - 0.34)}, 0.05, az)));
         }
     }
     return k * smoothstep(0.02, 0.5, wear);
@@ -368,7 +367,7 @@ export function groundMaterial(size, uTime) {
                 if (layer == 0 || layer == 3 || layer == 4) {
                     vec3 far = texture(uColor, vec3(vGuv.yx * 0.173 + 0.31, float(layer))).rgb;
                     vec3 wide = texture(uColor, vec3(vGuv * 0.031 + 0.67, float(layer))).rgb;
-                    vec3 mean = layer == 0 ? vec3(0.078) : layer == 3 ? vec3(0.13, 0.27, 0.042) : vec3(0.565, 0.475, 0.345);
+                    vec3 mean = layer == 0 ? vec3(0.078) : layer == 3 ? vec3(0.13, 0.27, 0.042) : vec3(0.5, 0.395, 0.265);
                     base *= mix(vec3(1.0), far * wide / (mean * mean), layer == 4 ? 0.62 : 0.4);
                 }
                 base *= vGround.rgb;`)

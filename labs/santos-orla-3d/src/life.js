@@ -1,10 +1,10 @@
 /**
  * Vida na orla: gente de verdade (corpos de figure.js, multidão instanciada de crowd.js e
  * marcha procedural do kit gfx/human) — pedestres no calçadão, no passeio da praia e nos
- * caminhos do jardim, corredores, quem passeia com cachorro, ciclistas na ciclovia, gente
- * nos bancos, nas mesas dos quiosques, nas cadeiras e cangas da praia, rodas de conversa,
- * banhistas com água pela cintura, surfistas esperando a série no José Menino, pescadores
- * no deck e gaivotas/urubus planando.
+ * caminhos do jardim, corredores, ciclistas na ciclovia, gente nos bancos, nas mesas dos
+ * quiosques, nas cadeiras e cangas da praia, rodas de conversa, banhistas com água pela
+ * cintura, surfistas esperando a série no José Menino, pescadores no deck e gaivotas/urubus
+ * planando.
  *
  * Regras:
  *   - quem anda segue um "trilho" z = f(x) e inverte nas pontas do seu trecho; a fase da
