@@ -20,7 +20,9 @@ import { LAND_Y, warpZ, warpSlope, bandScale } from './config.js';
 const GLOW = 14;
 const ATLAS_W = 2048;
 const ATLAS_H = 1024;
-const SLICE = 88;
+// uma fatia por setor (176 m): o setor já é a unidade de entrada e saída, e fatiar ao meio
+// dobrava os draw calls do lote (cor + sombra) para descartar poucos triângulos a mais
+const SLICE = 176;
 
 const _q = new THREE.Quaternion();
 const _e = new THREE.Euler();

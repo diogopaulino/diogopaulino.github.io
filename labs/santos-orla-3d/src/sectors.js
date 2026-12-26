@@ -12,7 +12,7 @@
  *
  * Os geradores trabalham com [X_WEST, X_EAST] do setor (config.setRange). O que é
  * instanciado (árvores, halos) vai para os lotes globais de visibility.js; o resto fica num
- * grupo do setor, com no máximo 2 fatias de chão e 2 de mobiliário por material.
+ * grupo do setor, com uma fatia de chão e uma de mobiliário por material.
  */
 import * as THREE from 'three';
 import { SECTOR, SECTOR_ORIGIN, SECTOR_COUNT, setRange, sectorOf, warpZ } from './config.js';

@@ -8,7 +8,7 @@
  *   - Guarda-sóis de gomos, cadeiras de alumínio, cangas, coolers, bolas e baldinhos;
  *   - Traves de futebol, redes de vôlei/futevôlei, chuveiros e abrigos de ônibus.
  *
- * Tudo que é opaco entra no `StaticBatch` (1 material, fatias de 88 m). Fora dele ficam só
+ * Tudo que é opaco entra no `StaticBatch` (1 material, uma fatia por setor). Fora dele ficam só
  * as redes (alfa), os halos e as poças de luz dos quiosques.
  *
  * Um setor por chamada (ver config.js): as peças-modelo são montadas uma vez e guardadas no

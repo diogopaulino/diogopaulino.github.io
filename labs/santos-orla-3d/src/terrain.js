@@ -700,7 +700,7 @@ export function createTerrain(quality) {
         ground,
         /** Fecha o lote depois que os marcos entregaram paredes, telhados e píeres. */
         seal() {
-            root.add(...ground.build(surface, x0, x1, 2));
+            root.add(...ground.build(surface, x0, x1, 1));
         },
         openings,
         openingsNear,
