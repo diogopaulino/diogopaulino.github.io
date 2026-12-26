@@ -11,22 +11,119 @@ function attach(bone, parts) {
 }
 
 const ink = 0x17232e, canvas = 0xb45a2c, piping = 0xe5b77c;
+
+// Tronco do kit gfx/human (biotipo padrão, de camiseta): [y, rx, rz, zOff, n], já com a folga do tecido.
+const TORSO = [[1.03, 0.159, 0.115, 0.002, 2.3], [1.09, 0.149, 0.107, 0.004, 2.3], [1.18, 0.159, 0.113, 0.008, 2.4],
+    [1.26, 0.173, 0.123, 0.012, 2.5], [1.33, 0.182, 0.125, 0.01, 2.5], [1.4, 0.185, 0.111, 0.004, 2.6],
+    [1.44, 0.157, 0.097, 0.002, 2.4], [1.468, 0.082, 0.07, 0.004, 2.1]];
+const CHEST_Y = 1.26;
+
+/**
+ * Ponto sobre o tronco, no espaço do osso do peito. Cada anel do kit é uma superelipse:
+ *   x = rx · sgn(cos a) · |cos a|^(2/n)      z = zOff + rz · sgn(sin a) · |sin a|^(2/n)
+ * a = 0 no flanco esquerdo, +90° no peito, −90° nas costas.
+ */
+function onTorso(y, a) {
+    let i = 0;
+    while (i < TORSO.length - 2 && y > TORSO[i + 1][0]) i++;
+    const A = TORSO[i], B = TORSO[i + 1];
+    const k = Math.min(1, Math.max(0, (y - A[0]) / (B[0] - A[0])));
+    const at = (j) => A[j] + (B[j] - A[j]) * k;
+    const e = 2 / at(4), c = Math.cos(a), sn = Math.sin(a);
+    return new THREE.Vector3(at(1) * Math.sign(c) * Math.abs(c) ** e, y - CHEST_Y,
+        at(3) + at(2) * Math.sign(sn) * Math.abs(sn) ** e);
+}
+
+/** Normal para fora do tronco: produto das derivadas da superfície em y e em a (diferenças centrais). */
+function torsoNormal(y, a, out) {
+    const da = onTorso(y, a + 0.04).sub(onTorso(y, a - 0.04));
+    const dy = onTorso(y + 0.004, a).sub(onTorso(y - 0.004, a));
+    out.crossVectors(dy, da).normalize();
+    const p = onTorso(y, a);
+    if (out.x * p.x + out.z * p.z + out.y * 0.02 < 0) out.negate();
+    return out;
+}
+
+/** Fita chata assentada no tronco: passa pelos pontos [y, ângulo em graus], com largura e espessura em metros. */
+function webbing(path, side, width, thick, color) {
+    const ys = new THREE.SplineCurve(path.map(([y, a], i) => new THREE.Vector2(i, y)));
+    const as = new THREE.SplineCurve(path.map(([, a], i) => new THREE.Vector2(i, a)));
+    const n = (path.length - 1) * 5;
+    const inner = [], outer = [];
+    const normal = new THREE.Vector3();
+    for (let i = 0; i <= n; i++) {
+        const t = i / n;
+        const y = ys.getPoint(t).y;
+        const a = as.getPoint(t).y * Math.PI / 180;
+        const ang = side > 0 ? a : Math.PI - a;
+        torsoNormal(y, ang, normal);
+        const p = onTorso(y, ang).addScaledVector(normal, 0.002);
+        inner.push(p);
+        outer.push(p.clone().addScaledVector(normal, thick));
+    }
+    const pos = [], idx = [];
+    const tan = new THREE.Vector3(), up = new THREE.Vector3(), across = new THREE.Vector3();
+    for (let i = 0; i <= n; i++) {
+        tan.subVectors(inner[Math.min(n, i + 1)], inner[Math.max(0, i - 1)]).normalize();
+        up.subVectors(outer[i], inner[i]).normalize();
+        across.crossVectors(tan, up).normalize().multiplyScalar(width / 2);
+        for (const [base, k] of [[inner[i], -1], [outer[i], -1], [outer[i], 1], [inner[i], 1]]) {
+            pos.push(base.x + across.x * k, base.y + across.y * k, base.z + across.z * k);
+        }
+        if (i < n) {
+            const o = i * 4;
+            for (let f = 0; f < 3; f++) idx.push(o + f, o + f + 1, o + f + 4, o + f + 1, o + f + 5, o + f + 4);
+        }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    // a normal tem de apontar para fora do corpo; a ordem dos vértices muda com o lado
+    const out = new THREE.Vector3().subVectors(outer[n >> 1], inner[n >> 1]);
+    const nm = g.attributes.normal;
+    const mid = ((n >> 1) * 4 + 1) * 3;
+    if (out.x * nm.array[mid] + out.y * nm.array[mid + 1] + out.z * nm.array[mid + 2] < 0) {
+        for (let i = 0; i < idx.length; i += 3) [idx[i], idx[i + 1]] = [idx[i + 1], idx[i]];
+        g.setIndex(idx);
+        g.computeVertexNormals();
+    }
+    return P.geo(g, color);
+}
+
+/** Caixa de cantos arredondados (superelipsoide de expoente e), afinando para o topo. */
+function pouch(hx, hy, hz, x, y, z, color, e = 0.55, taper = 0) {
+    const g = new THREE.SphereGeometry(1, 20, 14);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+        const vx = p.getX(i), vy = p.getY(i), vz = p.getZ(i);
+        const sy = Math.sign(vy) * Math.abs(vy) ** e;
+        const k = 1 - taper * (sy * 0.5 + 0.5);
+        p.setXYZ(i, Math.sign(vx) * Math.abs(vx) ** e * hx * k + x, sy * hy + y, Math.sign(vz) * Math.abs(vz) ** e * hz * k + z);
+    }
+    g.computeVertexNormals();
+    return P.geo(g, color);
+}
+
+/**
+ * Mochila de passeio (27 × 39 × 13 cm) presa ao osso do peito. As alças são fitas de 3,4 cm que
+ * saem do alto da mochila, passam sobre o trapézio, descem pelo peito e voltam por baixo do braço.
+ */
 function daypack(b) {
+    const back = -0.108;
     const pack = [
-        P.sphere(1, 0, -0.039, -0.146, ink, 0.148, 0.218, 0.084, 22, 14),
-        P.sphere(1, 0, -0.046, -0.166, canvas, 0.137, 0.202, 0.083, 22, 14),
-        P.sphere(1, 0, -0.13, -0.211, 0x813b23, 0.119, 0.095, 0.056, 18, 10),
-        P.box(0.048, 0.037, 0.006, 0, 0.022, -0.244, piping, 0, 0.27),
-        P.box(0.018, 0.018, 0.007, 0, 0.022, -0.247, 0x704027, 0, 0.27, Math.PI / 4),
-        P.tube([[-0.04, 0.135, -0.152], [0, 0.184, -0.153], [0.04, 0.135, -0.152]], 0.008, ink),
-        P.tube([[-0.108, -0.11, -0.229], [0, -0.087, -0.263], [0.108, -0.11, -0.229]], 0.005, ink),
-        P.box(0.009, 0.028, 0.006, -0.055, -0.107, -0.262, 0xcab499)
+        P.box(0.2, 0.33, 0.016, 0, -0.03, back - 0.006, ink),
+        pouch(0.133, 0.195, 0.064, 0, -0.03, back - 0.072, canvas, 0.55, 0.14),
+        pouch(0.108, 0.088, 0.03, 0, -0.118, back - 0.132, 0x8f4526, 0.5),
+        P.box(0.048, 0.037, 0.006, 0, 0.062, back - 0.137, piping, 0, 0.08),
+        P.box(0.018, 0.018, 0.007, 0, 0.062, back - 0.14, 0x704027, 0, 0.08, Math.PI / 4),
+        P.tube([[-0.034, 0.152, back - 0.03], [0, 0.186, back - 0.034], [0.034, 0.152, back - 0.03]], 0.006, ink),
+        P.tube([[-0.092, -0.05, back - 0.156], [0, -0.036, back - 0.164], [0.092, -0.05, back - 0.156]], 0.0035, 0x5b2c1b),
+        P.box(0.008, 0.026, 0.005, -0.05, -0.062, back - 0.164, 0xcab499)
     ];
     for (const s of [-1, 1]) {
-        pack.push(P.tube([[s * 0.11, 0.05, -0.15], [s * 0.12, 0.201, 0], [s * 0.135, 0.108, 0.109],
-            [s * 0.156, -0.055, 0.069], [s * 0.14, -0.162, -0.114]], 0.018, ink));
-        pack.push(P.tube([[s * 0.12, -0.16, -0.191], [s * 0.13, 0.014, -0.187],
-            [s * 0.088, 0.108, -0.191], [0, 0.14, -0.194]], 0.004, 0x512b1f));
+        pack.push(webbing([[1.36, -70], [1.41, -62], [1.446, -36], [1.459, 0], [1.442, 40], [1.4, 60], [1.33, 63],
+            [1.26, 52], [1.2, 24], [1.15, -14], [1.11, -48], [1.085, -66]], s, 0.034, 0.007, ink));
         const laces = [];
         for (let j = 0; j < 4; j++) laces.push(P.box(0.059, 0.004, 0.008, s * 0.002, 0.024 - j * 0.008, 0.026 + j * 0.014, 0xfff8ed, 0.14 * (-1) ** j));
         laces.push(P.box(0.058, 0.024, 0.008, 0, -0.024, -0.062, canvas), P.box(0.006, 0.015, 0.085, s * 0.046, -0.043, 0.047, ink, 0, 0.23));
@@ -63,12 +160,14 @@ export function person(options, hero = false) {
         }
         if (Math.abs(c.r - shirt.r) < 0.0001 && y > 0.91 && y < 1.5) {
             const folds = Math.sin(55 * y + 16 * x + z * 4) * Math.sin(10 * x + 19 * y);
-            light *= 0.92 + folds * 0.19;
+            light *= 0.95 + folds * 0.09;
             position.setZ(i, z * (1 + folds * 0.045));
         }
-        if (y > 1.44 && y < 1.55) light *= 0.76;
+        // sombra do queixo: só na frente do pescoço, crescendo com z (sem faixa na nuca nem nos ombros)
+        if (y > 1.455 && y < 1.55 && z > 0) light *= 1 - 0.24 * Math.min(1, z / 0.05);
         if (y < 0.95 && y > 0.82) light *= 1 - (y - 0.82) * 2.1;
-        if (y < 0.8 && Math.abs(x) < 0.055) light *= 0.8;
+        // entrepernas: escurece em rampa de 5 cm, sem degrau
+        if (y < 0.8) light *= 1 - 0.2 * Math.min(1, Math.max(0, (0.075 - Math.abs(x)) / 0.05));
         color.setXYZ(i, c.r * light, c.g * light, c.b * light);
     }
     if (hero) {
