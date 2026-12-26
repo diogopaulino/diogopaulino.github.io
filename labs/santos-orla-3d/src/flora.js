@@ -18,6 +18,7 @@
 import * as THREE from 'three';
 import { seeded, lerp, clamp } from '../../shared/gfx/core.js';
 import { wind } from '../../shared/gfx/flora.js';
+import { warpZ, bandScale } from './config.js';
 
 const SIZE = 1024;
 // [x, y, largura, altura] em pixels do atlas; v cresce para baixo (textura sem flipY)
@@ -640,19 +641,27 @@ const _s = new THREE.Vector3();
 const _e = new THREE.Euler();
 const _c = new THREE.Color();
 
-/** placements: [{ x, y, z, scale, scaleY, rot, tiltX, tiltZ }]. A cor varia por exemplar. */
+/**
+ * placements: [{ x, y, z, scale, scaleY, rot, tiltX, tiltZ, real }]. A cor varia por exemplar.
+ * z vem no corte canônico e é levado ao real aqui; `real: true` marca quem já está nele.
+ * Planta que cairia numa faixa quase sumida (jardim que não existe naquele trecho) fica de fora.
+ */
 export function plant(kit, placements, { cast = true, receive = true, vary = 0.16, tint = 1 } = {}) {
-    const rnd = seeded(placements.length * 7 + 11);
-    const mesh = new THREE.InstancedMesh(kit.geometry, floraMaterial(), placements.length);
-    placements.forEach((pl, i) => {
+    const rnd = seeded(placements.length * 7 + 11 + Math.round(placements[0]?.x || 0));
+    const mesh = new THREE.InstancedMesh(kit.geometry, floraMaterial(), Math.max(1, placements.length));
+    let n = 0;
+    placements.forEach((pl) => {
+        if (!pl.real && bandScale(pl.x, pl.z) < 0.3) return;
         const s = pl.scale ?? 1;
         _e.set(pl.tiltX || 0, pl.rot || 0, pl.tiltZ || 0);
-        _m.compose(_p.set(pl.x, pl.y || 0, pl.z), _q.setFromEuler(_e), _s.set(s, s * (pl.scaleY ?? 1), s));
-        mesh.setMatrixAt(i, _m);
+        _m.compose(_p.set(pl.x, pl.y || 0, pl.real ? pl.z : warpZ(pl.x, pl.z)), _q.setFromEuler(_e), _s.set(s, s * (pl.scaleY ?? 1), s));
+        mesh.setMatrixAt(n, _m);
         const k = tint * (1 + (rnd() - 0.5) * vary);
         const hue = (rnd() - 0.5) * vary * 0.7;
-        mesh.setColorAt(i, _c.setRGB(k + hue, k, k - hue * 0.6));
+        mesh.setColorAt(n, _c.setRGB(k + hue, k, k - hue * 0.6));
+        n++;
     });
+    mesh.count = n;
     mesh.castShadow = cast && kit.geometry.userData.shadowIndices > 0;
     mesh.receiveShadow = receive;
     mesh.computeBoundingSphere();

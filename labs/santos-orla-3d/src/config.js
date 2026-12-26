@@ -1,71 +1,275 @@
 /**
  * Santos Orla 3D — dados geográficos e regras do digital twin.
  *
- * Escala: 1 unidade = 1 metro para tudo que se vê de perto (pessoas, prédios, jardins,
- * faixa de areia). O COMPRIMENTO da orla é comprimido 10×: os ~7 km reais (José Menino →
- * Ponta da Praia) viram 700 m no eixo X (±350), mantendo a ordem e a proporção dos canais.
+ * Escala: 1 unidade = 1 metro, em tudo. A orla tem o comprimento real: 7.517 m de eixo, do
+ * começo da Av. Presidente Wilson (divisa com São Vicente) ao terminal da balsa, medidos no
+ * mapa (orla-real.js: Overture Maps / OpenStreetMap). Canais, ruas, prédios, jardim e
+ * areia ficam onde o mapa diz.
+ *
+ * Orla retificada: a baía foi "desenrolada". x acompanha a avenida da praia e z é a
+ * distância perpendicular a ela, então toda medida ao longo e através da orla é real e só
+ * a curvatura da enseada se perde (o mapa de bolso mostra o traçado verdadeiro).
+ *   x = s − S0   (s = metros ao longo do eixo, de oeste para leste)
+ *   z = n − N0   (n = metros a partir do eixo, positivo para o mar)
  *
  * Eixos: +X = leste (Ponta da Praia) · +Z = sul (mar) · −Z = norte (cidade) · +Y = cima.
  * O sol nasce no leste, cruza pelo NORTE (hemisfério sul) e se põe no oeste — por isso
  * os prédios sombreiam a areia no fim da tarde, como na Santos real.
  *
+ * Dois espaços de coordenada em z:
+ *   canônico  o corte típico da orla (ZONES): é nele que os geradores desenham e que a
+ *             multidão e o trânsito andam;
+ *   real      o corte medido naquele x. `warpZ` leva do canônico ao real e `unwarpZ`
+ *             volta. O visitante, a câmera e tudo que vai para a tela estão no real.
+ * Em x não há diferença: o x canônico é o x real.
+ *
  * Jardins: 5.335 m × ~45–50 m ≈ 218.800 m² (Guinness). Ciclovia ~7,9 km.
  * Camada visual: malha procedural (sem Photorealistic 3D Tiles — exigiriam chave no cliente).
  */
+import { REAL } from './orla-real.js';
 
 export const STORAGE_KEY = 'santos-orla-3d-v2';
 
-/** Comprimento da orla no mundo (m, comprimido 10×). */
-export const ORLA_LENGTH = 700;
+/** Origem do mundo no mapa: s = S0 fica em x = 0 e n = N0 em z = 0. */
+export const S0 = 3760;
+export const N0 = 16;
+
+/** Comprimento real do eixo da orla (m). */
+export const ORLA_LENGTH = REAL.length;
 export const ORLA_HALF = ORLA_LENGTH * 0.5;
 
 /** Cota do calçadão/jardim acima do nível médio do mar (m). */
 export const LAND_Y = 2.6;
 
-/** Extensão construída da orla (m). */
-export const X_WEST = -440;
-export const X_EAST = 352;
+/** Extensão construída (m): 240 m de São Vicente a oeste e o pátio da balsa a leste. */
+export const WORLD_WEST = -S0 - 240;
+export const WORLD_EAST = ORLA_LENGTH - S0 + 60;
+/** Trecho por onde o visitante circula. */
+export const WALK_WEST = -S0 + 24;
+export const WALK_EAST = ORLA_LENGTH - S0 - 30;
 
 /**
- * Faixas no eixo Z (cidade → mar). Cada par é [início, fim] em metros.
+ * O mundo é montado em setores de 176 m (duas fatias do lote estático). X_WEST e X_EAST são
+ * os limites do setor em construção: os geradores leem os dois a cada chamada, então o mesmo
+ * código que antes desenhava a orla inteira desenha um trecho. SECTOR_SEED muda a semente
+ * de cada trecho para as sequências aleatórias não se repetirem a cada 176 m.
+ */
+export const SECTOR = 176;
+export const SECTOR_ORIGIN = -4048;
+export const SECTOR_COUNT = Math.ceil((WORLD_EAST - SECTOR_ORIGIN) / SECTOR);
+export let X_WEST = WORLD_WEST;
+export let X_EAST = WORLD_EAST;
+export let SECTOR_SEED = 0;
+export function setRange(x0 = WORLD_WEST, x1 = WORLD_EAST, seed = 0) {
+    X_WEST = Math.max(WORLD_WEST, x0);
+    X_EAST = Math.min(WORLD_EAST, x1);
+    SECTOR_SEED = seed;
+}
+export const sectorOf = (x) => Math.max(0, Math.min(SECTOR_COUNT - 1, Math.floor((x - SECTOR_ORIGIN) / SECTOR)));
+/** Primeiro ponto da malha global `origem + k·passo` dentro do setor (sem buraco nas emendas). */
+export const gridFrom = (step, phase = 0) => X_WEST + ((((phase - X_WEST) % step) + step) % step);
+
+/**
+ * Faixas no eixo Z (cidade → mar) do corte típico. Cada par é [início, fim] em metros.
+ * Medianas do mapa entre o Emissário e o Canal 6: pistas a ±8,2 m do eixo (canteiro de
+ * 6,7 m), jardim de 22 a 62 m, areia a partir de 65 m e linha d'água a 233 m do eixo.
  */
 export const ZONES = {
     inland: -150,
-    buildFront: -30,       // alinhamento das fachadas
-    cityWalk: [-30, -25],  // calçada dos prédios
-    roadN: [-25, -15.5],   // pista sentido oeste (3 faixas)
-    median: [-15.5, -12.5],
-    roadS: [-12.5, -3],    // pista sentido leste
-    walk: [-3, 3],         // calçadão de pedra portuguesa
-    bike: [3.6, 6.6],      // ciclovia
-    garden: [7, 40],       // jardins da orla
-    promenade: [40, 45.5], // passeio da praia (quiosques, postos)
-    wall: 45.8,            // mureta
+    buildFront: -33.2,         // gradil dos prédios (a fachada fica no recuo real de cada lote)
+    cityWalk: [-33.2, -28.7],  // calçada dos prédios
+    roadN: [-28.7, -19.2],     // pista sentido oeste (3 faixas)
+    median: [-19.2, -12.5],
+    roadS: [-12.5, -3],        // pista sentido leste
+    walk: [-3, 3],             // calçadão de pedra portuguesa
+    bike: [3.6, 6.6],          // ciclovia
+    garden: [7, 40],           // jardins da orla
+    promenade: [40, 45.5],     // passeio da praia (quiosques, postos)
+    wall: 45.8,                // mureta
     sandTop: 47,
-    waterline: 116,        // linha d'água na maré média
-    walkMax: 131           // até onde dá para entrar no mar andando
+    waterline: 217,            // linha d'água na maré média
+    walkMax: 232               // até onde dá para entrar no mar andando
 };
 
 /** Declividade da areia (m/m) e cota no topo da praia. */
 export const SAND_Y0 = 2.0;
 export const SAND_SLOPE = SAND_Y0 / (ZONES.waterline - ZONES.sandTop);
+/** Declive do fundo depois da arrebentação (m/m) e onde ele começa, além da linha d'água. */
+const SHELF = 0.035;
+const SHELF_Z = ZONES.waterline + 44;
+
+// ---------------------------------------------------------------------------------------
+// Corte real a cada 25 m
+// ---------------------------------------------------------------------------------------
+
+const STEP = REAL.step;
+export const PROFILE_X0 = -4000;
+export const PROFILE_N = 320;
+const KNOTS = 11;
+/**
+ * Nós do corte canônico; entre dois nós a deformação é linear. O jardim tem duas margens
+ * rígidas de GARDEN_EDGE metros: o que fica junto ao calçadão (alameda, bancos) e junto ao
+ * passeio da praia (quiosques, postos, cerca viva) guarda a distância real da borda, e só o
+ * miolo do gramado estica ou encolhe com a largura medida.
+ */
+export const GARDEN_EDGE = 9;
+const KC = [ZONES.roadN[0], ZONES.roadN[1], ZONES.roadS[0], ZONES.roadS[1], ZONES.garden[0], ZONES.garden[0] + GARDEN_EDGE,
+    ZONES.garden[1] - GARDEN_EDGE, ZONES.garden[1], ZONES.wall, ZONES.sandTop, ZONES.waterline];
+const KR = new Float32Array(PROFILE_N * KNOTS);
+/** 0 = jardim · 1 = faixa construída (José Menino, perto da divisa) · 2 = cais sem jardim. */
+const KIND = new Uint8Array(PROFILE_N);
+const ROAD_W = ZONES.roadS[1] - ZONES.roadS[0];
+
+/** Plataformas reais (s, n) usadas para tirar o contorno delas da linha de costa. */
+const EMISSARIO = { s0: 571, s1: 664, n1: 455 };
+
+(function buildProfile() {
+    const count = REAL.profile.length / 7;
+    const col = (k) => Array.from({ length: count }, (_, i) => REAL.profile[i * 7 + k]);
+    const blur = (v) => v.map((_, i) => {
+        let sum = 0;
+        let w = 0;
+        for (let d = -2; d <= 2; d++) {
+            const q = v[Math.min(count - 1, Math.max(0, i + d))];
+            const k = 3 - Math.abs(d);
+            sum += q * k;
+            w += k;
+        }
+        return sum / w;
+    });
+    const cityLane = blur(col(0));
+    const seaLane = blur(col(1));
+    const gardenFrom = col(2);
+    const sandFrom = col(4);
+    const coast = col(5);
+    // A costa do mapa contorna a plataforma do Emissário: ali vale a praia dos dois lados.
+    const a = Math.floor(EMISSARIO.s0 / STEP) - 1;
+    const b = Math.ceil(EMISSARIO.s1 / STEP) + 2;
+    for (let i = a + 1; i < b; i++) {
+        coast[i] = coast[a] + ((coast[b] - coast[a]) * (i - a)) / (b - a);
+        sandFrom[i] = sandFrom[a] + ((sandFrom[b] - sandFrom[a]) * (i - a)) / (b - a);
+        gardenFrom[i] ??= gardenFrom[a];
+    }
+    for (let j = 0; j < PROFILE_N; j++) {
+        const s = PROFILE_X0 + S0 + j * STEP;
+        const i = Math.min(count - 1, Math.max(0, Math.round(s / STEP)));
+        let cn = cityLane[i];
+        let cs = seaLane[i];
+        const tight = ROAD_W + 1.2 - (cs - cn);
+        if (tight > 0) {
+            cn -= tight / 2;
+            cs += tight / 2;
+        }
+        const o = j * KNOTS;
+        KR[o] = cn - ROAD_W / 2 - N0;
+        KR[o + 1] = cn + ROAD_W / 2 - N0;
+        KR[o + 2] = cs - ROAD_W / 2 - N0;
+        KR[o + 3] = cs + ROAD_W / 2 - N0;
+        KR[o + 4] = KR[o + 3] + (ZONES.garden[0] - ZONES.roadS[1]);
+        const sand = sandFrom[i] !== null;
+        // mureta: onde há areia, na borda dela; no cais, sobre a própria linha de costa
+        const wall = Math.max(KR[o + 4] + 2.5, (sand ? sandFrom[i] : coast[i]) - N0);
+        KR[o + 8] = wall;
+        KR[o + 7] = Math.max(KR[o + 4], wall - (ZONES.wall - ZONES.garden[1]));
+        const edge = Math.min(GARDEN_EDGE, (KR[o + 7] - KR[o + 4]) * 0.3);
+        KR[o + 5] = KR[o + 4] + edge;
+        KR[o + 6] = KR[o + 7] - edge;
+        KR[o + 9] = wall + (ZONES.sandTop - ZONES.wall);
+        KR[o + 10] = sand ? Math.max(KR[o + 9] + 0.5, coast[i] - N0) : KR[o + 9] + 0.5;
+        const near = [-1, 0, 1].some((d) => gardenFrom[Math.min(count - 1, Math.max(0, i + d))] !== null);
+        KIND[j] = !sand || KR[o + 7] - KR[o + 4] < 6 ? 2 : near ? 0 : 1;
+    }
+})();
+
+function at(x) {
+    const f = Math.min(PROFILE_N - 1.001, Math.max(0, (x - PROFILE_X0) / STEP));
+    at.i = Math.floor(f) * KNOTS;
+    at.t = f - Math.floor(f);
+}
+const knot = (k) => KR[at.i + k] + (KR[at.i + KNOTS + k] - KR[at.i + k]) * at.t;
+
+/** z canônico → z real naquele x. */
+export function warpZ(x, zc) {
+    at(x);
+    if (zc <= KC[0]) return zc - KC[0] + knot(0);
+    for (let k = 1; k < KNOTS; k++) {
+        if (zc < KC[k]) {
+            const a = knot(k - 1);
+            return a + ((knot(k) - a) * (zc - KC[k - 1])) / (KC[k] - KC[k - 1]);
+        }
+    }
+    return zc - KC[KNOTS - 1] + knot(KNOTS - 1);
+}
+
+/** z real → z canônico naquele x. */
+export function unwarpZ(x, z) {
+    at(x);
+    let a = knot(0);
+    if (z <= a) return z - a + KC[0];
+    for (let k = 1; k < KNOTS; k++) {
+        const b = knot(k);
+        if (z < b) return KC[k - 1] + ((KC[k] - KC[k - 1]) * (z - a)) / Math.max(1e-4, b - a);
+        a = b;
+    }
+    return z - a + KC[KNOTS - 1];
+}
+
+/** Quanto a faixa que contém `zc` estica (> 1) ou encolhe (< 1) naquele x. */
+export function bandScale(x, zc) {
+    at(x);
+    for (let k = 1; k < KNOTS; k++) {
+        if (zc < KC[k]) return zc <= KC[0] ? 1 : (knot(k) - knot(k - 1)) / (KC[k] - KC[k - 1]);
+    }
+    return 1;
+}
+
+/** Derivada de `warpZ` em x: o quanto a faixa desvia para o mar por metro andado a leste. */
+export const warpSlope = (x, zc) => (warpZ(x + 2, zc) - warpZ(x - 2, zc)) / 4;
+
+/** 0 = jardim · 1 = faixa construída, sem jardim · 2 = cais (jardim e areia somem). */
+export const gardenKind = (x) => KIND[Math.min(PROFILE_N - 1, Math.max(0, Math.round((x - PROFILE_X0) / STEP)))];
+/** Há areia seca naquele x? */
+export function hasSand(x) {
+    at(x);
+    return knot(10) - knot(9) > 6;
+}
+/** Largura real do jardim e da areia seca naquele x (m). */
+export function gardenWidth(x) {
+    at(x);
+    return knot(7) - knot(4);
+}
+export function sandWidth(x) {
+    at(x);
+    return knot(10) - knot(9);
+}
+
+/** Corte real para os shaders: (linha d'água, topo da areia, eixo do canteiro, fileira de postes do calçadão). */
+export function profileTexels() {
+    const data = new Float32Array(PROFILE_N * 4);
+    for (let j = 0; j < PROFILE_N; j++) {
+        const o = j * KNOTS;
+        data[j * 4] = KR[o + 10];
+        data[j * 4 + 1] = KR[o + 9];
+        data[j * 4 + 2] = (KR[o + 1] + KR[o + 2]) / 2;
+        data[j * 4 + 3] = KR[o + 3] + (ZONES.bike[1] + 0.2 - ZONES.roadS[1]);
+    }
+    return data;
+}
+
+// ---------------------------------------------------------------------------------------
+// Relevo (espaço canônico)
+// ---------------------------------------------------------------------------------------
 
 /** Profundidade do mar (m, positivo = submerso) — mesma função usada no shader do oceano. */
 export function seaDepth(z, x = 0) {
-    return (z - shoreline(x)) * SAND_SLOPE + Math.max(0, z - 160) * 0.035;
+    return (z - shoreline(x)) * SAND_SLOPE + Math.max(0, z - SHELF_Z) * SHELF;
 }
 
-// Curvatura aproximada da enseada e fechamento orgânico junto ao costão do José Menino
-// (oeste) e ao estuário da Ponta da Praia (leste) — mesma função no GLSL.
+// Linha d'água do corte canônico: reta, com a ondulação miúda das cúspides de praia. A
+// forma da enseada (areia larga no José Menino, estreita na Aparecida, cais na Ponta da
+// Praia) vem do corte real.
 export function shoreline(x) {
-    const u = Math.min(1.22, Math.abs(x / 360));
-    const bay = ZONES.waterline + 17 * u * u + 2.6 * Math.sin(x * 0.039) + 1.1 * Math.sin(x * 0.092);
-    // A oeste do Emissário a areia recua suavemente até o costão rochoso de Itaquitanduva.
-    const tw = Math.max(0, Math.min(1, (-x - 332) / 108));
-    const westCurve = bay - 54 * tw * tw * (3 - 2 * tw);
-    // A faixa estreita na Aparecida e cede lugar ao cais depois do Aquário.
-    const t = Math.max(0, Math.min(1, (x - 153) / 142));
-    return westCurve + (ZONES.wall + 0.35 - westCurve) * t * t * (3 - 2 * t);
+    return ZONES.waterline + 2.6 * Math.sin(x * 0.039) + 1.1 * Math.sin(x * 0.092);
 }
 
 export function canalEnd(c) {
@@ -74,35 +278,40 @@ export function canalEnd(c) {
 
 export function sandY(x, z) {
     const shore = shoreline(x);
-    const width = Math.max(0, shore - ZONES.sandTop);
     const depth = (z - shore) * SAND_SLOPE;
-    // A areia submersa conserva o declive do mar. No seco, a altura
-    // máxima diminui à medida que a faixa termina junto ao enrocamento.
-    return depth >= 0 ? -depth : Math.min(2 / Math.max(18, width), 0.11) * (shore - z);
+    // A areia submersa conserva o declive do mar; no seco sobe até a cota do topo da praia.
+    return depth >= 0 ? -depth : (SAND_Y0 / (shore - ZONES.sandTop)) * (shore - z);
 }
-// A leste de x = 352 fica o canal do porto (estuário): fundo desce rápido junto ao cais.
-// A oeste de x = -332 a praia curva suavemente contornando o promontório do José Menino,
-// eliminando qualquer corte reto na água ou no reflexo do pôr do sol.
+
+/**
+ * Profundidade em coordenadas reais para o oceano. O corte vem numa textura de PROFILE_N × 1
+ * (ver profileTexels); além da linha d'água a deformação é só um deslocamento, então basta
+ * trazer z de volta ao corte canônico e repetir a conta de `seaDepth`.
+ */
 export const SEA_DEPTH_GLSL = /* glsl */ `
+uniform highp sampler2D uOrlaProfile;
+vec4 orlaProfile(float x) {
+    float f = clamp((x - (${PROFILE_X0.toFixed(1)})) / ${STEP.toFixed(1)}, 0.0, ${(PROFILE_N - 1.001).toFixed(3)});
+    int i = int(f);
+    return mix(texelFetch(uOrlaProfile, ivec2(i, 0), 0), texelFetch(uOrlaProfile, ivec2(i + 1, 0), 0), f - float(i));
+}
 float gfxSeaDepth(vec2 xz) {
-    float u = min(1.22, abs(xz.x / 360.0));
-    float shore = ${ZONES.waterline.toFixed(1)} + 17.0 * u*u + 2.6 * sin(xz.x*0.039) + 1.1 * sin(xz.x*0.092);
-    shore -= 54.0 * smoothstep(-332.0, -440.0, xz.x);
-    shore = mix(shore, 46.15, smoothstep(153.0, 295.0, xz.x));
-    float beach = (xz.y - shore) * ${SAND_SLOPE.toFixed(6)} + max(0.0, xz.y - 160.0) * 0.035;
-    float headland = (-xz.x - 436.0) * 0.22 + (xz.y - 72.0) * 0.045;
-    float west = clamp(headland, -3.0, 11.0);
-    float channel = clamp((xz.x - 352.6) * 0.7, -2.0, 11.0);
-    return max(beach, max(west, channel));
+    vec4 cut = orlaProfile(xz.x);
+    float zc = xz.y > cut.x ? ${ZONES.waterline.toFixed(1)} + xz.y - cut.x
+        : ${ZONES.sandTop.toFixed(1)} + (xz.y - cut.y) * ${(ZONES.waterline - ZONES.sandTop).toFixed(1)} / max(0.5, cut.x - cut.y);
+    float shore = ${ZONES.waterline.toFixed(1)} + 2.6 * sin(xz.x * 0.039) + 1.1 * sin(xz.x * 0.092);
+    return (zc - shore) * ${SAND_SLOPE.toFixed(6)} + max(0.0, zc - ${SHELF_Z.toFixed(1)}) * ${SHELF.toFixed(3)};
 }`;
 
 /**
  * Plataformas sobre a areia/mar na cota do calçadão (entra-se pelo passeio da praia).
  * Dentro da faixa X de uma plataforma, z > mureta pertence só a ela (guarda-corpos nas laterais).
+ * Medidas do mapa: o Emissário tem 93 m de largura e avança até 455 m do eixo da avenida;
+ * o Deck do Pescador sai 35 m da mureta e abre em "T".
  */
 export const PLATFORMS = [
-    { id: 'emissario', x0: -336, x1: -300, z1: 172 },
-    { id: 'deck', x0: 331, x1: 345, z1: 142 }
+    { id: 'emissario', x0: EMISSARIO.s0 - S0, x1: EMISSARIO.s1 - S0, z1: ZONES.waterline + 172 },
+    { id: 'deck', x0: 6139 - S0, x1: 6152 - S0, z1: ZONES.waterline + 20 }
 ];
 export function platformAt(x, z) {
     if (z <= ZONES.wall) return null;
@@ -110,16 +319,37 @@ export function platformAt(x, z) {
     return null;
 }
 
-/** Áreas do jardim sem árvores/canteiros (praças, fontes, edifícios). */
+/** Posição de um ponto do mapa (s, n) no mundo. */
+export const mapX = (s) => s - S0;
+export const mapZ = (n) => n - N0;
+const mark = (key) => ({ x: mapX(REAL.landmarks[key][0]), z: mapZ(REAL.landmarks[key][1]) });
+/** Marcos tirados do mapa, em coordenadas reais do mundo. */
+export const PLACES = {
+    bandeiras: mark('praca_bandeiras'),
+    fonte9: mark('fonte_9_julho'),
+    basilica: mark('basilica_embare'),
+    fonteSapo: mark('fonte_sapo'),
+    aquario: mark('aquario'),
+    deck: mark('deck_pescador'),
+    pinacoteca: { x: mapX(3600.3), z: mapZ(-38.7) },
+    surfista: mark('monumento_surfista'),
+    concha: mark('concha_acustica'),
+    museuPesca: mark('museu_pesca'),
+    perdigao: mark('ponte_edgard_perdigao'),
+    balsa: mark('terminal_balsa'),
+    urubuquecaba: mark('ilha_urubuquecaba'),
+    anaCosta: { x: mapX(2425), z: 0 }
+};
+
+/** Áreas do jardim sem árvores/canteiros (praças, fontes, edifícios), em coordenadas canônicas. */
 export const GARDEN_KEEPOUT = [
-    { x: -104, z: 24, r: 14.5 },
-    { x: 86, z: 13, r: 7 },
-    { x: 175, z: 26, r: 10.5 },
-    { x0: 246, x1: 288, z0: 11, z1: 37 },
-    { x0: -123, x1: -108, z0: 12, z1: 19 }
+    { x: PLACES.bandeiras.x, z: 24, r: 14.5 },
+    { x: PLACES.basilica.x, z: 13, r: 7 },
+    { x: PLACES.fonteSapo.x, z: 26, r: 10.5 },
+    { x0: PLACES.bandeiras.x - 19, x1: PLACES.bandeiras.x - 4, z0: 12, z1: 19 }
 ];
 
-/** Altura do chão caminhável em (x, z). */
+/** Altura do chão caminhável em (x, z) canônico. */
 export function groundY(x, z) {
     if (z > FOOTBRIDGE_Z[0] && z < FOOTBRIDGE_Z[1]) {
         for (const c of CANALS) {
@@ -134,86 +364,104 @@ export function groundY(x, z) {
     return sandY(x, z);
 }
 
-/**
- * Canais da orla (referência popular 1–7, oeste→leste). Largura do canal em metros.
- */
-export const CANALS = [
-    { id: 1, name: 'Canal 1', avenue: 'Av. Sen. Pinheiro Machado', x: -250, width: 7 },
-    { id: 2, name: 'Canal 2', avenue: 'Av. Bernardino de Campos', x: -155, width: 7 },
-    { id: 3, name: 'Canal 3', avenue: 'Av. Washington Luís', x: -55, width: 7.5 },
-    { id: 4, name: 'Canal 4', avenue: 'Av. Siqueira Campos', x: 40, width: 7 },
-    { id: 5, name: 'Canal 5', avenue: 'Av. Almirante Cochrane', x: 130, width: 7 },
-    { id: 6, name: 'Canal 6', avenue: 'Av. Coronel Joaquim Montenegro', x: 220, width: 7 },
-    { id: 7, name: 'Canal 7', avenue: 'Av. General San Martin', x: 295, width: 7.5 }
-];
+/** Chão, linha d'água e profundidade em coordenadas reais (visitante, câmera, som). */
+export const worldGroundY = (x, z) => groundY(x, unwarpZ(x, z));
+export const worldShore = (x) => warpZ(x, shoreline(x));
+export const worldSeaDepth = (x, z) => seaDepth(unwarpZ(x, z), x);
 
-/** Passarela de pedestres sobre cada canal, dentro do jardim (faixa de Z). */
-export const FOOTBRIDGE_Z = [21, 25];
+/**
+ * Canais da orla (referência popular 1–7, oeste→leste), na posição do mapa. Largura do
+ * espelho d'água em metros: o mapa só traz a do Canal 6 (5 m) e a da foz do Canal 5 (7,4 m);
+ * as demais são estimativa. `gap` é o vão medido entre as duas pistas da avenida do canal.
+ */
+const canal = (id, avenue, width) => {
+    const c = REAL.canals[id - 1];
+    return { id, name: `Canal ${id}`, avenue, x: c.s - S0, width, gap: c.gap, line: c.line, covered: c.covered };
+};
+export const CANALS = [
+    canal(1, 'Av. Sen. Pinheiro Machado', 7),
+    canal(2, 'Av. Bernardino de Campos', 7),
+    canal(3, 'Av. Washington Luís', 7.5),
+    canal(4, 'Av. Siqueira Campos', 7),
+    canal(5, 'Av. Almirante Cochrane', 7.4),
+    canal(6, 'Av. Coronel Joaquim Montenegro', 5),
+    canal(7, 'Av. General San Martin', 7.5)
+];
+/** Canais que tocam o setor em construção (com folga em metros). */
+export const canalsHere = (margin = 0) => CANALS.filter((c) => c.x > X_WEST - margin && c.x < X_EAST + margin);
+
+/**
+ * Passarela de pedestres sobre cada canal, dentro do jardim (faixa de Z). Fica na margem
+ * rígida do jardim (ver GARDEN_EDGE): tem 4 m de largura qualquer que seja a do gramado.
+ */
+export const FOOTBRIDGE_Z = [10.5, 14.5];
 
 /** Praias / bairros entre os canais (e extremos). */
 export const BEACHES = [
-    { id: 'jose-menino', name: 'José Menino', x0: -ORLA_HALF, x1: -250, vibe: 'surf · pôr do sol' },
-    { id: 'pompeia', name: 'Pompéia', x0: -250, x1: -155, vibe: 'família · quiosques' },
-    { id: 'gonzaga', name: 'Gonzaga', x0: -155, x1: -55, vibe: 'coração da orla' },
-    { id: 'boqueirao', name: 'Boqueirão', x0: -55, x1: 40, vibe: 'calçadão · movimento' },
-    { id: 'embare', name: 'Embaré', x0: 40, x1: 130, vibe: 'basílica · jardins amplos' },
-    { id: 'aparecida', name: 'Aparecida', x0: 130, x1: 220, vibe: 'Fonte do Sapo' },
-    { id: 'ponta', name: 'Ponta da Praia', x0: 220, x1: ORLA_HALF, vibe: 'aquário · canal do porto' }
+    { id: 'jose-menino', name: 'José Menino', x0: -S0, x1: CANALS[0].x, vibe: 'surf · pôr do sol' },
+    { id: 'pompeia', name: 'Pompéia', x0: CANALS[0].x, x1: CANALS[1].x, vibe: 'família · quiosques' },
+    { id: 'gonzaga', name: 'Gonzaga', x0: CANALS[1].x, x1: CANALS[2].x, vibe: 'coração da orla' },
+    { id: 'boqueirao', name: 'Boqueirão', x0: CANALS[2].x, x1: CANALS[3].x, vibe: 'calçadão · movimento' },
+    { id: 'embare', name: 'Embaré', x0: CANALS[3].x, x1: CANALS[4].x, vibe: 'basílica · jardins amplos' },
+    { id: 'aparecida', name: 'Aparecida', x0: CANALS[4].x, x1: CANALS[5].x, vibe: 'Fonte do Sapo' },
+    { id: 'ponta', name: 'Ponta da Praia', x0: CANALS[5].x, x1: ORLA_LENGTH - S0, vibe: 'aquário · canal do porto' }
 ];
 
 /**
- * Hotspots navegáveis = roteiro da orla. (x, z) = onde o visitante chega; `y` = altura do
- * rótulo; `face` = yaw ao chegar (0 = mar, π = cidade). Descobre-se a ≤ DISCOVER_RADIUS m.
+ * Hotspots navegáveis = roteiro da orla, em coordenadas reais. (x, z) = onde o visitante
+ * chega; `y` = altura do rótulo; `face` = yaw ao chegar (0 = mar, π = cidade). Descobre-se
+ * a ≤ DISCOVER_RADIUS m.
  */
 export const DISCOVER_RADIUS = 14;
+const arrive = (x, zc) => ({ x, z: warpZ(x, zc) });
 export const LANDMARKS = [
     {
         id: 'emissario', short: 'Emissário', face: 0,
         name: 'Emissário / Parque Santini',
         blurb: 'Plataforma do emissário submarino: pista de skate e a escultura vermelha de Tomie Ohtake.',
-        x: -318, z: 60, y: 9, kind: 'park'
+        ...arrive((EMISSARIO.s0 + EMISSARIO.s1) / 2 - S0, ZONES.wall + 14), y: 9, kind: 'park'
     },
     {
         id: 'urubuquecaba', short: 'Urubuqueçaba', face: -0.29,
         name: 'Ilha Urubuqueçaba',
         blurb: 'Ilhota rochosa coberta de mata no extremo oeste — marco do José Menino.',
-        x: -345, z: 124, y: 16, lx: -364, lz: 179, kind: 'rock'
+        ...arrive(PLACES.urubuquecaba.x + 40, ZONES.waterline + 4), y: 16, lx: PLACES.urubuquecaba.x, lz: PLACES.urubuquecaba.z, kind: 'rock'
     },
     {
         id: 'bandeiras', short: 'Bandeiras', face: 0,
         name: 'Praça das Bandeiras',
         blurb: 'Bonde 46 e Fonte 9 de Julho, no fim da Avenida Ana Costa.',
-        x: -104, z: 14, pitch: -0.04, y: 13, kind: 'district'
+        ...arrive(PLACES.bandeiras.x, 14), pitch: -0.04, y: 13, kind: 'district'
     },
     {
         id: 'pinacoteca', short: 'Pinacoteca', face: Math.PI,
         name: 'Pinacoteca Benedicto Calixto',
         blurb: 'Casarão branco de 1900 que sobreviveu entre as torres do Boqueirão.',
-        x: -18, z: 1, pitch: -0.12, y: 15, kind: 'building'
+        ...arrive(PLACES.pinacoteca.x, 1), pitch: -0.12, y: 15, kind: 'building'
     },
     {
         id: 'basilica', short: 'Basílica', face: Math.PI,
         name: 'Basílica do Embaré',
         blurb: 'Santo Antônio do Embaré — neogótico de frente para o mar.',
-        x: 86, z: 15, pitch: -0.32, y: 40, kind: 'building'
+        ...arrive(PLACES.basilica.x, 15), pitch: -0.32, y: 40, kind: 'building'
     },
     {
         id: 'fonte-sapo', short: 'Fonte do Sapo', face: 0,
         name: 'Fonte do Sapo',
         blurb: 'Ponto clássico da Aparecida — encontro de famílias e patins.',
-        x: 175, z: 16, y: 6, kind: 'fountain'
+        ...arrive(PLACES.fonteSapo.x, 16), y: 6, kind: 'fountain'
     },
     {
         id: 'aquario', short: 'Aquário', face: Math.PI,
         name: 'Aquário Municipal',
         blurb: 'Primeiro aquário do Brasil (1945), na Ponta da Praia.',
-        x: 267, z: 42, pitch: -0.25, y: 12, kind: 'building'
+        ...arrive(PLACES.aquario.x, 1), pitch: -0.25, y: 12, kind: 'building'
     },
     {
         id: 'deck', short: 'Deck', face: 0,
         name: 'Deck do Pescador',
         blurb: 'Vista para o canal do porto, os navios e a Fortaleza da Barra.',
-        x: 338, z: 52, y: 6, kind: 'deck'
+        ...arrive(PLACES.deck.x, ZONES.wall + 6), y: 6, kind: 'deck'
     }
 ];
 
@@ -252,17 +500,17 @@ export const VIEW_MODES = {
 export const QUALITY = {
     low: {
         id: 'low', pixelRatio: 1, shadows: true, shadowMap: 1024, shadowRadius: 45, shadowEvery: 3,
-        buildingsBack: 40, palms: 90, trees: 40, shrubs: 220, people: 26, cyclists: 5,
+        sectors: 1, buildingsBack: 40, palms: 90, trees: 40, shrubs: 220, people: 26, cyclists: 5,
         cars: 14, parked: 16, beachSets: 94, birds: 8, ships: 6, far: 2600
     },
     medium: {
         id: 'medium', pixelRatio: 1.5, shadows: true, shadowMap: 2048, shadowRadius: 60, shadowEvery: 2,
-        buildingsBack: 70, palms: 170, trees: 80, shrubs: 520, people: 68, cyclists: 10,
+        sectors: 2, buildingsBack: 70, palms: 170, trees: 80, shrubs: 520, people: 68, cyclists: 10,
         cars: 26, parked: 34, beachSets: 154, birds: 14, ships: 10, far: 4200
     },
     high: {
         id: 'high', pixelRatio: 2, shadows: true, shadowMap: 3072, shadowRadius: 64, shadowEvery: 2,
-        buildingsBack: 100, palms: 260, trees: 120, shrubs: 900, people: 124, cyclists: 14,
+        sectors: 2, buildingsBack: 100, palms: 260, trees: 120, shrubs: 900, people: 124, cyclists: 14,
         cars: 40, parked: 52, beachSets: 210, birds: 20, ships: 14, far: 5200
     }
 };

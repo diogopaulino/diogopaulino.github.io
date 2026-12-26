@@ -5,6 +5,10 @@
  * Hora do dia: cada parada de DAY_STOPS tem uma hora solar; a troca anima a hora
  * (sempre para frente, ~3 s com easing), então o sol percorre o céu de verdade e
  * cor, neblina, exposição e luzes acompanham sem "cortes".
+ *
+ * A orla tem o tamanho real (7,5 km) e é montada por setores em volta do foco da câmera
+ * (ver sectors.js). Na abertura só entram os trechos vizinhos do ponto de partida; o resto
+ * chega aos poucos, enquanto se anda.
  */
 import * as THREE from 'three';
 import { addClouds, detailSurf } from './atmosphere.js';
@@ -13,18 +17,16 @@ import { createOcean } from '../../shared/gfx/ocean.js';
 import { createSunRig } from '../../shared/gfx/rig.js';
 import { updateWind } from '../../shared/gfx/flora.js';
 import { lerp } from '../../shared/gfx/core.js';
-import { DAY_STOPS, SEA_DEPTH_GLSL, SUN_DECLINATION } from './config.js';
-import { createTerrain } from './terrain.js';
-import { createCity } from './city.js';
-import { createScenery } from './scenery.js';
-import { createGarden } from './garden.js';
-import { createHalos, createProps } from './props.js';
+import { DAY_STOPS, SEA_DEPTH_GLSL, SUN_DECLINATION, WALK, PLACES, warpZ } from './config.js';
+import { updateTerrain } from './terrain.js';
+import { prepareGarden } from './garden.js';
 import { StaticBatch } from './batch.js';
-import { lightScene } from './lights.js';
-import { createLandmarks } from './landmarks.js';
-import { createTraffic } from './traffic.js';
+import { lightScene, orlaProfile } from './lights.js';
 import { createVisibility } from './visibility.js';
-import { createLife } from './life.js';
+import { createSectors } from './sectors.js';
+
+/** Onde o visitante começa: no calçadão, de frente para a Praça das Bandeiras (Gonzaga). */
+export const SPAWN = { x: PLACES.bandeiras.x + 4, z: warpZ(PLACES.bandeiras.x + 4, WALK.spawnZ), yaw: Math.PI / 2 };
 
 // cede a vez ao navegador entre etapas (setTimeout: funciona mesmo com a aba em segundo plano)
 const nextFrame = () => new Promise((r) => setTimeout(r, 0));
@@ -43,7 +45,9 @@ export class World {
         this.toStop = DAY_STOPS[1];
         this.blend = 1;
         this.env = { exposure: 1, fog: 0.004, haze: 0.00016 };
-        this.focus = new THREE.Vector3();
+        this.focus = new THREE.Vector3(SPAWN.x, 0, SPAWN.z);
+        this._blockers = [];
+        this._solids = [];
         this.shadowFocus = new THREE.Vector3(1e6, 0, 0);
         this.shadowTick = 0;
     }
@@ -101,55 +105,83 @@ export class World {
             this.scene.add(this.ocean.mesh);
         });
 
-        await step(0.26, 'Calçadão, ciclovia e areia…', () => {
-            this.parts.terrain = createTerrain(q);
-            this.scene.add(this.parts.terrain.root);
-        });
+        // o mar lê a linha d'água real do mesmo corte que posiciona os postes (lights.js)
+        this.ocean.uniforms.uOrlaProfile = orlaProfile;
 
-        await step(0.38, 'Erguendo a muralha de prédios…', () => {
-            this.parts.city = createCity(q);
-            this.scene.add(this.parts.city.root);
-        });
-
-        await step(0.5, 'Morros, Serra do Mar e navios na barra…', () => {
-            this.parts.scenery = createScenery(q);
-            this.scene.add(this.parts.scenery.root);
-        });
-
-        await step(0.6, 'Plantando os jardins…', () => {
-            this.parts.garden = createGarden(q, this.parts.terrain);
-            this.scene.add(this.parts.garden.root);
-        });
-
-        await step(0.7, 'Quiosques, postos e mobiliário…', () => {
+        await step(0.22, 'Mudas, bancos e quiosques…', () => {
             this.batch = new StaticBatch();
-            this.parts.props = createProps(q, this.parts.terrain, this.batch);
-            this.scene.add(this.parts.props.root);
+            this.pool = createVisibility(q);
+            this.scene.add(this.pool.root);
+            prepareGarden(q);
         });
 
-        await step(0.78, 'Marcos da cidade…', () => {
-            this.parts.landmarks = createLandmarks(q, this.batch, this.parts.terrain.ground);
-            this.parts.terrain.seal();
-            this.parts.static = this.batch.build();
-            this.parts.halos = createHalos(this.batch.halos);
-            this.scene.add(this.parts.landmarks.root, this.parts.static.root, this.parts.halos.root);
+        this.sectors = createSectors({
+            scene: this.scene, quality: q, batch: this.batch, pool: this.pool,
+            extras: this.sectorParts(), onChange: () => { this.stale = true; }
         });
+        {
+            const t0 = performance.now();
+            const total = q.sectors * 2 + 1;
+            let n = 0;
+            for (const _ of this.sectors.fill(this.focus.x)) {
+                onProgress?.(0.22 + (0.5 * ++n) / total, 'Calçadão, jardins e areia…');
+                await nextFrame();
+            }
+            this.timing['Calçadão, jardins e areia…'] = Math.round(performance.now() - t0);
+        }
 
-        await step(0.86, 'Trânsito na avenida…', () => {
-            this.parts.traffic = createTraffic(q, this.parts.terrain);
-            this.scene.add(this.parts.traffic.root);
-        });
+        for (const [p, text, name, make] of this.globalParts()) {
+            await step(p, text, () => {
+                const part = make();
+                if (!part) return;
+                this.parts[name] = part;
+                if (part.root) this.scene.add(part.root);
+            });
+        }
 
-        await step(0.92, 'Gente na orla…', () => {
-            this.parts.life = createLife(q, this.parts.terrain, this.parts.props);
-            this.scene.add(this.parts.life.root);
-        });
-
-        lightScene(this.scene, [this.ocean.mesh]);
-        this.cull = createVisibility(this.parts, q);
+        this.refresh();
         this.setDay(this.dayIndex, true);
         this.sky.flush();
         onProgress?.(0.96, 'Pronto.');
+    }
+
+    /**
+     * Geradores chamados uma vez por setor, depois do chão, do mobiliário e do jardim, com
+     * [X_WEST, X_EAST] já no trecho: ({ quality, terrain, batch, props, index }) => parte ou null.
+     * A parte pode ter root (vai para a cena com o setor), vegetation, blockers e solids (em
+     * coordenadas reais), update(t, dt, ctx), setNight(k) e dispose().
+     */
+    sectorParts() {
+        return [];
+    }
+
+    /**
+     * Camadas que cobrem a orla inteira ou seguem o foco: [progresso, texto, nome, fábrica].
+     * A parte fica em this.parts[nome] e recebe update(t, dt, ctx) e setNight(k); ctx traz
+     * { camera, player, focus, world, ocean, sky, night }. blockers (câmera + visitante) e
+     * footprints (só o visitante) entram na colisão, em coordenadas reais.
+     */
+    globalParts() {
+        return [];
+    }
+
+    /** Refaz as listas de colisão e ilumina os materiais dos setores que acabaram de entrar. */
+    refresh() {
+        this.stale = false;
+        lightScene(this.scene, [this.ocean.mesh]);
+        const near = this.sectors.around(this.focus.x, 1);
+        this._blockers.length = 0;
+        this._solids.length = 0;
+        for (const s of near) {
+            for (const b of s.blockers) this._blockers.push(b);
+            for (const b of s.solids) this._solids.push(b);
+        }
+        // quiosques por perto, em coordenadas reais (o som ambiente procura o mais próximo)
+        this.parts.kiosks = near.flatMap((s) => s.props.kiosks.map((k) => ({ x: k.x, z: warpZ(k.x, k.z) })));
+        for (const part of Object.values(this.parts)) for (const b of part.blockers || []) this._blockers.push(b);
+        for (const b of this._blockers) this._solids.push(b);
+        for (const part of Object.values(this.parts)) for (const f of part.footprints || []) this._solids.push(f);
+        this.solidsAt = this.sectors.around(this.focus.x, 0)[0]?.index ?? -1;
     }
 
     setDay(index, instant = false) {
@@ -167,12 +199,12 @@ export class World {
         return stop;
     }
 
-    /** Obstáculos sólidos para o visitante (círculos {x,z,r} e retângulos {x0,x1,z0,z1}). */
+    /**
+     * Obstáculos sólidos para a câmera (círculos {x,z,r} e retângulos {x0,x1,z0,z1}), em
+     * coordenadas reais. A lista é sempre a mesma: muda de conteúdo quando um setor entra ou sai.
+     */
     blockers() {
-        const out = [...(this.parts.landmarks?.blockers || []), ...(this.parts.props?.solids || [])];
-        for (const k of this.parts.props?.kiosks || []) out.push({ x: k.x, z: k.z, r: 2.75 });
-        for (const p of this.parts.props?.postos || []) out.push({ x0: p.x - 3.9, x1: p.x + 3.9, z0: p.z - 2.4, z1: p.z + 2.4 });
-        return out;
+        return this._blockers;
     }
 
     /**
@@ -181,13 +213,14 @@ export class World {
      * A câmera usa só blockers() — troncos e carros fariam o braço "piscar".
      */
     playerSolids() {
-        const out = this.blockers();
-        for (const t of this.parts.garden?.trees || []) out.push({ x: t.x, z: t.z, r: 0.3 });
-        const props = this.parts.props;
-        for (const b of props.benches) out.push({ x0: b.x - 0.9, x1: b.x + 0.9, z0: b.z - 0.27, z1: b.z + 0.27 });
-        for (const b of [...props.bins, ...props.poles, ...props.beachSpots]) out.push({ x: b.x, z: b.z, r: 0.14 });
-        for (const f of this.parts.traffic?.footprints || []) out.push(f);
-        return out;
+        return this._solids;
+    }
+
+    /** Monta agora os setores em volta de x (teleporte): sem isso o visitante cairia no vazio. */
+    arrive(x) {
+        this.focus.x = x;
+        for (const _ of this.sectors.fill(x));
+        this.refresh();
     }
 
     cycleDay() {
@@ -204,6 +237,8 @@ export class World {
         this.env.haze = lerp(this.fromStop.haze, this.toStop.haze, e);
         const night = this.sky.night;
         for (const part of Object.values(this.parts)) part.setNight?.(night);
+        this.sectors?.setNight(night);
+        this.pool?.setNight(night);
         this.fill.color.setRGB(
             lerp(0.79, 0.48, night),
             lerp(0.87, 0.69, night),
@@ -262,7 +297,10 @@ export class World {
         }
         this.sky.update(t, dt);
         this.rig.update(focus, shadowRadius);
-        this.cull(camera, focus, shadowRadius);
+        this.focus.copy(focus);
+        this.sectors.update(focus.x);
+        if (this.stale || this.sectors.around(focus.x, 0)[0]?.index !== this.solidsAt) this.refresh();
+        this.pool.cull(camera, focus, shadowRadius);
         this.scheduleShadow(focus);
         const sun = this.rig.sun;
         sun.color.g *= 1 - this.warmth * 0.21;
@@ -278,17 +316,13 @@ export class World {
         updateWind(t, 0.8 + Math.sin(t * 0.13) * 0.35);
         this.ocean.update(t, camera, this.sky.daylight);
         this.surfSteps(t, player);
-        const ctx = { t, dt, camera, player, ocean: this.ocean, sky: this.sky, night: this.sky.night };
+        const ctx = { t, dt, camera, player, focus: this.focus, world: this, ocean: this.ocean, sky: this.sky, night: this.sky.night };
         const transit = this.parts.scenery?.update(t, dt, this.ocean, this.sky.night);
         if (transit) this.ocean.setWake(0, transit.x, transit.z - 115, Math.PI, 0.42, 17, 235);
         const ferryWake = this.parts.landmarks?.ferryWake;
         if (ferryWake) this.ocean.setWake(1, ferryWake.x, ferryWake.z, ferryWake.dir, ferryWake.strength, 7.2, 58);
-        this.parts.terrain?.update(t);
-        this.parts.garden?.update?.(t, dt, ctx);
-        this.parts.props?.update?.(t, dt, ctx);
-        this.parts.landmarks?.update?.(t, dt, ctx);
-        this.parts.static?.update(t, dt, ctx);
-        this.parts.traffic?.update?.(t, dt, ctx);
-        this.parts.life?.update?.(t, dt, ctx);
+        updateTerrain(t);
+        this.sectors.tick(t, dt, ctx);
+        for (const part of Object.values(this.parts)) if (part !== this.parts.scenery) part.update?.(t, dt, ctx);
     }
 }

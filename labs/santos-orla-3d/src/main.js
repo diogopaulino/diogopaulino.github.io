@@ -23,9 +23,9 @@ import { configureTextures } from '../../shared/gfx/textures.js';
 import { pickTier, detectSoftwareGL, detectMobile } from '../../shared/gfx/core.js';
 import { Guide } from '../../shared/gfx/guide.js';
 
-import { STORAGE_KEY, QUALITY, VIEW_MODES, LANDMARKS, DAY_STOPS, DISCOVER_RADIUS, WALK, groundY } from './config.js';
-import { World } from './world.js';
-import { Pedal } from './pedal.js';
+import { STORAGE_KEY, QUALITY, VIEW_MODES, LANDMARKS, DAY_STOPS, DISCOVER_RADIUS, worldGroundY } from './config.js';
+import { World, SPAWN } from './world.js';
+import { Pedal, startX as RACE_START } from './pedal.js';
 import { Player } from './player.js';
 import { OrlaCamera } from './camera.js';
 import { Input } from './input.js';
@@ -35,7 +35,6 @@ import { paintChart } from './chart.js';
 
 const MAX_DT = 1 / 20;
 const LOAD_TIMEOUT = 35000;
-const SPAWN = { x: -100, z: WALK.spawnZ, yaw: Math.PI / 2 };
 
 const coarsePointer = () => matchMedia('(pointer: coarse)').matches;
 
@@ -206,7 +205,7 @@ class App {
             saturation: 1.06, contrast: 1.03, vignette: 0.14, grain: 0.004
         });
 
-        this.player = new Player(this.scene, this.world.parts.terrain.openings);
+        this.player = new Player(this.scene, SPAWN);
         this.player.blockers = this.world.playerSolids();
         this.race = new Pedal(this.scene);
         this.race.record(this.settings.pedalBest);
@@ -291,6 +290,7 @@ class App {
         this.ui.setHint('');
         this.input.runToggle = false;
         document.getElementById('runButton').setAttribute('aria-pressed', 'false');
+        this.world.arrive(RACE_START);
         this.race.start(this.player);
         this.syncBikeUi();
         this.rig.orbit = 0;
@@ -327,6 +327,7 @@ class App {
     goTo(x, z, yaw, pitch = 0.2) {
         if (this.state === 'menu') this.start({ skipIntro: true });
         this.race.stop(this.player);
+        this.world.arrive(x);
         this.player.reset(x, z, yaw);
         if (this.player.riding && !this.player.canRide()) {
             this.player.toggleBike();
@@ -737,6 +738,7 @@ class App {
     tp(x, z, yaw = Math.PI / 2, pitch = 0.2) {
         if (this.state === 'menu') this.start({ skipIntro: true });
         this.race.stop(this.player);
+        this.world.arrive(x);
         this.player.reset(x, z, yaw);
         this.rig.pitch = pitch;
         this.rig.orbit = 0;
@@ -906,7 +908,7 @@ class App {
         const beaconOn = this.state === 'playing' && cam.landed && this.target && this.mode === 'tourist';
         this.beacon.group.visible = !!beaconOn;
         if (beaconOn) {
-            this.beacon.group.position.set(this.target.x, groundY(this.target.x, this.target.z), this.target.z);
+            this.beacon.group.position.set(this.target.x, worldGroundY(this.target.x, this.target.z), this.target.z);
             this.beacon.update(this.time);
         }
 
@@ -921,7 +923,7 @@ class App {
         }
 
         // sombra: raio cresce com a altura da câmera (mapa/drone enxergam longe)
-        const camH = this.camera.position.y - groundY(this.camera.position.x, this.camera.position.z);
+        const camH = this.camera.position.y - worldGroundY(this.camera.position.x, this.camera.position.z);
         // Aumenta o plano próximo em altitude para preservar a precisão da profundidade
         // (a neblina depende dela) e manter a serra contínua até o horizonte.
         const near = Math.max(0.35, Math.min(4, camH * 0.055));

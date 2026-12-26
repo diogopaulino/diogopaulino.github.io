@@ -13,10 +13,15 @@
  *
  * Relevo sem tangentes: o UV é sempre um par de eixos do mundo, então a inclinação soma
  * direto na normal de mundo (chão: x, z; parede: eixo horizontal e y).
+ *
+ * As peças chegam no corte canônico e saem no real: `build` desloca cada vértice com
+ * `warpZ` e guarda o z canônico em `aCz`. É por ele, e não pelo z do mundo, que o shader
+ * acha a faixa da pista, o friso e a borda da ciclovia, que assim acompanham a avenida
+ * onde ela abre ou desvia.
  */
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep, seeded } from '../../shared/gfx/core.js';
-import { LAND_Y, ZONES } from './config.js';
+import { LAND_Y, ZONES, PLACES, warpZ } from './config.js';
 import { shadowSubset } from './flora.js';
 import { WASH_GLSL } from './batch.js';
 import { night } from './lights.js';
@@ -306,7 +311,7 @@ float roadPaint(vec3 p, int code, float wear) {
     float az = fwidth(p.z) + 0.004;
     float k = 0.0;
     if (code == 9) {
-        float d = min(abs(p.x + 109.0), abs(p.x + 99.0));
+        float d = min(abs(p.x - ${n2(PLACES.anaCosta.x - 5)}), abs(p.x - ${n2(PLACES.anaCosta.x + 5)}));
         k = bandAt(d, 0.07, ax) * bandAt(fract(p.z / 6.0) - 0.25, 0.25, az / 6.0);
     } else {
         float base = p.z < ${n2(ZONES.median[0])} ? ${n2(ZONES.roadN[0])} : ${n2(ZONES.roadS[0])};
@@ -330,11 +335,12 @@ export function groundMaterial(size, uTime) {
         sh.uniforms.uSandTime = uTime;
         sh.uniforms.uNight = night;
         sh.vertexShader = sh.vertexShader
-            .replace('#include <common>', '#include <common>\nattribute vec2 aUv;\nattribute vec4 aGround;\nvarying vec4 vGround;\nvarying vec3 vWp;\nvarying vec2 vGuv;')
+            .replace('#include <common>', '#include <common>\nattribute vec2 aUv;\nattribute vec4 aGround;\nattribute float aCz;\nvarying vec4 vGround;\nvarying vec3 vWp;\nvarying vec3 vCp;\nvarying vec2 vGuv;')
             .replace('#include <begin_vertex>', `#include <begin_vertex>
                 vGround = vec4(aGround.rgb, aGround.a * 255.0);
                 vGuv = aUv;
-                vWp = (modelMatrix * vec4(position, 1.0)).xyz;`)
+                vWp = (modelMatrix * vec4(position, 1.0)).xyz;
+                vCp = vec3(vWp.x, vWp.y, aCz);`)
             // caminhos, canteiros e mosaico assentam sobre a grama: folga de profundidade ao longe
             .replace('#include <project_vertex>', `#include <project_vertex>
                 if (vGround.a > 11.5 && vGround.a < 12.5 || vGround.a > 9.5 && vGround.a < 10.5 || vGround.a > 1.5 && vGround.a < 2.5) gl_Position.z -= 0.00006 * gl_Position.w;`);
@@ -346,6 +352,7 @@ export function groundMaterial(size, uTime) {
                 uniform float uNight;
                 varying vec4 vGround;
                 varying vec3 vWp;
+                varying vec3 vCp;
                 varying vec2 vGuv;
                 int groundCode;
                 vec4 relief;
@@ -374,24 +381,24 @@ export function groundMaterial(size, uTime) {
             .replace('#include <color_fragment>', `
                 if (layer == 0) {
                     // trilha polida dos pneus, óleo no meio da faixa, sarjeta escura
-                    if (vWp.z > ${n2(ZONES.roadN[0] - 0.1)} && vWp.z < ${n2(ZONES.roadS[1] + 0.1)}) {
-                        float q = vWp.z - (vWp.z < ${n2(ZONES.median[0])} ? ${n2(ZONES.roadN[0])} : ${n2(ZONES.roadS[0])});
+                    if (vCp.z > ${n2(ZONES.roadN[0] - 0.1)} && vCp.z < ${n2(ZONES.roadS[1] + 0.1)}) {
+                        float q = vCp.z - (vCp.z < ${n2(ZONES.median[0])} ? ${n2(ZONES.roadN[0])} : ${n2(ZONES.roadS[0])});
                         float across = fract(q / ${n2(lane)}) - 0.5;
                         groundGloss = exp(-pow((abs(across) - 0.24) * 11.5, 2.0));
                         float oil = exp(-pow(across * 9.0, 2.0));
                         float gutter = 1.0 - smoothstep(0.0, 0.5, min(q, ${n2(lane * 3)} - q));
                         base *= 1.0 + groundGloss * 0.1 - oil * 0.13 - gutter * 0.28;
                     }
-                    float paint = roadPaint(vWp, groundCode, relief.a * 1.2 - 0.3 + base.r * 2.0);
+                    float paint = roadPaint(vCp, groundCode, relief.a * 1.2 - 0.3 + base.r * 2.0);
                     base = mix(base, vec3(0.72, 0.715, 0.68), paint * 0.9);
                     groundGloss = max(groundGloss * 0.7, paint * 0.5);
                 } else if (layer == 2) {
                     // friso: fiadas branca, preta e branca acompanhando a guia
                     float d = 9.0;
-                    if (vWp.z < ${n2(ZONES.walk[1] + 0.05)} && vWp.z > ${n2(ZONES.walk[0] - 0.05)}) d = min(vWp.z - ${n2(ZONES.walk[0])}, ${n2(ZONES.walk[1])} - vWp.z);
-                    else if (vWp.z < ${n2(ZONES.wall + 0.05)} && vWp.z > ${n2(ZONES.promenade[0] - 0.05)} && vWp.x < 258.0) d = min(vWp.z - ${n2(ZONES.promenade[0])}, ${n2(ZONES.wall)} - vWp.z);
+                    if (vCp.z < ${n2(ZONES.walk[1] + 0.05)} && vCp.z > ${n2(ZONES.walk[0] - 0.05)}) d = min(vCp.z - ${n2(ZONES.walk[0])}, ${n2(ZONES.walk[1])} - vCp.z);
+                    else if (vCp.z < ${n2(ZONES.wall + 0.05)} && vCp.z > ${n2(ZONES.promenade[0] - 0.05)}) d = min(vCp.z - ${n2(ZONES.promenade[0])}, ${n2(ZONES.wall)} - vCp.z);
                     if (d < 0.4) {
-                        float aa = fwidth(vWp.z) + 0.004;
+                        float aa = fwidth(vCp.z) + 0.004;
                         float joint = smoothstep(0.62, 0.95, relief.a);
                         vec3 band = mix(vec3(0.62, 0.6, 0.54), vec3(0.03, 0.031, 0.035), bandAt(d - 0.22, 0.07, aa));
                         base = mix(base, band * mix(0.6, 1.0, joint), 1.0 - smoothstep(0.36 - aa, 0.36 + aa, d));
@@ -409,14 +416,14 @@ export function groundMaterial(size, uTime) {
                     float wrack = exp(-pow((h - 0.62) * 16.0, 2.0)) * (0.35 + 0.65 * step(0.62, relief.b * 0.2 + fract(sin(dot(floor(vWp.xz * 7.0), vec2(12.9, 78.2))) * 43758.5)));
                     base = mix(base, vec3(0.19, 0.15, 0.1), wrack * 0.34);
                     // junto à mureta a areia fica solta e mais clara
-                    base *= 1.0 + 0.1 * (1.0 - smoothstep(47.0, 70.0, vWp.z));
+                    base *= 1.0 + 0.1 * (1.0 - smoothstep(${n2(ZONES.sandTop)}, ${n2(ZONES.sandTop + 23)}, vCp.z));
                     base *= mix(vec3(1.0), vec3(0.4, 0.385, 0.375), groundWet);
                     groundBump = 1.05 * (1.0 - groundWet * 0.9);
                     groundGloss = max(groundWet * groundWet * 0.76, mirror * 0.94);
                 } else if (groundCode == 7) {
-                    float edge = min(abs(vWp.z - ${n2(ZONES.bike[0])}), abs(vWp.z - ${n2(ZONES.bike[1])}));
-                    float aa = fwidth(vWp.z) + 0.004;
-                    float mid = abs(vWp.z - ${n2((ZONES.bike[0] + ZONES.bike[1]) / 2)});
+                    float edge = min(abs(vCp.z - ${n2(ZONES.bike[0])}), abs(vCp.z - ${n2(ZONES.bike[1])}));
+                    float aa = fwidth(vCp.z) + 0.004;
+                    float mid = abs(vCp.z - ${n2((ZONES.bike[0] + ZONES.bike[1]) / 2)});
                     float tyre = exp(-pow((mid - 0.72) * 3.6, 2.0));
                     base *= 1.0 - tyre * 0.12;
                     float worn = smoothstep(0.3, 0.75, relief.a);
@@ -492,26 +499,41 @@ export class GroundBatch {
     /**
      * @param {THREE.BufferGeometry|THREE.BufferGeometry[]} list com position, normal e uv
      * (m / escala); `color` por vértice, se houver, multiplica o tom. `at` desloca o conjunto.
+     * Cada vértice vai do corte canônico ao real com `warpZ`, salvo se a geometria pedir
+     * outra coisa em `userData`:
+     *   real    peça já desenhada no corte real (ruas do mapa, marcos): fica onde está;
+     *   anchor  z canônico de referência: a peça é levada inteira para onde esse z cai,
+     *           sem esticar (guia, mureta, canteiro, quiosque).
      */
     add(list, code, tint = 0xffffff, cast = false, at = null) {
         const c = new THREE.Color(tint);
         for (const g of Array.isArray(list) ? list : [list]) {
             if (at) g.translate(at.x, at.y, at.z);
-            this.items.push({ g, code, c, cast });
+            this.items.push({ g, code, c, cast, real: g.userData.real === true, anchor: g.userData.anchor });
         }
     }
 
     build(material, x0, x1, slices = 4) {
         let verts = 0;
-        for (const { g } of this.items) verts += g.attributes.position.count;
+        let corners = 0;
+        for (const { g } of this.items) {
+            verts += g.attributes.position.count;
+            corners += g.index ? g.index.count : g.attributes.position.count;
+        }
         const position = new Float32Array(verts * 3);
         const normal = new Int8Array(verts * 4);
         const uv = new Float32Array(verts * 2);
         const ground = new Uint8Array(verts * 4);
-        const cells = Array.from({ length: slices + 1 }, () => ({ cast: [], flat: [], box: new THREE.Box3() }));
+        const canon = new Float32Array(verts);
+        // passo 1: atributos e a fatia de cada triângulo; passo 2: índices no lugar certo
+        const slot = new Uint8Array(corners / 3);
+        const tri = new Uint32Array(corners);
+        const sizes = new Uint32Array((slices + 1) * 2);
+        const boxes = Array.from({ length: slices + 1 }, () => new THREE.Box3());
         const width = (x1 - x0) / slices;
         let base = 0;
-        for (const { g, code, c, cast } of this.items) {
+        let t = 0;
+        for (const { g, code, c, cast, real, anchor } of this.items) {
             if (!g.attributes.normal) g.computeVertexNormals();
             const src = g.attributes.position.array;
             const count = g.attributes.position.count;
@@ -519,47 +541,92 @@ export class GroundBatch {
             uv.set(g.attributes.uv.array, base * 2);
             const nor = g.attributes.normal.array;
             const col = g.attributes.color?.array;
+            const r = c.r * 255;
+            const gr = c.g * 255;
+            const b = c.b * 255;
             for (let i = 0; i < count; i++) {
                 const o = (base + i) * 4;
-                for (let k = 0; k < 3; k++) normal[o + k] = Math.round(nor[i * 3 + k] * 127);
-                ground[o] = c.r * 255 * (col ? col[i * 3] : 1);
-                ground[o + 1] = c.g * 255 * (col ? col[i * 3 + 1] : 1);
-                ground[o + 2] = c.b * 255 * (col ? col[i * 3 + 2] : 1);
+                const j = i * 3;
+                normal[o] = Math.round(nor[j] * 127);
+                normal[o + 1] = Math.round(nor[j + 1] * 127);
+                normal[o + 2] = Math.round(nor[j + 2] * 127);
+                ground[o] = col ? r * col[j] : r;
+                ground[o + 1] = col ? gr * col[j + 1] : gr;
+                ground[o + 2] = col ? b * col[j + 2] : b;
                 ground[o + 3] = code;
+                const p = (base + i) * 3 + 2;
+                if (real) canon[base + i] = -1e4;
+                else {
+                    canon[base + i] = position[p];
+                    position[p] = anchor === undefined ? warpZ(position[p - 2], position[p])
+                        : warpZ(position[p - 2], anchor) + position[p] - anchor;
+                }
             }
             const index = g.index?.array;
-            const tris = (index ? index.length : count) / 3;
-            for (let t = 0; t < tris; t++) {
-                const v = [0, 1, 2].map((k) => (index ? index[t * 3 + k] : t * 3 + k));
-                const xs = v.map((i) => src[i * 3]);
-                const lo = Math.min(...xs);
-                const hi = Math.max(...xs);
-                const cell = cells[hi - lo > 90 ? slices : Math.min(slices - 1, Math.max(0, Math.floor(((lo + hi) / 2 - x0) / width)))];
-                (cast ? cell.cast : cell.flat).push(base + v[0], base + v[1], base + v[2]);
-                for (const i of v) cell.box.expandByPoint(P.set(src[i * 3], src[i * 3 + 1], src[i * 3 + 2]));
+            const n = (index ? index.length : count) / 3;
+            for (let k = 0; k < n; k++) {
+                const a = base + (index ? index[k * 3] : k * 3);
+                const b2 = base + (index ? index[k * 3 + 1] : k * 3 + 1);
+                const c2 = base + (index ? index[k * 3 + 2] : k * 3 + 2);
+                const xa = position[a * 3];
+                const xb = position[b2 * 3];
+                const xc = position[c2 * 3];
+                const lo = Math.min(xa, xb, xc);
+                const hi = Math.max(xa, xb, xc);
+                const cell = hi - lo > 90 ? slices : Math.min(slices - 1, Math.max(0, Math.floor(((lo + hi) / 2 - x0) / width)));
+                slot[t] = cell * 2 + (cast ? 0 : 1);
+                sizes[slot[t]] += 3;
+                tri[t * 3] = a;
+                tri[t * 3 + 1] = b2;
+                tri[t * 3 + 2] = c2;
+                const box = boxes[cell];
+                box.expandByPoint(P.set(xa, position[a * 3 + 1], position[a * 3 + 2]));
+                box.expandByPoint(P.set(xb, position[b2 * 3 + 1], position[b2 * 3 + 2]));
+                box.expandByPoint(P.set(xc, position[c2 * 3 + 1], position[c2 * 3 + 2]));
+                t++;
             }
             base += count;
             g.dispose();
         }
         const attributes = {
             position: new THREE.BufferAttribute(position, 3), normal: new THREE.BufferAttribute(normal, 4, true),
-            aUv: new THREE.BufferAttribute(uv, 2), aGround: new THREE.BufferAttribute(ground, 4, true)
+            aUv: new THREE.BufferAttribute(uv, 2), aGround: new THREE.BufferAttribute(ground, 4, true),
+            aCz: new THREE.BufferAttribute(canon, 1)
         };
         this.items.length = 0;
-        return cells.filter((cell) => cell.cast.length + cell.flat.length).map((cell, i) => {
+        // cada fatia: projetores de sombra primeiro, depois o que só recebe
+        const indices = [];
+        const cursor = new Uint32Array((slices + 1) * 2);
+        for (let cell = 0; cell <= slices; cell++) {
+            indices.push(new Uint32Array(sizes[cell * 2] + sizes[cell * 2 + 1]));
+            cursor[cell * 2 + 1] = sizes[cell * 2];
+        }
+        for (let k = 0; k < t; k++) {
+            const out = indices[slot[k] >> 1];
+            const at = cursor[slot[k]];
+            out[at] = tri[k * 3];
+            out[at + 1] = tri[k * 3 + 1];
+            out[at + 2] = tri[k * 3 + 2];
+            cursor[slot[k]] = at + 3;
+        }
+        const meshes = [];
+        for (let cell = 0; cell <= slices; cell++) {
+            if (!indices[cell].length) continue;
             const g = new THREE.BufferGeometry();
             for (const [name, attribute] of Object.entries(attributes)) g.setAttribute(name, attribute);
-            g.setIndex(new THREE.BufferAttribute(new Uint32Array([...cell.cast, ...cell.flat]), 1));
-            g.boundingBox = cell.box;
-            g.boundingSphere = cell.box.getBoundingSphere(new THREE.Sphere());
-            g.userData.shadowIndices = cell.cast.length;
+            g.setIndex(new THREE.BufferAttribute(indices[cell], 1));
+            g.boundingBox = boxes[cell];
+            g.boundingSphere = boxes[cell].getBoundingSphere(new THREE.Sphere());
+            g.userData.shadowIndices = sizes[cell * 2];
             const mesh = new THREE.Mesh(g, material);
-            mesh.name = `ground:${i}`;
+            mesh.name = `ground:${cell}`;
             mesh.receiveShadow = true;
-            mesh.castShadow = cell.cast.length > 0;
+            mesh.castShadow = sizes[cell * 2] > 0;
+            mesh.matrixAutoUpdate = false;
             shadowSubset(mesh);
-            return mesh;
-        });
+            meshes.push(mesh);
+        }
+        return meshes;
     }
 }
 const P = new THREE.Vector3();

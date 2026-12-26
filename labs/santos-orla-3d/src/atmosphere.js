@@ -100,8 +100,8 @@ export function detailSurf(ocean) {
         const crossed = previous >= 0 && step !== previous;
         previous = step;
         if (!crossed || player.riding || player.speed < 0.15) return;
-        const { x, z, vx, vz, speed } = player;
-        if (seaDepth(z, x) < 0.01 || platformAt(x, z)) return;
+        const { x, z, cz, vx, vz, speed } = player;
+        if (seaDepth(cz, x) < 0.01 || platformAt(x, cz)) return;
         const side = step % 2 ? 0.11 : -0.11;
         last.set(x + vz / speed * side, z - vx / speed * side, t, Math.min(1, 0.3 + speed * 0.2));
         steps[index].copy(last);

@@ -4,39 +4,34 @@
  * (chapéu-de-sol) no gramado, oitis na calçada dos prédios, ipês amarelos e rosas,
  * coqueiros inclinados no alto da areia e canteiros ornamentais floridos dentro das
  * bordaduras brancas ao longo dos caminhos sinuosos.
+ *
+ * Um setor por chamada (ver config.js). As alamedas seguem uma malha global em x; o miolo
+ * do gramado é sorteado em metros reais, dentro da largura que o mapa dá ao jardim naquele
+ * ponto, e a quantidade acompanha a área:
+ *   árvores = área do jardim no setor · quality.trees / 14.600
+ * No nível alto isso dá 0,0082 árvore/m², as 1.800 árvores dos 218.800 m² de jardim. A
+ * alameda de 11 em 11 m nas duas bordas dá ~0,18 palmeira por metro de orla (a Prefeitura
+ * conta ~1.090 em 4,9 km, com as do canteiro central).
  */
 import * as THREE from 'three';
 import { palmKit, treeKit, shrubKit, plant } from './flora.js';
 import { seeded } from '../../shared/gfx/core.js';
-import { ZONES, CANALS, LAND_Y, GARDEN_KEEPOUT, PLATFORMS, groundY } from './config.js';
-import { gardenPathA, gardenPathB, X_WEST, X_EAST } from './terrain.js';
+import {
+    ZONES, CANALS, LAND_Y, GARDEN_KEEPOUT, PLATFORMS, PLACES, groundY, X_WEST, X_EAST, SECTOR_SEED,
+    warpZ, unwarpZ, gardenKind, gardenWidth, hasSand
+} from './config.js';
+import { pathA, pathB, twoPaths, crossPathsIn, MOUTHS } from './terrain.js';
 import { kioskSpots, postoSpots, KIOSK_Z } from './props.js';
+import { LAMPS } from './lights.js';
 
-export function createGarden(quality, terrain) {
-    const root = new THREE.Group();
-    root.name = 'garden';
-    const rnd = seeded(0x6a2d);
-    const cross = terrain?.crossPaths || [];
-    const flowerBeds = terrain?.flowerBeds || [];
-
-    const inCanal = (x, m = 2) => CANALS.some((c) => Math.abs(x - c.x) < c.width / 2 + m);
-    const kiosks = kioskSpots(terrain?.openings || []);
-    const keepout = (x, z, m) => GARDEN_KEEPOUT.some((k) => (k.r
-        ? (x - k.x) ** 2 + (z - k.z) ** 2 < (k.r + m) ** 2
-        : x > k.x0 - m && x < k.x1 + m && z > k.z0 - m && z < k.z1 + m));
-    const postos = postoSpots();
-    const inBed = (x, z, m = 0.6) => flowerBeds.some((b) => Math.hypot((x - b.x) / (b.rx + m), (z - b.z) / (b.rz + m)) < 1);
-    const free = (x, z, m = 2.2) => !inCanal(x, m) && !keepout(x, z, m)
-        && !postos.some((p) => Math.abs(x - p.x) < 5.5 + m && z > p.z - 4.5 - m)
-        && !kiosks.some((kx) => Math.abs(x - kx) < 9 + m && z > KIOSK_Z - 9 - m)
-        && Math.abs(z - gardenPathA(x)) > m && Math.abs(z - gardenPathB(x)) > m
-        && !cross.some((cx) => Math.abs(x - cx) < m + 0.6);
-
-    const facadeView = (x) => Math.abs(x - 86) < 7.5 || Math.abs(x + 18) < 6.5;
+const cache = new Map();
+function gardenKits(quality) {
+    let kits = cache.get(quality.id);
+    if (kits) return kits;
     const low = quality.id === 'low';
     const fronds = quality.id === 'high' ? 19 : low ? 13 : 16;
     const density = low ? 0.7 : 1;
-    const kits = {
+    cache.set(quality.id, kits = {
         imperial: [palmKit({ kind: 'imperial', fronds, seed: 1 }), palmKit({ kind: 'imperial', fronds, seed: 2 })],
         coco: [palmKit({ kind: 'coco', fronds: low ? 13 : 17, seed: 3 })],
         amendoeira: [treeKit({ kind: 'amendoeira', density, seed: 1 }), treeKit({ kind: 'amendoeira', density, seed: 5 })],
@@ -48,70 +43,112 @@ export function createGarden(quality, terrain) {
             shrubKit({ seed: 3, cell: 'florAmarela' }),
             shrubKit({ seed: 4, cell: 'florBranca' })
         ]
-    };
+    });
+    return kits;
+}
+/** Monta as espécies antes do primeiro setor (a tela de carregamento paga esse custo). */
+export const prepareGarden = gardenKits;
+
+/** Pontos da malha global `phase + k·step` dentro do setor: [x, k]. */
+function lattice(step, phase = 0) {
+    const out = [];
+    for (let k = Math.ceil((X_WEST - phase) / step - 1e-9); phase + k * step < X_EAST - 1e-9; k++) out.push([phase + k * step, k]);
+    return out;
+}
+const mod = (k, n) => ((k % n) + n) % n;
+
+export function createGarden(quality, terrain) {
+    const root = new THREE.Group();
+    root.name = 'garden';
+    const rnd = seeded(0x6a2d + SECTOR_SEED * 131);
+    const cross = crossPathsIn(X_WEST - 6, X_EAST + 6);
+    const flowerBeds = terrain?.flowerBeds || [];
+
+    const inCanal = (x, m = 2) => CANALS.some((c) => Math.abs(x - c.x) < c.width / 2 + m);
+    const kiosks = kioskSpots();
+    const keepout = (x, z, m) => GARDEN_KEEPOUT.some((k) => (k.r
+        ? (x - k.x) ** 2 + (z - k.z) ** 2 < (k.r + m) ** 2
+        : x > k.x0 - m && x < k.x1 + m && z > k.z0 - m && z < k.z1 + m));
+    const postos = postoSpots();
+    // canteiros e caminhos estão em z real; quiosques, postos e praças, no corte canônico
+    const inBed = (x, zr, m = 0.6) => flowerBeds.some((b) => Math.hypot((x - b.x) / (b.rx + m), (zr - b.z) / (b.rz + m)) < 1);
+    const built = (x, zc, m) => keepout(x, zc, m)
+        || postos.some((p) => Math.abs(x - p.x) < 5.5 + m && Math.abs(zc - p.z) < 4.5 + m)
+        || kiosks.some((k) => Math.hypot(x - k.x, zc - k.z) < 8 + m);
+    const free = (x, zr, m = 2.2) => !inCanal(x, m) && !built(x, unwarpZ(x, zr), m)
+        && Math.abs(zr - pathA(x)) > m && (!twoPaths(x) || Math.abs(zr - pathB(x)) > m)
+        && !cross.some((cx) => Math.abs(x - cx) < m + 0.6);
+
+    // fachadas que pedem a vista livre: Basílica do Embaré e Pinacoteca
+    const facadeView = (x) => Math.abs(x - PLACES.basilica.x) < 12 || Math.abs(x - PLACES.pinacoteca.x) < 10;
+    const atMouth = (x, m = 1.5) => MOUTHS.some((q) => Math.abs(x - q.x) < q.half + m);
+    const kits = gardenKits(quality);
     const lists = {};
     const put = (kind, variant, pl) => {
-        const key = `${kind}:${variant % kits[kind].length}`;
-        (lists[key] ||= { kit: kits[kind][variant % kits[kind].length], items: [] }).items.push(pl);
+        const v = mod(variant, kits[kind].length);
+        (lists[`${kind}:${v}`] ||= { kit: kits[kind][v], items: [] }).items.push(pl);
     };
     const taken = [];
     const farFrom = (x, z, d) => taken.every((t) => (t.x - x) ** 2 + (t.z - z) ** 2 > d * d);
+    const trunk = (x, zc) => taken.push({ x, z: warpZ(x, zc) });
 
     const palmStep = quality.palms >= 240 ? 11 : quality.palms >= 160 ? 14 : 18;
 
     // Alameda de palmeiras-imperiais: borda do calçadão, passeio da praia e canteiro central
-    let i = 0;
-    for (let x = X_WEST + 8; x < X_EAST - 4; x += palmStep) {
+    const edgeA = ZONES.garden[0] + 1.6;
+    const edgeB = ZONES.garden[1] - 1.8;
+    for (const [x, i] of lattice(palmStep, 8)) {
+        const kind = gardenKind(x);
         const jx = x + (rnd() - 0.5) * 1.4;
-        if (!inCanal(jx, 3) && !facadeView(jx) && Math.abs(jx + 104) > 4.5 && !inBed(jx, ZONES.garden[0] + 1.6, 0.9)) {
-            put('imperial', i, { x: jx, y: LAND_Y, z: ZONES.garden[0] + 1.6, rot: rnd() * 6.28, scale: 0.94 + rnd() * 0.2 });
-            taken.push({ x: jx, z: ZONES.garden[0] + 1.6 });
+        if (kind !== 2 && !inCanal(jx, 3) && !facadeView(jx) && Math.abs(jx - PLACES.anaCosta.x) > 4.5 && !inBed(jx, warpZ(jx, edgeA), 0.9)) {
+            put('imperial', i, { x: jx, y: LAND_Y, z: edgeA, rot: rnd() * 6.28, scale: 0.94 + rnd() * 0.2 });
+            trunk(jx, edgeA);
         }
         const kx = x + palmStep * 0.5 + (rnd() - 0.5) * 1.8;
-        if (!inCanal(kx, 3) && kx < X_EAST - 4 && !kiosks.some((q) => Math.abs(q - kx) < 8) && !keepout(kx, ZONES.garden[1] - 1.8, 1)
-            && !postos.some((p) => Math.abs(p.x - kx) < 6) && !inBed(kx, ZONES.garden[1] - 1.8, 0.9)) {
-            put('imperial', i + 1, { x: kx, y: LAND_Y, z: ZONES.garden[1] - 1.8, rot: rnd() * 6.28, scale: 0.86 + rnd() * 0.24 });
-            taken.push({ x: kx, z: ZONES.garden[1] - 1.8 });
+        if (kind === 0 && gardenWidth(kx) > 12 && !inCanal(kx, 3) && !built(kx, edgeB, 1) && !inBed(kx, warpZ(kx, edgeB), 0.9)) {
+            put('imperial', i + 1, { x: kx, y: LAND_Y, z: edgeB, rot: rnd() * 6.28, scale: 0.86 + rnd() * 0.24 });
+            trunk(kx, edgeB);
         }
-        if (i % 2 === 0 && !inCanal(x, 10) && !facadeView(x + 4)) {
-            put('imperial', i, { x: x + 4, y: LAND_Y + 0.05, z: (ZONES.median[0] + ZONES.median[1]) / 2, rot: rnd() * 6.28, scale: 0.82 + rnd() * 0.14 });
+        // no canteiro central, entre um poste e outro
+        const mx = x + 4;
+        if (mod(i, 2) === 0 && !inCanal(mx, 10) && !facadeView(mx) && Math.abs(mod(mx - LAMPS.avenue.x0, LAMPS.avenue.step) - LAMPS.avenue.step / 2) < LAMPS.avenue.step / 2 - 2.5) {
+            put('imperial', i, { x: mx, y: LAND_Y + 0.05, z: LAMPS.avenue.z, rot: rnd() * 6.28, scale: 0.82 + rnd() * 0.14 });
         }
-        i++;
     }
 
-    // Alameda do canteiro da Av. Ana Costa, que entra pela cidade
-    for (let z = -38; z > -475; z -= 12) {
-        if (Math.abs((96 + z) % 64) < 5) continue;
-        put('imperial', i++, { x: -104, y: LAND_Y, z, rot: rnd() * 6.28, scale: 0.72 + 0.06 * Math.cos(z) });
-    }
-
-    // Oitis na calçada dos prédios
-    for (let x = X_WEST + 5; x < X_EAST - 3; x += 12.5) {
-        if (inCanal(x, 13) || facadeView(x)) continue;
-        put('round', i++, { x: x + (rnd() - 0.5) * 1.8, y: LAND_Y, z: ZONES.cityWalk[1] - 1.1, rot: rnd() * 6.28, scale: 0.64 + rnd() * 0.14 });
+    // Oitis na calçada dos prédios, fora das bocas de rua
+    for (const [x, i] of lattice(12.5, 5)) {
+        if (inCanal(x, 13) || facadeView(x) || atMouth(x)) continue;
+        put('round', i, { x: x + (rnd() - 0.5) * 1.8, y: LAND_Y, z: ZONES.cityWalk[1] - 1.1, rot: rnd() * 6.28, scale: 0.64 + rnd() * 0.14 });
     }
 
     // Amendoeiras (chapéu-de-sol) e ipês no miolo do gramado (fora dos canteiros bordados)
+    let area = 0;
+    for (let x = X_WEST + 2; x < X_EAST; x += 4) if (gardenKind(x) === 0) area += 4 * gardenWidth(x);
+    const target = Math.round((area * quality.trees) / 14600);
     let tries = 0;
     let planted = 0;
-    while (planted < quality.trees && tries < quality.trees * 30) {
+    while (planted < target && tries < target * 30) {
         tries++;
-        const x = X_WEST + 6 + rnd() * (X_EAST - X_WEST - 12);
-        const z = ZONES.garden[0] + 5 + rnd() * (ZONES.garden[1] - ZONES.garden[0] - 10);
+        const x = X_WEST + 2 + rnd() * (X_EAST - X_WEST - 4);
+        const w = gardenWidth(x);
+        if (gardenKind(x) !== 0 || w < 13) continue;
+        const z = warpZ(x, ZONES.garden[0]) + 4.5 + rnd() * (w - 9);
         if (!free(x, z, 3.2) || inBed(x, z, 1.8) || !farFrom(x, z, 8.2)) continue;
         taken.push({ x, z });
         const r = rnd();
-        if (r < 0.7) put('amendoeira', planted, { x, y: LAND_Y, z, rot: rnd() * 6.28, scale: 1.05 + rnd() * 0.5 });
-        else if (r < 0.86) put('round', planted, { x, y: LAND_Y, z, rot: rnd() * 6.28, scale: 0.9 + rnd() * 0.25 });
-        else put('ipe', planted, { x, y: LAND_Y, z, rot: rnd() * 6.28, scale: 0.85 + rnd() * 0.25 });
+        const pl = { x, y: LAND_Y, z, real: true, rot: rnd() * 6.28 };
+        if (r < 0.7) put('amendoeira', planted, { ...pl, scale: 1.05 + rnd() * 0.5 });
+        else if (r < 0.86) put('round', planted, { ...pl, scale: 0.9 + rnd() * 0.25 });
+        else put('ipe', planted, { ...pl, scale: 0.85 + rnd() * 0.25 });
         planted++;
     }
 
     // Coqueiros inclinados no alto da areia
-    const cocoN = Math.round(quality.palms * 0.14);
+    const cocoN = Math.round((quality.palms * 0.14 * (X_EAST - X_WEST)) / 790);
     for (let k = 0; k < cocoN; k++) {
-        const x = X_WEST + 10 + rnd() * (X_EAST - X_WEST - 20);
-        if (x > 245 || inCanal(x, 5) || PLATFORMS.some((p) => x > p.x0 - 2 && x < p.x1 + 2)) continue;
+        const x = X_WEST + 2 + rnd() * (X_EAST - X_WEST - 4);
+        if (!hasSand(x) || inCanal(x, 5) || PLATFORMS.some((p) => x > p.x0 - 2 && x < p.x1 + 2)) continue;
         const z = ZONES.sandTop + 1.2 + rnd() * 6.5;
         put('coco', k, {
             x, y: groundY(x, z) - 0.06, z, rot: rnd() * 6.28,
@@ -124,7 +161,7 @@ export function createGarden(quality, terrain) {
         const c = Math.cos(bed.rot);
         const sn = Math.sin(bed.rot);
         const rings = quality.id === 'low' ? 7 : 12;
-        put('shrub', bed.variant, { x: bed.x, y: LAND_Y + 0.05, z: bed.z, rot: rnd() * 6.28, scale: 0.95 + rnd() * 0.25 });
+        put('shrub', bed.variant, { x: bed.x, y: LAND_Y + 0.05, z: bed.z, real: true, rot: rnd() * 6.28, scale: 0.95 + rnd() * 0.25 });
         for (let k = 0; k < rings; k++) {
             const a = (k / rings) * Math.PI * 2 + rnd() * 0.25;
             const rr = 0.52 + (k % 2) * 0.3;
@@ -132,22 +169,23 @@ export function createGarden(quality, terrain) {
             const lz = Math.sin(a) * bed.rz * rr;
             const x = bed.x + lx * c - lz * sn;
             const z = bed.z + lx * sn + lz * c;
-            put('shrub', k % 4 === 0 ? 0 : bed.variant, { x, y: LAND_Y + 0.045, z, rot: rnd() * 6.28, scale: 0.72 + rnd() * 0.36 });
+            put('shrub', k % 4 === 0 ? 0 : bed.variant, { x, y: LAND_Y + 0.045, z, real: true, rot: rnd() * 6.28, scale: 0.72 + rnd() * 0.36 });
         }
     }
 
     // Cercas vivas podadas nas bordas do jardim junto ao passeio da praia
     const hedgeStep = quality.shrubs > 700 ? 0.92 : 1.3;
-    for (let x = X_WEST + 4; x < X_EAST - 2; x += hedgeStep) {
-        if (inCanal(x, 1.5) || cross.some((cx) => Math.abs(x - cx) < 2.2) || kiosks.some((q) => Math.abs(q - x) < 8)
-            || postos.some((p) => Math.abs(p.x - x) < 5)) continue;
-        if (Math.floor((x + 500) / 22) % 3 === 0) continue;
-        put('shrub', 0, { x, y: LAND_Y + 0.02, z: ZONES.garden[1] - 0.65, rot: rnd() * 6.28, scale: 1.02 + rnd() * 0.14, scaleY: 0.86 });
+    const hedgeZ = ZONES.garden[1] - 0.65;
+    for (const [x] of lattice(hedgeStep, 0.3)) {
+        if (gardenKind(x) !== 0 || inCanal(x, 1.5) || cross.some((cx) => Math.abs(x - cx) < 2.2) || built(x, hedgeZ, 0.5)) continue;
+        if (mod(Math.floor(x / 22), 3) === 0) continue;
+        put('shrub', 0, { x, y: LAND_Y + 0.02, z: hedgeZ, rot: rnd() * 6.28, scale: 1.02 + rnd() * 0.14, scaleY: 0.86 });
     }
 
     for (const { kit, items } of Object.values(lists)) {
         if (items.length) root.add(plant(kit, items));
     }
 
+    // troncos em coordenadas reais (colisão do visitante)
     return { root, trees: taken, update() {}, setNight() {} };
 }

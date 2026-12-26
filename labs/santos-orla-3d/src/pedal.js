@@ -4,10 +4,12 @@
  * sem interromper a volta. O relógio só anda após a largada e fora da pausa.
  */
 import * as THREE from 'three';
-import { CANALS, LAND_Y } from './config.js';
+import { CANALS, LAND_Y, warpZ } from './config.js';
 
-const startX = CANALS[0].x;
+// z dos arcos no corte canônico (a ciclovia vai de 3,6 a 6,6 m); a posição real sai de warpZ
+export const startX = CANALS[0].x;
 const gates = CANALS.slice(1, 6).map((c, i) => ({ x: c.x, z: i % 2 ? 4.42 : 5.78, name: c.name }));
+const LENGTH = (gates.at(-1).x - startX) / 1000;
 function format(seconds) {
     const tenths = Math.round(seconds * 10);
     return Math.floor(tenths / 600) + ':' + ((tenths % 600) / 10).toFixed(1).padStart(4, '0');
@@ -36,11 +38,11 @@ export class Pedal {
     }
 
     record(best) {
-        this.best.textContent = best ? 'Melhor tempo · ' + format(best) : '470 m · Contra-relógio';
+        this.best.textContent = best ? 'Melhor tempo · ' + format(best) : LENGTH.toFixed(1).replace('.', ',') + ' km · Contra-relógio';
     }
 
     start(player) {
-        player.reset(startX, 5.78, Math.PI / 2);
+        player.reset(startX, warpZ(startX, 5.78), Math.PI / 2);
         if (!player.riding) player.toggleBike();
         this.gate.visible = this.active = player.onCourse = true;
         this.panel.hidden = false;
@@ -55,7 +57,7 @@ export class Pedal {
 
     showGate() {
         const gate = gates[this.next];
-        this.gate.position.set(gate.x, LAND_Y, gate.z);
+        this.gate.position.set(gate.x, LAND_Y, warpZ(gate.x, gate.z));
     }
 
     stop(player) {
@@ -71,7 +73,7 @@ export class Pedal {
         const front = p.x + 0.53;
         const gate = gates[this.next];
         if (front >= gate.x) {
-            const hit = Math.abs(p.z - gate.z) <= 0.58;
+            const hit = Math.abs(p.cz - gate.z) <= 0.58;
             if (!hit) this.faults++;
             this.next++;
             if (this.next === gates.length) {
