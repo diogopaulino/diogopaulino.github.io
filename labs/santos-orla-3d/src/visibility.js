@@ -111,7 +111,8 @@ export function createVisibility(quality) {
                         geometry: m.geometry, material: m.material, parts: new Map(), capacity: 0, mesh: null,
                         cast: m.castShadow, receive: m.receiveShadow, renderOrder: m.renderOrder, colored: !!m.instanceColor,
                         name: m.name || 'lote', vegetation, fixed: !!m.userData.fixed, nightOnly: !!m.userData.nightOnly,
-                        limit: r < 1.25 ? (small ? 75 : 130) : r < 3 ? (small ? 140 : 220) : (small ? 255 : 410)
+                        // peça unitária esticada pela instância (varanda, gradil) informa o próprio alcance
+                        limit: m.userData.reach ?? (r < 1.25 ? (small ? 75 : 130) : r < 3 ? (small ? 140 : 220) : (small ? 255 : 410))
                     });
                 }
                 const had = b.parts.get(sector);

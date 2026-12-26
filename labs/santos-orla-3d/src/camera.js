@@ -50,6 +50,8 @@ function angleDelta(a, b) {
 export class OrlaCamera {
     constructor(camera) {
         this.camera = camera;
+        this.baseNear = camera.near;
+        this.baseFar = camera.far;
         this.mode = 'tourist';
         this.phase = 'menu'; // menu | intro | walk | map | cinematic
         this.introT = 0;
@@ -101,12 +103,36 @@ export class OrlaCamera {
         }
     }
 
+    /** Planos de corte: os do passeio valem em toda fase, menos no mapa (câmera a quilômetros). */
+    setRange(near = this.baseNear, far = this.baseFar) {
+        const cam = this.camera;
+        if (Math.abs(cam.near - near) > 1e-3 || Math.abs(cam.far - far) > 0.5) {
+            cam.near = near;
+            cam.far = far;
+            cam.updateProjectionMatrix();
+        }
+    }
+
     setMode(mode) {
         const wasWalk = this.phase === 'walk';
         if (mode !== this.mode) this.pitch = 0.2;
         this.mode = mode;
         if (mode === 'map') this.phase = 'map';
-        else if (mode === 'cinematic') this.phase = 'cinematic';
+        else if (mode === 'cinematic') {
+            // o drone decola do trecho da ida mais perto de onde o visitante está
+            if (this.phase !== 'cinematic') {
+                let best = Infinity;
+                for (let k = 0; k < 160; k++) {
+                    const t = (k / 160) * 0.62;
+                    const d = Math.abs(this.curve.getPointAt(t, this._a).x - this.focus.x);
+                    if (d < best) {
+                        best = d;
+                        this.droneT = t;
+                    }
+                }
+            }
+            this.phase = 'cinematic';
+        }
         else {
             this.phase = 'walk';
             if (!wasWalk && !this.reducedMotion) this._beginBlend();
@@ -242,6 +268,7 @@ export class OrlaCamera {
     update(dt, player, aspect = 1.6) {
         const cam = this.camera;
         this._dt = dt;
+        if (this.phase !== 'map') this.setRange();
         if (this.phase === 'menu') {
             if (!this.reducedMotion) this.menuT += dt;
             // Travelling paralelo à praia. A enseada ocupa o centro também em retrato.
@@ -300,6 +327,7 @@ export class OrlaCamera {
             const span = portrait ? length * 1.06 : (length * 1.04) / aspect;
             const h = Math.max(450, span / (2 * Math.tan(Math.PI / 9)));
             const cx = (WORLD_WEST + WORLD_EAST) / 2;
+            this.setRange(h * 0.25, h * 1.5);
             this.pos.set(cx, h, 60 + h * 0.08);
             this.look.set(cx, 0, 60);
             cam.position.copy(this.pos);
@@ -319,7 +347,8 @@ export class OrlaCamera {
             this.curve.getPointAt((this.droneT + 60 / this.curveLen) % 1, this._b);
             this._b.y = 6 + smoothstep(60, 320, this._a.z) * 16;
             this._b.z = lerp(this._b.z, warpZ(this._b.x, 14), 0.62);
-            const k = 1 - Math.exp(-2.2 * dt);
+            // vindo do mapa (quilômetros acima) o drone não desce em rampa: já começa na rota
+            const k = this.pos.distanceToSquared(this._a) > 1500 * 1500 ? 1 : 1 - Math.exp(-2.2 * dt);
             this.pos.lerp(this._a, k);
             this.look.lerp(this._b, k);
             cam.position.copy(this.pos);

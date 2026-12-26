@@ -296,6 +296,8 @@ vec4 orlaProfile(float x) {
     return mix(texelFetch(uOrlaProfile, ivec2(i, 0), 0), texelFetch(uOrlaProfile, ivec2(i + 1, 0), 0), f - float(i));
 }
 float gfxSeaDepth(vec2 xz) {
+    // a leste do cais da Ponta da Praia corre o canal do porto
+    if (xz.x > ${(WORLD_EAST + 0.5).toFixed(1)}) return 9.0;
     vec4 cut = orlaProfile(xz.x);
     float zc = xz.y > cut.x ? ${ZONES.waterline.toFixed(1)} + xz.y - cut.x
         : ${ZONES.sandTop.toFixed(1)} + (xz.y - cut.y) * ${(ZONES.waterline - ZONES.sandTop).toFixed(1)} / max(0.5, cut.x - cut.y);

@@ -937,8 +937,10 @@ class App {
         const p = this.post.params;
         const env = this.world.env;
         p.exposure = env.exposure;
-        p.fogDensity = env.fog;
-        p.haze = env.haze;
+        // no mapa a câmera sobe a quilômetros: a névoa cede na proporção da altura
+        const thin = this.rig.phase === 'map' ? Math.min(1, 240 / Math.max(240, camH)) : 1;
+        p.fogDensity = env.fog * thin;
+        p.haze = env.haze * thin;
         const drone = this.rig.phase === 'cinematic';
         p.dofRange = drone ? Math.max(30, this.rig.focusDist * 0.9) : 0;
         p.dofFocus = this.rig.focusDist;

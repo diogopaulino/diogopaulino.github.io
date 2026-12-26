@@ -139,7 +139,7 @@ function signTexture(lines, { w = 256, h = 128, bg = '#1c5fa8', fg = '#ffffff', 
 }
 export { signTexture };
 
-function glowTexture() {
+export function glowTexture() {
     const c = document.createElement('canvas');
     c.width = c.height = 128;
     const g = c.getContext('2d');

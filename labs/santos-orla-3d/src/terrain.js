@@ -34,7 +34,7 @@ export { X_WEST, X_EAST };
 const ROAD_Y = LAND_Y - 0.14;
 
 /** Cortes em x de um trecho: as duas pontas e a malha global de `step` metros entre elas. */
-function cuts(x0, x1, step = 12.5) {
+export function cuts(x0, x1, step = 12.5) {
     const out = [x0];
     for (let x = Math.ceil((x0 - PROFILE_X0) / step + 1e-6) * step + PROFILE_X0; x < x1 - 1e-6; x += step) out.push(x);
     out.push(x1);
@@ -42,7 +42,7 @@ function cuts(x0, x1, step = 12.5) {
 }
 
 /** Malha horizontal com colunas em `xs` e fileiras em `zs`; `y` é a cota ou y(x, z). */
-function grid(xs, zs, y, uvScale) {
+export function grid(xs, zs, y, uvScale) {
     const pos = new Float32Array(xs.length * zs.length * 3);
     const uv = new Float32Array(xs.length * zs.length * 2);
     const idx = [];
@@ -69,7 +69,7 @@ function grid(xs, zs, y, uvScale) {
 }
 
 /** Retângulo horizontal indexado com UV em metros, cortado na malha global em x. */
-function rect(x0, x1, z0, z1, y, uvScale, zs = [z0, z1]) {
+export function rect(x0, x1, z0, z1, y, uvScale, zs = [z0, z1]) {
     return grid(cuts(x0, x1), zs, y, uvScale);
 }
 
@@ -203,7 +203,7 @@ function balustrade(parts, curbParts, x0, x1) {
 }
 
 /** Faixas de X livres de canal dentro do setor (para gramado e areia). */
-function landSpans(margin = 0) {
+export function landSpans(margin = 0) {
     const spans = [];
     let x = X_WEST;
     for (const c of canalsHere(margin + 1)) {
@@ -314,7 +314,7 @@ export function crossPathsIn(x0, x1) {
 }
 
 let shared = null;
-function materials() {
+export function materials() {
     if (shared) return shared;
     const uTime = { value: 0 };
     const canalNormal = textureSet('waterNormal').normalMap.clone();
@@ -657,9 +657,7 @@ export function createTerrain(quality) {
         }
     }
 
-    // ---------- interior (quadras atrás da orla) ----------
-    // piso das quadras; ruas, calçadas e prédios do mapa vêm por cima (ver city.js)
-    for (const [x0, x1] of landSpans(0.5)) G.inland.push(rect(x0, x1, -470, ZONES.cityWalk[0], LAND_Y - 0.03, 6, [-470, ZONES.inland, ZONES.cityWalk[0]]));
+    // o interior (piso das quadras e ruas do mapa) é da camada distante: ver far.js
 
     // ---------- borda leste: muro de cais da Ponta da Praia ----------
     if (X_EAST >= WORLD_EAST - 0.01) G.wall.push(box(X_EAST - 0.3, X_EAST + 0.5, -4, LAND_Y + 0.62, -470, ZONES.wall + 0.3, 1.6));

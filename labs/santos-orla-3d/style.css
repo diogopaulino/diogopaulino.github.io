@@ -1626,6 +1626,8 @@ dialog { margin: auto; }
 }
 .chart-key span:first-child::before { background: #1177f0; }
 .chart-key span:last-child::before { background: #1b7260; }
+.chart-key { margin-bottom: .35rem; }
+.chart-credit { margin: 0 0 .9rem; color: var(--foam); opacity: .72; font-size: .7rem; line-height: 1.35; }
 .travel-mode {
     display: grid;
     grid-template-columns: 1fr 1fr;

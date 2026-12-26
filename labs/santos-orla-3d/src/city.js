@@ -1,5 +1,20 @@
 /**
- * Skyline da orla — a "muralha" de torres residenciais de Santos.
+ * Skyline da orla — a "muralha" de torres residenciais de Santos, nas pegadas do mapa.
+ *
+ * Posição, largura, profundidade e rumo de cada prédio vêm de REAL.buildings (5.145 pegadas
+ * de Overture/OSM, Google Open Buildings e Microsoft ML Buildings, do lado da cidade, até
+ * 500 m da avenida). Pegadas tiradas de imagem aérea desenham a cobertura, não a base: em
+ * torre alta podem estar alguns metros fora do lugar. A altura é real em ~9 % dos prédios;
+ * no resto é ESTIMATIVA sorteada (semente = índice do prédio) a partir das alturas medidas
+ * na 1ª fila (p25 23 m, mediana 34 m, p75 41 m, p95 71 m) e da área da pegada:
+ *
+ *   1ª fila, pegada ≥ 220 m²   quantil das medidas entre os 20 % e 100 %  (≈ 7 a 30 pav.)
+ *   pegada < 130 m²            casa ou sobrado, 1 a 2 pavimentos
+ *   demais                     2 a 16 pavimentos, mais baixos quanto mais longe da praia
+ *
+ * Pegada que invade a calçada da avenida (erro do mapa) é recuada até 1,5 m atrás dela.
+ * Além dos 500 m mapeados, até 1,3 km da avenida, a cidade é ENCHIMENTO genérico em quadras
+ * de 104 × 90 m (só para o horizonte do drone e do mapa); não representa prédios reais.
  *
  * Três tipologias reais da Av. Vicente de Carvalho / Presidente Wilson / Bartolomeu de Gusmão:
  *   kind 0 — edifícios residenciais com varandas contínuas ou moduladas, portas-balcão de vidro,
@@ -8,19 +23,22 @@
  *            canais 3 e 6, inclinados 1,3–2,2° sobre argila marinha), janelas recuadas, brises,
  *            venezianas e pilotis no térreo;
  *   kind 2 — edifícios contemporâneos envidraçados com pele de vidro laminado verde-azulado.
+ * Prédios tortos: a Prefeitura conta 65. O mapa não diz quais são; o modelo inclina os 65
+ * prédios antigos (10 a 18 pavimentos) da 1ª fila entre os canais 3 e 6 de menor sorteio.
  *
  * Otimizações:
- *   - faces inferiores (-Y, enterradas) removidas de todos os prismas (−17 % de triângulos);
- *   - torres, coroamentos e quadras distantes numa malha só; as distantes ficam no fim do
- *     índice e o passe de sombra não as desenha;
- *   - guarda-corpos (vidro, ferro, alvenaria) e gradis dos jardins no mesmo lote instanciado.
+ *   - a cidade inteira é uma malha instanciada: caixa sem a face inferior, 10 triângulos por
+ *     prédio e uma chamada de desenho; janelas, espaletas e cômodos são do fragmento;
+ *   - coroamentos, marquises e pilares da frente entram no lote estático do setor (batch.js);
+ *   - guarda-corpos (vidro, ferro, alvenaria), lajes de varanda e gradis dos jardins são
+ *     instanciados por setor e somados num lote global (visibility.js).
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { seeded } from '../../shared/gfx/core.js';
-import { ZONES, CANALS, LAND_Y } from './config.js';
-import { X_WEST, X_EAST } from './terrain.js';
-import { shadowSubset } from './flora.js';
+import { ZONES, CANALS, LAND_Y, S0, N0, X_WEST, X_EAST, WORLD_WEST, WORLD_EAST, PLACES, warpZ } from './config.js';
+import { REAL } from './orla-real.js';
+import { S } from './ground.js';
+import { P } from './props.js';
 
 const FLOOR_H = 3.0;
 const BAY = 3.4;
@@ -34,78 +52,115 @@ const TINTS = [
 // Tons arquitetônicos sóbrios (concreto aparente, pastilha grafite, ardósia, calcário escuro)
 const ACCENTS = [0x8b9296, 0x9b9286, 0x6f7b84, 0xa8a49b, 0x7c847c, 0x8e7c6c, 0x5c6770];
 
-const RESERVED = [
-    ...CANALS.map((c) => [c.x - 16, c.x + 16]),
-    [-115, -93], // Av. Ana Costa
-    [-36, -4],   // Pinacoteca
-    [70, 102],   // Basílica do Embaré
-    [288, 352]   // Aquário / Ponta da Praia (prédios baixos)
-];
-const reserved = (x0, x1) => RESERVED.some(([a, b]) => x1 > a && x0 < b);
-
-/** Prisma indexado sem a face inferior (-Y, invisível), com UV por vãos × pavimentos. */
-function towerGeometry(w, h, d, floors, bays, baysSide, tint, seed, kind) {
-    const src = new THREE.BoxGeometry(w, h, d);
-    src.translate(0, h / 2, 0);
-    const sp = src.attributes.position;
-    const sn = src.attributes.normal;
-    const suv = src.attributes.uv;
-    // BoxGeometry: faces 0 (+x), 1 (-x), 2 (+y), 3 (-y, descartada), 4 (+z), 5 (-z)
-    const keepFaces = [0, 1, 2, 4, 5];
-    const vCount = keepFaces.length * 4;
-    const pos = new Float32Array(vCount * 3);
-    const nor = new Float32Array(vCount * 3);
-    const uv = new Float32Array(vCount * 2);
-    const col = new Float32Array(vCount * 3);
-    const info = new Float32Array(vCount * 2);
-    const idx = new Uint16Array(keepFaces.length * 6);
-    const c = new THREE.Color(tint);
-
-    keepFaces.forEach((face, fi) => {
-        const nb = face < 2 ? baysSide : bays;
-        for (let k = 0; k < 4; k++) {
-            const sv = face * 4 + k;
-            const dv = fi * 4 + k;
-            pos[dv * 3] = sp.getX(sv);
-            pos[dv * 3 + 1] = sp.getY(sv);
-            pos[dv * 3 + 2] = sp.getZ(sv);
-            nor[dv * 3] = sn.getX(sv);
-            nor[dv * 3 + 1] = sn.getY(sv);
-            nor[dv * 3 + 2] = sn.getZ(sv);
-            if (face === 2) {
-                uv[dv * 2] = suv.getX(sv) * (w / 4);
-                uv[dv * 2 + 1] = suv.getY(sv) * (d / 4);
-            } else {
-                uv[dv * 2] = suv.getX(sv) * nb;
-                uv[dv * 2 + 1] = suv.getY(sv) * floors;
-            }
-            col[dv * 3] = c.r;
-            col[dv * 3 + 1] = c.g;
-            col[dv * 3 + 2] = c.b;
-            info[dv * 2] = seed;
-            info[dv * 2 + 1] = kind;
+/** Sorteio estável por prédio: hash inteiro → [0, 1). `k` separa os usos (altura, cor…). */
+function hash(i, k = 0) {
+    let h = Math.imul(i + 1, 0x9e3779b1) ^ Math.imul(k + 7, 0x85ebca6b);
+    h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+    h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+    return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
+}
+// quantis das alturas medidas na 1ª fila, em pavimentos de 3 m: [probabilidade, pavimentos]
+const FRONT_Q = [[0, 2], [0.05, 2.3], [0.25, 7.7], [0.5, 11.3], [0.75, 13.7], [0.95, 23.7], [1, 30]];
+function frontFloors(r) {
+    for (let k = 1; k < FRONT_Q.length; k++) {
+        if (r <= FRONT_Q[k][0]) {
+            const [p0, f0] = FRONT_Q[k - 1];
+            const [p1, f1] = FRONT_Q[k];
+            return f0 + ((f1 - f0) * (r - p0)) / (p1 - p0);
         }
-        const b = fi * 4;
-        const oi = fi * 6;
-        idx[oi] = b; idx[oi + 1] = b + 2; idx[oi + 2] = b + 1;
-        idx[oi + 3] = b + 2; idx[oi + 4] = b + 3; idx[oi + 5] = b + 1;
-    });
-    src.dispose();
-
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    g.setAttribute('aInfo', new THREE.BufferAttribute(info, 2));
-    g.setIndex(new THREE.BufferAttribute(idx, 1));
-    return g;
+    }
+    return 30;
 }
 
-function plainBox(w, h, d, x, y, z, tint, seed) {
-    const g = towerGeometry(w, h, d, 1, 1, 1, tint, seed, 3);
-    g.translate(x, y, z);
-    return g;
+// marcos com modelo próprio (landmarks.js): a pegada do mapa fica de fora
+const OWNED = [[PLACES.basilica, 44], [PLACES.pinacoteca, 26], [PLACES.museuPesca, 30]].filter(([p]) => p);
+
+/** Prédios do mapa, já em coordenadas do mundo e com o que o modelo estima. */
+const BUILDINGS = (() => {
+    const src = REAL.buildings;
+    const list = [];
+    const c3 = CANALS[2].x;
+    const c6 = CANALS[5].x;
+    for (let i = 0; i * 7 < src.length; i++) {
+        const o = i * 7;
+        const x = src[o] / 10 - S0;
+        let z = src[o + 1] / 10 - N0;
+        if (OWNED.some(([p, r]) => Math.hypot(x - p.x, z - p.z) < r)) continue;
+        const w = src[o + 2] / 10;
+        const d = src[o + 3] / 10;
+        const first = (src[o + 6] & 1) === 1;
+        if (first) {
+            // os dois cantos da frente ficam pelo menos 1,5 m atrás do fundo da calçada
+            const rot = -src[o + 4] / 1000;
+            let over = 0;
+            for (const u of [-w / 2, w / 2]) {
+                const cx = x + Math.sin(rot) * (d / 2) + Math.cos(rot) * u;
+                const cz = z + Math.cos(rot) * (d / 2) - Math.sin(rot) * u;
+                over = Math.max(over, cz - (warpZ(cx, ZONES.buildFront) - 1.5));
+            }
+            z -= over;
+        }
+        const known = src[o + 5] > 0;
+        const area = w * d;
+        const depth = Math.min(1, Math.max(0, (-z - 60) / 440));
+        let floors;
+        if (known) floors = Math.max(1, Math.round(src[o + 5] / 10 / FLOOR_H));
+        else if (area < 130) floors = 1 + Math.floor(hash(i, 1) * 2);
+        else if (first && area >= 220) floors = Math.round(frontFloors(0.2 + 0.8 * hash(i, 1)));
+        else floors = Math.round(2 + hash(i, 1) ** 1.6 * (area > 300 ? 14 : 7) * (1 - depth * 0.5));
+        const h = known ? src[o + 5] / 10 : floors * FLOOR_H;
+        const tall = floors >= 5;
+        const r = hash(i, 2);
+        const kind = !tall ? 1 : first ? (r < 0.72 ? 0 : r < 0.89 ? 1 : 2) : (r < 0.4 ? 0 : r < 0.75 ? 1 : 2);
+        list.push({
+            i, x, z, w, d, ry: -src[o + 4] / 1000, h, floors, known, first, kind,
+            tint: TINTS[Math.floor(hash(i, 3) * TINTS.length)], seed: hash(i, 4), lean: 0, leanDir: 0
+        });
+    }
+    // os 65 prédios tortos: antigos, de 10 a 18 pavimentos, na 1ª fila entre os canais 3 e 6
+    list.filter((b) => b.first && b.x > c3 && b.x < c6 && b.floors >= 10 && b.floors <= 18)
+        .sort((a, b) => hash(a.i, 5) - hash(b.i, 5)).slice(0, 65)
+        .forEach((b) => {
+            b.lean = THREE.MathUtils.degToRad(1.3 + hash(b.i, 6) * 0.9);
+            b.leanDir = hash(b.i, 7) * Math.PI * 2;
+            b.kind = 1;
+        });
+    return list;
+})();
+
+/** Enchimento além da faixa mapeada: quadras regulares, casario baixo e algumas torres. */
+function filler(depth) {
+    const list = [];
+    for (let z = -545; z > depth; z -= 30) {
+        if (((-z) % 90) < 14) continue;
+        for (let x = WORLD_WEST + 8, k = 0; x < WORLD_EAST - 8; x += 26, k++) {
+            const i = 100000 + k * 64 + Math.round(-z / 30);
+            // quadra inteira mais rala ou mais cheia (praça, galpão, miolo de casas)
+            const block = hash(Math.floor((x - WORLD_WEST) / 104) * 31 + Math.floor(-z / 90), 9);
+            if ((((x - WORLD_WEST) % 104) < 13) || hash(i, 0) < 0.1 + block * 0.45 || CANALS.some((c) => Math.abs(c.x - x) < 16)) continue;
+            const r = hash(i, 1);
+            const floors = r > 0.9 ? 8 + Math.floor(hash(i, 2) * 12) : 1 + Math.floor(r * 4.4);
+            list.push({
+                i, x: x + (hash(i, 3) - 0.5) * 5, z: z + (hash(i, 4) - 0.5) * 6, w: 12 + hash(i, 5) * 10, d: 14 + hash(i, 6) * 10, ry: 0,
+                h: floors * FLOOR_H, floors, known: false, first: false, kind: floors >= 5 ? (r > 0.96 ? 2 : 0) : 1,
+                tint: TINTS[Math.floor(hash(i, 7) * TINTS.length)], seed: hash(i, 8), lean: 0, leanDir: 0
+            });
+        }
+    }
+    return list;
+}
+
+const _p = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+const _qy = new THREE.Quaternion();
+const _e = new THREE.Euler();
+const _s = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
+/** Base do prédio no mundo (rumo do mapa + inclinação dos tortos), sem escala. */
+function frame(b, out) {
+    _e.set(Math.sin(b.leanDir) * b.lean, 0, Math.cos(b.leanDir) * b.lean);
+    _q.setFromEuler(_e).multiply(_qy.setFromAxisAngle(UP, b.ry));
+    return out.compose(_p.set(b.x, LAND_Y, b.z), _q, _s.set(1, 1, 1));
 }
 
 /**
@@ -133,10 +188,14 @@ function facadeMaterial(nightUniform) {
                 varying vec3 vFacN;
                 varying vec3 vFacP;`)
             .replace('#include <begin_vertex>', `#include <begin_vertex>
-                vFacUv = uv;
+                // torre instanciada: caixa unitária; vãos × pavimentos saem da escala da instância
+                vec3 facSize = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+                float facFloors = max(1.0, floor(facSize.y / ${FLOOR_H.toFixed(1)} + 0.5));
+                float facRun = abs(normal.x) > 0.5 ? facSize.z : facSize.x;
+                vFacUv = abs(normal.y) > 0.5 ? uv * facSize.xz * 0.25 : uv * vec2(max(2.0, floor(facRun / ${BAY.toFixed(1)} + 0.5)), facFloors);
                 vInfo = aInfo;
-                vFacN = normal;
-                vFacP = (modelMatrix * vec4(position, 1.0)).xyz;`);
+                vFacN = normalize(mat3(instanceMatrix) * normal);
+                vFacP = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;`);
         sh.fragmentShader = sh.fragmentShader
             .replace('#include <common>', `#include <common>
                 uniform float uNightLights;
@@ -352,256 +411,228 @@ function railMaterial() {
     return m;
 }
 
-export function createCity(quality) {
-    const root = new THREE.Group();
-    root.name = 'city';
-    const rnd = seeded(0x5a705);
-    const uNight = { value: 0 };
+const uNight = { value: 0 };
+let kit = null;
+/** Materiais e geometrias de vida longa: os setores entram e saem, isto fica. */
+function cityKit() {
+    if (kit) return kit;
+    // caixa unitária sem a face inferior (enterrada), base em y = 0
+    const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+    const keep = [];
+    for (let f = 0; f < 6; f++) if (f !== 3) for (let k = 0; k < 6; k++) keep.push(box.index.array[f * 6 + k]);
+    box.setIndex(keep);
+    box.setAttribute('color', new THREE.BufferAttribute(new Float32Array(box.attributes.position.count * 3).fill(1), 3));
+    // U de três planos, base em y = 0: frente em +z e as duas laterais; um por tipo de guarda-corpo
+    const rail = [0, 1, 2].map((k) => {
+        const g = mergeGeometries([
+            new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0.5),
+            new THREE.PlaneGeometry(1, 1).rotateY(Math.PI / 2).translate(0.5, 0.5, 0),
+            new THREE.PlaneGeometry(1, 1).rotateY(-Math.PI / 2).translate(-0.5, 0.5, 0)
+        ]);
+        g.setAttribute('aRail', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(k), 1));
+        return g;
+    });
+    return kit = {
+        box, rail,
+        slab: new THREE.BoxGeometry(1, 0.16, 1),
+        facade: facadeMaterial(uNight),
+        slabMat: balconySlabMaterial(uNight),
+        railMat: railMaterial(),
+        tpl: new Map()
+    };
+}
 
-    const towers = [];
-    const farTowers = [];
-    const detailRnd = seeded(3325);
-    const tops = [];
+/** A cidade inteira: uma torre instanciada por pegada do mapa. */
+export function createCity(quality) {
+    const K = cityKit();
+    const reach = quality.id === 'low' ? -300 : quality.id === 'medium' ? -420 : -1e9;
+    const list = BUILDINGS.filter((b) => b.first || b.z > reach);
+    const mapped = list.length;
+    if (quality.id !== 'low') list.push(...filler(quality.id === 'medium' ? -900 : -1330));
+    const mesh = new THREE.InstancedMesh(K.box, K.facade, list.length);
+    mesh.name = 'skyline';
+    const info = new Float32Array(list.length * 2);
+    const m = new THREE.Matrix4();
+    const sc = new THREE.Matrix4();
+    const col = new THREE.Color();
+    list.forEach((b, k) => {
+        mesh.setMatrixAt(k, frame(b, m).multiply(sc.makeScale(b.w, b.h, b.d)));
+        mesh.setColorAt(k, col.set(b.tint));
+        info[k * 2] = b.seed;
+        info[k * 2 + 1] = b.kind;
+    });
+    // o atributo por instância fica numa cópia da caixa (a original serve aos coroamentos)
+    const geo = K.box.clone();
+    geo.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 2));
+    mesh.geometry = geo;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.instanceColor.needsUpdate = true;
+    return {
+        root: mesh,
+        facade: K.facade,
+        count: mapped,
+        // no mapa (câmera a quilômetros) só entra o que é do mapa: o enchimento fica de fora
+        update(t, dt, ctx) {
+            mesh.count = ctx.camera.position.y > 2500 ? mapped : list.length;
+        },
+        setNight(k) {
+            uNight.value = k;
+        }
+    };
+}
+
+/**
+ * Detalhe dos prédios do setor que se vê da avenida (1ª fila e quem está a menos de 70 m da
+ * calçada): coroamento, marquise, pilares, varandas, jardim de frente e gradil.
+ */
+export function citySector({ batch, terrain }) {
+    const K = cityKit();
+    const near = BUILDINGS.filter((b) => b.x >= X_WEST && b.x < X_EAST && (b.first || b.z > warpZ(b.x, ZONES.buildFront) - 70));
+    if (!near.length) return null;
+    const root = new THREE.Group();
+    root.name = 'cityDetail';
+    const boxes = new Map();
     const slabs = [];
-    const rails = [];
-    const beacons = [];
-    const footprints = [];
-    const m4 = new THREE.Matrix4();
-    const tilt = new THREE.Matrix4();
+    const rails = [[], [], []];
+    const base = new THREE.Matrix4();
     const local = new THREE.Matrix4();
     const q = new THREE.Quaternion();
-    const e = new THREE.Euler();
+    const p = new THREE.Vector3();
+    const sc = new THREE.Vector3();
+    /** Caixa com base em y, no referencial do prédio. */
+    const pb = (w, h, d, x, y, z, color) => {
+        let list = boxes.get(color);
+        if (!list) boxes.set(color, list = []);
+        list.push(new THREE.Matrix4().multiplyMatrices(base, local.compose(p.set(x, y, z), q.identity(), sc.set(w, h, d))));
+    };
+    const put = (list, x, y, z, sx, sy, sz, tint, ry = 0) => {
+        const m = new THREE.Matrix4().multiplyMatrices(base, local.compose(p.set(x, y, z), q.setFromAxisAngle(UP, ry), sc.set(sx, sy, sz)));
+        list.push({ m, tint });
+    };
+    const lawns = [];
+    const paths = [];
 
-    const addTower = ({ x, z, w, d, floors, front, lean = 0, leanDir = 0 }) => {
-        const h = floors * FLOOR_H;
-        const bays = Math.max(2, Math.round(w / BAY));
-        const baysSide = Math.max(2, Math.round(d / BAY));
-        const tint = rnd.pick(TINTS);
-        const seed = rnd();
-        const kind = front ? (rnd() < 0.72 ? 0 : rnd() < 0.6 ? 1 : 2) : (rnd() < 0.4 ? 0 : rnd() < 0.75 ? 1 : 2);
-        const g = towerGeometry(w, h, d, floors, bays, baysSide, tint, seed, kind);
-        e.set(Math.sin(leanDir) * lean, 0, Math.cos(leanDir) * lean);
-        q.setFromEuler(e);
-        tilt.compose(new THREE.Vector3(x, LAND_Y, z - d / 2), q, new THREE.Vector3(1, 1, 1));
-        g.applyMatrix4(tilt);
-        towers.push(g);
-        footprints.push({ x, z: z - d / 2, w, d, h });
+    for (const b of near) {
+        frame(b, base);
+        const { w, d, h, seed, tint, kind, floors } = b;
+        const r = (k) => hash(b.i, 10 + k);
+        const tall = floors >= 5;
+        const accent = ACCENTS[Math.floor(r(0) * ACCENTS.length)];
 
         // Coroamento arquitetônico: platibanda, casa de máquinas, reservatório e pérgola de cobertura
-        const accent = rnd.pick(ACCENTS);
-        const topParts = [
-            plainBox(w + 0.34, 0.95, d + 0.34, 0, h, 0, tint, seed),
-            plainBox(w * 0.34, 3.1, d * 0.38, (rnd() - 0.5) * w * 0.28, h + 0.95, (rnd() - 0.5) * d * 0.2, accent, seed),
-            plainBox(w * 0.18, 2.2, d * 0.22, (rnd() - 0.5) * w * 0.46, h + 0.95, (rnd() - 0.5) * d * 0.45, 0xc8cac6, seed)
-        ];
-        if (front && rnd() < 0.55) {
-            topParts.push(plainBox(w * 0.88, 0.32, d * 0.68, 0, h + 2.85, -d * 0.08, tint, seed));
+        pb(w + 0.34, 0.95, d + 0.34, 0, h, 0, tint);
+        if (tall) {
+            pb(w * 0.34, 3.1, d * 0.38, (r(1) - 0.5) * w * 0.28, h + 0.95, (r(2) - 0.5) * d * 0.2, accent);
+            pb(w * 0.18, 2.2, d * 0.22, (r(3) - 0.5) * w * 0.46, h + 0.95, (r(4) - 0.5) * d * 0.45, 0xc8cac6);
         }
-        if (front) {
+        if (!b.first) continue;
+        if (tall) {
+            if (r(5) < 0.55) pb(w * 0.88, 0.32, d * 0.68, 0, h + 2.85, -d * 0.08, tint);
             // Marquise elegante da portaria + pilares frontais
             const canopyW = Math.min(8.5, w * 0.52);
-            topParts.push(plainBox(canopyW, 0.26, 3.1, 0, FLOOR_H + 0.24, d / 2 + 1.4, 0xedeae2, seed));
+            pb(canopyW, 0.26, 3.1, 0, FLOOR_H + 0.24, d / 2 + 1.4, 0xedeae2);
             const reach = kind === 0 ? 1.52 : 0.36;
             for (const side of [-1, 1]) {
-                topParts.push(plainBox(0.42, h, reach, side * (w / 2 - 0.21), 0, d / 2 + reach / 2, tint, seed));
-                topParts.push(plainBox(0.36, FLOOR_H + 0.24, 0.36, side * (canopyW * 0.42), 0, d / 2 + 2.6, 0xd8d4ca, seed));
-                if (seed > 0.32) topParts.push(plainBox(0.36, h, d * 0.22, side * w / 2, 0, -d * 0.12, accent, seed));
+                pb(0.42, h, reach, side * (w / 2 - 0.21), 0, d / 2 + reach / 2, tint);
+                pb(0.36, FLOOR_H + 0.24, 0.36, side * (canopyW * 0.42), 0, d / 2 + 2.6, 0xd8d4ca);
+                if (seed > 0.32) pb(0.36, h, d * 0.22, side * w / 2, 0, -d * 0.12, accent);
             }
-            if (kind === 0 && seed > 0.32) {
-                topParts.push(plainBox(0.85, h - 3, 1.65, 0, 3, d / 2 + 0.78, tint, seed));
-            }
-            for (let j = 0; j < 3; j++) {
-                topParts.push(plainBox(1.15, 0.95, 1.25, j * 1.65 - 1.65, h + 0.95, d * 0.32, 0xc2c0b6, seed));
-            }
-            if (detailRnd() > 0.28) {
-                const mastH = 3.2 + detailRnd() * 4.5;
-                const mx = w * 0.22;
-                const mz = -d * 0.25;
-                topParts.push(plainBox(0.11, mastH, 0.11, mx, h + 0.95, mz, 0x9aa0a6, seed));
-                if (floors >= 14) {
-                    const bp = new THREE.Vector3(mx, h + 0.95 + mastH + 0.12, mz).applyMatrix4(tilt);
-                    beacons.push(bp);
-                }
-            }
-        }
-        for (const t of topParts) {
-            t.applyMatrix4(tilt);
-            tops.push(t);
-        }
-
-        // Gradil do jardim da frente, com vão no acesso da portaria
-        if (front) {
-            const gate = 2.6;
-            const run = (w - gate) / 2;
-            const ferro = seed > 0.3;
-            for (const side of [-1, 1]) {
-                m4.makeTranslation(x + side * (gate / 2 + run / 2), LAND_Y, ZONES.buildFront + 0.35);
-                rails.push({ m: m4.clone(), sx: run, sy: ferro ? 1.7 : 1.05, sz: 0.4, tint: ferro ? 0x23282a : tint, kind: ferro ? 1 : 2 });
-            }
+            if (kind === 0 && seed > 0.32) pb(0.85, h - 3, 1.65, 0, 3, d / 2 + 0.78, tint);
+            for (let j = 0; j < 3; j++) pb(1.15, 0.95, 1.25, j * 1.65 - 1.65, h + 0.95, d * 0.32, 0xc2c0b6);
+            if (r(6) > 0.28) pb(0.11, 3.2 + r(7) * 4.5, 0.11, w * 0.22, h + 0.95, -d * 0.25, 0x9aa0a6);
         }
 
         // Varandas voltadas para o mar
-        if (front && kind === 0) {
-            const continuous = rnd() < 0.62;
+        if (tall && kind === 0) {
+            const bays = Math.max(2, Math.round(w / BAY));
+            const continuous = r(8) < 0.62;
             const bw = w / bays;
-            const depth = 1.3 + rnd() * 0.38;
-            const style = rnd();
+            const depth = 1.3 + r(9) * 0.38;
+            const style = r(10);
             const railKind = style < 0.45 ? 0 : style < 0.68 ? 1 : 2;
             const railTint = railKind === 0 ? 0xcfe3e2 : railKind === 1 ? 0x2c3234 : tint;
             for (let f = 1; f < floors; f++) {
                 const y = f * FLOOR_H;
                 const units = continuous
                     ? [[0, w * 0.95]]
-                    : Array.from({ length: bays }, (_, b) => [(-w / 2) + bw * (b + 0.5), bw * 0.82]);
+                    : Array.from({ length: bays }, (_, k) => [(-w / 2) + bw * (k + 0.5), bw * 0.82]);
                 for (const [cx, sw] of units) {
-                    local.makeTranslation(cx, y, d / 2 + depth / 2);
-                    m4.multiplyMatrices(tilt, local);
-                    slabs.push({ m: m4.clone(), sx: sw, sz: depth });
-                    local.makeTranslation(cx, y + 0.08, d / 2 + depth / 2 - 0.02);
-                    m4.multiplyMatrices(tilt, local);
-                    rails.push({ m: m4.clone(), sx: sw, sy: 1.02, sz: depth, tint: railTint, kind: railKind });
+                    put(slabs, cx, y, d / 2 + depth / 2, sw, 1, depth, 0xffffff);
+                    put(rails[railKind], cx, y + 0.08, d / 2 + depth / 2 - 0.02, sw, 1.02, depth, railTint);
                 }
             }
         }
-    };
 
-    // ---------- fila da frente ----------
-    let x = X_WEST + 6;
-    while (x < X_EAST - 8) {
-        let w = 15 + rnd() * 10;
-        if (reserved(x, x + w)) {
-            const hit = RESERVED.filter(([a, b]) => x + w > a && x < b).sort((p, q) => p[0] - q[0])[0];
-            const room = hit[0] - x - 1;
-            if (room >= 11) w = room;
-            else {
-                x = hit[1] + 1 + rnd() * 1.5;
-                continue;
+        // Jardim de frente: do fundo da calçada até a fachada, com caminho da portaria e gradil
+        const cs = Math.cos(b.ry);
+        const sn = Math.sin(b.ry);
+        const faceX = b.x + sn * (d / 2);
+        const faceZ = b.z + cs * (d / 2);
+        const walk = warpZ(faceX, ZONES.buildFront);
+        const gap = walk - faceZ;
+        if (gap > 1.2 && gap < 60) {
+            const hw = w / 2 - 0.4;
+            // o canteiro segue o rumo do prédio; só o lado da calçada acompanha a linha dela
+            const corner = (u, t) => {
+                const x = faceX + cs * u;
+                const zf = faceZ - sn * u;
+                return [x, zf + (warpZ(x, ZONES.buildFront) + 0.02 - zf) * t];
+            };
+            const quad = (u0, u1, y, list) => {
+                const [ax, az] = corner(u0, 0);
+                const [bx, bz] = corner(u1, 0);
+                const [cx, cz] = corner(u0, 1);
+                const [dx, dz] = corner(u1, 1);
+                const g = new THREE.BufferGeometry();
+                g.setAttribute('position', new THREE.Float32BufferAttribute([ax, y, az, bx, y, bz, cx, y, cz, dx, y, dz], 3));
+                g.setAttribute('uv', new THREE.Float32BufferAttribute([ax / 4, az / 4, bx / 4, bz / 4, cx / 4, cz / 4, dx / 4, dz / 4], 2));
+                g.setIndex([0, 2, 1, 1, 2, 3]);
+                g.computeVertexNormals();
+                g.userData.real = true;
+                list.push(g);
+            };
+            quad(-hw, hw, LAND_Y - 0.005, lawns);
+            quad(-1.3, 1.3, LAND_Y + 0.012, paths);
+            // Gradil do jardim da frente, com vão no acesso da portaria (não segue a inclinação do prédio)
+            const gate = 2.6;
+            const run = (w - gate) / 2;
+            const ferro = seed > 0.3;
+            if (run > 0.6) for (const side of [-1, 1]) {
+                const [fx, fz] = corner(side * (gate / 2 + run / 2), 1);
+                const m = new THREE.Matrix4().compose(p.set(fx, LAND_Y, fz - 0.35), q.setFromAxisAngle(UP, b.ry), sc.set(run, ferro ? 1.7 : 1.05, 0.4));
+                rails[ferro ? 1 : 2].push({ m, tint: ferro ? 0x23282a : tint });
             }
         }
-        const central = 1 - Math.min(1, Math.abs(x + w / 2 - 20) / 330);
-        const floors = Math.round(9 + rnd() * 12 + central * 4);
-        const cx = x + w / 2;
-        const old = cx > -50 && cx < 225 && floors < 19 && rnd() < 0.34;
-        addTower({
-            x: cx, z: ZONES.buildFront - 1 - rnd() * 3, w, d: 16 + rnd() * 7, floors, front: true,
-            lean: old ? THREE.MathUtils.degToRad(1.3 + rnd() * 0.95) : 0, leanDir: rnd() * Math.PI * 2
+    }
+
+    // coroamentos no lote estático do setor: um modelo de caixa por cor
+    for (const [color, list] of boxes) {
+        let tpl = K.tpl.get(color);
+        if (!tpl) K.tpl.set(color, tpl = P.box(1, 1, 1, 0, 0.5, 0, color));
+        batch.add(tpl, list, { real: true });
+    }
+    terrain.ground.add(lawns, S.grass);
+    terrain.ground.add(paths, S.concrete, 0xcfcac0);
+
+    const instanced = (geometry, material, list, cast) => {
+        if (!list.length) return;
+        const mesh = new THREE.InstancedMesh(geometry, material, list.length);
+        const col = new THREE.Color();
+        list.forEach((it, k) => {
+            mesh.setMatrixAt(k, it.m);
+            mesh.setColorAt(k, col.set(it.tint));
         });
-        x += w + 2.5 + rnd() * 3.5;
-    }
-
-    // ---------- filas de trás (projetam sombra na avenida) ----------
-    const rows = [-64, -98, -134, -176, -224, -280, -350, -430];
-    let placed = 0;
-    for (const rz of rows) {
-        let bx = X_WEST + 4 + rnd() * 10;
-        while (bx < X_EAST - 6 && placed < quality.buildingsBack) {
-            const w = 13 + rnd() * 12;
-            if ((bx + w > -115 && bx < -93) || CANALS.some((c) => bx + w + 1 > c.x - 15 && bx - 1 < c.x + 15)) {
-                bx += 8;
-                continue;
-            }
-            const depthK = Math.min(1, Math.abs(rz) / 430);
-            if (rnd() < 0.2 + depthK * 0.35) {
-                bx += w + 6;
-                continue;
-            }
-            const floors = Math.round(5 + rnd() * (14 - depthK * 7) + (rnd() < 0.12 ? 8 : 0));
-            addTower({ x: bx + w / 2, z: rz + rnd() * 8, w, d: 14 + rnd() * 9, floors, front: false });
-            placed++;
-            bx += w + 5 + rnd() * 9;
-        }
-    }
-
-    // Quadras distantes do interior e de São Vicente: malha própria sem projeção de sombra (alivia shadowMap!)
-    const farBlock = (fx, fz, fw, fd, floors) => {
-        const g = towerGeometry(fw, floors * FLOOR_H, fd, floors, Math.max(2, Math.round(fw / BAY)), Math.max(2, Math.round(fd / BAY)),
-            detailRnd.pick(TINTS), detailRnd(), detailRnd() > 0.55 ? 1 : 0);
-        g.translate(fx, 1, fz);
-        farTowers.push(g);
+        mesh.castShadow = cast;
+        mesh.receiveShadow = true;
+        mesh.userData.sharedGeometry = true;
+        mesh.userData.reach = 420;
+        root.add(mesh);
     };
-    const stepZ = quality.id === 'low' ? 44 : 34;
-    const stepX = quality.id === 'low' ? 28 : 22;
-    for (let z = -82; z >= -564; z -= stepZ) {
-        for (let fx = X_WEST + 12; fx < 339; fx += stepX) {
-            if (Math.abs(fx + 104) < 21 || CANALS.some((c) => Math.abs(c.x - fx) < 23)) continue;
-            if (footprints.some((fp) => Math.abs(fp.x - fx) < fp.w / 2 + 9 && Math.abs(fp.z - z) < fp.d / 2 + 10)) continue;
-            const floors = 2 + Math.floor(detailRnd() ** 2 * (z < -320 ? 7 : 14));
-            farBlock(fx, z, 14 + detailRnd() * 5, 18, floors);
-        }
-    }
-    for (let fx = -526; fx > -990; fx -= 24) {
-        for (let z = 12; z >= -180; z -= 38) {
-            farBlock(fx, z, 14 + detailRnd() * 6, 19, 4 + Math.floor(detailRnd() * 13));
-        }
-    }
-
-    const facade = facadeMaterial(uNight);
-    const casters = [...towers, ...tops];
-    const skyline = new THREE.Mesh(mergeGeometries([...casters, ...farTowers]), facade);
-    skyline.name = 'skyline';
-    skyline.castShadow = true;
-    skyline.receiveShadow = true;
-    skyline.geometry.userData.shadowIndices = casters.reduce((n, g) => n + g.index.count, 0);
-    shadowSubset(skyline);
-    root.add(skyline);
-    for (const g of [...casters, ...farTowers]) g.dispose();
-
-    // ---------- varandas instanciadas ----------
-    const slabGeo = new THREE.BoxGeometry(1, 0.16, 1);
-    const slabMat = balconySlabMaterial(uNight);
-    const slabMesh = new THREE.InstancedMesh(slabGeo, slabMat, slabs.length);
-    // U de três planos, base em y = 0: frente em +z e as duas laterais
-    const railGeo = mergeGeometries([
-        new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0.5),
-        new THREE.PlaneGeometry(1, 1).rotateY(Math.PI / 2).translate(0.5, 0.5, 0),
-        new THREE.PlaneGeometry(1, 1).rotateY(-Math.PI / 2).translate(-0.5, 0.5, 0)
-    ]);
-    railGeo.setAttribute('aRail', new THREE.InstancedBufferAttribute(Float32Array.from(rails, (r) => r.kind), 1));
-    const railMesh = new THREE.InstancedMesh(railGeo, railMaterial(), rails.length);
-    railMesh.name = 'guardaCorpo';
-    railMesh.receiveShadow = true;
-    const sc = new THREE.Matrix4();
-    const col = new THREE.Color();
-    slabs.forEach((s, i) => {
-        sc.makeScale(s.sx, 1, s.sz);
-        slabMesh.setMatrixAt(i, m4.multiplyMatrices(s.m, sc));
-    });
-    rails.forEach((r, i) => {
-        sc.makeScale(r.sx, r.sy, r.sz);
-        railMesh.setMatrixAt(i, m4.multiplyMatrices(r.m, sc));
-        railMesh.setColorAt(i, col.set(r.tint));
-    });
-    slabMesh.castShadow = true;
-    slabMesh.receiveShadow = true;
-    slabMesh.instanceMatrix.needsUpdate = true;
-    railMesh.instanceMatrix.needsUpdate = true;
-    if (railMesh.instanceColor) railMesh.instanceColor.needsUpdate = true;
-    slabMesh.computeBoundingSphere();
-    railMesh.computeBoundingSphere();
-    root.add(slabMesh, railMesh);
-
-    // Luzes vermelhas de sinalização aérea no topo das antenas das torres mais altas
-    let beaconMesh = null;
-    if (beacons.length) {
-        const bMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.6, 0.28, 0.18) });
-        beaconMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.16, 6, 5), bMat, beacons.length);
-        beacons.forEach((bp, i) => {
-            m4.makeTranslation(bp.x, bp.y, bp.z);
-            beaconMesh.setMatrixAt(i, m4);
-        });
-        beaconMesh.instanceMatrix.needsUpdate = true;
-        beaconMesh.computeBoundingSphere();
-        beaconMesh.visible = false;
-        root.add(beaconMesh);
-    }
-
-    return {
-        root,
-        footprints,
-        facade,
-        setNight(k) {
-            uNight.value = k;
-            if (beaconMesh) beaconMesh.visible = k > 0.2;
-        }
-    };
+    instanced(K.slab, K.slabMat, slabs, true);
+    rails.forEach((list, k) => instanced(K.rail[k], K.railMat, list, false));
+    return { root };
 }
+

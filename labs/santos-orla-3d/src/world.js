@@ -17,13 +17,15 @@ import { createOcean } from '../../shared/gfx/ocean.js';
 import { createSunRig } from '../../shared/gfx/rig.js';
 import { updateWind } from '../../shared/gfx/flora.js';
 import { lerp } from '../../shared/gfx/core.js';
-import { DAY_STOPS, SEA_DEPTH_GLSL, SUN_DECLINATION, WALK, PLACES, warpZ } from './config.js';
+import { DAY_STOPS, SEA_DEPTH_GLSL, SUN_DECLINATION, WALK, PLACES, warpZ, sectorOf } from './config.js';
 import { updateTerrain } from './terrain.js';
 import { prepareGarden } from './garden.js';
 import { StaticBatch } from './batch.js';
 import { lightScene, orlaProfile } from './lights.js';
 import { createVisibility } from './visibility.js';
 import { createSectors } from './sectors.js';
+import { createFar } from './far.js';
+import { createCity, citySector } from './city.js';
 
 /** Onde o visitante começa: no calçadão, de frente para a Praça das Bandeiras (Gonzaga). */
 export const SPAWN = { x: PLACES.bandeiras.x + 4, z: warpZ(PLACES.bandeiras.x + 4, WALK.spawnZ), yaw: Math.PI / 2 };
@@ -152,7 +154,7 @@ export class World {
      * coordenadas reais), update(t, dt, ctx), setNight(k) e dispose().
      */
     sectorParts() {
-        return [];
+        return [citySector];
     }
 
     /**
@@ -162,7 +164,10 @@ export class World {
      * footprints (só o visitante) entram na colisão, em coordenadas reais.
      */
     globalParts() {
-        return [];
+        return [
+            [0.74, 'Quadras e ruas da cidade…', 'far', () => createFar(this.quality)],
+            [0.8, 'Erguendo a muralha de prédios…', 'city', () => createCity(this.quality)]
+        ];
     }
 
     /** Refaz as listas de colisão e ilumina os materiais dos setores que acabaram de entrar. */
@@ -182,6 +187,16 @@ export class World {
         for (const b of this._blockers) this._solids.push(b);
         for (const part of Object.values(this.parts)) for (const f of part.footprints || []) this._solids.push(f);
         this.solidsAt = this.sectors.around(this.focus.x, 0)[0]?.index ?? -1;
+        // trecho contínuo de setores montados em volta do foco: a camada distante apaga ali o que eles já têm
+        const loaded = this.sectors.loaded;
+        let first = sectorOf(this.focus.x);
+        let last = first;
+        if (!loaded.has(first)) last = first - 1;
+        else {
+            while (loaded.has(first - 1)) first--;
+            while (loaded.has(last + 1)) last++;
+        }
+        for (const part of Object.values(this.parts)) part.setHole?.(first, last);
     }
 
     setDay(index, instant = false) {

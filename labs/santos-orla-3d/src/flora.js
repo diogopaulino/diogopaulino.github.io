@@ -277,14 +277,26 @@ function atlasTexture() {
 }
 
 let material = null;
-export function floraMaterial() {
-    if (material) return material;
-    material = new THREE.MeshLambertMaterial({
+/**
+ * Material único da flora. Com `hole` (uniforme vec2 [x0, x1]) devolve a variante da camada
+ * distante: a planta cuja base cai no intervalo some no vértice (ali os setores já têm as suas).
+ */
+export function floraMaterial(hole = null) {
+    if (material && !hole) return material;
+    const m = new THREE.MeshLambertMaterial({
         map: atlasTexture(), vertexColors: true, side: THREE.DoubleSide,
         alphaTest: 0.46, alphaToCoverage: true
     });
-    material.name = 'orlaFlora';
-    material.onBeforeCompile = (sh) => {
+    m.name = hole ? 'orlaFloraFar' : 'orlaFlora';
+    if (!hole) material = m;
+    m.onBeforeCompile = (sh) => {
+        if (hole) {
+            sh.uniforms.uHole = hole;
+            sh.vertexShader = sh.vertexShader
+                .replace('#include <common>', '#include <common>\nuniform vec2 uHole;')
+                .replace('#include <project_vertex>', `#include <project_vertex>
+                    if (instanceMatrix[3].x > uHole.x && instanceMatrix[3].x < uHole.y) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`);
+        }
         sh.uniforms.uWindTime = wind.uWindTime;
         sh.uniforms.uWindStrength = wind.uWindStrength;
         sh.vertexShader = sh.vertexShader
@@ -317,8 +329,8 @@ export function floraMaterial() {
             .replace('#include <common>', '#include <common>\nvarying float vFoliage;')
             .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFoliage = step(0.2, aWind);');
     };
-    material.customProgramCacheKey = () => 'orlaFlora';
-    return material;
+    m.customProgramCacheKey = () => m.name;
+    return m;
 }
 
 /** Acumula peças indexadas num único buffer. `shade` multiplica a cor do atlas. */
@@ -380,8 +392,7 @@ class PlantBuilder {
     }
 
     /** Folha de palmeira: ráquis arqueada e folíolos caídos em V invertido. */
-    frond(cell, origin, { length, width, lift, droop, yaw, fold, shade, twist = 0 }) {
-        const segs = 6;
+    frond(cell, origin, { length, width, lift, droop, yaw, fold, shade, twist = 0, segs = 6 }) {
         const dir = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
         const side = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
         const p = origin.clone();
@@ -578,6 +589,42 @@ export function treeKit({ kind = 'amendoeira', cell = kind, seed = 1, density = 
     return b.build(H, R);
 }
 
+/**
+ * Silhuetas para a camada distante (ver far.js): palmeira-imperial com tronco de 3 faces e
+ * 7 folhas de 2 lances (68 triângulos) e árvore de copa larga com 7 cartões (48 triângulos).
+ * De perto os setores usam os kits completos.
+ */
+export function farKit(kind = 'palm') {
+    const b = new PlantBuilder();
+    if (kind === 'palm') {
+        const H = 12.4;
+        b.tube([V(0, 0, 0), V(0.03, H * 0.5, 0), V(0.1, H, 0)], [0.3, 0.22, 0.17], 'barkPalm', { segs: 3, repeat: 5, shade0: 0.86, shade1: 1.1, cast: false });
+        const top = V(0.1, H + 1.2, 0);
+        for (let i = 0; i < 7; i++) {
+            const age = i / 6;
+            b.frond('imperial', top, {
+                length: 4.1 * (0.86 + 0.18 * age), width: 1.7, lift: lerp(1.2, -0.1, Math.pow(age, 0.8)), droop: lerp(0.85, 1.7, age),
+                yaw: i * 2.39996, fold: 0.62, shade: lerp(1.3, 0.94, age), segs: 2
+            });
+        }
+        return b.build(H + 2, 4.1);
+    }
+    const H = 8.2;
+    const R = 5;
+    b.tube([V(0, 0, 0), V(0, H * 0.6, 0)], [0.32, 0.12], 'barkTree', { segs: 3, repeat: 3, shade0: 1.05, shade1: 0.6, cast: false });
+    const lit = (x, y, z) => {
+        const n = V(x / R, (y - 5.2) / 2.6 * 0.75 + 0.42, z / R).normalize();
+        return { nx: n.x, ny: n.y, nz: n.z, shade: lerp(0.5, 1.02, clamp((y - 3.4) / 4, 0, 1)), wind: 0.3 };
+    };
+    for (let i = 0; i < 7; i++) {
+        const a = i * 2.39996;
+        const yn = lerp(-0.2, 0.95, (i + 0.5) / 7);
+        const rr = Math.sqrt(1 - yn * yn) * 0.78 * R;
+        b.card('amendoeira', Math.cos(a) * rr, 5.2 + yn * 2.3, Math.sin(a) * rr, 5.4, -1.2 + (i % 3) * 0.3, a, a * 1.7, lit, false);
+    }
+    return b.build(H, R);
+}
+
 /** Copa solta de Mata Atlântica, raio 1 m na origem: sem tronco, para vestir encostas. */
 export function crownKit({ seed = 9, cards = 13 } = {}) {
     const rnd = seeded(seed * 97);
@@ -646,9 +693,9 @@ const _c = new THREE.Color();
  * z vem no corte canônico e é levado ao real aqui; `real: true` marca quem já está nele.
  * Planta que cairia numa faixa quase sumida (jardim que não existe naquele trecho) fica de fora.
  */
-export function plant(kit, placements, { cast = true, receive = true, vary = 0.16, tint = 1 } = {}) {
+export function plant(kit, placements, { cast = true, receive = true, vary = 0.16, tint = 1, material = floraMaterial() } = {}) {
     const rnd = seeded(placements.length * 7 + 11 + Math.round(placements[0]?.x || 0));
-    const mesh = new THREE.InstancedMesh(kit.geometry, floraMaterial(), Math.max(1, placements.length));
+    const mesh = new THREE.InstancedMesh(kit.geometry, material, Math.max(1, placements.length));
     let n = 0;
     placements.forEach((pl) => {
         if (!pl.real && bandScale(pl.x, pl.z) < 0.3) return;
