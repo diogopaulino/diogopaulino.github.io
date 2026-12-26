@@ -530,6 +530,15 @@ export function createProps(quality, terrain, batch) {
     kioskParts.push(...tableSet(4.4, 2.6, 0xe8c648), ...tableSet(-4.4, 2.4, 0xd6483a), ...tableSet(4.6, -1.2, 0x2b7ab2), ...tableSet(-4.5, -1.4, 0x2e8562));
     const kiosks = kioskSpots(openings).map((kx) => ({ x: kx, y: LAND_Y, z: KIOSK_Z, ry: rnd() * 0.4 }));
     batch.add(kioskParts, kiosks);
+    // cadeiras das mesas, viradas para o centro de cada uma (mesma conta de tableSet)
+    const seats = kiosks.flatMap((k) => [[4.4, 2.6], [-4.4, 2.4], [4.6, -1.2], [-4.5, -1.4]].flatMap(([tx, tz]) => [0, 1, 2, 3].map((c) => {
+        const a = (c / 4) * Math.PI * 2 + 0.6;
+        const lx = tx + Math.cos(a) * 0.8;
+        const lz = tz + Math.sin(a) * 0.8;
+        const cs = Math.cos(k.ry);
+        const sn = Math.sin(k.ry);
+        return { x: k.x + lx * cs + lz * sn, z: k.z - lx * sn + lz * cs, ry: Math.atan2(-Math.cos(a), -Math.sin(a)) + k.ry };
+    })));
     kiosks.forEach((k, i) => {
         const name = ['ÁGUA DE COCO', 'PASTEL · CALDO DE CANA', 'PORÇÕES · CHOPP', 'AÇAÍ · SUCOS'][i % 4];
         const face = batch.sign(256, 48, 2.05, 0.36, (g, w, h) => {
@@ -832,6 +841,8 @@ export function createProps(quality, terrain, batch) {
         root,
         benches,
         chairs,
+        seats,
+        towels,
         kiosks,
         postos,
         beachSpots,

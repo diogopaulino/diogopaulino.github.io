@@ -20,7 +20,6 @@ import { applyWorldUV, seeded } from '../../shared/gfx/core.js';
 import { wind } from '../../shared/gfx/flora.js';
 import { createParticles } from '../../shared/gfx/particles.js';
 import { ZONES, LAND_Y, PLATFORMS } from './config.js';
-import { mosaicMaterial } from './terrain.js';
 import { addStreetDetails } from './streets.js';
 import { WASH_GLSL, surf, steel, glass, lit } from './batch.js';
 import { night } from './lights.js';
@@ -454,16 +453,6 @@ export function createLandmarks(quality, batch) {
     {
         const cx = -104;
         const cz = 24;
-        const plaza = new THREE.Mesh(new THREE.CircleGeometry(12.8, 44), mosaicMaterial().clone());
-        plaza.rotation.x = -Math.PI / 2;
-        plaza.position.set(cx, Y + 0.06, cz);
-        plaza.geometry.attributes.uv.array.forEach((v, i, a) => { a[i] = v * 25 / 5.4; });
-        plaza.receiveShadow = true;
-        plaza.material.polygonOffset = true;
-        plaza.material.polygonOffsetFactor = -3;
-        plaza.material.polygonOffsetUnits = -3;
-        root.add(plaza);
-
         const parts = [];
         const flags = [];
         const cells = [];
