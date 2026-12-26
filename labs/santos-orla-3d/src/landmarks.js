@@ -10,6 +10,10 @@
  *     (13,5 × 21,9 × 3,1 m) nas pegadas do mapa; escultura de Tomie Ohtake com ~15 m de
  *     altura × 20 m × fita de 2 m, vermelha.
  *   - Monumento ao Surfista: 5,60 m, no ponto do mapa (Posto 2), com 8 bancos em volta.
+ *   - Praça das Bandeiras: Fonte 9 de Julho no ponto do mapa, bandeira do Brasil + 27
+ *     unidades da Federação (28 mastros) em arco atrás dos jatos, bonde ao lado.
+ *   - Concha Acústica: os seis patamares da arquibancada (2 m → 0,1 m), o palco de 1 m e a
+ *     concha de 5 m nas pegadas e giros do mapa, ao lado do Canal 3.
  *
  * ESTIMATIVA DO MODELO
  *   - Emissário: traçado dos caminhos, gramados, mureta baixa, enrocamento (altura e largura
@@ -19,15 +23,22 @@
  *     altura não encontradas).
  *   - Surfista: figura de bronze com a prancha em pé, pedestal, espelho d'água (o mapa marca
  *     uma fonte no ponto) e raio da praça.
+ *   - Bandeiras: tamanho do espelho d'água (elipse de 19 × 12 m, pelas fotos), taça central,
+ *     anjos, balaustrada, raio do arco de mastros e desenho simplificado das bandeiras
+ *     (brasões reduzidos a manchas de cor). O bonde ocupa a pegada de 3,2 × 9,4 m que o
+ *     mapa traz ao lado da fonte (sem nome no mapa: a identificação é do modelo).
+ *   - Concha: perfil da casca (quarto de elipse), fechamento de vidro e cores.
  *
  * Contrato de setor: devolve { root, blockers, solids, update, setNight, dispose } com os
  * obstáculos em coordenadas REAIS. Geometria e material de vida longa ficam no módulo.
  */
 import * as THREE from 'three';
 import { applyWorldUV, seeded } from '../../shared/gfx/core.js';
+import { wind } from '../../shared/gfx/flora.js';
 import { createParticles } from '../../shared/gfx/particles.js';
-import { ZONES, LAND_Y, PLATFORMS, PLACES, X_WEST, X_EAST, warpZ, unwarpZ, sandY } from './config.js';
-import { surf, steel, lit } from './batch.js';
+import { ZONES, LAND_Y, S0, N0, PLATFORMS, PLACES, X_WEST, X_EAST, warpZ, unwarpZ, sandY } from './config.js';
+import { streetcar } from './streets.js';
+import { surf, steel, lit, glass } from './batch.js';
 import { S } from './ground.js';
 import { cuts, grid } from './terrain.js';
 import { P, instances } from './props.js';
@@ -164,6 +175,14 @@ function wedge(run, h, len) {
     s.lineTo(run, 0);
     s.closePath();
     return new THREE.ExtrudeGeometry(s, { depth: len, bevelEnabled: false }).translate(0, 0, -len / 2);
+}
+
+/** Tambor de base elíptica (bacia, taça, degrau de fonte). */
+function drum(rx, rz, h, y, color, seg = 32, taper = 1) {
+    const g = new THREE.CylinderGeometry(taper, 1, h, seg);
+    g.scale(rx, 1, rz);
+    g.translate(0, y + h / 2, 0);
+    return P.geo(g, color);
 }
 
 /** Peça girada em torno de y e levada a (x, y, z) no referencial do marco. */
@@ -399,8 +418,8 @@ function surfista(site) {
 
     // espelho d'água raso em volta do pedestal (o mapa marca uma fonte no ponto)
     const parts = [
-        P.cyl(3.3, 3.4, 0.36, 0, 0.18, 0, 0xe6e2d8, 32),
-        rimGeo(3.2, 3.2, 0.17, 0.4, 0xeae6dc),
+        P.cyl(3.3, 3.4, 0.28, 0, 0.14, 0, 0xe6e2d8, 32),
+        rimGeo(3.2, 3.2, 0.2, 0.3, 0xeae6dc),
         // pedestal de pedra: 2,9 m; figura + prancha em pé: 2,7 m → 5,6 m
         P.box(1.9, 0.5, 1.9, 0, 0.6, 0, 0xb5b0a4),
         P.box(1.35, 2.2, 1.35, 0, 1.9, 0, 0xc4bfb2),
@@ -441,12 +460,335 @@ function surfista(site) {
 }
 
 // =========================================================
+// Praça das Bandeiras + Fonte 9 de Julho + bonde (Gonzaga, eixo da Av. Ana Costa)
+// =========================================================
+const FG = '#1a8a45';
+const FY = '#f2c81e';
+const FB = '#1d4f91';
+const FR = '#c8242b';
+const FW = '#f5f3ed';
+const FK = '#1c1d20';
+const FC = '#5ca3dc';
+const LOZ = [0.5, 0.1, 0.92, 0.5, 0.5, 0.9, 0.08, 0.5];
+/**
+ * Bandeira do Brasil e das 27 unidades da Federação, simplificadas. Cada uma é uma lista de
+ * [forma, cor, …] em coordenadas 0–1 (x da tralha ao batente, y para baixo):
+ *   h / v  listras iguais · r  retângulo x, y, w, h · o  disco cx, cy, raio · p  polígono
+ */
+const FLAGS = [
+    /* BR */ [['r', FG, 0, 0, 1, 1], ['p', FY, ...LOZ], ['o', FB, 0.5, 0.5, 0.2], ['r', FW, 0.33, 0.49, 0.34, 0.05]],
+    /* AC */ [['r', FG, 0, 0, 1, 1], ['p', FY, 0, 0, 1, 0, 0, 1], ['o', FR, 0.16, 0.2, 0.07]],
+    /* AL */ [['v', FR, FW, FB], ['o', '#b98a3a', 0.5, 0.5, 0.12]],
+    /* AP */ [['h', FB, FY, FG], ['r', FK, 0, 0.32, 1, 0.025], ['r', FK, 0, 0.645, 1, 0.025], ['p', FG, 0, 0.38, 0.2, 0.38, 0.26, 0.5, 0.2, 0.62, 0, 0.62]],
+    /* AM */ [['h', FW, FR, FW], ['r', FB, 0, 0, 0.4, 0.34]],
+    /* BA */ [['h', FW, FR, FW, FR], ['r', FB, 0, 0, 0.4, 0.5], ['p', FW, 0.2, 0.1, 0.33, 0.4, 0.07, 0.4]],
+    /* CE */ [['r', FG, 0, 0, 1, 1], ['p', FY, ...LOZ], ['o', FW, 0.5, 0.5, 0.19]],
+    /* DF */ [['r', FW, 0, 0, 1, 1], ['r', FG, 0.3, 0.3, 0.4, 0.4], ['o', FY, 0.5, 0.5, 0.1]],
+    /* ES */ [['h', '#4f8fd0', FW, '#f08fb0']],
+    /* GO */ [['h', FG, FY, FG, FY, FG, FY, FG, FY], ['r', FB, 0, 0, 0.4, 0.5]],
+    /* MA */ [['h', FR, FW, FK, FW, FR, FW, FK, FW, FR], ['r', FB, 0, 0, 0.33, 0.45], ['o', FW, 0.165, 0.225, 0.09]],
+    /* MT */ [['r', FB, 0, 0, 1, 1], ['p', FW, ...LOZ], ['o', FG, 0.5, 0.5, 0.22], ['o', FY, 0.5, 0.5, 0.09]],
+    /* MS */ [['r', FB, 0, 0, 1, 1], ['p', FG, 0, 0, 0.7, 0, 0, 0.75], ['p', FW, 0.7, 0, 1, 0, 1, 0.25, 0.3, 1, 0, 1, 0, 0.75], ['o', FY, 0.78, 0.72, 0.08]],
+    /* MG */ [['r', FW, 0, 0, 1, 1], ['p', FR, 0.5, 0.22, 0.74, 0.76, 0.26, 0.76]],
+    /* PA */ [['r', FR, 0, 0, 1, 1], ['p', FW, 0, 0, 0.22, 0, 1, 0.78, 1, 1, 0.78, 1, 0, 0.22], ['o', FB, 0.5, 0.5, 0.1]],
+    /* PB */ [['r', FR, 0, 0, 1, 1], ['r', FK, 0, 0, 0.33, 1]],
+    /* PR */ [['r', FG, 0, 0, 1, 1], ['p', FW, 0, 0.1, 1, 0.6, 1, 0.9, 0, 0.4], ['o', FB, 0.5, 0.5, 0.17]],
+    /* PE */ [['r', FB, 0, 0, 1, 0.66], ['r', FW, 0, 0.66, 1, 0.34], ['o', FY, 0.5, 0.5, 0.07], ['r', FR, 0.47, 0.72, 0.06, 0.22], ['r', FR, 0.41, 0.79, 0.18, 0.06]],
+    /* PI */ [['h', FG, FY, FG, FY, FG, FY, FG, FY, FG, FY, FG, FY, FG], ['r', FB, 0, 0, 0.38, 0.5], ['o', FW, 0.19, 0.25, 0.08]],
+    /* RJ */ [['r', FW, 0, 0, 1, 1], ['r', FC, 0.5, 0, 0.5, 0.5], ['r', FC, 0, 0.5, 0.5, 0.5], ['o', '#b98a3a', 0.5, 0.5, 0.14]],
+    /* RN */ [['h', FG, FW], ['o', '#d9b648', 0.5, 0.5, 0.17]],
+    /* RS */ [['r', FG, 0, 0, 1, 1], ['p', FR, 1, 0, 1, 0.65, 0, 1, 0, 0.35], ['p', FY, 1, 0.55, 1, 1, 0, 1], ['o', FW, 0.5, 0.5, 0.14]],
+    /* RO */ [['r', FB, 0, 0, 1, 0.5], ['r', FG, 0, 0.5, 1, 0.5], ['p', FY, 0.2, 1, 0.5, 0.5, 0.8, 1], ['o', FW, 0.5, 0.4, 0.06]],
+    /* RR */ [['r', FW, 0, 0, 1, 1], ['p', FC, 0, 0, 0.55, 0, 0, 0.75], ['p', FG, 1, 0.25, 1, 1, 0.45, 1], ['o', FY, 0.5, 0.45, 0.11], ['r', FR, 0, 0.82, 1, 0.04]],
+    /* SC */ [['h', FR, FW, FR], ['p', FG, 0.5, 0.2, 0.72, 0.5, 0.5, 0.8, 0.28, 0.5]],
+    /* SP */ [['h', FK, FW, FK, FW, FK, FW, FK, FW, FK, FW, FK, FW, FK], ['r', FR, 0, 0, 0.4, 0.38], ['o', FW, 0.2, 0.19, 0.12], ['o', FB, 0.2, 0.19, 0.07]],
+    /* SE */ [['h', FG, FY, FG, FY], ['r', FB, 0, 0, 0.36, 0.5]],
+    /* TO */ [['r', FW, 0, 0, 1, 1], ['p', FB, 0, 0, 0.7, 0, 0, 0.7], ['p', FY, 1, 0.3, 1, 1, 0.3, 1], ['o', FY, 0.5, 0.5, 0.13]]
+];
+
+/** Atlas 8 × 4 das bandeiras (células de 64 px) e material com o pano ao vento: 1 draw call. */
+let flagKit = null;
+function flagMaterial() {
+    if (flagKit) return flagKit;
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 256;
+    const g = c.getContext('2d');
+    const U = 64;
+    FLAGS.forEach((ops, i) => {
+        g.save();
+        g.translate((i % 8) * U, Math.floor(i / 8) * U);
+        g.beginPath();
+        g.rect(0, 0, U, U);
+        g.clip();
+        for (const [kind, ...a] of ops) {
+            if (kind === 'h' || kind === 'v') {
+                a.forEach((color, k) => {
+                    g.fillStyle = color;
+                    if (kind === 'h') g.fillRect(0, k * U / a.length, U, U / a.length + 1);
+                    else g.fillRect(k * U / a.length, 0, U / a.length + 1, U);
+                });
+                continue;
+            }
+            g.fillStyle = a[0];
+            g.beginPath();
+            if (kind === 'r') g.rect(a[1] * U, a[2] * U, a[3] * U, a[4] * U);
+            // a célula é quadrada e o pano é 1,48:1 — o disco entra achatado para sair redondo
+            else if (kind === 'o') g.ellipse(a[1] * U, a[2] * U, a[3] * U * 0.68, a[3] * U, 0, 0, 6.3);
+            else for (let k = 1; k < a.length; k += 2) g.lineTo(a[k] * U, a[k + 1] * U);
+            g.fill();
+        }
+        g.restore();
+    });
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = 4;
+    const m = new THREE.MeshStandardMaterial({ map, side: THREE.DoubleSide, roughness: 0.78 });
+    m.onBeforeCompile = (sh) => {
+        sh.uniforms.uWindTime = wind.uWindTime;
+        sh.vertexShader = sh.vertexShader
+            .replace('#include <common>', '#include <common>\nattribute vec2 aFlagCell;\nvarying vec2 vFlagUv;\nuniform float uWindTime;')
+            .replace('#include <uv_vertex>', '#include <uv_vertex>\nvFlagUv = vec2((uv.x + aFlagCell.x) * 0.125, (uv.y + aFlagCell.y) * 0.25);')
+            .replace('#include <begin_vertex>', `#include <begin_vertex>
+                float fPh = instanceMatrix[3].x * 1.7 + instanceMatrix[3].z * 0.9;
+                float fW = uv.x;
+                transformed.z += sin(uv.x * 7.0 - uWindTime * 5.0 + fPh) * 0.15 * fW
+                    + sin(uv.x * 13.0 - uWindTime * 8.0 + fPh * 2.0) * 0.045 * fW;
+                transformed.y += sin(uv.x * 5.0 - uWindTime * 4.0 + fPh) * 0.05 * fW - fW * fW * 0.09;`);
+        sh.fragmentShader = sh.fragmentShader
+            .replace('#include <common>', '#include <common>\nvarying vec2 vFlagUv;')
+            .replace('#include <map_fragment>', 'diffuseColor *= texture2D(map, vFlagUv);');
+    };
+    m.customProgramCacheKey = () => 'orlaFlagAtlasV3';
+    flagKit = m;
+    return m;
+}
+
+/** [s, n, largura, fundo, rot] de REAL.seaside: a pegada estreita e comprida ao lado da fonte. */
+const BONDE = [2412, 28.6, 3.2, 9.4, -0.201];
+
+function bandeiras(site) {
+    const { ground, batch } = site;
+    // origem na Fonte 9 de Julho (ponto do mapa); +z aponta para o mar
+    const f = frame(PLACES.fonte9.x, PLACES.fonte9.z);
+    const STONE = 0xd9cfb4;
+    const RX = 8.4;
+    const RZ = 5.6;
+
+    // ----- espelho d'água oval, borda branca em degrau, taça de pedra e anjos -----
+    const parts = [
+        drum(RX + 0.55, RZ + 0.55, 0.2, 0, 0xdedad0, 44),
+        drum(RX + 0.2, RZ + 0.2, 0.32, 0, 0xf1eee6, 44),
+        rimGeo(RX, RZ, 0.26, 0.32, 0xf4f1ea),
+        // taça central oitavada, com os peixes na base
+        drum(2.35, 2.35, 1.3, 0.3, STONE, 8, 0.94),
+        drum(2.75, 2.75, 0.3, 1.6, 0xe3dac2, 8, 1.04),
+        drum(0.75, 0.75, 0.7, 1.9, STONE, 10, 0.7),
+        drum(1.15, 1.15, 0.16, 2.6, 0xe3dac2, 14, 1.1)
+    ];
+    for (let k = 0; k < 4; k++) {
+        const a = k * Math.PI / 2 + Math.PI / 4;
+        parts.push(place(P.sphere(0.36, 0, 0, 0, STONE, 0.6, 1.1, 0.95), Math.cos(a) * 2.45, 0.78, Math.sin(a) * 2.45, -a));
+    }
+    // pedestais na borda e anjos de cimento branco dentro do espelho
+    for (const [lx, lz] of [[-RX, 0], [RX, 0], [0, -RZ], [0, RZ]]) parts.push(P.box(lx ? 0.9 : 1.5, 0.62, lx ? 1.5 : 0.9, lx, 0.31, lz, 0xf1eee6));
+    const angels = [];
+    for (let k = 0; k < 6; k++) {
+        const a = (k + 0.5) * Math.PI / 3;
+        const ax = Math.cos(a) * RX * 0.8;
+        const az = Math.sin(a) * RZ * 0.8;
+        angels.push([ax, az]);
+        parts.push(
+            P.box(0.44, 0.62, 0.44, ax, 0.31, az, 0xeae6dc),
+            P.sphere(0.19, ax, 0.98, az, WHITE, 1, 1.45, 0.9),
+            P.sphere(0.125, ax, 1.36, az, WHITE),
+            P.cyl(0.05, 0.045, 0.34, ax, 1.08, az, WHITE, 6, 0, 1.1)
+        );
+    }
+    batch.add(dressed(parts, 0.55), f.m, { real: true });
+    batch.add([waterDisc(RX - 0.1, RZ - 0.1, 0.38, 0x3d7a72), waterDisc(2.3, 2.3, 1.84, 0x3d7a72)], f.m, { real: true, cast: false });
+    for (const lx of [-4, 0, 4]) site.blockers.push({ ...f.point(lx, 0), r: lx ? 5.1 : 6.2 });
+
+    // jatos: coroa da taça para o espelho e um fio de cada anjo para a taça
+    for (let k = 0; k < 16; k++) {
+        const a = k * Math.PI / 8;
+        const r = k % 2 ? 4.3 : 3.2;
+        site.streams.push(arcJet(f, [Math.cos(a) * 1.1, 2.7, Math.sin(a) * 1.1], [Math.cos(a) * r, 0.4, Math.sin(a) * r * 0.78], k % 2 ? 1.3 : 2.3));
+    }
+    for (const [ax, az] of angels) site.streams.push(arcJet(f, [ax, 1.2, az], [ax * 0.3, 1.9, az * 0.3], 0.9, 0.022));
+    site.fountains.push({ ...f.point(0, 0), y: Y + 2.7, r: 0.4, h: 7.5, jets: 90 }, { ...f.point(0, 0), y: Y + 1.9, r: 1.9, h: 3.2, jets: 70 });
+
+    // ----- terraço das bandeiras: meia-lua de mosaico atrás da fonte, com balaustrada -----
+    // (o arco vai de 20° a 160°: a oeste, mais perto da avenida, fica o bonde)
+    const IN = [10.8, 8.0];
+    const OUT = [16, 17.6];
+    const MAST = [14.2, 15.2];
+    const A0 = 20;
+    const A1 = 160;
+    {
+        const pos = [];
+        const idx = [];
+        const n = 36;
+        for (let i = 0; i <= n; i++) {
+            const a = (A0 + (i / n) * (A1 - A0)) * Math.PI / 180;
+            for (const [rx, rz] of [IN, OUT]) pos.push(Math.cos(a) * rx, 0.05, Math.sin(a) * rz);
+            if (i < n) idx.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setIndex(idx);
+        g.computeVertexNormals();
+        ground.add(f.ground(applyWorldUV(g, 5.4)), S.mosaic);
+    }
+    const rail = [];
+    const node = (deg) => {
+        const a = deg * Math.PI / 180;
+        return [Math.cos(a) * IN[0], Math.sin(a) * IN[1]];
+    };
+    for (let deg = A0 + 4; deg < A1 - 4; deg += 12) {
+        const [ax, az] = node(deg);
+        const [bx, bz] = node(deg + 12);
+        const open = deg + 6 > 80 && deg + 6 < 100;
+        rail.push(P.box(0.36, 1.12, 0.36, ax, 0.56, az, WHITE), P.sphere(0.2, ax, 1.24, az, WHITE));
+        const p = f.point(ax, az);
+        site.solids.push({ x: p.x, z: p.z, r: 0.45 });
+        if (open) continue;
+        const len = Math.hypot(bx - ax, bz - az);
+        const ry = -Math.atan2(bz - az, bx - ax);
+        const mx = (ax + bx) / 2;
+        const mz = (az + bz) / 2;
+        rail.push(
+            P.box(len, 0.13, 0.3, mx, 0.98, mz, WHITE, ry),
+            P.box(len, 0.14, 0.3, mx, 0.12, mz, WHITE, ry),
+            P.box(len, 0.74, 0.09, mx, 0.56, mz, 0xe2ddd0, ry)
+        );
+        const q = f.point(mx, mz);
+        site.solids.push({ x: q.x, z: q.z, r: 0.7 });
+    }
+    {
+        const [ax, az] = node(A1 - 4);
+        rail.push(P.box(0.36, 1.12, 0.36, ax, 0.56, az, WHITE), P.sphere(0.2, ax, 1.24, az, WHITE));
+    }
+    batch.add(dressed(rail, 0.5), f.m, { real: true });
+
+    // ----- 28 mastros: Brasil no centro do arco, mais alto; as 27 unidades em ordem alfabética -----
+    const masts = [];
+    const flags = [];
+    const cells = [];
+    const order = [];
+    for (let k = 0; k < 28; k++) order.push(k < 14 ? k + 1 : k === 14 ? 0 : k);
+    order.forEach((id, k) => {
+        const a = (A0 + (k / 27) * (A1 - A0)) * Math.PI / 180;
+        const p = f.point(Math.cos(a) * MAST[0], Math.sin(a) * MAST[1]);
+        const h = id ? 9.6 : 11;
+        masts.push(
+            P.cyl(0.26, 0.32, 0.4, p.x, Y + 0.25, p.z, 0xd8d2c6, 10),
+            steel(P.cyl(0.045, 0.08, h, p.x, Y + h / 2 + 0.4, p.z, 0xeeeeee, 8)),
+            P.sphere(0.1, p.x, Y + h + 0.46, p.z, 0xd8b648)
+        );
+        flags.push({ x: p.x, y: Y + h - 0.35, z: p.z, ry: Math.PI });
+        // linha 0 do atlas fica no topo do canvas (v alto)
+        cells.push(id % 8, 3 - Math.floor(id / 8));
+        site.solids.push({ x: p.x, z: p.z, r: 0.3 });
+    });
+    batch.add(masts, null, { real: true });
+    // pano de 1,5 × 1,0 m preso pela tralha; o vento corre ao longo da praia, para oeste
+    const cloth = new THREE.PlaneGeometry(1.5, 1.0, 12, 4);
+    cloth.translate(0.75, 0, 0);
+    cloth.setAttribute('aFlagCell', new THREE.InstancedBufferAttribute(new Float32Array(cells), 2));
+    const banner = instances(cloth, flagMaterial(), flags, { real: true });
+    banner.name = 'bandeiras';
+    banner.frustumCulled = false;
+    banner.userData.keep = true;
+    site.root.add(banner);
+
+    // ----- bonde: na pegada de 3,2 × 9,4 m que o mapa traz 12 m a oeste da fonte -----
+    // (o carro do modelo tem 12,4 m: encolhe 20 % no comprimento para caber na pegada)
+    {
+        const [s, n, , , rot] = BONDE;
+        const ry = -rot - Math.PI / 2;
+        const t = frame(s - S0, n - N0, ry);
+        const m = new THREE.Matrix4().makeRotationY(ry).scale(new THREE.Vector3(0.8, 1, 1)).setPosition(t.x, Y, t.z);
+        const car = streetcar(batch);
+        car.bed.applyMatrix4(m);
+        car.bed.userData.real = true;
+        ground.add(car.bed, S.concrete, 0x9c968b);
+        batch.add(car.parts, m, { real: true });
+        const panes = new THREE.Mesh(car.glass.geometry, car.glass.material);
+        panes.userData.sharedGeometry = true;
+        panes.applyMatrix4(m);
+        site.root.add(panes);
+        for (const lx of [-3.9, -1.3, 1.3, 3.9]) site.blockers.push({ ...t.point(lx, 0), r: 1.7 });
+    }
+}
+
+// =========================================================
+// Concha Acústica (Canal 3): arquibancada, palco e concha nas pegadas do mapa
+// =========================================================
+/** [s, n, largura, fundo, rot, altura] de REAL.seaside: seis patamares, palco e concha. */
+const CONCHA = [
+    [2807.1, 39, 6.4, 29.6, 0.659, 2], [2808.6, 39.9, 6, 27.3, 0.656, 1.5], [2810.5, 40.5, 5.8, 24.9, 0.664, 1],
+    [2811.8, 41.6, 5.5, 22.5, 0.679, 0.5], [2812.9, 42.7, 4.9, 20.1, 0.691, 0.2], [2814.2, 43.4, 4.5, 18.2, 0.71, 0.1],
+    [2820.8, 48.1, 5, 21.9, 0.599, 1], [2821.7, 48.8, 4.5, 23, 0.589, 5]
+];
+function concha(site) {
+    const { ground, batch } = site;
+    const at = ([s, n, , , rot]) => frame(s - S0, n - N0, -rot);
+    // arquibancada de concreto: cada patamar é uma caixa do mapa (x local aponta para o palco)
+    const tiers = CONCHA.slice(0, 6);
+    ground.add(tiers.map((row) => at(row).ground(boxGeo(row[2], row[5], row[3], 0, row[5] / 2, 0, 2.4))), S.concrete, 0xe4e0d6, true);
+    const mid = frame((tiers[0][0] + tiers[5][0]) / 2 - S0, (tiers[0][1] + tiers[5][1]) / 2 - N0, -0.67);
+    for (const lz of [-10, 0, 10]) site.solids.push({ ...mid.point(-1.5, lz), r: 6.2 });
+
+    // palco de 1 m com piso de ipê
+    const stage = at(CONCHA[6]);
+    ground.add(stage.ground(boxGeo(5, 0.94, 21.9, 0, 0.47, 0, 2.4)), S.concrete, 0xd9d5cb, true);
+    ground.add(stage.ground(boxGeo(5, 0.06, 21.9, 0, 0.97, 0, 2.2)), S.planks, 0xd8c2a0);
+
+    // concha: casca em quarto de elipse, 4,5 m de fundo × 23 m × 5 m, aberta para a plateia
+    const shell = at(CONCHA[7]);
+    const [, , depth, width, , height] = CONCHA[7];
+    const arc = new THREE.Shape();
+    const T = 0.28;
+    arc.moveTo(depth / 2, 0);
+    for (let k = 1; k <= 10; k++) {
+        const a = (k / 10) * Math.PI / 2;
+        arc.lineTo(-depth / 2 + depth * Math.cos(a), height * Math.sin(a));
+    }
+    for (let k = 10; k >= 0; k--) {
+        const a = (k / 10) * Math.PI / 2;
+        arc.lineTo(-depth / 2 + (depth - T) * Math.cos(a), (height - T) * Math.sin(a));
+    }
+    arc.closePath();
+    const vault = new THREE.ExtrudeGeometry(arc, { depth: width, bevelEnabled: false }).translate(0, 0, -width / 2);
+    // empenas: fecham as duas pontas da casca
+    const gable = new THREE.Shape();
+    gable.moveTo(-depth / 2, 0);
+    for (let k = 0; k <= 10; k++) {
+        const a = (k / 10) * Math.PI / 2;
+        gable.lineTo(-depth / 2 + depth * Math.cos(a), height * Math.sin(a));
+    }
+    gable.closePath();
+    const parts = [P.geo(vault, 0xf4f2ec)];
+    for (const s of [-1, 1]) parts.push(P.geo(new THREE.ExtrudeGeometry(gable, { depth: 0.3, bevelEnabled: false }).translate(0, 0, s * width / 2 - 0.15), 0xeceae3));
+    // fechamento de vidro temperado na boca de cena (2014/15), com montantes
+    parts.push(glass(P.box(0.06, height - 1.3, width - 0.6, -depth / 2 + 0.1, 1 + (height - 1.3) / 2, 0, 0x2f4a55)));
+    for (let k = -4; k <= 4; k++) parts.push(steel(P.box(0.1, height - 1.3, 0.08, -depth / 2 + 0.06, 1 + (height - 1.3) / 2, k * width / 9.2, 0xc6d3d5)));
+    parts.push(steel(P.box(0.12, 0.12, width - 0.5, -depth / 2 + 0.06, height - 0.36, 0, 0xc6d3d5)),
+        lit(P.box(0.5, 0.06, width - 3, -0.4, height - 0.55, 0, 0xffe9c4), 6));
+    batch.add(dressed(parts, 0.9), shell.m, { real: true });
+    for (const lz of [-8.6, -2.9, 2.9, 8.6]) site.blockers.push({ ...shell.point(-0.6, lz), r: 3.6 });
+}
+
+// =========================================================
 // Montagem por setor
 // =========================================================
 /** Marcos e a abscissa que decide o setor de cada um. */
 const MARKS = [
     [(PLATFORMS[0].x0 + PLATFORMS[0].x1) / 2, emissario],
-    [PLACES.surfista.x, surfista]
+    [PLACES.surfista.x, surfista],
+    [PLACES.bandeiras.x, bandeiras],
+    [PLACES.concha.x, concha]
 ];
 
 const waterTint = new THREE.Color();

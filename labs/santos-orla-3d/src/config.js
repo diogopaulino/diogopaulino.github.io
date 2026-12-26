@@ -350,7 +350,9 @@ export const GARDEN_KEEPOUT = [
     { x: PLACES.fonteSapo.x, z: 26, r: 10.5 },
     { x0: PLACES.bandeiras.x - 19, x1: PLACES.bandeiras.x - 4, z0: 12, z1: 19 },
     // praça do Monumento ao Surfista: retângulo real de 19 m levado ao corte canônico
-    { x0: PLACES.surfista.x - 9.5, x1: PLACES.surfista.x + 9.5, z0: unwarpZ(PLACES.surfista.x, PLACES.surfista.z - 9.5), z1: unwarpZ(PLACES.surfista.x, PLACES.surfista.z + 9.5) }
+    { x0: PLACES.surfista.x - 9.5, x1: PLACES.surfista.x + 9.5, z0: unwarpZ(PLACES.surfista.x, PLACES.surfista.z - 9.5), z1: unwarpZ(PLACES.surfista.x, PLACES.surfista.z + 9.5) },
+    // Concha Acústica: arquibancada, palco e concha do mapa (40 × 37 m ao lado do Canal 3)
+    { x0: PLACES.concha.x - 31, x1: PLACES.concha.x + 9, z0: unwarpZ(PLACES.concha.x - 12, PLACES.concha.z - 25), z1: unwarpZ(PLACES.concha.x - 12, PLACES.concha.z + 12) }
 ];
 
 /** Altura do chão caminhável em (x, z) canônico. */
