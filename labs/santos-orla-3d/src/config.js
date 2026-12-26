@@ -348,7 +348,9 @@ export const GARDEN_KEEPOUT = [
     { x: PLACES.bandeiras.x, z: 24, r: 14.5 },
     { x: PLACES.basilica.x, z: 13, r: 7 },
     { x: PLACES.fonteSapo.x, z: 26, r: 10.5 },
-    { x0: PLACES.bandeiras.x - 19, x1: PLACES.bandeiras.x - 4, z0: 12, z1: 19 }
+    { x0: PLACES.bandeiras.x - 19, x1: PLACES.bandeiras.x - 4, z0: 12, z1: 19 },
+    // praça do Monumento ao Surfista: retângulo real de 19 m levado ao corte canônico
+    { x0: PLACES.surfista.x - 9.5, x1: PLACES.surfista.x + 9.5, z0: unwarpZ(PLACES.surfista.x, PLACES.surfista.z - 9.5), z1: unwarpZ(PLACES.surfista.x, PLACES.surfista.z + 9.5) }
 ];
 
 /** Altura do chão caminhável em (x, z) canônico. */

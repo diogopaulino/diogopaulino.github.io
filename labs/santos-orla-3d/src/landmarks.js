@@ -1,33 +1,48 @@
 /**
- * Marcos da orla de Santos, de oeste a leste:
- *   - Emissário / Parque Roberto Mário Santini — píer sobre o mar com juntas de dilatação,
- *     guarda-corpo marítimo de inox, arquibancada de surf, bowl de skate e a escultura
- *     vermelha de Tomie Ohtake (sombreamento contínuo ao longo da fita de aço + uplight noturno);
- *   - Praça das Bandeiras (Gonzaga) — 14 bandeiras reais em atlas vexilológico (Brasil, SP,
- *     Santos e estados) tremulando na brisa e Fonte 9 de Julho escalonada e iluminada;
- *   - Pinacoteca Benedicto Calixto — casarão eclético branco de 1900;
- *   - Basílica de Santo Antônio do Embaré — cantaria neogótica texturizada, rosácea de vitral
- *     translúcido iluminado por dentro à noite e adro escalonado;
- *   - Fonte do Sapo (Aparecida) — espelho d'água circular com jatos parabólicos;
- *   - Aquário Municipal e Museu de Pesca — Ponta da Praia;
- *   - Deck do Pescador — píer de ipê sobre estacas com quiosque de pesca iluminado;
- *   - Balsa Santos–Guarujá cruzando o estuário com esteira de Kelvin real no mar.
+ * Marcos da orla de Santos, de oeste a leste, cada um montado pelo setor em que o mapa o põe
+ * (`landmarkSector`). Posições e pegadas vêm de `PLACES`, `REAL.landmarks`, `REAL.seaside` e
+ * `REAL.piers` (config.js / orla-real.js); mundo: x = s − S0, z = n − N0, giro = −rot do mapa.
+ *
+ * MEDIDA DO MAPA / DO INVENTÁRIO
+ *   - Emissário / Parque Roberto Mário Santini: plataforma de 93 m (retângulo de config.js,
+ *     o mesmo em que o visitante anda); pista de skate 35,4 × 68,6 m, quadra 3x3, pump track,
+ *     Museu do Surfe (24,7 × 23,7 × 6 m), academia (16,3 × 34,6 × 6 m) e base da Guarda
+ *     (13,5 × 21,9 × 3,1 m) nas pegadas do mapa; escultura de Tomie Ohtake com ~15 m de
+ *     altura × 20 m × fita de 2 m, vermelha.
+ *   - Monumento ao Surfista: 5,60 m, no ponto do mapa (Posto 2), com 8 bancos em volta.
+ *
+ * ESTIMATIVA DO MODELO
+ *   - Emissário: traçado dos caminhos, gramados, mureta baixa, enrocamento (altura e largura
+ *     do talude), obstáculos da pista de skate, fachadas dos três prédios e terraço da
+ *     escultura (a foto mostra um terraço de concreto com mureta; medidas não encontradas).
+ *     Ficam de fora o playground (cai na borda do retângulo) e a torre de jurados (posição e
+ *     altura não encontradas).
+ *   - Surfista: figura de bronze com a prancha em pé, pedestal, espelho d'água (o mapa marca
+ *     uma fonte no ponto) e raio da praça.
+ *
+ * Contrato de setor: devolve { root, blockers, solids, update, setNight, dispose } com os
+ * obstáculos em coordenadas REAIS. Geometria e material de vida longa ficam no módulo.
  */
 import * as THREE from 'three';
 import { applyWorldUV, seeded } from '../../shared/gfx/core.js';
-import { wind } from '../../shared/gfx/flora.js';
 import { createParticles } from '../../shared/gfx/particles.js';
-import { ZONES, LAND_Y, PLATFORMS } from './config.js';
-import { addStreetDetails } from './streets.js';
+import { ZONES, LAND_Y, PLATFORMS, PLACES, X_WEST, X_EAST, warpZ, unwarpZ, sandY } from './config.js';
 import { surf, steel, lit } from './batch.js';
 import { S } from './ground.js';
-import { P, instances, twoSided } from './props.js';
+import { cuts, grid } from './terrain.js';
+import { P, instances } from './props.js';
+import { rockKit } from './hills.js';
 
+const Y = LAND_Y;
 const WHITE = 0xf3f0e8;
 const DARK = 0x2a2e33;
+const BRONZE = 0x6a5236;
 
 /** Pedra, reboco e pintura dos monumentos: recebem o refletor de piso à noite. */
 const stone = (g, wash = 1, rough = 0.72) => surf(g, rough, 0, 0, wash);
+/** Peça sem acabamento próprio ganha o de pedra/reboco. */
+const dressed = (parts, wash = 1) => parts.map((g) => (g.attributes.aSurf ? g : stone(g, wash)));
+const bronze = (g) => surf(g, 0.42, 0.62);
 
 function boxGeo(w, h, d, x, y, z, uvScale = 2) {
     const g = new THREE.BoxGeometry(w, h, d);
@@ -35,48 +50,68 @@ function boxGeo(w, h, d, x, y, z, uvScale = 2) {
     return applyWorldUV(g, uvScale);
 }
 
-/** Telhado de quatro águas indexado (fundível por material). */
-function hipRoofGeo(w, d, h, x, y, z, overhang = 0.6) {
-    const g = new THREE.BufferGeometry();
-    const a = w / 2 + overhang;
-    const b = d / 2 + overhang;
-    const r = Math.max(0, a - b);
-    const v = [
-        [-a, 0, -b], [a, 0, -b], [a, 0, b], [-a, 0, b], [-r, h, 0], [r, h, 0]
-    ];
-    const tris = [[0, 4, 5], [0, 5, 1], [2, 5, 4], [2, 4, 3], [1, 5, 2], [3, 4, 0]];
-    const pos = [];
-    for (const t of tris) for (const i of t) pos.push(v[i][0] + x, v[i][1] + y, v[i][2] + z);
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    const idx = Uint16Array.from({ length: pos.length / 3 }, (_, i) => i);
-    g.setIndex(new THREE.BufferAttribute(idx, 1));
-    g.computeVertexNormals();
-    // canal da telha desce a água: u corre no beiral, v sobe do beiral à cumeeira
-    const uv = new Float32Array(pos.length / 3 * 2);
-    for (let i = 0; i < uv.length / 2; i++) {
-        const side = i >= 12;
-        const run = side ? pos[i * 3] - x : pos[i * 3 + 2] - z;
-        uv[i * 2] = pos[i * 3 + (side ? 2 : 0)] / 3;
-        uv[i * 2 + 1] = -Math.abs(run) * Math.hypot(1, h / b) / 3;
-    }
-    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    return g;
+/** Disco de piso (ou elipse) no referencial do marco. */
+function discGeo(rx, rz, y, uvScale = 3, seg = 40) {
+    const g = new THREE.CircleGeometry(1, seg);
+    g.rotateX(-Math.PI / 2);
+    g.scale(rx, 1, rz);
+    g.translate(0, y, 0);
+    return applyWorldUV(g, uvScale);
 }
 
 /**
- * Fita de aço da escultura de Tomie Ohtake:
- * cada uma das 4 faces da seção retangular compartilha vértices ao longo da spline (160 divisões),
- * produzindo normais perfeitamente suaves na curvatura e arestas vivas nas quinas metálicas!
+ * Referencial de um marco: origem (x, z) em coordenadas reais, piso em y e giro `ry`
+ * (= −rot do mapa). `ground` leva uma peça de chão já com UV para o corte real; `m` é a
+ * matriz para `batch.add(peças, m, { real: true })`; `point` converte um ponto local.
  */
-function ribbonSculpture(points, width, thick) {
+function frame(x, z, ry = 0, y = Y) {
+    const m = new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z);
+    const c = Math.cos(ry);
+    const s = Math.sin(ry);
+    return {
+        x, z, ry, m,
+        ground(g) {
+            g.applyMatrix4(m);
+            g.userData.real = true;
+            return g;
+        },
+        point: (lx, lz) => ({ x: x + lx * c + lz * s, z: z - lx * s + lz * c })
+    };
+}
+
+/** Espelho d'água das fontes: lâmina quase especular, com luz submersa à noite. */
+function waterDisc(rx, rz, y, color = 0x2c6670) {
+    const g = new THREE.CircleGeometry(1, 36);
+    g.rotateX(-Math.PI / 2);
+    g.scale(rx, 1, rz);
+    g.translate(0, y, 0);
+    return lit(P.geo(g, color), 3.2, 0.05);
+}
+
+/** Anel de borda (mureta de fonte), elíptico. */
+function rimGeo(rx, rz, tube, y, color) {
+    const g = new THREE.TorusGeometry(1, tube / Math.min(rx, rz), 8, 44);
+    g.rotateX(Math.PI / 2);
+    g.scale(rx, Math.min(rx, rz), rz);
+    g.translate(0, y, 0);
+    return P.geo(g, color);
+}
+
+/**
+ * Fita de aço da escultura de Tomie Ohtake: cada uma das 4 faces da seção retangular
+ * compartilha vértices ao longo da curva (160 divisões), o que dá normais suaves na
+ * curvatura e aresta viva nas quinas. `twist` torce a seção ao longo da fita (rad), como a
+ * echarpe ao vento da obra.
+ */
+function ribbonSculpture(points, width, thick, twist = 0) {
     const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.5);
     const n = 160;
     const frames = curve.computeFrenetFrames(n, false);
     const pos = [];
     const idx = [];
     const v = new THREE.Vector3();
-
-    // 4 faces longitudinais separadas ([c0, c1]) para aresta viva transversal + suavidade longitudinal
+    const nrm = new THREE.Vector3();
+    const bin = new THREE.Vector3();
     const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
     for (let f = 0; f < 4; f++) {
         const [a0, b0] = corners[f];
@@ -85,8 +120,10 @@ function ribbonSculpture(points, width, thick) {
         for (let i = 0; i <= n; i++) {
             const u = i / n;
             const p = curve.getPointAt(u);
-            const N = frames.normals[i];
-            const Bn = frames.binormals[i];
+            const ca = Math.cos(twist * u);
+            const sa = Math.sin(twist * u);
+            const N = nrm.copy(frames.normals[i]).multiplyScalar(ca).addScaledVector(frames.binormals[i], -sa);
+            const Bn = bin.copy(frames.binormals[i]).multiplyScalar(ca).addScaledVector(frames.normals[i], sa);
             const w = width * (0.72 + 0.28 * Math.sin(u * Math.PI));
             v.copy(p).addScaledVector(Bn, a0 * w * 0.5).addScaledVector(N, b0 * thick * 0.5);
             pos.push(v.x, v.y, v.z);
@@ -105,769 +142,343 @@ function ribbonSculpture(points, width, thick) {
     return g;
 }
 
-/** Espelho d'água das fontes: lâmina quase especular, com luz submersa à noite. */
-function basin(r, x, y, z) {
-    const g = new THREE.CircleGeometry(r, 36);
-    g.rotateX(-Math.PI / 2);
-    g.translate(x, y, z);
-    return lit(P.geo(g, 0x2c6670), 3.2, 0.05);
+/** Rampa em quarto de círculo (quarter pipe) de raio `r`, mesa `deck` e comprimento `len` ao longo de z. */
+function quarterPipe(r, deck, len) {
+    const s = new THREE.Shape();
+    s.moveTo(0, 0);
+    for (let k = 1; k <= 7; k++) {
+        const a = (k / 7) * Math.PI / 2;
+        s.lineTo(r * Math.sin(a), r - r * Math.cos(a));
+    }
+    s.lineTo(r + deck, r);
+    s.lineTo(r + deck, 0);
+    s.closePath();
+    return new THREE.ExtrudeGeometry(s, { depth: len, bevelEnabled: false }).translate(0, 0, -len / 2);
 }
 
-/** Atlas procedural 2×4 com 8 bandeiras reais (Brasil, São Paulo, Santos e estados) → 1 draw call! */
-function flagAtlasTexture() {
-    const c = document.createElement('canvas');
-    c.width = 512;
-    c.height = 256;
-    const g = c.getContext('2d');
-    const fw = 128;
-    const fh = 128;
+/** Cunha (rampa reta): sobe `h` em `run` ao longo de +x, largura `len` em z. */
+function wedge(run, h, len) {
+    const s = new THREE.Shape();
+    s.moveTo(0, 0);
+    s.lineTo(run, h);
+    s.lineTo(run, 0);
+    s.closePath();
+    return new THREE.ExtrudeGeometry(s, { depth: len, bevelEnabled: false }).translate(0, 0, -len / 2);
+}
 
-    const cell = (idx, fn) => {
-        const ox = (idx % 4) * fw;
-        const oy = Math.floor(idx / 4) * fh;
-        g.save();
-        g.translate(ox, oy);
-        g.beginPath();
-        g.rect(0, 0, fw, fh);
-        g.clip();
-        fn();
-        // Sombra suave de trama têxtil nas bordas
-        g.strokeStyle = 'rgba(0,0,0,0.08)';
-        g.lineWidth = 2;
-        g.strokeRect(0, 0, fw, fh);
-        g.restore();
-    };
+/** Peça girada em torno de y e levada a (x, y, z) no referencial do marco. */
+const place = (g, x, y, z, ry = 0) => {
+    if (ry) g.rotateY(ry);
+    return g.translate(x, y, z);
+};
 
-    // 0: Brasil
-    cell(0, () => {
-        g.fillStyle = '#148842'; g.fillRect(0, 0, fw, fh);
-        g.fillStyle = '#f4cb24';
-        g.beginPath(); g.moveTo(fw * 0.5, 14); g.lineTo(fw - 12, fh * 0.5); g.lineTo(fw * 0.5, fh - 14); g.lineTo(12, fh * 0.5); g.closePath(); g.fill();
-        g.fillStyle = '#163d8a';
-        g.beginPath(); g.arc(fw * 0.5, fh * 0.5, 25, 0, Math.PI * 2); g.fill();
-        g.strokeStyle = '#ffffff'; g.lineWidth = 4;
-        g.beginPath(); g.arc(fw * 0.48, fh * 0.62, 28, -2.2, -0.75); g.stroke();
-    });
-    // 1: Estado de São Paulo
-    cell(1, () => {
-        for (let s = 0; s < 13; s++) {
-            g.fillStyle = s % 2 === 0 ? '#1c1d20' : '#f4f2ec';
-            g.fillRect(0, (s * fh) / 13, fw, fh / 13 + 1);
+/** Água dos jatos: translúcida de dia, acesa pelos refletores submersos à noite. */
+let jetMat = null;
+function jetMaterial() {
+    if (!jetMat) {
+        jetMat = new THREE.MeshStandardMaterial({
+            color: 0xb7dfec, roughness: 0.14, transparent: true, opacity: 0.62, depthWrite: false
+        });
+    }
+    return jetMat;
+}
+
+/**
+ * Jato parabólico de `from` a `to` (pontos locais [x, y, z]) com flecha `rise` acima da
+ * corda: y(t) = lerp(y0, y1, t) + 4 · rise · t · (1 − t).
+ */
+function arcJet(f, from, to, rise, r = 0.03) {
+    const path = [];
+    for (let j = 0; j <= 8; j++) {
+        const t = j / 8;
+        const p = f.point(from[0] + (to[0] - from[0]) * t, from[2] + (to[2] - from[2]) * t);
+        path.push([p.x, Y + from[1] + (to[1] - from[1]) * t + 4 * rise * t * (1 - t), p.z]);
+    }
+    return P.tube(path, r, WHITE, 4);
+}
+
+// =========================================================
+// Emissário Submarino / Parque Roberto Mário Santini
+// =========================================================
+function emissario(site) {
+    const { ground, batch, quality } = site;
+    const { x0, x1, z1 } = PLATFORMS[0];
+    const z0 = ZONES.wall;
+    const cx = (x0 + x1) / 2;
+    const rnd = seeded(0x3e15);
+    const knots = [ZONES.sandTop, ZONES.waterline];
+    // a deformação do corte é linear entre os nós: uma fileira em cada nó basta para a
+    // laje acompanhar a plataforma em que o visitante anda (config.js: platformAt)
+    const rows = (za, zb) => [za, ...knots.filter((k) => k > za + 0.01 && k < zb - 0.01), zb];
+    const strip = (xa, xb, za, zb, y = Y + 0.02) => grid(cuts(xa, xb), rows(za, zb), y, 3);
+
+    ground.add(grid(cuts(x0, x1), rows(z0, z1), Y, 4), S.grass);
+    // caminhos: esplanada de entrada, passeio de contorno e largo da escultura (estimativa)
+    ground.add([
+        strip(x0 + 1.2, x1 - 1.2, z0, 62),
+        strip(x0 + 1.2, x0 + 6.4, 62, z1 - 1.2),
+        strip(x1 - 6.4, x1 - 1.2, 62, z1 - 1.2),
+        strip(x0 + 6.4, x1 - 6.4, z1 - 6.4, z1 - 1.2),
+        strip(cx - 25, cx + 25, z1 - 50, z1 - 6.4),
+        strip(x0 + 6.4, x1 - 6.4, 164, 168)
+    ], S.path, 0xe6e1d6);
+
+    // mureta baixa e paramento até abaixo da maré, nos três lados sobre a areia e o mar
+    const curb = [];
+    const zr = rows(z0 + 1.5, z1);
+    for (let i = 0; i < zr.length - 1; i++) {
+        curb.push(boxGeo(0.6, 4.4, zr[i + 1] - zr[i], x0 + 0.2, Y - 1.65, (zr[i] + zr[i + 1]) / 2, 2.4),
+            boxGeo(0.6, 4.4, zr[i + 1] - zr[i], x1 - 0.2, Y - 1.65, (zr[i] + zr[i + 1]) / 2, 2.4));
+    }
+    const xr = cuts(x0, x1);
+    for (let i = 0; i < xr.length - 1; i++) curb.push(boxGeo(xr[i + 1] - xr[i], 4.4, 0.6, (xr[i] + xr[i + 1]) / 2, Y - 1.65, z1 - 0.2, 2.4));
+    ground.add(curb, S.concrete, 0xd6d2c8);
+
+    // Enrocamento: fiadas de pedra descendo do topo da mureta até a areia ou a linha d'água.
+    // topo da fiada r: Y − 0,35 − 0,75·r, a 0,9 + 1,7·r m da borda; para quando encontra o chão.
+    const step = quality.id === 'low' ? 2.5 : 1.85;
+    const riprap = (x, zc, nx, nz) => {
+        const floor = Math.max(sandY(x, zc), -0.3);
+        for (let r = 0; r < 4; r++) {
+            const top = Y - 0.35 - r * 0.75;
+            if (top < floor + 0.25) break;
+            const d = 0.9 + r * 1.7 + rnd() * 0.5;
+            const s = 1.05 + rnd() * 0.75 + r * 0.12;
+            const px = x + nx * d + (rnd() - 0.5) * 0.5;
+            const pz = zc + nz * d + (rnd() - 0.5) * 0.5;
+            site.rocks.push({
+                x: px, y: top - s * 0.6, z: warpZ(px, pz), s, ry: rnd() * 6.28, rx: (rnd() - 0.5) * 0.5,
+                color: [0xb3afa6, 0xa39f96, 0xc2beb4, 0x97948c][Math.floor(rnd() * 4)]
+            });
         }
-        g.fillStyle = '#c92323'; g.fillRect(0, 0, 50, 48);
-        g.fillStyle = '#f4f2ec'; g.beginPath(); g.arc(25, 24, 15, 0, Math.PI * 2); g.fill();
-        g.fillStyle = '#1e3c78'; g.beginPath(); g.arc(25, 24, 9, 0, Math.PI * 2); g.fill();
-    });
-    // 2: Cidade de Santos (branca e azul com brasão dourado/vermelho)
-    cell(2, () => {
-        g.fillStyle = '#f6f4ee'; g.fillRect(0, 0, fw, fh);
-        g.fillStyle = '#155999'; g.fillRect(0, 0, fw, 22); g.fillRect(0, fh - 22, fw, 22);
-        g.fillStyle = '#c82824'; g.fillRect(fw * 0.5 - 16, fh * 0.5 - 20, 32, 36);
-        g.fillStyle = '#e5b942'; g.fillRect(fw * 0.5 - 12, fh * 0.5 - 26, 24, 7);
-    });
-    // 3: Minas Gerais
-    cell(3, () => {
-        g.fillStyle = '#f5f3ed'; g.fillRect(0, 0, fw, fh);
-        g.fillStyle = '#cc2222';
-        g.beginPath(); g.moveTo(fw * 0.5, 26); g.lineTo(fw * 0.74, fh - 28); g.lineTo(fw * 0.26, fh - 28); g.closePath(); g.fill();
-    });
-    // 4: Bahia
-    cell(4, () => {
-        for (let s = 0; s < 4; s++) {
-            g.fillStyle = s % 2 === 0 ? '#f4f2ec' : '#c92323';
-            g.fillRect(0, (s * fh) / 4, fw, fh / 4 + 1);
-        }
-        g.fillStyle = '#183f8a'; g.fillRect(0, 0, 52, fh * 0.5);
-        g.fillStyle = '#f4f2ec';
-        g.beginPath(); g.moveTo(26, 12); g.lineTo(42, 48); g.lineTo(10, 48); g.closePath(); g.fill();
-    });
-    // 5: Paraná
-    cell(5, () => {
-        g.fillStyle = '#198744'; g.fillRect(0, 0, fw, fh);
-        g.fillStyle = '#f4f2ec';
-        g.beginPath(); g.moveTo(0, 14); g.lineTo(fw, fh - 40); g.lineTo(fw, fh - 14); g.lineTo(0, 40); g.closePath(); g.fill();
-        g.fillStyle = '#1b559c'; g.beginPath(); g.arc(fw * 0.5, fh * 0.5, 20, 0, Math.PI * 2); g.fill();
-    });
-    // 6: Rio Grande do Sul
-    cell(6, () => {
-        g.fillStyle = '#198240'; g.fillRect(0, 0, fw, fh);
-        g.fillStyle = '#cc2424';
-        g.beginPath(); g.moveTo(fw, 0); g.lineTo(fw, fh * 0.65); g.lineTo(0, fh); g.lineTo(0, fh * 0.35); g.closePath(); g.fill();
-        g.fillStyle = '#f0c420';
-        g.beginPath(); g.moveTo(fw, fh * 0.55); g.lineTo(fw, fh); g.lineTo(0, fh); g.closePath(); g.fill();
-        g.fillStyle = '#f5f3ed'; g.beginPath(); g.arc(fw * 0.5, fh * 0.5, 18, 0, Math.PI * 2); g.fill();
-    });
-    // 7: Santa Catarina
-    cell(7, () => {
-        g.fillStyle = '#cc2424'; g.fillRect(0, 0, fw, fh);
-        g.fillStyle = '#f5f3ed'; g.fillRect(0, fh * 0.33, fw, fh * 0.34);
-        g.fillStyle = '#1b8242';
-        g.beginPath(); g.moveTo(fw * 0.5, 26); g.lineTo(fw * 0.72, fh * 0.5); g.lineTo(fw * 0.5, fh - 26); g.lineTo(fw * 0.28, fh * 0.5); g.closePath(); g.fill();
-    });
-
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 4;
-    return t;
-}
-
-function flagMaterial(map) {
-    const m = new THREE.MeshStandardMaterial({ map, side: THREE.DoubleSide, roughness: 0.78 });
-    m.onBeforeCompile = (sh) => {
-        sh.uniforms.uWindTime = wind.uWindTime;
-        sh.vertexShader = sh.vertexShader
-            .replace('#include <common>', '#include <common>\nattribute vec2 aFlagCell;\nvarying vec2 vFlagUv;\nuniform float uWindTime;')
-            .replace('#include <uv_vertex>', '#include <uv_vertex>\nvFlagUv = vec2((uv.x + aFlagCell.x) * 0.25, (uv.y + aFlagCell.y) * 0.5);')
-            .replace('#include <begin_vertex>', `#include <begin_vertex>
-                float fPh = instanceMatrix[3].x * 1.7 + instanceMatrix[3].z * 0.9;
-                float fW = uv.x;
-                transformed.z += sin(uv.x * 7.0 - uWindTime * 5.0 + fPh) * 0.19 * fW
-                    + sin(uv.x * 13.0 - uWindTime * 8.0 + fPh * 2.0) * 0.055 * fW;
-                transformed.y += sin(uv.x * 5.0 - uWindTime * 4.0 + fPh) * 0.06 * fW - fW * fW * 0.11;`);
-        sh.fragmentShader = sh.fragmentShader
-            .replace('#include <common>', '#include <common>\nvarying vec2 vFlagUv;')
-            .replace('#include <map_fragment>', 'diffuseColor *= texture2D(map, vFlagUv);');
     };
-    m.customProgramCacheKey = () => 'orlaFlagAtlasV2';
-    return m;
-}
+    for (let z = 64; z < z1; z += step) {
+        riprap(x0, z + rnd() * 0.6, -1, 0);
+        riprap(x1, z + rnd() * 0.6, 1, 0);
+    }
+    for (let x = x0 - 3; x < x1 + 3; x += step) riprap(x + rnd() * 0.6, z1, 0, 1);
 
-export function createLandmarks(quality, batch, ground) {
-    const root = new THREE.Group();
-    root.name = 'landmarks';
-    const rnd = seeded(0x1a4d);
-    const blockers = [];
-    addStreetDetails(root, blockers, batch, ground);
-    const fountains = [];
-    const ROOF = 0xf2ddd0;
-    const WARM_GLASS = 0x3c3128;
-    const Y = LAND_Y;
+    // postes do passeio de contorno e bancos do mirante da ponta (modelos do mobiliário)
+    const poles = [];
+    for (let z = 76; z < z1 - 6; z += 30) for (const x of [x0 + 7, x1 - 7]) poles.push({ x, y: Y, z });
+    batch.add(batch.kit.walkPole, poles);
+    for (const p of poles) {
+        batch.halos.push({ x: p.x, y: Y + 4.42, z: p.z, s: 1.5 });
+        site.solids.push({ x: p.x, z: warpZ(p.x, p.z), r: 0.14 });
+    }
+    const seats = [];
+    for (let k = -3; k <= 3; k++) seats.push({ x: cx + k * 11, y: Y, z: z1 - 7.2 });
+    batch.add(batch.kit.bench, seats, { small: true });
+    for (const b of seats) site.solids.push({ x: b.x, z: warpZ(b.x, b.z), r: 0.9 });
 
-    // =========================================================
-    // Emissário / Parque Roberto Mário Santini
-    // =========================================================
+    // ----- Escultura de Tomie Ohtake: ~15 m de altura × 20 m, fita de 2 m, aço vermelho -----
     {
-        const pl = PLATFORMS[0];
-        const cx = (pl.x0 + pl.x1) / 2;
-        const w = pl.x1 - pl.x0;
-        const len = pl.z1 - ZONES.wall;
-        // Laje horizontal recebe sombra sem auto-projetar (evita shadow acne no pôr do sol!)
-        ground.add(boxGeo(w, 0.56, len, cx, Y - 0.28, ZONES.wall + len / 2, 3), S.concrete, 0xdad5cc);
-
-        // Plinto da escultura
-        const parts = [stone(P.box(16, 0.34, 9.2, cx, Y + 0.17, 138, 0xaaa69c), 0.5, 0.9)];
-        // Pilares marítimos com faixa escura de maré na base
-        for (let z = ZONES.wall + 6; z < pl.z1; z += 12) {
-            for (const s of [-0.38, 0.38]) {
-                parts.push(
-                    P.cyl(0.55, 0.6, 5.2, cx + s * w, Y - 2.9, z, 0xa8a8a0, 10),
-                    P.cyl(0.6, 0.64, 2.4, cx + s * w, Y - 6.6, z, 0x4b4e48, 10)
-                );
-            }
-        }
-        // Guarda-corpo marítimo de inox (3 cabos horizontais + montantes)
-        for (const s of [-1, 1]) {
-            const x = cx + s * (w / 2 - 0.15);
-            parts.push(
-                steel(P.box(0.055, 0.055, len, x, Y + 1.06, ZONES.wall + len / 2, 0xd4d9de)),
-                steel(P.box(0.03, 0.03, len, x, Y + 0.72, ZONES.wall + len / 2, 0xbec5cc)),
-                steel(P.box(0.03, 0.03, len, x, Y + 0.38, ZONES.wall + len / 2, 0xbec5cc))
-            );
-            for (let z = ZONES.wall + 1; z < pl.z1; z += 2.4) {
-                parts.push(steel(P.cyl(0.032, 0.036, 1.06, x, Y + 0.53, z, 0xc8cfd6, 6)));
-            }
-        }
-        parts.push(
-            steel(P.box(w, 0.055, 0.055, cx, Y + 1.06, pl.z1 - 0.15, 0xd4d9de)),
-            steel(P.box(w, 0.03, 0.03, cx, Y + 0.72, pl.z1 - 0.15, 0xbec5cc)),
-            steel(P.box(w, 0.03, 0.03, cx, Y + 0.38, pl.z1 - 0.15, 0xbec5cc))
-        );
-        for (let x = pl.x0 + 1.8; x < pl.x1 - 1; x += 2.4) {
-            parts.push(steel(P.cyl(0.032, 0.036, 1.06, x, Y + 0.53, pl.z1 - 0.15, 0xc8cfd6, 6)));
-        }
-
-        // Bowl e pista de skate com coping metálico
-        const bowl = new THREE.CylinderGeometry(4.2, 4.2, 14, 20, 1, true, Math.PI * 0.5, Math.PI);
-        bowl.rotateZ(Math.PI / 2);
-        bowl.rotateY(Math.PI / 2);
-        bowl.scale(1, 0.42, 1);
-        bowl.translate(cx - 6, Y + 1.78, 92);
-        parts.push(...twoSided(P.geo(bowl, 0xbab6ae), 0.9));
-        parts.push(
-            P.box(14, 0.5, 0.45, cx - 6, Y + 0.25, 87.9, 0xccc8c0),
-            P.box(14, 0.5, 0.45, cx - 6, Y + 0.25, 96.1, 0xccc8c0),
-            steel(P.cyl(0.035, 0.035, 14, cx - 6, Y + 0.52, 88.1, 0xd8dde2, 6, 0, Math.PI / 2)),
-            steel(P.cyl(0.035, 0.035, 14, cx - 6, Y + 0.52, 95.9, 0xd8dde2, 6, 0, Math.PI / 2))
-        );
-        parts.push(
-            P.box(6, 0.08, 0.08, cx + 8, Y + 0.5, 100, DARK),
-            P.cyl(0.04, 0.04, 0.5, cx + 5.4, Y + 0.25, 100, DARK, 6),
-            P.cyl(0.04, 0.04, 0.5, cx + 10.6, Y + 0.25, 100, DARK, 6)
-        );
-
-        // Arquibancada vazada de madeira para observação do surf + bancos do mirante
-        for (let step = 0; step < 3; step++) {
-            const bx = pl.x0 + 2.4 + step * 0.92;
-            const by = Y + 0.34 * (3 - step);
-            parts.push(
-                P.box(0.76, 0.08, 10.5, bx, by, 118, 0x94653d),
-                P.box(0.10, by - Y, 0.12, bx, Y + (by - Y) * 0.5, 113.2, 0x485058),
-                P.box(0.10, by - Y, 0.12, bx, Y + (by - Y) * 0.5, 122.8, 0x485058)
-            );
-        }
-        for (let k = -1; k <= 1; k++) {
-            parts.push(
-                P.box(3.6, 0.38, 0.65, cx + k * 9, Y + 0.19, pl.z1 - 3.2, 0xd2cec4),
-                P.box(3.6, 0.07, 0.68, cx + k * 9, Y + 0.41, pl.z1 - 3.2, 0x8a5b36)
-            );
-        }
-        // Postes curvos marítimos do Emissário
-        for (let z = ZONES.wall + 16; z < pl.z1 - 8; z += 26) {
-            for (const s of [-1, 1]) {
-                const px = cx + s * (w / 2 - 1.1);
-                parts.push(
-                    P.cyl(0.06, 0.09, 5.2, px, Y + 2.6, z, 0x485058, 8),
-                    P.tube([[px, Y + 5.1, z], [px - s * 0.4, Y + 5.7, z], [px - s * 1.2, Y + 5.8, z]], 0.04, 0x485058)
-                );
-                parts.push(lit(P.sphere(0.16, px - s * 1.25, Y + 5.75, z, 0xfff5de), 12));
-                batch.halos.push({ x: px - s * 1.25, y: Y + 5.75, z, s: 1.8 });
-            }
-        }
-        // Escultura de Tomie Ohtake (aço naval vermelho acetinado, com refletor de piso)
-        parts.push(surf(P.geo(ribbonSculpture([
+        // o terraço acompanha a ponta da plataforma, que no corte real fica enviesada
+        const skew = Math.atan2(warpZ(x0, z1) - warpZ(x1, z1), x1 - x0);
+        const f = frame(cx, warpZ(cx, z1 - 27), skew);
+        ground.add([
+            f.ground(boxGeo(30, 0.5, 15, 0, 0.25, 0, 3)),
+            f.ground(boxGeo(30.6, 0.45, 0.5, 0, 0.72, 7.5, 2)),
+            f.ground(boxGeo(0.5, 0.45, 15, -15.05, 0.72, 0, 2)),
+            f.ground(boxGeo(0.5, 0.45, 15, 15.05, 0.72, 0, 2)),
+            f.ground(boxGeo(12, 0.17, 1.1, 0, 0.085, -8.6, 2)),
+            f.ground(boxGeo(12, 0.34, 0.6, 0, 0.17, -7.8, 2))
+        ], S.concrete, 0xd9d5cb, true);
+        const parts = [surf(P.geo(ribbonSculpture([
             [-11, 0.2, 2], [-10, 7, 1], [-6, 13.5, -1], [0.5, 15.2, 0], [6.5, 11, 2], [8.5, 4.5, 1],
             [5, 1.2, -2.5], [-1, 3.6, -3], [-4.5, 8.2, -0.5], [-2, 11.2, 2.4], [2.5, 8.6, 3]
-        ], 2.6, 0.18).translate(cx, Y + 0.3, 138), 0xc91914), 0.24, 0.12, 0, 1));
-        for (const [dx, dz] of [[-6, 4], [0, 4.2], [6, 4], [-6, -4], [6, -4]]) {
-            parts.push(P.box(0.34, 0.2, 0.26, cx + dx, Y + 0.42, 138 + dz, DARK), lit(P.box(0.26, 0.05, 0.18, cx + dx, Y + 0.53, 138 + dz, 0xfff0d8), 13));
+        ], 2.0, 0.22, 2.4).translate(0, 0.5, 0), 0xc91914), 0.24, 0.12, 0, 1)];
+        // refletores de piso
+        for (const [dx, dz] of [[-7, 5], [0, 5.4], [7, 5], [-7, -5], [7, -5]]) {
+            parts.push(P.box(0.34, 0.2, 0.26, dx, 0.6, dz, DARK), lit(P.box(0.26, 0.05, 0.18, dx, 0.72, dz, 0xfff0d8), 13));
         }
-        batch.add(parts);
-        blockers.push({ x: cx, z: 138, r: 3.4 });
+        batch.add(parts, f.m, { real: true });
+        for (const lx of [-10, 0, 10]) site.blockers.push({ ...f.point(lx, 0), r: 8.2 });
     }
 
-    // =========================================================
-    // Deck do Pescador
-    // =========================================================
+    // ----- Pista de skate: 35,4 × 68,6 m no mapa (obstáculos: estimativa) -----
     {
-        const pl = PLATFORMS[1];
-        const cx = (pl.x0 + pl.x1) / 2;
-        const w = pl.x1 - pl.x0;
-        const len = pl.z1 - ZONES.wall;
-        // Tábuas horizontais do píer: sem auto-sombra para evitar listras rasantes
-        ground.add(boxGeo(w, 0.22, len, cx, Y - 0.11, ZONES.wall + len / 2, 2.2), S.planks, 0xe6d6c0);
-
-        const parts = [];
-        for (let z = ZONES.wall + 3; z < pl.z1; z += 5) {
-            for (const s of [-0.42, 0.42]) {
-                parts.push(
-                    P.cyl(0.2, 0.22, 4.2, cx + s * w, Y - 2.3, z, 0x523f2e, 8),
-                    P.cyl(0.22, 0.24, 2.2, cx + s * w, Y - 5.3, z, 0x2f332c, 8)
-                );
-            }
-            parts.push(P.box(w, 0.3, 0.3, cx, Y - 0.38, z, 0x5a4634));
-        }
-        for (const s of [-1, 1]) {
-            const x = cx + s * (w / 2 - 0.1);
+        const f = frame(-3165.3, 332.9, -0.1);
+        const C = 0xc9c5bc;
+        ground.add(f.ground(boxGeo(35.4, 0.09, 68.6, 0, 0.045, 0, 3)), S.concrete, 0xd4d0c6);
+        const parts = [
+            // área de flow (sul): quarter pipes nas bordas e um spine
+            // (a rampa sobe para +x; girada por ∓π/2 passa a subir para ±z)
+            place(P.geo(quarterPipe(2.1, 1.3, 30), C), -14.3, 0.09, 17, Math.PI),
+            place(P.geo(quarterPipe(2.1, 1.3, 30), C), 14.3, 0.09, 17),
+            place(P.geo(quarterPipe(1.7, 1.2, 26), C), 0, 0.09, 31.4, -Math.PI / 2),
+            place(P.geo(quarterPipe(1.3, 0.15, 14), C), -1.45, 0.09, 15),
+            place(P.geo(quarterPipe(1.3, 0.15, 14), C), 1.45, 0.09, 15, Math.PI),
+            // área de street (norte): caixote com rampas, palco baixo, banco e corrimãos
+            P.box(6, 0.75, 4.4, -5, 0.46, -16, C),
+            place(P.geo(wedge(3.2, 0.75, 4.4), C), -11.2, 0.09, -16, 0),
+            place(P.geo(wedge(3.2, 0.75, 4.4), C), 1.2, 0.09, -16, Math.PI),
+            P.box(9, 0.34, 3.2, 7.5, 0.26, -5, C),
+            P.box(4.6, 0.5, 0.5, -9, 0.34, -3, 0xb8b4aa),
+            place(P.geo(quarterPipe(1.5, 1.1, 24), C), 0, 0.09, -31.7, Math.PI / 2)
+        ];
+        for (const [x, z, len] of [[9, -22, 6], [-8, 4, 7]]) {
             parts.push(
-                P.box(0.11, 0.08, len, x, Y + 1.0, ZONES.wall + len / 2, 0x705a42),
-                P.box(0.06, 0.06, len, x, Y + 0.52, ZONES.wall + len / 2, 0x705a42)
-            );
-            for (let z = ZONES.wall + 0.6; z < pl.z1; z += 2) {
-                parts.push(P.box(0.1, 1.0, 0.1, x, Y + 0.5, z, 0x705a42));
-            }
-        }
-        for (let z = ZONES.wall + 14; z < pl.z1 - 4; z += 20) {
-            for (const s of [-1, 1]) {
-                const lx = cx + s * (w / 2 - 0.12);
-                parts.push(P.cyl(0.04, 0.05, 2.5, lx, Y + 2.2, z, 0x3b3530, 6));
-                parts.push(lit(P.sphere(0.15, lx, Y + 3.5, z, 0xfff0d0), 11));
-                batch.halos.push({ x: lx, y: Y + 3.5, z, s: 1.5 });
-            }
-        }
-        parts.push(
-            P.box(w, 0.08, 0.11, cx, Y + 1.0, pl.z1 - 0.1, 0x705a42),
-            P.box(w, 0.06, 0.06, cx, Y + 0.52, pl.z1 - 0.1, 0x705a42)
-        );
-        // Quiosque de iscas e pesca
-        parts.push(
-            P.box(3.1, 2.35, 2.5, cx - 2.6, Y + 1.17, 62, 0xebe5d6),
-            P.box(3.8, 0.16, 3.2, cx - 2.6, Y + 2.42, 62, 0x7d2f24),
-            P.box(2.36, 1.12, 0.06, cx - 2.6, Y + 1.47, 60.72, 0x24343c),
-            P.box(2.6, 0.09, 0.58, cx - 2.6, Y + 0.95, 60.58, 0x785238)
-        );
-        for (const dx of [-1.18, 0, 1.18]) parts.push(P.box(0.065, 1.16, 0.08, cx - 2.6 + dx, Y + 1.48, 60.68, WHITE));
-        parts.push(P.box(0.05, 1.96, 0.94, cx - 1.04, Y + 1.0, 62, 0x315465));
-        parts.push(
-            batch.sign(256, 48, 2.7, 0.48, (g, w, h) => {
-                g.fillStyle = '#165268';
-                g.fillRect(0, 0, w, h);
-                g.fillStyle = '#ffffff';
-                g.font = 'bold 26px Arial, sans-serif';
-                g.fillText('ISCAS E PESCA', w / 2, h / 2 + 1);
-            }, { glow: 2.5 }).rotateY(Math.PI).translate(cx - 2.6, Y + 2.22, 60.38),
-            lit(P.box(2.4, 0.04, 0.3, cx - 2.6, Y + 2.0, 60.62, 0xffe2b0), 7)
-        );
-        batch.add(parts);
-        blockers.push({ x0: cx - 4.2, x1: cx - 1.0, z0: 60.5, z1: 63.5 });
-    }
-
-    // =========================================================
-    // Praça das Bandeiras (Gonzaga) — Atlas de Bandeiras Reais + Fonte 9 de Julho
-    // =========================================================
-    {
-        const cx = -104;
-        const cz = 24;
-        const parts = [];
-        const flags = [];
-        const cells = [];
-        // Ordem cívica centralizada: Brasil, SP e Santos no centro do arco + estados
-        const flagOrder = [5, 3, 4, 6, 7, 1, 0, 2, 1, 3, 5, 4, 7, 6];
-        const n = 14;
-        for (let k = 0; k < n; k++) {
-            const a = Math.PI * 0.08 + (k / (n - 1)) * Math.PI * 0.84 + Math.PI;
-            const x = cx + Math.cos(a) * 10.4;
-            const z = cz - Math.sin(a) * 10.4;
-            const isCenter = k === 6 || k === 7;
-            const poleH = isCenter ? 11.6 : 10.5;
-            parts.push(
-                P.cyl(0.28, 0.34, 0.42, x, Y + 0.21, z, 0xd8d2c6, 10),
-                steel(P.cyl(0.048, 0.088, poleH, x, Y + poleH / 2 + 0.3, z, 0xeeeeee, 8)),
-                P.sphere(0.11, x, Y + poleH + 0.36, z, 0xd8b648)
-            );
-            flags.push({ x, y: Y + poleH - 0.55, z, ry: Math.PI * 0.5 });
-            const fIdx = flagOrder[k % flagOrder.length];
-            // Canvas linha 0 fica no topo (V alto = célula Y=1), linha 1 embaixo (V baixo = célula Y=0)
-            cells.push(fIdx % 4, 1 - Math.floor(fIdx / 4));
-        }
-
-        // Fonte 9 de Julho escalonada (estilo Art Déco do Gonzaga)
-        parts.push(
-            P.cyl(4.1, 4.3, 0.14, cx, Y + 0.11, cz, 0xd6d0c4, 32),
-            P.cyl(3.6, 3.8, 0.40, cx, Y + 0.26, cz, 0xe6e2d8, 32),
-            P.cyl(1.65, 1.85, 0.32, cx, Y + 0.62, cz, 0xded9ce, 24),
-            P.cyl(0.52, 0.68, 1.45, cx, Y + 1.25, cz, 0xd2cdc0, 14),
-            P.cyl(1.15, 0.42, 0.22, cx, Y + 1.55, cz, 0xe4e0d6, 18),
-            P.cyl(0.18, 0.34, 1.35, cx, Y + 2.3, cz, 0xc8c2b4, 10)
-        );
-        const rim = new THREE.TorusGeometry(3.58, 0.19, 8, 36);
-        rim.rotateX(Math.PI / 2);
-        rim.translate(cx, Y + 0.46, cz);
-        parts.push(P.geo(rim, 0xeae6dc));
-
-        batch.add(parts.map((g) => (g.attributes.aSurf ? g : stone(g, 0.55))));
-        batch.add(basin(3.48, cx, Y + 0.43, cz));
-
-        const flagGeo = new THREE.PlaneGeometry(2.55, 1.65, 14, 5);
-        flagGeo.translate(1.275, 0, 0);
-        flagGeo.setAttribute('aFlagCell', new THREE.InstancedBufferAttribute(new Float32Array(cells), 2));
-        const fm = instances(flagGeo, flagMaterial(flagAtlasTexture()), flags);
-        fm.frustumCulled = false;
-        root.add(fm);
-
-        fountains.push({ x: cx, y: Y + 1.65, z: cz, r: 3.3, h: 5.2, jets: 90 });
-        blockers.push({ x: cx, z: cz, r: 4.3, h: 1.2 });
-    }
-
-    // =========================================================
-    // Fonte do Sapo (Aparecida)
-    // =========================================================
-    {
-        const cx = 175;
-        const cz = 26;
-        ground.add(applyWorldUV(new THREE.CircleGeometry(8.8, 40).rotateX(-Math.PI / 2).translate(cx, Y + 0.06, cz), 5.4), S.mosaic);
-        const parts = [];
-        parts.push(
-            P.cyl(6.4, 6.6, 0.42, cx, Y + 0.22, cz, 0xe8e4da, 36),
-            P.cyl(1.15, 1.5, 1.15, cx, Y + 0.86, cz, 0xc2bdb0, 16)
-        );
-        const rim = new THREE.TorusGeometry(6.35, 0.24, 8, 48);
-        rim.rotateX(Math.PI / 2);
-        rim.translate(cx, Y + 0.47, cz);
-        parts.push(P.geo(rim, 0xebe7de));
-
-        // Escultura do Sapo
-        const G = 0x4b8838;
-        parts.push(
-            P.sphere(0.72, cx, Y + 1.86, cz - 0.1, G, 1.05, 0.72, 1.2, 14, 10),
-            P.sphere(0.47, cx, Y + 2.13, cz + 0.62, G, 1.15, 0.7, 1.0, 14, 10)
-        );
-        for (const s of [-1, 1]) {
-            parts.push(
-                P.sphere(0.15, cx + s * 0.3, Y + 2.43, cz + 0.72, 0xebe2a4),
-                P.sphere(0.07, cx + s * 0.32, Y + 2.46, cz + 0.84, 0x15150f),
-                P.sphere(0.35, cx + s * 0.7, Y + 1.6, cz - 0.45, G, 0.8, 0.6, 1.3),
-                P.sphere(0.22, cx + s * 0.6, Y + 1.5, cz + 0.7, G, 0.7, 0.5, 1.2)
+                steel(P.box(len, 0.07, 0.07, x, 0.62, z, 0x8f969c)),
+                steel(P.cyl(0.035, 0.035, 0.55, x - len / 2 + 0.3, 0.36, z, 0x8f969c, 6)),
+                steel(P.cyl(0.035, 0.035, 0.55, x + len / 2 - 0.3, 0.36, z, 0x8f969c, 6))
             );
         }
-        batch.add(parts.map((g) => (g.attributes.aSurf ? g : stone(g, 0.55))));
-        batch.add(basin(6.1, cx, Y + 0.44, cz));
-
-        fountains.push({ x: cx, y: Y + 2.2, z: cz + 0.9, r: 0.1, h: 3.4, jets: 60, forward: 2.4 });
-        fountains.push({ x: cx, y: Y + 0.55, z: cz, r: 4.6, h: 2.6, jets: 120 });
-        blockers.push({ x: cx, z: cz, r: 6.9, h: 1.4 });
+        batch.add(dressed(parts, 0.4), f.m, { real: true });
+        for (const [lx, lz, r] of [[-5, -16, 3.4], [7.5, -5, 2.4]]) site.solids.push({ ...f.point(lx, lz), r });
     }
 
-    // =========================================================
-    // Pinacoteca Benedicto Calixto (casarão eclético de 1900)
-    // =========================================================
+    // ----- Quadra de basquete 3x3 (14,8 × 18,4 m) e pump track (24,7 × 38,5 m), do mapa -----
     {
-        const cx = -20;
-        const z0 = ZONES.buildFront - 9;
-        const site = new THREE.Vector3(cx, Y, z0);
-        ground.add([hipRoofGeo(24, 14, 4.2, 0, 9.4, -7), hipRoofGeo(8.4, 3.6, 2.6, 0, 10.6, 1.0, 0.4)], S.tile, ROOF, true, site);
-        ground.add(boxGeo(24, 9.4, 14, 0, 4.7, -7, 3), S.wall, 0xf7f4ec, true, site);
-        ground.add(boxGeo(8.4, 10.6, 3, 0, 5.3, 1.0, 3), S.wall, 0xfaf8f1, true, site);
+        const f = frame(-3147.8, 171.9, -0.2);
+        ground.add(f.ground(boxGeo(14.8, 0.07, 18.4, 0, 0.035, 0, 3)), S.concrete, 0x5f89ad);
+        ground.add(f.ground(boxGeo(5.8, 0.075, 5.6, 0, 0.0375, -6.4, 3)), S.concrete, 0xc8684a);
+        batch.add([
+            steel(P.cyl(0.09, 0.11, 3.5, 0, 1.75, -9.6, 0x4a5157, 8)),
+            steel(P.box(0.1, 0.1, 1.3, 0, 3.45, -9.0, 0x4a5157)),
+            P.box(1.8, 1.05, 0.05, 0, 3.4, -8.4, WHITE),
+            P.box(0.59, 0.45, 0.06, 0, 3.2, -8.38, 0xc23a2e),
+            steel(P.geo(new THREE.TorusGeometry(0.23, 0.018, 5, 14).rotateX(Math.PI / 2).translate(0, 3.05, -8.1), 0xd9622a))
+        ], f.m, { real: true });
+        site.solids.push({ ...f.point(0, -9.6), r: 0.2 });
 
-        const parts = [];
-        const pane = (fx, fy, z, w = 1.3, h = 2.6) => {
-            parts.push(lit(P.box(w, h, 0.12, fx, fy, z, WARM_GLASS), 9, 0.12));
-            parts.push(P.box(0.06, h, 0.05, fx, fy, z + 0.07, WHITE), P.box(w, 0.06, 0.05, fx, fy + h * 0.2, z + 0.07, WHITE));
-        };
-        const GREEN = 0x2c4b3b;
-        for (const fy of [2.4, 6.6]) {
-            for (const fx of [-9.6, -6.4, 6.4, 9.6]) {
-                pane(fx, fy, 0.05);
-                parts.push(
-                    P.box(1.65, 0.24, 0.32, fx, fy + 1.45, 0.1, WHITE),
-                    P.box(1.65, 0.18, 0.34, fx, fy - 1.4, 0.1, WHITE),
-                    P.box(0.55, 2.6, 0.06, fx - 0.98, fy, 0.12, GREEN),
-                    P.box(0.55, 2.6, 0.06, fx + 0.98, fy, 0.12, GREEN)
-                );
-            }
-            for (const fx of [-2.4, 2.4]) {
-                pane(fx, fy, 2.55);
-                parts.push(P.box(1.65, 0.24, 0.32, fx, fy + 1.45, 2.6, WHITE));
-            }
+        const p = frame(-3143, 191.8, -0.6);
+        ground.add(p.ground(boxGeo(24.7, 0.06, 38.5, 0, 0.03, 0, 3)), S.asphalt, 0x8d8f8c);
+        // ondulações (rollers) nas retas e duas curvas inclinadas nas pontas
+        const bumps = [];
+        for (const sx of [-1, 1]) for (let k = -4; k <= 4; k++) {
+            bumps.push(P.cyl(0.62, 0.62, 5.2, sx * 6.2, -0.14, k * 3.4, 0x6f716e, 12, 0, Math.PI / 2));
         }
-        parts.push(P.box(1.9, 3.4, 0.14, 0, 1.7, 2.56, 0x4e3120));
-        for (const fx of [-3.6, -1.2, 1.2, 3.6]) parts.push(P.cyl(0.2, 0.24, 4.2, fx, 2.1, 4.4, WHITE, 12));
-        parts.push(P.box(9.4, 0.4, 2.6, 0, 4.4, 3.6, WHITE), P.box(9.6, 0.5, 2.9, 0, 0.25, 3.5, 0xded8ca));
-        for (let k = -4; k <= 4; k++) parts.push(P.cyl(0.07, 0.09, 0.8, k * 1.0, 5.0, 4.75, WHITE, 6));
-        parts.push(
-            P.box(9.4, 0.14, 0.24, 0, 5.45, 4.75, WHITE),
-            P.box(24.6, 0.45, 14.6, 0, 9.3, -7, WHITE),
-            P.box(8.9, 0.45, 3.5, 0, 10.5, 1.0, WHITE)
-        );
-        for (const s of [-1, 1]) {
-            parts.push(P.box(11, 0.7, 0.35, s * 8.6, 0.35, 8.2, WHITE));
-            for (let k = 0; k < 10; k++) parts.push(P.box(0.05, 1.1, 0.05, s * (3.6 + k * 1.1), 1.25, 8.2, DARK));
-            parts.push(P.box(11, 0.06, 0.06, s * 8.6, 1.75, 8.2, DARK), P.cyl(0.26, 0.26, 2.1, s * 2.9, 1.05, 8.2, WHITE, 8));
+        for (const sz of [-1, 1]) {
+            const berm = new THREE.TorusGeometry(6.2, 1.5, 5, 14, Math.PI);
+            berm.rotateX(-Math.PI / 2);
+            berm.scale(1, 0.62, 1);
+            if (sz > 0) berm.rotateY(Math.PI);
+            bumps.push(P.geo(berm.translate(0, -0.25, sz * 15.3), 0x6f716e));
         }
-        // balaústres no coroamento, cunhais e pinhas
-        for (let k = -11; k <= 11; k++) if (Math.abs(k) > 4) parts.push(P.cyl(0.08, 0.12, 0.6, k * 1.04, 9.8, 0.12, WHITE, 6));
-        for (const sx of [-1, 1]) {
-            parts.push(P.box(7.4, 0.12, 0.3, sx * 8.2, 10.12, 0.12, WHITE), P.box(0.5, 9.2, 0.3, sx * 11.8, 4.7, 0.06, WHITE),
-                P.box(0.45, 10.2, 0.26, sx * 4.0, 5.2, 2.56, WHITE), P.sphere(0.24, sx * 11.8, 10.5, 0.1, WHITE));
-        }
-        parts.push(P.box(24.3, 0.22, 0.22, 0, 4.75, 0.08, WHITE), P.box(8.6, 0.22, 0.22, 0, 4.75, 2.58, WHITE), P.box(24.2, 0.5, 14.2, 0, 0.25, -7, 0xc9c2b2));
-        batch.add(parts.map((p) => (p.attributes.aSurf ? p : stone(p, 1))), [site]);
+        batch.add(dressed(bumps, 0.3), p.m, { real: true, cast: false });
     }
 
-    // =========================================================
-    // Basílica de Santo Antônio do Embaré (neogótico com cantaria PBR + vitrais acesos à noite)
-    // =========================================================
-    {
-        const cx = 86;
-        const z0 = ZONES.buildFront - 4;
-        const trim = 0xf4ecdc;
-        const wall = 0xe4d9c5;
-        const shaded = 0xb7a78f;
-        const vitral = (geo, color = 0x4a3a30, glow = 9) => glassParts.push(lit(P.geo(geo, color), glow, 0.14));
-        const stoneParts = [];
-        const glassParts = [];
-
-        // Helper P.geo remove UV, então preservamos UV para trimStone
-        const stonePiece = (geo, color) => {
-            const n = geo.index ? geo.toNonIndexed() : geo;
-            applyWorldUV(n, 3.2);
-            const c = new THREE.Color(color);
-            const cnt = n.attributes.position.count;
-            const col = new Float32Array(cnt * 3);
-            for (let i = 0; i < cnt; i++) {
-                col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
-            }
-            n.setAttribute('color', new THREE.BufferAttribute(col, 3));
-            if (!n.attributes.normal) n.computeVertexNormals();
-            stoneParts.push(n);
-        };
-
-        const block = (x, y, z, w, h, d, color = trim, rx = 0, ry = 0, rz = 0) => {
-            const bg = new THREE.BoxGeometry(w, h, d);
-            if (rx || ry || rz) bg.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)));
-            bg.translate(x, y, z);
-            stonePiece(bg, color);
-        };
-        const archGeo = (x, base, z, width, height) => {
-            const r = width / 2;
-            const side = height - 1.6 * r;
-            const s = new THREE.Shape();
-            s.moveTo(-r, 0);
-            s.lineTo(-r, side);
-            s.quadraticCurveTo(-r, height - 0.8 * r, 0, height);
-            s.quadraticCurveTo(r, height - 0.8 * r, r, side);
-            s.lineTo(r, 0);
-            s.closePath();
-            return new THREE.ExtrudeGeometry(s, { depth: 0.12, bevelEnabled: false, curveSegments: 6 }).translate(x, base, z);
-        };
-        const opening = (x, y, z, w, h, isDoor = false) => {
-            stonePiece(archGeo(x, y, z, w + 0.48, h + 0.46), trim);
-            stonePiece(archGeo(x, y, z + 0.13, w + 0.23, h + 0.22), shaded);
-            if (isDoor) {
-                stonePiece(archGeo(x, y, z + 0.26, w, h), 0x4b2f20);
-            } else {
-                vitral(archGeo(x, y, z + 0.26, w, h));
-            }
-            block(x, y + h * 0.41, z + 0.40, 0.09, h * 0.82, 0.08, shaded);
-            block(x, y, z + 0.18, w + 0.66, 0.16, 0.64);
-        };
-        const ring = (x, y, z, r, thickness, color) => {
-            stonePiece(new THREE.TorusGeometry(r, thickness, 6, r > 1 ? 36 : 14).translate(x, y, z), color);
-        };
-        const cross = (x, y, z) => {
-            block(x, y + 0.75, z, 0.14, 1.7, 0.14, 0xd8b264);
-            block(x, y + 1.05, z, 1.05, 0.14, 0.14, 0xd8b264);
-        };
-
-        for (const [w, h, d, x, y, z] of [
-            [15, 15.5, 37, 0, 7.75, -17], [25, 9.5, 29, 0, 4.75, -20],
-            [6.2, 24.8, 8.6, -10, 12.4, -1.8], [6.2, 24.8, 8.6, 10, 12.4, -1.8]
-        ]) stonePiece(new THREE.BoxGeometry(w, h, d).translate(x, y, z), wall);
-        // fiadas de cantaria nas faces lisas da nave e das torres
-        for (let k = 1; k < 7; k++) {
-            block(0, k * 1.36, -20, 25.06, 0.05, 29.06, shaded);
-            if (k > 1) for (const s of [-1, 1]) block(s * 10, 6.75 + k * 1.28, -1.8, 6.26, 0.05, 8.66, shaded);
+    // ----- Prédios do parque, na pegada e na altura do mapa (fachadas: estimativa) -----
+    const hall = (f, w, d, h, tint, band, label, key) => {
+        ground.add(f.ground(boxGeo(w, h, d, 0, h / 2, 0, 3)), S.wall, tint, true);
+        const parts = [P.box(w + 0.5, 0.3, d + 0.5, 0, h + 0.15, 0, WHITE)];
+        // faixa de vidro na frente (lado da entrada do parque) e porta
+        parts.push(lit(P.box(w * 0.72, h * 0.42, 0.1, 0, h * 0.5, -d / 2 - 0.03, 0x24343c), 4, 0.1),
+            P.box(w + 0.06, 0.5, d + 0.06, 0, h - 0.55, 0, band));
+        for (let k = -2; k <= 2; k++) parts.push(steel(P.box(0.07, h * 0.42, 0.06, k * w * 0.144, h * 0.5, -d / 2 - 0.09, 0xc6d3d5)));
+        batch.add(dressed(parts, 0.8), f.m, { real: true });
+        if (label) {
+            batch.add(batch.sign(256, 40, Math.min(w * 0.6, 9), Math.min(w * 0.6, 9) * 0.156, (g, sw, sh) => {
+                g.fillStyle = '#f3f0e8';
+                g.fillRect(0, 0, sw, sh);
+                g.fillStyle = '#1d3b48';
+                g.font = 'bold 24px Arial, sans-serif';
+                g.fillText(label, sw / 2, sh / 2 + 1);
+            }, { glow: 1.2, key }).rotateY(Math.PI).translate(0, h * 0.86, -d / 2 - 0.06), f.m, { real: true });
         }
-
-        const gable = new THREE.Shape();
-        gable.moveTo(-7.5, 0); gable.lineTo(0, 7.5); gable.lineTo(7.5, 0); gable.closePath();
-        stonePiece(new THREE.ExtrudeGeometry(gable, { depth: 37, bevelEnabled: false }).translate(0, 15.5, -35.5), 0xd9ccb6);
-
-        for (const s of [-1, 1]) {
-            block(s * 3.75, 19.35, -17, 10.95, 0.28, 37.7, 0x6d5a50, 0, 0, -s * Math.PI / 4);
-            block(s * 3.75, 19.46, 1.93, 10.95, 0.42, 0.48, trim, 0, 0, -s * Math.PI / 4);
-            const tx = s * 10;
-            for (const height of [0.5, 6.75, 15.3, 17.2, 23.8, 24.7]) {
-                block(tx, height, -1.8, 6.82, 0.32, 9.1);
-                block(tx, height - 0.24, -1.8, 6.5, 0.15, 8.92, shaded);
-            }
-            for (const side of [-1, 1]) {
-                const x = tx + 2.72 * side;
-                block(x, 12.7, 2.72, 0.64, 25.4, 0.92);
-                block(x, 4.4, 3.22, 0.83, 8.8, 0.4, 0xd8cab2);
-                for (const z of [-5.68, 2.36]) {
-                    stonePiece(new THREE.CylinderGeometry(0.52, 0.58, 2, 6).translate(x, 25.6, z), trim);
-                    stonePiece(new THREE.CylinderGeometry(0.02, 0.66, 3.6, 6).translate(x, 28.4, z), 0xa8967f);
-                }
-                opening(tx + side * 0.94, 18.3, 2.5, 1.23, 4.55);
-                opening(tx + side * 0.94, 8.1, 2.5, 1.16, 5.8);
-            }
-            opening(tx, 0.62, 2.5, 2.5, 4.97, true);
-            stonePiece(new THREE.CylinderGeometry(0.08, 3.64, 12.4, 8).translate(tx, 31, -1.8), 0x8b7a6b);
-            for (let j = 0; j < 8; j++) {
-                const angle = j * Math.PI / 4;
-                const curve = new THREE.CatmullRomCurve3([
-                    new THREE.Vector3(tx + Math.sin(angle) * 3.65, 24.8, -1.8 + Math.cos(angle) * 3.65),
-                    new THREE.Vector3(tx, 37.2, -1.8)
-                ]);
-                stonePiece(new THREE.TubeGeometry(curve, 6, 0.094, 5, false), trim);
-            }
-            cross(tx, 37.2, -1.8);
-            for (let k = 0; k < 5; k++) {
-                const z = -9 - k * 5.4;
-                block(s * 12.74, 5.15, z, 1.1, 10.3, 1.1);
-                glassParts.push(
-                    lit(P.box(0.12, 5.1, 1.8, s * 12.54, 5, z + 2.7, 0x4a3a30), 9, 0.14),
-                    lit(P.box(0.12, 3.8, 1.8, s * 7.54, 12.4, z + 2.7, 0x4a3a30), 9, 0.14)
-                );
-            }
+        const r = Math.min(w, d) / 2 + 0.6;
+        const n = Math.max(1, Math.round(Math.abs(d - w) / r));
+        for (let k = 0; k <= n; k++) {
+            const t = n ? (k / n - 0.5) * (Math.max(w, d) - 2 * r + 1.2) : 0;
+            site.blockers.push({ ...(d > w ? f.point(0, t) : f.point(t, 0)), r });
         }
-        // aberturas laterais das torres
-        for (const s of [-1, 1]) for (const [y, h] of [[9.2, 4.6], [18.3, 4.4]]) for (const z of [-3.6, -0.2]) {
-            const spin = (geo) => geo.rotateY(s * Math.PI / 2).translate(s * 13.1, y, z);
-            stonePiece(spin(archGeo(0, 0, 0, 1.7, h + 0.4)), trim);
-            stonePiece(spin(archGeo(0, 0, 0.08, 1.42, h + 0.2)), shaded);
-            vitral(spin(archGeo(0, 0, 0.14, 1.2, h)));
-        }
-        cross(0, 23, 1.9);
-        for (let j = -3; j <= 3; j++) opening(j * 1.69, 15.5, 1.5, 0.86, 4.35 - Math.abs(j) * 0.74);
-        for (const x of [-4.35, 0, 4.35]) {
-            opening(x, 0.74, 1.51, x ? 2.35 : 3.8, x ? 4.9 : 6.45, true);
-            block(x, 0.37, 2, 4.5, 0.74, 1.4, shaded);
-        }
-        for (const x of [-5.66, -4.13, 4.13, 5.66]) opening(x, 8.14, 1.5, 0.84, 5.5);
-        block(0, 7.82, 1.81, 14.3, 0.26, 1);
-        block(0, 15.1, 1.81, 14.3, 0.28, 1);
+    };
+    hall(frame(-3124.6, 255, 0.673), 24.7, 23.7, 6, 0xf1eee6, 0x1f7a8c, 'MUSEU DO SURFE', 'emissario:surfe');
+    hall(frame(-3159.1, 281.2, -0.161), 16.3, 34.6, 6, 0xe4e2dc, 0x3a3f45, null);
+    hall(frame(-3134.9, 148, -0.145), 13.5, 21.9, 3.1, 0xf3f1ea, 0x1d4f91, 'GUARDA CIVIL MUNICIPAL', 'emissario:gcm');
+}
 
-        // Rosácea de vitral colorido + rendilhado gótico de pedra
-        const roseDisc = new THREE.CylinderGeometry(2.96, 2.96, 0.25, 36);
-        roseDisc.rotateX(Math.PI / 2);
-        roseDisc.translate(0, 11.48, 1.58);
-        vitral(roseDisc, 0x2c4b78, 6);
-        for (const r of [0.53, 2.82, 3.02]) ring(0, 11.48, 1.84, r, 0.11, trim);
-        for (let j = 0; j < 12; j++) {
-            const a = j * Math.PI / 6;
-            const dx = Math.sin(a);
-            const dy = Math.cos(a);
-            ring(dx * 2.12, 11.48 + dy * 2.12, 1.83, 0.52, 0.065, trim);
-            const petal = new THREE.CylinderGeometry(0.42, 0.42, 0.22, 12);
-            petal.rotateX(Math.PI / 2);
-            petal.translate(dx * 2.12, 11.48 + dy * 2.12, 1.64);
-            vitral(petal, j % 3 === 0 ? 0x9b2c38 : j % 3 === 1 ? 0xd4962a : 0x265894, 5);
-            block(dx * 1.06, 11.48 + dy * 1.06, 1.82, 0.088, 1.13, 0.14, trim, 0, 0, -a);
-        }
-        for (let k = 0; k < 4; k++) block(0, 0.1 + k * 0.18, 4.58 - k * 0.55, 25 - k * 0.35, 0.2, 1.4, 0xc8beae);
+// =========================================================
+// Monumento ao Surfista (Posto 2): 5,60 m, com 8 bancos em volta
+// =========================================================
+function surfista(site) {
+    const { ground, batch } = site;
+    const f = frame(PLACES.surfista.x, PLACES.surfista.z);
+    ground.add(f.ground(discGeo(8.6, 8.6, 0.05, 5.4)), S.mosaic);
 
-        ground.add(stoneParts, S.ashlar, 0xffffff, true, new THREE.Vector3(cx, Y, z0));
-        batch.add(glassParts, [{ x: cx, y: Y, z: z0 }]);
+    // espelho d'água raso em volta do pedestal (o mapa marca uma fonte no ponto)
+    const parts = [
+        P.cyl(3.3, 3.4, 0.36, 0, 0.18, 0, 0xe6e2d8, 32),
+        rimGeo(3.2, 3.2, 0.17, 0.4, 0xeae6dc),
+        // pedestal de pedra: 2,9 m; figura + prancha em pé: 2,7 m → 5,6 m
+        P.box(1.9, 0.5, 1.9, 0, 0.6, 0, 0xb5b0a4),
+        P.box(1.35, 2.2, 1.35, 0, 1.9, 0, 0xc4bfb2),
+        P.box(1.6, 0.2, 1.6, 0, 2.8, 0, 0xb5b0a4)
+    ];
+    const B = 2.9;
+    const fig = [
+        P.cyl(0.1, 0.09, 0.98, -0.14, B + 0.49, 0, BRONZE, 8),
+        P.cyl(0.1, 0.09, 0.98, 0.14, B + 0.49, 0.05, BRONZE, 8),
+        P.sphere(1, 0, B + 1.36, 0, BRONZE, 0.27, 0.43, 0.17),
+        P.sphere(0.135, 0, B + 1.97, 0.02, BRONZE),
+        P.cyl(0.055, 0.05, 0.74, -0.34, B + 1.3, 0.02, BRONZE, 6, 0, -0.14),
+        // o braço direito abraça a prancha de madeira, em pé ao lado do corpo
+        P.cyl(0.055, 0.05, 0.6, 0.4, B + 1.5, 0.02, BRONZE, 6, 0, 0.9),
+        P.sphere(1, 0.66, B + 1.35, 0, 0x7a5a36, 0.27, 1.35, 0.045, 12, 10)
+    ];
+    parts.push(...fig.map(bronze));
+    batch.add(dressed(parts, 0.7), f.m, { real: true });
+    batch.add(waterDisc(3.05, 3.05, 0.34), f.m, { real: true, cast: false });
+    site.fountains.push({ ...f.point(0, 0), y: Y + 0.4, r: 2.1, h: 0.9, jets: 26 });
+    site.blockers.push({ x: f.x, z: f.z, r: 3.5 });
+
+    // 8 bancos de madeira com o perfil das pranchas, em roda
+    const bench = [
+        P.box(2.0, 0.09, 0.52, 0, 0.46, 0, 0x8a5b36),
+        P.box(0.16, 0.42, 0.46, -0.72, 0.21, 0, 0x6b4428),
+        P.box(0.16, 0.42, 0.46, 0.72, 0.21, 0, 0x6b4428),
+        P.sphere(1, 0, 0.86, -0.22, 0x93623a, 0.92, 0.3, 0.035, 10, 6)
+    ];
+    const ring = [];
+    for (let k = 0; k < 8; k++) {
+        const a = (k + 0.5) * Math.PI / 4;
+        const p = f.point(Math.sin(a) * 6.3, Math.cos(a) * 6.3);
+        ring.push({ x: p.x, y: Y + 0.05, z: p.z, ry: a + Math.PI });
+        site.solids.push({ x: p.x, z: p.z, r: 0.9 });
     }
+    batch.add(bench, ring, { real: true, small: true });
+}
 
-    // =========================================================
-    // Aquário Municipal + Museu de Pesca (Ponta da Praia)
-    // =========================================================
-    {
-        const cx = 267;
-        const cz = 22;
-        const at = [{ x: cx, y: Y, z: cz }];
-        ground.add(boxGeo(34, 7.2, 15, 0, 3.6, 0, 3), S.wall, 0xf6f4ee, true, at[0]);
-        ground.add(boxGeo(12, 9.6, 9.6, 0, 4.8, 3.4, 3), S.wall, 0xfaf9f5, true, at[0]);
+// =========================================================
+// Montagem por setor
+// =========================================================
+/** Marcos e a abscissa que decide o setor de cada um. */
+const MARKS = [
+    [(PLATFORMS[0].x0 + PLATFORMS[0].x1) / 2, emissario],
+    [PLACES.surfista.x, surfista]
+];
 
-        // Corpo central avança até z = 8,2; a faixa azul corre só nas alas, sem coplanaridade
-        const parts = [];
-        const BAND = 0x1b7ab4;
-        for (const s of [-1, 1]) {
-            parts.push(P.box(11.1, 1.2, 0.18, s * 11.6, 6.15, 7.59, BAND), P.box(0.18, 1.2, 15.36, s * 17.09, 6.15, 0, BAND));
-            for (let k = 0; k < 4; k++) {
-                const x = s * (8 + k * 2.65);
-                parts.push(P.box(2.3, 1.62, 0.1, x, 3.75, 7.53, WHITE), lit(P.box(2.1, 1.42, 0.08, x, 3.75, 7.57, 0x1d3b48), 5, 0.08));
-                for (const dx of [-0.35, 0.35]) parts.push(P.box(0.05, 1.42, 0.05, x + dx, 3.75, 7.63, WHITE));
-            }
-        }
-        parts.push(
-            P.box(34.3, 1.2, 0.18, 0, 6.15, -7.59, BAND),
-            P.box(34.6, 0.3, 15.6, 0, 7.3, 0, WHITE),
-            P.box(12.5, 0.3, 10.1, 0, 9.7, 3.4, WHITE),
-            P.box(34.3, 0.4, 15.3, 0, 0.2, 0, 0xb9b6ac)
-        );
-        for (let k = -3; k <= 3; k++) {
-            const x = k * 1.22;
-            parts.push(
-                lit(P.box(1.19, 3.2, 0.12, x, 1.6, 8.24, k % 2 ? 0x2a4a58 : 0x233f4d), 4, 0.06),
-                steel(P.box(0.065, 3.22, 0.11, x - 0.59, 1.61, 8.33, 0x94b0b5))
-            );
-        }
-        parts.push(
-            steel(P.box(8.56, 0.08, 0.12, 0, 2.42, 8.33, 0xc6d3d5)),
-            P.box(11, 0.25, 3.6, 0, 3.6, 10.0, WHITE),
-            P.box(11.04, 0.2, 0.08, 0, 3.6, 11.82, BAND),
-            lit(P.box(9.6, 0.03, 2.4, 0, 3.46, 10.0, 0xffffff), 5),
-            P.cyl(0.14, 0.14, 3.5, -4.8, 1.75, 11.3, 0xd8d8d8, 10),
-            P.cyl(0.14, 0.14, 3.5, 4.8, 1.75, 11.3, 0xd8d8d8, 10)
-        );
-        for (let k = 0; k < 3; k++) parts.push(P.box(10.4 - k * 0.6, 0.14, 1.2, 0, 0.07 + k * 0.12, 12.2 - k * 0.42, 0xcfcac0));
-        batch.add(parts.map((p) => (p.attributes.aSurf ? p : stone(p, 0.8))), at);
-        batch.add(batch.sign(384, 64, 10.2, 1.7, (c, w, h) => {
-            c.fillStyle = '#faf9f5';
-            c.fillRect(0, 0, w, h);
-            c.fillStyle = '#1868a2';
-            c.font = 'bold 34px Arial, sans-serif';
-            c.fillText('AQUÁRIO MUNICIPAL', w / 2, h / 2 + 2);
-        }, { glow: 1.6 }).translate(0, 7.6, 8.23), at);
-        // painéis de fauna marinha nas alas
-        const mural = batch.sign(384, 72, 10.6, 1.98, (c, w, h) => {
-            const gr = c.createLinearGradient(0, 0, 0, h);
-            gr.addColorStop(0, '#4fb3cf');
-            gr.addColorStop(1, '#115a86');
-            c.fillStyle = gr;
-            c.fillRect(0, 0, w, h);
-            const r = seeded(77);
-            c.strokeStyle = 'rgba(255,255,255,0.25)';
-            c.lineWidth = 2;
-            for (let k = 0; k < 6; k++) {
-                c.beginPath();
-                for (let x = 0; x <= w; x += 12) c.lineTo(x, 8 + k * 11 + Math.sin(x * 0.05 + k) * 4);
-                c.stroke();
-            }
-            for (let k = 0; k < 15; k++) {
-                const x = 16 + r() * (w - 32), y = 12 + r() * (h - 30), q = 5 + r() * 9, d = r() < 0.5 ? 1 : -1;
-                c.fillStyle = ['#f3c443', '#e8703a', '#f4f1e6', '#1d3e5c'][k % 4];
-                c.beginPath();
-                c.ellipse(x, y, q, q * 0.46, 0, 0, 6.3);
-                c.fill();
-                c.beginPath();
-                c.moveTo(x - d * q * 0.8, y);
-                c.lineTo(x - d * q * 1.6, y - q * 0.5);
-                c.lineTo(x - d * q * 1.6, y + q * 0.5);
-                c.fill();
-            }
-            for (let x = 4; x < w; x += 15) {
-                c.fillStyle = r() < 0.5 ? '#c8553d' : '#2f7d5b';
-                c.beginPath();
-                c.moveTo(x - 6, h);
-                c.lineTo(x + r() * 6 - 3, h - 8 - r() * 16);
-                c.lineTo(x + 6, h);
-                c.fill();
-            }
-        }, { glow: 0.8 });
-        for (const s of [-1, 1]) batch.add(mural.clone().translate(s * 11.7, 1.55, 7.53), at);
-        blockers.push({ x0: cx - 17.6, x1: cx + 17.6, z0: cz - 8, z1: cz + 9.6 });
+const waterTint = new THREE.Color();
 
-        // Museu de Pesca: casarão amarelo ocre com torreão
-        const site = new THREE.Vector3(336, Y, ZONES.buildFront - 3);
-        ground.add([hipRoofGeo(26, 15, 4, 0, 11, -7.5), hipRoofGeo(6, 6, 3.4, 0, 16, -1.5, 0.4)], S.tile, ROOF, true, site);
-        ground.add(boxGeo(26, 11, 15, 0, 5.5, -7.5, 3), S.wall, 0xeac56a, true, site);
-        ground.add(boxGeo(6, 16, 6, 0, 8, -1.5, 3), S.wall, 0xedca74, true, site);
+export function landmarkSector({ quality, terrain, batch }) {
+    const here = MARKS.filter(([x]) => x >= X_WEST && x < X_EAST);
+    if (!here.length) return null;
+    const root = new THREE.Group();
+    root.name = 'landmarks';
+    const site = { quality, batch, ground: terrain.ground, root, blockers: [], solids: [], fountains: [], streams: [], rocks: [] };
+    for (const [, build] of here) build(site);
 
-        const mp = [];
-        for (const fy of [2.6, 7.2]) for (let k = 0; k < 7; k++) {
-            const fx = -10.8 + k * 3.6;
-            if (Math.abs(fx) < 3.4) continue;
-            mp.push(
-                lit(P.box(1.4, 2.6, 0.12, fx, fy, 0.05, WARM_GLASS), 7, 0.12), P.box(0.07, 2.6, 0.05, fx, fy, 0.12, WHITE), P.box(1.4, 0.07, 0.05, fx, fy + 0.5, 0.12, WHITE),
-                P.box(1.8, 0.24, 0.3, fx, fy + 1.5, 0.1, WHITE),
-                P.box(1.8, 0.2, 0.3, fx, fy - 1.42, 0.1, WHITE)
-            );
-        }
-        mp.push(
-            P.box(2.0, 3.6, 0.14, 0, 1.8, 1.55, 0x4a2f20),
-            lit(P.box(1.3, 2.4, 0.12, 0, 7.4, 1.55, WARM_GLASS), 7, 0.12),
-            lit(P.box(1.3, 2.0, 0.12, 0, 12.6, 1.55, WARM_GLASS), 7, 0.12),
-            P.box(26.5, 0.45, 15.5, 0, 10.9, -7.5, WHITE),
-            P.box(26.4, 0.3, 0.3, 0, 5.0, 0.1, WHITE)
-        );
-        for (const sx of [-1, 1]) mp.push(P.box(0.5, 10.6, 0.26, sx * 12.7, 5.3, 0.06, WHITE), P.box(0.4, 15.6, 0.22, sx * 2.8, 7.8, 1.54, WHITE));
-        mp.push(P.box(6.5, 0.35, 6.5, 0, 15.9, -1.5, WHITE), P.box(26.3, 0.5, 15.3, 0, 0.25, -7.5, 0xb9b2a0));
-        batch.add(mp.map((p) => (p.attributes.aSurf ? p : stone(p, 1))), [site]);
+    if (site.rocks.length) {
+        const kit = rockKit();
+        const rocks = instances(kit.geometry, kit.material, site.rocks, { cast: false, receive: true, colors: true, real: true });
+        rocks.name = 'enrocamento';
+        rocks.userData.reach = 460;
+        root.add(rocks);
     }
-
-    // =========================================================
-    // Fontes (jatos parabólicos + spray) e Balsa Santos–Guarujá
-    // =========================================================
-    const streams = [];
-    for (let i = 0; i < 16; i++) {
-        const a = i * Math.PI / 8;
-        const path = [];
-        for (let j = 0; j <= 10; j++) {
-            const t = j / 10;
-            const r = 0.45 + 2.65 * t;
-            path.push([-104 + Math.cos(a) * r, Y + 1.55 - t + 4 * (i % 2 ? 1.2 : 2.25) * t * (1 - t), 24 + Math.sin(a) * r]);
-        }
-        streams.push(P.tube(path, 0.031, WHITE, 4));
+    if (site.streams.length) {
+        const jets = new THREE.Mesh(P.merge(site.streams), jetMaterial());
+        jets.name = 'jatos';
+        root.add(jets);
     }
-    const jetMat = new THREE.MeshStandardMaterial({
-        color: 0xb7dfec, roughness: 0.14, transparent: true, opacity: 0.62, depthWrite: false
-    });
-    const jets = new THREE.Mesh(P.merge(streams), jetMat);
-    root.add(jets);
-
-    const emitters = [];
-    for (const f of fountains) {
-        const count = f.jets * (quality.id === 'low' ? 2 : 5);
+    // Spray das fontes: cada gota sobe com v0 = √(2·g·h) e cai em 2·√(2h/g) segundos.
+    const emitters = site.fountains.map((f) => {
         const e = createParticles({
-            count,
+            count: f.jets * (quality.id === 'low' ? 2 : 5),
             life: 2 * Math.sqrt(2 * f.h / 9.8),
             origin: new THREE.Vector3(f.x, f.y, f.z),
-            spread: new THREE.Vector3(f.r, 0.02, f.r),
-            velocity: new THREE.Vector3(0, Math.sqrt(2 * 9.8 * f.h), f.forward || 0),
+            spread: new THREE.Vector3(f.rx ?? f.r, 0.02, f.rz ?? f.r),
+            velocity: new THREE.Vector3(0, Math.sqrt(2 * 9.8 * f.h), 0),
             velocitySpread: new THREE.Vector3(0.35, 0.5, 0.35),
             accel: new THREE.Vector3(0, -9.8, 0),
             turbulence: 0.04,
@@ -875,87 +486,30 @@ export function createLandmarks(quality, batch, ground) {
             color: 0xffffff,
             opacity: 0.6
         });
+        e.at = f;
         root.add(e.mesh);
-        emitters.push(e);
-    }
-
-    // Balsa Santos–Guarujá (Travessia Litorânea com rampas, cabine elevada e luzes de navegação)
-    const ferry = new THREE.Group();
-    {
-        const parts = [
-            P.box(13.2, 1.8, 44, 0, 0.3, 0, 0xf3f0e8),
-            P.box(13.6, 0.6, 44.6, 0, -0.5, 0, 0x164a84),
-            P.box(13.5, 0.32, 44.4, 0, 1.25, 0, 0x1e7a68),
-            // Rampas de embarque articuladas nas duas pontas
-            P.box(11.4, 0.18, 3.2, 0, 1.15, 23.4, 0x5c6268, 0, -0.18),
-            P.box(11.4, 0.18, 3.2, 0, 1.15, -23.4, 0x5c6268, 0, 0.18),
-            // Convés superior e cabine de comando central
-            P.box(13.2, 0.26, 36, 0, 5.2, 0, 0xf3f0e8),
-            P.box(4.4, 2.6, 6.4, 0, 6.6, 0, 0xf3f0e8),
-            P.box(4.5, 0.9, 0.22, 0, 7.0, 3.25, 0x182834),
-            P.box(4.5, 0.9, 0.22, 0, 7.0, -3.25, 0x182834),
-            P.box(0.22, 0.9, 6.2, 2.22, 7.0, 0, 0x182834),
-            P.box(0.22, 0.9, 6.2, -2.22, 7.0, 0, 0x182834),
-            P.box(1.9, 2.2, 2.0, 0, 9.0, -1.1, 0x1e7a68),
-            P.cyl(0.08, 0.1, 3.4, 0, 10.6, 0.6, 0xd8dde0, 6)
-        ];
-        for (const s of [-1, 1]) {
-            parts.push(P.box(0.9, 1.1, 38, s * 6.1, 1.85, 0, 0xf3f0e8));
-            for (let k = -3; k <= 3; k++) parts.push(P.cyl(0.14, 0.14, 3.6, s * 6.1, 3.35, k * 5.4, 0xd8d8d8, 6));
-        }
-        const CAR = [0xb23a2e, 0xe4e4e2, 0x283a4c, 0x8a8f96, 0x1f6a78, 0xf4f4f2];
-        for (let r = 0; r < 2; r++) for (let k = -4; k <= 4; k++) {
-            if (rnd() < 0.2) continue;
-            const cx = -2.6 + r * 5.2;
-            const cz = k * 4.6;
-            const cc = rnd.pick(CAR);
-            parts.push(
-                P.box(1.78, 0.72, 4.1, cx, 1.66, cz, cc),
-                P.box(1.52, 0.56, 2.2, cx, 2.24, cz - 0.15, 0x1c2832)
-            );
-        }
-        parts.push(lit(P.box(10, 0.1, 30, 0, 5.02, 0, 0xfff0d0), 6), lit(P.sphere(0.26, 0, 12.3, 0.6, 0xfff0d0), 12));
-        ferry.add(batch.solid(parts));
-    }
-    root.add(ferry);
-
-    const waterTint = new THREE.Color();
-    const ferryWake = { x: 366, z: -70, dir: Math.PI / 2 + 0.28, strength: 0 };
+        return e;
+    });
 
     return {
         root,
-        blockers,
-        ferryWake,
-        update(t, dt, ctx) {
-            for (const e of emitters) e.update(t);
-            const cyc = (t / 95) % 1;
-            let k;
-            let moving = 0;
-            let forward = 1;
-            if (cyc < 0.4) { k = cyc / 0.4; moving = Math.sin(k * Math.PI); forward = 1; }
-            else if (cyc < 0.5) { k = 1; moving = 0; }
-            else if (cyc < 0.9) { k = 1 - (cyc - 0.5) / 0.4; moving = Math.sin((1 - k) * Math.PI); forward = -1; }
-            else { k = 0; moving = 0; }
-
-            const e = k * k * (3 - 2 * k);
-            const fx = 366 + e * 92;
-            const fz = -70 - e * 30;
-            const yaw = Math.atan2(92, -30);
-            ferry.position.set(fx, 0.9 + Math.sin(t * 0.8) * 0.06, fz);
-            ferry.rotation.y = yaw;
-
-            ferryWake.x = fx;
-            ferryWake.z = fz;
-            ferryWake.dir = forward > 0 ? yaw : yaw + Math.PI;
-            ferryWake.strength = moving * 0.34;
-
-            if (ctx?.sky) {
-                waterTint.copy(ctx.sky.lightColor).multiplyScalar(ctx.sky.lightIntensity * 0.22).add(ctx.sky.zenithColor);
-                for (const em of emitters) em.uniforms.uColor.value.copy(waterTint).multiplyScalar(1.3).addScalar(0.05);
+        blockers: site.blockers,
+        solids: site.solids,
+        update(t, dt, { camera, sky }) {
+            if (!emitters.length) return;
+            waterTint.copy(sky.lightColor).multiplyScalar(sky.lightIntensity * 0.22).add(sky.zenithColor).multiplyScalar(1.3).addScalar(0.05);
+            for (const e of emitters) {
+                e.mesh.visible = Math.hypot(camera.position.x - e.at.x, camera.position.z - e.at.z) < 320;
+                if (!e.mesh.visible) continue;
+                e.update(t);
+                e.uniforms.uColor.value.copy(waterTint);
             }
         },
         setNight(k) {
-            jetMat.emissive.setRGB(0.10 * k, 0.48 * k, 0.76 * k);
+            jetMaterial().emissive.setRGB(0.10 * k, 0.48 * k, 0.76 * k);
+        },
+        dispose() {
+            for (const e of emitters) e.dispose();
         }
     };
 }
