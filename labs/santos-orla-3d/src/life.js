@@ -1,9 +1,10 @@
 /**
- * Vida na orla: gente de verdade (esqueleto + marcha procedural do kit gfx/human) —
- * pedestres no calçadão, no passeio da praia e nos caminhos do jardim, corredores,
- * ciclistas na ciclovia, pessoas sentadas nos bancos e nas cadeiras de praia, banhistas
- * com água pela cintura, surfistas esperando a série no José Menino, pescadores no deck
- * e gaivotas/urubus planando.
+ * Vida na orla: gente de verdade (corpos de figure.js, multidão instanciada de crowd.js e
+ * marcha procedural do kit gfx/human) — pedestres no calçadão, no passeio da praia e nos
+ * caminhos do jardim, corredores, ciclistas na ciclovia, gente nos bancos, nas mesas dos
+ * quiosques, nas cadeiras e cangas da praia, rodas de conversa, banhistas com água pela
+ * cintura, surfistas esperando a série no José Menino, pescadores no deck e gaivotas/urubus
+ * planando.
  *
  * Regras:
  *   - quem anda segue um "trilho" z = f(x) e inverte nas pontas do seu trecho; a fase da
@@ -14,14 +15,15 @@
  *       v = v_cruzeiro · clamp((distância − 0,6) / 2,5, 0,25, 1);
  *   - ciclistas freiam para o visitante na ciclovia e seguem quem vai à frente
  *       v_alvo = min(v_cruzeiro, v_líder se vão < 5 m, (vão − 1,5)·1,2 s⁻¹), a ≤ 1 m/s², freio 3,5 m/s²;
- *   - nível de detalhe: além de 140 m a pose não é recalculada; além de 130–220 m some;
+ *   - alcance: ao nível da rua a pessoa some depois de ~140 m (< 5 px), mais longe em voo;
  *   - aves: um único InstancedMesh; a batida de asa é feita no vertex shader
  *       y += |aWing| · sin(t·f + fase) · amplitude   (urubus planam: amplitude ≈ 0).
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { person, ride, stride } from './people.js';
-import { poseHuman, SKIN_TONES, HAIR_TONES } from '../../shared/gfx/human.js';
+import { pose, ride, stride } from './people.js';
+import { SKIN_TONES, HAIR_TONES } from '../../shared/gfx/human.js';
+import { Crowd } from './crowd.js';
 import { seeded, paint } from '../../shared/gfx/core.js';
 import { ZONES, CANALS, LAND_Y, PLATFORMS, WALK, groundY, seaDepth, shoreline } from './config.js';
 import { gardenPathA, gardenPathB, X_WEST, X_EAST } from './terrain.js';
@@ -31,45 +33,60 @@ const SHIRTS = [0x2c6ea0, 0xd84a3a, 0xf2c230, 0x3d8a52, 0xf4f1ea, 0x1a1a1e, 0x8a
 const BOTTOMS = [0x2a303a, 0x3d4856, 0xd9d2c0, 0x1e242c, 0x4a6a8a, 0x6a5a48, 0x15171a];
 const SWIM = [0xd8283a, 0x1f6fb8, 0x15171a, 0xf2c230, 0x22aa88, 0xe86aa8, 0xf4f1ea, 0xf07a22];
 
+const PASTEL = [0xf4f1ea, 0xf2c230, 0xe86a5a, 0x3f8fb8, 0x2a7d74, 0xc65a8a, 0x23344e, 0xe9dcc3];
+const HATS = [0xe8dcb8, 0xd9c08a, 0xf4f1ea];
+const CAPS = [0x224488, 0xf4f1ea, 0x15171a, 0xc93a31, 0x2f6b56];
+
+/** Sorteia quem é a pessoa: corpo (tipo de malha), medidas, cores e estampa. */
 function outfit(rnd, kind) {
-    const female = rnd() < 0.5;
-    const base = {
-        female,
-        skin: rnd.pick(SKIN_TONES),
-        hair: rnd.pick(HAIR_TONES),
-        hairStyle: female ? rnd.pick(['long', 'long', 'bun', 'short']) : rnd.pick(['short', 'short', 'short', 'bald']),
-        height: (female ? 1.62 : 1.75) * (0.95 + rnd() * 0.1),
-        build: 0.88 + rnd() * 0.34
+    const age = rnd();
+    const look = {
+        skin: rnd.pick(SKIN_TONES), hair: age > 0.84 ? 0xb8b0a6 : rnd.pick(HAIR_TONES),
+        build: 0.93 + rnd() * 0.17, bottomPattern: 0, shoe: rnd.pick([0xf2f0ea, 0x2a2a2e, 0x8a5a34, 0x2f5d8a])
     };
-    if (kind === 'beach') {
-        const c = rnd.pick(SWIM);
-        return {
-            ...base, top: female ? 'bikini' : 'none', topColor: c, bottom: rnd() < 0.3 && !female ? 'shorts' : 'swim',
-            bottomColor: female ? c : rnd.pick(SWIM), shoes: 'barefoot', hat: rnd() < 0.25 ? rnd.pick(['straw', 'cap']) : 'none',
-            hatColor: rnd.pick([0xe8dcb8, 0xf4f1ea, 0x224488])
-        };
+    const who = {
+        beach: ['banhista', 'banhista', 'biquini', 'biquini', 'canga', 'crianca'],
+        jog: ['bone', 'esportiva', 'esportiva', 'homem'],
+        bike: ['bone', 'esportiva', 'homem', 'moca'],
+        surf: ['surfista'], fish: ['senhor'],
+        street: ['homem', 'homem', 'vestido', 'vestido', 'moca', 'moca', 'senhor', 'bone', 'esportiva', 'crianca']
+    }[kind];
+    look.kind = rnd.pick(who);
+    const female = ['vestido', 'esportiva', 'moca', 'biquini', 'canga'].includes(look.kind);
+    look.height = look.kind === 'crianca' ? 1.02 + rnd() * 0.32 : (female ? 1.62 : 1.75) * (0.95 + rnd() * 0.1);
+    look.top = rnd.pick(SHIRTS);
+    look.bottom = rnd.pick(BOTTOMS);
+    look.hat = rnd.pick(HATS);
+    look.pattern = rnd.pick([0, 0, 0, 1, 3, 4, 5, 5]);
+    if (look.kind === 'bone') look.hat = rnd.pick(CAPS);
+    if (look.kind === 'vestido') {
+        look.top = rnd.pick(PASTEL);
+        look.pattern = rnd.pick([0, 2, 2, 1]);
+        look.hat = rnd.pick([0xb98a4e, 0x7a4a2c, 0xe9dcc3, 0x23344e]);
     }
-    if (kind === 'jog') {
-        return {
-            ...base, top: rnd() < 0.5 ? 'tank' : 'tee', topColor: rnd.pick(SHIRTS), bottom: 'shorts', bottomColor: rnd.pick([0x15171a, 0x224488, 0x3d4856]),
-            shoes: 'sneaker', shoeColor: rnd.pick([0xf2f0ea, 0xd8f23a, 0xf07a22]), hat: rnd() < 0.3 ? 'cap' : 'none', hatColor: 0xf4f1ea
-        };
+    if (look.kind === 'esportiva') {
+        look.bottom = rnd.pick([0x15171a, 0x23344e, 0x3d2a4a, 0x2a4a4a]);
+        look.pattern = rnd.pick([0, 0, 3]);
+        look.shoe = rnd.pick([0xf2f0ea, 0xd8f23a, 0xf07a22, 0xe86aa8]);
     }
-    if (kind === 'bike') {
-        return {
-            ...base, top: 'tee', topColor: rnd.pick(SHIRTS), bottom: rnd.pick(['shorts', 'bermuda']), bottomColor: rnd.pick(BOTTOMS),
-            shoes: 'sneaker', hat: rnd() < 0.6 ? 'cap' : 'none', hatColor: rnd.pick([0x15171a, 0xd8283a, 0xf4f1ea])
-        };
+    if (look.kind === 'moca') look.hat = rnd.pick([0x23344e, 0xb45a2c, 0x2f6b56, 0xc65a8a]);
+    if (look.kind === 'senhor') look.pattern = rnd.pick([0, 0, 1, 4]);
+    if (look.kind === 'banhista') {
+        look.bottom = rnd.pick(SWIM);
+        look.bottomPattern = rnd.pick([0, 0, 2, 1]);
     }
-    const child = kind === 'street' && rnd() < 0.1;
-    return {
-        ...base,
-        child, height: child ? 1.05 + rnd() * 0.3 : base.height,
-        top: rnd.pick(['tee', 'tee', 'tee', 'tank', 'long']), topColor: rnd.pick(SHIRTS),
-        bottom: female && rnd() < 0.3 ? 'skirt' : rnd.pick(['shorts', 'bermuda', 'bermuda', 'pants']), bottomColor: rnd.pick(BOTTOMS),
-        shoes: rnd.pick(['sneaker', 'sneaker', 'sandal']), shoeColor: rnd.pick([0xf2f0ea, 0x2a2a2e, 0x8a5a34]),
-        hat: rnd() < 0.18 ? rnd.pick(['cap', 'straw']) : 'none', hatColor: rnd.pick([0xe8dcb8, 0x224488, 0xf4f1ea])
-    };
+    if (look.kind === 'biquini') look.top = look.bottom = rnd.pick(SWIM);
+    if (look.kind === 'canga') {
+        look.top = rnd.pick(SWIM);
+        look.bottom = rnd.pick(PASTEL);
+        look.bottomPattern = 2;
+        look.pattern = 0;
+    }
+    if (look.kind === 'surfista') {
+        look.top = look.bottom = 0x15171a;
+        look.pattern = rnd.pick([0, 3]);
+    }
+    return look;
 }
 
 // A bicicleta do visitante anima ambas as rodas no mesmo lote. Para os
@@ -157,12 +174,14 @@ export function createLife(quality, terrain, props) {
     const actors = [];
     const walkers = [];
 
-    const spawn = (opts, mode) => {
-        const h = person(opts);
+    const low = quality.id === 'low';
+    const crowd = new Crowd(quality.people * 2 + 56, low);
+    root.add(crowd.root);
+    const spawn = (look, mode) => {
+        const h = crowd.add(look);
         h.mode = mode;
         h.t0 = rnd() * 20;
         h.phase = rnd() * 6;
-        root.add(h.object);
         actors.push(h);
         return h;
     };
@@ -222,7 +241,7 @@ export function createLife(quality, terrain, props) {
     for (let i = 0; i < (quality.id === 'low' ? 6 : 12); i++) {
         const dir = i % 2 ? -1 : 1;
         for (let j = 0; j < 2; j++) {
-            const h = spawn(outfit(rnd, 'street'), 'walk');
+            const h = spawn(outfit(rnd, i % 3 === 2 ? 'beach' : 'street'), 'walk');
             Object.assign(h, { x: -88 + i * 53 - (i > 7 ? 675 : 0) + j * 0.28,
                 lane: lanes[i % 3], off: j * 0.88 - 0.4, dir, a: -342, b: 346,
                 speed: 1.09 + i * 0.028, cur: 1.09, dodge: 0, stride: h.height / 1.75 });
@@ -231,35 +250,69 @@ export function createLife(quality, terrain, props) {
     }
     const laneGroups = lanes.map((l) => walkers.filter((w) => w.lane === l));
 
-    // ---------- sentados (bancos e cadeiras de praia) ----------
+    // ---------- sentados: bancos, mesas dos quiosques, cadeiras e cangas ----------
+    const take = (list) => list.splice(Math.floor(rnd() * list.length), 1)[0];
+    const seat = (look, mode, x, y, z, ry, lift) => {
+        const h = spawn(look, mode);
+        h.object.position.set(x, y + lift - 0.52 * h.object.scale.y, z);
+        h.object.rotation.y = ry;
+        return h;
+    };
+    const adult = (kind) => {
+        let look;
+        do look = outfit(rnd, kind); while (look.kind === 'crianca');
+        return look;
+    };
     const benches = [...props.benches];
     const chairs = [...props.chairs];
-    const nBench = Math.min(benches.length, Math.round(quality.people * 0.12));
-    for (let i = 0; i < nBench; i++) {
-        const b = benches.splice(Math.floor(rnd() * benches.length), 1)[0];
-        const h = spawn({ ...outfit(rnd, 'street'), child: false, height: 1.69 }, 'sit');
-        h.object.position.set(b.x + (rnd() - 0.5) * 1.0, b.y + 0.56 - 0.52 * h.object.scale.y, b.z - 0.06);
-        h.object.rotation.y = b.ry || 0;
+    const seats = [...props.seats];
+    const towels = [...props.towels];
+    for (let i = Math.min(benches.length, Math.round(quality.people * 0.16)); i > 0; i--) {
+        const b = take(benches);
+        const side = rnd.sign();
+        seat(adult('street'), rnd() < 0.4 ? 'cross' : 'sit', b.x + side * 0.42, b.y, b.z - 0.06, b.ry || 0, 0.56);
+        if (rnd() < 0.4) seat(adult('street'), 'sit', b.x - side * 0.36, b.y, b.z - 0.06, (b.ry || 0) + side * 0.25, 0.56);
     }
-    const nChair = Math.min(chairs.length, Math.round(quality.people * 0.14));
-    for (let i = 0; i < nChair; i++) {
-        const c = chairs.splice(Math.floor(rnd() * chairs.length), 1)[0];
-        const h = spawn(outfit(rnd, 'beach'), 'sit');
-        h.object.position.set(c.x, c.y + 0.34 - 0.52 * h.object.scale.y, c.z - 0.05);
-        h.object.rotation.y = c.ry || 0;
+    for (let i = Math.min(seats.length, Math.round(quality.people * 0.3)); i > 0; i--) {
+        const c = take(seats);
+        seat(adult(rnd() < 0.7 ? 'street' : 'beach'), rnd() < 0.45 ? 'drink' : 'sit', c.x, LAND_Y, c.z, c.ry, 0.53);
+    }
+    for (let i = Math.min(chairs.length, Math.round(quality.people * 0.34)); i > 0; i--) {
+        const c = take(chairs);
+        seat(adult('beach'), 'lounge', c.x, c.y, c.z - 0.05, c.ry || 0, 0.36);
+    }
+    for (let i = Math.min(towels.length, Math.round(quality.people * 0.16)); i > 0; i--) {
+        const c = take(towels);
+        const h = spawn(adult('beach'), 'lie');
+        h.object.position.set(c.x, c.y + 0.03, c.z);
+        h.object.rotation.y = (c.ry || 0) + Math.PI;
     }
 
-    // ---------- banhistas (parados na areia e na água) ----------
-    const nBath = Math.round(quality.people * 0.14);
+    // ---------- banhistas, rodas de conversa e crianças na beira ----------
+    const clear = (x) => !CANALS.some((c) => Math.abs(x - c.x) < 8) && !PLATFORMS.some((p) => x > p.x0 - 2 && x < p.x1 + 2);
+    const nBath = Math.round(quality.people * 0.3);
     for (let i = 0; i < nBath; i++) {
-        const x = -320 + rnd() * 561;
-        if (CANALS.some((c) => Math.abs(x - c.x) < 8) || PLATFORMS.some((p) => x > p.x0 - 2 && x < p.x1 + 2)) continue;
-        const inWater = rnd() < 0.55;
-        const z = inWater ? shoreline(x) + 16 + rnd() * 20 : 55 + rnd() * (shoreline(x) - 62);
-        const h = spawn(outfit(rnd, 'beach'), rnd() < 0.25 ? 'wave' : rnd() < 0.5 ? 'talk' : 'idle');
+        const x = -300 + rnd() * 541;
+        if (!clear(x)) continue;
+        const inWater = rnd() < 0.62;
+        const z = inWater ? shoreline(x) + 12 + rnd() * 22 : 55 + rnd() * (shoreline(x) - 62);
+        const h = spawn(outfit(rnd, 'beach'), rnd.pick(inWater ? ['idle', 'wave', 'hips', 'idle'] : ['hips', 'phone', 'idle', 'talk']));
         h.object.position.set(x, groundY(x, z), z);
-        h.object.rotation.y = rnd() * Math.PI * 2;
+        h.object.rotation.y = inWater ? (rnd() - 0.5) * 2.4 : rnd() * Math.PI * 2;
         h.water = inWater;
+    }
+    const talks = [[-84, 41.6], [-30, 43.8], [38, 42.4], [118, 41.8], [-156, 43.4], [-20, 74], [62, 80], [-206, 78], [-60, 0.9], [96, 0.8]];
+    for (let i = 0; i < Math.round(talks.length * (low ? 0.4 : 1)); i++) {
+        const [cx, cz] = talks[i];
+        if (!clear(cx)) continue;
+        const n = 2 + Math.floor(rnd() * 2);
+        const turn = rnd() * 6.28;
+        for (let k = 0; k < n; k++) {
+            const a = turn + (k / n) * Math.PI * 2;
+            const h = spawn(adult(cz > 50 ? 'beach' : 'street'), rnd.pick(['talk', 'hips', 'idle', 'phone']));
+            h.object.position.set(cx + Math.cos(a) * 0.62, groundY(cx, cz), cz + Math.sin(a) * 0.62);
+            h.object.rotation.y = Math.atan2(-Math.cos(a), -Math.sin(a));
+        }
     }
 
     // ---------- surfistas (José Menino) ----------
@@ -270,12 +323,12 @@ export function createLife(quality, terrain, props) {
     })();
     const surfers = [];
     const boardPose = {};
-    const nSurf = quality.id === 'low' ? 2 : 5;
+    const nSurf = low ? 2 : 5;
     const boards = new THREE.InstancedMesh(boardGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35 }), nSurf);
     boards.frustumCulled = false;
     const bc = new THREE.Color();
     for (let i = 0; i < nSurf; i++) {
-        const h = spawn({ ...outfit(rnd, 'beach'), female: false, top: 'long', topColor: 0x15171a, bottom: 'pants', bottomColor: 0x15171a }, 'sit');
+        const h = spawn(outfit(rnd, 'surf'), 'sit');
         h.x = -310 + rnd() * 90;
         h.z = 172 + rnd() * 22;
         h.yaw = Math.PI + (rnd() - 0.5) * 0.8;
@@ -289,11 +342,11 @@ export function createLife(quality, terrain, props) {
     const deck = PLATFORMS[1];
     const rodParts = [];
     const fishers = [];
-    for (let i = 0; i < (quality.id === 'low' ? 2 : 4); i++) {
+    for (let i = 0; i < (low ? 2 : 4); i++) {
         const side = i % 2 ? 1 : -1;
         const z = 112 + i * 6.4;
         const x = side > 0 ? deck.x1 - 0.75 : deck.x0 + 0.75;
-        const h = spawn({ ...outfit(rnd, 'street'), hat: 'straw', hatColor: 0xe8dcb8 }, 'lean');
+        const h = spawn(outfit(rnd, 'fish'), 'lean');
         h.object.position.set(x, LAND_Y, z);
         h.object.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
         fishers.push(h);
@@ -355,11 +408,6 @@ export function createLife(quality, terrain, props) {
     if (birdMesh.instanceColor) birdMesh.instanceColor.needsUpdate = true;
     root.add(birdMesh);
 
-    for (const h of actors) {
-        if (h.mode === 'cycle') ride(h, h.phase);
-        else poseHuman(h, h.mode, h.t0);
-    }
-
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const e = new THREE.Euler();
@@ -369,12 +417,16 @@ export function createLife(quality, terrain, props) {
     const cam = new THREE.Vector3();
     const camFwd = new THREE.Vector3();
     let frame = 0;
+    let spread = 1;
 
     function update(t, dt, ctx) {
         frame++;
         if (ctx?.camera) {
             cam.copy(ctx.camera.position);
             ctx.camera.getWorldDirection(camFwd);
+            // meia-diagonal do campo de visão: cone que contém o frustum
+            const tan = Math.tan(THREE.MathUtils.degToRad(ctx.camera.fov) / 2) / ctx.camera.zoom;
+            spread = tan * Math.hypot(1, ctx.camera.aspect);
         }
         const ocean = ctx?.ocean;
 
@@ -468,13 +520,11 @@ export function createLife(quality, terrain, props) {
         }
         boards.instanceMatrix.needsUpdate = true;
 
-        // poses e culling inteligente por frustum/altitude:
-        // corta quem está atrás da câmera (fora da zona de sombra) e reduz o alcance de SkinnedMesh
-        // ao nível do pedestre (a >135 m uma pessoa tem <5 px), ampliando apenas em voo/drone.
-        const aerialBoost = Math.max(0, Math.min(75, (cam.y - 12) * 1.4));
-        const maxDist = (quality.id === 'low' ? 105 : 138) + aerialBoost;
-        const maxD2 = maxDist * maxDist;
-        const shadowD2 = (quality.id === 'low' ? 24 : 34) ** 2;
+        // Fora do campo só importa quem ainda projeta sombra no quadro. Uma pessoa a mais de
+        // 140 m tem menos de 5 px; em voo o alcance cresce com a altura.
+        const maxDist = (low ? 105 : 140) + Math.max(0, Math.min(75, (cam.y - 12) * 1.4));
+        const shadowD2 = (low ? 14 : 24) ** 2;
+        crowd.begin();
         for (let i = 0; i < actors.length; i++) {
             const h = actors[i];
             const p = h.object.position;
@@ -482,23 +532,24 @@ export function createLife(quality, terrain, props) {
             const dy = p.y - cam.y;
             const dz = p.z - cam.z;
             const d2 = dx * dx + dz * dz + dy * dy * 0.25;
-            const inShadowZone = d2 < shadowD2;
-            const dot = dx * camFwd.x + dy * camFwd.y + dz * camFwd.z;
-            const inView = inShadowZone || dot > -6;
-            const vis = inView && d2 < maxD2 && (h.mode !== 'cycle' || bikes.visible);
-            h.object.castShadow = vis && inShadowZone;
-            if (h.object.visible !== vis) h.object.visible = vis;
-            if (!vis || d2 > 120 * 120) continue;
-            if (d2 > 46 * 46 && (frame + i) % 2) continue;
+            const casts = d2 < shadowD2;
+            const depth = dx * camFwd.x + (dy + 0.9) * camFwd.y + dz * camFwd.z;
+            const off = Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - depth * depth));
+            if (d2 > maxDist * maxDist || (h.mode === 'cycle' && !bikes.visible)) continue;
+            if (!casts && off > depth * spread + 2.5) continue;
             if (h.mode === 'walk' || h.mode === 'run') stride(h, h.phase, h.cur);
             else if (h.mode === 'cycle') ride(h, h.phase);
-            else if (h.water) {
-                poseHuman(h, h.mode, t + h.t0);
-                const depth = seaDepth(p.z, p.x);
-                const waterY = ocean.surfaceAt(p.x, p.z, t, depth);
-                p.y = Math.max(groundY(p.x, p.z), waterY - 1.05);
-            } else poseHuman(h, h.mode, t + h.t0);
+            else {
+                pose(h, h.mode, t + h.t0);
+                if (h.water) {
+                    const waterY = ocean.surfaceAt(p.x, p.z, t, seaDepth(p.z, p.x));
+                    p.y = Math.max(groundY(p.x, p.z), waterY - 1.05 * h.object.scale.y);
+                }
+            }
+            crowd.write(h);
+            crowd.show(h, Math.sqrt(d2), casts);
         }
+        crowd.end();
 
         uBird.value = t;
         for (let i = 0; i < birdList.length; i++) {

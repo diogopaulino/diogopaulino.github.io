@@ -11,22 +11,25 @@
  *
  * Otimizações:
  *   - faces inferiores (-Y, enterradas) removidas de todos os prismas (−17 % de triângulos);
- *   - geometria mantida indexada;
- *   - quadras distantes do interior separadas em malha própria sem projeção de sombra no shadowMap.
+ *   - torres, coroamentos e quadras distantes numa malha só; as distantes ficam no fim do
+ *     índice e o passe de sombra não as desenha;
+ *   - guarda-corpos (vidro, ferro, alvenaria) e gradis dos jardins no mesmo lote instanciado.
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { pbr } from '../../shared/gfx/textures.js';
 import { seeded } from '../../shared/gfx/core.js';
 import { ZONES, CANALS, LAND_Y } from './config.js';
 import { X_WEST, X_EAST } from './terrain.js';
+import { shadowSubset } from './flora.js';
 
 const FLOOR_H = 3.0;
 const BAY = 3.4;
 
 const TINTS = [
     0xf3eee5, 0xeae3d5, 0xded8cc, 0xf6f2eb, 0xd8dfe2, 0xe7dac5, 0xd1c8ba, 0xebe7df,
-    0xdacbb3, 0xcbd4d7, 0xf0e7d8, 0xe3ded7, 0xc4ccd0, 0xe7d4bf
+    0xdacbb3, 0xcbd4d7, 0xf0e7d8, 0xe3ded7, 0xc4ccd0, 0xe7d4bf,
+    // pintura desbotada pela maresia: verde-água, salmão, azul-claro, creme, telha
+    0xc6d3c4, 0xe2bfa8, 0xb9cbd4, 0xecdcb4, 0xc08f74
 ];
 // Tons arquitetônicos sóbrios (concreto aparente, pastilha grafite, ardósia, calcário escuro)
 const ACCENTS = [0x8b9296, 0x9b9286, 0x6f7b84, 0xa8a49b, 0x7c847c, 0x8e7c6c, 0x5c6770];
@@ -105,16 +108,21 @@ function plainBox(w, h, d, x, y, z, tint, seed) {
     return g;
 }
 
+/**
+ * Fachada desenhada no fragmento, com profundidade de verdade:
+ *
+ *   vão recuado   o vidro fica R metros atrás da parede. O raio de visão, em coordenadas do
+ *                 vão, avança s·R (s = d.xy / d.z); se sai da abertura, o pixel é a espaleta.
+ *   cômodo        do vidro para dentro o mesmo raio encontra a primeira face de uma caixa de
+ *                 4 m (interior mapping): teto, piso, laterais e fundo, com luz caindo em
+ *                 exp(−t/2). À noite a mesma caixa serve de ambiente aceso.
+ *
+ * Tudo some suavemente quando o vão ocupa poucos pixels, então a torre distante custa só a
+ * grade de janelas.
+ */
 function facadeMaterial(nightUniform) {
-    const set = pbr('plaster');
-    const m = new THREE.MeshStandardMaterial({
-        vertexColors: true,
-        roughness: 0.84,
-        metalness: 0,
-        normalMap: set.normalMap,
-        envMapIntensity: 1.05
-    });
-    m.normalScale.set(0.28, 0.28);
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84, metalness: 0, envMapIntensity: 1.05 });
+    m.name = 'orlaFacade';
     m.onBeforeCompile = (sh) => {
         sh.uniforms.uNightLights = nightUniform;
         sh.vertexShader = sh.vertexShader
@@ -122,17 +130,20 @@ function facadeMaterial(nightUniform) {
                 attribute vec2 aInfo;
                 varying vec2 vFacUv;
                 varying vec2 vInfo;
-                varying float vRoof;`)
+                varying vec3 vFacN;
+                varying vec3 vFacP;`)
             .replace('#include <begin_vertex>', `#include <begin_vertex>
                 vFacUv = uv;
                 vInfo = aInfo;
-                vRoof = step(0.5, abs(normal.y));`);
+                vFacN = normal;
+                vFacP = (modelMatrix * vec4(position, 1.0)).xyz;`);
         sh.fragmentShader = sh.fragmentShader
             .replace('#include <common>', `#include <common>
                 uniform float uNightLights;
                 varying vec2 vFacUv;
                 varying vec2 vInfo;
-                varying float vRoof;
+                varying vec3 vFacN;
+                varying vec3 vFacP;
                 float facGlass;
                 float facRough;
                 vec3 facEmit;
@@ -140,111 +151,143 @@ function facadeMaterial(nightUniform) {
                     vec3 p3 = fract(vec3(p.xyx) * 0.1031);
                     p3 += dot(p3, p3.yzx + 33.33);
                     return fract((p3.x + p3.y) * p3.z);
+                }
+                float facBox(vec2 p, vec2 a, vec2 b, vec2 aa) {
+                    vec2 k = smoothstep(a - aa, a + aa, p) * (1.0 - smoothstep(b - aa, b + aa, p));
+                    return k.x * k.y;
                 }`)
             .replace('#include <color_fragment>', `#include <color_fragment>
                 {
-                    facGlass = 0.0; facRough = 0.84; facEmit = vec3(0.0);
+                    facGlass = 0.0; facRough = 0.86; facEmit = vec3(0.0);
                     vec3 wall = diffuseColor.rgb;
                     float kind = vInfo.y;
                     float seed = vInfo.x;
-                    if (vRoof > 0.5 || kind > 2.5) {
+                    if (abs(vFacN.y) > 0.5 || kind > 2.5) {
+                        float roof = step(0.5, abs(vFacN.y));
                         float n = facHash(floor(vFacUv * 5.0) + seed);
-                        vec3 roofTar = mix(wall * 0.78, vec3(0.46, 0.46, 0.44), vRoof * 0.72);
-                        diffuseColor.rgb = roofTar * (0.92 + 0.16 * n);
-                        facRough = mix(0.78, 0.9, vRoof);
+                        diffuseColor.rgb = mix(wall * 0.86, vec3(0.42, 0.41, 0.39), roof * 0.72) * (0.94 + 0.12 * n);
                     } else {
                         vec2 cell = floor(vFacUv);
                         vec2 f = fract(vFacUv);
+                        vec2 aa = fwidth(vFacUv) * 0.8 + 0.0005;
+                        float detail = 1.0 - smoothstep(0.02, 0.11, max(aa.x, aa.y));
                         float h1 = facHash(cell + seed * 17.0);
                         float h2 = facHash(cell * 1.7 + seed * 5.0 + 3.0);
                         float ground = step(vFacUv.y, 1.0);
-                        vec2 wmin = kind < 0.5 ? vec2(0.08, 0.07) : kind < 1.5 ? vec2(0.18, 0.27) : vec2(0.035, 0.06);
-                        vec2 wmax = kind < 0.5 ? vec2(0.92, 0.88) : kind < 1.5 ? vec2(0.82, 0.84) : vec2(0.965, 0.95);
-                        // Térreo: portaria residencial envidraçada entre pilotis de granito
-                        wmin = mix(wmin, vec2(0.15, 0.02), ground);
-                        wmax = mix(wmax, vec2(0.85, 0.84), ground);
-                        vec2 aa = fwidth(vFacUv) * 1.2;
-                        float inX = smoothstep(wmin.x - aa.x, wmin.x + aa.x, f.x) * (1.0 - smoothstep(wmax.x - aa.x, wmax.x + aa.x, f.x));
-                        float inY = smoothstep(wmin.y - aa.y, wmin.y + aa.y, f.y) * (1.0 - smoothstep(wmax.y - aa.y, wmax.y + aa.y, f.y));
-                        float inW = inX * inY;
+                        float col3 = mod(cell.x + floor(seed * 3.0), 3.0);
 
-                        float fr = 0.022;
-                        float inner = smoothstep(wmin.x + fr, wmin.x + fr + aa.x, f.x) * (1.0 - smoothstep(wmax.x - fr - aa.x, wmax.x - fr, f.x))
-                            * smoothstep(wmin.y + fr, wmin.y + fr + aa.y, f.y) * (1.0 - smoothstep(wmax.y - fr - aa.y, wmax.y - fr, f.y));
-                        float mull = 1.0 - smoothstep(0.008, 0.008 + aa.x, abs(f.x - 0.5));
-                        float railBar = kind > 0.5 && kind < 1.5 ? (1.0 - smoothstep(0.007, 0.007 + aa.y, abs(f.y - 0.56))) * 0.65 : 0.0;
-                        float detail = 1.0 - smoothstep(0.0, 0.5, max(aa.x, aa.y) * 6.0);
-                        float glass = inW * mix(1.0, inner * (1.0 - max(mull, railBar)), detail);
-                        float frame = inW - glass;
+                        // proporção do vão por tipologia; a cada três colunas, banheiro ou serviço
+                        float slim = seed * 0.09;
+                        vec2 a = kind < 0.5 ? vec2(0.09 + slim, 0.05) : kind < 1.5 ? vec2(0.15 + slim, 0.3) : vec2(0.03, 0.07);
+                        vec2 b = kind < 0.5 ? vec2(0.91 - slim, 0.8) : kind < 1.5 ? vec2(0.85 - slim, 0.8) : vec2(0.97, 0.94);
+                        float service = kind > 0.5 && kind < 1.5 && seed > 0.35 ? step(col3, 0.5) * (1.0 - ground) : 0.0;
+                        a = mix(a, vec2(0.36, 0.5), service);
+                        b = mix(b, vec2(0.64, 0.8), service);
+                        a = mix(a, vec2(0.12, 0.02), ground);
+                        b = mix(b, vec2(0.88, 0.86), ground);
+                        float open = facBox(f, a, b, aa);
 
-                        // Alvenaria e pastilhas cerâmicas santistas + friso de laje
-                        float slab = 1.0 - smoothstep(0.048, 0.048 + aa.y, f.y);
-                        float band = step(0.72, facHash(vec2(cell.x, seed * 13.0)));
-                        vec3 tile = mix(vec3(0.56, 0.67, 0.69), vec3(0.74, 0.62, 0.52), step(0.55, seed));
-                        vec3 wcol = wall * mix(vec3(1.0), tile, band * 0.42);
-                        // Micro-junta de pastilhas nos prédios próximos
-                        float tileGrid = (sin(f.x * 110.0) * sin(f.y * 96.0)) * 0.025 * detail;
-                        wcol += tileGrid;
-                        wcol *= 0.94 + 0.08 * facHash(vec2(cell.y, seed));
-                        wcol *= 0.78 + 0.22 * smoothstep(0.0, 3.2, vFacUv.y);
-                        wcol = mix(wcol, wall * 1.05, slab * (1.0 - ground));
-                        // Embasamento de granito escuro nos pilotis do térreo
-                        wcol = mix(wcol, vec3(0.26, 0.27, 0.29), ground * 0.62);
-                        float streak = facHash(vec2(floor(vFacUv.x * 9.0), seed)) * smoothstep(0.0, 0.5, f.y);
-                        wcol *= 1.0 - 0.05 * streak;
+                        // ---- parede: pintura, faixas de pastilha, laje, escorridos ----
+                        float band = step(0.7, facHash(vec2(cell.x, seed * 13.0)));
+                        vec3 tile = seed < 0.35 ? vec3(0.5, 0.63, 0.66) : seed < 0.7 ? vec3(0.72, 0.58, 0.47) : vec3(0.6, 0.66, 0.55);
+                        vec3 w = wall * mix(vec3(1.0), tile, band * 0.5);
+                        // peitoril ou vão entre janelas em tom mais escuro: cada prédio com seu ritmo
+                        float spandrel = step(0.5, fract(seed * 7.3)) * (1.0 - smoothstep(a.y - aa.y, a.y + aa.y, f.y)) * (1.0 - ground);
+                        w *= 1.0 - spandrel * 0.2;
+                        if (detail > 0.0) {
+                            vec2 g = fract(vFacUv * vec2(34.0, 30.0));
+                            float grout = (1.0 - step(0.12, g.x) * step(0.12, g.y)) * band;
+                            w *= 1.0 - grout * 0.16 * detail;
+                        }
+                        float slab = 1.0 - smoothstep(0.05, 0.05 + aa.y, f.y);
+                        w = mix(w, wall * 1.06, slab * (1.0 - ground) * step(0.3, fract(seed * 3.7)));
+                        w *= 0.95 + 0.07 * facHash(vec2(cell.y, seed));
+                        float streak = facHash(vec2(floor(vFacUv.x * 11.0), seed)) * smoothstep(0.75, 0.05, f.y);
+                        w *= 1.0 - 0.09 * streak * streak;
+                        w *= 0.82 + 0.18 * smoothstep(0.6, 4.0, vFacUv.y);
+                        w = mix(w, mix(vec3(0.2, 0.2, 0.205), wall * 0.72, step(0.55, fract(seed * 5.1))), ground * 0.8);
+                        // sombra curta sob o peitoril
+                        w *= 1.0 - 0.18 * facBox(f, vec2(a.x, a.y - 0.05), vec2(b.x, a.y), aa) * detail;
 
-                        // Grelha discreta de ar-condicionado em alguns edifícios modernistas
-                        if (kind > 0.5 && kind < 1.5 && ground < 0.5 && h1 > 0.45) {
-                            float acX = smoothstep(0.22, 0.24, f.x) * (1.0 - smoothstep(0.42, 0.44, f.x));
-                            float acY = smoothstep(0.09, 0.11, f.y) * (1.0 - smoothstep(0.22, 0.24, f.y));
-                            float slats = 0.6 + 0.4 * sin(f.y * 220.0) * detail;
-                            wcol = mix(wcol, vec3(0.28, 0.29, 0.30) * slats, acX * acY * detail);
+                        if (kind > 0.5 && kind < 1.5 && ground < 0.5 && h1 > 0.5) {
+                            // condensadora de ar sob a janela
+                            float ac = facBox(f, vec2(0.24, 0.07), vec2(0.46, 0.23), aa);
+                            float fan = length((f - vec2(0.38, 0.15)) * vec2(3.4, 3.0));
+                            w = mix(w, vec3(0.62, 0.62, 0.6) * (fan < 0.19 ? 0.5 + 0.25 * step(0.5, fract(fan * 26.0)) : 1.0), ac * detail);
                         }
 
-                        // Interior com profundidade, cortinas de linho e venezianas
-                        float reveal = smoothstep(wmax.y - 0.18, wmax.y, f.y) + smoothstep(wmin.x + 0.06, wmin.x, f.x) * 0.4;
-                        float curtain = step(0.56, h1) * (1.0 - ground);
-                        float blind = step(f.y, wmin.y + (wmax.y - wmin.y) * (0.35 + 0.65 * h2));
-                        vec3 curtainCol = mix(vec3(0.84, 0.80, 0.73), vec3(0.70, 0.74, 0.77), step(0.5, h2));
-                        float cur = curtain * mix(1.0, blind, step(0.78, h1));
-                        float pane = facHash(vec2(seed * 6.0, cell.x));
-                        vec3 glassTint = mix(vec3(0.07, 0.13, 0.17), vec3(0.22, 0.38, 0.43), pane);
-                        float folds = 0.80 + 0.20 * sin(f.x * 54.0 + h1 * 6.0) * detail;
-                        vec3 gcol = mix(glassTint, curtainCol * folds * (0.32 + 0.56 * h2), cur);
-                        gcol *= (0.58 + 0.42 * smoothstep(0.0, 9.0, vFacUv.y)) * (0.78 + 0.22 * h1);
-                        gcol *= 1.0 - clamp(reveal, 0.0, 1.0) * 0.42;
+                        vec3 color = w;
+                        if (open > 0.001) {
+                            // raio de visão no referencial da fachada (metros → fração do vão)
+                            vec3 v = normalize(vFacP - cameraPosition);
+                            vec3 n = normalize(vFacN);
+                            float inward = max(0.12, -dot(v, n));
+                            vec2 s = vec2(dot(v, vec3(n.z, 0.0, -n.x)) / 3.4, v.y / 3.0) / inward;
+                            vec2 p = f + s * mix(0.0, kind < 1.5 ? 0.2 : 0.07, detail);
+                            float pane = facBox(p, a, b, aa);
+                            vec3 reveal = w * (p.y > b.y ? 0.34 : p.y < a.y ? 0.95 : 0.62);
 
-                        vec3 frameCol = mix(vec3(0.22, 0.23, 0.25), vec3(0.76, 0.77, 0.78), step(0.45, seed));
-                        vec3 col = mix(wcol, frameCol, frame);
-                        col = mix(col, gcol, glass);
-                        diffuseColor.rgb = col;
-                        facGlass = glass * (1.0 - cur * 0.82);
-                        facRough = mix(0.84, mix(0.06, 0.54, cur), glass);
+                            // caixilho: borda, montante central e travessa nas janelas antigas
+                            vec2 fr = vec2(0.016, 0.02);
+                            float inner = facBox(p, a + fr, b - fr, aa);
+                            float mull = 1.0 - smoothstep(0.007, 0.007 + aa.x, abs(p.x - 0.5));
+                            if (kind < 0.5) mull = max(mull, 1.0 - smoothstep(0.006, 0.006 + aa.x, abs(abs(p.x - 0.5) - (b.x - a.x) * 0.25)));
+                            float glass = pane * mix(1.0, inner * (1.0 - mull), detail);
+                            vec3 frameCol = seed < 0.4 ? vec3(0.09, 0.095, 0.1) : seed < 0.75 ? vec3(0.7, 0.7, 0.68) : vec3(0.3, 0.2, 0.13);
 
-                        // Iluminação interna à noite + portarias acolhedoras no térreo
-                        float lobbyLit = ground * (0.22 + 0.78 * uNightLights);
-                        float aptLit = step(1.0 - 0.32 * uNightLights, h2) * step(0.02, uNightLights) * (1.0 - ground);
-                        vec3 warm = mix(vec3(1.0, 0.54, 0.22), vec3(0.72, 0.85, 1.0), step(0.87, h1));
-                        vec3 lobbyCol = vec3(1.0, 0.68, 0.34);
-                        float room = 0.42 + 0.58 * smoothstep(wmin.y, wmax.y, f.y) + 0.22 * sin(f.x * 9.0 + h1 * 6.0);
-                        facEmit = warm * glass * aptLit * room * uNightLights * (0.42 + 1.28 * h1 * h1) * mix(1.0, 0.48, cur);
-                        facEmit += lobbyCol * glass * lobbyLit * (0.35 + 0.55 * smoothstep(wmin.y, wmax.y, f.y));
+                            // cômodo atrás do vidro
+                            vec3 paintIn = h2 < 0.4 ? vec3(0.72, 0.68, 0.6) : h2 < 0.75 ? vec3(0.62, 0.66, 0.66) : vec3(0.7, 0.55, 0.42);
+                            vec3 room = paintIn * 0.2;
+                            float lampFall = 0.55;
+                            if (detail > 0.0) {
+                                vec2 hit = (step(vec2(0.0), s) - p) / (sign(s) * max(abs(s), vec2(1e-3)));
+                                float t = min(min(hit.x, hit.y), 4.2);
+                                vec2 q = p + s * t;
+                                vec3 face = t > 4.19 ? paintIn : hit.x < hit.y ? paintIn * 0.8 : s.y > 0.0 ? vec3(0.84) : vec3(0.32, 0.22, 0.14);
+                                // fundo com quadro/estante em parte dos apartamentos
+                                if (t > 4.19 && h1 > 0.35) face = mix(face, vec3(h2, 0.4 * h1, 0.3) * 0.5, facBox(q, vec2(0.3, 0.34), vec2(0.62, 0.62), aa * 4.0));
+                                room = mix(room, face * mix(0.12, 0.62, exp(-t * 0.5)), detail);
+                                lampFall = mix(lampFall, 0.35 + 0.65 * exp(-1.6 * length(q - vec2(0.5, 0.95))), detail);
+                            }
+                            // cortina de linho, persiana baixada ou vidro livre
+                            float drape = step(0.46, h1) * (1.0 - ground);
+                            float side = step(abs(p.x - 0.5) / (b.x - a.x), 0.5 - 0.42 * h2);
+                            float shade = h1 > 0.82 ? step(mix(a.y, b.y, 0.25 + 0.6 * h2), p.y) : 1.0 - side;
+                            float cur = drape * shade;
+                            vec3 linen = mix(vec3(0.72, 0.68, 0.6), vec3(0.55, 0.57, 0.58), step(0.5, h2));
+                            float fold = h1 > 0.82 ? 0.82 + 0.18 * step(0.35, fract(p.y * 26.0)) : 0.8 + 0.2 * sin(p.x * 70.0 + h1 * 6.0);
+                            linen *= mix(0.88, fold, detail) * 0.52;
+                            vec3 behind = mix(room, linen, cur);
+                            behind *= 1.0 - 0.5 * smoothstep(b.y - 0.16, b.y, p.y);
+
+                            color = mix(w, mix(reveal, mix(frameCol, behind, glass / max(pane, 1e-3)), pane), open);
+                            facGlass = open * glass;
+                            facRough = mix(0.86, 0.07, facGlass);
+
+                            // noite: parte dos apartamentos acesa; portaria sempre
+                            float lit = step(1.0 - 0.36 * uNightLights, h2) * step(0.02, uNightLights) * (1.0 - ground);
+                            vec3 warm = h1 > 0.86 ? vec3(0.66, 0.82, 1.0) : h1 > 0.5 ? vec3(1.0, 0.72, 0.42) : vec3(1.0, 0.56, 0.26);
+                            vec3 glow = mix(room * 3.4 + 0.05, linen * 1.5, cur) * lampFall;
+                            facEmit = warm * glow * facGlass * uNightLights * (lit * (0.8 + 1.5 * h1) + ground * 1.5);
+                            facEmit += vec3(1.0, 0.8, 0.56) * room * facGlass * ground * 0.5;
+                        }
+                        diffuseColor.rgb = color;
                     }
                 }`)
-            .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-                roughnessFactor = facRough;`)
-            .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-                metalnessFactor = facGlass * 0.86;`)
+            .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = facRough;')
+            // vidro laminado: reflete mais que os 4 % de um dielétrico comum
+            .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+                material.specularColorBlended = mix(material.specularColorBlended, vec3(0.25, 0.3, 0.325), facGlass);`)
             .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
                 totalEmissiveRadiance += facEmit;`);
     };
-    m.customProgramCacheKey = () => 'orlaFacadeV2';
+    m.customProgramCacheKey = () => 'orlaFacadeV3';
     return m;
 }
 
 /** Laje de varanda com topo em reboco claro e forro inferior ripado amadeirado + fita LED suave à noite. */
 function balconySlabMaterial(nightUniform) {
-    const m = pbr('plaster', { color: 0xf2efe9, roughness: 0.76 });
+    const m = new THREE.MeshStandardMaterial({ color: 0xe9e5dc, roughness: 0.8 });
     m.onBeforeCompile = (sh) => {
         sh.uniforms.uNightBalc = nightUniform;
         sh.vertexShader = sh.vertexShader
@@ -263,6 +306,49 @@ function balconySlabMaterial(nightUniform) {
                 totalEmissiveRadiance += slabEmit;`);
     };
     m.customProgramCacheKey = () => 'orlaBalconySlabV2';
+    return m;
+}
+
+/**
+ * Guarda-corpo em U (frente e laterais) e gradil de jardim, na mesma malha instanciada.
+ * `aRail`: 0 vidro laminado · 1 barras de ferro · 2 mureta de alvenaria. Corrimão no topo.
+ */
+function railMaterial() {
+    const m = new THREE.MeshStandardMaterial({ roughness: 0.3, transparent: true, side: THREE.DoubleSide, envMapIntensity: 1.15 });
+    m.name = 'orlaRail';
+    m.onBeforeCompile = (sh) => {
+        sh.vertexShader = sh.vertexShader
+            .replace('#include <common>', '#include <common>\nattribute float aRail;\nvarying vec3 vRail;')
+            .replace('#include <begin_vertex>', `#include <begin_vertex>
+                float along = abs(normal.x) > 0.5 ? position.z * length(instanceMatrix[2].xyz) : position.x * length(instanceMatrix[0].xyz);
+                vRail = vec3(along, uv.y, aRail);`);
+        sh.fragmentShader = sh.fragmentShader
+            .replace('#include <common>', '#include <common>\nvarying vec3 vRail;\nfloat railGlass;')
+            .replace('#include <color_fragment>', `#include <color_fragment>
+                {
+                    float ax = fwidth(vRail.x) + 1e-4;
+                    float ay = fwidth(vRail.y) + 1e-4;
+                    float top = smoothstep(0.945 - ay, 0.945 + ay, vRail.y);
+                    float low = 1.0 - smoothstep(0.07 - ay, 0.07 + ay, vRail.y);
+                    railGlass = 0.0;
+                    if (vRail.z < 0.5) {
+                        float post = 1.0 - smoothstep(0.022, 0.022 + ax, abs(fract(vRail.x / 1.25) - 0.5) * 1.25);
+                        float solid = max(max(top, low), post * 0.9);
+                        railGlass = 1.0 - solid;
+                        diffuseColor = mix(vec4(diffuseColor.rgb * 0.5, 0.36), vec4(0.5, 0.52, 0.53, 1.0), solid);
+                    } else if (vRail.z < 1.5) {
+                        float w = ax / 0.12;
+                        float d = abs(fract(vRail.x / 0.12) - 0.5);
+                        float bar = mix(1.0 - smoothstep(0.075 - w * 0.5, 0.075 + w * 0.5, d), 0.17, clamp(w - 0.35, 0.0, 1.0));
+                        diffuseColor.a = max(max(top, low), bar);
+                    } else {
+                        float cope = smoothstep(0.9 - ay, 0.9 + ay, vRail.y);
+                        diffuseColor.rgb *= mix(0.93, 1.08, cope) * (1.0 - 0.12 * smoothstep(0.35, 0.0, vRail.y));
+                    }
+                }`)
+            .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRail.z > 1.5 ? 0.85 : mix(0.42, 0.06, railGlass);');
+    };
+    m.customProgramCacheKey = () => 'orlaRail';
     return m;
 }
 
@@ -343,12 +429,25 @@ export function createCity(quality) {
             tops.push(t);
         }
 
+        // Gradil do jardim da frente, com vão no acesso da portaria
+        if (front) {
+            const gate = 2.6;
+            const run = (w - gate) / 2;
+            const ferro = seed > 0.3;
+            for (const side of [-1, 1]) {
+                m4.makeTranslation(x + side * (gate / 2 + run / 2), LAND_Y, ZONES.buildFront + 0.35);
+                rails.push({ m: m4.clone(), sx: run, sy: ferro ? 1.7 : 1.05, sz: 0.4, tint: ferro ? 0x23282a : tint, kind: ferro ? 1 : 2 });
+            }
+        }
+
         // Varandas voltadas para o mar
         if (front && kind === 0) {
             const continuous = rnd() < 0.62;
             const bw = w / bays;
             const depth = 1.3 + rnd() * 0.38;
-            const railTint = rnd() < 0.74 ? 0 : 1;
+            const style = rnd();
+            const railKind = style < 0.45 ? 0 : style < 0.68 ? 1 : 2;
+            const railTint = railKind === 0 ? 0xcfe3e2 : railKind === 1 ? 0x2c3234 : tint;
             for (let f = 1; f < floors; f++) {
                 const y = f * FLOOR_H;
                 const units = continuous
@@ -358,9 +457,9 @@ export function createCity(quality) {
                     local.makeTranslation(cx, y, d / 2 + depth / 2);
                     m4.multiplyMatrices(tilt, local);
                     slabs.push({ m: m4.clone(), sx: sw, sz: depth });
-                    local.makeTranslation(cx, y + 0.58, d / 2 + depth - 0.03);
+                    local.makeTranslation(cx, y + 0.08, d / 2 + depth / 2 - 0.02);
                     m4.multiplyMatrices(tilt, local);
-                    rails.push({ m: m4.clone(), sx: sw, tint: railTint });
+                    rails.push({ m: m4.clone(), sx: sw, sy: 1.02, sz: depth, tint: railTint, kind: railKind });
                 }
             }
         }
@@ -437,33 +536,30 @@ export function createCity(quality) {
     }
 
     const facade = facadeMaterial(uNight);
-    const towerMesh = new THREE.Mesh(mergeGeometries(towers), facade);
-    towerMesh.castShadow = true;
-    towerMesh.receiveShadow = true;
-    const topMesh = new THREE.Mesh(mergeGeometries(tops), facade);
-    topMesh.castShadow = true;
-    topMesh.receiveShadow = true;
-    root.add(towerMesh, topMesh);
-    towers.forEach((g) => g.dispose());
-    tops.forEach((g) => g.dispose());
-
-    if (farTowers.length) {
-        const farMesh = new THREE.Mesh(mergeGeometries(farTowers), facade);
-        farMesh.castShadow = false;
-        farMesh.receiveShadow = true;
-        root.add(farMesh);
-        farTowers.forEach((g) => g.dispose());
-    }
+    const casters = [...towers, ...tops];
+    const skyline = new THREE.Mesh(mergeGeometries([...casters, ...farTowers]), facade);
+    skyline.name = 'skyline';
+    skyline.castShadow = true;
+    skyline.receiveShadow = true;
+    skyline.geometry.userData.shadowIndices = casters.reduce((n, g) => n + g.index.count, 0);
+    shadowSubset(skyline);
+    root.add(skyline);
+    for (const g of [...casters, ...farTowers]) g.dispose();
 
     // ---------- varandas instanciadas ----------
     const slabGeo = new THREE.BoxGeometry(1, 0.16, 1);
     const slabMat = balconySlabMaterial(uNight);
     const slabMesh = new THREE.InstancedMesh(slabGeo, slabMat, slabs.length);
-    const railGeo = new THREE.BoxGeometry(1, 1.04, 0.045);
-    const railMat = new THREE.MeshPhysicalMaterial({
-        color: 0x8fb0b8, roughness: 0.14, metalness: 0.35, ior: 1.5, envMapIntensity: 1.3
-    });
-    const railMesh = new THREE.InstancedMesh(railGeo, railMat, rails.length);
+    // U de três planos, base em y = 0: frente em +z e as duas laterais
+    const railGeo = mergeGeometries([
+        new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0.5),
+        new THREE.PlaneGeometry(1, 1).rotateY(Math.PI / 2).translate(0.5, 0.5, 0),
+        new THREE.PlaneGeometry(1, 1).rotateY(-Math.PI / 2).translate(-0.5, 0.5, 0)
+    ]);
+    railGeo.setAttribute('aRail', new THREE.InstancedBufferAttribute(Float32Array.from(rails, (r) => r.kind), 1));
+    const railMesh = new THREE.InstancedMesh(railGeo, railMaterial(), rails.length);
+    railMesh.name = 'guardaCorpo';
+    railMesh.receiveShadow = true;
     const sc = new THREE.Matrix4();
     const col = new THREE.Color();
     slabs.forEach((s, i) => {
@@ -471,9 +567,9 @@ export function createCity(quality) {
         slabMesh.setMatrixAt(i, m4.multiplyMatrices(s.m, sc));
     });
     rails.forEach((r, i) => {
-        sc.makeScale(r.sx, 1, 1);
+        sc.makeScale(r.sx, r.sy, r.sz);
         railMesh.setMatrixAt(i, m4.multiplyMatrices(r.m, sc));
-        railMesh.setColorAt(i, col.set(r.tint ? 0xc8a987 : 0xddeef2));
+        railMesh.setColorAt(i, col.set(r.tint));
     });
     slabMesh.castShadow = true;
     slabMesh.receiveShadow = true;

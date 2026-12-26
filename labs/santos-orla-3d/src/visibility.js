@@ -2,6 +2,10 @@
  * A esfera do InstancedMesh original cobre a orla inteira. A seleção aqui é
  * por instância. A margem de 4 m acomoda o vento e pequenas mudanças de câmera.
  * Objetos próximos fora do campo continuam projetando sombra no chão visível.
+ *
+ * Ordem de saída: primeiro quem projeta sombra (o passe de sombra desenha só esse
+ * prefixo, ver `shadowSubset`), depois o resto. Em cada grupo, do mais perto para o mais
+ * longe, em faixas de 8 m: a folha da frente grava a profundidade e poupa as de trás.
  */
 import * as THREE from 'three';
 
@@ -40,7 +44,10 @@ export function createVisibility(parts, quality) {
     }
 
     const prev = new THREE.Matrix4().makeScale(0, 0, 0);
-    return (camera, focus) => {
+    const picked = [];
+    const byRank = (a, b) => a.rank - b.rank;
+    const slots = Array.from({ length: Math.max(1, ...batches.map((b) => b.bounds.length)) }, () => ({ i: 0, rank: 0 }));
+    return (camera, focus, shadowRadius) => {
         camera.updateMatrixWorld();
         matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
         if (prev.equals(matrix)) return;
@@ -52,7 +59,8 @@ export function createVisibility(parts, quality) {
         for (const { mesh, bounds, order, initial, tint, limit, vegetation } of batches) {
             const dst = mesh.instanceMatrix.array;
             const colors = mesh.instanceColor?.array;
-            let count = 0, dirty = false;
+            let count = 0, casters = 0, dirty = false;
+            picked.length = 0;
             // Não cortar os detalhes na vista aérea. Aumentar o alcance já na subida.
             const distance = limit + 3 * Math.max(0, camera.position.y - 5);
             for (let i = 0; i < bounds.length; i++) {
@@ -70,6 +78,15 @@ export function createVisibility(parts, quality) {
                     if (!aerial && b.center.distanceToSquared(camera.position) > distance ** 2) continue;
                     if (!frustum.intersectsSphere(b)) continue;
                 }
+                const casts = mesh.castShadow && (b.center.x - focus.x) ** 2 + (b.center.z - focus.z) ** 2 < (b.radius + shadowRadius) ** 2;
+                if (casts) casters++;
+                const slot = slots[picked.length];
+                slot.i = i;
+                slot.rank = (casts ? 0 : 1e4) + Math.floor(b.center.distanceTo(camera.position) / 8);
+                picked.push(slot);
+            }
+            picked.sort(byRank);
+            for (const { i } of picked) {
                 if (order[count] !== i) {
                     order[count] = i;
                     for (let j = 0; j < 16; j++) dst[count * 16 + j] = initial[i * 16 + j];
@@ -79,6 +96,7 @@ export function createVisibility(parts, quality) {
                 count++;
             }
             mesh.count = count;
+            mesh.userData.casters = casters;
             if (dirty) {
                 mesh.instanceMatrix.needsUpdate = true;
                 if (tint) mesh.instanceColor.needsUpdate = true;

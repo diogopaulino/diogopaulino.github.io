@@ -22,6 +22,10 @@ export const ORLA_HALF = ORLA_LENGTH * 0.5;
 /** Cota do calçadão/jardim acima do nível médio do mar (m). */
 export const LAND_Y = 2.6;
 
+/** Extensão construída da orla (m). */
+export const X_WEST = -440;
+export const X_EAST = 352;
+
 /**
  * Faixas no eixo Z (cidade → mar). Cada par é [início, fim] em metros.
  */
@@ -247,18 +251,18 @@ export const VIEW_MODES = {
  */
 export const QUALITY = {
     low: {
-        id: 'low', pixelRatio: 1, shadows: true, shadowMap: 1024, shadowRadius: 45,
-        buildingsBack: 40, palms: 90, trees: 40, shrubs: 220, people: 16, cyclists: 4,
+        id: 'low', pixelRatio: 1, shadows: true, shadowMap: 1024, shadowRadius: 45, shadowEvery: 3,
+        buildingsBack: 40, palms: 90, trees: 40, shrubs: 220, people: 26, cyclists: 5,
         cars: 14, parked: 16, beachSets: 94, birds: 8, ships: 6, far: 2600
     },
     medium: {
-        id: 'medium', pixelRatio: 1.5, shadows: true, shadowMap: 2048, shadowRadius: 60,
-        buildingsBack: 70, palms: 170, trees: 80, shrubs: 520, people: 34, cyclists: 8,
+        id: 'medium', pixelRatio: 1.5, shadows: true, shadowMap: 2048, shadowRadius: 60, shadowEvery: 2,
+        buildingsBack: 70, palms: 170, trees: 80, shrubs: 520, people: 68, cyclists: 10,
         cars: 26, parked: 34, beachSets: 154, birds: 14, ships: 10, far: 4200
     },
     high: {
-        id: 'high', pixelRatio: 2, shadows: true, shadowMap: 4096, shadowRadius: 75,
-        buildingsBack: 100, palms: 260, trees: 120, shrubs: 900, people: 56, cyclists: 12,
+        id: 'high', pixelRatio: 2, shadows: true, shadowMap: 3072, shadowRadius: 64, shadowEvery: 2,
+        buildingsBack: 100, palms: 260, trees: 120, shrubs: 900, people: 124, cyclists: 14,
         cars: 40, parked: 52, beachSets: 210, birds: 20, ships: 14, far: 5200
     }
 };

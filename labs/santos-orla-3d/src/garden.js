@@ -6,7 +6,7 @@
  * bordaduras brancas ao longo dos caminhos sinuosos.
  */
 import * as THREE from 'three';
-import { createPalmKit, createTreeKit, createShrubKit, instanceKit } from '../../shared/gfx/flora.js';
+import { palmKit, treeKit, shrubKit, plant } from './flora.js';
 import { seeded } from '../../shared/gfx/core.js';
 import { ZONES, CANALS, LAND_Y, GARDEN_KEEPOUT, PLATFORMS, groundY } from './config.js';
 import { gardenPathA, gardenPathB, X_WEST, X_EAST } from './terrain.js';
@@ -33,18 +33,20 @@ export function createGarden(quality, terrain) {
         && !cross.some((cx) => Math.abs(x - cx) < m + 0.6);
 
     const facadeView = (x) => Math.abs(x - 86) < 7.5 || Math.abs(x + 18) < 6.5;
-    const fronds = quality.id === 'high' ? 21 : quality.id === 'low' ? 13 : 16;
+    const low = quality.id === 'low';
+    const fronds = quality.id === 'high' ? 19 : low ? 13 : 16;
+    const density = low ? 0.7 : 1;
     const kits = {
-        imperial: [createPalmKit({ kind: 'imperial', fronds, seed: 1 }), createPalmKit({ kind: 'imperial', fronds, seed: 2 })],
-        coco: [createPalmKit({ kind: 'coco', seed: 3 }), createPalmKit({ kind: 'coco', seed: 4 })],
-        amendoeira: [createTreeKit({ kind: 'amendoeira', seed: 1 }), createTreeKit({ kind: 'amendoeira', seed: 2 }), createTreeKit({ kind: 'amendoeira', seed: 5 })],
-        round: [createTreeKit({ kind: 'round', seed: 3 }), createTreeKit({ kind: 'round', seed: 6 })],
-        ipe: [createTreeKit({ kind: 'ipe', seed: 4 }), createTreeKit({ kind: 'ipe', seed: 7, flowerColor: '#eb6da8' })],
+        imperial: [palmKit({ kind: 'imperial', fronds, seed: 1 }), palmKit({ kind: 'imperial', fronds, seed: 2 })],
+        coco: [palmKit({ kind: 'coco', fronds: low ? 13 : 17, seed: 3 })],
+        amendoeira: [treeKit({ kind: 'amendoeira', density, seed: 1 }), treeKit({ kind: 'amendoeira', density, seed: 5 })],
+        round: [treeKit({ kind: 'round', cell: 'oiti', density, seed: 3 })],
+        ipe: [treeKit({ kind: 'ipe', cell: 'ipeAmarelo', density, seed: 4 }), treeKit({ kind: 'ipe', cell: 'ipeRosa', density, seed: 7 })],
         shrub: [
-            createShrubKit({ seed: 1, hue: 112 }),
-            createShrubKit({ seed: 2, flowers: 42, flowerColor: '#e63956', hue: 108 }),
-            createShrubKit({ seed: 3, flowers: 42, flowerColor: '#f6cf38', hue: 104 }),
-            createShrubKit({ seed: 4, flowers: 36, flowerColor: '#faf6ee', hue: 118 })
+            shrubKit({ seed: 1, clipped: true }),
+            shrubKit({ seed: 2, cell: 'florVermelha' }),
+            shrubKit({ seed: 3, cell: 'florAmarela' }),
+            shrubKit({ seed: 4, cell: 'florBranca' })
         ]
     };
     const lists = {};
@@ -75,6 +77,12 @@ export function createGarden(quality, terrain) {
             put('imperial', i, { x: x + 4, y: LAND_Y + 0.05, z: (ZONES.median[0] + ZONES.median[1]) / 2, rot: rnd() * 6.28, scale: 0.82 + rnd() * 0.14 });
         }
         i++;
+    }
+
+    // Alameda do canteiro da Av. Ana Costa, que entra pela cidade
+    for (let z = -38; z > -475; z -= 12) {
+        if (Math.abs((96 + z) % 64) < 5) continue;
+        put('imperial', i++, { x: -104, y: LAND_Y, z, rot: rnd() * 6.28, scale: 0.72 + 0.06 * Math.cos(z) });
     }
 
     // Oitis na calçada dos prédios
@@ -129,21 +137,16 @@ export function createGarden(quality, terrain) {
     }
 
     // Cercas vivas podadas nas bordas do jardim junto ao passeio da praia
-    const hedgeStep = quality.shrubs > 700 ? 1.55 : 2.35;
+    const hedgeStep = quality.shrubs > 700 ? 0.92 : 1.3;
     for (let x = X_WEST + 4; x < X_EAST - 2; x += hedgeStep) {
         if (inCanal(x, 1.5) || cross.some((cx) => Math.abs(x - cx) < 2.2) || kiosks.some((q) => Math.abs(q - x) < 8)
             || postos.some((p) => Math.abs(p.x - x) < 5)) continue;
         if (Math.floor((x + 500) / 22) % 3 === 0) continue;
-        put('shrub', 0, { x, y: LAND_Y + 0.02, z: ZONES.garden[1] - 0.65, rot: rnd() * 6.28, scale: 0.76 + rnd() * 0.18 });
+        put('shrub', 0, { x, y: LAND_Y + 0.02, z: ZONES.garden[1] - 0.65, rot: rnd() * 6.28, scale: 1.02 + rnd() * 0.14, scaleY: 0.86 });
     }
 
     for (const { kit, items } of Object.values(lists)) {
-        if (!items.length) continue;
-        for (const part of kit.parts) {
-            // Preserva o verde vivo tropical e as cores das flores sem achatar para oliva acinzentado
-            if (part.material.alphaTest) part.material.color.set(0xe4e8cf);
-        }
-        root.add(instanceKit(kit, items, { castShadow: true, receiveShadow: true }));
+        if (items.length) root.add(plant(kit, items));
     }
 
     return { root, trees: taken, update() {}, setNight() {} };

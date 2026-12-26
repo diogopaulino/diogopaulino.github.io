@@ -111,6 +111,80 @@ export function ride(h, phase) {
     }
 }
 
+/**
+ * Poses paradas. As do kit (sit, lean, wave, talk, idle) servem de base; aqui entram as que
+ * tiram o ar de manequim: pernas cruzadas, recostado na cadeira de praia, deitado na canga,
+ * mão na cintura, celular na mão, copo na mesa.
+ */
+export function pose(h, mode, t) {
+    const b = h.bones;
+    const breath = Math.sin(t * 1.3);
+    if (mode === 'cross' || mode === 'drink') {
+        poseHuman(h, 'sit', t);
+        if (mode === 'cross') {
+            b.thighR.rotation.set(-1.72, 0.12, 0.2);
+            b.shinR.rotation.x = 1.2;
+            b.footR.rotation.x = 0.35 + Math.sin(t * 2.1) * 0.08;
+            b.armL.rotation.set(-0.2, 0, 0.32);
+            b.foreL.rotation.set(-1.0, 0, -0.55);
+        } else {
+            const sip = Math.max(0, Math.sin(t * 0.42)) ** 6;
+            b.armR.rotation.set(-0.62 - sip * 0.5, 0, -0.1 + sip * 0.12);
+            b.foreR.rotation.set(-0.95 - sip * 1.2, 0, 0.3 * sip);
+            b.spine.rotation.x = 0.16;
+        }
+    } else if (mode === 'lounge') {
+        poseHuman(h, 'sit', t);
+        b.hips.rotation.x = -0.5;
+        b.spine.rotation.x = 0.02;
+        b.chest.rotation.x = 0.04 + breath * 0.008;
+        b.neck.rotation.x = 0.16;
+        for (const s of [-1, 1]) {
+            const L = s > 0;
+            (L ? b.thighL : b.thighR).rotation.set(-0.98 - (L ? 0.12 : 0), 0, s * 0.1);
+            (L ? b.shinL : b.shinR).rotation.x = L ? 1.02 : 0.72;
+            (L ? b.footL : b.footR).rotation.x = -0.1;
+            (L ? b.armL : b.armR).rotation.set(-0.12, 0, s * 0.2);
+            (L ? b.foreL : b.foreR).rotation.set(-0.92, 0, -s * 0.12);
+        }
+    } else if (mode === 'lie') {
+        poseHuman(h, 'idle', t, 1);
+        b.hips.position.set(0, 0.13, 0.02);
+        b.hips.rotation.set(-Math.PI / 2, 0, 0);
+        b.spine.rotation.set(0.03, 0, 0);
+        b.chest.rotation.set(0.05 + breath * 0.01, 0, 0);
+        b.neck.rotation.set(0.12, 0, 0);
+        b.head.rotation.set(0.1, 0.3, 0);
+        b.thighL.rotation.set(-0.72, 0, 0.1);
+        b.shinL.rotation.set(1.32, 0, 0);
+        b.footL.rotation.set(0.3, 0, 0);
+        b.thighR.rotation.set(-0.03, 0, -0.08);
+        b.shinR.rotation.set(0.05, 0, 0);
+        b.footR.rotation.set(0.5, 0, 0);
+        b.armL.rotation.set(-0.1, 0, 2.5);
+        b.foreL.rotation.set(0, 0, 1.5);
+        b.armR.rotation.set(0.04, 0, -0.3);
+        b.foreR.rotation.set(-0.25, 0, 0.6);
+    } else if (mode === 'hips' || mode === 'phone') {
+        poseHuman(h, 'idle', t);
+        // peso em uma perna só: quadril cai para o lado livre e o tronco compensa
+        b.hips.rotation.z = 0.07;
+        b.spine.rotation.z = -0.07;
+        b.thighL.rotation.z = -0.03;
+        b.thighR.rotation.set(-0.16, 0, -0.14);
+        b.shinR.rotation.x = 0.26;
+        if (mode === 'hips') {
+            b.armL.rotation.set(0.3, 0, 0.62);
+            b.foreL.rotation.set(-0.5, 0, -1.35);
+        } else {
+            b.armR.rotation.set(-0.42, 0, 0.04);
+            b.foreR.rotation.set(-1.72, 0, 0.36);
+            b.head.rotation.set(0.3 + breath * 0.01, -0.12, 0);
+            b.neck.rotation.set(0.14, -0.1, 0);
+        }
+    } else poseHuman(h, mode, t);
+}
+
 export function stride(h, phase, speed) {
     const run = speed > 2.4;
     const effort = Math.min(1, speed / (run ? 4.2 : 1.4));

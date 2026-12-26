@@ -1,0 +1,565 @@
+/**
+ * Chão e alvenaria da orla num material só: areia, asfalto, pedra portuguesa, ciclovia,
+ * gramado, concreto, píer de tábuas, paredes dos marcos, cantaria da Basílica, telhas e
+ * corrimãos de aço na mesma malha, em fatias de ~200 m.
+ *
+ * Texturas em array (uma camada por superfície), duas leituras por pixel em vez de quatro:
+ *   cor     RGB em sRGB
+ *   relevo  R, G = inclinação (nx, ny) · B = rugosidade · A = cavidade (luz ambiente)
+ *
+ * Cada vértice traz a superfície (código) e um tom. O que é pintura e não textura sai de
+ * conta em metros do mundo: faixas da pista, faixa de pedestres, bordas da ciclovia,
+ * friso do calçadão e a linha úmida da areia, que acompanha o espraiamento.
+ *
+ * Relevo sem tangentes: o UV é sempre um par de eixos do mundo, então a inclinação soma
+ * direto na normal de mundo (chão: x, z; parede: eixo horizontal e y).
+ */
+import * as THREE from 'three';
+import { clamp, lerp, smoothstep, seeded } from '../../shared/gfx/core.js';
+import { LAND_Y, ZONES } from './config.js';
+import { shadowSubset } from './flora.js';
+import { WASH_GLSL } from './batch.js';
+import { night } from './lights.js';
+
+/** Códigos de superfície. Os que passam de 5 reaproveitam uma camada de textura. */
+export const S = {
+    asphalt: 0, concrete: 1, mosaic: 2, grass: 3, sand: 4, plaster: 5,
+    crosswalk: 6, bike: 7, metal: 8, avenue: 9, soil: 10, canal: 11, path: 12,
+    wall: 13, ashlar: 14, tile: 15, planks: 16
+};
+const LAYERS = 8;
+const TILE = 6;
+const PLANKS = 7;
+
+/** Ruído de valor periódico: `cells` células no lado, interpolação suave. */
+function field(size, cells, seed) {
+    const rnd = seeded(seed);
+    const grid = Float32Array.from({ length: cells * cells }, rnd);
+    const out = new Float32Array(size * size);
+    const at = new Int32Array(size);
+    const mix = new Float32Array(size);
+    for (let i = 0; i < size; i++) {
+        const f = (i / size) * cells;
+        at[i] = Math.floor(f);
+        const t = f - at[i];
+        mix[i] = t * t * (3 - 2 * t);
+    }
+    for (let y = 0; y < size; y++) {
+        const r0 = at[y] * cells;
+        const r1 = ((at[y] + 1) % cells) * cells;
+        const ty = mix[y];
+        for (let x = 0; x < size; x++) {
+            const c0 = at[x];
+            const c1 = (c0 + 1) % cells;
+            const a = grid[r0 + c0] + (grid[r0 + c1] - grid[r0 + c0]) * mix[x];
+            const b = grid[r1 + c0] + (grid[r1 + c1] - grid[r1 + c0]) * mix[x];
+            out[y * size + x] = a + (b - a) * ty;
+        }
+    }
+    return out;
+}
+
+function groundTextures(size) {
+    const n = size * size;
+    const mask = size - 1;
+    const color = new Uint8Array(n * 4 * LAYERS);
+    const relief = new Uint8Array(n * 4 * LAYERS);
+    const k = size / 512;
+    /** Altura → inclinação e cavidade; `shade(i)` devolve [r, g, b, rugosidade] em `out`. */
+    const out = [0, 0, 0, 1];
+    const bake = (layer, h, strength, shade) => {
+        const base = layer * n * 4;
+        const s = strength * k;
+        for (let y = 0; y < size; y++) {
+            const row = y * size;
+            const up = ((y - 1) & mask) * size;
+            const dn = ((y + 1) & mask) * size;
+            for (let x = 0; x < size; x++) {
+                const i = row + x;
+                const l = h[row + ((x - 1) & mask)];
+                const r = h[row + ((x + 1) & mask)];
+                const nx = (l - r) * s;
+                const ny = (h[up + x] - h[dn + x]) * s;
+                const il = 1 / Math.sqrt(nx * nx + ny * ny + 1);
+                const cavity = Math.max(0, (l + r + h[up + x] + h[dn + x]) * 0.25 - h[i]);
+                shade(i, x, y);
+                const o = base + i * 4;
+                relief[o] = (nx * il * 0.5 + 0.5) * 255;
+                relief[o + 1] = (ny * il * 0.5 + 0.5) * 255;
+                relief[o + 2] = out[3] * 255;
+                relief[o + 3] = (1 - Math.min(0.5, cavity * 2)) * 255;
+                color[o] = clamp(out[0], 0, 1) * 255;
+                color[o + 1] = clamp(out[1], 0, 1) * 255;
+                color[o + 2] = clamp(out[2], 0, 1) * 255;
+                color[o + 3] = 255;
+            }
+        }
+    };
+    const set = (r, g, b, rough) => { out[0] = r; out[1] = g; out[2] = b; out[3] = rough; };
+    const rnd = seeded(0x9d0e);
+    const grain = Float32Array.from({ length: n }, rnd);
+    const fine = field(size, size >> 1, 3);
+    const mid = field(size, 42, 5);
+    const wide = field(size, 7, 8);
+    const h = new Float32Array(n);
+
+    // ---- asfalto: brita clara e escura presa no ligante, sem trincas repetidas no tile ----
+    {
+        const stone = field(size, Math.round(size / 3.2), 21);
+        for (let i = 0; i < n; i++) h[i] = smoothstep(0.42, 0.72, stone[i]) * 0.8 + grain[i] * 0.2;
+        bake(S.asphalt, h, 1.5, (i) => {
+            const chip = smoothstep(0.62, 0.86, stone[i]) * (0.3 + grain[i] * 0.7);
+            const v = 0.29 + (wide[i] - 0.5) * 0.035 + (mid[i] - 0.5) * 0.03 + chip * 0.15 - (1 - h[i]) * 0.045;
+            set(v * 1.01, v, v * 0.985, 0.9 - chip * 0.16);
+        });
+    }
+
+    // ---- concreto: poros, manchas largas e junta seca na borda da placa ----
+    {
+        const pores = new Float32Array(n);
+        for (let q = 0; q < 900 * k * k; q++) pores[Math.floor(rnd() * n)] = 0.5 + rnd() * 0.5;
+        const e = Math.max(1, Math.round(2.4 * k));
+        for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+            const i = y * size + x;
+            const edge = Math.min(x, y, size - 1 - x, size - 1 - y);
+            h[i] = 0.7 + fine[i] * 0.1 + grain[i] * 0.06 + (mid[i] - 0.5) * 0.1 - pores[i] * 0.3 - (edge < e ? 0.5 : 0);
+        }
+        bake(S.concrete, h, 1.7, (i) => {
+            const v = 0.74 + (wide[i] - 0.5) * 0.09 + (mid[i] - 0.5) * 0.05 + (grain[i] - 0.5) * 0.045 - (h[i] < 0.45 ? 0.22 : 0);
+            set(v, v * 0.985, v * 0.955, 0.86 + (mid[i] - 0.5) * 0.12);
+        });
+    }
+
+    // ---- pedra portuguesa: ondas largas pretas e brancas, pedra assentada à mão ----
+    {
+        const cells = 88;
+        const hash = (a, b, salt) => {
+            let q = (a * 374761393 + b * 668265263 + salt * 1442695041) | 0;
+            q = Math.imul(q ^ (q >>> 13), 1274126177);
+            return ((q ^ (q >>> 16)) >>> 0) / 4294967296;
+        };
+        const id = new Float32Array(n);
+        const dark = new Uint8Array(n);
+        const skew = Float32Array.from({ length: cells * cells }, (_, i) => (hash(i % cells, Math.floor(i / cells), 19) - 0.5) * 0.16);
+        const tone = Float32Array.from({ length: cells * cells }, (_, i) => hash(i % cells, Math.floor(i / cells), 7));
+        const shift = Float32Array.from({ length: cells }, (_, r) => (r & 1) * 0.48 + (hash(0, r, 3) - 0.5) * 0.22);
+        for (let x = 0; x < size; x++) {
+            const u = x / size;
+            const wave = 2.85 * Math.sin(u * Math.PI * 4) + 0.35 * Math.sin(u * Math.PI * 8 + 1.1);
+            for (let y = 0; y < size; y++) {
+                const rv = (y / size) * cells - wave;
+                const rj = Math.floor(rv);
+                const fv = rv - rj;
+                const row = ((rj % cells) + cells) % cells;
+                const cu = u * cells + shift[row];
+                const ci = Math.floor(cu);
+                const cell = row * cells + (((ci % cells) + cells) % cells);
+                const fu = cu - ci + skew[cell] * (fv - 0.5);
+                const edge = Math.min(fu, 1 - fu, fv, 1 - fv);
+                const i = y * size + x;
+                id[i] = tone[cell];
+                h[i] = smoothstep(0.045, 0.18, edge) * (0.78 + 0.22 * smoothstep(0.16, 0.46, edge) + (tone[cell] - 0.5) * 0.14);
+                dark[i] = row % 22 < 8 ? 1 : 0;
+            }
+        }
+        bake(S.mosaic, h, 3.1, (i) => {
+            const joint = 1 - smoothstep(0.22, 0.62, h[i]);
+            const v = dark[i] ? 0.19 + id[i] * 0.09 : 0.76 + id[i] * 0.16;
+            set(lerp(v * (dark[i] ? 0.98 : 1.02), 0.46, joint), lerp(v * 0.99, 0.44, joint), lerp(v * (dark[i] ? 1.03 : 0.93), 0.4, joint),
+                lerp((dark[i] ? 0.46 : 0.52) + id[i] * 0.18, 0.94, joint));
+        });
+    }
+
+    // ---- grama: folhas curtas deitadas em todas as direções, tufos e palha seca ----
+    {
+        h.fill(0);
+        const hue = new Float32Array(n);
+        const blades = 15000 * k * k;
+        for (let q = 0; q < blades; q++) {
+            let x = rnd() * size;
+            let y = rnd() * size;
+            const a = rnd() * Math.PI * 2;
+            const len = (5 + rnd() * 10) * k;
+            const top = 0.35 + rnd() * 0.65;
+            const tint = rnd();
+            const bend = (rnd() - 0.5) * 0.12;
+            for (let s = 0; s < len; s++) {
+                const i = (Math.floor(y) & mask) * size + (Math.floor(x) & mask);
+                const v = top * (0.45 + 0.55 * (s / len));
+                if (v > h[i]) { h[i] = v; hue[i] = tint; }
+                x += Math.cos(a + bend * s);
+                y += Math.sin(a + bend * s);
+            }
+        }
+        bake(S.grass, h, 1.5, (i) => {
+            const v = 0.4 + h[i] * 0.72 + (mid[i] - 0.5) * 0.14;
+            const dry = Math.max(0, hue[i] - 0.86) * 4.4 + Math.max(0, wide[i] - 0.66) * 0.9;
+            set(v * (0.47 + dry * 0.42 + hue[i] * 0.09), v * (0.68 + dry * 0.1), v * (0.25 + dry * 0.12), 0.9);
+        });
+    }
+
+    // ---- areia: grão fino e batido, marolinhas de vento e pegadas já gastas ----
+    {
+        for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+            const i = y * size + x;
+            h[i] = 0.5 + (wide[i] - 0.5) * 0.5 + (mid[i] - 0.5) * 0.13 + fine[i] * 0.05 + grain[i] * 0.045
+                + Math.sin(Math.PI * 2 * ((y / size) * 15 + wide[i] * 1.6)) * 0.018;
+        }
+        for (let q = 0; q < 74; q++) {
+            const cx = rnd() * size;
+            const cy = rnd() * size;
+            const a = rnd() * Math.PI * 2;
+            const rx = (8 + rnd() * 6) * k;
+            const ry = rx * (0.4 + rnd() * 0.12);
+            const deep = 0.1 + rnd() * 0.16;
+            const c = Math.cos(a);
+            const s = Math.sin(a);
+            const reach = Math.ceil(rx * 1.5);
+            for (let j = -reach; j <= reach; j++) for (let i = -reach; i <= reach; i++) {
+                const ex = (i * c + j * s) / rx;
+                const ey = (j * c - i * s) / ry;
+                const d = ex * ex + ey * ey;
+                if (d > 2.2) continue;
+                // cova com a borda levemente empurrada para fora
+                const o = (Math.floor(cy + j) & mask) * size + (Math.floor(cx + i) & mask);
+                h[o] += d < 1 ? -deep * (1 - d) ** 1.4 : 0.045 * Math.sin((d - 1) / 1.2 * Math.PI);
+            }
+        }
+        bake(S.sand, h, 2.6, (i) => {
+            const v = 0.735 + (h[i] - 0.5) * 0.11 + (grain[i] - 0.5) * 0.075 + (grain[i] > 0.986 ? 0.1 : grain[i] < 0.012 ? -0.17 : 0);
+            set(v * 1.005, v * 0.905, v * 0.755, 0.94);
+        });
+    }
+
+    // ---- reboco de muro: massa rugosa e escorridos ----
+    {
+        const streak = field(size, 26, 61);
+        for (let i = 0; i < n; i++) h[i] = 0.5 + (mid[i] - 0.5) * 0.3 + fine[i] * 0.18 + grain[i] * 0.1;
+        bake(S.plaster, h, 1.4, (i, x, y) => {
+            const drip = streak[(y >> 4) * size + x] - 0.5;
+            const v = 0.86 + (wide[i] - 0.5) * 0.09 + drip * 0.05 + (grain[i] - 0.5) * 0.03;
+            set(v, v * 0.99, v * 0.965, 0.88);
+        });
+    }
+
+    // ---- telha capa-canal: 10 canais por 8 fiadas, limo nas fiadas mais úmidas ----
+    {
+        const tone = Float32Array.from({ length: 80 }, rnd);
+        for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+            const cu = (x / size) * 10;
+            const rv = (y / size) * 8;
+            h[y * size + x] = Math.sin((cu % 1) * Math.PI) ** 0.7 * 0.75 + (rv % 1) * 0.22;
+        }
+        bake(TILE, h, 3, (i, x, y) => {
+            const rv = (y / size) * 8;
+            const id = tone[Math.floor(rv) * 10 + Math.floor((x / size) * 10)];
+            const moss = smoothstep(0.58, 0.85, wide[i] * 0.6 + mid[i] * 0.4);
+            const v = (0.62 + h[i] * 0.5) * (0.8 + id * 0.34) * (rv % 1 < 0.1 ? 0.66 : 1) * (0.95 + grain[i] * 0.1);
+            set(v * lerp(0.7, 0.44, moss), v * lerp(0.47, 0.4, moss), v * lerp(0.37, 0.31, moss), 0.84);
+        });
+    }
+
+    // ---- tábuas do píer: 14 réguas por módulo, veio comprido e topo desencontrado ----
+    {
+        const boards = 14;
+        const tone = Float32Array.from({ length: boards }, rnd);
+        const butt = Float32Array.from({ length: boards }, rnd);
+        const gap = 0.05;
+        for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+            const bu = (x / size) * boards;
+            const b = Math.floor(bu);
+            const f = bu - b;
+            const end = Math.abs((y / size + butt[b]) % 1 - 0.5) * size;
+            const veio = fine[(((y >> 4) + b * 37) & mask) * size + x] * 0.6 + grain[(((y >> 5) + b * 11) & mask) * size + x] * 0.4;
+            h[y * size + x] = (f < gap || f > 1 - gap ? 0 : 0.72) + (end < 1.5 * k ? -0.6 : 0) + veio * 0.2;
+        }
+        bake(PLANKS, h, 1.6, (i, x) => {
+            const b = Math.floor((x / size) * boards);
+            const v = (h[i] < 0.4 ? 0.25 : 0.62 + (h[i] - 0.8) * 1.1) * (0.82 + tone[b] * 0.3) * (0.92 + wide[i] * 0.16);
+            // ipê tomado pela maresia: cinza prateado com fundo castanho
+            set(v * 0.94, v * 0.82, v * 0.68, 0.8);
+        });
+    }
+
+    const pack = (data, srgb) => {
+        const t = new THREE.DataArrayTexture(data, size, size, LAYERS);
+        t.format = THREE.RGBAFormat;
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.magFilter = THREE.LinearFilter;
+        t.minFilter = THREE.LinearMipmapLinearFilter;
+        t.generateMipmaps = true;
+        t.anisotropy = 8;
+        t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+        t.needsUpdate = true;
+        return t;
+    };
+    return { color: pack(color, true), relief: pack(relief, false) };
+}
+
+const n2 = (v) => v.toFixed(3);
+const lane = (ZONES.roadN[1] - ZONES.roadN[0]) / 3;
+const PAINT = /* glsl */ `
+float bandAt(float d, float half_, float aa) { return 1.0 - smoothstep(half_ - aa, half_ + aa, abs(d)); }
+/** Tinta viária: x = cobertura, y = amarelo. Desgaste vem do grão da brita. */
+float roadPaint(vec3 p, int code, float wear) {
+    float ax = fwidth(p.x) + 0.004;
+    float az = fwidth(p.z) + 0.004;
+    float k = 0.0;
+    if (code == 9) {
+        float d = min(abs(p.x + 109.0), abs(p.x + 99.0));
+        k = bandAt(d, 0.07, ax) * bandAt(fract(p.z / 6.0) - 0.25, 0.25, az / 6.0);
+    } else {
+        float base = p.z < ${n2(ZONES.median[0])} ? ${n2(ZONES.roadN[0])} : ${n2(ZONES.roadS[0])};
+        float q = p.z - base;
+        if (code == 6) k = bandAt(fract(q / 0.98) - 0.25, 0.25, az / 0.98) * step(0.35, q) * step(q, ${n2(lane * 3 - 0.35)});
+        else {
+            float dash = bandAt(fract(p.x / 7.0) - 0.25, 0.25, ax / 7.0);
+            k = max(bandAt(q - ${n2(lane)}, 0.065, az), bandAt(q - ${n2(lane * 2)}, 0.065, az)) * dash;
+        }
+    }
+    return k * smoothstep(0.02, 0.5, wear);
+}`;
+
+export function groundMaterial(size, uTime) {
+    const tex = groundTextures(size);
+    const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: 0.95 });
+    m.name = 'orlaGround';
+    m.onBeforeCompile = (sh) => {
+        sh.uniforms.uColor = { value: tex.color };
+        sh.uniforms.uRelief = { value: tex.relief };
+        sh.uniforms.uSandTime = uTime;
+        sh.uniforms.uNight = night;
+        sh.vertexShader = sh.vertexShader
+            .replace('#include <common>', '#include <common>\nattribute vec2 aUv;\nattribute vec4 aGround;\nvarying vec4 vGround;\nvarying vec3 vWp;\nvarying vec2 vGuv;')
+            .replace('#include <begin_vertex>', `#include <begin_vertex>
+                vGround = vec4(aGround.rgb, aGround.a * 255.0);
+                vGuv = aUv;
+                vWp = (modelMatrix * vec4(position, 1.0)).xyz;`)
+            // caminhos, canteiros e mosaico assentam sobre a grama: folga de profundidade ao longe
+            .replace('#include <project_vertex>', `#include <project_vertex>
+                if (vGround.a > 11.5 && vGround.a < 12.5 || vGround.a > 9.5 && vGround.a < 10.5 || vGround.a > 1.5 && vGround.a < 2.5) gl_Position.z -= 0.00006 * gl_Position.w;`);
+        sh.fragmentShader = sh.fragmentShader
+            .replace('#include <common>', `#include <common>
+                uniform highp sampler2DArray uColor;
+                uniform highp sampler2DArray uRelief;
+                uniform float uSandTime;
+                uniform float uNight;
+                varying vec4 vGround;
+                varying vec3 vWp;
+                varying vec2 vGuv;
+                int groundCode;
+                vec4 relief;
+                float groundBump, groundWet, groundGloss;
+                ${PAINT}
+                ${WASH_GLSL}`)
+            .replace('#include <map_fragment>', `
+                groundCode = int(vGround.a + 0.5);
+                int layer = groundCode < 6 ? groundCode : (groundCode == 6 || groundCode == 9) ? 0
+                    : groundCode == 13 || groundCode == 14 ? 5 : groundCode == 15 ? 6 : groundCode == 16 ? 7 : 1;
+                vec3 at = vec3(vGuv, float(layer));
+                relief = texture(uRelief, at);
+                vec3 base = texture(uColor, at).rgb;
+                groundBump = 0.55;
+                groundWet = 0.0;
+                groundGloss = 0.0;
+                // superfícies largas: segunda leitura girada e ampliada apaga a repetição
+                float macro = 1.0;
+                if (layer == 0 || layer == 3 || layer == 4) {
+                    vec3 far = texture(uColor, vec3(vGuv.yx * 0.173 + 0.31, float(layer))).rgb;
+                    vec3 wide = texture(uColor, vec3(vGuv * 0.031 + 0.67, float(layer))).rgb;
+                    vec3 mean = layer == 0 ? vec3(0.078) : layer == 3 ? vec3(0.13, 0.27, 0.042) : vec3(0.5, 0.395, 0.265);
+                    base *= mix(vec3(1.0), far * wide / (mean * mean), layer == 4 ? 0.62 : 0.4);
+                }
+                base *= vGround.rgb;`)
+            .replace('#include <color_fragment>', `
+                if (layer == 0) {
+                    // trilha polida dos pneus, óleo no meio da faixa, sarjeta escura
+                    if (vWp.z > ${n2(ZONES.roadN[0] - 0.1)} && vWp.z < ${n2(ZONES.roadS[1] + 0.1)}) {
+                        float q = vWp.z - (vWp.z < ${n2(ZONES.median[0])} ? ${n2(ZONES.roadN[0])} : ${n2(ZONES.roadS[0])});
+                        float across = fract(q / ${n2(lane)}) - 0.5;
+                        groundGloss = exp(-pow((abs(across) - 0.24) * 11.5, 2.0));
+                        float oil = exp(-pow(across * 9.0, 2.0));
+                        float gutter = 1.0 - smoothstep(0.0, 0.5, min(q, ${n2(lane * 3)} - q));
+                        base *= 1.0 + groundGloss * 0.1 - oil * 0.13 - gutter * 0.28;
+                    }
+                    float paint = roadPaint(vWp, groundCode, relief.a * 1.2 - 0.3 + base.r * 2.0);
+                    base = mix(base, vec3(0.72, 0.715, 0.68), paint * 0.9);
+                    groundGloss = max(groundGloss * 0.7, paint * 0.5);
+                } else if (layer == 2) {
+                    // friso: fiadas branca, preta e branca acompanhando a guia
+                    float d = 9.0;
+                    if (vWp.z < ${n2(ZONES.walk[1] + 0.05)} && vWp.z > ${n2(ZONES.walk[0] - 0.05)}) d = min(vWp.z - ${n2(ZONES.walk[0])}, ${n2(ZONES.walk[1])} - vWp.z);
+                    else if (vWp.z < ${n2(ZONES.wall + 0.05)} && vWp.z > ${n2(ZONES.promenade[0] - 0.05)} && vWp.x < 258.0) d = min(vWp.z - ${n2(ZONES.promenade[0])}, ${n2(ZONES.wall)} - vWp.z);
+                    if (d < 0.4) {
+                        float aa = fwidth(vWp.z) + 0.004;
+                        float joint = smoothstep(0.62, 0.95, relief.a);
+                        vec3 band = mix(vec3(0.62, 0.6, 0.54), vec3(0.03, 0.031, 0.035), bandAt(d - 0.22, 0.07, aa));
+                        base = mix(base, band * mix(0.6, 1.0, joint), 1.0 - smoothstep(0.36 - aa, 0.36 + aa, d));
+                    }
+                    groundBump = 0.9;
+                } else if (layer == 3) groundBump = 0.85;
+                else if (layer == 4) {
+                    float sw = sin(uSandTime * 0.52 + vWp.x * 0.045 + sin(vWp.x * 0.011) * 2.2) * 0.08;
+                    float n = sin(vWp.x * 0.071) * 1.4 + sin(vWp.x * 0.193 + 1.0) * 0.85 + sin(vWp.x * 0.53) * 0.32;
+                    float h = vWp.y - n * 0.024 - sw * 0.45;
+                    // faixa úmida compacta + lâmina recém-lavada que espelha o céu
+                    groundWet = 1.0 - smoothstep(0.1, 0.6, h);
+                    float mirror = 1.0 - smoothstep(0.02, 0.24, h);
+                    // linha de detrito da maré alta: conchinhas e folhas
+                    float wrack = exp(-pow((h - 0.62) * 16.0, 2.0)) * (0.35 + 0.65 * step(0.62, relief.b * 0.2 + fract(sin(dot(floor(vWp.xz * 7.0), vec2(12.9, 78.2))) * 43758.5)));
+                    base = mix(base, vec3(0.19, 0.15, 0.1), wrack * 0.34);
+                    // junto à mureta a areia fica solta e mais clara
+                    base *= 1.0 + 0.1 * (1.0 - smoothstep(47.0, 70.0, vWp.z));
+                    base *= mix(vec3(1.0), vec3(0.4, 0.385, 0.375), groundWet);
+                    groundBump = 1.05 * (1.0 - groundWet * 0.9);
+                    groundGloss = max(groundWet * groundWet * 0.76, mirror * 0.94);
+                } else if (groundCode == 7) {
+                    float edge = min(abs(vWp.z - ${n2(ZONES.bike[0])}), abs(vWp.z - ${n2(ZONES.bike[1])}));
+                    float aa = fwidth(vWp.z) + 0.004;
+                    float mid = abs(vWp.z - ${n2((ZONES.bike[0] + ZONES.bike[1]) / 2)});
+                    float tyre = exp(-pow((mid - 0.72) * 3.6, 2.0));
+                    base *= 1.0 - tyre * 0.12;
+                    float worn = smoothstep(0.3, 0.75, relief.a);
+                    base = mix(base, vec3(0.74, 0.72, 0.66), bandAt(edge - 0.115, 0.058, aa) * 0.92 * worn);
+                    float dash = bandAt(fract(vWp.x / 4.0) - 0.275, 0.275, (fwidth(vWp.x) + 0.004) / 4.0);
+                    base = mix(base, vec3(0.78, 0.55, 0.06), bandAt(mid, 0.05, aa) * dash * 0.95 * worn);
+                    groundBump = 0.3;
+                    groundGloss = tyre * 0.2;
+                } else if (groundCode == 11) {
+                    // calha: limo até a marca da maré e escorridos
+                    float slime = 1.0 - smoothstep(0.95, 1.5 + (base.r - 0.5) * 1.2, vWp.y);
+                    base = mix(base, base * vec3(0.3, 0.36, 0.2), slime * 0.85);
+                    groundGloss = slime * 0.4;
+                } else if (groundCode == 14) {
+                    // cantaria: blocos de 1,15 × 0,46 m contrafiados, cada um com seu tom
+                    vec3 fn = abs(cross(dFdx(vWp), dFdy(vWp)));
+                    vec2 q = vec2(fn.x > fn.z ? vWp.z : vWp.x, vWp.y) / vec2(1.15, 0.46);
+                    float course = floor(q.y);
+                    q.x += 0.5 * mod(course, 2.0);
+                    vec2 e = abs(fract(q) - 0.5);
+                    vec2 aa = fwidth(q) + 0.002;
+                    float sharp = 1.0 - smoothstep(0.08, 0.42, max(aa.x, aa.y));
+                    float joint = max(smoothstep(0.488 - aa.x, 0.488 + aa.x, e.x), smoothstep(0.47 - aa.y, 0.47 + aa.y, e.y));
+                    float block = fract(sin(dot(vec2(floor(q.x), course), vec2(12.9898, 78.233))) * 43758.5453);
+                    base *= mix(1.0, (0.86 + 0.24 * block) * (1.0 - 0.36 * joint), sharp);
+                    groundBump = 0.7;
+                } else if (groundCode == 15) groundBump = 1.0;
+                else if (groundCode == 16) groundBump = 0.7;
+                else if (groundCode == 13) {
+                    // parede pintada: a massa aparece menos que no muro cru
+                    base = mix(vGround.rgb * 0.7, base, 0.45);
+                    groundBump = 0.3;
+                } else if (groundCode == 5) groundBump = 0.4;
+                diffuseColor.rgb = groundCode == 8 ? vGround.rgb : base;`)
+            .replace('#include <roughnessmap_fragment>', `
+                float roughnessFactor = groundCode == 8 ? 0.36 : mix(relief.b, 0.05, groundGloss);`)
+            .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = groundCode == 8 ? 0.8 : 0.0;')
+            .replace('#include <normal_fragment_maps>', `
+                if (groundCode != 8) {
+                    vec2 tilt = (relief.xy * 2.0 - 1.0) * groundBump;
+                    vec3 wn = (vec4(normal, 0.0) * viewMatrix).xyz;
+                    vec3 an = abs(wn);
+                    // telhado: a fiada acompanha a água, então o par (x, z) gira junto
+                    if (groundCode == 15 && an.x > an.z) tilt = tilt.yx;
+                    wn += an.y >= max(an.x, an.z) ? vec3(tilt.x, 0.0, tilt.y) : an.x >= an.z ? vec3(0.0, tilt.y, tilt.x) : vec3(tilt.x, tilt.y, 0.0);
+                    normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
+                }`)
+            .replace('#include <emissivemap_fragment>', `
+                if (uNight > 0.01 && (groundCode == 13 || groundCode == 14)) {
+                    float up = (vec4(normal, 0.0) * viewMatrix).y;
+                    totalEmissiveRadiance += diffuseColor.rgb * orlaWash(vWp.y - ${n2(LAND_Y)}, up) * uNight;
+                }`)
+            .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+                if (groundCode != 8) {
+                    reflectedLight.indirectDiffuse *= relief.a;
+                    reflectedLight.indirectSpecular *= relief.a;
+                }`);
+    };
+    m.customProgramCacheKey = () => 'orlaGround';
+    return m;
+}
+
+/**
+ * Junta geometrias num buffer só e fatia o índice em X. Triângulo comprido (pista, calçada)
+ * vai para a fatia de base, sempre visível. Dentro de cada fatia, quem projeta sombra vem
+ * primeiro, então o passe de sombra desenha só esse prefixo.
+ */
+export class GroundBatch {
+    constructor() {
+        this.items = [];
+    }
+
+    /**
+     * @param {THREE.BufferGeometry|THREE.BufferGeometry[]} list com position, normal e uv
+     * (m / escala); `color` por vértice, se houver, multiplica o tom. `at` desloca o conjunto.
+     */
+    add(list, code, tint = 0xffffff, cast = false, at = null) {
+        const c = new THREE.Color(tint);
+        for (const g of Array.isArray(list) ? list : [list]) {
+            if (at) g.translate(at.x, at.y, at.z);
+            this.items.push({ g, code, c, cast });
+        }
+    }
+
+    build(material, x0, x1, slices = 4) {
+        let verts = 0;
+        for (const { g } of this.items) verts += g.attributes.position.count;
+        const position = new Float32Array(verts * 3);
+        const normal = new Int8Array(verts * 4);
+        const uv = new Float32Array(verts * 2);
+        const ground = new Uint8Array(verts * 4);
+        const cells = Array.from({ length: slices + 1 }, () => ({ cast: [], flat: [], box: new THREE.Box3() }));
+        const width = (x1 - x0) / slices;
+        let base = 0;
+        for (const { g, code, c, cast } of this.items) {
+            if (!g.attributes.normal) g.computeVertexNormals();
+            const src = g.attributes.position.array;
+            const count = g.attributes.position.count;
+            position.set(src, base * 3);
+            uv.set(g.attributes.uv.array, base * 2);
+            const nor = g.attributes.normal.array;
+            const col = g.attributes.color?.array;
+            for (let i = 0; i < count; i++) {
+                const o = (base + i) * 4;
+                for (let k = 0; k < 3; k++) normal[o + k] = Math.round(nor[i * 3 + k] * 127);
+                ground[o] = c.r * 255 * (col ? col[i * 3] : 1);
+                ground[o + 1] = c.g * 255 * (col ? col[i * 3 + 1] : 1);
+                ground[o + 2] = c.b * 255 * (col ? col[i * 3 + 2] : 1);
+                ground[o + 3] = code;
+            }
+            const index = g.index?.array;
+            const tris = (index ? index.length : count) / 3;
+            for (let t = 0; t < tris; t++) {
+                const v = [0, 1, 2].map((k) => (index ? index[t * 3 + k] : t * 3 + k));
+                const xs = v.map((i) => src[i * 3]);
+                const lo = Math.min(...xs);
+                const hi = Math.max(...xs);
+                const cell = cells[hi - lo > 90 ? slices : Math.min(slices - 1, Math.max(0, Math.floor(((lo + hi) / 2 - x0) / width)))];
+                (cast ? cell.cast : cell.flat).push(base + v[0], base + v[1], base + v[2]);
+                for (const i of v) cell.box.expandByPoint(P.set(src[i * 3], src[i * 3 + 1], src[i * 3 + 2]));
+            }
+            base += count;
+            g.dispose();
+        }
+        const attributes = {
+            position: new THREE.BufferAttribute(position, 3), normal: new THREE.BufferAttribute(normal, 4, true),
+            aUv: new THREE.BufferAttribute(uv, 2), aGround: new THREE.BufferAttribute(ground, 4, true)
+        };
+        this.items.length = 0;
+        return cells.filter((cell) => cell.cast.length + cell.flat.length).map((cell, i) => {
+            const g = new THREE.BufferGeometry();
+            for (const [name, attribute] of Object.entries(attributes)) g.setAttribute(name, attribute);
+            g.setIndex(new THREE.BufferAttribute(new Uint32Array([...cell.cast, ...cell.flat]), 1));
+            g.boundingBox = cell.box;
+            g.boundingSphere = cell.box.getBoundingSphere(new THREE.Sphere());
+            g.userData.shadowIndices = cell.cast.length;
+            const mesh = new THREE.Mesh(g, material);
+            mesh.name = `ground:${i}`;
+            mesh.receiveShadow = true;
+            mesh.castShadow = cell.cast.length > 0;
+            shadowSubset(mesh);
+            return mesh;
+        });
+    }
+}
+const P = new THREE.Vector3();
