@@ -19,7 +19,9 @@ export function addClouds(sky) {
             float twilight = (1.0 - smoothstep(0.04, 0.37, uSunDir.y)) * (1.0 - uNight);
             float horizon = exp(-abs(dir.y) * 5.0);
             float towardSun = pow(max(mu, 0.0), 4.0);
-            col *= mix(vec3(0.67,0.9,1.1), vec3(1.0), horizon + (1.0 - horizon) * uNight);
+            // o azul profundo do zênite vale para o dia; no crepúsculo ele puxa para o violeta
+            vec3 zenith = mix(vec3(0.67,0.9,1.1), vec3(0.92,0.97,1.3), twilight);
+            col *= mix(zenith, vec3(1.0), horizon + (1.0 - horizon) * uNight);
             col *= mix(vec3(1.0), vec3(1.28,0.68,0.39), twilight * horizon);
             col += vec3(1.0,0.28,0.065) * towardSun * horizon * twilight * 0.42;
             if (uMix > 0.0 && dir.y > 0.0) {
@@ -28,8 +30,8 @@ export function addClouds(sky) {
                 vec3 sampleSky = texture2D(uPanorama, uv).rgb;
                 float cloud = smoothstep(0.36, 0.93, sampleSky.r / max(sampleSky.b, 0.02));
                 float detail = smoothstep(0.14, 1.2, sampleSky.r);
-                vec3 lit = mix(vec3(1.65,1.53,1.39), vec3(1.9,0.61,0.22), twilight);
-                vec3 shade = mix(vec3(0.29,0.41,0.54), vec3(0.23,0.16,0.19), twilight);
+                vec3 lit = mix(vec3(1.65,1.53,1.39), vec3(1.62,0.76,0.42), twilight);
+                vec3 shade = mix(vec3(0.29,0.41,0.54), vec3(0.33,0.25,0.33), twilight);
                 vec3 skyColor = mix(shade, lit, detail);
                 float alpha = cloud * (1.0 - 0.68 * towardSun) * 0.86;
                 cl = mix(cl, vec4(skyColor * alpha, alpha),

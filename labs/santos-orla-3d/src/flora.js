@@ -577,6 +577,26 @@ export function treeKit({ kind = 'amendoeira', cell = kind, seed = 1, density = 
     return b.build(H, R);
 }
 
+/** Copa solta de Mata Atlântica, raio 1 m na origem: sem tronco, para vestir encostas. */
+export function crownKit({ seed = 9, cards = 13 } = {}) {
+    const rnd = seeded(seed * 97);
+    const b = new PlantBuilder();
+    const lit = (x, y, z) => {
+        const n = V(x, y * 0.8 + 0.4, z).normalize();
+        const r = Math.hypot(x, y, z);
+        return { nx: n.x, ny: n.y, nz: n.z, shade: lerp(0.3, 0.92, clamp(r, 0, 1) ** 1.6) * lerp(0.6, 1.1, clamp(y * 0.7 + 0.4, 0, 1)), wind: 0.21 };
+    };
+    for (let i = 0; i < cards; i++) {
+        const y = lerp(0.95, -0.12, i / (cards - 1));
+        const rr = Math.sqrt(1 - y * y) * 0.82;
+        const a = i * 2.39996;
+        const p = V(Math.cos(a) * rr, y * 0.72, Math.sin(a) * rr);
+        b.card(i % 4 === 3 ? 'amendoeira' : 'oiti', p.x, p.y, p.z, 1.3 + rnd() * 0.4,
+            -Math.asin(clamp(y, -1, 1)) + (rnd() - 0.5) * 0.5, Math.atan2(p.x, p.z) + (rnd() - 0.5) * 0.5, rnd() * 6.283, lit, i % 2 === 0);
+    }
+    return b.build(1, 1);
+}
+
 export function shrubKit({ cell = 'arbusto', seed = 3, clipped = false } = {}) {
     const rnd = seeded(seed * 53);
     const b = new PlantBuilder();
@@ -621,7 +641,7 @@ const _e = new THREE.Euler();
 const _c = new THREE.Color();
 
 /** placements: [{ x, y, z, scale, scaleY, rot, tiltX, tiltZ }]. A cor varia por exemplar. */
-export function plant(kit, placements, { cast = true, receive = true, vary = 0.16 } = {}) {
+export function plant(kit, placements, { cast = true, receive = true, vary = 0.16, tint = 1 } = {}) {
     const rnd = seeded(placements.length * 7 + 11);
     const mesh = new THREE.InstancedMesh(kit.geometry, floraMaterial(), placements.length);
     placements.forEach((pl, i) => {
@@ -629,7 +649,7 @@ export function plant(kit, placements, { cast = true, receive = true, vary = 0.1
         _e.set(pl.tiltX || 0, pl.rot || 0, pl.tiltZ || 0);
         _m.compose(_p.set(pl.x, pl.y || 0, pl.z), _q.setFromEuler(_e), _s.set(s, s * (pl.scaleY ?? 1), s));
         mesh.setMatrixAt(i, _m);
-        const k = 1 + (rnd() - 0.5) * vary;
+        const k = tint * (1 + (rnd() - 0.5) * vary);
         const hue = (rnd() - 0.5) * vary * 0.7;
         mesh.setColorAt(i, _c.setRGB(k + hue, k, k - hue * 0.6));
     });

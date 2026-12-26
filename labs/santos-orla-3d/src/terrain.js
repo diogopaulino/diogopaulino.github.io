@@ -538,7 +538,7 @@ export function createTerrain(quality) {
     ground.add(G.path, S.path, 0xeee3cf);
     ground.add(G.soil, S.soil, 0x5b4431);
     ground.add(G.sand, S.sand);
-    root.add(...ground.build(groundMaterial(quality?.id === 'low' ? 256 : 512, uTime), X_WEST, X_EAST));
+    const surface = groundMaterial(quality?.id === 'low' ? 256 : 512, uTime);
 
     const canalNormal = textureSet('waterNormal').normalMap.clone();
     canalNormal.needsUpdate = true;
@@ -553,6 +553,11 @@ export function createTerrain(quality) {
 
     return {
         root,
+        ground,
+        /** Fecha o lote depois que os marcos entregaram paredes, telhados e píeres. */
+        seal() {
+            root.add(...ground.build(surface, X_WEST, X_EAST));
+        },
         openings,
         crossPaths,
         crossings,

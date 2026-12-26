@@ -8,11 +8,12 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { pbr } from '../../shared/gfx/textures.js';
 import { applyWorldUV, seeded } from '../../shared/gfx/core.js';
 import { CANALS, LAND_Y, ZONES, sandY } from './config.js';
 import { steel, lit, surf } from './batch.js';
 import { P, instances } from './props.js';
+import { S } from './ground.js';
+import { hillMaterial } from './hills.js';
 
 const painter = (text, bg, fg, font) => (g, w, h) => {
     g.fillStyle = bg;
@@ -22,8 +23,10 @@ const painter = (text, bg, fg, font) => (g, w, h) => {
     g.fillText(text, w / 2, h / 2 + 2);
 };
 
+const STREETCAR = new THREE.Vector3(-116, LAND_Y, 15.5);
+
 /** Bonde fechado histórico 46 de Santos, com leito de trilhos, interior e farol noturno. */
-function streetcar(batch) {
+function streetcar(batch, ground) {
     const g = new THREE.Group();
     const cream = 0xf2e7cf;
     const red = 0x9e1c1e;
@@ -36,9 +39,7 @@ function streetcar(batch) {
     const cobbleBed = new THREE.BoxGeometry(13.2, 0.08, 3.4);
     cobbleBed.translate(0, 0.04, 0);
     applyWorldUV(cobbleBed, 1.4);
-    const bedMesh = new THREE.Mesh(cobbleBed, pbr('concrete', { color: 0x9c968b, roughness: 0.9, normalScale: 1.2 }));
-    bedMesh.receiveShadow = true;
-    g.add(bedMesh);
+    ground.add(cobbleBed, S.concrete, 0x9c968b, false, STREETCAR);
 
     const pieces = [
         // Dormentes e trilhos de aço
@@ -139,12 +140,12 @@ function streetcar(batch) {
     glassGeos.forEach((gg) => gg.dispose());
     g.add(glassMesh);
 
-    g.position.set(-116, LAND_Y, 15.5);
+    g.position.copy(STREETCAR);
     return g;
 }
 
-export function addStreetDetails(root, blockers, batch) {
-    root.add(streetcar(batch));
+export function addStreetDetails(root, blockers, batch, ground) {
+    root.add(streetcar(batch, ground));
     blockers.push({ x0: -122.4, x1: -109.6, z0: 14.0, z1: 17.0, h: 3.6 });
 
     for (const c of CANALS) {
@@ -195,7 +196,10 @@ export function addStreetDetails(root, blockers, batch) {
     }
     rockGeo.computeVertexNormals();
     applyWorldUV(rockGeo, 1.4);
-    const rocks = instances(rockGeo, pbr('rock', { color: 0xffffff, roughness: 0.86 }), stones, { colors: true, receive: true });
+    const n = rockGeo.attributes.position.count;
+    rockGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3));
+    rockGeo.setAttribute('aGround', new THREE.BufferAttribute(new Float32Array(n).fill(1), 1));
+    const rocks = instances(rockGeo, hillMaterial(), stones, { colors: true, receive: true });
     rocks.userData.staticBatch = true;
     root.add(rocks);
 }

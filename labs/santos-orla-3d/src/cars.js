@@ -477,6 +477,8 @@ export function carMaterial() {
                 }`)
             .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.85, mix(roughness, 0.05, carMask.g), carGloss);')
             .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vCar.w > 4.5 ? 0.8 * carGloss : metalness * carMask.r;')
+            .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+                material.specularColorBlended = mix(material.specularColorBlended, vec3(0.1, 0.11, 0.115), carMask.g);`)
             .replace('#include <emissivemap_fragment>', `
                 if (vCar.w < 0.5) {
                     bool board = vCar.z > 0.5 && vBody.y > 2.0;

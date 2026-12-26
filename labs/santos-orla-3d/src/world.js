@@ -128,7 +128,8 @@ export class World {
         });
 
         await step(0.78, 'Marcos da cidade…', () => {
-            this.parts.landmarks = createLandmarks(q, this.batch);
+            this.parts.landmarks = createLandmarks(q, this.batch, this.parts.terrain.ground);
+            this.parts.terrain.seal();
             this.parts.static = this.batch.build();
             this.parts.halos = createHalos(this.batch.halos);
             this.scene.add(this.parts.landmarks.root, this.parts.static.root, this.parts.halos.root);

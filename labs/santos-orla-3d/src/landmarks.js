@@ -14,15 +14,13 @@
  *   - Balsa Santos–Guarujá cruzando o estuário com esteira de Kelvin real no mar.
  */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { pbr } from '../../shared/gfx/textures.js';
 import { applyWorldUV, seeded } from '../../shared/gfx/core.js';
 import { wind } from '../../shared/gfx/flora.js';
 import { createParticles } from '../../shared/gfx/particles.js';
 import { ZONES, LAND_Y, PLATFORMS } from './config.js';
 import { addStreetDetails } from './streets.js';
-import { WASH_GLSL, surf, steel, glass, lit } from './batch.js';
-import { night } from './lights.js';
+import { surf, steel, glass, lit } from './batch.js';
+import { S } from './ground.js';
 import { P, instances, twoSided } from './props.js';
 
 const WHITE = 0xf3f0e8;
@@ -30,42 +28,6 @@ const DARK = 0x2a2e33;
 
 /** Pedra, reboco e pintura dos monumentos: recebem o refletor de piso à noite. */
 const stone = (g, wash = 1, rough = 0.72) => surf(g, rough, 0, 0, wash);
-
-/** Alvenaria texturizada dos marcos, um material para todos: cor por vértice + banho de luz. */
-let masonry = null;
-function masonryMaterial() {
-    if (masonry) return masonry;
-    masonry = pbr('plaster', { vertexColors: true, roughness: 0.82, normalScale: 0.4 });
-    masonry.onBeforeCompile = (sh) => {
-        sh.uniforms.uNight = night;
-        sh.vertexShader = sh.vertexShader
-            .replace('#include <common>', '#include <common>\nvarying vec2 vWash;')
-            .replace('#include <begin_vertex>', `#include <begin_vertex>
-                vWash = vec2((modelMatrix * vec4(position, 1.0)).y - ${LAND_Y.toFixed(2)}, normal.y);`);
-        sh.fragmentShader = sh.fragmentShader
-            .replace('#include <common>', `#include <common>\nuniform float uNight;\nvarying vec2 vWash;\n${WASH_GLSL}`)
-            .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * orlaWash(vWash.x, vWash.y) * uNight;');
-    };
-    masonry.customProgramCacheKey = () => 'orlaMasonry';
-    return masonry;
-}
-
-/** Tinta uniforme preservando UV (fundível com o resto da alvenaria). */
-function tinted(g, color) {
-    const c = new THREE.Color(color);
-    const n = g.attributes.position.count;
-    const col = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) c.toArray(col, i * 3);
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    return g;
-}
-
-function walls(geos) {
-    const m = new THREE.Mesh(mergeGeometries(geos), masonryMaterial());
-    geos.forEach((g) => g.dispose());
-    m.castShadow = m.receiveShadow = true;
-    return m;
-}
 
 function boxGeo(w, h, d, x, y, z, uvScale = 2) {
     const g = new THREE.BoxGeometry(w, h, d);
@@ -89,7 +51,16 @@ function hipRoofGeo(w, d, h, x, y, z, overhang = 0.6) {
     const idx = Uint16Array.from({ length: pos.length / 3 }, (_, i) => i);
     g.setIndex(new THREE.BufferAttribute(idx, 1));
     g.computeVertexNormals();
-    return applyWorldUV(g, 3);
+    // canal da telha desce a água: u corre no beiral, v sobe do beiral à cumeeira
+    const uv = new Float32Array(pos.length / 3 * 2);
+    for (let i = 0; i < uv.length / 2; i++) {
+        const side = i >= 12;
+        const run = side ? pos[i * 3] - x : pos[i * 3 + 2] - z;
+        uv[i * 2] = pos[i * 3 + (side ? 2 : 0)] / 3;
+        uv[i * 2 + 1] = -Math.abs(run) * Math.hypot(1, h / b) / 3;
+    }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    return g;
 }
 
 /**
@@ -261,14 +232,14 @@ function flagMaterial(map) {
     return m;
 }
 
-export function createLandmarks(quality, batch) {
+export function createLandmarks(quality, batch, ground) {
     const root = new THREE.Group();
     root.name = 'landmarks';
     const rnd = seeded(0x1a4d);
     const blockers = [];
-    addStreetDetails(root, blockers, batch);
+    addStreetDetails(root, blockers, batch, ground);
     const fountains = [];
-    const roofTile = pbr('roofTile', { color: 0xd98a6c });
+    const ROOF = 0xf2ddd0;
     const WARM_GLASS = 0x3c3128;
     const Y = LAND_Y;
 
@@ -280,12 +251,8 @@ export function createLandmarks(quality, batch) {
         const cx = (pl.x0 + pl.x1) / 2;
         const w = pl.x1 - pl.x0;
         const len = pl.z1 - ZONES.wall;
-        const deckMat = pbr('concrete', { color: 0xdad5cc, roughness: 0.84 });
         // Laje horizontal recebe sombra sem auto-projetar (evita shadow acne no pôr do sol!)
-        const deckSlab = new THREE.Mesh(boxGeo(w, 0.56, len, cx, Y - 0.28, ZONES.wall + len / 2, 3), deckMat);
-        deckSlab.castShadow = false;
-        deckSlab.receiveShadow = true;
-        root.add(deckSlab);
+        ground.add(boxGeo(w, 0.56, len, cx, Y - 0.28, ZONES.wall + len / 2, 3), S.concrete, 0xdad5cc);
 
         // Plinto da escultura
         const parts = [stone(P.box(16, 0.34, 9.2, cx, Y + 0.17, 138, 0xaaa69c), 0.5, 0.9)];
@@ -387,10 +354,7 @@ export function createLandmarks(quality, batch) {
         const w = pl.x1 - pl.x0;
         const len = pl.z1 - ZONES.wall;
         // Tábuas horizontais do píer: sem auto-sombra para evitar listras rasantes
-        const woodDeck = new THREE.Mesh(boxGeo(w, 0.22, len, cx, Y - 0.11, ZONES.wall + len / 2, 2.2), pbr('woodPlanks', { color: 0xc5b190 }));
-        woodDeck.castShadow = false;
-        woodDeck.receiveShadow = true;
-        root.add(woodDeck);
+        ground.add(boxGeo(w, 0.22, len, cx, Y - 0.11, ZONES.wall + len / 2, 2.2), S.planks, 0xe6d6c0);
 
         const parts = [];
         for (let z = ZONES.wall + 3; z < pl.z1; z += 5) {
@@ -549,13 +513,10 @@ export function createLandmarks(quality, batch) {
     {
         const cx = -20;
         const z0 = ZONES.buildFront - 9;
-        const g = new THREE.Group();
-        const roofMesh = new THREE.Mesh(
-            mergeGeometries([hipRoofGeo(24, 14, 4.2, 0, 9.4, -7), hipRoofGeo(8.4, 3.6, 2.6, 0, 10.6, 1.0, 0.4)]),
-            roofTile
-        );
-        roofMesh.castShadow = true;
-        g.add(walls([tinted(boxGeo(24, 9.4, 14, 0, 4.7, -7, 3), 0xf7f4ec), tinted(boxGeo(8.4, 10.6, 3, 0, 5.3, 1.0, 3), 0xfaf8f1)]), roofMesh);
+        const site = new THREE.Vector3(cx, Y, z0);
+        ground.add([hipRoofGeo(24, 14, 4.2, 0, 9.4, -7), hipRoofGeo(8.4, 3.6, 2.6, 0, 10.6, 1.0, 0.4)], S.tile, ROOF, true, site);
+        ground.add(boxGeo(24, 9.4, 14, 0, 4.7, -7, 3), S.wall, 0xf7f4ec, true, site);
+        ground.add(boxGeo(8.4, 10.6, 3, 0, 5.3, 1.0, 3), S.wall, 0xfaf8f1, true, site);
 
         const parts = [];
         const pane = (fx, fy, z, w = 1.3, h = 2.6) => {
@@ -599,10 +560,7 @@ export function createLandmarks(quality, batch) {
                 P.box(0.45, 10.2, 0.26, sx * 4.0, 5.2, 2.56, WHITE), P.sphere(0.24, sx * 11.8, 10.5, 0.1, WHITE));
         }
         parts.push(P.box(24.3, 0.22, 0.22, 0, 4.75, 0.08, WHITE), P.box(8.6, 0.22, 0.22, 0, 4.75, 2.58, WHITE), P.box(24.2, 0.5, 14.2, 0, 0.25, -7, 0xc9c2b2));
-        const at = [{ x: cx, y: Y, z: z0 }];
-        batch.add(parts.map((p) => (p.attributes.aSurf ? p : stone(p, 1))), at);
-        g.position.set(cx, Y, z0);
-        root.add(g);
+        batch.add(parts.map((p) => (p.attributes.aSurf ? p : stone(p, 1))), [site]);
     }
 
     // =========================================================
@@ -615,7 +573,6 @@ export function createLandmarks(quality, batch) {
         const wall = 0xe4d9c5;
         const shaded = 0xb7a78f;
         const vitral = (geo, color = 0x4a3a30, glow = 9) => glassParts.push(lit(P.geo(geo, color), glow, 0.14));
-        const g = new THREE.Group();
         const stoneParts = [];
         const glassParts = [];
 
@@ -760,9 +717,7 @@ export function createLandmarks(quality, batch) {
         }
         for (let k = 0; k < 4; k++) block(0, 0.1 + k * 0.18, 4.58 - k * 0.55, 25 - k * 0.35, 0.2, 1.4, 0xc8beae);
 
-        g.add(walls(stoneParts));
-        g.position.set(cx, Y, z0);
-        root.add(g);
+        ground.add(stoneParts, S.ashlar, 0xffffff, true, new THREE.Vector3(cx, Y, z0));
         batch.add(glassParts, [{ x: cx, y: Y, z: z0 }]);
     }
 
@@ -773,12 +728,8 @@ export function createLandmarks(quality, batch) {
         const cx = 267;
         const cz = 22;
         const at = [{ x: cx, y: Y, z: cz }];
-        const body = walls([
-            tinted(boxGeo(34, 7.2, 15, 0, 3.6, 0, 3), 0xf6f4ee),
-            tinted(boxGeo(12, 9.6, 9.6, 0, 4.8, 3.4, 3), 0xfaf9f5)
-        ]);
-        body.position.set(cx, Y, cz);
-        root.add(body);
+        ground.add(boxGeo(34, 7.2, 15, 0, 3.6, 0, 3), S.wall, 0xf6f4ee, true, at[0]);
+        ground.add(boxGeo(12, 9.6, 9.6, 0, 4.8, 3.4, 3), S.wall, 0xfaf9f5, true, at[0]);
 
         // Corpo central avança até z = 8,2; a faixa azul corre só nas alas, sem coplanaridade
         const parts = [];
@@ -861,13 +812,10 @@ export function createLandmarks(quality, batch) {
         blockers.push({ x0: cx - 17.6, x1: cx + 17.6, z0: cz - 8, z1: cz + 9.6 });
 
         // Museu de Pesca: casarão amarelo ocre com torreão
-        const m = new THREE.Group();
-        const mpRoofs = new THREE.Mesh(
-            mergeGeometries([hipRoofGeo(26, 15, 4, 0, 11, -7.5), hipRoofGeo(6, 6, 3.4, 0, 16, -1.5, 0.4)]),
-            roofTile
-        );
-        mpRoofs.castShadow = true;
-        m.add(walls([tinted(boxGeo(26, 11, 15, 0, 5.5, -7.5, 3), 0xeac56a), tinted(boxGeo(6, 16, 6, 0, 8, -1.5, 3), 0xedca74)]), mpRoofs);
+        const site = new THREE.Vector3(336, Y, ZONES.buildFront - 3);
+        ground.add([hipRoofGeo(26, 15, 4, 0, 11, -7.5), hipRoofGeo(6, 6, 3.4, 0, 16, -1.5, 0.4)], S.tile, ROOF, true, site);
+        ground.add(boxGeo(26, 11, 15, 0, 5.5, -7.5, 3), S.wall, 0xeac56a, true, site);
+        ground.add(boxGeo(6, 16, 6, 0, 8, -1.5, 3), S.wall, 0xedca74, true, site);
 
         const mp = [];
         for (const fy of [2.6, 7.2]) for (let k = 0; k < 7; k++) {
@@ -888,9 +836,7 @@ export function createLandmarks(quality, batch) {
         );
         for (const sx of [-1, 1]) mp.push(P.box(0.5, 10.6, 0.26, sx * 12.7, 5.3, 0.06, WHITE), P.box(0.4, 15.6, 0.22, sx * 2.8, 7.8, 1.54, WHITE));
         mp.push(P.box(6.5, 0.35, 6.5, 0, 15.9, -1.5, WHITE), P.box(26.3, 0.5, 15.3, 0, 0.25, -7.5, 0xb9b2a0));
-        m.position.set(336, Y, ZONES.buildFront - 3);
-        batch.add(mp.map((p) => (p.attributes.aSurf ? p : stone(p, 1))), [m.position]);
-        root.add(m);
+        batch.add(mp.map((p) => (p.attributes.aSurf ? p : stone(p, 1))), [site]);
     }
 
     // =========================================================
