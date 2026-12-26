@@ -14,6 +14,10 @@
  *     unidades da Federação (28 mastros) em arco atrás dos jatos, bonde ao lado.
  *   - Concha Acústica: os seis patamares da arquibancada (2 m → 0,1 m), o palco de 1 m e a
  *     concha de 5 m nas pegadas e giros do mapa, ao lado do Canal 3.
+ *   - Pinacoteca Benedicto Calixto: pegada de 18 × 20,3 m, lado cidade, com o recuo de jardim
+ *     que o mapa deixa até a calçada.
+ *   - Basílica de Santo Antônio do Embaré: pegada de 18,8 × 72,5 m, torres a ±7,45 m do eixo
+ *     com 31 m de altura, giro do mapa; o adro vai da fachada à calçada.
  *
  * ESTIMATIVA DO MODELO
  *   - Emissário: traçado dos caminhos, gramados, mureta baixa, enrocamento (altura e largura
@@ -28,6 +32,10 @@
  *     (brasões reduzidos a manchas de cor). O bonde ocupa a pegada de 3,2 × 9,4 m que o
  *     mapa traz ao lado da fonte (sem nome no mapa: a identificação é do modelo).
  *   - Concha: perfil da casca (quarto de elipse), fechamento de vidro e cores.
+ *   - Pinacoteca: altura (9,4 m de parede), desenho da fachada, pórtico e gradil.
+ *   - Basílica: composição da fachada neogótica (portais, rosácea, galeria, pináculos),
+ *     número de vãos laterais (a cada 3,9 m), altura da nave (cumeeira a ~19 m; o mapa dá 21 m
+ *     para o corpo) e cores da pedra, tiradas da foto.
  *
  * Contrato de setor: devolve { root, blockers, solids, update, setNight, dispose } com os
  * obstáculos em coordenadas REAIS. Geometria e material de vida longa ficam no módulo.
@@ -780,6 +788,319 @@ function concha(site) {
     for (const lz of [-8.6, -2.9, 2.9, 8.6]) site.blockers.push({ ...shell.point(-0.6, lz), r: 3.6 });
 }
 
+/** Telhado de quatro águas indexado (fundível por material). */
+function hipRoofGeo(w, d, h, x, y, z, overhang = 0.6) {
+    const g = new THREE.BufferGeometry();
+    const a = w / 2 + overhang;
+    const b = d / 2 + overhang;
+    const r = Math.max(0, a - b);
+    const v = [
+        [-a, 0, -b], [a, 0, -b], [a, 0, b], [-a, 0, b], [-r, h, 0], [r, h, 0]
+    ];
+    const tris = [[0, 4, 5], [0, 5, 1], [2, 5, 4], [2, 4, 3], [1, 5, 2], [3, 4, 0]];
+    const pos = [];
+    for (const t of tris) for (const i of t) pos.push(v[i][0] + x, v[i][1] + y, v[i][2] + z);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    const idx = Uint16Array.from({ length: pos.length / 3 }, (_, i) => i);
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.computeVertexNormals();
+    // canal da telha desce a água: u corre no beiral, v sobe do beiral à cumeeira
+    const uv = new Float32Array(pos.length / 3 * 2);
+    for (let i = 0; i < uv.length / 2; i++) {
+        const side = i >= 12;
+        const run = side ? pos[i * 3] - x : pos[i * 3 + 2] - z;
+        uv[i * 2] = pos[i * 3 + (side ? 2 : 0)] / 3;
+        uv[i * 2 + 1] = -Math.abs(run) * Math.hypot(1, h / b) / 3;
+    }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    return g;
+}
+
+/**
+ * Referencial de um edifício do mapa: [s, n, largura, fundo, rot] é a pegada; o modelo é
+ * desenhado em medidas próprias, com a fachada em z = `front` e o fundo em z = `back`, e a
+ * matriz o encaixa na pegada (escala sx em x, sz em z, sy na altura). `base` afunda o
+ * embasamento até o chão dos lotes, 22 cm abaixo da calçada.
+ */
+function building([s, n, , depth, rot], front, back, sx, sy, base = -0.25) {
+    const ry = -rot;
+    const sz = depth / (front - back);
+    const mid = (front + back) / 2 * sz;
+    const x = s - S0 - Math.sin(ry) * mid;
+    const z = n - N0 - Math.cos(ry) * mid;
+    const m = new THREE.Matrix4().makeRotationY(ry).scale(new THREE.Vector3(sx, sy, sz)).setPosition(x, Y + base, z);
+    return {
+        m, ry, sz,
+        ground(g) {
+            g.applyMatrix4(m);
+            g.userData.real = true;
+            return g;
+        },
+        // referencial sem escala na frente da pegada, para adro, jardim e gradil
+        yard: frame(s - S0 + Math.sin(ry) * depth / 2, n - N0 + Math.cos(ry) * depth / 2, ry)
+    };
+}
+
+// =========================================================
+// Pinacoteca Benedicto Calixto: o casarão branco de 1900, lado cidade
+// =========================================================
+/** [s, n, largura, fundo, rot] do mapa. */
+const PINACOTECA = [3600.3, -38.7, 18, 20.3, 0.074];
+const ROOF = 0xf2ddd0;
+const WARM_GLASS = 0x3c3128;
+function pinacoteca(site) {
+    const { ground, batch } = site;
+    // modelo: corpo de 24 × 14 (fundo em z = −14) e pórtico até z = 4,9
+    const b = building(PINACOTECA, 4.9, -14, PINACOTECA[2] / 24.6, 1);
+    ground.add([b.ground(hipRoofGeo(24, 14, 4.2, 0, 9.4, -7)), b.ground(hipRoofGeo(8.4, 3.6, 2.6, 0, 10.6, 1.0, 0.4))], S.tile, ROOF, true);
+    ground.add(b.ground(boxGeo(24, 9.4, 14, 0, 4.7, -7, 3)), S.wall, 0xf7f4ec, true);
+    ground.add(b.ground(boxGeo(8.4, 10.6, 3, 0, 5.3, 1.0, 3)), S.wall, 0xfaf8f1, true);
+
+    const parts = [];
+    const pane = (fx, fy, z, w = 1.3, h = 2.6) => {
+        parts.push(lit(P.box(w, h, 0.12, fx, fy, z, WARM_GLASS), 9, 0.12));
+        parts.push(P.box(0.06, h, 0.05, fx, fy, z + 0.07, WHITE), P.box(w, 0.06, 0.05, fx, fy + h * 0.2, z + 0.07, WHITE));
+    };
+    const GREEN = 0x2c4b3b;
+    for (const fy of [2.4, 6.6]) {
+        for (const fx of [-9.6, -6.4, 6.4, 9.6]) {
+            pane(fx, fy, 0.05);
+            parts.push(
+                P.box(1.65, 0.24, 0.32, fx, fy + 1.45, 0.1, WHITE),
+                P.box(1.65, 0.18, 0.34, fx, fy - 1.4, 0.1, WHITE),
+                P.box(0.55, 2.6, 0.06, fx - 0.98, fy, 0.12, GREEN),
+                P.box(0.55, 2.6, 0.06, fx + 0.98, fy, 0.12, GREEN)
+            );
+        }
+        for (const fx of [-2.4, 2.4]) {
+            pane(fx, fy, 2.55);
+            parts.push(P.box(1.65, 0.24, 0.32, fx, fy + 1.45, 2.6, WHITE));
+        }
+        // janelas das laterais
+        for (const sx of [-1, 1]) for (const fz of [-11, -7, -3]) {
+            parts.push(lit(P.box(0.12, 2.6, 1.1, sx * 12.02, fy, fz, WARM_GLASS), 9, 0.12),
+                P.box(0.3, 0.24, 1.4, sx * 12.06, fy + 1.45, fz, WHITE), P.box(0.3, 0.18, 1.4, sx * 12.06, fy - 1.4, fz, WHITE));
+        }
+    }
+    parts.push(P.box(1.9, 3.4, 0.14, 0, 1.7, 2.56, 0x4e3120));
+    for (const fx of [-3.6, -1.2, 1.2, 3.6]) parts.push(P.cyl(0.2, 0.24, 4.2, fx, 2.1, 4.4, WHITE, 12));
+    parts.push(P.box(9.4, 0.4, 2.6, 0, 4.4, 3.6, WHITE), P.box(9.6, 0.5, 2.9, 0, 0.25, 3.5, 0xded8ca));
+    for (let k = -4; k <= 4; k++) parts.push(P.cyl(0.07, 0.09, 0.8, k * 1.0, 5.0, 4.75, WHITE, 6));
+    parts.push(
+        P.box(9.4, 0.14, 0.24, 0, 5.45, 4.75, WHITE),
+        P.box(24.6, 0.45, 14.6, 0, 9.3, -7, WHITE),
+        P.box(8.9, 0.45, 3.5, 0, 10.5, 1.0, WHITE)
+    );
+    // balaústres no coroamento, cunhais e pinhas
+    for (let k = -11; k <= 11; k++) if (Math.abs(k) > 4) parts.push(P.cyl(0.08, 0.12, 0.6, k * 1.04, 9.8, 0.12, WHITE, 6));
+    for (const sx of [-1, 1]) {
+        parts.push(P.box(7.4, 0.12, 0.3, sx * 8.2, 10.12, 0.12, WHITE), P.box(0.5, 9.2, 0.3, sx * 11.8, 4.7, 0.06, WHITE),
+            P.box(0.45, 10.2, 0.26, sx * 4.0, 5.2, 2.56, WHITE), P.sphere(0.24, sx * 11.8, 10.5, 0.1, WHITE));
+    }
+    parts.push(P.box(24.3, 0.22, 0.22, 0, 4.75, 0.08, WHITE), P.box(8.6, 0.22, 0.22, 0, 4.75, 2.58, WHITE), P.box(24.2, 0.5, 14.2, 0, 0.25, -7, 0xc9c2b2));
+    batch.add(dressed(parts), b.m, { real: true });
+
+    // jardim do lote até a calçada (12 m no mapa), caminho de entrada e gradil
+    const f = b.yard;
+    const deep = warpZ(f.x, ZONES.cityWalk[0]) - f.z - 0.15;
+    ground.add(f.ground(boxGeo(27, 0.3, deep + 16, 0, -0.16, deep / 2 - 8, 4)), S.grass, 0xffffff);
+    ground.add(f.ground(boxGeo(2.8, 0.3, deep, 0, -0.14, deep / 2, 3)), S.path, 0xe6e1d6);
+    const fence = [];
+    for (const sx of [-1, 1]) {
+        fence.push(P.box(11.6, 0.7, 0.35, sx * 7.6, 0.35, deep - 0.3, WHITE));
+        for (let k = 0; k < 11; k++) fence.push(P.box(0.05, 1.1, 0.05, sx * (2.4 + k * 1.1), 1.25, deep - 0.3, DARK));
+        fence.push(P.box(11.6, 0.06, 0.06, sx * 7.6, 1.75, deep - 0.3, DARK), P.cyl(0.26, 0.26, 2.1, sx * 1.8, 1.05, deep - 0.3, WHITE, 8),
+            P.sphere(0.3, sx * 1.8, 2.25, deep - 0.3, WHITE));
+    }
+    batch.add(dressed(fence, 0.6), f.m, { real: true });
+}
+
+// =========================================================
+// Basílica de Santo Antônio do Embaré: neogótica, 18,8 × 72,5 m, torres de 31 m
+// =========================================================
+/** [s, n, largura, fundo, rot] do mapa; as torres ficam a ±7,45 m do eixo e sobem a 31 m. */
+const BASILICA = [3848.7, -86.4, 18.8, 72.5, 0.08];
+function basilica(site) {
+    const { ground, batch } = site;
+    // O modelo tem a nave de 15 m entre torres de 6,2 m a ±10 m do eixo e a flecha a 37,2 m:
+    // 0,73 na planta põe as torres a ±7,3 m e 0,833 na altura leva a flecha aos 31 m do mapa.
+    const SX = 0.73;
+    const SY = 31 / 37.2;
+    const BACK = 2.5 - BASILICA[3] / SX;
+    const b = building(BASILICA, 2.5, BACK, SX, SY);
+    const LEN = 1.5 - BACK;
+    const MID = (1.5 + BACK) / 2;
+    const trim = 0xcfcbc1;
+    const wall = 0xaeaaa1;
+    const shaded = 0x827f78;
+    const gold = 0xc8a45c;
+    const stoneParts = [];
+    const glassParts = [];
+    const vitral = (geo, color = 0x4a3a30, glow = 9) => glassParts.push(lit(P.geo(geo, color), glow, 0.14));
+
+    // pedra com UV de mundo e cor por vértice, para o chão (S.ashlar desenha a cantaria)
+    const stonePiece = (geo, color) => {
+        const n = geo.index ? geo.toNonIndexed() : geo;
+        applyWorldUV(n, 3.2);
+        const c = new THREE.Color(color);
+        const cnt = n.attributes.position.count;
+        const col = new Float32Array(cnt * 3);
+        for (let i = 0; i < cnt; i++) {
+            col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+        }
+        n.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        if (!n.attributes.normal) n.computeVertexNormals();
+        stoneParts.push(n);
+        return n;
+    };
+    const block = (x, y, z, w, h, d, color = trim, rx = 0, ry = 0, rz = 0) => {
+        const bg = new THREE.BoxGeometry(w, h, d);
+        if (rx || ry || rz) bg.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)));
+        bg.translate(x, y, z);
+        stonePiece(bg, color);
+    };
+    const archGeo = (x, base, z, width, height) => {
+        const r = width / 2;
+        const side = height - 1.6 * r;
+        const s = new THREE.Shape();
+        s.moveTo(-r, 0);
+        s.lineTo(-r, side);
+        s.quadraticCurveTo(-r, height - 0.8 * r, 0, height);
+        s.quadraticCurveTo(r, height - 0.8 * r, r, side);
+        s.lineTo(r, 0);
+        s.closePath();
+        return new THREE.ExtrudeGeometry(s, { depth: 0.12, bevelEnabled: false, curveSegments: 6 }).translate(x, base, z);
+    };
+    const opening = (x, y, z, w, h, isDoor = false) => {
+        stonePiece(archGeo(x, y, z, w + 0.48, h + 0.46), trim);
+        stonePiece(archGeo(x, y, z + 0.13, w + 0.23, h + 0.22), shaded);
+        if (isDoor) stonePiece(archGeo(x, y, z + 0.26, w, h), 0x4b2f20);
+        else vitral(archGeo(x, y, z + 0.26, w, h));
+        block(x, y + h * 0.41, z + 0.40, 0.09, h * 0.82, 0.08, isDoor ? shaded : gold);
+        block(x, y, z + 0.18, w + 0.66, 0.16, 0.64);
+    };
+    const cross = (x, y, z) => {
+        block(x, y + 0.75, z, 0.14, 1.7, 0.14, 0xd8b264);
+        block(x, y + 1.05, z, 1.05, 0.14, 0.14, 0xd8b264);
+    };
+
+    // nave, naves laterais e torres
+    for (const [w, h, d, x, y, z] of [
+        [15, 15.5, LEN, 0, 7.75, MID], [25, 9.5, LEN - 8, 0, 4.75, MID - 3],
+        [6.2, 24.8, 8.6, -10, 12.4, -1.8], [6.2, 24.8, 8.6, 10, 12.4, -1.8]
+    ]) stonePiece(new THREE.BoxGeometry(w, h, d).translate(x, y, z), wall);
+    for (let k = 2; k < 7; k++) for (const s of [-1, 1]) block(s * 10, 6.75 + k * 1.28, -1.8, 6.26, 0.05, 8.66, shaded);
+
+    // empena e telhado de duas águas ao longo da nave
+    const gable = new THREE.Shape();
+    gable.moveTo(-7.5, 0); gable.lineTo(0, 7.5); gable.lineTo(7.5, 0); gable.closePath();
+    stonePiece(new THREE.ExtrudeGeometry(gable, { depth: LEN - 0.6, bevelEnabled: false }).translate(0, 15.5, BACK), 0x9d9990);
+    for (const s of [-1, 1]) {
+        block(s * 3.75, 19.35, MID - 0.5, 10.95, 0.28, LEN - 1.4, 0x5f5750, 0, 0, -s * Math.PI / 4);
+        // água das naves laterais
+        block(s * 10.1, 10.3, MID - 3, 5.6, 0.22, LEN - 7.6, 0x5f5750, 0, 0, -s * 0.34);
+    }
+
+    for (const s of [-1, 1]) {
+        const tx = s * 10;
+        for (const height of [0.5, 6.75, 15.3, 17.2, 23.8, 24.7]) {
+            block(tx, height, -1.8, 6.82, 0.32, 9.1);
+            block(tx, height - 0.24, -1.8, 6.5, 0.15, 8.92, shaded);
+        }
+        for (const side of [-1, 1]) {
+            const x = tx + 2.72 * side;
+            block(x, 12.7, 2.72, 0.64, 25.4, 0.92);
+            block(x, 4.4, 3.22, 0.83, 8.8, 0.4, 0xbab6ad);
+            for (const z of [-5.68, 2.36]) {
+                stonePiece(new THREE.CylinderGeometry(0.52, 0.58, 2, 6).translate(x, 25.6, z), trim);
+                stonePiece(new THREE.CylinderGeometry(0.02, 0.66, 3.6, 6).translate(x, 28.4, z), 0x6a6660);
+            }
+            opening(tx + side * 0.94, 18.3, 2.5, 1.23, 4.55);
+            opening(tx + side * 0.94, 8.1, 2.5, 1.16, 5.8);
+        }
+        opening(tx, 0.62, 2.5, 2.5, 4.97, true);
+        // flecha de ardósia escura, com nervuras e cruz
+        stonePiece(new THREE.CylinderGeometry(0.08, 3.64, 12.4, 8).translate(tx, 31, -1.8), 0x4c4946);
+        for (let j = 0; j < 8; j++) {
+            const angle = j * Math.PI / 4;
+            const curve = new THREE.CatmullRomCurve3([
+                new THREE.Vector3(tx + Math.sin(angle) * 3.65, 24.8, -1.8 + Math.cos(angle) * 3.65),
+                new THREE.Vector3(tx, 37.2, -1.8)
+            ]);
+            stonePiece(new THREE.TubeGeometry(curve, 2, 0.094, 4, false), 0x77736c);
+        }
+        cross(tx, 37.2, -1.8);
+        // vãos laterais: contraforte e vitrais da nave lateral e do clerestório
+        for (let z = -9; z > BACK + 4; z -= 5.4) {
+            block(s * 12.74, 5.15, z, 1.1, 10.3, 1.1);
+            glassParts.push(
+                lit(P.box(0.12, 5.1, 1.8, s * 12.54, 5, z + 2.7, 0x4a3a30), 9, 0.14),
+                lit(P.box(0.12, 3.8, 1.8, s * 7.54, 12.6, z + 2.7, 0x4a3a30), 9, 0.14)
+            );
+        }
+    }
+    // aberturas laterais das torres
+    for (const s of [-1, 1]) for (const [y, h] of [[9.2, 4.6], [18.3, 4.4]]) for (const z of [-3.6, -0.2]) {
+        const spin = (geo) => geo.rotateY(s * Math.PI / 2).translate(s * 13.1, y, z);
+        stonePiece(spin(archGeo(0, 0, 0, 1.7, h + 0.4)), trim);
+        stonePiece(spin(archGeo(0, 0, 0.08, 1.42, h + 0.2)), shaded);
+        vitral(spin(archGeo(0, 0, 0.14, 1.2, h)));
+    }
+    // corpo central: três portais, janelas, galeria de arcos e balaustrada entre as torres
+    block(0, 19.4, 1.25, 14.2, 7.8, 0.5, wall);
+    for (let j = -3; j <= 3; j++) opening(j * 1.69, 16.2, 1.5, 0.86, 3.6);
+    for (let j = -6; j <= 6; j++) block(j * 1.12, 23.75, 1.3, 0.22, 0.9, 0.22);
+    block(0, 24.25, 1.3, 14.2, 0.16, 0.34);
+    block(0, 23.3, 1.4, 14.4, 0.24, 0.7);
+    for (const x of [-4.35, 0, 4.35]) {
+        opening(x, 0.74, 1.51, x ? 2.35 : 3.8, x ? 4.9 : 6.45, true);
+        block(x, 0.37, 2, 4.5, 0.74, 1.4, shaded);
+    }
+    for (const x of [-5.66, -4.13, 4.13, 5.66]) opening(x, 8.14, 1.5, 0.84, 5.5);
+    block(0, 7.82, 1.81, 14.3, 0.26, 1);
+    block(0, 15.1, 1.81, 14.3, 0.28, 1);
+
+    // Rosácea: vitral e rendilhado dourado. A escala da planta (0,73) é menor que a da
+    // altura (0,833): as peças entram alargadas em x para o círculo sair redondo.
+    {
+        const K = SY / SX;
+        const from = stoneParts.length;
+        const glassFrom = glassParts.length;
+        const ring = (x, y, z, r, thickness, color) => stonePiece(new THREE.TorusGeometry(r, thickness, 6, r > 1 ? 36 : 14).translate(x, y, z), color);
+        const disc = new THREE.CylinderGeometry(2.96, 2.96, 0.25, 36);
+        disc.rotateX(Math.PI / 2);
+        disc.translate(0, 11.48, 1.58);
+        vitral(disc, 0x4a5a70, 6);
+        for (const r of [0.53, 2.82, 3.02]) ring(0, 11.48, 1.84, r, 0.11, gold);
+        for (let j = 0; j < 12; j++) {
+            const a = j * Math.PI / 6;
+            const dx = Math.sin(a);
+            const dy = Math.cos(a);
+            ring(dx * 2.12, 11.48 + dy * 2.12, 1.83, 0.52, 0.065, gold);
+            const petal = new THREE.CylinderGeometry(0.42, 0.42, 0.22, 12);
+            petal.rotateX(Math.PI / 2);
+            petal.translate(dx * 2.12, 11.48 + dy * 2.12, 1.64);
+            vitral(petal, j % 3 === 0 ? 0x9b2c38 : j % 3 === 1 ? 0xd4962a : 0x265894, 5);
+            block(dx * 1.06, 11.48 + dy * 1.06, 1.82, 0.088, 1.13, 0.14, gold, 0, 0, -a);
+        }
+        for (let i = from; i < stoneParts.length; i++) stoneParts[i].scale(K, 1, 1);
+        for (let i = glassFrom; i < glassParts.length; i++) glassParts[i].scale(K, 1, 1);
+    }
+    for (let k = 0; k < 4; k++) block(0, 0.1 + k * 0.18, 4.58 - k * 0.55, 25 - k * 0.35, 0.2, 1.4, 0xb5b1a8);
+
+    ground.add(stoneParts.map((g) => b.ground(g)), S.ashlar, 0xffffff, true);
+    batch.add(glassParts, b.m, { real: true });
+
+    // adro: do pé da escadaria à calçada, na largura do lote
+    const f = b.yard;
+    const deep = warpZ(f.x, ZONES.cityWalk[0]) - f.z - 0.15;
+    ground.add(f.ground(boxGeo(36, 0.3, deep + 6.5, 0, -0.17, deep / 2 - 0.75, 3)), S.path, 0xdcd8ce);
+    const posts = [];
+    for (const sx of [-1, 1]) for (const lz of [deep * 0.3, deep * 0.72]) posts.push({ ...f.point(sx * 12.5, lz), y: Y });
+    batch.add(batch.kit.walkPole, posts.map((p) => ({ x: p.x, y: p.y, z: p.z })), { real: true });
+    for (const p of posts) batch.halos.push({ x: p.x, y: Y + 4.42, z: unwarpZ(p.x, p.z), s: 1.5 });
+}
+
 // =========================================================
 // Montagem por setor
 // =========================================================
@@ -788,7 +1109,9 @@ const MARKS = [
     [(PLATFORMS[0].x0 + PLATFORMS[0].x1) / 2, emissario],
     [PLACES.surfista.x, surfista],
     [PLACES.bandeiras.x, bandeiras],
-    [PLACES.concha.x, concha]
+    [PLACES.concha.x, concha],
+    [PLACES.pinacoteca.x, pinacoteca],
+    [PLACES.basilica.x, basilica]
 ];
 
 const waterTint = new THREE.Color();
