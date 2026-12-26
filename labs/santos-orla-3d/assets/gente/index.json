@@ -1,0 +1,471 @@
+[
+ {
+  "id": "visitante",
+  "origem": "Male_Adult_01",
+  "papel": "visitante",
+  "sexo": "m",
+  "faixa": "jovem",
+  "pele": "clara",
+  "roupa": "polo listrada, bermuda cáqui, tênis",
+  "alturaReal": 1.801,
+  "topo": 1.7974,
+  "triangulos": [
+   7286,
+   2599,
+   695
+  ],
+  "vertices": [
+   4633,
+   1949,
+   604
+  ],
+  "bytes": {
+   "bin": 179296,
+   "webp": 163298,
+   "normal": 59594,
+   "total": 402188
+  }
+ },
+ {
+  "id": "h1",
+  "origem": "Male_Adult_16",
+  "papel": "multidão",
+  "sexo": "m",
+  "faixa": "jovem",
+  "pele": "clara",
+  "roupa": "camiseta azul, jeans, tênis",
+  "alturaReal": 1.801,
+  "topo": 1.7974,
+  "triangulos": [
+   6910,
+   2600,
+   699
+  ],
+  "vertices": [
+   4088,
+   1715,
+   583
+  ],
+  "bytes": {
+   "bin": 164216,
+   "webp": 21948,
+   "total": 186164
+  }
+ },
+ {
+  "id": "h2",
+  "origem": "Male_Adult_09",
+  "papel": "multidão",
+  "sexo": "m",
+  "faixa": "adulto",
+  "pele": "amarela",
+  "roupa": "camiseta preta, jeans, tênis",
+  "alturaReal": 1.801,
+  "topo": 1.7974,
+  "triangulos": [
+   7279,
+   2600,
+   695
+  ],
+  "vertices": [
+   4445,
+   1857,
+   565
+  ],
+  "bytes": {
+   "bin": 174108,
+   "webp": 41598,
+   "total": 215706
+  }
+ },
+ {
+  "id": "h3",
+  "origem": "Male_Adult_12",
+  "papel": "multidão",
+  "sexo": "m",
+  "faixa": "adulto",
+  "pele": "negra",
+  "roupa": "jaqueta jeans, camiseta branca, jeans, tênis",
+  "alturaReal": 1.801,
+  "topo": 1.7974,
+  "triangulos": [
+   6564,
+   2600,
+   700
+  ],
+  "vertices": [
+   3942,
+   1743,
+   580
+  ],
+  "bytes": {
+   "bin": 160224,
+   "webp": 26714,
+   "total": 186938
+  }
+ },
+ {
+  "id": "h4",
+  "origem": "Male_Adult_14",
+  "papel": "multidão",
+  "sexo": "m",
+  "faixa": "idoso",
+  "pele": "clara",
+  "roupa": "camisa cinza, calça cáqui, sapato",
+  "alturaReal": 1.801,
+  "topo": 1.7974,
+  "triangulos": [
+   6699,
+   2599,
+   698
+  ],
+  "vertices": [
+   4031,
+   1757,
+   604
+  ],
+  "bytes": {
+   "bin": 163044,
+   "webp": 18474,
+   "total": 181518
+  }
+ },
+ {
+  "id": "h5",
+  "origem": "Sports_Male_01",
+  "papel": "multidão",
+  "sexo": "m",
+  "faixa": "adulto",
+  "pele": "clara",
+  "roupa": "sunga, descalço",
+  "alturaReal": 1.801,
+  "topo": 1.7974,
+  "triangulos": [
+   7208,
+   2599,
+   699
+  ],
+  "vertices": [
+   4201,
+   1669,
+   542
+  ],
+  "bytes": {
+   "bin": 166408,
+   "webp": 18120,
+   "total": 184528
+  }
+ },
+ {
+  "id": "h6",
+  "origem": "Sports_Male_04",
+  "papel": "multidão",
+  "sexo": "m",
+  "faixa": "adulto",
+  "pele": "clara",
+  "roupa": "regata azul, short branco, tênis de corrida",
+  "alturaReal": 1.801,
+  "topo": 1.7974,
+  "triangulos": [
+   7381,
+   2600,
+   695
+  ],
+  "vertices": [
+   4429,
+   1793,
+   626
+  ],
+  "bytes": {
+   "bin": 174432,
+   "webp": 19484,
+   "total": 193916
+  }
+ },
+ {
+  "id": "h7",
+  "origem": "Sports_Male_03",
+  "papel": "multidão",
+  "sexo": "m",
+  "faixa": "jovem",
+  "pele": "parda",
+  "roupa": "camisa de futebol alvinegra, calção, chuteira",
+  "alturaReal": 1.801,
+  "topo": 1.7974,
+  "triangulos": [
+   8399,
+   2600,
+   698
+  ],
+  "vertices": [
+   5824,
+   2257,
+   664
+  ],
+  "bytes": {
+   "bin": 210908,
+   "webp": 36260,
+   "total": 247168
+  }
+ },
+ {
+  "id": "m1",
+  "origem": "Female_Adult_17",
+  "papel": "multidão",
+  "sexo": "f",
+  "faixa": "jovem",
+  "pele": "clara",
+  "roupa": "camiseta verde, jeans claro, sapatilha",
+  "alturaReal": 1.722,
+  "topo": 1.7784,
+  "triangulos": [
+   8366,
+   2600,
+   700
+  ],
+  "vertices": [
+   5176,
+   1806,
+   599
+  ],
+  "bytes": {
+   "bin": 192092,
+   "webp": 43872,
+   "total": 235964
+  }
+ },
+ {
+  "id": "m2",
+  "origem": "Female_Adult_08",
+  "papel": "multidão",
+  "sexo": "f",
+  "faixa": "jovem",
+  "pele": "clara",
+  "roupa": "camiseta cinza, jeans, bota curta",
+  "alturaReal": 1.722,
+  "topo": 1.7784,
+  "triangulos": [
+   8115,
+   2600,
+   697
+  ],
+  "vertices": [
+   5375,
+   1966,
+   687
+  ],
+  "bytes": {
+   "bin": 197716,
+   "webp": 38958,
+   "total": 236674
+  }
+ },
+ {
+  "id": "m3",
+  "origem": "Female_Adult_03",
+  "papel": "multidão",
+  "sexo": "f",
+  "faixa": "adulto",
+  "pele": "amarela",
+  "roupa": "regata roxa, calça preta, sapatilha",
+  "alturaReal": 1.722,
+  "topo": 1.7784,
+  "triangulos": [
+   8400,
+   2599,
+   698
+  ],
+  "vertices": [
+   5805,
+   2098,
+   672
+  ],
+  "bytes": {
+   "bin": 208184,
+   "webp": 43964,
+   "total": 252148
+  }
+ },
+ {
+  "id": "m4",
+  "origem": "Female_Party_02",
+  "papel": "multidão",
+  "sexo": "f",
+  "faixa": "jovem",
+  "pele": "parda",
+  "roupa": "blusa estampada, minissaia preta, sandália",
+  "alturaReal": 1.722,
+  "topo": 1.7784,
+  "triangulos": [
+   8400,
+   2600,
+   697
+  ],
+  "vertices": [
+   6318,
+   2229,
+   749
+  ],
+  "bytes": {
+   "bin": 219724,
+   "webp": 52630,
+   "total": 272354
+  }
+ },
+ {
+  "id": "m5",
+  "origem": "Sports_Female_01",
+  "papel": "multidão",
+  "sexo": "f",
+  "faixa": "jovem",
+  "pele": "clara",
+  "roupa": "biquíni, descalça",
+  "alturaReal": 1.722,
+  "topo": 1.7784,
+  "triangulos": [
+   8341,
+   2600,
+   699
+  ],
+  "vertices": [
+   5027,
+   1773,
+   609
+  ],
+  "bytes": {
+   "bin": 189168,
+   "webp": 21190,
+   "total": 210358
+  }
+ },
+ {
+  "id": "m6",
+  "origem": "Sports_Female_02",
+  "papel": "multidão",
+  "sexo": "f",
+  "faixa": "adulto",
+  "pele": "clara",
+  "roupa": "regata cinza, calça esportiva preta, tênis",
+  "alturaReal": 1.722,
+  "topo": 1.7784,
+  "triangulos": [
+   8417,
+   2600,
+   700
+  ],
+  "vertices": [
+   5334,
+   1915,
+   649
+  ],
+  "bytes": {
+   "bin": 197476,
+   "webp": 33672,
+   "total": 231148
+  }
+ },
+ {
+  "id": "m7",
+  "origem": "Female_Adult_02",
+  "papel": "multidão",
+  "sexo": "f",
+  "faixa": "idoso",
+  "pele": "clara",
+  "roupa": "suéter branco, saia jeans, sapato de salto",
+  "alturaReal": 1.722,
+  "topo": 1.7784,
+  "triangulos": [
+   8399,
+   2600,
+   695
+  ],
+  "vertices": [
+   5395,
+   1950,
+   650
+  ],
+  "bytes": {
+   "bin": 198892,
+   "webp": 35724,
+   "total": 234616
+  }
+ },
+ {
+  "id": "c1",
+  "origem": "Male_Child_02",
+  "papel": "multidão",
+  "sexo": "m",
+  "faixa": "criança",
+  "pele": "negra",
+  "roupa": "camiseta laranja, bermuda cargo, sandália",
+  "alturaReal": 1.44,
+  "topo": 1.8188,
+  "triangulos": [
+   7144,
+   2599,
+   698
+  ],
+  "vertices": [
+   4362,
+   1817,
+   630
+  ],
+  "bytes": {
+   "bin": 172392,
+   "webp": 15180,
+   "total": 187572
+  }
+ },
+ {
+  "id": "c2",
+  "origem": "Female_Child_01",
+  "papel": "multidão",
+  "sexo": "f",
+  "faixa": "criança",
+  "pele": "clara",
+  "roupa": "camiseta rosa, jeans claro, tênis",
+  "alturaReal": 1.433,
+  "topo": 1.7932,
+  "triangulos": [
+   6936,
+   2599,
+   696
+  ],
+  "vertices": [
+   4163,
+   1739,
+   592
+  ],
+  "bytes": {
+   "bin": 166088,
+   "webp": 19806,
+   "total": 185894
+  }
+ },
+ {
+  "id": "c3",
+  "origem": "Male_Child_01",
+  "papel": "multidão",
+  "sexo": "m",
+  "faixa": "criança",
+  "pele": "clara",
+  "roupa": "moletom azul, jeans, tênis",
+  "alturaReal": 1.44,
+  "topo": 1.8188,
+  "triangulos": [
+   6502,
+   2599,
+   700
+  ],
+  "vertices": [
+   3877,
+   1724,
+   577
+  ],
+  "bytes": {
+   "bin": 158440,
+   "webp": 20480,
+   "total": 178920
+  }
+ }
+]

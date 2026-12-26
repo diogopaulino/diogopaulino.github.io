@@ -26,6 +26,8 @@ import { createVisibility } from './visibility.js';
 import { createSectors } from './sectors.js';
 import { createFar } from './far.js';
 import { createCity, citySector } from './city.js';
+import { createTraffic } from './traffic.js';
+import { createLife } from './life.js';
 
 /** Onde o visitante começa: no calçadão, de frente para a Praça das Bandeiras (Gonzaga). */
 export const SPAWN = { x: PLACES.bandeiras.x + 4, z: warpZ(PLACES.bandeiras.x + 4, WALK.spawnZ), yaw: Math.PI / 2 };
@@ -166,7 +168,9 @@ export class World {
     globalParts() {
         return [
             [0.74, 'Quadras e ruas da cidade…', 'far', () => createFar(this.quality)],
-            [0.8, 'Erguendo a muralha de prédios…', 'city', () => createCity(this.quality)]
+            [0.8, 'Erguendo a muralha de prédios…', 'city', () => createCity(this.quality)],
+            [0.84, 'Trânsito da avenida…', 'traffic', () => createTraffic(this.quality)],
+            [0.9, 'Gente, cães e ciclistas…', 'life', () => createLife(this.quality)]
         ];
     }
 

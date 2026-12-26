@@ -26,7 +26,7 @@ import { Guide } from '../../shared/gfx/guide.js';
 import { STORAGE_KEY, QUALITY, VIEW_MODES, LANDMARKS, DAY_STOPS, DISCOVER_RADIUS, worldGroundY } from './config.js';
 import { World, SPAWN } from './world.js';
 import { Pedal, startX as RACE_START } from './pedal.js';
-import { Player } from './player.js';
+import { Player, loadHero } from './player.js';
 import { OrlaCamera } from './camera.js';
 import { Input } from './input.js';
 import { OrlaAudio } from './audio.js';
@@ -192,6 +192,8 @@ class App {
         this.world = new World(this.scene, this.renderer, this.quality);
         this.world.dayIndex = Number.isInteger(this.settings.day) && DAY_STOPS[this.settings.day] ? this.settings.day : 1;
         this.world.hour = DAY_STOPS[this.world.dayIndex].hour;
+        // o avatar do visitante baixa enquanto o mundo é montado
+        const hero = loadHero();
         await withTimeout(
             this.world.build((p, text) => this.ui.setLoading(p * 0.9, text)),
             LOAD_TIMEOUT,
@@ -205,7 +207,7 @@ class App {
             saturation: 1.06, contrast: 1.03, vignette: 0.14, grain: 0.004
         });
 
-        this.player = new Player(this.scene, SPAWN);
+        this.player = new Player(this.scene, SPAWN, await hero);
         this.player.blockers = this.world.playerSolids();
         this.race = new Pedal(this.scene);
         this.race.record(this.settings.pedalBest);

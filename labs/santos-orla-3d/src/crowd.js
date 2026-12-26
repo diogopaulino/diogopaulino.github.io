@@ -10,13 +10,25 @@
  *
  * Detalhe: até ~26 m a malha completa; depois, a mesma silhueta com um quarto dos triângulos.
  * Um esqueleto só serve a todos: a pose é calculada, gravada na linha e reaproveitada.
+ *
+ * Os corpos de figure.js são a reserva. A gente da orla vem dos avatares de avatars.js
+ * (`addCrowdKind`), que entram aqui como mais um tipo, com três níveis em vez de dois:
+ *   d < 7 m malha original (~7–8 mil triângulos) · d < 26 m ~2600 · além disso ~700.
+ * Nesses, o texel 51 da linha guarda (cos, sen, brilho) da variação de cor da roupa.
+ *
+ * A linha de cada pessoa é fixa: `add` reserva, `dress` troca corpo, altura e cores de quem
+ * já existe. É assim que a vida em janela (life.js) recicla quem sai de perto sem alocar.
  */
 import * as THREE from 'three';
 import { BONES, PART, figure } from './figure.js';
 
+const _c = new THREE.Color();
+const _lip = new THREE.Color(0xd58a80);
+
 const ROW = 64;
 const PALETTE = BONES.length * 3;
 const NEAR = 26;
+const CLOSE = 7;
 
 export const KINDS = {
     homem: { top: 'tee', bottom: 'bermuda', hair: 'short', shoes: 'sneaker' },
@@ -136,6 +148,7 @@ export class Crowd {
         this.root.name = 'crowd';
         this.max = max;
         this.near = low ? 16 : NEAR;
+        this.close = CLOSE;
         this.data = new Float32Array(ROW * 4 * max);
         this.texture = new THREE.DataTexture(this.data, ROW, max, THREE.RGBAFormat, THREE.FloatType);
         this.texture.needsUpdate = true;
@@ -187,11 +200,35 @@ export class Crowd {
     add(look) {
         const row = this.rows++;
         if (row >= this.max) throw new Error('Multidão cheia');
-        const object = new THREE.Object3D();
+        const h = { object: new THREE.Object3D(), bones: this.bones, hipsRest: 0.96, height: 0, row, bins: null, visible: false };
+        return look ? this.dress(h, look) : h;
+    }
+
+    /**
+     * Veste (ou troca) quem ocupa a linha: corpo, altura, compleição e cores.
+     * Avatar: look = { kind, height, build, tint: [cos, sen, brilho] } (height já vem de crowdHeight).
+     */
+    dress(h, look) {
         const s = look.height / 1.75;
-        object.scale.set(s * (look.build ?? 1), s, s * (look.build ?? 1));
-        const c = new THREE.Color();
-        const put = (part, color, w = 0) => this.data.set([...c.set(color).toArray(), w], (row * ROW + PALETTE + part) * 4);
+        h.object.scale.set(s * (look.build ?? 1), s, s * (look.build ?? 1));
+        h.height = look.height;
+        h.bins = this.kind(look.kind);
+        const { data } = this;
+        const o = (h.row * ROW + PALETTE) * 4;
+        if (look.tint) {
+            data[o] = look.tint[0];
+            data[o + 1] = look.tint[1];
+            data[o + 2] = look.tint[2];
+            data[o + 3] = 0;
+            return h;
+        }
+        const put = (part, color, w = 0) => {
+            _c.set(color);
+            data[o + part * 4] = _c.r;
+            data[o + part * 4 + 1] = _c.g;
+            data[o + part * 4 + 2] = _c.b;
+            data[o + part * 4 + 3] = w;
+        };
         put(PART.ink, 0x14161a);
         put(PART.skin, look.skin);
         put(PART.hair, look.hair);
@@ -200,11 +237,9 @@ export class Crowd {
         put(PART.shoe, look.shoe);
         put(PART.hat, look.hat);
         put(PART.white, 0xefece4);
-        put(PART.lip, new THREE.Color(look.skin).multiply(new THREE.Color(0xd58a80)));
-        return {
-            object, bones: this.bones, hipsRest: 0.96, height: look.height, row,
-            bins: this.kind(look.kind), visible: false
-        };
+        _c.set(look.skin);
+        put(PART.lip, _c.multiply(_lip));
+        return h;
     }
 
     begin() {
@@ -220,9 +255,11 @@ export class Crowd {
         h.object.updateMatrix();
         const { data } = this;
         let o = h.row * ROW * 4;
-        for (const j of this.joints) {
+        // quem tem esqueleto próprio de 17 ossos (os cães de dogs.js) traz as juntas em h.joints
+        const joints = h.joints || this.joints;
+        for (const j of joints) {
             j.bone.updateMatrix();
-            j.world.multiplyMatrices(j.parent < 0 ? h.object.matrix : this.joints[j.parent].world, j.bone.matrix);
+            j.world.multiplyMatrices(j.parent < 0 ? h.object.matrix : joints[j.parent].world, j.bone.matrix);
             const e = j.world.elements;
             const [, , x, y, z] = j.rest;
             for (let r = 0; r < 3; r++) {
@@ -235,10 +272,12 @@ export class Crowd {
     }
 
     show(h, distance, casts) {
-        const bin = h.bins[distance < this.near ? 0 : 1];
+        // 2 níveis (corpos de figure.js) ou 3 (avatares): o último é sempre o de longe
+        const last = h.bins.length - 1;
+        const bin = h.bins[distance >= this.near ? last : last > 1 && distance < this.close ? 0 : last - 1];
         const { list } = bin;
         list.push(h.row);
-        if (casts && bin === h.bins[0]) {
+        if (casts && bin !== h.bins[last]) {
             // quem projeta sombra fica no começo da lista
             list[list.length - 1] = list[bin.casters];
             list[bin.casters++] = h.row;

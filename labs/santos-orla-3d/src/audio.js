@@ -206,7 +206,7 @@ export class OrlaAudio {
         // campo estéreo e desloca o filtro pela velocidade radial (Doppler).
         let weight = 0, side = 0, doppler = 1;
         for (const car of parts.traffic?.cars || []) {
-            const dx = car.x - eye.x, dz = car.lane.z - eye.z;
+            const dx = car.x - eye.x, dz = car.z - eye.z; // z real da faixa naquele x
             const d = Math.max(1, Math.hypot(dx, dz, eye.y - 3));
             const power = unit(car.v / 12) * unit(1 - d / 23) ** 2;
             if (power <= weight) continue;

@@ -1,0 +1,101 @@
+# Créditos — gente da orla
+
+## Microsoft Rocketbox Avatar Library
+
+Os 18 avatares de `gente/` (malha, pesos e texturas) derivam da **Microsoft Rocketbox Avatar
+Library**, publicada pela Microsoft sob licença MIT.
+
+- Repositório: https://github.com/microsoft/microsoft-rocketbox (commit `0943055`)
+- Artigo: Gonzalez-Franco, M. et al. "The Rocketbox library and the utility of freely available
+  rigged avatars." *Frontiers in Virtual Reality*, 2020. DOI 10.3389/frvir.2020.561558
+
+| id | avatar de origem | roupa |
+| --- | --- | --- |
+| `visitante` | Male_Adult_01 | polo listrada, bermuda cáqui, tênis |
+| `h1` | Male_Adult_16 | camiseta azul, jeans, tênis |
+| `h2` | Male_Adult_09 | camiseta preta, jeans, tênis |
+| `h3` | Male_Adult_12 | jaqueta jeans, camiseta branca, jeans, tênis |
+| `h4` | Male_Adult_14 | camisa cinza, calça cáqui, sapato |
+| `h5` | Sports_Male_01 | sunga, descalço |
+| `h6` | Sports_Male_04 | regata azul, short branco, tênis de corrida |
+| `h7` | Sports_Male_03 | camisa de futebol alvinegra, calção, chuteira |
+| `m1` | Female_Adult_17 | camiseta verde, jeans claro, sapatilha |
+| `m2` | Female_Adult_08 | camiseta cinza, jeans, bota curta |
+| `m3` | Female_Adult_03 | regata roxa, calça preta, sapatilha |
+| `m4` | Female_Party_02 | blusa estampada, minissaia preta, sandália |
+| `m5` | Sports_Female_01 | biquíni, descalça |
+| `m6` | Sports_Female_02 | regata cinza, calça esportiva preta, tênis |
+| `m7` | Female_Adult_02 | suéter branco, saia jeans, sapato de salto |
+| `c1` | Male_Child_02 | camiseta laranja, bermuda cargo, sandália |
+| `c2` | Female_Child_01 | camiseta rosa, jeans claro, tênis |
+| `c3` | Male_Child_01 | moletom azul, jeans, tênis |
+
+### O que foi alterado
+
+- Só a malha `hipoly` e as texturas de cor (e o mapa de normais do visitante) foram usadas;
+  animações, blendshapes, mapas especulares e os demais avatares ficaram de fora.
+- A malha foi reposta da pose em A para o esqueleto de 17 ossos do kit `gfx/human` (braços
+  caídos, proporções de tronco, braços e pernas do kit, altura normalizada), e os pesos dos 80
+  ossos originais foram somados nesses 17, com 2 ossos por vértice.
+- As normais foram recalculadas; o interior da boca foi removido.
+- Dois níveis de detalhe menores (≈ 2600 e ≈ 700 triângulos) foram gerados por decimação.
+- As texturas de corpo, cabeça e cabelo (2048² cada, TGA) foram reunidas num atlas e reduzidas
+  a 1024² (visitante) ou 512² (multidão), em WebP.
+- Tudo foi gravado num formato binário próprio (`.bin`, descrito em `avatars.js`).
+
+O passo a passo e os scripts estão em `gente/conversor/`.
+
+### Licença (texto original)
+
+```
+MIT License
+
+Copyright (c) 2020 Microsoft
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## meshoptimizer
+
+A decimação dos níveis de detalhe usa o **meshoptimizer** 1.3 (https://github.com/zeux/meshoptimizer),
+de Arseny Kapoulkine, licença MIT. É ferramenta de conversão: nenhum código dele vai ao ar.
+
+```
+MIT License
+
+Copyright (c) 2016-2026 Arseny Kapoulkine
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

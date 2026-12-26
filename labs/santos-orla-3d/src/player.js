@@ -28,6 +28,7 @@
  */
 import * as THREE from 'three';
 import { person, stride, ride } from './people.js';
+import { loadAvatar, createAvatarHuman } from './avatars.js';
 import { P, propMaterial } from './props.js';
 import { poseHuman } from '../../shared/gfx/human.js';
 import { clamp, damp, smoothstep, lerp } from '../../shared/gfx/core.js';
@@ -49,8 +50,18 @@ function wallGap(x) {
 }
 const TAU = Math.PI * 2;
 
+const HERO_HEIGHT = 1.78;
+
+/** Busca o avatar do visitante (malha + cor + relevo, ~400 KB); `null` se não chegar. */
+export function loadHero() {
+    return loadAvatar(new URL('../assets/gente/visitante.bin', import.meta.url).href).catch((error) => {
+        console.warn('Visitante: avatar indisponível, usando o boneco do kit.', error);
+        return null;
+    });
+}
+
 export class Player {
-    constructor(scene, spawn = { x: 0, z: warpZ(0, WALK.spawnZ) }) {
+    constructor(scene, spawn = { x: 0, z: warpZ(0, WALK.spawnZ) }, avatar = null) {
         this.x = spawn.x;
         this.z = spawn.z;                  // real
         this.cz = unwarpZ(this.x, this.z); // canônico
@@ -73,12 +84,15 @@ export class Player {
         this.root.name = 'player';
         this.tilt = new THREE.Group();
         this.root.add(this.tilt);
-        this.human = person({
+        // O visitante é o avatar `visitante` (malha e textura reais, 1,78 m); o boneco do kit
+        // só entra se o arquivo não chegar.
+        this.human = avatar ? createAvatarHuman(avatar, { height: HERO_HEIGHT }) : person({
             detail: 2, skin: 0xc68e62, hair: 0x2a1c12, top: 'tee', topColor: 0x225368,
             bottom: 'shorts', bottomColor: 0x394453, shoes: 'sneaker', shoeColor: 0xd7d5ca,
             hat: 'cap', hatColor: 0x273341
         }, true);
         this.mesh = this.human.object;
+        this.mesh.frustumCulled = false;
         this.tilt.add(this.mesh);
         const metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.5 });
         this.bike = new THREE.Mesh(bikeGeometry(true, BIKE.color), metal);
