@@ -352,7 +352,11 @@ export const GARDEN_KEEPOUT = [
     // praça do Monumento ao Surfista: retângulo real de 19 m levado ao corte canônico
     { x0: PLACES.surfista.x - 9.5, x1: PLACES.surfista.x + 9.5, z0: unwarpZ(PLACES.surfista.x, PLACES.surfista.z - 9.5), z1: unwarpZ(PLACES.surfista.x, PLACES.surfista.z + 9.5) },
     // Concha Acústica: arquibancada, palco e concha do mapa (40 × 37 m ao lado do Canal 3)
-    { x0: PLACES.concha.x - 31, x1: PLACES.concha.x + 9, z0: unwarpZ(PLACES.concha.x - 12, PLACES.concha.z - 25), z1: unwarpZ(PLACES.concha.x - 12, PLACES.concha.z + 12) }
+    { x0: PLACES.concha.x - 31, x1: PLACES.concha.x + 9, z0: unwarpZ(PLACES.concha.x - 12, PLACES.concha.z - 25), z1: unwarpZ(PLACES.concha.x - 12, PLACES.concha.z + 12) },
+    // Fonte do Sapo: espelho d'água de 28,1 × 17,1 m do mapa, com 1,5 m de folga
+    { x0: PLACES.fonteSapo.x - 18.7, x1: PLACES.fonteSapo.x + 12.5, z0: unwarpZ(PLACES.fonteSapo.x, PLACES.fonteSapo.z - 11), z1: unwarpZ(PLACES.fonteSapo.x, PLACES.fonteSapo.z + 9.2) },
+    // Aquário Municipal: pegada de 45,4 × 65,5 m, no canteiro entre as pistas (fora do jardim)
+    { x0: PLACES.aquario.x - 24, x1: PLACES.aquario.x + 24, z0: unwarpZ(PLACES.aquario.x, PLACES.aquario.z - 33), z1: unwarpZ(PLACES.aquario.x, PLACES.aquario.z + 33) }
 ];
 
 /** Altura do chão caminhável em (x, z) canônico. */

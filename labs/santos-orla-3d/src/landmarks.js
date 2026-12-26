@@ -18,6 +18,8 @@
  *     que o mapa deixa até a calçada.
  *   - Basílica de Santo Antônio do Embaré: pegada de 18,8 × 72,5 m, torres a ±7,45 m do eixo
  *     com 31 m de altura, giro do mapa; o adro vai da fachada à calçada.
+ *   - Fonte do Sapo: espelho d'água retangular de 28,1 × 17,1 m e ponto da fonte, do mapa.
+ *   - Aquário Municipal: pegada de 45,4 × 65,5 m na praça entre as duas pistas.
  *
  * ESTIMATIVA DO MODELO
  *   - Emissário: traçado dos caminhos, gramados, mureta baixa, enrocamento (altura e largura
@@ -36,6 +38,12 @@
  *   - Basílica: composição da fachada neogótica (portais, rosácea, galeria, pináculos),
  *     número de vãos laterais (a cada 3,9 m), altura da nave (cumeeira a ~19 m; o mapa dá 21 m
  *     para o corpo) e cores da pedra, tiradas da foto.
+ *   - Fonte do Sapo: taça canelada, sapos, bloco da cascata e jatos (pela foto); o espelho
+ *     fica 10 cm acima do gramado, porque o chão do jardim não é escavado.
+ *   - Aquário: o mapa só dá o contorno do conjunto. A divisão em ala azul de telha, tambor
+ *     verde com o letreiro, muro de três óculos, planos vermelho e cinza (tudo pelas fotos),
+ *     as alturas, o lado da entrada (voltada para o mar) e o pátio interno — aberto na linha
+ *     do canteiro, onde passam os postes e as palmeiras da avenida — são do modelo.
  *
  * Contrato de setor: devolve { root, blockers, solids, update, setNight, dispose } com os
  * obstáculos em coordenadas REAIS. Geometria e material de vida longa ficam no módulo.
@@ -1102,6 +1110,189 @@ function basilica(site) {
 }
 
 // =========================================================
+// Fonte do Sapo (Aparecida): espelho d'água de 28,1 × 17,1 m
+// =========================================================
+/** [s, n, largura, fundo, rot] do mapa. */
+const SAPO = [4803.3, 38.1, 28.1, 17.1, 0.023];
+function fonteSapo(site) {
+    const { batch, ground } = site;
+    const [s, n, w, d, rot] = SAPO;
+    const f = frame(s - S0, n - N0, -rot);
+    const hw = w / 2;
+    const hd = d / 2;
+    const BRICK = 0xa8483a;
+    // o ponto da fonte no mapa fica 3 m a leste do centro do espelho
+    const c = { x: (PLACES.fonteSapo.x - f.x), z: (PLACES.fonteSapo.z - f.z) };
+    // Fundo pintado de turquesa sob a lâmina d'água. Vai no código do caminho de propósito:
+    // os caminhos sinuosos do jardim passam por baixo e têm viés de profundidade; com o
+    // mesmo código o fundo, 5 cm acima, os cobre a qualquer distância.
+    ground.add(f.ground(boxGeo(w - 0.5, 0.1, d - 0.5, 0, 0.05, 0, 2)), S.path, 0x4cc3d6);
+
+    const parts = [
+        // borda de tijolo aparente
+        P.box(w + 0.5, 0.2, 0.55, 0, 0.1, -hd, BRICK), P.box(w + 0.5, 0.2, 0.55, 0, 0.1, hd, BRICK),
+        P.box(0.55, 0.2, d - 0.5, -hw, 0.1, 0, BRICK), P.box(0.55, 0.2, d - 0.5, hw, 0.1, 0, BRICK),
+        // ilha redonda azul e branca com a taça canelada
+        P.cyl(2.15, 2.15, 0.62, c.x, 0.31, c.z, 0x2f8fc8, 28),
+        P.cyl(2.3, 2.3, 0.09, c.x, 0.66, c.z, WHITE, 28),
+        P.cyl(0.42, 0.55, 0.5, c.x, 0.95, c.z, 0xd8cfb8, 12),
+        P.cyl(1.2, 0.34, 1.55, c.x, 1.97, c.z, WHITE, 16),
+        P.cyl(1.26, 1.2, 0.1, c.x, 2.78, c.z, 0xe9e5db, 16),
+        // bloco da cascata, com floreira, na borda do lado do mar
+        P.box(4.4, 1.15, 1.7, c.x + 4.6, 0.575, hd - 1.2, WHITE),
+        P.box(4.0, 0.3, 1.3, c.x + 4.6, 1.26, hd - 1.2, 0x4c8a45),
+        lit(P.box(2.6, 0.9, 0.05, c.x + 4.6, 0.55, hd - 2.08, 0xd6f0f4), 2, 0.1)
+    ];
+    // sapos de cimento pintado em volta da taça
+    const G = 0x4b8838;
+    for (let k = 0; k < 4; k++) {
+        const a = k * Math.PI / 2 + 0.5;
+        const fx = c.x + Math.cos(a) * 1.55;
+        const fz = c.z + Math.sin(a) * 1.55;
+        parts.push(
+            P.sphere(0.3, fx, 0.92, fz, G, 1.05, 0.72, 1.2, 10, 7),
+            P.sphere(0.2, fx + Math.cos(a) * 0.26, 1.04, fz + Math.sin(a) * 0.26, G, 1.15, 0.7, 1.0, 10, 7),
+            P.sphere(0.06, fx + Math.cos(a) * 0.36 - Math.sin(a) * 0.1, 1.16, fz + Math.sin(a) * 0.36 + Math.cos(a) * 0.1, 0xebe2a4),
+            P.sphere(0.06, fx + Math.cos(a) * 0.36 + Math.sin(a) * 0.1, 1.16, fz + Math.sin(a) * 0.36 - Math.cos(a) * 0.1, 0xebe2a4)
+        );
+    }
+    batch.add(dressed(parts, 0.55), f.m, { real: true });
+
+    // bicos da borda: jatos baixos em arco para dentro do espelho (a fonte tem 128 bicos)
+    for (let k = 0; k < 30; k++) {
+        const along = k < 10 ? [-hw + 1.6 + k * 2.75, -hd + 0.5, 0, 1] : k < 20 ? [-hw + 1.6 + (k - 10) * 2.75, hd - 0.5, 0, -1]
+            : k < 25 ? [-hw + 0.5, -hd + 1.8 + (k - 20) * 3.3, 1, 0] : [hw - 0.5, -hd + 1.8 + (k - 25) * 3.3, -1, 0];
+        const [jx, jz, dx, dz] = along;
+        site.streams.push(arcJet(f, [jx, 0.1, jz], [jx + dx * 2.4, 0.1, jz + dz * 2.4], 0.85, 0.02));
+    }
+    const p = f.point(c.x, c.z);
+    site.fountains.push({ x: p.x, z: p.z, y: Y + 2.8, r: 0.9, h: 0.7, jets: 40 }, { x: f.x, z: f.z, y: Y + 0.12, rx: hw - 1.5, rz: hd - 1.5, h: 0.8, jets: 70 });
+    site.blockers.push({ x0: f.x - hw - 0.3, x1: f.x + hw + 0.3, z0: f.z - hd - 0.3, z1: f.z + hd + 0.3 });
+}
+
+// =========================================================
+// Aquário Municipal (Ponta da Praia): conjunto de 45,4 × 65,5 m na praça entre as pistas
+// =========================================================
+/** [s, n, largura, fundo, rot] do mapa. */
+const AQUARIO = [5660.9, 0.5, 45.4, 65.5, -0.042];
+
+/** Refaz uma placa do atlas como faixa curva sobre um tambor de raio R (voltada para +z). */
+function bentSign(sign, R, seg = 14) {
+    const { width, height } = sign.parameters;
+    const src = sign.attributes.uv;
+    let u0 = 1, u1 = 0, v0 = 1, v1 = 0;
+    for (let i = 0; i < src.count; i++) {
+        u0 = Math.min(u0, src.getX(i)); u1 = Math.max(u1, src.getX(i));
+        v0 = Math.min(v0, src.getY(i)); v1 = Math.max(v1, src.getY(i));
+    }
+    const g = new THREE.PlaneGeometry(width, height, seg, 1);
+    const p = g.attributes.position;
+    const t = g.attributes.uv;
+    for (let i = 0; i < p.count; i++) {
+        const a = p.getX(i) / R;
+        t.setXY(i, u0 + t.getX(i) * (u1 - u0), v0 + t.getY(i) * (v1 - v0));
+        p.setXYZ(i, Math.sin(a) * R, p.getY(i), Math.cos(a) * R);
+    }
+    g.computeVertexNormals();
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(p.count * 3).fill(1), 3));
+    sign.dispose();
+    return g;
+}
+
+function aquario(site) {
+    const { ground, batch } = site;
+    const [s, n, w, d, rot] = AQUARIO;
+    const f = frame(s - S0, n - N0, -rot);
+    const hw = w / 2;
+    const hd = d / 2;
+    const BLUE = 0x86abe4;
+    const GREEN = 0x4e9b50;
+    // +z local é o lado do mar. Frente: ala azul (z 8…fundo sul) e tambor verde; fundos: bloco
+    // norte; entre os dois, o pátio na linha do canteiro central da avenida.
+    const wing = { x0: -8, x1: hw, z0: 8, z1: hd, h: 4.3 };
+    const rear = { x0: -hw, x1: hw, z0: -hd, z1: -6, h: 4.3 };
+    const walls = [];
+    const roofs = [];
+    for (const b of [wing, rear]) {
+        const bw = b.x1 - b.x0;
+        const bd = b.z1 - b.z0;
+        walls.push(f.ground(boxGeo(bw, b.h + 0.3, bd, (b.x0 + b.x1) / 2, b.h / 2 - 0.15, (b.z0 + b.z1) / 2, 3)));
+        roofs.push(f.ground(hipRoofGeo(bw, bd, 3.2, (b.x0 + b.x1) / 2, b.h, (b.z0 + b.z1) / 2, 0.7)));
+    }
+    ground.add(walls, S.wall, BLUE, true);
+    ground.add(roofs, S.tile, 0xe9c9b4, true);
+    // tambor verde de 8,2 m, no canto sudoeste
+    const DR = 9.2;
+    const drum = { x: -hw + DR + 0.1, z: hd - DR - 0.1 };
+    const cyl = new THREE.CylinderGeometry(DR, DR, 8.5, 44).translate(drum.x, 3.95, drum.z);
+    ground.add(f.ground(applyWorldUV(cyl, 3)), S.wall, GREEN, true);
+    // pátio, portal de pedra da entrada e muros do pátio
+    ground.add(f.ground(boxGeo(w, 0.1, 14, 0, 0.02, 1, 3)), S.path, 0xdcd8ce);
+    ground.add(f.ground(boxGeo(6.6, 4.5, 1.5, -4.6, 2.25, hd + 0.2, 2)), S.ashlar, 0xb9b3a6, true);
+    ground.add([
+        f.ground(boxGeo(0.35, 2.6, 14, hw - 0.18, 1.3, 1, 3)),
+        f.ground(boxGeo(0.35, 2.6, 20, -hw + 0.18, 1.3, 4, 3))
+    ], S.wall, BLUE, true);
+
+    const parts = [
+        // beiral e embasamento de pedra das duas alas
+        P.box(wing.x1 - wing.x0 + 0.1, 0.9, 0.12, (wing.x0 + wing.x1) / 2, 0.45, hd + 0.03, 0x8f8a7e),
+        P.box(w + 0.1, 0.9, 0.12, 0, 0.45, -hd - 0.03, 0x8f8a7e),
+        // porta em arco e marquise curva do portal
+        P.box(2.6, 3.3, 0.12, -4.6, 1.65, hd + 0.98, 0x2a2420),
+        P.geo(new THREE.CylinderGeometry(1.3, 1.3, 0.12, 14, 1, false, -Math.PI / 2, Math.PI).rotateX(Math.PI / 2).translate(-4.6, 3.3, hd + 0.98), 0x2a2420),
+        steel(P.geo(new THREE.CylinderGeometry(2.4, 2.4, 3.6, 12, 1, true, 0, Math.PI / 2).rotateZ(Math.PI / 2).rotateY(Math.PI / 2).translate(-4.6, 2.5, hd + 0.9), 0xb9bcc0)),
+        // faixa de cobogó e remate do tambor
+        P.geo(new THREE.CylinderGeometry(DR + 0.06, DR + 0.06, 0.42, 44, 1, true).translate(drum.x, 6.75, drum.z), 0xa6c9a2),
+        P.geo(new THREE.CylinderGeometry(DR + 0.1, DR + 0.1, 0.2, 44).translate(drum.x, 8.3, drum.z), 0x3f8443),
+        // plano vermelho e plano cinza junto ao tambor
+        P.box(0.35, 7.2, 5.2, -hw + 0.18, 3.6, hd - 2.4, 0xb23a2e),
+        P.box(3.6, 5.6, 0.3, -hw + 2.1, 2.8, hd + 0.35, 0xb9b9b4)
+    ];
+    // muro verde-claro com três óculos, à frente do tambor
+    {
+        const wall = new THREE.Shape();
+        wall.moveTo(-4.75, 0); wall.lineTo(4.75, 0); wall.lineTo(4.75, 3.5); wall.lineTo(-4.75, 3.5); wall.closePath();
+        for (const hx of [-2.9, 0, 2.9]) {
+            const hole = new THREE.Path();
+            hole.absarc(hx, 1.95, 1.0, 0, Math.PI * 2, true);
+            wall.holes.push(hole);
+        }
+        parts.push(P.geo(new THREE.ExtrudeGeometry(wall, { depth: 0.32, bevelEnabled: false, curveSegments: 10 }).translate(-hw + 8.7, 0, hd + 0.75), 0x8cc48a));
+    }
+    // janelas pequenas, aos pares, na ala azul (frente e lado leste) e no bloco dos fundos
+    const win = (x, y, z, ry) => parts.push(
+        P.box(1.5, 1.0, 0.1, x, y, z, WHITE, ry), lit(P.box(1.3, 0.8, 0.12, x, y, z, 0x1d3b48, ry), 5, 0.08));
+    for (let x = wing.x0 + 6.5; x < wing.x1 - 1; x += 3.4) win(x, 2.9, hd + 0.02, 0);
+    for (let z = wing.z0 + 2; z < wing.z1 - 1; z += 3.4) win(hw + 0.02, 2.9, z, Math.PI / 2);
+    for (let x = -hw + 2.5; x < hw - 1; x += 3.6) win(x, 2.9, -hd - 0.02, 0);
+    batch.add(dressed(parts, 0.8), f.m, { real: true });
+
+    // letreiro prateado na curva do tambor, voltado para a avenida da praia
+    const sign = bentSign(batch.sign(384, 128, 8.4, 2.8, (g, sw, sh) => {
+        g.fillStyle = '#3b8a42';
+        g.fillRect(0, 0, sw, sh);
+        g.fillStyle = '#e4e7e4';
+        g.font = 'bold 34px Arial, sans-serif';
+        g.fillText('AQUÁRIO DE', sw / 2, 30);
+        g.font = 'bold 50px Arial, sans-serif';
+        g.fillText('SANTOS', sw / 2, 74);
+        g.strokeStyle = '#e4e7e4';
+        g.lineWidth = 4;
+        g.beginPath();
+        g.moveTo(sw * 0.2, 102);
+        g.quadraticCurveTo(sw * 0.55, 118, sw * 0.82, 96);
+        g.stroke();
+    }, { glow: 1.4, key: 'aquario:letreiro' }), DR + 0.09);
+    batch.add(surf(sign, 0.5, 0, 1.4).rotateY(0.28).translate(drum.x, 4.6, drum.z), f.m, { real: true });
+
+    // obstáculos: frente (ala + tambor) e fundos, com o pátio livre no meio
+    const a = f.point(0, 20);
+    const b = f.point(0, -19.4);
+    site.blockers.push({ x0: a.x - hw - 0.5, x1: a.x + hw + 0.5, z0: a.z - 12.6, z1: a.z + 13.6 }, { x0: b.x - hw - 0.5, x1: b.x + hw + 0.5, z0: b.z - 13.8, z1: b.z + 13.8 });
+}
+
+// =========================================================
 // Montagem por setor
 // =========================================================
 /** Marcos e a abscissa que decide o setor de cada um. */
@@ -1111,7 +1302,9 @@ const MARKS = [
     [PLACES.bandeiras.x, bandeiras],
     [PLACES.concha.x, concha],
     [PLACES.pinacoteca.x, pinacoteca],
-    [PLACES.basilica.x, basilica]
+    [PLACES.basilica.x, basilica],
+    [PLACES.fonteSapo.x, fonteSapo],
+    [PLACES.aquario.x, aquario]
 ];
 
 const waterTint = new THREE.Color();
