@@ -236,7 +236,8 @@ export function createScenery(quality, batch) {
     const sailCount = quality.id === 'low' ? 4 : 9;
     const sails = new THREE.InstancedMesh(sailboat(), sailMat, sailCount);
     sails.frustumCulled = false;
-    sails.castShadow = true;
+    // ficam ao largo, fora do quadrado da sombra: projetar custaria uma chamada à toa por quadro
+    sails.castShadow = false;
     const boats = [];
     for (let i = 0; i < sailCount; i++) {
         boats.push({

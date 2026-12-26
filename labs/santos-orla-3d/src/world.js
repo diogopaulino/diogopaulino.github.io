@@ -339,7 +339,7 @@ export class World {
         updateWind(t, 0.8 + Math.sin(t * 0.13) * 0.35);
         this.ocean.update(t, camera, this.sky.daylight);
         this.surfSteps(t, player);
-        const ctx = { t, dt, camera, player, focus: this.focus, world: this, ocean: this.ocean, sky: this.sky, night: this.sky.night };
+        const ctx = { t, dt, camera, player, focus: this.focus, shadow: shadowRadius, world: this, ocean: this.ocean, sky: this.sky, night: this.sky.night };
         updateTerrain(t);
         this.sectors.tick(t, dt, ctx);
         // as esteiras do navio e da balsa saem de scenery.js, pelo `ctx.ocean`

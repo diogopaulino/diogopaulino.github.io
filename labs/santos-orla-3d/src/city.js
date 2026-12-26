@@ -375,6 +375,8 @@ function balconySlabMaterial(nightUniform) {
 function railMaterial() {
     const m = new THREE.MeshStandardMaterial({ roughness: 0.3, transparent: true, side: THREE.DoubleSide, envMapIntensity: 1.15 });
     m.name = 'orlaRail';
+    // planos finos: uma passada só (o padrão desenha verso e frente em duas chamadas)
+    m.forceSinglePass = true;
     m.onBeforeCompile = (sh) => {
         sh.vertexShader = sh.vertexShader
             .replace('#include <common>', '#include <common>\nattribute float aRail;\nvarying vec3 vRail;')

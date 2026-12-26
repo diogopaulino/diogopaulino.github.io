@@ -280,19 +280,28 @@ export class StaticBatch {
             mesh.receiveShadow = true;
             mesh.matrixAutoUpdate = false;
             mesh.userData.small = slice.small;
+            mesh.userData.cast = slice.cast;
+            mesh.geometry.computeBoundingBox();
             root.add(mesh);
             meshes.push(mesh);
         }
         this.slices.clear();
-        const small = meshes.filter((m) => m.userData.small);
         return {
             root,
             setNight(k) { night.value = k; },
-            update(t, dt, { camera }) {
+            /**
+             * A fatia é o setor inteiro, então o teste é pela distância ao longo da orla até a
+             * caixa dela (a esfera de um setor de 176 m alcançaria os vizinhos):
+             *   miúdos   visíveis até `reach` da câmera
+             *   sombra   só de quem chega ao quadrado da sombra (`shadow`, meio-lado em m);
+             *            o mobiliário tem até ~15 m, daí a folga de 30 m para o sol baixo
+             */
+            update(t, dt, { camera, focus, shadow = 90 }) {
                 const reach = 105 + 3 * Math.max(0, camera.position.y - 5);
-                for (const m of small) {
-                    const s = m.geometry.boundingSphere;
-                    m.visible = s.center.distanceTo(camera.position) - s.radius < reach;
+                for (const m of meshes) {
+                    const { min, max } = m.geometry.boundingBox;
+                    if (m.userData.small) m.visible = Math.max(min.x - camera.position.x, camera.position.x - max.x) < reach;
+                    if (m.userData.cast) m.castShadow = Math.max(min.x - focus.x, focus.x - max.x) < shadow + 30;
                 }
             }
         };
