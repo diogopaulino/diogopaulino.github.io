@@ -49,7 +49,7 @@ export const WALK_WEST = -S0 + 24;
 export const WALK_EAST = ORLA_LENGTH - S0 - 30;
 
 /**
- * O mundo é montado em setores de 176 m (duas fatias do lote estático). X_WEST e X_EAST são
+ * O mundo é montado em setores de 176 m (uma fatia do lote estático). X_WEST e X_EAST são
  * os limites do setor em construção: os geradores leem os dois a cada chamada, então o mesmo
  * código que antes desenhava a orla inteira desenha um trecho. SECTOR_SEED muda a semente
  * de cada trecho para as sequências aleatórias não se repetirem a cada 176 m.
