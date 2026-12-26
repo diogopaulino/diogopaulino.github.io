@@ -128,9 +128,11 @@ export class World {
         });
         {
             const t0 = performance.now();
-            const total = q.sectors * 2 + 1;
+            // só o setor do visitante e os dois vizinhos (528 m de orla) antes do primeiro quadro
+            const span = Math.min(1, q.sectors);
+            const total = span * 2 + 1;
             let n = 0;
-            for (const _ of this.sectors.fill(this.focus.x)) {
+            for (const _ of this.sectors.fill(this.focus.x, span)) {
                 onProgress?.(0.22 + (0.5 * ++n) / total, 'Calçadão, jardins e areia…');
                 await nextFrame();
             }

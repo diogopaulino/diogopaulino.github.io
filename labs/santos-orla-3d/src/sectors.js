@@ -111,10 +111,14 @@ export function createSectors({ scene, quality, batch, pool, extras = [], onChan
     return {
         loaded,
         get busy() { return !!job; },
-        /** Monta tudo que falta em volta de x, de uma vez (carregamento e teleporte). */
-        *fill(x) {
+        /**
+         * Monta o que falta em volta de x, de uma vez (carregamento e teleporte). `span` limita
+         * quantos setores para cada lado: na partida só os vizinhos imediatos seguram a tela de
+         * carregamento; os de fora entram fatiados nos primeiros quadros, por `update`.
+         */
+        *fill(x, span = reach) {
             const c = sectorOf(x);
-            for (let d = 0; d <= reach; d++) {
+            for (let d = 0; d <= Math.min(span, reach); d++) {
                 for (const i of d ? [c - d, c + d] : [c]) {
                     if (i < 0 || i >= SECTOR_COUNT || loaded.has(i)) continue;
                     if (job?.index === i) {

@@ -41,22 +41,32 @@ const world = (pts) => {
 function inside(poly, x, z) {
     let hit = false;
     for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-        const [xi, zi] = poly[i];
-        const [xj, zj] = poly[j];
-        if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) hit = !hit;
+        const a = poly[i];
+        const b = poly[j];
+        if ((a[1] > z) !== (b[1] > z) && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) hit = !hit;
     }
     return hit;
 }
 
-/** Distância (m) até a linha quebrada; `closed` liga o último ponto ao primeiro. */
-function edgeDistance(line, x, z, closed = true) {
-    let best = 1e9;
+/**
+ * Distância (m) até a linha quebrada; `closed` liga o último ponto ao primeiro. `cap` é o
+ * teto do resultado: quem só usa a distância até certo raio passa o raio e o laço descarta,
+ * pela caixa do segmento, tudo que não pode melhorar a resposta (a costa do mapa tem
+ * centenas de pontos e esta conta roda por vértice do relevo).
+ */
+function edgeDistance(line, x, z, closed = true, cap = 1e9) {
+    let best = cap;
     for (let i = closed ? 0 : 1, j = closed ? line.length - 1 : 0; i < line.length; j = i++) {
-        const [ax, az] = line[j];
-        const dx = line[i][0] - ax;
-        const dz = line[i][1] - az;
+        const ax = line[j][0];
+        const az = line[j][1];
+        const bx = line[i][0];
+        const bz = line[i][1];
+        if ((ax < bx ? ax : bx) - x > best || x - (ax > bx ? ax : bx) > best || (az < bz ? az : bz) - z > best || z - (az > bz ? az : bz) > best) continue;
+        const dx = bx - ax;
+        const dz = bz - az;
         const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-        best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t));
+        const d = Math.hypot(x - ax - dx * t, z - az - dz * t);
+        if (d < best) best = d;
     }
     return best;
 }
@@ -124,7 +134,8 @@ const RELIEF = {
     },
     guaruja(x, z) {
         if (!inside(AMARO, x, z)) return -3;
-        const d = edgeDistance(AMARO_SHORE, x, z, false);
+        // 170 m = onde o degrau das encostas satura: além disso a distância exata não muda nada
+        const d = edgeDistance(AMARO_SHORE, x, z, false, 170);
         const hills = cones(GUARUJA, x, z) * (0.8 + fbm2(x * 0.006, z * 0.006, 4, 0, 23) * 0.4) * smoothstep(15, 170, d);
         return Math.max(3.6 * smoothstep(0, 22, d), hills + 2.4) - 0.4;
     },
