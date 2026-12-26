@@ -8,10 +8,15 @@
  * Um setor por chamada (ver config.js). As alamedas seguem uma malha global em x; o miolo
  * do gramado é sorteado em metros reais, dentro da largura que o mapa dá ao jardim naquele
  * ponto, e a quantidade acompanha a área:
- *   árvores = área do jardim no setor · quality.trees / 14.600
- * No nível alto isso dá 0,0082 árvore/m², as 1.800 árvores dos 218.800 m² de jardim. A
- * alameda de 11 em 11 m nas duas bordas dá ~0,18 palmeira por metro de orla (a Prefeitura
- * conta ~1.090 em 4,9 km, com as do canteiro central).
+ *   árvores = área do jardim no setor · quality.trees / 14.600, com 8,2 m entre troncos
+ * Censo da orla inteira no nível alto (soma dos 45 setores, `census` no retorno), ao lado da
+ * conta da Prefeitura:
+ *   palmeiras   902 nas duas alamedas do jardim + 190 coqueiros no alto da areia = 1.092
+ *               (Prefeitura: 1.088 a 1.096)
+ *   árvores     720 no gramado (chapéu-de-sol, oiti, ipê)
+ *   total       ≈ 1.810 (Prefeitura: 1.800, palmeiras incluídas)
+ * Fora dessa conta, por não serem do jardim: 275 palmeiras do canteiro central e 557 oitis
+ * da calçada dos prédios. Os níveis médio e baixo plantam menos (alamedas de 14 e 18 m).
  */
 import * as THREE from 'three';
 import { palmKit, treeKit, shrubKit, plant } from './flora.js';
@@ -73,7 +78,7 @@ export function createGarden(quality, terrain) {
     // canteiros e caminhos estão em z real; quiosques, postos e praças, no corte canônico
     const inBed = (x, zr, m = 0.6) => flowerBeds.some((b) => Math.hypot((x - b.x) / (b.rx + m), (zr - b.z) / (b.rz + m)) < 1);
     const built = (x, zc, m) => keepout(x, zc, m)
-        || postos.some((p) => Math.abs(x - p.x) < 5.5 + m && Math.abs(zc - p.z) < 4.5 + m)
+        || postos.some((p) => Math.abs(x - p.x) < p.hx + 1.6 + m && Math.abs(zc - p.z) < p.hz + 1.6 + m)
         || kiosks.some((k) => Math.hypot(x - k.x, zc - k.z) < 8 + m);
     const free = (x, zr, m = 2.2) => !inCanal(x, m) && !built(x, unwarpZ(x, zr), m)
         && Math.abs(zr - pathA(x)) > m && (!twoPaths(x) || Math.abs(zr - pathB(x)) > m)
@@ -95,6 +100,10 @@ export function createGarden(quality, terrain) {
     const palmStep = quality.palms >= 240 ? 11 : quality.palms >= 160 ? 14 : 18;
 
     // Alameda de palmeiras-imperiais: borda do calçadão, passeio da praia e canteiro central
+    let gardenPalms = 0;
+    let medianPalms = 0;
+    let sidewalkTrees = 0;
+    let cocoPlanted = 0;
     const edgeA = ZONES.garden[0] + 1.6;
     const edgeB = ZONES.garden[1] - 1.8;
     for (const [x, i] of lattice(palmStep, 8)) {
@@ -103,16 +112,19 @@ export function createGarden(quality, terrain) {
         if (kind !== 2 && !inCanal(jx, 3) && !facadeView(jx) && Math.abs(jx - PLACES.anaCosta.x) > 4.5 && !inBed(jx, warpZ(jx, edgeA), 0.9)) {
             put('imperial', i, { x: jx, y: LAND_Y, z: edgeA, rot: rnd() * 6.28, scale: 0.94 + rnd() * 0.2 });
             trunk(jx, edgeA);
+            gardenPalms++;
         }
         const kx = x + palmStep * 0.5 + (rnd() - 0.5) * 1.8;
         if (kind === 0 && gardenWidth(kx) > 12 && !inCanal(kx, 3) && !built(kx, edgeB, 1) && !inBed(kx, warpZ(kx, edgeB), 0.9)) {
             put('imperial', i + 1, { x: kx, y: LAND_Y, z: edgeB, rot: rnd() * 6.28, scale: 0.86 + rnd() * 0.24 });
             trunk(kx, edgeB);
+            gardenPalms++;
         }
         // no canteiro central, entre um poste e outro
         const mx = x + 4;
         if (mod(i, 2) === 0 && !inCanal(mx, 10) && !facadeView(mx) && Math.abs(mod(mx - LAMPS.avenue.x0, LAMPS.avenue.step) - LAMPS.avenue.step / 2) < LAMPS.avenue.step / 2 - 2.5) {
             put('imperial', i, { x: mx, y: LAND_Y + 0.05, z: LAMPS.avenue.z, rot: rnd() * 6.28, scale: 0.82 + rnd() * 0.14 });
+            medianPalms++;
         }
     }
 
@@ -120,6 +132,7 @@ export function createGarden(quality, terrain) {
     for (const [x, i] of lattice(12.5, 5)) {
         if (inCanal(x, 13) || facadeView(x) || atMouth(x)) continue;
         put('round', i, { x: x + (rnd() - 0.5) * 1.8, y: LAND_Y, z: ZONES.cityWalk[1] - 1.1, rot: rnd() * 6.28, scale: 0.64 + rnd() * 0.14 });
+        sidewalkTrees++;
     }
 
     // Amendoeiras (chapéu-de-sol) e ipês no miolo do gramado (fora dos canteiros bordados)
@@ -145,11 +158,12 @@ export function createGarden(quality, terrain) {
     }
 
     // Coqueiros inclinados no alto da areia
-    const cocoN = Math.round((quality.palms * 0.14 * (X_EAST - X_WEST)) / 790);
+    const cocoN = Math.round((quality.palms * 0.1 * (X_EAST - X_WEST)) / 790);
     for (let k = 0; k < cocoN; k++) {
         const x = X_WEST + 2 + rnd() * (X_EAST - X_WEST - 4);
         if (!hasSand(x) || inCanal(x, 5) || PLATFORMS.some((p) => x > p.x0 - 2 && x < p.x1 + 2)) continue;
         const z = ZONES.sandTop + 1.2 + rnd() * 6.5;
+        cocoPlanted++;
         put('coco', k, {
             x, y: groundY(x, z) - 0.06, z, rot: rnd() * 6.28,
             tiltX: 0.05 + rnd() * 0.07, scale: 0.88 + rnd() * 0.34
@@ -187,5 +201,7 @@ export function createGarden(quality, terrain) {
     }
 
     // troncos em coordenadas reais (colisão do visitante)
-    return { root, trees: taken, update() {}, setNight() {} };
+    // censo do setor por espécie, para conferir com o inventário da Prefeitura
+    const census = { palms: gardenPalms, trees: planted, median: medianPalms, sidewalk: sidewalkTrees, cocos: cocoPlanted };
+    return { root, trees: taken, census, update() {}, setNight() {} };
 }

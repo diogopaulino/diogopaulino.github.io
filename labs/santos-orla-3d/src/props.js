@@ -173,26 +173,52 @@ const fromMap = (s, n) => ({ x: s - S0, z: unwarpZ(s - S0, n - N0) });
 const inRange = (list, margin = 0) => list.filter((it) => it.x >= X_WEST - margin && it.x < X_EAST + margin);
 
 /**
- * Os 7 postos de salvamento, onde o mapa os mostra. 3, 5 (Gibiteca), 6 e 7 são construções
- * com nome; 1, 2 e 4 vêm da construção sem nome mais próxima do ponto marcado no mapa.
+ * Os 7 postos de salvamento, onde o mapa os mostra: [s, n, largura, fundo, rumo (rad)] da
+ * pegada. 3, 5 (Gibiteca), 6 e 7 são construções com nome; 1, 2 e 4 vêm da construção sem nome
+ * mais próxima do ponto marcado no mapa. `hx`/`hz` = meia pegada no corte canônico (o fundo
+ * encolhe com a faixa do jardim), para reservas de espaço e colisão.
  */
-const POSTOS = [[521, 55], [1465, 64], [2240, 35], [2738, 39], [3458, 43], [4662, 51], [5403, 35]]
-    .map(([s, n], i) => ({ ...fromMap(s, n), id: i + 1 }));
+const POSTOS = [
+    [521, 55, 11.3, 25.1, 0.078], [1465, 64, 9.4, 19.9, 0.011], [2240, 35, 11.1, 21, -0.083], [2738, 39, 7.2, 15.5, -0.038],
+    [3458, 43, 9.3, 17.4, 0.195], [4662, 51, 8.9, 17.8, 0.126], [5403, 35, 7.2, 20.8, -0.085]
+].map(([s, n, w, d, rot], i) => {
+    const at = fromMap(s, n);
+    return { ...at, id: i + 1, w, d, ry: -rot, hx: w / 2 + 0.4, hz: (d / 2 + 0.4) / Math.max(0.5, bandScale(at.x, at.z)) };
+});
 export function postoSpots(margin = 30) {
     return inRange(POSTOS, margin);
 }
 
 /**
- * Quiosques: as construções sem nome de 6,5 a 14 m de lado que o mapa mostra no jardim, a
- * menos de 120 m de um canal. São 23 módulos nos canais 1 a 6 (a Prefeitura conta 30 módulos
- * duplos, 60 quiosques); as menores no mesmo grupo são sanitários e depósitos.
+ * Quiosques: 30 módulos duplos (60 quiosques), a conta da Prefeitura, por canal: canal 1 = 5,
+ * canal 2 = 8, canal 4 = 3, canal 5 = 3 e os 11 restantes entre os canais 3 e 6 (a divisão 6 + 5
+ * é ESTIMATIVA). O mapa mostra 15 deles: construções sem nome de 6,5 a 14 m de lado no jardim,
+ * a menos de 120 m do canal (as menores no mesmo grupo são sanitários e depósitos). Os que o
+ * mapa não tem entram na praça de quiosques ao lado do canal, em posição ESTIMADA: fila junto
+ * ao passeio da praia, 13 m de eixo a eixo, alternando os dois lados do canal.
  */
 export const KIOSK_Z = 33.4;
 const SEASIDE = REAL.seaside.filter((r) => r[8] === 'sea' && !r[7] && !r[6] && r[0] > 540 && r[0] < 5800);
 const nearCanal = (x, d) => CANALS.some((c) => Math.abs(x - c.x) < d);
-const KIOSKS = SEASIDE.filter((r) => !r[10] && Math.min(r[2], r[3]) >= 6.5 && Math.max(r[2], r[3]) <= 14 && nearCanal(r[0] - S0, 120))
-    .map((r) => ({ ...fromMap(r[0], r[1]), ry: -r[4] }))
-    .filter((k) => k.z > ZONES.garden[0] + 2 && k.z < ZONES.wall - 2 && !POSTOS.some((q) => Math.hypot(q.x - k.x, q.z - k.z) < 14));
+const KIOSK_QUOTA = [5, 8, 6, 3, 3, 5];
+const KIOSKS = (() => {
+    const mapped = SEASIDE.filter((r) => !r[10] && Math.min(r[2], r[3]) >= 6.5 && Math.max(r[2], r[3]) <= 14 && nearCanal(r[0] - S0, 120))
+        .map((r) => ({ ...fromMap(r[0], r[1]), ry: -r[4] }))
+        .filter((k) => k.z > ZONES.garden[0] + 2 && k.z < ZONES.wall - 2 && !POSTOS.some((q) => Math.hypot(q.x - k.x, q.z - k.z) < 14));
+    const list = [];
+    KIOSK_QUOTA.forEach((quota, i) => {
+        const c = CANALS[i];
+        const own = mapped.filter((k) => Math.abs(k.x - c.x) < 120).sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x)).slice(0, quota);
+        for (let j = 0; own.length < quota && j < 24; j++) {
+            const x = c.x + (j % 2 ? 1 : -1) * (21 + 13 * Math.floor(j / 2));
+            const free = [...own, ...list].every((k) => Math.hypot(k.x - x, (k.z - KIOSK_Z) * bandScale(x, KIOSK_Z)) > 11.5)
+                && POSTOS.every((q) => Math.abs(q.x - x) > q.hx + 7);
+            if (free && gardenKind(x) === 0 && bandScale(x, KIOSK_Z) > 0.5) own.push({ x, z: KIOSK_Z, ry: 0, estimated: true });
+        }
+        list.push(...own);
+    });
+    return list;
+})();
 export function kioskSpots(margin = 30) {
     return inRange(KIOSKS, margin);
 }
@@ -242,83 +268,108 @@ export function quads(list) {
 }
 
 /**
- * Posto de salvamento: térreo com garagem de equipamentos, terraço com guarda-corpo e torre
- * de observação envidraçada nos quatro lados. Frente = +Z (areia), fundos = −Z (jardim).
+ * Posto de salvamento na medida do mapa (largura `w` ao longo da praia × fundo `d`, de 7 a 11 m
+ * por 15 a 25 m). Projeto municipal de 1943 em concreto, dois pavimentos, branco e vermelho:
+ * térreo com garagem de equipamentos, pavimento superior recuado para o lado da cidade e
+ * terraço com guarda-corpo voltado para o mar. Frente = +Z (areia), fundos = −Z (jardim).
+ * O desenho das fachadas (ritmo das janelas, sala de observação envidraçada) é do modelo: o
+ * mapa só traz a pegada.
  */
-function postoParts(WHITE, DARK) {
-    const BLUE = 0x1c5fa8;
-    const NAVY = 0x164f8b;
+function postoParts(w, d, WHITE, DARK) {
+    const RED = 0xc23a2e;
+    const TRIM = 0xe9e6dd;
     const PANE = 0x1b2c38;
+    const hw = w / 2;
+    const hd = d / 2;
+    const F0 = 0.14;          // piso do térreo
+    const F1 = 3.46;          // piso do terraço e do pavimento superior
+    const d2 = d * 0.56;      // fundo do pavimento superior
+    const z2 = -hd + d2 / 2;  // centro dele
+    const zFront2 = -hd + d2; // fachada do superior voltada para o mar
     const parts = [
-        P.box(7.9, 0.14, 5.2, 0, 0.07, 0, 0xc9c5ba),
-        P.box(7.5, 2.9, 4.6, 0, 1.45, 0, WHITE),
-        P.box(7.54, 0.42, 4.64, 0, 0.26, 0, NAVY),
-        P.box(7.54, 0.09, 4.64, 0, 0.56, 0, 0x2f9ab8),
-        P.box(8.1, 0.24, 5.2, 0, 3.0, 0, 0xe9e6dd),
-        P.box(8.14, 0.1, 5.24, 0, 3.06, 0, BLUE),
-        // torre
-        P.box(3.3, 1.05, 3.1, -1.5, 3.62, 0, WHITE),
-        P.box(3.3, 0.38, 3.1, -1.5, 5.5, 0, WHITE),
-        P.box(3.94, 0.18, 3.74, -1.5, 5.78, 0, BLUE),
-        P.box(3.7, 0.06, 3.5, -1.5, 5.9, 0, 0xdedbd2),
-        glass(P.box(3.18, 1.2, 2.98, -1.5, 4.73, 0, PANE)),
-        // painel solar e caixa d'água na cobertura
-        glass(P.box(1.7, 0.05, 1.05, -1.9, 6.14, -0.5, 0x15223a, 0, -0.32)),
-        P.cyl(0.42, 0.46, 0.62, -0.5, 6.22, 0.8, 0x3f79b4, 12)
+        // embasamento: desce abaixo do piso para fechar o desnível onde o posto avança na areia
+        P.box(w + 0.6, 1.7, d + 0.6, 0, F0 - 0.85, 0, 0xc9c5ba),
+        P.box(w, F1 - F0, d, 0, (F0 + F1) / 2, 0, WHITE),
+        P.box(w + 0.04, 0.5, d + 0.04, 0, F0 + 0.25, 0, RED),
+        P.box(w + 0.8, 0.22, d + 0.8, 0, F1 - 0.11, 0, TRIM),
+        P.box(w + 0.84, 0.09, d + 0.84, 0, F1 - 0.06, 0, RED),
+        // pavimento superior e cobertura
+        P.box(w - 0.5, 2.8, d2 - 0.25, 0, F1 + 1.4, z2 - 0.12, WHITE),
+        P.box(w + 0.5, 0.2, d2 + 1.4, 0, F1 + 2.9, z2 + 0.4, TRIM),
+        P.box(w + 0.54, 0.09, d2 + 1.44, 0, F1 + 2.94, z2 + 0.4, RED),
+        // sala de observação: faixa envidraçada na frente e nas quinas do superior
+        glass(P.box(w - 1.1, 1.25, 0.06, 0, F1 + 1.65, zFront2 - 0.2, PANE)),
+        lit(P.box(w - 1.4, 0.06, 2.2, 0, F1 + 2.72, zFront2 - 1.5, 0xffedd2), 3.2),
+        // caixa d'água e painel solar
+        P.cyl(0.55, 0.6, 0.8, hw * 0.4, F1 + 3.4, z2 - d2 * 0.2, 0x3f79b4, 12),
+        glass(P.box(Math.min(3, w * 0.4), 0.05, 1.6, -hw * 0.35, F1 + 3.16, z2, 0x15223a, 0, -0.3))
     ];
-    // montantes da torre
-    for (const x of [-3.1, -2.03, -0.97, 0.1]) for (const z of [-1.5, 1.5]) parts.push(P.box(0.1, 1.24, 0.1, x, 4.73, z, WHITE));
-    for (const x of [-3.1, 0.1]) for (const z of [-0.5, 0.5]) parts.push(P.box(0.1, 1.24, 0.08, x, 4.73, z, WHITE));
+    for (let k = 0; k <= Math.round((w - 1.1) / 1.1); k++) {
+        parts.push(P.box(0.08, 1.3, 0.08, -(w - 1.1) / 2 + (k * (w - 1.1)) / Math.round((w - 1.1) / 1.1), F1 + 1.65, zFront2 - 0.18, WHITE));
+    }
     // aberturas: [x, y, z, largura, altura, face]
-    const pane = (x, y, z, w, h, side) => {
+    const pane = (x, y, z, pw, h, side) => {
         const across = side === 'x';
-        const d = 0.05;
-        parts.push(P.box(across ? d : w + 0.16, h + 0.16, across ? w + 0.16 : d, x, y, z, 0xd4d1c8));
+        const t = 0.05;
+        parts.push(P.box(across ? t : pw + 0.16, h + 0.16, across ? pw + 0.16 : t, x, y, z, 0xd4d1c8));
         const out = Math.sign(across ? x : z) * 0.02;
-        parts.push(glass(P.box(across ? d : w, h, across ? w : d, x + (across ? out : 0), y, z + (across ? 0 : out), PANE)));
-        for (let k = 1; k < Math.round(w / 0.7); k++) {
-            const o = -w / 2 + (k * w) / Math.round(w / 0.7);
+        parts.push(glass(P.box(across ? t : pw, h, across ? pw : t, x + (across ? out : 0), y, z + (across ? 0 : out), PANE)));
+        for (let k = 1; k < Math.round(pw / 0.7); k++) {
+            const o = -pw / 2 + (k * pw) / Math.round(pw / 0.7);
             parts.push(P.box(across ? 0.06 : 0.045, h, across ? 0.045 : 0.06, x + (across ? out : o), y, z + (across ? o : out), 0xd4d1c8));
         }
-        parts.push(P.box(across ? 0.2 : w + 0.3, 0.06, across ? w + 0.3 : 0.2, x + out * 3, y - h / 2 - 0.09, z + (across ? 0 : out * 3), 0xb8b5ac));
+        parts.push(P.box(across ? 0.2 : pw + 0.3, 0.06, across ? pw + 0.3 : 0.2, x + out * 3, y - h / 2 - 0.09, z + (across ? 0 : out * 3), 0xb8b5ac));
     };
-    pane(-1.75, 1.75, 2.3, 2.1, 0.95, 'z');
-    pane(-2.2, 1.95, -2.3, 2.1, 0.7, 'z');
-    pane(1.0, 1.95, -2.3, 2.1, 0.7, 'z');
-    pane(3.75, 1.85, 0.2, 2.1, 0.8, 'x');
-    pane(-3.75, 1.85, 0, 2.6, 0.8, 'x');
-    // portas: enrolar (garagem) na frente, comum nos fundos
-    parts.push(steel(P.box(1.9, 2.2, 0.06, 2.35, 1.12, 2.31, 0x9fb0bd), 0.5));
-    for (let k = 0; k < 9; k++) parts.push(steel(P.box(1.88, 0.03, 0.05, 2.35, 0.24 + k * 0.23, 2.345, 0x7e909e), 0.5));
-    parts.push(P.box(0.95, 2.1, 0.06, 2.95, 1.12, -2.31, 0x2a5f92), steel(P.sphere(0.035, 2.6, 1.1, -2.37, 0xd0d4d8)));
-    // marquise da entrada
-    parts.push(P.box(2.4, 0.1, 0.9, 2.35, 2.5, 2.7, BLUE));
-    // guarda-corpo do terraço
+    // janelas em fita nas laterais: uma a cada ~3,4 m no térreo e no superior
+    const bays = Math.max(3, Math.round(d / 3.4));
+    for (let k = 0; k < bays; k++) {
+        const z = -hd + ((k + 0.5) * d) / bays;
+        for (const side of [-1, 1]) {
+            pane(side * (hw + 0.01), 2.05, z, Math.min(2.1, d / bays - 1), 0.8, 'x');
+            if (z < zFront2 - 1.4) pane(side * (hw - 0.24), F1 + 1.6, z - 0.12, Math.min(2.1, d / bays - 1), 1.0, 'x');
+        }
+    }
+    pane(-hw * 0.45, 2.0, -hd - 0.01, Math.min(2.1, w * 0.28), 0.7, 'z');
+    pane(-hw * 0.45, 1.85, hd + 0.01, Math.min(2.1, w * 0.28), 0.95, 'z');
+    // portas: enrolar (garagem dos equipamentos) na frente, comum nos fundos sob marquise
+    const gx = hw * 0.42;
+    parts.push(steel(P.box(2.6, 2.4, 0.06, gx, F0 + 1.2, hd + 0.02, 0x9fb0bd), 0.5));
+    for (let k = 0; k < 10; k++) parts.push(steel(P.box(2.58, 0.03, 0.05, gx, F0 + 0.14 + k * 0.23, hd + 0.055, 0x7e909e), 0.5));
+    parts.push(P.box(3.0, 0.1, 1.0, gx, F0 + 2.62, hd + 0.5, RED));
+    parts.push(P.box(0.95, 2.1, 0.06, gx, F0 + 1.05, -hd - 0.02, 0x8f2a22), steel(P.sphere(0.035, gx - 0.36, F0 + 1.05, -hd - 0.07, 0xd0d4d8)));
+    parts.push(P.box(2.2, 0.1, 1.1, gx, F0 + 2.4, -hd - 0.55, RED));
+    // guarda-corpo do terraço (frente e laterais até a fachada do superior)
     const rail = (x0, z0, x1, z1) => {
         const len = Math.hypot(x1 - x0, z1 - z0);
         const alongX = Math.abs(x1 - x0) > Math.abs(z1 - z0);
         for (const h of [0.35, 0.68, 1.02]) {
-            parts.push(steel(P.box(alongX ? len : 0.035, 0.035, alongX ? 0.035 : len, (x0 + x1) / 2, 3.12 + h, (z0 + z1) / 2, 0xd3d8dc)));
+            parts.push(steel(P.box(alongX ? len : 0.035, 0.035, alongX ? 0.035 : len, (x0 + x1) / 2, F1 + h, (z0 + z1) / 2, 0xd3d8dc)));
         }
         const n = Math.max(1, Math.round(len / 1.3));
         for (let k = 0; k <= n; k++) {
-            parts.push(steel(P.box(0.045, 1.04, 0.045, x0 + ((x1 - x0) * k) / n, 3.64, z0 + ((z1 - z0) * k) / n, 0xc9cfd4)));
+            parts.push(steel(P.box(0.045, 1.04, 0.045, x0 + ((x1 - x0) * k) / n, F1 + 0.52, z0 + ((z1 - z0) * k) / n, 0xc9cfd4)));
         }
     };
-    rail(-3.95, 2.5, 3.95, 2.5);
-    rail(-3.95, -2.5, 2.6, -2.5);
-    rail(-3.95, -2.5, -3.95, 2.5);
-    rail(3.95, -1.2, 3.95, 2.5);
-    // escada externa em aço no lado leste
-    for (let k = 0; k < 11; k++) parts.push(steel(P.box(0.9, 0.045, 0.27, 4.42, 0.28 + k * 0.265, 1.9 - k * 0.31, 0x8f979d), 0.55));
-    for (const x of [3.98, 4.86]) parts.push(steel(P.box(0.05, 0.16, 4.35, x, 1.52, 0.42, 0x6d767d, 0, 0.707), 0.55));
-    // mastro com bandeira de aviso, birutas e antena
-    parts.push(steel(P.cyl(0.035, 0.05, 4.4, 3.4, 5.2, 1.9, 0xdadada, 6)), steel(P.cyl(0.012, 0.012, 2.2, -2.9, 7.0, 1.2, DARK, 4)));
-    parts.push(...twoSided(cloth(quads([[[[3.44, 7.3, 1.9], [4.05, 7.24, 2.02], [4.5, 7.27, 1.86], [4.5, 6.65, 1.86]], 0xd8281e], [[[3.44, 7.3, 1.9], [4.5, 6.65, 1.86], [4.05, 6.6, 2.02], [3.44, 6.68, 1.9]], 0xd8281e]])), 0.8));
-    // pranchão, rack e holofotes
-    parts.push(P.sphere(1, -3.98, 1.35, 1.3, 0xf2c230, 0.07, 1.25, 0.27, 8, 10), P.sphere(1, -3.98, 1.35, 0.6, 0xd8281e, 0.07, 1.25, 0.27, 8, 10));
-    for (const x of [-3.3, 0.3]) parts.push(lit(P.box(0.32, 0.2, 0.14, x, 5.62, 1.98, 0xfff6e6), 11), P.box(0.36, 0.24, 0.12, x, 5.62, 1.9, DARK));
-    parts.push(lit(P.box(2.9, 0.06, 2.7, -1.5, 5.28, 0, 0xffedd2), 3.2));
+    rail(-hw - 0.25, hd + 0.25, hw + 0.25, hd + 0.25);
+    rail(-hw - 0.25, zFront2, -hw - 0.25, hd + 0.25);
+    rail(hw + 0.25, zFront2 + 3.6, hw + 0.25, hd + 0.25);
+    // escada externa em aço no lado leste, do piso ao terraço
+    const steps = 13;
+    for (let k = 0; k < steps; k++) {
+        parts.push(steel(P.box(1.0, 0.045, 0.27, hw + 0.9, F0 + 0.2 + (k * (F1 - F0 - 0.2)) / (steps - 1), zFront2 + 3.9 - k * 0.3, 0x8f979d), 0.55));
+    }
+    // banzos (as duas vigas inclinadas que seguram os degraus) e o patamar junto ao terraço
+    const rise = F1 - F0 - 0.2;
+    for (const x of [hw + 0.42, hw + 1.38]) {
+        parts.push(steel(P.box(0.05, 0.18, Math.hypot(3.6, rise) + 0.3, x, F0 + 0.12 + rise / 2, zFront2 + 2.1, 0x6d767d, 0, Math.atan2(rise, 3.6)), 0.55));
+    }
+    // mastro com a bandeira de aviso, antena, pranchão de resgate e holofotes
+    const mx = -hw + 0.6;
+    const mz = hd - 0.4;
+    parts.push(steel(P.cyl(0.035, 0.05, 4.6, mx, F1 + 2.3, mz, 0xdadada, 6)), steel(P.cyl(0.012, 0.012, 2.4, hw * 0.5, F1 + 4.2, z2, DARK, 4)));
+    parts.push(...twoSided(cloth(quads([[[[mx, F1 + 4.5, mz], [mx + 1.05, F1 + 4.46, mz - 0.05], [mx + 1.05, F1 + 3.84, mz - 0.05], [mx, F1 + 3.88, mz]], 0xd8281e]]))));
+    parts.push(P.sphere(1, -hw - 0.05, 1.45, hd * 0.5, 0xf2c230, 0.07, 1.25, 0.27, 8, 10), P.sphere(1, -hw - 0.05, 1.45, hd * 0.5 - 0.7, 0xd8281e, 0.07, 1.25, 0.27, 8, 10));
+    for (const x of [-hw * 0.6, hw * 0.6]) parts.push(lit(P.box(0.32, 0.2, 0.14, x, F1 + 2.72, z2 + d2 / 2 + 1.06, 0xfff6e6), 11), P.box(0.36, 0.24, 0.12, x, F1 + 2.72, z2 + d2 / 2 + 0.98, DARK));
     return parts;
 }
 
@@ -515,10 +566,10 @@ function templates(batch) {
     }, { glow: 2.2, key: `quiosque:${name}` }).translate(0, 2.66, 2.19));
 
     // ---------- postos de salvamento (1–7) ----------
-    T.posto = postoParts(WHITE, DARK);
-    T.postoSign = [1, 2, 3, 4, 5, 6, 7].map((id) => {
+    T.posto = POSTOS.map((q) => postoParts(q.w, q.d, WHITE, DARK));
+    T.postoSign = POSTOS.map(({ id, w: pw, d: pd }) => {
         const face = batch.sign(256, 96, 2.3, 0.86, (g, w, h) => {
-            g.fillStyle = '#1a5ca6';
+            g.fillStyle = '#b3261d';
             g.fillRect(0, 0, w, h);
             g.strokeStyle = 'rgba(255,255,255,0.85)';
             g.lineWidth = 4;
@@ -529,10 +580,11 @@ function templates(batch) {
             g.font = '600 15px Arial, sans-serif';
             g.fillText('GUARDA-VIDAS', w / 2, 76);
         }, { glow: 0.9, key: `posto:${id}` });
+        // frente (mar), fundos (jardim) e lateral oeste, na altura da platibanda do térreo
         return [
-            face.clone().translate(1.85, 3.66, 2.56),
-            face.clone().rotateY(Math.PI).translate(1.2, 3.66, -2.56),
-            face.rotateY(-Math.PI / 2).translate(-4.02, 3.66, 0)
+            face.clone().translate(-pw * 0.2, 2.86, pd / 2 + 0.04),
+            face.clone().rotateY(Math.PI).translate(-pw * 0.2, 2.86, -pd / 2 - 0.04),
+            face.rotateY(-Math.PI / 2).translate(-pw / 2 - 0.04, 2.86, -pd * 0.22)
         ];
     });
     // cadeirão de guarda-vidas na areia, com bandeira e boia
@@ -757,10 +809,10 @@ export function createProps(quality, terrain, batch) {
     const T = templates(batch);
     const kiosks = kioskSpots(0).map((k) => ({ x: k.x, y: LAND_Y, z: k.z, ry: k.ry }));
     const kiosksNear = kioskSpots(30);
-    const postos = postoSpots(0).map((p) => ({ ...p, y: LAND_Y, ry: 0 }));
+    const postos = postoSpots(0).map((p) => ({ ...p, y: LAND_Y }));
     const postosNear = postoSpots(30);
     const taken = (x, z, m) => kiosksNear.some((k) => Math.hypot(k.x - x, k.z - z) < 7.6 + m)
-        || postosNear.some((q) => Math.abs(q.x - x) < 5.5 + m && Math.abs(q.z - z) < 4.5 + m);
+        || postosNear.some((q) => Math.abs(q.x - x) < q.hx + 1.6 + m && Math.abs(q.z - z) < q.hz + 1.6 + m);
 
     // ---------- iluminação pública (passo e altura vêm de LAMPS, que alimenta o shader) ----------
     const avenue = [];
@@ -805,11 +857,12 @@ export function createProps(quality, terrain, batch) {
     // ---------- bancos e lixeiras ----------
     const benches = [];
     const bins = [];
-    for (const [x, k] of lattice(14, 9)) {
+    // malha de 17 m: soma 658 bancos e 400 lixeiras na orla inteira, a conta da Prefeitura
+    for (const [x, k] of lattice(17, 9)) {
         if (inCanal(x, 3)) continue;
         if (!CROSSINGS.some((c) => Math.abs(c - x) < 3)) benches.push({ x, y: LAND_Y, z: ZONES.walk[0] + 0.7, ry: 0 });
-        if (mod(k, 2) === 0 && !nearOpening(x + 7, 3) && gardenKind(x + 7) !== 2 && !taken(x + 7, ZONES.promenade[0] + 0.8, 0)) {
-            benches.push({ x: x + 7, y: LAND_Y, z: ZONES.promenade[0] + 0.8, ry: 0 });
+        if (mod(k, 2) === 0 && !nearOpening(x + 8.5, 3) && gardenKind(x + 8.5) !== 2 && !taken(x + 8.5, ZONES.promenade[0] + 0.8, 0)) {
+            benches.push({ x: x + 8.5, y: LAND_Y, z: ZONES.promenade[0] + 0.8, ry: 0 });
         }
         if (mod(k, 3) === 0 && gardenKind(x + 3.5) === 0) {
             const bx = x + 3.5;
@@ -840,10 +893,14 @@ export function createProps(quality, terrain, batch) {
     });
 
     // ---------- postos de salvamento (1–7) ----------
-    batch.add(T.posto, postos);
+    for (const p of postos) batch.add(T.posto[p.id - 1], [p]);
     if (postos.length) {
         const buoys = new THREE.Group();
-        installLifebuoys(buoys, postos.map((p) => [p.x + 0.3, LAND_Y + 1.6, warpZ(p.x, p.z) + 2.43]), low);
+        // boia na fachada do mar, entre a janela e a garagem (ponto local girado pelo rumo do posto)
+        installLifebuoys(buoys, postos.map((p) => {
+            const lz = p.d / 2 + 0.07;
+            return [p.x + lz * Math.sin(p.ry), LAND_Y + 1.6, warpZ(p.x, p.z) + lz * Math.cos(p.ry)];
+        }), low);
         buoys.traverse((o) => { o.userData.keep = true; });
         root.add(buoys);
     }

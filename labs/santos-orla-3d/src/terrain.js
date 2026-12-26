@@ -447,7 +447,7 @@ export function createTerrain(quality) {
             if (inCanal(bx, rx + 2.2) || keepout(bx, zc, rx + 1.4)) continue;
             if (near(allCross, bx, rx + 2.1)) continue;
             if (kiosks.some((k) => Math.abs(bx - k.x) < 9 + rx && zc > KIOSK_Z - 9 - rz)) continue;
-            if (postos.some((q) => Math.abs(bx - q.x) < 6 + rx && zc > q.z - 5 - rz)) continue;
+            if (postos.some((q) => Math.abs(bx - q.x) < q.hx + 2 + rx && zc > q.z - q.hz - 2 - rz)) continue;
             if (Math.abs(cz - pathA(bx)) < rz + 1.55 || (twoPaths(bx) && Math.abs(cz - pathB(bx)) < rz + 1.35)) continue;
             const rot = Math.atan2((path(bx + 1) - path(bx - 1)) * 0.5, 1);
             flowerBedGeometry(bx, cz, rx, rz, rot, G.curb, G.soil);
