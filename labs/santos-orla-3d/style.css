@@ -1600,6 +1600,7 @@ dialog { margin: auto; }
     .is-map .map-canal { width: 18px; height: 18px; font-size: .65rem; }
 }
 #settingsSheet .section-note a { display: inline-flex; align-items: center; min-height: 44px; color: var(--sun); }
+#settingsSheet .section-note a + a { margin-left: .9rem; }
 
 /* Carta ilustrada e escolha do trajeto. */
 #routeSheet { width: min(760px, calc(100vw - 24px - var(--safe-left) - var(--safe-right))); }

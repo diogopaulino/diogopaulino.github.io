@@ -1,0 +1,36 @@
+Santos Orla 3D · Mapa e medidas
+
+A orla foi montada em escala real sobre dados abertos de mapa: eixo da avenida,
+linha de costa, canais, ruas, jardins, faixa de areia, píeres e a pegada de cada
+prédio (posição, largura, fundo e rumo).
+
+Mapa: Overture Maps Foundation (overturemaps.org), release 2026-12-16.0
+Contém dados © colaboradores do OpenStreetMap (ODbL 1.0)
+https://www.openstreetmap.org/copyright
+Microsoft ML Buildings (ODbL) · Google Open Buildings (CC BY 4.0 / ODbL)
+Lugares: Meta, Foursquare e Microsoft (CDLA-Permissive-2.0 / Apache-2.0)
+Relevo: Mapzen Terrain Tiles (Terrarium) via AWS Open Data
+(fontes: SRTM/NASA, GMTED, ETOPO1)
+
+Os dados derivados (labs/santos-orla-3d/src/orla-real.js) seguem a ODbL 1.0.
+
+O que é do mapa
+- comprimento da orla (7,5 km), largura do jardim e da areia a cada 25 m
+- posição dos 7 canais, das ruas e dos 5.145 prédios até 500 m da avenida
+- os 7 postos de salvamento e 15 dos 30 módulos de quiosque
+
+O que é estimativa do modelo
+- a enseada está desenrolada: o eixo da avenida virou uma reta (as distâncias ao
+  longo da orla e na perpendicular são as reais, a curva da baía não)
+- altura dos prédios sem registro (9 em cada 10): sorteada a partir das alturas
+  medidas na primeira fila
+- quais são os 65 prédios inclinados (a Prefeitura dá a contagem, não a lista)
+- largura das ruas (o mapa traz só o eixo) e dos canais 1 a 4 e 7
+- canais desenhados retos a partir do cruzamento com a avenida
+- posição dos 15 módulos de quiosque que o mapa não mostra
+- fachadas, cores e materiais
+- a cidade além de 500 m da avenida é enchimento genérico
+
+Contagens conferidas com dados públicos da Prefeitura de Santos: 60 quiosques,
+7 postos, 658 bancos, 400 lixeiras, cerca de 1.800 árvores (1.090 palmeiras),
+96 totens da ciclovia.
