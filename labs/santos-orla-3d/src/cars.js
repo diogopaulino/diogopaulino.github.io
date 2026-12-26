@@ -117,11 +117,15 @@ function atlas() {
                 c.roundRect(x0, y0, x1 - x0, y1 - y0, Math.min(3, (y1 - y0) * 0.3));
                 c.fill();
             }),
-            text: (g, str, a, y, size) => each('none', g, (c) => {
-                c.font = `700 ${Math.round((size * h) / (s.roof + 0.12))}px Arial, sans-serif`;
+            // o atlas estica cada vista num eixo: a letra é desenhada em metros e cabe em `fit`
+            text: (g, str, a, y, size, fit) => each('none', g, (c) => {
+                const v = h / (s.roof + 0.12);
+                c.translate(...at(a, y));
+                c.scale(w / wide / v, 1);
+                c.font = `700 ${Math.round(size * v)}px Arial, sans-serif`;
                 c.textAlign = 'center';
                 c.textBaseline = 'middle';
-                c.fillText(str, ...at(a, y));
+                c.fillText(str, 0, 0, fit * v);
             })
         };
     };
@@ -180,7 +184,7 @@ function atlas() {
         face.rect('none', 0.85, 0, hy - 0.015, 0.11, 0.08);
         face.rect('none', 0.05, 0, s.ground + 0.13, s.W * 0.58, 0.13);
         face.rect('none', 0.93, 0, s.ground + 0.27, 0.4, 0.125);
-        face.text(0.08, 'SAN7O26', 0, s.ground + 0.26, 0.085);
+        face.text(0.08, 'SAN7O26', 0, s.ground + 0.262, 0.095, 0.35);
         face.rect('none', 0.06, 0, s.ground + 0.02, s.W, 0.06);
 
         const back = brush(kind, 'rear');
@@ -193,8 +197,8 @@ function atlas() {
             back.poly('none', 0.8, [[k * hw * 0.78, ty - 0.02], [k * hw * 0.62, ty - 0.02], [k * hw * 0.63, ty - 0.055], [k * hw * 0.78, ty - 0.06]]);
         }
         back.line('none', 0.05, [[-hw * 0.58, ty + 0.07], [-hw * 0.62, ty - 0.26], [hw * 0.62, ty - 0.26], [hw * 0.58, ty + 0.07]], 0.01);
-        back.rect('none', 0.93, 0, ty - 0.12, 0.4, 0.125);
-        back.text(0.08, 'SAN7O26', 0, ty - 0.13, 0.085);
+        back.rect('none', 0.93, 0, ty - 0.165, 0.4, 0.125);
+        back.text(0.08, 'SAN7O26', 0, ty - 0.17, 0.095, 0.35);
         back.rect('none', 0.78, 0, ty + 0.01, 0.1, 0.07);
         back.rect('none', 0.06, 0, s.ground + 0.1, s.W * 0.86, 0.18);
         back.rect('none', 0.65, hw * 0.55, s.ground + 0.07, 0.1, 0.05);

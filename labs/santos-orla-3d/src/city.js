@@ -277,7 +277,7 @@ function facadeMaterial(nightUniform) {
             .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = facRough;')
             // vidro laminado: reflete mais que os 4 % de um dielétrico comum
             .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
-                material.specularColorBlended = mix(material.specularColorBlended, vec3(0.21, 0.235, 0.24), facGlass);`)
+                material.specularColorBlended = mix(material.specularColorBlended, vec3(0.25, 0.3, 0.325), facGlass);`)
             .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
                 totalEmissiveRadiance += facEmit;`);
     };

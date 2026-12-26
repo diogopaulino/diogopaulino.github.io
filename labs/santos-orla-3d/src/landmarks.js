@@ -19,7 +19,7 @@ import { wind } from '../../shared/gfx/flora.js';
 import { createParticles } from '../../shared/gfx/particles.js';
 import { ZONES, LAND_Y, PLATFORMS } from './config.js';
 import { addStreetDetails } from './streets.js';
-import { surf, steel, glass, lit } from './batch.js';
+import { surf, steel, lit } from './batch.js';
 import { S } from './ground.js';
 import { P, instances, twoSided } from './props.js';
 
