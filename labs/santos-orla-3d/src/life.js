@@ -367,11 +367,15 @@ export function createLife(quality, terrain, props) {
     const s = new THREE.Vector3();
     const one = new THREE.Vector3(1, 1, 1);
     const cam = new THREE.Vector3();
+    const camFwd = new THREE.Vector3();
     let frame = 0;
 
     function update(t, dt, ctx) {
         frame++;
-        if (ctx?.camera) cam.copy(ctx.camera.position);
+        if (ctx?.camera) {
+            cam.copy(ctx.camera.position);
+            ctx.camera.getWorldDirection(camFwd);
+        }
         const ocean = ctx?.ocean;
 
         const player = ctx?.player;
@@ -464,22 +468,33 @@ export function createLife(quality, terrain, props) {
         }
         boards.instanceMatrix.needsUpdate = true;
 
-        // poses: perto = todo frame; médio = frames alternados; longe = congelado/oculto
+        // poses e culling inteligente por frustum/altitude:
+        // corta quem está atrás da câmera (fora da zona de sombra) e reduz o alcance de SkinnedMesh
+        // ao nível do pedestre (a >135 m uma pessoa tem <5 px), ampliando apenas em voo/drone.
+        const aerialBoost = Math.max(0, Math.min(75, (cam.y - 12) * 1.4));
+        const maxDist = (quality.id === 'low' ? 105 : 138) + aerialBoost;
+        const maxD2 = maxDist * maxDist;
+        const shadowD2 = (quality.id === 'low' ? 24 : 34) ** 2;
         for (let i = 0; i < actors.length; i++) {
             const h = actors[i];
             const p = h.object.position;
-            const d2 = (p.x - cam.x) ** 2 + (p.z - cam.z) ** 2 + (p.y - cam.y) ** 2 * 0.25;
-            const vis = d2 < (quality.id === 'low' ? 130 : 220) ** 2 && (h.mode !== 'cycle' || bikes.visible);
-            h.object.castShadow = d2 < 48 ** 2;
+            const dx = p.x - cam.x;
+            const dy = p.y - cam.y;
+            const dz = p.z - cam.z;
+            const d2 = dx * dx + dz * dz + dy * dy * 0.25;
+            const inShadowZone = d2 < shadowD2;
+            const dot = dx * camFwd.x + dy * camFwd.y + dz * camFwd.z;
+            const inView = inShadowZone || dot > -6;
+            const vis = inView && d2 < maxD2 && (h.mode !== 'cycle' || bikes.visible);
+            h.object.castShadow = vis && inShadowZone;
             if (h.object.visible !== vis) h.object.visible = vis;
-            if (!vis || d2 > 140 * 140) continue;
-            if (d2 > 55 * 55 && (frame + i) % 2) continue;
+            if (!vis || d2 > 120 * 120) continue;
+            if (d2 > 46 * 46 && (frame + i) % 2) continue;
             if (h.mode === 'walk' || h.mode === 'run') stride(h, h.phase, h.cur);
             else if (h.mode === 'cycle') ride(h, h.phase);
             else if (h.water) {
                 poseHuman(h, h.mode, t + h.t0);
                 const depth = seaDepth(p.z, p.x);
-                // Os pés continuam no fundo até a água sustentar o banhista.
                 const waterY = ocean.surfaceAt(p.x, p.z, t, depth);
                 p.y = Math.max(groundY(p.x, p.z), waterY - 1.05);
             } else poseHuman(h, h.mode, t + h.t0);

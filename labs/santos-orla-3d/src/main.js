@@ -202,8 +202,8 @@ class App {
         this.timing.build = Math.round(performance.now() - t0);
         this.post = createPipeline(this.renderer, { tier, sky: this.world.sky, software });
         Object.assign(this.post.params, {
-            bloom: 0.057, ao: 0.86, aoRadius: 1.7, fogFalloff: 0.012, fogBase: 0, rays: 0.17, fogSunGlow: 0.035,
-            saturation: 1.07, contrast: 1.0, vignette: 0.15, grain: 0.005
+            bloom: 0.052, ao: 0.68, aoRadius: 1.25, fogFalloff: 0.0115, fogBase: 0, rays: 0.19, fogSunGlow: 0.042,
+            saturation: 1.06, contrast: 1.03, vignette: 0.14, grain: 0.004
         });
 
         this.player = new Player(this.scene, this.world.parts.terrain.openings);
@@ -682,7 +682,7 @@ class App {
         document.getElementById('raceRetry').textContent = this.race.active ? 'Reiniciar pedal' : 'Pedal dos canais';
         this.ui.showPause(p);
         this.ui.els.hud.inert = p;
-        this.ui.els.labels.inert = p;
+        this.ui.els.labels.inert = p || this.mode !== 'map';
         if (p) this.audio.suspend();
         else if (!this.settings.muted) this.audio.init();
         const btn = document.getElementById('pauseButton');
@@ -935,8 +935,13 @@ class App {
         p.dofFocus = this.rig.focusDist;
         p.dofMax = 0.12;
         const light = this.world.warmth;
-        p.fogTint.setRGB(0.43 + light * 0.36, 0.53 + light * 0.28, 0.65 + light * 0.4);
-        p.bloom = 0.052 + this.world.sky.night * 0.075;
+        const night = this.world.sky.night;
+        p.fogTint.setRGB(
+            (0.45 + light * 0.38) * (1 - night * 0.35),
+            (0.55 + light * 0.28) * (1 - night * 0.32),
+            (0.67 + light * 0.36) * (1 - night * 0.25)
+        );
+        p.bloom = 0.048 + night * 0.068;
 
         this.renderer.info.reset();
         this.post.render(this.scene, this.camera, dt);

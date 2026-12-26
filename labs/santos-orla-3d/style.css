@@ -214,10 +214,11 @@ button {
 
 .panel {
     pointer-events: auto;
-    padding: 0.6rem 0.8rem;
+    padding: 0.6rem 0.85rem;
     border-radius: var(--radius);
     background: var(--panel);
     border: 1px solid var(--line-soft);
+    box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.08), 0 8px 24px oklch(0% 0 0 / 0.24);
     backdrop-filter: blur(var(--blur));
     min-width: 0;
 }
@@ -1131,9 +1132,13 @@ kbd {
     }
 
     .toast {
-        top: auto;
-        bottom: calc(4rem + var(--safe-bottom));
-        max-width: calc(100vw - 17rem);
+        top: calc(6.1rem + var(--safe-top));
+        bottom: auto;
+        left: auto;
+        right: max(0.75rem, var(--safe-right));
+        translate: none;
+        max-width: min(46vw, 290px);
+        padding: 0.42rem 0.85rem;
         font-size: .74rem;
     }
 

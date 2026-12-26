@@ -80,18 +80,18 @@ export class World {
                 tier: q.id,
                 depthGLSL: SEA_DEPTH_GLSL,
                 surf: true,
-                surfAmp: 0.28,
-                // cristas a cada ~18 m: k = 2π / (18 m · declive 0,029); ω ≈ 0,8 → ~2,3 m/s rumo à areia
+                surfAmp: 0.31,
+                // cristas a cada ~18 m: k = 2π / (18 m · declive 0,029); ω ≈ 0,82 → ~2,35 m/s rumo à areia
                 surfK: 12,
-                surfSpeed: 0.8,
-                surfDepth: 1.25,
-                swash: 0.13,
-                waveScale: 0.74,
-                deep: 0x0a3845,
-                shallow: 0x387d74,
-                scatter: 0x3a9a84,
-                deepDepth: 7,
-                wakes: 1
+                surfSpeed: 0.82,
+                surfDepth: 1.35,
+                swash: 0.14,
+                waveScale: 0.78,
+                deep: 0x093444,
+                shallow: 0x2f7b73,
+                scatter: 0x39a089,
+                deepDepth: 7.5,
+                wakes: 2
             });
             this.surfSteps = detailSurf(this.ocean);
             this.scene.add(this.ocean.mesh);
@@ -195,11 +195,34 @@ export class World {
         this.env.haze = lerp(this.fromStop.haze, this.toStop.haze, e);
         const night = this.sky.night;
         for (const part of Object.values(this.parts)) part.setNight?.(night);
-        this.fill.intensity = 0.52 - night * 0.26;
-        const lowSun = 1 - THREE.MathUtils.smoothstep(this.sky.sunDir.y, 0.04, 0.41);
-        this.fill.intensity += lowSun * (1 - night) * 0.58;
+        this.fill.color.setRGB(
+            lerp(0.79, 0.48, night),
+            lerp(0.87, 0.69, night),
+            1.0
+        );
+        this.fill.groundColor.setRGB(
+            lerp(0.43, 0.15, night),
+            lerp(0.37, 0.14, night),
+            lerp(0.30, 0.20, night)
+        );
+        this.fill.intensity = 0.48 - night * 0.22;
+        const lowSun = 1 - THREE.MathUtils.smoothstep(this.sky.sunDir.y, 0.03, 0.42);
+        this.fill.intensity += lowSun * (1 - night) * 0.52;
         this.warmth = lowSun * (1 - night);
-        this.scene.environmentIntensity = 0.85 + this.warmth * 0.3;
+        this.scene.environmentIntensity = lerp(0.92 + this.warmth * 0.28, 0.58, night);
+        // Ajusta a espuma à luz ambiente para não brilhar branca demais à noite
+        if (this.ocean?.uniforms?.uFoamTint) {
+            const ft = this.ocean.uniforms.uFoamTint.value;
+            const dayFoam = 0.97;
+            const warmR = dayFoam + this.warmth * 0.06;
+            const warmG = dayFoam - this.warmth * 0.03;
+            const warmB = dayFoam - this.warmth * 0.11;
+            ft.setRGB(
+                lerp(warmR, 0.34, night),
+                lerp(warmG, 0.40, night),
+                lerp(warmB, 0.50, night)
+            );
+        }
     }
 
     /**
@@ -218,17 +241,24 @@ export class World {
         this.rig.update(focus, shadowRadius);
         this.cull(camera, focus);
         const sun = this.rig.sun;
-        sun.color.g *= 1 - this.warmth * 0.23;
-        sun.color.b *= 1 - this.warmth * 0.48;
-        sun.intensity *= 1 + this.warmth * 0.23;
-        sun.shadow.bias = -0.00006;
-        sun.shadow.normalBias = 0.025 + shadowRadius / this.quality.shadowMap * 0.45;
+        sun.color.g *= 1 - this.warmth * 0.21;
+        sun.color.b *= 1 - this.warmth * 0.45;
+        sun.intensity *= 1 + this.warmth * 0.24;
+        // Bias adaptativo conforme a inclinação da luz e o raio da cascata ortográfica:
+        // elimina as listras horizontais (shadow acne) em lajes e pavimentos no pôr do sol e à noite.
+        const elev = Math.max(0.06, Math.abs(this.sky.lightDir.y));
+        const slopeK = Math.min(3.2, 0.38 / elev);
+        const texel = (2 * shadowRadius) / this.quality.shadowMap;
+        sun.shadow.bias = -0.00022 * slopeK - texel * 0.00045;
+        sun.shadow.normalBias = 0.032 + texel * (0.42 + 0.18 * slopeK);
         updateWind(t, 0.8 + Math.sin(t * 0.13) * 0.35);
         this.ocean.update(t, camera, this.sky.daylight);
         this.surfSteps(t, player);
         const ctx = { t, dt, camera, player, ocean: this.ocean, sky: this.sky, night: this.sky.night };
         const transit = this.parts.scenery?.update(t, dt, this.ocean, this.sky.night);
-        if (transit) this.ocean.setWake(0, transit.x, transit.z - 115, Math.PI, 0.4, 17, 230);
+        if (transit) this.ocean.setWake(0, transit.x, transit.z - 115, Math.PI, 0.42, 17, 235);
+        const ferryWake = this.parts.landmarks?.ferryWake;
+        if (ferryWake) this.ocean.setWake(1, ferryWake.x, ferryWake.z, ferryWake.dir, ferryWake.strength, 7.2, 58);
         this.parts.terrain?.update(t);
         this.parts.garden?.update?.(t, dt, ctx);
         this.parts.props?.update?.(t, dt, ctx);
