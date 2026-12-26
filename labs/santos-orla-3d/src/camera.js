@@ -268,7 +268,10 @@ export class OrlaCamera {
     update(dt, player, aspect = 1.6) {
         const cam = this.camera;
         this._dt = dt;
-        if (this.phase !== 'map') this.setRange();
+        // Do alto (drone, voo de abertura) o mar vai mais longe que o corte do passeio: o
+        // horizonte a h metros fica a ~3,57·√h km. O corte cresce com a altura (até 2,6×
+        // acima de ~85 m) para a linha do mar não virar um degrau; na rua vale o da qualidade.
+        if (this.phase !== 'map') this.setRange(this.baseNear, this.baseFar * (1 + Math.min(1.6, Math.max(0, cam.position.y - 12) / 45)));
         if (this.phase === 'menu') {
             if (!this.reducedMotion) this.menuT += dt;
             // Travelling paralelo à praia. A enseada ocupa o centro também em retrato.

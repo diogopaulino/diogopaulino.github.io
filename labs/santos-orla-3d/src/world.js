@@ -76,7 +76,8 @@ export class World {
                 scene: this.scene,
                 declination: SUN_DECLINATION,
                 cloudCover: 0.4,
-                ground: 0x5a5a4e,
+                // tom do mar na bruma: é o que aparece além do corte de distância, na linha do horizonte
+                ground: 0x4a5b60,
                 glow: 0x2a1c10,
                 envIntensity: 1.0
             });

@@ -49,6 +49,15 @@ const TINTS = [
     // pintura desbotada pela maresia: verde-água, salmão, azul-claro, creme, telha
     0xc6d3c4, 0xe2bfa8, 0xb9cbd4, 0xecdcb4, 0xc08f74
 ];
+/**
+ * Telhado do casario: prédios de até TILE_MAX_H (3 pavimentos) levam telha cerâmica em 70 %
+ * dos casos; o resto fica com laje ou fibrocimento cinza. Proporção e cores são estimativa
+ * (o mapa não traz cobertura); a mesma conta roda no shader da fachada (vFacTile).
+ */
+const TILE_MAX_H = 10;
+const TILE_SKIP = 0.3;
+const CLAY = [0x99543a, 0x804531];
+const clayRoof = (b) => (b.h <= TILE_MAX_H && (b.seed * 5.3) % 1 >= TILE_SKIP ? CLAY[(b.seed * 9.1) % 1 >= 0.5 ? 1 : 0] : null);
 // Tons arquitetônicos sóbrios (concreto aparente, pastilha grafite, ardósia, calcário escuro)
 const ACCENTS = [0x8b9296, 0x9b9286, 0x6f7b84, 0xa8a49b, 0x7c847c, 0x8e7c6c, 0x5c6770];
 
@@ -186,7 +195,8 @@ function facadeMaterial(nightUniform) {
                 varying vec2 vFacUv;
                 varying vec2 vInfo;
                 varying vec3 vFacN;
-                varying vec3 vFacP;`)
+                varying vec3 vFacP;
+                varying float vFacTile;`)
             .replace('#include <begin_vertex>', `#include <begin_vertex>
                 // torre instanciada: caixa unitária; vãos × pavimentos saem da escala da instância
                 vec3 facSize = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
@@ -194,6 +204,8 @@ function facadeMaterial(nightUniform) {
                 float facRun = abs(normal.x) > 0.5 ? facSize.z : facSize.x;
                 vFacUv = abs(normal.y) > 0.5 ? uv * facSize.xz * 0.25 : uv * vec2(max(2.0, floor(facRun / ${BAY.toFixed(1)} + 0.5)), facFloors);
                 vInfo = aInfo;
+                // casario de até 3 pavimentos: 7 em 10 têm telhado de telha (mesma conta de clayRoof)
+                vFacTile = step(facSize.y, ${TILE_MAX_H.toFixed(1)}) * step(${TILE_SKIP.toFixed(1)}, fract(aInfo.x * 5.3));
                 vFacN = normalize(mat3(instanceMatrix) * normal);
                 vFacP = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;`);
         sh.fragmentShader = sh.fragmentShader
@@ -203,6 +215,7 @@ function facadeMaterial(nightUniform) {
                 varying vec2 vInfo;
                 varying vec3 vFacN;
                 varying vec3 vFacP;
+                varying float vFacTile;
                 float facGlass;
                 float facRough;
                 vec3 facEmit;
@@ -224,7 +237,10 @@ function facadeMaterial(nightUniform) {
                     if (abs(vFacN.y) > 0.5 || kind > 2.5) {
                         float roof = step(0.5, abs(vFacN.y));
                         float n = facHash(floor(vFacUv * 5.0) + seed);
-                        diffuseColor.rgb = mix(wall * 0.86, vec3(0.42, 0.41, 0.39), roof * 0.72) * (0.94 + 0.12 * n);
+                        // laje impermeabilizada nas torres; telha cerâmica (duas queimas) no casario
+                        vec3 clay = mix(vec3(0.6, 0.33, 0.22), vec3(0.5, 0.27, 0.19), step(0.5, fract(seed * 9.1)));
+                        vec3 top = mix(vec3(0.42, 0.41, 0.39), clay, vFacTile);
+                        diffuseColor.rgb = mix(wall * 0.86, top, roof * mix(0.72, 0.94, vFacTile)) * (0.94 + 0.12 * n);
                     } else {
                         vec2 cell = floor(vFacUv);
                         vec2 f = fract(vFacUv);
@@ -525,7 +541,10 @@ export function citySector({ batch, terrain }) {
         const accent = ACCENTS[Math.floor(r(0) * ACCENTS.length)];
 
         // Coroamento arquitetônico: platibanda, casa de máquinas, reservatório e pérgola de cobertura
+        const clay = clayRoof(b);
         pb(w + 0.34, 0.95, d + 0.34, 0, h, 0, tint);
+        // casario com telha: a cobertura fica um palmo acima da platibanda, com beiral
+        if (clay) pb(w + 0.7, 0.14, d + 0.7, 0, h + 0.95, 0, clay);
         if (tall) {
             pb(w * 0.34, 3.1, d * 0.38, (r(1) - 0.5) * w * 0.28, h + 0.95, (r(2) - 0.5) * d * 0.2, accent);
             pb(w * 0.18, 2.2, d * 0.22, (r(3) - 0.5) * w * 0.46, h + 0.95, (r(4) - 0.5) * d * 0.45, 0xc8cac6);
