@@ -30,6 +30,17 @@ Library**, publicada pela Microsoft sob licença MIT.
 | `c2` | Female_Child_01 | camiseta rosa, jeans claro, tênis |
 | `c3` | Male_Child_01 | moletom azul, jeans, tênis |
 
+Os dois cães de `caes/` vêm da mesma biblioteca (`Assets/Animals`), sob a mesma licença:
+
+| id | modelo de origem |
+| --- | --- |
+| `beagle` | Dog_Beagle_01 |
+| `pastor` | Dog_GermanShepard_01 |
+
+Neles o esqueleto de 34 ossos foi reduzido a 17 (quadril, peito, pescoço, cabeça, cauda e
+quatro pernas de três segmentos), com dois níveis de detalhe menores (≈ 1100 e ≈ 380
+triângulos) e a textura de cor reduzida a 512² em WebP.
+
 ### O que foi alterado
 
 - Só a malha `hipoly` e as texturas de cor (e o mapa de normais do visitante) foram usadas;

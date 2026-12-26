@@ -525,7 +525,7 @@ export const DAY_STOPS = [
     { id: 'dawn', label: 'Amanhecer', hour: 6.2, exposure: 1.22, fog: 0.00088, haze: 0.00033, clouds: 0.44 },
     { id: 'day', label: 'Tarde', hour: 15.6, exposure: 0.98, fog: 0.00044, haze: 0.00027, clouds: 0.38 },
     { id: 'golden', label: 'Pôr do sol', hour: 17.92, exposure: 1.14, fog: 0.00056, haze: 0.00028, clouds: 0.40 },
-    { id: 'night', label: 'Noite', hour: 21.5, exposure: 1.34, fog: 0.00072, haze: 0.00042, clouds: 0.32 }
+    { id: 'night', label: 'Noite', hour: 21.5, exposure: 1.08, fog: 0.00072, haze: 0.00042, clouds: 0.32 }
 ];
 
 /** Declinação solar usada (graus): −9 ≈ meados de outubro em Santos. */
