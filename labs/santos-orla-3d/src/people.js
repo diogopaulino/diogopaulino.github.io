@@ -289,11 +289,16 @@ export function stride(h, phase, speed) {
     const effort = Math.min(1, speed / (run ? 4.2 : 1.4));
     poseHuman(h, run ? 'run' : 'walk', phase, 0.32 + 0.68 * effort);
     const b = h.bones;
+    // Disparada (5 → 7,4 m/s): o tronco pende à frente e a cabeça compensa para olhar adiante.
+    const sprint = Math.min(1, Math.max(0, (speed - 5) / 2.4));
+    b.spine.rotation.x += 0.13 * sprint;
+    b.chest.rotation.x += 0.07 * sprint;
+    b.head.rotation.x -= 0.14 * sprint;
     // Contrabalanço ao transferir peso para o pé de apoio.
     b.hips.position.x = -Math.cos(phase) * 0.023 * effort;
     b.chest.rotation.y -= Math.sin(phase - 0.28) * 0.105 * effort;
     b.head.rotation.y += Math.sin(phase - 0.28) * 0.09 * effort;
-    const bend = (run ? 0.52 : 0.15) * effort;
+    const bend = (run ? 0.52 : 0.15) * effort + 0.2 * sprint;
     b.armR.rotation.x += bend;
     b.armL.rotation.x += bend;
 }

@@ -2,7 +2,8 @@
  * Visitante: personagem com esqueleto (kit gfx/human) caminhando, correndo ou pedalando
  * uma bicicleta compartilhada pela orla. Unidades SI (m, s); fórmulas em config.js (WALK, BIKE).
  *
- * A pé — velocidade alvo v* = direção · |stick| · v_max, aproximada com aceleração limitada:
+ * A pé — velocidade alvo v* = direção · |stick| · v_max (trote; Shift dispara, C caminha),
+ *   aproximada com aceleração limitada:
  *   v ← v + clamp(|v* − v|, a·dt) · (v* − v)/|v* − v|
  *   a = WALK.accel / runAccel ao ganhar velocidade, WALK.decel ao perder (para em ~0,25 s).
  *   Cadência pela distância (fase += dist · 2π / ciclo) → o pé não "patina".
@@ -141,7 +142,7 @@ export class Player {
         if (this.speed < 0.15) return 'Parado';
         const depth = platformAt(this.x, this.z) ? 0 : seaDepth(this.z, this.x);
         if (depth > 0.2) return 'Na água';
-        return this.speed > 2.4 ? 'Correndo' : 'Caminhando';
+        return this.speed > 5 ? 'Disparando' : this.speed > 2.2 ? 'Correndo' : 'Caminhando';
     }
 
     sync(dt) {
@@ -269,7 +270,7 @@ export class Player {
 
         const depth = platformAt(this.x, this.z) ? 0 : Math.max(0, seaDepth(this.z, this.x));
         const wade = 1 - clamp(depth / 0.9, 0, 1) * 0.55;
-        const vmax = (input.run ? WALK.runSpeed : WALK.speed) * wade;
+        const vmax = (input.run ? WALK.runSpeed : input.walk ? WALK.strollSpeed : WALK.speed) * wade;
         const len = Math.hypot(input.forward, input.strafe);
         const mag = Math.min(1, len);
         const k = len > 1e-3 ? mag / len : 0;
@@ -297,7 +298,9 @@ export class Player {
         this.vx = (this.x - x0) / dt;
         this.vz = (this.z - z0) / dt;
         this.speed = dist / dt;
-        const cycle = lerp(WALK.cycleWalk, WALK.cycleRun, smoothstep(1.8, 3.8, this.speed));
+        const cycle = this.speed < WALK.speed
+            ? lerp(WALK.cycleWalk, WALK.cycleRun, smoothstep(WALK.strollSpeed, WALK.speed, this.speed))
+            : lerp(WALK.cycleRun, WALK.cycleSprint, smoothstep(WALK.speed, WALK.runSpeed, this.speed));
         this.phase = (this.phase + (dist * TAU) / cycle) % (TAU * 1000);
     }
 
@@ -314,7 +317,10 @@ export class Player {
         let F = 0;
         // Retomar o pedal enquanto empurra de ré primeiro freia até zero.
         if (throttle > 0 && v < 0) v = Math.min(0, v + B.brake * throttle * dt);
-        if (throttle > 0 && v >= 0) F += ((input.run ? B.sprintPower : B.power) * throttle) / Math.max(Math.abs(v), B.v0);
+        if (throttle > 0 && v >= 0) {
+            const push = 1 + (B.burst - 1) * clamp(1 - v / (input.run ? B.sprintCruise : B.cruise), 0, 1);
+            F += Math.min(((input.run ? B.sprintPower : B.power) * push * throttle) / Math.max(v, B.v0), B.mass * B.maxAccel);
+        }
         const resist = (sand ? B.crrSand : B.crr) * B.mass * G + 0.5 * B.rho * B.cda * v * v;
         let a = F / B.mass;
         const vPrev = v;
@@ -338,7 +344,7 @@ export class Player {
         if (braking && vPrev > 0.05 && v < 0) v = 0;
 
         // direção cinemática; em baixa velocidade gira-se a bike "na mão"
-        const delta = this.steer * lerp(B.steerMax, B.steerMin, clamp(Math.abs(v) / 9, 0, 1));
+        const delta = this.steer * lerp(B.steerMax, B.steerMin, clamp(Math.abs(v) / 12, 0, 1));
         let omega = (v * Math.tan(delta)) / B.wheelbase;
         if (Math.abs(v) < 1.2) omega += this.steer * 0.9 * (1 - Math.abs(v) / 1.2);
         this.yaw += omega * dt;

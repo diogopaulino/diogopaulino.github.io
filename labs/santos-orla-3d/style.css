@@ -593,6 +593,22 @@ button {
     opacity: 0.6;
 }
 
+.bike-button {
+    width: auto;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0 0.7rem 0 0.65rem;
+    color: var(--foam);
+    font-size: 0.82rem;
+    font-weight: 560;
+}
+
+.bike-button kbd {
+    font-size: 0.66rem;
+    opacity: 0.75;
+}
+
 .bike-button[aria-pressed="true"],
 .round-button[aria-pressed="true"] {
     background: color-mix(in oklab, var(--coral) 55%, var(--ink));

@@ -282,23 +282,27 @@ export const DAY_STOPS = [
 export const SUN_DECLINATION = -9;
 
 /**
- * Locomoção a pé (unidades SI). Referências: caminhada urbana confortável ≈ 1,4 m/s
- * (5 km/h); trote/corrida leve de orla ≈ 4,2 m/s (15 km/h).
+ * Locomoção a pé (unidades SI), no ritmo de jogo de mundo aberto: o padrão é o trote e o
+ * Shift dispara. A orla tem quilômetros; a 5 km/h ninguém chegaria à Ponta da Praia.
+ *   caminhada 1,5 m/s (5 km/h) · trote 3,4 m/s (12 km/h) · disparada 7,4 m/s (27 km/h)
  *   v ← v + clamp(v* − v, ±a·dt)      a = accel se |v*| > |v|, senão decel (m/s²)
- *   cadência: a fase do ciclo de marcha avança 2π a cada `cycleWalk` m (2 passos);
- *   na corrida a passada abre até `cycleRun` m → ~180 passos/min a 4,2 m/s.
+ *   cadência: a fase do ciclo de marcha avança 2π a cada `cycle` m (2 passos), e o ciclo
+ *   abre com a velocidade: 1,4 m andando → 2,3 m no trote (177 passos/min) → 3,9 m na
+ *   disparada (228 passos/min). O pé não patina em nenhum dos três.
  */
 export const WALK = {
-    speed: 1.4,         // m/s — caminhada (5 km/h)
-    runSpeed: 4.2,      // m/s — corrida leve (15 km/h)
-    accel: 3.2,         // m/s² — arrancada a pé (~0,45 s até 1,4 m/s)
-    runAccel: 4.0,      // m/s² — arrancada correndo (~1 s até 4,2 m/s)
-    decel: 6.0,         // m/s² — frear/parar a pé (~0,6 g)
+    strollSpeed: 1.5,   // m/s — caminhada (C no teclado ou stick a meio curso)
+    speed: 3.4,         // m/s — trote, o andar padrão (12 km/h)
+    runSpeed: 7.4,      // m/s — disparada com Shift / botão Correr (27 km/h)
+    accel: 9.0,         // m/s² — sai do lugar em ~0,4 s
+    runAccel: 10.0,     // m/s² — chega à disparada em ~0,7 s
+    decel: 13.0,        // m/s² — para em ~0,5 s vindo da disparada
     turnSpeed: 2.4,     // rad/s — giro no teclado (≈ 140°/s)
     radius: 0.32,       // m — raio do corpo para colisão
     spawnZ: 0,
-    cycleWalk: 1.38,    // m por ciclo (2 passos de 0,69 m)
-    cycleRun: 2.8       // m por ciclo correndo
+    cycleWalk: 1.4,     // m por ciclo andando (2 passos de 0,7 m)
+    cycleRun: 2.3,      // m por ciclo no trote
+    cycleSprint: 3.9    // m por ciclo na disparada
 };
 
 /**
@@ -307,17 +311,25 @@ export const WALK = {
  *   F_pedal = P / max(v, v₀)     (potência constante; v₀ evita força infinita parado)
  *   F_rolamento = c_rr·m·g        (asfalto 0,008; areia fofa 0,1 → anda a passo de gente)
  *   F_arrasto = ½·ρ·CdA·v²        (ρ = 1,2 kg/m³, CdA = 0,6 m² ciclista sentado)
- * Equilíbrio: 100 W → ~5,6 m/s (20 km/h); 300 W (sprint) → ~8,2 m/s (29 km/h).
+ * Equilíbrio: 200 W → ~7,5 m/s (27 km/h); 630 W (sprint) → ~11,5 m/s (41 km/h), ritmo de
+ *   quem atravessa a orla inteira em dez minutos.
+ * Arrancada de pé nos pedais: abaixo do cruzeiro a potência sobe até `burst`× e volta a 1×
+ *   ao chegar nele, P_ef = P · (1 + (burst − 1) · (1 − v/v_cruzeiro)); a força fica
+ *   limitada a m · maxAccel para a roda não "pular" na largada.
  * Direção: ω = v·tan(δ)/L, com δ_max caindo com a velocidade (curvas abertas rápido);
  *   inclinação visual φ = atan(v·ω/g). Abaixo de 1,2 m/s dá para "girar a bike na mão".
  */
 export const BIKE = {
     mass: 90,           // kg (ciclista + bicicleta)
-    power: 100,         // W pedalando
-    sprintPower: 300,   // W com Shift / botão correr
-    v0: 1.0,            // m/s (F_pedal parado = P/v₀ → arrancada ~1,1 m/s²)
+    power: 200,         // W pedalando
+    sprintPower: 630,   // W com Shift / botão correr
+    v0: 2.0,            // m/s (F_pedal parado = P_ef/v₀ → arrancada ~2,4 m/s²)
+    burst: 2.2,         // × potência ao arrancar (de pé nos pedais)
+    cruise: 7.5,        // m/s — equilíbrio pedalando
+    sprintCruise: 11.5, // m/s — equilíbrio no sprint
+    maxAccel: 3.0,      // m/s² — teto da arrancada
     crr: 0.008,
-    crrSand: 0.1,       // areia fofa: ~1,1 m/s pedalando, ~3,4 m/s no sprint
+    crrSand: 0.1,       // areia fofa: ~2,2 m/s pedalando, ~6 m/s no sprint
     coastBrake: 0.5,    // m/s² — freio leve quando solta o pedal (sem embalar indefinidamente)
     cda: 0.6,
     rho: 1.2,
@@ -325,7 +337,7 @@ export const BIKE = {
     reverse: 0.8,       // m/s — empurrar a bike para trás
     wheelbase: 1.06,    // m
     steerMax: 0.62,     // rad em baixa velocidade
-    steerMin: 0.16,     // rad a 9 m/s
+    steerMin: 0.1,      // rad a 12 m/s (raio de 10 m: curva aberta, sem tombar)
     radius: 0.5,        // m — colisão
     color: 0xf07a22     // laranja das bikes compartilhadas
 };

@@ -253,7 +253,7 @@ class App {
 
     hintText() {
         if (this.mode !== 'tourist' || coarsePointer()) return '';
-        return 'WASD andar · Shift correr · B bike · arraste para olhar';
+        return 'WASD correr · Shift dispara · C caminha · B bike · arraste para olhar';
     }
 
     applyMode(mode) {
