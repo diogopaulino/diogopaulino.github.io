@@ -19,6 +19,11 @@
  * dos pontos de ônibus. O restante segue o inventário da Prefeitura, em quantidade por
  * metro de orla: 658 bancos e 400 lixeiras em 4,9 km de jardim, um conjunto de duchas a
  * cada ~100 m (48 conjuntos) e os 96 totens azuis da ciclovia (um a cada ~51 m).
+ *
+ * Também têm endereço no mapa, na faixa entre a avenida e a areia: 9 estações do Bike Santos,
+ * 7 sanitários, 13 bebedouros e 10 paraciclos. A posição ao longo da orla é a do mapa; a
+ * estação e o paraciclo encostam na ciclovia. O desenho de cada um é do modelo (bicicleta
+ * branca de saia e cesto laranja e paraciclo amarelo em "U" seguem as fotos).
  */
 import * as THREE from 'three';
 import { installLifebuoys } from '../../shared/gfx/lifebuoy.js';
@@ -638,6 +643,67 @@ function templates(batch) {
         );
     }
 
+    // ---------- equipamentos com endereço no mapa ----------
+    // Estação do Bike Santos: 8 vagas em linha (bicicleta atravessada, roda dianteira na trava),
+    // 6 bicicletas brancas de saia e cesto laranja e o totem do sistema com painel solar.
+    const ORANGE = 0xe8581c;
+    const bikeAt = (x) => [
+        steel(P.cyl(0.33, 0.33, 0.035, x, 0.33, 0.1, 0x1c1d20, 14, 0, Math.PI / 2), 0.6),
+        steel(P.cyl(0.33, 0.33, 0.035, x, 0.33, 1.14, 0x1c1d20, 14, 0, Math.PI / 2), 0.6),
+        // saia laranja: meia-lua sobre a metade de cima da roda traseira
+        P.geo(new THREE.CylinderGeometry(0.36, 0.36, 0.075, 10, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).translate(x, 0.35, 1.14), ORANGE),
+        steel(P.tube([[x, 0.33, 1.14], [x, 0.3, 0.72], [x, 0.44, 0.4], [x, 0.84, 0.16]], 0.03, 0xf0f1f0), 0.35),
+        steel(P.tube([[x, 0.3, 0.72], [x, 0.66, 0.82], [x, 0.96, 0.88]], 0.024, 0xf0f1f0), 0.35),
+        steel(P.tube([[x, 0.33, 0.1], [x, 0.84, 0.16], [x, 1.04, 0.24]], 0.022, 0xd9dcdc), 0.3),
+        P.box(0.5, 0.035, 0.035, x, 1.04, 0.24, 0x1c1d20),
+        P.box(0.16, 0.06, 0.26, x, 0.98, 0.9, 0x1c1d20),
+        P.box(0.3, 0.2, 0.24, x, 0.92, -0.02, ORANGE)
+    ];
+    T.bikeStation = [
+        surf(P.box(8.8, 0.06, 1.9, 0, 0.03, 0.55, 0x8f8f8b), 0.85),
+        P.box(8.4, 0.16, 0.3, 0, 0.14, -0.22, 0x55585c),
+        P.box(0.34, 2.2, 0.2, -4.9, 1.1, -0.2, ORANGE),
+        lit(P.box(0.26, 0.4, 0.02, -4.9, 1.5, -0.09, 0xf4f6f8), 0.9),
+        steel(P.cyl(0.03, 0.03, 0.7, -4.9, 2.55, -0.2, 0x8d9094, 6), 0.4),
+        glass(P.box(0.6, 0.03, 0.5, -4.9, 2.9, -0.2, 0x15223a, 0, -0.35))
+    ];
+    for (let k = 0; k < 8; k++) {
+        const x = -3.85 + k * 1.1;
+        T.bikeStation.push(P.box(0.14, 0.78, 0.2, x, 0.45, -0.22, 0xdfe2e4), P.box(0.16, 0.1, 0.22, x, 0.86, -0.22, ORANGE));
+        if (k !== 2 && k !== 6) T.bikeStation.push(...bikeAt(x));
+    }
+    // paraciclo: cinco arcos de tubo amarelo, como os do lado do Posto 4
+    T.bikeRack = [];
+    for (let k = 0; k < 5; k++) {
+        const x = -1.8 + k * 0.9;
+        T.bikeRack.push(steel(P.tube([[x, 0, -0.32], [x, 0.74, -0.3], [x, 0.86, 0], [x, 0.74, 0.3], [x, 0, 0.32]], 0.028, 0xe2b322), 0.45));
+    }
+    // sanitário público: bloco de alvenaria de 4,6 × 3,2 m, laje em balanço, duas portas e venezianas altas
+    T.toilet = [
+        surf(P.box(5.4, 0.08, 4.0, 0, 0.04, 0, 0x9a9c98), 0.85),
+        P.box(4.6, 2.6, 3.2, 0, 1.38, 0, WHITE),
+        P.box(4.64, 0.42, 3.24, 0, 0.3, 0, 0x2c6aa6),
+        P.box(5.3, 0.16, 3.9, 0, 2.76, 0, 0xe6e3da),
+        P.box(0.85, 2.0, 0.05, -1.2, 1.1, 1.61, 0x2c6aa6), P.box(0.85, 2.0, 0.05, 1.2, 1.1, 1.61, 0x2c6aa6),
+        P.box(0.12, 2.3, 0.9, 0, 1.2, 2.0, WHITE),
+        glass(P.box(1.5, 0.34, 0.04, -1.2, 2.35, -1.61, 0x1a2734)), glass(P.box(1.5, 0.34, 0.04, 1.2, 2.35, -1.61, 0x1a2734)),
+        lit(P.box(0.5, 0.05, 0.3, 0, 2.66, 1.75, 0xfff1d6), 2.2)
+    ];
+    T.toiletSign = batch.sign(256, 48, 1.7, 0.32, (g, w, h) => {
+        g.fillStyle = '#1f5c96';
+        g.fillRect(0, 0, w, h);
+        g.fillStyle = '#f4f6f8';
+        g.font = 'bold 26px Arial, sans-serif';
+        g.fillText('SANITÁRIOS', w / 2, h / 2 + 1);
+    }, { key: 'sanitarios' }).translate(0, 2.5, 1.63);
+    // bebedouro: pedestal de concreto com cuba de inox e bica
+    T.fountain = [
+        P.box(0.46, 0.9, 0.46, 0, 0.45, 0, 0xc4c1b6),
+        steel(P.cyl(0.2, 0.14, 0.08, 0, 0.94, 0, 0xc8cdd0, 10), 0.25),
+        steel(P.tube([[0.12, 0.94, 0], [0.12, 1.1, 0], [0.02, 1.12, 0]], 0.014, 0xc8cdd0), 0.25),
+        surf(P.box(0.9, 0.04, 0.9, 0, 0.02, 0, 0x9a9c98), 0.85)
+    ];
+
     // ---------- barracas de lona na areia (associações e aluguel de cadeiras) ----------
     const stripes = (a) => {
         const list = [];
@@ -944,6 +1010,28 @@ export function createProps(quality, terrain, batch) {
     batch.add(T.shower, openings.filter((x) => mod(Math.round((x - 8) / 34), 3) === 0)
         .map((x) => ({ x: x + 4.2, y: groundY(x, ZONES.sandTop + 1), z: ZONES.sandTop + 1, ry: Math.PI })), { small: true });
 
+    // ---------- equipamentos com endereço no mapa (estações, paraciclos, sanitários, bebedouros) ----------
+    // (s, n) do mapa → corte canônico. Só a faixa entre a avenida e a areia; o que está no
+    // Emissário ou do lado da cidade fica de fora. Quem cai na pista da ciclovia ou no
+    // calçadão vai para a borda do gramado (ou para junto do meio-fio onde não há jardim).
+    const mapped = (list, edge) => list.filter((q) => q[1] > -16 && q[1] < 120).map((q) => {
+        let x = q[0] - S0;
+        const zc = unwarpZ(x, q[1] - N0);
+        // o endereço do mapa pode cair na margem de um canal: sai para o lado em que já estava
+        const canal = CANALS.find((c) => Math.abs(x - c.x) < c.width / 2 + 9);
+        if (canal) x = canal.x + (x < canal.x ? -1 : 1) * (canal.width / 2 + 9);
+        const garden = gardenKind(x) === 0;
+        const lo = garden ? ZONES.bike[1] + (edge ? 1.5 : 3) : ZONES.walk[0] + 1.3;
+        const hi = garden ? ZONES.promenade[0] - 3 : ZONES.walk[1] - 1;
+        return { x, y: LAND_Y, z: edge && garden ? lo : Math.min(hi, Math.max(lo, zc)) };
+    }).filter((q) => q.x >= X_WEST && q.x < X_EAST && !taken(q.x, q.z, 3));
+    batch.add(T.bikeStation, mapped(REAL.infra.bicycle_rental, true));
+    batch.add(T.bikeRack, mapped(REAL.infra.bicycle_parking, true).map((q) => ({ ...q, z: q.z + 0.4 })), { small: true });
+    const toilets = mapped(REAL.infra.toilets, false).map((q) => ({ ...q, ry: Math.PI }));
+    batch.add(T.toilet, toilets);
+    batch.add(T.toiletSign, toilets);
+    batch.add(T.fountain, mapped(REAL.infra.drinking_water, false), { small: true });
+
     // ---------- barracas de lona na areia (associações e aluguel de cadeiras) ----------
     const tents = [];
     inRange(TENTS).forEach((t) => {
@@ -1068,7 +1156,8 @@ export function createProps(quality, terrain, batch) {
             ...tents.map((t) => ({ x0: t.x - 2.5, x1: t.x + 2.5, z0: t.z - 1.5, z1: t.z - 0.6, h: 0.9 })),
             ...carts.map((c) => ({ x0: c.x - 0.7, x1: c.x + 0.7, z0: c.z - 0.42, z1: c.z + 0.42, h: 1.2 })),
             ...stands.map((s) => ({ x0: s.x - 1.75, x1: s.x + 1.75, z0: s.z - 1.2, z1: s.z + 1.2, h: 2.6 })),
-            ...stops.map((s) => ({ x0: s.x - 2.1, x1: s.x + 2.1, z0: s.z - 0.85, z1: s.z + 0.2, h: 2.5 }))
+            ...stops.map((s) => ({ x0: s.x - 2.1, x1: s.x + 2.1, z0: s.z - 0.85, z1: s.z + 0.2, h: 2.5 })),
+            ...toilets.map((s) => ({ x0: s.x - 2.4, x1: s.x + 2.4, z0: s.z - 1.7, z1: s.z + 1.7, h: 2.8 }))
         ],
         update() {},
         setNight(k) {
