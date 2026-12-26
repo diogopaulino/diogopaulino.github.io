@@ -223,9 +223,16 @@ class App {
 
         this.ui.setLoading(0.94, 'Compilando shaders…');
         this.world.update(0, 0.016, this.camera, this.rig.focus, this.quality.shadowRadius, this.player);
+        // A cena é desenhada num alvo HDR linear. Compilar com o canvas ativo geraria a versão
+        // sRGB de cada programa, que nunca é usada, e recompilaria tudo no primeiro quadro.
+        const probe = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+        this.renderer.setRenderTarget(probe);
+        const compiling = this.renderer.compileAsync(this.scene, this.camera);
+        this.renderer.setRenderTarget(null);
         try {
-            await withTimeout(this.renderer.compileAsync(this.scene, this.camera), 8000, 'compile');
+            await withTimeout(compiling, 8000, 'compile');
         } catch { /* compila sob demanda */ }
+        probe.dispose();
         this.timing.compiled = Math.round(performance.now() - t0);
         await new Promise((resolve) => setTimeout(resolve, 0));
 

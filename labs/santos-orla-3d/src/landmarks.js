@@ -22,15 +22,49 @@ import { createParticles } from '../../shared/gfx/particles.js';
 import { ZONES, LAND_Y, PLATFORMS } from './config.js';
 import { mosaicMaterial } from './terrain.js';
 import { addStreetDetails } from './streets.js';
-import { P, instances, propMaterial, signTexture } from './props.js';
+import { WASH_GLSL, surf, steel, glass, lit } from './batch.js';
+import { night } from './lights.js';
+import { P, instances, twoSided } from './props.js';
 
 const WHITE = 0xf3f0e8;
 const DARK = 0x2a2e33;
 
-function mesh(parts, material = propMaterial(), cast = true) {
-    const m = new THREE.Mesh(P.merge(parts), material);
-    m.castShadow = cast;
-    m.receiveShadow = true;
+/** Pedra, reboco e pintura dos monumentos: recebem o refletor de piso à noite. */
+const stone = (g, wash = 1, rough = 0.72) => surf(g, rough, 0, 0, wash);
+
+/** Alvenaria texturizada dos marcos, um material para todos: cor por vértice + banho de luz. */
+let masonry = null;
+function masonryMaterial() {
+    if (masonry) return masonry;
+    masonry = pbr('plaster', { vertexColors: true, roughness: 0.82, normalScale: 0.4 });
+    masonry.onBeforeCompile = (sh) => {
+        sh.uniforms.uNight = night;
+        sh.vertexShader = sh.vertexShader
+            .replace('#include <common>', '#include <common>\nvarying vec2 vWash;')
+            .replace('#include <begin_vertex>', `#include <begin_vertex>
+                vWash = vec2((modelMatrix * vec4(position, 1.0)).y - ${LAND_Y.toFixed(2)}, normal.y);`);
+        sh.fragmentShader = sh.fragmentShader
+            .replace('#include <common>', `#include <common>\nuniform float uNight;\nvarying vec2 vWash;\n${WASH_GLSL}`)
+            .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * orlaWash(vWash.x, vWash.y) * uNight;');
+    };
+    masonry.customProgramCacheKey = () => 'orlaMasonry';
+    return masonry;
+}
+
+/** Tinta uniforme preservando UV (fundível com o resto da alvenaria). */
+function tinted(g, color) {
+    const c = new THREE.Color(color);
+    const n = g.attributes.position.count;
+    const col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) c.toArray(col, i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return g;
+}
+
+function walls(geos) {
+    const m = new THREE.Mesh(mergeGeometries(geos), masonryMaterial());
+    geos.forEach((g) => g.dispose());
+    m.castShadow = m.receiveShadow = true;
     return m;
 }
 
@@ -99,6 +133,14 @@ function ribbonSculpture(points, width, thick) {
     g.setIndex(idx);
     g.computeVertexNormals();
     return g;
+}
+
+/** Espelho d'água das fontes: lâmina quase especular, com luz submersa à noite. */
+function basin(r, x, y, z) {
+    const g = new THREE.CircleGeometry(r, 36);
+    g.rotateX(-Math.PI / 2);
+    g.translate(x, y, z);
+    return lit(P.geo(g, 0x2c6670), 3.2, 0.05);
 }
 
 /** Atlas procedural 2×4 com 8 bandeiras reais (Brasil, São Paulo, Santos e estados) → 1 draw call! */
@@ -220,15 +262,16 @@ function flagMaterial(map) {
     return m;
 }
 
-export function createLandmarks(quality) {
+export function createLandmarks(quality, batch) {
     const root = new THREE.Group();
     root.name = 'landmarks';
     const rnd = seeded(0x1a4d);
     const blockers = [];
-    const streetHooks = addStreetDetails(root, blockers);
+    addStreetDetails(root, blockers, batch);
     const fountains = [];
+    const roofTile = pbr('roofTile', { color: 0xd98a6c });
+    const WARM_GLASS = 0x3c3128;
     const Y = LAND_Y;
-    const nightMaterials = [];
 
     // =========================================================
     // Emissário / Parque Roberto Mário Santini
@@ -246,12 +289,7 @@ export function createLandmarks(quality) {
         root.add(deckSlab);
 
         // Plinto da escultura
-        const plinth = new THREE.Mesh(boxGeo(16, 0.34, 9.2, cx, Y + 0.17, 138, 2.6), pbr('concrete', { color: 0xe8e4dc }));
-        plinth.castShadow = true;
-        plinth.receiveShadow = true;
-        root.add(plinth);
-
-        const parts = [];
+        const parts = [stone(P.box(16, 0.34, 9.2, cx, Y + 0.17, 138, 0xaaa69c), 0.5, 0.9)];
         // Pilares marítimos com faixa escura de maré na base
         for (let z = ZONES.wall + 6; z < pl.z1; z += 12) {
             for (const s of [-0.38, 0.38]) {
@@ -265,21 +303,21 @@ export function createLandmarks(quality) {
         for (const s of [-1, 1]) {
             const x = cx + s * (w / 2 - 0.15);
             parts.push(
-                P.box(0.055, 0.055, len, x, Y + 1.06, ZONES.wall + len / 2, 0xd4d9de),
-                P.box(0.03, 0.03, len, x, Y + 0.72, ZONES.wall + len / 2, 0xbec5cc),
-                P.box(0.03, 0.03, len, x, Y + 0.38, ZONES.wall + len / 2, 0xbec5cc)
+                steel(P.box(0.055, 0.055, len, x, Y + 1.06, ZONES.wall + len / 2, 0xd4d9de)),
+                steel(P.box(0.03, 0.03, len, x, Y + 0.72, ZONES.wall + len / 2, 0xbec5cc)),
+                steel(P.box(0.03, 0.03, len, x, Y + 0.38, ZONES.wall + len / 2, 0xbec5cc))
             );
             for (let z = ZONES.wall + 1; z < pl.z1; z += 2.4) {
-                parts.push(P.cyl(0.032, 0.036, 1.06, x, Y + 0.53, z, 0xc8cfd6, 6));
+                parts.push(steel(P.cyl(0.032, 0.036, 1.06, x, Y + 0.53, z, 0xc8cfd6, 6)));
             }
         }
         parts.push(
-            P.box(w, 0.055, 0.055, cx, Y + 1.06, pl.z1 - 0.15, 0xd4d9de),
-            P.box(w, 0.03, 0.03, cx, Y + 0.72, pl.z1 - 0.15, 0xbec5cc),
-            P.box(w, 0.03, 0.03, cx, Y + 0.38, pl.z1 - 0.15, 0xbec5cc)
+            steel(P.box(w, 0.055, 0.055, cx, Y + 1.06, pl.z1 - 0.15, 0xd4d9de)),
+            steel(P.box(w, 0.03, 0.03, cx, Y + 0.72, pl.z1 - 0.15, 0xbec5cc)),
+            steel(P.box(w, 0.03, 0.03, cx, Y + 0.38, pl.z1 - 0.15, 0xbec5cc))
         );
         for (let x = pl.x0 + 1.8; x < pl.x1 - 1; x += 2.4) {
-            parts.push(P.cyl(0.032, 0.036, 1.06, x, Y + 0.53, pl.z1 - 0.15, 0xc8cfd6, 6));
+            parts.push(steel(P.cyl(0.032, 0.036, 1.06, x, Y + 0.53, pl.z1 - 0.15, 0xc8cfd6, 6)));
         }
 
         // Bowl e pista de skate com coping metálico
@@ -288,12 +326,12 @@ export function createLandmarks(quality) {
         bowl.rotateY(Math.PI / 2);
         bowl.scale(1, 0.42, 1);
         bowl.translate(cx - 6, Y + 1.78, 92);
-        parts.push(P.geo(bowl, 0xbab6ae));
+        parts.push(...twoSided(P.geo(bowl, 0xbab6ae), 0.9));
         parts.push(
             P.box(14, 0.5, 0.45, cx - 6, Y + 0.25, 87.9, 0xccc8c0),
             P.box(14, 0.5, 0.45, cx - 6, Y + 0.25, 96.1, 0xccc8c0),
-            P.cyl(0.035, 0.035, 14, cx - 6, Y + 0.52, 88.1, 0xd8dde2, 6, 0, Math.PI / 2),
-            P.cyl(0.035, 0.035, 14, cx - 6, Y + 0.52, 95.9, 0xd8dde2, 6, 0, Math.PI / 2)
+            steel(P.cyl(0.035, 0.035, 14, cx - 6, Y + 0.52, 88.1, 0xd8dde2, 6, 0, Math.PI / 2)),
+            steel(P.cyl(0.035, 0.035, 14, cx - 6, Y + 0.52, 95.9, 0xd8dde2, 6, 0, Math.PI / 2))
         );
         parts.push(
             P.box(6, 0.08, 0.08, cx + 8, Y + 0.5, 100, DARK),
@@ -318,7 +356,6 @@ export function createLandmarks(quality) {
             );
         }
         // Postes curvos marítimos do Emissário
-        const pierBulbs = [];
         for (let z = ZONES.wall + 16; z < pl.z1 - 8; z += 26) {
             for (const s of [-1, 1]) {
                 const px = cx + s * (w / 2 - 1.1);
@@ -326,42 +363,19 @@ export function createLandmarks(quality) {
                     P.cyl(0.06, 0.09, 5.2, px, Y + 2.6, z, 0x485058, 8),
                     P.tube([[px, Y + 5.1, z], [px - s * 0.4, Y + 5.7, z], [px - s * 1.2, Y + 5.8, z]], 0.04, 0x485058)
                 );
-                pierBulbs.push({ x: px - s * 1.25, y: Y + 5.75, z });
+                parts.push(lit(P.sphere(0.16, px - s * 1.25, Y + 5.75, z, 0xfff5de), 12));
+                batch.halos.push({ x: px - s * 1.25, y: Y + 5.75, z, s: 1.8 });
             }
         }
-        const m = mesh(parts);
-        m.material.side = THREE.DoubleSide;
-        root.add(m);
-
-        // Escultura de Tomie Ohtake (aço naval vermelho-carmim acetinado + iluminação arquitetônica noturna)
-        const sculptMat = new THREE.MeshPhysicalMaterial({
-            color: 0xc91914,
-            emissive: 0x6b0b08,
-            emissiveIntensity: 0,
-            roughness: 0.25,
-            metalness: 0.28,
-            clearcoat: 0.78,
-            clearcoatRoughness: 0.18,
-            envMapIntensity: 1.25
-        });
-        const sculpt = new THREE.Mesh(
-            ribbonSculpture([
-                [-11, 0.2, 2], [-10, 7, 1], [-6, 13.5, -1], [0.5, 15.2, 0], [6.5, 11, 2], [8.5, 4.5, 1],
-                [5, 1.2, -2.5], [-1, 3.6, -3], [-4.5, 8.2, -0.5], [-2, 11.2, 2.4], [2.5, 8.6, 3]
-            ], 2.6, 0.18),
-            sculptMat
-        );
-        sculpt.position.set(cx, Y + 0.3, 138);
-        sculpt.castShadow = true;
-        sculpt.receiveShadow = true;
-        root.add(sculpt);
-
-        const pierLampMat = new THREE.MeshStandardMaterial({ color: 0xfff5de, emissive: 0xffd28a, emissiveIntensity: 0.05 });
-        root.add(instances(new THREE.SphereGeometry(0.16, 8, 6), pierLampMat, pierBulbs, { cast: false }));
-        nightMaterials.push((k) => {
-            sculptMat.emissiveIntensity = k * 0.55;
-            pierLampMat.emissiveIntensity = 0.05 + k * 7.5;
-        });
+        // Escultura de Tomie Ohtake (aço naval vermelho acetinado, com refletor de piso)
+        parts.push(surf(P.geo(ribbonSculpture([
+            [-11, 0.2, 2], [-10, 7, 1], [-6, 13.5, -1], [0.5, 15.2, 0], [6.5, 11, 2], [8.5, 4.5, 1],
+            [5, 1.2, -2.5], [-1, 3.6, -3], [-4.5, 8.2, -0.5], [-2, 11.2, 2.4], [2.5, 8.6, 3]
+        ], 2.6, 0.18).translate(cx, Y + 0.3, 138), 0xc91914), 0.24, 0.12, 0, 1));
+        for (const [dx, dz] of [[-6, 4], [0, 4.2], [6, 4], [-6, -4], [6, -4]]) {
+            parts.push(P.box(0.34, 0.2, 0.26, cx + dx, Y + 0.42, 138 + dz, DARK), lit(P.box(0.26, 0.05, 0.18, cx + dx, Y + 0.53, 138 + dz, 0xfff0d8), 13));
+        }
+        batch.add(parts);
         blockers.push({ x: cx, z: 138, r: 3.4 });
     }
 
@@ -380,7 +394,6 @@ export function createLandmarks(quality) {
         root.add(woodDeck);
 
         const parts = [];
-        const deckLamps = [];
         for (let z = ZONES.wall + 3; z < pl.z1; z += 5) {
             for (const s of [-0.42, 0.42]) {
                 parts.push(
@@ -404,7 +417,8 @@ export function createLandmarks(quality) {
             for (const s of [-1, 1]) {
                 const lx = cx + s * (w / 2 - 0.12);
                 parts.push(P.cyl(0.04, 0.05, 2.5, lx, Y + 2.2, z, 0x3b3530, 6));
-                deckLamps.push({ x: lx, y: Y + 3.5, z });
+                parts.push(lit(P.sphere(0.15, lx, Y + 3.5, z, 0xfff0d0), 11));
+                batch.halos.push({ x: lx, y: Y + 3.5, z, s: 1.5 });
             }
         }
         parts.push(
@@ -420,19 +434,17 @@ export function createLandmarks(quality) {
         );
         for (const dx of [-1.18, 0, 1.18]) parts.push(P.box(0.065, 1.16, 0.08, cx - 2.6 + dx, Y + 1.48, 60.68, WHITE));
         parts.push(P.box(0.05, 1.96, 0.94, cx - 1.04, Y + 1.0, 62, 0x315465));
-        const fasciaMat = new THREE.MeshStandardMaterial({
-            map: signTexture(['ISCAS E PESCA'], { w: 512, h: 96, font: 'bold 52px Arial', bg: '#165268' }),
-            emissive: 0xffe0a8, emissiveIntensity: 0
-        });
-        const fascia = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 0.48), fasciaMat);
-        fascia.rotation.y = Math.PI;
-        fascia.position.set(cx - 2.6, Y + 2.22, 60.42);
-        const deckBulbMat = new THREE.MeshStandardMaterial({ color: 0xfff0d0, emissive: 0xffc670, emissiveIntensity: 0.05 });
-        root.add(fascia, mesh(parts), instances(new THREE.SphereGeometry(0.15, 8, 6), deckBulbMat, deckLamps, { cast: false }));
-        nightMaterials.push((k) => {
-            deckBulbMat.emissiveIntensity = 0.05 + k * 7;
-            fasciaMat.emissiveIntensity = k * 0.45;
-        });
+        parts.push(
+            batch.sign(256, 48, 2.7, 0.48, (g, w, h) => {
+                g.fillStyle = '#165268';
+                g.fillRect(0, 0, w, h);
+                g.fillStyle = '#ffffff';
+                g.font = 'bold 26px Arial, sans-serif';
+                g.fillText('ISCAS E PESCA', w / 2, h / 2 + 1);
+            }, { glow: 2.5 }).rotateY(Math.PI).translate(cx - 2.6, Y + 2.22, 60.38),
+            lit(P.box(2.4, 0.04, 0.3, cx - 2.6, Y + 2.0, 60.62, 0xffe2b0), 7)
+        );
+        batch.add(parts);
         blockers.push({ x0: cx - 4.2, x1: cx - 1.0, z0: 60.5, z1: 63.5 });
     }
 
@@ -466,7 +478,7 @@ export function createLandmarks(quality) {
             const poleH = isCenter ? 11.6 : 10.5;
             parts.push(
                 P.cyl(0.28, 0.34, 0.42, x, Y + 0.21, z, 0xd8d2c6, 10),
-                P.cyl(0.048, 0.088, poleH, x, Y + poleH / 2 + 0.3, z, 0xeeeeee, 8),
+                steel(P.cyl(0.048, 0.088, poleH, x, Y + poleH / 2 + 0.3, z, 0xeeeeee, 8)),
                 P.sphere(0.11, x, Y + poleH + 0.36, z, 0xd8b648)
             );
             flags.push({ x, y: Y + poleH - 0.55, z, ry: Math.PI * 0.5 });
@@ -489,15 +501,8 @@ export function createLandmarks(quality) {
         rim.translate(cx, Y + 0.46, cz);
         parts.push(P.geo(rim, 0xeae6dc));
 
-        const basinWaterMat = new THREE.MeshPhysicalMaterial({
-            color: 0x2c6670, emissive: 0x165060, emissiveIntensity: 0,
-            roughness: 0.05, metalness: 0, envMapIntensity: 1.3
-        });
-        const w = new THREE.Mesh(new THREE.CircleGeometry(3.48, 32), basinWaterMat);
-        w.rotation.x = -Math.PI / 2;
-        w.position.set(cx, Y + 0.43, cz);
-        root.add(w, mesh(parts));
-        nightMaterials.push((k) => { basinWaterMat.emissiveIntensity = k * 1.35; });
+        batch.add(parts.map((g) => (g.attributes.aSurf ? g : stone(g, 0.55))));
+        batch.add(basin(3.48, cx, Y + 0.43, cz));
 
         const flagGeo = new THREE.PlaneGeometry(2.55, 1.65, 14, 5);
         flagGeo.translate(1.275, 0, 0);
@@ -541,16 +546,8 @@ export function createLandmarks(quality) {
                 P.sphere(0.22, cx + s * 0.6, Y + 1.5, cz + 0.7, G, 0.7, 0.5, 1.2)
             );
         }
-        root.add(mesh(parts));
-        const sapoWaterMat = new THREE.MeshPhysicalMaterial({
-            color: 0x2f6870, emissive: 0x14505c, emissiveIntensity: 0,
-            roughness: 0.05, metalness: 0, envMapIntensity: 1.3
-        });
-        const water = new THREE.Mesh(new THREE.CircleGeometry(6.1, 36), sapoWaterMat);
-        water.rotation.x = -Math.PI / 2;
-        water.position.set(cx, Y + 0.44, cz);
-        root.add(water);
-        nightMaterials.push((k) => { sapoWaterMat.emissiveIntensity = k * 1.3; });
+        batch.add(parts.map((g) => (g.attributes.aSurf ? g : stone(g, 0.55))));
+        batch.add(basin(6.1, cx, Y + 0.44, cz));
 
         fountains.push({ x: cx, y: Y + 2.2, z: cz + 0.9, r: 0.1, h: 3.4, jets: 60, forward: 2.4 });
         fountains.push({ x: cx, y: Y + 0.55, z: cz, r: 4.6, h: 2.6, jets: 120 });
@@ -563,27 +560,23 @@ export function createLandmarks(quality) {
     {
         const cx = -20;
         const z0 = ZONES.buildFront - 9;
-        const wallMat = pbr('plaster', { color: 0xf7f4ec, emissive: 0x8c6838, emissiveIntensity: 0 });
-        const tileMat = pbr('roofTile', { color: 0xd98a6c });
         const g = new THREE.Group();
-        const wallMesh = new THREE.Mesh(
-            mergeGeometries([boxGeo(24, 9.4, 14, 0, 4.7, -7, 3), boxGeo(8.4, 10.6, 3, 0, 5.3, 1.0, 3)]),
-            wallMat
-        );
-        wallMesh.castShadow = wallMesh.receiveShadow = true;
         const roofMesh = new THREE.Mesh(
             mergeGeometries([hipRoofGeo(24, 14, 4.2, 0, 9.4, -7), hipRoofGeo(8.4, 3.6, 2.6, 0, 10.6, 1.0, 0.4)]),
-            tileMat
+            roofTile
         );
         roofMesh.castShadow = true;
-        g.add(wallMesh, roofMesh);
+        g.add(walls([tinted(boxGeo(24, 9.4, 14, 0, 4.7, -7, 3), 0xf7f4ec), tinted(boxGeo(8.4, 10.6, 3, 0, 5.3, 1.0, 3), 0xfaf8f1)]), roofMesh);
 
         const parts = [];
-        const winGeos = [];
+        const pane = (fx, fy, z, w = 1.3, h = 2.6) => {
+            parts.push(lit(P.box(w, h, 0.12, fx, fy, z, WARM_GLASS), 9, 0.12));
+            parts.push(P.box(0.06, h, 0.05, fx, fy, z + 0.07, WHITE), P.box(w, 0.06, 0.05, fx, fy + h * 0.2, z + 0.07, WHITE));
+        };
         const GREEN = 0x2c4b3b;
         for (const fy of [2.4, 6.6]) {
             for (const fx of [-9.6, -6.4, 6.4, 9.6]) {
-                winGeos.push(new THREE.BoxGeometry(1.3, 2.6, 0.12).translate(fx, fy, 0.05));
+                pane(fx, fy, 0.05);
                 parts.push(
                     P.box(1.65, 0.24, 0.32, fx, fy + 1.45, 0.1, WHITE),
                     P.box(1.65, 0.18, 0.34, fx, fy - 1.4, 0.1, WHITE),
@@ -592,7 +585,7 @@ export function createLandmarks(quality) {
                 );
             }
             for (const fx of [-2.4, 2.4]) {
-                winGeos.push(new THREE.BoxGeometry(1.3, 2.6, 0.12).translate(fx, fy, 2.55));
+                pane(fx, fy, 2.55);
                 parts.push(P.box(1.65, 0.24, 0.32, fx, fy + 1.45, 2.6, WHITE));
             }
         }
@@ -610,18 +603,17 @@ export function createLandmarks(quality) {
             for (let k = 0; k < 10; k++) parts.push(P.box(0.05, 1.1, 0.05, s * (3.6 + k * 1.1), 1.25, 8.2, DARK));
             parts.push(P.box(11, 0.06, 0.06, s * 8.6, 1.75, 8.2, DARK), P.cyl(0.26, 0.26, 2.1, s * 2.9, 1.05, 8.2, WHITE, 8));
         }
-        const winMat = new THREE.MeshStandardMaterial({
-            color: 0x1b2b36, emissive: 0xffb866, emissiveIntensity: 0, roughness: 0.18, metalness: 0.2
-        });
-        const winMesh = new THREE.Mesh(mergeGeometries(winGeos), winMat);
-        winGeos.forEach((wg) => wg.dispose());
-        g.add(mesh(parts), winMesh);
+        // balaústres no coroamento, cunhais e pinhas
+        for (let k = -11; k <= 11; k++) if (Math.abs(k) > 4) parts.push(P.cyl(0.08, 0.12, 0.6, k * 1.04, 9.8, 0.12, WHITE, 6));
+        for (const sx of [-1, 1]) {
+            parts.push(P.box(7.4, 0.12, 0.3, sx * 8.2, 10.12, 0.12, WHITE), P.box(0.5, 9.2, 0.3, sx * 11.8, 4.7, 0.06, WHITE),
+                P.box(0.45, 10.2, 0.26, sx * 4.0, 5.2, 2.56, WHITE), P.sphere(0.24, sx * 11.8, 10.5, 0.1, WHITE));
+        }
+        parts.push(P.box(24.3, 0.22, 0.22, 0, 4.75, 0.08, WHITE), P.box(8.6, 0.22, 0.22, 0, 4.75, 2.58, WHITE), P.box(24.2, 0.5, 14.2, 0, 0.25, -7, 0xc9c2b2));
+        const at = [{ x: cx, y: Y, z: z0 }];
+        batch.add(parts.map((p) => (p.attributes.aSurf ? p : stone(p, 1))), at);
         g.position.set(cx, Y, z0);
         root.add(g);
-        nightMaterials.push((k) => {
-            wallMat.emissiveIntensity = k * 0.16;
-            winMat.emissiveIntensity = k * 1.2;
-        });
     }
 
     // =========================================================
@@ -630,30 +622,14 @@ export function createLandmarks(quality) {
     {
         const cx = 86;
         const z0 = ZONES.buildFront - 4;
-        const stone = pbr('concrete', {
-            color: 0xd6c7b2, normalScale: 0.75, roughness: 0.84,
-            emissive: 0x9c7240, emissiveIntensity: 0
-        });
-        const trimStone = pbr('plaster', {
-            vertexColors: true, roughness: 0.76, normalScale: 0.45,
-            emissive: 0x8f6638, emissiveIntensity: 0
-        });
-        const stainedMat = new THREE.MeshStandardMaterial({
-            vertexColors: true, roughness: 0.22, metalness: 0.15,
-            emissive: 0xd98a3c, emissiveIntensity: 0.06, envMapIntensity: 1.2
-        });
-
-        const trim = 0xeee2cc;
-        const shaded = 0x9e8c78;
-        const glass = 0x263f58;
+        const trim = 0xf4ecdc;
+        const wall = 0xe4d9c5;
+        const shaded = 0xb7a78f;
+        const vitral = (geo, color = 0x4a3a30, glow = 9) => glassParts.push(lit(P.geo(geo, color), glow, 0.14));
         const g = new THREE.Group();
         const stoneParts = [];
         const glassParts = [];
 
-        const pushWorldPart = (list, geo, color) => {
-            applyWorldUV(geo, 3.2);
-            list.push(P.geo(geo, color));
-        };
         // Helper P.geo remove UV, então preservamos UV para trimStone
         const stonePiece = (geo, color) => {
             const n = geo.index ? geo.toNonIndexed() : geo;
@@ -693,7 +669,7 @@ export function createLandmarks(quality) {
             if (isDoor) {
                 stonePiece(archGeo(x, y, z + 0.26, w, h), 0x4b2f20);
             } else {
-                glassParts.push(P.geo(archGeo(x, y, z + 0.26, w, h), glass));
+                vitral(archGeo(x, y, z + 0.26, w, h));
             }
             block(x, y + h * 0.41, z + 0.40, 0.09, h * 0.82, 0.08, shaded);
             block(x, y, z + 0.18, w + 0.66, 0.16, 0.64);
@@ -706,23 +682,22 @@ export function createLandmarks(quality) {
             block(x, y + 1.05, z, 1.05, 0.14, 0.14, 0xd8b264);
         };
 
-        const bodyGeos = [
-            boxGeo(15, 15.5, 37, 0, 7.75, -17, 3.2),
-            boxGeo(25, 9.5, 29, 0, 4.75, -20, 3.2),
-            boxGeo(6.2, 24.8, 8.6, -10, 12.4, -1.8, 3.2),
-            boxGeo(6.2, 24.8, 8.6, 10, 12.4, -1.8, 3.2)
-        ];
-        const bodyMesh = new THREE.Mesh(mergeGeometries(bodyGeos), stone);
-        bodyGeos.forEach((bg) => bg.dispose());
-        bodyMesh.castShadow = bodyMesh.receiveShadow = true;
-        g.add(bodyMesh);
+        for (const [w, h, d, x, y, z] of [
+            [15, 15.5, 37, 0, 7.75, -17], [25, 9.5, 29, 0, 4.75, -20],
+            [6.2, 24.8, 8.6, -10, 12.4, -1.8], [6.2, 24.8, 8.6, 10, 12.4, -1.8]
+        ]) stonePiece(new THREE.BoxGeometry(w, h, d).translate(x, y, z), wall);
+        // fiadas de cantaria nas faces lisas da nave e das torres
+        for (let k = 1; k < 7; k++) {
+            block(0, k * 1.36, -20, 25.06, 0.05, 29.06, shaded);
+            if (k > 1) for (const s of [-1, 1]) block(s * 10, 6.75 + k * 1.28, -1.8, 6.26, 0.05, 8.66, shaded);
+        }
 
         const gable = new THREE.Shape();
         gable.moveTo(-7.5, 0); gable.lineTo(0, 7.5); gable.lineTo(7.5, 0); gable.closePath();
-        stonePiece(new THREE.ExtrudeGeometry(gable, { depth: 37, bevelEnabled: false }).translate(0, 15.5, -35.5), 0xb8a68e);
+        stonePiece(new THREE.ExtrudeGeometry(gable, { depth: 37, bevelEnabled: false }).translate(0, 15.5, -35.5), 0xd9ccb6);
 
         for (const s of [-1, 1]) {
-            block(s * 3.75, 19.35, -17, 10.95, 0.28, 37.7, 0x67524a, 0, 0, -s * Math.PI / 4);
+            block(s * 3.75, 19.35, -17, 10.95, 0.28, 37.7, 0x6d5a50, 0, 0, -s * Math.PI / 4);
             block(s * 3.75, 19.46, 1.93, 10.95, 0.42, 0.48, trim, 0, 0, -s * Math.PI / 4);
             const tx = s * 10;
             for (const height of [0.5, 6.75, 15.3, 17.2, 23.8, 24.7]) {
@@ -732,16 +707,16 @@ export function createLandmarks(quality) {
             for (const side of [-1, 1]) {
                 const x = tx + 2.72 * side;
                 block(x, 12.7, 2.72, 0.64, 25.4, 0.92);
-                block(x, 4.4, 3.22, 0.83, 8.8, 0.4, 0xc6b398);
+                block(x, 4.4, 3.22, 0.83, 8.8, 0.4, 0xd8cab2);
                 for (const z of [-5.68, 2.36]) {
                     stonePiece(new THREE.CylinderGeometry(0.52, 0.58, 2, 6).translate(x, 25.6, z), trim);
-                    stonePiece(new THREE.CylinderGeometry(0.02, 0.66, 3.6, 6).translate(x, 28.4, z), 0x826f5d);
+                    stonePiece(new THREE.CylinderGeometry(0.02, 0.66, 3.6, 6).translate(x, 28.4, z), 0xa8967f);
                 }
                 opening(tx + side * 0.94, 18.3, 2.5, 1.23, 4.55);
                 opening(tx + side * 0.94, 8.1, 2.5, 1.16, 5.8);
             }
             opening(tx, 0.62, 2.5, 2.5, 4.97, true);
-            stonePiece(new THREE.CylinderGeometry(0.08, 3.64, 12.4, 8).translate(tx, 31, -1.8), 0x6f5d52);
+            stonePiece(new THREE.CylinderGeometry(0.08, 3.64, 12.4, 8).translate(tx, 31, -1.8), 0x8b7a6b);
             for (let j = 0; j < 8; j++) {
                 const angle = j * Math.PI / 4;
                 const curve = new THREE.CatmullRomCurve3([
@@ -755,10 +730,17 @@ export function createLandmarks(quality) {
                 const z = -9 - k * 5.4;
                 block(s * 12.74, 5.15, z, 1.1, 10.3, 1.1);
                 glassParts.push(
-                    P.box(0.12, 5.1, 1.8, s * 12.54, 5, z + 2.7, glass),
-                    P.box(0.12, 3.8, 1.8, s * 7.54, 12.4, z + 2.7, glass)
+                    lit(P.box(0.12, 5.1, 1.8, s * 12.54, 5, z + 2.7, 0x4a3a30), 9, 0.14),
+                    lit(P.box(0.12, 3.8, 1.8, s * 7.54, 12.4, z + 2.7, 0x4a3a30), 9, 0.14)
                 );
             }
+        }
+        // aberturas laterais das torres
+        for (const s of [-1, 1]) for (const [y, h] of [[9.2, 4.6], [18.3, 4.4]]) for (const z of [-3.6, -0.2]) {
+            const spin = (geo) => geo.rotateY(s * Math.PI / 2).translate(s * 13.1, y, z);
+            stonePiece(spin(archGeo(0, 0, 0, 1.7, h + 0.4)), trim);
+            stonePiece(spin(archGeo(0, 0, 0.08, 1.42, h + 0.2)), shaded);
+            vitral(spin(archGeo(0, 0, 0.14, 1.2, h)));
         }
         cross(0, 23, 1.9);
         for (let j = -3; j <= 3; j++) opening(j * 1.69, 15.5, 1.5, 0.86, 4.35 - Math.abs(j) * 0.74);
@@ -774,7 +756,7 @@ export function createLandmarks(quality) {
         const roseDisc = new THREE.CylinderGeometry(2.96, 2.96, 0.25, 36);
         roseDisc.rotateX(Math.PI / 2);
         roseDisc.translate(0, 11.48, 1.58);
-        glassParts.push(P.geo(roseDisc, 0x2c4b78));
+        vitral(roseDisc, 0x2c4b78, 6);
         for (const r of [0.53, 2.82, 3.02]) ring(0, 11.48, 1.84, r, 0.11, trim);
         for (let j = 0; j < 12; j++) {
             const a = j * Math.PI / 6;
@@ -784,24 +766,15 @@ export function createLandmarks(quality) {
             const petal = new THREE.CylinderGeometry(0.42, 0.42, 0.22, 12);
             petal.rotateX(Math.PI / 2);
             petal.translate(dx * 2.12, 11.48 + dy * 2.12, 1.64);
-            glassParts.push(P.geo(petal, j % 3 === 0 ? 0x9b2c38 : j % 3 === 1 ? 0xd4962a : 0x265894));
+            vitral(petal, j % 3 === 0 ? 0x9b2c38 : j % 3 === 1 ? 0xd4962a : 0x265894, 5);
             block(dx * 1.06, 11.48 + dy * 1.06, 1.82, 0.088, 1.13, 0.14, trim, 0, 0, -a);
         }
         for (let k = 0; k < 4; k++) block(0, 0.1 + k * 0.18, 4.58 - k * 0.55, 25 - k * 0.35, 0.2, 1.4, 0xc8beae);
 
-        const trimMesh = new THREE.Mesh(mergeGeometries(stoneParts), trimStone);
-        stoneParts.forEach((sp) => sp.dispose());
-        trimMesh.castShadow = trimMesh.receiveShadow = true;
-        const stainedMesh = new THREE.Mesh(P.merge(glassParts), stainedMat);
-        g.add(trimMesh, stainedMesh);
+        g.add(walls(stoneParts));
         g.position.set(cx, Y, z0);
         root.add(g);
-
-        nightMaterials.push((k) => {
-            stone.emissiveIntensity = k * 0.24;
-            trimStone.emissiveIntensity = k * 0.22;
-            stainedMat.emissiveIntensity = 0.06 + k * 1.85;
-        });
+        batch.add(glassParts, [{ x: cx, y: Y, z: z0 }]);
     }
 
     // =========================================================
@@ -810,88 +783,125 @@ export function createLandmarks(quality) {
     {
         const cx = 267;
         const cz = 22;
-        const g = new THREE.Group();
-        const wallMat = pbr('plaster', { color: 0xf6f4ee, emissive: 0x3b76a8, emissiveIntensity: 0 });
-        const aqMesh = new THREE.Mesh(
-            mergeGeometries([boxGeo(34, 7.2, 15, 0, 3.6, 0, 3), boxGeo(12, 9.6, 9, 0, 4.8, 3.2, 3)]),
-            wallMat
-        );
-        aqMesh.castShadow = aqMesh.receiveShadow = true;
-        g.add(aqMesh);
+        const at = [{ x: cx, y: Y, z: cz }];
+        const body = walls([
+            tinted(boxGeo(34, 7.2, 15, 0, 3.6, 0, 3), 0xf6f4ee),
+            tinted(boxGeo(12, 9.6, 9.6, 0, 4.8, 3.4, 3), 0xfaf9f5)
+        ]);
+        body.position.set(cx, Y, cz);
+        root.add(body);
 
+        // Corpo central avança até z = 8,2; a faixa azul corre só nas alas, sem coplanaridade
         const parts = [];
+        const BAND = 0x1b7ab4;
+        for (const s of [-1, 1]) {
+            parts.push(P.box(11.1, 1.2, 0.18, s * 11.6, 6.15, 7.59, BAND), P.box(0.18, 1.2, 15.36, s * 17.09, 6.15, 0, BAND));
+            for (let k = 0; k < 4; k++) {
+                const x = s * (8 + k * 2.65);
+                parts.push(P.box(2.3, 1.62, 0.1, x, 3.75, 7.53, WHITE), lit(P.box(2.1, 1.42, 0.08, x, 3.75, 7.57, 0x1d3b48), 5, 0.08));
+                for (const dx of [-0.35, 0.35]) parts.push(P.box(0.05, 1.42, 0.05, x + dx, 3.75, 7.63, WHITE));
+            }
+        }
         parts.push(
-            P.box(34.4, 1.3, 15.4, 0, 6.2, 0, 0x1b7ab4),
+            P.box(34.3, 1.2, 0.18, 0, 6.15, -7.59, BAND),
             P.box(34.6, 0.3, 15.6, 0, 7.3, 0, WHITE),
-            P.box(12.4, 0.3, 9.4, 0, 9.7, 3.2, WHITE)
+            P.box(12.5, 0.3, 10.1, 0, 9.7, 3.4, WHITE),
+            P.box(34.3, 0.4, 15.3, 0, 0.2, 0, 0xb9b6ac)
         );
         for (let k = -3; k <= 3; k++) {
             const x = k * 1.22;
             parts.push(
-                P.box(1.19, 3.2, 0.2, x, 1.6, 7.76, k % 2 ? 0x234659 : 0x1c3948),
-                P.box(0.065, 3.22, 0.11, x - 0.59, 1.61, 7.91, 0x94b0b5)
+                lit(P.box(1.19, 3.2, 0.12, x, 1.6, 8.24, k % 2 ? 0x2a4a58 : 0x233f4d), 4, 0.06),
+                steel(P.box(0.065, 3.22, 0.11, x - 0.59, 1.61, 8.33, 0x94b0b5))
             );
         }
         parts.push(
-            P.box(8.56, 0.08, 0.12, 0, 2.42, 7.91, 0xc6d3d5),
-            P.box(11, 0.18, 0.11, 0, 3.63, 11.61, 0x1f6fa8),
-            P.box(11, 0.25, 4, 0, 3.6, 9.6, WHITE),
-            P.cyl(0.14, 0.14, 3.5, -4.8, 1.75, 11.2, 0xd8d8d8, 8),
-            P.cyl(0.14, 0.14, 3.5, 4.8, 1.75, 11.2, 0xd8d8d8, 8)
+            steel(P.box(8.56, 0.08, 0.12, 0, 2.42, 8.33, 0xc6d3d5)),
+            P.box(11, 0.25, 3.6, 0, 3.6, 10.0, WHITE),
+            P.box(11.04, 0.2, 0.08, 0, 3.6, 11.82, BAND),
+            lit(P.box(9.6, 0.03, 2.4, 0, 3.46, 10.0, 0xffffff), 5),
+            P.cyl(0.14, 0.14, 3.5, -4.8, 1.75, 11.3, 0xd8d8d8, 10),
+            P.cyl(0.14, 0.14, 3.5, 4.8, 1.75, 11.3, 0xd8d8d8, 10)
         );
-        for (const s of [-1, 1]) for (let k = 0; k < 4; k++) parts.push(P.box(2.2, 1.7, 0.14, s * (8 + k * 2.9), 3.3, 7.52, 0x16303c));
-        g.add(mesh(parts));
-        const signMat = new THREE.MeshStandardMaterial({
-            map: signTexture(['AQUÁRIO MUNICIPAL'], { w: 768, h: 128, bg: '#f6f4ee', fg: '#1868a2', font: 'bold 64px Arial' }),
-            emissive: 0xd8ecff, emissiveIntensity: 0, roughness: 0.65
-        });
-        const sign = new THREE.Mesh(new THREE.PlaneGeometry(10.5, 1.9), signMat);
-        sign.position.set(0, 8.0, 7.72);
-        g.add(sign);
-        g.position.set(cx, Y, cz);
-        root.add(g);
+        for (let k = 0; k < 3; k++) parts.push(P.box(10.4 - k * 0.6, 0.14, 1.2, 0, 0.07 + k * 0.12, 12.2 - k * 0.42, 0xcfcac0));
+        batch.add(parts.map((p) => (p.attributes.aSurf ? p : stone(p, 0.8))), at);
+        batch.add(batch.sign(384, 64, 10.2, 1.7, (c, w, h) => {
+            c.fillStyle = '#faf9f5';
+            c.fillRect(0, 0, w, h);
+            c.fillStyle = '#1868a2';
+            c.font = 'bold 34px Arial, sans-serif';
+            c.fillText('AQUÁRIO MUNICIPAL', w / 2, h / 2 + 2);
+        }, { glow: 1.6 }).translate(0, 7.6, 8.23), at);
+        // painéis de fauna marinha nas alas
+        const mural = batch.sign(384, 72, 10.6, 1.98, (c, w, h) => {
+            const gr = c.createLinearGradient(0, 0, 0, h);
+            gr.addColorStop(0, '#4fb3cf');
+            gr.addColorStop(1, '#115a86');
+            c.fillStyle = gr;
+            c.fillRect(0, 0, w, h);
+            const r = seeded(77);
+            c.strokeStyle = 'rgba(255,255,255,0.25)';
+            c.lineWidth = 2;
+            for (let k = 0; k < 6; k++) {
+                c.beginPath();
+                for (let x = 0; x <= w; x += 12) c.lineTo(x, 8 + k * 11 + Math.sin(x * 0.05 + k) * 4);
+                c.stroke();
+            }
+            for (let k = 0; k < 15; k++) {
+                const x = 16 + r() * (w - 32), y = 12 + r() * (h - 30), q = 5 + r() * 9, d = r() < 0.5 ? 1 : -1;
+                c.fillStyle = ['#f3c443', '#e8703a', '#f4f1e6', '#1d3e5c'][k % 4];
+                c.beginPath();
+                c.ellipse(x, y, q, q * 0.46, 0, 0, 6.3);
+                c.fill();
+                c.beginPath();
+                c.moveTo(x - d * q * 0.8, y);
+                c.lineTo(x - d * q * 1.6, y - q * 0.5);
+                c.lineTo(x - d * q * 1.6, y + q * 0.5);
+                c.fill();
+            }
+            for (let x = 4; x < w; x += 15) {
+                c.fillStyle = r() < 0.5 ? '#c8553d' : '#2f7d5b';
+                c.beginPath();
+                c.moveTo(x - 6, h);
+                c.lineTo(x + r() * 6 - 3, h - 8 - r() * 16);
+                c.lineTo(x + 6, h);
+                c.fill();
+            }
+        }, { glow: 0.8 });
+        for (const s of [-1, 1]) batch.add(mural.clone().translate(s * 11.7, 1.55, 7.53), at);
         blockers.push({ x0: cx - 17.6, x1: cx + 17.6, z0: cz - 8, z1: cz + 9.6 });
 
         // Museu de Pesca: casarão amarelo ocre com torreão
         const m = new THREE.Group();
-        const yellowMat = pbr('plaster', { color: 0xeac56a, emissive: 0x8c6828, emissiveIntensity: 0 });
-        const mpWalls = new THREE.Mesh(
-            mergeGeometries([boxGeo(26, 11, 15, 0, 5.5, -7.5, 3), boxGeo(6, 16, 6, 0, 8, -1.5, 3)]),
-            yellowMat
-        );
-        mpWalls.castShadow = mpWalls.receiveShadow = true;
         const mpRoofs = new THREE.Mesh(
             mergeGeometries([hipRoofGeo(26, 15, 4, 0, 11, -7.5), hipRoofGeo(6, 6, 3.4, 0, 16, -1.5, 0.4)]),
-            pbr('roofTile')
+            roofTile
         );
         mpRoofs.castShadow = true;
-        m.add(mpWalls, mpRoofs);
+        m.add(walls([tinted(boxGeo(26, 11, 15, 0, 5.5, -7.5, 3), 0xeac56a), tinted(boxGeo(6, 16, 6, 0, 8, -1.5, 3), 0xedca74)]), mpRoofs);
 
         const mp = [];
         for (const fy of [2.6, 7.2]) for (let k = 0; k < 7; k++) {
             const fx = -10.8 + k * 3.6;
             if (Math.abs(fx) < 3.4) continue;
             mp.push(
-                P.box(1.4, 2.6, 0.12, fx, fy, 0.05, 0x1c2a33),
+                lit(P.box(1.4, 2.6, 0.12, fx, fy, 0.05, WARM_GLASS), 7, 0.12), P.box(0.07, 2.6, 0.05, fx, fy, 0.12, WHITE), P.box(1.4, 0.07, 0.05, fx, fy + 0.5, 0.12, WHITE),
                 P.box(1.8, 0.24, 0.3, fx, fy + 1.5, 0.1, WHITE),
                 P.box(1.8, 0.2, 0.3, fx, fy - 1.42, 0.1, WHITE)
             );
         }
         mp.push(
             P.box(2.0, 3.6, 0.14, 0, 1.8, 1.55, 0x4a2f20),
-            P.box(1.3, 2.4, 0.12, 0, 7.4, 1.55, 0x1c2a33),
-            P.box(1.3, 2.0, 0.12, 0, 12.6, 1.55, 0x1c2a33),
+            lit(P.box(1.3, 2.4, 0.12, 0, 7.4, 1.55, WARM_GLASS), 7, 0.12),
+            lit(P.box(1.3, 2.0, 0.12, 0, 12.6, 1.55, WARM_GLASS), 7, 0.12),
             P.box(26.5, 0.45, 15.5, 0, 10.9, -7.5, WHITE),
             P.box(26.4, 0.3, 0.3, 0, 5.0, 0.1, WHITE)
         );
-        m.add(mesh(mp));
+        for (const sx of [-1, 1]) mp.push(P.box(0.5, 10.6, 0.26, sx * 12.7, 5.3, 0.06, WHITE), P.box(0.4, 15.6, 0.22, sx * 2.8, 7.8, 1.54, WHITE));
+        mp.push(P.box(6.5, 0.35, 6.5, 0, 15.9, -1.5, WHITE), P.box(26.3, 0.5, 15.3, 0, 0.25, -7.5, 0xb9b2a0));
         m.position.set(336, Y, ZONES.buildFront - 3);
+        batch.add(mp.map((p) => (p.attributes.aSurf ? p : stone(p, 1))), [m.position]);
         root.add(m);
-        nightMaterials.push((k) => {
-            wallMat.emissiveIntensity = k * 0.12;
-            signMat.emissiveIntensity = k * 0.55;
-            yellowMat.emissiveIntensity = k * 0.18;
-        });
     }
 
     // =========================================================
@@ -911,7 +921,8 @@ export function createLandmarks(quality) {
     const jetMat = new THREE.MeshStandardMaterial({
         color: 0xb7dfec, roughness: 0.14, transparent: true, opacity: 0.62, depthWrite: false
     });
-    root.add(mesh(streams, jetMat, false));
+    const jets = new THREE.Mesh(P.merge(streams), jetMat);
+    root.add(jets);
 
     const emitters = [];
     for (const f of fountains) {
@@ -935,7 +946,6 @@ export function createLandmarks(quality) {
 
     // Balsa Santos–Guarujá (Travessia Litorânea com rampas, cabine elevada e luzes de navegação)
     const ferry = new THREE.Group();
-    let ferryLampMat = null;
     {
         const parts = [
             P.box(13.2, 1.8, 44, 0, 0.3, 0, 0xf3f0e8),
@@ -969,19 +979,10 @@ export function createLandmarks(quality) {
                 P.box(1.52, 0.56, 2.2, cx, 2.24, cz - 0.15, 0x1c2832)
             );
         }
-        ferry.add(mesh(parts));
-        ferryLampMat = new THREE.MeshStandardMaterial({ color: 0xfff0d0, emissive: 0xffcf78, emissiveIntensity: 0.05 });
-        const fLamps = new THREE.Mesh(
-            mergeGeometries([
-                new THREE.BoxGeometry(10, 0.1, 30).translate(0, 5.02, 0),
-                new THREE.SphereGeometry(0.26, 8, 6).translate(0, 12.3, 0.6)
-            ]),
-            ferryLampMat
-        );
-        ferry.add(fLamps);
+        parts.push(lit(P.box(10, 0.1, 30, 0, 5.02, 0, 0xfff0d0), 6), lit(P.sphere(0.26, 0, 12.3, 0.6, 0xfff0d0), 12));
+        ferry.add(batch.solid(parts));
     }
     root.add(ferry);
-    nightMaterials.push((k) => { if (ferryLampMat) ferryLampMat.emissiveIntensity = 0.05 + k * 4.5; });
 
     const waterTint = new THREE.Color();
     const ferryWake = { x: 366, z: -70, dir: Math.PI / 2 + 0.28, strength: 0 };
@@ -1020,8 +1021,6 @@ export function createLandmarks(quality) {
         },
         setNight(k) {
             jetMat.emissive.setRGB(0.10 * k, 0.48 * k, 0.76 * k);
-            streetHooks?.setNight?.(k);
-            for (const fn of nightMaterials) fn(k);
         }
     };
 }

@@ -1,0 +1,640 @@
+/**
+ * Flora da orla: palmeira-imperial, coqueiro, chapéu-de-sol (amendoeira), oiti, ipê e
+ * arbustos de canteiro. Medidas em metros, base do tronco na origem.
+ *
+ * Um único atlas (1024², folhas + cascas) e um único material para tudo. Tronco e copa
+ * ficam na mesma malha: cada espécie/variante custa 1 draw call, em vez de 2 ou 3.
+ *
+ * Copa: cartões octogonais (cortam ~17 % do vazio de um quadrado) com normais que apontam
+ * para fora do volume e oclusão gravada na cor do vértice:
+ *   ao = mix(0,42, 1, (r / R)^1,4) · mix(0,8, 1, altura)
+ * Contraluz (folha fina transmite parte do sol):
+ *   T = albedo · (1,1; 1,25; 0,45) · sol · sombra · max(0, −N·L)^0,8 · 0,34
+ * Vento: mesma fórmula do kit gfx/flora (relógio compartilhado).
+ *
+ * Sombra: o índice da malha põe primeiro o tronco e a parte da copa que projeta sombra.
+ * `shadowSubset` recorta o draw range e a contagem de instâncias só no passe de sombra.
+ */
+import * as THREE from 'three';
+import { seeded, lerp, clamp } from '../../shared/gfx/core.js';
+import { wind } from '../../shared/gfx/flora.js';
+
+const SIZE = 1024;
+// [x, y, largura, altura] em pixels do atlas; v cresce para baixo (textura sem flipY)
+const CELL = {
+    imperial: [0, 0, 1024, 256],
+    coco: [0, 256, 768, 192],
+    barkPalm: [768, 256, 64, 192],
+    barkTree: [832, 256, 64, 192],
+    shaft: [896, 256, 64, 192],
+    husk: [960, 256, 64, 192],
+    amendoeira: [0, 448, 256, 256],
+    oiti: [256, 448, 256, 256],
+    ipeAmarelo: [512, 448, 256, 256],
+    ipeRosa: [768, 448, 256, 256],
+    arbusto: [0, 704, 256, 256],
+    florVermelha: [256, 704, 256, 256],
+    florAmarela: [512, 704, 256, 256],
+    florBranca: [768, 704, 256, 256]
+};
+const cellUV = (name, u, v, pad = 1.5) => {
+    const [x, y, w, h] = CELL[name];
+    return [(x + pad + u * (w - 2 * pad)) / SIZE, (y + pad + v * (h - 2 * pad)) / SIZE];
+};
+
+function drawFrond(g, name, { pairs, hue, sat, light, droop, thin }) {
+    const [x0, y0, w, h] = CELL[name];
+    const rnd = seeded(name.length * 77 + pairs);
+    const mid = y0 + h / 2;
+    g.save();
+    g.beginPath();
+    g.rect(x0, y0, w, h);
+    g.clip();
+    // folíolos em duas camadas: os de trás mais escuros fecham o vão entre os da frente
+    for (let layer = 0; layer < 2; layer++) {
+        for (let i = 0; i < pairs; i++) {
+            const t = (i + (layer ? 0 : 0.5)) / pairs;
+            const x = x0 + 10 + t * (w - 40);
+            const reach = Math.pow(Math.sin(Math.PI * clamp(0.06 + t * 0.9, 0, 1)), 0.55);
+            for (const s of [1, -1]) {
+                const len = reach * (h / 2 - 5) * (0.84 + rnd() * 0.16);
+                const sweep = len * (0.42 + t * 0.5) + rnd() * 7;
+                const l = light + layer * 7 + (rnd() - 0.5) * 7;
+                const half = thin * (0.8 + rnd() * 0.5);
+                g.fillStyle = `hsl(${hue + (rnd() - 0.5) * 14}, ${sat + (rnd() - 0.5) * 12}%, ${l}%)`;
+                g.beginPath();
+                g.moveTo(x - half, mid);
+                g.quadraticCurveTo(x + sweep * 0.35 - half, mid + s * len * droop, x + sweep, mid + s * len);
+                g.quadraticCurveTo(x + sweep * 0.35 + half * 1.6, mid + s * len * (droop - 0.08), x + half * 1.5, mid);
+                g.fill();
+            }
+        }
+    }
+    const rachis = g.createLinearGradient(x0, 0, x0 + w, 0);
+    rachis.addColorStop(0, '#93985a');
+    rachis.addColorStop(1, '#55702f');
+    g.fillStyle = rachis;
+    g.beginPath();
+    g.moveTo(x0, mid - 6);
+    g.lineTo(x0 + w - 24, mid - 1);
+    g.lineTo(x0 + w - 24, mid + 1);
+    g.lineTo(x0, mid + 6);
+    g.fill();
+    g.restore();
+}
+
+/** Tufos de folhas em roseta (as folhas da amendoeira e do oiti saem da ponta do galho). */
+function drawCluster(g, name, { rosettes, leaves, len, wid, hue, sat, light, seed, flowers = 0, petal = null, red = 0 }) {
+    const [x0, y0] = CELL[name];
+    const rnd = seeded(seed);
+    const leaf = (cx, cy, a, L, W, l, warm) => {
+        g.save();
+        g.translate(cx, cy);
+        g.rotate(a);
+        g.fillStyle = warm
+            ? `hsl(${14 + rnd() * 22}, 62%, ${l + 8}%)`
+            : `hsl(${hue + (rnd() - 0.5) * 18}, ${sat + (rnd() - 0.5) * 12}%, ${l}%)`;
+        g.beginPath();
+        // obovada: mais larga perto da ponta
+        g.moveTo(0, 0);
+        g.bezierCurveTo(L * 0.35, -W * 0.45, L * 0.78, -W * 1.15, L, 0);
+        g.bezierCurveTo(L * 0.78, W * 1.15, L * 0.35, W * 0.45, 0, 0);
+        g.fill();
+        g.strokeStyle = `hsla(${hue - 14}, 38%, ${l + 13}%, 0.55)`;
+        g.lineWidth = Math.max(0.7, W * 0.12);
+        g.beginPath();
+        g.moveTo(L * 0.08, 0);
+        g.lineTo(L * 0.92, 0);
+        g.stroke();
+        g.restore();
+    };
+    const c = 128;
+    for (let pass = 0; pass < 3; pass++) {
+        for (let i = 0; i < rosettes; i++) {
+            const a = rnd() * 6.283;
+            const r = Math.sqrt(rnd()) * (118 - len);
+            const cx = x0 + c + Math.cos(a) * r;
+            const cy = y0 + c + Math.sin(a) * r;
+            const turn = rnd() * 6.283;
+            const warm = rnd() < red;
+            for (let k = 0; k < leaves; k++) {
+                const la = turn + (k / leaves) * 6.283 + (rnd() - 0.5) * 0.5;
+                leaf(cx, cy, la, len * (0.72 + rnd() * 0.38), wid * (0.8 + rnd() * 0.4), light - 8 + pass * 7 + (rnd() - 0.5) * 6, warm);
+            }
+        }
+    }
+    for (let i = 0; i < flowers; i++) {
+        const a = rnd() * 6.283;
+        const r = Math.sqrt(rnd()) * 108;
+        const cx = x0 + c + Math.cos(a) * r;
+        const cy = y0 + c + Math.sin(a) * r;
+        const s = 4.2 + rnd() * 3.4;
+        const shade = 0.78 + rnd() * 0.3;
+        g.fillStyle = `rgb(${petal.map((v) => Math.min(255, v * shade) | 0).join(',')})`;
+        for (let k = 0; k < 5; k++) {
+            const pa = a + (k / 5) * 6.283;
+            g.beginPath();
+            g.ellipse(cx + Math.cos(pa) * s * 0.7, cy + Math.sin(pa) * s * 0.7, s * 0.72, s * 0.5, pa, 0, 6.283);
+            g.fill();
+        }
+        g.fillStyle = `rgba(${petal[0] * 0.55 | 0},${petal[1] * 0.45 | 0},${petal[2] * 0.3 | 0},0.8)`;
+        g.beginPath();
+        g.arc(cx, cy, s * 0.26, 0, 6.283);
+        g.fill();
+    }
+}
+
+function drawBarks(g) {
+    const rnd = seeded(515);
+    const strip = (name, paint) => {
+        const [x, y, w, h] = CELL[name];
+        g.save();
+        g.beginPath();
+        g.rect(x, y, w, h);
+        g.clip();
+        paint(x, y, w, h);
+        g.restore();
+    };
+    // imperial: estipe cinza-claro, liso, com anéis tênues e manchas de líquen
+    strip('barkPalm', (x, y, w, h) => {
+        g.fillStyle = '#a9a394';
+        g.fillRect(x, y, w, h);
+        for (let i = 0; i < 34; i++) {
+            g.fillStyle = `rgba(${rnd() < 0.5 ? '78,74,64' : '196,192,180'},${0.05 + rnd() * 0.1})`;
+            g.fillRect(x, y + rnd() * h, w, 1 + rnd() * 2.4);
+        }
+        for (let i = 0; i < 46; i++) {
+            g.fillStyle = `rgba(${rnd() < 0.55 ? '92,96,78' : '205,202,192'},${0.06 + rnd() * 0.12})`;
+            g.beginPath();
+            g.ellipse(x + rnd() * w, y + rnd() * h, 3 + rnd() * 9, 2 + rnd() * 6, 0, 0, 6.283);
+            g.fill();
+        }
+    });
+    strip('barkTree', (x, y, w, h) => {
+        g.fillStyle = '#6d5f4e';
+        g.fillRect(x, y, w, h);
+        for (let i = 0; i < 120; i++) {
+            g.strokeStyle = rnd() < 0.6 ? `rgba(38,31,24,${0.2 + rnd() * 0.35})` : `rgba(158,146,126,${0.12 + rnd() * 0.25})`;
+            g.lineWidth = 0.8 + rnd() * 2;
+            const px = x + rnd() * w;
+            const py = y + rnd() * h;
+            g.beginPath();
+            g.moveTo(px, py);
+            g.quadraticCurveTo(px + (rnd() - 0.5) * 9, py + 12, px + (rnd() - 0.5) * 8, py + 20 + rnd() * 26);
+            g.stroke();
+        }
+    });
+    strip('shaft', (x, y, w, h) => {
+        const gr = g.createLinearGradient(0, y, 0, y + h);
+        gr.addColorStop(0, '#5f8238');
+        gr.addColorStop(1, '#8a9a55');
+        g.fillStyle = gr;
+        g.fillRect(x, y, w, h);
+        for (let i = 0; i < 22; i++) {
+            g.fillStyle = `rgba(48,68,26,${0.06 + rnd() * 0.1})`;
+            g.fillRect(x + rnd() * w, y, 1 + rnd() * 2, h);
+        }
+    });
+    strip('husk', (x, y, w, h) => {
+        g.fillStyle = '#7b7038';
+        g.fillRect(x, y, w, h);
+        g.fillStyle = 'rgba(60,74,28,0.4)';
+        g.fillRect(x, y, w, h * 0.5);
+    });
+}
+
+/**
+ * Mipmaps próprios: a média ponderada pelo alfa evita franja preta e o reforço de 14 % por
+ * nível mantém a cobertura da copa ao longe (a média simples deixaria as árvores ralas).
+ */
+function mipChain(base) {
+    const out = [{ data: base, width: SIZE, height: SIZE }];
+    let src = base;
+    let n = SIZE;
+    while (n > 1) {
+        const m = n >> 1;
+        const dst = new Uint8Array(m * m * 4);
+        for (let y = 0; y < m; y++) {
+            for (let x = 0; x < m; x++) {
+                const a = (y * 2 * n + x * 2) * 4;
+                const b = a + 4;
+                const c = a + n * 4;
+                const d = c + 4;
+                const wa = src[a + 3] + 1;
+                const wb = src[b + 3] + 1;
+                const wc = src[c + 3] + 1;
+                const wd = src[d + 3] + 1;
+                const sum = wa + wb + wc + wd;
+                const o = (y * m + x) * 4;
+                for (let k = 0; k < 3; k++) {
+                    dst[o + k] = (src[a + k] * wa + src[b + k] * wb + src[c + k] * wc + src[d + k] * wd) / sum;
+                }
+                dst[o + 3] = Math.min(255, (sum - 4) * 0.285);
+            }
+        }
+        out.push({ data: dst, width: m, height: m });
+        src = dst;
+        n = m;
+    }
+    return out;
+}
+
+function atlasTexture() {
+    const c = document.createElement('canvas');
+    c.width = c.height = SIZE;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    drawFrond(g, 'imperial', { pairs: 78, hue: 92, sat: 36, light: 27, droop: 0.62, thin: 2.4 });
+    drawFrond(g, 'coco', { pairs: 58, hue: 82, sat: 40, light: 30, droop: 0.56, thin: 2.6 });
+    drawBarks(g);
+    drawCluster(g, 'amendoeira', { rosettes: 15, leaves: 8, len: 31, wid: 8.5, hue: 90, sat: 40, light: 35, seed: 41, red: 0.05 });
+    drawCluster(g, 'oiti', { rosettes: 40, leaves: 7, len: 19, wid: 4.6, hue: 98, sat: 33, light: 31, seed: 42 });
+    drawCluster(g, 'ipeAmarelo', { rosettes: 12, leaves: 6, len: 18, wid: 5, hue: 90, sat: 36, light: 26, seed: 43, flowers: 210, petal: [246, 196, 34] });
+    drawCluster(g, 'ipeRosa', { rosettes: 11, leaves: 6, len: 18, wid: 5, hue: 94, sat: 34, light: 25, seed: 44, flowers: 200, petal: [226, 122, 172] });
+    drawCluster(g, 'arbusto', { rosettes: 46, leaves: 6, len: 17, wid: 4.6, hue: 94, sat: 40, light: 33, seed: 45 });
+    drawCluster(g, 'florVermelha', { rosettes: 40, leaves: 6, len: 17, wid: 4.6, hue: 96, sat: 38, light: 31, seed: 46, flowers: 62, petal: [214, 44, 62] });
+    drawCluster(g, 'florAmarela', { rosettes: 40, leaves: 6, len: 17, wid: 4.6, hue: 92, sat: 40, light: 33, seed: 47, flowers: 66, petal: [244, 196, 48] });
+    drawCluster(g, 'florBranca', { rosettes: 40, leaves: 6, len: 17, wid: 4.6, hue: 98, sat: 34, light: 32, seed: 48, flowers: 60, petal: [246, 242, 232] });
+
+    const px = new Uint8Array(g.getImageData(0, 0, SIZE, SIZE).data.buffer);
+    // sob alfa zero o canvas guarda preto: troca pelo verde médio para não escurecer a borda
+    for (let i = 0; i < px.length; i += 4) {
+        if (px[i + 3] === 0) {
+            px[i] = 62;
+            px[i + 1] = 84;
+            px[i + 2] = 40;
+        }
+    }
+    const t = new THREE.DataTexture(px, SIZE, SIZE, THREE.RGBAFormat);
+    t.mipmaps = mipChain(px);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.magFilter = THREE.LinearFilter;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.generateMipmaps = false;
+    t.anisotropy = 2;
+    t.needsUpdate = true;
+    return t;
+}
+
+let material = null;
+export function floraMaterial() {
+    if (material) return material;
+    material = new THREE.MeshLambertMaterial({
+        map: atlasTexture(), vertexColors: true, side: THREE.DoubleSide,
+        alphaTest: 0.46, alphaToCoverage: true
+    });
+    material.name = 'orlaFlora';
+    material.onBeforeCompile = (sh) => {
+        sh.uniforms.uWindTime = wind.uWindTime;
+        sh.uniforms.uWindStrength = wind.uWindStrength;
+        sh.vertexShader = sh.vertexShader
+            .replace('#include <common>', `#include <common>
+                attribute float aWind;
+                uniform float uWindTime;
+                uniform float uWindStrength;`)
+            .replace('#include <begin_vertex>', `#include <begin_vertex>
+                vec3 gfxIP = instanceMatrix[3].xyz;
+                float gfxPh = gfxIP.x * 0.37 + gfxIP.z * 0.23;
+                float gfxW = aWind * uWindStrength;
+                transformed.x += (sin(uWindTime * 1.3 + gfxPh + transformed.y * 0.25) * 0.2
+                    + sin(uWindTime * 3.1 + gfxPh * 2.0 + transformed.z * 1.7) * 0.05) * gfxW;
+                transformed.z += cos(uWindTime * 1.1 + gfxPh * 1.3 + transformed.x * 0.3) * 0.15 * gfxW;
+                transformed.y -= abs(sin(uWindTime * 1.3 + gfxPh)) * 0.06 * gfxW;`);
+        sh.fragmentShader = sh.fragmentShader
+            // a normal aponta para fora da copa: vale igual para as duas faces do cartão
+            .replace('#include <normal_fragment_begin>', `
+                float faceDirection = 1.0;
+                vec3 normal = normalize(vNormal);
+                vec3 nonPerturbedNormal = normal;`)
+            .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+                #if NUM_DIR_LIGHTS > 0
+                    float gfxBack = pow(max(0.0, -dot(normal, directLight.direction)), 0.8);
+                    reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.1, 1.25, 0.45)
+                        * directLight.color * (gfxBack * 0.34 * RECIPROCAL_PI * vFoliage);
+                #endif`)
+            .replace('#include <common>', '#include <common>\nvarying float vFoliage;');
+        sh.vertexShader = sh.vertexShader
+            .replace('#include <common>', '#include <common>\nvarying float vFoliage;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFoliage = step(0.2, aWind);');
+    };
+    material.customProgramCacheKey = () => 'orlaFlora';
+    return material;
+}
+
+/** Acumula peças indexadas num único buffer. `shade` multiplica a cor do atlas. */
+class PlantBuilder {
+    constructor() {
+        this.pos = [];
+        this.nor = [];
+        this.uv = [];
+        this.col = [];
+        this.wind = [];
+        this.cast = [];
+        this.rest = [];
+    }
+
+    vert(x, y, z, nx, ny, nz, uv, shade, w) {
+        this.pos.push(x, y, z);
+        this.nor.push(nx, ny, nz);
+        this.uv.push(uv[0], uv[1]);
+        if (typeof shade === 'number') this.col.push(shade, shade, shade);
+        else this.col.push(shade[0], shade[1], shade[2]);
+        this.wind.push(w);
+        return this.pos.length / 3 - 1;
+    }
+
+    tube(points, radii, cell, { segs = 8, w0 = 0, w1 = 0, repeat = 1, shade0 = 1, shade1 = 1, cast = true } = {}) {
+        const t = new THREE.Vector3();
+        const a = new THREE.Vector3();
+        const b = new THREE.Vector3();
+        const rows = [];
+        const n = points.length;
+        for (let i = 0; i < n; i++) {
+            const p = points[i];
+            t.subVectors(points[Math.min(i + 1, n - 1)], points[Math.max(i - 1, 0)]).normalize();
+            a.set(Math.abs(t.x) > 0.9 ? 0 : 1, 0, Math.abs(t.x) > 0.9 ? 1 : 0).cross(t).normalize();
+            b.crossVectors(t, a);
+            const k = i / (n - 1);
+            // vai e volta na célula do atlas: repete a casca sem emenda visível
+            const m = (k * repeat) % 2;
+            const v = m > 1 ? 2 - m : m;
+            const row = [];
+            for (let s = 0; s <= segs; s++) {
+                const g = (s / segs) * Math.PI * 2;
+                const nx = a.x * Math.cos(g) + b.x * Math.sin(g);
+                const ny = a.y * Math.cos(g) + b.y * Math.sin(g);
+                const nz = a.z * Math.cos(g) + b.z * Math.sin(g);
+                row.push(this.vert(p.x + nx * radii[i], p.y + ny * radii[i], p.z + nz * radii[i], nx, ny, nz,
+                    cellUV(cell, Math.abs((s / segs) * 2 - 1), v), lerp(shade0, shade1, k), Math.min(0.19, lerp(w0, w1, k))));
+            }
+            rows.push(row);
+        }
+        const idx = cast ? this.cast : this.rest;
+        for (let i = 0; i < n - 1; i++) {
+            for (let s = 0; s < segs; s++) {
+                const p0 = rows[i][s];
+                const p1 = rows[i + 1][s];
+                idx.push(p0, p1, rows[i][s + 1], rows[i][s + 1], p1, rows[i + 1][s + 1]);
+            }
+        }
+    }
+
+    /** Folha de palmeira: ráquis arqueada e folíolos caídos em V invertido. */
+    frond(cell, origin, { length, width, lift, droop, yaw, fold, shade, twist = 0 }) {
+        const segs = 6;
+        const dir = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+        const side = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+        const p = origin.clone();
+        let ang = lift;
+        let prev = null;
+        for (let i = 0; i <= segs; i++) {
+            const t = i / segs;
+            if (i) {
+                ang -= (droop * (0.35 + t * 1.5)) / segs;
+                p.addScaledVector(dir, (Math.cos(ang) * length) / segs).y += (Math.sin(ang) * length) / segs;
+            }
+            const upX = -dir.x * Math.sin(ang);
+            const upY = Math.cos(ang);
+            const upZ = -dir.z * Math.sin(ang);
+            const w = width * 0.5;
+            const roll = twist * t;
+            const row = [];
+            for (const s of [-1, 0, 1]) {
+                const drop = Math.abs(s) * w * fold + s * w * roll;
+                const out = s * w * Math.sqrt(Math.max(0.1, 1 - fold * fold * 0.6));
+                const k = shade * (0.62 + 0.38 * Math.min(1, t * 2.4)) * (s === 0 ? 0.9 : 1);
+                row.push(this.vert(
+                    p.x + side.x * out - upX * drop, p.y + side.y * out - upY * drop, p.z + side.z * out - upZ * drop,
+                    upX * 0.55 + side.x * s * 0.42, upY * 0.55 + 0.42, upZ * 0.55 + side.z * s * 0.42,
+                    cellUV(cell, t, s * 0.5 + 0.5), k, 0.22 + t * t * 0.78
+                ));
+            }
+            if (prev) {
+                for (const j of [0, 1]) this.cast.push(prev[j], prev[j + 1], row[j], prev[j + 1], row[j + 1], row[j]);
+            }
+            prev = row;
+        }
+    }
+
+    /** Cartão octogonal de folhas. `n` é o eixo do cartão; a normal de luz vem do volume. */
+    card(cell, x, y, z, size, rx, ry, spin, lit, cast) {
+        const e = new THREE.Euler(rx, ry, spin, 'YXZ');
+        const q = new THREE.Quaternion().setFromEuler(e);
+        const v = new THREE.Vector3();
+        const first = this.pos.length / 3;
+        for (let k = 0; k < 8; k++) {
+            const a = (k + 0.5) * (Math.PI / 4);
+            const cx = Math.cos(a) * 0.5412;
+            const cy = Math.sin(a) * 0.5412;
+            v.set(cx * size, cy * size, 0).applyQuaternion(q);
+            const px = x + v.x;
+            const py = y + v.y;
+            const pz = z + v.z;
+            const l = lit(px, py, pz);
+            this.vert(px, py, pz, l.nx, l.ny, l.nz, cellUV(cell, cx * 0.92 + 0.5, cy * 0.92 + 0.5, 0), l.shade, l.wind);
+        }
+        const idx = cast ? this.cast : this.rest;
+        for (let k = 1; k < 7; k++) idx.push(first, first + k, first + k + 1);
+    }
+
+    build(height, radius) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+        g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+        g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+        g.setAttribute('aWind', new THREE.Float32BufferAttribute(this.wind, 1));
+        g.setIndex(this.cast.concat(this.rest));
+        g.userData.shadowIndices = this.cast.length;
+        return { geometry: g, height, radius };
+    }
+}
+
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+export function palmKit({ kind = 'imperial', seed = 1, fronds = 17 } = {}) {
+    const rnd = seeded(seed * 97 + 3);
+    const b = new PlantBuilder();
+    const royal = kind === 'imperial';
+    const H = royal ? 11.2 + rnd() * 2.4 : 7.2 + rnd() * 2;
+    const lean = royal ? 0.12 : 1.1 + rnd() * 0.9;
+    const la = rnd() * 6.283;
+    const pts = [];
+    const rad = [];
+    const n = royal ? 8 : 9;
+    for (let i = 0; i <= n; i++) {
+        const t = i / n;
+        const off = lean * t * t;
+        pts.push(V(Math.cos(la) * off, t * H, Math.sin(la) * off));
+        // imperial: base alargada, leve barriga no terço inferior e afinamento contínuo
+        rad.push(royal
+            ? 0.255 * (1 - t * 0.34) + Math.sin(Math.min(1, t * 1.7) * Math.PI) * 0.045 + Math.exp(-t * 20) * 0.15
+            : 0.17 * (1 - t * 0.36) + Math.exp(-t * 15) * 0.13);
+    }
+    b.tube(pts, rad, royal ? 'barkPalm' : 'barkTree', { segs: royal ? 10 : 8, w1: 0.1, repeat: royal ? 5 : 6, shade0: royal ? 0.86 : 1.15, shade1: royal ? 1.1 : 1.35 });
+    const top = pts[n].clone();
+    if (royal) {
+        b.tube([top.clone().add(V(0, -0.1, 0)), top.clone().add(V(0, 0.5, 0)), top.clone().add(V(0, 1.25, 0)), top.clone().add(V(0, 1.75, 0))],
+            [0.2, 0.225, 0.17, 0.09], 'shaft', { segs: 9, w0: 0.1, w1: 0.14 });
+        top.y += 1.55;
+    } else {
+        for (let i = 0; i < 6; i++) {
+            const a = rnd() * 6.283;
+            const c = V(top.x + Math.cos(a) * 0.24, top.y - 0.26 - rnd() * 0.12, top.z + Math.sin(a) * 0.24);
+            b.tube([c.clone().add(V(0, 0.15, 0)), c.clone().add(V(0, 0.06, 0)), c.clone().add(V(0, -0.07, 0)), c.clone().add(V(0, -0.15, 0))],
+                [0.03, 0.115, 0.11, 0.03], 'husk', { segs: 6, w0: 0.12, w1: 0.12, cast: false });
+        }
+    }
+    const L = royal ? 4.1 : 4.3;
+    for (let i = 0; i < fronds; i++) {
+        const age = i / (fronds - 1);
+        b.frond(royal ? 'imperial' : 'coco', top, {
+            length: L * (0.86 + rnd() * 0.22) * (0.82 + 0.18 * Math.min(1, age * 3)),
+            width: royal ? 1.55 : 1.5,
+            // folhas novas em pé no centro; as velhas pendem abaixo da horizontal
+            lift: lerp(1.32, royal ? -0.12 : -0.3, Math.pow(age, 0.8)) + (rnd() - 0.5) * 0.2,
+            droop: lerp(0.85, 1.75, age) + rnd() * 0.35,
+            yaw: i * 2.39996 + rnd() * 0.35,
+            fold: royal ? 0.62 : 0.74,
+            twist: (rnd() - 0.5) * 0.7,
+            shade: lerp(1.32, 0.92, age) * (0.9 + rnd() * 0.2)
+        });
+    }
+    return b.build(H + L * 0.5, L);
+}
+
+export function treeKit({ kind = 'amendoeira', cell = kind, seed = 1, density = 1 } = {}) {
+    const rnd = seeded(seed * 131 + 7);
+    const b = new PlantBuilder();
+    const almond = kind === 'amendoeira';
+    const ipe = kind === 'ipe';
+    const trunkH = almond ? 2.9 + rnd() * 0.6 : 2.3 + rnd() * 0.5;
+    const H = almond ? 7.6 + rnd() * 1.4 : ipe ? 7.4 + rnd() * 1.6 : 6.6 + rnd() * 1.2;
+    const R = almond ? 4.9 + rnd() * 0.8 : 3.1 + rnd() * 0.5;
+    const cy = lerp(trunkH, H, almond ? 0.45 : 0.5);
+    const RY = (H - trunkH) * (almond ? 0.5 : 0.58);
+
+    const lit = (x, y, z) => {
+        const ex = x / R;
+        const ey = (y - cy) / RY;
+        const ez = z / R;
+        const r = Math.hypot(ex, ey, ez);
+        const n = V(ex, ey * 0.75 + 0.42, ez).normalize();
+        const ao = lerp(0.42, 1, Math.pow(clamp(r, 0, 1), 1.4)) * lerp(0.78, 1.08, clamp((y - trunkH) / (H - trunkH), 0, 1));
+        return { nx: n.x, ny: n.y, nz: n.z, shade: ao, wind: clamp(0.3 + (y / H) * 0.4, 0.21, 0.9) };
+    };
+
+    const tp = [];
+    const tr = [];
+    const sway = rnd() * 6;
+    for (let i = 0; i <= 6; i++) {
+        const t = i / 6;
+        tp.push(V(Math.sin(t * 2 + sway) * 0.16 * t, t * H * 0.8, Math.cos(t * 1.7 + sway) * 0.16 * t));
+        tr.push((almond ? 0.27 : 0.21) * (1 - t * 0.78) + Math.exp(-t * 14) * 0.13);
+    }
+    b.tube(tp, tr, 'barkTree', { segs: 8, w1: 0.1, repeat: 5, shade0: 1.05, shade1: 0.6 });
+
+    const spots = [];
+    const tiers = almond ? 3 : 2;
+    for (let t = 0; t < tiers; t++) {
+        const y0 = lerp(trunkH, H * 0.78, t / (tiers - 1));
+        const reach = R * (almond ? lerp(0.98, 0.52, t / (tiers - 1)) : lerp(0.86, 0.62, t));
+        const arms = almond ? 6 - t : 5;
+        for (let k = 0; k < arms; k++) {
+            const a = (k / arms) * 6.283 + t * 0.6 + rnd() * 0.45;
+            const rise = almond ? 0.1 + rnd() * 0.14 : 0.5 + rnd() * 0.35;
+            const pts = [];
+            const rad = [];
+            for (let i = 0; i <= 4; i++) {
+                const s = i / 4;
+                const r = reach * s;
+                pts.push(V(Math.cos(a) * r + (rnd() - 0.5) * 0.12, y0 + r * rise + Math.sin(s * Math.PI) * 0.2, Math.sin(a) * r + (rnd() - 0.5) * 0.12));
+                rad.push((almond ? 0.11 : 0.085) * (1 - s * 0.8));
+            }
+            b.tube(pts, rad, 'barkTree', { segs: 5, w0: 0.05, w1: 0.18, repeat: 3, shade0: 0.7, shade1: 0.55, cast: t === 0 });
+            for (let i = 2; i <= 4; i++) spots.push({ p: pts[i], tip: i / 4 });
+        }
+    }
+    // casca da copa em espiral de Fibonacci: fecha a silhueta sem empilhar cartões no miolo
+    const shell = Math.round((almond ? 34 : ipe ? 26 : 40) * density);
+    for (let i = 0; i < shell; i++) {
+        const u = (i + 0.5) / shell;
+        const phi = i * 2.39996;
+        const yn = lerp(-0.35, 0.98, u);
+        const rr = Math.sqrt(Math.max(0, 1 - yn * yn)) * (0.8 + rnd() * 0.16);
+        spots.push({ p: V(Math.cos(phi) * rr * R, cy + yn * RY * 0.86, Math.sin(phi) * rr * R), tip: 1, shell: true });
+    }
+    const size = almond ? 2.25 : ipe ? 1.7 : 1.95;
+    spots.forEach(({ p, tip, shell: out }, i) => {
+        if (ipe && !out && rnd() < 0.3) return;
+        const s = size * (0.78 + rnd() * 0.42) * (0.8 + tip * 0.2);
+        // chapéu-de-sol: folhas deitadas em andares; os demais seguem a superfície da copa
+        const n = V(p.x / R, (p.y - cy) / RY, p.z / R).normalize();
+        const rx = almond ? -1.22 + (rnd() - 0.5) * 0.75 : -Math.asin(clamp(n.y, -1, 1)) + (rnd() - 0.5) * 0.7;
+        const ry = Math.atan2(n.x, n.z) + (rnd() - 0.5) * 0.8;
+        b.card(cell, p.x, p.y + (almond ? 0.12 : 0), p.z, s, rx, ry, rnd() * 6.283, lit, i % 2 === 0);
+        if (!out) b.card(cell, p.x + (rnd() - 0.5) * 0.5, p.y + 0.2, p.z + (rnd() - 0.5) * 0.5, s * 0.92, -0.35 + rnd() * 0.5, rnd() * 6.283, rnd() * 6.283, lit, false);
+    });
+    return b.build(H, R);
+}
+
+export function shrubKit({ cell = 'arbusto', seed = 3, clipped = false } = {}) {
+    const rnd = seeded(seed * 53);
+    const b = new PlantBuilder();
+    const h = clipped ? 0.66 : 0.72;
+    const lit = (x, y, z) => {
+        const n = V(x * 0.9, y * 0.8 + 0.42, z * 0.9).normalize();
+        return { nx: n.x, ny: n.y, nz: n.z, shade: lerp(0.52, 1.12, clamp(y / h, 0, 1)), wind: clamp(0.2 + y * 0.16, 0.2, 0.36) };
+    };
+    const n = clipped ? 5 : 4;
+    for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI + rnd() * 0.4;
+        b.card(cell, (rnd() - 0.5) * 0.16, h * 0.5, (rnd() - 0.5) * 0.16, 0.92 + rnd() * 0.2, (rnd() - 0.5) * 0.3, a, rnd() * 6.283, lit, false);
+    }
+    b.card(cell, 0, h * 0.86, 0, 1.0, -1.45, rnd() * 6, rnd() * 6.283, lit, false);
+    if (!clipped) b.card(cell, 0.12, h * 0.7, -0.1, 0.95, -1.05, rnd() * 6, rnd() * 6.283, lit, false);
+    return b.build(h, 0.5);
+}
+
+/** No passe de sombra, desenha só as instâncias projetoras e o trecho inicial do índice. */
+export function shadowSubset(mesh) {
+    const g = mesh.geometry;
+    const cut = g.userData.shadowIndices;
+    let full = 0;
+    mesh.userData.casters = mesh.count;
+    mesh.onBeforeShadow = () => {
+        full = mesh.count;
+        mesh.count = Math.min(full, mesh.userData.casters);
+        if (cut) g.setDrawRange(0, cut);
+    };
+    mesh.onAfterShadow = () => {
+        mesh.count = full;
+        if (cut) g.setDrawRange(0, Infinity);
+    };
+    return mesh;
+}
+
+const _m = new THREE.Matrix4();
+const _p = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+const _s = new THREE.Vector3();
+const _e = new THREE.Euler();
+const _c = new THREE.Color();
+
+/** placements: [{ x, y, z, scale, scaleY, rot, tiltX, tiltZ }]. A cor varia por exemplar. */
+export function plant(kit, placements, { cast = true, receive = true, vary = 0.16 } = {}) {
+    const rnd = seeded(placements.length * 7 + 11);
+    const mesh = new THREE.InstancedMesh(kit.geometry, floraMaterial(), placements.length);
+    placements.forEach((pl, i) => {
+        const s = pl.scale ?? 1;
+        _e.set(pl.tiltX || 0, pl.rot || 0, pl.tiltZ || 0);
+        _m.compose(_p.set(pl.x, pl.y || 0, pl.z), _q.setFromEuler(_e), _s.set(s, s * (pl.scaleY ?? 1), s));
+        mesh.setMatrixAt(i, _m);
+        const k = 1 + (rnd() - 0.5) * vary;
+        const hue = (rnd() - 0.5) * vary * 0.7;
+        mesh.setColorAt(i, _c.setRGB(k + hue, k, k - hue * 0.6));
+    });
+    mesh.castShadow = cast && kit.geometry.userData.shadowIndices > 0;
+    mesh.receiveShadow = receive;
+    mesh.computeBoundingSphere();
+    return shadowSubset(mesh);
+}

@@ -14,12 +14,10 @@ import { pbrSet, preload } from '../../shared/gfx/assets.js';
 import { pbr, textureSet } from '../../shared/gfx/textures.js';
 import { applyWorldUV, clamp, fbm2, lerp, seeded, smoothstep } from '../../shared/gfx/core.js';
 import {
-    ZONES, CANALS, LAND_Y, SAND_Y0, sandY, shoreline, canalEnd, FOOTBRIDGE_Z, PLATFORMS, GARDEN_KEEPOUT, groundY
-} from './config.js';
+    ZONES, CANALS, LAND_Y, SAND_Y0, sandY, shoreline, canalEnd, FOOTBRIDGE_Z, PLATFORMS, GARDEN_KEEPOUT, groundY, X_WEST, X_EAST } from './config.js';
 import { kioskSpots, postoSpots, KIOSK_Z } from './props.js';
 
-export const X_WEST = -440;
-export const X_EAST = 352;
+export { X_WEST, X_EAST };
 const ROAD_Y = LAND_Y - 0.14;
 
 /** Retângulo horizontal indexado com UV em metros. */

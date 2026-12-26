@@ -18,7 +18,9 @@ import { createTerrain } from './terrain.js';
 import { createCity } from './city.js';
 import { createScenery } from './scenery.js';
 import { createGarden } from './garden.js';
-import { createProps } from './props.js';
+import { createHalos, createProps } from './props.js';
+import { StaticBatch } from './batch.js';
+import { lightScene } from './lights.js';
 import { createLandmarks } from './landmarks.js';
 import { createTraffic } from './traffic.js';
 import { createVisibility } from './visibility.js';
@@ -42,6 +44,8 @@ export class World {
         this.blend = 1;
         this.env = { exposure: 1, fog: 0.004, haze: 0.00016 };
         this.focus = new THREE.Vector3();
+        this.shadowFocus = new THREE.Vector3(1e6, 0, 0);
+        this.shadowTick = 0;
     }
 
     async build(onProgress) {
@@ -118,13 +122,16 @@ export class World {
         });
 
         await step(0.7, 'Quiosques, postos e mobiliário…', () => {
-            this.parts.props = createProps(q, this.parts.terrain);
+            this.batch = new StaticBatch();
+            this.parts.props = createProps(q, this.parts.terrain, this.batch);
             this.scene.add(this.parts.props.root);
         });
 
         await step(0.78, 'Marcos da cidade…', () => {
-            this.parts.landmarks = createLandmarks(q);
-            this.scene.add(this.parts.landmarks.root);
+            this.parts.landmarks = createLandmarks(q, this.batch);
+            this.parts.static = this.batch.build();
+            this.parts.halos = createHalos(this.batch.halos);
+            this.scene.add(this.parts.landmarks.root, this.parts.static.root, this.parts.halos.root);
         });
 
         await step(0.86, 'Trânsito na avenida…', () => {
@@ -137,6 +144,7 @@ export class World {
             this.scene.add(this.parts.life.root);
         });
 
+        lightScene(this.scene, [this.ocean.mesh]);
         this.cull = createVisibility(this.parts, q);
         this.setDay(this.dayIndex, true);
         this.sky.flush();
@@ -160,7 +168,7 @@ export class World {
 
     /** Obstáculos sólidos para o visitante (círculos {x,z,r} e retângulos {x0,x1,z0,z1}). */
     blockers() {
-        const out = [...(this.parts.landmarks?.blockers || [])];
+        const out = [...(this.parts.landmarks?.blockers || []), ...(this.parts.props?.solids || [])];
         for (const k of this.parts.props?.kiosks || []) out.push({ x: k.x, z: k.z, r: 2.75 });
         for (const p of this.parts.props?.postos || []) out.push({ x0: p.x - 3.9, x1: p.x + 3.9, z0: p.z - 2.4, z1: p.z + 2.4 });
         return out;
@@ -226,6 +234,20 @@ export class World {
     }
 
     /**
+     * O mapa de sombra é refeito a cada `shadowEvery` quadros. A matriz da luz só muda
+     * junto com o mapa, então não há descolamento: o atraso máximo de quem se move é de
+     * um ou dois quadros. Teleporte e mudança de hora forçam o recálculo.
+     */
+    scheduleShadow(focus) {
+        const map = this.renderer.shadowMap;
+        map.autoUpdate = false;
+        const jumped = this.shadowFocus.distanceToSquared(focus) > 4;
+        if (this.shadowTick++ % this.quality.shadowEvery && !jumped && this.blend >= 1) return;
+        this.shadowFocus.copy(focus);
+        map.needsUpdate = true;
+    }
+
+    /**
      * @param {number} t tempo do mundo (s)
      * @param {THREE.Camera} camera
      * @param {THREE.Vector3} focus centro da sombra
@@ -239,7 +261,8 @@ export class World {
         }
         this.sky.update(t, dt);
         this.rig.update(focus, shadowRadius);
-        this.cull(camera, focus);
+        this.cull(camera, focus, shadowRadius);
+        this.scheduleShadow(focus);
         const sun = this.rig.sun;
         sun.color.g *= 1 - this.warmth * 0.21;
         sun.color.b *= 1 - this.warmth * 0.45;
@@ -263,6 +286,7 @@ export class World {
         this.parts.garden?.update?.(t, dt, ctx);
         this.parts.props?.update?.(t, dt, ctx);
         this.parts.landmarks?.update?.(t, dt, ctx);
+        this.parts.static?.update(t, dt, ctx);
         this.parts.traffic?.update?.(t, dt, ctx);
         this.parts.life?.update?.(t, dt, ctx);
     }

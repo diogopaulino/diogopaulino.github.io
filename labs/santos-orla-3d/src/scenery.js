@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { pbr } from '../../shared/gfx/textures.js';
-import { createPalmKit, instanceKit } from '../../shared/gfx/flora.js';
+import { palmKit, plant } from './flora.js';
 import { fbm2, seeded, paint, smoothstep, applyWorldUV } from '../../shared/gfx/core.js';
 import { LAND_Y } from './config.js';
 
@@ -403,7 +403,7 @@ export function createScenery(quality) {
             }
         }
         if (islandPalms.length) {
-            root.add(instanceKit(createPalmKit({ kind: 'coco', seed: 19 }), islandPalms, { castShadow: false, receiveShadow: true }));
+            root.add(plant(palmKit({ kind: 'coco', fronds: 13, seed: 19 }), islandPalms, { cast: false }));
         }
     }
 

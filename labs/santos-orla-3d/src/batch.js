@@ -1,0 +1,270 @@
+/**
+ * Lote estático da orla: tudo que é opaco, imóvel e pintado por vértice (mobiliário,
+ * marcos, placas, lâmpadas) vira poucas malhas fatiadas em x. O three descarta cada fatia
+ * pelo frustum, tanto da câmera quanto do sol.
+ *
+ * Um material só. Cada vértice carrega `aSurf` = (rugosidade, metal, brilho noturno / 14,
+ * banho de luz), então vidro, aço, madeira e lâmpada acesa convivem na mesma chamada. A UV
+ * aponta para o atlas de placas; peça sem placa usa o texel branco.
+ *   emissão = cor · noite · (aSurf.z · 14  +  aSurf.w · refletor de piso)
+ */
+import * as THREE from 'three';
+import { night } from './lights.js';
+import { LAND_Y } from './config.js';
+
+const GLOW = 14;
+const ATLAS_W = 2048;
+const ATLAS_H = 1024;
+const SLICE = 88;
+
+const _q = new THREE.Quaternion();
+const _e = new THREE.Euler();
+const _p = new THREE.Vector3();
+const _s = new THREE.Vector3();
+const _n = new THREE.Matrix3();
+const _c = new THREE.Color();
+const _v = new THREE.Vector3();
+
+/**
+ * Refletor de piso em fachada de monumento: forte no pé, some com a altura e só pega
+ * superfície vertical. Compartilhado pelo lote e pela alvenaria dos marcos.
+ */
+export const WASH_GLSL = `vec3 orlaWash(float y, float up) {
+    return vec3(1.0, 0.78, 0.5) * (0.12 + 1.15 * exp(-max(0.0, y) * 0.085)) * (1.0 - 0.75 * abs(up));
+}`;
+
+/** Superfície de uma peça: rugosidade, metal, brilho à noite (0 a 14) e banho de luz (0 a 1). */
+export function surf(geometry, rough, metal = 0, glow = 0, wash = 0) {
+    const n = geometry.attributes.position.count;
+    const a = new Uint8Array(n * 4);
+    for (let i = 0; i < n; i++) {
+        a[i * 4] = rough * 255;
+        a[i * 4 + 1] = metal * 255;
+        a[i * 4 + 2] = Math.min(255, (glow / GLOW) * 255);
+        a[i * 4 + 3] = wash * 255;
+    }
+    geometry.setAttribute('aSurf', new THREE.BufferAttribute(a, 4, true));
+    return geometry;
+}
+
+/** Aplica matriz e tinta de cada item e concatena tudo numa geometria só. */
+function bake(items) {
+    let verts = 0;
+    let indices = 0;
+    for (const { g } of items) {
+        verts += g.attributes.position.count;
+        indices += g.index.count;
+    }
+    const pos = new Float32Array(verts * 3);
+    const nor = new Float32Array(verts * 3);
+    const col = new Float32Array(verts * 3);
+    const uv = new Float32Array(verts * 2);
+    const sf = new Uint8Array(verts * 4);
+    const idx = verts > 65535 ? new Uint32Array(indices) : new Uint16Array(indices);
+    let v = 0;
+    let k = 0;
+    for (const { g, matrix, tint } of items) {
+        const a = g.attributes;
+        const n = a.position.count;
+        const P = a.position.array;
+        const N = a.normal.array;
+        const C = a.color.array;
+        if (matrix) {
+            const e = matrix.elements;
+            const ne = _n.getNormalMatrix(matrix).elements;
+            for (let i = 0; i < n; i++) {
+                const j = i * 3;
+                const o = (v + i) * 3;
+                const x = P[j], y = P[j + 1], z = P[j + 2];
+                pos[o] = e[0] * x + e[4] * y + e[8] * z + e[12];
+                pos[o + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+                pos[o + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+                const nx = N[j], ny = N[j + 1], nz = N[j + 2];
+                const wx = ne[0] * nx + ne[3] * ny + ne[6] * nz;
+                const wy = ne[1] * nx + ne[4] * ny + ne[7] * nz;
+                const wz = ne[2] * nx + ne[5] * ny + ne[8] * nz;
+                const il = 1 / Math.max(1e-6, Math.hypot(wx, wy, wz));
+                nor[o] = wx * il;
+                nor[o + 1] = wy * il;
+                nor[o + 2] = wz * il;
+            }
+        } else {
+            pos.set(P, v * 3);
+            nor.set(N, v * 3);
+        }
+        if (tint) {
+            for (let i = 0; i < n; i++) {
+                const o = (v + i) * 3;
+                for (let c = 0; c < 3; c++) col[o + c] = C[i * 3 + c] * tint[c];
+            }
+        } else col.set(C, v * 3);
+        if (a.aSurf) sf.set(a.aSurf.array, v * 4);
+        else {
+            for (let i = v * 4; i < (v + n) * 4; i += 4) {
+                sf[i] = 166;
+                sf[i + 1] = 13;
+            }
+        }
+        if (a.uv) uv.set(a.uv.array, v * 2);
+        else {
+            for (let i = v; i < v + n; i++) {
+                uv[i * 2] = 8 / ATLAS_W;
+                uv[i * 2 + 1] = 1 - 8 / ATLAS_H;
+            }
+        }
+        const I = g.index.array;
+        for (let i = 0; i < I.length; i++) idx[k++] = I[i] + v;
+        v += n;
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    out.setAttribute('aSurf', new THREE.BufferAttribute(sf, 4, true));
+    out.setIndex(new THREE.BufferAttribute(idx, 1));
+    out.computeBoundingSphere();
+    return out;
+}
+
+function staticMaterial(map) {
+    const material = new THREE.MeshStandardMaterial({ map, vertexColors: true, envMapIntensity: 0.95 });
+    material.name = 'orlaStatic';
+    material.onBeforeCompile = (sh) => {
+        sh.uniforms.uNight = night;
+        sh.vertexShader = sh.vertexShader
+            .replace('#include <common>', '#include <common>\nattribute vec4 aSurf;\nvarying vec4 vSurf;\nvarying vec2 vWash;')
+            .replace('#include <begin_vertex>', `#include <begin_vertex>
+                vSurf = aSurf;
+                vWash = vec2((modelMatrix * vec4(position, 1.0)).y - ${LAND_Y.toFixed(2)}, normal.y);`);
+        sh.fragmentShader = sh.fragmentShader
+            .replace('#include <common>', `#include <common>\nuniform float uNight;\nvarying vec4 vSurf;\nvarying vec2 vWash;\n${WASH_GLSL}`)
+            .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = max(0.04, vSurf.x);')
+            .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurf.y;')
+            .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += diffuseColor.rgb * uNight
+                * (vSurf.z * ${GLOW.toFixed(1)} + vSurf.w * orlaWash(vWash.x, vWash.y));`);
+    };
+    material.customProgramCacheKey = () => 'orlaStatic';
+    return material;
+}
+
+export const steel = (g, rough = 0.36) => surf(g, rough, 0.82);
+export const glass = (g) => surf(g, 0.05, 0.12);
+export const lit = (g, glow, rough = 0.4) => surf(g, rough, 0, glow);
+export const cloth = (g) => surf(g, 0.92);
+
+export class StaticBatch {
+    constructor() {
+        this.slices = new Map();
+        this.canvas = document.createElement('canvas');
+        this.canvas.width = ATLAS_W;
+        this.canvas.height = ATLAS_H;
+        this.g = this.canvas.getContext('2d');
+        this.g.fillStyle = '#ffffff';
+        this.g.fillRect(0, 0, 16, 16);
+        this.shelf = { x: 20, y: 2, h: 14 };
+        this.halos = [];
+        this.map = new THREE.CanvasTexture(this.canvas);
+        this.map.colorSpace = THREE.SRGBColorSpace;
+        this.map.anisotropy = 4;
+        this.material = staticMaterial(this.map);
+    }
+
+    /**
+     * @param {THREE.BufferGeometry|THREE.BufferGeometry[]} geometry peças indexadas com cor
+     * @param {Array|THREE.Matrix4} [list] instâncias { x, y, z, rx, ry, rz, s, sx, sy, sz, color }
+     * @param {boolean} [small] some além de ~105 m (cadeira, lixeira, canga)
+     */
+    add(geometry, list, { small = false, cast = true } = {}) {
+        const parts = Array.isArray(geometry) ? geometry : [geometry];
+        const places = !list ? [null] : Array.isArray(list) ? list : [list];
+        for (const it of places) {
+            let x;
+            let matrix = null;
+            let tint = null;
+            if (it?.isMatrix4) matrix = it.clone();
+            else if (it) {
+                const s = it.s ?? 1;
+                matrix = new THREE.Matrix4().compose(_p.set(it.x, it.y, it.z),
+                    _q.setFromEuler(_e.set(it.rx || 0, it.ry || 0, it.rz || 0)), _s.set(it.sx ?? s, it.sy ?? s, it.sz ?? s));
+                if (it.color !== undefined) tint = _c.set(it.color).toArray();
+            }
+            for (const g of parts) {
+                if (!g.boundingSphere) g.computeBoundingSphere();
+                x = _v.copy(g.boundingSphere.center);
+                if (matrix) x.applyMatrix4(matrix);
+                const id = `${Math.floor(x.x / SLICE)}:${small ? 1 : 0}:${cast ? 1 : 0}`;
+                let slice = this.slices.get(id);
+                if (!slice) this.slices.set(id, slice = { items: [], small, cast });
+                slice.items.push({ g, matrix, tint });
+            }
+        }
+    }
+
+    /** Desenha uma placa no atlas e devolve o plano texturizado, pronto para `add`. */
+    sign(w, h, width, height, draw, { glow = 0, rough = 0.5 } = {}) {
+        const s = this.shelf;
+        if (s.x + w + 2 > ATLAS_W) {
+            s.x = 2;
+            s.y += s.h + 2;
+            s.h = 0;
+        }
+        const { x, y } = s;
+        if (y + h > ATLAS_H) throw new Error('Atlas de placas cheio');
+        s.x += w + 2;
+        s.h = Math.max(s.h, h);
+        this.g.save();
+        this.g.beginPath();
+        this.g.rect(x, y, w, h);
+        this.g.clip();
+        this.g.translate(x, y);
+        this.g.textAlign = 'center';
+        this.g.textBaseline = 'middle';
+        draw(this.g, w, h);
+        this.g.restore();
+        const p = new THREE.PlaneGeometry(width, height);
+        const uv = p.attributes.uv;
+        for (let i = 0; i < uv.count; i++) {
+            uv.setXY(i, (x + 1 + uv.getX(i) * (w - 2)) / ATLAS_W, 1 - (y + 1 + (1 - uv.getY(i)) * (h - 2)) / ATLAS_H);
+        }
+        p.setAttribute('color', new THREE.BufferAttribute(new Float32Array(p.attributes.position.count * 3).fill(1), 3));
+        return surf(p, rough, 0, glow);
+    }
+
+    /** Funde peças soltas numa malha com o mesmo material (bonde, balsa). */
+    solid(parts) {
+        const items = parts.map((g) => ({ g, matrix: null, tint: null }));
+        const mesh = new THREE.Mesh(bake(items), this.material);
+        mesh.castShadow = mesh.receiveShadow = true;
+        return mesh;
+    }
+
+    build() {
+        const root = new THREE.Group();
+        root.name = 'static';
+        this.map.needsUpdate = true;
+        const meshes = [];
+        for (const slice of this.slices.values()) {
+            const mesh = new THREE.Mesh(bake(slice.items), this.material);
+            mesh.castShadow = slice.cast;
+            mesh.receiveShadow = true;
+            mesh.matrixAutoUpdate = false;
+            mesh.userData.small = slice.small;
+            root.add(mesh);
+            meshes.push(mesh);
+        }
+        this.slices.clear();
+        const small = meshes.filter((m) => m.userData.small);
+        return {
+            root,
+            setNight(k) { night.value = k; },
+            update(t, dt, { camera }) {
+                const reach = 105 + 3 * Math.max(0, camera.position.y - 5);
+                for (const m of small) {
+                    const s = m.geometry.boundingSphere;
+                    m.visible = s.center.distanceTo(camera.position) - s.radius < reach;
+                }
+            }
+        };
+    }
+}
