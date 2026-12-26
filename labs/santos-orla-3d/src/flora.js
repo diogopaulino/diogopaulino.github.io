@@ -467,7 +467,8 @@ export function palmKit({ kind = 'imperial', seed = 1, fronds = 17 } = {}) {
     const rnd = seeded(seed * 97 + 3);
     const b = new PlantBuilder();
     const royal = kind === 'imperial';
-    const H = royal ? 11.2 + rnd() * 2.4 : 7.2 + rnd() * 2;
+    // palmeira-imperial adulta da orla: estipe de 15 a 19 m (nas fotos, mais que o dobro do poste de 9 m)
+    const H = royal ? 15 + rnd() * 4 : 7.2 + rnd() * 2;
     const lean = royal ? 0.12 : 1.1 + rnd() * 0.9;
     const la = rnd() * 6.283;
     const pts = [];
@@ -597,7 +598,7 @@ export function treeKit({ kind = 'amendoeira', cell = kind, seed = 1, density = 
 export function farKit(kind = 'palm') {
     const b = new PlantBuilder();
     if (kind === 'palm') {
-        const H = 12.4;
+        const H = 17;
         b.tube([V(0, 0, 0), V(0.03, H * 0.5, 0), V(0.1, H, 0)], [0.3, 0.22, 0.17], 'barkPalm', { segs: 3, repeat: 5, shade0: 0.86, shade1: 1.1, cast: false });
         const top = V(0.1, H + 1.2, 0);
         for (let i = 0; i < 7; i++) {

@@ -269,13 +269,14 @@ export function quads(list) {
 
 /**
  * Posto de salvamento na medida do mapa (largura `w` ao longo da praia × fundo `d`, de 7 a 11 m
- * por 15 a 25 m). Projeto municipal de 1943 em concreto, dois pavimentos, branco e vermelho:
- * térreo com garagem de equipamentos, pavimento superior recuado para o lado da cidade e
- * terraço com guarda-corpo voltado para o mar. Frente = +Z (areia), fundos = −Z (jardim).
- * O desenho das fachadas (ritmo das janelas, sala de observação envidraçada) é do modelo: o
- * mapa só traz a pegada.
+ * por 15 a 25 m). Como nas fotos do Posto 4: caixa térrea branca de concreto com um pano de
+ * pedra, laje de cobertura usada como terraço, guarda-corpo de tubo vermelho e uma torre
+ * esguia com a cruz do salvamento. `upper` acrescenta o pavimento superior recuado com a sala
+ * de observação (só o Posto 7 tem 6,2 m de altura no mapa; os demais têm 3,1 m ou não trazem
+ * altura e ficam térreos). Frente = +Z (areia), fundos = −Z (jardim). O ritmo das janelas é
+ * do modelo: o mapa só traz a pegada.
  */
-function postoParts(w, d, WHITE, DARK) {
+function postoParts(w, d, upper, WHITE, DARK) {
     const RED = 0xc23a2e;
     const TRIM = 0xe9e6dd;
     const PANE = 0x1b2c38;
@@ -293,19 +294,43 @@ function postoParts(w, d, WHITE, DARK) {
         P.box(w + 0.04, 0.5, d + 0.04, 0, F0 + 0.25, 0, RED),
         P.box(w + 0.8, 0.22, d + 0.8, 0, F1 - 0.11, 0, TRIM),
         P.box(w + 0.84, 0.09, d + 0.84, 0, F1 - 0.06, 0, RED),
-        // pavimento superior e cobertura
-        P.box(w - 0.5, 2.8, d2 - 0.25, 0, F1 + 1.4, z2 - 0.12, WHITE),
-        P.box(w + 0.5, 0.2, d2 + 1.4, 0, F1 + 2.9, z2 + 0.4, TRIM),
-        P.box(w + 0.54, 0.09, d2 + 1.44, 0, F1 + 2.94, z2 + 0.4, RED),
-        // sala de observação: faixa envidraçada na frente e nas quinas do superior
-        glass(P.box(w - 1.1, 1.25, 0.06, 0, F1 + 1.65, zFront2 - 0.2, PANE)),
-        lit(P.box(w - 1.4, 0.06, 2.2, 0, F1 + 2.72, zFront2 - 1.5, 0xffedd2), 3.2),
-        // caixa d'água e painel solar
-        P.cyl(0.55, 0.6, 0.8, hw * 0.4, F1 + 3.4, z2 - d2 * 0.2, 0x3f79b4, 12),
-        glass(P.box(Math.min(3, w * 0.4), 0.05, 1.6, -hw * 0.35, F1 + 3.16, z2, 0x15223a, 0, -0.3))
+        // pano de pedra aparelhada na fachada do mar, ao lado da entrada
+        surf(P.box(w * 0.34, F1 - F0 - 0.5, 0.12, -hw * 0.58, (F0 + F1) / 2 + 0.2, hd + 0.02, 0x6f7175), 0.9)
     ];
-    for (let k = 0; k <= Math.round((w - 1.1) / 1.1); k++) {
-        parts.push(P.box(0.08, 1.3, 0.08, -(w - 1.1) / 2 + (k * (w - 1.1)) / Math.round((w - 1.1) / 1.1), F1 + 1.65, zFront2 - 0.18, WHITE));
+    if (upper) {
+        parts.push(
+            // pavimento superior e cobertura
+            P.box(w - 0.5, 2.8, d2 - 0.25, 0, F1 + 1.4, z2 - 0.12, WHITE),
+            P.box(w + 0.5, 0.2, d2 + 1.4, 0, F1 + 2.9, z2 + 0.4, TRIM),
+            P.box(w + 0.54, 0.09, d2 + 1.44, 0, F1 + 2.94, z2 + 0.4, RED),
+            // sala de observação: faixa envidraçada na frente do superior
+            glass(P.box(w - 1.1, 1.25, 0.06, 0, F1 + 1.65, zFront2 - 0.2, PANE)),
+            lit(P.box(w - 1.4, 0.06, 2.2, 0, F1 + 2.72, zFront2 - 1.5, 0xffedd2), 3.2),
+            // caixa d'água e painel solar
+            P.cyl(0.55, 0.6, 0.8, hw * 0.4, F1 + 3.4, z2 - d2 * 0.2, 0x3f79b4, 12),
+            glass(P.box(Math.min(3, w * 0.4), 0.05, 1.6, -hw * 0.35, F1 + 3.16, z2, 0x15223a, 0, -0.3))
+        );
+        for (let k = 0; k <= Math.round((w - 1.1) / 1.1); k++) {
+            parts.push(P.box(0.08, 1.3, 0.08, -(w - 1.1) / 2 + (k * (w - 1.1)) / Math.round((w - 1.1) / 1.1), F1 + 1.65, zFront2 - 0.18, WHITE));
+        }
+    } else {
+        // torre esguia com a cruz do salvamento nas duas faces e a casa da escada ao lado
+        const tx = hw * 0.3;
+        const tz = hd - 1.4;
+        parts.push(
+            P.box(1.3, 3.4, 1.3, tx, F1 + 1.7, tz, WHITE),
+            P.box(1.7, 0.14, 1.7, tx, F1 + 3.45, tz, TRIM),
+            P.box(1.74, 0.07, 1.74, tx, F1 + 3.5, tz, RED),
+            P.box(2.6, 2.3, 2.4, tx - 2.2, F1 + 1.15, tz - 0.4, WHITE),
+            P.box(3.0, 0.14, 2.8, tx - 2.2, F1 + 2.35, tz - 0.4, TRIM)
+        );
+        for (const face of [1, -1]) {
+            parts.push(
+                P.box(0.86, 0.86, 0.04, tx, F1 + 2.55, tz + face * 0.67, 0x2c3034),
+                lit(P.box(0.6, 0.2, 0.05, tx, F1 + 2.55, tz + face * 0.69, 0xf3f1ea), 1.4),
+                lit(P.box(0.2, 0.6, 0.05, tx, F1 + 2.55, tz + face * 0.69, 0xf3f1ea), 1.4)
+            );
+        }
     }
     // aberturas: [x, y, z, largura, altura, face]
     const pane = (x, y, z, pw, h, side) => {
@@ -326,11 +351,10 @@ function postoParts(w, d, WHITE, DARK) {
         const z = -hd + ((k + 0.5) * d) / bays;
         for (const side of [-1, 1]) {
             pane(side * (hw + 0.01), 2.05, z, Math.min(2.1, d / bays - 1), 0.8, 'x');
-            if (z < zFront2 - 1.4) pane(side * (hw - 0.24), F1 + 1.6, z - 0.12, Math.min(2.1, d / bays - 1), 1.0, 'x');
+            if (upper && z < zFront2 - 1.4) pane(side * (hw - 0.24), F1 + 1.6, z - 0.12, Math.min(2.1, d / bays - 1), 1.0, 'x');
         }
     }
     pane(-hw * 0.45, 2.0, -hd - 0.01, Math.min(2.1, w * 0.28), 0.7, 'z');
-    pane(-hw * 0.45, 1.85, hd + 0.01, Math.min(2.1, w * 0.28), 0.95, 'z');
     // portas: enrolar (garagem dos equipamentos) na frente, comum nos fundos sob marquise
     const gx = hw * 0.42;
     parts.push(steel(P.box(2.6, 2.4, 0.06, gx, F0 + 1.2, hd + 0.02, 0x9fb0bd), 0.5));
@@ -338,21 +362,27 @@ function postoParts(w, d, WHITE, DARK) {
     parts.push(P.box(3.0, 0.1, 1.0, gx, F0 + 2.62, hd + 0.5, RED));
     parts.push(P.box(0.95, 2.1, 0.06, gx, F0 + 1.05, -hd - 0.02, 0x8f2a22), steel(P.sphere(0.035, gx - 0.36, F0 + 1.05, -hd - 0.07, 0xd0d4d8)));
     parts.push(P.box(2.2, 0.1, 1.1, gx, F0 + 2.4, -hd - 0.55, RED));
-    // guarda-corpo do terraço (frente e laterais até a fachada do superior)
+    // guarda-corpo de tubo vermelho no terraço: a laje inteira no posto térreo, só a parte da
+    // frente quando há pavimento superior
     const rail = (x0, z0, x1, z1) => {
         const len = Math.hypot(x1 - x0, z1 - z0);
         const alongX = Math.abs(x1 - x0) > Math.abs(z1 - z0);
         for (const h of [0.35, 0.68, 1.02]) {
-            parts.push(steel(P.box(alongX ? len : 0.035, 0.035, alongX ? 0.035 : len, (x0 + x1) / 2, F1 + h, (z0 + z1) / 2, 0xd3d8dc)));
+            parts.push(steel(P.box(alongX ? len : 0.045, 0.045, alongX ? 0.045 : len, (x0 + x1) / 2, F1 + h, (z0 + z1) / 2, RED), 0.45));
         }
-        const n = Math.max(1, Math.round(len / 1.3));
+        const n = Math.max(1, Math.round(len / 1.6));
         for (let k = 0; k <= n; k++) {
-            parts.push(steel(P.box(0.045, 1.04, 0.045, x0 + ((x1 - x0) * k) / n, F1 + 0.52, z0 + ((z1 - z0) * k) / n, 0xc9cfd4)));
+            parts.push(steel(P.box(0.05, 1.04, 0.05, x0 + ((x1 - x0) * k) / n, F1 + 0.52, z0 + ((z1 - z0) * k) / n, RED), 0.45));
         }
     };
+    const back = upper ? zFront2 : -hd - 0.25;
     rail(-hw - 0.25, hd + 0.25, hw + 0.25, hd + 0.25);
-    rail(-hw - 0.25, zFront2, -hw - 0.25, hd + 0.25);
+    rail(-hw - 0.25, back, -hw - 0.25, hd + 0.25);
     rail(hw + 0.25, zFront2 + 3.6, hw + 0.25, hd + 0.25);
+    if (!upper) {
+        rail(-hw - 0.25, back, hw + 0.25, back);
+        rail(hw + 0.25, back, hw + 0.25, zFront2);
+    }
     // escada externa em aço no lado leste, do piso ao terraço
     const steps = 13;
     for (let k = 0; k < steps; k++) {
@@ -366,10 +396,13 @@ function postoParts(w, d, WHITE, DARK) {
     // mastro com a bandeira de aviso, antena, pranchão de resgate e holofotes
     const mx = -hw + 0.6;
     const mz = hd - 0.4;
-    parts.push(steel(P.cyl(0.035, 0.05, 4.6, mx, F1 + 2.3, mz, 0xdadada, 6)), steel(P.cyl(0.012, 0.012, 2.4, hw * 0.5, F1 + 4.2, z2, DARK, 4)));
+    parts.push(steel(P.cyl(0.035, 0.05, 4.6, mx, F1 + 2.3, mz, 0xdadada, 6)));
+    if (upper) parts.push(steel(P.cyl(0.012, 0.012, 2.4, hw * 0.5, F1 + 4.2, z2, DARK, 4)));
     parts.push(...twoSided(cloth(quads([[[[mx, F1 + 4.5, mz], [mx + 1.05, F1 + 4.46, mz - 0.05], [mx + 1.05, F1 + 3.84, mz - 0.05], [mx, F1 + 3.88, mz]], 0xd8281e]]))));
     parts.push(P.sphere(1, -hw - 0.05, 1.45, hd * 0.5, 0xf2c230, 0.07, 1.25, 0.27, 8, 10), P.sphere(1, -hw - 0.05, 1.45, hd * 0.5 - 0.7, 0xd8281e, 0.07, 1.25, 0.27, 8, 10));
-    for (const x of [-hw * 0.6, hw * 0.6]) parts.push(lit(P.box(0.32, 0.2, 0.14, x, F1 + 2.72, z2 + d2 / 2 + 1.06, 0xfff6e6), 11), P.box(0.36, 0.24, 0.12, x, F1 + 2.72, z2 + d2 / 2 + 0.98, DARK));
+    if (upper) for (const x of [-hw * 0.6, hw * 0.6]) parts.push(lit(P.box(0.32, 0.2, 0.14, x, F1 + 2.72, z2 + d2 / 2 + 1.06, 0xfff6e6), 11), P.box(0.36, 0.24, 0.12, x, F1 + 2.72, z2 + d2 / 2 + 0.98, DARK));
+    // letreiro iluminado sobre a porta da frente
+    parts.push(lit(P.box(2.7, 0.05, 0.5, gx, F0 + 2.55, hd + 0.5, 0xffe9c4), 2.4));
     return parts;
 }
 
@@ -566,7 +599,7 @@ function templates(batch) {
     }, { glow: 2.2, key: `quiosque:${name}` }).translate(0, 2.66, 2.19));
 
     // ---------- postos de salvamento (1–7) ----------
-    T.posto = POSTOS.map((q) => postoParts(q.w, q.d, WHITE, DARK));
+    T.posto = POSTOS.map((q) => postoParts(q.w, q.d, q.id === 7, WHITE, DARK));
     T.postoSign = POSTOS.map(({ id, w: pw, d: pd }) => {
         const face = batch.sign(256, 96, 2.3, 0.86, (g, w, h) => {
             g.fillStyle = '#b3261d';
