@@ -159,6 +159,7 @@ export class UI {
         for (const state of this.labelState) state.x = -1;
         this.els.labels?.classList.toggle('is-map', modeId === 'map');
         this.els.labels?.setAttribute('aria-hidden', modeId === 'map' ? 'false' : 'true');
+        if (this.els.labels) this.els.labels.inert = modeId !== 'map' || !this.els.pause?.hidden;
         this.labelNodes.forEach((el) => { el.tabIndex = modeId === 'map' ? 0 : -1; });
         document.querySelectorAll('#modeOptions .chip, #hudModeOptions .chip').forEach((c) => {
             c.setAttribute('aria-pressed', c.dataset.mode === modeId ? 'true' : 'false');

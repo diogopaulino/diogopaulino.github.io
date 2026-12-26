@@ -51,14 +51,17 @@ export function seaDepth(z, x = 0) {
     return (z - shoreline(x)) * SAND_SLOPE + Math.max(0, z - 160) * 0.035;
 }
 
-// Curvatura aproximada da enseada e pequenas ondulações da maré (mesma função no GLSL).
+// Curvatura aproximada da enseada e fechamento orgânico junto ao costão do José Menino
+// (oeste) e ao estuário da Ponta da Praia (leste) — mesma função no GLSL.
 export function shoreline(x) {
-    const u = Math.min(1, Math.abs(x / 360));
+    const u = Math.min(1.22, Math.abs(x / 360));
     const bay = ZONES.waterline + 17 * u * u + 2.6 * Math.sin(x * 0.039) + 1.1 * Math.sin(x * 0.092);
+    // A oeste do Emissário a areia recua suavemente até o costão rochoso de Itaquitanduva.
+    const tw = Math.max(0, Math.min(1, (-x - 332) / 108));
+    const westCurve = bay - 54 * tw * tw * (3 - 2 * tw);
     // A faixa estreita na Aparecida e cede lugar ao cais depois do Aquário.
-    // Suavização cúbica para manter contínua a normal ao longo da costa.
     const t = Math.max(0, Math.min(1, (x - 153) / 142));
-    return bay + (ZONES.wall + 0.35 - bay) * t * t * (3 - 2 * t);
+    return westCurve + (ZONES.wall + 0.35 - westCurve) * t * t * (3 - 2 * t);
 }
 
 export function canalEnd(c) {
@@ -74,16 +77,18 @@ export function sandY(x, z) {
     return depth >= 0 ? -depth : Math.min(2 / Math.max(18, width), 0.11) * (shore - z);
 }
 // A leste de x = 352 fica o canal do porto (estuário): fundo desce rápido junto ao cais.
+// A oeste de x = -332 a praia curva suavemente contornando o promontório do José Menino,
+// eliminando qualquer corte reto na água ou no reflexo do pôr do sol.
 export const SEA_DEPTH_GLSL = /* glsl */ `
 float gfxSeaDepth(vec2 xz) {
-    float u = min(1.0, abs(xz.x / 360.0));
+    float u = min(1.22, abs(xz.x / 360.0));
     float shore = ${ZONES.waterline.toFixed(1)} + 17.0 * u*u + 2.6 * sin(xz.x*0.039) + 1.1 * sin(xz.x*0.092);
+    shore -= 54.0 * smoothstep(-332.0, -440.0, xz.x);
     shore = mix(shore, 46.15, smoothstep(153.0, 295.0, xz.x));
     float beach = (xz.y - shore) * ${SAND_SLOPE.toFixed(6)} + max(0.0, xz.y - 160.0) * 0.035;
-    // Fora dos dois extremos da faixa de areia, o oceano continua
-    // sob os morros. Evita uma borda reta no horizonte da baía.
-    float west = clamp((-xz.x - 445.0) * 0.3, -2.0, 9.0);
-    float channel = clamp((xz.x - 352.6) * 0.7, -2.0, 9.0);
+    float headland = (-xz.x - 436.0) * 0.22 + (xz.y - 72.0) * 0.045;
+    float west = clamp(headland, -3.0, 11.0);
+    float channel = clamp((xz.x - 352.6) * 0.7, -2.0, 11.0);
     return max(beach, max(west, channel));
 }`;
 
@@ -263,10 +268,10 @@ export const QUALITY = {
  * `exposure` compensa a adaptação do olho; `fog`/`haze` dão a bruma de cada período.
  */
 export const DAY_STOPS = [
-    { id: 'dawn', label: 'Amanhecer', hour: 6, exposure: 1.25, fog: 0.001, haze: 0.00037, clouds: 0.46 },
-    { id: 'day', label: 'Tarde', hour: 15.5, exposure: 0.96, fog: 0.00052, haze: 0.00032, clouds: 0.4 },
-    { id: 'golden', label: 'Pôr do sol', hour: 18, exposure: 1.17, fog: 0.00065, haze: 0.00031, clouds: 0.41 },
-    { id: 'night', label: 'Noite', hour: 21.5, exposure: 1.38, fog: 0.00085, haze: 0.00048, clouds: 0.34 }
+    { id: 'dawn', label: 'Amanhecer', hour: 6.2, exposure: 1.22, fog: 0.00088, haze: 0.00033, clouds: 0.44 },
+    { id: 'day', label: 'Tarde', hour: 15.6, exposure: 0.98, fog: 0.00044, haze: 0.00027, clouds: 0.38 },
+    { id: 'golden', label: 'Pôr do sol', hour: 17.92, exposure: 1.14, fog: 0.00056, haze: 0.00028, clouds: 0.40 },
+    { id: 'night', label: 'Noite', hour: 21.5, exposure: 1.34, fog: 0.00072, haze: 0.00042, clouds: 0.32 }
 ];
 
 /** Declinação solar usada (graus): −9 ≈ meados de outubro em Santos. */
