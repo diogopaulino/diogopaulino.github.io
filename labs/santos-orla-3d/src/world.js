@@ -28,6 +28,8 @@ import { createFar } from './far.js';
 import { createCity, citySector } from './city.js';
 import { createTraffic } from './traffic.js';
 import { createLife } from './life.js';
+import { createHills } from './hills.js';
+import { createScenery } from './scenery.js';
 
 /** Onde o visitante começa: no calçadão, de frente para a Praça das Bandeiras (Gonzaga). */
 export const SPAWN = { x: PLACES.bandeiras.x + 4, z: warpZ(PLACES.bandeiras.x + 4, WALK.spawnZ), yaw: Math.PI / 2 };
@@ -169,8 +171,10 @@ export class World {
         return [
             [0.74, 'Quadras e ruas da cidade…', 'far', () => createFar(this.quality)],
             [0.8, 'Erguendo a muralha de prédios…', 'city', () => createCity(this.quality)],
-            [0.84, 'Trânsito da avenida…', 'traffic', () => createTraffic(this.quality)],
-            [0.9, 'Gente, cães e ciclistas…', 'life', () => createLife(this.quality)]
+            [0.83, 'Morros, ilhas e o Guarujá…', 'hills', () => createHills(this.quality)],
+            [0.86, 'Navios no canal do porto…', 'scenery', () => createScenery(this.quality, this.batch)],
+            [0.89, 'Trânsito da avenida…', 'traffic', () => createTraffic(this.quality)],
+            [0.92, 'Gente, cães e ciclistas…', 'life', () => createLife(this.quality)]
         ];
     }
 
@@ -336,12 +340,9 @@ export class World {
         this.ocean.update(t, camera, this.sky.daylight);
         this.surfSteps(t, player);
         const ctx = { t, dt, camera, player, focus: this.focus, world: this, ocean: this.ocean, sky: this.sky, night: this.sky.night };
-        const transit = this.parts.scenery?.update(t, dt, this.ocean, this.sky.night);
-        if (transit) this.ocean.setWake(0, transit.x, transit.z - 115, Math.PI, 0.42, 17, 235);
-        const ferryWake = this.parts.landmarks?.ferryWake;
-        if (ferryWake) this.ocean.setWake(1, ferryWake.x, ferryWake.z, ferryWake.dir, ferryWake.strength, 7.2, 58);
         updateTerrain(t);
         this.sectors.tick(t, dt, ctx);
-        for (const part of Object.values(this.parts)) if (part !== this.parts.scenery) part.update?.(t, dt, ctx);
+        // as esteiras do navio e da balsa saem de scenery.js, pelo `ctx.ocean`
+        for (const part of Object.values(this.parts)) part.update?.(t, dt, ctx);
     }
 }
