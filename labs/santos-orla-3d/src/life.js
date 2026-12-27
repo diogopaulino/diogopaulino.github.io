@@ -181,7 +181,7 @@ const SEATED = ['h1', 'h2', 'h3', 'h4', 'h7', 'm1', 'm2', 'm3', 'm4', 'h6', 'm6'
 const SPORT = ['h6', 'm6', 'h6', 'm6', 'h2', 'm3'];
 const BEACH = ['h5', 'm5', 'h5', 'm5', 'h5', 'm5', 'h6', 'm6', 'c1', 'c2', 'c3'];
 const SUN = ['h5', 'm5'];            // em roupa de banho: só eles entram na água
-const PLAYERS = ['h5', 'm5', 'h5', 'm5', 'h6', 'm6'];
+const PLAYERS = ['h5', 'm5', 'h5', 'm5', 'h6'];
 const KIDS = ['c1', 'c2', 'c3'];
 // aparelhos modestos carregam só nove avatares (menos memória e menos lotes)
 const LITE = new Set(['h1', 'h3', 'h5', 'h6', 'm1', 'm2', 'm5', 'm6', 'c1']);
@@ -321,6 +321,7 @@ export function createLife(quality) {
     const garden = (x) => gardenKind(x) === 0;
     const cityZ = (ZONES.cityWalk[0] + ZONES.cityWalk[1]) / 2;
     // dir 0 = sentido sorteado; w = peso no sorteio; run = serve a quem corre; beach = some à noite
+    const bikeMid = (ZONES.bike[0] + ZONES.bike[1]) / 2;
     const LANES = [
         { z: () => -1.6, lo: -2.6, hi: 3.2, w: 5, dir: 1, run: true, ok: always, spread: 0.8 },
         { z: () => 1.3, lo: -2.6, hi: 3.2, w: 5, dir: -1, run: true, ok: always, spread: 0.8 },
@@ -328,12 +329,16 @@ export function createLife(quality) {
         { z: (x) => viaBridge(x, gardenPathA(x)), lo: ZONES.garden[0] + 0.6, hi: ZONES.wall - 0.6, w: 3, dir: 0, ok: garden, spread: 0.45 },
         { z: (x) => viaBridge(x, gardenPathB(x)), lo: ZONES.garden[0] + 0.6, hi: ZONES.wall - 0.6, w: 2, dir: 0, ok: (x) => garden(x) && twoPaths(x), spread: 0.45 },
         { z: (x) => shoreline(x) - 3.5, lo: ZONES.sandTop + 4, hi: 400, w: 3, dir: 0, run: true, ok: beachOk, spread: 1.6, beach: true },
-        { z: () => cityZ, lo: ZONES.cityWalk[0] + 0.4, hi: ZONES.cityWalk[1] - 0.3, w: 3, dir: 0, ok: always, spread: 0.9 }
+        { z: () => cityZ, lo: ZONES.cityWalk[0] + 0.4, hi: ZONES.cityWalk[1] - 0.3, w: 3, dir: 0, ok: always, spread: 0.9 },
+        // ciclovia: ninguém caminha nela (peso 0), mas o ciclista contorna o que a interrompe
+        ...[-1, 1].map((dir) => ({ z: () => bikeMid + dir * 0.7, lo: ZONES.walk[0] + 0.5, hi: ZONES.wall - 0.6, w: 0, dir, ok: always, spread: 0, bike: dir }))
     ];
+    const bikeLane = (dir) => LANES.find((lane) => lane.bike === dir);
     /**
      * Desvio de cada trilho em volta do que está no caminho (fonte, árvore, monumento), em
      * metros reais, um valor por metro de setor. Em cada trecho bloqueado escolhe-se o lado que
-     * pede o menor desvio; a rampa de entrada e saída sobe no máximo 0,8 m por metro andado.
+     * pede o menor desvio; a rampa de entrada e saída sobe no máximo 0,8 m por metro andado
+     * (0,35 m para a bicicleta).
      */
     const BODY = 0.75;
     LANES.forEach((lane, i) => { lane.id = i; });
@@ -374,12 +379,29 @@ export function createLife(quality) {
                 for (let k = i; k <= j; k++) if (need[0][k]) table[k] = (side ? 1 : -1) * need[side][k];
                 i = j + 1;
             }
-            for (const [from, to, d] of [[1, n, 1], [n - 2, -1, -1]]) {
-                for (let i = from; i !== to; i += d) {
-                    const p = table[i - d];
-                    const slack = Math.sign(p) * Math.max(0, Math.abs(p) - 0.8);
-                    if (Math.abs(slack) > Math.abs(table[i])) table[i] = slack;
+            const ramp = () => {
+                for (const [from, to, d] of [[1, n, 1], [n - 2, -1, -1]]) {
+                    for (let i = from; i !== to; i += d) {
+                        const p = table[i - d];
+                        const slack = Math.sign(p) * Math.max(0, Math.abs(p) - (lane.bike ? 0.35 : 0.8));
+                        if (Math.abs(slack) > Math.abs(table[i])) table[i] = slack;
+                    }
                 }
+            };
+            ramp();
+            // quem anda desvia sozinho do que surgir na rampa; a bicicleta não, então a rampa se afasta
+            for (let pass = 0; lane.bike && pass < 3; pass++) {
+                let moved = false;
+                for (let i = 0; i < n; i++) {
+                    if (!table[i] || !blocked(i, table[i])) continue;
+                    const side = Math.sign(table[i]);
+                    let o = Math.abs(table[i]);
+                    while (o < 16 && blocked(i, side * o)) o += 0.3;
+                    if (o < 16) table[i] = side * o;
+                    moved = true;
+                }
+                if (!moved) break;
+                ramp();
             }
         });
         return out;
@@ -705,7 +727,6 @@ export function createLife(quality) {
     }
 
     // ---------- ciclistas ----------
-    const bikeMid = (ZONES.bike[0] + ZONES.bike[1]) / 2;
     const bikes = new THREE.InstancedMesh(bikeGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.5 }), nBike);
     bikes.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(nBike * 3), 3);
     bikes.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -718,7 +739,7 @@ export function createLife(quality) {
     for (let i = 0; i < nBike; i++) {
         const dir = i % 2 ? 1 : -1;
         const c = {
-            h: crowd.add(), x: rnd() * 2 * RC, dir, zc: bikeMid + dir * 0.7, speed: 4.6 + rnd() * 2.6, cur: 0, phase: rnd() * 6.28,
+            h: crowd.add(), x: rnd() * 2 * RC, dir, lane: bikeLane(dir), zc: bikeMid + dir * 0.7, speed: 4.6 + rnd() * 2.6, cur: 0, turn: 0, phase: rnd() * 6.28,
             color: new THREE.Color(rnd.pick([0xd8283a, 0x1f6fb8, 0xf2c230, 0x15171a, 0x22aa88, 0xf4f1ea])),
             kind: '', who: 0, ready: false, scale: 1, gen: 0
         };
@@ -1134,6 +1155,8 @@ export function createLife(quality) {
                 const gap = (px - c.x) * c.dir;
                 if (gap > 0 && gap < 9) target *= Math.min(1, Math.max(0, (gap - 1.5) / 6));
             }
+            // na curva do desvio ninguém passa a 25 km/h
+            if (detour(c.lane, c.x + c.dir * 6)) target = Math.min(target, 3.6);
             c.cur = damp(c.cur, target, target < c.cur ? 4 : 1, dt);
             c.x += c.dir * c.cur * dt;
             if (c.x > fx + RC || c.x < fx - RC) {
@@ -1144,8 +1167,12 @@ export function createLife(quality) {
             if (!riding || Math.abs(c.x - cam.x) > maxDist || (!c.ready && !dress(c))
                 || c.x < WALK_WEST + 30 || c.x > WALK_EAST - 30 || bandScale(c.x, c.zc) < 0.35) continue;
             const o = c.h.object;
-            o.position.set(c.x, groundY(c.x, c.zc), warpZ(c.x, c.zc));
-            o.rotation.y = Math.atan2(c.dir, c.dir * warpSlope(c.x, c.zc));
+            const off = detour(c.lane, c.x);
+            const turn = detour(c.lane, c.x + 0.5) - detour(c.lane, c.x - 0.5);
+            const z = warpZ(c.x, c.zc) + off;
+            o.position.set(c.x, off ? groundY(c.x, unwarpZ(c.x, z)) : groundY(c.x, c.zc), z);
+            c.turn = damp(c.turn, turn, 5, dt);
+            o.rotation.y = Math.atan2(c.dir, c.dir * (warpSlope(c.x, c.zc) + c.turn));
             const distance = sight(o.position);
             if (distance < 0) continue;
             ride(c.h, c.phase);
