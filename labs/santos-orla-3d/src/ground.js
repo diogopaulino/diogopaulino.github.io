@@ -599,7 +599,7 @@ export function groundMaterial(size, uTime) {
             .replace('#include <emissivemap_fragment>', `
                 if (uNight > 0.01 && (groundCode == 13 || groundCode == 14 || groundCode == 17)) {
                     float up = (vec4(normal, 0.0) * viewMatrix).y;
-                    totalEmissiveRadiance += diffuseColor.rgb * orlaWash(vWp.y - ${n2(LAND_Y)}, up) * uNight;
+                    totalEmissiveRadiance += diffuseColor.rgb * orlaWash(vWp.y - ${n2(LAND_Y)}, up) * (groundCode == 13 ? 0.62 : 1.0) * uNight;
                 }`)
             .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
                 if (groundCode != 8) {
