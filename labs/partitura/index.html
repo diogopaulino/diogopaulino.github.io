@@ -34,7 +34,7 @@
   <link rel="stylesheet" href="/assets/fonts/space-mono/font.css">
   <link rel="stylesheet" href="/assets/css/tokens.css">
   <link rel="stylesheet" href="/labs/shared.css?v=21">
-  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="style.css?v=8">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -94,7 +94,6 @@
       <div class="hud-rank">
         <span class="hud-level" id="maestro-level-badge" aria-hidden="true">1</span>
         <div class="hud-rank-text">
-          <span class="hud-kicker">Maestro Quest</span>
           <span class="hud-title" id="maestro-level-title">Nível 1: Aprendiz da Clave</span>
           <div class="xp-bar" role="progressbar" aria-label="XP para o próximo nível" aria-valuemin="0"
             aria-valuemax="100" aria-valuenow="0" id="xp-progress">
@@ -107,14 +106,14 @@
         <span class="stat-pill combo-pill" id="combo-box" title="Acertos seguidos">
           <span aria-hidden="true">🔥</span><strong id="combo-count">x0</strong><span class="sr-only">de combo</span>
         </span>
-        <span class="stat-pill" title="Dias seguidos praticando">
+        <span class="stat-pill stat-extra" title="Dias seguidos praticando">
           <span aria-hidden="true">📅</span><strong id="streak-days">1</strong><small>d</small>
         </span>
-        <span class="stat-pill" title="Notas de ouro">
+        <span class="stat-pill stat-extra" title="Notas de ouro">
           <span aria-hidden="true">🪙</span><strong id="coin-count">0</strong>
         </span>
-        <button class="btn-trophies" id="btn-open-badges" type="button" aria-haspopup="dialog">
-          <span aria-hidden="true">🏆</span> Troféus
+        <button class="btn-trophies" id="btn-open-badges" type="button" aria-label="Troféus" aria-haspopup="dialog">
+          <span aria-hidden="true">🏆</span> <span class="btn-label">Troféus</span>
         </button>
       </div>
     </section>
@@ -132,7 +131,12 @@
           <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 18h5v-5h5V8h5V3h3M3 21h18"/></svg> Escalas</button>
       </nav>
 
-      <div class="deck-controls">
+      <button class="settings-btn" id="btn-settings" type="button" aria-expanded="false" aria-controls="deck-controls"
+        aria-label="Ajustes" title="Ajustes">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>
+      </button>
+
+      <div class="deck-controls" id="deck-controls">
         <label class="field">
           <span class="field-label">Clave</span>
           <select id="clef-select" class="neon-select" aria-label="Clave">
@@ -192,7 +196,6 @@
           <button id="btn-stop-scale" class="action-btn" type="button" disabled>■ Parar</button>
         </div>
       </div>
-      <p class="theory-card" id="scale-theory-desc"></p>
     </div>
 
     <div class="mode-toolbar hidden" id="toolbar-arcade">
@@ -211,7 +214,7 @@
           <span id="clef-active-indicator" class="clef-badge">Clave de Sol</span>
           <span id="mode-instruction-text" class="instruction-span">Qual é esta nota?</span>
           <button type="button" class="replay-btn" id="btn-replay" hidden>
-            <span aria-hidden="true">🔁</span> Ouvir de novo
+            <span aria-hidden="true">🔁</span> Ouvir <span class="replay-more">de novo</span>
           </button>
         </div>
 
@@ -220,15 +223,16 @@
             aria-label="Pauta musical"></svg>
         </div>
 
-        <div class="feedback-bar" id="feedback-display" role="status" aria-live="polite">
-          <span class="feedback-icon" id="feedback-icon" aria-hidden="true">💡</span>
-          <span class="feedback-text" id="feedback-text">Qual é esta nota na pauta?</span>
+        <div class="feedback-row">
+          <div class="feedback-bar" id="feedback-display" role="status" aria-live="polite">
+            <span class="feedback-icon" id="feedback-icon" aria-hidden="true">💡</span>
+            <span class="feedback-text" id="feedback-text">Qual é esta nota na pauta?</span>
+          </div>
+          <button type="button" id="audio-status" class="audio-status" data-state="idle">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5Z"/><path class="audio-on" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="audio-off" d="m16 9.5 5 5m0-5-5 5"/></svg>
+            <span class="audio-status-text">Ligar som</span>
+          </button>
         </div>
-
-        <button type="button" id="audio-status" class="audio-status" data-state="idle">
-          <span class="audio-status-dot" aria-hidden="true"></span>
-          <span class="audio-status-text">Toque uma nota para ligar o som.</span>
-        </button>
       </div>
 
       <!-- 5. Respostas -->
@@ -255,6 +259,8 @@
           </div>
         </div>
       </section>
+
+      <p class="theory-card" id="scale-theory-desc"></p>
     </main>
 
     <!-- Modal de troféus -->
@@ -271,6 +277,8 @@
             <div class="stat-box"><span class="box-num" id="stat-accuracy">100%</span><span class="box-label">Precisão</span></div>
             <div class="stat-box"><span class="box-num" id="stat-max-combo">0</span><span class="box-label">Maior combo</span></div>
             <div class="stat-box"><span class="box-num" id="stat-max-arcade">0</span><span class="box-label">Recorde 60s</span></div>
+            <div class="stat-box"><span class="box-num" id="stat-days">1</span><span class="box-label">Dias seguidos</span></div>
+            <div class="stat-box"><span class="box-num" id="stat-coins">0</span><span class="box-label">Notas de ouro</span></div>
           </div>
           <div class="badges-grid" id="badges-grid-container"></div>
         </div>
@@ -281,12 +289,12 @@
     </div>
 
     <div id="toast-container" class="toast-container" aria-live="polite"></div>
-
-    <footer data-lab-footer data-home-href="/"></footer>
   </div>
 
+  <footer data-lab-footer data-home-href="/"></footer>
+
   <script src="/labs/shared.js?v=20" defer></script>
-  <script src="script.js?v=6" defer></script>
+  <script src="script.js?v=7" defer></script>
 </body>
 
 </html>
