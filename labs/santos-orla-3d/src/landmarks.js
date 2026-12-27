@@ -76,6 +76,7 @@ import { S } from './ground.js';
 import { cuts, grid } from './terrain.js';
 import { P, instances } from './props.js';
 import { rockKit } from './hills.js';
+import { park, parkGround } from './emissario.js';
 import { pinacoteca, basilica } from './heritage.js';
 import { monuments } from './monuments.js';
 import { statue, spot } from './statues.js';
@@ -109,10 +110,10 @@ function ribbonSculpture(points, width, thick, taper) {
             const u = i / n;
             const p = curve.getPointAt(u);
             curve.getTangentAt(u, T);
-            Bn.set(0.3, 0.6, 0.74).normalize();
+            Bn.set(0.12, 0.3, 0.95).normalize();
             Bn.addScaledVector(T, -T.dot(Bn)).normalize();
             N.crossVectors(Bn, T);
-            const w = width * Math.min(1, 0.12 + Math.min(u, 1 - u) / taper);
+            const w = width * Math.min(1, 0.12 + Math.min(u, 1 - u) / taper) * (1 + 0.1 * Math.sin(u * 34));
             v.copy(p).addScaledVector(Bn, a0 * w * 0.5).addScaledVector(N, b0 * thick * 0.5);
             pos.push(v.x, v.y, v.z);
             v.copy(p).addScaledVector(Bn, a1 * w * 0.5).addScaledVector(N, b1 * thick * 0.5);
@@ -128,30 +129,6 @@ function ribbonSculpture(points, width, thick, taper) {
     g.setIndex(idx);
     g.computeVertexNormals();
     return g;
-}
-
-/** Rampa em quarto de círculo (quarter pipe) de raio `r`, mesa `deck` e comprimento `len` ao longo de z. */
-function quarterPipe(r, deck, len) {
-    const s = new THREE.Shape();
-    s.moveTo(0, 0);
-    for (let k = 1; k <= 7; k++) {
-        const a = (k / 7) * Math.PI / 2;
-        s.lineTo(r * Math.sin(a), r - r * Math.cos(a));
-    }
-    s.lineTo(r + deck, r);
-    s.lineTo(r + deck, 0);
-    s.closePath();
-    return new THREE.ExtrudeGeometry(s, { depth: len, bevelEnabled: false }).translate(0, 0, -len / 2);
-}
-
-/** Cunha (rampa reta): sobe `h` em `run` ao longo de +x, largura `len` em z. */
-function wedge(run, h, len) {
-    const s = new THREE.Shape();
-    s.moveTo(0, 0);
-    s.lineTo(run, h);
-    s.lineTo(run, 0);
-    s.closePath();
-    return new THREE.ExtrudeGeometry(s, { depth: len, bevelEnabled: false }).translate(0, 0, -len / 2);
 }
 
 /**
@@ -247,15 +224,14 @@ function emissario(site) {
     const rnd = seeded(0x3e15);
     const strip = (xa, xb, za, zb, y = Y + 0.02) => grid(cuts(xa, xb), rows(za, zb), y, 3);
 
-    ground.add(grid(cuts(x0, x1), rows(z0, z1), Y, 4), S.grass);
+    parkGround(site, grid, cuts, rows);
     // caminhos: esplanada de entrada, passeio de contorno e largo da escultura (estimativa)
     ground.add([
         strip(x0 + 1.2, x1 - 1.2, z0, 62),
         strip(x0 + 1.2, x0 + 6.4, 62, z1 - 1.2),
         strip(x1 - 6.4, x1 - 1.2, 62, z1 - 1.2),
         strip(x0 + 6.4, x1 - 6.4, z1 - 6.4, z1 - 1.2),
-        strip(cx - 25, cx + 25, z1 - 50, z1 - 6.4),
-        strip(x0 + 6.4, x1 - 6.4, 164, 168)
+        strip(cx - 25, cx + 25, z1 - 44, z1 - 6.4)
     ], S.path, 0xe6e1d6);
 
     // mureta baixa e paramento até abaixo da maré, nos três lados sobre a areia e o mar
@@ -311,119 +287,29 @@ function emissario(site) {
         // o terraço acompanha a ponta da plataforma, que no corte real fica enviesada
         const skew = Math.atan2(warpZ(x0, z1) - warpZ(x1, z1), x1 - x0);
         const f = frame(cx, warpZ(cx, z1 - 27), skew);
+        // mosaico português e espelho d'água de 67 m² com fundo branco (obra de janeiro de 2026)
+        ground.add(f.ground(boxGeo(34, 0.05, 19, 0, 0.025, 0, 3)), S.path, 0xe4dfd6);
         ground.add([
-            f.ground(boxGeo(30, 0.5, 15, 0, 0.25, 0, 3)),
-            f.ground(boxGeo(30.6, 0.45, 0.5, 0, 0.72, 7.5, 2)),
-            f.ground(boxGeo(0.5, 0.45, 15, -15.05, 0.72, 0, 2)),
-            f.ground(boxGeo(0.5, 0.45, 15, 15.05, 0.72, 0, 2)),
-            f.ground(boxGeo(12, 0.17, 1.1, 0, 0.085, -8.6, 2)),
-            f.ground(boxGeo(12, 0.34, 0.6, 0, 0.17, -7.8, 2))
+            f.ground(boxGeo(30.6, 0.45, 0.5, 0, 0.22, 9.2, 2)), ...[-1, 1].flatMap((k) => [f.ground(boxGeo(14.2, 0.2, 0.55, 0, 0.1, k * 2.87, 2)), f.ground(boxGeo(0.55, 0.2, 5.2, k * 6.77, 0.1, 0, 2))])
         ], S.concrete, 0xd9d5cb, true);
+        site.pools.push(pool(f, { rx: 6.5, rz: 2.6, y: Y + 0.1, rect: true, depth: 0.16, color: 0xe8f2f1 }));
         // traçado lido na foto (0,081 m por pixel): da ponta alta, três voltas até o chão. A foto
         // olha para oeste, com a terra à direita, então o plano da fita é girado para a praia
         const fold = [[-8.1, 14.8], [-5.2, 13.9], [-2.2, 12.9], [0.2, 11], [3.4, 8.4], [6.6, 6.6], [8.2, 5.6], [8.3, 4.6], [6.8, 4.4], [3.6, 5.2],
             [0, 6.8], [-3, 7.9], [-5, 7.6], [-5.6, 6.3], [-4.6, 5], [-2, 4.6], [1.6, 4.7], [4, 4.3], [4.2, 3.3], [2.4, 2.5],
             [-0.4, 2.1], [-2.2, 1.4], [-1.8, 0.5], [0.6, 0.25], [3.4, 0.5], [5.2, 1], [6.6, 0.2]];
-        const parts = [surf(P.geo(ribbonSculpture(fold.map(([x, y], k) => [x, y, Math.sin(k * 0.5) * 0.5]), 2.3, 0.24, 0.1).rotateY(1.35).translate(0, 0.5, 0), 0xc4231b), 0.3, 0.05, 0, 1)];
+        const parts = [surf(P.geo(ribbonSculpture(fold.map(([x, y], k) => [x, y, Math.sin(k * 0.5) * 0.5]), 2.8, 0.34, 0.1).rotateY(1.35).translate(0, 0.42, 0), 0xe2502f), 0.3, 0.05, 0, 1)];
+        // sapata preta que apoia a fita dentro da bacia
+        parts.push(P.box(2.6, 0.5, 1.9, 0.2, 0.22, -0.4, 0x24262a), P.box(4.6, 0.12, 3, 0.2, 0.11, -0.4, 0xe4e6e3));
         // refletores de piso
         for (const [dx, dz] of [[-7, 5], [0, 5.4], [7, 5], [-7, -5], [7, -5]]) {
-            parts.push(P.box(0.34, 0.2, 0.26, dx, 0.6, dz, DARK), lit(P.box(0.26, 0.05, 0.18, dx, 0.72, dz, 0xfff0d8), 13));
+            parts.push(P.box(0.34, 0.2, 0.26, dx, 0.14, dz, DARK), lit(P.box(0.26, 0.05, 0.18, dx, 0.26, dz, 0xfff0d8), 13));
         }
         batch.add(parts, f.m, { real: true });
-        for (const lx of [-10, 0, 10]) site.blockers.push({ ...f.point(lx, 0), r: 8.2 });
+        for (const lx of [-4.4, 0, 4.4]) site.blockers.push({ ...f.point(lx, 0), r: 3.9 });
     }
 
-    // ----- Pista de skate: 35,4 × 68,6 m no mapa (obstáculos: estimativa) -----
-    {
-        const f = frame(-3165.3, 332.9, -0.1);
-        const C = 0xc9c5bc;
-        ground.add(f.ground(boxGeo(35.4, 0.09, 68.6, 0, 0.045, 0, 3)), S.concrete, 0xd4d0c6);
-        const parts = [
-            // área de flow (sul): quarter pipes nas bordas e um spine
-            // (a rampa sobe para +x; girada por ∓π/2 passa a subir para ±z)
-            place(P.geo(quarterPipe(2.1, 1.3, 30), C), -14.3, 0.09, 17, Math.PI),
-            place(P.geo(quarterPipe(2.1, 1.3, 30), C), 14.3, 0.09, 17),
-            place(P.geo(quarterPipe(1.7, 1.2, 26), C), 0, 0.09, 31.4, -Math.PI / 2),
-            place(P.geo(quarterPipe(1.3, 0.15, 14), C), -1.45, 0.09, 15),
-            place(P.geo(quarterPipe(1.3, 0.15, 14), C), 1.45, 0.09, 15, Math.PI),
-            // área de street (norte): caixote com rampas, palco baixo, banco e corrimãos
-            P.box(6, 0.75, 4.4, -5, 0.46, -16, C),
-            place(P.geo(wedge(3.2, 0.75, 4.4), C), -11.2, 0.09, -16, 0),
-            place(P.geo(wedge(3.2, 0.75, 4.4), C), 1.2, 0.09, -16, Math.PI),
-            P.box(9, 0.34, 3.2, 7.5, 0.26, -5, C),
-            P.box(4.6, 0.5, 0.5, -9, 0.34, -3, 0xb8b4aa),
-            place(P.geo(quarterPipe(1.5, 1.1, 24), C), 0, 0.09, -31.7, Math.PI / 2)
-        ];
-        for (const [x, z, len] of [[9, -22, 6], [-8, 4, 7]]) {
-            parts.push(
-                steel(P.box(len, 0.07, 0.07, x, 0.62, z, 0x8f969c)),
-                steel(P.cyl(0.035, 0.035, 0.55, x - len / 2 + 0.3, 0.36, z, 0x8f969c, 6)),
-                steel(P.cyl(0.035, 0.035, 0.55, x + len / 2 - 0.3, 0.36, z, 0x8f969c, 6))
-            );
-        }
-        batch.add(dressed(parts, 0.4), f.m, { real: true });
-        for (const [lx, lz, r] of [[-5, -16, 3.4], [7.5, -5, 2.4]]) site.solids.push({ ...f.point(lx, lz), r });
-    }
-
-    // ----- Quadra de basquete 3x3 (14,8 × 18,4 m) e pump track (24,7 × 38,5 m), do mapa -----
-    {
-        const f = frame(-3147.8, 171.9, -0.2);
-        ground.add(f.ground(boxGeo(14.8, 0.07, 18.4, 0, 0.035, 0, 3)), S.concrete, 0x5f89ad);
-        ground.add(f.ground(boxGeo(5.8, 0.075, 5.6, 0, 0.0375, -6.4, 3)), S.concrete, 0xc8684a);
-        batch.add([
-            steel(P.cyl(0.09, 0.11, 3.5, 0, 1.75, -9.6, 0x4a5157, 8)),
-            steel(P.box(0.1, 0.1, 1.3, 0, 3.45, -9.0, 0x4a5157)),
-            P.box(1.8, 1.05, 0.05, 0, 3.4, -8.4, WHITE),
-            P.box(0.59, 0.45, 0.06, 0, 3.2, -8.38, 0xc23a2e),
-            steel(P.geo(new THREE.TorusGeometry(0.23, 0.018, 5, 14).rotateX(Math.PI / 2).translate(0, 3.05, -8.1), 0xd9622a))
-        ], f.m, { real: true });
-        site.solids.push({ ...f.point(0, -9.6), r: 0.2 });
-
-        const p = frame(-3143, 191.8, -0.6);
-        ground.add(p.ground(boxGeo(24.7, 0.06, 38.5, 0, 0.03, 0, 3)), S.asphalt, 0x8d8f8c);
-        // ondulações (rollers) nas retas e duas curvas inclinadas nas pontas
-        const bumps = [];
-        for (const sx of [-1, 1]) for (let k = -4; k <= 4; k++) {
-            bumps.push(P.cyl(0.62, 0.62, 5.2, sx * 6.2, -0.14, k * 3.4, 0x6f716e, 12, 0, Math.PI / 2));
-        }
-        for (const sz of [-1, 1]) {
-            const berm = new THREE.TorusGeometry(6.2, 1.5, 5, 14, Math.PI);
-            berm.rotateX(-Math.PI / 2);
-            berm.scale(1, 0.62, 1);
-            if (sz > 0) berm.rotateY(Math.PI);
-            bumps.push(P.geo(berm.translate(0, -0.25, sz * 15.3), 0x6f716e));
-        }
-        batch.add(dressed(bumps, 0.3), p.m, { real: true, cast: false });
-    }
-
-    // ----- Prédios do parque, na pegada e na altura do mapa (fachadas: estimativa) -----
-    const hall = (f, w, d, h, tint, band, label, key) => {
-        ground.add(f.ground(boxGeo(w, h, d, 0, h / 2, 0, 3)), S.wall, tint, true);
-        const parts = [P.box(w + 0.5, 0.3, d + 0.5, 0, h + 0.15, 0, WHITE)];
-        // faixa de vidro na frente (lado da entrada do parque) e porta
-        parts.push(lit(P.box(w * 0.72, h * 0.42, 0.1, 0, h * 0.5, -d / 2 - 0.03, 0x24343c), 4, 0.1),
-            P.box(w + 0.06, 0.5, d + 0.06, 0, h - 0.55, 0, band));
-        for (let k = -2; k <= 2; k++) parts.push(steel(P.box(0.07, h * 0.42, 0.06, k * w * 0.144, h * 0.5, -d / 2 - 0.09, 0xc6d3d5)));
-        batch.add(dressed(parts, 0.8), f.m, { real: true });
-        if (label) {
-            batch.add(batch.sign(256, 40, Math.min(w * 0.6, 9), Math.min(w * 0.6, 9) * 0.156, (g, sw, sh) => {
-                g.fillStyle = '#f3f0e8';
-                g.fillRect(0, 0, sw, sh);
-                g.fillStyle = '#1d3b48';
-                g.font = 'bold 24px Arial, sans-serif';
-                g.fillText(label, sw / 2, sh / 2 + 1);
-            }, { glow: 1.2, key }).rotateY(Math.PI).translate(0, h * 0.86, -d / 2 - 0.06), f.m, { real: true });
-        }
-        const r = Math.min(w, d) / 2 + 0.6;
-        const n = Math.max(1, Math.round(Math.abs(d - w) / r));
-        for (let k = 0; k <= n; k++) {
-            const t = n ? (k / n - 0.5) * (Math.max(w, d) - 2 * r + 1.2) : 0;
-            site.blockers.push({ ...(d > w ? f.point(0, t) : f.point(t, 0)), r });
-        }
-    };
-    hall(frame(-3124.6, 255, 0.673), 24.7, 23.7, 6, 0xf1eee6, 0x1f7a8c, 'MUSEU DO SURFE', 'emissario:surfe');
-    hall(frame(-3159.1, 281.2, -0.161), 16.3, 34.6, 6, 0xe4e2dc, 0x3a3f45, null);
-    hall(frame(-3134.9, 148, -0.145), 13.5, 21.9, 3.1, 0xf3f1ea, 0x1d4f91, 'GUARDA CIVIL MUNICIPAL', 'emissario:gcm');
+    park(site);
 }
 
 // =========================================================

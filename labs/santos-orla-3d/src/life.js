@@ -47,7 +47,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { pose, ride, stride, takeOf } from './people.js';
+import { pose, ride, skate, stride, takeOf } from './people.js';
 import { clipOf, loadMotion, motionReady, play } from './motion.js';
 import { Crowd } from './crowd.js';
 import { loadAvatar, loadAvatarIndex, addCrowdKind, crowdHeight } from './avatars.js';
@@ -59,6 +59,7 @@ import {
 } from './config.js';
 import { gardenPathA, gardenPathB, twoPaths } from './terrain.js';
 import { JUNCTIONS } from './signals.js';
+import { SKATE_LINES, skateHole } from './emissario.js';
 import { P } from './props.js';
 
 
@@ -106,6 +107,25 @@ export function bikeGeometry(rolling = false, frameColor = 0xffffff) {
     parts.push(P.box(0.5, 0.025, 0.025, 0, 1.02, 0.33, D), P.box(0.13, 0.04, 0.26, 0, 0.98, -0.25, D));
     parts.push(P.cyl(0.09, 0.09, 0.02, rolling ? 0.055 : 0, 0.34, -0.06, 0xb8bcc0, 10, 0, Math.PI / 2));
     return P.merge(parts);
+}
+
+/** Skate de 80 cm ao longo de x: shape com pontas erguidas, trucks e rodas; topo a 10,5 cm. */
+function skateboardGeometry() {
+    const g = new THREE.BoxGeometry(0.8, 0.012, 0.2, 14, 1, 4);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i);
+        const end = Math.max(0, Math.abs(x) - 0.27) / 0.13;
+        p.setY(i, p.getY(i) + 0.098 + end * end * 0.045);
+        p.setZ(i, p.getZ(i) * Math.sqrt(Math.max(0.12, 1 - end * end * 0.8)));
+    }
+    g.computeVertexNormals();
+    const parts = [P.geo(g, 0x23211f)];
+    for (const x of [-0.2, 0.2]) {
+        parts.push(P.box(0.05, 0.035, 0.1, x, 0.072, 0, 0x9aa0a3), P.box(0.02, 0.02, 0.2, x, 0.05, 0, 0x9aa0a3));
+        for (const z of [-0.095, 0.095]) parts.push(P.geo(new THREE.CylinderGeometry(0.027, 0.027, 0.032, 14).rotateX(Math.PI / 2).translate(x, 0.028, z), 0xf1ede0));
+    }
+    return mergeGeometries(parts.map((q2) => q2.index ? q2.toNonIndexed() : q2));
 }
 
 function birdGeometry() {
@@ -186,7 +206,8 @@ export function createLife(quality) {
     const nBike = Math.max(2, Math.round((quality.cyclists * 2 * RC) / OLD_LENGTH));
     const nDog = Math.min(low ? 4 : quality.id === 'medium' ? 11 : 18, Math.floor(nWalk / 5));
     const nCross = low ? 4 : quality.id === 'medium' ? 9 : 14;
-    const crowd = new Crowd(nWalk + nSpot + nBike + nDog + nCross, low);
+    const nSkate = low ? 2 : SKATE_LINES.length;
+    const crowd = new Crowd(nWalk + nSpot + nBike + nDog + nCross + nSkate, low);
     root.add(crowd.root);
     const HAND_R = crowd.joints.findIndex((j) => j.bone.name === 'handR');
     const HAND_L = crowd.joints.findIndex((j) => j.bone.name === 'handL');
@@ -643,6 +664,57 @@ export function createLife(quality) {
         cyclists.push(c);
     }
 
+    // ---------- skatistas da pista do emissário ----------
+    // v² = v0² − 2·g·Δy: perdem velocidade ao subir a parede do bowl e ganham ao descer
+    const boardMesh = new THREE.InstancedMesh(skateboardGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), nSkate);
+    boardMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    boardMesh.castShadow = true;
+    boardMesh.frustumCulled = false;
+    boardMesh.count = 0;
+    root.add(boardMesh);
+    const skaters = Array.from({ length: nSkate }, (_, i) => {
+        const k = { h: crowd.add(), u: rnd() * 6.28, y0: 0, kind: '', who: 0, ready: false, scale: 1 };
+        identify(k, 12000 + i * 7, ROSTER.sport);
+        return k;
+    });
+    const _p0 = new THREE.Vector3();
+    const _p1 = new THREE.Vector3();
+    const _n = new THREE.Vector3();
+    const _side = new THREE.Vector3();
+    const _basis = new THREE.Matrix4();
+    const parkX = (skateHole().x0 + skateHole().x1) / 2;
+    function rideBoards(t, dt) {
+        let count = 0;
+        for (let i = 0; i < nSkate && Math.abs(parkX - cam.x) < 260; i++) {
+            const k = skaters[i];
+            if (!k.ready && !dress(k)) continue;
+            const line = SKATE_LINES[i];
+            line(k.u + 0.02, _p1, _n);
+            line(k.u, _p0, _n);
+            const climb = _p0.y - LAND_Y + (i ? 0 : 1.55);
+            const v0 = i ? 3.6 : 6.6;
+            const speed = Math.sqrt(Math.max(4, v0 * v0 - 19.6 * climb));
+            k.u += (speed * dt * 0.02) / Math.max(0.02, _p1.distanceTo(_p0));
+            const o = k.h.object;
+            // x do corpo = rumo do skate; y = normal do piso
+            _p1.sub(_p0).normalize();
+            _side.crossVectors(_p1, _n).normalize();
+            _n.crossVectors(_side, _p1).normalize();
+            _basis.makeBasis(_p1, _n, _side);
+            o.quaternion.setFromRotationMatrix(_basis);
+            o.position.copy(_p0);
+            const distance = sight(o.position);
+            if (distance < 0) continue;
+            skate(k.h, 0.35 + 0.4 * Math.max(0, 1 - climb) + 0.12 * Math.sin(t * 2.1 + i), Math.sin(t * 1.7 + i * 2));
+            crowd.write(k.h);
+            crowd.show(k.h, distance, casts);
+            boardMesh.setMatrixAt(count++, m.compose(o.position, o.quaternion, one));
+        }
+        boardMesh.count = count;
+        boardMesh.visible = count > 0;
+        boardMesh.instanceMatrix.needsUpdate = count > 0;
+    }
+
     // ---------- quem atravessa a avenida ----------
     /**
      * Vai da calçada dos prédios ao calçadão pela faixa e volta: anda pela calçada, espera no
@@ -1017,6 +1089,7 @@ export function createLife(quality) {
             bikes.setColorAt(nb++, c.color);
         }
         crossStreet(t, dt, ctx, maxDist);
+        rideBoards(t, dt);
         bikes.count = nb;
         bikes.visible = nb > 0;
         bikes.instanceMatrix.needsUpdate = bikes.instanceColor.needsUpdate = true;

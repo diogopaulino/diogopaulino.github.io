@@ -29,6 +29,7 @@ import {
     setRange, warpZ, gardenKind, gardenWidth, sandY, canalEnd
 } from './config.js';
 import { REAL } from './orla-real.js';
+import { skateHole } from './emissario.js';
 import { GroundBatch, S } from './ground.js';
 import { rect, grid, cuts, landSpans, materials } from './terrain.js';
 import { LAMPS, beachRowAt } from './lights.js';
@@ -142,7 +143,16 @@ function farGround() {
     }
 
     // ---------- píeres: laje onde a plataforma avança sobre a areia e o mar ----------
-    for (const p of PLATFORMS) G.concrete.push(grid([p.x0, p.x1], [ZONES.wall, (ZONES.wall + p.z1) / 2, p.z1], y, 3));
+    for (const p of PLATFORMS) {
+        if (p.id !== 'emissario') {
+            G.concrete.push(grid([p.x0, p.x1], [ZONES.wall, (ZONES.wall + p.z1) / 2, p.z1], y, 3));
+            continue;
+        }
+        // o bowl da pista desce abaixo do piso: a laje de longe também tem o vão
+        const h = skateHole();
+        G.concrete.push(grid([p.x0, p.x1], [ZONES.wall, h.z0], y, 3), grid([p.x0, p.x1], [h.z1, p.z1], y, 3),
+            grid([p.x0, h.x0], [h.z0, h.z1], y, 3), grid([h.x1, p.x1], [h.z0, h.z1], y, 3));
+    }
 
     // ---------- ruas do mapa ----------
     const front = (x) => warpZ(x, ZONES.cityWalk[0]) - 0.2;

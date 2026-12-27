@@ -212,6 +212,32 @@ export function ride(h, phase) {
 }
 
 /**
+ * De pé no skate, de lado para o rumo: joelhos dobrados em `bend` (0 a 1), pés a 30 cm um do
+ * outro, tronco torcido e rosto voltados para a frente (+x do corpo), braços abertos no balanço.
+ */
+export function skate(h, bend, sway) {
+    const b = h.bones;
+    const a = 0.3 + 0.5 * bend;
+    const open = 0.3;
+    const lean = 0.2 + 0.4 * bend;
+    b.hips.position.set(0, 0.105 + 0.83 * Math.cos(a) * Math.cos(open), -0.1 - 0.1 * bend);
+    b.hips.rotation.set(0.1 + 0.12 * bend, 0.3, 0);
+    b.spine.rotation.set(lean * 0.6, 0.22, sway * 0.05);
+    b.chest.rotation.set(lean * 0.4, 0.3, -sway * 0.04);
+    b.neck.rotation.set(-lean * 0.5, 0.4, 0);
+    b.head.rotation.set(-lean * 0.3, 0.42, 0);
+    for (const s of [-1, 1]) {
+        const L = s > 0;
+        (L ? b.thighL : b.thighR).rotation.set(-a - 0.12 * bend, -0.2, s * open);
+        (L ? b.shinL : b.shinR).rotation.set(2 * a, 0, 0);
+        (L ? b.footL : b.footR).rotation.set(-a, 0, -s * open);
+        (L ? b.armL : b.armR).rotation.set(-0.25 - 0.3 * bend, 0, s * (0.75 + 0.25 * bend) + sway * 0.18);
+        (L ? b.foreL : b.foreR).rotation.set(-0.5 - 0.2 * bend, 0, s * 0.12);
+        (L ? b.handL : b.handR).rotation.set(-0.1, 0, 0);
+    }
+}
+
+/**
  * Poses paradas. As do kit (sit, lean, wave, talk, idle) servem de base; aqui entram as que
  * tiram o ar de manequim: pernas cruzadas, recostado na cadeira de praia, deitado na canga,
  * mão na cintura, celular na mão, copo na mesa.
