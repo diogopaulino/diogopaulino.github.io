@@ -54,7 +54,7 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 | 🏮 **[A Menina da Lanterna](https://diogopaulino.com.br/labs/menina-da-lanterna/)** | Conto 3D hiper-realista — Clara, casas detalhadas e a última chama em Vale-da-Bruma |
 | 🫐 **[Nina](https://diogopaulino.com.br/labs/nina/)** | Vale 3D hiper-realista — a raposinha resgata filhotes, coleta amoras e monta o piquenique no ninho |
 | 🧩 **[Quimera](https://diogopaulino.com.br/labs/quimera/)** | Ateliê 3D para misturar cabeça, corpo e acessório de 14 personagens, guardar combinações e fotografar sua criação |
-| 🏰 **[Castelo Estelar](https://diogopaulino.com.br/labs/castelo-estelar/)** | Abertura cinematográfica e passeio em 3ª pessoa — recolha 6 estrelas e reacenda o castelo, com lua, lago e fogos |
+| 🏰 **[Castelo Estelar](https://diogopaulino.com.br/labs/castelo-estelar/)** | Corrida 3D contra a meia-noite — pule espinheiros, atravesse sombras e leve 6 estrelas ao castelo de conto de fadas, com abertura cinematográfica e fogos |
 | 🦕 **[Jurassic](https://diogopaulino.com.br/labs/jurassic/)** | Safari 3D hiper-realista — jipe, diário de campo e dinossauros com crânios orgânicos |
 | 🪐 **[Orbis](https://diogopaulino.com.br/labs/orbis/)** | Sistema Solar 3D com órbitas reais de Kepler — posição de hoje, controle do tempo e escala real |
 | 🏍️ **[Neon Rider](https://diogopaulino.com.br/labs/neon-rider/)** | Avenida anos 80 com física de moto real — torque, marchas, ABS, néon e synthwave |
