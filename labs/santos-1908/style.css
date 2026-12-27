@@ -16,10 +16,10 @@
     --text-soft: oklch(82% 0.03 75);
     --text-dim: oklch(64% 0.03 70);
 
-    --panel: color-mix(in oklab, oklch(16% 0.03 70) 62%, transparent);
-    --panel-strong: color-mix(in oklab, oklch(12% 0.03 70) 88%, transparent);
-    --line: color-mix(in oklab, var(--ochre) 36%, transparent);
-    --line-soft: color-mix(in oklab, var(--foam) 14%, transparent);
+    --panel: color-mix(in srgb, oklch(16% 0.03 70) 62%, transparent);
+    --panel-strong: color-mix(in srgb, oklch(12% 0.03 70) 88%, transparent);
+    --line: color-mix(in srgb, var(--ochre) 36%, transparent);
+    --line-soft: color-mix(in srgb, var(--foam) 14%, transparent);
 
     --radius: 16px;
     --radius-lg: 24px;
@@ -299,7 +299,7 @@ button {
 }
 
 .dock-btn.accent {
-    border-color: color-mix(in oklab, var(--ochre) 50%, transparent);
+    border-color: color-mix(in srgb, var(--ochre) 50%, transparent);
     color: var(--ochre);
 }
 
@@ -591,7 +591,7 @@ body[data-state='ready'] .hud {
 
 @media (pointer: fine) {
     .dock-btn:hover {
-        background: color-mix(in oklab, var(--panel) 70%, var(--ochre) 12%);
+        background: color-mix(in srgb, var(--panel) 70%, var(--ochre) 12%);
     }
 }
 
@@ -654,13 +654,13 @@ body[data-state='ready'] .hud {
 .timeline::-webkit-slider-runnable-track {
     height: 4px;
     border-radius: 99px;
-    background: color-mix(in oklab, var(--foam) 22%, transparent);
+    background: color-mix(in srgb, var(--foam) 22%, transparent);
 }
 
 .timeline::-moz-range-track {
     height: 4px;
     border-radius: 99px;
-    background: color-mix(in oklab, var(--foam) 22%, transparent);
+    background: color-mix(in srgb, var(--foam) 22%, transparent);
 }
 
 .timeline::-webkit-slider-thumb {
@@ -671,7 +671,7 @@ body[data-state='ready'] .hud {
     border-radius: 50%;
     border: 2px solid var(--ink, #111);
     background: var(--ochre);
-    box-shadow: 0 0 0 4px color-mix(in oklab, var(--ochre) 25%, transparent);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--ochre) 25%, transparent);
 }
 
 .timeline::-moz-range-thumb {
@@ -702,7 +702,7 @@ body[data-state='ready'] .hud {
     height: 10px;
     transform: translate(-50%, -50%);
     border-radius: 1px;
-    background: color-mix(in oklab, var(--ochre) 70%, transparent);
+    background: color-mix(in srgb, var(--ochre) 70%, transparent);
 }
 
 .dock-btn.icon {

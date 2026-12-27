@@ -31,6 +31,9 @@ export async function checkAssets(evaluate) {
     const paths = (await readdir(root, { recursive: true })).sort();
     const images = paths.filter(p => /\.(png|webp|jpe?g|svg|avif)$/i.test(p));
     const models = paths.filter(p => /\.gl(?:b|tf)$/i.test(p));
+    for (const path of paths.filter(p => /^shared\/assets\/models\/[^/]+\/textures\/[^/]+\.jpg$/.test(p))) {
+        assert.ok(paths.includes(path.replace('/textures/', '/textures/512/')), `sem cópia de 512 px: ${path}`);
+    }
     const skies = paths.filter(p => extname(p) === '.hdr');
     for (const path of models) await inspectModel(new URL(path, root));
     for (const path of skies) {
@@ -59,6 +62,7 @@ export async function checkAssets(evaluate) {
                 const n = path.includes('/512/') ? 512 : 1024;
                 assert.deepEqual([w, h], [n, n], path);
             }
+            if (/^shared\/assets\/models\/.*\/512\//.test(path)) assert.deepEqual([w, h], [512, 512], path);
             pixels += w * h;
         });
     }

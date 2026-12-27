@@ -18,10 +18,10 @@
     --text-soft: oklch(80% 0.02 240);
     --text-dim: oklch(68% 0.02 240);
 
-    --panel: color-mix(in oklab, oklch(14% 0.03 264) 62%, transparent);
-    --panel-strong: color-mix(in oklab, oklch(10% 0.03 264) 82%, transparent);
-    --line: color-mix(in oklab, var(--cyan) 28%, transparent);
-    --line-soft: color-mix(in oklab, white 10%, transparent);
+    --panel: color-mix(in srgb, oklch(14% 0.03 264) 62%, transparent);
+    --panel-strong: color-mix(in srgb, oklch(10% 0.03 264) 82%, transparent);
+    --line: color-mix(in srgb, var(--cyan) 28%, transparent);
+    --line-soft: color-mix(in srgb, white 10%, transparent);
 
     --radius: 16px;
     --radius-lg: 22px;
@@ -45,9 +45,9 @@
     --text: oklch(16% 0.03 264);
     --text-soft: oklch(32% 0.03 264);
     --text-dim: oklch(42% 0.02 264);
-    --panel: color-mix(in oklab, white 72%, transparent);
-    --panel-strong: color-mix(in oklab, white 88%, transparent);
-    --line: color-mix(in oklab, oklch(50% 0.1 220) 35%, transparent);
+    --panel: color-mix(in srgb, white 72%, transparent);
+    --panel-strong: color-mix(in srgb, white 88%, transparent);
+    --line: color-mix(in srgb, oklch(50% 0.1 220) 35%, transparent);
 }
 
 *, *::before, *::after {
@@ -202,7 +202,7 @@ header[data-lab-header] {
 
 .icon-btn[aria-pressed="true"] {
     color: var(--gold);
-    border-color: color-mix(in oklab, var(--gold) 40%, transparent);
+    border-color: color-mix(in srgb, var(--gold) 40%, transparent);
 }
 
 /* ---------- carregamento ---------- */
@@ -378,13 +378,13 @@ h2 {
 }
 
 .world-card:hover {
-    background: color-mix(in oklab, white 6%, transparent);
+    background: color-mix(in srgb, white 6%, transparent);
     transform: translateX(2px);
 }
 
 .world-card.is-active {
     border-color: var(--line);
-    background: color-mix(in oklab, var(--cyan) 10%, transparent);
+    background: color-mix(in srgb, var(--cyan) 10%, transparent);
     color: var(--text);
 }
 
@@ -465,8 +465,8 @@ h2 {
 .live .stat {
     padding: 0.5rem 0.6rem;
     border-radius: 12px;
-    background: color-mix(in oklab, var(--cyan) 7%, transparent);
-    border: 1px solid color-mix(in oklab, var(--cyan) 16%, transparent);
+    background: color-mix(in srgb, var(--cyan) 7%, transparent);
+    border: 1px solid color-mix(in srgb, var(--cyan) 16%, transparent);
 }
 
 .live dd {
@@ -517,7 +517,7 @@ h2 {
     padding: 0.55rem 0.95rem;
     border-radius: 999px;
     border: 1px solid var(--line);
-    background: color-mix(in oklab, var(--cyan) 12%, transparent);
+    background: color-mix(in srgb, var(--cyan) 12%, transparent);
     color: var(--text);
     font-size: 0.8rem;
     font-weight: 650;
@@ -527,7 +527,7 @@ h2 {
 
 .btn:hover {
     transform: translateY(-1px);
-    background: color-mix(in oklab, var(--cyan) 22%, transparent);
+    background: color-mix(in srgb, var(--cyan) 22%, transparent);
 }
 
 .btn.ghost {
@@ -621,14 +621,14 @@ body.forge-open .hud-right {
 .slider input[type="range"]::-webkit-slider-runnable-track {
     height: 4px;
     border-radius: 99px;
-    background: color-mix(in oklab, white 14%, transparent);
+    background: color-mix(in srgb, white 14%, transparent);
     border: none;
 }
 
 .slider input[type="range"]::-moz-range-track {
     height: 4px;
     border-radius: 99px;
-    background: color-mix(in oklab, white 14%, transparent);
+    background: color-mix(in srgb, white 14%, transparent);
     border: none;
 }
 
@@ -686,7 +686,7 @@ body.forge-open .hud-right {
 }
 
 .clock-date:hover {
-    background: color-mix(in oklab, white 6%, transparent);
+    background: color-mix(in srgb, white 6%, transparent);
 }
 
 .clock-day {
@@ -797,8 +797,8 @@ body.is-paused .rate {
 }
 
 .scale-toggle[aria-pressed="true"] {
-    border-color: color-mix(in oklab, var(--gold) 45%, transparent);
-    background: color-mix(in oklab, var(--gold) 10%, transparent);
+    border-color: color-mix(in srgb, var(--gold) 45%, transparent);
+    background: color-mix(in srgb, var(--gold) 10%, transparent);
 }
 
 .scale-toggle[aria-pressed="true"] strong {
@@ -836,7 +836,7 @@ body.is-paused .rate {
     font-weight: 600;
     letter-spacing: 0.02em;
     color: var(--text);
-    background: color-mix(in oklab, var(--void) 80%, transparent);
+    background: color-mix(in srgb, var(--void) 80%, transparent);
     border: 1px solid var(--line-soft);
     white-space: nowrap;
     transform: translateX(-50%);

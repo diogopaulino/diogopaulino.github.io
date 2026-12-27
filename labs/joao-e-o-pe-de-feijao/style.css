@@ -19,10 +19,10 @@
     --text-soft: oklch(82% 0.04 100);
     --text-dim: oklch(64% 0.03 120);
 
-    --panel: color-mix(in oklab, oklch(16% 0.04 145) 64%, transparent);
-    --panel-strong: color-mix(in oklab, oklch(12% 0.04 145) 86%, transparent);
-    --line: color-mix(in oklab, var(--gold) 32%, transparent);
-    --line-soft: color-mix(in oklab, var(--cream) 12%, transparent);
+    --panel: color-mix(in srgb, oklch(16% 0.04 145) 64%, transparent);
+    --panel-strong: color-mix(in srgb, oklch(12% 0.04 145) 86%, transparent);
+    --line: color-mix(in srgb, var(--gold) 32%, transparent);
+    --line-soft: color-mix(in srgb, var(--cream) 12%, transparent);
 
     --radius: 14px;
     --radius-lg: 22px;
@@ -421,7 +421,7 @@ body[data-state="playing"] .game-shell > header .app-logo {
     display: grid;
     place-items: center;
     padding: calc(4.5rem + var(--safe-top)) 1rem 1.5rem;
-    background: color-mix(in oklab, var(--ink-deep) 42%, transparent);
+    background: color-mix(in srgb, var(--ink-deep) 42%, transparent);
     backdrop-filter: blur(8px);
 }
 
@@ -429,7 +429,7 @@ body[data-state="playing"] .game-shell > header .app-logo {
 
 .overlay-card {
     width: min(860px, 100%);
-    background: color-mix(in oklab, oklch(16% 0.05 145) 80%, transparent);
+    background: color-mix(in srgb, oklch(16% 0.05 145) 80%, transparent);
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
     box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
@@ -515,7 +515,7 @@ body[data-state="playing"] .game-shell > header .app-logo {
 
 .chapter-chip[data-active="true"] {
     border-color: var(--leaf);
-    background: color-mix(in oklab, var(--leaf) 14%, transparent);
+    background: color-mix(in srgb, var(--leaf) 14%, transparent);
     color: var(--cream);
 }
 
@@ -744,8 +744,8 @@ kbd {
     justify-content: center;
 }
 
-.pad-atk { background: color-mix(in oklab, var(--bean) 35%, var(--panel-strong)); }
-.pad-use { background: color-mix(in oklab, var(--gold) 28%, var(--panel-strong)); color: var(--ink); }
+.pad-atk { background: color-mix(in srgb, var(--bean) 35%, var(--panel-strong)); }
+.pad-use { background: color-mix(in srgb, var(--gold) 28%, var(--panel-strong)); color: var(--ink); }
 
 @media (max-width: 860px) {
     .menu-grid { grid-template-columns: 1fr; }
@@ -864,7 +864,7 @@ kbd {
     width: 34px;
     height: 34px;
     border-radius: 50%;
-    background: radial-gradient(circle at 50% 40%, color-mix(in oklab, var(--gold) 26%, transparent), transparent 70%);
+    background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--gold) 26%, transparent), transparent 70%);
     transition: transform 0.12s linear;
 }
 .guide i::before {
@@ -876,7 +876,7 @@ kbd {
     border-left: 9px solid transparent;
     border-right: 9px solid transparent;
     border-bottom: 22px solid var(--gold);
-    filter: drop-shadow(0 0 6px color-mix(in oklab, var(--gold) 70%, transparent));
+    filter: drop-shadow(0 0 6px color-mix(in srgb, var(--gold) 70%, transparent));
 }
 .guide span { display: flex; flex-direction: column; line-height: 1.1; }
 .guide b {
@@ -902,7 +902,7 @@ button.prompt {
 }
 button.prompt[hidden] { display: none; }
 button.prompt:hover { border-color: var(--gold); }
-@keyframes promptPulse { 50% { box-shadow: 0 0 0 6px transparent, 0 0 18px color-mix(in oklab, var(--gold) 40%, transparent); border-color: var(--gold); } }
+@keyframes promptPulse { 50% { box-shadow: 0 0 0 6px transparent, 0 0 18px color-mix(in srgb, var(--gold) 40%, transparent); border-color: var(--gold); } }
 
 .skip-button {
     position: absolute;

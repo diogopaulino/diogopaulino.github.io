@@ -489,7 +489,7 @@ footer a:hover {
 .lab-engine-notice {
     position: fixed;
     inset: 0;
-    z-index: 9999;
+    z-index: 2147483000;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -523,6 +523,14 @@ footer a:hover {
     font-size: 0.95rem;
     line-height: 1.55;
     color: rgba(238, 242, 247, 0.78);
+}
+
+.lab-graphics-report.lab-graphics-report {
+    margin: 0.75rem 0;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    opacity: 0.65;
+    overflow-wrap: anywhere;
 }
 
 .lab-engine-notice__actions {

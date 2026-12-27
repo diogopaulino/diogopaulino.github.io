@@ -27,11 +27,12 @@ function load() {
     const document = Object.assign(new EventTarget(), {
         documentElement: { getAttribute: () => null, setAttribute() {} },
         readyState: 'loading',
-        hidden: false
+        hidden: false,
+        getElementById: () => null
     });
     const window = Object.assign(new EventTarget(), { AudioContext: FakeContext });
     const localStorage = { getItem: () => null, setItem() {} };
-    new Function('window', 'document', 'localStorage', source)(window, document, localStorage);
+    new Function('window', 'document', 'localStorage', 'HTMLCanvasElement', source)(window, document, localStorage, class { getContext() {} });
     return { window, document };
 }
 

@@ -29,7 +29,7 @@ O [Lunar Lander](../../lander/assets/earth.webp) usa uma cópia reduzida do Blue
   inteiro cabe em ~80 MB.
 - Os JPEG foram recomprimidos com qualidade 68 (`sips -s format jpeg -s formatOptions 68`), o que corta o
   peso pela metade sem artefato visível em albedo, normal ou `arm`.
-- No perfil leve ou com economia de dados, o carregador usa as cópias de 512 × 512 em `tex/<nome>/512/`. O albedo é WebP e os mapas de dados são JPEG 4:4:4 para preservar a resolução dos canais. Inclua as três cópias ao adicionar um conjunto.
+- No perfil leve ou com economia de dados, o carregador usa as cópias de 512 × 512 em `tex/<nome>/512/`. O albedo é WebP e os mapas de dados são JPEG 4:4:4 para preservar a resolução dos canais. Inclua as três cópias ao adicionar um conjunto. Os modelos seguem a mesma regra em `models/<nome>/textures/512/`: com os mapas de 1024 px, um cenário cheio ocupava centenas de MB no iPhone e o Safari encerrava a página.
 - Geometria e `.gltf` estão como vieram do Poly Haven.
 
 ## Como adicionar um asset

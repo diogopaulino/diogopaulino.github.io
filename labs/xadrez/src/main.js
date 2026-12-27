@@ -67,7 +67,7 @@ function isMobile() {
 function pickQuality(mode) {
     if (detectSoftwareGL()) return QUALITY.low;
     if (QUALITY[mode]) return QUALITY[mode];
-    if (isMobile()) return navigator.hardwareConcurrency >= 6 ? QUALITY.medium : QUALITY.low;
+    if (isMobile()) return { ...QUALITY.low, pr: 1.5 };
     if ((window.devicePixelRatio || 1) >= 2 && window.innerWidth >= 1400) return QUALITY.high;
     return QUALITY.medium;
 }
@@ -166,7 +166,7 @@ class Atelier {
         if (load) load.hidden = true;
         if (overlay) overlay.hidden = false;
         const t = document.getElementById('errorText');
-        if (t && err) t.textContent = `${String(err.message || err)} Tente de novo ou use um navegador com aceleração de hardware ligada.`;
+        if (t && err) t.textContent = `${String(err.message || err)} Toque em “Tentar de novo”.`;
         document.body.dataset.state = 'error';
         document.getElementById('errorRetry')?.focus();
     }
@@ -358,7 +358,7 @@ class Atelier {
 
         this.applyQuality();
         // HDR ou shader que nunca termina não deixa a barra de carga eterna.
-        try { await withTimeout(this.scene.whenReadyAsync(), 15000); } catch { /* segue: a cena termina de compilar em segundo plano */ }
+        try { await withTimeout(this.scene.whenReadyAsync(), 8000); } catch { /* segue: a cena termina de compilar em segundo plano */ }
         this.fillLists();
         this.restoreGame();
         this.setLoad(1, 'O atelier está pronto.');
