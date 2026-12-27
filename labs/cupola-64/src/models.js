@@ -14,7 +14,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { textureSet } from '../../shared/gfx/textures.js';
 import { wind } from '../../shared/gfx/flora.js';
 import { applyWorldUV, paint, place, normalizeForMerge, seeded, fbm2 } from '../../shared/gfx/core.js';
-import { rockGeometry, rockMaterial, smoothNormals } from './terrain.js?v=15';
+import { rockGeometry, rockMaterial, smoothNormals } from './terrain.js?v=16';
 
 const V2 = (x, y) => new THREE.Vector2(x, y);
 const cache = new Map();
@@ -1081,6 +1081,57 @@ export function createCannon() {
     barrel.add(band);
     g.add(barrel);
     return g;
+}
+
+/** Placa de madeira com uma estrela dourada; a frente olha para +Z. */
+export function createSign() {
+    const geo = cached('sign', () => {
+        const K = new Kit();
+        K.add('wood', place(new THREE.CylinderGeometry(0.06, 0.08, 1.1, 8), 0, 0.55, -0.03), 0x7a5236, 0.9);
+        K.add('wood', place(slab(1.05, 0.62, 0.09, 0.025), 0, 1.05, -0.02, Math.PI / 2 - 0.12), 0xd9a06a, 0.9);
+        for (const y of [0.74, 1.36]) K.add('wood', place(slab(1.14, 0.1, 0.12, 0.02), 0, y, -0.03, Math.PI / 2 - 0.12), 0x8a5a3a, 0.9);
+        K.add('gold', place(starGeometry(0.2, 0.03, 0.02), 0, 1.05, 0.1, -0.12));
+        return K.build({ wood: MAT.wood, gold: MAT.gold });
+    });
+    return geo.clone();
+}
+
+/** Coluna de luz que marca o próximo alvo de longe. Origem na base. */
+export function createBeacon() {
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 128;
+    const g = c.getContext('2d');
+    const rise = g.createLinearGradient(0, 0, 0, 128);
+    rise.addColorStop(0, 'rgba(255,196,70,0)');
+    rise.addColorStop(0.75, 'rgba(255,206,92,0.6)');
+    rise.addColorStop(0.96, 'rgba(255,224,140,1)');
+    rise.addColorStop(1, 'rgba(255,224,140,0)');
+    g.fillStyle = rise;
+    g.fillRect(0, 0, 64, 128);
+    const soft = g.createLinearGradient(0, 0, 64, 0);
+    soft.addColorStop(0, 'rgba(0,0,0,0)');
+    soft.addColorStop(0.35, 'rgba(0,0,0,0.3)');
+    soft.addColorStop(0.5, 'rgba(0,0,0,1)');
+    soft.addColorStop(0.65, 'rgba(0,0,0,0.3)');
+    soft.addColorStop(1, 'rgba(0,0,0,0)');
+    g.globalCompositeOperation = 'destination-in';
+    g.fillStyle = soft;
+    g.fillRect(0, 0, 64, 128);
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const geo = new THREE.PlaneGeometry(2.4, 24);
+    geo.translate(0, 12, 0);
+    const beam = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+        map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false
+    }));
+    // gira só no eixo vertical, sempre de frente para a lente
+    beam.onBeforeRender = (renderer, scene, camera) => {
+        beam.rotation.y = Math.atan2(camera.position.x - beam.position.x, camera.position.z - beam.position.z);
+        beam.updateMatrixWorld();
+    };
+    beam.name = 'beacon';
+    return beam;
 }
 
 /** Mastro do cume com bandeira ao vento. */

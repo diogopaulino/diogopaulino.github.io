@@ -1,12 +1,15 @@
 /**
- * Input teclado + toque (stick virtual, pad de olhar e botão de correr).
+ * Input teclado + toque (os dedos chegam por mira.js).
  *
- * Teclado: W/S ou ↑/↓ andar · A/D passo lateral (na bike: guidão) · ←/→ ou Q/E virar
- *          R/F inclinar a câmera · Shift dispara (na bike: sprint) · C segura a caminhada.
+ * Teclado: W/S ou ↑/↓ andar · A/D passo lateral (na bike: guidão) · ←/→ virar
+ *          R/F inclinar a câmera · Espaço pula · Shift dispara (na bike: sprint) · C caminha.
  * Sem teclas presas: `blur`, aba oculta e perda de foco limpam tudo (clear()).
  */
 
 const BLOCK_DEFAULT = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space']);
+
+/** O pulo do botão vale por este tempo, para quem aperta um instante antes de pousar (ms). */
+const JUMP_BUFFER = 120;
 
 export class Input {
     constructor() {
@@ -16,9 +19,10 @@ export class Input {
         this.lookY = 0;
         this.run = false;
         this.walk = false;
+        this.jump = false;
         this.runToggle = false; // botão "Correr" do toque
         this.keys = new Set();
-        this.touch = { active: false, x: 0, y: 0, lookX: 0, lookY: 0 };
+        this.touch = { active: false, x: 0, y: 0, sprint: false, jumpAt: -JUMP_BUFFER };
         this._bound = false;
     }
 
@@ -42,11 +46,10 @@ export class Input {
     /** Solta tudo (troca de aba, perda de foco, pausa). */
     clear = () => {
         this.keys.clear();
-        this.touch.active = false;
-        this.touch.x = this.touch.y = 0;
-        this.touch.lookX = this.touch.lookY = 0;
+        this.setTouchMove(0, 0);
+        this.touch.jumpAt = -JUMP_BUFFER;
         this.forward = this.strafe = this.turn = this.lookY = 0;
-        this.run = this.walk = false;
+        this.run = this.walk = this.jump = false;
     };
 
     onVisibility = () => {
@@ -68,18 +71,19 @@ export class Input {
         if (e.key === 'Meta') this.keys.clear();
     };
 
-    setTouchMove(x, y) {
-        this.touch.active = Math.hypot(x, y) > 0.05;
+    setTouchMove(x, y, sprint = false) {
+        this.touch.active = Math.hypot(x, y) > 0.08;
         this.touch.x = x;
         this.touch.y = y;
+        this.touch.sprint = sprint;
     }
 
-    setTouchLook(dx, dy) {
-        this.touch.lookX = dx;
-        this.touch.lookY = dy;
+    tapJump() {
+        this.touch.jumpAt = performance.now();
     }
 
-    poll() {
+    /** @param {boolean} riding na bike o stick tem folga lateral: empurrar para cima não vira o guidão */
+    poll(riding = false) {
         const k = this.keys;
         let forward = 0;
         let strafe = 0;
@@ -90,28 +94,25 @@ export class Input {
         if (k.has('KeyS') || k.has('ArrowDown')) forward -= 1;
         if (k.has('KeyA')) strafe -= 1;
         if (k.has('KeyD')) strafe += 1;
-        if (k.has('ArrowLeft') || k.has('KeyQ')) turn += 1;
-        if (k.has('ArrowRight') || k.has('KeyE')) turn -= 1;
+        if (k.has('ArrowLeft')) turn += 1;
+        if (k.has('ArrowRight')) turn -= 1;
         if (k.has('KeyR')) lookY += 1;
         if (k.has('KeyF')) lookY -= 1;
 
         if (this.touch.active) {
-            forward += -this.touch.y;
-            strafe += this.touch.x;
+            const { x, y } = this.touch;
+            const slack = riding ? 0.28 : 0;
+            forward -= y;
+            strafe += (Math.sign(x) * Math.max(0, Math.abs(x) - slack)) / (1 - slack);
         }
-        turn += -this.touch.lookX * 1.8;
-        lookY += -this.touch.lookY * 1.2;
-
-        // decay touch look
-        this.touch.lookX *= 0.85;
-        this.touch.lookY *= 0.85;
 
         this.forward = Math.max(-1, Math.min(1, forward));
         this.strafe = Math.max(-1, Math.min(1, strafe));
-        this.turn = Math.max(-1, Math.min(1, turn));
-        this.lookY = Math.max(-1, Math.min(1, lookY));
-        this.run = k.has('ShiftLeft') || k.has('ShiftRight') || this.runToggle;
+        this.turn = turn;
+        this.lookY = lookY;
+        this.run = k.has('ShiftLeft') || k.has('ShiftRight') || this.runToggle || this.touch.sprint;
         this.walk = k.has('KeyC') && !this.run;
+        this.jump = k.has('Space') || performance.now() - this.touch.jumpAt < JUMP_BUFFER;
 
         return this;
     }
