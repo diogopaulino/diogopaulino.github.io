@@ -24,6 +24,13 @@ g++ -O2 -shared -fPIC -o libmeshopt.so meshoptimizer/src/*.cpp
 
 # 3. converte tudo (≈ 1 min 40 s) e escreve index.json na pasta gente/
 MESHOPT_LIB=$PWD/libmeshopt.so python3 -I $CONV/lote.py rocketbox $CONV/..
+
+# 4. movimento capturado (escreve movimento.bin; ≈ 7 s)
+git -C rocketbox sparse-checkout add Assets/Animations/all_animations_max_motextr_xy Assets/Animations/all_animations_max_motextr_static
+python3 -I $CONV/movimento.py rocketbox $CONV/../movimento.bin
+
+# 5. raças de cães esculpidas sobre os dois cães da biblioteca (≈ 5 s cada)
+MESHOPT_LIB=$PWD/libmeshopt.so python3 -I $CONV/racas.py rocketbox/Assets/Animals $CONV/../../caes
 ```
 
 Para refazer só alguns, acrescente os ids no fim (`… lote.py rocketbox $CONV/.. h3 m4`). A saída é
@@ -80,3 +87,11 @@ O kit tem 0,325 m do ombro ao alto da cabeça; gente de verdade tem mais. Por is
 convertida passa de 1,75 m na escala do esqueleto: `topo` (no cabeçalho e no `index.json`) é
 essa altura, e a escala em cena é `altura desejada ÷ topo`. `alturaReal` é a altura do avatar
 original (homens 1,80 m, mulheres 1,72 m, crianças 1,43–1,44 m).
+
+## Esculturas
+
+- `python3 -I estatuas.py <rocketbox> <saída> [ids]`: posa um avatar, troca a cabeça, soma as peças
+  esculpidas (farda, barba, saia, cauda, chapéu, prancha) e grava `<id>.bin` (GNT1, 9000 e 1500
+  triângulos), `<id>-n.webp` (relevo) e `<id>-p.webp` (pátina).
+- `python3 -I livres.py <arquivo.glb> <id> <saída> --altura m …`: leva um modelo livre para o mesmo
+  formato. `--senta` dobra as patas de trás de um felino em pé.

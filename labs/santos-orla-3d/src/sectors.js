@@ -19,6 +19,7 @@ import { SECTOR, SECTOR_ORIGIN, SECTOR_COUNT, setRange, sectorOf, warpZ } from '
 import { createTerrain } from './terrain.js';
 import { createGarden } from './garden.js';
 import { createProps, createHalos } from './props.js';
+import { SolidMap, createSpace } from './space.js';
 
 const BUDGET = 7;
 
@@ -81,15 +82,26 @@ export function createSectors({ scene, quality, batch, pool, extras = [], onChan
 
         // obstáculos: `blockers` também seguram a câmera; `solids` só o visitante
         const blockers = [...props.solids.map(real)];
-        for (const k of props.kiosks) blockers.push(real({ x: k.x, z: k.z, r: 2.75 }));
+        for (const k of props.kiosks) for (const lx of [-3.1, 0, 3.1]) {
+            blockers.push(real({ x: k.x + lx * Math.cos(k.ry), z: k.z - lx * Math.sin(k.ry), r: 1.95 }));
+        }
         for (const p of props.postos) blockers.push(real({ x0: p.x - p.hx, x1: p.x + p.hx, z0: p.z - p.d / 2 - 0.4, z1: p.z + p.d / 2 + 0.4 }));
-        const solids = garden.trees.map((t) => ({ x: t.x, z: t.z, r: 0.3 }));
+        const solids = [...garden.solids];
         for (const b of props.benches) solids.push(real({ x0: b.x - 0.9, x1: b.x + 0.9, z0: b.z - 0.27, z1: b.z + 0.27 }));
         for (const b of [...props.bins, ...props.poles, ...props.beachSpots]) solids.push(real({ x: b.x, z: b.z, r: 0.14 }));
         for (const part of parts) {
             blockers.push(...(part.blockers || []));
             solids.push(...(part.solids || []));
         }
+        // o que barra um corpo: áreas declaradas + a geometria montada (space.js)
+        const space = new SolidMap(x0);
+        for (const b of [...blockers, ...solids]) space.fill(b);
+        const matter = [];
+        for (const g of [fixed.root, terrain.root, ...parts.filter((p) => p.root && !p.vegetation).map((p) => p.root)]) {
+            g.traverse((o) => { if (o.isMesh && !o.userData.ghost) matter.push(o); });
+        }
+        yield;
+        for (const mesh of matter) yield* space.scan(mesh);
         setRange();
         // Malhas soltas do setor. O chão (muretas, meios-fios e paredes de canal, até ~3 m) só
         // entra no passe de sombra perto do quadrado da sombra; quem tem `userData.reach`
@@ -98,7 +110,7 @@ export function createSectors({ scene, quality, batch, pool, extras = [], onChan
         const ranged = [];
         terrain.root.traverse((o) => { if (o.isMesh && o.castShadow) casters.push(o); });
         group.traverse((o) => { if (o.isMesh && o.userData.reach) ranged.push(o); });
-        loaded.set(i, { index: i, x0, group, terrain, props, garden, fixed, halos, parts, blockers, solids, casters, ranged });
+        loaded.set(i, { index: i, x0, group, terrain, props, garden, fixed, halos, parts, blockers, solids, space, casters, ranged });
         onChange?.();
     }
 
@@ -117,6 +129,7 @@ export function createSectors({ scene, quality, batch, pool, extras = [], onChan
 
     return {
         loaded,
+        space: createSpace(loaded),
         get busy() { return !!job; },
         /**
          * Monta o que falta em volta de x, de uma vez (carregamento e teleporte). `span` limita

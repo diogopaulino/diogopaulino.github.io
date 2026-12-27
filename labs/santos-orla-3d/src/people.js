@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { createHuman, poseHuman } from '../../shared/gfx/human.js';
 import { P, propMaterial } from './props.js';
+import { clipOf, play, motionReady } from './motion.js';
 
 function attach(bone, parts) {
     const mesh = new THREE.Mesh(P.merge(parts), propMaterial());
@@ -211,11 +212,69 @@ export function ride(h, phase) {
 }
 
 /**
+ * De pé no skate, de lado para o rumo: joelhos dobrados em `bend` (0 a 1), pés a 30 cm um do
+ * outro, tronco torcido e rosto voltados para a frente (+x do corpo), braços abertos no balanço.
+ */
+export function skate(h, bend, sway) {
+    const b = h.bones;
+    const a = 0.3 + 0.5 * bend;
+    const open = 0.3;
+    const lean = 0.2 + 0.4 * bend;
+    b.hips.position.set(0, 0.105 + 0.83 * Math.cos(a) * Math.cos(open), -0.1 - 0.1 * bend);
+    b.hips.rotation.set(0.1 + 0.12 * bend, 0.3, 0);
+    b.spine.rotation.set(lean * 0.6, 0.22, sway * 0.05);
+    b.chest.rotation.set(lean * 0.4, 0.3, -sway * 0.04);
+    b.neck.rotation.set(-lean * 0.5, 0.4, 0);
+    b.head.rotation.set(-lean * 0.3, 0.42, 0);
+    for (const s of [-1, 1]) {
+        const L = s > 0;
+        (L ? b.thighL : b.thighR).rotation.set(-a - 0.12 * bend, -0.2, s * open);
+        (L ? b.shinL : b.shinR).rotation.set(2 * a, 0, 0);
+        (L ? b.footL : b.footR).rotation.set(-a, 0, -s * open);
+        (L ? b.armL : b.armR).rotation.set(-0.25 - 0.3 * bend, 0, s * (0.75 + 0.25 * bend) + sway * 0.18);
+        (L ? b.foreL : b.foreR).rotation.set(-0.5 - 0.2 * bend, 0, s * 0.12);
+        (L ? b.handL : b.handR).rotation.set(-0.1, 0, 0);
+    }
+}
+
+/**
  * Poses paradas. As do kit (sit, lean, wave, talk, idle) servem de base; aqui entram as que
  * tiram o ar de manequim: pernas cruzadas, recostado na cadeira de praia, deitado na canga,
  * mão na cintura, celular na mão, copo na mesa.
  */
-export function pose(h, mode, t) {
+const TAKES = {
+    idle: ['idle1', 'idle2', 'idle5', 'idle3'], hips: ['idle4', 'idle2', 'idle1'], phone: ['text', 'text', 'call'],
+    talk: ['talk1', 'talk2', 'talk3', 'listen', 'laugh'], sit: ['sit1', 'sit2', 'sit3'], cross: ['sit2', 'sit1'], drink: ['table1', 'table2'], photo: ['photo'], stretch: ['stretch', 'idle3'], dance: ['dance']
+};
+/** Tomada capturada para a situação, sorteada pela pessoa; nulo quando só existe a pose calculada. */
+export function takeOf(mode, sex, who) {
+    const list = TAKES[mode];
+    return list && motionReady() ? clipOf(sex, list[who % list.length]) : null;
+}
+
+/**
+ * Pose de quem está parado: a tomada capturada de `takeOf`, ou as calculadas abaixo. Quem acena
+ * (`wave`) fica em repouso e levanta o braço uma vez a cada 11 s.
+ */
+export function pose(h, mode, t, sex = 'm', who = 0) {
+    const take = takeOf(mode, sex, who);
+    if (take) {
+        play(h, take, t / take.dur);
+        if (mode === 'cross') {
+            h.bones.thighR.rotation.set(-1.72, 0.12, 0.2);
+            h.bones.shinR.rotation.set(1.2, 0, 0);
+            h.bones.footR.rotation.set(0.35 + Math.sin(t * 2.1) * 0.08, 0, 0);
+        }
+        return;
+    }
+    if (mode === 'wave' && motionReady()) {
+        const rest = clipOf(sex, 'idle1');
+        const wave = clipOf(sex, 'wave');
+        const w = t % 11;
+        play(h, rest, t / rest.dur);
+        if (w < wave.dur) play(h, wave, w / wave.dur, Math.min(1, w * 4, (wave.dur - w) * 4));
+        return;
+    }
     const b = h.bones;
     const breath = Math.sin(t * 1.3);
     if (mode === 'cross' || mode === 'drink') {
@@ -264,6 +323,23 @@ export function pose(h, mode, t) {
         b.foreL.rotation.set(0, 0, 1.5);
         b.armR.rotation.set(0.04, 0, -0.3);
         b.foreR.rotation.set(-0.25, 0, 0.6);
+    } else if (mode === 'play') {
+        // base baixa de quem espera a bola, com um golpe curto a cada passe
+        poseHuman(h, 'idle', t);
+        const hit = Math.max(0, Math.sin(t * 2.3)) ** 8;
+        b.hips.position.y -= 0.07 - hit * 0.05;
+        b.spine.rotation.x = 0.24 - hit * 0.12;
+        b.head.rotation.x = -0.24;
+        for (const s of [-1, 1]) {
+            const L = s > 0;
+            (L ? b.thighL : b.thighR).rotation.set(-0.5, 0, s * 0.2);
+            (L ? b.shinL : b.shinR).rotation.x = 0.72;
+            (L ? b.footL : b.footR).rotation.x = -0.24;
+        }
+        b.armR.rotation.set(-0.5 - hit * 0.9, 0, -0.3);
+        b.foreR.rotation.set(-1.1 + hit * 0.7, 0, 0.1);
+        b.armL.rotation.set(-0.3, 0, 0.5);
+        b.foreL.rotation.set(-0.9, 0, -0.2);
     } else if (mode === 'hips' || mode === 'phone') {
         poseHuman(h, 'idle', t);
         // peso em uma perna só: quadril cai para o lado livre e o tronco compensa

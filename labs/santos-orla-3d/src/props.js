@@ -2,7 +2,7 @@
  * Mobiliário urbano e de praia da orla de Santos:
  *   - Postes da avenida, globos do calçadão/passeio e torres de refletor da areia;
  *   - Bancos de madeira e ferro, lixeiras, relógios/termômetros digitais da orla (27°C);
- *   - Quiosques com balcão, geladeiras, cardápio, mesas e ombrelones;
+ *   - Quiosques duplos de concreto com nome real, balcão, geladeiras e mesas (kiosks.js);
  *   - Os 7 postos de salvamento numerados, com torre de observação, escada e mastro;
  *   - Barracas de lona na areia, cadeirões de guarda-vidas, carrinhos e bancas de jornal;
  *   - Guarda-sóis de gomos, cadeiras de alumínio, cangas, coolers, bolas e baldinhos;
@@ -29,7 +29,7 @@ import * as THREE from 'three';
 import { installLifebuoys } from '../../shared/gfx/lifebuoy.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { paint, seeded } from '../../shared/gfx/core.js';
-import { surf, steel, glass, lit, cloth } from './batch.js';
+import { surf, timber, steel, glass, lit, cloth } from './batch.js';
 import { LAMPS, beachRowAt, floodAt } from './lights.js';
 import {
     ZONES, CANALS, BEACHES, LAND_Y, GARDEN_KEEPOUT, PLATFORMS, groundY, shoreline, X_WEST, X_EAST, SECTOR_SEED, S0, N0,
@@ -37,6 +37,7 @@ import {
 } from './config.js';
 import { REAL } from './orla-real.js';
 import { gardenPathA, openingsIn, CROSSINGS } from './terrain.js';
+import { KIOSK_GROUPS, KIOSK_TABLES, KIOSK_BAY, kioskNames, kioskParts, kioskSign, kioskTint } from './kiosks.js';
 
 const strip = (g) => {
     for (const k of Object.keys(g.attributes)) {
@@ -195,31 +196,34 @@ export function postoSpots(margin = 30) {
 }
 
 /**
- * Quiosques: 30 módulos duplos (60 quiosques), a conta da Prefeitura, por canal: canal 1 = 5,
- * canal 2 = 8, canal 4 = 3, canal 5 = 3 e os 11 restantes entre os canais 3 e 6 (a divisão 6 + 5
- * é ESTIMATIVA). O mapa mostra 15 deles: construções sem nome de 6,5 a 14 m de lado no jardim,
- * a menos de 120 m do canal (as menores no mesmo grupo são sanitários e depósitos). Os que o
- * mapa não tem entram na praça de quiosques ao lado do canal, em posição ESTIMADA: fila junto
- * ao passeio da praia, 13 m de eixo a eixo, alternando os dois lados do canal.
+ * Quiosques: 30 módulos duplos (60 quiosques), por grupo (`KIOSK_GROUPS`, kiosks.js). O mapa
+ * mostra parte deles: construções sem nome de 6,5 a 14 m de lado no jardim, a menos de 120 m
+ * do canal (as menores no mesmo grupo são sanitários e depósitos), mais os pontos em `mapped`.
+ * Os que o mapa não tem entram na praça de quiosques, em posição ESTIMADA: fila junto ao
+ * passeio da praia, 13 m de eixo a eixo, alternando os dois lados do centro do grupo.
  */
 export const KIOSK_Z = 33.4;
 const SEASIDE = REAL.seaside.filter((r) => r[8] === 'sea' && !r[7] && !r[6] && r[0] > 540 && r[0] < 5800);
 const nearCanal = (x, d) => CANALS.some((c) => Math.abs(x - c.x) < d);
-const KIOSK_QUOTA = [5, 8, 6, 3, 3, 5];
 const KIOSKS = (() => {
     const mapped = SEASIDE.filter((r) => !r[10] && Math.min(r[2], r[3]) >= 6.5 && Math.max(r[2], r[3]) <= 14 && nearCanal(r[0] - S0, 120))
         .map((r) => ({ ...fromMap(r[0], r[1]), ry: -r[4] }))
         .filter((k) => k.z > ZONES.garden[0] + 2 && k.z < ZONES.wall - 2 && !POSTOS.some((q) => Math.hypot(q.x - k.x, q.z - k.z) < 14));
     const list = [];
-    KIOSK_QUOTA.forEach((quota, i) => {
-        const c = CANALS[i];
-        const own = mapped.filter((k) => Math.abs(k.x - c.x) < 120).sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x)).slice(0, quota);
+    KIOSK_GROUPS.forEach((group) => {
+        const quota = group.modules;
+        const c = { x: group.s ? group.s - S0 : CANALS[group.canal].x };
+        const known = [...(group.mapped || []).map(([s, n]) => ({ ...fromMap(s, n), ry: 0 })), ...(group.s ? [] : mapped)];
+        const own = known.filter((k) => Math.abs(k.x - c.x) < 120).sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x)).slice(0, quota);
         for (let j = 0; own.length < quota && j < 24; j++) {
             const x = c.x + (j % 2 ? 1 : -1) * (21 + 13 * Math.floor(j / 2));
             const free = [...own, ...list].every((k) => Math.hypot(k.x - x, (k.z - KIOSK_Z) * bandScale(x, KIOSK_Z)) > 11.5)
                 && POSTOS.every((q) => Math.abs(q.x - x) > q.hx + 7);
             if (free && gardenKind(x) === 0 && bandScale(x, KIOSK_Z) > 0.5) own.push({ x, z: KIOSK_Z, ry: 0, estimated: true });
         }
+        own.sort((a, b) => a.x - b.x);
+        const names = kioskNames(group);
+        own.forEach((k, i) => { k.names = [names[i * 2], names[i * 2 + 1]]; });
         list.push(...own);
     });
     return list;
@@ -227,11 +231,33 @@ const KIOSKS = (() => {
 export function kioskSpots(margin = 30) {
     return inRange(KIOSKS, margin);
 }
-/** Barracas fixas na areia (associações, aluguel de cadeiras): construções do mapa sobre a faixa de areia. */
-const TENTS = SEASIDE.filter((r) => r[10] && Math.min(r[2], r[3]) >= 4.5 && Math.max(r[2], r[3]) <= 16)
-    .map((r) => ({ ...fromMap(r[0], r[1]), ry: -r[4] })).filter((t) => t.z > ZONES.sandTop + 2 && t.z < ZONES.waterline - 20);
+/**
+ * Barracas da areia com nome, no ponto em que o diretório de lugares (Overture) as coloca:
+ * [s, n, nome]. O recuo no sentido do mar vem de cadastros feitos por celular e pode variar.
+ */
+const BEACH_TENTS = [
+    [829, 128, 'ELIAS BATIDAS'], [1259, 130, 'BARRACA DO MARGARIDO'], [1416, 112, 'BILU BEACH & DRINKS'], [1448, 104, 'BARRACA ITAÚ'],
+    [1486, 114, 'SANTA AREIA'], [1503, 128, 'ZÉ DAS BATIDAS'], [1574, 126, 'BARRACA DO INÁCIO'], [1610, 129, 'TOA A TOA'], [1660, 90, 'BARRACA DA MAZINHA'],
+    [1933, 104, 'NOVO MILÊNIO'], [2010, 122, 'O PIRATA'], [2149, 118, 'NANI BATIDAS'], [2220, 82, 'BARRACA 007'], [2445, 101, 'BARRACA GONZAGA'],
+    [2555, 84, 'AABB SANTOS'], [2645, 108, 'PÉ NA AREIA'], [2772, 86, 'ACARAÍ PRAIA CLUBE'], [2900, 126, 'BARRACA DA DILMA'], [2915, 112, 'MAR DE FRUTAS'],
+    [2929, 98, 'PASTÉIS DO TONINHO'], [2972, 84, 'BARRACA S. MAGALHÃES'], [2994, 106, 'PRAIA SHOW'], [3016, 82, 'GABI SUCOS E AÇAÍ'], [3052, 96, 'ARNALDO BATIDAS'],
+    [3192, 101, 'ASSIS DRINKS'], [3374, 116, 'BARRACA CAMPINEIRA'], [3449, 112, 'ESTAÇÃO 013'], [3782, 78, 'BARRACA DOS BANCÁRIOS'], [3859, 85, 'RD DRINKS'],
+    [4094, 82, 'MOINHO PACÍFICO'], [4304, 98, 'MAR E SOL DRINKS'], [4930, 78, 'CREPE DA BIA'], [5128, 72, 'C. I. DE REGATAS'], [5197, 90, 'CLUBE DO ALEMÃO'],
+    [5217, 72, 'VASCO DA GAMA'], [5249, 92, 'CARRINHO DO MÁRIO'], [5262, 76, 'BARRACA MÁRIO'], [5276, 74, 'ZELITOS LA PLAYA'], [5313, 73, 'PASTEL DA CIDA']
+];
+/** Barracas fixas na areia (associações, aluguel de cadeiras): construções do mapa sobre a areia + as que têm nome. */
+const TENTS = (() => {
+    const list = SEASIDE.filter((r) => r[10] && Math.min(r[2], r[3]) >= 4.5 && Math.max(r[2], r[3]) <= 16).map((r) => ({ ...fromMap(r[0], r[1]), ry: -r[4] }));
+    for (const [s, n, name] of BEACH_TENTS) {
+        const at = fromMap(s, n);
+        const near = list.find((t) => !t.name && Math.abs(t.x - at.x) < 9 && Math.abs(warpZ(t.x, t.z) - warpZ(at.x, at.z)) < 22);
+        if (near) near.name = name;
+        else list.push({ ...at, ry: 0, name });
+    }
+    return list.filter((t) => t.z > ZONES.sandTop + 2 && t.z < ZONES.waterline - 20);
+})();
 /** Pontos de ônibus da avenida: [x, lado] com lado −1 = calçada dos prédios, +1 = calçadão. */
-const BUS_STOPS = REAL.infra.bus_stop.filter((b) => Math.abs(b[1]) < 30).map((b) => ({ x: b[0] - S0, side: b[1] < 0 ? -1 : 1 }));
+export const BUS_STOPS = REAL.infra.bus_stop.filter((b) => Math.abs(b[1]) < 30).map((b) => ({ x: b[0] - S0, side: b[1] < 0 ? -1 : 1 }));
 
 /** Duplica a face com a normal invertida: lona e tecido vistos por baixo sem DoubleSide. */
 export function twoSided(g, inner = 0.62) {
@@ -447,8 +473,9 @@ const WOOD = 0x8a5a34;
 const WHITE = 0xf1eee6;
 const GALV = 0x7b838a;
 const UMB = [0xc9342f, 0xe3b02c, 0x226fb6, 0x268a5c, 0xdb6b22, 0xb63f7e, 0x1b5494, 0x2aa0a4];
+// lona listrada com branco: verde é a cadeira de aluguel mais comum nas fotos
+const CHAIR = [0x1d6b45, 0x1d6b45, 0x1d6b45, 0x24589e, 0x24589e, 0xc23a2e];
 const TENT = [0x1f62ab, 0x2d8a57, 0xd9a92c, 0xc93a31];
-const KIOSK_NAMES = ['ÁGUA DE COCO', 'PASTEL · CALDO DE CANA', 'PORÇÕES · CHOPP', 'AÇAÍ · SUCOS'];
 
 /** Peças-modelo do mobiliário: montadas uma vez por lote e reaproveitadas em todo setor. */
 function templates(batch) {
@@ -513,14 +540,30 @@ function templates(batch) {
     ];
 
     // ---------- bancos e lixeiras ----------
+    // o banco da orla: dois berços de concreto, com o encosto na haste alta, e pranchas de madeira escura
+    const cradle = new THREE.Shape();
+    cradle.moveTo(-0.36, 0);
+    cradle.lineTo(-0.31, 0.6);
+    cradle.quadraticCurveTo(-0.3, 0.66, -0.245, 0.66);
+    cradle.quadraticCurveTo(-0.2, 0.66, -0.19, 0.6);
+    cradle.quadraticCurveTo(-0.13, 0.31, 0.03, 0.29);
+    cradle.quadraticCurveTo(0.12, 0.29, 0.15, 0.405);
+    cradle.lineTo(0.3, 0.405);
+    cradle.lineTo(0.335, 0);
     T.bench = [];
-    for (const s of [-0.75, 0.75]) {
-        T.bench.push(steel(P.box(0.06, 0.05, 0.52, s, 0.41, 0, DARK), 0.6), steel(P.box(0.06, 0.42, 0.06, s, 0.2, 0.2, DARK), 0.6),
-            steel(P.box(0.06, 0.42, 0.06, s, 0.2, -0.2, DARK), 0.6), steel(P.box(0.06, 0.54, 0.05, s, 0.66, -0.26, DARK, 0, -0.2), 0.6),
-            steel(P.box(0.06, 0.04, 0.42, s, 0.64, 0.0, DARK), 0.6));
+    for (const x of [-0.56, 0.56]) {
+        const g = new THREE.ExtrudeGeometry(cradle, { depth: 0.13, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 1, curveSegments: 7 });
+        g.translate(0, 0, -0.065);
+        g.rotateY(-Math.PI / 2);
+        g.translate(x, 0, 0);
+        T.bench.push(surf(P.geo(g, 0x8d877b), 0.88));
     }
-    for (let k = 0; k < 4; k++) T.bench.push(P.box(1.8, 0.035, 0.1, 0, 0.46, -0.17 + k * 0.125, k % 2 ? WOOD : 0x93623a));
-    for (let k = 0; k < 3; k++) T.bench.push(P.box(1.8, 0.1, 0.035, 0, 0.6 + k * 0.13, -0.25 - k * 0.026, k % 2 ? 0x93623a : WOOD));
+    for (let k = 0; k < 4; k++) T.bench.push(timber(P.box(1.86, 0.042, 0.112, 0, 0.428 + (k === 0 ? 0.004 : 0), 0.265 - k * 0.124, 0x5b4636)));
+    for (let k = 0; k < 3; k++) T.bench.push(timber(P.box(1.86, 0.1, 0.04, 0, 0.56 + k * 0.122, -0.168 - k * 0.022, 0x59432f, 0, -0.18)));
+    for (const x of [-0.56, 0.56]) {
+        T.bench.push(timber(P.box(0.09, 0.4, 0.035, x, 0.68, -0.222, 0x4d3a2c, 0, -0.18)));
+        for (let k = 0; k < 4; k++) T.bench.push(steel(P.cyl(0.011, 0.011, 0.012, x, 0.452, 0.265 - k * 0.124, 0x75706a, 6), 0.55));
+    }
     T.bin = [
         P.cyl(0.24, 0.2, 0.66, 0, 0.56, 0, 0x2b6a48, 12),
         P.cyl(0.255, 0.255, 0.05, 0, 0.9, 0, 0x1f4d35, 12),
@@ -530,78 +573,9 @@ function templates(batch) {
     ];
 
     // ---------- quiosques ----------
-    const hex = (r, h, y, color, seg = 6, r2 = r) => {
-        const g = new THREE.CylinderGeometry(r2, r, h, seg);
-        g.rotateY(Math.PI / 6);
-        g.translate(0, y, 0);
-        return paint(strip(g), color);
-    };
-    const kioskParts = [
-        hex(7.4, 0.07, 0.04, 0xcfc9bb, 12),
-        hex(2.44, 1.02, 0.55, WHITE),
-        surf(hex(2.62, 0.07, 1.1, 0x6e4a2c), 0.35),
-        surf(hex(2.08, 1.5, 1.84, 0x2c2520), 0.8),
-        hex(2.5, 0.42, 2.66, 0x2f6b56),
-        surf(hex(4.42, 0.07, 2.93, 0x8f6440), 0.7),
-        hex(4.5, 0.1, 3.02, WHITE),
-        hex(4.4, 0.62, 3.38, 0xb8bdb9, 6, 1.1),
-        hex(1.12, 0.34, 3.84, 0xe6e4dc),
-        lit(hex(2.24, 0.1, 2.4, 0xffdfae), 7)
-    ];
-    // ripado de madeira no balcão, prateleiras, geladeiras e coqueiros gelados
-    for (let k = 0; k < 6; k++) {
-        const a = (k / 6) * Math.PI * 2;
-        const m = a + Math.PI / 6;
-        const ry = -m + Math.PI / 2;
-        const at = (r, off) => [Math.cos(m) * r - Math.sin(m) * off, Math.sin(m) * r + Math.cos(m) * off];
-        kioskParts.push(steel(P.cyl(0.055, 0.055, 2.9, Math.cos(a) * 2.5, 1.45, Math.sin(a) * 2.5, 0x424a50, 6), 0.5));
-        for (let j = -4; j <= 4; j++) {
-            const [x, z] = at(2.15, j * 0.25);
-            kioskParts.push(P.box(0.2, 0.86, 0.04, x, 0.55, z, j % 2 ? 0x8f6440 : 0x7c5434, ry));
-        }
-        const [sx, sz] = at(3.05, 0.55);
-        kioskParts.push(steel(P.cyl(0.03, 0.03, 0.7, sx, 0.35, sz, 0x9aa1a6, 5)), P.cyl(0.18, 0.18, 0.05, sx, 0.73, sz, k % 2 ? 0x2f6b56 : 0xd6483a, 10));
-        const [bx, bz] = at(1.86, 0);
-        if (k % 2) {
-            kioskParts.push(lit(P.box(0.95, 1.0, 0.1, bx, 1.72, bz, k === 1 ? 0xc7e4f2 : 0xf3dfc0, ry), 2.6, 0.12));
-            for (let j = 0; j < 3; j++) kioskParts.push(P.box(0.86, 0.2, 0.06, at(1.93, 0)[0], 1.42 + j * 0.3, at(1.93, 0)[1], [0xd8402f, 0x2f8f55, 0xe5a526][j], ry));
-        } else {
-            for (let j = -1; j <= 1; j++) kioskParts.push(P.sphere(0.12, at(2.35, j * 0.3)[0], 1.25, at(2.35, j * 0.3)[1], 0x5c8a3a, 1, 1.1, 1, 8, 6));
-        }
-    }
-    const tableSet = (tx, tz, color) => {
-        const canopy = P.cyl(0.05, 1.52, 0.5, tx, 2.42, tz, color, 8);
-        const parts = [
-            P.cyl(0.46, 0.46, 0.03, tx, 0.74, tz, 0xebe8e0, 14),
-            steel(P.cyl(0.03, 0.03, 0.74, tx, 0.37, tz, 0xb4babf, 6)),
-            steel(P.cyl(0.02, 0.02, 2.6, tx, 1.3, tz, 0xd8d8d8, 6)),
-            cloth(canopy), cloth(P.cyl(1.52, 1.53, 0.14, tx, 2.11, tz, WHITE, 8)),
-            surf(P.cyl(0.035, 0.035, 0.22, tx + 0.16, 0.86, tz + 0.1, 0x6a3a18, 8), 0.1),
-            surf(P.cyl(0.035, 0.03, 0.13, tx - 0.14, 0.82, tz + 0.12, 0xe8c86a, 8), 0.1)
-        ];
-        for (let c = 0; c < 4; c++) {
-            const a = (c / 4) * Math.PI * 2 + 0.6;
-            const cx = tx + Math.cos(a) * 0.82;
-            const cz = tz + Math.sin(a) * 0.82;
-            parts.push(
-                P.box(0.4, 0.03, 0.4, cx, 0.44, cz, 0xf4f1ea, -a),
-                P.box(0.4, 0.4, 0.03, cx + Math.cos(a) * 0.2, 0.67, cz + Math.sin(a) * 0.2, 0xf4f1ea, -a + Math.PI / 2)
-            );
-            for (const [ox, oz] of [[-0.17, -0.17], [0.17, -0.17], [-0.17, 0.17], [0.17, 0.17]]) {
-                parts.push(P.box(0.03, 0.44, 0.03, cx + ox * Math.cos(a) - oz * Math.sin(a), 0.22, cz + ox * Math.sin(a) + oz * Math.cos(a), 0xe4e1da));
-            }
-        }
-        return parts;
-    };
-    kioskParts.push(...tableSet(4.4, 2.6, 0xe8c648), ...tableSet(-4.4, 2.4, 0xd6483a), ...tableSet(4.6, -1.2, 0x2b7ab2), ...tableSet(-4.5, -1.4, 0x2e8562));
-    T.kiosk = kioskParts;
-    T.kioskSign = KIOSK_NAMES.map((name) => batch.sign(256, 48, 2.05, 0.36, (g, w, h) => {
-        g.fillStyle = '#214f40';
-        g.fillRect(0, 0, w, h);
-        g.fillStyle = '#fff1cf';
-        g.font = `bold ${name.length > 14 ? 19 : 27}px Arial, sans-serif`;
-        g.fillText(name, w / 2, h / 2 + 1);
-    }, { glow: 2.2, key: `quiosque:${name}` }).translate(0, 2.66, 2.19));
+    T.kiosk = kioskParts(P);
+    // testeira pendente de um balcão: caixa branca que recebe a cor de cada quiosque
+    T.kioskFace = [P.box(4.3, 0.66, 0.1, 0, 2.72, 2.62, 0xffffff), P.box(4.3, 0.1, 0.9, 0, 2.42, 2.22, 0xffffff)];
 
     // ---------- postos de salvamento (1–7) ----------
     T.posto = POSTOS.map((q) => postoParts(q.w, q.d, q.id === 7, WHITE, DARK));
@@ -727,6 +701,32 @@ function templates(batch) {
     // cadeiras empilhadas para alugar
     for (let k = 0; k < 5; k++) tentFrame.push(P.box(0.52, 0.05, 0.6, 1.5, 0.12 + k * 0.1, 0.9, [0x2b7ab2, 0xe8c648][k % 2]), P.box(0.52, 0.5, 0.05, 1.5, 0.42 + k * 0.1, 0.58, [0x2b7ab2, 0xe8c648][k % 2], 0, -0.3));
     T.tent = TENT.map((color) => [...twoSided(stripes(color), 0.7), ...tentFrame]);
+    // faixa com o nome na testeira da barraca, para o mar e para o jardim
+    T.tentSign = (name) => {
+        const face = batch.sign(256, 28, 4.4, 0.48, (g, w, h) => {
+            g.fillStyle = '#f7f4ec';
+            g.fillRect(0, 0, w, h);
+            g.fillStyle = '#17324a';
+            g.font = 'bold 21px Arial, sans-serif';
+            g.fillText(name, w / 2, h / 2 + 1, w - 12);
+        }, { key: `barraca:${name}` });
+        return [face.clone().translate(0, 2.06, 1.95), face.rotateY(Math.PI).translate(0, 2.06, -1.95)];
+    };
+    // placa vermelha "PERIGO" em haste amarela e bandeira de balneabilidade, na beira da água
+    {
+        const face = batch.sign(96, 40, 0.84, 0.35, (g, w, h) => {
+            g.fillStyle = '#d3261c';
+            g.fillRect(0, 0, w, h);
+            g.fillStyle = '#ffd94a';
+            g.font = 'bold 23px Arial, sans-serif';
+            g.fillText('PERIGO', w / 2, h / 2 + 1);
+        }, { key: 'praia:perigo' });
+        T.danger = [
+            P.cyl(0.035, 0.045, 3.1, 0, 1.35, 0, 0xe3b52c, 7),
+            P.box(0.9, 0.4, 0.03, 0.1, 2.72, 0, 0xd3261c), P.geo(new THREE.CylinderGeometry(0.2, 0.2, 0.03, 3).rotateX(Math.PI / 2).rotateZ(-Math.PI / 2).translate(0.62, 2.72, 0), 0xd3261c),
+            face.clone().translate(0.08, 2.72, 0.022), face.rotateY(Math.PI).translate(0.08, 2.72, -0.022)
+        ];
+    }
 
     // ---------- carrinhos (milho, sorvete, coco) no passeio ----------
     const cartFor = (color, label) => {
@@ -784,14 +784,22 @@ function templates(batch) {
     // ---------- areia: guarda-sóis, cadeiras, cangas e coolers ----------
     const gores = [];
     const whites = [];
+    const rainbow = [];
     const rim = (k, r, y) => [r * Math.sin((k * Math.PI) / 4), y, r * Math.cos((k * Math.PI) / 4)];
     for (let k = 0; k < 8; k++) {
         const list = k % 2 ? whites : gores;
         list.push([[[0, 2.3, 0], rim(k, 0.72, 2.11), rim(k + 1, 0.72, 2.11)], 0xffffff]);
         list.push([[rim(k, 0.72, 2.11), rim(k, 1.3, 1.82), rim(k + 1, 1.3, 1.82), rim(k + 1, 0.72, 2.11)], 0xffffff]);
         list.push([[rim(k, 1.3, 1.82), rim(k, 1.31, 1.68), rim(k + 1, 1.31, 1.68), rim(k + 1, 1.3, 1.82)], 0xe6e6e6]);
+        // o guarda-sol de aluguel das fotos: gomos vermelhos, amarelos e azuis, com faixa clara no meio
+        const [a, b] = [[0xd32f26, 0xf0c224], [0xf0c224, 0x1f56a8], [0x1f56a8, 0xf4f1ea], [0xf4f1ea, 0xd32f26]][k % 4];
+        rainbow.push([[[0, 2.3, 0], rim(k, 0.72, 2.11), rim(k + 1, 0.72, 2.11)], a]);
+        rainbow.push([[rim(k, 0.72, 2.11), rim(k, 0.92, 2.02), rim(k + 1, 0.92, 2.02), rim(k + 1, 0.72, 2.11)], b]);
+        rainbow.push([[rim(k, 0.92, 2.02), rim(k, 1.3, 1.82), rim(k + 1, 1.3, 1.82), rim(k + 1, 0.92, 2.02)], a]);
+        rainbow.push([[rim(k, 1.3, 1.82), rim(k, 1.31, 1.68), rim(k + 1, 1.31, 1.68), rim(k + 1, 1.3, 1.82)], b]);
     }
     const goreParts = twoSided(cloth(quads(gores)), 0.66);
+    const rainbowParts = [...twoSided(cloth(quads(rainbow)), 0.66), steel(P.cyl(0.019, 0.019, 2.34, 0, 1.15, 0, 0xe4e6e8, 5)), P.cyl(0.02, 0.03, 0.09, 0, 2.33, 0, WHITE, 5)];
     const whiteParts = [...twoSided(cloth(quads(whites)), 0.66), steel(P.cyl(0.019, 0.019, 2.34, 0, 1.15, 0, 0xe4e6e8, 5)), P.cyl(0.02, 0.03, 0.09, 0, 2.33, 0, WHITE, 5)];
     // cadeira de alumínio com lona listrada
     const chairCloth = [];
@@ -813,7 +821,7 @@ function templates(batch) {
     const bucket = [P.cyl(0.11, 0.08, 0.16, 0, 0.08, 0, 0xffffff, 8), P.box(0.03, 0.015, 0.26, 0.22, 0.02, 0.05, 0xf2c230, 0.5)];
     const ball = [P.sphere(0.12, 0, 0.12, 0, 0xffffff, 1, 1, 1, 10, 7), P.cyl(0.1215, 0.1215, 0.035, 0, 0.12, 0, 0xf4f1ea, 10, 0.4, 0.3)];
 
-    Object.assign(T, { goreParts, whiteParts, chairCloth, chairFrame, towelGeo, cooler, bucket, ball });
+    Object.assign(T, { goreParts, whiteParts, rainbowParts, chairCloth, chairFrame, towelGeo, cooler, bucket, ball });
 
     // ---------- traves e redes de vôlei/futevôlei (redes numa malha só) ----------
     T.goal = [
@@ -853,14 +861,16 @@ function templates(batch) {
     }, { glow: 4, rough: 0.15, key: 'abrigo' });
     const stopGeo = [
         P.box(4.3, 0.09, 1.7, 0, 2.52, 0.05, 0x2f3a44), P.box(4.34, 0.16, 0.06, 0, 2.5, 0.9, 0x1c5fa8),
-        glass(P.box(2.7, 1.8, 0.03, -0.62, 1.42, -0.7, 0x7f9ba6)),
+        steel(P.box(2.74, 0.05, 0.05, -0.62, 2.33, -0.7, 0x4a5258)), steel(P.box(2.74, 0.05, 0.05, -0.62, 0.52, -0.7, 0x4a5258)),
         P.box(1.22, 1.8, 0.12, 1.38, 1.42, -0.68, 0x3a4249), ad.clone().translate(1.38, 1.42, -0.612), ad.rotateY(Math.PI).translate(1.38, 1.42, -0.748),
         lit(P.box(3.6, 0.03, 0.12, 0, 2.46, 0.2, 0xffffff), 5)
     ];
     for (const x of [-2.0, 0.74, 2.0]) stopGeo.push(steel(P.box(0.07, 2.5, 0.07, x, 1.25, -0.7, 0x4a5258)));
-    for (let k = 0; k < 3; k++) stopGeo.push(P.box(2.5, 0.03, 0.1, -0.62, 0.48, -0.48 + k * 0.125, WOOD));
+    for (let k = 0; k < 3; k++) stopGeo.push(timber(P.box(2.5, 0.03, 0.1, -0.62, 0.48, -0.48 + k * 0.125, WOOD)));
     stopGeo.push(steel(P.box(0.05, 0.46, 0.3, -1.6, 0.24, -0.36, 0x4a5258)), steel(P.box(0.05, 0.46, 0.3, 0.36, 0.24, -0.36, 0x4a5258)));
     T.stop = stopGeo;
+    T.stopPane = new THREE.BoxGeometry(2.64, 1.76, 0.012).translate(-0.62, 1.425, -0.7);
+    T.stopGlass = new THREE.MeshStandardMaterial({ color: 0xa9c4c6, transparent: true, opacity: 0.2, roughness: 0.04, metalness: 0.1, envMapIntensity: 1.6, depthWrite: false });
 
     // ---------- placas das sete praias, encostadas na mureta ----------
     T.beachSign = BEACHES.map(({ name }) => {
@@ -906,7 +916,7 @@ export function createProps(quality, terrain, batch) {
     const nearOpening = (x, m = 3) => openingsNear.some((o) => Math.abs(o - x) < m);
     const low = quality.id === 'low';
     const T = templates(batch);
-    const kiosks = kioskSpots(0).map((k) => ({ x: k.x, y: LAND_Y, z: k.z, ry: k.ry }));
+    const kiosks = kioskSpots(0).map((k) => ({ x: k.x, y: LAND_Y, z: k.z, ry: k.ry, names: k.names }));
     const kiosksNear = kioskSpots(30);
     const postos = postoSpots(0).map((p) => ({ ...p, y: LAND_Y }));
     const postosNear = postoSpots(30);
@@ -980,8 +990,8 @@ export function createProps(quality, terrain, batch) {
 
     // ---------- quiosques ----------
     batch.add(T.kiosk, kiosks);
-    // cadeiras das mesas, viradas para o centro de cada uma (mesma conta de tableSet)
-    const seats = kiosks.flatMap((k) => [[4.4, 2.6], [-4.4, 2.4], [4.6, -1.2], [-4.5, -1.4]].flatMap(([tx, tz]) => [0, 1, 2, 3].map((c) => {
+    // cadeiras das mesas, viradas para o centro de cada uma (mesma conta de kioskParts)
+    const seats = kiosks.flatMap((k) => KIOSK_TABLES.flatMap(([tx, tz]) => [0, 1, 2, 3].map((c) => {
         const a = (c / 4) * Math.PI * 2 + 0.6;
         const lx = tx + Math.cos(a) * 0.8;
         const lz = tz + Math.sin(a) * 0.8;
@@ -990,8 +1000,13 @@ export function createProps(quality, terrain, batch) {
         return { x: k.x + lx * cs + lz * sn, z: k.z - lx * sn + lz * cs, ry: Math.atan2(-Math.cos(a), -Math.sin(a)) + k.ry };
     })));
     kiosks.forEach((k) => {
-        const face = T.kioskSign[mod(Math.round(k.x / 9), 4)];
-        for (const a of [0, Math.PI]) batch.add(face, [{ ...k, ry: k.ry + a }]);
+        k.names.forEach((name, i) => {
+            const lx = i ? KIOSK_BAY : -KIOSK_BAY;
+            const spot = { x: k.x + lx * Math.cos(k.ry), y: LAND_Y, z: k.z - lx * Math.sin(k.ry), ry: k.ry };
+            batch.add(T.kioskFace, [{ ...spot, color: kioskTint(name) }]);
+            // nome para o mar e, na testeira dos fundos, para a avenida
+            batch.add([kioskSign(batch, name).translate(0, 2.74, 2.68), kioskSign(batch, name).rotateY(Math.PI).translate(0, 2.7, -2.02)], [spot], { cast: false });
+        });
         pools.push({ x: k.x, y: LAND_Y + 0.1, z: k.z, s: 15.5 });
     });
 
@@ -1043,6 +1058,7 @@ export function createProps(quality, terrain, batch) {
         if (inCanal(t.x, 6) || onPlatform(t.x, 4)) return;
         tents.push(at);
         batch.add(T.tent[mod(Math.round(t.x / 7), 4)], [at]);
+        if (t.name) batch.add(T.tentSign(t.name), [at], { cast: false });
     });
 
     // ---------- carrinhos (milho, sorvete, coco) no passeio ----------
@@ -1060,6 +1076,7 @@ export function createProps(quality, terrain, batch) {
 
     // ---------- areia: guarda-sóis, cadeiras, cangas e coolers ----------
     const umbrellas = [];
+    const rentals = [];
     const chairs = [];
     const towels = [];
     const coolers = [];
@@ -1069,24 +1086,32 @@ export function createProps(quality, terrain, batch) {
     // mesma lotação da faixa de areia por metro de orla, onde há areia seca
     const sets = Math.round((quality.beachSets * (X_EAST - X_WEST)) / 670);
     let guard = 0;
-    while (umbrellas.length < sets && guard++ < sets * 8) {
-        const x = X_WEST + rnd() * (X_EAST - X_WEST);
-        const z = 58 + Math.pow(rnd(), 0.8) * 118;
+    while (umbrellas.length + rentals.length < sets && guard++ < sets * 8) {
+        // metade se junta em volta das barracas de aluguel, a outra metade se espalha
+        const host = tents.length && rnd() < 0.5 ? rnd.pick(tents) : null;
+        const x = host ? host.x + (rnd() - 0.5) * 34 : X_WEST + rnd() * (X_EAST - X_WEST);
+        const z = host ? host.z + 7 + rnd() * 30 : 58 + Math.pow(rnd(), 0.8) * 118;
+        if (x < X_WEST || x >= X_EAST) continue;
         if (!hasSand(x) || z > shoreline(x) - 6.5 || inCanal(x, 5) || onPlatform(x)) continue;
+        // onde a areia real é uma nesga cabe menos gente (e a cadeira do corte canônico não sai)
+        const room = bandScale(x, z);
+        if (room < 0.35 || rnd() > room * 1.2) continue;
         // a distância mínima é em metros reais: onde a areia é estreita o corte canônico encolhe
-        const k = Math.max(0.35, bandScale(x, z));
+        const k = room;
         if (beachSpots.some((b) => Math.hypot(b.x - x, (b.z - z) * k) < 4.3)) continue;
         if (tents.some((t) => Math.hypot(t.x - x, (t.z - z) * k) < 5)) continue;
         const y = groundY(x, z);
         const color = rnd.pick(UMB);
         beachSpots.push({ x, z });
-        umbrellas.push({ x, y, z, ry: rnd() * 6, rz: (rnd() - 0.5) * 0.18, color, s: 0.95 + rnd() * 0.2 });
+        const shade = { x, y, z, ry: rnd() * 6, rz: (rnd() - 0.5) * 0.18, s: 0.95 + rnd() * 0.2 };
+        if (host) rentals.push(shade);
+        else umbrellas.push({ ...shade, color });
         const n = 1 + Math.floor(rnd() * 3);
         for (let c = 0; c < n; c++) {
             const offset = c - (n - 1) / 2;
             const cx = x + offset * 0.95;
             const cz = z + (0.86 - Math.abs(offset) * 0.3 + rnd() * 0.22) / k;
-            chairs.push({ x: cx, y: groundY(cx, cz), z: cz, ry: -offset * 0.46, color: rnd.pick(UMB) });
+            chairs.push({ x: cx, y: groundY(cx, cz), z: cz, ry: -offset * 0.46, color: rnd.pick(CHAIR) });
         }
         if (rnd() < 0.58) {
             const tx = x + (rnd() < 0.5 ? -1.45 : 1.45);
@@ -1104,6 +1129,9 @@ export function createProps(quality, terrain, batch) {
     const small = { small: true };
     batch.add(T.goreParts, umbrellas);
     batch.add(T.whiteParts, plain(umbrellas));
+    batch.add(T.rainbowParts, rentals);
+    batch.add(T.danger, lattice(230, 95).filter(([x]) => hasSand(x) && !inCanal(x, 8) && !onPlatform(x, 8))
+        .map(([x]) => ({ x, y: groundY(x, shoreline(x) + 3), z: shoreline(x) + 3, ry: Math.PI })), { small: true });
     batch.add(T.chairCloth, chairs, small);
     batch.add(T.chairFrame, plain(chairs), small);
     batch.add(T.towelGeo, towels, small);
@@ -1136,6 +1164,11 @@ export function createProps(quality, terrain, batch) {
         ? { x: b.x, y: LAND_Y, z: ZONES.cityWalk[1] - 0.9, ry: 0 }
         : { x: b.x, y: LAND_Y, z: ZONES.walk[0] + 0.3, ry: Math.PI }));
     batch.add(T.stop, stops);
+    if (stops.length) {
+        const panes = instances(T.stopPane, T.stopGlass, stops, { cast: false });
+        panes.name = 'abrigoVidro';
+        root.add(panes);
+    }
 
     // Luz quente dos quiosques no piso (as demais lâmpadas iluminam pelo shader, ver lights.js)
     if (pools.length) {
@@ -1157,6 +1190,7 @@ export function createProps(quality, terrain, batch) {
         beachSpots,
         bins,
         tents,
+        courts: nets,
         carts,
         poles: [...walk, ...avenue, ...towers],
         solids: [

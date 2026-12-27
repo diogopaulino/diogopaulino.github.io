@@ -8,6 +8,9 @@
  * aponta para o atlas de placas; peça sem placa usa o texel branco.
  *   emissão = cor · noite · (aSurf.z · 14  +  aSurf.w · refletor de piso)
  *
+ * Superfície fosca sem placa ganha a foto do concreto (triplanar pela face dominante). Madeira
+ * (`timber`) marca a UV com x ≥ 2 e nela guarda os metros ao longo e através do veio.
+ *
  * As peças chegam no corte canônico. `add` leva cada uma, inteira, para o corte real:
  * desloca em z pelo `warpZ` do centro e inclina pelo desvio da faixa naquele ponto, então
  * um gradil comprido acompanha a mureta sem degrau entre um lance e o seguinte. Peça que
@@ -15,11 +18,12 @@
  */
 import * as THREE from 'three';
 import { night } from './lights.js';
+import { wallTexture } from './fachada.js';
 import { LAND_Y, warpZ, warpSlope, bandScale } from './config.js';
 
 const GLOW = 14;
 const ATLAS_W = 2048;
-const ATLAS_H = 1024;
+const ATLAS_H = 2048;
 // O lote é montado e descartado por setor (sectors.js chama build() a cada trecho), então o
 // setor é a fatia: as peças se dividem só por `small` e `cast`, no máximo 4 malhas. Um grupo
 // de miúdos com menos de FOLD triângulos entra no grupo grande de mesma sombra: um draw call
@@ -137,18 +141,53 @@ function bake(items) {
     return out;
 }
 
+const GRAIN = /* glsl */ `
+    grainK = 0.0;
+    if (vMapUv.x > 1.5) {
+        // madeira ao tempo: veio, rachaduras finas e topo mais cinza
+        vec2 g = vec2(vMapUv.x - 2.0, vMapUv.y);
+        grain = texture(uWall, vec3(g / vec2(1.3, 0.42), 4.0)).rgb;
+        diffuseColor.rgb *= 0.42 + 1.16 * grain.r;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.36))), 0.22 * texture(uWall, vec3(g / 2.2, 3.0)).r);
+        grainK = 0.8;
+    } else {
+        diffuseColor *= texture2D(map, vMapUv);
+        if (vMapUv.x < ${(16 / ATLAS_W).toFixed(6)} && vSurf.x > 0.5 && vSurf.y < 0.3 && vSurf.z < 0.01) {
+            vec3 a = abs(vNw);
+            vec2 g = a.y > a.x && a.y > a.z ? vPw.xz : a.x > a.z ? vPw.zy : vPw.xy;
+            // lona e plástico (rugosidade ≥ 0,9) só recebem a variação larga
+            float k = vSurf.x > 0.9 ? 0.3 : 0.75;
+            grain = texture(uWall, vec3(g / 1.7, vSurf.x > 0.68 ? 1.0 : 0.0)).rgb;
+            float wide = texture(uWall, vec3(g.yx / 6.3, 3.0)).r;
+            diffuseColor.rgb *= 1.0 + ((grain.r - 0.5) * 0.7 + (wide - 0.5) * 0.7) * k;
+            // sujeira junto ao piso nas faces em pé
+            diffuseColor.rgb *= 1.0 - 0.22 * k * exp(-max(0.0, vWash.x) * 7.0) * (1.0 - a.y);
+            grainK = 0.5 * k;
+        }
+    }`;
+
 function staticMaterial(map) {
     const material = new THREE.MeshStandardMaterial({ map, vertexColors: true, envMapIntensity: 0.95 });
     material.name = 'orlaStatic';
     material.onBeforeCompile = (sh) => {
         sh.uniforms.uNight = night;
+        sh.uniforms.uWall = { value: wallTexture() };
         sh.vertexShader = sh.vertexShader
-            .replace('#include <common>', '#include <common>\nattribute vec4 aSurf;\nvarying vec4 vSurf;\nvarying vec2 vWash;')
+            .replace('#include <common>', '#include <common>\nattribute vec4 aSurf;\nvarying vec4 vSurf;\nvarying vec2 vWash;\nvarying vec3 vPw;\nvarying vec3 vNw;')
             .replace('#include <begin_vertex>', `#include <begin_vertex>
                 vSurf = aSurf;
-                vWash = vec2((modelMatrix * vec4(position, 1.0)).y - ${LAND_Y.toFixed(2)}, normal.y);`);
+                vPw = (modelMatrix * vec4(position, 1.0)).xyz;
+                vNw = normal;
+                vWash = vec2(vPw.y - ${LAND_Y.toFixed(2)}, normal.y);`);
         sh.fragmentShader = sh.fragmentShader
-            .replace('#include <common>', `#include <common>\nuniform float uNight;\nvarying vec4 vSurf;\nvarying vec2 vWash;\n${WASH_GLSL}`)
+            .replace('#include <common>', `#include <common>\nuniform float uNight;\nvarying vec4 vSurf;\nvarying vec2 vWash;\nvarying vec3 vPw;\nvarying vec3 vNw;\nuniform highp sampler2DArray uWall;\nvec3 grain;\nfloat grainK;\n${WASH_GLSL}`)
+            .replace('#include <map_fragment>', GRAIN)
+            .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+                if (grainK > 0.0) {
+                    vec3 gdx = dFdx(vViewPosition), gdy = dFdy(vViewPosition);
+                    vec2 slope = (grain.gb - 0.5) * grainK;
+                    normal = normalize(normal + normalize(gdx) * slope.x + normalize(gdy) * slope.y);
+                }`)
             .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = max(0.04, vSurf.x);')
             .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurf.y;')
             .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += diffuseColor.rgb * uNight
@@ -161,6 +200,25 @@ function staticMaterial(map) {
 export const steel = (g, rough = 0.36) => surf(g, rough, 0.82);
 export const glass = (g) => surf(g, 0.05, 0.12);
 export const lit = (g, glow, rough = 0.4) => surf(g, rough, 0, glow);
+/** Madeira aparente: guarda na UV os metros ao longo do lado maior da peça (veio) e através dele. */
+export function timber(g, rough = 0.82) {
+    g.computeBoundingBox();
+    const { min, max } = g.boundingBox;
+    const size = [max.x - min.x, max.y - min.y, max.z - min.z];
+    const long = size.indexOf(Math.max(...size));
+    const [a, b] = [0, 1, 2].filter((k) => k !== long);
+    const p = g.attributes.position.array;
+    const n = p.length / 3;
+    const uv = new Float32Array(n * 2);
+    // cada peça começa num ponto diferente da foto
+    const seed = Math.abs(Math.sin(min.x * 12.9 + min.y * 78.2 + min.z * 37.7) * 43758.5) % 1;
+    for (let i = 0; i < n; i++) {
+        uv[i * 2] = 2 + seed * 1.3 + p[i * 3 + long] - [min.x, min.y, min.z][long];
+        uv[i * 2 + 1] = seed * 3.7 + p[i * 3 + a] + p[i * 3 + b];
+    }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    return surf(g, rough);
+}
 export const cloth = (g) => surf(g, 0.92);
 
 export class StaticBatch {
@@ -172,7 +230,8 @@ export class StaticBatch {
         this.g = this.canvas.getContext('2d');
         this.g.fillStyle = '#ffffff';
         this.g.fillRect(0, 0, 16, 16);
-        this.shelf = { x: 20, y: 2, h: 14 };
+        // contorno do que já está pintado no atlas: trechos { x, y, w } da esquerda para a direita
+        this.skyline = [{ x: 0, y: 18, w: 18 }, { x: 18, y: 2, w: ATLAS_W - 18 }];
         this.signs = new Map();
         this.halos = [];
         this.map = new THREE.CanvasTexture(this.canvas);
@@ -224,27 +283,56 @@ export class StaticBatch {
         }
     }
 
+    /** Reserva w × h no ponto mais alto do contorno em que couber (folga de 2 px), ou null. */
+    claim(w, h) {
+        const line = this.skyline;
+        const W = w + 2;
+        let best = null;
+        for (let i = 0; i < line.length; i++) {
+            if (line[i].x + W > ATLAS_W) break;
+            let y = 0;
+            for (let j = i, left = W; left > 0; j++) {
+                y = Math.max(y, line[j].y);
+                left -= line[j].w;
+            }
+            if (y + h + 2 <= ATLAS_H && (!best || y < best.y || (y === best.y && line[i].w < best.w))) best = { x: line[i].x, y, w: line[i].w };
+        }
+        if (!best) return null;
+        const end = best.x + W;
+        const rest = [];
+        for (const s of line) {
+            if (s.x + s.w <= best.x || s.x >= end) rest.push(s);
+            else if (s.x + s.w > end) rest.push({ x: end, y: s.y, w: s.x + s.w - end });
+        }
+        rest.push({ x: best.x, y: best.y + h + 2, w: W });
+        this.skyline = rest.sort((a, b) => a.x - b.x);
+        return { x: best.x, y: best.y, w, h };
+    }
+
     /** Desenha uma placa no atlas e devolve o plano texturizado, pronto para `add`. */
     sign(w, h, width, height, draw, { glow = 0, rough = 0.5, key = null } = {}) {
         // `key` identifica o desenho: a mesma placa pedida por outro setor reaproveita o
         // retângulo já pintado no atlas.
         let spot = key && this.signs.get(key);
         if (!spot) {
-            const s = this.shelf;
-            if (s.x + w + 2 > ATLAS_W) {
-                s.x = 2;
-                s.y += s.h + 2;
-                s.h = 0;
+            // sem vaga no tamanho pedido, a placa entra menor em vez de derrubar o setor
+            for (const k of [1, 0.5, 0.25]) {
+                spot = this.claim(Math.ceil(w * k), Math.ceil(h * k));
+                if (spot) break;
             }
-            spot = { x: s.x, y: s.y };
-            if (spot.y + h > ATLAS_H) throw new Error('Atlas de placas cheio');
-            s.x += w + 2;
-            s.h = Math.max(s.h, h);
+            if (!spot) {
+                console.warn('Orla: atlas de placas cheio', key);
+                spot = { x: 2, y: 2, w: 12, h: 12, painted: true };
+            }
+        }
+        if (!spot.painted) {
+            spot.painted = true;
             this.g.save();
             this.g.beginPath();
-            this.g.rect(spot.x, spot.y, w, h);
+            this.g.rect(spot.x, spot.y, spot.w, spot.h);
             this.g.clip();
             this.g.translate(spot.x, spot.y);
+            this.g.scale(spot.w / w, spot.h / h);
             this.g.textAlign = 'center';
             this.g.textBaseline = 'middle';
             draw(this.g, w, h);
@@ -256,7 +344,7 @@ export class StaticBatch {
         const p = new THREE.PlaneGeometry(width, height);
         const uv = p.attributes.uv;
         for (let i = 0; i < uv.count; i++) {
-            uv.setXY(i, (x + 1 + uv.getX(i) * (w - 2)) / ATLAS_W, 1 - (y + 1 + (1 - uv.getY(i)) * (h - 2)) / ATLAS_H);
+            uv.setXY(i, (x + 1 + uv.getX(i) * (spot.w - 2)) / ATLAS_W, 1 - (y + 1 + (1 - uv.getY(i)) * (spot.h - 2)) / ATLAS_H);
         }
         p.setAttribute('color', new THREE.BufferAttribute(new Float32Array(p.attributes.position.count * 3).fill(1), 3));
         return surf(p, rough, 0, glow);

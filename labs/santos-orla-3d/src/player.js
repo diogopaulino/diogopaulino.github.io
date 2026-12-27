@@ -15,11 +15,16 @@
  *
  * Colisão (círculo de raio r no plano XZ), legível e sem prender:
  *   - fachadas (z ≥ −30 + r), limites leste/oeste, profundidade máxima no mar;
- *   - obstáculos sólidos (quiosques, fontes, postos, marcos): círculos e retângulos;
+ *   - tudo que tem corpo no cenário e os canteiros: mapa de ocupação (space.js);
+ *   - carros (retângulos) e pessoas (círculos), que se mexem;
  *   - canais abertos (jardim e areia): atravessa-se pela calçada, passarela ou passeio;
  *   - mureta da praia: só passa pelos acessos (rampas), canais e plataformas;
- *   - desliza eixo a eixo; se já estiver dentro de algo (teleporte), o passo é liberado
+ *   - desliza: tenta o rumo pedido e desvios de ±25°, ±50° e ±75° (passo · cos); se já estiver dentro de algo (teleporte), o passo é liberado
  *     para ele sair — nunca trava. A velocidade vira o deslocamento real (bater zera).
+ *
+ * Sentar: `sit(lugar)` leva o corpo até o assento em 0,6 s misturando a pose em pé com a
+ *   sentada; qualquer comando de andar levanta para o lado livre mais próximo.
+ * Mar: de roupa, só até molhar a canela (0,3 m). `wear` troca o avatar pelo de banho.
  *
  * Coordenadas: (x, z) é a posição real no mundo, em metros; a velocidade também é real.
  * `cz` é o mesmo ponto no corte canônico (config.unwarpZ): é nele que valem as regras de
@@ -27,13 +32,14 @@
  * coordenadas reais.
  */
 import * as THREE from 'three';
-import { person, stride, ride } from './people.js';
+import { person, stride, ride, pose } from './people.js';
+import { clipOf, locomotion, motionReady, play, strideLength } from './motion.js';
 import { loadAvatar, createAvatarHuman } from './avatars.js';
 import { P, propMaterial } from './props.js';
 import { poseHuman } from '../../shared/gfx/human.js';
 import { clamp, damp, smoothstep, lerp } from '../../shared/gfx/core.js';
 import {
-    WALK_WEST, WALK_EAST, CANALS, WALK, BIKE, ZONES, FOOTBRIDGE_Z, PLATFORMS, platformAt, groundY, seaDepth, shoreline, canalEnd,
+    WALK_WEST, WALK_EAST, CANALS, WALK, BIKE, ZONES, FOOTBRIDGE_Z, beachBridgeAt, PLATFORMS, platformAt, groundY, seaDepth, shoreline, canalEnd,
     warpZ, unwarpZ, hasSand
 } from './config.js';
 import { isOpening } from './terrain.js';
@@ -49,8 +55,12 @@ function wallGap(x) {
     return false;
 }
 const TAU = Math.PI * 2;
+const SLIDE = [0.44, -0.44, 0.87, -0.87, 1.31, -1.31];
 
 const HERO_HEIGHT = 1.78;
+
+/** Avatar do visitante em roupa de banho, para entrar no mar. */
+export const loadBather = () => loadAvatar(new URL('../assets/gente/h5.bin', import.meta.url).href, { normalMap: false });
 
 /** Busca o avatar do visitante (malha + cor + relevo, ~400 KB); `null` se não chegar. */
 export function loadHero() {
@@ -77,8 +87,16 @@ export class Player {
         this.lean = 0;
         this.pedal = 0;
         this.spawn = spawn;
-        this.blockers = [];
+        this.blockers = [];       // carros
+        this.people = [];         // quem está por perto { x, z, r }
+        this.space = null;        // mapa de ocupação do cenário
+        this.seat = null;
+        this.seated = 0;          // 0 em pé … 1 sentado
+        this.bather = false;
+        this.wantsSwim = false;
         this.travelled = 0;       // m percorridos (onboarding)
+        this.pace = 0;            // velocidade do corpo (m/s ÷ escala), suavizada
+        this.bank = this.gaze = 0;
 
         this.root = new THREE.Group();
         this.root.name = 'player';
@@ -120,6 +138,8 @@ export class Player {
     }
 
     reset(x = this.spawn.x, z = this.spawn.z, yaw = Math.PI * 0.5) {
+        this.seat = null;
+        this.seated = 0;
         this.x = x;
         this.z = z;
         this.cz = unwarpZ(x, z);
@@ -142,6 +162,50 @@ export class Player {
         return this.cz <= ZONES.wall || !!platformAt(this.x, this.cz);
     }
 
+    /** Senta em { x, y, z, ry, lift, mode, name } (coordenadas reais). */
+    sit(seat) {
+        if (this.riding || this.seat) return;
+        this.seat = seat;
+        this.from = { x: this.x, z: this.z };
+        this.idleT = 0;
+        this.vx = this.vz = this.speed = 0;
+    }
+
+    /** Levanta para a frente do assento ou, se não couber, para o lado livre mais próximo. */
+    stand() {
+        const s = this.seat;
+        if (!s) return;
+        this.seat = null;
+        let spot = [this.from.x, this.from.z];
+        search: for (const d of [0.7, 0.95, 1.25]) {
+            for (const a of [0, 0.6, -0.6, 1.2, -1.2, 2, -2, Math.PI]) {
+                const x = s.x + Math.sin(s.ry + a) * d;
+                const z = s.z + Math.cos(s.ry + a) * d;
+                if (!this.space?.solid(x, z, WALK.radius)) {
+                    spot = [x, z];
+                    break search;
+                }
+            }
+        }
+        [this.x, this.z] = spot;
+        this.cz = unwarpZ(this.x, this.z);
+        this.rise = { x: s.x, y: s.y + s.lift - 0.52 * this.mesh.scale.y, z: s.z };
+    }
+
+    /** Troca o corpo do visitante (roupa de rua ou de banho). */
+    wear(avatar, bather) {
+        const next = createAvatarHuman(avatar, { height: HERO_HEIGHT });
+        next.object.rotation.copy(this.mesh.rotation);
+        next.object.visible = this.mesh.visible;
+        next.object.frustumCulled = false;
+        this.tilt.remove(this.mesh);
+        this.human = next;
+        this.mesh = next.object;
+        this.tilt.add(this.mesh);
+        this.bather = bather;
+        this.wantsSwim = false;
+    }
+
     /** Monta/desmonta. Retorna texto curto para o HUD. */
     toggleBike() {
         if (this.riding) {
@@ -162,6 +226,7 @@ export class Player {
 
     /** Rótulo do andar atual (HUD). */
     get gait() {
+        if (this.seat) return 'Sentado';
         if (this.riding) return this.speed < 0.2 ? 'Bike parada' : 'Pedalando';
         if (this.speed < 0.15) return 'Parado';
         const depth = platformAt(this.x, this.cz) ? 0 : seaDepth(this.cz, this.x);
@@ -176,7 +241,7 @@ export class Player {
         this.tilt.rotation.z = -this.lean;
         this.bike.visible = this.crank.visible = this.riding;
         if (this.riding) {
-            this.mesh.rotation.y = 0;
+            this.mesh.rotation.set(0, 0, 0);
             this.crank.rotation.x = this.pedal;
             const m = this.wheelPose;
             // Giro no eixo local e depois direção, em volta do próprio cubo.
@@ -189,11 +254,54 @@ export class Player {
             return;
         }
         this.human.bones.hips.position.z = 0;
+        this.seated = clamp(this.seated + (this.seat ? dt : -dt) / 0.6, 0, 1);
+        const s = this.seat;
+        if (s || this.seated > 0) {
+            // a meio caminho entre o pé no chão e o assento
+            const k = smoothstep(0, 1, this.seated);
+            const a = s ? this.from : this;
+            const b = s ? { x: s.x, y: s.y + s.lift - 0.52 * this.mesh.scale.y, z: s.z } : this.rise;
+            this.root.position.set(lerp(a.x, b.x, k), lerp(groundY(a.x, unwarpZ(a.x, a.z)), b.y, k), lerp(a.z, b.z, k));
+            if (s) {
+                this.x = this.root.position.x;
+                this.z = this.root.position.z;
+                this.cz = unwarpZ(this.x, this.z);
+                this.yaw += Math.atan2(Math.sin(s.ry - this.yaw), Math.cos(s.ry - this.yaw)) * (1 - Math.exp(-7 * dt));
+                this.root.rotation.y = this.yaw;
+            }
+            this.mesh.rotation.y = damp(this.mesh.rotation.y, 0, 8, dt);
+            this.mesh.rotation.z = 0;
+            this.idleT += dt;
+            const mode = s?.mode ?? 'sit';
+            const rest = clipOf('m', 'idle1');
+            const sit = clipOf('m', mode === 'drink' ? 'table1' : 'sit1');
+            if (rest && sit && mode !== 'lounge') {
+                play(this.human, rest, this.idleT / rest.dur);
+                play(this.human, sit, this.idleT / sit.dur, k);
+            } else pose(this.human, k > 0.5 ? mode : 'idle', this.idleT);
+            return;
+        }
         // A malha segue o deslocamento real. A câmera mantém a direção do olhar.
         const angle = this.speed > 0.15 ? Math.atan2(this.vx, this.vz) - this.yaw : 0;
         const delta = angle - this.mesh.rotation.y;
         this.mesh.rotation.y += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-13 * dt));
-        if (this.speed > 0.15) {
+        if (motionReady()) {
+            this.idleT += dt;
+            // o corpo leva ~0,12 s para trocar de andadura; no salto da curva, inclina para dentro
+            this.pace = damp(this.pace, this.speed / this.mesh.scale.y, 9, dt);
+            const takes = ['idle1', 'idle3', 'idle2', 'idle5'];
+            const turnAt = Math.floor(this.idleT / 11) % takes.length;
+            const clip = clipOf('m', takes[turnAt]);
+            locomotion(this.human, 'm', this.phase / TAU, this.pace, { clip, u: (this.idleT % 11) / clip.dur });
+            const spin = dt > 0 ? Math.atan2(Math.sin(delta), Math.cos(delta)) : 0;
+            this.bank = damp(this.bank, clamp(spin * this.pace * 0.09, -0.16, 0.16), 6, dt);
+            this.mesh.rotation.z = -this.bank;
+            // o rosto procura para onde a câmera olha
+            const look = clamp(-this.mesh.rotation.y, -0.7, 0.7);
+            this.gaze = damp(this.gaze, look, 5, dt);
+            this.human.bones.neck.rotation.y += this.gaze * 0.4;
+            this.human.bones.head.rotation.y += this.gaze * 0.5;
+        } else if (this.speed > 0.15) {
             stride(this.human, this.phase, this.speed);
         } else {
             this.idleT += dt;
@@ -203,8 +311,12 @@ export class Player {
 
     /** (nx, nz) no corte canônico; os obstáculos são testados na posição real correspondente. */
     blocked(nx, nz, r) {
-        // obstáculos sólidos (quiosques, fontes, edifícios): círculos e retângulos
         const rz = warpZ(nx, nz);
+        if (this.space?.solid(nx, rz, r)) return true;
+        for (let i = 0; i < this.people.length; i++) {
+            const p = this.people[i];
+            if ((nx - p.x) ** 2 + (rz - p.z) ** 2 < (p.r + r) ** 2) return true;
+        }
         for (let i = 0; i < this.blockers.length; i++) {
             const b = this.blockers[i];
             if (b.r ? (nx - b.x) ** 2 + (rz - b.z) ** 2 < (b.r + r) ** 2
@@ -224,6 +336,11 @@ export class Player {
         }
         // Onde não há areia (cais da Ponta da Praia) a mureta é contínua: só os píeres avançam.
         if (nz > ZONES.wall && !here && !platformAt(nx, nz) && !hasSand(nx)) return true;
+        // de roupa, só até a canela
+        if (!this.bather && !here && !platformAt(nx, nz) && seaDepth(nz, nx) > 0.3) {
+            this.wantsSwim = true;
+            return true;
+        }
         // bike não entra no mar
         if (this.riding && !here && !platformAt(nx, nz) && seaDepth(nz, nx) > 0.25) return true;
         // canais
@@ -233,7 +350,7 @@ export class Player {
             if (Math.abs(nx - c.x) < half) {
                 const inGarden = nz > ZONES.garden[0] + 0.3 && nz < ZONES.promenade[0] - 0.3
                     && !(nz > FOOTBRIDGE_Z[0] + 0.3 && nz < FOOTBRIDGE_Z[1] - 0.3);
-                const inSand = nz > ZONES.wall + 0.1 && nz < canalEnd(c) + r;
+                const inSand = nz > ZONES.wall + 0.1 && nz < canalEnd(c) + r && !beachBridgeAt(nx, nz);
                 if (inGarden || inSand) return true;
             }
         }
@@ -257,11 +374,22 @@ export class Player {
         if (crossing && !wallGap(nx)) {
             nz = this.cz < ZONES.wall ? Math.min(nz, ZONES.wall - 0.45) : Math.max(nz, ZONES.wall + 0.45);
         }
-        // obstáculos: desliza em cada eixo; se já estiver dentro, deixa sair
+        // obstáculos: desliza pelo desvio que mais avança; se já estiver dentro, deixa sair
         if (this.blocked(nx, nz, r) && !this.blocked(this.x, this.cz, r)) {
-            if (!this.blocked(this.x, nz, r)) nx = this.x;
-            else if (!this.blocked(nx, this.cz, r)) nz = this.cz;
-            else { nx = this.x; nz = this.cz; }
+            const dx = nx - this.x;
+            const dz = nz - this.cz;
+            nx = this.x;
+            nz = this.cz;
+            for (const a of SLIDE) {
+                const c = Math.cos(a) * Math.cos(a);
+                const s = Math.sin(a) * Math.cos(a);
+                const tx = this.x + dx * c - dz * s;
+                const tz = this.cz + dx * s + dz * c;
+                if (this.blocked(tx, tz, r) || (tz - ZONES.wall) * (this.cz - ZONES.wall) < 0) continue;
+                nx = tx;
+                nz = tz;
+                break;
+            }
         }
         const z = warpZ(nx, nz);
         const dist = Math.hypot(nx - this.x, z - z0);
@@ -288,6 +416,14 @@ export class Player {
             this.lean = damp(this.lean, 0, 6, dt);
             this.sync(dt);
             return;
+        }
+        if (this.seat) {
+            if (this.seated < 1 || Math.hypot(input.forward, input.strafe) < 0.4) {
+                this.speed = 0;
+                this.sync(dt);
+                return;
+            }
+            this.stand();
         }
         if (this.riding) this._updateBike(dt, input);
         else this._updateWalk(dt, input);
@@ -328,7 +464,7 @@ export class Player {
         this.vx = (this.x - x0) / dt;
         this.vz = (this.z - z0) / dt;
         this.speed = dist / dt;
-        const cycle = this.speed < WALK.speed
+        const cycle = motionReady() ? strideLength('m', this.speed / this.mesh.scale.y) * this.mesh.scale.y : this.speed < WALK.speed
             ? lerp(WALK.cycleWalk, WALK.cycleRun, smoothstep(WALK.strollSpeed, WALK.speed, this.speed))
             : lerp(WALK.cycleRun, WALK.cycleSprint, smoothstep(WALK.speed, WALK.runSpeed, this.speed));
         this.phase = (this.phase + (dist * TAU) / cycle) % (TAU * 1000);

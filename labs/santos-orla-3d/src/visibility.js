@@ -11,9 +11,15 @@
  * InstancedMesh que um setor acabou de gerar (mesma geometria e material = mesmo lote) e
  * `drop` devolve as vagas quando o setor sai de cena. O número de draw calls não cresce
  * com a quantidade de setores carregados.
+ *
+ * Espécie com `geometry.userData.near` tem um segundo lote: quem está a menos de NEAR metros
+ * (ou a 40 % disso no nível médio; `nearReach` encurta por espécie) sai na malha detalhada
+ * e o resto na comum.
  */
 import * as THREE from 'three';
 import { shadowSubset } from './flora.js';
+
+const NEAR = 54;
 
 export function createVisibility(quality) {
     const root = new THREE.Group();
@@ -25,9 +31,53 @@ export function createVisibility(quality) {
     const small = quality.id === 'low';
     const prev = new THREE.Matrix4().makeScale(0, 0, 0);
     const picked = [];
+    const close = [];
     const slots = [];
+    const nearReach = quality.id === 'high' ? NEAR : NEAR * 0.4;
     const byRank = (a, b) => a.rank - b.rank;
     let night = 0;
+
+    function allocate(b, geometry, old) {
+        const mesh = new THREE.InstancedMesh(geometry, b.material, b.capacity);
+        if (b.colored) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(b.capacity * 3).fill(1), 3);
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        mesh.instanceColor?.setUsage(THREE.DynamicDrawUsage);
+        mesh.castShadow = b.cast;
+        mesh.receiveShadow = b.receive;
+        mesh.renderOrder = b.renderOrder;
+        mesh.frustumCulled = false;
+        mesh.name = b.name;
+        if (b.cast) shadowSubset(mesh);
+        if (old) {
+            root.remove(old);
+            old.dispose();
+        }
+        root.add(mesh);
+        return mesh;
+    }
+
+    /** Grava no lote só as vagas cujo ocupante mudou desde o último quadro. */
+    function write(b, mesh, order, list, casters) {
+        const { initial, tint } = b;
+        const dst = mesh.instanceMatrix.array;
+        const colors = mesh.instanceColor?.array;
+        let count = 0, dirty = false;
+        for (const { i } of list) {
+            if (order[count] !== i) {
+                order[count] = i;
+                for (let j = 0; j < 16; j++) dst[count * 16 + j] = initial[i * 16 + j];
+                if (tint) for (let j = 0; j < 3; j++) colors[count * 3 + j] = tint[i * 3 + j];
+                dirty = true;
+            }
+            count++;
+        }
+        mesh.count = count;
+        mesh.userData.casters = casters;
+        if (dirty) {
+            mesh.instanceMatrix.needsUpdate = true;
+            if (tint) mesh.instanceColor.needsUpdate = true;
+        }
+    }
 
     function rebuild(b) {
         let total = 0;
@@ -35,23 +85,11 @@ export function createVisibility(quality) {
         b.total = total;
         if (total > b.capacity || !b.mesh) {
             b.capacity = Math.max(16, Math.ceil(total * 1.35));
-            const old = b.mesh;
-            const mesh = new THREE.InstancedMesh(b.geometry, b.material, b.capacity);
-            if (b.colored) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(b.capacity * 3).fill(1), 3);
-            mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-            mesh.instanceColor?.setUsage(THREE.DynamicDrawUsage);
-            mesh.castShadow = b.cast;
-            mesh.receiveShadow = b.receive;
-            mesh.renderOrder = b.renderOrder;
-            mesh.frustumCulled = false;
-            mesh.name = b.name;
-            if (b.cast) shadowSubset(mesh);
-            if (old) {
-                root.remove(old);
-                old.dispose();
+            b.mesh = allocate(b, b.geometry, b.mesh);
+            if (b.near) {
+                b.nearMesh = allocate(b, b.near, b.nearMesh);
+                b.nearOrder = new Int32Array(b.capacity);
             }
-            root.add(mesh);
-            b.mesh = mesh;
             b.order = new Int32Array(b.capacity);
         }
         b.initial = new Float32Array(total * 16);
@@ -74,6 +112,7 @@ export function createVisibility(quality) {
             at += part.count;
         }
         b.order.fill(-1);
+        b.nearOrder?.fill(-1);
         while (slots.length < total) slots.push({ i: 0, rank: 0 });
         if (b.fixed) {
             b.mesh.instanceMatrix.array.set(b.initial);
@@ -83,6 +122,7 @@ export function createVisibility(quality) {
             b.mesh.count = total;
         }
         b.mesh.visible = total > 0 && (!b.nightOnly || night > 0.04);
+        if (b.nearMesh) b.nearMesh.visible = b.mesh.visible;
         prev.makeScale(0, 0, 0);
     }
 
@@ -108,7 +148,7 @@ export function createVisibility(quality) {
                     if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
                     const r = m.geometry.boundingSphere.radius;
                     batches.set(key, b = {
-                        geometry: m.geometry, material: m.material, parts: new Map(), capacity: 0, mesh: null,
+                        geometry: m.geometry, near: m.geometry.userData.near, nearLimit: (nearReach * (m.geometry.userData.nearReach ?? 1)) ** 2, material: m.material, parts: new Map(), capacity: 0, mesh: null,
                         cast: m.castShadow, receive: m.receiveShadow, renderOrder: m.renderOrder, colored: !!m.instanceColor,
                         name: m.name || 'lote', vegetation, fixed: !!m.userData.fixed, nightOnly: !!m.userData.nightOnly,
                         // peça unitária esticada pela instância (varanda, gradil) informa o próprio alcance
@@ -150,11 +190,9 @@ export function createVisibility(quality) {
             const len2 = dx * dx + dz * dz;
             for (const b of batches.values()) {
                 if (b.fixed || !b.total || !b.mesh.visible) continue;
-                const { mesh, bounds, order, initial, tint, limit, vegetation } = b;
-                const dst = mesh.instanceMatrix.array;
-                const colors = mesh.instanceColor?.array;
-                let count = 0, casters = 0, dirty = false;
-                picked.length = 0;
+                const { mesh, bounds, order, initial, limit, vegetation } = b;
+                let casters = 0, nearCasters = 0;
+                picked.length = close.length = 0;
                 // Não cortar os detalhes na vista aérea. Aumentar o alcance já na subida.
                 const distance = limit + 3 * Math.max(0, cam.y - 5);
                 for (let i = 0; i < b.total; i++) {
@@ -179,27 +217,18 @@ export function createVisibility(quality) {
                         if (!frustum.intersectsSphere(sphere)) continue;
                     }
                     const casts = mesh.castShadow && fx * fx + fz * fz < (br + shadowRadius) ** 2;
-                    if (casts) casters++;
-                    const slot = slots[picked.length];
+                    const list = b.near && d2 < b.nearLimit ? close : picked;
+                    if (casts) list === close ? nearCasters++ : casters++;
+                    const slot = slots[picked.length + close.length];
                     slot.i = i;
                     slot.rank = (casts ? 0 : 1e4) + Math.floor(Math.sqrt(d2) / 8);
-                    picked.push(slot);
+                    list.push(slot);
                 }
                 picked.sort(byRank);
-                for (const { i } of picked) {
-                    if (order[count] !== i) {
-                        order[count] = i;
-                        for (let j = 0; j < 16; j++) dst[count * 16 + j] = initial[i * 16 + j];
-                        if (tint) for (let j = 0; j < 3; j++) colors[count * 3 + j] = tint[i * 3 + j];
-                        dirty = true;
-                    }
-                    count++;
-                }
-                mesh.count = count;
-                mesh.userData.casters = casters;
-                if (dirty) {
-                    mesh.instanceMatrix.needsUpdate = true;
-                    if (tint) mesh.instanceColor.needsUpdate = true;
+                write(b, mesh, order, picked, casters);
+                if (b.near) {
+                    close.sort(byRank);
+                    write(b, b.nearMesh, b.nearOrder, close, nearCasters);
                 }
             }
         }

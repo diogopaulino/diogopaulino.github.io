@@ -20,7 +20,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { pbr, textureSet } from '../../shared/gfx/textures.js';
+import { pbr } from '../../shared/gfx/textures.js';
 import { applyWorldUV, fbm2, seeded } from '../../shared/gfx/core.js';
 import { GroundBatch, S, groundMaterial } from './ground.js';
 import {
@@ -28,6 +28,7 @@ import {
     SECTOR_SEED, WORLD_EAST, S0, PROFILE_X0, GARDEN_EDGE, warpZ, unwarpZ, gardenKind, gardenWidth, hasSand, canalsHere
 } from './config.js';
 import { REAL } from './orla-real.js';
+import { canalWaterMesh } from './water.js';
 import { kioskSpots, postoSpots, KIOSK_Z } from './props.js';
 
 export { X_WEST, X_EAST };
@@ -167,11 +168,10 @@ function flowerBedGeometry(cx, cz, rx, rz, rot, curbList, soilList) {
 
 // Balaustrada histórica da Ponta da Praia: vãos circulares reais na alvenaria,
 // pilaretes clássicos com capitel moldurado e guarda-corpo superior boleado.
-function balustrade(parts, curbParts, x0, x1) {
+function balustrade(parts, curbParts, x0, x1, z = ZONES.wall) {
     const span = x1 - x0;
     const n = Math.max(1, Math.round(span / 3.5));
     const step = span / n;
-    const z = ZONES.wall;
     const member = (list, a, b, y0, y1, r) => list.push(box(a, b, LAND_Y + y0, LAND_Y + y1, z - r, z + r));
     member(parts, x0, x1, 0, 0.18, 0.19);
     member(curbParts, x0, x1, 0.79, 0.93, 0.21);
@@ -314,27 +314,21 @@ export function crossPathsIn(x0, x1) {
 }
 
 let shared = null;
-export function materials() {
+export function materials(low = false) {
     if (shared) return shared;
     const uTime = { value: 0 };
-    const canalNormal = textureSet('waterNormal').normalMap.clone();
-    canalNormal.needsUpdate = true;
-    // água de canal urbano: turva, esverdeada, com reflexo só no ângulo rasante
-    const canalMat = new THREE.MeshStandardMaterial({ color: 0x333a26, roughness: 0.12, envMapIntensity: 0.62, normalMap: canalNormal });
-    canalMat.normalScale.set(0.16, 0.16);
-    return shared = { uTime, canalNormal, canalMat, surface: groundMaterial(512, uTime) };
+    return shared = { uTime, surface: groundMaterial(low ? 512 : 1024, uTime) };
 }
-/** Avança a animação do chão (espraiamento na areia) e da água dos canais. */
+/** Avança a animação do chão (espraiamento na areia). */
 export function updateTerrain(t) {
     if (!shared) return;
     shared.uTime.value = t;
-    shared.canalNormal.offset.set(t * 0.012, t * 0.035);
 }
 
 export function createTerrain(quality) {
     const root = new THREE.Group();
     root.name = 'terrain';
-    const { surface, canalMat } = materials();
+    const { surface } = materials(quality.id === 'low');
     const G = {
         asphalt: [], concreteFlat: [], concreteCast: [], mosaic: [], bike: [], lawn: [], sand: [],
         curb: [], wall: [], path: [], soil: [], crosswalk: [], avenue: [], canal: [], inland: [], rail: []
@@ -627,17 +621,8 @@ export function createTerrain(quality) {
         for (const z of [ZONES.cityWalk[0] + 0.25, ZONES.garden[0] - 0.25, ZONES.promenade[0] + 0.25]) {
             const xL = c.x - (hw + t / 2);
             const xR = c.x + (hw + t / 2);
-            G.wall.push(box(xL - 0.22, xR + 0.22, LAND_Y, LAND_Y + 0.52, z - 0.2, z + 0.2, 1.6));
-            G.curb.push(box(xL - 0.25, xR + 0.25, LAND_Y + 0.52, LAND_Y + 0.58, z - 0.24, z + 0.24, 1.2));
-            const rail = new THREE.CylinderGeometry(0.034, 0.034, xR - xL, 6, 1, true);
-            rail.rotateZ(Math.PI / 2);
-            rail.translate(c.x, LAND_Y + 0.94, z);
-            G.rail.push(applyWorldUV(rail, 1));
-            for (const dx of [-hw * 0.5, 0, hw * 0.5]) {
-                const post = new THREE.CylinderGeometry(0.028, 0.028, 0.38, 5, 1, true);
-                post.translate(c.x + dx, LAND_Y + 0.75, z);
-                G.rail.push(applyWorldUV(post, 1));
-            }
+            // mureta dos canais: a mesma balaustrada de vãos circulares, entre pilaretes
+            balustrade(G.wall, G.curb, xL - 0.22, xR + 0.22, z);
         }
 
         // Comporta de drenagem realista embutida sob o nível do passeio (sem bloquear a vista do mar!)
@@ -686,10 +671,7 @@ export function createTerrain(quality) {
         // a água segue a calha: mesma deformação do chão
         const p = merged.attributes.position;
         for (let i = 0; i < p.count; i++) p.setZ(i, warpZ(p.getX(i), p.getZ(i)));
-        const water = new THREE.Mesh(merged, canalMat);
-        water.name = 'canalWater';
-        water.receiveShadow = true;
-        root.add(water);
+        root.add(canalWaterMesh(merged));
         canalWater.forEach((g) => g.dispose());
     }
     const x0 = X_WEST;

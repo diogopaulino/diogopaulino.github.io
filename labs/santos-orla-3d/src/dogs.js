@@ -1,5 +1,6 @@
 /**
- * Cães da orla: beagle e pastor-alemão da Microsoft Rocketbox Avatar Library (MIT), convertidos
+ * Cães da orla: beagle e pastor-alemão da Microsoft Rocketbox Avatar Library (MIT) e oito raças
+ * esculpidas sobre eles (racas.py: caramelo, labrador, salsicha, pug, husky…), convertidos
  * por assets/gente/conversor/cao.py para o mesmo formato GNT1 da gente (avatars.js), com o
  * esqueleto reduzido a 17 ossos — quadril, peito, pescoço, cabeça, cauda e 4 pernas × 3
  * segmentos. Dezessete é de propósito: o cão ocupa uma linha da textura de ossos da multidão

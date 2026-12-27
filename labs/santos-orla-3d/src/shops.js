@@ -1,0 +1,265 @@
+/**
+ * Comércio da orla: vitrines no térreo da 1ª fila e quatro estabelecimentos em lote próprio.
+ *
+ * MEDIDA: nome e posição de cada loja (Overture Maps); lotes do McDonald's, da Churrascaria
+ * Tertúlia, do posto Rede Sete e da Escolástica Rosa (OpenStreetMap), com a altura de 7 a 8 m
+ * e as cores que o mapa traz (Escolástica Rosa amarela de telhado vermelho).
+ * ESTIMATIVA (sem foto livre): desenho das vitrines, dos toldos e desses quatro prédios; o
+ * McDonald's segue o padrão atual da rede. O quiosque D'Boa Açaí tem o nome e a avenida na
+ * base, mas o ponto exato no passeio da Ponta da Praia é do modelo.
+ */
+import * as THREE from 'three';
+import { S0, X_WEST, X_EAST, ZONES, LAND_Y, warpZ, unwarpZ, mapX, mapZ } from './config.js';
+import { BUILDINGS, buildingFrame } from './city.js';
+import { BRANDS } from './fachadas.js';
+import { surf, steel, glass, lit, cloth } from './batch.js';
+import { S } from './ground.js';
+import { P } from './props.js';
+import { WHITE, dressed, frame, boxGeo, hipRoofGeo } from './masonry.js';
+import { kioskParts, kioskSign, KIOSK_BAY } from './kiosks.js';
+
+const COLORS = {
+    comida: [['#a3231f', '#fff3d6'], ['#1f2a36', '#f4c95d'], ['#7a3b12', '#ffe9c2']], bar: [['#15191f', '#f0a91e'], ['#0f3d2e', '#f3e6c0'], ['#8a1c1c', '#ffffff']],
+    padaria: [['#6b3e1d', '#ffe8bd'], ['#b5651d', '#fff8ea']], sorvete: [['#d63384', '#ffffff'], ['#1c9bb8', '#ffffff'], ['#6a2c91', '#e9ff70']], mercado: [['#0c7a3f', '#ffffff']],
+    hotel: [['#1b2b44', '#e8d9a8'], ['#ede6d6', '#3a2f22']], loja: [['#ffffff', '#1b1b1f'], ['#22577a', '#ffffff'], ['#f2c230', '#2b2118']], servico: [['#e9eef0', '#1c4a63'], ['#2f3b46', '#ffffff']]
+};
+const pick = (list, name) => {
+    let h = 7;
+    for (const c of name) h = (h * 33 + c.charCodeAt(0)) >>> 0;
+    return list[h % list.length];
+};
+const hex = (c) => new THREE.Color(c).getHex();
+
+/** Letreiro de fachada; a arte tem 208 × 34 px. */
+function fascia(batch, name, [bg, fg], w, h, x, y, z, glow = 3) {
+    return surf(batch.sign(208, 34, w, h, (g, sw, sh) => {
+        g.fillStyle = bg;
+        g.fillRect(0, 0, sw, sh);
+        g.fillStyle = fg;
+        let size = 25;
+        do g.font = `700 ${size}px Arial, sans-serif`; while (g.measureText(name).width > sw - 14 && --size > 8);
+        g.fillText(name, sw / 2, sh / 2 + 1);
+    }, { glow, key: `loja:${name}` }), 0.5, 0, glow).translate(x, y, z);
+}
+
+/** Mesa de calçada com duas cadeiras. */
+function table(x, z, color) {
+    const out = [steel(P.cyl(0.34, 0.34, 0.04, x, 0.74, z, 0xe9e6df, 12), 0.5), steel(P.cyl(0.03, 0.03, 0.72, x, 0.37, z, 0x5d6266, 6)), steel(P.cyl(0.2, 0.22, 0.03, x, 0.02, z, 0x5d6266, 10))];
+    for (const s of [-1, 1]) {
+        out.push(P.box(0.4, 0.04, 0.4, x + s * 0.62, 0.45, z, color), P.box(0.04, 0.42, 0.4, x + s * 0.82, 0.68, z, color));
+        for (const u of [-0.16, 0.16]) for (const v of [-0.16, 0.16]) out.push(P.box(0.03, 0.45, 0.03, x + s * 0.62 + u, 0.22, z + v, color));
+    }
+    return out;
+}
+
+/** Base comercial de um prédio: volume de 1,6 m à frente da torre, dividido entre as lojas. */
+function storefront(site, b) {
+    const { batch } = site;
+    const m = buildingFrame({ ...b, lean: 0 }, new THREE.Matrix4());
+    const F = b.d / 2 + 1.6;
+    const W = Math.min(b.w - 0.2, 34);
+    const n = b.shops.length;
+    const each = W / n;
+    const parts = [P.box(W, 3.95, 1.6, 0, 1.97, F - 0.8, 0xe9e5dc), P.box(W + 0.3, 0.2, 2.1, 0, 4.0, F - 0.65, 0xf2efe7)];
+    const list = [...b.shops].sort((a, c) => a.s - c.s);
+    list.forEach((shop, k) => {
+        const cx = -W / 2 + each * (k + 0.5);
+        const w = Math.min(each - 0.35, 13);
+        const colors = BRANDS[shop.name] || pick(COLORS[shop.type], shop.name);
+        const tone = hex(colors[0]);
+        const eats = shop.type !== 'loja' && shop.type !== 'servico' && shop.type !== 'mercado' && shop.type !== 'hotel';
+        // vitrine iluminada, montantes, porta e soleira
+        parts.push(lit(P.box(w, 2.55, 0.06, cx, 1.42, F + 0.01, eats ? 0x6b4a2c : 0x51626a), 3.2, 0.08), P.box(w, 0.16, 0.12, cx, 0.08, F + 0.04, 0x55514a),
+            P.box(w + 0.1, 0.98, 0.16, cx, 3.25, F + 0.05, tone), steel(P.box(w, 0.06, 0.08, cx, 2.3, F + 0.06, 0x2c3236)));
+        const m2 = Math.max(2, Math.round(w / 1.6));
+        for (let i = 0; i <= m2; i++) parts.push(steel(P.box(0.07, 2.6, 0.1, cx - w / 2 + (w * i) / m2, 1.42, F + 0.06, 0x2c3236)));
+        const sw = Math.min(w * 0.94, 5.6);
+        parts.push(fascia(batch, shop.name, colors, sw, sw * 34 / 208, cx, 3.25, F + 0.15));
+        // o que se vê pelo vidro: balcão, prateleiras ou recepção
+        for (let i = 0; i < 4; i++) parts.push(P.box(w * 0.2, 0.5 + ((i * 7) % 3) * 0.25, 0.03, cx + (i - 1.5) * w * 0.24, 0.75, F + 0.05, [0xc48b4d, 0xd9d2c1, 0x8c4a34, 0x3f6470][i % 4]));
+        if (eats) {
+            // toldo listrado e mesas na calçada
+            const stripes = Math.max(4, Math.round(w / 0.55));
+            for (let i = 0; i < stripes; i++) {
+                parts.push(cloth(P.box(w / stripes, 0.03, 1.5, cx - w / 2 + (i + 0.5) * (w / stripes), 2.62, F + 0.72, i % 2 ? 0xf5f1e6 : tone, 0, 0.3)),
+                    cloth(P.box(w / stripes, 0.24, 0.02, cx - w / 2 + (i + 0.5) * (w / stripes), 2.29, F + 1.44, i % 2 ? 0xf5f1e6 : tone)));
+            }
+            const gap = warpZ(b.x, ZONES.buildFront) - (b.z + Math.cos(b.ry) * F);
+            if (gap > 1.4) for (let i = 0; i < Math.min(4, Math.floor(w / 2.3)); i++) parts.push(...table(cx + (i - (Math.min(4, Math.floor(w / 2.3)) - 1) / 2) * 2.3, F + Math.min(gap - 0.5, 1.5), shop.type === 'bar' ? 0xd9a514 : 0x7a4a26));
+        } else if (shop.type === 'hotel') {
+            parts.push(P.box(Math.min(w, 5), 0.2, 2.2, cx, 2.75, F + 1.1, tone));
+            for (const s of [-1, 1]) parts.push(steel(P.cyl(0.07, 0.07, 2.7, cx + s * Math.min(w, 5) * 0.44, 1.35, F + 2.0, 0xc9ccce, 8)));
+        }
+        const at = new THREE.Vector3(cx, 0, F + 1).applyMatrix4(m);
+        site.halo(at.x, LAND_Y + 1.2, at.z, 1.6);
+    });
+    batch.add(dressed(parts, 0.9), m, { real: true });
+}
+
+/** McDonald's: loja de 12,9 × 26,8 m no lote do mapa, painel ripado, faixa amarela e totem. */
+function mcdonalds(site) {
+    const { batch, ground } = site;
+    const f = frame(mapX(4970.9), mapZ(-45.5), 0.12);
+    const W = 13.4;
+    const D = 26.8;
+    const H = 6.4;
+    ground.add(f.ground(boxGeo(26, 0.06, 40, 1, 0.01, 0, 3)), S.asphalt);
+    ground.add(f.ground(boxGeo(W, H, D, 0, H / 2, 0, 3)), S.wall, 0x55514c, true);
+    const RED = ['#da291c', '#ffc72c'];
+    const YELLOW = 0xffc72c;
+    const z = D / 2;
+    const parts = [P.box(W + 0.4, 0.35, D + 0.4, 0, H + 0.1, 0, 0x2f2d2b), P.box(W + 1.2, 0.3, 3.4, 0, 3.5, z + 1.4, YELLOW), P.box(W + 1.1, 0.06, 3.2, 0, 3.32, z + 1.4, 0xf4efe4)];
+    // painel ripado de madeira na esquina e pano de vidro
+    parts.push(P.box(4.6, H - 0.3, 0.3, -W / 2 + 2.4, H / 2, z + 0.12, 0x5e3b22));
+    for (let k = 0; k < 15; k++) parts.push(P.box(0.14, H - 0.4, 0.12, -W / 2 + 0.35 + k * 0.3, H / 2, z + 0.3, 0x9b6a3d));
+    parts.push(lit(P.box(8.2, 2.9, 0.1, 2.3, 1.55, z + 0.05, 0x7d5a34), 3.6, 0.07));
+    for (let k = 0; k <= 6; k++) parts.push(steel(P.box(0.08, 2.9, 0.12, -1.8 + k * 1.37, 1.55, z + 0.1, 0x24272a)));
+    for (const s of [-1, 1]) for (let k = 0; k < 4; k++) parts.push(lit(P.box(0.1, 1.9, 3.2, s * (W / 2 + 0.03), 1.7, 8.5 - k * 4.6, 0x6d5236), 3, 0.08));
+    const arches = (cx, cy, cz, h, d = 0.24) => {
+        for (const s of [-1, 1]) {
+            const pts = [];
+            for (let i = 0; i <= 14; i++) {
+                const a = Math.PI * i / 14;
+                pts.push([cx + s * h * 0.29 - Math.cos(a) * h * 0.29, cy - h / 2 + Math.sin(a) ** 0.75 * h, cz]);
+            }
+            parts.push(lit(P.tube(pts, d / 2 + h * 0.03, YELLOW, 7), 5, 0.4));
+        }
+    };
+    arches(-W / 2 + 2.4, 4.6, z + 0.55, 1.7);
+    parts.push(fascia(batch, 'McDonald’s', RED, 5.2, 0.85, 2.4, 4.9, z + 0.06, 4));
+    // totem com os arcos, na beira da calçada
+    parts.push(steel(P.cyl(0.16, 0.2, 7.4, 9.4, 3.7, z + 5.2, 0x3a3d40, 10)), P.box(3.4, 3.2, 0.4, 9.4, 8.4, z + 5.2, 0xda291c), P.box(3.4, 0.8, 0.36, 9.4, 6.3, z + 5.2, 0x25272a));
+    for (const s of [-1, 1]) arches(9.4, 8.45, z + 5.2 + s * 0.3, 2.1, 0.16);
+    parts.push(fascia(batch, 'DRIVE-THRU', ['#25272a', '#ffffff'], 3.2, 0.52, 9.4, 6.3, z + 5.39), fascia(batch, 'DRIVE-THRU', ['#25272a', '#ffffff'], 3.2, 0.52, 0, 0, 0.19).rotateY(Math.PI).translate(9.4, 6.3, z + 5.2));
+    for (let k = 0; k < 3; k++) parts.push(...table(-0.6 + k * 2.6, z + 2.2, 0xb3221f));
+    batch.add(dressed(parts, 0.9), f.m, { real: true });
+    site.box(f, 0, 0, W, D);
+    site.dot(f, 9.4, z + 5.2, 0.4);
+}
+
+/** Churrascaria Tertúlia: dois pavimentos no lote da esquina, de frente para o mar. */
+function tertulia(site) {
+    const { batch, ground } = site;
+    const f = frame(mapX(6078), mapZ(-33.5), 0.42);
+    const W = 23;
+    const D = 32;
+    const H = 7;
+    ground.add(f.ground(boxGeo(W + 4, 0.06, 9, 0, 0.01, D / 2 + 3, 3)), S.path, 0xc9b9a4);
+    ground.add(f.ground(boxGeo(W, H, D, 0, H / 2, 0, 3)), S.wall, 0xe8dcc4, true);
+    ground.add(f.ground(hipRoofGeo(W, D, 3.2, 0, H, 0, 0.9)), S.tile, 0xc9826a, true);
+    const z = D / 2;
+    const parts = [P.box(W + 0.2, 1.1, 0.2, 0, 0.55, z + 0.06, 0x8b5a3a), P.box(W + 0.4, 0.3, 0.5, 0, 3.6, z + 0.15, 0x5b3521)];
+    // colunas de madeira, vidro corrido nos dois pavimentos e varanda com telhado
+    for (let k = 0; k <= 7; k++) {
+        const x = -W / 2 + 0.4 + k * (W - 0.8) / 7;
+        parts.push(P.box(0.34, H, 0.4, x, H / 2, z + 0.16, 0x5b3521));
+        if (k < 7) for (const y of [2.1, 5.2]) parts.push(lit(P.box((W - 0.8) / 7 - 0.5, 2.0, 0.08, x + (W - 0.8) / 14, y, z + 0.05, 0x6e4a2a), 3.4, 0.08));
+    }
+    parts.push(P.box(7.4, 0.3, 4.2, 0, 3.75, z + 2.1, 0x5b3521), P.box(2.6, 2.7, 0.12, 0, 1.35, z + 0.16, 0x3a2417));
+    for (const s of [-1, 1]) parts.push(P.box(0.36, 3.6, 0.36, s * 3.3, 1.8, z + 3.8, 0x5b3521));
+    parts.push(P.box(9.6, 1.7, 0.2, 0, 5.4, z + 0.42, 0x7a1d17), fascia(batch, 'Churrascaria Tertúlia', ['#7a1d17', '#f6dfa4'], 9.2, 1.5, 0, 5.4, z + 0.54, 4));
+    batch.add(dressed(parts, 0.9), f.m, { real: true });
+    site.box(f, 0, 0, W, D);
+}
+
+/** Posto Rede Sete: cobertura de 33 × 11 m, seis bombas e loja. */
+function posto(site) {
+    const { batch, ground } = site;
+    const f = frame(mapX(5331), mapZ(-24), 0.08);
+    const BLUE = 0x173f8a;
+    ground.add(f.ground(boxGeo(34, 0.06, 34, 0, 0.01, -4, 3)), S.concrete, 0xc4c1b9);
+    const parts = [P.box(33, 0.95, 11, 0, 5.6, 4, 0xf3f4f4), P.box(33.1, 0.4, 11.1, 0, 5.5, 4, BLUE), P.box(33.12, 0.1, 11.12, 0, 5.22, 4, 0xf2b51d), lit(P.box(30, 0.04, 8, 0, 5.1, 4, 0xf7f7f2), 5)];
+    for (const x of [-11, 0, 11]) {
+        parts.push(P.box(0.55, 5.1, 0.55, x, 2.55, 4, 0xe4e6e7), P.box(4.6, 0.2, 1.3, x, 0.1, 4, 0xbdb9ae));
+        for (const s of [-1, 1]) parts.push(P.box(0.85, 1.75, 0.6, x + s * 1.45, 1.05, 4, 0xf3f4f4), P.box(0.87, 0.5, 0.62, x + s * 1.45, 1.75, 4, BLUE), lit(P.box(0.5, 0.26, 0.64, x + s * 1.45, 1.35, 4, 0x9fc3cf), 3));
+    }
+    parts.push(P.box(24, 3.8, 8, 0, 1.9, -12, 0xeceef0), P.box(24.3, 0.7, 8.3, 0, 3.7, -12, BLUE), lit(P.box(21, 2.2, 0.08, 0, 1.4, -7.97, 0x51626a), 3.4, 0.08));
+    for (let k = 0; k <= 9; k++) parts.push(steel(P.box(0.08, 2.3, 0.12, -10.5 + k * 21 / 9, 1.4, -7.93, 0x2c3236)));
+    const RS = ['#173f8a', '#ffffff'];
+    parts.push(fascia(batch, 'REDE SETE', RS, 5, 0.8, 0, 5.62, 9.57, 5), fascia(batch, 'CONVENIÊNCIA', RS, 4, 0.62, 0, 3.7, -7.8, 4));
+    parts.push(steel(P.box(0.3, 6, 0.3, -15, 3, 12.5, 0xc9ccce)), P.box(2.6, 4, 0.4, -15, 5.4, 12.5, BLUE), fascia(batch, 'REDE SETE', RS, 2.4, 0.4, -15, 6.8, 12.72, 5));
+    batch.add(dressed(parts, 0.9), f.m, { real: true });
+    site.box(f, 0, -12, 24, 8);
+    for (const x of [-11, 0, 11]) site.dot(f, x, 4, 1.9);
+}
+
+/** Escolástica Rosa (1908): 71 × 17,6 m, amarela, cantaria branca e telhado de telha. */
+function escolastica(site) {
+    const { batch, ground } = site;
+    const f = frame(mapX(5040.1), mapZ(-34), -0.005);
+    const W = 71;
+    const D = 17.6;
+    const H = 8;
+    const Yl = 0xe2bd62;
+    const z = D / 2;
+    ground.add(f.ground(boxGeo(W, H, D, 0, H / 2, 0, 3)), S.wall, Yl, true);
+    ground.add(f.ground(hipRoofGeo(W, D, 3.4, 0, H, 0, 0.9)), S.tile, 0xc4745a, true);
+    ground.add(f.ground(boxGeo(13, H + 1.6, 3, 0, (H + 1.6) / 2, z + 0.9, 3)), S.wall, Yl, true);
+    const parts = [P.box(W + 0.5, 0.45, D + 0.5, 0, H - 0.1, 0, WHITE), P.box(W + 0.3, 0.8, D + 0.3, 0, 0.4, 0, 0xc9c2b2), P.box(W + 0.24, 0.22, D + 0.24, 0, 4.15, 0, WHITE), P.box(13.5, 0.4, 3.5, 0, H + 1.6, z + 0.9, WHITE)];
+    parts.push(P.geo(new THREE.CylinderGeometry(3.2, 3.2, 0.4, 24, 1, false, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).scale(1, 0.62, 1).translate(0, H + 1.7, z + 2.25), Yl));
+    const window_ = (x, y, zz) => {
+        parts.push(P.box(1.75, 2.35, 0.12, x, y, zz, WHITE), lit(P.box(1.3, 1.95, 0.14, x, y, zz, 0x33454d), 4, 0.1), P.box(0.08, 1.95, 0.18, x, y, zz, 0xe9e2d0), P.box(1.3, 0.07, 0.18, x, y + 0.3, zz, 0xe9e2d0),
+            P.geo(new THREE.CylinderGeometry(0.87, 0.87, 0.14, 14, 1, false, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).scale(1, 0.55, 1).translate(x, y + 1.15, zz), WHITE), P.box(2.0, 0.16, 0.3, x, y - 1.25, zz + 0.06, WHITE));
+    };
+    for (let k = 0; k < 20; k++) {
+        const x = -W / 2 + 2.2 + k * (W - 4.4) / 19;
+        if (Math.abs(x) < 7.2) continue;
+        for (const y of [2.35, 5.95]) window_(x, y, z + 0.05);
+        if (k % 3 === 0) parts.push(P.box(0.5, H, 0.24, x - 1.65, H / 2, z + 0.08, WHITE));
+    }
+    for (const x of [-4.2, 4.2]) for (const y of [2.35, 6.1]) window_(x, y, z + 2.45);
+    window_(0, 6.1, z + 2.45);
+    parts.push(P.box(2.6, 3.5, 0.16, 0, 1.75, z + 2.46, 0x4a2f20), P.box(3.4, 0.3, 0.4, 0, 3.65, z + 2.5, WHITE), fascia(batch, 'ESCOLÁSTICA ROSA', ['#e2bd62', '#5a3d1c'], 6, 0.8, 0, 8.75, z + 2.42, 1));
+    batch.add(dressed(parts), f.m, { real: true });
+    site.box(f, 0, 0.8, W, D + 2);
+}
+
+/** Quiosque D'Boa Açaí no passeio da Ponta da Praia: mesmo módulo, com o nome nos dois lados. */
+function dboa(site) {
+    const x = mapX(6283);
+    const f = frame(x, warpZ(x, ZONES.wall) - 7.5, Math.PI);
+    const name = 'D’Boa Açaí';
+    const parts = [...kioskParts(P)];
+    for (const u of [-1, 1]) {
+        parts.push(kioskSign(site.batch, name).translate(u * KIOSK_BAY, 2.72, 1.75), kioskSign(site.batch, name).rotateY(Math.PI).translate(u * KIOSK_BAY, 2.3, -1.76));
+    }
+    for (const [tx, tz] of [[-3.5, 4.5], [0, 4.9], [3.5, 4.5]]) parts.push(...table(tx, tz, 0x6a2c91));
+    site.batch.add(dressed(parts, 0.8), f.m, { real: true });
+    site.box(f, 0, -0.1, 10, 3.4);
+    site.halo(f.x, LAND_Y + 1.6, f.z, 2.2);
+}
+
+const LOTS = [[4970.9, mcdonalds], [6078, tertulia], [5331, posto], [5040.1, escolastica], [6283, dboa]];
+
+/** Gerador de setor: vitrines dos prédios e lotes que caem em [X_WEST, X_EAST). */
+export function shopSector({ batch, terrain }) {
+    const blockers = [];
+    const site = {
+        batch, ground: terrain.ground,
+        halo: (x, y, z, s) => batch.halos.push({ x, y, z: unwarpZ(x, z), s }),
+        // retângulo girado vira discos ao longo do eixo maior
+        box(f, cx, cz, w, d) {
+            const r = Math.min(w, d) / 2;
+            const long = Math.max(w, d) - 2 * r;
+            const n = Math.max(1, Math.ceil(long / r));
+            for (let k = 0; k <= n; k++) {
+                const t = (k / n - 0.5) * long;
+                blockers.push({ ...f.point(cx + (w > d ? t : 0), cz + (w > d ? 0 : t)), r });
+            }
+        },
+        dot: (f, x, z, r) => blockers.push({ ...f.point(x, z), r })
+    };
+    let any = false;
+    for (const b of BUILDINGS) {
+        if (!b.shops || b.x < X_WEST || b.x >= X_EAST) continue;
+        storefront(site, b);
+        any = true;
+    }
+    for (const [s, make] of LOTS) {
+        const x = s - S0;
+        if (x < X_WEST || x >= X_EAST) continue;
+        make(site);
+        any = true;
+    }
+    return any ? { root: new THREE.Group(), blockers } : null;
+}

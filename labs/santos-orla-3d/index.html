@@ -39,7 +39,7 @@
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=20">
-    <link rel="stylesheet" href="style.css?v=10">
+    <link rel="stylesheet" href="style.css?v=11">
 
     <script type="importmap">
     {
@@ -132,10 +132,11 @@
                     <span class="hud-label"><span id="clockValue" class="mono">--:--</span> · <span id="beachName">Gonzaga</span> · <span id="beachMeta">coração da orla</span></span>
                     <strong id="placeName">Av. Bartolomeu de Gusmão</strong>
                     <span id="placeBlurb" class="meta">Orla contínua</span>
+                    <button type="button" id="placeInfo" class="place-info" title="Ver a história (I)" aria-label="Ver a história deste lugar" aria-haspopup="dialog" hidden><span aria-hidden="true">i</span></button>
                 </div>
             </div>
 
-            <button type="button" id="guide" class="guide" aria-haspopup="dialog" title="Escolher destino no roteiro" hidden>
+            <button type="button" id="guide" class="guide" aria-haspopup="dialog" title="Abrir o guia da cidade" hidden>
                 <i data-guide-arrow aria-hidden="true"></i>
                 <span>
                     <small class="guide-eyebrow">Próximo ponto · <b id="tourCount">0/8</b></small>
@@ -152,6 +153,23 @@
             </div>
             <p id="hintBar" class="hint-bar" hidden></p>
 
+            <section id="visit" class="visit" hidden aria-live="polite">
+                <i id="visitBar" class="visit-bar"></i>
+                <p class="spot-cat" id="visitCount"></p>
+                <h2 id="visitName"></h2>
+                <p class="spot-meta" id="visitMeta"></p>
+                <p class="visit-story" id="visitStory" tabindex="0"></p>
+                <div class="visit-controls">
+                    <button id="visitPrev" class="icon-button" type="button" title="Anterior (←)" aria-label="Ponto anterior"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.5 5-7 7 7 7"/></svg></button>
+                    <button id="visitPlay" class="icon-button" type="button" aria-pressed="true">
+                        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path class="when-on" d="M8 5v14M16 5v14"/><path class="when-off" d="M7 4.5v15l12-7.5z"/></svg>
+                    </button>
+                    <button id="visitNext" class="icon-button" type="button" title="Próximo (→)" aria-label="Próximo ponto"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 5 7 7-7 7"/></svg></button>
+                    <button id="visitVoice" class="icon-button" type="button" title="Narração" aria-label="Narração" aria-pressed="true" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></svg></button>
+                    <button id="visitWalk" class="ghost-button" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/></svg><span>Descer aqui</span></button>
+                </div>
+            </section>
+
             <section id="coach" class="coach" hidden aria-labelledby="coachTitle">
                 <p class="eyebrow"><i></i> Roteiro da orla</p>
                 <h2 id="coachTitle">Descubra os 8 pontos de Santos</h2>
@@ -164,7 +182,7 @@
                     <li>Stick à esquerda: empurre pouco para andar, tudo para correr · arraste à direita: olhar</li>
                     <li>Botões <b>Correr</b> e <b>Bike</b> ao lado do pad</li>
                 </ul>
-                <p class="coach-goal">Siga a seta dourada e o farol de luz. No <b>Mapa</b>, toque num ponto para ir direto.</p>
+                <p class="coach-goal">Siga a seta dourada e o farol de luz. Toque nas placas para conhecer a história de cada lugar.</p>
                 <button id="coachButton" class="primary-button" type="button"><span>Bora</span><i aria-hidden="true">→</i></button>
             </section>
 
@@ -176,6 +194,9 @@
             </div>
 
             <div class="hud-actions">
+                <button id="cityButton" class="icon-button" type="button" title="Guia da cidade (G)" aria-label="Guia da cidade" aria-haspopup="dialog">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 5.5 9 3l6 2.5L21.5 3v15.5L15 21l-6-2.5L2.5 21zM9 3v15.5M15 5.5V21"/></svg>
+                </button>
                 <button id="pauseButton" class="icon-button" type="button" title="Pausar (P / Esc)" aria-label="Pausar">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" /></svg>
                 </button>
@@ -195,6 +216,8 @@
                 <span id="speedPill" class="speed-pill mono" aria-live="off">Parado</span>
                 <span id="fpsCounter" class="fps mono" hidden>—</span>
             </div>
+
+            <button id="actionButton" class="action-button" type="button" hidden><kbd>Espaço</kbd><span></span></button>
 
             <div id="touchControls" class="touch-controls" hidden>
                 <div id="moveStick" class="stick" role="application" aria-label="Andar: arraste">
@@ -237,7 +260,7 @@
                     </button>
                     <button id="routeButton" class="ghost-button" type="button" aria-haspopup="dialog">
                         <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 5.5 9 3l6 2.5L21.5 3v15.5L15 21l-6-2.5L2.5 21zM9 3v15.5M15 5.5V21"/></svg>
-                        Roteiro
+                        Guia da cidade
                     </button>
                 </div>
             </div>
@@ -257,28 +280,68 @@
             </div>
         </div>
 
-        <dialog id="routeSheet" aria-labelledby="routeTitle">
+        <dialog id="routeSheet" class="guide-sheet" aria-labelledby="routeTitle">
             <div class="sheet-head">
-                <h2 id="routeTitle">Roteiro <small id="menuTourCount">0/8</small></h2>
-                <button type="button" class="icon-button" aria-label="Fechar roteiro" data-close>×</button>
+                <h2 id="routeTitle">Guia de Santos <small id="menuTourCount" aria-label="Pontos conhecidos">0/58</small></h2>
+                <button type="button" class="icon-button" aria-label="Fechar guia" data-close>×</button>
             </div>
-            <canvas id="coastChart" width="1600" height="480" role="img"
-                aria-label="Carta da orla de Santos em escala, do Itararé ao canal do porto. Os números correspondem aos oito pontos na lista abaixo."></canvas>
-            <div class="chart-key">
-                <span>Você</span><span>Por descobrir</span><span>Visitado</span>
+            <div id="chartView" class="chart-view">
+                <div class="chart-stage">
+                    <canvas id="coastChart" width="1600" height="480" role="img"
+                        aria-label="Carta da orla de Santos em escala, do Itararé ao canal do porto, com os pontos do guia."></canvas>
+                    <div id="chartPins" class="chart-pins"></div>
+                </div>
             </div>
-            <p class="chart-credit">Carta em escala real. Mapa © colaboradores do OpenStreetMap · Overture Maps Foundation</p>
-            <div class="travel-mode" role="group" aria-label="Como chegar">
-                <button type="button" data-travel="direct" aria-pressed="true">Ir direto</button>
-                <button type="button" data-travel="guided" aria-pressed="false">Seguir a seta</button>
+            <p class="chart-credit">Carta em escala real; o ponto azul é você. Mapa © colaboradores do OpenStreetMap · Overture Maps Foundation</p>
+            <div class="guide-tools">
+                <label class="spot-search">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 20-4.2-4.2"/><circle cx="10.5" cy="10.5" r="6.5"/></svg>
+                    <input id="spotSearch" type="search" placeholder="Buscar escultura, prédio, autor…" aria-label="Buscar no guia" autocomplete="off" enterkeyhint="search">
+                </label>
+                <button id="tourButton" class="primary-button" type="button">
+                    <svg viewBox="0 0 20 20" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M5 3.8Q5 2 6.7 3L17 9Q18.5 10 17 11L6.7 17Q5 18 5 16.2Z"/></svg>
+                    <span>Passeio guiado</span>
+                </button>
             </div>
-            <p class="section-note" id="routeHelp" role="status">Escolha um ponto para começar o passeio lá.</p>
-            <div id="landmarkList" class="hotspot-list"></div>
+            <div id="spotFilters" class="spot-filters" role="group" aria-label="Filtrar pontos"></div>
+            <p class="section-note" id="spotCount" role="status"></p>
+            <div id="spotGrid" class="spot-grid"></div>
             <button id="raceButton" class="hotspot-btn" type="button">
                 <strong>Pedal dos canais <b id="raceBest"></b></strong>
                 <span>Do Canal 1 ao 6 de bike. Passe pelos cinco arcos na ciclovia. Cada erro soma 3 s.</span>
             </button>
-            <p class="section-note">A orla está em escala real: 7,5 km do Emissário à Ponta da Praia. De bicicleta o passeio rende mais.</p>
+        </dialog>
+
+        <dialog id="spotSheet" class="spot-sheet" aria-labelledby="spotTitle">
+            <figure class="spot-photo">
+                <img id="spotPhoto" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="" width="960" height="600" decoding="async">
+                <button type="button" class="icon-button" aria-label="Fechar ficha" data-close>×</button>
+                <div class="spot-nav">
+                    <button id="spotPrev" class="icon-button" type="button" title="Anterior (←)" aria-label="Ponto anterior"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.5 5-7 7 7 7"/></svg></button>
+                    <span id="spotIndex"></span>
+                    <button id="spotNext" class="icon-button" type="button" title="Próximo (→)" aria-label="Próximo ponto"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 5 7 7-7 7"/></svg></button>
+                </div>
+            </figure>
+            <article class="spot-body">
+                <p class="spot-cat" id="spotCat"></p>
+                <h2 id="spotTitle"></h2>
+                <p class="spot-meta" id="spotMeta"></p>
+                <div class="spot-actions">
+                    <button id="spotGo" class="primary-button" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/></svg><span>Ir até lá</span></button>
+                    <button id="spotView" class="ghost-button" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg><span>Ver na cena</span></button>
+                    <button id="spotListen" class="ghost-button" type="button" aria-pressed="false" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></svg><span>Ouvir</span></button>
+                    <button id="spotFollow" class="ghost-button" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 20l7-4 7 4z"/></svg><span>Seguir a seta</span></button>
+                    <button id="spotShare" class="ghost-button" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4m-4 4 4-4 4 4M5 13v6h14v-6"/></svg><span>Compartilhar</span></button>
+                </div>
+                <p class="spot-lead" id="spotLead"></p>
+                <p id="spotStory"></p>
+                <aside id="spotFactBox"><b>Você sabia?</b> <span id="spotFact"></span></aside>
+                <p class="spot-gap" id="spotGap"></p>
+                <h3>Perto daqui</h3>
+                <div id="spotNear" class="spot-near"></div>
+                <h3>Fontes</h3>
+                <div id="spotSources" class="spot-sources"></div>
+            </article>
         </dialog>
 
         <dialog id="settingsSheet" aria-labelledby="settingsTitle">
@@ -313,7 +376,9 @@
                     <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> correr (12 km/h) · <kbd>Shift</kbd> dispara (27 km/h) · <kbd>C</kbd> caminha</span>
                     <span><kbd>←</kbd><kbd>→</kbd>, <kbd>Q</kbd><kbd>E</kbd> ou arrastar o mouse: virar · roda: zoom</span>
                     <span><kbd>B</kbd> bike compartilhada (W pedala, S freia, A/D guidão, Shift sprint até 41 km/h)</span>
+                    <span><kbd>G</kbd> guia da cidade · <kbd>I</kbd> história do lugar onde você está</span>
                     <span><kbd>T</kbd> modo · <kbd>L</kbd> hora · <kbd>P</kbd>/<kbd>Esc</kbd> pausa · <kbd>M</kbd> som</span>
+                    <span><kbd>Espaço</kbd> sentar no banco, na mesa do quiosque ou na cadeira de praia · ande para levantar</span>
                 </div>
                 <div class="keys keys--touch">
                     <span>Deslize no controle Andar: pouco para caminhar, até o fim para correr.</span>
@@ -327,15 +392,15 @@
             <div class="overlay-card compact-card">
                 <p class="eyebrow"><i></i> Pausa</p>
                 <h2>A maré espera.</h2>
-                <p class="lede" id="pauseProgress">Roteiro: 0 de 8 pontos.</p>
+                <p class="lede" id="pauseProgress">Guia da cidade</p>
                 <div class="card-actions">
                     <button id="resumeButton" class="primary-button" type="button">
                         <span>Continuar</span><i aria-hidden="true">→</i>
                     </button>
                     <button id="raceRetry" class="ghost-button" type="button">Pedal dos canais</button>
-                    <button id="pauseRoutes" class="ghost-button" type="button" aria-haspopup="dialog">Escolher destino</button>
+                    <button id="pauseRoutes" class="ghost-button" type="button" aria-haspopup="dialog">Guia da cidade</button>
                     <button id="respawnButton" class="ghost-button" type="button">Voltar ao Gonzaga</button>
-                    <button id="resetTourButton" class="ghost-button" type="button">Recomeçar roteiro</button>
+                    <button id="resetTourButton" class="ghost-button" type="button">Recomeçar guia</button>
                     <button id="pauseMenuButton" class="ghost-button" type="button">Menu</button>
                 </div>
             </div>
@@ -358,7 +423,7 @@
     </main>
 
     <script src="/labs/shared.js?v=19" defer></script>
-    <script type="module" src="src/main.js?v=9"></script>
+    <script type="module" src="src/main.js?v=12"></script>
 </body>
 
 </html>
