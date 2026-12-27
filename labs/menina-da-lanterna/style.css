@@ -17,10 +17,10 @@
     --text-soft: oklch(82% 0.03 80);
     --text-dim: oklch(64% 0.03 270);
 
-    --panel: color-mix(in oklab, oklch(16% 0.04 270) 66%, transparent);
-    --panel-strong: color-mix(in oklab, oklch(11% 0.04 270) 86%, transparent);
-    --line: color-mix(in oklab, var(--gold) 32%, transparent);
-    --line-soft: color-mix(in oklab, var(--parchment) 12%, transparent);
+    --panel: color-mix(in srgb, oklch(16% 0.04 270) 66%, transparent);
+    --panel-strong: color-mix(in srgb, oklch(11% 0.04 270) 86%, transparent);
+    --line: color-mix(in srgb, var(--gold) 32%, transparent);
+    --line-soft: color-mix(in srgb, var(--parchment) 12%, transparent);
 
     --radius: 14px;
     --radius-lg: 22px;
@@ -453,7 +453,7 @@ body[data-state="playing"] .game-shell > header .app-logo {
     justify-content: center;
     padding: calc(4.4rem + var(--safe-top)) calc(1rem + var(--safe-right))
         calc(1.2rem + var(--safe-bottom)) calc(1rem + var(--safe-left));
-    background: color-mix(in oklab, var(--ink-deep) 42%, transparent);
+    background: color-mix(in srgb, var(--ink-deep) 42%, transparent);
     backdrop-filter: blur(8px);
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -468,7 +468,7 @@ body[data-state="playing"] .game-shell > header .app-logo {
     /* margin auto centraliza sem cortar o topo quando o card é mais alto
        que a tela — `align-items: center` sozinho tornaria o topo inalcançável. */
     margin: auto;
-    background: color-mix(in oklab, oklch(14% 0.04 270) 80%, transparent);
+    background: color-mix(in srgb, oklch(14% 0.04 270) 80%, transparent);
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
     box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
@@ -577,7 +577,7 @@ body[data-state="playing"] .game-shell > header .app-logo {
 
 .chapter-chip[data-active="true"] {
     border-color: var(--gold);
-    background: color-mix(in oklab, var(--gold) 14%, transparent);
+    background: color-mix(in srgb, var(--gold) 14%, transparent);
     color: var(--parchment);
 }
 
@@ -834,8 +834,8 @@ kbd {
     height: 86px;
     font-size: 1.6rem;
     background: radial-gradient(circle at 40% 34%,
-            color-mix(in oklab, var(--ember) 62%, transparent),
-            color-mix(in oklab, var(--ember) 30%, var(--panel-strong)));
+            color-mix(in srgb, var(--ember) 62%, transparent),
+            color-mix(in srgb, var(--ember) 30%, var(--panel-strong)));
     color: var(--parchment);
 }
 
@@ -843,7 +843,7 @@ kbd {
     grid-area: use;
     width: 68px;
     height: 68px;
-    background: color-mix(in oklab, var(--gold) 26%, var(--panel-strong));
+    background: color-mix(in srgb, var(--gold) 26%, var(--panel-strong));
     color: var(--parchment);
 }
 
@@ -1074,7 +1074,7 @@ kbd {
     width: 34px;
     height: 34px;
     border-radius: 50%;
-    background: radial-gradient(circle at 50% 40%, color-mix(in oklab, var(--gold) 26%, transparent), transparent 70%);
+    background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--gold) 26%, transparent), transparent 70%);
     transition: transform 0.12s linear;
 }
 .guide i::before {
@@ -1086,7 +1086,7 @@ kbd {
     border-left: 9px solid transparent;
     border-right: 9px solid transparent;
     border-bottom: 22px solid var(--gold);
-    filter: drop-shadow(0 0 6px color-mix(in oklab, var(--gold) 70%, transparent));
+    filter: drop-shadow(0 0 6px color-mix(in srgb, var(--gold) 70%, transparent));
 }
 .guide span { display: flex; flex-direction: column; line-height: 1.1; }
 .guide b {
@@ -1112,7 +1112,7 @@ button.prompt {
 }
 button.prompt[hidden] { display: none; }
 button.prompt:hover { border-color: var(--gold); }
-@keyframes promptPulse { 50% { box-shadow: 0 0 18px color-mix(in oklab, var(--gold) 40%, transparent); border-color: var(--gold); } }
+@keyframes promptPulse { 50% { box-shadow: 0 0 18px color-mix(in srgb, var(--gold) 40%, transparent); border-color: var(--gold); } }
 
 .skip-button {
     position: absolute;

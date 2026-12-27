@@ -57,3 +57,10 @@ for (const path of ['/', '/labs/', ...paths]) {
 }
 assert.deepEqual(errors, []);
 console.log('Catálogo, metadados e previews conferidos em ' + cards.length + ' labs.');
+// O Safari 17 entra em laço infinito ao animar cor translúcida misturada em
+// oklab. Com transparent, srgb dá o mesmo resultado.
+for (const path of await readdir(file('labs/'), { recursive: true })) {
+    if (!path.endsWith('.css')) continue;
+    const css = await read('labs/' + path);
+    assert.ok(!/color-mix\(in oklab,(?:[^()]|\([^()]*\))*(?:transparent|var\(--panel)/.test(css), path);
+}

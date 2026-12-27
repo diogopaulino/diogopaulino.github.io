@@ -237,6 +237,134 @@
         document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeAudio(); });
     }
 
+    /* --- WebGL no Safari do iPhone ------------------------------------------
+       O iPhone tem pouca memória de vídeo e o Safari guarda a página anterior
+       inteira ao navegar. Sem liberar os contextos na saída, abrir alguns labs 3D
+       em sequência esgota a GPU e getContext passa a devolver null. */
+    const nativeGetContext = HTMLCanvasElement.prototype.getContext;
+    const glContexts = new Set();
+    const glStatus = { webgl2: '', webgl: '', lastError: '' };
+    let engineNoticeShown = false;
+    let glReleased = false;
+    let glFailureTimer = 0;
+
+    function needsWebGL() {
+        return Boolean(document.querySelector('script[type="importmap"], script[src*="/vendor/babylon"], script[src*="/vendor/pixi"]'));
+    }
+
+    function iosVersion() {
+        if (!/iPhone|iPad|iPod/.test(navigator.userAgent) && !(/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1)) return '';
+        return (/Version\/([\d.]+)/.exec(navigator.userAgent) || /OS (\d+[_\d]*)/.exec(navigator.userAgent) || ['', '?'])[1].replace(/_/g, '.');
+    }
+
+    function graphicsReport() {
+        const ios = iosVersion();
+        return [
+            ios ? `Safari ${ios}` : '',
+            `WebGL 2: ${glStatus.webgl2 || 'não testado'}`,
+            glStatus.webgl ? `WebGL 1: ${glStatus.webgl}` : '',
+            glStatus.lastError
+        ].filter(Boolean).join(' · ');
+    }
+
+    function trackWebGL() {
+        HTMLCanvasElement.prototype.getContext = function (type, attributes) {
+            if (type !== 'webgl2' && type !== 'webgl') return nativeGetContext.apply(this, arguments);
+            let gl = nativeGetContext.call(this, type, attributes);
+            // Segunda chance com o mínimo de exigências para a GPU.
+            if (!gl && attributes) {
+                gl = nativeGetContext.call(this, type, { ...attributes, antialias: false, powerPreference: 'default', failIfMajorPerformanceCaveat: false });
+            }
+            glStatus[type] = gl ? 'sim' : 'não';
+            if (gl) glContexts.add(gl);
+            else if (!engineNoticeShown) {
+                clearTimeout(glFailureTimer);
+                glFailureTimer = setTimeout(recoverWebGL, 700);
+            }
+            return gl;
+        };
+
+        window.addEventListener('pagehide', () => {
+            for (const gl of glContexts) {
+                if (gl.isContextLost()) continue;
+                gl.getExtension('WEBGL_lose_context')?.loseContext();
+                glReleased = true;
+            }
+        });
+        window.addEventListener('pageshow', (event) => {
+            if (event.persisted && glReleased) location.reload();
+        });
+        document.addEventListener('visibilitychange', () => { if (!document.hidden && glReleased) location.reload(); });
+
+        // Cada lab pode se recuperar sozinho; o aviso só entra se a cena não voltar.
+        window.addEventListener('webglcontextlost', (event) => {
+            const canvas = event.target;
+            const check = () => {
+                if (glReleased || !canvas.isConnected) return;
+                if (document.hidden) {
+                    document.addEventListener('visibilitychange', () => setTimeout(check, 2500), { once: true });
+                    return;
+                }
+                if (![...glContexts].some(gl => gl.canvas === canvas && gl.isContextLost())) return;
+                showLabNotice('A cena 3D foi interrompida', 'O aparelho liberou a memória de vídeo. Toque em “Tentar de novo” para abrir o lab outra vez.');
+            };
+            setTimeout(check, 2500);
+        }, true);
+
+        window.addEventListener('error', (event) => {
+            if (event.message) glStatus.lastError = event.message.slice(0, 120);
+        });
+        window.addEventListener('unhandledrejection', (event) => {
+            glStatus.lastError = String(event.reason?.message || event.reason || '').slice(0, 120);
+        });
+    }
+
+    /* A GPU do iPhone às vezes está só reiniciando: recarrega uma vez antes de
+       avisar. O aviso diz a causa provável e o que fazer. */
+    function recoverWebGL() {
+        if (!needsWebGL()) return;
+        // O lab já se virou com WebGL 1 (o Babylon do Xadrez faz isso).
+        if ([...glContexts].some(gl => gl.canvas.isConnected && !gl.isContextLost())) return;
+        const key = `labs:webgl-retry:${location.pathname}`;
+        try {
+            if (Date.now() - Number(sessionStorage.getItem(key) || 0) > 60000) {
+                sessionStorage.setItem(key, String(Date.now()));
+                location.reload();
+                return;
+            }
+        } catch { /* sem sessionStorage não há como limitar a tentativa: avisa direto */ }
+        const probe = nativeGetContext.call(document.createElement('canvas'), 'webgl');
+        if (probe) {
+            probe.getExtension('WEBGL_lose_context')?.loseContext();
+            showLabNotice('Este navegador é antigo para este lab', iosVersion()
+                ? 'O lab usa WebGL 2, que chegou no iOS 15. Atualize o iPhone em Ajustes, Geral, Atualização de Software.'
+                : 'O lab usa WebGL 2. Atualize o navegador e tente de novo.');
+            return;
+        }
+        showLabNotice('O 3D está bloqueado neste navegador', iosVersion()
+            ? 'Feche as outras abas do Safari e tente de novo. Se continuar, confira se o Modo de Isolamento está ligado em Ajustes, Privacidade e Segurança: ele desativa o 3D dos sites.'
+            : 'Ative a aceleração de hardware nas configurações do navegador e tente de novo.');
+    }
+
+    /* A tela de erro do lab ganha uma linha com o estado gráfico real, para uma
+       captura de tela bastar no diagnóstico. */
+    function watchLabErrors() {
+        const overlay = document.getElementById('errorOverlay');
+        if (!overlay) return;
+        const report = () => {
+            if (overlay.hidden) return;
+            let line = overlay.querySelector('.lab-graphics-report');
+            if (!line) {
+                line = document.createElement('p');
+                line.className = 'lab-graphics-report';
+                (overlay.querySelector('#errorText, .lede') || overlay.lastElementChild || overlay).after(line);
+            }
+            line.textContent = graphicsReport();
+        };
+        new MutationObserver(report).observe(overlay, { attributes: true, attributeFilter: ['hidden'] });
+        report();
+    }
+
     /* --- LabAudio ----------------------------------------------------------
        Sintetizador mínimo compartilhado pelos labs: nenhum asset de áudio, só
        osciladores criados na hora. Existe aqui (e não em cada lab) porque a
@@ -446,39 +574,45 @@
     })();
 
     /* --- Rede caiu, engine não veio ---------------------------------------
-       Metade dos labs carrega Babylon ou three.js de CDN. Quando o CDN falha
-       (rede ruim, bloqueio corporativo, offline) a página abre PRETA e sem uma
-       palavra: o canvas fica lá, vazio, e o erro só aparece no console.
+       Quando o motor gráfico não chega (rede ruim, bloqueio corporativo,
+       offline) a página abre PRETA e sem uma palavra: o canvas fica lá, vazio,
+       e o erro só aparece no console.
 
        Esta guarda transforma isso numa mensagem. Ela não tenta consertar nada
        — só explica o que houve e oferece recarregar. */
     const ENGINE_PROBES = [
-        { host: 'cdn.babylonjs.com', global: 'BABYLON', label: 'Babylon.js' },
-        { host: 'cdn.jsdelivr.net/npm/pixi.js', global: 'PIXI', label: 'PixiJS' }
+        { host: '/vendor/babylon', global: 'BABYLON', label: 'Babylon.js' },
+        { host: '/vendor/pixi', global: 'PIXI', label: 'PixiJS' }
     ];
 
-    let engineNoticeShown = false;
-
     function showEngineNotice(label) {
+        showLabNotice(`Não deu para carregar o ${label}`,
+            'O navegador não conseguiu carregar os arquivos gráficos deste lab. Verifique a conexão e tente novamente.');
+    }
+
+    function showLabNotice(title, text) {
         if (engineNoticeShown) return;
         engineNoticeShown = true;
+        const labError = document.getElementById('errorOverlay');
+        if (labError) labError.hidden = true;
 
         const notice = document.createElement('div');
         notice.className = 'lab-engine-notice';
         notice.setAttribute('role', 'alert');
         notice.innerHTML = `
             <div class="lab-engine-notice__card">
-                <p class="lab-engine-notice__title">Não deu para carregar o ${label}</p>
-                <p class="lab-engine-notice__text">
-                    O navegador não conseguiu carregar os arquivos gráficos deste lab.
-                    Verifique a conexão e tente novamente.
-                </p>
+                <p class="lab-engine-notice__title"></p>
+                <p class="lab-engine-notice__text"></p>
+                <p class="lab-graphics-report"></p>
                 <div class="lab-engine-notice__actions">
                     <button type="button" class="lab-engine-notice__btn" data-engine-retry>Tentar de novo</button>
                     <a class="lab-engine-notice__link" href="/labs/">Voltar aos labs</a>
                 </div>
             </div>
         `;
+        notice.querySelector('.lab-engine-notice__title').textContent = title;
+        notice.querySelector('.lab-engine-notice__text').textContent = text;
+        notice.querySelector('.lab-graphics-report').textContent = graphicsReport();
         notice.querySelector('[data-engine-retry]').addEventListener('click', () => location.reload());
         document.body.appendChild(notice);
     }
@@ -497,7 +631,7 @@
     /* Scripts cuja falha realmente inviabiliza o lab. Um pacote de ícones que
        não carrega deixa a página feia, não quebrada — avisar ali seria alarme
        falso, então a lista é só de motores gráficos. */
-    const CRITICAL_SCRIPT = /babylonjs|pixi\.js|\bthree(\.module)?\.js|three@/;
+    const CRITICAL_SCRIPT = /vendor\/(babylon|pixi)|\bthree(\.module)?\.js|three@/;
 
     function watchModuleFailures() {
         /* three.js entra por importmap dentro de <script type="module">: não há
@@ -810,6 +944,8 @@
        carregava este arquivo de forma síncrona). */
     watchModuleFailures();
     trackAudioContexts();
+    trackWebGL();
+    watchLabErrors();
 
     window.LabShell = Object.freeze({ init, buildHeader, buildFooter });
     window.LabAudio = AudioAPI;

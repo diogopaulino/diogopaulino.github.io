@@ -15,10 +15,10 @@
     --text-soft: oklch(82% 0.02 90);
     --text-dim: oklch(68% 0.02 220);
 
-    --panel: color-mix(in oklab, oklch(16% 0.03 230) 68%, transparent);
-    --panel-strong: color-mix(in oklab, oklch(12% 0.03 230) 88%, transparent);
-    --line: color-mix(in oklab, var(--sea) 35%, transparent);
-    --line-soft: color-mix(in oklab, var(--sand) 14%, transparent);
+    --panel: color-mix(in srgb, oklch(16% 0.03 230) 68%, transparent);
+    --panel-strong: color-mix(in srgb, oklch(12% 0.03 230) 88%, transparent);
+    --line: color-mix(in srgb, var(--sea) 35%, transparent);
+    --line-soft: color-mix(in srgb, var(--sand) 14%, transparent);
 
     --radius: 14px;
     --radius-lg: 22px;
@@ -104,7 +104,7 @@ button {
     padding-top: max(0.35rem, var(--safe-top));
     padding-left: max(0.5rem, var(--safe-left));
     padding-right: max(0.5rem, var(--safe-right));
-    background: linear-gradient(to bottom, color-mix(in oklab, var(--ink-deep) 75%, transparent), transparent);
+    background: linear-gradient(to bottom, color-mix(in srgb, var(--ink-deep) 75%, transparent), transparent);
 }
 
 .lab-foot {
@@ -144,7 +144,7 @@ button {
     top: 0;
     padding: 0.35rem 0.65rem;
     border-radius: 999px;
-    background: color-mix(in oklab, var(--ink) 72%, transparent);
+    background: color-mix(in srgb, var(--ink) 72%, transparent);
     border: 1px solid var(--line);
     backdrop-filter: blur(8px);
     color: var(--text);
@@ -188,7 +188,7 @@ button {
 
 .world-labels.is-map .world-label:hover,
 .world-labels.is-map .world-label:focus-visible {
-    background: color-mix(in oklab, var(--sea-deep) 80%, transparent);
+    background: color-mix(in srgb, var(--sea-deep) 80%, transparent);
 }
 
 /* ===== HUD ===== */
@@ -272,7 +272,7 @@ button {
     padding: 0.35rem 0.95rem 0.35rem 0.4rem;
     border-radius: 999px;
     background: var(--panel-strong);
-    border: 1px solid color-mix(in oklab, var(--sun) 40%, transparent);
+    border: 1px solid color-mix(in srgb, var(--sun) 40%, transparent);
     box-shadow: 0 10px 28px oklch(0% 0 0 / 0.38);
     pointer-events: none;
     animation: guide-in 0.4s var(--ease);
@@ -288,7 +288,7 @@ button {
     width: 38px;
     height: 38px;
     border-radius: 50%;
-    background: radial-gradient(circle at 50% 45%, color-mix(in oklab, var(--sun) 28%, transparent), transparent 70%);
+    background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--sun) 28%, transparent), transparent 70%);
     transition: transform 0.12s linear;
 }
 
@@ -301,7 +301,7 @@ button {
     border-left: 9px solid transparent;
     border-right: 9px solid transparent;
     border-bottom: 24px solid var(--sun);
-    filter: drop-shadow(0 0 6px color-mix(in oklab, var(--sun) 70%, transparent));
+    filter: drop-shadow(0 0 6px color-mix(in srgb, var(--sun) 70%, transparent));
 }
 
 .guide span {
@@ -351,7 +351,7 @@ button {
     padding: 0.6rem 1.1rem;
     border-radius: 14px;
     background: linear-gradient(120deg, color-mix(in oklab, var(--sun) 24%, var(--ink)), var(--panel-strong));
-    border: 1px solid color-mix(in oklab, var(--sun) 50%, transparent);
+    border: 1px solid color-mix(in srgb, var(--sun) 50%, transparent);
     box-shadow: 0 14px 34px oklch(0% 0 0 / 0.42);
     font-weight: 600;
     font-size: clamp(0.82rem, 2.6vw, 0.95rem);
@@ -410,7 +410,7 @@ button {
     padding: 0.4rem 0.95rem;
     border-radius: 999px;
     border: 1px solid var(--line-soft);
-    background: color-mix(in oklab, var(--ink) 50%, transparent);
+    background: color-mix(in srgb, var(--ink) 50%, transparent);
     font-family: var(--font-body);
     font-size: 0.82rem;
     font-weight: 600;
@@ -612,7 +612,7 @@ button {
 .bike-button[aria-pressed="true"],
 .round-button[aria-pressed="true"] {
     background: color-mix(in oklab, var(--coral) 55%, var(--ink));
-    border-color: color-mix(in oklab, var(--coral) 70%, transparent);
+    border-color: color-mix(in srgb, var(--coral) 70%, transparent);
     color: var(--foam);
 }
 
@@ -645,7 +645,7 @@ button {
 
 .chip[aria-pressed="true"],
 .chip:hover {
-    background: color-mix(in oklab, var(--sea-deep) 55%, transparent);
+    background: color-mix(in srgb, var(--sea-deep) 55%, transparent);
     border-color: var(--line);
     color: var(--foam);
 }
@@ -692,7 +692,7 @@ button {
     height: 54px;
     border-radius: 50%;
     border: 1px solid var(--line);
-    background: color-mix(in oklab, var(--ink) 55%, transparent);
+    background: color-mix(in srgb, var(--ink) 55%, transparent);
     backdrop-filter: blur(8px);
     font-size: 0.68rem;
     font-weight: 700;
@@ -708,7 +708,7 @@ button {
     height: 112px;
     border-radius: 50%;
     border: 1px solid var(--line);
-    background: color-mix(in oklab, var(--ink) 45%, transparent);
+    background: color-mix(in srgb, var(--ink) 45%, transparent);
     position: relative;
     touch-action: none;
 }
@@ -757,7 +757,7 @@ button {
         max(0.85rem, var(--safe-left));
     background:
         radial-gradient(90% 70% at 50% 10%, oklch(28% 0.06 220 / 0.45), transparent 60%),
-        color-mix(in oklab, var(--ink-deep) 72%, transparent);
+        color-mix(in srgb, var(--ink-deep) 72%, transparent);
     backdrop-filter: blur(6px);
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
@@ -809,7 +809,7 @@ button {
     margin-top: 1rem;
     height: 6px;
     border-radius: 999px;
-    background: color-mix(in oklab, var(--foam) 12%, transparent);
+    background: color-mix(in srgb, var(--foam) 12%, transparent);
     overflow: hidden;
 }
 
@@ -838,7 +838,7 @@ button {
     height: 0.45rem;
     border-radius: 50%;
     background: var(--sea);
-    box-shadow: 0 0 10px color-mix(in oklab, var(--sea) 60%, transparent);
+    box-shadow: 0 0 10px color-mix(in srgb, var(--sea) 60%, transparent);
 }
 
 .eyebrow--danger i { background: var(--coral); }
@@ -879,7 +879,7 @@ button {
     min-height: 44px;
     border-radius: 12px;
     border: 1px solid var(--line-soft);
-    background: color-mix(in oklab, var(--ink) 40%, transparent);
+    background: color-mix(in srgb, var(--ink) 40%, transparent);
     display: flex;
     flex-direction: column;
     gap: 0.1rem;
@@ -915,7 +915,7 @@ button {
 
 .hotspot-btn:hover {
     border-color: var(--line);
-    background: color-mix(in oklab, var(--sea-deep) 35%, transparent);
+    background: color-mix(in srgb, var(--sea-deep) 35%, transparent);
 }
 
 .keys {
@@ -933,7 +933,7 @@ kbd {
     margin-right: 0.15rem;
     border-radius: 6px;
     border: 1px solid var(--line-soft);
-    background: color-mix(in oklab, var(--ink) 50%, transparent);
+    background: color-mix(in srgb, var(--ink) 50%, transparent);
     font-size: 0.72rem;
     font-family: var(--font-body);
     text-align: center;

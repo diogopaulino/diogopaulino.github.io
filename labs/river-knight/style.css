@@ -18,10 +18,10 @@
     --text-soft: oklch(80% 0.02 80);
     --text-dim: oklch(63% 0.02 80);
 
-    --panel: color-mix(in oklab, oklch(16% 0.03 285) 62%, transparent);
-    --panel-strong: color-mix(in oklab, oklch(11% 0.03 285) 82%, transparent);
-    --line: color-mix(in oklab, var(--gold) 26%, transparent);
-    --line-soft: color-mix(in oklab, var(--parchment) 12%, transparent);
+    --panel: color-mix(in srgb, oklch(16% 0.03 285) 62%, transparent);
+    --panel-strong: color-mix(in srgb, oklch(11% 0.03 285) 82%, transparent);
+    --line: color-mix(in srgb, var(--gold) 26%, transparent);
+    --line-soft: color-mix(in srgb, var(--parchment) 12%, transparent);
 
     --radius: 14px;
     --radius-lg: 22px;
@@ -583,7 +583,7 @@ body:not([data-state="playing"]) .throw-meter {
     max-width: min(28rem, 88vw);
     padding: 0.45rem 0.9rem;
     border-radius: 999px;
-    background: color-mix(in oklab, oklch(14% 0.03 285) 55%, transparent);
+    background: color-mix(in srgb, oklch(14% 0.03 285) 55%, transparent);
     border: 1px solid var(--line-soft);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
@@ -680,7 +680,7 @@ body:not([data-state="playing"]) .throw-meter {
     padding: 0.4rem 0.7rem;
     border-radius: 999px;
     border: 1px dashed var(--line);
-    background: color-mix(in oklab, oklch(11% 0.03 285) 45%, transparent);
+    background: color-mix(in srgb, oklch(11% 0.03 285) 45%, transparent);
 }
 
 .touch-buttons {
@@ -721,7 +721,7 @@ body:not([data-state="playing"]) .throw-meter {
 .pad:active,
 .pad[data-active="true"] {
     transform: scale(0.92);
-    background: color-mix(in oklab, var(--gold) 28%, var(--panel-strong));
+    background: color-mix(in srgb, var(--gold) 28%, var(--panel-strong));
 }
 
 /* --- flash de dano --- */
@@ -774,8 +774,8 @@ body:not([data-state="playing"]) .throw-meter {
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     background: linear-gradient(160deg,
-            color-mix(in oklab, oklch(17% 0.03 285) 72%, transparent),
-            color-mix(in oklab, oklch(10% 0.03 285) 78%, transparent));
+            color-mix(in srgb, oklch(17% 0.03 285) 72%, transparent),
+            color-mix(in srgb, oklch(10% 0.03 285) 78%, transparent));
 }
 
 .overlay[hidden] {
@@ -807,8 +807,8 @@ body:not([data-state="playing"]) .throw-meter {
 .overlay-card {
     width: min(980px, 100%);
     background: linear-gradient(160deg,
-            color-mix(in oklab, oklch(17% 0.03 285) 92%, transparent),
-            color-mix(in oklab, oklch(10% 0.03 285) 95%, transparent));
+            color-mix(in srgb, oklch(17% 0.03 285) 92%, transparent),
+            color-mix(in srgb, oklch(10% 0.03 285) 95%, transparent));
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
     box-shadow:
@@ -1368,7 +1368,7 @@ input[type="range"]::-moz-range-thumb {
     gap: 0.42rem;
     border-radius: var(--radius);
     border: 1px solid var(--line);
-    background: color-mix(in oklab, var(--gold) 7%, transparent);
+    background: color-mix(in srgb, var(--gold) 7%, transparent);
     font-size: 0.9rem;
     color: var(--text);
 }
@@ -1530,7 +1530,7 @@ body:not([data-state="playing"]) .nav-panel { display: none; }
     color: oklch(14% 0.03 285);
     background: var(--gold);
     border-color: color-mix(in oklab, var(--gold) 60%, white);
-    box-shadow: 0 0 14px color-mix(in oklab, var(--gold) 45%, transparent);
+    box-shadow: 0 0 14px color-mix(in srgb, var(--gold) 45%, transparent);
 }
 
 .telegraph li[data-gear="3"][data-on="true"] {
@@ -1607,7 +1607,7 @@ body:not([data-state="playing"]) .nav-panel { display: none; }
     margin-left: -2px;
     border-radius: 2px;
     background: var(--gold);
-    box-shadow: 0 0 8px color-mix(in oklab, var(--gold) 60%, transparent);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--gold) 60%, transparent);
 }
 
 /* --- toque: coluna de marchas --- */
