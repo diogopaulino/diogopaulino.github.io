@@ -1,0 +1,216 @@
+/**
+ * sea — aparência do Atlântico sobre a superfície espectral de waves.js.
+ *
+ * Reflexo: Fresnel médio de Bruneton (2010) com a variância das ondas menores que o pixel; céu do LUT e navio no espelho planar,
+ * borrado na vertical como as ondas fazem. Sol: distribuição de inclinações de Cox e Munk (1954).
+ * Esteira de Kelvin: cúspides a arcsen(1/3) = 19,47° e λ = 2πv²/g (a 22 nós, cerca de 82 m).
+ */
+import * as THREE from 'three';
+import { tex } from './assets.js';
+import { createWaves } from './waves.js';
+
+/** Meia-boca do casco na linha d'água (m) a `s` metros da proa. */
+const HULL = `float sq(float x){ return x*x; }
+    float half_(float s){ return s < 0. || s > 262. ? 0. : 14.1*pow(smoothstep(0., 74., s), .72)*(1. - .82*pow(smoothstep(176., 264., s), 1.7)); }
+    /** Onda de proa: crista que nasce na roda de proa e abre em V, mais o cavado a meia-nau. */
+    float bow_(float s, float ax, float v){
+        if (s < -6. || s > 900.) return 0.;
+        float q = max(s, 0.);
+        float d = ax - half_(s);
+        float hug = exp(-max(0., d)*.55)*(1.05*exp(-sq((s - 8.)/8.)) - .42*exp(-sq((s - 62.)/40.)) + .3*exp(-sq((s - 150.)/42.)));
+        float b = d - (s*.2 + 1.2), arm = exp(-b*b/(5. + q*.35))*smoothstep(2., 16., s)*exp(-s*.0075)*1.05;
+        return (hug*smoothstep(-6., 4., s) + arm)*v*v;
+    }`;
+
+export function createSea(renderer, scene, sky, { reflect = true, size = 1024, samples = 0, tier = 'high' } = {}) {
+    const rt = reflect ? new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, samples }) : null;
+    const waves = createWaves(renderer, { n: tier === 'low' ? 128 : 256 });
+    const C = waves.sizes.length;
+    const u = {
+        uTime: { value: 0 }, uAmp: { value: .5 }, uFlow: { value: new THREE.Vector2() }, uOff: { value: waves.sizes.map(() => new THREE.Vector2()) }, uFoamOff: { value: new THREE.Vector2() },
+        uDisp: { value: waves.disp }, uSlope: { value: waves.slope }, uFoamT: { value: tex('foam_d') }, uRef: { value: rt?.texture ?? null }, uRefM: { value: new THREE.Matrix4() }, uRefOn: { value: 0 },
+        uSkyLut: { value: sky.lut }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color() }, uSpeed: { value: 0 }, uWake: { value: 1 }, uHull: { value: 1 },
+        uLampC: { value: new THREE.Color() }, uBoil: { value: new THREE.Vector4() }, uBerg: { value: new THREE.Vector4(0, 0, 1, 0) }, uNight: { value: 0 }
+    };
+    // malha polar centrada na câmera: anéis geométricos, sem costura até o horizonte
+    const rings = tier === 'low' ? 190 : 330;
+    const seg = tier === 'low' ? 170 : 288;
+    const pos = new Float32Array((rings + 1) * (seg + 1) * 3);
+    let k = 0;
+    for (let i = 0; i <= rings; i++) {
+        const r = i === 0 ? 0 : .6 * Math.pow(21000 / .6, (i - 1) / (rings - 1)) + i * .12;
+        for (let j = 0; j <= seg; j++) {
+            const a = j / seg * Math.PI * 2;
+            pos[k++] = Math.cos(a) * r; pos[k++] = 0; pos[k++] = Math.sin(a) * r;
+        }
+    }
+    const idx = [];
+    for (let i = 0; i < rings; i++) for (let j = 0; j < seg; j++) {
+        const a = i * (seg + 1) + j;
+        const b = a + seg + 1;
+        idx.push(a, a + 1, b, b, a + 1, b + 1);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setIndex(idx);
+    const each = (f) => waves.sizes.map((l, i) => f(l.toFixed(3), i)).join('\n');
+    const mat = new THREE.ShaderMaterial({
+        uniforms: u,
+        vertexShader: /* glsl */ `
+            uniform vec2 uOff[${C}]; uniform sampler2D uDisp[${C}]; uniform float uSpeed, uHull; varying vec3 vW, vP; varying float vD, vH;
+            ${HULL}
+            void main(){
+                vec3 q = position + vec3(cameraPosition.x, 0., cameraPosition.z);
+                float d0 = length(position.xz), sp = max(d0*.03, .05); vec3 w = vec3(0.);
+                ${each((l, i) => `w += textureLod(uDisp[${i}], (q.xz + uOff[${i}])/${l}, max(0., log2(sp*${waves.n}./${l}))).xyz*(1. - smoothstep(${(+l * 1.6).toFixed(0)}., ${(+l * 9).toFixed(0)}., d0));`)}
+                // o casco amortece as ondas à sua volta
+                float s = 134.53 - q.z, ax = abs(q.x), near = uHull*step(-4., s)*step(s, 268.)*exp(-max(0., ax - half_(s))*.35);
+                w.xz *= 1. - near; w.y *= 1. - .6*near;
+                float bw = uHull*bow_(s, ax, uSpeed);
+                vec3 p = q + w; p.y += bw; vP = q; vH = w.y + bw; vW = p; vD = length(p - cameraPosition);
+                gl_Position = projectionMatrix*viewMatrix*vec4(p, 1.);
+            }`,
+        fragmentShader: /* glsl */ `
+            uniform float uTime, uAmp, uRefOn, uSpeed, uWake, uHull, uNight; uniform vec2 uOff[${C}], uFoamOff; uniform sampler2D uSlope[${C}], uFoamT, uRef, uSkyLut; uniform vec3 uSun, uSunC, uLampC; uniform mat4 uRefM; uniform vec4 uBoil, uBerg;
+            varying vec3 vW, vP; varying float vD, vH;
+            vec3 skyAt(vec3 d){ d.y = max(d.y, .004); return textureLod(uSkyLut, vec2(atan(d.z, d.x)*.15915494+.5, asin(clamp(d.y,-1.,1.))*.31830989+.5), 0.).rgb; }
+            ${HULL}
+            vec4 mirror(vec3 R, float reach){ vec4 q = uRefM*vec4(vW.x + R.x*reach, max(.02, R.y*reach), vW.z + R.z*reach, 1.); vec2 uv = q.xy/q.w; vec2 e = smoothstep(vec2(0.), vec2(.03), uv)*smoothstep(vec2(0.), vec2(.03), 1. - uv); vec4 c = texture2D(uRef, clamp(uv, .001, .999))*e.x*e.y*step(0., q.w); c.rgb = min(c.rgb, vec3(7.)); return c; }
+            void main(){
+                vec3 V = normalize(cameraPosition - vW);
+                vec2 p = vP.xz, fp = p + uFoamOff;
+                vec3 big = texture2D(uFoamT, fp/1331.).rgb;
+                float paws = mix(1., mix(.5, 1.2, smoothstep(.15, .85, big.g)), .8);          // rajadas: faixas mais lisas e mais crespas
+                vec4 m = vec4(0.); float J = 1.;
+                ${each((l, i) => `{ vec4 t = texture2D(uSlope[${i}], (p + uOff[${i}])/${l}); float g = ${i ? 'paws' : '1.'}; m.xy += t.xy*g; m.z += max(0., t.z - dot(t.xy, t.xy))*g*g; J += t.w - 1.; }`)}
+                { vec4 t = texture2D(uSlope[${C - 1}], (p.yx + uOff[${C - 1}].yx)/3.1); m.xy += t.yx*.45*paws*exp(-vD*.02); m.z += .2*max(0., t.z)*(1. - exp(-vD*.02)); }
+
+                // ---- esteira no referencial do navio
+                float s = clamp(134.53 - vW.z, -40., 9000.), ax = abs(vW.x), foam = 0., thick = 0., aer = 0., hw = half_(s), v = uSpeed;
+                vec3 fa = texture2D(uFoamT, fp/23.).rgb, fb = texture2D(uFoamT, fp.yx/7.3 + .37).rgb; float lace = fa.r*.62 + fb.r*.38;
+                if (uWake*v > .02) {
+                    float back = max(0., s - 258.), w = 12. + back*.05 + (big.r - .5)*6.;
+                    float core = (1. - smoothstep(w*.45, w, ax))*smoothstep(246., 268., s);
+                    aer += core*exp(-back*.0011)*v;
+                    foam += core*v*(1.15*exp(-back*.011) + .5*exp(-back*.0019));
+                    float edge = exp(-sq((ax - w*.86)/(1.6 + back*.006)))*smoothstep(252., 290., s)*exp(-back*.0016); foam += edge*.5*v;
+                    float d = ax - hw, lat = step(-1., s)*step(s, 266.);
+                    float beat = texture2D(uFoamT, vec2(fp.y/61. , .3 + ax*.004)).g, skirt = (.7 + max(s, 0.)*.016)*(.25 + 1.5*beat); beat = mix(1., beat, smoothstep(6., 40., s)); foam += lat*v*(exp(-sq(max(0., d)/skirt))*(1. - .5*smoothstep(26., 130., s))*(.55 + .6*beat) + .42*exp(-max(0., d)/(2.5 + max(s, 0.)*.05))*(.3 + beat));
+                    float b = d - (s*.2 + 1.2); foam += lat*v*v*exp(-b*b/(3. + max(s, 0.)*.35))*smoothstep(3., 14., s)*exp(-s*.011)*1.05;
+                    foam += lat*v*.4*smoothstep(1., -1.5, b)*exp(-s*.012)*smoothstep(4., 20., s);
+                    aer += lat*v*exp(-max(0., d)/(3. + max(s, 0.)*.03))*.55;
+                    float e = 1.; vec2 g = vec2(bow_(s, ax + e, v) - bow_(s, ax - e, v), bow_(s + e, ax, v) - bow_(s - e, ax, v))*.5; m.xy += vec2(g.x*sign(vW.x), -g.y)*uHull;
+                    // Kelvin: cúspides a 19,47°, com ondas divergentes de λ = 2πv²/g · cos²θ e transversais no eixo
+                    float k0 = 9.81/pow(max(3., v*11.32), 2.), kx = s*.3536, cusp = exp(-sq((ax - kx)/(7. + max(s, 0.)*.05)))*smoothstep(40., 130., s)*exp(-s*.0013);
+                    float ph = k0*1.5*(s*.816 + ax*.577); m.xy += vec2(sign(vW.x)*.577, -.816)*cos(ph)*cusp*.13*v;
+                    m.y += cos(back*k0)*.045*v*(1. - smoothstep(.05, .34, ax/max(1., back + 20.)))*step(1., back)*exp(-back*.0016);
+                } else foam += uHull*step(0., s)*step(s, 262.)*exp(-max(0., ax - hw)*1.4)*(.1 + uAmp*.7);
+                // ---- água revolvida em torno do naufrágio
+                float bd = length(vW.xz - uBoil.xy)/max(1., uBoil.z), bo = uBoil.w*(1. - smoothstep(.3, 1., bd + (big.g - .5)*.5));
+                foam += bo*.8; aer += bo*.8; m.xy += (vec2(fb.g, fa.g) - .5)*bo*.9; m.z += bo*.03;
+                float wd = length((vW.xz - uBerg.xy)/uBerg.z), ice = uBerg.w*exp(-max(0., wd - .82)*5.);
+
+                // cristas que dobram: espuma viva no topo e renda que fica para trás
+                float cap = smoothstep(.52, .1, J)*smoothstep(.2, .5, uAmp); foam += cap*1.1 + smoothstep(.85, .45, J)*.32*smoothstep(.25, .6, uAmp);
+
+                vec2 sl = m.xy*(1. - .35*clamp(aer, 0., 1.)); float var = m.z + .0011 + .01*clamp(aer, 0., 1.);
+                float sig = sqrt(var);
+                vec3 N = normalize(vec3(-sl.x, 1., -sl.y));
+                // facetas viradas para longe não são vistas em ângulo rasante: a normal média pende para o observador
+                float graze = 1. - max(0., V.y); vec3 Vh = normalize(vec3(V.x, 0., V.z) + 1e-5);
+                N = normalize(N + Vh*sig*.75*graze*graze*graze); float ndv = dot(N, V); if (ndv < .03) { N = normalize(N + V*(.03 - ndv)); ndv = .03; }
+                float F = .02 + .98*pow(1. - ndv, 5.*exp(-2.69*sig))/(1. + 22.7*pow(sig, 1.5));
+                vec3 R = reflect(-V, N); R.y = abs(R.y) + sig*.22; R = normalize(R);
+                vec3 lift = vec3(0., sig*.9, 0.);
+                vec3 col = skyAt(R)*.5 + skyAt(normalize(R + lift))*.3 + skyAt(normalize(vec3(R.x, max(.01, R.y - sig*.5), R.z)))*.2;
+                float hide = 0.;
+                if (uRefOn > 0.) {
+                    float reach = clamp(max(ax - 14., 0.)*1.1 + 10., 10., 160.); vec4 rf = vec4(0.); float tw = 0.;
+                    for (int i = -3; i <= 3; i++) { float f = float(i), w = exp(-f*f*.16); vec3 Ni = normalize(N + Vh*f*sig*.42); vec3 Ri = reflect(-V, Ni); Ri.y = abs(Ri.y); rf += mirror(Ri, reach)*w; tw += w; }
+                    rf /= tw; col = col*(1. - rf.a) + rf.rgb; hide = rf.a;
+                }
+                // luz que entra, espalha e volta: azul-petróleo do Atlântico, com leite de bolhas na esteira
+                vec3 E = skyAt(vec3(0., 1., 0.)) + uSunC*max(0., uSun.y)*.318;
+                vec3 body = E*mix(vec3(.0055, .0175, .0285), vec3(.06, .19, .2), clamp(aer, 0., 1.)*.75);
+                body += E*vec3(.03, .2, .2)*ice;
+                float thru = pow(max(0., dot(uSun, -V)*.5 + .5), 4.)*max(0., vH + .25)*pow(max(0., .6 - .5*dot(uSun, N)), 2.);
+                body += uSunC*vec3(.004, .03, .028)*thru*1.6;
+                vec3 c = body*(1. - F) + col*F;
+                // brilho do sol: probabilidade de uma faceta refletir o sol, com a variância que os mips esconderam (Cox e Munk)
+                vec3 Hh = uSun + V; float hl = length(Hh); Hh /= max(1e-4, hl); vec2 hs = -Hh.xz/max(.02, Hh.y) - sl; float vs = max(.00035, var*.5);
+                float D = exp(-.5*dot(hs, hs)/vs)/(6.2831853*vs); float Fh = .02 + .98*pow(1. - max(0., dot(Hh, V)), 5.);
+                c += uSunC*min(D*Fh/(4.*max(.12, V.y)*pow(max(.15, Hh.y), 4.)), 60.)*step(.001, uSun.y)*(1. - hide);
+                // ---- espuma: a cobertura escolhe quanto da renda aparece
+                foam = clamp(foam, 0., 1.25); float far = smoothstep(120., 900., vD); float cut = 1.04 - foam;
+                float mask = mix(smoothstep(cut - .1, cut + .16, lace), clamp(foam*.75, 0., 1.), far); mask *= smoothstep(0., .06, foam);
+                float bub = .78 + .22*texture2D(uFoamT, fp/1.9).b; float lit = max(.25, dot(N, uSun));
+                vec3 fc = (skyAt(vec3(0., 1., 0.))*.8 + uSunC*lit*.3*max(0., sign(uSun.y)) + uLampC*.45*exp(-max(0., ax - hw)*.05))*mix(.62, .92, smoothstep(cut, cut + .5, lace))*bub;
+                c = mix(c, fc, clamp(mask, 0., 1.)*.94);
+                gl_FragColor = vec4(c, 1.);
+            }`
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 5;
+    scene.add(mesh);
+
+    // ---- reflexo planar no plano y = 0
+    const vcam = new THREE.PerspectiveCamera();
+    const clip = new THREE.Vector4();
+    const plane = new THREE.Plane();
+    const qv = new THREE.Vector4();
+    const bias = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1);
+    const clear = new THREE.Color(0, 0, 0);
+    const old = new THREE.Color();
+
+    const sea = { wind: 5, fetch: 2e5, swell: .2 };
+    /** Um passo da simulação. O mapa desliza com o navio: cada malha guarda o deslocamento módulo o próprio tamanho. */
+    function simulate() {
+        const a = u.uAmp.value;
+        sea.wind = 1.25 + a * 12;
+        sea.fetch = 2e4 + a * 4e5;
+        sea.swell = .012 + a * a * 2.4;
+        waves.update(u.uTime.value, sea);
+        const wrap = (v, l) => ((v % l) + l) % l;
+        waves.sizes.forEach((l, i) => u.uOff.value[i].set(wrap(u.uFlow.value.x, l), wrap(u.uFlow.value.y, l)));
+        u.uFoamOff.value.set(wrap(u.uFlow.value.x, 1331 * 23 * 7.3 * 1.9), wrap(u.uFlow.value.y, 1331 * 23 * 7.3 * 1.9));
+    }
+
+    function renderReflection(camera, hide) {
+        simulate();
+        if (!rt || camera.position.y < .1) { u.uRefOn.value = 0; return; }
+        vcam.fov = camera.fov; vcam.aspect = camera.aspect; vcam.near = camera.near; vcam.far = camera.far;
+        vcam.projectionMatrix.copy(camera.projectionMatrix);
+        const S = new THREE.Matrix4().makeScale(1, -1, 1);
+        vcam.matrixAutoUpdate = false;
+        vcam.matrixWorld.multiplyMatrices(S, camera.matrixWorld);
+        // espelhar também o eixo Y da câmera mantém a orientação dos triângulos
+        vcam.matrixWorld.multiply(S);
+        vcam.matrixWorldInverse.copy(vcam.matrixWorld).invert();
+        vcam.matrixWorldAutoUpdate = false;
+        u.uRefM.value.copy(bias).multiply(vcam.projectionMatrix).multiply(vcam.matrixWorldInverse);
+        plane.setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -.12, 0)).applyMatrix4(vcam.matrixWorldInverse);
+        clip.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant);
+        const p = vcam.projectionMatrix;
+        qv.set((Math.sign(clip.x) + p.elements[8]) / p.elements[0], (Math.sign(clip.y) + p.elements[9]) / p.elements[5], -1, (1 + p.elements[10]) / p.elements[14]);
+        clip.multiplyScalar(2 / clip.dot(qv));
+        p.elements[2] = clip.x; p.elements[6] = clip.y; p.elements[10] = clip.z + 1; p.elements[14] = clip.w;
+        const vis = hide.map((o) => o.visible);
+        hide.forEach((o) => { o.visible = false; });
+        mesh.visible = false;
+        const prev = renderer.getRenderTarget();
+        const a = renderer.getClearAlpha();
+        renderer.getClearColor(old);
+        renderer.setRenderTarget(rt);
+        renderer.setClearColor(clear, 0);
+        renderer.clear();
+        renderer.render(scene, vcam);
+        renderer.setRenderTarget(prev);
+        renderer.setClearColor(old, a);
+        mesh.visible = true;
+        hide.forEach((o, i) => { o.visible = vis[i]; });
+        u.uRefOn.value = 1;
+    }
+
+    return { mesh, uniforms: u, renderReflection, waves, setSize(w, h, k = .5) { rt?.setSize(Math.max(2, w * k | 0), Math.max(2, h * k | 0)); }, dispose() { rt?.dispose(); waves.dispose(); geo.dispose(); mat.dispose(); } };
+}
