@@ -105,14 +105,14 @@ export async function createMap() {
                 g.strokeStyle = '#ff7d5c';
                 g.lineWidth = 2.2;
                 g.stroke();
-                if (big || today) label(today ? 'Destroço' : 'Naufrágio', x + 6, y, 'left', '#ffb39e', `${coords(WRECK.lat, WRECK.lon)} · 3.800 m`);
+                if (big || (today && w > 130)) label(today ? 'Destroço' : 'Naufrágio', x + 6, y, 'left', '#ffb39e', `${coords(WRECK.lat, WRECK.lon)} · 3.800 m`);
                 continue;
             }
             g.fillStyle = p.ghost ? 'rgba(255,255,255,.4)' : '#f0ce8c';
             g.beginPath();
             g.arc(x, y, big ? 4 : 2.6, 0, 7);
             g.fill();
-            if (big || view.span < 30) label(p.name, x, y + (p.name === 'Southampton' ? -7 : 5), p.ghost ? 'left' : p.name === 'Queenstown' ? 'right' : 'left', p.ghost ? 'rgba(255,255,255,.6)' : '#efe6d2', p.d);
+            if (big || view.span < 30) label(p.name, x, y + (p.name === 'Southampton' ? -7 : 5), p.ghost ? 'left' : p.name === 'Queenstown' ? 'right' : 'left', p.ghost ? 'rgba(255,255,255,.6)' : '#efe6d2', w > 520 || view.span < 30 ? p.d : '');
         }
         if (!today && T < T_HIT + 9600) {
             const x = X(nav.lon);
@@ -128,7 +128,7 @@ export async function createMap() {
             g.closePath();
             g.fill();
             g.restore();
-            if (big) label('Titanic', x, y + 20, 'center', '#fff', clock(T).time);
+            if (big && T < T_HIT) label('Titanic', x, y + 20, 'center', '#fff', clock(T).time);
         }
     }
 

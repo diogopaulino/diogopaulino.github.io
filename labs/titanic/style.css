@@ -51,6 +51,7 @@ button { background: none; border: 0; cursor: pointer; }
     position: absolute;
     inset: 0 0 auto;
     z-index: 30;
+    max-width: none;
     padding: max(.5rem, var(--safe-top)) max(var(--gap), var(--safe-right)) 0 max(var(--gap), var(--safe-left));
     margin: 0;
     background: none;
@@ -292,6 +293,9 @@ body[data-state="boot"] .game-shell > header { opacity: 1; }
 
 @media (pointer: coarse) and (max-width: 768px) {
     body[data-mode="rooms"] .stick { bottom: calc(5.4rem + var(--safe-bottom)); }
+}
+
+@media (max-width: 768px) and (max-height: 760px) {
     body[data-play="walk"] .card-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
 }
 
@@ -300,8 +304,9 @@ body[data-state="boot"] .game-shell > header { opacity: 1; }
     .hud { padding-top: calc(2.9rem + var(--safe-top)); padding-bottom: max(.4rem, var(--safe-bottom)); }
     .clock-time { font-size: 1.35rem; }
     .clock-date, .clock-info, .place-deck { font-size: .76rem; }
+    .clock-info { display: none; }
     .place-name { font-size: 1.2rem; }
-    .mini-map { width: 104px; }
+    .mini-map { width: 104px; margin-bottom: -1.6rem; }
     .card { width: min(24rem, 62%); padding: .6rem .8rem .7rem; }
     .card h2 { font-size: 1.1rem; margin-bottom: .2rem; }
     .card-kicker { margin-bottom: .15rem; font-size: .74rem; }
