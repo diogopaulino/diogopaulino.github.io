@@ -37,6 +37,7 @@ import { fbm2, seeded, smoothstep, lerp } from '../../shared/gfx/core.js';
 import { LAND_Y, S0, N0, WORLD_WEST, WORLD_EAST, westShore, westBeachY } from './config.js';
 import { REAL } from './orla-real.js';
 import { crownKit, palmKit, plant, shadowSubset } from './flora.js';
+import { PALMAS_AT, palmasY } from './palmas.js';
 
 /** Contorno do mapa [s, n, s, n…] em pontos do mundo [x, z]. */
 const world = (pts) => {
@@ -45,7 +46,7 @@ const world = (pts) => {
     return out;
 };
 
-function inside(poly, x, z) {
+export function inside(poly, x, z) {
     let hit = false;
     for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
         const a = poly[i];
@@ -61,7 +62,7 @@ function inside(poly, x, z) {
  * pela caixa do segmento, tudo que não pode melhorar a resposta (a costa do mapa tem
  * centenas de pontos e esta conta roda por vértice do relevo).
  */
-function edgeDistance(line, x, z, closed = true, cap = 1e9) {
+export function edgeDistance(line, x, z, closed = true, cap = 1e9) {
     let best = cap;
     for (let i = closed ? 0 : 1, j = closed ? line.length - 1 : 0; i < line.length; j = i++) {
         const ax = line[j][0];
@@ -118,12 +119,6 @@ const AMARO_SHORE = [[12000, -600], [7500, -600], [5600, 150], [4600, 380], ...A
     [2330, 1500], [2200, 1900], [2080, 2300], [1960, 2800], [1800, 3400], [1740, 3900], [1900, 4400], [2400, 5200], [2700, 6400]];
 const AMARO = [...AMARO_SHORE, [12000, 6400]];
 
-/** Ilha das Palmas: contorno do OSM em volta do centro. */
-const PALMAS_AT = [1560, 2380];
-const PALMAS = [[-24, -73], [-52, -67], [-64, -51], [-76, -35], [-83, -11], [-74, 9], [-56, 35], [-35, 56], [-4, 69], [9, 71],
-    [18, 87], [40, 92], [52, 73], [33, 44], [32, 23], [47, 21], [64, 32], [71, 22], [68, -31], [37, -86], [16, -101], [-1, -85]]
-    .map(([x, z]) => [x + PALMAS_AT[0], z + PALMAS_AT[1]]);
-
 /** Prédios da Ilha Porchat: [x, z, largura, fundo, giro, altura, cor], do OSM (cor: fotos). */
 const PORCHAT = [
     [-5261, 1055, 34, 13.8, 0.79, 66, 0xe9e6de], [-5221, 1081, 30.1, 12.8, 0.81, 63, 0xe2ded4], [-5072, 1340, 51.4, 19, 0.64, 63, 0xd8d3c8],
@@ -170,11 +165,6 @@ const RELIEF = {
         const crest = 0.72 + fbm2(x * 0.0042, z * 0.0042, 5, 0, 23) * 0.56;
         const hills = cones(GUARUJA, x, z, 1.5) * crest * smoothstep(12, foot, d);
         return Math.max(3.6 * smoothstep(0, 22, d), hills + 2.4) - 0.4;
-    },
-    palmas(x, z) {
-        const d = edgeDistance(PALMAS, x, z);
-        if (!inside(PALMAS, x, z)) return -0.5 - d * 0.25;
-        return 0.6 + 16.5 * smoothstep(0, 46, d) * (0.7 + fbm2(x * 0.03, z * 0.03, 3, 0, 77) * 0.6);
     },
     porto(x, z) {
         return x > WORLD_EAST - 2 && z < eastShore(x) ? LAND_Y - 0.1 : -3;
@@ -602,7 +592,7 @@ function fortress(b) {
     for (let i = 0; i < 9; i++) box(9.4, 3.4, 1.2, 37 + i * 9, 5 + Math.sin(i * 0.5) * 3 + i * 0.6, -4 - i * 2.2);
 }
 
-/** Construções do entorno: Ilha Porchat, prédios do Itararé, vila de Santa Cruz e Palmas. */
+/** Construções do entorno: Ilha Porchat, prédios do Itararé e vila de Santa Cruz. */
 function settlements(b) {
     const rnd = seeded(4021);
     for (const [x, z, w, d, ry, h, color] of PORCHAT) {
@@ -636,14 +626,23 @@ function settlements(b) {
         slab(b, x, z, w, w * 0.8, ry, y - 1, h + 1, [0xe6ddcb, 0xd9b98f, 0xa9c3cc, 0xe9e6de, 0xd49a82][Math.floor(rnd() * 5)], 2);
         tiles(b, x, z, w, w * 0.8, ry, y + h, 1.5);
     }
+}
+
+/** Ilha das Palmas vista de longe; de perto palmas.js põe a ilha de verdade no lugar. */
+function distantPalmas(n) {
+    const b = new HillBuilder();
+    b.relief(palmasY, { x0: PALMAS_AT[0] - 100, x1: PALMAS_AT[0] + 90, z0: PALMAS_AT[1] - 120, z1: PALMAS_AT[1] + 110, nx: n(26), nz: n(30), crown: 15, away: [0, -0.7], skipBelow: -0.4, rocky: 4.2 });
     // clube de pesca na Ilha das Palmas: sede, anexos e o píer do OSM
     const [px, pz] = PALMAS_AT;
     for (const [dx, dz, w, d, h] of [[-26, -34, 24, 11, 6.5], [6, -46, 13, 9, 4], [-46, -8, 12, 8, 4], [28, -10, 10, 8, 4]]) {
-        const y = RELIEF.palmas(px + dx, pz + dz);
+        const y = palmasY(px + dx, pz + dz);
         slab(b, px + dx, pz + dz, w, d, 0.3, y - 3, h + 3, 0xf0ede4, 2);
         tiles(b, px + dx, pz + dz, w + 1, d + 1, 0.3, y + h, 2.4);
     }
     slab(b, px - 28, pz - 84, 3, 26, 0.2, 0.9, 0.5, 0xb9b4a8, 2);
+    const mesh = new THREE.Mesh(b.build(), hillMaterial());
+    mesh.name = 'palmasLonge';
+    return mesh;
 }
 
 export function createHills(quality) {
@@ -670,7 +669,6 @@ export function createHills(quality) {
     b.relief(coarse, { x0: 1700, x1: 4500, z0: 3100, z1: 5800, nx: n(31), nz: n(30), crown: 90, away: [0, 0.8], skipBelow: -0.5, rocky: 0 });
     b.relief(coarse, { x0: 3900, x1: 9400, z0: -900, z1: 3800, nx: n(62), nz: n(50), crown: 90, away: [-0.4, 0.7], skipBelow: -0.5, rocky: 0 });
     b.relief(RELIEF.porto, { x0: WORLD_EAST - 1, x1: 7200, z0: -3900, z1: 0, nx: n(34), nz: n(40), crown: 80, away: [0, 0], skipBelow: -0.5, flat: FLAT.porto, open: true });
-    b.relief(RELIEF.palmas, { x0: PALMAS_AT[0] - 100, x1: PALMAS_AT[0] + 90, z0: PALMAS_AT[1] - 120, z1: PALMAS_AT[1] + 110, nx: n(26), nz: n(30), crown: 15, away: [0, -0.7], skipBelow: -0.4, rocky: 4.2 });
     fortress(b);
     settlements(b);
 
@@ -680,6 +678,8 @@ export function createHills(quality) {
     land.receiveShadow = true;
     land.geometry.userData.shadowIndices = cast;
     root.add(shadowSubset(land));
+    const palmas = distantPalmas(n);
+    root.add(palmas);
 
     // ---------- copas de folhas na Ilha Urubuqueçaba (Mata Atlântica, inventário) ----------
     const rnd = seeded(120);
@@ -706,6 +706,7 @@ export function createHills(quality) {
     root.add(mata);
     return {
         root,
+        palmas,
         update(t, dt, { sky, focus, shadow = 90 }) {
             hillHaze.value.copy(sky.horizonColor);
             // sombra da ilha e das rochas só quando o quadrado da sombra (meio-lado `shadow`) chega nelas

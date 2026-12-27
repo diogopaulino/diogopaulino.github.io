@@ -239,6 +239,8 @@ export class CityGuide {
         text('spotFact', spot.fact);
         text('spotGap', spot.gap ? `O que falta confirmar: ${spot.gap}` : '');
         $('spotFactBox').hidden = !spot.fact;
+        // Ilha Porchat, Urubuqueçaba e o forte ficam do outro lado da água: o visitante vai ao ponto de onde se vê
+        setLabel($('spotGo'), Math.hypot(spot.lx - spot.x, spot.lz - spot.z) > 200 ? 'Ir ao mirante' : 'Ir até lá');
         $('spotSources').replaceChildren(...spot.sources.map(([title, url]) => {
             const a = document.createElement('a');
             a.href = url;
