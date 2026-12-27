@@ -7,7 +7,7 @@ const actions = {
     'jungle-run': '#startBtn', lander: '#btnStart',
     'santos-orla-3d': '#startButton #skipIntroButton', 'space-shooter': '#startBtn',
     'rock-kombat': '#quick-fight-button #versus-start',
-    'image-editor': '.sample-item', 'english-duo': '.language-card', matrix: '#bootSkip #cinema',
+    'image-editor': '.sample-item', 'english-duo': '.level .language-card', matrix: '#bootSkip #cinema',
     orbis: '#fasterBtn', pulsar: '#cyclePreset', quimera: '', piano: '#octave-up',
     tetris: '#overlayGo', snake: '[data-action=start]', poker: '#btnStart', xadrez: '#startButton',
     winamp: '[data-cmd=play]', cyberos: '#bootSkip', pomodoro: '#btn-toggle',
