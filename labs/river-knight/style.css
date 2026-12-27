@@ -71,7 +71,7 @@ button {
 }
 
 .mono {
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: lining-nums tabular-nums;
     font-feature-settings: 'tnum' 1;
 }
 
@@ -1796,6 +1796,7 @@ body:not([data-state="playing"]) .nav-panel { display: none; }
 @media (max-height: 520px) and (orientation: landscape) {
     .hud .hud-actions { top: calc(.9rem + var(--safe-top)); }
     .hud-top { grid-template-columns: 1fr 2fr 1fr; padding-block: .23rem; }
+    .hud-top .pip { height: 10px; }
     .hull-panel > .hud-label { display: none; }
     .hud .hint-bar, .hud .message { padding-block: .2rem; }
     .touch-buttons { flex-direction: row; align-items: flex-end; }
@@ -1818,12 +1819,12 @@ body:not([data-state="playing"]) .nav-panel { display: none; }
 .voyage-flag { width:3.6rem; height:4.3rem; float:right; margin-left:1rem; }
 .voyage-log { clear:both; font-size:.9rem; color:var(--parchment); line-height:1.5; }
 .hull-panel .fury { display:grid; grid-template-columns:4em auto; }
-.hull-panel .fury .hud-label { display:block; margin:0; letter-spacing:.07em; font-size:.58rem; }
+.hull-panel .fury .hud-label { display:block; margin:0; letter-spacing:.04em; font-size:.66rem; }
 .hull-panel .fury .meter { height:6px; }
 #shieldFill { background:linear-gradient(90deg,#1cb8ed,#94ecff); animation:none; }
 @media (max-width:560px), (max-height:520px) {
     #sails button { flex-direction:column; padding:.35rem 0; font-size:.8rem; gap:.25rem; }
     .hull-panel .fury { grid-template-columns:min-content 1fr; gap:.17rem; }
-    .hull-panel .fury .hud-label { font-size:.52rem; }
+    .hull-panel .fury .hud-label { font-size:.62rem; letter-spacing:.02em; }
     .hull-panel .fury .meter { min-width:8px; height:4px; }
 }

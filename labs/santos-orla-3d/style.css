@@ -13,7 +13,7 @@
 
     --text: oklch(96% 0.01 90);
     --text-soft: oklch(82% 0.02 90);
-    --text-dim: oklch(68% 0.02 220);
+    --text-dim: oklch(80% 0.02 220);
 
     --panel: color-mix(in srgb, oklch(16% 0.03 230) 68%, transparent);
     --panel-strong: color-mix(in srgb, oklch(12% 0.03 230) 88%, transparent);
@@ -70,7 +70,7 @@ button {
 }
 
 .mono {
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: lining-nums tabular-nums;
     font-feature-settings: 'tnum' 1;
 }
 
@@ -678,7 +678,7 @@ button {
     backdrop-filter: blur(8px);
     font-size: 0.68rem;
     font-weight: 700;
-    letter-spacing: 0.04em;
+    letter-spacing: 0;
     text-transform: uppercase;
     color: var(--text-soft);
     touch-action: manipulation;
@@ -1216,7 +1216,7 @@ kbd {
     .round-button {
         width: 48px;
         height: 48px;
-        font-size: 0.6rem;
+        font-size: 0.64rem;
     }
 
     .hint-bar, .intro-banner {

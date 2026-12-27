@@ -973,6 +973,15 @@ kbd {
         align-content: start;
     }
 
+    .calculator-wrapper[data-mode="scientific"] .basic-keys {
+        gap: 6px;
+        align-content: start;
+    }
+
+    .calculator-wrapper[data-mode="scientific"] :is(.sci-keys, .basic-keys) {
+        grid-auto-rows: var(--touch-target);
+    }
+
     .calculator-wrapper[data-mode="scientific"] .btn,
     .calculator-wrapper[data-mode="scientific"] .btn:not(.sci) {
         height: var(--touch-target);
@@ -1057,11 +1066,11 @@ kbd {
 .display-preview { color: #79e9d7; }
 .memory-bank { margin-bottom: 10px; display: grid; grid-template-columns: repeat(4, minmax(44px,1fr)) minmax(60px,1.5fr); gap: 5px; }
 .memory-bank button, .memory-bank output {
-    font: 600 .84rem/1 ui-monospace, monospace; border: 0; border-radius: 8px;
+    font: 700 .84rem/1 ui-monospace, monospace; border: 0; border-radius: 8px;
     color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--bg-card));
     min-height: 44px; cursor: pointer;
 }
-.memory-bank button:disabled { cursor: default; color: var(--text-tertiary); }
+.memory-bank button:disabled { cursor: default; color: var(--text-secondary); opacity: .72; }
 .memory-bank button:not(:disabled):hover { background: var(--accent); color: var(--bg-card); }
 .memory-bank output { cursor: text; display: block; padding-inline: 6px; line-height: 44px; text-align: right; white-space: nowrap; overflow: auto; scrollbar-width: thin; background: var(--bg-card); }
 .keypad .btn { border-radius: 13px; box-shadow: inset 0 1px #fff2, 0 3px #1b344734, 0 4px 5px #0c293014; }

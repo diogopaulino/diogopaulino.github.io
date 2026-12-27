@@ -666,6 +666,7 @@ body {
 
   .card-container.minimal {
     max-width: min(560px, 100%);
+    margin-inline: auto;
     padding: 1.15rem 1.5rem 1.1rem;
     gap: 0.2rem;
   }

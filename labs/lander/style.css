@@ -1010,7 +1010,7 @@ body header .app-logo, body footer a { color: #e2f6ff; }
     .game-area { padding-block: 0; }
     .hud-stats { padding: 3px 6px; }
     .flight-strip { font-size: 10px; height: 27px; }
-    .attitude { width: 42px; }
+    .attitude { width: 34px; left: 44%; }
     .menu-help { display: none; }
 }
 @media (max-height: 520px) and (orientation: landscape) {

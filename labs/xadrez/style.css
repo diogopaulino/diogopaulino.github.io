@@ -30,7 +30,7 @@ button:disabled { opacity: .35; cursor: default; }
 .game-header h1 { display: flex; align-items: center; gap: 12px; margin: 0; color: var(--text); font: 500 21px Outfit, sans-serif; letter-spacing: -.02em; }
 .game-header h1 > span { color: var(--gold); font-size: 30px; }
 .game-header h1 small { padding-left: 14px; border-left: 1px solid var(--line); color: var(--muted); font-size: 10px; letter-spacing: .22em; }
-.back-link { color: var(--muted); text-decoration: none; font-size: 14px; padding: 10px 0; }
+.back-link { display: inline-flex; align-items: center; gap: .4em; min-height: 44px; color: var(--muted); text-decoration: none; font-size: 14px; padding: 10px 0; }
 .back-link:hover { color: var(--text); }
 .quiet-button { background: none; border-color: transparent; font-size: 14px; color: var(--muted); }
 .stage { position: absolute; inset: var(--header) var(--rail) 0 0; background: #252a25; overflow: hidden; }
@@ -59,7 +59,7 @@ button:disabled { opacity: .35; cursor: default; }
 .clocks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 18px 0 0; }
 .clock { display: flex; flex-direction: column; gap: 1px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; background: #0f1612; transition: border-color .2s, background .2s; }
 .clock span { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
-.clock b { font: 600 clamp(19px, 2vw, 24px)/1.15 Outfit, system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #cfd5cb; }
+.clock b { font: 600 clamp(19px, 2vw, 24px)/1.15 Outfit, system-ui, sans-serif; font-variant-numeric: lining-nums tabular-nums; color: #cfd5cb; }
 .clock.is-active { border-color: #ceb78b88; background: #ceb78b14; }
 .clock.is-active b { color: var(--gold-bright); }
 .clock.is-low b { color: var(--danger); }
@@ -70,7 +70,7 @@ button:disabled { opacity: .35; cursor: default; }
 .history-panel { border-top: 1px solid var(--line); padding-top: 12px; }
 .history-panel summary { display: flex; justify-content: space-between; min-height: 34px; cursor: pointer; color: var(--muted); font-size: 14px; list-style: none; }
 .history-panel summary::-webkit-details-marker { display: none; }
-.moves { min-height: 60px; max-height: 24dvh; margin: 0; padding: 0; overflow: auto; list-style: none; font-size: 14px; font-variant-numeric: tabular-nums; scrollbar-width: thin; scrollbar-color: #ceb78b55 transparent; }
+.moves { min-height: 60px; max-height: 24dvh; margin: 0; padding: 0; overflow: auto; list-style: none; font-size: 14px; font-variant-numeric: lining-nums tabular-nums; scrollbar-width: thin; scrollbar-color: #ceb78b55 transparent; }
 .moves:empty::before { content: 'As brancas começam.'; display: block; padding-top: 8px; color: #a4aea577; font-size: 14px; }
 .moves li { display: grid; grid-template-columns: 30px 1fr 1fr; gap: 8px; padding: 7px 8px; border-radius: 4px; }
 .moves li:nth-child(odd) { background: #ffffff04; }

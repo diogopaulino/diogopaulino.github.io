@@ -339,6 +339,7 @@ body {
 /* HUD on table */
 .table-hud {
   display: flex;
+  position: relative;
   justify-content: space-between;
   align-items: center;
   gap: 0.5rem;
@@ -350,6 +351,9 @@ body {
   font-size: 0.75rem;
   opacity: 0.78;
   margin: 0;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  background: rgba(8, 22, 15, 0.82);
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
 }
 
@@ -463,7 +467,7 @@ body {
 .seat-stack {
   margin: 0.1rem 0 0;
   font-size: 0.85rem;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: lining-nums tabular-nums;
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
 }
 
@@ -563,7 +567,7 @@ body {
 
 .pot-line strong {
   color: var(--gold-soft);
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: lining-nums tabular-nums;
 }
 
 .board,
@@ -1031,7 +1035,7 @@ body {
 .lesson-progress {
   font-size: 0.75rem;
   opacity: 0.7;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: lining-nums tabular-nums;
 }
 
 .quiz-prompt {
@@ -1152,7 +1156,7 @@ body {
 
 .sizing-head strong {
   color: var(--gold-soft);
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: lining-nums tabular-nums;
 }
 
 #betSlider {
@@ -1425,7 +1429,7 @@ body {
 
 .rank-list span {
   opacity: 0.7;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: lining-nums tabular-nums;
   white-space: nowrap;
 }
 
@@ -1793,7 +1797,7 @@ body {
   background: rgba(255, 255, 255, 0.04);
 }
 .session-stats dt { font-size: 0.66rem; opacity: 0.7; line-height: 1.25; }
-.session-stats dd { margin: 0.2rem 0 0; font-size: 1.25rem; font-weight: 700; color: var(--gold-soft); font-variant-numeric: tabular-nums; }
+.session-stats dd { margin: 0.2rem 0 0; font-size: 1.25rem; font-weight: 700; color: var(--gold-soft); font-variant-numeric: lining-nums tabular-nums; }
 
 .status { font-size: clamp(1rem, 2.6vw, 1.15rem); line-height: 1.3; }
 

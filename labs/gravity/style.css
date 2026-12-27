@@ -105,6 +105,9 @@ header > * {
 header .back-link {
     grid-column: 1;
     justify-self: start;
+}
+
+header :is(.back-link, .theme-toggle) {
     background: rgba(255, 255, 255, 0.07);
     border: 1px solid var(--on-canvas-border);
     color: var(--on-canvas);
@@ -112,7 +115,7 @@ header .back-link {
     min-width: 44px;
 }
 
-header .back-link:hover {
+header :is(.back-link, .theme-toggle):hover {
     background: rgba(124, 92, 255, 0.2);
     border-color: rgba(124, 92, 255, 0.45);
     color: #ddd6ff;
@@ -479,7 +482,7 @@ header .app-logo svg {
     bottom: max(14px, env(safe-area-inset-bottom, 0px));
     transform: translateX(-50%);
     z-index: 15;
-    width: min(820px, calc(100% - 20px));
+    width: min(960px, calc(100% - 20px));
     display: flex;
     flex-direction: column;
     gap: 8px;

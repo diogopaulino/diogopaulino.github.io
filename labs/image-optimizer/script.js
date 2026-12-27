@@ -461,6 +461,11 @@ tryBatch.addEventListener('click', async () => {
             return new File([await res.blob()], name, { type: 'image/jpeg' });
         }));
         if (idSeq === start) {
+            // As fotos de exemplo já são JPGs enxutos: em "Original" o ganho seria 0%.
+            if (prefs.format === 'original') {
+                Object.assign(prefs, profiles().web);
+                syncControls();
+            }
             addFiles(photos);
             $('#qualityRange').focus({ preventScroll: true });
         }

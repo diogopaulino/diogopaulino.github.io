@@ -71,6 +71,7 @@ body {
     display: block !important;
     color: var(--text);
     font-family: 'Syne', system-ui, sans-serif;
+    font-variant-numeric: lining-nums;
     user-select: none;
     -webkit-user-select: none;
 }
@@ -98,7 +99,7 @@ button:disabled {
 }
 
 .mono {
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: lining-nums tabular-nums;
 }
 
 .shell {
@@ -493,7 +494,7 @@ h2 {
     margin: 0.1rem 0 0;
     font-size: 0.84rem;
     color: var(--text-soft);
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: lining-nums tabular-nums;
     overflow-wrap: anywhere;
 }
 
@@ -771,6 +772,7 @@ body.is-paused .rate {
 
 .scale-toggle {
     display: grid;
+    align-content: center;
     justify-items: start;
     min-height: var(--touch);
     padding: 0.2rem 0.9rem;
@@ -912,7 +914,7 @@ kbd {
     margin: 0;
     font-size: 0.7rem;
     color: var(--text-dim);
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: lining-nums tabular-nums;
 }
 
 body.ui-hidden .hud-left,
@@ -1266,7 +1268,7 @@ body.ui-hidden header * {
 .map-credit a { display:inline-flex; align-items:center; min-height:44px; color:var(--cyan); }
 .slider { grid-template-columns: 82px minmax(0,1fr) 38px; }
 .slider[hidden], body[data-view=system] .hud-actions { display: none; }
-.slider output { text-align: right; font-variant-numeric: tabular-nums; color: var(--text); }
+.slider output { text-align: right; font-variant-numeric: lining-nums tabular-nums; color: var(--text); }
 #resetWorld { margin-top: .5rem; width: 100%; }
 .hud-actions { margin: .6rem 0; flex-wrap: wrap; }
 .hud-actions .btn { flex: 1; padding-inline: .6rem; }

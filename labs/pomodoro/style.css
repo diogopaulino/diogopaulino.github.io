@@ -5,8 +5,8 @@
    ========================================================= */
 
 :root {
-    --mode-color: #e2503f;
-    --mode-color-strong: #c73f2f;
+    --mode-color: #cf3f2e;
+    --mode-color-strong: #b53425;
     --mode-soft: rgba(226, 80, 63, 0.12);
     --mode-glow: rgba(226, 80, 63, 0.28);
     --mode-contrast: #ffffff;
@@ -19,21 +19,21 @@
 }
 
 body[data-mode="focus"] {
-    --mode-color: #e2503f;
-    --mode-color-strong: #c73f2f;
+    --mode-color: #cf3f2e;
+    --mode-color-strong: #b53425;
     --mode-soft: rgba(226, 80, 63, 0.12);
     --mode-glow: rgba(226, 80, 63, 0.28);
 }
 
 body[data-mode="short"] {
-    --mode-color: #0f9d76;
-    --mode-color-strong: #0b8362;
+    --mode-color: #0b7f5f;
+    --mode-color-strong: #086a4f;
     --mode-soft: rgba(15, 157, 118, 0.12);
     --mode-glow: rgba(15, 157, 118, 0.26);
 }
 
 body[data-mode="long"] {
-    --mode-color: #3b74e8;
+    --mode-color: #2f66db;
     --mode-color-strong: #2f5fc4;
     --mode-soft: rgba(59, 116, 232, 0.12);
     --mode-glow: rgba(59, 116, 232, 0.26);
@@ -1259,7 +1259,7 @@ input[type="range"] {
 }
 .timer-card .btn-ghost { background: #161d2cbf; border-color: #ffffff6b; color: white; }
 .timer-card .btn-ghost:hover { background: #324455; }
-.timer-card .active-task { background: #121727b3; border: 1px solid #fff3; padding: .55rem 1rem; }
+.timer-card .active-task { background: #121727b3; border: 1px solid #fff3; border-radius: 14px; padding: .55rem 1.1rem; }
 .timer-card .active-task-label, .timer-card .active-task-name,
 .timer-card .active-task.is-empty .active-task-name { color: #fff6e5; }
 .timer-card .active-task-label { opacity: .85; }

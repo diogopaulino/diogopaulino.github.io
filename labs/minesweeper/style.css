@@ -709,3 +709,11 @@ body, [data-theme="dark"] body {
     .status-actions { gap: 4px; }
     .face-btn { width: 44px; height: 44px; }
 }
+
+/* As 8 colunas de 44 px do iniciante cabem inteiras já em 375 px. */
+@media (pointer: coarse) and (max-width: 400px) {
+    body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px); }
+    header { padding-inline: 8px; }
+    .window-body { padding-inline: 1px; }
+    .window-body > :not(.board-wrap) { margin-inline: 5px; }
+}

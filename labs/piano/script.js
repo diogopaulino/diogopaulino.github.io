@@ -853,8 +853,8 @@
       span.textContent = label;
       el.classList.toggle('mapped', !!label);
     });
-    const lo = midiName(base);
-    const hi = midiName(base + 31);
+    const lo = midiName(Math.max(FIRST_MIDI, base));
+    const hi = midiName(Math.min(LAST_MIDI, base + 31));
     ui.octaveDisplay.textContent = `${lo}–${hi}`;
     ui.octaveDisplay.setAttribute('aria-label', `Teclado do computador de ${lo} a ${hi}`);
   }

@@ -288,6 +288,8 @@ kbd {
     place-content: center;
     text-align: center;
     pointer-events: none;
+    background: radial-gradient(ellipse 40rem 9rem at center, rgba(6, 8, 12, 0.82), rgba(6, 8, 12, 0.6) 50%, transparent);
+    text-shadow: 0 2px 12px #000;
 }
 
 .chapter-card h2 {

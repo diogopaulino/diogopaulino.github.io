@@ -82,6 +82,7 @@ body.jungle-lab::before {
 }
 
 .jungle-lab .back-link,
+.jungle-lab .lab-icon-btn,
 .jungle-lab .theme-toggle {
     color: rgba(244, 240, 215, 0.78);
     border-color: rgba(244, 240, 215, 0.14);
@@ -218,9 +219,9 @@ body.jungle-lab::before {
 }
 
 .stat-label {
-    color: rgba(223, 240, 207, 0.58);
-    font: 700 0.52rem/1.2 monospace;
-    letter-spacing: 0.13em;
+    color: rgba(223, 240, 207, 0.74);
+    font: 700 0.62rem/1.2 monospace;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
 }
 
@@ -265,8 +266,8 @@ body.jungle-lab::before {
 
 .biome-label {
     color: rgba(244, 240, 215, 0.8);
-    font: 700 0.58rem/1 monospace;
-    letter-spacing: 0.12em;
+    font: 700 0.68rem/1.2 monospace;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
     text-shadow: 0 2px 8px #07150f;
 }
@@ -737,9 +738,9 @@ kbd {
 .jump-btn small,
 .control-climb .mobile-btn small {
     display: block;
-    margin-top: -0.55rem;
-    font-size: 0.42rem;
-    letter-spacing: 0.12em;
+    margin-top: -0.4rem;
+    font-size: 0.6rem;
+    letter-spacing: 0.04em;
 }
 
 .control-climb .mobile-btn {
@@ -754,12 +755,12 @@ kbd {
     align-items: center;
     gap: 0.8rem;
     padding: 0.65rem 1rem;
-    color: rgba(223, 240, 207, 0.46);
+    color: rgba(223, 240, 207, 0.74);
 }
 
 .frame-bottom p {
-    font: 600 0.58rem/1.4 monospace;
-    letter-spacing: 0.03em;
+    font: 600 0.72rem/1.4 monospace;
+    letter-spacing: 0.02em;
 }
 
 .frame-bottom strong {
@@ -788,7 +789,9 @@ kbd {
 }
 
 .jungle-lab footer a {
-    color: rgba(244, 240, 215, 0.48);
+    color: rgba(244, 240, 215, 0.72);
+    letter-spacing: normal;
+    word-spacing: normal;
 }
 
 button:focus-visible {
@@ -870,7 +873,8 @@ button:focus-visible {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-        font-size: 0.46rem;
+        font-size: 0.6rem;
+        letter-spacing: 0.02em;
     }
 
     .stat-box {

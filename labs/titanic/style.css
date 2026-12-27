@@ -81,10 +81,10 @@ button { background: none; border: 0; cursor: pointer; }
 .hud button, .hud input, .card { pointer-events: auto; }
 .hud-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
 
-.clock p, .place p { margin: 0; text-shadow: 0 1px 12px rgb(0 0 0 / .65), 0 0 2px rgb(0 0 0 / .6); }
-.clock-time { font: 500 clamp(1.7rem, 3.4vw, 2.7rem)/1 'Fraunces', Georgia, serif; font-variant-numeric: tabular-nums lining-nums; letter-spacing: -.01em; }
-.clock-date { margin-top: .35rem !important; font-size: .95rem; color: var(--brass); }
-.clock-info { margin-top: .15rem !important; font-size: .8rem; color: var(--soft); font-variant-numeric: tabular-nums; }
+.clock p, .place p { margin: 0; text-shadow: 0 1px 12px rgb(0 0 0 / .75), 0 0 4px rgb(0 0 0 / .85), 0 1px 1px rgb(0 0 0 / .7); }
+.clock-time { font: 500 clamp(1.7rem, 3.4vw, 2.7rem)/1 'Fraunces', Georgia, serif; font-variant-numeric: lining-nums tabular-nums lining-nums; letter-spacing: -.01em; }
+.clock-date { margin-top: .35rem !important; font-size: .95rem; font-weight: 600; color: #ffe2a8; }
+.clock-info { margin-top: .15rem !important; font-size: .8rem; font-weight: 500; color: var(--text); font-variant-numeric: lining-nums tabular-nums; }
 body[data-mode="rooms"] .hud::before, body[data-mode="story"][data-world="room"] .hud::before { content: ''; position: absolute; inset: 0 0 auto; height: calc(11rem + var(--safe-top)); z-index: -1; pointer-events: none; background: linear-gradient(rgb(6 10 16 / .62), rgb(6 10 16 / .34) 55%, transparent); }
 .place-name { font: 500 clamp(1.4rem, 2.6vw, 2rem)/1.1 'Fraunces', Georgia, serif; }
 .place-deck { margin-top: .3rem !important; font-size: .9rem; color: var(--brass); }
@@ -105,6 +105,7 @@ body[data-mode="rooms"] .hud::before, body[data-mode="story"][data-world="room"]
 .mini-map:hover { transform: scale(1.03); border-color: var(--brass); }
 .mini-map canvas { width: 100%; height: 100%; display: block; }
 .mini-map span { position: absolute; right: .5rem; bottom: .35rem; font-size: .7rem; font-weight: 600; color: var(--text); text-shadow: 0 1px 4px #000; }
+@media (max-width: 768px) { .mini-map span { display: none; } }
 
 .toast, .note {
     position: absolute;
@@ -190,7 +191,7 @@ body[data-mode="rooms"] .hud::before, body[data-mode="story"][data-world="room"]
 .ticks i { position: absolute; top: 50%; left: calc(var(--t) * 100%); width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: var(--soft); }
 .ticks i.hot { background: var(--red); }
 .speeds { display: flex; gap: .15rem; flex: none; }
-.speeds button { min-width: 46px; min-height: 44px; padding: 0 .55rem; border-radius: 12px; font-size: .88rem; font-weight: 600; color: var(--soft); font-variant-numeric: tabular-nums; }
+.speeds button { min-width: 46px; min-height: 44px; padding: 0 .55rem; border-radius: 12px; font-size: .88rem; font-weight: 600; color: var(--soft); font-variant-numeric: lining-nums tabular-nums; }
 .speeds button:hover { background: rgb(255 255 255 / .08); }
 .speeds button[aria-pressed="true"] { background: var(--brass); color: #1c1406; }
 
@@ -262,7 +263,7 @@ body[data-mode="rooms"] .hud::before, body[data-mode="story"][data-world="room"]
 .map-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .9rem; }
 .map-actions button { min-height: 44px; padding: .4rem 1.1rem; border-radius: 99px; border: 1px solid var(--line); }
 .map-actions button:hover { border-color: var(--brass); color: var(--brass); }
-.map-actions p { margin: 0 0 0 auto; font-size: .92rem; color: var(--soft); font-variant-numeric: tabular-nums; }
+.map-actions p { margin: 0 0 0 auto; font-size: .92rem; color: var(--soft); font-variant-numeric: lining-nums tabular-nums; }
 
 .lab-foot { position: absolute; right: max(var(--gap), var(--safe-right)); bottom: max(.8rem, var(--safe-bottom)); z-index: 26; margin: 0; padding: 0; border: 0; font-size: .85rem; }
 .lab-foot a { display: inline-flex; align-items: center; min-height: 44px; }

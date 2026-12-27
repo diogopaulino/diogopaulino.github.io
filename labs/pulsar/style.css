@@ -633,7 +633,8 @@ footer {
     font: inherit;
     background: transparent;
     border: 0;
-    border-bottom: 1px dotted currentColor;
+    text-decoration: underline dotted;
+    text-underline-offset: 4px;
     touch-action: manipulation;
 }
 #hudMeta:hover { color: var(--p-1); }

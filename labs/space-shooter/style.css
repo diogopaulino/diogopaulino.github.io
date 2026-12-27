@@ -77,6 +77,7 @@ header .app-logo {
 }
 
 header .back-link,
+header .lab-icon-btn,
 header .theme-toggle {
     color: rgba(255,255,255,.72);
     border-color: var(--line);
@@ -264,8 +265,9 @@ kbd {
     place-items: center;
     border: 1px solid rgba(255,255,255,.15);
     border-radius: 6px;
-    color: rgba(255,255,255,.82);
+    color: rgba(255,255,255,.88);
     background: rgba(255,255,255,.07);
+    font: 700 .72rem/1 system-ui, sans-serif;
     font: inherit;
 }
 
@@ -398,8 +400,8 @@ kbd {
 
 .panel-kicker {
     color: #9bc4d3;
-    font-size: 8px;
-    letter-spacing: .16em;
+    font: 700 .7rem/1.2 system-ui, sans-serif;
+    letter-spacing: .14em;
 }
 
 .mission-copy h2 {
@@ -473,7 +475,8 @@ footer[data-lab-footer] {
 }
 
 footer a {
-    color: rgba(255,255,255,.42);
+    color: rgba(255,255,255,.7);
+    font: 600 .8rem/1 system-ui, sans-serif;
 }
 
 @media (max-width: 900px) {
@@ -606,7 +609,7 @@ footer a {
         gap: 2px;
         color: var(--neon-pink);
         border-color: rgba(255,79,216,.42);
-        font-size: 6px;
+        font: 700 .62rem/1 system-ui, sans-serif;
         box-shadow: 0 0 20px rgba(255,79,216,.1);
     }
 
