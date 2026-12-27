@@ -8,32 +8,40 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { pbr } from '../../shared/gfx/textures.js';
 import { applyWorldUV, paint, normalizeForMerge } from '../../shared/gfx/core.js';
+import { surface, weather } from './surface.js';
 
 export function createMats() {
-    const std = (color, roughness = 0.7, metalness = 0, extra = {}) =>
-        new THREE.MeshStandardMaterial({ color, roughness, metalness, vertexColors: true, ...extra });
+    const std = (color, roughness = 0.7, metalness = 0, extra = {}, wear = {}) =>
+        weather(new THREE.MeshStandardMaterial({ color, roughness, metalness, vertexColors: true, ...extra }), { macro: 0.1, ...wear });
     return {
-        brick: pbr('brick', { vertexColors: true }),
-        ashlar: pbr('ashlar', { vertexColors: true }),
-        cobble: pbr('cobble', { vertexColors: true }),
-        // 'plasterOld' do kit fica manchado demais à distância; usamos o reboco limpo tingido
-        plaster: pbr('plaster', { vertexColors: true }),
-        plasterClean: pbr('plaster', { vertexColors: true }),
-        roof: pbr('roofTile', { vertexColors: true }),
-        wood: pbr('woodPlanks', { vertexColors: true }),
-        hull: pbr('hull', { vertexColors: true, metalness: 0.25, side: THREE.DoubleSide }),
-        steel: pbr('hull', { vertexColors: true, metalness: 0.3 }),
-        zinc: pbr('corrugated', { vertexColors: true, metalness: 0.55, side: THREE.DoubleSide }),
-        burlap: pbr('burlap', { vertexColors: true }),
-        canvas: pbr('cloth', { vertexColors: true, side: THREE.DoubleSide }),
-        earth: pbr('earth', { vertexColors: true }),
-        rock: pbr('rock', { vertexColors: true }),
-        iron: std(0xffffff, 0.55, 0.65),
-        paint: std(0xffffff, 0.6, 0.05),
-        brass: std(0xffffff, 0.32, 0.9),
-        glass: std(0xffffff, 0.12, 0.35, { envMapIntensity: 1.4 }),
+        brick: surface('own:tijolo', { size: 2, streak: 0.22, macro: 0.2 }),
+        ashlar: surface('own:granito', { size: [3.2, 2], streak: 0.25, macro: 0.2 }),
+        // muro do cais: algas e umidade até a maré alta
+        quayWall: surface('own:granito', { size: [3.2, 2], streak: 0.35, macro: 0.3, wet: [0.3, 1.5, 1] }),
+        cobble: surface('cobblestone_floor_08', { size: 2.6, macro: 0.3, puddle: true, color: 0xb9b2a4 }),
+        street: surface('mossy_cobblestone', { size: 2.4, macro: 0.3, puddle: true, color: 0xb0a48e }),
+        plaster: surface('own:cal', { size: 6, streak: 0.28, macro: 0.16 }),
+        plasterClean: surface('plastered_wall_04', { size: 4, streak: 0.24, macro: 0.16, color: 0xf0ece2 }),
+        plasterOld: surface('rough_plaster_03', { size: 3, streak: 0.24, macro: 0.2 }),
+        roof: surface('own:marselha', { size: [2, 2.04], macro: 0.26 }),
+        roofOld: surface('own:capacanal', { size: [1.98, 2], macro: 0.3 }),
+        wood: surface('weathered_brown_planks', { size: 1.8, macro: 0.14 }),
+        woodDark: surface('dark_wooden_planks', { size: 2, macro: 0.14 }),
+        deck: surface('own:conves', { size: [2.08, 4.16], macro: 0.16 }),
+        hull: surface('own:costado', { size: [7.2, 4.8], streak: 0.2, macro: 0.2, side: THREE.DoubleSide, env: 0.9 }),
+        steel: surface('own:costado', { size: [7.2, 4.8], streak: 0.16, macro: 0.12, metal: 0.1 }),
+        zinc: surface('own:zinco', { size: [1.52, 2.4], metal: 0.25, side: THREE.DoubleSide, macro: 0.14 }),
+        burlap: surface('own:juta', { size: 0.44, macro: 0.12 }),
+        canvas: std(0xffffff, 0.92, 0, { side: THREE.DoubleSide }),
+        earth: surface('dirt_floor', { size: 3, macro: 0.3, puddle: true, color: 0xb89a7c }),
+        rock: surface('mossy_rock', { size: 3, macro: 0.2 }),
+        rust: surface('rusty_metal_02', { size: 1.4, macro: 0.1, metal: 0.2 }),
+        leather: surface('brown_leather', { size: 0.6, macro: 0.05 }),
+        iron: std(0xffffff, 0.52, 0.35),
+        paint: std(0xffffff, 0.55, 0),
+        brass: std(0xffffff, 0.3, 0.9),
+        glass: std(0xffffff, 0.08, 0.1, { envMapIntensity: 1.6 }, { macro: 0 }),
         rope: std(0xffffff, 0.95, 0),
         glow: new THREE.MeshStandardMaterial({ color: 0x2a2014, emissive: 0xffb45a, emissiveIntensity: 0.22, roughness: 0.4 })
     };
@@ -49,11 +57,16 @@ export class Batch {
      * @param {string} key      material (chave de createMats)
      * @param {THREE.BufferGeometry} geo  já em coordenadas finais do grupo
      * @param {number} [color]  cor de vértice (tinge o mapa)
-     * @param {number} [uv]     escala do UV de mundo em metros (0 = mantém UV próprio)
+     * @param {number} [uv]     > 0 projeta o UV em metros no tamanho natural do ladrilho (0 = mantém o próprio)
      */
     add(key, geo, color = 0xffffff, uv = 0) {
         if (!geo) return this;
-        if (uv > 0) applyWorldUV(geo, uv);
+        if (uv > 0) {
+            applyWorldUV(geo, 1);
+            const [sx, sy] = this.mats[key].userData.size || [uv, uv];
+            const a = geo.attributes.uv.array;
+            for (let i = 0; i < a.length; i += 2) { a[i] /= sx; a[i + 1] /= sy; }
+        }
         if (!geo.attributes.color) paint(geo, color);
         if (!this.bins.has(key)) this.bins.set(key, []);
         this.bins.get(key).push(geo);
