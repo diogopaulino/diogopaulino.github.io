@@ -31,6 +31,8 @@ export class Flight {
         this.calm = 9;
         this.shake = 0;
         this.fieldOn = false;
+        this.ghost = 0;
+        this.spin = 0;
         this.knock = _off.clone().set(0, 0, 0);
         this.aim();
         this.v.set(0, 0, 0);
@@ -43,21 +45,24 @@ export class Flight {
 
     update(dt, input, world) {
         this.prev.copy(this.p);
-        const wantBoost = input.boost && this.energy > (this.boosting ? 0.5 : 8);
+        const tow = world.tow;
+        const wantBoost = !tow && input.boost && this.energy > (this.boosting ? 0.5 : 8);
         this.started = wantBoost && !this.boosting;
         this.boosting = wantBoost;
         this.turbo = damp(this.turbo, wantBoost ? 1 : 0, 4, dt);
-        this.fieldOn = input.field && this.energy > (this.fieldOn ? 0.5 : 8);
+        this.fieldOn = !tow && input.field && this.energy > (this.fieldOn ? 0.5 : 8);
 
         const top = world.boost ?? FLIGHT.boost;
-        const target = input.hover ? 0 : wantBoost ? top : FLIGHT.cruise;
-        this.speed = damp(this.speed, target, input.hover ? 3.4 : wantBoost ? 2.4 : 1.7, dt);
+        const target = input.hover ? 0 : wantBoost ? top : tow ? tow.cruise : FLIGHT.cruise;
+        this.speed = damp(this.speed, target, tow ? (input.hover ? 1.1 : 0.7) : input.hover ? 3.4 : wantBoost ? 2.4 : 1.7, dt);
 
-        const agile = lerp(1, 0.62, this.turbo);
+        const agile = lerp(1, 0.62, this.turbo) * (tow ? 0.5 : 1) * (input.sens ?? 1);
+        this.ghost = Math.max(0, this.ghost - dt);
+        this.spin = Math.max(0, this.spin - dt * 2.2);
         this.yaw -= input.x * FLIGHT.yaw * agile * dt;
         this.pitch += input.y * FLIGHT.pitch * agile * dt;
         this.pitch = clamp(this.pitch, -FLIGHT.maxPitch, FLIGHT.maxPitch);
-        if (!input.y) this.pitch = damp(this.pitch, 0, world.level ?? 0.9, dt);
+        if (!input.y || (tow && input.hover)) this.pitch = damp(this.pitch, 0, tow ? 2 : world.level ?? 0.9, dt);
         this.roll = damp(this.roll, input.x * 0.62 * Math.min(1, this.speed / 30), 5, dt);
 
         // teto e bordas: a curva é suave, sem parede invisível
@@ -82,6 +87,9 @@ export class Flight {
         }
         this.aim();
         this.v.copy(this.fwd).multiplyScalar(this.speed).add(this.knock);
+        // carregando e pairando, subir e descer vira elevador: é assim que se pousa uma carga
+        if (tow && input.hover) this.v.y = damp(this.lift ?? 0, input.y * 13, 3, dt);
+        this.lift = this.v.y;
         this.knock.multiplyScalar(Math.exp(-3 * dt));
 
         this.crash = 0;
@@ -120,6 +128,7 @@ export class Flight {
     wrap(a) { return a - Math.round(a / (Math.PI * 2)) * Math.PI * 2; }
 
     damage(n) {
+        if (this.ghost > 0) return;
         this.health = Math.max(0, this.health - n);
         this.calm = 0;
         this.shake = Math.min(1, this.shake + 0.5);
@@ -134,6 +143,8 @@ export class ChaseCamera {
         this.dir = new THREE.Vector3(0, 0, 1);
         this.mode = 0;
         this.fov = 62;
+        this.shake = 1;
+        this.back = 1;
         this.t = 0;
     }
 
@@ -147,10 +158,10 @@ export class ChaseCamera {
     place(f, speedK) {
         const [d, h] = [[5.4, 1.5], [10, 2.6], [3.1, 0.85]][this.mode];
         const portrait = this.cam.aspect < 0.8 ? 1.3 : 1;
-        const dist = d * portrait * (1 + 0.22 * speedK);
+        const dist = d * portrait * (1 + 0.22 * speedK) * this.back;
         this.want ??= new THREE.Vector3();
         this.want.copy(f.p).addScaledVector(this.dir, -dist);
-        this.want.y += h;
+        this.want.y += h * this.back;
         return this.want;
     }
 
@@ -179,7 +190,7 @@ export class ChaseCamera {
     apply(f) {
         const c = this.cam;
         c.position.copy(this.pos);
-        const s = f.shake * f.shake * 0.35 + f.turbo * 0.012;
+        const s = (f.shake * f.shake * 0.35 + f.turbo * 0.012) * this.shake;
         c.position.x += Math.sin(this.t * 47) * s;
         c.position.y += Math.sin(this.t * 53 + 1) * s;
         this.look.copy(f.p).addScaledVector(f.fwd, 16).addScaledVector(UP, 0.9);

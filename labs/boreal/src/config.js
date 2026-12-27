@@ -9,12 +9,15 @@
  * SAÚDE (0–100): plasma −18 · colisão rápida −4 · recupera +4/s depois de 4 s sem dano
  * PULSO: teleguiado; trava no alvo mais próximo do eixo dentro de um cone de 24° e 620 m.
  * CAMPO: enquanto ativo, plasma a menos de 7 m volta para quem lançou.
+ * GOLPE: investida a 170 m/s até o adversário a menos de 70 m; o terceiro da série (intervalo ≤ 1,6 s) arremessa.
+ * ESQUIVA: impulso lateral de 75 m/s com 0,42 s sem dano; no último instante de um ataque, abre o contra-ataque.
  */
 export const FLIGHT = {
     cruise: 46, boost: 128, yaw: 1.55, pitch: 1.15, maxPitch: 1.25, radius: 1.4, ceiling: 520
 };
 
-export const ENERGY = { boost: 15, shield: 22, pulse: 5, regen: 13 };
+export const ENERGY = { boost: 15, shield: 22, pulse: 5, regen: 13, strike: 6, dodge: 9 };
+export const BRAWL = { range: 70, rush: 170, reach: 7, chain: 1.6, dodge: 75, ghost: 0.42 };
 export const HEALTH = { plasma: 18, crash: 4, regen: 4, delay: 4 };
 export const LOCK = { cone: Math.cos(24 * Math.PI / 180), range: 620 };
 
@@ -29,6 +32,7 @@ const SHORE = {
         js: (x, z) => Math.abs(z - 640) - 90,
         glsl: 'abs(p.y - 640.0) - 90.0'
     },
+    quay: { js: (x, z) => 252 - z, glsl: '252.0 - p.y' },
     river: {
         js: (x, z) => Math.abs(z - 330 - 60 * Math.sin(x * 0.0034)) - 58,
         glsl: 'abs(p.y - 330.0 - 60.0 * sin(p.x * 0.0034)) - 58.0'
@@ -38,6 +42,7 @@ const SHORE = {
 /**
  * Cada cidade é uma malha de quadras: ruas centradas em x = i·(bx + road), z = j·(bz + road).
  *   styles   peso de cada fachada [faixa, cortina de vidro, janela recortada, pedra clara com sacada]
+ *   yard     z a partir do qual não há prédios (pátio do porto) · wild: sem malha urbana, chão de gelo
  *   height   [mínima, máxima, expoente] — h = min + (max − min)·r^expoente, reforçada perto do centro
  */
 export const CITIES = {
@@ -68,6 +73,19 @@ export const CITIES = {
         colors: [0xe2d6bd, 0xd9ccb2, 0xe8dec9, 0xd4c6aa, 0xdfd3bb],
         glass: 0x39454c, lit: 0.22, neon: 0, ground: 0x6a665e, landmark: 'paris',
         preset: 'entardecer', hour: 7.05, haze: 0.0005, fog: 0.0042, power: 1
+    },
+    santos: {
+        seed: 71, bx: 90, bz: 68, road: 20, radius: 1150, shore: SHORE.quay, yard: 62,
+        styles: [5, 2, 6, 0], height: [18, 96, 1.8], core: 0.35, park: 0.09,
+        colors: [0xd8d4ca, 0xc9c6bd, 0xb8c0c4, 0xe0d8c6, 0xa9a89f, 0xc8b59c],
+        glass: 0x2e3b42, lit: 0.5, neon: 0, ground: 0x46484a, landmark: 'santos',
+        preset: 'tempestade', hour: 16.6, haze: 0.00075, fog: 0.0035, power: 1, night: 0.42, weather: 'chuva'
+    },
+    polo: {
+        seed: 90, bx: 90, bz: 90, road: 20, radius: 760, shore: SHORE.none, wild: true,
+        styles: [1, 0, 0, 0], height: [1, 1, 1], core: 0, park: 0, colors: [0xffffff],
+        glass: 0x223040, lit: 0.6, neon: 0, ground: 0xdfe8f2, landmark: 'polo',
+        preset: 'noite-lua', hour: 22.4, haze: 0.00022, fog: 0.0016, power: 1, exposure: 1.9, weather: 'neve'
     }
 };
 
@@ -131,6 +149,34 @@ export const CHAPTERS = [
             ['Boreal', 'Eu conheço o caminho. Passo por ele toda noite.']
         ],
         win: 'Ele parou de fugir.'
+    },
+    {
+        id: 'santos', city: 'santos', mission: 'haul', place: 'Santos', hour: '16:40',
+        name: 'O porto na tempestade',
+        blurb: 'O calor de Aru virou temporal. Puxe três embarcações à deriva até o cais sem deixar a carga balançar.',
+        intro: [
+            ['Dora', 'O calor do Aru subiu e voltou como temporal. Três barcos soltos no canal de Santos.'],
+            ['Boreal', 'Aço eu sei segurar. O difícil é parar.']
+        ],
+        outro: [
+            ['Dora', 'Todo mundo em terra. O mestre da balsa mandou um café.'],
+            ['Boreal', 'Guarda um para mim. O Aru está gelando aqui dentro.']
+        ],
+        win: 'O porto está inteiro.'
+    },
+    {
+        id: 'polo', city: 'polo', mission: 'duel', place: 'Estação polar', hour: '22:10',
+        name: 'O que sobrou da estrela',
+        blurb: 'Uma estrela apagada sentiu o calor da estação. Enfrente Cinza no ar e não repita sempre o mesmo ataque.',
+        intro: [
+            ['Dora', 'Tem uma coisa no gelo. Onde ela passa, o aquecimento cai.'],
+            ['Aru', 'É Cinza. Já foi sol. Agora só sente frio.']
+        ],
+        outro: [
+            ['Aru', 'Ele dormiu.'],
+            ['Boreal', 'Ninguém tinha chegado perto. Agora você, Aru. Para casa.']
+        ],
+        win: 'O gelo ficou quieto.'
     },
     {
         id: 'orbita', city: null, mission: 'orbit', place: 'Órbita da Terra', hour: '',

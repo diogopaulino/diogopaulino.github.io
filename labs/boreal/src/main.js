@@ -5,17 +5,25 @@ import { CHAPTERS, CITIES } from './config.js';
 import { City } from './city.js';
 import { createSpace } from './space.js';
 import { Boreal, Aru } from './characters.js';
-import { Sparks, Shocks, Curtains, SpeedLines } from './effects.js';
+import { Sparks, Shocks, Curtains, SpeedLines, Weather } from './effects.js';
 import { Flight, ChaseCamera } from './flight.js';
 import { Combat } from './combat.js';
 import { MISSIONS } from './missions.js';
-import { Input } from './input.js';
+import { Input, KEYS, ACTIONS, codeName } from './input.js';
 import { Audio } from './audio.js';
 import { Hud } from './hud.js';
+import { Photo } from './photo.js';
 
 const STORAGE = 'boreal:v1';
 /** Tempo de referência de cada capítulo, em segundos, para a terceira estrela. */
-const PAR = { saopaulo: 130, rio: 240, toquio: 190, paris: 75, orbita: 170 };
+const PAR = { saopaulo: 130, rio: 240, toquio: 190, paris: 75, santos: 210, polo: 170, orbita: 170 };
+/** Céus do voo livre. O padrão ('') é o da própria cidade. */
+const SKIES = {
+    limpo: { preset: 'dia-claro' },
+    nublado: { preset: 'nublado' },
+    chuva: { preset: 'tempestade', weather: 'chuva', haze: 0.0007 },
+    neve: { preset: 'nublado', weather: 'neve', haze: 0.0009 }
+};
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
 const _a = new THREE.Vector3();
@@ -35,6 +43,7 @@ class Game {
         this.chapter = 0;
         this.t = 0;
         this.world = {};
+        this.holdT = 0;
         this.sunDir = new THREE.Vector3(0, 1, 0);
         this.audio = new Audio();
         this.audio.volume = this.save.volume / 100;
@@ -48,7 +57,7 @@ class Game {
     }
 
     load() {
-        const base = { quality: 'auto', volume: 70, muted: false, invert: false, stars: {}, last: 0 };
+        const base = { quality: 'auto', volume: 70, muted: false, invert: false, sens: 100, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, bigText: false, codes: {}, stars: {}, last: 0 };
         try { return { ...base, ...JSON.parse(localStorage.getItem(STORAGE) || '{}') }; } catch { return base; }
     }
     store() { try { localStorage.setItem(STORAGE, JSON.stringify(this.save)); } catch { /* navegação privada */ } }
@@ -89,6 +98,28 @@ class Game {
             this.save.invert = this.input.invert = e.target.checked;
             this.store();
         });
+        $('sensRange').value = this.save.sens;
+        $('sensRange').addEventListener('input', (e) => {
+            this.save.sens = +e.target.value;
+            this.input.sens = this.save.sens / 100;
+            this.store();
+        });
+        $('calmCheck').checked = this.save.calm;
+        $('calmCheck').addEventListener('change', (e) => {
+            this.save.calm = e.target.checked;
+            this.comfort();
+            this.store();
+        });
+        $('bigCheck').checked = this.save.bigText;
+        $('bigCheck').addEventListener('change', (e) => {
+            this.save.bigText = e.target.checked;
+            this.comfort();
+            this.store();
+        });
+        on('photoButton', () => this.photo.open());
+        $('skySelect').addEventListener('change', (e) => this.setSky(e.target.value));
+        $('hourRange').addEventListener('input', (e) => this.setHour(+e.target.value));
+        this.bindKeys();
         const list = $('chapterList');
         CHAPTERS.forEach((c, i) => {
             const b = document.createElement('button');
@@ -113,6 +144,69 @@ class Game {
         });
     }
 
+    /** Remapeamento: clique na ação, aperte a tecla. Tecla ocupada troca de lugar. */
+    bindKeys() {
+        const rows = $('keyRows');
+        const code = (a) => this.save.codes[a] || KEYS[a][0];
+        const draw = () => {
+            for (const b of rows.children) b.querySelector('kbd').textContent = codeName(code(b.dataset.action));
+            this.input?.map(this.save.codes);
+        };
+        let wait = null;
+        const stop = () => {
+            wait?.removeAttribute('data-wait');
+            wait = null;
+            draw();
+        };
+        for (const [a, [, name]] of Object.entries(KEYS)) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'bind';
+            b.dataset.action = a;
+            b.innerHTML = '<span></span><kbd></kbd>';
+            b.querySelector('span').textContent = name;
+            b.addEventListener('click', () => {
+                stop();
+                wait = b;
+                b.setAttribute('data-wait', '');
+                b.querySelector('kbd').textContent = 'tecla…';
+            });
+            b.addEventListener('blur', () => wait === b && stop());
+            rows.append(b);
+        }
+        window.addEventListener('keydown', (e) => {
+            if (!wait) return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            const taken = ACTIONS[e.code] || e.code.startsWith('Arrow') || ['Tab', 'MetaLeft', 'MetaRight', ''].includes(e.code);
+            if (taken) return stop();
+            const a = wait.dataset.action, other = Object.keys(KEYS).find((k) => k !== a && code(k) === e.code);
+            if (other) this.save.codes[other] = code(a);
+            this.save.codes[a] = e.code;
+            this.store();
+            stop();
+        }, true);
+        $('keysReset').addEventListener('click', () => {
+            this.save.codes = {};
+            this.store();
+            stop();
+        });
+        draw();
+    }
+
+    /** Nome do comando na tela: tecla atual ou botão de toque. */
+    hint(a) { return this.touch ? { field: 'Campo', hover: 'Pairar', strike: 'Golpe', dodge: 'Esquiva' }[a] : codeName(this.save.codes[a] || KEYS[a][0]); }
+
+    comfort() {
+        this.calmFlash = this.save.calm;
+        this.chase.shake = this.save.calm ? 0.15 : 1;
+        this.hud.dim = this.save.calm ? 0.35 : 1;
+        document.body.toggleAttribute('data-big', this.save.bigText);
+    }
+
+    /** Pausa de impacto: o mundo corre a 12 % por t segundos. */
+    hold(t) { this.holdT = Math.max(this.holdT, t); }
+
     select(i) {
         this.chapter = i;
         [...$('chapterList').children].forEach((b, k) => {
@@ -123,6 +217,7 @@ class Game {
         });
         $('chapterBlurb').textContent = CHAPTERS[i].blurb;
         $('freeButton').disabled = !CHAPTERS[i].city;
+        $('startLabel').textContent = i === this.save.last && Object.keys(this.save.stars).length ? 'Continuar' : 'Voar';
     }
 
     toggleMute() {
@@ -168,20 +263,30 @@ class Game {
         this.shocks = new Shocks(this.scene);
         this.curtains = new Curtains(this.scene);
         this.speedLines = new SpeedLines(this.scene, stage.tier === 'low' ? 70 : 140);
+        this.weather = new Weather(this.scene, stage.tier === 'low' ? 1400 : 3600);
         this.boreal = new Boreal(this.scene, stage.tier);
         this.flight = new Flight();
         this.chase = new ChaseCamera(this.camera);
         this.hud = new Hud();
         this.input = new Input($('stage'));
         this.input.invert = this.save.invert;
+        this.input.sens = this.save.sens / 100;
+        this.input.map(this.save.codes);
+        this.comfort();
+        this.photo = new Photo(this);
         this.combat = new Combat(this);
         this.input.on('pause', () => {
-            if (this.state === 'pause') this.pause(false);
+            if (this.state === 'photo') this.photo.close();
+            else if (this.state === 'pause') this.pause(false);
             else if (this.state === 'cine' || this.state === 'outro') this.skip();
             else if (this.state === 'play') this.pause(true);
         });
         this.input.on('mute', () => this.toggleMute());
         this.input.on('camera', () => { this.chase.mode = (this.chase.mode + 1) % 3; });
+        this.input.on('photo', () => {
+            if (this.state === 'photo') this.photo.close();
+            else if (this.state === 'play') this.photo.open();
+        });
         this.input.on('confirm', () => {
             if (this.state === 'menu') this.play(this.chapter);
             else if (this.state === 'cine' || this.state === 'outro') this.skip();
@@ -232,6 +337,8 @@ class Game {
             Object.assign(P, { haze: cfg.haze, fogDensity: cfg.fog, fogMax: 1, fogBase: 0 });
             const far = this.city.summit ? Math.hypot(this.city.summit.x, this.city.summit.z) + 160 : 0;
             this.world = { city: this.city, radius: Math.max(cfg.radius * this.city.scale + 60, far) };
+            this.weather.set(cfg.weather);
+            this.sky = null;
         } else {
             stage.setPreset('dia-claro', { keepHour: true });
             stage.sky.setSun(0.24, 0.62);
@@ -245,6 +352,7 @@ class Game {
             Object.assign(P, { fogMax: 0, haze: 0, fogDensity: 0, rays: 0, exposure: 1.05, bloom: 0.13, vignette: 0.36 });
             this.scene.environmentIntensity = 0.22;
             stage.fill.intensity = 0.12;
+            this.weather.set('');
             this.world = { city: null, sphere: 420, level: 0.25 };
         }
         this.curtains.level = 0;
@@ -257,8 +365,21 @@ class Game {
         stage.setTimeOfDay(h);
         this.sunDir.copy(stage.sky.sunDir);
         const cfg = CITIES[this.worldName];
-        if (cfg.exposure) stage.pipeline.params.exposure = cfg.exposure;
-        this.city.uniforms.uNight.value = 1 - smoothstep(-0.04, 0.26, stage.sky.sunDir.y);
+        const y = stage.sky.sunDir.y;
+        // exposição fixa só vale para a noite da própria cidade
+        if (cfg.exposure && y < 0.05 && !this.sky) stage.pipeline.params.exposure = cfg.exposure;
+        const dark = this.sky ? (this.sky.weather ? 0.4 : 0) : cfg.night || 0;
+        this.city.uniforms.uNight.value = Math.max(dark, 1 - smoothstep(-0.04, 0.26, y));
+    }
+
+    /** Clima do voo livre: troca luz, névoa e precipitação sem recarregar a cidade. */
+    setSky(name) {
+        const cfg = CITIES[this.worldName], sky = SKIES[name];
+        this.sky = sky || null;
+        this.stage.setPreset(sky?.preset || cfg.preset, { keepHour: true });
+        Object.assign(this.stage.pipeline.params, sky ? { haze: sky.haze ?? 0.0002, fogDensity: 0.0025, fogMax: 1, fogBase: 0 } : { haze: cfg.haze, fogDensity: cfg.fog, fogMax: 1, fogBase: 0 });
+        this.weather.set(sky ? sky.weather : cfg.weather);
+        this.setHour(this.hour);
     }
 
     shiftHour(h) { this.hourTarget = h; }
@@ -268,13 +389,13 @@ class Game {
     ui(state) {
         this.state = state;
         document.body.dataset.state = state;
-        const shown = { intro: 'menu', pauseOverlay: 'pause', victoryOverlay: 'done', defeatOverlay: 'fail' };
+        const shown = { intro: 'menu', pauseOverlay: 'pause', victoryOverlay: 'done', defeatOverlay: 'fail', photoOverlay: 'photo' };
         for (const [id, s] of Object.entries(shown)) $(id).hidden = s !== state;
         $('hud').hidden = !['play', 'pause'].includes(state);
         $('cine').hidden = !['cine', 'outro'].includes(state);
         this.input.enabled = state === 'play';
         if (state !== 'play') this.input.clear();
-        const focus = { menu: 'startButton', pause: 'resumeButton', done: 'nextButton', fail: 'retryButton' }[state];
+        const focus = { menu: 'startButton', pause: 'resumeButton', done: 'nextButton', fail: 'retryButton', photo: 'photoSave' }[state];
         if (focus) $(focus).focus({ preventScroll: true });
         else document.activeElement?.blur?.();
     }
@@ -331,7 +452,12 @@ class Game {
         this.hud.mute();
         this.audio.setScore(ch.id);
         this.audio.intensity = 0.25;
+        this.holdT = 0;
         this.mission = new MISSIONS[this.free ? 'free' : ch.mission](this);
+        $('hud').toggleAttribute('data-brawl', !this.free && ch.mission === 'duel');
+        $('freeSky').hidden = !this.free;
+        $('skySelect').value = '';
+        $('hourRange').value = this.hour ?? 12;
         this.stats = { time: 0, falls: 0 };
         this.mission.start();
         const held = this.hud.queue.splice(0);
@@ -406,6 +532,7 @@ class Game {
         const quick = stats.time <= PAR[id], clean = stats.falls === 0;
         const n = 1 + quick + clean;
         this.save.stars[id] = Math.max(this.save.stars[id] || 0, n);
+        this.save.last = Math.min(this.chapter + 1, CHAPTERS.length - 1);
         this.store();
         $('doneTitle').textContent = data.win;
         $('doneStars').textContent = '★'.repeat(n) + '☆'.repeat(3 - n);
@@ -442,12 +569,17 @@ class Game {
 
     frame(dt) {
         if (this.busy) return;
+        if (this.state === 'play' && this.holdT > 0) {
+            this.holdT -= dt;
+            dt *= 0.12;
+        }
         this.t += dt;
-        const paused = ['pause', 'fail'].includes(this.state);
+        const paused = ['pause', 'fail', 'photo'].includes(this.state);
         const step = paused ? 0 : dt;
         if (this.state === 'menu') this.frameMenu(dt);
         else if (this.state === 'cine') this.frameCine(dt);
         else if (this.state === 'play') this.framePlay(dt);
+        else if (this.state === 'photo') this.photo.frame();
         else if (this.state === 'outro' || this.state === 'done') this.frameOutro(dt);
         const { flight, boreal, stage } = this;
         if (step) {
@@ -455,7 +587,8 @@ class Game {
             const f = this.state === 'play' ? this.input : null;
             boreal.update(step, this.t, {
                 velocity: flight.v, speed: flight.v.length(), forward: flight.fwd, yaw: flight.yaw, pitch: flight.pitch,
-                roll: flight.roll, turbo: flight.turbo, field: flight.fieldOn ? 1 : 0, armed: !!f?.pulse
+                roll: flight.roll, turbo: flight.turbo, field: flight.fieldOn ? 1 : 0, armed: !!f?.pulse,
+                spin: flight.spin, spinDir: flight.spinDir
             });
             if (this.state === 'play') this.mission.update(step);
             if (this.hourTarget !== this.hour && this.city) {
@@ -467,6 +600,7 @@ class Game {
             this.space?.update(step, this.camera.position);
             this.sparks.update(step, stage.renderer.domElement.height, this.camera.fov);
             this.shocks.update(step);
+            this.weather.update(step, flight.v);
             this.curtains.update(step, this.camera.position);
             if (['play', 'cine', 'outro'].includes(this.state)) this.hud.lines(step, () => this.audio.play('radio'));
         }
@@ -491,6 +625,7 @@ class Game {
         }
         this.combat.update(dt, input);
         if (flight.health <= 0) this.respawn();
+        this.chase.back = damp(this.chase.back, this.chase.backTo ?? 1, 1.6, dt);
         this.chase.update(dt, flight, this.city);
     }
 

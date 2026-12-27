@@ -349,3 +349,106 @@ export class SpeedLines {
         this.lines.quaternion.copy(cam.quaternion);
     }
 }
+
+/**
+ * Chuva ou neve em volta da câmera. Cada risco é função do tempo no vértice:
+ * p = mod(base·caixa + v·t − câmera, caixa) − caixa/2, então nada nasce nem morre.
+ */
+const WEATHER = {
+    chuva: { v: [9, -42, 5], box: [70, 50, 70], len: 0.03, color: [0.62, 0.72, 0.82], a: 0.34 },
+    neve: { v: [8, -2.2, 3.5], box: [60, 40, 60], len: 0.022, color: [0.9, 0.96, 1], a: 0.7 }
+};
+export class Weather {
+    constructor(scene, n) {
+        const g = new THREE.BufferGeometry();
+        const b = new Float32Array(n * 6), e = new Float32Array(n * 2);
+        for (let i = 0; i < n; i++) {
+            const p = [Math.random(), Math.random(), Math.random()];
+            b.set([...p, ...p], i * 6);
+            e[i * 2 + 1] = 1;
+        }
+        g.setAttribute('position', new THREE.BufferAttribute(b, 3));
+        g.setAttribute('aE', new THREE.BufferAttribute(e, 1));
+        this.u = { uT: { value: 0 }, uV: { value: _v.clone() }, uBox: { value: _v.clone() }, uLen: { value: 0 }, uC: { value: new THREE.Vector4() }, uMove: { value: _v.clone() } };
+        this.mesh = new THREE.LineSegments(g, new THREE.ShaderMaterial({
+            uniforms: this.u, transparent: true, depthWrite: false,
+            vertexShader: `attribute float aE; uniform float uT, uLen; uniform vec3 uV, uBox, uMove; varying float vA;
+                void main() {
+                    vec3 p = mod(position * uBox + uV * uT - cameraPosition, uBox) - uBox * 0.5;
+                    vA = (1.0 - smoothstep(0.55, 1.0, length(p) / (uBox.x * 0.5))) * smoothstep(1.5, 5.0, length(p)) * (0.35 + 0.65 * aE);
+                    p += cameraPosition - (uV - uMove * 0.5) * uLen * (1.0 - aE);
+                    gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+                }`,
+            fragmentShader: 'uniform vec4 uC; varying float vA; void main() { gl_FragColor = vec4(uC.rgb, uC.a * vA); }'
+        }));
+        this.mesh.frustumCulled = false;
+        this.mesh.renderOrder = 32;
+        this.mesh.visible = false;
+        scene.add(this.mesh);
+    }
+
+    set(kind) {
+        const w = WEATHER[kind];
+        this.kind = w ? kind : '';
+        this.mesh.visible = !!w;
+        if (!w) return;
+        this.u.uV.value.fromArray(w.v);
+        this.u.uBox.value.fromArray(w.box);
+        this.u.uLen.value = w.len;
+        this.u.uC.value.set(...w.color, w.a);
+    }
+
+    update(dt, velocity) {
+        this.u.uT.value = (this.u.uT.value + dt) % 600;
+        this.u.uMove.value.copy(velocity);
+    }
+}
+
+/** Raio: tronco quebrado com ramos, em fitas voltadas para a câmera. Apaga em 0,35 s com duas repiques. */
+export class Lightning {
+    constructor(scene) {
+        this.scene = scene;
+        this.mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 5.6, 7), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+        this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.mat);
+        this.mesh.frustumCulled = false;
+        this.mesh.visible = false;
+        this.level = 0;
+        this.t = 9;
+        scene.add(this.mesh);
+    }
+
+    fire(at, camera) {
+        const pos = [];
+        const side = _v.subVectors(at, camera.position).setY(0).normalize();
+        const sx = -side.z, sz = side.x;
+        const branch = (x, y, z, drift, w, end) => {
+            while (y > end) {
+                const ny = y - 14 - Math.random() * 26;
+                const nx = x + (Math.random() - 0.5) * 34 + drift, nz = z + (Math.random() - 0.5) * 34;
+                const a = [x - sx * w, y, z - sz * w, x + sx * w, y, z + sz * w], b = [nx - sx * w * 0.8, ny, nz - sz * w * 0.8, nx + sx * w * 0.8, ny, nz + sz * w * 0.8];
+                pos.push(...a, ...b.slice(0, 3), ...a.slice(3), ...a.slice(3), ...b.slice(0, 3), ...b.slice(3));
+                if (w > 0.7 && Math.random() < 0.3) branch(nx, ny, nz, (Math.random() - 0.5) * 40, w * 0.4, ny - 120);
+                x = nx; y = ny; z = nz;
+            }
+        };
+        branch(at.x, 620, at.z, 0, 1.5, at.y);
+        this.mesh.geometry.dispose();
+        this.mesh.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        this.mesh.visible = true;
+        this.t = 0;
+    }
+
+    update(dt) {
+        this.t += dt;
+        const t = this.t;
+        this.level = t < 0.4 ? Math.exp(-t * 9) * (0.55 + 0.45 * Math.sin(t * 62)) : 0;
+        this.mat.opacity = this.level;
+        this.mesh.visible = this.level > 0.01;
+    }
+
+    dispose() {
+        this.mesh.removeFromParent();
+        this.mesh.geometry.dispose();
+        this.mat.dispose();
+    }
+}

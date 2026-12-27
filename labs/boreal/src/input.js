@@ -1,25 +1,36 @@
 /**
  * Teclado, toque, arrasto do mouse e controle físico no mesmo estado.
  * sample() → { x, y } em −1…1 (direita e subir positivos) e { boost, pulse, field, hover }.
+ * tap(a) devolve true uma única vez por aperto. Teclas configuráveis em KEYS; setas são fixas.
  */
-const MOVES = {
-    KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
-    KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down',
-    ShiftLeft: 'boost', ShiftRight: 'boost', Space: 'pulse', KeyE: 'field', KeyQ: 'hover'
+export const KEYS = {
+    up: ['KeyW', 'Subir'], down: ['KeyS', 'Descer'], left: ['KeyA', 'Esquerda'], right: ['KeyD', 'Direita'],
+    boost: ['ShiftLeft', 'Turbo'], pulse: ['Space', 'Pulso'], field: ['KeyE', 'Campo e carga'], hover: ['KeyQ', 'Pairar'],
+    strike: ['KeyF', 'Golpe'], dodge: ['KeyR', 'Esquiva']
 };
-const ACTIONS = { Escape: 'pause', KeyP: 'pause', KeyM: 'mute', KeyC: 'camera', Enter: 'confirm' };
+/** Nome curto do código físico da tecla. */
+export const codeName = (c) => ({ Space: 'Espaço', ShiftLeft: 'Shift', ShiftRight: 'Shift dir.', ControlLeft: 'Ctrl', ControlRight: 'Ctrl dir.', AltLeft: 'Alt', AltRight: 'AltGr', Backspace: 'Apagar' }[c] || c.replace(/^(Key|Digit|Numpad)/, ''));
+const FIXED = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
+const MOVES = {};
+export const ACTIONS = { Escape: 'pause', KeyP: 'pause', KeyM: 'mute', KeyC: 'camera', KeyO: 'photo', Enter: 'confirm' };
 const STICK = 56;
 
 export class Input {
     constructor(stage) {
         this.held = new Set();
+        this.taps = new Set();
+        this.sens = 1;
+        this.map({});
         this.listeners = {};
         this.enabled = false;
         this.stick = { x: 0, y: 0 };
         this.pad = { x: 0, y: 0 };
         this.x = this.y = 0;
         this.invert = false;
-        this.controls = window.LabControls.sources((a, down) => (down ? this.held.add(a) : this.held.delete(a)));
+        this.controls = window.LabControls.sources((a, down) => {
+            if (down && !this.held.has(a)) this.taps.add(a);
+            if (down) this.held.add(a); else this.held.delete(a);
+        });
         const down = new Set();
         window.addEventListener('keydown', (e) => {
             if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -50,7 +61,7 @@ export class Input {
                 b.toggleAttribute('data-on', v);
             }, () => this.enabled);
         }
-        window.LabControls.pad({ pulse: 0, field: 2, boost: 7, hover: 6, camera: 3, pause: 9 }, (a, v) => {
+        window.LabControls.pad({ pulse: 0, field: 2, boost: 7, hover: 6, strike: 1, dodge: 5, camera: 3, pause: 9 }, (a, v) => {
             if (a === 'pause' || a === 'camera') return v && this.emit(a);
             if (!this.enabled) return v && a === 'pulse' && this.emit('confirm');
             this.controls.set(a, 'pad', v);
@@ -97,12 +108,23 @@ export class Input {
         stage.addEventListener('contextmenu', (e) => e.preventDefault());
     }
 
+    /** codes: { ação: código } escolhido pelo jogador; o que falta usa o padrão. */
+    map(codes) {
+        for (const k of Object.keys(MOVES)) delete MOVES[k];
+        Object.assign(MOVES, FIXED);
+        for (const a of Object.keys(KEYS)) MOVES[codes[a] || KEYS[a][0]] = a;
+        if (!codes.boost) MOVES.ShiftRight ??= 'boost';
+    }
+
+    tap(a) { return this.enabled && this.taps.delete(a); }
+
     on(a, fn) { (this.listeners[a] ??= []).push(fn); }
     emit(a) { this.listeners[a]?.forEach((f) => f()); }
 
     clear() {
         this.controls.clear();
         this.held.clear();
+        this.taps.clear();
         this.endStick?.();
         this.pad.x = this.pad.y = this.x = this.y = 0;
         document.querySelectorAll('[data-hold][data-on]').forEach((b) => b.removeAttribute('data-on'));

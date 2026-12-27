@@ -18,6 +18,7 @@ export class Hud {
         });
         this.queue = [];
         this.lineT = 0;
+        this.dim = 1;
     }
 
     set(id, text) {
@@ -66,7 +67,7 @@ export class Hud {
     flash(k = 1) {
         const f = $('flash');
         f.getAnimations().forEach((a) => a.cancel());
-        f.animate([{ opacity: 0.75 * k }, { opacity: 0 }], { duration: 420, easing: 'ease-out' });
+        f.animate([{ opacity: 0.75 * k * this.dim }, { opacity: 0 }], { duration: 420, easing: 'ease-out' });
     }
 
     update(dt, g) {
@@ -84,6 +85,11 @@ export class Hud {
         if (goal.bar) {
             this.set('goalBarName', goal.bar.label);
             this.style('goalFill', '--v', goal.bar.value.toFixed(3));
+        }
+        this.show('goalBar2', !!goal.extra);
+        if (goal.extra) {
+            this.set('goalBarName2', goal.extra.label);
+            this.style('goalFill2', '--v', goal.extra.value.toFixed(3));
         }
         this.style('healthFill', '--v', (flight.health / 100).toFixed(3));
         this.style('energyFill', '--v', (flight.energy / 100).toFixed(3));

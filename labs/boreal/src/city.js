@@ -10,6 +10,7 @@
  */
 import * as THREE from 'three';
 import { seeded, clamp, lerp, smoothstep, noise2, fbm2, GLSL_NOISE, disposeObject } from '../../shared/gfx/core.js';
+import { containers } from './ships.js';
 
 const CELL = 110;
 const _m = new THREE.Matrix4();
@@ -247,6 +248,42 @@ function groundMaterial(shared, cfg) {
     return mat;
 }
 
+/** Plataforma de gelo: neve com sulcos de vento, placas polidas e fendas azuis. */
+function iceMaterial(shared) {
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 });
+    mat.customProgramCacheKey = () => 'boreal-ice';
+    mat.onBeforeCompile = (s) => {
+        Object.assign(s.uniforms, shared);
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vG;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = (modelMatrix * vec4(position, 1.0)).xz;');
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+                varying vec2 vG; float iRough; float iFine;
+                ${GLSL_NOISE}
+                float drift(vec2 p) { return gfxFbm(p * vec2(0.035, 0.14) + gfxNoise(p * 0.02) * 2.0) + 0.3 * gfxNoise(p * vec2(0.5, 1.7)); }`)
+            .replace('#include <color_fragment>', `
+                float px = max(fwidth(vG.x), fwidth(vG.y));
+                iFine = 1.0 - smoothstep(0.3, 2.5, px);
+                float n = gfxFbm(vG * 0.012);
+                float bare = smoothstep(0.52, 0.6, n) * (0.55 + 0.45 * gfxFbm(vG * 0.09));
+                vec2 q = vG * 0.02 + gfxFbm(vG * 0.03) * 1.4;
+                float crack = 1.0 - smoothstep(0.0, 0.02 + px * 0.02, abs(gfxNoise(q) - 0.5));
+                float fine = 1.0 - smoothstep(0.0, 0.03 + px * 0.1, abs(gfxNoise(vG * 0.13 + 7.0) - 0.5));
+                vec3 snow = vec3(0.84, 0.89, 0.95) * (0.82 + 0.2 * gfxNoise(vG * 1.3));
+                vec3 glaze = mix(vec3(0.16, 0.36, 0.46), vec3(0.42, 0.63, 0.72), gfxFbm(vG * 0.05));
+                glaze = mix(glaze, vec3(0.85, 0.93, 0.97), fine * 0.22 * iFine * gfxNoise(vG * 0.05 + 3.0));
+                diffuseColor.rgb = mix(snow, glaze, bare);
+                diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.16, 0.26), crack * 0.75 * bare);
+                iRough = mix(0.86, 0.13, bare);`)
+            .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = iRough;')
+            .replace('#include <normal_fragment_maps>', `{
+                float e = 0.35; float h0 = drift(vG); float k = 0.5 * iFine * (iRough + 0.05);
+                vec3 wn = normalize(vec3((h0 - drift(vG + vec2(e, 0.0))) * k / e, 1.0, (h0 - drift(vG + vec2(0.0, e))) * k / e));
+                normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
+            }`);
+    };
+    return mat;
+}
+
 function waterMaterial(shared) {
     const mat = new THREE.MeshStandardMaterial({ color: 0x0b2a36, roughness: 0.1, metalness: 0.05, envMapIntensity: 1.2 });
     mat.customProgramCacheKey = () => 'boreal-water';
@@ -257,16 +294,23 @@ function waterMaterial(shared) {
             .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(position, 1.0)).xyz;');
         s.fragmentShader = s.fragmentShader
             .replace('#include <common>', `#include <common>
-                varying vec3 vW; uniform float uTime;
+                varying vec3 vW; uniform float uTime, uStorm;
                 ${GLSL_NOISE}
                 float wh(vec2 p) {
                     return gfxNoise(p * 0.11 + uTime * vec2(0.35, 0.2)) * 0.6 + gfxNoise(p * 0.31 - uTime * vec2(0.2, 0.5)) * 0.28
                         + gfxNoise(p * 0.9 + uTime * 0.8) * 0.12;
                 }`)
+            .replace('#include <color_fragment>', `#include <color_fragment>
+                if (uStorm > 0.0) {
+                    float far = 1.0 - smoothstep(120.0, 700.0, length(vW - cameraPosition));
+                    float crest = smoothstep(0.6, 0.78, gfxNoise(vW.xz * vec2(0.045, 0.1) + uTime * vec2(0.22, 0.34)));
+                    float lace = smoothstep(0.45, 0.8, gfxFbm(vW.xz * 0.55 + uTime * 0.25));
+                    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.7, 0.74), crest * lace * 0.75 * uStorm * far);
+                }`)
             .replace('#include <normal_fragment_maps>', `
                 {
                     float dist = length(vW - cameraPosition);
-                    float k = 1.5 / (1.0 + dist * 0.006);
+                    float k = (1.5 + 0.9 * uStorm) / (1.0 + dist * 0.006);
                     float e = 0.35 + dist * 0.004;
                     float h0 = wh(vW.xz);
                     vec3 wn = normalize(vec3((h0 - wh(vW.xz + vec2(e, 0.0))) * k / e, 1.0, (h0 - wh(vW.xz + vec2(0.0, e))) * k / e));
@@ -417,7 +461,7 @@ export class City {
         this.power = new Float32Array(8).fill(cfg.power);
         this.powerTarget = new Float32Array(8).fill(cfg.power);
         this.uniforms = {
-            uPower: { value: this.power }, uNight: { value: night }, uTime: { value: 0 }, uLit: { value: cfg.lit }
+            uPower: { value: this.power }, uNight: { value: night }, uTime: { value: 0 }, uLit: { value: cfg.lit }, uStorm: { value: 0 }
         };
         this.rich = tier !== 'low';
         this.scale = tier === 'low' ? 0.72 : 1;
@@ -431,7 +475,7 @@ export class City {
         LANDMARKS[cfg.landmark](this);
         this.buildBlocks();
         this.buildGround();
-        this.buildTraffic(tier === 'low' ? 160 : tier === 'medium' ? 320 : 520);
+        if (!cfg.wild) this.buildTraffic(tier === 'low' ? 160 : tier === 'medium' ? 320 : 520);
         this.flushBuildings();
         this.flushTrees();
     }
@@ -443,6 +487,7 @@ export class City {
 
     isFree(x, z, m) {
         for (const [a, b, r] of this.reserved) if (Math.hypot(x - a, z - b) < r + m) return false;
+        if (z > (this.cfg.yard ?? Infinity) && this.land(x, z) > 0 && this.land(x, z) < 400) return false;
         return this.land(x, z) > 12 + m && this.heightAt(x, z) < 1.5;
     }
 
@@ -529,7 +574,8 @@ export class City {
     buildHills() {
         if (!this.hills.length) return;
         const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
-        mat.customProgramCacheKey = () => 'boreal-rock';
+        const ice = !!this.cfg.wild;
+        mat.customProgramCacheKey = () => 'boreal-rock' + ice;
         mat.onBeforeCompile = (s) => {
             s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vR; varying vec3 vRn;')
                 .replace('#include <begin_vertex>', '#include <begin_vertex>\nvR = (modelMatrix * vec4(position, 1.0)).xyz; vRn = normal;');
@@ -540,6 +586,7 @@ export class City {
                     float g = gfxFbm(vR.xz * 0.22 + vR.y * 0.13);
                     vec3 rock = mix(vec3(0.17, 0.155, 0.14), vec3(0.4, 0.37, 0.33), streak) * (0.65 + 0.6 * g);
                     vec3 bush = mix(vec3(0.025, 0.05, 0.018), vec3(0.09, 0.14, 0.045), g);
+                    ${ice ? 'rock = mix(vec3(0.2, 0.36, 0.48), vec3(0.62, 0.76, 0.86), streak) * (0.7 + 0.45 * g); bush = vec3(0.86, 0.9, 0.96) * (0.82 + 0.22 * g);' : ''}
                     diffuseColor.rgb = mix(rock, bush, flat_);`)
                 .replace('#include <normal_fragment_maps>', `
                     float bh = gfxFbm(vR.xz * 0.35 + vR.y * 0.21);
@@ -578,6 +625,7 @@ export class City {
     }
 
     buildBlocks() {
+        if (this.cfg.wild) { this.buildHills(); return; }
         const { cfg, rnd } = this;
         const R = cfg.radius * this.scale;
         const total = cfg.styles.reduce((a, b) => a + b, 0);
@@ -678,7 +726,7 @@ export class City {
     }
 
     tree(x, z, s) {
-        if (this.land(x, z) > 6) this.trees.push([x, this.heightAt(x, z), z, s * (0.9 + this.rnd() * 0.4)]);
+        if (this.land(x, z) > 6 && z < (this.cfg.yard ?? Infinity)) this.trees.push([x, this.heightAt(x, z), z, s * (0.9 + this.rnd() * 0.4)]);
     }
 
     flushBuildings() {
@@ -773,7 +821,7 @@ export class City {
     buildGround() {
         const g = new THREE.PlaneGeometry(9000, 9000);
         g.rotateX(-Math.PI / 2);
-        const ground = new THREE.Mesh(g, groundMaterial(this.uniforms, this.cfg));
+        const ground = new THREE.Mesh(g, this.cfg.wild ? iceMaterial(this.uniforms) : groundMaterial(this.uniforms, this.cfg));
         ground.receiveShadow = true;
         this.group.add(ground);
         if (this.land(0, 5000) < 0 || this.land(0, 640) < 0 || this.land(0, 330) < 0) {
@@ -867,7 +915,171 @@ function beaconLight(city, x, y, z, color = 0xff2a18, size = 1.1) {
     city.group.add(m);
 }
 
+/** Lista de caixas { x, y, z, w, h, d, rx, ry, rz } num único draw call. */
+function boxSet(list, material) {
+    const m = new THREE.InstancedMesh(unitBox(), material, list.length);
+    const q = new THREE.Quaternion();
+    list.forEach((b, i) => m.setMatrixAt(i, _m.compose(_p.set(b.x, b.y, b.z), q.setFromEuler(_e.set(b.rx || 0, b.ry || 0, b.rz || 0)), _s.set(b.w, b.h, b.d))));
+    m.castShadow = m.receiveShadow = true;
+    m.computeBoundingSphere();
+    return m;
+}
+
 const LANDMARKS = {
+    santos(c) {
+        // cais: muro, defensas e trilhos dos guindastes
+        const R = c.cfg.radius * c.scale, quay = 252;
+        const wall = new THREE.MeshStandardMaterial({ color: 0x77736b, roughness: 0.9 });
+        c.group.add(boxSet([{ x: 0, y: -7, z: quay, w: 3200, h: 7.5, d: 5 }], wall));
+        const rail = new THREE.MeshStandardMaterial({ color: 0x3a3632, roughness: 0.4, metalness: 0.8 });
+        c.group.add(boxSet([-1, 1].map((k) => ({ x: 0, y: 0.02, z: 226 + k * 13, w: 2 * R, h: 0.14, d: 0.35 })), rail));
+        const fender = [];
+        for (let x = -R; x < R; x += 14) fender.push({ x, y: -2.4, z: quay + 2.7, w: 1.1, h: 2.6, d: 0.7 });
+        c.group.add(boxSet(fender, new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.95 })));
+
+        // piso do pátio: placas de concreto com juntas, óleo e faixas de manobra
+        const slab = new THREE.MeshStandardMaterial({ color: 0x8b8983, roughness: 0.42 });
+        slab.customProgramCacheKey = () => 'boreal-slab';
+        slab.onBeforeCompile = (s) => {
+            s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vG;')
+                .replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = (modelMatrix * vec4(position, 1.0)).xz;');
+            s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vG; float sWet;\n${GLSL_NOISE}`)
+                .replace('#include <color_fragment>', `
+                    float px = max(fwidth(vG.x), fwidth(vG.y));
+                    vec2 j = abs(fract(vG / 7.0) - 0.5) * 7.0;
+                    float joint = smoothstep(3.5 - 0.05 - px, 3.5, max(j.x, j.y)) * (1.0 - smoothstep(0.4, 2.0, px));
+                    float n = gfxFbm(vG * 0.08), g = gfxNoise(vG * 2.1);
+                    sWet = smoothstep(0.42, 0.62, n);
+                    diffuseColor.rgb *= (0.62 + 0.4 * g * (1.0 - smoothstep(0.3, 1.5, px)) + 0.25 * n) * (1.0 - 0.45 * joint) * (1.0 - 0.42 * sWet);
+                    float lane = step(abs(abs(vG.y - 226.0) - 17.0), 0.18);
+                    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.75, 0.55, 0.1), lane * 0.8);`)
+                .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.7, 0.08, sWet);');
+        };
+        const yard = new THREE.Mesh(new THREE.PlaneGeometry(2 * R + 900, quay - 66).rotateX(-Math.PI / 2), slab);
+        yard.position.set(0, 0.06, (quay + 66) / 2);
+        yard.receiveShadow = true;
+        c.group.add(yard);
+
+        // guindastes de cais: pórtico, lança em balanço e tirantes
+        const beams = [];
+        c.cranes = [-420, -210, 130, 330, 520];
+        for (const x of c.cranes) {
+            for (const sx of [-9, 9]) for (const sz of [-13, 13]) {
+                beams.push({ x: x + sx, y: 0, z: 226 + sz, w: 1.7, h: 44, d: 1.7 });
+                c.collider(x + sx, 226 + sz, 2.4, 2.4, 44);
+            }
+            for (const sx of [-9, 9]) {
+                beams.push({ x: x + sx, y: 14, z: 226, w: 1.3, h: 1.6, d: 26 }, { x: x + sx, y: 43, z: 226, w: 1.5, h: 1.8, d: 28 });
+                beams.push({ x: x + sx, y: 14.5, z: 214, w: 0.9, h: 38, d: 0.9, rx: 0.72 });
+            }
+            for (const k of [-3, 3]) beams.push({ x: x + k, y: 44, z: 240, w: 1.1, h: 2.2, d: 104 });
+            for (let k = -10; k <= 10; k++) beams.push({ x, y: 45, z: 240 + k * 5, w: 6, h: 0.5, d: 0.5 });
+            beams.push({ x: x - 3, y: 44, z: 234, w: 1.1, h: 22, d: 1.1 }, { x: x + 3, y: 44, z: 234, w: 1.1, h: 22, d: 1.1 }, { x, y: 65.4, z: 234, w: 7.4, h: 1, d: 1 });
+            for (const k of [-3, 3]) {
+                beams.push({ x: x + k, y: 65.6, z: 234, w: 0.4, h: 55, d: 0.4, rx: 1.95 }, { x: x + k, y: 65.6, z: 234, w: 0.4, h: 47, d: 0.4, rx: -2.03 });
+            }
+            beams.push({ x, y: 46, z: 204, w: 9, h: 5, d: 11 }, { x: x + 5.4, y: 40.6, z: 248, w: 2.6, h: 2.8, d: 3.4 });
+            c.collider(x, 240, 8, 104, 47, 43.5);
+            beaconLight(c, x, 66.8, 234, 0xff3a20, 0.8);
+        }
+        c.group.add(boxSet(beams, new THREE.MeshStandardMaterial({ color: 0xc77a2a, roughness: 0.5, metalness: 0.35 })));
+
+        // pátio de contêineres: pilhas de 3 × 6 com ruas para as empilhadeiras
+        const colors = [0x9c3a2a, 0x2f5f86, 0xc9c3b4, 0x3c7350, 0xc98a2e, 0x5a5f66, 0x7b2f45], list = [];
+        for (let i = -14; i < 14; i++) for (let j = 0; j < 4; j++) {
+            const x = i * 34 + 17, z = 88 + j * 28;
+            if (Math.abs(x) > R * 0.92 || c.rnd() < 0.12) continue;
+            let top = 0;
+            for (let a = 0; a < 2; a++) for (let b = 0; b < 6; b++) {
+                const n = 1 + Math.floor(c.rnd() * 4.6);
+                top = Math.max(top, n);
+                for (let y = 0; y < n; y++) list.push([x + (a - 0.5) * 12.5, y * 2.62, z + (b - 2.5) * 2.75, c.rnd.pick(colors)]);
+            }
+            c.collider(x, z, 25, 17, top * 2.62);
+        }
+        const boxes = containers(list.map(([x, y, z, k]) => [x, y, z, k, Math.PI / 2]), 2.55, 2.55, 12.1);
+        boxes.castShadow = boxes.receiveShadow = true;
+        c.group.add(boxes);
+
+        // torres de iluminação do pátio
+        const poles = [];
+        for (let x = -R * 0.9; x < R; x += 170) for (const z of [72, 198]) {
+            poles.push({ x, y: 0, z, w: 0.8, h: 31, d: 0.8 }, { x, y: 30.5, z, w: 5, h: 0.6, d: 1.4 });
+            c.collider(x, z, 1.2, 1.2, 31);
+            const lamp = new THREE.Mesh(unitBox(), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 4.4, 3.2) }));
+            lamp.scale.set(4.6, 0.24, 1);
+            lamp.position.set(x, 30.2, z);
+            c.group.add(lamp);
+        }
+        c.group.add(boxSet(poles, rail));
+
+        // ilha do outro lado do canal e serra ao fundo
+        c.addHill({ x: -520, z: 1080, rx: 560, rz: 260, h: 150, a: 1.7, b: 0.95, seed: 31 });
+        c.addHill({ x: 560, z: 1160, rx: 480, rz: 280, h: 210, a: 1.6, b: 1.0, seed: 34 });
+        c.addHill({ x: -500, z: -1650, rx: 1100, rz: 420, h: 480, a: 1.4, b: 1.1, seed: 37 });
+        c.addHill({ x: 900, z: -1700, rx: 1000, rz: 430, h: 440, a: 1.4, b: 1.1, seed: 41 });
+        c.uniforms.uStorm.value = 1;
+    },
+
+    polo(c) {
+        // base sobre pernas hidráulicas: três módulos ligados por passarelas
+        const shape = new THREE.Shape();
+        const w = 5.2, h = 3.1, r = 2;
+        shape.moveTo(-w + r, -h); shape.lineTo(w - r, -h); shape.quadraticCurveTo(w, -h, w, -h + r); shape.lineTo(w * 0.86, h - r);
+        shape.quadraticCurveTo(w * 0.8, h, w * 0.8 - r, h); shape.lineTo(-w * 0.8 + r, h); shape.quadraticCurveTo(-w * 0.8, h, -w * 0.86, h - r);
+        shape.lineTo(-w, -h + r); shape.quadraticCurveTo(-w, -h, -w + r, -h);
+        const len = 26;
+        const geo = new THREE.ExtrudeGeometry(shape, { depth: len, bevelSize: 0.7, bevelThickness: 0.9, bevelSegments: 4, curveSegments: 10 });
+        geo.translate(0, 0, -len / 2);
+        const legs = [], panes = [];
+        const steel = new THREE.MeshStandardMaterial({ color: 0x8d949c, roughness: 0.45, metalness: 0.7 });
+        c.modules = [];
+        for (const [x, z, color] of [[-62, 0, 0xc4502a], [0, -26, 0xd9dde0], [62, 0, 0xc4502a]]) {
+            const m = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({ color, roughness: 0.42, metalness: 0.15, clearcoat: 0.5 }));
+            m.position.set(x, 9, z);
+            m.rotation.y = Math.PI / 2;
+            m.castShadow = m.receiveShadow = true;
+            c.group.add(m);
+            for (const a of [-10, 0, 10]) for (const b of [-3.6, 3.6]) {
+                legs.push({ x: x + a, y: -0.5, z: z + b, w: 0.7, h: 7, d: 0.7 }, { x: x + a, y: -0.2, z: z + b, w: 2, h: 0.5, d: 2.6 });
+            }
+            for (let k = -5; k <= 5; k++) for (const s of [-1, 1]) panes.push({ x: x + k * 2.3, y: 8.9, z: z + s * 5.38, w: 1.5, h: 1.15, d: 0.5, rx: -s * 0.1 });
+            c.collider(x, z, len + 3, 11.5, 12.6, 5.4);
+            const heat = new THREE.PointLight(0xffa860, 260, 60, 1.7);
+            heat.position.set(x, 5, z + 9);
+            c.group.add(heat);
+            c.modules.push({ p: new THREE.Vector3(x, 13, z), light: heat });
+        }
+        for (const s of [-1, 1]) legs.push({ x: s * 31, y: 8.6, z: -13, w: 45, h: 2.6, d: 2.6, ry: -s * 0.62 });
+        c.group.add(boxSet(legs, steel));
+        c.panes = boxSet(panes, new THREE.MeshStandardMaterial({ color: 0x20262c, roughness: 0.1, emissive: 0xffb469, emissiveIntensity: 3.2 }));
+        c.group.add(c.panes);
+        // antena, cúpula do radar e tambores de combustível
+        const mast = latticeTower({ height: 62, width: (k) => lerp(4, 0.7, k), levels: 20, beam: 0.36, material: steel });
+        mast.position.set(24, 0, -64);
+        c.group.add(mast);
+        c.collider(24, -64, 4, 4, 62);
+        beaconLight(c, 24, 63, -64, 0xff3018, 0.7);
+        const dome = new THREE.Mesh(new THREE.IcosahedronGeometry(7, 3), new THREE.MeshStandardMaterial({ color: 0xe8edf2, roughness: 0.5, flatShading: true }));
+        dome.position.set(-34, 5.5, -58);
+        dome.castShadow = true;
+        c.group.add(dome);
+        c.collider(-34, -58, 12, 12, 12);
+        const drums = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.45, 0.45, 1.2, 18).translate(0, 0.6, 0), new THREE.MeshStandardMaterial({ color: 0x2c6a8c, roughness: 0.5, metalness: 0.4 }), 36);
+        for (let i = 0; i < 36; i++) drums.setMatrixAt(i, matrix(-20 + (i % 9) * 1.1, 0, 22 + Math.floor(i / 9) * 1.1, 1, 1, 1));
+        drums.castShadow = true;
+        c.group.add(drums);
+        // paredão de gelo em volta e montanhas longe
+        for (let i = 0; i < 9; i++) {
+            const a = i / 9 * Math.PI * 2 + 0.3, d = 560 + c.rnd() * 160;
+            c.addHill({ x: Math.cos(a) * d, z: Math.sin(a) * d, rx: 90 + c.rnd() * 90, rz: 60 + c.rnd() * 80, h: 50 + c.rnd() * 85, a: i % 3 ? 1.8 : 3.2, b: i % 3 ? 1.0 : 0.55, seed: 50 + i });
+        }
+        for (let i = 0; i < 5; i++) {
+            const a = i / 5 * Math.PI * 2, d = 1900;
+            c.addHill({ x: Math.cos(a) * d, z: Math.sin(a) * d, rx: 760, rz: 520, h: 420 + c.rnd() * 220, a: 1.3, b: 1.2, seed: 70 + i });
+        }
+    },
+
     saopaulo(c) {
         const steel = new THREE.MeshStandardMaterial({ color: 0xc8c6c0, roughness: 0.5, metalness: 0.55 });
         const zAv = Math.round(0 / c.pz) * c.pz;

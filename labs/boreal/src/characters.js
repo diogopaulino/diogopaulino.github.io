@@ -195,6 +195,8 @@ export class Boreal {
         this.k = 0;
         this.turbo = 0;
         this.push = 0;
+        this.fist = -1;
+        this.kick = 0;
         this.look = new THREE.Vector3();
         this.hitT = 0;
         this.cast = 0;
@@ -202,8 +204,15 @@ export class Boreal {
 
     reset(p) { for (const r of this.ribbons) r.reset(p); }
 
+    /** Série: direita, esquerda, chute. */
+    punch(step) {
+        this.push = step === 2 ? 0.4 : 1;
+        this.kick = step === 2 ? 1 : 0;
+        this.fist = step === 1 ? 1 : -1;
+    }
+
     /** v: velocidade (m/s) · turbo e field 0–1 · roll e pitchRate em rad */
-    update(dt, t, { velocity, speed, forward, yaw, pitch, roll, turbo, field, armed }) {
+    update(dt, t, { velocity, speed, forward, yaw, pitch, roll, turbo, field, armed, spin = 0, spinDir = 1 }) {
         this.k = damp(this.k, Math.min(1, speed / 38), 4.5, dt);
         this.turbo = damp(this.turbo, turbo, 5, dt);
         this.push = Math.max(0, this.push - dt * 2.6);
@@ -212,7 +221,9 @@ export class Boreal {
         const lie = k * (1.32 + 0.12 * tb);
         this.tilt.rotation.set(lie - pitch * k, 0, 0);
         this.tilt.rotation.order = 'YXZ';
-        this.root.rotation.z = roll;
+        // a esquiva completa um tonel: 2π com saída suave
+        this.root.rotation.z = roll + spinDir * Math.PI * 2 * spin * spin * (3 - 2 * spin);
+        this.kick = Math.max(0, this.kick - dt * 2.4);
         this.tilt.position.y = Math.sin(t * 1.5) * 0.1 * (1 - k);
 
         const h = this.hero;
@@ -231,7 +242,7 @@ export class Boreal {
         // braços para trás e abertos no cruzeiro, colados no turbo
         const open = 0.52 - 0.3 * tb;
         for (const [s, arm, fore, hand] of [[1, b.armL, b.foreL, b.handL], [-1, b.armR, b.foreR, b.handR]]) {
-            const p = s < 0 ? Math.sin(Math.min(1, this.push) * Math.PI * 0.5) : 0;
+            const p = s === this.fist ? Math.sin(Math.min(1, this.push) * Math.PI * 0.5) : 0;
             const base = arm.rotation;
             const down = base.z;
             base.x = base.x * (1 - k) + (0.42 + 0.12 * tb + sway * s) * k;
@@ -245,6 +256,9 @@ export class Boreal {
         const kick = Math.sin(t * 2.2) * 0.04;
         b.thighL.rotation.x = b.thighL.rotation.x * (1 - k) + (0.04 + kick) * k - 0.16 * (1 - k);
         b.thighR.rotation.x = b.thighR.rotation.x * (1 - k) + (-0.05 - kick - 0.22 * (1 - tb)) * k;
+        const kk = Math.sin(this.kick * Math.PI);
+        b.thighR.rotation.x -= 1.7 * kk;
+        b.spine.rotation.x += 0.25 * kk;
         b.shinL.rotation.x += 0.1 * k + 0.42 * (1 - k);
         b.shinR.rotation.x += (0.2 + 0.42 * (1 - tb)) * k + 0.16 * (1 - k);
         b.footL.rotation.x = b.footR.rotation.x = 0.75 * k + 0.5 * (1 - k);

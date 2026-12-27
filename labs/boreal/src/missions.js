@@ -1,8 +1,5 @@
 /**
- * Missões. Contrato: start() monta a cena, update(dt) avança as regras.
- *   goal     { text, value, total, time?, bar? } lido pelo HUD
- *   marks    pontos sinalizados na tela { p, label, kind }
- *   targets  alvos do pulso { p, radius, hit() }
+ * Regras de cada missão (contrato em mission.js; tempestade em storm.js; duelo em duel.js).
  *
  *   sparks   8 anéis; depois 7 fagulhas em 150 s (o pulso só alcança 190 m)
  *   relight  5 bairros; a carga dura 60 s (28 s em turbo) e cada entrega gasta 34 %
@@ -12,72 +9,15 @@
  */
 import * as THREE from 'three';
 import { seeded, clamp, damp, lerp } from '../../shared/gfx/core.js';
-import { AURORA, SOLAR, Ring, pillar, plasmaBall, halo } from './effects.js';
+import { AURORA, SOLAR, pillar, plasmaBall, halo } from './effects.js';
+import { Mission } from './mission.js';
+import { StormMission } from './storm.js';
+import { DuelMission } from './duel.js';
 import { Aru } from './characters.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
-
-class Mission {
-    constructor(g) {
-        this.g = g;
-        this.t = 0;
-        this.goal = { text: '', value: 0, total: 0 };
-        this.marks = [];
-        this.targets = [];
-        this.things = [];
-        this.rings = [];
-        this.stage = 0;
-    }
-
-    add(o) {
-        this.g.scene.add(o);
-        this.things.push(o);
-        return o;
-    }
-
-    makeRings(points, radius = 13) {
-        this.rings = points.map((p, i) => {
-            const next = points[i + 1] || p.clone().add(p).sub(points[i - 1] || p);
-            const prev = points[i - 1] || this.g.flight.p;
-            return new Ring(this.g.scene, p, next.clone().sub(prev), radius);
-        });
-        this.ring = 0;
-    }
-
-    /** Devolve true quando o último anel é cruzado. */
-    runRings(dt) {
-        const { flight, sparks, shocks, audio } = this.g;
-        this.rings.forEach((r, i) => !r.dead && r.update(dt, i === this.ring));
-        const r = this.rings[this.ring];
-        if (!r) return true;
-        this.marks = [{ p: r.group.position, label: `Anel ${this.ring + 1}`, kind: 'aurora' }];
-        if (r.crossed(flight.prev, flight.p)) {
-            r.hit = true;
-            this.ring++;
-            flight.energy = Math.min(100, flight.energy + 25);
-            audio.play('ring');
-            shocks.fire(r.group.position, AURORA.a, r.radius * 1.6, 0.6);
-            sparks.burst(flight.p, 30, 24, AURORA.b, { size: 0.7, life: 0.8 });
-            this.ringPassed?.();
-        }
-        return this.ring >= this.rings.length;
-    }
-
-    dispose() {
-        for (const r of this.rings) if (!r.dead) r.dispose();
-        for (const o of this.things) {
-            o.removeFromParent();
-            o.traverse((m) => {
-                if (!m.isMesh) return;
-                m.geometry.dispose();
-                m.material.dispose();
-            });
-        }
-        this.aru?.dispose();
-    }
-}
 
 class SparksMission extends Mission {
     start() {
@@ -561,18 +501,57 @@ class OrbitMission extends Mission {
     }
 }
 
-/** Voo livre: a cidade inteira, sem relógio. */
+/** Voo livre: sem relógio. A cada 18 s cai um balão-sonda da Dora; quem quiser, pega no ar. */
 class FreeMission extends Mission {
     start() {
-        const { flight, city } = this.g;
-        flight.reset(V(-3 * city.px, 110, city.land(0, 560) > 0 ? 560 : 300), Math.PI);
+        const { flight, city, curtains } = this.g;
+        const wild = city.cfg.wild;
+        flight.reset(V(-3 * city.px, 110, wild ? 420 : city.land(0, 560) > 0 ? 560 : city.land(0, 300) > 0 ? 300 : 160), Math.PI);
         this.spawn = [flight.p.clone(), flight.yaw];
         for (let i = 0; i < 5; i++) city.setPower(i, 1);
+        if (wild) curtains.level = 0.9;
         this.goal = { text: 'Voo livre', value: 0, total: 0 };
         this.g.audio.intensity = 0.45;
+        this.wait = 8;
+        this.caught = 0;
+        const skin = new THREE.MeshPhysicalMaterial({ color: 0xf3efe6, roughness: 0.45, transmission: 0, clearcoat: 0.4 });
+        this.balloon = this.add(new THREE.Group());
+        const bag = new THREE.Mesh(new THREE.SphereGeometry(2.2, 32, 24).scale(1, 1.18, 1), skin);
+        const box = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.55, 0.7).translate(0, -5.2, 0), new THREE.MeshStandardMaterial({ color: 0xd8562a, roughness: 0.6 }));
+        const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.6, 6).translate(0, -3.8, 0), box.material);
+        this.balloon.add(bag, box, cord, halo(0xffa24a, 9, 0.35));
+        this.balloon.visible = false;
     }
 
-    update(dt) { this.t += dt; }
+    update(dt) {
+        this.t += dt;
+        const { flight, city, audio, sparks } = this.g;
+        const b = this.balloon;
+        if (!b.visible) {
+            this.marks = [];
+            this.wait -= dt;
+            if (this.wait > 0) return;
+            const a = flight.yaw + (Math.random() - 0.5) * 1.6;
+            b.position.set(flight.p.x + Math.sin(a) * 260, Math.max(flight.p.y + 90, 190), flight.p.z + Math.cos(a) * 260);
+            b.visible = true;
+            return;
+        }
+        b.position.y -= 7 * dt;
+        b.position.x += Math.sin(this.t * 0.6) * 2 * dt;
+        b.rotation.z = Math.sin(this.t * 1.4) * 0.12;
+        this.marks = [{ p: b.position, label: 'Balão da Dora', kind: 'sun' }];
+        if (b.position.distanceTo(flight.p) < 7) {
+            this.caught++;
+            this.goal.text = `Voo livre · ${this.caught} ${this.caught === 1 ? 'balão' : 'balões'}`;
+            audio.play('ring');
+            sparks.burst(b.position, 40, 20, AURORA.b, { size: 0.8, life: 1 });
+            b.visible = false;
+            this.wait = 18;
+        } else if (city.inside(b.position.x, b.position.y - 5, b.position.z)) {
+            b.visible = false;
+            this.wait = 18;
+        }
+    }
 }
 
-export const MISSIONS = { sparks: SparksMission, relight: RelightMission, rain: RainMission, chase: ChaseMission, orbit: OrbitMission, free: FreeMission };
+export const MISSIONS = { sparks: SparksMission, relight: RelightMission, rain: RainMission, chase: ChaseMission, orbit: OrbitMission, haul: StormMission, duel: DuelMission, free: FreeMission };

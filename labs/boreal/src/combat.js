@@ -1,7 +1,7 @@
 /** Pulsos de aurora (teleguiados) e gotas de plasma. Mira e campo seguem LOCK e as regras de config.js. */
 import * as THREE from 'three';
 import { AURORA, SOLAR, halo, plasmaBall } from './effects.js';
-import { LOCK, HEALTH } from './config.js';
+import { LOCK, HEALTH, BRAWL, ENERGY } from './config.js';
 
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
@@ -15,6 +15,9 @@ export class Combat {
         this.pool = [];
         this.cool = 0;
         this.lock = null;
+        this.rush = null;
+        this.combo = 0;
+        this.comboT = 0;
         this.boltGeo = new THREE.OctahedronGeometry(0.42, 0);
         this.boltGeo.scale(0.6, 0.6, 2.6);
         this.boltMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.6, 3.4, 2.3) });
@@ -24,6 +27,8 @@ export class Combat {
         for (const b of this.bolts) b.mesh.removeFromParent();
         for (const d of this.drops) this.retire(d);
         this.bolts.length = this.drops.length = 0;
+        this.rush = null;
+        this.combo = 0;
         this.lock = null;
     }
 
@@ -60,11 +65,12 @@ export class Combat {
      * Gota de plasma. homing: rad/s de correção · threat: pode ser travada pelo pulso.
      * onGround(d) dispara ao tocar o chão ou um telhado.
      */
-    drop(p, v, { radius = 1.5, homing = 0, life = 12, threat = true, hp = 1, onGround = null, owner = null, damage = HEALTH.plasma, range = 0 } = {}) {
-        const size = Math.round(radius * 4);
+    drop(p, v, { radius = 1.5, homing = 0, life = 12, threat = true, hp = 1, onGround = null, owner = null, damage = HEALTH.plasma, range = 0, ash = false } = {}) {
+        const size = Math.round(radius * 4) * (ash ? -1 : 1);
         const i = this.pool.findIndex((m) => m.userData.size === size);
         const mesh = i >= 0 ? this.pool.splice(i, 1)[0] : plasmaBall(radius, { gain: 1.1, detail: radius > 4 ? 4 : 2 });
         mesh.userData.size = size;
+        mesh.userData.u.uDark.value = ash ? 0.8 : 0;
         mesh.position.copy(p);
         this.g.scene.add(mesh);
         const d = { mesh, p: mesh.position, v: v.clone(), radius, homing, life, threat, hp, max: hp, onGround, owner, damage, range, trail: 0 };
@@ -89,7 +95,70 @@ export class Combat {
         this.retire(d);
     }
 
+    /** Golpe: investida até o adversário. Sem alvo ao alcance, só o gesto. */
+    strike() {
+        const { flight, boreal, audio, mission } = this.g;
+        const foe = mission?.brawler;
+        boreal.punch(this.combo);
+        flight.energy -= ENERGY.strike;
+        audio.play('swing');
+        if (foe && !foe.dead && foe.p.distanceTo(flight.p) < BRAWL.range + foe.radius) this.rush = { foe, t: 0 };
+    }
+
+    dodge(input) {
+        const { flight, audio, sparks, mission } = this.g;
+        const s = input.x < -0.15 ? 1 : -1;
+        flight.knock.add(_a.set(Math.cos(flight.yaw) * s, 0, -Math.sin(flight.yaw) * s).multiplyScalar(BRAWL.dodge));
+        flight.ghost = BRAWL.ghost;
+        flight.spin = 1;
+        flight.spinDir = s;
+        flight.energy -= ENERGY.dodge;
+        this.rush = null;
+        audio.play('dodge');
+        sparks.burst(flight.p, 16, 12, AURORA.b, { size: 0.7, life: 0.5 });
+        mission?.dodged?.();
+    }
+
+    stepRush(dt) {
+        const { flight, sparks, shocks, audio, boreal, city } = this.g;
+        const { foe } = this.rush;
+        this.rush.t += dt;
+        _a.subVectors(foe.p, flight.p);
+        const d = _a.length();
+        if (foe.dead || this.rush.t > 0.8) { this.rush = null; return; }
+        if (d > foe.radius + BRAWL.reach) {
+            flight.p.addScaledVector(_a, Math.min(1, BRAWL.rush * dt / d));
+            city?.resolve(flight.p, 1.4, _b);
+            flight.yaw = Math.atan2(_a.x, _a.z);
+            flight.pitch = Math.asin(Math.max(-0.95, Math.min(0.95, _a.y / d)));
+            sparks.emit(flight.p, _b.set(0, 0, 0), AURORA.b, { size: 1, life: 0.4 });
+            return;
+        }
+        this.rush = null;
+        this.combo = this.comboT > 0 ? (this.combo + 1) % 3 : 0;
+        this.comboT = BRAWL.chain;
+        const heavy = this.combo === 2;
+        _b.copy(foe.p).addScaledVector(_a, -foe.radius / d);
+        shocks.fire(_b, AURORA.b, heavy ? 34 : 15, heavy ? 0.7 : 0.35);
+        sparks.burst(_b, heavy ? 40 : 18, heavy ? 52 : 34, AURORA.a, { size: heavy ? 0.7 : 0.5, life: 0.55 });
+        audio.play('hit', heavy ? 1.3 : 0.8);
+        flight.shake = Math.min(1, flight.shake + (heavy ? 0.7 : 0.35));
+        flight.speed *= 0.25;
+        flight.knock.addScaledVector(_a, -16 / d);
+        this.g.hold(heavy ? 0.11 : 0.05);
+        boreal.punch(this.combo);
+        foe.strike(heavy ? 12 : 6, heavy, _a.divideScalar(d));
+    }
+
     update(dt, input) {
+        this.comboT -= dt;
+        this.brawlT = (this.brawlT ?? 0) - dt;
+        if (input.tap('strike') && this.brawlT <= 0 && !this.rush && this.g.flight.energy > ENERGY.strike) {
+            this.brawlT = 0.42;
+            this.strike();
+        }
+        if (input.tap('dodge') && this.g.flight.energy > ENERGY.dodge && this.g.flight.ghost <= 0) this.dodge(input);
+        if (this.rush) this.stepRush(dt);
         const { flight, sparks } = this.g;
         this.aim();
         this.cool -= dt;
@@ -100,6 +169,8 @@ export class Combat {
         }
         for (let i = this.bolts.length - 1; i >= 0; i--) {
             const b = this.bolts[i];
+            // um acerto pode encerrar a missão e esvaziar as listas
+            if (!b) break;
             if (this.stepBolt(b, dt)) {
                 sparks.burst(b.mesh.position, 6, 10, AURORA.c, { life: 0.4 });
                 b.mesh.removeFromParent();
@@ -108,9 +179,11 @@ export class Combat {
         }
         for (let i = this.drops.length - 1; i >= 0; i--) {
             const d = this.drops[i];
+            if (!d) break;
             if (d.dead || this.stepDrop(d, dt)) {
                 this.retire(d);
-                this.drops.splice(this.drops.indexOf(d), 1);
+                const k = this.drops.indexOf(d);
+                if (k >= 0) this.drops.splice(k, 1);
             }
         }
     }

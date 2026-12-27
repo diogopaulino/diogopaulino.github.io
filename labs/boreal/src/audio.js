@@ -11,6 +11,8 @@ const SCORES = {
     rio: { bpm: 96, root: 45, mode: 'dorico', chords: [0, 3, 6, 3], lead: [7, -1, -1, 6, -1, 4, -1, -1, 5, -1, 4, -1, 2, -1, -1, -1] },
     toquio: { bpm: 128, root: 52, mode: 'eolio', chords: [0, 5, 2, 6], lead: [0, -1, 7, -1, 6, -1, 4, -1, 5, -1, -1, 4, 2, -1, 4, -1] },
     paris: { bpm: 138, root: 47, mode: 'jonio', chords: [0, 5, 3, 4], lead: [4, 2, 4, -1, 7, -1, 4, -1, 5, 4, 5, -1, 8, -1, 7, -1] },
+    santos: { bpm: 118, root: 45, mode: 'eolio', chords: [0, 5, 3, 4], lead: [0, -1, 2, 3, -1, 4, -1, -1, 6, -1, 4, -1, 3, -1, 2, -1] },
+    polo: { bpm: 144, root: 41, mode: 'eolio', chords: [0, 0, 5, 1], lead: [7, -1, 7, -1, 8, -1, 6, -1, 4, -1, -1, 6, -1, 3, -1, -1] },
     orbita: { bpm: 104, root: 43, mode: 'lidio', chords: [0, 2, 5, 1], lead: [7, -1, -1, 8, -1, -1, 9, -1, 11, -1, -1, 9, -1, 8, -1, -1] }
 };
 const hz = (n) => 440 * Math.pow(2, (n - 69) / 12);
@@ -216,6 +218,12 @@ export class Audio {
             case 'hit': this.hit(t, 420, 0.7, 0.35, 0.6 * k, 'lowpass', d); this.boomNote(t, 180, 50, 0.3, 0.45 * k, d); break;
             case 'reflect': this.note('square', deg(7), t, 0.35, 0.12, { cut: 5000, dest: d }); this.note('sine', deg(11), t, 0.7, 0.24, { cut: 9000, dest: d }); break;
             case 'explode': this.hit(t, 620, 0.4, 1.1, 0.8 * k, 'lowpass', d); this.boomNote(t, 110, 26, 1.1, 0.9 * k, d); break;
+            case 'swing': this.hit(t, 1200, 1.1, 0.16, 0.24, 'bandpass', d); break;
+            case 'dodge': this.hit(t, 3200, 0.8, 0.3, 0.26, 'bandpass', d); this.boomNote(t, 420, 160, 0.22, 0.12, d); break;
+            case 'thunder':
+                this.hit(t, 1400, 0.3, 0.5, 0.5, 'lowpass', d);
+                for (let i = 0; i < 5; i++) this.hit(t + 0.1 + i * 0.32, 160 - i * 14, 0.5, 1.5, 0.75 - i * 0.11, 'lowpass', d);
+                break;
             case 'power': for (let i = 0; i < 7; i++) this.note('triangle', deg(i), t + i * 0.09, 1, 0.17, { cut: 5200, dest: d }); this.boomNote(t, 60, 120, 1, 0.3, d); break;
             case 'warn': this.note('square', deg(3) - 12, t, 0.16, 0.08, { cut: 1600, dest: d }); this.note('square', deg(3) - 12, t + 0.2, 0.16, 0.08, { cut: 1600, dest: d }); break;
             case 'radio': this.hit(t, 1900, 3, 0.06, 0.12, 'bandpass', d); break;

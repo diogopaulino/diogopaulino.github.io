@@ -47,7 +47,7 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 | 🚢 **[Titanic](https://diogopaulino.com.br/labs/titanic/)** | O navio em escala real, por dentro e por fora — Grande Escadaria e mais 15 ambientes a pé, a travessia no mapa, a colisão e o naufrágio na hora exata (de 1× a 600×) e o destroço como está hoje |
 | ◈ **[Santos Orla 3D](https://diogopaulino.com.br/labs/santos-orla-3d/)** | Réplica da orla em escala real (7,5 km, sobre o mapa OSM/Overture) — voo aéreo, passeio a pé ou de bike pelos jardins e canais 1–7, José Menino → Ponta da Praia |
 | ⚓ **[Santos, 1908](https://diogopaulino.com.br/labs/santos-1908/)** | Filme 3D no navegador — o Kasato Maru atraca no Porto de Santos com 781 imigrantes japoneses |
-| 🌌 **[Boreal e o Filho do Sol](https://diogopaulino.com.br/labs/boreal/)** | Jogo de voo 3D original — a guardiã das auroras cruza São Paulo, Rio, Tóquio e Paris e leva uma criança de plasma até o Sol |
+| 🌌 **[Boreal e o Filho do Sol](https://diogopaulino.com.br/labs/boreal/)** | Jogo de voo 3D original em sete capítulos — a guardiã das auroras cruza cidades, reboca navios na tempestade, duela no gelo polar e leva uma criança de plasma até o Sol |
 | ♟️ **[Xadrez](https://diogopaulino.com.br/labs/xadrez/)** | Atelier 3D — peças Staunton de marfim e ébano, reflexos e um mestre que ensina a jogar |
 | 🐎 **[Rastro Vermelho](https://diogopaulino.com.br/labs/rastro-vermelho/)** | Faroeste 3D em three.js — céu físico, rochas fotogramétricas, galope por serras, cânions e pradarias |
 | ★ **[Cúpola 64](https://diogopaulino.com.br/labs/cupola-64/)** | Platformer 3D cinematográfico — Nico, câmera orbital, pulo triplo e sete estrelas no vitral |
