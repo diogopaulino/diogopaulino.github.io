@@ -1,6 +1,6 @@
 document.addEventListener('DOMContentLoaded', () => {
     const search = document.getElementById('labsSearch');
-    const count = document.getElementById('labsResultCount');
+    const results = document.getElementById('labsResults');
     const empty = document.getElementById('emptyResults');
     const grid = document.getElementById('projectsGrid');
     const list = document.getElementById('listMode');
@@ -18,7 +18,8 @@ document.addEventListener('DOMContentLoaded', () => {
         card.setAttribute('aria-label', card.querySelector('h3').textContent.trim());
         const groups = card.dataset.groups.split(',');
         const slug = card.pathname.split('/')[2];
-        const text = normalize([slug, card.textContent, groups.includes('3d') ? '3D' : ''].join(' '));
+        const names = filters.filter(btn => groups.includes(btn.dataset.filter)).map(btn => btn.textContent);
+        const text = normalize([slug, card.textContent, ...names].join(' '));
         return { card, groups, text, slug };
     });
 
@@ -32,30 +33,28 @@ document.addEventListener('DOMContentLoaded', () => {
     function render() {
         const terms = normalize(search.value).split(' ');
         const query = search.value.trim();
-        const totals = { all: 0 };
+        let found = false;
         for (const { card, groups, text } of cards) {
             const matches = terms.every(term => text.includes(term));
             const hidden = !matches || (group !== 'all' && !groups.includes(group));
             if (card.hidden !== hidden) card.hidden = hidden;
-            if (matches) for (const name of ['all', ...groups]) totals[name] = (totals[name] || 0) + 1;
+            if (!hidden) found = true;
         }
-        const visible = totals[group] || 0;
-        let label = '';
+        let name = '';
         for (const button of filters) {
             const active = button.dataset.filter === group;
-            const total = button.querySelector('.filter-count');
             button.setAttribute('aria-pressed', String(active));
-            total.textContent = totals[button.dataset.filter] || 0;
-            if (active && group !== 'all') label = ` em ${button.firstChild.data.trim()}`;
+            if (active && group !== 'all') name = button.textContent;
         }
-        // Com filtro ou busca, as seções somem e o total assume o lugar do título.
+        // Com filtro ou busca, as seções somem e o resultado assume o lugar do título.
         const flat = group !== 'all' || query !== '';
         grid.classList.toggle('flat', flat);
-        count.classList.toggle('sr-only', !flat);
-        count.textContent = (visible === 0 ? 'Nenhum lab' : visible === 1 ? '1 lab' : `${visible} labs`)
-            + label + (query ? ` para “${query}”` : '');
-        previews.disabled = visible === 0;
-        empty.hidden = visible !== 0;
+        results.classList.toggle('sr-only', !flat);
+        if (!flat) results.textContent = 'Todos os labs';
+        else if (!query) results.textContent = name;
+        else results.textContent = (found ? 'Resultados' : 'Nenhum lab') + (name && ` em ${name}`) + ` para “${query}”`;
+        previews.disabled = !found;
+        empty.hidden = found;
     }
 
     function update() {
@@ -69,7 +68,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (main.getBoundingClientRect().top < 0) main.scrollIntoView();
     }
 
-    // No celular os filtros rolam na horizontal: mantém o escolhido à vista sem mexer na página.
+    // Em telas estreitas os filtros rolam na horizontal: mantém o escolhido à vista sem mexer na página.
     function showFilter(button) {
         const row = button.parentElement;
         row.scrollLeft = button.offsetLeft - (row.clientWidth - button.offsetWidth) / 2;
@@ -104,6 +103,13 @@ document.addEventListener('DOMContentLoaded', () => {
         search.select();
     });
     search.addEventListener('input', update);
+    const shortcut = document.getElementById('searchShortcut');
+    new IntersectionObserver(([entry]) => { shortcut.hidden = entry.isIntersecting; }).observe(search);
+    shortcut.addEventListener('click', () => {
+        window.scrollTo(0, 0);
+        search.focus({ preventScroll: true });
+        search.select();
+    });
     search.addEventListener('keydown', event => {
         if (event.isComposing) return;
         if (event.key === 'Escape') {
@@ -112,9 +118,9 @@ document.addEventListener('DOMContentLoaded', () => {
             update();
             search.blur();
         } else if (event.key === 'Enter') {
-            const results = cards.filter(({ card }) => !card.hidden);
-            if (results.length === 1) results[0].card.click();
-            else results[0]?.card.focus();
+            const visible = cards.filter(({ card }) => !card.hidden);
+            if (visible.length === 1) visible[0].card.click();
+            else visible[0]?.card.focus();
         }
     });
     // A grade só precisa das miniaturas. A imagem grande é pedida ao abrir a prévia.
@@ -126,27 +132,32 @@ document.addEventListener('DOMContentLoaded', () => {
     const previous = document.getElementById('previousLab');
     let selection = [];
     let current = 0;
+    let opened = 0;
 
     function showLab(index) {
         current = (index + selection.length) % selection.length;
         const { card, slug } = selection[current];
         const name = card.querySelector('h3').textContent;
-        document.getElementById('previewPosition').textContent = `${current + 1} / ${selection.length}`;
         document.getElementById('previewName').textContent = name;
         document.getElementById('previewDescription').textContent = card.querySelector('p').textContent;
         document.getElementById('openLab').href = card.href;
         error.hidden = true;
         image.hidden = false;
         const thumbnail = card.querySelector('img');
-        image.alt = thumbnail.alt || name;
-        image.parentElement.style.backgroundImage = `url("${thumbnail.src}")`;
+        image.alt = thumbnail.dataset.fullAlt || thumbnail.alt || name;
+        image.parentElement.style.setProperty('--thumb', `url("${thumbnail.src}")`);
         image.style.opacity = '0';
-        image.src = `./previews/full/${slug}.jpg` + new URL(thumbnail.src).search;
+        image.src = fullImage(selection[current]);
+    }
+
+    function fullImage({ card, slug }) {
+        return `./previews/full/${slug}.jpg` + new URL(card.querySelector('img').src).search;
     }
 
     image.addEventListener('load', () => {
         image.style.opacity = '1';
-        image.parentElement.style.backgroundImage = '';
+        image.parentElement.style.removeProperty('--thumb');
+        if (dialog.open) new Image().src = fullImage(selection[(current + 1) % selection.length]);
     });
     image.addEventListener('error', () => {
         if (!dialog.open) return;
@@ -164,9 +175,15 @@ document.addEventListener('DOMContentLoaded', () => {
         const placeholder = new Option('Ir para…', '');
         placeholder.disabled = true;
         jump.replaceChildren(placeholder, ...selection.map(({ card }, index) =>
-            new Option(`${index + 1}. ${card.querySelector('h3').textContent}`, index)));
+            new Option(card.querySelector('h3').textContent, index)));
         jump.selectedIndex = 0;
-        showLab(0);
+        // Começa pelo primeiro card à vista, e não sempre pelo primeiro da página.
+        const top = filters[0].parentElement.getBoundingClientRect().bottom;
+        opened = Math.max(0, selection.findIndex(({ card }) => {
+            const box = card.getBoundingClientRect();
+            return box.top + box.height / 2 > top;
+        }));
+        showLab(opened);
         dialog.showModal();
     });
     jump.addEventListener('change', () => {
@@ -186,8 +203,12 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     dialog.addEventListener('close', () => {
         image.removeAttribute('src');
-        image.parentElement.style.backgroundImage = '';
-        previews.focus({ preventScroll: true });
+        image.parentElement.style.removeProperty('--thumb');
+        // Quem folheou as prévias volta para o card em que parou.
+        const { card } = selection[current];
+        if (current === opened) return previews.focus({ preventScroll: true });
+        card.scrollIntoView({ block: 'center' });
+        card.focus({ preventScroll: true });
     });
     let start = null;
     image.addEventListener('touchstart', event => {
