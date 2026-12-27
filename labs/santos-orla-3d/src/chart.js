@@ -1,19 +1,26 @@
 /**
- * Carta da orla, desenhada com o mapa real (orla-real.js) quando se abre o roteiro.
+ * Carta da orla, desenhada com o mapa real (orla-real.js) quando se abre o guia da cidade.
+ * Os pontos do catálogo são botões por cima dela (guia.js), na mesma projeção (`chartAt`).
  *
  * Mesma escala nos dois eixos: 800 px lógicos cobrem 8.150 m (1 px ≈ 10,2 m), do Itararé ao
  * canal do porto. O eixo horizontal é o `s` do mapa (metros ao longo da avenida, com a enseada
  * desenrolada) e o vertical é o `n` (metros para o mar), o mesmo recorte do mundo 3D. Costa,
  * ilhas, canais, ruas, pegadas dos prédios, jardins, areia e píeres vêm do mapa; nada é sorteado.
  */
-import { LANDMARKS, S0, N0 } from './config.js';
+import { S0, N0 } from './config.js';
 import { REAL } from './orla-real.js';
 
 const S_WEST = -300;
 const K = 800 / 8150;
 const AVENUE_Y = 88;
 
-export function paintChart(canvas, visited, player, target) {
+/** Posição de (x, z) do mundo na carta, em frações da largura e da altura; o que sai dela fica na borda. */
+export const chartAt = (x, z) => [
+    Math.min(0.988, Math.max(0.012, ((x + S0 - S_WEST) * K) / 800)),
+    Math.min(0.93, (AVENUE_Y + (z + N0) * K) / 240)
+];
+
+export function paintChart(canvas, player) {
     const g = canvas.getContext('2d');
     const X = (s) => (s - S_WEST) * K;
     const Y = (n) => AVENUE_Y + n * K;
@@ -146,13 +153,11 @@ export function paintChart(canvas, visited, player, target) {
         if ((s1 - s0) * K < 45) continue;
         const mid = (s0 + s1) / 2;
         const shore = P[Math.round(mid / REAL.step) * 7 + 5] ?? 60;
-        // o nome desce para baixo da etiqueta de um ponto do roteiro que caia em cima dele
-        const under = LANDMARKS.some((lm, i) => (i === 1 || i % 2) && Math.abs(X((lm.lx ?? lm.x) + S0) - X(mid)) < 46);
-        g.fillText(name.replace(/^Praia d[oa] /, ''), X(mid), Y(shore) + (under ? 50 : 9));
+        g.fillText(name.replace(/^Praia d[oa] /, ''), X(mid), Math.max(Y(shore) + 58, 170));
     }
     g.font = '600 15px Georgia,serif';
     g.fillStyle = '#e3f7f0';
-    g.fillText('B A Í A   D E   S A N T O S', 420, 214);
+    g.fillText('B A Í A   D E   S A N T O S', 420, 204);
 
     // Escala gráfica: 1 km
     const km = 1000 * K;
@@ -167,27 +172,6 @@ export function paintChart(canvas, visited, player, target) {
     g.font = '600 8px system-ui';
     g.fillText('1 km', 14 + km / 2, 223);
 
-    LANDMARKS.forEach((lm, i) => {
-        const px = X((lm.lx ?? lm.x) + S0);
-        const py = Y((lm.lz ?? lm.z) + N0);
-        const done = visited.has(lm.id);
-        const above = i !== 1 && i % 2 === 0;
-        const tag = above ? Math.min(46, py - 31) : py + 32;
-        const ink = done ? '#175346' : '#703614';
-        g.strokeStyle = ink;
-        g.lineWidth = 2;
-        g.beginPath();
-        g.moveTo(px, py);
-        g.lineTo(px, tag);
-        g.stroke();
-        disc(px, py, 5, '#ffffde');
-        disc(px, py, 3, ink);
-        disc(px, tag, 19, target?.id === lm.id ? '#ffac37' : '#fbf3db');
-        disc(px, tag, 16, ink);
-        g.font = '700 20px system-ui';
-        g.fillStyle = '#fff8db';
-        g.fillText(i + 1, px, tag + 1);
-    });
     if (player) {
         disc(X(player.x + S0), Y(player.z + N0), 10, '#fcffff');
         disc(X(player.x + S0), Y(player.z + N0), 7, '#1177f0');

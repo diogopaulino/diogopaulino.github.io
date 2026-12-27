@@ -76,8 +76,11 @@ void main() {
     vec3 Pl = aoViewPos(vUv - vec2(uTexel.x, 0.0));
     vec3 Pu = aoViewPos(vUv + vec2(0.0, uTexel.y));
     vec3 Pd = aoViewPos(vUv - vec2(0.0, uTexel.y));
-    vec3 dx = abs(Pr.z - P.z) < abs(P.z - Pl.z) ? Pr - P : P - Pl;
-    vec3 dy = abs(Pu.z - P.z) < abs(P.z - Pd.z) ? Pu - P : P - Pd;
+    // Na borda da tela o vizinho de fora repete o próprio texel e zeraria a normal: use o de dentro.
+    vec2 lo = vUv - uTexel;
+    vec2 hi = vUv + uTexel;
+    vec3 dx = lo.x < 0.0 || (hi.x < 1.0 && abs(Pr.z - P.z) < abs(P.z - Pl.z)) ? Pr - P : P - Pl;
+    vec3 dy = lo.y < 0.0 || (hi.y < 1.0 && abs(Pu.z - P.z) < abs(P.z - Pd.z)) ? Pu - P : P - Pd;
     vec3 N = normalize(cross(dx, dy));
     float radius = uRadius * (1.0 + dist * 0.02);
     vec2 rUv = radius * 0.5 * vec2(uProj[0][0], uProj[1][1]) / dist;

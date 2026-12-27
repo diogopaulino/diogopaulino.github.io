@@ -9,9 +9,10 @@
  *                  Fica DROP = 0,22 m abaixo da cota real: onde há setor montado, o chão dele
  *                  cobre este sem disputa de profundidade (a duna da areia oscila ±0,07 m).
  *   canais         calha rasa e água 0,3 m abaixo do fundo da calha de verdade (cota 0).
- *   interior       piso das quadras até 560 m da avenida e as ruas do mapa (REAL.roads), em
+ *   interior       piso das quadras até 445 m da avenida e as ruas do mapa (REAL.roads), em
  *                  fitas com a largura da classe da via. Não há setor por cima: é o único
- *                  chão do interior. Daí até 3,8 km, um plano liso faz o resto da ilha.
+ *                  chão do interior. Daí até 3,8 km, um plano com telhados pintados
+ *                  (cityQuilt) faz o resto da ilha.
  *   luzes          um ponto de luz por poste da avenida e do calçadão em toda a orla. O
  *                  trecho com setores montados já tem os seus: o vértice some quando o x cai
  *                  no intervalo `hole` (um uniforme, sem refazer o lote).
@@ -39,6 +40,8 @@ import { seeded } from '../../shared/gfx/core.js';
 
 const DROP = 0.22;
 const INLAND = -560;
+/** Onde acabam os prédios do mapa e começa a cidade pintada. */
+const QUILT = -445;
 // a oeste da divisa a orla continua como Praia do Itararé (São Vicente): mesmas faixas, sem setor
 const WEST_FAR = WORLD_WEST - 900;
 const ROAD_WIDTH = { primary: 14, secondary: 11, tertiary: 9, residential: 8, pedestrian: 5, service: 4 };
@@ -92,7 +95,7 @@ function roadRibbon(line, width, y, clip) {
 }
 
 function farGround() {
-    const { surface, canalMat } = materials();
+    const { surface } = materials();
     const G = { asphalt: [], concrete: [], mosaic: [], bike: [], lawn: [], sand: [], inland: [], roads: [], sides: [], canal: [] };
     const y = LAND_Y - DROP;
     const band = (list, z0, z1, uv, x0 = WEST_FAR, x1 = WORLD_EAST, step = 25) => list.push(grid(cuts(x0, x1, step), [z0, z1], y, uv));
@@ -118,15 +121,8 @@ function farGround() {
         }
         G.sand.push(grid(xs, sandRows, (x, z) => sandY(x, z) - DROP, 5.4));
         // piso das quadras
-        G.inland.push(grid(xs, [INLAND, ZONES.inland, ZONES.cityWalk[0]], LAND_Y - 0.09, 6));
+        G.inland.push(grid(xs, [QUILT, ZONES.inland, ZONES.cityWalk[0]], LAND_Y - 0.09, 6));
     }
-    // o resto da ilha de São Vicente, até onde a névoa fecha o horizonte
-    {
-        const far = grid([WORLD_WEST - 900, WORLD_EAST], [-3800, INLAND + 0.5], LAND_Y - 0.12, 6);
-        far.userData.real = true;
-        G.inland.push(far);
-    }
-
     // ---------- canais: calha e água vistas de longe ----------
     const water = [];
     for (const c of CANALS) {
@@ -201,10 +197,79 @@ function farGround() {
     merged.setAttribute('uv', new THREE.Float32BufferAttribute(pos.filter((_, i) => i % 3 !== 1).map((v) => v / 4), 2));
     merged.setIndex(idx);
     merged.computeVertexNormals();
-    const canalWater = new THREE.Mesh(merged, canalMat);
+    const canalWater = new THREE.Mesh(merged, new THREE.MeshStandardMaterial({ color: 0x2f3a2c, roughness: 0.22, envMapIntensity: 0.6 }));
     canalWater.name = 'canalFar';
     canalWater.renderOrder = 1;
     return [...meshes, canalWater];
+}
+
+/**
+ * O resto da ilha visto do alto: quadras de ~100 × 88 m com lotes, telhados, copas e a sombra
+ * dos prédios, pintadas num ladrilho de 900 m. Desenho genérico, não é o traçado do mapa.
+ */
+function cityQuilt(quality) {
+    const M = 900;
+    const N = quality.id === 'low' ? 1024 : 2048;
+    const c = document.createElement('canvas');
+    c.width = c.height = N;
+    const g = c.getContext('2d');
+    g.scale(N / M, N / M);
+    const rnd = seeded(0x5a27);
+    const pick = (list) => list[Math.floor(rnd() * list.length)];
+    g.fillStyle = '#6d6e6c';
+    g.fillRect(0, 0, M, M);
+    const ROOF = ['#a4674a', '#93573e', '#b0785a', '#9c6a52', '#8d8a84', '#b9b5ab', '#a39d92', '#c9c5bb', '#7d7a76', '#8f9698'];
+    const leaf = (x, y, r) => {
+        g.fillStyle = pick(['#3c5a2c', '#49682f', '#2f4c28']);
+        g.beginPath();
+        g.arc(x, y, r, 0, 7);
+        g.fill();
+    };
+    for (let bx = 0; bx < 9; bx++) for (let by = 0; by < 10; by++) {
+        const x0 = bx * 100 + 5;
+        const y0 = by * 90 + 5;
+        g.fillStyle = '#a9a59b';
+        g.fillRect(x0, y0, 90, 80);
+        for (const row of [0, 1]) {
+            for (let x = x0 + 2; x < x0 + 86;) {
+                const tower = rnd() < 0.13;
+                const w = Math.min(x0 + 88 - x, tower ? 16 + rnd() * 8 : 8 + rnd() * 9);
+                const d = tower ? 20 + rnd() * 9 : 20 + rnd() * 16;
+                const y = row ? y0 + 78 - d : y0 + 2;
+                if (w < 5) break;
+                g.fillStyle = 'rgba(28,32,40,0.5)';
+                const s = tower ? 11 + rnd() * 12 : 2.2;
+                g.fillRect(x + 1.5, y + 1.5, w - 1 + s * 0.6, d + s * 0.7);
+                g.fillStyle = tower ? pick(['#cfcbc2', '#bdb9b0', '#d8d4ca']) : pick(ROOF);
+                g.fillRect(x + 0.6, y, w - 1.2, d);
+                if (tower) {
+                    g.fillStyle = '#8c8982';
+                    g.fillRect(x + w * 0.3, y + d * 0.3, w * 0.4, d * 0.35);
+                } else {
+                    // água do telhado virada para a sombra
+                    g.fillStyle = 'rgba(0,0,0,0.16)';
+                    g.fillRect(x + w / 2, y, w / 2 - 0.6, d);
+                }
+                if (rnd() < 0.3) leaf(x + w * rnd(), y0 + 40 + (rnd() - 0.5) * 8, 2 + rnd() * 2.4);
+                x += w;
+            }
+        }
+        for (let k = 0; k < 7; k++) leaf(x0 + rnd() * 90, y0 + (rnd() < 0.5 ? -0.5 : 80.5), 1.6 + rnd() * 1.6);
+    }
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.anisotropy = 8;
+    const x0 = WORLD_WEST - 900;
+    const z0 = -3800;
+    const geo = new THREE.PlaneGeometry(WORLD_EAST - x0, QUILT + 0.5 - z0).rotateX(-Math.PI / 2)
+        .translate((x0 + WORLD_EAST) / 2, LAND_Y - 0.12, (z0 + QUILT + 0.5) / 2);
+    const p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) geo.attributes.uv.setXY(i, p.getX(i) / M, -p.getZ(i) / M);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map }));
+    mesh.name = 'cidadeFar';
+    mesh.renderOrder = 1;
+    return mesh;
 }
 
 /** Pontos de luz dos postes da orla inteira; `hole` esconde o trecho que os setores já acendem. */
@@ -300,7 +365,7 @@ export function createFar(quality) {
     const root = new THREE.Group();
     root.name = 'far';
     setRange(WORLD_WEST, WORLD_EAST, 0);
-    root.add(...farGround());
+    root.add(...farGround(), cityQuilt(quality));
     const lamps = farLamps(quality);
     root.add(lamps.mesh);
     root.add(...farFlora(quality, lamps.hole));

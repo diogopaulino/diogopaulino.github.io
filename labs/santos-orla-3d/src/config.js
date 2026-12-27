@@ -283,6 +283,11 @@ export function sandY(x, z) {
     return depth >= 0 ? -seaDepth(z, x) : (SAND_Y0 / (shore - ZONES.sandTop)) * (shore - z);
 }
 
+/** Praia do Itararé e São Vicente: a costa segue o rumo dos dois últimos pontos do mapa. */
+export const westShore = (x) => (x > -5000 ? 358 + 0.82 * (-3973 - x) : 1200 + (x + 5000));
+/** Cota do fundo e da areia a oeste da divisa: rampa suave na praia, mais íngreme no mar. */
+export const westBeachY = (x, z) => (westShore(x) - z) * (z < westShore(x) ? 0.0105 : 0.03) - 0.25;
+
 /**
  * Profundidade em coordenadas reais para o oceano. O corte vem numa textura de PROFILE_N × 1
  * (ver profileTexels); além da linha d'água a deformação é só um deslocamento, então basta
@@ -298,11 +303,17 @@ vec4 orlaProfile(float x) {
 float gfxSeaDepth(vec2 xz) {
     // a leste do cais da Ponta da Praia corre o canal do porto
     if (xz.x > ${(WORLD_EAST + 0.5).toFixed(1)}) return 9.0;
+    // a oeste da divisa vale a rampa de westBeachY
+    float west = ${WORLD_WEST.toFixed(1)} - xz.x;
+    float off = xz.y - (xz.x > -5000.0 ? 358.0 - 0.82 * (xz.x + 3973.0) : 6200.0 + xz.x);
+    float bay = off * (off < 0.0 ? 0.0105 : 0.03) + 0.25;
+    if (west > 40.0) return bay;
     vec4 cut = orlaProfile(xz.x);
     float zc = xz.y > cut.x ? ${ZONES.waterline.toFixed(1)} + xz.y - cut.x
         : ${ZONES.sandTop.toFixed(1)} + (xz.y - cut.y) * ${(ZONES.waterline - ZONES.sandTop).toFixed(1)} / max(0.5, cut.x - cut.y);
     float shore = ${ZONES.waterline.toFixed(1)} + 2.6 * sin(xz.x * 0.039) + 1.1 * sin(xz.x * 0.092);
-    return (zc - shore) * ${SAND_SLOPE.toFixed(6)} + max(0.0, zc - ${SHELF_Z.toFixed(1)}) * ${SHELF.toFixed(3)};
+    float depth = (zc - shore) * ${SAND_SLOPE.toFixed(6)} + max(0.0, zc - ${SHELF_Z.toFixed(1)}) * ${SHELF.toFixed(3)};
+    return mix(depth, bay, clamp(west / 40.0, 0.0, 1.0));
 }`;
 
 /**
@@ -345,6 +356,7 @@ export const PLACES = {
 
 /**
  * Esculturas da orla no ponto do mapa (OpenStreetMap): [id, s, n, raio livre no jardim (m)].
+ * Iemanjá recua 5,5 m: no ponto do mapa ficaria em cima da pista do modelo.
  * João Otávio e Tobias de Aguiar caem, no mapa, além da mureta do modelo; ficam na borda do
  * jardim, que é o que as fotos mostram.
  */
@@ -355,7 +367,7 @@ export const MONUMENTS = [
     ['rotary', 3283.9, 33.7, 2.5], ['macon', 3623.6, 24, 2], ['molay', 3657.6, 26, 2.5],
     ['santoAntonio', 3844.8, 27, 7], ['pauloGoncalves', 4018.2, 35.9, 2], ['tamandare', 4161.8, 42.7, 3],
     ['imigrantes', 4579.7, 30.3, 3.5], ['santosDumont', 4887.9, 48.4, 8], ['joaoOctavio', 5057.1, 98.4, 3],
-    ['tobias', 5166.4, 73.2, 3], ['iemanja', 5537.2, 26, 2.5], ['caxias', 5739.4, 16.2, 2],
+    ['tobias', 5166.4, 73.2, 3], ['iemanja', 5537.2, 20.5, 2.5], ['caxias', 5739.4, 16.2, 2],
     ['santini', 5452.6, -1.1, 1.5], ['montenegro', 5462.7, 5, 1.5], ['cruzeiro', 5565.5, -4, 1.8],
     ['lanza', 5967, 36.7, 1.5], ['canhao', 6119.2, -42.5, 2.2]
 ].map(([id, s, n, r]) => {
@@ -532,7 +544,7 @@ export const VIEW_MODES = {
     tourist: {
         id: 'tourist',
         label: 'Turista',
-        hint: 'Siga a seta para descobrir os oito pontos da orla.',
+        hint: 'Siga a seta do roteiro e toque nas placas para conhecer a história de cada lugar.',
         showLabels: true
     },
     resident: {

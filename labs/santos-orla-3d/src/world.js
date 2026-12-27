@@ -351,6 +351,9 @@ export class World {
         sun.shadow.normalBias = 0.032 + texel * (0.42 + 0.18 * slopeK);
         updateWind(t, 0.8 + Math.sin(t * 0.13) * 0.35);
         this.ocean.update(t, camera, this.sky.daylight);
+        // no modo Mapa a câmera vê além da malha do mar: ela cresce com a altitude
+        const reach = Math.min(4, Math.max(1, camera.position.y / 900));
+        this.ocean.mesh.scale.set(reach, 1, reach);
         this.surfSteps(t, player);
         const ctx = { t, dt, camera, player, focus: this.focus, shadow: shadowRadius, world: this, ocean: this.ocean, sky: this.sky, night: this.sky.night };
         updateTerrain(t);

@@ -34,7 +34,7 @@ import * as THREE from 'three';
 import { groundArrays, ROCK_LAYER } from './ground.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { fbm2, seeded, smoothstep, lerp } from '../../shared/gfx/core.js';
-import { LAND_Y, S0, N0, WORLD_WEST, WORLD_EAST } from './config.js';
+import { LAND_Y, S0, N0, WORLD_WEST, WORLD_EAST, westShore, westBeachY } from './config.js';
 import { REAL } from './orla-real.js';
 import { crownKit, palmKit, plant, shadowSubset } from './flora.js';
 
@@ -134,8 +134,6 @@ const PORCHAT = [
     [-5163, 1373, 24.6, 15.5, 1.3, 7, 0xece7dc], [-4995, 1384, 36, 10.1, 2.91, 7, 0xe9e3d7], [-4984, 1488, 24.6, 14.1, -0.45, 7, 0xddd2bf]
 ];
 
-/** Praia do Itararé e São Vicente: a costa segue o rumo dos dois últimos pontos do mapa. */
-const westShore = (x) => (x > -5000 ? 358 + 0.82 * (-3973 - x) : 1200 + (x + 5000));
 /** Cais do porto além da balsa: a margem de Santos vira para o norte (estimativa). */
 const eastShore = (x) => -24 - 0.25 * (x - WORLD_EAST);
 
@@ -159,9 +157,9 @@ const RELIEF = {
     // Ilha Porchat, Barbosas, Japuí e Xixová fechando a baía a oeste + planície do Itararé
     oeste(x, z) {
         const hills = cones(OESTE, x, z) * (0.8 + fbm2(x * 0.005, z * 0.005, 4, 0, 41) * 0.4) - 1.5;
-        const shore = westShore(x);
-        const land = x < WORLD_WEST + 3 && x > -6300 && z < shore;
-        return Math.max(hills, land ? Math.min(LAND_Y - 0.3, (shore - z) * 0.0105 - 0.25) : -3);
+        // a rampa segue mar adentro: a linha d'água sai do corte com um plano, sem degrau de malha
+        const land = x < WORLD_WEST + 3 && x > -6300;
+        return Math.max(hills, land ? Math.min(LAND_Y - 0.3, westBeachY(x, z)) : -3);
     },
     guaruja(x, z) {
         if (!inside(AMARO, x, z)) return -3;
@@ -344,7 +342,8 @@ function canopyTexture(size = 256, cells = 12) {
 
 /**
  * Cor do horizonte, para a perspectiva aérea do relevo: a 2 km o morro já perdeu um terço do
- * contraste (1 − e^(−d · 0,00021)). Atualizada a cada quadro por `createHills().update`.
+ * contraste (1 − e^(−d · 0,00021)); acima de 240 m de altitude ela afina com 240 / altura, como
+ * a névoa do modo Mapa. Atualizada a cada quadro por `createHills().update`.
  */
 const hillHaze = { value: new THREE.Color(0.62, 0.72, 0.84) };
 
@@ -410,7 +409,7 @@ export function hillMaterial() {
                 normal = normalize((viewMatrix * vec4(normalize(vHillN) + vec3(hillSlope.x, 0.0, hillSlope.y), 0.0)).xyz);`)
             // perspectiva aérea: o cume alto fica acima da névoa de altura do pós-processo
             .replace('#include <tonemapping_fragment>', `
-                gl_FragColor.rgb = mix(gl_FragColor.rgb, uHillHaze, 1.0 - exp(-length(vViewPosition) * 0.00021));
+                gl_FragColor.rgb = mix(gl_FragColor.rgb, uHillHaze, 1.0 - exp(-length(vViewPosition) * 0.00021 * min(1.0, 240.0 / max(240.0, cameraPosition.y))));
                 #include <tonemapping_fragment>`);
     };
     m.customProgramCacheKey = () => 'orlaMorros';

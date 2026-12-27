@@ -22,7 +22,7 @@
  *   - Aquário Municipal: pegada de 45,4 × 65,5 m na praça entre as duas pistas.
  *   - Deck do Pescador: barra do "T" de 58,9 m (REAL.piers); a haste é a faixa de 13 m de
  *     config.js em que o visitante anda.
- *   - Museu de Pesca: bloco da frente de 61,3 × 16 m e 9 m de altura (REAL.buildings).
+ *   - Museu de Pesca: bloco da frente de 61,3 × 16 m (REAL.buildings); ver museu-pesca.js.
  *   - Ponte Edgard Perdigão e os dois píeres do Terminal de Balsas que encostam na orla do
  *     modelo: contorno de REAL.piers.
  *   - Enrocamento da Ponta da Praia: trechos em x do mapa (REAL.islands, "bare_rock").
@@ -53,9 +53,7 @@
  *     do canteiro, onde passam os postes e as palmeiras da avenida — são do modelo.
  *   - Deck: largura da barra (10 m; o mapa dá só o eixo), estacas, guarda-corpo de madeira e
  *     postes de dois braços (pela foto). Só a haste é andável (PLATFORMS de config.js).
- *   - Museu de Pesca: fachada (pavilhão central e das pontas, vãos a cada 3,4 m), telhado e
- *     a cor amarelo-claro (o inventário não traz a cor). O modelo envolve o prédio genérico
- *     que city.js ainda desenha nesta pegada.
+ *   - Museu de Pesca: laterais, fundos e jardim (ver museu-pesca.js).
  *   - Perdigão e terminal: espessura da laje, estacas, guarda-corpo, cabeços e postes. As
  *     gavetas das balsas do mapa ficam a leste do fim do mundo modelado (x > 3817) e ficam
  *     de fora; as balsas são de scenery.js. Nenhum dos dois é andável.
@@ -77,14 +75,13 @@ import { cuts, grid } from './terrain.js';
 import { P, instances } from './props.js';
 import { rockKit } from './hills.js';
 import { park, parkGround } from './emissario.js';
+import { museuPesca, MUSEU_X } from './museu-pesca.js';
 import { pinacoteca, basilica } from './heritage.js';
 import { monuments } from './monuments.js';
 import { statue, spot } from './statues.js';
 import { pool, createPools, createJets } from './water.js';
-import { Y, WHITE, DARK, BRONZE, stone, dressed, bronze, boxGeo, discGeo, frame, rimGeo, drum, place, arcJet, plume, hipRoofGeo, building } from './masonry.js';
+import { Y, WHITE, DARK, BRONZE, stone, dressed, bronze, boxGeo, discGeo, frame, rimGeo, drum, place, arcJet, plume, hipRoofGeo } from './masonry.js';
 
-const ROOF = 0xf2ddd0;
-const WARM_GLASS = 0x3c3128;
 
 /**
  * Fita de aço da escultura de Tomie Ohtake: uma tira que serpenteia no plano (x, y) com a
@@ -1076,72 +1073,6 @@ function deck(site) {
 }
 
 // =========================================================
-// Museu de Pesca (Ponta da Praia): bloco eclético de 1908, lado cidade
-// =========================================================
-/** Bloco da frente no mapa: [s, n, largura, fundo, rot], prédio de 9 m em REAL.buildings. */
-const MUSEU = [6163.4, -40.9, 61.3, 16, 0.004];
-function museuPesca(site) {
-    const { ground, batch } = site;
-    // city.js deixa livre o miolo do lote e este bloco da frente (lista OWNED); o modelo fica
-    // 45 cm maior que a pegada do mapa em planta.
-    const W = MUSEU[2] + 0.9;
-    const D = MUSEU[3] + 0.9;
-    const H = 10.4;
-    const b = building([MUSEU[0], MUSEU[1], W, D, MUSEU[4]], D / 2, -D / 2, 1, 1);
-    const F = D / 2;
-    const YELLOW = 0xffdc96;
-    const ex = W / 2 - 4;
-    ground.add([
-        b.ground(boxGeo(W, H, D, 0, H / 2, 0, 3)),
-        // pavilhão central e pavilhões das pontas, salientes
-        b.ground(boxGeo(10, 13, 6, 0, 6.5, F - 1.4, 3)),
-        b.ground(boxGeo(8, H + 0.6, D + 1.6, -ex, (H + 0.6) / 2, 0, 3)), b.ground(boxGeo(8, H + 0.6, D + 1.6, ex, (H + 0.6) / 2, 0, 3))
-    ], S.wall, YELLOW, true);
-    ground.add([
-        b.ground(hipRoofGeo(W - 16, D, 3.4, 0, H, 0, 0.7)), b.ground(hipRoofGeo(10, 6, 2.6, 0, 13, F - 1.4, 0.5)),
-        b.ground(hipRoofGeo(8, D + 1.6, 3.2, -ex, H + 0.6, 0, 0.6)), b.ground(hipRoofGeo(8, D + 1.6, 3.2, ex, H + 0.6, 0, 0.6))
-    ], S.tile, ROOF, true);
-
-    const parts = [];
-    const win = (fx, fy, z, w = 1.3, h = 2.7) => parts.push(
-        lit(P.box(w, h, 0.12, fx, fy, z, WARM_GLASS), 7, 0.12),
-        P.box(0.07, h, 0.05, fx, fy, z + 0.07, WHITE), P.box(w, 0.07, 0.05, fx, fy + h * 0.22, z + 0.07, WHITE),
-        P.box(w + 0.5, 0.24, 0.3, fx, fy + h / 2 + 0.16, z + 0.05, WHITE), P.box(w + 0.5, 0.18, 0.3, fx, fy - h / 2 - 0.1, z + 0.05, WHITE)
-    );
-    for (const fy of [2.8, 7.4]) {
-        // alas entre os pavilhões: um vão a cada 3,4 m
-        for (let fx = 7.6; fx < ex - 4.6; fx += 3.4) for (const sx of [-1, 1]) win(sx * fx, fy, F + 0.02);
-        for (const sx of [-1, 1]) for (const dx of [-1.9, 1.9]) win(sx * ex + dx, fy, F + 0.82);
-        // laterais
-        for (const sx of [-1, 1]) for (const fz of [-4.5, 0, 4.5]) {
-            parts.push(lit(P.box(0.12, 2.7, 1.3, sx * (W / 2 + 0.02), fy, fz, WARM_GLASS), 7, 0.12),
-                P.box(0.3, 0.24, 1.8, sx * (W / 2 + 0.05), fy + 1.51, fz, WHITE), P.box(0.3, 0.18, 1.8, sx * (W / 2 + 0.05), fy - 1.45, fz, WHITE));
-        }
-    }
-    for (const fx of [-3.1, 3.1]) win(fx, 2.8, F + 1.62);
-    for (const fx of [-3.1, 0, 3.1]) win(fx, 7.4, F + 1.62);
-    win(0, 11.2, F + 1.62, 1.6, 1.5);
-    parts.push(
-        P.box(2.3, 3.9, 0.14, 0, 1.95, F + 1.64, 0x4a2f20), P.box(3.0, 0.3, 0.36, 0, 4.05, F + 1.68, WHITE),
-        P.box(5.4, 0.5, 2.4, 0, 0.25, F + 2.6, 0xd6d0c2), P.box(4.6, 0.25, 2.0, 0, 0.12, F + 3.2, 0xd6d0c2),
-        // cornijas, friso do andar, embasamento e cunhais
-        P.box(W - 15.6, 0.5, D + 0.5, 0, H - 0.1, 0, WHITE), P.box(W - 16, 0.26, 0.26, 0, 5.2, F + 0.06, WHITE),
-        P.box(10.5, 0.5, 6.5, 0, 12.9, F - 1.4, WHITE), P.box(10.3, 0.26, 0.26, 0, 5.2, F + 1.66, WHITE), P.box(10.3, 0.3, 0.26, 0, 9.6, F + 1.66, WHITE),
-        P.box(W + 0.3, 0.6, D + 0.3, 0, 0.3, 0, 0xc9c2b2)
-    );
-    for (const sx of [-1, 1]) {
-        parts.push(
-            P.box(8.5, 0.5, D + 2.1, sx * ex, H + 0.5, 0, WHITE), P.box(8.3, 0.26, 0.26, sx * ex, 5.2, F + 0.86, WHITE),
-            P.box(0.5, 13, 0.3, sx * 4.8, 6.5, F + 1.66, WHITE), P.box(0.5, H + 0.4, 0.3, sx * (ex - 3.8), (H + 0.4) / 2, F + 0.86, WHITE),
-            P.box(0.5, H + 0.4, 0.3, sx * (ex + 3.8), (H + 0.4) / 2, F + 0.86, WHITE)
-        );
-    }
-    batch.add(dressed(parts), b.m, { real: true });
-    const c = b.yard.point(0, -D / 2);
-    site.blockers.push({ x0: c.x - W / 2 - 0.5, x1: c.x + W / 2 + 0.5, z0: c.z - D / 2 - 1.3, z1: c.z + D / 2 + 2.2 });
-}
-
-// =========================================================
 // Ponte Edgard Perdigão ("Ponte dos Práticos"): píer de concreto em "T"
 // =========================================================
 /** Pontos reais [x, z] de um píer do mapa (REAL.piers), pelo nome. */
@@ -1327,7 +1258,7 @@ const MARKS = [
     [PLACES.fonteSapo.x, fonteSapo],
     [PLACES.aquario.x, aquario],
     [PLACES.deck.x, deck],
-    [MUSEU[0] - S0, museuPesca],
+    [MUSEU_X, museuPesca],
     [PLACES.perdigao.x, perdigao],
     [PLACES.balsa.x, balsa]
 ];

@@ -6,7 +6,8 @@
  * Resolução adaptativa (qualidade "auto"): mede fps a cada 0,5 s e ajusta o pixel ratio
  *   fps < 42 → −0,1 (mín. 0,6)   ·   fps > 57 → +0,05 (máx. do tier; ≤ 1,5 no celular, ≤ 2 sempre)
  *
- * Objetivo (roteiro): descobrir os 8 marcos da orla. O alvo é o marco não visitado mais
+ * Guia da cidade (catalogo.js + guia.js): pontos com história, mapa, fichas e passeio guiado.
+ * Objetivo (roteiro): descobrir os 8 marcos essenciais da orla. O alvo é o marco não visitado mais
  *   próximo (com histerese de 25 % para não alternar); seta no HUD (gfx/guide), farol de luz
  *   no mundo e toast + sino ao chegar a ≤ DISCOVER_RADIUS m. Progresso salvo no localStorage.
  *
@@ -31,7 +32,8 @@ import { OrlaCamera } from './camera.js';
 import { Input } from './input.js';
 import { OrlaAudio } from './audio.js';
 import { UI } from './ui.js';
-import { paintChart } from './chart.js';
+import { CityGuide, viewOf } from './guia.js';
+import { SPOTS, spotById, spotDistance } from './catalogo.js';
 
 const MAX_DT = 1 / 20;
 const LOAD_TIMEOUT = 35000;
@@ -108,7 +110,7 @@ class App {
         this.ui = new UI();
         this.canvas = document.getElementById('scene');
         this.settings = this.loadSettings();
-        this.visited = new Set((this.settings.visited || []).filter((id) => LANDMARKS.some((l) => l.id === id)));
+        this.visited = new Set((this.settings.visited || []).filter((id) => spotById(id)));
         this.state = 'loading';
         this.time = 0;
         this.mode = VIEW_MODES[this.settings.mode] ? this.settings.mode : 'tourist';
@@ -252,6 +254,7 @@ class App {
         this.ui.hideLoading();
         this.ui.showMenu(true);
         this.state = 'menu';
+        this.city.openHash();
         requestAnimationFrame(this.loop);
     }
 
@@ -340,6 +343,7 @@ class App {
         }
         this.rig.orbit = 0;
         if (this.mode === 'map' || this.mode === 'cinematic') this.applyMode('tourist');
+        else if (this.rig.phase === 'visit') this.rig.setMode(this.mode);
         this.rig.pitch = pitch;
         if (this.rig.phase === 'walk') this.rig.snap(this.player);
         this.ui.setHint('');
@@ -347,59 +351,51 @@ class App {
         this.target = null;
     }
 
-    goToLandmark(id) {
-        const lm = LANDMARKS.find((l) => l.id === id);
-        if (lm) this.goTo(lm.x, lm.z, lm.face ?? 0, lm.pitch);
+    goToSpot(id) {
+        const spot = spotById(id);
+        this.goTo(spot.x, spot.z, spot.face, spot.pitch);
+        this.canvas.focus({ preventScroll: true });
+    }
+
+    /** Destino escolhido no guia: a seta e o farol apontam para ele até a chegada. */
+    follow(id) {
+        if (this.state === 'menu') this.start({ skipIntro: true });
+        this.race.stop(this.player);
+        this.applyMode('tourist');
+        this.dismissCoach();
+        this.input.clear();
+        this.pinned = this.target = spotById(id);
+        this.ui.toast('Destino · ' + this.pinned.name, 2000);
+        this.canvas.focus({ preventScroll: true });
+    }
+
+    /** Passeio guiado: a câmera enquadra o ponto e o visitante espera no lugar de chegada. */
+    visitSpot(spot) {
+        if (this.state === 'menu') this.start({ skipIntro: true });
+        this.race.stop(this.player);
+        this.dismissCoach();
+        const view = viewOf(spot);
+        this.world.arrive(view.eye[0]);
+        this.player.reset(spot.x, spot.z, spot.face);
+        this.rig.visit(view);
+        this.ui.setHint('');
+        this.pinned = this.target = null;
+        this.nearSpot = spot;
+        this.see(spot);
     }
 
     bindUI() {
         const $ = (id) => document.getElementById(id);
-        const routes = $('routeSheet');
-        $('raceButton').addEventListener('click', () => {
-            routes.close();
-            this.startRace();
-        });
+        this.city = new CityGuide(this);
         $('raceRetry').addEventListener('click', () => this.startRace());
         const settings = $('settingsSheet');
-        // O roteiro pode ser consultado do menu, da pausa ou da própria bússola.
-        let autoResume = false;
-        let guided = false;
-        const setTravel = (on) => {
-            guided = on;
-            for (const button of routes.querySelectorAll('[data-travel]')) {
-                button.setAttribute('aria-pressed', String((button.dataset.travel === 'guided') === guided));
-            }
-            $('routeHelp').textContent = guided
-                ? 'Escolha um destino e siga a seta a pé ou de bike.'
-                : 'Escolha um ponto para começar o passeio lá.';
-        };
-        for (const button of routes.querySelectorAll('[data-travel]')) {
-            button.addEventListener('click', () => setTravel(button.dataset.travel === 'guided'));
-        }
-        const showRoutes = () => {
-            autoResume = this.state === 'playing' && !this.paused;
-            if (autoResume) this.setPaused(true);
-            setTravel(!!this.pinned || autoResume);
-            paintChart($('coastChart'), this.visited, this.player, this.pinned);
-            routes.showModal();
-            routes.scrollTop = 0;
-        };
-        $('routeButton').addEventListener('click', showRoutes);
-        $('pauseRoutes').addEventListener('click', showRoutes);
-        $('guide').addEventListener('click', showRoutes);
-        routes.addEventListener('close', () => {
-            if (autoResume && this.paused && !document.hidden) this.setPaused(false);
-            autoResume = false;
-        });
         $('settingsButton').addEventListener('click', () => settings.showModal());
-        for (const sheet of [routes, settings]) {
-            sheet.querySelector('[data-close]').addEventListener('click', () => sheet.close());
-            sheet.addEventListener('click', (e) => {
-                if (e.target !== sheet) return;
-                const rect = sheet.getBoundingClientRect();
-                if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) sheet.close();
-            });
-        }
+        settings.querySelector('[data-close]').addEventListener('click', () => settings.close());
+        settings.addEventListener('click', (e) => {
+            if (e.target !== settings) return;
+            const rect = settings.getBoundingClientRect();
+            if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) settings.close();
+        });
         document.querySelectorAll('[data-day]').forEach((button) => {
             button.addEventListener('click', () => {
                 const index = Number(button.dataset.day);
@@ -428,7 +424,7 @@ class App {
             this.ui.setTour(this.visited);
             this.pinned = null;
             this.target = null;
-            this.ui.toast('Roteiro zerado — 8 pontos para descobrir');
+            this.ui.toast(`Guia zerado: ${SPOTS.length} pontos para descobrir`);
         });
         $('retryButton')?.addEventListener('click', () => location.reload());
         $('pauseButton')?.addEventListener('click', () => this.setPaused(!this.paused));
@@ -482,31 +478,10 @@ class App {
             document.documentElement.classList.toggle('is-touch', coarse);
         }
 
-        $('landmarkList')?.addEventListener('click', (e) => {
-            const btn = e.target.closest('[data-goto]');
-            if (btn) {
-                autoResume = false;
-                routes.close();
-                if (this.paused) this.setPaused(false);
-                if (!guided) {
-                    this.goToLandmark(btn.dataset.goto);
-                    return;
-                }
-                if (this.state === 'menu') this.start({ skipIntro: true });
-                this.race.stop(this.player);
-                this.applyMode('tourist');
-                this.dismissCoach();
-                this.input.clear();
-                this.pinned = LANDMARKS.find(lm => lm.id === btn.dataset.goto);
-                this.target = this.pinned;
-                this.ui.toast('Destino · ' + this.pinned.name, 2000);
-                this.canvas.focus({ preventScroll: true });
-            }
-        });
-        // rótulos do mapa: toque/clique leva até o ponto
+        // rótulos na cena e no mapa: abrem a ficha do ponto
         $('worldLabels')?.addEventListener('click', (e) => {
-            const btn = e.target.closest('[data-id]');
-            if (btn && this.mode === 'map' && this.state === 'playing' && !this.paused) this.goToLandmark(btn.dataset.id);
+            const label = e.target.closest('[data-id]');
+            if (label && this.state === 'playing' && !this.paused) this.city.showSpot(label.dataset.id);
         });
 
         // Stick virtual
@@ -585,7 +560,7 @@ class App {
         window.addEventListener('keydown', (e) => {
             const tag = e.target?.tagName;
             if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.repeat) return;
-            if (routes.open || settings.open || e.metaKey || e.ctrlKey) return;
+            if (this.city.open || settings.open || e.metaKey || e.ctrlKey) return;
             if (this.state !== 'playing') {
                 if (e.code === 'KeyM') this.toggleMute();
                 return;
@@ -595,9 +570,27 @@ class App {
                 this.rig.skipIntro();
                 return;
             }
+            if (this.city.tour && !this.paused) {
+                if (e.code === 'Escape') this.city.endTour();
+                else if (e.code === 'ArrowLeft') this.city.tourStep(-1);
+                else if (e.code === 'ArrowRight') this.city.tourStep(1);
+                else if (e.code === 'Space') {
+                    e.preventDefault();
+                    this.city.toggleTour();
+                } else if (e.code === 'KeyI') this.city.showSpot(this.nearSpot.id);
+                else if (e.code === 'KeyL') this.cycleDay();
+                else if (e.code === 'KeyP') this.setPaused(true);
+                else if (e.code === 'KeyM') this.toggleMute();
+                return;
+            }
             if (e.code === 'KeyP' || e.code === 'Escape') this.setPaused(!this.paused);
             if (e.code === 'KeyM') this.toggleMute();
             if (this.paused) return;
+            if (e.code === 'KeyG') this.city.showGuide();
+            if (e.code === 'KeyI') {
+                if (this.nearSpot) this.city.showSpot(this.nearSpot.id);
+                else this.city.showGuide();
+            }
             if (e.code === 'KeyT') {
                 const ids = Object.keys(VIEW_MODES);
                 this.applyMode(ids[(ids.indexOf(this.mode) + 1) % ids.length]);
@@ -681,6 +674,7 @@ class App {
         this.audio.suspend();
         this.rig.phase = 'menu';
         this.race.stop(this.player);
+        this.city.dropTour();
         this.input.clear();
         if (this.coachT >= 0) this.dismissCoach();
         this.guide.hide();
@@ -696,8 +690,9 @@ class App {
         this.input.clear();
         document.getElementById('raceRetry').textContent = this.race.active ? 'Reiniciar pedal' : 'Pedal dos canais';
         this.ui.showPause(p);
+        this.city.onPause(p);
         this.ui.els.hud.inert = p;
-        this.ui.els.labels.inert = p || this.mode !== 'map';
+        this.ui.els.labels.inert = p;
         if (p) this.audio.suspend();
         else if (!this.settings.muted) this.audio.init();
         const btn = document.getElementById('pauseButton');
@@ -823,30 +818,33 @@ class App {
         }
     }
 
-    /** Marco mais próximo do visitante (sem alocar). */
-    nearestLandmark() {
+    /** Ponto do catálogo a até 22 m do visitante (sem alocar), ou null. */
+    findSpot() {
         let best = null;
-        let dist = Infinity;
-        for (const lm of LANDMARKS) {
-            const d = Math.hypot(lm.x - this.player.x, lm.z - this.player.z);
+        let dist = 22;
+        for (const spot of SPOTS) {
+            const d = spotDistance(spot, this.player.x, this.player.z);
             if (d < dist) {
                 dist = d;
-                best = lm;
+                best = spot;
             }
         }
-        this._nearDist = dist;
         return best;
     }
 
-    /** Roteiro: descobre marcos por proximidade e escolhe o próximo alvo. */
-    updateTour() {
+    /** Roteiro: descobre pontos por proximidade (um aviso por vez) e escolhe o próximo alvo. */
+    updateTour(dt) {
         const px = this.player.x;
         const pz = this.player.z;
+        this.discoverT = (this.discoverT || 0) - dt;
+        if (this.discoverT <= 0) {
+            const found = SPOTS.find((s) => !this.visited.has(s.id) && spotDistance(s, px, pz) <= DISCOVER_RADIUS);
+            if (found) this.discover(found);
+        }
         let best = null;
         let bestD = Infinity;
         for (const lm of LANDMARKS) {
             const d = Math.hypot(lm.x - px, lm.z - pz);
-            if (!this.visited.has(lm.id) && d <= DISCOVER_RADIUS) this.discover(lm);
             if (this.visited.has(lm.id)) continue;
             if (d < bestD) { bestD = d; best = lm; }
         }
@@ -866,14 +864,24 @@ class App {
         this.target = best;
     }
 
-    discover(lm) {
-        this.visited.add(lm.id);
+    /** Marca o ponto como conhecido no guia. */
+    see(spot) {
+        if (this.visited.has(spot.id)) return;
+        this.visited.add(spot.id);
         this.saveSettings();
         this.ui.setTour(this.visited);
+    }
+
+    discover(lm) {
+        this.see(lm);
+        this.discoverT = 2.6;
         const n = this.visited.size;
-        const total = LANDMARKS.length;
+        const total = SPOTS.length;
         if (n >= total) {
-            this.ui.toast(`Roteiro completo! Os ${total} pontos da orla de Santos. Explore à vontade.`, 6000);
+            this.ui.toast(`Guia completo! Você conheceu os ${total} pontos da orla de Santos.`, 6000);
+            this.audio.chime(true);
+        } else if (lm.step && LANDMARKS.every((l) => this.visited.has(l.id))) {
+            this.ui.toast(`Roteiro essencial completo! Guia da cidade: ${n}/${total}`, 6000);
             this.audio.chime(true);
         } else {
             this.ui.toast(`✓ ${lm.name} · ${n}/${total}`, 2400);
@@ -934,7 +942,7 @@ class App {
             this.rig.phase = 'menu';
             this.player.update(step, this.input, true);
             cam = this.rig.update(step, this.player, aspect);
-            this.ui.syncLabels(this.camera, LANDMARKS, false);
+            this.ui.syncLabels(this.camera, SPOTS, false);
         } else if (!frozen) {
             const input = this.input.poll();
             const locked = this.rig.phase !== 'walk';
@@ -948,11 +956,12 @@ class App {
                 this.rig.setMode(this.mode);
                 this.onLanded();
             }
-            const near = this.nearestLandmark();
-            this.ui.updatePlace(this.player.x, near, this._nearDist);
+            if (this.rig.phase !== 'visit') this.nearSpot = this.findSpot();
+            this.ui.updatePlace(this.player.x, this.nearSpot);
             this.camera.updateMatrixWorld();
-            this.ui.syncLabels(this.camera, LANDMARKS, this.ui.showLabels && cam.landed && !this.race.active, this.rig.phase === 'walk' ? 240 : Infinity, this.player);
-            if (cam.landed && this.rig.phase === 'walk' && !this.race.active) this.updateTour();
+            this.ui.syncLabels(this.camera, SPOTS, this.ui.showLabels && cam.landed && !this.race.active && this.rig.phase !== 'visit', this.player);
+            if (cam.landed && this.rig.phase === 'walk' && !this.race.active) this.updateTour(step);
+            if (this.rig.phase === 'visit') this.city.update(step);
             if (cam.landed) this.updateActions(step);
             if (this.coachT >= 0) {
                 this.coachT += step;
@@ -961,13 +970,13 @@ class App {
         }
 
         // objetivo: seta + farol
-        this.player.mesh.visible = !(this.rig.phase === 'walk' && this.mode === 'resident' && this.rig.firstPerson);
+        this.player.mesh.visible = this.rig.phase !== 'visit' && !(this.rig.phase === 'walk' && this.mode === 'resident' && this.rig.firstPerson);
         const showGuide = this.state === 'playing' && cam.landed && this.mode === 'tourist' && this.rig.phase === 'walk' && this.target;
         if (showGuide) {
             const t = this.target;
             this.guide.update(this.camera, this.player.x, this.player.z, { x: t.x, z: t.z, name: t.name, near: DISCOVER_RADIUS * 0.6 });
         } else this.guide.hide();
-        const beaconOn = this.state === 'playing' && cam.landed && this.target && this.mode === 'tourist';
+        const beaconOn = this.state === 'playing' && cam.landed && this.target && this.mode === 'tourist' && this.rig.phase !== 'visit';
         this.beacon.group.visible = !!beaconOn;
         if (beaconOn) {
             this.beacon.group.position.set(this.target.x, worldGroundY(this.target.x, this.target.z), this.target.z);
