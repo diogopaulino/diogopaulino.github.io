@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Filho do Sol — Uma aventura de voo em 3D | Diogo Paulino</title>
+<meta name="author" content="Diogo Paulino">
+<meta name="robots" content="index, follow">
+<meta name="description" content="Pilote a armadura de Ícaro e enfrente o Filho do Sol. Uma aventura 3D em seis atos com resgates, duelos e voo livre.">
+<link rel="canonical" href="https://diogopaulino.com.br/labs/filho-do-sol/">
+<link rel="icon" href="/favicon.ico">
+<link rel="icon" type="image/svg+xml" href="/labs/marks/filho-do-sol.svg">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Diogo Paulino · Labs">
+<meta property="og:url" content="https://diogopaulino.com.br/labs/filho-do-sol/">
+<meta property="og:title" content="Filho do Sol — Uma aventura de voo em 3D | Diogo Paulino">
+<meta property="og:description" content="Pilote a armadura de Ícaro e enfrente o Filho do Sol. Uma aventura 3D em seis atos com resgates, duelos e voo livre.">
+<meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/filho-do-sol.jpg">
+<meta property="og:image:alt" content="Ícaro em órbita com o Sol nascendo sobre a Terra">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="800">
+<meta name="twitter:image:alt" content="Ícaro em órbita com o Sol nascendo sobre a Terra">
+<meta property="og:locale" content="pt_BR">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Filho do Sol — Uma aventura de voo em 3D | Diogo Paulino">
+<meta name="twitter:description" content="Pilote a armadura de Ícaro e enfrente o Filho do Sol. Uma aventura 3D em seis atos com resgates, duelos e voo livre.">
+<meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/filho-do-sol.jpg">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","name":"Filho do Sol","author":{"@type":"Person","name":"Diogo Paulino"},"image":"https://diogopaulino.com.br/labs/previews/full/filho-do-sol.jpg","applicationCategory":"GameApplication","operatingSystem":"Web","url":"https://diogopaulino.com.br/labs/filho-do-sol/"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Diogo Paulino","item":"https://diogopaulino.com.br/"},{"@type":"ListItem","position":2,"name":"Labs","item":"https://diogopaulino.com.br/labs/"},{"@type":"ListItem","position":3,"name":"Filho do Sol","item":"https://diogopaulino.com.br/labs/filho-do-sol/"}]}]}
+</script>
+<link rel="preload" href="assets/alvorada.webp" as="image">
+<link rel="stylesheet" href="/assets/fonts/barlow/font.css">
+<link rel="stylesheet" href="game.css">
+<script type="importmap">
+{"imports":{"three":"/labs/shared/vendor/three-0.185.1/build/three.module.min.js","three/addons/":"/labs/shared/vendor/three-0.185.1/examples/jsm/"}}
+</script>
+</head>
+<body>
+<main>
+  <canvas id="flight" hidden></canvas>
+  <section id="home">
+    <div class="poster"></div><div id="embers"></div>
+    <header>
+      <a href="/labs/"><i data-i="back"></i> Labs</a>
+      <div class="tools"><button id="audio" aria-label="Ativar som"></button><button id="full" aria-label="Tela cheia"><i data-i="full"></i></button></div>
+    </header>
+    <div class="front">
+      <h1><span> A ameaça do </span><img src="assets/marca.svg" alt="Filho do Sol" draggable="false"></h1>
+      <nav id="menu" aria-label="Menu principal"></nav>
+    </div>
+    <footer><div class="hint"><kbd>↑</kbd> <kbd>↓</kbd> Navegar <kbd>Enter</kbd> Selecionar</div>
+      <a href="/" aria-label="Início de Diogo Paulino"><i data-i="star"></i> Diogo Paulino</a>
+    </footer>
+  </section>
+  <div id="hud" hidden>
+    <div class="telemetry"><small id="location"></small><strong id="goal"></strong><div id="guide"></div></div>
+    <button id="pause" aria-label="Pausar"><i data-i="pause"></i></button>
+    <div id="marker"><b></b><span></span></div>
+    <div id="boss"></div>
+    <div id="subtitle"></div>
+    <div class="status"><div class="meter"><i data-i="sun"></i><progress max="100" id="charge"></progress><span></span></div><div id="health"></div></div>
+    <div class="metrics"><strong id="speed"></strong> km/h<br><span id="height"></span> m</div>
+    <div id="tips"></div>
+    <div id="touch"><div id="stick"><b></b></div><div id="pad"></div></div>
+  </div>
+  <div id="photo" hidden><button id="capture"><i data-i="camera"></i> Salvar foto</button><button id="leavePhoto" aria-label="Voltar"><i data-i="close"></i></button></div>
+  <div id="overlay" hidden><section id="panel" aria-label="Opções"></section></div>
+  <div id="notice" role="status"></div>
+</main>
+<script type="module" src="main.js"></script>
+</body></html>

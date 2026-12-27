@@ -44,14 +44,27 @@ Ao criar um lab, escreva os `@media` (pelo menos `max-width: 768px` e, se for jo
 
 Slug do lab = pasta = card da galeria = README = `sitemap.xml`. Ao **criar, mover, renomear ou remover** um lab, **corrija os quatro na mesma mudança**. Sem exceção, sem “faço o README depois”.
 
+**Mudou o conteúdo de um lab? Revise tudo o que o descreve, no mesmo PR.** Vale para recurso, controle, fase, personagem, tecnologia, categoria ou visual, mesmo sem mudar nome ou slug. Antes de concluir, releia e corrija o que ficou defasado:
+
+- README: descrição da linha e seção da tabela
+- Galeria: texto do card, tags, `data-groups` (todo lab com objetivo de jogo leva `game`) e seção. A seção do README acompanha a da galeria
+- Página do lab: `description`, Open Graph, Twitter e JSON-LD
+- Prévias, se o visual mudou: `labs/previews/<slug>.webp`, `labs/previews/full/<slug>.jpg` e os textos `alt`
+
+Correção interna que não altera nada do que esses textos dizem não exige edição, só a conferência.
+
+**Antes de abrir o PR e antes do merge, traga a `master` para a branch.** Outro lab pode ter entrado nesse meio tempo. Conte as pastas de novo, corrija todas as contagens e rode o teste. Lab só aparece no README e no site depois do merge: branch sem PR não conta como publicada.
+
 **O README é obrigatório em toda mudança de catálogo.** Toda pasta em `/labs/<slug>/` precisa de uma linha na tabela do Playground apontando para `https://diogopaulino.com.br/labs/<slug>/`. Se o lab mudar de nome ou de slug, atualize o texto do link e a URL. Sem essa linha, o lab some do catálogo do GitHub. Atualize também o número de experimentos (badge no topo + texto “N experimentos”).
 
 Na mesma mudança:
 
-- Galeria (`labs/index.html`): card com `href="/labs/<slug>/"`, ícone SVG, título e tags; contagem nos `title`, `description`, Open Graph, Twitter e JSON-LD
-- README: linha na tabela certa + URL absoluta + contagem
+- Galeria (`labs/index.html`): card com `href="/labs/<slug>/"`, prévia (`labs/previews/`), título, texto, `data-groups` e tags; emblema em `labs/marks/<slug>.svg`; contagem nos `title`, `description`, Open Graph, Twitter e JSON-LD
+- README: linha na tabela certa + URL absoluta + contagem (badge e texto)
+- Home (`index.html`): contagem no `aria-label` do botão “Explorar labs”
 - `sitemap.xml`: `https://diogopaulino.com.br/labs/<slug>/`
 - Voltar: header `/labs/`, footer `/`
+- Rode `node tests/catalog.mjs`: confere pastas, galeria, README, sitemap, contagens, seções, metadados e prévias. Só as descrições são conferidas à mão
 - Teste servindo a **raiz**: `python3 -m http.server 8000` — nunca `file://` (quebra `/favicon.ico` e módulos ES)
 - Teste **responsivo**: 375px, 390px e landscape curto — overflow, HUD, toque, safe-area (seção Responsivo)
 
@@ -80,4 +93,4 @@ Use [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md): emoj
 
 ## Cursor Cloud specific instructions
 
-Sirva a raiz por HTTP. Não rode `npm install`. Verificação = seção Links e catálogo + SEO + Responsivo. PRs = template acima.
+Sirva a raiz por HTTP. Não rode `npm install`. Verificação = seção Links e catálogo (com `node tests/catalog.mjs`) + SEO + Responsivo. PRs = template acima.

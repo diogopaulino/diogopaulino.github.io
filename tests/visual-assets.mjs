@@ -57,7 +57,7 @@ export async function checkAssets(evaluate) {
             const path = batch[j];
             assert.ok(w > 0 && h > 0, path);
             if (/^previews\/full\/.*\.jpg$/.test(path)) assert.deepEqual([w, h], [1280, 800], path);
-            if (/^previews\/.*\.webp$/.test(path)) assert.deepEqual([w, h], [512, 328], path);
+            if (/^previews\/.*\.webp$/.test(path)) assert.deepEqual([w, h], path.endsWith('@2x.webp') ? [1024, 656] : [512, 328], path);
             if (path.startsWith('shared/assets/tex/')) {
                 const n = path.includes('/512/') ? 512 : 1024;
                 assert.deepEqual([w, h], [n, n], path);
