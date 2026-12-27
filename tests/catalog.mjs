@@ -32,6 +32,7 @@ for (const [index, [card, path, title]] of cards.entries()) {
     const slug = path.split('/')[2];
     assert.ok(readme.includes('](' + base + path + ')'), slug + ' no README');
     assert.ok(card.includes('./previews/' + slug + '.webp'), slug);
+    assert.ok(gallery.includes('class="lab-mark" src="./marks/' + slug + '.svg"'), slug + ' sem emblema no card');
     const preview = await readFile(file('labs/previews/' + slug + '.webp'));
     assert.equal(preview.toString('ascii', 8, 12), 'WEBP', slug);
     assert.deepEqual(list.itemListElement[index], { '@type': 'ListItem', url: base + path, name: title, position: index + 1 });
