@@ -246,6 +246,44 @@ def vbake(obj, spp):
     return acc[inv]
 
 
+def slivers(me, N, lim=1.7):
+    """Faces cujas ilhas no lightmap têm menos de `lim` texels de largura: sem amostra confiável, vão para luz por vértice."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    nl, np_ = len(me.loops), len(me.polygons)
+    uv = np.empty(nl * 2, np.float32); me.uv_layers['LM'].uv.foreach_get('vector', uv); uv = uv.reshape(-1, 2).astype(float) * N
+    vi = np.empty(nl, np.int64); me.loops.foreach_get('vertex_index', vi)
+    st = np.empty(np_, np.int64); me.polygons.foreach_get('loop_start', st)
+    n = np.empty(np_, np.int64); me.polygons.foreach_get('loop_total', n)
+    face = np.repeat(np.arange(np_), n)
+    co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', co); co = np.round(co.reshape(-1, 3)[vi] * 1e4)
+    _, key = np.unique(np.concatenate([co, np.round(uv * 20)], 1), axis=0, return_inverse=True); key = key.ravel()
+    k, lab = connected_components(coo_matrix((np.ones(nl), (face, np_ + key)), shape=(np_ + key.max() + 1,) * 2), directed=False)
+    isl = lab[:np_]; li = isl[face]
+    nx = np.arange(nl) + 1; nx[st + n - 1] = st
+    area = np.bincount(isl, np.abs(np.bincount(face, uv[:, 0] * uv[nx, 1] - uv[nx, 0] * uv[:, 1], np_)) / 2, k)
+    ext = np.zeros(k)
+    for a in np.linspace(0, math.pi, 12, endpoint=False):
+        d = uv @ (math.cos(a), math.sin(a)); lo = np.full(k, 1e9); hi = np.full(k, -1e9)
+        np.minimum.at(lo, li, d); np.maximum.at(hi, li, d); ext = np.maximum(ext, hi - lo)
+    w = area / np.maximum(ext, 1e-6)
+    return (w < lim)[isl]
+
+
+def refine(me, step=.4):
+    """Corta tiras longas a cada `step` metros: com vértices só nas pontas, a tira inteira herdaria a sombra dos cantos."""
+    import bmesh
+    bm = bmesh.new(); bm.from_mesh(me)
+    todo = {}
+    for e in bm.edges:
+        c = math.ceil(e.calc_length() / step) - 1
+        if c > 0:
+            todo.setdefault(min(c, 60), []).append(e)
+    for c, es in todo.items():
+        bmesh.ops.subdivide_edges(bm, edges=[e for e in es if e.is_valid], cuts=c, use_grid_fill=False)
+    bm.to_mesh(me); bm.free()
+
+
 def set_color(me, v):
     a = me.color_attributes.new('Color', 'BYTE_COLOR', 'CORNER')
     c = np.ones((len(v), 4), np.float32); c[:, :3] = np.clip(v, 0, 1)
@@ -282,6 +320,15 @@ def bake_room(r, out, N, spp):
         enc = np.clip(np.sqrt(np.clip(a / scale, 0, 1)) * 255 + .5, 0, 255).astype(np.uint8)[::-1]
         Image.fromarray(enc).save(f'{out}/{r.name}.webp', quality=88, method=6)
     small = [o for k, o in st.items() if k.startswith('v_')]
+    thin = slivers(S_.data, N)
+    if thin.any():
+        bpy.ops.object.select_all(action='DESELECT'); S_.select_set(True); bpy.context.view_layer.objects.active = S_
+        bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='DESELECT'); bpy.ops.object.mode_set(mode='OBJECT')
+        S_.data.polygons.foreach_set('select', thin); S_.data.update()
+        bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_mode(type='FACE'); bpy.ops.mesh.separate(type='SELECTED'); bpy.ops.object.mode_set(mode='OBJECT')
+        T_ = next(o for o in bpy.context.selected_objects if o is not S_)
+        T_.data.uv_layers.remove(T_.data.uv_layers['LM']); refine(T_.data); small.append(T_)
+        log('lascas', int(thin.sum()), 'de', len(thin), 'restam', len(S_.data.polygons), 'refinadas', len(T_.data.polygons))
     if small:
         V_ = join(small)
         c = vbake(V_, max(16, spp // 2))

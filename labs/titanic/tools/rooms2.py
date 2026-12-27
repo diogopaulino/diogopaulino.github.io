@@ -813,7 +813,7 @@ def pool(K):
 def marconi(K):
     """Sala Marconi, Convés dos Botes: bancada de Phillips e Bride, transmissor de 5 kW e o detector magnético."""
     X, Z, H = 1.9, 1.7, 2.35
-    K.expo = 1.15
+    K.expo = .92
     floor_plain(K, 'lino_red', X, Z)
     for i, L in ((0, 2 * X), (1, 2 * Z), (2, 2 * X), (3, 2 * Z)):
         op = opening(L - .8, .8, 2.0) if i == 0 else None
