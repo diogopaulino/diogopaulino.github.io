@@ -23,7 +23,7 @@ import { LAND_Y, onIsland, warpZ, warpSlope, bandScale } from './config.js';
 
 const GLOW = 14;
 const ATLAS_W = 2048;
-const ATLAS_H = 2048;
+const ATLAS_H = 3072;
 // O lote é montado e descartado por setor (sectors.js chama build() a cada trecho), então o
 // setor é a fatia: as peças se dividem só por `small` e `cast`, no máximo 4 malhas. Um grupo
 // de miúdos com menos de FOLD triângulos entra no grupo grande de mesma sombra: um draw call

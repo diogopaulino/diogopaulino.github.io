@@ -15,12 +15,33 @@ import { starShape } from './heads.js';
 
 const _p = new THREE.Vector3();
 
-/** Pano assentado no tórax: do polar inner(a) ao outer(a), com folga `off`. */
-function drape(shell, inner, outer, off, nu = 56, nv = 8, fold = 0) {
+/** Pano assentado no tórax: do polar inner(a) ao outer(a), com folga `off` (número ou (a, v) => m). */
+function drape(shell, inner, outer, off, { nu = 72, nv = 10, a0 = -Math.PI, a1 = Math.PI } = {}) {
     return surface(nu, nv, (u, v, p) => {
-        const a = (u - 0.5) * TAU;
-        shell.point(p, a, lerp(inner(a), outer(a), v), off + fold * Math.sin(a * 9 + v * 3) * v);
+        const a = lerp(a0, a1, u);
+        shell.point(p, a, lerp(inner(a), outer(a), v), typeof off === 'function' ? off(a, v) : off);
     });
+}
+/** Debrum com folga variável: acompanha a barra de um pano feito com drape(). */
+function trim(shell, polar, off, r) {
+    return loop((t) => {
+        shell.point(_p, t - Math.PI, polar(t - Math.PI), off(t - Math.PI));
+        return [_p.x, _p.y, _p.z];
+    }, r, 72);
+}
+/** Lenço: rolo em volta do pescoço, bico de pano na frente (desce `drop` rad), nó e duas pontas. */
+function scarf(A, material, drop = 0.4) {
+    const neck = (a) => 0.7 + 0.12 * Math.exp(-((a / 0.6) ** 2));
+    const roll = cord(A.chest, neck, 0.015, 0.012, { sx: 0.9, sz: 1.15 });
+    const bib = drape(A.chest, neck, (a) => neck(a) + 0.03 + drop * Math.exp(-((a / 0.5) ** 2)), (a, v) => 0.012 + 0.003 * Math.sin(a * 14) * v);
+    A.chest.point(_p, 0, neck(0) + 0.05, 0.03);
+    const [x, y, z] = [_p.x, _p.y, _p.z];
+    const knot = xf(blob(0.019, 0.016, 0.014, { segs: 16, rings: 10 }), { p: [x, y, z] });
+    const tails = [-1, 1].map((sd) => surface(4, 8, (u, v, p) => {
+        const yy = y - 0.008 - 0.055 * v;
+        p.set(x + sd * (0.008 + 0.03 * v) + (u - 0.5) * (0.014 + 0.018 * v), yy, Math.max(z - 0.004, A.frontZ(x, yy) + 0.02) + 0.003 * Math.sin(u * 6));
+    }));
+    return mesh([roll, bib, knot, ...tails], material);
 }
 /** Cordão/aro assentado na casca no polar fn(a). */
 function cord(shell, polar, r, off = 0.004, opts = {}) {
@@ -52,14 +73,15 @@ const EXTRAS = {
     },
     /** Gola de marinheiro: V na frente (o decote desce até o polar 1,25) e aba quadrada nas costas. */
     sailor({ B, K, A, add }) {
-        const inner = (a) => 0.52 + 0.72 * Math.exp(-((a / 0.55) ** 2));
-        const outer = (a) => lerp(1.3, 1.52, smooth(1.9, 2.5, Math.abs(a))) - 0.18 * smooth(0.5, 1.5, Math.abs(a)) * (1 - smooth(1.6, 2.2, Math.abs(a)));
-        add('chest', mesh(drape(A.chest, inner, outer, 0.009), B.cloth(0xf4f1ea, { sheen: 0.3 })));
-        add('chest', mesh([cord(A.chest, (a) => outer(a) - 0.03, 0.0028, 0.012), cord(A.chest, (a) => outer(a) - 0.055, 0.0022, 0.012)], B.cloth(K.primary)));
-        A.chest.point(_p, 0, 1.3, 0.016);
-        const knot = xf(blob(0.016, 0.02, 0.012, { segs: 14, rings: 10 }), { p: [_p.x, _p.y, _p.z] });
-        const tails = [-1, 1].map((sd) => surface(2, 8, (u, v, p) => {
-            p.set(_p.x + sd * (0.006 + 0.02 * v) + (u - 0.5) * (0.018 + 0.012 * v), _p.y - 0.012 - 0.085 * v, A.frontZ(0, _p.y - 0.02 - 0.085 * v) + 0.012 - 0.004 * v);
+        const inner = (a) => 0.66 + 0.58 * Math.exp(-((a / 0.5) ** 2));
+        const outer = (a) => lerp(1.32, 1.5, smooth(1.9, 2.5, Math.abs(a))) - 0.2 * smooth(0.5, 1.5, Math.abs(a)) * (1 - smooth(1.6, 2.2, Math.abs(a)));
+        add('chest', mesh(drape(A.chest, inner, outer, 0.01), B.cloth(0xf4f1ea, { sheen: 0.3 })));
+        add('chest', mesh([cord(A.chest, (a) => outer(a) - 0.03, 0.003, 0.012), cord(A.chest, (a) => outer(a) - 0.065, 0.002, 0.012)], B.cloth(K.primary)));
+        A.chest.point(_p, 0, 1.32, 0.02);
+        const knot = xf(blob(0.018, 0.02, 0.013, { segs: 14, rings: 10 }), { p: [_p.x, _p.y, _p.z] });
+        const tails = [-1, 1].map((sd) => surface(4, 10, (u, v, p) => {
+            const y = _p.y - 0.012 - 0.095 * v;
+            p.set(sd * (0.007 + 0.022 * v) + (u - 0.5) * (0.018 + 0.016 * v), y, A.frontZ(0, y) + 0.014);
         }));
         add('chest', mesh([knot, ...tails], B.cloth(K.accent, { sheen: 0.5 })));
     },
@@ -81,11 +103,17 @@ const EXTRAS = {
         for (const s of ['L', 'R']) add(`arm${s}`, mesh(band(A, `arm${s}`, 0.42, 0.006, 0.004, { sx: 3 }), B.cloth(K.accent)));
     },
     warrior() {},
-    /** Amuleto do mago: corrente que desce dos ombros ao esterno e gema engastada. */
+    /** Mago: capelete de barra dourada sobre os ombros e amuleto com gema por cima. */
     wizard({ B, K, A, add }) {
-        const pol = (a) => lerp(1.22, 0.6, smooth(0.2, 2.2, Math.abs(a)));
-        add('chest', mesh(cord(A.chest, pol, 0.0026, 0.006), B.metal(K.accent, 0.25, { clean: true }), { shadow: false }));
-        A.chest.point(_p, 0, 1.25, 0.012);
+        const hem = (a) => 1.24 + 0.05 * Math.cos(a * 6);
+        // rente ao peito (a barba comprida cai por cima) e mais solto nos ombros
+        const loose = (a) => smooth(0.35, 1.1, Math.abs(a));
+        const off = (a, v) => 0.008 + (0.004 + 0.024 * loose(a)) * v + 0.006 * Math.sin(a * 11) * v * loose(a);
+        add('chest', mesh(drape(A.cape, () => 0.56, hem, off, { nu: 96, nv: 14 }), B.cloth(0x2a1f58, { sheen: 0.4 })));
+        add('chest', mesh([trim(A.cape, hem, (a) => off(a, 1), 0.0045), cord(A.cape, 0.58, 0.005, 0.01)], B.metal(K.accent, 0.35)));
+        const pol = (a) => lerp(1.12, 0.72, smooth(0.2, 1.6, Math.abs(a)));
+        add('chest', mesh(trim(A.cape, pol, (a) => off(a, 0.8) + 0.004, 0.0028), B.metal(K.accent, 0.25, { clean: true }), { shadow: false }));
+        A.cape.point(_p, 0, 1.14, 0.018);
         const bezel = xf(revolve([[0, 0], [0.019, 0], [0.021, 0.004], [0.016, 0.008], [0, 0.007]], { segs: 24 }), { r: [Math.PI / 2, 0, 0], p: [_p.x, _p.y - 0.012, _p.z] });
         add('chest', mesh(bezel, B.metal(K.accent, 0.25)));
         add('chest', mesh(xf(blob(0.013, 0.013, 0.008, { segs: 16, rings: 10 }), { p: [_p.x, _p.y - 0.012, _p.z + 0.008] }), B.glow(0x9a6aff, 2.6), { shadow: false }));
@@ -103,17 +131,37 @@ const EXTRAS = {
         const rings = [-0.016, 0.016].map((dz) => xf(loop((a) => [0, Math.cos(a) * 0.01, Math.sin(a) * 0.01], 0.0025, 16), { p: [x - 0.004, L.center.y + 0.097, L.center.z + dz] }));
         add('thighR', mesh([...kunai, ...rings], B.metal(0x8a9098, 0.4)));
     },
-    /** Dólmã do chef: duas fileiras de botões e lenço vermelho no pescoço. */
+    /** Dólmã do chef: duas fileiras de botões, lenço e avental de cintura amarrado atrás. */
     chef({ B, K, A, add }) {
         const btn = [];
         for (const sd of [-1, 1]) {
             for (let i = 0; i < 4; i++) {
-                const y = A.J.chest.y + 0.075 - i * 0.05;
-                btn.push(xf(revolve([[0, 0], [0.008, 0], [0.009, 0.003], [0.005, 0.006], [0, 0.006]], { segs: 14 }), { r: [Math.PI / 2, 0, 0], p: [sd * 0.038, y, A.frontZ(sd * 0.038, y) + 0.001] }));
+                const y = A.J.chest.y + 0.055 - i * 0.052;
+                btn.push(xf(revolve([[0, 0], [0.008, 0], [0.009, 0.003], [0.005, 0.006], [0, 0.006]], { segs: 14 }), { r: [Math.PI / 2, 0, 0], p: [sd * 0.042, y, A.frontZ(sd * 0.042, y) + 0.001] }));
             }
         }
         add('chest', mesh(btn, B.paint(K.trim, 0.35, 0.6), { shadow: false }));
-        add('chest', mesh(drape(A.chest, () => 0.5, (a) => 0.72 + 0.4 * Math.exp(-((a / 0.4) ** 2)), 0.01, 48, 6, 0.004), B.cloth(K.accent, { sheen: 0.5 })));
+        add('chest', scarf(A, B.cloth(K.accent, { sheen: 0.5 }), 0.24));
+        // o pano cai reto: cada coluna guarda o maior raio já visto de cima para baixo
+        const top = A.J.hips.y + 0.075;
+        const foot = A.J.shinL.y + 0.04;
+        const reach = [];
+        const apron = surface(48, 26, (u, v, p, i) => {
+            const a = (u - 0.5) * 2.9;
+            const y = lerp(top, foot, v);
+            reach[i] = Math.max(v ? reach[i] : 0, A.girdle(a, y));
+            const r = reach[i] + 0.011 + 0.018 * v + 0.007 * Math.sin(a * 7) * v;
+            p.set(Math.sin(a) * r, y, Math.cos(a) * r);
+        });
+        const linen = B.cloth(0xb9493c, { roughness: 0.9, sheen: 0.3 });
+        add('hips', mesh(apron, linen));
+        const strap = loop((a) => {
+            const r = A.girdle(a, top) + 0.013;
+            return [Math.sin(a) * r, top, Math.cos(a) * r];
+        }, 0.007, 48, { sx: 2.4 });
+        const back = -(A.girdle(Math.PI, top) + 0.02);
+        const bow = [-1, 1].map((sd) => xf(blob(0.03, 0.017, 0.008, { segs: 14, rings: 8 }), { r: [0, 0, sd * 0.5], p: [sd * 0.03, top + 0.004, back] }));
+        add('hips', mesh([strap, ...bow], linen));
     },
     /** Robô: painel do peito com medidor em anel e LEDs; faróis nos ombros. */
     robot({ B, K, A, add }) {
@@ -139,7 +187,7 @@ const EXTRAS = {
     },
     /** Explorador: lenço no pescoço, duas bolsas no cinto e cantil na cintura. */
     explorer({ B, K, A, add }) {
-        add('chest', mesh(drape(A.chest, () => 0.5, (a) => 0.74 + 0.36 * Math.exp(-((a / 0.45) ** 2)), 0.01, 48, 6, 0.004), B.cloth(K.secondary, { sheen: 0.3 })));
+        add('chest', scarf(A, B.cloth(0xb8552e, { sheen: 0.3 }), 0.26));
         const pol = 1.5;
         for (const az of [-0.62, 0.62]) {
             A.hips.point(_p, az, pol, 0.02);
@@ -152,7 +200,7 @@ const EXTRAS = {
     },
     /** Cowboy: bandana em triângulo, estrela de xerife e coldre com revólver na direita. */
     cowboy({ B, K, A, add }) {
-        add('chest', mesh(drape(A.chest, () => 0.5, (a) => 0.72 + 0.6 * Math.exp(-((a / 0.5) ** 2)), 0.011, 48, 7, 0.005), B.cloth(0xb0322a, { sheen: 0.4 })));
+        add('chest', scarf(A, B.cloth(0xb0322a, { sheen: 0.4 }), 0.5));
         const sy = A.J.chest.y + 0.04;
         const star = xf(extrude(starShape(6, 0.024, 0.012), { depth: 0.005, bevel: 0.0016 }), { p: [0.07, sy, A.frontZ(0.07, sy) + 0.005] });
         add('chest', mesh(star, B.metal(0xe0c060, 0.25), { shadow: false }));
@@ -169,17 +217,22 @@ const EXTRAS = {
         add('hips', mesh(grip, B.wood(0xffffff, { dark: true })));
         add('hips', mesh(xf(pill(0.022, 0.03, 0.05, { n: 3 }), { p: [hx, hy + 0.085, hz + 0.02] }), B.metal(0x70757c, 0.35)));
     },
-    /** Viking: broches de ouro nas clavículas ligados por corrente e argolas de bronze nos braços. */
+    /** Viking: gola de pele, broches de ouro ligados por corrente e argolas de bronze nos braços. */
     viking({ B, K, A, add }) {
+        // tufos: mechas que afinam para a barra (dente de serra em azimute) com relevo desencontrado por fileira
+        const lock = (a, n) => Math.abs((((a * n) / TAU) % 1 + 1) % 1 - 0.5) * 2;
+        const hem = (a) => 1.14 + 0.06 * lock(a, 37) + 0.03 * lock(a + 0.4, 23);
+        const tuft = (a, v) => 0.012 + 0.03 * Math.sin(Math.PI * Math.min(1, 0.12 + v)) + 0.009 * lock(a + Math.floor(v * 5) * 0.6, 53) * v;
+        add('chest', mesh(drape(A.cape, () => 0.56, hem, tuft, { nu: 220, nv: 20 }), B.cloth(0x8d7657, { roughness: 1, sheen: 0.7 })));
         const pts = [];
         for (const sd of [-1, 1]) {
-            A.chest.point(_p, sd * 0.6, 0.98, 0.014);
+            A.cape.point(_p, sd * 0.55, 1.0, 0.044);
             pts.push(_p.clone());
             add('chest', mesh(xf(revolve([[0, 0], [0.026, 0], [0.029, 0.005], [0.02, 0.011], [0.008, 0.016], [0, 0.017]], { segs: 28 }), { r: [Math.PI / 2 - 0.5, 0, 0], p: [_p.x, _p.y, _p.z] }), B.metal(0xd4a640, 0.28)));
         }
         const mid = pts[0].clone().lerp(pts[1], 0.5);
         mid.y -= 0.045;
-        mid.z = A.frontZ(0, mid.y) + 0.014;
+        mid.z = A.frontZ(0, mid.y) + 0.05;
         add('chest', mesh(tube([pts[0], mid, pts[1]], 0.003, { segs: 6, steps: 16 }), B.metal(0xd4a640, 0.28, { clean: true }), { shadow: false }));
         for (const s of ['L', 'R']) add(`arm${s}`, mesh([0.5, 0.56].map((t) => band(A, `arm${s}`, t, 0.0065, 0.003)), B.metal(0xa8793a, 0.36)));
     },
@@ -288,26 +341,51 @@ const EXTRAS = {
             add(`arm${s}`, mesh(lc, gold, { shadow: false }));
         }
     },
-    /** Jaleco do cientista: bolso com três canetas à esquerda e crachá à direita. */
+    /** Jaleco do cientista: camisa e gravata no decote, lapelas, abotoamento, bolso com canetas e crachá. */
     scientist({ B, K, A, add }) {
+        const end = 1.72;
+        const half = (pol) => 0.46 * (1 - smooth(0.75, end, pol));
+        const tie = (pol) => Math.min(half(pol) * 0.8, 0.05 + 0.09 * smooth(0.8, 1.5, pol));
+        const strip = (from, to, off, nu = 10, nv = 20) => surface(nu, nv, (u, v, p) => {
+            const pol = lerp(0.68, end, v);
+            A.chest.point(p, lerp(from(pol), to(pol), u), pol, off);
+        });
+        add('chest', mesh(strip((q) => -half(q), half, 0.004, 16), B.cloth(0x7fa6c4, { sheen: 0.2 })));
+        add('chest', mesh(strip((q) => -tie(q), tie, 0.008, 6), B.cloth(K.secondary, { sheen: 0.5 })));
+        const lapel = (q) => 0.05 + 0.24 * smooth(0.68, 1.1, q) * (1 - smooth(1.12, end, q));
+        const white = B.cloth(0xf6f4ee, { sheen: 0.2 });
+        add('chest', mesh([-1, 1].map((sd) => strip((q) => sd * half(q), (q) => sd * (half(q) + lapel(q)), 0.011)), white));
+        A.chest.point(_p, 0, end, 0);
+        const y0 = _p.y;
+        const seam = [];
+        for (let i = 0; i <= 10; i++) {
+            const y = lerp(y0, A.J.hips.y - 0.1, i / 10);
+            seam.push([0.014, y, A.frontZ(0.014, y) + 0.001]);
+        }
+        add('spine', mesh(tube(seam, 0.0016, { segs: 6 }), B.cloth(0x9a968c), { shadow: false }));
+        const btn = [0.012, 0.085, 0.158].map((d) => {
+            const y = y0 - d;
+            return xf(revolve([[0, 0], [0.008, 0], [0.009, 0.003], [0.005, 0.005], [0, 0.005]], { segs: 14 }), { r: [Math.PI / 2, 0, 0], p: [-0.004, y, A.frontZ(-0.004, y) + 0.001] });
+        });
+        add('spine', mesh(btn, B.paint(0x4a4a50, 0.4, 0.5), { shadow: false }));
         const py = A.J.chest.y + 0.01;
         const pocket = surface(8, 8, (u, v, p) => {
-            const x = 0.065 + (u - 0.5) * 0.06;
+            const x = 0.098 + (u - 0.5) * 0.06;
             const y = py - v * 0.07 + 0.012 * v * (2 * u - 1) ** 2;
             p.set(x, y, A.frontZ(x, y) + 0.004 + 0.004 * Math.sin(v * Math.PI));
         });
         add('chest', mesh(pocket, B.cloth(0xe4e1d8, { sheen: 0.2 })));
         [0x2a5ac8, 0xc83a3a, 0x202024].forEach((c, i) => {
-            const x = 0.048 + i * 0.017;
+            const x = 0.081 + i * 0.017;
             const z = A.frontZ(x, py) + 0.008;
             add('chest', mesh(tube([[x, py - 0.03, z], [x, py + 0.028, z]], 0.0038, { segs: 8 }), B.paint(c, 0.3, 0.7), { shadow: false }));
         });
         const by = A.J.chest.y;
-        const bz = A.frontZ(-0.07, by) + 0.006;
+        const bz = A.frontZ(-0.085, by - 0.02) + 0.008;
         const sh = shapeOf([[-0.024, -0.034], [0.024, -0.034], [0.024, 0.034], [-0.024, 0.034]], { curved: false });
-        add('chest', mesh(xf(extrude(sh, { depth: 0.003, bevel: 0.001 }), { p: [-0.07, by - 0.02, bz] }), B.paint(0xf6f6f2, 0.4, 0.5), { shadow: false }));
-        add('chest', mesh(xf(pill(0.044, 0.014, 0.003, { n: 6 }), { p: [-0.07, by + 0.004, bz + 0.002] }), B.paint(K.secondary, 0.4, 0.5), { shadow: false }));
-        add('chest', mesh(xf(pill(0.012, 0.016, 0.006, { n: 4 }), { p: [-0.07, by + 0.02, bz + 0.001] }), B.metal(0xb0b4ba, 0.3), { shadow: false }));
+        add('chest', mesh(xf(extrude(sh, { depth: 0.003, bevel: 0.001 }), { p: [-0.085, by - 0.02, bz] }), B.paint(0xf6f6f2, 0.4, 0.5), { shadow: false }));
+        add('chest', mesh(xf(pill(0.044, 0.014, 0.003, { n: 6 }), { p: [-0.085, by + 0.004, bz + 0.002] }), B.paint(K.secondary, 0.4, 0.5), { shadow: false }));
+        add('chest', mesh(xf(pill(0.012, 0.016, 0.006, { n: 4 }), { p: [-0.085, by + 0.02, bz + 0.001] }), B.metal(0xb0b4ba, 0.3), { shadow: false }));
     }
 };
 
@@ -317,13 +395,13 @@ export const BODIES = {
     sailor: { build: 0.1, height: 1.76, top: 'shirt', sleeves: 'long', topColor: 0x1d3a6e, trimColor: 0xf2f0ea, bottom: 'pants', bottomColor: 0xf2f0ea, shoes: 'shoes', shoeColor: 0x16161a, belt: null },
     astronaut: { build: 0.2, height: 1.8, proportions: { bulk: 1.22, depth: 1.16 }, top: 'shirt', sleeves: 'long', topColor: 0xe8e4dc, trimColor: 0xc45c2a, bottom: 'pants', bottomColor: 0xe2ded6, shoes: 'tall', shoeColor: 0xbdb9b1, gloves: 'leather', gloveColor: 0x6a7380, belt: 0x6a7380, buckle: 0xd4783a },
     warrior: { build: 0.7, height: 1.86, top: 'mail', bottom: 'pants', bottomColor: 0x2a2a30, armor: 'plate', armorColor: 0xb8bec8, cape: 'short', capeColor: 0x7a1f22, trimColor: 0xc9a227, belt: 0x3a2618 },
-    wizard: { build: -0.2, height: 1.8, top: 'robe', sleeves: 'wide', topColor: 0x3a2a6e, trimColor: 0xd4b85a, bottom: 'none', shoes: 'shoes', belt: 0x6a4a2a, mantle: true, cape: 'long', capeColor: 0x1e1838 },
+    wizard: { build: -0.2, height: 1.8, top: 'robe', sleeves: 'wide', topColor: 0x3a2a6e, trimColor: 0xd4b85a, bottom: 'none', shoes: 'shoes', belt: 0x6a4a2a, cape: 'long', capeColor: 0x1e1838 },
     ninja: { build: 0.1, height: 1.74, top: 'tunic', sleeves: 'long', topColor: 0x1c1c24, trimColor: 0x5a1a1a, bottom: 'pants', bottomColor: 0x202028, shoes: 'shoes', shoeColor: 0x121216, belt: 0xa33a3a, buckle: 0x7a2a2a, gloves: 'leather', gloveColor: 0x141418 },
-    chef: { fat: 0.55, build: 0.1, height: 1.74, top: 'shirt', sleeves: 'long', topColor: 0xf4f1ea, bottom: 'pants', bottomColor: 0x2a2a32, shoes: 'shoes', shoeColor: 0x18181c, apron: 0xe6e0d2, belt: null },
+    chef: { fat: 0.55, build: 0.1, height: 1.74, top: 'shirt', sleeves: 'long', topColor: 0xf4f1ea, bottom: 'pants', bottomColor: 0x2a2a32, shoes: 'shoes', shoeColor: 0x18181c, belt: null },
     robot: { build: 0.5, height: 1.84, top: 'mail', armor: 'plate', armorColor: 0x8a929c, bottom: 'pants', bottomColor: 0x2a3038, gloves: 'gauntlet', shoes: 'sabatons', belt: 0x2a3038, buckle: 0x3ad0e8 },
     explorer: { build: 0.2, height: 1.78, top: 'shirt', sleeves: 'short', topColor: 0xcdb47c, vest: 0x4a5a38, bottom: 'shorts', bottomColor: 0xa98c58, shoes: 'tall', shoeColor: 0x6b3a22, belt: 0x6b3a22 },
     cowboy: { build: 0.3, height: 1.82, top: 'shirt', sleeves: 'long', topColor: 0xc9b48a, vest: 0x6b3a22, bottom: 'pants', bottomColor: 0x3d4a6e, fabricTex: 'denim_fabric', shoes: 'boots', shoeColor: 0x4a2a18, belt: 0x2a1a12, buckle: 0xd8d2c4 },
-    viking: { build: 0.9, height: 1.9, top: 'tunic', sleeves: 'short', topColor: 0x6b3a22, trimColor: 0xd8c8b0, bottom: 'pants', bottomColor: 0x4a3020, shoes: 'tall', shoeColor: 0x3a281c, armor: 'leather', mantle: true, fur: true, cape: 'short', capeColor: 0x4a3020, belt: 0x2e2018, buckle: 0xb8bec8 },
+    viking: { build: 0.9, height: 1.9, top: 'tunic', sleeves: 'short', topColor: 0x6b3a22, trimColor: 0xd8c8b0, bottom: 'pants', bottomColor: 0x4a3020, shoes: 'tall', shoeColor: 0x3a281c, armor: 'leather', cape: 'short', capeColor: 0x4a3020, belt: 0x2e2018, buckle: 0xb8bec8 },
     fairy: { sex: 'f', build: -0.4, height: 1.6, top: 'dress', sleeves: 'puff', topColor: 0xe8a0c4, trimColor: 0xd0f0e8, bottom: 'none', shoes: 'barefoot', belt: 0xb8e0d0, buckle: 0xf0e070 },
     samurai: { build: 0.4, height: 1.78, top: 'tunic', sleeves: 'wide', topColor: 0x2a2a38, trimColor: 0xc9a227, bottom: 'pants', bottomColor: 0x1c1c22, armor: 'half', armorColor: 0x8a1d2a, shoes: 'shoes', shoeColor: 0x2a2018, belt: 0xc9a227, gloves: 'leather', gloveColor: 0x1c1c22 },
     scientist: { build: -0.3, height: 1.76, top: 'tunic', sleeves: 'long', topColor: 0xf2f0ea, trimColor: 0xd9d6ce, bottom: 'pants', bottomColor: 0x3a4a5a, shoes: 'shoes', shoeColor: 0x2a2420, belt: null }

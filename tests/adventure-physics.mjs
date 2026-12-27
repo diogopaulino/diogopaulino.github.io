@@ -17,6 +17,7 @@ const { Vector3, Group } = await import('three');
 const { PlayerController } = await import('../labs/guerreiro-castelo/js/player/PlayerController.js');
 const { CollisionWorld } = await import('../labs/guerreiro-castelo/js/world/CollisionWorld.js');
 const { Player: Nico } = await import('../labs/cupola-64/src/player.js');
+const { PLAYER: NICO, DECKS } = await import('../labs/cupola-64/src/config.js');
 const { Player: Drakkar } = await import('../labs/river-knight/src/player.js');
 
 function warrior(hz) {
@@ -37,17 +38,22 @@ function warrior(hz) {
     return { apex, player };
 }
 
+const meadow = { groundAt: () => 0, collide: (x, z) => ({ x, z }), ledgeAt: () => null };
+const nico = (state) => Object.assign(Object.create(Nico.prototype), {
+    x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, facing: 0, grounded: true, jumpCombo: 0, landTimer: 0,
+    jumpBuf: 0, coyote: 0, airT: 0, wallT: 0, lockT: 0, grabCool: 0, skidT: 0, slideT: 0, lift: 0
+}, state);
+const buttons = (press = {}) => ({
+    consumeJump: () => !!press.jump, consumeAction: () => !!press.action, consumeCrouch: () => !!press.crouch,
+    flush() {}, jumpDown: true
+});
+
 function island(hz, sprint) {
-    const world = { groundAt: () => 0, collide: (x, z) => ({ x, z }) };
-    const p = Object.assign(Object.create(Nico.prototype), {
-        x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, grounded: true, jumpCombo: 0, jumpBuf: 0
-    });
-    const input = { consumeJump: () => false, jumpDown: true };
+    const p = nico();
     // Corrida → 100 ms agachado → pulo, mantendo o direcional.
-    for (let i = 0; i < hz; i++) p._move(1 / hz, 1, 0, 1, !sprint, input, world, {});
-    for (let i = 0; i < Math.round(0.1 * hz); i++) p._move(1 / hz, 1, 0, 1, true, input, world, {});
-    input.consumeJump = () => true;
-    p._move(1 / hz, 1, 0, 1, true, input, world, {});
+    for (let i = 0; i < hz; i++) p._move(1 / hz, 1, 0, 1, !sprint, buttons(), meadow, {});
+    for (let i = 0; i < Math.round(0.1 * hz); i++) p._move(1 / hz, 1, 0, 1, true, buttons(), meadow, {});
+    p._move(1 / hz, 1, 0, 1, true, buttons({ jump: true }), meadow, {});
     return p;
 }
 
@@ -60,6 +66,53 @@ for (const hz of [30, 60, 120, 144, 240]) {
     assert.ok(player.speed < 0.01 && !player.sprinting && player.noise < 0.1);
     assert.ok(fast.longJump && fast.vx > 12 && fast.jumpCombo === 0);
     assert.ok(!slow.longJump && slow.vx <= 3.25 && slow.jumpCombo === 1);
+
+    // Um segundo A no ar não muda a rota; quem mergulha é o B.
+    const dt = 1 / hz;
+    const air = nico({ grounded: false, y: 3, vx: 9, facing: Math.PI / 2 });
+    let flags = {};
+    air._move(dt, 1, 0, 1, false, buttons({ jump: true }), meadow, flags);
+    assert.ok(!air.diving && !flags.jumped && air.vx <= 9 + NICO.airAccel * dt + 1e-6, 'A no ar em ' + hz + ' Hz');
+    air._move(dt, 1, 0, 1, false, buttons({ action: true }), meadow, flags);
+    assert.ok(air.diving && flags.dived && air.vx >= NICO.diveSpeed - 1e-6);
+
+    // Agachado e parado, A dá o mortal para trás; encostado na parede, quica para longe dela.
+    const back = nico();
+    flags = {};
+    back._move(dt, 0, 0, 0, true, buttons({ jump: true }), meadow, flags);
+    assert.ok(flags.jumped === 'back' && back.vz < 0);
+    const cliff = { ...meadow, collide: (x, z) => ({ x: Math.min(x, 1), z, wall: x > 1 }) };
+    const climber = nico({ grounded: false, x: 0.99, y: 3, vx: 9 });
+    climber._move(dt, 1, 0, 1, false, buttons(), cliff, {});
+    climber._move(dt, 1, 0, 1, false, buttons(), cliff, {});
+    flags = {};
+    climber._move(dt, 1, 0, 1, false, buttons({ jump: true }), cliff, flags);
+    assert.ok(flags.jumped === 'wall' && climber.vx < 0 && climber.vy > 10);
+
+    // Pulo que ficaria aquém do tampo: Nico agarra a beirada e, seguindo em frente, sobe.
+    const edge = { x: 1, z: 0, top: 2.2, nx: 1, nz: 0 };
+    const deck = { ...meadow, ledgeAt: (x, z, y) => (x > 0.6 && edge.top - y < NICO.ledgeReach ? edge : null) };
+    const hanger = nico({ grounded: false, x: 0.4, y: 1.4, vx: 6 });
+    for (let i = 0; i < hz && !hanger.ledge; i++) hanger._move(dt, 1, 0, 1, false, buttons(), deck, {});
+    assert.ok(hanger.ledge, 'Agarrar a beirada em ' + hz + ' Hz');
+    for (let i = 0; i < hz && hanger.ledge; i++) hanger._hang(dt, 1, 0, buttons(), {});
+    assert.ok(hanger.grounded && hanger.y === edge.top && hanger.x > edge.x);
+}
+
+// Todo vão entre deques cabe em um pulo simples de corrida:
+//   subida ≤ ápice = v²/2g · vão ≤ corrida × (v/g + √(2(ápice − subida)/g de queda))
+const apex = NICO.jump ** 2 / (2 * NICO.gravity);
+for (const [side, decks] of Object.entries(DECKS)) {
+    for (let i = 1; i < decks.length; i++) {
+        const [ax, ay, az, aw] = decks[i - 1];
+        const [bx, by, bz, bw] = decks[i];
+        const reach = (aw + bw) / 2;
+        const gap = Math.hypot(Math.max(0, Math.abs(bx - ax) - reach), Math.max(0, Math.abs(bz - az) - reach));
+        const rise = by - ay;
+        assert.ok(rise <= apex, `Deque ${side} ${i + 1}: subida de ${rise.toFixed(2)} m`);
+        const flight = NICO.jump / NICO.gravity + Math.sqrt(2 * (apex - rise) / NICO.fallGravity);
+        assert.ok(gap < NICO.run * flight, `Deque ${side} ${i + 1}: vão de ${gap.toFixed(2)} m`);
+    }
 }
 
 // Com a proa para norte, uma pancada frontal não empurra o barco de lado.

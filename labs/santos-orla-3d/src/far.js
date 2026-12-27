@@ -32,7 +32,7 @@ import {
 import { REAL } from './orla-real.js';
 import { skateHole } from './emissario.js';
 import { GroundBatch, S } from './ground.js';
-import { rect, grid, cuts, landSpans, materials } from './terrain.js';
+import { rect, grid, cuts, landSpans, materials, BIKE_GREY } from './terrain.js';
 import { LAMPS, beachRowAt } from './lights.js';
 import { glowTexture } from './props.js';
 import { farKit, floraMaterial, plant } from './flora.js';
@@ -61,11 +61,16 @@ function roadRibbon(line, width, y, clip) {
         const la = clip(ax);
         const lb = clip(bx);
         if (az > la && bz > lb) continue;
+        // na ponta cortada a fita não ganha a folga da junta, senão cobriria a pista da avenida
+        let ea = h;
+        let eb = h;
         if (az > la) {
+            ea = 0;
             const t = (la - az) / ((bz - az) - (lb - la) || 1e-6);
             ax += (bx - ax) * t;
             az += (bz - az) * t;
         } else if (bz > lb) {
+            eb = 0;
             const t = (lb - bz) / ((az - bz) - (la - lb) || 1e-6);
             bx += (ax - bx) * t;
             bz += (az - bz) * t;
@@ -75,12 +80,15 @@ function roadRibbon(line, width, y, clip) {
         const dx = (bx - ax) / len;
         const dz = (bz - az) / len;
         // meia largura a mais em cada ponta fecha a junta com o trecho seguinte
-        const x0 = ax - dx * h;
-        const z0 = az - dz * h;
-        const x1 = bx + dx * h;
-        const z1 = bz + dz * h;
+        const x0 = ax - dx * ea;
+        const z0 = az - dz * ea;
+        const x1 = bx + dx * eb;
+        const z1 = bz + dz * eb;
         const k = pos.length / 3;
-        pos.push(x0 + dz * h, y, z0 - dx * h, x0 - dz * h, y, z0 + dx * h, x1 + dz * h, y, z1 - dx * h, x1 - dz * h, y, z1 + dx * h);
+        // nenhum canto da fita passa do fundo da calçada (rua em ângulo ou quase paralela à avenida)
+        for (const [px, pz] of [[x0 + dz * h, z0 - dx * h], [x0 - dz * h, z0 + dx * h], [x1 + dz * h, z1 - dx * h], [x1 - dz * h, z1 + dx * h]]) {
+            pos.push(px, y, Math.min(pz, clip(px)));
+        }
         uv.push(0, 0, width / 5, 0, 0, len / 5, width / 5, len / 5);
         idx.push(k, k + 1, k + 2, k + 2, k + 1, k + 3);
     }
@@ -180,7 +188,7 @@ function farGround() {
     ground.add(G.sides, S.concrete, 0xdad5ca);
     ground.add(G.canal, S.canal, 0xc9c7ba);
     ground.add(G.mosaic, S.mosaic);
-    ground.add(G.bike, S.bike, 0xd2503c);
+    ground.add(G.bike, S.bike, BIKE_GREY);
     ground.add(G.lawn, S.grass);
     ground.add(G.sand, S.sand);
     // uma malha só para a orla inteira: são ~15 mil triângulos, e fatiar para o descarte por

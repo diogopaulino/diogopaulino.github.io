@@ -4,6 +4,21 @@ import { dialogue } from './dialogues.js';
 export const CJK = new Set(['ja', 'ko', 'zh']);
 const STORAGE_KEY = 'talk-data-v1';
 
+/**
+ * Nível: o que a pessoa diz saber na entrada. Fica em languages[código].level, um por idioma.
+ *   skip    paradas que já contam como vistas. As palavras entram na caixa 2 com a marca
+ *           assumed e voltam na revisão em até três dias, que confirma ou derruba o nível.
+ *           Trocar de nível só desfaz o que ainda tem a marca, nunca o que foi praticado.
+ *   lift    degraus somados na escolha do exercício (reconhecer → lembrar → produzir). O
+ *           ritmo continua valendo por cima: quem tropeça desce um degrau.
+ *   direct  palavra nova cai direto no desafio, sem apresentação.
+ */
+export const PROFILES = {
+    basico: { name: 'Básico', text: 'Começo do zero', mood: 'idle', skip: 0, lift: 0, direct: false },
+    intermediario: { name: 'Intermediário', text: 'Sei o essencial', mood: 'happy', skip: 2, lift: 1, direct: false },
+    expert: { name: 'Expert', text: 'Quero desafio', mood: 'cool', skip: 4, lift: 2, direct: true }
+};
+
 export const ACHIEVEMENTS = [
     { id: 'streak-3', art: 'flame', title: 'Pegando fogo', desc: 'Pratique 3 dias seguidos', check: (d) => getEffectiveStreak(d) >= 3 },
     { id: 'streak-7', art: 'flame', title: 'Semana cheia', desc: 'Pratique 7 dias seguidos', check: (d) => getEffectiveStreak(d) >= 7 },
@@ -16,7 +31,7 @@ export const ACHIEVEMENTS = [
     { id: 'chat-1', art: 'amigo', title: 'Bom de papo', desc: 'Converse com alguém da história', check: (d) => Object.values(d.languages).some((l) => Object.keys(l.nodes || {}).some((n) => n.endsWith('-story'))) },
     { id: 'story-end', art: 'livro', title: 'Última página', desc: 'Devolva o caderno ao dono', check: (d) => Object.values(d.languages).some((l) => l.nodes?.['mundo-story']) },
     { id: 'burst-150', art: 'bubbles', title: 'Dedo rápido', desc: 'Faça 150 pontos no Estouro', check: (d) => Object.values(d.languages).some((l) => (l.burstBest || 0) >= 150) },
-    { id: 'polyglot-3', art: 'chat', title: 'Poliglota', desc: 'Pratique 3 idiomas', check: (d) => Object.keys(d.languages).length >= 3 },
+    { id: 'polyglot-3', art: 'chat', title: 'Poliglota', desc: 'Pratique 3 idiomas', check: (d) => Object.values(d.languages).filter((l) => l.xp > 0).length >= 3 },
     { id: 'polyglot-5', art: 'globe', title: 'Volta ao mundo', desc: 'Pratique 5 idiomas', check: (d) => Object.keys(d.languages).length >= 5 }
 ];
 
@@ -30,6 +45,7 @@ function loadData() {
                 languages: parsed.languages || {},
                 lastLanguage: Object.hasOwn(LANGUAGES, parsed.lastLanguage) ? parsed.lastLanguage : null,
                 accent: parsed.accent === 'gb' ? 'gb' : 'us',
+                level: Object.hasOwn(PROFILES, parsed.level) ? parsed.level : null,
                 daily: Object.assign(daily, parsed.daily || {}),
                 achievements: parsed.achievements || []
             };
@@ -37,7 +53,7 @@ function loadData() {
     } catch (e) {
         console.warn('Could not read saved progress', e);
     }
-    return { languages: {}, lastLanguage: null, accent: 'us', daily, achievements: [] };
+    return { languages: {}, lastLanguage: null, accent: 'us', level: null, daily, achievements: [] };
 }
 
 export const appData = loadData();
@@ -158,6 +174,7 @@ export function getWordState(langCode, word) {
 export function recordWordResult(langCode, word, isCorrect) {
     const w = getWordState(langCode, word);
     const now = Date.now();
+    delete w.assumed;
     w.seen++;
     w.last = now;
     if (isCorrect) {
@@ -212,10 +229,11 @@ function weakFirst(langCode) {
 export function buildLessonQueue(langCode, step = null) {
     const order = weakFirst(langCode);
     const own = step ? step.lessons : [];
-    const news = own.filter((l) => !isSeen(langCode, l));
+    const { direct } = PROFILES[levelOf(langCode)];
+    const news = direct ? [] : own.filter((l) => !isSeen(langCode, l));
     const slots = Math.max(0, LESSON_SIZE - 2 * news.length);
     const candidates = [
-        ...own.filter((l) => isSeen(langCode, l)),
+        ...own.filter((l) => direct || isSeen(langCode, l)),
         ...dueLessons(langCode).sort(order),
         ...seenLessons(langCode).sort(order)
     ];
@@ -285,13 +303,31 @@ export function buildPlacement(langCode) {
         .map((lesson, i) => ({ lesson, isNew: false, retries: 0, unit: index, forced: i && !CJK.has(langCode) ? 'writeWord' : 'translate' })));
 }
 
-export function skipUnits(langCode, count) {
+export function skipUnits(langCode, count, assumed = false) {
+    const { words } = getLangData(langCode);
+    // Uma nova medida vale no lugar do que o nível só tinha presumido.
+    for (const word of Object.keys(words)) if (words[word].assumed) delete words[word];
     const topics = UNITS.slice(0, count).flatMap((u) => u.topics);
     const known = LESSONS[langCode].filter((l) => topics.includes(l.translation) && !isSeen(langCode, l));
-    known.forEach((l, i) => Object.assign(getWordState(langCode, l.word), { box: 2, seen: 1, correct: 1, due: Date.now() + DAY_MS * (1 + i % 3) }));
+    known.forEach((l, i) => Object.assign(getWordState(langCode, l.word), { box: 2, seen: 1, correct: 1, due: Date.now() + DAY_MS * (1 + i % 3) }, assumed && { assumed }));
     saveData();
     return known.length;
 }
+
+/** Guarda o nível do idioma e ajusta o ponto de partida. */
+export function setLevel(langCode, id) {
+    getLangData(langCode).level = id;
+    skipUnits(langCode, PROFILES[id].skip, true);
+}
+
+/** Fecha o teste de nível: as paradas passadas contam como vistas e dizem em que nível a pessoa está. */
+export function placeLevel(langCode, count) {
+    getLangData(langCode).level = Object.keys(PROFILES).findLast((id) => PROFILES[id].skip <= count);
+    return skipUnits(langCode, count);
+}
+
+export const levelOf = (langCode) => (Object.hasOwn(PROFILES, appData.languages[langCode]?.level) ? appData.languages[langCode].level : 'basico');
+export const isStarted = (langCode) => !!appData.languages[langCode]?.level || seenLessons(langCode).length > 0;
 
 export function mastery(langCode, lessons) {
     const sum = lessons.reduce((n, l) => n + Math.min(MASTERED_BOX, wordInfo(langCode, l.word)?.box || 0), 0);
@@ -317,7 +353,8 @@ export function buildCourse(langCode) {
     });
     const steps = units.flatMap((u) => u.steps);
     // Quem já tinha progresso antes da história não volta ao prólogo: ele fica só disponível.
-    const started = seenLessons(langCode).length > 0;
+    // Palavra presumida pelo nível não é progresso: a história ainda começa do prólogo.
+    const started = seenLessons(langCode).some((l) => !wordInfo(langCode, l.word).assumed);
     const current = steps.find((s) => s.open && !s.done && !(started && s.chapter === 0)) || steps.find((s) => s.open && !s.done) || null;
     return { units, steps, current };
 }

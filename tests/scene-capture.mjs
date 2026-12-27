@@ -2,20 +2,41 @@
 // o estado local (sessão do Pomodoro, pinturas, pontuações e progresso nos jogos).
 import { setTimeout as delay } from 'node:timers/promises';
 
+// Um lab por linha: PRs de labs diferentes não conflitam aqui.
 const actions = {
-    'castelo-estelar': '#exploreStart', 'claude-bros': '#overlayButton', 'guerreiro-castelo': '#btnNewGame',
-    'jungle-run': '#startBtn', lander: '#btnStart',
-    'santos-orla-3d': '#startButton #skipIntroButton', 'space-shooter': '#startBtn',
+    'castelo-estelar': '#exploreStart',
+    'claude-bros': '#overlayButton',
+    'guerreiro-castelo': '#btnNewGame',
+    'jungle-run': '#startBtn',
+    lander: '#btnStart',
+    'santos-orla-3d': '#startButton #skipIntroButton',
+    'space-shooter': '#startBtn',
     'rock-kombat': '#quick-fight-button #versus-start',
-    'image-editor': '.sample-item', 'english-duo': '.language-card', matrix: '#bootSkip #cinema',
-    orbis: '#fasterBtn', pulsar: '#cyclePreset', quimera: '', piano: '#octave-up',
-    tetris: '#overlayGo', snake: '[data-action=start]', poker: '#btnStart', xadrez: '#startButton',
-    winamp: '[data-cmd=play]', cyberos: '#bootSkip', pomodoro: '#btn-toggle',
-    gravity: '#playPauseBtn #stepBtn', 'aurora-flow': '#meteor', 'beige-box': '#resetCamera',
-    partitura: '[data-mode=scales] #btn-play-scale', grao: '.drink-btn',
-    calculator: '.mode-btn[data-mode=scientific]', videogame: '#game-search',
-    tamagotchi: '[data-btn=ENTER]', minesweeper: '#flag-toggle',
-    paint: '#zoomInBtn', 'image-optimizer': '', 'ravi-123': '#btn-sound'
+    'image-editor': '.sample-item',
+    'english-duo': '.level .language-card',
+    matrix: '#bootSkip #cinema',
+    orbis: '#fasterBtn',
+    pulsar: '#startBtn',
+    quimera: '',
+    piano: '#octave-up',
+    tetris: '#overlayGo',
+    snake: '[data-action=start]',
+    poker: '#btnStart',
+    xadrez: '#startButton',
+    winamp: '[data-cmd=play]',
+    cyberos: '#bootSkip',
+    pomodoro: '#btn-toggle',
+    gravity: '#playPauseBtn #stepBtn',
+    'aurora-flow': '#meteor',
+    'beige-box': '#resetCamera',
+    partitura: '[data-mode=scales] #btn-play-scale',
+    calculator: '.mode-btn[data-mode=scientific]',
+    videogame: '#game-search',
+    tamagotchi: '[data-btn=ENTER]',
+    minesweeper: '#flag-toggle',
+    paint: '#zoomInBtn',
+    'image-optimizer': '',
+    'ravi-123': '#btn-sound'
 };
 const intro = ['joao-e-o-pe-de-feijao', 'jornada-do-anel', 'menina-da-lanterna'];
 
