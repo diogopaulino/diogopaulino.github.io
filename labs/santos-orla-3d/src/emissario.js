@@ -231,6 +231,100 @@ export const SKATE_LINES = [
     }
 ];
 
+// ---------- medidas do street, usadas na malha e na altura do chão ----------
+const STAIR = { x: toX(588.4), z: toZ(350.5), H: 0.96 };
+const BOX = { x: toX(588.6), z: toZ(365.5) };
+const PYRAMID = { x: toX(599.2), z: toZ(366.4) };
+const QUARTER = { H: 1.35, R: 1.9, from: 13, to: 37 };
+QUARTER.full = Math.acos(1 - QUARTER.H / QUARTER.R);
+QUARTER.fade = (u) => Math.min(1, Math.min(u, 1 - u) / 0.07);
+let rim = null; // eixo da rampa curva em 120 passos: [x, z, tx, tz]
+
+/** Vulcão do bowl: altura à distância d do centro. */
+const CONE = { x: BOWL.x - 0.8, z: BOWL.z + 0.7 };
+const coneY = (d) => 1.35 * Math.pow(Math.max(0, Math.min(1, (4 - d) / 2.85)), 1.9);
+
+/**
+ * Altura do piso da pista (m acima do parque) em coordenadas reais: a mesma fórmula de cada
+ * peça da malha, para o visitante e a bike subirem as rampas em vez de atravessá-las.
+ */
+function skateY(x, z) {
+    if (x < toX(577) || x > toX(614.5) || z < toZ(312) || z > toZ(380.5)) return 0;
+    const bx = x - BOWL.x;
+    const bz = z - BOWL.z;
+    if (Math.abs(bx) < 16 && Math.abs(bz) < 16) {
+        const r = Math.hypot(bx, bz);
+        const a = Math.atan2(bz, bx);
+        const lip = lipR(a);
+        if (r < lip + 1.5) {
+            if (r > lip) return lipH(a);
+            const phi = Math.asin(Math.max(0, Math.min(1, (r - wallFoot(a)) / BOWL.T)));
+            return BOWL.floor + Math.max(BOWL.T * (1 - Math.cos(phi)), coneY(Math.hypot(x - CONE.x, z - CONE.z)));
+        }
+    }
+    let y = 0.03;
+    // leque
+    const fx = x - FAN.x;
+    const fz = z - FAN.z;
+    const fr = Math.hypot(fx, fz);
+    if (fr < 5.8) {
+        const a = Math.atan2(-fz, fx);
+        return fanY(fr) + (fr > 2.13 && fr < 2.72 && a > 0.3 && a < 2.6 ? 0.445 : 0);
+    }
+    // patamar, escada e planos inclinados
+    const sx = x - STAIR.x;
+    const sz = z - STAIR.z;
+    const { H } = STAIR;
+    if (sx > -5.2 && sx < 7.8 && sz > -3.2 && sz < 6) {
+        if (sx < 5.2 && sz < 3.2) y = Math.abs(sx + 1.4) < 2.3 && Math.abs(sz + 1.6) < 0.3 ? H + 0.42 : H;
+        else if (sx >= 5.2 && sz < 3.2) y = H * (1 - (sx - 5.2) / 2.6);
+        else if (Math.abs(sx - 0.6) < 1.82) y = Math.max(0.03, H - Math.max(0, Math.floor((sz - 3.2) / 0.4) + 1) * 0.16);
+        else if (Math.abs(sx + 3.7) < 1.5) y = Math.max(0.03, H * (1 - (sz - 3.2) / 2.6));
+        if (Math.abs(Math.abs(sx - 0.6) - 2.1) < 0.29 && sz > 2.9 && sz < 5.65) y = sz < 3.3 ? H + 0.42 : 0.46 + (H - 0.04) * ((5.65 - sz) / 2.35);
+        return y;
+    }
+    // caixote com a mureta
+    if (Math.abs(x - BOX.x) < 2.7 && Math.abs(z - BOX.z) < 1.4) {
+        const d = z - BOX.z;
+        return d > 1.06 ? 0.74 : Math.abs(x - BOX.x) < 2.6 && Math.abs(d) < 1.1 ? 0.36 : y;
+    }
+    // pirâmide
+    const px = Math.abs(x - PYRAMID.x);
+    const pz = Math.abs(z - PYRAMID.z);
+    if (px < 2.9 && pz < 2.9) return px < 1.2 && pz < 0.25 ? 0.96 : 0.64 - 0.61 * Math.max(0, (Math.max(px, pz) - 1.34) / 1.56);
+    // rampa curva da ponta
+    if (z > toZ(318)) {
+        if (!rim) {
+            const curve = spline(SKATE.slice(QUARTER.from, QUARTER.to));
+            rim = Array.from({ length: 121 }, (_, k) => {
+                const p = curve.getPointAt(k / 120);
+                const t = curve.getTangentAt(k / 120);
+                return [p.x, p.z, t.x, t.z];
+            });
+        }
+        let best = 9;
+        let at = -1;
+        for (let k = 0; k <= 120; k++) {
+            const d = (x - rim[k][0]) ** 2 + (z - rim[k][1]) ** 2;
+            if (d < best) {
+                best = d;
+                at = k;
+            }
+        }
+        if (at > 0 && at < 120) {
+            const [cx, cz, tx, tz] = rim[at];
+            const off = (x - cx) * tz - (z - cz) * tx;
+            const { R, full } = QUARTER;
+            const k = QUARTER.fade(at / 120);
+            if (off > 0 && off < 1.12) return 0.035 + QUARTER.H * k;
+            const s = (1.1 + R * Math.sin(full) - off) / R;
+            if (off >= 1.12 && s > 0) return 0.035 + R * (1 - Math.sqrt(Math.max(0, 1 - s * s))) * k;
+        }
+    }
+    return y;
+}
+PLATFORMS[0].relief = skateY;
+
 function skatepark(site) {
     const { ground, batch, quality } = site;
     const low = quality.id === 'low';
@@ -245,6 +339,12 @@ function skatepark(site) {
     const top = wallTop;
     const foot = wallFoot;
     const parts = [];
+    // guarda-corpo barra o corpo; o resto se sobe
+    const bar = (points) => points.slice(1).forEach(([x, , z], i) => {
+        const [px, , pz] = points[i];
+        const n = Math.ceil(Math.hypot(x - px, z - pz) / 0.25);
+        for (let k = 0; k < n; k++) site.solids.push({ x: px + ((x - px) * k) / n, z: pz + ((z - pz) * k) / n, r: 0.06 });
+    });
 
     // piso escuro, parede em arco, passeio da borda e muro externo branco
     parts.push(surf(P.geo(up(sheet((u, v) => at(u * 6.28319, foot(u * 6.28319) * Math.max(0.002, v), F), seg, 5, true)), 0x74777b), 0.52));
@@ -258,7 +358,7 @@ function skatepark(site) {
     }, seg, low ? 9 : 16, true), CONCRETE));
     const edge = (a) => lipR(a) + 1.5;
     parts.push(P.geo(up(sheet((u, v) => at(u * 6.28319, lipR(u * 6.28319) + 0.34 + v * 1.16, lipH(u * 6.28319)), seg, 1, true)), 0xbab6ad));
-    parts.push(P.geo(sheet((u, v) => at(u * 6.28319, edge(u * 6.28319), lipH(u * 6.28319) * (1 - v) - 0.02), seg, 2, true), 0xe9e6dd));
+    parts.push(P.geo(sheet((u, v) => at(u * 6.28319, edge(u * 6.28319), lipH(u * 6.28319) * v - 0.02 * (1 - v)), seg, 2, true), 0xe9e6dd));
     // borda: pedras claras com a pastilha azul logo abaixo
     parts.push(surf(P.geo(up(sheet((u, v) => at(u * 6.28319, lipR(u * 6.28319) - 0.035 + v * 0.4, lipH(u * 6.28319) + 0.035), seg, 1, true)), 0xcfcdc6), 0.5));
     parts.push(surf(P.geo(sheet((u, v) => at((1 - u) * 6.28319, lipR((1 - u) * 6.28319) - 0.035, lipH((1 - u) * 6.28319) + 0.035 - v * 0.05), seg, 1, true), 0xc6c3bb), 0.5));
@@ -269,9 +369,9 @@ function skatepark(site) {
         parts.push(P.box(0.36, 0.004, 0.018, x, y, z, 0x8f8c83, -a));
     }
     // vulcão com a mesa redonda e o emblema escuro
-    const vx = cx - 0.8;
-    const vz = cz + 0.7;
-    const slope = (d) => 1.35 * Math.pow(Math.max(0, Math.min(1, (4 - d) / 2.85)), 1.9);
+    const vx = CONE.x;
+    const vz = CONE.z;
+    const slope = coneY;
     parts.push(P.geo(up(sheet((u, v) => {
         const a = u * 6.28319;
         const d = Math.max(0.01, v * 4) * (1 + 0.07 * Math.cos(2 * a + 1) * v);
@@ -293,9 +393,7 @@ function skatepark(site) {
 
     // patamar alto com a escada de degraus vermelhos entre dois caixotes, e rampa ao lado
     {
-        const x = toX(588.4);
-        const z = toZ(350.5);
-        const H = 0.96;
+        const { x, z, H } = STAIR;
         parts.push(P.box(10.4, H, 6.4, x, Y + H / 2, z, CONCRETE));
         for (let k = 0; k < 6; k++) {
             const y = H - (k + 1) * 0.16;
@@ -340,19 +438,15 @@ function skatepark(site) {
     }
     // rampa curva que fecha a ponta da pista, com o passeio e o guarda-corpo em cima
     {
-        const line = SKATE.slice(13, 37).map(([s, n]) => [s, n]);
-        const curve = spline(line);
+        const curve = spline(SKATE.slice(QUARTER.from, QUARTER.to));
         const p = new THREE.Vector3();
         const t = new THREE.Vector3();
-        const H = 1.35;
-        const R = 1.9;
-        const fade = (u) => Math.min(1, Math.min(u, 1 - u) / 0.07);
+        const { H, R, full, fade } = QUARTER;
         const pt = (u, off, y) => {
             curve.getPointAt(u, p);
             curve.getTangentAt(u, t);
             return [p.x + t.z * off, Y + y, p.z - t.x * off];
         };
-        const full = Math.acos(1 - H / R);
         const n = low ? 40 : 84;
         parts.push(P.geo(up(sheet((u, v) => {
             const phi = full * v;
@@ -365,11 +459,11 @@ function skatepark(site) {
         const rail = [];
         for (let k = 1; k < 34; k++) rail.push(pt(k / 34, 0.12, H * fade(k / 34)));
         parts.push(...railing(rail));
+        bar(rail);
     }
     // caixote baixo encostado num pedaço de mureta santista, como na pista de verdade
     {
-        const x = toX(588.6);
-        const z = toZ(365.5);
+        const { x, z } = BOX;
         parts.push(...ledge(5.2, 0.36, 2.2, x, Y, z));
         const s = new THREE.Shape([[-2.6, 0], [2.6, 0], [2.6, 0.62], [-2.6, 0.62]].map(([a, b]) => new THREE.Vector2(a, b)));
         for (let k = 0; k < 9; k++) {
@@ -383,8 +477,7 @@ function skatepark(site) {
     }
     // pirâmide central e corrimão de chão
     {
-        const x = toX(599.2);
-        const z = toZ(366.4);
+        const { x, z } = PYRAMID;
         const g = new THREE.CylinderGeometry(1.9, 4.1, 0.62, 4, 1).rotateY(Math.PI / 4).toNonIndexed();
         g.computeVertexNormals();
         g.setIndex([...Array(g.attributes.position.count).keys()]);
@@ -401,6 +494,7 @@ function skatepark(site) {
         deck.push(at(a, edge(a) - 0.12, lipH(a)));
     }
     parts.push(...railing(deck));
+    bar(deck);
     // oito postes de LED em volta da pista
     for (const [s, n] of [[579, 322], [612.5, 322], [576.6, 340], [615.4, 340], [576.7, 358], [614.4, 358], [583, 378.5], [606, 377]]) {
         const x = toX(s);
@@ -413,11 +507,7 @@ function skatepark(site) {
         batch.halos.push({ x, y: Y + 12, z: unwarpZ(x, z), s: 3 });
         site.solids.push({ x, z, r: 0.28 });
     }
-    batch.add(dressed(parts, 0.35), new THREE.Matrix4(), { real: true });
-
-    site.blockers.push({ x: cx, z: cz, r: 12 });
-    for (const [s, n, r] of [[588.4, 350.5, 4], [604, 354.5, 3.6], [588.6, 365.8, 2.4]]) site.solids.push({ x: toX(s), z: toZ(n), r });
-    for (const [s, n] of SKATE.slice(13, 37)) site.solids.push({ x: toX(s), z: toZ(n), r: 1.3 });
+    batch.add(dressed(parts, 0.35), new THREE.Matrix4(), { real: true, ghost: true });
 }
 
 function flip(g) {

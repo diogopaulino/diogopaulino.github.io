@@ -6,24 +6,20 @@
   "sexo": "m",
   "faixa": "jovem",
   "pele": "clara",
-  "roupa": "polo listrada, bermuda cáqui, tênis",
+  "roupa": "polo alvinegra listrada, bermuda preta, chinelo branco",
   "alturaReal": 1.801,
   "topo": 1.7974,
   "triangulos": [
-   7286,
-   2599,
-   695
+   9598
   ],
   "vertices": [
-   4633,
-   1949,
-   604
+   6537
   ],
   "bytes": {
-   "bin": 179296,
-   "webp": 163298,
-   "normal": 59594,
-   "total": 402188
+   "bin": 162804,
+   "webp": 146374,
+   "normal": 55968,
+   "total": 365146
   }
  },
  {
@@ -137,7 +133,7 @@
   "sexo": "m",
   "faixa": "adulto",
   "pele": "clara",
-  "roupa": "sunga, descalço",
+  "roupa": "sunga preta com faixas brancas, descalço",
   "alturaReal": 1.801,
   "topo": 1.7974,
   "triangulos": [
@@ -152,8 +148,8 @@
   ],
   "bytes": {
    "bin": 166408,
-   "webp": 18120,
-   "total": 184528
+   "webp": 18210,
+   "total": 184618
   }
  },
  {

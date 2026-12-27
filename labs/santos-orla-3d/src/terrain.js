@@ -25,7 +25,7 @@ import { applyWorldUV, fbm2, seeded } from '../../shared/gfx/core.js';
 import { GroundBatch, S, groundMaterial } from './ground.js';
 import {
     ZONES, CANALS, LAND_Y, SAND_Y0, sandY, shoreline, canalEnd, FOOTBRIDGE_Z, PLATFORMS, GARDEN_KEEPOUT, X_WEST, X_EAST,
-    SECTOR_SEED, WORLD_EAST, S0, PROFILE_X0, GARDEN_EDGE, warpZ, unwarpZ, gardenKind, gardenWidth, hasSand, canalsHere
+    SECTOR_SEED, WORLD_EAST, S0, PROFILE_X0, GARDEN_EDGE, warpZ, unwarpZ, gardenKind, gardenWidth, hasSand, canalsHere, MOUTHS
 } from './config.js';
 import { REAL } from './orla-real.js';
 import { canalWaterMesh } from './water.js';
@@ -291,11 +291,7 @@ export const CROSSINGS = (() => {
     for (const x of xs) if (!out.length || x - out[out.length - 1] > 9) out.push(Math.round(x * 2) / 2);
     return out;
 })();
-/** Bocas das ruas na calçada dos prédios: { x, half } com a meia largura do leito. */
-export const MOUTHS = [
-    ...REAL.streets.filter((r) => r[3] !== 'sea' && r[7] < -14).map((r) => ({ x: r[0] - S0, half: r[5] / 2 + 0.4, name: r[1] })),
-    ...CANALS.map((c) => ({ x: c.x, half: c.gap / 2 + 4.6, name: c.avenue, canal: true }))
-].sort((a, b) => a.x - b.x);
+export { MOUTHS };
 
 /** Acessos da mureta à areia: malha global de 34 m, fora de canal, plataforma e cais. */
 const OPEN_STEP = 34;
@@ -652,7 +648,7 @@ export function createTerrain(quality) {
     ground.add(G.concreteCast, S.concrete, 0xdad6ce, true);
     ground.add(G.curb, S.concrete, 0xf4f2ec, true);
     ground.add(G.wall, S.plaster, 0xf2efe6, true);
-    ground.add(G.canal, S.canal, 0xa9aaa0, true);
+    ground.add(G.canal, S.canal, 0xc9c7ba, true);
     ground.add(G.rail, S.metal, 0x6f7780, true);
     ground.add(G.asphalt, S.asphalt);
     ground.add(G.crosswalk, S.crosswalk);
