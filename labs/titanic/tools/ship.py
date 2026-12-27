@@ -700,7 +700,7 @@ def boat_shell(k, ln, bm, dp, white='boat', strakes=9):
         w = bm / 2 * (1 - e ** 2.7) ** .72
         sh = .3 * e ** 2.4
         a = v * math.pi / 2
-        x = (w - inn) * math.sin(a) ** .82
+        x = max(w - inn, w * .3) * math.sin(a) ** .82
         y = dp * (1 - math.cos(a)) * 1.0 + sh * v + inn * .6
         z2 = z * (1 - .055 * (1 - v))
         return (x, y, z2)

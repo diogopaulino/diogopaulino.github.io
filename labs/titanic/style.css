@@ -84,6 +84,7 @@ button { background: none; border: 0; cursor: pointer; }
 .clock-time { font: 500 clamp(1.7rem, 3.4vw, 2.7rem)/1 'Fraunces', Georgia, serif; font-variant-numeric: tabular-nums lining-nums; letter-spacing: -.01em; }
 .clock-date { margin-top: .35rem !important; font-size: .95rem; color: var(--brass); }
 .clock-info { margin-top: .15rem !important; font-size: .8rem; color: var(--soft); font-variant-numeric: tabular-nums; }
+body[data-mode="rooms"] .hud::before, body[data-mode="story"][data-world="room"] .hud::before { content: ''; position: absolute; inset: 0 0 auto; height: calc(11rem + var(--safe-top)); z-index: -1; pointer-events: none; background: linear-gradient(rgb(6 10 16 / .62), rgb(6 10 16 / .34) 55%, transparent); }
 .place-name { font: 500 clamp(1.4rem, 2.6vw, 2rem)/1.1 'Fraunces', Georgia, serif; }
 .place-deck { margin-top: .3rem !important; font-size: .9rem; color: var(--brass); }
 
@@ -286,7 +287,7 @@ body[data-state="boot"] .game-shell > header { opacity: 1; }
     #bigMap { height: 52dvh; }
     .map-actions p { margin: 0; width: 100%; }
     .note { top: 24%; }
-    .toast { top: calc(10.6rem + var(--safe-top)); }
+    .toast { top: calc(10.6rem + var(--safe-top)); width: max-content; max-width: calc(100% - 2rem); }
 }
 
 @media (pointer: coarse) and (max-width: 768px) {

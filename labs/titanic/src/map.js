@@ -78,7 +78,9 @@ export async function createMap() {
         const label = (name, x, y, align = 'left', c = '#efe6d2', sub) => {
             g.textAlign = align;
             g.font = `600 ${big ? 13 : 10}px Outfit, system-ui, sans-serif`;
-            const dx = align === 'left' ? 9 : align === 'right' ? -9 : 0;
+            let dx = align === 'left' ? 9 : align === 'right' ? -9 : 0;
+            const over = align === 'left' ? x + dx + g.measureText(name).width - w + 6 : 0;
+            if (over > 0 && x < w) { dx -= over; y += name === 'Southampton' ? -10 : 13; }     // rótulo que não cabe à direita recua e sai da linha do ponto
             g.lineWidth = 3;
             g.strokeStyle = 'rgba(8,18,28,.85)';
             g.strokeText(name, x + dx, y + 4);
@@ -131,6 +133,6 @@ export async function createMap() {
     }
 
     const follow = (T) => { const n = navigate(T); return { lat: n.lat - .5, lon: n.lon + 1, span: T < 86400 * 1.2 ? 15 : 26 }; };
-    const whole = (w, h) => ({ lat: 46.4, lon: -34, span: Math.max(82, 38 * w / h) });
+    const whole = (w, h) => ({ lat: 46.4, lon: w < 520 ? -33 : -34, span: Math.max(w < 520 ? 94 : 82, 38 * w / h) });
     return { draw, follow, whole };
 }

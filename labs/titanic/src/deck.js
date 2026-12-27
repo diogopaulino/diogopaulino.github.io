@@ -4,11 +4,11 @@ import { at } from './history.js';
 
 export const DECK_T = at(12, 17, 20);
 const Y = 18.38;
-const DOOR = 42;
+const DOOR = 36.9;
 
 export function createDeck(voyage, inside) {
     const portals = [
-        { to: 'staircase', p: [6.1, Y, DOOR], r: 1, label: 'Entrada da 1ª classe · Grande Escadaria', spawn: [6.6, 2.9, -3.4, -1.4] },
+        { to: 'staircase', p: [7.5, Y, DOOR], r: 1, label: 'Entrada da 1ª classe · Grande Escadaria', spawn: [6.6, 2.9, -3.4, -1.4] },
         { to: 'bridge', p: [8.4, Y, 70], r: 1, label: 'Ponte de comando', spawn: null }
     ];
     const notes = [
@@ -27,7 +27,7 @@ export function createDeck(voyage, inside) {
         voyage.ship.group.add(group);
         return { group, mat, portal, x, y, z };
     });
-    inside.setOutdoor({ id: 'deck', meta: { spawn: [10.2, Y, DOOR + 4, 0], portals, notes, lamps: [], expo: 1 }, col: voyage.ship.walkMesh(), marks });
+    inside.setOutdoor({ id: 'deck', meta: { spawn: [9.4, Y, DOOR + 2, 0], portals, notes, lamps: [], expo: 1 }, col: voyage.ship.walkMesh(), marks });
     const m = new THREE.Matrix4();
     return {
         show(on) { for (const k of marks) k.group.visible = on; },
