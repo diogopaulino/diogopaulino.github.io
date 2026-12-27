@@ -50,6 +50,7 @@ const BAKED = {
 
 export function createInterior(renderer, { tier = 'high' } = {}) {
     let table = null;
+    const clock = { value: 0 };
     const camera = new THREE.PerspectiveCamera(68, 1, .06, 160);
     const cache = new Map();
     const pmrem = new THREE.PMREMGenerator(renderer);
@@ -92,7 +93,31 @@ export function createInterior(renderer, { tier = 'high' } = {}) {
                 .replace('#include <lights_fragment_maps>', `${CHUNK}\n${glsl.read}\nirradiance += bk*3.14159;\nradiance *= clamp(dot(bk, vec3(.33))/uAvg, .12, 1.4);`);
         };
         m.customProgramCacheKey = () => 'baked' + kind;
+        if (name === 'water') ripple(m);
         return m;
+    }
+
+    /** Água da piscina: soma de senoides perturba a normal; o reflexo fica forte só em ângulo rasante (Fresnel). */
+    function ripple(m) {
+        const base = m.onBeforeCompile;
+        m.opacity = .42;
+        m.onBeforeCompile = (sh) => {
+            base(sh);
+            sh.uniforms.uTime = clock;
+            sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPool;')
+                .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPool = (modelMatrix*vec4(position, 1.)).xyz;');
+            sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTime; varying vec3 vPool;')
+                .replace('#include <normal_fragment_maps>', `vec2 slope = vec2(0.);
+for (int i = 0; i < 9; i++) {
+    float f = float(i), a = f*2.4, k = 5.+f*3.7;
+    vec2 d = vec2(cos(a), sin(a));
+    slope += d*cos(dot(vPool.xz, d)*k + uTime*sqrt(9.8*k)*.55 + f*1.7)*.026/(1.+f*.12);
+}
+normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
+                .replace('#include <opaque_fragment>', `diffuseColor.a = mix(diffuseColor.a, 1., pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 4.));
+#include <opaque_fragment>`);
+        };
+        m.customProgramCacheKey = () => 'pool';
     }
 
     async function build(id) {
@@ -253,6 +278,7 @@ export function createInterior(renderer, { tier = 'high' } = {}) {
 
     /** input: {x, z} no plano local (−1…1), {dx, dy} giro em radianos, run. yaw 0 olha para +z; esquerda = +x. */
     function update(dt, input, t) {
+        clock.value += dt;
         if (!room) return null;
         yaw -= input.dx;
         pitch = Math.max(-1.35, Math.min(1.35, pitch - input.dy));

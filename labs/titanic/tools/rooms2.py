@@ -423,7 +423,7 @@ def cafe(K):
 def suite(K):
     """Suíte B-52/54/56 (J. Bruce Ismay): sala de estar Luís XVI e quarto."""
     X, Z, H = 4.9, 2.9, 2.7
-    K.expo = .95
+    K.expo = .84
     floor_plain(K, 'carpet_rose', X, Z)
     for i, L in ((0, 2 * X), (1, 2 * Z), (2, 2 * X), (3, 2 * Z)):
         ops = [opening(X + 2.2, .95, 2.05)] if i == 0 else []
@@ -445,6 +445,9 @@ def suite(K):
         wall(K, 2 * Z, H, 'white', [(1.6, 4.2, 0, 2.2)], bay=1.0, frieze=0, fillmat='damask_gold')
     with K.at(T(.12, 0, Z), R('y', PI / 2)):
         wall(K, 2 * Z, H, 'white', [(1.6, 4.2, 0, 2.2)], bay=1.0, frieze=0, fillmat='damask_green')
+    for s in (-1, 1):                                                           # forro do vão: ombreiras, verga e soleira
+        K.box('white', .035, 1.09, s * 1.285, .3, 2.2, .05, .006)
+    K.box('white', .035, 2.175, 0, .3, .05, 2.6, .006); K.box('mahogany', .035, .006, 0, .3, .018, 2.54, .004)
     for z, s in ((-1.3, 1), (1.3, -1)):
         with K.at(T(.12, 0, 0), R('y', PI / 2)):
             curtain(K, 'curtain_rose', -z, .02, 2.2, s * .62 * 1, .03, 5)
@@ -883,7 +886,7 @@ def marconi(K):
 def bridge(K):
     """Ponte de comando e casa do leme: telégrafos, timão, bitácula e janelas de vante."""
     X, Z, H = 5.2, 2.6, 2.4
-    K.expo = .95
+    K.expo = .82
     K.world, K.wstr = (.55, .7, .9), .8
     floor_plain(K, 'planks', X, Z)
     with side(K, 2, X, Z):                                                     # frente com nove janelas
