@@ -348,7 +348,8 @@ export const GARDEN_KEEPOUT = [
     { x: PLACES.bandeiras.x, z: 24, r: 14.5 },
     { x: PLACES.basilica.x, z: 13, r: 7 },
     { x: PLACES.fonteSapo.x, z: 26, r: 10.5 },
-    { x0: PLACES.bandeiras.x - 19, x1: PLACES.bandeiras.x - 4, z0: 12, z1: 19 },
+    // bonde da praça: pegada de 3,2 × 9,4 m do mapa, 13 m a oeste da fonte, com 3 m de folga
+    { x0: PLACES.bandeiras.x - 17.5, x1: PLACES.bandeiras.x - 8.5, z0: unwarpZ(PLACES.bandeiras.x - 13, 6.4), z1: unwarpZ(PLACES.bandeiras.x - 13, 18.8) },
     // praça do Monumento ao Surfista: retângulo real de 19 m levado ao corte canônico
     { x0: PLACES.surfista.x - 9.5, x1: PLACES.surfista.x + 9.5, z0: unwarpZ(PLACES.surfista.x, PLACES.surfista.z - 9.5), z1: unwarpZ(PLACES.surfista.x, PLACES.surfista.z + 9.5) },
     // Concha Acústica: arquibancada, palco e concha do mapa (40 × 37 m ao lado do Canal 3)

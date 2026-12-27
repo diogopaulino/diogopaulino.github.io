@@ -1441,8 +1441,8 @@ function deck(site) {
 const MUSEU = [6163.4, -40.9, 61.3, 16, 0.004];
 function museuPesca(site) {
     const { ground, batch } = site;
-    // city.js só deixa livre o miolo do lote (30 m em volta do ponto do museu) e ainda ergue um
-    // prédio genérico nesta pegada: o modelo o envolve, 45 cm maior em planta e na altura.
+    // city.js deixa livre o miolo do lote e este bloco da frente (lista OWNED); o modelo fica
+    // 45 cm maior que a pegada do mapa em planta.
     const W = MUSEU[2] + 0.9;
     const D = MUSEU[3] + 0.9;
     const H = 10.4;

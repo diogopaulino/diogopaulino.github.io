@@ -82,7 +82,9 @@ function frontFloors(r) {
 }
 
 // marcos com modelo próprio (landmarks.js): a pegada do mapa fica de fora
-const OWNED = [[PLACES.basilica, 44], [PLACES.pinacoteca, 26], [PLACES.museuPesca, 30]].filter(([p]) => p);
+// O ponto do Museu de Pesca cai no miolo do lote; o bloco da frente (61,3 × 16 m no mapa) tem
+// centro próprio e sai pelo último item.
+const OWNED = [[PLACES.basilica, 44], [PLACES.pinacoteca, 26], [PLACES.museuPesca, 30], [{ x: 2403.4, z: -56.9 }, 6]].filter(([p]) => p);
 
 /** Prédios do mapa, já em coordenadas do mundo e com o que o modelo estima. */
 const BUILDINGS = (() => {

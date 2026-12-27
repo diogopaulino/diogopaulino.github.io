@@ -910,6 +910,10 @@ export function createProps(quality, terrain, batch) {
     const kiosksNear = kioskSpots(30);
     const postos = postoSpots(0).map((p) => ({ ...p, y: LAND_Y }));
     const postosNear = postoSpots(30);
+    // praças e marcos do jardim (fonte, concha, bonde): o banco do caminho não entra neles
+    const reserved = (x, z, m) => GARDEN_KEEPOUT.some((k) => (k.r
+        ? (x - k.x) ** 2 + (z - k.z) ** 2 < (k.r + m) ** 2
+        : x > k.x0 - m && x < k.x1 + m && z > k.z0 - m && z < k.z1 + m));
     const taken = (x, z, m) => kiosksNear.some((k) => Math.hypot(k.x - x, k.z - z) < 7.6 + m)
         || postosNear.some((q) => Math.abs(q.x - x) < q.hx + 1.6 + m && Math.abs(q.z - z) < q.hz + 1.6 + m);
 
@@ -966,7 +970,7 @@ export function createProps(quality, terrain, batch) {
         if (mod(k, 3) === 0 && gardenKind(x + 3.5) === 0) {
             const bx = x + 3.5;
             const bz = gardenPathA(bx) - 1.9 / Math.max(0.5, bandScale(bx, gardenPathA(bx) - 1));
-            if (!taken(bx, bz, 1)) benches.push({ x: bx, y: LAND_Y, z: bz, ry: 0 });
+            if (!taken(bx, bz, 1) && !reserved(bx, bz, 1)) benches.push({ x: bx, y: LAND_Y, z: bz, ry: 0 });
         }
         if (mod(k, 2) === 0) bins.push({ x: x + 1.6, y: LAND_Y, z: ZONES.walk[0] + 0.6 });
         else if (gardenKind(x + 4.2) !== 2) bins.push({ x: x + 4.2, y: LAND_Y, z: ZONES.promenade[0] + 0.7 });
