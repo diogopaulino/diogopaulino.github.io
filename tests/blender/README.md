@@ -18,6 +18,7 @@ node tests/compact-models.mjs
 | [pocket.py](pocket.py) | Frente e verso do Dino de Bolso em três acabamentos, mais as teclas em uma camada transparente. O visor e a estampa são aplicados pelo navegador. |
 | [chips.py](../../labs/poker/tools/chips.py) | Render das fichas do Poker. |
 | [weave-tray.py](../../labs/xadrez/tools/weave-tray.py) | Textura renderizada de veludo e bordado das bandejas do Xadrez. |
+| [Talk](../../labs/english-duo/tools/) | Cidades, elenco, cenários, objetos e mascote do Talk em Cycles. O `pack.py` recorta, comprime em WebP e escreve a posição de cada peça. |
 | [compact.py](compact.py) | Versões leves de 13 peças do [acervo](../../labs/shared/assets/README.md). |
 | [beige-box/](beige-box) | Quarto de 2004 do [Beige Box](../../labs/beige-box/): modelos, impressos, luz assada e GLB comprimido. |
 
