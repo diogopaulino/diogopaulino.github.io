@@ -84,7 +84,7 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 
 | Projeto | O que é? |
 | :--- | :--- |
-| 💻 **[CyberOS Terminal](https://diogopaulino.com.br/labs/cyberos/)** | SO hacker no browser: janelas com encaixe, terminal, firewall, Oracle e cipher |
+| 💻 **[CyberOS Terminal](https://diogopaulino.com.br/labs/cyberos/)** | Computador hacker dos anos 80: siga as pistas, decifre a mensagem, derrube o firewall e abra o cofre |
 | 🟢 **[Matrix](https://diogopaulino.com.br/labs/matrix/)** | Chuva digital com katakana vetorial, modo cinema e captura em PNG |
 | 🌌 **[Aurora Flow](https://diogopaulino.com.br/labs/aurora-flow/)** | Aurora boreal em WebGL2: cortinas que você arrasta, vento solar e um fiorde que reflete o céu |
 | 🎨 **[Paint Lab](https://diogopaulino.com.br/labs/paint/)** | Desenho digital com pressão de caneta, camadas, zoom e autossalvamento |
