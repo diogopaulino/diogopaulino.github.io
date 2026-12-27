@@ -261,7 +261,7 @@ export class Game {
         this.x += this.dir * RUN;
         const before = this.y;
         this.vy = Math.min(LAUNCH, this.vy + GRAVITY);
-        this.y += this.vy;
+        this.y += this.vy - GRAVITY / 2;
         if (this.room.ladder && before < GROUND + 6 && this.y >= GROUND + 6) {
             // No poço da escada não há como andar para o lado.
             this.dir = 0;
