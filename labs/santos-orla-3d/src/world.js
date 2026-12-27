@@ -32,6 +32,7 @@ import { createFar } from './far.js';
 import { createCity, citySector } from './city.js';
 import { createTraffic } from './traffic.js';
 import { createSignals, signalSector } from './signals.js';
+import { avenueSector } from './avenida.js';
 import { createLife } from './life.js';
 import { landmarkSector } from './landmarks.js';
 import { shopSector } from './shops.js';
@@ -176,7 +177,7 @@ export class World {
      * coordenadas reais), update(t, dt, ctx), setNight(k) e dispose().
      */
     sectorParts() {
-        return [citySector, shopSector, landmarkSector, signalSector];
+        return [citySector, shopSector, landmarkSector, signalSector, avenueSector];
     }
 
     /**

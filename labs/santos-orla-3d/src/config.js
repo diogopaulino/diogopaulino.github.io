@@ -475,12 +475,14 @@ export function groundY(x, z) {
     if (bridge) return bridgeY(bridge, x);
     if ((z > ZONES.roadN[0] && z < ZONES.roadN[1]) || (z > ZONES.roadS[0] && z < ZONES.roadS[1])) return LAND_Y - 0.14;
     if (z > ZONES.bike[0] && z < ZONES.bike[1]) return LAND_Y - 0.02;
-    if (z > ZONES.median[0] && z < ZONES.median[1]) return LAND_Y + 0.04;
+    if (z > ZONES.median[0] && z < ZONES.median[1]) return crossoverAt(x) !== null ? LAND_Y - 0.14 : crossingAt(x) !== null ? LAND_Y - 0.12 : LAND_Y + 0.04;
     if (z > ZONES.garden[0] && z < ZONES.garden[1]) return LAND_Y + 0.02;
     // boca de rua: a calçada dos prédios abre e o leito passa na cota da pista
     if (z > ZONES.cityWalk[0] && z < ZONES.roadN[0]) {
         for (const m of MOUTHS) if (!m.canal && Math.abs(x - m.x) < m.half) return LAND_Y - 0.14;
     }
+    if (z > ZONES.roadN[0] - RAMP && z <= ZONES.roadN[0]) return LAND_Y - 0.12 * kerbDrop(x) * (1 - (ZONES.roadN[0] - z) / RAMP);
+    if (z >= ZONES.roadS[1] && z < ZONES.roadS[1] + RAMP) return LAND_Y - 0.12 * kerbDrop(x) * (1 - (z - ZONES.roadS[1]) / RAMP);
     const deck = platformAt(x, z);
     if (deck?.relief) return LAND_Y + deck.relief(x, warpZ(x, z));
     if (deck || z <= ZONES.wall) return LAND_Y;
@@ -518,6 +520,57 @@ export const MOUTHS = [
     ...REAL.streets.filter((r) => r[3] !== 'sea' && r[7] < -14).map((r) => ({ x: r[0] - S0, half: r[5] / 2 + 0.4, name: r[1] })),
     ...CANALS.map((c) => ({ x: c.x, half: c.gap / 2 + 4.6, name: c.avenue, canal: true }))
 ].sort((a, b) => a.x - b.x);
+
+/** Passo dos postes da avenida (lights.js): faixas e retornos desviam deles. */
+export const LAMP_ROW = { x0: 10, step: 30 };
+const lampGap = (x) => {
+    const d = ((((x - LAMP_ROW.x0) % LAMP_ROW.step) + LAMP_ROW.step) % LAMP_ROW.step);
+    return d < LAMP_ROW.step / 2 ? d : d - LAMP_ROW.step;
+};
+
+/**
+ * Faixas de pedestres da avenida (x), do mapa: as travessias a menos de 16 m do eixo. Onde um
+ * poste do canteiro cairia dentro da faixa ela anda até 2,8 m para o lado.
+ */
+export const CROSSINGS = (() => {
+    const xs = REAL.infra.crossing.filter((p) => Math.abs(p[1]) < 16).map((p) => p[0] - S0).sort((a, b) => a - b);
+    const out = [];
+    for (const x of xs) if (!out.length || x - out[out.length - 1] > 9) out.push(Math.round(x * 2) / 2);
+    return out.map((x) => {
+        const g = lampGap(x);
+        return Math.abs(g) < 2.8 ? x - g + (g < 0 ? -2.8 : 2.8) : x;
+    });
+})();
+/** Meia largura do rebaixo da guia e do refúgio no canteiro central (a faixa tem 4 m). */
+export const CROSS_HALF = 2.2;
+/** Profundidade da rampa do rebaixo (m): 12 cm em 1,45 m, os 8,33 % da NBR 9050. */
+export const RAMP = 1.45;
+/** Meia abertura do retorno entre as pistas e avanço das pontas arredondadas do canteiro. */
+export const TURN = { half: 4.4, nose: 2.6 };
+/** Canteiro central no seu formato de canteiro (nas praças entre as pistas ele passa de 20 m). */
+const plainMedian = (x) => bandScale(x, ZONES.median[0] + 1) < 2.6;
+/** Retornos do mapa entre as duas pistas, afastados das faixas e dos postes (até 14 m). */
+export const CROSSOVERS = REAL.crossovers.map((s) => s - S0).filter((x) => x > WORLD_WEST + 8 && x < WORLD_EAST - 8 && plainMedian(x)).map((x) => {
+    const reach = TURN.half + TURN.nose;
+    for (let d = 0; d <= 14; d += 0.5) for (const at of [x + d, x - d]) {
+        if (Math.abs(lampGap(at)) > reach && !CROSSINGS.some((c) => Math.abs(c - at) < reach + CROSS_HALF + 0.3)) return at;
+    }
+    return null;
+}).filter((x) => x !== null);
+/** Faixa ou retorno a menos de `m` metros de x, ou null. A lista é curta e só é lida nas guias. */
+export function crossingAt(x, m = CROSS_HALF) {
+    for (const c of CROSSINGS) if (Math.abs(c - x) < m) return c;
+    return null;
+}
+export function crossoverAt(x, m = TURN.half) {
+    for (const c of CROSSOVERS) if (Math.abs(c - x) < m) return c;
+    return null;
+}
+/** Quanto a guia rebaixada desce em x, de 0 (guia inteira) a 1 (rente à pista). */
+export function kerbDrop(x) {
+    const c = crossingAt(x);
+    return c === null ? 0 : Math.min(1, (CROSS_HALF - Math.abs(x - c)) / 0.6);
+}
 
 /**
  * Passarela de pedestres sobre cada canal, dentro do jardim (faixa de Z). Fica na margem
