@@ -59,3 +59,6 @@ Textura de parede (assets/predios/parede.webp): composta com painted_plaster_wal
 concrete_wall_008, concrete_wall_006 e dirty_concrete, da Poly Haven (CC0).
 Tipos de fachada: tirados de fotos da orla (2007 a 2018); fora dos prédios com foto, qual
 prédio leva qual tipo, a posição da portaria e o número são estimativa.
+
+Folhas (assets/piso/folhas.webp): recortadas de periwinkle_plant e searsia_lucida; veio da madeira
+(assets/predios/madeira.webp): oak_veneer_01 com rachaduras calculadas. Poly Haven (CC0).

@@ -24,29 +24,36 @@ export const PANE = { transom: 1, low: 2, shutter: 4, curtain: 8, lobby: 16, dar
 export const FRAME = { white: 0, black: 1, bronze: 2, alu: 3, green: 4, blue: 5, wood: 6 };
 
 let wallMap = null;
-function wallTexture() {
+/** Fotos de superfície: 0 reboco, 1 concreto, 2 manchas verticais, 3 concreto sujo, 4 madeira (veio em x). */
+export function wallTexture() {
     if (wallMap) return wallMap;
-    // quatro células num array: cada uma repete sozinha, com mipmap próprio
+    // uma célula por camada do array: cada uma repete sozinha, com mipmap próprio
     const size = 512;
-    const data = new Uint8Array(size * size * 4 * 4);
+    const data = new Uint8Array(size * size * 4 * 5);
     for (let i = 0; i < data.length; i += 4) data.set([128, 128, 128, 255], i);
-    wallMap = new THREE.DataArrayTexture(data, size, size, 4);
+    wallMap = new THREE.DataArrayTexture(data, size, size, 5);
     wallMap.wrapS = wallMap.wrapT = THREE.RepeatWrapping;
     wallMap.minFilter = THREE.LinearMipmapLinearFilter;
     wallMap.magFilter = THREE.LinearFilter;
     wallMap.generateMipmaps = true;
     wallMap.anisotropy = 8;
     wallMap.needsUpdate = true;
-    const img = new Image();
-    img.src = new URL('../assets/predios/parede.webp', import.meta.url).href;
-    img.decode().then(() => {
+    const photo = async (file) => {
+        const img = new Image();
+        img.src = new URL(`../assets/predios/${file}`, import.meta.url).href;
+        await img.decode();
         const c = document.createElement('canvas');
-        c.width = c.height = size * 2;
+        c.width = img.naturalWidth;
+        c.height = img.naturalHeight;
         const g = c.getContext('2d', { willReadFrequently: true });
         g.drawImage(img, 0, 0);
-        for (let k = 0; k < 4; k++) data.set(g.getImageData((k % 2) * size, (k >> 1) * size, size, size).data, k * size * size * 4);
+        return g;
+    };
+    Promise.all([photo('parede.webp'), photo('madeira.webp')]).then(([wall, wood]) => {
+        for (let k = 0; k < 4; k++) data.set(wall.getImageData((k % 2) * size, (k >> 1) * size, size, size).data, k * size * size * 4);
+        data.set(wood.getImageData(0, 0, size, size).data, 4 * size * size * 4);
         wallMap.needsUpdate = true;
-    }).catch((err) => console.warn('Orla: fachada sem a foto da parede', err));
+    }).catch((err) => console.warn('Orla: superfícies sem a foto', err));
     return wallMap;
 }
 

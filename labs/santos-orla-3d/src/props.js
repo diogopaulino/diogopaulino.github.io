@@ -29,7 +29,7 @@ import * as THREE from 'three';
 import { installLifebuoys } from '../../shared/gfx/lifebuoy.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { paint, seeded } from '../../shared/gfx/core.js';
-import { surf, steel, glass, lit, cloth } from './batch.js';
+import { surf, timber, steel, glass, lit, cloth } from './batch.js';
 import { LAMPS, beachRowAt, floodAt } from './lights.js';
 import {
     ZONES, CANALS, BEACHES, LAND_Y, GARDEN_KEEPOUT, PLATFORMS, groundY, shoreline, X_WEST, X_EAST, SECTOR_SEED, S0, N0,
@@ -540,14 +540,30 @@ function templates(batch) {
     ];
 
     // ---------- bancos e lixeiras ----------
+    // o banco da orla: dois berços de concreto, com o encosto na haste alta, e pranchas de madeira escura
+    const cradle = new THREE.Shape();
+    cradle.moveTo(-0.36, 0);
+    cradle.lineTo(-0.31, 0.6);
+    cradle.quadraticCurveTo(-0.3, 0.66, -0.245, 0.66);
+    cradle.quadraticCurveTo(-0.2, 0.66, -0.19, 0.6);
+    cradle.quadraticCurveTo(-0.13, 0.31, 0.03, 0.29);
+    cradle.quadraticCurveTo(0.12, 0.29, 0.15, 0.405);
+    cradle.lineTo(0.3, 0.405);
+    cradle.lineTo(0.335, 0);
     T.bench = [];
-    for (const s of [-0.75, 0.75]) {
-        T.bench.push(steel(P.box(0.06, 0.05, 0.52, s, 0.41, 0, DARK), 0.6), steel(P.box(0.06, 0.42, 0.06, s, 0.2, 0.2, DARK), 0.6),
-            steel(P.box(0.06, 0.42, 0.06, s, 0.2, -0.2, DARK), 0.6), steel(P.box(0.06, 0.54, 0.05, s, 0.66, -0.26, DARK, 0, -0.2), 0.6),
-            steel(P.box(0.06, 0.04, 0.42, s, 0.64, 0.0, DARK), 0.6));
+    for (const x of [-0.56, 0.56]) {
+        const g = new THREE.ExtrudeGeometry(cradle, { depth: 0.13, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 1, curveSegments: 7 });
+        g.translate(0, 0, -0.065);
+        g.rotateY(-Math.PI / 2);
+        g.translate(x, 0, 0);
+        T.bench.push(surf(P.geo(g, 0x8d877b), 0.88));
     }
-    for (let k = 0; k < 4; k++) T.bench.push(P.box(1.8, 0.035, 0.1, 0, 0.46, -0.17 + k * 0.125, k % 2 ? WOOD : 0x93623a));
-    for (let k = 0; k < 3; k++) T.bench.push(P.box(1.8, 0.1, 0.035, 0, 0.6 + k * 0.13, -0.25 - k * 0.026, k % 2 ? 0x93623a : WOOD));
+    for (let k = 0; k < 4; k++) T.bench.push(timber(P.box(1.86, 0.042, 0.112, 0, 0.428 + (k === 0 ? 0.004 : 0), 0.265 - k * 0.124, 0x5b4636)));
+    for (let k = 0; k < 3; k++) T.bench.push(timber(P.box(1.86, 0.1, 0.04, 0, 0.56 + k * 0.122, -0.168 - k * 0.022, 0x59432f, 0, -0.18)));
+    for (const x of [-0.56, 0.56]) {
+        T.bench.push(timber(P.box(0.09, 0.4, 0.035, x, 0.68, -0.222, 0x4d3a2c, 0, -0.18)));
+        for (let k = 0; k < 4; k++) T.bench.push(steel(P.cyl(0.011, 0.011, 0.012, x, 0.452, 0.265 - k * 0.124, 0x75706a, 6), 0.55));
+    }
     T.bin = [
         P.cyl(0.24, 0.2, 0.66, 0, 0.56, 0, 0x2b6a48, 12),
         P.cyl(0.255, 0.255, 0.05, 0, 0.9, 0, 0x1f4d35, 12),
@@ -845,14 +861,16 @@ function templates(batch) {
     }, { glow: 4, rough: 0.15, key: 'abrigo' });
     const stopGeo = [
         P.box(4.3, 0.09, 1.7, 0, 2.52, 0.05, 0x2f3a44), P.box(4.34, 0.16, 0.06, 0, 2.5, 0.9, 0x1c5fa8),
-        glass(P.box(2.7, 1.8, 0.03, -0.62, 1.42, -0.7, 0x7f9ba6)),
+        steel(P.box(2.74, 0.05, 0.05, -0.62, 2.33, -0.7, 0x4a5258)), steel(P.box(2.74, 0.05, 0.05, -0.62, 0.52, -0.7, 0x4a5258)),
         P.box(1.22, 1.8, 0.12, 1.38, 1.42, -0.68, 0x3a4249), ad.clone().translate(1.38, 1.42, -0.612), ad.rotateY(Math.PI).translate(1.38, 1.42, -0.748),
         lit(P.box(3.6, 0.03, 0.12, 0, 2.46, 0.2, 0xffffff), 5)
     ];
     for (const x of [-2.0, 0.74, 2.0]) stopGeo.push(steel(P.box(0.07, 2.5, 0.07, x, 1.25, -0.7, 0x4a5258)));
-    for (let k = 0; k < 3; k++) stopGeo.push(P.box(2.5, 0.03, 0.1, -0.62, 0.48, -0.48 + k * 0.125, WOOD));
+    for (let k = 0; k < 3; k++) stopGeo.push(timber(P.box(2.5, 0.03, 0.1, -0.62, 0.48, -0.48 + k * 0.125, WOOD)));
     stopGeo.push(steel(P.box(0.05, 0.46, 0.3, -1.6, 0.24, -0.36, 0x4a5258)), steel(P.box(0.05, 0.46, 0.3, 0.36, 0.24, -0.36, 0x4a5258)));
     T.stop = stopGeo;
+    T.stopPane = new THREE.BoxGeometry(2.64, 1.76, 0.012).translate(-0.62, 1.425, -0.7);
+    T.stopGlass = new THREE.MeshStandardMaterial({ color: 0xa9c4c6, transparent: true, opacity: 0.2, roughness: 0.04, metalness: 0.1, envMapIntensity: 1.6, depthWrite: false });
 
     // ---------- placas das sete praias, encostadas na mureta ----------
     T.beachSign = BEACHES.map(({ name }) => {
@@ -1146,6 +1164,11 @@ export function createProps(quality, terrain, batch) {
         ? { x: b.x, y: LAND_Y, z: ZONES.cityWalk[1] - 0.9, ry: 0 }
         : { x: b.x, y: LAND_Y, z: ZONES.walk[0] + 0.3, ry: Math.PI }));
     batch.add(T.stop, stops);
+    if (stops.length) {
+        const panes = instances(T.stopPane, T.stopGlass, stops, { cast: false });
+        panes.name = 'abrigoVidro';
+        root.add(panes);
+    }
 
     // Luz quente dos quiosques no piso (as demais lâmpadas iluminam pelo shader, ver lights.js)
     if (pools.length) {

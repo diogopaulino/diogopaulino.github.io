@@ -14,6 +14,7 @@
  *
  * Perto da câmera a palmeira troca de malha (`userData.near`, ver visibility.js): cada folíolo
  * vira uma lâmina dobrada na nervura, com caimento próprio, e o estipe ganha anéis em relevo.
+ * Copas e arbustos fazem o mesmo com folhas soltas recortadas de foto (folhas.webp).
  *
  * Sombra: o índice da malha põe primeiro o tronco e a parte da copa que projeta sombra.
  * `shadowSubset` recorta o draw range e a contagem de instâncias só no passe de sombra.
@@ -41,24 +42,60 @@ const CELL = {
     florAmarela: [512, 704, 256, 256],
     florBranca: [768, 704, 256, 256],
     // superfícies opacas da malha detalhada
-    lamina: [0, 960, 256, 64],
-    laminaSeca: [256, 960, 256, 64],
-    fibra: [512, 960, 256, 64],
-    coco3d: [768, 960, 256, 64]
+    lamina: [0, 960, 128, 64],
+    laminaSeca: [128, 960, 128, 64],
+    fibra: [256, 960, 64, 64],
+    petala: [320, 960, 64, 64],
+    coco3d: [384, 960, 128, 64],
+    // folhas soltas da malha de perto
+    folha: [512, 960, 128, 64],
+    folhaClara: [640, 960, 128, 64],
+    folhaVelha: [768, 960, 128, 64],
+    folhaOiti: [896, 960, 128, 64]
 };
 let res = 2;
 let barkPhoto = null;
-/** Fotos de casca (palmeira à esquerda, tronco lenhoso à direita) e resolução do atlas. */
+let leafPhoto = null;
+// folhas.webp: [x, y, largura, altura] de cada recorte; a base da folha fica à esquerda
+const LEAF = {
+    folha: [0, 0, 256, 128], escura: [256, 0, 256, 128], folhaVelha: [512, 0, 256, 128], folhaClara: [768, 0, 256, 128],
+    cinza: [0, 128, 256, 128], folhaOiti: [256, 128, 256, 128], petala: [512, 128, 128, 128]
+};
+const tinted = new Map();
+/** Recorte da foto multiplicado por uma cor [r, g, b] em 0..1. */
+function leafSprite(name, rgb) {
+    const id = `${name}:${rgb.map((v) => Math.round(v * 14)).join()}`;
+    let c = tinted.get(id);
+    if (c) return c;
+    const [x, y, w, h] = LEAF[name];
+    c = document.createElement('canvas');
+    c.width = w / 2;
+    c.height = h / 2;
+    const g = c.getContext('2d');
+    g.drawImage(leafPhoto, x, y, w, h, 0, 0, w / 2, h / 2);
+    g.globalCompositeOperation = 'multiply';
+    g.fillStyle = `rgb(${rgb.map((v) => Math.min(255, v * 255) | 0).join()})`;
+    g.fillRect(0, 0, w / 2, h / 2);
+    g.globalCompositeOperation = 'destination-in';
+    g.drawImage(leafPhoto, x, y, w, h, 0, 0, w / 2, h / 2);
+    tinted.set(id, c);
+    return c;
+}
+/** Fotos de casca (palmeira à esquerda, tronco lenhoso à direita), de folhas e resolução do atlas. */
 export async function loadFlora(low) {
     res = low ? 1 : 2;
-    const img = new Image();
-    img.src = new URL('../assets/piso/casca.webp', import.meta.url).href;
-    try {
-        await img.decode();
-        barkPhoto = img;
-    } catch (err) {
-        console.warn('Orla: cascas sem a foto', err);
-    }
+    const photo = async (file) => {
+        const img = new Image();
+        img.src = new URL(`../assets/piso/${file}`, import.meta.url).href;
+        try {
+            await img.decode();
+            return img;
+        } catch (err) {
+            console.warn('Orla: flora sem a foto', file, err);
+            return null;
+        }
+    };
+    [barkPhoto, leafPhoto] = await Promise.all([photo('casca.webp'), photo('folhas.webp')]);
 }
 const cellUV = (name, u, v, pad = 1.5) => {
     const [x, y, w, h] = CELL[name];
@@ -119,13 +156,19 @@ function drawFrond(g, name, { pairs, hue, sat, light, droop, thin }) {
 }
 
 /** Tufos de folhas em roseta (as folhas da amendoeira e do oiti saem da ponta do galho). */
-function drawCluster(g, name, { rosettes, leaves, len, wid, hue, sat, light, seed, flowers = 0, petal = null, red = 0 }) {
+function drawCluster(g, name, { rosettes, leaves, len, wid, hue, sat, light, seed, flowers = 0, petal = null, red = 0, photos = ['folha', 'escura'], tint = [1, 1, 1] }) {
     const [x0, y0] = CELL[name];
     const rnd = seeded(seed);
     const leaf = (cx, cy, a, L, W, l, warm) => {
         g.save();
         g.translate(cx, cy);
         g.rotate(a);
+        if (leafPhoto) {
+            const k = 0.62 + (l / light) * 0.38;
+            g.drawImage(leafSprite(warm ? 'folhaVelha' : rnd.pick(photos), warm ? [k, k * 0.62, k * 0.5] : tint.map((v) => clamp(v * k, 0, 1))), 0, -W * 1.05, L * 1.08, W * 2.1);
+            g.restore();
+            return;
+        }
         g.fillStyle = warm
             ? `hsl(${14 + rnd() * 22}, 62%, ${l + 8}%)`
             : `hsl(${hue + (rnd() - 0.5) * 18}, ${sat + (rnd() - 0.5) * 12}%, ${l}%)`;
@@ -152,6 +195,17 @@ function drawCluster(g, name, { rosettes, leaves, len, wid, hue, sat, light, see
     };
     const c = 128;
     for (let pass = 0; pass < 3; pass++) {
+        // a camada de baixo fica na sombra da seguinte
+        if (pass) {
+            g.save();
+            g.beginPath();
+            g.rect(x0, y0, 256, 256);
+            g.clip();
+            g.globalCompositeOperation = 'source-atop';
+            g.fillStyle = 'rgba(8,16,4,0.34)';
+            g.fillRect(x0, y0, 256, 256);
+            g.restore();
+        }
         for (let i = 0; i < rosettes; i++) {
             const a = rnd() * 6.283;
             const r = Math.sqrt(rnd()) * (118 - len);
@@ -172,6 +226,15 @@ function drawCluster(g, name, { rosettes, leaves, len, wid, hue, sat, light, see
         const cy = y0 + c + Math.sin(a) * r;
         const s = 4.2 + rnd() * 3.4;
         const shade = 0.78 + rnd() * 0.3;
+        if (leafPhoto) {
+            g.save();
+            g.translate(cx, cy);
+            g.rotate(a);
+            g.scale(1, 0.55 + rnd() * 0.45);
+            g.drawImage(leafSprite('petala', petal.map((v) => clamp((v / 255) * shade * 1.06, 0, 1))), -s * 1.7, -s * 1.7, s * 3.4, s * 3.4);
+            g.restore();
+            continue;
+        }
         g.fillStyle = `rgb(${petal.map((v) => Math.min(255, v * shade) | 0).join(',')})`;
         for (let k = 0; k < 5; k++) {
             const pa = a + (k / 5) * 6.283;
@@ -263,6 +326,10 @@ function drawBarks(g) {
     });
     blade('lamina', '#53702e', 'rgba(186,196,112,0.75)', ['28,46,14', '150,172,82']);
     blade('laminaSeca', '#8d7449', 'rgba(196,172,120,0.7)', ['66,48,26', '190,164,112']);
+    for (const name of ['folha', 'folhaClara', 'folhaVelha', 'folhaOiti', 'petala']) {
+        const [x, y, w, h] = CELL[name];
+        if (leafPhoto) g.drawImage(leafPhoto, ...LEAF[name], x + 1, y + 1, w - 2, h - 2);
+    }
     blade('fibra', '#8a7350', 'rgba(110,88,56,0.4)', ['58,42,24', '184,158,112']);
     strip('coco3d', (x, y, w, h) => {
         const gr = g.createLinearGradient(x, 0, x + w, 0);
@@ -271,7 +338,7 @@ function drawBarks(g) {
         gr.addColorStop(1, '#a08a4a');
         g.fillStyle = gr;
         g.fillRect(x, y, w, h);
-        for (let i = 0; i < 40; i++) {
+        for (let i = 0; i < 20; i++) {
             g.fillStyle = `rgba(74,62,28,${0.06 + rnd() * 0.12})`;
             g.fillRect(x + rnd() * w, y + rnd() * h, 6 + rnd() * 30, 1 + rnd() * 2);
         }
@@ -324,8 +391,8 @@ function atlasTexture() {
     drawFrond(g, 'imperial', { pairs: 74, hue: 88, sat: 34, light: 27, droop: 0.6, thin: 1.9 });
     drawFrond(g, 'coco', { pairs: 56, hue: 78, sat: 40, light: 30, droop: 0.54, thin: 2 });
     drawBarks(g);
-    drawCluster(g, 'amendoeira', { rosettes: 15, leaves: 8, len: 31, wid: 8.5, hue: 84, sat: 38, light: 32, seed: 41, red: 0.05 });
-    drawCluster(g, 'oiti', { rosettes: 40, leaves: 7, len: 19, wid: 4.6, hue: 92, sat: 32, light: 28, seed: 42 });
+    drawCluster(g, 'amendoeira', { rosettes: 15, leaves: 8, len: 31, wid: 8.5, hue: 84, sat: 38, light: 32, seed: 41, red: 0.012, photos: ['folha', 'escura', 'folha', 'folhaClara'] });
+    drawCluster(g, 'oiti', { rosettes: 40, leaves: 7, len: 19, wid: 4.6, hue: 92, sat: 32, light: 28, seed: 42, photos: ['folhaOiti', 'escura'], tint: [0.8, 0.86, 0.7] });
     drawCluster(g, 'ipeAmarelo', { rosettes: 12, leaves: 6, len: 18, wid: 5, hue: 90, sat: 36, light: 26, seed: 43, flowers: 210, petal: [246, 196, 34] });
     drawCluster(g, 'ipeRosa', { rosettes: 11, leaves: 6, len: 18, wid: 5, hue: 94, sat: 34, light: 25, seed: 44, flowers: 200, petal: [226, 122, 172] });
     drawCluster(g, 'arbusto', { rosettes: 46, leaves: 6, len: 17, wid: 4.6, hue: 94, sat: 40, light: 33, seed: 45 });
@@ -576,6 +643,36 @@ class PlantBuilder {
         for (let k = 1; k < 7; k++) idx.push(first, first + k, first + k + 1);
     }
 
+    /** Folha solta dobrada na nervura: 4 triângulos. `yaw` e `pitch` dão a direção da ponta. */
+    leaf(cell, x, y, z, { len, wid, yaw, pitch, roll = 0, fold = 0.22, lit, tone = 1, sag = 0.12 }) {
+        const cp = Math.cos(pitch);
+        const dx = Math.sin(yaw) * cp;
+        const dy = Math.sin(pitch);
+        const dz = Math.cos(yaw) * cp;
+        const c = Math.cos(roll);
+        const sn = Math.sin(roll);
+        // lado horizontal girado em torno do eixo da folha
+        const ux = -Math.sin(yaw) * dy;
+        const uy = cp;
+        const uz = -Math.cos(yaw) * dy;
+        const sx = Math.cos(yaw) * c + ux * sn;
+        const sy = uy * sn;
+        const sz = -Math.sin(yaw) * c + uz * sn;
+        const first = this.pos.length / 3;
+        const l = lit(x, y, z);
+        const k = Array.isArray(tone) ? tone.map((v) => v * l.shade) : tone * l.shade;
+        for (const t of [0, 1]) {
+            for (const s of [-1, 0, 1]) {
+                const o = s * wid * 0.5;
+                const up = Math.abs(s) * wid * fold - t * t * len * sag;
+                this.vert(x + dx * len * t + sx * o, y + dy * len * t + sy * o + up, z + dz * len * t + sz * o,
+                    l.nx * 0.7 + ux * 0.45 + sx * s * 0.2, l.ny * 0.7 + uy * 0.45, l.nz * 0.7 + uz * 0.45 + sz * s * 0.2,
+                    cellUV(cell, t, s * 0.5 + 0.5), k, l.wind);
+            }
+        }
+        for (const j of [0, 1]) this.rest.push(first + j, first + j + 1, first + j + 3, first + j + 1, first + j + 4, first + j + 3);
+    }
+
     build(height, radius) {
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
@@ -675,8 +772,18 @@ function palmMesh({ kind = 'imperial', seed = 1, fronds = 17 } = {}, detail) {
     return b.build(H + L * 0.5, L);
 }
 
-export function treeKit({ kind = 'amendoeira', cell = kind, seed = 1, density = 1 } = {}) {
+export function treeKit({ near = false, ...spec } = {}) {
+    const kit = treeMesh(spec, false);
+    if (near) {
+        kit.geometry.userData.near = treeMesh(spec, true).geometry;
+        kit.geometry.userData.nearReach = 0.8;
+    }
+    return kit;
+}
+
+function treeMesh({ kind = 'amendoeira', cell = kind, seed = 1, density = 1 } = {}, detail) {
     const rnd = seeded(seed * 131 + 7);
+    const own = seeded(seed * 17 + 9);
     const b = new PlantBuilder();
     const almond = kind === 'amendoeira';
     const ipe = kind === 'ipe';
@@ -704,7 +811,7 @@ export function treeKit({ kind = 'amendoeira', cell = kind, seed = 1, density = 
         tp.push(V(Math.sin(t * 2 + sway) * 0.16 * t, t * H * 0.8, Math.cos(t * 1.7 + sway) * 0.16 * t));
         tr.push((almond ? 0.27 : 0.21) * (1 - t * 0.78) + Math.exp(-t * 14) * 0.13);
     }
-    b.tube(tp, tr, 'barkTree', { segs: 8, w1: 0.1, repeat: 5, shade0: 1.05, shade1: 0.6 });
+    b.tube(tp, tr, 'barkTree', { segs: detail ? 14 : 8, w1: 0.1, repeat: 5, shade0: 1.05, shade1: 0.6 });
 
     const spots = [];
     const tiers = almond ? 3 : 2;
@@ -723,12 +830,12 @@ export function treeKit({ kind = 'amendoeira', cell = kind, seed = 1, density = 
                 pts.push(V(Math.cos(a) * r + (rnd() - 0.5) * 0.12, y0 + r * rise + Math.sin(s * Math.PI) * 0.2, Math.sin(a) * r + (rnd() - 0.5) * 0.12));
                 rad.push((almond ? 0.11 : 0.085) * (1 - s * 0.8));
             }
-            b.tube(pts, rad, 'barkTree', { segs: 5, w0: 0.05, w1: 0.18, repeat: 3, shade0: 0.7, shade1: 0.55, cast: t === 0 });
+            b.tube(pts, rad, 'barkTree', { segs: detail ? 8 : 5, w0: 0.05, w1: 0.18, repeat: 3, shade0: 0.7, shade1: 0.55, cast: t === 0 });
             for (let i = 2; i <= 4; i++) spots.push({ p: pts[i], tip: i / 4 });
         }
     }
     // casca da copa em espiral de Fibonacci: fecha a silhueta sem empilhar cartões no miolo
-    const shell = Math.round((almond ? 34 : ipe ? 26 : 40) * density);
+    const shell = Math.round((almond ? 48 : ipe ? 32 : 48) * density);
     for (let i = 0; i < shell; i++) {
         const u = (i + 0.5) / shell;
         const phi = i * 2.39996;
@@ -736,13 +843,14 @@ export function treeKit({ kind = 'amendoeira', cell = kind, seed = 1, density = 
         const rr = Math.sqrt(Math.max(0, 1 - yn * yn)) * (0.8 + rnd() * 0.16);
         spots.push({ p: V(Math.cos(phi) * rr * R, cy + yn * RY * 0.86, Math.sin(phi) * rr * R), tip: 1, shell: true });
     }
-    const size = almond ? 2.25 : ipe ? 1.7 : 1.95;
+    if (detail) return crown(b, own, spots, { almond, ipe, cell, R, RY, cy, H, lit });
+    const size = almond ? 1.95 : ipe ? 1.6 : 1.75;
     spots.forEach(({ p, tip, shell: out }, i) => {
         if (ipe && !out && rnd() < 0.3) return;
         const s = size * (0.78 + rnd() * 0.42) * (0.8 + tip * 0.2);
         // chapéu-de-sol: folhas deitadas em andares; os demais seguem a superfície da copa
         const n = V(p.x / R, (p.y - cy) / RY, p.z / R).normalize();
-        const rx = almond ? -1.22 + (rnd() - 0.5) * 0.75 : -Math.asin(clamp(n.y, -1, 1)) + (rnd() - 0.5) * 0.7;
+        const rx = almond ? -0.95 + (rnd() - 0.5) * 0.9 : -Math.asin(clamp(n.y, -1, 1)) + (rnd() - 0.5) * 0.7;
         const ry = Math.atan2(n.x, n.z) + (rnd() - 0.5) * 0.8;
         b.card(cell, p.x, p.y + (almond ? 0.12 : 0), p.z, s, rx, ry, rnd() * 6.283, lit, i % 2 === 0);
         if (!out) b.card(cell, p.x + (rnd() - 0.5) * 0.5, p.y + 0.2, p.z + (rnd() - 0.5) * 0.5, s * 0.92, -0.35 + rnd() * 0.5, rnd() * 6.283, rnd() * 6.283, lit, false);
@@ -806,7 +914,113 @@ export function crownKit({ seed = 9, cards = 13 } = {}) {
     return b.build(1, 1);
 }
 
-export function shrubKit({ cell = 'arbusto', seed = 3, clipped = false } = {}) {
+/**
+ * Copa de perto: cachos pequenos no miolo e, na casca, folha por folha em rosetas na ponta dos
+ * ramos (chapéu-de-sol, folha de ~26 cm), em raminhos (oiti, ~13 cm) ou flores em bola (ipê).
+ */
+function crown(b, rnd, spots, { almond, ipe, cell, R, RY, cy, H, lit }) {
+    const dark = (x, y, z) => {
+        const l = lit(x, y, z);
+        return { ...l, shade: l.shade * 0.82 };
+    };
+    const size = almond ? 1.0 : 0.82;
+    const tips = [];
+    const petal = cell === 'ipeAmarelo' ? [1.02, 0.78, 0.1] : [0.92, 0.42, 0.66];
+    for (const { p, tip, shell } of spots) {
+        const n = V(p.x / R, (p.y - cy) / RY, p.z / R).normalize();
+        const puffs = shell ? 6 : 5;
+        const spread = almond ? 1.25 : 0.95;
+        for (let k = 0; k < puffs; k++) {
+            const q = V(p.x + (rnd() - 0.5) * spread * 2, p.y + (rnd() - 0.5) * (almond ? 0.8 : 1.3), p.z + (rnd() - 0.5) * spread * 2);
+            const e = Math.hypot(q.x / R, (q.y - cy) / RY, q.z / R);
+            if (e > 1.02) q.set(q.x / e, cy + (q.y - cy) / e, q.z / e);
+            const rx = almond ? -0.8 + (rnd() - 0.5) * 1.1 : -Math.asin(clamp(n.y, -1, 1)) + (rnd() - 0.5) * 1.1;
+            b.card(cell, q.x, q.y, q.z, size * (0.75 + rnd() * 0.5), rx, Math.atan2(n.x, n.z) + (rnd() - 0.5) * 1.4, rnd() * 6.283, dark, k === 0);
+            if (shell || tip > 0.6) tips.push(q);
+        }
+    }
+    const each = almond ? 8 : ipe ? 7 : 6;
+    for (const q of tips) {
+        const turn = rnd() * 6.283;
+        const lean = Math.atan2(q.x, q.z);
+        const oy = q.y + (almond ? 0.12 : 0) + rnd() * 0.12;
+        const ox = q.x + Math.sin(lean) * 0.16;
+        const oz = q.z + Math.cos(lean) * 0.16;
+        for (let k = 0; k < each; k++) {
+            const yaw = turn + k * 2.39996;
+            const age = k / each;
+            if (ipe) {
+                const a = 0.1 + rnd() * 0.16;
+                const up = rnd() * 1.6 - 0.5;
+                b.leaf('petala', ox + Math.sin(yaw) * a, oy + up * 0.14, oz + Math.cos(yaw) * a, {
+                    len: 0.11 + rnd() * 0.04, wid: 0.12 + rnd() * 0.03, yaw, pitch: up, fold: 0.1, sag: 0, lit, tone: petal.map((v) => v * (0.85 + rnd() * 0.3))
+                });
+            } else if (almond) {
+                const old = rnd() < 0.01;
+                b.leaf(old ? 'folhaVelha' : rnd() < 0.3 ? 'folhaClara' : 'folha', ox, oy, oz, {
+                    len: 0.21 + rnd() * 0.1, wid: 0.115 + rnd() * 0.04, yaw, pitch: lerp(0.85, -0.25, age) + (rnd() - 0.5) * 0.3, roll: (rnd() - 0.5) * 0.7, lit,
+                    tone: old ? [0.8, 0.36, 0.26] : 1.05 + rnd() * 0.4
+                });
+            } else {
+                const s = age * 0.34;
+                const side = k & 1 ? 0.9 : -0.9;
+                b.leaf('folhaOiti', ox + Math.sin(turn) * s, oy + 0.1 - s * 0.2, oz + Math.cos(turn) * s, {
+                    len: 0.13 + rnd() * 0.05, wid: 0.06 + rnd() * 0.02, yaw: turn + side + (rnd() - 0.5) * 0.4, pitch: 0.25 + (rnd() - 0.5) * 0.7, roll: (rnd() - 0.5) * 0.8, lit,
+                    tone: [0.72 + rnd() * 0.2, 0.86 + rnd() * 0.2, 0.56]
+                });
+            }
+        }
+    }
+    return b.build(H, R);
+}
+
+export function shrubKit({ near = false, ...spec } = {}) {
+    const kit = shrubMesh(spec);
+    if (near) {
+        kit.geometry.userData.near = shrubNear(spec).geometry;
+        kit.geometry.userData.nearReach = 0.5;
+    }
+    return kit;
+}
+
+/** Arbusto de perto: miolo de cachos e a casca folha por folha, com flores soltas por cima. */
+function shrubNear({ cell = 'arbusto', seed = 3, clipped = false } = {}) {
+    const rnd = seeded(seed * 71);
+    const b = new PlantBuilder();
+    const h = clipped ? 0.66 : 0.74;
+    const lit = (x, y, z) => {
+        const n = V(x * 0.9, y * 0.8 + 0.3, z * 0.9).normalize();
+        return { nx: n.x, ny: n.y, nz: n.z, shade: lerp(0.42, 1.1, clamp(y / h, 0, 1)), wind: clamp(0.2 + y * 0.16, 0.2, 0.36) };
+    };
+    for (let i = 0; i < 9; i++) {
+        const a = i * 2.39996;
+        b.card(cell === 'arbusto' ? cell : 'arbusto', Math.cos(a) * 0.14, h * (0.34 + (i / 9) * 0.3), Math.sin(a) * 0.14, 0.66, (rnd() - 0.5) * 1.6, a, rnd() * 6.283, lit, false);
+    }
+    const n = clipped ? 330 : 260;
+    const petal = { florVermelha: [0.86, 0.12, 0.17], florAmarela: [1.0, 0.76, 0.14], florBranca: [1.02, 1.0, 0.94] }[cell];
+    for (let i = 0; i < n; i++) {
+        const u = (i + 0.5) / n;
+        const phi = i * 2.39996;
+        const yn = lerp(-0.75, 0.99, u);
+        const rr = Math.sqrt(1 - yn * yn);
+        // a poda deixa o topo chato e os lados cheios
+        const flat = clipped ? 0.62 : 1;
+        const x = Math.sin(phi) * Math.pow(rr, flat) * 0.47 * (0.9 + rnd() * 0.16);
+        const z = Math.cos(phi) * Math.pow(rr, flat) * 0.47 * (0.9 + rnd() * 0.16);
+        const y = h * 0.52 + Math.sign(yn) * Math.pow(Math.abs(yn), flat) * h * 0.46 * (0.92 + rnd() * 0.14);
+        const bloom = petal && yn > -0.35 && rnd() < 0.42;
+        if (bloom) {
+            b.leaf('petala', x, y, z, { len: 0.085, wid: 0.09, yaw: phi, pitch: yn * 1.2 + 0.2, fold: 0.05, sag: 0, lit, tone: petal.map((v) => v * (0.9 + rnd() * 0.25)) });
+        } else {
+            b.leaf(rnd() < 0.3 ? 'folhaClara' : 'folha', x * 0.9, y * 0.96, z * 0.9, {
+                len: 0.085 + rnd() * 0.045, wid: 0.045 + rnd() * 0.018, yaw: phi + (rnd() - 0.5) * 1.4, pitch: yn * 0.9 + 0.35 + (rnd() - 0.5) * 0.7, roll: (rnd() - 0.5) * 0.9, lit, tone: 0.9 + rnd() * 0.45
+            });
+        }
+    }
+    return b.build(h, 0.5);
+}
+
+function shrubMesh({ cell = 'arbusto', seed = 3, clipped = false } = {}) {
     const rnd = seeded(seed * 53);
     const b = new PlantBuilder();
     const h = clipped ? 0.66 : 0.72;

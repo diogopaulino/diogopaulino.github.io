@@ -8,6 +8,9 @@
  * aponta para o atlas de placas; peça sem placa usa o texel branco.
  *   emissão = cor · noite · (aSurf.z · 14  +  aSurf.w · refletor de piso)
  *
+ * Superfície fosca sem placa ganha a foto do concreto (triplanar pela face dominante). Madeira
+ * (`timber`) marca a UV com x ≥ 2 e nela guarda os metros ao longo e através do veio.
+ *
  * As peças chegam no corte canônico. `add` leva cada uma, inteira, para o corte real:
  * desloca em z pelo `warpZ` do centro e inclina pelo desvio da faixa naquele ponto, então
  * um gradil comprido acompanha a mureta sem degrau entre um lance e o seguinte. Peça que
@@ -15,6 +18,7 @@
  */
 import * as THREE from 'three';
 import { night } from './lights.js';
+import { wallTexture } from './fachada.js';
 import { LAND_Y, warpZ, warpSlope, bandScale } from './config.js';
 
 const GLOW = 14;
@@ -137,18 +141,53 @@ function bake(items) {
     return out;
 }
 
+const GRAIN = /* glsl */ `
+    grainK = 0.0;
+    if (vMapUv.x > 1.5) {
+        // madeira ao tempo: veio, rachaduras finas e topo mais cinza
+        vec2 g = vec2(vMapUv.x - 2.0, vMapUv.y);
+        grain = texture(uWall, vec3(g / vec2(1.3, 0.42), 4.0)).rgb;
+        diffuseColor.rgb *= 0.42 + 1.16 * grain.r;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.36))), 0.22 * texture(uWall, vec3(g / 2.2, 3.0)).r);
+        grainK = 0.8;
+    } else {
+        diffuseColor *= texture2D(map, vMapUv);
+        if (vMapUv.x < ${(16 / ATLAS_W).toFixed(6)} && vSurf.x > 0.5 && vSurf.y < 0.3 && vSurf.z < 0.01) {
+            vec3 a = abs(vNw);
+            vec2 g = a.y > a.x && a.y > a.z ? vPw.xz : a.x > a.z ? vPw.zy : vPw.xy;
+            // lona e plástico (rugosidade ≥ 0,9) só recebem a variação larga
+            float k = vSurf.x > 0.9 ? 0.3 : 0.75;
+            grain = texture(uWall, vec3(g / 1.7, vSurf.x > 0.68 ? 1.0 : 0.0)).rgb;
+            float wide = texture(uWall, vec3(g.yx / 6.3, 3.0)).r;
+            diffuseColor.rgb *= 1.0 + ((grain.r - 0.5) * 0.7 + (wide - 0.5) * 0.7) * k;
+            // sujeira junto ao piso nas faces em pé
+            diffuseColor.rgb *= 1.0 - 0.22 * k * exp(-max(0.0, vWash.x) * 7.0) * (1.0 - a.y);
+            grainK = 0.5 * k;
+        }
+    }`;
+
 function staticMaterial(map) {
     const material = new THREE.MeshStandardMaterial({ map, vertexColors: true, envMapIntensity: 0.95 });
     material.name = 'orlaStatic';
     material.onBeforeCompile = (sh) => {
         sh.uniforms.uNight = night;
+        sh.uniforms.uWall = { value: wallTexture() };
         sh.vertexShader = sh.vertexShader
-            .replace('#include <common>', '#include <common>\nattribute vec4 aSurf;\nvarying vec4 vSurf;\nvarying vec2 vWash;')
+            .replace('#include <common>', '#include <common>\nattribute vec4 aSurf;\nvarying vec4 vSurf;\nvarying vec2 vWash;\nvarying vec3 vPw;\nvarying vec3 vNw;')
             .replace('#include <begin_vertex>', `#include <begin_vertex>
                 vSurf = aSurf;
-                vWash = vec2((modelMatrix * vec4(position, 1.0)).y - ${LAND_Y.toFixed(2)}, normal.y);`);
+                vPw = (modelMatrix * vec4(position, 1.0)).xyz;
+                vNw = normal;
+                vWash = vec2(vPw.y - ${LAND_Y.toFixed(2)}, normal.y);`);
         sh.fragmentShader = sh.fragmentShader
-            .replace('#include <common>', `#include <common>\nuniform float uNight;\nvarying vec4 vSurf;\nvarying vec2 vWash;\n${WASH_GLSL}`)
+            .replace('#include <common>', `#include <common>\nuniform float uNight;\nvarying vec4 vSurf;\nvarying vec2 vWash;\nvarying vec3 vPw;\nvarying vec3 vNw;\nuniform highp sampler2DArray uWall;\nvec3 grain;\nfloat grainK;\n${WASH_GLSL}`)
+            .replace('#include <map_fragment>', GRAIN)
+            .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+                if (grainK > 0.0) {
+                    vec3 gdx = dFdx(vViewPosition), gdy = dFdy(vViewPosition);
+                    vec2 slope = (grain.gb - 0.5) * grainK;
+                    normal = normalize(normal + normalize(gdx) * slope.x + normalize(gdy) * slope.y);
+                }`)
             .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = max(0.04, vSurf.x);')
             .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurf.y;')
             .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += diffuseColor.rgb * uNight
@@ -161,6 +200,25 @@ function staticMaterial(map) {
 export const steel = (g, rough = 0.36) => surf(g, rough, 0.82);
 export const glass = (g) => surf(g, 0.05, 0.12);
 export const lit = (g, glow, rough = 0.4) => surf(g, rough, 0, glow);
+/** Madeira aparente: guarda na UV os metros ao longo do lado maior da peça (veio) e através dele. */
+export function timber(g, rough = 0.82) {
+    g.computeBoundingBox();
+    const { min, max } = g.boundingBox;
+    const size = [max.x - min.x, max.y - min.y, max.z - min.z];
+    const long = size.indexOf(Math.max(...size));
+    const [a, b] = [0, 1, 2].filter((k) => k !== long);
+    const p = g.attributes.position.array;
+    const n = p.length / 3;
+    const uv = new Float32Array(n * 2);
+    // cada peça começa num ponto diferente da foto
+    const seed = Math.abs(Math.sin(min.x * 12.9 + min.y * 78.2 + min.z * 37.7) * 43758.5) % 1;
+    for (let i = 0; i < n; i++) {
+        uv[i * 2] = 2 + seed * 1.3 + p[i * 3 + long] - [min.x, min.y, min.z][long];
+        uv[i * 2 + 1] = seed * 3.7 + p[i * 3 + a] + p[i * 3 + b];
+    }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    return surf(g, rough);
+}
 export const cloth = (g) => surf(g, 0.92);
 
 export class StaticBatch {
