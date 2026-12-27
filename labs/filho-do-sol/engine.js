@@ -109,7 +109,7 @@ export function createGame({
   const backdrop = sky(scene, renderer),
     vfx = effects(scene)
   const shield = new T.Mesh(new T.IcosahedronGeometry(1.55, 2), new T.MeshBasicMaterial({
-    color: 0xdda6ff,
+    color: 0xffbf55,
     opacity: .31,
     wireframe: true,
     transparent: true,
@@ -127,7 +127,7 @@ export function createGame({
     knock = V()
   const held = k => input.has(k)
   let world, mission, kind, zone, hero, enemy, index, goal, prop, stats
-  let yaw, pitch, bank, manual, zoom, photoMode, time, elapsed, age, progress, carrying, tilt, cover, sun, gravity
+  let duelFrame, yaw, pitch, bank, manual, zoom, photoMode, time, elapsed, age, progress, carrying, tilt, cover, sun, gravity
   let guard, dodge, hurt, cooldown, blast, combo, action, actTime, lock, scan, energy, foe, clock, nextEvent, ending
   const buttons = [...$('pad').children]
 
@@ -159,7 +159,7 @@ export function createGame({
     hero.root.scale.setScalar(1)
     p.copy(point([0, 24, 70]));
     v.set(0, 0, 0)
-    yaw = bank = manual = time = elapsed = combo = guard = dodge = hurt = cooldown = blast = actTime = scan = ending = 0
+    duelFrame = yaw = bank = manual = time = elapsed = combo = guard = dodge = hurt = cooldown = blast = actTime = scan = ending = 0
     pitch = -.055;
     zoom = 1;
     photoMode = false
@@ -518,7 +518,7 @@ export function createGame({
     }
     return active
   }
-  // Prisma conserva a carga ao recuar. Gelo, eclipse e contra-ataque
+  // O Filho do Sol conserva a carga ao recuar. Gelo, eclipse e contra-ataque
   // interrompem o ciclo ofensivo. Os ataques à rede usam a integridade local.
   function combat(dt, dist) {
     foe.awake ||= dist < 52 || foe.hp < 100
@@ -567,7 +567,7 @@ export function createGame({
           foe.seq++
           if (foe.seq % 3 === 0 && dist > 9) {
             stats.integrity -= 14;
-            notice('Prisma atingiu a rede')
+            notice((mission.avatar ? 'Ícaro' : 'O Filho do Sol') + ' atingiu a rede')
           } else if (dist < 5) {
             damage(11 + power * 7);
             pose('hurt', .18)
@@ -576,9 +576,9 @@ export function createGame({
             damage(7 + power * 6)
           }
           foe.timer = 3.2 - power * 1.55;
-          foe.power -= 10
+          foe.power = max(0, foe.power - 10)
         }
-        if (foe.seq && foe.timer > 3.01 - power * 1.55 && dist >= 5 && dist < 65) vfx.beam(target, p, 0xd176ff)
+        if (foe.seq && foe.timer > 3.01 - power * 1.55 && dist >= 5 && dist < 65) vfx.beam(target, p, 0xffaa32)
       }
     }
     target.addScaledVector(knock, dt);
@@ -597,10 +597,11 @@ export function createGame({
     enemy.root.rotation.y = -atan2(p.x - target.x, target.z - p.z)
     enemy.update(dt, {
       time,
+      solar: power,
       action: foe.shield ? 'guard' : foe.hit > 0 ? 'hurt' : foe.timer < .4 ? 'punch' : foe.stun > 0 ? 'guard' : '',
       speed: knock.length()
     })
-    $('boss').textContent = (mission.avatar ? 'Ícaro' : 'Prisma') + '  ' + round(max(0, foe.hp)) + '% · Luz ' + round(foe
+    $('boss').textContent = (mission.avatar ? 'Ícaro' : 'Filho do Sol') + '  ' + round(max(0, foe.hp)) + '% · Luz ' + round(foe
       .power) + '%'
   }
 
@@ -630,11 +631,16 @@ export function createGame({
     } else if (type === 'birth') {
       if (close || progress > 0) {
         progress = min(1, progress + dt / 4.5)
-        enemy.root.scale.setScalar(.05 + .95 * progress)
-        enemy.root.rotation.y = progress * PI * 3
+        // Entrada do vilão em contraluz. O movimento desacelera até
+        // o visor estar de frente para a câmera, no eixo da estrela.
+        const reveal = T.MathUtils.smoothstep(progress, .04, .84)
+        vfx.coalesce(target, progress, config.reduce)
+        enemy.root.scale.setScalar(.05 + .95 * reveal)
+        enemy.root.rotation.y = PI + atan2(.25, 1) - (config.reduce ? 0 : PI * (1 - reveal))
         enemy.update(dt, {
           time,
-          action: 'guard'
+          solar: reveal,
+          action: progress < .63 ? 'guard' : ''
         })
         if (blast <= 0) {
           vfx.burst(target, 0xffa725, 1.6 - progress);
@@ -643,7 +649,7 @@ export function createGame({
         }
         if (progress === 1) done()
       }
-      tip = progress ? 'Prisma em formação' : 'Aproxime-se do núcleo'
+      tip = progress ? 'O Filho do Sol desperta' : 'Aproxime-se do núcleo'
     } else if (carrying) {
       const tower = type === 'cargo'
       if (tower) {
@@ -711,7 +717,7 @@ export function createGame({
       vfx.ring.lookAt(p)
       const radius = type === 'fly' ? 5 : carrying ? 4 : type === 'cargo' ? 3 : 2.3
       vfx.ring.scale.setScalar(radius * (1 + .035 * sin(time * 3)))
-      const color = carrying ? 0x41e8ff : type === 'fight' ? 0xcb72ff : 0xffb13f
+      const color = carrying ? 0x41e8ff : type === 'fight' ? 0xff8332 : 0xffb13f
       vfx.ring.material.color.setHex(color);
       vfx.ring.children[0].material.color.setHex(color)
     } else $('guide').textContent = zone === 'orbit' ? 'Desça para voltar à superfície' : zone === 'sun' ?
@@ -743,6 +749,17 @@ export function createGame({
       camera.position.y += .92
       camera.position.addScaledVector(vec(yaw + PI / 2), .57)
     }
+    // Nos duelos a câmera abre para o lado, mantendo os dois corpos
+    // visíveis quando a distância cai. A mira manual assume a prioridade.
+    const duel = goal?.type === 'fight' && !manual && config.assist && !config.reduce
+    const framing = duel ? 1 - T.MathUtils.smoothstep(p.distanceTo(target), 3, 12) : 0
+    duelFrame = lerp(duelFrame, framing, smooth(4.8, dt))
+    if (!photoMode && duelFrame > .001) {
+      const lateral = vec(yaw + PI / 2)
+      const offset = distance * (camera.aspect < .8 ? .46 : .78)
+      camera.position.addScaledVector(lateral, duelFrame * offset * zoom)
+      camera.position.addScaledVector(looking, duelFrame * distance * .32 * zoom)
+    }
     const ray = new T.Ray(focus, camera.position.clone().sub(focus).normalize())
     for (const box of world.obstacles) {
       const hit = ray.intersectBox(box, V())
@@ -754,7 +771,11 @@ export function createGame({
       camera.position.y += 3.5
       focus.y -= 4
     }
-    camera.lookAt(photoMode ? focus : focus.addScaledVector(looking, 6))
+    if (!photoMode) {
+      focus.addScaledVector(looking, 6 - 4.7 * duelFrame)
+      focus.y -= .3 * duelFrame
+    }
+    camera.lookAt(focus)
     const birth = goal?.type === 'birth',
       eclipse = goal?.type === 'eclipse'
     if (!photoMode && progress > 0 && (birth || eclipse) && !manual) {
@@ -762,9 +783,10 @@ export function createGame({
       const axis = V(zone === 'sun' ? -.25 : -.48, .24, -1).normalize()
       const aim = target.clone()
       if (eclipse) aim.y += 3.6
-      const d = birth ? 6 - 3.1 * progress : 10
+      const d = birth ? 5.8 - 3.25 * T.MathUtils.smoothstep(progress, .05, .95) : 10
       const vantage = aim.clone().addScaledVector(axis, -d)
-      if (birth && !config.reduce) vantage.x += 1.8 * sin(PI * progress)
+      if (birth && !config.reduce) vantage.x += 1.05 * sin(PI * progress)
+      if (birth) vantage.y -= .22 * progress
       const t = config.reduce ? 1 : min(1, progress * 5)
       const oldView = camera.quaternion.clone()
       camera.position.lerp(vantage, t);
@@ -772,7 +794,9 @@ export function createGame({
       camera.quaternion.slerp(oldView, 1 - t)
     }
     if (!config.reduce && !photoMode) camera.rotateZ(-bank * .058 + (hurt > 0 ? sin(time * 56) * hurt * .024 : 0))
-    camera.fov = lerp(camera.fov, photoMode ? 50 : 56 + boost * 19, smooth(5, dt))
+    const revealShot = birth && progress > 0 && !manual
+    const fov = photoMode ? 50 : revealShot ? 52 : 56 + boost * 19
+    camera.fov = lerp(camera.fov, fov, smooth(5, dt))
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld()
     backdrop(zone, camera, p, sun, cover, time, mission.weather === 'storm')
@@ -842,6 +866,7 @@ export function createGame({
     hero.root.rotation.y = -yaw
     hero.update(dt, {
       time,
+      solar: sun * energy / 100,
       speed: v.length(),
       climb: v.y / max(1, v.length()),
       bank,

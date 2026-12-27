@@ -255,7 +255,7 @@ function free(back = menu) {
       freeZone = k;
       refresh()
     }]), refresh)],
- ['Piloto · ' + (avatar ? 'Prisma' : 'Ícaro'), () => {
+ ['Piloto · ' + (avatar ? 'Filho do Sol  (vilão)' : 'Ícaro  (herói)'), () => {
       avatar = !avatar;
       refresh()
     }],
@@ -445,7 +445,7 @@ function finish(ok, stats) {
     if (kind === 'story') checkpoint(game.index, stats, true)
     panel(kind === 'bonus' ? 'Desafio concluído' : 'Fim do voo', kind === 'story' ? 'Uma nova manhã' : 'Missão cumprida',
       kind === 'story' ?
-      'A Aurora volta a transmitir. Pela primeira vez, Prisma vê as luzes das cidades sem precisar tomá-las para si. Ícaro desliga o rádio e observa o nascer do Sol.' :
+      'A Aurora volta a transmitir. Pela primeira vez, o Filho do Sol vê as luzes das cidades sem precisar tomá-las para si. Ícaro desliga o rádio e observa o nascer do Sol.' :
       'Pessoas salvas · ' + stats.rescued, [['Menu principal', menu, 'primary'], ['Voar livremente', free]])
   }
 }

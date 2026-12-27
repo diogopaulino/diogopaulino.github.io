@@ -17,19 +17,19 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 // Uma amostra por acabamento. RGB da primeira textura modula o brilho próprio,
 // G e B da segunda guardam a rugosidade e a fração metálica. Assim todas as
 // peças rígidas ligadas a um mesmo osso usam uma única chamada de desenho.
-function palette(prisma) {
+function palette(solar) {
   const surfaces = [
     // albedo, rugosidade, metal, emissão
     [0x0b1220, .69, .11], // tecido flexível
-    [prisma ? 0x170f24 : 0x0c1b31, .41, .32], // malha
-    [prisma ? 0x40245b : 0x143351, .31, .51], // armadura
-    [prisma ? 0xb792da : 0xda993e, .28, .69], // latão
-    [prisma ? 0xd9b7ff : 0xffdc87, .21, .43], // borda polida
-    [prisma ? 0xd8bfff : 0xffe4ae, .21, .15, prisma ? 0xa542ff : 0xffad26],
-    [prisma ? 0x160924 : 0x924215, .15, .54], // vidro fumê
-    [prisma ? 0x7e36c8 : 0xe79122, .12, .71], // vidro iluminado
-    [prisma ? 0x4c1c83 : 0xb64312, .55, .22], // junta
-    [prisma ? 0x653a94 : 0x244365, .32, .40], // chanfro
+    [solar ? 0x211b19 : 0x0c1b31, .41, .32], // malha
+    [solar ? 0x49372d : 0x143351, .31, .51], // armadura
+    [solar ? 0xd27c24 : 0xda993e, .28, .69], // latão
+    [solar ? 0xffc44f : 0xffdc87, .21, .43], // borda polida
+    [solar ? 0xf58418 : 0xffe4ae, .21, .15, solar ? 0xff7706 : 0xffad26],
+    [solar ? 0x281309 : 0x924215, .15, .54], // vidro fumê
+    [solar ? 0xff9f22 : 0xe79122, .12, .71], // vidro iluminado
+    [solar ? 0x88320e : 0xb64312, .55, .22], // junta
+    [solar ? 0x81553a : 0x244365, .32, .40], // chanfro
   ];
 
   function atlas(pixel) {
@@ -202,16 +202,45 @@ function helmet(head, paint, enemy) {
     disc(5, x * 1.158, .141, .012, .016, .007, 'x', 8);
     cord(3, [[s * .053, .21, -.141], [s * .063, .26, -.078], [s * .057, .283, 0],
       [s * .05, .253, .092], [s * .05, .201, .127], [s * .041, .102, .131]], .006);
+    // Os cristais crescem em dois planos a partir dos conectores laterais.
+    if (enemy) {
+      shell(3, [
+        [.147, .017, .024, .022, s * .132], [.208, .032, .043, .049, s * .15],
+        [.254, .028, .036, .069, s * .161], [.263, .023, .032, .078, s * .166]
+      ], 6);
+      shell(5, [
+        [.245, .018, .028, .064, s * .162], [.317, .032, .039, .088, s * .184],
+        [.491, 0, 0, .161, s * .235]
+      ], 5);
+      shell(4, [
+        [.201, .013, .021, .024, s * .14], [.281, .014, .018, .046, s * .191],
+        [.352, 0, 0, .082, s * .224]
+      ], 5);
+      cord(3, [[s * .162, .246, .038], [s * .184, .316, .048], [s * .236, .49, .16]], .005);
+      continue;
+    }
     // Aletas varridas em direção à nuca.
     shell(3, [
       [.126, .009, .016, .019, s * .139], [.149, .012, .041, .031, s * .145],
       [.193, .013, .057, .07, s * .138], [.219, .009, .056, .114, s * .127],
-      [enemy ? 0.45 : .252, 0, 0, .19, s * (enemy ? 0.235 : .116)]
+      [.252, 0, 0, .19, s * .116]
     ], 6);
     cord(4, [[s * .146, .135, .023], [s * .15, .178, .059], [s * .135, .222, .125], [s * .116, .252, .19]], .004);
   }
   for (let i = 0; i < 3; i++) cord(i === 0 ? 5 : 9, [[-.026, .122 + i * .015, .134], [0, .115 + i * .015, .14], [.026, .122 +
     i * .015, .134]], .004);
+  if (enemy) {
+    // Máscara segmentada sobre os sensores solares, sem face humana.
+    shell(1, [
+      [.072, .01, .018, -.139], [.135, .024, .021, -.166],
+      [.207, .028, .024, -.164], [.271, .018, .021, -.091], [.297, 0, 0, -.04]
+    ], 5);
+    cord(5, [[0, .107, -.171], [0, .17, -.19], [0, .21, -.189], [0, .266, -.119]], .006);
+    for (const s of [-1, 1]) {
+      cord(1, [[s * .048, .083, -.153], [s * .062, .143, -.163], [s * .084, .225, -.129]], .012);
+      cord(3, [[s * .022, .106, -.17], [s * .069, .124, -.16], [s * .13, .144, -.088]], .009);
+    }
+  }
   finish('Elmo');
 }
 
@@ -244,7 +273,7 @@ function breastplate(chest, paint, enemy) {
   for (let i = 0; i < 2; i++) {
     const h = .061 + .049 * i;
     shell(3, [[h, .201 - i * .013, .132 - i * .009, 0, 0, -.02], [h + .011, .2 - i * .013, .133 - i * .009, 0, 0, -.02]],
-    20);
+      20);
   }
   disc(3, 0, .07, -.131, .047, .019, 'z', 6);
   disc(0, 0, .07, -.142, .033, .006, 'z', 6);
@@ -272,6 +301,10 @@ function breastplate(chest, paint, enemy) {
           [.518, .062, .082, .249, s * (x + .117)], [.69, .044, .072, .279, s * (x + .178)],
           [.962 + .158 * i, 0, 0, .399 + i * .12, s * (.71 - .123 * i)]
         ], 5);
+        // Aresta incandescente dos coletores dorsais.
+        const tip = [s * (.71 - .123 * i), .962 + .158 * i, .399 + i * .12];
+        cord(5, [[s * (x + .106), .52, .171], [s * (x + .17), .686, .207], tip], .012);
+        cord(5, [[s * (x + .106), .52, .322], [s * (x + .17), .686, .345], tip], .009);
       }
       cord(5, [[s * .122, .32, .141], [s * .313, .47, .186], [s * .442, .66, .237], [s * .575, .82, .322]], .013);
     }
@@ -312,6 +345,16 @@ function arm(shoulder, elbow, wrist, fingers, paint, enemy) {
     [-.092, .088, .094, 0, 0, 0, -.012]], 12, .76, 1.85);
   b.cord(3, [[.066, -.077, -.064], [.06, -.134, -.074], [.071, -.212, -.047], [.062, -.274, -.012]]);
   b.cord(3, [[.067, -.083, .069], [.076, -.167, .055], [.071, -.208, .04], [.061, -.277, .014]]);
+  if (enemy) {
+    // Aro de dissipação em torno das juntas dos braços.
+    b.shell(2, [[-.054, .123, .122, 0, .022, 0, -.028],
+      [.014, .148, .144, 0, .033, 0, .009], [.082, .11, .129, 0, .018, 0, .021],
+      [.119, .079, .074, 0, .009], [.123, 0, 0]], 8);
+    b.shell(5, [[.007, .152, .149, 0, .033, 0, .009],
+      [.021, .149, .148, 0, .033, 0, .012]], 8);
+    b.shell(3, [[.098, .104, .093, 0, .034], [.128, .061, .049, .016, .073],
+      [.174, 0, 0, .042, .177]], 6);
+  }
   b.finish('Ombreira');
 
   b = sculpt(elbow, paint);
@@ -400,8 +443,8 @@ function leg(hip, knee, ankle, paint) {
 // arrasto e inércia em passos fixos de Verlet. As dobras laterais de cada
 // seção seguem ondas defasadas para manter o custo constante no celular.
 function solarMantle(chest) {
-  const cols = 32,
-    rows = 24,
+  const cols = 44,
+    rows = 30,
     ds = 1.264 / rows,
     step = 1 / 90;
   const g = new THREE.PlaneGeometry(1, 1, cols, rows);
@@ -413,12 +456,18 @@ function solarMantle(chest) {
     for (let x = 0; x < 512; x++) {
       const a = Math.min(x, 511 - x),
         b = Math.min(a, y);
-      const trim = b <= 3 || abs(b - 10) < 1 || (y < 24 && abs(y - 14 - 9 * abs(sin(x * PI / 64))) < 1.8);
+      // Bainha dupla e raios bordados. O fio muda de direção em cada
+      // ponta para refletir a luz das dobras sem precisar de um decalque.
+      const ray = Math.max(0, 1 - abs(x - 255.5) / 236);
+      const border = 16 + 37 * ray + 44 * Math.max(0, 1 - abs(x - 255.5) / 64);
+      const trim = b <= 3 || abs(b - 10) < 1.4 || abs(y - border) < 1.6 ||
+        abs(y - border - 6) < 1 || (y < border && abs((a + y * .52) % 19 - 9) < 1.45);
+      const sheen = .928 + .04 * cos(x * .131 + y * .013) + .032 * sin(x * .239 - y * .025);
       const weave = .927 + .045 * sin(x * 1.31 + y * 1.43) + .026 * cos(y * 1.65 - x * 1.68);
       const i = 4 * (512 * y + x);
-      texels[i] = (trim ? 251 : 231) * weave;
-      texels[i + 1] = (trim ? 160 : 49 + 39 * a / 256) * weave;
-      texels[i + 2] = (trim ? 59 : 11) * weave;
+      texels[i] = (trim ? 252 : 247) * weave * sheen;
+      texels[i + 1] = (trim ? 185 : 64 + 43 * a / 256) * weave * sheen;
+      texels[i + 2] = (trim ? 78 : 12) * weave;
       texels[i + 3] = 255;
     }
   }
@@ -437,11 +486,14 @@ function solarMantle(chest) {
     }
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(tints, 3));
-  const material = new THREE.MeshStandardMaterial({
+  const material = new THREE.MeshPhysicalMaterial({
     color: 0xfff2de,
-    roughness: .75,
-    metalness: .06,
-    emissive: 0x320c00,
+    roughness: .65,
+    metalness: .015,
+    sheen: .54,
+    sheenColor: 0xff9239,
+    sheenRoughness: .54,
+    emissive: 0x381000,
     emissiveMap: map,
     map,
     side: THREE.DoubleSide,
@@ -459,12 +511,19 @@ function solarMantle(chest) {
   const temp = V(),
     delta = V();
   let accumulated = 0,
-    phase = 0;
+    phase = 0,
+    tension = 0,
+    pressure = 0;
   return (dt, fly, bank, speed, pitch, recoil) => {
+    const target = smoothstep(speed, 12, 85) * fly;
+    // O tecido responde com atraso à aceleração e às curvas.
+    const rate = 1 - Math.exp(-dt * 6);
+    tension = lerp(tension, target, rate);
+    pressure = lerp(pressure, bank, rate);
     accumulated += Math.min(.075, dt);
     while (accumulated >= step) {
       accumulated -= step;
-      phase += (3.7 + fly * 7 + Math.min(7, speed * .055)) * step;
+      phase += (3.5 + fly * 6 + Math.min(5, speed * .05)) * step;
       for (let j = 1; j <= rows; j++) {
         const v = j / rows,
           node = spine[j];
@@ -474,10 +533,11 @@ function solarMantle(chest) {
         node.add(delta);
         // Projeção da gravidade no referencial do peito e pressão do vento
         // proporcional a v², com limite para estabilidade no voo supersônico.
-        const wind = Math.min(35, speed * speed * .075);
-        node.x += (-bank * (8 + fly * 17) + 1.9 * sin(phase * .59 - 4 * v)) * step * step;
+        const wind = Math.min(47, speed * speed * .057);
+        node.x += (-pressure * (8 + fly * 17) + 1.9 * sin(phase * .59 - 4 * v) + 5 * tension) * step * step;
         node.y -= (9.81 * cos(pitch) + wind + fly * 9 + recoil * 12) * step * step;
-        node.z += (9.81 * sin(pitch) + 1.45 + fly * 11 + recoil * 18 + (2 + fly * 11) * sin(phase - v * 9)) * step * step;
+        node.z += (9.81 * sin(pitch) + 1.45 + fly * 11 + recoil * 18 + 18 * (target - tension) + (2 + fly * 11 - tension *
+          5) * sin(phase - v * 9)) * step * step;
       }
       // Conserva o comprimento dos elos e exclui o volume do dorso e das botas.
       for (let k = 0; k < 5; k++) {
@@ -488,7 +548,7 @@ function solarMantle(chest) {
           delta.multiplyScalar((1 - ds / Math.max(.0001, delta.length())) * (j === 1 ? 1 : .5));
           if (j > 1) a.add(delta);
           b.sub(delta);
-          b.z = Math.max(.157 + .088 * smoothstep(j, 4, 14), b.z);
+          b.z = Math.max(.157 + .088 * smoothstep(j, 5, 17), b.z);
           b.x = clamp(b.x, -j * .024, j * .024);
         }
       }
@@ -504,24 +564,76 @@ function solarMantle(chest) {
     for (let j = 0; j <= rows; j++) {
       const v = j / rows,
         node = spine[j],
-        spread = .213 + (.22 + .055 * fly) * v ** .77;
+        spread = .213 + (.22 + .055 * fly - .096 * tension) * v ** .77;
       for (let i = 0; i <= cols; i++) {
         const u = i / cols * 2 - 1,
           edge = abs(u);
-        const flutter = sin(phase - v * 10 + u * 3.2);
-        const fold = sin(PI * u * 3.16 + 1.1 * v + flutter * .75 * v);
+        const flutter = sin(phase - v * 10 + u * 3.2) * (1 - .31 * tension);
+        const fold = sin(PI * u * 3.16 + 1.1 * v + flutter * .75 * v) +
+          .23 * sin(PI * u * 7.1 - 2.2 * v + flutter);
         const drop = (.026 + .062 * fly) * (1 - edge) * v ** 3;
         const x = node.x + u * spread * (1 + .066 * v * flutter);
         const y = node.y - drop + .028 * v * flutter + .021 * edge ** 3 * v * sin(phase * 1.3 - v * 7);
-        let z = node.z + (.023 + .052 * v) * fold + .06 * v * flutter + bank * u * v * .125 + .126 * v * fly * (1 + sin(
-          phase * .68 - v * 5 + u)) * .51;
+        let z = node.z + (.023 + .052 * v) * fold + .06 * v * flutter + pressure * u * v * .125 + (.126 - .072 * tension) *
+          v * fly * (1 + sin(
+            phase * .68 - v * 5 + u)) * .51;
         // A parte superior fica sob o reator e junto às fivelas.
-        z = lerp(.165 - .063 * u * u, Math.max(.158 + .124 * smoothstep(v, .41, .83), z), smoothstep(v, .11, .24));
+        const anchor = .176 - (.096 - .043 * smoothstep(v, .015, .061)) * u * u;
+        const free = smoothstep(v, .219 - .095 * edge, .34 - .105 * edge);
+        z = lerp(anchor, Math.max(.162 + .117 * smoothstep(v, .41, .83), z), free);
         p.setXYZ(j * (cols + 1) + i, x, y, z);
       }
     }
     p.needsUpdate = true;
     g.computeVertexNormals();
+  };
+}
+
+// Halos locais dos coletores e do núcleo. São somados com teste de
+// profundidade, sem iluminar a tela inteira quando a entidade se aproxima.
+function collectors(chest, paint) {
+  const positions = [0, .493, -.245, 0, .464, .258];
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 3; i++) positions.push(s * (.71 - .123 * i), .962 + .158 * i, .399 + i * .12);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  const pixels = new Uint8Array(64 * 64 * 4);
+  for (let y = 0; y < 64; y++)
+    for (let x = 0; x < 64; x++) {
+      const i = 4 * (y * 64 + x);
+      const u = (x - 31.5) / 32,
+        v = (y - 31.5) / 32;
+      const radius = Math.hypot(u, v);
+      const glow = Math.pow(Math.max(0, 1 - radius), 3);
+      const glint = Math.exp(-v * v * 970) * Math.max(0, 1 - Math.abs(u));
+      pixels[i] = 255;
+      pixels[i + 1] = 174;
+      pixels[i + 2] = 62;
+      pixels[i + 3] = Math.min(255, 255 * glow + 104 * glint);
+    }
+  const map = new THREE.DataTexture(pixels, 64, 64);
+  map.magFilter = map.minFilter = THREE.LinearFilter;
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.needsUpdate = true;
+  const sparks = new THREE.PointsMaterial({
+    map,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+  });
+  const lights = new THREE.Points(g, sparks);
+  lights.name = 'Coroa dos coletores';
+  chest.add(lights);
+  const cold = new THREE.Color(0x5d718a),
+    hot = new THREE.Color(0xffe3aa);
+  return (solar, time, burst) => {
+    const light = clamp(solar, 0, 1);
+    const pulse = .92 + .08 * sin(time * 6);
+    sparks.opacity = light * pulse;
+    sparks.size = .37 + .58 * light + .17 * burst;
+    paint.material.color.copy(cold).lerp(hot, light);
+    paint.material.emissiveIntensity = .012 + light * (2.9 * pulse + burst * 1.7);
   };
 }
 
@@ -536,13 +648,14 @@ function joint(parent, name, x = 0, y = 0, z = 0) {
 export function createHero(enemy = false) {
   const paint = palette(enemy);
   const root = new THREE.Group();
-  root.name = enemy ? 'Prisma' : 'Ícaro';
+  root.name = enemy ? 'Filho do Sol' : 'Ícaro';
   const pose = joint(root, 'Centro');
   const chest = joint(pose, 'Tronco');
   const neck = joint(chest, 'Cervical', 0, .685, 0);
   helmet(neck, paint, enemy);
   breastplate(chest, paint, enemy);
   const cape = enemy ? null : solarMantle(chest);
+  const solarGlow = enemy ? collectors(chest, paint) : null;
 
   const limbs = [-1, 1].map(s => {
     const upper = joint(chest, 'Clavícula', s * .244, .561, 0);
@@ -623,7 +736,7 @@ export function createHero(enemy = false) {
 
   function update(dt, state) {
     const {
-      time = 0, speed = 0, grounded = false, action = '', bank = 0, climb = 0
+      time = 0, speed = 0, grounded = false, action = '', bank = 0, climb = 0, solar = 1
     } = state;
     if (action !== previousAction) {
       if (action === 'punch' || action === 'kick') activeSide *= -1;
@@ -655,16 +768,21 @@ export function createHero(enemy = false) {
     stride += dt * Math.min(14, speed * 3.75);
     // A diagonal do tronco mantém o horizonte no campo da viseira e torna
     // legível a silhueta na câmera de perseguição acima das costas.
-    pitch = lerp(pitch, (-1.21 + Math.asin(clamp(climb, -.96, .96)) * .81) * fly, ease(11));
+    const sprint = smoothstep(speed, 14, 80);
+    const elevation = Math.asin(clamp(climb, -.96, .96));
+    pitch = lerp(pitch, (-1.195 - .238 * sprint + elevation * .82) * fly, ease(11));
     direction = lerp(direction, clamp(bank, -1, 1), ease(9));
-    roll = lerp(roll, .143 * fly - direction * (.23 + fly * .65) - dodge * .95 * Math.sign(direction || 1), ease(9));
+    roll = lerp(roll, (.136 + .085 * sprint + .037 * sin(time * 1.9)) * fly - direction * (.23 + fly * .65) - dodge * .95 * Math
+      .sign(direction || 1), ease(9));
     const breathe = sin(time * 2.46);
     pose.position.y = hover * (.034 * sin(time * 2.2) + .025 * fly) - walk * (.004 + .105 * sin(stride) ** 2);
     pose.rotation.set(pitch + .26 * hurt + .2 * kick, 0, roll, 'ZXY');
-    chest.rotation.set(.017 * breathe - .045 * carry - .17 * guard - .18 * punch - .15 * walk,
+    chest.rotation.set(.017 * breathe + .087 * fly - .045 * carry - .17 * guard - .18 * punch - .15 * walk,
       .44 * punch * activeSide - .24 * kick * activeSide + .17 * walk * sin(stride) + direction * .18,
       .03 * walk * sin(stride) - .14 * hurt);
-    neck.rotation.set(-pitch * .76 - .025 * breathe + .12 * walk + .12 * guard - .16 * hurt + .1 * heat,
+    // Mantém o visor na trajetória sem forçar a cervical durante o mergulho.
+    const gaze = clamp(-pitch + (elevation - .095) * fly, 0, 1.285);
+    neck.rotation.set(gaze - .025 * breathe + .12 * walk + .12 * guard - .16 * hurt + .1 * heat,
       -direction * .32 - chest.rotation.y * .76 + .1 * sin(time * .86) * (1 - fly), -.25 * roll);
     for (const j of limbs) {
       const {
@@ -689,27 +807,31 @@ export function createHero(enemy = false) {
       // e o outro atua como estabilizador lateral.
       const reach = fly * (enemy ? 0.08 : lead ? 1 : 0);
       shoulder.rotation.set(
-        -.145 + .04 * s * breathe - .44 * walk * step + 2.79 * reach - .11 * (fly - reach) +
+        -.145 + .04 * s * breathe - .44 * walk * step + (2.73 + .15 * sprint) * reach - .11 * (fly - reach) +
         1.72 * hit + .86 * ready + .54 * ice + 1.36 * grab + 1.01 * carry - .47 * hurt - .31 * kick,
         .09 * fly - .12 * reach + .15 * ready + .35 * carry + .17 * grab,
-        .219 + .105 * hover + .13 * enemy + .125 * fly - .67 * reach - .24 * hit - .16 * ready + .36 * ice + .67 * dodge +
+        .219 + .105 * hover + .13 * enemy + (.125 - .065 * sprint) * fly - (.67 - .13 * sprint) * reach - .24 * hit - .16 *
+        ready + .36 * ice + .67 * dodge +
         .39 * hurt - .2 * carry - .19 * grab,
         'ZXY'
       );
-      elbow.rotation.x = .268 + .07 * hover + .23 * walk - .27 * reach - .24 * hit + 1.25 * ready +
+      elbow.rotation.x = .268 + .07 * hover + .23 * walk - .27 * reach + .18 * (1 - lead) * fly - .24 * hit + 1.25 * ready +
         .52 * carry + .24 * grab + .32 * ice + .37 * kick;
       wrist.rotation.set(.035 - .24 * carry, .1 + .38 * guard, .06 + .24 * grab);
       fingers.rotation.z = -clamp(.59 + .63 * fly + .67 * punch + .68 * ready - .46 * grab - .34 * carry - .61 * ice, .12,
         1.26);
-      const legTrail = hover * (1 - fly) * (.038 * sin(time * 2.08 + s * .43));
+      const legTrail = hover * (1 - fly) * (.038 * sin(time * 2.08 + s * .43)) +
+        fly * ((1 - lead) * .195 + .047 * sin(time * 2.1 + s) - .035 * sprint);
       hip.rotation.set(.021 + .51 * walk * step + .31 * lift * walk + tuck + legTrail + 1.55 * snap + .18 * guard,
         -.1 * walk, .079 + .12 * hover - .15 * fly + .08 * dodge + .13 * hurt);
-      knee.rotation.x = -.047 - .73 * lift * walk - 1.64 * tuck - .19 * fly * (1 - lead) - .21 * guard - .1 * snap;
+      knee.rotation.x = -.047 - .73 * lift * walk - 1.64 * tuck - (.47 - .12 * sprint) * fly * (1 - lead) - .21 * guard - .1 *
+        snap;
       ankle.rotation.set(.025 - .68 * hover - .17 * fly - .49 * walk * step + .44 * lift * walk + .44 * tuck + .65 * snap, -
         .14, .03);
     }
     if (grounded) floorContact();
-    paint.material.emissiveIntensity = 1.29 + .19 * sin(time * 4) + 1.65 * (heat + ice) + .69 * fly;
+    if (solarGlow) solarGlow(solar, time, heat + ice + punch);
+    else paint.material.emissiveIntensity = 1.29 + .19 * sin(time * 4) + 1.65 * (heat + ice) + .69 * fly;
     if (cape) cape(dt, fly, direction, speed, pitch, hurt);
     initialized = true;
   }

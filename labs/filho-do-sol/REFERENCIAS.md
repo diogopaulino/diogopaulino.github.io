@@ -2,6 +2,35 @@
 
 Este índice separa a pesquisa sobre *Superman IV: The Quest for Peace* (1987) da criação de *Filho do Sol*. A numeração de 1 a 70 abaixo remete ao pedido original. O filme não apresenta uma divisão oficial nesses seis atos. A história, os personagens, as missões e as regras de *Filho do Sol* pertencem ao novo jogo. A tabela de pesquisa não mede o que foi implementado.
 
+## Ficha do filme de 1987
+
+**Superman IV: Em Busca da Paz** (*Superman IV: The Quest for Peace*) foi dirigido por Sidney J. Furie. **Superman e Clark Kent são as duas identidades do protagonista**, interpretado por Christopher Reeve. Lex Luthor cria o **Homem Nuclear**. O papel físico e a voz desse adversário têm créditos diferentes.
+
+| Personagem no filme | Intérprete | Observação |
+|---|---|---|
+| Superman / Clark Kent | Christopher Reeve | Protagonista. O catálogo brasileiro também usa a tradução Super-Homem. |
+| Homem Nuclear (*Nuclear Man*) | Mark Pillow | Adversário alimentado pela energia solar. |
+| Lex Luthor | Gene Hackman | Também dá voz ao Homem Nuclear na versão original em inglês. |
+| Lois Lane | Margot Kidder | Repórter do *Daily Planet*. |
+| Lenny | Jon Cryer | Sobrinho de Lex Luthor. |
+| Lacy Warfield | Mariel Hemingway | Filha do novo proprietário do jornal. |
+| David Warfield | Sam Wanamaker | Empresário que assume o jornal. |
+| Perry White | Jackie Cooper | Editor do *Daily Planet*. |
+| Jimmy Olsen | Marc McClure | Fotógrafo do jornal. |
+| Jeremy | Damian McLawhorn | Menino que escreve a carta ao herói. |
+| Capitão dos cosmonautas | Boris Isarov | Tripulação em órbita. |
+| Cosmonauta em atividade extraveicular | Eugene Lipinski | Tripulante do lado de fora da estação. |
+| Demais cosmonautas | Dorota Zięciowska e Jiří Stanislav | O elenco consultado identifica os papéis pela função. |
+
+**O nome Filho do Sol** foi escolhido para o vilão do jogo. Nos créditos consultados o antagonista cinematográfico aparece como *Nuclear Man*. Ícaro e Lia pertencem à aventura original e não são nomes alternativos do elenco de 1987.
+
+### Fontes dos nomes
+
+- A [sinopse oficial da DC](https://www.dc.com/movies/superman-iv-the-quest-for-peace-1987) identifica o herói, o criador do vilão e Mark Pillow.
+- A [ficha brasileira no JustWatch](https://www.justwatch.com/br/filme/superman-iv-em-busca-da-paz) registra *Em Busca da Paz* e a tradução *Homem Nuclear*.
+- Os [créditos do Rotten Tomatoes](https://www.rottentomatoes.com/m/superman_iv_the_quest_for_peace/cast-and-crew) distinguem a atuação de Mark Pillow e a voz de Gene Hackman.
+- A [ficha de elenco do TMDB em português](https://www.themoviedb.org/movie/11411-superman-iv-the-quest-for-peace/cast?language=pt-BR) completa a identificação de Jeremy e dos cosmonautas.
+
 ## Fontes e alcance da pesquisa
 
 - **DC** — [ficha oficial, sinopse e galeria](https://www.dc.com/movies/superman-iv-the-quest-for-peace-1987). A ficha identifica Sidney J. Furie na direção e Lawrence Konner, Mark Rosenthal e Christopher Reeve na escrita. Foram examinadas as seis fotos da galeria. Uma foto de divulgação pode diferir do enquadramento exibido nos cinemas.

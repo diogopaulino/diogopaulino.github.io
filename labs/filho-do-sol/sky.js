@@ -14,7 +14,7 @@ export function sky(scene, renderer) {
   pmrem.dispose()
   const key = new T.DirectionalLight(0xffe7bb, 3),
     fill = new T.HemisphereLight(0xceebff, 0xa18282, 1)
-  const rim = new T.DirectionalLight(0x88bfff, 1.5)
+  const rim = new T.DirectionalLight(0x9bcaff, 1.5)
   rim.position.set(-30, 45, 55)
   key.castShadow = true
   Object.assign(key.shadow.camera, {
@@ -122,9 +122,27 @@ export function sky(scene, renderer) {
    vec3 orange=vec3(1.,.45,.14);
    float visible=cover>0.?1.-smoothstep(radius*.99,radius*1.01,occult):0.;
    if(zone!=0.||day>.25||cover>.01){
-    float turb=zone==3.?fbm(sky*60.+time*.22):.5;
+    float turb=.5;
+    if(zone==3. && arc<.18+radius){
+     // Textura em coordenadas da estrela. A rotação da câmera não
+     // arrasta a granulação nem as plumas ao longo da superfície.
+     vec2 uv=(n-sun).xy/radius;
+     float heading=atan(uv.y,uv.x);
+     float fine=fbm(uv*82.+vec2(time*.32,-time*.53));
+     float convection=fbm(uv*13.+fine*.83+vec2(-time*.08,time*.12));
+     turb=smoothstep(.21,.85,convection*.62+fine*.38);
+     vec2 radial=vec2(cos(heading),sin(heading));
+     float plumes=fbm(radial*16.+ds*8.-time*.46);
+     float corona=exp(-arc*(24.+86.*(1.-plumes)));
+     col+=vec3(2.,.46,.025)*corona*(.55+plumes*3.);
+    }
     col+=orange*(exp(-arc*44.)*turb*3.+.005/(ds*ds+.008))*(.25+.75*day);
-    if(ds<radius)col=mix(vec3(1.,.09,.005),vec3(8.,3.,.34),turb)*2.;
+    if(ds<radius){
+     float limb=1.-smoothstep(radius*.65,radius,ds);
+     col=mix(vec3(1.55,.076,.003),vec3(8.,3.2,.55),turb)*(.64+.36*limb);
+    }
+    float streak=exp(-abs(n.y-sun.y)*310.)*exp(-ds*4.5);
+    col+=vec3(.68,.31,.09)*streak*day;
     col=mix(col,vec3(.002,.003,.009),visible);
     col+=orange*exp(-arc*230.)*3.;
    }
@@ -150,6 +168,7 @@ export function sky(scene, renderer) {
     u.sun.value.set(mode === 3 ? -.25 : -.48, mode === 1 ? 0.18 : .24, -1).normalize()
     key.position.copy(p).addScaledVector(u.sun.value, 110)
     key.target.position.copy(p)
+    key.color.setHex(mode===3 ? 0xffbd73 : mode===2 ? 0xf6f3ee : 0xffe4bd)
     key.intensity = day * (storm ? 2 : 4.2)
     fill.intensity = (mode ? 0.35 : 1.2) * day + .26
     rim.intensity = .54 + day * .71

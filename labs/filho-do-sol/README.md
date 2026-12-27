@@ -1,6 +1,6 @@
 # Filho do Sol
 
-Aventura de voo em terceira pessoa, em português, criada para o Playground de Diogo Paulino. Ícaro e Lia tentam recuperar o controle de uma rede de espelhos solares em 1987. Prisma é uma inteligência artificial que armazena a energia destinada às cidades.
+Aventura de voo em terceira pessoa, em português, criada para o Playground de Diogo Paulino. Ícaro e Lia tentam recuperar o controle de uma rede de espelhos solares em 1987. O vilão que dá nome ao jogo, o Filho do Sol, é uma inteligência artificial que armazena a energia destinada às cidades.
 
 ## Executar
 
@@ -12,7 +12,7 @@ O repositório publica páginas estáticas. Escolhi Three.js 0.185.1, já distri
 
 1. Selecione **Nova campanha** e **Iniciar voo**. Mantenha **W** até atravessar o anel. Com assistência ligada, avançar orienta a trajetória e freia perto do objetivo. Arrastar a câmera suspende a assistência temporariamente.
 2. Siga o marcador e segure **H** até completar a escuta. Vá até a cápsula, segure **E** para rebocar e leve-a ao sinal azul. A interface sinaliza a próxima ação e a distância em metros.
-3. Em duelos, alterne golpes e defesa. O gelo enfraquece o escudo de Prisma. Dois agarrões de perto também podem rompê-lo. Bloqueie logo antes do impacto para contra-atacar. Se o inimigo ficar longe, pode atacar a rede. O eclipse reduz a carga do adversário e a recarga do traje.
+3. Em duelos, alterne golpes e defesa. O gelo enfraquece o escudo do Filho do Sol. Dois agarrões de perto também podem rompê-lo. Bloqueie logo antes do impacto para contra-atacar. Se o inimigo ficar longe, pode atacar a rede. O eclipse reduz a carga do adversário e a recarga do traje.
 4. No porto, intercepte a torre antes de ela atingir a água. Corrija a inclinação com os comandos laterais e aproxime-se do destino com menos de 21° de inclinação.
 
 | Comando | Teclado ou mouse | Controle padrão |
@@ -41,7 +41,7 @@ A campanha contém 70 objetivos curtos em seis mapas. A divisão é própria do 
 | Pedra e vento | Serra de Mutianyu | 11 | Evacuação e transporte de granito |
 | Um rio de fogo | Etna | 12 | Resfriamento de rios de lava |
 | O lado da sombra | Lua | 13 | Inércia, refletores e defesa |
-| O coração da luz | Coroa solar | 13 | Formação de Prisma e eclipse |
+| O coração da luz | Coroa solar | 13 | Formação do Filho do Sol e eclipse |
 
 O jogo salva no começo de cada objetivo, no armazenamento local do navegador. Voltar pelo menu **Continuar** restaura o ponto, a integridade e o número de pessoas salvas. A posição de voo, os efeitos passageiros e as ações parciais são reiniciados. Nova campanha pede confirmação quando já existe uma partida. O modo **Capítulos** inicia no objetivo escolhido e segue até o fim do ato sem substituir o progresso. Os três **Desafios** são cronometrados e independentes.
 

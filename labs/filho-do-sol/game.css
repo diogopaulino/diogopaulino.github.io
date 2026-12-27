@@ -733,7 +733,7 @@ progress {
 
 #boss {
   top: var(--top);
-  color: #ecc2ff
+  color: #ffdb8a
 }
 
 #marker {
@@ -1012,4 +1012,31 @@ progress {
     opacity: 1;
     filter: none
   }
+}
+
+/* A legenda faz a leitura do título continuar até o nome do antagonista. */
+h1 span {
+  width: 86%;
+  margin: 0 auto .82em;
+  display: flex;
+  align-items: center;
+  gap: 1.3em;
+  font: italic 600 clamp(12px, min(1.17vw, 1.9dvh), 19px)/1 Barlow, sans-serif;
+  color: var(--gold);
+  letter-spacing: .4em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 6px #071020
+}
+h1 span::before, h1 span::after {
+  content: '';
+  flex: 1;
+  background: linear-gradient(90deg, transparent, #ffc262);
+  height: 1px
+}
+h1 span::after { transform: scaleX(-1) }
+@media (max-height:520px) and (orientation:landscape) {
+  h1 span { font-size: 9px; letter-spacing: .26em; gap: .6em; margin-bottom: .5em }
+}
+@media (max-width: 768px) and (orientation: portrait) {
+  #boss { top: calc(var(--top) + 146px); width: 92% }
 }

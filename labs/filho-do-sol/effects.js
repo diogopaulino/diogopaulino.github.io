@@ -61,7 +61,7 @@ export function effects(scene) {
   }
 
   function clear() {
-    shade.visible = laser.visible = ring.visible = false;
+    shade.visible = laser.visible = ring.visible = cloud.visible = false;
     for (const x of scars) x.visible = false;
     for (const x of pool) {
       x.life = 0;
@@ -142,12 +142,43 @@ export function effects(scene) {
     lamp.position.copy(to);
     lamp.intensity = 18
   }
+  // Ao materializar o vilão, partículas externas convergem para o corpo
+  // em três fluxos curvos. A poeira desacelera e se apaga no fim da tomada.
+  const dust = new T.BufferAttribute(new Float32Array(480 * 3), 3)
+  const cloud = new T.Points(new T.BufferGeometry().setAttribute('position', dust),
+    new T.PointsMaterial({map: feather, color: 0xffbb59, transparent: true, size: .085,
+      depthWrite: false, blending: T.AdditiveBlending}))
+  cloud.visible = cloud.frustumCulled = false
+  scene.add(cloud)
+
+  function coalesce(center, fraction, reduce) {
+    const envelope = Math.sin(Math.PI * fraction)
+    if (reduce || envelope < .01) return
+    lamp.position.copy(center)
+    lamp.position.z += 1.45
+    lamp.position.y += .74
+    lamp.color.setHex(0xffb244)
+    lamp.intensity = 4 * envelope
+    cloud.position.copy(center)
+    cloud.visible = true
+    cloud.material.opacity = .8 * envelope
+    const phase = 2 * Math.PI * fraction
+    for (let i = 0; i < dust.count; ++i) {
+      const u = (fraction * 1.35 + i * .61803399) % 1
+      const r = .17 + (1 - u) ** 2 * (2 + Math.cos(5.28 * i))
+      const azimuth = phase + 2.094 * (i % 3) + u * 3 + .18 * Math.sin(i * 5.12)
+      const y = Math.cos(i * 2.31) * (.86 + .42 * r)
+      dust.setXYZ(i, r * Math.cos(azimuth), y, r * Math.sin(azimuth))
+    }
+    dust.needsUpdate = true
+  }
+
   const seeds = Array.from({
     length: 120
   }, () => V().randomDirection().multiplyScalar(3 + Math.random() * 8))
 
   function update(dt, p, v, g, t, weather) {
-    laser.visible = false;
+    cloud.visible = laser.visible = false;
     lamp.intensity = 0
     for (const puff of pool)
       if (puff.life > 0) {
@@ -186,6 +217,7 @@ export function effects(scene) {
     beam,
     update,
     ground,
+    coalesce,
     impact,
     clear
   }
