@@ -1,17 +1,17 @@
 /* ==========================================================================
-   Ravi 1·2·3 — apresentação (320×200 VGA)
+   Ravi 1·2·3 — apresentação
    --------------------------------------------------------------------------
-   Praticamente tudo que se vê é desenhado no canvas. O CSS pinta o letterbox,
-   escala o buffer 320×200 com nearest-neighbor e posiciona os botões de HUD.
+   Em pé: cena, legenda e números empilhados. Celular deitado: números nas
+   laterais, ao alcance dos polegares, e a cena no meio.
    ========================================================================== */
 
 :root {
   --sw: 320px;
   --sh: 200px;
-  --hud: #f8e8a0;
-  --hud-face: #1a2458;
-  --hud-edge: #f0c040;
-  --hud-ink: #f8f0d0;
+  --gold: #f0c040;
+  --paper: #fff4d3;
+  --ink: #1a1022;
+  --key: clamp(44px, 9.5vh, 64px);
 }
 
 *,
@@ -29,9 +29,12 @@ body {
   overflow: hidden;
   overflow-x: clip;
   background:
-    radial-gradient(ellipse 80% 70% at 50% 45%, #142048 0%, #050814 70%, #000 100%);
-  color: var(--hud);
-  font: 600 14px/1.4 "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+    radial-gradient(circle at 12% 18%, #ffd23a55 0 3px, transparent 4px) 0 0 / 210px 190px,
+    radial-gradient(circle at 62% 70%, #ff6a8a4d 0 3px, transparent 4px) 0 0 / 260px 230px,
+    radial-gradient(circle at 84% 34%, #5ad0ff4d 0 3px, transparent 4px) 0 0 / 310px 270px,
+    radial-gradient(ellipse 90% 80% at 50% 40%, #2b2f78 0%, #171a4a 55%, #0c0d2b 100%);
+  color: #fff;
+  font: 700 16px/1.3 "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
@@ -43,63 +46,47 @@ body {
   padding: 0 !important;
   display: block !important;
   background-image: none !important;
-  align-items: stretch !important;
 }
 
 header[data-lab-header] {
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 40;
+  inset: 0 0 auto;
+  z-index: 2;
   margin: 0 !important;
   max-width: none !important;
-  padding: max(0.65rem, env(safe-area-inset-top)) 0.75rem 0.5rem !important;
+  padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left)) !important;
   grid-template-columns: auto 1fr auto !important;
-  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.75), transparent);
+  background: none;
   pointer-events: none;
 }
 
-header[data-lab-header] > * {
-  pointer-events: auto;
-}
-
-header[data-lab-header] .back-link {
-  min-width: 44px;
-  min-height: 44px;
-}
-
+header[data-lab-header] .back-link { min-width: 44px; min-height: 44px; pointer-events: auto; }
 header[data-lab-header] .app-logo,
-header[data-lab-header] h1 {
-  font-size: 0.95rem !important;
-  color: #fff !important;
-}
-
-header[data-lab-header] .subtitle {
-  display: none;
-}
+header[data-lab-header] h1 { font-size: 0.95rem !important; color: #fff !important; }
+/* A festa tem uma paleta só; o canto fica para os botões do jogo. */
+header[data-lab-header] :is(.subtitle, .theme-switch-wrapper) { display: none; }
 
 #app {
   position: fixed;
   inset: 0;
-  padding-top: var(--top, 0px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-content: center;
+  row-gap: 12px;
+  padding:
+    calc(max(8px, env(safe-area-inset-top)) + 54px)
+    max(12px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom))
+    max(12px, env(safe-area-inset-left));
 }
 
 #frame {
   width: var(--sw);
   height: var(--sh);
-  max-width: 100%;
-  max-height: 100%;
   line-height: 0;
-  box-shadow:
-    0 0 0 2px #0a1028,
-    0 0 0 4px #c89830,
-    0 0 0 6px #1a2458,
-    0 12px 40px rgba(0, 0, 0, 0.55);
-  border-radius: 2px;
+  border-radius: 4px;
+  box-shadow: 0 0 0 3px var(--ink), 0 0 0 7px var(--gold), 0 0 0 10px #7a4a12, 0 18px 44px #0009;
 }
 
 #screen {
@@ -107,176 +94,131 @@ header[data-lab-header] .subtitle {
   width: 100%;
   height: 100%;
   image-rendering: pixelated;
-  image-rendering: crisp-edges;
-  background: #000;
+  background: var(--ink);
+}
+
+/* Legenda: toca de novo a última fala. */
+#caption {
+  display: grid;
+  place-items: center;
+  width: min(100%, 760px);
+  min-height: 52px;
+  margin-top: 6px;
+  padding: 6px 18px;
+  color: #2c2350;
+  font: inherit;
+  font-size: clamp(16px, 2.5vh, 21px);
+  text-align: center;
+  text-wrap: balance;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 0 4px 0 #0007;
   cursor: pointer;
 }
 
-#hud {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 30;
-  display: flex;
+/* --------------------------------------------------------------------------
+   Números
+   -------------------------------------------------------------------------- */
+
+#number-pad {
+  display: grid;
+  grid-template-columns: repeat(10, var(--key));
   gap: 8px;
-  padding: calc(60px + env(safe-area-inset-top, 0px)) 12px 10px;
-  padding-right: calc(12px + env(safe-area-inset-right, 0px));
-  padding-left: calc(12px + env(safe-area-inset-left, 0px));
-  pointer-events: none;
 }
 
-.hud-spacer {
-  flex: 1;
+.key {
+  --c: #ee3a44;
+  --d: #a31230;
+  height: var(--key);
+  color: #fff;
+  font: 900 clamp(24px, 4.6vh, 34px)/1 "Trebuchet MS", system-ui, sans-serif;
+  text-shadow: 0 2px 0 var(--d);
+  background: linear-gradient(#fff5, #fff0 45%), var(--c);
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: inset 0 -5px 0 var(--d), 0 3px 0 #0007;
+  cursor: pointer;
+  transition: opacity 0.15s, filter 0.15s;
+}
+.key:nth-child(2) { --c: #f7b21c; --d: #b06a00; }
+.key:nth-child(3) { --c: #3a72f0; --d: #1c3aa8; }
+.key:nth-child(4) { --c: #2fb04c; --d: #136b34; }
+.key:nth-child(5) { --c: #f56bab; --d: #b22d70; }
+.key:nth-child(6) { --c: #fa8420; --d: #b04a00; }
+.key:nth-child(7) { --c: #9450e8; --d: #5a22a6; }
+.key:nth-child(8) { --c: #2aa8dc; --d: #0f6694; }
+.key:nth-child(9) { --c: #17a398; --d: #0a635e; }
+.key:nth-child(10) { --c: #5b6488; --d: #343a5a; }
+
+.key[aria-disabled="true"] { opacity: 0.34; filter: saturate(0.5); cursor: default; }
+.key:not([aria-disabled="true"]):active { transform: translateY(3px); box-shadow: inset 0 -2px 0 var(--d); }
+
+/* Uma onda, uma vez, quando a pergunta abre: "agora é com você". */
+.open .key:not([aria-disabled="true"]) { animation: ready 0.42s ease-out calc(var(--i, 0) * 45ms); }
+.key:nth-child(2) { --i: 1; }
+.key:nth-child(3) { --i: 2; }
+.key:nth-child(4) { --i: 3; }
+.key:nth-child(5) { --i: 4; }
+.key:nth-child(6) { --i: 5; }
+.key:nth-child(7) { --i: 6; }
+.key:nth-child(8) { --i: 7; }
+.key:nth-child(9) { --i: 8; }
+.key:nth-child(10) { --i: 9; }
+@keyframes ready { 45% { transform: translateY(-8px); } }
+
+:is(.key, .hud-btn, #caption):focus-visible { outline: 4px solid #fff3a8; outline-offset: 2px; }
+
+/* --------------------------------------------------------------------------
+   Botões do canto
+   -------------------------------------------------------------------------- */
+
+#hud {
+  position: absolute;
+  z-index: 3;
+  top: max(8px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  display: flex;
+  gap: 6px;
 }
 
 .hud-btn {
-  pointer-events: auto;
-  width: 44px;
-  height: 44px;
-  border: 2px solid var(--hud-edge);
-  border-radius: 6px;
-  background:
-    linear-gradient(180deg, #2a3878 0%, var(--hud-face) 55%, #0e1638 100%);
-  color: var(--hud-ink);
-  font: inherit;
-  font-size: 1.05rem;
-  line-height: 1;
-  cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    inset 0 -2px 0 rgba(0, 0, 0, 0.35),
-    0 2px 0 #0a1028;
-  transition: filter 120ms linear, border-color 120ms linear, transform 80ms linear;
+  gap: 5px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 9px;
+  color: var(--paper);
+  font: inherit;
+  font-size: 14px;
+  background: #232a66;
+  border: 2px solid var(--gold);
+  border-radius: 10px;
+  cursor: pointer;
 }
+.hud-btn[hidden] { display: none; }
+.hud-btn:hover { background: #313a88; }
+.hud-btn:active { transform: translateY(1px); }
+#btn-sound .cross,
+#btn-sound[aria-pressed="false"] .wave { display: none; }
+#btn-sound[aria-pressed="false"] .cross { display: inline; }
+#btn-sound[aria-pressed="false"] { color: #9aa2c8; border-color: #5a629a; }
 
-.hud-btn:hover,
-.hud-btn:focus-visible {
-  filter: brightness(1.12);
-  border-color: #ffe080;
-  outline: none;
-}
+/* --------------------------------------------------------------------------
+   Caderno da festa
+   -------------------------------------------------------------------------- */
 
-.hud-btn:active {
-  transform: translateY(1px);
-  box-shadow:
-    inset 0 2px 0 rgba(0, 0, 0, 0.35),
-    0 1px 0 #0a1028;
-}
-
-.hud-btn[aria-pressed="true"] {
-  color: #ffe080;
-}
-
-.hud-btn[aria-pressed="false"] {
-  color: #7a8498;
-  border-color: #4a5578;
-  filter: saturate(0.7);
-}
-
-#rotate-hint {
-  display: none;
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-  text-align: center;
-  padding: 0 16px;
-  font-size: 0.85rem;
-  color: #b8c4e0;
-  text-shadow: 0 1px 2px #000;
-}
-
-@media (max-width: 700px) and (orientation: portrait) {
-  #rotate-hint {
-    display: block;
-  }
-}
-
-/* Celular deitado: screen.js escolhe o modo "side" e o canvas usa a altura
-   inteira. Título some e os botões de HUD empilham na margem direita. */
-html[data-fit="side"] header[data-lab-header] {
-  background: none;
-}
-
-html[data-fit="side"] header[data-lab-header] h1,
-html[data-fit="side"] header[data-lab-header] .app-logo {
-  visibility: hidden;
-}
-
-html[data-fit="side"] #hud {
-  top: auto;
-  left: auto;
-  bottom: 0;
-  flex-direction: column;
-  padding: 0 calc(10px + env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) 0;
-}
-
-html[data-fit="side"] .hud-spacer {
-  display: none;
-}
-
-html[data-fit="side"] #rotate-hint {
-  display: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .hud-btn {
-    transition: none;
-  }
-}
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-
-@media (max-width: 768px) {
-  html, body { overflow-x: clip; }
-  .hud, .overlay, .menu-overlay, .overlay-card {
-    max-width: 100%;
-  }
-}
-
-/* Rodapé compartilhado: com #app fixo ele subia para o topo, sob o título,
-   e o link "voltar para home" ficava tocável — uma criança saía do jogo.
-   Some de verdade (o header continua com o caminho de volta). */
-.lab-foot { visibility: hidden; pointer-events: none; position: fixed; bottom: 0; left: 0; height: 0; overflow: hidden; }
-
-/* Vidro do monitor sobre o pixel art. O canvas continua com a resolução original. */
-#frame { position: relative; }
-#frame::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(115deg, #fff1, transparent 34%);
-  box-shadow: inset 0 0 22px #08062066;
-}
-@media (min-width: 760px) {
-  #frame::after { background: repeating-linear-gradient(#0001 0 1px, transparent 1px 4px); }
-}
-
-/* Caderno da festa. O jogo fica em pausa enquanto o caderno está aberto. */
-#btn-plan { width: 76px; gap: 5px; font-size: 14px; }
 #plan {
   margin: auto;
   width: min(90vw, 410px);
-  max-height: 90dvh;
+  max-height: min(92dvh, 560px);
+  overflow-y: auto;
   padding: clamp(14px, 4vw, 24px);
   color: #322a52;
   font: 600 16px/1.4 "Trebuchet MS", system-ui, sans-serif;
-  background: repeating-linear-gradient(transparent 0 23px,#ad793b19 23px 24px), #fff4d3;
+  background: repeating-linear-gradient(transparent 0 23px, #ad793b19 23px 24px), var(--paper);
   border: 5px solid #ce8d24;
   border-radius: 14px;
   box-shadow: 0 0 0 3px #191026, inset 0 0 0 2px #fffbe7;
@@ -292,25 +234,102 @@ html[data-fit="side"] #rotate-hint {
   left: 0;
   top: 7px;
   border: 2px solid;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: 4px;
   text-align: center;
+  line-height: 20px;
 }
 #plan li.done::before { content: "✓"; background: #23764a; color: #fff; }
 #plan li span { display: block; font-size: 14px; font-weight: 500; }
 #plan form { display: flex; gap: 6px; }
-#plan button { flex: 1; font-size: 14px; }
+#plan button { flex: 1; }
 #plan-again { border-color: #8e4932; background: #fff4db; color: #8e4932; }
-#number-pad { display: none; }
-@media (max-width: 500px) and (min-height: 680px), (max-width: 395px) and (min-height: 620px) {
-  #number-pad:not(:empty) {
-    position: absolute;
-    top: calc(50% + var(--top) / 2 + var(--sh) / 2 + 16px);
-    display: grid;
-    gap: 6px;
-    grid-template-columns: repeat(5, 48px);
+#plan-again:hover { background: #ffe6b4; }
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Rodapé compartilhado: com #app fixo, o link "voltar para home" ficava sob o
+   dedo e tirava a criança do jogo. O cabeçalho mantém o caminho de volta. */
+.lab-foot { visibility: hidden; pointer-events: none; position: fixed; bottom: 0; left: 0; height: 0; overflow: hidden; }
+
+/* --------------------------------------------------------------------------
+   Telas estreitas em pé: 5 × 2
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 768px) {
+  #number-pad {
+    --key: clamp(48px, 9vh, 68px);
+    width: min(100%, 420px);
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
-  #number-pad button { width: 48px; }
-  #rotate-hint { display: none; }
+  #caption { min-height: 72px; padding-inline: 12px; }
+}
+
+@media (max-width: 420px) {
+  #app { padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right)); }
+  #btn-fs { display: none; }
+  header[data-lab-header] .app-logo { position: absolute; left: calc(64px + env(safe-area-inset-left)); }
+}
+
+/* --------------------------------------------------------------------------
+   Celular deitado: 1 a 5 à esquerda, 6 a 0 à direita
+   -------------------------------------------------------------------------- */
+
+@media (max-height: 519px) and (orientation: landscape) {
+  header[data-lab-header] { padding-top: max(6px, env(safe-area-inset-top)) !important; padding-left: max(8px, env(safe-area-inset-left)) !important; }
+  header[data-lab-header] :is(h1, .app-logo) { visibility: hidden; }
+  #plan { width: min(94vw, 620px); padding-block: 12px; }
+  #plan ol { margin-block: 6px; }
+  #plan li { padding-block: 5px; }
+
+  #app {
+    row-gap: 10px;
+    padding:
+      max(12px, env(safe-area-inset-top))
+      calc(max(8px, env(safe-area-inset-right)) + 64px)
+      max(6px, env(safe-area-inset-bottom))
+      calc(max(8px, env(safe-area-inset-left)) + 64px);
+  }
+  #caption {
+    min-height: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 2px 6px;
+    width: calc(100% - 128px);
+    margin-left: 28px;
+    font-size: clamp(12px, 3.7vh, 16px);
+    line-height: 1.15;
+    border-width: 2px;
+  }
+  #number-pad {
+    --key: clamp(44px, 12.6vh, 56px);
+    position: absolute;
+    inset: auto max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    width: auto;
+    grid-template: repeat(5, var(--key)) / 52px 52px;
+    grid-auto-flow: column;
+    justify-content: space-between;
+    gap: 6px;
+    pointer-events: none;
+  }
+  .key { pointer-events: auto; font-size: 24px; border-radius: 12px; }
+  #hud {
+    inset: auto calc(max(8px, env(safe-area-inset-right)) + 60px) max(6px, env(safe-area-inset-bottom)) calc(max(8px, env(safe-area-inset-left)) + 60px);
+    justify-content: space-between;
+    pointer-events: none;
+  }
+  .hud-btn { pointer-events: auto; padding: 0 6px; }
+  #btn-fs { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .key { animation: none !important; transition: none; }
 }

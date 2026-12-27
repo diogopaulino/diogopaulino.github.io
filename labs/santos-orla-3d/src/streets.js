@@ -30,8 +30,11 @@ let glassKit = null;
  *   glass  geometria e material dos vidros (um par só, reaproveitado a cada montagem).
  */
 export function streetcar(batch) {
-    const cream = 0xf2e7cf;
-    const red = 0x9e1c1e;
+    // pintura da CSTC, pela foto: creme, faixa ocre sob as janelas, saia e testeira marrons
+    const cream = 0xefe3b4;
+    const brown = 0x3b2a22;
+    const ochre = 0xa9691f;
+    const roof = 0xe4dcc4;
     const brass = 0xc9a048;
     const dark = 0x222628;
     const wood = 0x74492a;
@@ -57,26 +60,26 @@ export function streetcar(batch) {
         ...Array.from({ length: 7 }, (_, k) => P.box(0.42, 0.42, 0.72, -3.3 + k * 1.1, 1.02, -0.68, 0x8b5832)),
         ...Array.from({ length: 7 }, (_, k) => P.box(0.42, 0.42, 0.72, -3.3 + k * 1.1, 1.02, 0.68, 0x8b5832)),
 
-        // Saia carmim + friso dourado + faixa creme sob as janelas
-        surf(P.box(10.1, 0.82, 2.40, 0, 1.24, 0, red), 0.28),
-        surf(P.box(10.16, 0.07, 2.44, 0, 1.66, 0, brass), 0.3, 0.75),
-        P.box(10.14, 0.18, 2.42, 0, 1.78, 0, cream),
+        // Lateral creme, faixa ocre e saia marrom
+        surf(P.box(10.1, 0.82, 2.40, 0, 1.24, 0, cream), 0.3),
+        surf(P.box(10.14, 0.22, 2.43, 0, 1.6, 0, ochre), 0.3),
+        surf(P.box(10.16, 0.34, 2.44, 0, 0.8, 0, brown), 0.36),
+        P.box(10.14, 0.12, 2.42, 0, 1.78, 0, cream),
 
         // Cabeceiras boleadas (frente e ré)
-        surf(P.cyl(1.18, 1.2, 0.92, 5.02, 1.24, 0, red, 16), 0.28),
-        surf(P.cyl(1.18, 1.2, 0.92, -5.02, 1.24, 0, red, 16), 0.28),
-        surf(P.cyl(1.20, 1.20, 0.07, 5.02, 1.66, 0, brass, 16), 0.3, 0.75),
-        surf(P.cyl(1.20, 1.20, 0.07, -5.02, 1.66, 0, brass, 16), 0.3, 0.75),
+        ...[-5.02, 5.02].flatMap((x) => [
+            surf(P.cyl(1.18, 1.2, 0.92, x, 1.24, 0, cream, 28), 0.3),
+            surf(P.cyl(1.205, 1.205, 0.22, x, 1.6, 0, ochre, 28), 0.3),
+            surf(P.cyl(1.215, 1.2, 0.34, x, 0.8, 0, brown, 28), 0.36),
+            surf(P.cyl(1.21, 1.21, 0.3, x, 2.98, 0, brown, 28), 0.32),
+            surf(P.cyl(1.12, 1.27, 0.2, x, 3.22, 0, roof, 28), 0.8)
+        ]),
 
-        // Testeira superior carmim, beiral do teto de madeira envernizada e lanterna (clerestório)
-        surf(P.box(10.3, 0.26, 2.46, 0, 2.98, 0, red), 0.28),
-        surf(P.cyl(1.21, 1.21, 0.26, 5.02, 2.98, 0, red, 16), 0.28),
-        surf(P.cyl(1.21, 1.21, 0.26, -5.02, 2.98, 0, red, 16), 0.28),
-        P.box(10.6, 0.12, 2.58, 0, 3.16, 0, 0x5c4c3e),
-        P.cyl(1.26, 1.26, 0.12, 5.02, 3.16, 0, 0x5c4c3e, 16),
-        P.cyl(1.26, 1.26, 0.12, -5.02, 3.16, 0, 0x5c4c3e, 16),
-        P.box(8.6, 0.28, 1.54, 0, 3.35, 0, cream),
-        P.box(8.8, 0.08, 1.66, 0, 3.52, 0, 0x5c4c3e),
+        // Testeira marrom com o letreiro e teto de lona clara, abaulado
+        surf(P.box(10.3, 0.3, 2.46, 0, 2.98, 0, brown), 0.32),
+        surf(P.box(10.1, 0.12, 2.54, 0, 3.18, 0, roof), 0.8),
+        surf(P.box(10.1, 0.1, 2.1, 0, 3.28, 0, roof), 0.8),
+        surf(P.box(10.1, 0.07, 1.4, 0, 3.35, 0, roof), 0.8),
 
         // Alavanca pantográfica / trole de bronze no teto
         P.box(1.1, 0.08, 0.7, -0.6, 3.58, 0, dark),
@@ -93,7 +96,8 @@ export function streetcar(batch) {
         );
         // Montantes de madeira/creme entre as janelas laterais
         for (let i = -5; i <= 5; i++) {
-            parts.push(P.box(0.11, 1.02, 0.09, i * 0.88, 2.34, s * 1.18, cream));
+            parts.push(P.box(0.2, 1.02, 0.09, i * 0.88, 2.34, s * 1.18, cream));
+            if (i < 5) for (const [w, h, x, y] of [[0.68, 0.05, 0.44, 1.92], [0.68, 0.05, 0.44, 2.66], [0.05, 0.74, 0.12, 2.29], [0.05, 0.74, 0.76, 2.29]]) parts.push(P.box(w, h, 0.07, i * 0.88 + x, y, s * 1.19, 0x6b3a22));
         }
         // Montantes das cabeceiras e portas sanfonadas de madeira
         for (const k of [-1, 1]) {
@@ -110,11 +114,21 @@ export function streetcar(batch) {
                 steel(P.cyl(0.23, 0.23, 0.19, x, 0.52, s * 0.74, rail, 12, Math.PI / 2))
             );
         }
-        const line = batch.sign(256, 56, 1.48, 0.32, painter('39  PRAIA', '#1b1714', '#ffe9a8', 'bold 38px Arial'), { glow: 4, key: 'bonde:linha' });
-        const number = batch.sign(128, 64, 0.92, 0.46, painter('46', '#9e1c1e', '#ffe4a8', 'bold 48px Arial'), { key: 'bonde:46' });
+        const line = batch.sign(256, 56, 1.48, 0.32, painter('SANTOS  42', '#3b2a22', '#f3ead0', 'bold 38px Arial'), { key: 'bonde:linha' });
+        const number = batch.sign(64, 40, 0.42, 0.26, painter('46', '#3b2a22', '#c79a4a', 'bold 30px Arial'), { key: 'bonde:46' });
+        const crest = batch.sign(160, 72, 1.0, 0.45, (g, w, h) => {
+            g.fillStyle = '#efe3b4';
+            g.fillRect(0, 0, w, h);
+            g.font = 'bold 60px Arial';
+            [...'CSTC'].forEach((c, k) => {
+                g.fillStyle = k % 3 ? '#2b7488' : '#b98327';
+                g.fillText(c, 32 + k * 32, h / 2 + 4);
+            });
+        }, { key: 'bonde:cstc' });
         parts.push(
             line.rotateY(s * Math.PI / 2).translate(s * 5.64 + s * 0.62, 3.0, 0),
-            number.rotateY(s < 0 ? Math.PI : 0).translate(0, 1.26, 1.215 * s)
+            crest.rotateY(s < 0 ? Math.PI : 0).translate(s * -2.6, 1.22, 1.212 * s),
+            number.rotateY(s < 0 ? Math.PI : 0).translate(0, 0.8, 1.232 * s)
         );
     }
     // Lentes dos faróis e luz interna do salão

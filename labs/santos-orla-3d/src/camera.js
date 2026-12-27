@@ -13,6 +13,8 @@
  * Troca de modo (mapa/drone → caminhada): mistura de 0,9 s entre a pose antiga e a nova.
  * Drone: spline Catmull-Rom fechada ao longo da orla, percorrida a ~13 m/s, olhando
  *   um ponto mais à frente na própria curva projetado no calçadão.
+ * Visita: enquadramento de um ponto do catálogo; a câmera balança em volta do alvo num arco
+ *   de até 12° ou 9 m (o que for menor), a partir da pose da foto.
  * Mapa: eixo longo da orla alinhado ao maior lado da tela.
  */
 import * as THREE from 'three';
@@ -53,7 +55,7 @@ export class OrlaCamera {
         this.baseNear = camera.near;
         this.baseFar = camera.far;
         this.mode = 'tourist';
-        this.phase = 'menu'; // menu | intro | walk | map | cinematic
+        this.phase = 'menu'; // menu | intro | walk | map | cinematic | visit
         this.introT = 0;
         this.pitch = 0.2;
         this.orbit = 0;      // desvio de yaw em relação ao visitante (arrasto)
@@ -138,6 +140,14 @@ export class OrlaCamera {
             if (!wasWalk && !this.reducedMotion) this._beginBlend();
             else this.walkReady = false;
         }
+    }
+
+    /** Enquadra um ponto do catálogo: view = { eye, at, fov } em coordenadas do mundo. */
+    visit(view) {
+        this.view = view;
+        this.viewT = 0;
+        this.viewShift = [0, 0];
+        this.phase = 'visit';
     }
 
     _beginBlend() {
@@ -339,6 +349,30 @@ export class OrlaCamera {
             // o detalhe continua montado em volta do visitante, para a volta ao passeio
             this.focus.set(player.x, 2, player.z);
             this.focusDist = h;
+            this.walkReady = false;
+            return { introProgress: 1, landed: true };
+        }
+
+        if (this.phase === 'visit') {
+            const { eye, at, fov } = this.view;
+            if (!this.reducedMotion) this.viewT += dt;
+            const dx = eye[0] - at[0];
+            const dz = eye[2] - at[2];
+            const swing = Math.min(0.21, 9 / Math.hypot(dx, dz)) * Math.sin(this.viewT * 0.22);
+            const c = Math.cos(swing);
+            const s = Math.sin(swing);
+            this.pos.set(at[0] + dx * c - dz * s, eye[1] + 0.25 * (1 - Math.cos(this.viewT * 0.17)), at[2] + dx * s + dz * c);
+            this.look.set(at[0], at[1], at[2]);
+            // em retrato abre o ângulo para o assunto não sair pelas laterais
+            this.setFov(Math.min(78, fov * (1 + 0.55 * (1 - smoothstep(0.5, 1.4, aspect)))));
+            cam.position.copy(this.pos);
+            cam.lookAt(this.look);
+            // gira a câmera para o alvo cair no meio da área que o painel deixa livre (NDC)
+            const half = Math.tan(cam.fov * Math.PI / 360);
+            cam.rotateY(Math.atan(half * aspect * this.viewShift[0]));
+            cam.rotateX(-Math.atan(half * this.viewShift[1]));
+            this.focus.copy(this.look);
+            this.focusDist = this.pos.distanceTo(this.look);
             this.walkReady = false;
             return { introProgress: 1, landed: true };
         }

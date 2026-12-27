@@ -88,7 +88,7 @@ export const ZONES = {
     wall: 45.8,                // mureta
     sandTop: 47,
     waterline: 217,            // linha d'água na maré média
-    walkMax: 232               // até onde dá para entrar no mar andando
+    walkMax: 278               // até onde dá para entrar no mar: água no peito (~1,3 m)
 };
 
 /** Declividade da areia (m/m) e cota no topo da praia. */
@@ -280,8 +280,13 @@ export function sandY(x, z) {
     const shore = shoreline(x);
     const depth = (z - shore) * SAND_SLOPE;
     // A areia submersa conserva o declive do mar; no seco sobe até a cota do topo da praia.
-    return depth >= 0 ? -depth : (SAND_Y0 / (shore - ZONES.sandTop)) * (shore - z);
+    return depth >= 0 ? -seaDepth(z, x) : (SAND_Y0 / (shore - ZONES.sandTop)) * (shore - z);
 }
+
+/** Praia do Itararé e São Vicente: a costa segue o rumo dos dois últimos pontos do mapa. */
+export const westShore = (x) => (x > -5000 ? 358 + 0.82 * (-3973 - x) : 1200 + (x + 5000));
+/** Cota do fundo e da areia a oeste da divisa: rampa suave na praia, mais íngreme no mar. */
+export const westBeachY = (x, z) => (westShore(x) - z) * (z < westShore(x) ? 0.0105 : 0.03) - 0.25;
 
 /**
  * Profundidade em coordenadas reais para o oceano. O corte vem numa textura de PROFILE_N × 1
@@ -298,11 +303,17 @@ vec4 orlaProfile(float x) {
 float gfxSeaDepth(vec2 xz) {
     // a leste do cais da Ponta da Praia corre o canal do porto
     if (xz.x > ${(WORLD_EAST + 0.5).toFixed(1)}) return 9.0;
+    // a oeste da divisa vale a rampa de westBeachY
+    float west = ${WORLD_WEST.toFixed(1)} - xz.x;
+    float off = xz.y - (xz.x > -5000.0 ? 358.0 - 0.82 * (xz.x + 3973.0) : 6200.0 + xz.x);
+    float bay = off * (off < 0.0 ? 0.0105 : 0.03) + 0.25;
+    if (west > 40.0) return bay;
     vec4 cut = orlaProfile(xz.x);
     float zc = xz.y > cut.x ? ${ZONES.waterline.toFixed(1)} + xz.y - cut.x
         : ${ZONES.sandTop.toFixed(1)} + (xz.y - cut.y) * ${(ZONES.waterline - ZONES.sandTop).toFixed(1)} / max(0.5, cut.x - cut.y);
     float shore = ${ZONES.waterline.toFixed(1)} + 2.6 * sin(xz.x * 0.039) + 1.1 * sin(xz.x * 0.092);
-    return (zc - shore) * ${SAND_SLOPE.toFixed(6)} + max(0.0, zc - ${SHELF_Z.toFixed(1)}) * ${SHELF.toFixed(3)};
+    float depth = (zc - shore) * ${SAND_SLOPE.toFixed(6)} + max(0.0, zc - ${SHELF_Z.toFixed(1)}) * ${SHELF.toFixed(3)};
+    return mix(depth, bay, clamp(west / 40.0, 0.0, 1.0));
 }`;
 
 /**
@@ -343,6 +354,33 @@ export const PLACES = {
     anaCosta: { x: mapX(2425), z: 0 }
 };
 
+/**
+ * Esculturas da orla no ponto do mapa (OpenStreetMap): [id, s, n, raio livre no jardim (m)].
+ * Iemanjá recua 5,5 m: no ponto do mapa ficaria em cima da pista do modelo.
+ * João Otávio e Tobias de Aguiar caem, no mapa, além da mureta do modelo; ficam na borda do
+ * jardim, que é o que as fotos mostram.
+ */
+export const MONUMENTS = [
+    ['japoneses', 659.8, 130.5, 4.5], ['saturnino', 948.9, 28, 4], ['descobrimento', 1396.1, 41.4, 9],
+    ['pioneiro', 1489.8, 46.3, 4], ['martinsFontes', 1690.5, 21, 2], ['onca', 2087.9, 30.6, 3],
+    ['leao', 2193.5, 26.6, 3], ['poetaDoMar', 3072.6, 28.3, 2.5], ['relogioDoSol', 3115.1, 27.7, 3],
+    ['rotary', 3283.9, 33.7, 2.5], ['macon', 3623.6, 24, 2], ['molay', 3657.6, 26, 2.5],
+    ['santoAntonio', 3844.8, 27, 7], ['pauloGoncalves', 4018.2, 35.9, 2], ['tamandare', 4161.8, 42.7, 3],
+    ['imigrantes', 4579.7, 30.3, 3.5], ['santosDumont', 4887.9, 48.4, 8], ['joaoOctavio', 5057.1, 98.4, 3],
+    ['tobias', 5166.4, 73.2, 3], ['iemanja', 5537.2, 20.5, 2.5], ['caxias', 5739.4, 16.2, 2],
+    ['santini', 5452.6, -1.1, 1.5], ['montenegro', 5462.7, 5, 1.5], ['cruzeiro', 5565.5, -4, 1.8],
+    ['lanza', 5967, 36.7, 1.5], ['canhao', 6119.2, -42.5, 2.2]
+].map(([id, s, n, r]) => {
+    const x = mapX(s);
+    return { id, x, z: Math.min(mapZ(n), warpZ(x, ZONES.promenade[0] - 4)), r };
+});
+
+/** Faróis de alinhamento do porto na praia: [s, n, altura (m), cor das faixas]. Carta náutica / mapa. */
+export const LIGHTHOUSES = [
+    { x: mapX(3557.4), z: mapZ(28.4), h: 17, band: 0xb8322a },
+    { x: mapX(5380), z: mapZ(90.5), h: 12, band: 0x1d1e20 }
+];
+
 /** Áreas do jardim sem árvores/canteiros (praças, fontes, edifícios), em coordenadas canônicas. */
 export const GARDEN_KEEPOUT = [
     { x: PLACES.bandeiras.x, z: 24, r: 14.5 },
@@ -357,7 +395,9 @@ export const GARDEN_KEEPOUT = [
     // Fonte do Sapo: espelho d'água de 28,1 × 17,1 m do mapa, com 1,5 m de folga
     { x0: PLACES.fonteSapo.x - 18.7, x1: PLACES.fonteSapo.x + 12.5, z0: unwarpZ(PLACES.fonteSapo.x, PLACES.fonteSapo.z - 11), z1: unwarpZ(PLACES.fonteSapo.x, PLACES.fonteSapo.z + 9.2) },
     // Aquário Municipal: pegada de 45,4 × 65,5 m, no canteiro entre as pistas (fora do jardim)
-    { x0: PLACES.aquario.x - 24, x1: PLACES.aquario.x + 24, z0: unwarpZ(PLACES.aquario.x, PLACES.aquario.z - 33), z1: unwarpZ(PLACES.aquario.x, PLACES.aquario.z + 33) }
+    { x0: PLACES.aquario.x - 24, x1: PLACES.aquario.x + 24, z0: unwarpZ(PLACES.aquario.x, PLACES.aquario.z - 33), z1: unwarpZ(PLACES.aquario.x, PLACES.aquario.z + 33) },
+    // esculturas e bustos do jardim (monuments.js)
+    ...MONUMENTS.map(({ x, z, r }) => ({ x, z: unwarpZ(x, z), r }))
 ];
 
 /** Altura do chão caminhável em (x, z) canônico. */
@@ -368,6 +408,8 @@ export function groundY(x, z) {
             if (Math.abs(u) <= 1) return LAND_Y + 0.03 + (1 - u * u) * 0.42;
         }
     }
+    const bridge = beachBridgeAt(x, z);
+    if (bridge) return bridgeY(bridge, x);
     if ((z > ZONES.roadN[0] && z < ZONES.roadN[1]) || (z > ZONES.roadS[0] && z < ZONES.roadS[1])) return LAND_Y - 0.14;
     if (z > ZONES.bike[0] && z < ZONES.bike[1]) return LAND_Y - 0.02;
     if (z <= ZONES.wall || platformAt(x, z)) return LAND_Y;
@@ -406,6 +448,27 @@ export const canalsHere = (margin = 0) => CANALS.filter((c) => c.x > X_WEST - ma
  * rígida do jardim (ver GARDEN_EDGE): tem 4 m de largura qualquer que seja a do gramado.
  */
 export const FOOTBRIDGE_Z = [10.5, 14.5];
+
+/**
+ * Passarelas em arco que atravessam os canais na areia, perto do mar. Comprimento e posição do
+ * mapa (s inicial e final, n); largura de 2,6 m e altura do arco são ESTIMATIVA pelas fotos.
+ *   piso(x) = areia + 0,08 + (1 − u²) · 1,45, com u = (x − eixo) / meio comprimento
+ */
+export const BEACH_BRIDGES = [[1110, 1136, 149], [1786, 1805, 145], [2858, 2877, 146], [3694, 3731, 134], [4448, 4474, 126], [5397, 5417, 123]]
+    .map(([a, b, n], i) => {
+        const { x } = CANALS[i];
+        const zr = mapZ(n);
+        const z = unwarpZ(x, zr);
+        return { x, z, zr, half: (b - a) / 2, wide: 1.3, wideC: 1.3 / Math.max(0.3, bandScale(x, z)) };
+    });
+export function beachBridgeAt(x, z) {
+    if (z < ZONES.sandTop) return null;
+    return BEACH_BRIDGES.find((b) => Math.abs(x - b.x) < b.half && Math.abs(z - b.z) < b.wideC) || null;
+}
+export function bridgeY(b, x) {
+    const u = (x - b.x) / b.half;
+    return sandY(b.x, b.z) + 0.08 + (1 - u * u) * 1.45;
+}
 
 /** Praias / bairros entre os canais (e extremos). */
 export const BEACHES = [
@@ -481,7 +544,7 @@ export const VIEW_MODES = {
     tourist: {
         id: 'tourist',
         label: 'Turista',
-        hint: 'Siga a seta para descobrir os oito pontos da orla.',
+        hint: 'Siga a seta do roteiro e toque nas placas para conhecer a história de cada lugar.',
         showLabels: true
     },
     resident: {
@@ -512,17 +575,17 @@ export const QUALITY = {
     low: {
         id: 'low', pixelRatio: 1, shadows: true, shadowMap: 1024, shadowRadius: 45, shadowEvery: 3,
         sectors: 1, buildingsBack: 40, palms: 90, trees: 40, shrubs: 220, people: 26, cyclists: 5,
-        cars: 14, parked: 16, beachSets: 94, birds: 8, ships: 6, far: 2600
+        cars: 14, parked: 16, beachSets: 116, birds: 8, ships: 6, far: 2600
     },
     medium: {
         id: 'medium', pixelRatio: 1.5, shadows: true, shadowMap: 2048, shadowRadius: 60, shadowEvery: 2,
-        sectors: 2, buildingsBack: 70, palms: 170, trees: 80, shrubs: 520, people: 68, cyclists: 10,
-        cars: 26, parked: 34, beachSets: 154, birds: 14, ships: 10, far: 4200
+        sectors: 2, buildingsBack: 70, palms: 170, trees: 80, shrubs: 520, people: 88, cyclists: 10,
+        cars: 26, parked: 34, beachSets: 230, birds: 14, ships: 10, far: 4200
     },
     high: {
         id: 'high', pixelRatio: 2, shadows: true, shadowMap: 3072, shadowRadius: 64, shadowEvery: 2,
-        sectors: 2, buildingsBack: 100, palms: 260, trees: 120, shrubs: 900, people: 124, cyclists: 14,
-        cars: 40, parked: 52, beachSets: 210, birds: 20, ships: 14, far: 5200
+        sectors: 2, buildingsBack: 100, palms: 260, trees: 120, shrubs: 900, people: 160, cyclists: 14,
+        cars: 40, parked: 52, beachSets: 320, birds: 20, ships: 14, far: 5200
     }
 };
 

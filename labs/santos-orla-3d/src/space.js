@@ -1,0 +1,192 @@
+/**
+ * Mapa de ocupação: onde há matéria à altura do corpo, em células de 25 cm.
+ *
+ * Em vez de uma lista de caixas por objeto, cada setor varre a própria geometria assim que fica
+ * pronto. Um triângulo ocupa as células que toca entre 0,4 m e 1,75 m do chão (meio-fio, degrau
+ * e canteiro raso não contam; mesa, mureta, poste, estátua e parede contam):
+ *   inclinado ou vertical → corte por 5 planos horizontais, cada corte vira um segmento na grade
+ *   quase horizontal      → amostragem da face projetada
+ * Áreas proibidas sem volume (canteiro florido, lâmina d'água, miolo de prédio) entram como
+ * círculo, retângulo ou elipse cheios. Quem consulta: visitante, pedestres e quem está parado.
+ */
+import { SECTOR, PLATFORMS, sectorOf, worldGroundY } from './config.js';
+
+const CELL = 0.25;
+const MARGIN = 6;            // m além das bordas do setor, para o que atravessa a emenda
+const Z0 = -48;
+const LEVELS = [0.45, 0.75, 1.05, 1.35, 1.65];
+const LOW = 0.4;
+const HIGH = 1.75;
+
+export class SolidMap {
+    constructor(x0) {
+        this.x0 = x0 - MARGIN;
+        this.x1 = x0 + SECTOR + MARGIN;
+        const deck = PLATFORMS.some((p) => p.x1 > this.x0 && p.x0 < this.x1);
+        this.nx = Math.ceil((SECTOR + 2 * MARGIN) / CELL);
+        this.nz = Math.ceil(((deck ? 520 : 250) - Z0) / CELL);
+        this.cells = new Uint8Array(this.nx * this.nz);
+    }
+
+    mark(x, z) {
+        const i = Math.floor((x - this.x0) / CELL);
+        const j = Math.floor((z - Z0) / CELL);
+        if (i >= 0 && j >= 0 && i < this.nx && j < this.nz) this.cells[j * this.nx + i] = 1;
+    }
+
+    /** Área cheia: { x, z, r }, { x0, x1, z0, z1 } ou { x, z, rx, rz, rot }. */
+    fill(b) {
+        if (b.x0 > 1e8) return;
+        const R = b.r ?? Math.max(b.rx, b.rz);
+        const [x0, x1, z0, z1] = b.x0 !== undefined ? [b.x0, b.x1, b.z0, b.z1] : [b.x - R, b.x + R, b.z - R, b.z + R];
+        const c = Math.cos(b.rot || 0);
+        const s = Math.sin(b.rot || 0);
+        for (let x = x0; x <= x1 + CELL; x += CELL) {
+            for (let z = z0; z <= z1 + CELL; z += CELL) {
+                const px = Math.min(x, x1);
+                const pz = Math.min(z, z1);
+                if (b.r && (px - b.x) ** 2 + (pz - b.z) ** 2 > b.r * b.r) continue;
+                if (b.rx) {
+                    const dx = px - b.x;
+                    const dz = pz - b.z;
+                    if (((dx * c + dz * s) / b.rx) ** 2 + ((dz * c - dx * s) / b.rz) ** 2 > 1) continue;
+                }
+                this.mark(px, pz);
+            }
+        }
+    }
+
+    line(ax, az, bx, bz) {
+        const n = Math.min(4000, Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(bz - az)) / (CELL * 0.6)));
+        for (let k = 0; k <= n; k++) this.mark(ax + ((bx - ax) * k) / (n || 1), az + ((bz - az) * k) / (n || 1));
+    }
+
+    /** Varre uma malha; devolve o controle a cada 60 mil triângulos. */
+    *scan(mesh) {
+        const pos = mesh.geometry.attributes.position?.array;
+        if (!pos || mesh.geometry.isInstancedBufferGeometry) return;
+        const index = mesh.geometry.index?.array;
+        const total = index ? index.length : pos.length / 3;
+        const count = mesh.isInstancedMesh ? mesh.count : 1;
+        const v = new Float64Array(9);
+        let work = 0;
+        for (let k = 0; k < count; k++) {
+            const e = mesh.matrixWorld.elements;
+            let m = e;
+            if (mesh.isInstancedMesh) {
+                m = new Float64Array(16);
+                const a = mesh.instanceMatrix.array;
+                for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+                    let s = 0;
+                    for (let q = 0; q < 4; q++) s += e[q * 4 + r] * a[k * 16 + c * 4 + q];
+                    m[c * 4 + r] = s;
+                }
+            }
+            for (let t = 0; t < total; t += 3) {
+                for (let c = 0; c < 3; c++) {
+                    const i = (index ? index[t + c] : t + c) * 3;
+                    const x = pos[i];
+                    const y = pos[i + 1];
+                    const z = pos[i + 2];
+                    v[c * 3] = m[0] * x + m[4] * y + m[8] * z + m[12];
+                    v[c * 3 + 1] = m[1] * x + m[5] * y + m[9] * z + m[13];
+                    v[c * 3 + 2] = m[2] * x + m[6] * y + m[10] * z + m[14];
+                }
+                this.triangle(v);
+                if (++work % 60000 === 0) yield;
+            }
+        }
+    }
+
+    triangle(v) {
+        const lo = Math.min(v[1], v[4], v[7]);
+        const hi = Math.max(v[1], v[4], v[7]);
+        // o chão vai de −1,5 m (raso) a 4,1 m (alto das passarelas)
+        if (hi < -1 || lo > 5.9) return;
+        const cx = (v[0] + v[3] + v[6]) / 3;
+        const cz = (v[2] + v[5] + v[8]) / 3;
+        if (cx < this.x0 - 30 || cx > this.x1 + 30 || cz < Z0 - 30) return;
+        const g = worldGroundY(cx, cz);
+        if (hi < g + LOW || lo > g + HIGH) return;
+        if (hi - lo < 0.3) {
+            const edge = Math.max(Math.hypot(v[3] - v[0], v[5] - v[2]), Math.hypot(v[6] - v[0], v[8] - v[2]), Math.hypot(v[6] - v[3], v[8] - v[5]));
+            const n = Math.min(160, Math.max(1, Math.ceil(edge / 0.2)));
+            for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) {
+                const a = i / n;
+                const b = j / n;
+                const c = 1 - a - b;
+                this.mark(v[0] * c + v[3] * a + v[6] * b, v[2] * c + v[5] * a + v[8] * b);
+            }
+            return;
+        }
+        for (const level of LEVELS) {
+            const h = g + level;
+            if (h < lo || h > hi) continue;
+            let n = 0;
+            let ax = 0;
+            let az = 0;
+            for (let i = 0; i < 3; i++) {
+                const p = i * 3;
+                const q = ((i + 1) % 3) * 3;
+                const d0 = v[p + 1] - h;
+                const d1 = v[q + 1] - h;
+                if (d0 * d1 > 0 || d0 === d1) continue;
+                const s = d0 / (d0 - d1);
+                const x = v[p] + (v[q] - v[p]) * s;
+                const z = v[p + 2] + (v[q + 2] - v[p + 2]) * s;
+                if (n++) this.line(ax, az, x, z);
+                ax = x;
+                az = z;
+            }
+        }
+    }
+
+    hit(x, z, r) {
+        if (x + r < this.x0 || x - r > this.x1) return false;
+        const i0 = Math.max(0, Math.floor((x - r - this.x0) / CELL));
+        const i1 = Math.min(this.nx - 1, Math.floor((x + r - this.x0) / CELL));
+        const j0 = Math.max(0, Math.floor((z - r - Z0) / CELL));
+        const j1 = Math.min(this.nz - 1, Math.floor((z + r - Z0) / CELL));
+        const r2 = r * r;
+        for (let j = j0; j <= j1; j++) {
+            const row = j * this.nx;
+            for (let i = i0; i <= i1; i++) {
+                if (!this.cells[row + i]) continue;
+                // distância até o ponto mais próximo da célula
+                const cx = this.x0 + i * CELL;
+                const cz = Z0 + j * CELL;
+                const dx = x < cx ? cx - x : x > cx + CELL ? x - cx - CELL : 0;
+                const dz = z < cz ? cz - z : z > cz + CELL ? z - cz - CELL : 0;
+                if (dx * dx + dz * dz < r2) return true;
+            }
+        }
+        return false;
+    }
+}
+
+/** Consulta sobre os setores montados: `solid(x, z, r)` em coordenadas reais. */
+export function createSpace(loaded) {
+    return {
+        solid(x, z, r) {
+            const c = sectorOf(x);
+            for (let i = c - 1; i <= c + 1; i++) {
+                const map = loaded.get(i)?.space;
+                if (map && map.hit(x, z, r)) return true;
+            }
+            return false;
+        },
+        /** Ponto livre mais próximo a até `reach` m, ou null. */
+        nearest(x, z, r, reach = 2.5) {
+            if (!this.solid(x, z, r)) return [x, z];
+            for (let d = 0.4; d <= reach; d += 0.4) {
+                for (let k = 0; k < 10; k++) {
+                    const a = k * 0.6283 + d;
+                    const px = x + Math.cos(a) * d;
+                    const pz = z + Math.sin(a) * d;
+                    if (!this.solid(px, pz, r)) return [px, pz];
+                }
+            }
+            return null;
+        }
+    };
+}

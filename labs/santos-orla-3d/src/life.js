@@ -1,6 +1,6 @@
 /**
  * Vida na orla: gente de verdade (avatares de avatars.js na multidão instanciada de crowd.js,
- * marcha procedural do kit gfx/human) — pedestres no calçadão, no passeio da praia, nos
+ * movimento capturado de pessoas reais, motion.js) — pedestres no calçadão, no passeio da praia, nos
  * caminhos do jardim e na calçada dos prédios, corredores, ciclistas na ciclovia, gente nos
  * bancos, nas mesas dos quiosques, nas cadeiras e cangas da praia, rodas de conversa,
  * banhistas com água pela cintura, cães na guia (dogs.js) e gaivotas/urubus planando.
@@ -8,8 +8,8 @@
  * Janela: a orla tem 7,5 km e a vida só existe a ±R do foco da câmera (R = 260 m no nível
  * alto, 230 no médio, 170 no baixo; ciclistas R + 80). A densidade por metro é a de antes,
  * quando quality.people valia para 694 m de praia e a cena punha ~2,2 figurantes por unidade:
- *   figurantes na janela = 2,2 · quality.people · 2R / 694        (204 · 99 · 28)
- *   45 % andando · 15 % sentados (bancos e quiosques) · 22 % na areia · 9 % no mar · 9 % em roda
+ *   figurantes na janela = 2,2 · quality.people · 2R / 694        (263 · 128 · 28)
+ *   45 % andando · até 95 % parados (bancos, quiosques, areia, mar, jogos e rodas; 55 % no baixo)
  *   ciclistas = quality.cyclists · 2(R + 80) / 694                 (14 · 9 · 4)
  * Quem anda vive num anel de 2R: ao sair por uma ponta da janela reaparece na outra como
  * outra pessoa (outro avatar, altura e roupa), sempre a mais de 140 m de quem olha. Quem está
@@ -24,16 +24,22 @@
  *
  * Regras:
  *   - quem anda segue um "trilho" z = f(x); a fase da marcha avança com a distância
- *     (um ciclo a cada 1,4 m andando, 2,3 m correndo, vezes altura/1,75) → o pé não desliza;
- *   - velocidades: caminhada 1,0–1,45 m/s, trote 2,6–3,9 m/s, bike 4,6–7,2 m/s (16–26 km/h);
+ *     (um laço da captura a cada `ciclo` m, vezes a escala da pessoa) → o pé não desliza;
+ *   - cada um anda no próprio jeito: a tomada é sorteada e a velocidade é a natural dela ±6 %
+ *     (0,7–1,6 m/s andando, 2,3–3,3 correndo); bike 4,6–7,2 m/s (16–26 km/h);
  *   - mão brasileira no calçadão (+z indo para leste) e ninguém atravessa o visitante — abre
  *     ~0,9 m de lado e reduz o passo
  *       v = v_cruzeiro · clamp((distância − 0,6) / 2,5, 0,25, 1);
+ *   - futevôlei: quatro por rede, passe de 1,35 s com arco de 2,6 m; frescobol: dupla a 7 m,
+ *     batida de 0,75 s com arco de 0,7 m.  y(f) = y₀ + 4 · arco · f · (1 − f), 0 ≤ f ≤ 1;
  *   - ciclistas freiam para o visitante na ciclovia: v = v_cruzeiro · clamp((vão − 1,5) / 6, 0, 1);
  *   - gente: 17 avatares; cada pessoa sorteia altura (92–102 % da do avatar; crianças
  *     80–100 %), compleição (95–107 %) e o giro de matiz das cores frias da roupa (±0,8 rad);
- *   - cães: 1 a cada ~9 pedestres (teto 10 · 6 · 3), 0,7–1 m à frente do dono, do lado de fora;
+ *   - cães: 1 a cada ~5 pedestres (teto 18 · 11 · 4), dez raças em rodízio, 0,7–1 m à frente do dono, do lado de fora;
  *     a guia é uma parábola de 4 trechos entre a mão e a coleira;
+ *   - ninguém atravessa nada: os trilhos contornam o que o mapa de ocupação acusa (space.js);
+ *   - quem passa a menos de 4 m do visitante vira o rosto para ele;
+ *   - na água só entra quem está em roupa de banho;
  *   - à noite a areia e o mar esvaziam (quem toma sol ou banho some com night > 0,6);
  *   - alcance: ao nível da rua a pessoa some depois de ~140 m (< 5 px), mais longe em voo;
  *   - aves: um único InstancedMesh; a batida de asa é feita no vertex shader
@@ -41,16 +47,19 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { pose, ride, stride } from './people.js';
+import { pose, ride, skate, stride, takeOf } from './people.js';
+import { clipOf, loadMotion, motionReady, play } from './motion.js';
 import { Crowd } from './crowd.js';
 import { loadAvatar, loadAvatarIndex, addCrowdKind, crowdHeight } from './avatars.js';
 import { dogRig, dogStride, poseDog } from './dogs.js';
 import { seeded, damp } from '../../shared/gfx/core.js';
 import {
     ZONES, CANALS, LAND_Y, PLATFORMS, WALK, WALK_WEST, WALK_EAST, FOOTBRIDGE_Z,
-    groundY, seaDepth, shoreline, warpZ, warpSlope, bandScale, hasSand, gardenKind
+    SECTOR, SECTOR_ORIGIN, sectorOf, groundY, seaDepth, shoreline, warpZ, unwarpZ, warpSlope, bandScale, hasSand, gardenKind
 } from './config.js';
 import { gardenPathA, gardenPathB, twoPaths } from './terrain.js';
+import { JUNCTIONS } from './signals.js';
+import { SKATE_LINES, skateHole } from './emissario.js';
 import { P } from './props.js';
 
 
@@ -98,6 +107,25 @@ export function bikeGeometry(rolling = false, frameColor = 0xffffff) {
     parts.push(P.box(0.5, 0.025, 0.025, 0, 1.02, 0.33, D), P.box(0.13, 0.04, 0.26, 0, 0.98, -0.25, D));
     parts.push(P.cyl(0.09, 0.09, 0.02, rolling ? 0.055 : 0, 0.34, -0.06, 0xb8bcc0, 10, 0, Math.PI / 2));
     return P.merge(parts);
+}
+
+/** Skate de 80 cm ao longo de x: shape com pontas erguidas, trucks e rodas; topo a 10,5 cm. */
+function skateboardGeometry() {
+    const g = new THREE.BoxGeometry(0.8, 0.012, 0.2, 14, 1, 4);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i);
+        const end = Math.max(0, Math.abs(x) - 0.27) / 0.13;
+        p.setY(i, p.getY(i) + 0.098 + end * end * 0.045);
+        p.setZ(i, p.getZ(i) * Math.sqrt(Math.max(0.12, 1 - end * end * 0.8)));
+    }
+    g.computeVertexNormals();
+    const parts = [P.geo(g, 0x23211f)];
+    for (const x of [-0.2, 0.2]) {
+        parts.push(P.box(0.05, 0.035, 0.1, x, 0.072, 0, 0x9aa0a3), P.box(0.02, 0.02, 0.2, x, 0.05, 0, 0x9aa0a3));
+        for (const z of [-0.095, 0.095]) parts.push(P.geo(new THREE.CylinderGeometry(0.027, 0.027, 0.032, 14).rotateX(Math.PI / 2).translate(x, 0.028, z), 0xf1ede0));
+    }
+    return mergeGeometries(parts.map((q2) => q2.index ? q2.toNonIndexed() : q2));
 }
 
 function birdGeometry() {
@@ -148,7 +176,7 @@ const STREET = ['h1', 'h2', 'h3', 'h4', 'h7', 'm1', 'm2', 'm3', 'm4', 'm7', 'h1'
 const SEATED = ['h1', 'h2', 'h3', 'h4', 'h7', 'm1', 'm2', 'm3', 'm4', 'h6', 'm6'];   // sem a saia da m7
 const SPORT = ['h6', 'm6', 'h6', 'm6', 'h2', 'm3'];
 const BEACH = ['h5', 'm5', 'h5', 'm5', 'h5', 'm5', 'h6', 'm6', 'c1', 'c2', 'c3'];
-const SUN = ['h5', 'm5'];
+const SUN = ['h5', 'm5'];            // em roupa de banho: só eles entram na água
 const KIDS = ['c1', 'c2', 'c3'];
 // aparelhos modestos carregam só nove avatares (menos memória e menos lotes)
 const LITE = new Set(['h1', 'h3', 'h5', 'h6', 'm1', 'm2', 'm5', 'm6', 'c1']);
@@ -174,10 +202,12 @@ export function createLife(quality) {
     const RC = R + 80;
     const total = Math.round((2.2 * quality.people * span) / OLD_LENGTH);
     const nWalk = Math.round(total * 0.45);
-    const nSpot = total - nWalk;
+    const nSpot = Math.round(total * (low ? 0.55 : 0.95));
     const nBike = Math.max(2, Math.round((quality.cyclists * 2 * RC) / OLD_LENGTH));
-    const nDog = Math.min(low ? 3 : quality.id === 'medium' ? 6 : 10, Math.floor(nWalk / 9));
-    const crowd = new Crowd(nWalk + nSpot + nBike + nDog, low);
+    const nDog = Math.min(low ? 4 : quality.id === 'medium' ? 11 : 18, Math.floor(nWalk / 5));
+    const nCross = low ? 4 : quality.id === 'medium' ? 9 : 14;
+    const nSkate = low ? 2 : SKATE_LINES.length;
+    const crowd = new Crowd(nWalk + nSpot + nBike + nDog + nCross + nSkate, low);
     root.add(crowd.root);
     const HAND_R = crowd.joints.findIndex((j) => j.bone.name === 'handR');
     const HAND_L = crowd.joints.findIndex((j) => j.bone.name === 'handL');
@@ -191,6 +221,7 @@ export function createLife(quality) {
     // de perto (< 7 m) o nível alto mostra a malha original; os outros ficam em dois níveis
     const lods = quality.id === 'high' ? [0, 1, 2] : [1, 2];
     const t0 = performance.now();
+    loadMotion();
     const ready = loadAvatarIndex(new URL('../assets/gente/index.json', import.meta.url).href).then((list) => {
         const wanted = new Set(Object.values(ROSTER).flat());
         return Promise.all(list.filter((it) => wanted.has(it.id)).map(async (it) => {
@@ -203,7 +234,9 @@ export function createLife(quality) {
         }));
     }).then(() => { stats.ms = Math.round(performance.now() - t0); })
         .catch((error) => console.warn('Vida: avatares indisponíveis.', error));
-    for (const breed of nDog ? ['beagle', 'pastor'] : []) {
+    // vira-lata caramelo primeiro; no nível leve, quatro raças
+    const BREEDS = ['caramelo', 'labrador', 'salsicha', 'poodle', 'pastor', 'pug', 'collie', 'beagle', 'husky', 'chocolate'].slice(0, nDog);
+    for (const breed of BREEDS) {
         loadAvatar(new URL(`../assets/caes/${breed}.bin`, import.meta.url).href).then((avatar) => {
             addCrowdKind(crowd, breed, avatar, lods);
             rigs.set(breed, dogRig(avatar.meta));
@@ -231,8 +264,28 @@ export function createLife(quality) {
         _look.tint[2] = 0.84 + 0.2 * hash(p.who, 5);
         crowd.dress(p.h, _look);
         p.scale = p.h.object.scale.y;
+        p.sex = avatar.info.sexo;
         p.ready = true;
         return true;
+    }
+
+    const WALK_TAKES = ['walk1', 'walk2', 'walk3', 'walk1', 'walk5', 'walk4', 'walk6', 'walk2'];
+    /** Jeito de andar da pessoa e, para quem puxa o passo, a velocidade natural dele. */
+    function gait(w) {
+        const r = hash(w.who, 6);
+        const old = w.child ? 'walk1' : WALK_TAKES[Math.floor(r * WALK_TAKES.length)];
+        w.take = clipOf(w.sex, w.run ? (r < 0.6 ? 'jog' : 'run') : old);
+        w.rest = clipOf(w.sex, 'idle1');
+        if (!w.mate) w.speed = w.take.speed * w.scale * (0.94 + 0.12 * hash(w.who, 7));
+    }
+    /** Passo da tomada na velocidade atual; ao frear a passada encurta e o corpo volta ao repouso. */
+    function step(w, dt, t) {
+        const r = w.cur / (w.take.speed * w.scale);
+        const short = Math.min(1, r);
+        w.phase += (w.cur * dt) / (w.take.ciclo * w.scale * (0.5 + 0.5 * short) * Math.max(1, r) ** 0.5);
+        if (r > 0.92) return play(w.h, w.take, w.phase);
+        play(w.h, w.rest, t / w.rest.dur);
+        play(w.h, w.take, w.phase, short ** 0.7);
     }
 
     // ---------- trilhos de quem anda (z canônico em função de x) ----------
@@ -258,18 +311,82 @@ export function createLife(quality) {
         return true;
     }
     const always = () => true;
+    let space = { solid: () => false, nearest: (x, z) => [x, z] };
     const garden = (x) => gardenKind(x) === 0;
     const cityZ = (ZONES.cityWalk[0] + ZONES.cityWalk[1]) / 2;
     // dir 0 = sentido sorteado; w = peso no sorteio; run = serve a quem corre; beach = some à noite
     const LANES = [
-        { z: () => -1.6, w: 5, dir: 1, run: true, ok: always, spread: 0.8 },
-        { z: () => 1.3, w: 5, dir: -1, run: true, ok: always, spread: 0.8 },
-        { z: () => ZONES.promenade[0] + 3, w: 4, dir: 0, run: true, ok: garden, spread: 1.5 },
-        { z: (x) => viaBridge(x, gardenPathA(x)), w: 3, dir: 0, ok: garden, spread: 0.45 },
-        { z: (x) => viaBridge(x, gardenPathB(x)), w: 2, dir: 0, ok: (x) => garden(x) && twoPaths(x), spread: 0.45 },
-        { z: (x) => shoreline(x) - 3.5, w: 3, dir: 0, run: true, ok: beachOk, spread: 1.6, beach: true },
-        { z: () => cityZ, w: 3, dir: 0, ok: always, spread: 0.9 }
+        { z: () => -1.6, lo: -2.6, hi: 3.2, w: 5, dir: 1, run: true, ok: always, spread: 0.8 },
+        { z: () => 1.3, lo: -2.6, hi: 3.2, w: 5, dir: -1, run: true, ok: always, spread: 0.8 },
+        { z: () => ZONES.promenade[0] + 3, lo: ZONES.promenade[0] - 6, hi: ZONES.wall - 0.6, w: 4, dir: 0, run: true, ok: garden, spread: 1.5 },
+        { z: (x) => viaBridge(x, gardenPathA(x)), lo: ZONES.garden[0] + 0.6, hi: ZONES.wall - 0.6, w: 3, dir: 0, ok: garden, spread: 0.45 },
+        { z: (x) => viaBridge(x, gardenPathB(x)), lo: ZONES.garden[0] + 0.6, hi: ZONES.wall - 0.6, w: 2, dir: 0, ok: (x) => garden(x) && twoPaths(x), spread: 0.45 },
+        { z: (x) => shoreline(x) - 3.5, lo: ZONES.sandTop + 4, hi: 400, w: 3, dir: 0, run: true, ok: beachOk, spread: 1.6, beach: true },
+        { z: () => cityZ, lo: ZONES.cityWalk[0] + 0.4, hi: ZONES.cityWalk[1] - 0.3, w: 3, dir: 0, ok: always, spread: 0.9 }
     ];
+    /**
+     * Desvio de cada trilho em volta do que está no caminho (fonte, árvore, monumento), em
+     * metros reais, um valor por metro de setor. Em cada trecho bloqueado escolhe-se o lado que
+     * pede o menor desvio; a rampa de entrada e saída sobe no máximo 0,8 m por metro andado.
+     */
+    const BODY = 0.75;
+    LANES.forEach((lane, i) => { lane.id = i; });
+    function detours(sector) {
+        const out = LANES.map(() => new Float32Array(SECTOR + 1));
+        LANES.forEach((lane, li) => {
+            const table = out[li];
+            const n = table.length;
+            const need = [new Float32Array(n), new Float32Array(n)];
+            const base = (i) => warpZ(sector.x0 + i, lane.z(sector.x0 + i));
+            const blocked = (i, o) => {
+                const x = sector.x0 + i;
+                const z = base(i) + o;
+                const zc = unwarpZ(x, z);
+                return zc < lane.lo || zc > lane.hi || space.solid(x, z, BODY);
+            };
+            for (let i = 0; i < n; i++) {
+                if (!lane.ok(sector.x0 + i) || !blocked(i, 0)) continue;
+                for (const side of [0, 1]) {
+                    let o = 0.3;
+                    while (o < 16 && blocked(i, side ? o : -o)) o += 0.3;
+                    need[side][i] = o;
+                }
+            }
+            for (let i = 0; i < n;) {
+                if (!need[0][i]) { i++; continue; }
+                // trecho bloqueado (vãos de até 5 m contam como o mesmo obstáculo)
+                let j = i;
+                const top = [0, 0];
+                for (let gap = 0, k = i; k < n && gap < 5; k++) {
+                    if (!need[0][k]) { gap++; continue; }
+                    gap = 0;
+                    j = k;
+                    top[0] = Math.max(top[0], need[0][k]);
+                    top[1] = Math.max(top[1], need[1][k]);
+                }
+                const side = top[1] < top[0] ? 1 : 0;
+                for (let k = i; k <= j; k++) if (need[0][k]) table[k] = (side ? 1 : -1) * need[side][k];
+                i = j + 1;
+            }
+            for (const [from, to, d] of [[1, n, 1], [n - 2, -1, -1]]) {
+                for (let i = from; i !== to; i += d) {
+                    const p = table[i - d];
+                    const slack = Math.sign(p) * Math.max(0, Math.abs(p) - 0.8);
+                    if (Math.abs(slack) > Math.abs(table[i])) table[i] = slack;
+                }
+            }
+        });
+        return out;
+    }
+    let mapped = new Map();
+    function detour(lane, x) {
+        const i = sectorOf(x);
+        const table = mapped.get(i)?.[lane.id];
+        if (!table) return 0;
+        const f = Math.min(SECTOR - 0.001, Math.max(0, x - (SECTOR_ORIGIN + i * SECTOR)));
+        const k = Math.floor(f);
+        return table[k] + (table[k + 1] - table[k]) * (f - k);
+    }
     const bag = LANES.flatMap((lane) => Array(lane.w).fill(lane));
 
     const walkers = [];
@@ -286,7 +403,7 @@ export function createLife(quality) {
             speed: mate ? mate.speed : run ? 2.6 + rnd() * 1.3 : 1.0 + rnd() * 0.45,
             x: mate ? mate.x + 0.2 : rnd() * span,
             off: mate ? mate.off + (mate.off > 0 ? -0.95 : 0.95) : (rnd() - 0.5) * 2 * lane.spread,
-            cur: 0, phase: rnd() * 6.28, dodge: 0, zc: 0, yaw: 0, lx: 0, lz: 0, seen: false,
+            cur: 0, phase: rnd() * 6.28, dodge: 0, side: 0, sidestep: 0, zc: 0, yaw: 0, lx: 0, lz: 0, seen: false,
             kind: '', who: 0, ready: false, scale: 1
         };
         w.cur = w.speed;
@@ -296,6 +413,7 @@ export function createLife(quality) {
         w.gen++;
         identify(w, w.id * 131 + w.gen, w.child ? ROSTER.kids : w.run ? ROSTER.sport : w.lane.beach ? ROSTER.beach : ROSTER.street);
         w.seen = false;
+        w.take = null;
     };
     walkers.forEach(renew);
 
@@ -303,11 +421,11 @@ export function createLife(quality) {
     const dogs = [];
     for (let i = 0; i < walkers.length && dogs.length < nDog; i++) {
         const w = walkers[i];
-        if (w.mate || w.run || w.lane.beach || i % 3) continue;
+        if (w.mate || w.run || w.lane.beach || w.child || i % 2) continue;
         const next = walkers[i + 1];
         const side = next?.mate === w ? -Math.sign(next.off - w.off) : w.off >= 0 ? 1 : -1;
         w.dog = {
-            h: crowd.add(), breed: dogs.length % 3 === 2 ? 'pastor' : 'beagle', side, seed: rnd() * 40,
+            h: crowd.add(), breed: BREEDS[dogs.length % BREEDS.length], side, seed: rnd() * 40,
             size: 0.9 + rnd() * 0.18, shade: 0.82 + rnd() * 0.2, phase: 0, rig: null
         };
         dogs.push(w.dog);
@@ -374,6 +492,14 @@ export function createLife(quality) {
     let used = 0;
     function place(roster, who, mode, x, y, zc, ry, lift, seated, day, water) {
         if (used >= spots.length) return;
+        if (!seated && !water) {
+            // ninguém fica em pé dentro de árvore, fonte, barraca ou canteiro
+            const at = space.nearest(x, warpZ(x, zc), 0.3);
+            if (!at) return;
+            x = at[0];
+            zc = unwarpZ(x, at[1]);
+            y = mode === 'lie' ? y : groundY(x, zc);
+        }
         const s = spots[used++];
         s.x = x;
         s.y = y;
@@ -388,12 +514,49 @@ export function createLife(quality) {
         s.t0 = hash(who, 9) * 40;
         identify(s, who, roster);
     }
+    // celular na palma de quem lê mensagem ou fala
+    const phones = new THREE.InstancedMesh(new THREE.BoxGeometry(0.07, 0.145, 0.009), new THREE.MeshStandardMaterial({ color: 0x15181c, roughness: 0.25, metalness: 0.4 }), 16);
+    phones.frustumCulled = false;
+    phones.count = 0;
+    root.add(phones);
+    const grip = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.35, Math.PI / 2, 0)).setPosition(0.03, -0.1, 0.035);
+
+    // ---------- bolas em jogo (futevôlei e frescobol) ----------
+    const MAX_BALLS = 24;
+    const balls = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshStandardMaterial({ roughness: 0.6 }), MAX_BALLS);
+    balls.setColorAt(0, new THREE.Color());
+    balls.frustumCulled = false;
+    balls.castShadow = false;
+    balls.count = 0;
+    root.add(balls);
+    const rallies = [];
+    /** Bola que visita os pontos de `team` em roda: arco de `rise` m, `beat` s por passe. */
+    function rally(team, rise, beat, r, color) {
+        if (rallies.length < MAX_BALLS) rallies.push({ team, rise, beat, r, color: new THREE.Color(color) });
+    }
+    function playBalls(t) {
+        balls.visible = night < 0.6 && rallies.length > 0;
+        if (!balls.visible) return;
+        balls.count = rallies.length;
+        rallies.forEach(({ team, rise, beat, r, color }, i) => {
+            const u = t / beat + i * 0.37;
+            const k = Math.floor(u);
+            const f = u - k;
+            const a = team[k % team.length];
+            const b = team[(k + 1) % team.length];
+            m.makeScale(r, r, r).setPosition(a[0] + (b[0] - a[0]) * f, 1.25 + a[1] + (b[1] - a[1]) * f + 4 * rise * f * (1 - f), a[2] + (b[2] - a[2]) * f);
+            balls.setMatrixAt(i, m);
+            balls.setColorAt(i, color);
+        });
+        balls.instanceMatrix.needsUpdate = balls.instanceColor.needsUpdate = true;
+    }
     const STAND = ['hips', 'phone', 'idle', 'talk'];
     const BATHE = ['idle', 'wave', 'hips', 'idle'];
     const CHAT = ['talk', 'hips', 'idle', 'phone'];
     /** Refaz a lista de quem está parado a até `R` do foco, de dentro para fora. */
     function settle(fx, sectors) {
         used = 0;
+        rallies.length = 0;
         for (let pass = 0; pass < 2; pass++) {
             const near = pass === 0 ? 0 : 110;
             const far = pass === 0 ? 110 : R;
@@ -402,7 +565,7 @@ export function createLife(quality) {
                 return d >= near && d < far;
             };
             for (const sector of sectors) {
-                const { benches, seats, chairs, towels } = sector.props;
+                const { benches, seats, chairs, towels, courts } = sector.props;
                 for (const b of benches || []) {
                     const who = address(b.x, b.z);
                     if (!within(b.x) || hash(who, 20) >= P_BENCH) continue;
@@ -425,6 +588,17 @@ export function createLife(quality) {
                     if (!within(c.x) || hash(who, 27) >= P_TOWEL) continue;
                     place(ROSTER.sun, who, 'lie', c.x, c.y + 0.03, c.z, (c.ry || 0) + Math.PI, 0, false, true, false);
                 }
+                for (const c of courts || []) {
+                    if (!within(c.x)) continue;
+                    const who = address(c.x, c.z);
+                    const team = [];
+                    for (const [dx, dz] of [[-3.2, -2], [3.4, 1.8], [-5.8, 2.2], [5.6, -2.1]]) {
+                        const zc = c.z + dz / Math.max(0.35, bandScale(c.x, c.z));
+                        place(ROSTER.beach, who + team.length + 1, 'play', c.x + dx, groundY(c.x + dx, zc), zc, dx < 0 ? Math.PI / 2 : -Math.PI / 2, 0, false, true, false);
+                        team.push([c.x + dx, groundY(c.x + dx, zc), warpZ(c.x + dx, zc)]);
+                    }
+                    rally(team, 2.6, 1.35, 0.11, 0xf2d23c);
+                }
             }
             for (let k = Math.ceil((fx - far) / BEACH_CELL); k * BEACH_CELL < fx + far; k++) {
                 const x = k * BEACH_CELL + (hash(k, 30) - 0.5) * 7;
@@ -436,8 +610,20 @@ export function createLife(quality) {
                 if (hash(k, 35) < P_BATH) {
                     const xb = x + 3;
                     const zc = shoreline(xb) + 5 + hash(k, 36) * 16;
-                    place(ROSTER.beach, k * 4 + 2, BATHE[Math.floor(hash(k, 37) * 4)], xb, groundY(xb, zc), zc, (hash(k, 38) - 0.5) * 2.4, 0, false, true, true);
+                    place(ROSTER.sun, k * 4 + 2, BATHE[Math.floor(hash(k, 37) * 4)], xb, groundY(xb, zc), zc, (hash(k, 38) - 0.5) * 2.4, 0, false, true, true);
                 }
+            }
+            // frescobol na areia molhada: uma dupla a cada ~70 m, bola de um lado para o outro
+            for (let k = Math.ceil((fx - far) / 70); k * 70 < fx + far; k++) {
+                const x = k * 70 + hash(k, 60) * 40;
+                if (!within(x) || !beachOk(x) || !beachOk(x + 7) || hash(k, 61) > 0.62) continue;
+                const zc = shoreline(x) - 7 - hash(k, 62) * 9;
+                const pair = [];
+                for (const dx of [0, 7]) {
+                    place(ROSTER.beach, k * 4 + 7001 + dx, 'play', x + dx, groundY(x + dx, zc), zc, dx ? -Math.PI / 2 : Math.PI / 2, 0, false, true, false);
+                    pair.push([x + dx, groundY(x + dx, zc), warpZ(x + dx, zc)]);
+                }
+                rally(pair, 0.7, 0.75, 0.035, 0x1c2a3c);
             }
             for (let k = Math.ceil((fx - far) / TALK_CELL); k * TALK_CELL < fx + far; k++) {
                 const x = k * TALK_CELL + hash(k, 40) * 30;
@@ -476,6 +662,156 @@ export function createLife(quality) {
         c.cur = c.speed;
         identify(c, 9000 + i, i % 3 ? ROSTER.sport : ROSTER.street);
         cyclists.push(c);
+    }
+
+    // ---------- skatistas da pista do emissário ----------
+    // v² = v0² − 2·g·Δy: perdem velocidade ao subir a parede do bowl e ganham ao descer
+    const boardMesh = new THREE.InstancedMesh(skateboardGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), nSkate);
+    boardMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    boardMesh.castShadow = true;
+    boardMesh.frustumCulled = false;
+    boardMesh.count = 0;
+    root.add(boardMesh);
+    const skaters = Array.from({ length: nSkate }, (_, i) => {
+        const k = { h: crowd.add(), u: rnd() * 6.28, y0: 0, kind: '', who: 0, ready: false, scale: 1 };
+        identify(k, 12000 + i * 7, ROSTER.sport);
+        return k;
+    });
+    const _p0 = new THREE.Vector3();
+    const _p1 = new THREE.Vector3();
+    const _n = new THREE.Vector3();
+    const _side = new THREE.Vector3();
+    const _basis = new THREE.Matrix4();
+    const parkX = (skateHole().x0 + skateHole().x1) / 2;
+    function rideBoards(t, dt) {
+        let count = 0;
+        for (let i = 0; i < nSkate && Math.abs(parkX - cam.x) < 260; i++) {
+            const k = skaters[i];
+            if (!k.ready && !dress(k)) continue;
+            const line = SKATE_LINES[i];
+            line(k.u + 0.02, _p1, _n);
+            line(k.u, _p0, _n);
+            const climb = _p0.y - LAND_Y + (i ? 0 : 1.55);
+            const v0 = i ? 3.6 : 6.6;
+            const speed = Math.sqrt(Math.max(4, v0 * v0 - 19.6 * climb));
+            k.u += (speed * dt * 0.02) / Math.max(0.02, _p1.distanceTo(_p0));
+            const o = k.h.object;
+            // x do corpo = rumo do skate; y = normal do piso
+            _p1.sub(_p0).normalize();
+            _side.crossVectors(_p1, _n).normalize();
+            _n.crossVectors(_side, _p1).normalize();
+            _basis.makeBasis(_p1, _n, _side);
+            o.quaternion.setFromRotationMatrix(_basis);
+            o.position.copy(_p0);
+            const distance = sight(o.position);
+            if (distance < 0) continue;
+            skate(k.h, 0.35 + 0.4 * Math.max(0, 1 - climb) + 0.12 * Math.sin(t * 2.1 + i), Math.sin(t * 1.7 + i * 2));
+            crowd.write(k.h);
+            crowd.show(k.h, distance, casts);
+            boardMesh.setMatrixAt(count++, m.compose(o.position, o.quaternion, one));
+        }
+        boardMesh.count = count;
+        boardMesh.visible = count > 0;
+        boardMesh.instanceMatrix.needsUpdate = count > 0;
+    }
+
+    // ---------- quem atravessa a avenida ----------
+    /**
+     * Vai da calçada dos prédios ao calçadão pela faixa e volta: anda pela calçada, espera no
+     * meio-fio, cruza uma pista, espera no canteiro, cruza a outra e segue pelo calçadão. `s` é
+     * a distância andada nessa linha quebrada. Só desce do meio-fio quando `traffic.mayCross`
+     * diz que dá tempo.
+     */
+    const crossers = Array.from({ length: nCross }, (_, i) => ({
+        h: crowd.add(), id: i, gen: 0, j: null, s: 0, dir: 1, cur: 0, pause: 0, phase: rnd() * 6, yaw: 0, x: 0, z: 0, cz: 0, vz: 0, onRoad: false,
+        kind: '', who: 0, ready: false, scale: 1, take: null
+    }));
+    const ROADS = [{ z: [ZONES.roadN[0], ZONES.roadN[1]], dir: -1 }, { z: [ZONES.roadS[0], ZONES.roadS[1]], dir: 1 }];
+    const DEPTH = ZONES.walk[0] + 1.3 - cityZ;
+    function deploy(c, fx) {
+        const near = JUNCTIONS.filter((j) => Math.abs(j.x - fx) < R - 20);
+        c.j = near.length ? near[(c.id * 5 + c.gen * 3) % near.length] : null;
+        if (!c.j) return;
+        const r = (k) => hash(c.id * 57 + c.gen, k);
+        c.gen++;
+        c.a = (r(70) < 0.5 ? -1 : 1) * (12 + r(71) * 30);
+        c.b = (r(72) < 0.5 ? -1 : 1) * (12 + r(73) * 30);
+        c.dx = (r(74) - 0.5) * 2.4;
+        c.len = Math.abs(c.a) + DEPTH + Math.abs(c.b);
+        c.dir = r(75) < 0.5 ? 1 : -1;
+        c.s = r(76) * c.len;
+        const zc = cityZ + c.s - Math.abs(c.a);
+        if (ROADS.some((q) => zc > q.z[0] - 0.8 && zc < q.z[1] + 0.8)) c.s = Math.abs(c.a) - 1;
+        c.pause = 0;
+        c.take = null;
+        identify(c, 20000 + c.id * 131 + c.gen, ROSTER.street);
+    }
+    function crossStreet(t, dt, ctx, maxDist) {
+        const { traffic } = ctx.world.parts;
+        const fx = ctx.focus.x;
+        if (traffic) traffic.people.length = 0;
+        for (const c of crossers) {
+            if (!c.j || Math.abs(c.j.x - fx) > R) deploy(c, fx);
+            if (!c.j || (!c.ready && !dress(c))) continue;
+            if (!c.take && motionReady()) {
+                gait(c);
+                c.cur = 0;
+            }
+            if (!c.take) continue;
+            const A = Math.abs(c.a);
+            const depth = c.s - A;           // m de calçada a calçada
+            const zc = cityZ + Math.min(DEPTH, Math.max(0, depth));
+            let go = c.speed;
+            c.onRoad = false;
+            if (depth > 0 && depth < DEPTH) {
+                for (const road of ROADS) {
+                    if (zc > road.z[0] && zc < road.z[1]) {
+                        c.onRoad = true;
+                        continue;
+                    }
+                    const edge = c.dir > 0 ? road.z[0] - zc : zc - road.z[1];
+                    if (edge < 0 || edge > 0.75) continue;
+                    if (!traffic?.mayCross(c.j, road.dir, (road.z[1] - road.z[0] + 1) / c.speed)) go = Math.min(go, Math.max(0, (edge - 0.35) * 2));
+                }
+            }
+            if (c.pause > 0) {
+                c.pause -= dt;
+                go = 0;
+            }
+            c.cur = damp(c.cur, go, go < c.cur ? 7 : 4, dt);
+            if (c.cur < 0.02) c.cur = 0;
+            c.s += c.dir * c.cur * dt;
+            if (c.s < 0 || c.s > c.len) {
+                c.s = Math.min(c.len, Math.max(0, c.s));
+                c.dir *= -1;
+                c.pause = 4 + hash(c.gen * 31 + c.id, 77) * 18;
+                c.gen++;
+            }
+            const end = depth - DEPTH;
+            const x = c.j.x + c.dx + (depth < 0 ? (-depth / A) * c.a : end > 0 ? Math.sign(c.b) * end : 0);
+            const z = warpZ(x, zc);
+            const mx = x - c.x;
+            const mz = z - c.z;
+            c.vz = c.onRoad ? c.dir * c.cur : 0;
+            if (c.cur > 0.1 && mx * mx + mz * mz < 1) {
+                const turn = Math.atan2(mx, mz) - c.yaw;
+                c.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-7 * dt));
+            }
+            c.x = x;
+            c.z = z;
+            c.cz = zc;
+            if (c.onRoad) traffic?.people.push(c);
+            if (Math.abs(x - cam.x) > maxDist || x < WALK_WEST || x > WALK_EAST) continue;
+            const o = c.h.object;
+            o.position.set(x, groundY(x, zc), z);
+            o.rotation.y = c.yaw;
+            const distance = sight(o.position);
+            if (distance < 0) continue;
+            step(c, dt, t);
+            notice(c.h, c.yaw, x, z, ctx.player);
+            crowd.write(c.h);
+            crowd.show(c.h, distance, casts);
+        }
     }
 
     // ---------- aves ----------
@@ -522,6 +858,24 @@ export function createLife(quality) {
     const one = new THREE.Vector3(1, 1, 1);
     const fwd = new THREE.Vector3();
     const cam = new THREE.Vector3();
+    // quem está a menos de 4 m do visitante: barra a passagem e olha para ele
+    const bodies = [];
+    let frame = 0;
+    function notice(h, yaw, x, z, player) {
+        if (!player) return;
+        const dx = player.x - x;
+        const dz = player.z - z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 > 16) return;
+        bodies.push({ x, z, r: 0.24 });
+        let a = Math.atan2(dx, dz) - yaw;
+        a = Math.atan2(Math.sin(a), Math.cos(a));
+        if (Math.abs(a) > 1.5) return;
+        const k = Math.min(1, (4 - Math.sqrt(d2)) / 1.5) * Math.min(1, (1.5 - Math.abs(a)) * 3);
+        const look = Math.max(-0.95, Math.min(0.95, a)) * k;
+        h.bones.neck.rotation.y += look * 0.4;
+        h.bones.head.rotation.y += look * 0.5;
+    }
     let night = 0;
     let cell = NaN;
     let census = '';
@@ -568,6 +922,12 @@ export function createLife(quality) {
             const sectors = world.sectors.around(fx, Math.ceil(R / 176));
             let now = '';
             for (const sector of sectors) now += sector.index + ',';
+            if (now !== census) {
+                space = world.sectors.space;
+                const kept = new Map();
+                for (const sector of sectors) kept.set(sector.index, mapped.get(sector.index) ?? detours(sector));
+                mapped = kept;
+            }
             if (here !== cell || now !== census) {
                 cell = here;
                 census = now;
@@ -576,7 +936,10 @@ export function createLife(quality) {
         }
 
         crowd.begin();
+        frame++;
+        bodies.length = 0;
         leashCount = 0;
+        let phoneCount = 0;
 
         // ---------- pedestres e corredores ----------
         for (let i = 0; i < walkers.length; i++) {
@@ -591,6 +954,35 @@ export function createLife(quality) {
                     aside = lateral >= 0 ? 0.9 : -0.9;
                 }
             }
+            // quem vem atrás de alguém mais lento abre para o lado; de frente, cada um cede à sua direita
+            if (!aside && !w.mate && w.seen) {
+                for (let k = 0; k < walkers.length; k++) {
+                    const o = walkers[k];
+                    if (o === w || o.mate === w || !o.seen) continue;
+                    const d = (o.x - w.x) * w.dir;
+                    if (d < 0.1 || d > (o.dir === w.dir ? 2.4 : 5)) continue;
+                    const lateral = w.zc - o.zc;
+                    if (Math.abs(lateral) > 0.75 || (o.dir === w.dir && o.cur >= w.cur)) continue;
+                    aside = o.dir === w.dir ? (lateral >= 0 ? 0.8 : -0.8) : w.dir * 0.5;
+                    break;
+                }
+            }
+            // e desvia do que restar no caminho (poste, banco, mesa)
+            if (w.seen && (i + frame) % 6 === 0) {
+                w.side = 0;
+                const xa = w.x + w.dir * 1.3;
+                const za = warpZ(xa, w.lane.z(xa)) + detour(w.lane, xa) + w.off + w.dodge;
+                if (space.solid(xa, za, 0.3)) {
+                    for (const o of [0.45, -0.45, 0.9, -0.9, 1.4, -1.4, 2, -2]) {
+                        const zc = unwarpZ(xa, za + o);
+                        if (zc > w.lane.lo && zc < w.lane.hi && !space.solid(xa, za + o, 0.3)) {
+                            w.side = o;
+                            break;
+                        }
+                    }
+                }
+            }
+            w.sidestep = damp(w.sidestep, w.side, 3.5, dt);
             w.dodge = damp(w.dodge, aside, 4, dt);
             w.cur = w.mate ? w.mate.cur : damp(w.cur, w.speed * brake, 5, dt);
             w.x += w.dir * w.cur * dt;
@@ -598,14 +990,14 @@ export function createLife(quality) {
                 w.x = fx - R + mod(w.x - (fx - R), span);
                 renew(w);
             }
-            w.phase += (w.cur * dt * Math.PI * 2) / ((w.run ? WALK.cycleRun : WALK.cycleWalk) * w.scale);
+            if (!w.take && motionReady() && w.ready) gait(w);
             if (Math.abs(w.x - cam.x) > maxDist || (!w.ready && !dress(w))
                 || w.x < WALK_WEST + 6 || w.x > WALK_EAST - 6 || !w.lane.ok(w.x) || (w.lane.beach && night > 0.6)) {
                 w.seen = false;
                 continue;
             }
-            const zc = w.lane.z(w.x) + w.off + w.dodge;
-            const z = warpZ(w.x, zc);
+            const z = warpZ(w.x, w.lane.z(w.x)) + detour(w.lane, w.x) + w.off + w.dodge + w.sidestep;
+            const zc = unwarpZ(w.x, z);
             w.zc = zc;
             if (w.seen) {
                 const dx = w.x - w.lx;
@@ -623,13 +1015,18 @@ export function createLife(quality) {
             o.rotation.y = w.yaw;
             const distance = sight(o.position);
             if (distance < 0) continue;
-            stride(w.h, w.phase, w.cur);
+            if (w.take) step(w, dt, t);
+            else {
+                w.phase += (w.cur * dt) / ((w.run ? WALK.cycleRun : WALK.cycleWalk) * w.scale);
+                stride(w.h, w.phase * Math.PI * 2, w.cur);
+            }
             if (w.dog) {
                 // o braço da guia vai meio dobrado à frente
                 const right = w.dog.side * w.dir > 0;
                 (right ? w.h.bones.armR : w.h.bones.armL).rotation.x = -0.3;
                 (right ? w.h.bones.foreR : w.h.bones.foreL).rotation.x = -0.5;
             }
+            notice(w.h, w.yaw, w.x, z, player);
             crowd.write(w.h);
             crowd.show(w.h, distance, casts);
             if (w.dog) walkDog(w, t, dt, distance, casts);
@@ -649,10 +1046,17 @@ export function createLife(quality) {
             o.rotation.y = p.ry;
             const distance = sight(o.position);
             if (distance < 0) continue;
-            pose(p.h, p.mode, t + p.t0);
+            pose(p.h, p.mode, t + p.t0, p.sex, p.who >>> 0);
+            if (p.mode !== 'lie' && p.mode !== 'phone' && p.mode !== 'play') notice(p.h, p.ry, p.x, p.z, player);
             crowd.write(p.h);
             crowd.show(p.h, distance, casts);
+            if (p.mode === 'phone' && phoneCount < phones.instanceMatrix.count && distance < 40 && takeOf('phone', p.sex, p.who >>> 0)) {
+                phones.setMatrixAt(phoneCount++, m.multiplyMatrices(crowd.joints[HAND_R].world, grip));
+            }
         }
+        phones.count = phoneCount;
+        phones.visible = phoneCount > 0;
+        phones.instanceMatrix.needsUpdate = phoneCount > 0;
 
         // ---------- ciclistas ----------
         let nb = 0;
@@ -684,10 +1088,13 @@ export function createLife(quality) {
             bikes.setMatrixAt(nb, m.compose(o.position, q.setFromAxisAngle(up, o.rotation.y), one));
             bikes.setColorAt(nb++, c.color);
         }
+        crossStreet(t, dt, ctx, maxDist);
+        rideBoards(t, dt);
         bikes.count = nb;
         bikes.visible = nb > 0;
         bikes.instanceMatrix.needsUpdate = bikes.instanceColor.needsUpdate = true;
         crowd.end();
+        playBalls(t);
 
         // ---------- aves: presas ao mundo num anel de 2R em volta do foco ----------
         uBird.value = t;
@@ -707,7 +1114,12 @@ export function createLife(quality) {
     }
 
     return {
-        root, update, ready, stats, radius: R, walkers, spots, cyclists,
+        root, update, ready, stats, radius: R, walkers, spots, cyclists, crossers, bodies,
+        /** Alguém ocupa o lugar em (x, z)? */
+        taken(x, z) {
+            for (let i = 0; i < used; i++) if (Math.hypot(spots[i].x - x, spots[i].z - z) < 0.45 && (!spots[i].day || night < 0.6)) return true;
+            return false;
+        },
         setNight(k) { night = k; },
         count: walkers.length + spots.length + cyclists.length + dogs.length
     };

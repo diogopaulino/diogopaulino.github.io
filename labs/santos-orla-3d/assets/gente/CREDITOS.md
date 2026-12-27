@@ -37,6 +37,10 @@ Os dois cães de `caes/` vêm da mesma biblioteca (`Assets/Animals`), sob a mesm
 | `beagle` | Dog_Beagle_01 |
 | `pastor` | Dog_GermanShepard_01 |
 
+Oito raças foram esculpidas por `conversor/racas.py` sobre essas duas malhas (proporções, focinho,
+orelhas, cauda, pelo e pelagem pintada): `labrador`, `chocolate`, `salsicha`, `pug` e `poodle` a partir
+do beagle; `caramelo`, `husky` e `collie` a partir do pastor.
+
 Neles o esqueleto de 34 ossos foi reduzido a 17 (quadril, peito, pescoço, cabeça, cauda e
 quatro pernas de três segmentos), com dois níveis de detalhe menores (≈ 1100 e ≈ 380
 triângulos) e a textura de cor reduzida a 512² em WebP.
@@ -44,7 +48,7 @@ triângulos) e a textura de cor reduzida a 512² em WebP.
 ### O que foi alterado
 
 - Só a malha `hipoly` e as texturas de cor (e o mapa de normais do visitante) foram usadas;
-  animações, blendshapes, mapas especulares e os demais avatares ficaram de fora.
+  blendshapes, mapas especulares e os demais avatares ficaram de fora.
 - A malha foi reposta da pose em A para o esqueleto de 17 ossos do kit `gfx/human` (braços
   caídos, proporções de tronco, braços e pernas do kit, altura normalizada), e os pesos dos 80
   ossos originais foram somados nesses 17, com 2 ossos por vértice.
@@ -55,6 +59,10 @@ triângulos) e a textura de cor reduzida a 512² em WebP.
 - Tudo foi gravado num formato binário próprio (`.bin`, descrito em `avatars.js`).
 
 O passo a passo e os scripts estão em `gente/conversor/`.
+
+- `movimento.bin` reúne 57 tomadas de captura de movimento da mesma biblioteca
+  (`Assets/Animations`): andar, correr, esperar, conversar, usar o celular, sentar. Foram
+  transferidas para os 17 ossos, cortadas em laço e gravadas em quatérnios (`conversor/movimento.py`).
 
 ### Licença (texto original)
 
@@ -110,3 +118,18 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Esculturas (`../esculturas/`)
+
+Os corpos das estátuas e dos bustos saem dos avatares da mesma Rocketbox (MIT), posados, esculpidos
+e reduzidos por `conversor/estatuas.py`. A pose, a roupa e a proporção seguem fotos dos monumentos;
+as feições são genéricas, nenhum rosto é retrato.
+
+Quatro peças partem de modelos livres do Sketchfab, reduzidos e repintados por `conversor/livres.py`:
+
+| peça | modelo | autor | licença |
+| --- | --- | --- | --- |
+| `sapo` | [ニホンヒキガエル ♀ Japanese Toad, Bufo j. japonicus](https://sketchfab.com/3d-models/6b447a7d43f64559ad0b2bc05510af73) | ffishAsia-and-floraZia | CC BY 4.0 |
+| `leao` | [Plastic Toy Lion RAWscan](https://sketchfab.com/3d-models/a03d5fcba1fe425abc29f0c8c7ca45ac) | spogna | CC BY 4.0 |
+| `onca` | [jaguar](https://sketchfab.com/3d-models/91c61c329d2a4668816f81f08dfcd492) (posta sentada) | Ear.Rodriguez | CC BY 4.0 |
+| `canhao` | [Cannon](https://sketchfab.com/3d-models/84d7315b51c9473cb3cfd1501a5e5e03) | longtail | CC BY 4.0 |

@@ -35,20 +35,28 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ZONES, CANALS, LAND_Y, S0, N0, X_WEST, X_EAST, WORLD_WEST, WORLD_EAST, PLACES, warpZ } from './config.js';
+import { ZONES, CANALS, LAND_Y, S0, N0, X_WEST, X_EAST, WORLD_WEST, WORLD_EAST, PLACES, warpZ, unwarpZ } from './config.js';
 import { REAL } from './orla-real.js';
 import { S } from './ground.js';
 import { P } from './props.js';
+import { NAMES, LOOKS, LOOK, PALETTE, SHOPS } from './fachadas.js';
+import { sideStreets } from './ruas.js';
+import { Shell, raise, towerSkin } from './torres.js';
+import { portaria } from './portaria.js';
+import { hipRoofGeo } from './masonry.js';
+import { prepareGarden } from './garden.js';
+import { plant } from './flora.js';
 
 const FLOOR_H = 3.0;
 const BAY = 3.4;
 
-const TINTS = [
-    0xf3eee5, 0xeae3d5, 0xded8cc, 0xf6f2eb, 0xd8dfe2, 0xe7dac5, 0xd1c8ba, 0xebe7df,
-    0xdacbb3, 0xcbd4d7, 0xf0e7d8, 0xe3ded7, 0xc4ccd0, 0xe7d4bf,
-    // pintura desbotada pela maresia: verde-água, salmão, azul-claro, creme, telha
-    0xc6d3c4, 0xe2bfa8, 0xb9cbd4, 0xecdcb4, 0xc08f74
-];
+const PAINT_SUM = PALETTE.reduce((n, [, w]) => n + w, 0);
+/** Tinta sorteada pela proporção de cores das fotos (fachadas.js). */
+function paint(r) {
+    let left = r * PAINT_SUM;
+    for (const [color, w] of PALETTE) if ((left -= w) < 0) return color;
+    return PALETTE[0][0];
+}
 /**
  * Telhado do casario: prédios de até TILE_MAX_H (3 pavimentos) levam telha cerâmica em 70 %
  * dos casos; o resto fica com laje ou fibrocimento cinza. Proporção e cores são estimativa
@@ -84,10 +92,16 @@ function frontFloors(r) {
 // marcos com modelo próprio (landmarks.js): a pegada do mapa fica de fora
 // O ponto do Museu de Pesca cai no miolo do lote; o bloco da frente (61,3 × 16 m no mapa) tem
 // centro próprio e sai pelo último item.
-const OWNED = [[PLACES.basilica, 44], [PLACES.pinacoteca, 26], [PLACES.museuPesca, 30], [{ x: 2403.4, z: -56.9 }, 6]].filter(([p]) => p);
+const OWNED = [[PLACES.basilica, 44], [PLACES.pinacoteca, 26], [PLACES.museuPesca, 30], [{ x: 2403.4, z: -56.9 }, 6],
+    // modelos de shops.js: McDonald's, Tertúlia, posto Rede Sete e Escolástica Rosa
+    [{ x: 4970.9 - S0, z: -46.7 - N0 }, 5], [{ x: 4977.8 - S0, z: -19.2 - N0 }, 3],
+    [{ x: 6076 - S0, z: -38 - N0 }, 9], [{ x: 6091.4 - S0, z: -6.5 - N0 }, 3], [{ x: 6105.4 - S0, z: -37.3 - N0 }, 3], [{ x: 5332.6 - S0, z: -29 - N0 }, 11], [{ x: 5040 - S0, z: -30 - N0 }, 14]].filter(([p]) => p);
+
+/** Desenho dos prédios sem foto: a maioria lisa, com molduras, painéis, fitas e grelhas na proporção das fotos. */
+const lookOf = (r, kind) => (kind === 2 ? LOOK.plain : r < 0.5 ? LOOK.plain : r < 0.68 ? LOOK.trim : r < 0.78 ? LOOK.panel : r < 0.88 ? LOOK.ribbon : LOOK.grid);
 
 /** Prédios do mapa, já em coordenadas do mundo e com o que o modelo estima. */
-const BUILDINGS = (() => {
+export const BUILDINGS = (() => {
     const src = REAL.buildings;
     const list = [];
     const c3 = CANALS[2].x;
@@ -125,7 +139,7 @@ const BUILDINGS = (() => {
         const kind = !tall ? 1 : first ? (r < 0.72 ? 0 : r < 0.89 ? 1 : 2) : (r < 0.4 ? 0 : r < 0.75 ? 1 : 2);
         list.push({
             i, x, z, w, d, ry: -src[o + 4] / 1000, h, floors, known, first, kind,
-            tint: TINTS[Math.floor(hash(i, 3) * TINTS.length)], seed: hash(i, 4), lean: 0, leanDir: 0
+            tint: paint(hash(i, 3)), seed: hash(i, 4), look: lookOf(hash(i, 12), kind), lean: 0, leanDir: 0
         });
     }
     // os 65 prédios tortos: antigos, de 10 a 18 pavimentos, na 1ª fila entre os canais 3 e 6
@@ -136,6 +150,38 @@ const BUILDINGS = (() => {
             b.leanDir = hash(b.i, 7) * Math.PI * 2;
             b.kind = 1;
         });
+    // fachadas conhecidas: nome, cor, desenho e comércio do térreo
+    const front = list.filter((b) => b.first);
+    const nearest = (s, n, max) => {
+        let best = null;
+        let dist = max;
+        for (const b of front) {
+            const e = Math.hypot(b.x + S0 - s, b.z + N0 - n);
+            if (e < dist) [best, dist] = [b, e];
+        }
+        return best;
+    };
+    for (const it of LOOKS) {
+        const b = nearest(it.s, it.n, 16);
+        if (!b) continue;
+        Object.assign(b, { tint: it.tint ?? b.tint, look: it.look ?? b.look, kind: it.kind ?? b.kind, seed: it.seed ?? b.seed, style: it.style, accent: it.accent });
+        if (it.h && !b.known) Object.assign(b, { h: it.h, floors: Math.round(it.h / FLOOR_H) });
+        else if (it.look === LOOK.curtain) b.h = it.h;
+    }
+    for (const [s, n, name] of NAMES) {
+        const b = nearest(s, n, 16);
+        if (b) b.name = name;
+    }
+    for (const [s, name, type] of SHOPS) {
+        let best = null;
+        let cost = 26;
+        for (const b of front) {
+            const back = Math.max(0, warpZ(b.x, ZONES.buildFront) - b.z - b.d / 2);
+            const e = Math.max(0, Math.abs(b.x + S0 - s) - b.w / 2) + Math.max(0, back - 8) * 0.8 + (b.shops?.length || 0) * 3 + (b.w < 7 ? 8 : 0);
+            if (e < cost && (b.shops?.length || 0) < Math.max(1, Math.floor(b.w / 4.2))) [best, cost] = [b, e];
+        }
+        if (best) (best.shops ||= []).push({ s, name, type });
+    }
     return list;
 })();
 
@@ -154,7 +200,7 @@ function filler(depth) {
             list.push({
                 i, x: x + (hash(i, 3) - 0.5) * 5, z: z + (hash(i, 4) - 0.5) * 6, w: 12 + hash(i, 5) * 10, d: 14 + hash(i, 6) * 10, ry: 0,
                 h: floors * FLOOR_H, floors, known: false, first: false, kind: floors >= 5 ? (r > 0.96 ? 2 : 0) : 1,
-                tint: TINTS[Math.floor(hash(i, 7) * TINTS.length)], seed: hash(i, 8), lean: 0, leanDir: 0
+                tint: paint(hash(i, 7)), seed: hash(i, 8), look: 0, lean: 0, leanDir: 0
             });
         }
     }
@@ -168,7 +214,7 @@ const _e = new THREE.Euler();
 const _s = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 /** Base do prédio no mundo (rumo do mapa + inclinação dos tortos), sem escala. */
-function frame(b, out) {
+export function buildingFrame(b, out) {
     _e.set(Math.sin(b.leanDir) * b.lean, 0, Math.cos(b.leanDir) * b.lean);
     _q.setFromEuler(_e).multiply(_qy.setFromAxisAngle(UP, b.ry));
     return out.compose(_p.set(b.x, LAND_Y, b.z), _q, _s.set(1, 1, 1));
@@ -193,9 +239,9 @@ function facadeMaterial(nightUniform) {
         sh.uniforms.uNightLights = nightUniform;
         sh.vertexShader = sh.vertexShader
             .replace('#include <common>', `#include <common>
-                attribute vec2 aInfo;
+                attribute vec3 aInfo;
                 varying vec2 vFacUv;
-                varying vec2 vInfo;
+                varying vec3 vInfo;
                 varying vec3 vFacN;
                 varying vec3 vFacP;
                 varying float vFacTile;`)
@@ -214,7 +260,7 @@ function facadeMaterial(nightUniform) {
             .replace('#include <common>', `#include <common>
                 uniform float uNightLights;
                 varying vec2 vFacUv;
-                varying vec2 vInfo;
+                varying vec3 vInfo;
                 varying vec3 vFacN;
                 varying vec3 vFacP;
                 varying float vFacTile;
@@ -257,7 +303,17 @@ function facadeMaterial(nightUniform) {
                         float slim = seed * 0.09;
                         vec2 a = kind < 0.5 ? vec2(0.09 + slim, 0.05) : kind < 1.5 ? vec2(0.15 + slim, 0.3) : vec2(0.03, 0.07);
                         vec2 b = kind < 0.5 ? vec2(0.91 - slim, 0.8) : kind < 1.5 ? vec2(0.85 - slim, 0.8) : vec2(0.97, 0.94);
-                        float service = kind > 0.5 && kind < 1.5 && seed > 0.35 ? step(col3, 0.5) * (1.0 - ground) : 0.0;
+                        float look = vInfo.z;
+                        float ribbon = step(2.5, look) * step(look, 3.5);
+                        float grid = step(3.5, look) * step(look, 4.5);
+                        float curtain = step(4.5, look);
+                        a = mix(a, vec2(-0.1, 0.4), ribbon);
+                        b = mix(b, vec2(1.1, 0.9), ribbon);
+                        a = mix(a, vec2(0.08, 0.1), grid);
+                        b = mix(b, vec2(0.92, 0.9), grid);
+                        a = mix(a, vec2(0.012, 0.02), curtain);
+                        b = mix(b, vec2(0.988, 0.98), curtain);
+                        float service = look < 2.5 && kind > 0.5 && kind < 1.5 && seed > 0.35 ? step(col3, 0.5) * (1.0 - ground) : 0.0;
                         a = mix(a, vec2(0.36, 0.5), service);
                         b = mix(b, vec2(0.64, 0.8), service);
                         a = mix(a, vec2(0.12, 0.02), ground);
@@ -278,6 +334,18 @@ function facadeMaterial(nightUniform) {
                         }
                         float slab = 1.0 - smoothstep(0.05, 0.05 + aa.y, f.y);
                         w = mix(w, wall * 1.06, slab * (1.0 - ground) * step(0.3, fract(seed * 3.7)));
+                        if (ground < 0.5) {
+                            // moldura pintada em volta da janela (azul, marrom, cinza ou verde)
+                            float ring = facBox(f, a - vec2(0.045, 0.05), b + vec2(0.045, 0.05), aa);
+                            vec3 trimC = seed < 0.4 ? vec3(0.27, 0.33, 0.56) : seed < 0.6 ? vec3(0.42, 0.29, 0.2) : seed < 0.8 ? vec3(0.36, 0.38, 0.4) : vec3(0.3, 0.45, 0.4);
+                            if (look > 0.5 && look < 1.5) w = mix(w, trimC, ring * 0.92);
+                            // painel colorido entre as janelas do mesmo pavimento
+                            float row_ = smoothstep(a.y - aa.y, a.y + aa.y, f.y) * (1.0 - smoothstep(b.y - aa.y, b.y + aa.y, f.y));
+                            vec3 panelC = seed < 0.6 ? vec3(0.72, 0.5, 0.24) : seed < 0.8 ? vec3(0.45, 0.3, 0.22) : vec3(0.42, 0.52, 0.55);
+                            if (look > 1.5 && look < 2.5) w = mix(w, panelC, row_ * 0.85);
+                            // fita: peitoril claro contínuo; grelha: montantes claros em relevo
+                            if (ribbon > 0.5) w = mix(w, vec3(0.93, 0.92, 0.9), smoothstep(0.08 - aa.y, 0.08 + aa.y, f.y) * (1.0 - smoothstep(0.3 - aa.y, 0.3 + aa.y, f.y)));
+                        }
                         w *= 0.95 + 0.07 * facHash(vec2(cell.y, seed));
                         float streak = facHash(vec2(floor(vFacUv.x * 11.0), seed)) * smoothstep(0.75, 0.05, f.y);
                         w *= 1.0 - 0.09 * streak * streak;
@@ -336,6 +404,8 @@ function facadeMaterial(nightUniform) {
                             linen *= mix(0.88, fold, detail) * 0.52;
                             vec3 behind = mix(room, linen, cur);
                             behind *= 1.0 - 0.5 * smoothstep(b.y - 0.16, b.y, p.y);
+                            // pele de vidro azul: o cômodo só aparece à noite
+                            behind = mix(behind, wall * (0.62 + 0.14 * h1), curtain * (1.0 - 0.7 * uNightLights));
 
                             color = mix(w, mix(reveal, mix(frameCol, behind, glass / max(pane, 1e-3)), pane), open);
                             facGlass = open * glass;
@@ -354,35 +424,12 @@ function facadeMaterial(nightUniform) {
             .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = facRough;')
             // vidro laminado: reflete mais que os 4 % de um dielétrico comum
             .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
-                material.specularColorBlended = mix(material.specularColorBlended, vec3(0.25, 0.3, 0.325), facGlass);`)
+                material.specularColorBlended = mix(material.specularColorBlended, vec3(0.12, 0.135, 0.14), facGlass);
+                material.specularColor = mix(material.specularColor, vec3(0.12, 0.135, 0.14), facGlass);`)
             .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
                 totalEmissiveRadiance += facEmit;`);
     };
-    m.customProgramCacheKey = () => 'orlaFacadeV3';
-    return m;
-}
-
-/** Laje de varanda com topo em reboco claro e forro inferior ripado amadeirado + fita LED suave à noite. */
-function balconySlabMaterial(nightUniform) {
-    const m = new THREE.MeshStandardMaterial({ color: 0xe9e5dc, roughness: 0.8 });
-    m.onBeforeCompile = (sh) => {
-        sh.uniforms.uNightBalc = nightUniform;
-        sh.vertexShader = sh.vertexShader
-            .replace('#include <common>', '#include <common>\nvarying float vSlabNy;\nvarying vec2 vSlabUv;')
-            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSlabNy = normal.y;\nvSlabUv = uv;');
-        sh.fragmentShader = sh.fragmentShader
-            .replace('#include <common>', '#include <common>\nuniform float uNightBalc;\nvarying float vSlabNy;\nvarying vec2 vSlabUv;\nvec3 slabEmit;')
-            .replace('#include <color_fragment>', `#include <color_fragment>
-                slabEmit = vec3(0.0);
-                if (vSlabNy < -0.4) {
-                    float ripa = 0.88 + 0.12 * sin(vSlabUv.x * 95.0);
-                    diffuseColor.rgb = vec3(0.56, 0.39, 0.25) * ripa;
-                    slabEmit = vec3(0.45, 0.26, 0.10) * uNightBalc * 0.38;
-                }`)
-            .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-                totalEmissiveRadiance += slabEmit;`);
-    };
-    m.customProgramCacheKey = () => 'orlaBalconySlabV2';
+    m.customProgramCacheKey = () => 'orlaFacadeV4';
     return m;
 }
 
@@ -441,6 +488,7 @@ function railMaterial() {
 
 const uNight = { value: 0 };
 let kit = null;
+let skyline = null;
 /** Materiais e geometrias de vida longa: os setores entram e saem, isto fica. */
 function cityKit() {
     if (kit) return kit;
@@ -458,9 +506,7 @@ function cityKit() {
     ]);
     return kit = {
         box, rail,
-        slab: new THREE.BoxGeometry(1, 0.16, 1),
         facade: facadeMaterial(uNight),
-        slabMat: balconySlabMaterial(uNight),
         railMat: railMaterial(),
         tpl: new Map()
     };
@@ -475,27 +521,42 @@ export function createCity(quality) {
     if (quality.id !== 'low') list.push(...filler(quality.id === 'medium' ? -900 : -1330));
     const mesh = new THREE.InstancedMesh(K.box, K.facade, list.length);
     mesh.name = 'skyline';
-    const info = new Float32Array(list.length * 2);
+    const info = new Float32Array(list.length * 3);
     const m = new THREE.Matrix4();
     const sc = new THREE.Matrix4();
     const col = new THREE.Color();
     list.forEach((b, k) => {
-        mesh.setMatrixAt(k, frame(b, m).multiply(sc.makeScale(b.w, b.h, b.d)));
+        mesh.setMatrixAt(k, buildingFrame(b, m).multiply(sc.makeScale(b.w, b.h, b.d)));
         mesh.setColorAt(k, col.set(b.tint));
-        info[k * 2] = b.seed;
-        info[k * 2 + 1] = b.kind;
+        info[k * 3] = b.seed;
+        info[k * 3 + 1] = b.kind;
+        info[k * 3 + 2] = b.look;
     });
     // o atributo por instância fica numa cópia da caixa (a original serve aos coroamentos)
     const geo = K.box.clone();
-    geo.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 2));
+    geo.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 3));
     mesh.geometry = geo;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     mesh.instanceMatrix.needsUpdate = true;
     mesh.instanceColor.needsUpdate = true;
-    return {
+    const at = new Map(list.map((b, k) => [b, k]));
+    const none = new THREE.Matrix4().makeScale(0, 0, 0);
+    /** Esconde (ou devolve) as caixas dos prédios que têm torre montada. */
+    const cover = (hidden, on) => {
+        for (const b of hidden) {
+            const k = at.get(b);
+            if (k === undefined) continue;
+            mesh.setMatrixAt(k, on ? none : buildingFrame(b, m).multiply(sc.makeScale(b.w, b.h, b.d)));
+            mesh.instanceMatrix.addUpdateRange(k * 16, 16);
+        }
+        mesh.instanceMatrix.needsUpdate = true;
+    };
+    mesh.onAfterRender = () => mesh.instanceMatrix.clearUpdateRanges();
+    return skyline = {
         root: mesh,
+        cover,
         facade: K.facade,
         count: mapped,
         // no mapa (câmera a quilômetros) só entra o que é do mapa: o enchimento fica de fora
@@ -509,18 +570,19 @@ export function createCity(quality) {
 }
 
 /**
- * Detalhe dos prédios do setor que se vê da avenida (1ª fila e quem está a menos de 70 m da
- * calçada): coroamento, marquise, pilares, varandas, jardim de frente e gradil.
+ * Prédios do setor que se veem da avenida. A 1ª fila troca a caixa instanciada por uma torre com
+ * volume (torres.js) e ganha portaria, jardim de frente e gradil (portaria.js); a caixa some só
+ * quando a torre entra na tela. Quem está atrás, a até 70 m da calçada, ganha coroamento.
  */
-export function citySector({ batch, terrain }) {
+export function citySector({ quality, batch, terrain }) {
     const K = cityKit();
     const near = BUILDINGS.filter((b) => b.x >= X_WEST && b.x < X_EAST && (b.first || b.z > warpZ(b.x, ZONES.buildFront) - 70));
     if (!near.length) return null;
     const root = new THREE.Group();
     root.name = 'cityDetail';
     const boxes = new Map();
-    const slabs = [];
-    const rails = [[], [], []];
+    const rails = [];
+    const shell = new Shell();
     const base = new THREE.Matrix4();
     const local = new THREE.Matrix4();
     const q = new THREE.Quaternion();
@@ -532,76 +594,71 @@ export function citySector({ batch, terrain }) {
         if (!list) boxes.set(color, list = []);
         list.push(new THREE.Matrix4().multiplyMatrices(base, local.compose(p.set(x, y, z), q.identity(), sc.set(w, h, d))));
     };
-    const put = (list, x, y, z, sx, sy, sz, tint, ry = 0) => {
-        const m = new THREE.Matrix4().multiplyMatrices(base, local.compose(p.set(x, y, z), q.setFromAxisAngle(UP, ry), sc.set(sx, sy, sz)));
-        list.push({ m, tint });
+    const rail = (x, y, z, w, h, d, ry, kind, tint) => {
+        rails.push({ m: new THREE.Matrix4().multiplyMatrices(base, local.compose(p.set(x, y, z), q.setFromAxisAngle(UP, ry), sc.set(w, h, d))), kind, tint });
     };
     const lawns = [];
     const paths = [];
+    // quem está atrás e aparece entre os da frente também ganha volume, com laterais lisas
+    const deep = quality.id !== 'low';
+    const solid = [];
+    const plants = {};
+    const kits = prepareGarden(quality);
 
     for (const b of near) {
-        frame(b, base);
-        const { w, d, h, seed, tint, kind, floors } = b;
+        buildingFrame(b, base);
+        const { w, d, h, seed, tint, floors } = b;
         const r = (k) => hash(b.i, 10 + k);
-        const tall = floors >= 5;
-        const accent = ACCENTS[Math.floor(r(0) * ACCENTS.length)];
-
-        // Coroamento arquitetônico: platibanda, casa de máquinas, reservatório e pérgola de cobertura
         const clay = clayRoof(b);
-        pb(w + 0.34, 0.95, d + 0.34, 0, h, 0, tint);
-        // casario com telha: a cobertura fica um palmo acima da platibanda, com beiral
-        if (clay) pb(w + 0.7, 0.14, d + 0.7, 0, h + 0.95, 0, clay);
-        if (tall) {
-            pb(w * 0.34, 3.1, d * 0.38, (r(1) - 0.5) * w * 0.28, h + 0.95, (r(2) - 0.5) * d * 0.2, accent);
-            pb(w * 0.18, 2.2, d * 0.22, (r(3) - 0.5) * w * 0.46, h + 0.95, (r(4) - 0.5) * d * 0.45, 0xc8cac6);
+        const built = b.first || (deep && floors >= 5);
+        if (built) solid.push(b);
+        if (!built) {
+            pb(w + 0.34, 0.95, d + 0.34, 0, h, 0, tint);
+            // casario com telha: a cobertura fica um palmo acima da platibanda, com beiral
+            if (clay) pb(w + 0.7, 0.14, d + 0.7, 0, h + 0.95, 0, clay);
+            if (floors >= 5) {
+                pb(w * 0.34, 3.1, d * 0.38, (r(1) - 0.5) * w * 0.28, h + 0.95, (r(2) - 0.5) * d * 0.2, ACCENTS[Math.floor(r(0) * ACCENTS.length)]);
+                pb(w * 0.18, 2.2, d * 0.22, (r(3) - 0.5) * w * 0.46, h + 0.95, (r(4) - 0.5) * d * 0.45, 0xc8cac6);
+            }
+            continue;
+        }
+        shell.m.copy(base);
+        const tower = raise(shell, b, r, !b.first || quality.id === 'low');
+        for (const it of tower.rails) {
+            const f = it.face;
+            const mid = it.d / 2;
+            rail(f.ox + f.tx * it.u + f.nx * mid, it.v, f.oz + f.tz * it.u + f.nz * mid, it.w, 1.02, it.d, Math.atan2(f.nx, f.nz), it.kind, it.tint);
         }
         if (!b.first) continue;
-        if (tall) {
-            if (r(5) < 0.55) pb(w * 0.88, 0.32, d * 0.68, 0, h + 2.85, -d * 0.08, tint);
-            // Marquise elegante da portaria + pilares frontais
-            const canopyW = Math.min(8.5, w * 0.52);
-            pb(canopyW, 0.26, 3.1, 0, FLOOR_H + 0.24, d / 2 + 1.4, 0xedeae2);
-            const reach = kind === 0 ? 1.52 : 0.36;
-            for (const side of [-1, 1]) {
-                pb(0.42, h, reach, side * (w / 2 - 0.21), 0, d / 2 + reach / 2, tint);
-                pb(0.36, FLOOR_H + 0.24, 0.36, side * (canopyW * 0.42), 0, d / 2 + 2.6, 0xd8d4ca);
-                if (seed > 0.32) pb(0.36, h, d * 0.22, side * w / 2, 0, -d * 0.12, accent);
-            }
-            if (kind === 0 && seed > 0.32) pb(0.85, h - 3, 1.65, 0, 3, d / 2 + 0.78, tint);
-            for (let j = 0; j < 3; j++) pb(1.15, 0.95, 1.25, j * 1.65 - 1.65, h + 0.95, d * 0.32, 0xc2c0b6);
-            if (r(6) > 0.28) pb(0.11, 3.2 + r(7) * 4.5, 0.11, w * 0.22, h + 0.95, -d * 0.25, 0x9aa0a6);
+        if (clay && floors < 4) {
+            const g = hipRoofGeo(w, d, Math.min(2.4, Math.min(w, d) * 0.24), 0, h + 0.45, 0, 0.5);
+            g.applyMatrix4(base);
+            g.userData.real = true;
+            terrain.ground.add([g], S.tile, 0xc98a70, true);
         }
 
-        // Varandas voltadas para o mar
-        if (tall && kind === 0) {
-            const bays = Math.max(2, Math.round(w / BAY));
-            const continuous = r(8) < 0.62;
-            const bw = w / bays;
-            const depth = 1.3 + r(9) * 0.38;
-            const style = r(10);
-            const railKind = style < 0.45 ? 0 : style < 0.68 ? 1 : 2;
-            const railTint = railKind === 0 ? 0xcfe3e2 : railKind === 1 ? 0x2c3234 : tint;
-            for (let f = 1; f < floors; f++) {
-                const y = f * FLOOR_H;
-                const units = continuous
-                    ? [[0, w * 0.95]]
-                    : Array.from({ length: bays }, (_, k) => [(-w / 2) + bw * (k + 0.5), bw * 0.82]);
-                for (const [cx, sw] of units) {
-                    put(slabs, cx, y, d / 2 + depth / 2, sw, 1, depth, 0xffffff);
-                    put(rails[railKind], cx, y + 0.08, d / 2 + depth / 2 - 0.02, sw, 1.02, depth, railTint);
-                }
-            }
-        }
-
-        // Jardim de frente: do fundo da calçada até a fachada, com caminho da portaria e gradil
+        // frente do lote: do fundo da calçada até a fachada
+        buildingFrame({ ...b, lean: 0 }, base);
         const cs = Math.cos(b.ry);
         const sn = Math.sin(b.ry);
         const faceX = b.x + sn * (d / 2);
         const faceZ = b.z + cs * (d / 2);
-        const walk = warpZ(faceX, ZONES.buildFront);
-        const gap = walk - faceZ;
-        if (gap > 1.2 && gap < 60) {
-            const hw = w / 2 - 0.4;
+        const gap = warpZ(faceX, ZONES.buildFront) - faceZ;
+        const site = {
+            batch, base,
+            rails: { push: (it) => rail(it.x, it.y, it.z - 0.02, it.w, it.h, 0.04, 0, it.kind, it.tint) },
+            halo: (x, y, z, s) => {
+                p.set(x, y, z).applyMatrix4(base);
+                batch.halos.push({ x: p.x, y: p.y, z: unwarpZ(p.x, p.z), s });
+            },
+            plant(kind, variant, x, y, z, scale) {
+                p.set(x, y, z).applyMatrix4(base);
+                (plants[`${kind}:${variant}`] ||= []).push({ x: p.x, y: p.y + 0.02, z: p.z, real: true, rot: hash(b.i, Math.round(x * 13) + 900) * 6.28, scale });
+            }
+        };
+        if (tower.lobby) portaria(site, b, tower.lobby, Math.min(gap, 40), tower.st, r);
+        if (gap > 0.6 && gap < 60) {
+            const hw = w / 2;
             // o canteiro segue o rumo do prédio; só o lado da calçada acompanha a linha dela
             const corner = (u, t) => {
                 const x = faceX + cs * u;
@@ -621,16 +678,11 @@ export function citySector({ batch, terrain }) {
                 g.userData.real = true;
                 list.push(g);
             };
-            quad(-hw, hw, LAND_Y - 0.005, lawns);
-            quad(-1.3, 1.3, LAND_Y + 0.012, paths);
-            // Gradil do jardim da frente, com vão no acesso da portaria (não segue a inclinação do prédio)
-            const gate = 2.6;
-            const run = (w - gate) / 2;
-            const ferro = seed > 0.3;
-            if (run > 0.6) for (const side of [-1, 1]) {
-                const [fx, fz] = corner(side * (gate / 2 + run / 2), 1);
-                const m = new THREE.Matrix4().compose(p.set(fx, LAND_Y, fz - 0.35), q.setFromAxisAngle(UP, b.ry), sc.set(run, ferro ? 1.7 : 1.05, 0.4));
-                rails[ferro ? 1 : 2].push({ m, tint: ferro ? 0x23282a : tint });
+            quad(-hw, hw, LAND_Y - 0.005, b.shops || floors < 5 || gap < 2.4 ? paths : lawns);
+            const lobby = tower.lobby;
+            if (lobby && floors >= 5) {
+                quad(lobby.u - hw - 1.1, lobby.u - hw + 1.1, LAND_Y + 0.012, paths);
+                if (lobby.garage) quad(lobby.garage[0] - hw, lobby.garage[1] - hw, LAND_Y + 0.012, paths);
             }
         }
     }
@@ -643,26 +695,42 @@ export function citySector({ batch, terrain }) {
     }
     terrain.ground.add(lawns, S.grass);
     terrain.ground.add(paths, S.concrete, 0xcfcac0);
+    for (const t of sideStreets().trees) {
+        if (t.x < X_WEST || t.x >= X_EAST) continue;
+        const kind = t.r < 0.55 ? 'round:0' : t.r < 0.8 ? 'amendoeira:1' : 'ipe:' + (t.r < 0.9 ? 0 : 1);
+        (plants[kind] ||= []).push({ x: t.x, y: LAND_Y, z: t.z, real: true, rot: t.r * 40, scale: 0.62 + ((t.r * 9.7) % 1) * 0.3 });
+    }
+    for (const [id, items] of Object.entries(plants)) {
+        const [kind, v] = id.split(':');
+        root.add(plant(kits[kind][v % kits[kind].length], items));
+    }
 
-    const instanced = (geometry, material, list, cast) => {
-        if (!list.length) return;
-        const mesh = new THREE.InstancedMesh(geometry, material, list.length);
+    if (shell.size) root.add(shell.build(towerSkin(uNight)));
+    if (rails.length) {
+        const mesh = new THREE.InstancedMesh(K.rail, K.railMat, rails.length);
         const col = new THREE.Color();
-        list.forEach((it, k) => {
+        rails.forEach((it, k) => {
             mesh.setMatrixAt(k, it.m);
             col.set(it.tint);
-            col.r += (it.kind || 0) * RAIL_KIND;
+            col.r += it.kind * RAIL_KIND;
             mesh.setColorAt(k, col);
         });
-        mesh.castShadow = cast;
+        mesh.castShadow = false;
         mesh.receiveShadow = true;
         mesh.userData.sharedGeometry = true;
         mesh.userData.reach = 420;
         root.add(mesh);
+    }
+    let shown = false;
+    return {
+        root,
+        update() {
+            if (shown) return;
+            shown = true;
+            skyline?.cover(solid, true);
+        },
+        dispose() {
+            if (shown) skyline?.cover(solid, false);
+        }
     };
-    instanced(K.slab, K.slabMat, slabs, true);
-    rails.forEach((list, k) => list.forEach((it) => { it.kind = k; }));
-    instanced(K.rail, K.railMat, rails.flat(), false);
-    return { root };
 }
-

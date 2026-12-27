@@ -22,7 +22,7 @@
  *   - Aquário Municipal: pegada de 45,4 × 65,5 m na praça entre as duas pistas.
  *   - Deck do Pescador: barra do "T" de 58,9 m (REAL.piers); a haste é a faixa de 13 m de
  *     config.js em que o visitante anda.
- *   - Museu de Pesca: bloco da frente de 61,3 × 16 m e 9 m de altura (REAL.buildings).
+ *   - Museu de Pesca: bloco da frente de 61,3 × 16 m (REAL.buildings); ver museu-pesca.js.
  *   - Ponte Edgard Perdigão e os dois píeres do Terminal de Balsas que encostam na orla do
  *     modelo: contorno de REAL.piers.
  *   - Enrocamento da Ponta da Praia: trechos em x do mapa (REAL.islands, "bare_rock").
@@ -53,9 +53,7 @@
  *     do canteiro, onde passam os postes e as palmeiras da avenida — são do modelo.
  *   - Deck: largura da barra (10 m; o mapa dá só o eixo), estacas, guarda-corpo de madeira e
  *     postes de dois braços (pela foto). Só a haste é andável (PLATFORMS de config.js).
- *   - Museu de Pesca: fachada (pavilhão central e das pontas, vãos a cada 3,4 m), telhado e
- *     a cor amarelo-claro (o inventário não traz a cor). O modelo envolve o prédio genérico
- *     que city.js ainda desenha nesta pegada.
+ *   - Museu de Pesca: laterais, fundos e jardim (ver museu-pesca.js).
  *   - Perdigão e terminal: espessura da laje, estacas, guarda-corpo, cabeços e postes. As
  *     gavetas das balsas do mapa ficam a leste do fim do mundo modelado (x > 3817) e ficam
  *     de fora; as balsas são de scenery.js. Nenhum dos dois é andável.
@@ -68,7 +66,6 @@
 import * as THREE from 'three';
 import { applyWorldUV, seeded } from '../../shared/gfx/core.js';
 import { wind } from '../../shared/gfx/flora.js';
-import { createParticles } from '../../shared/gfx/particles.js';
 import { ZONES, LAND_Y, S0, N0, PLATFORMS, PLACES, CANALS, X_WEST, X_EAST, warpZ, unwarpZ, sandY, hasSand } from './config.js';
 import { REAL } from './orla-real.js';
 import { streetcar } from './streets.js';
@@ -77,86 +74,30 @@ import { S } from './ground.js';
 import { cuts, grid } from './terrain.js';
 import { P, instances } from './props.js';
 import { rockKit } from './hills.js';
+import { park, parkGround } from './emissario.js';
+import { museuPesca, MUSEU_X } from './museu-pesca.js';
+import { pinacoteca, basilica } from './heritage.js';
+import { monuments } from './monuments.js';
+import { statue, spot } from './statues.js';
+import { pool, createPools, createJets } from './water.js';
+import { Y, WHITE, DARK, BRONZE, stone, dressed, bronze, boxGeo, discGeo, frame, rimGeo, drum, place, arcJet, plume, hipRoofGeo } from './masonry.js';
 
-const Y = LAND_Y;
-const WHITE = 0xf3f0e8;
-const DARK = 0x2a2e33;
-const BRONZE = 0x6a5236;
-
-/** Pedra, reboco e pintura dos monumentos: recebem o refletor de piso à noite. */
-const stone = (g, wash = 1, rough = 0.72) => surf(g, rough, 0, 0, wash);
-/** Peça sem acabamento próprio ganha o de pedra/reboco. */
-const dressed = (parts, wash = 1) => parts.map((g) => (g.attributes.aSurf ? g : stone(g, wash)));
-const bronze = (g) => surf(g, 0.42, 0.62);
-
-function boxGeo(w, h, d, x, y, z, uvScale = 2) {
-    const g = new THREE.BoxGeometry(w, h, d);
-    g.translate(x, y, z);
-    return applyWorldUV(g, uvScale);
-}
-
-/** Disco de piso (ou elipse) no referencial do marco. */
-function discGeo(rx, rz, y, uvScale = 3, seg = 40) {
-    const g = new THREE.CircleGeometry(1, seg);
-    g.rotateX(-Math.PI / 2);
-    g.scale(rx, 1, rz);
-    g.translate(0, y, 0);
-    return applyWorldUV(g, uvScale);
-}
 
 /**
- * Referencial de um marco: origem (x, z) em coordenadas reais, piso em y e giro `ry`
- * (= −rot do mapa). `ground` leva uma peça de chão já com UV para o corte real; `m` é a
- * matriz para `batch.add(peças, m, { real: true })`; `point` converte um ponto local.
+ * Fita de aço da escultura de Tomie Ohtake: uma tira que serpenteia no plano (x, y) com a
+ * largura tombada para o observador, como na foto feita da praia. Cada uma das 4 faces da seção compartilha
+ * vértices ao longo da curva: normais suaves na dobra e aresta viva nas quinas. A tira afina
+ * nas duas pontas em `taper` (fração do comprimento).
  */
-function frame(x, z, ry = 0, y = Y) {
-    const m = new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z);
-    const c = Math.cos(ry);
-    const s = Math.sin(ry);
-    return {
-        x, z, ry, m,
-        ground(g) {
-            g.applyMatrix4(m);
-            g.userData.real = true;
-            return g;
-        },
-        point: (lx, lz) => ({ x: x + lx * c + lz * s, z: z - lx * s + lz * c })
-    };
-}
-
-/** Espelho d'água das fontes: lâmina quase especular, com luz submersa à noite. */
-function waterDisc(rx, rz, y, color = 0x2c6670) {
-    const g = new THREE.CircleGeometry(1, 36);
-    g.rotateX(-Math.PI / 2);
-    g.scale(rx, 1, rz);
-    g.translate(0, y, 0);
-    return lit(P.geo(g, color), 3.2, 0.05);
-}
-
-/** Anel de borda (mureta de fonte), elíptico. */
-function rimGeo(rx, rz, tube, y, color) {
-    const g = new THREE.TorusGeometry(1, tube / Math.min(rx, rz), 8, 44);
-    g.rotateX(Math.PI / 2);
-    g.scale(rx, Math.min(rx, rz), rz);
-    g.translate(0, y, 0);
-    return P.geo(g, color);
-}
-
-/**
- * Fita de aço da escultura de Tomie Ohtake: cada uma das 4 faces da seção retangular
- * compartilha vértices ao longo da curva (160 divisões), o que dá normais suaves na
- * curvatura e aresta viva nas quinas. `twist` torce a seção ao longo da fita (rad), como a
- * echarpe ao vento da obra.
- */
-function ribbonSculpture(points, width, thick, twist = 0) {
-    const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.5);
-    const n = 160;
-    const frames = curve.computeFrenetFrames(n, false);
+function ribbonSculpture(points, width, thick, taper) {
+    const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'centripetal');
+    const n = 260;
     const pos = [];
     const idx = [];
     const v = new THREE.Vector3();
-    const nrm = new THREE.Vector3();
-    const bin = new THREE.Vector3();
+    const T = new THREE.Vector3();
+    const N = new THREE.Vector3();
+    const Bn = new THREE.Vector3();
     const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
     for (let f = 0; f < 4; f++) {
         const [a0, b0] = corners[f];
@@ -165,11 +106,11 @@ function ribbonSculpture(points, width, thick, twist = 0) {
         for (let i = 0; i <= n; i++) {
             const u = i / n;
             const p = curve.getPointAt(u);
-            const ca = Math.cos(twist * u);
-            const sa = Math.sin(twist * u);
-            const N = nrm.copy(frames.normals[i]).multiplyScalar(ca).addScaledVector(frames.binormals[i], -sa);
-            const Bn = bin.copy(frames.binormals[i]).multiplyScalar(ca).addScaledVector(frames.normals[i], sa);
-            const w = width * (0.72 + 0.28 * Math.sin(u * Math.PI));
+            curve.getTangentAt(u, T);
+            Bn.set(0.12, 0.3, 0.95).normalize();
+            Bn.addScaledVector(T, -T.dot(Bn)).normalize();
+            N.crossVectors(Bn, T);
+            const w = width * Math.min(1, 0.12 + Math.min(u, 1 - u) / taper) * (1 + 0.1 * Math.sin(u * 34));
             v.copy(p).addScaledVector(Bn, a0 * w * 0.5).addScaledVector(N, b0 * thick * 0.5);
             pos.push(v.x, v.y, v.z);
             v.copy(p).addScaledVector(Bn, a1 * w * 0.5).addScaledVector(N, b1 * thick * 0.5);
@@ -186,44 +127,6 @@ function ribbonSculpture(points, width, thick, twist = 0) {
     g.computeVertexNormals();
     return g;
 }
-
-/** Rampa em quarto de círculo (quarter pipe) de raio `r`, mesa `deck` e comprimento `len` ao longo de z. */
-function quarterPipe(r, deck, len) {
-    const s = new THREE.Shape();
-    s.moveTo(0, 0);
-    for (let k = 1; k <= 7; k++) {
-        const a = (k / 7) * Math.PI / 2;
-        s.lineTo(r * Math.sin(a), r - r * Math.cos(a));
-    }
-    s.lineTo(r + deck, r);
-    s.lineTo(r + deck, 0);
-    s.closePath();
-    return new THREE.ExtrudeGeometry(s, { depth: len, bevelEnabled: false }).translate(0, 0, -len / 2);
-}
-
-/** Cunha (rampa reta): sobe `h` em `run` ao longo de +x, largura `len` em z. */
-function wedge(run, h, len) {
-    const s = new THREE.Shape();
-    s.moveTo(0, 0);
-    s.lineTo(run, h);
-    s.lineTo(run, 0);
-    s.closePath();
-    return new THREE.ExtrudeGeometry(s, { depth: len, bevelEnabled: false }).translate(0, 0, -len / 2);
-}
-
-/** Tambor de base elíptica (bacia, taça, degrau de fonte). */
-function drum(rx, rz, h, y, color, seg = 32, taper = 1) {
-    const g = new THREE.CylinderGeometry(taper, 1, h, seg);
-    g.scale(rx, 1, rz);
-    g.translate(0, y + h / 2, 0);
-    return P.geo(g, color);
-}
-
-/** Peça girada em torno de y e levada a (x, y, z) no referencial do marco. */
-const place = (g, x, y, z, ry = 0) => {
-    if (ry) g.rotateY(ry);
-    return g.translate(x, y, z);
-};
 
 /**
  * Fileiras canônicas de za a zb. A deformação do corte é linear entre os nós: uma fileira
@@ -280,6 +183,9 @@ function pierLamps(site, spots) {
     for (const [x, z] of spots) site.batch.halos.push({ x, y: Y + 3.76, z: unwarpZ(x, z), s: 1.6 });
 }
 
+/** Gnaisse da região: do cinza ao castanho-avermelhado; multiplica a foto da rocha. */
+const ROCK_TONES = [0xffffff, 0xeadfd6, 0xf2d9cc, 0xd9d6d2, 0xe3c4b4, 0xc9c4be];
+
 /**
  * Enrocamento ao pé de um trecho reto de mureta ou de píer, em coordenadas reais: fiadas
  * descendo de 0,35 m abaixo do piso até a água (topo da fiada r: Y − 0,35 − 0,75·r, a
@@ -297,36 +203,11 @@ function riprapLine(site, rnd, a, b, nx, nz, rowsN = 4) {
                 x: a[0] + (b[0] - a[0]) * t + nx * out + (rnd() - 0.5) * 0.5,
                 y: Y - 0.35 - r * 0.75 - sc * 0.6,
                 z: a[1] + (b[1] - a[1]) * t + nz * out + (rnd() - 0.5) * 0.5,
-                s: sc, ry: rnd() * 6.28, rx: (rnd() - 0.5) * 0.5,
-                color: [0xb3afa6, 0xa39f96, 0xc2beb4, 0x97948c][Math.floor(rnd() * 4)]
+                s: sc, sy: sc * (0.75 + rnd() * 0.5), ry: rnd() * 6.28, rx: (rnd() - 0.5) * 1.1, rz: (rnd() - 0.5) * 0.9,
+                color: ROCK_TONES[Math.floor(rnd() * ROCK_TONES.length)]
             });
         }
     }
-}
-
-/** Água dos jatos: translúcida de dia, acesa pelos refletores submersos à noite. */
-let jetMat = null;
-function jetMaterial() {
-    if (!jetMat) {
-        jetMat = new THREE.MeshStandardMaterial({
-            color: 0xb7dfec, roughness: 0.14, transparent: true, opacity: 0.62, depthWrite: false
-        });
-    }
-    return jetMat;
-}
-
-/**
- * Jato parabólico de `from` a `to` (pontos locais [x, y, z]) com flecha `rise` acima da
- * corda: y(t) = lerp(y0, y1, t) + 4 · rise · t · (1 − t).
- */
-function arcJet(f, from, to, rise, r = 0.03) {
-    const path = [];
-    for (let j = 0; j <= 8; j++) {
-        const t = j / 8;
-        const p = f.point(from[0] + (to[0] - from[0]) * t, from[2] + (to[2] - from[2]) * t);
-        path.push([p.x, Y + from[1] + (to[1] - from[1]) * t + 4 * rise * t * (1 - t), p.z]);
-    }
-    return P.tube(path, r, WHITE, 4);
 }
 
 // =========================================================
@@ -340,15 +221,14 @@ function emissario(site) {
     const rnd = seeded(0x3e15);
     const strip = (xa, xb, za, zb, y = Y + 0.02) => grid(cuts(xa, xb), rows(za, zb), y, 3);
 
-    ground.add(grid(cuts(x0, x1), rows(z0, z1), Y, 4), S.grass);
+    parkGround(site, grid, cuts, rows);
     // caminhos: esplanada de entrada, passeio de contorno e largo da escultura (estimativa)
     ground.add([
         strip(x0 + 1.2, x1 - 1.2, z0, 62),
         strip(x0 + 1.2, x0 + 6.4, 62, z1 - 1.2),
         strip(x1 - 6.4, x1 - 1.2, 62, z1 - 1.2),
         strip(x0 + 6.4, x1 - 6.4, z1 - 6.4, z1 - 1.2),
-        strip(cx - 25, cx + 25, z1 - 50, z1 - 6.4),
-        strip(x0 + 6.4, x1 - 6.4, 164, 168)
+        strip(cx - 25, cx + 25, z1 - 44, z1 - 6.4)
     ], S.path, 0xe6e1d6);
 
     // mureta baixa e paramento até abaixo da maré, nos três lados sobre a areia e o mar
@@ -375,8 +255,8 @@ function emissario(site) {
             const px = x + nx * d + (rnd() - 0.5) * 0.5;
             const pz = zc + nz * d + (rnd() - 0.5) * 0.5;
             site.rocks.push({
-                x: px, y: top - s * 0.6, z: warpZ(px, pz), s, ry: rnd() * 6.28, rx: (rnd() - 0.5) * 0.5,
-                color: [0xb3afa6, 0xa39f96, 0xc2beb4, 0x97948c][Math.floor(rnd() * 4)]
+                x: px, y: top - s * 0.6, z: warpZ(px, pz), s, sy: s * (0.75 + rnd() * 0.5), ry: rnd() * 6.28, rx: (rnd() - 0.5) * 1.1, rz: (rnd() - 0.5) * 0.9,
+                color: ROCK_TONES[Math.floor(rnd() * ROCK_TONES.length)]
             });
         }
     };
@@ -404,117 +284,29 @@ function emissario(site) {
         // o terraço acompanha a ponta da plataforma, que no corte real fica enviesada
         const skew = Math.atan2(warpZ(x0, z1) - warpZ(x1, z1), x1 - x0);
         const f = frame(cx, warpZ(cx, z1 - 27), skew);
+        // mosaico português e espelho d'água de 67 m² com fundo branco (obra de janeiro de 2026)
+        ground.add(f.ground(boxGeo(34, 0.05, 19, 0, 0.025, 0, 3)), S.path, 0xe4dfd6);
         ground.add([
-            f.ground(boxGeo(30, 0.5, 15, 0, 0.25, 0, 3)),
-            f.ground(boxGeo(30.6, 0.45, 0.5, 0, 0.72, 7.5, 2)),
-            f.ground(boxGeo(0.5, 0.45, 15, -15.05, 0.72, 0, 2)),
-            f.ground(boxGeo(0.5, 0.45, 15, 15.05, 0.72, 0, 2)),
-            f.ground(boxGeo(12, 0.17, 1.1, 0, 0.085, -8.6, 2)),
-            f.ground(boxGeo(12, 0.34, 0.6, 0, 0.17, -7.8, 2))
+            f.ground(boxGeo(30.6, 0.45, 0.5, 0, 0.22, 9.2, 2)), ...[-1, 1].flatMap((k) => [f.ground(boxGeo(14.2, 0.2, 0.55, 0, 0.1, k * 2.87, 2)), f.ground(boxGeo(0.55, 0.2, 5.2, k * 6.77, 0.1, 0, 2))])
         ], S.concrete, 0xd9d5cb, true);
-        const parts = [surf(P.geo(ribbonSculpture([
-            [-11, 0.2, 2], [-10, 7, 1], [-6, 13.5, -1], [0.5, 15.2, 0], [6.5, 11, 2], [8.5, 4.5, 1],
-            [5, 1.2, -2.5], [-1, 3.6, -3], [-4.5, 8.2, -0.5], [-2, 11.2, 2.4], [2.5, 8.6, 3]
-        ], 2.0, 0.22, 2.4).translate(0, 0.5, 0), 0xc91914), 0.24, 0.12, 0, 1)];
+        site.pools.push(pool(f, { rx: 6.5, rz: 2.6, y: Y + 0.1, rect: true, depth: 0.16, color: 0xe8f2f1 }));
+        // traçado lido na foto (0,081 m por pixel): da ponta alta, três voltas até o chão. A foto
+        // olha para oeste, com a terra à direita, então o plano da fita é girado para a praia
+        const fold = [[-8.1, 14.8], [-5.2, 13.9], [-2.2, 12.9], [0.2, 11], [3.4, 8.4], [6.6, 6.6], [8.2, 5.6], [8.3, 4.6], [6.8, 4.4], [3.6, 5.2],
+            [0, 6.8], [-3, 7.9], [-5, 7.6], [-5.6, 6.3], [-4.6, 5], [-2, 4.6], [1.6, 4.7], [4, 4.3], [4.2, 3.3], [2.4, 2.5],
+            [-0.4, 2.1], [-2.2, 1.4], [-1.8, 0.5], [0.6, 0.25], [3.4, 0.5], [5.2, 1], [6.6, 0.2]];
+        const parts = [surf(P.geo(ribbonSculpture(fold.map(([x, y], k) => [x, y, Math.sin(k * 0.5) * 0.5]), 2.8, 0.34, 0.1).rotateY(1.35).translate(0, 0.42, 0), 0xe2502f), 0.3, 0.05, 0, 1)];
+        // sapata preta que apoia a fita dentro da bacia
+        parts.push(P.box(2.6, 0.5, 1.9, 0.2, 0.22, -0.4, 0x24262a), P.box(4.6, 0.12, 3, 0.2, 0.11, -0.4, 0xe4e6e3));
         // refletores de piso
         for (const [dx, dz] of [[-7, 5], [0, 5.4], [7, 5], [-7, -5], [7, -5]]) {
-            parts.push(P.box(0.34, 0.2, 0.26, dx, 0.6, dz, DARK), lit(P.box(0.26, 0.05, 0.18, dx, 0.72, dz, 0xfff0d8), 13));
+            parts.push(P.box(0.34, 0.2, 0.26, dx, 0.14, dz, DARK), lit(P.box(0.26, 0.05, 0.18, dx, 0.26, dz, 0xfff0d8), 13));
         }
         batch.add(parts, f.m, { real: true });
-        for (const lx of [-10, 0, 10]) site.blockers.push({ ...f.point(lx, 0), r: 8.2 });
+        for (const lx of [-4.4, 0, 4.4]) site.blockers.push({ ...f.point(lx, 0), r: 3.9 });
     }
 
-    // ----- Pista de skate: 35,4 × 68,6 m no mapa (obstáculos: estimativa) -----
-    {
-        const f = frame(-3165.3, 332.9, -0.1);
-        const C = 0xc9c5bc;
-        ground.add(f.ground(boxGeo(35.4, 0.09, 68.6, 0, 0.045, 0, 3)), S.concrete, 0xd4d0c6);
-        const parts = [
-            // área de flow (sul): quarter pipes nas bordas e um spine
-            // (a rampa sobe para +x; girada por ∓π/2 passa a subir para ±z)
-            place(P.geo(quarterPipe(2.1, 1.3, 30), C), -14.3, 0.09, 17, Math.PI),
-            place(P.geo(quarterPipe(2.1, 1.3, 30), C), 14.3, 0.09, 17),
-            place(P.geo(quarterPipe(1.7, 1.2, 26), C), 0, 0.09, 31.4, -Math.PI / 2),
-            place(P.geo(quarterPipe(1.3, 0.15, 14), C), -1.45, 0.09, 15),
-            place(P.geo(quarterPipe(1.3, 0.15, 14), C), 1.45, 0.09, 15, Math.PI),
-            // área de street (norte): caixote com rampas, palco baixo, banco e corrimãos
-            P.box(6, 0.75, 4.4, -5, 0.46, -16, C),
-            place(P.geo(wedge(3.2, 0.75, 4.4), C), -11.2, 0.09, -16, 0),
-            place(P.geo(wedge(3.2, 0.75, 4.4), C), 1.2, 0.09, -16, Math.PI),
-            P.box(9, 0.34, 3.2, 7.5, 0.26, -5, C),
-            P.box(4.6, 0.5, 0.5, -9, 0.34, -3, 0xb8b4aa),
-            place(P.geo(quarterPipe(1.5, 1.1, 24), C), 0, 0.09, -31.7, Math.PI / 2)
-        ];
-        for (const [x, z, len] of [[9, -22, 6], [-8, 4, 7]]) {
-            parts.push(
-                steel(P.box(len, 0.07, 0.07, x, 0.62, z, 0x8f969c)),
-                steel(P.cyl(0.035, 0.035, 0.55, x - len / 2 + 0.3, 0.36, z, 0x8f969c, 6)),
-                steel(P.cyl(0.035, 0.035, 0.55, x + len / 2 - 0.3, 0.36, z, 0x8f969c, 6))
-            );
-        }
-        batch.add(dressed(parts, 0.4), f.m, { real: true });
-        for (const [lx, lz, r] of [[-5, -16, 3.4], [7.5, -5, 2.4]]) site.solids.push({ ...f.point(lx, lz), r });
-    }
-
-    // ----- Quadra de basquete 3x3 (14,8 × 18,4 m) e pump track (24,7 × 38,5 m), do mapa -----
-    {
-        const f = frame(-3147.8, 171.9, -0.2);
-        ground.add(f.ground(boxGeo(14.8, 0.07, 18.4, 0, 0.035, 0, 3)), S.concrete, 0x5f89ad);
-        ground.add(f.ground(boxGeo(5.8, 0.075, 5.6, 0, 0.0375, -6.4, 3)), S.concrete, 0xc8684a);
-        batch.add([
-            steel(P.cyl(0.09, 0.11, 3.5, 0, 1.75, -9.6, 0x4a5157, 8)),
-            steel(P.box(0.1, 0.1, 1.3, 0, 3.45, -9.0, 0x4a5157)),
-            P.box(1.8, 1.05, 0.05, 0, 3.4, -8.4, WHITE),
-            P.box(0.59, 0.45, 0.06, 0, 3.2, -8.38, 0xc23a2e),
-            steel(P.geo(new THREE.TorusGeometry(0.23, 0.018, 5, 14).rotateX(Math.PI / 2).translate(0, 3.05, -8.1), 0xd9622a))
-        ], f.m, { real: true });
-        site.solids.push({ ...f.point(0, -9.6), r: 0.2 });
-
-        const p = frame(-3143, 191.8, -0.6);
-        ground.add(p.ground(boxGeo(24.7, 0.06, 38.5, 0, 0.03, 0, 3)), S.asphalt, 0x8d8f8c);
-        // ondulações (rollers) nas retas e duas curvas inclinadas nas pontas
-        const bumps = [];
-        for (const sx of [-1, 1]) for (let k = -4; k <= 4; k++) {
-            bumps.push(P.cyl(0.62, 0.62, 5.2, sx * 6.2, -0.14, k * 3.4, 0x6f716e, 12, 0, Math.PI / 2));
-        }
-        for (const sz of [-1, 1]) {
-            const berm = new THREE.TorusGeometry(6.2, 1.5, 5, 14, Math.PI);
-            berm.rotateX(-Math.PI / 2);
-            berm.scale(1, 0.62, 1);
-            if (sz > 0) berm.rotateY(Math.PI);
-            bumps.push(P.geo(berm.translate(0, -0.25, sz * 15.3), 0x6f716e));
-        }
-        batch.add(dressed(bumps, 0.3), p.m, { real: true, cast: false });
-    }
-
-    // ----- Prédios do parque, na pegada e na altura do mapa (fachadas: estimativa) -----
-    const hall = (f, w, d, h, tint, band, label, key) => {
-        ground.add(f.ground(boxGeo(w, h, d, 0, h / 2, 0, 3)), S.wall, tint, true);
-        const parts = [P.box(w + 0.5, 0.3, d + 0.5, 0, h + 0.15, 0, WHITE)];
-        // faixa de vidro na frente (lado da entrada do parque) e porta
-        parts.push(lit(P.box(w * 0.72, h * 0.42, 0.1, 0, h * 0.5, -d / 2 - 0.03, 0x24343c), 4, 0.1),
-            P.box(w + 0.06, 0.5, d + 0.06, 0, h - 0.55, 0, band));
-        for (let k = -2; k <= 2; k++) parts.push(steel(P.box(0.07, h * 0.42, 0.06, k * w * 0.144, h * 0.5, -d / 2 - 0.09, 0xc6d3d5)));
-        batch.add(dressed(parts, 0.8), f.m, { real: true });
-        if (label) {
-            batch.add(batch.sign(256, 40, Math.min(w * 0.6, 9), Math.min(w * 0.6, 9) * 0.156, (g, sw, sh) => {
-                g.fillStyle = '#f3f0e8';
-                g.fillRect(0, 0, sw, sh);
-                g.fillStyle = '#1d3b48';
-                g.font = 'bold 24px Arial, sans-serif';
-                g.fillText(label, sw / 2, sh / 2 + 1);
-            }, { glow: 1.2, key }).rotateY(Math.PI).translate(0, h * 0.86, -d / 2 - 0.06), f.m, { real: true });
-        }
-        const r = Math.min(w, d) / 2 + 0.6;
-        const n = Math.max(1, Math.round(Math.abs(d - w) / r));
-        for (let k = 0; k <= n; k++) {
-            const t = n ? (k / n - 0.5) * (Math.max(w, d) - 2 * r + 1.2) : 0;
-            site.blockers.push({ ...(d > w ? f.point(0, t) : f.point(t, 0)), r });
-        }
-    };
-    hall(frame(-3124.6, 255, 0.673), 24.7, 23.7, 6, 0xf1eee6, 0x1f7a8c, 'MUSEU DO SURFE', 'emissario:surfe');
-    hall(frame(-3159.1, 281.2, -0.161), 16.3, 34.6, 6, 0xe4e2dc, 0x3a3f45, null);
-    hall(frame(-3134.9, 148, -0.145), 13.5, 21.9, 3.1, 0xf3f1ea, 0x1d4f91, 'GUARDA CIVIL MUNICIPAL', 'emissario:gcm');
+    park(site);
 }
 
 // =========================================================
@@ -523,33 +315,26 @@ function emissario(site) {
 function surfista(site) {
     const { ground, batch } = site;
     const f = frame(PLACES.surfista.x, PLACES.surfista.z);
-    ground.add(f.ground(discGeo(8.6, 8.6, 0.05, 5.4)), S.mosaic);
+    ground.add(f.ground(discGeo(9.2, 9.2, 0.045, 3)), S.path, 0xd6d1c6);
 
-    // espelho d'água raso em volta do pedestal (o mapa marca uma fonte no ponto)
+    // espelho d'água circular de borda escura e capa clara; a figura surfa rente à água
+    const R = 5.6;
     const parts = [
-        P.cyl(3.3, 3.4, 0.28, 0, 0.14, 0, 0xe6e2d8, 32),
-        rimGeo(3.2, 3.2, 0.2, 0.3, 0xeae6dc),
-        // pedestal de pedra: 2,9 m; figura + prancha em pé: 2,7 m → 5,6 m
-        P.box(1.9, 0.5, 1.9, 0, 0.6, 0, 0xb5b0a4),
-        P.box(1.35, 2.2, 1.35, 0, 1.9, 0, 0xc4bfb2),
-        P.box(1.6, 0.2, 1.6, 0, 2.8, 0, 0xb5b0a4)
+        P.geo(new THREE.CylinderGeometry(R, R, 0.5, 56, 1, true).translate(0, 0.25, 0), 0x5d2f28),
+        P.geo(new THREE.CylinderGeometry(R - 0.35, R - 0.35, 0.5, 56, 1, true).scale(-1, 1, 1).translate(0, 0.25, 0), 0x2b4752),
+        P.geo(new THREE.TorusGeometry(R - 0.17, 0.2, 6, 56).rotateX(Math.PI / 2).scale(1, 0.5, 1).translate(0, 0.52, 0), 0xc4beb0)
     ];
-    const B = 2.9;
-    const fig = [
-        P.cyl(0.1, 0.09, 0.98, -0.14, B + 0.49, 0, BRONZE, 8),
-        P.cyl(0.1, 0.09, 0.98, 0.14, B + 0.49, 0.05, BRONZE, 8),
-        P.sphere(1, 0, B + 1.36, 0, BRONZE, 0.27, 0.43, 0.17),
-        P.sphere(0.135, 0, B + 1.97, 0.02, BRONZE),
-        P.cyl(0.055, 0.05, 0.74, -0.34, B + 1.3, 0.02, BRONZE, 6, 0, -0.14),
-        // o braço direito abraça a prancha de madeira, em pé ao lado do corpo
-        P.cyl(0.055, 0.05, 0.6, 0.4, B + 1.5, 0.02, BRONZE, 6, 0, 0.9),
-        P.sphere(1, 0.66, B + 1.35, 0, 0x7a5a36, 0.27, 1.35, 0.045, 12, 10)
-    ];
-    parts.push(...fig.map(bronze));
+    // surfista de braços abertos na prancha, rente à água, de frente para a avenida
+    statue(site, 'surfista', spot(f, 0, 0.44, 0, 1.45, Math.PI));
     batch.add(dressed(parts, 0.7), f.m, { real: true });
-    batch.add(waterDisc(3.05, 3.05, 0.34), f.m, { real: true, cast: false });
-    site.fountains.push({ ...f.point(0, 0), y: Y + 0.4, r: 2.1, h: 0.9, jets: 26 });
-    site.blockers.push({ x: f.x, z: f.z, r: 3.5 });
+    site.pools.push(pool(f, { rx: R - 0.36, rz: R - 0.36, y: Y + 0.4, depth: 0.4, color: 0x4d5a50 }));
+    // leque d'água que a prancha levanta atrás do surfista: muro de gotas até 2,8 m
+    for (let k = 0; k < 9; k++) {
+        const a = -0.75 + k * 0.19;
+        site.streams.push(arcJet(f, [0.9 + k * 0.05, 0.42, -0.5 + k * 0.14], [1.5 + Math.cos(a) * 1.3, 0.41, 0.3 + Math.sin(a) * 1.5], 1.7 + (k % 3) * 0.45, 0.028, { spread: 0.62, n: 170, mist: 2.4 }));
+    }
+    site.streams.push(arcJet(f, [-1.0, 0.42, 0.1], [-2.3, 0.41, 0.4], 0.45, 0.02, { spread: 0.5, n: 90 }));
+    site.blockers.push({ x: f.x, z: f.z, r: R + 0.1 });
 
     // 8 bancos de madeira com o perfil das pranchas, em roda
     const bench = [
@@ -561,7 +346,7 @@ function surfista(site) {
     const ring = [];
     for (let k = 0; k < 8; k++) {
         const a = (k + 0.5) * Math.PI / 4;
-        const p = f.point(Math.sin(a) * 6.3, Math.cos(a) * 6.3);
+        const p = f.point(Math.sin(a) * 7.6, Math.cos(a) * 7.6);
         ring.push({ x: p.x, y: Y + 0.05, z: p.z, ry: a + Math.PI });
         site.solids.push({ x: p.x, z: p.z, r: 0.9 });
     }
@@ -715,7 +500,7 @@ function bandeiras(site) {
         );
     }
     batch.add(dressed(parts, 0.55), f.m, { real: true });
-    batch.add([waterDisc(RX - 0.1, RZ - 0.1, 0.38, 0x3d7a72), waterDisc(2.3, 2.3, 1.84, 0x3d7a72)], f.m, { real: true, cast: false });
+    site.pools.push(pool(f, { rx: RX - 0.1, rz: RZ - 0.1, y: Y + 0.38, depth: 0.35, color: 0x8fc4c0 }), pool(f, { rx: 2.4, rz: 2.4, y: Y + 1.84, depth: 0.15, color: 0xb9cfc4 }));
     for (const lx of [-4, 0, 4]) site.blockers.push({ ...f.point(lx, 0), r: lx ? 5.1 : 6.2 });
 
     // jatos: coroa da taça para o espelho e um fio de cada anjo para a taça
@@ -725,7 +510,8 @@ function bandeiras(site) {
         site.streams.push(arcJet(f, [Math.cos(a) * 1.1, 2.7, Math.sin(a) * 1.1], [Math.cos(a) * r, 0.4, Math.sin(a) * r * 0.78], k % 2 ? 1.3 : 2.3));
     }
     for (const [ax, az] of angels) site.streams.push(arcJet(f, [ax, 1.2, az], [ax * 0.3, 1.9, az * 0.3], 0.9, 0.022));
-    site.fountains.push({ ...f.point(0, 0), y: Y + 2.7, r: 0.4, h: 7.5, jets: 90 }, { ...f.point(0, 0), y: Y + 1.9, r: 1.9, h: 3.2, jets: 70 });
+    site.streams.push(plume(f, [0, 2.72, 0], 6.2, 1.84, { n: 340, spread: 0.55, r: 0.026, mist: 5 }));
+    for (let k = 0; k < 8; k++) site.streams.push(plume(f, [Math.cos(k * Math.PI / 4) * 1.75, 1.86, Math.sin(k * Math.PI / 4) * 1.75], 2.4, 1.84, { n: 90, spread: 0.22, mist: 1 }));
 
     // ----- terraço das bandeiras: meia-lua de mosaico atrás da fonte, com balaustrada -----
     // (o arco vai de 20° a 160°: a oeste, mais perto da avenida, fica o bonde)
@@ -889,322 +675,65 @@ function concha(site) {
     for (const lz of [-8.6, -2.9, 2.9, 8.6]) site.blockers.push({ ...shell.point(-0.6, lz), r: 3.6 });
 }
 
-/** Telhado de quatro águas indexado (fundível por material). */
-function hipRoofGeo(w, d, h, x, y, z, overhang = 0.6) {
-    const g = new THREE.BufferGeometry();
-    const a = w / 2 + overhang;
-    const b = d / 2 + overhang;
-    const r = Math.max(0, a - b);
-    const v = [
-        [-a, 0, -b], [a, 0, -b], [a, 0, b], [-a, 0, b], [-r, h, 0], [r, h, 0]
-    ];
-    const tris = [[0, 4, 5], [0, 5, 1], [2, 5, 4], [2, 4, 3], [1, 5, 2], [3, 4, 0]];
-    const pos = [];
-    for (const t of tris) for (const i of t) pos.push(v[i][0] + x, v[i][1] + y, v[i][2] + z);
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    const idx = Uint16Array.from({ length: pos.length / 3 }, (_, i) => i);
-    g.setIndex(new THREE.BufferAttribute(idx, 1));
-    g.computeVertexNormals();
-    // canal da telha desce a água: u corre no beiral, v sobe do beiral à cumeeira
-    const uv = new Float32Array(pos.length / 3 * 2);
-    for (let i = 0; i < uv.length / 2; i++) {
-        const side = i >= 12;
-        const run = side ? pos[i * 3] - x : pos[i * 3 + 2] - z;
-        uv[i * 2] = pos[i * 3 + (side ? 2 : 0)] / 3;
-        uv[i * 2 + 1] = -Math.abs(run) * Math.hypot(1, h / b) / 3;
-    }
-    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    return g;
-}
-
-/**
- * Referencial de um edifício do mapa: [s, n, largura, fundo, rot] é a pegada; o modelo é
- * desenhado em medidas próprias, com a fachada em z = `front` e o fundo em z = `back`, e a
- * matriz o encaixa na pegada (escala sx em x, sz em z, sy na altura). `base` afunda o
- * embasamento até o chão dos lotes, 22 cm abaixo da calçada.
- */
-function building([s, n, , depth, rot], front, back, sx, sy, base = -0.25) {
-    const ry = -rot;
-    const sz = depth / (front - back);
-    const mid = (front + back) / 2 * sz;
-    const x = s - S0 - Math.sin(ry) * mid;
-    const z = n - N0 - Math.cos(ry) * mid;
-    const m = new THREE.Matrix4().makeRotationY(ry).scale(new THREE.Vector3(sx, sy, sz)).setPosition(x, Y + base, z);
-    return {
-        m, ry, sz,
-        ground(g) {
-            g.applyMatrix4(m);
-            g.userData.real = true;
-            return g;
-        },
-        // referencial sem escala na frente da pegada, para adro, jardim e gradil
-        yard: frame(s - S0 + Math.sin(ry) * depth / 2, n - N0 + Math.cos(ry) * depth / 2, ry)
-    };
-}
-
-// =========================================================
-// Pinacoteca Benedicto Calixto: o casarão branco de 1900, lado cidade
-// =========================================================
-/** [s, n, largura, fundo, rot] do mapa. */
-const PINACOTECA = [3600.3, -38.7, 18, 20.3, 0.074];
-const ROOF = 0xf2ddd0;
-const WARM_GLASS = 0x3c3128;
-function pinacoteca(site) {
-    const { ground, batch } = site;
-    // modelo: corpo de 24 × 14 (fundo em z = −14) e pórtico até z = 4,9
-    const b = building(PINACOTECA, 4.9, -14, PINACOTECA[2] / 24.6, 1);
-    ground.add([b.ground(hipRoofGeo(24, 14, 4.2, 0, 9.4, -7)), b.ground(hipRoofGeo(8.4, 3.6, 2.6, 0, 10.6, 1.0, 0.4))], S.tile, ROOF, true);
-    ground.add(b.ground(boxGeo(24, 9.4, 14, 0, 4.7, -7, 3)), S.wall, 0xf7f4ec, true);
-    ground.add(b.ground(boxGeo(8.4, 10.6, 3, 0, 5.3, 1.0, 3)), S.wall, 0xfaf8f1, true);
-
-    const parts = [];
-    const pane = (fx, fy, z, w = 1.3, h = 2.6) => {
-        parts.push(lit(P.box(w, h, 0.12, fx, fy, z, WARM_GLASS), 9, 0.12));
-        parts.push(P.box(0.06, h, 0.05, fx, fy, z + 0.07, WHITE), P.box(w, 0.06, 0.05, fx, fy + h * 0.2, z + 0.07, WHITE));
-    };
-    const GREEN = 0x2c4b3b;
-    for (const fy of [2.4, 6.6]) {
-        for (const fx of [-9.6, -6.4, 6.4, 9.6]) {
-            pane(fx, fy, 0.05);
-            parts.push(
-                P.box(1.65, 0.24, 0.32, fx, fy + 1.45, 0.1, WHITE),
-                P.box(1.65, 0.18, 0.34, fx, fy - 1.4, 0.1, WHITE),
-                P.box(0.55, 2.6, 0.06, fx - 0.98, fy, 0.12, GREEN),
-                P.box(0.55, 2.6, 0.06, fx + 0.98, fy, 0.12, GREEN)
-            );
-        }
-        for (const fx of [-2.4, 2.4]) {
-            pane(fx, fy, 2.55);
-            parts.push(P.box(1.65, 0.24, 0.32, fx, fy + 1.45, 2.6, WHITE));
-        }
-        // janelas das laterais
-        for (const sx of [-1, 1]) for (const fz of [-11, -7, -3]) {
-            parts.push(lit(P.box(0.12, 2.6, 1.1, sx * 12.02, fy, fz, WARM_GLASS), 9, 0.12),
-                P.box(0.3, 0.24, 1.4, sx * 12.06, fy + 1.45, fz, WHITE), P.box(0.3, 0.18, 1.4, sx * 12.06, fy - 1.4, fz, WHITE));
-        }
-    }
-    parts.push(P.box(1.9, 3.4, 0.14, 0, 1.7, 2.56, 0x4e3120));
-    for (const fx of [-3.6, -1.2, 1.2, 3.6]) parts.push(P.cyl(0.2, 0.24, 4.2, fx, 2.1, 4.4, WHITE, 12));
-    parts.push(P.box(9.4, 0.4, 2.6, 0, 4.4, 3.6, WHITE), P.box(9.6, 0.5, 2.9, 0, 0.25, 3.5, 0xded8ca));
-    for (let k = -4; k <= 4; k++) parts.push(P.cyl(0.07, 0.09, 0.8, k * 1.0, 5.0, 4.75, WHITE, 6));
-    parts.push(
-        P.box(9.4, 0.14, 0.24, 0, 5.45, 4.75, WHITE),
-        P.box(24.6, 0.45, 14.6, 0, 9.3, -7, WHITE),
-        P.box(8.9, 0.45, 3.5, 0, 10.5, 1.0, WHITE)
-    );
-    // balaústres no coroamento, cunhais e pinhas
-    for (let k = -11; k <= 11; k++) if (Math.abs(k) > 4) parts.push(P.cyl(0.08, 0.12, 0.6, k * 1.04, 9.8, 0.12, WHITE, 6));
-    for (const sx of [-1, 1]) {
-        parts.push(P.box(7.4, 0.12, 0.3, sx * 8.2, 10.12, 0.12, WHITE), P.box(0.5, 9.2, 0.3, sx * 11.8, 4.7, 0.06, WHITE),
-            P.box(0.45, 10.2, 0.26, sx * 4.0, 5.2, 2.56, WHITE), P.sphere(0.24, sx * 11.8, 10.5, 0.1, WHITE));
-    }
-    parts.push(P.box(24.3, 0.22, 0.22, 0, 4.75, 0.08, WHITE), P.box(8.6, 0.22, 0.22, 0, 4.75, 2.58, WHITE), P.box(24.2, 0.5, 14.2, 0, 0.25, -7, 0xc9c2b2));
-    batch.add(dressed(parts), b.m, { real: true });
-
-    // jardim do lote até a calçada (12 m no mapa), caminho de entrada e gradil
-    const f = b.yard;
-    const deep = warpZ(f.x, ZONES.cityWalk[0]) - f.z - 0.15;
-    ground.add(f.ground(boxGeo(27, 0.3, deep + 16, 0, -0.16, deep / 2 - 8, 4)), S.grass, 0xffffff);
-    ground.add(f.ground(boxGeo(2.8, 0.3, deep, 0, -0.14, deep / 2, 3)), S.path, 0xe6e1d6);
-    const fence = [];
-    for (const sx of [-1, 1]) {
-        fence.push(P.box(11.6, 0.7, 0.35, sx * 7.6, 0.35, deep - 0.3, WHITE));
-        for (let k = 0; k < 11; k++) fence.push(P.box(0.05, 1.1, 0.05, sx * (2.4 + k * 1.1), 1.25, deep - 0.3, DARK));
-        fence.push(P.box(11.6, 0.06, 0.06, sx * 7.6, 1.75, deep - 0.3, DARK), P.cyl(0.26, 0.26, 2.1, sx * 1.8, 1.05, deep - 0.3, WHITE, 8),
-            P.sphere(0.3, sx * 1.8, 2.25, deep - 0.3, WHITE));
-    }
-    batch.add(dressed(fence, 0.6), f.m, { real: true });
-}
-
-// =========================================================
-// Basílica de Santo Antônio do Embaré: neogótica, 18,8 × 72,5 m, torres de 31 m
-// =========================================================
-/** [s, n, largura, fundo, rot] do mapa; as torres ficam a ±7,45 m do eixo e sobem a 31 m. */
-const BASILICA = [3848.7, -86.4, 18.8, 72.5, 0.08];
-function basilica(site) {
-    const { ground, batch } = site;
-    // O modelo tem a nave de 15 m entre torres de 6,2 m a ±10 m do eixo e a flecha a 37,2 m:
-    // 0,73 na planta põe as torres a ±7,3 m e 0,833 na altura leva a flecha aos 31 m do mapa.
-    const SX = 0.73;
-    const SY = 31 / 37.2;
-    const BACK = 2.5 - BASILICA[3] / SX;
-    const b = building(BASILICA, 2.5, BACK, SX, SY);
-    const LEN = 1.5 - BACK;
-    const MID = (1.5 + BACK) / 2;
-    const trim = 0xcfcbc1;
-    const wall = 0xaeaaa1;
-    const shaded = 0x827f78;
-    const gold = 0xc8a45c;
-    const stoneParts = [];
-    const glassParts = [];
-    const vitral = (geo, color = 0x4a3a30, glow = 9) => glassParts.push(lit(P.geo(geo, color), glow, 0.14));
-
-    // pedra com UV de mundo e cor por vértice, para o chão (S.ashlar desenha a cantaria)
-    const stonePiece = (geo, color) => {
-        const n = geo.index ? geo.toNonIndexed() : geo;
-        applyWorldUV(n, 3.2);
-        const c = new THREE.Color(color);
-        const cnt = n.attributes.position.count;
-        const col = new Float32Array(cnt * 3);
-        for (let i = 0; i < cnt; i++) {
-            col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
-        }
-        n.setAttribute('color', new THREE.BufferAttribute(col, 3));
-        if (!n.attributes.normal) n.computeVertexNormals();
-        stoneParts.push(n);
-        return n;
-    };
-    const block = (x, y, z, w, h, d, color = trim, rx = 0, ry = 0, rz = 0) => {
-        const bg = new THREE.BoxGeometry(w, h, d);
-        if (rx || ry || rz) bg.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)));
-        bg.translate(x, y, z);
-        stonePiece(bg, color);
-    };
-    const archGeo = (x, base, z, width, height) => {
-        const r = width / 2;
-        const side = height - 1.6 * r;
-        const s = new THREE.Shape();
-        s.moveTo(-r, 0);
-        s.lineTo(-r, side);
-        s.quadraticCurveTo(-r, height - 0.8 * r, 0, height);
-        s.quadraticCurveTo(r, height - 0.8 * r, r, side);
-        s.lineTo(r, 0);
-        s.closePath();
-        return new THREE.ExtrudeGeometry(s, { depth: 0.12, bevelEnabled: false, curveSegments: 6 }).translate(x, base, z);
-    };
-    const opening = (x, y, z, w, h, isDoor = false) => {
-        stonePiece(archGeo(x, y, z, w + 0.48, h + 0.46), trim);
-        stonePiece(archGeo(x, y, z + 0.13, w + 0.23, h + 0.22), shaded);
-        if (isDoor) stonePiece(archGeo(x, y, z + 0.26, w, h), 0x4b2f20);
-        else vitral(archGeo(x, y, z + 0.26, w, h));
-        block(x, y + h * 0.41, z + 0.40, 0.09, h * 0.82, 0.08, isDoor ? shaded : gold);
-        block(x, y, z + 0.18, w + 0.66, 0.16, 0.64);
-    };
-    const cross = (x, y, z) => {
-        block(x, y + 0.75, z, 0.14, 1.7, 0.14, 0xd8b264);
-        block(x, y + 1.05, z, 1.05, 0.14, 0.14, 0xd8b264);
-    };
-
-    // nave, naves laterais e torres
-    for (const [w, h, d, x, y, z] of [
-        [15, 15.5, LEN, 0, 7.75, MID], [25, 9.5, LEN - 8, 0, 4.75, MID - 3],
-        [6.2, 24.8, 8.6, -10, 12.4, -1.8], [6.2, 24.8, 8.6, 10, 12.4, -1.8]
-    ]) stonePiece(new THREE.BoxGeometry(w, h, d).translate(x, y, z), wall);
-    for (let k = 2; k < 7; k++) for (const s of [-1, 1]) block(s * 10, 6.75 + k * 1.28, -1.8, 6.26, 0.05, 8.66, shaded);
-
-    // empena e telhado de duas águas ao longo da nave
-    const gable = new THREE.Shape();
-    gable.moveTo(-7.5, 0); gable.lineTo(0, 7.5); gable.lineTo(7.5, 0); gable.closePath();
-    stonePiece(new THREE.ExtrudeGeometry(gable, { depth: LEN - 0.6, bevelEnabled: false }).translate(0, 15.5, BACK), 0x9d9990);
-    for (const s of [-1, 1]) {
-        block(s * 3.75, 19.35, MID - 0.5, 10.95, 0.28, LEN - 1.4, 0x5f5750, 0, 0, -s * Math.PI / 4);
-        // água das naves laterais
-        block(s * 10.1, 10.3, MID - 3, 5.6, 0.22, LEN - 7.6, 0x5f5750, 0, 0, -s * 0.34);
-    }
-
-    for (const s of [-1, 1]) {
-        const tx = s * 10;
-        for (const height of [0.5, 6.75, 15.3, 17.2, 23.8, 24.7]) {
-            block(tx, height, -1.8, 6.82, 0.32, 9.1);
-            block(tx, height - 0.24, -1.8, 6.5, 0.15, 8.92, shaded);
-        }
-        for (const side of [-1, 1]) {
-            const x = tx + 2.72 * side;
-            block(x, 12.7, 2.72, 0.64, 25.4, 0.92);
-            block(x, 4.4, 3.22, 0.83, 8.8, 0.4, 0xbab6ad);
-            for (const z of [-5.68, 2.36]) {
-                stonePiece(new THREE.CylinderGeometry(0.52, 0.58, 2, 6).translate(x, 25.6, z), trim);
-                stonePiece(new THREE.CylinderGeometry(0.02, 0.66, 3.6, 6).translate(x, 28.4, z), 0x6a6660);
-            }
-            opening(tx + side * 0.94, 18.3, 2.5, 1.23, 4.55);
-            opening(tx + side * 0.94, 8.1, 2.5, 1.16, 5.8);
-        }
-        opening(tx, 0.62, 2.5, 2.5, 4.97, true);
-        // flecha de ardósia escura, com nervuras e cruz
-        stonePiece(new THREE.CylinderGeometry(0.08, 3.64, 12.4, 8).translate(tx, 31, -1.8), 0x4c4946);
-        for (let j = 0; j < 8; j++) {
-            const angle = j * Math.PI / 4;
-            const curve = new THREE.CatmullRomCurve3([
-                new THREE.Vector3(tx + Math.sin(angle) * 3.65, 24.8, -1.8 + Math.cos(angle) * 3.65),
-                new THREE.Vector3(tx, 37.2, -1.8)
-            ]);
-            stonePiece(new THREE.TubeGeometry(curve, 2, 0.094, 4, false), 0x77736c);
-        }
-        cross(tx, 37.2, -1.8);
-        // vãos laterais: contraforte e vitrais da nave lateral e do clerestório
-        for (let z = -9; z > BACK + 4; z -= 5.4) {
-            block(s * 12.74, 5.15, z, 1.1, 10.3, 1.1);
-            glassParts.push(
-                lit(P.box(0.12, 5.1, 1.8, s * 12.54, 5, z + 2.7, 0x4a3a30), 9, 0.14),
-                lit(P.box(0.12, 3.8, 1.8, s * 7.54, 12.6, z + 2.7, 0x4a3a30), 9, 0.14)
-            );
-        }
-    }
-    // aberturas laterais das torres
-    for (const s of [-1, 1]) for (const [y, h] of [[9.2, 4.6], [18.3, 4.4]]) for (const z of [-3.6, -0.2]) {
-        const spin = (geo) => geo.rotateY(s * Math.PI / 2).translate(s * 13.1, y, z);
-        stonePiece(spin(archGeo(0, 0, 0, 1.7, h + 0.4)), trim);
-        stonePiece(spin(archGeo(0, 0, 0.08, 1.42, h + 0.2)), shaded);
-        vitral(spin(archGeo(0, 0, 0.14, 1.2, h)));
-    }
-    // corpo central: três portais, janelas, galeria de arcos e balaustrada entre as torres
-    block(0, 19.4, 1.25, 14.2, 7.8, 0.5, wall);
-    for (let j = -3; j <= 3; j++) opening(j * 1.69, 16.2, 1.5, 0.86, 3.6);
-    for (let j = -6; j <= 6; j++) block(j * 1.12, 23.75, 1.3, 0.22, 0.9, 0.22);
-    block(0, 24.25, 1.3, 14.2, 0.16, 0.34);
-    block(0, 23.3, 1.4, 14.4, 0.24, 0.7);
-    for (const x of [-4.35, 0, 4.35]) {
-        opening(x, 0.74, 1.51, x ? 2.35 : 3.8, x ? 4.9 : 6.45, true);
-        block(x, 0.37, 2, 4.5, 0.74, 1.4, shaded);
-    }
-    for (const x of [-5.66, -4.13, 4.13, 5.66]) opening(x, 8.14, 1.5, 0.84, 5.5);
-    block(0, 7.82, 1.81, 14.3, 0.26, 1);
-    block(0, 15.1, 1.81, 14.3, 0.28, 1);
-
-    // Rosácea: vitral e rendilhado dourado. A escala da planta (0,73) é menor que a da
-    // altura (0,833): as peças entram alargadas em x para o círculo sair redondo.
-    {
-        const K = SY / SX;
-        const from = stoneParts.length;
-        const glassFrom = glassParts.length;
-        const ring = (x, y, z, r, thickness, color) => stonePiece(new THREE.TorusGeometry(r, thickness, 6, r > 1 ? 36 : 14).translate(x, y, z), color);
-        const disc = new THREE.CylinderGeometry(2.96, 2.96, 0.25, 36);
-        disc.rotateX(Math.PI / 2);
-        disc.translate(0, 11.48, 1.58);
-        vitral(disc, 0x4a5a70, 6);
-        for (const r of [0.53, 2.82, 3.02]) ring(0, 11.48, 1.84, r, 0.11, gold);
-        for (let j = 0; j < 12; j++) {
-            const a = j * Math.PI / 6;
-            const dx = Math.sin(a);
-            const dy = Math.cos(a);
-            ring(dx * 2.12, 11.48 + dy * 2.12, 1.83, 0.52, 0.065, gold);
-            const petal = new THREE.CylinderGeometry(0.42, 0.42, 0.22, 12);
-            petal.rotateX(Math.PI / 2);
-            petal.translate(dx * 2.12, 11.48 + dy * 2.12, 1.64);
-            vitral(petal, j % 3 === 0 ? 0x9b2c38 : j % 3 === 1 ? 0xd4962a : 0x265894, 5);
-            block(dx * 1.06, 11.48 + dy * 1.06, 1.82, 0.088, 1.13, 0.14, gold, 0, 0, -a);
-        }
-        for (let i = from; i < stoneParts.length; i++) stoneParts[i].scale(K, 1, 1);
-        for (let i = glassFrom; i < glassParts.length; i++) glassParts[i].scale(K, 1, 1);
-    }
-    for (let k = 0; k < 4; k++) block(0, 0.1 + k * 0.18, 4.58 - k * 0.55, 25 - k * 0.35, 0.2, 1.4, 0xb5b1a8);
-
-    ground.add(stoneParts.map((g) => b.ground(g)), S.ashlar, 0xffffff, true);
-    batch.add(glassParts, b.m, { real: true });
-
-    // adro: do pé da escadaria à calçada, na largura do lote
-    const f = b.yard;
-    const deep = warpZ(f.x, ZONES.cityWalk[0]) - f.z - 0.15;
-    ground.add(f.ground(boxGeo(36, 0.3, deep + 6.5, 0, -0.17, deep / 2 - 0.75, 3)), S.path, 0xdcd8ce);
-    const posts = [];
-    for (const sx of [-1, 1]) for (const lz of [deep * 0.3, deep * 0.72]) posts.push({ ...f.point(sx * 12.5, lz), y: Y });
-    batch.add(batch.kit.walkPole, posts.map((p) => ({ x: p.x, y: p.y, z: p.z })), { real: true });
-    for (const p of posts) batch.halos.push({ x: p.x, y: Y + 4.42, z: unwarpZ(p.x, p.z), s: 1.5 });
-}
-
 // =========================================================
 // Fonte do Sapo (Aparecida): espelho d'água de 28,1 × 17,1 m
 // =========================================================
+/**
+ * Taça dos sapos. Proporções medidas nas fotos, com a laje branca de 4,6 m de diâmetro como
+ * régua: tambor azul de 4,1 m com onda clara, laje de 0,2 m, pedestal com quatro cepos, anel
+ * moldurado ocre e taça canelada que abre de 0,74 m para 2,56 m em 1,4 m de altura.
+ */
+function sapo(site, f, x, z) {
+    const CREAM = 0xf1eadb;
+    const RIM = 0xa9793f;
+    const parts = [];
+    const top = 1.05;
+    parts.push(P.cyl(2.05, 2.05, top, x, top / 2, z, 0x1088cf, 48), P.cyl(2.3, 2.3, 0.2, x, top + 0.1, z, 0xf7f4ec, 48));
+    // onda clara pintada no tambor
+    {
+        const g = new THREE.CylinderGeometry(2.06, 2.06, 0.6, 64, 1, true);
+        const p = g.attributes.position;
+        for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) p.setY(i, 0.1 + 0.2 * Math.sin(Math.atan2(p.getZ(i), p.getX(i)) * 3 + 0.6));
+        parts.push(P.geo(g.translate(x, 0.42, z), 0x35b4ea));
+    }
+    const y0 = top + 0.2;
+    parts.push(P.cyl(1.05, 1.1, 0.42, x, y0 + 0.21, z, CREAM, 24), P.cyl(0.78, 0.82, 0.32, x, y0 + 0.56, z, CREAM, 24));
+    for (let k = 0; k < 3; k++) parts.push(P.geo(new THREE.TorusGeometry(0.8, 0.075, 7, 32).rotateX(Math.PI / 2).translate(x, y0 + 0.74 + k * 0.11, z), k === 1 ? 0xc09655 : RIM));
+    const pink = [];
+    const green = [];
+    for (let k = 0; k < 4; k++) {
+        const a = k * Math.PI / 2 + 0.35;
+        const at = (r, b) => [x + Math.cos(b) * r, z + Math.sin(b) * r];
+        const [bx, bz] = at(1.12, a);
+        parts.push(P.box(0.62, 0.4, 0.78, bx, y0 + 0.2, bz, CREAM, -a));
+        pink.push(spot(f, bx, y0 + 0.4, bz, 0.72, Math.PI / 2 - a));
+        const b = a + Math.PI / 4;
+        const [gx, gz] = at(1.62, b);
+        green.push(spot(f, gx, y0, gz, 0.84, Math.PI / 2 - b));
+    }
+    // o bicho é um sapo-boi escaneado; a tinta (rosa nos cepos, verde na laje) é a das fotos
+    statue(site, 'sapo', [...pink, ...green], { finish: 'esmalte', colors: [0xeba585, 0xeba585, 0xeba585, 0xeba585, 0x6fa25c, 0x6fa25c, 0x6fa25c, 0x6fa25c] });
+    // taça: perfil de trombeta com 24 caneluras
+    const prof = [[0.36, 0], [0.38, 0.12], [0.43, 0.35], [0.54, 0.62], [0.72, 0.9], [0.95, 1.12], [1.17, 1.28], [1.28, 1.36], [1.24, 1.38], [0.9, 1.22], [0.4, 1.0]];
+    const bowl = new THREE.LatheGeometry(prof.map(([r, h]) => new THREE.Vector2(r, h)), 96);
+    const p = bowl.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+        const a = Math.atan2(p.getZ(i), p.getX(i));
+        const k = 1 + 0.045 * Math.abs(Math.cos(a * 12)) ** 0.6;
+        p.setX(i, p.getX(i) * k);
+        p.setZ(i, p.getZ(i) * k);
+    }
+    bowl.computeVertexNormals();
+    const y1 = y0 + 0.98;
+    parts.push(P.geo(bowl.translate(x, y1, z), 0xf3ecda));
+    for (let k = 0; k < 24; k++) {
+        const a = k * Math.PI / 12;
+        parts.push(P.box(0.1, 0.07, 0.3, x + Math.cos(a) * 1.3, y1 + 1.39, z + Math.sin(a) * 1.3, RIM, -a));
+    }
+    parts.push(lit(P.cyl(1.2, 1.2, 0.03, x, y1 + 1.33, z, 0x9fd9e6, 24), 2, 0.05));
+    return parts;
+}
+
 /** [s, n, largura, fundo, rot] do mapa. */
 const SAPO = [4803.3, 38.1, 28.1, 17.1, 0.023];
 function fonteSapo(site) {
@@ -1213,61 +742,70 @@ function fonteSapo(site) {
     const f = frame(s - S0, n - N0, -rot);
     const hw = w / 2;
     const hd = d / 2;
-    const BRICK = 0xa8483a;
+    const BRICK = 0xa5402f;
+    const BLUE = 0x1497d6;
     // o ponto da fonte no mapa fica 3 m a leste do centro do espelho
     const c = { x: (PLACES.fonteSapo.x - f.x), z: (PLACES.fonteSapo.z - f.z) };
     // Fundo pintado de turquesa sob a lâmina d'água. Vai no código do caminho de propósito:
     // os caminhos sinuosos do jardim passam por baixo e têm viés de profundidade; com o
     // mesmo código o fundo, 5 cm acima, os cobre a qualquer distância.
-    ground.add(f.ground(boxGeo(w - 0.5, 0.1, d - 0.5, 0, 0.05, 0, 2)), S.path, 0x4cc3d6);
+    ground.add(f.ground(boxGeo(w - 0.5, 0.1, d - 0.5, 0, 0.05, 0, 2)), S.path, 0x35bfe0);
 
     const parts = [
-        // borda de tijolo aparente
-        P.box(w + 0.5, 0.2, 0.55, 0, 0.1, -hd, BRICK), P.box(w + 0.5, 0.2, 0.55, 0, 0.1, hd, BRICK),
-        P.box(0.55, 0.2, d - 0.5, -hw, 0.1, 0, BRICK), P.box(0.55, 0.2, d - 0.5, hw, 0.1, 0, BRICK),
-        // ilha redonda azul e branca com a taça canelada
-        P.cyl(2.15, 2.15, 0.62, c.x, 0.31, c.z, 0x2f8fc8, 28),
-        P.cyl(2.3, 2.3, 0.09, c.x, 0.66, c.z, WHITE, 28),
-        P.cyl(0.42, 0.55, 0.5, c.x, 0.95, c.z, 0xd8cfb8, 12),
-        P.cyl(1.2, 0.34, 1.55, c.x, 1.97, c.z, WHITE, 16),
-        P.cyl(1.26, 1.2, 0.1, c.x, 2.78, c.z, 0xe9e5db, 16),
-        // bloco da cascata, com floreira, na borda do lado do mar
-        P.box(4.4, 1.15, 1.7, c.x + 4.6, 0.575, hd - 1.2, WHITE),
-        P.box(4.0, 0.3, 1.3, c.x + 4.6, 1.26, hd - 1.2, 0x4c8a45),
-        lit(P.box(2.6, 0.9, 0.05, c.x + 4.6, 0.55, hd - 2.08, 0xd6f0f4), 2, 0.1)
+        // espelho: parede azul por dentro e capa de tijolo; o passeio em volta é de concreto
+        P.box(w + 0.2, 0.42, 0.3, 0, 0.21, -hd, BLUE), P.box(w + 0.2, 0.42, 0.3, 0, 0.21, hd, BLUE),
+        P.box(0.3, 0.42, d, -hw, 0.21, 0, BLUE), P.box(0.3, 0.42, d, hw, 0.21, 0, BLUE),
+        P.box(w + 0.7, 0.07, 0.55, 0, 0.45, -hd, BRICK), P.box(w + 0.7, 0.07, 0.55, 0, 0.45, hd, BRICK),
+        P.box(0.55, 0.07, d - 0.5, -hw, 0.45, 0, BRICK), P.box(0.55, 0.07, d - 0.5, hw, 0.45, 0, BRICK),
+        // bloco branco da cascata, com laje em balanço e floreira, na borda do lado do mar
+        P.box(4.2, 1.35, 1.5, c.x + 5.4, 0.675, hd - 1.4, 0xf3efe4), P.box(5.4, 0.24, 1.9, c.x + 5.0, 1.45, hd - 1.3, 0xf6f2e8),
+        lit(P.box(2.6, 0.95, 0.05, c.x + 5.4, 0.85, hd - 2.18, 0xd6f0f4), 2, 0.1)
     ];
-    // sapos de cimento pintado em volta da taça
-    const G = 0x4b8838;
-    for (let k = 0; k < 4; k++) {
-        const a = k * Math.PI / 2 + 0.5;
-        const fx = c.x + Math.cos(a) * 1.55;
-        const fz = c.z + Math.sin(a) * 1.55;
-        parts.push(
-            P.sphere(0.3, fx, 0.92, fz, G, 1.05, 0.72, 1.2, 10, 7),
-            P.sphere(0.2, fx + Math.cos(a) * 0.26, 1.04, fz + Math.sin(a) * 0.26, G, 1.15, 0.7, 1.0, 10, 7),
-            P.sphere(0.06, fx + Math.cos(a) * 0.36 - Math.sin(a) * 0.1, 1.16, fz + Math.sin(a) * 0.36 + Math.cos(a) * 0.1, 0xebe2a4),
-            P.sphere(0.06, fx + Math.cos(a) * 0.36 + Math.sin(a) * 0.1, 1.16, fz + Math.sin(a) * 0.36 - Math.cos(a) * 0.1, 0xebe2a4)
-        );
+    for (let k = 0; k < 26; k++) {
+        parts.push(P.sphere(0.24 + (k % 4) * 0.05, c.x + 2.8 + (k % 13) * 0.37, 1.72, hd - 1.6 + (k > 12 ? 0.55 : 0), [0x6f7d35, 0x8a8a44, 0x54713a, 0xb5672f][k % 4], 1, 1.1, 1, 6, 4));
     }
+    parts.push(...sapo(site, f, c.x, c.z));
     batch.add(dressed(parts, 0.55), f.m, { real: true });
 
-    // bicos da borda: jatos baixos em arco para dentro do espelho (a fonte tem 128 bicos)
-    for (let k = 0; k < 30; k++) {
-        const along = k < 10 ? [-hw + 1.6 + k * 2.75, -hd + 0.5, 0, 1] : k < 20 ? [-hw + 1.6 + (k - 10) * 2.75, hd - 0.5, 0, -1]
-            : k < 25 ? [-hw + 0.5, -hd + 1.8 + (k - 20) * 3.3, 1, 0] : [hw - 0.5, -hd + 1.8 + (k - 25) * 3.3, -1, 0];
-        const [jx, jz, dx, dz] = along;
-        site.streams.push(arcJet(f, [jx, 0.1, jz], [jx + dx * 2.4, 0.1, jz + dz * 2.4], 0.85, 0.02));
+    // dois anéis de bicos cruzados dentro do espelho e a linha de jatos junto da borda
+    const nozzle = [];
+    for (const [rx, rz] of [[c.x - 8.2, -2.4], [c.x - 11.6, 2.2]]) {
+        nozzle.push(P.geo(new THREE.TorusGeometry(3.3, 0.09, 5, 40).rotateX(Math.PI / 2).translate(rx, 0.14, rz), 0xcfe7ea));
+        for (let k = 0; k < 14; k++) {
+            const a = k * Math.PI / 7;
+            const jx = rx + Math.cos(a) * 3.3;
+            const jz = rz + Math.sin(a) * 3.3;
+            if (Math.abs(jx) > hw - 0.5 || Math.abs(jz) > hd - 0.5) continue;
+            site.streams.push(arcJet(f, [jx, 0.3, jz], [rx + Math.cos(a) * 1.2, 0.3, rz + Math.sin(a) * 1.2], 0.9, 0.018));
+        }
     }
-    const p = f.point(c.x, c.z);
-    site.fountains.push({ x: p.x, z: p.z, y: Y + 2.8, r: 0.9, h: 0.7, jets: 40 }, { x: f.x, z: f.z, y: Y + 0.12, rx: hw - 1.5, rz: hd - 1.5, h: 0.8, jets: 70 });
+    batch.add(dressed(nozzle, 0.3), f.m, { real: true, cast: false });
+    for (let k = 0; k < 20; k++) {
+        const [jx, dz] = k < 10 ? [-hw + 1.6 + k * 2.75, 1] : [-hw + 1.6 + (k - 10) * 2.75, -1];
+        site.streams.push(arcJet(f, [jx, 0.3, -dz * (hd - 0.5)], [jx, 0.3, -dz * (hd - 2.6)], 0.8, 0.018));
+    }
+    // fios que caem da borda da taça
+    for (let k = 0; k < 12; k++) {
+        const a = k * Math.PI / 6;
+        site.streams.push(arcJet(f, [c.x + Math.cos(a) * 1.28, 3.6, c.z + Math.sin(a) * 1.28], [c.x + Math.cos(a) * 2.7, 0.3, c.z + Math.sin(a) * 2.7], 0.25, 0.012));
+    }
+    site.streams.push(plume(f, [c.x, 3.55, c.z], 0.9, 3.5, { n: 110, spread: 0.35, mist: 1 }));
+    site.pools.push(pool(f, { rx: hw - 0.12, rz: hd - 0.12, y: Y + 0.3, rect: true, depth: 0.28, color: 0x6fcbe0 }));
     site.blockers.push({ x0: f.x - hw - 0.3, x1: f.x + hw + 0.3, z0: f.z - hd - 0.3, z1: f.z + hd + 0.3 });
 }
 
 // =========================================================
-// Aquário Municipal (Ponta da Praia): conjunto de 45,4 × 65,5 m na praça entre as pistas
+// Aquário Municipal (Ponta da Praia), como ficou na reabertura de dezembro de 2026
 // =========================================================
-/** [s, n, largura, fundo, rot] do mapa. */
-const AQUARIO = [5660.9, 0.5, 45.4, 65.5, -0.042];
+/**
+ * [s, n, rumo] do mapa. O contorno (MEDIDA) sai do polígono do OpenStreetMap, no referencial
+ * local com +z para o mar e +x para leste: corpo de 36,6 × 45,7 m, rotunda norte de raio 10,6,
+ * rotunda sudoeste de raio 9,3, bloco girado a noroeste e portal de pedra na ponta sul.
+ * PELAS FOTOS: cubo com o painel, brises, vidro escuro a leste, telhados e ala azul.
+ * ESTIMATIVA: alturas (cubo 9,5 m, rotunda 8,6 m), tiradas da proporção com pessoas e com a
+ * largura do mapa; a rotunda sudoeste era verde em foto antiga e aqui segue o azul atual.
+ */
+const AQUARIO = [5660.9, 0.5, -0.0548];
 
 /** Refaz uma placa do atlas como faixa curva sobre um tambor de raio R (voltada para +z). */
 function bentSign(sign, R, seg = 14) {
@@ -1294,95 +832,195 @@ function bentSign(sign, R, seg = 14) {
 
 function aquario(site) {
     const { ground, batch } = site;
-    const [s, n, w, d, rot] = AQUARIO;
-    const f = frame(s - S0, n - N0, -rot);
-    const hw = w / 2;
-    const hd = d / 2;
-    const BLUE = 0x86abe4;
-    const GREEN = 0x4e9b50;
-    // +z local é o lado do mar. Frente: ala azul (z 8…fundo sul) e tambor verde; fundos: bloco
-    // norte; entre os dois, o pátio na linha do canteiro central da avenida.
-    const wing = { x0: -8, x1: hw, z0: 8, z1: hd, h: 4.3 };
-    const rear = { x0: -hw, x1: hw, z0: -hd, z1: -6, h: 4.3 };
-    const walls = [];
-    const roofs = [];
-    for (const b of [wing, rear]) {
-        const bw = b.x1 - b.x0;
-        const bd = b.z1 - b.z0;
-        walls.push(f.ground(boxGeo(bw, b.h + 0.3, bd, (b.x0 + b.x1) / 2, b.h / 2 - 0.15, (b.z0 + b.z1) / 2, 3)));
-        roofs.push(f.ground(hipRoofGeo(bw, bd, 3.2, (b.x0 + b.x1) / 2, b.h, (b.z0 + b.z1) / 2, 0.7)));
+    const [s, n, ry] = AQUARIO;
+    const f = frame(s - S0, n - N0, ry);
+    const BLUE = 0x1c7fb0;
+    const WING = 0x4f86c4;
+    const SLATE = 0x7b8fa6;
+    const LOUVER = 0x8b949c;
+    const parts = [];
+    const wall = (w, h, d, x, z, color, y = 0, rot = 0) => {
+        const g = boxGeo(w, h, d, 0, 0, 0, 3);
+        g.rotateY(rot).translate(x, y + h / 2, z);
+        ground.add(f.ground(g), S.wall, color, true);
+    };
+    // alas térreas com três telhados de telha paralelos à praia
+    wall(36.4, 4.6, 37.6, 5.4, 6.6, WING);
+    for (const [z, d, h, color] of [[19.8, 11.4, 2.9, 0xd98a6c], [8.4, 11.2, 2.6, 0xe9a572], [-3, 11, 2.4, 0xcf8c6e]]) {
+        ground.add(f.ground(hipRoofGeo(36.4, d, h, 5.4, 4.6, z, 0.6)), S.tile, color, true);
     }
-    ground.add(walls, S.wall, BLUE, true);
-    ground.add(roofs, S.tile, 0xe9c9b4, true);
-    // tambor verde de 8,2 m, no canto sudoeste
-    const DR = 9.2;
-    const drum = { x: -hw + DR + 0.1, z: hd - DR - 0.1 };
-    const cyl = new THREE.CylinderGeometry(DR, DR, 8.5, 44).translate(drum.x, 3.95, drum.z);
-    ground.add(f.ground(applyWorldUV(cyl, 3)), S.wall, GREEN, true);
-    // pátio, portal de pedra da entrada e muros do pátio
-    ground.add(f.ground(boxGeo(w, 0.1, 14, 0, 0.02, 1, 3)), S.path, 0xdcd8ce);
-    ground.add(f.ground(boxGeo(6.6, 4.5, 1.5, -4.6, 2.25, hd + 0.2, 2)), S.ashlar, 0xb9b3a6, true);
-    ground.add([
-        f.ground(boxGeo(0.35, 2.6, 14, hw - 0.18, 1.3, 1, 3)),
-        f.ground(boxGeo(0.35, 2.6, 20, -hw + 0.18, 1.3, 4, 3))
-    ], S.wall, BLUE, true);
+    // laje branca que liga a rotunda ao cubo
+    wall(36, 0.25, 12.5, 5.7, -14.2, 0xe6e8e8, 6.9);
+    wall(17.5, 6.9, 12, -3.8, -14.2, SLATE);
 
-    const parts = [
-        // beiral e embasamento de pedra das duas alas
-        P.box(wing.x1 - wing.x0 + 0.1, 0.9, 0.12, (wing.x0 + wing.x1) / 2, 0.45, hd + 0.03, 0x8f8a7e),
-        P.box(w + 0.1, 0.9, 0.12, 0, 0.45, -hd - 0.03, 0x8f8a7e),
-        // porta em arco e marquise curva do portal
-        P.box(2.6, 3.3, 0.12, -4.6, 1.65, hd + 0.98, 0x2a2420),
-        P.geo(new THREE.CylinderGeometry(1.3, 1.3, 0.12, 14, 1, false, -Math.PI / 2, Math.PI).rotateX(Math.PI / 2).translate(-4.6, 3.3, hd + 0.98), 0x2a2420),
-        steel(P.geo(new THREE.CylinderGeometry(2.4, 2.4, 3.6, 12, 1, true, 0, Math.PI / 2).rotateZ(Math.PI / 2).rotateY(Math.PI / 2).translate(-4.6, 2.5, hd + 0.9), 0xb9bcc0)),
-        // faixa de cobogó e remate do tambor
-        P.geo(new THREE.CylinderGeometry(DR + 0.06, DR + 0.06, 0.42, 44, 1, true).translate(drum.x, 6.75, drum.z), 0xa6c9a2),
-        P.geo(new THREE.CylinderGeometry(DR + 0.1, DR + 0.1, 0.2, 44).translate(drum.x, 8.3, drum.z), 0x3f8443),
-        // plano vermelho e plano cinza junto ao tambor
-        P.box(0.35, 7.2, 5.2, -hw + 0.18, 3.6, hd - 2.4, 0xb23a2e),
-        P.box(3.6, 5.6, 0.3, -hw + 2.1, 2.8, hd + 0.35, 0xb9b9b4)
-    ];
-    // muro verde-claro com três óculos, à frente do tambor
+    // brises horizontais: placa cinza com filetes
+    const louvers = (w, h, x, z, rot, y0 = 0.2) => {
+        const c = Math.cos(rot);
+        const k = Math.sin(rot);
+        parts.push(surf(P.box(w, h, 0.18, x, y0 + h / 2, z, 0x59626b, rot), 0.6));
+        for (let y = y0 + 0.14; y < y0 + h; y += 0.3) parts.push(surf(P.box(w, 0.15, 0.12, x + k * 0.13, y, z + c * 0.13, LOUVER, rot, 0.35), 0.5, 0.25));
+    };
+
+    // ----- rotunda norte: faixa azul, brises e cobertura escura com nervuras -----
+    const N = { x: -4.6, z: -25, r: 10.5, h: 8.6 };
+    ground.add(f.ground(applyWorldUV(new THREE.CylinderGeometry(N.r, N.r, N.h, 56, 1, true).translate(N.x, N.h / 2, N.z), 3)), S.wall, BLUE, true);
+    parts.push(P.cyl(N.r - 0.25, N.r - 0.25, 0.2, N.x, N.h - 0.75, N.z, 0x574c42, 48));
+    for (let k = 0; k < 28; k++) {
+        const a = k * Math.PI / 14;
+        parts.push(P.box(N.r - 2.4, 0.14, 0.24, N.x + Math.cos(a) * (N.r + 1.8) / 2, N.h - 0.56, N.z + Math.sin(a) * (N.r + 1.8) / 2, k % 2 ? 0x8a7b69 : 0x6c5e50, -a));
+    }
+    parts.push(P.cyl(2, 2.2, 0.35, N.x, N.h - 0.5, N.z, 0x7c6e5e, 20));
+    const arc = (r, h, y, color, a0, a1, rough = 0.6) => {
+        parts.push(surf(P.geo(new THREE.CylinderGeometry(r, r, h, 40, 1, true, a0, a1 - a0).translate(N.x, y, N.z), color), rough));
+    };
+    // painel de brises cinza entre 1 m e 6,4 m, com emolduramento azul-ardósia
+    arc(N.r + 0.12, 5.6, 3.6, 0x626b74, 1.9, 4.6);
+    for (let y = 1.0; y < 6.3; y += 0.32) arc(N.r + 0.2, 0.17, y, LOUVER, 1.95, 3.6);
+    for (let y = 1.4; y < 6.3; y += 0.85) arc(N.r + 0.22, 0.05, y, 0xd4dbe0, 3.62, 4.55);
+    arc(N.r + 0.16, 5.3, 3.6, 0x6f839b, 3.62, 4.55);
+    arc(N.r + 0.1, 0.12, N.h - 0.05, 0x14648e, 0, Math.PI * 2);
+
+    // bloco noroeste, girado 35 graus
+    wall(11.4, 6.8, 9, -14.6, -20.8, SLATE, 0, -0.96);
+    louvers(9, 6, 9.9, -20.35, Math.PI, 0.3);
+
+    // ----- cubo do painel, na esquina nordeste -----
+    wall(9.4, 9.5, 6.2, 19.2, -17.4, SLATE);
+    parts.push(P.box(9.8, 0.35, 6.6, 19.2, 9.6, -17.4, 0x4b4f50), P.box(8.7, 8.7, 0.24, 19.2, 4.9, -20.55, 0x4f5c67), P.box(8.0, 8.0, 0.1, 19.2, 4.9, -20.68, 0x9a8c74));
+    parts.push(surf(batch.sign(256, 256, 7.7, 7.7, aquariumPoster, { glow: 0.7, key: 'aquario:painel' }), 0.45, 0, 0.7).rotateY(Math.PI).translate(19.2, 4.9, -20.75));
+    // mural de baleia no lado leste do cubo e no da ponta sul
+    for (const [z, w, h] of [[-17.4, 5.8, 9.2], [22.6, 5.8, 8.6]]) {
+        parts.push(surf(batch.sign(128, 192, w, h, whaleMural, { key: 'aquario:mural' }), 0.7).rotateY(Math.PI / 2).translate(23.96, h / 2 + 0.1, z));
+    }
+    wall(9.4, 8.9, 6, 19.2, 22.6, SLATE);
+
+    // ----- fachada leste: brises nas pontas, vidro escuro no centro e marquise em arco -----
+    wall(5.5, 7.3, 34, 21, 2.6, 0x6d7276);
+    louvers(5.6, 6.9, 23.8, -11.5, Math.PI / 2);
+    louvers(5.6, 6.9, 23.8, 16.7, Math.PI / 2);
+    parts.push(glass(P.box(0.3, 7.6, 22.4, 24.0, 3.8, 2.6, 0x15191d)), P.box(0.5, 0.35, 22.8, 24.0, 7.7, 2.6, 0x1b1e21));
+    for (let z = -8.4; z < 14; z += 1.4) parts.push(steel(P.box(0.08, 7.4, 0.07, 24.2, 3.8, z, 0x30363b)));
+    for (const y of [2.6, 4.4, 6.2]) parts.push(steel(P.box(0.08, 0.07, 22.4, 24.2, y, 2.6, 0x30363b)));
+    parts.push(steel(P.geo(new THREE.CylinderGeometry(3, 3, 4.4, 20, 1, true, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2).rotateY(0).translate(26.2, 0.7, 2.6), 0x3a4147)));
+    for (const z of [-0.3, 5.5]) parts.push(steel(P.cyl(0.07, 0.07, 2.4, 28.2, 1.2, z, 0x3a4147)));
+    parts.push(lit(P.box(0.1, 2.5, 3.4, 24.25, 1.3, 2.6, 0x3a5a66), 2.5, 0.1));
+
+    // ----- rotunda sudoeste com o letreiro, muro de três óculos e plano vermelho -----
+    const W = { x: -4.4, z: 20.4, r: 9.3, h: 8.2 };
+    ground.add(f.ground(applyWorldUV(new THREE.CylinderGeometry(W.r, W.r, W.h, 48).translate(W.x, W.h / 2, W.z), 3)), S.wall, BLUE, true);
+    parts.push(P.geo(new THREE.CylinderGeometry(W.r + 0.06, W.r + 0.06, 0.42, 48, 1, true).translate(W.x, 6.6, W.z), 0x9cc4d8), P.geo(new THREE.CylinderGeometry(W.r + 0.1, W.r + 0.1, 0.2, 48).translate(W.x, W.h, W.z), 0x14648e));
     {
-        const wall = new THREE.Shape();
-        wall.moveTo(-4.75, 0); wall.lineTo(4.75, 0); wall.lineTo(4.75, 3.5); wall.lineTo(-4.75, 3.5); wall.closePath();
-        for (const hx of [-2.9, 0, 2.9]) {
+        const g = new THREE.Shape();
+        g.moveTo(-4.2, 0); g.lineTo(4.2, 0); g.lineTo(4.2, 3.4); g.lineTo(-4.2, 3.4); g.closePath();
+        for (const hx of [-2.6, 0, 2.6]) {
             const hole = new THREE.Path();
-            hole.absarc(hx, 1.95, 1.0, 0, Math.PI * 2, true);
-            wall.holes.push(hole);
+            hole.absarc(hx, 1.9, 0.92, 0, Math.PI * 2, true);
+            g.holes.push(hole);
         }
-        parts.push(P.geo(new THREE.ExtrudeGeometry(wall, { depth: 0.32, bevelEnabled: false, curveSegments: 10 }).translate(-hw + 8.7, 0, hd + 0.75), 0x8cc48a));
+        parts.push(P.geo(new THREE.ExtrudeGeometry(g, { depth: 0.3, bevelEnabled: false, curveSegments: 12 }).translate(-4.6, 0, 30), 0x6db3d6));
     }
-    // janelas pequenas, aos pares, na ala azul (frente e lado leste) e no bloco dos fundos
-    const win = (x, y, z, ry) => parts.push(
-        P.box(1.5, 1.0, 0.1, x, y, z, WHITE, ry), lit(P.box(1.3, 0.8, 0.12, x, y, z, 0x1d3b48, ry), 5, 0.08));
-    for (let x = wing.x0 + 6.5; x < wing.x1 - 1; x += 3.4) win(x, 2.9, hd + 0.02, 0);
-    for (let z = wing.z0 + 2; z < wing.z1 - 1; z += 3.4) win(hw + 0.02, 2.9, z, Math.PI / 2);
-    for (let x = -hw + 2.5; x < hw - 1; x += 3.6) win(x, 2.9, -hd - 0.02, 0);
-    batch.add(dressed(parts, 0.8), f.m, { real: true });
-
-    // letreiro prateado na curva do tambor, voltado para a avenida da praia
-    const sign = bentSign(batch.sign(384, 128, 8.4, 2.8, (g, sw, sh) => {
-        g.fillStyle = '#3b8a42';
-        g.fillRect(0, 0, sw, sh);
-        g.fillStyle = '#e4e7e4';
+    parts.push(P.box(0.35, 7.2, 4.4, -13.9, 3.6, 24.6, 0xb0402f), P.box(3, 5.6, 0.3, -12.3, 2.8, 26.6, 0xb9b9b4));
+    const sign = bentSign(batch.sign(256, 86, 8.4, 2.8, (g, sw) => {
+        g.fillStyle = '#1b6f9c';
+        g.fillRect(0, 0, 256, 86);
+        g.fillStyle = '#eef3f5';
+        g.font = 'bold 22px Arial, sans-serif';
+        g.fillText('AQUÁRIO DE', sw / 2, 20);
         g.font = 'bold 34px Arial, sans-serif';
-        g.fillText('AQUÁRIO DE', sw / 2, 30);
-        g.font = 'bold 50px Arial, sans-serif';
-        g.fillText('SANTOS', sw / 2, 74);
-        g.strokeStyle = '#e4e7e4';
-        g.lineWidth = 4;
+        g.fillText('SANTOS', sw / 2, 49);
+        g.strokeStyle = '#eef3f5';
+        g.lineWidth = 3;
         g.beginPath();
-        g.moveTo(sw * 0.2, 102);
-        g.quadraticCurveTo(sw * 0.55, 118, sw * 0.82, 96);
+        g.moveTo(50, 70);
+        g.quadraticCurveTo(140, 80, 210, 66);
         g.stroke();
-    }, { glow: 1.4, key: 'aquario:letreiro' }), DR + 0.09);
-    batch.add(surf(sign, 0.5, 0, 1.4).rotateY(0.28).translate(drum.x, 4.6, drum.z), f.m, { real: true });
+    }, { glow: 1.4, key: 'aquario:letreiro' }), W.r + 0.09);
+    batch.add(surf(sign, 0.5, 0, 1.4).rotateY(0.1).translate(W.x, 4.8, W.z), f.m, { real: true });
 
-    // obstáculos: frente (ala + tambor) e fundos, com o pátio livre no meio
-    const a = f.point(0, 20);
-    const b = f.point(0, -19.4);
-    site.blockers.push({ x0: a.x - hw - 0.5, x1: a.x + hw + 0.5, z0: a.z - 12.6, z1: a.z + 13.6 }, { x0: b.x - hw - 0.5, x1: b.x + hw + 0.5, z0: b.z - 13.8, z1: b.z + 13.8 });
+    // ----- portal de pedra e ala azul voltada para o mar -----
+    ground.add(f.ground(boxGeo(9.1, 4.9, 3.6, 9.5, 2.45, 27.1, 2)), S.ashlar, 0xb9b3a6, true);
+    ground.add(f.ground(boxGeo(9.4, 0.9, 0.14, 19, 0.45, 25.5, 2)), S.ashlar, 0x9a9488, true);
+    parts.push(P.box(2.6, 2.7, 0.12, 9.5, 1.35, 28.95, 0x2a2420),
+        P.geo(new THREE.CylinderGeometry(1.3, 1.3, 0.12, 14, 1, false, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).translate(9.5, 2.7, 28.95), 0x2a2420),
+        steel(P.geo(new THREE.CylinderGeometry(2.4, 2.4, 3.4, 16, 1, true, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).translate(9.5, 2.2, 30.6), 0xb9bcc0)));
+    const win = (x, y, z, rot) => parts.push(P.box(1.5, 1.0, 0.1, x, y, z, WHITE, rot), lit(P.box(1.3, 0.8, 0.12, x, y, z, 0x1d3b48, rot), 5, 0.08));
+    for (let z = -9; z < 13; z += 3.4) win(-12.86, 2.9, z, Math.PI / 2);
+    for (let x = 15.8; x < 23; x += 2.4) win(x, 2.9, 25.68, 0);
+
+    // bilheteria com cartazes, no gramado da avenida
+    parts.push(P.box(3.6, 2.4, 2.2, 13.6, 1.2, -28.4, 0xf0f1ee), P.box(3.9, 0.14, 2.5, 13.6, 2.45, -28.4, 0xa79e90));
+    for (const x of [12.8, 14.4]) parts.push(P.box(1.2, 1.4, 0.06, x, 1.35, -29.53, 0x18a0a8), P.box(0.4, 0.4, 0.07, x, 1.45, -29.54, 0xe9f6f5));
+    batch.add(dressed(parts, 0.6), f.m, { real: true });
+
+    const disc = (c) => ({ ...f.point(c.x, c.z), r: c.r + 0.4 });
+    const m = f.point(5.4, 4);
+    const q = f.point(-14.6, -20.8);
+    const t = f.point(13.6, -28.4);
+    site.blockers.push(disc(N), disc(W), { x0: m.x - 19.2, x1: m.x + 19.6, z0: m.z - 25.4, z1: m.z + 25.4 }, { ...q, r: 6.6 }, { ...t, r: 2.2 });
+}
+
+/** Painel da reabertura: céu ao entardecer, os quatro bichos do parque e o nome. */
+function aquariumPoster(g, w, h) {
+    const sky = g.createLinearGradient(0, 0, 0, h * 0.62);
+    sky.addColorStop(0, '#1b8fce');
+    sky.addColorStop(0.45, '#7cc3e0');
+    sky.addColorStop(0.75, '#f3b48a');
+    sky.addColorStop(1, '#e9886a');
+    g.fillStyle = sky;
+    g.fillRect(0, 0, w, h * 0.64);
+    g.fillStyle = '#1f5f8d';
+    g.fillRect(0, h * 0.62, w, h * 0.12);
+    g.fillStyle = '#9c4a34';
+    g.fillRect(0, h * 0.7, w, h * 0.3);
+    g.fillStyle = '#c9785a';
+    g.fillRect(0, h * 0.7, w, 5);
+    for (let x = 6; x < w; x += 17) { g.beginPath(); g.arc(x, h * 0.78, 6, 0, 7); g.fill(); }
+    g.fillStyle = '#7c3527';
+    g.fillRect(0, h * 0.86, w, h * 0.14);
+    const tile = (i, bg, draw) => {
+        const x = w * (0.2 + i * 0.155);
+        g.fillStyle = bg;
+        g.fillRect(x, h * 0.16, w * 0.14, w * 0.14);
+        g.fillStyle = '#ffffff';
+        g.save();
+        g.translate(x + w * 0.07, h * 0.16 + w * 0.07);
+        draw();
+        g.restore();
+    };
+    tile(0, '#49aed6', () => { g.beginPath(); g.ellipse(-2, 0, 12, 8, 0, 0, 7); g.fill(); g.beginPath(); g.moveTo(8, 0); g.lineTo(16, -7); g.lineTo(16, 7); g.fill(); });
+    tile(1, '#3d8f86', () => { g.beginPath(); g.ellipse(0, 1, 13, 6, -0.4, 0, 7); g.fill(); g.beginPath(); g.moveTo(-2, -4); g.lineTo(4, -13); g.lineTo(6, -3); g.fill(); });
+    tile(2, '#2b7d77', () => { g.beginPath(); g.ellipse(0, 3, 7, 12, 0.3, 0, 7); g.fill(); g.beginPath(); g.arc(4, -9, 5, 0, 7); g.fill(); });
+    tile(3, '#1b2f45', () => { g.beginPath(); g.ellipse(0, 3, 8, 12, 0, 0, 7); g.fill(); g.beginPath(); g.arc(0, -10, 5, 0, 7); g.fill(); });
+    g.fillStyle = '#16263a';
+    g.font = '900 40px Arial Black, Arial, sans-serif';
+    g.fillText('AQUÁRIO', w / 2, h * 0.42);
+    g.font = '700 15px Arial, sans-serif';
+    g.fillText('S  A  N  T  O  S', w / 2, h * 0.53);
+    for (const [x, c, s] of [[0.22, '#25374f', 1], [0.36, '#c3372f', 0.8], [0.44, '#e8e4de', 1.1], [0.7, '#5a3b2c', 1.35], [0.84, '#3f4a33', 1.1]]) {
+        g.fillStyle = c;
+        g.fillRect(w * x - 7 * s, h * 0.84 - 30 * s, 14 * s, 34 * s);
+        g.fillStyle = '#d9a582';
+        g.beginPath(); g.arc(w * x, h * 0.84 - 36 * s, 6 * s, 0, 7); g.fill();
+    }
+}
+
+/** Mural das empenas: água turquesa com baleia mergulhando. */
+function whaleMural(g, w, h) {
+    const sea = g.createLinearGradient(0, 0, 0, h);
+    sea.addColorStop(0, '#6fb7b9');
+    sea.addColorStop(1, '#1b5f86');
+    g.fillStyle = sea;
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#2c4550';
+    g.save();
+    g.translate(w * 0.5, h * 0.42);
+    g.rotate(0.22);
+    g.beginPath(); g.ellipse(0, 0, w * 0.15, h * 0.28, 0, 0, 7); g.fill();
+    g.beginPath(); g.moveTo(0, -h * 0.24); g.lineTo(-w * 0.24, -h * 0.36); g.lineTo(w * 0.22, -h * 0.36); g.fill();
+    g.beginPath(); g.ellipse(w * 0.2, h * 0.08, w * 0.05, h * 0.12, -0.7, 0, 7); g.fill();
+    g.restore();
+    g.fillStyle = '#9fd0c4';
+    for (let k = 0; k < 14; k++) g.fillRect((k * 37) % w, h * 0.82 + (k * 13) % 30, 6, 14);
 }
 
 // =========================================================
@@ -1432,72 +1070,6 @@ function deck(site) {
     lamps.push([x0 + 0.75, zw(x0) + 6, Math.PI / 2], [x1 - 0.75, zw(x1) + 6, Math.PI / 2]);
     pierLamps(site, lamps);
     for (const [x, z] of lamps) site.solids.push({ x, z, r: 0.14 });
-}
-
-// =========================================================
-// Museu de Pesca (Ponta da Praia): bloco eclético de 1908, lado cidade
-// =========================================================
-/** Bloco da frente no mapa: [s, n, largura, fundo, rot], prédio de 9 m em REAL.buildings. */
-const MUSEU = [6163.4, -40.9, 61.3, 16, 0.004];
-function museuPesca(site) {
-    const { ground, batch } = site;
-    // city.js deixa livre o miolo do lote e este bloco da frente (lista OWNED); o modelo fica
-    // 45 cm maior que a pegada do mapa em planta.
-    const W = MUSEU[2] + 0.9;
-    const D = MUSEU[3] + 0.9;
-    const H = 10.4;
-    const b = building([MUSEU[0], MUSEU[1], W, D, MUSEU[4]], D / 2, -D / 2, 1, 1);
-    const F = D / 2;
-    const YELLOW = 0xffdc96;
-    const ex = W / 2 - 4;
-    ground.add([
-        b.ground(boxGeo(W, H, D, 0, H / 2, 0, 3)),
-        // pavilhão central e pavilhões das pontas, salientes
-        b.ground(boxGeo(10, 13, 6, 0, 6.5, F - 1.4, 3)),
-        b.ground(boxGeo(8, H + 0.6, D + 1.6, -ex, (H + 0.6) / 2, 0, 3)), b.ground(boxGeo(8, H + 0.6, D + 1.6, ex, (H + 0.6) / 2, 0, 3))
-    ], S.wall, YELLOW, true);
-    ground.add([
-        b.ground(hipRoofGeo(W - 16, D, 3.4, 0, H, 0, 0.7)), b.ground(hipRoofGeo(10, 6, 2.6, 0, 13, F - 1.4, 0.5)),
-        b.ground(hipRoofGeo(8, D + 1.6, 3.2, -ex, H + 0.6, 0, 0.6)), b.ground(hipRoofGeo(8, D + 1.6, 3.2, ex, H + 0.6, 0, 0.6))
-    ], S.tile, ROOF, true);
-
-    const parts = [];
-    const win = (fx, fy, z, w = 1.3, h = 2.7) => parts.push(
-        lit(P.box(w, h, 0.12, fx, fy, z, WARM_GLASS), 7, 0.12),
-        P.box(0.07, h, 0.05, fx, fy, z + 0.07, WHITE), P.box(w, 0.07, 0.05, fx, fy + h * 0.22, z + 0.07, WHITE),
-        P.box(w + 0.5, 0.24, 0.3, fx, fy + h / 2 + 0.16, z + 0.05, WHITE), P.box(w + 0.5, 0.18, 0.3, fx, fy - h / 2 - 0.1, z + 0.05, WHITE)
-    );
-    for (const fy of [2.8, 7.4]) {
-        // alas entre os pavilhões: um vão a cada 3,4 m
-        for (let fx = 7.6; fx < ex - 4.6; fx += 3.4) for (const sx of [-1, 1]) win(sx * fx, fy, F + 0.02);
-        for (const sx of [-1, 1]) for (const dx of [-1.9, 1.9]) win(sx * ex + dx, fy, F + 0.82);
-        // laterais
-        for (const sx of [-1, 1]) for (const fz of [-4.5, 0, 4.5]) {
-            parts.push(lit(P.box(0.12, 2.7, 1.3, sx * (W / 2 + 0.02), fy, fz, WARM_GLASS), 7, 0.12),
-                P.box(0.3, 0.24, 1.8, sx * (W / 2 + 0.05), fy + 1.51, fz, WHITE), P.box(0.3, 0.18, 1.8, sx * (W / 2 + 0.05), fy - 1.45, fz, WHITE));
-        }
-    }
-    for (const fx of [-3.1, 3.1]) win(fx, 2.8, F + 1.62);
-    for (const fx of [-3.1, 0, 3.1]) win(fx, 7.4, F + 1.62);
-    win(0, 11.2, F + 1.62, 1.6, 1.5);
-    parts.push(
-        P.box(2.3, 3.9, 0.14, 0, 1.95, F + 1.64, 0x4a2f20), P.box(3.0, 0.3, 0.36, 0, 4.05, F + 1.68, WHITE),
-        P.box(5.4, 0.5, 2.4, 0, 0.25, F + 2.6, 0xd6d0c2), P.box(4.6, 0.25, 2.0, 0, 0.12, F + 3.2, 0xd6d0c2),
-        // cornijas, friso do andar, embasamento e cunhais
-        P.box(W - 15.6, 0.5, D + 0.5, 0, H - 0.1, 0, WHITE), P.box(W - 16, 0.26, 0.26, 0, 5.2, F + 0.06, WHITE),
-        P.box(10.5, 0.5, 6.5, 0, 12.9, F - 1.4, WHITE), P.box(10.3, 0.26, 0.26, 0, 5.2, F + 1.66, WHITE), P.box(10.3, 0.3, 0.26, 0, 9.6, F + 1.66, WHITE),
-        P.box(W + 0.3, 0.6, D + 0.3, 0, 0.3, 0, 0xc9c2b2)
-    );
-    for (const sx of [-1, 1]) {
-        parts.push(
-            P.box(8.5, 0.5, D + 2.1, sx * ex, H + 0.5, 0, WHITE), P.box(8.3, 0.26, 0.26, sx * ex, 5.2, F + 0.86, WHITE),
-            P.box(0.5, 13, 0.3, sx * 4.8, 6.5, F + 1.66, WHITE), P.box(0.5, H + 0.4, 0.3, sx * (ex - 3.8), (H + 0.4) / 2, F + 0.86, WHITE),
-            P.box(0.5, H + 0.4, 0.3, sx * (ex + 3.8), (H + 0.4) / 2, F + 0.86, WHITE)
-        );
-    }
-    batch.add(dressed(parts), b.m, { real: true });
-    const c = b.yard.point(0, -D / 2);
-    site.blockers.push({ x0: c.x - W / 2 - 0.5, x1: c.x + W / 2 + 0.5, z0: c.z - D / 2 - 1.3, z1: c.z + D / 2 + 2.2 });
 }
 
 // =========================================================
@@ -1686,75 +1258,40 @@ const MARKS = [
     [PLACES.fonteSapo.x, fonteSapo],
     [PLACES.aquario.x, aquario],
     [PLACES.deck.x, deck],
-    [MUSEU[0] - S0, museuPesca],
+    [MUSEU_X, museuPesca],
     [PLACES.perdigao.x, perdigao],
     [PLACES.balsa.x, balsa]
 ];
-
-const waterTint = new THREE.Color();
 
 export function landmarkSector({ quality, terrain, batch }) {
     const here = MARKS.filter(([x]) => x >= X_WEST && x < X_EAST);
     const root = new THREE.Group();
     root.name = 'landmarks';
-    const site = { quality, batch, ground: terrain.ground, root, blockers: [], solids: [], fountains: [], streams: [], rocks: [] };
+    const site = { quality, batch, ground: terrain.ground, root, blockers: [], solids: [], streams: [], pools: [], rocks: [] };
     for (const [, build] of here) build(site);
     // o que não é marco pontual: enrocamento da Ponta da Praia e número de cada canal
     const rocks = pontaRiprap(site);
     const numbers = canalNumbers(site);
-    if (!here.length && !rocks && !numbers) return null;
+    const works = monuments(site);
+    if (!here.length && !rocks && !numbers && !works) return null;
 
     if (site.rocks.length) {
-        const kit = rockKit();
-        const rocks = instances(kit.geometry, kit.material, site.rocks, { cast: false, receive: true, colors: true, real: true });
-        rocks.name = 'enrocamento';
-        rocks.userData.reach = 460;
-        root.add(rocks);
-    }
-    if (site.streams.length) {
-        const jets = new THREE.Mesh(P.merge(site.streams), jetMaterial());
-        jets.name = 'jatos';
-        root.add(jets);
-    }
-    // Spray das fontes: cada gota sobe com v0 = √(2·g·h) e cai em 2·√(2h/g) segundos.
-    const emitters = site.fountains.map((f) => {
-        const e = createParticles({
-            count: f.jets * (quality.id === 'low' ? 2 : 5),
-            life: 2 * Math.sqrt(2 * f.h / 9.8),
-            origin: new THREE.Vector3(f.x, f.y, f.z),
-            spread: new THREE.Vector3(f.rx ?? f.r, 0.02, f.rz ?? f.r),
-            velocity: new THREE.Vector3(0, Math.sqrt(2 * 9.8 * f.h), 0),
-            velocitySpread: new THREE.Vector3(0.35, 0.5, 0.35),
-            accel: new THREE.Vector3(0, -9.8, 0),
-            turbulence: 0.04,
-            size: [0.08, 0.23], stretch: 1.5,
-            color: 0xffffff,
-            opacity: 0.6
+        const kit = rockKit(quality.id === 'low');
+        kit.geometries.forEach((geometry, k) => {
+            const list = site.rocks.filter((_, i) => i % kit.geometries.length === k);
+            if (!list.length) return;
+            const rocks = instances(geometry, kit.material, list, { cast: true, receive: true, colors: true, real: true });
+            rocks.name = 'enrocamento';
+            rocks.userData.reach = 460;
+            root.add(rocks);
         });
-        e.at = f;
-        root.add(e.mesh);
-        return e;
-    });
+    }
+    if (site.pools.length) root.add(createPools(site.pools, site.streams));
+    if (site.streams.length) root.add(createJets(site.streams, quality.id));
 
     return {
         root,
         blockers: site.blockers,
-        solids: site.solids,
-        update(t, dt, { camera, sky }) {
-            if (!emitters.length) return;
-            waterTint.copy(sky.lightColor).multiplyScalar(sky.lightIntensity * 0.22).add(sky.zenithColor).multiplyScalar(1.3).addScalar(0.05);
-            for (const e of emitters) {
-                e.mesh.visible = Math.hypot(camera.position.x - e.at.x, camera.position.z - e.at.z) < 320;
-                if (!e.mesh.visible) continue;
-                e.update(t);
-                e.uniforms.uColor.value.copy(waterTint);
-            }
-        },
-        setNight(k) {
-            jetMaterial().emissive.setRGB(0.10 * k, 0.48 * k, 0.76 * k);
-        },
-        dispose() {
-            for (const e of emitters) e.dispose();
-        }
+        solids: site.solids
     };
 }

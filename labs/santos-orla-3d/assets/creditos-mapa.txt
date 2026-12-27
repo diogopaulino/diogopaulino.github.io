@@ -14,6 +14,17 @@ Relevo: Mapzen Terrain Tiles (Terrarium) via AWS Open Data
 
 Os dados derivados (labs/santos-orla-3d/src/orla-real.js) seguem a ODbL 1.0.
 
+Texturas (CC0 1.0, domínio público), em assets/piso/
+ambientCG (ambientcg.com): Asphalt031, Concrete047A, Rock050, Grass005,
+Ground080, Bark014
+Poly Haven (polyhaven.com): painted_plaster_wall, clay_roof_tiles_02,
+wood_planks_grey, palm_tree_bark
+
+Fotos consultadas só como referência de forma e cor (nenhuma foi copiada para
+o projeto): Wikimedia Commons, categorias de Santos, Pinacoteca Benedicto
+Calixto, Basílica do Embaré, Aquário, canais, jardins e praias; e a série de
+monumentos da orla do jornal Novo Milênio (novomilenio.inf.br, 2007).
+
 O que é do mapa
 - comprimento da orla (7,5 km), largura do jardim e da areia a cada 25 m
 - posição dos 7 canais, das ruas e dos 5.145 prédios até 500 m da avenida
@@ -28,9 +39,26 @@ O que é estimativa do modelo
 - largura das ruas (o mapa traz só o eixo) e dos canais 1 a 4 e 7
 - canais desenhados retos a partir do cruzamento com a avenida
 - posição dos 15 módulos de quiosque que o mapa não mostra
-- fachadas, cores e materiais
+- fachadas, cores e materiais: a cor registrada no mapa existe em poucos
+  prédios; os marcos seguem fotos, o resto segue a paleta vista nas fotos
+- em qual balcão do módulo fica cada quiosque com nome real, e o recuo das
+  barracas da areia (os cadastros divergem alguns metros)
+- bustos sem foto livre, o ponto do D'Boa Açaí, as construções da Ilha das
+  Palmas, a quantidade e a posição de caiaques, pranchas e banhistas
 - a cidade além de 500 m da avenida é enchimento genérico
 
 Contagens conferidas com dados públicos da Prefeitura de Santos: 60 quiosques,
 7 postos, 658 bancos, 400 lixeiras, cerca de 1.800 árvores (1.090 palmeiras),
 96 totens da ciclovia.
+
+Esculturas: créditos dos modelos em assets/gente/CREDITOS.md.
+
+Textura de espuma (assets/agua/espuma.webp): calculada para o projeto, sem fonte externa.
+
+Textura de parede (assets/predios/parede.webp): composta com painted_plaster_wall,
+concrete_wall_008, concrete_wall_006 e dirty_concrete, da Poly Haven (CC0).
+Tipos de fachada: tirados de fotos da orla (2007 a 2018); fora dos prédios com foto, qual
+prédio leva qual tipo, a posição da portaria e o número são estimativa.
+
+Folhas (assets/piso/folhas.webp): recortadas de periwinkle_plant e searsia_lucida; veio da madeira
+(assets/predios/madeira.webp): oak_veneer_01 com rachaduras calculadas. Poly Haven (CC0).

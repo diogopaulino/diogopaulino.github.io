@@ -1,62 +1,165 @@
 /* ==========================================================================
-   Ravi 1·2·3 — boot, loop e entrada
+   Ravi 1·2·3 — entrada, botões e tamanho da tela
    --------------------------------------------------------------------------
-   Um único requestAnimationFrame com delta time real e passo lógico fixo.
+   O canvas mostra a cena; a legenda e os números são HTML, legíveis e tocáveis
+   em qualquer tamanho. O laço do jogo mora em engine.js.
    ========================================================================== */
 
-import { initScreen, fit, toBuffer } from './screen.js';
 import { Audio } from './audio.js';
-import { hitTest } from './scenes.js';
-import { initGame, update, draw, handleNumber, currentSpots, debugApi, setHover, chooseSpot, partyPlan, restart } from './game.js';
-import { buildSprites } from './sprites.js';
+import { boot, play, press, hurry, pickable, spotAt, setFocus, pause, resume, skip, S, DIGITS } from './engine.js';
+import { show, party, checks, reset, fill, SCENES } from './scenes.js';
+import { TOYS } from './props.js';
+import { person } from './cast.js';
 
-const STEP = 1 / 60;
-const MAX_FRAME = 0.25;
+const $ = (id) => document.getElementById(id);
+const canvas = $('screen');
+const app = $('app');
+const pad = $('number-pad');
+const caption = $('caption');
+const plan = $('plan');
+const root = document.documentElement;
+const keys = new Map();
 
-let ctx = null;
-let accumulator = 0;
-let last = 0;
-let running = true;
-let rafId = 0;
-const plan = document.getElementById('plan');
-const pad = document.getElementById('number-pad');
-const planCount = document.getElementById('plan-count');
-let previousSpots;
-let previousCount = -1;
+/* --------------------------------------------------------------------------
+   Números
+   -------------------------------------------------------------------------- */
 
-function refreshChoices() {
-  const spots = currentSpots();
-  if (spots === previousSpots) return;
-  previousSpots = spots;
-  const count = partyPlan().checks.filter(Boolean).length;
-  if (previousCount !== count) {
-    previousCount = count;
-    planCount.textContent = count + '/3';
-    document.getElementById('btn-plan').setAttribute('aria-label', `Preparativos da festa, ${count} de 3`);
+for (const n of [...DIGITS, 0]) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'key';
+  b.dataset.n = b.textContent = n;
+  b.ariaLabel = `Número ${n}`;
+  b.addEventListener('click', () => press(n));
+  b.addEventListener('focus', () => setFocus(n));
+  b.addEventListener('blur', () => setFocus(-1));
+  b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') setFocus(n); });
+  b.addEventListener('pointerleave', () => setFocus(-1));
+  pad.append(b);
+  keys.set(n, b);
+}
+
+let doneCount = -1;
+function showPlanCount() {
+  const count = checks().filter(Boolean).length;
+  if (count === doneCount) return;
+  doneCount = count;
+  $('plan-count').textContent = `${count}/3`;
+  $('btn-plan').ariaLabel = `Preparativos da festa, ${count} de 3`;
+}
+
+const hooks = {
+  caption(text) {
+    $('line').textContent = text;
+    $('announcer').textContent = text;
+  },
+  offer(valid, names) {
+    pad.classList.toggle('open', !!valid);
+    for (const [n, b] of keys) {
+      const on = !!valid?.includes(n);
+      b.setAttribute('aria-disabled', String(!on));
+      b.ariaLabel = `Número ${n}${on && names?.[n] ? `, ${names[n]}` : ''}`;
+    }
+    if (valid) showPlanCount();
+  },
+  count(n) {
+    keys.get(n)?.animate([{ transform: 'none' }, { transform: 'translateY(-9px) scale(1.12)', filter: 'none', opacity: 1 }, { transform: 'none' }], { duration: 420, easing: 'ease-out' });
   }
-  pad.replaceChildren();
-  for (const spot of spots || []) {
-    if (spot.n < 0 || spot.w >= 200) continue;
-    const button = document.createElement('button');
-    button.className = 'hud-btn';
-    button.type = 'button';
-    button.textContent = spot.n;
-    button.addEventListener('click', () => handleNumber(spot.n));
-    pad.append(button);
+};
+
+/** Setas: percorrem só os números liberados nesta pergunta. */
+function stepFocus(d) {
+  const order = [...keys.keys()].filter((n) => pickable()?.includes(n));
+  if (!order.length) return;
+  const at = order.indexOf(Number(document.activeElement?.dataset?.n ?? NaN));
+  keys.get(order[at < 0 ? (d > 0 ? 0 : order.length - 1) : (at + d + order.length) % order.length]).focus({ preventScroll: true });
+}
+
+/* --------------------------------------------------------------------------
+   Teclado, toque e mouse
+   -------------------------------------------------------------------------- */
+
+function toggleSound() {
+  Audio.init();
+  const muted = Audio.toggleMute();
+  const b = $('btn-sound');
+  b.setAttribute('aria-pressed', String(!muted));
+  b.ariaLabel = muted ? 'Ligar o som' : 'Desligar o som';
+}
+
+async function toggleFullscreen() {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await root.requestFullscreen?.();
+  } catch (_) {
+    /* o navegador recusou */
   }
 }
 
+function repeat() {
+  Audio.init();
+  Audio.repeatLast();
+}
+
+window.addEventListener('keydown', (e) => {
+  if (plan.open || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+  const key = e.key.toLowerCase();
+  if ((key === ' ' || key === 'enter') && e.target.closest?.('button, a')) return;
+  const act = {
+    arrowleft: () => stepFocus(-1), arrowup: () => stepFocus(-1), arrowright: () => stepFocus(1), arrowdown: () => stepFocus(1),
+    ' ': hurry, enter: hurry, r: repeat, m: toggleSound, f: toggleFullscreen
+  }[key] || (/^[0-9]$/.test(key) ? () => press(Number(key)) : null);
+  if (!act) return;
+  e.preventDefault();
+  act();
+});
+
+const point = (e) => {
+  const r = canvas.getBoundingClientRect();
+  return [((e.clientX - r.left) / r.width) * canvas.width, ((e.clientY - r.top) / r.height) * canvas.height];
+};
+canvas.addEventListener('pointerdown', (e) => {
+  if (!e.isPrimary || e.button !== 0) return;
+  e.preventDefault();
+  if (!pickable()) { hurry(); return; }
+  const n = spotAt(...point(e), e.pointerType === 'mouse' ? 2 : 7);
+  if (n === null) repeat();
+  else press(n);
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (e.pointerType !== 'mouse') return;
+  const n = spotAt(...point(e));
+  canvas.style.cursor = n === null ? 'default' : 'pointer';
+  setFocus(n ?? -1);
+});
+canvas.addEventListener('pointerleave', () => setFocus(-1));
+
+caption.addEventListener('click', repeat);
+$('btn-sound').addEventListener('click', toggleSound);
+$('btn-fs').hidden = !document.fullscreenEnabled;
+$('btn-fs').addEventListener('click', toggleFullscreen);
+
+/* --------------------------------------------------------------------------
+   Caderno da festa: o jogo pausa enquanto ele está aberto
+   -------------------------------------------------------------------------- */
+
 function setupPlan() {
-  const again = document.getElementById('plan-again');
-  document.getElementById('btn-plan').addEventListener('click', () => {
-    const { checks, note, tips } = partyPlan();
-    document.getElementById('plan-note').textContent = note;
+  const again = $('plan-again');
+  $('btn-plan').addEventListener('click', () => {
+    const done = checks();
+    const tips = [
+      done[0] ? `Pronto: ${TOYS[party.toy].name}.` : 'Aperte 1 na esquina. A fábrica monta o brinquedo.',
+      done[1] ? `Pronto: ${party.food.reduce((a, n) => a + n, 0)} coisas na sacola.` : 'Aperte 2 na esquina. Conte cada comida.',
+      done[2] ? `Pronto: ${party.guests.length} na lista.` : 'Aperte 3 na esquina. Escolha os amigos.'
+    ];
+    $('plan-note').textContent = done.every(Boolean) ? 'Tudo pronto! Aperte 4 na esquina.' : 'Falta pouco. Escolha qualquer um, em qualquer ordem.';
     plan.querySelectorAll('li').forEach((li, i) => {
-      li.classList.toggle('done', checks[i]);
+      li.classList.toggle('done', done[i]);
       li.querySelector('span').textContent = tips[i];
     });
     again.textContent = 'Recomeçar';
     plan.showModal();
+    pause();
     Audio.suspend();
   });
   again.addEventListener('click', () => {
@@ -64,210 +167,84 @@ function setupPlan() {
       again.textContent = 'Confirmar reinício';
       return;
     }
-    restart();
+    reset();
+    play(show('room'));
     plan.close();
   });
   plan.addEventListener('close', () => {
-    last = 0;
-    accumulator = 0;
-    if (!document.hidden) {
-      Audio.resume();
-      if (currentSpots()) Audio.repeatLast();
-      startLoop();
-    }
+    if (document.hidden) return;
+    Audio.resume();
+    resume();
   });
 }
 
-function loop(now) {
-  if (!running || plan.open) {
-    rafId = 0;
-    return;
-  }
+/* --------------------------------------------------------------------------
+   Tamanho: múltiplo inteiro de pixel quando cabe, senão ocupa o espaço todo
+   -------------------------------------------------------------------------- */
 
-  const seconds = now / 1000;
-  let delta = last ? seconds - last : STEP;
-  last = seconds;
-  if (delta > MAX_FRAME) delta = MAX_FRAME;
-
-  accumulator += delta;
-  let guard = 0;
-  while (accumulator >= STEP && guard < 8) {
-    update(STEP);
-    accumulator -= STEP;
-    guard++;
-  }
-  if (guard === 8) accumulator = 0;
-
-  draw(ctx);
-  refreshChoices();
-  rafId = requestAnimationFrame(loop);
-}
-
-function startLoop() {
-  if (rafId) return;
-  rafId = requestAnimationFrame(loop);
+function fit() {
+  const side = innerWidth > innerHeight && innerHeight < 520;
+  root.dataset.fit = side ? 'side' : 'stack';
+  const css = getComputedStyle(app), px = (k) => parseFloat(css[k]) || 0;
+  const gap = px('rowGap');
+  const w = app.clientWidth - px('paddingLeft') - px('paddingRight');
+  const h = app.clientHeight - px('paddingTop') - px('paddingBottom') - caption.offsetHeight - gap - (side ? 0 : pad.offsetHeight + gap);
+  const max = Math.min(w / canvas.width, h / canvas.height), dpr = devicePixelRatio || 1;
+  const whole = Math.floor(max * dpr) / dpr;
+  const k = whole / max > 0.9 ? whole : max;
+  root.style.setProperty('--sw', `${canvas.width * k}px`);
+  root.style.setProperty('--sh', `${canvas.height * k}px`);
 }
 
 /* --------------------------------------------------------------------------
-   Entrada
+   Partida
    -------------------------------------------------------------------------- */
 
-function onKeyDown(event) {
-  if (plan.open || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
-
-  if (event.target.closest?.('button, a') && (event.key === ' ' || event.key === 'Enter')) return;
-  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-    const n = chooseSpot(event.key === 'ArrowLeft' ? -1 : 1);
-    if (n !== null) {
-      event.preventDefault();
-      const screen = document.getElementById('screen');
-      screen.setAttribute('aria-label', `Número ${n}. Enter para confirmar.`);
-      screen.focus({ preventScroll: true });
-    }
-    return;
-  }
-  if (/^[0-9]$/.test(event.key)) {
-    event.preventDefault();
-    handleNumber(Number(event.key));
-    return;
-  }
-  if (event.key === ' ' || event.key === 'Enter') {
-    event.preventDefault();
-    handleNumber(event.target.id === 'screen' ? chooseSpot() ?? -1 : -1);
-    return;
-  }
-  if (event.key === 'r' || event.key === 'R') {
-    event.preventDefault();
-    handleNumber(-2);
-    return;
-  }
-  if (event.key === 'm' || event.key === 'M') {
-    event.preventDefault();
-    Audio.init();
-    syncSoundButton(document.getElementById('btn-sound'), Audio.toggleMute());
-    return;
-  }
-  if (event.key === 'f' || event.key === 'F') {
-    event.preventDefault();
-    toggleFullscreen();
-  }
+/** Adianta os quadros do Ravi andando, um por folga do navegador. */
+function warm() {
+  const jobs = [];
+  for (const flip of [false, true]) for (const pose of ['walk', 'carry', 'push']) for (let f = 0; f < 8; f++) jobs.push([pose, f, { flip }]);
+  const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 60));
+  const work = () => {
+    if (!jobs.length) return;
+    const [pose, f, o] = jobs.shift();
+    person('ravi', pose, f, o);
+    idle(work);
+  };
+  idle(work);
 }
 
-function onPointerDown(event) {
-  if (!event.isPrimary || event.button !== 0) return;
-  const point = toBuffer(event.clientX, event.clientY);
-  if (!point) return;
-  // Dedo (criança pequena) ganha margem maior que o mouse.
-  const n = hitTest(currentSpots(), point.x, point.y, event.pointerType === 'mouse' ? 5 : 10);
-  event.preventDefault();
-  handleNumber(n === null ? -1 : n);
-}
+boot(canvas.getContext('2d', { alpha: false }), hooks);
+setupPlan();
+fit();
+new ResizeObserver(fit).observe(app);
+play(show());
+skip(1 / 30);
+resume();
+warm();
 
-/** Mouse sobre um botão numerado: o jogo desenha a moldura de destaque. */
-function onPointerMove(event) {
-  if (event.pointerType !== 'mouse') return;
-  const point = toBuffer(event.clientX, event.clientY);
-  const n = point ? hitTest(currentSpots(), point.x, point.y, 0) : null;
-  setHover(n !== null && n >= 0 ? n : null);
-}
-
-function syncSoundButton(btn, muted) {
-  if (!btn) return;
-  btn.textContent = muted ? '♪̸' : '♪';
-  btn.setAttribute('aria-pressed', String(!muted));
-  btn.setAttribute('aria-label', muted ? 'Ligar o som' : 'Desligar o som');
-}
-
-async function toggleFullscreen() {
-  const root = document.documentElement;
-  try {
-    if (document.fullscreenElement) await document.exitFullscreen();
-    else if (root.requestFullscreen) await root.requestFullscreen();
-  } catch (_) {
-    /* ignore */
+window.addEventListener('blur', () => Audio.suspend());
+window.addEventListener('focus', () => { if (!document.hidden && !plan.open) Audio.resume(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    pause();
+    Audio.suspend();
+  } else if (!plan.open) {
+    Audio.resume();
+    resume();
   }
-}
-
-/* --------------------------------------------------------------------------
-   Boot
-   -------------------------------------------------------------------------- */
-
-async function boot() {
-  const canvas = document.getElementById('screen');
-  ctx = initScreen(canvas);
-
-  ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = '#fff';
-  ctx.font = '10px sans-serif';
-  ctx.fillText('CARREGANDO...', 120, 100);
-
-  try {
-    await buildSprites();
-    initGame();
-    setupPlan();
-    if (typeof window !== 'undefined') window.__ravi = debugApi();
-
-    window.addEventListener('keydown', onKeyDown);
-    const help = canvas.getAttribute('aria-label');
-    canvas.addEventListener('blur', () => { setHover(null); canvas.setAttribute('aria-label', help); });
-    canvas.addEventListener('pointerdown', onPointerDown);
-    canvas.addEventListener('pointermove', onPointerMove);
-    canvas.addEventListener('pointerleave', () => setHover(null));
-
-    let resizeTimer = 0;
-    window.addEventListener('resize', () => {
-      clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(fit, 80);
-    });
-
-    // Perdeu o foco (outra janela/app): som suspende; volta ao focar.
-    window.addEventListener('blur', () => Audio.suspend());
-    window.addEventListener('focus', () => { if (!document.hidden && !plan.open) Audio.resume(); });
-
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) {
-        running = false;
-        if (rafId) {
-          const id = rafId;
-          rafId = 0;
-          cancelAnimationFrame(id);
-        }
-        Audio.suspend();
-      } else {
-        running = true;
-        last = 0;
-        accumulator = 0;
-        if (!plan.open) Audio.resume();
-        startLoop();
-      }
-    });
-
-    document.getElementById('btn-sound').addEventListener('click', (event) => {
-      Audio.init();
-      syncSoundButton(event.currentTarget, Audio.toggleMute());
-    });
-    const fullscreenButton = document.getElementById('btn-fs');
-    fullscreenButton.hidden = !document.fullscreenEnabled;
-    fullscreenButton.addEventListener('click', toggleFullscreen);
-
-    document.addEventListener('fullscreenchange', fit);
-
-    startLoop();
-  } catch (err) {
-    ctx.fillStyle = 'red';
-    ctx.fillText('ERRO: ' + err.message, 20, 120);
-    console.error(err);
-  }
-}
-
-window.addEventListener('pagehide', () => {
-  if (rafId) {
-    const id = rafId;
-    rafId = 0;
-    cancelAnimationFrame(id);
-  }
-  Audio.suspend();
 });
+window.addEventListener('pagehide', () => { pause(); Audio.suspend(); });
+window.addEventListener('pageshow', (e) => { if (e.persisted && !plan.open) resume(); });
 
-boot();
+window.__ravi = {
+  scenes: Object.keys(SCENES),
+  party,
+  ready: fill,
+  go: (name) => play(show(name)),
+  press,
+  skip,
+  get scene() { return party.scene; },
+  get options() { return pickable(); },
+  get counting() { return S.plate; }
+};

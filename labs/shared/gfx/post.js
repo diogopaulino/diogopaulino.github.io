@@ -54,11 +54,17 @@ uniform vec2 uTexel;
 uniform float uRadius;
 varying vec2 vUv;
 #define AO_SAMPLES 10
+/** Posição no centro do texel lido. Entre dois texels, o piso rasante oclui a si mesmo em faixas. */
+vec3 aoViewPos(vec2 uv) {
+    vec2 size = vec2(textureSize(tDepth, 0));
+    vec2 at = (floor(clamp(uv, vec2(0.0), vec2(0.99999)) * size) + 0.5) / size;
+    return gfxViewPos(at);
+}
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 void main() {
     float d = texture2D(tDepth, vUv).x;
     if (d >= 0.99999) { gl_FragColor = vec4(1.0); return; }
-    vec3 P = gfxViewPos(vUv, d);
+    vec3 P = aoViewPos(vUv);
     // A oclusão some aos 260 m. Evita reconstruir normais e buscar vizinhos
     // do outro lado dessa distância, mas preserva a profundidade para o filtro.
     float dist = -P.z;
@@ -66,12 +72,15 @@ void main() {
     // em RG8 e RG16F. Profundidade bruta já arredondava para 1 no vale.
     if (dist >= 260.0) { gl_FragColor = vec4(1.0); return; }
     float logDepth = clamp((log2(dist) + 8.0) / 16.0, 0.0, 1.0);
-    vec3 Pr = gfxViewPos(vUv + vec2(uTexel.x, 0.0));
-    vec3 Pl = gfxViewPos(vUv - vec2(uTexel.x, 0.0));
-    vec3 Pu = gfxViewPos(vUv + vec2(0.0, uTexel.y));
-    vec3 Pd = gfxViewPos(vUv - vec2(0.0, uTexel.y));
-    vec3 dx = abs(Pr.z - P.z) < abs(P.z - Pl.z) ? Pr - P : P - Pl;
-    vec3 dy = abs(Pu.z - P.z) < abs(P.z - Pd.z) ? Pu - P : P - Pd;
+    vec3 Pr = aoViewPos(vUv + vec2(uTexel.x, 0.0));
+    vec3 Pl = aoViewPos(vUv - vec2(uTexel.x, 0.0));
+    vec3 Pu = aoViewPos(vUv + vec2(0.0, uTexel.y));
+    vec3 Pd = aoViewPos(vUv - vec2(0.0, uTexel.y));
+    // Na borda da tela o vizinho de fora repete o próprio texel e zeraria a normal: use o de dentro.
+    vec2 lo = vUv - uTexel;
+    vec2 hi = vUv + uTexel;
+    vec3 dx = lo.x < 0.0 || (hi.x < 1.0 && abs(Pr.z - P.z) < abs(P.z - Pl.z)) ? Pr - P : P - Pl;
+    vec3 dy = lo.y < 0.0 || (hi.y < 1.0 && abs(Pu.z - P.z) < abs(P.z - Pd.z)) ? Pu - P : P - Pd;
     vec3 N = normalize(cross(dx, dy));
     float radius = uRadius * (1.0 + dist * 0.02);
     vec2 rUv = radius * 0.5 * vec2(uProj[0][0], uProj[1][1]) / dist;
@@ -87,7 +96,7 @@ void main() {
         float a = ang + fi * 2.39996323;
         vec2 uv = vUv + vec2(cos(a), sin(a)) * r * rUv;
         if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) continue;
-        vec3 S = gfxViewPos(uv);
+        vec3 S = aoViewPos(uv);
         vec3 v = S - P;
         float vv = dot(v, v);
         float vn = dot(v, N);
@@ -345,13 +354,65 @@ void main() {
 }
 `;
 
+/**
+ * FXAA 3.11 (Timothy Lottes) sobre a imagem já em sRGB. O MSAA resolve as bordas em HDR, e um
+ * pixel de céu 20× mais claro que o prédio ainda sai em degrau depois da curva ACES; este passe
+ * acha a direção da borda pelo contraste de luma, anda até as pontas dela e desloca a leitura
+ * na proporção da distância. O termo de subpixel apaga cintilação de cabos e folhas.
+ */
+const SMOOTH_FRAG = /* glsl */ `
+uniform sampler2D tColor;
+uniform vec2 uTexel;
+varying vec2 vUv;
+float luma(vec2 uv) { return dot(texture2D(tColor, uv).rgb, vec3(0.299, 0.587, 0.114)); }
+void main() {
+    vec3 color = texture2D(tColor, vUv).rgb;
+    float m = dot(color, vec3(0.299, 0.587, 0.114));
+    float n = luma(vUv + vec2(0.0, uTexel.y)), s = luma(vUv - vec2(0.0, uTexel.y));
+    float e = luma(vUv + vec2(uTexel.x, 0.0)), w = luma(vUv - vec2(uTexel.x, 0.0));
+    float hi = max(m, max(max(n, s), max(e, w)));
+    float range = hi - min(m, min(min(n, s), min(e, w)));
+    if (range < max(0.035, hi * 0.11)) { gl_FragColor = vec4(color, 1.0); return; }
+    float ne = luma(vUv + uTexel), sw = luma(vUv - uTexel);
+    float nw = luma(vUv + vec2(-uTexel.x, uTexel.y)), se = luma(vUv + vec2(uTexel.x, -uTexel.y));
+    float horz = abs(nw + sw - 2.0 * w) + 2.0 * abs(n + s - 2.0 * m) + abs(ne + se - 2.0 * e);
+    float vert = abs(nw + ne - 2.0 * n) + 2.0 * abs(w + e - 2.0 * m) + abs(sw + se - 2.0 * s);
+    bool flat_ = horz >= vert;
+    float a = flat_ ? s : w, b = flat_ ? n : e;
+    float ga = abs(a - m), gb = abs(b - m);
+    float stepLen = flat_ ? uTexel.y : uTexel.x;
+    float grad = 0.25 * max(ga, gb);
+    float mid;
+    if (ga >= gb) { stepLen = -stepLen; mid = 0.5 * (a + m); } else mid = 0.5 * (b + m);
+    vec2 uv = vUv + (flat_ ? vec2(0.0, stepLen * 0.5) : vec2(stepLen * 0.5, 0.0));
+    vec2 dir = flat_ ? vec2(uTexel.x, 0.0) : vec2(0.0, uTexel.y);
+    vec2 p0 = uv - dir, p1 = uv + dir;
+    float d0 = luma(p0) - mid, d1 = luma(p1) - mid;
+    bool r0 = abs(d0) >= grad, r1 = abs(d1) >= grad;
+    for (int i = 0; i < 9; i++) {
+        if (r0 && r1) break;
+        float q = i < 3 ? 1.0 : i < 6 ? 2.0 : 4.0;
+        if (!r0) { p0 -= dir * q; d0 = luma(p0) - mid; r0 = abs(d0) >= grad; }
+        if (!r1) { p1 += dir * q; d1 = luma(p1) - mid; r1 = abs(d1) >= grad; }
+    }
+    float l0 = flat_ ? vUv.x - p0.x : vUv.y - p0.y;
+    float l1 = flat_ ? p1.x - vUv.x : p1.y - vUv.y;
+    float shift = 0.5 - min(l0, l1) / (l0 + l1);
+    if (((l0 < l1 ? d0 : d1) < 0.0) == (m < mid)) shift = 0.0;
+    float sub = clamp(abs((2.0 * (n + s + e + w) + ne + nw + se + sw) / 12.0 - m) / range, 0.0, 1.0);
+    sub = sub * sub * (3.0 - 2.0 * sub);
+    shift = max(shift, sub * sub * 0.6);
+    gl_FragColor = vec4(texture2D(tColor, vUv + (flat_ ? vec2(0.0, stepLen * shift) : vec2(stepLen * shift, 0.0))).rgb, 1.0);
+}
+`;
+
 const TIERS = {
     low: { msaa: 2, ao: false, bloomLevels: 2, rays: false, dof: false },
     medium: { msaa: 4, ao: true, bloomLevels: 4, rays: true, dof: true },
     high: { msaa: 4, ao: true, bloomLevels: 5, rays: true, dof: true }
 };
 
-export function createPipeline(renderer, { tier = 'medium', sky, software = false } = {}) {
+export function createPipeline(renderer, { tier = 'medium', sky, software = false, smooth = false } = {}) {
     const cfg = { ...TIERS[tier] };
     if (software) cfg.msaa = 0;
     const gl = renderer.getContext();
@@ -450,6 +511,10 @@ export function createPipeline(renderer, { tier = 'medium', sky, software = fals
         uVignette: { value: 0.3 }, uGrain: { value: 0.02 }, uTime: { value: 0 }, uFade: { value: 1 }
     }, finalDefines);
 
+    // `smooth`: antisserrilhado depois da curva de tom, para quem pedir.
+    const ldrRT = smooth ? new THREE.WebGLRenderTarget(4, 4, { ...rtOpts, type: THREE.UnsignedByteType }) : null;
+    const smoothMat = smooth ? mat(SMOOTH_FRAG, { tColor: { value: ldrRT.texture }, uTexel: { value: new THREE.Vector2() } }) : null;
+
     const quad = new FullScreenQuad(composeMat);
     const pass = (material, target) => {
         quad.material = material;
@@ -467,6 +532,8 @@ export function createPipeline(renderer, { tier = 'medium', sky, software = fals
         const h = Math.max(2, size.y | 0);
         sceneRT.setSize(w, h);
         litRT.setSize(w, h);
+        ldrRT?.setSize(w, h);
+        smoothMat?.uniforms.uTexel.value.set(1 / w, 1 / h);
         const hw = Math.max(1, w >> 1);
         const hh = Math.max(1, h >> 1);
         aoRT?.setSize(hw, hh);
@@ -576,7 +643,8 @@ export function createPipeline(renderer, { tier = 'medium', sky, software = fals
         fu.uGrain.value = params.grain;
         fu.uTime.value = time;
         fu.uFade.value = params.fade;
-        pass(finalMat, null);
+        pass(finalMat, ldrRT);
+        if (smooth) pass(smoothMat, null);
         renderer.autoClear = prevAuto;
     }
 
@@ -584,14 +652,14 @@ export function createPipeline(renderer, { tier = 'medium', sky, software = fals
     // Solte-o enquanto o contexto está perdido. Senão, no primeiro resize
     // após a restauração, ele tenta apagar framebuffers do contexto antigo.
     function releaseTargets() {
-        [sceneRT, litRT, aoRT, aoBlurRT, raysRT, ...down, ...up].forEach((rt) => rt?.dispose());
+        [sceneRT, litRT, ldrRT, aoRT, aoBlurRT, raysRT, ...down, ...up].forEach((rt) => rt?.dispose());
     }
     renderer.domElement.addEventListener('webglcontextlost', releaseTargets);
 
     function dispose() {
         renderer.domElement.removeEventListener('webglcontextlost', releaseTargets);
         releaseTargets();
-        [aoMat, aoBlurMat, composeMat, raysMat, finalMat, ...downMats, ...upMats].forEach((m) => m?.dispose());
+        [aoMat, aoBlurMat, composeMat, raysMat, finalMat, smoothMat, ...downMats, ...upMats].forEach((m) => m?.dispose());
         depthTex.dispose();
         quad.dispose();
     }

@@ -26,7 +26,7 @@ import {
     warpZ, unwarpZ, gardenKind, gardenWidth, hasSand
 } from './config.js';
 import { pathA, pathB, twoPaths, crossPathsIn, MOUTHS } from './terrain.js';
-import { kioskSpots, postoSpots, KIOSK_Z } from './props.js';
+import { kioskSpots, postoSpots, KIOSK_Z, BUS_STOPS } from './props.js';
 import { LAMPS } from './lights.js';
 
 const cache = new Map();
@@ -37,16 +37,16 @@ function gardenKits(quality) {
     const fronds = quality.id === 'high' ? 19 : low ? 13 : 16;
     const density = low ? 0.7 : 1;
     cache.set(quality.id, kits = {
-        imperial: [palmKit({ kind: 'imperial', fronds, seed: 1 }), palmKit({ kind: 'imperial', fronds, seed: 2 })],
-        coco: [palmKit({ kind: 'coco', fronds: low ? 13 : 17, seed: 3 })],
-        amendoeira: [treeKit({ kind: 'amendoeira', density, seed: 1 }), treeKit({ kind: 'amendoeira', density, seed: 5 })],
-        round: [treeKit({ kind: 'round', cell: 'oiti', density, seed: 3 })],
-        ipe: [treeKit({ kind: 'ipe', cell: 'ipeAmarelo', density, seed: 4 }), treeKit({ kind: 'ipe', cell: 'ipeRosa', density, seed: 7 })],
+        imperial: [palmKit({ kind: 'imperial', fronds, seed: 1, near: !low }), palmKit({ kind: 'imperial', fronds, seed: 2, near: !low })],
+        coco: [palmKit({ kind: 'coco', fronds: low ? 13 : 17, seed: 3, near: !low })],
+        amendoeira: [treeKit({ kind: 'amendoeira', density, seed: 1, near: !low }), treeKit({ kind: 'amendoeira', density, seed: 5, near: !low })],
+        round: [treeKit({ kind: 'round', cell: 'oiti', density, seed: 3, near: !low })],
+        ipe: [treeKit({ kind: 'ipe', cell: 'ipeAmarelo', density, seed: 4, near: !low }), treeKit({ kind: 'ipe', cell: 'ipeRosa', density, seed: 7, near: !low })],
         shrub: [
-            shrubKit({ seed: 1, clipped: true }),
-            shrubKit({ seed: 2, cell: 'florVermelha' }),
-            shrubKit({ seed: 3, cell: 'florAmarela' }),
-            shrubKit({ seed: 4, cell: 'florBranca' })
+            shrubKit({ seed: 1, clipped: true, near: !low }),
+            shrubKit({ seed: 2, cell: 'florVermelha', near: !low }),
+            shrubKit({ seed: 3, cell: 'florAmarela', near: !low }),
+            shrubKit({ seed: 4, cell: 'florBranca', near: !low })
         ]
     });
     return kits;
@@ -130,7 +130,7 @@ export function createGarden(quality, terrain) {
 
     // Oitis na calçada dos prédios, fora das bocas de rua
     for (const [x, i] of lattice(12.5, 5)) {
-        if (inCanal(x, 13) || facadeView(x) || atMouth(x)) continue;
+        if (inCanal(x, 13) || facadeView(x) || atMouth(x) || BUS_STOPS.some((b) => b.side < 0 && Math.abs(b.x - x) < 5)) continue;
         put('round', i, { x: x + (rnd() - 0.5) * 1.8, y: LAND_Y, z: ZONES.cityWalk[1] - 1.1, rot: rnd() * 6.28, scale: 0.64 + rnd() * 0.14 });
         sidewalkTrees++;
     }
@@ -196,12 +196,19 @@ export function createGarden(quality, terrain) {
         put('shrub', 0, { x, y: LAND_Y + 0.02, z: hedgeZ, rot: rnd() * 6.28, scale: 1.02 + rnd() * 0.14, scaleY: 0.86 });
     }
 
+    // o que barra um corpo: troncos, moitas e canteiros inteiros (coordenadas reais)
+    const TRUNK = { imperial: 0.3, coco: 0.2, amendoeira: 0.3, round: 0.2, ipe: 0.2 };
+    const solids = flowerBeds.map((b) => ({ x: b.x, z: b.z, rx: b.rx + 0.25, rz: b.rz + 0.22, rot: b.rot }));
+    for (const [id, { items }] of Object.entries(lists)) {
+        const kind = id.split(':')[0];
+        for (const p of items) solids.push({ x: p.x, z: p.real ? p.z : warpZ(p.x, p.z), r: (TRUNK[kind] ?? 0.42) * (p.scale ?? 1) });
+    }
+
     for (const { kit, items } of Object.values(lists)) {
         if (items.length) root.add(plant(kit, items));
     }
 
-    // troncos em coordenadas reais (colisão do visitante)
     // censo do setor por espécie, para conferir com o inventário da Prefeitura
     const census = { palms: gardenPalms, trees: planted, median: medianPalms, sidewalk: sidewalkTrees, cocos: cocoPlanted };
-    return { root, trees: taken, census, update() {}, setNight() {} };
+    return { root, trees: taken, solids, census, update() {}, setNight() {} };
 }

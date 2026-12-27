@@ -1,10 +1,13 @@
 /**
  * HUD, overlays e labels HTML dos landmarks.
  * Escreve no DOM só quando o texto/estado muda (nada de layout por quadro à toa).
- * Labels: projetadas à mão (sem Vector3 por quadro); no modo Mapa viram botões de teleporte.
+ * Labels: projetadas à mão (sem Vector3 por quadro) e clicáveis (abrem a ficha do ponto). No
+ * passeio aparecem os 5 pontos mais próximos (roteiro até 240 m, demais até 90 m), empilhados
+ * quando se cruzam; no modo Mapa, o roteiro com nome e os demais como pontos coloridos.
  */
 
 import { VIEW_MODES, BEACHES, LANDMARKS, DAY_STOPS, CANALS } from './config.js';
+import { SPOTS, CATEGORIES, spotDistance } from './catalogo.js';
 import { beachAt } from './utils.js';
 
 const setText = (el, text) => {
@@ -35,9 +38,10 @@ export class UI {
             pause: $('pauseOverlay'),
             pauseProgress: $('pauseProgress'),
             toast: $('toast'),
+            action: $('actionButton'),
             coach: $('coach'),
             tourCount: $('tourCount'),
-            menuTourCount: $('menuTourCount'),
+            place: document.querySelector('.place-panel'),
             speed: $('speedPill'),
             startLabel: $('startLabel')
         };
@@ -46,7 +50,6 @@ export class UI {
         this.labelState = [];
         this._place = '';
         this._buildModeChips();
-        this._buildLandmarkList();
     }
 
     _buildModeChips() {
@@ -64,31 +67,13 @@ export class UI {
         }
     }
 
-    _buildLandmarkList() {
-        const list = document.getElementById('landmarkList');
-        if (!list) return;
-        list.innerHTML = LANDMARKS.map(
-            (lm, index) => `<button type="button" class="hotspot-btn" data-goto="${lm.id}">
-                <b class="chart-number" aria-hidden="true">${index + 1}</b>
-                <strong><i class="hotspot-check" aria-hidden="true"></i>${lm.name}</strong><span>${lm.blurb}</span>
-            </button>`
-        ).join('');
-    }
-
     /** Marca os pontos descobertos no menu, no HUD e no pause. */
     setTour(visited) {
-        const n = visited.size;
-        const total = LANDMARKS.length;
-        setText(this.els.tourCount, `${n}/${total}`);
-        setText(this.els.menuTourCount, `${n}/${total}`);
-        setText(this.els.pauseProgress, n >= total
-            ? `Roteiro completo: os ${total} pontos da orla. Explore à vontade.`
-            : `Roteiro: ${n} de ${total} pontos descobertos.`);
-        document.querySelectorAll('#landmarkList [data-goto]').forEach((b) => {
-            const done = visited.has(b.dataset.goto);
-            b.classList.toggle('is-done', done);
-            b.setAttribute('aria-label', `${b.querySelector('.chart-number').textContent}. ${b.querySelector('strong').textContent}${done ? ' (descoberto)' : ''}`);
-        });
+        const n = LANDMARKS.filter((lm) => visited.has(lm.id)).length;
+        setText(this.els.tourCount, `${n}/${LANDMARKS.length}`);
+        setText(this.els.pauseProgress, visited.size >= SPOTS.length
+            ? `Guia completo: os ${SPOTS.length} pontos da orla. Explore à vontade.`
+            : `Você conheceu ${visited.size} de ${SPOTS.length} pontos do guia da cidade.`);
         this._visited = visited;
         this.labelNodes.forEach((el) => el.classList.toggle('is-done', visited.has(el.dataset.id)));
     }
@@ -131,6 +116,15 @@ export class UI {
         if (show) document.getElementById('coachButton')?.focus({ preventScroll: true });
     }
 
+    /** Botão da ação do momento ('' esconde). */
+    setAction(label) {
+        const el = this.els.action;
+        if (this._action === label) return;
+        this._action = label;
+        el.hidden = !label;
+        if (label) el.querySelector('span').textContent = label;
+    }
+
     toast(text, ms = 3600) {
         const el = this.els.toast;
         if (!el) return;
@@ -159,7 +153,7 @@ export class UI {
         for (const state of this.labelState) state.x = -1;
         this.els.labels?.classList.toggle('is-map', modeId === 'map');
         this.els.labels?.setAttribute('aria-hidden', modeId === 'map' ? 'false' : 'true');
-        if (this.els.labels) this.els.labels.inert = modeId !== 'map' || !this.els.pause?.hidden;
+        if (this.els.labels) this.els.labels.inert = !this.els.pause?.hidden;
         this.labelNodes.forEach((el) => { el.tabIndex = modeId === 'map' ? 0 : -1; });
         document.querySelectorAll('#modeOptions .chip, #hudModeOptions .chip').forEach((c) => {
             c.setAttribute('aria-pressed', c.dataset.mode === modeId ? 'true' : 'false');
@@ -184,7 +178,7 @@ export class UI {
         setText(this.els.speed, speed < 0.15 ? gait : `${gait} · ${kmh} km/h`);
     }
 
-    updatePlace(x, nearestLandmark, nearestDist) {
+    updatePlace(x, spot) {
         const beach = beachAt(x, BEACHES);
         let canal = null;
         let cd = Infinity;
@@ -195,10 +189,10 @@ export class UI {
         let key;
         let name;
         let blurb;
-        if (nearestLandmark && nearestDist < 28) {
-            key = nearestLandmark.id;
-            name = nearestLandmark.name;
-            blurb = nearestLandmark.blurb;
+        if (spot) {
+            key = spot.id;
+            name = spot.name;
+            blurb = spot.blurb;
         } else if (canal && cd < 18) {
             key = `c${canal.id}`;
             name = canal.name;
@@ -215,6 +209,8 @@ export class UI {
         setText(this.els.beachMeta, beach.vibe);
         setText(this.els.placeName, name);
         setText(this.els.placeBlurb, blurb);
+        this.els.place.classList.toggle('is-spot', !!spot);
+        document.getElementById('placeInfo').hidden = !spot;
     }
 
     setIntro(progress, landed) {
@@ -248,7 +244,7 @@ export class UI {
         if (this.els.fps && !this.els.fps.hidden) setText(this.els.fps, `${n} fps`);
     }
 
-    syncLabels(camera, landmarks, show, maxDist = Infinity, player = null) {
+    syncLabels(camera, spots, show, player = null) {
         const host = this.els.labels;
         if (!host) return;
         if (!show) {
@@ -263,8 +259,8 @@ export class UI {
             this._labelsHidden = false;
         }
         if (!this.labelNodes.length) {
-            host.innerHTML = landmarks.map((lm) =>
-                `<button type="button" class="world-label" data-id="${lm.id}" tabindex="-1" aria-label="Ir para ${lm.name}"><b><span class="wl-full">${lm.name}</span><span class="wl-short">${lm.short || lm.name}</span></b></button>`
+            host.innerHTML = spots.map((s) =>
+                `<button type="button" class="world-label${s.step ? '' : ' is-minor'}" data-id="${s.id}" tabindex="-1" title="${s.short}" aria-label="Conhecer ${s.name}" style="--cat:${CATEGORIES[s.cat].color}"><b>${s.short}</b></button>`
             ).join('');
             this.labelNodes = [...host.querySelectorAll('.world-label')];
             this.labelState = this.labelNodes.map(() => ({ x: -1, y: -1, o: -1 }));
@@ -303,26 +299,32 @@ export class UI {
             CANALS.forEach((c, i) => marker(this.canalNodes[i], c.x, portrait ? -201 : -146));
         }
         const topCut = map ? 0 : Math.min(h * 0.3, 230);
-        for (let i = 0; i < landmarks.length; i++) {
-            const lm = landmarks[i];
+        // no passeio só concorrem os mais próximos; o mais perto fica no lugar e os outros sobem
+        const order = this._order ||= spots.map((spot, i) => ({ spot, i, d: 0 }));
+        for (const item of order) item.d = map ? 0 : spotDistance(item.spot, cp.x, cp.z);
+        if (!map) order.sort((a, b) => a.d - b.d);
+        const placed = [];
+        for (const { spot, i, d } of order) {
             const el = this.labelNodes[i];
             const st = this.labelState[i];
             let o = 0;
             let x = st.x;
             let y = st.y;
-            if (Math.hypot(lm.x - cp.x, lm.z - cp.z) <= maxDist) {
-                _v.set(lm.lx ?? lm.x, lm.y ?? 6, lm.lz ?? lm.z).project(camera);
+            if (map || (placed.length < 5 && d <= (spot.step ? 240 : 90))) {
+                _v.set(spot.lx, spot.y, spot.lz).project(camera);
                 if (_v.z < 1) {
                     x = Math.round((_v.x * 0.5 + 0.5) * w);
                     y = Math.round((-_v.y * 0.5 + 0.5) * h);
-                    if (map) {
+                    if (map && spot.step) {
                         // Alterna os lados, inclusive nos dois pares de pontos muito
                         // próximos nos extremos. A linha liga o nome à coordenada.
-                        const side = i % 2 ? 1 : -1;
+                        const side = spot.step % 2 ? -1 : 1;
                         if (portrait) x = Math.min(w - 64, x + side * Math.min(64, w * 0.16));
                         else y = Math.min(h - 44, y + side * Math.min(64, h * 0.14));
                     }
+                    if (!map) for (const [px, py] of placed) if (Math.abs(px - x) < 170 && Math.abs(py - y) < 46) y = py - 46;
                     o = x > 0 && x < w && y > topCut && y < h - 40 ? 1 : 0;
+                    if (o && !map) placed.push([x, y]);
                 }
             }
             if (o && (x !== st.x || y !== st.y)) {

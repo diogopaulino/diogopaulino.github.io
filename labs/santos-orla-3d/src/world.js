@@ -11,7 +11,9 @@
  * chega aos poucos, enquanto se anda.
  */
 import * as THREE from 'three';
-import { addClouds, detailSurf } from './atmosphere.js';
+import { addClouds } from './atmosphere.js';
+import { breakSurf } from './surf.js';
+import { updateWater } from './water.js';
 import { createSky } from '../../shared/gfx/sky.js';
 import { createOcean } from '../../shared/gfx/ocean.js';
 import { createSunRig } from '../../shared/gfx/rig.js';
@@ -19,6 +21,8 @@ import { updateWind } from '../../shared/gfx/flora.js';
 import { lerp } from '../../shared/gfx/core.js';
 import { DAY_STOPS, SEA_DEPTH_GLSL, SUN_DECLINATION, WALK, PLACES, warpZ, sectorOf } from './config.js';
 import { updateTerrain } from './terrain.js';
+import { loadGroundPhotos } from './ground.js';
+import { loadFlora } from './flora.js';
 import { prepareGarden } from './garden.js';
 import { StaticBatch } from './batch.js';
 import { lightScene, orlaProfile } from './lights.js';
@@ -27,12 +31,22 @@ import { createSectors } from './sectors.js';
 import { createFar } from './far.js';
 import { createCity, citySector } from './city.js';
 import { createTraffic } from './traffic.js';
+import { createSignals, signalSector } from './signals.js';
 import { createLife } from './life.js';
 import { landmarkSector } from './landmarks.js';
+import { shopSector } from './shops.js';
 import { createHills } from './hills.js';
 import { createScenery } from './scenery.js';
+import { createWatersports } from './watersports.js';
 
 /** Onde o visitante começa: no calçadão, de frente para a Praça das Bandeiras (Gonzaga). */
+/** Malha do mar: célula fina perto da câmera para a frente da onda (≈ 1,8 m) ter três vértices. */
+const SEA_GRID = {
+    low: { n: 62, uniform: 30, cell: 1.5, growth: 1.2 },
+    medium: { n: 92, uniform: 52, cell: 0.95, growth: 1.175 },
+    high: { n: 126, uniform: 74, cell: 0.72, growth: 1.137 }
+};
+
 export const SPAWN = { x: PLACES.bandeiras.x + 4, z: warpZ(PLACES.bandeiras.x + 4, WALK.spawnZ), yaw: Math.PI / 2 };
 
 // cede a vez ao navegador entre etapas (setTimeout: funciona mesmo com a aba em segundo plano)
@@ -66,7 +80,7 @@ export class World {
             onProgress?.(p, text);
             await nextFrame();
             const t0 = performance.now();
-            fn();
+            await fn();
             this.timing[text] = Math.round(performance.now() - t0);
         };
 
@@ -95,26 +109,23 @@ export class World {
             this.ocean = createOcean({
                 tier: q.id,
                 depthGLSL: SEA_DEPTH_GLSL,
-                surf: true,
-                surfAmp: 0.31,
-                // cristas a cada ~18 m: k = 2π / (18 m · declive 0,029); ω ≈ 0,82 → ~2,35 m/s rumo à areia
-                surfK: 12,
-                surfSpeed: 0.82,
-                surfDepth: 1.35,
-                swash: 0.14,
+                grid: SEA_GRID[q.id],
+                swash: 0,
                 waveScale: 0.78,
-                deep: 0x093444,
-                shallow: 0x2f7b73,
-                scatter: 0x39a089,
+                deep: 0x1b3936,
+                shallow: 0x646c4e,
+                scatter: 0x7c8c5e,
                 deepDepth: 7.5,
                 wakes: 2
             });
-            this.surfSteps = detailSurf(this.ocean);
+            this.surfSteps = breakSurf(this.ocean);
             this.scene.add(this.ocean.mesh);
         });
 
         // o mar lê a linha d'água real do mesmo corte que posiciona os postes (lights.js)
         this.ocean.uniforms.uOrlaProfile = orlaProfile;
+
+        await step(0.19, 'Pedra portuguesa, asfalto e areia…', () => Promise.all([loadGroundPhotos(q.id === 'low'), loadFlora(q.id === 'low')]));
 
         await step(0.22, 'Mudas, bancos e quiosques…', () => {
             this.batch = new StaticBatch();
@@ -162,7 +173,7 @@ export class World {
      * coordenadas reais), update(t, dt, ctx), setNight(k) e dispose().
      */
     sectorParts() {
-        return [citySector, landmarkSector];
+        return [citySector, shopSector, landmarkSector, signalSector];
     }
 
     /**
@@ -177,6 +188,8 @@ export class World {
             [0.8, 'Erguendo a muralha de prédios…', 'city', () => createCity(this.quality)],
             [0.83, 'Morros, ilhas e o Guarujá…', 'hills', () => createHills(this.quality)],
             [0.86, 'Navios no canal do porto…', 'scenery', () => createScenery(this.quality, this.batch)],
+            [0.88, 'Caiaques, pranchas e surfistas…', 'watersports', () => createWatersports(this.quality)],
+            [0.885, 'Semáforos…', 'signals', () => createSignals()],
             [0.89, 'Trânsito da avenida…', 'traffic', () => createTraffic(this.quality)],
             [0.92, 'Gente, cães e ciclistas…', 'life', () => createLife(this.quality)]
         ];
@@ -189,14 +202,10 @@ export class World {
         const near = this.sectors.around(this.focus.x, 1);
         this._blockers.length = 0;
         this._solids.length = 0;
-        for (const s of near) {
-            for (const b of s.blockers) this._blockers.push(b);
-            for (const b of s.solids) this._solids.push(b);
-        }
+        for (const s of near) for (const b of s.blockers) this._blockers.push(b);
         // quiosques por perto, em coordenadas reais (o som ambiente procura o mais próximo)
         this.parts.kiosks = near.flatMap((s) => s.props.kiosks.map((k) => ({ x: k.x, z: warpZ(k.x, k.z) })));
         for (const part of Object.values(this.parts)) for (const b of part.blockers || []) this._blockers.push(b);
-        for (const b of this._blockers) this._solids.push(b);
         for (const part of Object.values(this.parts)) for (const f of part.footprints || []) this._solids.push(f);
         this.solidsAt = this.sectors.around(this.focus.x, 0)[0]?.index ?? -1;
         // trecho contínuo de setores montados em volta do foco: a camada distante apaga ali o que eles já têm
@@ -235,9 +244,9 @@ export class World {
     }
 
     /**
-     * Tudo que o visitante não atravessa: marcos/quiosques/postos + troncos de árvores
-     * (r = 0,3 m) + carros estacionados e andando (retângulos atualizados pelo trânsito).
-     * A câmera usa só blockers() — troncos e carros fariam o braço "piscar".
+     * O que se mexe e o visitante não atravessa: carros estacionados e andando (retângulos
+     * atualizados pelo trânsito). O que é fixo está no mapa de ocupação de cada setor
+     * (space.js). A câmera usa só blockers(): troncos e carros fariam o braço "piscar".
      */
     playerSolids() {
         return this._solids;
@@ -342,9 +351,13 @@ export class World {
         sun.shadow.normalBias = 0.032 + texel * (0.42 + 0.18 * slopeK);
         updateWind(t, 0.8 + Math.sin(t * 0.13) * 0.35);
         this.ocean.update(t, camera, this.sky.daylight);
+        // no modo Mapa a câmera vê além da malha do mar: ela cresce com a altitude
+        const reach = Math.min(4, Math.max(1, camera.position.y / 900));
+        this.ocean.mesh.scale.set(reach, 1, reach);
         this.surfSteps(t, player);
         const ctx = { t, dt, camera, player, focus: this.focus, shadow: shadowRadius, world: this, ocean: this.ocean, sky: this.sky, night: this.sky.night };
         updateTerrain(t);
+        updateWater(t, { camera, sky: this.sky, height: this.renderer.domElement.height });
         this.sectors.tick(t, dt, ctx);
         // as esteiras do navio e da balsa saem de scenery.js, pelo `ctx.ocean`
         for (const part of Object.values(this.parts)) part.update?.(t, dt, ctx);
