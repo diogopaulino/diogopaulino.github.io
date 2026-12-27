@@ -1,38 +1,75 @@
 // Resolve a questão atual pelos elementos que o aluno usa.
-export async function answerExercise() {
-    const { lesson, type } = gameState.currentExercise;
-    const options = DOM.optionsContainer;
-    const buttons = selector => [...options.querySelectorAll(selector)];
+const $ = id => document.getElementById(id);
+
+export async function answerExercise(advance = true) {
+    const { lesson, type } = window.__lab.session.exercise;
+    const answers = $('answers');
+    const buttons = selector => [...answers.querySelectorAll(selector)];
+    const shown = lesson.display || lesson.word;
+    if (type === 'speak') {
+        // Sem microfone no teste: o aluno pula e a palavra volta em outro formato.
+        $('skip').click();
+        return;
+    }
     if (type === 'matchPairs') {
-        for (const word of buttons('[data-type=word]')) {
+        for (const word of buttons('[data-side=word]')) {
             word.click();
-            buttons('[data-type=translation]').find(b => b.dataset.word === word.dataset.word).click();
+            buttons('[data-side=meaning]').find(b => b.dataset.word === word.dataset.word).click();
         }
-        await new Promise(resolve => setTimeout(resolve, 400));
-    } else if (type === 'orderWords') {
+    } else if (type === 'introduce' && answers.querySelector('.puzzle')) {
+        for (const gap of buttons('.gap')) {
+            buttons('.bank .chip').find(b => b.textContent === gap.textContent && !b.disabled).click();
+        }
+    } else if (type === 'orderWords' || type === 'listenBuild') {
         for (const word of lesson.sentenceWords) {
-            buttons('#word-bank button').find(b => b.textContent === word && !b.disabled).click();
+            buttons('.bank .chip').find(b => b.textContent === word).click();
         }
-        options.querySelector('.btn-submit').click();
+        $('check').click();
     } else if (type === 'writeWord' || type === 'listenWrite') {
-        options.querySelector('input').value = type === 'writeWord' ? lesson.word : lesson.sentence;
-        options.querySelector('.btn-submit').click();
+        const input = answers.querySelector('input');
+        input.value = type === 'writeWord' ? shown : lesson.sentence;
+        input.dispatchEvent(new Event('input'));
+        $('check').click();
     } else {
-        // Múltipla escolha: apresentação de palavra nova e tradução pedem a
-        // palavra no idioma; "o que significa?" pede a tradução; "ouça e
-        // escolha" (japonês, coreano, chinês) pede a frase ouvida.
+        // Múltipla escolha: a resposta depende do que a questão pede.
         const answer = {
-            introduce: lesson.word,
-            translate: lesson.word,
+            introduce: shown,
+            translate: shown,
+            situation: shown,
+            findWord: lesson.fillAnswer,
             reverse: lesson.translation,
+            listenPick: lesson.translation,
             listenChoose: lesson.sentence,
-            fillBlank: lesson.fillAnswer
+            fillBlank: lesson.fillAnswer,
+            reply: lesson.sentence
         }[type];
         if (answer === undefined) throw Error('Tipo de exercício sem resposta no teste: ' + type);
-        const option = buttons('.option-card').find(b => b.querySelector('.option-text').textContent === answer);
+        const plain = text => text.toLowerCase().replace(/[.,!?¡¿。、！？]/g, '');
+        const option = buttons('.option').find(b => plain(b.dataset.value) === plain(answer));
         if (!option) throw Error(`Opção "${answer}" ausente em ${type}`);
         option.click();
     }
-    if (!DOM.feedbackArea.matches('.correct')) throw Error('Sem confirmação para ' + type);
-    DOM.nextBtn.click();
+    if (!$('feedback').matches('.right')) throw Error('Sem confirmação para ' + type);
+    if (advance) $('next').click();
+}
+
+// Avança a história um gesto por vez, sempre pelo caminho certo.
+export function advanceStory() {
+    const panel = document.querySelector('.story-panel');
+    const { expect, answer } = window.__lab.story;
+    const click = el => el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const go = panel.querySelector('.btn');
+    if (go) return go.click();
+    if (expect === 'lights') {
+        const verse = panel.querySelector('.verses span:not(.on)')?.textContent;
+        const lessons = window.__lab.lessons();
+        const lesson = lessons.find(l => l.translation === verse);
+        const target = lesson && [...document.querySelectorAll('.lantern')].find(l => l.getAttribute('aria-label') === (lesson.display || lesson.word));
+        return target && click(target);
+    }
+    if (expect) return click(document.querySelector(`.story-scene .hot[data-word="${expect}"]`));
+    const gap = panel.querySelector('.gap:not(.filled)');
+    if (gap) return [...panel.querySelectorAll('.chip:not(:disabled)')].find(c => c.textContent === gap.textContent).click();
+    const option = [...panel.querySelectorAll('.option')].find(b => (answer ? b.dataset.value === answer : b.dataset.right !== ''));
+    option?.click();
 }

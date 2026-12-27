@@ -5,7 +5,7 @@
  * O panorama já traz piso e tapete, então os do cenário 3D são desligados
  * quando ele carrega. Se a imagem falhar, o fundo vira o próprio HDRI desfocado.
  */
-import { ENV_ROTATION } from './world.js?v=4';
+import { ENV_ROTATION } from './world.js?v=5';
 
 const BLUR = 0.12;
 

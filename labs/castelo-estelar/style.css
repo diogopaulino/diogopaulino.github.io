@@ -16,10 +16,10 @@
     --text-soft: oklch(84% 0.03 80);
     --text-dim: oklch(66% 0.03 80);
 
-    --panel: color-mix(in oklab, oklch(14% 0.04 270) 58%, transparent);
-    --panel-strong: color-mix(in oklab, oklch(10% 0.04 270) 84%, transparent);
-    --line: color-mix(in oklab, var(--gold) 32%, transparent);
-    --line-soft: color-mix(in oklab, var(--moon) 12%, transparent);
+    --panel: color-mix(in srgb, oklch(14% 0.04 270) 58%, transparent);
+    --panel-strong: color-mix(in srgb, oklch(10% 0.04 270) 84%, transparent);
+    --line: color-mix(in srgb, var(--gold) 32%, transparent);
+    --line-soft: color-mix(in srgb, var(--moon) 12%, transparent);
 
     --radius: 16px;
     --radius-lg: 26px;
@@ -144,7 +144,7 @@ body[data-state="intro"] .letterbox {
 .load-track {
     height: 3px;
     border-radius: 3px;
-    background: color-mix(in oklab, var(--moon) 14%, transparent);
+    background: color-mix(in srgb, var(--moon) 14%, transparent);
     overflow: hidden;
 }
 
@@ -201,7 +201,7 @@ body[data-state="intro"] .letterbox {
 
 .game-shell > header .brand-mark {
     color: var(--gold);
-    filter: drop-shadow(0 0 10px color-mix(in oklab, var(--gold) 70%, transparent));
+    filter: drop-shadow(0 0 10px color-mix(in srgb, var(--gold) 70%, transparent));
 }
 
 footer.lab-foot {
@@ -362,15 +362,15 @@ body[data-state="intro"] .hint {
 .dock-btn[aria-pressed="true"] {
     color: var(--text);
     border-color: var(--gold);
-    background: color-mix(in oklab, var(--gold) 14%, transparent);
+    background: color-mix(in srgb, var(--gold) 14%, transparent);
 }
 
 .dock-btn.accent {
     background: linear-gradient(135deg, var(--gold-deep), var(--gold));
-    border-color: color-mix(in oklab, var(--gold) 70%, transparent);
+    border-color: color-mix(in srgb, var(--gold) 70%, transparent);
     color: oklch(16% 0.04 80);
     font-weight: 650;
-    box-shadow: 0 6px 22px color-mix(in oklab, var(--gold) 35%, transparent);
+    box-shadow: 0 6px 22px color-mix(in srgb, var(--gold) 35%, transparent);
 }
 
 .dock-btn.accent:hover {
@@ -386,7 +386,7 @@ body[data-state="intro"] .hint {
     place-items: center;
     padding: 1.2rem;
     background:
-        radial-gradient(ellipse at 50% 20%, color-mix(in oklab, var(--gold) 12%, transparent), transparent 50%),
+        radial-gradient(ellipse at 50% 20%, color-mix(in srgb, var(--gold) 12%, transparent), transparent 50%),
         oklch(4% 0.03 270 / 0.55);
     backdrop-filter: blur(8px);
 }
@@ -406,7 +406,7 @@ body[data-state="intro"] .hint {
     border: 1px solid var(--line);
     box-shadow:
         0 30px 80px oklch(0% 0 0 / 0.45),
-        inset 0 1px 0 color-mix(in oklab, var(--gold) 18%, transparent);
+        inset 0 1px 0 color-mix(in srgb, var(--gold) 18%, transparent);
     backdrop-filter: blur(28px);
     -webkit-backdrop-filter: blur(28px);
 }
@@ -502,7 +502,7 @@ body[data-state="intro"] .hint {
 .field select,
 .field input[type="range"] {
     appearance: none;
-    background: color-mix(in oklab, var(--night) 55%, transparent);
+    background: color-mix(in srgb, var(--night) 55%, transparent);
     border: 1px solid var(--line);
     border-radius: 12px;
     padding: 0.7rem 0.9rem;
@@ -521,7 +521,7 @@ body[data-state="intro"] .hint {
 .field input[type="range"]::-webkit-slider-runnable-track {
     height: 4px;
     border-radius: 4px;
-    background: color-mix(in oklab, var(--moon) 22%, transparent);
+    background: color-mix(in srgb, var(--moon) 22%, transparent);
 }
 
 .field input[type="range"]::-webkit-slider-thumb {
@@ -531,13 +531,13 @@ body[data-state="intro"] .hint {
     margin-top: -8px;
     border-radius: 50%;
     background: var(--gold);
-    box-shadow: 0 0 0 4px color-mix(in oklab, var(--gold) 22%, transparent);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--gold) 22%, transparent);
 }
 
 .field input[type="range"]::-moz-range-track {
     height: 4px;
     border-radius: 4px;
-    background: color-mix(in oklab, var(--moon) 22%, transparent);
+    background: color-mix(in srgb, var(--moon) 22%, transparent);
 }
 
 .field input[type="range"]::-moz-range-thumb {
@@ -577,7 +577,7 @@ body[data-state="intro"] .hint {
     color: oklch(14% 0.04 80);
     font-weight: 650;
     letter-spacing: 0.02em;
-    box-shadow: 0 10px 30px color-mix(in oklab, var(--gold) 40%, transparent);
+    box-shadow: 0 10px 30px color-mix(in srgb, var(--gold) 40%, transparent);
 }
 
 .primary-button {
@@ -606,7 +606,7 @@ body[data-state="intro"] .hint {
 .ghost-button:hover {
     color: var(--text);
     border-color: var(--gold);
-    background: color-mix(in oklab, var(--gold) 12%, transparent);
+    background: color-mix(in srgb, var(--gold) 12%, transparent);
 }
 
 .menu-stack {
@@ -625,7 +625,7 @@ kbd {
     margin: 0 0.1em;
     border-radius: 6px;
     border: 1px solid var(--line-soft);
-    background: color-mix(in oklab, var(--moon) 8%, transparent);
+    background: color-mix(in srgb, var(--moon) 8%, transparent);
     font: 600 0.72em/1.5 'Outfit', system-ui, sans-serif;
     text-align: center;
     color: var(--text-soft);
@@ -711,7 +711,7 @@ kbd {
     height: 9px;
     rotate: 45deg;
     border-radius: 2px;
-    border: 1px solid color-mix(in oklab, var(--gold) 55%, transparent);
+    border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
     transition: background 0.4s var(--ease), box-shadow 0.4s var(--ease);
 }
 
@@ -737,7 +737,7 @@ kbd {
     width: 32px;
     height: 32px;
     border-radius: 50%;
-    background: radial-gradient(circle at 50% 40%, color-mix(in oklab, var(--gold) 26%, transparent), transparent 70%);
+    background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--gold) 26%, transparent), transparent 70%);
     transition: transform 0.12s linear;
 }
 
@@ -750,7 +750,7 @@ kbd {
     border-left: 8px solid transparent;
     border-right: 8px solid transparent;
     border-bottom: 20px solid var(--gold);
-    filter: drop-shadow(0 0 6px color-mix(in oklab, var(--gold) 70%, transparent));
+    filter: drop-shadow(0 0 6px color-mix(in srgb, var(--gold) 70%, transparent));
 }
 
 .guide span {
@@ -837,8 +837,8 @@ body[data-state="paused"] .toast {
     width: 112px;
     height: 112px;
     border-radius: 50%;
-    border: 1px solid color-mix(in oklab, var(--moon) 30%, transparent);
-    background: radial-gradient(circle, color-mix(in oklab, var(--night) 40%, transparent), color-mix(in oklab, var(--night) 70%, transparent));
+    border: 1px solid color-mix(in srgb, var(--moon) 30%, transparent);
+    background: radial-gradient(circle, color-mix(in srgb, var(--night) 40%, transparent), color-mix(in srgb, var(--night) 70%, transparent));
     opacity: 0;
     transition: opacity 0.2s var(--ease);
     pointer-events: none;
@@ -869,7 +869,7 @@ body[data-state="paused"] .toast {
     width: 88px;
     height: 88px;
     border-radius: 50%;
-    border: 1px dashed color-mix(in oklab, var(--moon) 28%, transparent);
+    border: 1px dashed color-mix(in srgb, var(--moon) 28%, transparent);
     opacity: 0.7;
     transition: opacity 0.3s;
 }

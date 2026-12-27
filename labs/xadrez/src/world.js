@@ -498,7 +498,11 @@ export function applyShadowQuality(B, lights, quality) {
 export function setupEnvironment(B, scene, quality, onReady) {
     const env = new B.HDRCubeTexture(
         new URL('../assets/wooden-lounge-1k.hdr', import.meta.url).href,
-        scene, quality.id === 'low' ? 128 : 256, false, true, false, true, onReady
+        scene, quality.id === 'low' ? 128 : 256, false, true, false, false,
+        // O filtro automático do Babylon usa 4096 amostras por pixel num único
+        // envio à GPU. No iPhone isso trava a GPU e o Safari a reinicia.
+        () => new B.HDRFiltering(scene.getEngine(), { quality: quality.id === 'low' ? 64 : 256 })
+            .prefilter(env).catch(() => { /* WebGL 1: reflexos sem filtro */ }).then(onReady)
     );
     env.rotationY = ENV_ROTATION;
     scene.environmentTexture = env;

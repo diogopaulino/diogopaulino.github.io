@@ -65,7 +65,11 @@ export function configureAssets(renderer, loadingManager = null, tier) {
     compactTextures = tier === 'low' || navigator.connection?.saveData === true;
     if (renderer) maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     manager = loadingManager || THREE.DefaultLoadingManager;
+    // Mapas de 1024 px somavam centenas de MB no iPhone, que encerra a página.
+    manager.setURLModifier(src => (compactTextures ? src.replace(MODEL_TEXTURES, '$1512/') : src));
 }
+
+const MODEL_TEXTURES = /(\/assets\/models\/[^/]+\/textures\/)(?=[^/]+$)/;
 
 const url = (path) => `${ASSET_BASE}${path}?v=${VERSION}`;
 

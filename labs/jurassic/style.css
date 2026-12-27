@@ -17,10 +17,10 @@
     --text-soft: oklch(78% 0.03 95);
     --text-dim: oklch(60% 0.03 90);
 
-    --panel: color-mix(in oklab, oklch(14% 0.03 145) 68%, transparent);
-    --panel-strong: color-mix(in oklab, oklch(11% 0.03 145) 86%, transparent);
-    --line: color-mix(in oklab, var(--amber) 32%, transparent);
-    --line-soft: color-mix(in oklab, var(--fog) 14%, transparent);
+    --panel: color-mix(in srgb, oklch(14% 0.03 145) 68%, transparent);
+    --panel-strong: color-mix(in srgb, oklch(11% 0.03 145) 86%, transparent);
+    --line: color-mix(in srgb, var(--amber) 32%, transparent);
+    --line-soft: color-mix(in srgb, var(--fog) 14%, transparent);
 
     --display: 'Cormorant Garamond', Georgia, serif;
     --ui: 'Barlow', system-ui, sans-serif;
@@ -1017,9 +1017,9 @@ body[data-state="pause"] [data-lab-footer] {
     border-radius: 12px;
     font-size: 1.2rem;
     color: var(--amber);
-    background: color-mix(in oklab, var(--amber) 16%, transparent);
+    background: color-mix(in srgb, var(--amber) 16%, transparent);
 }
-.howto-icon--danger { color: var(--blood); background: color-mix(in oklab, var(--blood) 18%, transparent); font-weight: 800; }
+.howto-icon--danger { color: var(--blood); background: color-mix(in srgb, var(--blood) 18%, transparent); font-weight: 800; }
 @media (pointer: coarse) { .howto .only-board { display: none; } }
 @media not all and (pointer: coarse) { .howto .only-touch { display: none; } }
 
@@ -1066,7 +1066,7 @@ body[data-state="pause"] [data-lab-footer] {
 .guide small { font-size: 0.68rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-dim); }
 .guide b { font-size: 1rem; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .guide-dist { font-size: 0.95rem; color: var(--amber); white-space: nowrap; }
-.guide[data-near="true"] { border-color: var(--amber); box-shadow: 0 0 0 3px color-mix(in oklab, var(--amber) 35%, transparent), 0 10px 26px rgb(0 0 0 / 0.35); }
+.guide[data-near="true"] { border-color: var(--amber); box-shadow: 0 0 0 3px color-mix(in srgb, var(--amber) 35%, transparent), 0 10px 26px rgb(0 0 0 / 0.35); }
 .guide[data-near="true"] small { color: var(--amber); }
 
 /* Barra de observação: enche enquanto o botão é segurado. */
@@ -1161,7 +1161,7 @@ body[data-state="pause"] [data-lab-footer] {
     .danger { top: 50%; }
 }
 .pad-observe[data-ready] { animation: observeReady 0.9s ease-in-out infinite alternate; }
-@keyframes observeReady { to { box-shadow: 0 0 0 10px color-mix(in oklab, var(--amber) 30%, transparent), 0 10px 26px rgb(196 106 18 / 0.4); } }
+@keyframes observeReady { to { box-shadow: 0 0 0 10px color-mix(in srgb, var(--amber) 30%, transparent), 0 10px 26px rgb(196 106 18 / 0.4); } }
 @media (prefers-reduced-motion: reduce) { .pad-observe[data-ready] { animation: none; outline: 3px solid var(--amber); } }
 
 /* ================================================================

@@ -335,7 +335,7 @@ class JungleRun {
         } catch (error) {
             console.error('Jungle Run overhaul initialization failed:', error);
             const startBtn = document.getElementById('startBtn');
-            // A causa mais comum aqui não é bug de código: é o PixiJS não ter chegado da CDN
+            // A causa mais comum aqui não é bug de código: é o PixiJS não ter chegado
             // (rede bloqueada, offline, extensão que corta scripts de terceiros). Distinguir os
             // dois casos evita o jogador ficar olhando uma tela preta sem saber o motivo.
             const missingEngine = typeof PIXI === 'undefined';
