@@ -174,9 +174,13 @@ async function checkControls(path, evaluate, reload) {
         }
         const visibleCards = "[...document.querySelectorAll('#projectsGrid .project-card:not([hidden])')]";
         assert.equal(await evaluate(visibleCards + '.length'), pages.length);
-        // A última linha de cada seção fecha na borda da grade, seja qual for o total de labs.
-        assert.ok(await evaluate(`[...document.querySelectorAll('#projectsGrid > section')].every(section =>
-            Math.abs(section.lastElementChild.getBoundingClientRect().right - section.parentElement.getBoundingClientRect().right) < 1)`));
+        // Todo card tem a mesma largura, com o título embaixo da imagem, em qualquer posição da grade.
+        assert.ok(await evaluate(`(() => {
+            const box = element => element.getBoundingClientRect();
+            const cards = ${visibleCards};
+            return cards.every(card => Math.abs(box(card).width - box(cards[0]).width) < 1
+                && box(card.querySelector('h3')).top >= box(card.querySelector('.lab-preview')).bottom);
+        })()`));
         await evaluate(`document.querySelector('[data-filter="music"]').click();
             document.getElementById('labsSearch').value = 'Piáno';
             document.getElementById('labsSearch').dispatchEvent(new Event('input'))`);
@@ -263,45 +267,53 @@ async function checkControls(path, evaluate, reload) {
         assert.ok(await evaluate("document.getElementById('controlsArea').inert"));
     }
     if (lab === 'jungle-run') {
-        // O menu retoma a fase desbloqueada na execução anterior.
-        await waitFor('window.__lab?.game && document.querySelector("#levelGrid .level-card")');
-        await evaluate("document.querySelector('#levelGrid .level-card').click()");
+        await waitFor("window.__lab?.screen === 'menu'");
+        await evaluate("document.querySelector('[data-mode=normal]').click()");
         await evaluate("document.querySelector('#startBtn').click()");
-        await waitFor("window.__lab.game.state === 'playing'");
-        const cleared = new Set();
-        for (let attempt = 0; attempt < 24 && cleared.size < 4; attempt++) {
-            const result = await evaluate("import('/tests/runner-controls.mjs').then(m => m.jungleLevel(__lab.game))");
-            // As telas de resultado ignoram cliques nos primeiros 600 ms (anti-pulo
-            // de tela); o teste clica de novo até a tela aceitar e espera a fase
-            // seguinte (ou a repetição) voltar a rodar.
-            if (result.state === 'won') {
-                cleared.add(result.level);
-                await waitFor("(__lab.game.state === 'won' && document.querySelector('#nextLevelBtn').click(), __lab.game.state !== 'won')");
-            } else {
-                assert.equal(result.state, 'over');
-                await waitFor("(__lab.game.state === 'over' && document.querySelector('#restartBtn').click(), __lab.game.state !== 'over')");
-            }
-            if (cleared.size < 4) await waitFor("__lab.game.state === 'playing'");
-        }
-        assert.deepEqual([...cleared], [1, 2, 3, 4]);
-        assert.equal(await evaluate('__lab.game.currentLevel.id'), 5);
+        await waitFor("__lab.screen === 'playing'");
+        const walk = rooms => evaluate(`import('/tests/runner-controls.mjs').then(m => m.jungleTrail(__lab, ${rooms}))`);
+        const trail = await walk(8);
+        assert.deepEqual([trail.room, trail.count, trail.lives], [8, 1, 3]);
+        await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP' }))");
+        await waitFor("__lab.screen === 'pause'");
+        assert.equal(await evaluate("document.querySelector('#mapSeen').textContent"), '9');
+        await evaluate("document.querySelector('#quitBtn').click()");
+        // A expedição salva sobrevive à recarga e volta na mesma tela.
+        await reload();
+        await waitFor("window.__lab?.screen === 'menu'");
+        assert.match(await evaluate("document.querySelector('#resumeSaveBtn').textContent"), /^Continuar: 1\/32/);
+        await evaluate("document.querySelector('#resumeSaveBtn').click()");
+        await waitFor("__lab.screen === 'playing' && __lab.game.pose === 'ground'");
+        assert.deepEqual(await evaluate('[__lab.game.room.index, __lab.game.count, __lab.game.mode]'), [8, 1, 'normal']);
+        await evaluate('__lab.game.time = 1');
+        await waitFor("__lab.screen === 'over'");
+        assert.equal(await evaluate("document.querySelector('#overTreasures').textContent"), '1/32');
+        await waitFor("(document.querySelector('#menuBtn').click(), __lab.screen === 'menu')");
+        assert.ok(await evaluate("document.querySelector('#resumeSaveBtn').hidden"));
     }
     if (lab === 'english-duo') {
+        await evaluate("localStorage.removeItem('talk-data-v1')");
+        await reload();
         // Oito idiomas; o inglês tem um cartão por país.
         const cards = await evaluate("Array.from(document.querySelectorAll('.language-card'), b => [b.dataset.lang, b.dataset.accent || ''])");
         assert.equal(new Set(cards.map(([language]) => language)).size, 8);
         assert.equal(cards.length, 9);
         const controls = "import('/tests/lesson-controls.mjs')";
-        for (const [language, accent] of cards) {
+        const levels = ['basico', 'intermediario', 'expert'];
+        for (const [index, [language, accent]] of cards.entries()) {
             await evaluate(`document.querySelector('.language-card[data-lang="${language}"]${accent && `[data-accent="${accent}"]`}').click()`);
-            await waitFor("__lab.screen === 'trail'");
-            if (accent) assert.equal(await evaluate('document.body.dataset.accent'), accent);
-            if (accent !== 'gb') {
-                await evaluate("document.querySelector('[data-step=prologo]').click()");
+            // O inglês britânico divide o progresso com o americano e abre direto na trilha. Idioma
+            // novo pergunta o nível, e a resposta já começa a história.
+            if (accent === 'gb') await waitFor("__lab.screen === 'trail'");
+            else {
+                assert.equal(await evaluate('__lab.screen'), 'home', language);
+                await evaluate(`document.querySelector('#levels [data-level=${levels[index % 3]}]').click()`);
+                await waitFor("__lab.screen === 'story'");
                 await waitFor(`(__lab.screen === 'story' && ${controls}.then(m => m.advanceStory()), __lab.screen === 'result')`);
                 await evaluate("document.querySelector('#continue').click()");
                 await waitFor("__lab.screen === 'trail'");
             }
+            if (accent) assert.equal(await evaluate('document.body.dataset.accent'), accent);
             await evaluate("(document.querySelector('.node.now') || document.querySelector('.node.lesson')).click()");
             for (let question = 0; question < 40; question++) {
                 if (await evaluate("__lab.screen === 'result'")) break;
@@ -314,6 +326,12 @@ async function checkControls(path, evaluate, reload) {
             await waitFor("__lab.screen === 'home'");
             assert.ok(await evaluate("!document.querySelector('#practice-again').hidden"));
         }
+        // A próxima visita lembra do idioma e do nível.
+        const last = cards.at(-1)[0];
+        const level = levels[(cards.length - 1) % 3];
+        await reload();
+        assert.equal(await evaluate("document.querySelector('#practice-again').dataset.lang"), last);
+        assert.equal(await evaluate("document.querySelector('#levels [aria-pressed=true]').dataset.level"), level);
     }
     if (lab === 'calculator') {
         // Modo simples: teclado único (#keypad) e display com a expressão (#display-main).
@@ -650,6 +668,20 @@ async function inspect(path) {
             assert.ok(loaded, 'Tempo de recarga excedido');
         });
         await checkActionControls(path, evaluate, send);
+        if (path === '/labs/partitura/') {
+            // 375×553 e 390×664 são o Safari com as barras abertas; 1366×650, um notebook.
+            for (const [width, height] of [...viewports, [375, 553], [390, 664], [844, 340], [1366, 650]]) {
+                await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width <= 844 });
+                await delay(120);
+                const hidden = await evaluate(`(() => ['quiz', 'ear', 'arcade', 'scales'].filter(mode => {
+                    document.querySelector('[data-mode=' + mode + ']').click();
+                    scrollTo(0, 0);
+                    return ['.staff-paper', '.trigger-pads-row'].some(part =>
+                        document.querySelector(part).getBoundingClientRect().bottom > innerHeight);
+                }))()`);
+                assert.deepEqual(hidden, [], `Pauta e respostas na primeira dobra em ${width}×${height}`);
+            }
+        }
         if (path === '/labs/rock-kombat/') {
             for (const [width, height] of viewports.slice(0, 3)) {
                 await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });

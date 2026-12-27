@@ -39,7 +39,7 @@
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=21">
-    <link rel="stylesheet" href="style.css?v=13">
+    <link rel="stylesheet" href="style.css?v=16">
 
     <script type="importmap">
     {
@@ -174,13 +174,14 @@
                 <p class="eyebrow"><i></i> Roteiro da orla</p>
                 <h2 id="coachTitle">Descubra os 8 pontos de Santos</h2>
                 <ul class="coach-list coach-list--keys">
-                    <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> correr · <kbd>Shift</kbd> dispara · <kbd>C</kbd> caminha</li>
-                    <li><kbd>B</kbd> ou o botão <b>Bike</b>: pega uma bike compartilhada (no calçadão)</li>
-                    <li>Arraste o mouse para olhar · roda aproxima a câmera</li>
+                    <li>Clique na cena: o <b>mouse</b> olha · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> corre</li>
+                    <li><kbd>Shift</kbd> dispara · <kbd>Espaço</kbd> pula, até a mureta · <kbd>C</kbd> caminha</li>
+                    <li><kbd>B</kbd> pega a bike · <kbd>V</kbd> troca a câmera · <kbd>E</kbd> senta ou conta a história</li>
                 </ul>
                 <ul class="coach-list coach-list--touch">
-                    <li>Stick à esquerda: empurre pouco para andar, tudo para correr · arraste à direita: olhar</li>
-                    <li>Botões <b>Correr</b> e <b>Bike</b> ao lado do pad</li>
+                    <li>Polegar esquerdo em qualquer ponto: andar. Empurre até o fim para correr, além para disparar</li>
+                    <li>Polegar direito em qualquer ponto: olhar</li>
+                    <li>Botões <b>Pular</b>, <b>Correr</b> e <b>Bike</b> à direita</li>
                 </ul>
                 <p class="coach-goal">Siga a seta dourada e o farol de luz. Toque em uma placa, escultura ou prédio histórico para conhecer a história.</p>
                 <button id="coachButton" class="primary-button" type="button"><span>Bora</span><i aria-hidden="true">→</i></button>
@@ -206,7 +207,7 @@
                 <button id="dayButton" class="icon-button" type="button" title="Hora do dia (L)" aria-label="Avançar a hora do dia">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8" /></svg>
                 </button>
-                <button id="viewButton" class="icon-button" type="button" title="Câmera no ombro" aria-label="Câmera no ombro">
+                <button id="viewButton" class="icon-button" type="button" title="Primeira ou terceira pessoa (V)" aria-label="Alternar primeira e terceira pessoa">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h4l2-3h6l2 3h4v14H3z"/><circle cx="12" cy="13" r="4"/></svg>
                 </button>
                 <button id="bikeButton" class="icon-button bike-button" type="button" aria-pressed="false" title="Bike compartilhada (B)" aria-label="Pegar ou devolver a bike">
@@ -217,21 +218,18 @@
                 <span id="fpsCounter" class="fps mono" hidden>—</span>
             </div>
 
-            <button id="actionButton" class="action-button" type="button" hidden><kbd>Espaço</kbd><span></span></button>
+            <i class="aim-dot" aria-hidden="true"></i>
+            <button id="actionButton" class="action-button" type="button" hidden><kbd>E</kbd><span></span></button>
 
             <div id="touchControls" class="touch-controls" hidden>
                 <div id="moveStick" class="stick" role="application" aria-label="Andar: arraste">
                     <span id="moveKnob" class="stick-knob"></span>
                     <span class="stick-hint">andar</span>
                 </div>
-                <div class="touch-right">
-                    <div class="touch-actions">
-                        <button id="runButton" class="round-button" type="button" aria-pressed="false" aria-label="Correr">Correr</button>
-                        <button id="bikeTouchButton" class="round-button" type="button" aria-pressed="false" aria-label="Bike">Bike</button>
-                    </div>
-                    <div id="lookPad" class="look-pad" role="application" aria-label="Olhar: arraste">
-                        <span class="stick-hint">olhar</span>
-                    </div>
+                <div class="touch-actions">
+                    <button id="bikeTouchButton" class="round-button" type="button" aria-pressed="false" aria-label="Bike">Bike</button>
+                    <button id="runButton" class="round-button" type="button" aria-pressed="false" aria-label="Correr">Correr</button>
+                    <button id="jumpButton" class="round-button" type="button" aria-label="Pular">Pular</button>
                 </div>
             </div>
         </div>
@@ -368,23 +366,36 @@
                     <span>Volume <b id="volumeValue">65</b></span>
                     <input id="volumeSlider" type="range" min="0" max="100" step="1" value="65">
                 </label>
+                <label class="field">
+                    <span>Sensibilidade do olhar <b id="sensValue">1,0</b></span>
+                    <input id="sensSlider" type="range" min="0.3" max="2.5" step="0.1" value="1">
+                </label>
+                <div class="field">
+                    <span>Hora do dia</span>
+                    <div class="chip-row" role="group" aria-label="Hora do dia">
+                        <button type="button" class="chip" data-day="0">Amanhecer</button>
+                        <button type="button" class="chip" data-day="1">Tarde</button>
+                        <button type="button" class="chip" data-day="2">Pôr do sol</button>
+                        <button type="button" class="chip" data-day="3">Noite</button>
+                    </div>
+                </div>
             </div>
             <p class="section-note">Mudar a qualidade recarrega a cena. <a href="assets/audio/creditos.txt" target="_blank" rel="noopener">Créditos do áudio</a> <a href="assets/creditos-mapa.txt" target="_blank" rel="noopener">Mapa e medidas</a> <a href="assets/gente/CREDITOS.md" target="_blank" rel="noopener">Pessoas e cães</a></p>
             <section class="menu-section">
                 <h3>Comandos</h3>
                 <div class="keys keys--board">
-                    <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> correr (12 km/h) · <kbd>Shift</kbd> dispara (27 km/h) · <kbd>C</kbd> caminha</span>
-                    <span><kbd>←</kbd><kbd>→</kbd>, <kbd>Q</kbd><kbd>E</kbd> ou arrastar o mouse: virar · roda: zoom</span>
-                    <span><kbd>B</kbd> bike compartilhada (W pedala, S freia, A/D guidão, Shift sprint até 41 km/h)</span>
-                    <span><kbd>G</kbd> guia da cidade · <kbd>I</kbd> história do lugar onde você está</span>
-                    <span><kbd>T</kbd> modo · <kbd>L</kbd> hora · <kbd>P</kbd>/<kbd>Esc</kbd> pausa · <kbd>M</kbd> som</span>
-                    <span><kbd>Espaço</kbd> sentar no banco, na mesa do quiosque ou na cadeira de praia · ande para levantar</span>
+                    <span>Clique na cena para olhar com o mouse · <kbd>Esc</kbd> solta o cursor</span>
+                    <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> corre · <kbd>Shift</kbd> dispara · <kbd>C</kbd> caminha · <kbd>Espaço</kbd> pula (e passa a mureta)</span>
+                    <span><kbd>V</kbd> primeira ou terceira pessoa · roda: aproxima e afasta · <kbd>←</kbd><kbd>→</kbd> viram sem mouse</span>
+                    <span><kbd>B</kbd> bike: <kbd>W</kbd> pedala para onde você olha, <kbd>S</kbd> freia, <kbd>A</kbd><kbd>D</kbd> viram o guidão, <kbd>Shift</kbd> de pé nos pedais</span>
+                    <span><kbd>E</kbd> senta, levanta ou conta a história do lugar · <kbd>G</kbd> guia da cidade</span>
+                    <span><kbd>T</kbd> modo · <kbd>L</kbd> hora · <kbd>P</kbd> pausa · <kbd>M</kbd> som</span>
                 </div>
                 <div class="keys keys--touch">
-                    <span>Deslize no controle Andar: pouco para caminhar, até o fim para correr.</span>
-                    <span>Arraste o controle Olhar, ou a própria cena, para virar a câmera.</span>
+                    <span>Encoste o polegar esquerdo em qualquer ponto e empurre: pouco caminha, até o fim corre, além dispara.</span>
+                    <span>Arraste o resto da tela para olhar. Na bike, ela segue o olhar enquanto você pedala.</span>
+                    <span>Pular também passa a mureta da praia.</span>
                     <span>Toque em uma escultura para ler a história e no banco para sentar.</span>
-                    <span>Correr e Bike ficam ao lado do pad de olhar.</span>
                 </div>
             </section>
         </dialog>
@@ -425,7 +436,7 @@
     </main>
 
     <script src="/labs/shared.js?v=20" defer></script>
-    <script type="module" src="src/main.js?v=14"></script>
+    <script type="module" src="src/main.js?v=19"></script>
 </body>
 
 </html>

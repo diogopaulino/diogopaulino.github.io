@@ -32,9 +32,11 @@ import { createFar } from './far.js';
 import { createCity, citySector } from './city.js';
 import { createTraffic } from './traffic.js';
 import { createSignals, signalSector } from './signals.js';
+import { avenueSector } from './avenida.js';
 import { createLife } from './life.js';
 import { landmarkSector } from './landmarks.js';
 import { shopSector } from './shops.js';
+import { createPalmas } from './palmas.js';
 import { createHills } from './hills.js';
 import { createScenery } from './scenery.js';
 import { createWatersports } from './watersports.js';
@@ -93,6 +95,8 @@ export class World {
                 // tom do mar na bruma: é o que aparece além do corte de distância, na linha do horizonte
                 ground: 0x4a5b60,
                 glow: 0x2a1c10,
+                // rosa azulado do lado oposto ao sol baixo, que o modelo de céu sozinho deixa quase preto
+                horizon: 0xa08c9c,
                 envIntensity: 1.0
             });
             this.sky.setHour(this.hour);
@@ -173,7 +177,7 @@ export class World {
      * coordenadas reais), update(t, dt, ctx), setNight(k) e dispose().
      */
     sectorParts() {
-        return [citySector, shopSector, landmarkSector, signalSector];
+        return [citySector, shopSector, landmarkSector, signalSector, avenueSector];
     }
 
     /**
@@ -187,7 +191,8 @@ export class World {
             [0.74, 'Quadras e ruas da cidade…', 'far', () => createFar(this.quality)],
             [0.8, 'Erguendo a muralha de prédios…', 'city', () => createCity(this.quality)],
             [0.83, 'Morros, ilhas e o Guarujá…', 'hills', () => createHills(this.quality)],
-            [0.86, 'Navios no canal do porto…', 'scenery', () => createScenery(this.quality, this.batch)],
+            [0.85, 'Ilha das Palmas…', 'palmas', () => createPalmas(this.quality, this.parts.hills.palmas)],
+            [0.86, 'Navios no canal do porto…', 'scenery', () => createScenery(this.quality)],
             [0.88, 'Caiaques, pranchas e surfistas…', 'watersports', () => createWatersports(this.quality)],
             [0.885, 'Semáforos…', 'signals', () => createSignals()],
             [0.89, 'Trânsito da avenida…', 'traffic', () => createTraffic(this.quality)],
@@ -253,9 +258,14 @@ export class World {
     }
 
     /** Monta agora os setores em volta de x (teleporte): sem isso o visitante cairia no vazio. */
-    arrive(x) {
+    arrive(x, z = 0) {
         this.focus.x = x;
         for (const _ of this.sectors.fill(x));
+        const { palmas } = this.parts;
+        if (palmas?.ensure(this, x, z)) {
+            this.sectors.space.island = palmas.space;
+            palmas.setNight(this.sky.night);
+        }
         this.refresh();
     }
 

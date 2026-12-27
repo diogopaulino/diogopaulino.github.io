@@ -13,12 +13,11 @@ export async function checkActionControls(path, evaluate, send) {
         ${code}
     })()`);
     const left = "key('ArrowLeft'); key('KeyA'); key('KeyA', 'keyup');";
-    if (['claude-bros', 'kong-kong', 'jungle-run'].includes(slug)) {
+    if (['claude-bros', 'jungle-run'].includes(slug)) {
         const button = slug === 'jungle-run' ? 'leftBtn' : 'btnLeft';
-        const active = slug === 'kong-kong' ? 'is-down' : 'is-active';
         assert.deepEqual(await run(`
             const id = '${button}';
-            const held = () => document.getElementById(id).classList.contains('${active}');
+            const held = () => document.getElementById(id).classList.contains('is-active');
             touch(id, 'down', 41);
             touch(id, 'down', 42);
             touch(id, 'up', 41);

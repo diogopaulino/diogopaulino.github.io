@@ -17,7 +17,7 @@
  * o onBeforeCompile que ele já tinha.
  */
 import * as THREE from 'three';
-import { ZONES, LAND_Y, WORLD_WEST, WORLD_EAST, PROFILE_X0, PROFILE_N, profileTexels, gardenKind, hasSand } from './config.js';
+import { ZONES, LAND_Y, LAMP_ROW, WORLD_WEST, WORLD_EAST, PROFILE_X0, PROFILE_N, profileTexels, gardenKind, hasSand } from './config.js';
 
 export const night = { value: 0 };
 
@@ -27,9 +27,9 @@ const MEDIAN = (ZONES.median[0] + ZONES.median[1]) / 2;
 export const LAMPS = {
     walk: { x0: 6, step: 21, z: ZONES.bike[1] + 0.2, h: 4.42, power: 58 },
     beach: { x0: 16.5, step: 21, z: ZONES.promenade[1] - 0.6, h: 4.42, power: 58 },
-    avenue: { x0: 10, step: 30, z: MEDIAN, arm: 3.25, h: 9.34, power: 175 },
+    avenue: { ...LAMP_ROW, z: MEDIAN, arm: 3.25, h: 9.9, power: 190 },
     // refletores de areia: torre no passeio, facho aberto sobre a faixa seca
-    flood: { x0: 45, step: 90, z: ZONES.promenade[1] - 0.6, h: 15.5, power: 1050 }
+    flood: { x0: 45, step: 90, z: ZONES.promenade[1] - 0.6, h: 19, power: 1560 }
 };
 /** A fileira de postes do passeio da praia só existe onde há jardim; os refletores, onde há areia. */
 export const beachRowAt = (x) => gardenKind(x) !== 2;
