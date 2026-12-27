@@ -49,7 +49,7 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 | ⚓ **[Santos, 1908](https://diogopaulino.com.br/labs/santos-1908/)** | Filme 3D no navegador — o Kasato Maru atraca no Porto de Santos com 781 imigrantes japoneses |
 | ♟️ **[Xadrez](https://diogopaulino.com.br/labs/xadrez/)** | Atelier 3D — peças Staunton de marfim e ébano, reflexos e um mestre que ensina a jogar |
 | ♠ **[Poker](https://diogopaulino.com.br/labs/poker/)** | Texas Hold'em 3D contra 1 a 3 rivais de IA — potes paralelos, fichas, cartas com flip e academia |
-| 🐎 **[Rastro Vermelho](https://diogopaulino.com.br/labs/rastro-vermelho/)** | Faroeste 3D em three.js — céu físico, rochas fotogramétricas, galope por serras, cânions e pradarias |
+| 🐎 **[Rastro Vermelho](https://diogopaulino.com.br/labs/rastro-vermelho/)** | Faroeste 3D em three.js — céu físico, rochas fotogramétricas, galope, saltos e emboscadas por serras, cânions e pradarias |
 | ★ **[Cúpola 64](https://diogopaulino.com.br/labs/cupola-64/)** | Platformer 3D cinematográfico — Nico, câmera orbital, pulo triplo e sete estrelas no vitral |
 | 🏮 **[A Menina da Lanterna](https://diogopaulino.com.br/labs/menina-da-lanterna/)** | Conto 3D hiper-realista — Clara, casas detalhadas e a última chama em Vale-da-Bruma |
 | 🫐 **[Nina](https://diogopaulino.com.br/labs/nina/)** | Vale 3D hiper-realista — a raposinha resgata filhotes, coleta amoras e monta o piquenique no ninho |

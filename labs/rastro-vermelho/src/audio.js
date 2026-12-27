@@ -1,7 +1,7 @@
 /** Small procedural soundscape: no network audio, one shared noise buffer.
  * Audio starts only after a gesture and is suspended with the game. */
 export class Soundscape {
-    constructor() { this.context = null; this.hoof = 0; this.bird = 4; }
+    constructor() { this.context = null; this.hoof = 0; this.beat = 0; this.bird = 4; }
     async start(settings) {
         try {
             if (!this.context) {
@@ -41,12 +41,25 @@ export class Soundscape {
     shot() { this.burst(.24, .55, 4000); this.tone(125, .23, .5, 'triangle', 35); }
     reload() { this.tone(1200, .045, .07, 'triangle', 450); }
     reward() { this.tone(440, .32, .12, 'sine', 660); }
+    /** Salto: sopro curto. Pouso: quatro cascos quase juntos. Esbarro: cascalho riscado. */
+    leap() { this.burst(.26, .12, 900); }
+    land() { this.burst(.16, .3, 700); this.tone(95, .16, .4, 'triangle', 38); this.hoof = .16; this.beat = 0; }
+    skid(force = 1) { this.burst(.55, .16 + force * .14, 2100); }
+    spur() { this.tone(2300, .07, .05, 'triangle', 1700); this.burst(.2, .14, 1300); }
+    whinny() { [0, 130, 250, 360, 470].forEach((ms, i) => setTimeout(() => this.tone(1150 - i * 130, .16, .09, 'sawtooth', 760 - i * 90), ms)); }
+    /** Andadura no ouvido: passo em 4 tempos, trote em 2 e galope em 3 mais a suspensão.
+     *  Os intervalos somam uma passada (1,9 m no passo, 2,8 no trote, 6,6 no galope). */
+    cadence(speed) {
+        const [stride, beats] = speed < 2.5 ? [1.9, [.25, .25, .25, .25]] : speed < 5.5 ? [2.8, [.5, .5]] : [6.6, [.2, .2, .6]];
+        const gap = beats[this.beat++ % beats.length] * stride / speed;
+        return Math.max(.055, gap);
+    }
     update(dt, speed, hour) {
         if (!this.context || this.context.state !== 'running') return;
-        this.wind.gain.setTargetAtTime(.025 + speed * .002, this.context.currentTime, .2);
+        this.wind.gain.setTargetAtTime(.025 + speed * speed * .00045, this.context.currentTime, .2);
         this.hoof -= dt; this.bird -= dt;
         if (speed > .7 && this.hoof <= 0) {
-            this.hoof = Math.max(.12, .7 / Math.sqrt(speed));
+            this.hoof = this.cadence(speed);
             this.tone(160 + Math.random() * 60, .075, .2, 'triangle', 65); this.burst(.055, .07, 1100);
         }
         if (this.bird <= 0) {

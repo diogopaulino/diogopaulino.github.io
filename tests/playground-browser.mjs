@@ -365,6 +365,7 @@ async function checkControls(path, evaluate, reload) {
         }
         assert.equal(journey.stage, 6, JSON.stringify(journey));
         assert.equal(journey.kills, 7);
+        assert.ok(journey.jumps >= 12, 'O cavalo deve saltar os troncos e as cercas da trilha: ' + journey.jumps);
         assert.equal(journey.state, 'end');
         await evaluate('__rastro.ui.retryButton.click()');
         await waitFor("__rastro.state === 'play'");
