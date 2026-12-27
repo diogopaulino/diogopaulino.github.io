@@ -1,9 +1,13 @@
-import { cover, drawPeaks } from "./art.js";
+import { cover } from "./art.js";
+import { THEMES, paintSkin, readWsz, textCell } from "./skin.js";
+import { openMenu, isMenuOpen } from "./menu.js";
+import { createWindows, track } from "./windows.js";
 
 /**
  * Winamp 2.91 — recriação 100% vanilla (HTML + CSS + Web Audio API).
  *
- * Nada é baixado: a interface é CSS puro e as faixas demo são *chiptune*
+ * A interface funciona como a do original: cada peça é um recorte das folhas
+ * da skin (skin.js), nas medidas do formato .wsz. As faixas demo são *chiptune*
  * sintetizado no navegador. Cada música é descrita como um mini "tracker"
  * (padrões de 16 passos por compasso) e renderizada para um AudioBuffer PCM
  * com osciladores calculados à mão (pulse / triangle / ruído + bateria).
@@ -109,33 +113,47 @@ const SONGS = [
     }
 ];
 
-const songDuration = (song) => (song.bars * 16 * 60) / song.bpm / 4;
+/* Compassos de 16 semicolcheias mais a cauda de 1,8 s que o worker deixa soar. */
+const songDuration = (song) => (song.bars * 16 * 60) / song.bpm / 4 + 1.8;
 
 /* ==========================================================================
    4. ÁUDIO — contexto criado só depois do primeiro gesto do usuário
    ========================================================================== */
 
 const EQ_BANDS = [
-    { freq: 60, label: "60" },
-    { freq: 170, label: "170" },
-    { freq: 310, label: "310" },
-    { freq: 600, label: "600" },
-    { freq: 1000, label: "1k" },
-    { freq: 3000, label: "3k" },
-    { freq: 6000, label: "6k" },
-    { freq: 12000, label: "12k" },
-    { freq: 14000, label: "14k" },
-    { freq: 16000, label: "16k" }
+    { freq: 60, label: "60Hz" },
+    { freq: 170, label: "170Hz" },
+    { freq: 310, label: "310Hz" },
+    { freq: 600, label: "600Hz" },
+    { freq: 1000, label: "1kHz" },
+    { freq: 3000, label: "3kHz" },
+    { freq: 6000, label: "6kHz" },
+    { freq: 12000, label: "12kHz" },
+    { freq: 14000, label: "14kHz" },
+    { freq: 16000, label: "16kHz" }
 ];
 
-const EQ_PRESETS = {
-    flat: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-    rock: [5, 4, 3, 1, -1, -1, 2, 4, 5, 5],
-    dance: [6, 5, 2, 0, 0, -2, -3, -3, 1, 2],
-    bass: [8, 8, 7, 4, 1, -2, -5, -6, -6, -6],
-    treble: [-6, -6, -6, -3, 0, 3, 6, 8, 8, 8],
-    laptop: [4, 3, 0, -2, -1, 1, 3, 5, 6, 6]
-};
+/* Presets de fábrica na escala do arquivo .eqf (1 a 64, com 33 em 0 dB),
+   convertidos para dB: g = (v − 33) / 31 · 12. */
+const EQ_PRESETS = Object.fromEntries(Object.entries({
+    Classical: [33, 33, 33, 33, 33, 33, 20, 20, 20, 16],
+    Club: [33, 33, 38, 42, 42, 42, 38, 33, 33, 33],
+    Dance: [48, 44, 36, 32, 32, 22, 20, 20, 32, 32],
+    "Full Bass": [48, 48, 48, 42, 35, 25, 18, 15, 14, 14],
+    "Full Bass & Treble": [44, 42, 33, 20, 24, 35, 46, 50, 52, 52],
+    "Full Treble": [16, 16, 16, 25, 37, 50, 58, 58, 58, 60],
+    "Laptop speakers/headphones": [40, 50, 41, 26, 28, 35, 40, 48, 53, 56],
+    "Large hall": [49, 49, 42, 42, 33, 24, 24, 24, 33, 33],
+    Live: [24, 33, 39, 41, 42, 42, 39, 37, 37, 36],
+    Party: [44, 44, 33, 33, 33, 33, 33, 33, 44, 44],
+    Pop: [29, 40, 44, 45, 41, 30, 28, 28, 29, 29],
+    Reggae: [33, 33, 31, 22, 33, 43, 43, 33, 33, 33],
+    Rock: [45, 40, 23, 19, 26, 39, 47, 50, 50, 50],
+    Ska: [28, 24, 25, 31, 39, 42, 47, 48, 50, 48],
+    Soft: [40, 35, 30, 28, 30, 39, 46, 48, 50, 52],
+    "Soft Rock": [39, 39, 36, 31, 25, 23, 26, 31, 37, 47],
+    Techno: [45, 42, 33, 23, 24, 33, 45, 48, 48, 47]
+}).map(([name, values]) => [name, values.map((v) => ((v - 33) / 31) * 12)]));
 
 const audio = {
     ctx: null,
@@ -253,17 +271,27 @@ function handleContextState() {
 const state = {
     tracks: [],
     index: 0,
-    selected: 0,
+    selection: new Set(),
+    cursor: 0,
+    anchor: 0,
     playing: false,
     paused: false,
     position: 0,
     startedAt: 0,
     startOffset: 0,
     shuffle: false,
-    repeat: true,
+    repeat: false,
+    volume: 78,
+    balance: 0,
     eqOn: true,
+    eqAuto: false,
+    autoPresets: {},
+    preamp: 0,
+    bands: Array(10).fill(0),
     timeMode: "elapsed",
-    visMode: "bars",
+    vis: { mode: "bars", style: "normal", scope: "lines", thin: false, peaks: true },
+    onTop: false,
+    skin: "classic",
     seeking: false,
     pendingPlayback: null
 };
@@ -289,19 +317,32 @@ function makeFileTrack(file) {
         id: `file-${++trackSeq}`,
         kind: "file",
         title: file.name.replace(/\.[^.]+$/, ""),
-        artist: "Arquivo local",
+        artist: "",
         duration: 0,
         file,
         buffer: null
     };
 }
 
-const trackLabel = (track) => (track ? `${track.artist} — ${track.title}` : "Winamp 2.91");
+function makeUrlTrack(url) {
+    const name = decodeURIComponent(new URL(url).pathname.split("/").pop() || "").replace(/\.[^.]+$/, "");
+    return {
+        id: `url-${++trackSeq}`,
+        kind: "url",
+        title: name || new URL(url).hostname,
+        artist: "",
+        duration: 0,
+        url,
+        buffer: null
+    };
+}
+
+const trackLabel = (track) => (track.artist ? `${track.artist} - ${track.title}` : track.title);
 
 function formatTime(seconds) {
     if (!Number.isFinite(seconds) || seconds < 0) seconds = 0;
     const total = Math.floor(seconds);
-    return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 }
 
 function rememberBuffer(track) {
@@ -342,6 +383,14 @@ function renderDemo(song, ctx, signal) {
     });
 }
 
+async function fetchTrack(track, signal) {
+    const response = await fetch(track.url, { signal });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = await response.arrayBuffer();
+    track.size = data.byteLength;
+    return data;
+}
+
 async function getBuffer(track, signal) {
     if (track.buffer) {
         rememberBuffer(track);
@@ -351,11 +400,9 @@ async function getBuffer(track, signal) {
     if (!ctx) throw new Error("Web Audio indisponível");
 
     if (track.kind === "song") {
-        setMarquee(`Sintetizando “${track.title}”…`);
         track.buffer = await renderDemo(track.song, ctx, signal);
     } else {
-        setMarquee(`Decodificando “${track.title}”…`);
-        const data = await track.file.arrayBuffer();
+        const data = track.file ? await track.file.arrayBuffer() : await fetchTrack(track, signal);
         track.buffer = await ctx.decodeAudioData(data);
     }
 
@@ -372,51 +419,71 @@ async function getBuffer(track, signal) {
 
 const ui = {
     stage: $("#winamp-stage"),
+    workspace: $("#player-workspace"),
     desktop: $("#desktop"),
     tip: $("#desktop-tip"),
     clock: $("#system-clock"),
     fileInput: $("#audio-file-input"),
+    folderInput: $("#audio-folder-input"),
+    playlistInput: $("#playlist-file-input"),
+    skinInput: $("#skin-file-input"),
     dropOverlay: $("#drop-overlay"),
+    startButton: $("#start-button"),
     taskButton: $("#winamp-task"),
+    taskLabel: $("#winamp-task-label"),
     skinsDialog: $("#skins-dialog"),
     helpDialog: $("#help-dialog"),
+    infoDialog: $("#info-dialog"),
+    jumpDialog: $("#jump-dialog"),
+    urlDialog: $("#url-dialog"),
+    main: $("#wa-main"),
     timeButton: $("#wa-time"),
-    timeDigits: $("#wa-time-digits"),
+    digits: $$("#wa-time .wa-digit"),
     lamps: {
         play: $("#wa-lamp-play"),
         pause: $("#wa-lamp-pause"),
         stop: $("#wa-lamp-stop")
     },
+    work: $("#wa-work"),
     marqueeBox: $("#wa-marquee"),
-    marquee: $("#wa-track-title"),
+    marquee: $("#wa-marquee canvas").getContext("2d"),
     kbps: $("#wa-kbps"),
     khz: $("#wa-khz"),
-    channels: $("#wa-channels"),
+    mono: $("#wa-mono"),
+    stereo: $("#wa-stereo"),
     canvas: $("#wa-vis"),
+    miniVis: $("#wa-mini-vis").getContext("2d"),
+    footVis: $("#wa-pl-foot-vis"),
     visButton: $("#wa-vis-btn"),
-    volume: $("#wa-volume"),
-    volumeOut: $("#wa-volume-out"),
-    balance: $("#wa-balance"),
-    balanceOut: $("#wa-balance-out"),
     seek: $("#wa-seek"),
+    miniSeek: $("#wa-mini-seek"),
     shuffle: $("#wa-shuffle"),
     repeat: $("#wa-repeat"),
-    eqWindow: $("#wa-eq"),
-    plWindow: $("#wa-pl"),
     eqOn: $("#wa-eq-on"),
+    eqAuto: $("#wa-eq-auto"),
     eqBands: $("#wa-eq-bands"),
-    preamp: $("#wa-preamp"),
-    eqPreset: $("#wa-eq-preset"),
+    eqGraph: $("#wa-eq-graph").getContext("2d"),
+    eqPresets: $("#wa-eq-presets"),
     playlist: $("#wa-pl-list"),
-    playlistEmpty: $("#wa-pl-empty"),
-    playlistCount: $("#wa-pl-count"),
-    playlistTotal: $("#wa-pl-total")
+    playlistHandle: $("#wa-pl-handle"),
+    playlistTotal: $("#wa-pl-total"),
+    playlistStrip: $("#wa-pl-strip")
 };
 
 const canvasCtx = ui.canvas.getContext("2d");
-const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
+const coarseQuery = window.matchMedia("(pointer: coarse)");
 const compactQuery = window.matchMedia("(max-width: 760px), (max-height: 520px) and (orientation: landscape)");
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+let skin = paintSkin("classic");
+
+const windows = createWindows({
+    workspace: ui.workspace,
+    stage: ui.stage,
+    elements: { main: ui.main, eq: $("#wa-eq"), pl: $("#wa-pl") },
+    compactQuery,
+    onLayout: syncWindows
+});
 
 function showTip(message, duration = 4200) {
     ui.tip.textContent = message;
@@ -425,23 +492,104 @@ function showTip(message, duration = 4200) {
     showTip.timeoutId = window.setTimeout(() => ui.tip.classList.add("is-hidden"), duration);
 }
 
+const every = (fn, ms) => {
+    if (window.LabRuntime) LabRuntime.createInterval(fn, ms).start();
+    else window.setInterval(fn, ms);
+};
+
 /* ==========================================================================
-   7. DISPLAY — marquee, tempo, lâmpadas, metadados
+   7. DISPLAY — letreiro, tempo, lâmpadas, metadados
    ========================================================================== */
 
+/* Texto na fonte 5 × 6 da skin (text.bmp). */
+function drawText(g, text, x = 0) {
+    for (const char of text) {
+        if (x > -5 && x < g.canvas.width) {
+            const [col, row] = textCell(char);
+            g.drawImage(skin.sheets.text, col * 5, row * 6, 5, 6, x, 0, 5, 6);
+        }
+        x += 5;
+    }
+}
+
+function printText(canvas, text, align = "left") {
+    const g = canvas.getContext("2d");
+    g.clearRect(0, 0, canvas.width, canvas.height);
+    drawText(g, text, align === "right" ? canvas.width - text.length * 5 : 0);
+}
+
+/* Letreiro: até 30 letras fica parado; maior que isso, anda 5 px (uma letra)
+   a cada 220 ms em laço, com "  ***  " entre as voltas. Avisos passageiros
+   ("VOLUME: 78%") entram por cima e somem sozinhos. */
+const MARQUEE_LETTERS = 30;
+const marquee = { text: "Winamp 2.91", offset: 0, note: "", noteTimer: 0, held: false };
+
+function paintMarquee() {
+    const g = ui.marquee;
+    g.clearRect(0, 0, 154, 6);
+    if (marquee.note || marquee.text.length <= MARQUEE_LETTERS) {
+        drawText(g, marquee.note || marquee.text);
+        return;
+    }
+    const loop = `${marquee.text}  ***  `;
+    const width = loop.length * 5;
+    const start = ((marquee.offset % width) + width) % width;
+    for (let x = -start; x < 154; x += width) drawText(g, loop, x);
+}
+
 function setMarquee(text) {
-    const separator = "  •  ";
-    const single = text + separator;
-    ui.marquee.textContent = single;
-    ui.marqueeBox.classList.remove("is-scrolling");
-    ui.marquee.setAttribute("aria-label", text);
+    if (text === marquee.text) return;
+    marquee.text = text;
+    marquee.offset = 0;
+    ui.marqueeBox.setAttribute("aria-label", text);
+    paintMarquee();
+}
 
-    if (reduceMotion.matches) return;
-    if (ui.marquee.scrollWidth <= ui.marqueeBox.clientWidth) return;
+function flashMarquee(text, duration = 1200) {
+    window.clearTimeout(marquee.noteTimer);
+    marquee.note = text;
+    marquee.noteTimer = window.setTimeout(() => {
+        marquee.note = "";
+        paintMarquee();
+    }, duration);
+    paintMarquee();
+}
 
-    ui.marquee.textContent = single + single;
-    ui.marqueeBox.style.setProperty("--wa-marquee-duration", `${Math.max(8, ui.marquee.scrollWidth / 2 / 34)}s`);
-    ui.marqueeBox.classList.add("is-scrolling");
+function tickMarquee() {
+    if (marquee.held || marquee.note || reduceMotion.matches || marquee.text.length <= MARQUEE_LETTERS) return;
+    marquee.offset += 5;
+    paintMarquee();
+}
+
+const trackLine = (index) => `${index + 1}. ${trackLabel(state.tracks[index])}`;
+
+/* Letreiro, botão da barra de tarefas e faixa do modo compacto. */
+function showCurrentTrack() {
+    const track = currentTrack();
+    if (!track) {
+        setMarquee("Winamp 2.91");
+        ui.taskLabel.textContent = "Winamp 2.91";
+    } else {
+        const time = track.duration ? ` (${formatTime(track.duration)})` : "";
+        setMarquee(`${trackLine(state.index)}${time}`);
+        ui.taskLabel.textContent = `${trackLine(state.index)} - Winamp`;
+    }
+    paintStrip();
+}
+
+function paintStrip() {
+    if (!windows.isShaded("pl")) return;
+    const width = windows.width() - 50;
+    if (ui.playlistStrip.width !== width) ui.playlistStrip.width = width;
+    const track = currentTrack();
+    const time = track?.duration ? formatTime(track.duration) : "";
+    const room = Math.floor(width / 5) - time.length - 2;
+    const line = track ? trackLine(state.index) : "";
+    const g = ui.playlistStrip.getContext("2d");
+    g.clearRect(0, 0, width, 6);
+    drawText(g, line.length > room ? `${line.slice(0, room - 1)}…` : line);
+    drawText(g, time, width - time.length * 5);
+    ui.playlistStrip.setAttribute("aria-label", line || "Playlist vazia");
 }
 
 function currentPosition() {
@@ -452,65 +600,81 @@ function currentPosition() {
 }
 
 const currentTrack = () => state.tracks[state.index] || null;
+const isActive = () => state.playing || state.paused || !!state.pendingPlayback;
 
+let blinkOff = false;
 function updateTimeDisplay() {
-    const track = currentTrack();
-    const duration = track?.duration || 0;
+    const duration = currentTrack()?.duration || 0;
     const position = state.seeking ? state.position : currentPosition();
+    const remaining = state.timeMode === "remaining" && duration > 0;
+    const shown = Math.floor(remaining ? Math.max(0, duration - position) : position);
+    const minutes = Math.min(99, Math.floor(shown / 60));
+    const digits = [Math.floor(minutes / 10), minutes % 10, Math.floor((shown % 60) / 10), shown % 10];
 
-    if (!track) {
-        ui.timeDigits.textContent = "--:--";
-        return;
+    /* Parado não mostra nada; em pausa pisca a cada segundo. */
+    const off = !isActive() || (state.paused && blinkOff);
+    ui.timeButton.classList.toggle("is-off", off);
+    ui.timeButton.classList.toggle("has-minus", remaining);
+    ui.digits[0].style.setProperty("--digit", 11);
+    digits.forEach((digit, i) => ui.digits[i + 1].style.setProperty("--digit", digit));
+    ui.timeButton.setAttribute("aria-label", `Tempo da faixa: ${formatTime(position)} de ${formatTime(duration)}`);
+    for (const canvas of $$("[data-mini-time]")) {
+        const g = canvas.getContext("2d");
+        g.clearRect(0, 0, 33, 6);
+        if (off) continue;
+        if (remaining) drawText(g, "-", 1);
+        [6, 12, 22, 28].forEach((x, i) => drawText(g, String(digits[i]), x));
     }
 
-    const shown = state.timeMode === "remaining" ? Math.max(0, duration - position) : position;
-    ui.timeDigits.textContent = `${state.timeMode === "remaining" ? "-" : ""}${formatTime(shown)}`;
-    ui.timeButton.setAttribute(
-        "title",
-        `${formatTime(position)} de ${formatTime(duration)} — clique para alternar decorrido/restante`
-    );
-
-    const wave = $("#wa-wave-seek");
-    wave.value = duration > 0 ? String(Math.round(position / duration * 1000)) : "0";
-    wave.setAttribute("aria-valuetext", formatTime(position) + " de " + formatTime(duration));
-    wave.parentElement.style.setProperty("--played", Number(wave.value) / 10 + "%");
-    if (!state.seeking && duration > 0) {
-        ui.seek.value = String(Math.round((position / duration) * 1000));
-        ui.seek.setAttribute("aria-valuetext", `${formatTime(position)} de ${formatTime(duration)}`);
+    for (const slider of [ui.seek, ui.miniSeek]) {
+        slider.disabled = !isActive() || !duration;
+        if (!state.seeking && duration > 0) slider.value = String(Math.round((position / duration) * 1000));
+        slider.setAttribute("aria-valuetext", `${formatTime(position)} de ${formatTime(duration)}`);
     }
+    miniThumb(ui.miniSeek, [-17, -20, -23]);
+}
+
+/* No modo compacto o cursor de 3 px muda de desenho conforme o terço. */
+function miniThumb(slider, offsets) {
+    const t = (slider.value - slider.min) / (slider.max - slider.min);
+    slider.style.setProperty("--thumb-x", `${offsets[t < 0.34 ? 0 : t < 0.67 ? 1 : 2]}px`);
 }
 
 function updateTransportUi() {
-    updateSleeve();
+    const loading = !!state.pendingPlayback;
     ui.lamps.play.classList.toggle("is-lit", state.playing);
     ui.lamps.pause.classList.toggle("is-lit", state.paused);
     ui.lamps.stop.classList.toggle("is-lit", !state.playing && !state.paused);
-    ui.timeButton.classList.toggle("is-blinking", state.paused);
-    $$(".wa-btn[data-cmd]").forEach((button) => {
-        const active =
-            (button.dataset.cmd === "play" && state.playing) ||
-            (button.dataset.cmd === "pause" && state.paused) ||
-            (button.dataset.cmd === "stop" && !state.playing && !state.paused);
-        button.classList.toggle("is-active", active);
-    });
+    /* Luz de trabalho: verde tocando, vermelha enquanto a faixa carrega. */
+    ui.work.hidden = !state.playing && !loading;
+    ui.work.classList.toggle("is-busy", loading);
+    ui.canvas.style.visibility = isActive() ? "" : "hidden";
+    updateTimeDisplay();
+    updateTrackMeta();
 }
 
 function updateTrackMeta() {
     const track = currentTrack();
-    if (!track) {
-        ui.kbps.textContent = "--";
-        ui.khz.textContent = "--";
-        ui.channels.textContent = "stereo";
+    if (!track || !isActive()) {
+        printText(ui.kbps, "");
+        printText(ui.khz, "");
+        ui.mono.classList.remove("is-lit");
+        ui.stereo.classList.remove("is-lit");
         return;
     }
     const rate = audio.ctx ? audio.ctx.sampleRate : 44100;
-    const kbps =
-        track.kind === "file" && track.file && track.duration
-            ? Math.round((track.file.size * 8) / track.duration / 1000)
-            : Math.round((rate * 16 * 2) / 1000);
-    ui.kbps.textContent = String(kbps);
-    ui.khz.textContent = String(Math.round(rate / 1000));
-    ui.channels.textContent = track.buffer && track.buffer.numberOfChannels === 1 ? "mono" : "stereo";
+    const size = track.file?.size || track.size;
+    const kbps = size && track.duration
+        ? Math.round((size * 8) / track.duration / 1000)
+        : Math.round((rate * 16 * 2) / 1000);
+    /* Só cabem três letras: acima de 999 o Winamp mostra em centenas ("14H"). */
+    printText(ui.kbps, kbps > 999 ? `${Math.floor(kbps / 100)}H` : String(kbps), "right");
+    ui.kbps.setAttribute("aria-label", `${kbps} kbps`);
+    printText(ui.khz, String(Math.round(rate / 1000)), "right");
+    ui.khz.setAttribute("aria-label", `${Math.round(rate / 1000)} kHz`);
+    const mono = track.buffer?.numberOfChannels === 1;
+    ui.mono.classList.toggle("is-lit", mono);
+    ui.stereo.classList.toggle("is-lit", !mono);
 }
 
 /* ==========================================================================
@@ -549,6 +713,8 @@ async function play(offset = state.position) {
     }
 
     cancelPendingPlayback();
+    applyAutoEq();
+    showCurrentTrack();
     const request = { track, offset, controller: new AbortController() };
     state.pendingPlayback = request;
     stopSource();
@@ -586,9 +752,9 @@ async function play(offset = state.position) {
         state.position = safeOffset;
         state.playing = true;
         state.paused = false;
+        track.broken = false;
 
-        setMarquee(`${trackLabel(track)} (${formatTime(track.duration)})`);
-        updateTrackMeta();
+        showCurrentTrack();
         renderPlaylist();
         updateTransportUi();
         startVisualizer();
@@ -608,18 +774,16 @@ async function play(offset = state.position) {
             showTip(`Não deu para tocar “${track.title}” (formato sem suporte?). Pulando para a próxima.`, 6000);
             state.pendingPlayback = null;
             state.index = pickNextIndex(1);
-            state.selected = state.index;
             state.position = 0;
             retryTimer = window.setTimeout(() => play(0), 300);
         } else {
-            setMarquee("Nenhuma faixa pôde ser tocada");
-            showTip("Nenhuma faixa da playlist pôde ser tocada. Restaure as demos (↺ demos) ou tente outro arquivo.", 8000);
+            showTip("Nenhuma faixa da playlist pôde ser tocada. Abra demo.m3u ou tente outro arquivo.", 8000);
             failedInARow = 0;
         }
     } finally {
         if (state.pendingPlayback === request) {
             state.pendingPlayback = null;
-            if (!state.playing) updateSleeve();
+            updateTransportUi();
         }
     }
 }
@@ -642,7 +806,6 @@ function pause() {
     state.playing = false;
     state.paused = true;
     updateTransportUi();
-    updateTimeDisplay();
     stopVisualizer();
     updateMediaSession();
 }
@@ -654,11 +817,7 @@ function stop() {
     state.paused = false;
     state.position = 0;
     updateTransportUi();
-    updateTimeDisplay();
     stopVisualizer();
-    drawIdleVisualizer();
-    const track = currentTrack();
-    if (track) setMarquee(`${trackLabel(track)} (${formatTime(track.duration)})`);
     updateMediaSession();
 }
 
@@ -699,16 +858,15 @@ function skip(step) {
     if (!state.tracks.length) return;
     const wasPlaying = state.playing || !!state.pendingPlayback;
     state.index = pickNextIndex(step);
-    state.selected = state.index;
     state.position = 0;
     stopSource();
     state.playing = false;
     state.paused = false;
     renderPlaylist();
     updateTransportUi();
-    updateTimeDisplay();
+    showCurrentTrack();
     if (wasPlaying) play(0);
-    else setMarquee(`${trackLabel(currentTrack())} (${formatTime(currentTrack().duration)})`);
+    else stopVisualizer();
 }
 
 function handleTrackEnd() {
@@ -720,11 +878,9 @@ function handleTrackEnd() {
         resetShuffle();
         state.playing = false;
         stop();
-        showTip("Fim da playlist.");
         return;
     }
     state.index = pickNextIndex(1);
-    state.selected = state.index;
     play(0);
 }
 
@@ -732,7 +888,6 @@ function playIndex(index) {
     if (index < 0 || index >= state.tracks.length) return;
     resetShuffle();
     state.index = index;
-    state.selected = index;
     state.position = 0;
     play(0);
 }
@@ -742,87 +897,136 @@ function playIndex(index) {
    ========================================================================== */
 
 const VIS_MODES = ["bars", "scope", "off"];
-const VIS_BARS = 19; // o Winamp 2 clássico desenha 19 colunas largas
+const VIS_WIDTH = 76;
+const VIS_HEIGHT = 16;
+const MAX_BARS = 75;
 let visFrame = 0;
 let freqData = null;
 let timeData = null;
-const barLevel = new Float32Array(VIS_BARS);
-const peakLevel = new Float32Array(VIS_BARS);
-const peakVel = new Float32Array(VIS_BARS);
+const barLevel = new Float32Array(MAX_BARS);
+const peakLevel = new Float32Array(MAX_BARS);
+const peakVel = new Float32Array(MAX_BARS);
+const peakHold = new Float32Array(MAX_BARS);
 let barBins = null;
-let visGradient = null;
 let lastVisAt = 0;
-let fallingFrames = 0;
 
-function resizeCanvas() {
-    const rect = ui.canvas.getBoundingClientRect();
-    if (!rect.width) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    ui.canvas.width = Math.round(rect.width * dpr);
-    ui.canvas.height = Math.round(rect.height * dpr);
-    visGradient = null;
-}
-
-let palette;
-function visualizerColors() {
-    if (palette) return palette;
-    const styles = getComputedStyle(ui.desktop);
-    palette = {
-        fg: styles.getPropertyValue("--wa-lcd-fg").trim() || "#21e654",
-        bg: styles.getPropertyValue("--wa-lcd-bg").trim() || "#050a06"
-    };
-    return palette;
-}
+/* Largas: 19 colunas de 3 px com 1 px de vão. Finas: 75 colunas de 1 px. */
+const barCount = () => (state.vis.thin ? MAX_BARS : 19);
 
 /* Mapeamento logarítmico em Hz: a coluna i cobre de f(i) a f(i+1), com
    f(x) = 40 Hz · (16 000 / 40)^(x / N). Cada coluna lê os bins da FFT
    nesse intervalo (bin = f · fftSize / sampleRate) — os graves ganham o
    mesmo espaço que os agudos, como no ouvido e no Winamp. */
 function computeBarBins() {
-    if (!audio.analyser || !audio.ctx) return;
+    const count = barCount();
+    if (barBins?.length === count + 1) return;
     const n = audio.analyser.frequencyBinCount;
     const hzPerBin = audio.ctx.sampleRate / audio.analyser.fftSize;
-    barBins = new Uint16Array(VIS_BARS + 1);
-    for (let i = 0; i <= VIS_BARS; i++) {
-        const f = 40 * Math.pow(16000 / 40, i / VIS_BARS);
+    barBins = new Uint16Array(count + 1);
+    for (let i = 0; i <= count; i++) {
+        const f = 40 * Math.pow(16000 / 40, i / count);
         barBins[i] = Math.min(n - 1, Math.max(1, Math.round(f / hzPerBin)));
     }
-    for (let i = 1; i <= VIS_BARS; i++) if (barBins[i] <= barBins[i - 1]) barBins[i] = Math.min(n - 1, barBins[i - 1] + 1);
+    for (let i = 1; i <= count; i++) if (barBins[i] <= barBins[i - 1]) barBins[i] = Math.min(n - 1, barBins[i - 1] + 1);
 }
 
-/* Gradiente clássico (verde → amarelo → vermelho) feito uma vez por resize/skin. */
-function getVisGradient() {
-    if (visGradient) return visGradient;
-    const { fg } = visualizerColors();
-    const h = ui.canvas.height;
-    visGradient = canvasCtx.createLinearGradient(0, h, 0, 0);
-    visGradient.addColorStop(0, fg);
-    visGradient.addColorStop(0.6, fg);
-    visGradient.addColorStop(0.8, "#e8e83a");
-    visGradient.addColorStop(1, "#ff4b2b");
-    return visGradient;
-}
-
-function drawIdleVisualizer() {
-    const { fg, bg } = visualizerColors();
-    const { width, height } = ui.canvas;
-    canvasCtx.fillStyle = bg;
-    canvasCtx.fillRect(0, 0, width, height);
-    canvasCtx.strokeStyle = fg;
-    canvasCtx.globalAlpha = 0.45;
-    canvasCtx.lineWidth = Math.max(1, height / 40);
-    canvasCtx.beginPath();
-    canvasCtx.moveTo(0, height / 2);
-    canvasCtx.lineTo(width, height / 2);
-    canvasCtx.stroke();
-    canvasCtx.globalAlpha = 1;
+/* Fundo do viscolor.txt: cor 0 chapada e a cor 1 nos pixels de ordem par,
+   alinhada com a malha do visor ao redor. */
+function paintVisBackground(g) {
+    g.fillStyle = skin.vis[0];
+    g.fillRect(0, 0, VIS_WIDTH, VIS_HEIGHT);
+    g.fillStyle = skin.vis[1];
+    for (let y = 1; y < VIS_HEIGHT; y += 2) for (let x = 0; x < VIS_WIDTH; x += 2) g.fillRect(x, y, 1, 1);
 }
 
 /* Física das barras (por segundo, independente do refresh):
      subida instantânea, queda da barra 3,2 alturas/s;
      pico ("cap") segura 0,35 s e cai com gravidade g = 2,2 alturas/s².
    Zero alocação por frame: tudo em typed arrays reaproveitados. */
-const peakHold = new Float32Array(VIS_BARS);
+function stepBars(dt, live) {
+    if (!freqData) freqData = new Uint8Array(audio.analyser.frequencyBinCount);
+    computeBarBins();
+    if (live) audio.analyser.getByteFrequencyData(freqData);
+    let moving = false;
+    for (let i = 0; i < barCount(); i++) {
+        let target = 0;
+        if (live) {
+            let max = 0;
+            for (let j = barBins[i]; j < barBins[i + 1]; j++) if (freqData[j] > max) max = freqData[j];
+            target = max / 255;
+        }
+        const fall = barLevel[i] - 3.2 * dt;
+        barLevel[i] = target > fall ? target : Math.max(0, fall);
+        if (barLevel[i] >= peakLevel[i]) {
+            peakLevel[i] = barLevel[i];
+            peakVel[i] = 0;
+            peakHold[i] = 0.35;
+        } else if (peakHold[i] > 0) {
+            peakHold[i] -= dt;
+        } else {
+            peakVel[i] += 2.2 * dt;
+            peakLevel[i] = Math.max(barLevel[i], peakLevel[i] - peakVel[i] * dt);
+        }
+        if (peakLevel[i] > 0.002) moving = true;
+    }
+    return moving;
+}
+
+/* Cores 2 a 17 do viscolor.txt, uma por linha. Normal: a cor é da altura na
+   tela. Fire: o topo de cada barra é sempre a cor mais quente. Line: a barra
+   inteira usa a cor do próprio topo. */
+function drawBars(g) {
+    const thin = state.vis.thin;
+    const width = thin ? 1 : 3;
+    const pitch = thin ? 1 : 4;
+    const { style, peaks } = state.vis;
+    for (let i = 0; i < barCount(); i++) {
+        const h = Math.round(barLevel[i] * VIS_HEIGHT);
+        const top = VIS_HEIGHT - h;
+        for (let y = top; y < VIS_HEIGHT; y++) {
+            const row = style === "fire" ? y - top : style === "line" ? top : y;
+            g.fillStyle = skin.vis[2 + row];
+            g.fillRect(i * pitch, y, width, 1);
+        }
+        const peak = Math.round(peakLevel[i] * VIS_HEIGHT);
+        if (peaks && peak > 0) {
+            g.fillStyle = skin.vis[23];
+            g.fillRect(i * pitch, Math.max(0, VIS_HEIGHT - peak - 1), width, 1);
+        }
+    }
+}
+
+/* Osciloscópio: 75 amostras; as cores 18 a 22 clareiam do meio para fora. */
+function drawScope(g) {
+    if (!timeData) timeData = new Uint8Array(audio.analyser.fftSize);
+    audio.analyser.getByteTimeDomainData(timeData);
+    const step = Math.floor(timeData.length / 2 / MAX_BARS);
+    let last = null;
+    for (let x = 0; x < MAX_BARS; x++) {
+        const y = Math.max(0, Math.min(VIS_HEIGHT - 1, Math.round(7.5 - ((timeData[x * step] - 128) / 128) * 9)));
+        let from = y;
+        let to = y;
+        if (state.vis.scope === "solid") [from, to] = y < 8 ? [y, 7] : [8, y];
+        else if (state.vis.scope === "lines" && last !== null && last !== y) [from, to] = y > last ? [last + 1, y] : [y, last - 1];
+        g.fillStyle = skin.vis[18 + Math.min(4, Math.floor(Math.abs(y - 7.5) / 1.6))];
+        g.fillRect(x, from, 1, to - from + 1);
+        last = y;
+    }
+}
+
+/* Versões reduzidas: 38 × 5 no modo compacto e o quadro da playlist larga. */
+function drawMiniVis() {
+    if (windows.isShaded("main")) {
+        const g = ui.miniVis;
+        g.clearRect(0, 0, 38, 5);
+        if (isActive() && state.vis.mode !== "off") g.drawImage(ui.canvas, 0, 0, VIS_WIDTH, VIS_HEIGHT, 0, 0, 38, 5);
+    }
+    if (!ui.footVis.hidden) {
+        const g = $("canvas", ui.footVis).getContext("2d");
+        g.clearRect(0, 0, 72, 16);
+        if (isActive() && (!windows.isOpen("main") || windows.isShaded("main"))) g.drawImage(ui.canvas, 0, 0);
+    }
+}
 
 function drawVisualizer(now) {
     visFrame = requestAnimationFrame(drawVisualizer);
@@ -831,138 +1035,52 @@ function drawVisualizer(now) {
     if (reduceMotion.matches && now - lastVisAt < 66) return;
     const dt = Math.min(0.05, Math.max(0.001, (now - (lastVisAt || now - 16)) / 1000));
     lastVisAt = now;
+    let moving = state.playing;
+    if (state.vis.mode === "bars") moving = stepBars(dt, state.playing) || moving;
+    paintVisBackground(canvasCtx);
+    if (state.vis.mode === "bars") drawBars(canvasCtx);
+    else if (state.playing) drawScope(canvasCtx);
+    drawMiniVis();
+    // Pausado: deixa as barras caírem e então desliga o laço.
+    if (!moving) haltVisualizer();
+}
 
-    const { fg, bg } = visualizerColors();
-    const { width, height } = ui.canvas;
-    canvasCtx.fillStyle = bg;
-    canvasCtx.fillRect(0, 0, width, height);
-    const live = state.playing;
-
-    if (state.visMode === "bars") {
-        if (!freqData || freqData.length !== audio.analyser.frequencyBinCount) freqData = new Uint8Array(audio.analyser.frequencyBinCount);
-        if (!barBins) computeBarBins();
-        if (live) audio.analyser.getByteFrequencyData(freqData);
-        const gap = Math.max(1, Math.round(width / 120));
-        const barWidth = (width - gap * (VIS_BARS - 1)) / VIS_BARS;
-        const capH = Math.max(2, Math.round(height / 28));
-        let anyMoving = false;
-        canvasCtx.fillStyle = getVisGradient();
-        for (let i = 0; i < VIS_BARS; i++) {
-            let target = 0;
-            if (live) {
-                let max = 0;
-                for (let j = barBins[i]; j < barBins[i + 1]; j++) if (freqData[j] > max) max = freqData[j];
-                target = max / 255;
-            }
-            const fall = barLevel[i] - 3.2 * dt;
-            barLevel[i] = target > fall ? target : Math.max(0, fall);
-            if (barLevel[i] >= peakLevel[i]) {
-                peakLevel[i] = barLevel[i];
-                peakVel[i] = 0;
-                peakHold[i] = 0.35;
-            } else if (peakHold[i] > 0) {
-                peakHold[i] -= dt;
-            } else {
-                peakVel[i] += 2.2 * dt;
-                peakLevel[i] = Math.max(barLevel[i], peakLevel[i] - peakVel[i] * dt);
-            }
-            if (barLevel[i] > 0.002 || peakLevel[i] > 0.002) anyMoving = true;
-            const x = i * (barWidth + gap);
-            const h = barLevel[i] * height;
-            if (h > 0.5) canvasCtx.fillRect(x, height - h, barWidth, h);
-        }
-        // Uma passada horizontal por nível separa os LEDs de todas as bandas.
-        const pitch = Math.max(3, Math.round(height / 14));
-        canvasCtx.fillStyle = bg;
-        for (let y = height - pitch; y > 0; y -= pitch) {
-            canvasCtx.fillRect(0, y, width, Math.max(1, Math.round(pitch / 4)));
-        }
-        canvasCtx.fillStyle = "#d8d8d8";
-        for (let i = 0; i < VIS_BARS; i++) {
-            if (peakLevel[i] <= 0.01) continue;
-            const x = i * (barWidth + gap);
-            canvasCtx.fillRect(x, Math.max(0, height - peakLevel[i] * height - capH), barWidth, capH);
-        }
-        // Parado: deixa as barras caírem e então desliga o laço.
-        if (!live) {
-            fallingFrames += 1;
-            if (!anyMoving || fallingFrames > 240) stopVisualizer(true);
-        }
-    } else if (state.visMode === "scope") {
-        if (!live) { stopVisualizer(true); return; }
-        if (!timeData || timeData.length !== audio.analyser.fftSize) timeData = new Uint8Array(audio.analyser.fftSize);
-        audio.analyser.getByteTimeDomainData(timeData);
-        canvasCtx.strokeStyle = fg;
-        canvasCtx.lineWidth = Math.max(1.5, height / 30);
-        canvasCtx.beginPath();
-        // 1 ponto por pixel basta (2048 amostras em 300 px seria desperdício).
-        const step = Math.max(1, Math.floor(timeData.length / width));
-        for (let i = 0, x = 0; i < timeData.length; i += step, x++) {
-            const px = (i / (timeData.length - 1)) * width;
-            const y = (1 - timeData[i] / 255) * height;
-            if (x === 0) canvasCtx.moveTo(px, y);
-            else canvasCtx.lineTo(px, y);
-        }
-        canvasCtx.stroke();
-    }
+function haltVisualizer() {
+    cancelAnimationFrame(visFrame);
+    visFrame = 0;
 }
 
 function startVisualizer() {
-    fallingFrames = 0;
-    if (visFrame || state.visMode === "off" || document.hidden) return;
-    if (!state.playing && state.visMode !== "bars") return;
+    if (visFrame || state.vis.mode === "off" || document.hidden) return;
     lastVisAt = 0;
     visFrame = requestAnimationFrame(drawVisualizer);
 }
 
-/* force=true para já (aba oculta / modo off); senão as barras descem suaves. */
-function stopVisualizer(force) {
-    if (!visFrame) return;
-    if (!force && state.visMode === "bars" && !document.hidden && !reduceMotion.matches) {
-        fallingFrames = 0;
-        return; // o próprio laço percebe que parou de tocar e encerra
-    }
-    cancelAnimationFrame(visFrame);
-    visFrame = 0;
-    if (state.visMode === "off" || !state.playing) {
-        barLevel.fill(0);
-        peakLevel.fill(0);
-        drawIdleVisualizer();
-    }
+/* Ao parar de vez o visor apaga; em pausa o próprio laço baixa as barras. */
+function stopVisualizer() {
+    if (isActive() && state.vis.mode !== "off") return;
+    haltVisualizer();
+    barLevel.fill(0);
+    peakLevel.fill(0);
+    canvasCtx.clearRect(0, 0, VIS_WIDTH, VIS_HEIGHT);
+    drawMiniVis();
+}
+
+function setVis(change) {
+    Object.assign(state.vis, change);
+    barBins = null;
+    barLevel.fill(0);
+    peakLevel.fill(0);
+    const names = { bars: "espectro", scope: "osciloscópio", off: "desligado" };
+    ui.canvas.setAttribute("aria-label", `Visualizador de áudio: ${names[state.vis.mode]}`);
+    if (state.vis.mode === "off") stopVisualizer();
+    else if (isActive()) startVisualizer();
+    savePrefs();
 }
 
 /* ==========================================================================
    9b. MEDIA SESSION — controles na tela de bloqueio, fones e teclas de mídia
    ========================================================================== */
-
-let displayedTrack = null;
-let shownBuffer = null;
-function updateSleeve() {
-    const track = currentTrack();
-    $("#wa-sleeve").hidden = !track;
-    $("#wa-up").disabled = state.selected <= 0;
-    $("#wa-down").disabled = state.selected >= state.tracks.length - 1;
-    if (!track) {
-        displayedTrack = shownBuffer = null;
-        return;
-    }
-    if (displayedTrack !== track) {
-        $("#wa-cover").src = cover(SONGS.indexOf(track.song));
-        $("#wa-cover-title").textContent = track.title;
-        const info = track.song ? track.song.bpm + " BPM · " + track.song.bars + " compassos"
-            : track.file.name.split(".").pop().toUpperCase();
-        $("#wa-track-info").textContent = track.artist + " · " + info;
-        displayedTrack = track;
-    }
-    if (shownBuffer !== track.buffer) {
-        drawPeaks($("#wa-peaks"), track.buffer);
-        shownBuffer = track.buffer;
-    }
-    const status = state.playing ? "Tocando" : state.paused ? "Em pausa" : state.pendingPlayback ? "Carregando" : "Parado";
-    $("#wa-track-number").textContent = "Faixa " + String(state.index + 1).padStart(2, "0") + " / " + status;
-    $("#wa-wave-seek").disabled = !track.duration;
-    updateTimeDisplay();
-}
 
 let mediaSessionBound = false;
 function bindMediaSession() {
@@ -1000,7 +1118,7 @@ function updateMediaSession() {
             const art = cover(SONGS.indexOf(track.song));
             ms.metadata = new MediaMetadata({
                 title: track.title,
-                artist: track.artist,
+                artist: track.artist || "Arquivo local",
                 album: "Winamp JS · Diogo Paulino",
                 artwork: art ? [{ src: art, sizes: "256x256", type: "image/png" }] : []
             });
@@ -1042,104 +1160,244 @@ function seekBy(delta) {
    ========================================================================== */
 
 function renderPlaylist() {
-    updateSleeve();
     const fragment = document.createDocumentFragment();
-    let total = 0;
-
+    const digits = String(state.tracks.length).length;
     state.tracks.forEach((track, index) => {
-        total += track.duration || 0;
         const item = document.createElement("li");
         item.className = "wa-pl-item";
         item.dataset.index = String(index);
         item.setAttribute("role", "option");
         item.id = `wa-pl-item-${index}`;
-        item.setAttribute("aria-selected", String(index === state.selected));
         item.classList.toggle("is-current", index === state.index);
-        item.classList.toggle("is-selected", index === state.selected);
         item.classList.toggle("is-broken", !!track.broken);
-
-        const number = document.createElement("span");
-        number.className = "wa-pl-index";
-        number.textContent = `${index + 1}.`;
 
         const name = document.createElement("span");
         name.className = "wa-pl-name";
-        name.textContent = trackLabel(track);
+        /* Números alinhados à direita: o espaço de figura tem a largura do algarismo. */
+        name.textContent = `${String(index + 1).padStart(digits, "\u2007")}. ${trackLabel(track)}`;
 
         const time = document.createElement("span");
         time.className = "wa-pl-time";
-        time.textContent = formatTime(track.duration);
+        time.textContent = track.duration ? formatTime(track.duration) : "";
 
-        item.append(number, name, time);
+        item.append(name, time);
         fragment.appendChild(item);
     });
-
+    const top = ui.playlist.scrollTop;
     ui.playlist.replaceChildren(fragment);
-    ui.playlist.setAttribute("aria-activedescendant", state.tracks.length ? `wa-pl-item-${state.selected}` : "");
-    ui.playlistEmpty.hidden = state.tracks.length > 0;
-    ui.playlistCount.textContent = String(state.tracks.length);
-    ui.playlistTotal.textContent = formatTime(total);
+    ui.playlist.scrollTop = top;
+    paintSelection();
+    syncScroll();
+    paintStrip();
 }
 
-function loadFiles(fileList) {
-    const files = Array.from(fileList).filter(
+/* Atualiza só as classes: recriar as linhas no meio de um clique mataria o
+   duplo clique e o arraste. */
+function paintSelection() {
+    [...ui.playlist.children].forEach((item, index) => {
+        const selected = state.selection.has(state.tracks[index]);
+        item.classList.toggle("is-selected", selected);
+        item.classList.toggle("is-cursor", index === state.cursor);
+        item.setAttribute("aria-selected", String(selected));
+    });
+    ui.playlist.setAttribute("aria-activedescendant", state.tracks.length ? `wa-pl-item-${state.cursor}` : "");
+    paintTotal();
+}
+
+/* Rodapé: tempo das selecionadas / tempo de todas. O "+" avisa que ainda há
+   faixa com duração desconhecida. */
+function paintTotal() {
+    const sum = (tracks) => {
+        const seconds = tracks.reduce((total, track) => total + Math.floor(track.duration || 0), 0);
+        return `${formatTime(seconds)}${tracks.some((track) => !track.duration) ? "+" : ""}`;
+    };
+    const text = `${sum(state.tracks.filter((track) => state.selection.has(track)))}/${sum(state.tracks)}`;
+    printText(ui.playlistTotal, text);
+    ui.playlistTotal.setAttribute("aria-label", `Selecionadas e total: ${text}`);
+}
+
+/* Alça da rolagem: percurso = altura da lista − 18 px da alça. */
+function syncScroll() {
+    const { scrollTop, scrollHeight, clientHeight } = ui.playlist;
+    const range = scrollHeight - clientHeight;
+    const travel = clientHeight - 18;
+    ui.playlistHandle.style.top = `${range > 0 ? Math.round((scrollTop / range) * travel) : 0}px`;
+}
+
+const rowHeight = () => ui.playlist.firstElementChild?.offsetHeight || 13;
+
+function revealCursor() {
+    const item = ui.playlist.children[state.cursor];
+    if (!item) return;
+    const top = item.offsetTop - 3;
+    if (top < ui.playlist.scrollTop) ui.playlist.scrollTop = top;
+    const bottom = item.offsetTop + item.offsetHeight - ui.playlist.clientHeight;
+    if (bottom > ui.playlist.scrollTop) ui.playlist.scrollTop = bottom;
+}
+
+function select(tracks, cursor = state.cursor) {
+    state.selection = new Set(tracks);
+    state.cursor = Math.max(0, Math.min(cursor, state.tracks.length - 1));
+    paintSelection();
+}
+
+function loadFiles(fileList, { playNow = true } = {}) {
+    const files = Array.from(fileList);
+    const wsz = files.find((file) => /\.(wsz|zip)$/i.test(file.name));
+    if (wsz) return loadSkinFile(wsz);
+    const list = files.find((file) => /\.(m3u8?|pls)$/i.test(file.name));
+    if (list) return loadPlaylistFile(list, files);
+
+    const songs = files.filter(
         (file) => file.type.startsWith("audio/") || /\.(mp3|wav|ogg|m4a|aac|flac|opus|weba)$/i.test(file.name)
     );
-    if (!files.length) {
+    if (!songs.length) {
         showTip("Nenhum arquivo de áudio compatível foi encontrado.");
         return;
     }
     const firstNew = state.tracks.length;
-    state.tracks.push(...files.map(makeFileTrack));
-    renderPlaylist();
-    showTip(`${files.length} ${files.length === 1 ? "música carregada" : "músicas carregadas"} do seu computador.`);
-    playIndex(firstNew);
+    addTracks(songs.map(makeFileTrack));
+    if (playNow) playIndex(firstNew);
 }
 
-function restoreDemoPlaylist(announce = true) {
+function addTracks(tracks) {
+    state.tracks.push(...tracks);
+    resetShuffle();
+    renderPlaylist();
+    tracks.filter((track) => track.kind !== "song").forEach(probeDuration);
+}
+
+/* Lê a duração sem decodificar o arquivo inteiro. */
+function probeDuration(track) {
+    const probe = new Audio();
+    const url = track.file ? URL.createObjectURL(track.file) : track.url;
+    const done = () => {
+        if (track.file) URL.revokeObjectURL(url);
+        probe.removeAttribute("src");
+    };
+    probe.preload = "metadata";
+    probe.addEventListener("loadedmetadata", () => {
+        if (!track.duration && Number.isFinite(probe.duration)) {
+            track.duration = probe.duration;
+            renderPlaylist();
+            if (track === currentTrack()) showCurrentTrack();
+        }
+        done();
+    }, { once: true });
+    probe.addEventListener("error", done, { once: true });
+    probe.src = url;
+}
+
+function replacePlaylist(tracks) {
     cancelPendingPlayback();
     stopSource();
     resetShuffle();
-    state.tracks = SONGS.map(makeSongTrack);
     bufferOrder.length = 0;
+    state.tracks = [];
+    state.selection = new Set();
     state.index = 0;
-    state.selected = 0;
+    state.cursor = 0;
     state.position = 0;
     state.playing = false;
     state.paused = false;
-    renderPlaylist();
+    addTracks(tracks);
     updateTransportUi();
-    updateTimeDisplay();
-    setMarquee(`${trackLabel(currentTrack())} (${formatTime(currentTrack().duration)})`);
-    if (announce) showTip("Playlist demo restaurada.");
+    stopVisualizer();
+    showCurrentTrack();
 }
 
-function removeSelected() {
-    if (!state.tracks.length) return;
-    const removingCurrent = state.selected === state.index;
+const restoreDemoPlaylist = () => replacePlaylist(SONGS.map(makeSongTrack));
+
+function removeTracks(doomed) {
+    if (!doomed.size) return;
+    const current = currentTrack();
+    const wasPlaying = state.playing || !!state.pendingPlayback;
+    const before = state.tracks.slice(0, state.index).filter((track) => !doomed.has(track)).length;
     resetShuffle();
-    state.tracks.splice(state.selected, 1);
-    bufferOrder.length = 0;
+    state.tracks = state.tracks.filter((track) => !doomed.has(track));
+    for (const track of doomed) if (bufferOrder.includes(track)) bufferOrder.splice(bufferOrder.indexOf(track), 1);
+    state.selection = new Set();
 
-    if (!state.tracks.length) {
+    if (doomed.has(current)) {
         stop();
-        state.index = 0;
-        state.selected = 0;
-        setMarquee("Playlist vazia — carregue músicas ou restaure as demos");
-        renderPlaylist();
-        return;
+        state.index = Math.max(0, Math.min(before, state.tracks.length - 1));
+        if (wasPlaying && state.tracks.length) play(0);
+    } else {
+        state.index = Math.max(0, state.tracks.indexOf(current));
     }
-
-    state.selected = Math.min(state.selected, state.tracks.length - 1);
-    if (removingCurrent) {
-        state.index = state.selected;
-        state.position = 0;
-        if (state.playing || state.pendingPlayback) play(0);
-        else stop();
-    } else if (state.index > state.selected) {
-        state.index -= 1;
-    }
+    state.cursor = Math.max(0, Math.min(state.cursor, state.tracks.length - 1));
     renderPlaylist();
+    showCurrentTrack();
+}
+
+const removeSelected = () => removeTracks(new Set(state.selection));
+const cropSelected = () => removeTracks(new Set(state.tracks.filter((track) => !state.selection.has(track))));
+
+/* Reordena mantendo a faixa atual e a seleção. */
+function reorder(tracks) {
+    const current = currentTrack();
+    const cursor = state.tracks[state.cursor];
+    state.tracks = tracks;
+    state.index = Math.max(0, tracks.indexOf(current));
+    state.cursor = Math.max(0, tracks.indexOf(cursor));
+    resetShuffle();
+    renderPlaylist();
+    showCurrentTrack();
+}
+
+/* Move o bloco selecionado `step` posições, sem deixar sair das pontas. */
+function moveSelected(step) {
+    const tracks = [...state.tracks];
+    const chosen = tracks.map((track, i) => (state.selection.has(track) ? i : -1)).filter((i) => i >= 0);
+    if (!chosen.length || !step) return false;
+    if (step < 0 ? chosen[0] + step < 0 : chosen.at(-1) + step >= tracks.length) return false;
+    for (const from of step > 0 ? chosen.reverse() : chosen) tracks.splice(from + step, 0, ...tracks.splice(from, 1));
+    reorder(tracks);
+    return true;
+}
+
+function shuffled(list) {
+    const copy = [...list];
+    for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+}
+
+/* M3U: "#EXTINF:segundos,Artista - Título" e, na linha seguinte, a origem. As
+   demos usam "demo:<n>" e voltam ao abrir a lista de novo. */
+function savePlaylist() {
+    const lines = ["#EXTM3U"];
+    for (const track of state.tracks) {
+        lines.push(`#EXTINF:${Math.round(track.duration || -1)},${trackLabel(track)}`);
+        lines.push(track.song ? `demo:${SONGS.indexOf(track.song)}` : track.url || track.file.name);
+    }
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([`${lines.join("\r\n")}\r\n`], { type: "audio/x-mpegurl" }));
+    link.download = "playlist.m3u";
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+async function loadPlaylistFile(list, siblings = []) {
+    const lines = (await list.text()).split(/\r?\n/).map((line) => line.trim().replace(/^File\d+=/i, "")).filter(Boolean);
+    const local = new Map(siblings.map((file) => [file.name, file]));
+    const known = new Map(state.tracks.filter((track) => track.file).map((track) => [track.file.name, track.file]));
+    let missing = 0;
+    const tracks = [];
+    for (const line of lines) {
+        const demo = line.match(/^demo:(\d)$/);
+        const name = line.split(/[\\/]/).pop();
+        const file = local.get(name) || known.get(name);
+        if (demo && SONGS[demo[1]]) tracks.push(makeSongTrack(SONGS[demo[1]]));
+        else if (/^https?:\/\//i.test(line)) tracks.push(makeUrlTrack(line));
+        else if (file) tracks.push(makeFileTrack(file));
+        else if (/\.(mp3|wav|ogg|m4a|aac|flac|opus|weba)$/i.test(line)) missing++;
+    }
+    if (tracks.length) replacePlaylist(tracks);
+    if (missing) showTip(`${missing} ${missing === 1 ? "faixa ficou" : "faixas ficaram"} de fora: o navegador não abre arquivos do computador pela lista. Solte a playlist junto com as músicas.`, 8000);
+    else if (!tracks.length) showTip("Não há faixas nessa playlist.");
 }
 
 /* ==========================================================================
@@ -1154,109 +1412,587 @@ function smoothParam(param, value, immediate) {
 
 function applyVolume(immediate) {
     if (!audio.master) return;
-    const value = Number(ui.volume.value) / 100;
+    const value = state.volume / 100;
     smoothParam(audio.master.gain, value * value * 0.9, immediate); // curva perceptual
 }
 
 function applyBalance(immediate) {
     if (!audio.panner || !("pan" in audio.panner)) return;
-    smoothParam(audio.panner.pan, Number(ui.balance.value) / 100, immediate);
+    smoothParam(audio.panner.pan, state.balance / 100, immediate);
 }
 
 function applyEq(immediate) {
     if (!audio.filters.length) return;
-    const sliders = $$("input[data-band]", ui.eqBands);
-    sliders.forEach((slider, index) => {
-        smoothParam(audio.filters[index].gain, state.eqOn ? Number(slider.value) : 0, immediate);
+    state.bands.forEach((gain, index) => {
+        smoothParam(audio.filters[index].gain, state.eqOn ? gain : 0, immediate);
     });
-    const preamp = state.eqOn ? Number(ui.preamp.value) : 0;
+    const preamp = state.eqOn ? state.preamp : 0;
     smoothParam(audio.preamp.gain, Math.pow(10, preamp / 20), immediate); // dB → ganho linear
 }
 
+/* O trilho tem 28 quadros, do verde ao vermelho: quadro = nível · 27. No
+   balanço o nível é a distância do centro. */
+function paintLevels() {
+    for (const slider of $$("[data-level]")) {
+        const volume = slider.dataset.level === "volume";
+        const value = volume ? state.volume : state.balance;
+        slider.value = String(value);
+        slider.style.setProperty("--frame", Math.round((Math.abs(value) / 100) * 27));
+        slider.setAttribute("aria-valuetext", volume ? `${value}%` : balanceText());
+    }
+    miniThumb($(".wa-mini-volume"), [-1, -4, -7]);
+    miniThumb($(".wa-mini-balance"), [-11, -14, -17]);
+}
+
+const balanceText = () => (state.balance === 0 ? "centro" : `${Math.abs(state.balance)}% ${state.balance < 0 ? "à esquerda" : "à direita"}`);
+
+function setVolume(value) {
+    state.volume = Math.max(0, Math.min(100, Math.round(value)));
+    ensureAudio();
+    applyVolume();
+    paintLevels();
+    flashMarquee(`Volume: ${state.volume}%`);
+    savePrefs();
+}
+
+function setBalance(value) {
+    state.balance = Math.abs(value) < 12 ? 0 : Math.round(value); // encaixa no centro
+    ensureAudio();
+    applyBalance();
+    paintLevels();
+    flashMarquee(state.balance === 0 ? "Balance: Center" : `Balance: ${Math.abs(state.balance)}% ${state.balance < 0 ? "Left" : "Right"}`);
+    savePrefs();
+}
+
+const bandName = (index) => (index < 0 ? "Preamp" : EQ_BANDS[index].label);
+
 function buildEqBands() {
     const fragment = document.createDocumentFragment();
-    EQ_BANDS.forEach((band, index) => {
-        const label = document.createElement("label");
-        label.className = "wa-eq-band";
+    for (let index = -1; index < EQ_BANDS.length; index++) {
+        const band = document.createElement("label");
+        band.className = "wa-band";
+        band.style.left = `${index < 0 ? 21 : 78 + index * 18}px`;
+        const track = document.createElement("span");
+        track.className = "wa-band-track";
+        const thumb = document.createElement("span");
+        thumb.className = "wa-band-thumb";
+        track.append(thumb);
 
         const input = document.createElement("input");
         input.type = "range";
         input.min = "-12";
         input.max = "12";
-        input.step = "1";
-        input.value = "0";
+        input.step = "0.4";
         input.dataset.band = String(index);
-        input.setAttribute("aria-label", `Banda de ${band.freq >= 1000 ? `${band.freq / 1000} kHz` : `${band.freq} Hz`}`);
-
-        const caption = document.createElement("span");
-        caption.className = "wa-eq-band-label";
-        caption.textContent = band.label;
-
-        label.append(input, caption);
-        fragment.appendChild(label);
-    });
+        input.setAttribute("aria-label", index < 0 ? "Pré-amplificação" : `Banda de ${bandName(index)}`);
+        band.append(track, input);
+        fragment.appendChild(band);
+    }
     ui.eqBands.replaceChildren(fragment);
 }
 
-function applyPreset(name) {
-    const values = EQ_PRESETS[name] || EQ_PRESETS.flat;
-    $$("input[data-band]", ui.eqBands).forEach((slider, index) => {
-        slider.value = String(values[index]);
-    });
-    ui.preamp.value = "0";
+/* Posição do cursor: 51 px de percurso para 24 dB. Quadro do trilho: 28
+   cores, −12 dB no verde e +12 dB no vermelho. */
+function paintEq() {
+    for (const input of $$("input[data-band]", ui.eqBands)) {
+        const index = Number(input.dataset.band);
+        const gain = index < 0 ? state.preamp : state.bands[index];
+        const level = (gain + 12) / 24;
+        const frame = Math.round(level * 27);
+        const [track] = input.parentElement.children;
+        track.style.backgroundPosition = `${-13 - (frame % 14) * 15}px ${-164 - Math.floor(frame / 14) * 65}px`;
+        track.firstElementChild.style.top = `${Math.floor((1 - level) * 51)}px`;
+        input.value = String(gain);
+        input.setAttribute("aria-valuetext", `${gain.toFixed(1).replace(".", ",")} dB`);
+    }
+    ui.eqOn.setAttribute("aria-pressed", String(state.eqOn));
+    ui.eqAuto.setAttribute("aria-pressed", String(state.eqAuto));
+    paintEqGraph();
+}
+
+/* Curva do gráfico: spline cúbica natural pelas dez bandas, com os pontos em
+   x = 2 + 12·i e y = (1 − nível) · 18. */
+function paintEqGraph() {
+    const g = ui.eqGraph;
+    const sheet = skin.sheets.eqmain;
+    g.clearRect(0, 0, 113, 19);
+    g.drawImage(sheet, 0, 294, 113, 19, 0, 0, 113, 19);
+    const rowOf = (gain) => Math.max(0, Math.min(18, Math.round((1 - (gain + 12) / 24) * 18)));
+    g.drawImage(sheet, 0, 314, 113, 1, 0, rowOf(state.preamp), 113, 1);
+
+    const n = state.bands.length;
+    const second = new Float64Array(n);
+    const upper = new Float64Array(n);
+    for (let i = 1; i < n - 1; i++) {
+        const p = 0.5 * second[i - 1] + 2;
+        second[i] = -0.5 / p;
+        upper[i] = (3 * (state.bands[i + 1] - 2 * state.bands[i] + state.bands[i - 1]) - 0.5 * upper[i - 1]) / p;
+    }
+    second[n - 1] = 0;
+    for (let i = n - 2; i >= 0; i--) second[i] = second[i] * second[i + 1] + upper[i];
+    let last = null;
+    for (let x = 0; x <= (n - 1) * 12; x++) {
+        const i = Math.min(n - 2, Math.floor(x / 12));
+        const b = x / 12 - i;
+        const a = 1 - b;
+        const y = rowOf(a * state.bands[i] + b * state.bands[i + 1]
+            + ((a ** 3 - a) * second[i] + (b ** 3 - b) * second[i + 1]) / 6);
+        const from = last === null ? y : Math.min(y, last < y ? last + 1 : y);
+        const to = last === null ? y : Math.max(y, last > y ? last - 1 : y);
+        for (let row = from; row <= to; row++) g.drawImage(sheet, 115, 294 + row, 1, 1, 2 + x, row, 1, 1);
+        last = y;
+    }
+}
+
+function setBand(index, gain) {
+    if (index < 0) state.preamp = gain;
+    else state.bands[index] = gain;
+    ensureAudio();
     applyEq();
+    paintEq();
+    flashMarquee(`EQ: ${bandName(index)} ${gain >= 0 ? "+" : ""}${gain.toFixed(1)} dB`);
+    savePrefs();
+}
+
+function setEq({ bands = state.bands, preamp = state.preamp }) {
+    state.bands = [...bands];
+    state.preamp = preamp;
+    applyEq();
+    paintEq();
+    savePrefs();
+}
+
+/* Com AUTO aceso, cada faixa carrega o preset salvo para ela. */
+const eqKey = (track) => (track ? trackLabel(track).toLowerCase() : "");
+function applyAutoEq() {
+    const saved = state.eqAuto && state.autoPresets[eqKey(currentTrack())];
+    if (saved) setEq(saved);
 }
 
 /* ==========================================================================
-   12. JANELAS, SKINS E CHROME DO DESKTOP
+   12. MENUS
    ========================================================================== */
 
-function toggleWindow(key, force) {
-    const target = key === "eq" ? ui.eqWindow : ui.plWindow;
-    const button = $(`[data-window-toggle="${key}"]`);
-    const visible = typeof force === "boolean" ? force : target.hidden;
-    target.hidden = !visible;
-    button.classList.toggle("is-on", visible);
-    button.setAttribute("aria-pressed", String(visible));
+const sampleClick = (input) => () => input.click();
+
+const playbackItems = () => [
+    { label: "&Previous", hotkey: "Z", action: () => skip(-1) },
+    { label: "P&lay", hotkey: "X", action: () => command("play") },
+    { label: "P&ause", hotkey: "C", action: pause },
+    { label: "&Stop", hotkey: "V", action: stop },
+    { label: "&Next", hotkey: "B", action: () => skip(1) },
+    "-",
+    { label: "&Back 5 seconds", hotkey: "Left", action: () => seekBy(-5) },
+    { label: "&Fwd 5 seconds", hotkey: "Right", action: () => seekBy(5) },
+    "-",
+    { label: "S&tart of list", hotkey: "Ctrl+Z", action: () => playIndex(0) },
+    { label: "&Jump to file", hotkey: "J", action: openJump }
+];
+
+const skinItems = () => [
+    { label: "&Skin browser...", hotkey: "Alt+S", action: () => ui.skinsDialog.showModal() },
+    { label: "&Load skin (.wsz)...", action: sampleClick(ui.skinInput) },
+    "-",
+    ...$$(".skin-choice:not([hidden])").map((choice) => ({
+        label: choice.textContent, radio: true, checked: choice.dataset.skin === state.skin, action: () => applySkin(choice.dataset.skin)
+    }))
+];
+
+const optionItems = () => [
+    { label: "&Skins", items: skinItems() },
+    "-",
+    { label: "Time &elapsed", radio: true, checked: state.timeMode === "elapsed", action: () => setTimeMode("elapsed") },
+    { label: "Time re&maining", radio: true, checked: state.timeMode === "remaining", action: () => setTimeMode("remaining") },
+    "-",
+    { label: "&Always on top", hotkey: "Ctrl+A", checked: state.onTop, action: () => command("on-top") },
+    { label: "&Double size", hotkey: "Ctrl+D", checked: windows.isZoomed(), action: () => command("double-size") },
+    "-",
+    { label: "&Repeat", hotkey: "R", checked: state.repeat, action: toggleRepeat },
+    { label: "S&huffle", hotkey: "S", checked: state.shuffle, action: toggleShuffle }
+];
+
+const visItems = () => {
+    const mode = (label, value) => ({ label, radio: true, checked: state.vis.mode === value, action: () => setVis({ mode: value }) });
+    const style = (label, value) => ({ label, radio: true, checked: state.vis.style === value, action: () => setVis({ style: value }) });
+    const scope = (label, value) => ({ label, radio: true, checked: state.vis.scope === value, action: () => setVis({ scope: value }) });
+    return [
+        { label: "&Visualization mode", items: [mode("&Spectrum analyzer", "bars"), mode("&Oscilloscope", "scope"), mode("O&ff", "off")] },
+        {
+            label: "&Analyzer mode", items: [
+                style("&Normal style", "normal"), style("&Fire style", "fire"), style("&Line style", "line"), "-",
+                { label: "&Peaks", checked: state.vis.peaks, action: () => setVis({ peaks: !state.vis.peaks }) }, "-",
+                { label: "&Thin bands", radio: true, checked: state.vis.thin, action: () => setVis({ thin: true }) },
+                { label: "Thi&ck bands", radio: true, checked: !state.vis.thin, action: () => setVis({ thin: false }) }
+            ]
+        },
+        { label: "&Scope mode", items: [scope("&Dot scope", "dots"), scope("&Line scope", "lines"), scope("&Solid scope", "solid")] }
+    ];
+};
+
+const windowItems = () => [
+    { label: "&Main Window", hotkey: "Alt+W", checked: windows.isOpen("main"), action: () => windows.toggle("main") },
+    { label: "Playlist &Editor", hotkey: "Alt+E", checked: windows.isOpen("pl"), action: () => windows.toggle("pl") },
+    { label: "Graphical E&Q", hotkey: "Alt+G", checked: windows.isOpen("eq"), action: () => windows.toggle("eq") }
+];
+
+const addItems = () => [
+    { label: "&File...", hotkey: "L", action: sampleClick(ui.fileInput) },
+    { label: "&Location...", hotkey: "Ctrl+L", action: () => ui.urlDialog.showModal() },
+    { label: "&Directory...", hotkey: "Shift+L", action: sampleClick(ui.folderInput) }
+];
+
+const mainItems = () => [
+    { label: "Nullsoft &Winamp...", action: () => ui.helpDialog.showModal() },
+    "-",
+    { label: "&Play", items: addItems() },
+    "-",
+    ...windowItems(),
+    "-",
+    { label: "&Options", items: optionItems() },
+    { label: "Play&back", items: playbackItems() },
+    { label: "&Visualization", items: visItems() },
+    "-",
+    { label: "&View file info...", hotkey: "Alt+3", action: openInfo },
+    { label: "E&xit", hotkey: "Alt+F4", action: () => command("exit") }
+];
+
+const presetItems = () => [
+    {
+        label: "&Load", items: [
+            ...Object.keys(EQ_PRESETS).map((name) => ({ label: name.replace("&", "+"), action: () => setEq({ bands: EQ_PRESETS[name], preamp: 0 }) })),
+            "-",
+            { label: "&Default", action: () => setEq({ bands: Array(10).fill(0), preamp: 0 }) }
+        ]
+    },
+    {
+        label: "&Save", items: [{
+            label: "&Auto-load preset for this track", disabled: !currentTrack(), action() {
+                state.autoPresets[eqKey(currentTrack())] = { bands: [...state.bands], preamp: state.preamp };
+                savePrefs();
+                flashMarquee("Auto preset saved");
+            }
+        }]
+    },
+    {
+        label: "&Delete", items: [{
+            label: "&Auto-load preset for this track", disabled: !state.autoPresets[eqKey(currentTrack())], action() {
+                delete state.autoPresets[eqKey(currentTrack())];
+                savePrefs();
+            }
+        }]
+    }
+];
+
+const byTitle = (a, b) => trackLabel(a).localeCompare(trackLabel(b), "pt-BR", { numeric: true });
+const sortItems = () => [
+    { label: "Sort list by &title", action: () => reorder([...state.tracks].sort(byTitle)) },
+    { label: "Sort list by &length", action: () => reorder([...state.tracks].sort((a, b) => (a.duration || 0) - (b.duration || 0))) },
+    "-",
+    { label: "&Reverse list", action: () => reorder([...state.tracks].reverse()) },
+    { label: "R&andomize list", action: () => reorder(shuffled(state.tracks)) }
+];
+
+const optsItems = () => [
+    { label: "Move selection &up", hotkey: "Alt+Up", disabled: !state.selection.size, action: () => moveSelected(-1) },
+    { label: "Move selection &down", hotkey: "Alt+Down", disabled: !state.selection.size, action: () => moveSelected(1) }
+];
+
+/* Colunas de pledit.bmp: x do botão, x da régua e os itens de cima para baixo. */
+const PLAYLIST_MENUS = {
+    add: { col: 0, bar: 48, items: [["Add URL", () => ui.urlDialog.showModal()], ["Add dir", sampleClick(ui.folderInput)], ["Add file", sampleClick(ui.fileInput)]] },
+    rem: {
+        col: 54, bar: 100, items: [
+            ["Remove all", () => removeTracks(new Set(state.tracks))], ["Crop selected", cropSelected], ["Remove selected", removeSelected],
+            ["Remove dead files", () => removeTracks(new Set(state.tracks.filter((track) => track.broken)))]
+        ]
+    },
+    sel: {
+        col: 104, bar: 150, items: [
+            ["Invert selection", () => select(state.tracks.filter((track) => !state.selection.has(track)))],
+            ["Select none", () => select([])], ["Select all", () => select(state.tracks)]
+        ]
+    },
+    misc: { col: 154, bar: 200, items: [["Sort list", sortItems], ["File info", openInfo], ["Misc options", optsItems]] },
+    list: { col: 204, bar: 250, items: [["New list", () => removeTracks(new Set(state.tracks))], ["Save list", savePlaylist], ["Load list", sampleClick(ui.playlistInput)]] }
+};
+const NESTED = new Set([sortItems, optsItems]);
+
+let popup = null;
+function closePopup() {
+    popup?.remove();
+    popup = null;
+    document.removeEventListener("pointerdown", onPopupOutside, true);
+}
+function onPopupOutside(event) {
+    if (popup && !popup.contains(event.target) && !event.target.closest(`[data-pl-menu="${popup.dataset.menu}"]`)) closePopup();
 }
 
-function applySkin(key) {
-    ui.desktop.dataset.skin = key;
-    palette = null;
-    visGradient = null;
-    $$(".skin-choice").forEach((choice) => {
-        const selected = choice.dataset.skin === key;
-        choice.classList.toggle("is-selected", selected);
-        choice.setAttribute("aria-pressed", String(selected));
+function openPlaylistMenu(button) {
+    const name = button.dataset.plMenu;
+    const wasOpen = popup?.dataset.menu === name;
+    closePopup();
+    if (wasOpen) return;
+    const { col, bar, items } = PLAYLIST_MENUS[name];
+    const anchor = button.getBoundingClientRect();
+    /* No dedo, o mesmo menu em linhas de 44 px. */
+    if (coarseQuery.matches) {
+        openMenu(items.map(([label, action]) => (NESTED.has(action) ? { label, items: action() } : { label, action })),
+            { x: anchor.left, y: anchor.top, up: true, from: button, label: button.getAttribute("aria-label") });
+        return;
+    }
+    popup = document.createElement("div");
+    popup.className = "wa-pl-popup";
+    popup.dataset.menu = name;
+    popup.dataset.noDrag = "";
+    popup.setAttribute("role", "menu");
+    popup.style.cssText = `--col:${col};--bar:${bar};height:${items.length * 18}px;bottom:12px;${name === "list" ? "right:22px" : `left:${button.offsetLeft}px`}`;
+    items.forEach(([label, action], row) => {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.title = label;
+        item.setAttribute("role", "menuitem");
+        item.setAttribute("aria-label", label);
+        item.style.cssText = `--row:${row};top:${row * 18}px`;
+        item.addEventListener("click", () => {
+            const { right, top } = item.getBoundingClientRect();
+            closePopup();
+            if (NESTED.has(action)) openMenu(action(), { x: right, y: top, from: button, label });
+            else action();
+        });
+        popup.append(item);
     });
+    popup.addEventListener("keydown", (event) => {
+        const rows = [...popup.children];
+        const at = rows.indexOf(document.activeElement);
+        if (event.key === "ArrowDown") rows[(at + 1) % rows.length].focus();
+        else if (event.key === "ArrowUp") rows[(at - 1 + rows.length) % rows.length].focus();
+        else if (event.key === "Escape" || event.key === "Tab") {
+            closePopup();
+            button.focus();
+        } else return;
+        event.preventDefault();
+        event.stopPropagation();
+    });
+    button.parentElement.append(popup);
+    popup.lastElementChild.focus({ preventScroll: true });
+    document.addEventListener("pointerdown", onPopupOutside, true);
+}
+
+function openUnder(items, button, label) {
+    const { left, bottom } = button.getBoundingClientRect();
+    openMenu(items, { x: left, y: bottom, from: button, label });
+}
+
+/* ==========================================================================
+   13. DIÁLOGOS, SKINS E COMANDOS
+   ========================================================================== */
+
+function openInfo() {
+    const track = state.tracks[state.selection.size ? state.tracks.findIndex((item) => state.selection.has(item)) : state.index];
+    const rate = audio.ctx?.sampleRate || 44100;
+    const rows = !track ? [["Playlist", "vazia"]] : [
+        ["Título", track.title],
+        track.artist && ["Artista", track.artist],
+        ["Duração", track.duration ? formatTime(track.duration) : "desconhecida"],
+        ["Origem", track.song ? "chiptune sintetizado no navegador" : track.url || track.file.name],
+        track.song && ["Andamento", `${track.song.bpm} BPM, ${track.song.bars} compassos`],
+        track.file && ["Tamanho", `${Math.round(track.file.size / 1024).toLocaleString("pt-BR")} KB`],
+        track.file?.type && ["Formato", track.file.type],
+        ["Saída", `${rate.toLocaleString("pt-BR")} Hz, ${track.buffer?.numberOfChannels === 1 ? "mono" : "estéreo"}`]
+    ].filter(Boolean);
+    $("#info-list").replaceChildren(...rows.flatMap(([term, value]) => {
+        const dt = document.createElement("dt");
+        const dd = document.createElement("dd");
+        dt.textContent = term;
+        dd.textContent = value;
+        return [dt, dd];
+    }));
+    ui.infoDialog.showModal();
+}
+
+function fillJump() {
+    const query = $("#jump-input").value.trim().toLowerCase().split(/\s+/);
+    const options = state.tracks.map((track, index) => new Option(trackLine(index), String(index)))
+        .filter((option) => query.every((word) => option.text.toLowerCase().includes(word)));
+    $("#jump-list").replaceChildren(...options);
+    if (options.length) options[0].selected = true;
+}
+
+function openJump() {
+    $("#jump-input").value = "";
+    fillJump();
+    ui.jumpDialog.showModal();
+    $("#jump-input").focus();
+}
+
+/* Peças que se repetem não podem sair direto da folha: viram imagens soltas. */
+const TILES = {
+    "pl-fill-on": [127, 0, 25, 20], "pl-fill-off": [127, 21, 25, 20], "pl-side-l": [0, 42, 12, 29],
+    "pl-side-r": [31, 42, 20, 29], "pl-foot": [179, 0, 25, 38], "pl-strip": [72, 57, 25, 14]
+};
+
+function wearSkin(next) {
+    skin = next;
+    const style = ui.desktop.style;
+    for (const [name, sheet] of Object.entries(skin.sheets)) style.setProperty(`--sk-${name}`, `url(${sheet.toDataURL()})`);
+    const tile = document.createElement("canvas");
+    for (const [name, [x, y, w, h]] of Object.entries(TILES)) {
+        tile.width = w;
+        tile.height = h;
+        tile.getContext("2d").drawImage(skin.sheets.pledit, x, y, w, h, 0, 0, w, h);
+        style.setProperty(`--sk-${name}`, `url(${tile.toDataURL()})`);
+    }
+    style.setProperty("--pl-normal", skin.playlist.normal);
+    style.setProperty("--pl-current", skin.playlist.current);
+    style.setProperty("--pl-bg", skin.playlist.normalbg);
+    style.setProperty("--pl-selected", skin.playlist.selectedbg);
+    paintMarquee();
+    paintEq();
+    paintSelection();
+    paintStrip();
+    updateTransportUi();
+    if (isActive()) startVisualizer();
+}
+
+let customSkin = null;
+function applySkin(name) {
+    const known = name in THEMES || (name === "custom" && customSkin);
+    state.skin = known ? name : "classic";
+    wearSkin(state.skin === "custom" ? customSkin : paintSkin(state.skin));
+    $$(".skin-choice").forEach((choice) => {
+        const checked = choice.dataset.skin === state.skin;
+        choice.setAttribute("aria-checked", String(checked));
+        choice.tabIndex = checked ? 0 : -1;
+    });
+    if (state.skin === "custom") return;
     try {
-        localStorage.setItem("winamp-skin", key);
+        localStorage.setItem("winamp-skin", state.skin);
     } catch (error) {
         /* armazenamento indisponível */
     }
-    if (!state.playing) drawIdleVisualizer();
 }
 
-function fitPlayer() {
-    /* No celular (≤760px) o player não encolhe: as janelas viram uma coluna
-       em fluxo, com botões de 44px+ (ver style.css). Escala só no desktop. */
-    const isCompact = compactQuery.matches;
-    if (isCompact) {
-        document.documentElement.style.setProperty("--player-scale", "1");
+async function loadSkinFile(file) {
+    try {
+        customSkin = await readWsz(file);
+    } catch (error) {
+        showTip(error instanceof RangeError ? "O arquivo não é um .wsz válido." : error.message, 6000);
         return;
     }
-    const stageWidth = isCompact ? 550 : 1100;
-    const stageHeight = isCompact ? 783 : 464;
-    /* Precisa bater com os insets de `.player-workspace` no CSS: a conta antiga
-       descontava a trilha de ícones e mais 18px de folga que o layout já não
-       reservava, e o player saía menor do que cabia. Com o player a 0,5x cada
-       botão do transporte tem 20px de dedo, então cada ponto de escala conta. */
-    const iconRail = isCompact ? 77 : 132;
-    const gutter = isCompact ? 7 : 18;
-    const horizontalRoom = Math.max(260, window.innerWidth - iconRail - gutter);
-    const verticalRoom = Math.max(250, window.innerHeight - 58);
-    const scale = Math.min(1, horizontalRoom / stageWidth, verticalRoom / stageHeight);
-    document.documentElement.style.setProperty("--player-scale", String(Math.max(0.36, scale)));
+    const choice = $('.skin-choice[data-skin="custom"]');
+    choice.textContent = file.name.replace(/\.[^.]+$/, "");
+    choice.hidden = false;
+    applySkin("custom");
+}
+
+function setTimeMode(mode) {
+    state.timeMode = mode;
+    updateTimeDisplay();
+    savePrefs();
+}
+
+function toggleShuffle() {
+    resetShuffle();
+    state.shuffle = !state.shuffle;
+    paintToggles();
+    savePrefs();
+}
+
+function toggleRepeat() {
+    state.repeat = !state.repeat;
+    paintToggles();
+    savePrefs();
+}
+
+function paintToggles() {
+    ui.shuffle.setAttribute("aria-pressed", String(state.shuffle));
+    ui.repeat.setAttribute("aria-pressed", String(state.repeat));
+    ui.workspace.classList.toggle("is-on-top", state.onTop);
+    $(".wa-clutter-a").setAttribute("aria-pressed", String(state.onTop));
+    $(".wa-clutter-d").setAttribute("aria-pressed", String(windows.isZoomed()));
+}
+
+/* Chamado a cada mudança de tamanho, posição ou visibilidade das janelas. */
+function syncWindows() {
+    ui.stage.style.setProperty("--stage-scale", windows.scale());
+    ui.stage.style.setProperty("--pl-fill", `${Math.floor((windows.width() - 150) / 2)}px`);
+    for (const name of ["eq", "pl"]) $(`[data-window-toggle="${name}"]`).setAttribute("aria-pressed", String(windows.isOpen(name)));
+    ui.footVis.hidden = windows.width() < 350;
+    syncScroll();
+    paintStrip();
+    paintToggles();
+    drawMiniVis();
+}
+
+function command(name, button) {
+    switch (name) {
+        case "play":
+            /* Tocando, o play recomeça a faixa; em pausa, continua; com a
+               playlist vazia, abre a escolha de arquivos. */
+            if (state.tracks.length) play(state.paused ? state.position : 0);
+            else ui.fileInput.click();
+            break;
+        case "pause": pause(); break;
+        case "stop": stop(); break;
+        case "next": skip(1); break;
+        case "prev": skip(-1); break;
+        case "eject":
+        case "open-files": ui.fileInput.click(); break;
+        case "load-skin": ui.skinInput.click(); break;
+        case "main-menu": openUnder(mainItems(), button, "Menu do Winamp"); break;
+        case "options-menu": openUnder(optionItems(), button, "Opções"); break;
+        case "vis-menu": openUnder(visItems(), button, "Visualização"); break;
+        case "file-info": openInfo(); break;
+        case "open-help": ui.helpDialog.showModal(); break;
+        case "minimize": windows.minimize(true); paintTask(); break;
+        case "exit":
+            stop();
+            windows.minimize(true);
+            paintTask(true);
+            break;
+        case "open-winamp":
+            if (!windows.isOpen("main")) windows.toggle("main", true);
+            windows.minimize(false);
+            windows.activate("main");
+            paintTask();
+            break;
+        case "restore-demo":
+            restoreDemoPlaylist();
+            command("open-winamp");
+            showTip("Playlist demo carregada.");
+            break;
+        case "on-top":
+            state.onTop = !state.onTop;
+            paintToggles();
+            savePrefs();
+            break;
+        case "double-size":
+            windows.zoom();
+            break;
+        default: break;
+    }
+}
+
+function paintTask(closed = false) {
+    ui.taskButton.hidden = closed;
+    ui.taskButton.classList.toggle("is-active", !windows.isMinimized());
+}
+
+function startMenu() {
+    const { left, top } = ui.startButton.getBoundingClientRect();
+    openMenu([
+        { label: "&Winamp", action: () => command("open-winamp") },
+        ...(windows.isMinimized() ? [] : windowItems()),
+        { label: "&Restaurar janelas", action: () => { windows.reset(); paintTask(); } },
+        "-",
+        { label: "&Minhas músicas...", action: () => command("open-files") },
+        { label: "&Playlist demo", action: () => command("restore-demo") },
+        { label: "&Skins", items: skinItems() },
+        { label: "&Leia-me", action: () => command("open-help") },
+        "-",
+        { label: "&Todos os labs", href: "/labs/" },
+        { label: "&Diogo Paulino", href: "/" }
+    ], { x: left, y: top, up: true, from: ui.startButton, label: "Menu Iniciar" });
 }
 
 function updateClock() {
@@ -1264,7 +2000,7 @@ function updateClock() {
 }
 
 /* ==========================================================================
-   13. LIGAÇÃO DE EVENTOS
+   14. PREFERÊNCIAS
    ========================================================================== */
 
 /* Preferências do player (volume, balanço, EQ, modos, visualizador). */
@@ -1275,16 +2011,19 @@ function savePrefs() {
     prefsTimer = window.setTimeout(() => {
         try {
             localStorage.setItem(PREFS_KEY, JSON.stringify({
-                volume: Number(ui.volume.value),
-                balance: Number(ui.balance.value),
+                volume: state.volume,
+                balance: state.balance,
                 eqOn: state.eqOn,
-                preamp: Number(ui.preamp.value),
-                bands: $$("input[data-band]", ui.eqBands).map((input) => Number(input.value)),
-                preset: ui.eqPreset.value,
+                eqAuto: state.eqAuto,
+                autoPresets: state.autoPresets,
+                preamp: state.preamp,
+                bands: state.bands,
                 shuffle: state.shuffle,
                 repeat: state.repeat,
-                visMode: state.visMode,
-                timeMode: state.timeMode
+                visMode: state.vis.mode,
+                vis: state.vis,
+                timeMode: state.timeMode,
+                onTop: state.onTop
             }));
         } catch (error) {
             /* armazenamento indisponível */
@@ -1301,117 +2040,65 @@ function loadPrefs() {
     }
     if (!data || typeof data !== "object") return;
     const clampNum = (v, a, b, d) => (Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d);
-    ui.volume.value = String(clampNum(data.volume, 0, 100, 78));
-    ui.volumeOut.textContent = `${ui.volume.value}%`;
-    ui.balance.value = String(clampNum(data.balance, -100, 100, 0));
-    const bal = Number(ui.balance.value);
-    ui.balanceOut.textContent = bal === 0 ? "centro" : `${Math.abs(bal)}% ${bal < 0 ? "esq" : "dir"}`;
-    ui.preamp.value = String(clampNum(data.preamp, -12, 12, 0));
-    if (Array.isArray(data.bands)) {
-        $$("input[data-band]", ui.eqBands).forEach((input, i) => {
-            input.value = String(clampNum(data.bands[i], -12, 12, 0));
-        });
-    }
-    if (typeof data.preset === "string" && ui.eqPreset.querySelector(`option[value="${data.preset}"]`)) ui.eqPreset.value = data.preset;
+    const bandsOf = (list) => EQ_BANDS.map((_, i) => clampNum(Array.isArray(list) ? list[i] : 0, -12, 12, 0));
+    state.volume = Math.round(clampNum(data.volume, 0, 100, 78));
+    state.balance = Math.round(clampNum(data.balance, -100, 100, 0));
+    state.preamp = clampNum(data.preamp, -12, 12, 0);
+    state.bands = bandsOf(data.bands);
     state.eqOn = data.eqOn !== false;
-    ui.eqOn.classList.toggle("is-on", state.eqOn);
-    ui.eqOn.setAttribute("aria-pressed", String(state.eqOn));
-    ui.eqOn.textContent = state.eqOn ? "on" : "off";
-    state.shuffle = !!data.shuffle;
-    ui.shuffle.classList.toggle("is-on", state.shuffle);
-    ui.shuffle.setAttribute("aria-pressed", String(state.shuffle));
-    state.repeat = data.repeat !== false;
-    ui.repeat.classList.toggle("is-on", state.repeat);
-    ui.repeat.setAttribute("aria-pressed", String(state.repeat));
-    if (VIS_MODES.includes(data.visMode)) state.visMode = data.visMode;
-    if (data.timeMode === "remaining" || data.timeMode === "elapsed") state.timeMode = data.timeMode;
+    state.eqAuto = data.eqAuto === true;
+    for (const [name, preset] of Object.entries(data.autoPresets || {})) {
+        state.autoPresets[name] = { bands: bandsOf(preset?.bands), preamp: clampNum(preset?.preamp, -12, 12, 0) };
+    }
+    state.shuffle = data.shuffle === true;
+    state.repeat = data.repeat === true;
+    state.onTop = data.onTop === true;
+    const vis = data.vis || {};
+    if (VIS_MODES.includes(data.visMode)) state.vis.mode = data.visMode;
+    if (["normal", "fire", "line"].includes(vis.style)) state.vis.style = vis.style;
+    if (["dots", "lines", "solid"].includes(vis.scope)) state.vis.scope = vis.scope;
+    state.vis.thin = vis.thin === true;
+    state.vis.peaks = vis.peaks !== false;
+    if (data.timeMode === "remaining") state.timeMode = "remaining";
 }
 
+/* ==========================================================================
+   15. LIGAÇÃO DE EVENTOS
+   ========================================================================== */
+
 function bindTransport() {
-    $$(".wa-btn[data-cmd]").forEach((button) => {
-        button.addEventListener("click", () => {
-            switch (button.dataset.cmd) {
-                case "play":
-                    play(state.paused ? state.position : 0);
-                    break;
-                case "pause":
-                    pause();
-                    break;
-                case "stop":
-                    stop();
-                    break;
-                case "next":
-                    skip(1);
-                    break;
-                case "prev":
-                    skip(-1);
-                    break;
-                case "eject":
-                    ui.fileInput.click();
-                    break;
-                default:
-                    break;
-            }
-        });
+    document.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-cmd]");
+        if (button) command(button.dataset.cmd, button);
     });
 
-    ui.timeButton.addEventListener("click", () => {
-        state.timeMode = state.timeMode === "elapsed" ? "remaining" : "elapsed";
-        updateTimeDisplay();
-        savePrefs();
-    });
-
+    ui.timeButton.addEventListener("click", () => setTimeMode(state.timeMode === "elapsed" ? "remaining" : "elapsed"));
     ui.visButton.addEventListener("click", () => {
-        state.visMode = VIS_MODES[(VIS_MODES.indexOf(state.visMode) + 1) % VIS_MODES.length];
-        ui.canvas.setAttribute(
-            "aria-label",
-            `Visualizador de áudio: ${state.visMode === "bars" ? "espectro" : state.visMode === "scope" ? "osciloscópio" : "desligado"}`
-        );
-        if (state.visMode === "off") stopVisualizer(true);
-        else if (state.playing) startVisualizer();
-        if (!state.playing || state.visMode === "off") drawIdleVisualizer();
-        savePrefs();
-        showTip(`Visualizador: ${state.visMode === "bars" ? "espectro" : state.visMode === "scope" ? "osciloscópio" : "desligado"}.`, 2200);
+        setVis({ mode: VIS_MODES[(VIS_MODES.indexOf(state.vis.mode) + 1) % VIS_MODES.length] });
+    });
+    ui.shuffle.addEventListener("click", toggleShuffle);
+    ui.repeat.addEventListener("click", toggleRepeat);
+
+    document.addEventListener("input", (event) => {
+        const { level } = event.target.dataset;
+        if (level === "volume") setVolume(Number(event.target.value));
+        else if (level === "balance") setBalance(Number(event.target.value));
     });
 
-    ui.shuffle.addEventListener("click", () => {
-        resetShuffle();
-        state.shuffle = !state.shuffle;
-        ui.shuffle.classList.toggle("is-on", state.shuffle);
-        ui.shuffle.setAttribute("aria-pressed", String(state.shuffle));
-        savePrefs();
+    /* Enquanto a letra do OAIDV está pressionada, o letreiro diz o que ela faz. */
+    $(".wa-clutter").addEventListener("pointerdown", (event) => {
+        const { hint } = event.target.dataset;
+        if (hint) flashMarquee(hint);
     });
 
-    ui.repeat.addEventListener("click", () => {
-        state.repeat = !state.repeat;
-        ui.repeat.classList.toggle("is-on", state.repeat);
-        ui.repeat.setAttribute("aria-pressed", String(state.repeat));
-        savePrefs();
-    });
-
-    ui.volume.addEventListener("input", () => {
-        ensureAudio();
-        applyVolume();
-        ui.volumeOut.textContent = `${ui.volume.value}%`;
-        savePrefs();
-    });
-
-    ui.balance.addEventListener("input", () => {
-        ensureAudio();
-        applyBalance();
-        const value = Number(ui.balance.value);
-        ui.balanceOut.textContent = value === 0 ? "centro" : `${Math.abs(value)}% ${value < 0 ? "esq" : "dir"}`;
-        savePrefs();
-    });
-
-    for (const slider of [ui.seek, $("#wa-wave-seek")]) {
+    for (const slider of [ui.seek, ui.miniSeek]) {
         slider.addEventListener("input", () => {
             const track = currentTrack();
             if (!track?.duration) return;
             state.seeking = true;
             state.position = Number(slider.value) * track.duration / 1000;
-            ui.seek.value = slider.value;
             updateTimeDisplay();
+            flashMarquee(`Seek to: ${formatTime(state.position)}/${formatTime(track.duration)} (${Math.round(slider.value / 10)}%)`);
         });
         const commit = () => {
             if (!state.seeking) return;
@@ -1422,157 +2109,240 @@ function bindTransport() {
         slider.addEventListener("pointercancel", commit);
         slider.addEventListener("blur", commit);
     }
+
+    ui.marqueeBox.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        windows.activate("main");
+        const from = event.clientX;
+        const start = marquee.offset;
+        marquee.held = true;
+        track(ui.marqueeBox, event, (move) => {
+            marquee.offset = start - Math.round((move.clientX - from) / windows.scale());
+            paintMarquee();
+        }, () => { marquee.held = false; });
+    });
 }
 
 function bindEqualizer() {
     buildEqBands();
-    ui.eqBands.addEventListener("input", () => {
-        ensureAudio();
-        applyEq();
-        savePrefs();
-    });
-    ui.preamp.addEventListener("input", () => {
-        ensureAudio();
-        applyEq();
-        savePrefs();
-    });
-    ui.eqPreset.addEventListener("change", () => {
-        ensureAudio();
-        applyPreset(ui.eqPreset.value);
-        savePrefs();
+    ui.eqBands.addEventListener("input", (event) => setBand(Number(event.target.dataset.band), Number(event.target.value)));
+    ui.eqBands.addEventListener("dblclick", (event) => {
+        if (event.target.dataset.band) setBand(Number(event.target.dataset.band), 0);
     });
     ui.eqOn.addEventListener("click", () => {
         state.eqOn = !state.eqOn;
-        ui.eqOn.classList.toggle("is-on", state.eqOn);
-        ui.eqOn.setAttribute("aria-pressed", String(state.eqOn));
-        ui.eqOn.textContent = state.eqOn ? "on" : "off";
         ensureAudio();
         applyEq();
+        paintEq();
         savePrefs();
+    });
+    ui.eqAuto.addEventListener("click", () => {
+        state.eqAuto = !state.eqAuto;
+        applyAutoEq();
+        paintEq();
+        savePrefs();
+    });
+    ui.eqPresets.addEventListener("click", () => openUnder(presetItems(), ui.eqPresets, "Presets"));
+    $$("[data-eq-all]").forEach((button) => {
+        button.addEventListener("click", () => setEq({ bands: Array(10).fill(Number(button.dataset.eqAll)) }));
     });
 }
 
 function bindPlaylist() {
-    const selectIndex = (index) => {
-        state.selected = index;
-        renderPlaylist();
-        const item = ui.playlist.children[index];
-        if (!item) return;
-        const box = ui.playlist.getBoundingClientRect();
-        const row = item.getBoundingClientRect();
-        if (row.top < box.top) ui.playlist.scrollTop += row.top - box.top - 4;
-        if (row.bottom > box.bottom) ui.playlist.scrollTop += row.bottom - box.bottom + 4;
-    };
-
-    const moveSelected = (step) => {
-        const to = state.selected + step;
-        if (to < 0 || to >= state.tracks.length) return;
-        const playing = currentTrack();
-        const [moved] = state.tracks.splice(state.selected, 1);
-        state.tracks.splice(to, 0, moved);
-        state.index = state.tracks.indexOf(playing);
-        resetShuffle();
-        selectIndex(to);
-    };
-    $("#wa-up").addEventListener("click", () => moveSelected(-1));
-    $("#wa-down").addEventListener("click", () => moveSelected(1));
-
-    ui.playlist.addEventListener("click", (event) => {
+    const list = ui.playlist;
+    const indexAt = (event) => {
         const item = event.target.closest(".wa-pl-item");
-        if (!item) return;
-        const index = Number(item.dataset.index);
-        if (coarsePointer || index === state.selected) playIndex(index);
-        else selectIndex(index);
-    });
+        return item ? Number(item.dataset.index) : -1;
+    };
+    const range = (from, to) => state.tracks.slice(Math.min(from, to), Math.max(from, to) + 1);
 
-    ui.playlist.addEventListener("dblclick", (event) => {
-        const item = event.target.closest(".wa-pl-item");
-        if (item) playIndex(Number(item.dataset.index));
-    });
-
-    ui.playlist.addEventListener("keydown", (event) => {
-        if (!state.tracks.length) return;
-        if (event.altKey && ["ArrowUp", "ArrowDown"].includes(event.key)) {
-            event.preventDefault();
-            moveSelected(event.key === "ArrowUp" ? -1 : 1);
-        } else if (event.key === "ArrowDown") {
-            event.preventDefault();
-            selectIndex(Math.min(state.tracks.length - 1, state.selected + 1));
-        } else if (event.key === "ArrowUp") {
-            event.preventDefault();
-            selectIndex(Math.max(0, state.selected - 1));
-        } else if (event.key === "Home") {
-            event.preventDefault();
-            selectIndex(0);
-        } else if (event.key === "End") {
-            event.preventDefault();
-            selectIndex(state.tracks.length - 1);
-        } else if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            playIndex(state.selected);
-        } else if (event.key === "Delete" || event.key === "Backspace") {
-            event.preventDefault();
-            removeSelected();
+    list.addEventListener("pointerdown", (event) => {
+        if (event.pointerType !== "mouse" || event.button !== 0) return;
+        const index = indexAt(event);
+        if (index < 0) return select([]);
+        const track0 = state.tracks[index];
+        if (event.shiftKey) return select(range(state.anchor, index), index);
+        state.anchor = index;
+        if (event.ctrlKey || event.metaKey) {
+            const next = new Set(state.selection);
+            if (!next.delete(track0)) next.add(track0);
+            return select(next, index);
         }
-    });
+        if (!state.selection.has(track0)) select([track0], index);
+        else select(state.selection, index);
 
-    $$("[data-pl-action]").forEach((button) => {
-        button.addEventListener("click", () => {
-            if (button.dataset.plAction === "add") ui.fileInput.click();
-            else if (button.dataset.plAction === "remove") removeSelected();
-            else restoreDemoPlaylist();
+        /* Arrastar leva a seleção junto, uma linha por vez. */
+        let from = event.clientY;
+        let dragged = false;
+        track(list, event, (move) => {
+            const step = Math.trunc((move.clientY - from) / (rowHeight() * windows.scale()));
+            if (!step) return;
+            dragged = true;
+            if (moveSelected(Math.sign(step))) from += Math.sign(step) * rowHeight() * windows.scale();
+        }, () => {
+            if (!dragged) select([track0], index);
         });
     });
+
+    /* No dedo, um toque já toca a faixa. */
+    list.addEventListener("click", (event) => {
+        if (!coarseQuery.matches && event.pointerType !== "touch") return;
+        const index = indexAt(event);
+        if (index < 0) return;
+        select([state.tracks[index]], index);
+        playIndex(index);
+    });
+
+    list.addEventListener("dblclick", (event) => {
+        const index = indexAt(event);
+        if (index >= 0 && !coarseQuery.matches) playIndex(index);
+    });
+
+    list.addEventListener("scroll", syncScroll, { passive: true });
+
+    list.addEventListener("keydown", (event) => {
+        const last = state.tracks.length - 1;
+        if (last < 0) return;
+        const ctrl = event.ctrlKey || event.metaKey;
+        const page = Math.max(1, Math.floor(list.clientHeight / rowHeight()) - 1);
+        const go = { ArrowDown: state.cursor + 1, ArrowUp: state.cursor - 1, Home: 0, End: last, PageDown: state.cursor + page, PageUp: state.cursor - page }[event.key];
+        if (event.altKey && ["ArrowUp", "ArrowDown"].includes(event.key)) moveSelected(event.key === "ArrowUp" ? -1 : 1);
+        else if (go !== undefined) {
+            const to = Math.max(0, Math.min(last, go));
+            if (event.shiftKey) select(range(state.anchor, to), to);
+            else {
+                state.anchor = to;
+                select([state.tracks[to]], to);
+            }
+            revealCursor();
+        } else if (event.key === "Enter") playIndex(state.cursor);
+        else if (event.key === " ") select([state.tracks[state.cursor]]);
+        else if (ctrl && event.key.toLowerCase() === "a") select(state.tracks);
+        else if (ctrl && event.key.toLowerCase() === "i") select(state.tracks.filter((item) => !state.selection.has(item)));
+        else if (event.key === "Delete" || event.key === "Backspace") {
+            if (ctrl && event.shiftKey) removeTracks(new Set(state.tracks));
+            else if (ctrl) cropSelected();
+            else removeSelected();
+        } else return;
+        event.preventDefault();
+        event.stopPropagation();
+    });
+
+    ui.playlistHandle.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const from = event.clientY;
+        const start = list.scrollTop;
+        const travel = (list.clientHeight - 18) * windows.scale();
+        ui.playlistHandle.classList.add("is-held");
+        track(ui.playlistHandle, event, (move) => {
+            list.scrollTop = start + ((move.clientY - from) / travel) * (list.scrollHeight - list.clientHeight);
+        }, () => ui.playlistHandle.classList.remove("is-held"));
+    });
+
+    $$("[data-pl-scroll]").forEach((button) => {
+        button.addEventListener("click", () => { list.scrollTop += Number(button.dataset.plScroll) * rowHeight(); });
+    });
+    $$("[data-pl-menu]").forEach((button) => button.addEventListener("click", () => openPlaylistMenu(button)));
+    for (const grip of [$("#wa-pl-resize"), $(".wa-pl-stretch")]) {
+        grip.addEventListener("pointerdown", (event) => {
+            if (event.button !== 0) return;
+            event.preventDefault();
+            windows.resize(event);
+        });
+    }
 }
 
 function bindWindowChrome() {
     $$("[data-window-toggle]").forEach((button) => {
-        button.addEventListener("click", () => toggleWindow(button.dataset.windowToggle));
+        button.addEventListener("click", () => windows.toggle(button.dataset.windowToggle));
     });
     $$("[data-window-close]").forEach((button) => {
-        button.addEventListener("click", () => toggleWindow(button.dataset.windowClose, false));
+        button.addEventListener("click", () => windows.toggle(button.dataset.windowClose, false));
+    });
+    $$("[data-shade]").forEach((button) => {
+        button.addEventListener("click", () => windows.shade(button.dataset.shade));
+    });
+
+    ui.stage.addEventListener("contextmenu", (event) => {
+        event.preventDefault();
+        const at = { x: event.clientX, y: event.clientY };
+        if (event.target.closest(".wa-vis")) return openMenu(visItems(), { ...at, label: "Visualização" });
+        const item = event.target.closest(".wa-pl-item");
+        if (!item) return openMenu(mainItems(), { ...at, label: "Menu do Winamp" });
+        const index = Number(item.dataset.index);
+        if (!state.selection.has(state.tracks[index])) select([state.tracks[index]], index);
+        openMenu([
+            { label: "&Play item", hotkey: "Enter", action: () => playIndex(index) },
+            "-",
+            { label: "&Remove item(s)", hotkey: "Del", action: removeSelected },
+            { label: "&Crop item(s)", hotkey: "Ctrl+Del", action: cropSelected },
+            "-",
+            ...optsItems(),
+            "-",
+            { label: "&View file info...", hotkey: "Alt+3", action: openInfo }
+        ], { ...at, label: "Faixa" });
     });
 }
 
 function bindDesktop() {
-    $('[data-action="open-files"]').addEventListener("click", () => ui.fileInput.click());
-    $('[data-action="open-skins"]').addEventListener("click", () => ui.skinsDialog.showModal());
-    $('[data-action="open-help"]').addEventListener("click", () => ui.helpDialog.showModal());
-    $("#start-button").addEventListener("click", () => ui.helpDialog.showModal());
+    ui.startButton.addEventListener("click", startMenu);
+    ui.taskButton.addEventListener("click", () => {
+        windows.minimize();
+        paintTask();
+    });
 
     $$("[data-close-dialog]").forEach((button) => {
         button.addEventListener("click", () => button.closest("dialog")?.close());
     });
 
-    $$(".skin-choice").forEach((button) => {
-        button.addEventListener("click", () => {
-            applySkin(button.dataset.skin);
-            showTip(`Skin aplicada: ${button.querySelector("strong").textContent}.`);
+    const choices = $$(".skin-choice");
+    choices.forEach((button) => button.addEventListener("click", () => applySkin(button.dataset.skin)));
+    $("#skin-list").addEventListener("keydown", (event) => {
+        const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
+        if (!step) return;
+        event.preventDefault();
+        const visible = choices.filter((choice) => !choice.hidden);
+        const next = visible[(visible.indexOf(document.activeElement) + step + visible.length) % visible.length];
+        applySkin(next.dataset.skin);
+        next.focus();
+    });
+
+    $("#jump-input").addEventListener("input", fillJump);
+    $("#jump-input").addEventListener("keydown", (event) => {
+        const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+        const options = $("#jump-list");
+        if (!step || !options.length) return;
+        event.preventDefault();
+        options.selectedIndex = Math.max(0, Math.min(options.length - 1, options.selectedIndex + step));
+    });
+    $("#jump-list").addEventListener("dblclick", () => $("#jump-form").requestSubmit());
+    $("#jump-form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const { value } = $("#jump-list");
+        ui.jumpDialog.close();
+        if (value) playIndex(Number(value));
+    });
+    $("#url-form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const { value } = $("#url-input");
+        if (!/^https?:\/\//i.test(value)) return;
+        ui.urlDialog.close();
+        addTracks([makeUrlTrack(value)]);
+        playIndex(state.tracks.length - 1);
+    });
+
+    for (const [input, open] of [
+        [ui.fileInput, (files) => loadFiles(files)], [ui.folderInput, (files) => loadFiles(files, { playNow: !isActive() })],
+        [ui.playlistInput, ([file]) => loadPlaylistFile(file)], [ui.skinInput, ([file]) => loadSkinFile(file)]
+    ]) {
+        input.addEventListener("change", () => {
+            const files = [...input.files];
+            input.value = "";
+            if (files.length) open(files);
         });
-    });
-
-    [ui.skinsDialog, ui.helpDialog].forEach((dialog) => {
-        dialog.addEventListener("click", (event) => {
-            if (event.target !== dialog) return;
-            const rect = dialog.getBoundingClientRect();
-            const outside =
-                event.clientX < rect.left ||
-                event.clientX > rect.right ||
-                event.clientY < rect.top ||
-                event.clientY > rect.bottom;
-            if (outside) dialog.close();
-        });
-    });
-
-    ui.fileInput.addEventListener("change", () => {
-        loadFiles(ui.fileInput.files);
-        ui.fileInput.value = "";
-    });
-
-    ui.taskButton.addEventListener("click", () => {
-        ui.stage.focus({ preventScroll: true });
-        showTip("Winamp ativo. Use Z X C V B para controlar a reprodução.");
-    });
+    }
 }
 
 function bindFileDrop() {
@@ -1609,72 +2379,83 @@ function bindFileDrop() {
     });
 }
 
+/* Atalhos do Winamp. Ctrl+W, Ctrl+T e Ctrl+R ficam de fora porque são do
+   navegador, e no Mac a tecla Cmd também continua com ele. */
+const HOTKEYS = {
+    z: () => skip(-1),
+    x: () => command("play"),
+    c: () => pause(),
+    v: () => stop(),
+    b: () => skip(1),
+    l: () => ui.fileInput.click(),
+    j: () => openJump(),
+    s: () => toggleShuffle(),
+    r: () => toggleRepeat(),
+    "shift+l": () => ui.folderInput.click(),
+    "ctrl+l": () => ui.urlDialog.showModal(),
+    "ctrl+z": () => playIndex(0),
+    "ctrl+d": () => command("double-size"),
+    "ctrl+a": () => command("on-top"),
+    "alt+w": () => windows.toggle("main"),
+    "alt+e": () => windows.toggle("pl"),
+    "alt+g": () => windows.toggle("eq"),
+    "alt+s": () => ui.skinsDialog.showModal(),
+    "alt+f": () => openUnder(mainItems(), $(".wa-option"), "Menu do Winamp"),
+    "alt+3": () => openInfo()
+};
+
+let typed = "";
 function bindHotkeys() {
     window.addEventListener("keydown", (event) => {
-        if (event.metaKey || event.ctrlKey || event.altKey) return;
         const target = event.target;
         // Num slider, só as setas são dele: Z X C V B seguem valendo depois de mexer no volume.
         const onSlider = target instanceof HTMLElement && target.matches("input[type=range]") && !event.key.startsWith("Arrow");
         if (!onSlider && target instanceof HTMLElement && target.matches("input, select, textarea, [contenteditable]")) return;
-        if (document.querySelector("dialog[open]")) return;
+        if (event.metaKey || document.querySelector("dialog[open]") || isMenuOpen()) return;
+
+        const letter = event.altKey && /^(Key|Digit)/.test(event.code) ? event.code.replace(/^Key|^Digit/, "").toLowerCase() : event.key.toLowerCase();
+        const bare = !event.ctrlKey && !event.altKey;
+
+        /* O segredo do 2.x: digitar "nullsoft" troca o título das janelas. */
+        if (bare && /^[a-z]$/.test(letter) && !event.repeat) {
+            typed = (typed + letter).slice(-8);
+            if (typed === "nullsoft") ui.main.classList.toggle("is-llama");
+            const secret = typed.lastIndexOf("nul");
+            if (secret >= 0 && "nullsoft".startsWith(typed.slice(secret))) {
+                event.preventDefault();
+                return;
+            }
+        }
 
         // Uma tecla mantida só repete ajustes contínuos de posição e volume.
         if (event.repeat && !event.key.startsWith("Arrow")) return;
-        switch (event.key.toLowerCase()) {
-            case "z":
-                skip(-1);
-                break;
-            case "x":
-                play(state.paused ? state.position : 0);
-                break;
-            case "c":
-                pause();
-                break;
-            case "v":
-                stop();
-                break;
-            case "b":
-                skip(1);
-                break;
-            case "l":
-                event.preventDefault();
-                ui.fileInput.click();
-                break;
-            case " ":
-                if (target instanceof HTMLElement && target.matches("button, [role=option], .wa-pl-list")) return;
-                event.preventDefault();
-                if (state.playing) pause();
-                else play(state.paused ? state.position : 0);
-                break;
-            case "arrowleft":
-            case "arrowright":
-                if (target instanceof HTMLElement && target.closest(".wa-pl-list")) return;
-                event.preventDefault();
-                seekBy(event.key === "ArrowLeft" ? -5 : 5);
-                break;
-            case "arrowup":
-            case "arrowdown":
-                if (target instanceof HTMLElement && target.closest(".wa-pl-list")) return;
-                event.preventDefault();
-                ui.volume.value = String(Math.max(0, Math.min(100, Number(ui.volume.value) + (event.key === "ArrowUp" ? 5 : -5))));
-                ui.volume.dispatchEvent(new Event("input"));
-                showTip(`Volume ${ui.volume.value}%`, 1200);
-                break;
-            default:
-                return;
+        if (bare && letter === " ") {
+            if (target instanceof HTMLElement && target.matches("button, a")) return;
+            event.preventDefault();
+            if (state.playing) pause();
+            else command("play");
+            return;
         }
+        if (bare && letter.startsWith("arrow")) {
+            event.preventDefault();
+            if (letter === "arrowleft" || letter === "arrowright") seekBy(letter === "arrowleft" ? -5 : 5);
+            else setVolume(state.volume + (letter === "arrowup" ? 2 : -2));
+            return;
+        }
+        const name = `${event.ctrlKey ? "ctrl+" : ""}${event.altKey ? "alt+" : ""}${event.shiftKey ? "shift+" : ""}${letter}`;
+        const run = HOTKEYS[name];
+        if (!run) return;
+        event.preventDefault();
+        run();
     });
 }
 
 /* ==========================================================================
-   14. INICIALIZAÇÃO
+   16. INICIALIZAÇÃO
    ========================================================================== */
 
 function init() {
-    fitPlayer();
     updateClock();
-    resizeCanvas();
-
     bindTransport();
     bindEqualizer();
     bindPlaylist();
@@ -1683,6 +2464,8 @@ function init() {
     bindFileDrop();
     bindHotkeys();
 
+    loadPrefs();
+    windows.restore();
     let savedSkin = "classic";
     try {
         savedSkin = localStorage.getItem("winamp-skin") || "classic";
@@ -1690,29 +2473,25 @@ function init() {
         /* armazenamento indisponível */
     }
     applySkin(savedSkin);
-
-    loadPrefs();
     bindMediaSession();
-    restoreDemoPlaylist(false);
-    updateTrackMeta();
-    drawIdleVisualizer();
-    updateTransportUi();
+    restoreDemoPlaylist();
+    paintLevels();
+    paintToggles();
+    windows.layout();
 
     const handleResize = () => {
-        fitPlayer();
-        resizeCanvas();
-        if (!state.playing) drawIdleVisualizer();
+        closePopup();
+        windows.layout();
     };
     if (window.LabRuntime) LabRuntime.debounceResize(handleResize);
     else window.addEventListener("resize", handleResize, { passive: true });
+    compactQuery.addEventListener("change", handleResize);
 
     // A música segue tocando com a aba oculta (é um player); só o desenho para.
     document.addEventListener("visibilitychange", () => {
-        if (document.hidden) stopVisualizer(true);
-        else if (state.playing) startVisualizer();
-        else drawIdleVisualizer();
+        if (document.hidden) haltVisualizer();
+        else if (isActive()) startVisualizer();
     });
-    if (compactQuery.addEventListener) compactQuery.addEventListener("change", handleResize);
     // Gesto do usuário destrava o áudio que o sistema suspendeu.
     const wake = () => {
         if (audio.ctx && audio.ctx.state !== "running" && audio.ctx.state !== "closed") {
@@ -1722,20 +2501,15 @@ function init() {
     };
     window.addEventListener("pointerdown", wake, true);
 
-    if (window.LabRuntime) {
-        LabRuntime.createInterval(updateClock, 30000).start();
-        LabRuntime.createInterval(() => {
-            if (state.playing || state.seeking) updateTimeDisplay();
-        }, 250).start();
-    } else {
-        window.setInterval(updateClock, 30000);
-        window.setInterval(() => {
-            if (state.playing || state.seeking) updateTimeDisplay();
-        }, 250);
-    }
-
-    if (coarsePointer) ui.tip.classList.add("is-hidden");
-    else showTip("Pronto! Pressione X, Espaço ou ▶ para ouvir a trilha chiptune.", 6500);
+    every(updateClock, 30000);
+    every(tickMarquee, 220);
+    every(() => {
+        if (state.playing || state.seeking) updateTimeDisplay();
+    }, 250);
+    every(() => {
+        blinkOff = !blinkOff;
+        if (state.paused) updateTimeDisplay();
+    }, 1000);
 }
 
 init();

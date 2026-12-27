@@ -1,420 +1,510 @@
 /**
  * Quimera — ateliê 3D de mix-and-match.
- * Loop, câmera, HUD e persistência (hash + localStorage).
+ * Interface, câmera e persistência (hash + localStorage).
  *
- * Enquadramento: a câmera mira o personagem e a projeção é deslocada (setViewOffset) para
- * o centro da área livre da tela — o que sobra entre o cabeçalho/cartão e o painel de peças.
- *   distância = (altura enquadrada / 2) / tan(fov/2) / (altura livre / altura da tela)
- * Corpo inteiro: da base da plataforma ao topo do chapéu. Busto (tecla C): ombros e cabeça.
+ * Interface: cinco abas (Kits, Cabeça, Corpo, Acessório, Salvos). Cada aba é uma lista de
+ * combinações prontas para aplicar (`options()`): tocar numa miniatura, usar as setas ou tocar
+ * no personagem percorrem a mesma lista. O painel funciona desde o primeiro quadro; o 3D chega
+ * depois e veste a combinação que já estiver escolhida.
  *
- * Fluxo sem trava: carregamento com prazo (LOAD_TIMEOUT/WARMUP_TIMEOUT) e botão "Tentar de novo";
- * erro num quadro é registrado uma vez e o laço segue; histórico de combinações (Desfazer:
- * Ctrl/⌘+Z ou U, até HISTORY_MAX passos); preferências (giro, som, enquadramento) persistidas.
+ * Enquadramento: o canvas ocupa só a área livre da tela. A aba Cabeça aproxima do busto; as
+ * outras mostram o corpo inteiro. O cabeçalho e a legenda descontam altura útil:
+ *   distância = (altura enquadrada / 2) / tan(fov/2) / (altura útil / altura do canvas)
+ *
+ * Plataforma: gira devagar no corpo inteiro, para 6 s depois de cada arraste e fica parada no
+ * busto e com movimento reduzido.
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import {
-    KITS, KIT_BY_ID, COMBO_TOTAL, STORAGE_KEY,
-    wrapIndex, kitIndex, randomIds, mixTitle, parseHash, toHash
-} from './config.js?v=4';
-import { Character } from './character.js?v=82';
-import { createStudio, PLINTH_TOP } from './studio.js?v=82';
-import { setSculptTier } from './sculpt.js';
-import { preload } from '../../shared/gfx/assets.js';
+import { KITS, KIT_BY_ID, STORAGE_KEY, wrapIndex, randomIds, mixTitle, parseHash, toHash } from './config.js?v=5';
 import { StudioAudio } from './audio.js?v=83';
 
 const $ = (sel) => document.querySelector(sel);
 const QUERY = new URLSearchParams(location.search);
 const DEBUG = QUERY.has('debug');   // ?debug=1 expõe window.__lab; ?tier=low|medium|high força a qualidade
 const PREFS_KEY = 'quimera-prefs-v1';
-const COLLECTION_KEY = 'quimera-collection-v1';
-const MAX_MIXES = 12;
-const ORIGINAL = { head: 'pirate', body: 'sailor', accessory: 'astronaut' };
-const HISTORY_MAX = 40;             // passos de desfazer guardados
-const LOAD_TIMEOUT = 6000;          // ms: texturas/modelos opcionais — passado o prazo, abre com o que chegou
+const SAVED_KEY = 'quimera-collection-v1';
+const THUMBS_KEY = 'quimera-thumbs-v1';
+const MAX_SAVED = 24;
+const HISTORY_MAX = 40;
+const LOAD_TIMEOUT = 6000;          // ms: passado o prazo, abre com as texturas que chegaram
 const WARMUP_TIMEOUT = 8000;        // ms: compilação de shaders; depois disso compila sob demanda
+const DRAG_REST = 6;                // s sem giro automático depois de arrastar
+const PHOTO = [1080, 1350];
+const ORIGINAL = { head: 'pirate', body: 'sailor', accessory: 'astronaut' };
+const SLOTS = ['head', 'body', 'accessory'];
 const REDUCED_MOTION = matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Tira com as 14 miniaturas da aba, na ordem de KITS (gerada por thumbs.js). */
+const sheet = (tab) => new URL(`../assets/pecas-${tab}.webp?v=1`, import.meta.url).href;
+const same = (a, b) => toHash(a) === toHash(b);
 const withTimeout = (p, ms) => Promise.race([Promise.resolve(p).catch(() => {}), new Promise((r) => setTimeout(r, ms))]);
+
+function read(key) {
+    try {
+        return JSON.parse(localStorage.getItem(key));
+    } catch {
+        return null;
+    }
+}
+function write(key, value) {
+    try {
+        localStorage.setItem(key, JSON.stringify(value));
+        return true;
+    } catch {
+        return false;
+    }
+}
 
 class Quimera {
     constructor() {
         this.canvas = $('#scene');
         this.audio = new StudioAudio();
-        this.ids = { ...ORIGINAL };
-        this.collection = [];
-        this.history = [];                  // combinações anteriores (pilha do Desfazer)
-        this.autoRotate = !REDUCED_MOTION;  // movimento reduzido: plataforma parada por padrão
-        this.uiHidden = false;
-        this.frame = 'full';
-        this.raycaster = new THREE.Raycaster();
+        this.audio.enabled = !read(PREFS_KEY)?.muted;
+        this.ids = parseHash(location.hash) || this._stored() || { ...ORIGINAL };
+        this.history = [];
+        const saved = read(SAVED_KEY);
+        this.saved = (Array.isArray(saved) ? saved : []).map(parseHash).filter(Boolean).slice(0, MAX_SAVED);
+        this.savedThumbs = read(THUMBS_KEY) || {};
+        this.tab = 'kit';
         this.pointer = new THREE.Vector2();
-        this.pointerDown = null;
         this.pointerSeen = -10;
         this.yawTarget = 0;
         this.yawHold = 0;
-        this.fit = { dist: 6, y: 1.1, dx: 0, dy: 0 };
-        this.userZoom = 1;
-        this.lookPoint = new THREE.Vector3();
-        this._off = new THREE.Vector3();    // reaproveitado no reenquadramento (sem alocar por quadro)
-        this._frameErr = false;
+        this.rest = 0;
+        this.refit = 0;
+        this.fit = { dist: 6, y: 1.1 };
+        this._off = new THREE.Vector3();
+        this._look = new THREE.Vector3();
+        this._ui();
+        this._keys();
     }
 
-    /** Erro fatal no carregamento: mensagem + botão de recarregar (nunca fica no loading infinito). */
-    _fail(msg) {
-        const text = $('#loadingText');
-        if (text) text.textContent = msg;
-        const btn = $('#reloadBtn');
-        if (btn) {
-            btn.hidden = false;
-            btn.onclick = () => location.reload();
-            btn.focus?.();
-        }
-        $('#loading')?.classList.add('is-failed');
+    _stored() {
+        const s = read(STORAGE_KEY);
+        return s && SLOTS.every((k) => KIT_BY_ID[s[k]]) ? s : null;
     }
 
-    async init() {
+    // ---------------------------------------------------------------- 3D
+
+    async start() {
         try {
-            await this._init();
+            await this._boot();
         } catch (err) {
             console.error('[quimera] falha ao iniciar', err);
             this._fail('Não deu para montar o ateliê neste aparelho.');
         }
     }
 
-    async _init() {
-        window.LabShell?.init();
-        this._restore();
-        this._restorePrefs();
+    _fail(msg) {
+        $('#loadingText').textContent = msg;
+        $('#loading').classList.add('is-failed');
+        const btn = $('#reloadBtn');
+        btn.hidden = false;
+        btn.onclick = () => location.reload();
+    }
+
+    async _boot() {
+        const [{ Character }, { createStudio, PLINTH_TOP }, { setSculptTier }, { preload }] = await Promise.all([
+            import('./character.js?v=83'), import('./studio.js?v=83'), import('./sculpt.js'), import('../../shared/gfx/assets.js')
+        ]);
+        // o gerente conta os downloads: o palco abre quando chega o que a combinação inicial usa
+        const manager = new THREE.LoadingManager();
+        const idle = new Promise((resolve) => { manager.onLoad = resolve; });
         const theme = window.LabTheme?.current() || 'dark';
-        this.studio = createStudio({ canvas: this.canvas, theme, tier: QUERY.get('tier') || 'auto' });
-        if (!this.studio) {
+        const studio = createStudio({ canvas: this.canvas, theme, tier: QUERY.get('tier') || 'auto', loadingManager: manager });
+        if (!studio) {
             this._fail('Seu navegador não liberou o 3D (WebGL). Tente outro navegador ou recarregue.');
             return;
         }
-        const stage = this.studio.stage;
-        this.stage = stage;
-        setSculptTier(stage.tier);
-        window.LabTheme?.onChange((t) => this.studio.setTheme(t));
+        this.studio = studio;
+        this.stage = studio.stage;
+        this.plinth = PLINTH_TOP;
+        setSculptTier(this.stage.tier);
+        window.LabTheme?.onChange((t) => studio.setTheme(t));
 
-        this.camera = stage.camera;
-        this.camera.position.set(2.2, 1.6, 5.4);
+        this.camera = this.stage.camera;
+        this.camera.position.set(1.4, 1.5, 5.6);
         this.controls = new OrbitControls(this.camera, this.canvas);
-        this.controls.enableDamping = true;
-        this.controls.dampingFactor = 0.08;
-        this.controls.enablePan = false;
-        // Uma órbita manual sempre tem prioridade sobre a apresentação da peça.
+        Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.08, enablePan: false, minPolarAngle: 0.75, maxPolarAngle: 1.6 });
+        this.controls.target.set(0, 1.1, 0);
+        // o gesto da pessoa sempre tem prioridade sobre a apresentação da peça
         this.controls.addEventListener('start', () => {
             this.yawHold = 0;
+            this.refit = 0;
             this.character.spin = 0;
-            this.dragging = true;
+            this.rest = Infinity;
         });
-        this.controls.addEventListener('end', () => { this.dragging = false; });
-        this.controls.minPolarAngle = 0.75;
-        this.controls.maxPolarAngle = 1.6;
-        this.controls.target.set(0, 1.1, 0);
+        this.controls.addEventListener('end', () => { this.rest = DRAG_REST; });
 
-        this.character = new Character({
-            parent: this.studio.turntable, detail: stage.tier === 'low' ? 1 : 2,
-            onBurst: (x, y, z, r, n) => this.studio.burst(x, y, z, r, n)
+        const character = new Character({
+            parent: studio.turntable, detail: this.stage.tier === 'low' ? 1 : 2,
+            onBurst: (x, y, z, r, n) => studio.burst(x, y, z, r, n)
         });
-        this.character.root.position.y = PLINTH_TOP;
-
-        this._hud();
-        this._events();
-        // texturas e modelos usados pelas peças chegam atrás da tela de carregamento
-        await withTimeout(
-            Promise.all([stage.ready, this.studio.dialReady, preload({ textures: ['rusty_metal_02', 'brown_leather', 'fabric_pattern_07', 'denim_fabric', 'oak_wood_planks', 'dark_wooden_planks'] })]),
-            LOAD_TIMEOUT
-        );
-        this.applyMix(this.ids, { instant: true, silent: true, record: false });
-        this._layout(true);
-        await withTimeout(stage.warmup(), WARMUP_TIMEOUT);
-        $('#loading')?.classList.add('is-done');
-        stage.start((dt, t) => {
+        character.root.position.y = PLINTH_TOP;
+        character.setMix(this.ids, { instant: true });
+        this.character = character;
+        this._present(true);
+        this.layout(true);
+        this._canvasEvents();
+        await withTimeout(idle, LOAD_TIMEOUT);
+        await withTimeout(this.stage.warmup(), WARMUP_TIMEOUT);
+        let failed = false;
+        this.stage.start((dt, t) => {
             // um erro num quadro não pode congelar o ateliê: registra uma vez e segue
             try {
                 this.update(dt, t);
             } catch (err) {
-                if (!this._frameErr) console.error('[quimera] erro no quadro', err);
-                this._frameErr = true;
+                if (!failed) console.error('[quimera] erro no quadro', err);
+                failed = true;
             }
         });
+        $('#loading').classList.add('is-done');
+        // com o personagem na tela, busca o enfeite do fundo e o que as outras peças usam
+        studio.loadDial();
+        for (const tab of ['kit', ...SLOTS]) new Image().src = sheet(tab);
+        preload({ textures: ['brown_leather', 'rusty_metal_02', 'fabric_pattern_07', 'denim_fabric', 'dark_wooden_planks'] });
+        // espada, escudo, machado e lanterna somam 1,5 MB: só para quem abre a aba Acessório
+        this.loadProps = () => {
+            this.loadProps = null;
+            preload({ models: ['kite_shield', 'antique_estoc', 'wooden_axe', 'wooden_lantern_01'] });
+        };
+        if (this.tab === 'accessory') this.loadProps();
         if (DEBUG) window.__lab = this;
     }
 
-    _restore() {
-        const fromHash = parseHash(location.hash);
-        if (fromHash) {
-            this.ids = fromHash;
+    _canvasEvents() {
+        // depois do observador do palco, que já ajustou o tamanho do desenho
+        new ResizeObserver(() => this.layout(true)).observe(this.canvas);
+        let down = null;
+        this.canvas.addEventListener('pointerdown', (e) => {
+            down = e.isPrimary ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
+        });
+        this.canvas.addEventListener('pointercancel', () => { down = null; });
+        this.canvas.addEventListener('pointerup', (e) => {
+            if (!down) return;
+            const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+            const held = performance.now() - down.t;
+            down = null;
+            if (moved < 8 && held < 400) this._pick(e);
+        });
+        this.canvas.addEventListener('wheel', () => { this.refit = 0; }, { passive: true });
+        window.addEventListener('pointermove', (e) => {
+            if (e.pointerType === 'touch') return;
+            this._ndc(e);
+            this.pointerSeen = performance.now() / 1000;
+        });
+        this.raycaster = new THREE.Raycaster();
+    }
+
+    _ndc(e) {
+        const r = this.canvas.getBoundingClientRect();
+        this.pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2);
+    }
+
+    /** Toque no personagem: abre a aba da parte tocada; se já está aberta, passa para a próxima peça. */
+    _pick(e) {
+        this._ndc(e);
+        this.raycaster.setFromCamera(this.pointer, this.camera);
+        for (const hit of this.raycaster.intersectObject(this.character.root, true)) {
+            const slot = this.character.slotOf(hit);
+            if (!slot) continue;
+            if (this.tab === slot) this.step(1);
+            else this.setTab(slot);
             return;
         }
-        try {
-            const raw = localStorage.getItem(STORAGE_KEY);
-            if (raw) {
-                const saved = JSON.parse(raw);
-                if (KIT_BY_ID[saved.head] && KIT_BY_ID[saved.body] && KIT_BY_ID[saved.accessory]) {
-                    this.ids = saved;
-                }
-            }
-        } catch { /* ignore */ }
     }
 
-    _restorePrefs() {
-        try {
-            const p = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null');
-            if (!p) return;
-            if (typeof p.autoRotate === 'boolean') this.autoRotate = p.autoRotate;
-            if (p.frame === 'full' || p.frame === 'bust') this.frame = p.frame;
-            if (typeof p.muted === 'boolean') this.audio.enabled = !p.muted;
-        } catch { /* ignore */ }
+    /** Distância e altura da câmera para caber na área útil do canvas. */
+    layout(snap) {
+        if (!this.character) return;
+        const W = this.canvas.clientWidth;
+        const H = this.canvas.clientHeight;
+        if (W < 2 || H < 2) return;
+        const bare = document.body.classList.contains('ui-hidden');
+        const top = bare ? 0 : Math.min(58, H * 0.14);
+        const bottom = bare ? 0 : Math.min(46, H * 0.1);
+        const { lo, hi, wide } = this._frame();
+        const tan = Math.tan((this.camera.fov * Math.PI) / 360);
+        this.fit.dist = Math.max((hi - lo) / 2 / tan / ((H - top - bottom) / H), wide / 2 / tan / (W / H));
+        this.fit.y = (lo + hi) / 2;
+        this.controls.minDistance = this.fit.dist * 0.45;
+        this.controls.maxDistance = this.fit.dist * 1.5;
+        this.camera.setViewOffset(W, H, 0, (bottom - top) / 2, W, H);
+        this.refit = snap ? 0 : 1.4;
+        if (snap) this._moveCamera(1);
     }
 
-    _savePrefs() {
-        try {
-            localStorage.setItem(PREFS_KEY, JSON.stringify({
-                autoRotate: this.autoRotate, frame: this.frame, muted: !this.audio.enabled
-            }));
-        } catch { /* ignore */ }
+    /** Faixa vertical (m) e largura mínima do enquadramento atual. */
+    _frame(bust = this.tab === 'head') {
+        const { top, eyeHeight } = this.character;
+        const hi = this.plinth + top + 0.06;
+        return bust ? { lo: this.plinth + eyeHeight - 0.34, hi, wide: 0.72 } : { lo: 0.02, hi, wide: 1.36 };
     }
 
-    /** Empilha a combinação atual antes de trocá-la (ignora repetição da mesma combinação). */
-    _record() {
-        const last = this.history[this.history.length - 1];
-        if (last && toHash(last) === toHash(this.ids)) return;
-        this.history.push({ ...this.ids });
-        if (this.history.length > HISTORY_MAX) this.history.shift();
+    _moveCamera(k) {
+        const { target } = this.controls;
+        const off = this._off.copy(this.camera.position).sub(target);
+        target.y += (this.fit.y - target.y) * k;
+        off.setLength(off.length() + (this.fit.dist - off.length()) * k);
+        this.camera.position.copy(target).add(off);
+    }
+
+    /**
+     * Vira a plataforma para mostrar o que mudou, a partir de onde a câmera está: 3/4 de frente
+     * (0,45 rad) ou, para mochila, jato e katana, 3/4 de costas (2,35 rad).
+     */
+    _present(snap) {
+        const cam = this.camera.position;
+        const back = this.tab === 'accessory' && this.character.fig.view === 'back';
+        this.yawTarget = Math.atan2(cam.x, cam.z) + (back ? 2.35 : this.tab === 'head' ? -0.3 : -0.45);
+        this.yawHold = 2.4;
+        this.rest = 0;
+        if (snap) this.studio.turntable.rotation.y = this.yawTarget;
+    }
+
+    update(dt, t) {
+        const c = this.character;
+        const table = this.studio.turntable.rotation;
+        const bust = this.tab === 'head';
+        if (this.yawHold > 0) {
+            if (!bust) this.yawHold -= dt;
+            const d = Math.atan2(Math.sin(this.yawTarget - table.y), Math.cos(this.yawTarget - table.y));
+            table.y += d * (1 - Math.exp(-5 * dt));
+        } else {
+            this.rest -= dt;
+            const auto = !REDUCED_MOTION && !bust && this.rest <= 0 ? 0.24 : 0;
+            table.y += (auto + c.spin) * dt;
+        }
+        if (this.refit > 0) {
+            this.refit -= dt;
+            this._moveCamera(1 - Math.exp(-5 * dt));
+        }
+        this.controls.update();
+
+        // olhar: segue o cursor por 4 s depois do último movimento; senão, a câmera
+        if (performance.now() / 1000 - this.pointerSeen < 4) {
+            this.raycaster.setFromCamera(this.pointer, this.camera);
+            this._look.copy(this.raycaster.ray.origin).addScaledVector(this.raycaster.ray.direction, this.fit.dist * 0.72);
+        } else this._look.copy(this.camera.position);
+        c.lookAt(this._look);
+        c.update(dt, t);
+        this.studio.update(dt, t, !REDUCED_MOTION);
+        this.studio.setFocus(this.camera.position.distanceTo(this.controls.target));
+    }
+
+    // ---------------------------------------------------------------- combinação
+
+    /** Combinações da aba aberta, na ordem das miniaturas. */
+    options() {
+        if (this.tab === 'saved') return this.saved;
+        if (this.tab === 'kit') return KITS.map(({ id }) => ({ head: id, body: id, accessory: id }));
+        return KITS.map(({ id }) => ({ ...this.ids, [this.tab]: id }));
+    }
+
+    apply(ids, { record = true } = {}) {
+        if (same(ids, this.ids)) return;
+        if (record) {
+            this.history.push(this.ids);
+            if (this.history.length > HISTORY_MAX) this.history.shift();
+        }
+        this.ids = { ...ids };
+        history.replaceState(null, '', `#${toHash(ids)}`);
+        write(STORAGE_KEY, this.ids);
+        this.sync();
+        this.audio.resume();
+        this.audio.pluck(Math.max(0, SLOTS.indexOf(this.tab)));
+        if (!this.character) return;
+        this.character.setMix(this.ids);
+        this._present(false);
+        this.layout(false);
+    }
+
+    step(dir) {
+        const list = this.options();
+        if (!list.length) return;
+        const i = list.findIndex((o) => same(o, this.ids));
+        this.apply(list[i < 0 ? (dir > 0 ? 0 : list.length - 1) : wrapIndex(i + dir, list.length)]);
+    }
+
+    surprise() {
+        let ids = randomIds();
+        while (same(ids, this.ids)) ids = randomIds();
+        if (this.tab === 'saved') this.setTab('kit');
+        this.apply(ids);
     }
 
     undo() {
         const prev = this.history.pop();
-        if (!prev) {
-            this.toast('Nada para desfazer');
-            return;
+        if (prev) this.apply(prev, { record: false });
+    }
+
+    toggleSaved() {
+        const i = this.saved.findIndex((o) => same(o, this.ids));
+        const id = toHash(this.ids);
+        if (i >= 0) {
+            this.saved.splice(i, 1);
+            delete this.savedThumbs[id];
+            this.toast('Removida dos salvos');
+        } else {
+            if (this.saved.length >= MAX_SAVED) {
+                this.toast(`Limite de ${MAX_SAVED} salvos. Remova um para guardar outro.`);
+                return;
+            }
+            this.saved.unshift({ ...this.ids });
+            if (this.character) this.savedThumbs[id] = this._thumb();
+            this.toast('Guardada em Salvos');
         }
-        this.audio.resume();
-        this.applyMix(prev, { record: false });
-        this.toast('↶ Desfeito', 1200);
+        const ok = write(SAVED_KEY, this.saved.map(toHash));
+        write(THUMBS_KEY, this.savedThumbs);
+        if (!ok) this.toast('Guardada só até fechar a página');
+        if (this.tab === 'saved') this._tiles();
+        this.sync();
     }
 
-    _persist() {
-        const hash = toHash(this.ids);
-        history.replaceState(null, '', `#${hash}`);
-        try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(this.ids));
-        } catch { /* ignore */ }
-    }
+    // ---------------------------------------------------------------- interface
 
-    _hud() {
-        this._setupCollection();
-        this._fillSelect('head');
-        this._fillSelect('body');
-        this._fillSelect('accessory');
-        this._syncHud();
-
-        $('#randomBtn').addEventListener('click', () => this.surprise());
-        $('#themeBtn').addEventListener('click', () => this.fullSet());
-        $('#muteBtn').addEventListener('click', () => this.toggleMute());
-        $('#rotateBtn').addEventListener('click', () => this.toggleRotate());
-        $('#frameBtn')?.addEventListener('click', () => this.toggleFrame());
-        $('#fullscreen').hidden = !document.fullscreenEnabled;
-        $('#fullscreen').addEventListener('click', () => this.toggleFullscreen());
-        $('#photoBtn')?.addEventListener('click', () => this.photo());
-        $('#shareBtn')?.addEventListener('click', () => this.share());
-        $('#undoBtn')?.addEventListener('click', () => this.undo());
-
-        document.querySelectorAll('[data-step]').forEach((btn) => {
-            btn.addEventListener('click', () => {
-                const slot = btn.dataset.slot;
-                const dir = Number(btn.dataset.step);
-                this.step(slot, dir);
-            });
+    _ui() {
+        document.querySelectorAll('[data-tab]').forEach((btn) => btn.addEventListener('click', () => this.setTab(btn.dataset.tab)));
+        $('#tiles').addEventListener('click', (e) => {
+            const tile = e.target.closest('.tile');
+            if (tile) this.apply(this.options()[tile.dataset.i]);
         });
+        const on = (id, fn) => $(id).addEventListener('click', () => fn.call(this));
+        on('#randomBtn', this.surprise);
+        on('#undoBtn', this.undo);
+        on('#saveBtn', this.toggleSaved);
+        on('#photoBtn', this.photo);
+        on('#shareBtn', this.share);
+        on('#muteBtn', this.toggleMute);
 
-        document.querySelectorAll('[data-slot-select]').forEach((sel) => {
-            sel.addEventListener('change', () => {
-                const slot = sel.dataset.slotSelect;
-                if (!KIT_BY_ID[sel.value]) return;
-                this.audio.resume();
-                this.applyMix({ ...this.ids, [slot]: sel.value });
-            });
+        window.addEventListener('hashchange', () => {
+            const ids = parseHash(location.hash);
+            if (ids) this.apply(ids);
+        });
+        document.addEventListener('visibilitychange', () => this.audio.setSuspended(document.hidden));
+        const wake = () => this.audio.resume();
+        window.addEventListener('pointerdown', wake, { once: true });
+        window.addEventListener('keydown', wake, { once: true });
+        this.setTab(this.tab);
+    }
+
+    setTab(tab) {
+        this.tab = tab;
+        document.querySelectorAll('[data-tab]').forEach((btn) => {
+            const open = btn.dataset.tab === tab;
+            btn.setAttribute('aria-selected', String(open));
+            btn.tabIndex = open ? 0 : -1;
+        });
+        $('#tiles').setAttribute('aria-labelledby', `tab-${tab}`);
+        this._tiles();
+        this.sync();
+        if (tab === 'accessory') this.loadProps?.();
+        if (!this.character) return;
+        this._present(false);
+        this.layout(false);
+    }
+
+    _tiles() {
+        const saved = this.tab === 'saved';
+        const box = document.createElement('div');
+        if (saved && !this.saved.length) {
+            box.className = 'empty';
+            box.textContent = 'Nada guardado ainda. Toque no coração para salvar a combinação atual.';
+        } else {
+            box.setAttribute('role', 'radiogroup');
+            box.setAttribute('aria-labelledby', `tab-${this.tab}`);
+            box.style.setProperty('--sheet', `url(${sheet(saved ? 'head' : this.tab)})`);
+        }
+        this.options().forEach((ids, i) => {
+            const tile = document.createElement('button');
+            tile.type = 'button';
+            tile.className = 'tile';
+            tile.dataset.i = i;
+            tile.setAttribute('role', 'radio');
+            const picture = saved && this.savedThumbs[toHash(ids)];
+            const thumb = document.createElement(picture ? 'img' : 'i');
+            thumb.className = 'thumb';
+            if (picture) {
+                thumb.src = picture;
+                thumb.alt = '';
+            } else thumb.style.setProperty('--i', saved ? KITS.indexOf(KIT_BY_ID[ids.head]) : i);
+            const label = document.createElement('span');
+            label.textContent = saved ? KIT_BY_ID[ids.head].name : KITS[i].name;
+            if (saved) tile.setAttribute('aria-label', mixTitle(ids));
+            tile.append(thumb, label);
+            box.append(tile);
+        });
+        $('#tiles').replaceChildren(box);
+    }
+
+    sync() {
+        $('#mixTitle').textContent = mixTitle(this.ids);
+        $('#undoBtn').disabled = !this.history.length;
+        const kept = this.saved.some((o) => same(o, this.ids));
+        $('#saveBtn').setAttribute('aria-pressed', String(kept));
+        $('#muteBtn')?.setAttribute('aria-pressed', String(this.audio.enabled));
+        this.studio?.setMixColor(toHash(this.ids), KIT_BY_ID[this.ids.body].colors.accent);
+
+        const options = this.options();
+        const tiles = [...document.querySelectorAll('.tile')];
+        const current = options.findIndex((o) => same(o, this.ids));
+        const focused = document.activeElement?.classList.contains('tile');
+        tiles.forEach((tile, i) => {
+            tile.setAttribute('aria-checked', String(i === current));
+            tile.tabIndex = i === Math.max(0, current) ? 0 : -1;
+        });
+        if (current < 0) return;
+        const tile = tiles[current];
+        if (focused) tile.focus({ preventScroll: true });
+        const list = $('#tiles');
+        const a = tile.getBoundingClientRect();
+        const b = list.getBoundingClientRect();
+        list.scrollBy({
+            left: a.left + a.width / 2 - b.left - b.width / 2,
+            top: a.top < b.top || a.bottom > b.bottom ? a.top + a.height / 2 - b.top - b.height / 2 : 0,
+            behavior: REDUCED_MOTION ? 'auto' : 'smooth'
         });
     }
 
-    _setupCollection() {
-        const dialog = $('#collection');
-        const save = $('#saveMix');
-        const list = $('#collectionList');
-        const status = $('#collectionStatus');
-        try {
-            const items = JSON.parse(localStorage.getItem(COLLECTION_KEY));
-            if (Array.isArray(items)) {
-                this.collection = items.slice(0, MAX_MIXES)
-                    .filter(id => typeof id === 'string').map(parseHash).filter(Boolean);
-            }
-        } catch { /* usa a memória da sessão */ }
-
-        const render = (persist = false) => {
-            let temporary = false;
-            if (persist) {
-                try {
-                    localStorage.setItem(COLLECTION_KEY, JSON.stringify(this.collection.map(toHash)));
-                } catch { temporary = true; }
-            }
-            const n = this.collection.length;
-            const saved = this.collection.some(item => toHash(item) === toHash(this.ids));
-            save.disabled = saved || n === MAX_MIXES;
-            save.textContent = saved ? 'Combinação guardada' : n === MAX_MIXES ? 'Coleção cheia' : 'Guardar combinação';
-            status.textContent = n + ' de ' + MAX_MIXES + (temporary ? ' · só nesta sessão' : ' · neste aparelho');
-            list.replaceChildren();
-            this.collection.forEach((ids, i) => {
-                const row = document.createElement('li');
-                row.className = 'collection-line';
-                const recall = document.createElement('button');
-                recall.type = 'button';
-                recall.textContent = mixTitle(ids).title;
-                for (const id of [ids.accessory, ids.body, ids.head]) {
-                    const swatch = document.createElement('i');
-                    swatch.style.backgroundColor = '#' + KIT_BY_ID[id].colors.primary.toString(16).padStart(6, '0');
-                    recall.prepend(swatch);
-                }
-                recall.addEventListener('click', () => {
-                    dialog.close();
-                    this.applyMix(ids);
-                });
-                const del = document.createElement('button');
-                del.type = 'button';
-                del.className = 'chip-btn chip-icon';
-                del.setAttribute('aria-label', 'Remover ' + recall.textContent);
-                del.textContent = '×';
-                del.addEventListener('click', () => {
-                    this.collection.splice(i, 1);
-                    render(true);
-                    (list.children[i]?.firstChild || $('#closeCollection')).focus();
-                });
-                row.append(recall, del);
-                list.append(row);
-            });
+    _keys() {
+        const actions = {
+            r: this.surprise, u: this.undo, g: this.toggleSaved, p: this.photo, l: this.share, m: this.toggleMute, h: this.toggleUi, f: this.toggleFullscreen
         };
-        $('#collectionBtn').addEventListener('click', () => {
-            render();
-            dialog.showModal();
+        window.addEventListener('keydown', (e) => {
+            const k = e.key.toLowerCase();
+            if ((e.ctrlKey || e.metaKey) && k === 'z') {
+                e.preventDefault();
+                this.undo();
+                return;
+            }
+            // Ctrl+R, ⌘+L… são do navegador
+            if (e.ctrlKey || e.metaKey || e.altKey) return;
+            const dir = { arrowleft: -1, arrowup: -1, arrowright: 1, arrowdown: 1 }[k];
+            const tabs = [...document.querySelectorAll('[data-tab]')];
+            if (dir) {
+                e.preventDefault();
+                const at = tabs.indexOf(document.activeElement);
+                if (at < 0) this.step(dir);
+                else {
+                    const next = tabs[wrapIndex(at + dir, tabs.length)];
+                    next.focus();
+                    this.setTab(next.dataset.tab);
+                }
+            } else if (tabs[k - 1]) this.setTab(tabs[k - 1].dataset.tab);
+            else if (!e.repeat) actions[k]?.call(this);
         });
-        save.addEventListener('click', () => {
-            this.collection.unshift({ ...this.ids });
-            render(true);
-            list.firstChild.firstChild.focus();
-        });
-        $('#closeCollection').addEventListener('click', () => dialog.close());
-        $('#originalMix').addEventListener('click', () => {
-            dialog.close();
-            this.frame = 'full';
-            this.camera.position.set(2.2, 1.6, 5.4);
-            this.applyMix(ORIGINAL);
-            this._savePrefs();
-        });
-    }
-
-    _fillSelect(slot) {
-        const sel = document.querySelector(`[data-slot-select="${slot}"]`);
-        sel.innerHTML = KITS.map((k) => `<option value="${k.id}">${k.emoji} ${k.name}</option>`).join('');
-    }
-
-    _syncHud() {
-        this.studio.setMixColor(toHash(this.ids), KIT_BY_ID[this.ids.body].colors.accent);
-        const title = mixTitle(this.ids);
-        $('#mixKicker').textContent = title.kicker;
-        $('#mixTitle').textContent = title.title;
-        $('#comboRead').textContent = COMBO_TOTAL.toLocaleString('pt-BR');
-        ['head', 'body', 'accessory'].forEach((slot) => {
-            const kit = KIT_BY_ID[this.ids[slot]];
-            const sel = document.querySelector(`[data-slot-select="${slot}"]`);
-            if (sel) sel.value = kit.id;
-            const label = document.querySelector(`[data-slot-label="${slot}"]`);
-            if (label) label.textContent = `${kit.emoji} ${kit.name}`;
-        });
-        $('#rotateBtn')?.setAttribute('aria-pressed', String(this.autoRotate));
-        $('#muteBtn')?.setAttribute('aria-pressed', String(!this.audio.enabled));
-        $('#frameBtn')?.setAttribute('aria-pressed', String(this.frame === 'bust'));
-        const undo = $('#undoBtn');
-        if (undo) undo.disabled = this.history.length === 0;
-    }
-
-    applyMix(ids, { instant = false, silent = false, record = true } = {}) {
-        if (record && toHash(ids) !== toHash(this.ids)) this._record();
-        const accChanged = ids.accessory !== this.character.fig?.ids.accessory;
-        this.ids = { ...ids };
-        this.character.setMix(this.ids, { instant });
-        this._present(instant, !instant && accChanged);
-        this._persist();
-        this._syncHud();
-        this._layout(instant);
-        if (!silent) this.audio.pluck(1);
-    }
-
-    step(slot, dir) {
-        this._record();
-        const i = wrapIndex(kitIndex(this.ids[slot]) + dir);
-        this.ids[slot] = KITS[i].id;
-        this.character.setMix(this.ids);
-        this._present(false, slot === 'accessory');
-        this._persist();
-        this._syncHud();
-        this._layout(false);
-        this.audio.pluck(slot === 'head' ? 0 : slot === 'body' ? 1 : 2);
-        this.audio.resume();
-    }
-
-    surprise() {
-        this.audio.resume();
-        // sorteia de novo se cair na mesma combinação: a Surpresa nunca pode "não fazer nada"
-        let ids = randomIds(true);
-        for (let i = 0; i < 4 && toHash(ids) === toHash(this.ids); i++) ids = randomIds(true);
-        this.applyMix(ids);
-        this.audio.pluck(0);
-    }
-
-    fullSet() {
-        this.audio.resume();
-        // conjunto completo de um kit diferente do conjunto que já está na plataforma
-        const full = this.ids.head === this.ids.body && this.ids.body === this.ids.accessory ? this.ids.head : null;
-        const pool = full ? KITS.filter((k) => k.id !== full) : KITS;
-        const kit = pool[Math.floor(Math.random() * pool.length)];
-        this.applyMix({ head: kit.id, body: kit.id, accessory: kit.id });
-    }
-
-    /**
-     * Gira a plataforma para um 3/4 que mostre o acessório novo: 0,45 rad à frente da câmera para
-     * itens de mão/ombro; 2,35 rad (3/4 de costas) para mochila, jato e katana embainhada.
-     */
-    _present(snap, showAccessory) {
-        const cam = this.camera.position;
-        const back = showAccessory && this.character.fig?.view === 'back';
-        this.yawTarget = Math.atan2(cam.x, cam.z) + (back ? 2.35 : -0.45);
-        this.yawHold = snap ? 1.5 : 2.4;
-        if (snap) this.studio.turntable.rotation.y = this.yawTarget;
     }
 
     toggleMute() {
         // liga antes de retomar: resume() só abre o drone com o som já habilitado
         this.audio.setEnabled(!this.audio.enabled);
         this.audio.resume();
-        this._syncHud();
-        this._savePrefs();
+        write(PREFS_KEY, { muted: !this.audio.enabled });
+        this.sync();
     }
 
-    toggleRotate() {
-        this.autoRotate = !this.autoRotate;
-        this._syncHud();
-        this._savePrefs();
-    }
-
-    /** Alterna corpo inteiro ↔ close no busto. */
-    toggleFrame() {
-        this.frame = this.frame === 'full' ? 'bust' : 'full';
-        this.userZoom = 1;
-        this._syncHud();
-        this._layout(false);
-        this._savePrefs();
+    toggleUi() {
+        document.body.classList.toggle('ui-hidden');
     }
 
     toggleFullscreen() {
@@ -423,243 +513,102 @@ class Quimera {
         else document.exitFullscreen?.()?.catch?.(() => {});
     }
 
-    /** Aviso curto no rodapé (link copiado, foto salva…). */
     toast(text, ms = 2200) {
         const el = $('#toast');
-        if (!el) return;
         el.textContent = text;
         el.dataset.show = 'true';
         clearTimeout(this._toastT);
         this._toastT = setTimeout(() => { el.dataset.show = 'false'; }, ms);
     }
 
+    // ---------------------------------------------------------------- foto e link
+
     /**
-     * Foto: desenha um quadro e copia o canvas na mesma tarefa — o buffer do WebGL ainda
-     * está intacto (sem preserveDrawingBuffer), e toBlob tira a cópia na hora da chamada.
+     * Desenha um quadro w × h centrado no personagem, entrega o canvas a `use` e devolve o palco
+     * ao tamanho da tela. Tudo na mesma tarefa: a pessoa não vê a troca e o buffer do WebGL
+     * ainda está intacto (sem preserveDrawingBuffer).
      */
-    photo() {
-        if (!this.stage) return;
-        this.audio.resume();
+    _shoot(w, h, bust, use) {
+        this.character.finishSweep();   // sem isto, a foto pega a troca de peça pela metade
+        const { renderer, scene, pipeline, pixelRatio } = this.stage;
+        const cam = this.camera;
+        const keep = { p: cam.position.clone(), q: cam.quaternion.clone() };
+        const { lo, hi, wide } = this._frame(bust);
+        const tan = Math.tan((cam.fov * Math.PI) / 360);
+        const dist = Math.max((hi - lo) / 2 / tan, wide / 2 / tan / (w / h)) * 1.06;
+        const center = new THREE.Vector3(0, (lo + hi) / 2, 0);
+        cam.position.sub(this.controls.target).setLength(dist).add(center);
+        cam.lookAt(center);
+        cam.clearViewOffset();
+        cam.aspect = w / h;
+        cam.updateProjectionMatrix();
+        renderer.setDrawingBufferSize(w, h, 1);
+        pipeline.setSize();
+        pipeline.render(scene, cam, 0);
+        const out = use(this.canvas);
+        renderer.setDrawingBufferSize(this.canvas.clientWidth, this.canvas.clientHeight, pixelRatio);
+        pipeline.setSize();
+        cam.position.copy(keep.p);
+        cam.quaternion.copy(keep.q);
+        this.layout(false);
         this.stage.render(0);
-        const name = `quimera-${toHash(this.ids)}.png`;
-        this.canvas.toBlob((blob) => {
-            if (!blob) {
-                this.toast('Não deu para salvar a foto');
-                return;
-            }
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = name;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 60_000);
-            this.toast('📸 Foto salva!');
-        }, 'image/png');
-        this.audio.pluck(2);
+        return out;
     }
 
-    /** Link da combinação (o hash remonta as três peças): compartilhamento nativo ou cópia. */
+    /** Miniatura quadrada para a aba Salvos (≈ 6 KB em JPEG). */
+    _thumb() {
+        return this._shoot(320, 320, false, (canvas) => {
+            const small = document.createElement('canvas');
+            small.width = small.height = 160;
+            small.getContext('2d').drawImage(canvas, 0, 0, 160, 160);
+            return small.toDataURL('image/jpeg', 0.8);
+        });
+    }
+
+    async photo() {
+        if (!this.character) return;
+        const blob = await this._shoot(...PHOTO, false, (canvas) => new Promise((resolve) => { canvas.toBlob(resolve, 'image/png'); }));
+        if (!blob) {
+            this.toast('Não deu para gerar a foto');
+            return;
+        }
+        const file = new File([blob], `quimera-${toHash(this.ids)}.png`, { type: 'image/png' });
+        // no celular, a folha do sistema salva em Fotos ou manda direto para uma conversa
+        if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+            try {
+                await navigator.share({ files: [file] });
+                return;
+            } catch (err) {
+                if (err.name === 'AbortError') return;
+            }
+        }
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(file);
+        a.download = file.name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+        this.toast('Foto salva');
+    }
+
     async share() {
-        this.audio.resume();
         const url = `${location.origin}${location.pathname}#${toHash(this.ids)}`;
-        const title = `Quimera: ${mixTitle(this.ids).title}`;
         try {
             if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-                await navigator.share({ title, url });
+                await navigator.share({ title: `Quimera: ${mixTitle(this.ids)}`, url });
                 return;
             }
             await navigator.clipboard.writeText(url);
-            this.toast('🔗 Link copiado!');
+            this.toast('Link copiado');
         } catch (err) {
-            if (err?.name === 'AbortError') return;
             // sem permissão de área de transferência: mostra o link para copiar à mão
-            this.toast(url, 5000);
+            if (err?.name !== 'AbortError') this.toast(url, 6000);
         }
-    }
-
-    /**
-     * Área livre da tela (px CSS) e enquadramento. A área livre exclui o cabeçalho, o painel de
-     * peças e — no retrato — o cartão do título; no paisagem curto o cartão é excluído pela lateral.
-     */
-    _layout(snap) {
-        if (!this.camera) return;
-        const W = window.innerWidth;
-        const H = window.innerHeight;
-        let top = 0;
-        let bottom = H;
-        let left = 0;
-        const hidden = this.uiHidden;
-        const rect = (sel) => (hidden ? null : $(sel)?.getBoundingClientRect());
-        const head = rect('header[data-lab-header]');
-        const dock = rect('.dock');
-        const hud = rect('.hud-left');
-        if (head) top = Math.max(top, head.bottom - 30);
-        if (dock) bottom = Math.min(bottom, dock.top);
-        if (hud && hud.width > 0) {
-            if (H < 520 && W > H) left = hud.right;
-            else if (hud.width > W * 0.55) top = Math.max(top, hud.bottom);
-        }
-        const fw = Math.max(80, W - left);
-        const fh = Math.max(80, bottom - top);
-        const h = this.character.height;
-        const lo = this.frame === 'full' ? PLINTH_TOP - 0.02 : PLINTH_TOP + this.character.eyeHeight - 0.42;
-        const hi = PLINTH_TOP + h + (this.frame === 'full' ? 0.2 : 0.26);
-        const span = hi - lo;
-        const wide = this.frame === 'full' ? 1.5 : 0.9;
-        const tan = Math.tan((this.camera.fov * Math.PI) / 360);
-        this.fit.dist = Math.max(span / 2 / tan / (fh / H), wide / 2 / tan / (fw / H)) * 1.0;
-        this.fit.y = (lo + hi) / 2;
-        this.fit.dx = left + fw / 2 - W / 2;
-        this.fit.dy = top + fh / 2 - H / 2;
-        this.controls.minDistance = this.fit.dist * 0.45;
-        this.controls.maxDistance = this.fit.dist * 1.5;
-        this.camera.setViewOffset(W, H, -this.fit.dx, -this.fit.dy, W, H);
-        this.refit = snap ? 0 : 1.2;
-        if (snap) {
-            this.controls.target.set(0, this.fit.y, 0);
-            const d = this._off.copy(this.camera.position).sub(this.controls.target).setLength(this.fit.dist);
-            this.camera.position.copy(this.controls.target).add(d);
-        }
-    }
-
-    _events() {
-        // resize em rajada (rotação do celular, barra do navegador): um relayout por quadro
-        let resizeRaf = 0;
-        window.addEventListener('resize', () => {
-            cancelAnimationFrame(resizeRaf);
-            resizeRaf = requestAnimationFrame(() => this._layout(true));
-        });
-        // aba oculta: o drone silencia (o laço do kit já para de desenhar sozinho)
-        document.addEventListener('visibilitychange', () => this.audio.setSuspended(document.hidden));
-        window.addEventListener('hashchange', () => {
-            const ids = parseHash(location.hash);
-            if (ids && toHash(ids) !== toHash(this.ids)) this.applyMix(ids, { silent: true });
-        });
-
-        const wake = () => this.audio.resume();
-        window.addEventListener('pointerdown', wake, { once: true });
-        window.addEventListener('keydown', wake, { once: true });
-
-        this.canvas.addEventListener('pointerdown', (e) => {
-            this.pointerDown = { x: e.clientX, y: e.clientY, t: performance.now() };
-            this.refit = 0;
-        });
-        this.canvas.addEventListener('wheel', () => {
-            this.refit = 0;
-        }, { passive: true });
-        this.canvas.addEventListener('pointercancel', () => { this.pointerDown = null; });
-        this.canvas.addEventListener('pointerup', (e) => {
-            if (!this.pointerDown) return;
-            const dx = e.clientX - this.pointerDown.x;
-            const dy = e.clientY - this.pointerDown.y;
-            const dt = performance.now() - this.pointerDown.t;
-            this.pointerDown = null;
-            if (dt > 400 || dx * dx + dy * dy > 64) return;
-            this._pick(e);
-        });
-        window.addEventListener('pointermove', (e) => {
-            if (e.pointerType === 'touch') return;
-            this._ndc(e);
-            this.pointerSeen = performance.now() / 1000;
-        });
-
-        window.addEventListener('keydown', (e) => {
-            if ($('#collection').open || e.target.closest?.('input, select, textarea')) return;
-            const k = (e.key || '').toLowerCase();
-            // Ctrl/⌘+Z: único atalho com modificador
-            if ((e.ctrlKey || e.metaKey) && k === 'z') {
-                e.preventDefault();
-                this.undo();
-                return;
-            }
-            // Ctrl+R, ⌘+C, ⌘+L… são do navegador — não trocar peça nem tirar foto por engano
-            if (e.ctrlKey || e.metaKey || e.altKey) return;
-            // setas podem repetir (folhear peças segurando); ações pontuais não
-            if (e.repeat && !k.startsWith('arrow')) return;
-            if (k === 'arrowleft' || k === 'a') this.step('head', -1);
-            else if (k === 'arrowright' || k === 'd') this.step('head', 1);
-            else if (k === 'arrowup' || k === 'w') this.step('body', -1);
-            else if (k === 'arrowdown' || k === 's') this.step('body', 1);
-            else if (k === 'q') this.step('accessory', -1);
-            else if (k === 'e') this.step('accessory', 1);
-            else if (k === 'r') this.surprise();
-            else if (k === 't') this.fullSet();
-            else if (k === 'm') this.toggleMute();
-            else if (k === 'h') this._toggleUi();
-            else if (k === 'f') this.toggleFullscreen();
-            else if (k === 'c') this.toggleFrame();
-            else if (k === 'p') this.photo();
-            else if (k === 'l') this.share();
-            else if (k === 'u') this.undo();
-            else if (k === 'g') $('#collectionBtn').click();
-        });
-    }
-
-    _toggleUi() {
-        this.uiHidden = !this.uiHidden;
-        document.body.classList.toggle('ui-hidden', this.uiHidden);
-        this._layout(false);
-    }
-
-    _ndc(e) {
-        const rect = this.canvas.getBoundingClientRect();
-        this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-        this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-    }
-
-    _pick(e) {
-        this._ndc(e);
-        this.raycaster.setFromCamera(this.pointer, this.camera);
-        const hits = this.raycaster.intersectObject(this.character.root, true);
-        for (const h of hits) {
-            const slot = this.character.slotOf(h);
-            if (slot) {
-                this.step(slot, 1);
-                return;
-            }
-        }
-    }
-
-    update(dt, t) {
-        const c = this.character;
-        // plataforma: autorrotação lenta + impulso de giro da troca de peça
-        const tt = this.studio.turntable;
-        if (this.yawHold > 0) {
-            // apresentação do acessório: vai ao 3/4 pelo caminho mais curto e segura 2,4 s antes de voltar a girar
-            this.yawHold -= dt;
-            const d = Math.atan2(Math.sin(this.yawTarget - tt.rotation.y), Math.cos(this.yawTarget - tt.rotation.y));
-            tt.rotation.y += d * (1 - Math.exp(-5 * dt));
-        } else if (!this.dragging) tt.rotation.y += ((this.autoRotate ? 0.28 : 0) + c.spin) * dt;
-
-        // reenquadra com suavidade depois de troca/redimensionamento (até o usuário mexer)
-        if (this.refit > 0) {
-            this.refit -= dt;
-            const k = 1 - Math.exp(-5 * dt);
-            this.controls.target.y += (this.fit.y - this.controls.target.y) * k;
-            const off = this._off.copy(this.camera.position).sub(this.controls.target);
-            off.setLength(off.length() + (this.fit.dist - off.length()) * k);
-            this.camera.position.copy(this.controls.target).add(off);
-        }
-        this.controls.update();
-
-        // olhar: segue o cursor por 4 s depois do último movimento; senão, a câmera
-        const now = performance.now() / 1000;
-        if (now - this.pointerSeen < 4) {
-            this.raycaster.setFromCamera(this.pointer, this.camera);
-            this.lookPoint.copy(this.raycaster.ray.origin).addScaledVector(this.raycaster.ray.direction, this.fit.dist * 0.72);
-        } else this.lookPoint.copy(this.camera.position);
-        c.lookAt(this.lookPoint);
-        c.update(dt, t);
-        this.studio.update(dt, t, this.autoRotate && !REDUCED_MOTION);
-        this.studio.setFocus(this.camera.position.distanceTo(this.controls.target));
     }
 }
 
-const app = new Quimera();
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => app.init(), { once: true });
-} else {
-    app.init();
+function boot() {
+    window.LabShell?.init();
+    new Quimera().start();
 }
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
+else boot();

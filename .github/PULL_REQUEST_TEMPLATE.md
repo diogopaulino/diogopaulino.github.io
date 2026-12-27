@@ -22,9 +22,9 @@
 ## ✅ Checklist
 
 - [ ] Links conferidos: pasta do lab ↔ card da galeria ↔ README ↔ sitemap (e corrigidos se quebravam)
-- [ ] README atualizado (linha na tabela + URL + contagem no badge/texto) — obrigatório em lab novo, renomeado ou removido
+- [ ] README atualizado (linha na tabela + URL) — obrigatório em lab novo, renomeado ou removido
 - [ ] Lab alterado: descrição e seção no README, card da galeria, metadados e prévias conferidos e atualizados se ficaram defasados
-- [ ] SEO consistente: title, description, canonical, author, robots, OG, Twitter, JSON-LD (e contagem nos metas da galeria)
+- [ ] SEO consistente: title, description, canonical, author, robots, OG, Twitter, JSON-LD
 - [ ] Testado via HTTP na raiz, não via `file://`
 - [ ] Responsivo: 375px / 390px / landscape — overflow, HUD, toque, safe-area (`viewport-fit=cover`)
 - [ ] Nada fora do escopo foi quebrado

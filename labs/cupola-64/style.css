@@ -76,18 +76,6 @@ button {
     font-feature-settings: "tnum" 1;
 }
 
-.pixel {
-    font-family: var(--pixel);
-    font-size: 0.72rem;
-    line-height: 1.5;
-    letter-spacing: 0.04em;
-}
-
-.pixel.gold {
-    color: var(--gold);
-    text-shadow: 0 2px 0 #8a6010, 0 0 12px color-mix(in srgb, var(--gold) 50%, transparent);
-}
-
 .sr-only {
     position: absolute;
     width: 1px;
@@ -178,13 +166,6 @@ button {
     text-shadow: 0 2px 12px rgb(20 40 80 / 0.55);
 }
 
-.brand-mark {
-    display: inline-block;
-    margin-right: 0.35rem;
-    color: var(--gold);
-    animation: twinkle 1.8s ease-in-out infinite;
-}
-
 @keyframes twinkle {
     0%, 100% { opacity: 1; transform: scale(1) rotate(0deg); }
     50% { opacity: 0.6; transform: scale(1.2) rotate(18deg); }
@@ -219,188 +200,6 @@ body[data-state="play"] header .app-logo {
     pointer-events: none;
 }
 
-.hud-top {
-    position: absolute;
-    top: calc(4.4rem + var(--safe-top));
-    left: calc(1rem + var(--safe-left));
-    right: calc(1rem + var(--safe-right));
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: 0.7rem;
-    align-items: stretch;
-}
-
-.panel {
-    pointer-events: auto;
-    background: var(--panel);
-    backdrop-filter: blur(var(--blur));
-    -webkit-backdrop-filter: blur(var(--blur));
-    border: 2px solid var(--line);
-    border-radius: 14px;
-    padding: 0.65rem 0.85rem;
-    box-shadow:
-        0 12px 32px rgb(8 20 50 / 0.35),
-        inset 0 1px 0 rgb(255 255 255 / 0.12);
-}
-
-.hud-label {
-    display: block;
-    font-size: 0.64rem;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-    color: var(--text-dim);
-    font-weight: 800;
-}
-
-.lives-panel .pixel,
-.star-panel .pixel,
-.coin-panel .pixel {
-    display: block;
-    margin-top: 0.25rem;
-}
-
-.quest {
-    margin: 0.35rem 0 0;
-    font-size: 0.72rem;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--gold);
-    font-weight: 800;
-}
-
-.objective {
-    margin: 0.2rem 0 0;
-    font-size: 0.9rem;
-    color: var(--text-soft);
-    line-height: 1.35;
-}
-
-/* Bússola da próxima estrela: seta dourada + distância. */
-.guide {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    margin-top: 0.3rem;
-    padding: 0.2rem 0.65rem 0.2rem 0.3rem;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--gold) 16%, transparent);
-    border: 1px solid var(--line);
-}
-
-.guide-arrow {
-    display: inline-grid;
-    place-items: center;
-    width: 1.7rem;
-    height: 1.7rem;
-    border-radius: 50%;
-    background: radial-gradient(circle at 35% 30%, #fff4d8, var(--gold-deep));
-    color: #3a1840;
-    font-size: 0.95rem;
-    line-height: 1;
-    transform: rotate(-90deg);
-    transition: transform 0.18s linear;
-}
-
-.guide-dist {
-    font-weight: 800;
-    font-size: 0.85rem;
-    color: var(--gold);
-    font-variant-numeric: tabular-nums;
-    min-width: 3.2em;
-}
-
-.hud-sub {
-    display: block;
-    margin-top: 0.35rem;
-    font-size: 0.72rem;
-    color: var(--text-dim);
-    font-weight: 700;
-}
-
-.hud-sub b {
-    color: #ff8080;
-}
-
-.message {
-    position: absolute;
-    left: 50%;
-    bottom: calc(7.2rem + var(--safe-bottom));
-    transform: translateX(-50%) translateY(8px);
-    margin: 0;
-    padding: 0.65rem 1.15rem;
-    max-width: min(28rem, 86vw);
-    text-align: center;
-    background: var(--panel-strong);
-    border: 2px solid var(--line);
-    border-radius: 999px;
-    font-weight: 700;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.35s var(--ease), transform 0.35s var(--ease);
-}
-
-.message[data-show="true"] {
-    opacity: 1;
-    transform: translateX(-50%) translateY(0);
-}
-
-.star-get {
-    position: absolute;
-    left: 50%;
-    top: 42%;
-    transform: translate(-50%, -50%) scale(0.86);
-    text-align: center;
-    padding: 1.2rem 1.6rem 1.3rem;
-    min-width: min(18rem, 86vw);
-    background: linear-gradient(180deg, rgb(20 40 90 / 0.88), rgb(12 24 56 / 0.92));
-    border: 3px solid var(--gold);
-    border-radius: 18px;
-    box-shadow: 0 0 40px rgb(255 225 74 / 0.35);
-    opacity: 0;
-    transition: opacity 0.35s var(--ease), transform 0.35s var(--ease);
-    z-index: 16;
-}
-
-.star-get[data-show="true"] {
-    opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
-}
-
-.star-get-mark {
-    display: block;
-    font-size: 2.4rem;
-    color: var(--gold);
-    animation: twinkle 0.8s ease-in-out infinite;
-}
-
-.star-get p {
-    margin: 0.3rem 0 0;
-    font-size: 0.72rem;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--text-dim);
-    font-weight: 800;
-}
-
-.star-get strong {
-    display: block;
-    margin-top: 0.35rem;
-    font-family: var(--pixel);
-    font-size: 0.72rem;
-    color: var(--gold);
-    line-height: 1.5;
-}
-
-.hud-actions {
-    position: absolute;
-    bottom: calc(1.4rem + var(--safe-bottom));
-    right: calc(1rem + var(--safe-right));
-    display: flex;
-    gap: 0.45rem;
-    pointer-events: auto;
-    z-index: 15;
-}
-
 .icon-button {
     width: 44px;
     height: 44px;
@@ -422,83 +221,6 @@ body[data-state="play"] header .app-logo {
 
 .icon-button[aria-pressed="false"] {
     color: var(--text-dim);
-}
-
-.touch-controls {
-    position: absolute;
-    inset: auto calc(1rem + var(--safe-right)) calc(1.2rem + var(--safe-bottom)) calc(1rem + var(--safe-left));
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-end;
-    pointer-events: none;
-    z-index: 14;
-}
-
-.stick {
-    position: relative;
-    width: 7.2rem;
-    height: 7.2rem;
-    border-radius: 50%;
-    background: color-mix(in srgb, #102048 55%, transparent);
-    border: 2px solid var(--line);
-    pointer-events: auto;
-    touch-action: none;
-}
-
-.stick i {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: 2.5rem;
-    height: 2.5rem;
-    margin: -1.25rem 0 0 -1.25rem;
-    border-radius: 50%;
-    background: radial-gradient(circle at 35% 30%, #fff4d8, var(--gold-deep));
-    box-shadow: 0 8px 18px rgb(20 30 60 / 0.4);
-}
-
-.stick span {
-    position: absolute;
-    bottom: -1.35rem;
-    left: 50%;
-    transform: translateX(-50%);
-    font-size: 0.68rem;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--text-dim);
-    font-weight: 800;
-}
-
-.touch-buttons {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 0.5rem;
-    pointer-events: auto;
-    max-width: 11rem;
-}
-
-.pad {
-    width: 44px;
-    height: 44px;
-    min-width: 44px;
-    min-height: 44px;
-    border-radius: 50%;
-    background: var(--panel-strong);
-    border: 2px solid var(--line);
-    color: var(--text);
-    font-weight: 800;
-    font-size: 0.85rem;
-}
-
-.pad-jump {
-    width: 4.1rem;
-    height: 4.1rem;
-    font-size: 1.5rem;
-    background: radial-gradient(circle at 35% 30%, #ffe9b0, var(--coral));
-    color: #3a1840;
-    border-color: color-mix(in oklab, var(--gold) 50%, white);
-    box-shadow: 0 0 24px color-mix(in srgb, var(--gold) 45%, transparent);
 }
 
 .overlay {
@@ -806,26 +528,9 @@ kbd {
 }
 
 @media (max-width: 820px) {
-    .hud-top {
-        grid-template-columns: 1fr 1fr;
-    }
-
-    .star-panel {
-        grid-column: 1 / -1;
-    }
-
-    .hud-actions {
-        top: calc(4.2rem + var(--safe-top));
-        bottom: auto;
-        right: calc(1rem + var(--safe-right));
-    }
 
     .menu-grid {
         grid-template-columns: 1fr;
-    }
-
-    .message {
-        bottom: calc(11rem + var(--safe-bottom));
     }
 }
 
@@ -885,22 +590,6 @@ kbd {
     }
 }
 
-@media (pointer: fine) {
-    .touch-controls {
-        display: none !important;
-    }
-}
-
-@media (pointer: coarse) {
-    .icon-button,
-    .pad {
-        width: 44px;
-        height: 44px;
-        min-width: 44px;
-        min-height: 44px;
-    }
-}
-
 @media (max-width: 560px) {
     .overlay {
         padding: calc(4.6rem + var(--safe-top)) 0.9rem calc(1rem + var(--safe-bottom));
@@ -923,29 +612,6 @@ kbd {
 }
 
 @media (max-height: 520px) and (orientation: landscape) {
-    .hud-actions {
-        top: calc(0.75rem + var(--safe-top));
-        bottom: auto;
-        right: calc(0.75rem + var(--safe-right));
-    }
-    .touch-controls {
-        height: auto;
-        inset: auto calc(0.4rem + var(--safe-right)) calc(0.3rem + var(--safe-bottom)) calc(0.4rem + var(--safe-left));
-    }
-
-    .stick {
-        width: 4.4rem;
-        height: 4.4rem;
-    }
-
-    .stick i {
-        width: 1.7rem;
-        height: 1.7rem;
-        margin: -0.85rem 0 0 -0.85rem;
-    }
-    .hud-top {
-        top: calc(3.4rem + var(--safe-top));
-    }
 
     /* Paisagem curta: sobra largura e falta altura — recupera as 2 colunas e
        comprime o miolo para o botão de entrar caber sem rolagem. */
@@ -988,141 +654,472 @@ kbd {
   }
 }
 
+/* ---- HUD: números soltos sobre a cena, sem painéis. A ilha ocupa a tela toda. ---- */
+.hud {
+    --row: calc(4.3rem + var(--safe-top));
+    --outline: 0 2px 0 var(--ink), 0 -2px 0 var(--ink), 2px 0 0 var(--ink), -2px 0 0 var(--ink),
+        1.5px 1.5px 0 var(--ink), -1.5px 1.5px 0 var(--ink), 1.5px -1.5px 0 var(--ink), -1.5px -1.5px 0 var(--ink),
+        0 4px 6px rgb(8 20 50 / 0.45);
+}
 
-/* ---- v3: HUD compacto — a ilha é a protagonista, o painel só informa ---- */
-.hud-top {
+.tallies {
+    position: absolute;
+    top: var(--row);
+    right: calc(1.1rem + var(--safe-right));
+    display: grid;
+    justify-items: end;
+    gap: 0.35rem;
+}
+
+.tally {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.tally[hidden] {
+    display: none;
+}
+
+.tally svg {
+    width: 1.9rem;
+    height: 1.9rem;
+    filter: drop-shadow(0 2px 3px rgb(8 20 50 / 0.4));
+}
+
+.tally strong {
+    min-width: 1.7ch;
+    font-size: 1.65rem;
+    font-weight: 800;
+    line-height: 1;
+    color: #fff;
+    text-shadow: var(--outline);
+    font-variant-numeric: tabular-nums;
+}
+
+.tally:first-child {
+    position: fixed;
+    top: var(--row);
+    left: calc(1.1rem + var(--safe-left));
+}
+
+/* Bússola: ocupa o centro do cabeçalho, que durante a partida esconde o nome do lab. */
+.guide {
+    position: absolute;
+    top: calc(0.85rem + var(--safe-top));
+    left: 50%;
+    transform: translateX(-50%);
     display: flex;
-    align-items: flex-start;
-    gap: 0.55rem;
-    top: calc(4.2rem + var(--safe-top));
+    align-items: center;
+    gap: 0.6rem;
+    max-width: min(27rem, calc(100vw - 15rem));
+    min-height: 44px;
+    padding: 0.3rem 0.9rem 0.3rem 0.4rem;
+    border-radius: 999px;
+    background: var(--panel-strong);
+    border: 2px solid var(--line);
 }
 
-.hud-top .panel {
-    padding: 0.5rem 0.8rem;
-    background: color-mix(in srgb, var(--panel) 72%, transparent);
+.guide-arrow {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fff4d8, var(--gold-deep));
+    color: #3a1840;
+    line-height: 1;
+    transform: rotate(-90deg);
+    transition: transform 0.18s linear;
 }
 
-.star-panel {
-    flex: 0 1 19rem;
+.guide-text {
+    display: grid;
     min-width: 0;
+    line-height: 1.2;
 }
 
-.coin-panel {
-    margin-left: auto;
-}
-
-.objective {
-    font-size: 0.8rem;
-}
-
-.quest,
-.objective {
+.guide-text > * {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
+.guide-text strong {
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--gold);
+}
+
+.guide-text span {
+    font-size: 0.8rem;
+    color: var(--text-soft);
+}
+
+.guide-dist {
+    flex: none;
+    min-width: 3.4em;
+    text-align: right;
+    font-weight: 800;
+    font-size: 0.9rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.hud-feed {
+    position: absolute;
+    top: var(--row);
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(30rem, calc(100vw - 1.6rem));
+    display: grid;
+    justify-items: center;
+    gap: 0.6rem;
+}
+
+/* Energia: oito fatias que somem uma a uma. */
+.power {
+    --tint: #45b4ff;
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 4rem;
+    height: 4rem;
+    border-radius: 50%;
+    border: 3px solid var(--ink);
+    background:
+        repeating-conic-gradient(var(--ink) 0 2deg, transparent 2deg 45deg),
+        conic-gradient(var(--tint) calc(var(--slices, 8) * 45deg), #21304f 0);
+    box-shadow: 0 0 0 3px #fff6dc, 0 6px 14px rgb(8 20 50 / 0.45);
+    transition: opacity 0.35s var(--ease), transform 0.35s var(--ease);
+}
+
+.power[data-level="mid"] { --tint: #ffd23f; }
+.power[data-level="low"] { --tint: #ff4a3d; animation: pulse 0.7s ease-in-out infinite alternate; }
+
+.power[data-show="false"] {
+    opacity: 0;
+    transform: translateY(-0.8rem) scale(0.8);
+}
+
+.power b {
+    display: grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 50%;
+    background: var(--ink);
+    font-size: 1rem;
+    font-weight: 800;
+}
+
+@keyframes pulse {
+    to { transform: scale(1.08); }
+}
+
+.message,
+.tip {
+    margin: 0;
+    padding: 0.6rem 1.1rem;
+    max-width: 100%;
+    text-align: center;
+    text-wrap: balance;
+    background: var(--panel-strong);
+    border-radius: 18px;
+    font-weight: 600;
+    line-height: 1.4;
+    animation: feed-in 0.25s var(--ease);
+}
+
+.tip {
+    border: 2px solid #c98d55;
+    background: rgb(38 22 14 / 0.9);
+}
+
+.message[data-show="false"],
+.tip[hidden],
+.tip:not([hidden]) + .message {
+    display: none;
+}
+
+@keyframes feed-in {
+    from { opacity: 0; transform: translateY(-6px); }
+}
+
+.star-get {
+    position: absolute;
+    left: 50%;
+    top: var(--row);
+    transform: translateX(-50%) scale(0.86);
+    min-width: min(18rem, 86vw);
+    padding: 0.8rem 1.6rem 1rem;
+    text-align: center;
+    background: rgb(12 24 56 / 0.92);
+    border: 3px solid var(--gold);
+    border-radius: 18px;
+    opacity: 0;
+    transition: opacity 0.35s var(--ease), transform 0.35s var(--ease);
+    z-index: 16;
+}
+
+.star-get[data-show="true"] {
+    opacity: 1;
+    transform: translateX(-50%);
+}
+
+.star-get-mark {
+    display: block;
+    font-size: 2.2rem;
+    line-height: 1.1;
+    color: var(--gold);
+    animation: twinkle 0.8s ease-in-out infinite;
+}
+
+.star-get p {
+    margin: 0;
+    font-size: 0.9rem;
+    color: var(--text-soft);
+}
+
+.star-get strong {
+    font-size: 1.25rem;
+    font-weight: 800;
+    color: var(--gold);
+}
+
+.hud-actions {
+    position: absolute;
+    bottom: calc(1.4rem + var(--safe-bottom));
+    right: calc(1rem + var(--safe-right));
+    display: flex;
+    gap: 0.45rem;
+    pointer-events: auto;
+    z-index: 15;
+}
+
+/* ---- toque: o stick nasce onde o polegar encostar; A, B e Z ficam sob o outro ---- */
+.touch-controls {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 14;
+}
+
+.move-zone {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 46%;
+    height: 58%;
+    pointer-events: auto;
+    touch-action: none;
+}
+
+.stick {
+    position: absolute;
+    left: calc(1rem + var(--safe-left));
+    bottom: calc(1.4rem + var(--safe-bottom));
+    width: 7.2rem;
+    height: 7.2rem;
+    border-radius: 50%;
+    background: color-mix(in srgb, #102048 42%, transparent);
+    border: 2px solid var(--line);
+    opacity: 0.75;
+    pointer-events: none;
+}
+
+.stick.is-active {
+    opacity: 1;
+}
+
+.stick i {
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: 3rem;
+    height: 3rem;
+    margin: -1.5rem 0 0 -1.5rem;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fff4d8, var(--gold-deep));
+    box-shadow: 0 8px 18px rgb(20 30 60 / 0.4);
+}
+
+.touch-buttons {
+    position: absolute;
+    right: calc(1rem + var(--safe-right));
+    bottom: calc(1.2rem + var(--safe-bottom));
+    display: grid;
+    grid-template-columns: auto auto;
+    place-items: center;
+    gap: 0.65rem;
+    pointer-events: auto;
+}
+
+.pad {
+    --face: #55627f;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    width: 3.6rem;
+    height: 3.6rem;
+    padding: 0;
+    border-radius: 50%;
+    border: 2px solid rgb(255 255 255 / 0.55);
+    background: color-mix(in srgb, var(--face) 82%, transparent);
+    box-shadow: 0 5px 12px rgb(8 20 50 / 0.4);
+    color: #fff;
+    line-height: 1;
+    touch-action: none;
+}
+
+.pad:active {
+    transform: scale(0.93);
+    filter: brightness(1.2);
+}
+
+.pad b { font-size: 1.25rem; font-weight: 800; }
+.pad small { margin-top: 0.12rem; font-size: 0.68rem; font-weight: 600; }
+.pad svg { width: 1.4rem; height: 1.4rem; }
+.pad-a { --face: #1f63d8; width: 5rem; height: 5rem; }
+.pad-a b { font-size: 1.7rem; }
+.pad-a small { font-size: 0.75rem; }
+.pad-b { --face: #17803f; width: 4rem; height: 4rem; }
+.pad-c { --face: #ffd23f; width: 3rem; height: 3rem; color: var(--ink); }
+
+/* ---- menu: a fileira de estrelas é o seletor de missão ---- */
+.star-row {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    max-width: 23rem;
+}
+
+.star-row button {
+    min-height: 48px;
+    padding: 0;
+    border-radius: 12px;
+    font-size: 1.9rem;
+    line-height: 1;
+    color: rgb(255 255 255 / 0.4);
+    transition: color 0.2s var(--ease), background 0.2s var(--ease), transform 0.2s var(--ease);
+}
+
+.star-row button:hover:enabled { color: #fff; transform: translateY(-2px); }
+.star-row button[aria-pressed="true"] { color: #fff; background: rgb(255 255 255 / 0.18); }
+.star-row .is-done { color: var(--gold); cursor: default; }
+
+.star-pick {
+    margin: 0.5rem 0 1.1rem;
+    min-height: 2.8em;
+    color: var(--text-soft);
+    font-size: 0.95rem;
+    line-height: 1.4;
+}
+
+.star-pick b {
+    display: block;
+    color: var(--gold);
+}
+
+.text-button {
+    min-height: 44px;
+    padding: 0;
+    color: var(--text-soft);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
 @media (max-width: 820px) {
-    .hud-top {
+    .guide {
+        max-width: 22rem;
+        left: calc(3.9rem + var(--safe-left));
+        right: calc(7.7rem + var(--safe-right));
+        margin-inline: auto;
+        transform: none;
         gap: 0.4rem;
-        left: calc(0.6rem + var(--safe-left));
-        right: calc(0.6rem + var(--safe-right));
+        padding-right: 0.6rem;
     }
 
-    .hud-top .panel {
-        padding: 0.4rem 0.55rem;
-        border-radius: 12px;
+    .guide-text { flex: 1; }
+    .guide-text strong { font-size: 0.8rem; line-height: 1.1; white-space: normal; }
+    .guide-text span { display: none; }
+    .guide-dist { min-width: 0; font-size: 0.78rem; }
+    .guide-arrow { width: 1.7rem; height: 1.7rem; }
+
+    .tally svg { width: 1.6rem; height: 1.6rem; }
+    .tally strong { font-size: 1.35rem; }
+    .tallies { right: calc(0.8rem + var(--safe-right)); }
+    .tally:first-child { left: calc(0.8rem + var(--safe-left)); }
+
+    .power { width: 3.4rem; height: 3.4rem; }
+
+    /* a fala não passa por cima dos contadores das laterais */
+    .message, .tip {
+        max-width: calc(100vw - 9.5rem);
+        padding: 0.5rem 0.8rem;
+        font-size: 0.88rem;
     }
 
-    .star-panel {
-        flex: 1 1 auto;
-    }
+    .star-get { top: calc(var(--row) + 6.4rem); min-width: 0; width: max-content; max-width: calc(100vw - 8.5rem); }
 
-    .objective {
-        display: none;
-    }
-
-    .quest {
-        font-size: 0.6rem;
-        margin-top: 0.2rem;
-    }
-
-    .hud-sub {
-        margin-top: 0.2rem;
-        font-size: 0.66rem;
-    }
-
-    /* som/pausa logo abaixo do painel, longe do polegar que pula */
     .hud-actions {
-        top: calc(8.6rem + var(--safe-top));
+        top: calc(var(--row) + 8.2rem);
         bottom: auto;
-        right: calc(0.6rem + var(--safe-right));
+        right: calc(0.8rem + var(--safe-right));
         flex-direction: column;
     }
 }
 
 @media (max-height: 520px) and (orientation: landscape) {
-    .hud-top {
-        top: calc(3.3rem + var(--safe-top));
+    .hud { --row: calc(3.7rem + var(--safe-top)); }
+
+    .tallies {
         right: auto;
-        max-width: min(30rem, 70vw);
+        left: calc(0.8rem + var(--safe-left));
+        justify-items: start;
+        gap: 0.2rem;
     }
 
-    .hud-top .panel {
-        padding: 0.3rem 0.55rem;
-    }
+    .tally:first-child { position: static; }
+    .tally svg { width: 1.4rem; height: 1.4rem; }
+    .tally strong { font-size: 1.2rem; }
 
-    .quest {
-        display: none;
-    }
+    .power { width: 3rem; height: 3rem; }
+    .power b { width: 1.4rem; height: 1.4rem; font-size: 0.85rem; }
+    /* falas na base, entre o direcional e os botões: em cima cobririam Nico */
+    .hud-feed { width: min(24rem, calc(100vw - 20rem)); bottom: calc(0.7rem + var(--safe-bottom)); }
+    .message, .tip { max-width: 100%; margin-top: auto; padding: 0.45rem 0.8rem; font-size: 0.84rem; }
+
+    .star-get { top: var(--row); padding: 0.4rem 1.2rem 0.5rem; }
+    .star-get-mark { font-size: 1.3rem; }
 
     .hud-actions {
-        top: calc(3.6rem + var(--safe-top));
+        top: var(--row);
         bottom: auto;
-        right: calc(0.75rem + var(--safe-right));
+        right: calc(0.8rem + var(--safe-right));
         flex-direction: row;
     }
 
-    .message {
-        bottom: calc(1rem + var(--safe-bottom));
-        font-size: 0.82rem;
-        padding: 0.4rem 0.9rem;
+    .stick { width: 6.2rem; height: 6.2rem; bottom: calc(0.7rem + var(--safe-bottom)); }
+    .touch-buttons { bottom: calc(0.7rem + var(--safe-bottom)); gap: 0.45rem; }
+    .pad-a { width: 4.4rem; height: 4.4rem; }
+    .pad-b { width: 3.6rem; height: 3.6rem; }
+    .pad-z { width: 3.4rem; height: 3.4rem; }
+    .pad small { font-size: 0.62rem; }
+
+    /* telas finais: título e números em uma linha, com o botão à vista */
+    .compact-card h2 br { display: none; }
+    .stats { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 0.5rem 0 0.7rem; }
+
+    .star-row { max-width: 24rem; }
+    .star-pick { min-height: 0; margin: 0.2rem 0 0.5rem; }
+    .star-pick b { display: inline; }
+}
+
+@media (pointer: fine) {
+    .touch-controls {
+        display: none !important;
     }
 }
 
-/* toque: o pulo é o botão principal — maior que os demais (≥ 44 px em todos) */
-@media (pointer: coarse) {
-    .pad.pad-jump {
-        width: 4.2rem;
-        height: 4.2rem;
-    }
-}
-
-@media (max-width: 820px) {
-    /* a fala sobe para baixo do painel: no meio da tela ela cobria o Nico */
-    .message {
-        top: calc(8.8rem + var(--safe-top));
-        bottom: auto;
-        max-width: calc(100vw - 8.5rem);
-        font-size: 0.86rem;
-        padding: 0.5rem 0.9rem;
-        border-radius: 18px;
-    }
-
-    .stick span {
-        display: none;
-    }
-}
-
-@media (max-height: 520px) and (orientation: landscape) {
-    .message {
-        top: auto;
-        bottom: calc(1rem + var(--safe-bottom));
-        max-width: min(24rem, 44vw);
-    }
-
-    .pad.pad-jump {
-        width: 3.6rem;
-        height: 3.6rem;
-    }
+@media (prefers-reduced-motion: reduce) {
+    .power, .message, .tip, .star-get-mark { animation: none; }
 }
