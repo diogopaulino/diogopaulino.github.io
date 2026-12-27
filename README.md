@@ -69,7 +69,7 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 
 | Projeto | O que é? |
 | :--- | :--- |
-| 🎈 **[Ravi 1·2·3](https://diogopaulino.com.br/labs/ravi-123/)** | Conte de 1 a 9 em pixel art — escolha o presente, faça compras, envie convites e prepare a festa surpresa, no estilo Mickey's 123 |
+| 🎈 **[Ravi 1·2·3](https://diogopaulino.com.br/labs/ravi-123/)** | Aprender a contar brincando, a partir dos 3 anos, em pixel art com voz em português — vista o Ravi de herói, conte ovelhas, faça compras e prepare a festa surpresa com a cachorrinha Nina |
 | 🥊 **[Rock Kombat](https://diogopaulino.com.br/labs/rock-kombat/)** | Luta arcade com Kurt Cobain, Axl Rose e John Lennon |
 | 🕹️ **[Videogame](https://diogopaulino.com.br/labs/videogame/)** | Emulador de Mega Drive e Super Nintendo com catálogo, saves, controle físico e filtro CRT |
 | 🚀 **[Lunar Lander](https://diogopaulino.com.br/labs/lander/)** | Pouse o Módulo Lunar da Apollo com física real — 1,62 m/s², motor de 45 kN e propelente em kg |
