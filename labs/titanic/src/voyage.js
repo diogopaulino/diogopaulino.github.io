@@ -3,12 +3,15 @@
  * O navio fica na origem com a proa em +z; quem se move é a água (uFlow), o céu (rumo) e o cenário.
  */
 import * as THREE from 'three';
-import { createSky } from '../../shared/gfx/sky.js';
+import { createAtmosphere } from './atmosphere.js';
 import { createSea } from './sea.js';
 import { createShip, MID } from './ship.js';
-import { createBerg, chipMaterial, iceLamp } from './ice.js';
+import { createIce, iceLamp } from './ice.js';
+import { createCollision, swing } from './collision.js';
 import { createPlume, createRockets, createStars, glowTex } from './fx.js';
 import { loadGLB, loadJSON, tex } from './assets.js';
+import { createPeople } from './people.js';
+import { createBreakup } from './breakup.js';
 import { at, T_HIT, T_BREAK, T_SINK, T_LIGHTS, ROCKETS, navigate, astro, keys, power, breakPose } from './history.js';
 
 const KN = .514444;
@@ -23,15 +26,12 @@ export async function createVoyage(renderer, opts) {
     const camera = new THREE.PerspectiveCamera(42, 1, .3, 24000);
     const north = new THREE.Vector3(0, 0, 1);
     const east = new THREE.Vector3(-1, 0, 0);
-    const sky = createSky({ renderer, scene, north, east, turbidity: 2.4, rayleigh: 2.1, cloudCover: .4, ground: 0x24343c, envIntensity: 1 });
-    sky.dome.material.fragmentShader = sky.dome.material.fragmentShader.replace('sc * star * tw * 1.6', 'sc * star * tw * 0.0');
-    scene.add(sky.dome);
-    const [ship, extras, ice, starList, port] = await Promise.all([createShip(), loadGLB('extras.glb'), loadGLB('ice.glb'), loadJSON('stars.json'), loadGLB('port.glb').catch(() => null)]);
+    const sky = createAtmosphere({ renderer, scene, north, east, tier, software });
+    const [ship, ice, starList, port] = await Promise.all([createShip(), loadGLB('ice.glb'), loadJSON('stars.json'), loadGLB('port.glb').catch(() => null)]);
     ship.attach(scene);
     const stars = createStars(starList);
     scene.add(stars.pts);
     const sea = createSea(renderer, scene, sky, { reflect: tier !== 'low', size: 1024, samples: software ? 0 : tier === 'high' ? 4 : 2, tier });
-    sea.uniforms.uSkyLut.value = sky.lut;
 
     const sun = new THREE.DirectionalLight(0xffffff, 3);
     sun.castShadow = tier !== 'low';
@@ -41,59 +41,13 @@ export async function createVoyage(renderer, opts) {
     Object.assign(sun.shadow.camera, { left: -150, right: 150, top: 150, bottom: -150, near: 10, far: 700 });
     scene.add(sun, sun.target);
 
-    // ---- gente e icebergs
-    const P = {};
-    extras.updateMatrixWorld(true);
-    extras.traverse((o) => { if (o.isMesh) (P[(o.name.split('__')[0] || o.parent.name.split('__')[0])] ??= []).push({ g: o.geometry, m: o.matrixWorld.clone(), n: o.material.name }); });
-    const skinMat = { skin: 0xc99a7c, hair: 0x35241a, hat: 0x16161a, scarf: 0x7c2c30, lifebelt: 0xd8cdb2, teak: 0xa9824f, coat: 0xffffff };
-    const cloth = {};
-    const matOf = (n) => cloth[n] ??= new THREE.MeshStandardMaterial({ color: skinMat[n] ?? 0x888888, roughness: .9 });
-    const CO = [0x1b1c22, 0x2a2622, 0x23304a, 0x3a2a20, 0x4a4238, 0x30343a, 0x5a3b30, 0x2c3a30, 0x15161a, 0x6a5c48].map((c) => new THREE.Color(c));
-    function crowd(kind, max, parent) {
-        const list = P[kind].map((p) => {
-            const m = new THREE.InstancedMesh(p.g, matOf(p.n), max);
-            m.userData.pre = p.m;
-            m.frustumCulled = false;
-            m.castShadow = true;
-            m.count = 0;
-            if (p.n === 'coat') for (let i = 0; i < max; i++) m.setColorAt(i, CO[(i * 7 + kind.length) % CO.length]);
-            parent.add(m);
-            return m;
-        });
-        const t = new THREE.Matrix4();
-        return { set(i, mat) { for (const m of list) m.setMatrixAt(i, t.multiplyMatrices(mat, m.userData.pre)); }, count(n) { for (const m of list) { m.count = n; m.instanceMatrix.needsUpdate = true; } }, list };
-    }
-    const berg = createBerg(ice, 'a', scene);
-    const field = [['b', -900, 1500, 1.2], ['c', 700, 2300, 1.6], ['a', 1900, 600, 1.1], ['c', -2300, -700, 1.5], ['b', 1200, -1900, 1.4], ['a', -1500, 3600, 1.5], ['b', 420, 900, .7], ['c', -480, -620, .5]].map(([k, x, z, s], i) => { const g = createBerg(ice, k, scene); g.position.set(x, 0, z); g.scale.setScalar(s); g.rotation.y = i * 1.3; return g; });
-    // lascas que caem no poço de proa e boiam em volta
-    const iceMat = chipMaterial();
-    const chipNode = ice.getObjectByName('chip_0');
-    const chipMesh = chipNode.isMesh ? chipNode : chipNode.children[0];
-    chipMesh.updateWorldMatrix(true, false);
-    const chipGeo = plainGeometry(chipMesh);
-    chipGeo.center();
-    chipGeo.computeBoundingSphere();
-    chipGeo.scale(...Array(3).fill(.5 / chipGeo.boundingSphere.radius));
-    const CH = 130;
-    const chips = new THREE.InstancedMesh(chipGeo, iceMat, CH);
-    chips.frustumCulled = false; chips.castShadow = true;
-    scene.add(chips);
-    const chipR = Array.from({ length: CH }, () => [Math.random(), Math.random(), Math.random(), Math.random(), Math.random()]);
+    // ---- icebergs
+    const frozen = createIce(ice, scene, { tier, sea: sea.uniforms });
+    const { berg, field } = frozen;
+    const crash = createCollision(scene, ship.group, frozen, { tier });
 
-    // ---- multidão: passageiros no Convés dos Botes e nos botes
-    const NP = tier === 'low' ? 160 : 420;
-    const kinds = ['man', 'woman', 'crew'];
-    const people = kinds.map((k) => crowd(k, NP, scene));
-    const walkers = Array.from({ length: NP }, (_, i) => {
-        const side = i % 2 ? 1 : -1;
-        const r = (n) => { const s = Math.sin(i * 127.1 + n * 311.7) * 43758.5453; return s - Math.floor(s); };
-        const aft = r(1) < .55;
-        return { k: r(2) < .5 ? 0 : r(2) < .82 ? 1 : 2, x: side * (9.7 + r(3) * 2.3), s: aft ? 150 + r(4) * 58 : 62 + r(4) * 46, ry: r(5) * 6.28, ph: r(6) * 6.28, t0: at(15, 0, 12) + r(7) * 3300 };
-    });
-    const sitters = ['sit_m', 'sit_w'].map((k) => crowd(k, 420, scene));
-    const oars = crowd('oar', 160, scene);
-    const seats = [];
-    for (let r = 0; r < 7; r++) for (const x of [-.72, 0, .72]) seats.push([x * (r === 0 || r === 6 ? .6 : 1), r]);
+    // ---- as 2.208 pessoas
+    const people = await createPeople({ ship, scene, tier });
 
     // ---- halos das lâmpadas de convés e do casco (barato e correto à distância)
     const haloN = 150;
@@ -107,10 +61,12 @@ export async function createVoyage(renderer, opts) {
     const steam = createPlume({ n: 170, life: 6, size: [1, 9], color: 0xe8ecee, alpha: .42, vel: [0, 13, 0], spread: .8, wind: 1 });
     const spray = createPlume({ n: 260, life: 3.4, size: [1.2, 6.5], color: 0xf2f7fa, alpha: .5, vel: [0, 9, 0], spread: 6, gravity: -7, wind: .3 });
     const dust = createPlume({ n: 170, life: 6, size: [2.5, 15], color: 0x5b554e, alpha: .5, vel: [0, 6, 0], spread: 9, gravity: -1.5, wind: .2 });
-    const frost = createPlume({ n: 200, life: 2.6, size: [.5, 5.5], color: 0xeef5f8, alpha: .55, vel: [-2, 3.5, 0], spread: 3, gravity: -5, wind: 1 });
-    scene.add(smoke.mesh, steam.mesh, spray.mesh, dust.mesh, frost.mesh);
-    const rockets = createRockets(ROCKETS);
-    scene.add(rockets.pts, rockets.light);
+
+    scene.add(smoke.mesh, steam.mesh, spray.mesh, dust.mesh);
+    const rockets = createRockets(ROCKETS, tier);
+    const breakup = createBreakup(scene, { tier, sea });
+    const flare = new THREE.PointLight(0xffffff, 0, 0, 1.6);               // foguetes e arcos da quebra nunca coincidem: uma luz serve aos dois
+    scene.add(rockets.pts, flare);
 
     // ---- terra: cais de Southampton e costas distantes
     const land = createCoast(scene);
@@ -131,11 +87,6 @@ export async function createVoyage(renderer, opts) {
     }
 
     const tmp = new THREE.Vector3();
-    const tmp2 = new THREE.Vector3();
-    const m4 = new THREE.Matrix4();
-    const m5 = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    const up = new THREE.Vector3(0, 1, 0);
     const wind = new THREE.Vector3();
     const smokeLight = new THREE.Color();
     const org = [0, 1, 2, 3].map(() => new THREE.Vector3());
@@ -143,7 +94,7 @@ export async function createVoyage(renderer, opts) {
     let lastT = null;
     let lastSun = 9;
     let lastHead = 999;
-    const state = { nav: null, astro: null, night: 0, rocket: 0, speed: 0 };
+    const state = { nav: null, astro: null, night: 0, rocket: 0, arc: 0, speed: 0, walking: false };
 
     const FUN = [75, 111.4, 148.3, 182.8];
     const sect = (s) => (ship.group.children.includes(ship.whole) && ship.whole.visible ? ship.group : s < 141 ? ship.bow : ship.stern) ?? ship.group;
@@ -154,35 +105,32 @@ export async function createVoyage(renderer, opts) {
         const h = nav.heading * D2R;
         north.set(Math.sin(h), 0, Math.cos(h));
         east.set(-Math.cos(h), 0, Math.sin(h));
-        if (Math.abs(a.el - lastSun) > .0035 || Math.abs(nav.heading - lastHead) > 2) {
+        if (Math.abs(a.el - lastSun) > .0006 || Math.abs(nav.heading - lastHead) > .5) {
             lastSun = a.el; lastHead = nav.heading;
             sky.setSun(a.el, a.az);
-            sky.uniforms.uMoonDir.value.set(0, -1, 0);
-            const day = T / 86400;
-            sky.setClouds(T > at(14, 19) ? 0 : .34 + .16 * Math.sin(day * 5.1 + 1));
         }
+        sky.setWeather(T);
+        sky.setBodies(T, nav.lat * D2R, a.lst);
         state.night = sky.night;
         stars.u.uV.value = ss(-.1, -.24, a.el) * (1 - .0) + ss(-.02, -.1, a.el) * .25;
         stars.u.uT.value = performance.now() / 1000;
         stars.orient(nav.lat * D2R, a.lst, north, east);
         const night = state.night;
-        sky.uniforms.uNightTint.value.setRGB(.0082, .0125, .0215);
         if (sky.daylight > .02) {
             sun.color.copy(sky.lightColor); sun.intensity = sky.lightIntensity * .95; sun.shadow.intensity = 1;
             tmp.copy(sky.sunDir); tmp.y = Math.max(tmp.y, .06);
         } else {
-            sun.color.setRGB(.74, .84, 1); sun.intensity = .24; sun.shadow.intensity = .45;                  // luz das estrelas, reforçada para leitura
+            sun.color.setRGB(.74, .84, 1); sun.intensity = .24 * night; sun.shadow.intensity = .45;                  // luz das estrelas, reforçada para leitura
             tmp.set(-.55, .72, .42).normalize();
         }
         sun.position.copy(tmp).multiplyScalar(320);
         const su = sea.uniforms;
-        su.uSun.value.copy(sky.daylight > .02 ? sky.sunDir : up);
-        su.uSunC.value.copy(sky.lightColor).multiplyScalar(sky.daylight > .02 ? sky.lightIntensity : 0);
+        su.uSun.value.copy(sky.sunDir);
+        su.uSunC.value.copy(sky.lightColor).multiplyScalar(sky.lightIntensity);
         su.uNight.value = night;
-        scene.environmentIntensity = lerp(1, 1.9, night);
+        scene.environmentIntensity = lerp(1.15, 2.3, night);
         // fotômetro: a lente abre no crepúsculo conforme o horizonte escurece; à noite fica travada
-        const hz = sky.horizonColor.r * .2126 + sky.horizonColor.g * .7152 + sky.horizonColor.b * .0722;
-        state.exposure = lerp(clamp(.92 * Math.sqrt(.385 / Math.max(.004, hz)), .85, 5.4), lerp(3.5, 2.2, power(T)), ss(.45, 1, night));                  // apagadas as luzes, o olho se adapta ao escuro
+        state.exposure = lerp(sky.exposure, lerp(3.5, 2.2, power(T)), night);                  // apagadas as luzes, o olho se adapta ao escuro
         smokeLight.copy(sky.lightColor).multiplyScalar(sky.daylight * 1.5).add(sky.zenithColor).multiplyScalar(1).addScalar(.012);
     }
 
@@ -193,18 +141,16 @@ export async function createVoyage(renderer, opts) {
         return .62;
     }
 
-    /** Distância percorrida após o choque (m), para levar o iceberg para a popa. */
-    const slide = (t) => (t < 0 ? t * 11.4 : t < 180 ? 11 * t - (11 - 3) * t * t / 360 : 11 * 180 - 8 * 90 + 3 * (t - 180) * Math.exp(-(t - 180) / 900));
-
     function update(T, dt, realDt) {
         const nav = navigate(T);
+        const ti = T - T_HIT;
+        nav.heading -= swing(ti);                                            // guinada de Murdoch: bombordo diminui o rumo
         state.nav = nav;
         setSky(T, nav);
         const v = nav.kn * KN;
         const dT = lastT === null ? 0 : T - lastT;
         lastT = T;
-        const visDt = clamp(dT, -1, 1) * 1 || 0;                              // em tempo acelerado o mar corre no máximo a 60×/s visual
-        const vis = Math.sign(visDt) * Math.min(Math.abs(dT), realDt * 3.2);
+        const vis = Math.sign(dT) * Math.min(Math.abs(dT), realDt * 3.2);      // em tempo acelerado o mar corre no máximo a 3,2×
         flow.y += v * vis;
         const su = sea.uniforms;
         su.uFlow.value.y = flow.y;
@@ -212,10 +158,9 @@ export async function createVoyage(renderer, opts) {
         su.uSpeed.value = Math.abs(dT) > 600 ? v / (22 * KN) : lerp(su.uSpeed.value, v / (22 * KN), 1 - Math.exp(-realDt * 2));
         const w = wave(T);
         su.uAmp.value = w;
-        ship.update(T, dt);
+        ship.update(T, dt, su.uTime.value);
         const broken = T >= T_BREAK;
         const sunk = T > T_SINK + 6;
-        ship.group.visible = !broken || true;
         su.uHull.value = broken ? 0 : 1;
         if (broken) su.uSpeed.value = 0;
         const pw = power(T);
@@ -232,24 +177,14 @@ export async function createVoyage(renderer, opts) {
             else su.uBoil.value.set(0, MID - (t < 20 ? 141 : 165), 26 + Math.min(46, t * .5), T < T_SINK ? 1 : Math.exp(-(T - T_SINK) / 90));
         } else su.uBoil.value.w = 0;
 
-        // iceberg
-        const ti = T - T_HIT;
-        berg.visible = ti > -900 && ti < 5400;
-        if (berg.visible) {
-            const z = MID - 34 - slide(ti);
-            const side = 14 + 26.6;
-            const x = -side + ss(-46, -6, -Math.abs(Math.min(0, ti))) * 0 + (ti < 0 ? lerp(side * .86, 0, ss(-42, -3, ti)) : -Math.min(60, Math.max(0, ti - 12) * .22));
-            berg.position.set(x, -.2, z);
-            berg.rotation.y = ti < 12 ? 0 : (ti - 12) * .0006;
-            su.uBerg.value.set(x, z, 34, 1);
-        }
-        const dawn = T > at(15, 3, 50);
-        for (const f of field) f.visible = dawn;
-        updateChips(T, ti);
+        // iceberg, lascas, pó e borrifo
+        state.hit = crash.update(ti, { night: state.night, lamp: pw, sky: iceSky.copy(sky.zenithColor).multiplyScalar(lerp(.9, 2.4, state.night)).add(tmpC2.copy(sky.horizonColor).multiplyScalar(.6)), ripple: sea.ripple });
+        su.uBerg.value.set(state.hit.x, state.hit.z, 34, berg.visible ? .25 : 0);
+        frozen.showField(T > at(15, 3, 50));
+        frozen.update(camera, { night: state.night, red: ss(1, 8, ti), haze: lerp(16000, 60000, state.night), hazeColor: sky.horizonColor });
 
         // fumaça e vapor
-        const rel = -v * Math.min(1, Math.abs(dT) / Math.max(1e-3, realDt) > .01 ? 1 : 1);
-        wind.set(1.1, .2, rel * .82 - 1.4);
+        wind.set(1.1, .2, -v * .82 - 1.4);
         const heat = T < T_HIT ? (v > .2 ? 1 : .35) : keys([[T_HIT, .9], [T_HIT + 600, .4], [at(15, 1, 30), .2], [at(15, 2, 10), .1], [T_BREAK, .5], [T_BREAK + 20, 0]], T);
         for (let i = 0; i < 3; i++) { sect(FUN[i]).updateMatrixWorld(); org[i].set(0, 43.2, MID - FUN[i] - 4.2).applyMatrix4(sect(FUN[i]).matrixWorld); }
         org[3].copy(org[0]);
@@ -263,16 +198,22 @@ export async function createVoyage(renderer, opts) {
         const plunge = broken ? ss(60, 90, t) * (1 - ss(118, 150, t)) : ss(at(15, 2, 14), at(15, 2, 16), T) * .55;
         org[0].set(9, .2, broken ? MID - 146 : MID - 104); org[1].set(-9, .2, broken ? MID - 158 : MID - 112); org[2].set(0, .2, broken ? MID - 150 : MID - 108); org[3].set(4, .2, MID - 170);
         spray.set(st, org, [Math.max(brk, plunge), Math.max(brk, plunge), Math.max(brk, plunge), plunge], wind.set(0, 0, 0), tmpColor(smokeLight, state.night * .06));
-        frost.set(st, [org[0].set(-14.6, 6, MID - 48), org[1].set(-14.6, 11, MID - 56), org[2].set(-14.8, 1, MID - 44), org[3].set(-14.8, 1, MID - 62)], ti > -.4 && ti < 13 ? [.8, .6, 1, 1].map((k) => k * ss(-.4, .6, ti) * (1 - ss(7, 13, ti))) : [0, 0, 0, 0], wind.set(0, 0, -v * .55), tmpColor(smokeLight, state.night * .11));
         org[0].set(0, 16, MID - 141); org[1].set(5, 10, MID - 143); org[2].set(-6, 12, MID - 139); org[3].set(0, 22, MID - 141);
         dust.set(st, org, broken && t < 30 ? [1, 1, 1, 1].map((k) => k * (1 - ss(8, 30, t))) : [0, 0, 0, 0], wind, tmpColor(smokeLight, .02));
 
-        tmp.set(13, 24, MID - 60).applyMatrix4(ship.group.matrixWorld);
-        state.rocket = rockets.update(T, tmp);
-iceLamp.value.set(MID - 60, MID - 205, broken ? 0 : pw * state.night, sunk ? 0 : 1);
+        // foguetes: soquete na borda de boreste, junto à asa da ponte
+        const tall = renderer.domElement.height;
+        flare.intensity = 0;
+        tmp.set(-13.6, 20, MID - 62).applyMatrix4(ship.group.matrixWorld);
+        state.rocket = rockets.update(T, tmp, tall, flare);
+        state.arc = breakup.update(T, st, broken ? ship.bow : null, broken ? ship.stern : null, ship.group, tall, flare);
+        su.uGlowL.value.set(flare.position.x, flare.position.y, flare.position.z, state.rocket ? 30000 * state.rocket : 700 * state.arc);
+        su.uGlowC.value.copy(flare.color);
+        smokeLight.add(tmpC2.copy(flare.color).multiplyScalar(state.rocket * .1 + state.arc * .3));
+        iceLamp.value.set(MID - 60, MID - 205, broken ? 0 : pw * state.night, sunk ? 0 : 1);
 
-        updatePeople(T, st, broken);
-        updateSitters(T, st);
+        people.update(T, realDt, st, camera, tall, { night: state.night, power: pw, near: state.walking });
+        for (const [x, z, k] of [...people.blades, ...people.live.splash]) if (Math.hypot(x - camera.position.x, z - camera.position.z) < 160) sea.ripple(x, z, k);
         updateScenery(T, nav);
         state.speed = v;
         sky.update(performance.now() / 1000, realDt);
@@ -280,94 +221,9 @@ iceLamp.value.set(MID - 60, MID - 205, broken ? 0 : pw * state.night, sunk ? 0 :
     const tc = new THREE.Color();
     const tmpColor = (c, warm) => tc.copy(c).add(tmpC2.setRGB(1, .72, .42).multiplyScalar(warm));
     const tmpC2 = new THREE.Color();
-
-    function updateChips(T, ti) {
-        const on = ti > -1 && ti < 5400;
-        chips.visible = on;
-        if (!on) return;
-        for (let i = 0; i < CH; i++) {
-            const [a, b, c, d, e] = chipR[i];
-            const s = (i < 70 ? .05 : .16) + d * d * d * (i < 70 ? .3 : .9);
-            const t0 = a * 7;
-            const t = ti - t0;
-            q.setFromAxisAngle(tmp.set(b - .5, c - .5, .4).normalize(), e * 6 + (t > 0 && t < 1.6 ? t * 5 : 0));
-            if (i < 70) {                                                        // poço de proa, boreste: s ≈ 42–56 m, convés a +10,5
-                const lz = MID - (42 + c * 14);
-                const land = new THREE.Vector3(-(4 + b * 6.4), 10.44 + (lz - 80) * .02 + s * .2, lz);
-                if (t < 0) tmp.set(0, -90, 0);
-                else if (t < 1.6) tmp.set(-14 + (land.x + 14) * (t / 1.6), lerp(19, land.y, (t / 1.6) ** 2), land.z);
-                else tmp.copy(land);
-                tmp.applyMatrix4(ship.group.matrixWorld);
-                if (tmp.y < 0) tmp.y = -50;
-            } else {
-                if (t < 0) tmp.set(0, -90, 0);
-                else tmp.set(-(16 + b * 26 + t * .05), s * .1, MID - 40 - c * 60 - Math.min(slide(Math.max(0, t)), 900) * .97);
-            }
-            m4.compose(tmp, q, tmp2.setScalar(s));
-            chips.setMatrixAt(i, m4);
-        }
-        chips.instanceMatrix.needsUpdate = true;
-    }
-
-    /** Ocupação do Convés dos Botes: cresce a partir de 00:12 e recua para a popa quando a água chega. */
-    function updatePeople(T, st, broken) {
-        const n = [0, 0, 0];
-        const near = camera.position.length() < 900;
-        const boarding = T < at(10, 12, 40) || (T > at(15, 0, 10) && T < T_BREAK + 85);
-        if (near && boarding) {
-            for (const w of walkers) {
-                if (T > at(14, 0) && T < w.t0) continue;
-                let s = w.s;
-                if (T > at(15, 1, 50)) s = Math.max(s, lerp(62, 172, ss(at(15, 1, 50), at(15, 2, 14), T)) + (w.ph * 5.4));
-                const sec = broken ? (s < 141 ? null : ship.stern) : ship.group;
-                if (!sec) continue;
-                if (s > 210 && s < 232) s = 200 + (w.ph * 1.4);
-                const sway = Math.sin(st * .22 + w.ph);
-                tmp.set(w.x, 18.38, MID - s + sway * .6);
-                q.setFromAxisAngle(up, w.ry + sway * .5);
-                m5.compose(tmp, q, tmp2.setScalar(.96 + (w.ph % 1) * .08));
-                m4.multiplyMatrices(sec.matrixWorld, m5);
-                if (m4.elements[13] < -.3) continue;
-                people[w.k].set(n[w.k]++, m4);
-            }
-        }
-        people.forEach((p, i) => p.count(n[i]));
-    }
-
-    function updateSitters(T, st) {
-        const n = [0, 0];
-        let o = 0;
-        for (const [bi, b] of ship.boats.entries()) {
-            if (!b.load || b.roofed || !b.g.visible) continue;
-            const total = Math.min(seats.length, Math.ceil(b.people / 65 * 21) + 2);
-            const k = Math.floor(total * b.load);
-            b.g.updateMatrixWorld();
-            const L = b.cut || b.col ? .84 : 1;
-            for (let i = 0; i < k; i++) {
-                const [x, r] = seats[(i * 8) % 21];
-                const wm = (i * 5 + bi) % 3 !== 0 && !b.cut ? 1 : 0;
-                m5.makeRotationY(((i * 1.7) % .8) - .4 + (r > 3 ? Math.PI : 0)).setPosition(x * (b.col ? .8 : 1), .3, (r - 3) * 1.12 * L);
-                m4.multiplyMatrices(b.g.matrixWorld, m5);
-                if (n[wm] < 420) sitters[wm].set(n[wm]++, m4);
-            }
-            if (b.afloat && b.rowing > 0) {
-                for (let j = 0; j < 6; j++) {
-                    const side = j % 2 ? 1 : -1;
-                    const ph = st * 1.5 * b.rowing + bi;
-                    const sw = Math.sin(ph) * .42;
-                    const dip = -.16 - .1 * Math.max(0, Math.cos(ph)) + .1;
-                    m5.makeRotationFromEuler(new THREE.Euler(0, sw * side + (side > 0 ? 0 : Math.PI), dip, 'YXZ')).setPosition(side * 1.15 * (b.cut ? .8 : 1), .92, (Math.floor(j / 2) - 1) * 1.7);
-                    m4.multiplyMatrices(b.g.matrixWorld, m5);
-                    if (o < 160) oars.set(o++, m4);
-                }
-            }
-        }
-        sitters.forEach((s, i) => s.count(n[i]));
-        oars.count(o);
-    }
+    const iceSky = new THREE.Color();
 
     function updateScenery(T, nav) {
-        const dS = T / 60;                                                      // minutos desde a partida
         if (quay) {
             quay.visible = T < at(10, 12, 25);
             const run = T < 420 ? T * T * .0022 : 388 + (T - 420) * 3.4;
@@ -377,7 +233,6 @@ iceLamp.value.set(MID - 60, MID - 205, broken ? 0 : pw * state.night, sunk ? 0 :
         show('soton', 0 - 1, at(10, 14, 30), 0, -T * 1.2 % 9000);
         show('cherbourg', at(10, 17, 40), at(10, 21), 0, 0);
         show('queenstown', at(11, 10, 30), at(11, 15), 0, 0);
-        void dS; void nav;
         if (carpathia) {
             carpathia.visible = T > at(15, 3, 30);
             carpathia.position.set(330, 0, lerp(-2600, -60, ss(at(15, 3, 30), at(15, 4, 5), T)));
@@ -385,23 +240,7 @@ iceLamp.value.set(MID - 60, MID - 205, broken ? 0 : pw * state.night, sunk ? 0 :
         }
     }
 
-    return { scene, camera, sky, sea, ship, sun, state, update, berg, field, rockets, halos, stars, renderer, software, dispose() { sea.dispose(); sky.dispose(); } };
-}
-
-/** Malha comprimida (inteiros + matriz do nó) convertida para metros, para servir de instância. */
-function plainGeometry(mesh) {
-    const g = new THREE.BufferGeometry();
-    const src = mesh.geometry;
-    if (src.index) g.setIndex(src.index);
-    const v = new THREE.Vector3();
-    for (const [k, a] of Object.entries(src.attributes)) {
-        const out = new Float32Array(a.count * a.itemSize);
-        for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) out[i * a.itemSize + c] = a.getComponent(i, c);
-        g.setAttribute(k, new THREE.BufferAttribute(out, a.itemSize));
-    }
-    const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld); p.setXYZ(i, v.x, v.y, v.z); }
-    return g;
+    return { scene, camera, sky, sea, ship, people, sun, state, update, berg, field, ice: frozen, crash, rockets, breakup, halos, stars, renderer, software, dispose() { sea.dispose(); sky.dispose(); } };
 }
 
 function portMaterials() {

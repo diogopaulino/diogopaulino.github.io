@@ -18,7 +18,8 @@ export async function createMap() {
         const h = canvas.clientHeight;
         if (!w || !h) return;
         if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
-        const g = canvas.getContext('2d');
+        // traçado na CPU: a costa tem dezenas de milhares de pontos e só é redesenhada quando a pessoa mexe no mapa
+        const g = canvas.getContext('2d', { willReadFrequently: true });
         g.setTransform(dpr, 0, 0, dpr, 0, 0);
         const k = w / (view.span * R);
         const X = (lon) => (mx(lon) - mx(view.lon)) * k + w / 2;
@@ -95,11 +96,10 @@ export async function createMap() {
             const y = Y(p.lat);
             if (p.wreck) {
                 if (T < T_HIT && !today) continue;
-                const pulse = 1 + .35 * Math.sin(performance.now() / 420);
                 g.strokeStyle = 'rgba(255,107,74,.8)';
                 g.lineWidth = 1.6;
                 g.beginPath();
-                g.arc(x, y, (big ? 11 : 7) * pulse, 0, 7);
+                g.arc(x, y, big ? 11 : 7, 0, 7);
                 g.stroke();
                 g.beginPath();
                 g.moveTo(x - 5, y - 5); g.lineTo(x + 5, y + 5); g.moveTo(x + 5, y - 5); g.lineTo(x - 5, y + 5);
@@ -133,7 +133,6 @@ export async function createMap() {
         }
     }
 
-    const follow = (T) => { const n = navigate(T); return { lat: n.lat - .5, lon: n.lon + 1, span: T < 86400 * 1.2 ? 15 : 26 }; };
     const whole = (w, h) => ({ lat: 46.4, lon: w < 520 ? -33 : -34, span: Math.max(w < 520 ? 94 : 82, 38 * w / h) });
-    return { draw, follow, whole };
+    return { draw, whole };
 }

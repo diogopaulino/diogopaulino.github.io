@@ -7,9 +7,9 @@
   "n": 0.35
  },
  "oak_carved": {
-  "c": "f2d9b8",
+  "c": "f6e6cf",
   "t": "oak",
-  "s": 0.9,
+  "s": 1.6,
   "r": 0.46,
   "n": 0.5
  },
@@ -873,5 +873,112 @@
  "sheet": {
   "c": "f1ede3",
   "r": 0.92
+ },
+ "oak_trim": {
+  "c": "d49352",
+  "t": "trim",
+  "s": 0.5,
+  "r": 0.42,
+  "n": 1
+ },
+ "mahogany_trim": {
+  "c": "994124",
+  "t": "trim",
+  "s": 0.5,
+  "r": 0.42,
+  "n": 1
+ },
+ "walnut_trim": {
+  "c": "91623a",
+  "t": "trim",
+  "s": 0.5,
+  "r": 0.42,
+  "n": 1
+ },
+ "sycamore_trim": {
+  "c": "fff9be",
+  "t": "trim",
+  "s": 0.5,
+  "r": 0.42,
+  "n": 1
+ },
+ "white_trim": {
+  "c": "f4efe2",
+  "t": "trim",
+  "s": 0.5,
+  "r": 0.45,
+  "n": 1
+ },
+ "gold_trim": {
+  "c": "e4b45c",
+  "t": "trim",
+  "s": 0.5,
+  "r": 0.32,
+  "m": 1,
+  "n": 1
+ },
+ "sycamore": {
+  "c": "ffffff",
+  "t": "sycamore",
+  "s": 1.6,
+  "r": 0.36,
+  "n": 0.3
+ },
+ "lino_grand": {
+  "c": "ffffff",
+  "t": "lino_grand",
+  "s": 2.4,
+  "r": 0.26,
+  "n": 0.4
+ },
+ "lino_black": {
+  "c": "1f1b18",
+  "r": 0.3
+ },
+ "lino_tread": {
+  "c": "cfc3a6",
+  "r": 0.34
+ },
+ "beads": {
+  "c": "ffffff",
+  "t": "beads",
+  "s": 1,
+  "e": 1.4
+ },
+ "bronze_dark": {
+  "c": "6a4a2c",
+  "r": 0.34,
+  "m": 0.85
+ },
+ "flambeau": {
+  "c": "ffffff",
+  "t": "flame",
+  "s": 1,
+  "e": 3
+ },
+ "dial": {
+  "c": "ffffff",
+  "t": "dial",
+  "s": 1,
+  "r": 0.35
+ },
+ "dome_iron": {
+  "c": "4a4438",
+  "r": 0.5,
+  "m": 0.2
+ },
+ "vidro_porta": {
+  "c": "e8efe9",
+  "r": 0.08,
+  "g": 0.26
+ },
+ "vidro_bisel": {
+  "c": "ffffff",
+  "r": 0.04,
+  "g": 0.18
+ },
+ "porta_aco": {
+  "c": "b9b7ac",
+  "r": 0.5
  }
 }

@@ -79,40 +79,14 @@ export function navigate(T) {
     return { lat, lon, kn, heading: hd, nm: CUM[i - 1] + LEG[i] * f, leg: i };
 }
 
-/** Nível de embarque: `kn` real do trecho serve para esteira; parado nas escalas. */
-export const EVENTS = [
-    [at(10, 12, 0), 'Partida de Southampton', 'O Titanic larga do Berço 44. A sucção dos hélices arrebenta as amarras do New York, que passa a cerca de um metro do casco.'],
-    [at(10, 18, 35), 'Cherbourg, França', 'Os tenders Nomadic e Traffic levam 274 passageiros a bordo, entre eles John Jacob Astor e Margaret Brown.'],
-    [at(10, 20, 10), 'Rumo à Irlanda', 'O navio deixa Cherbourg com todas as luzes acesas.'],
-    [at(11, 11, 30), 'Queenstown, Irlanda', 'Última escala. Embarcam 123 passageiros; o padre Francis Browne desembarca com as fotos que ficaram para a história.'],
-    [at(11, 13, 30), 'Oceano Atlântico', 'Última terra à vista. A bordo, cerca de 2.208 pessoas e 20 botes para 1.178.'],
-    [at(12, 12, 0), 'Meio-dia, 12 de abril', '484 milhas percorridas. Chegam os primeiros avisos de gelo pelo rádio.'],
-    [at(13, 12, 0), 'Meio-dia, 13 de abril', '519 milhas em um dia. O incêndio no carvão da Sala de Caldeiras 5 é finalmente apagado.'],
-    [at(14, 12, 0), 'Meio-dia, 14 de abril', '546 milhas, o melhor dia da viagem. O exercício de botes do domingo não acontece.'],
-    [at(14, 17, 50), 'A virada', 'Em 42°N 47°O o navio guina para o rumo 266°, direto para o campo de gelo. A temperatura despenca.'],
-    [at(14, 21, 40), 'Aviso do Mesaba', '"Gelo compacto e grande número de icebergs." A mensagem não chega à ponte.'],
-    [at(14, 23, 0), 'Californian', '"Estamos parados, cercados de gelo." Phillips responde: "Cale-se, estou trabalhando com Cape Race."'],
-    [T_HIT - 37, '"Iceberg bem à frente!"', 'Do cesto da gávea, Frederick Fleet toca o sino três vezes e telefona para a ponte. Murdoch manda guinar.'],
-    [T_HIT, 'Colisão, 23:40', 'O gelo raspa boreste por menos de dez segundos e abre as costuras de seis compartimentos. O navio foi feito para flutuar com quatro inundados.'],
-    [at(14, 23, 50), 'Máquinas paradas', 'Vapor ruge pelos escapes das chaminés. A água sobe 4 metros na proa em dez minutos.'],
-    [at(15, 0, 5), 'Botes descobertos', 'O capitão Smith manda preparar os botes. Thomas Andrews dá ao navio uma hora e meia, no máximo duas.'],
-    [at(15, 0, 15), 'CQD', 'Phillips transmite o primeiro pedido de socorro. O Carpathia, a 58 milhas, muda o rumo.'],
-    [at(15, 0, 45), 'Primeiro bote e foguetes', 'O bote 7 desce com 28 pessoas em 65 lugares. Sobe o primeiro de oito foguetes brancos.'],
-    [at(15, 1, 15), 'A proa some', 'O nome na proa encosta na água. A orquestra continua tocando.'],
-    [at(15, 1, 30), 'Pânico no Convés dos Botes', 'O oficial Lowe dispara para o alto ao baixar o bote 14.'],
-    [at(15, 1, 50), 'Botes 4 e 10', 'O navio aderna para bombordo; abre-se um vão entre o convés e os botes.'],
-    [at(15, 2, 5), 'Último bote', 'O desmontável D parte com cerca de 20 pessoas. Mais de 1.500 continuam a bordo.'],
-    [at(15, 2, 15), 'O mar chega à ponte', 'Uma onda varre o Convés dos Botes. A primeira chaminé cai. Os desmontáveis A e B são levados pela água.'],
-    [T_BREAK, 'O navio se parte', 'As luzes piscam e se apagam. O casco rompe entre a segunda e a terceira chaminés.'],
-    [T_SINK, '02:20', 'A popa afunda. A água está a 2 °C negativos. Cerca de 1.496 pessoas morrem.'],
-    [at(15, 4, 0), 'Carpathia', 'Os botes são recolhidos entre 4:10 e 8:30. São 712 sobreviventes.']
-];
-
-/** Botes: n, lado (+1 bombordo), lançamento, ocupantes estimados. */
+/**
+ * Botes: n, lado (+1 bombordo), lançamento, ocupantes. Horários da revisão de Wormstedt, Fitch e Behe.
+ * A lotação é estimativa (os relatos somam mais gente do que havia); aqui a soma fecha nos 712 sobreviventes.
+ */
 const L = (n, side, h, m, p) => ({ n, side, t: at(15, h, m), people: p });
 export const BOATS = [
-    L('7', -1, 0, 45, 28), L('5', -1, 0, 50, 36), L('6', 1, 0, 55, 24), L('3', -1, 1, 0, 32), L('8', 1, 1, 10, 27), L('1', -1, 1, 10, 12), L('16', 1, 1, 25, 53), L('14', 1, 1, 30, 40), L('9', -1, 1, 30, 40),
-    L('12', 1, 1, 33, 41), L('11', -1, 1, 35, 50), L('13', -1, 1, 43, 55), L('15', -1, 1, 45, 66), L('2', 1, 1, 45, 18), L('10', 1, 1, 50, 57), L('4', 1, 1, 50, 34), L('C', -1, 2, 0, 43), L('D', 1, 2, 5, 20), L('B', 1, 2, 15, 28), L('A', -1, 2, 15, 13)
+    L('7', -1, 0, 40, 28), L('5', -1, 0, 43, 36), L('3', -1, 0, 55, 32), L('8', 1, 1, 0, 27), L('1', -1, 1, 5, 12), L('6', 1, 1, 10, 24), L('16', 1, 1, 20, 52), L('14', 1, 1, 25, 40), L('12', 1, 1, 30, 42), L('9', -1, 1, 30, 40),
+    L('11', -1, 1, 35, 49), L('13', -1, 1, 40, 54), L('15', -1, 1, 41, 66), L('2', 1, 1, 45, 18), L('10', 1, 1, 50, 55), L('4', 1, 1, 50, 34), L('C', -1, 2, 0, 43), L('D', 1, 2, 5, 20), L('A', -1, 2, 15, 13), L('B', 1, 2, 15, 27)
 ];
 /** Estação longitudinal (m a partir da proa) dos turcos de cada par ímpar/par. */
 export const STATION = { 1: 68.6, 3: 79.2, 5: 89.5, 7: 100.3, 9: 168.3, 11: 178.5, 13: 188.6, 15: 198.7 };

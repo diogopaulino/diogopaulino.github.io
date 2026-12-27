@@ -8,8 +8,14 @@
 import * as THREE from 'three';
 import { loadGLB, loadJSON, loadImage, tex, BICUBIC } from './assets.js';
 import { glowTex } from './fx.js';
+import { createGrid, pushTriangles } from './collide.js';
 
 const EYE = 1.64;
+/**
+ * Passo de jogo em primeira pessoa, em m/s e m/s²: o chão freia por atrito, a aceleração só soma velocidade
+ * na direção desejada até o limite dela, e no ar o controle é mínimo. Degrau de até 0,48 m sobe sozinho.
+ */
+const MOVE = { walk: 3.5, run: 6.6, sneak: 1.7, accel: 9, air: 1.2, friction: 8, stop: 1.6, jump: 4.3, gravity: 13, step: .36, radius: .3 };
 const CHUNK = THREE.ShaderChunk.lights_fragment_maps.replace(/iblIrradiance \+= getIBLIrradiance\( geometryNormal \);/, '');
 
 export const ROOMS = {
@@ -29,7 +35,12 @@ export const ROOMS = {
     marconi: { name: 'Sala Marconi', deck: 'Convés dos Botes' },
     bridge: { name: 'Ponte de comando', deck: 'Convés dos Botes' },
     boiler: { name: 'Sala de Caldeiras 6', deck: 'Porão' },
-    deck: { name: 'Convés dos Botes', deck: 'Ao ar livre' }
+    deck: { name: 'Convés dos Botes', deck: 'Ao ar livre · 1ª e 2ª classe' },
+    promenade: { name: 'Passeio do Convés A', deck: 'Ao ar livre · 1ª classe' },
+    bow: { name: 'Castelo de proa', deck: 'Ao ar livre · tripulação' },
+    well: { name: 'Poço de proa', deck: 'Ao ar livre · 3ª classe' },
+    aftwell: { name: 'Poço de ré', deck: 'Ao ar livre · 3ª classe' },
+    stern: { name: 'Tombadilho, na popa', deck: 'Ao ar livre · 3ª classe' }
 };
 
 /** Trechos GLSL por tipo de luz assada: leitura, declarações do vértice, corpo do vértice e declarações do fragmento. */
@@ -61,6 +72,13 @@ export function createInterior(renderer, { tier = 'high' } = {}) {
     let pitch = 0;
     let bob = 0;
     let feet = 0;
+    let fall = 0;
+    let dip = 0;
+    let crouch = 0;
+    let grounded = true;
+    let seat = null;                                                          // assento em uso
+    let base = 0;                                                             // altura do último piso firme
+    const safe = new THREE.Vector3();
 
     function material(name, kind, r) {
         const d = table[name] ?? { c: 'cccccc', r: .6 };
@@ -71,6 +89,7 @@ export function createInterior(renderer, { tier = 'high' } = {}) {
         if (d.e && !d.r) {
             const glow = new THREE.MeshBasicMaterial(base);
             glow.color.multiplyScalar(d.e);
+            r.glow.push([glow, glow.color.clone()]);
             return glow;
         }
         const m = new THREE.MeshStandardMaterial({ ...base, roughness: d.r ?? .6, metalness: d.arm ? 1 : d.m ?? 0 });
@@ -126,7 +145,8 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
         light.anisotropy = 1;
         light.generateMipmaps = false;
         light.minFilter = THREE.LinearFilter;
-        const r = { id, meta, light, maps: new Set(maps), scene: new THREE.Scene(), uScale: { value: new THREE.Vector3().setScalar(meta.scale) }, uAvg: { value: .35 }, col: [], marks: [] };
+        const r = { id, meta, light, maps: new Set(maps), scene: new THREE.Scene(), uScale: { value: new THREE.Vector3().setScalar(meta.scale) }, uAvg: { value: .35 }, power: 1, glow: [], col: null, marks: [] };
+        const soup = [];
         const mats = new Map();
         const get = (n, k) => {
             const key = k + n;
@@ -139,10 +159,7 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
             if (!node.isMesh) return;
             const n = /^(s_|v_|p_|col)/.test(node.name) ? node.name : node.parent?.name ?? '';
             if (n.startsWith('col')) {
-                const m = new THREE.Mesh(node.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
-                m.applyMatrix4(node.matrixWorld);
-                m.updateMatrixWorld();
-                r.col.push(m);
+                pushTriangles(soup, node.geometry, node.matrixWorld.elements);
             } else if (n.startsWith('p_')) {
                 const [proto, mt] = n.slice(2).split('__');
                 (protos[proto] ??= []).push({ geometry: node.geometry, matrix: node.matrixWorld.clone(), mt });
@@ -153,6 +170,7 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
                 r.scene.add(m);
             }
         });
+        r.col = createGrid(new Float32Array(soup));
         const mtx = new THREE.Matrix4();
         for (const [proto, list] of Object.entries(meta.inst)) {
             const count = list.m.length / 16;
@@ -216,29 +234,61 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
     }
 
     const ray = new THREE.Raycaster();
-    const down = new THREE.Vector3(0, -1, 0);
     const from = new THREE.Vector3();
-    const dir = new THREE.Vector3();
     function floor(x, y, z, col) {
-        ray.set(from.set(x, y + .75, z), down);
-        ray.near = 0;
-        ray.far = 3.6;
-        const hit = ray.intersectObjects(col, false);
-        return hit.length ? hit[0].point.y : null;
+        return col.cast(x, y + .75, z, 0, -1, 0, 3.6)?.y ?? null;
     }
-    function blocked(dx, dz, col) {
-        const l = Math.hypot(dx, dz);
-        for (const h of [.55, 1.2]) {
-            for (const a of [-.45, 0, .45]) {
+    const best = new THREE.Vector3();
+    /** Folga até a parede na direção unitária (dx, dz) e normal horizontal do obstáculo, medidas em até três alturas e cinco ângulos. */
+    function probe(dx, dz, len, col, tall) {
+        let gap = Infinity;
+        for (const h of tall ? [.52, 1.05, 1.6] : [.52, .95]) {
+            for (const a of [0, -.5, .5, -1, 1]) {
                 const c = Math.cos(a);
                 const s = Math.sin(a);
-                ray.set(from.set(pos.x, feet + h, pos.z), dir.set((dx * c - dz * s) / l, 0, (dx * s + dz * c) / l));
-                ray.near = 0;
-                ray.far = .3 + l;
-                if (ray.intersectObjects(col, false).length) return true;
+                const rx = dx * c - dz * s;
+                const rz = dx * s + dz * c;
+                const hit = col.cast(pos.x, feet + h, pos.z, rx, 0, rz, (MOVE.radius + .02) / Math.max(.55, c) + len);
+                if (!hit) continue;
+                const l = Math.hypot(hit.nx, hit.nz);
+                if (l < .2) continue;
+                const g = hit.t * -(hit.nx * rx + hit.nz * rz) / l - MOVE.radius;
+                if (g < gap) { gap = g; best.set(hit.nx / l, 0, hit.nz / l); }
             }
         }
-        return false;
+        return gap;
+    }
+    /** Anda deslizando pelas paredes: a cada contato, tira da velocidade a parte que entra no obstáculo. */
+    function slide(dt, col, tall) {
+        let left = dt;
+        for (let i = 0; i < 6 && left > 1e-4; i++) {
+            const sp = Math.hypot(vel.x, vel.z);
+            if (sp < .02) return;
+            const t = Math.min(left, .16 / sp);
+            const ux = vel.x / sp;
+            const uz = vel.z / sp;
+            const gap = probe(ux, uz, sp * t, col, tall);
+            const into = -(vel.x * best.x + vel.z * best.z);
+            if (into > 0 && gap < into * t) {
+                const k = into - Math.max(0, gap - .005) / t;
+                vel.x += best.x * k;
+                vel.z += best.z * k;
+                if (gap < 0) { pos.x -= best.x * Math.max(gap, -.05); pos.z -= best.z * Math.max(gap, -.05); }
+                if (k > .01 && i < 3) continue;                                    // mede de novo na direção desviada (cantos)
+                if (k > .01) { vel.x = vel.z = 0; return; }
+            }
+            const nx = pos.x + vel.x * t;
+            const nz = pos.z + vel.z * t;
+            const y = floor(nx, feet, nz, col);
+            const drop = 1.15 + feet - base;                                      // ninguém pula por cima da amurada para o vazio
+            if (y !== null && y < feet + MOVE.step && y > feet - drop) { pos.x = nx; pos.z = nz; } else {
+                // beirada: tenta cada eixo antes de parar
+                const yx = floor(nx, feet, pos.z, col);
+                const yz = floor(pos.x, feet, nz, col);
+                if (yx !== null && Math.abs(yx - feet) < MOVE.step) { pos.x = nx; vel.z = 0; } else if (yz !== null && Math.abs(yz - feet) < MOVE.step) { pos.z = nz; vel.x = 0; } else { vel.x = vel.z = 0; return; }
+            }
+            left -= t;
+        }
     }
 
     /** Cômodo externo (Convés dos Botes): só colisão e passagens; quem desenha é a cena da viagem. */
@@ -249,57 +299,98 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
     function pick(x, y, cam = camera, inverse = null) {
         ray.setFromCamera(ndc.set(x, y), cam);
         if (inverse) { ray.ray.applyMatrix4(inverse); }
-        ray.near = 0;
-        ray.far = 60;
-        const hit = ray.intersectObjects(room.col, false)[0];
+        const o = ray.ray.origin;
+        const d = ray.ray.direction;
+        const hit = room.col.cast(o.x, o.y, o.z, d.x, d.y, d.z, 60);
         if (!hit) return null;
-        let best = null;
+        let near = null;
         for (const mark of room.marks) {
-            const q = Math.hypot(mark.x - hit.point.x, mark.z - hit.point.z);
-            if (Math.abs(mark.y - hit.point.y) < 2.4 && q < 1 && (!best || q < best.q)) best = { q, mark };
+            const q = Math.hypot(mark.x - hit.x, mark.z - hit.z);
+            if (Math.abs(mark.y - hit.y) < 2.4 && q < 1 && (!near || q < near.q)) near = { q, mark };
         }
-        const wall = hit.face && Math.abs(hit.face.normal.y) < .5;
-        const p = hit.point.clone();
-        if (wall) p.addScaledVector(ray.ray.direction, -.5);
-        return { point: best ? new THREE.Vector3(best.mark.x, best.mark.y, best.mark.z) : p, portal: best?.mark.portal ?? null };
+        const p = new THREE.Vector3(hit.x, hit.y, hit.z);
+        if (Math.abs(hit.ny) < .5) p.addScaledVector(d, -.5);
+        return { point: near ? new THREE.Vector3(near.mark.x, near.mark.y, near.mark.z) : p, portal: near?.mark.portal ?? null };
     }
 
     async function enter(id, spawn) {
         const r = await load(id);
         const s = spawn ?? r.meta.spawn;
         room = r;
+        seat = null;
+        flare = 0;
         pos.set(s[0], s[1], s[2]);
         feet = floor(s[0], s[1], s[2], r.col) ?? s[1];
         yaw = s[3] ?? 0;
         pitch = 0;
         vel.set(0, 0, 0);
+        fall = dip = crouch = 0;
+        grounded = true;
+        base = feet;
+        safe.set(pos.x, feet, pos.z);
         return r;
     }
 
-    /** input: {x, z} no plano local (−1…1), {dx, dy} giro em radianos, run. yaw 0 olha para +z; esquerda = +x. */
+    /** Câmera de quem está sentado: desliza até o assento, vira para a frente dele e segue o balanço do aparelho. */
+    function seated(input, dt) {
+        const k = 1 - Math.pow(1 - Math.min(1, seat.t / .7), 3);
+        if (seat.turn) { const d = seat.turn * Math.min(1, dt * 6); yaw += d; seat.turn -= d; if (Math.abs(seat.turn) < .01) seat.turn = 0; }
+        const [up, ahead, tilt, hz] = seat.swing ?? [.003, 0, 0, .22];
+        const a = seat.t * hz * Math.PI * 2;
+        const go = Math.sin(a) * ahead * k;
+        const at = from.set(seat.x + Math.sin(seat.yaw) * go, seat.y + Math.sin(a + 1.2) * up * k, seat.z + Math.cos(seat.yaw) * go);
+        camera.position.lerpVectors(seat.from, at, k);
+        const p = pitch + Math.sin(a + .6) * tilt * k;
+        camera.lookAt(camera.position.x + Math.sin(yaw) * Math.cos(p), camera.position.y + Math.sin(p), camera.position.z + Math.cos(yaw) * Math.cos(p));
+        for (const mark of room.marks) mark.mat.opacity = .3;
+        return { portal: null, note: null, moving: 0, landed: 0, seated: true };
+    }
+
+    /** input: {x, z} no plano local (−1…1), {dx, dy} giro em radianos, run, crouch, jump. yaw 0 olha para +z; esquerda = +x. */
     function update(dt, input, t) {
         clock.value += dt;
         if (!room) return null;
         yaw -= input.dx;
-        pitch = Math.max(-1.35, Math.min(1.35, pitch - input.dy));
-        const speed = input.run ? 3.6 : 1.9;
+        pitch = Math.max(-1.45, Math.min(1.45, pitch - input.dy));
+        dt = Math.min(dt, .06);
+        if (flare > 0) { flare = Math.max(0, flare - dt * .8); power(1 + flare * .9); }
+        if (seat) {
+            seat.t += dt;
+            if (seat.t > .5 && (Math.abs(input.x) + Math.abs(input.z) > .3 || input.jump)) seat = null; else return seated(input, dt);
+        }
         const s = Math.sin(yaw);
         const c = Math.cos(yaw);
-        const k = 1 - Math.exp(-dt * 11);
-        vel.x += ((s * input.z - c * input.x) * speed - vel.x) * k;
-        vel.z += ((c * input.z + s * input.x) * speed - vel.z) * k;
-        for (const [dx, dz] of [[vel.x * dt, 0], [0, vel.z * dt]]) {
-            if (Math.abs(dx) + Math.abs(dz) < 1e-5 || blocked(dx, dz, room.col)) continue;
-            const y = floor(pos.x + dx, feet, pos.z + dz, room.col);
-            if (y === null || y > feet + .48 || y < feet - 1.1) continue;
-            pos.x += dx;
-            pos.z += dz;
+        const low = !!input.crouch;
+        const amount = Math.min(1, Math.hypot(input.x, input.z));
+        const want = (low ? MOVE.sneak : input.run ? MOVE.run : MOVE.walk) * amount;
+        const sp = Math.hypot(vel.x, vel.z);
+        if (grounded && sp > 0) { const k = Math.max(0, sp - Math.max(sp, MOVE.stop) * MOVE.friction * dt) / sp; vel.x *= k; vel.z *= k; }
+        if (amount > .01) {
+            const wx = (s * input.z - c * input.x) / amount;
+            const wz = (c * input.z + s * input.x) / amount;
+            const add = want - (vel.x * wx + vel.z * wz);
+            if (add > 0) { const k = Math.min(add, (grounded ? MOVE.accel : MOVE.air) * dt * want + (grounded ? MOVE.friction * Math.min(sp, want) * dt : 0)); vel.x += wx * k; vel.z += wz * k; }
         }
+        const cur = Math.hypot(vel.x, vel.z);
+        const cap = Math.max(want, sp);
+        if (grounded && cur > cap) { vel.x *= cap / cur; vel.z *= cap / cur; }           // raspar na parede não acelera
+        if (input.jump && grounded && dt) { fall = MOVE.jump; grounded = false; }
+        slide(dt, room.col, !low);
         const y = floor(pos.x, feet, pos.z, room.col);
-        if (y !== null) feet += (y - feet) * (1 - Math.exp(-dt * 13));
-        const moving = Math.hypot(vel.x, vel.z);
-        bob += moving * dt * 4.1;
-        camera.position.set(pos.x, feet + EYE + Math.sin(bob) * .022 * Math.min(1, moving), pos.z);
+        let landed = 0;
+        if (grounded) {
+            if (y !== null) { if (y < feet - .6) { grounded = false; fall = 0; } else feet += (y - feet) * (1 - Math.exp(-dt * 16)); }
+        } else {
+            fall -= MOVE.gravity * dt;
+            feet += fall * dt;
+            if (y !== null && feet <= y && fall <= 0) { landed = -fall; dip = Math.min(.16, landed * .025); feet = y; fall = 0; grounded = true; }
+        }
+        if (grounded) { base = feet; safe.set(pos.x, feet, pos.z); } else if (feet < base - 4) { pos.copy(safe); feet = safe.y; fall = 0; grounded = true; }
+        const moving = grounded ? Math.hypot(vel.x, vel.z) : 0;
+        bob += moving * dt * (moving > 4.4 ? 2.2 : 2.9);
+        dip *= Math.exp(-dt * 9);
+        crouch += ((low ? .72 : 0) - crouch) * (1 - Math.exp(-dt * 12));
+        camera.position.set(pos.x, feet + EYE - crouch - dip + Math.sin(bob * 2) * .02 * Math.min(1, moving / 2.5), pos.z);
         const cp = Math.cos(pitch);
         camera.lookAt(camera.position.x + s * cp, camera.position.y + Math.sin(pitch), camera.position.z + c * cp);
         let near = null;
@@ -315,8 +406,24 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
             const q = Math.hypot(nx - pos.x, nz - pos.z) + Math.max(0, Math.abs(ny - feet) - 1.6) * 2;
             if (q < item.r && (!note || q < note.q)) note = { q, ...item };
         }
-        return { portal: near, note, moving };
+        return { portal: near, note, moving, landed };
     }
+
+    /** Senta quem anda num ponto do cômodo: { x, y (olhos), z, yaw, swing: [altura, avanço, inclinação, Hz] }. Qualquer passo levanta. */
+    function sit(at) {
+        seat = { ...at, t: 0, from: camera.position.clone(), turn: Math.atan2(Math.sin(at.yaw - yaw), Math.cos(at.yaw - yaw)) };
+        vel.set(0, 0, 0);
+        bob = 0;
+    }
+    /** Luz do cômodo: 1 acesa, .06 apagada; o clarão da fornalha passa de 1 e volta sozinho. */
+    function power(k) {
+        room.power = k;
+        room.uScale.value.setScalar(room.meta.scale * k);
+        for (const [m, c] of room.glow) m.color.copy(c).multiplyScalar(k);
+        if (room.halo) room.halo.visible = k > .5;
+        if (room.scene.environment) room.scene.environmentIntensity = k;
+    }
+    let flare = 0;
 
     /** Mantém no máximo quatro cômodos na memória. */
     function forget(keep) {
@@ -338,6 +445,11 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
         get room() { return room; },
         get pos() { return pos; },
         get yaw() { return yaw; },
+        get feet() { return feet; },
+        sit,
+        /** Apaga ou acende as luzes; devolve se ficaram acesas. */
+        dim() { flare = 0; power(room.power > .5 ? .06 : 1); return room.power > .5; },
+        flash() { flare = 1; },
         prepare() { room?.probe?.(); },
         place(x, y, z, yaw_, pitch_ = 0) {
             pos.set(x, y, z);

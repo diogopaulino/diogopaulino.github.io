@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { loadGLB, loadImage, tex, BICUBIC } from './assets.js';
 import { BOATS, STATION, boatStation, T_HIT, breakPose, attitude, T_BREAK, power, keys, at } from './history.js';
+import { createGrid, pushTriangles } from './collide.js';
 
 export const MID = 134.53;
 export const HINGE = new THREE.Vector3(0, -10.4, MID - 141);
@@ -78,6 +79,19 @@ function patch(m, u, { lm = false, glow = false, thin = 0 } = {}) {
     };
     m.customProgramCacheKey = () => `ship${lm ? 1 : 0}${glow ? 1 : 0}${thin}`;
     return m;
+}
+
+/** Recolhimento pelo Carpathia: 2 às 04:10, 12 por último às 08:30; os demais, estimativa. Os de A e B passam para outros botes. */
+export const RESCUE = { x: 330, z: -60 };
+const PICKUP = { 2: at(15, 4, 10), 1: at(15, 4, 45), 5: at(15, 5, 0), 7: at(15, 5, 10), 9: at(15, 5, 25), 13: at(15, 5, 35), C: at(15, 5, 45), 15: at(15, 5, 55), 3: at(15, 6, 0), 8: at(15, 6, 10), 11: at(15, 6, 20), 16: at(15, 6, 45), 6: at(15, 7, 0), 14: at(15, 7, 15), D: at(15, 7, 15), 10: at(15, 7, 50), 4: at(15, 8, 0), 12: at(15, 8, 30), A: at(15, 4, 30), B: at(15, 5, 30) };
+
+function lidGeometry(L, W, y) {
+    const n = 14; const p = []; const ix = [];
+    for (let i = 0; i <= n; i++) { const z = (i / n * 2 - 1) * L; const w = W * Math.sqrt(Math.max(0, 1 - Math.abs(z / L) ** 2.6)); const h = y + (z / L) ** 2 * .3; p.push(-w, h, z, w, h, z); if (i) { const a = i * 2 - 2; ix.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    g.setIndex(ix);
+    return g;
 }
 
 export async function createShip() {
@@ -153,6 +167,8 @@ export async function createShip() {
     const fittings = [];
     const half = (s) => 14.05 - (s > 190 ? (s - 190) * .02 : 0) - (s < 72 ? (72 - s) * .05 : 0);
     const boats = [];
+    const lidMat = new THREE.MeshBasicMaterial({ colorWrite: false });
+    const lids = { boat: lidGeometry(4.5, 1.3, .82), cutter: lidGeometry(3.8, 1.02, .7), collapsible: lidGeometry(4.1, 1.12, .5) };
     for (const b of BOATS) {
         const s = boatStation(b.n);
         const col = isNaN(+b.n);
@@ -166,7 +182,12 @@ export async function createShip() {
         falls.frustumCulled = false;
         falls.visible = false;
         group.add(falls);
-        boats.push({ ...b, g, home, s, col, roofed, cut, falls, half: half(s), arms: null, out: new THREE.Vector3(), heading: 0, rowing: 0, afloat: false });
+        // tampa invisível na altura da borda: grava só profundidade, para o mar não aparecer dentro do bote
+        const lid = new THREE.Mesh(lids[cut ? 'cutter' : col ? 'collapsible' : 'boat'], lidMat);
+        lid.renderOrder = 4;
+        lid.visible = false;
+        g.add(lid);
+        boats.push({ ...b, g, lid, home, s, col, roofed, cut, falls, pick: PICKUP[b.n], load: 0, half: half(s), arms: null, out: new THREE.Vector3(), heading: 0, rowing: 0, afloat: false });
     }
     for (const n of Object.keys(STATION)) {
         for (const side of [1, -1]) {
@@ -206,7 +227,7 @@ export async function createShip() {
     const hinge0 = new THREE.Vector3();
     const hb = new THREE.Vector3();
 
-    function update(T, dt) {
+    function update(T, dt, st = T) {
         const broken = T >= T_BREAK;
         shared.uPower.value = power(T);
         const f = shared.uFall.value;
@@ -240,37 +261,46 @@ export async function createShip() {
             const sw = Math.min(1, Math.max(0, t / 150));
             d.arm.rotation.z = -d.side * .62 * sw * sw * (3 - 2 * sw);
         }
-        updateBoats(T, dt, broken);
+        updateBoats(T, st, broken);
+        for (const b of boats) b.g.updateMatrixWorld(true);                   // quem está sentado neles usa a matriz neste mesmo quadro
     }
 
     const world = new THREE.Vector3();
     const up = new THREE.Vector3();
-    /** Botes: turcos para fora (7 min antes), descida em ~5 min, depois remam até se afastar. */
-    function updateBoats(T, dt, broken) {
+    /** Calado do bote: a origem do modelo é a quilha, e cada pessoa a bordo afunda o casco um pouco. */
+    const draft = (b) => (b.n === 'A' ? -.42 : b.n === 'B' ? .34 : b.col ? -.2 - .1 * b.load : -.16 - .32 * b.load * b.people / 65);
+    /**
+     * Botes: turcos para fora (7 min antes), descida em ~5 min, depois remam até se afastar.
+     * Ficam à deriva até verem o Carpathia; então remam até as portas de boreste dele, na ordem do resgate (04:10 a 08:30).
+     */
+    function updateBoats(T, st, broken) {
         for (const [i, b] of boats.entries()) {
             const pre = b.t - 420;
             b.falls.visible = false;
+            b.lid.visible = false;
             if (T < pre && !(b.roofed && T > b.t)) {
                 if (b.g.parent !== group) group.add(b.g);
                 b.g.position.copy(b.home);
                 b.g.rotation.set(0, 0, 0);
                 b.g.visible = !(b.col && !b.roofed && T < at(15, 1, 50));
-                b.afloat = false; b.load = 0;
+                b.afloat = false; b.load = 0; b.rowing = 0;
                 continue;
             }
-            b.g.visible = true;
+            b.g.visible = T < b.pick + 240;
             const swing = Math.min(1, Math.max(0, (T - pre) / 150));
             const sw = swing * swing * (3 - 2 * swing);
             const down = Math.min(1, Math.max(0, (T - b.t) / 300));
             const xOut = b.side * (b.half + 1.9);
             tmp.set(b.home.x + (xOut - b.home.x) * sw, b.home.y + Math.sin(sw * Math.PI) * .5 - .9 * sw, b.home.z);
             const local = world.copy(tmp).applyMatrix4(group.matrixWorld);
-            const drop = b.roofed ? 0 : Math.max(0, local.y - .35);
-            b.load = Math.min(1, Math.max(0, (T - pre - 150) / 250));
+            b.load = b.roofed ? 1 : Math.min(1, Math.max(0, (T - pre - 150) / 250));
+            const drop = b.roofed ? 0 : Math.max(0, local.y - draft(b));
             if (down < 1 && !b.roofed) {
                 if (b.g.parent !== api.scene) api.scene.add(b.g);
-                b.g.position.set(local.x + b.side * 0, local.y - drop * down, local.z);
-                b.g.rotation.set(Math.sin(T * .7 + i) * .01, 0, Math.sin(T * .5 + i) * .012);
+                // os marinheiros soltam as talhas aos trancos, uma ponta de cada vez
+                const jerk = down > 0 ? Math.sin(T * 1.9 + i) * .035 : 0;
+                b.g.position.set(local.x, local.y - drop * down + Math.abs(jerk) * .5, local.z);
+                b.g.rotation.set(Math.sin(st * .7 + i) * .01 + jerk, 0, Math.sin(st * .5 + i) * .012);
                 b.falls.visible = sw > .9;
                 if (b.falls.parent !== api.scene) api.scene.add(b.falls);
                 const pa = b.falls.geometry.attributes.position;
@@ -281,8 +311,7 @@ export async function createShip() {
                     pa.setXYZ(k * 2 + 1, b.g.position.x, b.g.position.y + .9, b.g.position.z + dz);
                 }
                 pa.needsUpdate = true;
-                b.start = b.g.position.clone();
-                b.afloat = false;
+                b.afloat = false; b.rowing = 0;
             } else {
                 if (b.g.parent !== api.scene) api.scene.add(b.g);
                 b.afloat = true;
@@ -291,45 +320,40 @@ export async function createShip() {
                 const spread = 1 - Math.exp(-Math.max(0, s) / (b.roofed ? 900 : 700));
                 const ang = b.side * (Math.PI / 2 + ((i * 1.7) % 1.4 - .7));
                 const x0 = b.side * (b.half + 2.2);
-                const x = x0 + Math.sin(ang) * away * spread;
-                const z = b.home.z + Math.cos(ang) * away * spread * 1.4;
-                const vx = Math.sin(ang);
-                const vz = Math.cos(ang) * 1.4;
-                b.heading = Math.atan2(vx, vz);
-                const turn = Math.min(1, Math.max(0, s / 90));
-                b.g.position.set(x, .22 + Math.sin(T * .8 + i) * .04, z);
-                b.g.rotation.set(Math.sin(T * .9 + i * 2) * .012, b.heading * turn, Math.sin(T * .7 + i) * .02 + (b.n === 'B' ? Math.PI : 0));
-                b.rowing = b.roofed ? 0 : turn * (spread < .93 ? 1 : .25);
+                let x = x0 + Math.sin(ang) * away * spread;
+                let z = b.home.z + Math.cos(ang) * away * spread * 1.4;
+                b.heading = Math.atan2(Math.sin(ang), Math.cos(ang) * 1.4);
+                let turn = Math.min(1, Math.max(0, s / 90));
+                let head = b.heading * turn;
+                let row = b.roofed ? 0 : turn * (spread < .93 ? 1 : .35 * Math.max(0, Math.sin(T / 47 + i * 2.1)));
+                // rumo ao Carpathia
+                const lap = 1500; const k = (T - b.pick + lap) / lap;
+                if (k > 0 && !b.roofed) {
+                    const u = Math.min(1, k); const e2 = u * u * (3 - 2 * u);
+                    const tx = RESCUE.x - 13.5; const tz = RESCUE.z + ((i % 4) - 1.5) * 13;
+                    const hx = tx - x; const hz = tz - z;
+                    x += hx * e2; z += hz * e2;
+                    const to = Math.atan2(hx, hz); const w = Math.min(1, k * 12);
+                    head += Math.atan2(Math.sin(to - head), Math.cos(to - head)) * w;
+                    if (u > .985) head = 0;
+                    row = u < .985 ? 1 : 0;
+                }
+                if (b.roofed && T > b.pick - 600) b.g.visible = T < b.pick;
+                b.g.position.set(x, draft(b) + Math.sin(st * .8 + i) * .04, z);
+                b.g.rotation.set(Math.sin(st * .9 + i * 2) * .012, head, Math.sin(st * .7 + i) * .02 + (b.n === 'B' ? Math.PI : 0), 'YXZ');
+                b.rowing = row;
+                b.speed = row * .9;
+                b.lid.visible = b.n !== 'B' && b.n !== 'A';
             }
         }
     }
 
-    /** Superfícies do Convés dos Botes em faixas de 12 m, para caminhar com raycast barato. */
+    /** Colisão de todos os conveses a céu aberto, do poço de proa ao tombadilho (metros, referencial do navio). */
     function walkMesh() {
-        const bins = new Map();
-        const a = new THREE.Vector3();
-        const b = new THREE.Vector3();
-        const c = new THREE.Vector3();
-        for (const p of parts) {
-            if (!['deck', 'white', 'roof', 'teak', 'door', 'buff', 'win_lit', 'win_dim', 'rail'].includes(p.name)) continue;
-            const v = p.geometry.attributes.position;
-            const idx = p.geometry.index;
-            for (let i = 0; i < idx.count; i += 3) {
-                a.fromBufferAttribute(v, idx.getX(i)).applyMatrix4(p.matrix);
-                b.fromBufferAttribute(v, idx.getX(i + 1)).applyMatrix4(p.matrix);
-                c.fromBufferAttribute(v, idx.getX(i + 2)).applyMatrix4(p.matrix);
-                if (Math.min(a.y, b.y, c.y) > 21.2 || Math.max(a.y, b.y, c.y) < 18.1) continue;
-                for (let k = Math.floor(Math.min(a.z, b.z, c.z) / 12); k <= Math.floor(Math.max(a.z, b.z, c.z) / 12); k++) {
-                    if (!bins.has(k)) bins.set(k, []);
-                    bins.get(k).push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
-                }
-            }
-        }
-        return [...bins.values()].map((l) => {
-            const m = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(l, 3)), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
-            m.geometry.computeBoundingSphere();
-            return m;
-        });
+        const soup = [];
+        const solid = ['deck', 'white', 'hull_white', 'roof', 'teak', 'door', 'buff', 'win_lit', 'win_dim', 'rail', 'iron', 'steel', 'mast', 'bronze'];
+        for (const p of parts) if (solid.includes(p.name)) pushTriangles(soup, p.geometry, p.matrix.elements, (t) => Math.min(t[1], t[4], t[7]) < 21.2 && Math.max(t[1], t[4], t[7]) > 9.5);
+        return createGrid(new Float32Array(soup), 1);
     }
 
     const api = {

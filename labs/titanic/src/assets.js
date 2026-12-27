@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
-const BASE = new URL('../assets/', import.meta.url).href;
+export const BASE = new URL('../assets/', import.meta.url).href;
 export const manager = new THREE.LoadingManager();
 const gltf = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder);
 const texLoader = new THREE.TextureLoader(manager);
