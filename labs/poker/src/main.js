@@ -50,6 +50,7 @@ const state = {
     busy: false,
     fast: false,
     sizing: false,
+    keyboard: false,
     betAmount: 0,
     suggestion: null,
     hint: '',
@@ -482,6 +483,14 @@ function button(action, label, tone, attrs = {}) {
 }
 
 function renderActions() {
+    fillActions();
+    // Quem joga pelo teclado não perde o foco quando os botões são trocados.
+    const at = document.activeElement;
+    if (!state.keyboard || (at !== document.body && at.offsetWidth)) return;
+    $(state.sizing ? '#confirm .act--raise' : '#actions .act--call:not(:disabled), #actions .act--go')?.focus();
+}
+
+function fillActions() {
     const box = $('#actions');
     const m = state.match;
     const myTurn = !state.busy && heroToAct(m);
@@ -741,6 +750,7 @@ async function enterTable() {
     for (const el of $$('dialog[open]')) el.close();
     if (state.match.hand) return;
     $('#game').dataset.phase = 'play';
+    setStatus('Preparando a mesa');
     await ready;
     if (!state.match.hand) {
         newMatch();
@@ -753,6 +763,7 @@ async function enterTable() {
 function onAction(e) {
     const action = e.target.closest('[data-action]')?.dataset.action;
     if (!action || action === 'wait') return;
+    state.keyboard = e.detail === 0;
     if (action === 'nexthand') return void dealNewHand();
     if (action === 'skip') {
         state.fast = true;

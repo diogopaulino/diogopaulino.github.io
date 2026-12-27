@@ -248,15 +248,17 @@ button { cursor: pointer; touch-action: manipulation; }
     grid-template-columns: minmax(0, 1fr);
     justify-items: start;
     gap: 10px;
-    /* Vai até a placa "Você", que fica a .32 da altura da sala à esquerda do centro. */
-    width: clamp(10.5rem, 50vw - .32 * var(--ph) - 100px, 22rem);
+    /* Vai até a placa "Você", que fica a .3 da altura da sala à esquerda do centro. */
+    width: clamp(10.5rem, 50vw - .3 * var(--ph) - 100px, 22rem);
 }
 
+.hand-read { text-shadow: 0 1px 3px #000, 0 0 12px rgb(0 0 0 / .85); }
 .hand-name { font-size: clamp(1.5rem, 2.2vw, 2rem); font-weight: 700; line-height: 1.12; text-wrap: balance; }
 
 .meter { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 6px; font-size: 1.125rem; font-weight: 500; --tone: #ff8b6b; }
 .meter i { width: 18px; height: 8px; border-radius: 4px; background: rgb(255 255 255 / .22); }
-.meter span { margin-left: 6px; white-space: nowrap; }
+.meter i:nth-child(4) { margin-right: 6px; }
+.meter span { white-space: nowrap; }
 .meter[data-level="2"] { --tone: #ffc861; }
 .meter[data-level="3"] { --tone: #b6dc6a; }
 .meter[data-level="4"] { --tone: #6fe08c; }

@@ -43,7 +43,7 @@ const T = {
 /** chip e rivalChip: tamanho das fichas do jogador e do pote × o dos rivais. */
 export const PLACES = {
     wide: {
-        hero: { cards: [0, -.39], yaw: 0, stack: [-.27, -.335], bet: [-.235, -.16], button: [.20, -.27], plate: [-.27, -.45], scale: 1.26, tilt: 26 },
+        hero: { cards: [0, -.39], yaw: 0, stack: [-.25, -.335], bet: [-.235, -.16], button: [.20, -.27], plate: [-.25, -.45], scale: 1.26, tilt: 26 },
         rivals: { 1: [W.top], 2: [W.left, W.right], 3: [W.left, W.top, W.right] },
         rivalScale: .78, showScale: .88, chip: .92, rivalChip: .84, pot: [-.045, -.142], label: [.085, -.142], deck: [-.50, -.07]
     },
