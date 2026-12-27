@@ -308,8 +308,7 @@ function currentValue() {
 function fitText(el, text) {
     // Fonte encolhe com o comprimento (feito em JS para não depender de container queries).
     const width = el.clientWidth || 300;
-    const short = window.innerHeight < 740;
-    const base = root.dataset.mode === 'scientific' ? (short ? 44 : 54) : (short ? 52 : 60);
+    const base = el.clientHeight / 1.12 || 60; // altura do visor = 1,12 × --digit
     const charW = 0.58; // largura média de um dígito Outfit em em
     const size = Math.max(22, Math.min(base, width / (Math.max(1, text.length) * charW)));
     el.style.fontSize = `${size}px`;
@@ -530,7 +529,7 @@ document.addEventListener('keydown', (e) => {
         toggleHistory();
         return;
     }
-    if (!historySheet.hidden && e.key === 'Escape') {
+    if (!historySheet.hidden && !docked.matches && e.key === 'Escape') {
         e.preventDefault();
         toggleHistory(false);
         return;
@@ -565,6 +564,8 @@ const btnHistory = $('#btn-history');
 let history = store.get(KEYS.history, []);
 if (!Array.isArray(history)) history = [];
 const recall = $('#recall');
+// Com espaço de sobra o histórico vira uma fita fixa; no celular é uma folha sobre o teclado.
+const docked = window.matchMedia('(min-width: 900px) and (min-height: 521px), (min-width: 700px) and (min-height: 900px)');
 function syncAnswer() {
     recall.hidden = !history.length;
     recall.title = history.length ? 'Último resultado ' + history[0].result : '';
@@ -582,7 +583,10 @@ function pushHistory(expr, value) {
     history = history.slice(0, 60);
     syncAnswer();
     store.set(KEYS.history, history);
-    if (!historySheet.hidden) renderHistory();
+    if (historySheet.hidden) return;
+    renderHistory();
+    historyList.scrollTop = 0;
+    historyList.firstElementChild.classList.add('is-new');
 }
 
 function renderHistory() {
@@ -615,6 +619,10 @@ function renderHistory() {
 
 function toggleHistory(force) {
     if (prefs.mode === 'currency') return;
+    if (docked.matches) {
+        if (force !== false) historySheet.querySelector('.history-item, [data-example]').focus({ preventScroll: true });
+        return;
+    }
     const open = typeof force === 'boolean' ? force : historySheet.hidden;
     historySheet.hidden = !open;
     if (!open) disarmClear();
@@ -628,7 +636,25 @@ function toggleHistory(force) {
     }
 }
 
+function syncDock() {
+    historySheet.hidden = !docked.matches;
+    historySheet.setAttribute('role', docked.matches ? 'region' : 'dialog');
+    btnHistory.setAttribute('aria-expanded', String(docked.matches));
+    disarmClear();
+    renderHistory();
+}
+docked.addEventListener('change', syncDock);
+
 btnHistory.addEventListener('click', () => toggleHistory());
+$('.examples').addEventListener('click', (e) => {
+    const example = e.target.closest('[data-example]')?.dataset.example;
+    if (!example) return;
+    toggleHistory(false);
+    clearAll();
+    tokens = tokenize(example);
+    equals();
+    render();
+});
 $('#btn-history-close').addEventListener('click', () => toggleHistory(false));
 $('#btn-history-copy').addEventListener('click', () => {
     copyText(history.map(item => `${item.expr} = ${item.result}`).join('\n'));
@@ -652,6 +678,12 @@ historyClear.addEventListener('click', () => {
     store.set(KEYS.history, history);
     renderHistory();
     toast('Histórico limpo');
+});
+// Clicou com o mouse e voltou a digitar: Enter precisa calcular, não repetir o botão focado.
+calcPanel.addEventListener('click', (e) => {
+    if (e.detail && e.target.closest('.history-item, .examples, .memory-bank, .toggle-chip, #recall, #btn-copy')) {
+        document.activeElement.blur();
+    }
 });
 historyList.addEventListener('click', (e) => {
     const btn = e.target.closest('.history-item');
@@ -711,7 +743,7 @@ function insertAnswer(item) {
     render();
 }
 historySheet.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
+    if (e.key === 'Escape' && !docked.matches) {
         e.stopPropagation();
         toggleHistory(false);
     }
@@ -735,7 +767,7 @@ function setMode(mode) {
     calcPanel.hidden = isCurrency;
     currencySection.hidden = !isCurrency;
     if (isCurrency) {
-        historySheet.hidden = true;
+        historySheet.hidden = !docked.matches;
         initCurrency();
     } else {
         setSecond(false);
@@ -744,7 +776,13 @@ function setMode(mode) {
 }
 
 modeBtns.forEach((btn) => {
-    btn.addEventListener('click', () => setMode(btn.dataset.mode));
+    btn.addEventListener('click', (e) => {
+        setMode(btn.dataset.mode);
+        // Com mouse, dá para digitar logo em seguida, sem clicar no campo.
+        if (!e.detail || !window.matchMedia('(pointer: fine)').matches) return;
+        if (prefs.mode === 'currency') amountOne.select();
+        else btn.blur();
+    });
     btn.addEventListener('keydown', (e) => {
         if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
         e.preventDefault();
@@ -772,6 +810,9 @@ const amountTwo = $('#amount-two');
 const rateEl = $('#rate');
 const ratesStatus = $('#rates-status');
 const refreshBtn = $('#refresh-rates');
+const boardTitle = $('#board-title');
+const boardList = $('#board-list');
+const TOP_CURRENCIES = ['BRL', 'USD', 'EUR', 'GBP', 'JPY', 'ARS', 'CAD', 'CHF', 'CNY', 'AUD', 'CLP'];
 const RATES_TIMEOUT_MS = 8000;
 const RATES_FRESH_MS = 60 * 60 * 1000;
 
@@ -851,9 +892,8 @@ function setStatus(text, tone = '') {
 function populateSelects() {
     const codes = Object.keys(rates).sort((a, b) => {
         // Moedas mais usadas no topo, depois ordem alfabética.
-        const top = ['BRL', 'USD', 'EUR', 'GBP', 'JPY', 'ARS', 'CAD', 'CHF', 'CNY', 'AUD'];
-        const ia = top.indexOf(a);
-        const ib = top.indexOf(b);
+        const ia = TOP_CURRENCIES.indexOf(a);
+        const ib = TOP_CURRENCIES.indexOf(b);
         if (ia !== -1 || ib !== -1) return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
         return a.localeCompare(b);
     });
@@ -952,6 +992,44 @@ function formatRate(r) {
     return r.toLocaleString('pt-BR', { maximumFractionDigits: digits });
 }
 
+/** O mesmo valor de origem nas moedas mais usadas. Tocar em uma a escolhe como destino. */
+const boardButtons = TOP_CURRENCIES.map((code) => {
+    const li = document.createElement('li');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'board-item';
+    btn.dataset.code = code;
+    btn.title = `Converter para ${code}`;
+    for (const [tag, text] of [['strong', code], ['span', nameOf(code)], ['b', '']]) {
+        const part = document.createElement(tag);
+        part.textContent = text;
+        btn.append(part, ' ');
+    }
+    li.hidden = true;
+    li.append(btn);
+    boardList.append(li);
+    return btn;
+});
+
+function renderBoard(amount) {
+    const from = currencyOne.value;
+    $('#board-empty').hidden = true;
+    boardTitle.textContent = `${formatMoney(amount)} ${from} em outras moedas`;
+    for (const btn of boardButtons) {
+        const { code } = btn.dataset;
+        btn.parentElement.hidden = code === from || !rates[code];
+        btn.setAttribute('aria-pressed', String(code === currencyTwo.value));
+        btn.lastElementChild.textContent = formatMoney(amount * rates[code] / rates[from]);
+    }
+}
+
+boardList.addEventListener('click', (e) => {
+    const btn = e.target.closest('.board-item');
+    if (!btn) return;
+    currencyTwo.value = btn.dataset.code;
+    convert('one');
+});
+
 function convert(direction) {
     const total = $('#fee-total');
     total.textContent = '';
@@ -975,6 +1053,8 @@ function convert(direction) {
     const factor = direction === 'one' ? cross : 1 / cross;
     const v = parseAmount(srcInput.value);
     srcInput.classList.toggle('is-invalid', Number.isNaN(v));
+    renderBoard(Number.isFinite(v) ? (direction === 'one' ? v : v * factor) : 1);
+    $$('.pair-chip').forEach((chip) => chip.setAttribute('aria-pressed', String(chip.dataset.pair === `${from}-${to}`)));
     if (v === null || Number.isNaN(v)) {
         dstInput.value = '';
         return;
@@ -1044,5 +1124,6 @@ $$('.pair-chip').forEach((chip) => {
    Início
    --------------------------------------------------------- */
 setAngle(prefs.angle === 'rad' ? 'rad' : 'deg');
+syncDock();
 setMode(prefs.mode);
 render();

@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#fafbfc">
+    <meta name="theme-color" content="#e8f4ff" data-theme-color-light="#e8f4ff" data-theme-color-dark="#0a1828">
     <title>Calculator — cálculo científico e câmbio ao vivo | Diogo Paulino</title>
     <meta name="description"
         content="Calculadora online com precedência de operações, precisão decimal exata, modo científico, histórico e conversor de moedas em tempo real.">
@@ -14,13 +14,13 @@
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" type="image/svg+xml" href="/labs/marks/calculator.svg">
     <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/calculator.jpg">
-    <meta property="og:image:alt" content="Teclado numérico, histórico e modos de cálculo">
+    <meta property="og:image:alt" content="Visor azul-claro, fita com o histórico e teclado científico">
     <meta property="og:image:width" content="1280">
     <meta property="og:image:height" content="800">
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
     <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/calculator.jpg">
-    <meta name="twitter:image:alt" content="Teclado numérico, histórico e modos de cálculo">
+    <meta name="twitter:image:alt" content="Visor azul-claro, fita com o histórico e teclado científico">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
     <meta property="og:url" content="https://diogopaulino.com.br/labs/calculator/">
@@ -31,7 +31,7 @@
     <meta name="twitter:description" content="Calculadora online com precedência de operações, precisão decimal exata, modo científico, histórico e conversor de moedas em tempo real.">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=21">
-    <link rel="stylesheet" href="style.css?v=13">
+    <link rel="stylesheet" href="style.css?v=14">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <script type="application/ld+json">
     {
@@ -114,7 +114,6 @@
                             <span>Histórico</span>
                         </button>
                         <button class="chip-btn" type="button" id="recall" aria-label="Reutilizar último resultado" hidden>Ans</button>
-                        <div class="display-prev" id="display-prev" aria-hidden="true"></div>
                         <button class="toggle-chip sci-only" type="button" id="btn-2nd" aria-pressed="false" title="Funções inversas (2nd)">2nd</button>
                         <button class="toggle-chip sci-only" type="button" id="btn-angle" aria-pressed="false" title="Alternar graus/radianos">
                             <span data-angle-label>DEG</span>
@@ -123,6 +122,7 @@
                             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>
                         </button>
                     </div>
+                    <div class="display-prev" id="display-prev" aria-hidden="true"></div>
                     <div class="display-main" id="display-main" role="textbox" aria-readonly="true" aria-label="Expressão" tabindex="0">0</div>
                     <div class="display-preview" id="display-preview" aria-hidden="true"></div>
                     <p class="sr-only" id="calc-live" role="status" aria-live="polite"></p>
@@ -137,15 +137,15 @@
                 </div>
                 <div class="keypad" id="keypad">
                     <div class="sci-keys" role="group" aria-label="Funções científicas">
-                    <button class="btn sci" type="button" data-fn="sin" data-alt-fn="asin"><span data-main>sin</span><span data-alt>sin⁻¹</span></button>
-                    <button class="btn sci" type="button" data-fn="cos" data-alt-fn="acos"><span data-main>cos</span><span data-alt>cos⁻¹</span></button>
-                    <button class="btn sci" type="button" data-fn="tan" data-alt-fn="atan"><span data-main>tan</span><span data-alt>tan⁻¹</span></button>
+                    <button class="btn sci" type="button" data-fn="sin" data-kbd="S" data-alt-fn="asin"><span data-main>sin</span><span data-alt>sin⁻¹</span></button>
+                    <button class="btn sci" type="button" data-fn="cos" data-kbd="C" data-alt-fn="acos"><span data-main>cos</span><span data-alt>cos⁻¹</span></button>
+                    <button class="btn sci" type="button" data-fn="tan" data-kbd="T" data-alt-fn="atan"><span data-main>tan</span><span data-alt>tan⁻¹</span></button>
                     <button class="btn sci" type="button" data-key="lp" aria-label="Abre parêntese">(</button>
                     <button class="btn sci" type="button" data-key="rp" aria-label="Fecha parêntese">)</button>
 
-                    <button class="btn sci" type="button" data-const="pi" aria-label="Pi">π</button>
+                    <button class="btn sci" type="button" data-const="pi" data-kbd="P" aria-label="Pi">π</button>
                     <button class="btn sci" type="button" data-const="e" aria-label="Número de Euler">e</button>
-                    <button class="btn sci" type="button" data-post="!" aria-label="Fatorial">n!</button>
+                    <button class="btn sci" type="button" data-post="!" data-kbd="!" aria-label="Fatorial">n!</button>
                     <button class="btn sci" type="button" data-post="inv" aria-label="Inverso">1/x</button>
                     <button class="btn sci" type="button" data-fn="abs" aria-label="Módulo">|x|</button>
                     </div>
@@ -153,11 +153,11 @@
                     <div class="basic-keys">
                         <!-- coluna científica à esquerda do teclado (só no modo científico) -->
                     <button class="btn sci sci-col r1" type="button" data-post="sq" aria-label="Ao quadrado">x²</button>
-                    <button class="btn sci sci-col r2" type="button" data-fn="sqrt" data-alt-fn="cbrt" aria-label="Raiz quadrada"><span data-main>√</span><span data-alt>∛</span></button>
-                    <button class="btn sci sci-col r3" type="button" data-op="^" data-alt-fn="exp10" aria-label="Potência"><span data-main>x<sup>y</sup></span><span data-alt>10<sup>x</sup></span></button>
-                    <button class="btn sci sci-col r4" type="button" data-fn="log" data-alt-fn="exp" aria-label="Logaritmo"><span data-main>log</span><span data-alt>e<sup>x</sup></span></button>
-                    <button class="btn sci sci-col r5" type="button" data-fn="ln" data-alt-post="cube" aria-label="Logaritmo natural"><span data-main>ln</span><span data-alt>x³</span></button>
-                    <button class="btn fn" type="button" data-key="clear" id="btn-clear" aria-label="Limpar tudo">AC</button>
+                    <button class="btn sci sci-col r2" type="button" data-fn="sqrt" data-kbd="R" data-alt-fn="cbrt" aria-label="Raiz quadrada"><span data-main>√</span><span data-alt>∛</span></button>
+                    <button class="btn sci sci-col r3" type="button" data-op="^" data-kbd="^" data-alt-fn="exp10" aria-label="Potência"><span data-main>x<sup>y</sup></span><span data-alt>10<sup>x</sup></span></button>
+                    <button class="btn sci sci-col r4" type="button" data-fn="log" data-kbd="L" data-alt-fn="exp" aria-label="Logaritmo"><span data-main>log</span><span data-alt>e<sup>x</sup></span></button>
+                    <button class="btn sci sci-col r5" type="button" data-fn="ln" data-kbd="N" data-alt-post="cube" aria-label="Logaritmo natural"><span data-main>ln</span><span data-alt>x³</span></button>
+                    <button class="btn fn" type="button" data-key="clear" data-kbd="Esc" id="btn-clear" aria-label="Limpar tudo">AC</button>
                     <button class="btn fn" type="button" data-key="back" aria-label="Apagar">
                         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 5H9.5a2 2 0 0 0-1.5.7L3 12l5 6.3a2 2 0 0 0 1.5.7H20a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/><path d="M17 9l-5 6M12 9l5 6"/></svg>
                     </button>
@@ -182,13 +182,9 @@
                     <button class="btn num" type="button" data-key="neg" aria-label="Inverter sinal">±</button>
                     <button class="btn num" type="button" data-digit="0">0</button>
                     <button class="btn num" type="button" data-key="dot" aria-label="Vírgula decimal">,</button>
-                    <button class="btn eq" type="button" data-key="eq" aria-label="Igual">=</button>
+                    <button class="btn eq" type="button" data-key="eq" data-kbd="Enter" aria-label="Igual">=</button>
                     </div>
                 </div>
-
-                <p class="kbd-hint">
-                    Teclado: <kbd>0–9</kbd> <kbd>+ − * /</kbd> <kbd>^</kbd> <kbd>( )</kbd> <kbd>Enter</kbd> <kbd>⌫</kbd> <kbd>Esc</kbd> · <kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>V</kbd> copia e cola · <kbd>H</kbd> histórico
-                </p>
 
                 <!-- Histórico -->
                 <div class="history-sheet" id="history-sheet" role="dialog" aria-modal="false" aria-labelledby="history-title" hidden>
@@ -203,12 +199,23 @@
                         </div>
                     </div>
                     <ol class="history-list" id="history-list"></ol>
-                    <p class="history-empty" id="history-empty">Seus cálculos aparecem aqui. Toque em um resultado para reutilizá-lo.</p>
+                    <div class="history-empty" id="history-empty">
+                        <p>Seus cálculos aparecem aqui. Toque em um resultado para reutilizá-lo.</p>
+                        <p>Para começar, experimente:</p>
+                        <div class="examples">
+                            <button type="button" data-example="200 + 10%">200 + 10%</button>
+                            <button type="button" data-example="0,1 + 0,2">0,1 + 0,2</button>
+                            <button type="button" data-example="2 + 3 × 4">2 + 3 × 4</button>
+                            <button type="button" data-example="√(144) + 5²">√(144) + 5²</button>
+                        </div>
+                    </div>
+                    <p class="kbd-hint"><kbd>Ctrl</kbd> <kbd>V</kbd> cola uma conta inteira. <kbd>Ctrl</kbd> <kbd>C</kbd> copia o resultado.</p>
                 </div>
             </section>
 
             <!-- Conversor de moedas -->
             <section class="currency-section" id="currency" aria-labelledby="currency-title" hidden>
+                <div class="converter">
                 <div class="currency-header">
                     <div>
                         <h2 id="currency-title">Conversor de moedas</h2>
@@ -234,7 +241,7 @@
                     <div class="rate-info" id="rate">—</div>
                 </div>
 
-                <div class="converter-box">
+                <div class="converter-box converter-result">
                     <label class="field-label" for="currency-two">Para</label>
                     <select id="currency-two" class="currency-select">
                         <option value="BRL" selected>BRL — Real brasileiro</option>
@@ -243,11 +250,11 @@
                 </div>
 
                 <div class="quick-pairs" role="group" aria-label="Pares rápidos">
-                    <button type="button" class="pair-chip" data-pair="USD-BRL">USD → BRL</button>
-                    <button type="button" class="pair-chip" data-pair="EUR-BRL">EUR → BRL</button>
-                    <button type="button" class="pair-chip" data-pair="GBP-BRL">GBP → BRL</button>
-                    <button type="button" class="pair-chip" data-pair="BRL-ARS">BRL → ARS</button>
-                    <button type="button" class="pair-chip" data-pair="USD-EUR">USD → EUR</button>
+                    <button type="button" class="pair-chip" data-pair="USD-BRL">USD <span>→ BRL</span></button>
+                    <button type="button" class="pair-chip" data-pair="EUR-BRL">EUR <span>→ BRL</span></button>
+                    <button type="button" class="pair-chip" data-pair="GBP-BRL">GBP <span>→ BRL</span></button>
+                    <button type="button" class="pair-chip" data-pair="BRL-ARS">BRL <span>→ ARS</span></button>
+                    <button type="button" class="pair-chip" data-pair="USD-EUR">USD <span>→ EUR</span></button>
                 </div>
                 <div class="fees">
                     <label for="fee">Custo adicional (%)</label>
@@ -255,6 +262,13 @@
                     <output id="fee-total" for="amount-one amount-two fee" aria-live="polite"></output>
                 </div>
                 <p class="currency-note">Cotação de referência sem impostos ou tarifas. Informe o percentual para estimar o total na moeda de destino. O campo de valor aceita contas: <kbd>250*4</kbd>.</p>
+                </div>
+
+                <div class="rate-board" role="group" aria-labelledby="board-title">
+                    <h3 id="board-title">Em outras moedas</h3>
+                    <p class="board-empty" id="board-empty">A lista aparece quando as cotações carregarem.</p>
+                    <ul class="board-list" id="board-list"></ul>
+                </div>
             </section>
 
             <div class="calc-toast" id="calc-toast" role="status" aria-live="polite" hidden></div>
@@ -263,7 +277,7 @@
         <footer data-lab-footer data-home-href="/"></footer>
     </div>
     <script src="/labs/shared.js?v=20" defer></script>
-    <script type="module" src="script.js?v=6"></script>
+    <script type="module" src="script.js?v=7"></script>
 </body>
 
 </html>
