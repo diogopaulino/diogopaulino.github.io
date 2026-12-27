@@ -215,6 +215,7 @@ export class GiantAI {
         this.wakeT = 0;
         this.phase = 0;
         this.steps = 0;
+        this.anim.phase = undefined; // a queda fixa a fase em 1: sem isto o gigante volta congelado
         this.group.rotation.set(0, yaw, 0);
         this.group.visible = true;
     }

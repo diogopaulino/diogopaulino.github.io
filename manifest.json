@@ -6,16 +6,16 @@
   "display": "standalone",
   "background_color": "#f8f9fa",
   "theme_color": "#2563eb",
-  "orientation": "portrait",
+  "orientation": "any",
   "icons": [
     {
       "src": "/favicon.ico",
-      "sizes": "48x48",
+      "sizes": "16x16",
       "type": "image/x-icon"
     },
     {
       "src": "/assets/img/diogo.jpeg",
-      "sizes": "192x192",
+      "sizes": "771x771",
       "type": "image/jpeg",
       "purpose": "any maskable"
     }

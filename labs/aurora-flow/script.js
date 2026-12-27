@@ -346,6 +346,8 @@ function resize() {
     initIce();
     buildTerrain();
     if (!particles.length) initParticles();
+    warmFrames = 0;
+    refreshPaused = true;
 }
 
 function initStars() {
@@ -1755,7 +1757,7 @@ document.addEventListener('keydown', (e) => {
         return;
     }
     if (e.repeat) return;
-    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+    if ((tag === 'INPUT' && document.activeElement.type !== 'range') || tag === 'SELECT' || tag === 'TEXTAREA') return;
     const key = e.key.toLowerCase();
     const sceneKeys = Object.keys(scenes);
 

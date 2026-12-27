@@ -1613,7 +1613,9 @@ function bindHotkeys() {
     window.addEventListener("keydown", (event) => {
         if (event.metaKey || event.ctrlKey || event.altKey) return;
         const target = event.target;
-        if (target instanceof HTMLElement && target.matches("input, select, textarea, [contenteditable]")) return;
+        // Num slider, só as setas são dele: Z X C V B seguem valendo depois de mexer no volume.
+        const onSlider = target instanceof HTMLElement && target.matches("input[type=range]") && !event.key.startsWith("Arrow");
+        if (!onSlider && target instanceof HTMLElement && target.matches("input, select, textarea, [contenteditable]")) return;
         if (document.querySelector("dialog[open]")) return;
 
         // Uma tecla mantida só repete ajustes contínuos de posição e volume.

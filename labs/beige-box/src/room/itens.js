@@ -208,6 +208,7 @@ export class Quarto {
             const o = this.id['disc_' + id], c = this.casa.get('disc_' + id);
             if (this.e.disco === id) { if (await this.bandeja(true)) await this.tiraDisco(); return; }
             this.audio.som('disco');
+            while (this.ocupado.has('bandeja')) await this.mov.espera(.1);
             if (this.os.state === 'off' && !this.e.bandeja) {
                 this.avisa('Ligue o PC: a gaveta de CD precisa de energia.');
                 return this.mov.t(.5, k => { o.position.y = c.p.y + Math.sin(k * Math.PI) * .03; }, ease.l);
@@ -547,6 +548,7 @@ export class Quarto {
     }
 
     gaveta(i) {
+        if (this.ocupado.has('drawer_' + i)) return;
         const g = this.id['drawer_' + i], z = g.userData.z ??= g.position.z, a = g.userData.abre = !g.userData.abre, de = g.position.z, ate = z + (a ? .22 : 0);
         this.audio.som('gaveta', { pan: .45, abre: a });
         this.unico('drawer_' + i, () => this.mov.t(.7, k => { g.position.z = de + (ate - de) * k; }));

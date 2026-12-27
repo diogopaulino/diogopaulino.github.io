@@ -8,7 +8,7 @@
 
 import * as THREE from 'three';
 import { Entity } from './entity.js?v=60';
-import { Tower, Barricade } from './structures.js?v=60';
+import { Tower, Barricade } from './structures.js?v=61';
 import { buildLongship } from './ships.js?v=60';
 import {
     buildRockGeometry,
@@ -108,9 +108,9 @@ class EnemyShip extends Entity {
         // Flutuação sobre as ondas.
         pos.y = waterHeight(pos.x, pos.z, ctx.time) + 0.72;
         waterSlope(pos.x, pos.z, ctx.time, tmpSlope);
-        this.group.rotation.z = -tmpSlope.dx * 1.6;
-        this.group.rotation.x = tmpSlope.dz * 1.3;
-        this.group.rotation.y = Math.PI + Math.sin(ctx.time * 0.6) * 0.05;
+        this.group.rotation.z = tmpSlope.dx * 1.6;
+        this.group.rotation.x = -tmpSlope.dz * 1.3;
+        this.group.rotation.y = Math.sin(ctx.time * 0.6) * 0.05; // proa do modelo em +Z, o rumo do navio
 
         // Remos e tripulação.
         this.parts.animate(dt, ctx.time, ROW);
@@ -524,7 +524,7 @@ export class Entities {
                     let leadZ = target.position.z;
                     if (key === 'enemyShips' && target.speed) {
                         const tFlight = dist / CANNON.speed;
-                        leadZ -= target.speed * tFlight;
+                        leadZ += target.speed * tFlight; // vem rio acima (+Z), ao encontro do jogador
                     }
                     best = {
                         kind: key,
@@ -560,6 +560,7 @@ export class Entities {
             const ap = shot.group.position;
 
             for (const key of this.targets) {
+                if (!shot.active) break; // já acertou algo de outro grupo
                 for (const target of this.pools[key]) {
                     if (!target.active || target.indestructible || target.sinking > 0 || target.crumble > 0) continue;
                     const dx = target.position.x - ap.x;

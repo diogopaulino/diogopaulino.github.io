@@ -295,8 +295,10 @@
           if (v.releasedAt != null && (!victim || victim.releasedAt == null || v.releasedAt < victim.releasedAt)) victim = v;
         }
         if (!victim) victim = voices.find((v) => !v.dead) || voices[0];
+        // Só sai da contagem: desconectar agora cortaria o fade. onended recolhe.
         killVoice(victim, true);
-        removeVoice(victim);
+        voices.splice(voices.indexOf(victim), 1);
+        if (noteVoice.get(victim.midi) === victim) noteVoice.delete(victim.midi);
       }
     }
 
@@ -1033,7 +1035,8 @@
         if (!e.repeat) { Engine.unlock(); setPedal(true); }
         return;
       }
-      if (isTypingTarget(e.target)) return;
+      // Num controle deslizante as letras seguem tocando; só as setas são dele.
+      if (isTypingTarget(e.target) && (e.target.type !== 'range' || KEY_CODES[e.code] === undefined)) return;
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault();
         if (!e.repeat) changeOctave(e.key === 'ArrowLeft' ? -1 : 1);

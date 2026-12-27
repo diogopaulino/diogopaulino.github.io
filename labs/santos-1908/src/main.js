@@ -563,10 +563,11 @@ class Santos1908 {
             if ($('shipSpeed')) $('shipSpeed').textContent = sp;
         }
         const scrub = $('timeline');
-        if (scrub && !this._scrubbing) {
+        if (scrub) {
             const v = t.toFixed(1);
-            if (scrub.value !== v) {
-                scrub.value = v;
+            if (!this._scrubbing && scrub.value !== v) scrub.value = v;
+            if (this._scrub !== v) {
+                this._scrub = v;
                 scrub.style.setProperty('--progress', (100 * t / FILM_DURATION).toFixed(2) + '%');
                 scrub.setAttribute('aria-valuetext', fmt(t) + ' · ' + ch.label);
             }

@@ -288,6 +288,7 @@ class Game {
             else if (this.state === 'play') this.photo.open();
         });
         this.input.on('confirm', () => {
+            this.audio.init();
             if (this.state === 'menu') this.play(this.chapter);
             else if (this.state === 'cine' || this.state === 'outro') this.skip();
             else if (this.state === 'pause') this.pause(false);
@@ -333,12 +334,12 @@ class Game {
             this.city.power.fill(cfg.power);
             stage.sky.dome.visible = true;
             stage.setPreset(cfg.preset, { keepHour: true });
+            this.sky = null;
             this.setHour(cfg.hour);
             Object.assign(P, { haze: cfg.haze, fogDensity: cfg.fog, fogMax: 1, fogBase: 0 });
             const far = this.city.summit ? Math.hypot(this.city.summit.x, this.city.summit.z) + 160 : 0;
             this.world = { city: this.city, radius: Math.max(cfg.radius * this.city.scale + 60, far) };
             this.weather.set(cfg.weather);
-            this.sky = null;
         } else {
             stage.setPreset('dia-claro', { keepHour: true });
             stage.sky.setSun(0.24, 0.62);

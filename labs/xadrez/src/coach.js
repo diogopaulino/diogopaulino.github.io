@@ -270,11 +270,9 @@ export function commentOnMove(san, { check, mate, captured, hangingAfter, castle
         return `${san} captura ${names[captured.t] || 'a peça'}. Troque quando o valor favorece você.`;
     }
     if (hangingAfter) return `${san} — cuidado: essa peça ficou desprotegida. O rival pode tomá-la de graça.`;
-    const key = san.replace(/[+#x]/g, '').slice(0, 3);
     if (opening && OPENING_NOTES[san.replace(/[+#]/g, '')]) {
         return OPENING_NOTES[san.replace(/[+#]/g, '')];
     }
-    if (OPENING_NOTES[key]) return OPENING_NOTES[key];
     if (san.startsWith('O')) return OPENING_NOTES.O;
     return `${san}. Peças para o centro, rei a salvo, torres em colunas abertas.`;
 }

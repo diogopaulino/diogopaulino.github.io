@@ -190,7 +190,7 @@ export const KITS = [
         name: 'Fada',
         emoji: '✨',
         blurb: 'Pó-len',
-        complete: 'Guardiã do Clareira',
+        complete: 'Guardiã da Clareira',
         skin: 0xf2d0b4,
         iris: 0x5a8a6e,
         colors: {

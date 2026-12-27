@@ -32,15 +32,15 @@ import { DialogueManager } from '../game/DialogueManager.js?v=51';
 import { QuestManager } from '../game/QuestManager.js?v=50';
 import { CombatSystem } from '../game/CombatSystem.js?v=50';
 import { CheckpointManager } from '../game/CheckpointManager.js?v=51';
-import { StoryDirector } from '../game/StoryDirector.js?v=50';
-import { SceneManager, CHECKPOINT_STAGE } from './SceneManager.js?v=51';
+import { StoryDirector } from '../game/StoryDirector.js?v=52';
+import { SceneManager, CHECKPOINT_STAGE } from './SceneManager.js?v=52';
 import { ThirdPersonCamera } from '../player/ThirdPersonCamera.js?v=50';
 import { Player } from '../player/Player.js?v=50';
 import { Teco } from '../characters/Teco.js?v=50';
 import { Camila } from '../characters/Camila.js?v=50';
 import { HUD } from '../ui/HUD.js?v=50';
 import { Menu } from '../ui/Menu.js?v=51';
-import { PauseMenu } from '../ui/PauseMenu.js?v=51';
+import { PauseMenu } from '../ui/PauseMenu.js?v=52';
 import { ObjectiveMarker } from '../ui/ObjectiveMarker.js?v=50';
 import { SETTINGS_KEY } from './assets.js?v=50';
 
@@ -130,6 +130,9 @@ export class Game {
            O palco já para de desenhar; sem isto o jogo voltava andando sozinho. */
         this._onVisibility = () => {
             if (document.hidden && this.running && !this.paused && !this.loading) this.pauseMenu.toggle(true);
+            /* a trilha é um bordão contínuo: sem isto seguia tocando na aba escondida */
+            if (document.hidden) this.audio.ctx?.suspend();
+            else this.audio.ctx?.resume();
         };
         document.addEventListener('visibilitychange', this._onVisibility);
         /* Janela perdeu o foco (alt-tab, notificação, ligação): também pausa. */
@@ -218,14 +221,20 @@ export class Game {
             overlay.style.transition = 'opacity 0.25s ease';
             overlay.classList.add('is-active');
         }
+        /* duas montagens ao mesmo tempo misturariam cena e colisão dos dois níveis */
+        while (this._sceneLoad) await this._sceneLoad;
+        if (token !== this._loadToken) return;
         this.dialogue.clear();
         this.input.lockLost = false;
         this.stageId = stageId;
         try {
-            await this.sceneMgr.load(stageId, checkpoint);
+            const load = this.sceneMgr.load(stageId, checkpoint);
+            this._sceneLoad = load.catch(() => {});
+            await load;
         } catch (err) {
             console.error('[Guerreiro] falha ao montar o estágio', stageId, err);
         }
+        this._sceneLoad = null;
         if (token !== this._loadToken) return;
         this.loading = false;
         this._failing = false;
@@ -247,7 +256,9 @@ export class Game {
         }
         overlay.style.transition = `opacity ${duration}s ease`;
         overlay.classList.add('is-active');
+        const token = this._loadToken;
         setTimeout(() => {
+            if (token !== this._loadToken) return; // outro estágio (derrota, menu, reinício) já assumiu o véu
             onMid?.();
             setTimeout(() => {
                 if (this.loading) return; // loadStage devolve a imagem quando terminar
@@ -322,6 +333,11 @@ export class Game {
                 this.cutscenes.skip();
                 this.input.move.jump = false;
             }
+        }
+
+        if (this.input.consume('tab')) {
+            const { textContent, dataset } = this.hud.el.objective;
+            this.hud.showObjective(textContent, dataset.urgent === 'true');
         }
 
         const lookDelta = this.input.consumeLook();

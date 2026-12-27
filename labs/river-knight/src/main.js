@@ -22,11 +22,11 @@ import { createFireLights, fireLights } from './lights.js?v=60';
 import { createWater, waterHeight } from './water.js?v=60';
 import { createTerrain } from './terrain.js?v=60';
 import { Effects } from './effects.js?v=60';
-import { Entities } from './entities.js?v=60';
+import { Entities } from './entities.js?v=61';
 import { World } from './world.js?v=60';
-import { Player } from './player.js?v=60';
-import { createCastle } from './castle.js?v=60';
-import { BossBarge } from './boss.js?v=60';
+import { Player } from './player.js?v=61';
+import { createCastle } from './castle.js?v=61';
+import { BossBarge } from './boss.js?v=61';
 import { Hud } from './hud.js?v=62';
 import { equipSail } from './heraldry.js?v=1';
 import { Input } from './input.js?v=61';
@@ -220,6 +220,8 @@ class Game {
         stage.start((dt) => this.frame(dt));
         document.addEventListener('visibilitychange', () => {
             if (document.hidden && this.state === 'playing') this.pause();
+            if (document.hidden) this.audio.ctx?.suspend();
+            else this.audio.ctx?.resume();
         });
         if (DEBUG) this.installDebug();
     }
@@ -298,7 +300,10 @@ class Game {
             else if (this.state === 'paused') this.resume();
         });
 
-        hud.el.soundButton.addEventListener('click', () => this.toggleSound());
+        hud.el.soundButton.addEventListener('click', (e) => {
+            this.toggleSound();
+            if (e.detail) hud.el.soundButton.blur(); // senão o Espaço aciona o botão em vez do canhão
+        });
 
         this.input.on('pause', () => {
             if (this.state === 'playing') this.pause();
@@ -867,9 +872,10 @@ class Game {
         const playerRadius = 3.6;
 
         const hurt = (amount, hint) => {
+            const shielded = player.hasShield; // o golpe consome o escudo
             const died = player.damage(amount, ctx);
             this.hud.setHull(player.hull, player.maxHull);
-            this.hud.flash(player.hasShield ? 'gold' : 'danger');
+            this.hud.flash(shielded ? 'gold' : 'danger');
             this.combo = 1;
             this.comboTimer = 0;
             if (hint && Math.random() < 0.5) this.hud.message(hint, 'danger', 1600);

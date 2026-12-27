@@ -122,7 +122,7 @@ export function openBaixa(os) {
                     win.dirty = true;
                 }
                 S.t = (S.t || 0) + dt;
-                const live = Q.jobs.filter((j) => j.st === 'baixando').length;
+                let live = Q.jobs.filter((j) => j.st === 'baixando').length;
                 for (const j of Q.jobs) {
                     if (j.st !== 'fila' || !os.net.online) continue;
                     j.t += dt;
@@ -130,9 +130,11 @@ export function openBaixa(os) {
                         j.t = 0;
                         j.pos -= 1 + ((Math.random() * 4) | 0);
                     }
-                    if (j.pos <= 0 && live < 3) run(j);
-                    else j.pos = Math.max(j.pos, 1);
-                    if (j.pos <= 1 && live < 3) run(j);
+                    j.pos = Math.max(j.pos, 1);
+                    if (j.pos <= 1 && live < 3) {
+                        run(j);
+                        live++;
+                    }
                 }
                 if (S.t > 0.2 && Q.jobs.some((j) => j.st === 'baixando' || j.st === 'fila')) {
                     S.t = 0;

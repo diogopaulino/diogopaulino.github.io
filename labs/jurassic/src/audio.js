@@ -230,6 +230,15 @@ export class ParkAudio {
         o.stop(this.ctx.currentTime + 0.06);
     }
 
+    /** Fora da partida: motor, pneu e vento calam; update() devolve tudo no próximo quadro de jogo. */
+    idle() {
+        if (!this.ctx) return;
+        const t = this.ctx.currentTime;
+        this.engineGain.gain.setTargetAtTime(0, t, 0.08);
+        this.skidGain.gain.setTargetAtTime(0, t, 0.08);
+        this.windGain.gain.value = 0;
+    }
+
     /**
      * @param {number} rpm   rotação do motor (jeep.rpm)
      * @param {number} load  0..1 acelerador

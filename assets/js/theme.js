@@ -5,10 +5,11 @@
   const html = document.documentElement;
 
   function getPreferredTheme() {
+    const fallback = html.getAttribute('data-theme') || 'light';
     try {
-      return localStorage.getItem(storageKey) || html.getAttribute('data-theme') || 'light';
+      return localStorage.getItem(storageKey) || fallback;
     } catch (err) {
-      return 'light';
+      return fallback;
     }
   }
 

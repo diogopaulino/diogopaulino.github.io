@@ -83,6 +83,7 @@ export class Hud {
         if (stars >= QUEST.stars) {
             this.el.questTag.textContent = 'Cúpola completa';
             this.el.objective.textContent = 'O vitral brilha de novo.';
+            this._guide.title = this._guide.hint = '';
         }
     }
 

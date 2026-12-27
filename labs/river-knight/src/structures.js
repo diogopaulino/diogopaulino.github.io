@@ -372,8 +372,8 @@ export class Barricade extends Entity {
         }
         pos.y = waterHeight(pos.x, pos.z, ctx.time) + 0.1;
         waterSlope(pos.x, pos.z, ctx.time, tmpSlope);
-        this.group.rotation.z = -tmpSlope.dx * 2.2;
-        this.group.rotation.x = tmpSlope.dz * 1.4;
+        this.group.rotation.z = tmpSlope.dx * 2.2;
+        this.group.rotation.x = -tmpSlope.dz * 1.4;
         if (pos.z - ctx.player.z > 40) this.deactivate();
     }
 

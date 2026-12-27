@@ -24,8 +24,13 @@ function persistMuted(value) {
 }
 
 function ac() {
-    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
-    if (ctx.state === 'suspended') ctx.resume();
+    // Sem áudio o jogo segue mudo: exceção aqui travaria a distribuição.
+    try {
+        if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    } catch (err) {
+        return null;
+    }
+    if (ctx.state === 'suspended') ctx.resume()?.catch?.(() => {});
     return ctx;
 }
 
@@ -41,6 +46,7 @@ export function isMuted() {
 function tone(freq, dur, type = 'sine', gain = 0.04, delay = 0) {
     if (muted) return;
     const c = ac();
+    if (!c) return;
     const t0 = c.currentTime + delay;
     const o = c.createOscillator();
     const g = c.createGain();

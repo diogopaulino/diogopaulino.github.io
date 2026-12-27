@@ -58,7 +58,8 @@ export class Input {
         if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
         if (e.metaKey || e.ctrlKey) return;
         this.keys.add(e.code);
-        if (BLOCK_DEFAULT.has(e.code)) e.preventDefault();
+        // nas janelas, no menu e na pausa, espaço aciona o botão em foco e as setas rolam o texto
+        if (BLOCK_DEFAULT.has(e.code) && !e.target?.closest?.('dialog, .overlay, .menu-overlay')) e.preventDefault();
     };
 
     onKeyUp = (e) => {

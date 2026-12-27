@@ -2688,10 +2688,10 @@
 
     function wellOn(x, y) {
         const wl = world.well;
-        gesture.wellE = Physics.energy(world);
+        gesture.wellE = Physics.energy(world) - world.eShift;
         Physics.momentum(world, MOM);
-        gesture.wellPx = MOM.px;
-        gesture.wellPy = MOM.py;
+        gesture.wellPx = MOM.px - world.pShiftX;
+        gesture.wellPy = MOM.py - world.pShiftY;
         wl.on = true;
         wl.x = x;
         wl.y = y;
@@ -2700,16 +2700,17 @@
     }
 
     /* O poço é uma força externa dependente do tempo: injeta energia e momento.
-       Ao soltar, o salto acumulado vai para eShift/pShift (não conta como erro). */
+       Ao soltar, o salto acumulado vai para eShift/pShift (não conta como erro).
+       As referências descontam os saltos de fusões ocorridas com o poço ligado. */
     function wellOff() {
         const wl = world.well;
         if (!wl.on) return;
         wl.on = false;
         Physics.computeAccel(world);
-        world.eShift += Physics.energy(world) - gesture.wellE;
+        world.eShift = Physics.energy(world) - gesture.wellE;
         Physics.momentum(world, MOM);
-        world.pShiftX += MOM.px - gesture.wellPx;
-        world.pShiftY += MOM.py - gesture.wellPy;
+        world.pShiftX = MOM.px - gesture.wellPx;
+        world.pShiftY = MOM.py - gesture.wellPy;
         Physics.rescale(world);
     }
 
@@ -2937,6 +2938,7 @@
         cancelInput();
         if (s.scene !== scene.id) {
             setScene(Scenes.byId(s.scene), false);
+            trailDt = scene.rate * 0.06;
             fitCamera();
             history.replaceState(null, '', '#' + s.scene);
         }
@@ -3690,10 +3692,10 @@
     spreadInput.value = String(settings.spread);
     spreadValue.textContent = settings.spread + '%';
     world.collide = settings.collide;
+    setMode('body');
     if (coarseMQ && coarseMQ.matches) setText(hintText, 'Arraste para lançar um planeta · toque rápido = órbita circular · pinça para zoom');
     else setText(hintText, 'Arraste para lançar um planeta · clique rápido = órbita circular · roda para zoom · Espaço pausa');
     if (settings.hintSeen) hintEl.classList.add('quick');
-    setMode('body');
     syncPlay();
 
     if (window.LabRuntime) LabRuntime.debounceResize(resize);

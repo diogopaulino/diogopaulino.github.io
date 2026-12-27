@@ -44,7 +44,7 @@ import { GameAudio } from './audio.js?v=12';
 import { Hud, statsBlock } from './hud.js?v=13';
 import { Player } from './player.js?v=12';
 import { createWorld } from './world.js?v=13';
-import { nearestInteractable } from './npcs.js?v=12';
+import { nearestInteractable } from './npcs.js?v=13';
 import { CameraRig } from './camera.js?v=12';
 import { createMarkers } from './markers.js?v=12';
 import { Guide } from '../../shared/gfx/guide.js?v=1';
@@ -427,9 +427,11 @@ class Game {
     }
 
     async start(index = 0) {
-        await this.audio.unlock();
-        this.audio.setVolume(this.settings.volume / 100);
-        this.audio.setMuted(this.settings.muted);
+        try {
+            await Promise.race([this.audio.unlock(), wait(1200)]);
+            this.audio.setVolume(this.settings.volume / 100);
+            this.audio.setMuted(this.settings.muted);
+        } catch (err) { /* segue sem som */ }
 
         this.pendingChapter = index;
         this.chapterIndex = index;
@@ -939,6 +941,10 @@ class Game {
         }
         if (!t) return;
         const d = Math.hypot(t.x - this.player.x, t.z - this.player.z);
+        // alvo novo (a seta pulou > 3 m): o progresso recomeça a contar dele
+        if (Math.hypot(t.x - this.goalX, t.z - this.goalZ) > 3) this.bestGoalD = Infinity;
+        this.goalX = t.x;
+        this.goalZ = t.z;
         if (d < this.bestGoalD - 3) {
             this.bestGoalD = d;
             this.hintT = 0;

@@ -138,7 +138,7 @@ export class CineCamera {
             if (p.y < floor) p.y = floor;
             this.focus = p.distanceTo(this.controls.target);
         }
-        if (this.fovBoost && this.fovBoost !== 1) {
+        if (this.fovBoost) {
             const base = this.mode === 'intro' ? sample(this.t)[6] : 38;
             const f = Math.min(78, base * this.fovBoost);
             if (Math.abs(this.camera.fov - f) > 0.01) {

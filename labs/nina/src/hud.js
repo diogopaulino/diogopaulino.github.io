@@ -144,6 +144,7 @@ export class Hud {
     }
 
     showVictory({ home, berries, seconds }) {
+        this.el.pause.hidden = true;
         this.el.victory.hidden = false;
         const m = Math.floor(seconds / 60);
         const s = String(Math.floor(seconds % 60)).padStart(2, '0');

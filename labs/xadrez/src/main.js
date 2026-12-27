@@ -6,7 +6,7 @@ import { detectSoftwareGL } from '../../shared/gfx/capabilities.js';
 
 import { Chess, START_FEN, PIECE_NAME, PIECE_HOW, alg, parseAlg } from './engine.js?v=6';
 
-import { LESSONS, PUZZLES, commentOnMove, loadProgress, saveProgress } from './coach.js?v=6';
+import { LESSONS, PUZZLES, commentOnMove, loadProgress, saveProgress } from './coach.js?v=7';
 import { createTextures } from './textures.js?v=3';
 import { PieceFactory } from './pieces.js?v=3';
 import {
@@ -681,6 +681,7 @@ class Atelier {
             this.drag.origin = this.drag.mesh.position.clone();
             this.camera.detachControl();
             this.camera.inertialAlphaOffset = this.camera.inertialBetaOffset = 0;
+            this.drag.fresh = this.selected !== hit;
             this.onSquare(hit);
         }
     }
@@ -723,6 +724,9 @@ class Atelier {
             return;
         }
         if (this.busy || this.pendingPromo) return;
+        // Toque que acabou de selecionar a peça só seleciona: a cabeça dela cobre
+        // a casa da frente e, sem isto, o mesmo toque já jogaria o lance.
+        if (drag.fresh) { this.updateHover(); return; }
         const square = this.resolveTap(hit);
         if (square < 0) { this.selected = -1; this.legal = []; this.refreshMarks(); this.renderHud(); return; }
         if (square !== drag.square) this.onSquare(square);
@@ -1272,7 +1276,7 @@ class Atelier {
     }
 
     undo() {
-        if (this.game.stack.length === 0 || this.pendingPromo) return;
+        if (this.game.stack.length === 0 || this.pendingPromo || this.flagged) return;
         this.cancelWork();
         this.game.undo();
         this.history.pop();
@@ -1283,8 +1287,7 @@ class Atelier {
         this.selected = -1;
         this.hover = -1;
         this.legal = [];
-        this.flagged = null;
-        if (this.clock) { this.clock.started = this.game.stack.length > 0; this.clock.last = performance.now(); }
+        if (this.clock) { this.clock.started = this.game.stack.length > 0; this.resumeClock(); }
         this.rebuildPieces();
         this.renderHud();
         this.saveGame();
@@ -1388,7 +1391,6 @@ class Atelier {
 
     renderHud() {
         const st = this.gameStatus();
-        if (['academy', 'free'].includes(this.mode) && st.moves.length) st.over = false;
         document.getElementById('opponentName').textContent = this.mode === 'cpu' ? `Máquina · ${LEVEL_LABEL[this.level] || this.level}` : this.mode === 'academy' ? `Lição ${this.lessonIndex + 1} de ${LESSONS.length}` : this.mode === 'puzzles' ? `Desafio ${this.puzzleIndex + 1} de ${PUZZLES.length}` : this.mode === 'free' ? 'Tabuleiro livre' : 'Dois jogadores';
         const line = document.getElementById('statusLine');
         if (this.mode === 'academy' || this.mode === 'puzzles') {
@@ -1418,7 +1420,7 @@ class Atelier {
             line.textContent = `${PIECE_NAME[this.game.board[this.selected].t]} ${alg(this.selected)} · ${count ? count + (count === 1 ? ' destino' : ' destinos') : 'sem saída'}`;
         }
         if (this.thinking && this.mode === 'cpu' && !st.over) line.textContent = 'A máquina pensa…';
-        document.getElementById('undoBtn').disabled = !this.game.stack.length || !!this.pendingPromo;
+        document.getElementById('undoBtn').disabled = !this.game.stack.length || !!this.pendingPromo || !!this.flagged;
         document.getElementById('hintBtn').disabled = this.busy || st.over || !!this.pendingPromo;
         this.renderCaptured();
         this.renderMoves();
@@ -1522,7 +1524,10 @@ class Atelier {
                 reason: 'tempo', check: false, moves: []
             };
         }
-        return this.game.status();
+        const st = this.game.status();
+        // Lições e tabuleiro livre seguem jogáveis em posição de empate.
+        if (['academy', 'free'].includes(this.mode) && st.moves.length) return { ...st, over: false, reason: st.check ? 'xeque' : '' };
+        return st;
     }
 
     /** Material com que ainda é possível dar mate (FIDE 6.9, simplificado). */

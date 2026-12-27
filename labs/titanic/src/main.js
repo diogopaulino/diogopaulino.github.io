@@ -106,10 +106,11 @@ pickVoice();
 function hush() { speech.now = null; speech.talking = false; window.speechSynthesis?.cancel?.(); }
 function say(text) {
     hush();
-    if (!speech.on || !speech.voice) return;
+    if (muted || !speech.on || !speech.voice) return;
     const u = new SpeechSynthesisUtterance(text);
     u.voice = speech.voice;
     u.lang = speech.voice.lang;
+    u.volume = $('volumeSlider').value / 100;
     u.rate = .96;
     u.pitch = .92;
     u.onend = u.onerror = () => { if (speech.now === u) speech.talking = false; };
@@ -247,6 +248,7 @@ async function story(i) {
         } else await openWreck(s.sight, !deep);
         chrome();
         fillCard({ act: s.act, when: s.when, title: s.title, text: s.text, tip: s.tip, next: s.end ? 'Andar pelo navio' : 'Continuar', prev: state.scene > 0 });
+        window.speechSynthesis?.resume?.();
         narrate(s);
         link(`#historia=${s.id}`);
         const after = STORY[state.scene + 1];
@@ -285,8 +287,9 @@ async function timeline(T, rate = 'film') {
 async function today(i = 0) {
     hush();
     await fade(async () => {
-        state.mode = 'wreck';
         await openWreck(i, true);
+        state.mode = 'wreck';
+        chrome();
         sightCard(i);
         link('#hoje');
     });
@@ -627,7 +630,7 @@ function next(d) {
         if (d > 0 && STORY[state.scene].end) rooms('staircase'); else story(state.scene + d);
     } else if (state.mode === 'time') {
         const T = EVENTS[clamp(eventAt(state.T + 2) + d, 0, EVENTS.length - 1)][0];
-        fade(async () => { jump(T === T_HIT ? T - 12 : T); lastEvent = null; film.reset(); });
+        fade(async () => { jump(T === T_HIT && !(d > 0 && state.T >= T_HIT - 12) ? T - 12 : T); lastEvent = null; film.reset(); });
     } else if (state.mode === 'wreck') {
         const i = (state.sight + d + SIGHTS.length) % SIGHTS.length;
         wreck.go(i);
@@ -650,11 +653,11 @@ function begin() {
     audio.mute(muted);
 }
 function go(where) {
+    if (where === 'rooms') { $('roomsDialog').showModal(); return; }
     begin();
     if (where === 'story') story(state.scene);
     else if (where === 'time') timeline(T_HIT - 60);
-    else if (where === 'wreck') today(0);
-    else $('roomsDialog').showModal();
+    else today(0);
 }
 function onKey(code, target) {
     if (state.intro) return false;
@@ -683,7 +686,8 @@ function wire() {
     soundIcon();
     $('soundButton').onclick = () => { muted = !muted; store.set('muted', muted ? '1' : '0'); audio.mute(muted); if (muted) hush(); soundIcon(); };
     $('volumeSlider').value = store.get('volume', '70');
-    $('volumeSlider').oninput = (e) => { store.set('volume', e.target.value); audio.volume(e.target.value / 100); };
+    $('volumeValue').textContent = $('volumeSlider').value;
+    $('volumeSlider').oninput = (e) => { store.set('volume', e.target.value); $('volumeValue').textContent = e.target.value; audio.volume(e.target.value / 100); };
     $('qualitySelect').value = quality;
     $('qualitySelect').onchange = (e) => { store.set('quality', e.target.value); location.reload(); };
 
@@ -703,7 +707,7 @@ function wire() {
         sightCard(+b.dataset.sight);
     };
     $('roomList').innerHTML = Object.entries(ROOMS).map(([id, r]) => `<button type="button" data-room="${id}"><img src="assets/thumbs/${id}.webp" alt="" width="480" height="282" loading="lazy"><span>${r.name}<small>${r.deck}</small></span></button>`).join('');
-    $('roomList').onclick = (e) => { const b = e.target.closest('[data-room]'); if (b) { $('roomsDialog').close(); rooms(b.dataset.room); } };
+    $('roomList').onclick = (e) => { const b = e.target.closest('[data-room]'); if (b) { $('roomsDialog').close(); begin(); rooms(b.dataset.room); } };
     wireMap();
     for (const d of document.querySelectorAll('dialog')) {
         d.querySelector('[data-close]').onclick = () => d.close();

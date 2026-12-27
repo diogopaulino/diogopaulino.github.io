@@ -1777,7 +1777,11 @@ window.addEventListener('keydown', event => {
     if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing ||
         event.target.closest?.('input,select,textarea,[contenteditable=true]')) return;
     userGestured = true;
-    if (event.code === 'Space' && event.target.closest?.('button:focus-visible')) return;
+    if (event.code === 'Space' && event.target.closest?.('button:focus-visible')) {
+        // Espaço ainda preso do voo não aciona o botão que acabou de aparecer.
+        if (event.repeat) event.preventDefault();
+        return;
+    }
     const gameCodes = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyW', 'KeyA', 'KeyD'];
     if (gameCodes.includes(event.code)) event.preventDefault();
 

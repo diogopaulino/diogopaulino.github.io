@@ -71,7 +71,6 @@ export class StormMission extends Mission {
         this.held = 0;
         this.firm = 100;
         s.fromYaw = s.mesh.rotation.y;
-        s.mesh.quaternion.identity();
         this.off.set(s.p.x - flight.p.x, 0, s.p.z - flight.p.z);
         this.offV.set(0, 0, 0);
         this.prevV.copy(flight.v);

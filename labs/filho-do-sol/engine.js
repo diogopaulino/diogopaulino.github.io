@@ -134,7 +134,14 @@ export function createGame({
   function resize() {
     renderer.setPixelRatio(min(devicePixelRatio, (software ? [.47, .68, 1] : [.7, 1.15, 1.8])[config.quality]))
     renderer.setSize(innerWidth, innerHeight, false)
-    renderer.shadowMap.enabled = config.quality === 2
+    const shadows = config.quality === 2
+    if (renderer.shadowMap.enabled !== shadows) {
+      renderer.shadowMap.enabled = shadows
+      // Sem recompilar, os materiais seguem lendo o último mapa de sombras.
+      scene.traverse(o => {
+        for (const m of [o.material].flat()) if (m) m.needsUpdate = true
+      })
+    }
     camera.aspect = innerWidth / innerHeight
     camera.updateProjectionMatrix()
   }
@@ -313,7 +320,6 @@ export function createGame({
       cover = 0;
       goal = null;
       clearProp()
-      $('hud').hidden = true;
       return
     }
     finish(true, stats)
@@ -813,6 +819,7 @@ export function createGame({
     elapsed += dt
     sun = (mission.night ? 0.08 : mission.weather === 'storm' ? 0.63 : 1) * (1 - .97 * cover)
     if (ending) {
+      $('hud').hidden = true
       vfx.ring.visible = false
       vfx.update(dt, p, v, gravity, time, 'clear')
       world.update(dt, p, sun, 'clear')

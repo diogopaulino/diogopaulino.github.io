@@ -146,6 +146,7 @@ export class Player {
         this.hurtT = Math.max(0, this.hurtT - dt);
         this.landTimer = Math.max(0, this.landTimer - dt);
         this.starPose = Math.max(0, this.starPose - dt);
+        this.root.visible = this.invuln <= 0 || Math.sin(this.invuln * 28) > 0;
         this._world = world;
 
         input.sample();
@@ -192,7 +193,8 @@ export class Player {
         }
 
         const wasSwimming = this.swimming;
-        this.swimming = world.isWater(this.x, this.z, this.y);
+        // subindo (pulo para fora d'água) quem manda é o _move; volta a boiar na descida
+        this.swimming = this.vy <= 0 && world.isWater(this.x, this.z, this.y);
         if (this.swimming && !wasSwimming) flags.splash = true;
         if (this.swimming && this.y <= ISLAND.waterY + 1.05) {
             flags.swam = true;
@@ -220,8 +222,6 @@ export class Player {
             this.safe.z = this.z;
         }
         this.sync();
-
-        this.root.visible = this.invuln <= 0 || Math.sin(this.invuln * 28) > 0;
         return flags;
     }
 

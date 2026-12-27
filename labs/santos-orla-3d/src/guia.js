@@ -386,7 +386,13 @@ export class CityGuide {
     }
 
     /** A narração do passeio espera junto com a pausa. */
-    onPause(paused) { if (this.tour) this.voice.hold(paused); }
+    onPause(paused) {
+        const { tour } = this;
+        if (!tour) return;
+        this.voice.hold(paused);
+        // abrir uma ficha no meio da parada corta a narração: sem retomar, o passeio não avançaria
+        if (!paused && tour.spoken && !this.voice.active && tour.left === Infinity) this._narrate(tour.list[tour.i]);
+    }
 
     // ----- eventos -----
 
@@ -477,7 +483,7 @@ export class CityGuide {
 
     /** Link compartilhado: …/santos-orla-3d/#leao abre a ficha do Leão. */
     openHash() {
-        const id = decodeURIComponent(location.hash.slice(1));
+        const id = location.hash.slice(1);
         if (id && this.app.state !== 'loading') this.showSpot(id);
     }
 }

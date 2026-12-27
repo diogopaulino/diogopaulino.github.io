@@ -130,6 +130,10 @@ export class Player {
         this.invuln = 0;
         this.shieldTime = 0;
         this.furyTime = 0;
+        if (this._furyOn) {
+            this.parts.setEmissive(0, 0, 0);
+            this._furyOn = false;
+        }
         this.throwAnim = 0;
         this.alive = true;
         this.distance = 0;
@@ -152,7 +156,7 @@ export class Player {
         if (next === max && this.stamina < BOAT.staminaMinRam) next = max - 1;
         if (next === this.gear) return delta > 0 && this.gear === max - 1 && this.stamina < BOAT.staminaMinRam ? null : this.gear;
         this.gear = next;
-        if (next !== max) this.exhausted = false;
+        this.exhausted = false;
         return next;
     }
 

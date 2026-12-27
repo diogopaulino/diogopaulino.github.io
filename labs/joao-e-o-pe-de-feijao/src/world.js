@@ -41,7 +41,7 @@ import {
     prop, HALL, MAT
 } from './models.js?v=12';
 import { createCloudRealm, createCloudCollar } from './clouds.js?v=12';
-import { CowAI, GiantAI, Rope } from './npcs.js?v=12';
+import { CowAI, GiantAI, Rope } from './npcs.js?v=13';
 import { makeLeaf } from './leaves.js?v=12';
 
 const HOME = { x: -2, z: 2 };

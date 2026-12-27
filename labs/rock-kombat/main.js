@@ -25,9 +25,9 @@ import { MAX_METER, STEP, FIGHTERS, STAGES, GROUND, GRAVITY, LEFT_WALL, RIGHT_WA
 import { $, $$, approach, clamp } from './utils.js';
 import { InputBuffer, bindKeyboard, bindTouch } from './input.js?v=26';
 import audio from './audio.js?v=25';
-import { Fighter } from './fighter.js?v=25';
+import { Fighter } from './fighter.js?v=26';
 import { resolveCombat, bodyPush, updateProjectiles, updateEffects, addDust } from './combat.js?v=25';
-import { updateCpu } from './ai.js?v=25';
+import { updateCpu } from './ai.js?v=26';
 import { initRenderer, render } from './renderer.js?v=26';
 import { updateHud, announce, showCombo, showCallout, showScreen, renderRoster, fillVersus, resetCallouts } from './ui.js?v=25';
 
@@ -212,6 +212,7 @@ function beginKo() {
   match.shake = Math.max(match.shake, match.hyperFinish ? 16 : 11);
   audio.sfx('ko');
   announce(match.stageFinisher || koLabel(), 1150);
+  updateHud(match);
 }
 
 function endRound() {
@@ -839,10 +840,11 @@ $('#pause-layer').addEventListener('cancel', event => {
 
 $('#help-close').addEventListener('click', () => $('#help-dialog').close());
 
-$('#sound-button').addEventListener('click', () => {
+$('#sound-button').addEventListener('click', event => {
   const muted = !audio.muted;
   audio.setMuted(muted);
   updateSoundButton();
+  if (event.detail && arenaActive() && !paused) canvas.focus({ preventScroll: true });
   if (!muted) {
     audio.ensure();
     if (arenaActive() && !paused && match.phase !== 'complete') audio.startMusic(match.stageId);

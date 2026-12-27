@@ -147,13 +147,16 @@ export function createSectors({ scene, quality, batch, pool, extras = [], onChan
          */
         *fill(x, span = reach) {
             const c = sectorOf(x);
+            // o lote (batch) é um só: o trecho pela metade termina antes, senão as peças dele
+            // sairiam no próximo a ser montado
+            if (job) {
+                while (!job.steps.next().done);
+                job = null;
+            }
             for (let d = 0; d <= Math.min(span, reach); d++) {
                 for (const i of d ? [c - d, c + d] : [c]) {
                     if (i < 0 || i >= SECTOR_COUNT || loaded.has(i)) continue;
-                    if (job?.index === i) {
-                        while (!job.steps.next().done);
-                        job = null;
-                    } else for (const _ of build(i));
+                    for (const _ of build(i));
                     yield i;
                 }
             }

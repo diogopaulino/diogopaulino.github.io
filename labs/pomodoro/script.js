@@ -569,6 +569,7 @@
                 }
                 // O ciclo terminou com a aba fechada: contabiliza e avança.
                 this.remaining = 0;
+                this.endsAt = saved.endsAt;
                 this.completeSession({ silent: true, autoStart: false });
                 this.pendingAwayMessage = true;
                 return;
@@ -771,6 +772,7 @@
                     return;
                 }
                 this.syncFromTimestamp();
+                this.renderStats();
                 if (this.running) this.requestWakeLock();
             });
             // Celular que volta do bfcache / relógio do sistema ajustado.
@@ -913,11 +915,14 @@
             this.stopLoop();
             this.running = false;
             this.releaseWakeLock();
+            // Sair da pausa longa pela aba também encerra a volta.
+            if (this.mode === 'long' && this.round >= this.settings.interval) this.round = 0;
             this.mode = mode;
             this.total = this.durationFor(mode);
             this.remaining = this.total;
 
             this.renderMode();
+            this.renderCycle();
             this.renderControls();
             this.renderTime({ jump: true });
             this.persistState();
@@ -991,13 +996,15 @@
                 this.renderTime({ jump: true });
             }
             this.renderCycle();
+            this.renderTasks();
             this.persistState();
         }
 
         /* ------------------------- estatísticas ------------------------- */
 
         recordSession(minutes) {
-            const key = dayKey();
+            // Vale o dia em que o ciclo terminou, não o dia em que a página voltou.
+            const key = dayKey(new Date(this.endsAt));
             const day = this.stats.days[key] || { sessions: 0, minutes: 0 };
             day.sessions += 1;
             day.minutes += minutes;

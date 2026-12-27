@@ -5,7 +5,7 @@ import { drawProgress, insertText, newText } from '../ui.js?v=1';
 import { node, Fs } from '../fs.js?v=1';
 import { WALLS } from '../art.js?v=1';
 import { makeSaver, SAVERS } from '../boot.js?v=1';
-import { DosShell } from '../dos.js?v=1';
+import { DosShell } from '../dos.js?v=2';
 import { BARS } from './browser.js?v=1';
 
 /* ==================== Bloco de notas / editor ==================== */
@@ -73,7 +73,7 @@ export function openNotepad(os, args = {}) {
     const load = (k) => {
         n = k;
         win.file = k;
-        Object.assign(st, newText(k?.body || ''), { caret: 0, anchor: 0, scroll: 0 });
+        Object.assign(st, newText(k?.body || ''), { caret: 0, anchor: 0, scroll: 0, undo: null });
         saved = st.v;
         title();
         win.dirty = true;
@@ -186,7 +186,7 @@ function openPrinter(os) {
 export function openViewer(os, args = {}) {
     const list = () => {
         const l = os.fs.photos.children.filter((n) => n.img);
-        return args.node?.img && !l.includes(args.node) ? [args.node, ...l] : l;
+        return args.node?.img && args.node.parent !== os.fs.trash && !l.includes(args.node) ? [args.node, ...l] : l;
     };
     const S = { i: Math.max(0, list().indexOf(args.node)), zoom: 1, rot: 0, ox: 0, oy: 0, slides: !!args.slides, t: 0, cache: new Map() };
     const bmp = (n) => {

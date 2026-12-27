@@ -959,7 +959,7 @@ export class Wm {
         const cap = this.cap;
         if (cap?.win) {
             const r = cap.win.byId(cap.id);
-            if (r?.drag) {
+            if (r?.drag && !cap.dbl && (cap.button === 0 || r.anyButton)) {
                 r.drag(this._ev(cap.win, r, x, y, cap.button));
                 cap.win.dirty = true;
             }
@@ -1184,7 +1184,7 @@ export class Wm {
     _menuKey(k) {
         const m = this.menus[this.menus.length - 1];
         const step = (d) => {
-            let i = m.hover;
+            let i = m.hover < 0 && d < 0 ? 0 : m.hover;
             for (let n = 0; n < m.items.length; n++) {
                 i = (i + d + m.items.length) % m.items.length;
                 if (!m.items[i].sep && !m.items[i].disabled) break;
@@ -1200,6 +1200,7 @@ export class Wm {
             this.menus.pop();
             this.scene = true;
         } else if (k === 'ArrowRight' || k === 'Enter') {
+            if (it?.disabled) return;
             if (it?.sub) this._pushMenu(m.x + m.w - 4, m.y + 20, it.sub, { px: m.x });
             else if (k === 'Enter' && it) {
                 this.closeMenus();

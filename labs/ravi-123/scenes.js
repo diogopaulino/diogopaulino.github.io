@@ -40,7 +40,7 @@ import { Audio } from './audio.js';
 
 export const party = {};
 export function reset() {
-  Object.assign(party, { star: -1, toy: -1, food: null, guests: [], wheels: 0, photo: null });
+  Object.assign(party, { star: -1, toy: -1, food: null, guests: [], away: null, wheels: 0, photo: null });
 }
 reset();
 export const checks = () => [party.toy >= 0, !!party.food, party.guests.length > 0];

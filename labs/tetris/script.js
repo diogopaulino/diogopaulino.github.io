@@ -1300,7 +1300,11 @@ document.addEventListener('keydown', event => {
     const onFocusedControl = event.target instanceof Element
         && event.target.closest('button, a, input, select')?.matches(':focus-visible')
         && (event.code === 'Enter' || event.code === 'Space');
-    if (onFocusedControl) return;
+    if (onFocusedControl) {
+        // Espaço ainda preso da queda rápida não aciona o botão do fim de jogo.
+        if (event.repeat) event.preventDefault();
+        return;
+    }
 
     if (event.code === 'Enter' || event.code === 'KeyP' || event.code === 'Escape' || event.code === 'F1') {
         event.preventDefault();

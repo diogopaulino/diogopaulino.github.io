@@ -9,24 +9,24 @@
  */
 import { H, makeCanvas, rect, W } from './gfx.js?v=1';
 import { cursorBitmap } from './icons.js?v=1';
-import { alertBox, pickFile, promptBox, userPicture, Wm } from './wm.js?v=1';
+import { alertBox, pickFile, promptBox, userPicture, Wm } from './wm.js?v=2';
 import { Fs, node } from './fs.js?v=1';
 import { Net } from './net.js?v=1';
 import { paintWall, WALLS } from './art.js?v=1';
 import { Bsod, ChkDsk, Login, Post, SafeOff, Saver, Shutdown, Splash } from './boot.js?v=1';
-import { DosScreen } from './dos.js?v=1';
-import { openExplorer, nodeProps, openSysProps } from './apps/explorer.js?v=1';
+import { DosScreen } from './dos.js?v=2';
+import { openExplorer, nodeProps, openSysProps } from './apps/explorer.js?v=2';
 import { openConnect } from './apps/connect.js?v=1';
 import { openBrowser } from './apps/browser.js?v=1';
 import { openPapo, Papo } from './apps/papo.js?v=1';
 import { openLhamp, Player } from './apps/lhamp.js?v=1';
-import { openBaixa } from './apps/baixamais.js?v=1';
-import { openPaint } from './apps/paint.js?v=1';
+import { openBaixa } from './apps/baixamais.js?v=2';
+import { openPaint } from './apps/paint.js?v=2';
 import { openCards, openMines } from './apps/games.js?v=1';
 import { openBurner } from './apps/burner.js?v=1';
-import { openAntivirus, openCleanup, openClock, openCmd, openDefrag, openNotepad, openPanel, openTaskMgr, openViewer, openVolume } from './apps/tools.js?v=1';
+import { openAntivirus, openCleanup, openClock, openCmd, openDefrag, openNotepad, openPanel, openTaskMgr, openViewer, openVolume } from './apps/tools.js?v=2';
 import { openMaze } from './apps/maze.js?v=1';
-import { autorun, openMagazine, openMazeSetup, openRun, startMelt, startQuake, startVirus } from './apps/extras.js?v=1';
+import { autorun, openMagazine, openMazeSetup, openRun, startMelt, startQuake, startVirus } from './apps/extras.js?v=2';
 import { relogio } from '../relogio.js?v=1';
 
 const FRAME = 1 / 30;
@@ -651,7 +651,12 @@ export class DesktopOs {
     restoreNode(n) {
         this.fs.remove(n);
         if (n.desk) this.addIcon(n.desk, n.desk.x, n.desk.y);
-        else this.fs.add(n.origin || this.fs.docs, n);
+        else {
+            // a pasta de origem pode ter sido apagada ou ejetada nesse meio tempo
+            const o = n.origin;
+            this.fs.add(o && this.fs.resolve(Fs.path(o)) === o ? o : this.fs.docs, n);
+        }
+        delete n.origin;
         this.fsChanged();
     }
 

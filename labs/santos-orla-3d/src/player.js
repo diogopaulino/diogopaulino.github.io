@@ -218,6 +218,8 @@ export class Player {
             return 'Bike devolvida — seguindo a pé';
         }
         if (!this.canRide()) return 'Na areia não dá para pedalar — volte ao calçadão';
+        this.stand();
+        this.seated = 0;
         this.riding = true;
         this.bv = Math.min(this.speed, 2);
         this.sync(0);

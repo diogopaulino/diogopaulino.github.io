@@ -138,7 +138,10 @@ class App {
         try {
             const raw = localStorage.getItem(STORAGE_KEY);
             const parsed = raw ? JSON.parse(raw) : null;
-            return parsed && typeof parsed === 'object' ? { ...fallback, ...parsed } : fallback;
+            if (!parsed || typeof parsed !== 'object') return fallback;
+            if (!Array.isArray(parsed.visited)) delete parsed.visited;
+            if (!Number.isFinite(parsed.volume)) delete parsed.volume;
+            return { ...fallback, ...parsed };
         } catch {
             return fallback;
         }
@@ -170,6 +173,7 @@ class App {
         this.canvas.addEventListener('webglcontextlost', (e) => {
             e.preventDefault();
             this.state = 'error';
+            this.audio.suspend();
             this.ui.showError('A placa de vídeo reiniciou a cena (memória ou economia de energia). Toque em tentar de novo.');
         });
 
@@ -275,6 +279,7 @@ class App {
             this.race.stop(this.player);
             this.ui.toast('Pedal encerrado');
         }
+        this.city.dropTour();
         this.mode = mode;
         this.settings.mode = mode;
         this.saveSettings();
@@ -297,6 +302,7 @@ class App {
     startRace() {
         if (this.paused) this.setPaused(false);
         if (this.state === 'menu') this.start({ skipIntro: true });
+        this._landedOnce = true;
         this.dismissCoach();
         this.applyMode('tourist');
         this.input.clear();
@@ -340,6 +346,7 @@ class App {
     /** Teleporte para um marco (menu "Roteiro", rótulo no mapa) ou para o início. */
     goTo(x, z, yaw, pitch = 0.2) {
         if (this.state === 'menu') this.start({ skipIntro: true });
+        this.city.dropTour();
         this.race.stop(this.player);
         this.world.arrive(x);
         this.player.reset(x, z, yaw);
@@ -381,6 +388,8 @@ class App {
         this.race.stop(this.player);
         this.dismissCoach();
         const view = viewOf(spot);
+        // passeio aberto durante a descida: sem isto o pouso devolveria a câmera ao visitante
+        this._landedOnce = true;
         this.world.arrive(view.eye[0]);
         this.player.reset(spot.x, spot.z, spot.face);
         this.rig.visit(view);
@@ -1058,9 +1067,9 @@ class App {
         // sombra: raio cresce com a altura da câmera (mapa/drone enxergam longe)
         const camH = this.camera.position.y - worldGroundY(this.camera.position.x, this.camera.position.z);
         // Aumenta o plano próximo em altitude para preservar a precisão da profundidade
-        // (a neblina depende dela) e manter a serra contínua até o horizonte.
+        // (a neblina depende dela) e manter a serra contínua até o horizonte. O mapa tem os próprios planos.
         const near = Math.max(0.35, Math.min(4, camH * 0.055));
-        if (Math.abs(this.camera.near - near) > 0.01) {
+        if (this.rig.phase !== 'map' && Math.abs(this.camera.near - near) > 0.01) {
             this.camera.near = near;
             this.camera.updateProjectionMatrix();
         }

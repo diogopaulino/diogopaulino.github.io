@@ -28,7 +28,7 @@ import { Valley } from './world.js?v=24';
 import { Player } from './player.js?v=23';
 import { Effects } from './effects.js?v=23';
 import { Input } from './input.js?v=24';
-import { Hud } from './hud.js?v=23';
+import { Hud } from './hud.js?v=24';
 import { NinaAudio } from './audio.js?v=23';
 import { updateFriend } from './animals.js?v=23';
 import {

@@ -97,9 +97,10 @@ function fmtRotation(Wd) {
 }
 
 function fmtLight(au) {
-    const s = (au * AU) / LIGHT_SPEED;
-    if (s < 3600) return `${Math.floor(s / 60)} min ${String(Math.round(s % 60)).padStart(2, '0')} s`;
-    return `${Math.floor(s / 3600)} h ${String(Math.round((s % 3600) / 60)).padStart(2, '0')} min`;
+    const s = Math.round((au * AU) / LIGHT_SPEED);
+    if (s < 3600) return `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s`;
+    const min = Math.round(s / 60);
+    return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')} min`;
 }
 
 function easeInOut(t) {

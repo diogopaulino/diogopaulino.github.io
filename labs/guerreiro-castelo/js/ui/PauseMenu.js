@@ -5,7 +5,7 @@
  * leva o foco do teclado para "Continuar".
  */
 
-import { CHECKPOINT_STAGE } from '../core/SceneManager.js?v=51';
+import { CHECKPOINT_STAGE } from '../core/SceneManager.js?v=52';
 
 export class PauseMenu {
     constructor(game) {

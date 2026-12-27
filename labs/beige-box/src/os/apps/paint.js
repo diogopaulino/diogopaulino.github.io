@@ -157,7 +157,7 @@ export function openPaint(os, args = {}) {
         title: 'sem título — Pintor', icon: 'paint', resizable: true, w: 752, h: 580, minW: 460, minH: 420, x: 116, y: 50,
         menu: () => [
             { label: 'Arquivo', items: [
-                { label: 'Novo', action: () => { snap(); rect(a, 0, 0, CW, CH, '#fff'); win.dirty = true; } },
+                { label: 'Novo', action: () => { snap(); rect(a, 0, 0, CW, CH, '#fff'); S.name = 'sem título'; win.setTitle('sem título — Pintor'); win.dirty = true; } },
                 { label: 'Abrir…', icon: 'photos', action: () => os.pick({ title: 'Abrir', label: 'Examinar: Minhas fotos', files: os.fs.photos.children.filter((n) => n.img), owner: win, cb: (n) => { snap(); const im = n.img(); const k = Math.min(CW / im.width, CH / im.height); rect(a, 0, 0, CW, CH, '#fff'); a.drawImage(im, 0, 0, im.width * k, im.height * k); S.name = n.name; win.setTitle(`${n.name} — Pintor`); } }) },
                 { label: 'Salvar…', key: 'Ctrl+S', action: () => save() }, { sep: true },
                 { label: 'Imprimir', icon: 'printer', action: () => os.print(copy(), S.name) },

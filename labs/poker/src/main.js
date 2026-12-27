@@ -19,12 +19,12 @@ import {
     RANK_LABEL,
     startHand,
     STREET
-} from './engine.js?v=5';
-import { aiThinkDelay, chooseAction } from './ai.js?v=5';
-import { HAND_PLAIN, HAND_RANK_CHART, LESSONS, liveTip } from './coach.js?v=5';
-import { renderCards, revealCards } from './cards.js?v=6';
+} from './engine.js?v=6';
+import { aiThinkDelay, chooseAction } from './ai.js?v=6';
+import { HAND_PLAIN, HAND_RANK_CHART, LESSONS, liveTip } from './coach.js?v=6';
+import { renderCards, revealCards } from './cards.js?v=7';
 import { flyChips, renderChipStack } from './chips.js?v=4';
-import { isMuted, setMuted, sfxChip, sfxClick, sfxDeal, sfxFold, sfxWin } from './audio.js';
+import { isMuted, setMuted, sfxChip, sfxClick, sfxDeal, sfxFold, sfxWin } from './audio.js?v=2';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];

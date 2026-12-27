@@ -100,7 +100,10 @@ config.keys = {
 }
 const keyName = k => config.keys[k].replace(/^Key|^Digit/, '').replace('Space', 'Espaço').replace('ShiftLeft', 'Shift')
 
+let woke = false
+
 function wake() {
+  woke = true
   sound(!config.mute, config.volume)
 }
 
@@ -311,6 +314,7 @@ function controls(back) {
   panel('Teclado e mouse', 'Controles',
     'Arraste para girar a câmera. Clique numa tecla para trocar o comando. Esc pausa o jogo ou cancela a troca.', [[
       'Restaurar padrão', () => {
+        bind = null;
         config.keys = {
           ...defaults
         };
@@ -510,6 +514,8 @@ addEventListener('keydown', e => {
     return
   }
   if (e.ctrlKey || e.metaKey || e.altKey) return
+  // F5, F11 e afins seguem com o navegador, a menos que sejam um comando do jogo.
+  if (/^F\d/.test(e.code) && !Object.values(config.keys).includes(e.code)) return
   if (mode === 'play' || mode === 'photo') {
     e.preventDefault()
     if (e.repeat) return
@@ -532,13 +538,23 @@ addEventListener('blur', () => {
   input.reset();
   if (mode === 'play') pause()
 })
-$('flight').onpointerdown = e => $('flight').setPointerCapture(e.pointerId)
-$('flight').onpointermove = e => {
-  if ($('flight').hasPointerCapture(e.pointerId)) {
-    input.dx += e.movementX;
-    input.dy += e.movementY
-  }
+document.addEventListener('visibilitychange', () => {
+  if (woke) sound(!document.hidden && !config.mute, config.volume)
+})
+// movementX/Y não existe no toque em iOS antes do 17 e Chrome Android antes do 144.
+const drags = new Map()
+$('flight').onpointerdown = e => {
+  $('flight').setPointerCapture(e.pointerId);
+  drags.set(e.pointerId, e)
 }
+$('flight').onpointermove = e => {
+  const old = drags.get(e.pointerId)
+  if (!old) return
+  input.dx += e.clientX - old.clientX;
+  input.dy += e.clientY - old.clientY
+  drags.set(e.pointerId, e)
+}
+$('flight').onlostpointercapture = e => drags.delete(e.pointerId)
 $('flight').onwheel = e => input.wheel += Math.sign(e.deltaY)
 const stick = $('stick')
 
