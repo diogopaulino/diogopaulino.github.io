@@ -2,6 +2,9 @@
  * ship — casco, superestrutura, luzes, chaminés, quebra e botes.
  * Referencial do modelo: x = bombordo, y = 0 na linha d'água, z = 134,53 − s (s em metros a partir da proa).
  *
+ * ship.glb traz o casco e as ferragens de longe; ship-near.glb traz as ferragens de perto em seis trechos (fit_k_0) e chega depois
+ * da abertura. `lod(camera)` escolhe o nível por trecho, por bote e por turco. Material `fit`: cor² no vértice, metal e rugosidade no alfa.
+ *
  * O navio inteiro é um só conjunto de malhas. Na quebra, duas cópias (materiais clonados, geometria
  * compartilhada) descartam no fragment shader o que está do outro lado de um plano denteado em s ≈ 141 m.
  * A queda das chaminés 1 e 2 é uma rotação no vertex shader em torno da base de cada uma.
@@ -18,14 +21,12 @@ const RAD = Math.PI / 180;
 
 const LM = new Set(['deck', 'white', 'roof', 'hull_white', 'buff']);
 const TABLE = {
-    hull_black: { c: 0x101114, r: .46, n: ['plates_n', 5, .55], rm: 'plates_r' }, hull_red: { c: 0x5a1f1a, r: .7, n: ['plates_n', 5, .55] }, hull_white: { c: 0xf0ece2, r: .48, n: ['plates_n', 5, .3] },
-    gold: { c: 0xd8a33f, r: .32, m: .7 }, gold_letter: { c: 0xe6bb5a, r: .35, m: .5 }, white: { c: 0xf1ede3, r: .5 }, white_s: { c: 0xefebe1, r: .5 }, deck: { c: 0xffffff, r: .82, t: ['planks_d', 2.03], n: ['planks_n', 2.03, .8] },
-    roof: { c: 0xb9b3a4, r: .85 }, buff: { c: 0xc58b48, r: .52, n: ['plates_n', 5, .35] }, soot: { c: 0x0d0d0f, r: .8 }, void: { c: 0x020203, r: 1 }, mast: { c: 0xffffff, r: .5, t: ['oak_d', 1.2] }, wire: { c: 0x15161a, r: .6, m: .3 },
-    rail: { c: 0xeae7de, r: .45 }, teak: { c: 0xd2a678, r: .55, t: ['oak_d', 1.2] }, iron: { c: 0x222427, r: .5, m: .7 }, bronze: { c: 0x8a6634, r: .5, m: .75 }, brass: { c: 0xc79a4b, r: .25, m: 1 }, tarp: { c: 0x8f876f, r: .95, n: ['linen_n', .8, .6] },
-    boat: { c: 0xf2eee4, r: .5 }, boat_in: { c: 0xd9b48a, r: .6, t: ['oak_d', 1.2] }, canvas: { c: 0xd9d3c2, r: .95 }, steel: { c: 0x74787c, r: .42, m: .8 }, door: { c: 0xb98f64, r: .45, t: ['oak_d', 1] }, port_rim: { c: 0x8c7a50, r: .4, m: .8 },
-    cowl_in: { c: 0x8b2119, r: .6 }, inner: { c: 0x8a8478, r: .8 }, inner_floor: { c: 0x8a7355, r: .85 }, rope: { c: 0xc4b083, r: 1 }
+    hull_black: { c: 0x101114, r: 1, n: ['shell_n', 9.144, .9], rm: ['shell_r', 9.144] }, hull_red: { c: 0x5a1f1a, r: .7, n: ['shell_n', 9.144, .9] }, hull_white: { c: 0xf0ece2, r: .48, n: ['shell_n', 9.144, .7] },
+    gold: { c: 0xd8a33f, r: .32, m: .7 }, white: { c: 0xf1ede3, r: .5, n: ['house_n', 4.4, .7] }, deck: { c: 0xffffff, r: .82, t: ['planks_d', 2.03], n: ['planks_n', 2.03, .8] },
+    roof: { c: 0xb9b3a4, r: .85 }, buff: { c: 0xc58b48, r: .52, n: ['shell_n', 9.144, .5] }, soot: { c: 0x0d0d0f, r: .8, n: ['shell_n', 9.144, .5] }, void: { c: 0x020203, r: 1 }, wire: { c: 0x15161a, r: .6, m: .3 }, rail: { c: 0xeae7de, r: .45 }
 };
-const GLOW = { win_lit: [0xffc27a, 2.6], win_prom: [0xffd09a, 2.0], port_lit: [0xffc070, 3.0], lamp_white: [0xfff0d0, 14], lamp_deck: [0xffdca8, 12], lamp_red: [0xff2410, 12], lamp_green: [0x20ff60, 12], dome: [0xffdfa6, 1.3] };
+const ZONES = [0, 57, 105, 141, 176, 211, 270];         // trechos das ferragens de perto, em s
+const PROTO = /^(boat|cutter|collapsible|davit_base|davit_arm)_(\d)$/;
 
 const HEAD = /* glsl */ `
 uniform float uSide; uniform vec4 uFall; varying vec3 vShip;
@@ -45,25 +46,32 @@ vec3 fallF(vec3 p, float fz, float a){
 `;
 
 /** Cabos e corrimãos nunca ficam mais finos que ~1,3 px: a malha engorda ao longo da normal e a opacidade compensa. */
-const THIN = { wire: .02, rail: .03, rope: .02 };
+const THIN = { wire: .02, rail: .03 };
 
-function patch(m, u, { lm = false, glow = false, thin = 0 } = {}) {
+function patch(m, u, { lm = false, thin = 0, kind = '' } = {}) {
     m.onBeforeCompile = (s) => {
         Object.assign(s.uniforms, u);
         s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${HEAD}\n${FALL}`)
             .replace('#include <begin_vertex>', `#include <begin_vertex>
-                vShip = (instanceShip(position));
-                transformed = fallF(fallF(transformed, ${FUNNEL_Z[0].toFixed(2)}, uFall.x), ${FUNNEL_Z[1].toFixed(2)}, uFall.y);`)
+                #ifdef USE_INSTANCING
+                    vShip = (uLocal*instanceMatrix*vec4(position, 1.)).xyz;
+                #else
+                    vShip = (uLocal*vec4(position, 1.)).xyz;
+                    if (uFall.x > 0.) transformed += (uInv*vec4(fallF(fallF(vShip, ${FUNNEL_Z[0].toFixed(2)}, uFall.x), ${FUNNEL_Z[1].toFixed(2)}, uFall.y) - vShip, 0.)).xyz;
+                #endif${kind === 'flag' ? `
+                { float d = uv1.x, w = uTime*(5. + uv1.y*.3) - d*3.1 + uv1.y; float k = (uWind.x*.5 + .5)*d*uInv[0].x; transformed.x += (sin(w)*.16 + sin(w*1.7 + position.y*9.)*.05 + uWind.y*.7)*k; transformed.y += (cos(w*.8)*.035 - .5*(1. - uWind.x))*k; transformed.z += .75*(1. - uWind.x)*k; }` : ''}`)
             .replace('#include <project_vertex>', thin ? `
                 vec4 tv = modelViewMatrix*vec4(transformed, 1.); float need = -tv.z*uPixel*.65;
-                transformed += normalize(objectNormal)*max(0., need - ${thin.toFixed(3)}); vThin = clamp(${thin.toFixed(3)}/max(need, 1e-5), .12, 1.);
+                transformed += normalize(objectNormal)*max(0., need - ${thin.toFixed(3)})*length(uInv[0].xyz); vThin = clamp(${thin.toFixed(3)}/max(need, 1e-5), .12, 1.);
                 #include <project_vertex>` : '#include <project_vertex>')
-            .replace('void main() {', (thin ? 'uniform float uPixel; varying float vThin;\n' : '') + 'uniform mat4 uLocal; vec3 instanceShip(vec3 p){ return (uLocal*vec4(p,1.)).xyz; }\nvoid main() {');
+            .replace('void main() {', (thin ? 'uniform float uPixel; varying float vThin;\n' : '') + 'uniform mat4 uLocal, uInv; uniform float uTime; uniform vec2 uWind;\n' + (kind === 'flag' ? '#ifndef USE_UV1\nattribute vec2 uv1;\n#endif\n' : '') + 'void main() {');
         s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${HEAD}\nuniform float uPower, uGlow; uniform sampler2D uLight; uniform float uLamp;\n${BICUBIC}`)
             .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
                 if (uSide != 0. && brk(vShip)*uSide < 0.) discard;`);
         if (thin) s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vThin;').replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.a *= vThin;');
-        if (glow) s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= uPower * uGlow * vec3(1., mix(.62,1.,uPower), mix(.35,1.,uPower)); diffuseColor.rgb += vec3(.02,.026,.034)*(1.-uGlow) + vec3(.004,.005,.007);');
+        if (kind === 'glass') s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vColor.rgb*vColor.rgb*16.*uPower*uGlow*vec3(1., mix(.62, 1., uPower), mix(.35, 1., uPower));');
+        if (kind === 'fit') s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb *= vColor.rgb*vColor.rgb;')
+            .replace('#include <roughnessmap_fragment>', 'float metalV = step(.4995, vColor.a), roughnessFactor = clamp((vColor.a - metalV*.5)*2., .05, 1.);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metalV;');
         if (lm) {
             s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', `
                 vec2 lt = mix(texture2D(uLight, vLightMapUv), bicubic(uLight, vLightMapUv), smoothstep(1., .4, length(fwidth(vLightMapUv))*float(textureSize(uLight, 0).x))).rg; lt *= lt;
@@ -77,7 +85,7 @@ function patch(m, u, { lm = false, glow = false, thin = 0 } = {}) {
                 irradiance += uLamp*uPower*vec3(1.,.72,.42)*.10*smoothstep(3.,12.,vShip.y)*smoothstep(30.,20.,vShip.y);`);
         }
     };
-    m.customProgramCacheKey = () => `ship${lm ? 1 : 0}${glow ? 1 : 0}${thin}`;
+    m.customProgramCacheKey = () => `ship${lm ? 1 : 0}${kind}${thin}`;
     return m;
 }
 
@@ -95,34 +103,35 @@ function lidGeometry(L, W, y) {
 }
 
 export async function createShip() {
-    const [root, light] = await Promise.all([loadGLB('ship.glb'), loadImage('ship-light.webp')]);
+    const [root, light, solid] = await Promise.all([loadGLB('ship.glb'), loadImage('ship-light.webp'), loadGLB('ship-walk.glb')]);
     light.channel = 1;
     const parts = [];
-    const protos = {};
-    root.updateMatrixWorld(true);
-    root.traverse((o) => {
-        if (!o.isMesh) return;
-        let owner = o;
-        while (owner && !/^(boat|cutter|collapsible|davit_base|davit_arm)$/.test(owner.name)) owner = owner.parent;
-        const name = o.material.name;
-        if (owner) {
-            (protos[owner.name] ??= []).push({ geometry: o.geometry, matrix: o.matrixWorld.clone(), name });
-        } else parts.push({ geometry: o.geometry, matrix: o.matrixWorld.clone(), name });
-    });
+    const protos = {};                                // { boat: [perto, longe], … }
+    const add = (scene) => {
+        scene.updateMatrixWorld(true);
+        const fresh = [];
+        scene.traverse((o) => {
+            if (!o.isMesh) return;
+            const p = { geometry: o.geometry, matrix: o.matrixWorld.clone(), name: o.material.name, node: o.name };
+            const k = PROTO.exec(o.name);
+            if (k) (protos[k[1]] ??= [])[+k[2]] = p;
+            else { p.zone = /^fit_(\d)_(\d)$/.exec(o.name)?.slice(1).map(Number) ?? (/^glass_/.test(o.name) ? [-1, +o.name.slice(-1)] : null); parts.push(p); fresh.push(p); }
+        });
+        return fresh;
+    };
+    add(root);
 
-    const shared = { uPixel: { value: .001 }, uGlow: { value: 1 }, uPower: { value: 1 }, uLamp: { value: 1 }, uLight: { value: light }, uFall: { value: new THREE.Vector4() } };
+    const shared = { uPixel: { value: .001 }, uGlow: { value: 1 }, uPower: { value: 1 }, uLamp: { value: 1 }, uLight: { value: light }, uFall: { value: new THREE.Vector4() }, uTime: { value: 0 }, uWind: { value: new THREE.Vector2(1, 0) } };
     const makeMat = (name, side, local, uv1 = false) => {
-        const u = { ...shared, uSide: { value: side }, uLocal: { value: local } };
-        if (GLOW[name]) {
-            const [c, e] = GLOW[name];
-            const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(e), toneMapped: false });
-            return patch(m, u, { glow: true });
-        }
-        if (name === 'win_dim' || name === 'port_dark') return patch(new THREE.MeshStandardMaterial({ color: 0x0a0d12, roughness: .08, metalness: 0 }), u);
+        const u = { ...shared, uSide: { value: side }, uLocal: { value: local }, uInv: { value: local.clone().invert() } };
+        if (name === 'glass') return patch(new THREE.MeshStandardMaterial({ color: 0x0a0d12, roughness: .07, vertexColors: true, side: THREE.DoubleSide }), u, { kind: 'glass' });
+        if (name === 'fit') return patch(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), u, { kind: 'fit' });
+        if (name === 'flag') return patch(new THREE.MeshStandardMaterial({ map: tex('flags_d', 1, true), roughness: .95, side: THREE.DoubleSide }), u, { kind: 'flag' });
         const d = TABLE[name] ?? { c: 0x888888, r: .6 };
         const lm = uv1 && LM.has(name);
-        const m = new THREE.MeshStandardMaterial({ color: d.c, roughness: d.r, metalness: d.m ?? 0, side: ['white', 'deck', 'roof', 'boat', 'boat_in', 'inner', 'inner_floor', 'canvas', 'gold_letter', 'hull_black', 'hull_red', 'hull_white', 'buff', 'soot', 'gold'].includes(name) ? THREE.DoubleSide : THREE.FrontSide });
+        const m = new THREE.MeshStandardMaterial({ color: d.c, roughness: d.r, metalness: d.m ?? 0, side: ['wire', 'rail', 'void'].includes(name) ? THREE.FrontSide : THREE.DoubleSide });
         if (d.t) m.map = tex(d.t[0], d.t[1], true);
+        if (d.rm) m.roughnessMap = tex(d.rm[0], d.rm[1]);
         if (d.n) { m.normalMap = tex(d.n[0], d.n[1]); m.normalScale.setScalar(d.n[2]); }
         if (lm) m.lightMap = light;
         const thin = THIN[name] ?? 0;
@@ -130,19 +139,25 @@ export async function createShip() {
         return patch(m, u, { lm, thin });
     };
 
-    function assemble(side) {
-        const g = new THREE.Group();
-        for (const p of parts) {
+    const zoned = [];                                 // malhas que trocam de nível: [malha, trecho, nível, lado]
+    function place(g, list, side) {
+        for (const p of list) {
+            const [z, l] = p.zone ?? [];
+            if (side && z >= 0 && (side > 0 ? ZONES[z] > 150 : ZONES[z + 1] < 132)) continue;     // trecho inteiro do outro lado da quebra
+            if (p.node === 'fract' && !side) continue;
             const m = new THREE.Mesh(p.geometry, makeMat(p.name, side, p.matrix, !!p.geometry.attributes.uv1));
+            m.name = p.node;
             m.matrixAutoUpdate = false;
             m.matrix.copy(p.matrix);
-            m.castShadow = !GLOW[p.name] && !['wire', 'rail', 'void', 'inner', 'inner_floor'].includes(p.name);
-            m.receiveShadow = !GLOW[p.name];
-            m.frustumCulled = false;
+            m.castShadow = !['glass', 'wire', 'rail', 'void', 'flag'].includes(p.name) && p.node !== 'fract';
+            m.receiveShadow = p.name !== 'glass';
+            m.frustumCulled = z >= 0 && !side;
+            if (p.zone) { zoned.push([m, z, l, side]); m.visible = l === 1; }
             g.add(m);
         }
         return g;
     }
+    const assemble = (side) => place(new THREE.Group(), parts, side);
     const group = new THREE.Group();                 // atitude do casco intacto
     const whole = assemble(0);
     group.add(whole);
@@ -151,18 +166,24 @@ export async function createShip() {
 
     // ---- botes e turcos
     const I = new THREE.Matrix4();
+    const boatMat = makeMat('fit', 0, I);
     const mk = (proto, parent) => {
         const g = new THREE.Group();
-        for (const p of protos[proto]) {
-            const m = new THREE.Mesh(p.geometry, boatMats[p.name] ??= makeMat(p.name, 0, I));
-            m.applyMatrix4(p.matrix);
-            m.castShadow = m.receiveShadow = true;
-            g.add(m);
-        }
+        g.userData.proto = proto;
+        dress(g, 1);
         parent?.add(g);
         return g;
     };
-    const boatMats = {};
+    const dress = (g, l) => {
+        const p = protos[g.userData.proto]?.[l];
+        if (!p || g.userData['l' + l]) return;
+        const m = new THREE.Mesh(p.geometry, boatMat);
+        m.applyMatrix4(p.matrix);
+        m.castShadow = m.receiveShadow = true;
+        m.visible = l === 1;
+        g.userData['l' + l] = m;
+        g.add(m);
+    };
     const bySection = (s) => (s < 141 ? 'bow' : 'stern');
     const fittings = [];
     const half = (s) => 14.05 - (s > 190 ? (s - 190) * .02 : 0) - (s < 72 ? (72 - s) * .05 : 0);
@@ -176,7 +197,7 @@ export async function createShip() {
         const g = mk(col ? 'collapsible' : cut ? 'cutter' : 'boat', group);
         g.name = 'boat ' + b.n;
         const roofed = b.n === 'A' || b.n === 'B';
-        const home = roofed ? new THREE.Vector3(b.side * 3.6, 21.3, MID - 62) : col ? new THREE.Vector3(b.side * 10.6, 18.6, MID - s) : new THREE.Vector3(b.side * (half(s) - (cut ? -.2 : 1.7)), 18.36 + (cut ? 1.2 : .75), MID - s);
+        const home = roofed ? new THREE.Vector3(b.side * 4.75, 21.12, MID - 70) : col ? new THREE.Vector3(b.side * 10.6, 18.6, MID - s) : new THREE.Vector3(b.side * (half(s) - (cut ? -.2 : 1.7)), 18.36 + (cut ? 1.2 : .75), MID - s);
         g.position.copy(home);
         const falls = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3)), new THREE.LineBasicMaterial({ color: 0x4a412c }));
         falls.frustumCulled = false;
@@ -189,17 +210,39 @@ export async function createShip() {
         g.add(lid);
         boats.push({ ...b, g, lid, home, s, col, roofed, cut, falls, pick: PICKUP[b.n], load: 0, half: half(s), arms: null, out: new THREE.Vector3(), heading: 0, rowing: 0, afloat: false });
     }
-    for (const n of Object.keys(STATION)) {
-        for (const side of [1, -1]) {
-            for (const dz of [-3.9, 3.9]) {
-                const base = mk('davit_base', group);
-                const arm = mk('davit_arm', group);
-                for (const q of [base, arm]) {
-                    q.position.set(side * (half(STATION[n]) - .75), 18.36, MID - STATION[n] + dz);
-                    q.scale.x = side;
-                }
-                fittings.push({ base, arm, side, n: side < 0 ? n : String(+n + 1), sec: bySection(STATION[n]) });
-            }
+    // turcos Welin: base e braço instanciados por seção (vante e ré se separam na quebra) e por nível
+    const davits = {};
+    for (const n of Object.keys(STATION)) for (const side of [1, -1]) for (const dz of [-3.9, 3.9]) {
+        const sec = bySection(STATION[n]);
+        fittings.push({ side, sec, i: (davits[sec] ??= { n: 0, meshes: [], g: new THREE.Group() }).n++, x: side * (half(STATION[n]) - .75), z: MID - STATION[n] + dz, sw: -1, boat: boats.find((x) => x.n === (side < 0 ? n : String(+n + 1))) });
+    }
+    const dm = new THREE.Matrix4();
+    const dr = new THREE.Matrix4();
+    function hang(l) {
+        for (const d of Object.values(davits)) for (const k of ['davit_base', 'davit_arm']) {
+            const p = protos[k]?.[l];
+            if (!p || d.meshes.some((m) => m.userData.k === k && m.userData.l === l)) continue;
+            const m = new THREE.InstancedMesh(p.geometry, boatMat, d.n);
+            m.userData = { k, l, pre: p.matrix };
+            m.castShadow = m.receiveShadow = true;
+            m.frustumCulled = false;
+            m.visible = l === 1;
+            d.meshes.push(m); d.g.add(m);
+        }
+        for (const f of fittings) f.sw = -1;
+    }
+    hang(1);
+    for (const d of Object.values(davits)) group.add(d.g);
+    /** Braço do turco: rola sobre a cremalheira (,55 m por radiano) de recolhido (0) a todo para fora (1,12 rad). */
+    function swing(f, sw) {
+        if (Math.abs(sw - f.sw) < .002) return;
+        f.sw = sw;
+        const a = 1.12 * sw;
+        for (const m of davits[f.sec].meshes) {
+            dm.makeTranslation(f.x, 18.36, f.z).multiply(dr.makeScale(f.side, 1, 1));
+            if (m.userData.k === 'davit_arm') dm.multiply(dr.makeTranslation(-.3 + .55 * a, .74, 0)).multiply(dr.makeRotationZ(-a)).multiply(dr.makeTranslation(0, -.74, 0));
+            m.setMatrixAt(f.i, dm.multiply(m.userData.pre));
+            m.instanceMatrix.needsUpdate = true;
         }
     }
 
@@ -253,14 +296,9 @@ export async function createShip() {
             bow.visible = T - T_BREAK < 50;
             stern.visible = T - T_BREAK < 124;
         }
-        for (const d of fittings) {
-            const parent = broken ? (d.sec === 'bow' ? bow : stern) : group;
-            if (d.base.parent !== parent) parent.add(d.base, d.arm);
-            const b = boats.find((x) => x.n === d.n);
-            const t = T - (b.t - 420);
-            const sw = Math.min(1, Math.max(0, t / 150));
-            d.arm.rotation.z = -d.side * .62 * sw * sw * (3 - 2 * sw);
-        }
+        shared.uTime.value += dt;
+        for (const [sec, d] of Object.entries(davits)) { const parent = broken ? (sec === 'bow' ? bow : stern) : group; if (d.g.parent !== parent) parent.add(d.g); }
+        for (const f of fittings) { const sw = Math.min(1, Math.max(0, (T - (f.boat.t - 420)) / 150)); swing(f, sw * sw * (3 - 2 * sw)); }
         updateBoats(T, st, broken);
         for (const b of boats) b.g.updateMatrixWorld(true);                   // quem está sentado neles usa a matriz neste mesmo quadro
     }
@@ -306,7 +344,7 @@ export async function createShip() {
                 const pa = b.falls.geometry.attributes.position;
                 for (let k = 0; k < 2; k++) {
                     const dz = (k ? 1 : -1) * (b.cut ? 3.2 : 3.9);
-                    up.set(xOut * 1.0 - b.side * .15, b.home.y + 2.6, b.home.z + dz).applyMatrix4(group.matrixWorld);
+                    up.set(xOut, 20.9, b.home.z + dz).applyMatrix4(group.matrixWorld);
                     pa.setXYZ(k * 2, up.x, up.y, up.z);
                     pa.setXYZ(k * 2 + 1, b.g.position.x, b.g.position.y + .9, b.g.position.z + dz);
                 }
@@ -348,16 +386,46 @@ export async function createShip() {
         }
     }
 
-    /** Colisão de todos os conveses a céu aberto, do poço de proa ao tombadilho (metros, referencial do navio). */
+    /** Colisão de quem anda por fora: conveses, paredes, guardas, ferragens e escadas (em rampa), do poço de proa ao tombadilho. */
     function walkMesh() {
         const soup = [];
-        const solid = ['deck', 'white', 'hull_white', 'roof', 'teak', 'door', 'buff', 'win_lit', 'win_dim', 'rail', 'iron', 'steel', 'mast', 'bronze'];
-        for (const p of parts) if (solid.includes(p.name)) pushTriangles(soup, p.geometry, p.matrix.elements, (t) => Math.min(t[1], t[4], t[7]) < 21.2 && Math.max(t[1], t[4], t[7]) > 9.5);
+        solid.updateMatrixWorld(true);
+        solid.traverse((o) => { if (o.isMesh) pushTriangles(soup, o.geometry, o.matrixWorld.elements); });
         return createGrid(new Float32Array(soup), 1);
     }
 
+    let near = null;
+    /** Ferragens de perto e interior da fratura (5 MB): chamar depois da abertura; a quebra espera por elas. */
+    function loadNear() {
+        return near ??= loadGLB('ship-near.glb').then((r) => {
+            const fresh = add(r);
+            place(whole, fresh, 0);
+            if (bow) { place(bow, fresh, 1); place(stern, fresh, -1); }
+            for (const b of boats) dress(b.g, 0);
+            hang(0);
+            api.near = true;
+        });
+    }
+
+    const eye = new THREE.Vector3();
+    const inv = new THREE.Matrix4();
+    /** Nível de detalhe por distância. `reach` = metros até onde vale o detalhe de perto (0 desliga). */
+    function lod(camera, reach = 70) {
+        const k = reach * Math.min(3, .55 / Math.tan(camera.fov * RAD / 2));                   // teleobjetiva enxerga mais longe
+        camera.getWorldPosition(eye);
+        const frame = whole.visible ? group : eye.z > 0 && bow?.visible ? bow : stern ?? group;
+        up.copy(eye).applyMatrix4(inv.copy(frame.matrixWorld).invert());
+        const s = MID - up.z;
+        const side = Math.max(0, Math.abs(up.x) - 14, up.y - 34, -up.y - 6);
+        const far = (a, b) => Math.hypot(Math.max(0, a - s, s - b), side);
+        const on = (a, b) => !!api.near && far(a, b) < k;
+        for (const [m, z, l] of zoned) m.visible = (z < 0 ? on(0, 270) : on(ZONES[z], ZONES[z + 1])) === (l === 0);
+        for (const [sec, d] of Object.entries(davits)) { const n = on(sec === 'bow' ? 64 : 164, sec === 'bow' ? 105 : 203); for (const m of d.meshes) m.visible = (n && far(sec === 'bow' ? 64 : 164, sec === 'bow' ? 105 : 203) < k * .7) === (m.userData.l === 0); }
+        for (const b of boats) { const n = !!api.near && b.g.getWorldPosition(world).distanceTo(eye) < k * .5; b.g.userData.l1.visible = !n; if (b.g.userData.l0) b.g.userData.l0.visible = n; }
+    }
+
     const api = {
-        walkMesh, group, boats, parts, protos, shared, scene: null, get bow() { return bow; }, get stern() { return stern; }, whole,
+        walkMesh, loadNear, lod, near: false, group, boats, parts, protos, shared, scene: null, get bow() { return bow; }, get stern() { return stern; }, whole,
         update,
         attach(scene) { api.scene = scene; scene.add(group); },
         /** Pose atual do casco que ainda tem lâmpadas acesas (para refletir no mar). */

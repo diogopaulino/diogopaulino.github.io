@@ -21,14 +21,14 @@ export function createMenu({ rooms, sights, onRoom, onScene, onSight, onTab, onO
     const known = new Set(Object.keys(rooms));
     const listed = new Set(AREAS.flatMap((a) => a[1]));
     const rest = [...known].filter((id) => !listed.has(id));
-    $('pane-places').innerHTML = [...AREAS, ['Outros', rest]].map(([title, ids]) => {
+    $('placesList').innerHTML = [...AREAS, ['Outros', rest]].map(([title, ids]) => {
         const l = ids.filter((id) => known.has(id));
         return l.length ? `<h3>${title}</h3><div class="room-list">${l.map((id) => card(`data-room="${id}"`, `assets/thumbs/${id}.webp`, rooms[id].name, rooms[id].deck)).join('')}</div>` : '';
     }).join('') + `<h3>O navio hoje, a 3.800 metros</h3><ul class="moment-list">${sights.map((s, i) => `<li><button type="button" data-sight="${i}"><small>Destroço</small><span>${s.t}</span></button></li>`).join('')}</ul>`;
 
     const acts = [];
     STORY.forEach((s, i) => { if (acts.at(-1)?.act !== s.act) acts.push({ act: s.act, list: [] }); acts.at(-1).list.push([s, i]); });
-    $('pane-moments').innerHTML = acts.map(({ act, list }) => `<h3>${act}</h3><ul class="moment-list">${list.map(([s, i]) => `<li><button type="button" data-scene="${i}"><small>${s.when.replace(/ de 1912/, '').replace(/ de abril/, ' abr')}</small><span>${s.title}</span></button></li>`).join('')}</ul>`).join('');
+    $('momentsList').innerHTML = acts.map(({ act, list }) => `<h3>${act}</h3><ul class="moment-list">${list.map(([s, i]) => `<li><button type="button" data-scene="${i}"><small>${s.when.replace(/ de 1912/, '').replace(/ de abril/, ' abr')}</small><span>${s.title}</span></button></li>`).join('')}</ul>`).join('');
 
     const c = CENSUS_NOTES;
     const cell = ([all, saved]) => (all ? `${fmt(saved)}<small>/${fmt(all)}</small>` : '–');
@@ -53,6 +53,7 @@ export function createMenu({ rooms, sights, onRoom, onScene, onSight, onTab, onO
             b.setAttribute('aria-selected', String(on));
             b.tabIndex = on ? 0 : -1;
             $('pane-' + b.dataset.tab).hidden = !on;
+            if (on) $('menuHeading').textContent = b.dataset.title;
         }
         onTab(tab);
     }

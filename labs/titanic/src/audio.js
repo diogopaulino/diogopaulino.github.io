@@ -332,6 +332,10 @@ export function createAudio() {
         },
         /** Gongo do telégrafo de máquinas, n batidas. */
         gong(n) { if (!ctx || muted) return; for (let i = 0; i < n; i++) for (const [r, v, d] of [[1, .16, 1.1], [2.4, .09, .8], [3.9, .05, .5], [6.1, .02, .3]]) tone(910 * r, d, v, { at: i * .34, dest: wet }); },
+        /** Grade pantográfica correndo no trilho. */
+        gate() { if (!ctx || muted) return; for (let i = 0; i < 16; i++) { const at = i * .062 + Math.random() * .02; tone(1500 + Math.random() * 1900, .09, .022, { type: 'triangle', at, dest: master }); burst({ freq: 3200, to: 1200, dur: .05, g: .05, type: 'bandpass', q: 2, at, dest: master }); } burst({ freq: 700, to: 120, dur: .2, g: .22, at: 1.04, dest: master }); },
+        /** Motor elétrico e cabos do elevador, por s segundos. */
+        lift(s) { if (!ctx || muted) return; for (const [f, v] of [[47, .1], [94, .06], [188, .02], [282, .012]]) tone(f, s, v, { type: 'triangle', attack: .6, dest: master }); burst({ freq: 240, to: 200, dur: s, g: .09, type: 'bandpass', q: 1.2, attack: .6, dest: master }); },
         /** Cabos e madeira do timão. */
         creak() { if (!ctx || muted) return; for (let i = 0; i < 7; i++) burst({ freq: 300 + Math.random() * 500, to: 180, dur: .09, g: .12, type: 'bandpass', q: 9, at: i * .11 + Math.random() * .04, dest: master }); tone(74, .8, .05, { type: 'triangle', to: 62 }); },
         /** Tecido do estofado cedendo. */

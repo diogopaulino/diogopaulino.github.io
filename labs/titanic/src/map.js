@@ -32,7 +32,7 @@ export async function createMap() {
         const step = view.span > 40 ? 10 : view.span > 14 ? 5 : view.span > 4 ? 1 : .5;
         g.strokeStyle = 'rgba(214,190,140,.13)';
         g.lineWidth = 1;
-        g.font = `500 ${big ? 11 : 9}px Outfit, system-ui, sans-serif`;
+        g.font = `500 ${big ? 11 : 9}px 'Libre Franklin', system-ui, sans-serif`;
         g.fillStyle = 'rgba(214,190,140,.5)';
         const half = view.span / 2;
         g.beginPath();
@@ -78,7 +78,7 @@ export async function createMap() {
 
         const label = (name, x, y, align = 'left', c = '#efe6d2', sub) => {
             g.textAlign = align;
-            g.font = `600 ${big ? 13 : 10}px Outfit, system-ui, sans-serif`;
+            g.font = `600 ${big ? 13 : 10}px 'Libre Franklin', system-ui, sans-serif`;
             let dx = align === 'left' ? 9 : align === 'right' ? -9 : 0;
             const over = align === 'left' ? x + dx + g.measureText(name).width - w + 6 : 0;
             if (over > 0 && x < w) { dx -= over; y += name === 'Southampton' ? -10 : 13; }     // rótulo que não cabe à direita recua e sai da linha do ponto
@@ -88,7 +88,7 @@ export async function createMap() {
             g.strokeText(name, x + dx, y + 4);
             g.fillStyle = c;
             g.fillText(name, x + dx, y + 4);
-            if (sub && big) { g.font = '500 11px Outfit, system-ui, sans-serif'; g.strokeText(sub, x + dx, y + 19); g.fillStyle = 'rgba(239,230,210,.75)'; g.fillText(sub, x + dx, y + 19); }
+            if (sub && big) { g.font = "500 11px \'Libre Franklin\', system-ui, sans-serif"; g.strokeText(sub, x + dx, y + 19); g.fillStyle = 'rgba(239,230,210,.75)'; g.fillText(sub, x + dx, y + 19); }
             g.textAlign = 'left';
         };
         for (const p of PLACES) {

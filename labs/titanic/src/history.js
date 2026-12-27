@@ -14,6 +14,8 @@ const D = 24 * H;
 /** at(dia de abril, hora, minuto, segundo) → T */
 export const at = (d, h, m = 0, s = 0) => (d - 10) * D + (h - 12) * H + m * 60 + s;
 
+/** A história começa no cais, com o embarque; T < 0 é a manhã da partida. */
+export const T_START = at(10, 10, 0);
 export const T_HIT = at(14, 23, 40);
 export const T_LIGHTS = at(15, 2, 17, 45);
 export const T_BREAK = at(15, 2, 18, 0);
@@ -72,7 +74,8 @@ export function navigate(T) {
     const lat = a[1] + (b[1] - a[1]) * f;
     const lon = a[2] + (b[2] - a[2]) * f;
     let kn = LEG[i] / ((b[0] - a[0]) / H);
-    if (T > T_HIT) kn = keys([[T_HIT, 20.5], [T_HIT + 180, 6], [T_HIT + 600, 5], [T_HIT + 900, 0]], T);
+    if (T < at(10, 12, 30)) kn = T <= 0 ? 0 : keys([[0, 0], [90, .8], [420, 4], [1800, kn]], T);           // solto pelos rebocadores, só ganha velocidade no canal
+    else if (T > T_HIT) kn = keys([[T_HIT, 20.5], [T_HIT + 180, 6], [T_HIT + 600, 5], [T_HIT + 900, 0]], T);
     else if (T > at(14, 17, 50)) kn = keys([[at(14, 17, 50), 21.5], [at(14, 22, 0), 22.5], [T_HIT - 40, 22.5], [T_HIT, 20.5]], T);
     let hd = bearing(a.slice(1), b.slice(1));
     if (LEG[i] < .1 || T > T_HIT) hd = T > T_HIT ? 266 : bearing(ROUTE[Math.max(0, i - 2)].slice(1), a.slice(1));
@@ -97,11 +100,11 @@ export const ROCKETS = [47, 54, 61, 68, 76, 84, 92, 100].map((m) => at(15, 0, m)
 /** Atitude do casco inteiro: trim (proa para baixo) e adernamento (+ boreste) em graus, imersão extra em metros. */
 export function attitude(T) {
     const m = (T - T_HIT) / 60;
-    if (m <= 0) return { trim: 0, list: T > T_HIT - 25 ? 2.5 * Math.sin(clamp((T - T_HIT + 25) / 25) * Math.PI) : 0, heave: 0 };
+    if (m <= 0) return { trim: 0, list: T > T_HIT - 25 ? 2.5 * Math.sin(clamp((T - T_HIT + 25) / 25) * Math.PI) : 0, heave: .18 + .49 * clamp(T / T_HIT) };   // saiu com 34 pés 4 pol. e foi ficando mais leve com o carvão queimado
     return {
         trim: keys([[0, 0], [10, 1.2], [25, 2.4], [60, 4.4], [95, 5.1], [115, 5.9], [130, 7], [145, 9], [152, 11], [155, 13.5], [156.7, 18], [158, 23]], m),
         list: keys([[0, 0], [5, 5], [25, 4], [60, 2.2], [85, -1.5], [115, -6], [132, -9.5], [148, -8], [155, -4], [158, -1.5]], m),
-        heave: -keys([[0, 0], [30, .5], [60, 1], [95, 1.9], [130, 2.8], [150, 3.6], [155, 2.4], [158, 2]], m)
+        heave: .67 * (1 - clamp(m / 40)) - keys([[0, 0], [30, .5], [60, 1], [95, 1.9], [130, 2.8], [150, 3.6], [155, 2.4], [158, 2]], m)
     };
 }
 
@@ -173,6 +176,7 @@ export const CHAPTERS = [
 /** Ritmo do modo "Filme": acelera a travessia e volta ao tempo real nos momentos decisivos. */
 export function filmRate(T) {
     const near = (a, b) => T >= a && T < b;
+    if (T < 0) return T < -420 ? 90 : 12;
     if (near(at(10, 12, 0), at(10, 12, 12))) return 40;
     if (near(at(10, 18, 30), at(10, 20, 20)) || near(at(11, 11, 20), at(11, 13, 50))) return 500;
     if (near(at(14, 22, 20), T_HIT - 50)) return T > T_HIT - 240 ? 30 : 400;

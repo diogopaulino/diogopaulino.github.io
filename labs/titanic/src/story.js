@@ -13,16 +13,28 @@ const hour = (T) => clock(T).time.slice(0, 5);
 
 export const STORY = [
     {
-        id: 'southampton', act: 'A partida', kind: 'voyage', T: at(10, 12, 0), rate: 4, when: '10 de abril de 1912 · 12:00', title: 'Southampton, Berço 44',
-        text: 'Ao meio-dia de uma quarta-feira, o maior objeto móvel já construído solta as amarras. São 269 metros de aço, 46 mil toneladas e quatro chaminés. O destino é Nova York.',
-        fact: 'O casco leva mais de três milhões de rebites. O navio custou cerca de 1,5 milhão de libras.',
-        shots: [[14, [74, 15, 205], [96, 20, 150], [-6, 16, 40], [-4, 16, 10], 40], [12, [44, 5, 150], [58, 7, 96], [0, 20, 60], [0, 20, 20], 46], [12, [-19.8, 7.3, 142], [-19.4, 7.3, 124], [-3, 17, 40], [-3, 21, 30], 56]]
+        id: 'embarque', act: 'O embarque', kind: 'voyage', T: at(10, 10, 40), rate: 6, when: '10 de abril de 1912 · manhã', title: 'Cais 44, Southampton',
+        text: 'Os trens saem de Londres às 7h30 e às 9h45 e param dentro do galpão, a poucos metros do casco. Quem desce na plataforma dá de cara com uma muralha de aço preto.',
+        fact: 'O porto abriu esta doca em 1911, funda o bastante para o Olympic e o Titanic.',
+        shots: [[15, [20.4, 6.2, 104], [19.4, 25, 112], [9, 12, 40], [3, 21, 20], 54], [11, [86, 10.4, 84], [82, 9.8, 60], [56, 7, -26], [56, 7, -40], 44], [13, [22.6, 6.1, -26], [21.4, 6.1, 8], [13, 13, 70], [12, 14, 80], 54]]
     },
     {
-        id: 'newyork', act: 'A partida', kind: 'voyage', T: at(10, 12, 4), rate: 5, when: '10 de abril · logo após a partida', title: 'Por pouco mais de um metro',
+        id: 'passarelas', act: 'O embarque', kind: 'voyage', T: at(10, 11, 24), rate: 5, when: '10 de abril · perto das 11h30', title: 'Cada classe, uma porta',
+        text: 'A primeira classe sobe por passarelas no andar de cima do galpão. A terceira espera no chão do cais, onde os médicos examinam os passageiros antes de liberar a entrada.',
+        fact: 'Embarcam aqui 920 passageiros: 179 na primeira classe, 247 na segunda e 494 na terceira.',
+        shots: [[13, [21.8, 6.1, 95], [21, 6.1, 91.5], [22.4, 5.7, 76], [20.6, 6, 74], 52], [12, [23.6, 7.2, 60], [22.6, 8.6, 54], [20, 9.4, 40], [18, 9.2, 38], 46], [12, [13.4, 20.5, 34], [13.4, 20.4, 12], [25, 4, -10], [24, 4, -34], 60]]
+    },
+    {
+        id: 'southampton', act: 'A partida', kind: 'voyage', T: at(10, 11, 59, 48), rate: 4, when: '10 de abril de 1912 · 12:00', title: 'O navio solta as amarras',
+        text: 'Ao meio-dia de uma quarta-feira, o maior objeto móvel já construído deixa o cais, puxado por rebocadores. São 269 metros de aço, 46 mil toneladas e quatro chaminés. O destino é Nova York.',
+        fact: 'O casco leva mais de três milhões de rebites. O navio custou cerca de 1,5 milhão de libras.',
+        shots: [[14, [-158, 62, 316], [-136, 44, 276], [4, 8, 30], [2, 12, 20], 44], [12, [20.8, 6.6, -128], [20.8, 6.6, -112], [3, 13, 30], [3, 15, 40], 52], [13, [-58, 7, 176], [-64, 8, 140], [0, 18, 60], [0, 19, 30], 48]]
+    },
+    {
+        id: 'newyork', act: 'A partida', kind: 'voyage', T: at(10, 12, 6, 10), rate: 4, when: '10 de abril · logo após a partida', title: 'Por pouco mais de um metro',
         text: 'A água deslocada pelo casco arrebenta os cabos do vapor New York, atracado no caminho. Ele gira e avança de popa contra o Titanic. O rebocador Vulcan o segura a tempo.',
         quote: { text: 'Não houve dano, mas na hora pareceu encrenca.', who: 'Joseph Bell, chefe de máquinas, em carta de 11 de abril de 1912' },
-        shots: [[13, [30, 9, -168], [40, 10, -150], [0, 10, -120], [0, 11, -100], 46], [13, [-24, 24, -60], [-23, 25, -44], [-20, 4, -150], [-18, 6, -130], 56]]
+        shots: [[13, [13.6, 23.4, 66], [13.6, 22.4, 52], [34, 6, 20], [22, 4, -36], 58], [13, [30, 8, -262], [27, 12, -318], [24, 9, -120], [20, 10, -150], 46]]
     },
     {
         id: 'escadaria', act: 'A bordo', kind: 'room', room: 'staircase', when: 'Convés A · primeira classe', title: 'A Grande Escadaria',
@@ -112,7 +124,7 @@ export const STORY = [
         id: 'poente', act: 'Domingo, 14 de abril', kind: 'voyage', T: at(14, 18, 36), rate: 24, until: at(14, 18, 54), when: '14 de abril · 18:40', title: 'O último pôr do sol',
         text: 'O sol desce quase na direção da proa. Às sete da noite faz 6 graus; às nove, menos de 1. Quem passeava no convés entra por causa do frio.',
         fact: 'Lightoller mandou avisar o carpinteiro: a água doce podia congelar nos canos.',
-        shots: [[15, [2.4, 15.6, 119], [1.2, 15.6, 126], [-6, 14.6, 160], [-9, 14.4, 162], 52], [14, [-38, 14, 92], [-30, 14, 112], [0, 13, 122], [0, 14, 128], 44], [13, [-14, 13.5, 146], [-24, 13, 152], [1, 14.5, 126], [0, 14, 118], 42]]
+        shots: [[15, [-2.6, 17, 113], [-2.4, 17.1, 121], [-3, 15.9, 160], [-5, 15.9, 162], 52], [14, [-38, 14, 92], [-30, 14, 112], [0, 13, 122], [0, 14, 128], 44], [13, [-14, 13.5, 146], [-24, 13, 152], [1, 14.5, 126], [0, 14, 118], 42]]
     },
     {
         id: 'gatti', act: 'Domingo, 14 de abril', kind: 'room', room: 'restaurant', when: '14 de abril · à noite', title: 'O jantar do capitão',

@@ -4,12 +4,13 @@
  * EVENTS: [T, título, texto], em ordem de tempo. FACTS: [de, até, texto], para o modo Naufrágio.
  * Horários e lotação dos botes vêm de BOATS (history.js), para não divergir da simulação.
  */
-import { at, BOATS, ROCKETS, T_HIT, T_LIGHTS, T_BREAK, T_SINK } from './history.js';
+import { at, BOATS, ROCKETS, T_HIT, T_LIGHTS, T_BREAK, T_SINK, T_START } from './history.js';
 
 const boat = (n) => BOATS.find((b) => b.n === n);
 const go = (n, title, text) => [boat(n).t, title, text.replace('#', boat(n).people)];
 
 export const EVENTS = [
+    [T_START, 'Embarque em Southampton', 'Os trens de Londres param dentro do galpão do cais 44. Embarcam 920 passageiros: 179 na primeira classe, 247 na segunda e 494 na terceira.'],
     [at(10, 12, 0), 'Partida de Southampton', 'O Titanic larga do Berço 44 por volta do meio-dia, com quatro chaminés, 269 metros e destino a Nova York.'],
     [at(10, 12, 5), 'Quase bate no New York', 'A água deslocada arrebenta os cabos do vapor New York, que passa a pouco mais de um metro da popa. O rebocador Vulcan o segura.'],
     [at(10, 13, 5), 'Atraso de quase uma hora', 'Resolvido o susto, o navio desce o canal e passa pela ilha de Wight.'],

@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { createPipeline } from '/labs/shared/gfx/post.js';
 import { graphicsCapabilities } from '/labs/shared/gfx/capabilities.js';
 import { manager, setAnisotropy } from './assets.js';
-import { at, clock, navigate, filmRate, distNm, keys, ROCKETS, BOATS, WRECK, T_HIT, T_BREAK, T_LIGHTS, T_SINK, T_END } from './history.js';
+import { at, clock, navigate, filmRate, distNm, keys, ROCKETS, BOATS, WRECK, T_HIT, T_BREAK, T_LIGHTS, T_SINK, T_START, T_END } from './history.js';
 import { createVoyage } from './voyage.js';
 import { createInterior, ROOMS } from './interior.js';
 import { createWreck, SIGHTS } from './wreck.js';
@@ -23,6 +23,7 @@ import { EVENTS, FACTS, ROOM_FACTS } from './facts.js';
 import { createMenu } from './menu.js';
 import { createPlan } from './plan.js';
 import { createThings } from './things.js';
+import { FLOORS } from './lift.js';
 import { MID } from './ship.js';
 
 const $ = (id) => document.getElementById(id);
@@ -42,6 +43,14 @@ const ICON = {
     voice: svg('<path d="M4 5.5h16v10.5H12l-4.5 3.5V16H4z"/><path d="M8 9.3h8M8 12.3h5"/>'),
     voiceOff: svg('<path d="M4 5.5h16v10.5H12l-4.5 3.5V16H4zM3.5 21 20.5 3"/>'),
     walk: svg('<circle cx="13" cy="4.2" r="1.7" fill="currentColor"/><path d="m12.5 8-1.3 5.5 3 3 1.3 4.5M11.2 13.5 9.5 17 6.5 20.5M12.5 8 8.5 10l-1 3M12.5 8l2.5 3 3 1"/>'),
+    plan: svg('<path d="M2.5 12c3-4.5 6-5.5 9.5-5.5s6.5 1 9.5 5.5c-3 4.5-6 5.5-9.5 5.5S5.5 16.5 2.5 12zM9 7v10M15 7v10M9 12h6"/>'),
+    ship: svg('<path d="M3 14.5h18l-2.5 4.5h-13zM6 14.5V11h12v3.5M9 11V7.5M12 11V6.5M15 11V7.5"/>'),
+    route: svg('<circle cx="5.5" cy="17.5" r="2.2"/><circle cx="18.5" cy="6.5" r="2.2"/><path d="M7.7 17.5H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-5h7.3"/>'),
+    star: svg('<path d="M12 4.5a5.5 5.5 0 0 0-3 10.1V17h6v-2.4a5.5 5.5 0 0 0-3-10.1zM10 20h4"/>'),
+    tune: svg('<path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/>'),
+    close: svg('<path d="m6 6 12 12M18 6 6 18"/>'),
+    prev: svg('<path d="M17.5 6.5v11L9 12z" fill="currentColor"/><path d="M6.5 6.5v11"/>'),
+    next: svg('<path d="M6.5 6.5v11L15 12z" fill="currentColor"/><path d="M17.5 6.5v11"/>'),
     out: svg('<path d="M3 14.5h18l-2.5 4.5h-13zM6 14.5V11h12v3.5M9 11V7.5M12 11V6.5M15 11V7.5"/>'),
     menu: svg('<path d="M4 7h16M4 12h16M4 17h16"/>'),
     left: svg('<path d="m14.5 6-6 6 6 6"/>'),
@@ -53,7 +62,7 @@ const ICON = {
 const caps = graphicsCapabilities();
 const quality = store.get('quality', 'auto');
 const tier = quality !== 'auto' ? quality : caps.software ? 'low' : coarse || (navigator.deviceMemory ?? 8) < 6 ? 'medium' : 'high';
-const RATIO = { low: 1.25, medium: 1.75, high: 2 }[tier];
+const RATIO = { low: 1.5, medium: 2, high: 2 }[tier];
 const IDLE = { x: 0, y: 0, z: 0, dx: 0, dy: 0, zoom: 0 };
 
 let renderer, post, voyage, inside, wreck, map, film, controls, deck;
@@ -77,7 +86,7 @@ const canvas = $('scene');
 function resize() {
     const w = canvas.clientWidth || innerWidth;
     const h = canvas.clientHeight || innerHeight;
-    const ratio = Math.min(Math.max(devicePixelRatio || 1, tier === 'high' ? 1.5 : 1), RATIO) * scaleK;
+    const ratio = Math.min(Math.max(devicePixelRatio || 1, tier === 'high' ? 1.5 : tier === 'medium' ? 1.25 : 1), RATIO) * scaleK;
     renderer.setPixelRatio(ratio);
     renderer.setSize(w, h, false);
     post.setSize();
@@ -89,7 +98,7 @@ function frameLens(cam) {
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
     const card = $('card');
-    const lift = h > w && !card.hidden ? Math.min(.17, card.offsetHeight / h * .42) : 0;
+    const lift = h <= w ? 0 : state.intro ? .2 : card.hidden ? 0 : Math.min(.17, card.offsetHeight / h * .42);
     const side = h <= w && !card.hidden ? Math.min(.09, card.offsetWidth / w * .2) : 0;
     if (lift || side) cam.setViewOffset(w, h, -w * side, h * lift, w, h); else if (cam.view) cam.clearViewOffset();
     cam.updateProjectionMatrix();
@@ -103,7 +112,7 @@ function adapt(ms) {
     if (++pace.n < 50) return;
     const avg = pace.sum / pace.n;
     pace.n = pace.sum = 0;
-    if (avg > 25 && scaleK > .62) { scaleK *= .87; resize(); }
+    if (avg > 25 && scaleK > .7) { scaleK *= .87; resize(); }
 }
 /** Espera a fila de texturas zerar. */
 async function settleTextures() {
@@ -163,7 +172,7 @@ async function fade(fn) {
     veil.classList.remove('on');
     state.busy = false;
 }
-function fillCard({ act, when, title, text, quote, fact, prev = true, progress = true }) {
+function fillCard({ act, when, title, text, quote, fact, prev = true }) {
     const card = $('card');
     $('cardAct').textContent = act;
     $('cardWhen').textContent = when;
@@ -174,7 +183,7 @@ function fillCard({ act, when, title, text, quote, fact, prev = true, progress =
     $('cardFact').textContent = fact ?? '';
     $('cardFact').hidden = !fact;
     $('prevButton').disabled = !prev;
-    card.lastElementChild.hidden = !progress;
+    $('playButton').style.setProperty('--p', 0);
     card.hidden = false;
     card.classList.remove('swap');
     void card.offsetWidth;
@@ -196,7 +205,11 @@ function setSpeed(v) {
     const name = state.speed === 'real' ? 'Real' : `${state.speed}×`;
     $('speedValue').textContent = name;
     $('speedButton').setAttribute('aria-label', `Velocidade: ${state.speed === 'real' ? 'tempo real' : name}`);
-    for (const b of document.querySelectorAll('[data-speed]')) b.setAttribute('aria-pressed', String(b.dataset.speed === String(state.speed)));
+    [...document.querySelectorAll('[data-speed]')].forEach((b, i) => {
+        const on = b.dataset.speed === String(state.speed);
+        b.setAttribute('aria-pressed', String(on));
+        if (on) $('speedMenu').style.setProperty('--turn', `${(i - 2) * 38}deg`);
+    });
     openSpeed(false);
 }
 function openSpeed(on) { $('speed').classList.toggle('open', on); $('speedButton').setAttribute('aria-expanded', String(on)); }
@@ -208,12 +221,14 @@ function chrome() {
     $('clock').hidden = world !== 'voyage';
     $('place').hidden = world === 'voyage';
     $('sightBox').hidden = mode !== 'wreck';
+    $('liftBox').hidden = !(world === 'room' && state.room === 'elevator');
     $('enterButton').hidden = true;
     $('note').hidden = true;
     const aboard = mode === 'rooms';
-    $('walkButton').firstElementChild.innerHTML = aboard ? ICON.out : ICON.walk;
-    $('walkButton').lastElementChild.textContent = aboard ? 'Ver de fora' : 'Andar';
-    $('todayButton').setAttribute('aria-current', String(world === 'wreck'));
+    const deep = world === 'wreck';
+    $('walkButton').firstElementChild.innerHTML = aboard || deep ? ICON.out : ICON.walk;
+    $('walkButton').lastElementChild.textContent = deep ? 'Voltar a 1912' : aboard ? 'Ver de fora' : 'Andar';
+    $('planButton').hidden = !ship;
     footing();
     playIcon();
 }
@@ -239,11 +254,11 @@ function jump(T) {
 }
 /** O Convés dos Botes a pé acompanha a hora da linha do tempo, até o mar chegar à ponte. */
 const DECK_END = at(15, 2, 11);
-async function openRoom(place, spawn) {
+async function openRoom(place, spawn, level) {
     const id = place in OUTDOOR ? 'deck' : place;
     const slow = setTimeout(() => toast(`Abrindo ${ROOMS[place].name}…`, 20000), 700);
     try {
-        if (id === 'deck') { deck ??= createDeck(voyage, inside); jump(state.T >= 0 && state.T <= DECK_END ? state.T : DECK_T); }
+        if (id === 'deck') { deck ??= createDeck(voyage, inside); jump(state.T >= T_START && state.T <= DECK_END ? state.T : DECK_T); }
         const r = await inside.enter(id, spawn ?? (id === 'deck' ? deck.spawn(place) : undefined));
         if (r.probe) {
             renderer.compile(r.scene, inside.camera);
@@ -257,11 +272,26 @@ async function openRoom(place, spawn) {
         goal = null;
         nearPortal = null;
         things.open(r);
+        if (r.lift) ride(r.lift, level);
         placed(place);
         for (const m of r.marks) m.group.visible = true;
         chrome();
     } finally { clearTimeout(slow); toast(''); }
 }
+/** Painel do elevador: um botão por convés, ou as teclas 1 a 5. */
+function ride(lift, level = 'A') {
+    lift.set(level);
+    $('liftBox').innerHTML = lift.names.map((n, i) => `<button type="button" data-floor="${n}"><kbd aria-hidden="true">${i + 1}</kbd>Convés ${n}</button>`).join('');
+    const mark = () => { for (const b of $('liftBox').children) b.setAttribute('aria-pressed', String(b.dataset.floor === lift.level)); };
+    lift.on = (what, value) => {
+        mark();
+        if (what === 'close' || what === 'arrive') audio.fx.gate();
+        if (what === 'start') audio.fx.lift(value);
+        if (what === 'arrive') { audio.fx.gong(1); toast(FLOORS[value].say, 5000); say(FLOORS[value].say); }
+    };
+    mark();
+}
+const callLift = (n) => { const lift = state.room === 'elevator' && inside.room.lift; return !!lift && lift.go(n); };
 /** Nome do lugar no alto da tela; ao ar livre muda conforme a pessoa caminha. */
 function placed(id) {
     state.area = id;
@@ -377,7 +407,7 @@ async function today(i = 0) {
 function sightCard(i) {
     const s = SIGHTS[i];
     state.sight = i;
-    fillCard({ act: 'Hoje', when: `${i + 1} de ${SIGHTS.length}`, title: s.t, text: s.b, prev: i > 0, progress: false });
+    fillCard({ act: 'Hoje', when: `${i + 1} de ${SIGHTS.length}`, title: s.t, text: s.b, prev: i > 0 });
     for (const b of $('sightBox').querySelectorAll('[data-sight]')) {
         const on = +b.dataset.sight === i;
         b.setAttribute('aria-pressed', String(on));
@@ -385,9 +415,9 @@ function sightCard(i) {
     }
 }
 // linha do tempo: a noite do naufrágio ocupa a maior parte da barra
-const KNOTS = [[0, at(10, 12)], [75, at(10, 19)], [150, at(11, 12, 30)], [225, at(13, 12)], [272, at(14, 22, 30)], [305, T_HIT - 60], [335, T_HIT + 90], [500, at(15, 0, 40)], [690, at(15, 2, 5)], [748, T_LIGHTS - 20], [835, T_SINK + 20], [925, at(15, 4, 10)], [1000, T_END]];
+const KNOTS = [[0, T_START], [58, at(10, 12)], [104, at(10, 19)], [162, at(11, 12, 30)], [225, at(13, 12)], [272, at(14, 22, 30)], [305, T_HIT - 60], [335, T_HIT + 90], [500, at(15, 0, 40)], [690, at(15, 2, 5)], [748, T_LIGHTS - 20], [835, T_SINK + 20], [925, at(15, 4, 10)], [1000, T_END]];
 /** Paradas com nome na barra: [rótulo, T, destaque, some em barra curta]. */
-const STOPS = [['Partida', at(10, 12)], ['Cherbourg', at(10, 19), 0, 1], ['Queenstown', at(11, 12, 30), 0, 1], ['Atlântico', at(13, 12), 0, 1], ['Iceberg', T_HIT - 30, 1], ['Botes', at(15, 0, 40)], ['A proa some', at(15, 1, 27), 0, 1], ['Quebra', T_BREAK - 12, 1], ['Resgate', at(15, 4, 10)]];
+const STOPS = [['Embarque', T_START], ['Partida', at(10, 12), 0, 1], ['Cherbourg', at(10, 19), 0, 1], ['Queenstown', at(11, 12, 30), 0, 1], ['Atlântico', at(13, 12), 0, 1], ['Iceberg', T_HIT - 30, 1], ['Botes', at(15, 0, 40)], ['A proa some', at(15, 1, 27), 0, 1], ['Quebra', T_BREAK - 12, 1], ['Resgate', at(15, 4, 10)]];
 function warp(x, a, b) {
     let i = 1;
     while (i < KNOTS.length - 1 && x > KNOTS[i][a]) i++;
@@ -412,7 +442,7 @@ function showEvent() {
     const [T, title, text] = EVENTS[k];
     const c = clock(T);
     const l = FACTS.filter((f) => T >= f[0] && T < f[1]);
-    fillCard({ act: `${c.day} de abril`, when: c.time.slice(0, 5), title, text, fact: l.length ? l[k % l.length][2] : '', progress: false });
+    fillCard({ act: `${c.day} de abril`, when: c.time.slice(0, 5), title, text, fact: l.length ? l[k % l.length][2] : '' });
     if (!speech.talking && state.playing) say(`${title}. ${text}`);
 }
 
@@ -420,7 +450,7 @@ function showEvent() {
 function cues(a, b) {
     if (b <= a || b - a > 900) return;
     const hit = (t) => t > a && t <= b;
-    if (hit(3)) audio.fx.horn();
+    if (hit(-600) || hit(3)) audio.fx.horn();
     if (hit(T_HIT - 36.5)) audio.fx.bell();
     if (hit(T_HIT)) audio.fx.crash();
     if (hit(T_HIT + 9)) audio.fx.groan();
@@ -496,6 +526,7 @@ function ambience(dt) {
 let goal = null;
 let nearPortal = null;
 let nearThing = null;
+let crossing = false;
 let things;
 let steps = 0;
 const inverse = new THREE.Matrix4();
@@ -515,16 +546,26 @@ function tapped(x, y) {
     const hit = inside.pick((x - r.left) / r.width * 2 - 1, 1 - (y - r.top) / r.height * 2, out ? voyage.camera : inside.camera, out ? inverse.copy(voyage.ship.group.matrixWorld).invert() : null);
     if (hit) goal = { at: hit.point, portal: hit.portal, best: 1e9, stuck: 0 };
 }
-function travel(portal) {
-    if (state.busy || !portal) return;
+/** Atravessa uma passagem: a porta gira, a cena escurece e a pessoa sai do outro lado, com a porta se fechando atrás. */
+async function travel(portal) {
+    if (state.busy || crossing || !portal) return;
+    crossing = true;
     goal = null;
-    audio.fx.door();
+    nearPortal = nearThing = null;
+    $('enterButton').hidden = true;
+    const wait = inside.openDoor(portal.to);
+    if (portal.to === 'elevator' || state.room === 'elevator') audio.fx.gate(); else audio.fx.door();
     hush();
-    fade(async () => {
-        await openRoom(portal.to, portal.spawn ?? undefined);
+    if (wait) await new Promise((r) => setTimeout(r, wait * 1000));
+    crossing = false;
+    const origin = state.area;
+    await fade(async () => {
+        await openRoom(portal.to, portal.spawn ?? undefined, portal.level);
+        inside.closeBehind(origin);
         state.walked = true;
         if (state.mode === 'rooms') link(`#comodo=${portal.to}`);
     });
+    if (state.mode === 'rooms') about(state.area);
 }
 function walk(dt, input) {
     if (state.busy) { inside.update(dt, IDLE, now); return; }
@@ -687,7 +728,7 @@ function frame(stamp) {
     last = stamp;
     const dt = Math.min(.1, ms / 1000);
     now += dt;
-    if (menu.open) { controls.read(0); if (!$('bigMap').hidden) drawBig(); return; }
+    if (menu.open) { controls.read(0); if (!$('pane-moments').hidden) drawBig(); return; }
     adapt(ms);
     if (state.seek !== null) { seek(state.seek); state.seek = null; }
     const input = controls.read((state.world === 'voyage' ? .005 : coarse ? .0062 : .0032) * (state.world === 'voyage' ? 1 : $('lookSlider').value / 5));
@@ -704,7 +745,7 @@ function progress(dt) {
     if (state.playing && !state.busy) state.elapsed += dt * tempo();
     const need = film.length || (s.kind === 'room' ? 26 : 22);
     const done = clamp(state.elapsed / need, 0, 1);
-    $('cardProgress').style.transform = `scaleX(${done})`;
+    $('playButton').style.setProperty('--p', done);
     const free = s.kind === 'voyage' ? film.touched : s.kind === 'room' && state.walked;
     if (done >= 1 && state.playing && (!speech.talking || tempo() > 2) && !free && !s.end && !state.busy) story(state.scene + 1);
 }
@@ -726,6 +767,7 @@ function placeThumb(x) {
     const bar = $('timeline');
     bar.value = x;
     bar.style.setProperty('--fill', `${x / 10}%`);
+    bar.classList.toggle('boats', state.T >= T_SINK);
     bar.setAttribute('aria-valuetext', `${clock(state.T).short}, ${clock(state.T).time.slice(0, 5)}`);
     let k = 0;
     STOPS.forEach((s, i) => { if (state.T >= s[1] - 5) k = i; });
@@ -773,13 +815,17 @@ async function showPlan() {
     const at = inRoom && state.area === 'deck' ? { s: MID - inside.pos.z, x: inside.pos.x } : null;
     (await plan).show({ room: inRoom ? state.area : null, at });
 }
-/** Aba Mapa: planta do navio ou carta do Atlântico. */
+/** Lugares em fotos ou na planta. */
+function places(kind) {
+    $('placesList').hidden = kind === 'plan';
+    $('planBox').hidden = kind !== 'plan';
+    for (const b of document.querySelectorAll('[data-places]')) b.setAttribute('aria-pressed', String(b.dataset.places === kind));
+    if (kind === 'plan') showPlan();
+}
+/** Carta do Atlântico, na aba Viagem. */
 function chart(kind) {
-    const ship = kind === 'plan';
-    $('planBox').hidden = !ship;
-    $('bigMap').hidden = ship;
     for (const b of document.querySelectorAll('[data-map]')) b.setAttribute('aria-pressed', String(b.dataset.map === kind));
-    if (ship) { $('mapInfo').textContent = ''; showPlan(); } else setView(kind);
+    setView(kind);
 }
 function wireMap() {
     const c = $('bigMap');
@@ -808,6 +854,7 @@ function wireMap() {
     for (const t of ['pointerup', 'pointercancel']) c.addEventListener(t, (e) => { pts.delete(e.pointerId); gap = 0; });
     c.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.exp(clamp(e.deltaY, -80, 80) * .003)); }, { passive: false });
     for (const b of document.querySelectorAll('[data-map]')) b.onclick = () => chart(b.dataset.map);
+    for (const b of document.querySelectorAll('[data-places]')) b.onclick = () => places(b.dataset.places);
 }
 
 // ---------------------------------------------------------------- botões
@@ -842,7 +889,7 @@ function next(d) {
     else story(state.scene + d);
 }
 function togglePlay() {
-    if (state.mode === 'time' && !state.playing && state.T >= T_END) jump(0);
+    if (state.mode === 'time' && !state.playing && state.T >= T_END) jump(T_START);
     state.playing = !state.playing;
     if (state.playing) window.speechSynthesis?.resume?.(); else window.speechSynthesis?.pause?.();
     playIcon();
@@ -850,6 +897,7 @@ function togglePlay() {
 /** Andar: entra a pé onde a cena está. Da viagem, sobe ao Convés dos Botes na mesma hora. */
 function walkToggle() {
     if (state.busy) return;
+    if (state.world === 'wreck') { timeline(state.T < T_END ? state.T : T_HIT - 60); return; }
     if (state.mode === 'rooms') { timeline(state.T); return; }
     rooms(state.world === 'room' ? state.area : 'deck');
 }
@@ -865,7 +913,7 @@ function begin() {
     audio.start();
     audio.volume($('volumeSlider').value / 100);
     audio.mute(muted);
-    if (!store.get('hint', '')) { setTimeout(() => toast('Arraste a barra para viajar no tempo. Toque em Andar para entrar no navio.', 7000), 5200); store.set('hint', '1'); }
+    if (!store.get('hint', '')) { setTimeout(() => toast('Arraste o navio na linha para mudar a hora. Toque em Andar para subir a bordo.', 7000), 5200); store.set('hint', '1'); }
 }
 function go(where) {
     begin();
@@ -882,6 +930,7 @@ function onKey(code, target) {
     if (code === 'KeyP') { togglePlay(); return true; }
     if (code === 'KeyN') { switchVoice(); return true; }
     if (code === 'KeyE' && state.world === 'room') { use(); return true; }
+    if (/^Digit[1-5]$/.test(code) && state.room === 'elevator') { callLift('ABCDE'[code.at(-1) - 1]); return true; }
     if (onFoot()) return false;
     if (code === 'Space' && !onButton) { togglePlay(); return true; }
     if (code === 'Enter' && !onButton) { next(1); return true; }
@@ -915,21 +964,24 @@ function wireTimeline() {
     for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { dragging = false; bubble.hidden = true; });
 }
 function wire() {
-    for (const [id, icon] of [['prevButton', 'left'], ['nextButton', 'right'], ['upButton', 'up'], ['downButton', 'down']]) $(id).innerHTML = ICON[icon];
-    $('menuButton').firstElementChild.innerHTML = ICON.menu;
+    for (const [id, icon] of [['prevButton', 'prev'], ['nextButton', 'next'], ['upButton', 'up'], ['downButton', 'down']]) $(id).innerHTML = ICON[icon];
+    for (const [id, icon] of [['menuButton', 'menu'], ['planButton', 'plan'], ['tab-places', 'ship'], ['tab-moments', 'route'], ['tab-facts', 'star'], ['tab-settings', 'tune']]) $(id).firstElementChild.innerHTML = ICON[icon];
+    document.querySelector('.sheet .close').innerHTML = ICON.close;
+    places('photos');
     menu = createMenu({
         rooms: ROOMS, sights: SIGHTS,
         onRoom(id) { begin(); rooms(id); },
         onScene(i) { begin(); story(i); },
         onSight(i) { begin(); today(i); },
-        onTab(tab) { if (tab === 'plan') chart(state.world === 'wreck' ? 'wreck' : 'plan'); },
+        onTab(tab) { if (tab === 'moments') chart(state.world === 'wreck' ? 'wreck' : 'whole'); },
         onOpen() { controls.unlock(); },
         onClose() { controls.clear(); last = performance.now(); }
     });
     $('startButton').onclick = () => { state.scene = 0; go('story'); };
     for (const b of document.querySelectorAll('[data-start]')) b.onclick = () => go(b.dataset.start);
     $('introMenu').onclick = () => openMenu('settings');
-    $('menuButton').onclick = () => openMenu();
+    $('menuButton').onclick = () => { places('photos'); openMenu(); };
+    $('planButton').onclick = () => { places('plan'); openMenu(); };
     $('walkButton').onclick = walkToggle;
     $('todayButton').onclick = () => { if (!state.busy) today(0); };
     $('nextButton').onclick = () => next(1);
@@ -937,6 +989,7 @@ function wire() {
     $('moreButton').onclick = () => readMore(!$('card').classList.contains('open'));
     $('playButton').onclick = togglePlay;
     $('enterButton').onclick = use;
+    $('liftBox').onclick = (e) => { const b = e.target.closest('[data-floor]'); if (b) callLift(b.dataset.floor); };
     $('paper').onclick = (e) => { if (e.target === $('paper') || e.target.closest('button')) $('paper').close(); };
     $('paper').onkeydown = (e) => { if (e.code === 'KeyE') $('paper').close(); };
     $('paper').onclose = () => { controls.clear(); last = performance.now(); };
@@ -981,7 +1034,7 @@ async function deepLink() {
     begin();
     if (key === 'historia') await story(Math.max(0, STORY.findIndex((s) => s.id === value)));
     else if (key === 'comodo') await rooms(value);
-    else if (key === 'naufragio') await timeline(value ? clamp(+value || 0, 0, T_END) : T_HIT - 60);
+    else if (key === 'naufragio') await timeline(value ? clamp(+value || 0, T_START, T_END) : T_HIT - 60);
     else await today(clamp(+value || 0, 0, SIGHTS.length - 1));
     return true;
 }
@@ -1004,7 +1057,7 @@ async function boot() {
     [voyage, map] = await Promise.all([createVoyage(renderer, { tier, software: caps.software }), createMap()]);
     inside = createInterior(renderer, { tier });
     things = createThings({ inside, audio, toast, paper });
-    post = createPipeline(renderer, { tier, sky: voyage.sky, software: caps.software });
+    post = createPipeline(renderer, { tier, sky: voyage.sky, software: caps.software, smooth: true });
     resize();
     $('loadText').textContent = 'Acendendo as luzes.';
     Object.assign(state, { intro: true, playing: true });

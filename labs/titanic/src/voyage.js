@@ -6,13 +6,14 @@ import * as THREE from 'three';
 import { createAtmosphere } from './atmosphere.js';
 import { createSea } from './sea.js';
 import { createShip, MID } from './ship.js';
+import { createPort } from './port.js';
 import { createIce, iceLamp } from './ice.js';
 import { createCollision, swing } from './collision.js';
 import { createPlume, createRockets, createStars, glowTex } from './fx.js';
 import { loadGLB, loadJSON, tex } from './assets.js';
 import { createPeople } from './people.js';
 import { createBreakup } from './breakup.js';
-import { at, T_HIT, T_BREAK, T_SINK, T_LIGHTS, ROCKETS, navigate, astro, keys, power, breakPose } from './history.js';
+import { at, T_HIT, T_BREAK, T_SINK, T_LIGHTS, ROCKETS, navigate, astro, keys, power, breakPose, attitude } from './history.js';
 
 const KN = .514444;
 const D2R = Math.PI / 180;
@@ -29,6 +30,7 @@ export async function createVoyage(renderer, opts) {
     const sky = createAtmosphere({ renderer, scene, north, east, tier, software });
     const [ship, ice, starList, port] = await Promise.all([createShip(), loadGLB('ice.glb'), loadJSON('stars.json'), loadGLB('port.glb').catch(() => null)]);
     ship.attach(scene);
+    const nearReady = ship.loadNear();
     const stars = createStars(starList);
     scene.add(stars.pts);
     const sea = createSea(renderer, scene, sky, { reflect: tier !== 'low', size: 1024, samples: software ? 0 : tier === 'high' ? 4 : 2, tier });
@@ -70,21 +72,7 @@ export async function createVoyage(renderer, opts) {
 
     // ---- terra: cais de Southampton e costas distantes
     const land = createCoast(scene);
-    let quay = null;
-    let carpathia = null;
-    if (port) {
-        const byName = {};
-        port.updateMatrixWorld(true);
-        const mats = portMaterials();
-        for (const c of [...port.children]) {
-            c.traverse((o) => { if (o.isMesh) { o.material = mats(o.material.name); o.castShadow = o.receiveShadow = true; } });
-            const key = c.name.split('__')[0];
-            (byName[key] ??= new THREE.Group()).add(c);
-        }
-        quay = byName.quay ?? null;
-        carpathia = byName.carpathia ?? null;
-        for (const g of [quay, carpathia]) if (g) { g.visible = false; scene.add(g); }
-    }
+    const harbour = port ? createPort(port, scene) : null;
 
     const tmp = new THREE.Vector3();
     const wind = new THREE.Vector3();
@@ -159,9 +147,10 @@ export async function createVoyage(renderer, opts) {
         const w = wave(T);
         su.uAmp.value = w;
         ship.update(T, dt, su.uTime.value);
+        ship.lod(camera, tier === 'high' ? 95 : tier === 'low' ? 28 : 60);
         const broken = T >= T_BREAK;
         const sunk = T > T_SINK + 6;
-        su.uHull.value = broken ? 0 : 1;
+        su.uHull.value = broken ? 0 : 1 - ss(3, 6.5, attitude(T).trim);          // com a popa no ar, o mar embaixo dela volta a ondular
         if (broken) su.uSpeed.value = 0;
         const pw = power(T);
         su.uLampC.value.setRGB(.3, .2, .1).multiplyScalar(state.night * pw * (sunk ? 0 : 1) * .25);
@@ -212,7 +201,7 @@ export async function createVoyage(renderer, opts) {
         smokeLight.add(tmpC2.copy(flare.color).multiplyScalar(state.rocket * .1 + state.arc * .3));
         iceLamp.value.set(MID - 60, MID - 205, broken ? 0 : pw * state.night, sunk ? 0 : 1);
 
-        people.update(T, realDt, st, camera, tall, { night: state.night, power: pw, near: state.walking });
+        people.update(T, realDt, st, camera, tall, { night: state.night, power: pw, near: state.walking, quay: harbour?.quay });
         for (const [x, z, k] of [...people.blades, ...people.live.splash]) if (Math.hypot(x - camera.position.x, z - camera.position.z) < 160) sea.ripple(x, z, k);
         updateScenery(T, nav);
         state.speed = v;
@@ -224,35 +213,14 @@ export async function createVoyage(renderer, opts) {
     const iceSky = new THREE.Color();
 
     function updateScenery(T, nav) {
-        if (quay) {
-            quay.visible = T < at(10, 12, 25);
-            const run = T < 420 ? T * T * .0022 : 388 + (T - 420) * 3.4;
-            quay.position.set(-16.6 - ss(60, 500, T) * 26, 0, -run);
-        }
+        harbour?.update(T, 1 - state.night);
         const show = (id, a, b, x, z) => land.show(id, T > a && T < b, x, z);
-        show('soton', 0 - 1, at(10, 14, 30), 0, -T * 1.2 % 9000);
+        show('soton', -1e6, at(10, 14, 30), 0, -Math.max(0, T) * 1.2 % 9000);
         show('cherbourg', at(10, 17, 40), at(10, 21), 0, 0);
         show('queenstown', at(11, 10, 30), at(11, 15), 0, 0);
-        if (carpathia) {
-            carpathia.visible = T > at(15, 3, 30);
-            carpathia.position.set(330, 0, lerp(-2600, -60, ss(at(15, 3, 30), at(15, 4, 5), T)));
-            carpathia.rotation.y = -.35;
-        }
     }
 
     return { scene, camera, sky, sea, ship, people, sun, state, update, berg, field, ice: frozen, crash, rockets, breakup, halos, stars, renderer, software, dispose() { sea.dispose(); sky.dispose(); } };
-}
-
-function portMaterials() {
-    const C = { q_stone: [0xb7ae9d, .92, 'concrete', 3], q_brick: [0xb08a78, .9, 'brick', 2.4], q_roof: [0x70757a, .62, 'plates', 3], q_wood: [0xa58a68, .85, 'planks', 2], q_glass: [0x1b2228, .15], q_iron: [0x2a2d30, .6], q_white: [0xd9d4c6, .7, 'plates', 4], c_black: [0x0c0d0f, .82, 'plates', 5], c_white: [0xe9e5da, .55, 'plates', 5], c_red: [0x9a3a2a, .55, 'plates', 5], c_top: [0x111112, .7], c_deck: [0xffffff, .8, 'planks', 2], c_boot: [0x6a2620, .7, 'plates', 5], c_mast: [0xb98b4e, .6], c_win: [0xffc070, .4] };
-    const cache = {};
-    return (n) => {
-        if (cache[n]) return cache[n];
-        const [color, roughness, t, s] = C[n] ?? [0x888888, .7];
-        const m = cache[n] = n === 'c_black' ? new THREE.MeshPhysicalMaterial({ color, roughness, specularIntensity: .12 }) : new THREE.MeshStandardMaterial({ color, roughness });
-        if (t) { m.normalMap = tex(t + '_n', s); if (t !== 'plates') m.map = tex(t + '_d', s, true); else m.normalScale.setScalar(.5); }
-        return m;
-    };
 }
 
 /** Costas: faixas de colinas a 1,5–6 km, com campo, sebes e falésia por altura e declividade. */
@@ -287,6 +255,6 @@ function createCoast(scene) {
         scene.add(m);
         return m;
     };
-    const L = { soton: [mk(3, .5, 2.7, 46, 8, 0x66793f), mk(8, -2.7, -.5, 38, 6, 0x6c7d45)], cherbourg: [mk(12, 1.3, 3.6, 120, 14, 0x5f7040)], queenstown: [mk(21, .1, 2.6, 130, 34, 0x5f8a3c), mk(29, 3.2, 4.4, 90, 30, 0x66903f)] };
+    const L = { soton: [mk(3, .2, 2.7, 46, 8, 0x66793f), mk(8, -2.7, -.2, 38, 6, 0x6c7d45), mk(5, 2.6, 3.7, 44, 6, 0x6a7a46)], cherbourg: [mk(12, 1.3, 3.6, 120, 14, 0x5f7040)], queenstown: [mk(21, .1, 2.6, 130, 34, 0x5f8a3c), mk(29, 3.2, 4.4, 90, 30, 0x66903f)] };
     return { show(id, on, x, z) { for (const m of L[id]) { m.visible = on; m.position.set(x, 0, z); } } };
 }

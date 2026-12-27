@@ -30,12 +30,11 @@
     <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/titanic.jpg">
     <meta name="twitter:image:alt" content="Titanic inclinado na noite de 15 de abril de 1912, com as luzes refletidas no mar parado">
 
-    <link rel="stylesheet" href="/assets/fonts/fraunces/font.css">
-    <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
+    <link rel="stylesheet" href="assets/fonts/font.css">
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=21">
-    <link rel="stylesheet" href="style.css?v=3">
+    <link rel="stylesheet" href="style.css?v=4">
 
     <script type="importmap">
     {
@@ -85,6 +84,10 @@
                     <span>Titanic</span>
                 </div>
             </template>
+            <template data-slot="actions">
+                <button id="soundButton" class="lab-icon-btn" type="button" aria-pressed="true" aria-label="Som" title="Som"><i></i></button>
+                <button id="menuButton" class="lab-icon-btn wide" type="button" aria-haspopup="dialog"><i></i><span>Menu</span></button>
+            </template>
         </header>
 
         <section class="stage" aria-label="Reconstrução 3D do Titanic">
@@ -127,12 +130,11 @@
                     </div>
                 </div>
 
+                <div id="sightBox" class="chips" hidden></div>
+                <div id="liftBox" class="chips lift" role="group" aria-label="Escolher o convés" hidden></div>
+
                 <article id="card" class="card" aria-live="polite">
-                    <div class="card-head">
-                        <p class="card-kicker"><span id="cardAct"></span><span id="cardWhen"></span></p>
-                        <button id="prevButton" class="round" type="button" aria-label="Anterior"></button>
-                        <button id="nextButton" class="round go" type="button" aria-label="Próximo"></button>
-                    </div>
+                    <p class="card-kicker"><span id="cardAct"></span><span id="cardWhen"></span></p>
                     <h2 id="cardTitle"></h2>
                     <div id="cardBody" class="card-body">
                         <p id="cardText" class="card-text"></p>
@@ -140,39 +142,39 @@
                         <p id="cardFact" class="card-fact" hidden></p>
                     </div>
                     <button id="moreButton" class="more" type="button" aria-expanded="false" aria-controls="cardBody">Ler mais</button>
-                    <div class="card-progress" aria-hidden="true"><i id="cardProgress"></i></div>
                 </article>
 
-                <div id="sightBox" class="sight-box" hidden></div>
-
-                <div id="bar" class="bar" role="group" aria-label="Controles">
-                    <div id="track" class="track">
-                        <div class="track-line">
-                            <label>
-                                <span class="sr-only">Linha do tempo, de 10 a 15 de abril de 1912</span>
-                                <input id="timeline" type="range" min="0" max="1000" step="0.5" value="0">
-                            </label>
-                            <span id="stops" class="stops" aria-hidden="true"></span>
-                            <output id="bubble" class="bubble" hidden></output>
-                        </div>
-                        <button id="todayButton" class="today" type="button">Hoje</button>
+                <div id="bar" class="dock" role="group" aria-label="Controles">
+                    <div class="player">
+                        <button id="prevButton" class="skip" type="button" aria-label="Anterior"></button>
+                        <button id="playButton" class="play" type="button"><i></i><span class="sr-only">Pausar</span></button>
+                        <button id="nextButton" class="skip" type="button" aria-label="Próximo"></button>
                     </div>
-                    <div class="keys">
-                        <button id="playButton" class="key" type="button"><i></i><span>Pausar</span></button>
+                    <div id="track" class="track">
+                        <label>
+                            <span class="sr-only">Linha do tempo, de 10 a 15 de abril de 1912</span>
+                            <input id="timeline" type="range" min="0" max="1000" step="0.5" value="0">
+                        </label>
+                        <span id="stops" class="stops" aria-hidden="true"></span>
+                        <output id="bubble" class="bubble" hidden></output>
+                        <button id="todayButton" class="today" type="button" aria-label="Hoje: ver o destroço"><span>Hoje</span></button>
+                    </div>
+                    <div class="tools">
+                        <button id="voiceButton" class="key switch" type="button" aria-pressed="true"><i></i><span>Narração</span></button>
                         <div id="speed" class="speed">
                             <button id="speedButton" class="key" type="button" aria-expanded="false" aria-controls="speedMenu"><b id="speedValue">1×</b><span>Velocidade</span></button>
                             <div id="speedMenu" class="speed-menu" role="group" aria-label="Velocidade">
+                                <button type="button" data-speed="real" title="Um segundo na tela é um segundo de 1912">Real</button>
                                 <button type="button" data-speed="1">1×</button>
                                 <button type="button" data-speed="2">2×</button>
                                 <button type="button" data-speed="3">3×</button>
                                 <button type="button" data-speed="5">5×</button>
-                                <button type="button" data-speed="real" title="Um segundo na tela é um segundo de 1912">Tempo real</button>
                             </div>
                         </div>
-                        <button id="voiceButton" class="key switch" type="button" aria-pressed="true"><i></i><span>Narração</span></button>
-                        <button id="soundButton" class="key switch" type="button" aria-pressed="true"><i></i><span>Som</span></button>
-                        <button id="walkButton" class="key" type="button"><i></i><span>Andar</span></button>
-                        <button id="menuButton" class="key" type="button" aria-haspopup="dialog"><i></i><span>Menu</span></button>
+                    </div>
+                    <div class="ways">
+                        <button id="planButton" class="way" type="button"><i></i><span>Planta</span></button>
+                        <button id="walkButton" class="way go" type="button"><i></i><span>Andar</span></button>
                     </div>
                 </div>
             </div>
@@ -181,8 +183,7 @@
         <div id="loadingOverlay" class="overlay loading-overlay">
             <img class="loading-scene" src="../previews/titanic.webp" alt="" decoding="async" fetchpriority="low">
             <div class="overlay-card compact-card">
-                <p class="eyebrow">RMS Titanic · 1912</p>
-                <h2>Preparando o navio.</h2>
+                <h2>Preparando o navio</h2>
                 <p id="loadText" class="lede">Casco, conveses, luzes e mar.</p>
                 <div class="load-bar" aria-hidden="true"><i id="loadProgress"></i></div>
             </div>
@@ -190,16 +191,13 @@
 
         <div id="intro" class="overlay intro" hidden>
             <div class="intro-card">
-                <p class="eyebrow">10 a 15 de abril de 1912</p>
                 <h2>Titanic</h2>
-                <p class="lede">Suba a Grande Escadaria, atravesse o Atlântico, viva a noite de 14 de abril minuto a minuto e desça até o navio como ele está hoje.</p>
-                <div class="intro-actions">
-                    <button id="startButton" class="primary big" type="button"><span>Começar a história</span><i aria-hidden="true">→</i></button>
-                    <div class="intro-more">
-                        <button type="button" data-start="rooms">Andar pelo navio</button>
-                        <button type="button" data-start="time">Ver o naufrágio</button>
-                        <button type="button" data-start="wreck">Destroço hoje</button>
-                    </div>
+                <p class="lede">Embarque em Southampton, ande pelo navio inteiro e viva a noite de 14 de abril de 1912 minuto a minuto.</p>
+                <button id="startButton" class="primary big" type="button"><span>Começar a viagem</span><i aria-hidden="true">→</i></button>
+                <div class="intro-more">
+                    <button type="button" data-start="rooms"><img src="assets/thumbs/staircase.webp" alt="" width="480" height="282"><span>Andar pelo navio</span></button>
+                    <button type="button" data-start="time"><img src="assets/thumbs/sinking.webp" alt="" width="480" height="282"><span>Ver o naufrágio</span></button>
+                    <button type="button" data-start="wreck"><img src="assets/thumbs/wreck.webp" alt="" width="480" height="282"><span>O destroço hoje</span></button>
                 </div>
                 <button id="introMenu" class="link-button" type="button">Ajustes, controles e fontes</button>
             </div>
@@ -213,29 +211,29 @@
 
         <dialog id="menuDialog" class="sheet" aria-labelledby="menuHeading">
             <div class="sheet-head">
-                <h2 id="menuHeading">Menu</h2>
-                <button class="close" type="button" data-close aria-label="Fechar">×</button>
-                <div class="tabs" role="tablist" aria-label="Seções do menu">
-                    <button type="button" role="tab" id="tab-places" aria-controls="pane-places" data-tab="places">Lugares</button>
-                    <button type="button" role="tab" id="tab-plan" aria-controls="pane-plan" data-tab="plan">Mapa</button>
-                    <button type="button" role="tab" id="tab-moments" aria-controls="pane-moments" data-tab="moments">Momentos</button>
-                    <button type="button" role="tab" id="tab-facts" aria-controls="pane-facts" data-tab="facts">Curiosidades</button>
-                    <button type="button" role="tab" id="tab-settings" aria-controls="pane-settings" data-tab="settings">Ajustes</button>
-                </div>
+                <h2 id="menuHeading">O navio</h2>
+                <button class="close" type="button" data-close aria-label="Fechar"></button>
             </div>
-            <section role="tabpanel" id="pane-places" aria-labelledby="tab-places"></section>
-            <section role="tabpanel" id="pane-plan" aria-labelledby="tab-plan" hidden>
-                <div class="map-actions">
-                    <button type="button" data-map="plan">Navio</button>
-                    <button type="button" data-map="whole">Rota inteira</button>
-                    <button type="button" data-map="ship">Posição agora</button>
-                    <button type="button" data-map="wreck">Destroço</button>
+            <section role="tabpanel" id="pane-places" aria-labelledby="tab-places">
+                <div class="switcher" role="group" aria-label="Ver os lugares em">
+                    <button type="button" data-places="photos">Fotos</button>
+                    <button type="button" data-places="plan">Planta</button>
                 </div>
-                <div id="planBox" class="plan"></div>
-                <canvas id="bigMap" aria-label="Mapa do Atlântico Norte com a rota do Titanic e a posição do destroço" hidden></canvas>
-                <p id="mapInfo" class="map-info"></p>
+                <div id="placesList"></div>
+                <div id="planBox" class="plan" hidden></div>
             </section>
-            <section role="tabpanel" id="pane-moments" aria-labelledby="tab-moments" hidden></section>
+            <section role="tabpanel" id="pane-moments" aria-labelledby="tab-moments" hidden>
+                <canvas id="bigMap" aria-label="Mapa do Atlântico Norte com a rota do Titanic e a posição do destroço"></canvas>
+                <div class="map-row">
+                    <p id="mapInfo" class="map-info"></p>
+                    <div class="switcher" role="group" aria-label="Enquadrar o mapa">
+                        <button type="button" data-map="whole">Rota</button>
+                        <button type="button" data-map="ship">Agora</button>
+                        <button type="button" data-map="wreck">Destroço</button>
+                    </div>
+                </div>
+                <div id="momentsList"></div>
+            </section>
             <section role="tabpanel" id="pane-facts" aria-labelledby="tab-facts" hidden></section>
             <section role="tabpanel" id="pane-settings" aria-labelledby="tab-settings" hidden>
                 <div class="settings-row">
@@ -267,14 +265,19 @@
                 </ul>
                 <p class="credits"><a href="fontes.md">Fontes, créditos e limites</a></p>
             </section>
+            <div class="tabs" role="tablist" aria-label="Seções do menu">
+                <button type="button" role="tab" id="tab-places" aria-controls="pane-places" data-tab="places" data-title="O navio"><i></i>Navio</button>
+                <button type="button" role="tab" id="tab-moments" aria-controls="pane-moments" data-tab="moments" data-title="A viagem"><i></i>Viagem</button>
+                <button type="button" role="tab" id="tab-facts" aria-controls="pane-facts" data-tab="facts" data-title="Curiosidades"><i></i>Curiosidades</button>
+                <button type="button" role="tab" id="tab-settings" aria-controls="pane-settings" data-tab="settings" data-title="Ajustes"><i></i>Ajustes</button>
+            </div>
         </dialog>
 
         <div id="errorOverlay" class="overlay" hidden>
             <div class="overlay-card compact-card">
-                <p class="eyebrow">Não foi possível abrir</p>
-                <h2>O navio não carregou.</h2>
+                <h2>O navio não carregou</h2>
                 <p id="errorText" class="lede">Este laboratório precisa de WebGL 2. Tente um navegador atualizado ou reative a aceleração de hardware.</p>
-                <div class="intro-actions">
+                <div class="retry">
                     <button id="retryButton" class="primary" type="button"><span>Tentar de novo</span></button>
                     <button id="retryLowButton" class="ghost" type="button">Abrir na qualidade Leve</button>
                 </div>
@@ -286,7 +289,7 @@
 
     <script src="/labs/shared.js?v=20" defer></script>
     <script type="module" src="../shared/gfx/check-webgl.js"></script>
-    <script type="module" src="src/main.js?v=3"></script>
+    <script type="module" src="src/main.js?v=4"></script>
 </body>
 
 </html>

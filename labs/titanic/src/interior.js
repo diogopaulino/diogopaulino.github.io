@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { loadGLB, loadJSON, loadImage, tex, BICUBIC } from './assets.js';
 import { glowTex } from './fx.js';
 import { createGrid, pushTriangles } from './collide.js';
+import { buildLift } from './lift.js';
 
 const EYE = 1.64;
 /**
@@ -35,12 +36,19 @@ export const ROOMS = {
     marconi: { name: 'Sala Marconi', deck: 'Convés dos Botes' },
     bridge: { name: 'Ponte de comando', deck: 'Convés dos Botes' },
     boiler: { name: 'Sala de Caldeiras 6', deck: 'Porão' },
+    elevator: { name: 'Elevador', deck: '1ª classe · Conveses A a E' },
     deck: { name: 'Convés dos Botes', deck: 'Ao ar livre · 1ª e 2ª classe' },
     promenade: { name: 'Passeio do Convés A', deck: 'Ao ar livre · 1ª classe' },
     bow: { name: 'Castelo de proa', deck: 'Ao ar livre · tripulação' },
     well: { name: 'Poço de proa', deck: 'Ao ar livre · 3ª classe' },
     aftwell: { name: 'Poço de ré', deck: 'Ao ar livre · 3ª classe' },
     stern: { name: 'Tombadilho, na popa', deck: 'Ao ar livre · 3ª classe' }
+};
+
+/** Passagens que mudam de destino ou nome no passeio. */
+const REROUTE = {
+    reception: { turkish: { to: 'elevator', level: 'D', label: 'Elevador · Conveses A a E', out: Math.PI }, pool: { label: 'Escada · Piscina e Banho Turco' } },
+    staircase: { elevator: { level: 'A' } }
 };
 
 /** Trechos GLSL por tipo de luz assada: leitura, declarações do vértice, corpo do vértice e declarações do fragmento. */
@@ -85,7 +93,7 @@ export function createInterior(renderer, { tier = 'high' } = {}) {
         const s = d.s ?? 1;
         const base = { color: new THREE.Color('#' + (d.c ?? 'ffffff')), side: d.ds ? THREE.DoubleSide : THREE.FrontSide };
         if (d.t && r.maps.has(d.t + '_d')) base.map = tex(d.t + '_d', s, true);
-        if (d.cut) base.alphaTest = .45;
+        if (d.cut) { base.alphaTest = .45; base.alphaToCoverage = true; }
         if (d.e && !d.r) {
             const glow = new THREE.MeshBasicMaterial(base);
             glow.color.multiplyScalar(d.e);
@@ -107,9 +115,10 @@ export function createInterior(renderer, { tier = 'high' } = {}) {
             sh.uniforms.uScale = r.uScale;
             sh.uniforms.uAvg = r.uAvg;
             sh.uniforms.uLM = { value: r.light };
+            sh.uniforms.uPower = r.uPower;
             sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${glsl.vdecl}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${glsl.vbody}`);
-            sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 uScale; uniform float uAvg; ${glsl.fdecl}`)
-                .replace('#include <lights_fragment_maps>', `${CHUNK}\n${glsl.read}\nirradiance += bk*3.14159;\nradiance *= clamp(dot(bk, vec3(.33))/uAvg, .12, 1.4);`);
+            sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 uScale; uniform float uAvg, uPower; ${glsl.fdecl}`)
+                .replace('#include <lights_fragment_maps>', `${CHUNK}\n${glsl.read}\nbk *= uPower;\nirradiance += bk*3.14159;\nradiance *= clamp(dot(bk, vec3(.33))/uAvg, .12, 1.4);`);
         };
         m.customProgramCacheKey = () => 'baked' + kind;
         if (name === 'water') ripple(m);
@@ -141,18 +150,15 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
 
     async function build(id) {
         table ??= await loadJSON('mats.json');
-        const [root, light, meta, maps] = await Promise.all([loadGLB(`rooms/${id}.glb`), loadImage(`rooms/${id}.webp`), loadJSON(`rooms/${id}.json`), loadJSON('tex/index.json')]);
+        if (id === 'elevator') return elevator();
+        const [root, light, meta, maps, doors] = await Promise.all([loadGLB(`rooms/${id}.glb`), loadImage(`rooms/${id}.webp`), loadJSON(`rooms/${id}.json`), loadJSON('tex/index.json'), hinges(id)]);
+        for (const p of meta.portals) Object.assign(p, REROUTE[id]?.[p.to]);
         light.anisotropy = 1;
         light.generateMipmaps = false;
         light.minFilter = THREE.LinearFilter;
-        const r = { id, meta, light, maps: new Set(maps), scene: new THREE.Scene(), uScale: { value: new THREE.Vector3().setScalar(meta.scale) }, uAvg: { value: .35 }, power: 1, glow: [], col: null, marks: [] };
+        const r = shell(id, meta, light, maps);
         const soup = [];
-        const mats = new Map();
-        const get = (n, k) => {
-            const key = k + n;
-            if (!mats.has(key)) mats.set(key, material(n, k, r));
-            return mats.get(key);
-        };
+        const get = palette(r);
         root.updateMatrixWorld(true);
         const protos = {};
         root.traverse((node) => {
@@ -208,8 +214,98 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
             r.scene.add(group);
             r.marks.push({ group, mat, portal, x, y, z });
         }
-        // sonda de reflexão no ponto de partida
-        const [sx, sy, sz] = meta.spawn;
+        for (const o of doors.list) hang(r, get, doors.leaves, o);
+        reflect(r);
+        return r;
+    }
+
+    /** Cômodo vazio: cena, uniformes da luz assada e estado. */
+    function shell(id, meta, light, maps) {
+        return { id, meta, light, maps: new Set(maps), scene: new THREE.Scene(), uScale: { value: new THREE.Vector3().setScalar(meta.scale) }, uAvg: { value: .35 }, uPower: { value: 1 }, power: 1, glow: [], col: null, marks: [], doors: [] };
+    }
+    function palette(r) {
+        const mats = new Map();
+        return (n, k) => {
+            const key = k + n;
+            if (!mats.has(key)) mats.set(key, material(n, k, r));
+            return mats.get(key);
+        };
+    }
+    async function elevator() {
+        const maps = await loadJSON('tex/index.json');
+        const r = shell('elevator', { scale: 1 }, null, maps);
+        await buildLift(r, (scale) => {
+            const lit = { ...r, uScale: { value: new THREE.Vector3().setScalar(scale) } };
+            return { get: palette(lit) };
+        });
+        reflect(r);
+        return r;
+    }
+
+    /** Folhas de porta (doors.glb), compartilhadas por todos os cômodos, e os vãos deste (doors.json). */
+    let leaves = null;
+    async function hinges(id) {
+        leaves ??= Promise.all([loadGLB('doors.glb'), loadJSON('doors.json')]).then(([root, list]) => {
+            const by = {};
+            root.updateMatrixWorld(true);
+            root.traverse((node) => {
+                if (!node.isMesh) return;
+                const [name, mt] = (node.name.includes('__') ? node.name : node.parent.name).split('__');
+                const box = (node.geometry.boundingBox ?? (node.geometry.computeBoundingBox(), node.geometry.boundingBox)).clone().applyMatrix4(node.matrixWorld);
+                const leaf = by[name] ??= { parts: [], w: 0, h: 0 };
+                leaf.parts.push({ geometry: node.geometry, matrix: node.matrixWorld.clone(), mt });
+                leaf.w = Math.max(leaf.w, box.max.x, -box.min.x);
+                leaf.h = Math.max(leaf.h, box.max.y);
+            });
+            return { by, list };
+        }).catch(() => ({ by: {}, list: {} }));
+        const l = await leaves;
+        return { leaves: l.by, list: l.list[id] ?? [] };
+    }
+    /** Pendura uma porta: uma ou duas folhas, com a dobradiça na origem de cada uma. */
+    function hang(r, get, by, o) {
+        const frame = new THREE.Group();
+        frame.position.set(...o.p);
+        frame.rotation.y = o.yaw;
+        r.scene.add(frame);
+        const door = { portal: o.portal, k: 0, to: 0, leaves: [] };
+        for (const side of o.leaves > 1 ? ['e', 'd'] : ['e']) {
+            const leaf = by[`porta_${o.type}_${side}`];
+            if (!leaf) return;
+            const s = side === 'e' ? 1 : -1;
+            const pivot = new THREE.Group();
+            pivot.position.x = -s * o.w / 2;
+            pivot.scale.set(o.w / o.leaves / leaf.w, o.h / leaf.h, 1);
+            for (const part of leaf.parts) {
+                const g = new THREE.BufferGeometry();
+                g.setIndex(part.geometry.index);
+                for (const [k, a] of Object.entries(part.geometry.attributes)) g.setAttribute(k, a);
+                const l = o.l ?? [.3, .3, .3, 0, 0, 0];
+                g.setAttribute('iL0', new THREE.InstancedBufferAttribute(new Float32Array(l.slice(0, 3)), 3));
+                g.setAttribute('iL1', new THREE.InstancedBufferAttribute(new Float32Array(l.slice(3, 6)), 3));
+                const m = new THREE.InstancedMesh(g, get(part.mt, 'p'), 1);
+                m.setMatrixAt(0, part.matrix);
+                m.frustumCulled = false;
+                if (m.material.transparent) m.renderOrder = 4;
+                pivot.add(m);
+            }
+            frame.add(pivot);
+            door.leaves.push({ pivot, s });
+        }
+        r.doors.push(door);
+    }
+    function swing(r, dt) {
+        for (const d of r.doors ?? []) {
+            if (d.k === d.to) continue;
+            d.k = d.to > d.k ? Math.min(d.to, d.k + dt / .75) : Math.max(d.to, d.k - dt / 1.1);
+            const a = d.k * d.k * (3 - 2 * d.k) * 1.5;
+            for (const { pivot, s } of d.leaves) pivot.rotation.y = s * a;
+        }
+    }
+
+    /** Sonda de reflexão no ponto de partida. */
+    function reflect(r) {
+        const [sx, sy, sz] = r.meta.spawn;
         const target = new THREE.WebGLCubeRenderTarget(tier === 'low' ? 128 : 256, { type: THREE.HalfFloatType, generateMipmaps: false });
         const cube = new THREE.CubeCamera(.1, 120, target);
         cube.position.set(sx, sy + 1.9, sz);
@@ -221,7 +317,6 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
             target.dispose();
             r.probe = null;
         };
-        return r;
     }
 
     function load(id) {
@@ -313,9 +408,15 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
         return { point: near ? new THREE.Vector3(near.mark.x, near.mark.y, near.mark.z) : p, portal: near?.mark.portal ?? null };
     }
 
+    /** Chegada pelo elevador: em frente à porta dele, de costas para o poço. */
+    function beside(r) {
+        const p = r.meta.portals.find((q) => q.to === 'elevator');
+        return p && [p.p[0], p.p[1], p.p[2], p.out ?? 0];
+    }
+    /** spawn: [x, y, z, yaw], 'lift' ou nada (ponto de partida do cômodo). */
     async function enter(id, spawn) {
         const r = await load(id);
-        const s = spawn ?? r.meta.spawn;
+        const s = Array.isArray(spawn) ? spawn : (spawn === 'lift' && beside(r)) || r.meta.spawn;
         room = r;
         seat = null;
         flare = 0;
@@ -353,6 +454,8 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
         yaw -= input.dx;
         pitch = Math.max(-1.45, Math.min(1.45, pitch - input.dy));
         dt = Math.min(dt, .06);
+        room.tick?.(dt);
+        swing(room, dt);
         if (flare > 0) { flare = Math.max(0, flare - dt * .8); power(1 + flare * .9); }
         if (seat) {
             seat.t += dt;
@@ -418,7 +521,7 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
     /** Luz do cômodo: 1 acesa, .06 apagada; o clarão da fornalha passa de 1 e volta sozinho. */
     function power(k) {
         room.power = k;
-        room.uScale.value.setScalar(room.meta.scale * k);
+        room.uPower.value = k;
         for (const [m, c] of room.glow) m.color.copy(c).multiplyScalar(k);
         if (room.halo) room.halo.visible = k > .5;
         if (room.scene.environment) room.scene.environmentIntensity = k;
@@ -433,7 +536,7 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
             cache.delete(id);
             job.then((r) => {
                 r.scene.environment?.dispose?.();
-                r.light.dispose();
+                r.light?.dispose();
                 r.scene.traverse((node) => { node.geometry?.dispose?.(); node.dispose?.(); });
             });
             return;
@@ -450,6 +553,15 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
         /** Apaga ou acende as luzes; devolve se ficaram acesas. */
         dim() { flare = 0; power(room.power > .5 ? .06 : 1); return room.power > .5; },
         flash() { flare = 1; },
+        /** Abre a porta de uma passagem; devolve quantos segundos leva (0 se o vão é livre). */
+        openDoor(to) {
+            const i = room.meta.portals.findIndex((p) => p.to === to);
+            const l = (room.doors ?? []).filter((d) => d.portal === i);
+            for (const d of l) d.to = 1;
+            return l.length ? .7 : 0;
+        },
+        /** A porta por onde a pessoa chegou se fecha atrás dela. */
+        closeBehind(origin) { const i = room.meta.portals.findIndex((p) => p.to === origin); for (const d of room.doors ?? []) { d.k = d.portal === i ? 1 : 0; d.to = 0; for (const { pivot, s } of d.leaves) pivot.rotation.y = d.k * s * 1.5; } },
         prepare() { room?.probe?.(); },
         place(x, y, z, yaw_, pitch_ = 0) {
             pos.set(x, y, z);
