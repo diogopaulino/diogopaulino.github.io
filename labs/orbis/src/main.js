@@ -562,7 +562,7 @@ class Orbis {
         const planet = this.data.planets[this.orbitIndex];
         const orbit = this.system.bodies[this.orbitIndex].orbitData;
         this.plotScale = 43 / (orbit.a * (1 + orbit.e));
-        $('#orbitTitle').textContent = 'Órbita de ' + planet.name;
+        $('#orbitTitle').textContent = (planet.name === 'Terra' ? 'Órbita da ' : 'Órbita de ') + planet.name;
         let path = '';
         for (let i = 0; i < 96; i++) {
             const point = orbitPointAtE(orbit, i * Math.PI / 48, this.tmp);

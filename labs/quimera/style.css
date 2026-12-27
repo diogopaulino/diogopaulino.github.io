@@ -659,8 +659,14 @@ footer[data-lab-footer] a {
     }
 
     .slot-face span {
-        font-size: 0.78rem;
-        padding-inline: 0.15rem;
+        font-size: 0.68rem;
+        letter-spacing: -0.02em;
+        padding-inline: 0;
+    }
+
+    .slot-row {
+        grid-template-columns: var(--touch-target) minmax(0, 1fr) var(--touch-target);
+        gap: 1px;
     }
 
     .hud-left {
@@ -707,7 +713,7 @@ footer[data-lab-footer] a {
   .hud-left {
     top: max(4.1rem, calc(var(--safe-top) + 3.3rem));
     left: max(0.55rem, var(--safe-left));
-    width: min(22rem, calc(100vw - 1.1rem));
+    width: min(30rem, calc(100vw - 1.1rem));
     padding: 0.65rem 0.75rem;
   }
 
@@ -869,6 +875,12 @@ li.collection-line { padding-block: 6px; border-top: 1px solid var(--line-soft);
     footer[data-lab-footer] { display: none !important; }
 }
 @media (min-width: 901px) {
+    .hint span {
+        display: inline-block;
+        margin-left: .7em;
+        white-space: nowrap;
+    }
+
     .hint {
         inset: auto max(1rem, var(--safe-right)) calc(var(--safe-bottom) + 9rem) auto;
         transform: none;

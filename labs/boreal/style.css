@@ -133,18 +133,18 @@ body[data-state="photo"] .game-shell > header { display: none; }
     text-align: center; text-shadow: 0 1px 3px rgb(0 0 0 / 0.75), 0 0 14px rgb(0 0 0 / 0.5);
 }
 .goal p { font-size: 1.12rem; font-weight: 600; line-height: 1.3; text-wrap: balance; }
-.goal p b { color: var(--aurora); font-variant-numeric: tabular-nums; margin-left: 0.25rem; }
+.goal p b { color: var(--aurora); font-variant-numeric: lining-nums tabular-nums; margin-left: 0.25rem; }
 .goal-bar { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0.6rem; width: min(17rem, 100%); margin: 0.5rem auto 0; font-size: 0.86rem; font-weight: 600; }
 .goal-bar + .goal-bar { margin-top: 0.2rem; }
 .goal-bar--heat .fill { --c: var(--sun); }
-.timer { display: block; margin-top: 0.15rem; font: 800 1.9rem/1.1 'Syne', sans-serif; font-variant-numeric: tabular-nums; }
+.timer { display: block; margin-top: 0.15rem; font: 800 1.9rem/1.1 'Syne', sans-serif; font-variant-numeric: lining-nums tabular-nums; }
 .timer[data-low] { color: var(--danger); }
 .fill { position: relative; display: block; height: 7px; border-radius: 4px; overflow: hidden; background: rgb(8 11 26 / 0.6); }
 .fill::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--c, var(--aurora)); transform: scaleX(var(--v, 1)); transform-origin: left; }
 .vitals { position: absolute; left: calc(1.3rem + var(--safe-left)); bottom: calc(1.2rem + var(--safe-bottom)); width: 13.5rem; text-shadow: 0 1px 3px rgb(0 0 0 / 0.8); }
 .gauge { margin-bottom: 0.5rem; font-size: 0.92rem; color: var(--text); }
-.gauge b { font: 800 2.1rem/1 'Syne', sans-serif; font-variant-numeric: tabular-nums; }
-.gauge span { margin-left: 0.6rem; font-variant-numeric: tabular-nums; }
+.gauge b { font: 800 2.1rem/1 'Syne', sans-serif; font-variant-numeric: lining-nums tabular-nums; }
+.gauge span { margin-left: 0.6rem; font-variant-numeric: lining-nums tabular-nums; }
 .bar { display: grid; grid-template-columns: 3.6rem minmax(0, 1fr); align-items: center; font-size: 0.86rem; font-weight: 600; min-height: 1.35rem; }
 .bar--health .fill { --c: #f4f7ff; }
 .bar--health .fill[data-low] { --c: var(--danger); }
@@ -159,7 +159,7 @@ body[data-state="photo"] .game-shell > header { display: none; }
 .mark i::before { content: ""; position: absolute; inset: 2px; border: 2.5px solid var(--c); transform: rotate(45deg); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35); }
 .mark[data-out] i::before { inset: 0; border: 0; box-shadow: none; transform: none; background: var(--c); clip-path: polygon(100% 50%, 15% 0, 38% 50%, 15% 100%); }
 .mark span { position: absolute; top: 14px; left: 0; transform: translateX(-50%); display: grid; justify-items: center; white-space: nowrap; font-size: 0.82rem; line-height: 1.2; font-weight: 600; text-shadow: 0 1px 3px #000, 0 0 6px rgb(0 0 0 / 0.7); }
-.mark small { font-size: 0.78rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.mark small { font-size: 0.78rem; font-weight: 500; font-variant-numeric: lining-nums tabular-nums; }
 .reticle, .lock { position: absolute; left: 0; top: 0; width: 0; height: 0; }
 .reticle::before { content: ""; position: absolute; width: 26px; height: 26px; margin: -13px; border-radius: 50%; border: 1.5px solid rgb(238 243 251 / 0.75); box-shadow: 0 0 4px rgb(0 0 0 / 0.5); }
 .reticle::after { content: ""; position: absolute; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: #fff; }
@@ -189,7 +189,8 @@ body[data-state="photo"] .game-shell > header { display: none; }
 .cine::before, .cine::after { content: ""; position: absolute; inset-inline: 0; height: clamp(2rem, 9vh, 5.5rem); background: #05070f; }
 .cine::before { top: 0; }
 .cine::after { bottom: 0; }
-.title-card { position: absolute; left: max(6vw, calc(1rem + var(--safe-left))); right: 1rem; top: 50%; transform: translateY(-60%); text-shadow: 0 2px 18px rgb(0 0 0 / 0.55); animation: card 4.6s both; }
+.title-card { position: absolute; left: max(6vw, calc(1rem + var(--safe-left))); right: 1rem; top: 50%; transform: translateY(-60%); text-shadow: 0 2px 18px rgb(0 0 0 / 0.7), 0 0 4px rgb(0 0 0 / 0.6); animation: card 4.6s both; }
+.title-card::before { content: ""; position: absolute; z-index: -1; inset: -5rem -1rem -5rem -10rem; background: radial-gradient(closest-side, rgb(4 8 20 / 0.72), rgb(4 8 20 / 0.45) 55%, transparent); }
 .title-card p { font-size: clamp(0.95rem, 2vw, 1.15rem); font-weight: 600; }
 .title-card h2 { margin-top: 0.4rem; font-size: clamp(2.3rem, 7vw, 5rem); line-height: 1; max-width: 12ch; }
 @keyframes card { 0% { opacity: 0; } 16%, 82% { opacity: 1; } 100% { opacity: 0; } }

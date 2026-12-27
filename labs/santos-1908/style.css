@@ -98,7 +98,8 @@ button {
     left: 0;
     right: 0;
     z-index: 30;
-    padding: var(--safe-top) var(--safe-right) 0 var(--safe-left);
+    max-width: none;
+    padding: max(0.6rem, var(--safe-top)) max(1rem, var(--safe-right)) 0 max(1rem, var(--safe-left));
     pointer-events: auto;
 }
 
@@ -250,7 +251,7 @@ button {
     margin: 0;
     font-size: 0.8rem;
     color: var(--text-dim);
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: lining-nums tabular-nums;
     display: flex;
     gap: 0.45rem;
     align-items: center;
@@ -625,7 +626,7 @@ body[data-state='ready'] .hud {
 }
 
 .readout small {
-    font-size: 0.62rem;
+    font-size: 0.7rem;
     letter-spacing: 0.12em;
     text-transform: uppercase;
     color: var(--text-dim);

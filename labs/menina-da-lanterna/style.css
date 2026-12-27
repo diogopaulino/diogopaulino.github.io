@@ -58,7 +58,7 @@ button, input, select { font: inherit; color: inherit; }
 button { background: none; border: 0; cursor: pointer; }
 
 .mono {
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: lining-nums tabular-nums;
     font-feature-settings: 'tnum' 1;
 }
 
@@ -335,12 +335,16 @@ body[data-state="playing"] .game-shell > header .app-logo {
     bottom: calc(6.5rem + var(--safe-bottom));
     translate: -50% 0;
     margin: 0;
+    width: max-content;
     max-width: min(540px, 86vw);
+    padding: 0.45rem 1.05rem;
+    border-radius: 12px;
+    background: var(--panel-strong);
     text-align: center;
+    text-wrap: balance;
     font-family: 'Cormorant Garamond', Georgia, serif;
     font-size: 1.15rem;
     color: var(--parchment);
-    text-shadow: 0 2px 18px #000;
     opacity: 0;
     pointer-events: none;
 }
@@ -982,7 +986,7 @@ kbd {
         font-size: 0.66rem;
     }
 
-    .message { bottom: calc(8.8rem + var(--safe-bottom)); font-size: 0.98rem; max-width: min(360px, 46vw); }
+    .message { bottom: calc(1rem + var(--safe-bottom)); font-size: 0.98rem; max-width: min(360px, 46vw); }
     .prompt { bottom: calc(7.2rem + var(--safe-bottom)); font-size: 0.8rem; }
 
     .stick { width: 104px; height: 104px; bottom: calc(0.9rem + var(--safe-bottom)); }
@@ -1095,7 +1099,7 @@ kbd {
     font-weight: 700;
     color: var(--gold);
 }
-.guide small { font-size: 0.8rem; color: var(--parchment); font-variant-numeric: tabular-nums; }
+.guide small { font-size: 0.8rem; color: var(--parchment); font-variant-numeric: lining-nums tabular-nums; }
 @keyframes guideIn { from { opacity: 0; } to { opacity: 1; } }
 
 .stealth { top: calc(12rem + var(--safe-top)); }

@@ -164,7 +164,7 @@ header[data-lab-header] .subtitle {
     display: none;
 }
 
-header[data-lab-header] .theme-toggle {
+header[data-lab-header] :is(.lab-icon-btn, .theme-toggle) {
     border-radius: 0;
     border-color: #fff #808080 #808080 #fff;
     background: #c0c0c0;
@@ -1823,7 +1823,9 @@ noscript {
 
     .wa-eq-preamp input[type="range"] {
         position: static;
-        width: 100% !important;
+        flex: 1 1 0;
+        min-width: 0;
+        width: 0 !important;
         transform: none;
     }
 

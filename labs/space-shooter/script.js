@@ -453,6 +453,34 @@ function initEnemies() {
     enemyDirection = 1;
 }
 
+// A Press Start 2P encolhe as maiúsculas acentuadas (É, Á) para caber na matriz
+// 8×8. Aqui a letra sai inteira e o acento é desenhado acima, no mesmo pixel.
+const ACCENTS = {
+    '\u0301': [[4, -2], [3, -1]],
+    '\u0302': [[3, -2], [2, -1], [4, -1]],
+    '\u0303': [[2, -1], [3, -2], [4, -1], [5, -2]],
+    '\u0327': [[3, 8], [2, 9]]
+};
+
+function fillPixelText(text, x, y, size) {
+    const letters = [...text.normalize('NFD')].reduce((out, char) => {
+        if (ACCENTS[char]) out[out.length - 1].accent = ACCENTS[char];
+        else out.push({ char });
+        return out;
+    }, []);
+    size = Math.min(size, (gameWidth - 24) / letters.length);
+    const left = x - letters.length * size / 2;
+    const unit = size / 8;
+    ctx.font = `${size}px 'Press Start 2P', monospace`;
+    ctx.textAlign = 'left';
+    letters.forEach(({ char, accent }, i) => {
+        ctx.fillText(char, left + i * size, y);
+        for (const [col, row] of accent || []) {
+            ctx.fillRect(left + (i * 8 + col) * unit, y - size / 2 + row * unit, unit, unit);
+        }
+    });
+}
+
 function showBanner(text, color = '#59f3ff') {
     banner.text = text;
     banner.color = color;
@@ -1408,11 +1436,9 @@ function draw() {
         ctx.globalAlpha = alpha;
         ctx.fillStyle = 'rgba(3, 4, 10, 0.72)';
         ctx.fillRect(0, gameHeight * 0.42 - size, gameWidth, size * 2);
-        ctx.font = `${size}px 'Press Start 2P', monospace`;
-        ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = banner.color;
-        ctx.fillText(banner.text, gameWidth / 2, gameHeight * 0.42, gameWidth - 24);
+        fillPixelText(banner.text, gameWidth / 2, gameHeight * 0.42, size);
         ctx.globalAlpha = 1;
     }
     ctx.restore();

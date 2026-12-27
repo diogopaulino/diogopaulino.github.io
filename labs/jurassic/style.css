@@ -15,9 +15,9 @@
 
     --text: oklch(94% 0.02 95);
     --text-soft: oklch(78% 0.03 95);
-    --text-dim: oklch(60% 0.03 90);
+    --text-dim: oklch(78% 0.03 90);
 
-    --panel: color-mix(in srgb, oklch(14% 0.03 145) 68%, transparent);
+    --panel: color-mix(in srgb, oklch(14% 0.03 145) 80%, transparent);
     --panel-strong: color-mix(in srgb, oklch(11% 0.03 145) 86%, transparent);
     --line: color-mix(in srgb, var(--amber) 32%, transparent);
     --line-soft: color-mix(in srgb, var(--fog) 14%, transparent);
@@ -61,7 +61,7 @@ button, input, select { font: inherit; color: inherit; }
 button { background: none; border: 0; cursor: pointer; }
 
 .mono {
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: lining-nums tabular-nums;
     font-feature-settings: 'tnum' 1;
 }
 

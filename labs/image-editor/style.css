@@ -1044,8 +1044,40 @@ input[type="range"]:disabled {
         overflow: visible;
     }
 
+    .controls-area {
+        overflow-y: auto;
+    }
+
+    .controls-area .tabs {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        flex: none;
+        margin-top: 0;
+        border-radius: 0 0 14px 14px;
+    }
+
+    .controls-area .tab-content {
+        flex: none;
+        overflow: visible;
+    }
+
     .actions {
-        padding: 8px 12px;
+        display: contents;
+    }
+
+    .actions-row {
+        padding: 0 12px 8px;
+    }
+
+    .export-row {
+        position: sticky;
+        bottom: 0;
+        z-index: 2;
+        margin-top: auto;
+        padding: 6px 12px max(6px, env(safe-area-inset-bottom, 0px));
+        border-top: 1px solid var(--border-subtle);
+        background: var(--ed-panel);
     }
 
     .upload-btn {

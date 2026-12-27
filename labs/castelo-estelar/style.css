@@ -232,6 +232,13 @@ body[data-state="intro"] .game-shell > header .app-logo {
     opacity: 0;
 }
 
+/* No retrato estreito o nome quebrava em duas linhas em cima do feixe e da missão. */
+@media (max-width: 600px) and (orientation: portrait) {
+    body:is([data-state="explore"], [data-state="paused"]) .game-shell > header .app-logo {
+        display: none;
+    }
+}
+
 /* Invisível mas ainda clicável: some de verdade durante a abertura e o passeio. */
 body[data-state="intro"] .lab-foot,
 body[data-state="explore"] .lab-foot,
@@ -698,7 +705,7 @@ kbd {
 
 .quest-chip b {
     color: var(--gold);
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: lining-nums tabular-nums;
 }
 
 .quest-pips {
@@ -765,12 +772,13 @@ kbd {
     font-weight: 600;
     letter-spacing: 0.04em;
     color: var(--gold);
+    white-space: nowrap;
 }
 
 .guide small {
     font-size: 0.76rem;
     color: var(--text-soft);
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: lining-nums tabular-nums;
 }
 
 .toast {

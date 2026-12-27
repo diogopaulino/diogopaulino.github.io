@@ -2336,6 +2336,9 @@
         ctx.font = `600 ${Math.round(11 * Math.max(0.9, uiK))}px "Space Grotesk", sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
+        ctx.strokeStyle = 'rgba(4, 6, 18, 0.82)';
+        ctx.lineWidth = 3;
+        ctx.lineJoin = 'round';
         let placed = 0;
         for (let k = 0; k < order.length; k++) {
             const b = B[order[k]];
@@ -2345,11 +2348,12 @@
             if (x < 0 || x > width || y < 0 || y > height) continue;
             let clash = false;
             for (let q = 0; q < placed; q++) {
-                if (Math.abs(labelX[q] - x) < 46 && Math.abs(labelY[q] - y) < 13) { clash = true; break; }
+                if (Math.abs(labelX[q] - x) < 46 && Math.abs(labelY[q] - y) < 17) { clash = true; break; }
             }
             if (clash && selected !== b) continue;
             if (placed < labelX.length) { labelX[placed] = x; labelY[placed] = y; placed++; }
             ctx.fillStyle = selected === b ? 'rgba(253, 230, 138, 0.95)' : 'rgba(255,255,255,0.72)';
+            ctx.strokeText(b.name, x, y);
             ctx.fillText(b.name, x, y);
         }
         ctx.textBaseline = 'alphabetic';

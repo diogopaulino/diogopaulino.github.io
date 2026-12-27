@@ -675,9 +675,10 @@ function drawChart(now) {
         ctx.globalAlpha = 0.8;
         ctx.font = '600 10px Outfit, system-ui, sans-serif';
         ctx.fillStyle = text;
-        ctx.textAlign = 'center';
+        const flip = bx + 40 > width - pad.r;
+        ctx.textAlign = flip ? 'right' : 'left';
         ctx.textBaseline = 'top';
-        ctx.fillText('cama', bx, pad.t + 2);
+        ctx.fillText('dormir', bx + (flip ? -5 : 5), pad.t + 2);
         ctx.restore();
     }
 

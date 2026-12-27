@@ -258,11 +258,10 @@ body[data-state="paused"] .lab-foot { visibility: hidden; pointer-events: none; 
 
 .hud-label {
     font-family: var(--font-display);
-    font-size: 0.55rem;
-    letter-spacing: 0.18em;
+    font-size: 0.66rem;
+    letter-spacing: 0.1em;
     text-transform: uppercase;
     color: var(--neon-b);
-    opacity: 0.9;
 }
 
 .hud-unit {
@@ -454,7 +453,7 @@ body[data-state="paused"] .lab-foot { visibility: hidden; pointer-events: none; 
     background: rgba(0, 0, 0, 0.35);
 }
 
-.dash-gear .hud-label { font-size: 0.45rem; letter-spacing: 0.12em; }
+.dash-gear .hud-label { font-size: 0.56rem; letter-spacing: 0.02em; }
 
 .dash-gear strong {
     font-size: 1.7rem;
@@ -1238,7 +1237,7 @@ kbd {
     .radio-panel { display: none; }
     .goal-track { width: 100%; padding: 0.3rem 0.65rem; }
     .score-panel { min-width: 0; padding: 0.4rem 0.6rem; }
-    .score-row .hud-label { font-size: 0.48rem; letter-spacing: 0.08em; }
+    .score-row .hud-label { font-size: 0.6rem; letter-spacing: 0.04em; }
     .score-row strong { font-size: 0.82rem; }
 
     .dash,
@@ -1281,7 +1280,7 @@ kbd {
     .radio-panel { display: none; }
     .panel { padding: 0.3rem 0.55rem; }
     .score-row strong { font-size: 0.8rem; }
-    .score-row .hud-label { font-size: 0.48rem; }
+    .score-row .hud-label { font-size: 0.6rem; }
     .dash,
     .hud.is-touch .dash {
         justify-self: start;

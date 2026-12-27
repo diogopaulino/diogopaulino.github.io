@@ -244,6 +244,34 @@ body[data-state="play"] .lab-foot { display: none; }
 .vital, .location > span:last-child { color: var(--paper-soft); }
 meter, meter::-webkit-meter-bar { background: rgba(10,12,11,.5); }
 
+.location, .mission, .vitals, .weapon-hud, .message, .prompt { background: rgba(12,15,15,.58); border-radius: 12px; }
+.location { padding: .45rem .7rem; }
+.mission { padding: .55rem .8rem; }
+.vitals { box-sizing: content-box; padding: .5rem .65rem; }
+.vital { font-size: .68rem; grid-template-columns: 52px 1fr; }
+.ride-info, .weapon-hud div, .weapon-hud > span:last-child { color: var(--paper-soft); }
+.weapon-hud { padding: .45rem .75rem; }
+.message { padding: .5rem .9rem; }
+.prompt { padding: .35rem .8rem; color: var(--paper-soft); }
+@media (pointer: coarse) and (orientation: portrait) {
+    .touch-buttons { grid-template-columns: repeat(2, 78px); }
+    .stick span { color: var(--paper-soft); font-size: .66rem; bottom: 6px; }
+    .interaction { bottom: calc(126px + 8.3rem + var(--safe-bottom)); }
+    .message { bottom: calc(126px + 11.8rem + var(--safe-bottom)); }
+}
+@media (max-width: 600px) {
+    .location { max-width: calc(100vw - 9rem); }
+    .location strong { font-size: .94rem; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+    .mission { width: min(280px, 38vw); }
+    .location { max-width: 28vw; }
+    .location strong { font-size: .9rem; }
+    .vitals { width: 104px; }
+    .pad { font-size: .58rem; letter-spacing: 0; }
+    .touch-buttons { grid-template-columns: repeat(4, 62px); }
+}
+
 /* --- 2026-11 · como jogar em três passos (teclado e toque) e botões grandes --- */
 .howto { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .7rem; margin: 1.6rem 0 1.1rem; padding: 1rem 0; border-top: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); list-style: none; }
 .howto li { display: flex; align-items: center; gap: .7rem; min-width: 0; }

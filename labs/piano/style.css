@@ -807,8 +807,13 @@ body {
     width: auto;
   }
 
+  .sliders-group {
+    gap: 1.1rem;
+  }
+
   .slider {
-    grid-template-columns: auto 80px 2.4rem;
+    flex: 0 0 auto;
+    grid-template-columns: max-content 80px 2.6rem;
   }
 
   .sustain-btn {

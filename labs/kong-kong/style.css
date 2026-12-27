@@ -68,6 +68,7 @@ body.kong-lab {
 }
 
 .kong-lab .back-link,
+.kong-lab .lab-icon-btn,
 .kong-lab .theme-toggle {
     color: rgba(255, 246, 234, 0.82);
     border-color: rgba(255, 246, 234, 0.14);
@@ -94,8 +95,8 @@ body.kong-lab {
     align-items: center;
     gap: 1rem;
     padding: 0 1rem;
-    color: rgba(255, 246, 234, 0.42);
-    font: 700 0.58rem/1 "Nunito", system-ui, sans-serif;
+    color: rgba(255, 246, 234, 0.66);
+    font: 700 0.68rem/1.3 "Nunito", system-ui, sans-serif;
     letter-spacing: 0.18em;
 }
 
@@ -125,7 +126,7 @@ body.kong-lab {
 
 .rail-bottom p {
     margin: 0;
-    max-width: min(70ch, 100%);
+    max-width: min(90ch, 100%);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: normal;
@@ -615,6 +616,11 @@ body.kong-lab {
 
 .kong-lab footer {
     margin-top: 1.1rem;
+    border-top-color: rgba(255, 246, 234, 0.1);
+}
+
+.kong-lab footer a {
+    color: rgba(255, 246, 234, 0.72);
 }
 
 @media (hover: none) and (pointer: coarse) {
@@ -658,7 +664,7 @@ body.kong-lab {
        os botões nunca cobrem o que o jogador precisa ver. */
     .stage {
         aspect-ratio: auto;
-        min-height: max(calc((100vw - 1.2rem) * 0.5625 + 10rem), min(60dvh, 500px));
+        min-height: calc((100vw - 1.2rem) * 0.5625 + clamp(13rem, 32dvh, 15.5rem));
         background: linear-gradient(180deg, #102010 0%, #0c1a0c 100%);
     }
 
@@ -673,24 +679,24 @@ body.kong-lab {
     }
 
     .pad-btn {
-        min-width: 58px;
-        min-height: 58px;
-        font-size: 1.05rem;
+        min-width: clamp(54px, 15vw, 68px);
+        min-height: clamp(54px, 15vw, 68px);
+        font-size: 1.1rem;
     }
 
     .pad-sm {
-        min-width: 50px;
-        min-height: 50px;
+        min-width: clamp(48px, 14vw, 60px);
+        min-height: clamp(48px, 14vw, 60px);
     }
 
     .pad-jump {
-        min-width: 78px;
-        min-height: 78px;
+        min-width: clamp(72px, 20.5vw, 90px);
+        min-height: clamp(72px, 20.5vw, 90px);
     }
 
     .pad-roll {
-        min-width: 64px;
-        min-height: 64px;
+        min-width: clamp(56px, 16vw, 70px);
+        min-height: clamp(56px, 16vw, 70px);
     }
 
     .actions {
@@ -717,7 +723,7 @@ body.kong-lab {
 
     .rail-bottom p {
         white-space: normal;
-        font-size: 0.62rem;
+        font-size: 0.74rem;
         letter-spacing: 0;
     }
 

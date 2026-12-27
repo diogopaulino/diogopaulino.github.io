@@ -2,7 +2,7 @@
    Image Optimizer — estilos
    ========================================================= */
 :root {
-    --ok: #16a34a;
+    --ok: #15803d;
     --warn: #d97706;
     --err: #dc2626;
     --panel: var(--bg-card);
@@ -319,10 +319,15 @@ input[type="range"] {
     cursor: pointer;
 }
 
+input[type="range"]:focus-visible {
+    outline-offset: -2px;
+    border-radius: 12px;
+}
+
 .range-ticks {
     display: flex;
     justify-content: space-between;
-    margin-top: -0.5rem;
+    margin-top: 0.1rem;
     font-size: 0.72rem;
     color: var(--text-tertiary);
 }

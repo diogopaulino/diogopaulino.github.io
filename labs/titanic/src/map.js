@@ -81,6 +81,7 @@ export async function createMap() {
             let dx = align === 'left' ? 9 : align === 'right' ? -9 : 0;
             const over = align === 'left' ? x + dx + g.measureText(name).width - w + 6 : 0;
             if (over > 0 && x < w) { dx -= over; y += name === 'Southampton' ? -10 : 13; }     // rótulo que não cabe à direita recua e sai da linha do ponto
+            if (align === 'right' && x < w + 12) dx = Math.min(dx, w - 6 - x);
             g.lineWidth = 3;
             g.strokeStyle = 'rgba(8,18,28,.85)';
             g.strokeText(name, x + dx, y + 4);
