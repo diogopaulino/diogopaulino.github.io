@@ -1,6 +1,6 @@
 /**
  * Vida na orla: gente de verdade (avatares de avatars.js na multidão instanciada de crowd.js,
- * marcha procedural do kit gfx/human) — pedestres no calçadão, no passeio da praia, nos
+ * movimento capturado de pessoas reais, motion.js) — pedestres no calçadão, no passeio da praia, nos
  * caminhos do jardim e na calçada dos prédios, corredores, ciclistas na ciclovia, gente nos
  * bancos, nas mesas dos quiosques, nas cadeiras e cangas da praia, rodas de conversa,
  * banhistas com água pela cintura, cães na guia (dogs.js) e gaivotas/urubus planando.
@@ -24,8 +24,9 @@
  *
  * Regras:
  *   - quem anda segue um "trilho" z = f(x); a fase da marcha avança com a distância
- *     (um ciclo a cada 1,4 m andando, 2,3 m correndo, vezes altura/1,75) → o pé não desliza;
- *   - velocidades: caminhada 1,0–1,45 m/s, trote 2,6–3,9 m/s, bike 4,6–7,2 m/s (16–26 km/h);
+ *     (um laço da captura a cada `ciclo` m, vezes a escala da pessoa) → o pé não desliza;
+ *   - cada um anda no próprio jeito: a tomada é sorteada e a velocidade é a natural dela ±6 %
+ *     (0,7–1,6 m/s andando, 2,3–3,3 correndo); bike 4,6–7,2 m/s (16–26 km/h);
  *   - mão brasileira no calçadão (+z indo para leste) e ninguém atravessa o visitante — abre
  *     ~0,9 m de lado e reduz o passo
  *       v = v_cruzeiro · clamp((distância − 0,6) / 2,5, 0,25, 1);
@@ -34,7 +35,7 @@
  *   - ciclistas freiam para o visitante na ciclovia: v = v_cruzeiro · clamp((vão − 1,5) / 6, 0, 1);
  *   - gente: 17 avatares; cada pessoa sorteia altura (92–102 % da do avatar; crianças
  *     80–100 %), compleição (95–107 %) e o giro de matiz das cores frias da roupa (±0,8 rad);
- *   - cães: 1 a cada ~9 pedestres (teto 10 · 6 · 3), 0,7–1 m à frente do dono, do lado de fora;
+ *   - cães: 1 a cada ~5 pedestres (teto 18 · 11 · 4), dez raças em rodízio, 0,7–1 m à frente do dono, do lado de fora;
  *     a guia é uma parábola de 4 trechos entre a mão e a coleira;
  *   - à noite a areia e o mar esvaziam (quem toma sol ou banho some com night > 0,6);
  *   - alcance: ao nível da rua a pessoa some depois de ~140 m (< 5 px), mais longe em voo;
@@ -43,7 +44,8 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { pose, ride, stride } from './people.js';
+import { pose, ride, stride, takeOf } from './people.js';
+import { clipOf, loadMotion, motionReady, play } from './motion.js';
 import { Crowd } from './crowd.js';
 import { loadAvatar, loadAvatarIndex, addCrowdKind, crowdHeight } from './avatars.js';
 import { dogRig, dogStride, poseDog } from './dogs.js';
@@ -178,7 +180,7 @@ export function createLife(quality) {
     const nWalk = Math.round(total * 0.45);
     const nSpot = Math.round(total * (low ? 0.55 : 0.95));
     const nBike = Math.max(2, Math.round((quality.cyclists * 2 * RC) / OLD_LENGTH));
-    const nDog = Math.min(low ? 3 : quality.id === 'medium' ? 6 : 10, Math.floor(nWalk / 9));
+    const nDog = Math.min(low ? 4 : quality.id === 'medium' ? 11 : 18, Math.floor(nWalk / 5));
     const crowd = new Crowd(nWalk + nSpot + nBike + nDog, low);
     root.add(crowd.root);
     const HAND_R = crowd.joints.findIndex((j) => j.bone.name === 'handR');
@@ -193,6 +195,7 @@ export function createLife(quality) {
     // de perto (< 7 m) o nível alto mostra a malha original; os outros ficam em dois níveis
     const lods = quality.id === 'high' ? [0, 1, 2] : [1, 2];
     const t0 = performance.now();
+    loadMotion();
     const ready = loadAvatarIndex(new URL('../assets/gente/index.json', import.meta.url).href).then((list) => {
         const wanted = new Set(Object.values(ROSTER).flat());
         return Promise.all(list.filter((it) => wanted.has(it.id)).map(async (it) => {
@@ -205,7 +208,9 @@ export function createLife(quality) {
         }));
     }).then(() => { stats.ms = Math.round(performance.now() - t0); })
         .catch((error) => console.warn('Vida: avatares indisponíveis.', error));
-    for (const breed of nDog ? ['beagle', 'pastor'] : []) {
+    // vira-lata caramelo primeiro; no nível leve, quatro raças
+    const BREEDS = ['caramelo', 'labrador', 'salsicha', 'poodle', 'pastor', 'pug', 'collie', 'beagle', 'husky', 'chocolate'].slice(0, nDog);
+    for (const breed of BREEDS) {
         loadAvatar(new URL(`../assets/caes/${breed}.bin`, import.meta.url).href).then((avatar) => {
             addCrowdKind(crowd, breed, avatar, lods);
             rigs.set(breed, dogRig(avatar.meta));
@@ -233,8 +238,28 @@ export function createLife(quality) {
         _look.tint[2] = 0.84 + 0.2 * hash(p.who, 5);
         crowd.dress(p.h, _look);
         p.scale = p.h.object.scale.y;
+        p.sex = avatar.info.sexo;
         p.ready = true;
         return true;
+    }
+
+    const WALK_TAKES = ['walk1', 'walk2', 'walk3', 'walk1', 'walk5', 'walk4', 'walk6', 'walk2'];
+    /** Jeito de andar da pessoa e, para quem puxa o passo, a velocidade natural dele. */
+    function gait(w) {
+        const r = hash(w.who, 6);
+        const old = w.child ? 'walk1' : WALK_TAKES[Math.floor(r * WALK_TAKES.length)];
+        w.take = clipOf(w.sex, w.run ? (r < 0.6 ? 'jog' : 'run') : old);
+        w.rest = clipOf(w.sex, 'idle1');
+        if (!w.mate) w.speed = w.take.speed * w.scale * (0.94 + 0.12 * hash(w.who, 7));
+    }
+    /** Passo da tomada na velocidade atual; ao frear a passada encurta e o corpo volta ao repouso. */
+    function step(w, dt, t) {
+        const r = w.cur / (w.take.speed * w.scale);
+        const short = Math.min(1, r);
+        w.phase += (w.cur * dt) / (w.take.ciclo * w.scale * (0.5 + 0.5 * short) * Math.max(1, r) ** 0.5);
+        if (r > 0.92) return play(w.h, w.take, w.phase);
+        play(w.h, w.rest, t / w.rest.dur);
+        play(w.h, w.take, w.phase, short ** 0.7);
     }
 
     // ---------- trilhos de quem anda (z canônico em função de x) ----------
@@ -298,6 +323,7 @@ export function createLife(quality) {
         w.gen++;
         identify(w, w.id * 131 + w.gen, w.child ? ROSTER.kids : w.run ? ROSTER.sport : w.lane.beach ? ROSTER.beach : ROSTER.street);
         w.seen = false;
+        w.take = null;
     };
     walkers.forEach(renew);
 
@@ -305,11 +331,11 @@ export function createLife(quality) {
     const dogs = [];
     for (let i = 0; i < walkers.length && dogs.length < nDog; i++) {
         const w = walkers[i];
-        if (w.mate || w.run || w.lane.beach || i % 3) continue;
+        if (w.mate || w.run || w.lane.beach || w.child || i % 2) continue;
         const next = walkers[i + 1];
         const side = next?.mate === w ? -Math.sign(next.off - w.off) : w.off >= 0 ? 1 : -1;
         w.dog = {
-            h: crowd.add(), breed: dogs.length % 3 === 2 ? 'pastor' : 'beagle', side, seed: rnd() * 40,
+            h: crowd.add(), breed: BREEDS[dogs.length % BREEDS.length], side, seed: rnd() * 40,
             size: 0.9 + rnd() * 0.18, shade: 0.82 + rnd() * 0.2, phase: 0, rig: null
         };
         dogs.push(w.dog);
@@ -390,6 +416,13 @@ export function createLife(quality) {
         s.t0 = hash(who, 9) * 40;
         identify(s, who, roster);
     }
+    // celular na palma de quem lê mensagem ou fala
+    const phones = new THREE.InstancedMesh(new THREE.BoxGeometry(0.07, 0.145, 0.009), new THREE.MeshStandardMaterial({ color: 0x15181c, roughness: 0.25, metalness: 0.4 }), 16);
+    phones.frustumCulled = false;
+    phones.count = 0;
+    root.add(phones);
+    const grip = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.35, Math.PI / 2, 0)).setPosition(0.03, -0.1, 0.035);
+
     // ---------- bolas em jogo (futevôlei e frescobol) ----------
     const MAX_BALLS = 24;
     const balls = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshStandardMaterial({ roughness: 0.6 }), MAX_BALLS);
@@ -632,6 +665,7 @@ export function createLife(quality) {
 
         crowd.begin();
         leashCount = 0;
+        let phoneCount = 0;
 
         // ---------- pedestres e corredores ----------
         for (let i = 0; i < walkers.length; i++) {
@@ -653,7 +687,7 @@ export function createLife(quality) {
                 w.x = fx - R + mod(w.x - (fx - R), span);
                 renew(w);
             }
-            w.phase += (w.cur * dt * Math.PI * 2) / ((w.run ? WALK.cycleRun : WALK.cycleWalk) * w.scale);
+            if (!w.take && motionReady() && w.ready) gait(w);
             if (Math.abs(w.x - cam.x) > maxDist || (!w.ready && !dress(w))
                 || w.x < WALK_WEST + 6 || w.x > WALK_EAST - 6 || !w.lane.ok(w.x) || (w.lane.beach && night > 0.6)) {
                 w.seen = false;
@@ -678,7 +712,11 @@ export function createLife(quality) {
             o.rotation.y = w.yaw;
             const distance = sight(o.position);
             if (distance < 0) continue;
-            stride(w.h, w.phase, w.cur);
+            if (w.take) step(w, dt, t);
+            else {
+                w.phase += (w.cur * dt) / ((w.run ? WALK.cycleRun : WALK.cycleWalk) * w.scale);
+                stride(w.h, w.phase * Math.PI * 2, w.cur);
+            }
             if (w.dog) {
                 // o braço da guia vai meio dobrado à frente
                 const right = w.dog.side * w.dir > 0;
@@ -704,10 +742,16 @@ export function createLife(quality) {
             o.rotation.y = p.ry;
             const distance = sight(o.position);
             if (distance < 0) continue;
-            pose(p.h, p.mode, t + p.t0);
+            pose(p.h, p.mode, t + p.t0, p.sex, p.who >>> 0);
             crowd.write(p.h);
             crowd.show(p.h, distance, casts);
+            if (p.mode === 'phone' && phoneCount < phones.instanceMatrix.count && distance < 40 && takeOf('phone', p.sex, p.who >>> 0)) {
+                phones.setMatrixAt(phoneCount++, m.multiplyMatrices(crowd.joints[HAND_R].world, grip));
+            }
         }
+        phones.count = phoneCount;
+        phones.visible = phoneCount > 0;
+        phones.instanceMatrix.needsUpdate = phoneCount > 0;
 
         // ---------- ciclistas ----------
         let nb = 0;

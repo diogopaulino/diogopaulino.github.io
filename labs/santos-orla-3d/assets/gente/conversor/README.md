@@ -24,6 +24,13 @@ g++ -O2 -shared -fPIC -o libmeshopt.so meshoptimizer/src/*.cpp
 
 # 3. converte tudo (≈ 1 min 40 s) e escreve index.json na pasta gente/
 MESHOPT_LIB=$PWD/libmeshopt.so python3 -I $CONV/lote.py rocketbox $CONV/..
+
+# 4. movimento capturado (escreve movimento.bin; ≈ 7 s)
+git -C rocketbox sparse-checkout add Assets/Animations/all_animations_max_motextr_xy Assets/Animations/all_animations_max_motextr_static
+python3 -I $CONV/movimento.py rocketbox $CONV/../movimento.bin
+
+# 5. raças de cães esculpidas sobre os dois cães da biblioteca (≈ 5 s cada)
+MESHOPT_LIB=$PWD/libmeshopt.so python3 -I $CONV/racas.py rocketbox/Assets/Animals $CONV/../../caes
 ```
 
 Para refazer só alguns, acrescente os ids no fim (`… lote.py rocketbox $CONV/.. h3 m4`). A saída é

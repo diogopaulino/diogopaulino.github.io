@@ -201,7 +201,7 @@ class App {
         );
 
         this.timing.build = Math.round(performance.now() - t0);
-        this.post = createPipeline(this.renderer, { tier, sky: this.world.sky, software });
+        this.post = createPipeline(this.renderer, { tier, sky: this.world.sky, software, smooth: true });
         Object.assign(this.post.params, {
             bloom: 0.052, ao: 0.68, aoRadius: 1.25, fogFalloff: 0.0115, fogBase: 0, rays: 0.19, fogSunGlow: 0.042,
             saturation: 1.06, contrast: 1.03, vignette: 0.14, grain: 0.004
@@ -727,7 +727,7 @@ class App {
     adaptResolution(fps) {
         if (this.settings.quality !== 'auto') return;
         let next = this.pixelRatio;
-        if (fps < 42) next = Math.max(0.6, next - 0.1);
+        if (fps < 42) next = Math.max(0.75, next - 0.1);
         else if (fps > 57) next = Math.min(this.maxPixelRatio, next + 0.05);
         if (Math.abs(next - this.pixelRatio) < 0.04) return;
         this.pixelRatio = next;

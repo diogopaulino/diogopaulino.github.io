@@ -37,6 +37,10 @@ Os dois cães de `caes/` vêm da mesma biblioteca (`Assets/Animals`), sob a mesm
 | `beagle` | Dog_Beagle_01 |
 | `pastor` | Dog_GermanShepard_01 |
 
+Oito raças foram esculpidas por `conversor/racas.py` sobre essas duas malhas (proporções, focinho,
+orelhas, cauda, pelo e pelagem pintada): `labrador`, `chocolate`, `salsicha`, `pug` e `poodle` a partir
+do beagle; `caramelo`, `husky` e `collie` a partir do pastor.
+
 Neles o esqueleto de 34 ossos foi reduzido a 17 (quadril, peito, pescoço, cabeça, cauda e
 quatro pernas de três segmentos), com dois níveis de detalhe menores (≈ 1100 e ≈ 380
 triângulos) e a textura de cor reduzida a 512² em WebP.
@@ -44,7 +48,7 @@ triângulos) e a textura de cor reduzida a 512² em WebP.
 ### O que foi alterado
 
 - Só a malha `hipoly` e as texturas de cor (e o mapa de normais do visitante) foram usadas;
-  animações, blendshapes, mapas especulares e os demais avatares ficaram de fora.
+  blendshapes, mapas especulares e os demais avatares ficaram de fora.
 - A malha foi reposta da pose em A para o esqueleto de 17 ossos do kit `gfx/human` (braços
   caídos, proporções de tronco, braços e pernas do kit, altura normalizada), e os pesos dos 80
   ossos originais foram somados nesses 17, com 2 ossos por vértice.
@@ -55,6 +59,10 @@ triângulos) e a textura de cor reduzida a 512² em WebP.
 - Tudo foi gravado num formato binário próprio (`.bin`, descrito em `avatars.js`).
 
 O passo a passo e os scripts estão em `gente/conversor/`.
+
+- `movimento.bin` reúne 57 tomadas de captura de movimento da mesma biblioteca
+  (`Assets/Animations`): andar, correr, esperar, conversar, usar o celular, sentar. Foram
+  transferidas para os 17 ossos, cortadas em laço e gravadas em quatérnios (`conversor/movimento.py`).
 
 ### Licença (texto original)
 

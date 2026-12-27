@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { createHuman, poseHuman } from '../../shared/gfx/human.js';
 import { P, propMaterial } from './props.js';
+import { clipOf, play, motionReady } from './motion.js';
 
 function attach(bone, parts) {
     const mesh = new THREE.Mesh(P.merge(parts), propMaterial());
@@ -215,7 +216,39 @@ export function ride(h, phase) {
  * tiram o ar de manequim: pernas cruzadas, recostado na cadeira de praia, deitado na canga,
  * mão na cintura, celular na mão, copo na mesa.
  */
-export function pose(h, mode, t) {
+const TAKES = {
+    idle: ['idle1', 'idle2', 'idle5', 'idle3'], hips: ['idle4', 'idle2', 'idle1'], phone: ['text', 'text', 'call'],
+    talk: ['talk1', 'talk2', 'talk3', 'listen', 'laugh'], sit: ['sit1', 'sit2', 'sit3'], cross: ['sit2', 'sit1'], drink: ['table1', 'table2'], photo: ['photo'], stretch: ['stretch', 'idle3'], dance: ['dance']
+};
+/** Tomada capturada para a situação, sorteada pela pessoa; nulo quando só existe a pose calculada. */
+export function takeOf(mode, sex, who) {
+    const list = TAKES[mode];
+    return list && motionReady() ? clipOf(sex, list[who % list.length]) : null;
+}
+
+/**
+ * Pose de quem está parado: a tomada capturada de `takeOf`, ou as calculadas abaixo. Quem acena
+ * (`wave`) fica em repouso e levanta o braço uma vez a cada 11 s.
+ */
+export function pose(h, mode, t, sex = 'm', who = 0) {
+    const take = takeOf(mode, sex, who);
+    if (take) {
+        play(h, take, t / take.dur);
+        if (mode === 'cross') {
+            h.bones.thighR.rotation.set(-1.72, 0.12, 0.2);
+            h.bones.shinR.rotation.set(1.2, 0, 0);
+            h.bones.footR.rotation.set(0.35 + Math.sin(t * 2.1) * 0.08, 0, 0);
+        }
+        return;
+    }
+    if (mode === 'wave' && motionReady()) {
+        const rest = clipOf(sex, 'idle1');
+        const wave = clipOf(sex, 'wave');
+        const w = t % 11;
+        play(h, rest, t / rest.dur);
+        if (w < wave.dur) play(h, wave, w / wave.dur, Math.min(1, w * 4, (wave.dur - w) * 4));
+        return;
+    }
     const b = h.bones;
     const breath = Math.sin(t * 1.3);
     if (mode === 'cross' || mode === 'drink') {

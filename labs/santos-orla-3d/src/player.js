@@ -28,6 +28,7 @@
  */
 import * as THREE from 'three';
 import { person, stride, ride } from './people.js';
+import { clipOf, locomotion, motionReady, strideLength } from './motion.js';
 import { loadAvatar, createAvatarHuman } from './avatars.js';
 import { P, propMaterial } from './props.js';
 import { poseHuman } from '../../shared/gfx/human.js';
@@ -79,6 +80,8 @@ export class Player {
         this.spawn = spawn;
         this.blockers = [];
         this.travelled = 0;       // m percorridos (onboarding)
+        this.pace = 0;            // velocidade do corpo (m/s ÷ escala), suavizada
+        this.bank = this.gaze = 0;
 
         this.root = new THREE.Group();
         this.root.name = 'player';
@@ -176,7 +179,7 @@ export class Player {
         this.tilt.rotation.z = -this.lean;
         this.bike.visible = this.crank.visible = this.riding;
         if (this.riding) {
-            this.mesh.rotation.y = 0;
+            this.mesh.rotation.set(0, 0, 0);
             this.crank.rotation.x = this.pedal;
             const m = this.wheelPose;
             // Giro no eixo local e depois direção, em volta do próprio cubo.
@@ -193,7 +196,23 @@ export class Player {
         const angle = this.speed > 0.15 ? Math.atan2(this.vx, this.vz) - this.yaw : 0;
         const delta = angle - this.mesh.rotation.y;
         this.mesh.rotation.y += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-13 * dt));
-        if (this.speed > 0.15) {
+        if (motionReady()) {
+            this.idleT += dt;
+            // o corpo leva ~0,12 s para trocar de andadura; no salto da curva, inclina para dentro
+            this.pace = damp(this.pace, this.speed / this.mesh.scale.y, 9, dt);
+            const takes = ['idle1', 'idle3', 'idle2', 'idle5'];
+            const turnAt = Math.floor(this.idleT / 11) % takes.length;
+            const clip = clipOf('m', takes[turnAt]);
+            locomotion(this.human, 'm', this.phase / TAU, this.pace, { clip, u: (this.idleT % 11) / clip.dur });
+            const spin = dt > 0 ? Math.atan2(Math.sin(delta), Math.cos(delta)) : 0;
+            this.bank = damp(this.bank, clamp(spin * this.pace * 0.09, -0.16, 0.16), 6, dt);
+            this.mesh.rotation.z = -this.bank;
+            // o rosto procura para onde a câmera olha
+            const look = clamp(-this.mesh.rotation.y, -0.7, 0.7);
+            this.gaze = damp(this.gaze, look, 5, dt);
+            this.human.bones.neck.rotation.y += this.gaze * 0.4;
+            this.human.bones.head.rotation.y += this.gaze * 0.5;
+        } else if (this.speed > 0.15) {
             stride(this.human, this.phase, this.speed);
         } else {
             this.idleT += dt;
@@ -328,7 +347,7 @@ export class Player {
         this.vx = (this.x - x0) / dt;
         this.vz = (this.z - z0) / dt;
         this.speed = dist / dt;
-        const cycle = this.speed < WALK.speed
+        const cycle = motionReady() ? strideLength('m', this.speed / this.mesh.scale.y) * this.mesh.scale.y : this.speed < WALK.speed
             ? lerp(WALK.cycleWalk, WALK.cycleRun, smoothstep(WALK.strollSpeed, WALK.speed, this.speed))
             : lerp(WALK.cycleRun, WALK.cycleSprint, smoothstep(WALK.speed, WALK.runSpeed, this.speed));
         this.phase = (this.phase + (dist * TAU) / cycle) % (TAU * 1000);
