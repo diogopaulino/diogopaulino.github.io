@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { applyWorldUV } from '../../shared/gfx/core.js';
 import { LAND_Y, S0, N0 } from './config.js';
-import { surf, lit } from './batch.js';
+import { surf } from './batch.js';
 import { P } from './props.js';
 
 export const Y = LAND_Y;
@@ -54,15 +54,6 @@ export function frame(x, z, ry = 0, y = Y) {
     };
 }
 
-/** Espelho d'água das fontes: lâmina quase especular, com luz submersa à noite. */
-export function waterDisc(rx, rz, y, color = 0x2c6670) {
-    const g = new THREE.CircleGeometry(1, 36);
-    g.rotateX(-Math.PI / 2);
-    g.scale(rx, 1, rz);
-    g.translate(0, y, 0);
-    return lit(P.geo(g, color), 3.2, 0.05);
-}
-
 /** Anel de borda (mureta de fonte), elíptico. */
 export function rimGeo(rx, rz, tube, y, color) {
     const g = new THREE.TorusGeometry(1, tube / Math.min(rx, rz), 8, 44);
@@ -87,17 +78,21 @@ export const place = (g, x, y, z, ry = 0) => {
 };
 
 /**
- * Jato parabólico de `from` a `to` (pontos locais [x, y, z]) com flecha `rise` acima da
- * corda: y(t) = lerp(y0, y1, t) + 4 · rise · t · (1 − t).
+ * Jato parabólico de `from` a `to` (pontos locais [x, y, z]) com flecha `rise` acima da corda:
+ * y(t) = lerp(y0, y1, t) + 4 · rise · t · (1 − t). Com gravidade g, o voo dura T = √(8·rise/g)
+ * e a velocidade de saída é (Δx/T, Δy/T + g·T/2, Δz/T), que water.js usa em cada gota.
  */
-export function arcJet(f, from, to, rise, r = 0.03) {
-    const path = [];
-    for (let j = 0; j <= 8; j++) {
-        const t = j / 8;
-        const p = f.point(from[0] + (to[0] - from[0]) * t, from[2] + (to[2] - from[2]) * t);
-        path.push([p.x, Y + from[1] + (to[1] - from[1]) * t + 4 * rise * t * (1 - t), p.z]);
-    }
-    return P.tube(path, r, WHITE, 4);
+export function arcJet(f, from, to, rise, r = 0.03, more = {}) {
+    const a = f.point(from[0], from[2]);
+    const b = f.point(to[0], to[2]);
+    const T = Math.sqrt(8 * rise / 9.8);
+    return { from: [a.x, Y + from[1], a.z], vel: [(b.x - a.x) / T, (to[1] - from[1]) / T + 4.9 * T, (b.z - a.z) / T], land: Y + to[1], r: Math.max(0.011, r * 0.75), n: Math.round(26 + 46 * T), ...more };
+}
+
+/** Chafariz vertical de altura `h` (v = √(2·g·h)) que se abre em leque e cai em `land`. */
+export function plume(f, [x, y, z], h, land, more = {}) {
+    const p = f.point(x, z);
+    return { from: [p.x, Y + y, p.z], vel: [0, Math.sqrt(19.6 * h), 0], land: Y + land, r: 0.02, spread: 0.5, n: 160, mist: 2, ...more };
 }
 
 /** Telhado de quatro águas indexado (fundível por material). */

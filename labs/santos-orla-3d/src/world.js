@@ -11,7 +11,9 @@
  * chega aos poucos, enquanto se anda.
  */
 import * as THREE from 'three';
-import { addClouds, detailSurf } from './atmosphere.js';
+import { addClouds } from './atmosphere.js';
+import { breakSurf } from './surf.js';
+import { updateWater } from './water.js';
 import { createSky } from '../../shared/gfx/sky.js';
 import { createOcean } from '../../shared/gfx/ocean.js';
 import { createSunRig } from '../../shared/gfx/rig.js';
@@ -37,6 +39,13 @@ import { createScenery } from './scenery.js';
 import { createWatersports } from './watersports.js';
 
 /** Onde o visitante começa: no calçadão, de frente para a Praça das Bandeiras (Gonzaga). */
+/** Malha do mar: célula fina perto da câmera para a frente da onda (≈ 1,8 m) ter três vértices. */
+const SEA_GRID = {
+    low: { n: 62, uniform: 30, cell: 1.5, growth: 1.2 },
+    medium: { n: 92, uniform: 52, cell: 0.95, growth: 1.175 },
+    high: { n: 126, uniform: 74, cell: 0.72, growth: 1.137 }
+};
+
 export const SPAWN = { x: PLACES.bandeiras.x + 4, z: warpZ(PLACES.bandeiras.x + 4, WALK.spawnZ), yaw: Math.PI / 2 };
 
 // cede a vez ao navegador entre etapas (setTimeout: funciona mesmo com a aba em segundo plano)
@@ -99,21 +108,16 @@ export class World {
             this.ocean = createOcean({
                 tier: q.id,
                 depthGLSL: SEA_DEPTH_GLSL,
-                surf: true,
-                surfAmp: 0.31,
-                // cristas a cada ~18 m: k = 2π / (18 m · declive 0,029); ω ≈ 0,82 → ~2,35 m/s rumo à areia
-                surfK: 12,
-                surfSpeed: 0.82,
-                surfDepth: 1.35,
-                swash: 0.14,
+                grid: SEA_GRID[q.id],
+                swash: 0,
                 waveScale: 0.78,
-                deep: 0x093444,
-                shallow: 0x2f7b73,
-                scatter: 0x39a089,
+                deep: 0x1b3936,
+                shallow: 0x646c4e,
+                scatter: 0x7c8c5e,
                 deepDepth: 7.5,
                 wakes: 2
             });
-            this.surfSteps = detailSurf(this.ocean);
+            this.surfSteps = breakSurf(this.ocean);
             this.scene.add(this.ocean.mesh);
         });
 
@@ -352,6 +356,7 @@ export class World {
         this.surfSteps(t, player);
         const ctx = { t, dt, camera, player, focus: this.focus, shadow: shadowRadius, world: this, ocean: this.ocean, sky: this.sky, night: this.sky.night };
         updateTerrain(t);
+        updateWater(t, { camera, sky: this.sky, height: this.renderer.domElement.height });
         this.sectors.tick(t, dt, ctx);
         // as esteiras do navio e da balsa saem de scenery.js, pelo `ctx.ocean`
         for (const part of Object.values(this.parts)) part.update?.(t, dt, ctx);

@@ -68,7 +68,6 @@
 import * as THREE from 'three';
 import { applyWorldUV, seeded } from '../../shared/gfx/core.js';
 import { wind } from '../../shared/gfx/flora.js';
-import { createParticles } from '../../shared/gfx/particles.js';
 import { ZONES, LAND_Y, S0, N0, PLATFORMS, PLACES, CANALS, X_WEST, X_EAST, warpZ, unwarpZ, sandY, hasSand } from './config.js';
 import { REAL } from './orla-real.js';
 import { streetcar } from './streets.js';
@@ -80,7 +79,8 @@ import { rockKit } from './hills.js';
 import { pinacoteca, basilica } from './heritage.js';
 import { monuments } from './monuments.js';
 import { statue, spot } from './statues.js';
-import { Y, WHITE, DARK, BRONZE, stone, dressed, bronze, boxGeo, discGeo, frame, waterDisc, rimGeo, drum, place, arcJet, hipRoofGeo, building } from './masonry.js';
+import { pool, createPools, createJets } from './water.js';
+import { Y, WHITE, DARK, BRONZE, stone, dressed, bronze, boxGeo, discGeo, frame, rimGeo, drum, place, arcJet, plume, hipRoofGeo, building } from './masonry.js';
 
 const ROOF = 0xf2ddd0;
 const WARM_GLASS = 0x3c3128;
@@ -234,17 +234,6 @@ function riprapLine(site, rnd, a, b, nx, nz, rowsN = 4) {
             });
         }
     }
-}
-
-/** Água dos jatos: translúcida de dia, acesa pelos refletores submersos à noite. */
-let jetMat = null;
-function jetMaterial() {
-    if (!jetMat) {
-        jetMat = new THREE.MeshStandardMaterial({
-            color: 0xb7dfec, roughness: 0.14, transparent: true, opacity: 0.62, depthWrite: false
-        });
-    }
-    return jetMat;
 }
 
 // =========================================================
@@ -455,13 +444,13 @@ function surfista(site) {
     // surfista de braços abertos na prancha, rente à água, de frente para a avenida
     statue(site, 'surfista', spot(f, 0, 0.44, 0, 1.45, Math.PI));
     batch.add(dressed(parts, 0.7), f.m, { real: true });
-    batch.add(waterDisc(R - 0.4, R - 0.4, 0.4, 0x35606a), f.m, { real: true, cast: false });
-    // leque d'água que a prancha levanta atrás do surfista
-    for (let k = 0; k < 12; k++) {
-        const a = -0.9 + k * 0.17;
-        site.streams.push(arcJet(f, [1.2, 0.45, 0.3], [1.2 + Math.cos(a) * 2.4, 0.42, 0.3 + Math.sin(a) * 2.2], 1.5 + (k % 3) * 0.6, 0.025));
+    site.pools.push(pool(f, { rx: R - 0.36, rz: R - 0.36, y: Y + 0.4, depth: 0.4, color: 0x4d5a50 }));
+    // leque d'água que a prancha levanta atrás do surfista: muro de gotas até 2,8 m
+    for (let k = 0; k < 9; k++) {
+        const a = -0.75 + k * 0.19;
+        site.streams.push(arcJet(f, [0.9 + k * 0.05, 0.42, -0.5 + k * 0.14], [1.5 + Math.cos(a) * 1.3, 0.41, 0.3 + Math.sin(a) * 1.5], 1.7 + (k % 3) * 0.45, 0.028, { spread: 0.62, n: 170, mist: 2.4 }));
     }
-    site.fountains.push({ ...f.point(1.5, 0.3), y: Y + 0.45, r: 0.7, h: 2.4, jets: 90 });
+    site.streams.push(arcJet(f, [-1.0, 0.42, 0.1], [-2.3, 0.41, 0.4], 0.45, 0.02, { spread: 0.5, n: 90 }));
     site.blockers.push({ x: f.x, z: f.z, r: R + 0.1 });
 
     // 8 bancos de madeira com o perfil das pranchas, em roda
@@ -628,7 +617,7 @@ function bandeiras(site) {
         );
     }
     batch.add(dressed(parts, 0.55), f.m, { real: true });
-    batch.add([waterDisc(RX - 0.1, RZ - 0.1, 0.38, 0x3d7a72), waterDisc(2.3, 2.3, 1.84, 0x3d7a72)], f.m, { real: true, cast: false });
+    site.pools.push(pool(f, { rx: RX - 0.1, rz: RZ - 0.1, y: Y + 0.38, depth: 0.35, color: 0x8fc4c0 }), pool(f, { rx: 2.4, rz: 2.4, y: Y + 1.84, depth: 0.15, color: 0xb9cfc4 }));
     for (const lx of [-4, 0, 4]) site.blockers.push({ ...f.point(lx, 0), r: lx ? 5.1 : 6.2 });
 
     // jatos: coroa da taça para o espelho e um fio de cada anjo para a taça
@@ -638,7 +627,8 @@ function bandeiras(site) {
         site.streams.push(arcJet(f, [Math.cos(a) * 1.1, 2.7, Math.sin(a) * 1.1], [Math.cos(a) * r, 0.4, Math.sin(a) * r * 0.78], k % 2 ? 1.3 : 2.3));
     }
     for (const [ax, az] of angels) site.streams.push(arcJet(f, [ax, 1.2, az], [ax * 0.3, 1.9, az * 0.3], 0.9, 0.022));
-    site.fountains.push({ ...f.point(0, 0), y: Y + 2.7, r: 0.4, h: 7.5, jets: 90 }, { ...f.point(0, 0), y: Y + 1.9, r: 1.9, h: 3.2, jets: 70 });
+    site.streams.push(plume(f, [0, 2.72, 0], 6.2, 1.84, { n: 340, spread: 0.55, r: 0.026, mist: 5 }));
+    for (let k = 0; k < 8; k++) site.streams.push(plume(f, [Math.cos(k * Math.PI / 4) * 1.75, 1.86, Math.sin(k * Math.PI / 4) * 1.75], 2.4, 1.84, { n: 90, spread: 0.22, mist: 1 }));
 
     // ----- terraço das bandeiras: meia-lua de mosaico atrás da fonte, com balaustrada -----
     // (o arco vai de 20° a 160°: a oeste, mais perto da avenida, fica o bonde)
@@ -903,21 +893,21 @@ function fonteSapo(site) {
             const jx = rx + Math.cos(a) * 3.3;
             const jz = rz + Math.sin(a) * 3.3;
             if (Math.abs(jx) > hw - 0.5 || Math.abs(jz) > hd - 0.5) continue;
-            site.streams.push(arcJet(f, [jx, 0.15, jz], [rx + Math.cos(a) * 1.2, 0.15, rz + Math.sin(a) * 1.2], 0.9, 0.018));
+            site.streams.push(arcJet(f, [jx, 0.3, jz], [rx + Math.cos(a) * 1.2, 0.3, rz + Math.sin(a) * 1.2], 0.9, 0.018));
         }
     }
     batch.add(dressed(nozzle, 0.3), f.m, { real: true, cast: false });
     for (let k = 0; k < 20; k++) {
         const [jx, dz] = k < 10 ? [-hw + 1.6 + k * 2.75, 1] : [-hw + 1.6 + (k - 10) * 2.75, -1];
-        site.streams.push(arcJet(f, [jx, 0.15, -dz * (hd - 0.5)], [jx, 0.15, -dz * (hd - 2.6)], 0.8, 0.018));
+        site.streams.push(arcJet(f, [jx, 0.3, -dz * (hd - 0.5)], [jx, 0.3, -dz * (hd - 2.6)], 0.8, 0.018));
     }
     // fios que caem da borda da taça
     for (let k = 0; k < 12; k++) {
         const a = k * Math.PI / 6;
-        site.streams.push(arcJet(f, [c.x + Math.cos(a) * 1.28, 3.6, c.z + Math.sin(a) * 1.28], [c.x + Math.cos(a) * 2.7, 0.16, c.z + Math.sin(a) * 2.7], 0.25, 0.012));
+        site.streams.push(arcJet(f, [c.x + Math.cos(a) * 1.28, 3.6, c.z + Math.sin(a) * 1.28], [c.x + Math.cos(a) * 2.7, 0.3, c.z + Math.sin(a) * 2.7], 0.25, 0.012));
     }
-    const p = f.point(c.x, c.z);
-    site.fountains.push({ x: p.x, z: p.z, y: Y + 3.6, r: 0.5, h: 0.6, jets: 40 }, { x: f.x, z: f.z, y: Y + 0.12, rx: hw - 1.5, rz: hd - 1.5, h: 0.8, jets: 70 });
+    site.streams.push(plume(f, [c.x, 3.55, c.z], 0.9, 3.5, { n: 110, spread: 0.35, mist: 1 }));
+    site.pools.push(pool(f, { rx: hw - 0.12, rz: hd - 0.12, y: Y + 0.3, rect: true, depth: 0.28, color: 0x6fcbe0 }));
     site.blockers.push({ x0: f.x - hw - 0.3, x1: f.x + hw + 0.3, z0: f.z - hd - 0.3, z1: f.z + hd + 0.3 });
 }
 
@@ -1456,13 +1446,11 @@ const MARKS = [
     [PLACES.balsa.x, balsa]
 ];
 
-const waterTint = new THREE.Color();
-
 export function landmarkSector({ quality, terrain, batch }) {
     const here = MARKS.filter(([x]) => x >= X_WEST && x < X_EAST);
     const root = new THREE.Group();
     root.name = 'landmarks';
-    const site = { quality, batch, ground: terrain.ground, root, blockers: [], solids: [], fountains: [], streams: [], rocks: [] };
+    const site = { quality, batch, ground: terrain.ground, root, blockers: [], solids: [], streams: [], pools: [], rocks: [] };
     for (const [, build] of here) build(site);
     // o que não é marco pontual: enrocamento da Ponta da Praia e número de cada canal
     const rocks = pontaRiprap(site);
@@ -1481,50 +1469,12 @@ export function landmarkSector({ quality, terrain, batch }) {
             root.add(rocks);
         });
     }
-    if (site.streams.length) {
-        const jets = new THREE.Mesh(P.merge(site.streams), jetMaterial());
-        jets.name = 'jatos';
-        root.add(jets);
-    }
-    // Spray das fontes: cada gota sobe com v0 = √(2·g·h) e cai em 2·√(2h/g) segundos.
-    const emitters = site.fountains.map((f) => {
-        const e = createParticles({
-            count: f.jets * (quality.id === 'low' ? 2 : 5),
-            life: 2 * Math.sqrt(2 * f.h / 9.8),
-            origin: new THREE.Vector3(f.x, f.y, f.z),
-            spread: new THREE.Vector3(f.rx ?? f.r, 0.02, f.rz ?? f.r),
-            velocity: new THREE.Vector3(0, Math.sqrt(2 * 9.8 * f.h), 0),
-            velocitySpread: new THREE.Vector3(0.35, 0.5, 0.35),
-            accel: new THREE.Vector3(0, -9.8, 0),
-            turbulence: 0.04,
-            size: [0.08, 0.23], stretch: 1.5,
-            color: 0xffffff,
-            opacity: 0.6
-        });
-        e.at = f;
-        root.add(e.mesh);
-        return e;
-    });
+    if (site.pools.length) root.add(createPools(site.pools, site.streams));
+    if (site.streams.length) root.add(createJets(site.streams, quality.id));
 
     return {
         root,
         blockers: site.blockers,
-        solids: site.solids,
-        update(t, dt, { camera, sky }) {
-            if (!emitters.length) return;
-            waterTint.copy(sky.lightColor).multiplyScalar(sky.lightIntensity * 0.22).add(sky.zenithColor).multiplyScalar(1.3).addScalar(0.05);
-            for (const e of emitters) {
-                e.mesh.visible = Math.hypot(camera.position.x - e.at.x, camera.position.z - e.at.z) < 320;
-                if (!e.mesh.visible) continue;
-                e.update(t);
-                e.uniforms.uColor.value.copy(waterTint);
-            }
-        },
-        setNight(k) {
-            jetMaterial().emissive.setRGB(0.10 * k, 0.48 * k, 0.76 * k);
-        },
-        dispose() {
-            for (const e of emitters) e.dispose();
-        }
+        solids: site.solids
     };
 }

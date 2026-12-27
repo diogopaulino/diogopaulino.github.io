@@ -20,7 +20,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { pbr, textureSet } from '../../shared/gfx/textures.js';
+import { pbr } from '../../shared/gfx/textures.js';
 import { applyWorldUV, fbm2, seeded } from '../../shared/gfx/core.js';
 import { GroundBatch, S, groundMaterial } from './ground.js';
 import {
@@ -28,6 +28,7 @@ import {
     SECTOR_SEED, WORLD_EAST, S0, PROFILE_X0, GARDEN_EDGE, warpZ, unwarpZ, gardenKind, gardenWidth, hasSand, canalsHere
 } from './config.js';
 import { REAL } from './orla-real.js';
+import { canalWaterMesh } from './water.js';
 import { kioskSpots, postoSpots, KIOSK_Z } from './props.js';
 
 export { X_WEST, X_EAST };
@@ -316,24 +317,18 @@ let shared = null;
 export function materials(low = false) {
     if (shared) return shared;
     const uTime = { value: 0 };
-    const canalNormal = textureSet('waterNormal').normalMap.clone();
-    canalNormal.needsUpdate = true;
-    // água de canal urbano: turva, esverdeada, com reflexo só no ângulo rasante
-    const canalMat = new THREE.MeshStandardMaterial({ color: 0x333a26, roughness: 0.12, envMapIntensity: 0.62, normalMap: canalNormal });
-    canalMat.normalScale.set(0.16, 0.16);
-    return shared = { uTime, canalNormal, canalMat, surface: groundMaterial(low ? 512 : 1024, uTime) };
+    return shared = { uTime, surface: groundMaterial(low ? 512 : 1024, uTime) };
 }
-/** Avança a animação do chão (espraiamento na areia) e da água dos canais. */
+/** Avança a animação do chão (espraiamento na areia). */
 export function updateTerrain(t) {
     if (!shared) return;
     shared.uTime.value = t;
-    shared.canalNormal.offset.set(t * 0.012, t * 0.035);
 }
 
 export function createTerrain(quality) {
     const root = new THREE.Group();
     root.name = 'terrain';
-    const { surface, canalMat } = materials(quality.id === 'low');
+    const { surface } = materials(quality.id === 'low');
     const G = {
         asphalt: [], concreteFlat: [], concreteCast: [], mosaic: [], bike: [], lawn: [], sand: [],
         curb: [], wall: [], path: [], soil: [], crosswalk: [], avenue: [], canal: [], inland: [], rail: []
@@ -676,10 +671,7 @@ export function createTerrain(quality) {
         // a água segue a calha: mesma deformação do chão
         const p = merged.attributes.position;
         for (let i = 0; i < p.count; i++) p.setZ(i, warpZ(p.getX(i), p.getZ(i)));
-        const water = new THREE.Mesh(merged, canalMat);
-        water.name = 'canalWater';
-        water.receiveShadow = true;
-        root.add(water);
+        root.add(canalWaterMesh(merged));
         canalWater.forEach((g) => g.dispose());
     }
     const x0 = X_WEST;

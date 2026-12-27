@@ -24,7 +24,8 @@ import { surf, steel, lit, glass } from './batch.js';
 import { S } from './ground.js';
 import { P } from './props.js';
 import { statue, spot } from './statues.js';
-import { Y, WHITE, dressed, bronze, frame, discGeo, waterDisc, drum, arcJet } from './masonry.js';
+import { pool } from './water.js';
+import { Y, WHITE, dressed, bronze, frame, discGeo, drum, arcJet } from './masonry.js';
 
 const DARK_BRONZE = 0x857a64;
 const GRANITE = 0xaaa59b;
@@ -395,7 +396,7 @@ const WORKS = {
         const RX = 6.2;
         const RZ = 4.1;
         ground.add(f.ground(discGeo(RX + 0.9, RZ + 0.9, 0.06)), S.grass, 0xffffff);
-        batch.add([waterDisc(RX - 0.7, RZ - 0.7, 0.42, 0x9fb79a)], f.m, { real: true, cast: false });
+        site.pools.push(pool(f, { rx: RX - 0.7, rz: RZ - 0.7, y: Y + 0.42, depth: 0.4, color: 0x9fb79a }));
         const kerb = new THREE.TorusGeometry(1, 0.16, 6, 56).rotateX(Math.PI / 2);
         const parts = [P.geo(kerb.clone().scale(RX - 0.6, 2.2, RZ - 0.6).translate(0, 0.25, 0), 0xe2dcc8), P.geo(kerb.scale(RX + 0.9, 1.6, RZ + 0.9).translate(0, 0.12, 0), 0x8d8371)];
         for (let k = 0; k < 60; k++) {

@@ -87,6 +87,7 @@ const GRID = {
  * @param {string} [o.depthGLSL]   GLSL com `float gfxSeaDepth(vec2 xz)`
  * @param {Array}  [o.waves]
  * @param {number} [o.windAngle]   rotação global das ondas (rad, 0 = +Z)
+ * @param {object} [o.grid]        malha própria { n ≤ 127, uniform, cell, growth } no lugar da do tier
  * @param {boolean} [o.surf]       arrebentação em praia (surfK/surfSpeed/surfDepth ajustam espaçamento, velocidade e largura)
  */
 export function createOcean({
@@ -105,7 +106,8 @@ export function createOcean({
     surfDepth = 2.6,
     swash = 0.12,
     waveScale = 1,
-    wakes = 0
+    wakes = 0,
+    grid = null
 } = {}) {
     const N = waves.length;
     const ws = waves.map((w) => {
@@ -411,7 +413,7 @@ export function createOcean({
     };
     mat.customProgramCacheKey = () => `gfxOcean:${wakes}:${depthGLSL}:${vertWaves}`;
 
-    const g = GRID[tier] || GRID.medium;
+    const g = grid || GRID[tier] || GRID.medium;
     const mesh = new THREE.Mesh(buildGrid(g.n, g.uniform, g.cell, g.growth), mat);
     mesh.name = 'gfxOcean';
     mesh.frustumCulled = false;

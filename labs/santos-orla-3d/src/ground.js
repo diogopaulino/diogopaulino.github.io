@@ -31,6 +31,7 @@ import { LAND_Y, ZONES, PLACES, warpZ } from './config.js';
 import { shadowSubset } from './flora.js';
 import { WASH_GLSL } from './batch.js';
 import { night } from './lights.js';
+import { SWASH_GLSL } from './surf.js';
 
 /** Códigos de superfície. Os que passam de 5 reaproveitam uma camada de textura. */
 export const S = {
@@ -437,6 +438,7 @@ export function groundMaterial(size, uTime) {
                 uniform highp sampler2DArray uColor;
                 uniform highp sampler2DArray uRelief;
                 uniform float uSandTime;
+                ${SWASH_GLSL}
                 uniform float uNight;
                 varying vec4 vGround;
                 varying vec3 vWp;
@@ -511,7 +513,7 @@ export function groundMaterial(size, uTime) {
                     groundBump = 0.9;
                 } else if (layer == 3) groundBump = 0.85;
                 else if (layer == 4) {
-                    float sw = sin(uSandTime * 0.52 + vWp.x * 0.045 + sin(vWp.x * 0.011) * 2.2) * 0.08;
+                    float sw = orlaSwash(vWp.x, uSandTime) * 0.6;
                     float n = sin(vWp.x * 0.071) * 1.4 + sin(vWp.x * 0.193 + 1.0) * 0.85 + sin(vWp.x * 0.53) * 0.32;
                     float h = vWp.y - n * 0.024 - sw * 0.45;
                     // faixa úmida compacta + lâmina recém-lavada que espelha o céu

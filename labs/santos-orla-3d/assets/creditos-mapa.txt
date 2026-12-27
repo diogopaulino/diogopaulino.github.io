@@ -52,3 +52,5 @@ Contagens conferidas com dados públicos da Prefeitura de Santos: 60 quiosques,
 96 totens da ciclovia.
 
 Esculturas: créditos dos modelos em assets/gente/CREDITOS.md.
+
+Textura de espuma (assets/agua/espuma.webp): calculada para o projeto, sem fonte externa.
