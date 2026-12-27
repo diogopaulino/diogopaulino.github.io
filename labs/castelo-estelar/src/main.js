@@ -647,6 +647,7 @@ class CasteloEstelar {
     }
 
     showResult(won, eyebrow, title, text, action) {
+        this.$('toast').classList.remove('is-on');
         const r = this.run;
         this.won = won;
         this.doneOpen = true;
