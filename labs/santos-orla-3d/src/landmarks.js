@@ -20,8 +20,8 @@
  *     com 31 m de altura, giro do mapa; o adro vai da fachada à calçada.
  *   - Fonte do Sapo: espelho d'água retangular de 28,1 × 17,1 m e ponto da fonte, do mapa.
  *   - Aquário Municipal: pegada de 45,4 × 65,5 m na praça entre as duas pistas.
- *   - Deck do Pescador: barra do "T" de 58,9 m (REAL.piers); a haste é a faixa de 13 m de
- *     config.js em que o visitante anda.
+ *   - Deck do Pescador: barra do "T" de 58,9 m (REAL.piers) e haste de 13 m; anda-se nos dois
+ *     (`area` em config.js).
  *   - Museu de Pesca: bloco da frente de 61,3 × 16 m (REAL.buildings); ver museu-pesca.js.
  *   - Ponte Edgard Perdigão e os dois píeres do Terminal de Balsas que encostam na orla do
  *     modelo: contorno de REAL.piers.
@@ -52,7 +52,7 @@
  *     as alturas, o lado da entrada (voltada para o mar) e o pátio interno — aberto na linha
  *     do canteiro, onde passam os postes e as palmeiras da avenida — são do modelo.
  *   - Deck: largura da barra (10 m; o mapa dá só o eixo), estacas, guarda-corpo de madeira e
- *     postes de dois braços (pela foto). Só a haste é andável (PLATFORMS de config.js).
+ *     postes de dois braços (pela foto); lugar dos pescadores (ANGLERS).
  *   - Museu de Pesca: laterais, fundos e jardim (ver museu-pesca.js).
  *   - Perdigão e terminal: espessura da laje, estacas, guarda-corpo, cabeços e postes. As
  *     gavetas das balsas do mapa ficam a leste do fim do mundo modelado (x > 3817) e ficam
@@ -66,7 +66,7 @@
 import * as THREE from 'three';
 import { applyWorldUV, seeded } from '../../shared/gfx/core.js';
 import { wind } from '../../shared/gfx/flora.js';
-import { ZONES, LAND_Y, S0, N0, PLATFORMS, PLACES, CANALS, X_WEST, X_EAST, warpZ, unwarpZ, sandY, hasSand } from './config.js';
+import { ZONES, LAND_Y, S0, N0, PLATFORMS, PLACES, CANALS, X_WEST, X_EAST, warpZ, unwarpZ, sandY, hasSand, DECK_BAR, ANGLERS, pierOutline } from './config.js';
 import { REAL } from './orla-real.js';
 import { streetcar } from './streets.js';
 import { surf, steel, lit, glass } from './batch.js';
@@ -1026,23 +1026,18 @@ function whaleMural(g, w, h) {
 // =========================================================
 // Deck do Pescador (Ponta da Praia): píer em "T" sobre estacas
 // =========================================================
-/** Barra do "T" no mapa (REAL.piers): de s 6120,1 a 6179,0, eixo em n ≈ 52,5. */
-const DECK_BAR = [6120.1 - S0, 6179 - S0];
 function deck(site) {
     const { ground, batch } = site;
     const { x0, x1, z1 } = PLATFORMS[1];
-    const [bx0, bx1] = DECK_BAR;
+    const { x0: bx0, x1: bx1, z0: bz0, z1: bz1 } = DECK_BAR;
     const zw = (x) => warpZ(x, ZONES.wall);
-    // A haste é a faixa de 13 m em que o visitante anda (config.js); a barra tem 10 m e a
-    // borda do mar no fim dessa faixa, 1,8 m além do eixo que o mapa dá.
-    const bz1 = Math.max(warpZ(x0, z1), warpZ(x1, z1)) + 0.1;
-    const bz0 = bz1 - 10;
     const bcx = (bx0 + bx1) / 2;
     const bcz = (bz0 + bz1) / 2;
-    const PLANK = 0xe6d6c0;
-    ground.add(grid(cuts(x0, x1), rows(ZONES.wall, z1), Y, 2), S.planks, PLANK);
-    ground.add(real(boxGeo(bx1 - bx0, 0.1, 10, bcx, Y - 0.07, bcz, 2)), S.planks, PLANK);
-    // laje de concreto sob o tabuado
+    // piso de concreto desde a obra que terminou em 2020 (antes era tabuado)
+    const FLOOR = 0xd9d5cb;
+    ground.add(grid(cuts(x0, x1), rows(ZONES.wall, z1), Y, 3), S.concrete, FLOOR);
+    ground.add(real(boxGeo(bx1 - bx0, 0.1, 10, bcx, Y - 0.07, bcz, 3)), S.concrete, FLOOR);
+    // laje e vigas
     ground.add([
         real(boxGeo(bx1 - bx0 + 0.3, 0.45, 10.3, bcx, Y - 0.35, bcz, 2.4)),
         boxGeo(x1 - x0 + 0.3, 0.45, z1 - ZONES.wall, (x0 + x1) / 2, Y - 0.35, (ZONES.wall + z1) / 2, 2.4)
@@ -1064,6 +1059,18 @@ function deck(site) {
     rail(parts, [bx0 + e, bz1 - e], [bx1 - e, bz1 - e]);
     batch.add(dressed(parts, 0.35), null, { real: true });
 
+    // vara apoiada no corrimão, linha até a água, balde e caixa de pesca de cada pescador
+    const gear = [];
+    for (const { x, z, out } of ANGLERS) {
+        const tip = [x + 0.5, Y + 2.7, z + out * 3.1];
+        gear.push(P.tube([[x + 0.34, Y + 0.55, z - out * 0.1], [x + 0.4, Y + 1.12, z + out * 0.5], [x + 0.46, Y + 1.95, z + out * 1.75], tip], 0.011, 0x1d2226, 5));
+        gear.push(P.cyl(0.035, 0.035, 0.07, x + 0.35, Y + 0.74, z + out * 0.02, 0x8b9196, 8).rotateX(0));
+        gear.push(P.tube([tip, [x + 0.52, Y + 0.6, z + out * 3.5], [x + 0.54, -0.2, z + out * 3.7]], 0.0035, 0xdfe6ea, 3));
+        gear.push(P.cyl(0.15, 0.115, 0.27, x - 0.5, Y + 0.135, z - out * 0.15, 0xf0f2f0, 12), P.cyl(0.135, 0.135, 0.01, x - 0.5, Y + 0.2, z - out * 0.15, 0x54707a, 12));
+        gear.push(P.box(0.42, 0.2, 0.24, x - 1.0, Y + 0.1, z - out * 0.1, 0x2f5d8a), P.box(0.43, 0.05, 0.25, x - 1.0, Y + 0.22, z - out * 0.1, 0xe9e4d6));
+    }
+    batch.add(dressed(gear, 0.2), null, { real: true, small: true, ghost: true });
+
     // postes junto ao guarda-corpo do mar e na entrada da haste
     const lamps = [];
     for (let x = bx0 + 4.5; x < bx1 - 2; x += 10) lamps.push([x, bz1 - 0.7]);
@@ -1075,11 +1082,6 @@ function deck(site) {
 // =========================================================
 // Ponte Edgard Perdigão ("Ponte dos Práticos"): píer de concreto em "T"
 // =========================================================
-/** Pontos reais [x, z] de um píer do mapa (REAL.piers), pelo nome. */
-const pierOutline = (name) => {
-    const { pts } = REAL.piers.find((p) => p.name === name);
-    return Array.from({ length: pts.length / 2 }, (_, i) => [pts[i * 2] - S0, pts[i * 2 + 1] - N0]);
-};
 function perdigao(site) {
     const { ground, batch } = site;
     // o contorno do mapa começa no passeio; a laje começa na mureta (a 10 cm, sob ela)

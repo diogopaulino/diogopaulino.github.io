@@ -643,75 +643,79 @@ button {
     display: none;
 }
 
+/* O stick nasce onde o polegar encosta (mira.js); em repouso, mostra onde começar. */
 .touch-controls {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: calc(4.2rem + var(--safe-bottom));
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-end;
-    padding: 0 max(0.8rem, var(--safe-right)) 0 max(0.8rem, var(--safe-left));
+    --key: 62px;
+    position: fixed;
+    inset: 0;
     pointer-events: none;
     z-index: 19;
 }
 
-.touch-right {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 0.5rem;
-}
-
 .touch-actions {
-    display: flex;
-    gap: 0.5rem;
+    position: absolute;
+    right: max(0.9rem, var(--safe-right));
+    bottom: calc(4.4rem + var(--safe-bottom));
+    display: grid;
+    grid-template: "bike ." "run jump" / auto auto;
+    align-items: end;
+    justify-items: end;
+    gap: 0.6rem;
 }
 
 .round-button {
     pointer-events: auto;
-    width: 54px;
-    height: 54px;
+    width: var(--key);
+    height: var(--key);
     border-radius: 50%;
     border: 1px solid var(--line);
-    background: color-mix(in srgb, var(--ink) 55%, transparent);
-    backdrop-filter: blur(8px);
-    font-size: 0.68rem;
+    background: color-mix(in srgb, var(--ink) 52%, transparent);
+    font-size: 0.7rem;
     font-weight: 700;
     letter-spacing: 0;
-    text-transform: uppercase;
-    color: var(--text-soft);
+    color: var(--foam);
     touch-action: manipulation;
 }
 
-.stick, .look-pad {
-    pointer-events: auto;
-    width: 112px;
-    height: 112px;
-    border-radius: 50%;
-    border: 1px solid var(--line);
-    background: color-mix(in srgb, var(--ink) 45%, transparent);
-    position: relative;
-    touch-action: none;
+.round-button:active { scale: 0.93; background: color-mix(in oklab, var(--sea-deep) 70%, var(--ink)); }
+.round-button[hidden] { display: none; }
+#bikeTouchButton { grid-area: bike; }
+#runButton { grid-area: run; }
+
+#jumpButton {
+    grid-area: jump;
+    width: calc(var(--key) + 14px);
+    height: calc(var(--key) + 14px);
 }
 
-.look-pad {
-    border-radius: 22px;
-    width: 120px;
-    height: 96px;
+.stick {
+    position: absolute;
+    left: calc(max(1.1rem, var(--safe-left)) + 52px);
+    top: calc(100% - 4.6rem - var(--safe-bottom) - 52px);
+    width: 104px;
+    height: 104px;
+    margin: -52px 0 0 -52px;
+    border-radius: 50%;
+    border: 1px solid var(--line);
+    background: color-mix(in srgb, var(--ink) 34%, transparent);
+    opacity: 0.72;
+    transition: opacity 0.2s;
 }
+
+.stick.is-held { opacity: 1; }
+.stick.is-held .stick-hint { opacity: 0; }
+.stick.is-sprint { border-color: var(--sun); box-shadow: 0 -10px 26px -8px color-mix(in srgb, var(--sun) 70%, transparent); }
 
 .stick-knob {
     position: absolute;
     left: 50%;
     top: 50%;
-    width: 44px;
-    height: 44px;
-    margin: -22px 0 0 -22px;
+    width: 46px;
+    height: 46px;
+    margin: -23px 0 0 -23px;
     border-radius: 50%;
     background: color-mix(in oklab, var(--sea) 55%, white 10%);
     border: 1px solid var(--line);
-    transition: transform 0.05s linear;
 }
 
 .stick-hint {
@@ -719,11 +723,27 @@ button {
     left: 50%;
     bottom: 0.45rem;
     transform: translateX(-50%);
-    font-size: 0.65rem;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--text-dim);
+    font-size: 0.68rem;
+    color: var(--text-soft);
 }
+
+/* Mira: ponto no centro, só com o cursor preso */
+.aim-dot {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 5px;
+    height: 5px;
+    margin: -2.5px 0 0 -2.5px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 0 1.5px #0007;
+    opacity: 0;
+    transition: opacity 0.2s;
+    pointer-events: none;
+}
+
+.is-aiming .hud:is([data-mode="tourist"], [data-mode="resident"]) .aim-dot { opacity: 0.85; }
 
 /* Ação do momento (sentar, levantar) */
 .action-button {
@@ -758,7 +778,7 @@ button {
 @media (hover: hover) { .action-button:hover { background: color-mix(in oklab, var(--sea-deep) 60%, var(--ink)); } }
 
 .is-touch .action-button {
-    bottom: calc(15.4rem + var(--safe-bottom));
+    bottom: calc(14.2rem + var(--safe-bottom));
 }
 
 .is-touch .action-button kbd {
@@ -1062,7 +1082,7 @@ kbd {
         font-size: 0.66rem;
     }
 
-    /* linha única de modos no rodapé; stick e pad de olhar logo acima, sem sobrepor */
+    /* linha única de modos no rodapé; stick e botões logo acima, sem sobrepor */
     .hud-modes {
         bottom: calc(0.45rem + var(--safe-bottom));
         flex-wrap: nowrap;
@@ -1081,20 +1101,6 @@ kbd {
         bottom: calc(14.6rem + var(--safe-bottom));
         font-size: 0.72rem;
         max-width: min(88vw, 320px);
-    }
-
-    .touch-controls {
-        bottom: calc(4.1rem + var(--safe-bottom));
-    }
-
-    .stick {
-        width: 104px;
-        height: 104px;
-    }
-
-    .look-pad {
-        height: 88px;
-        width: 112px;
     }
 
     .panel strong {
@@ -1200,24 +1206,17 @@ kbd {
         max-width: calc(100vw - 17rem);
     }
 
-    .touch-controls {
-        bottom: calc(0.4rem + var(--safe-bottom));
-    }
+    .touch-controls { --key: 52px; }
+
+    .touch-actions { bottom: calc(0.7rem + var(--safe-bottom)); }
 
     .is-touch .action-button {
         bottom: calc(4.4rem + var(--safe-bottom));
     }
 
-    .stick, .look-pad {
-        width: 88px;
-        height: 88px;
-    }
+    .stick { top: calc(100% - 0.8rem - var(--safe-bottom) - 52px); }
 
-    .round-button {
-        width: 48px;
-        height: 48px;
-        font-size: 0.64rem;
-    }
+    .round-button { font-size: 0.66rem; }
 
     .hint-bar, .intro-banner {
         font-size: 0.85rem;
@@ -1465,7 +1464,7 @@ dialog::backdrop { background: #02141f6b; backdrop-filter: blur(6px); }
     .welcome-copy { font-size: 1rem; }
     .welcome-actions button { min-height: 48px; }
     .light-picker { padding: 3px; }
-    .hud .guide { top: calc(7.35rem + var(--safe-top)); }
+    .hud .guide { top: calc(8.25rem + var(--safe-top)); }
     .game-shell .lab-foot { justify-content: end; padding-right: 4vw; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
@@ -1488,7 +1487,7 @@ dialog::backdrop { background: #02141f6b; backdrop-filter: blur(6px); }
 }
 
 dialog { margin: auto; }
-.hud:not([data-mode=resident]) #viewButton,
+.is-touch #soundButton, .is-touch #dayButton,
 .hud[data-mode=map] :is(.hint-bar,.toast),
 .hud:has(.coach:not([hidden])) :is(.hint-bar,.toast,.guide) { display: none; }
 .world-labels.is-map .world-label {
@@ -1530,7 +1529,7 @@ dialog { margin: auto; }
 
 @media (max-width: 768px) and (min-height: 521px) {
     .hud .toast, .is-touch .hint-bar {
-        top: calc(11.5rem + var(--safe-top));
+        top: calc(12.1rem + var(--safe-top));
         left: max(.75rem, var(--safe-left));
         translate: none;
         transform: none;
