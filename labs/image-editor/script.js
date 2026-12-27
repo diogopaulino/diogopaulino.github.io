@@ -726,6 +726,7 @@ function generateThumbnails() {
     clearTimeout(thumbsTimer);
     // Fora do caminho crítico: a prévia principal responde primeiro.
     thumbsTimer = setTimeout(() => {
+        if (!originalImage) return;
         const scale = THUMB_SIZE / Math.max(originalImage.width, originalImage.height);
         Object.keys(FILTER_DEFS).forEach((id) => {
             const thumbCanvas = filterButtons[id].querySelector('.thumb-img');
