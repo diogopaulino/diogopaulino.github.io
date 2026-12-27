@@ -289,6 +289,7 @@
                 if (gl.isContextLost()) continue;
                 gl.getExtension('WEBGL_lose_context')?.loseContext();
                 glReleased = true;
+                gl.canvas.width = gl.canvas.height = 1;
             }
         });
         window.addEventListener('pageshow', (event) => {
