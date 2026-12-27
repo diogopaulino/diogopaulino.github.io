@@ -9,7 +9,7 @@
  * alto, 230 no médio, 170 no baixo; ciclistas R + 80). A densidade por metro é a de antes,
  * quando quality.people valia para 694 m de praia e a cena punha ~2,2 figurantes por unidade:
  *   figurantes na janela = 2,2 · quality.people · 2R / 694        (263 · 128 · 28)
- *   45 % andando · até 95 % parados (bancos, quiosques, areia, mar, jogos e rodas; 55 % no baixo)
+ *   45 % andando · até 95 % parados (bancos, quiosques, areia, mar, jogos e rodas; no baixo, 60 vagas)
  *   ciclistas = quality.cyclists · 2(R + 80) / 694                 (14 · 9 · 4)
  * Quem anda vive num anel de 2R: ao sair por uma ponta da janela reaparece na outra como
  * outra pessoa (outro avatar, altura e roupa), sempre a mais de 140 m de quem olha. Quem está
@@ -30,8 +30,9 @@
  *   - mão brasileira no calçadão (+z indo para leste) e ninguém atravessa o visitante — abre
  *     ~0,9 m de lado e reduz o passo
  *       v = v_cruzeiro · clamp((distância − 0,6) / 2,5, 0,25, 1);
- *   - futevôlei: quatro por rede, passe de 1,35 s com arco de 2,6 m; frescobol: dupla a 7 m,
- *     batida de 0,75 s com arco de 0,7 m.  y(f) = y₀ + 4 · arco · f · (1 − f), 0 ≤ f ≤ 1;
+ *   - bola só existe com quem joga: a partida entra inteira na lista ou não entra (games.js);
+ *   - objeto tem dono: guarda-sol com alguém embaixo, vendedor no carrinho e no balcão do
+ *     quiosque, gente no ponto de ônibus. As vagas vão para o que está mais perto do foco;
  *   - ciclistas freiam para o visitante na ciclovia: v = v_cruzeiro · clamp((vão − 1,5) / 6, 0, 1);
  *   - gente: 17 avatares; cada pessoa sorteia altura (92–102 % da do avatar; crianças
  *     80–100 %), compleição (95–107 %) e o giro de matiz das cores frias da roupa (±0,8 rad);
@@ -61,6 +62,9 @@ import { gardenPathA, gardenPathB, twoPaths } from './terrain.js';
 import { JUNCTIONS } from './signals.js';
 import { SKATE_LINES, skateHole } from './emissario.js';
 import { P } from './props.js';
+import { KIOSK_BAY } from './kiosks.js';
+import { DUSK } from './batch.js';
+import { createGames } from './games.js';
 
 
 // A bicicleta do visitante anima ambas as rodas no mesmo lote. Para os
@@ -177,13 +181,15 @@ const SEATED = ['h1', 'h2', 'h3', 'h4', 'h7', 'm1', 'm2', 'm3', 'm4', 'h6', 'm6'
 const SPORT = ['h6', 'm6', 'h6', 'm6', 'h2', 'm3'];
 const BEACH = ['h5', 'm5', 'h5', 'm5', 'h5', 'm5', 'h6', 'm6', 'c1', 'c2', 'c3'];
 const SUN = ['h5', 'm5'];            // em roupa de banho: só eles entram na água
+const PLAYERS = ['h5', 'm5', 'h5', 'm5', 'h6', 'm6'];
 const KIDS = ['c1', 'c2', 'c3'];
 // aparelhos modestos carregam só nove avatares (menos memória e menos lotes)
 const LITE = new Set(['h1', 'h3', 'h5', 'h6', 'm1', 'm2', 'm5', 'm6', 'c1']);
 // ocupação dos lugares dos setores e da areia (fração dos lugares com alguém)
 const P_BENCH = 0.3;
 const P_SEAT = 0.3;
-const P_CHAIR = 0.5;
+const P_LEAD = 0.92;         // a primeira cadeira de cada guarda-sol
+const P_CHAIR = 0.45;
 const P_TOWEL = 0.45;
 const BEACH_CELL = 9;        // m: uma chance de alguém em pé na areia e outra de banhista
 const P_STAND = 0.34;
@@ -202,7 +208,7 @@ export function createLife(quality) {
     const RC = R + 80;
     const total = Math.round((2.2 * quality.people * span) / OLD_LENGTH);
     const nWalk = Math.round(total * 0.45);
-    const nSpot = Math.round(total * (low ? 0.55 : 0.95));
+    const nSpot = low ? 60 : Math.round(total * (quality.id === 'medium' ? 1.2 : 0.95));
     const nBike = Math.max(2, Math.round((quality.cyclists * 2 * RC) / OLD_LENGTH));
     const nDog = Math.min(low ? 4 : quality.id === 'medium' ? 11 : 18, Math.floor(nWalk / 5));
     const nCross = low ? 4 : quality.id === 'medium' ? 9 : 14;
@@ -217,7 +223,7 @@ export function createLife(quality) {
     const rigs = new Map();      // raça → esqueleto do cão
     const stats = { ms: 0, bytes: 0, avatars: 0, dogs: 0 };
     const pick = (list) => (low ? list.filter((id) => LITE.has(id)) : list);
-    const ROSTER = { street: pick(STREET), seated: pick(SEATED), sport: pick(SPORT), beach: pick(BEACH), sun: pick(SUN), kids: pick(KIDS) };
+    const ROSTER = { street: pick(STREET), seated: pick(SEATED), sport: pick(SPORT), beach: pick(BEACH), sun: pick(SUN), players: pick(PLAYERS), kids: pick(KIDS) };
     // de perto (< 7 m) o nível alto mostra a malha original; os outros ficam em dois níveis
     const lods = quality.id === 'high' ? [0, 1, 2] : [1, 2];
     const t0 = performance.now();
@@ -490,29 +496,77 @@ export function createLife(quality) {
         kind: '', who: 0, ready: false, scale: 1
     }));
     let used = 0;
-    function place(roster, who, mode, x, y, zc, ry, lift, seated, day, water) {
-        if (used >= spots.length) return;
-        if (!seated && !water) {
-            // ninguém fica em pé dentro de árvore, fonte, barraca ou canteiro
-            const at = space.nearest(x, warpZ(x, zc), 0.3);
-            if (!at) return;
-            x = at[0];
-            zc = unwarpZ(x, at[1]);
-            y = mode === 'lie' ? y : groundY(x, zc);
+    /**
+     * Quem quer lugar entra em grupos ({ d, people, game }) e `seat` dá as vagas do mais perto do
+     * foco para o mais longe. `d` é a distância vezes um peso (< 1 passa na frente). O grupo é
+     * indivisível: sem vaga ou sem chão livre para um, não entra ninguém.
+     */
+    let groups = [];
+    let group = null;
+    function gather(x, weight, fx, game = null) {
+        group = { d: Math.abs(x - fx) * weight, people: [], game };
+        groups.push(group);
+    }
+    function place(roster, who, mode, x, y, zc, ry, lift, seated, day, water, z = null) {
+        group.people.push({ roster, who, mode, x, y, zc, ry, lift, seated, day, water, z });
+    }
+    function seat() {
+        groups.sort((a, b) => a.d - b.d);
+        const free = new Map();
+        for (const s of spots.slice(0, used)) free.set(s.who, s);
+        const taken = new Set();
+        const list = [];
+        const plans = [];
+        for (const g of groups) {
+            if (list.length + g.people.length > spots.length) continue;
+            const ok = g.people.every((n) => {
+                if (n.seated || n.water) return true;
+                // ninguém fica em pé dentro de árvore, fonte, barraca ou canteiro
+                const at = space.nearest(n.x, warpZ(n.x, n.zc), 0.3);
+                if (!at) return false;
+                n.x = at[0];
+                n.zc = unwarpZ(n.x, at[1]);
+                if (n.mode !== 'lie') n.y = groundY(n.x, n.zc);
+                return true;
+            });
+            if (!ok) continue;
+            if (g.game) plans.push({ game: g.game, from: list.length, n: g.people.length });
+            list.push(...g.people);
         }
-        const s = spots[used++];
-        s.x = x;
-        s.y = y;
-        s.zc = zc;
-        s.z = warpZ(x, zc);
-        s.ry = ry;
-        s.mode = mode;
-        s.lift = lift;
-        s.seated = seated;
-        s.day = day;
-        s.water = water;
-        s.t0 = hash(who, 9) * 40;
-        identify(s, who, roster);
+        // quem continua na lista fica no mesmo corpo: ninguém troca de roupa quando o foco anda
+        const bodies = list.map((n) => {
+            const s = free.get(n.who);
+            if (!s || taken.has(s)) return null;
+            taken.add(s);
+            return s;
+        });
+        const rest = spots.filter((s) => !taken.has(s));
+        used = list.length;
+        list.forEach((n, i) => {
+            const s = bodies[i] || rest.pop();
+            spots[i] = s;
+            s.x = n.x;
+            s.y = n.y;
+            s.zc = n.zc;
+            s.z = n.z ?? warpZ(n.x, n.zc);
+            s.ry = n.ry;
+            s.mode = n.mode;
+            s.lift = n.lift;
+            s.seated = n.seated;
+            s.day = n.day;
+            s.water = n.water;
+            s.game = null;
+            s.t0 = hash(n.who, 9) * 40;
+            if (!bodies[i] || s.roster !== n.roster) identify(s, n.who, n.roster);
+            s.roster = n.roster;
+        });
+        rest.forEach((s, i) => {
+            s.game = null;
+            spots[used + i] = s;
+        });
+        games.reset();
+        for (const { game, from, n } of plans) games.add(game, spots.slice(from, from + n));
+        groups = [];
     }
     // celular na palma de quem lê mensagem ou fala
     const phones = new THREE.InstancedMesh(new THREE.BoxGeometry(0.07, 0.145, 0.009), new THREE.MeshStandardMaterial({ color: 0x15181c, roughness: 0.25, metalness: 0.4 }), 16);
@@ -521,54 +575,24 @@ export function createLife(quality) {
     root.add(phones);
     const grip = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.35, Math.PI / 2, 0)).setPosition(0.03, -0.1, 0.035);
 
-    // ---------- bolas em jogo (futevôlei e frescobol) ----------
-    const MAX_BALLS = 24;
-    const balls = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshStandardMaterial({ roughness: 0.6 }), MAX_BALLS);
-    balls.setColorAt(0, new THREE.Color());
-    balls.frustumCulled = false;
-    balls.castShadow = false;
-    balls.count = 0;
-    root.add(balls);
-    const rallies = [];
-    /** Bola que visita os pontos de `team` em roda: arco de `rise` m, `beat` s por passe. */
-    function rally(team, rise, beat, r, color) {
-        if (rallies.length < MAX_BALLS) rallies.push({ team, rise, beat, r, color: new THREE.Color(color) });
-    }
-    function playBalls(t) {
-        balls.visible = night < 0.6 && rallies.length > 0;
-        if (!balls.visible) return;
-        balls.count = rallies.length;
-        rallies.forEach(({ team, rise, beat, r, color }, i) => {
-            const u = t / beat + i * 0.37;
-            const k = Math.floor(u);
-            const f = u - k;
-            const a = team[k % team.length];
-            const b = team[(k + 1) % team.length];
-            m.makeScale(r, r, r).setPosition(a[0] + (b[0] - a[0]) * f, 1.25 + a[1] + (b[1] - a[1]) * f + 4 * rise * f * (1 - f), a[2] + (b[2] - a[2]) * f);
-            balls.setMatrixAt(i, m);
-            balls.setColorAt(i, color);
-        });
-        balls.instanceMatrix.needsUpdate = balls.instanceColor.needsUpdate = true;
-    }
+    // ---------- vôlei e frescobol ----------
+    const games = createGames(crowd, low ? 6 : 24);
+    root.add(games.root);
     const STAND = ['hips', 'phone', 'idle', 'talk'];
+    const WAIT = ['phone', 'idle', 'hips', 'phone'];
     const BATHE = ['idle', 'wave', 'hips', 'idle'];
     const CHAT = ['talk', 'hips', 'idle', 'phone'];
     /** Refaz a lista de quem está parado a até `R` do foco, de dentro para fora. */
     function settle(fx, sectors) {
-        used = 0;
-        rallies.length = 0;
-        for (let pass = 0; pass < 2; pass++) {
-            const near = pass === 0 ? 0 : 110;
-            const far = pass === 0 ? 110 : R;
-            const within = (x) => {
-                const d = Math.abs(x - fx);
-                return d >= near && d < far;
-            };
+        {
+            const far = R;
+            const within = (x) => Math.abs(x - fx) < far;
             for (const sector of sectors) {
-                const { benches, seats, chairs, towels, courts } = sector.props;
+                const { benches, seats, chairs, towels, courts, carts, kiosks, tents, stops } = sector.props;
                 for (const b of benches || []) {
                     const who = address(b.x, b.z);
                     if (!within(b.x) || hash(who, 20) >= P_BENCH) continue;
+                    gather(b.x, 0.9, fx);
                     const side = hash(who, 21) < 0.5 ? -1 : 1;
                     place(ROSTER.seated, who, hash(who, 22) < 0.4 ? 'cross' : 'sit', b.x + side * 0.42, b.y, b.z - 0.06, b.ry || 0, 0.56, true, false, false);
                     if (hash(who, 23) < 0.4) place(ROSTER.seated, who + 1, 'sit', b.x - side * 0.36, b.y, b.z - 0.06, (b.ry || 0) + side * 0.25, 0.56, true, false, false);
@@ -576,39 +600,78 @@ export function createLife(quality) {
                 for (const c of seats || []) {
                     const who = address(c.x, c.z);
                     if (!within(c.x) || hash(who, 24) >= P_SEAT) continue;
+                    gather(c.x, 1, fx);
                     place(ROSTER.seated, who, hash(who, 25) < 0.45 ? 'drink' : 'sit', c.x, LAND_Y, c.z, c.ry || 0, 0.53, true, false, false);
                 }
                 for (const c of chairs || []) {
                     const who = address(c.x, c.z);
-                    if (!within(c.x) || hash(who, 26) >= P_CHAIR) continue;
+                    if (!within(c.x) || hash(who, 26) >= (c.lead ? P_LEAD : P_CHAIR)) continue;
+                    gather(c.x, c.lead ? 0.55 : 1.4, fx);
                     place(ROSTER.sun, who, 'lounge', c.x, c.y, c.z - 0.05, c.ry || 0, 0.36, true, true, false);
                 }
                 for (const c of towels || []) {
                     const who = address(c.x, c.z);
                     if (!within(c.x) || hash(who, 27) >= P_TOWEL) continue;
+                    gather(c.x, 1.3, fx);
                     place(ROSTER.sun, who, 'lie', c.x, c.y + 0.03, c.z, (c.ry || 0) + Math.PI, 0, false, true, false);
                 }
                 for (const c of courts || []) {
                     if (!within(c.x)) continue;
                     const who = address(c.x, c.z);
-                    const team = [];
-                    for (const [dx, dz] of [[-3.2, -2], [3.4, 1.8], [-5.8, 2.2], [5.6, -2.1]]) {
+                    gather(c.x, 0.4, fx, 'volley');
+                    [[-3.2, -2], [3.4, 1.8], [-5.8, 2.2], [5.6, -2.1]].forEach(([dx, dz], i) => {
                         const zc = c.z + dz / Math.max(0.35, bandScale(c.x, c.z));
-                        place(ROSTER.beach, who + team.length + 1, 'play', c.x + dx, groundY(c.x + dx, zc), zc, dx < 0 ? Math.PI / 2 : -Math.PI / 2, 0, false, true, false);
-                        team.push([c.x + dx, groundY(c.x + dx, zc), warpZ(c.x + dx, zc)]);
+                        place(ROSTER.players, who + i + 1, 'play', c.x + dx, groundY(c.x + dx, zc), zc, dx < 0 ? Math.PI / 2 : -Math.PI / 2, 0, false, true, false);
+                    });
+                }
+                for (const c of carts || []) {
+                    if (!within(c.x)) continue;
+                    const who = address(c.x, c.z);
+                    gather(c.x, 0.5, fx);
+                    place(ROSTER.seated, who, hash(who, 63) < 0.5 ? 'idle' : 'hips', c.x - 0.15, c.y, c.z - 0.8, c.ry, 0, true, true, false, warpZ(c.x, c.z) - 0.8);
+                }
+                for (const t of tents || []) {
+                    if (!within(t.x)) continue;
+                    const who = address(t.x, t.z);
+                    gather(t.x, 0.6, fx);
+                    place(ROSTER.players, who, hash(who, 64) < 0.5 ? 'hips' : 'idle', t.x + 0.4, t.y + 0.03, t.z + 0.35, 0, 0, true, true, false, warpZ(t.x, t.z) + 0.35);
+                }
+                for (const k of kiosks || []) {
+                    if (!within(k.x)) continue;
+                    for (const u of [-1, 1]) {
+                        const lx = u * KIOSK_BAY + (u < 0 ? 0.55 : 0);
+                        const lz = 0.55;
+                        const x = k.x + lx * Math.cos(k.ry) + lz * Math.sin(k.ry);
+                        const z = warpZ(k.x, k.z) - lx * Math.sin(k.ry) + lz * Math.cos(k.ry);
+                        const who = address(k.x, k.z) + 9 + u;
+                        gather(x, 0.4, fx);
+                        place(ROSTER.seated, who, hash(who, 65) < 0.4 ? 'talk' : 'idle', x, k.y + 0.075, unwarpZ(x, z), k.ry, 0, true, false, false, z);
                     }
-                    rally(team, 2.6, 1.35, 0.11, 0xf2d23c);
+                }
+                for (const b of stops || []) {
+                    if (!within(b.x)) continue;
+                    const who = address(b.x, b.z);
+                    const n = Math.floor(0.7 + hash(who, 66) * 2.7);
+                    for (let j = 0; j < n; j++) {
+                        const side = b.z < 0 && b.ry === 0 ? 1 : -1;
+                        const x = b.x + (j - 1) * 1.05 + (hash(who + j, 67) - 0.5) * 0.4;
+                        const zc = b.z + side * (0.55 + hash(who + j, 68) * 0.3);
+                        gather(x, 0.9, fx);
+                        place(ROSTER.street, who + j + 1, WAIT[Math.floor(hash(who + j, 69) * 4)], x, b.y, zc, (side > 0 ? 0 : Math.PI) + (hash(who + j, 70) - 0.5), 0, false, false, false);
+                    }
                 }
             }
             for (let k = Math.ceil((fx - far) / BEACH_CELL); k * BEACH_CELL < fx + far; k++) {
                 const x = k * BEACH_CELL + (hash(k, 30) - 0.5) * 7;
                 if (!within(x) || !beachOk(x)) continue;
                 if (hash(k, 31) < P_STAND) {
+                    gather(x, 1, fx);
                     const zc = 58 + hash(k, 32) * (shoreline(x) - 66);
                     place(ROSTER.beach, k * 4 + 1, STAND[Math.floor(hash(k, 33) * 4)], x, groundY(x, zc), zc, hash(k, 34) * 6.28, 0, false, true, false);
                 }
                 if (hash(k, 35) < P_BATH) {
                     const xb = x + 3;
+                    gather(xb, 1, fx);
                     const zc = shoreline(xb) + 5 + hash(k, 36) * 16;
                     place(ROSTER.sun, k * 4 + 2, BATHE[Math.floor(hash(k, 37) * 4)], xb, groundY(xb, zc), zc, (hash(k, 38) - 0.5) * 2.4, 0, false, true, true);
                 }
@@ -618,12 +681,10 @@ export function createLife(quality) {
                 const x = k * 70 + hash(k, 60) * 40;
                 if (!within(x) || !beachOk(x) || !beachOk(x + 7) || hash(k, 61) > 0.62) continue;
                 const zc = shoreline(x) - 7 - hash(k, 62) * 9;
-                const pair = [];
+                gather(x, 0.5, fx, 'frescobol');
                 for (const dx of [0, 7]) {
-                    place(ROSTER.beach, k * 4 + 7001 + dx, 'play', x + dx, groundY(x + dx, zc), zc, dx ? -Math.PI / 2 : Math.PI / 2, 0, false, true, false);
-                    pair.push([x + dx, groundY(x + dx, zc), warpZ(x + dx, zc)]);
+                    place(ROSTER.players, k * 4 + 7001 + dx, 'play', x + dx, groundY(x + dx, zc), zc, dx ? -Math.PI / 2 : Math.PI / 2, 0, false, true, false);
                 }
-                rally(pair, 0.7, 0.75, 0.035, 0x1c2a3c);
             }
             for (let k = Math.ceil((fx - far) / TALK_CELL); k * TALK_CELL < fx + far; k++) {
                 const x = k * TALK_CELL + hash(k, 40) * 30;
@@ -631,6 +692,7 @@ export function createLife(quality) {
                 const onWalk = hash(k, 42) < 0.4 || !garden(x);
                 const zc = onWalk ? (hash(k, 43) < 0.5 ? -2.2 : 2.1) : ZONES.promenade[0] + 1.6 + hash(k, 43) * 2.4;
                 const n = 2 + Math.floor(hash(k, 44) * 2);
+                gather(x, 0.8, fx);
                 const turn = hash(k, 45) * 6.28;
                 for (let j = 0; j < n; j++) {
                     const a = turn + (j / n) * Math.PI * 2;
@@ -639,6 +701,7 @@ export function createLife(quality) {
                 }
             }
         }
+        seat();
     }
 
     // ---------- ciclistas ----------
@@ -1036,20 +1099,23 @@ export function createLife(quality) {
         leashes.visible = leashCount > 0;
 
         // ---------- parados ----------
+        games.step(t, dt, cam, maxDist, night);
         for (let i = 0; i < used; i++) {
             const p = spots[i];
-            if ((p.day && night > 0.6) || Math.abs(p.x - cam.x) > maxDist || (!p.ready && !dress(p))) continue;
+            if ((p.day && night > DUSK) || Math.abs(p.x - cam.x) > maxDist || (!p.ready && !dress(p))) continue;
             const o = p.h.object;
-            let y = p.y + (p.seated ? p.lift - 0.52 * p.scale : 0);
+            let y = p.y + (p.lift ? p.lift - 0.52 * p.scale : 0);
             if (p.water) y = Math.max(y, ocean.surfaceAt(p.x, p.z, t, seaDepth(p.zc, p.x)) - 1.05 * p.scale);
             o.position.set(p.x, y, p.z);
             o.rotation.y = p.ry;
             const distance = sight(o.position);
             if (distance < 0) continue;
-            pose(p.h, p.mode, t + p.t0, p.sex, p.who >>> 0);
+            if (p.game) games.pose(p, t + p.t0);
+            else pose(p.h, p.mode, t + p.t0, p.sex, p.who >>> 0);
             if (p.mode !== 'lie' && p.mode !== 'phone' && p.mode !== 'play') notice(p.h, p.ry, p.x, p.z, player);
             crowd.write(p.h);
             crowd.show(p.h, distance, casts);
+            if (p.game) games.hold(p, crowd.joints[HAND_R].world);
             if (p.mode === 'phone' && phoneCount < phones.instanceMatrix.count && distance < 40 && takeOf('phone', p.sex, p.who >>> 0)) {
                 phones.setMatrixAt(phoneCount++, m.multiplyMatrices(crowd.joints[HAND_R].world, grip));
             }
@@ -1094,7 +1160,7 @@ export function createLife(quality) {
         bikes.visible = nb > 0;
         bikes.instanceMatrix.needsUpdate = bikes.instanceColor.needsUpdate = true;
         crowd.end();
-        playBalls(t);
+        games.end();
 
         // ---------- aves: presas ao mundo num anel de 2R em volta do foco ----------
         uBird.value = t;

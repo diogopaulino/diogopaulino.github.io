@@ -15,6 +15,11 @@
  * Arco de roda: recorte circular no fragmento, |(z, y) − eixo| < R. A roda gira pela posição
  * do carro no mundo, ângulo = x / raio, então nada precisa ser animado na CPU.
  *
+ * Interior: o vidro é uma face pintada; o raio do olho segue por dentro da cabine e encontra
+ * bancos, motorista e passageiros (elipsoides), com `aCrew` por instância: 0 = estacionado e
+ * vazio, senão a semente que decide quem vai junto. No ônibus os passageiros ficam em um plano
+ * de assentos a cada 0,8 m.
+ *
  * ~1 mil triângulos por carro, um material, um desenho por carroceria.
  */
 import * as THREE from 'three';
@@ -423,6 +428,82 @@ export function carBody(kind) {
 }
 
 /** Pintura, vidro, borracha e luzes no mesmo material (Standard, sem a camada extra do Physical). */
+const CABIN = `
+varying vec3 vEye;
+flat varying float vCrew;
+float blob(vec3 o, vec3 d, vec3 c, vec3 r) {
+    vec3 p = (o - c) / r, q = d / r;
+    float b = dot(p, q), a = dot(q, q);
+    float h = b * b - a * (dot(p, p) - 1.0);
+    return h < 0.0 ? 1e3 : (-b - sqrt(h)) / a;
+}
+float draw1(float n) { return fract(sin(n * 91.7 + vCrew * 437.3) * 4375.85); }
+vec3 cloth3(float k) {
+    return k < 0.25 ? vec3(0.55, 0.53, 0.5) : k < 0.45 ? vec3(0.05, 0.09, 0.2) : k < 0.62 ? vec3(0.36, 0.05, 0.05) : k < 0.8 ? vec3(0.03) : vec3(0.08, 0.2, 0.16);
+}
+vec3 skin3(float k) { return mix(vec3(0.16, 0.08, 0.05), vec3(0.6, 0.36, 0.25), k); }
+/** Cor do que o raio encontra na cabine; o fundo é escuro. */
+vec3 cabin(vec3 o, vec3 d, bool bus) {
+    vec3 col = vec3(0.012, 0.015, 0.017);
+    float best = 40.0;
+    if (bus) {
+        float side = o.x > 0.0 ? 1.0 : -1.0;
+        if (abs(d.x) > 0.12) {
+            float t = (side * 0.86 - o.x) / d.x;
+            vec3 p = o + d * max(t, 0.0);
+            float row = floor(p.z / 0.8);
+            float seat = draw1(row + side * 40.0);
+            vec2 q = vec2(p.z - (row + 0.5) * 0.8, p.y);
+            if (p.z < 4.6 && p.z > -5.4) {
+                if (q.y < 1.72 && abs(q.x + 0.18) < 0.09) col = vec3(0.03, 0.06, 0.16);
+                if (vCrew > 0.0 && seat < 0.55) {
+                    if (length((q - vec2(0.0, 1.42)) / vec2(0.2, 0.32)) < 1.0) col = cloth3(draw1(row + 7.0)) * 0.75;
+                    if (length((q - vec2(0.03, 1.86)) / vec2(0.1, 0.13)) < 1.0) col = q.y > 1.9 || q.x < -0.02 ? vec3(0.02, 0.014, 0.01) : skin3(draw1(row + 3.0)) * 0.8;
+                }
+            }
+        }
+        if (vCrew > 0.0) {
+            float t = blob(o, d, vec3(0.62, 1.62, 4.95), vec3(0.24, 0.36, 0.17));
+            if (t < best) { best = t; col = vec3(0.16, 0.24, 0.38); }
+            t = blob(o, d, vec3(0.62, 2.08, 5.0), vec3(0.1, 0.135, 0.115));
+            if (t < best) col = skin3(draw1(1.0));
+        }
+        return col;
+    }
+    float lift = vCar.z > 0.4 ? 0.17 : 0.0;
+    for (int i = 0; i < 4; i++) {
+        float s = mod(float(i), 2.0) < 0.5 ? 1.0 : -1.0;
+        float back = i > 1 ? -0.92 : 0.0;
+        vec3 at = vec3(s * 0.35, 0.86 + lift, -0.1 + back);
+        float t = blob(o, d, at + vec3(0.0, 0.0, -0.2), vec3(0.23, 0.32, 0.09));
+        if (t < best) { best = t; col = vec3(0.035); }
+        t = blob(o, d, at + vec3(0.0, 0.36, -0.21), vec3(0.13, 0.085, 0.055));
+        if (t < best) { best = t; col = vec3(0.04); }
+        bool here = vCrew > 0.0 && (i == 0 || (i == 1 && draw1(2.0) < 0.42) || (i > 1 && draw1(float(i) + 5.0) < 0.14));
+        if (!here) continue;
+        float n = float(i) * 3.0;
+        t = blob(o, d, at + vec3(0.0, 0.02, 0.0), vec3(0.21, 0.28, 0.13));
+        if (t < best) { best = t; col = cloth3(draw1(n + 11.0)); }
+        vec3 head = at + vec3(0.0, 0.41, 0.02);
+        t = blob(o, d, at + vec3(0.0, 0.3, 0.0), vec3(0.055, 0.1, 0.055));
+        if (t < best) { best = t; col = skin3(draw1(n + 13.0)) * 0.7; }
+        t = blob(o, d, head, vec3(0.082, 0.118, 0.1));
+        if (t < best) {
+            best = t;
+            vec3 p = o + d * t - head;
+            bool hair = p.y > 0.05 || p.z < -0.02 - p.y * 0.4;
+            col = hair ? vec3(0.03, 0.02, 0.014) : skin3(draw1(n + 13.0));
+        }
+        if (i > 0) continue;
+        // braços até o volante
+        for (float k = -1.0; k < 2.0; k += 2.0) {
+            t = blob(o, d, at + vec3(k * 0.17, 0.05, 0.2), vec3(0.045, 0.06, 0.2));
+            if (t < best) { best = t; col = skin3(draw1(13.0)); }
+        }
+    }
+    return col;
+}`;
+
 export function carMaterial() {
     const material = new THREE.MeshStandardMaterial({ map: atlas(), roughness: 0.24, metalness: 0.3, envMapIntensity: 1.25 });
     material.name = 'orlaCars';
@@ -430,10 +511,12 @@ export function carMaterial() {
     material.onBeforeCompile = (sh) => {
         sh.uniforms.uNight = night;
         sh.vertexShader = sh.vertexShader
-            .replace('#include <common>', '#include <common>\nattribute vec4 aCar;\nvarying vec4 vCar;\nvarying vec3 vBody;')
+            .replace('#include <common>', '#include <common>\nattribute vec4 aCar;\nattribute float aCrew;\nvarying vec3 vEye;\nflat varying float vCrew;\nvarying vec4 vCar;\nvarying vec3 vBody;')
             .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
                 vCar = aCar;
                 vBody = position;
+                vCrew = aCrew;
+                vEye = transpose(mat3(instanceMatrix)) * (cameraPosition - instanceMatrix[3].xyz);
                 float axle = position.z > 0.0 ? aCar.x : aCar.y;
                 float radius = ${hub};
                 mat2 spin = mat2(1.0);
@@ -445,7 +528,7 @@ export function carMaterial() {
             .replace('#include <begin_vertex>', `#include <begin_vertex>
                 if (aCar.w > 3.5) transformed.zy = vec2(axle, radius) + spin * (transformed.zy - vec2(axle, radius));`);
         sh.fragmentShader = sh.fragmentShader
-            .replace('#include <common>', '#include <common>\nvarying vec4 vCar;\nvarying vec3 vBody;\nvec4 carMask;\nfloat carGloss;')
+            .replace('#include <common>', `#include <common>\nvarying vec4 vCar;\nvarying vec3 vBody;\nvec4 carMask;\nfloat carGloss;\n${CABIN}`)
             .replace('#include <map_fragment>', 'carMask = texture2D(map, vMapUv);\ncarGloss = 0.0;')
             .replace('#include <color_fragment>', `
                 vec3 paint = diffuseColor.rgb;
@@ -459,7 +542,7 @@ export function carMaterial() {
                     if (arch < 0.0) discard;
                     // faixa azul da frota municipal
                     if (vCar.z > 0.5) paint = mix(paint, vec3(0.012, 0.13, 0.34), step(0.72, vBody.y) * step(vBody.y, 1.28));
-                    vec3 other = mix(vec3(carMask.a * carMask.a), vec3(0.014, 0.022, 0.026), carMask.g);
+                    vec3 other = mix(vec3(carMask.a * carMask.a), carMask.g > 0.3 ? cabin(vBody, normalize(vBody - vEye), vCar.z > 0.5) * 0.4 : vec3(0.014, 0.022, 0.026), carMask.g);
                     other = mix(other, vBody.z > 0.0 ? vec3(0.8, 0.84, 0.88) : vec3(0.42, 0.012, 0.01), carMask.b);
                     diffuseColor.rgb = mix(other, paint * mix(1.0, carMask.a, 0.6), carMask.r);
                     diffuseColor.rgb *= mix(0.55, 1.0, smoothstep(0.15, 0.75, vBody.y)) * (0.5 + 0.5 * smoothstep(-0.02, 0.018, arch));

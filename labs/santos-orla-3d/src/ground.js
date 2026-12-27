@@ -511,7 +511,12 @@ export function groundMaterial(size, uTime) {
                     vec3 stoneRed = vec3(0.235 + red, 0.075 + red * 0.45, 0.052 + red * 0.3);
                     base = mix(stoneRed, vec3(0.66, 0.635, 0.585), white) * mix(1.0, tone, 0.85) * vGround.r;
                     groundBump = 0.9;
-                } else if (layer == 3) groundBump = 0.85;
+                } else if (layer == 3) {
+                    // gramado aparado: verde-oliva, com manchas secas largas
+                    float dry = smoothstep(0.35, 0.8, texture(uRelief, vec3(vWp.xz * 0.021 + 0.4, 3.0)).a);
+                    base = mix(vec3(dot(base, vec3(0.3, 0.6, 0.1))), base, 0.82) * mix(vec3(0.94, 0.96, 0.9), vec3(1.26, 1.1, 0.92), dry * 0.55);
+                    groundBump = 0.85;
+                }
                 else if (layer == 4) {
                     float sw = orlaSwash(vWp.x, uSandTime) * 0.6;
                     float n = sin(vWp.x * 0.071) * 1.4 + sin(vWp.x * 0.193 + 1.0) * 0.85 + sin(vWp.x * 0.53) * 0.32;
@@ -532,7 +537,9 @@ export function groundMaterial(size, uTime) {
                     float aa = fwidth(vCp.z) + 0.004;
                     float mid = abs(vCp.z - ${n2((ZONES.bike[0] + ZONES.bike[1]) / 2)});
                     float tyre = exp(-pow((mid - 0.72) * 3.6, 2.0));
-                    base *= 1.0 - tyre * 0.12;
+                    // tinta vermelha queimada de sol, com o cimento aparecendo onde a roda passa
+                    float bare = tyre * 0.3 + smoothstep(0.45, 0.95, relief.a) * 0.22;
+                    base = mix(base * vec3(0.86, 1.25, 1.3), vec3(0.3, 0.2, 0.17), 0.26 + bare * 0.5);
                     float worn = smoothstep(0.3, 0.75, relief.a);
                     base = mix(base, vec3(0.74, 0.72, 0.66), bandAt(edge - 0.115, 0.058, aa) * 0.92 * worn);
                     float dash = bandAt(fract(vWp.x / 4.0) - 0.275, 0.275, (fwidth(vWp.x) + 0.004) / 4.0);
