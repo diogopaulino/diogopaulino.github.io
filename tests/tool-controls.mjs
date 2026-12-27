@@ -524,6 +524,23 @@ export async function checkTools(lab, evaluate, waitFor, reload) {
         })()`);
         const bpm = await evaluate("parseInt(document.querySelector('#hudMeta').textContent)");
         assert.ok(bpm >= 100 && bpm <= 122, 'BPM medido ' + bpm);
+        // A nota criada pelo teclado passa pela grade, pelo histórico e pelo salvamento.
+        const score = () => evaluate(`(() => {
+            window.dispatchEvent(new Event('pagehide'));
+            return JSON.parse(localStorage.getItem('pulsar-state-v4')).orbs;
+        })()`);
+        const press = code => evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown', { code: '${code}', bubbles: true }))`);
+        await evaluate("document.querySelector('#clear').click()");
+        assert.deepEqual(await score(), []);
+        for (const code of ['ArrowRight', 'ArrowRight', 'ArrowUp', 'Enter']) await press(code);
+        assert.deepEqual(await score(), [[1, 6]]);
+        assert.ok(await evaluate("document.querySelector('#startCard').hidden"));
+        await press('Enter');
+        assert.deepEqual(await score(), []);
+        await evaluate("document.querySelector('#undoOrb').click()");
+        assert.deepEqual(await score(), [[1, 6]]);
+        await evaluate("document.querySelector('#shuffle').click()");
+        assert.ok((await score()).length >= 5);
     }
     if (lab === 'pomodoro') {
         await evaluate("document.querySelector('#btn-toggle').click()");

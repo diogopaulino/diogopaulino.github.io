@@ -8,7 +8,7 @@ const actions = {
     'santos-orla-3d': '#startButton #skipIntroButton', 'space-shooter': '#startBtn',
     'rock-kombat': '#quick-fight-button #versus-start',
     'image-editor': '.sample-item', 'english-duo': '.language-card', matrix: '#bootSkip #cinema',
-    orbis: '#fasterBtn', pulsar: '#cyclePreset', quimera: '', piano: '#octave-up',
+    orbis: '#fasterBtn', pulsar: '#startBtn', quimera: '', piano: '#octave-up',
     tetris: '#overlayGo', snake: '[data-action=start]', poker: '#btnStart', xadrez: '#startButton',
     winamp: '[data-cmd=play]', cyberos: '#bootSkip', pomodoro: '#btn-toggle',
     gravity: '#playPauseBtn #stepBtn', 'aurora-flow': '#meteor', 'beige-box': '#resetCamera',
