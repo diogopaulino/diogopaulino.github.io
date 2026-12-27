@@ -12,7 +12,6 @@ export const KITS = [
     {
         id: 'pirate',
         name: 'Pirata',
-        emoji: '🏴‍☠️',
         blurb: 'Sete mares',
         complete: 'Lenda dos Sete Mares',
         skin: 0xc99672,
@@ -28,7 +27,6 @@ export const KITS = [
     {
         id: 'sailor',
         name: 'Marinheiro',
-        emoji: '⚓',
         blurb: 'Vento em popa',
         complete: 'Vento em Popa',
         skin: 0xe0b090,
@@ -44,7 +42,6 @@ export const KITS = [
     {
         id: 'astronaut',
         name: 'Astronauta',
-        emoji: '🚀',
         blurb: 'Órbita calma',
         complete: 'Órbita Tranquila',
         skin: 0xd4a07a,
@@ -60,7 +57,6 @@ export const KITS = [
     {
         id: 'warrior',
         name: 'Guerreiro',
-        emoji: '🛡️',
         blurb: 'Guarda da aurora',
         complete: 'Guardião da Aurora',
         skin: 0xb8734f,
@@ -76,7 +72,6 @@ export const KITS = [
     {
         id: 'wizard',
         name: 'Mago',
-        emoji: '🔮',
         blurb: 'Pó de estrela',
         complete: 'Arquimago da Bruma',
         skin: 0xe8c4a8,
@@ -92,7 +87,6 @@ export const KITS = [
     {
         id: 'ninja',
         name: 'Ninja',
-        emoji: '🥷',
         blurb: 'Sombra quieta',
         complete: 'Sombra do Bambuzal',
         skin: 0xc48a6a,
@@ -108,7 +102,6 @@ export const KITS = [
     {
         id: 'chef',
         name: 'Chef',
-        emoji: '🍳',
         blurb: 'Fogo brando',
         complete: 'Mestre do Fogão',
         skin: 0xf0c8a8,
@@ -124,7 +117,6 @@ export const KITS = [
     {
         id: 'robot',
         name: 'Robô',
-        emoji: '🤖',
         blurb: 'Clic-clic',
         complete: 'Unidade Amável',
         skin: 0x9aa4b2,
@@ -140,7 +132,6 @@ export const KITS = [
     {
         id: 'explorer',
         name: 'Explorador',
-        emoji: '🧭',
         blurb: 'Mapa aberto',
         complete: 'Rumo ao Desconhecido',
         skin: 0xc4a07a,
@@ -156,7 +147,6 @@ export const KITS = [
     {
         id: 'cowboy',
         name: 'Cowboy',
-        emoji: '🤠',
         blurb: 'Pôr do sol',
         complete: 'Cavaleiro do Ocaso',
         skin: 0xd4a07c,
@@ -172,7 +162,6 @@ export const KITS = [
     {
         id: 'viking',
         name: 'Viking',
-        emoji: '🪓',
         blurb: 'Mar do norte',
         complete: 'Filho do Fiordo',
         skin: 0xe0b898,
@@ -188,7 +177,6 @@ export const KITS = [
     {
         id: 'fairy',
         name: 'Fada',
-        emoji: '✨',
         blurb: 'Pó-len',
         complete: 'Guardiã da Clareira',
         skin: 0xf2d0b4,
@@ -204,7 +192,6 @@ export const KITS = [
     {
         id: 'samurai',
         name: 'Samurai',
-        emoji: '⚔️',
         blurb: 'Cerejeira',
         complete: 'Lâmina da Cerejeira',
         skin: 0xc09070,
@@ -220,7 +207,6 @@ export const KITS = [
     {
         id: 'scientist',
         name: 'Cientista',
-        emoji: '🔬',
         blurb: 'Eureka',
         complete: 'Eureka Calmo',
         skin: 0xe8c4b8,
@@ -237,46 +223,20 @@ export const KITS = [
 
 export const KIT_BY_ID = Object.fromEntries(KITS.map((k) => [k.id, k]));
 
-export const COMBO_TOTAL = KITS.length ** 3;
-
-export function kitIndex(id) {
-    const i = KITS.findIndex((k) => k.id === id);
-    return i < 0 ? 0 : i;
-}
-
 export function wrapIndex(i, n = KITS.length) {
     return ((i % n) + n) % n;
 }
 
-export function randomIds(preferMix = true) {
-    const n = KITS.length;
-    const head = Math.floor(Math.random() * n);
-    let body = Math.floor(Math.random() * n);
-    let accessory = Math.floor(Math.random() * n);
-    if (preferMix) {
-        // três kits diferentes: sorteia o corpo entre os n−1 que não são a cabeça e o
-        // acessório entre os n−2 restantes (antes o acessório podia repetir o corpo)
-        if (body === head) body = wrapIndex(body + 1 + Math.floor(Math.random() * (n - 1)));
-        while (accessory === head || accessory === body) accessory = Math.floor(Math.random() * n);
-    }
-    return {
-        head: KITS[head].id,
-        body: KITS[body].id,
-        accessory: KITS[accessory].id
-    };
+/** Três kits diferentes, sorteados sem reposição. */
+export function randomIds() {
+    const pool = KITS.map((k) => k.id);
+    const draw = () => pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+    return { head: draw(), body: draw(), accessory: draw() };
 }
 
-export function mixTitle(ids) {
-    const h = KIT_BY_ID[ids.head];
-    const b = KIT_BY_ID[ids.body];
-    const a = KIT_BY_ID[ids.accessory];
-    if (ids.head === ids.body && ids.body === ids.accessory) {
-        return { kicker: 'Conjunto completo', title: h.complete };
-    }
-    return {
-        kicker: 'Quimera livre',
-        title: `${h.name} · ${b.name} · ${a.name}`
-    };
+export function mixTitle({ head, body, accessory }) {
+    if (head === body && body === accessory) return KIT_BY_ID[head].complete;
+    return [head, body, accessory].map((id) => KIT_BY_ID[id].name).join(' · ');
 }
 
 export function parseHash(hash) {
