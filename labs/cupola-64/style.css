@@ -17,10 +17,10 @@
     --text-soft: #dce8f8;
     --text-dim: #9ab4d0;
 
-    --panel: color-mix(in oklab, #143060 58%, transparent);
-    --panel-strong: color-mix(in oklab, #0c2048 84%, transparent);
-    --line: color-mix(in oklab, var(--gold) 38%, transparent);
-    --line-soft: color-mix(in oklab, var(--peach) 22%, transparent);
+    --panel: color-mix(in srgb, #143060 58%, transparent);
+    --panel-strong: color-mix(in srgb, #0c2048 84%, transparent);
+    --line: color-mix(in srgb, var(--gold) 38%, transparent);
+    --line-soft: color-mix(in srgb, var(--peach) 22%, transparent);
 
     --radius: 16px;
     --radius-lg: 26px;
@@ -85,7 +85,7 @@ button {
 
 .pixel.gold {
     color: var(--gold);
-    text-shadow: 0 2px 0 #8a6010, 0 0 12px color-mix(in oklab, var(--gold) 50%, transparent);
+    text-shadow: 0 2px 0 #8a6010, 0 0 12px color-mix(in srgb, var(--gold) 50%, transparent);
 }
 
 .sr-only {
@@ -275,7 +275,7 @@ button {
     margin-top: 0.3rem;
     padding: 0.2rem 0.65rem 0.2rem 0.3rem;
     border-radius: 999px;
-    background: color-mix(in oklab, var(--gold) 16%, transparent);
+    background: color-mix(in srgb, var(--gold) 16%, transparent);
     border: 1px solid var(--line);
 }
 
@@ -431,7 +431,7 @@ button {
     width: 7.2rem;
     height: 7.2rem;
     border-radius: 50%;
-    background: color-mix(in oklab, #102048 55%, transparent);
+    background: color-mix(in srgb, #102048 55%, transparent);
     border: 2px solid var(--line);
     pointer-events: auto;
     touch-action: none;
@@ -490,7 +490,7 @@ button {
     background: radial-gradient(circle at 35% 30%, #ffe9b0, var(--coral));
     color: #3a1840;
     border-color: color-mix(in oklab, var(--gold) 50%, white);
-    box-shadow: 0 0 24px color-mix(in oklab, var(--gold) 45%, transparent);
+    box-shadow: 0 0 24px color-mix(in srgb, var(--gold) 45%, transparent);
 }
 
 .overlay {
@@ -505,7 +505,7 @@ button {
     padding: calc(5.5rem + var(--safe-top)) 1.2rem calc(1.4rem + var(--safe-bottom));
     background:
         radial-gradient(ellipse at 50% 18%, rgb(255 180 120 / 0.22), transparent 48%),
-        color-mix(in oklab, #0c2048 72%, transparent);
+        color-mix(in srgb, #0c2048 72%, transparent);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
 }
@@ -522,7 +522,7 @@ button {
     overflow-y: auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
-    background: color-mix(in oklab, #143060 84%, transparent);
+    background: color-mix(in srgb, #143060 84%, transparent);
     border: 2px solid var(--line);
     border-radius: var(--radius-lg);
     --card-pad-x: 1.7rem;
@@ -588,7 +588,7 @@ button {
     margin-top: 1.1rem;
     height: 0.42rem;
     border-radius: 999px;
-    background: color-mix(in oklab, white 12%, transparent);
+    background: color-mix(in srgb, white 12%, transparent);
     overflow: hidden;
 }
 
@@ -656,7 +656,7 @@ kbd {
     margin-right: 0.15rem;
     border-radius: 0.4rem;
     border: 1px solid var(--line);
-    background: color-mix(in oklab, white 10%, transparent);
+    background: color-mix(in srgb, white 10%, transparent);
     font-family: inherit;
     font-size: 0.78rem;
     font-weight: 800;
@@ -685,7 +685,7 @@ kbd {
     padding: 0.55rem 0.7rem;
     border-radius: 0.7rem;
     border: 1px solid var(--line);
-    background: color-mix(in oklab, black 22%, transparent);
+    background: color-mix(in srgb, black 22%, transparent);
 }
 
 .section-note {
@@ -739,7 +739,7 @@ kbd {
 .primary-button {
     background: linear-gradient(180deg, #ffe7a8, #f0a04a);
     color: #3a1840;
-    box-shadow: 0 10px 28px color-mix(in oklab, var(--gold) 40%, transparent);
+    box-shadow: 0 10px 28px color-mix(in srgb, var(--gold) 40%, transparent);
 }
 
 .primary-button:hover {
@@ -749,7 +749,7 @@ kbd {
 .ghost-button {
     border: 1px solid var(--line);
     color: var(--text-soft);
-    background: color-mix(in oklab, white 6%, transparent);
+    background: color-mix(in srgb, white 6%, transparent);
 }
 
 .compact-card {
@@ -771,7 +771,7 @@ kbd {
     padding: 0.65rem 0.75rem;
     border-radius: 0.9rem;
     border: 1px solid var(--line-soft);
-    background: color-mix(in oklab, white 6%, transparent);
+    background: color-mix(in srgb, white 6%, transparent);
 }
 
 .stats dt {
@@ -991,7 +991,7 @@ kbd {
 
 .hud-top .panel {
     padding: 0.5rem 0.8rem;
-    background: color-mix(in oklab, var(--panel) 72%, transparent);
+    background: color-mix(in srgb, var(--panel) 72%, transparent);
 }
 
 .star-panel {

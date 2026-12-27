@@ -14,10 +14,10 @@
     --text-soft: oklch(82% 0.03 70);
     --text-dim: oklch(68% 0.03 300);
 
-    --panel: color-mix(in oklab, oklch(18% 0.05 320) 70%, transparent);
-    --panel-strong: color-mix(in oklab, oklch(12% 0.04 320) 86%, transparent);
-    --line: color-mix(in oklab, var(--gold) 36%, transparent);
-    --line-soft: color-mix(in oklab, white 12%, transparent);
+    --panel: color-mix(in srgb, oklch(18% 0.05 320) 70%, transparent);
+    --panel-strong: color-mix(in srgb, oklch(12% 0.04 320) 86%, transparent);
+    --line: color-mix(in srgb, var(--gold) 36%, transparent);
+    --line-soft: color-mix(in srgb, white 12%, transparent);
 
     --radius: 16px;
     --radius-lg: 24px;
@@ -121,7 +121,7 @@ header[data-lab-header] {
     place-items: center;
     border-radius: 12px;
     color: var(--text-soft);
-    background: color-mix(in oklab, var(--panel) 80%, transparent);
+    background: color-mix(in srgb, var(--panel) 80%, transparent);
     border: 1px solid var(--line-soft);
     transition: transform 0.2s var(--ease), background 0.2s, color 0.2s;
 }
@@ -726,10 +726,10 @@ footer[data-lab-footer] a {
     --text-dim: oklch(48% 0.03 320);
     --gold: oklch(56% 0.13 70);
     --apricot: oklch(52% 0.13 50);
-    --panel: color-mix(in oklab, oklch(98% 0.01 80) 72%, transparent);
-    --panel-strong: color-mix(in oklab, oklch(99% 0.005 80) 90%, transparent);
-    --line: color-mix(in oklab, var(--gold) 45%, transparent);
-    --line-soft: color-mix(in oklab, black 12%, transparent);
+    --panel: color-mix(in srgb, oklch(98% 0.01 80) 72%, transparent);
+    --panel-strong: color-mix(in srgb, oklch(99% 0.005 80) 90%, transparent);
+    --line: color-mix(in srgb, var(--gold) 45%, transparent);
+    --line-soft: color-mix(in srgb, black 12%, transparent);
 }
 
 [data-theme="light"] header[data-lab-header] {

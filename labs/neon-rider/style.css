@@ -17,10 +17,10 @@
     --text-soft: #c9c0e0;
     --text-dim: #8f86a3;
 
-    --panel: color-mix(in oklab, #12081c 66%, transparent);
-    --panel-strong: color-mix(in oklab, #0c0614 84%, transparent);
-    --line: color-mix(in oklab, var(--neon-b) 38%, transparent);
-    --line-soft: color-mix(in oklab, #ffffff 11%, transparent);
+    --panel: color-mix(in srgb, #12081c 66%, transparent);
+    --panel-strong: color-mix(in srgb, #0c0614 84%, transparent);
+    --line: color-mix(in srgb, var(--neon-b) 38%, transparent);
+    --line-soft: color-mix(in srgb, #ffffff 11%, transparent);
 
     --radius: 14px;
     --radius-lg: 22px;
@@ -185,7 +185,7 @@ button {
     text-transform: uppercase;
     font-size: 0.95rem;
     color: var(--text);
-    text-shadow: 0 0 18px color-mix(in oklab, var(--neon-a) 70%, transparent);
+    text-shadow: 0 0 18px color-mix(in srgb, var(--neon-a) 70%, transparent);
 }
 
 .game-shell > header .brand-mark {
@@ -577,7 +577,7 @@ body[data-state="paused"] .lab-foot { visibility: hidden; pointer-events: none; 
 .dash.is-shift .dash-rpm { animation: shiftLight 0.16s steps(2) infinite; }
 .dash.is-shift .dash-gear { border-color: var(--danger); box-shadow: 0 0 14px rgba(255, 84, 112, 0.55); }
 .dash.is-grip-hot .grip-fill { box-shadow: 0 0 10px var(--danger); }
-.dash.is-nitro { border-color: color-mix(in oklab, var(--neon-a) 70%, transparent); box-shadow: 0 0 30px color-mix(in oklab, var(--neon-a) 40%, transparent); }
+.dash.is-nitro { border-color: color-mix(in srgb, var(--neon-a) 70%, transparent); box-shadow: 0 0 30px color-mix(in srgb, var(--neon-a) 40%, transparent); }
 
 @keyframes shiftLight { 50% { filter: brightness(1.9); } }
 
@@ -710,7 +710,7 @@ body[data-state="paused"] .lab-foot { visibility: hidden; pointer-events: none; 
     margin: -28px 0 0 -28px;
     border-radius: 50%;
     background: radial-gradient(circle at 35% 30%, #fff8, transparent 55%), linear-gradient(135deg, var(--neon-a), var(--neon-b));
-    box-shadow: 0 0 22px color-mix(in oklab, var(--neon-a) 60%, transparent);
+    box-shadow: 0 0 22px color-mix(in srgb, var(--neon-a) 60%, transparent);
     transition: transform 0.18s var(--ease);
 }
 
@@ -742,7 +742,7 @@ body[data-state="paused"] .lab-foot { visibility: hidden; pointer-events: none; 
     width: 90px;
     height: 90px;
     color: var(--neon-a);
-    box-shadow: 0 0 24px color-mix(in oklab, var(--neon-a) 40%, transparent);
+    box-shadow: 0 0 24px color-mix(in srgb, var(--neon-a) 40%, transparent);
 }
 
 .pad:active,
@@ -781,7 +781,7 @@ body[data-state="paused"] .lab-foot { visibility: hidden; pointer-events: none; 
     place-items: center;
     padding: calc(var(--header-h) + var(--safe-top)) calc(1.2rem + var(--safe-right)) calc(1.2rem + var(--safe-bottom)) calc(1.2rem + var(--safe-left));
     background:
-        radial-gradient(80% 60% at 50% 0%, color-mix(in oklab, var(--neon-a) 18%, transparent), transparent 55%),
+        radial-gradient(80% 60% at 50% 0%, color-mix(in srgb, var(--neon-a) 18%, transparent), transparent 55%),
         rgba(4, 0, 8, 0.42);
     backdrop-filter: blur(6px);
     -webkit-backdrop-filter: blur(6px);
@@ -800,10 +800,10 @@ body[data-state="paused"] .lab-foot { visibility: hidden; pointer-events: none; 
     touch-action: pan-y;
     width: min(760px, 100%);
     max-width: 100%;
-    background: color-mix(in oklab, #0c0614 80%, transparent);
+    background: color-mix(in srgb, #0c0614 80%, transparent);
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
-    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), 0 0 40px color-mix(in oklab, var(--neon-a) 20%, transparent);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), 0 0 40px color-mix(in srgb, var(--neon-a) 20%, transparent);
     padding: 1.4rem 1.5rem 1.2rem;
     backdrop-filter: blur(18px);
     -webkit-backdrop-filter: blur(18px);
@@ -915,11 +915,11 @@ body[data-state="paused"] .lab-foot { visibility: hidden; pointer-events: none; 
     border-radius: 12px;
     font-size: 0.95rem;
     color: var(--neon-b);
-    background: color-mix(in oklab, var(--neon-b) 14%, transparent);
+    background: color-mix(in srgb, var(--neon-b) 14%, transparent);
     text-shadow: 0 0 10px var(--neon-b);
 }
 
-.howto-icon--tape { color: var(--neon-a); background: color-mix(in oklab, var(--neon-a) 14%, transparent); text-shadow: 0 0 10px var(--neon-a); font-size: 1.3rem; }
+.howto-icon--tape { color: var(--neon-a); background: color-mix(in srgb, var(--neon-a) 14%, transparent); text-shadow: 0 0 10px var(--neon-a); font-size: 1.3rem; }
 .howto-icon--flag { color: var(--gold); background: rgba(255, 216, 74, 0.12); font-size: 1.3rem; }
 .howto li > span { display: grid; gap: 0.1rem; min-width: 0; }
 .howto strong { font-size: 0.92rem; }
@@ -963,7 +963,7 @@ body[data-state="paused"] .lab-foot { visibility: hidden; pointer-events: none; 
     border-color: var(--neon-a);
     color: var(--ink);
     background: linear-gradient(120deg, var(--neon-a), var(--neon-b));
-    box-shadow: 0 0 16px color-mix(in oklab, var(--neon-a) 45%, transparent);
+    box-shadow: 0 0 16px color-mix(in srgb, var(--neon-a) 45%, transparent);
 }
 
 .section-note {
@@ -1117,7 +1117,7 @@ kbd {
 .primary-button {
     background: linear-gradient(120deg, var(--neon-a), var(--neon-b));
     color: #14010c;
-    box-shadow: 0 10px 30px color-mix(in oklab, var(--neon-a) 40%, transparent);
+    box-shadow: 0 10px 30px color-mix(in srgb, var(--neon-a) 40%, transparent);
 }
 
 .primary-button:hover { transform: translateY(-2px); }

@@ -16,10 +16,10 @@
     --text-soft: oklch(82% 0.03 80);
     --text-dim: oklch(64% 0.03 75);
 
-    --panel: color-mix(in oklab, oklch(16% 0.03 70) 68%, transparent);
-    --panel-strong: color-mix(in oklab, oklch(12% 0.03 70) 84%, transparent);
-    --line: color-mix(in oklab, var(--amber) 28%, transparent);
-    --line-soft: color-mix(in oklab, var(--beige) 14%, transparent);
+    --panel: color-mix(in srgb, oklch(16% 0.03 70) 68%, transparent);
+    --panel-strong: color-mix(in srgb, oklch(12% 0.03 70) 84%, transparent);
+    --line: color-mix(in srgb, var(--amber) 28%, transparent);
+    --line-soft: color-mix(in srgb, var(--beige) 14%, transparent);
 
     --radius: 14px;
     --radius-lg: 22px;
@@ -163,7 +163,7 @@ button {
     background: linear-gradient(180deg, var(--amber), var(--amber-deep));
     color: var(--ink-deep);
     font-size: 0.85rem;
-    box-shadow: 0 0 18px color-mix(in oklab, var(--amber) 55%, transparent);
+    box-shadow: 0 0 18px color-mix(in srgb, var(--amber) 55%, transparent);
 }
 
 .logo-status {
@@ -174,7 +174,7 @@ button {
     padding: 0.15rem 0.5rem;
     border-radius: 999px;
     border: 1px solid var(--line);
-    background: color-mix(in oklab, var(--ink) 55%, transparent);
+    background: color-mix(in srgb, var(--ink) 55%, transparent);
     font-family: 'IBM Plex Mono', ui-monospace, monospace;
     font-size: 0.62rem;
     letter-spacing: 0.14em;
@@ -289,7 +289,7 @@ button {
     padding: 0.22rem 0.55rem;
     border-radius: 7px;
     border: 1px solid var(--line);
-    background: color-mix(in oklab, var(--ink-deep) 72%, transparent);
+    background: color-mix(in srgb, var(--ink-deep) 72%, transparent);
     color: var(--phosphor);
     font-family: 'IBM Plex Mono', ui-monospace, monospace;
     font-size: 0.68rem;
@@ -375,7 +375,7 @@ button {
     padding: 1.6rem 1.5rem 1.4rem;
     border-radius: var(--radius-lg);
     border: 1px solid var(--line);
-    background: color-mix(in oklab, var(--ink) 78%, transparent);
+    background: color-mix(in srgb, var(--ink) 78%, transparent);
     backdrop-filter: blur(22px);
     box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
 }
@@ -393,7 +393,7 @@ button {
 .bios-line {
     font-family: 'IBM Plex Mono', ui-monospace, monospace;
     color: var(--phosphor);
-    text-shadow: 0 0 12px color-mix(in oklab, var(--phosphor) 50%, transparent);
+    text-shadow: 0 0 12px color-mix(in srgb, var(--phosphor) 50%, transparent);
 }
 
 .bios-kicker {
@@ -421,7 +421,7 @@ button {
     border-radius: 99px;
     background: rgba(0, 0, 0, 0.45);
     overflow: hidden;
-    border: 1px solid color-mix(in oklab, var(--phosphor) 30%, transparent);
+    border: 1px solid color-mix(in srgb, var(--phosphor) 30%, transparent);
 }
 
 .loading-bar i {
