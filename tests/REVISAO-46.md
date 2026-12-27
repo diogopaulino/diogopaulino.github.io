@@ -460,16 +460,6 @@ Testei soma e subtração decimal na memória, recuperação do resultado e pers
 |---|---|
 | [![Calculator antes](../.github/comparativos/revisao-46/calculator-antes.webp)](../.github/comparativos/revisao-46/calculator-antes.webp) | [![Calculator depois](../.github/comparativos/revisao-46/calculator-depois.webp)](../.github/comparativos/revisao-46/calculator-depois.webp) |
 
-### [Grão](../labs/grao/)
-
-Fotografia ilustrativa de espresso gerada para o painel, recipientes distintos e curva com a dose proposta.
-
-A simulação mostra o impacto previsto na hora de dormir antes do registro. Testei simular, registrar, desfazer e consultar a curva pelo teclado. O cálculo é uma estimativa.
-
-| Antes | Depois |
-|---|---|
-| [![Grão antes](../.github/comparativos/revisao-46/grao-antes.webp)](../.github/comparativos/revisao-46/grao-antes.webp) | [![Grão depois](../.github/comparativos/revisao-46/grao-depois.webp)](../.github/comparativos/revisao-46/grao-depois.webp) |
-
 ### [Pomodoro](../labs/pomodoro/)
 
 Ilustração gerada de um vale com névoa, relógio com ponteiro, tons por etapa e controle de som ambiente junto ao cronômetro.
