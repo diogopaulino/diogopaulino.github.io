@@ -29,6 +29,7 @@ const UI = {
     chat: '<path d="M12 4c5 0 9 3 9 7.500S17 19 12 19c-1 0-2-.1-3-.4L4 21l1-4.300c-1.3-1.3-2-3-2-5.200C3 7 7 4 12 4z" fill="currentColor"/>',
     burst: '<circle cx="9" cy="14" r="6" fill="currentColor"/><circle cx="17.5" cy="7" r="3.5" fill="currentColor"/><path d="M18 15v0M20.5 18.500v0"/>',
     review: '<path d="M20 11a8 8 0 0 0-14.5-3.500L3 10M4 13a8 8 0 0 0 14.5 3.500L21 14M3 5v5h5M21 19v-5h-5"/>',
+    tune: '<path d="M4 7h8M18 7h2M4 17h2M12 17h8"/><circle cx="15" cy="7" r="2.6"/><circle cx="9" cy="17" r="2.6"/>',
     trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 5H4v2a4 4 0 0 0 3.5 4M17 5h3v2a4 4 0 0 1-3.5 4"/>',
     book: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11"/>',
     flame: '<path fill="#f0731f" stroke="none" d="M12 1c3 8 8 8.5 8 14.500A8 8 0 0 1 12 23a8 8 0 0 1-8-7.500c0-4 2.5-6 4-8.5.3 2.5 1 3.5 2 4C11.5 9 12.5 5 12 1z"/><path fill="#ffd25e" stroke="none" d="M12 12c1 3 4 3.5 4 6.500a4 4 0 0 1-8 0c0-2.5 3-3.5 4-6.500z"/>',
