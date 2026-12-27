@@ -237,7 +237,7 @@ export class Pix {
     const c = document.createElement('canvas');
     c.width = this.w;
     c.height = this.h;
-    c.getContext('2d').putImageData(this.image(), 0, 0);
+    c.getContext('2d', { willReadFrequently: true }).putImageData(this.image(), 0, 0);
     return c;
   }
 
@@ -267,14 +267,18 @@ export function smooth(p, closed = false, seg = 6) {
    na GPU e nenhum canvas por quadro de animação (o iOS limita esse total).
    -------------------------------------------------------------------------- */
 
-const PAGE = 1024;
-let page = null;
+/* Páginas pequenas e na memória comum (willReadFrequently): criar um sprite no
+   meio da cena não obriga o navegador a reenviar uma textura enorme à placa de
+   vídeo, o que travava a página. */
+const PAGE = 512;
+let page = null, pages = 0;
 
 function place(w, h) {
   if (!page || page.y + Math.max(page.row, h) > PAGE || (page.x + w > PAGE && page.y + page.row + h > PAGE)) {
     const c = document.createElement('canvas');
     c.width = c.height = PAGE;
-    page = { c, g: c.getContext('2d'), x: 0, y: 0, row: 0 };
+    page = { c, g: c.getContext('2d', { willReadFrequently: true }), x: 0, y: 0, row: 0 };
+    pages++;
   }
   if (page.x + w > PAGE) {
     page.x = 0;
@@ -315,6 +319,15 @@ export function sprite(key, w, h, ox, oy, draw) {
   if (!s) cache.set(key, (s = bake(w, h, ox, oy, draw)));
   return s;
 }
+
+/** Entre cenas: esvazia o atlas se ele passou de `max` páginas (1 MB cada). */
+export function tidy(max = 24) {
+  if (pages <= max) return;
+  cache.clear();
+  page = null;
+  pages = 0;
+}
+export const atlas = () => ({ pages, sprites: cache.size });
 
 export function put(ctx, s, x, y) {
   if (s.w) ctx.drawImage(s.c, s.sx, s.sy, s.w, s.h, Math.round(x) - s.ox, Math.round(y) - s.oy, s.w, s.h);

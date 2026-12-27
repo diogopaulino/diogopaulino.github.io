@@ -373,8 +373,16 @@ export async function checkTools(lab, evaluate, waitFor, reload) {
     }
     if (lab === 'ravi-123') {
         await waitFor("window.__ravi");
+        await evaluate("document.querySelector('#start').click()");
+        await waitFor("window.__ravi.options");
+        assert.equal(await evaluate("[...document.querySelectorAll('#number-pad button')].filter((b) => !b.hidden).length"), 6);
         await evaluate("document.body.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowLeft', bubbles:true}))");
-        assert.match(await evaluate("document.activeElement.ariaLabel"), /Número 9/);
+        assert.match(await evaluate("document.activeElement.ariaLabel"), /Número 6, Batman/);
+        // O nível dos adultos limita os números da contagem; a escolha fica salva
+        await evaluate("document.querySelector('[data-max=\"3\"]').click(); window.__ravi.go('market')");
+        await waitFor("window.__ravi.scene === 'market' && window.__ravi.options");
+        assert.deepEqual(await evaluate("window.__ravi.options"), [1, 2, 3]);
+        assert.equal(await evaluate("localStorage.getItem('ravi-max')"), '3');
     }
     if (lab === 'cyberos') {
         assert.equal(await evaluate(`(() => {

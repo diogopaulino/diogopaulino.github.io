@@ -2,7 +2,8 @@
    Ravi 1·2·3 — apresentação
    --------------------------------------------------------------------------
    Em pé: cena, legenda e números empilhados. Celular deitado: números nas
-   laterais, ao alcance dos polegares, e a cena no meio.
+   laterais, ao alcance dos polegares, e a cena no meio. O espaço dos números
+   tem altura fixa: poucos botões ficam enormes e a cena nunca pula.
    ========================================================================== */
 
 :root {
@@ -11,7 +12,7 @@
   --gold: #f0c040;
   --paper: #fff4d3;
   --ink: #1a1022;
-  --key: clamp(44px, 9.5vh, 64px);
+  --pad: clamp(88px, 14dvh, 160px);
 }
 
 *,
@@ -28,6 +29,7 @@ body {
   height: 100dvh;
   overflow: hidden;
   overflow-x: clip;
+  overscroll-behavior: none;
   background:
     radial-gradient(circle at 12% 18%, #ffd23a55 0 3px, transparent 4px) 0 0 / 210px 190px,
     radial-gradient(circle at 62% 70%, #ff6a8a4d 0 3px, transparent 4px) 0 0 / 260px 230px,
@@ -38,6 +40,7 @@ body {
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -47,6 +50,8 @@ body {
   display: block !important;
   background-image: none !important;
 }
+
+[hidden] { display: none !important; }
 
 header[data-lab-header] {
   position: absolute;
@@ -61,6 +66,10 @@ header[data-lab-header] {
 }
 
 header[data-lab-header] .back-link { min-width: 44px; min-height: 44px; pointer-events: auto; }
+header[data-lab-header] .back-link.sure { color: #fff3a8; animation: nudge 0.3s 2; }
+header[data-lab-header] .back-link.sure::after { content: "Toque de novo para sair"; margin-left: 8px; font-size: 14px; white-space: nowrap; }
+header[data-lab-header]:has(.sure) .app-logo { visibility: hidden; }
+@keyframes nudge { 50% { transform: translateX(-5px); } }
 header[data-lab-header] .app-logo,
 header[data-lab-header] h1 { font-size: 0.95rem !important; color: #fff !important; }
 /* A festa tem uma paleta só; o canto fica para os botões do jogo. */
@@ -82,6 +91,7 @@ header[data-lab-header] :is(.subtitle, .theme-switch-wrapper) { display: none; }
 }
 
 #frame {
+  position: relative;
   width: var(--sw);
   height: var(--sh);
   line-height: 0;
@@ -95,79 +105,198 @@ header[data-lab-header] :is(.subtitle, .theme-switch-wrapper) { display: none; }
   height: 100%;
   image-rendering: pixelated;
   background: var(--ink);
+  touch-action: none;
 }
+
+/* Começar: a cena inteira é botão, com um "tocar" enorme no meio. */
+#start {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: end center;
+  padding-bottom: 4%;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+#start span {
+  display: grid;
+  place-items: center;
+  width: clamp(76px, 25%, 150px);
+  aspect-ratio: 1;
+  background: linear-gradient(#fff6, #fff0 45%), #2fb04c;
+  border: 4px solid var(--ink);
+  border-radius: 50%;
+  box-shadow: inset 0 -7px 0 #136b34, 0 0 0 5px #fff, 0 10px 22px #0008;
+  animation: beat 1.1s ease-in-out infinite;
+}
+#start svg { width: 52%; margin-left: 9%; fill: #fff; }
+@keyframes beat { 50% { transform: scale(1.09); } }
 
 /* Legenda: toca de novo a última fala. */
 #caption {
-  display: grid;
-  place-items: center;
-  width: min(100%, 760px);
-  min-height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  max-width: min(100%, 760px);
+  min-height: 48px;
   margin-top: 6px;
-  padding: 6px 18px;
+  padding: 5px 18px 5px 12px;
   color: #2c2350;
   font: inherit;
   font-size: clamp(16px, 2.5vh, 21px);
+  line-height: 1.2;
   text-align: center;
   text-wrap: balance;
   background: var(--paper);
   border: 3px solid var(--ink);
-  border-radius: 14px;
+  border-radius: 24px;
   box-shadow: 0 4px 0 #0007;
   cursor: pointer;
 }
+#caption svg { flex: none; width: 24px; fill: #3a72f0; }
 
 /* --------------------------------------------------------------------------
    Números
    -------------------------------------------------------------------------- */
 
+#controls {
+  display: grid;
+  width: min(100%, 860px);
+  height: var(--pad);
+}
+#controls > * { grid-area: 1 / 1; min-width: 0; min-height: 0; }
+
 #number-pad {
   display: grid;
-  grid-template-columns: repeat(10, var(--key));
+  grid-template-columns: repeat(var(--cols, 5), minmax(0, 150px));
+  grid-template-rows: repeat(var(--rows, 1), minmax(0, 1fr));
+  justify-content: center;
   gap: 8px;
+  visibility: hidden;
 }
+#number-pad.open { visibility: visible; }
 
-.key {
+.key,
+#counter span {
   --c: #ee3a44;
   --d: #a31230;
-  height: var(--key);
   color: #fff;
-  font: 900 clamp(24px, 4.6vh, 34px)/1 "Trebuchet MS", system-ui, sans-serif;
   text-shadow: 0 2px 0 var(--d);
   background: linear-gradient(#fff5, #fff0 45%), var(--c);
   border: 3px solid var(--ink);
-  border-radius: 14px;
-  box-shadow: inset 0 -5px 0 var(--d), 0 3px 0 #0007;
-  cursor: pointer;
-  transition: opacity 0.15s, filter 0.15s;
 }
-.key:nth-child(2) { --c: #f7b21c; --d: #b06a00; }
-.key:nth-child(3) { --c: #3a72f0; --d: #1c3aa8; }
-.key:nth-child(4) { --c: #2fb04c; --d: #136b34; }
-.key:nth-child(5) { --c: #f56bab; --d: #b22d70; }
-.key:nth-child(6) { --c: #fa8420; --d: #b04a00; }
-.key:nth-child(7) { --c: #9450e8; --d: #5a22a6; }
-.key:nth-child(8) { --c: #2aa8dc; --d: #0f6694; }
-.key:nth-child(9) { --c: #17a398; --d: #0a635e; }
-.key:nth-child(10) { --c: #5b6488; --d: #343a5a; }
+[data-n="2"] { --c: #f7b21c !important; --d: #b06a00 !important; }
+[data-n="3"] { --c: #3a72f0 !important; --d: #1c3aa8 !important; }
+[data-n="4"] { --c: #2fb04c !important; --d: #136b34 !important; }
+[data-n="5"] { --c: #f56bab !important; --d: #b22d70 !important; }
+[data-n="6"] { --c: #fa8420 !important; --d: #b04a00 !important; }
+[data-n="7"] { --c: #9450e8 !important; --d: #5a22a6 !important; }
+[data-n="8"] { --c: #2aa8dc !important; --d: #0f6694 !important; }
+[data-n="9"] { --c: #17a398 !important; --d: #0a635e !important; }
+[data-n="0"] { --c: #5b6488 !important; --d: #343a5a !important; }
 
-.key[aria-disabled="true"] { opacity: 0.34; filter: saturate(0.5); cursor: default; }
-.key:not([aria-disabled="true"]):active { transform: translateY(3px); box-shadow: inset 0 -2px 0 var(--d); }
+.key {
+  position: relative;
+  container-type: size;
+  min-width: 44px;
+  min-height: 44px;
+  font: 900 16px/1 "Trebuchet MS", system-ui, sans-serif;
+  border-radius: 18px;
+  box-shadow: inset 0 -6px 0 var(--d), 0 4px 0 #0007;
+  cursor: pointer;
+  touch-action: none;
+}
+.key b {
+  position: absolute;
+  inset: 0 0 6px;
+  display: grid;
+  place-items: center;
+  font-size: min(72cqh, 62cqw);
+}
+/* Bolinhas: a quantidade, para quem ainda não conhece o algarismo */
+.key i {
+  position: absolute;
+  inset: auto 4% 9cqh;
+  display: none;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px;
+  max-width: 78px;
+  margin-inline: auto;
+}
+.key s { width: 11px; height: 11px; background: #fff; border-radius: 50%; box-shadow: 0 2px 0 var(--d); }
+@container (min-height: 74px) {
+  .key:not(.pic) b { inset-block: 0 32cqh; font-size: min(58cqh, 60cqw); }
+  .key:not(.pic) i { display: flex; }
+}
+/* Com figura: desenho grande, algarismo no canto */
+.key canvas {
+  position: absolute;
+  inset: 5px 5px 11px;
+  width: calc(100% - 10px);
+  height: calc(100% - 16px);
+  object-fit: contain;
+  image-rendering: pixelated;
+  background: #fff4d3;
+  border-radius: 12px;
+}
+.key.pic b {
+  inset: auto auto 7px 3px;
+  min-width: 1.35em;
+  padding: 1px 4px 2px;
+  font-size: clamp(18px, 30cqh, 34px);
+  background: var(--c);
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+}
 
-/* Uma onda, uma vez, quando a pergunta abre: "agora é com você". */
-.open .key:not([aria-disabled="true"]) { animation: ready 0.42s ease-out calc(var(--i, 0) * 45ms); }
-.key:nth-child(2) { --i: 1; }
-.key:nth-child(3) { --i: 2; }
-.key:nth-child(4) { --i: 3; }
-.key:nth-child(5) { --i: 4; }
-.key:nth-child(6) { --i: 5; }
-.key:nth-child(7) { --i: 6; }
-.key:nth-child(8) { --i: 7; }
-.key:nth-child(9) { --i: 8; }
-.key:nth-child(10) { --i: 9; }
-@keyframes ready { 45% { transform: translateY(-8px); } }
+.key:active { transform: translateY(3px) scale(0.97); box-shadow: inset 0 -2px 0 var(--d); }
 
-:is(.key, .hud-btn, #caption):focus-visible { outline: 4px solid #fff3a8; outline-offset: 2px; }
+/* Entram pulando, um por um: "agora é com você". */
+.open .key { animation: pop 0.34s cubic-bezier(0.3, 1.5, 0.5, 1) calc(var(--i, 0) * 45ms) backwards; }
+@keyframes pop { from { transform: scale(0.2); opacity: 0; } }
+
+/* Mãozinha apontando a resposta sugerida */
+.open .hint { z-index: 1; animation: beat 0.8s ease-in-out infinite; outline: 5px solid #fff3a8; }
+.hint::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  right: 2%;
+  bottom: -8px;
+  width: 44px;
+  height: 50px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 15' shape-rendering='crispEdges'%3E%3Cpath fill='%231a1022' d='M4 0h2v1h1v4h2v1h2v1h1v1h1v4h-1v2h-1v1H4v-1H3v-1H2v-2H1v-1H0V8h1V7h2V1h1z'/%3E%3Cpath fill='%23fff' d='M4 1h2v5h1v2h1V6h1v2h1V7h1v1h1v4h-1v2H5v-1H4v-2H3v-1H1V8h2v1h1z'/%3E%3C/svg%3E") center / contain no-repeat;
+  pointer-events: none;
+}
+
+:is(.key, .hud-btn, #caption, #start, #menu button):focus-visible { outline: 4px solid #fff3a8; outline-offset: 2px; }
+
+/* Fichas da contagem: acendem junto com a voz. */
+#counter {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.open + #counter { visibility: hidden; }
+#counter span {
+  display: grid;
+  place-items: center;
+  width: clamp(46px, 13vw, 84px);
+  aspect-ratio: 1;
+  font: 900 clamp(28px, 8vw, 52px)/1 "Trebuchet MS", system-ui, sans-serif;
+  border-radius: 50%;
+  opacity: 0.22;
+  transform: scale(0.72);
+}
+#counter .on { opacity: 1; transform: none; animation: token 0.45s cubic-bezier(0.3, 1.6, 0.5, 1); }
+@keyframes token { from { transform: scale(0.3); } 50% { transform: translateY(-12px) scale(1.18); } }
 
 /* --------------------------------------------------------------------------
    Botões do canto
@@ -179,26 +308,20 @@ header[data-lab-header] :is(.subtitle, .theme-switch-wrapper) { display: none; }
   top: max(8px, env(safe-area-inset-top));
   right: max(12px, env(safe-area-inset-right));
   display: flex;
-  gap: 6px;
+  gap: 8px;
 }
 
 .hud-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  min-width: 44px;
+  display: grid;
+  place-items: center;
+  width: 44px;
   height: 44px;
-  padding: 0 9px;
   color: var(--paper);
-  font: inherit;
-  font-size: 14px;
   background: #232a66;
   border: 2px solid var(--gold);
-  border-radius: 10px;
+  border-radius: 12px;
   cursor: pointer;
 }
-.hud-btn[hidden] { display: none; }
 .hud-btn:hover { background: #313a88; }
 .hud-btn:active { transform: translateY(1px); }
 #btn-sound .cross,
@@ -207,45 +330,43 @@ header[data-lab-header] :is(.subtitle, .theme-switch-wrapper) { display: none; }
 #btn-sound[aria-pressed="false"] { color: #9aa2c8; border-color: #5a629a; }
 
 /* --------------------------------------------------------------------------
-   Caderno da festa
+   Ajustes dos adultos
    -------------------------------------------------------------------------- */
 
-#plan {
+#menu {
   margin: auto;
-  width: min(90vw, 410px);
+  width: min(92vw, 410px);
   max-height: min(92dvh, 560px);
   overflow-y: auto;
   padding: clamp(14px, 4vw, 24px);
   color: #322a52;
   font: 600 16px/1.4 "Trebuchet MS", system-ui, sans-serif;
-  background: repeating-linear-gradient(transparent 0 23px, #ad793b19 23px 24px), var(--paper);
+  background: var(--paper);
   border: 5px solid #ce8d24;
-  border-radius: 14px;
+  border-radius: 18px;
   box-shadow: 0 0 0 3px #191026, inset 0 0 0 2px #fffbe7;
 }
-#plan::backdrop { background: #070820b8; }
-#plan h2 { font-size: clamp(20px, 5vw, 26px); }
-#plan p { margin-top: 6px; }
-#plan ol { list-style: none; margin-block: 15px; }
-#plan li { position: relative; padding: 8px 0 8px 35px; }
-#plan li::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 7px;
-  border: 2px solid;
-  width: 24px;
-  height: 24px;
-  border-radius: 4px;
-  text-align: center;
-  line-height: 20px;
+#menu::backdrop { background: #070820b8; }
+#menu h2 { font-size: clamp(20px, 5vw, 24px); }
+#menu p { margin-top: 2px; font-size: 14px; font-weight: 500; }
+#menu .levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-block: 12px 16px; }
+#menu button {
+  min-height: 48px;
+  padding: 6px 10px;
+  color: #8e4932;
+  font: inherit;
+  background: #fffbe7;
+  border: 2px solid #ce8d24;
+  border-radius: 12px;
+  cursor: pointer;
 }
-#plan li.done::before { content: "✓"; background: #23764a; color: #fff; }
-#plan li span { display: block; font-size: 14px; font-weight: 500; }
-#plan form { display: flex; gap: 6px; }
-#plan button { flex: 1; }
-#plan-again { border-color: #8e4932; background: #fff4db; color: #8e4932; }
-#plan-again:hover { background: #ffe6b4; }
+#menu button:hover { background: #ffe6b4; }
+#menu .levels b { display: block; font-size: 20px; }
+#menu .levels span { font-size: 13px; }
+#menu :is([aria-pressed="true"], .main) { color: #fff; background: #23764a; border-color: #124a2c; }
+#menu form { display: flex; flex-wrap: wrap; gap: 8px; }
+#menu form button { flex: 1 1 40%; }
+#menu form .main { flex-basis: 100%; }
 
 .sr-only {
   position: absolute;
@@ -261,75 +382,65 @@ header[data-lab-header] :is(.subtitle, .theme-switch-wrapper) { display: none; }
 .lab-foot { visibility: hidden; pointer-events: none; position: fixed; bottom: 0; left: 0; height: 0; overflow: hidden; }
 
 /* --------------------------------------------------------------------------
-   Telas estreitas em pé: 5 × 2
+   Telas em pé: os números ganham o espaço que sobra abaixo da cena
    -------------------------------------------------------------------------- */
 
-@media (max-width: 768px) {
-  #number-pad {
-    --key: clamp(48px, 9vh, 68px);
-    width: min(100%, 420px);
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-  #caption { min-height: 72px; padding-inline: 12px; }
+@media (max-width: 768px), (max-width: 1100px) and (orientation: portrait) {
+  :root { --pad: clamp(190px, 34dvh, 340px); }
+  #caption { min-height: 58px; }
+  .hint::after { width: 52px; height: 60px; }
 }
 
 @media (max-width: 420px) {
   #app { padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right)); }
-  #btn-fs { display: none; }
   header[data-lab-header] .app-logo { position: absolute; left: calc(64px + env(safe-area-inset-left)); }
 }
 
 /* --------------------------------------------------------------------------
-   Celular deitado: 1 a 5 à esquerda, 6 a 0 à direita
+   Celular deitado: metade dos números de cada lado
    -------------------------------------------------------------------------- */
 
 @media (max-height: 519px) and (orientation: landscape) {
   header[data-lab-header] { padding-top: max(6px, env(safe-area-inset-top)) !important; padding-left: max(8px, env(safe-area-inset-left)) !important; }
   header[data-lab-header] :is(h1, .app-logo) { visibility: hidden; }
-  #plan { width: min(94vw, 620px); padding-block: 12px; }
-  #plan ol { margin-block: 6px; }
-  #plan li { padding-block: 5px; }
+  header[data-lab-header] .back-link.sure::after { padding: 4px 8px; background: var(--ink); border-radius: 8px; }
+  #menu { padding-block: 12px; }
 
   #app {
-    row-gap: 10px;
+    row-gap: 8px;
     padding:
       max(12px, env(safe-area-inset-top))
-      calc(max(8px, env(safe-area-inset-right)) + 64px)
+      calc(max(8px, env(safe-area-inset-right)) + 98px)
       max(6px, env(safe-area-inset-bottom))
-      calc(max(8px, env(safe-area-inset-left)) + 64px);
+      calc(max(8px, env(safe-area-inset-left)) + 98px);
   }
   #caption {
     min-height: 44px;
-    height: 44px;
-    margin: 0;
-    padding: 2px 6px;
-    width: calc(100% - 128px);
-    margin-left: 28px;
-    font-size: clamp(12px, 3.7vh, 16px);
-    line-height: 1.15;
-    border-width: 2px;
+    margin: 4px 0 0;
+    padding-block: 2px;
+    font-size: clamp(13px, 4vh, 17px);
+  }
+  #controls {
+    position: absolute;
+    inset: calc(max(6px, env(safe-area-inset-top)) + 50px) max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+    width: auto;
+    height: auto;
+    pointer-events: none;
   }
   #number-pad {
-    --key: clamp(44px, 12.6vh, 56px);
-    position: absolute;
-    inset: auto max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
-    width: auto;
-    grid-template: repeat(5, var(--key)) / 52px 52px;
+    grid-template: repeat(var(--rows, 5), minmax(0, 96px)) / 84px 84px;
     grid-auto-flow: column;
+    align-content: center;
     justify-content: space-between;
     gap: 6px;
-    pointer-events: none;
   }
-  .key { pointer-events: auto; font-size: 24px; border-radius: 12px; }
-  #hud {
-    inset: auto calc(max(8px, env(safe-area-inset-right)) + 60px) max(6px, env(safe-area-inset-bottom)) calc(max(8px, env(safe-area-inset-left)) + 60px);
-    justify-content: space-between;
-    pointer-events: none;
-  }
-  .hud-btn { pointer-events: auto; padding: 0 6px; }
-  #btn-fs { display: none; }
+  .open .key { pointer-events: auto; }
+  .hint::after { width: 36px; height: 42px; }
+  /* A contagem já aparece grande dentro da cena. */
+  #counter { display: none; }
+  #hud { gap: 4px; right: max(4px, env(safe-area-inset-right)); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .key { animation: none !important; transition: none; }
+  :is(.key, #start span, #counter span) { animation: none !important; transition: none; }
 }

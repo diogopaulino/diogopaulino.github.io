@@ -197,6 +197,35 @@ export const cactus = (f, hat) => sprite(`cactus${f}|${hat ? 1 : 0}`, 40, 66, 20
   g.poly([-10, -15, 10, -15, 7, 0, -7, 0]).paint(R.orange, { s: 3 }).rect(-11, -18, 22, 5).paint(R.orange, { s: 2 });
 });
 
+/** Quarto do Ravi: céu na parede, janela, cama e a arara das fantasias. */
+const bedroom = () => {
+  const g = new Pix(W, H);
+  g.tex(0, 0, W, 140, (x, y) => ((x + (y % 40 > 19 ? 20 : 0)) % 40 === 6 && y % 20 === 9 ? R.yellow[1] : y > 96 ? (x % 10 ? R.cyan[1] : R.cyan[0]) : mix(R.cyan[2], WHITE, 0.4 - y / 240, x, y)));
+  for (let r = 0; r < 5; r++) for (let q = 0; q < 9; q++) {
+    const x = 6 + q * 40 + (r & 1 ? 20 : 0), y = 9 + r * 20;
+    if (r < 4) g.dot(x - 1, y, R.yellow[2]).dot(x + 1, y, R.yellow[2]).dot(x, y - 1, R.yellow[2]).dot(x, y + 1, R.yellow[2]);
+  }
+  g.rect(-2, 93, W + 4, 5).paint(R.white, { s: 2 }).rect(-2, 134, W + 4, 6).paint(R.white, { s: 2 });
+  planks(g, 0, 140, W, 60, R.wood, 11);
+  // Janela
+  g.rect(14, 22, 54, 54).paint(R.white, { s: 3 });
+  g.tex(19, 27, 44, 44, (x, y) => mix(SKY[1], SKY[3], (y - 27) / 44, x, y));
+  cloud(g, 38, 46, 0.7);
+  g.ell(26, 71, 13, 9).ell(56, 72, 13, 10).paint(R.leaf[1], CLIP);
+  g.rect(40, 26, 2.4, 46).rect(18, 47, 46, 2.4).paint(R.white, FLAT);
+  g.rect(14, 71, 54, 5).rect(14, 22, 54, 5).rect(14, 22, 5, 54).rect(63, 22, 5, 54).paint(R.white, { s: 1 });
+  for (const k of [-1, 1]) g.blob([41 + k * 34, 16, 41 + k * 14, 16, 41 + k * 20, 42, 41 + k * 28, 64, 41 + k * 37, 62]).paint(R.blue, { s: 3 });
+  g.rect(3, 13, 76, 4).paint(R.gold, { s: 1 });
+  // Tapete
+  g.ell(150, 180, 130, 17).paint(R.navy, { s: 3 }).ell(150, 180, 118, 13.6).paint(R.blue[1], NONE).ell(150, 180, 108, 11).paint(R.navy[1], NONE);
+  for (let i = 0; i < 9; i++) star(g, 58 + i * 23, 180 + (i & 1 ? 4 : -4), 3.4, R.yellow);
+  // Arara
+  g.ell(202, 150, 116, 5).paint(R.wood[0], NONE);
+  for (const x of [92, 308]) g.rect(x - 2, 36, 5, 112).paint(R.gold, { s: 2 }).rrect(x - 9, 146, 19, 5, 2).paint(R.gold, { s: 1 }).ell(x + 0.5, 35, 4).paint(R.red, { s: 1 });
+  g.rect(88, 40, 224, 4).paint(R.gold, { s: 1 });
+  return g;
+};
+
 const kitchen = () => {
   const g = new Pix(W, H);
   g.tex(0, 0, W, 90, (x, y) => (x % 18 < 9 ? R.cyan[2] : ((x + y) & 1 ? R.cyan[2] : R.white[1])));
@@ -256,6 +285,7 @@ export const GROUND = 158;
 export const ROAD = 190;
 
 const PLACES = {
+  bedroom,
   room: room(false), roomNight: room(true), kitchen,
 
   sky: () => {

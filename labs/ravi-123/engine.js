@@ -11,30 +11,33 @@
    - Contagem: cada passo dura no mínimo `dur` e só avança quando a voz termina
      o número, com teto de dur + 0,5 s. Número, nota, placa e objeto mudam no
      mesmo quadro.
-   - Pergunta: espera o tempo que for, sem relógio, e repete a voz a cada 11 s,
-     no máximo duas vezes.
-   - Toque na tela durante a animação: acelera 2,4× até a próxima pergunta.
-     Nunca pula uma contagem.
+   - Pergunta: espera o tempo que for, sem relógio. Com 3,5 s de dúvida, a
+     mãozinha aponta uma resposta; a cada 9 s a voz repete, até três vezes.
+   - Toque fora de um número: faísca e pulinho, e a mãozinha aparece na hora.
+     No terceiro seguido, o Ravi escolhe o número apontado: ninguém fica preso.
+   - Toque durante a animação: faísca com nota, e a cena acelera 1,6×. A
+     contagem e a voz nunca aceleram.
 
    Regras de desempenho
    - Com algo em movimento: um desenho por quadro do monitor, até 60 por
-     segundo. Parado, esperando resposta: 10 por segundo.
+     segundo. Parado, esperando resposta: 20 por segundo.
    ========================================================================== */
 
-import { W, H, R, put, dith } from './pix.js';
-import { STRIDE, person } from './cast.js';
-import { shadow, plate, puff, spark } from './props.js';
+import { W, H, R, put, dith, tidy } from './pix.js';
+import { STRIDE, person, nina } from './cast.js';
+import { shadow, plate, puff, spark, finger } from './props.js';
 import { Audio } from './audio.js';
+import { F } from './falas.js';
 
-const FAST = 2.4;
+const FAST = 1.6;
 const FRAME = 1000 / 62;
-const IDLE_MS = 100;
+const IDLE_MS = 34;
 
 /* --------------------------------------------------------------------------
    Estado do motor
    -------------------------------------------------------------------------- */
 
-export const S = { shake: 0, bump: 0 };
+export const S = { shake: 0, bump: 0, iris: 1, dark: 0, max: 5 };
 export const clock = { t: 0 };
 let ctx = null;
 let script = null;
@@ -50,11 +53,15 @@ export function stage(draw, theme) {
   S.plate = -1;
   S.plateX = 8;
   S.bump = 0;
-  S.dark = 1;
+  tidy();
+  S.dark = 0;
+  S.iris = 1;
+  S.counting = false;
   S.shake = 0;
   S.live = false;
   forks = [];
   bits = [];
+  ui.offer(null);
   if (theme) Audio.setTheme(theme);
 }
 
@@ -149,42 +156,61 @@ export function say(text, silent) {
 /** Fala e espera: a voz terminar ou o tempo de leitura, o que for maior. */
 export function* tell(text, extra = 0.15) {
   say(text);
-  const read = 0.7 + text.length * 0.038;
+  const read = 0.5 + text.length * 0.034;
   let t = 0;
   yield (dt) => {
     t += dt;
-    return t >= read + extra && (fast || !Audio.busy() || t > read + 3);
+    return t >= read + extra && (!Audio.busy() || t > read + 3);
   };
 }
 
 /** Conta de 1 a n. `step(i, k)`: k começa em 0 e chega a 1, uma vez cada, em todo passo. */
 export function* count(n, dur, step) {
+  S.counting = true;
   for (let i = 1; i <= n; i++) {
     S.plate = i;
     S.bump = 1;
-    ui.count(i);
+    ui.count(i, n);
     Audio.countStep(i);
     let t = 0, k = 0;
     step?.(i, 0);
     yield (dt) => {
       t += dt;
       if (dt && k < 1) step?.(i, (k = Math.min(1, t / dur)));
-      return k === 1 && (fast || !Audio.busy() || t >= dur + 0.5);
+      return k === 1 && (!Audio.busy() || t >= dur + 0.5);
     };
   }
+  S.counting = false;
+  confetti(14, S.plateX + 25, 34);
   yield 0.25;
 }
 
-const gate = { valid: null, names: null, spots: null, picked: -1, deny: null };
+const gate = { valid: null, all: null, o: null, spots: null, picked: -1, hint: -1, idle: 0, miss: 0 };
 export const pickable = () => gate.valid;
+/** Escolhas do nível atual: até 3, até 5 ou até 9. O 0 sempre vale. */
+const within = (valid, every) => {
+  const few = every ? valid : valid.filter((n) => n <= S.max);
+  // O nível baixou no meio da pergunta e não sobrou número: vale a lista toda.
+  return few.some((n) => n > 0) ? few : valid;
+};
 
-/** Libera números sem travar o roteiro; `picked()` diz o que veio. */
-export function listen(valid, { names = {}, spots = [], deny = null } = {}) {
-  gate.valid = valid;
-  gate.spots = spots;
-  gate.picked = -1;
-  gate.deny = deny;
-  ui.offer(valid, names);
+function offer() {
+  const { all, o } = gate;
+  gate.valid = within(all, o.every);
+  gate.spots = (o.spots || []).filter((s) => gate.valid.includes(s.n));
+  const real = gate.valid.filter((n) => n > 0);
+  gate.hint = gate.valid.includes(o.hint) ? o.hint : real[Math.floor(Math.random() * Math.min(5, real.length))];
+  ui.offer(gate.valid, o);
+}
+
+/**
+ * Libera números sem travar o roteiro; `picked()` diz o que veio.
+ * names: rótulos · icons(n): figura do botão · spots: áreas tocáveis na cena ·
+ * hint: resposta que a mãozinha aponta · every: ignora o nível.
+ */
+export function listen(valid, o = {}) {
+  Object.assign(gate, { all: valid, o, picked: -1, idle: 0, miss: 0, shown: false });
+  offer();
 }
 export function picked() {
   const n = gate.picked;
@@ -192,20 +218,28 @@ export function picked() {
   return n;
 }
 export function hush() {
-  gate.valid = null;
-  gate.spots = null;
+  gate.valid = gate.spots = null;
   ui.offer(null);
 }
+/** Troca o maior número em jogo; vale já para a pergunta que está no ar. */
+export function setMax(n) {
+  S.max = n;
+  if (gate.valid) offer();
+  wake();
+}
+const point = () => { if (gate.valid && gate.hint >= 0) { gate.shown = true; ui.point(gate.hint); } };
 
 /** Pergunta e espera um número válido. */
 export function* ask(text, valid, o = {}) {
   fast = false;
   say(text);
   listen(valid, o);
-  let idle = 0, again = 0, n = -1;
+  let again = 0, talk = 0, n = -1;
   yield (dt) => {
-    idle += dt;
-    if (idle > 11 && again < 2) { idle = 0; again++; Audio.speak(text); }
+    gate.idle += dt;
+    talk += dt;
+    if (gate.idle > 3.5) point();
+    if (talk > 9 && again < 3) { talk = 0; Audio.speak(again++ % 2 ? text : F.touch); }
     n = picked();
     return n >= 0;
   };
@@ -221,19 +255,39 @@ export const DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 export function press(n) {
   Audio.init();
   if (!gate.valid || gate.picked >= 0) return false;
-  if (gate.valid.includes(n)) {
-    gate.picked = n;
-    wake();
-    return true;
-  }
-  Audio.bonk();
-  S.shake = 0.3;
-  gate.deny?.(n);
+  if (!gate.valid.includes(n)) { astray(); return false; }
+  gate.picked = n;
+  gate.idle = gate.miss = 0;
+  ui.point(-1);
   wake();
-  return false;
+  return true;
 }
 
-/** Toque fora dos números: acelera a animação. */
+/** Toque que não é resposta: brinca, mostra o caminho e, no terceiro, resolve. */
+function astray() {
+  Audio.boing();
+  if (S.ravi && !S.ravi.z) fork(hop(S.ravi, 9, 0.32));
+  point();
+  if (++gate.miss < 3 || gate.o.free) return;
+  press(gate.hint);
+}
+
+let sparkNote = 0;
+/** Toque na cena, em coordenadas do palco. */
+export function touch(x, y, pad) {
+  Audio.init();
+  sparkle(x, y, 5, 9);
+  wake();
+  if (!gate.valid) {
+    fast = true;
+    Audio.twinkle(sparkNote++);
+    return;
+  }
+  const n = spotAt(x, y, pad);
+  if (n === null) astray();
+  else press(n);
+}
+/** Barra de espaço e Enter: aceleram a animação. */
 export function hurry() {
   Audio.init();
   if (!gate.valid) fast = true;
@@ -267,16 +321,23 @@ const FPS = {
   drive: 5, pedal: 10, juggle: 10, ride: 6, skate: 5, munch: 6, offer: 3, hang: 4, read: 2
 };
 const FRAMES = { groove: 8, dance: 4, pedal: 8, juggle: 8, skate: 8 };
+const GAIT = 16;
+/** Lista de desenhos de uma pose, para prepare(). */
+export const frames = (id, poses, o = {}) => poses.flatMap((pose) => {
+  const gait = MOVES.has(pose) && pose !== 'climb';
+  return Array.from({ length: gait ? GAIT : FRAMES[pose] || 2 }, (_, i) => () => person(id, pose, gait ? i / 2 : i, o));
+});
 const MOVES = new Set(['walk', 'tiptoe', 'carry', 'push', 'climb']);
 
 export class Actor {
   constructor(id, x, y, o = {}) {
     Object.assign(this, { id, x, y, z: 0, pose: 'idle', flip: false, dist: 0, on: true, ground: 26, seed: x * 0.37 }, o);
+    if (id === 'ravi') S.ravi = this;
   }
 
   get frame() {
     if (this.pose === 'climb') return Math.floor(this.dist / 13) & 1;
-    if (MOVES.has(this.pose)) return Math.floor((this.dist / STRIDE) * 8) & 7;
+    if (MOVES.has(this.pose)) return (Math.floor((this.dist / STRIDE) * GAIT) & (GAIT - 1)) / 2;
     const n = FRAMES[this.pose] || 2;
     return Math.floor((clock.t + this.seed) * (FPS[this.pose] || 1)) % n;
   }
@@ -285,9 +346,55 @@ export class Actor {
     if (!this.on) return;
     if (this.ground) put(c, shadow(this.ground), this.x, this.y);
     let pose = this.pose, f = this.frame;
-    if (pose === 'idle' && (clock.t + this.seed) % 3.6 < 0.14) { pose = 'blink'; f = 0; }
-    if (pose === 'bust') f = (clock.t + this.seed) % 3.2 < 0.16 ? 1 : 0;
+    if (pose === 'idle' && (clock.t + this.seed) % 4.6 < 0.11) { pose = 'blink'; f = 0; }
+    if (pose === 'bust') f = (clock.t + this.seed) % 4.2 < 0.12 ? 1 : 0;
     put(c, person(this.id, pose, f, this), this.x, this.y - this.z);
+  }
+}
+
+/**
+ * Nina, a cachorrinha: segue o Ravi por conta própria. Corre quando ele se
+ * afasta, senta e abana o rabo quando ele para, e comemora junto.
+ */
+export class Pup {
+  constructor(boss, x, y, o = {}) {
+    Object.assign(this, { boss, x, y, on: true, flip: false, at: clock.t, joy: 0, gap: 27, side: -1 }, o);
+  }
+
+  /** Um pulinho com latido. */
+  yap() {
+    this.joy = clock.t + 0.9;
+    Audio.bark();
+  }
+
+  draw(c) {
+    const dt = clock.t - this.at, b = this.boss;
+    this.at = clock.t;
+    if (!this.on) return;
+    let run = false;
+    if (b) {
+      const back = MOVES.has(b.pose) ? (b.flip ? 1 : -1) : this.side, went = b.dist !== this.seen;
+      this.seen = b.dist;
+      const dx = b.x + back * this.gap - this.x, dy = b.y + 3 - this.y;
+      if (dt > 0.4) { this.x += dx; this.y += dy; }
+      else if (Math.abs(dx) > (this.busy ? 1 : 7)) {
+        run = this.busy = true;
+        this.x += Math.sign(dx) * Math.min(Math.abs(dx), Math.max(34, Math.abs(dx) * 3.4) * dt);
+        this.y += dy * Math.min(1, dt * 6);
+        this.flip = dx < 0;
+      } else {
+        if (this.busy) this.flip = b.x < this.x;
+        this.busy = false;
+        // O mundo passa e ela fica no lugar: corre junto
+        run = went && (this.pull > 0 || b.pose === 'push');
+        if (run) this.flip = false;
+      }
+    }
+    const glad = clock.t < this.joy || (b && !run && ['cheer', 'dance'].includes(b.pose));
+    const hopping = glad ? Math.abs(Math.sin(clock.t * 11)) * 6 : 0;
+    put(c, shadow(20), this.x, this.y);
+    const pose = run ? 'run' : glad ? 'joy' : this.pose || 'sit';
+    put(c, nina(pose, Math.floor(clock.t * (run ? 15 : pose === 'sleep' ? 1.2 : 7)) % (run ? 8 : pose === 'sleep' ? 2 : 4), this.flip), this.x, this.y - hopping);
   }
 }
 
@@ -377,7 +484,7 @@ function drawBits(c) {
 }
 
 /* --------------------------------------------------------------------------
-   Cortina: some por pontilhado 4×4, como nos VGA
+   Cortinas: pontilhado 4×4, como nos VGA, para a luz; íris entre as cenas
    -------------------------------------------------------------------------- */
 
 const veils = [];
@@ -405,9 +512,24 @@ export function shade(c, a) {
   c.fillStyle = `rgba(14,12,44,${a})`;
   c.fillRect(0, 0, W, H);
 }
-export function* open(dur = 0.38) { yield* tween(dur, (k) => { S.dark = 1 - k; }); }
-export function* close(dur = 0.32) {
-  yield* tween(dur, (k) => { S.dark = k; });
+/** Íris de desenho animado, linha a linha, centrada no Ravi. */
+function iris(c, k) {
+  if (k <= 0) return;
+  const a = S.ravi, x = a ? Math.max(50, Math.min(W - 50, a.x)) : W / 2, y = a ? Math.max(60, Math.min(H - 50, a.y - 34)) : H / 2;
+  const r = (1 - k) * 250;
+  for (const [q, color] of [[r, '#ffcc2e'], [r + 3, 'rgb(16,10,24)']]) {
+    c.fillStyle = color;
+    for (let j = 0; j < H; j++) {
+      const h = q * q - (j - y) ** 2, w = h > 0 && k < 1 ? Math.round(Math.sqrt(h)) : -1;
+      if (w < 0) { c.fillRect(0, j, W, 1); continue; }
+      if (x - w > 0) c.fillRect(0, j, x - w, 1);
+      if (x + w < W) c.fillRect(x + w, j, W - x - w, 1);
+    }
+  }
+}
+export function* open(dur = 0.5) { yield* tween(dur, (k) => { S.iris = 1 - k; }, ease.out); S.iris = 0; }
+export function* close(dur = 0.42) {
+  yield* tween(dur, (k) => { S.iris = k; }, ease.out);
   yield 0.05;
 }
 
@@ -434,12 +556,14 @@ function paint() {
     put(c, plate(S.plate), S.plateX, 8 - Math.round(Math.sin(S.bump * Math.PI) * 5));
   }
   drawBits(c);
-  if (focus >= 0 && gate.spots) {
-    const s = gate.spots.find((q) => q.n === focus);
+  if (gate.spots) {
+    const at = focus >= 0 ? focus : gate.shown ? gate.hint : -1, s = at >= 0 && gate.spots.find((q) => q.n === at);
     if (s && clock.t % 0.6 < 0.42) corner(c, s);
+    if (s && gate.shown && at === gate.hint) put(c, finger(), Math.min(W - 14, s.x + s.w / 2 + 3), Math.min(H - 16, s.y + s.h * 0.62) + Math.abs(Math.sin(clock.t * 4)) * 5);
   }
   c.setTransform(1, 0, 0, 1, 0, 0);
   veil(c, S.dark);
+  iris(c, S.iris);
 }
 
 function step(dt) {
@@ -447,7 +571,7 @@ function step(dt) {
   S.shake = Math.max(0, S.shake - dt);
   S.bump = Math.max(0, S.bump - dt * 5);
   moveBits(dt);
-  const d = gate.valid ? dt : dt * (fast ? FAST : 1);
+  const d = gate.valid || S.counting ? dt : dt * (fast ? FAST : 1);
   const now = forks;
   forks = [];
   const alive = now.filter((f) => !f.box.done && !advance(f, d));
@@ -461,6 +585,23 @@ function step(dt) {
 /** Quieto: só a pergunta no ar, sem nada em movimento. */
 const still = () => gate.valid && !forks.length && !bits.length && !S.live && S.shake <= 0;
 
+/* Desenhos feitos antes da hora, no tempo que sobra de cada quadro. */
+let jobs = [];
+/** Agenda desenhos: os da cena que vai abrir trocam a fila; `after` vai para o fim. */
+export function prepare(list, after) { jobs = after ? jobs.concat(list) : list; }
+function advanceJobs(until) {
+  while (jobs.length && performance.now() < until) jobs.shift()();
+}
+/** Termina a fila de uma vez: só com a tela coberta, em fatias por quadro. */
+export function* settle(max = 1.2) {
+  let t = 0;
+  yield (dt) => {
+    t += dt;
+    advanceJobs(performance.now() + 12);
+    return !jobs.length || t > max;
+  };
+}
+
 let raf = 0, timer = 0, last = 0, paused = true;
 
 function loop(now) {
@@ -473,6 +614,7 @@ function loop(now) {
     step(dt);
     paint();
   }
+  advanceJobs(performance.now() + 4);
   if (still()) timer = setTimeout(() => { timer = 0; next(); }, IDLE_MS);
   else next();
 }
@@ -500,6 +642,7 @@ export function resume() {
 /** Troca o roteiro inteiro (início, reinício e testes). */
 export function play(gen) {
   script = gen;
+  S.counting = false;
   wait = null;
   fast = false;
   forks = [];
@@ -519,12 +662,15 @@ export function snapshot() {
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
-  c.getContext('2d').drawImage(ctx.canvas, 0, 0);
+  c.getContext('2d', { willReadFrequently: true }).drawImage(ctx.canvas, 0, 0);
   return c;
 }
 
 /** Avança o jogo sem esperar o relógio (testes e capturas). */
 export function skip(seconds) {
-  for (let t = 0; t < seconds; t += 1 / 30) step(1 / 30);
+  for (let t = 0; t < seconds; t += 1 / 30) {
+    step(1 / 30);
+    advanceJobs(performance.now() + 4);
+  }
   paint();
 }

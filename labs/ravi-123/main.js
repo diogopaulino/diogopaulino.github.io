@@ -1,24 +1,43 @@
 /* ==========================================================================
    Ravi 1·2·3 — entrada, botões e tamanho da tela
    --------------------------------------------------------------------------
-   O canvas mostra a cena; a legenda e os números são HTML, legíveis e tocáveis
-   em qualquer tamanho. O laço do jogo mora em engine.js.
+   Feito para quem ainda não lê: só aparece botão do que dá para usar agora,
+   cada botão mostra a figura ou a quantidade em bolinhas, e uma mãozinha
+   aponta o caminho. O canvas mostra a cena; a legenda e os números são HTML.
+   O laço do jogo mora em engine.js.
    ========================================================================== */
 
 import { Audio } from './audio.js';
-import { boot, play, press, hurry, pickable, spotAt, setFocus, pause, resume, skip, S, DIGITS } from './engine.js';
-import { show, party, checks, reset, fill, SCENES } from './scenes.js';
-import { TOYS } from './props.js';
-import { person } from './cast.js';
+import { boot, play, press, touch, hurry, pickable, spotAt, setFocus, setMax, pause, resume, skip, S, DIGITS } from './engine.js';
+import { show, party, fill, SCENES } from './scenes.js';
+import { atlas } from './pix.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('screen');
 const app = $('app');
 const pad = $('number-pad');
+const counter = $('counter');
 const caption = $('caption');
-const plan = $('plan');
+const menu = $('menu');
 const root = document.documentElement;
+const coarse = matchMedia('(pointer: coarse)');
 const keys = new Map();
+const memory = {
+  get(k) { try { return localStorage.getItem(`ravi-${k}`); } catch (_) { return null; } },
+  set(k, v) { try { localStorage.setItem(`ravi-${k}`, v); } catch (_) { /* sem armazenamento */ } }
+};
+
+/* --------------------------------------------------------------------------
+   Começar: o primeiro toque liga o som
+   -------------------------------------------------------------------------- */
+
+function begin() {
+  Audio.init();
+  if (S.ready) return;
+  S.ready = true;
+  $('start').hidden = true;
+}
+$('start').addEventListener('click', begin);
 
 /* --------------------------------------------------------------------------
    Números
@@ -28,9 +47,21 @@ for (const n of [...DIGITS, 0]) {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = 'key';
-  b.dataset.n = b.textContent = n;
+  b.dataset.n = n;
+  b.hidden = true;
   b.ariaLabel = `Número ${n}`;
-  b.addEventListener('click', () => press(n));
+  b.innerHTML = `<canvas width="1" height="1" hidden></canvas><b>${n}</b><i aria-hidden="true">${'<s></s>'.repeat(n)}</i>`;
+  // Dedo: responde ao encostar. Teclado e leitor de tela chegam como click.
+  b.addEventListener('pointerdown', (e) => {
+    if (e.button) return;
+    begin();
+    press(n);
+  });
+  b.addEventListener('click', (e) => {
+    if (e.detail) return;
+    begin();
+    press(n);
+  });
   b.addEventListener('focus', () => setFocus(n));
   b.addEventListener('blur', () => setFocus(-1));
   b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') setFocus(n); });
@@ -39,13 +70,27 @@ for (const n of [...DIGITS, 0]) {
   keys.set(n, b);
 }
 
-let doneCount = -1;
-function showPlanCount() {
-  const count = checks().filter(Boolean).length;
-  if (count === doneCount) return;
-  doneCount = count;
-  $('plan-count').textContent = `${count}/3`;
-  $('btn-plan').ariaLabel = `Preparativos da festa, ${count} de 3`;
+function drawIcon(b, s) {
+  const c = b.firstChild;
+  c.hidden = !s?.w;
+  if (c.hidden) return;
+  c.width = s.w;
+  c.height = s.h;
+  c.getContext('2d', { willReadFrequently: true }).drawImage(s.c, s.sx, s.sy, s.w, s.h, 0, 0, s.w, s.h);
+}
+
+let shown = 0;
+/** Colunas que deixam cada botão o maior possível no espaço dos números. */
+function arrange() {
+  if (!shown) return;
+  const w = pad.clientWidth, h = pad.clientHeight;
+  let best = 2, size = 0;
+  if (root.dataset.fit !== 'side') for (let c = 1; c <= shown; c++) {
+    const k = Math.min(w / c, (h / Math.ceil(shown / c)) * 1.25);
+    if (k >= size) { size = k; best = c; }
+  }
+  pad.style.setProperty('--cols', best);
+  pad.style.setProperty('--rows', Math.ceil(shown / best));
 }
 
 const hooks = {
@@ -53,17 +98,38 @@ const hooks = {
     $('line').textContent = text;
     $('announcer').textContent = text;
   },
-  offer(valid, names) {
+  offer(valid, o) {
     pad.classList.toggle('open', !!valid);
+    hooks.point(-1);
+    if (!valid) return;
+    counter.replaceChildren();
+    shown = 0;
     for (const [n, b] of keys) {
-      const on = !!valid?.includes(n);
-      b.setAttribute('aria-disabled', String(!on));
-      b.ariaLabel = `Número ${n}${on && names?.[n] ? `, ${names[n]}` : ''}`;
+      const on = valid.includes(n);
+      b.hidden = !on;
+      if (!on) continue;
+      b.style.setProperty('--i', shown++);
+      b.ariaLabel = `Número ${n}${o?.names?.[n] ? `, ${o.names[n]}` : ''}`;
+      const icon = o?.icons?.(n);
+      b.classList.toggle('pic', !!icon);
+      drawIcon(b, icon);
     }
-    if (valid) showPlanCount();
+    arrange();
   },
-  count(n) {
-    keys.get(n)?.animate([{ transform: 'none' }, { transform: 'translateY(-9px) scale(1.12)', filter: 'none', opacity: 1 }, { transform: 'none' }], { duration: 420, easing: 'ease-out' });
+  /** Contagem: uma ficha por número falado, até completar a fila. */
+  count(i, total) {
+    if (i === 1) {
+      counter.replaceChildren(...Array.from({ length: total }, (_, k) => {
+        const s = document.createElement('span');
+        s.textContent = s.dataset.n = k + 1;
+        return s;
+      }));
+    }
+    counter.children[i - 1]?.classList.add('on');
+  },
+  point(n) {
+    pad.querySelector('.hint')?.classList.remove('hint');
+    keys.get(n)?.classList.add('hint');
   }
 };
 
@@ -80,7 +146,7 @@ function stepFocus(d) {
    -------------------------------------------------------------------------- */
 
 function toggleSound() {
-  Audio.init();
+  begin();
   const muted = Audio.toggleMute();
   const b = $('btn-sound');
   b.setAttribute('aria-pressed', String(!muted));
@@ -97,12 +163,12 @@ async function toggleFullscreen() {
 }
 
 function repeat() {
-  Audio.init();
+  begin();
   Audio.repeatLast();
 }
 
 window.addEventListener('keydown', (e) => {
-  if (plan.open || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (menu.open || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
   const key = e.key.toLowerCase();
   if ((key === ' ' || key === 'enter') && e.target.closest?.('button, a')) return;
   const act = {
@@ -111,6 +177,7 @@ window.addEventListener('keydown', (e) => {
   }[key] || (/^[0-9]$/.test(key) ? () => press(Number(key)) : null);
   if (!act) return;
   e.preventDefault();
+  begin();
   act();
 });
 
@@ -119,12 +186,9 @@ const point = (e) => {
   return [((e.clientX - r.left) / r.width) * canvas.width, ((e.clientY - r.top) / r.height) * canvas.height];
 };
 canvas.addEventListener('pointerdown', (e) => {
-  if (!e.isPrimary || e.button !== 0) return;
+  if (e.button || !S.ready) return;
   e.preventDefault();
-  if (!pickable()) { hurry(); return; }
-  const n = spotAt(...point(e), e.pointerType === 'mouse' ? 2 : 7);
-  if (n === null) repeat();
-  else press(n);
+  touch(...point(e), e.pointerType === 'mouse' ? 3 : 10);
 });
 canvas.addEventListener('pointermove', (e) => {
   if (e.pointerType !== 'mouse') return;
@@ -136,44 +200,52 @@ canvas.addEventListener('pointerleave', () => setFocus(-1));
 
 caption.addEventListener('click', repeat);
 $('btn-sound').addEventListener('click', toggleSound);
-$('btn-fs').hidden = !document.fullscreenEnabled;
-$('btn-fs').addEventListener('click', toggleFullscreen);
+
+/* Sair pede dois toques no celular: mãozinha pequena esbarra no botão. */
+let leaving = 0;
+document.addEventListener('click', (e) => {
+  const a = e.target.closest?.('.back-link');
+  if (!a || !coarse.matches || Date.now() - leaving < 2600) return;
+  e.preventDefault();
+  leaving = Date.now();
+  a.classList.add('sure');
+  setTimeout(() => a.classList.remove('sure'), 2600);
+}, true);
+app.addEventListener('contextmenu', (e) => e.preventDefault());
 
 /* --------------------------------------------------------------------------
-   Caderno da festa: o jogo pausa enquanto ele está aberto
+   Ajustes dos adultos: o jogo pausa enquanto a janela está aberta
    -------------------------------------------------------------------------- */
 
-function setupPlan() {
-  const again = $('plan-again');
-  $('btn-plan').addEventListener('click', () => {
-    const done = checks();
-    const tips = [
-      done[0] ? `Pronto: ${TOYS[party.toy].name}.` : 'Aperte 1 na esquina. A fábrica monta o brinquedo.',
-      done[1] ? `Pronto: ${party.food.reduce((a, n) => a + n, 0)} coisas na sacola.` : 'Aperte 2 na esquina. Conte cada comida.',
-      done[2] ? `Pronto: ${party.guests.length} na lista.` : 'Aperte 3 na esquina. Escolha os amigos.'
-    ];
-    $('plan-note').textContent = done.every(Boolean) ? 'Tudo pronto! Aperte 4 na esquina.' : 'Falta pouco. Escolha qualquer um, em qualquer ordem.';
-    plan.querySelectorAll('li').forEach((li, i) => {
-      li.classList.toggle('done', done[i]);
-      li.querySelector('span').textContent = tips[i];
-    });
+function setLevel(n) {
+  setMax(n);
+  memory.set('max', n);
+  menu.querySelectorAll('[data-max]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.max) === n)));
+}
+
+function setupMenu() {
+  const again = $('menu-again'), full = $('btn-fs');
+  $('btn-menu').addEventListener('click', () => {
     again.textContent = 'Recomeçar';
-    plan.showModal();
+    menu.showModal();
     pause();
     Audio.suspend();
   });
+  menu.querySelectorAll('[data-max]').forEach((b) => b.addEventListener('click', () => setLevel(Number(b.dataset.max))));
+  setLevel([3, 5, 9].find((n) => n === Number(memory.get('max'))) || 5);
+  full.hidden = !document.fullscreenEnabled;
+  full.addEventListener('click', toggleFullscreen);
   again.addEventListener('click', () => {
     if (again.textContent === 'Recomeçar') {
-      again.textContent = 'Confirmar reinício';
+      again.textContent = 'Confirmar';
       return;
     }
-    reset();
-    play(show('room'));
-    plan.close();
+    play(show());
+    menu.close();
   });
-  plan.addEventListener('close', () => {
+  menu.addEventListener('close', () => {
     if (document.hidden) return;
-    Audio.resume();
+    if (S.ready) Audio.resume();
     resume();
   });
 }
@@ -194,56 +266,50 @@ function fit() {
   const k = whole / max > 0.9 ? whole : max;
   root.style.setProperty('--sw', `${canvas.width * k}px`);
   root.style.setProperty('--sh', `${canvas.height * k}px`);
+  arrange();
 }
 
 /* --------------------------------------------------------------------------
    Partida
    -------------------------------------------------------------------------- */
 
-/** Adianta os quadros do Ravi andando, um por folga do navegador. */
-function warm() {
-  const jobs = [];
-  for (const flip of [false, true]) for (const pose of ['walk', 'carry', 'push']) for (let f = 0; f < 8; f++) jobs.push([pose, f, { flip }]);
-  const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 60));
-  const work = () => {
-    if (!jobs.length) return;
-    const [pose, f, o] = jobs.shift();
-    person('ravi', pose, f, o);
-    idle(work);
-  };
-  idle(work);
-}
-
-boot(canvas.getContext('2d', { alpha: false }), hooks);
-setupPlan();
+// Tela pequena e na memória comum: em 320×200 isso custa menos do que ida e
+// volta à placa de vídeo, e um desenho novo não segura a página.
+boot(canvas.getContext('2d', { alpha: false, willReadFrequently: true }), hooks);
+setupMenu();
+play(show());
 fit();
 new ResizeObserver(fit).observe(app);
-play(show());
 skip(1 / 30);
 resume();
-warm();
 
 window.addEventListener('blur', () => Audio.suspend());
-window.addEventListener('focus', () => { if (!document.hidden && !plan.open) Audio.resume(); });
+window.addEventListener('focus', () => { if (S.ready && !document.hidden && !menu.open) Audio.resume(); });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     pause();
     Audio.suspend();
-  } else if (!plan.open) {
-    Audio.resume();
+  } else if (!menu.open) {
+    if (S.ready) Audio.resume();
     resume();
   }
 });
 window.addEventListener('pagehide', () => { pause(); Audio.suspend(); });
-window.addEventListener('pageshow', (e) => { if (e.persisted && !plan.open) resume(); });
+window.addEventListener('pageshow', (e) => { if (e.persisted && !menu.open) resume(); });
 
 window.__ravi = {
   scenes: Object.keys(SCENES),
   party,
   ready: fill,
-  go: (name) => play(show(name)),
+  go: (name) => {
+    S.ready = true;
+    $('start').hidden = true;
+    play(show(name));
+  },
   press,
   skip,
+  atlas,
+  setMax,
   get scene() { return party.scene; },
   get options() { return pickable(); },
   get counting() { return S.plate; }
