@@ -29,8 +29,10 @@ import { createCity, citySector } from './city.js';
 import { createTraffic } from './traffic.js';
 import { createLife } from './life.js';
 import { landmarkSector } from './landmarks.js';
+import { shopSector } from './shops.js';
 import { createHills } from './hills.js';
 import { createScenery } from './scenery.js';
+import { createWatersports } from './watersports.js';
 
 /** Onde o visitante começa: no calçadão, de frente para a Praça das Bandeiras (Gonzaga). */
 export const SPAWN = { x: PLACES.bandeiras.x + 4, z: warpZ(PLACES.bandeiras.x + 4, WALK.spawnZ), yaw: Math.PI / 2 };
@@ -162,7 +164,7 @@ export class World {
      * coordenadas reais), update(t, dt, ctx), setNight(k) e dispose().
      */
     sectorParts() {
-        return [citySector, landmarkSector];
+        return [citySector, shopSector, landmarkSector];
     }
 
     /**
@@ -177,6 +179,7 @@ export class World {
             [0.8, 'Erguendo a muralha de prédios…', 'city', () => createCity(this.quality)],
             [0.83, 'Morros, ilhas e o Guarujá…', 'hills', () => createHills(this.quality)],
             [0.86, 'Navios no canal do porto…', 'scenery', () => createScenery(this.quality, this.batch)],
+            [0.88, 'Caiaques, pranchas e surfistas…', 'watersports', () => createWatersports(this.quality)],
             [0.89, 'Trânsito da avenida…', 'traffic', () => createTraffic(this.quality)],
             [0.92, 'Gente, cães e ciclistas…', 'life', () => createLife(this.quality)]
         ];

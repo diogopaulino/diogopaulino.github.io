@@ -39,16 +39,18 @@ import { ZONES, CANALS, LAND_Y, S0, N0, X_WEST, X_EAST, WORLD_WEST, WORLD_EAST, 
 import { REAL } from './orla-real.js';
 import { S } from './ground.js';
 import { P } from './props.js';
+import { NAMES, LOOKS, LOOK, PALETTE, SHOPS } from './fachadas.js';
 
 const FLOOR_H = 3.0;
 const BAY = 3.4;
 
-const TINTS = [
-    0xf3eee5, 0xeae3d5, 0xded8cc, 0xf6f2eb, 0xd8dfe2, 0xe7dac5, 0xd1c8ba, 0xebe7df,
-    0xdacbb3, 0xcbd4d7, 0xf0e7d8, 0xe3ded7, 0xc4ccd0, 0xe7d4bf,
-    // pintura desbotada pela maresia: verde-água, salmão, azul-claro, creme, telha
-    0xc6d3c4, 0xe2bfa8, 0xb9cbd4, 0xecdcb4, 0xc08f74
-];
+const PAINT_SUM = PALETTE.reduce((n, [, w]) => n + w, 0);
+/** Tinta sorteada pela proporção de cores das fotos (fachadas.js). */
+function paint(r) {
+    let left = r * PAINT_SUM;
+    for (const [color, w] of PALETTE) if ((left -= w) < 0) return color;
+    return PALETTE[0][0];
+}
 /**
  * Telhado do casario: prédios de até TILE_MAX_H (3 pavimentos) levam telha cerâmica em 70 %
  * dos casos; o resto fica com laje ou fibrocimento cinza. Proporção e cores são estimativa
@@ -84,10 +86,16 @@ function frontFloors(r) {
 // marcos com modelo próprio (landmarks.js): a pegada do mapa fica de fora
 // O ponto do Museu de Pesca cai no miolo do lote; o bloco da frente (61,3 × 16 m no mapa) tem
 // centro próprio e sai pelo último item.
-const OWNED = [[PLACES.basilica, 44], [PLACES.pinacoteca, 26], [PLACES.museuPesca, 30], [{ x: 2403.4, z: -56.9 }, 6]].filter(([p]) => p);
+const OWNED = [[PLACES.basilica, 44], [PLACES.pinacoteca, 26], [PLACES.museuPesca, 30], [{ x: 2403.4, z: -56.9 }, 6],
+    // modelos de shops.js: McDonald's, Tertúlia, posto Rede Sete e Escolástica Rosa
+    [{ x: 4970.9 - S0, z: -46.7 - N0 }, 5], [{ x: 4977.8 - S0, z: -19.2 - N0 }, 3],
+    [{ x: 6076 - S0, z: -38 - N0 }, 9], [{ x: 6091.4 - S0, z: -6.5 - N0 }, 3], [{ x: 6105.4 - S0, z: -37.3 - N0 }, 3], [{ x: 5332.6 - S0, z: -29 - N0 }, 11], [{ x: 5040 - S0, z: -30 - N0 }, 14]].filter(([p]) => p);
+
+/** Desenho dos prédios sem foto: a maioria lisa, com molduras, painéis, fitas e grelhas na proporção das fotos. */
+const lookOf = (r, kind) => (kind === 2 ? LOOK.plain : r < 0.5 ? LOOK.plain : r < 0.68 ? LOOK.trim : r < 0.78 ? LOOK.panel : r < 0.88 ? LOOK.ribbon : LOOK.grid);
 
 /** Prédios do mapa, já em coordenadas do mundo e com o que o modelo estima. */
-const BUILDINGS = (() => {
+export const BUILDINGS = (() => {
     const src = REAL.buildings;
     const list = [];
     const c3 = CANALS[2].x;
@@ -125,7 +133,7 @@ const BUILDINGS = (() => {
         const kind = !tall ? 1 : first ? (r < 0.72 ? 0 : r < 0.89 ? 1 : 2) : (r < 0.4 ? 0 : r < 0.75 ? 1 : 2);
         list.push({
             i, x, z, w, d, ry: -src[o + 4] / 1000, h, floors, known, first, kind,
-            tint: TINTS[Math.floor(hash(i, 3) * TINTS.length)], seed: hash(i, 4), lean: 0, leanDir: 0
+            tint: paint(hash(i, 3)), seed: hash(i, 4), look: lookOf(hash(i, 12), kind), lean: 0, leanDir: 0
         });
     }
     // os 65 prédios tortos: antigos, de 10 a 18 pavimentos, na 1ª fila entre os canais 3 e 6
@@ -136,6 +144,38 @@ const BUILDINGS = (() => {
             b.leanDir = hash(b.i, 7) * Math.PI * 2;
             b.kind = 1;
         });
+    // fachadas conhecidas: nome, cor, desenho e comércio do térreo
+    const front = list.filter((b) => b.first);
+    const nearest = (s, n, max) => {
+        let best = null;
+        let dist = max;
+        for (const b of front) {
+            const e = Math.hypot(b.x + S0 - s, b.z + N0 - n);
+            if (e < dist) [best, dist] = [b, e];
+        }
+        return best;
+    };
+    for (const it of LOOKS) {
+        const b = nearest(it.s, it.n, 16);
+        if (!b) continue;
+        Object.assign(b, { tint: it.tint, look: it.look, kind: it.kind ?? b.kind, seed: it.seed ?? b.seed });
+        if (it.h && !b.known) Object.assign(b, { h: it.h, floors: Math.round(it.h / FLOOR_H) });
+        else if (it.look === LOOK.curtain) b.h = it.h;
+    }
+    for (const [s, n, name] of NAMES) {
+        const b = nearest(s, n, 16);
+        if (b) b.name = name;
+    }
+    for (const [s, name, type] of SHOPS) {
+        let best = null;
+        let cost = 26;
+        for (const b of front) {
+            const back = Math.max(0, warpZ(b.x, ZONES.buildFront) - b.z - b.d / 2);
+            const e = Math.max(0, Math.abs(b.x + S0 - s) - b.w / 2) + Math.max(0, back - 8) * 0.8 + (b.shops?.length || 0) * 3 + (b.w < 7 ? 8 : 0);
+            if (e < cost && (b.shops?.length || 0) < Math.max(1, Math.floor(b.w / 4.2))) [best, cost] = [b, e];
+        }
+        if (best) (best.shops ||= []).push({ s, name, type });
+    }
     return list;
 })();
 
@@ -154,7 +194,7 @@ function filler(depth) {
             list.push({
                 i, x: x + (hash(i, 3) - 0.5) * 5, z: z + (hash(i, 4) - 0.5) * 6, w: 12 + hash(i, 5) * 10, d: 14 + hash(i, 6) * 10, ry: 0,
                 h: floors * FLOOR_H, floors, known: false, first: false, kind: floors >= 5 ? (r > 0.96 ? 2 : 0) : 1,
-                tint: TINTS[Math.floor(hash(i, 7) * TINTS.length)], seed: hash(i, 8), lean: 0, leanDir: 0
+                tint: paint(hash(i, 7)), seed: hash(i, 8), look: 0, lean: 0, leanDir: 0
             });
         }
     }
@@ -168,7 +208,7 @@ const _e = new THREE.Euler();
 const _s = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 /** Base do prédio no mundo (rumo do mapa + inclinação dos tortos), sem escala. */
-function frame(b, out) {
+export function buildingFrame(b, out) {
     _e.set(Math.sin(b.leanDir) * b.lean, 0, Math.cos(b.leanDir) * b.lean);
     _q.setFromEuler(_e).multiply(_qy.setFromAxisAngle(UP, b.ry));
     return out.compose(_p.set(b.x, LAND_Y, b.z), _q, _s.set(1, 1, 1));
@@ -193,9 +233,9 @@ function facadeMaterial(nightUniform) {
         sh.uniforms.uNightLights = nightUniform;
         sh.vertexShader = sh.vertexShader
             .replace('#include <common>', `#include <common>
-                attribute vec2 aInfo;
+                attribute vec3 aInfo;
                 varying vec2 vFacUv;
-                varying vec2 vInfo;
+                varying vec3 vInfo;
                 varying vec3 vFacN;
                 varying vec3 vFacP;
                 varying float vFacTile;`)
@@ -214,7 +254,7 @@ function facadeMaterial(nightUniform) {
             .replace('#include <common>', `#include <common>
                 uniform float uNightLights;
                 varying vec2 vFacUv;
-                varying vec2 vInfo;
+                varying vec3 vInfo;
                 varying vec3 vFacN;
                 varying vec3 vFacP;
                 varying float vFacTile;
@@ -257,7 +297,17 @@ function facadeMaterial(nightUniform) {
                         float slim = seed * 0.09;
                         vec2 a = kind < 0.5 ? vec2(0.09 + slim, 0.05) : kind < 1.5 ? vec2(0.15 + slim, 0.3) : vec2(0.03, 0.07);
                         vec2 b = kind < 0.5 ? vec2(0.91 - slim, 0.8) : kind < 1.5 ? vec2(0.85 - slim, 0.8) : vec2(0.97, 0.94);
-                        float service = kind > 0.5 && kind < 1.5 && seed > 0.35 ? step(col3, 0.5) * (1.0 - ground) : 0.0;
+                        float look = vInfo.z;
+                        float ribbon = step(2.5, look) * step(look, 3.5);
+                        float grid = step(3.5, look) * step(look, 4.5);
+                        float curtain = step(4.5, look);
+                        a = mix(a, vec2(-0.1, 0.4), ribbon);
+                        b = mix(b, vec2(1.1, 0.9), ribbon);
+                        a = mix(a, vec2(0.08, 0.1), grid);
+                        b = mix(b, vec2(0.92, 0.9), grid);
+                        a = mix(a, vec2(0.012, 0.02), curtain);
+                        b = mix(b, vec2(0.988, 0.98), curtain);
+                        float service = look < 2.5 && kind > 0.5 && kind < 1.5 && seed > 0.35 ? step(col3, 0.5) * (1.0 - ground) : 0.0;
                         a = mix(a, vec2(0.36, 0.5), service);
                         b = mix(b, vec2(0.64, 0.8), service);
                         a = mix(a, vec2(0.12, 0.02), ground);
@@ -278,6 +328,18 @@ function facadeMaterial(nightUniform) {
                         }
                         float slab = 1.0 - smoothstep(0.05, 0.05 + aa.y, f.y);
                         w = mix(w, wall * 1.06, slab * (1.0 - ground) * step(0.3, fract(seed * 3.7)));
+                        if (ground < 0.5) {
+                            // moldura pintada em volta da janela (azul, marrom, cinza ou verde)
+                            float ring = facBox(f, a - vec2(0.045, 0.05), b + vec2(0.045, 0.05), aa);
+                            vec3 trimC = seed < 0.4 ? vec3(0.27, 0.33, 0.56) : seed < 0.6 ? vec3(0.42, 0.29, 0.2) : seed < 0.8 ? vec3(0.36, 0.38, 0.4) : vec3(0.3, 0.45, 0.4);
+                            if (look > 0.5 && look < 1.5) w = mix(w, trimC, ring * 0.92);
+                            // painel colorido entre as janelas do mesmo pavimento
+                            float row_ = smoothstep(a.y - aa.y, a.y + aa.y, f.y) * (1.0 - smoothstep(b.y - aa.y, b.y + aa.y, f.y));
+                            vec3 panelC = seed < 0.6 ? vec3(0.72, 0.5, 0.24) : seed < 0.8 ? vec3(0.45, 0.3, 0.22) : vec3(0.42, 0.52, 0.55);
+                            if (look > 1.5 && look < 2.5) w = mix(w, panelC, row_ * 0.85);
+                            // fita: peitoril claro contínuo; grelha: montantes claros em relevo
+                            if (ribbon > 0.5) w = mix(w, vec3(0.93, 0.92, 0.9), smoothstep(0.08 - aa.y, 0.08 + aa.y, f.y) * (1.0 - smoothstep(0.3 - aa.y, 0.3 + aa.y, f.y)));
+                        }
                         w *= 0.95 + 0.07 * facHash(vec2(cell.y, seed));
                         float streak = facHash(vec2(floor(vFacUv.x * 11.0), seed)) * smoothstep(0.75, 0.05, f.y);
                         w *= 1.0 - 0.09 * streak * streak;
@@ -336,6 +398,8 @@ function facadeMaterial(nightUniform) {
                             linen *= mix(0.88, fold, detail) * 0.52;
                             vec3 behind = mix(room, linen, cur);
                             behind *= 1.0 - 0.5 * smoothstep(b.y - 0.16, b.y, p.y);
+                            // pele de vidro azul: o cômodo só aparece à noite
+                            behind = mix(behind, wall * (0.62 + 0.14 * h1), curtain * (1.0 - 0.7 * uNightLights));
 
                             color = mix(w, mix(reveal, mix(frameCol, behind, glass / max(pane, 1e-3)), pane), open);
                             facGlass = open * glass;
@@ -358,7 +422,7 @@ function facadeMaterial(nightUniform) {
             .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
                 totalEmissiveRadiance += facEmit;`);
     };
-    m.customProgramCacheKey = () => 'orlaFacadeV3';
+    m.customProgramCacheKey = () => 'orlaFacadeV4';
     return m;
 }
 
@@ -475,19 +539,20 @@ export function createCity(quality) {
     if (quality.id !== 'low') list.push(...filler(quality.id === 'medium' ? -900 : -1330));
     const mesh = new THREE.InstancedMesh(K.box, K.facade, list.length);
     mesh.name = 'skyline';
-    const info = new Float32Array(list.length * 2);
+    const info = new Float32Array(list.length * 3);
     const m = new THREE.Matrix4();
     const sc = new THREE.Matrix4();
     const col = new THREE.Color();
     list.forEach((b, k) => {
-        mesh.setMatrixAt(k, frame(b, m).multiply(sc.makeScale(b.w, b.h, b.d)));
+        mesh.setMatrixAt(k, buildingFrame(b, m).multiply(sc.makeScale(b.w, b.h, b.d)));
         mesh.setColorAt(k, col.set(b.tint));
-        info[k * 2] = b.seed;
-        info[k * 2 + 1] = b.kind;
+        info[k * 3] = b.seed;
+        info[k * 3 + 1] = b.kind;
+        info[k * 3 + 2] = b.look;
     });
     // o atributo por instância fica numa cópia da caixa (a original serve aos coroamentos)
     const geo = K.box.clone();
-    geo.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 2));
+    geo.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 3));
     mesh.geometry = geo;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -506,6 +571,19 @@ export function createCity(quality) {
             uNight.value = k;
         }
     };
+}
+
+/** Nome do edifício em letras de metal sobre a portaria. */
+function nameplate(batch, base, name, y, z, width) {
+    const g = batch.sign(224, 30, width, width * 30 / 224, (c, w, h) => {
+        c.fillStyle = '#efece4';
+        c.fillRect(0, 0, w, h);
+        c.fillStyle = '#4a4030';
+        let size = 22;
+        do c.font = `600 ${size}px Georgia, serif`; while (c.measureText(name).width > w - 12 && --size > 9);
+        c.fillText(name, w / 2, h / 2 + 1);
+    }, { key: `edificio:${name}`, glow: 1.2 });
+    batch.add(g.translate(0, y, z), base.clone(), { real: true, small: true });
 }
 
 /**
@@ -540,7 +618,7 @@ export function citySector({ batch, terrain }) {
     const paths = [];
 
     for (const b of near) {
-        frame(b, base);
+        buildingFrame(b, base);
         const { w, d, h, seed, tint, kind, floors } = b;
         const r = (k) => hash(b.i, 10 + k);
         const tall = floors >= 5;
@@ -560,11 +638,12 @@ export function citySector({ batch, terrain }) {
             if (r(5) < 0.55) pb(w * 0.88, 0.32, d * 0.68, 0, h + 2.85, -d * 0.08, tint);
             // Marquise elegante da portaria + pilares frontais
             const canopyW = Math.min(8.5, w * 0.52);
-            pb(canopyW, 0.26, 3.1, 0, FLOOR_H + 0.24, d / 2 + 1.4, 0xedeae2);
+            if (!b.shops) pb(canopyW, 0.26, 3.1, 0, FLOOR_H + 0.24, d / 2 + 1.4, 0xedeae2);
+            if (b.name) nameplate(batch, base, b.name, b.shops ? 4.7 : FLOOR_H + 0.75, d / 2 + (b.shops ? 1.72 : 2.92), Math.min(w * 0.7, 6));
             const reach = kind === 0 ? 1.52 : 0.36;
             for (const side of [-1, 1]) {
                 pb(0.42, h, reach, side * (w / 2 - 0.21), 0, d / 2 + reach / 2, tint);
-                pb(0.36, FLOOR_H + 0.24, 0.36, side * (canopyW * 0.42), 0, d / 2 + 2.6, 0xd8d4ca);
+                if (!b.shops) pb(0.36, FLOOR_H + 0.24, 0.36, side * (canopyW * 0.42), 0, d / 2 + 2.6, 0xd8d4ca);
                 if (seed > 0.32) pb(0.36, h, d * 0.22, side * w / 2, 0, -d * 0.12, accent);
             }
             if (kind === 0 && seed > 0.32) pb(0.85, h - 3, 1.65, 0, 3, d / 2 + 0.78, tint);
@@ -573,7 +652,7 @@ export function citySector({ batch, terrain }) {
         }
 
         // Varandas voltadas para o mar
-        if (tall && kind === 0) {
+        if (tall && kind === 0 && b.look !== LOOK.curtain) {
             const bays = Math.max(2, Math.round(w / BAY));
             const continuous = r(8) < 0.62;
             const bw = w / bays;
@@ -621,7 +700,8 @@ export function citySector({ batch, terrain }) {
                 g.userData.real = true;
                 list.push(g);
             };
-            quad(-hw, hw, LAND_Y - 0.005, lawns);
+            quad(-hw, hw, LAND_Y - 0.005, b.shops ? paths : lawns);
+            if (b.shops) continue;
             quad(-1.3, 1.3, LAND_Y + 0.012, paths);
             // Gradil do jardim da frente, com vão no acesso da portaria (não segue a inclinação do prédio)
             const gate = 2.6;

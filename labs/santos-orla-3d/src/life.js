@@ -8,8 +8,8 @@
  * Janela: a orla tem 7,5 km e a vida só existe a ±R do foco da câmera (R = 260 m no nível
  * alto, 230 no médio, 170 no baixo; ciclistas R + 80). A densidade por metro é a de antes,
  * quando quality.people valia para 694 m de praia e a cena punha ~2,2 figurantes por unidade:
- *   figurantes na janela = 2,2 · quality.people · 2R / 694        (204 · 99 · 28)
- *   45 % andando · 15 % sentados (bancos e quiosques) · 22 % na areia · 9 % no mar · 9 % em roda
+ *   figurantes na janela = 2,2 · quality.people · 2R / 694        (263 · 128 · 28)
+ *   45 % andando · até 95 % parados (bancos, quiosques, areia, mar, jogos e rodas; 55 % no baixo)
  *   ciclistas = quality.cyclists · 2(R + 80) / 694                 (14 · 9 · 4)
  * Quem anda vive num anel de 2R: ao sair por uma ponta da janela reaparece na outra como
  * outra pessoa (outro avatar, altura e roupa), sempre a mais de 140 m de quem olha. Quem está
@@ -29,6 +29,8 @@
  *   - mão brasileira no calçadão (+z indo para leste) e ninguém atravessa o visitante — abre
  *     ~0,9 m de lado e reduz o passo
  *       v = v_cruzeiro · clamp((distância − 0,6) / 2,5, 0,25, 1);
+ *   - futevôlei: quatro por rede, passe de 1,35 s com arco de 2,6 m; frescobol: dupla a 7 m,
+ *     batida de 0,75 s com arco de 0,7 m.  y(f) = y₀ + 4 · arco · f · (1 − f), 0 ≤ f ≤ 1;
  *   - ciclistas freiam para o visitante na ciclovia: v = v_cruzeiro · clamp((vão − 1,5) / 6, 0, 1);
  *   - gente: 17 avatares; cada pessoa sorteia altura (92–102 % da do avatar; crianças
  *     80–100 %), compleição (95–107 %) e o giro de matiz das cores frias da roupa (±0,8 rad);
@@ -174,7 +176,7 @@ export function createLife(quality) {
     const RC = R + 80;
     const total = Math.round((2.2 * quality.people * span) / OLD_LENGTH);
     const nWalk = Math.round(total * 0.45);
-    const nSpot = total - nWalk;
+    const nSpot = Math.round(total * (low ? 0.55 : 0.95));
     const nBike = Math.max(2, Math.round((quality.cyclists * 2 * RC) / OLD_LENGTH));
     const nDog = Math.min(low ? 3 : quality.id === 'medium' ? 6 : 10, Math.floor(nWalk / 9));
     const crowd = new Crowd(nWalk + nSpot + nBike + nDog, low);
@@ -388,12 +390,42 @@ export function createLife(quality) {
         s.t0 = hash(who, 9) * 40;
         identify(s, who, roster);
     }
+    // ---------- bolas em jogo (futevôlei e frescobol) ----------
+    const MAX_BALLS = 24;
+    const balls = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshStandardMaterial({ roughness: 0.6 }), MAX_BALLS);
+    balls.setColorAt(0, new THREE.Color());
+    balls.frustumCulled = false;
+    balls.castShadow = false;
+    balls.count = 0;
+    root.add(balls);
+    const rallies = [];
+    /** Bola que visita os pontos de `team` em roda: arco de `rise` m, `beat` s por passe. */
+    function rally(team, rise, beat, r, color) {
+        if (rallies.length < MAX_BALLS) rallies.push({ team, rise, beat, r, color: new THREE.Color(color) });
+    }
+    function playBalls(t) {
+        balls.visible = night < 0.6 && rallies.length > 0;
+        if (!balls.visible) return;
+        balls.count = rallies.length;
+        rallies.forEach(({ team, rise, beat, r, color }, i) => {
+            const u = t / beat + i * 0.37;
+            const k = Math.floor(u);
+            const f = u - k;
+            const a = team[k % team.length];
+            const b = team[(k + 1) % team.length];
+            m.makeScale(r, r, r).setPosition(a[0] + (b[0] - a[0]) * f, 1.25 + a[1] + (b[1] - a[1]) * f + 4 * rise * f * (1 - f), a[2] + (b[2] - a[2]) * f);
+            balls.setMatrixAt(i, m);
+            balls.setColorAt(i, color);
+        });
+        balls.instanceMatrix.needsUpdate = balls.instanceColor.needsUpdate = true;
+    }
     const STAND = ['hips', 'phone', 'idle', 'talk'];
     const BATHE = ['idle', 'wave', 'hips', 'idle'];
     const CHAT = ['talk', 'hips', 'idle', 'phone'];
     /** Refaz a lista de quem está parado a até `R` do foco, de dentro para fora. */
     function settle(fx, sectors) {
         used = 0;
+        rallies.length = 0;
         for (let pass = 0; pass < 2; pass++) {
             const near = pass === 0 ? 0 : 110;
             const far = pass === 0 ? 110 : R;
@@ -402,7 +434,7 @@ export function createLife(quality) {
                 return d >= near && d < far;
             };
             for (const sector of sectors) {
-                const { benches, seats, chairs, towels } = sector.props;
+                const { benches, seats, chairs, towels, courts } = sector.props;
                 for (const b of benches || []) {
                     const who = address(b.x, b.z);
                     if (!within(b.x) || hash(who, 20) >= P_BENCH) continue;
@@ -425,6 +457,17 @@ export function createLife(quality) {
                     if (!within(c.x) || hash(who, 27) >= P_TOWEL) continue;
                     place(ROSTER.sun, who, 'lie', c.x, c.y + 0.03, c.z, (c.ry || 0) + Math.PI, 0, false, true, false);
                 }
+                for (const c of courts || []) {
+                    if (!within(c.x)) continue;
+                    const who = address(c.x, c.z);
+                    const team = [];
+                    for (const [dx, dz] of [[-3.2, -2], [3.4, 1.8], [-5.8, 2.2], [5.6, -2.1]]) {
+                        const zc = c.z + dz / Math.max(0.35, bandScale(c.x, c.z));
+                        place(ROSTER.beach, who + team.length + 1, 'play', c.x + dx, groundY(c.x + dx, zc), zc, dx < 0 ? Math.PI / 2 : -Math.PI / 2, 0, false, true, false);
+                        team.push([c.x + dx, groundY(c.x + dx, zc), warpZ(c.x + dx, zc)]);
+                    }
+                    rally(team, 2.6, 1.35, 0.11, 0xf2d23c);
+                }
             }
             for (let k = Math.ceil((fx - far) / BEACH_CELL); k * BEACH_CELL < fx + far; k++) {
                 const x = k * BEACH_CELL + (hash(k, 30) - 0.5) * 7;
@@ -438,6 +481,18 @@ export function createLife(quality) {
                     const zc = shoreline(xb) + 5 + hash(k, 36) * 16;
                     place(ROSTER.beach, k * 4 + 2, BATHE[Math.floor(hash(k, 37) * 4)], xb, groundY(xb, zc), zc, (hash(k, 38) - 0.5) * 2.4, 0, false, true, true);
                 }
+            }
+            // frescobol na areia molhada: uma dupla a cada ~70 m, bola de um lado para o outro
+            for (let k = Math.ceil((fx - far) / 70); k * 70 < fx + far; k++) {
+                const x = k * 70 + hash(k, 60) * 40;
+                if (!within(x) || !beachOk(x) || !beachOk(x + 7) || hash(k, 61) > 0.62) continue;
+                const zc = shoreline(x) - 7 - hash(k, 62) * 9;
+                const pair = [];
+                for (const dx of [0, 7]) {
+                    place(ROSTER.beach, k * 4 + 7001 + dx, 'play', x + dx, groundY(x + dx, zc), zc, dx ? -Math.PI / 2 : Math.PI / 2, 0, false, true, false);
+                    pair.push([x + dx, groundY(x + dx, zc), warpZ(x + dx, zc)]);
+                }
+                rally(pair, 0.7, 0.75, 0.035, 0x1c2a3c);
             }
             for (let k = Math.ceil((fx - far) / TALK_CELL); k * TALK_CELL < fx + far; k++) {
                 const x = k * TALK_CELL + hash(k, 40) * 30;
@@ -688,6 +743,7 @@ export function createLife(quality) {
         bikes.visible = nb > 0;
         bikes.instanceMatrix.needsUpdate = bikes.instanceColor.needsUpdate = true;
         crowd.end();
+        playBalls(t);
 
         // ---------- aves: presas ao mundo num anel de 2R em volta do foco ----------
         uBird.value = t;

@@ -172,7 +172,9 @@ export class StaticBatch {
         this.g = this.canvas.getContext('2d');
         this.g.fillStyle = '#ffffff';
         this.g.fillRect(0, 0, 16, 16);
-        this.shelf = { x: 20, y: 2, h: 14 };
+        // prateleiras do atlas: cada placa vai para a mais justa em que couber (folga de até 30 %)
+        this.shelves = [{ x: 20, y: 2, h: 14 }];
+        this.shelfTop = 18;
         this.signs = new Map();
         this.halos = [];
         this.map = new THREE.CanvasTexture(this.canvas);
@@ -230,16 +232,17 @@ export class StaticBatch {
         // retângulo já pintado no atlas.
         let spot = key && this.signs.get(key);
         if (!spot) {
-            const s = this.shelf;
-            if (s.x + w + 2 > ATLAS_W) {
-                s.x = 2;
-                s.y += s.h + 2;
-                s.h = 0;
+            let s = null;
+            for (const it of this.shelves) {
+                if (it.h >= h && it.h <= h * 1.3 && it.x + w + 2 <= ATLAS_W && (!s || it.h < s.h)) s = it;
+            }
+            if (!s) {
+                if (this.shelfTop + h > ATLAS_H) throw new Error('Atlas de placas cheio');
+                this.shelves.push(s = { x: 2, y: this.shelfTop, h });
+                this.shelfTop += h + 2;
             }
             spot = { x: s.x, y: s.y };
-            if (spot.y + h > ATLAS_H) throw new Error('Atlas de placas cheio');
             s.x += w + 2;
-            s.h = Math.max(s.h, h);
             this.g.save();
             this.g.beginPath();
             this.g.rect(spot.x, spot.y, w, h);

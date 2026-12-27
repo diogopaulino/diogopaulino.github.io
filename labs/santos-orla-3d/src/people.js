@@ -264,6 +264,23 @@ export function pose(h, mode, t) {
         b.foreL.rotation.set(0, 0, 1.5);
         b.armR.rotation.set(0.04, 0, -0.3);
         b.foreR.rotation.set(-0.25, 0, 0.6);
+    } else if (mode === 'play') {
+        // base baixa de quem espera a bola, com um golpe curto a cada passe
+        poseHuman(h, 'idle', t);
+        const hit = Math.max(0, Math.sin(t * 2.3)) ** 8;
+        b.hips.position.y -= 0.07 - hit * 0.05;
+        b.spine.rotation.x = 0.24 - hit * 0.12;
+        b.head.rotation.x = -0.24;
+        for (const s of [-1, 1]) {
+            const L = s > 0;
+            (L ? b.thighL : b.thighR).rotation.set(-0.5, 0, s * 0.2);
+            (L ? b.shinL : b.shinR).rotation.x = 0.72;
+            (L ? b.footL : b.footR).rotation.x = -0.24;
+        }
+        b.armR.rotation.set(-0.5 - hit * 0.9, 0, -0.3);
+        b.foreR.rotation.set(-1.1 + hit * 0.7, 0, 0.1);
+        b.armL.rotation.set(-0.3, 0, 0.5);
+        b.foreL.rotation.set(-0.9, 0, -0.2);
     } else if (mode === 'hips' || mode === 'phone') {
         poseHuman(h, 'idle', t);
         // peso em uma perna só: quadril cai para o lado livre e o tronco compensa

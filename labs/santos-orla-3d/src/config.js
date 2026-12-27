@@ -561,17 +561,17 @@ export const QUALITY = {
     low: {
         id: 'low', pixelRatio: 1, shadows: true, shadowMap: 1024, shadowRadius: 45, shadowEvery: 3,
         sectors: 1, buildingsBack: 40, palms: 90, trees: 40, shrubs: 220, people: 26, cyclists: 5,
-        cars: 14, parked: 16, beachSets: 94, birds: 8, ships: 6, far: 2600
+        cars: 14, parked: 16, beachSets: 116, birds: 8, ships: 6, far: 2600
     },
     medium: {
         id: 'medium', pixelRatio: 1.5, shadows: true, shadowMap: 2048, shadowRadius: 60, shadowEvery: 2,
-        sectors: 2, buildingsBack: 70, palms: 170, trees: 80, shrubs: 520, people: 68, cyclists: 10,
-        cars: 26, parked: 34, beachSets: 154, birds: 14, ships: 10, far: 4200
+        sectors: 2, buildingsBack: 70, palms: 170, trees: 80, shrubs: 520, people: 88, cyclists: 10,
+        cars: 26, parked: 34, beachSets: 230, birds: 14, ships: 10, far: 4200
     },
     high: {
         id: 'high', pixelRatio: 2, shadows: true, shadowMap: 3072, shadowRadius: 64, shadowEvery: 2,
-        sectors: 2, buildingsBack: 100, palms: 260, trees: 120, shrubs: 900, people: 124, cyclists: 14,
-        cars: 40, parked: 52, beachSets: 210, birds: 20, ships: 14, far: 5200
+        sectors: 2, buildingsBack: 100, palms: 260, trees: 120, shrubs: 900, people: 160, cyclists: 14,
+        cars: 40, parked: 52, beachSets: 320, birds: 20, ships: 14, far: 5200
     }
 };
 
