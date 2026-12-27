@@ -284,20 +284,32 @@ async function checkControls(path, evaluate, reload) {
         assert.equal(await evaluate('__lab.game.currentLevel.id'), 5);
     }
     if (lab === 'english-duo') {
-        const languages = await evaluate("Array.from(document.querySelectorAll('.language-card'), b => b.dataset.lang)");
-        assert.equal(languages.length, 8);
-        for (const language of languages) {
-            await evaluate(`document.querySelector('[data-lang="${language}"]').click()`);
-            for (let question = 0; question < 40; question++) {
-                if (await evaluate("!DOM.levelComplete.classList.contains('hidden')")) break;
-                await evaluate("import('/tests/lesson-controls.mjs').then(m => m.answerExercise())");
+        // Oito idiomas; o inglês tem um cartão por país.
+        const cards = await evaluate("Array.from(document.querySelectorAll('.language-card'), b => [b.dataset.lang, b.dataset.accent || ''])");
+        assert.equal(new Set(cards.map(([language]) => language)).size, 8);
+        assert.equal(cards.length, 9);
+        const controls = "import('/tests/lesson-controls.mjs')";
+        for (const [language, accent] of cards) {
+            await evaluate(`document.querySelector('.language-card[data-lang="${language}"]${accent && `[data-accent="${accent}"]`}').click()`);
+            await waitFor("__lab.screen === 'trail'");
+            if (accent) assert.equal(await evaluate('document.body.dataset.accent'), accent);
+            if (accent !== 'gb') {
+                await evaluate("document.querySelector('[data-step=prologo]').click()");
+                await waitFor(`(__lab.screen === 'story' && ${controls}.then(m => m.advanceStory()), __lab.screen === 'result')`);
+                await evaluate("document.querySelector('#continue').click()");
+                await waitFor("__lab.screen === 'trail'");
             }
-            assert.ok(await evaluate("!DOM.levelComplete.classList.contains('hidden')"), language);
-            await evaluate('DOM.continueBtn.click(); DOM.btnBackLang.click()');
+            await evaluate("(document.querySelector('.node.now') || document.querySelector('.node.lesson')).click()");
+            for (let question = 0; question < 40; question++) {
+                if (await evaluate("__lab.screen === 'result'")) break;
+                await evaluate(`${controls}.then(m => m.answerExercise())`);
+            }
+            assert.equal(await evaluate('__lab.screen'), 'result', language);
+            await evaluate("document.querySelector('#continue').click()");
+            await waitFor("__lab.screen === 'trail'");
+            await evaluate("document.querySelector('#btn-back-lang').click()");
+            await waitFor("__lab.screen === 'home'");
             assert.ok(await evaluate("!document.querySelector('#practice-again').hidden"));
-            await evaluate("document.querySelector('#practice-again').click()");
-            assert.equal(await evaluate("gameState.currentLang"), language);
-            await evaluate('DOM.btnBackLang.click()');
         }
     }
     if (lab === 'calculator') {
