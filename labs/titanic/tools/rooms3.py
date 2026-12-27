@@ -142,7 +142,7 @@ def pelmet(K, x, y, w, m, d=.14, both=False):
         K.grid(m, [[(a, y, z - .01), (a, (y + f(i / n)) / 2, z + .01), (a, f(i / n), z - .01)] for i, (a, z) in enumerate(A)])
     K.tube('gold', [(a, f(i / n), z + .004) for i, (a, z) in enumerate(A)], .01, 6)
     for g in (-1, 1):
-        K.quad(m, *[(x + g * w / 2, y, 0), (x + g * w / 2, y, d), (x + g * w / 2, f(1), d), (x + g * w / 2, f(1), 0)][::-g])
+        K.box(m, x + g * w / 2, (y + f(1)) / 2, d / 2, .012, y - f(1), d)
     K.box('oak_carved', x, y + .02, d / 2, w + .05, .05, d + .04, .012)
 
 
