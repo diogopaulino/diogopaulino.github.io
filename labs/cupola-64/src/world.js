@@ -8,7 +8,9 @@
  *                 conta se o Nico estiver no máximo 0,9 m abaixo do topo (sobe degraus,
  *                 mas não atravessa um deque vindo de baixo);
  *   - sólidos   = círculos {x, z, r} e retângulos {x0, x1, z0, z1} com `top` opcional:
- *                 acima de top − 0,5 m o sólido deixa de barrar (dá para andar no telhado);
+ *                 acima de top − 0,5 m o sólido deixa de barrar (dá para andar no telhado).
+ *                 Retângulos e círculos de 1,2 m ou mais contam como parede: dá para quicar;
+ *   - beirada   = borda de plataforma com o tampo entre 0,35 m e LEDGE_REACH acima dos pés;
  *   - água      = profundidade (nível − terreno) > 0,45 m.
  */
 
@@ -19,18 +21,20 @@ import { createOcean } from '../../shared/gfx/ocean.js';
 import { createSunRig } from '../../shared/gfx/rig.js';
 import { createTreeKit, createPalmKit, createShrubKit, instanceKit, updateWind } from '../../shared/gfx/flora.js';
 import { seeded, fbm2 } from '../../shared/gfx/core.js';
-import { ISLAND } from './config.js?v=14';
+import { ISLAND, PLAYER, DECKS, SIGNS } from './config.js?v=16';
 import { heightAt, surfaceAt, HEIGHT_GLSL, clamp } from './utils.js?v=13';
-import { createTerrain, normalAt, splatAt } from './terrain.js?v=15';
+import { createTerrain, normalAt, splatAt } from './terrain.js?v=16';
 import {
     createCastle,
     createCannon,
+    createSign,
+    createBeacon,
     createFlag,
     createFloatDeck,
     createLedge,
     createSkyIsland,
     createCaveEntrance
-} from './models.js?v=15';
+} from './models.js?v=16';
 
 // cede a vez ao navegador entre etapas pesadas (a barra de carregamento anda de verdade)
 const nextFrame = () => new Promise((r) => setTimeout(r, 0));
@@ -91,7 +95,8 @@ export class World {
 
         this.solids = [];
         this.platforms = [];
-        this._hit = { x: 0, z: 0 };
+        this._hit = { x: 0, z: 0, wall: false };
+        this._edge = { x: 0, z: 0, top: 0, nx: 0, nz: 0 };
         this.cannon = null;
         this.flag = null;
         this._n = new THREE.Vector3();
@@ -107,7 +112,7 @@ export class World {
         await step(0.12, 'Abrindo o céu…', () => this._sky());
         await step(0.24, 'Enchendo o mar…', () => this._ocean());
         await step(0.36, 'Erguendo o castelo…', () => this._castle());
-        await step(0.5, 'Esculpindo a montanha…', () => { this._mountainBits(); this._platforms(); this._cannon(); });
+        await step(0.5, 'Esculpindo a montanha…', () => { this._mountainBits(); this._platforms(); this._cannon(); this._signs(); });
         await step(0.62, 'Modelando o terreno…', () => this._terrain());
         await step(0.76, 'Plantando a ilha…', () => this._flora());
         // O vão entre os mastros deixa a escadaria e todas as moedas livres.
@@ -240,6 +245,13 @@ export class World {
         const mouth = createCaveEntrance();
         mouth.position.set(2.6, surfaceAt(2.6, -15.3) - 0.15, -15.3);
         this.group.add(mouth);
+        // pilares do arco (vão livre de 3,4 m entre eles) e o topo, onde dá para pisar
+        const { x: mx, y: my, z: mz } = mouth.position;
+        for (const side of [-1, 1]) {
+            const post = mx + side * 2.25;
+            this.solids.push({ x0: post - 0.4, x1: post + 0.4, z0: mz - 0.75, z1: mz + 0.75, top: my + 3.7 });
+        }
+        this._platform(mx, my + 3.85, mz, 4.2, 1.5);
 
         this.flag = createFlag();
         this.flag.position.set(4.7, heightAt(4.7, -27.3) - 0.05, -27.3);
@@ -248,23 +260,12 @@ export class World {
     }
 
     _platforms() {
-        const decks = [
-            [12, 4.2, 2, 3.2, 0.35, 3.2],
-            [16.5, 6.8, -1.5, 2.8, 0.35, 2.8],
-            [20.5, 9.4, -4.2, 2.6, 0.35, 2.6],
-            [24.5, 12.2, -5.5, 3.4, 0.4, 3.4],
-            // escada oeste até a moeda vermelha alta: decks 0,8 m maiores que os originais
-            // (2,8/2,6/2,4) — o vão de borda a borda cai de ~3 m para ~2,2 m (modo família)
-            [-12, 3.6, 8, 3.6, 0.3, 3.6],
-            [-14.5, 5.8, 12.5, 3.4, 0.3, 3.4],
-            [-10, 8.2, 16, 3.2, 0.3, 3.2]
-        ];
-        this.floaters = [];
-        decks.forEach(([x, y, z, w, h, d], i) => {
-            const p = createFloatDeck(w, h, d, i + 1);
-            p.position.set(x, y, z);
+        const h = 0.32;
+        [...DECKS.east, ...DECKS.west].forEach(([x, top, z, w], i) => {
+            const p = createFloatDeck(w, h, w, i + 1);
+            p.position.set(x, top - h / 2, z);
             this.group.add(p);
-            this._platform(x, y + h / 2, z, w, d);
+            this._platform(x, top, z, w, w);
         });
 
         // ilha no céu (alvo do canhão): tampo redondo de 3,5 m de raio
@@ -366,6 +367,32 @@ export class World {
         this.solids.push({ x, z, r: 0.8, top: heightAt(x, z) + 1.2 });
     }
 
+    _signs() {
+        for (const s of SIGNS) {
+            const y = surfaceAt(s.x, s.z);
+            const board = createSign();
+            board.position.set(s.x, y - 0.05, s.z);
+            board.rotation.y = s.yaw;
+            this.group.add(board);
+            this.solids.push({ x: s.x, z: s.z, r: 0.3, top: y + 1.3 });
+        }
+        this.beacon = createBeacon();
+        this.beacon.visible = false;
+        this.group.add(this.beacon);
+    }
+
+    /** Placa a menos de 2,3 m do Nico, ou null. */
+    signNear(x, z, y) {
+        return SIGNS.find((s) => Math.hypot(x - s.x, z - s.z) < 2.3 && Math.abs(y - surfaceAt(s.x, s.z)) < 1.6) || null;
+    }
+
+    /** Facho de luz sobre o próximo alvo. Some de perto, para não cobrir a cena. */
+    pointTo(x, y, z, distance) {
+        this.beacon.position.set(x, y, z);
+        this.beacon.visible = distance > 5;
+        this.beacon.material.opacity = clamp((distance - 5) / 10, 0, 1) * 0.8;
+    }
+
     _solid(x, z, r) {
         this.solids.push({ x, z, r });
     }
@@ -385,10 +412,48 @@ export class World {
         return h;
     }
 
+    /**
+     * Beirada ao alcance das mãos de quem está em (x, z) com os pés em y. Devolve o ponto
+     * da borda e a normal que aponta para dentro da plataforma. Tampos a menos de 1,2 m
+     * do terreno são degraus: ninguém precisa se pendurar neles.
+     */
+    ledgeAt(x, z, y) {
+        for (const p of this.platforms) {
+            const rise = p.top - y;
+            if (rise < 0.35 || rise > PLAYER.ledgeReach) continue;
+            let dx = x - p.x;
+            let dz = z - p.z;
+            let gap;
+            let nx;
+            let nz;
+            if (p.r !== undefined) {
+                const d = Math.hypot(dx, dz) || 1e-4;
+                gap = d - p.r;
+                nx = -dx / d;
+                nz = -dz / d;
+                dx = -nx * p.r;
+                dz = -nz * p.r;
+            } else {
+                const ox = Math.abs(dx) - p.hx;
+                const oz = Math.abs(dz) - p.hz;
+                gap = Math.max(ox, oz);
+                nx = ox > oz ? -Math.sign(dx) : 0;
+                nz = ox > oz ? 0 : -Math.sign(dz);
+                dx = nx ? -nx * p.hx : clamp(dx, -p.hx, p.hx);
+                dz = nz ? -nz * p.hz : clamp(dz, -p.hz, p.hz);
+            }
+            if (gap > PLAYER.ledgeGap || gap < -0.3) continue;
+            if (surfaceAt(p.x + dx, p.z + dz) > p.top - 1.2) continue;
+            return Object.assign(this._edge, { x: p.x + dx, z: p.z + dz, top: p.top, nx, nz });
+        }
+        return null;
+    }
+
     /** y opcional: altura dos pés de quem pergunta (sólidos com `top` liberam quem está acima). */
     collide(x, z, radius, y) {
         let nx = x;
         let nz = z;
+        let wall = false;
         for (const s of this.solids) {
             if (y !== undefined && s.top !== undefined && y >= s.top - 0.5) continue;
             if (s.r !== undefined) {
@@ -400,6 +465,7 @@ export class World {
                     const k = min / d;
                     nx = s.x + dx * k;
                     nz = s.z + dz * k;
+                    if (s.r >= 1.2) wall = true;
                 }
                 continue;
             }
@@ -409,6 +475,7 @@ export class World {
             const dz = nz - pz;
             const d2 = dx * dx + dz * dz;
             if (d2 >= radius * radius) continue;
+            wall = true;
             if (d2 > 1e-8) {
                 const d = Math.sqrt(d2);
                 nx = px + (dx / d) * radius;
@@ -436,6 +503,7 @@ export class World {
         // objeto reaproveitado (sem alocação por chamada): quem chama lê x/z na hora
         this._hit.x = nx;
         this._hit.z = nz;
+        this._hit.wall = wall;
         return this._hit;
     }
 
@@ -460,6 +528,7 @@ export class World {
         const dx = Math.abs(x - CASTLE.x);
         const dz = Math.abs(z - CASTLE.z);
         if (dx < 5.2 && dz < 4.4) h = Math.max(h, this.castleBase + 8.0);
+        if (dx < 3 && z < CASTLE.z && dz < 6) h = Math.max(h, this.castleBase + 7.6); // pórtico
         if (Math.abs(dx - 4.7) < 2.0 && Math.abs(dz - 3.9) < 2.0) h = Math.max(h, this.castleBase + 12.5);
         return h;
     }
