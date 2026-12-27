@@ -1,5 +1,5 @@
 /**
- * Castelo Estelar — palco (kit gfx), abertura cinematográfica, órbita livre e passeio.
+ * Castelo Estelar — palco (kit gfx), abertura cinematográfica, órbita livre e corrida.
  *
  * Linha do tempo da abertura (s), tudo função de `introT`:
  *   janelas     glow = 0,16·smoothstep(8, 13) + 0,84·smoothstep(22,6, 26,5)
@@ -8,29 +8,35 @@
  *   letterbox   barras 2,39:1 entram em 1,2 s e saem entre 35 e 38 s
  *   foco (DOF)  distância ao alvo da câmera; faixa = 0,9·foco (abre na órbita)
  *
- * Passeio (ver explore.js): o castelo apaga e seis estrelas caem pelo reino.
+ * Corrida da Meia-Noite (ver run.js e explore.js): seis estrelas caem pelo reino e o castelo apaga.
  *   janelas     glow → 0,1 + 0,5·(recolhidas / 5)   (amortecido: g ← g + (alvo − g)·(1 − e^(−1,5·dt)))
- *   final       a fada refaz o voo da abertura (t = 13,2 s + f); a estrela acende em f ≈ 9,8 s,
- *               os fogos seguem a mesma programação da abertura; em f = 23 s aparece o placar.
+ *   final       a fada refaz o voo da abertura em 3 s; a estrela acende e os fogos seguem a
+ *               programação da abertura. Em f = 7,5 s (ou com um toque) aparece o resultado.
+ *   noites      chegar ao portão abre a noite seguinte, com menos tempo e mais obstáculos.
+ *               Se o relógio zerar, a mesma noite recomeça na hora, com os pontos de antes dela.
  *
- * Estados: boot → menu → intro ⇄ orbit ⇄ explore (pausa · final · placar). Toda tela tem saída;
- * blur/aba oculta pausa o passeio, solta as teclas e suspende o áudio (a fanfarra não se adianta).
+ * Custo por quadro: o reflexo do lago só é desenhado com água à vista (e em quadros alternados
+ * na corrida ou fora do tier high); parada a corrida, a sombra é refeita a cada 4 quadros.
+ * O terreno é desenhado por último (world.js), para o teste de profundidade poupar o shader dele.
+ *
+ * Estados: boot → menu → intro ⇄ orbit ⇄ explore (pausa · final · resultado). Toda tela tem saída;
+ * blur/aba oculta pausa a corrida, solta as teclas e suspende o áudio (a fanfarra não se adianta).
  *
  * Depuração: ?debug=1 expõe window.__lab (seek, orbit, explore, route, stats, histogram); ?q=low|medium|high força o tier.
  */
 
 import * as THREE from 'three';
 import { storyProp } from '../../shared/story-props.js';
-import { chooseRoute } from '../../shared/storybook.js';
 import { createStage } from '../../shared/gfx/stage.js';
 import { smoothstep } from '../../shared/gfx/core.js';
 import { Guide } from '../../shared/gfx/guide.js';
-import { createKingdom } from './world.js?v=7';
-import { Magic } from './effects.js?v=6';
-import { CineCamera, FollowCamera, INTRO_DURATION, FAIRY } from './camera.js?v=8';
-import { FanfareAudio } from './audio.js?v=7';
-import { WalkWorld, Walker, Shards, Companion, SPAWN } from './explore.js?v=8';
-import { Input } from './input.js?v=7';
+import { createKingdom } from './world.js?v=8';
+import { Magic } from './effects.js?v=7';
+import { CineCamera, FollowCamera, INTRO_DURATION, FAIRY } from './camera.js?v=9';
+import { FanfareAudio } from './audio.js?v=8';
+import { WalkWorld, Walker, Shards, Companion } from './explore.js?v=9';
+import { NightRun, Track, KILL_TIME } from './run.js?v=1';
+import { Input } from './input.js?v=8';
 
 const STORAGE = 'castelo-estelar-settings';
 const params = new URLSearchParams(location.search);
@@ -58,21 +64,20 @@ const CUES = [
 ];
 const COLORS = [0xffc866, 0xff5f86, 0x7ad0ff, 0xb58cff, 0xffe08a, 0x8affc4, 0xff8a4a, 0x6fb4ff];
 const TYPES = ['peony', 'chrys', 'willow', 'ring'];
-/** Final do passeio: duração (s) e ponto de vista da câmera (diante do portão, olhando a menagem). */
-const FINALE = { dur: 23, from: FAIRY[0], camPos: new THREE.Vector3(12, 19, 58), camLook: new THREE.Vector3(2, 33, -2) };
-/** O que cada estrela devolve ao castelo (mensagem do aviso). */
-const LIGHT_MSG = [
-    'as torres da muralha acenderam',
-    'o salão nobre acendeu',
-    'os vitrais da capela acenderam',
-    'a ponte do céu acendeu',
-    'agora leve a luz ao portão do castelo'
-];
+/** Final da corrida: voo da fada (s), duração até o resultado (s) e a câmera sobre o lago. */
+const FINALE = { flight: 3, dur: 7.5, camPos: new THREE.Vector3(18, 17, 92), camLook: new THREE.Vector3(1, 47, 0), sideLook: new THREE.Vector3(-26, 44, 0), lowLook: new THREE.Vector3(1, 14, 0) };
+/** Aviso de cada estrela. */
+const LIGHT_MSG = ['as primeiras janelas acenderam', 'o castelo está acordando', 'metade das torres já brilha', 'falta só mais uma', 'o portão acendeu, corra até lá'];
+const CROWNS = ['Chegou ao portão', '80% da poeira', 'Sem tropeço'];
+const LOST = 8; // a bússola só aparece a mais de 8 m do traçado
 
 const fmtTime = (s) => {
     const m = Math.floor(s / 60);
     return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 };
+/** Relógio da corrida: 0:27 e, nos últimos 10 s, décimos (9,4). */
+const fmtClock = (s) => (s >= 10 ? fmtTime(Math.ceil(s)) : (Math.ceil(s * 10) / 10).toFixed(1).replace('.', ','));
+const fmtPoints = (n) => n.toLocaleString('pt-BR');
 
 class CasteloEstelar {
     constructor() {
@@ -84,8 +89,9 @@ class CasteloEstelar {
         this.nextShow = 0;
         this.paused = false;
         this.finale = -1;
-        this.completed = false;
-        this.walkTime = 0;
+        this.free = false;
+        this.nightScore = 0;
+        this.hud = {};
         this.glow = 1;
         this.glowTarget = 1;
         this.starK = 0;
@@ -99,7 +105,7 @@ class CasteloEstelar {
     }
 
     loadSettings() {
-        const base = { quality: 'auto', volume: 72, muted: false, best: 0 };
+        const base = { quality: 'auto', volume: 72, muted: false, record: 0, bestNight: 0 };
         try {
             return { ...base, ...JSON.parse(localStorage.getItem(STORAGE) || '{}') };
         } catch {
@@ -125,15 +131,14 @@ class CasteloEstelar {
         on('skipButton', ready(() => this.skip()));
         on('exploreButton', ready(() => this.startExplore()));
         on('pauseButton', () => this.setPaused(true));
-        on('runButton', () => this.toggleRun());
         on('muteBtn', () => this.toggleMute());
         on('resumeButton', () => this.setPaused(false));
         on('respawnButton', () => this.respawn());
-        on('restartButton', () => this.enterExplore(true));
+        on('restartButton', () => this.enterExplore(true, this.run.night, this.nightScore));
         on('orbitButton', () => this.exitExplore());
         on('introButton', () => this.replay());
-        on('freeWalkButton', () => this.closeDone());
-        on('doneRestart', () => this.enterExplore(true));
+        on('nextButton', () => this.nextNight());
+        on('freeWalkButton', () => this.freeWalk());
         on('doneOrbit', () => this.exitExplore());
         on('retryLoad', () => location.reload());
         on('lowLoad', () => {
@@ -171,8 +176,11 @@ class CasteloEstelar {
             if (e.code === 'KeyR' && (s === 'intro' || s === 'orbit')) this.replay();
             if (e.code === 'KeyE' && s === 'orbit') this.startExplore();
             if (s === 'explore') {
-                if (e.code === 'Escape' || e.code === 'KeyP') {
-                    if (this.doneOpen) this.closeDone();
+                if (this.finale > 0.6 && ['Space', 'Enter', 'Escape'].includes(e.code)) {
+                    e.preventDefault();
+                    this.finishRun();
+                } else if (e.code === 'Escape' || e.code === 'KeyP') {
+                    if (this.doneOpen) this.exitExplore();
                     else if (this.finale < 0) this.setPaused(!this.paused);
                 }
                 if (e.code === 'KeyT' && !this.paused && this.finale < 0) this.respawn();
@@ -180,7 +188,9 @@ class CasteloEstelar {
             if (e.code === 'KeyM') this.toggleMute();
             if (e.code === 'KeyF') this.toggleFullscreen();
         });
-        // perder o foco nunca deixa tecla presa nem o passeio correndo sozinho
+        // o final também se pula com um toque
+        this.canvas.addEventListener('pointerdown', () => { if (this.finale > 0.6) this.finishRun(); });
+        // perder o foco nunca deixa tecla presa nem o relógio correndo sozinho
         window.addEventListener('blur', () => this.onBlur());
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) {
@@ -270,7 +280,7 @@ class CasteloEstelar {
             if (!this.quietBurst) this.audio.firework(Math.min(0.6, dist / 340));
         };
 
-        // passeio: chão, princesa, estrelas, fada, câmera de ombro e controles
+        // corrida: chão, princesa, obstáculos, estrelas, fada, câmera de ombro e controles
         this.progress(0.86, 'Chamando a princesa…');
         this.walk = new WalkWorld(K);
         const astrolabe = await astrolabeTask;
@@ -283,15 +293,18 @@ class CasteloEstelar {
             this.walk.addPost(x, z, 0.5);
         }
         this.walker = new Walker(stage.scene, this.walk, { detail: stage.tier === 'low' ? 1 : 2 });
-        this.walker.spawn(SPAWN.x, SPAWN.z, SPAWN.heading);
-        this.shards = new Shards(stage.scene, this.walk);
-        this.companion = new Companion(stage.scene, { light: stage.tier !== 'low' });
+        this.track = new Track(K.track);
+        this._p = { x: 0, z: 0, tx: 0, tz: 1 };
+        this.placeOnTrack(1);
+        this.shards = new Shards(stage.scene, this.walk, this.track);
+        this.run = new NightRun(stage.scene, { world: this.walk, track: this.track, magic: this.magic });
+        this.companion = new Companion(stage.scene, { light: stage.tier === 'high' });
         this.follow = new FollowCamera(stage.camera,
             (x, z) => this.walk.floorAt(x, z),
             (x, y, z) => this.walk.blocked(x, z, y));
-        this.input = new Input(this.canvas, { zone: this.$('stickZone'), base: this.$('stickBase'), knob: this.$('stickKnob') });
+        this.input = new Input(this.canvas, { zone: this.$('stickZone'), base: this.$('stickBase'), knob: this.$('stickKnob'), jump: this.$('jumpButton'), dash: this.$('dashButton') });
         this.guide = new Guide(this.$('guide'));
-        this.hidden = [...K.reflectionHidden, ...this.magic.reflectionHidden, this.shards.group];
+        this.hidden = [...K.reflectionHidden, ...this.magic.reflectionHidden, this.shards.group, this.run.group];
 
         this.fit();
         new ResizeObserver(() => this.fit()).observe(this.canvas);
@@ -301,10 +314,8 @@ class CasteloEstelar {
         K.update(0.016, 0, stage.camera);
         this.companion.setOn(true);
         await stage.warmup();
-        // compilados: princesa, estrelas e fada ficam guardadas até o passeio
-        this.walker.root.visible = false;
-        this.shards.group.visible = false;
-        this.companion.setOn(false);
+        // compilados: princesa, estrelas, sombras e fada ficam guardadas até a corrida
+        this.showRunners(false);
         this.progress(1);
 
         clearTimeout(this.loadTimer);
@@ -321,27 +332,28 @@ class CasteloEstelar {
         this.syncDock();
     }
 
-    /** Botões do dock por estado (o CSS esconde "Correr" com mouse). */
+    /** Botões do dock por estado. */
     syncDock() {
         const s = this.state;
         const vis = {
             skipButton: s === 'intro',
             exploreButton: s === 'orbit',
             replayButton: s === 'orbit',
-            pauseButton: s === 'explore',
-            runButton: s === 'explore'
+            pauseButton: s === 'explore' && this.finale < 0 && !this.doneOpen
         };
         for (const [id, v] of Object.entries(vis)) {
             const el = this.$(id);
             if (el) el.hidden = !v;
         }
         const quest = this.$('quest');
-        if (quest) quest.hidden = s !== 'explore';
+        if (quest) quest.hidden = s !== 'explore' || this.free || this.finale >= 0 || !!this.doneOpen;
+        const pads = this.$('pads');
+        if (pads) pads.hidden = s !== 'explore' || this.finale >= 0 || !!this.doneOpen;
         const hint = this.$('hint');
         if (hint && s === 'orbit') {
             hint.textContent = matchMedia('(pointer: coarse)').matches
-                ? 'Arraste para orbitar · “Recolher estrelas” começa o passeio'
-                : 'Arraste para orbitar · rolagem aproxima · E ou “Recolher estrelas” começa o passeio';
+                ? 'Arraste para orbitar · “Jogar” começa a corrida'
+                : 'Arraste para orbitar · rolagem aproxima · E começa a corrida';
         }
     }
 
@@ -409,7 +421,7 @@ class CasteloEstelar {
         this.hintTimer = setTimeout(() => hint.classList.add('is-gone'), ms);
     }
 
-    // ------------------------------------------------------------------ passeio
+    // ------------------------------------------------------------------ corrida
 
     startExplore() {
         if (this.state === 'menu') {
@@ -418,11 +430,24 @@ class CasteloEstelar {
             this.show('#hud');
         }
         if (this.state === 'intro') this.audio.stopScheduled();
-        this.enterExplore(!this.walkStarted);
+        this.enterExplore(!this.walkStarted || this.free || this.run.over);
     }
 
-    /** reset = recomeça do zero (estrelas, tempo, posição). */
-    enterExplore(reset = true) {
+    placeOnTrack(s) {
+        const p = this.track.at(s, this._p);
+        this.walker.spawn(p.x, p.z, Math.atan2(p.tx, p.tz));
+    }
+
+    showRunners(on) {
+        this.walker.root.visible = on;
+        this.shards.group.visible = on && !this.free;
+        this.run.group.visible = on && !this.free;
+        this.companion.setOn(on);
+        if (on) this.companion.place(this.walker.x, this.walker.y, this.walker.z);
+    }
+
+    /** reset = começa a `night` do zero com `score` pontos; sem reset, volta de onde parou. */
+    enterExplore(reset = true, night = 1, score = 0) {
         this.hide('#pauseOverlay');
         this.hide('#doneOverlay');
         this.hide('#titleCard');
@@ -434,19 +459,18 @@ class CasteloEstelar {
         this.cine.controls.autoRotate = false;
         if (reset) {
             this.walkStarted = true;
-            this.completed = false;
-            this.walkTime = 0;
+            this.free = false;
+            this.nightScore = score;
             this.shards.reset();
             this.magic.reset();
-            this.walker.spawn(SPAWN.x, SPAWN.z, SPAWN.heading);
+            this.run.start(night, score);
+            this.placeOnTrack(1);
             this.glowTarget = 0.1;
             this.starK = 0;
+            this.hud = {};
             this.updateQuest();
         }
-        this.walker.root.visible = true;
-        this.shards.group.visible = true;
-        this.companion.setOn(true);
-        this.companion.place(this.walker.x, this.walker.y, this.walker.z);
+        this.showRunners(true);
         this.follow.snap(this.walker.x, this.walker.y, this.walker.z, this.walker.heading);
         this.stage.focus = this.shadowFocus.set(this.walker.x, this.walker.y, this.walker.z);
         this.stage.shadowRadius = 40;
@@ -455,12 +479,18 @@ class CasteloEstelar {
         this.input.setEnabled(true);
         this.setState('explore');
         const touch = matchMedia('(pointer: coarse)').matches;
-        this.toast(reset
-            ? (touch ? 'Polegar esquerdo anda · arraste à direita para olhar. Siga a luz dourada.' : 'WASD ou setas andam · Shift corre · arraste para olhar. Siga a luz dourada.')
-            : 'De volta ao passeio.', 6500);
+        if (!reset) this.toast('De volta à corrida.', 2000);
+        else if (night > 1) this.toast(`Noite ${night}: menos tempo, mais sombras.`, 3000);
+        else this.toast(touch ? 'Siga a poeira dourada. Pule os espinhos, use o impulso nas sombras.' : 'Siga a poeira dourada. Espaço pula os espinhos, Shift atravessa as sombras.', 5500);
     }
 
-    /** Sai do passeio para a órbita contemplativa (o progresso fica guardado). */
+    nextNight() {
+        const r = this.run;
+        if (this.won) this.enterExplore(true, r.night + 1, r.score);
+        else this.enterExplore(true, r.night, this.nightScore);
+    }
+
+    /** Sai da corrida para a órbita contemplativa (o progresso fica guardado). */
     exitExplore(toOrbit = true) {
         this.input.setEnabled(false);
         this.hide('#pauseOverlay');
@@ -468,9 +498,7 @@ class CasteloEstelar {
         this.doneOpen = false;
         this.paused = false;
         this.finale = -1;
-        this.walker.root.visible = false;
-        this.shards.group.visible = false;
-        this.companion.setOn(false);
+        this.showRunners(false);
         this.guide.hide();
         this.stage.focus = this.castleFocus;
         this.stage.shadowRadius = 78;
@@ -491,18 +519,10 @@ class CasteloEstelar {
         this.input.clear();
         this.input.setEnabled(!on);
         if (on) {
+            const r = this.run;
             const st = this.$('pauseStats');
-            if (st) st.textContent = `${this.shards.count}/${this.shards.total} estrelas · ${fmtTime(this.walkTime)}`;
+            if (st) st.textContent = this.free ? 'Passeio livre' : `Noite ${r.night} · ${fmtClock(r.time)} no relógio · ${this.shards.count}/${this.shards.total} estrelas · ${fmtPoints(r.score)} pontos`;
             this.show('#pauseOverlay');
-            const options = this.shards.items.map(s => ({
-                key: s, name: s.name, done: s.got, disabled: s.got || (s.final && !this.shards.unlocked),
-                hint: s.got ? 'Devolvida' : s.final && !this.shards.unlocked ? 'Recolha as outras cinco' :
-                    Math.round(Math.hypot(this.walker.x - s.x, this.walker.z - s.z)) + ' m'
-            }));
-            chooseRoute('Guiar a fada', options, this.shards.destination, shard => {
-                this.shards.destination = shard;
-                this.setPaused(false);
-            });
             this.$('resumeButton')?.focus({ preventScroll: true });
         } else {
             this.hide('#pauseOverlay');
@@ -510,35 +530,17 @@ class CasteloEstelar {
         this.setState('explore');
     }
 
-    /** Volta à última estrela recolhida (ou ao início): a saída de qualquer enrosco. */
+    /** Volta ao ponto do traçado onde a princesa estava: a saída de qualquer enrosco. */
     respawn() {
         if (this.state !== 'explore') return;
-        const cp = this.shards.checkpoint();
-        if (cp) {
-            // um passo para trás da estrela, virada para a próxima
-            const nx = this.shards.next(cp.x, cp.z);
-            const h = nx ? Math.atan2(nx.x - cp.x, nx.z - cp.z) : this.walker.heading;
-            this.walker.spawn(cp.x, cp.z, h);
-        } else {
-            this.walker.spawn(SPAWN.x, SPAWN.z, SPAWN.heading);
-        }
+        this.placeOnTrack(Math.max(1, this.run.s - 1));
         this.companion.place(this.walker.x, this.walker.y, this.walker.z);
         this.follow.snap(this.walker.x, this.walker.y, this.walker.z, this.walker.heading);
         if (this.paused) this.setPaused(false);
-        this.toast('De volta à trilha.', 2200);
-    }
-
-    toggleRun() {
-        this.input.runToggle = !this.input.runToggle;
-        const b = this.$('runButton');
-        if (b) {
-            b.setAttribute('aria-pressed', this.input.runToggle ? 'true' : 'false');
-            b.textContent = this.input.runToggle ? 'Correndo' : 'Correr';
-        }
+        this.toast('De volta à trilha.', 1800);
     }
 
     collect(s) {
-        if (s === this.shards.destination) this.shards.destination = null;
         const n = this.shards.count;
         const total = this.shards.total;
         this.audio.pickup(n);
@@ -546,72 +548,139 @@ class CasteloEstelar {
         this.magic.burst(s.x, s.y + 1.2, s.z, 0xffd890, 'star', 0.13);
         this.quietBurst = false;
         navigator.vibrate?.(30);
-        this.updateQuest();
         if (s.final) {
+            this.updateQuest();
             this.startFinale();
             return;
         }
+        this.run.addStar();
+        this.pop(`+${this.run.starTime.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s`);
+        this.updateQuest();
         this.glowTarget = 0.1 + 0.5 * (n / (total - 1));
-        this.toast(`Estrela ${n}/${total} — ${LIGHT_MSG[Math.min(LIGHT_MSG.length - 1, n - 1)]}.`, 3800);
+        this.toast(`Estrela ${n} de ${total}: ${LIGHT_MSG[Math.min(LIGHT_MSG.length - 1, n - 1)]}.`, 2400);
     }
 
     updateQuest() {
         const n = this.shards.count;
         const total = this.shards.total;
-        const c = this.$('questCount');
-        if (c) c.textContent = `${n}/${total}`;
-        const g = this.$('questGoal');
-        if (g) g.textContent = n >= total ? 'o reino acendeu' : this.shards.unlocked ? 'leve a luz ao portão' : 'estrelas caídas';
         const pips = this.$('questPips');
-        if (pips) {
-            if (pips.children.length !== total) pips.innerHTML = '<i></i>'.repeat(total);
-            [...pips.children].forEach((p, i) => p.classList.toggle('is-on', i < n));
+        if (!pips) return;
+        if (pips.children.length !== total) pips.innerHTML = '<i></i>'.repeat(total);
+        [...pips.children].forEach((p, i) => p.classList.toggle('is-on', i < n));
+    }
+
+    /** Relógio, pontos e multiplicador: só toca no DOM quando o texto muda. */
+    updateRunHud() {
+        const r = this.run;
+        const h = this.hud;
+        const late = r.running && r.time < 10;
+        const set = (key, id, value) => {
+            if (h[key] === value) return;
+            h[key] = value;
+            this.$(id).textContent = value;
+        };
+        set('clock', 'runClock', fmtClock(r.time));
+        set('score', 'runScore', fmtPoints(r.score));
+        if (h.mult !== r.mult) {
+            set('mult', 'runMult', r.mult);
+            this.$('runMult').dataset.hot = r.mult >= 4 ? '2' : r.mult >= 2 ? '1' : '0';
         }
+        if (h.late !== late) {
+            h.late = late;
+            this.$('quest').classList.toggle('is-late', late);
+        }
+        const second = Math.ceil(r.time);
+        if (late && second !== h.second) this.audio.fx('tick');
+        h.second = second;
+    }
+
+    /** Ganho ou perda de tempo ao lado do relógio. */
+    pop(text, bad = false) {
+        const el = this.$('runPop');
+        if (!el) return;
+        el.textContent = text;
+        el.classList.toggle('is-bad', bad);
+        el.getAnimations().forEach((a) => a.cancel());
+        el.animate([{ opacity: 0, translate: '0 6px' }, { opacity: 1, translate: '0 0', offset: 0.18 }, { opacity: 1, offset: 0.65 }, { opacity: 0, translate: '0 -8px' }], { duration: 950, easing: 'ease-out' });
     }
 
     startFinale() {
+        this.result = this.run.finish();
         this.finale = 0;
         this.input.clear();
         this.input.setEnabled(false);
         this.magic.reset();
-        this.magic.cueIndex = 0;
-        while (this.magic.cueIndex < CUES.length && CUES[this.magic.cueIndex][0] < FINALE.from) this.magic.cueIndex++;
-        this.audio.finale();
+        while (this.magic.cueIndex < CUES.length && CUES[this.magic.cueIndex][0] < FAIRY[0]) this.magic.cueIndex++;
+        this.audio.finale(FINALE.flight);
         this.guide.hide();
         this.companion.setOn(false);
-        this.follow.override = { pos: FINALE.camPos, look: FINALE.camLook, k: 0 };
-        this.toast('A fada leva a última estrela até a torre…', 4200);
+        this.follow.override = { pos: FINALE.camPos, look: FINALE.camLook.clone(), k: 0 };
+        this.setState('explore');
+        this.toast('A fada leva a última estrela até a torre.', 2600);
     }
 
-    finishWalk() {
+    /** Portão alcançado: resultado da noite por cima dos fogos. */
+    finishRun() {
+        const r = this.run;
         this.finale = -1;
-        this.completed = true;
-        this.follow.override = null;
-        this.companion.setOn(true);
-        this.companion.place(this.walker.x, this.walker.y, this.walker.z);
-        const t = this.walkTime;
-        const best = this.settings.best;
-        const record = !best || t < best;
-        if (record) {
-            this.settings.best = t;
-            this.saveSettings();
-        }
-        const txt = this.$('doneText');
-        if (txt) {
-            txt.textContent = `Você devolveu as ${this.shards.total} estrelas em ${fmtTime(t)}. `
-                + (record ? (best ? 'Novo recorde!' : 'Primeiro recorde registrado.') : `Recorde: ${fmtTime(best)}.`);
-        }
-        this.doneOpen = true;
-        this.show('#doneOverlay');
-        this.$('freeWalkButton')?.focus({ preventScroll: true });
-        this.nextShow = 3;
+        if (this.follow.override) this.follow.override.k = 1;
+        this.glowTarget = this.starK = 1;
+        this.nextShow = 1;
+        const st = this.settings;
+        const record = r.score > st.record;
+        if (record) st.record = r.score;
+        st.bestNight = Math.max(st.bestNight, r.night);
+        this.saveSettings();
+        this.showResult(true, `Noite ${r.night} vencida`, 'O castelo acendeu.',
+            `${fmtPoints(r.score)} pontos, com ${this.result.left.toFixed(1).replace('.', ',')} s de sobra. ${record ? 'Novo recorde!' : `Recorde: ${fmtPoints(st.record)}.`}`, 'Próxima noite');
     }
 
-    closeDone() {
+    /** Meia-noite antes do portão. */
+    failRun() {
+        this.input.clear();
+        this.input.setEnabled(false);
+        this.audio.midnight();
+        this.guide.hide();
+        navigator.vibrate?.([60, 80, 60]);
+        const left = Math.max(1, Math.round(this.track.length - this.run.s));
+        this.showResult(false, 'Meia-noite', 'O encanto acabou.', `Faltaram ${left} m até o portão. Estrelas e sombras desfeitas devolvem tempo ao relógio.`, 'Tentar de novo');
+    }
+
+    showResult(won, eyebrow, title, text, action) {
+        const r = this.run;
+        this.won = won;
+        this.doneOpen = true;
+        this.$('doneEyebrow').textContent = eyebrow;
+        this.$('doneTitle').textContent = title;
+        this.$('doneText').textContent = text;
+        this.$('nextLabel').textContent = action;
+        const crowns = this.$('doneCrowns');
+        crowns.hidden = !won;
+        if (won) crowns.innerHTML = CROWNS.map((name, i) => `<li${this.result.crowns[i] ? ' class="is-on"' : ''}>${name}</li>`).join('');
+        this.$('doneDust').textContent = `${Math.round((100 * r.got) / r.total)}%`;
+        this.$('doneChain').textContent = r.bestChain;
+        this.$('doneKills').textContent = r.kills;
+        this.show('#doneOverlay');
+        this.setState('explore');
+        // quem está martelando a barra de espaço não pula o resultado sem ver
+        clearTimeout(this.focusTimer);
+        this.focusTimer = setTimeout(() => { if (this.doneOpen) this.$('nextButton').focus({ preventScroll: true }); }, 450);
+    }
+
+    /** Passeio sem relógio nem obstáculos, com o castelo aceso. */
+    freeWalk() {
         this.doneOpen = false;
+        this.free = true;
+        this.run.clear();
         this.hide('#doneOverlay');
+        this.follow.override = null;
+        this.glowTarget = this.starK = 1;
+        this.showRunners(true);
+        this.follow.snap(this.walker.x, this.walker.y, this.walker.z, this.walker.heading);
         this.input.setEnabled(true);
-        this.toast('Passeio livre: os fogos seguem no céu. Pausa (Esc) para sair.', 4200);
+        this.setState('explore');
+        this.nextShow = 2;
+        this.toast('Passeio livre: sem relógio e com fogos no céu.', 3500);
     }
 
     toast(text, ms = 3000) {
@@ -675,7 +744,8 @@ class CasteloEstelar {
         const stage = this.stage;
         const K = this.kingdom;
         const P = stage.pipeline.params;
-        const frozen = this.state === 'explore' && (this.paused || this.doneOpen);
+        const run = this.state === 'explore';
+        const frozen = run && this.paused;
 
         if (this.state === 'explore') {
             this.exploreTick(dt, time);
@@ -691,8 +761,10 @@ class CasteloEstelar {
                 // fundo do menu: castelo aceso, giro lento
                 this.menuAngle = (this.menuAngle ?? 0) + dt * 0.02;
                 const a = 0.25 + Math.sin(this.menuAngle * 3) * 0.2;
-                stage.camera.position.set(Math.sin(a) * 120, 13, Math.cos(a) * 120);
-                stage.camera.lookAt(2, 30, 0);
+                stage.camera.position.set(Math.sin(a) * 138, 13, Math.cos(a) * 138);
+                // paisagem: o castelo vai para a direita, livre do texto
+                const side = stage.camera.aspect > 1.1 ? 24 : 0;
+                stage.camera.lookAt(1 - Math.cos(a) * side, 40, Math.sin(a) * side);
             } else {
                 this.cine.tick(dt);
             }
@@ -700,7 +772,7 @@ class CasteloEstelar {
             this.showTick(dt, this.state === 'orbit');
         }
 
-        // DOF: foco no alvo; na órbita a faixa abre (quase tudo nítido); no passeio, a princesa
+        // DOF: foco no alvo; na órbita a faixa abre (quase tudo nítido); na corrida, a princesa
         if (this.state === 'explore') {
             const f = this.follow.focus;
             P.dofFocus = f;
@@ -711,16 +783,21 @@ class CasteloEstelar {
             P.dofRange = this.state === 'intro' ? focus * 0.9 : focus * 1.6;
         }
 
-        if (!frozen || this.doneOpen) this.magic.update(dt, time, stage.camera);
+        if (!frozen) this.magic.update(dt, time, stage.camera);
         K.update(dt, time, stage.camera);
         K.lake.uniforms.uFlash.value.copy(this.magic.flash);
         K.lake.uniforms.uFlashPos.value.copy(this.magic.flashPos);
         // o 1º quadro ainda não tem mapa de sombra: o reflexo começa no 3º
-        if ((this.frames = (this.frames ?? 0) + 1) > 2) K.lake.renderReflection(stage.scene, stage.camera, this.hidden);
-        this.reflStats = stage.renderer.info.render.triangles;
+        const n = (this.frames = (this.frames ?? 0) + 1);
+        const half = run || stage.tier !== 'high';
+        if (n > 2 && (!half || n % 2 === 0)) this.reflected = K.lake.renderReflection(stage.scene, stage.camera, this.hidden);
+        // só a princesa projeta sombra que muda depressa: na órbita o mapa é refeito a cada 4 quadros
+        const shadow = stage.renderer.shadowMap;
+        shadow.autoUpdate = false;
+        shadow.needsUpdate = run || n < 12 || n % 4 === 0;
     }
 
-    /** Fogos esparsos (órbita e passeio concluído). */
+    /** Fogos esparsos (órbita, resultado e passeio livre). */
     showTick(dt, on) {
         this.nextShow -= dt;
         if (this.nextShow <= 0 && on) {
@@ -732,47 +809,64 @@ class CasteloEstelar {
 
     exploreTick(dt, time) {
         const W = this.walker;
+        const r = this.run;
         const look = this.input.consumeLook(this._look);
         const active = !this.paused && !this.doneOpen && this.finale < 0;
         let target = null;
+        let compass = null;
         if (active) {
             this.follow.look(look.x, look.y, look.zoom);
-            const info = W.update(dt, this.input.readMove(), this.follow.yaw);
+            const info = W.update(dt, this.input.readMove(), this.follow.yaw, this.free ? 0 : r.boost);
             if (info.step) this.audio.step(info.surface);
-            if (!this.completed) this.walkTime += dt;
-            const hit = this.shards.update(dt, time, W.x, W.y, W.z);
-            if (hit) this.collect(hit);
-            if (W.stuck > 2.5 && !this.stuckWarned) {
+            if (info.jump) this.audio.fx('jump');
+            if (info.dash) this.audio.fx('dash');
+            if (W.dashT > 0) {
+                for (let i = 0; i < 3; i++) {
+                    this.magic.spawn(W.x, W.y + 0.4 + Math.random() * 1.2, W.z, (Math.random() - 0.5) * 2, Math.random(), (Math.random() - 0.5) * 2,
+                        0.4 + Math.random() * 0.3, 2, 0.1, 0.2, 2.2, 1.6, 0.8, 0.5);
+                }
+            }
+            if (W.stuck > 1.5 && !this.stuckWarned) {
                 this.stuckWarned = true;
-                this.toast('Sem passagem por aqui. Contorne, ou use “Voltar à trilha” (T) na pausa.', 4500);
+                this.toast('Sem passagem por aqui. A tecla T, ou “Voltar à trilha” na pausa, leva de volta.', 3500);
             } else if (W.stuck === 0) {
                 this.stuckWarned = false;
             }
-            const s = this.finale < 0 ? this.shards.next(W.x, W.z) : null;
-            if (s) {
-                target = this.shards.steer(s, W.x, W.z, this._target);
-                target.name = s.name;
+            if (this.free) this.showTick(dt, true);
+            else {
+                this.runTick(dt, time, r.update(dt, time, W));
+                const hit = this.doneOpen ? null : this.shards.update(dt, time, W.x, W.y, W.z);
+                if (hit) this.collect(hit);
+                const s = this.finale < 0 ? this.shards.next() : null;
+                if (s) {
+                    target = r.steer(s, this._target);
+                    target.name = s.name;
+                    if (this.track.off > LOST || s.s < r.s - 4) compass = target;
+                }
             }
-            if (this.completed) this.showTick(dt, true);
-        } else if (this.finale >= 0 && !this.paused) {
-            // final: a fada refaz o voo da abertura, a estrela acende, fogos; a câmera sobe para ver
-            this.finale += dt;
-            const f = this.finale;
-            const ft = FINALE.from + f;
-            this.magic.intro(ft, dt, FAIRY);
-            if (this.follow.override) this.follow.override.k = smoothstep(0, 3.2, f) * (1 - smoothstep(FINALE.dur - 2.5, FINALE.dur, f));
-            this.glowTarget = 0.6 + 0.4 * smoothstep(9.4, 13.4, f);
-            this.starK = smoothstep(9.7, 10.4, f);
+        } else if (this.finale >= 0) {
+            // final: a fada refaz o voo da abertura mais depressa, a estrela acende e vêm os fogos
+            const f = (this.finale += dt);
+            const span = FAIRY[1] - FAIRY[0];
+            this.magic.intro(f < FINALE.flight ? FAIRY[0] + (f / FINALE.flight) * span : FAIRY[1] + (f - FINALE.flight) * 1.3, dt, FAIRY);
+            if (this.follow.override) this.follow.override.k = smoothstep(0, 2.2, f);
+            this.glowTarget = 0.6 + 0.4 * smoothstep(FINALE.flight - 0.2, FINALE.flight + 1.2, f);
+            this.starK = smoothstep(FINALE.flight - 0.1, FINALE.flight + 0.5, f);
             W.speed = 0;
-            W.animate(dt, f > 9.8 ? 'cheer' : 'idle');
-            if (f >= FINALE.dur) this.finishWalk();
+            W.animate(dt, f > FINALE.flight ? 'cheer' : 'idle');
+            if (f >= FINALE.dur) this.finishRun();
         } else if (this.doneOpen) {
-            W.animate(dt, 'cheer');
-            this.showTick(dt, true);
+            W.animate(dt, this.won ? 'cheer' : 'idle');
+            if (this.won) {
+                this.showTick(dt, true);
+                // o castelo desliza para o lado (ou para cima, no retrato) livre do cartão
+                const o = this.follow.override;
+                if (o) o.look.lerp(this.stage.camera.aspect > 1.1 ? FINALE.sideLook : FINALE.lowLook, 1 - Math.exp(-2.5 * dt));
+            }
         }
-        this.follow.update(active || this.finale >= 0 ? dt : 0, W.x, W.y, W.z, W.heading, W.speed);
+        this.follow.update(this.paused ? 0 : dt, W.x, W.y, W.z, W.heading, W.speed);
         this.companion.update(dt, time, W, target);
-        if (active) this.guide.update(this.stage.camera, W.x, W.z, target);
+        if (compass) this.guide.update(this.stage.camera, W.x, W.z, compass);
         else this.guide.hide();
 
         // luz do castelo: cresce com as estrelas (amortecida)
@@ -784,6 +878,26 @@ class CasteloEstelar {
         P.fade = 1;
         P.exposure = this.exposure * (1 - 0.12 * this.glow);
         this.shadowFocus.set(W.x, W.y, W.z);
+    }
+
+    /** Som, HUD e tranco para o que aconteceu neste quadro da corrida. */
+    runTick(dt, time, ev) {
+        const r = this.run;
+        if (ev.dust) this.audio.dust(r.chain);
+        if (ev.kill || ev.cut) {
+            this.audio.fx('kill');
+            navigator.vibrate?.(18);
+        }
+        if (ev.kill) this.pop(`+${KILL_TIME * ev.kill} s`);
+        if (ev.hit) {
+            this.audio.fx('hit');
+            this.follow.shake = 1;
+            this.pop('−3 s', true);
+            navigator.vibrate?.(70);
+        }
+        if (r.running && !r.over) this.audio.groove(Math.min(1, r.chain / 48));
+        this.updateRunHud();
+        if (ev.timeUp) this.failRun();
     }
 
     show(sel) {
@@ -849,38 +963,48 @@ class CasteloEstelar {
                 return { x: self.walker.x, y: self.walker.y, z: self.walker.z };
             },
             /**
-             * Caminha (simulação a 30 Hz, sem desenhar) de estrela em estrela, em linha reta.
-             * Devolve, por trecho, se chegou, em quantos segundos e onde parou.
+             * Robô que corre a noite a 60 Hz, sem desenhar: segue o traçado, pula espinheiros e usa o impulso nas
+             * sombras. `skill` ∈ [0, 1] = fração dos obstáculos a que reage. Devolve tempos, tropeços e pontos.
              */
-            route(sprint = false) {
+            route(night = 1, skill = 1, start = 0) {
                 if (self.state !== 'explore') self.startExplore();
-                self.enterExplore(true);
-                const W = self.walker;
-                const out = [];
-                const move = { x: 0, y: 0, sprint };
-                for (const s of self.shards.items) {
-                    let t = 0;
-                    let got = false;
-                    const aim = { x: 0, z: 0 };
-                    while (t < 90 && !got) {
-                        // câmera sempre atrás: "frente" do direcional = rumo da bússola
-                        self.shards.steer(s, W.x, W.z, aim);
-                        const yaw = Math.atan2(W.x - aim.x, W.z - aim.z);
-                        move.y = 1;
-                        W.update(1 / 30, move, yaw);
-                        t += 1 / 30;
-                        const hit = self.shards.update(1 / 30, t, W.x, W.y, W.z);
-                        if (hit) got = true;
-                    }
-                    out.push({ name: s.name, got, t: +t.toFixed(1), at: [+W.x.toFixed(1), +W.y.toFixed(1), +W.z.toFixed(1)] });
-                    if (!got) break;
+                self.enterExplore(true, night, start);
+                const { walker: W, run: r, track, shards } = self;
+                const dt = 1 / 60;
+                const p = { x: 0, z: 0, tx: 0, tz: 0 };
+                const move = { x: 0, y: 1, jump: false, dash: false };
+                const reacts = new Map();
+                const will = (o) => {
+                    if (!reacts.has(o)) reacts.set(o, Math.random() < skill);
+                    return reacts.get(o);
+                };
+                const stars = [];
+                let t = 0;
+                let min = Infinity;
+                let end = 'parou';
+                while (t < 150) {
+                    const back = shards.next();
+                    const aim = track.at(back && back.s < r.s + 5 ? back.s : r.s + 5, p);
+                    move.jump = W.grounded && r.brambles.some((b) => b.on && b.s > r.s && b.s - r.s < 2.6 && will(b));
+                    move.dash = r.shadows.some((h) => h.on && Math.hypot(h.x - W.x, h.z - W.z) < 5 && will(h));
+                    W.update(dt, move, Math.atan2(W.x - aim.x, W.z - aim.z), r.boost);
+                    const ev = r.update(dt, t, W);
+                    t += dt;
+                    min = Math.min(min, r.time);
+                    if (ev.timeUp) { end = 'meia-noite'; break; }
+                    const hit = shards.update(dt, t, W.x, W.y, W.z);
+                    if (!hit) continue;
+                    stars.push(+t.toFixed(1));
+                    if (hit.final) { end = 'portão'; break; }
+                    r.addStar();
                 }
-                self.updateQuest();
-                return JSON.stringify(out);
+                const done = r.finish();
+                self.magic.reset();
+                return JSON.stringify({ night, end, t: +t.toFixed(1), left: +done.left.toFixed(1), min: +min.toFixed(1), stars, hits: r.hits, kills: r.kills, dust: `${r.got}/${r.total}`, chain: r.bestChain, score: r.score, s: +r.s.toFixed(0), at: [W.x, W.y, W.z].map((v) => +v.toFixed(1)) });
             },
             stats() {
                 const s = self.stage.stats();
-                return JSON.stringify({ ...s, reflectionTriangles: self.reflStats, sparks: self.magic.sp.n });
+                return JSON.stringify({ ...s, reflected: !!self.reflected, sparks: self.magic.sp.n });
             },
             /** Histograma de luminância do quadro: % de pixels ≥ 250, ≥ 235 e média (0–255). */
             histogram() {

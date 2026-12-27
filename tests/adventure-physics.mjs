@@ -193,3 +193,56 @@ follow.snap(0, 0, 0, -Math.PI);
 assert.ok(follow.camera.position.z < 2.3 && follow.camera.position.z > 2.25);
 follow.update(1 / 30, 0, 0, 0, 0, 3);
 assert.equal(follow.yaw, 0, 'Recuar deve manter a orientação da câmera');
+
+// Corrida da Meia-Noite: 200 m em linha reta, para isolar relógio, obstáculos e sequência.
+const { Track, NightRun, KILL_TIME } = await import('../labs/castelo-estelar/src/run.js');
+const steps = Array.from({ length: 401 }, (_, i) => i / 2);
+const line = new Track({ xs: steps.map(() => 0), zs: steps, count: steps.length, length: 200 });
+const night = new NightRun(new Group(), { world: { onDeck: false, ground: () => 0 }, track: line, magic: { spawn() {} } });
+const princess = (z, extra) => ({
+    x: 0, y: 0, z, vy: 0, speed: 8.4, grounded: true, dashT: 0, knocks: 0, bounces: 0,
+    knock() { this.knocks++; }, bounce() { this.bounces++; }, ...extra
+});
+night.start(1);
+const full = night.time;
+night.update(1 / 60, 0, princess(1, { speed: 0 }));
+assert.equal(night.time, full, 'O relógio espera o primeiro passo');
+
+const thorn = night.brambles.find((b) => b.on);
+for (const [name, extra, cost, knocks, standing] of [
+    ['correndo', {}, 3, 1, false], ['pulando', { y: 1.2, grounded: false, vy: 1 }, 0, 0, true], ['no impulso', { dashT: 0.2 }, 0, 0, false]
+]) {
+    night.start(1);
+    for (const h of night.shadows) h.on = false;
+    const runner = princess(thorn.z, extra);
+    night.update(1 / 60, 0, runner);
+    assert.ok(Math.abs(night.time - (full - cost - 1 / 60)) < 1e-6, 'Espinheiro ' + name + ': tempo');
+    assert.equal(runner.knocks, knocks, 'Espinheiro ' + name + ': tranco');
+    assert.equal(thorn.on, standing, 'Espinheiro ' + name + ': segue de pé');
+}
+
+for (const [name, extra, delta, kills, bounces] of [
+    ['correndo', {}, -3, 0, 0], ['no impulso', { dashT: 0.2 }, KILL_TIME, 1, 0], ['por cima', { y: 1.4, grounded: false, vy: -4 }, KILL_TIME, 1, 1]
+]) {
+    night.start(1);
+    const shade = night.shadows.find((h) => h.on && !h.hunter);
+    for (const h of night.shadows) h.on = h === shade;
+    const at = shade.amp * Math.sin(shade.ph);
+    const runner = princess(shade.s, { x: -at, ...extra });
+    night.update(1 / 60, 0, runner);
+    assert.ok(Math.abs(night.time - (full + delta - 1 / 60)) < 1e-6, 'Sombra ' + name + ': tempo');
+    assert.deepEqual([night.kills, runner.bounces], [kills, bounces], 'Sombra ' + name);
+}
+
+night.start(1);
+for (const o of [...night.brambles, ...night.shadows]) o.on = false;
+let ends = 0;
+for (let t = 0; t < 60; t += 1 / 60) {
+    if (night.update(1 / 60, t, princess(Math.min(199, t * 8.4))).timeUp) ends++;
+}
+assert.equal(night.got, night.total, 'Correr pelo traçado recolhe toda a poeira');
+assert.equal(night.mult, 6, 'A sequência chega ao teto do multiplicador');
+assert.ok(night.bestChain > 72 && night.score > night.total * 30, 'Sequência multiplica os pontos');
+assert.equal(ends, 1, 'A meia-noite toca uma vez');
+night.start(5);
+assert.ok(night.time < full && night.shadows.filter((h) => h.on).length > 7, 'Noites seguintes apertam o relógio');
