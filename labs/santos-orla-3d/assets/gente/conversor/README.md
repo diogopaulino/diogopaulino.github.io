@@ -25,6 +25,9 @@ g++ -O2 -shared -fPIC -o libmeshopt.so meshoptimizer/src/*.cpp
 # 3. converte tudo (≈ 1 min 40 s) e escreve index.json na pasta gente/
 MESHOPT_LIB=$PWD/libmeshopt.so python3 -I $CONV/lote.py rocketbox $CONV/..
 
+# 3b. roupa do visitante na pegada santista (regrava visitante.* e a sunga do h5; ≈ 5 s)
+python3 -I $CONV/santista.py $CONV/..
+
 # 4. movimento capturado (escreve movimento.bin; ≈ 7 s)
 git -C rocketbox sparse-checkout add Assets/Animations/all_animations_max_motextr_xy Assets/Animations/all_animations_max_motextr_static
 python3 -I $CONV/movimento.py rocketbox $CONV/../movimento.bin
@@ -54,6 +57,7 @@ Um avatar só: `python3 -I converte.py <pasta do avatar> <id> <saída> [--heroi]
 | `gnt.py` | escreve o `.bin` (formato GNT1, descrito também em `avatars.js`) |
 | `converte.py` | um avatar do começo ao fim |
 | `lote.py` | o conjunto todo + `index.json` |
+| `santista.py` | veste o visitante: polo listrada, bermuda, pés descalços e chinelo |
 
 ## Como a conversão funciona
 

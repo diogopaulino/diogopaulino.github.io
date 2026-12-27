@@ -59,7 +59,7 @@ Correção interna que não altera nada do que esses textos dizem não exige edi
 
 Na mesma mudança:
 
-- Galeria (`labs/index.html`): card com `href="/labs/<slug>/"`, prévia (`labs/previews/`), título, texto, `data-groups` e tags; emblema em `labs/marks/<slug>.svg`; contagem nos `title`, `description`, Open Graph, Twitter e JSON-LD
+- Galeria (`labs/index.html`): card com `href="/labs/<slug>/"`, prévia (`labs/previews/`), emblema (`labs/marks/<slug>.svg`), título, texto, `data-groups` e tags; contagem nos `title`, `description`, Open Graph, Twitter e JSON-LD
 - README: linha na tabela certa + URL absoluta + contagem (badge e texto)
 - Home (`index.html`): contagem no `aria-label` do botão “Explorar labs”
 - `sitemap.xml`: `https://diogopaulino.com.br/labs/<slug>/`
