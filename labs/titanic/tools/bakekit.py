@@ -89,7 +89,8 @@ def bake(obj, uvname, size, spp, world=(0, 0, 0), strength=1, bounces=4, dn=True
 
 
 def solids(me):
-    """Faces de peças fechadas e coerentes (caixas, tornos): o volume com sinal diz qual lado é fora. Devolve {face: virar?}."""
+    """Faces de peças fechadas e coerentes (caixas, tornos): o volume com sinal diz qual lado é fora. Devolve {face: virar?}
+    e, para cascas abertas de giro coerente (almofadas, sancas), {face: casca}: a casca inteira vira ou não vira junta."""
     n = len(me.vertices); co = np.empty(n * 3, np.float32); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
     _, w = np.unique(np.round(co * 2e4).astype(np.int64), axis=0, return_inverse=True); w = w.ravel()
     P = [[w[i] for i in p.vertices] for p in me.polygons]; R = [[co[i] for i in p.vertices] for p in me.polygons]
@@ -105,12 +106,13 @@ def solids(me):
             if a != b:
                 edge[a, b] = edge.get((a, b), 0) + 1; par[find(a)] = find(b)
     bad = {find(a) for (a, b), c in edge.items() if c != 1 or edge.get((b, a)) != 1}
+    torn = {find(a) for (a, b), c in edge.items() if c != 1}
     vol = {}
     for f, r in zip(P, R):
         c = find(f[0])
         if c not in bad:
             vol[c] = vol.get(c, 0.) + sum(float(np.dot(r[0], np.cross(r[i], r[i + 1]))) for i in range(1, len(r) - 1))
-    return {i: vol[find(f[0])] < 0 for i, f in enumerate(P) if find(f[0]) in vol}
+    return {i: vol[find(f[0])] < 0 for i, f in enumerate(P) if find(f[0]) in vol}, {i: find(f[0]) for i, f in enumerate(P) if find(f[0]) in bad and find(f[0]) not in torn}
 
 
 def orient(objs, room, far=None, eyes=()):
@@ -121,20 +123,20 @@ def orient(objs, room, far=None, eyes=()):
     t0 = time.time(); V, F, own, fix = [], [], [], []
     for o in objs:
         me = o.data if hasattr(o, 'data') else o
-        n = len(V); V += [v.co[:] for v in me.vertices]; done = solids(me)
+        n = len(V); V += [v.co[:] for v in me.vertices]; done, shell = solids(me)
         fix += [(me, i) for i, b in done.items() if b]
         for p in me.polygons:
             if p.index in done:
                 F.append(tuple(n + i for i in p.vertices)); continue
             F.append(tuple(n + i for i in p.vertices)); c = p.center.copy()
             pts = [c] if p.area < .004 else [c] + [c.lerp(me.vertices[i].co, .9) for i in list(p.vertices)[:4]]
-            own.append((me, p.index, p.normal.copy(), pts))
+            own.append((me, p.index, p.normal.copy(), pts, shell.get(p.index)))
     if not F:
         return
     T = BVHTree.FromPolygons(V, F); FAR = far or (3. if room else 1.2); flips = {}; miss = 0. if room else FAR * (3 if far else 1); votes = {}
     rnd = np.random.RandomState(5); D = rnd.normal(size=(7, 3)); D /= np.linalg.norm(D, axis=1)[:, None]; D = [tuple(d * .75) for d in D]
     E = np.array(eyes, float).reshape(-1, 3)
-    for me, i, n, c in own:
+    for me, i, n, c, sh in own:
         s = [0., 0.]
         near = E[np.argsort(((E - np.array(c[0])) ** 2).sum(1))[:14]] if len(E) else ()
         for e in near:
@@ -151,7 +153,7 @@ def orient(objs, room, far=None, eyes=()):
                 h = T.ray_cast(a, u.normalized(), 60. if room else FAR)[3]
                 s[k] += miss if h is None else min(h, FAR)
         k = 1 / len(c) if len(c) > 1 else 1 / 2.3
-        q = c[0]; key = (me.name, *(round(v, 2) for v in n), round(q.dot(n), 3), *(int(v // .7) for v in q))   # faces do mesmo plano votam juntas
+        q = c[0]; key = (me.name, *(round(v, 2) for v in n), round(q.dot(n), 3), *(int(v // .7) for v in q)) if sh is None else (me.name, sh)   # faces do mesmo plano, ou da mesma casca, votam juntas
         g = votes.setdefault(key, [0., 0., me, []]); A = me.polygons[i].area + 1e-6
         g[0] += s[0] * k * A; g[1] += s[1] * k * A; g[3].append(i); g.append(A)
     for g in votes.values():

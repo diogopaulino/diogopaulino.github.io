@@ -615,7 +615,7 @@ def restaurant(K):
 def suite(K):
     """Suíte B-52/54/56, de J. Bruce Ismay: sala de estar Luís XVI (fig. 95) e quarto (fig. 98)."""
     X, Z, H = 4.9, 2.9, 2.75
-    K.expo = .95
+    K.expo = .88
     floor_plain(K, 'carpet_rose', X, Z)
     W, G = 'white', 'plaster_gilt'
     for i, L in ((0, 2 * X), (1, 2 * Z), (2, 2 * X), (3, 2 * Z)):
@@ -643,6 +643,9 @@ def suite(K):
             wall(K, 2 * Z, H, W, [(1.6, 4.2, 0, 2.2)], bay=1.0, frieze=0, dado=.78, upper=False)
             with K.at(T(2.9, 2.36, .04)):
                 P.cartouche(K, G, .7, .26)
+    for s in (-1, 1):                                                           # forro do vão: ombreiras, verga e soleira
+        K.box(W, .035, 1.09, s * 1.285, .3, 2.2, .05, .006)
+    K.box(W, .035, 2.175, 0, .3, .05, 2.6, .006); K.box('mahogany', .035, .006, 0, .3, .018, 2.54, .004)
     with K.at(T(.12, 0, 0), R('y', PI / 2)):
         for z, s in ((-1.3, 1), (1.3, -1)):
             curtain(K, 'curtain_rose', -z, .02, 2.2, s * .62, .03, 7)

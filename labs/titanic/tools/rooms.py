@@ -565,7 +565,7 @@ def beams(K, y, X, Z, well, zt, W2):
             for j in range(nz):
                 a, b = x0 + (x1 - x0) * i / nx + .08, z0 + (z1 - z0) * j / nz + .08
                 w, h = (x1 - x0) / nx - .16, (z1 - z0) / nz - .16
-                with K.at(T(a, y + .015, b + h), R('x', PI / 2), S(1, 1, 1)):
+                with K.at(T(a, y + .002, b + h), R('x', PI / 2)):
                     K.panel('white', 0, 0, w, h, [(0, 0), (0, .02), (.03, .035), (.07, .02), (.1, .0)], fill=False)
                 if (i + j) % 2 == 0:
                     K.put('plafon_a', T(a + w / 2, y + .01, b + h / 2)); K.lamp(a + w / 2, y - .24, b + h / 2, 9, r=.08)
