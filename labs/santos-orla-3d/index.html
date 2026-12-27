@@ -39,7 +39,7 @@
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=20">
-    <link rel="stylesheet" href="style.css?v=11">
+    <link rel="stylesheet" href="style.css?v=12">
 
     <script type="importmap">
     {
@@ -182,7 +182,7 @@
                     <li>Stick à esquerda: empurre pouco para andar, tudo para correr · arraste à direita: olhar</li>
                     <li>Botões <b>Correr</b> e <b>Bike</b> ao lado do pad</li>
                 </ul>
-                <p class="coach-goal">Siga a seta dourada e o farol de luz. Toque nas placas para conhecer a história de cada lugar.</p>
+                <p class="coach-goal">Siga a seta dourada e o farol de luz. Toque em uma placa, escultura ou prédio histórico para conhecer a história.</p>
                 <button id="coachButton" class="primary-button" type="button"><span>Bora</span><i aria-hidden="true">→</i></button>
             </section>
 
@@ -382,7 +382,8 @@
                 </div>
                 <div class="keys keys--touch">
                     <span>Deslize no controle Andar: pouco para caminhar, até o fim para correr.</span>
-                    <span>Arraste o controle Olhar para virar a câmera.</span>
+                    <span>Arraste o controle Olhar, ou a própria cena, para virar a câmera.</span>
+                    <span>Toque em uma escultura para ler a história e no banco para sentar.</span>
                     <span>Correr e Bike ficam ao lado do pad de olhar.</span>
                 </div>
             </section>
@@ -399,6 +400,7 @@
                     </button>
                     <button id="raceRetry" class="ghost-button" type="button">Pedal dos canais</button>
                     <button id="pauseRoutes" class="ghost-button" type="button" aria-haspopup="dialog">Guia da cidade</button>
+                    <button id="pauseSettings" class="ghost-button" type="button" aria-haspopup="dialog">Ajustes</button>
                     <button id="respawnButton" class="ghost-button" type="button">Voltar ao Gonzaga</button>
                     <button id="resetTourButton" class="ghost-button" type="button">Recomeçar guia</button>
                     <button id="pauseMenuButton" class="ghost-button" type="button">Menu</button>
@@ -423,7 +425,7 @@
     </main>
 
     <script src="/labs/shared.js?v=19" defer></script>
-    <script type="module" src="src/main.js?v=12"></script>
+    <script type="module" src="src/main.js?v=13"></script>
 </body>
 
 </html>

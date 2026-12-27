@@ -45,7 +45,7 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 | Projeto | O que é? |
 | :--- | :--- |
 | 🚢 **[Titanic](https://diogopaulino.com.br/labs/titanic/)** | O navio em escala real, por dentro e por fora — Grande Escadaria e mais 15 ambientes a pé, a travessia no mapa, a colisão e o naufrágio na hora exata (de 1× a 600×) e o destroço como está hoje |
-| ◈ **[Santos Orla 3D](https://diogopaulino.com.br/labs/santos-orla-3d/)** | Réplica da orla em escala real (7,5 km, sobre o mapa OSM/Overture) — voo aéreo, passeio a pé ou de bike pelos jardins e canais 1–7, José Menino → Ponta da Praia |
+| ◈ **[Santos Orla 3D](https://diogopaulino.com.br/labs/santos-orla-3d/)** | Réplica da orla em escala real (7,5 km, sobre o mapa OSM/Overture) — voo aéreo, passeio a pé ou de bike pelos jardins e canais 1–7, José Menino → Ponta da Praia, e um guia da cidade com 58 pontos |
 | ⚓ **[Santos, 1908](https://diogopaulino.com.br/labs/santos-1908/)** | Filme 3D no navegador — o Kasato Maru atraca no Porto de Santos com 781 imigrantes japoneses |
 | 🌌 **[Boreal e o Filho do Sol](https://diogopaulino.com.br/labs/boreal/)** | Jogo de voo 3D original em sete capítulos — a guardiã das auroras cruza cidades, reboca navios na tempestade, duela no gelo polar e leva uma criança de plasma até o Sol |
 | ☀️ **[Filho do Sol](https://diogopaulino.com.br/labs/filho-do-sol/)** | Aventura de voo em 3D com poderes solares, resgates, combates aéreos, campanha em seis atos e modo livre |
@@ -72,7 +72,7 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 | Projeto | O que é? |
 | :--- | :--- |
 | 🐒 **[Kong Kong](https://diogopaulino.com.br/labs/kong-kong/)** | Platformer estilo SNES — o macaquinho do lenço vermelho, canhões-barril e o Rei Croco |
-| 🎈 **[Ravi 1·2·3](https://diogopaulino.com.br/labs/ravi-123/)** | Festa surpresa com heróis — conte 1 a 9 estilo Mickey's 123 |
+| 🎈 **[Ravi 1·2·3](https://diogopaulino.com.br/labs/ravi-123/)** | Conte de 1 a 9 em pixel art — escolha o presente, faça compras, envie convites e prepare a festa surpresa, no estilo Mickey's 123 |
 | 🥊 **[Rock Kombat](https://diogopaulino.com.br/labs/rock-kombat/)** | Luta arcade com Kurt Cobain, Axl Rose e John Lennon |
 | 🕹️ **[Videogame](https://diogopaulino.com.br/labs/videogame/)** | Emulador de Mega Drive e Super Nintendo com catálogo, saves, controle físico e filtro CRT |
 | 🚀 **[Lunar Lander](https://diogopaulino.com.br/labs/lander/)** | Pouse o Módulo Lunar da Apollo com física real — 1,62 m/s², motor de 45 kN e propelente em kg |

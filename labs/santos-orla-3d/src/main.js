@@ -32,7 +32,9 @@ import { OrlaCamera } from './camera.js';
 import { Input } from './input.js';
 import { OrlaAudio } from './audio.js';
 import { UI } from './ui.js';
+import { bindTaps, toSegment } from './toque.js';
 import { CityGuide, viewOf } from './guia.js';
+import { DUSK } from './batch.js';
 import { SPOTS, spotById, spotDistance } from './catalogo.js';
 
 const MAX_DT = 1 / 20;
@@ -109,6 +111,7 @@ class App {
     constructor() {
         this.ui = new UI();
         this.canvas = document.getElementById('scene');
+        this._tap = new THREE.Vector3();
         this.settings = this.loadSettings();
         this.visited = new Set((this.settings.visited || []).filter((id) => spotById(id)));
         this.state = 'loading';
@@ -206,8 +209,11 @@ class App {
         this.post = createPipeline(this.renderer, { tier, sky: this.world.sky, software, smooth: true });
         Object.assign(this.post.params, {
             bloom: 0.052, ao: 0.68, aoRadius: 1.25, fogFalloff: 0.0115, fogBase: 0, rays: 0.19, fogSunGlow: 0.042,
-            saturation: 1.06, contrast: 1.03, vignette: 0.14, grain: 0.004
+            // resposta de foto: cor contida, sombra com um resto de céu, branco levemente quente
+            saturation: 0.93, contrast: 1.0, vignette: 0.16, grain: 0.012
         });
+        this.post.params.lift.setRGB(0.0022, 0.0028, 0.0038);
+        this.post.params.gain.setRGB(1.015, 1.0, 0.975);
 
         this.street = await hero;
         this.player = new Player(this.scene, SPAWN, this.street);
@@ -389,7 +395,7 @@ class App {
         this.city = new CityGuide(this);
         $('raceRetry').addEventListener('click', () => this.startRace());
         const settings = $('settingsSheet');
-        $('settingsButton').addEventListener('click', () => settings.showModal());
+        for (const id of ['settingsButton', 'pauseSettings']) $(id).addEventListener('click', () => settings.showModal());
         settings.querySelector('[data-close]').addEventListener('click', () => settings.close());
         settings.addEventListener('click', (e) => {
             if (e.target !== settings) return;
@@ -506,6 +512,7 @@ class App {
                 if (knob) knob.style.transform = 'translate(0,0)';
             };
             stick.addEventListener('pointerdown', (e) => {
+                if (pid !== null) return;
                 pid = e.pointerId;
                 stick.setPointerCapture?.(e.pointerId);
                 move(e);
@@ -516,18 +523,21 @@ class App {
             stick.addEventListener('lostpointercapture', end);
         }
 
-        // Olhar: arrasto no pad (toque) ou direto no canvas (mouse)
-        const bindLook = (el) => {
+        // Olhar: arrasto no pad, na cena ou por cima das placas. Toque parado é clique na cena.
+        const bindLook = (el, only) => {
             if (!el) return;
             let active = null;
+            let moved = 0;
             let lx = 0;
             let ly = 0;
             el.addEventListener('pointerdown', (e) => {
+                if (active !== null || (only && e.pointerType !== only)) return;
                 if (this.rig?.phase === 'intro' && el === this.canvas) {
                     this.rig.skipIntro();
                     return;
                 }
                 active = e.pointerId;
+                moved = 0;
                 lx = e.clientX;
                 ly = e.clientY;
                 el.setPointerCapture?.(e.pointerId);
@@ -538,6 +548,7 @@ class App {
                 const dy = e.clientY - ly;
                 lx = e.clientX;
                 ly = e.clientY;
+                moved += Math.hypot(dx, dy);
                 if (this.rig.phase !== 'walk') return;
                 // arrasto horizontal vira o visitante (na bike, gira só a câmera); vertical inclina
                 if (this.player.riding) this.rig.drag(dx, 0);
@@ -545,12 +556,21 @@ class App {
                 this.rig.drag(0, dy);
             });
             const stop = (e) => { if (!e || e.pointerId === active) active = null; };
-            el.addEventListener('pointerup', stop);
+            el.addEventListener('pointerup', (e) => {
+                const tap = e.pointerId === active && !only && moved < 12;
+                stop(e);
+                if (tap) this.tapScene(e.clientX, e.clientY);
+            });
             el.addEventListener('pointercancel', stop);
+            // o clique que o navegador manda depois do toque cairia na ficha recém-aberta e a fecharia
+            if (!only) el.addEventListener('touchend', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
             el.addEventListener('lostpointercapture', stop);
         };
         bindLook($('lookPad'));
         bindLook(this.canvas);
+        bindLook($('worldLabels'), 'touch');
+        bindTaps($('hud'));
+        bindTaps($('worldLabels'));
         this.canvas.addEventListener('wheel', (e) => {
             if (this.state !== 'playing' || this.rig.phase !== 'walk') return;
             e.preventDefault();
@@ -609,6 +629,8 @@ class App {
             } else if (!this.paused && this.state === 'playing') this.audio.resume();
         });
         window.addEventListener('blur', () => {
+            // no celular a janela perde o foco com a tela cheia e o seletor nativo; lá vale a aba oculta
+            if (coarsePointer()) return;
             if (this.state === 'playing' && this.rig.phase === 'walk') this.setPaused(true);
         });
 
@@ -784,9 +806,49 @@ class App {
                 for (const side of [-0.42, 0.42]) offer(b.x + side * Math.cos(b.ry || 0), b.y, b.z - 0.06 - side * Math.sin(b.ry || 0), b.ry || 0, 0.56, 'sit', 'no banco');
             }
             for (const c of props.seats) offer(c.x, LAND_Y, c.z, c.ry || 0, 0.53, 'drink', 'à mesa');
-            for (const c of props.chairs) offer(c.x, c.y, c.z - 0.05, c.ry || 0, 0.36, 'lounge', 'na cadeira de praia');
+            if (this.world.sky.night <= DUSK) for (const c of props.chairs) offer(c.x, c.y, c.z - 0.05, c.ry || 0, 0.36, 'lounge', 'na cadeira de praia');
         }
         return best;
+    }
+
+    /** Toque curto na cena: senta no lugar tocado ou abre a história do que está sob o dedo. */
+    tapScene(px, py) {
+        if (this.state !== 'playing' || this.paused || this.race.active) return;
+        if (this.mode === 'map') {
+            const id = this.ui.labelAt(px, py, 34);
+            if (id) this.city.showSpot(id);
+            return;
+        }
+        if (this.rig.phase === 'intro' || this.rig.phase === 'visit') return;
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        const at = (x, y, z) => {
+            const v = this._tap.set(x, y, z).project(this.camera);
+            return v.z < 1 ? [(v.x + 1) * w / 2, (1 - v.y) * h / 2] : null;
+        };
+        const metre = h / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
+        const place = this.player.seat || this.offer;
+        if (place) {
+            const p = at(place.x, place.y + 0.6, place.z);
+            if (p && Math.hypot(p[0] - px, p[1] - py) < 64) return this.act();
+        }
+        let best = null;
+        let bestK = 1;
+        for (const spot of SPOTS) {
+            const d = spotDistance(spot, this.camera.position.x, this.camera.position.z);
+            if (d > (spot.step ? 240 : 90)) continue;
+            const foot = at(spot.lx, LAND_Y, spot.lz);
+            const head = at(spot.lx, spot.y, spot.lz);
+            if (!foot || !head) continue;
+            // meia largura do alvo: de 1,6 m (estátua) a 9 m (igreja), nunca menos de 26 px
+            const half = Math.max(26, (Math.min(9, Math.max(1.6, spot.y * 0.22)) * metre) / Math.max(3, d));
+            const k = toSegment(px, py, ...foot, ...head) / half;
+            if (k < bestK) {
+                bestK = k;
+                best = spot;
+            }
+        }
+        if (best) this.city.showSpot(best.id);
     }
 
     /** Ação do momento: sentar ou levantar. */

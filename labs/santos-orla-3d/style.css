@@ -54,6 +54,7 @@ body {
     font-family: var(--font-body);
     user-select: none;
     -webkit-user-select: none;
+    -webkit-touch-callout: none;
     touch-action: manipulation;
 }
 
@@ -411,10 +412,7 @@ button {
     gap: 0.45rem;
 }
 
-.skip-button:hover {
-    color: var(--foam);
-    border-color: var(--line);
-}
+@media (hover: hover) { .skip-button:hover { color: var(--foam); border-color: var(--line); } }
 
 .is-touch .skip-button kbd {
     display: none;
@@ -552,10 +550,7 @@ button {
     transition: background 0.2s var(--ease), color 0.2s var(--ease), border-color 0.2s, transform 0.15s var(--ease);
 }
 
-.icon-button:hover {
-    color: var(--foam);
-    border-color: var(--line);
-}
+@media (hover: hover) { .icon-button:hover { color: var(--foam); border-color: var(--line); } }
 
 .icon-button:active {
     transform: scale(0.94);
@@ -634,12 +629,8 @@ button {
     transition: background 0.2s var(--ease), border-color 0.2s, color 0.2s;
 }
 
-.chip[aria-pressed="true"],
-.chip:hover {
-    background: color-mix(in srgb, var(--sea-deep) 55%, transparent);
-    border-color: var(--line);
-    color: var(--foam);
-}
+.chip[aria-pressed="true"] { background: color-mix(in srgb, var(--sea-deep) 55%, transparent); border-color: var(--line); color: var(--foam); }
+@media (hover: hover) { .chip:hover { background: color-mix(in srgb, var(--sea-deep) 55%, transparent); border-color: var(--line); color: var(--foam); } }
 
 .chip-row {
     display: flex;
@@ -764,9 +755,7 @@ button {
     display: none;
 }
 
-.action-button:hover {
-    background: color-mix(in oklab, var(--sea-deep) 60%, var(--ink));
-}
+@media (hover: hover) { .action-button:hover { background: color-mix(in oklab, var(--sea-deep) 60%, var(--ink)); } }
 
 .is-touch .action-button {
     bottom: calc(15.4rem + var(--safe-bottom));
@@ -935,10 +924,7 @@ button {
     overflow: hidden;
 }
 
-.hotspot-btn:hover {
-    border-color: var(--line);
-    background: color-mix(in srgb, var(--sea-deep) 35%, transparent);
-}
+@media (hover: hover) { .hotspot-btn:hover { border-color: var(--line); background: color-mix(in srgb, var(--sea-deep) 35%, transparent); } }
 
 .keys {
     display: flex;
@@ -1005,9 +991,7 @@ kbd {
     transition: transform .25s, filter .2s;
 }
 
-.primary-button:hover {
-    filter: brightness(1.06);
-}
+@media (hover: hover) { .primary-button:hover { filter: brightness(1.06); } }
 
 .ghost-button {
     border: 1px solid var(--line-soft);
@@ -1015,10 +999,7 @@ kbd {
     text-decoration: none;
 }
 
-.ghost-button:hover {
-    color: var(--foam);
-    border-color: var(--line);
-}
+@media (hover: hover) { .ghost-button:hover { color: var(--foam); border-color: var(--line); } }
 
 .primary-button:active,
 .ghost-button:active {
@@ -1224,7 +1205,7 @@ kbd {
     }
 
     .is-touch .action-button {
-        bottom: calc(1rem + var(--safe-bottom));
+        bottom: calc(4.4rem + var(--safe-bottom));
     }
 
     .stick, .look-pad {
@@ -1307,8 +1288,7 @@ kbd {
     min-width: 44px;
     min-height: 44px;
 }
-.game-shell header :is(.lab-icon-btn, .back-link):hover,
-.welcome .ghost-button:hover { background: #081825a8; }
+@media (hover: hover) { .game-shell header :is(.lab-icon-btn, .back-link):hover, .welcome .ghost-button:hover { background: #081825a8; } }
 .game-shell.is-playing header { padding-block: max(4px, var(--safe-top)) 0; padding-inline: max(12px, var(--safe-left)) max(12px, var(--safe-right)); }
 .game-shell .lab-foot {
     max-width: none;
@@ -1368,7 +1348,7 @@ kbd {
     font-size: clamp(.89rem, 1.2vw, 1.04rem);
     justify-content: center;
 }
-.welcome-actions button:hover { transform: translateY(-2px); }
+@media (hover: hover) { .welcome-actions button:hover { transform: translateY(-2px); } }
 .light-picker {
     flex: none;
     display: flex;
@@ -1396,7 +1376,7 @@ kbd {
     stroke-linejoin: round;
     fill: none;
 }
-.light-picker button:hover { background: #ffffff20; }
+@media (hover: hover) { .light-picker button:hover { background: #ffffff20; } }
 .light-picker button[aria-pressed=true] {
     background: #fff1d6;
     color: #292522;
@@ -1463,7 +1443,7 @@ dialog::backdrop { background: #02141f6b; backdrop-filter: blur(6px); }
     border: 1px solid var(--line-soft);
 }
 .hud-modes .chip { background: transparent; border-color: transparent; color: white; }
-.hud-modes .chip:hover { background: #ffffff25; }
+@media (hover: hover) { .hud-modes .chip:hover { background: #ffffff25; } }
 .chip[aria-pressed=true], .hud-modes .chip[aria-pressed=true] { background: var(--sun); color: #121e25; }
 #beachName { color: var(--sun); }
 .is-playing .hint-bar { pointer-events: none; }
@@ -1573,7 +1553,7 @@ dialog { margin: auto; }
     background: #ffcf8010;
     padding: .85rem;
 }
-#raceButton:hover { background: #ffcf8020; }
+@media (hover: hover) { #raceButton:hover { background: #ffcf8020; } }
 #raceButton span { display: block; line-height: 1.45; color: var(--text-soft); }
 #raceBest { display: block; color: var(--text); font: 500 .78rem var(--font-body); margin: .15rem 0; }
 .racing :is(.hud-top, .guide, .hint-bar) { display: none; }
@@ -1632,7 +1612,7 @@ dialog { margin: auto; }
 #coastChart { display: block; width: 100%; height: auto; }
 #raceButton { margin-top: 1.4rem; background: #103a45; width: 100%; }
 button.guide { pointer-events: auto; text-align: left; min-height: 44px; }
-button.guide:hover { border-color: var(--sun); }
+@media (hover: hover) { button.guide:hover { border-color: var(--sun); } }
 .guide .guide-link { color: var(--sun); font-size: 1.4rem; }
 .guide-sheet { width: min(1180px, calc(100vw - 24px - var(--safe-left) - var(--safe-right))); }
 .guide-sheet .sheet-head { z-index: 5; }
@@ -1696,9 +1676,12 @@ button.guide:hover { border-color: var(--sun); }
 }
 .pin.is-west i { left: 0; translate: 0 0; }
 .pin.is-east i { left: auto; right: 0; translate: 0 0; }
-.pin:hover, .pin:focus-visible { z-index: 3; }
-.pin:is(:hover, :focus-visible) i { opacity: 1; }
-.pin:is(:hover, :focus-visible) b { scale: 1.25; }
+.pin:focus-visible { z-index: 3; }
+@media (hover: hover) { .pin:hover { z-index: 3; } }
+.pin:focus-visible i { opacity: 1; }
+@media (hover: hover) { .pin:hover i { opacity: 1; } }
+.pin:focus-visible b { scale: 1.25; }
+@media (hover: hover) { .pin:hover b { scale: 1.25; } }
 .chart-credit { margin: .55rem 0 1rem; color: var(--foam); opacity: .72; font-size: .72rem; line-height: 1.35; }
 .guide-tools { display: flex; gap: .7rem; }
 .guide-tools .primary-button { flex: none; justify-content: center; }
@@ -1753,8 +1736,9 @@ button.guide:hover { border-color: var(--sun); }
 .spot-card img { width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; background: #16394a; transition: scale .5s var(--ease); }
 .spot-card > :not(img) { margin-inline: .95rem; }
 .spot-card strong { font: 550 1.06rem/1.22 var(--font-display); }
-.spot-card:hover, .spot-card:focus-visible { translate: 0 -3px; border-color: var(--cat); }
-.spot-card:hover img { scale: 1.05; }
+.spot-card:focus-visible { translate: 0 -3px; border-color: var(--cat); }
+@media (hover: hover) { .spot-card:hover { translate: 0 -3px; border-color: var(--cat); } }
+@media (hover: hover) { .spot-card:hover img { scale: 1.05; } }
 .spot-card.is-done::after {
     content: '✓';
     position: absolute;
@@ -1820,12 +1804,12 @@ button.guide:hover { border-color: var(--sun); }
     color: #1b2730;
     font: italic 600 1.15rem var(--font-display);
 }
-.place-info:hover span { scale: 1.1; }
+@media (hover: hover) { .place-info:hover span { scale: 1.1; } }
 
 /* Placas na cena */
 .world-labels:not(.is-map) .world-label { pointer-events: auto; cursor: pointer; display: inline-flex; align-items: center; gap: .45rem; min-height: 44px; padding: .4rem .95rem; font-size: .84rem; }
 .world-labels:not(.is-map) .world-label::before { content: ''; width: .6rem; height: .6rem; border-radius: 50%; background: var(--cat); }
-.world-labels:not(.is-map) .world-label:hover { background: var(--ink); border-color: var(--cat); }
+@media (hover: hover) { .world-labels:not(.is-map) .world-label:hover { background: var(--ink); border-color: var(--cat); } }
 .world-labels.is-map .world-label.is-minor {
     width: 15px;
     height: 15px;
@@ -1837,6 +1821,7 @@ button.guide:hover { border-color: var(--sun); }
 }
 .world-labels.is-map .is-minor b, .world-labels.is-map .is-minor::before, .world-labels.is-map .is-minor::after { display: none; }
 @media (pointer: coarse) { .world-labels.is-map .is-minor { pointer-events: none; } }
+.world-label { touch-action: none; }
 
 /* Passeio guiado */
 .game-shell::after { content: ''; position: absolute; inset: 0; z-index: 15; background: #06151d; opacity: 0; pointer-events: none; transition: opacity .26s linear; }

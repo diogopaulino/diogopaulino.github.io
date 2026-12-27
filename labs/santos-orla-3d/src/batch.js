@@ -29,6 +29,8 @@ const ATLAS_H = 2048;
 // de miúdos com menos de FOLD triângulos entra no grupo grande de mesma sombra: um draw call
 // a mais custa mais do que desenhar umas centenas de triângulos sem o corte por distância.
 const FOLD = 1500;
+/** Grau de noite em que a praia é recolhida: some o que é de dia e quem estava na areia. */
+export const DUSK = 0.6;
 
 const _q = new THREE.Quaternion();
 const _e = new THREE.Euler();
@@ -244,9 +246,10 @@ export class StaticBatch {
      * @param {THREE.BufferGeometry|THREE.BufferGeometry[]} geometry peças indexadas com cor
      * @param {Array|THREE.Matrix4} [list] instâncias { x, y, z, rx, ry, rz, s, sx, sy, sz, color }
      * @param {boolean} [small] some além de ~105 m (cadeira, lixeira, canga)
+     * @param {boolean} [day] recolhida à noite (guarda-sol, cadeira, canga, carrinho)
      * @param {boolean} [real] peça já no corte real (não deforma nem descarta)
      */
-    add(geometry, list, { small = false, cast = true, real = false } = {}) {
+    add(geometry, list, { small = false, cast = true, real = false, day = false } = {}) {
         const parts = Array.isArray(geometry) ? geometry : [geometry];
         const places = !list ? [null] : Array.isArray(list) ? list : [list];
         for (const it of places) {
@@ -274,9 +277,9 @@ export class StaticBatch {
                     _w.elements[14] = warpZ(x.x, x.z) - x.z - slope * x.x;
                     placed = matrix ? _w.clone().multiply(matrix) : _w.clone();
                 }
-                const id = `${small ? 1 : 0}:${cast ? 1 : 0}`;
+                const id = `${small ? 1 : 0}:${cast ? 1 : 0}:${day ? 1 : 0}`;
                 let slice = this.slices.get(id);
-                if (!slice) this.slices.set(id, slice = { items: [], small, cast, tris: 0 });
+                if (!slice) this.slices.set(id, slice = { items: [], small, cast, day, tris: 0 });
                 slice.items.push({ g, matrix: placed, tint });
                 slice.tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
             }
@@ -365,13 +368,13 @@ export class StaticBatch {
         if (this.dirty !== false) this.map.needsUpdate = true;
         this.dirty = false;
         const meshes = [];
-        for (const cast of [1, 0]) {
-            const big = this.slices.get(`0:${cast}`);
-            const tiny = this.slices.get(`1:${cast}`);
+        for (const kind of ['1:0', '0:0', '1:1', '0:1']) {
+            const big = this.slices.get(`0:${kind}`);
+            const tiny = this.slices.get(`1:${kind}`);
             if (!big || !tiny) continue;
             if (tiny.tris >= FOLD) continue;
             for (const it of tiny.items) big.items.push(it);
-            this.slices.delete(`1:${cast}`);
+            this.slices.delete(`1:${kind}`);
         }
         for (const slice of this.slices.values()) {
             const mesh = new THREE.Mesh(bake(slice.items), this.material);
@@ -380,14 +383,20 @@ export class StaticBatch {
             mesh.matrixAutoUpdate = false;
             mesh.userData.small = slice.small;
             mesh.userData.cast = slice.cast;
+            mesh.userData.day = slice.day;
             mesh.geometry.computeBoundingBox();
             root.add(mesh);
             meshes.push(mesh);
         }
         this.slices.clear();
+        let dark = false;
         return {
             root,
-            setNight(k) { night.value = k; },
+            setNight(k) {
+                night.value = k;
+                dark = k > DUSK;
+                for (const m of meshes) if (m.userData.day) m.visible = !dark;
+            },
             /**
              * A fatia é o setor inteiro, então o teste é pela distância ao longo da orla até a
              * caixa dela (a esfera de um setor de 176 m alcançaria os vizinhos):
@@ -399,7 +408,7 @@ export class StaticBatch {
                 const reach = 105 + 3 * Math.max(0, camera.position.y - 5);
                 for (const m of meshes) {
                     const { min, max } = m.geometry.boundingBox;
-                    if (m.userData.small) m.visible = Math.max(min.x - camera.position.x, camera.position.x - max.x) < reach;
+                    if (m.userData.small) m.visible = !(dark && m.userData.day) && Math.max(min.x - camera.position.x, camera.position.x - max.x) < reach;
                     if (m.userData.cast) m.castShadow = Math.max(min.x - focus.x, focus.x - max.x) < shadow + 30;
                 }
             }

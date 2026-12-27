@@ -139,7 +139,7 @@ export function createTraffic(quality) {
                 tint: new THREE.Color(isBus ? 0xf5f5f3 : rnd.pick(PAINT)),
                 v0: isBus ? 10.5 : lane.v0 * (0.94 + rnd() * 0.12),
                 amax: isBus ? 0.9 : 1.5 + rnd() * 0.4,
-                v: 0, brake: 0, held: null, len: kinds[kind].L, wid: kinds[kind].W, honkT: 0, leader: null,
+                v: 0, brake: 0, crew: 0.08 + rnd() * 0.92, held: null, len: kinds[kind].L, wid: kinds[kind].W, honkT: 0, leader: null,
                 rect: { x0: 1e9, x1: 1e9, z0: 1e9, z1: 1e9 }
             };
             car.v = car.v0 * 0.9;
@@ -229,6 +229,7 @@ export function createTraffic(quality) {
         m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
         m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         m.instanceColor.setUsage(THREE.DynamicDrawUsage);
+        m.geometry.setAttribute('aCrew', new THREE.InstancedBufferAttribute(new Float32Array(n), 1).setUsage(THREE.DynamicDrawUsage));
         m.count = 0;
         m.castShadow = true;
         m.receiveShadow = true;
@@ -442,6 +443,7 @@ export function createTraffic(quality) {
         q.setFromAxisAngle(up, v.yaw);
         mesh.setMatrixAt(i, mtx.compose(pos.set(v.x, ROAD_Y, v.z), q, one));
         mesh.setColorAt(i, v.tint);
+        mesh.geometry.attributes.aCrew.array[i] = v.crew || 0;
         contactShadows.setMatrixAt(contactShadows.count++, mtx.compose(pos.set(v.x, ROAD_Y + 0.018, v.z), q, scale.set(k.W * 1.16, 1, k.L * 1.1)));
         if (lit) {
             const f = k.L / 2 - 0.14;
@@ -485,7 +487,7 @@ export function createTraffic(quality) {
         meshes.forEach((m, i) => {
             m.count = counts[i];
             m.visible = m.count > 0;
-            m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true;
+            m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = m.geometry.attributes.aCrew.needsUpdate = true;
         });
         contactShadows.visible = contactShadows.count > 0;
         brakes.visible = brakes.count > 0;

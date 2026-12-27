@@ -244,6 +244,18 @@ export class UI {
         if (this.els.fps && !this.els.fps.hidden) setText(this.els.fps, `${n} fps`);
     }
 
+    /** Placa visível mais próxima de (x, y) a até `reach` px. */
+    labelAt(x, y, reach) {
+        let id = null;
+        this.labelState.forEach((st, i) => {
+            const d = st.o > 0 ? Math.hypot(st.x - x, st.y - y) : Infinity;
+            if (d >= reach) return;
+            reach = d;
+            id = this.labelNodes[i].dataset.id;
+        });
+        return id;
+    }
+
     syncLabels(camera, spots, show, player = null) {
         const host = this.els.labels;
         if (!host) return;

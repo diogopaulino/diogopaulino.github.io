@@ -19,7 +19,8 @@ import { SECTOR, SECTOR_ORIGIN, SECTOR_COUNT, setRange, sectorOf, warpZ } from '
 import { createTerrain } from './terrain.js';
 import { createGarden } from './garden.js';
 import { createProps, createHalos } from './props.js';
-import { SolidMap, createSpace } from './space.js';
+import { DUSK } from './batch.js';
+import { SolidMap, createSpace, DAY } from './space.js';
 
 const BUDGET = 7;
 
@@ -88,7 +89,7 @@ export function createSectors({ scene, quality, batch, pool, extras = [], onChan
         for (const p of props.postos) blockers.push(real({ x0: p.x - p.hx, x1: p.x + p.hx, z0: p.z - p.d / 2 - 0.4, z1: p.z + p.d / 2 + 0.4 }));
         const solids = [...garden.solids];
         for (const b of props.benches) solids.push(real({ x0: b.x - 0.9, x1: b.x + 0.9, z0: b.z - 0.27, z1: b.z + 0.27 }));
-        for (const b of [...props.bins, ...props.poles, ...props.beachSpots]) solids.push(real({ x: b.x, z: b.z, r: 0.14 }));
+        for (const b of [...props.bins, ...props.poles]) solids.push(real({ x: b.x, z: b.z, r: 0.14 }));
         for (const part of parts) {
             blockers.push(...(part.blockers || []));
             solids.push(...(part.solids || []));
@@ -96,12 +97,19 @@ export function createSectors({ scene, quality, batch, pool, extras = [], onChan
         // o que barra um corpo: áreas declaradas + a geometria montada (space.js)
         const space = new SolidMap(x0);
         for (const b of [...blockers, ...solids]) space.fill(b);
+        space.on(DAY, (s) => {
+            for (const b of props.beachSpots) s.fill(real({ x: b.x, z: b.z, r: 0.14 }));
+            for (const b of props.daySolids) s.fill(real(b));
+        });
         const matter = [];
         for (const g of [fixed.root, terrain.root, ...parts.filter((p) => p.root && !p.vegetation).map((p) => p.root)]) {
             g.traverse((o) => { if (o.isMesh && !o.userData.ghost) matter.push(o); });
         }
         yield;
-        for (const mesh of matter) yield* space.scan(mesh);
+        for (const mesh of matter) {
+            space.layer = mesh.userData.day ? DAY : 1;
+            yield* space.scan(mesh);
+        }
         setRange();
         // Malhas soltas do setor. O chão (muretas, meios-fios e paredes de canal, até ~3 m) só
         // entra no passe de sombra perto do quadrado da sombra; quem tem `userData.reach`
@@ -127,9 +135,10 @@ export function createSectors({ scene, quality, batch, pool, extras = [], onChan
         onChange?.();
     }
 
+    const space = createSpace(loaded);
     return {
         loaded,
-        space: createSpace(loaded),
+        space,
         get busy() { return !!job; },
         /**
          * Monta o que falta em volta de x, de uma vez (carregamento e teleporte). `span` limita
@@ -177,6 +186,7 @@ export function createSectors({ scene, quality, batch, pool, extras = [], onChan
         },
         setNight(k) {
             night = k;
+            space.night = k > DUSK;
             for (const s of loaded.values()) {
                 s.fixed.setNight?.(k);
                 s.props.setNight?.(k);
