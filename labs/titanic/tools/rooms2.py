@@ -945,7 +945,7 @@ def bridge(K):
 def boiler(K):
     """Sala de Caldeiras 6: caldeiras escocesas de 4,8 m, seis bocas acesas por face, carvão e antepara estanque."""
     X, Z, H = 9.6, 7.0, 6.6
-    K.expo = 1.5
+    K.expo = 1.9
     floor_plain(K, 'tread', X, Z)
     R0 = 2.4
     for i, L in ((0, 2 * X), (1, 2 * Z), (2, 2 * X), (3, 2 * Z)):
@@ -967,7 +967,7 @@ def boiler(K):
             with K.at(T(x, R0 + .55, sz * 3.1), R('y', 0 if sz < 0 else PI)):
                 boiler_front(K, R0)
             K.colbox(x, 2, sz * 4.9, 4.7, 5, 3.5)
-            K.lamp(x, 1.5, sz * 1.9, 150, 'ff8a3a', .5)
+            K.lamp(x, 1.5, sz * 1.9, 380, 'ff8a3a', .5)
     g = random.Random(6)
     heaps = [(-2.8, -4.6, 1.5), (2.8, -4.6, 1.5), (-2.8, 4.9, 1.3), (2.9, 5.0, 1.2), (-8.8, 0, .7), (8.8, .3, .7), (-3.2, -1.2, .55), (3.4, 1.3, .5)]
     for (x, z, r) in heaps:                                                     # carvão: blocos irregulares empilhados
@@ -994,9 +994,9 @@ def boiler(K):
         for x in np.arange(-X + 1, X, 2.4):
             K.box('iron', x, H - .75, z, .05, r * 2.5, r * 2.5, .01)
     for x in (-7, -2.8, 2.8, 7):
-        K.lathe('iron', [(.02, .1), (.14, .02), (.16, -.02), (.15, -.02)], 16, x, H - 1.6, 0); K.sphere('bulb', x, H - 1.66, 0, .04, 10, 7); K.rod('iron', (x, H - 1.5, 0), (x, H - .5, 0), .01, 5); K.lamp(x, H - 1.75, 0, 260, 'ffe0b4', .08)
+        K.lathe('iron', [(.02, .1), (.14, .02), (.16, -.02), (.15, -.02)], 16, x, H - 1.6, 0); K.sphere('bulb', x, H - 1.66, 0, .04, 10, 7); K.rod('iron', (x, H - 1.5, 0), (x, H - .5, 0), .01, 5); K.lamp(x, H - 1.75, 0, 620, 'ffe0b4', .08)
     K.spawn = (0, 0, .2, 0)
-    K.note(-5.6, 1.4, -2.6, 'Fornalhas', '162 fornalhas em 29 caldeiras queimavam cerca de 600 toneladas de carvão por dia. Foguistas trabalhavam em turnos de quatro horas.')
+    K.note(-5.6, 1.4, -2.6, 'Fornalhas', '159 fornalhas em 29 caldeiras queimavam cerca de 600 toneladas de carvão por dia. Foguistas trabalhavam em turnos de quatro horas.')
     K.note(0, 1.6, 6.2, 'Porta estanque', 'Fechada da ponte por interruptor elétrico logo após a colisão. A Sala 6 inundou em minutos.')
     K.portal('dining', 8, 0, -Z + .9, .8, 'Escada de fuga · Convés D', spawn=(7, 0, -10.2, 0))
 

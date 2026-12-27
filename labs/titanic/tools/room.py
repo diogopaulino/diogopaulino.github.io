@@ -91,6 +91,11 @@ def components(G):
         L = max(np.linalg.norm(p - np.roll(p, 1, 0), axis=1))
         if L > .42:
             big[lab[f[0]]] = True
+    ar = np.zeros(n); nf = np.zeros(n)
+    for f in G['f']:                                                       # degraus: faces curtas, mas peça larga demais para luz por vértice
+        p = v[list(f)]; c = lab[f[0]]; nf[c] += 1
+        ar[c] += np.linalg.norm(np.cross(p[1:-1] - p[0], p[2:] - p[0]), axis=1).sum() / 2
+    big |= (ar > .15) & (ar / np.maximum(nf, 1) > .006)
     A, B = [], []
     for i, f in enumerate(G['f']):
         (A if big[lab[f[0]]] else B).append(i)
@@ -145,7 +150,7 @@ def scene(r, split):
         from mathutils import Vector
         o.rotation_euler = Vector(b3([d])[0]).to_track_quat('-Z', 'Y').to_euler()
     eyes = [l[:3] for l in r.lamps] + [(p['p'][0], p['p'][1] + 1.5, p['p'][2]) for p in r.portals + r.notes] + [(r.spawn[0], r.spawn[1] + 1.6, r.spawn[2])]
-    orient(list(st.values()), True, eyes=b3(eyes))
+    orient([o for k, o in st.items() if not k.endswith("coal")], True, eyes=b3(eyes))
     return s, st, pm
 
 
@@ -189,41 +194,55 @@ def join(objs):
 
 
 def vbake(obj, spp):
-    """Irradiância por canto de face, gravada em atributo de cor float."""
+    """Irradiância por canto de face. Mede numa cópia com os cantos recuados para dentro da face:
+    canto exato costuma estar enterrado na peça vizinha e gravaria preto."""
     s = bpy.context.scene
     me = obj.data
-    a = me.color_attributes.new('L', 'FLOAT_COLOR', 'CORNER')
-    me.color_attributes.active_color = a
-    bpy.ops.object.select_all(action='DESELECT'); obj.select_set(True); bpy.context.view_layer.objects.active = obj
+    nl = len(me.loops)
+    vi = np.empty(nl, np.int32); me.loops.foreach_get('vertex_index', vi)
+    co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)[vi]
+    st = np.empty(len(me.polygons), np.int32); me.polygons.foreach_get('loop_start', st)
+    ct = np.empty(len(me.polygons), np.int32); me.polygons.foreach_get('loop_total', ct)
+    pn = np.empty(len(me.polygons) * 3, np.float32); me.polygons.foreach_get('normal', pn); pn = np.repeat(pn.reshape(-1, 3), ct, 0)
+    cen = np.repeat(np.add.reduceat(co, st, 0) / ct[:, None], ct, 0); d = cen - co; L = np.linalg.norm(d, axis=1)[:, None] + 1e-9
+    q = co + d / L * np.minimum(L * .3, .05) + pn * .0015
+    cp = bpy.data.meshes.new('vb'); cp.from_pydata(q.tolist(), [], [tuple(range(i, i + n)) for i, n in zip(st.tolist(), ct.tolist())])
+    for m in me.materials:
+        cp.materials.append(m)
+    mi = np.empty(len(me.polygons), np.int32); me.polygons.foreach_get('material_index', mi); cp.polygons.foreach_set('material_index', mi); cp.update()
+    ob = link(bpy.data.objects.new('vb', cp)); ob.matrix_world = obj.matrix_world.copy()
+    ob.visible_diffuse = ob.visible_glossy = ob.visible_shadow = False
+    a = cp.color_attributes.new('L', 'FLOAT_COLOR', 'CORNER')
+    cp.color_attributes.active_color = a
+    bpy.ops.object.select_all(action='DESELECT'); ob.select_set(True); bpy.context.view_layer.objects.active = ob
     s.cycles.samples = spp
     s.render.bake.target = 'VERTEX_COLORS'
     bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, target='VERTEX_COLORS', use_clear=True)
     s.render.bake.target = 'IMAGE_TEXTURES'
-    v = np.empty(len(me.loops) * 4, np.float32); a.data.foreach_get('color', v)
-    v = v.reshape(-1, 4)[:, :3]
+    v = np.empty(nl * 4, np.float32); a.data.foreach_get('color', v)
+    v = v.reshape(-1, 4)[:, :3].copy()
+    bpy.data.objects.remove(ob); bpy.data.meshes.remove(cp)
     # canto enfiado em outra peça mede zero e mancharia a face toda: herda parte da luz dos cantos livres
-    st = np.empty(len(me.polygons), np.int32); me.polygons.foreach_get('loop_start', st)
-    ct = np.empty(len(me.polygons), np.int32); me.polygons.foreach_get('loop_total', ct)
-    lum = v.mean(1); fm = np.repeat(np.maximum.reduceat(lum, st), ct); ok = lum >= .3 * fm
+    lum = v.mean(1); fm = np.repeat(np.maximum.reduceat(lum, st), ct); ok = lum >= .12 * fm
     fa = np.stack([np.add.reduceat(np.where(ok, v[:, i], 0), st) for i in range(3)], 1) / np.maximum(1, np.add.reduceat(ok.astype(int), st))[:, None]
     v = np.where(ok[:, None], v, v * .35 + np.repeat(fa, ct, 0) * .65).astype(np.float32)
     ck = [i for i, m in enumerate(me.materials) if m and m.name in ('clock', 'clock_face', 'dial')]
     if ck:                                                                 # mostrador: borda sob o aro e centro sob os ponteiros; usa a luz da caixa em volta
         from scipy.spatial import cKDTree
-        mi = np.empty(len(me.polygons), np.int32); me.polygons.foreach_get('material_index', mi)
-        vi = np.empty(len(me.loops), np.int32); me.loops.foreach_get('vertex_index', vi)
-        co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)[vi]
         d = np.isin(np.repeat(mi, ct), ck); g = ~d & (v.mean(1) > .02)
         if d.any() and g.any():
             v[d] = v[g][cKDTree(co[g]).query(co[d], k=min(80, int(g.sum())))[1]].mean(1)
     # média por vértice+normal suaviza o ruído
-    vi = np.empty(len(me.loops), np.int32); me.loops.foreach_get('vertex_index', vi)
     nm = np.array([l[:] for l in (c.vector for c in me.corner_normals)])
     key = np.concatenate([vi[:, None], np.round(nm * 4).astype(int)], 1)
     _, inv, cnt = np.unique(key, axis=0, return_inverse=True, return_counts=True)
     inv = inv.ravel()
     acc = np.stack([np.bincount(inv, v[:, i]) for i in range(3)], 1) / cnt[:, None]
-    me.color_attributes.remove(a)
+    nx = np.arange(nl) + 1; nx[st + ct - 1] = st                           # vizinho seguinte na face
+    for _ in range(3):                                                     # três voltas pelas arestas tiram o grão que sobra
+        i, j = inv, inv[nx]; w = np.bincount(i, minlength=len(cnt)) + np.bincount(j, minlength=len(cnt))
+        n = np.stack([np.bincount(i, acc[j, k], len(cnt)) + np.bincount(j, acc[i, k], len(cnt)) for k in range(3)], 1) / w[:, None]
+        acc = acc * .5 + n * .5
     return acc[inv]
 
 

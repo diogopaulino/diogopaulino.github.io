@@ -110,9 +110,12 @@ def orient(objs, room, far=None, eyes=()):
         s = [0., 0.]
         near = E[np.argsort(((E - np.array(c[0])) ** 2).sum(1))[:14]] if len(E) else ()
         for e in near:
-            u = type(n)(e) - c[0]; k = 0 if u.dot(n) > 0 else 1; L = u.length
-            if abs(u.dot(n)) > .03 * L and not s[k] and T.ray_cast(c[0] + n * (.0008 if k == 0 else -.0008), u / L, L)[3] is None:
-                s[k] = 40 * len(c)
+            for q in c:                                                    # vários pontos: uma viga pode tapar o centro
+                u = type(n)(e) - q; k = 0 if u.dot(n) > 0 else 1; L = u.length
+                if abs(u.dot(n)) > .03 * L and not s[k] and T.ray_cast(q + n * (.0008 if k == 0 else -.0008), u / L, L)[3] is None:
+                    s[k] = 40 * len(c)
+            if s[0] and s[1]:
+                break
         for k, sg in ((0, 1), (1, -1)):
             m = n * sg
             for a, d in [(c[0] + m * .0008, d) for d in D] if len(c) == 1 else [(q + m * .0008, d) for q in c for d in D[:3]]:

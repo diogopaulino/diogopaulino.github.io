@@ -228,7 +228,7 @@ def honour_glory(K, wood='oak_carved'):
             wing(K, wood, s * .05, .74, .0, s, .52)
             wing(K, wood, -s * .0, .78, -.008, -s, .34)
             if wr:
-                K.box(wood, .19, .76, .125, .15, .2, .018, .006)
+                K.box(wood, .075, .7, .135, .1, .15, .016, .006)
                 K.sphere(wood, -.05, .06, .11, .062, 14, 10)
             else:
                 for i in range(9):
