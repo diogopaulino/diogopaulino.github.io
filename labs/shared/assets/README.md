@@ -52,6 +52,16 @@ As fotos serviram apenas de referência. Não estão no repositório nem são ca
 
 Converti os JPEG de 2K para WebP em [planets](planets). Mantive 2048 × 1024 em [Mercúrio](https://www.solarsystemscope.com/textures/download/2k_mercury.jpg), [Vênus](https://www.solarsystemscope.com/textures/download/2k_venus_surface.jpg), [Marte](https://www.solarsystemscope.com/textures/download/2k_mars.jpg) e [Júpiter](https://www.solarsystemscope.com/textures/download/2k_jupiter.jpg). Reduzi [Saturno](https://www.solarsystemscope.com/textures/download/2k_saturn.jpg), [Urano](https://www.solarsystemscope.com/textures/download/2k_uranus.jpg) e [Netuno](https://www.solarsystemscope.com/textures/download/2k_neptune.jpg) para 1024 × 512. Cada mapa é solicitado no primeiro foco naquele planeta.
 
+## Quarto do Beige Box
+
+O [Beige Box](../../beige-box/) embute em `quarto.glb` cópias reduzidas de itens CC0 do [Poly Haven](https://polyhaven.com):
+
+- Modelos: `alarm_clock_01`, `boombox`, `cardboard_box_01`, `ceiling_fan`, `desk_lamp_arm_01`, `football`, `postcard_set_01`, `rubber_duck_toy`, `side_table_01`, `small_wooden_table_01`, `stationery_supplies`, `television_02`, `throw_pillows_01` e `wooden_display_shelves_01`.
+- Texturas: `cherry_veneer`, `cotton_jersey`, `curly_teddy_natural`, `fabric_pattern_05`, `herringbone_parquet`, `hessian_380` e `white_maple_veneer`.
+- HDRIs, em recortes para a janela, o papel de parede do PC, os pôsteres e as fotos: `bismarckturm_hillside`, `cobblestone_street_night`, `illovo_beach_balcony`, `residential_garden`, `rooftop_night`, `shanghai_bund` e `umhlanga_sunrise`.
+
+Gabinete, monitor, teclado, celular, console, impressora, móveis, impressos e demais peças foram modelados para o lab. As marcas são fictícias.
+
 ## Arte e versões leves
 
 - A [documentação de modelagem](../../../tests/blender/README.md) reúne os arquivos do Blender para a coruja e os adereços, além das instruções de regeneração. Os GLTF leves em `models` usam os materiais e os mapas dos respectivos modelos originais.

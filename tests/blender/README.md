@@ -13,13 +13,40 @@ node tests/compact-models.mjs
 | [aventuras.py](aventuras.py) | Sete peças de cenário, com madeiras, metais e cores de vértice. |
 | [astrolabio.py](astrolabio.py) | Aros, graduações e ornamentos do cenário de Quimera. |
 | [driving.py](driving.py) | Bagageiro, suspensão da moto, alforjes e rosa dos ventos. |
-| [water-blender.py](water-blender.py) | Boias de salvamento em dois níveis de detalhe e caneca de Beige Box. |
+| [water-blender.py](water-blender.py) | Boias de salvamento em dois níveis de detalhe. |
 | [windmill.py](windmill.py) | Estrutura do moinho, rotor separado e balão. |
 | [pocket.py](pocket.py) | Frente e verso do Dino de Bolso em três acabamentos, mais as teclas em uma camada transparente. O visor e a estampa são aplicados pelo navegador. |
 | [chips.py](../../labs/poker/tools/chips.py) | Render das fichas do Poker. |
 | [weave-tray.py](../../labs/xadrez/tools/weave-tray.py) | Textura renderizada de veludo e bordado das bandejas do Xadrez. |
 | [Talk](../../labs/english-duo/tools/) | Cidades, elenco, cenários, objetos e mascote do Talk em Cycles. O `pack.py` recorta, comprime em WebP e escreve a posição de cada peça. |
 | [compact.py](compact.py) | Versões leves de 13 peças do [acervo](../../labs/shared/assets/README.md). |
+| [beige-box/](beige-box) | Quarto de 2004 do [Beige Box](../../labs/beige-box/): modelos, impressos, luz assada e GLB comprimido. |
+
+## Beige Box
+
+O quarto é montado e iluminado no Blender 5 pelo módulo `bpy` do Python (`pip install bpy numpy opencv-python pillow`). O navegador recebe um GLB, mapas de luz por fonte (dia, noite, teto, luminária, monitor e TV) e panoramas para os reflexos. Os pesos das fontes mudam em tempo real.
+
+`BEIGE_WORK` aponta para uma pasta de trabalho fora do repositório. Os originais do [Poly Haven](https://polyhaven.com) ficam em `$BEIGE_WORK/ph`. `GT` aponta para uma pasta com `@gltf-transform/core`, `@gltf-transform/extensions`, `@gltf-transform/functions`, `meshoptimizer` e `sharp`, usados só nesta ferramenta.
+
+```sh
+cd tests/blender/beige-box
+A=../../../labs/beige-box/assets
+python texturas.py && python recortes.py && node impressos.cjs && python atlas.py
+python cena.py && python desdobra.py && python exporta.py && node compacta.mjs $A
+python sondas.py dia,noite,teto,mesa,crt,tv 1024 40
+python assa.py guia,dia AB 2048 40
+python assa.py teto,mesa,noite AB 2048 36
+python assa.py crt,tv AB 1024 96
+python cobertura.py 2048 && python mapas.py $A
+```
+
+| Script | Papel |
+| --- | --- |
+| `pc.py`, `objetos.py`, `quarto.py`, `cena.py` | Medidas reais em metros: gabinete ATX, monitor de 17", teclado ABNT2, disquete de 3½", CD de 120 mm, móveis e arquitetura. |
+| `texturas.py`, `recortes.py`, `impressos.html`, `atlas.py`, `adesivos.py` | Materiais, pôsteres, etiquetas, encartes e serigrafias, com marcas fictícias. |
+| `luzes.py`, `assa.py`, `sondas.py` | Uma imagem de irradiância por fonte de luz e os panoramas de reflexo, no Cycles. |
+| `cobertura.py`, `mapas.py` | Separa os texels válidos da margem, limpa o ruído no espaço do quarto e grava WebP mais `luz.json`. |
+| `teclas-js.py` | Posição de cada tecla para o teclado clicável. |
 
 ## Redução de geometria
 

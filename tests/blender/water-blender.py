@@ -98,43 +98,5 @@ def buoy(low=False):
     export('Cortica', 'labs/shared/assets/lifebuoy.glb')
 
 
-def mug():
-    reset()
-    # Pé anelar, parede externa, filetes de esmalte, aro e parede interna.
-    profile = [
-        (.001, .003), (.028, .003), (.029, .0003), (.033, .0003), (.036, .003),
-        (.038, .009), (.041, .025), (.042, .028), (.042, .031), (.042, .043),
-        (.042, .047), (.042, .051), (.042, .055), (.042, .077), (.042, .081),
-        (.041, .084), (.039, .085), (.037, .084), (.036, .082), (.036, .023),
-        (.030, .010), (.001, .009),
-    ]
-
-    def pot(i, a):
-        r, z = profile[i]
-        return r * cos(a), r * sin(a), z
-
-    def glaze(i, j):
-        if i in [6, 10, 14, 15, 16]:
-            return '104477'
-        if i in [9, 11]:
-            return '1d8496'
-        if i == 8 and j % 4 < 2:
-            return 'df643a'
-        return 'ffefcb'
-
-    def handle(i, a):
-        t = i * pi / 18
-        return (
-            .037 + .029 * sin(t) + cos(a) * .006 * sin(t),
-            .008 * sin(a),
-            .044 + (.027 + .006 * cos(a)) * cos(t),
-        )
-
-    sweep(len(profile), 36, pot, glaze, False)
-    sweep(19, 10, handle, lambda i, j: '104477', False)
-    export('Cafeteira', 'labs/beige-box/assets/caneca.glb')
-
-
 buoy()
 buoy(low=True)
-mug()

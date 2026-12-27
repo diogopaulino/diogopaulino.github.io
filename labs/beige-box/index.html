@@ -5,40 +5,40 @@
     <meta charset="UTF-8">
     <meta name="viewport"
         content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-    <meta name="theme-color" content="#0a0806">
-    <title>Beige Box — quarto retrô 3D | Diogo Paulino</title>
+    <meta name="theme-color" content="#14100c">
+    <title>Beige Box — um quarto de 2004 em 3D | Diogo Paulino</title>
     <meta name="description"
-        content="Diorama 3D de um PC dos anos 90: CRT âmbar, disquete, lâmpada de arquiteto e dezenas de objetos interativos. Three.js, PBR procedural e Web Audio.">
+        content="Quarto de 2004 em 3D fotorrealista: ligue o PC, conecte a internet, grave CDs, use disquetes, jogue no console de tubo e mexa em mais de 50 objetos.">
     <link rel="canonical" href="https://diogopaulino.com.br/labs/beige-box/">
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" type="image/svg+xml" href="/labs/marks/beige-box.svg">
     <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/beige-box.jpg">
-    <meta property="og:image:alt" content="Computador, luminária e cartazes no quarto dos anos 90">
+    <meta property="og:image:alt" content="Quarto de 2004 à luz da tarde, com PC bege, monitor de tubo, TV, videogame e pôsteres">
     <meta property="og:image:width" content="1280">
     <meta property="og:image:height" content="800">
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
     <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/beige-box.jpg">
-    <meta name="twitter:image:alt" content="Computador, luminária e cartazes no quarto dos anos 90">
+    <meta name="twitter:image:alt" content="Quarto de 2004 à luz da tarde, com PC bege, monitor de tubo, TV, videogame e pôsteres">
 
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
     <meta property="og:url" content="https://diogopaulino.com.br/labs/beige-box/">
-    <meta property="og:title" content="Beige Box — quarto retrô 3D | Diogo Paulino">
+    <meta property="og:title" content="Beige Box — um quarto de 2004 em 3D | Diogo Paulino">
     <meta property="og:description"
-        content="Entre no quarto de 1994. Ligue o 486, insira o disquete e mexa em tudo o que brilha.">
+        content="Sábado, 16 de outubro de 2004. Ligue o PC, espere o modem, troque o CD, jogue no tubo e mexa em tudo o que há no quarto.">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Beige Box — quarto retrô 3D | Diogo Paulino">
-    <meta name="twitter:description" content="Entre no quarto de 1994. Ligue o 486, insira o disquete e mexa em tudo o que brilha.">
+    <meta name="twitter:title" content="Beige Box — um quarto de 2004 em 3D | Diogo Paulino">
+    <meta name="twitter:description" content="Sábado, 16 de outubro de 2004. Ligue o PC, espere o modem, troque o CD, jogue no tubo e mexa em tudo o que há no quarto.">
 
     <link rel="stylesheet" href="/assets/fonts/ibm-plex-mono/font.css">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=20">
-    <link rel="stylesheet" href="style.css?v=6">
+    <link rel="stylesheet" href="style.css?v=7">
 
     <script type="importmap">
     {
@@ -56,7 +56,7 @@
           "@type": "WebApplication",
           "name": "Beige Box",
           "url": "https://diogopaulino.com.br/labs/beige-box/",
-          "description": "Diorama 3D de um PC dos anos 90: CRT âmbar, disquete, lâmpada de arquiteto e dezenas de objetos interativos. Three.js, PBR procedural e Web Audio.",
+          "description": "Quarto de 2004 em 3D fotorrealista: ligue o PC, conecte a internet, grave CDs, use disquetes, jogue no console de tubo e mexa em mais de 50 objetos.",
           "applicationCategory": "WebApplication",
           "operatingSystem": "Any",
           "inLanguage": "pt-BR",
@@ -97,81 +97,79 @@
 </head>
 
 <body>
-    <main class="game-shell">
+    <main class="quarto">
         <header data-lab-header data-fullscreen data-title="Beige Box" data-back-label="Labs">
             <template data-slot="logo">
                 <div class="app-logo">
                     <img class="lab-mark" src="/labs/marks/beige-box.svg" width="24" height="24" alt="">
                     <span>Beige Box</span>
-                    <span class="logo-status"><i></i> 486DX</span>
                 </div>
             </template>
             <template data-slot="actions">
-                <button id="soundButton" class="icon-button" type="button" aria-pressed="true"
-                    title="Som (M)" aria-label="Alternar som">♪</button>
-                <button id="keyboardButton" class="icon-button icon-button--kbd" type="button"
-                    title="Digitar no PC" aria-label="Abrir teclado para digitar no PC"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M6.5 14h11"/></svg></button>
-                <button id="resetCamera" class="icon-button" type="button" title="Resetar câmera (R)"
-                    aria-label="Resetar câmera">◎</button>
+                <button id="listaButton" class="lab-icon-btn lista-btn" type="button" title="O que dá para fazer" aria-haspopup="dialog"><span class="sr-only">Descobertas: </span><b>0/24</b></button>
+                <button id="soundButton" class="lab-icon-btn" type="button" aria-pressed="true" title="Som (M)" aria-label="Som"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="ondas" d="M15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.5a7.8 7.8 0 0 1 0 11"/><path class="corte" d="m15.5 9.5 5 5m0-5-5 5"/></svg></button>
+                <button id="resetCamera" class="lab-icon-btn" type="button" title="Ver o quarto todo (R)" aria-label="Ver o quarto todo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11.5 12 4l8.5 7.5M6 9.5V20h12V9.5M10 20v-5.5h4V20"/></svg></button>
             </template>
         </header>
 
-        <canvas id="scene" aria-label="Quarto retrô em 3D com um computador antigo"></canvas>
+        <canvas id="scene" aria-label="Quarto de 2004 em 3D. Use os botões de vista e de ação para explorar."></canvas>
 
-        <div id="hud" class="hud" hidden>
-            <div class="hud-left">
-                <p class="eyebrow"><i></i> 1994 · PACKET BELL 486DX2</p>
-                <p id="statusLine" role="status" class="status-line">A lua entra pelas persianas. Clique no que brilha.</p>
-                <div class="room-switches" role="group" aria-label="Controles do quarto">
-                    <button type="button" id="pcPower" class="dos-chip" aria-pressed="false">Ligar PC</button>
-                    <button type="button" id="monitorView" class="dos-chip" aria-pressed="false">Ampliar tela</button>
-                    <button type="button" id="deskLight" class="dos-chip" aria-pressed="true">Luz</button>
-                    <button type="button" id="shade" class="dos-chip" aria-pressed="true">Persiana</button>
+        <div id="hud" class="hud">
+            <div id="pad" class="pad" hidden aria-label="Controle do console">
+                <div class="cruz">
+                    <button type="button" data-b="up" aria-label="Cima">▲</button>
+                    <button type="button" data-b="left" aria-label="Esquerda">◀</button>
+                    <button type="button" data-b="right" aria-label="Direita">▶</button>
+                    <button type="button" data-b="down" aria-label="Baixo">▼</button>
                 </div>
-                <div class="dos-chips" aria-label="Comandos rápidos do DOS">
-                    <button type="button" class="dos-chip" data-cmd="HELP">HELP</button>
-                    <button type="button" class="dos-chip" data-cmd="DIR">DIR</button>
-                    <button type="button" class="dos-chip" data-cmd="DOOM">DOOM</button>
-                    <button type="button" class="dos-chip" data-cmd="WIN">WIN</button>
-                    <button type="button" class="dos-chip" data-cmd="SECRET">SECRET</button>
+                <button type="button" class="start" data-b="start">Start</button>
+                <div class="ab">
+                    <button type="button" data-b="b">B</button>
+                    <button type="button" data-b="a">A</button>
                 </div>
             </div>
-            <div id="tooltip" class="tooltip" hidden>
-                <strong id="tooltipTitle">—</strong>
-                <span id="tooltipHint">clique para interagir</span>
+            <p id="statusLine" class="legenda" role="status"></p>
+            <div id="painel" class="painel">
+                <div id="acoes" class="acoes" role="group" aria-label="Ações desta vista"></div>
+                <nav id="dock" class="dock" aria-label="Vistas do quarto"></nav>
             </div>
-            <p class="hint-bar" id="hintBar">Arraste para orbitar · scroll para zoom · clique para mexer · arraste janelas pela barra azul</p>
+            <a id="foto" class="foto" hidden href="#"><img alt="Foto do quarto tirada agora"><span>Salvar</span></a>
         </div>
+        <div id="tooltip" class="dica" hidden><strong></strong><span></span></div>
 
-        <label class="sr-only" for="dosInput">Digitar no computador</label>
-        <input id="dosInput" class="dos-input" type="text" autocomplete="off" autocapitalize="characters"
-            autocorrect="off" spellcheck="false" enterkeyhint="send" inputmode="text">
+        <label class="sr-only" for="entrada">Digitar no computador</label>
+        <input id="entrada" class="entrada" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="enter">
+
+        <dialog id="listaPainel" class="lista" aria-labelledby="listaTitulo">
+            <h2 id="listaTitulo">O que dá para fazer</h2>
+            <ul id="lista"></ul>
+            <p class="fine-only">M som · N dia ou noite · L luz do teto · 1 a 9 vistas · Esc volta. Na frente do PC, o teclado digita nele e dois Esc saem.</p>
+            <button type="button" class="fecha">Fechar</button>
+            <footer class="lab-foot" data-lab-footer data-home-href="/"></footer>
+        </dialog>
 
         <div id="loadingOverlay" class="overlay loading-overlay">
             <img class="loading-scene" src="../previews/beige-box.webp" alt="" decoding="async" fetchpriority="low">
             <div class="loading-card">
-                <p class="bios-kicker">AMBERTRON BIOS 4.94</p>
+                <p class="data">sábado, 16 de outubro de 2004</p>
                 <h1>Beige Box</h1>
-                <p id="loadingText" role="status" class="bios-line">Detectando 486DX2-66…</p>
+                <p id="loadingText" role="status">Abrindo a porta…</p>
                 <div class="loading-bar"><i id="loadingFill"></i></div>
-                <p class="bios-foot">640K OK · CMOS checksum good</p>
             </div>
         </div>
 
         <div id="errorOverlay" class="overlay" hidden>
             <div class="overlay-card">
-                <p class="eyebrow eyebrow--danger"><i></i> O lab não abriu</p>
-                <h2>O 486 não conseguiu<br>ligar o vídeo.</h2>
-                <p class="lede" id="errorText">Este laboratório precisa de WebGL 2. Tente um navegador
-                    atualizado ou reative a aceleração de hardware.</p>
+                <h2>O quarto não abriu</h2>
+                <p id="errorText">Este laboratório precisa de WebGL 2. Tente um navegador atualizado ou reative a aceleração de hardware.</p>
+                <button type="button" onclick="location.reload()">Tentar de novo</button>
             </div>
         </div>
 
-        <footer class="lab-foot" data-lab-footer data-home-href="/"></footer>
     </main>
 
     <script src="/labs/shared.js?v=19" defer></script>
-    <script type="module" src="src/main.js?v=7"></script>
+    <script type="module" src="src/main.js?v=8"></script>
 </body>
 
 </html>
