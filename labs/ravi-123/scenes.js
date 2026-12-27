@@ -3,7 +3,7 @@
    --------------------------------------------------------------------------
    A festa surpresa, na ordem dos clássicos educativos de DOS:
 
-     sala → esquina → (viagem → fábrica | mercado | correio)* → festa
+     quarto → sala → esquina → (viagem → fábrica | mercado | correio)* → festa
 
    Regra única: o número apertado é a quantidade que aparece, contada em voz
    alta. Exceções, sempre com a figura da opção no botão: placas da esquina,
@@ -12,10 +12,15 @@
    O nível (S.max) limita os números a 3, 5 ou 9. Só aparece botão do que dá
    para fazer agora. A Nina, cachorrinha do Ravi, acompanha a história toda.
 
+   Um número, uma cor: a mesma no botão e na cena (HUE, em pix.js). Escolhas
+   ficam em cartões separados, e quem já foi escolhido sai da lista.
+
+   - Quarto: a fantasia do cabide vale até o fim da festa e tem um poder.
    - Ovelhas: a mesma escolha decide de quem é a festa.
    - Esquina: 1 fábrica, 2 mercado, 3 correio, só o que falta. Com os três
      feitos, só o 4: a festa.
-   - Rodas: o veículo tem exatamente N rodas. 0 vai a pé.
+   - Rodas: o veículo tem exatamente N rodas. 0 vai a pé. No caminho, estrelas
+     para pegar e lombadas; tocar na cena faz o veículo pular.
    - Fábrica: brinquedo N da prateleira. A máquina N age N vezes. 0 embrulha.
    - Mercado: N de cada comida e N balões.
    - Correio: um convidado por carta, casa N do mapa. 0 encerra a lista.

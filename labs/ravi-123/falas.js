@@ -4,6 +4,8 @@
    Cada frase tem um áudio gravado em voz/<slug>.mp3, com o mesmo texto da
    legenda. Mudou ou criou uma frase aqui? Grave o arquivo correspondente;
    `node --test tests/ravi-voice.mjs` aponta o que falta.
+   Voz sintética, criada para o jogo com o Qwen3-TTS (Apache 2.0): não imita
+   ninguém.
    Este módulo não toca no navegador, para o teste poder lê-lo.
    ========================================================================== */
 
@@ -46,7 +48,7 @@ export const F = {
   candleAsk: 'Quantas velinhas no bolo?', hooray: 'Viva!', music: 'Aperte os números e faça música!', smile: 'Olha o passarinho!',
   lolly: 'Um pirulito para cada um!', bye: 'Todo mundo feliz! Tchau!', nice: 'Que festa legal!', night: 'Boa noite, Ravi!', again: 'Vamos fazer outra festa?',
   touch: 'Escolhe um número!', chosen: 'O Ravi escolheu!',
-  praise: ['Muito bem!', 'Isso aí!', 'Uau!', 'Que legal!'],
+  praise: ['Muito bem!', 'É isso aí!', 'Uau!', 'Que legal!'],
   suit: (i) => `${SUIT_NAMES[i]}!`,
   birthday: (i) => `Hoje é aniversário ${girl(i) ? 'da' : 'do'} ${NAMES[i]}!`,
   toy: (i) => `${TOY_NAMES[i]}!`, tool: (n) => `${TOOL_NAMES[n - 1]}!`, ride: (n) => `${RIDES[n - 1]}!`,
