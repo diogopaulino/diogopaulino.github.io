@@ -10,7 +10,7 @@
  * círculo, retângulo ou elipse cheios. A camada DAY é a do que se recolhe à noite (guarda-sol,
  * cadeira, carrinho): com `night` ligado ela deixa de barrar. Quem consulta: visitante, pedestres e quem está parado.
  */
-import { SECTOR, PLATFORMS, sectorOf, worldGroundY } from './config.js';
+import { SECTOR, PLATFORMS, onIsland, sectorOf, worldGroundY } from './config.js';
 
 const CELL = 0.25;
 const MARGIN = 6;            // m além das bordas do setor, para o que atravessa a emenda
@@ -22,19 +22,23 @@ const FIXED = 1;
 export const DAY = 2;
 
 export class SolidMap {
-    constructor(x0) {
+    /** `box` troca o recorte do setor por outro: { width, z0, z1, top } (m; `top` = cota mais alta do chão + corpo). */
+    constructor(x0, box = null) {
         this.x0 = x0 - MARGIN;
-        this.x1 = x0 + SECTOR + MARGIN;
+        this.z0 = box?.z0 ?? Z0;
+        this.top = box?.top ?? 5.9;
+        const width = box?.width ?? SECTOR;
+        this.x1 = x0 + width + MARGIN;
         const deck = PLATFORMS.some((p) => p.x1 > this.x0 && p.x0 < this.x1);
-        this.nx = Math.ceil((SECTOR + 2 * MARGIN) / CELL);
-        this.nz = Math.ceil(((deck ? 520 : 250) - Z0) / CELL);
+        this.nx = Math.ceil((width + 2 * MARGIN) / CELL);
+        this.nz = Math.ceil(((box?.z1 ?? (deck ? 520 : 250)) - this.z0) / CELL);
         this.cells = new Uint8Array(this.nx * this.nz);
         this.layer = FIXED;
     }
 
     mark(x, z) {
         const i = Math.floor((x - this.x0) / CELL);
-        const j = Math.floor((z - Z0) / CELL);
+        const j = Math.floor((z - this.z0) / CELL);
         if (i >= 0 && j >= 0 && i < this.nx && j < this.nz) this.cells[j * this.nx + i] |= this.layer;
     }
 
@@ -113,10 +117,10 @@ export class SolidMap {
         const lo = Math.min(v[1], v[4], v[7]);
         const hi = Math.max(v[1], v[4], v[7]);
         // o chão vai de −1,5 m (raso) a 4,1 m (alto das passarelas)
-        if (hi < -1 || lo > 5.9) return;
+        if (hi < -1 || lo > this.top) return;
         const cx = (v[0] + v[3] + v[6]) / 3;
         const cz = (v[2] + v[5] + v[8]) / 3;
-        if (cx < this.x0 - 30 || cx > this.x1 + 30 || cz < Z0 - 30) return;
+        if (cx < this.x0 - 30 || cx > this.x1 + 30 || cz < this.z0 - 30) return;
         const g = worldGroundY(cx, cz);
         if (hi < g + LOW || lo > g + HIGH) return;
         if (hi - lo < 0.3) {
@@ -156,8 +160,8 @@ export class SolidMap {
         if (x + r < this.x0 || x - r > this.x1) return false;
         const i0 = Math.max(0, Math.floor((x - r - this.x0) / CELL));
         const i1 = Math.min(this.nx - 1, Math.floor((x + r - this.x0) / CELL));
-        const j0 = Math.max(0, Math.floor((z - r - Z0) / CELL));
-        const j1 = Math.min(this.nz - 1, Math.floor((z + r - Z0) / CELL));
+        const j0 = Math.max(0, Math.floor((z - r - this.z0) / CELL));
+        const j1 = Math.min(this.nz - 1, Math.floor((z + r - this.z0) / CELL));
         const r2 = r * r;
         for (let j = j0; j <= j1; j++) {
             const row = j * this.nx;
@@ -165,7 +169,7 @@ export class SolidMap {
                 if (!(this.cells[row + i] & mask)) continue;
                 // distância até o ponto mais próximo da célula
                 const cx = this.x0 + i * CELL;
-                const cz = Z0 + j * CELL;
+                const cz = this.z0 + j * CELL;
                 const dx = x < cx ? cx - x : x > cx + CELL ? x - cx - CELL : 0;
                 const dz = z < cz ? cz - z : z > cz + CELL ? z - cz - CELL : 0;
                 if (dx * dx + dz * dz < r2) return true;
@@ -179,7 +183,10 @@ export class SolidMap {
 export function createSpace(loaded) {
     return {
         night: false,
+        /** Mapa da ilha, fora dos setores da orla (palmas.js). */
+        island: null,
         solid(x, z, r) {
+            if (onIsland(z)) return !!this.island?.hit(x, z, r);
             const c = sectorOf(x);
             const mask = this.night ? FIXED : FIXED | DAY;
             for (let i = c - 1; i <= c + 1; i++) {

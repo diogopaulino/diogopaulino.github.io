@@ -9,7 +9,7 @@
 Mais de 20 anos em tecnologia, entre liderança, código hands-on e design UI/UX.
 
 [![Website](https://img.shields.io/badge/Website-diogopaulino.com.br-3B82F6?style=flat-square&logo=googlechrome&logoColor=white)](https://diogopaulino.com.br/)
-[![Labs](https://img.shields.io/badge/Labs-46_experimentos-8B5CF6?style=flat-square&logo=stackblitz&logoColor=white)](https://diogopaulino.com.br/labs/)
+[![Labs](https://img.shields.io/badge/Labs-experimentos-8B5CF6?style=flat-square&logo=stackblitz&logoColor=white)](https://diogopaulino.com.br/labs/)
 [![GitHub](https://img.shields.io/badge/GitHub-diogopaulino-181717?style=flat-square&logo=github&logoColor=white)](https://github.com/diogopaulino)
 [![LinkedIn](https://img.shields.io/badge/LinkedIn-Diogo_Paulino-0A66C2?style=flat-square)](https://br.linkedin.com/in/diogopaulino)
 [![Spotify](https://img.shields.io/badge/Spotify-Artist-1DB954?style=flat-square&logo=spotify&logoColor=white)](https://open.spotify.com/intl-pt/artist/0ue2WfDQ1P4XR2vXdSIrYQ)
@@ -32,7 +32,7 @@ Gosto de construir coisas — de time e produto até interface e código. Nessa 
 
 > *Abre, experimenta, quebra, reconstrói. Esse é o espírito.*
 
-Um laboratório aberto com **46 experimentos** que rodam direto no navegador — HTML, CSS e JavaScript puro, sem instalar nada. Catálogo completo em [diogopaulino.com.br/labs](https://diogopaulino.com.br/labs/).
+Um laboratório aberto de experimentos que rodam direto no navegador — HTML, CSS e JavaScript puro, sem instalar nada. Catálogo completo em [diogopaulino.com.br/labs](https://diogopaulino.com.br/labs/).
 
 Use a busca com várias palavras ou a tecla `/`. Os filtros ficam no endereço, como em [mundos 3D](https://diogopaulino.com.br/labs/?grupo=3d). A visualização em lista fica salva neste navegador.
 
@@ -50,10 +50,10 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 | ♟️ **[Xadrez](https://diogopaulino.com.br/labs/xadrez/)** | Atelier 3D — peças Staunton de marfim e ébano, reflexos e um mestre que ensina a jogar |
 | ♠ **[Poker](https://diogopaulino.com.br/labs/poker/)** | Texas Hold'em 3D contra 1 a 3 rivais de IA — potes paralelos, fichas, cartas com flip e academia |
 | 🐎 **[Rastro Vermelho](https://diogopaulino.com.br/labs/rastro-vermelho/)** | Faroeste 3D em three.js — céu físico, rochas fotogramétricas, galope por serras, cânions e pradarias |
-| ★ **[Cúpola 64](https://diogopaulino.com.br/labs/cupola-64/)** | Platformer 3D cinematográfico — Nico, câmera orbital, pulo triplo e sete estrelas no vitral |
+| ★ **[Cúpola 64](https://diogopaulino.com.br/labs/cupola-64/)** | Platformer 3D cinematográfico — pulo triplo, quique na parede, canhão e sete estrelas guiadas por bússola, com progresso salvo |
 | 🏮 **[A Menina da Lanterna](https://diogopaulino.com.br/labs/menina-da-lanterna/)** | Conto 3D hiper-realista — Clara, casas detalhadas e a última chama em Vale-da-Bruma |
 | 🫐 **[Nina](https://diogopaulino.com.br/labs/nina/)** | Vale 3D hiper-realista — a raposinha resgata filhotes, coleta amoras e monta o piquenique no ninho |
-| 🧩 **[Quimera](https://diogopaulino.com.br/labs/quimera/)** | Ateliê 3D relaxante — misture cabeça, corpo e acessórios de pirata, marinheiro, astronauta, guerreiro e outros |
+| 🧩 **[Quimera](https://diogopaulino.com.br/labs/quimera/)** | Ateliê 3D para misturar cabeça, corpo e acessório de 14 personagens, guardar combinações e fotografar sua criação |
 | 🏰 **[Castelo Estelar](https://diogopaulino.com.br/labs/castelo-estelar/)** | Abertura cinematográfica e passeio em 3ª pessoa — recolha 6 estrelas e reacenda o castelo, com lua, lago e fogos |
 | 🦕 **[Jurassic](https://diogopaulino.com.br/labs/jurassic/)** | Safari 3D hiper-realista — jipe, diário de campo e dinossauros com crânios orgânicos |
 | 🪐 **[Orbis](https://diogopaulino.com.br/labs/orbis/)** | Sistema Solar 3D com órbitas reais de Kepler — posição de hoje, controle do tempo e escala real |
@@ -69,8 +69,7 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 
 | Projeto | O que é? |
 | :--- | :--- |
-| 🐒 **[Kong Kong](https://diogopaulino.com.br/labs/kong-kong/)** | Platformer estilo SNES — o macaquinho do lenço vermelho, canhões-barril e o Rei Croco |
-| 🎈 **[Ravi 1·2·3](https://diogopaulino.com.br/labs/ravi-123/)** | Conte de 1 a 9 em pixel art — escolha o presente, faça compras, envie convites e prepare a festa surpresa, no estilo Mickey's 123 |
+| 🎈 **[Ravi 1·2·3](https://diogopaulino.com.br/labs/ravi-123/)** | Aprender a contar brincando, a partir dos 3 anos, em pixel art com voz em português — vista o Ravi de herói, conte ovelhas, faça compras e prepare a festa surpresa com a cachorrinha Nina |
 | 🥊 **[Rock Kombat](https://diogopaulino.com.br/labs/rock-kombat/)** | Luta arcade com Kurt Cobain, Axl Rose e John Lennon |
 | 🕹️ **[Videogame](https://diogopaulino.com.br/labs/videogame/)** | Emulador de Mega Drive e Super Nintendo com catálogo, saves, controle físico e filtro CRT |
 | 🚀 **[Lunar Lander](https://diogopaulino.com.br/labs/lander/)** | Pouse o Módulo Lunar da Apollo com física real — 1,62 m/s², motor de 45 kN e propelente em kg |
@@ -95,12 +94,11 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 
 | Projeto | O que é? |
 | :--- | :--- |
-| ☕ **[Grão](https://diogopaulino.com.br/labs/grao/)** | Companheiro de cafeína — curva de absorção e eliminação e horário de parar o café |
 | ⚡ **[Image Optimizer](https://diogopaulino.com.br/labs/image-optimizer/)** | Compressão e conversão em lote com antes/depois e ZIP, 100% no cliente |
 | 📸 **[Image Editor](https://diogopaulino.com.br/labs/image-editor/)** | Recorte com proporções, filtros com intensidade, ajustes e desfazer ilimitado — tudo local |
 | ⏱️ **[Pomodoro](https://diogopaulino.com.br/labs/pomodoro/)** | Timer de foco com soundscapes |
-| 🗣️ **[Talk](https://diogopaulino.com.br/labs/english-duo/)** | Oito idiomas dentro de uma história interativa em 3D, com lições curtas, conversa e pronúncia |
-| 🧮 **[Calculator](https://diogopaulino.com.br/labs/calculator/)** | Calculadora com precisão decimal exata, modo científico, histórico e câmbio ao vivo |
+| 🗣️ **[Talk](https://diogopaulino.com.br/labs/english-duo/)** | Oito idiomas em três níveis dentro de uma história interativa em 3D, com lições curtas, conversa e pronúncia |
+| 🧮 **[Calculator](https://diogopaulino.com.br/labs/calculator/)** | Calculadora com precisão decimal exata, modo científico, fita de histórico e câmbio ao vivo em várias moedas |
 
 ### 🎧 Áudio & Música
 
@@ -108,7 +106,7 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 | :--- | :--- |
 | 🎼 **[Partitura: Maestro Quest](https://diogopaulino.com.br/labs/partitura/)** | Aprendizado gamificado de partituras |
 | 🎹 **[Piano](https://diogopaulino.com.br/labs/piano/)** | Piano de 4 oitavas com timbre realista, sustain, multitoque e MIDI |
-| 📻 **[Winamp JS](https://diogopaulino.com.br/labs/winamp/)** | Nostalgia pura: player estilo Winamp 2.x |
+| 📻 **[Winamp JS](https://diogopaulino.com.br/labs/winamp/)** | O Winamp 2.91 de volta, pixel a pixel: janelas que encaixam, equalizador, playlist e skins `.wsz` |
 | ✨ **[Pulsar](https://diogopaulino.com.br/labs/pulsar/)** | Constelação musical — orbes pulsam no BPM, altura é nota, posição é o tempo |
 
 ---

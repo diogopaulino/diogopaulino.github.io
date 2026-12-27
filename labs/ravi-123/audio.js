@@ -12,17 +12,18 @@
      com melodia e uma só com o acompanhamento, para a música respirar.
    - Ducking: a trilha abaixa sozinha enquanto a voz fala.
 
-   Fala (Web Speech API):
-   - Escolhe a voz pt-BR mais natural disponível (Luciana, Francisca,
-     Google português do Brasil, vozes "Natural/Enhanced/Premium").
+   Fala:
+   - Cada frase de falas.js é um MP3 gravado em voz/, tocado pelo próprio
+     AudioContext. A voz é a mesma em todo aparelho e entra no quadro certo.
    - Frases entram numa fila. Números da contagem usam speakNow(): cortam o
      que estiver tocando e falam na hora, para a voz bater com o número que
      aparece na tela.
-   - busy() permite ao jogo esperar a narração terminar antes de começar a
-     contar (ver Timeline.waitSpeech em game.js).
-   - Cada frase tem um tempo máximo estimado; se o navegador não disparar
-     onend (bug conhecido do Chrome), a fila segue mesmo assim.
+   - prepare() baixa as falas da cena antes de ela começar. Se um arquivo
+     demorar mais de 1,5 s, a fila segue e a legenda dá conta do recado.
+   - busy() permite ao jogo esperar a voz terminar antes de seguir.
    ========================================================================== */
+
+import { NUM, slug } from './falas.js';
 
 const NOTES = [
   261.63, // C4
@@ -38,15 +39,15 @@ const NOTES = [
   466.16 // Si bemol, só para o Parabéns
 ];
 
-const PT = ['zero', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove'];
-
 const MASTER_VOL = 0.8;
 const BGM_VOL = 0.16;
+const VOICE_VOL = 1;
 const BGM_DUCK = 0.35; // fração do volume da trilha enquanto a voz fala
 
 let ctx = null;
 let master = null;
 let bgmGain = null;
+let voiceGain = null;
 let noiseBuf = null;
 let muted = false;
 let lastSpoken = '';
@@ -76,6 +77,11 @@ function ensure() {
     lowpass.connect(comp);
     comp.connect(ctx.destination);
 
+    // A voz não passa pelo filtro que amacia os efeitos: fica clara.
+    voiceGain = ctx.createGain();
+    voiceGain.gain.value = muted ? 0 : VOICE_VOL;
+    voiceGain.connect(comp);
+
     bgmGain = ctx.createGain();
     bgmGain.gain.value = BGM_VOL;
     bgmGain.connect(master);
@@ -86,7 +92,7 @@ function ensure() {
     const data = noiseBuf.getChannelData(0);
     for (let i = 0; i < frames; i++) data[i] = Math.random() * 2 - 1;
   }
-  if (ctx.state === 'suspended') ctx.resume()?.catch?.(() => {});
+  if (ctx.state !== 'running' && !held) ctx.resume()?.catch?.(() => {});
   return ctx;
 }
 
@@ -104,7 +110,8 @@ function env(gain, t, vol, dur, attack = 0.008) {
 /** Oscilador simples com envelope e glide opcional de frequência. */
 function osc(freq, dur, vol, when = 0, type = 'sine', target = null, glideTo = 0, attack = 0.008) {
   const a = ensure();
-  if (!a || muted || !freq) return;
+  // Relógio parado: nada de empilhar notas que tocariam todas juntas na volta.
+  if (!a || muted || !freq || a.state !== 'running') return;
   const t = a.currentTime + when;
   const o = a.createOscillator();
   const g = a.createGain();
@@ -135,7 +142,7 @@ function bell(freq, vol = 0.08, when = 0) {
 /** Ruído filtrado (sopro, carimbo, obturador), sem estalo. */
 function hush(dur = 0.12, vol = 0.06, when = 0, cutoff = 1200, type = 'lowpass') {
   const a = ensure();
-  if (!a || muted) return;
+  if (!a || muted || a.state !== 'running') return;
   const t = a.currentTime + when;
   const src = a.createBufferSource();
   src.buffer = noiseBuf;
@@ -240,95 +247,78 @@ function duck(on) {
    Fala — fila + fala imediata para contagem
    -------------------------------------------------------------------------- */
 
+const LATE = 1500;
+const KEEP = 48;
+const files = new Map(); // frase → promessa do arquivo baixado
+const clips = new Map(); // frase → som decodificado, os últimos KEEP
 const queue = [];
 let speaking = false;
-let voice = null;
-let voiceResolved = false;
-let watchdog = 0;
+let source = null;
 let generation = 0;
+let held = false; // pausa pedida pelo jogo: nada de fala atrasada na volta
 
-/** Pontua a voz: pt-BR natural primeiro, vozes "cômicas" do macOS por último. */
-function scoreVoice(v) {
-  let s = 0;
-  if (/pt[-_]BR/i.test(v.lang)) s += 100;
-  else if (/^pt/i.test(v.lang)) s += 40;
-  else return -1;
-  if (/natural|neural|enhanced|premium|aprimorad/i.test(v.name)) s += 30;
-  if (/luciana|francisca|thalita|fernanda|google/i.test(v.name)) s += 20;
-  if (/eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley|bells|bubbles|jester|whisper|zarvox|bad news|good news|organ|trinoids|cellos/i.test(v.name)) s -= 60;
-  if (v.localService) s += 5;
-  return s;
-}
-
-function pickVoice() {
-  if (voiceResolved || !window.speechSynthesis) return;
-  const all = window.speechSynthesis.getVoices();
-  if (!all.length) return;
-  let best = null;
-  let bestScore = -1;
-  for (const v of all) {
-    const sc = scoreVoice(v);
-    if (sc > bestScore) {
-      best = v;
-      bestScore = sc;
-    }
+function download(text) {
+  let p = files.get(text);
+  if (!p) {
+    p = fetch(new URL(`voz/${slug(text)}.mp3`, import.meta.url)).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
+    files.set(text, p);
+    // Falhou (sem rede)? Tenta de novo na próxima vez.
+    p.then((data) => { if (!data) files.delete(text); });
   }
-  voice = bestScore >= 0 ? best : null;
-  voiceResolved = true;
+  return p;
 }
 
-if (typeof window !== 'undefined' && window.speechSynthesis) {
-  pickVoice();
-  window.speechSynthesis.addEventListener('voiceschanged', () => {
-    voiceResolved = false;
-    pickVoice();
-  });
-  // O iPhone só libera a voz se a primeira fala partir de um toque; a contagem
-  // fala dentro do laço do jogo.
-  window.addEventListener('click', () => {
-    const silent = new SpeechSynthesisUtterance('');
-    silent.volume = 0;
-    window.speechSynthesis.speak(silent);
-  }, { once: true, capture: true });
+async function clip(text) {
+  let buffer = clips.get(text);
+  if (buffer) clips.delete(text);
+  else {
+    const data = await download(text);
+    if (!data || !ctx) return null;
+    // decodeAudioData esvazia o que recebe; o arquivo guardado fica inteiro.
+    buffer = await new Promise((ok) => ctx.decodeAudioData(data.slice(0), ok, () => ok(null)));
+    if (!buffer) return null;
+  }
+  clips.set(text, buffer);
+  if (clips.size > KEEP) clips.delete(clips.keys().next().value);
+  return buffer;
 }
 
-function finishUtterance(gen) {
+function next(gen) {
   if (gen !== generation) return;
-  clearTimeout(watchdog);
   speaking = false;
+  source = null;
   if (queue.length) pump();
   else duck(false);
 }
 
-function utter(text, quick) {
+async function utter(text) {
   const gen = ++generation;
   speaking = true;
   duck(true);
-  try {
-    const u = new SpeechSynthesisUtterance(text);
-    if (voice) u.voice = voice;
-    u.lang = 'pt-BR';
-    // Números: um pouco mais rápidos e animados; frases: calmas e claras.
-    u.rate = quick ? 1.02 : 0.94;
-    u.pitch = quick ? 1.12 : 1.04;
-    u.volume = 0.95;
-    u.onend = () => finishUtterance(gen);
-    u.onerror = () => finishUtterance(gen);
-    clearTimeout(watchdog);
-    watchdog = setTimeout(() => finishUtterance(gen), 1200 + text.length * 95);
-    window.speechSynthesis.speak(u);
-  } catch (_) {
-    finishUtterance(gen);
-  }
+  const late = new Promise((ok) => setTimeout(ok, LATE, null));
+  const buffer = await Promise.race([clip(text), late]);
+  if (gen !== generation) return;
+  if (!buffer || !ctx || held) { next(gen); return; }
+  source = ctx.createBufferSource();
+  source.buffer = buffer;
+  source.connect(voiceGain);
+  source.onended = () => next(gen);
+  source.start();
 }
 
 function pump() {
-  if (speaking || !queue.length || !window.speechSynthesis || muted) return;
-  utter(queue.shift(), false);
+  if (speaking || !queue.length || muted) return;
+  utter(queue.shift());
 }
 
-function hasSpeech() {
-  return typeof window !== 'undefined' && !!window.speechSynthesis;
+function cut() {
+  generation++;
+  speaking = false;
+  if (source) {
+    source.onended = null;
+    try { source.stop(); } catch (_) { /* ainda não tinha começado */ }
+    source = null;
+  }
 }
 
 /* --------------------------------------------------------------------------
@@ -337,8 +327,8 @@ function hasSpeech() {
 
 export const Audio = {
   init() {
+    held = false;
     ensure();
-    pickVoice();
     startBgmLoop();
   },
 
@@ -355,37 +345,40 @@ export const Audio = {
 
   toggleMute() {
     muted = !muted;
-    if (master && ctx) master.gain.setTargetAtTime(muted ? 0 : MASTER_VOL, ctx.currentTime, 0.05);
+    if (ctx) {
+      master.gain.setTargetAtTime(muted ? 0 : MASTER_VOL, ctx.currentTime, 0.05);
+      voiceGain.gain.setTargetAtTime(muted ? 0 : VOICE_VOL, ctx.currentTime, 0.02);
+    }
     if (muted) this.stopSpeech();
     return muted;
+  },
+
+  /** Baixa as falas da próxima cena, sem pressa e sem tocar. */
+  prepare(lines) {
+    lines.forEach(download);
   },
 
   /** Frase de narração (entra na fila). */
   speak(str) {
     if (!str) return;
-    lastSpoken = String(str);
-    if (!hasSpeech() || muted) return;
-    if (queue.length > 3) queue.splice(0, queue.length - 3);
-    queue.push(lastSpoken);
+    lastSpoken = str;
+    if (!ctx || muted) return;
+    if (queue.length > 1) queue.splice(0, queue.length - 1);
+    queue.push(str);
     pump();
   },
 
   /** Fala já, cortando o que estiver tocando (contagem sincronizada). */
   speakNow(str) {
-    if (!str || !hasSpeech() || muted) return;
+    if (!str || !ctx || muted) return;
     queue.length = 0;
-    try {
-      window.speechSynthesis.cancel();
-    } catch (_) {
-      /* ignore */
-    }
-    utter(String(str), true);
+    cut();
+    utter(str);
   },
 
   /** true enquanto há narração tocando ou na fila. */
   busy() {
-    if (!hasSpeech() || muted) return false;
-    return speaking || queue.length > 0;
+    return !!ctx && !muted && (speaking || queue.length > 0);
   },
 
   repeatLast() {
@@ -397,21 +390,14 @@ export const Audio = {
 
   stopSpeech() {
     queue.length = 0;
-    generation++;
-    speaking = false;
-    clearTimeout(watchdog);
+    cut();
     duck(false);
-    try {
-      if (hasSpeech()) window.speechSynthesis.cancel();
-    } catch (_) {
-      /* ignore */
-    }
   },
 
   countStep(n) {
     const k = Math.max(0, Math.min(9, n));
     this.note(k === 0 ? 0 : k - 1);
-    this.speakNow(PT[k]);
+    this.speakNow(NUM[k]);
   },
 
   note(i) {
@@ -455,9 +441,18 @@ export const Audio = {
     [0, 2, 4, 7].forEach((n, i) => pluck(NOTES[n], 0.5, 0.08, i * 0.1));
   },
 
-  /** "Ops": boop grave e curto, sem zumbido. */
-  bonk() {
-    osc(330, 0.18, 0.07, 0, 'sine', null, 196);
+  /** Faísca do toque: sobe uma escala que nunca desafina. */
+  twinkle(i) {
+    pluck(NOTES[[0, 2, 4, 7, 9][i % 5]] * 2, 0.35, 0.05);
+  },
+
+  /** Latidinho da Nina: "au-au" agudo e curto. */
+  bark() {
+    for (const t of [0, 0.19]) {
+      osc(620, 0.11, 0.075, t, 'triangle', null, 1050, 0.012);
+      osc(980, 0.1, 0.05, t + 0.05, 'triangle', null, 430, 0.01);
+      hush(0.07, 0.03, t + 0.01, 1500, 'bandpass');
+    }
   },
 
   sheep() {
@@ -537,12 +532,14 @@ export const Audio = {
   },
 
   suspend() {
+    held = true;
     if (ctx && ctx.state === 'running') ctx.suspend()?.catch?.(() => {});
     this.stopSpeech();
   },
 
   resume() {
-    if (ctx && ctx.state === 'suspended') ctx.resume()?.catch?.(() => {});
+    held = false;
+    if (ctx && ctx.state !== 'running') ctx.resume()?.catch?.(() => {});
     rewind(0.2);
   }
 };

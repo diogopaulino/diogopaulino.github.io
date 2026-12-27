@@ -1,7 +1,7 @@
 /**
  * Gente de verdade para a orla: avatares da Microsoft Rocketbox Avatar Library (MIT) já
  * convertidos para o esqueleto de 17 ossos do kit gfx/human — mesma ordem, mesmas posições
- * de repouso, frente = +Z, braços caídos. `poseHuman`, `stride`, `ride` e `pose` servem sem mudança.
+ * de repouso, frente = +Z, braços caídos. `poseHuman`, `stride`, `ride` (bike.js) e `pose` servem sem mudança.
  *
  * Arquivo `<id>.bin` ("GNT1"), lido com fetch + ArrayBuffer:
  *
