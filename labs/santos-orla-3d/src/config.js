@@ -374,8 +374,13 @@ export function fitsPlatform(p, x, z, r) {
     const rz = warpZ(x, z);
     return insideArea(p.area, x - r, rz - r) && insideArea(p.area, x + r, rz - r) && insideArea(p.area, x - r, rz + r) && insideArea(p.area, x + r, rz + r);
 }
+/** Ilha das Palmas: além de ISLE_Z só ela tem chão. Contorno e altura vêm de palmas.js, em metros reais. */
+const ISLE_Z = 1000;
+export const ISLAND = { id: 'palmas', area: null, ground: null };
+export const onIsland = (z) => z > ISLE_Z;
 export function platformAt(x, z) {
     if (z <= ZONES.wall) return null;
+    if (z > ISLE_Z) return ISLAND.area && insideArea(ISLAND.area, x, warpZ(x, z)) ? ISLAND : null;
     for (const p of PLATFORMS) {
         if (p.area ? Math.abs(x - p.x0) < 60 && insideArea(p.area, x, warpZ(x, z)) : x > p.x0 && x < p.x1 && z < p.z1) return p;
     }
@@ -459,6 +464,7 @@ export const GARDEN_KEEPOUT = [
  * pista de skate) traz `relief(x, z)`: metros acima de LAND_Y, em coordenadas reais.
  */
 export function groundY(x, z) {
+    if (z > ISLE_Z && ISLAND.ground) return ISLAND.ground(x, warpZ(x, z));
     if (z > FOOTBRIDGE_Z[0] && z < FOOTBRIDGE_Z[1]) {
         for (const c of CANALS) {
             const u = (x - c.x) / (c.width / 2 + 1.2);
@@ -539,6 +545,9 @@ export function bridgeY(b, x) {
     const u = (x - b.x) / b.half;
     return sandY(b.x, b.z) + 0.08 + (1 - u * u) * 1.45;
 }
+
+/** Lugar mostrado no HUD para quem está na Ilha das Palmas, que é território do Guarujá. */
+export const ISLAND_PLACE = { id: 'palmas', name: 'Guarujá', vibe: 'entrada da baía' };
 
 /** Praias / bairros entre os canais (e extremos). */
 export const BEACHES = [

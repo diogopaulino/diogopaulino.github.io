@@ -19,7 +19,7 @@
 import * as THREE from 'three';
 import { night } from './lights.js';
 import { wallTexture } from './fachada.js';
-import { LAND_Y, warpZ, warpSlope, bandScale } from './config.js';
+import { LAND_Y, onIsland, warpZ, warpSlope, bandScale } from './config.js';
 
 const GLOW = 14;
 const ATLAS_W = 2048;
@@ -408,7 +408,11 @@ export class StaticBatch {
              */
             update(t, dt, { camera, focus, shadow = 90 }) {
                 const reach = 105 + 3 * Math.max(0, camera.position.y - 5);
+                // da Ilha das Palmas, 2 km mar adentro, o mobiliário da orla não chega a um pixel
+                const away = onIsland(camera.position.z);
                 for (const m of meshes) {
+                    m.visible = !away && !(dark && m.userData.day);
+                    if (away) continue;
                     const { min, max } = m.geometry.boundingBox;
                     if (m.userData.small) m.visible = !(dark && m.userData.day) && Math.max(min.x - camera.position.x, camera.position.x - max.x) < reach;
                     if (m.userData.cast) m.castShadow = Math.max(min.x - focus.x, focus.x - max.x) < shadow + 30;

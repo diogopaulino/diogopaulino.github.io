@@ -6,7 +6,7 @@
  * quando se cruzam; no modo Mapa, o roteiro com nome e os demais como pontos coloridos.
  */
 
-import { VIEW_MODES, BEACHES, LANDMARKS, DAY_STOPS, CANALS } from './config.js';
+import { VIEW_MODES, BEACHES, ISLAND_PLACE, LANDMARKS, DAY_STOPS, CANALS, onIsland } from './config.js';
 import { SPOTS, CATEGORIES, spotDistance } from './catalogo.js';
 import { beachAt } from './utils.js';
 
@@ -178,8 +178,8 @@ export class UI {
         setText(this.els.speed, speed < 0.15 ? gait : `${gait} · ${kmh} km/h`);
     }
 
-    updatePlace(x, spot) {
-        const beach = beachAt(x, BEACHES);
+    updatePlace(x, z, spot) {
+        const beach = onIsland(z) ? ISLAND_PLACE : beachAt(x, BEACHES);
         let canal = null;
         let cd = Infinity;
         for (const c of CANALS) {

@@ -24,7 +24,8 @@ import { configureTextures } from '../../shared/gfx/textures.js';
 import { pickTier, detectSoftwareGL, detectMobile, smoothstep } from '../../shared/gfx/core.js';
 import { Guide } from '../../shared/gfx/guide.js';
 
-import { STORAGE_KEY, QUALITY, VIEW_MODES, LANDMARKS, DAY_STOPS, DISCOVER_RADIUS, LAND_Y, ZONES, worldGroundY, warpZ, shoreline, hasSand } from './config.js';
+import { STORAGE_KEY, QUALITY, VIEW_MODES, LANDMARKS, DAY_STOPS, DISCOVER_RADIUS, LAND_Y, ZONES, worldGroundY, warpZ, shoreline, hasSand, onIsland } from './config.js';
+import { boatAt } from './palmas.js';
 import { World, SPAWN } from './world.js';
 import { Pedal, startX as RACE_START } from './pedal.js';
 import { Player, loadHero, loadBather } from './player.js';
@@ -366,7 +367,7 @@ class App {
         if (this.state === 'menu') this.start({ skipIntro: true });
         this.city.dropTour();
         this.race.stop(this.player);
-        this.world.arrive(x);
+        this.world.arrive(x, z);
         this.player.reset(x, z, yaw);
         if (this.player.riding && !this.player.canRide()) {
             this.player.toggleBike();
@@ -383,8 +384,36 @@ class App {
 
     goToSpot(id) {
         const spot = spotById(id);
-        this.goTo(spot.x, spot.z, spot.face, spot.pitch);
+        const go = () => {
+            this.goTo(spot.x, spot.z, spot.face, spot.pitch);
+            if (spot.via) this.ui.setHint('O barco de volta sai do trapiche', 4200);
+        };
+        // a ilha é montada na primeira visita: a tela escurece enquanto isso
+        if (spot.via) this.cut(go);
+        else go();
         this.canvas.focus({ preventScroll: true });
+    }
+
+    /** Escurece, faz a troca de lugar e clareia. */
+    cut(fn) {
+        const shell = this.canvas.closest('.game-shell');
+        shell.classList.add('is-cut');
+        clearTimeout(this._cut);
+        this._cut = setTimeout(() => {
+            fn();
+            shell.classList.remove('is-cut');
+        }, 280);
+    }
+
+    /** Travessia entre a Ponte Edgard Perdigão e a Ilha das Palmas; o destino marcado continua valendo. */
+    sail({ to, toast }) {
+        const { pinned } = this;
+        this.input.clear();
+        this.cut(() => {
+            this.goTo(to.x, to.z, to.yaw, 0.12);
+            this.pinned = this.target = pinned;
+            this.ui.toast(toast, 2400);
+        });
     }
 
     /** Destino escolhido no guia: a seta e o farol apontam para ele até a chegada. */
@@ -394,8 +423,12 @@ class App {
         this.applyMode('tourist');
         this.dismissCoach();
         this.input.clear();
-        this.pinned = this.target = spotById(id);
-        this.ui.toast('Destino · ' + this.pinned.name, 2000);
+        const spot = spotById(id);
+        // a ilha só se alcança de barco: a seta leva até o embarque
+        const boat = spot.via && !onIsland(this.player.z) ? spotById(spot.via) : null;
+        this.pinned = this.target = boat || spot;
+        if (boat) this.ui.toast(`${boat.short} · de lá sai o barco para a ilha`, 4200);
+        else this.ui.toast('Destino · ' + spot.name, 2000);
         this.canvas.focus({ preventScroll: true });
     }
 
@@ -408,7 +441,7 @@ class App {
         this.aim.release();
         // passeio aberto durante a descida: sem isto o pouso devolveria a câmera ao visitante
         this._landedOnce = true;
-        this.world.arrive(view.eye[0]);
+        this.world.arrive(view.eye[0], view.eye[2]);
         this.player.reset(spot.x, spot.z, spot.face);
         this.rig.visit(view);
         this.ui.setHint('');
@@ -731,7 +764,7 @@ class App {
     tp(x, z, yaw = Math.PI / 2, pitch = 0.2) {
         if (this.state === 'menu') this.start({ skipIntro: true });
         this.race.stop(this.player);
-        this.world.arrive(x);
+        this.world.arrive(x, z);
         this.player.reset(x, z, yaw);
         this.rig.pitch = pitch;
         this.rig.snap(this.player);
@@ -768,13 +801,14 @@ class App {
             bestD = d;
             best = { x, y, z, ry, lift, mode, name };
         };
-        for (const { props } of this.world.sectors.around(player.x, 1)) {
+        const places = onIsland(player.z) ? [this.world.parts.palmas] : this.world.sectors.around(player.x, 1).map((s) => s.props);
+        for (const props of places) {
             for (const b of props.benches) {
                 if (Math.abs(b.x - player.x) > 4) continue;
                 for (const side of [-0.42, 0.42]) offer(b.x + side * Math.cos(b.ry || 0), b.y, b.z - 0.06 - side * Math.sin(b.ry || 0), b.ry || 0, 0.56, 'sit', 'no banco');
             }
             for (const c of props.seats) offer(c.x, LAND_Y, c.z, c.ry || 0, 0.53, 'drink', 'à mesa');
-            if (this.world.sky.night <= DUSK) for (const c of props.chairs) offer(c.x, c.y, c.z - 0.05, c.ry || 0, 0.36, 'lounge', 'na cadeira de praia');
+            if (this.world.sky.night <= DUSK) for (const c of props.chairs || []) offer(c.x, c.y, c.z - 0.05, c.ry || 0, 0.36, 'lounge', 'na cadeira de praia');
         }
         return best;
     }
@@ -830,6 +864,7 @@ class App {
         if (this.state !== 'playing' || this.paused || this.rig.phase !== 'walk' || this.race.active) return;
         if (this.player.seat) this.player.stand();
         else if (this.offer) this.player.sit(this.offer);
+        else if (this.boat) this.sail(this.boat);
         else if (this.nearSpot) this.city.showSpot(this.nearSpot.id);
     }
 
@@ -841,10 +876,11 @@ class App {
         const { player } = this;
         const ready = this.rig.phase === 'walk' && !this.race.active;
         this.offer = ready ? this.findSeat() : null;
-        this.ui.setAction(!ready ? '' : player.seat ? 'Levantar' : this.offer ? `Sentar ${this.offer.name}` : '');
+        this.boat = ready && !player.seat ? boatAt(player.x, player.z) : null;
+        this.ui.setAction(!ready ? '' : player.seat ? 'Levantar' : this.offer ? `Sentar ${this.offer.name}` : this.boat ? this.boat.label : '');
 
         const sea = shoreline(player.x) - player.cz;
-        if (!this.bather && sea < 60 && hasSand(player.x)) {
+        if (!this.bather && sea < 60 && hasSand(player.x) && !onIsland(player.z)) {
             this.bather = loadBather().then((avatar) => { this.bather.avatar = avatar; }).catch(() => {});
         }
         if (player.wantsSwim && !player.bather && this.bather?.avatar) {
@@ -877,6 +913,11 @@ class App {
         if (this.discoverT <= 0) {
             const found = SPOTS.find((s) => !this.visited.has(s.id) && spotDistance(s, px, pz) <= DISCOVER_RADIUS);
             if (found) this.discover(found);
+        }
+        // na ilha não há marco do roteiro por perto: a seta só aparece se houver destino escolhido
+        if (onIsland(pz) && !this.pinned) {
+            this.target = null;
+            return;
         }
         let best = null;
         let bestD = Infinity;
@@ -994,7 +1035,7 @@ class App {
                 this.onLanded();
             }
             if (this.rig.phase !== 'visit') this.nearSpot = this.findSpot();
-            this.ui.updatePlace(this.player.x, this.nearSpot);
+            this.ui.updatePlace(this.player.x, this.player.z, this.nearSpot);
             this.camera.updateMatrixWorld();
             this.ui.syncLabels(this.camera, SPOTS, this.ui.showLabels && cam.landed && !this.race.active && this.rig.phase !== 'visit', this.player);
             if (cam.landed && this.rig.phase === 'walk' && !this.race.active) this.updateTour(step);

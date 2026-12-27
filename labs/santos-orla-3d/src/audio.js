@@ -2,7 +2,8 @@
  * O áudio procedural continua disponível offline se uma faixa falhar.
  * Fontes e licenças em assets/audio/creditos.txt.
  */
-import { ZONES, shoreline, platformAt, unwarpZ } from './config.js';
+import { ZONES, shoreline, platformAt, onIsland, unwarpZ } from './config.js';
+import { palmasShore } from './palmas.js';
 
 const unit = (x) => Math.max(0, Math.min(1, x));
 
@@ -171,8 +172,9 @@ export class OrlaAudio {
         const foot = Math.floor(player.phase / Math.PI + 0.5);
         if (walking && !riding && speed > 0.3 && foot !== this.lastStep) {
             const side = foot % 2 ? 1 : -1;
-            const slab = platformAt(x, z);
-            const water = !slab && z > beach - 1.5;
+            const isle = onIsland(z);
+            const slab = !isle && platformAt(x, z);
+            const water = !slab && !isle && z > beach - 1.5;
             const soft = !slab && (z > ZONES.wall || (z > 7 && z < 40));
             this._step(140, 0.14, soft ? 0.20 : 0.46, side);
             this._step(water ? 3100 : soft ? 1600 : 930, water ? 0.48 : soft ? 0.29 : 0.16,
@@ -191,9 +193,10 @@ export class OrlaAudio {
             l.level.setTargetAtTime(level, t, 0.26);
             l.pan.setTargetAtTime(direction, t, 0.16);
         };
-        const surf = 1 / (1 + Math.abs(shoreline(eye.x) - ez) / 24);
+        const isle = onIsland(ez);
+        const surf = 1 / (1 + (isle ? palmasShore(eye.x, eye.z) : Math.abs(shoreline(eye.x) - ez)) / 24);
         const road = 1 / (1 + Math.abs(ez + 16) / 13);
-        const garden = unit(1 - Math.abs(ez - 23) / 54) * height;
+        const garden = isle ? 1 : unit(1 - Math.abs(ez - 23) / 54) * height;
         let nearest = 19, dir = 0;
         for (const k of parts.kiosks || []) {
             const dx = k.x - eye.x, dz = k.z - eye.z;

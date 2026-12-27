@@ -406,11 +406,11 @@ const DATA = [
     {
         id: 'palmas', cat: 'natureza', name: 'Ilha das Palmas',
         short: 'Ilha das Palmas', year: '', author: '',
-        at: [5320, 2396, 40], arrive: [5700, 140], view: [[5480, 46, 1500], [5318, 6, 2396], 14],
+        at: [5320, 2396, 40], arrive: [5292.2, 2316], face: -0.08, via: 'perdigao', view: [[5262, 21, 2254], [5304, 6.5, 2362], 50],
         blurb: 'Ilha na entrada da baía, sede do Clube de Pesca de Santos.',
-        story: 'A ilha fica na entrada da baía, em território do Guarujá, e já tinha casas e atracadouro em um postal de 1896. O Clube de Pesca de Santos, fundado em 1934, alugou o lugar no ano seguinte e concluiu a compra em 1941, segundo o relato de um associado. A visita é restrita a sócios e convidados, que chegam de barco pela Ponta da Praia.',
+        story: 'A ilha fica na entrada da baía, em território do Guarujá, e já tinha casas e atracadouro em um postal de 1896. O Clube de Pesca de Santos, fundado em 1934, alugou o lugar no ano seguinte e concluiu a compra em 1941, segundo o relato de um associado. A visita é restrita a sócios e convidados, que chegam de barco pela Ponta da Praia. Aqui no passeio a lancha sai da Ponte Edgard Perdigão.',
         fact: 'Até 2013, mulheres não podiam comprar título do clube nem ir à ilha aos sábados.',
-        gap: 'As datas do aluguel (1935) e da compra (1941) vêm só do blog de um sócio.',
+        gap: 'As datas do aluguel (1935) e da compra (1941) vêm só do blog de um sócio. Contorno, trapiche e lugar das casas são do mapa; caminhos, jardins e o desenho das casas no 3D são aproximados.',
         sources: [['Clube de Pesca de Santos', 'https://clubedepescadesantos.com.br/sobre-o-clube/'], ['Juicy Santos: Ilha das Palmas', 'https://www.juicysantos.com.br/diversao/o-que-fazer-em-santos/ilha-das-palmas-clube-de-pesca-de-santos/'], ['F. Calazans: história da ilha', 'http://calazanista.blogspot.com/2020/03/a-ilha-das-palmas-do-clube-de-pesca-de.html']]
     },
     {
@@ -578,7 +578,7 @@ export const SPOTS = DATA.map((d) => {
     return {
         ...d, x, z, lx, lz, y: d.at[2], step: stop?.step ?? 0,
         // de perto o visitante chega um pouco de lado, para não tapar a peça
-        face: stop ? stop.lm.face : Math.atan2(lx - x, lz - z) + (Math.hypot(lx - x, lz - z) < 16 ? 0.24 : 0),
+        face: stop ? stop.lm.face : d.face ?? Math.atan2(lx - x, lz - z) + (Math.hypot(lx - x, lz - z) < 16 ? 0.24 : 0),
         pitch: stop ? stop.lm.pitch : 0.04,
         photo: `assets/catalogo/${d.id}.webp`,
         mini: `assets/catalogo/mini/${d.id}.webp`
