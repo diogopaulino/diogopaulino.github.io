@@ -1378,6 +1378,9 @@ body[data-control="helm"] .dialogue { bottom: calc(9.6rem + env(safe-area-inset-
     .menu-card .mode-pick small { display: none; }
     .menu-actions { gap: 0.45rem; }
     .overlay-card.menu-card { padding: 0.8rem 1rem; }
+    #settingsOverlay .overlay-card { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem 1rem; padding: 0.8rem 1rem; }
+    #settingsOverlay h2, .settings-play, #btnCloseSettings { grid-column: 1 / -1; margin: 0; }
+    #settingsOverlay .field { margin: 0; align-content: start; }
 }
 
 /* Notebook baixo: título menor, para os botões do menu caberem sem rolar */
