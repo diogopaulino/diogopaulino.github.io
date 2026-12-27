@@ -33,8 +33,14 @@
     <link rel="stylesheet" href="/assets/fonts/plus-jakarta-sans/font.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=21">
-    <link rel="stylesheet" href="style.css?v=10">
-    <script src="/labs/shared/vendor/pixi-8.6.6/pixi.min.js" defer></script>
+    <link rel="stylesheet" href="style.css?v=11">
+    <link rel="modulepreload" href="src/world.js?v=1">
+    <link rel="modulepreload" href="src/game.js?v=1">
+    <link rel="modulepreload" href="src/scenery.js?v=1">
+    <link rel="modulepreload" href="src/sprites.js?v=1">
+    <link rel="modulepreload" href="src/explorer.js?v=1">
+    <link rel="modulepreload" href="src/view.js?v=1">
+    <link rel="preload" as="image" href="assets/explorer.webp">
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -84,9 +90,6 @@
 </head>
 
 <body class="jungle-lab">
-    <div class="ambient-glow ambient-glow-one" aria-hidden="true"></div>
-    <div class="ambient-glow ambient-glow-two" aria-hidden="true"></div>
-
     <div class="container">
         <header data-lab-header data-fullscreen data-title="Jungle Run">
             <template data-slot="logo">
@@ -97,230 +100,123 @@
             </template>
         </header>
 
-        <main class="game-wrapper">
-            <section class="game-frame" aria-label="Jogo Jungle Run">
-                <div class="frame-top" aria-hidden="true">
-                    <span></span>
-                    <strong>JR—84</strong>
-                    <span></span>
+        <main class="play" id="play" data-screen="loading">
+            <div class="pad" id="pad" role="group" aria-label="Direções">
+                <button type="button" id="upBtn" data-action="up" aria-label="Subir a escada">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6l7 10H5z"/></svg>
+                </button>
+                <button type="button" id="leftBtn" data-action="left" aria-label="Correr para a esquerda">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12l10-7v14z"/></svg>
+                </button>
+                <button type="button" id="rightBtn" data-action="right" aria-label="Correr para a direita">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 12L8 19V5z"/></svg>
+                </button>
+                <button type="button" id="downBtn" data-action="down" aria-label="Descer a escada ou soltar o cipó">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18L5 8h14z"/></svg>
+                </button>
+            </div>
+
+            <section class="stage" id="stage" aria-label="Selva">
+                <canvas aria-hidden="true"></canvas>
+                <canvas role="img" aria-label="Explorador correndo pela selva, com um túnel sob a trilha"></canvas>
+                <div class="hud" id="hud">
+                    <div class="chip score">
+                        <strong id="score">2.000</strong>
+                        <span><i class="gem" aria-hidden="true"></i><span class="sr-only">Tesouros:</span> <b id="treasures">0</b>/32</span>
+                    </div>
+                    <div class="chip clock">
+                        <strong id="time">30:00</strong>
+                        <span id="compass"></span>
+                    </div>
+                    <div class="chip lives" id="lives" role="img" aria-label="5 vidas"></div>
+                    <button type="button" class="chip pause" id="pauseBtn" aria-label="Pausar e ver o mapa">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zm6 0h4v14h-4z"/></svg>
+                    </button>
                 </div>
+                <p class="toast" id="toast" aria-hidden="true"></p>
+            </section>
 
-                <div class="game-container" id="gameContainer">
-                    <canvas id="gameCanvas" width="960" height="600" aria-label="Área do jogo Jungle Run">
-                        Seu navegador não oferece suporte ao canvas.
-                    </canvas>
+            <div class="jump">
+                <button type="button" id="jumpBtn" data-action="jump" aria-label="Pular, agarrar ou soltar o cipó">Pular</button>
+            </div>
 
-                    <div class="vignette" aria-hidden="true"></div>
-                    <div class="scanlines" aria-hidden="true"></div>
-
-                    <div class="hud" id="hud" aria-label="Status da expedição">
-                        <div class="hud-group">
-                            <div class="stat-box score-box">
-                                <span class="stat-icon gem-icon" aria-hidden="true"></span>
-                                <span class="stat-copy">
-                                    <span class="stat-label">Relíquias</span>
-                                    <strong class="stat-value" id="score">0000</strong>
-                                </span>
-                            </div>
-                            <div class="stat-box lives-box">
-                                <span class="stat-label">Vidas</span>
-                                <span class="hearts" id="lives" aria-label="3 vidas">● ● ●</span>
-                            </div>
-                        </div>
-
-                        <div class="hud-center">
-                            <span class="biome-label" id="biomeLabel">Trilha do Alvorecer</span>
-                            <div class="progress-track" aria-hidden="true">
-                                <span id="progressFill"></span>
-                            </div>
-                        </div>
-
-                        <div class="hud-group hud-group-right">
-                            <div class="stat-box distance-box">
-                                <span class="stat-copy">
-                                    <span class="stat-label">Distância</span>
-                                    <strong class="stat-value" id="distance">000m</strong>
-                                </span>
-                            </div>
-                            <button class="icon-btn sound-btn" id="soundBtn" type="button" aria-label="Desativar som"
-                                aria-pressed="false">
-                                <span aria-hidden="true">♪</span>
-                            </button>
-                            <button class="icon-btn pause-btn" id="pauseBtn" type="button" aria-label="Pausar jogo">
-                                <span aria-hidden="true">Ⅱ</span>
-                            </button>
-                        </div>
-                    </div>
-
-                    <div class="toast" id="toast" role="status" aria-live="polite"></div>
-                    <div class="countdown hidden" id="countdown" aria-live="assertive"></div>
-
-                    <div id="startScreen" class="overlay intro-overlay">
-                        <div class="overlay-foliage overlay-foliage-left" aria-hidden="true"></div>
-                        <div class="overlay-foliage overlay-foliage-right" aria-hidden="true"></div>
-                        <div class="overlay-content intro-content">
-                            <p class="eyebrow"><span></span> EXPEDIÇÃO JR-84 <span></span></p>
-                            <div class="title-lockup">
-                                <span class="title-kicker">THE LOST RUN</span>
-                                <h1>JUNGLE<br><em>RUN</em></h1>
-                            </div>
-                            <p class="tagline">Corra pela selva, <strong>pule</strong> troncos e buracos, pegue moedas e chegue até a <strong>bandeira</strong>!</p>
-
-                            <div class="level-selector-container">
-                                <p class="picker-label" id="levelPickerLabel">Escolha a fase</p>
-                                <div class="level-grid" id="levelGrid" role="group" aria-labelledby="levelPickerLabel">
-                                    <!-- Populated dynamically via JS -->
-                                </div>
-                            </div>
-
-                            <div class="mode-toggle" role="radiogroup" aria-label="Dificuldade">
-                                <button type="button" class="mode-btn" data-mode="easy" role="radio" aria-checked="true">
-                                    <strong>Fácil</strong><small>5 vidas · mais devagar</small>
-                                </button>
-                                <button type="button" class="mode-btn" data-mode="normal" role="radio" aria-checked="false">
-                                    <strong>Normal</strong><small>3 vidas</small>
-                                </button>
-                            </div>
-
-                            <div class="howto howto-keys" aria-label="Controles no teclado">
-                                <span><kbd>←</kbd><kbd>→</kbd> andar</span>
-                                <span><kbd class="key-wide">ESPAÇO</kbd> pular</span>
-                                <span><kbd>↑</kbd><kbd>↓</kbd> subir/descer cipó</span>
-                                <span><kbd>P</kbd> pausa</span>
-                            </div>
-                            <div class="howto howto-touch" aria-label="Controles por toque">
-                                <span><b class="chip">◀ ▶</b> andar</span>
-                                <span><b class="chip chip-sun">PULAR</b> pular</span>
-                                <span><b class="chip">▲ ▼</b> cipó</span>
-                            </div>
-
-                            <button id="startBtn" class="game-btn primary-btn" type="button" disabled>
-                                <span>Carregando…</span>
-                                <span class="btn-arrow" aria-hidden="true">▶</span>
-                            </button>
-                            <div class="intro-meta">
-                                <span>RECORDE <strong id="bestScore">0000</strong></span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div id="pauseScreen" class="overlay pause-overlay hidden" aria-hidden="true">
-                        <div class="overlay-content pause-content">
-                            <p class="eyebrow" id="pauseRoute">Expedição</p>
-                            <h2>Pausa</h2>
-                            <p id="pauseProgress"></p>
-                            <div class="overlay-actions">
-                                <button id="resumeBtn" class="game-btn primary-btn" type="button">
-                                    <span>Continuar</span><span class="btn-arrow" aria-hidden="true">▶</span>
-                                </button>
-                                <div class="text-actions">
-                                    <button id="pauseRestartBtn" class="text-btn" type="button">Recomeçar fase</button>
-                                    <button id="pauseMenuBtn" class="text-btn" type="button">Escolher fase</button>
-                                </div>
-                            </div>
-                            <span class="keyboard-hint">aperte <kbd>P</kbd> ou <kbd>ESC</kbd> para continuar</span>
-                        </div>
-                    </div>
-
-                    <div id="gameOverScreen" class="overlay game-over-overlay hidden" aria-hidden="true">
-                        <div class="overlay-content game-over-content">
-                            <p class="eyebrow" id="resultEyebrow">FIM DA EXPEDIÇÃO</p>
-                            <h2>Ops! As vidas<br><em>acabaram.</em></h2>
-                            <p class="result-tip" id="resultTip">Dica: aperte pular um pouco antes do obstáculo.</p>
-                            <div class="final-stats">
-                                <div class="final-stat">
-                                    <span>Relíquias</span>
-                                    <strong id="finalScore">0000</strong>
-                                </div>
-                                <div class="final-stat">
-                                    <span>Distância</span>
-                                    <strong id="finalDistance">000m</strong>
-                                </div>
-                                <div class="final-stat">
-                                    <span>Melhor marca</span>
-                                    <strong id="finalBest">000m</strong>
-                                </div>
-                            </div>
-                            <div class="overlay-actions">
-                                <button id="restartBtn" class="game-btn primary-btn big-btn" type="button">
-                                    <span>Jogar de novo</span><span class="btn-arrow" aria-hidden="true">↻</span>
-                                </button>
-                                <button id="overMenuBtn" class="text-btn" type="button">Escolher fase</button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div id="levelCompleteScreen" class="overlay level-complete-overlay hidden" aria-hidden="true">
-                        <div class="overlay-content level-complete-content">
-                            <p class="eyebrow">OBJETIVO ALCANÇADO</p>
-                            <h2>Você conseguiu!<br><em id="completeLevelName">Trilha do Alvorecer</em></h2>
-                            <p id="collectionResult"></p>
-                            <div class="stars-container" id="starsContainer">
-                                <span class="star" id="star1">★</span>
-                                <span class="star" id="idStar2">★</span>
-                                <span class="star" id="idStar3">★</span>
-                            </div>
-                            <div class="final-stats">
-                                <div class="final-stat">
-                                    <span>Pontos</span>
-                                    <strong id="completeScore">0000</strong>
-                                </div>
-                                <div class="final-stat">
-                                    <span>Distância</span>
-                                    <strong id="completeDistance">300m</strong>
-                                </div>
-                                <div class="final-stat">
-                                    <span>Vidas</span>
-                                    <strong id="completeLivesBonus">3/3</strong>
-                                </div>
-                            </div>
-                            <div class="overlay-actions">
-                                <button id="nextLevelBtn" class="game-btn primary-btn big-btn" type="button">
-                                    <span>Próxima fase</span><span class="btn-arrow" aria-hidden="true">▶</span>
-                                </button>
-                                <div class="text-actions">
-                                    <button id="completeReplayBtn" class="text-btn" type="button">Jogar de novo</button>
-                                    <button id="completeMenuBtn" class="text-btn" type="button">Escolher fase</button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="mobile-controls" id="mobileControls" aria-label="Controles por toque">
-                        <div class="control-left">
-                            <button class="mobile-btn" id="leftBtn" type="button" aria-label="Mover para esquerda">
-                                <span aria-hidden="true">←</span>
-                            </button>
-                            <button class="mobile-btn" id="rightBtn" type="button" aria-label="Mover para direita">
-                                <span aria-hidden="true">→</span>
-                            </button>
-                        </div>
-                        <div class="control-climb">
-                            <button class="mobile-btn" id="climbUpBtn" type="button" aria-label="Subir cipó ou árvore">
-                                <span aria-hidden="true">▲</span>
-                                <small>SUBIR</small>
-                            </button>
-                            <button class="mobile-btn" id="climbDownBtn" type="button" aria-label="Descer cipó ou árvore">
-                                <span aria-hidden="true">▼</span>
-                                <small>DESCER</small>
-                            </button>
-                        </div>
-                        <button class="mobile-btn jump-btn" id="jumpBtn" type="button"
-                            aria-label="Saltar ou agarrar cipó">
-                            <span aria-hidden="true">↑</span>
-                            <small>PULAR</small>
+            <section class="panel" id="menu" aria-labelledby="menuTitle">
+                <div class="sheet">
+                    <h1 id="menuTitle">Jungle <em>Run</em></h1>
+                    <p class="lede">Uma selva de 255 telas, 32 tesouros escondidos e um dia para achar tudo antes de anoitecer.</p>
+                    <div class="modes" role="radiogroup" aria-label="Dificuldade">
+                        <button type="button" role="radio" data-mode="easy" aria-checked="true">
+                            <strong>Fácil</strong><small>5 vidas, 30 minutos e bússola</small>
+                        </button>
+                        <button type="button" role="radio" data-mode="normal" aria-checked="false">
+                            <strong>Clássico</strong><small>3 vidas, 20 minutos e nenhuma ajuda</small>
                         </button>
                     </div>
-
-                    <p class="sr-only" id="gameAnnouncer" aria-live="assertive"></p>
-                </div>
-
-                <div class="frame-bottom">
-                    <span class="status-light" aria-hidden="true"></span>
-                    <p><strong>DICA</strong> Segure pular perto da ponta de um cipó para se pendurar. Solte para voar!</p>
-                    <span class="frame-signature">DIOGO LABS</span>
+                    <div class="actions">
+                        <button type="button" class="primary" id="startBtn" disabled>Carregando…</button>
+                        <button type="button" class="ghost" id="resumeSaveBtn" hidden></button>
+                    </div>
+                    <ul class="keys keys-fine" aria-label="Controles no teclado">
+                        <li><kbd>←</kbd><kbd>→</kbd> correr</li>
+                        <li><kbd class="wide">Espaço</kbd> pular e agarrar o cipó</li>
+                        <li><kbd>↓</kbd> soltar o cipó, descer</li>
+                        <li><kbd>↑</kbd> subir</li>
+                        <li><kbd>P</kbd> mapa</li>
+                    </ul>
+                    <ul class="keys keys-touch" aria-label="Controles por toque">
+                        <li><b>◀ ▶</b> correr</li>
+                        <li><b>Pular</b> salta e agarra o cipó</li>
+                        <li><b>▼</b> solta o cipó, desce</li>
+                        <li><b>▲</b> sobe</li>
+                    </ul>
+                    <details>
+                        <summary>Como sobreviver</summary>
+                        <ul class="tips">
+                            <li><b>Troncos</b> derrubam e tiram pontos, mas não matam.</li>
+                            <li><b>Buracos</b> custam 100 pontos e levam ao túnel. Volte pela escada.</li>
+                            <li><b>No túnel</b>, cada tela vale três da superfície. Paredes fecham alguns caminhos.</li>
+                            <li><b>Jacarés</b> servem de ponte com a boca fechada. Aberta, só a nuca é segura.</li>
+                            <li><b>Alguns poços</b> abrem e fecham: espere e atravesse correndo.</li>
+                            <li><b>Fogo, cobra, escorpião, piche e água</b> custam uma vida.</li>
+                        </ul>
+                    </details>
+                    <p class="record">Recorde <strong id="best">0</strong></p>
                 </div>
             </section>
+
+            <section class="panel" id="pause" aria-labelledby="pauseTitle" hidden>
+                <div class="sheet">
+                    <h2 id="pauseTitle">Mapa da expedição</h2>
+                    <div class="chart">
+                        <canvas id="map" width="560" height="560" role="img" aria-label="Anel com as 255 telas"></canvas>
+                        <p><strong id="mapSeen">1</strong> de 255 telas</p>
+                    </div>
+                    <p class="legend"><span class="seen">vista</span><span class="found">tesouro achado</span><span class="left">tesouro deixado</span></p>
+                    <div class="actions">
+                        <button type="button" class="primary" id="resumeBtn">Continuar</button>
+                        <button type="button" class="ghost" id="quitBtn">Salvar e sair</button>
+                    </div>
+                </div>
+            </section>
+
+            <section class="panel" id="over" aria-labelledby="overTitle" hidden>
+                <div class="sheet">
+                    <p class="rank" id="overRank"></p>
+                    <h2 id="overTitle"></h2>
+                    <p class="lede" id="overText"></p>
+                    <dl class="totals">
+                        <div><dt>Pontos</dt><dd id="overScore"></dd></div>
+                        <div><dt>Tesouros</dt><dd id="overTreasures"></dd></div>
+                        <div><dt>Telas vistas</dt><dd id="overRooms"></dd></div>
+                    </dl>
+                    <div class="actions">
+                        <button type="button" class="primary" id="restartBtn">Nova expedição</button>
+                        <button type="button" class="ghost" id="menuBtn">Mudar dificuldade</button>
+                    </div>
+                </div>
+            </section>
+
+            <p class="sr-only" id="announcer" role="status"></p>
         </main>
 
         <footer data-lab-footer data-home-href="/"></footer>
@@ -328,7 +224,7 @@
 
     <script src="/labs/shared.js?v=20" defer></script>
     <script src="/labs/shared/controls.js?v=1" defer></script>
-    <script src="script.js?v=15" defer></script>
+    <script type="module" src="src/main.js?v=1"></script>
 </body>
 
 </html>
