@@ -65,7 +65,7 @@ export function createInterior(renderer, { tier = 'high' } = {}) {
         const d = table[name] ?? { c: 'cccccc', r: .6 };
         const s = d.s ?? 1;
         const base = { color: new THREE.Color('#' + (d.c ?? 'ffffff')), side: d.ds ? THREE.DoubleSide : THREE.FrontSide };
-        if (d.t) base.map = tex(d.t + '_d', s, true);
+        if (d.t && r.maps.has(d.t + '_d')) base.map = tex(d.t + '_d', s, true);
         if (d.cut) base.alphaTest = .45;
         if (d.e && !d.r) {
             const glow = new THREE.MeshBasicMaterial(base);

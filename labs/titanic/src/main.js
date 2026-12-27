@@ -430,7 +430,7 @@ function walk(dt, input) {
 // ---------------------------------------------------------------- imagem
 const LOOK = {
     voyage: { fogDensity: .00002, haze: .000035, fogFalloff: .004, ao: .5, aoRadius: .8, rays: .3, bloom: .085, vignette: .34, contrast: 1.05, saturation: .98, grain: .034, dofRange: 0 },
-    room: { fogDensity: 0, haze: 0, fogFalloff: .004, ao: .55, aoRadius: .5, rays: 0, bloom: .075, vignette: .3, contrast: 1.04, saturation: 1, grain: .03, dofRange: 0 },
+    room: { fogDensity: 0, haze: 0, fogFalloff: .004, ao: 0, aoRadius: .5, rays: 0, bloom: .075, vignette: .3, contrast: 1.04, saturation: 1, grain: .03, dofRange: 0 },
     wreck: { fogDensity: 0, haze: 0, fogFalloff: .004, ao: .8, aoRadius: 1.6, rays: 0, bloom: .11, vignette: .45, contrast: 1.04, saturation: .96, grain: .05, dofRange: 0 }
 };
 /** Autofoco: mede a distância no centro do quadro e acompanha com atraso, como um foquista. */
