@@ -23,10 +23,10 @@ import { configureTextures } from '../../shared/gfx/textures.js';
 import { pickTier, detectSoftwareGL, detectMobile } from '../../shared/gfx/core.js';
 import { Guide } from '../../shared/gfx/guide.js';
 
-import { STORAGE_KEY, QUALITY, VIEW_MODES, LANDMARKS, DAY_STOPS, DISCOVER_RADIUS, worldGroundY } from './config.js';
+import { STORAGE_KEY, QUALITY, VIEW_MODES, LANDMARKS, DAY_STOPS, DISCOVER_RADIUS, LAND_Y, ZONES, worldGroundY, warpZ, shoreline, hasSand } from './config.js';
 import { World, SPAWN } from './world.js';
 import { Pedal, startX as RACE_START } from './pedal.js';
-import { Player, loadHero } from './player.js';
+import { Player, loadHero, loadBather } from './player.js';
 import { OrlaCamera } from './camera.js';
 import { Input } from './input.js';
 import { OrlaAudio } from './audio.js';
@@ -207,8 +207,11 @@ class App {
             saturation: 1.06, contrast: 1.03, vignette: 0.14, grain: 0.004
         });
 
-        this.player = new Player(this.scene, SPAWN, await hero);
+        this.street = await hero;
+        this.player = new Player(this.scene, SPAWN, this.street);
         this.player.blockers = this.world.playerSolids();
+        this.player.space = this.world.sectors.space;
+        this.player.people = this.world.parts.life?.bodies ?? [];
         this.race = new Pedal(this.scene);
         this.race.record(this.settings.pedalBest);
         this.rig = new OrlaCamera(this.camera);
@@ -439,6 +442,7 @@ class App {
             event.currentTarget.title = label;
             event.currentTarget.setAttribute('aria-label', label);
         });
+        $('actionButton').addEventListener('click', () => this.act());
         $('bikeButton')?.addEventListener('click', () => this.toggleBike());
         $('bikeTouchButton')?.addEventListener('click', () => this.toggleBike());
         $('runButton')?.addEventListener('click', (e) => {
@@ -600,6 +604,7 @@ class App {
             }
             if (e.code === 'KeyL') this.cycleDay();
             if (e.code === 'KeyB') this.toggleBike();
+            if (e.code === 'Space') this.act();
             if (e.code === 'Enter' && !this.ui.els.coach?.hidden) this.dismissCoach();
         });
 
@@ -764,6 +769,60 @@ class App {
         return `${ms.toFixed(2)} ms/quadro (${Math.round(1000 / ms)} fps) · ${this.renderer.info.render.calls} calls · ${this.renderer.info.render.triangles} tris · pr ${this.pixelRatio.toFixed(2)} · ${this.quality.id}`;
     }
 
+    /** Lugar livre para sentar a até 1,7 m: banco, cadeira de quiosque ou cadeira de praia. */
+    findSeat() {
+        const { player } = this;
+        if (player.riding || player.seat) return null;
+        const life = this.world.parts.life;
+        let best = null;
+        let bestD = 1.7;
+        const offer = (x, y, zc, ry, lift, mode, name) => {
+            const z = warpZ(x, zc);
+            const d = Math.hypot(x - player.x, z - player.z);
+            if (d >= bestD || life?.taken(x, z)) return;
+            bestD = d;
+            best = { x, y, z, ry, lift, mode, name };
+        };
+        for (const { props } of this.world.sectors.around(player.x, 1)) {
+            for (const b of props.benches) {
+                if (Math.abs(b.x - player.x) > 4) continue;
+                for (const side of [-0.42, 0.42]) offer(b.x + side * Math.cos(b.ry || 0), b.y, b.z - 0.06 - side * Math.sin(b.ry || 0), b.ry || 0, 0.56, 'sit', 'no banco');
+            }
+            for (const c of props.seats) offer(c.x, LAND_Y, c.z, c.ry || 0, 0.53, 'drink', 'à mesa');
+            for (const c of props.chairs) offer(c.x, c.y, c.z - 0.05, c.ry || 0, 0.36, 'lounge', 'na cadeira de praia');
+        }
+        return best;
+    }
+
+    /** Ação do momento: sentar ou levantar. */
+    act() {
+        if (this.state !== 'playing' || this.paused || this.rig.phase !== 'walk') return;
+        if (this.player.seat) this.player.stand();
+        else if (this.offer) this.player.sit(this.offer);
+    }
+
+    /** Botão de ação e troca de roupa na beira do mar; 5 vezes por segundo. */
+    updateActions(dt) {
+        this.actionT = (this.actionT || 0) - dt;
+        if (this.actionT > 0) return;
+        this.actionT = 0.2;
+        const { player } = this;
+        const ready = this.rig.phase === 'walk' && !this.race.active;
+        this.offer = ready ? this.findSeat() : null;
+        this.ui.setAction(!ready ? '' : player.seat ? 'Levantar' : this.offer ? `Sentar ${this.offer.name}` : '');
+
+        const sea = shoreline(player.x) - player.cz;
+        if (!this.bather && sea < 60 && hasSand(player.x)) {
+            this.bather = loadBather().then((avatar) => { this.bather.avatar = avatar; }).catch(() => {});
+        }
+        if (player.wantsSwim && !player.bather && this.bather?.avatar) {
+            player.wear(this.bather.avatar, true);
+            this.ui.setHint('Roupa na areia. Pode entrar no mar', 2800);
+        } else if (player.bather && this.street && player.cz < ZONES.sandTop + 3) {
+            player.wear(this.street, false);
+        }
+    }
+
     /** Marco mais próximo do visitante (sem alocar). */
     nearestLandmark() {
         let best = null;
@@ -894,6 +953,7 @@ class App {
             this.camera.updateMatrixWorld();
             this.ui.syncLabels(this.camera, LANDMARKS, this.ui.showLabels && cam.landed && !this.race.active, this.rig.phase === 'walk' ? 240 : Infinity, this.player);
             if (cam.landed && this.rig.phase === 'walk' && !this.race.active) this.updateTour();
+            if (cam.landed) this.updateActions(step);
             if (this.coachT >= 0) {
                 this.coachT += step;
                 if (this.coachT > 16 || this.player.travelled - this.coachStart > 25) this.dismissCoach();

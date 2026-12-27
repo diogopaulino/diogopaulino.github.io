@@ -88,7 +88,7 @@ export const ZONES = {
     wall: 45.8,                // mureta
     sandTop: 47,
     waterline: 217,            // linha d'água na maré média
-    walkMax: 232               // até onde dá para entrar no mar andando
+    walkMax: 278               // até onde dá para entrar no mar: água no peito (~1,3 m)
 };
 
 /** Declividade da areia (m/m) e cota no topo da praia. */
@@ -280,7 +280,7 @@ export function sandY(x, z) {
     const shore = shoreline(x);
     const depth = (z - shore) * SAND_SLOPE;
     // A areia submersa conserva o declive do mar; no seco sobe até a cota do topo da praia.
-    return depth >= 0 ? -depth : (SAND_Y0 / (shore - ZONES.sandTop)) * (shore - z);
+    return depth >= 0 ? -seaDepth(z, x) : (SAND_Y0 / (shore - ZONES.sandTop)) * (shore - z);
 }
 
 /**

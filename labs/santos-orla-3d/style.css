@@ -743,6 +743,52 @@ button {
     color: var(--text-dim);
 }
 
+/* Ação do momento (sentar, levantar) */
+.action-button {
+    position: absolute;
+    left: 50%;
+    bottom: calc(5.4rem + var(--safe-bottom));
+    transform: translateX(-50%);
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    min-height: 44px;
+    max-width: calc(100% - 2rem);
+    padding: 0.45rem 1.1rem;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: color-mix(in oklab, var(--ink) 72%, transparent);
+    backdrop-filter: blur(10px);
+    color: var(--foam);
+    font-size: 0.88rem;
+    font-weight: 600;
+    white-space: nowrap;
+    pointer-events: auto;
+    touch-action: manipulation;
+    animation: actionIn 0.22s var(--ease);
+}
+
+.action-button[hidden] {
+    display: none;
+}
+
+.action-button:hover {
+    background: color-mix(in oklab, var(--sea-deep) 60%, var(--ink));
+}
+
+.is-touch .action-button {
+    bottom: calc(15.4rem + var(--safe-bottom));
+}
+
+.is-touch .action-button kbd {
+    display: none;
+}
+
+@keyframes actionIn {
+    from { opacity: 0; transform: translate(-50%, 8px); }
+}
+
 /* ===== Overlays ===== */
 .overlay {
     position: absolute;
@@ -1199,6 +1245,10 @@ kbd {
 
     .touch-controls {
         bottom: calc(0.4rem + var(--safe-bottom));
+    }
+
+    .is-touch .action-button {
+        bottom: calc(1rem + var(--safe-bottom));
     }
 
     .stick, .look-pad {

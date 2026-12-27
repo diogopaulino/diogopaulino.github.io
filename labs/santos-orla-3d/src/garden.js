@@ -196,12 +196,19 @@ export function createGarden(quality, terrain) {
         put('shrub', 0, { x, y: LAND_Y + 0.02, z: hedgeZ, rot: rnd() * 6.28, scale: 1.02 + rnd() * 0.14, scaleY: 0.86 });
     }
 
+    // o que barra um corpo: troncos, moitas e canteiros inteiros (coordenadas reais)
+    const TRUNK = { imperial: 0.3, coco: 0.2, amendoeira: 0.3, round: 0.2, ipe: 0.2 };
+    const solids = flowerBeds.map((b) => ({ x: b.x, z: b.z, rx: b.rx + 0.25, rz: b.rz + 0.22, rot: b.rot }));
+    for (const [id, { items }] of Object.entries(lists)) {
+        const kind = id.split(':')[0];
+        for (const p of items) solids.push({ x: p.x, z: p.real ? p.z : warpZ(p.x, p.z), r: (TRUNK[kind] ?? 0.42) * (p.scale ?? 1) });
+    }
+
     for (const { kit, items } of Object.values(lists)) {
         if (items.length) root.add(plant(kit, items));
     }
 
-    // troncos em coordenadas reais (colisão do visitante)
     // censo do setor por espécie, para conferir com o inventário da Prefeitura
     const census = { palms: gardenPalms, trees: planted, median: medianPalms, sidewalk: sidewalkTrees, cocos: cocoPlanted };
-    return { root, trees: taken, census, update() {}, setNight() {} };
+    return { root, trees: taken, solids, census, update() {}, setNight() {} };
 }

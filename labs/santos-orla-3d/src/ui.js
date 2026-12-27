@@ -35,6 +35,7 @@ export class UI {
             pause: $('pauseOverlay'),
             pauseProgress: $('pauseProgress'),
             toast: $('toast'),
+            action: $('actionButton'),
             coach: $('coach'),
             tourCount: $('tourCount'),
             menuTourCount: $('menuTourCount'),
@@ -129,6 +130,15 @@ export class UI {
     showCoach(show) {
         this.els.coach?.toggleAttribute('hidden', !show);
         if (show) document.getElementById('coachButton')?.focus({ preventScroll: true });
+    }
+
+    /** Botão da ação do momento ('' esconde). */
+    setAction(label) {
+        const el = this.els.action;
+        if (this._action === label) return;
+        this._action = label;
+        el.hidden = !label;
+        if (label) el.querySelector('span').textContent = label;
     }
 
     toast(text, ms = 3600) {

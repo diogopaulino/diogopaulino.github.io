@@ -31,6 +31,7 @@ import { createSectors } from './sectors.js';
 import { createFar } from './far.js';
 import { createCity, citySector } from './city.js';
 import { createTraffic } from './traffic.js';
+import { createSignals, signalSector } from './signals.js';
 import { createLife } from './life.js';
 import { landmarkSector } from './landmarks.js';
 import { shopSector } from './shops.js';
@@ -172,7 +173,7 @@ export class World {
      * coordenadas reais), update(t, dt, ctx), setNight(k) e dispose().
      */
     sectorParts() {
-        return [citySector, shopSector, landmarkSector];
+        return [citySector, shopSector, landmarkSector, signalSector];
     }
 
     /**
@@ -188,6 +189,7 @@ export class World {
             [0.83, 'Morros, ilhas e o Guarujá…', 'hills', () => createHills(this.quality)],
             [0.86, 'Navios no canal do porto…', 'scenery', () => createScenery(this.quality, this.batch)],
             [0.88, 'Caiaques, pranchas e surfistas…', 'watersports', () => createWatersports(this.quality)],
+            [0.885, 'Semáforos…', 'signals', () => createSignals()],
             [0.89, 'Trânsito da avenida…', 'traffic', () => createTraffic(this.quality)],
             [0.92, 'Gente, cães e ciclistas…', 'life', () => createLife(this.quality)]
         ];
@@ -200,14 +202,10 @@ export class World {
         const near = this.sectors.around(this.focus.x, 1);
         this._blockers.length = 0;
         this._solids.length = 0;
-        for (const s of near) {
-            for (const b of s.blockers) this._blockers.push(b);
-            for (const b of s.solids) this._solids.push(b);
-        }
+        for (const s of near) for (const b of s.blockers) this._blockers.push(b);
         // quiosques por perto, em coordenadas reais (o som ambiente procura o mais próximo)
         this.parts.kiosks = near.flatMap((s) => s.props.kiosks.map((k) => ({ x: k.x, z: warpZ(k.x, k.z) })));
         for (const part of Object.values(this.parts)) for (const b of part.blockers || []) this._blockers.push(b);
-        for (const b of this._blockers) this._solids.push(b);
         for (const part of Object.values(this.parts)) for (const f of part.footprints || []) this._solids.push(f);
         this.solidsAt = this.sectors.around(this.focus.x, 0)[0]?.index ?? -1;
         // trecho contínuo de setores montados em volta do foco: a camada distante apaga ali o que eles já têm
@@ -246,9 +244,9 @@ export class World {
     }
 
     /**
-     * Tudo que o visitante não atravessa: marcos/quiosques/postos + troncos de árvores
-     * (r = 0,3 m) + carros estacionados e andando (retângulos atualizados pelo trânsito).
-     * A câmera usa só blockers() — troncos e carros fariam o braço "piscar".
+     * O que se mexe e o visitante não atravessa: carros estacionados e andando (retângulos
+     * atualizados pelo trânsito). O que é fixo está no mapa de ocupação de cada setor
+     * (space.js). A câmera usa só blockers(): troncos e carros fariam o braço "piscar".
      */
     playerSolids() {
         return this._solids;
