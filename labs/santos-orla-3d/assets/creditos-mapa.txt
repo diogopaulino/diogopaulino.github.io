@@ -54,3 +54,8 @@ Contagens conferidas com dados públicos da Prefeitura de Santos: 60 quiosques,
 Esculturas: créditos dos modelos em assets/gente/CREDITOS.md.
 
 Textura de espuma (assets/agua/espuma.webp): calculada para o projeto, sem fonte externa.
+
+Textura de parede (assets/predios/parede.webp): composta com painted_plaster_wall,
+concrete_wall_008, concrete_wall_006 e dirty_concrete, da Poly Haven (CC0).
+Tipos de fachada: tirados de fotos da orla (2007 a 2018); fora dos prédios com foto, qual
+prédio leva qual tipo, a posição da portaria e o número são estimativa.

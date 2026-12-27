@@ -257,7 +257,7 @@ const TENTS = (() => {
     return list.filter((t) => t.z > ZONES.sandTop + 2 && t.z < ZONES.waterline - 20);
 })();
 /** Pontos de ônibus da avenida: [x, lado] com lado −1 = calçada dos prédios, +1 = calçadão. */
-const BUS_STOPS = REAL.infra.bus_stop.filter((b) => Math.abs(b[1]) < 30).map((b) => ({ x: b[0] - S0, side: b[1] < 0 ? -1 : 1 }));
+export const BUS_STOPS = REAL.infra.bus_stop.filter((b) => Math.abs(b[1]) < 30).map((b) => ({ x: b[0] - S0, side: b[1] < 0 ? -1 : 1 }));
 
 /** Duplica a face com a normal invertida: lona e tecido vistos por baixo sem DoubleSide. */
 export function twoSided(g, inner = 0.62) {

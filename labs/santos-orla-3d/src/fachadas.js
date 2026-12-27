@@ -6,6 +6,7 @@
  *   'mapa' — cor ou material registrados no OpenStreetMap;
  *   'foto' — prédio identificado sem dúvida numa foto (vizinho de um marco);
  *   'ordem' — visto na foto, mas o lote foi escolhido pela ordem dos vizinhos (HIPÓTESE).
+ *   `style` escolhe o tipo em torres.js; `accent` é a cor de moldura, peitoril ou painel.
  * SHOPS: comércio de térreo, do Overture Maps (confiança ≥ 0,68), com o `s` do ponto. A vitrine
  * fica no prédio da 1ª fila mais próximo; cor de letreiro sem marca conhecida é ESTIMATIVA.
  * Os demais prédios seguem PALETTE, com as proporções de cor contadas nas fotos da orla.
@@ -32,17 +33,29 @@ export const LOOKS = [
     { s: 1270, n: -36, h: 39, kind: 1, look: 3, tint: 0xa8564c, src: 'ordem' },
     { s: 1283, n: -43, h: 36, kind: 1, look: 4, tint: 0x7fb3a0, src: 'ordem' },
     { s: 1301, n: -30, h: 30, kind: 1, look: 4, tint: 0xf2f1ec, src: 'ordem' },
-    { s: 1403, n: -66, h: 102, kind: 1, look: 3, tint: 0xd8cfcb, src: 'ordem' },
+    { s: 1403, n: -66, h: 102, style: 'contemporaneo', kind: 1, look: 3, tint: 0xd8cfcb, accent: 0x7a3b34, src: 'ordem' },
     { s: 3600, n: -39, h: 48, kind: 1, look: 1, tint: 0xf1f0ea, src: 'ordem' },
-    { s: 3625, n: -28, h: 45, kind: 0, look: 0, tint: 0x6b5a4c, src: 'foto' },
+    { s: 3625, n: -28, h: 45, style: 'corrida', kind: 0, look: 0, tint: 0x6b5a4c, src: 'foto' },
     { s: 3655, n: -47, h: 45, kind: 0, look: 3, tint: 0xd9d6cc, src: 'foto' },
-    { s: 3808, n: -42, kind: 1, look: 1, seed: 0.2, tint: 0xf6f7f8, src: 'foto' },
+    { s: 3808, n: -42, style: 'moldura', accent: 0x4c5a86, kind: 1, look: 1, seed: 0.2, tint: 0xf6f7f8, src: 'foto' },
     { s: 3884, n: -47, kind: 1, look: 2, seed: 0.3, tint: 0xeadcc0, src: 'foto' },
     { s: 4098, n: -20, h: 33, look: 1, tint: 0x86a98a, src: 'mapa' },
     { s: 4112, n: -18, h: 33, look: 1, tint: 0x86a98a, src: 'mapa' },
     { s: 4180, n: -21, look: 1, tint: 0xa9493c, src: 'mapa' },
     { s: 4752, n: -45, kind: 1, look: 4, tint: 0xb4c1b3, src: 'foto' },
     { s: 4774, n: -47, kind: 1, look: 4, tint: 0xa9b9ab, src: 'foto' },
+    // Praça das Bandeiras (foto de 2008): Atlântico Hotel e conjunto do Parque Balneário
+    { s: 2384, n: -64, style: 'classico', tint: 0xf1ead6, src: 'foto' },
+    { s: 2455, n: -26, style: 'parque', kind: 0, src: 'foto' },
+    { s: 2488, n: -26, style: 'parque', kind: 0, src: 'ordem' },
+    { s: 2519, n: -34, style: 'parque', kind: 0, src: 'ordem' },
+    // canal 4 visto da areia (foto de 2007): a sequência dos dois lados do canal
+    { s: 4374, n: -34, style: 'janelao', tint: 0xeef0f0, src: 'ordem' },
+    { s: 4398, n: -29, h: 39, style: 'corrida', tint: 0x4a3a34, src: 'ordem' },
+    { s: 4429, n: -30, style: 'brutal', tint: 0xb3b1a9, src: 'ordem' },
+    { s: 4480, n: -37, style: 'alternado', tint: 0xd4e6d9, src: 'ordem' },
+    { s: 4500, n: -61, style: 'central', tint: 0xdededa, accent: 0x7f9bbd, src: 'ordem' },
+    { s: 4518, n: -40, style: 'moldura', tint: 0xf1e9d8, accent: 0x9b4a3d, src: 'ordem' },
     { s: 5514, n: -56, kind: 1, look: 1, tint: 0x969453, src: 'mapa' },
     { s: 5547, n: -66, kind: 1, look: 1, tint: 0x969453, src: 'mapa' }
 ];

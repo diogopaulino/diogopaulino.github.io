@@ -92,7 +92,7 @@ function roadRibbon(line, width, y, clip) {
 
 function farGround() {
     const { surface, canalMat } = materials();
-    const G = { asphalt: [], concrete: [], mosaic: [], bike: [], lawn: [], sand: [], inland: [], roads: [], canal: [] };
+    const G = { asphalt: [], concrete: [], mosaic: [], bike: [], lawn: [], sand: [], inland: [], roads: [], sides: [], canal: [] };
     const y = LAND_Y - DROP;
     const band = (list, z0, z1, uv, x0 = WEST_FAR, x1 = WORLD_EAST, step = 25) => list.push(grid(cuts(x0, x1, step), [z0, z1], y, uv));
 
@@ -117,11 +117,11 @@ function farGround() {
         }
         G.sand.push(grid(xs, sandRows, (x, z) => sandY(x, z) - DROP, 5.4));
         // piso das quadras
-        G.inland.push(grid(xs, [INLAND, ZONES.inland, ZONES.cityWalk[0]], LAND_Y - 0.03, 6));
+        G.inland.push(grid(xs, [INLAND, ZONES.inland, ZONES.cityWalk[0]], LAND_Y - 0.09, 6));
     }
     // o resto da ilha de São Vicente, até onde a névoa fecha o horizonte
     {
-        const far = grid([WORLD_WEST - 900, WORLD_EAST], [-3800, INLAND + 0.5], LAND_Y - 0.06, 6);
+        const far = grid([WORLD_WEST - 900, WORLD_EAST], [-3800, INLAND + 0.5], LAND_Y - 0.12, 6);
         far.userData.real = true;
         G.inland.push(far);
     }
@@ -151,6 +151,9 @@ function farGround() {
             const line = Array.isArray(road[2]) ? road[2] : road;
             const g = roadRibbon(line, width, LAND_Y - 0.012, front);
             if (g) G.roads.push(g);
+            // passeio de 2,6 m de cada lado, por baixo da pista
+            const side = kind === 'service' ? null : roadRibbon(line, width + 5.2, LAND_Y - 0.05, front);
+            if (side) G.sides.push(side);
         }
     }
 
@@ -158,7 +161,8 @@ function farGround() {
     ground.add(G.asphalt, S.asphalt);
     ground.add(G.roads, S.asphalt);
     ground.add(G.concrete, S.concrete, 0xdad6ce);
-    ground.add(G.inland, S.concrete, 0x8f8f8c);
+    ground.add(G.inland, S.concrete, 0xb9b4a9);
+    ground.add(G.sides, S.concrete, 0xdad5ca);
     ground.add(G.canal, S.canal, 0xa9aaa0);
     ground.add(G.mosaic, S.mosaic);
     ground.add(G.bike, S.bike, 0xd2503c);

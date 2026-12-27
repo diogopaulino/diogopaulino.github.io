@@ -26,7 +26,7 @@ import {
     warpZ, unwarpZ, gardenKind, gardenWidth, hasSand
 } from './config.js';
 import { pathA, pathB, twoPaths, crossPathsIn, MOUTHS } from './terrain.js';
-import { kioskSpots, postoSpots, KIOSK_Z } from './props.js';
+import { kioskSpots, postoSpots, KIOSK_Z, BUS_STOPS } from './props.js';
 import { LAMPS } from './lights.js';
 
 const cache = new Map();
@@ -130,7 +130,7 @@ export function createGarden(quality, terrain) {
 
     // Oitis na calçada dos prédios, fora das bocas de rua
     for (const [x, i] of lattice(12.5, 5)) {
-        if (inCanal(x, 13) || facadeView(x) || atMouth(x)) continue;
+        if (inCanal(x, 13) || facadeView(x) || atMouth(x) || BUS_STOPS.some((b) => b.side < 0 && Math.abs(b.x - x) < 5)) continue;
         put('round', i, { x: x + (rnd() - 0.5) * 1.8, y: LAND_Y, z: ZONES.cityWalk[1] - 1.1, rot: rnd() * 6.28, scale: 0.64 + rnd() * 0.14 });
         sidewalkTrees++;
     }

@@ -26,6 +26,7 @@
  * colisão usam z real = warpZ(x, z da faixa) e o rumo acompanha a pista onde ela desvia:
  *   guinada = atan2(sentido, sentido · warpSlope(x, z da faixa)).
  */
+import { sideStreets } from './ruas.js';
 import * as THREE from 'three';
 import { damp, seeded } from '../../shared/gfx/core.js';
 import { ZONES, CANALS, LAND_Y, S0, WORLD_WEST, WORLD_EAST, warpZ, warpSlope } from './config.js';
@@ -151,7 +152,14 @@ export function createTraffic(quality) {
 
     // ---------- estacionados: vagas com endereço fixo, refeitas quando o foco anda 50 m ----------
     const occupancy = quality.parked / ((2 * OLD_LENGTH) / SLOT);
-    const parked = Array.from({ length: Math.ceil((2 * span / SLOT) * Math.min(1, occupancy * 1.5)) + 8 }, () => ({
+    const streets = sideStreets().cars.filter((c, i) => quality.id !== 'low' || i % 3 === 0);
+    // o trecho com mais vagas de rua lateral dá a folga da lista
+    let crowd = 0;
+    for (let a = 0, b = 0; b < streets.length; b++) {
+        while (streets[b].x - streets[a].x > span) a++;
+        crowd = Math.max(crowd, b - a + 1);
+    }
+    const parked = Array.from({ length: Math.ceil((2 * span / SLOT) * Math.min(1, occupancy * 1.5)) + 8 + crowd }, () => ({
         x: 0, z: 0, yaw: 0, kind: 0, dir: 1, tint: new THREE.Color(), rect: { x0: 1e9, x1: 1e9, z0: 1e9, z1: 1e9 }
     }));
     let parkedCount = 0;
@@ -191,6 +199,23 @@ export function createTraffic(quality) {
                 p.rect.z0 = p.z - body.W / 2;
                 p.rect.z1 = p.z + body.W / 2;
             }
+        }
+        for (const c of streets) {
+            if (Math.abs(c.x - fx) > R || parkedCount >= parked.length) continue;
+            const p = parked[parkedCount++];
+            p.kind = Math.floor(c.r * 2.999);
+            p.dir = 1;
+            p.x = c.x;
+            p.z = c.z;
+            p.yaw = c.yaw;
+            p.tint.set(PAINT[Math.floor(((c.r * 7.3) % 1) * PAINT.length)]);
+            const body = kinds[p.kind];
+            const hx = Math.abs(Math.sin(c.yaw)) * body.L / 2 + Math.abs(Math.cos(c.yaw)) * body.W / 2;
+            const hz = Math.abs(Math.cos(c.yaw)) * body.L / 2 + Math.abs(Math.sin(c.yaw)) * body.W / 2;
+            p.rect.x0 = c.x - hx;
+            p.rect.x1 = c.x + hx;
+            p.rect.z0 = c.z - hz;
+            p.rect.z1 = c.z + hz;
         }
         for (let i = parkedCount; i < parked.length; i++) parked[i].rect.x0 = parked[i].rect.x1 = parked[i].rect.z0 = parked[i].rect.z1 = 1e9;
     }

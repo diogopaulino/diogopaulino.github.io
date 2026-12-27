@@ -35,11 +35,17 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ZONES, CANALS, LAND_Y, S0, N0, X_WEST, X_EAST, WORLD_WEST, WORLD_EAST, PLACES, warpZ } from './config.js';
+import { ZONES, CANALS, LAND_Y, S0, N0, X_WEST, X_EAST, WORLD_WEST, WORLD_EAST, PLACES, warpZ, unwarpZ } from './config.js';
 import { REAL } from './orla-real.js';
 import { S } from './ground.js';
 import { P } from './props.js';
 import { NAMES, LOOKS, LOOK, PALETTE, SHOPS } from './fachadas.js';
+import { sideStreets } from './ruas.js';
+import { Shell, raise, towerSkin } from './torres.js';
+import { portaria } from './portaria.js';
+import { hipRoofGeo } from './masonry.js';
+import { prepareGarden } from './garden.js';
+import { plant } from './flora.js';
 
 const FLOOR_H = 3.0;
 const BAY = 3.4;
@@ -158,7 +164,7 @@ export const BUILDINGS = (() => {
     for (const it of LOOKS) {
         const b = nearest(it.s, it.n, 16);
         if (!b) continue;
-        Object.assign(b, { tint: it.tint, look: it.look, kind: it.kind ?? b.kind, seed: it.seed ?? b.seed });
+        Object.assign(b, { tint: it.tint ?? b.tint, look: it.look ?? b.look, kind: it.kind ?? b.kind, seed: it.seed ?? b.seed, style: it.style, accent: it.accent });
         if (it.h && !b.known) Object.assign(b, { h: it.h, floors: Math.round(it.h / FLOOR_H) });
         else if (it.look === LOOK.curtain) b.h = it.h;
     }
@@ -418,35 +424,12 @@ function facadeMaterial(nightUniform) {
             .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = facRough;')
             // vidro laminado: reflete mais que os 4 % de um dielétrico comum
             .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
-                material.specularColorBlended = mix(material.specularColorBlended, vec3(0.25, 0.3, 0.325), facGlass);`)
+                material.specularColorBlended = mix(material.specularColorBlended, vec3(0.12, 0.135, 0.14), facGlass);
+                material.specularColor = mix(material.specularColor, vec3(0.12, 0.135, 0.14), facGlass);`)
             .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
                 totalEmissiveRadiance += facEmit;`);
     };
     m.customProgramCacheKey = () => 'orlaFacadeV4';
-    return m;
-}
-
-/** Laje de varanda com topo em reboco claro e forro inferior ripado amadeirado + fita LED suave à noite. */
-function balconySlabMaterial(nightUniform) {
-    const m = new THREE.MeshStandardMaterial({ color: 0xe9e5dc, roughness: 0.8 });
-    m.onBeforeCompile = (sh) => {
-        sh.uniforms.uNightBalc = nightUniform;
-        sh.vertexShader = sh.vertexShader
-            .replace('#include <common>', '#include <common>\nvarying float vSlabNy;\nvarying vec2 vSlabUv;')
-            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSlabNy = normal.y;\nvSlabUv = uv;');
-        sh.fragmentShader = sh.fragmentShader
-            .replace('#include <common>', '#include <common>\nuniform float uNightBalc;\nvarying float vSlabNy;\nvarying vec2 vSlabUv;\nvec3 slabEmit;')
-            .replace('#include <color_fragment>', `#include <color_fragment>
-                slabEmit = vec3(0.0);
-                if (vSlabNy < -0.4) {
-                    float ripa = 0.88 + 0.12 * sin(vSlabUv.x * 95.0);
-                    diffuseColor.rgb = vec3(0.56, 0.39, 0.25) * ripa;
-                    slabEmit = vec3(0.45, 0.26, 0.10) * uNightBalc * 0.38;
-                }`)
-            .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-                totalEmissiveRadiance += slabEmit;`);
-    };
-    m.customProgramCacheKey = () => 'orlaBalconySlabV2';
     return m;
 }
 
@@ -505,6 +488,7 @@ function railMaterial() {
 
 const uNight = { value: 0 };
 let kit = null;
+let skyline = null;
 /** Materiais e geometrias de vida longa: os setores entram e saem, isto fica. */
 function cityKit() {
     if (kit) return kit;
@@ -522,9 +506,7 @@ function cityKit() {
     ]);
     return kit = {
         box, rail,
-        slab: new THREE.BoxGeometry(1, 0.16, 1),
         facade: facadeMaterial(uNight),
-        slabMat: balconySlabMaterial(uNight),
         railMat: railMaterial(),
         tpl: new Map()
     };
@@ -559,8 +541,22 @@ export function createCity(quality) {
     mesh.frustumCulled = false;
     mesh.instanceMatrix.needsUpdate = true;
     mesh.instanceColor.needsUpdate = true;
-    return {
+    const at = new Map(list.map((b, k) => [b, k]));
+    const none = new THREE.Matrix4().makeScale(0, 0, 0);
+    /** Esconde (ou devolve) as caixas dos prédios que têm torre montada. */
+    const cover = (hidden, on) => {
+        for (const b of hidden) {
+            const k = at.get(b);
+            if (k === undefined) continue;
+            mesh.setMatrixAt(k, on ? none : buildingFrame(b, m).multiply(sc.makeScale(b.w, b.h, b.d)));
+            mesh.instanceMatrix.addUpdateRange(k * 16, 16);
+        }
+        mesh.instanceMatrix.needsUpdate = true;
+    };
+    mesh.onAfterRender = () => mesh.instanceMatrix.clearUpdateRanges();
+    return skyline = {
         root: mesh,
+        cover,
         facade: K.facade,
         count: mapped,
         // no mapa (câmera a quilômetros) só entra o que é do mapa: o enchimento fica de fora
@@ -573,32 +569,20 @@ export function createCity(quality) {
     };
 }
 
-/** Nome do edifício em letras de metal sobre a portaria. */
-function nameplate(batch, base, name, y, z, width) {
-    const g = batch.sign(224, 30, width, width * 30 / 224, (c, w, h) => {
-        c.fillStyle = '#efece4';
-        c.fillRect(0, 0, w, h);
-        c.fillStyle = '#4a4030';
-        let size = 22;
-        do c.font = `600 ${size}px Georgia, serif`; while (c.measureText(name).width > w - 12 && --size > 9);
-        c.fillText(name, w / 2, h / 2 + 1);
-    }, { key: `edificio:${name}`, glow: 1.2 });
-    batch.add(g.translate(0, y, z), base.clone(), { real: true, small: true });
-}
-
 /**
- * Detalhe dos prédios do setor que se vê da avenida (1ª fila e quem está a menos de 70 m da
- * calçada): coroamento, marquise, pilares, varandas, jardim de frente e gradil.
+ * Prédios do setor que se veem da avenida. A 1ª fila troca a caixa instanciada por uma torre com
+ * volume (torres.js) e ganha portaria, jardim de frente e gradil (portaria.js); a caixa some só
+ * quando a torre entra na tela. Quem está atrás, a até 70 m da calçada, ganha coroamento.
  */
-export function citySector({ batch, terrain }) {
+export function citySector({ quality, batch, terrain }) {
     const K = cityKit();
     const near = BUILDINGS.filter((b) => b.x >= X_WEST && b.x < X_EAST && (b.first || b.z > warpZ(b.x, ZONES.buildFront) - 70));
     if (!near.length) return null;
     const root = new THREE.Group();
     root.name = 'cityDetail';
     const boxes = new Map();
-    const slabs = [];
-    const rails = [[], [], []];
+    const rails = [];
+    const shell = new Shell();
     const base = new THREE.Matrix4();
     const local = new THREE.Matrix4();
     const q = new THREE.Quaternion();
@@ -610,77 +594,71 @@ export function citySector({ batch, terrain }) {
         if (!list) boxes.set(color, list = []);
         list.push(new THREE.Matrix4().multiplyMatrices(base, local.compose(p.set(x, y, z), q.identity(), sc.set(w, h, d))));
     };
-    const put = (list, x, y, z, sx, sy, sz, tint, ry = 0) => {
-        const m = new THREE.Matrix4().multiplyMatrices(base, local.compose(p.set(x, y, z), q.setFromAxisAngle(UP, ry), sc.set(sx, sy, sz)));
-        list.push({ m, tint });
+    const rail = (x, y, z, w, h, d, ry, kind, tint) => {
+        rails.push({ m: new THREE.Matrix4().multiplyMatrices(base, local.compose(p.set(x, y, z), q.setFromAxisAngle(UP, ry), sc.set(w, h, d))), kind, tint });
     };
     const lawns = [];
     const paths = [];
+    // quem está atrás e aparece entre os da frente também ganha volume, com laterais lisas
+    const deep = quality.id !== 'low';
+    const solid = [];
+    const plants = {};
+    const kits = prepareGarden(quality);
 
     for (const b of near) {
         buildingFrame(b, base);
-        const { w, d, h, seed, tint, kind, floors } = b;
+        const { w, d, h, seed, tint, floors } = b;
         const r = (k) => hash(b.i, 10 + k);
-        const tall = floors >= 5;
-        const accent = ACCENTS[Math.floor(r(0) * ACCENTS.length)];
-
-        // Coroamento arquitetônico: platibanda, casa de máquinas, reservatório e pérgola de cobertura
         const clay = clayRoof(b);
-        pb(w + 0.34, 0.95, d + 0.34, 0, h, 0, tint);
-        // casario com telha: a cobertura fica um palmo acima da platibanda, com beiral
-        if (clay) pb(w + 0.7, 0.14, d + 0.7, 0, h + 0.95, 0, clay);
-        if (tall) {
-            pb(w * 0.34, 3.1, d * 0.38, (r(1) - 0.5) * w * 0.28, h + 0.95, (r(2) - 0.5) * d * 0.2, accent);
-            pb(w * 0.18, 2.2, d * 0.22, (r(3) - 0.5) * w * 0.46, h + 0.95, (r(4) - 0.5) * d * 0.45, 0xc8cac6);
+        const built = b.first || (deep && floors >= 5);
+        if (built) solid.push(b);
+        if (!built) {
+            pb(w + 0.34, 0.95, d + 0.34, 0, h, 0, tint);
+            // casario com telha: a cobertura fica um palmo acima da platibanda, com beiral
+            if (clay) pb(w + 0.7, 0.14, d + 0.7, 0, h + 0.95, 0, clay);
+            if (floors >= 5) {
+                pb(w * 0.34, 3.1, d * 0.38, (r(1) - 0.5) * w * 0.28, h + 0.95, (r(2) - 0.5) * d * 0.2, ACCENTS[Math.floor(r(0) * ACCENTS.length)]);
+                pb(w * 0.18, 2.2, d * 0.22, (r(3) - 0.5) * w * 0.46, h + 0.95, (r(4) - 0.5) * d * 0.45, 0xc8cac6);
+            }
+            continue;
+        }
+        shell.m.copy(base);
+        const tower = raise(shell, b, r, !b.first || quality.id === 'low');
+        for (const it of tower.rails) {
+            const f = it.face;
+            const mid = it.d / 2;
+            rail(f.ox + f.tx * it.u + f.nx * mid, it.v, f.oz + f.tz * it.u + f.nz * mid, it.w, 1.02, it.d, Math.atan2(f.nx, f.nz), it.kind, it.tint);
         }
         if (!b.first) continue;
-        if (tall) {
-            if (r(5) < 0.55) pb(w * 0.88, 0.32, d * 0.68, 0, h + 2.85, -d * 0.08, tint);
-            // Marquise elegante da portaria + pilares frontais
-            const canopyW = Math.min(8.5, w * 0.52);
-            if (!b.shops) pb(canopyW, 0.26, 3.1, 0, FLOOR_H + 0.24, d / 2 + 1.4, 0xedeae2);
-            if (b.name) nameplate(batch, base, b.name, b.shops ? 4.7 : FLOOR_H + 0.75, d / 2 + (b.shops ? 1.72 : 2.92), Math.min(w * 0.7, 6));
-            const reach = kind === 0 ? 1.52 : 0.36;
-            for (const side of [-1, 1]) {
-                pb(0.42, h, reach, side * (w / 2 - 0.21), 0, d / 2 + reach / 2, tint);
-                if (!b.shops) pb(0.36, FLOOR_H + 0.24, 0.36, side * (canopyW * 0.42), 0, d / 2 + 2.6, 0xd8d4ca);
-                if (seed > 0.32) pb(0.36, h, d * 0.22, side * w / 2, 0, -d * 0.12, accent);
-            }
-            if (kind === 0 && seed > 0.32) pb(0.85, h - 3, 1.65, 0, 3, d / 2 + 0.78, tint);
-            for (let j = 0; j < 3; j++) pb(1.15, 0.95, 1.25, j * 1.65 - 1.65, h + 0.95, d * 0.32, 0xc2c0b6);
-            if (r(6) > 0.28) pb(0.11, 3.2 + r(7) * 4.5, 0.11, w * 0.22, h + 0.95, -d * 0.25, 0x9aa0a6);
+        if (clay && floors < 4) {
+            const g = hipRoofGeo(w, d, Math.min(2.4, Math.min(w, d) * 0.24), 0, h + 0.45, 0, 0.5);
+            g.applyMatrix4(base);
+            g.userData.real = true;
+            terrain.ground.add([g], S.tile, 0xc98a70, true);
         }
 
-        // Varandas voltadas para o mar
-        if (tall && kind === 0 && b.look !== LOOK.curtain) {
-            const bays = Math.max(2, Math.round(w / BAY));
-            const continuous = r(8) < 0.62;
-            const bw = w / bays;
-            const depth = 1.3 + r(9) * 0.38;
-            const style = r(10);
-            const railKind = style < 0.45 ? 0 : style < 0.68 ? 1 : 2;
-            const railTint = railKind === 0 ? 0xcfe3e2 : railKind === 1 ? 0x2c3234 : tint;
-            for (let f = 1; f < floors; f++) {
-                const y = f * FLOOR_H;
-                const units = continuous
-                    ? [[0, w * 0.95]]
-                    : Array.from({ length: bays }, (_, k) => [(-w / 2) + bw * (k + 0.5), bw * 0.82]);
-                for (const [cx, sw] of units) {
-                    put(slabs, cx, y, d / 2 + depth / 2, sw, 1, depth, 0xffffff);
-                    put(rails[railKind], cx, y + 0.08, d / 2 + depth / 2 - 0.02, sw, 1.02, depth, railTint);
-                }
-            }
-        }
-
-        // Jardim de frente: do fundo da calçada até a fachada, com caminho da portaria e gradil
+        // frente do lote: do fundo da calçada até a fachada
+        buildingFrame({ ...b, lean: 0 }, base);
         const cs = Math.cos(b.ry);
         const sn = Math.sin(b.ry);
         const faceX = b.x + sn * (d / 2);
         const faceZ = b.z + cs * (d / 2);
-        const walk = warpZ(faceX, ZONES.buildFront);
-        const gap = walk - faceZ;
-        if (gap > 1.2 && gap < 60) {
-            const hw = w / 2 - 0.4;
+        const gap = warpZ(faceX, ZONES.buildFront) - faceZ;
+        const site = {
+            batch, base,
+            rails: { push: (it) => rail(it.x, it.y, it.z - 0.02, it.w, it.h, 0.04, 0, it.kind, it.tint) },
+            halo: (x, y, z, s) => {
+                p.set(x, y, z).applyMatrix4(base);
+                batch.halos.push({ x: p.x, y: p.y, z: unwarpZ(p.x, p.z), s });
+            },
+            plant(kind, variant, x, y, z, scale) {
+                p.set(x, y, z).applyMatrix4(base);
+                (plants[`${kind}:${variant}`] ||= []).push({ x: p.x, y: p.y + 0.02, z: p.z, real: true, rot: hash(b.i, Math.round(x * 13) + 900) * 6.28, scale });
+            }
+        };
+        if (tower.lobby) portaria(site, b, tower.lobby, Math.min(gap, 40), tower.st, r);
+        if (gap > 0.6 && gap < 60) {
+            const hw = w / 2;
             // o canteiro segue o rumo do prédio; só o lado da calçada acompanha a linha dela
             const corner = (u, t) => {
                 const x = faceX + cs * u;
@@ -700,17 +678,11 @@ export function citySector({ batch, terrain }) {
                 g.userData.real = true;
                 list.push(g);
             };
-            quad(-hw, hw, LAND_Y - 0.005, b.shops ? paths : lawns);
-            if (b.shops) continue;
-            quad(-1.3, 1.3, LAND_Y + 0.012, paths);
-            // Gradil do jardim da frente, com vão no acesso da portaria (não segue a inclinação do prédio)
-            const gate = 2.6;
-            const run = (w - gate) / 2;
-            const ferro = seed > 0.3;
-            if (run > 0.6) for (const side of [-1, 1]) {
-                const [fx, fz] = corner(side * (gate / 2 + run / 2), 1);
-                const m = new THREE.Matrix4().compose(p.set(fx, LAND_Y, fz - 0.35), q.setFromAxisAngle(UP, b.ry), sc.set(run, ferro ? 1.7 : 1.05, 0.4));
-                rails[ferro ? 1 : 2].push({ m, tint: ferro ? 0x23282a : tint });
+            quad(-hw, hw, LAND_Y - 0.005, b.shops || floors < 5 || gap < 2.4 ? paths : lawns);
+            const lobby = tower.lobby;
+            if (lobby && floors >= 5) {
+                quad(lobby.u - hw - 1.1, lobby.u - hw + 1.1, LAND_Y + 0.012, paths);
+                if (lobby.garage) quad(lobby.garage[0] - hw, lobby.garage[1] - hw, LAND_Y + 0.012, paths);
             }
         }
     }
@@ -723,26 +695,42 @@ export function citySector({ batch, terrain }) {
     }
     terrain.ground.add(lawns, S.grass);
     terrain.ground.add(paths, S.concrete, 0xcfcac0);
+    for (const t of sideStreets().trees) {
+        if (t.x < X_WEST || t.x >= X_EAST) continue;
+        const kind = t.r < 0.55 ? 'round:0' : t.r < 0.8 ? 'amendoeira:1' : 'ipe:' + (t.r < 0.9 ? 0 : 1);
+        (plants[kind] ||= []).push({ x: t.x, y: LAND_Y, z: t.z, real: true, rot: t.r * 40, scale: 0.62 + ((t.r * 9.7) % 1) * 0.3 });
+    }
+    for (const [id, items] of Object.entries(plants)) {
+        const [kind, v] = id.split(':');
+        root.add(plant(kits[kind][v % kits[kind].length], items));
+    }
 
-    const instanced = (geometry, material, list, cast) => {
-        if (!list.length) return;
-        const mesh = new THREE.InstancedMesh(geometry, material, list.length);
+    if (shell.size) root.add(shell.build(towerSkin(uNight)));
+    if (rails.length) {
+        const mesh = new THREE.InstancedMesh(K.rail, K.railMat, rails.length);
         const col = new THREE.Color();
-        list.forEach((it, k) => {
+        rails.forEach((it, k) => {
             mesh.setMatrixAt(k, it.m);
             col.set(it.tint);
-            col.r += (it.kind || 0) * RAIL_KIND;
+            col.r += it.kind * RAIL_KIND;
             mesh.setColorAt(k, col);
         });
-        mesh.castShadow = cast;
+        mesh.castShadow = false;
         mesh.receiveShadow = true;
         mesh.userData.sharedGeometry = true;
         mesh.userData.reach = 420;
         root.add(mesh);
+    }
+    let shown = false;
+    return {
+        root,
+        update() {
+            if (shown) return;
+            shown = true;
+            skyline?.cover(solid, true);
+        },
+        dispose() {
+            if (shown) skyline?.cover(solid, false);
+        }
     };
-    instanced(K.slab, K.slabMat, slabs, true);
-    rails.forEach((list, k) => list.forEach((it) => { it.kind = k; }));
-    instanced(K.rail, K.railMat, rails.flat(), false);
-    return { root };
 }
-
