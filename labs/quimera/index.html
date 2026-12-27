@@ -5,40 +5,40 @@
     <meta charset="UTF-8">
     <meta name="viewport"
         content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-    <meta name="theme-color" content="#1b1430">
+    <meta name="theme-color" content="#1a1226">
     <title>Quimera — misture cabeças, corpos e acessórios | Diogo Paulino</title>
     <meta name="description"
-        content="Ateliê 3D relaxante de Diogo Paulino: combine cabeça, corpo e acessórios de pirata, marinheiro, astronauta, guerreiro e outros.">
+        content="Ateliê 3D de Diogo Paulino: escolha cabeça, corpo e acessório entre 14 personagens, com um toque por peça, e guarde ou fotografe sua criação.">
     <link rel="canonical" href="https://diogopaulino.com.br/labs/quimera/">
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" type="image/svg+xml" href="/labs/marks/quimera.svg">
     <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/quimera.jpg">
-    <meta property="og:image:alt" content="Personagem em um palco com seletores de roupa e acessórios">
+    <meta property="og:image:alt" content="Personagem 3D no palco ao lado de um painel com miniaturas de cabeças, corpos e acessórios">
     <meta property="og:image:width" content="1280">
     <meta property="og:image:height" content="800">
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
     <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/quimera.jpg">
-    <meta name="twitter:image:alt" content="Personagem em um palco com seletores de roupa e acessórios">
+    <meta name="twitter:image:alt" content="Personagem 3D no palco ao lado de um painel com miniaturas de cabeças, corpos e acessórios">
 
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
     <meta property="og:url" content="https://diogopaulino.com.br/labs/quimera/">
     <meta property="og:title" content="Quimera — misture cabeças, corpos e acessórios | Diogo Paulino">
     <meta property="og:description"
-        content="Ateliê 3D relaxante: pirata, marinheiro, astronauta, guerreiro e mais — misture as peças e invente uma criatura.">
+        content="Misture cabeça, corpo e acessório de 14 personagens 3D com um toque por peça e fotografe sua criação.">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Quimera — misture cabeças, corpos e acessórios | Diogo Paulino">
     <meta name="twitter:description"
-        content="Ateliê 3D relaxante: pirata, marinheiro, astronauta, guerreiro e mais — misture as peças e invente uma criatura.">
+        content="Misture cabeça, corpo e acessório de 14 personagens 3D com um toque por peça e fotografe sua criação.">
 
     <link rel="stylesheet" href="/assets/fonts/fraunces/font.css">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=21">
-    <link rel="stylesheet" href="style.css?v=11">
+    <link rel="stylesheet" href="style.css?v=12">
 
     <script type="importmap">
     {
@@ -56,7 +56,7 @@
           "@type": "WebApplication",
           "name": "Quimera",
           "url": "https://diogopaulino.com.br/labs/quimera/",
-          "description": "Ateliê 3D relaxante de Diogo Paulino: combine cabeça, corpo e acessórios de pirata, marinheiro, astronauta, guerreiro e outros.",
+          "description": "Ateliê 3D de Diogo Paulino: escolha cabeça, corpo e acessório entre 14 personagens, com um toque por peça, e guarde ou fotografe sua criação.",
           "applicationCategory": "GameApplication",
           "operatingSystem": "Any",
           "inLanguage": "pt-BR",
@@ -98,145 +98,68 @@
 
 <body>
     <main class="shell">
-        <header data-lab-header data-title="Quimera" data-back-label="Labs">
-            <template data-slot="logo">
-                <div class="app-logo">
-                    <img class="lab-mark" src="/labs/marks/quimera.svg" width="24" height="24" alt="">
-                    <span>Quimera</span>
-                </div>
-            </template>
-            <template data-slot="actions">
-                <button id="rotateBtn" class="icon-btn" type="button" aria-pressed="true" title="Autorrotação"
-                    aria-label="Autorrotação da plataforma">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M21 12a9 9 0 1 1-3-6.7" />
-                        <path d="M21 3v6h-6" />
-                    </svg>
-                </button>
-                <button id="frameBtn" class="icon-btn" type="button" aria-pressed="false" title="Close no busto (C)"
-                    aria-label="Alternar entre corpo inteiro e close no busto">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <circle cx="12" cy="8" r="4" />
-                        <path d="M4 21a8 8 0 0 1 16 0" />
-                    </svg>
-                </button>
-                <button id="muteBtn" class="icon-btn" type="button" aria-pressed="false" title="Mudo (M)"
-                    aria-label="Alternar som">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                        <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-                    </svg>
-                </button>
-                <button id="fullscreen" class="icon-btn" type="button" aria-label="Tela cheia" title="Tela cheia (F)">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path
-                            d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
-                    </svg>
-                </button>
-            </template>
-        </header>
-
-        <canvas id="scene" aria-label="Personagem 3D para misturar cabeça, corpo e acessórios"></canvas>
-
-        <div id="loading" class="loading" role="status">
-            <div class="loading-orb" aria-hidden="true"></div>
-            <p id="loadingText">Acendendo as lanternas…</p>
-            <!-- Fallback: se o WebGL falhar ou o carregamento passar do prazo, sempre há uma saída. -->
-            <button id="reloadBtn" class="btn" type="button" hidden>Tentar de novo</button>
-        </div>
-
-        <aside class="hud-left" aria-label="Combinação atual">
-            <p class="eyebrow" id="mixKicker">Quimera livre</p>
-            <h2 id="mixTitle">Pirata · Marinheiro · Astronauta</h2>
-            <p class="meta-line">Use as setas ‹ › ou toque no boneco para trocar · arraste para girar</p>
-            <!-- Guardar a criação: foto em PNG e link que remonta a mesma combinação (#cabeca-corpo-acessorio). -->
-            <div class="mix-actions">
-                <button id="photoBtn" class="chip-btn" type="button" title="Salvar foto (P)" aria-label="Salvar uma foto do personagem">
-                    <span aria-hidden="true"><svg width="16" height="16" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg></span><span class="chip-label">Foto</span>
-                </button>
-                <button id="shareBtn" class="chip-btn" type="button" title="Compartilhar link (L)" aria-label="Compartilhar o link desta combinação">
-                    <span aria-hidden="true"><svg width="16" height="16" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 6l2-2a6 6 0 0 1 8 8l-2 2M6 10l-2 2a6 6 0 0 0 8 8l2-2M9 15l6-6"/></svg></span><span class="chip-label">Compartilhar</span>
-                </button>
-                <button id="collectionBtn" class="chip-btn chip-icon" type="button" title="Minha coleção (G)" aria-label="Minha coleção" aria-haspopup="dialog">
-                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h12v18l-6-4-6 4z" /></svg>
-                </button>
-                <!-- Desfazer: volta à combinação anterior (útil depois de uma Surpresa sem querer). -->
-                <button id="undoBtn" class="chip-btn chip-icon" type="button" title="Desfazer (Ctrl+Z ou U)" aria-label="Desfazer a última troca" disabled>
-                    <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span class="chip-label">Desfazer</span>
-                </button>
-            </div>
-            <div class="readout">
-                <span><i>combinações</i><strong id="comboRead">2.744</strong></span>
-                <span><i>kits</i><strong>14</strong></span>
-            </div>
-        </aside>
-
-        <section class="dock" aria-label="Peças">
-            <div class="slot" data-slot-ui="head">
-                <p class="slot-name">Cabeça</p>
-                <div class="slot-row">
-                    <button type="button" class="step" data-slot="head" data-step="-1" aria-label="Cabeça anterior">‹</button>
-                    <div class="slot-face">
-                        <span data-slot-label="head">🏴‍☠️ Pirata</span>
-                        <label class="sr-only" for="sel-head">Escolher cabeça</label>
-                        <select id="sel-head" data-slot-select="head"></select>
+        <section class="stage" aria-label="Palco">
+            <header data-lab-header data-title="Quimera" data-back-label="Labs">
+                <template data-slot="logo">
+                    <div class="app-logo">
+                        <img class="lab-mark" src="/labs/marks/quimera.svg" width="24" height="24" alt="">
+                        <span>Quimera</span>
                     </div>
-                    <button type="button" class="step" data-slot="head" data-step="1" aria-label="Próxima cabeça">›</button>
-                </div>
+                </template>
+                <template data-slot="actions">
+                    <button id="muteBtn" class="lab-icon-btn" type="button" aria-pressed="true" title="Som (M)" aria-label="Som">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="on" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a9 9 0 0 1 0 12"/><path class="off" d="m16 9.5 5 5m0-5-5 5"/></svg>
+                    </button>
+                </template>
+            </header>
+
+            <canvas id="scene" aria-label="Personagem 3D. Arraste para girar; toque na cabeça, no corpo ou no acessório para abrir as peças"></canvas>
+
+            <div id="loading" class="loading" role="status">
+                <div class="loading-ring" aria-hidden="true"></div>
+                <p id="loadingText">Acendendo o palco…</p>
+                <!-- Se o WebGL falhar, sempre há uma saída. -->
+                <button id="reloadBtn" class="btn" type="button" hidden>Tentar de novo</button>
             </div>
-            <div class="slot" data-slot-ui="body">
-                <p class="slot-name">Corpo</p>
-                <div class="slot-row">
-                    <button type="button" class="step" data-slot="body" data-step="-1" aria-label="Corpo anterior">‹</button>
-                    <div class="slot-face">
-                        <span data-slot-label="body">⚓ Marinheiro</span>
-                        <label class="sr-only" for="sel-body">Escolher corpo</label>
-                        <select id="sel-body" data-slot-select="body"></select>
-                    </div>
-                    <button type="button" class="step" data-slot="body" data-step="1" aria-label="Próximo corpo">›</button>
-                </div>
-            </div>
-            <div class="slot" data-slot-ui="accessory">
-                <p class="slot-name">Acessório</p>
-                <div class="slot-row">
-                    <button type="button" class="step" data-slot="accessory" data-step="-1"
-                        aria-label="Acessório anterior">‹</button>
-                    <div class="slot-face">
-                        <span data-slot-label="accessory">🚀 Astronauta</span>
-                        <label class="sr-only" for="sel-accessory">Escolher acessório</label>
-                        <select id="sel-accessory" data-slot-select="accessory"></select>
-                    </div>
-                    <button type="button" class="step" data-slot="accessory" data-step="1"
-                        aria-label="Próximo acessório">›</button>
-                </div>
-            </div>
-            <div class="dock-actions">
-                <button id="randomBtn" class="btn" type="button" aria-label="Surpresa: mistura aleatória" title="Surpresa (R)"><span aria-hidden="true">🎲</span><span class="btn-label">Surpresa</span></button>
-                <button id="themeBtn" class="btn ghost" type="button" aria-label="Conjunto: as três peças do mesmo kit" title="Conjunto (T)"><span aria-hidden="true">✨</span><span class="btn-label">Conjunto</span></button>
-            </div>
+
+            <p id="mixTitle" class="caption" aria-live="polite"></p>
+            <p id="toast" class="toast" role="status" data-show="false"></p>
         </section>
 
-        <p class="hint"><span><kbd>R</kbd> surpresa</span> <span><kbd>T</kbd> conjunto</span>
-            <span><kbd>←→</kbd> cabeça</span> <span><kbd>↑↓</kbd> corpo</span> <span><kbd>Q</kbd><kbd>E</kbd> acessório</span>
-            <span><kbd>C</kbd> close</span> <span><kbd>U</kbd> desfaz</span> <span><kbd>H</kbd> esconde UI</span></p>
-
-        <dialog id="collection" aria-labelledby="collectionTitle">
-            <div class="collection-line">
-                <h2 id="collectionTitle">Minha coleção</h2>
-                <button class="chip-btn chip-icon" id="closeCollection" type="button" aria-label="Fechar coleção">×</button>
+        <section class="panel" aria-label="Peças">
+            <div class="tabs" role="tablist" aria-label="Tipo de peça">
+                <button type="button" role="tab" data-tab="kit" aria-controls="tiles" id="tab-kit">Kits</button>
+                <button type="button" role="tab" data-tab="head" aria-controls="tiles" id="tab-head">Cabeça</button>
+                <button type="button" role="tab" data-tab="body" aria-controls="tiles" id="tab-body">Corpo</button>
+                <button type="button" role="tab" data-tab="accessory" aria-controls="tiles" id="tab-accessory">Acessório</button>
+                <button type="button" role="tab" data-tab="saved" aria-controls="tiles" id="tab-saved">Salvos</button>
             </div>
-            <p id="collectionStatus" role="status"></p>
-            <button class="btn" id="saveMix" type="button">Guardar combinação</button>
-            <ol id="collectionList"></ol>
-            <button class="chip-btn" id="originalMix" type="button">Voltar ao original</button>
-        </dialog>
-        <p id="toast" class="toast" role="status" aria-live="polite" data-show="false"></p>
-
-        <footer data-lab-footer data-home-href="/"></footer>
+            <!-- Preenchido por main.js: uma miniatura por peça da aba aberta. -->
+            <div id="tiles" class="tiles" role="tabpanel" aria-labelledby="tab-kit"></div>
+            <div class="actions">
+                <button id="undoBtn" class="tool" type="button" title="Desfazer (U)" aria-label="Desfazer" disabled>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+                </button>
+                <button id="randomBtn" class="btn" type="button" title="Mistura aleatória (R)">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3.5c5.5 0 5.5 10 11 10H21M3 17h3.5c1.8 0 3-1 4-2.4M13.5 9.4C14.5 8 15.7 7 17.5 7H21"/><path d="m18 4 3 3-3 3M18 14l3 3-3 3"/></svg>
+                    <span>Surpresa</span>
+                </button>
+                <button id="saveBtn" class="tool" type="button" aria-pressed="false" title="Guardar (G)" aria-label="Guardar combinação">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20S4 15.2 4 9.400A4.4 4.4 0 0 1 12 6.900a4.4 4.4 0 0 1 8 2.500C20 15.2 12 20 12 20z"/></svg>
+                </button>
+                <button id="photoBtn" class="tool" type="button" title="Foto (P)" aria-label="Tirar foto">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h4l1.8-3h6.400L17 8h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg>
+                </button>
+                <button id="shareBtn" class="tool" type="button" title="Copiar link (L)" aria-label="Compartilhar link">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6l2-2a5.7 5.7 0 0 1 8 8l-2 2M14 18l-2 2a5.7 5.7 0 0 1-8-8l2-2M9 15l6-6"/></svg>
+                </button>
+            </div>
+            <footer data-lab-footer data-home-href="/"></footer>
+        </section>
     </main>
 
     <script src="/labs/shared.js?v=20" defer></script>
-    <script type="module" src="./src/main.js?v=86"></script>
+    <script type="module" src="./src/main.js?v=87"></script>
 </body>
 
 </html>

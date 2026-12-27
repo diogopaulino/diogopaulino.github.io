@@ -1,7 +1,7 @@
 /**
  * Mobiliário urbano e de praia da orla de Santos:
  *   - Postes da avenida, globos do calçadão/passeio e torres de refletor da areia;
- *   - Bancos de madeira e ferro, lixeiras, relógios/termômetros digitais da orla (27°C);
+ *   - Bancos de madeira e ferro e lixeiras (relógio digital, placas e fiação em avenida.js);
  *   - Quiosques duplos de concreto com nome real, balcão, geladeiras e mesas (kiosks.js);
  *   - Os 7 postos de salvamento numerados, com torre de observação, escada e mastro;
  *   - Barracas de lona na areia, cadeirões de guarda-vidas, carrinhos e bancas de jornal;
@@ -33,7 +33,7 @@ import { surf, timber, steel, glass, lit, cloth } from './batch.js';
 import { LAMPS, beachRowAt, floodAt } from './lights.js';
 import {
     ZONES, CANALS, BEACHES, LAND_Y, GARDEN_KEEPOUT, PLATFORMS, groundY, shoreline, X_WEST, X_EAST, SECTOR_SEED, S0, N0,
-    warpZ, unwarpZ, bandScale, gardenKind, hasSand
+    warpZ, unwarpZ, bandScale, gardenKind, hasSand, crossingAt, MOUTHS
 } from './config.js';
 import { REAL } from './orla-real.js';
 import { gardenPathA, openingsIn, CROSSINGS } from './terrain.js';
@@ -257,7 +257,15 @@ const TENTS = (() => {
     return list.filter((t) => t.z > ZONES.sandTop + 2 && t.z < ZONES.waterline - 20);
 })();
 /** Pontos de ônibus da avenida: [x, lado] com lado −1 = calçada dos prédios, +1 = calçadão. */
-export const BUS_STOPS = REAL.infra.bus_stop.filter((b) => Math.abs(b[1]) < 30).map((b) => ({ x: b[0] - S0, side: b[1] < 0 ? -1 : 1 }));
+// o abrigo de 4,5 m não cai na faixa, na boca de rua nem no retorno: anda até 14 m para o lado livre
+export const BUS_STOPS = REAL.infra.bus_stop.filter((b) => Math.abs(b[1]) < 30).map((b) => {
+    const side = b[1] < 0 ? -1 : 1;
+    const x0 = b[0] - S0;
+    for (let d = 0; d <= 14; d++) for (const x of [x0 + d, x0 - d]) {
+        if (crossingAt(x, 6.2) === null && (side > 0 || !MOUTHS.some((m) => Math.abs(m.x - x) < m.half + 3.2))) return { x, side };
+    }
+    return { x: x0, side };
+});
 
 /** Duplica a face com a normal invertida: lona e tecido vistos por baixo sem DoubleSide. */
 export function twoSided(g, inner = 0.62) {
@@ -483,31 +491,49 @@ function templates(batch) {
     const T = batch.kit = {};
 
     // ---------- iluminação pública (passo e altura vêm de LAMPS, que alimenta o shader) ----------
+    // Avenida: mastro de 13 m, asa de gaivota côncava com duas luminárias em cada ponta e dois
+    // tirantes do topo até elas; os 2 m de baixo são caiados.
+    const MAST = 0xa9aeac;
     T.avenuePole = [
-        steel(P.cyl(0.085, 0.15, 9.2, 0, 4.6, 0, GALV, 8), 0.5),
-        P.cyl(0.24, 0.28, 0.3, 0, 0.15, 0, 0x8d8a82, 8),
-        steel(P.tube([[0, 8.6, 0], [0, 9.32, 0.6], [0, 9.5, 1.8], [0, 9.46, 3.0]], 0.05, GALV), 0.5),
-        steel(P.tube([[0, 8.6, 0], [0, 9.32, -0.6], [0, 9.5, -1.8], [0, 9.46, -3.0]], 0.05, GALV), 0.5)
+        surf(P.cyl(0.07, 0.15, 10.9, 0, 7.4, 0, MAST, 12), 0.5, 0.2),
+        surf(P.cyl(0.152, 0.165, 1.95, 0, 0.98, 0, 0xe9e7df, 12), 0.85),
+        surf(P.cyl(0.26, 0.3, 0.2, 0, 0.1, 0, 0x8d8a82, 12), 0.9),
+        surf(P.cyl(0.13, 0.13, 0.34, 0, 9.55, 0, MAST, 12), 0.5, 0.2)
     ];
     for (const s of [-1, 1]) {
-        T.avenuePole.push(steel(P.box(0.32, 0.09, 0.92, 0, 9.44, s * 3.3, 0x4a5157), 0.5), lit(P.box(0.24, 0.03, 0.66, 0, 9.385, s * 3.35, 0xfff3dc), 13));
+        T.avenuePole.push(
+            surf(P.tube([[0, 9.55, 0], [0, 9.42, s * 0.9], [0, 9.55, s * 2.0], [0, 9.98, s * 3.55]], 0.055, MAST, 7), 0.5, 0.2),
+            surf(P.cyl(0.012, 0.012, 4.45, 0, 11.42, s * 1.68, 0x7c8283, 4, s * -0.858), 0.5, 0.3)
+        );
+        for (const [z, y, rx] of [[2.35, 9.63, 0.24], [3.3, 9.92, 0.3]]) {
+            T.avenuePole.push(surf(P.box(0.3, 0.1, 0.78, 0, y, s * z, 0x5b6164, 0, s * -rx), 0.45, 0.2), lit(P.box(0.22, 0.03, 0.58, 0, y - 0.062, s * (z + 0.02), 0xfff3dc, 0, s * -rx), 13));
+        }
     }
+    // Calçadão: poste preto de 4,5 m com dois refletores em asa, virados para baixo
     T.walkPole = [
-        steel(P.cyl(0.05, 0.075, 3.7, 0, 2.2, 0, DARK, 8), 0.5),
-        steel(P.cyl(0.085, 0.16, 0.62, 0, 0.31, 0, DARK, 10), 0.5),
-        steel(P.cyl(0.075, 0.075, 0.06, 0, 0.66, 0, DARK, 10), 0.5),
-        steel(P.cyl(0.13, 0.05, 0.16, 0, 4.13, 0, DARK, 10), 0.5),
-        lit(P.sphere(0.21, 0, 4.42, 0, 0xfbf6ea, 1, 1, 1, 12, 9), 10, 0.22),
-        steel(P.cyl(0.03, 0.12, 0.07, 0, 4.63, 0, DARK, 10), 0.5)
+        steel(P.cyl(0.05, 0.062, 4.3, 0, 2.35, 0, DARK, 10), 0.55),
+        steel(P.cyl(0.075, 0.14, 0.42, 0, 0.21, 0, DARK, 10), 0.55),
+        steel(P.sphere(0.06, 0, 4.55, 0, DARK), 0.55)
     ];
+    for (const s of [-1, 1]) {
+        T.walkPole.push(
+            steel(P.tube([[s * 0.04, 4.28, 0], [s * 0.36, 4.24, 0], [s * 0.72, 4.42, 0]], 0.026, DARK, 6), 0.55),
+            steel(P.tube([[s * 0.04, 3.96, 0], [s * 0.2, 4.0, 0], [s * 0.38, 4.23, 0]], 0.018, DARK, 5), 0.55),
+            steel(P.box(0.62, 0.045, 0.3, s * 0.72, 4.47, 0, DARK, 0, 0, s * 0.3), 0.5),
+            lit(P.box(0.5, 0.02, 0.22, s * 0.725, 4.437, 0, 0xfbf6ea, 0, 0, s * 0.3), 10, 0.22)
+        );
+    }
+    // Praia: mastro de concreto de 19 m com oito projetores em duas fileiras
     T.tower = [
-        steel(P.cyl(0.11, 0.24, 15.2, 0, 7.6, 0, 0xb9bfc4, 10), 0.45),
-        P.cyl(0.34, 0.38, 0.5, 0, 0.25, 0, 0xbdb9af, 10),
-        steel(P.box(1.9, 0.09, 0.09, 0, 15.1, 0.05, 0x8d959b), 0.45),
-        steel(P.box(1.9, 0.09, 0.09, 0, 14.45, 0.05, 0x8d959b), 0.45)
+        surf(P.cyl(0.13, 0.27, 17, 0, 10.5, 0, 0xa7a79f, 12), 0.88),
+        surf(P.cyl(0.275, 0.29, 2, 0, 1, 0, 0xe9e7df, 12), 0.88),
+        surf(P.cyl(0.4, 0.44, 0.3, 0, 0.15, 0, 0xbdb9af, 12), 0.9),
+        steel(P.box(2.5, 0.09, 0.09, 0, 18.75, 0.05, 0x8d959b), 0.45),
+        steel(P.box(2.5, 0.09, 0.09, 0, 18.05, 0.05, 0x8d959b), 0.45),
+        steel(P.box(0.06, 1.0, 0.06, -1.0, 18.4, 0.02, 0x8d959b), 0.45), steel(P.box(0.06, 1.0, 0.06, 1.0, 18.4, 0.02, 0x8d959b), 0.45)
     ];
-    for (const x of [-0.7, 0, 0.7]) for (const y of [15.1, 14.45]) {
-        T.tower.push(P.box(0.44, 0.36, 0.16, x, y, 0.16, DARK, 0, 0.62), lit(P.box(0.36, 0.28, 0.02, x, y - 0.05, 0.255, 0xf6faff, 0, 0.62), 14));
+    for (const x of [-1.05, -0.35, 0.35, 1.05]) for (const y of [18.75, 18.05]) {
+        T.tower.push(P.box(0.5, 0.42, 0.18, x, y, 0.18, DARK, 0, 0.62), lit(P.box(0.42, 0.34, 0.02, x, y - 0.055, 0.285, 0xf6faff, 0, 0.62), 14));
     }
     T.poolGeo = new THREE.PlaneGeometry(1, 1);
     T.poolGeo.rotateX(-Math.PI / 2);
@@ -516,23 +542,6 @@ function templates(batch) {
         blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4
     });
 
-    // ---------- relógios / termômetros digitais clássicos da orla de Santos ----------
-    {
-        const face = batch.sign(256, 96, 0.86, 0.42, (g, w, h) => {
-            g.fillStyle = '#0c1114';
-            g.fillRect(0, 0, w, h);
-            g.fillStyle = '#ffb844';
-            g.font = 'bold 34px monospace';
-            g.fillText('27°C · SANTOS', w / 2, h / 2 + 2);
-        }, { glow: 5, rough: 0.25, key: 'relogio' });
-        T.clock = [
-            steel(P.cyl(0.08, 0.1, 2.7, 0, 1.35, 0, DARK, 8), 0.5),
-            P.box(0.96, 0.56, 0.14, 0, 2.95, 0, 0x1e242a),
-            P.box(1.02, 0.08, 0.18, 0, 3.26, 0, 0x185494),
-            face.clone().translate(0, 2.95, 0.075),
-            face.rotateY(Math.PI).translate(0, 2.95, -0.075)
-        ];
-    }
     // totem azul da ciclovia (referência de posição para quem pedala)
     T.totem = [
         P.box(0.22, 1.5, 0.1, 0, 0.75, 0, 0x1d5fa6), P.box(0.24, 0.1, 0.12, 0, 1.52, 0, 0x154a84),
@@ -858,16 +867,47 @@ function templates(batch) {
         g.font = '11px Arial, sans-serif';
         g.fillText('orla dos jardins', w / 2, 129);
     }, { glow: 4, rough: 0.15, key: 'abrigo' });
-    const stopGeo = [
-        P.box(4.3, 0.09, 1.7, 0, 2.52, 0.05, 0x2f3a44), P.box(4.34, 0.16, 0.06, 0, 2.5, 0.9, 0x1c5fa8),
-        steel(P.box(2.74, 0.05, 0.05, -0.62, 2.33, -0.7, 0x4a5258)), steel(P.box(2.74, 0.05, 0.05, -0.62, 0.52, -0.7, 0x4a5258)),
-        P.box(1.22, 1.8, 0.12, 1.38, 1.42, -0.68, 0x3a4249), ad.clone().translate(1.38, 1.42, -0.612), ad.rotateY(Math.PI).translate(1.38, 1.42, -0.748),
-        lit(P.box(3.6, 0.03, 0.12, 0, 2.46, 0.2, 0xffffff), 5)
-    ];
-    for (const x of [-2.0, 0.74, 2.0]) stopGeo.push(steel(P.box(0.07, 2.5, 0.07, x, 1.25, -0.7, 0x4a5258)));
-    for (let k = 0; k < 3; k++) stopGeo.push(timber(P.box(2.5, 0.03, 0.1, -0.62, 0.48, -0.48 + k * 0.125, WOOD)));
-    stopGeo.push(steel(P.box(0.05, 0.46, 0.3, -1.6, 0.24, -0.36, 0x4a5258)), steel(P.box(0.05, 0.46, 0.3, 0.36, 0.24, -0.36, 0x4a5258)));
-    T.stop = stopGeo;
+    // cobertura branca fina e curva sobre dois pórticos, banco, vidro no fundo e painel de anúncio
+    const roof = [];
+    const ROOF = [[-0.86, 2.4], [-0.5, 2.5], [-0.05, 2.56], [0.45, 2.55], [0.92, 2.46]];
+    for (let k = 0; k < ROOF.length - 1; k++) {
+        const [[z0, y0], [z1, y1]] = [ROOF[k], ROOF[k + 1]];
+        roof.push(surf(P.box(4.5, 0.045, Math.hypot(z1 - z0, y1 - y0) + 0.012, 0, (y0 + y1) / 2, (z0 + z1) / 2, 0xf3f3ef, 0, -Math.atan2(y1 - y0, z1 - z0)), 0.4));
+    }
+    const FRAME = 0x6d7477;
+    const shelter = (frame, cover) => {
+        const parts = [
+            ...cover, surf(P.box(4.5, 0.07, 0.05, 0, 2.455, 0.93, frame), 0.5, 0.2),
+            surf(P.box(2.74, 0.05, 0.05, -0.62, 2.33, -0.7, frame), 0.5, 0.2), surf(P.box(2.74, 0.05, 0.05, -0.62, 0.52, -0.7, frame), 0.5, 0.2),
+            P.box(1.22, 1.8, 0.12, 1.38, 1.42, -0.68, 0x3a4249), ad.clone().translate(1.38, 1.42, -0.612), ad.clone().rotateY(Math.PI).translate(1.38, 1.42, -0.748),
+            lit(P.box(3.6, 0.03, 0.1, 0, 2.44, 0.1, 0xffffff), 5)
+        ];
+        for (const x of [-2.0, 0.74, 2.0]) parts.push(surf(P.cyl(0.045, 0.045, 2.42, x, 1.21, -0.7, frame, 10), 0.5, 0.2), surf(P.tube([[x, 2.34, -0.7], [x, 2.46, -0.4], [x, 2.5, 0.2], [x, 2.44, 0.9]], 0.032, frame, 6), 0.5, 0.2));
+        for (let k = 0; k < 3; k++) parts.push(timber(P.box(2.5, 0.03, 0.1, -0.62, 0.48, -0.48 + k * 0.125, WOOD)));
+        parts.push(surf(P.box(0.05, 0.46, 0.3, -1.6, 0.24, -0.36, frame), 0.5, 0.2), surf(P.box(0.05, 0.46, 0.3, 0.36, 0.24, -0.36, frame), 0.5, 0.2));
+        // haste do ponto, com a placa azul do ônibus
+        parts.push(surf(P.cyl(0.03, 0.03, 2.9, 2.75, 1.45, 0.55, FRAME, 8), 0.5, 0.2), stopSign.clone().rotateY(Math.PI / 2).translate(2.768, 2.6, 0.55), stopSign.clone().rotateY(-Math.PI / 2).translate(2.732, 2.6, 0.55));
+        return parts;
+    };
+    const stopSign = batch.sign(64, 80, 0.44, 0.55, (g, w, h) => {
+        g.fillStyle = '#1550a0';
+        g.fillRect(0, 0, w, h);
+        g.fillStyle = '#ffffff';
+        g.fillRect(12, 14, 40, 40);
+        g.fillStyle = '#16181a';
+        g.fillRect(18, 19, 28, 24);
+        g.fillStyle = '#ffffff';
+        g.fillRect(21, 24, 22, 9);
+        g.fillStyle = '#16181a';
+        g.fillRect(20, 43, 6, 6);
+        g.fillRect(38, 43, 6, 6);
+        g.fillStyle = '#ffffff';
+        g.font = 'bold 13px Arial, sans-serif';
+        g.fillText('ÔNIBUS', w / 2, 67);
+    }, { key: 'ponto' });
+    T.stop = shelter(FRAME, roof);
+    // em frente à Escolástica Rosa a estrutura é verde
+    T.stopGreen = shelter(0x1f6b45, roof.map((g) => g.clone()));
     T.stopPane = new THREE.BoxGeometry(2.64, 1.76, 0.012).translate(-0.62, 1.425, -0.7);
     T.stopGlass = new THREE.MeshStandardMaterial({ color: 0xa9c4c6, transparent: true, opacity: 0.2, roughness: 0.04, metalness: 0.1, envMapIntensity: 1.6, depthWrite: false });
 
@@ -934,7 +974,7 @@ export function createProps(quality, terrain, batch) {
     for (const [x] of lattice(LAMPS.avenue.step, LAMPS.avenue.x0)) {
         const z = LAMPS.avenue.z;
         avenue.push({ x, y: LAND_Y, z });
-        for (const s of [-1, 1]) halos.push({ x, y: LAND_Y + 9.3, z: z + s * 3.3, s: 2.2 });
+        for (const s of [-1, 1]) halos.push({ x, y: LAND_Y + 9.75, z: z + s * 2.85, s: 2.4 });
     }
     for (const row of [LAMPS.walk, LAMPS.beach]) {
         for (const [x] of lattice(row.step, row.x0)) {
@@ -950,12 +990,11 @@ export function createProps(quality, terrain, batch) {
     for (const [x] of lattice(LAMPS.flood.step, LAMPS.flood.x0)) {
         if (!floodAt(x)) continue;
         towers.push({ x, y: LAND_Y, z: LAMPS.flood.z });
-        halos.push({ x, y: LAND_Y + 14.8, z: LAMPS.flood.z + 0.4, s: 4.6 });
+        halos.push({ x, y: LAND_Y + 18.4, z: LAMPS.flood.z + 0.4, s: 5 });
     }
     batch.add(T.tower, towers);
 
-    // relógios a cada ~780 m e totens azuis da ciclovia a cada 51 m (96 em 4,9 km)
-    batch.add(T.clock, lattice(780, 95).filter(([x]) => !inCanal(x, 6)).map(([x]) => ({ x, y: LAND_Y, z: ZONES.bike[1] + 0.35 })));
+    // totens azuis da ciclovia a cada 51 m (96 em 4,9 km)
     batch.add(T.totem, lattice(51, 12).filter(([x]) => gardenKind(x) === 0 && !inCanal(x, 4))
         .map(([x]) => ({ x, y: LAND_Y, z: ZONES.bike[1] + 0.22, ry: Math.PI / 2 })), { small: true });
 
@@ -972,7 +1011,7 @@ export function createProps(quality, terrain, batch) {
     // malha de 17 m: soma 658 bancos e 400 lixeiras na orla inteira, a conta da Prefeitura
     for (const [x, k] of lattice(17, 9)) {
         if (inCanal(x, 3)) continue;
-        if (!CROSSINGS.some((c) => Math.abs(c - x) < 3)) benches.push({ x, y: LAND_Y, z: ZONES.walk[0] + 0.7, ry: 0 });
+        if (!CROSSINGS.some((c) => Math.abs(c - x) < 3.6)) benches.push({ x, y: LAND_Y, z: ZONES.walk[0] + 0.7, ry: 0 });
         if (mod(k, 2) === 0 && !nearOpening(x + 8.5, 3) && gardenKind(x + 8.5) !== 2 && !taken(x + 8.5, ZONES.promenade[0] + 0.8, 0)) {
             benches.push({ x: x + 8.5, y: LAND_Y, z: ZONES.promenade[0] + 0.8, ry: 0 });
         }
@@ -1172,7 +1211,9 @@ export function createProps(quality, terrain, batch) {
     const stops = inRange(BUS_STOPS).filter((b) => !inCanal(b.x, 14)).map((b) => (b.side < 0
         ? { x: b.x, y: LAND_Y, z: ZONES.cityWalk[1] - 0.9, ry: 0 }
         : { x: b.x, y: LAND_Y, z: ZONES.walk[0] + 0.3, ry: Math.PI }));
-    batch.add(T.stop, stops);
+    const green = (b) => Math.abs(b.x + S0 - 5046) < 30;
+    batch.add(T.stop, stops.filter((b) => !green(b)));
+    batch.add(T.stopGreen, stops.filter(green));
     if (stops.length) {
         const panes = instances(T.stopPane, T.stopGlass, stops, { cast: false });
         panes.name = 'abrigoVidro';

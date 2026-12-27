@@ -9,23 +9,23 @@ function keyboard() {
     };
 }
 
-export function jungleLevel(game) {
+// Atravessa telas do Jungle Run com o teclado, seguindo o piloto que planeja cada uma.
+export async function jungleTrail(lab, rooms) {
+    const { plan } = await import('/tests/jungle-pilot.mjs');
+    const codes = [[1, 'ArrowLeft'], [2, 'ArrowRight'], [4, 'ArrowUp'], [8, 'ArrowDown'], [16, 'Space']];
     const press = keyboard();
-    let jump = false;
-    for (let frame = 0; frame < 9000 && game.state === 'playing'; frame++) {
-        const p = game.player;
-        const obstacle = game.obstacles.some(o => {
-            const left = o.type === 'pit' ? o.x : o.x - o.hitWidth / 2;
-            return left > p.x - 16 && left < p.x + 94;
-        });
-        if (p.onVine || p.onTree) jump = !jump;
-        else if (p.onGround) jump = obstacle;
-        else jump = p.vy < 0 && jump;
-        press(jump ? ['KeyD', 'Space'] : ['KeyD']);
-        game.gameLoop({ deltaTime: 1 });
+    lab.loop.stop();
+    while (lab.game.pose !== 'ground') lab.advance();
+    for (let i = 0; i < rooms; i++) {
+        for (const input of plan(lab.game, 'right') ?? []) {
+            press(codes.filter(([bit]) => input & bit).map(([, code]) => code));
+            lab.advance();
+        }
     }
     press([]);
-    return { state: game.state, level: game.currentLevel.id };
+    lab.loop.start();
+    const { room, count, lives, score } = lab.game;
+    return { room: room.index, count, lives, score };
 }
 
 // No WebGL por software, o RAF concorreria com os passos de 1/60 s dos pilotos.
