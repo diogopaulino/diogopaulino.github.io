@@ -19,6 +19,8 @@ import { updateWind } from '../../shared/gfx/flora.js';
 import { lerp } from '../../shared/gfx/core.js';
 import { DAY_STOPS, SEA_DEPTH_GLSL, SUN_DECLINATION, WALK, PLACES, warpZ, sectorOf } from './config.js';
 import { updateTerrain } from './terrain.js';
+import { loadGroundPhotos } from './ground.js';
+import { loadFlora } from './flora.js';
 import { prepareGarden } from './garden.js';
 import { StaticBatch } from './batch.js';
 import { lightScene, orlaProfile } from './lights.js';
@@ -68,7 +70,7 @@ export class World {
             onProgress?.(p, text);
             await nextFrame();
             const t0 = performance.now();
-            fn();
+            await fn();
             this.timing[text] = Math.round(performance.now() - t0);
         };
 
@@ -117,6 +119,8 @@ export class World {
 
         // o mar lê a linha d'água real do mesmo corte que posiciona os postes (lights.js)
         this.ocean.uniforms.uOrlaProfile = orlaProfile;
+
+        await step(0.19, 'Pedra portuguesa, asfalto e areia…', () => Promise.all([loadGroundPhotos(q.id === 'low'), loadFlora(q.id === 'low')]));
 
         await step(0.22, 'Mudas, bancos e quiosques…', () => {
             this.batch = new StaticBatch();

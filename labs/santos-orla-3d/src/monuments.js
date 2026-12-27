@@ -301,6 +301,16 @@ const WORKS = {
     },
     iemanja: ({ batch }) => [P.cyl(1.5, 1.6, 0.5, 0, 0.25, 0, 0xdfe9ec, 24), P.box(0.9, 0.9, 0.9, 0, 0.9, 0, 0xf0eee8), plaque(batch, 'iemanja', ['IEMANJÁ'], 0.6, 0.25, 0, 0.95, 0.46, { bg: '#2f6fa8', fg: '#ffffff' }),
         ...figure(1.9, 0x8fc0dd, { y: 1.35, skirt: true, arms: { l: [[-0.2, 0.62, 0.08], [-0.27, 0.5, 0.17]], r: [[0.2, 0.62, 0.08], [0.27, 0.5, 0.17]] } })],
+    // Fábio Montenegro (Novo Milênio dá a inscrição), Santini e Lanza: posição e tema do mapa, feitio estimado
+    montenegro: ({ batch }) => [P.box(0.8, 1.7, 0.7, 0, 0.85, 0, GRANITE), plaque(batch, 'montenegro', ['AO POETA', 'FÁBIO MONTENEGRO', '1892 · 1920'], 0.6, 0.36, 0, 1.15, 0.36), ...bust(1.7, 0.85, DARK_BRONZE).map(bronze)],
+    santini: ({ batch }) => [P.box(0.8, 1.6, 0.7, 0, 0.8, 0, 0x8f8a80), plaque(batch, 'santini', ['GIUSFREDO SANTINI'], 0.6, 0.2, 0, 1.15, 0.36), ...bust(1.6, 0.85, DARK_BRONZE).map(bronze)],
+    lanza: ({ batch }) => [P.box(0.8, 1.6, 0.7, 0, 0.8, 0, GRANITE), plaque(batch, 'lanza', ['VICTÓRIO LANZA FILHO', 'PROFESSOR E SOCIÓLOGO'], 0.64, 0.26, 0, 1.15, 0.36), ...bust(1.6, 0.85, DARK_BRONZE).map(bronze)],
+    // Cruzeiro do Aquário (1977): cruz com placa; proporção estimada
+    cruzeiro: ({ batch }) => [P.box(1.7, 0.3, 1.7, 0, 0.15, 0, 0xc4c0b6), P.box(1.0, 0.7, 1.0, 0, 0.65, 0, 0xd8d4ca), P.box(0.3, 3.8, 0.3, 0, 2.9, 0, 0xe6e2d8), P.box(1.9, 0.3, 0.3, 0, 3.7, 0, 0xe6e2d8),
+        plaque(batch, 'cruzeiro', ['28 · 11 · 77'], 0.6, 0.26, 0, 0.68, 0.51)],
+    // Canhão do antigo Forte Augusto sobre reparo de alvenaria; feitio estimado
+    canhao: () => [P.box(1.3, 0.55, 2.0, 0, 0.28, 0, 0xbab5a9), P.box(0.9, 0.3, 1.1, 0, 0.7, -0.1, 0xa8a397), limb([0, 1.02, -1.1], [0, 1.16, 1.35], 0.24, 0.15, 0x2b2c2e, 18), P.sphere(0.13, 0, 1.0, -1.25, 0x2b2c2e, 1, 1, 1, 12, 8),
+        ...[[-0.95, 0.252], [-0.35, 0.226], [0.35, 0.2], [1.3, 0.19]].map(([z, r]) => P.geo(new THREE.CylinderGeometry(r, r, 0.07, 18).rotateX(Math.PI / 2 - 0.057).translate(0, 1.09 + z * 0.057, z), 0x35373a)), P.cyl(0.07, 0.07, 0.66, 0, 1.06, -0.1, 0x2b2c2e, 10, 0, Math.PI / 2)],
     caxias: ({ batch }) => [P.box(0.95, 1.8, 0.75, 0, 0.9, 0, GRANITE), plaque(batch, 'caxias', ['DUQUE DE CAXIAS', 'O PACIFICADOR'], 0.7, 0.35, 0, 1.15, 0.385), ...bust(1.8, 0.95, DARK_BRONZE, { uniform: true }).map(bronze)]
 };
 
@@ -351,14 +361,19 @@ function lighthouse({ h, band }) {
     return parts;
 }
 
+/** Inox escovado: claro mesmo sem céu para refletir. */
+const brushed = (g) => surf(g, 0.38, 0.35);
+
 /**
- * Passarela da areia: tabuleiro de concreto em arco com a face de baixo laranja e
- * guarda-corpo de aço com montantes (foto do Canal 4). Coordenadas reais.
+ * Passarela da areia: tabuleiro de concreto em arco com a face de baixo pintada e guarda-corpo
+ * de aço escovado com um círculo entre cada par de montantes (fotos dos Canais 4 e 6; o
+ * laranja é do 4 e vale de estimativa para os outros, o verde é do 6). Coordenadas reais.
  */
 function beachBridge(site, b) {
     const { ground, batch } = site;
     const n = 20;
     const w = b.wide + 0.15;
+    const paint = b === BEACH_BRIDGES[5] ? 0x3f8a5b : 0xd8693a;
     const deck = [];
     const pos = [];
     const idx = [];
@@ -382,11 +397,17 @@ function beachBridge(site, b) {
         const rz = Math.atan2(ys[i + 1] - ys[i], x1 - x0);
         const mx = (x0 + x1) / 2;
         const my = (ys[i] + ys[i + 1]) / 2;
-        deck.push(P.box(len, 0.16, w * 2, mx, my - 0.09, b.zr, 0xb9b4a8, 0, 0, rz), surf(P.box(len, 0.1, w * 2 + 0.06, mx, my - 0.22, b.zr, 0xd8693a, 0, 0, rz), 0.55));
+        deck.push(P.box(len, 0.16, w * 2, mx, my - 0.09, b.zr, 0xb9b4a8, 0, 0, rz), surf(P.box(len, 0.1, w * 2 + 0.06, mx, my - 0.22, b.zr, paint, 0, 0, rz), 0.55));
         for (const s of [-1, 1]) {
             const z = b.zr + s * (w - 0.06);
-            for (const h of [0.5, 1.05]) deck.push(steel(P.box(len, h > 1 ? 0.07 : 0.04, 0.05, mx, my + h, z, 0xa9aeb0, 0, 0, rz), 0.45));
-            for (const t of [0, 0.5]) deck.push(steel(P.box(0.045, 1.05, 0.045, x0 + (x1 - x0) * t, ys[i] + (ys[i + 1] - ys[i]) * t + 0.52, z, 0x8f9597), 0.45));
+            for (const [h, r] of [[0.16, 0.017], [0.9, 0.017], [1.08, 0.032]]) {
+                deck.push(brushed(P.tube([[x0 - 0.01, ys[i] + h, z], [x1 + 0.01, ys[i + 1] + h, z]], r, 0xd2d5d4, 8)));
+            }
+            const post = (t, h, r) => deck.push(brushed(P.cyl(r, r, h, x0 + (x1 - x0) * t, ys[i] + (ys[i + 1] - ys[i]) * t + h / 2, z, 0xc9cccb, 8)));
+            post(0, 1.08, 0.03);
+            const ring = Math.min(0.35, (x1 - x0) * 0.36);
+            for (const t of [0.5 - (ring + 0.08) / (x1 - x0), 0.5 + (ring + 0.08) / (x1 - x0)]) post(t, 0.9, 0.013);
+            deck.push(brushed(P.geo(new THREE.TorusGeometry(ring, 0.017, 6, 26).translate(mx, my + 0.53, z), 0xd2d5d4)));
         }
         if (Math.abs(mx - b.x) < b.half * 0.82) for (const s of [-1, 1]) site.solids.push({ x0, x1, z0: b.zr + s * w - 0.08, z1: b.zr + s * w + 0.08 });
     }

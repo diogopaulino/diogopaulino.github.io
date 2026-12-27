@@ -172,9 +172,8 @@ export class StaticBatch {
         this.g = this.canvas.getContext('2d');
         this.g.fillStyle = '#ffffff';
         this.g.fillRect(0, 0, 16, 16);
-        // prateleiras do atlas: cada placa vai para a mais justa em que couber (folga de até 30 %)
-        this.shelves = [{ x: 20, y: 2, h: 14 }];
-        this.shelfTop = 18;
+        // contorno do que já está pintado no atlas: trechos { x, y, w } da esquerda para a direita
+        this.skyline = [{ x: 0, y: 18, w: 18 }, { x: 18, y: 2, w: ATLAS_W - 18 }];
         this.signs = new Map();
         this.halos = [];
         this.map = new THREE.CanvasTexture(this.canvas);
@@ -226,28 +225,56 @@ export class StaticBatch {
         }
     }
 
+    /** Reserva w × h no ponto mais alto do contorno em que couber (folga de 2 px), ou null. */
+    claim(w, h) {
+        const line = this.skyline;
+        const W = w + 2;
+        let best = null;
+        for (let i = 0; i < line.length; i++) {
+            if (line[i].x + W > ATLAS_W) break;
+            let y = 0;
+            for (let j = i, left = W; left > 0; j++) {
+                y = Math.max(y, line[j].y);
+                left -= line[j].w;
+            }
+            if (y + h + 2 <= ATLAS_H && (!best || y < best.y || (y === best.y && line[i].w < best.w))) best = { x: line[i].x, y, w: line[i].w };
+        }
+        if (!best) return null;
+        const end = best.x + W;
+        const rest = [];
+        for (const s of line) {
+            if (s.x + s.w <= best.x || s.x >= end) rest.push(s);
+            else if (s.x + s.w > end) rest.push({ x: end, y: s.y, w: s.x + s.w - end });
+        }
+        rest.push({ x: best.x, y: best.y + h + 2, w: W });
+        this.skyline = rest.sort((a, b) => a.x - b.x);
+        return { x: best.x, y: best.y, w, h };
+    }
+
     /** Desenha uma placa no atlas e devolve o plano texturizado, pronto para `add`. */
     sign(w, h, width, height, draw, { glow = 0, rough = 0.5, key = null } = {}) {
         // `key` identifica o desenho: a mesma placa pedida por outro setor reaproveita o
         // retângulo já pintado no atlas.
         let spot = key && this.signs.get(key);
         if (!spot) {
-            let s = null;
-            for (const it of this.shelves) {
-                if (it.h >= h && it.h <= h * 1.3 && it.x + w + 2 <= ATLAS_W && (!s || it.h < s.h)) s = it;
+            // sem vaga no tamanho pedido, a placa entra menor em vez de derrubar o setor
+            for (const k of [1, 0.5, 0.25]) {
+                spot = this.claim(Math.ceil(w * k), Math.ceil(h * k));
+                if (spot) break;
             }
-            if (!s) {
-                if (this.shelfTop + h > ATLAS_H) throw new Error('Atlas de placas cheio');
-                this.shelves.push(s = { x: 2, y: this.shelfTop, h });
-                this.shelfTop += h + 2;
+            if (!spot) {
+                console.warn('Orla: atlas de placas cheio', key);
+                spot = { x: 2, y: 2, w: 12, h: 12, painted: true };
             }
-            spot = { x: s.x, y: s.y };
-            s.x += w + 2;
+        }
+        if (!spot.painted) {
+            spot.painted = true;
             this.g.save();
             this.g.beginPath();
-            this.g.rect(spot.x, spot.y, w, h);
+            this.g.rect(spot.x, spot.y, spot.w, spot.h);
             this.g.clip();
             this.g.translate(spot.x, spot.y);
+            this.g.scale(spot.w / w, spot.h / h);
             this.g.textAlign = 'center';
             this.g.textBaseline = 'middle';
             draw(this.g, w, h);
@@ -259,7 +286,7 @@ export class StaticBatch {
         const p = new THREE.PlaneGeometry(width, height);
         const uv = p.attributes.uv;
         for (let i = 0; i < uv.count; i++) {
-            uv.setXY(i, (x + 1 + uv.getX(i) * (w - 2)) / ATLAS_W, 1 - (y + 1 + (1 - uv.getY(i)) * (h - 2)) / ATLAS_H);
+            uv.setXY(i, (x + 1 + uv.getX(i) * (spot.w - 2)) / ATLAS_W, 1 - (y + 1 + (1 - uv.getY(i)) * (spot.h - 2)) / ATLAS_H);
         }
         p.setAttribute('color', new THREE.BufferAttribute(new Float32Array(p.attributes.position.count * 3).fill(1), 3));
         return surf(p, rough, 0, glow);

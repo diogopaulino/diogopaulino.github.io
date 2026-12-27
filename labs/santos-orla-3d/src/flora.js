@@ -2,7 +2,7 @@
  * Flora da orla: palmeira-imperial, coqueiro, chapéu-de-sol (amendoeira), oiti, ipê e
  * arbustos de canteiro. Medidas em metros, base do tronco na origem.
  *
- * Um único atlas (1024², folhas + cascas) e um único material para tudo. Tronco e copa
+ * Um único atlas (1024² no nível leve, 2048² nos demais; folhas + cascas fotografadas) e um único material para tudo. Tronco e copa
  * ficam na mesma malha: cada espécie/variante custa 1 draw call, em vez de 2 ou 3.
  *
  * Copa: cartões octogonais (cortam ~17 % do vazio de um quadrado) com normais que apontam
@@ -11,6 +11,9 @@
  * Contraluz (folha fina transmite parte do sol):
  *   T = albedo · (1,1; 1,25; 0,45) · sol · sombra · max(0, −N·L)^0,8 · 0,34
  * Vento: mesma fórmula do kit gfx/flora (relógio compartilhado).
+ *
+ * Perto da câmera a palmeira troca de malha (`userData.near`, ver visibility.js): cada folíolo
+ * vira uma lâmina dobrada na nervura, com caimento próprio, e o estipe ganha anéis em relevo.
  *
  * Sombra: o índice da malha põe primeiro o tronco e a parte da copa que projeta sombra.
  * `shadowSubset` recorta o draw range e a contagem de instâncias só no passe de sombra.
@@ -36,8 +39,27 @@ const CELL = {
     arbusto: [0, 704, 256, 256],
     florVermelha: [256, 704, 256, 256],
     florAmarela: [512, 704, 256, 256],
-    florBranca: [768, 704, 256, 256]
+    florBranca: [768, 704, 256, 256],
+    // superfícies opacas da malha detalhada
+    lamina: [0, 960, 256, 64],
+    laminaSeca: [256, 960, 256, 64],
+    fibra: [512, 960, 256, 64],
+    coco3d: [768, 960, 256, 64]
 };
+let res = 2;
+let barkPhoto = null;
+/** Fotos de casca (palmeira à esquerda, tronco lenhoso à direita) e resolução do atlas. */
+export async function loadFlora(low) {
+    res = low ? 1 : 2;
+    const img = new Image();
+    img.src = new URL('../assets/piso/casca.webp', import.meta.url).href;
+    try {
+        await img.decode();
+        barkPhoto = img;
+    } catch (err) {
+        console.warn('Orla: cascas sem a foto', err);
+    }
+}
 const cellUV = (name, u, v, pad = 1.5) => {
     const [x, y, w, h] = CELL[name];
     return [(x + pad + u * (w - 2 * pad)) / SIZE, (y + pad + v * (h - 2 * pad)) / SIZE];
@@ -51,22 +73,34 @@ function drawFrond(g, name, { pairs, hue, sat, light, droop, thin }) {
     g.beginPath();
     g.rect(x0, y0, w, h);
     g.clip();
-    // folíolos em duas camadas: os de trás mais escuros fecham o vão entre os da frente
-    for (let layer = 0; layer < 2; layer++) {
+    // folíolos em três camadas, da sombra para a luz; entre eles sobra céu, como na folha real
+    for (let layer = 0; layer < 3; layer++) {
         for (let i = 0; i < pairs; i++) {
-            const t = (i + (layer ? 0 : 0.5)) / pairs;
-            const x = x0 + 10 + t * (w - 40);
-            const reach = Math.pow(Math.sin(Math.PI * clamp(0.06 + t * 0.9, 0, 1)), 0.55);
+            const t = (i + layer / 3) / pairs;
+            const x = x0 + 8 + t * (w - 34);
+            const reach = Math.pow(Math.sin(Math.PI * clamp(0.07 + t * 0.89, 0, 1)), 0.5);
             for (const s of [1, -1]) {
-                const len = reach * (h / 2 - 5) * (0.84 + rnd() * 0.16);
-                const sweep = len * (0.42 + t * 0.5) + rnd() * 7;
-                const l = light + layer * 7 + (rnd() - 0.5) * 7;
-                const half = thin * (0.8 + rnd() * 0.5);
-                g.fillStyle = `hsl(${hue + (rnd() - 0.5) * 14}, ${sat + (rnd() - 0.5) * 12}%, ${l}%)`;
+                if (rnd() < 0.05) continue;
+                const len = reach * (h / 2 - 3) * (0.74 + rnd() * 0.26);
+                const sweep = len * (0.34 + t * 0.62) + (rnd() - 0.3) * 13;
+                const l = light - 7 + layer * 6 + (rnd() - 0.5) * 9;
+                const half = thin * (0.7 + rnd() * 0.5) * (0.6 + 0.4 * reach);
+                const bow = droop + (rnd() - 0.5) * 0.16;
+                const tip = [x + sweep, mid + s * len];
+                const c = [x + sweep * 0.3, mid + s * len * bow];
+                const dry = rnd() < 0.05;
+                g.fillStyle = dry ? `hsl(${46 + rnd() * 10}, 34%, ${l + 14}%)` : `hsl(${hue + (rnd() - 0.5) * 18}, ${sat + (rnd() - 0.5) * 14}%, ${l}%)`;
                 g.beginPath();
                 g.moveTo(x - half, mid);
-                g.quadraticCurveTo(x + sweep * 0.35 - half, mid + s * len * droop, x + sweep, mid + s * len);
-                g.quadraticCurveTo(x + sweep * 0.35 + half * 1.6, mid + s * len * (droop - 0.08), x + half * 1.5, mid);
+                g.quadraticCurveTo(c[0] - half, c[1], tip[0], tip[1]);
+                g.quadraticCurveTo(c[0] + half, c[1], x + half, mid);
+                g.fill();
+                // metade iluminada da lâmina, do lado de cima da nervura
+                g.fillStyle = `hsla(${hue - 10}, ${sat - 4}%, ${l + 15}%, 0.5)`;
+                g.beginPath();
+                g.moveTo(x, mid);
+                g.quadraticCurveTo(c[0], c[1], tip[0], tip[1]);
+                g.quadraticCurveTo(c[0] + half, c[1], x + half, mid);
                 g.fill();
             }
         }
@@ -76,10 +110,10 @@ function drawFrond(g, name, { pairs, hue, sat, light, droop, thin }) {
     rachis.addColorStop(1, '#55702f');
     g.fillStyle = rachis;
     g.beginPath();
-    g.moveTo(x0, mid - 6);
+    g.moveTo(x0, mid - 4);
     g.lineTo(x0 + w - 24, mid - 1);
     g.lineTo(x0 + w - 24, mid + 1);
-    g.lineTo(x0, mid + 6);
+    g.lineTo(x0, mid + 4);
     g.fill();
     g.restore();
 }
@@ -101,6 +135,13 @@ function drawCluster(g, name, { rosettes, leaves, len, wid, hue, sat, light, see
         g.bezierCurveTo(L * 0.35, -W * 0.45, L * 0.78, -W * 1.15, L, 0);
         g.bezierCurveTo(L * 0.78, W * 1.15, L * 0.35, W * 0.45, 0, 0);
         g.fill();
+        if (!warm) {
+            g.fillStyle = `hsla(${hue - 12}, ${sat}%, ${l + 11}%, 0.55)`;
+            g.beginPath();
+            g.moveTo(0, 0);
+            g.bezierCurveTo(L * 0.35, -W * 0.45, L * 0.78, -W * 1.15, L, 0);
+            g.fill();
+        }
         g.strokeStyle = `hsla(${hue - 14}, 38%, ${l + 13}%, 0.55)`;
         g.lineWidth = Math.max(0.7, W * 0.12);
         g.beginPath();
@@ -120,7 +161,7 @@ function drawCluster(g, name, { rosettes, leaves, len, wid, hue, sat, light, see
             const warm = rnd() < red;
             for (let k = 0; k < leaves; k++) {
                 const la = turn + (k / leaves) * 6.283 + (rnd() - 0.5) * 0.5;
-                leaf(cx, cy, la, len * (0.72 + rnd() * 0.38), wid * (0.8 + rnd() * 0.4), light - 8 + pass * 7 + (rnd() - 0.5) * 6, warm);
+                leaf(cx, cy, la, len * (0.72 + rnd() * 0.38), wid * (0.8 + rnd() * 0.4), light - 13 + pass * 8 + (rnd() - 0.5) * 11, warm);
             }
         }
     }
@@ -156,8 +197,14 @@ function drawBarks(g) {
         paint(x, y, w, h);
         g.restore();
     };
+    const photo = (sx, x, y, w, h, wash) => {
+        g.drawImage(barkPhoto, sx, 0, 256, 768, x, y, w, h);
+        g.fillStyle = wash;
+        g.fillRect(x, y, w, h);
+    };
     // imperial: estipe cinza-claro, liso, com anéis tênues e manchas de líquen
     strip('barkPalm', (x, y, w, h) => {
+        if (barkPhoto) return photo(0, x, y, w, h, 'rgba(176,172,160,0.34)');
         g.fillStyle = '#a9a394';
         g.fillRect(x, y, w, h);
         for (let i = 0; i < 34; i++) {
@@ -172,6 +219,7 @@ function drawBarks(g) {
         }
     });
     strip('barkTree', (x, y, w, h) => {
+        if (barkPhoto) return photo(256, x, y, w, h, 'rgba(96,84,70,0.22)');
         g.fillStyle = '#6d5f4e';
         g.fillRect(x, y, w, h);
         for (let i = 0; i < 120; i++) {
@@ -202,6 +250,32 @@ function drawBarks(g) {
         g.fillStyle = 'rgba(60,74,28,0.4)';
         g.fillRect(x, y, w, h * 0.5);
     });
+    // lâmina do folíolo: nervura clara no meio, estrias finas ao longo do comprimento
+    const blade = (name, base, vein, spread) => strip(name, (x, y, w, h) => {
+        g.fillStyle = base;
+        g.fillRect(x, y, w, h);
+        for (let i = 0; i < 90; i++) {
+            g.fillStyle = `rgba(${rnd() < 0.5 ? spread[0] : spread[1]},${0.08 + rnd() * 0.14})`;
+            g.fillRect(x + rnd() * w - 40, y + rnd() * h, 40 + rnd() * 120, 0.6 + rnd() * 1.6);
+        }
+        g.fillStyle = vein;
+        g.fillRect(x, y + h / 2 - 1.6, w, 3.2);
+    });
+    blade('lamina', '#53702e', 'rgba(186,196,112,0.75)', ['28,46,14', '150,172,82']);
+    blade('laminaSeca', '#8d7449', 'rgba(196,172,120,0.7)', ['66,48,26', '190,164,112']);
+    blade('fibra', '#8a7350', 'rgba(110,88,56,0.4)', ['58,42,24', '184,158,112']);
+    strip('coco3d', (x, y, w, h) => {
+        const gr = g.createLinearGradient(x, 0, x + w, 0);
+        gr.addColorStop(0, '#7d8a35');
+        gr.addColorStop(0.6, '#93963f');
+        gr.addColorStop(1, '#a08a4a');
+        g.fillStyle = gr;
+        g.fillRect(x, y, w, h);
+        for (let i = 0; i < 40; i++) {
+            g.fillStyle = `rgba(74,62,28,${0.06 + rnd() * 0.12})`;
+            g.fillRect(x + rnd() * w, y + rnd() * h, 6 + rnd() * 30, 1 + rnd() * 2);
+        }
+    });
 }
 
 /**
@@ -209,12 +283,13 @@ function drawBarks(g) {
  * nível mantém a cobertura da copa ao longe (a média simples deixaria as árvores ralas).
  */
 function mipChain(base) {
-    const out = [{ data: base, width: SIZE, height: SIZE }];
+    let n = SIZE * res;
+    const out = [{ data: base, width: n, height: n }];
     let src = base;
-    let n = SIZE;
     while (n > 1) {
         const m = n >> 1;
         const dst = new Uint8Array(m * m * 4);
+        const frondRows = (m * 448) / SIZE;
         for (let y = 0; y < m; y++) {
             for (let x = 0; x < m; x++) {
                 const a = (y * 2 * n + x * 2) * 4;
@@ -230,7 +305,8 @@ function mipChain(base) {
                 for (let k = 0; k < 3; k++) {
                     dst[o + k] = (src[a + k] * wa + src[b + k] * wb + src[c + k] * wc + src[d + k] * wd) / sum;
                 }
-                dst[o + 3] = Math.min(255, (sum - 4) * 0.285);
+                // folha de palmeira guarda os vãos entre folíolos; copa e cartão de arbusto fecham ao longe
+                dst[o + 3] = Math.min(255, (sum - 4) * (y < frondRows ? 0.262 : 0.285));
             }
         }
         out.push({ data: dst, width: m, height: m });
@@ -242,13 +318,14 @@ function mipChain(base) {
 
 function atlasTexture() {
     const c = document.createElement('canvas');
-    c.width = c.height = SIZE;
+    c.width = c.height = SIZE * res;
     const g = c.getContext('2d', { willReadFrequently: true });
-    drawFrond(g, 'imperial', { pairs: 78, hue: 92, sat: 36, light: 27, droop: 0.62, thin: 2.4 });
-    drawFrond(g, 'coco', { pairs: 58, hue: 82, sat: 40, light: 30, droop: 0.56, thin: 2.6 });
+    g.scale(res, res);
+    drawFrond(g, 'imperial', { pairs: 74, hue: 88, sat: 34, light: 27, droop: 0.6, thin: 1.9 });
+    drawFrond(g, 'coco', { pairs: 56, hue: 78, sat: 40, light: 30, droop: 0.54, thin: 2 });
     drawBarks(g);
-    drawCluster(g, 'amendoeira', { rosettes: 15, leaves: 8, len: 31, wid: 8.5, hue: 90, sat: 40, light: 35, seed: 41, red: 0.05 });
-    drawCluster(g, 'oiti', { rosettes: 40, leaves: 7, len: 19, wid: 4.6, hue: 98, sat: 33, light: 31, seed: 42 });
+    drawCluster(g, 'amendoeira', { rosettes: 15, leaves: 8, len: 31, wid: 8.5, hue: 84, sat: 38, light: 32, seed: 41, red: 0.05 });
+    drawCluster(g, 'oiti', { rosettes: 40, leaves: 7, len: 19, wid: 4.6, hue: 92, sat: 32, light: 28, seed: 42 });
     drawCluster(g, 'ipeAmarelo', { rosettes: 12, leaves: 6, len: 18, wid: 5, hue: 90, sat: 36, light: 26, seed: 43, flowers: 210, petal: [246, 196, 34] });
     drawCluster(g, 'ipeRosa', { rosettes: 11, leaves: 6, len: 18, wid: 5, hue: 94, sat: 34, light: 25, seed: 44, flowers: 200, petal: [226, 122, 172] });
     drawCluster(g, 'arbusto', { rosettes: 46, leaves: 6, len: 17, wid: 4.6, hue: 94, sat: 40, light: 33, seed: 45 });
@@ -256,7 +333,7 @@ function atlasTexture() {
     drawCluster(g, 'florAmarela', { rosettes: 40, leaves: 6, len: 17, wid: 4.6, hue: 92, sat: 40, light: 33, seed: 47, flowers: 66, petal: [244, 196, 48] });
     drawCluster(g, 'florBranca', { rosettes: 40, leaves: 6, len: 17, wid: 4.6, hue: 98, sat: 34, light: 32, seed: 48, flowers: 60, petal: [246, 242, 232] });
 
-    const px = new Uint8Array(g.getImageData(0, 0, SIZE, SIZE).data.buffer);
+    const px = new Uint8Array(g.getImageData(0, 0, SIZE * res, SIZE * res).data.buffer);
     // sob alfa zero o canvas guarda preto: troca pelo verde médio para não escurecer a borda
     for (let i = 0; i < px.length; i += 4) {
         if (px[i + 3] === 0) {
@@ -265,13 +342,13 @@ function atlasTexture() {
             px[i + 2] = 40;
         }
     }
-    const t = new THREE.DataTexture(px, SIZE, SIZE, THREE.RGBAFormat);
+    const t = new THREE.DataTexture(px, SIZE * res, SIZE * res, THREE.RGBAFormat);
     t.mipmaps = mipChain(px);
     t.colorSpace = THREE.SRGBColorSpace;
     t.magFilter = THREE.LinearFilter;
     t.minFilter = THREE.LinearMipmapLinearFilter;
     t.generateMipmaps = false;
-    t.anisotropy = 2;
+    t.anisotropy = res > 1 ? 4 : 2;
     t.needsUpdate = true;
     return t;
 }
@@ -355,7 +432,7 @@ class PlantBuilder {
         return this.pos.length / 3 - 1;
     }
 
-    tube(points, radii, cell, { segs = 8, w0 = 0, w1 = 0, repeat = 1, shade0 = 1, shade1 = 1, cast = true } = {}) {
+    tube(points, radii, cell, { segs = 8, w0 = 0, w1 = 0, repeat = 1, shade0 = 1, shade1 = 1, cast = true, sway = false } = {}) {
         const t = new THREE.Vector3();
         const a = new THREE.Vector3();
         const b = new THREE.Vector3();
@@ -377,7 +454,7 @@ class PlantBuilder {
                 const ny = a.y * Math.cos(g) + b.y * Math.sin(g);
                 const nz = a.z * Math.cos(g) + b.z * Math.sin(g);
                 row.push(this.vert(p.x + nx * radii[i], p.y + ny * radii[i], p.z + nz * radii[i], nx, ny, nz,
-                    cellUV(cell, Math.abs((s / segs) * 2 - 1), v), lerp(shade0, shade1, k), Math.min(0.19, lerp(w0, w1, k))));
+                    cellUV(cell, Math.abs((s / segs) * 2 - 1), v), lerp(shade0, shade1, k), sway ? lerp(w0, w1, k * k) : Math.min(0.19, lerp(w0, w1, k))));
             }
             rows.push(row);
         }
@@ -413,7 +490,8 @@ class PlantBuilder {
             for (const s of [-1, 0, 1]) {
                 const drop = Math.abs(s) * w * fold + s * w * roll;
                 const out = s * w * Math.sqrt(Math.max(0.1, 1 - fold * fold * 0.6));
-                const k = shade * (0.62 + 0.38 * Math.min(1, t * 2.4)) * (s === 0 ? 0.9 : 1);
+                const gain = (0.62 + 0.38 * Math.min(1, t * 2.4)) * (s === 0 ? 0.9 : 1);
+                const k = typeof shade === 'number' ? shade * gain : shade.map((v) => v * gain);
                 row.push(this.vert(
                     p.x + side.x * out - upX * drop, p.y + side.y * out - upY * drop, p.z + side.z * out - upZ * drop,
                     upX * 0.55 + side.x * s * 0.42, upY * 0.55 + 0.42, upZ * 0.55 + side.z * s * 0.42,
@@ -424,6 +502,56 @@ class PlantBuilder {
                 for (const j of [0, 1]) this.cast.push(prev[j], prev[j + 1], row[j], prev[j + 1], row[j + 1], row[j]);
             }
             prev = row;
+        }
+    }
+
+    /**
+     * Folha de palmeira com folíolos individuais. Cada um sai da ráquis em V, a ~70° na base e
+     * ~30° na ponta, e verga pelo próprio peso: queda = comprimento · (0,25 + 0,45 · idade) · s².
+     */
+    leafy(origin, { length, width, lift, droop, yaw, fold, shade, twist = 0, pairs = 34, dry = false, age = 0.5, rnd }) {
+        const dir = V(Math.sin(yaw), 0, Math.cos(yaw));
+        const side = V(Math.cos(yaw), 0, -Math.sin(yaw));
+        const steps = 10;
+        const spine = [origin.clone()];
+        const angs = [lift];
+        for (let i = 1; i <= steps; i++) {
+            const t = i / steps;
+            const ang = angs[i - 1] - (droop * (0.35 + t * 1.5)) / steps;
+            angs.push(ang);
+            spine.push(spine[i - 1].clone().addScaledVector(dir, (Math.cos(ang) * length) / steps).add(V(0, (Math.sin(ang) * length) / steps, 0)));
+        }
+        this.tube(spine, spine.map((_, i) => lerp(0.036, 0.006, i / steps)), dry ? 'fibra' : 'lamina', { segs: 3, w0: 0.22, w1: 1, sway: true, shade0: shade * 1.25, shade1: shade });
+        const cell = dry ? 'laminaSeca' : 'lamina';
+        const p = V(0, 0, 0), up = V(0, 0, 0), along = V(0, 0, 0), out = V(0, 0, 0), a = V(0, 0, 0), wide = V(0, 0, 0);
+        for (let i = 0; i < pairs; i++) {
+            const t = 0.13 + 0.87 * ((i + 0.5) / pairs);
+            const f = t * steps;
+            const k = Math.min(steps - 1, Math.floor(f));
+            p.lerpVectors(spine[k], spine[k + 1], f - k);
+            const ang = lerp(angs[k], angs[k + 1], f - k);
+            along.copy(dir).multiplyScalar(Math.cos(ang)).y = Math.sin(ang);
+            up.copy(dir).multiplyScalar(-Math.sin(ang)).y = Math.cos(ang);
+            const reach = Math.pow(Math.sin(Math.PI * clamp(0.1 + t * 0.84, 0, 1)), 0.55) * width * 0.62;
+            const w0 = 0.22 + t * t * 0.78;
+            for (const s of [-1, 1]) {
+                if (rnd() < 0.04) continue;
+                const len = reach * (0.82 + rnd() * 0.3);
+                const lean = lerp(1.2, 0.55, t) + (rnd() - 0.5) * 0.22;
+                const dip = fold * 0.55 - s * twist * t * 0.8 + (rnd() - 0.5) * 0.3;
+                out.copy(side).multiplyScalar(s * Math.cos(dip)).addScaledVector(up, -Math.sin(dip));
+                a.copy(along).multiplyScalar(Math.cos(lean)).addScaledVector(out, Math.sin(lean)).normalize();
+                wide.crossVectors(a, up).normalize().multiplyScalar(lerp(0.027, 0.02, t));
+                const sag = len * (0.25 + 0.45 * age) * (0.8 + rnd() * 0.5);
+                const l = shade * (0.78 + rnd() * 0.4) * (0.7 + 0.3 * Math.min(1, t * 2.4));
+                const nx = up.x * 0.55 + side.x * s * 0.42, ny = up.y * 0.55 + 0.42, nz = up.z * 0.55 + side.z * s * 0.42;
+                const at = (q, w, v) => this.vert(p.x + a.x * len * q + wide.x * w, p.y + a.y * len * q + wide.y * w - sag * q * q, p.z + a.z * len * q + wide.z * w,
+                    nx + wide.x * w * 14, ny + wide.y * w * 14, nz + wide.z * w * 14, cellUV(cell, q, v), l * (0.86 + 0.28 * q), Math.min(1, w0 + q * 0.12));
+                const r0 = [at(0, -0.6, 0.1), at(0, 0.6, 0.9)];
+                const r1 = [at(0.5, -1, 0), at(0.5, 1, 1)];
+                const tip = at(1, 0, 0.5);
+                this.cast.push(r0[0], r0[1], r1[0], r0[1], r1[1], r1[0], r1[0], r1[1], tip);
+            }
         }
     }
 
@@ -463,54 +591,86 @@ class PlantBuilder {
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
-export function palmKit({ kind = 'imperial', seed = 1, fronds = 17 } = {}) {
+/**
+ * Palmeira nas duas malhas: a de sempre (folha num cartão recortado) e, com `near`, a de
+ * perto, com as mesmas medidas e a mesma semente para a troca não aparecer.
+ */
+export function palmKit({ near = false, ...spec } = {}) {
+    const kit = palmMesh(spec, false);
+    if (near) kit.geometry.userData.near = palmMesh(spec, true).geometry;
+    return kit;
+}
+
+function palmMesh({ kind = 'imperial', seed = 1, fronds = 17 } = {}, detail) {
     const rnd = seeded(seed * 97 + 3);
+    const own = seeded(seed * 31 + 5);
     const b = new PlantBuilder();
     const royal = kind === 'imperial';
     // palmeira-imperial adulta da orla: estipe de 15 a 19 m (nas fotos, mais que o dobro do poste de 9 m)
     const H = royal ? 15 + rnd() * 4 : 7.2 + rnd() * 2;
     const lean = royal ? 0.12 : 1.1 + rnd() * 0.9;
     const la = rnd() * 6.283;
+    const at = (t) => V(Math.cos(la) * lean * t * t, t * H, Math.sin(la) * lean * t * t);
+    // imperial: base alargada, leve barriga no terço inferior e afinamento contínuo
+    const girth = (t) => (royal
+        ? 0.215 * (1 - t * 0.34) + Math.sin(Math.min(1, t * 1.7) * Math.PI) * 0.035 + Math.exp(-t * 20) * 0.13
+        : 0.145 * (1 - t * 0.32) + Math.exp(-t * 15) * 0.12);
     const pts = [];
     const rad = [];
-    const n = royal ? 8 : 9;
+    // de perto, anel das folhas caídas a cada ~14 cm no coqueiro e ~24 cm na imperial
+    const n = detail ? Math.round(H / (royal ? 0.24 : 0.14)) * 2 : royal ? 8 : 9;
     for (let i = 0; i <= n; i++) {
         const t = i / n;
-        const off = lean * t * t;
-        pts.push(V(Math.cos(la) * off, t * H, Math.sin(la) * off));
-        // imperial: base alargada, leve barriga no terço inferior e afinamento contínuo
-        rad.push(royal
-            ? 0.255 * (1 - t * 0.34) + Math.sin(Math.min(1, t * 1.7) * Math.PI) * 0.045 + Math.exp(-t * 20) * 0.15
-            : 0.17 * (1 - t * 0.36) + Math.exp(-t * 15) * 0.13);
+        pts.push(at(t));
+        rad.push(girth(t) + (detail ? (i & 1 ? 1 : -0.4) * (royal ? 0.0025 : 0.006) * (0.6 + own() * 0.8) : 0));
     }
-    b.tube(pts, rad, royal ? 'barkPalm' : 'barkTree', { segs: royal ? 10 : 8, w1: 0.1, repeat: royal ? 5 : 6, shade0: royal ? 0.86 : 1.15, shade1: royal ? 1.1 : 1.35 });
-    const top = pts[n].clone();
+    b.tube(pts, rad, 'barkPalm', { segs: detail ? 14 : royal ? 10 : 9, w1: 0.1, repeat: royal ? 6 : 4, shade0: royal ? 0.92 : 0.72, shade1: royal ? 1.12 : 0.9 });
+    const top = at(1);
     if (royal) {
         b.tube([top.clone().add(V(0, -0.1, 0)), top.clone().add(V(0, 0.5, 0)), top.clone().add(V(0, 1.25, 0)), top.clone().add(V(0, 1.75, 0))],
-            [0.2, 0.225, 0.17, 0.09], 'shaft', { segs: 9, w0: 0.1, w1: 0.14 });
+            [0.17, 0.195, 0.15, 0.08], 'shaft', { segs: detail ? 14 : 9, w0: 0.1, w1: 0.14 });
         top.y += 1.55;
     } else {
-        for (let i = 0; i < 6; i++) {
-            const a = rnd() * 6.283;
-            const c = V(top.x + Math.cos(a) * 0.24, top.y - 0.26 - rnd() * 0.12, top.z + Math.sin(a) * 0.24);
-            b.tube([c.clone().add(V(0, 0.15, 0)), c.clone().add(V(0, 0.06, 0)), c.clone().add(V(0, -0.07, 0)), c.clone().add(V(0, -0.15, 0))],
-                [0.03, 0.115, 0.11, 0.03], 'husk', { segs: 6, w0: 0.12, w1: 0.12, cast: false });
+        // cacho: cocos em volta do colo das folhas, presos por pedúnculos
+        const nuts = detail ? 11 : 6;
+        for (let i = 0; i < nuts; i++) {
+            const a = i * 2.39996 + own() * 0.5;
+            const r = 0.2 + own() * 0.14;
+            const c = V(top.x + Math.cos(a) * r, top.y - 0.22 - own() * 0.26, top.z + Math.sin(a) * r);
+            const tilt = V(Math.cos(a) * 0.05, 0, Math.sin(a) * 0.05);
+            const rows = detail ? 7 : 4;
+            const line = [];
+            const w = [];
+            for (let k = 0; k < rows; k++) {
+                const q = k / (rows - 1);
+                line.push(c.clone().add(V(0, 0.14 - q * 0.28, 0)).addScaledVector(tilt, q));
+                w.push(Math.max(0.012, Math.sin(Math.PI * clamp(0.04 + q * 0.92, 0, 1)) ** 0.7 * 0.108));
+            }
+            b.tube(line, w, 'coco3d', { segs: detail ? 10 : 6, w0: 0.12, w1: 0.12, cast: false });
+            if (detail) b.tube([top.clone().add(V(0, 0.05, 0)), line[0]], [0.014, 0.01], 'fibra', { segs: 3, w0: 0.12, w1: 0.12, cast: false });
         }
+        // bainhas de fibra que abraçam a base das folhas
+        if (detail) b.tube([top.clone().add(V(0, -0.34, 0)), top.clone().add(V(0, -0.05, 0)), top.clone().add(V(0, 0.3, 0))], [0.115, 0.17, 0.07], 'fibra', { segs: 9, w0: 0.1, w1: 0.14, repeat: 1, shade0: 0.8, shade1: 1 });
     }
     const L = royal ? 4.1 : 4.3;
     for (let i = 0; i < fronds; i++) {
         const age = i / (fronds - 1);
-        b.frond(royal ? 'imperial' : 'coco', top, {
+        const spec = {
             length: L * (0.86 + rnd() * 0.22) * (0.82 + 0.18 * Math.min(1, age * 3)),
             width: royal ? 1.55 : 1.5,
             // folhas novas em pé no centro; as velhas pendem abaixo da horizontal
-            lift: lerp(1.32, royal ? -0.12 : -0.3, Math.pow(age, 0.8)) + (rnd() - 0.5) * 0.2,
-            droop: lerp(0.85, 1.75, age) + rnd() * 0.35,
-            yaw: i * 2.39996 + rnd() * 0.35,
+            lift: lerp(1.32, royal ? -0.2 : -0.42, Math.pow(age, 0.8)) + (rnd() - 0.5) * 0.24,
+            droop: lerp(0.8, 1.7, age) + rnd() * 0.45,
+            yaw: i * 2.39996 + rnd() * 0.45,
             fold: royal ? 0.62 : 0.74,
-            twist: (rnd() - 0.5) * 0.7,
+            twist: (rnd() - 0.5) * 0.9,
             shade: lerp(1.32, 0.92, age) * (0.9 + rnd() * 0.2)
-        });
+        };
+        // a folha mais velha já secou e pende junto ao estipe
+        const dry = i >= fronds - (royal ? 1 : 2);
+        if (dry) Object.assign(spec, { lift: -0.75 - rnd() * 0.3, droop: 0.9, length: spec.length * 0.82 });
+        if (detail) b.leafy(top, { ...spec, dry, age, pairs: royal ? 40 : 34, rnd: own });
+        else b.frond(royal ? 'imperial' : 'coco', top, { ...spec, shade: dry ? [spec.shade * 1.75, spec.shade * 1.2, spec.shade * 0.95] : spec.shade });
     }
     return b.build(H + L * 0.5, L);
 }

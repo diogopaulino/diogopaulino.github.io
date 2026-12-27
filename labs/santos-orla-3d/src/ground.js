@@ -7,6 +7,12 @@
  *   cor     RGB em sRGB
  *   relevo  R, G = inclinação (nx, ny) · B = rugosidade · A = cavidade (luz ambiente)
  *
+ * Asfalto, concreto, grama, areia, reboco, telha, tábua e rocha vêm de superfícies reais
+ * fotografadas (assets/piso, 4 × 2 células, fontes em creditos-mapa.txt), com a cor média
+ * calibrada pelas fotos da orla. Sem rede, cada camada volta ao desenho calculado.
+ * A pedra portuguesa é sempre calculada: a cor guarda R = tom da pedra e G, B = vetor até o
+ * centro dela, e assim o desenho do calçadão recorta pedra a pedra, como no assentamento.
+ *
  * Cada vértice traz a superfície (código) e um tom. O que é pintura e não textura sai de
  * conta em metros do mundo: faixas da pista, faixa de pedestres, bordas da ciclovia,
  * desenho do calçadão e a linha úmida da areia, que acompanha o espraiamento.
@@ -32,9 +38,39 @@ export const S = {
     crosswalk: 6, bike: 7, metal: 8, avenue: 9, soil: 10, canal: 11, path: 12,
     wall: 13, ashlar: 14, tile: 15, planks: 16, rustic: 17
 };
-const LAYERS = 8;
+const LAYERS = 9;
 const TILE = 6;
 const PLANKS = 7;
+const ROCK = 8;
+/** Pedras do calçadão no lado do módulo de 5,4 m: peças de ~6 cm. */
+const STONES = 88;
+
+/** Camada de cada célula das fotos, da esquerda para a direita e de cima para baixo. */
+const PHOTO_CELLS = [S.asphalt, S.concrete, ROCK, S.grass, S.sand, S.plaster, TILE, PLANKS];
+let photos = null;
+/** Baixa as superfícies fotografadas; o chão espera por elas uma única vez. */
+export async function loadGroundPhotos(low) {
+    const cell = low ? 512 : 1024;
+    const suffix = low ? '-512' : '';
+    const read = async (file) => {
+        const img = new Image();
+        img.src = new URL(`../assets/piso/${file}`, import.meta.url).href;
+        await img.decode();
+        const c = document.createElement('canvas');
+        c.width = cell * 4;
+        c.height = cell * 2;
+        const g = c.getContext('2d', { willReadFrequently: true });
+        g.drawImage(img, 0, 0);
+        return g.getImageData(0, 0, c.width, c.height).data;
+    };
+    try {
+        const [color, relief] = await Promise.all([read(`cor${suffix}.webp`), read(`relevo${suffix}.jpg`)]);
+        photos = { cell, color, relief };
+    } catch (err) {
+        console.warn('Orla: piso sem as fotos, usando o desenho calculado', err);
+    }
+    return cell;
+}
 
 /** Ruído de valor periódico: `cells` células no lado, interpolação suave. */
 function field(size, cells, seed) {
@@ -100,6 +136,23 @@ function groundTextures(size) {
             }
         }
     };
+    /** Copia a célula fotografada; sombra das cavidades = luminância abaixo da média. */
+    const fromPhoto = (layer) => {
+        const cell = PHOTO_CELLS.indexOf(layer);
+        if (!photos || photos.cell !== size || cell < 0) return false;
+        const base = layer * n * 4;
+        let sum = 0;
+        for (let y = 0; y < size; y++) {
+            const from = ((Math.floor(cell / 4) * size + y) * size * 4 + (cell % 4) * size) * 4;
+            const to = base + y * size * 4;
+            color.set(photos.color.subarray(from, from + size * 4), to);
+            relief.set(photos.relief.subarray(from, from + size * 4), to);
+            for (let x = 0; x < size; x += 8) sum += photos.color[from + x * 4 + 1];
+        }
+        const mean = sum / (size * size / 8);
+        for (let o = base; o < base + n * 4; o += 4) relief[o + 3] = 255 * clamp(0.35 + 0.65 * color[o + 1] / mean, 0.5, 1);
+        return true;
+    };
     const set = (r, g, b, rough) => { out[0] = r; out[1] = g; out[2] = b; out[3] = rough; };
     const rnd = seeded(0x9d0e);
     const grain = Float32Array.from({ length: n }, rnd);
@@ -109,7 +162,7 @@ function groundTextures(size) {
     const h = new Float32Array(n);
 
     // ---- asfalto: brita clara e escura presa no ligante, sem trincas repetidas no tile ----
-    {
+    if (!fromPhoto(S.asphalt)) {
         const stone = field(size, Math.round(size / 3.2), 21);
         for (let i = 0; i < n; i++) h[i] = smoothstep(0.42, 0.72, stone[i]) * 0.8 + grain[i] * 0.2;
         bake(S.asphalt, h, 1.5, (i) => {
@@ -120,7 +173,7 @@ function groundTextures(size) {
     }
 
     // ---- concreto: poros, manchas largas e junta seca na borda da placa ----
-    {
+    if (!fromPhoto(S.concrete)) {
         const pores = new Float32Array(n);
         for (let q = 0; q < 900 * k * k; q++) pores[Math.floor(rnd() * n)] = 0.5 + rnd() * 0.5;
         const e = Math.max(1, Math.round(2.4 * k));
@@ -135,44 +188,68 @@ function groundTextures(size) {
         });
     }
 
-    // ---- pedra portuguesa: só a pedra clara assentada à mão; o desenho (vermelho e branco) é do shader ----
+    // ---- pedra portuguesa: cubos lascados à mão, cada um com contorno, tom e caimento próprios ----
     {
-        const cells = 88;
-        const hash = (a, b, salt) => {
-            let q = (a * 374761393 + b * 668265263 + salt * 1442695041) | 0;
-            q = Math.imul(q ^ (q >>> 13), 1274126177);
-            return ((q ^ (q >>> 16)) >>> 0) / 4294967296;
-        };
-        const id = new Float32Array(n);
-        const skew = Float32Array.from({ length: cells * cells }, (_, i) => (hash(i % cells, Math.floor(i / cells), 19) - 0.5) * 0.16);
-        const tone = Float32Array.from({ length: cells * cells }, (_, i) => hash(i % cells, Math.floor(i / cells), 7));
-        const shift = Float32Array.from({ length: cells }, (_, r) => (r & 1) * 0.48 + (hash(0, r, 3) - 0.5) * 0.22);
-        for (let x = 0; x < size; x++) {
-            const u = x / size;
-            for (let y = 0; y < size; y++) {
-                const rv = (y / size) * cells;
-                const rj = Math.floor(rv);
-                const fv = rv - rj;
-                const row = ((rj % cells) + cells) % cells;
-                const cu = u * cells + shift[row];
-                const ci = Math.floor(cu);
-                const cell = row * cells + (((ci % cells) + cells) % cells);
-                const fu = cu - ci + skew[cell] * (fv - 0.5);
-                const edge = Math.min(fu, 1 - fu, fv, 1 - fv);
+        const cells = STONES;
+        const count = cells * cells;
+        const cx = new Float32Array(count);
+        const cy = new Float32Array(count);
+        const tone = new Float32Array(count);
+        const tipX = new Float32Array(count);
+        const tipY = new Float32Array(count);
+        for (let i = 0; i < count; i++) {
+            const row = Math.floor(i / cells);
+            cx[i] = 0.5 + (row & 1) * 0.46 + (rnd() - 0.5) * 0.5;
+            cy[i] = 0.5 + (rnd() - 0.5) * 0.38;
+            tone[i] = rnd();
+            tipX[i] = (rnd() - 0.5) * 0.3;
+            tipY[i] = (rnd() - 0.5) * 0.3;
+        }
+        const wrap = (v) => ((v % cells) + cells) % cells;
+        /** Valor linear 0..1 no byte sRGB que a placa de vídeo devolve intacto. */
+        const encode = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+        const own = new Uint16Array(n);
+        const dx = new Float32Array(n);
+        const dy = new Float32Array(n);
+        for (let y = 0; y < size; y++) {
+            const v = (y / size) * cells;
+            const rv = Math.floor(v);
+            for (let x = 0; x < size; x++) {
                 const i = y * size + x;
-                id[i] = tone[cell];
-                h[i] = smoothstep(0.045, 0.18, edge) * (0.78 + 0.22 * smoothstep(0.16, 0.46, edge) + (tone[cell] - 0.5) * 0.14);
+                // borda lascada: o contorno treme alguns milímetros
+                const u = (x / size) * cells + (fine[i] - 0.5) * 0.16;
+                const w = v + (mid[i] - 0.5) * 0.1;
+                const cu = Math.floor(u);
+                let d1 = 9, d2 = 9, id = 0, ox = 0, oy = 0;
+                for (let b = -1; b <= 1; b++) {
+                    const row = wrap(rv + b) * cells;
+                    for (let a = -2; a <= 1; a++) {
+                        const c = row + wrap(cu + a);
+                        const ex = cu + a + cx[c] - u;
+                        const ey = rv + b + cy[c] - w;
+                        // métrica entre o losango e o quadrado: peças de 4 a 6 lados
+                        const ax = Math.abs(ex);
+                        const ay = Math.abs(ey);
+                        const d = Math.max(ax, ay) * 0.72 + Math.sqrt(ax * ax + ay * ay) * 0.28;
+                        if (d < d1) { d2 = d1; d1 = d; id = c; ox = ex; oy = ey; } else if (d < d2) d2 = d;
+                    }
+                }
+                const face = smoothstep(0.05, 0.2, d2 - d1);
+                own[i] = id;
+                dx[i] = ox;
+                dy[i] = oy;
+                h[i] = face * (0.72 + 0.16 * smoothstep(0.1, 0.5, d2 - d1) + ox * tipX[id] + oy * tipY[id] + (tone[id] - 0.5) * 0.12 + (fine[i] - 0.5) * 0.1);
             }
         }
-        bake(S.mosaic, h, 3.1, (i) => {
-            const joint = 1 - smoothstep(0.22, 0.62, h[i]);
-            const v = 0.74 + id[i] * 0.18;
-            set(lerp(v * 1.01, 0.42, joint), lerp(v * 0.985, 0.38, joint), lerp(v * 0.93, 0.33, joint), lerp(0.52 + id[i] * 0.18, 0.94, joint));
+        bake(S.mosaic, h, 3, (i) => {
+            const joint = 1 - smoothstep(0.25, 0.6, h[i]);
+            const v = (0.62 + tone[own[i]] * 0.26 + (grain[i] - 0.5) * 0.1 + (fine[i] - 0.5) * 0.1) * (1 - joint * 0.62);
+            set(encode(v), encode(0.5 + clamp(dx[i], -1, 1) * 0.5), encode(0.5 + clamp(dy[i], -1, 1) * 0.5), lerp(0.44 + tone[own[i]] * 0.24, 0.95, joint));
         });
     }
 
     // ---- grama: folhas curtas deitadas em todas as direções, tufos e palha seca ----
-    {
+    if (!fromPhoto(S.grass)) {
         h.fill(0);
         const hue = new Float32Array(n);
         const blades = 15000 * k * k;
@@ -200,7 +277,7 @@ function groundTextures(size) {
     }
 
     // ---- areia: grão fino e batido, marolinhas de vento e pegadas já gastas ----
-    {
+    if (!fromPhoto(S.sand)) {
         for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
             const i = y * size + x;
             h[i] = 0.5 + (wide[i] - 0.5) * 0.5 + (mid[i] - 0.5) * 0.13 + fine[i] * 0.05 + grain[i] * 0.045
@@ -233,7 +310,7 @@ function groundTextures(size) {
     }
 
     // ---- reboco de muro: massa rugosa e escorridos ----
-    {
+    if (!fromPhoto(S.plaster)) {
         const streak = field(size, 26, 61);
         for (let i = 0; i < n; i++) h[i] = 0.5 + (mid[i] - 0.5) * 0.3 + fine[i] * 0.18 + grain[i] * 0.1;
         bake(S.plaster, h, 1.4, (i, x, y) => {
@@ -244,7 +321,7 @@ function groundTextures(size) {
     }
 
     // ---- telha capa-canal: 10 canais por 8 fiadas, limo nas fiadas mais úmidas ----
-    {
+    if (!fromPhoto(TILE)) {
         const tone = Float32Array.from({ length: 80 }, rnd);
         for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
             const cu = (x / size) * 10;
@@ -261,7 +338,7 @@ function groundTextures(size) {
     }
 
     // ---- tábuas do píer: 14 réguas por módulo, veio comprido e topo desencontrado ----
-    {
+    if (!fromPhoto(PLANKS)) {
         const boards = 14;
         const tone = Float32Array.from({ length: boards }, rnd);
         const butt = Float32Array.from({ length: boards }, rnd);
@@ -281,6 +358,16 @@ function groundTextures(size) {
             set(v * 0.94, v * 0.82, v * 0.68, 0.8);
         });
     }
+
+    // ---- rocha: só pela foto; sem ela, o reboco faz as vezes da superfície áspera ----
+    if (!fromPhoto(ROCK)) {
+        for (let i = 0; i < n; i++) h[i] = 0.5 + (mid[i] - 0.5) * 0.7 + fine[i] * 0.25 + grain[i] * 0.1;
+        bake(ROCK, h, 2.6, (i) => {
+            const v = 0.45 + (mid[i] - 0.5) * 0.2 + (grain[i] - 0.5) * 0.12;
+            set(v * 1.08, v * 0.98, v * 0.88, 0.8);
+        });
+    }
+    photos = null;
 
     const pack = (data, srgb) => {
         const t = new THREE.DataArrayTexture(data, size, size, LAYERS);
@@ -321,8 +408,13 @@ float roadPaint(vec3 p, int code, float wear) {
     return k * smoothstep(0.02, 0.5, wear);
 }`;
 
+let textures = null;
+/** Cor e relevo em array, também para quem veste rocha fora do chão (hills.js). */
+export const groundArrays = (size = photos?.cell ?? 512) => (textures ||= groundTextures(size));
+export const ROCK_LAYER = ROCK;
+
 export function groundMaterial(size, uTime) {
-    const tex = groundTextures(size);
+    const tex = groundArrays(size);
     const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: 0.95 });
     m.name = 'orlaGround';
     m.onBeforeCompile = (sh) => {
@@ -359,7 +451,11 @@ export function groundMaterial(size, uTime) {
                 groundCode = int(vGround.a + 0.5);
                 int layer = groundCode < 6 ? groundCode : (groundCode == 6 || groundCode == 9) ? 0
                     : groundCode == 13 || groundCode == 14 || groundCode == 17 ? 5 : groundCode == 15 ? 6 : groundCode == 16 ? 7 : 1;
-                vec3 at = vec3(vGuv, float(layer));
+                // telha e tábua da foto trazem menos peças por módulo que o desenho da malha
+                // grama, areia e pista medem no mundo: não esticam onde a faixa real alarga
+                vec2 guv = layer == 3 ? vWp.xz / 4.0 : layer == 4 ? vWp.xz / 3.6 : layer == 0 ? vWp.xz / 5.0
+                    : vGuv * (layer == 6 ? 0.4 : layer == 7 ? 2.4 : 1.0);
+                vec3 at = vec3(guv, float(layer));
                 relief = texture(uRelief, at);
                 vec3 base = texture(uColor, at).rgb;
                 groundBump = 0.55;
@@ -368,10 +464,10 @@ export function groundMaterial(size, uTime) {
                 // superfícies largas: segunda leitura girada e ampliada apaga a repetição
                 float macro = 1.0;
                 if (layer == 0 || layer == 3 || layer == 4) {
-                    vec3 far = texture(uColor, vec3(vGuv.yx * 0.173 + 0.31, float(layer))).rgb;
-                    vec3 wide = texture(uColor, vec3(vGuv * 0.031 + 0.67, float(layer))).rgb;
-                    vec3 mean = layer == 0 ? vec3(0.078) : layer == 3 ? vec3(0.13, 0.27, 0.042) : vec3(0.5, 0.395, 0.265);
-                    base *= mix(vec3(1.0), far * wide / (mean * mean), layer == 4 ? 0.62 : 0.4);
+                    vec3 far = texture(uColor, vec3(guv.yx * 0.173 + 0.31, float(layer))).rgb;
+                    vec3 wide = texture(uColor, vec3(guv * 0.031 + 0.67, float(layer))).rgb;
+                    vec3 mean = layer == 0 ? vec3(0.12, 0.118, 0.113) : layer == 3 ? vec3(0.144, 0.21, 0.04) : vec3(0.5, 0.414, 0.291);
+                    base *= mix(vec3(1.0), clamp(far * wide / (mean * mean), 0.4, 1.9), layer == 4 ? 0.5 : 0.45);
                 }
                 base *= vGround.rgb;`)
             .replace('#include <color_fragment>', `
@@ -387,13 +483,16 @@ export function groundMaterial(size, uTime) {
                     }
                     float paint = roadPaint(vCp, groundCode, relief.a * 1.2 - 0.3 + base.r * 2.0);
                     base = mix(base, vec3(0.72, 0.715, 0.68), paint * 0.9);
-                    groundGloss = max(groundGloss * 0.7, paint * 0.5);
+                    groundGloss = max(groundGloss * 0.34, paint * 0.4);
                 } else if (layer == 2) {
                     // calçadão de Santos: quadros brancos de canto redondo com miolo vermelho, campo
                     // de pedra vermelha, filete branco entre os módulos e círculos nas laterais
+                    // o desenho é avaliado no centro de cada pedra: nenhuma sai meio branca, meio vermelha
+                    vec2 toStone = (base.gb / max(vGround.gb, vec2(0.01)) * 2.0 - 1.0) * (${n2(5.4 / STONES)});
                     vec2 q = vCp.z < -1000.0 ? vWp.xz : vec2(vWp.x, vCp.z - (vCp.z < 20.0 ? ${n2((ZONES.walk[0] + ZONES.walk[1]) / 2)} : ${n2((ZONES.promenade[0] + ZONES.wall) / 2)}));
                     if (vCp.z < -1000.0) q.y = mod(q.y + 2.9, 5.8) - 2.9;
-                    float aa = max(fwidth(q.x), fwidth(q.y)) * 0.8 + 0.012;
+                    float aa = max(fwidth(vWp.x), fwidth(vWp.z)) * 0.8 + 0.004;
+                    q += toStone * (1.0 - smoothstep(0.012, 0.05, aa));
                     vec2 m = vec2(mod(q.x, 3.1) - 1.55, q.y);
                     vec2 e = abs(m) - vec2(0.93, 0.78);
                     float frame = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0) - 0.46;
@@ -401,12 +500,14 @@ export function groundMaterial(size, uTime) {
                     vec2 s = vec2(mod(q.x + 1.55, 3.1) - 1.55, abs(q.y) - 2.2);
                     float dot_ = (length(s / vec2(0.62, 0.5)) - 1.0) * 0.55;
                     float line = abs(s.x) - 0.07;
-                    float jag = (relief.b - 0.62) * 0.12;
-                    float white = max(smoothstep(aa, -aa, frame + jag) * smoothstep(-aa, aa, core + jag),
-                        max(smoothstep(aa, -aa, dot_ + jag), smoothstep(aa, -aa, line)));
+                    float tone = base.r / 0.72;
+                    float white = max(smoothstep(aa, -aa, frame) * smoothstep(-aa, aa, core),
+                        max(smoothstep(aa, -aa, dot_), smoothstep(aa, -aa, line)));
                     // muito longe o desenho vira a cor média
                     white = mix(white, 0.42, smoothstep(0.5, 1.4, aa));
-                    base = mix(base * vec3(0.40, 0.165, 0.125), base, white);
+                    float red = fract(relief.b * 37.0) * 0.1;
+                    vec3 stoneRed = vec3(0.235 + red, 0.075 + red * 0.45, 0.052 + red * 0.3);
+                    base = mix(stoneRed, vec3(0.66, 0.635, 0.585), white) * mix(1.0, tone, 0.85) * vGround.r;
                     groundBump = 0.9;
                 } else if (layer == 3) groundBump = 0.85;
                 else if (layer == 4) {
@@ -454,6 +555,13 @@ export function groundMaterial(size, uTime) {
                     float block = fract(sin(dot(vec2(floor(q.x), course), vec2(12.9898, 78.233))) * 43758.5453);
                     base *= mix(1.0, (0.86 + 0.24 * block) * (1.0 - 0.36 * joint), sharp);
                     groundBump = 0.7;
+                } else if (groundCode == 1) {
+                    // junta de dilatação da placa de concreto, com encardido em volta
+                    vec2 e = 0.5 - abs(fract(vGuv) - 0.5);
+                    vec2 aa = fwidth(vGuv) + 0.0006;
+                    float d = min(e.x / aa.x, e.y / aa.y);
+                    float near = 1.0 - smoothstep(0.004, 0.03, max(aa.x, aa.y));
+                    base *= 1.0 - (1.0 - smoothstep(0.6, 1.8, d)) * 0.5 * near - exp(-min(e.x, e.y) * 60.0) * 0.1;
                 } else if (groundCode == 15) groundBump = 1.0;
                 else if (groundCode == 16) groundBump = 0.7;
                 else if (groundCode == 13) {

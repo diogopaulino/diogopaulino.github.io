@@ -313,7 +313,7 @@ export function crossPathsIn(x0, x1) {
 }
 
 let shared = null;
-export function materials() {
+export function materials(low = false) {
     if (shared) return shared;
     const uTime = { value: 0 };
     const canalNormal = textureSet('waterNormal').normalMap.clone();
@@ -321,7 +321,7 @@ export function materials() {
     // água de canal urbano: turva, esverdeada, com reflexo só no ângulo rasante
     const canalMat = new THREE.MeshStandardMaterial({ color: 0x333a26, roughness: 0.12, envMapIntensity: 0.62, normalMap: canalNormal });
     canalMat.normalScale.set(0.16, 0.16);
-    return shared = { uTime, canalNormal, canalMat, surface: groundMaterial(512, uTime) };
+    return shared = { uTime, canalNormal, canalMat, surface: groundMaterial(low ? 512 : 1024, uTime) };
 }
 /** Avança a animação do chão (espraiamento na areia) e da água dos canais. */
 export function updateTerrain(t) {
@@ -333,7 +333,7 @@ export function updateTerrain(t) {
 export function createTerrain(quality) {
     const root = new THREE.Group();
     root.name = 'terrain';
-    const { surface, canalMat } = materials();
+    const { surface, canalMat } = materials(quality.id === 'low');
     const G = {
         asphalt: [], concreteFlat: [], concreteCast: [], mosaic: [], bike: [], lawn: [], sand: [],
         curb: [], wall: [], path: [], soil: [], crosswalk: [], avenue: [], canal: [], inland: [], rail: []

@@ -85,20 +85,20 @@ const ROOF = 0xf2ddd0;
 const WARM_GLASS = 0x3c3128;
 
 /**
- * Fita de aço da escultura de Tomie Ohtake: cada uma das 4 faces da seção retangular
- * compartilha vértices ao longo da curva (160 divisões), o que dá normais suaves na
- * curvatura e aresta viva nas quinas. `twist` torce a seção ao longo da fita (rad), como a
- * echarpe ao vento da obra.
+ * Fita de aço da escultura de Tomie Ohtake: uma tira que serpenteia no plano (x, y) com a
+ * largura tombada para o observador, como na foto feita da praia. Cada uma das 4 faces da seção compartilha
+ * vértices ao longo da curva: normais suaves na dobra e aresta viva nas quinas. A tira afina
+ * nas duas pontas em `taper` (fração do comprimento).
  */
-function ribbonSculpture(points, width, thick, twist = 0) {
-    const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.5);
-    const n = 160;
-    const frames = curve.computeFrenetFrames(n, false);
+function ribbonSculpture(points, width, thick, taper) {
+    const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'centripetal');
+    const n = 260;
     const pos = [];
     const idx = [];
     const v = new THREE.Vector3();
-    const nrm = new THREE.Vector3();
-    const bin = new THREE.Vector3();
+    const T = new THREE.Vector3();
+    const N = new THREE.Vector3();
+    const Bn = new THREE.Vector3();
     const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
     for (let f = 0; f < 4; f++) {
         const [a0, b0] = corners[f];
@@ -107,11 +107,11 @@ function ribbonSculpture(points, width, thick, twist = 0) {
         for (let i = 0; i <= n; i++) {
             const u = i / n;
             const p = curve.getPointAt(u);
-            const ca = Math.cos(twist * u);
-            const sa = Math.sin(twist * u);
-            const N = nrm.copy(frames.normals[i]).multiplyScalar(ca).addScaledVector(frames.binormals[i], -sa);
-            const Bn = bin.copy(frames.binormals[i]).multiplyScalar(ca).addScaledVector(frames.normals[i], sa);
-            const w = width * (0.72 + 0.28 * Math.sin(u * Math.PI));
+            curve.getTangentAt(u, T);
+            Bn.set(0.3, 0.6, 0.74).normalize();
+            Bn.addScaledVector(T, -T.dot(Bn)).normalize();
+            N.crossVectors(Bn, T);
+            const w = width * Math.min(1, 0.12 + Math.min(u, 1 - u) / taper);
             v.copy(p).addScaledVector(Bn, a0 * w * 0.5).addScaledVector(N, b0 * thick * 0.5);
             pos.push(v.x, v.y, v.z);
             v.copy(p).addScaledVector(Bn, a1 * w * 0.5).addScaledVector(N, b1 * thick * 0.5);
@@ -208,6 +208,9 @@ function pierLamps(site, spots) {
     for (const [x, z] of spots) site.batch.halos.push({ x, y: Y + 3.76, z: unwarpZ(x, z), s: 1.6 });
 }
 
+/** Gnaisse da região: do cinza ao castanho-avermelhado; multiplica a foto da rocha. */
+const ROCK_TONES = [0xffffff, 0xeadfd6, 0xf2d9cc, 0xd9d6d2, 0xe3c4b4, 0xc9c4be];
+
 /**
  * Enrocamento ao pé de um trecho reto de mureta ou de píer, em coordenadas reais: fiadas
  * descendo de 0,35 m abaixo do piso até a água (topo da fiada r: Y − 0,35 − 0,75·r, a
@@ -225,8 +228,8 @@ function riprapLine(site, rnd, a, b, nx, nz, rowsN = 4) {
                 x: a[0] + (b[0] - a[0]) * t + nx * out + (rnd() - 0.5) * 0.5,
                 y: Y - 0.35 - r * 0.75 - sc * 0.6,
                 z: a[1] + (b[1] - a[1]) * t + nz * out + (rnd() - 0.5) * 0.5,
-                s: sc, ry: rnd() * 6.28, rx: (rnd() - 0.5) * 0.5,
-                color: [0xb3afa6, 0xa39f96, 0xc2beb4, 0x97948c][Math.floor(rnd() * 4)]
+                s: sc, sy: sc * (0.75 + rnd() * 0.5), ry: rnd() * 6.28, rx: (rnd() - 0.5) * 1.1, rz: (rnd() - 0.5) * 0.9,
+                color: ROCK_TONES[Math.floor(rnd() * ROCK_TONES.length)]
             });
         }
     }
@@ -289,8 +292,8 @@ function emissario(site) {
             const px = x + nx * d + (rnd() - 0.5) * 0.5;
             const pz = zc + nz * d + (rnd() - 0.5) * 0.5;
             site.rocks.push({
-                x: px, y: top - s * 0.6, z: warpZ(px, pz), s, ry: rnd() * 6.28, rx: (rnd() - 0.5) * 0.5,
-                color: [0xb3afa6, 0xa39f96, 0xc2beb4, 0x97948c][Math.floor(rnd() * 4)]
+                x: px, y: top - s * 0.6, z: warpZ(px, pz), s, sy: s * (0.75 + rnd() * 0.5), ry: rnd() * 6.28, rx: (rnd() - 0.5) * 1.1, rz: (rnd() - 0.5) * 0.9,
+                color: ROCK_TONES[Math.floor(rnd() * ROCK_TONES.length)]
             });
         }
     };
@@ -326,10 +329,12 @@ function emissario(site) {
             f.ground(boxGeo(12, 0.17, 1.1, 0, 0.085, -8.6, 2)),
             f.ground(boxGeo(12, 0.34, 0.6, 0, 0.17, -7.8, 2))
         ], S.concrete, 0xd9d5cb, true);
-        const parts = [surf(P.geo(ribbonSculpture([
-            [-11, 0.2, 2], [-10, 7, 1], [-6, 13.5, -1], [0.5, 15.2, 0], [6.5, 11, 2], [8.5, 4.5, 1],
-            [5, 1.2, -2.5], [-1, 3.6, -3], [-4.5, 8.2, -0.5], [-2, 11.2, 2.4], [2.5, 8.6, 3]
-        ], 2.0, 0.22, 2.4).translate(0, 0.5, 0), 0xc91914), 0.24, 0.12, 0, 1)];
+        // traçado lido na foto (0,081 m por pixel): da ponta alta, três voltas até o chão. A foto
+        // olha para oeste, com a terra à direita, então o plano da fita é girado para a praia
+        const fold = [[-8.1, 14.8], [-5.2, 13.9], [-2.2, 12.9], [0.2, 11], [3.4, 8.4], [6.6, 6.6], [8.2, 5.6], [8.3, 4.6], [6.8, 4.4], [3.6, 5.2],
+            [0, 6.8], [-3, 7.9], [-5, 7.6], [-5.6, 6.3], [-4.6, 5], [-2, 4.6], [1.6, 4.7], [4, 4.3], [4.2, 3.3], [2.4, 2.5],
+            [-0.4, 2.1], [-2.2, 1.4], [-1.8, 0.5], [0.6, 0.25], [3.4, 0.5], [5.2, 1], [6.6, 0.2]];
+        const parts = [surf(P.geo(ribbonSculpture(fold.map(([x, y], k) => [x, y, Math.sin(k * 0.5) * 0.5]), 2.3, 0.24, 0.1).rotateY(1.35).translate(0, 0.5, 0), 0xc4231b), 0.3, 0.05, 0, 1)];
         // refletores de piso
         for (const [dx, dz] of [[-7, 5], [0, 5.4], [7, 5], [-7, -5], [7, -5]]) {
             parts.push(P.box(0.34, 0.2, 0.26, dx, 0.6, dz, DARK), lit(P.box(0.26, 0.05, 0.18, dx, 0.72, dz, 0xfff0d8), 13));
@@ -1520,11 +1525,15 @@ export function landmarkSector({ quality, terrain, batch }) {
     if (!here.length && !rocks && !numbers && !works) return null;
 
     if (site.rocks.length) {
-        const kit = rockKit();
-        const rocks = instances(kit.geometry, kit.material, site.rocks, { cast: false, receive: true, colors: true, real: true });
-        rocks.name = 'enrocamento';
-        rocks.userData.reach = 460;
-        root.add(rocks);
+        const kit = rockKit(quality.id === 'low');
+        kit.geometries.forEach((geometry, k) => {
+            const list = site.rocks.filter((_, i) => i % kit.geometries.length === k);
+            if (!list.length) return;
+            const rocks = instances(geometry, kit.material, list, { cast: true, receive: true, colors: true, real: true });
+            rocks.name = 'enrocamento';
+            rocks.userData.reach = 460;
+            root.add(rocks);
+        });
     }
     if (site.streams.length) {
         const jets = new THREE.Mesh(P.merge(site.streams), jetMaterial());

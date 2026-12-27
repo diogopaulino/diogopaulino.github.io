@@ -37,8 +37,8 @@ function gardenKits(quality) {
     const fronds = quality.id === 'high' ? 19 : low ? 13 : 16;
     const density = low ? 0.7 : 1;
     cache.set(quality.id, kits = {
-        imperial: [palmKit({ kind: 'imperial', fronds, seed: 1 }), palmKit({ kind: 'imperial', fronds, seed: 2 })],
-        coco: [palmKit({ kind: 'coco', fronds: low ? 13 : 17, seed: 3 })],
+        imperial: [palmKit({ kind: 'imperial', fronds, seed: 1, near: !low }), palmKit({ kind: 'imperial', fronds, seed: 2, near: !low })],
+        coco: [palmKit({ kind: 'coco', fronds: low ? 13 : 17, seed: 3, near: !low })],
         amendoeira: [treeKit({ kind: 'amendoeira', density, seed: 1 }), treeKit({ kind: 'amendoeira', density, seed: 5 })],
         round: [treeKit({ kind: 'round', cell: 'oiti', density, seed: 3 })],
         ipe: [treeKit({ kind: 'ipe', cell: 'ipeAmarelo', density, seed: 4 }), treeKit({ kind: 'ipe', cell: 'ipeRosa', density, seed: 7 })],

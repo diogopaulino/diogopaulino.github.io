@@ -355,7 +355,9 @@ export const MONUMENTS = [
     ['rotary', 3283.9, 33.7, 2.5], ['macon', 3623.6, 24, 2], ['molay', 3657.6, 26, 2.5],
     ['santoAntonio', 3844.8, 27, 7], ['pauloGoncalves', 4018.2, 35.9, 2], ['tamandare', 4161.8, 42.7, 3],
     ['imigrantes', 4579.7, 30.3, 3.5], ['santosDumont', 4887.9, 48.4, 8], ['joaoOctavio', 5057.1, 98.4, 3],
-    ['tobias', 5166.4, 73.2, 3], ['iemanja', 5537.2, 26, 2.5], ['caxias', 5739.4, 16.2, 2]
+    ['tobias', 5166.4, 73.2, 3], ['iemanja', 5537.2, 26, 2.5], ['caxias', 5739.4, 16.2, 2],
+    ['santini', 5452.6, -1.1, 1.5], ['montenegro', 5462.7, 5, 1.5], ['cruzeiro', 5565.5, -4, 1.8],
+    ['lanza', 5967, 36.7, 1.5], ['canhao', 6119.2, -42.5, 2.2]
 ].map(([id, s, n, r]) => {
     const x = mapX(s);
     return { id, x, z: Math.min(mapZ(n), warpZ(x, ZONES.promenade[0] - 4)), r };

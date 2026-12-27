@@ -31,6 +31,7 @@
  * (cor lisa com faixas de janela a cada 3 m, que somem quando ficam menores que o pixel).
  */
 import * as THREE from 'three';
+import { groundArrays, ROCK_LAYER } from './ground.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { fbm2, seeded, smoothstep, lerp } from '../../shared/gfx/core.js';
 import { LAND_Y, S0, N0, WORLD_WEST, WORLD_EAST } from './config.js';
@@ -418,41 +419,116 @@ export function hillMaterial() {
 }
 
 /**
- * Pedra de enrocamento e matacão: icosaedro de 20 faces amassado, instanciável. Um só par
- * geometria + material para a orla inteira (o lote global junta todos os setores).
+ * Bloco de gnaisse: esfera lascada por planos. Cada direção v para no plano mais próximo,
+ *   r(v) = −ln(Σ e^(−k·dᵢ/(nᵢ·v))) / k     (mínimo suave: k alto = quina viva)
+ * e o ruído de três oitavas gasta as faces. `detail` dá 20·(d + 1)² triângulos.
  */
-let rock = null;
-export function rockKit() {
-    if (rock) return rock;
-    const rnd = seeded(257);
-    const base = mergeVertices(new THREE.IcosahedronGeometry(1, 0).deleteAttribute('uv').deleteAttribute('normal'));
-    const p = base.attributes.position;
+function chippedRock(seed, detail) {
+    const rnd = seeded(seed);
+    const planes = Array.from({ length: 11 }, (_, i) => {
+        // direções bem espalhadas (espiral de Fibonacci) com desvio, para nenhuma forma repetir
+        const y = 1 - (2 * (i + 0.5)) / 11;
+        const a = i * 2.39996 + rnd() * 0.9;
+        const r = Math.sqrt(1 - y * y);
+        return [new THREE.Vector3(Math.cos(a) * r, y + (rnd() - 0.5) * 0.4, Math.sin(a) * r).normalize(), 0.66 + rnd() * 0.3];
+    });
+    const waves = Array.from({ length: 9 }, (_, i) => {
+        const f = [2.3, 2.9, 3.4, 6.1, 7.3, 8.2, 14, 17, 19][i];
+        return [new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize().multiplyScalar(f), rnd() * 6.28, 0.075 / f];
+    });
+    const g = mergeVertices(new THREE.IcosahedronGeometry(1, detail).deleteAttribute('uv').deleteAttribute('normal'), 1e-3);
+    const p = g.attributes.position;
+    const v = new THREE.Vector3();
+    const k = 26;
     for (let i = 0; i < p.count; i++) {
-        const k = 0.78 + rnd() * 0.42;
-        p.setXYZ(i, p.getX(i) * k * 1.15, p.getY(i) * k * 0.74, p.getZ(i) * k);
+        v.fromBufferAttribute(p, i).normalize();
+        let sum = Math.exp(-k * 1.25);
+        for (const [n, d] of planes) {
+            const c = n.dot(v);
+            if (c > 0.12) sum += Math.exp((-k * d) / c);
+        }
+        let r = -Math.log(sum) / k;
+        for (const [w, phase, amp] of waves) r += Math.sin(w.dot(v) + phase) * amp;
+        p.setXYZ(i, v.x * r * 1.22, v.y * r * 0.82, v.z * r);
     }
-    const g = base.toNonIndexed();
     g.computeVertexNormals();
     g.computeBoundingSphere();
-    // granito fosco de faces lascadas; o tom de cada pedra vem da cor da instância
-    rock = { geometry: g, material: new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, flatShading: true }) };
-    return rock;
+    return g;
+}
+
+/**
+ * Pedras instanciáveis do enrocamento: quatro formas, cada uma com a malha de perto em
+ * `userData.near` (ver visibility.js). A textura é a rocha fotografada do chão, projetada nos
+ * três eixos do mundo; abaixo da maré alta (0,9 m) a pedra escurece, brilha e cria limo.
+ */
+let rock = null;
+export function rockKit(low = false) {
+    if (rock) return rock;
+    const geometries = [257, 611, 1033, 1487].map((seed) => {
+        const g = chippedRock(seed, low ? 2 : 4);
+        if (!low) {
+            g.userData.near = chippedRock(seed, 9);
+            g.userData.nearReach = 0.6;
+        }
+        return g;
+    });
+    const tex = groundArrays();
+    const material = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
+    material.name = 'orlaRocha';
+    material.onBeforeCompile = (sh) => {
+        sh.uniforms.uColor = { value: tex.color };
+        sh.uniforms.uRelief = { value: tex.relief };
+        sh.vertexShader = sh.vertexShader
+            .replace('#include <common>', '#include <common>\nvarying vec3 vRockP;\nvarying vec3 vRockN;')
+            .replace('#include <begin_vertex>', `#include <begin_vertex>
+                vRockP = position;
+                vRockN = normal;
+                #ifdef USE_INSTANCING
+                    vRockP = (instanceMatrix * vec4(position, 1.0)).xyz;
+                    vRockN = mat3(instanceMatrix) * normal;
+                #endif`);
+        sh.fragmentShader = sh.fragmentShader
+            .replace('#include <common>', `#include <common>
+                uniform highp sampler2DArray uColor;
+                uniform highp sampler2DArray uRelief;
+                varying vec3 vRockP;
+                varying vec3 vRockN;
+                vec3 rockN;
+                float rockRough, rockCavity, rockWet;`)
+            .replace('#include <color_fragment>', `#include <color_fragment>
+                {
+                    vec3 n = normalize(vRockN);
+                    vec3 w = pow(abs(n), vec3(5.0));
+                    w /= w.x + w.y + w.z;
+                    vec3 q = vRockP / 1.7;
+                    float L = ${ROCK_LAYER}.0;
+                    vec3 c = texture(uColor, vec3(q.zy, L)).rgb * w.x + texture(uColor, vec3(q.xz, L)).rgb * w.y + texture(uColor, vec3(q.xy, L)).rgb * w.z;
+                    vec4 rx = texture(uRelief, vec3(q.zy, L)), ry = texture(uRelief, vec3(q.xz, L)), rz = texture(uRelief, vec3(q.xy, L));
+                    vec4 far = texture(uColor, vec3(q.xz * 0.21 + 0.4, L));
+                    rockN = normalize(n + (vec3(0.0, rx.y, rx.x) * 2.0 - vec3(0.0, 1.0, 1.0)) * w.x * 0.9
+                        + (vec3(ry.x, 0.0, ry.y) * 2.0 - vec3(1.0, 0.0, 1.0)) * w.y * 0.9 + (vec3(rz.x, rz.y, 0.0) * 2.0 - vec3(1.0, 1.0, 0.0)) * w.z * 0.9);
+                    rockCavity = rx.a * w.x + ry.a * w.y + rz.a * w.z;
+                    rockWet = 1.0 - smoothstep(0.55, 1.15, vRockP.y + (c.r - 0.23) * 1.6);
+                    float slime = (1.0 - smoothstep(0.1, 0.7, vRockP.y + (far.g - 0.18) * 2.0)) * 0.7;
+                    c *= 0.72 + far.r * 1.25;
+                    c = mix(c, c * vec3(0.42, 0.42, 0.4), rockWet);
+                    c = mix(c, c * vec3(0.62, 0.78, 0.4), slime);
+                    diffuseColor.rgb *= c;
+                    rockRough = mix(0.62 + (rx.b * w.x + ry.b * w.y + rz.b * w.z) * 0.45, 0.24, rockWet);
+                }`)
+            .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = min(rockRough, 1.0);')
+            .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(rockN, 0.0)).xyz);')
+            .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+                reflectedLight.indirectDiffuse *= rockCavity;
+                reflectedLight.indirectSpecular *= rockCavity;`);
+    };
+    material.customProgramCacheKey = () => 'orlaRocha';
+    return rock = { geometries, material };
 }
 
 function boulders(b) {
     const rnd = seeded(884);
-    const base = mergeVertices(new THREE.IcosahedronGeometry(1, 1).deleteAttribute('uv').deleteAttribute('normal'));
-    // quatro formas: vértices puxados por um ruído grosso dão arestas de granito lascado
-    const forms = Array.from({ length: 4 }, () => {
-        const g = base.clone();
-        const p = g.attributes.position;
-        for (let i = 0; i < p.count; i++) {
-            const k = 0.74 + rnd() * 0.46;
-            p.setXYZ(i, p.getX(i) * k * 1.2, p.getY(i) * k * 0.72, p.getZ(i) * k);
-        }
-        g.computeVertexNormals();
-        return g;
-    });
+    const forms = [257, 611, 1033, 1487].map((seed) => chippedRock(seed, 3));
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const e = new THREE.Euler();

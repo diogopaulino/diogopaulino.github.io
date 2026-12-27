@@ -1075,8 +1075,11 @@ export function createProps(quality, terrain, batch) {
         const z = host ? host.z + 7 + rnd() * 30 : 58 + Math.pow(rnd(), 0.8) * 118;
         if (x < X_WEST || x >= X_EAST) continue;
         if (!hasSand(x) || z > shoreline(x) - 6.5 || inCanal(x, 5) || onPlatform(x)) continue;
+        // onde a areia real é uma nesga cabe menos gente (e a cadeira do corte canônico não sai)
+        const room = bandScale(x, z);
+        if (room < 0.35 || rnd() > room * 1.2) continue;
         // a distância mínima é em metros reais: onde a areia é estreita o corte canônico encolhe
-        const k = Math.max(0.35, bandScale(x, z));
+        const k = room;
         if (beachSpots.some((b) => Math.hypot(b.x - x, (b.z - z) * k) < 4.3)) continue;
         if (tents.some((t) => Math.hypot(t.x - x, (t.z - z) * k) < 5)) continue;
         const y = groundY(x, z);
