@@ -6,34 +6,34 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#008080">
     <meta name="description"
-        content="Winamp 2.91 recriado em HTML, CSS e JavaScript puros: transporte completo, equalizador de 10 bandas, playlist, visualizador e trilha chiptune gerada em tempo real pela Web Audio API.">
+        content="Winamp 2.91 recriado pixel a pixel em HTML, CSS e JavaScript puros: janelas que encaixam, equalizador de 10 bandas, playlist, espectro, skins .wsz e trilha chiptune gerada no navegador.">
     <meta name="color-scheme" content="light">
     <meta property="og:type" content="website">
     <meta property="og:locale" content="pt_BR">
-    <meta property="og:title" content="Winamp JS — player retrô completo | Diogo Paulino">
+    <meta property="og:title" content="Winamp JS — o player 2.91 pixel a pixel | Diogo Paulino">
     <meta property="og:description"
-        content="Player retrô 100% vanilla: playlist, equalizador, visualizador e músicas chiptune sintetizadas no navegador.">
+        content="O Winamp 2.91 de volta, pixel a pixel: janelas que encaixam, equalizador, playlist, espectro, skins .wsz e chiptune gerado no navegador.">
     <meta property="og:url" content="https://diogopaulino.com.br/labs/winamp/">
     <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/winamp.jpg">
-    <meta property="og:image:alt" content="Reprodutor retrô com equalizador e fila de reprodução">
+    <meta property="og:image:alt" content="Winamp 2.91 tocando com equalizador e playlist sobre a área de trabalho do Windows 98">
     <meta property="og:image:width" content="1280">
     <meta property="og:image:height" content="800">
     <meta property="og:image:type" content="image/jpeg">
     <meta name="twitter:card" content="summary_large_image">
-    <title>Winamp JS — player retrô completo | Diogo Paulino</title>
+    <title>Winamp JS — o player 2.91 pixel a pixel | Diogo Paulino</title>
     <link rel="canonical" href="https://diogopaulino.com.br/labs/winamp/">
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" type="image/svg+xml" href="/labs/marks/winamp.svg">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
-    <meta name="twitter:title" content="Winamp JS — player retrô completo | Diogo Paulino">
-    <meta name="twitter:description" content="Player retrô 100% vanilla: playlist, equalizador, visualizador e músicas chiptune sintetizadas no navegador.">
+    <meta name="twitter:title" content="Winamp JS — o player 2.91 pixel a pixel | Diogo Paulino">
+    <meta name="twitter:description" content="O Winamp 2.91 de volta, pixel a pixel: janelas que encaixam, equalizador, playlist, espectro, skins .wsz e chiptune gerado no navegador.">
     <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/winamp.jpg">
-    <meta name="twitter:image:alt" content="Reprodutor retrô com equalizador e fila de reprodução">
+    <meta name="twitter:image:alt" content="Winamp 2.91 tocando com equalizador e playlist sobre a área de trabalho do Windows 98">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=21">
-    <link rel="stylesheet" href="style.css?v=13">
+    <link rel="stylesheet" href="style.css?v=14">
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -42,7 +42,7 @@
           "@type": "WebApplication",
           "name": "Winamp JS",
           "url": "https://diogopaulino.com.br/labs/winamp/",
-          "description": "Winamp 2.91 recriado em HTML, CSS e JavaScript puros: transporte completo, equalizador de 10 bandas, playlist, visualizador e trilha chiptune gerada em tempo real pela Web Audio API.",
+          "description": "Winamp 2.91 recriado pixel a pixel em HTML, CSS e JavaScript puros: janelas que encaixam, equalizador de 10 bandas, playlist, espectro, skins .wsz e trilha chiptune gerada no navegador.",
           "applicationCategory": "MultimediaApplication",
           "operatingSystem": "Any",
           "inLanguage": "pt-BR",
@@ -89,7 +89,7 @@
             <template data-slot="logo"><div class="app-logo"><img class="lab-mark" src="/labs/marks/winamp.svg" width="24" height="24" alt=""> Winamp JS</div></template>
         </header>
 
-    <div class="desktop" id="desktop" data-skin="classic">
+    <div class="desktop" id="desktop">
         <nav class="desktop-icons" aria-label="Atalhos da área de trabalho">
             <a class="desktop-icon" href="/labs/" aria-label="Voltar para todos os Labs">
                 <span class="icon-art icon-computer" aria-hidden="true">
@@ -99,334 +99,336 @@
                 <span>Diogo Labs</span>
             </a>
 
-            <button class="desktop-icon" type="button" data-action="open-files">
+            <button class="desktop-icon" type="button" data-cmd="open-winamp">
+                <span class="icon-art icon-winamp" aria-hidden="true"><img src="/labs/marks/winamp.svg" width="32" height="32" alt=""></span>
+                <span>Winamp</span>
+            </button>
+
+            <button class="desktop-icon" type="button" data-cmd="open-files">
                 <span class="icon-art icon-folder" aria-hidden="true"></span>
                 <span>Minhas músicas</span>
             </button>
 
-            <button class="desktop-icon" type="button" data-action="open-skins">
-                <span class="icon-art icon-palette" aria-hidden="true">
-                    <i></i><i></i><i></i>
-                </span>
-                <span>Skins</span>
+            <button class="desktop-icon" type="button" data-cmd="restore-demo">
+                <span class="icon-art icon-m3u" aria-hidden="true"><img src="/labs/marks/winamp.svg" width="18" height="18" alt=""></span>
+                <span>demo.m3u</span>
             </button>
 
-            <button class="desktop-icon" type="button" data-action="open-help">
+            <button class="desktop-icon" type="button" data-cmd="open-help">
                 <span class="icon-art icon-help" aria-hidden="true">?</span>
                 <span>Leia-me</span>
             </button>
         </nav>
 
-        <main class="player-workspace" aria-label="Winamp 2.91">
-            <div class="player-scale-wrap" id="player-scale-wrap">
-                <div id="winamp-stage" tabindex="-1">
+        <main class="player-workspace" id="player-workspace" aria-label="Winamp 2.91">
+            <div id="winamp-stage" tabindex="-1">
 
-                    <!-- ============ JANELA PRINCIPAL ============ -->
-                    <section class="wa-window wa-main" aria-labelledby="wa-main-title">
-                        <header class="wa-titlebar">
-                            <h2 class="wa-title-text" id="wa-main-title">Winamp 2.91</h2>
-                            <span class="wa-title-deco" aria-hidden="true"></span>
-                            <span class="wa-title-buttons">
-                                <button type="button" class="wa-window-btn is-on" data-window-toggle="eq"
-                                    aria-pressed="true" title="Mostrar ou ocultar o equalizador">EQ</button>
-                                <button type="button" class="wa-window-btn is-on" data-window-toggle="pl"
-                                    aria-pressed="true" title="Mostrar ou ocultar a playlist">PL</button>
-                            </span>
-                        </header>
+                <!-- ============ JANELA PRINCIPAL · 275 × 116 ============ -->
+                <section class="wa-window wa-main is-active" id="wa-main" aria-label="Winamp">
+                    <div class="wa-titlebar">
+                        <button type="button" class="wa-sp wa-option" data-cmd="main-menu" aria-haspopup="menu"
+                            aria-label="Menu do Winamp" title="Menu do Winamp"></button>
+                        <button type="button" class="wa-sp wa-minimize" data-cmd="minimize" aria-label="Minimizar"
+                            title="Minimizar"></button>
+                        <button type="button" class="wa-sp wa-shade" data-shade="main"
+                            aria-label="Alternar modo compacto da janela principal" title="Modo compacto"></button>
+                        <button type="button" class="wa-sp wa-close" data-cmd="exit" aria-label="Fechar o Winamp"
+                            title="Fechar"></button>
+                    </div>
 
-                        <div class="wa-main-body">
-                            <div class="wa-display">
-                                <div class="wa-display-left">
-                                    <button type="button" class="wa-time" id="wa-time"
-                                        title="Alternar entre tempo decorrido e restante" aria-live="off">
-                                        <span class="wa-time-digits" id="wa-time-digits">--:--</span>
-                                    </button>
-                                    <div class="wa-status-lamps" aria-hidden="true">
-                                        <span class="wa-lamp" id="wa-lamp-play">▶</span>
-                                        <span class="wa-lamp" id="wa-lamp-pause">❚❚</span>
-                                        <span class="wa-lamp" id="wa-lamp-stop">■</span>
-                                    </div>
-                                </div>
-
-                                <div class="wa-display-right">
-                                    <button type="button" class="wa-vis-wrap" id="wa-vis-btn"
-                                        title="Alternar visualizador (espectro, osciloscópio, desligado)">
-                                        <canvas id="wa-vis" width="304" height="120" role="img"
-                                            aria-label="Visualizador de áudio"></canvas>
-                                    </button>
-                                    <p class="wa-marquee" id="wa-marquee">
-                                        <span id="wa-track-title">Winamp 2.91 — pronto para tocar</span>
-                                    </p>
-                                    <p class="wa-meta">
-                                        <span><strong id="wa-kbps">--</strong> kbps</span>
-                                        <span><strong id="wa-khz">--</strong> kHz</span>
-                                        <span id="wa-channels">stereo</span>
-                                    </p>
-                                </div>
-                            </div>
-
-                            <div class="wa-sliders">
-                                <label class="wa-slider">
-                                    <span class="wa-slider-label">Volume</span>
-                                    <input type="range" id="wa-volume" min="0" max="100" value="78" step="1"
-                                        aria-label="Volume">
-                                    <output id="wa-volume-out">78%</output>
-                                </label>
-                                <label class="wa-slider">
-                                    <span class="wa-slider-label">Balanço</span>
-                                    <input type="range" id="wa-balance" min="-100" max="100" value="0" step="1"
-                                        aria-label="Balanço entre os canais">
-                                    <output id="wa-balance-out">centro</output>
-                                </label>
-                            </div>
-
-                            <div class="wa-seek">
-                                <input type="range" id="wa-seek" min="0" max="1000" value="0" step="1"
-                                    aria-label="Posição da faixa" aria-valuetext="00:00">
-                            </div>
-
-                            <div class="wa-transport">
-                                <div class="wa-transport-main" role="group" aria-label="Controles de reprodução">
-                                    <button type="button" class="wa-btn" data-cmd="prev" title="Anterior (Z)"
-                                        aria-label="Faixa anterior">
-                                        <span class="wa-ico wa-ico-prev" aria-hidden="true"></span>
-                                    </button>
-                                    <button type="button" class="wa-btn wa-btn-play" data-cmd="play" title="Play (X)"
-                                        aria-label="Tocar">
-                                        <span class="wa-ico wa-ico-play" aria-hidden="true"></span>
-                                    </button>
-                                    <button type="button" class="wa-btn" data-cmd="pause" title="Pausa (C)"
-                                        aria-label="Pausar">
-                                        <span class="wa-ico wa-ico-pause" aria-hidden="true"></span>
-                                    </button>
-                                    <button type="button" class="wa-btn" data-cmd="stop" title="Stop (V)"
-                                        aria-label="Parar">
-                                        <span class="wa-ico wa-ico-stop" aria-hidden="true"></span>
-                                    </button>
-                                    <button type="button" class="wa-btn" data-cmd="next" title="Próxima (B)"
-                                        aria-label="Próxima faixa">
-                                        <span class="wa-ico wa-ico-next" aria-hidden="true"></span>
-                                    </button>
-                                    <button type="button" class="wa-btn wa-btn-eject" data-cmd="eject"
-                                        title="Abrir arquivos do computador (L)" aria-label="Abrir arquivos">
-                                        <span class="wa-ico wa-ico-eject" aria-hidden="true"></span>
-                                    </button>
-                                </div>
-                                <div class="wa-transport-modes">
-                                    <button type="button" class="wa-toggle" id="wa-shuffle" aria-pressed="false"
-                                        title="Ordem aleatória">shuffle</button>
-                                    <button type="button" class="wa-toggle" id="wa-repeat" aria-pressed="false"
-                                        title="Repetir a playlist">repeat</button>
-                                </div>
-                            </div>
+                    <div class="wa-full">
+                        <div class="wa-clutter" role="group" aria-label="Opções rápidas">
+                            <button type="button" class="wa-clutter-o" data-cmd="options-menu" data-hint="Options menu"
+                                aria-haspopup="menu" aria-label="Menu de opções"></button>
+                            <button type="button" class="wa-clutter-a" data-cmd="on-top" data-hint="Always on top"
+                                aria-pressed="false" aria-label="Sempre visível"></button>
+                            <button type="button" class="wa-clutter-i" data-cmd="file-info" data-hint="File info box"
+                                aria-label="Informações do arquivo"></button>
+                            <button type="button" class="wa-clutter-d" data-cmd="double-size" data-hint="Toggle doublesize mode"
+                                aria-pressed="true" aria-label="Tamanho duplo"></button>
+                            <button type="button" class="wa-clutter-v" data-cmd="vis-menu" data-hint="Visualization menu"
+                                aria-haspopup="menu" aria-label="Menu de visualização"></button>
                         </div>
-                    </section>
 
-                    <!-- ============ EQUALIZADOR ============ -->
-                    <section class="wa-window wa-eq" id="wa-eq" aria-labelledby="wa-eq-title">
-                        <header class="wa-titlebar">
-                            <h2 class="wa-title-text" id="wa-eq-title">Equalizer</h2>
-                            <span class="wa-title-deco" aria-hidden="true"></span>
-                            <span class="wa-title-buttons">
-                                <button type="button" class="wa-window-btn wa-window-close" data-window-close="eq"
-                                    aria-label="Fechar equalizador" title="Fechar equalizador">×</button>
-                            </span>
-                        </header>
-
-                        <div class="wa-eq-body">
-                            <div class="wa-eq-side">
-                                <button type="button" class="wa-toggle wa-toggle-lg is-on" id="wa-eq-on"
-                                    aria-pressed="true" title="Ligar ou desligar o equalizador">on</button>
-                                <label class="wa-eq-band wa-eq-preamp">
-                                    <input type="range" min="-12" max="12" value="0" step="1" id="wa-preamp"
-                                        aria-label="Pré-amplificação" data-band="pre">
-                                    <span class="wa-eq-band-label">preamp</span>
-                                </label>
-                                <label class="wa-preset">
-                                    <span class="sr-only">Preset do equalizador</span>
-                                    <select id="wa-eq-preset" title="Presets do equalizador">
-                                        <option value="flat">Flat</option>
-                                        <option value="rock">Rock</option>
-                                        <option value="dance">Dance</option>
-                                        <option value="bass">Full Bass</option>
-                                        <option value="treble">Full Treble</option>
-                                        <option value="laptop">Laptop</option>
-                                    </select>
-                                </label>
-                            </div>
-                            <div class="wa-eq-bands" id="wa-eq-bands"><!-- gerado por script.js --></div>
+                        <div class="wa-status" aria-hidden="true">
+                            <span class="wa-lamp wa-lamp-play" id="wa-lamp-play"></span>
+                            <span class="wa-lamp wa-lamp-pause" id="wa-lamp-pause"></span>
+                            <span class="wa-lamp wa-lamp-stop" id="wa-lamp-stop"></span>
+                            <span class="wa-work" id="wa-work" hidden></span>
                         </div>
-                    </section>
 
-                    <!-- ============ PLAYLIST ============ -->
-                    <section class="wa-window wa-pl" id="wa-pl" aria-labelledby="wa-pl-title">
-                        <header class="wa-titlebar">
-                            <h2 class="wa-title-text" id="wa-pl-title">Playlist Editor</h2>
-                            <span class="wa-title-deco" aria-hidden="true"></span>
-                            <span class="wa-title-buttons">
-                                <button type="button" class="wa-window-btn wa-window-close" data-window-close="pl"
-                                    aria-label="Fechar playlist" title="Fechar playlist">×</button>
-                            </span>
-                        </header>
+                        <button type="button" class="wa-time" id="wa-time" title="Alternar entre tempo decorrido e restante"
+                            aria-label="Tempo da faixa">
+                            <span class="wa-digit wa-digit-minus"></span>
+                            <span class="wa-digit"></span><span class="wa-digit"></span><span class="wa-digit"></span><span class="wa-digit"></span>
+                        </button>
 
-                        <div class="wa-pl-body">
-                            <div class="wa-sleeve" id="wa-sleeve" hidden>
-                                <img id="wa-cover" width="144" height="144" alt="">
-                                <div class="wa-record">
-                                    <span id="wa-track-number"></span>
-                                    <strong id="wa-cover-title"></strong>
-                                    <span id="wa-track-info"></span>
-                                    <div class="wa-wave" title="Arraste para buscar na faixa">
-                                        <canvas width="640" height="88" id="wa-peaks" aria-hidden="true"></canvas>
-                                        <input type="range" id="wa-wave-seek" min="0" max="1000" value="0" aria-label="Posição na faixa">
-                                    </div>
-                                </div>
-                            </div>
-                            <ol class="wa-pl-list" id="wa-pl-list" tabindex="0" role="listbox"
-                                aria-label="Faixas da playlist"><!-- gerado por script.js --></ol>
-                            <p class="wa-pl-empty" id="wa-pl-empty" hidden>
-                                Playlist vazia. Use <strong>+ arquivo</strong> ou arraste músicas para cá.
-                            </p>
-                            <footer class="wa-pl-footer">
-                                <div class="wa-pl-actions">
-                                    <button type="button" class="wa-pl-btn" id="wa-up" title="Subir seleção (Alt + ↑)" aria-label="Subir faixa selecionada">↑</button>
-                                    <button type="button" class="wa-pl-btn" id="wa-down" title="Descer seleção (Alt + ↓)" aria-label="Descer faixa selecionada">↓</button>
-                                    <button type="button" class="wa-pl-btn" data-pl-action="add">+ arquivo</button>
-                                    <button type="button" class="wa-pl-btn" data-pl-action="remove">− remover</button>
-                                    <button type="button" class="wa-pl-btn" data-pl-action="restore">↺ demos</button>
-                                </div>
-                                <p class="wa-pl-stats"><span id="wa-pl-count">0</span> faixas ·
-                                    <span id="wa-pl-total">00:00</span>
-                                </p>
-                            </footer>
+                        <button type="button" class="wa-vis" id="wa-vis-btn"
+                            title="Alternar visualizador (espectro, osciloscópio, desligado)">
+                            <canvas id="wa-vis" width="76" height="16" role="img" aria-label="Visualizador de áudio"></canvas>
+                        </button>
+
+                        <div class="wa-marquee" id="wa-marquee" role="img" aria-label="Winamp 2.91">
+                            <canvas width="154" height="6" aria-hidden="true"></canvas>
                         </div>
-                    </section>
-                </div>
+                        <canvas class="wa-kbps" id="wa-kbps" width="15" height="6" role="img" aria-label="Taxa de bits"></canvas>
+                        <canvas class="wa-khz" id="wa-khz" width="10" height="6" role="img" aria-label="Frequência de amostragem"></canvas>
+                        <span class="wa-sp wa-mono" id="wa-mono" aria-hidden="true"></span>
+                        <span class="wa-sp wa-stereo" id="wa-stereo" aria-hidden="true"></span>
+
+                        <input type="range" class="wa-volume" data-level="volume" id="wa-volume" min="0" max="100" value="78"
+                            step="1" aria-label="Volume">
+                        <input type="range" class="wa-balance" data-level="balance" id="wa-balance" min="-100" max="100"
+                            value="0" step="1" aria-label="Balanço entre os canais">
+                        <button type="button" class="wa-sp wa-toggle-eq" data-window-toggle="eq" aria-pressed="true"
+                            aria-label="Equalizador" title="Mostrar ou ocultar o equalizador"></button>
+                        <button type="button" class="wa-sp wa-toggle-pl" data-window-toggle="pl" aria-pressed="true"
+                            aria-label="Playlist" title="Mostrar ou ocultar a playlist"></button>
+
+                        <input type="range" class="wa-seek" id="wa-seek" min="0" max="1000" value="0" step="1"
+                            aria-label="Posição da faixa" aria-valuetext="0:00">
+
+                        <div class="wa-transport" role="group" aria-label="Controles de reprodução">
+                            <button type="button" class="wa-sp" data-cmd="prev" title="Anterior (Z)" aria-label="Faixa anterior"></button>
+                            <button type="button" class="wa-sp" data-cmd="play" title="Play (X)" aria-label="Tocar"></button>
+                            <button type="button" class="wa-sp" data-cmd="pause" title="Pausa (C)" aria-label="Pausar"></button>
+                            <button type="button" class="wa-sp" data-cmd="stop" title="Stop (V)" aria-label="Parar"></button>
+                            <button type="button" class="wa-sp" data-cmd="next" title="Próxima (B)" aria-label="Próxima faixa"></button>
+                            <button type="button" class="wa-sp" data-cmd="eject" title="Abrir arquivos (L)" aria-label="Abrir arquivos"></button>
+                        </div>
+                        <button type="button" class="wa-sp wa-shuffle" id="wa-shuffle" aria-pressed="false"
+                            aria-label="Ordem aleatória" title="Ordem aleatória (S)"></button>
+                        <button type="button" class="wa-sp wa-repeat" id="wa-repeat" aria-pressed="false"
+                            aria-label="Repetir a playlist" title="Repetir a playlist (R)"></button>
+                        <button type="button" class="wa-about" data-cmd="open-help" aria-label="Sobre o Winamp"
+                            title="Sobre o Winamp"></button>
+                    </div>
+
+                    <div class="wa-compact">
+                        <canvas class="wa-mini-vis" id="wa-mini-vis" width="38" height="5" aria-hidden="true"></canvas>
+                        <canvas class="wa-mini-time" data-mini-time width="33" height="6" aria-hidden="true"></canvas>
+                        <div class="wa-mini-transport" role="group" aria-label="Controles de reprodução">
+                            <button type="button" data-cmd="prev" aria-label="Faixa anterior"></button>
+                            <button type="button" data-cmd="play" aria-label="Tocar"></button>
+                            <button type="button" data-cmd="pause" aria-label="Pausar"></button>
+                            <button type="button" data-cmd="stop" aria-label="Parar"></button>
+                            <button type="button" data-cmd="next" aria-label="Próxima faixa"></button>
+                            <button type="button" data-cmd="eject" aria-label="Abrir arquivos"></button>
+                        </div>
+                        <input type="range" class="wa-mini-seek" id="wa-mini-seek" min="0" max="1000" value="0" step="1"
+                            aria-label="Posição da faixa">
+                    </div>
+                </section>
+
+                <!-- ============ EQUALIZADOR · 275 × 116 ============ -->
+                <section class="wa-window wa-eq" id="wa-eq" aria-label="Winamp Equalizer">
+                    <div class="wa-titlebar">
+                        <button type="button" class="wa-sp wa-shade" data-shade="eq"
+                            aria-label="Alternar modo compacto do equalizador" title="Modo compacto"></button>
+                        <button type="button" class="wa-sp wa-close" data-window-close="eq" aria-label="Fechar equalizador"
+                            title="Fechar equalizador"></button>
+                    </div>
+
+                    <div class="wa-full">
+                        <button type="button" class="wa-sp wa-eq-on" id="wa-eq-on" aria-pressed="true"
+                            aria-label="Equalizador ligado" title="Ligar ou desligar o equalizador"></button>
+                        <button type="button" class="wa-sp wa-eq-auto" id="wa-eq-auto" aria-pressed="false"
+                            aria-label="Preset automático por faixa" title="Carregar o preset salvo de cada faixa"></button>
+                        <canvas class="wa-eq-graph" id="wa-eq-graph" width="113" height="19" role="img"
+                            aria-label="Curva do equalizador"></canvas>
+                        <button type="button" class="wa-sp wa-eq-presets" id="wa-eq-presets" aria-haspopup="menu"
+                            aria-label="Presets do equalizador" title="Presets do equalizador"></button>
+                        <div class="wa-eq-bands" id="wa-eq-bands"><!-- gerado por script.js --></div>
+                        <button type="button" class="wa-eq-all wa-eq-max" data-eq-all="12" aria-label="Todas as bandas em +12 dB"></button>
+                        <button type="button" class="wa-eq-all wa-eq-mid" data-eq-all="0" aria-label="Todas as bandas em 0 dB"></button>
+                        <button type="button" class="wa-eq-all wa-eq-min" data-eq-all="-12" aria-label="Todas as bandas em −12 dB"></button>
+                    </div>
+
+                    <div class="wa-compact">
+                        <input type="range" class="wa-mini-volume" data-level="volume" min="0" max="100" value="78" step="1"
+                            aria-label="Volume">
+                        <input type="range" class="wa-mini-balance" data-level="balance" min="-100" max="100" value="0" step="1"
+                            aria-label="Balanço entre os canais">
+                    </div>
+                </section>
+
+                <!-- ============ PLAYLIST · 275 × 116 + passos de 25 × 29 ============ -->
+                <section class="wa-window wa-pl" id="wa-pl" aria-label="Winamp Playlist Editor">
+                    <div class="wa-titlebar">
+                        <span class="wa-pl-corner-l"></span><span class="wa-pl-fill"></span><span class="wa-pl-title"></span><span
+                            class="wa-pl-fill"></span><span class="wa-pl-corner-r"></span>
+                        <canvas class="wa-pl-strip" id="wa-pl-strip" width="225" height="6" role="img"
+                            aria-label="Faixa atual"></canvas>
+                        <span class="wa-pl-stretch" data-no-drag></span>
+                        <button type="button" class="wa-sp wa-shade" data-shade="pl"
+                            aria-label="Alternar modo compacto da playlist" title="Modo compacto"></button>
+                        <button type="button" class="wa-sp wa-close" data-window-close="pl" aria-label="Fechar playlist"
+                            title="Fechar playlist"></button>
+                    </div>
+
+                    <div class="wa-full">
+                        <div class="wa-pl-left"></div>
+                        <ol class="wa-pl-list" id="wa-pl-list" tabindex="0" role="listbox" aria-multiselectable="true"
+                            aria-label="Faixas da playlist" data-no-drag><!-- gerado por script.js --></ol>
+                        <div class="wa-pl-right"><span class="wa-pl-handle" id="wa-pl-handle" data-no-drag></span></div>
+
+                        <div class="wa-pl-foot">
+                            <span class="wa-pl-foot-l"></span>
+                            <span class="wa-pl-foot-vis" id="wa-pl-foot-vis" hidden><canvas width="72" height="16" aria-hidden="true"></canvas></span>
+                            <span class="wa-pl-foot-r"></span>
+                            <button type="button" class="wa-pl-menu" data-pl-menu="add" aria-haspopup="menu" aria-label="Adicionar"></button>
+                            <button type="button" class="wa-pl-menu" data-pl-menu="rem" aria-haspopup="menu" aria-label="Remover"></button>
+                            <button type="button" class="wa-pl-menu" data-pl-menu="sel" aria-haspopup="menu" aria-label="Selecionar"></button>
+                            <button type="button" class="wa-pl-menu" data-pl-menu="misc" aria-haspopup="menu" aria-label="Outras opções"></button>
+                            <button type="button" class="wa-pl-menu" data-pl-menu="list" aria-haspopup="menu" aria-label="Lista"></button>
+                            <canvas class="wa-pl-total" id="wa-pl-total" width="90" height="6" role="img" aria-label="Duração"></canvas>
+                            <div class="wa-pl-transport" role="group" aria-label="Controles de reprodução">
+                                <button type="button" data-cmd="prev" aria-label="Faixa anterior"></button>
+                                <button type="button" data-cmd="play" aria-label="Tocar"></button>
+                                <button type="button" data-cmd="pause" aria-label="Pausar"></button>
+                                <button type="button" data-cmd="stop" aria-label="Parar"></button>
+                                <button type="button" data-cmd="next" aria-label="Próxima faixa"></button>
+                                <button type="button" data-cmd="eject" aria-label="Abrir arquivos"></button>
+                            </div>
+                            <canvas class="wa-pl-clock" data-mini-time width="33" height="6" aria-hidden="true"></canvas>
+                            <button type="button" class="wa-pl-scroll wa-pl-scroll-up" data-pl-scroll="-1" tabindex="-1" aria-label="Rolar para cima"></button>
+                            <button type="button" class="wa-pl-scroll wa-pl-scroll-down" data-pl-scroll="1" tabindex="-1" aria-label="Rolar para baixo"></button>
+                            <span class="wa-pl-resize" id="wa-pl-resize" data-no-drag></span>
+                        </div>
+                    </div>
+                </section>
             </div>
         </main>
 
-        <div class="desktop-tip" id="desktop-tip" role="status" aria-live="polite">
-            Dica: dê dois cliques em uma faixa da playlist para começar.
-        </div>
+        <div class="desktop-tip is-hidden" id="desktop-tip" role="status" aria-live="polite"></div>
 
         <div class="drop-overlay" id="drop-overlay" aria-hidden="true">
-            <div class="drop-window">
+            <div class="w98-window drop-window">
                 <span class="drop-icon" aria-hidden="true">♫</span>
                 <strong>Solte suas músicas aqui</strong>
-                <span>MP3, WAV, OGG, M4A e outros formatos do navegador</span>
+                <span>MP3, WAV, OGG, M4A e outros formatos do navegador. Skins .wsz também valem.</span>
             </div>
         </div>
 
-        <dialog class="retro-dialog" id="skins-dialog" aria-labelledby="skins-title">
+        <dialog class="w98-window" id="skins-dialog" aria-labelledby="skins-title">
             <div class="dialog-titlebar">
-                <h2 id="skins-title">Propriedades de Skins</h2>
+                <h2 id="skins-title">Skin Browser</h2>
                 <button type="button" class="dialog-close" data-close-dialog aria-label="Fechar">×</button>
             </div>
             <div class="dialog-body">
-                <p class="dialog-intro">Escolha uma skin clássica. Todas são recriadas em CSS puro e trocam sem
-                    parar a música.</p>
-                <div class="skin-list">
-                    <button type="button" class="skin-choice is-selected" data-skin="classic" aria-pressed="true">
-                        <span class="skin-swatch skin-classic" aria-hidden="true"></span>
-                        <span><strong>Winamp Base 2.91</strong><small>O clássico cinza e verde</small></span>
-                    </button>
-                    <button type="button" class="skin-choice" data-skin="green" aria-pressed="false">
-                        <span class="skin-swatch skin-green" aria-hidden="true"></span>
-                        <span><strong>Green Dimension</strong><small>Verde sci-fi</small></span>
-                    </button>
-                    <button type="button" class="skin-choice" data-skin="aqua" aria-pressed="false">
-                        <span class="skin-swatch skin-aqua" aria-hidden="true"></span>
-                        <span><strong>Aqua 1.5</strong><small>Brilho dos anos 2000</small></span>
-                    </button>
-                    <button type="button" class="skin-choice" data-skin="zelda" aria-pressed="false">
-                        <span class="skin-swatch skin-zelda" aria-hidden="true"></span>
-                        <span><strong>Zelda Amp</strong><small>Aventura 16-bit</small></span>
-                    </button>
+                <p id="skins-label">Escolha uma skin. A música não para.</p>
+                <div class="skin-list" id="skin-list" role="radiogroup" aria-labelledby="skins-label">
+                    <button type="button" class="skin-choice" data-skin="classic" role="radio">&lt;Base Skin&gt; Winamp 2.91</button>
+                    <button type="button" class="skin-choice" data-skin="green" role="radio">Green Dimension</button>
+                    <button type="button" class="skin-choice" data-skin="aqua" role="radio">Aqua 1.5</button>
+                    <button type="button" class="skin-choice" data-skin="zelda" role="radio">Zelda Amp</button>
+                    <button type="button" class="skin-choice" data-skin="custom" role="radio" hidden></button>
                 </div>
+                <p>Tem uma skin clássica guardada? Abra o arquivo <strong>.wsz</strong> dela e o player usa as imagens
+                    originais. O arquivo fica no seu aparelho.</p>
                 <div class="dialog-actions">
+                    <button type="button" data-cmd="load-skin">Abrir .wsz…</button>
                     <button type="button" data-close-dialog>Fechar</button>
                 </div>
             </div>
         </dialog>
 
-        <dialog class="retro-dialog help-dialog" id="help-dialog" aria-labelledby="help-title">
+        <dialog class="w98-window" id="info-dialog" aria-labelledby="info-title">
             <div class="dialog-titlebar">
-                <h2 id="help-title">Sobre esta experiência</h2>
+                <h2 id="info-title">File Info</h2>
+                <button type="button" class="dialog-close" data-close-dialog aria-label="Fechar">×</button>
+            </div>
+            <div class="dialog-body">
+                <dl class="info-list" id="info-list"></dl>
+                <div class="dialog-actions">
+                    <button type="button" data-close-dialog>OK</button>
+                </div>
+            </div>
+        </dialog>
+
+        <dialog class="w98-window" id="jump-dialog" aria-labelledby="jump-title">
+            <div class="dialog-titlebar">
+                <h2 id="jump-title">Jump to file</h2>
+                <button type="button" class="dialog-close" data-close-dialog aria-label="Fechar">×</button>
+            </div>
+            <form class="dialog-body" id="jump-form">
+                <label for="jump-input">Buscar texto:</label>
+                <input type="text" id="jump-input" autocomplete="off" spellcheck="false">
+                <select id="jump-list" size="8" aria-label="Faixas encontradas"></select>
+                <div class="dialog-actions">
+                    <button type="submit">Tocar</button>
+                    <button type="button" data-close-dialog>Cancelar</button>
+                </div>
+            </form>
+        </dialog>
+
+        <dialog class="w98-window" id="url-dialog" aria-labelledby="url-title">
+            <div class="dialog-titlebar">
+                <h2 id="url-title">Open location</h2>
+                <button type="button" class="dialog-close" data-close-dialog aria-label="Fechar">×</button>
+            </div>
+            <form class="dialog-body" id="url-form">
+                <label for="url-input">Endereço do arquivo de áudio:</label>
+                <input type="url" id="url-input" placeholder="https://" autocomplete="off" required>
+                <p>O servidor precisa permitir a leitura por outros sites (CORS).</p>
+                <div class="dialog-actions">
+                    <button type="submit">Abrir</button>
+                    <button type="button" data-close-dialog>Cancelar</button>
+                </div>
+            </form>
+        </dialog>
+
+        <dialog class="w98-window help-dialog" id="help-dialog" aria-labelledby="help-title">
+            <div class="dialog-titlebar">
+                <h2 id="help-title">About Winamp</h2>
                 <button type="button" class="dialog-close" data-close-dialog aria-label="Fechar">×</button>
             </div>
             <div class="dialog-body">
                 <div class="about-row">
-                    <span class="about-bolt" aria-hidden="true">⚡</span>
+                    <img src="/labs/marks/winamp.svg" width="40" height="40" alt="">
                     <div>
                         <h3>Winamp 2.91 no navegador</h3>
-                        <p>Player recriado do zero em HTML, CSS e JavaScript puros: playlist, equalizador de 10
-                            bandas, visualizador, skins, arquivos locais e atalhos de teclado.</p>
+                        <p>As três janelas do player clássico, no tamanho e nas posições originais, em HTML, CSS e
+                            JavaScript puros.</p>
                     </div>
                 </div>
 
                 <fieldset>
-                    <legend>Atalhos clássicos</legend>
+                    <legend>Atalhos</legend>
                     <dl class="hotkeys">
-                        <div>
-                            <dt>Z</dt>
-                            <dd>Anterior</dd>
-                        </div>
-                        <div>
-                            <dt>X</dt>
-                            <dd>Play</dd>
-                        </div>
-                        <div>
-                            <dt>C</dt>
-                            <dd>Pausa</dd>
-                        </div>
-                        <div>
-                            <dt>V</dt>
-                            <dd>Stop</dd>
-                        </div>
-                        <div>
-                            <dt>B</dt>
-                            <dd>Próxima</dd>
-                        </div>
-                        <div>
-                            <dt>L</dt>
-                            <dd>Abrir música</dd>
-                        </div>
-                        <div>
-                            <dt>Espaço</dt>
-                            <dd>Play / pausa</dd>
-                        </div>
-                        <div>
-                            <dt>← →</dt>
-                            <dd>Voltar / avançar 5 s</dd>
-                        </div>
-                        <div>
-                            <dt>↑ ↓</dt>
-                            <dd>Volume</dd>
-                        </div>
-                        <div>
-                            <dt>⏯</dt>
-                            <dd>Teclas de mídia e tela de bloqueio</dd>
-                        </div>
+                        <div><dt>Z X C V B</dt><dd>Anterior, play, pausa, stop, próxima</dd></div>
+                        <div><dt>← →</dt><dd>Voltar ou avançar 5 s</dd></div>
+                        <div><dt>↑ ↓</dt><dd>Volume</dd></div>
+                        <div><dt>L</dt><dd>Abrir arquivos</dd></div>
+                        <div><dt>J</dt><dd>Ir para uma faixa</dd></div>
+                        <div><dt>S / R</dt><dd>Shuffle / repeat</dd></div>
+                        <div><dt>Alt+G / Alt+E</dt><dd>Equalizador / playlist</dd></div>
+                        <div><dt>Ctrl+D</dt><dd>Tamanho duplo</dd></div>
+                        <div><dt>Alt+S</dt><dd>Skins</dd></div>
+                        <div><dt>Alt+3</dt><dd>Informações do arquivo</dd></div>
                     </dl>
                 </fieldset>
 
                 <fieldset>
-                    <legend>Como a trilha é feita</legend>
-                    <p>Nenhum áudio é baixado: as faixas demo são <strong>chiptune sintetizado</strong> na hora
-                        pela Web Audio API — ondas quadradas, triângulo e ruído renderizadas em um buffer PCM,
-                        exatamente como um tracker dos anos 90. Arraste seus próprios MP3/WAV para a janela e eles
-                        entram na mesma playlist.</p>
+                    <legend>Nas janelas</legend>
+                    <p>No computador, arraste pelo título e elas encaixam umas nas outras. Duplo clique no título encolhe a
+                        janela, e o canto da playlist muda o tamanho. Arraste o letreiro para ler o nome inteiro.</p>
                 </fieldset>
 
-                <fieldset class="credits">
+                <fieldset>
+                    <legend>A trilha</legend>
+                    <p>As faixas demo são <strong>chiptune sintetizado</strong> na hora: ondas quadradas, triângulo e
+                        ruído, como num tracker dos anos 90. Solte seus MP3 na janela e eles entram na mesma playlist.</p>
+                </fieldset>
+
+                <fieldset>
                     <legend>Créditos</legend>
-                    <p>Homenagem à interface do Winamp 2.91 (Nullsoft, 1997–2001), reconstruída com CSS puro por
-                        <a href="/labs/">Diogo Labs</a>. Sem bibliotecas, sem build, sem assets externos.
-                    </p>
+                    <p>Homenagem ao Winamp 2.91 da Nullsoft, sem vínculo com a marca. A skin daqui é desenhada em código
+                        por <a href="/labs/">Diogo Labs</a>. Fonte Pixel Sans, derivada da Liberation Sans
+                        (<a href="assets/LICENSE.txt">OFL 1.1</a>).</p>
                 </fieldset>
 
                 <div class="dialog-actions">
-                    <a class="button-link" href="/labs/">Voltar aos Labs</a>
                     <button type="button" data-close-dialog>OK</button>
                 </div>
             </div>
@@ -434,20 +436,29 @@
 
         <input id="audio-file-input" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac" multiple
             aria-label="Adicionar arquivos de áudio" hidden>
+        <input id="audio-folder-input" type="file" webkitdirectory multiple aria-label="Adicionar uma pasta de músicas" hidden>
+        <input id="playlist-file-input" type="file" accept=".m3u,.m3u8,.pls" aria-label="Abrir uma playlist" hidden>
+        <input id="skin-file-input" type="file" accept=".wsz,.zip" aria-label="Abrir uma skin" hidden>
 
         <footer class="taskbar" aria-label="Barra de tarefas">
-            <button class="start-button" id="start-button" type="button" aria-haspopup="dialog">
+            <button class="start-button" id="start-button" type="button" aria-haspopup="menu" aria-expanded="false">
                 <span class="windows-flag" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
                 <strong>Iniciar</strong>
             </button>
             <span class="taskbar-divider" aria-hidden="true"></span>
             <button class="task-button is-active" id="winamp-task" type="button">
-                <span aria-hidden="true">⚡</span>
-                <span>Winamp 2.91</span>
+                <img src="/labs/marks/winamp.svg" width="16" height="16" alt="">
+                <span id="winamp-task-label">Winamp 2.91</span>
             </button>
-            <div class="taskbar-spacer"></div>
+            <div class="task-transport" role="group" aria-label="Controles de reprodução">
+                <button type="button" data-cmd="prev" aria-label="Faixa anterior"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h2v10H3zM13 3v10L6 8z"/></svg></button>
+                <button type="button" data-cmd="play" aria-label="Tocar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2v12l9-6z"/></svg></button>
+                <button type="button" data-cmd="pause" aria-label="Pausar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 3h3v10H4zM9 3h3v10H9z"/></svg></button>
+                <button type="button" data-cmd="stop" aria-label="Parar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h10v10H3z"/></svg></button>
+                <button type="button" data-cmd="next" aria-label="Próxima faixa"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11 3h2v10h-2zM3 3v10l7-5z"/></svg></button>
+            </div>
             <div class="system-tray">
-                <span class="tray-speaker" aria-hidden="true"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9h5l5-5v16l-5-5H2zM16 9q3 3 0 6m3-9q6 6 0 12"/></svg></span>
+                <svg class="tray-speaker" width="15" height="15" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 9h5l5-5v16l-5-5H2zM16 9q3 3 0 6m3-9q6 6 0 12"/></svg>
                 <time id="system-clock" aria-label="Hora atual">--:--</time>
             </div>
         </footer>
@@ -457,7 +468,7 @@
 
     <noscript>Ative o JavaScript para usar o player.</noscript>
     <script src="/labs/shared.js?v=20" defer></script>
-    <script type="module" src="script.js?v=13"></script>
+    <script type="module" src="script.js?v=14"></script>
 </body>
 
 </html>
