@@ -118,3 +118,18 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Esculturas (`../esculturas/`)
+
+Os corpos das estátuas e dos bustos saem dos avatares da mesma Rocketbox (MIT), posados, esculpidos
+e reduzidos por `conversor/estatuas.py`. A pose, a roupa e a proporção seguem fotos dos monumentos;
+as feições são genéricas, nenhum rosto é retrato.
+
+Quatro peças partem de modelos livres do Sketchfab, reduzidos e repintados por `conversor/livres.py`:
+
+| peça | modelo | autor | licença |
+| --- | --- | --- | --- |
+| `sapo` | [ニホンヒキガエル ♀ Japanese Toad, Bufo j. japonicus](https://sketchfab.com/3d-models/6b447a7d43f64559ad0b2bc05510af73) | ffishAsia-and-floraZia | CC BY 4.0 |
+| `leao` | [Plastic Toy Lion RAWscan](https://sketchfab.com/3d-models/a03d5fcba1fe425abc29f0c8c7ca45ac) | spogna | CC BY 4.0 |
+| `onca` | [jaguar](https://sketchfab.com/3d-models/91c61c329d2a4668816f81f08dfcd492) (posta sentada) | Ear.Rodriguez | CC BY 4.0 |
+| `canhao` | [Cannon](https://sketchfab.com/3d-models/84d7315b51c9473cb3cfd1501a5e5e03) | longtail | CC BY 4.0 |

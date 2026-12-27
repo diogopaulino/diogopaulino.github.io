@@ -22,7 +22,8 @@ wood_planks_grey, palm_tree_bark
 
 Fotos consultadas só como referência de forma e cor (nenhuma foi copiada para
 o projeto): Wikimedia Commons, categorias de Santos, Pinacoteca Benedicto
-Calixto, Basílica do Embaré, Aquário, canais, jardins e praias.
+Calixto, Basílica do Embaré, Aquário, canais, jardins e praias; e a série de
+monumentos da orla do jornal Novo Milênio (novomilenio.inf.br, 2007).
 
 O que é do mapa
 - comprimento da orla (7,5 km), largura do jardim e da areia a cada 25 m
@@ -49,3 +50,5 @@ O que é estimativa do modelo
 Contagens conferidas com dados públicos da Prefeitura de Santos: 60 quiosques,
 7 postos, 658 bancos, 400 lixeiras, cerca de 1.800 árvores (1.090 palmeiras),
 96 totens da ciclovia.
+
+Esculturas: créditos dos modelos em assets/gente/CREDITOS.md.

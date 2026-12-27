@@ -102,8 +102,8 @@ def bind(avatar):
     return fix, 0.83 / leg
 
 
-def capture(path, step):
-    """Rotações globais e posição da pelve amostradas a cada `step` s."""
+def capture(path, step, wanted=SRC):
+    """Rotações globais (dos ossos de `wanted`, ou de todos com `None`) e posição da pelve amostradas a cada `step` s."""
     s = Scene(path)
     model = {s.name(o): o for o, n in s.objects.items() if n.name == 'Model'}
     span = props70(s.root.find('GlobalSettings'))['TimeSpanStop'][0] / TICK
@@ -145,7 +145,9 @@ def capture(path, step):
         return G[name], T[name]
 
     root = next(n for n in model if n.startswith('Bip0') and ' ' not in n)
-    return span, {k: world(f'{root} {v}')[0] for k, v in SRC.items()}, world(f'{root} Pelvis')[1] * 0.01
+    if wanted is None:
+        wanted = {n.split(' ', 1)[1]: n.split(' ', 1)[1] for n in model if n.startswith(root + ' ')}
+    return span, {k: world(f'{root} {v}')[0] for k, v in wanted.items()}, world(f'{root} Pelvis')[1] * 0.01
 
 
 SEAT = 0.53   # altura do quadril de quem senta (m)

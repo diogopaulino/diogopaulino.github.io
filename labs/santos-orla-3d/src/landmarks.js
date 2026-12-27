@@ -79,6 +79,7 @@ import { P, instances } from './props.js';
 import { rockKit } from './hills.js';
 import { pinacoteca, basilica } from './heritage.js';
 import { monuments } from './monuments.js';
+import { statue, spot } from './statues.js';
 import { Y, WHITE, DARK, BRONZE, stone, dressed, bronze, boxGeo, discGeo, frame, waterDisc, rimGeo, drum, place, arcJet, hipRoofGeo, building } from './masonry.js';
 
 const ROOF = 0xf2ddd0;
@@ -451,29 +452,8 @@ function surfista(site) {
         P.geo(new THREE.CylinderGeometry(R - 0.35, R - 0.35, 0.5, 56, 1, true).scale(-1, 1, 1).translate(0, 0.25, 0), 0x2b4752),
         P.geo(new THREE.TorusGeometry(R - 0.17, 0.2, 6, 56).rotateX(Math.PI / 2).scale(1, 0.5, 1).translate(0, 0.52, 0), 0xc4beb0)
     ];
-    // corpo agachado de lado, braços abertos, sobre a prancha inclinada (frente para a avenida)
-    const B = 0.62;
-    const bar = (a, b, r0, r1) => {
-        const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-        const g = new THREE.CylinderGeometry(r1, r0, d.length(), 9);
-        g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
-        return P.geo(g.translate((a[0] + b[0]) / 2, B + (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), BRONZE);
-    };
-    const board = P.sphere(1, 0, 0, 0, BRONZE, 1.75, 0.07, 0.4, 20, 8);
-    board.rotateZ(0.1).translate(0.1, B + 0.02, 0);
-    const fig = [
-        board, P.box(0.08, 0.3, 0.22, -1.35, B - 0.2, 0, BRONZE),
-        bar([-0.62, 0.02, 0.05], [-0.72, 0.72, 0.2], 0.1, 0.14), bar([-0.72, 0.72, 0.2], [-0.2, 1.12, 0], 0.15, 0.2),
-        bar([0.72, 0.16, 0], [0.62, 0.82, 0.24], 0.1, 0.14), bar([0.62, 0.82, 0.24], [0.02, 1.12, 0], 0.15, 0.2),
-        P.sphere(0.27, -0.08, B + 1.16, 0, BRONZE, 1.1, 0.8, 0.95), bar([-0.08, 1.15, 0], [0.16, 1.95, 0.12], 0.24, 0.3),
-        P.sphere(0.3, 0.16, B + 1.95, 0.12, BRONZE, 1.25, 0.6, 0.85), bar([0.16, 2.0, 0.12], [0.26, 2.22, 0.16], 0.1, 0.09),
-        P.sphere(0.19, 0.31, B + 2.38, 0.18, BRONZE, 0.95, 1.15, 1, 12, 9), P.sphere(0.2, 0.25, B + 2.42, 0.15, BRONZE, 1, 1, 1, 10, 7),
-        bar([0.5, 1.98, 0.12], [0.98, 1.72, 0.3], 0.1, 0.08), bar([0.98, 1.72, 0.3], [1.42, 1.86, 0.36], 0.08, 0.055), P.sphere(0.09, 1.5, B + 1.88, 0.37, BRONZE),
-        bar([-0.18, 1.98, 0.12], [-0.7, 1.86, -0.08], 0.1, 0.08), bar([-0.7, 1.86, -0.08], [-1.16, 2.12, -0.05], 0.08, 0.055), P.sphere(0.09, -1.23, B + 2.16, -0.05, BRONZE),
-        P.box(0.2, 0.1, 0.34, -0.64, B + 0.08, 0.08, BRONZE), P.box(0.2, 0.1, 0.34, 0.73, B + 0.2, 0.05, BRONZE)
-    ];
-    const turned = new THREE.Matrix4().makeRotationY(Math.PI);
-    parts.push(...fig.map((g) => bronze(g.applyMatrix4(turned))));
+    // surfista de braços abertos na prancha, rente à água, de frente para a avenida
+    statue(site, 'surfista', spot(f, 0, 0.44, 0, 1.45, Math.PI));
     batch.add(dressed(parts, 0.7), f.m, { real: true });
     batch.add(waterDisc(R - 0.4, R - 0.4, 0.4, 0x35606a), f.m, { real: true, cast: false });
     // leque d'água que a prancha levanta atrás do surfista
@@ -826,48 +806,11 @@ function concha(site) {
 // Fonte do Sapo (Aparecida): espelho d'água de 28,1 × 17,1 m
 // =========================================================
 /**
- * Um sapo sentado de peito erguido, olhando para fora: corpo inclinado, papo claro, coxas
- * dobradas, patas da frente esticadas e olhos saltados. `h` = altura (m), `a` = rumo.
- */
-function frog(x, y, z, a, h, skin, belly) {
-    const out = [];
-    const c = Math.cos(a);
-    const s = Math.sin(a);
-    // u = para a frente do sapo, v = para o lado, em unidades da altura
-    const ball = (r, u, up, v, color, sx = 1, sy = 1, sz = 1, tilt = 0, ws = 12, hs = 9) => {
-        const g = new THREE.SphereGeometry(r * h, ws, hs).scale(sx, sy, sz).rotateZ(tilt).translate(u * h, up * h, v * h);
-        out.push(P.geo(g.rotateY(-a).translate(x, y, z), color));
-    };
-    const limb = (p, q, r0, r1) => {
-        const d = new THREE.Vector3(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
-        const g = new THREE.CylinderGeometry(r1 * h, r0 * h, d.length() * h, 7);
-        g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
-        g.translate((p[0] + q[0]) / 2 * h, (p[1] + q[1]) / 2 * h, (p[2] + q[2]) / 2 * h);
-        out.push(P.geo(g.rotateY(-a).translate(x, y, z), skin));
-    };
-    ball(0.36, -0.08, 0.4, 0, skin, 0.82, 1.2, 0.92, -0.62);
-    ball(0.3, 0.09, 0.42, 0, belly, 0.7, 1.12, 0.8, -0.62);
-    ball(0.27, 0.24, 0.8, 0, skin, 1.12, 0.66, 1.08, 0.32);
-    ball(0.235, 0.29, 0.745, 0, belly, 1.08, 0.5, 1.02, 0.32);
-    for (const v of [-1, 1]) {
-        ball(0.092, 0.18, 0.96, v * 0.155, skin, 1, 1, 1, 0, 8, 6);
-        ball(0.058, 0.235, 0.975, v * 0.19, 0xefe3a0, 1, 1, 1, 0, 8, 6);
-        ball(0.034, 0.27, 0.985, v * 0.215, 0x17150f, 1, 1, 1, 0, 6, 5);
-        ball(0.21, -0.18, 0.2, v * 0.29, skin, 1.35, 0.9, 0.62, 0.35);
-        limb([-0.02, 0.12, v * 0.36], [0.2, 0.05, v * 0.44], 0.07, 0.05);
-        ball(0.1, 0.22, 0.04, v * 0.45, skin, 1.6, 0.4, 1.1, 0, 8, 5);
-        limb([0.16, 0.5, v * 0.2], [0.33, 0.06, v * 0.25], 0.075, 0.05);
-        ball(0.075, 0.39, 0.035, v * 0.26, skin, 1.5, 0.45, 1.3, 0, 8, 5);
-    }
-    return out;
-}
-
-/**
  * Taça dos sapos. Proporções medidas nas fotos, com a laje branca de 4,6 m de diâmetro como
  * régua: tambor azul de 4,1 m com onda clara, laje de 0,2 m, pedestal com quatro cepos, anel
  * moldurado ocre e taça canelada que abre de 0,74 m para 2,56 m em 1,4 m de altura.
  */
-function sapo(x, z) {
+function sapo(site, f, x, z) {
     const CREAM = 0xf1eadb;
     const RIM = 0xa9793f;
     const parts = [];
@@ -883,17 +826,20 @@ function sapo(x, z) {
     const y0 = top + 0.2;
     parts.push(P.cyl(1.05, 1.1, 0.42, x, y0 + 0.21, z, CREAM, 24), P.cyl(0.78, 0.82, 0.32, x, y0 + 0.56, z, CREAM, 24));
     for (let k = 0; k < 3; k++) parts.push(P.geo(new THREE.TorusGeometry(0.8, 0.075, 7, 32).rotateX(Math.PI / 2).translate(x, y0 + 0.74 + k * 0.11, z), k === 1 ? 0xc09655 : RIM));
+    const pink = [];
+    const green = [];
     for (let k = 0; k < 4; k++) {
         const a = k * Math.PI / 2 + 0.35;
         const at = (r, b) => [x + Math.cos(b) * r, z + Math.sin(b) * r];
         const [bx, bz] = at(1.12, a);
         parts.push(P.box(0.62, 0.4, 0.78, bx, y0 + 0.2, bz, CREAM, -a));
-        const [px, pz] = at(1.12, a);
-        parts.push(...frog(px, y0 + 0.4, pz, a, 0.6, 0xe39a78, 0xf0b89a));
+        pink.push(spot(f, bx, y0 + 0.4, bz, 0.72, Math.PI / 2 - a));
         const b = a + Math.PI / 4;
         const [gx, gz] = at(1.62, b);
-        parts.push(...frog(gx, y0, gz, b, 0.62, 0x5f8c52, 0x8fae6c));
+        green.push(spot(f, gx, y0, gz, 0.84, Math.PI / 2 - b));
     }
+    // o bicho é um sapo-boi escaneado; a tinta (rosa nos cepos, verde na laje) é a das fotos
+    statue(site, 'sapo', [...pink, ...green], { finish: 'esmalte', colors: [0xeba585, 0xeba585, 0xeba585, 0xeba585, 0x6fa25c, 0x6fa25c, 0x6fa25c, 0x6fa25c] });
     // taça: perfil de trombeta com 24 caneluras
     const prof = [[0.36, 0], [0.38, 0.12], [0.43, 0.35], [0.54, 0.62], [0.72, 0.9], [0.95, 1.12], [1.17, 1.28], [1.28, 1.36], [1.24, 1.38], [0.9, 1.22], [0.4, 1.0]];
     const bowl = new THREE.LatheGeometry(prof.map(([r, h]) => new THREE.Vector2(r, h)), 96);
@@ -945,7 +891,7 @@ function fonteSapo(site) {
     for (let k = 0; k < 26; k++) {
         parts.push(P.sphere(0.24 + (k % 4) * 0.05, c.x + 2.8 + (k % 13) * 0.37, 1.72, hd - 1.6 + (k > 12 ? 0.55 : 0), [0x6f7d35, 0x8a8a44, 0x54713a, 0xb5672f][k % 4], 1, 1.1, 1, 6, 4));
     }
-    parts.push(...sapo(c.x, c.z));
+    parts.push(...sapo(site, f, c.x, c.z));
     batch.add(dressed(parts, 0.55), f.m, { real: true });
 
     // dois anéis de bicos cruzados dentro do espelho e a linha de jatos junto da borda
