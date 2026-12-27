@@ -38,10 +38,34 @@ export async function createVoyage(renderer, opts) {
     const sun = new THREE.DirectionalLight(0xffffff, 3);
     sun.castShadow = tier !== 'low';
     sun.shadow.mapSize.setScalar(tier === 'high' ? 4096 : 2048);
-    sun.shadow.bias = -.0009;
-    sun.shadow.normalBias = .32;
-    Object.assign(sun.shadow.camera, { left: -150, right: 150, top: 150, bottom: -150, near: 10, far: 700 });
+    sun.shadow.camera.near = 10;
+    sun.shadow.camera.far = 700;
     scene.add(sun, sun.target);
+    const sunDir = new THREE.Vector3(0, 1, 0);
+    /**
+     * De longe o mapa de sombra cobre o navio inteiro (300 m). A bordo cobre 140 m à frente da câmera, com o dobro da nitidez
+     * e folga menor: sem isso o sol vaza no alto das paredes dos passeios cobertos.
+     */
+    function fitShadow() {
+        const p = camera.position;
+        const aboard = Math.abs(p.x) < 26 && Math.abs(p.z) < 142 && p.y < 42;
+        const half = aboard ? 70 : 150;
+        const cam = sun.shadow.camera;
+        if (cam.right !== half) {
+            Object.assign(cam, { left: -half, right: half, top: half, bottom: -half });
+            cam.updateProjectionMatrix();
+            sun.shadow.bias = aboard ? -.00016 : -.0006;
+            sun.shadow.normalBias = aboard ? .07 : .2;
+        }
+        sun.target.position.set(0, 0, 0);
+        if (aboard) {
+            camera.getWorldDirection(sun.target.position).setY(0).normalize().multiplyScalar(42).add(p);
+            const step = 8;                                                   // anda de 8 em 8 m, para a sombra não tremer com a câmera
+            sun.target.position.set(Math.round(sun.target.position.x / step) * step, 12, Math.round(sun.target.position.z / step) * step);
+        }
+        sun.position.copy(sunDir).multiplyScalar(320).add(sun.target.position);
+        sun.target.updateMatrixWorld();
+    }
 
     // ---- icebergs
     const frozen = createIce(ice, scene, { tier, sea: sea.uniforms });
@@ -111,7 +135,8 @@ export async function createVoyage(renderer, opts) {
             sun.color.setRGB(.74, .84, 1); sun.intensity = .24 * night; sun.shadow.intensity = .45;                  // luz das estrelas, reforçada para leitura
             tmp.set(-.55, .72, .42).normalize();
         }
-        sun.position.copy(tmp).multiplyScalar(320);
+        sunDir.copy(tmp).normalize();
+        fitShadow();
         const su = sea.uniforms;
         su.uSun.value.copy(sky.sunDir);
         su.uSunC.value.copy(sky.lightColor).multiplyScalar(sky.lightIntensity);
@@ -155,7 +180,7 @@ export async function createVoyage(renderer, opts) {
         const pw = power(T);
         su.uLampC.value.setRGB(.3, .2, .1).multiplyScalar(state.night * pw * (sunk ? 0 : 1) * .25);
         ship.shared.uLamp.value = lerp(.05, .55, state.night);
-        ship.shared.uGlow.value = lerp(.04, 1, ss(.12, -.06, state.astro.el));
+        ship.shared.uGlow.value = lerp(.02, 1, ss(.12, -.06, state.astro.el));
         halos.material.opacity = .2 * pw * state.night;
         halos.visible = halos.material.opacity > .01 && !broken;
 

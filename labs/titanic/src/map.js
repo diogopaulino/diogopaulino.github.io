@@ -129,7 +129,8 @@ export async function createMap() {
             g.closePath();
             g.fill();
             g.restore();
-            if (big && T < T_HIT) label('Titanic', x, y + 20, 'center', '#fff', clock(T).time);
+            const under = PLACES.filter((p) => !p.wreck && Math.abs(X(p.lon) - x) < 90 && Y(p.lat) > y - 6 && Y(p.lat) < y + 34).map((p) => Y(p.lat) + 27);     // não escreve por cima da escala vizinha
+            if (big && T < T_HIT) label('Titanic', x, Math.max(y + 20, ...under), 'center', '#fff', clock(T).time);
         }
     }
 

@@ -82,7 +82,8 @@ export async function createPlan(box, { rooms, onRoom }) {
         mark();
         const target = d.rooms.find((r) => r.room && r.room === here) ?? doors[0]?.[0] ?? d.rooms[0];
         const s = walker && deck === 'boat' ? walker.s : (target.poly[0][0] + target.poly[1][0]) / 2;
-        if (centre) scroll.scrollLeft = s * SCALE - scroll.clientWidth / 2;
+        const edge = Math.min(...hull.map((p) => p[0])) * SCALE - 18;            // convés curto: não abre num vazio antes da proa dele
+        if (centre) scroll.scrollLeft = Math.max(edge, s * SCALE - scroll.clientWidth / 2);
     }
     function mark() {
         const you = scroll.querySelector('.plan-you');

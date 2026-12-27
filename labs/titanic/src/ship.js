@@ -67,7 +67,9 @@ function patch(m, u, { lm = false, thin = 0, kind = '' } = {}) {
             .replace('void main() {', (thin ? 'uniform float uPixel; varying float vThin;\n' : '') + 'uniform mat4 uLocal, uInv; uniform float uTime; uniform vec2 uWind;\n' + (kind === 'flag' ? '#ifndef USE_UV1\nattribute vec2 uv1;\n#endif\n' : '') + 'void main() {');
         s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${HEAD}\nuniform float uPower, uGlow; uniform sampler2D uLight; uniform float uLamp;\n${BICUBIC}`)
             .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-                if (uSide != 0. && brk(vShip)*uSide < 0.) discard;`);
+                if (uSide != 0. && brk(vShip)*uSide < 0.) discard;${kind === 'glass' ? `
+                // de dentro do passeio envidraçado, a janela de fora deixa ver o mar
+                if (abs(cameraPosition.x) < 13.2 && cameraPosition.y < 19. && abs(vShip.x) > 12.6 && vShip.y > 15.4 && vShip.y < 18.3 && abs(vShip.z - 33.7) < 33.6) discard;` : ''}`);
         if (thin) s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vThin;').replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.a *= vThin;');
         if (kind === 'glass') s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vColor.rgb*vColor.rgb*16.*uPower*uGlow*vec3(1., mix(.62, 1., uPower), mix(.35, 1., uPower));');
         if (kind === 'fit') s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb *= vColor.rgb*vColor.rgb;')
@@ -75,6 +77,9 @@ function patch(m, u, { lm = false, thin = 0, kind = '' } = {}) {
         if (lm) {
             s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', `
                 vec2 lt = mix(texture2D(uLight, vLightMapUv), bicubic(uLight, vLightMapUv), smoothstep(1., .4, length(fwidth(vLightMapUv))*float(textureSize(uLight, 0).x))).rg; lt *= lt;
+                { float ax = abs(vShip.x), s = 134.53 - vShip.z;                 // passeio envidraçado do Convés A: a luz entra pelas janelas
+                  float enc = step(15.2, vShip.y)*step(vShip.y, 18.34)*step(8.3, ax)*step(ax, 14.3)*step(62., s)*smoothstep(150., 138., s);
+                  lt.r = max(lt.r, enc*(.12 + .34*smoothstep(8.6, 14., ax))); }
                 #if defined( USE_ENVMAP ) && defined( STANDARD )
                     iblIrradiance += getIBLIrradiance( geometryNormal );
                 #endif

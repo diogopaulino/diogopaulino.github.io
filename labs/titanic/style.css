@@ -364,6 +364,8 @@ body[data-world="wreck"] .ways, body[data-world="room"] .ways { grid-column: -2;
 [data-cls="tank"] { --cls: #7c8896; }
 .plan-key { display: flex; flex-wrap: wrap; gap: .3rem 1rem; margin: .7rem 0 0; padding: 0; list-style: none; font-size: .88rem; color: var(--soft); }
 .plan-key li::before { content: ''; display: inline-block; width: .7rem; height: .7rem; margin-right: .4rem; border-radius: 3px; background: var(--cls); }
+.plan-key + .map-info { margin-top: .9rem; }
+.table-wrap + p { margin-top: .9rem; }
 .plan-rooms { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .8rem; }
 .plan-rooms h4 { flex: 1 0 100%; margin: 0; font-size: .95rem; font-weight: 600; color: var(--soft); }
 .plan-rooms button { min-height: 44px; padding: .4rem 1.1rem; border-radius: 99px; border: 1px solid var(--line); }

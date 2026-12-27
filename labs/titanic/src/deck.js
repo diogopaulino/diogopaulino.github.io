@@ -17,11 +17,11 @@ const DOOR = 97.6;
 /** Áreas externas que têm entrada própria no menu: [x, y, s, yaw] de chegada. */
 export const OUTDOOR = {
     deck: [9.4, Y, 95.6, 0],
-    bow: [1.6, 15, 15, 0],
+    bow: [2.6, 15, 17.5, .12],
     well: [5.4, 10.5, 47, .4],
     promenade: [12, A, 128, 0],
     aftwell: [-6.4, 10.5, 229, 2.8],
-    stern: [3.4, 13.9, 250, Math.PI]
+    stern: [-2.9, 13.9, 243.5, 2.95]
 };
 /** Área em que a pessoa está, pela posição. */
 export function areaAt(x, y, z) {

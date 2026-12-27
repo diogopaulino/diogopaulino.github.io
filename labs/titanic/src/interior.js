@@ -111,6 +111,7 @@ export function createInterior(renderer, { tier = 'high' } = {}) {
         }
         if (d.g) { m.transparent = true; m.opacity = d.g; m.depthWrite = false; }
         const glsl = BAKED[kind];
+        const glass = m.userData.mirror = name === 'mirror';                                     // espelho devolve a sala inteira, mesmo num canto escuro
         m.onBeforeCompile = (sh) => {
             sh.uniforms.uScale = r.uScale;
             sh.uniforms.uAvg = r.uAvg;
@@ -118,9 +119,9 @@ export function createInterior(renderer, { tier = 'high' } = {}) {
             sh.uniforms.uPower = r.uPower;
             sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${glsl.vdecl}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${glsl.vbody}`);
             sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 uScale; uniform float uAvg, uPower; ${glsl.fdecl}`)
-                .replace('#include <lights_fragment_maps>', `${CHUNK}\n${glsl.read}\nbk *= uPower;\nirradiance += bk*3.14159;\nradiance *= clamp(dot(bk, vec3(.33))/uAvg, .12, 1.4);`);
+                .replace('#include <lights_fragment_maps>', `${CHUNK}\n${glsl.read}\nbk *= uPower;\nirradiance += bk*3.14159;\n${glass ? '' : 'radiance *= clamp(dot(bk, vec3(.33))/uAvg, .12, 1.4);'}`);
         };
-        m.customProgramCacheKey = () => 'baked' + kind;
+        m.customProgramCacheKey = () => 'baked' + kind + glass;
         if (name === 'water') ripple(m);
         return m;
     }
@@ -303,6 +304,7 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
         }
     }
 
+    const dim = new THREE.MeshBasicMaterial({ color: 0x32180e });
     /** Sonda de reflexão no ponto de partida. */
     function reflect(r) {
         const [sx, sy, sz] = r.meta.spawn;
@@ -311,9 +313,17 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
         cube.position.set(sx, sy + 1.9, sz);
         r.probe = () => {
             for (const k of r.marks) k.group.visible = false;
-            cube.update(renderer, r.scene);
+            // espelho de frente para espelho: na primeira volta eles entram como vidro escuro, na segunda já refletem a sala
+            const mirrors = [];
+            r.scene.traverse((o) => { if (o.isMesh && o.material.userData.mirror) mirrors.push([o, o.material]); });
+            for (let bounce = 0; bounce < (mirrors.length ? 2 : 1); bounce++) {
+                for (const [o, m] of mirrors) o.material = bounce ? m : dim;
+                cube.update(renderer, r.scene);
+                const old = r.scene.environment;
+                r.scene.environment = pmrem.fromCubemap(target.texture).texture;
+                old?.dispose();
+            }
             for (const k of r.marks) k.group.visible = true;
-            r.scene.environment = pmrem.fromCubemap(target.texture).texture;
             target.dispose();
             r.probe = null;
         };
