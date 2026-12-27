@@ -6,7 +6,7 @@
    ========================================================================== */
 
 import { R, INK, WHITE, sprite, text, textMid, textWidth, digit, dith } from './pix.js';
-import { star } from './cast.js';
+import { star, SUITS, worn } from './cast.js';
 
 const NONE = { o: null };
 const FLAT = { o: null, s: 0 };
@@ -82,9 +82,9 @@ const duck = (g) => {
 };
 
 export const TOYS = [
-  { name: 'um ursinho', art: bear }, { name: 'uma boneca', art: doll }, { name: 'um dinossauro', art: dino },
-  { name: 'um foguete', art: rocket }, { name: 'um trenzinho', art: train }, { name: 'um robô', art: robot },
-  { name: 'uma corneta', art: trumpet }, { name: 'uma bola', art: ball }, { name: 'um patinho', art: duck }
+  { art: bear }, { art: doll }, { art: dino },
+  { art: rocket }, { art: train }, { art: robot },
+  { art: trumpet }, { art: ball }, { art: duck }
 ];
 export const toy = (i, k = 1) => sprite(`toy${i}|${k}`, 44, 40, 22, 36, (g) => TOYS[i].art(g.sc(k)));
 
@@ -117,15 +117,7 @@ const FOOD_ART = [
   (g) => balloonArt(g, R.red, 0.62)
 ];
 
-/* `one`/`many` seguem a concordância com o número falado. */
-export const FOODS = [
-  { one: 'uma coxinha', many: 'coxinhas', ask: 'Quantas coxinhas?' },
-  { one: 'um brigadeiro', many: 'brigadeiros', ask: 'Quantos brigadeiros?' },
-  { one: 'uma maçã', many: 'maçãs', ask: 'Quantas maçãs?' },
-  { one: 'um suco', many: 'sucos', ask: 'Quantos sucos?' },
-  { one: 'um balão', many: 'balões', ask: 'Quantos balões?' }
-];
-FOODS.forEach((f, i) => { f.paint = FOOD_ART[i]; });
+export const FOODS = FOOD_ART.map((paint) => ({ paint }));
 export const food = (i, k = 1) => sprite(`food${i}|${k}`, Math.ceil(26 * k), Math.ceil(26 * k), Math.round(13 * k), Math.round(23 * k), (g) => FOOD_ART[i](g.sc(k)));
 
 /* --------------------------------------------------------------------------
@@ -176,7 +168,7 @@ export const puff = (f) => sprite(`puff${f}`, 60, 60, 30, 30, (g) => {
   for (let i = 0; i < g.d.length; i++) if (g.d[i] === 1) g.d[i] = 0;
 });
 
-export const spark = (c, f) => sprite(`spark${c}|${f}`, 14, 14, 7, 7, (g) => star(g, 0, 0, [2, 4, 5.4, 4, 2][f], BALLOONS[c % 9][2], null, 4));
+export const spark = (c, f) => sprite(`spark${c % 9}|${f}`, 14, 14, 7, 7, (g) => star(g, 0, 0, [2, 4, 5.4, 4, 2][f], BALLOONS[c % 9][2], null, 4));
 
 export const shadow = (w, k = 0) => sprite(`shadow${w}|${k}`, w + 4, 14, (w >> 1) + 2, 7, (g) => {
   g.ell(0, 0, w / 2, Math.max(2, w / 9)).paint(R.slate[0], { o: null, f: (x, y) => ((x + y) & 1 || k ? R.slate[0] : 1) });
@@ -264,9 +256,9 @@ const truck = (c, spare) => ({
 
 export const VEHICLES = [
   null,
-  { name: 'Monociclo!', pose: 'juggle', at: [0, 1], wheels: [[1, -9, 9]], front: (g) => g.line([1, -9, 0, -23], R.steel[2], 1).ell(-1, -25, 5, 1.8).paint(R.red, { s: 0 }) },
+  { pose: 'juggle', at: [0, 1], wheels: [[1, -9, 9]], front: (g) => g.line([1, -9, 0, -23], R.steel[2], 1).ell(-1, -25, 5, 1.8).paint(R.red, { s: 0 }) },
   {
-    name: 'Motocicleta!', pose: 'ride', helmet: true, at: [-3, -3], wheels: [[-18, -8, 8], [19, -8, 8]],
+    pose: 'ride', helmet: true, at: [-3, -3], wheels: [[-18, -8, 8], [19, -8, 8]],
     back: (g) => g.line([19, -8, 12, -27], R.grey[1], 1.1),
     front: (g) => {
       g.blob([-18, -20, -6, -19, 6, -22, 12, -19, 10, -12, -4, -9, -12, -13]).paint(R.blue, { s: 3 });
@@ -275,17 +267,17 @@ export const VEHICLES = [
     }
   },
   {
-    name: 'Triciclo!', pose: 'pedal', at: [3, 1], wheels: [[-15, -9, 6, 1], [-21, -6, 6], [6, -9, 9]],
+    pose: 'pedal', at: [3, 1], wheels: [[-15, -9, 6, 1], [-21, -6, 6], [6, -9, 9]],
     back: (g) => g.line([-18, -8, -4, -20, 6, -22], R.red[1], 1.6),
     front: (g) => g.line([6, -9, 13, -28, 17, -30], R.red[1], 1.2).ell(17, -31, 2).paint(R.yellow, { s: 0 })
   },
-  { name: 'Carro!', pose: 'drive', at: [-3, 1], wheels: [[-9, -8, 7, 1], [32, -8, 7, 1], [-24, -7, 7], [17, -7, 7]], ...car(R.red) },
-  { name: 'Carro com estepe!', pose: 'drive', at: [-3, 1], wheels: [[-9, -8, 7, 1], [32, -8, 7, 1], [-24, -7, 7], [17, -7, 7], [-40, -19, 7]], ...car(R.teal) },
-  { name: 'Caminhão!', pose: 'drive', at: [5, -2], wheels: [[-26, -8, 6, 1], [-6, -8, 6, 1], [36, -8, 6, 1], [-36, -7, 7], [-16, -7, 7], [22, -7, 7]], ...truck(R.orange) },
-  { name: 'Caminhão com estepe!', pose: 'drive', at: [5, -2], wheels: [[-26, -8, 6, 1], [-6, -8, 6, 1], [36, -8, 6, 1], [-36, -7, 7], [-16, -7, 7], [22, -7, 7], [-24, -33, 7]], ...truck(R.purple, true) },
-  { name: 'Patins!', pose: 'skate', at: [0, -7], skate: true, wheels: [] },
+  { pose: 'drive', at: [-3, 1], wheels: [[-9, -8, 7, 1], [32, -8, 7, 1], [-24, -7, 7], [17, -7, 7]], ...car(R.red) },
+  { pose: 'drive', at: [-3, 1], wheels: [[-9, -8, 7, 1], [32, -8, 7, 1], [-24, -7, 7], [17, -7, 7], [-40, -19, 7]], ...car(R.teal) },
+  { pose: 'drive', at: [5, -2], wheels: [[-26, -8, 6, 1], [-6, -8, 6, 1], [36, -8, 6, 1], [-36, -7, 7], [-16, -7, 7], [22, -7, 7]], ...truck(R.orange) },
+  { pose: 'drive', at: [5, -2], wheels: [[-26, -8, 6, 1], [-6, -8, 6, 1], [36, -8, 6, 1], [-36, -7, 7], [-16, -7, 7], [22, -7, 7], [-24, -33, 7]], ...truck(R.purple, true) },
+  { pose: 'skate', at: [0, -7], skate: true, wheels: [] },
   {
-    name: 'Trenzinho!', pose: 'drive', at: [-4, -5], wheels: [[-61, -5, 5], [-49, -5, 5], [-37, -5, 5], [-25, -5, 5], [-9, -5, 5], [3, -5, 5], [15, -5, 5], [27, -5, 5], [39, -5, 5]],
+    pose: 'drive', at: [-4, -5], wheels: [[-61, -5, 5], [-49, -5, 5], [-37, -5, 5], [-25, -5, 5], [-9, -5, 5], [3, -5, 5], [15, -5, 5], [27, -5, 5], [39, -5, 5]],
     back: (g) => g.rect(-16, -46, 26, 4).paint(R.blue, { s: 1 }).line([-13, -42, -13, -20], R.blue[0], 1).line([8, -42, 8, -20], R.blue[0], 1),
     front: (g) => {
       g.rect(-68, -10, 50, 4).rect(-15, -10, 62, 4).rect(-20, -9, 6, 2).paint(R.steel, { s: 1 });
@@ -456,27 +448,27 @@ export const mailVan = (view, f = 0) => sprite(`van${view}|${f}`, 60, 40, 30, 34
 });
 
 /** Mão que serve: aponta para a esquerda. */
-export const hand = () => sprite('hand', 90, 26, 10, 13, (g) => {
-  g.tube([12, 0, 90, -4], 5.4, 6).paint(R.green, { s: 3 }).ell(8, 0, 6, 5).paint(R.skin, { s: 2 });
-  g.tube([4, -3, -4, -2], 1.7).tube([4, 2, -4, 2], 1.7).paint(R.skin, { s: 1 });
+export const hand = () => sprite(`hand${worn()}`, 90, 26, 10, 13, (g) => {
+  const S = SUITS[worn()], palm = S.glove || S.skin;
+  g.tube([12, 0, 90, -4], 5.4, 6).paint(S.long ? S.sleeve || S.shirt : S.skin, { s: 3 }).ell(8, 0, 6, 5).paint(palm, { s: 2 });
+  g.tube([4, -3, -4, -2], 1.7).tube([4, 2, -4, 2], 1.7).paint(palm, { s: 1 });
 });
 
-/** Gato Mingau. f 0..1 rabo; pose: sleep, sit. */
-export const cat = (pose, f = 0) => sprite(`cat${pose}|${f}`, 44, 40, 22, 36, (g) => {
-  const c = R.orange;
-  if (pose === 'sleep') {
-    g.ell(0, -6 - f * 0.6, 13, 6.6 + f * 0.6).paint(c, { s: 3 });
-    for (const x of [-3, 2, 7]) g.line([x, -12, x + 1.4, -8], c[0], 0.7);
-    g.poly([-13, -11, -12, -16, -8, -12]).poly([-5, -12, -3, -16, -1, -10]).ell(-7, -7, 7, 5.6).paint(c, { s: 2 });
-    g.line([-10.6, -7, -9, -6, -7.6, -7], INK, 0.4).line([-5.6, -7, -4, -6, -2.6, -7], INK, 0.4).dot(-7, -5, R.pink[0]);
-    g.tube([12, -3, 6, -1.4, -2, -1.6], 1.9).paint(c, { s: 1 });
-  } else {
-    g.tube([7, -3, 14, -5, 15, -12 - f * 3, 12 + f * 4, -17], 2, 1.6).paint(c, { s: 1 });
-    g.blob([-7, 0, -8, -9, -3, -15, 4, -15, 9, -8, 8, 0]).paint(c, { s: 3 }).ell(0, -5, 4, 5).paint(R.cream[1], NONE);
-    g.poly([-8, -22, -8, -29, -2, -25]).poly([8, -22, 8, -29, 2, -25]).ell(0, -19, 9, 7.4).paint(c, { s: 3 });
-    g.ell(-3.6, -19, 1.6, 2.2).ell(3.6, -19, 1.6, 2.2).paint(INK, NONE).dot(-4, -21, WHITE).dot(3, -21, WHITE).ell(0, -16, 1, 0.8).paint(R.pink[0], NONE);
-    for (const x of [-1, 1]) g.line([x * 5, -15, x * 11, -16], R.white[0], 0.3);
-  }
+/** Mãozinha que aponta a resposta. Origem: ponta do dedo. */
+export const finger = () => sprite('finger', 26, 32, 9, 3, (g) => {
+  g.blob([-1.8, 1, 0, -0.4, 1.8, 1, 2, 10, 5, 9.4, 8, 10.6, 11, 11.4, 12.4, 14, 11, 21, 8, 24, 0, 24, -3, 20, -6.4, 15, -5, 12.6, -2, 14]).paint(R.white, { s: 2 });
+  g.line([4.6, 12, 4.6, 15], R.grey[0], 0.4).line([8, 12.6, 8, 15.6], R.grey[0], 0.4).rect(-1, 23, 11, 4).paint(R.red, { s: 1 });
+});
+
+/** Câmera da foto da festa. */
+export const camera = () => sprite('camera', 40, 34, 20, 30, (g) => {
+  g.rect(-6, -25, 12, 6).paint(R.steel, { s: 1 }).rrect(-16, -21, 32, 21, 3).paint(R.steel, { s: 3 }).rect(-16, -16, 32, 4).paint(R.red[1], CLIP);
+  g.ell(0, -10, 8).paint(R.grey, { s: 2 }).ell(0, -10, 5).paint(R.navy, { s: 1 }).ell(-2, -12, 1.4).paint(WHITE, NONE).ell(11, -18, 1.6).paint(R.yellow, { s: 0 });
+});
+/** Borboleta. f 0..1: asas abertas ou fechadas. */
+export const butterfly = (i, f) => sprite(`fly${i % 4}|${f}`, 14, 14, 7, 8, (g) => {
+  const w = f ? 1.6 : 3.4, c = [R.pink, R.yellow, R.cyan, R.orange][i % 4];
+  g.ell(-w, -2, w, 2.8).ell(w, -2, w, 2.8).ell(-w * 0.8, 2, w * 0.7, 1.8).ell(w * 0.8, 2, w * 0.7, 1.8).paint(c, { s: 0 }).rect(-0.6, -4, 1.2, 7).paint(INK, NONE);
 });
 
 export const zed = (k) => bakeText('Z', WHITE, k);

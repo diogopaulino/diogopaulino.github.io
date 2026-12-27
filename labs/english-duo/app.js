@@ -3,8 +3,8 @@ import { art, icon, mascot, node as nodeArt, place } from './art.js';
 import { audio, mic, speech } from './audio.js';
 import { calm, clearFx, countUp } from './fx.js';
 import {
-    ACHIEVEMENTS, LEVELS, MAX_BOX, mastery, nextReview, stepLevel, appData, buildCourse, completeNode, dueLessons, formatLocalDate,
-    getEffectiveStreak, getLangData, saveData, seenLessons, todayStr, unlockAchievements, wordInfo
+    ACHIEVEMENTS, LEVELS, MAX_BOX, PROFILES, mastery, nextReview, stepLevel, appData, buildCourse, completeNode, dueLessons, formatLocalDate,
+    getEffectiveStreak, getLangData, isStarted, levelOf, saveData, seenLessons, setLevel, todayStr, unlockAchievements, wordInfo
 } from './progress.js';
 import { foreign, session, shown, startLesson, stopLesson } from './lesson.js';
 import { currentStory, startStory, stopStory } from './story.js';
@@ -58,12 +58,24 @@ function openHome(push = true) {
     });
 }
 
-function openTrail(code, { push = true, from = null } = {}) {
-    stopAll();
+/** Passa a valer o idioma, que também vira o da próxima visita. */
+function enter(code, push = true) {
     lang = code;
     appData.lastLanguage = code;
     saveData();
     if (push && location.hash !== `#${code}`) history.pushState(null, '', `#${code}`);
+}
+
+/** Vai direto ao próximo passo da história, sem parar na trilha. */
+function openNext(code) {
+    enter(code);
+    const { current } = buildCourse(code);
+    if (current) openStep(current); else openTrail(code);
+}
+
+function openTrail(code, { push = true, from = null } = {}) {
+    stopAll();
+    enter(code, push);
     transition(() => {
         renderTrail(from);
         show('trail');
@@ -76,7 +88,7 @@ function openTrail(code, { push = true, from = null } = {}) {
 
 function route() {
     const code = decodeURIComponent(location.hash.slice(1));
-    if (leave.open) leave.close();
+    document.querySelectorAll('dialog[open]').forEach((dialog) => dialog.close());
     if (Object.hasOwn(LANGUAGES, code)) openTrail(code, { push: false });
     else openHome(false);
 }
@@ -84,7 +96,14 @@ addEventListener('popstate', route);
 
 /* ---------- Início ---------- */
 
+/*
+ * Duas perguntas, em qualquer ordem: o nível e o idioma. Respondidas as duas, a história
+ * começa. O nível é de cada idioma, então quem volta e toca num idioma novo responde só o
+ * nível dele; num idioma já começado, a cidade abre direto na trilha.
+ */
 const cards = $('cards');
+const levels = $('levels');
+const choice = { code: null, accent: null, level: null };
 
 setAccent(appData.accent);
 
@@ -95,24 +114,81 @@ CITIES.forEach(({ code, accent }) => {
     const info = { ...LANGUAGES[code], ...ACCENTS[accent] };
     const card = document.createElement('button');
     card.type = 'button';
-    card.className = `language-card${accent ? ' main' : ''}`;
+    card.className = 'language-card';
     card.dataset.lang = code;
     if (accent) card.dataset.accent = accent;
     card.innerHTML = `
         <span class="card-art">${place(info.mark || code)}</span>
-        <span class="card-text"><strong lang="${info.voice}">${info.name}</strong><small>${accent ? info.pt : LANGUAGES[code].pt}</small></span>
+        <span class="card-text"><strong>${LANGUAGES[code].pt}</strong><small ${accent ? '' : `lang="${info.voice}"`}>${accent ? info.pt : info.name}</small></span>
         <span class="card-progress" hidden><i></i></span>`;
     const look = () => showCity(info.mark || code);
     card.addEventListener('pointerenter', (ev) => { if (ev.pointerType === 'mouse') look(); });
     card.addEventListener('focus', look);
     card.addEventListener('click', () => {
         if (accent) chooseAccent(accent);
-        audio.travel();
-        document.querySelectorAll('.language-card').forEach((c) => c.classList.toggle('going', c === card));
-        openTrail(code);
+        if (isStarted(code)) {
+            audio.travel();
+            cards.querySelectorAll('.language-card').forEach((c) => c.classList.toggle('going', c === card));
+            openTrail(code);
+            return;
+        }
+        Object.assign(choice, { code, accent });
+        look();
+        if (choice.level) { begin(); return; }
+        audio.click();
+        if (audio.enabled) speech.speak(LANGUAGES[code].hello, LANGUAGES[code].voice);
+        paintChoice(levels);
+        levels.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'nearest' });
     });
     cards.append(card);
 });
+
+const levelButtons = (current) => Object.entries(PROFILES).map(([id, { name, text, mood }]) => `
+    <button type="button" class="key level" data-level="${id}" aria-pressed="${id === current}">${mascot(mood)}<span><b>${name}</b><small>${text}</small></span></button>`).join('');
+
+levels.innerHTML = levelButtons();
+levels.addEventListener('click', (ev) => {
+    const id = ev.target.closest('[data-level]')?.dataset.level;
+    if (!id) return;
+    if (choice.code && isStarted(choice.code)) {
+        audio.click();
+        setLevel(choice.code, id);
+        renderHome();
+        return;
+    }
+    choice.level = id;
+    if (choice.code) { begin(); return; }
+    audio.click();
+    appData.level = id;
+    saveData();
+    paintChoice(cards);
+});
+
+function begin() {
+    const { code, level } = choice;
+    audio.travel();
+    appData.level = null;
+    setLevel(code, level);
+    openNext(code);
+}
+
+/** Atualiza as duas perguntas. `ask` é a que falta responder: as opções dela dão um pulo. */
+function paintChoice(ask) {
+    const { code, accent } = choice;
+    const back = !!code && isStarted(code);
+    const level = back ? levelOf(code) : choice.level;
+    const name = code && LANGUAGES[code].pt.toLowerCase();
+    const question = (id, number, text, done, now) => {
+        $(id).innerHTML = `${back ? '' : `<i>${done ? icon('check', 16) : number}</i>`}<span>${text}</span>`;
+        $(id).classList.toggle('now', now && !back);
+    };
+    question('level-title', 1, back ? `Seu nível em ${name}` : code ? `Qual é o seu nível em ${name}?` : 'Qual é o seu nível?', !!level, !level);
+    question('cards-title', 2, back ? 'Trocar de idioma' : 'O que você quer aprender?', !!code, !!level);
+    $('home').classList.toggle('back', back);
+    levels.querySelectorAll('.level').forEach((btn) => btn.setAttribute('aria-pressed', btn.dataset.level === level));
+    cards.querySelectorAll('.language-card').forEach((card) => card.setAttribute('aria-pressed', card.dataset.lang === code && (card.dataset.accent || null) === (accent || null)));
+    if (ask && !calm()) [...ask.children].forEach((el, i) => el.animate([{ transform: 'none' }, { transform: 'translateY(-7px) scale(1.03)' }, { transform: 'none' }], { duration: 380, delay: i * 45, easing: 'cubic-bezier(.3,1.5,.5,1)' }));
+}
 
 function chooseAccent(accent) {
     appData.accent = accent;
@@ -132,7 +208,8 @@ function showCity(name) {
 hero.addEventListener('click', (ev) => {
     if (!ev.target.closest('.key-item')) return;
     audio.pop(3);
-    $('cards-title').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
+    if (choice.code && isStarted(choice.code)) $('practice-again').click();
+    else paintChoice(choice.level ? cards : levels);
 });
 
 function weekDots() {
@@ -162,33 +239,41 @@ function streakBadge() {
     return `<div class="streak${today ? ' lit' : ''}">${art('flame')}<span><b>${days} ${days === 1 ? 'dia' : 'dias'}</b>${today ? 'de sequência' : 'pratique hoje para manter'}</span></div>`;
 }
 
+const stepName = ({ kind, unit, title }) => (kind === 'story' ? title : `${unit.title}: ${title}`);
+
 function renderHome() {
     const last = appData.lastLanguage;
+    const code = last && isStarted(last) ? last : null;
+    Object.assign(choice, { code, accent: code === 'en' ? appData.accent : null, level: code ? null : appData.level });
+
     const practiced = !!appData.daily.lastDate;
     $('daily').hidden = !practiced;
     if (practiced) $('daily').innerHTML = streakBadge() + goalMeter();
 
-    const again = $('practice-again');
-    again.hidden = !last || !practiced;
-    if (!again.hidden) {
-        again.dataset.lang = last;
-        again.textContent = `Continuar ${LANGUAGES[last].pt.toLowerCase()}`;
+    $('practice-again').hidden = !code;
+    if (code) {
+        const { current } = buildCourse(code);
+        const name = LANGUAGES[code].pt.toLowerCase();
+        $('home-title').textContent = current ? stepName(current) : 'Trilha completa!';
+        $('home-lead').textContent = current ? 'Seu próximo passo' : 'Agora é manter a memória em dia.';
+        $('practice-again').dataset.lang = code;
+        $('practice-again').textContent = `Continuar ${name}`;
     }
     cards.querySelectorAll('.language-card').forEach((card) => {
-        const code = card.dataset.lang;
-        const { accent } = card.dataset;
-        const seen = accent && accent !== appData.accent ? 0 : seenLessons(code).length;
+        const { lang: id, accent } = card.dataset;
+        const seen = accent && accent !== appData.accent ? 0 : seenLessons(id).length;
         const meter = card.querySelector('.card-progress');
         card.classList.remove('going');
         meter.hidden = !seen;
-        meter.firstElementChild.style.width = `${seen / LESSONS[code].length * 100}%`;
+        meter.firstElementChild.style.width = `${seen / LESSONS[id].length * 100}%`;
     });
-    showCity(mark(last || 'en'));
+    paintChoice();
+    showCity(mark(code || 'en'));
 }
 
 $('practice-again').addEventListener('click', () => {
     audio.travel();
-    openTrail(appData.lastLanguage);
+    openNext(appData.lastLanguage);
 });
 
 /* ---------- Trilha ---------- */
@@ -203,34 +288,58 @@ function renderTicket(course) {
     const pages = course.steps.filter((s) => s.kind === 'story' && s.done).length;
     ticket.innerHTML = `
         <div class="ticket-top">
-            <div class="ticket-art">${place(mark(lang))}<button type="button" class="round" id="btn-back-lang" aria-label="Trocar de idioma">${icon('back')}</button></div>
+            <button type="button" class="round" id="btn-back-lang" aria-label="Trocar de idioma">${icon('back')}</button>
+            <div class="ticket-art">${place(mark(lang))}</div>
+            <button type="button" class="tune-open" id="tune-open" aria-haspopup="dialog" aria-label="Nível: ${PROFILES[levelOf(lang)].name}. Ajustar">${PROFILES[levelOf(lang)].name}${icon('tune', 20)}</button>
             <div class="ticket-name"><strong lang="${info.voice}">${info.name}</strong><span>${info.city}</span></div>
             <div class="ticket-level"><b>${seen}/${LESSONS[lang].length} palavras</b><div class="bar" role="img" aria-label="Memória do idioma em ${memory}%"><i style="width:${Math.max(4, memory)}%"></i></div><small>${pages}/${CHAPTERS.length} capítulos</small></div>
         </div>
-        ${lang === 'en' ? `<div class="accent-pick" role="group" aria-label="Inglês de onde?">${Object.entries(ACCENTS).map(([id, a]) => `<button type="button" data-accent="${id}" aria-pressed="${id === appData.accent}">${a.pt}</button>`).join('')}</div>` : ''}
         <div class="modes">
             <button type="button" class="key mode" data-mode="review">${art('brain')}<b>Revisar</b><small>${due ? `${due} na fila` : 'em dia'}</small></button>
             <button type="button" class="key mode" data-mode="speak">${art('mic')}<b>Falar</b><small>6 frases</small></button>
             <button type="button" class="key mode" data-mode="burst">${art('bubbles')}<b>Estouro</b><small>${data.burstBest ? `recorde ${data.burstBest}` : '45 segundos'}</small></button>
         </div>
-        <div class="ticket-daily">${streakBadge()}${goalMeter()}${weekDots()}</div>`;
+        <div class="ticket-daily" ${appData.daily.lastDate ? '' : 'hidden'}>${streakBadge()}${goalMeter()}${weekDots()}</div>`;
     ticket.querySelector('[data-mode="review"]').classList.toggle('due', due > 0);
     ticket.querySelector('#btn-back-lang').onclick = () => { audio.click(); openHome(); };
-    ticket.querySelector('.accent-pick')?.addEventListener('click', (ev) => {
-        const pick = ev.target.closest('button')?.dataset.accent;
-        if (!pick || pick === appData.accent) return;
-        audio.click();
-        chooseAccent(pick);
-        document.body.dataset.accent = pick;
-        renderTrail();
-        $('ticket').querySelector(`[data-accent="${pick}"]`).focus();
-        speech.speak(LANGUAGES.en.hello, LANGUAGES.en.voice);
-    });
+    ticket.querySelector('#tune-open').onclick = () => { audio.click(); openTune(); };
     ticket.querySelector('.modes').onclick = (ev) => {
         const mode = ev.target.closest('[data-mode]')?.dataset.mode;
         if (mode) startMode(mode);
     };
 }
+
+/* Ajustes do idioma: nível, país do inglês e o teste que mede em vez de perguntar. */
+const tune = $('tune');
+
+function openTune() {
+    $('tune-title').textContent = `Seu nível em ${LANGUAGES[lang].pt.toLowerCase()}`;
+    $('tune-body').innerHTML = `
+        <div class="levels">${levelButtons(levelOf(lang))}</div>
+        <button type="button" class="key probe">${art('target')}<span><b>Na dúvida?</b><small>Faça um teste rápido e pule o que conhece</small></span>${icon('next', 22)}</button>
+        ${lang === 'en' ? `<h3>Inglês de onde?</h3><div class="accent-pick" role="group" aria-label="Inglês de onde?">${Object.entries(ACCENTS).map(([id, a]) => `<button type="button" data-accent="${id}" aria-pressed="${id === appData.accent}">${a.pt}</button>`).join('')}</div>` : ''}`;
+    tune.showModal();
+}
+
+$('tune-body').addEventListener('click', (ev) => {
+    const { level, accent } = ev.target.closest('button')?.dataset || {};
+    if (ev.target.closest('.probe')) {
+        tune.close();
+        startMode('placement');
+        return;
+    }
+    if (!level && !accent) return;
+    audio.click();
+    if (level) setLevel(lang, level);
+    if (accent) {
+        chooseAccent(accent);
+        document.body.dataset.accent = accent;
+        speech.speak(LANGUAGES.en.hello, LANGUAGES.en.voice);
+    }
+    tune.close();
+    renderTrail();
+    $('tune-open').focus({ preventScroll: true });
+});
 
 function startMode(mode) {
     if (mode === 'review' && !seenLessons(lang).length) {
@@ -288,14 +397,6 @@ function renderTrail(from = null) {
     const path = $('path');
     path.replaceChildren();
     let bend = 0;
-    if (!seenLessons(lang).length) {
-        const probe = document.createElement('button');
-        probe.type = 'button';
-        probe.className = 'key probe';
-        probe.innerHTML = `${art('target')}<span><b>Já sabe um pouco?</b><small>Faça um teste rápido e pule o que conhece</small></span>${icon('next', 22)}`;
-        probe.onclick = () => startMode('placement');
-        path.append(probe);
-    }
     for (const unit of course.units) {
         const seen = unit.lessons.filter((l) => wordInfo(lang, l.word)?.seen > 0).length;
         const section = document.createElement('section');
@@ -410,7 +511,7 @@ const RESULT_TITLES = {
 function finish(result) {
     const { won, kind, step } = result;
     if (won && step && kind !== 'lesson') completeNode(lang, step.id);
-    const [title, text] = kind === 'placement' ? [result.skipped ? `Você já sabe ${result.skipped} palavras` : 'Vamos do começo', '']
+    const [title, text] = kind === 'placement' ? [`Seu nível: ${PROFILES[levelOf(lang)].name}`, '']
         : won ? RESULT_TITLES[kind]
         : kind === 'burst' ? ['Quase lá!', 'Cinco acertos já concluem o desafio.'] : ['As vidas acabaram', 'Errar faz parte. O que você errou volta primeiro na próxima.'];
     const tiles = kind === 'placement' ? [] : [`<div class="tile-stat xp">${art('star')}<b data-count="${result.xp}">${result.xp}</b><span>XP</span></div>`];
@@ -429,8 +530,9 @@ function finish(result) {
             <div class="result-week" ${kind === 'placement' ? 'hidden' : ''}>${streakBadge()}${weekDots()}</div>
             <details class="unit-head review-words" ${result.words.length ? '' : 'hidden'}><summary>${icon('book', 24)}<span><strong>Rever palavras</strong></span><em>${result.words.length}</em></summary><ul class="words"></ul></details>
             <div class="result-actions">
-                <button type="button" class="btn" id="continue">Voltar à trilha</button>
+                <button type="button" class="btn" id="onward"></button>
                 <button type="button" class="btn ghost" id="again">${won ? 'Jogar de novo' : 'Tentar de novo'}</button>
+                <button type="button" class="btn ghost" id="continue">Voltar à trilha</button>
             </div>
         </div>`;
     root.querySelector('.words').append(...result.words.map(({ lesson, missed }) => (lesson.phrase ? phraseRow({ text: lesson.sentence, roman: lesson.roman, pt: lesson.translation }) : wordRow(lesson, missed))));
@@ -450,6 +552,15 @@ function finish(result) {
         if (result.travel) openHome();
         else openTrail(lang, { push: false, from: won ? step?.id : null });
     };
+    // Em destaque, o que vem depois: o próximo passo, outra tentativa ou, sem nenhum dos dois, a trilha.
+    const { current } = buildCourse(lang);
+    const onward = $('onward');
+    onward.hidden = !won || !current || !!result.travel;
+    if (current) onward.textContent = `Próximo: ${current.title}`;
+    onward.onclick = () => openStep(current);
+    const main = won ? (onward.hidden ? $('continue') : onward) : again;
+    main.classList.remove('ghost');
+    main.parentElement.prepend(main);
 
     stopAll();
     show('result');
@@ -459,7 +570,7 @@ function finish(result) {
     if (won) audio.win();
     const fresh = unlockAchievements({ perfect: result.perfect, combo: result.combo });
     root.querySelector('.tiles').insertAdjacentHTML('afterend', fresh.map((a) => `<p class="prize"><span class="toast-icon">${art(a.art)}</span><span><strong>${a.title}</strong>${a.desc}</span></p>`).join(''));
-    $('continue').focus({ preventScroll: true });
+    main.focus({ preventScroll: true });
 }
 
 /* ---------- Conquistas, avisos e som ---------- */
@@ -482,9 +593,11 @@ $('trophies').addEventListener('click', () => {
     $('achievements').showModal();
 });
 
-$('achievements').querySelector('[data-close]').innerHTML = icon('close');
-$('achievements').addEventListener('click', (ev) => {
-    if (ev.target === ev.currentTarget || ev.target.closest('[data-close]')) $('achievements').close();
+[$('achievements'), tune].forEach((dialog) => {
+    dialog.querySelector('[data-close]').innerHTML = icon('close');
+    dialog.addEventListener('click', (ev) => {
+        if (ev.target === dialog || ev.target.closest('[data-close]')) dialog.close();
+    });
 });
 
 function syncSound() {

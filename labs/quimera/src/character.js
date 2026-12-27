@@ -20,7 +20,7 @@
  */
 import * as THREE from 'three';
 import { createHero } from '../../shared/gfx/hero.js';
-import { KIT_BY_ID } from './config.js';
+import { KIT_BY_ID } from './config.js?v=5';
 import { createBank, heroMaterial } from './sculpt.js';
 import { measure, mount } from './anatomy.js';
 import { headOptions, buildHeadGear } from './heads.js';
@@ -63,6 +63,11 @@ export class Character {
         return this.fig ? this.fig.hero.height : 1.8;
     }
 
+    /** Altura até a ponta do chapéu (m). */
+    get top() {
+        return this.fig ? this.fig.top : 1.9;
+    }
+
     get eyeHeight() {
         return this.fig ? this.fig.hero.eyeHeight : 1.65;
     }
@@ -85,7 +90,12 @@ export class Character {
         };
         const u1 = buildBodyExtras(bk, { B: bank, K: bk.colors, A, hero, add: bodyAdd });
         if (u1) updates.push(u1);
-        hero.attach('head', buildHeadGear(hk, bank), { worldScale: false });
+        const gear = buildHeadGear(hk, bank);
+        hero.attach('head', gear, { worldScale: false });
+        hero.object.updateMatrixWorld(true);
+        // chapéus vêm da malha do herói (mago) ou das peças presas à cabeça (toque, elmo)
+        hero.mesh.geometry.computeBoundingBox();
+        const top = Math.max(hero.mesh.geometry.boundingBox.max.y * hero.scale, new THREE.Box3().setFromObject(gear).max.y);
         const acc = buildAccessory(ak, { B: bank, K: ak.colors, A, hero, add });
         if (acc.update) updates.push(acc.update);
         // itens de prumo (frasco, cajado…): guarda o suporte criado por hero.attach para realinhar a cada quadro
@@ -93,14 +103,14 @@ export class Character {
         hero.sockets.handR.traverse((o) => {
             if (o.userData.upright) uprights.push(o.parent);
         });
-        return { hero, ids: { ...ids }, bank, updates, pose: acc.pose, view: acc.view || 'front', staff: acc.staff || null, A, uprights };
+        return { hero, ids: { ...ids }, bank, updates, top, pose: acc.pose, view: acc.view || 'front', staff: acc.staff || null, A, uprights };
     }
 
     /** Troca a combinação. `instant` pula a varredura (primeira montagem). */
     setMix(ids, { instant = false } = {}) {
         const prev = this.fig;
         if (prev && prev.ids.head === ids.head && prev.ids.body === ids.body && prev.ids.accessory === ids.accessory) return;
-        this._finishSweep();
+        this.finishSweep();
         this.bankIx ^= 1;
         const bank = this.banks[this.bankIx];
         const fig = this._build(ids, bank);
@@ -135,7 +145,7 @@ export class Character {
         return cut;
     }
 
-    _finishSweep() {
+    finishSweep() {
         if (!this.sweep) return;
         this.fig.bank.uniforms.uSweep.value.set(0, 0, 0, 0);
         this._drop(this.old);
@@ -214,7 +224,7 @@ export class Character {
                 this.root.getWorldPosition(_v);
                 this.onBurst(_v.x, cut, _v.z, 0.3, 5);
             }
-            if (k >= 1) this._finishSweep();
+            if (k >= 1) this.finishSweep();
         }
         this.spin *= Math.exp(-3.2 * dt);
     }
