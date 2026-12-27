@@ -466,6 +466,16 @@ footer {
         font-size: 0.95rem;
     }
 
+    header .back-link {
+        width: 44px;
+        padding: 0;
+        justify-content: center;
+    }
+
+    header .back-link span {
+        display: none;
+    }
+
     .hud {
         top: max(.35rem, env(safe-area-inset-top, 0px));
         left: max(4.25rem, calc(env(safe-area-inset-left, 0px) + 4.25rem));

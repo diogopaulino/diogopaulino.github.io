@@ -1069,7 +1069,7 @@ kbd {
     }
 
     .hud-actions {
-        top: calc(3.3rem + var(--safe-top));
+        top: calc(3.6rem + var(--safe-top));
         bottom: auto;
         right: calc(0.75rem + var(--safe-right));
         flex-direction: row;

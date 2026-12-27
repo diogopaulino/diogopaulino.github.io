@@ -921,7 +921,7 @@ function bind() {
         a.click();
         a.remove();
         // Revogar no mesmo tick cancela o download no Safari/Firefox.
-        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
         toast('Histórico exportado');
     });
 

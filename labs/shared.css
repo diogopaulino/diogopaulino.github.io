@@ -34,6 +34,11 @@
     -webkit-tap-highlight-color: transparent;
 }
 
+/* `hidden` perde para o display do botão e o Safari não o aplica em SVG. */
+:is(button, svg)[hidden] {
+    display: none !important;
+}
+
 .sr-only {
     position: absolute;
     width: 1px;
@@ -459,6 +464,13 @@ footer a:hover {
 
 /* Tamanho mínimo das ações compartilhadas. */
 @media (pointer: coarse) {
+    /* Abaixo de 16px o Safari dá zoom na página ao focar o campo e não desfaz. */
+    select,
+    textarea,
+    .text-field {
+        font-size: 16px !important;
+    }
+
     .back-link,
     .header-actions button,
     .header-actions a {

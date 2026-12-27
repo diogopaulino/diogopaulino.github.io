@@ -3563,6 +3563,7 @@
         saveSettings();
     });
 
+    fullscreenBtn.hidden = !document.fullscreenEnabled;
     fullscreenBtn.addEventListener('click', () => {
         if (!document.fullscreenElement) {
             const req = document.documentElement.requestFullscreen;

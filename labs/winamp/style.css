@@ -132,7 +132,7 @@ header[data-lab-header] {
     margin: 0 !important;
     max-width: none !important;
     width: 100%;
-    padding: max(0.5rem, env(safe-area-inset-top)) 0.75rem 0.5rem !important;
+    padding: max(0.5rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right)) 0.5rem max(0.75rem, env(safe-area-inset-left)) !important;
     background: #000080;
     border-bottom: 2px solid #fff;
     color: #fff;
@@ -1006,6 +1006,7 @@ a:focus-visible {
 footer.wa-pl-footer,
 .wa-pl-footer {
     display: flex;
+    flex-direction: row;
     width: auto;
     max-width: none;
     height: 30px;
@@ -1094,6 +1095,7 @@ footer.taskbar,
     width: 100%;
     max-width: none;
     height: var(--taskbar-height);
+    flex-direction: row;
     align-items: center;
     justify-content: flex-start;
     gap: 4px;
@@ -1237,7 +1239,7 @@ footer.taskbar,
 
 .retro-dialog {
     width: min(520px, calc(100vw - 24px));
-    max-height: calc(100vh - var(--taskbar-height) - 28px);
+    max-height: calc(100dvh - var(--taskbar-height) - 28px);
     margin: auto;
     padding: 2px;
     overflow: hidden;
@@ -1278,7 +1280,7 @@ footer.taskbar,
 }
 
 .dialog-body {
-    max-height: calc(100vh - var(--taskbar-height) - 58px);
+    max-height: calc(100dvh - var(--taskbar-height) - 58px);
     overflow: auto;
     padding: 14px;
 }
@@ -1410,8 +1412,10 @@ legend {
 
 .hotkeys dt {
     display: grid;
-    width: 23px;
+    min-width: 23px;
     height: 21px;
+    padding-inline: 3px;
+    white-space: nowrap;
     place-items: center;
     border: 2px outset #fff;
     background: #eee;
@@ -1461,7 +1465,7 @@ noscript {
     transform: translateX(-50%);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-height: 520px) and (orientation: landscape) {
     :root {
         --stage-width: 550px;
         --stage-height: 783px;
@@ -1523,7 +1527,7 @@ noscript {
     }
 }
 
-@media (max-height: 560px) and (min-width: 761px) {
+@media (min-height: 521px) and (max-height: 560px) and (min-width: 761px) {
     .desktop-icons {
         top: 7px;
         gap: 7px;
@@ -1548,7 +1552,7 @@ noscript {
 }
 
 /* Shared lab footer below the XP desktop — not the taskbar */
-.winamp-lab-foot {
+.lab-foot.winamp-lab-foot {
     position: relative;
     z-index: 1;
     flex: 0 0 auto;
@@ -1560,7 +1564,7 @@ noscript {
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
-    color: rgba(255, 255, 255, 0.55);
+    color: #fff;
     font-size: 0.75rem;
     text-align: center;
     background: transparent;
@@ -1578,14 +1582,14 @@ noscript {
 }
 
 /* --- lab-responsive-pass --- */
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-height: 520px) and (orientation: landscape) {
     header[data-lab-header] .back-link { min-height: 44px; min-width: 44px; }
     .task-button { width: auto; flex: 1 1 0; min-width: 0; }
     .system-tray { flex-shrink: 0; }
 }
 
 /* agent-responsive-768 */
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-height: 520px) and (orientation: landscape) {
   html, body { overflow-x: clip; }
 }
 
@@ -1601,7 +1605,7 @@ noscript {
     opacity: 0.6;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-height: 520px) and (orientation: landscape) {
     :root {
         --taskbar-height: 48px;
     }
@@ -1909,7 +1913,21 @@ noscript {
 }
 
 /* Celular deitado: transporte e sliders lado a lado para caber mais acima da dobra. */
-@media (max-width: 760px) and (max-height: 520px) and (orientation: landscape) {
+@media (max-height: 520px) and (orientation: landscape) {
+    header[data-lab-header] {
+        padding-block: 2px !important;
+    }
+
+    footer.taskbar {
+        padding-inline: max(2px, env(safe-area-inset-left, 0px)) max(2px, env(safe-area-inset-right, 0px));
+    }
+
+    /* tocar, pausar e trocar de faixa logo abaixo do visor, sem precisar rolar */
+    .wa-sliders,
+    .wa-seek {
+        order: 1;
+    }
+
     .desktop-icons {
         display: none;
     }
@@ -1943,9 +1961,13 @@ noscript {
     .wa-pl-list {
         max-height: 60dvh;
     }
+
+    .lab-foot.winamp-lab-foot {
+        display: none;
+    }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-height: 520px) and (orientation: landscape) {
     /* Em coluna de altura automática, flex:1 (base 0) zeraria a altura. */
     .wa-main-body,
     .wa-eq-body,
@@ -1968,7 +1990,7 @@ noscript {
     }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-height: 520px) and (orientation: landscape) {
     .wa-window-btn, .start-button, .task-button { min-height: 44px; }
 }
 
@@ -2054,7 +2076,7 @@ noscript {
 .wa-wave:focus-within { outline: 2px solid var(--wa-focus); }
 .wa-pl-btn:disabled { opacity: .6; }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-height: 520px) and (orientation: landscape) {
     .wa-sleeve:not([hidden]) { grid-template-columns: 30% minmax(0, 1fr); gap: 10px; }
     #wa-cover-title { font-size: 16px; }
     #wa-track-number { letter-spacing: 1px; }
@@ -2067,6 +2089,11 @@ noscript {
 @media (max-width: 760px) and (orientation: portrait) {
     .desktop-tip { z-index: 35; top: 6px; min-height: 52px; display: flex; align-items: center; }
 }
-@media (max-width: 760px) and (orientation: landscape) {
+@media (max-height: 520px) and (orientation: landscape) {
     .desktop-tip { top: auto; bottom: calc(var(--taskbar-height) + 4px); }
+}
+@media (pointer: coarse) {
+    .dialog-titlebar { min-height: 44px; }
+    .dialog-close { width: 44px; height: 40px; font-size: 18px; }
+    .dialog-actions button, .button-link { min-height: 44px; }
 }

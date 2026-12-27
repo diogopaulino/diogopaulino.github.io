@@ -31,8 +31,8 @@
     <meta name="twitter:description" content="Timer Pomodoro com tarefas, estatísticas, sons personalizáveis e notificações do navegador.">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
-    <link rel="stylesheet" href="/labs/shared.css?v=18">
-    <link rel="stylesheet" href="style.css?v=10">
+    <link rel="stylesheet" href="/labs/shared.css?v=19">
+    <link rel="stylesheet" href="style.css?v=11">
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -215,9 +215,9 @@
                     </div>
 
                     <form class="task-form" id="task-form" autocomplete="off">
-                        <input type="text" id="task-input" maxlength="80" placeholder="No que você vai focar?"
+                        <input type="text" class="text-field" id="task-input" maxlength="80" placeholder="No que você vai focar?"
                             aria-label="Nova tarefa">
-                        <input type="number" id="task-estimate" min="1" max="20" value="1"
+                        <input type="number" class="text-field" id="task-estimate" min="1" max="20" value="1"
                             aria-label="Pomodoros estimados" title="Pomodoros estimados">
                         <button class="btn-add" type="submit" aria-label="Adicionar tarefa" title="Adicionar tarefa">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -397,7 +397,7 @@
     <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="false"></div>
     <p class="sr-only" id="live-region" role="status" aria-live="polite"></p>
 
-    <script src="/labs/shared.js?v=17" defer></script>
+    <script src="/labs/shared.js?v=18" defer></script>
     <script src="script.js?v=8" defer></script>
 </body>
 

@@ -30,7 +30,7 @@
     <meta name="twitter:title" content="Calculator — cálculo científico e câmbio ao vivo | Diogo Paulino">
     <meta name="twitter:description" content="Calculadora online com precedência de operações, precisão decimal exata, modo científico, histórico e conversor de moedas em tempo real.">
     <link rel="stylesheet" href="/assets/css/tokens.css">
-    <link rel="stylesheet" href="/labs/shared.css?v=18">
+    <link rel="stylesheet" href="/labs/shared.css?v=19">
     <link rel="stylesheet" href="style.css?v=12">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <script type="application/ld+json">
@@ -251,7 +251,7 @@
                 </div>
                 <div class="fees">
                     <label for="fee">Custo adicional (%)</label>
-                    <input type="number" inputmode="decimal" min="0" max="100" step="0.01" id="fee" placeholder="0,00">
+                    <input type="number" class="text-field" inputmode="decimal" min="0" max="100" step="0.01" id="fee" placeholder="0,00">
                     <output id="fee-total" for="amount-one amount-two fee" aria-live="polite"></output>
                 </div>
                 <p class="currency-note">Cotação de referência sem impostos ou tarifas. Informe o percentual para estimar o total na moeda de destino. O campo de valor aceita contas: <kbd>250*4</kbd>.</p>
@@ -262,7 +262,7 @@
 
         <footer data-lab-footer data-home-href="/"></footer>
     </div>
-    <script src="/labs/shared.js?v=17" defer></script>
+    <script src="/labs/shared.js?v=18" defer></script>
     <script type="module" src="script.js?v=5"></script>
 </body>
 

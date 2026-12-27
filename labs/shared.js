@@ -195,6 +195,48 @@
         document.head.appendChild(icon);
     }
 
+    /* --- Áudio no Safari do iPhone ------------------------------------------
+       Bloquear a tela, trocar de app ou receber uma ligação deixa o contexto em
+       'interrupted', um estado que só existe no WebKit e do qual ele nem sempre
+       volta sozinho. E o toque só libera áudio ao SOLTAR o dedo: um contexto
+       criado no pointerdown nasce suspenso. Os dois casos voltam aqui, no próximo
+       gesto. Um contexto que o próprio lab suspendeu (pausa, aba oculta) não é
+       tocado. */
+    const audioContexts = new Map();
+
+    function wakeAudio() {
+        for (const [ctx, started] of audioContexts) {
+            if (ctx.state === 'interrupted' || (ctx.state === 'suspended' && !started)) {
+                ctx.resume().catch(() => {});
+            }
+        }
+    }
+
+    function trackAudioContexts() {
+        for (const name of ['AudioContext', 'webkitAudioContext']) {
+            const Native = window[name];
+            if (!Native) continue;
+            window[name] = new Proxy(Native, {
+                construct(target, args) {
+                    const ctx = new target(...args);
+                    const sync = () => {
+                        if (ctx.state === 'closed') audioContexts.delete(ctx);
+                        else if (ctx.state === 'running') audioContexts.set(ctx, true);
+                    };
+                    audioContexts.set(ctx, false);
+                    ctx.addEventListener('statechange', sync);
+                    sync();
+                    return ctx;
+                }
+            });
+        }
+        for (const type of ['touchend', 'pointerup', 'click', 'keydown']) {
+            window.addEventListener(type, wakeAudio, { capture: true, passive: true });
+        }
+        window.addEventListener('pageshow', wakeAudio);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeAudio(); });
+    }
+
     /* --- LabAudio ----------------------------------------------------------
        Sintetizador mínimo compartilhado pelos labs: nenhum asset de áudio, só
        osciladores criados na hora. Existe aqui (e não em cada lab) porque a
@@ -240,7 +282,7 @@
                 master.gain.value = volume;
                 master.connect(ctx.destination);
             }
-            if (ctx.state === 'suspended') ctx.resume();
+            if (ctx.state !== 'running') ctx.resume().catch(() => {});
             return ctx;
         }
 
@@ -767,6 +809,7 @@
        listener criado depois disso perderia o evento (acontecia quando um lab
        carregava este arquivo de forma síncrona). */
     watchModuleFailures();
+    trackAudioContexts();
 
     window.LabShell = Object.freeze({ init, buildHeader, buildFooter });
     window.LabAudio = AudioAPI;

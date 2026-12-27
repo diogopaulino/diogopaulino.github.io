@@ -320,6 +320,9 @@ body {
     color: #f2f7fb;
     font: inherit;
     cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+    text-align-last: center;
 }
 
 .quality-row select:focus-visible {

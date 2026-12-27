@@ -98,7 +98,7 @@ button {
     left: 0;
     right: 0;
     z-index: 30;
-    padding-top: var(--safe-top);
+    padding: var(--safe-top) var(--safe-right) 0 var(--safe-left);
     pointer-events: auto;
 }
 

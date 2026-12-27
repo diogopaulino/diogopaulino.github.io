@@ -2476,6 +2476,14 @@ class SpeechManager {
         }
     }
 
+    // O iPhone só libera a voz se a primeira fala partir de um toque.
+    unlock() {
+        if (!this.synth) return;
+        const silent = new SpeechSynthesisUtterance('');
+        silent.volume = 0;
+        try { this.synth.speak(silent); } catch { /* ignora */ }
+    }
+
     voiceFor(lang) {
         const want = lang.toLowerCase();
         const base = want.slice(0, 2);
@@ -3590,7 +3598,8 @@ document.getElementById('sound-toggle')?.addEventListener('click', () => {
 
 document.addEventListener('click', () => {
     audio.init();
-}, { once: true });
+    speech.unlock();
+}, { once: true, capture: true });
 
 const avatarContainer = document.querySelector('.avatar-container');
 if (avatarContainer) {

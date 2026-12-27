@@ -40,7 +40,7 @@ body {
     position: relative;
     width: 100%;
     height: 100dvh;
-    min-height: 100vh;
+    min-height: 100dvh;
 }
 
 #scene {
@@ -982,7 +982,10 @@ body[data-playing] .lab-foot { display: none; }
 }
 
 /* os painéis do topo abrem espaço para o botão de pausa em qualquer ponteiro */
-.hud-top { padding-right: 3.8rem; }
+.hud-top {
+    padding-left: calc(1rem + env(safe-area-inset-left, 0px));
+    padding-right: calc(4.4rem + env(safe-area-inset-right, 0px));
+}
 
 .pause-objective {
     margin: -0.4rem 0 1rem;

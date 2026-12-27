@@ -415,7 +415,7 @@ const ui = {
 
 const canvasCtx = ui.canvas.getContext("2d");
 const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
-const compactQuery = window.matchMedia("(max-width: 760px)");
+const compactQuery = window.matchMedia("(max-width: 760px), (max-height: 520px) and (orientation: landscape)");
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 function showTip(message, duration = 4200) {
