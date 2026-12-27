@@ -5,6 +5,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const grid = document.getElementById('projectsGrid');
     const list = document.getElementById('listMode');
     const previews = document.getElementById('showPreviews');
+    const main = document.getElementById('labs');
     const filters = [...document.querySelectorAll('.filter-btn[data-filter]')];
 
     function normalize(text) {
@@ -14,7 +15,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Indexa uma vez. Filtrar não reinicia animações nem altera cards já visíveis.
     const cards = [...grid.querySelectorAll('.project-card')].map(card => {
-        card.setAttribute('aria-label', card.querySelector('h2').textContent.trim());
+        card.setAttribute('aria-label', card.querySelector('h3').textContent.trim());
         const groups = card.dataset.groups.split(',');
         const slug = card.pathname.split('/')[2];
         const text = normalize([slug, card.textContent, groups.includes('3d') ? '3D' : ''].join(' '));
@@ -30,16 +31,29 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function render() {
         const terms = normalize(search.value).split(' ');
-        let visible = 0;
+        const query = search.value.trim();
+        const totals = { all: 0 };
         for (const { card, groups, text } of cards) {
-            const hidden = (group !== 'all' && !groups.includes(group)) || !terms.every(term => text.includes(term));
+            const matches = terms.every(term => text.includes(term));
+            const hidden = !matches || (group !== 'all' && !groups.includes(group));
             if (card.hidden !== hidden) card.hidden = hidden;
-            if (!hidden) visible++;
+            if (matches) for (const name of ['all', ...groups]) totals[name] = (totals[name] || 0) + 1;
         }
+        const visible = totals[group] || 0;
+        let label = '';
         for (const button of filters) {
-            button.setAttribute('aria-pressed', String(button.dataset.filter === group));
+            const active = button.dataset.filter === group;
+            const total = button.querySelector('.filter-count');
+            button.setAttribute('aria-pressed', String(active));
+            total.textContent = totals[button.dataset.filter] || 0;
+            if (active && group !== 'all') label = ` em ${button.firstChild.data.trim()}`;
         }
-        count.textContent = visible === 0 ? 'Nenhum lab encontrado' : visible === 1 ? '1 lab' : `${visible} labs`;
+        // Com filtro ou busca, as seções somem e o total assume o lugar do título.
+        const flat = group !== 'all' || query !== '';
+        grid.classList.toggle('flat', flat);
+        count.classList.toggle('sr-only', !flat);
+        count.textContent = (visible === 0 ? 'Nenhum lab' : visible === 1 ? '1 lab' : `${visible} labs`)
+            + label + (query ? ` para “${query}”` : '');
         previews.disabled = visible === 0;
         empty.hidden = visible !== 0;
     }
@@ -52,6 +66,13 @@ document.addEventListener('DOMContentLoaded', () => {
         if (search.value.trim()) url.searchParams.set('q', search.value.trim());
         else url.searchParams.delete('q');
         history.replaceState({ ...history.state, labs: { group, query: search.value } }, '', url);
+        if (main.getBoundingClientRect().top < 0) main.scrollIntoView();
+    }
+
+    // No celular os filtros rolam na horizontal: mantém o escolhido à vista sem mexer na página.
+    function showFilter(button) {
+        const row = button.parentElement;
+        row.scrollLeft = button.offsetLeft - (row.clientWidth - button.offsetWidth) / 2;
     }
 
     function setList(enabled) {
@@ -68,6 +89,7 @@ document.addEventListener('DOMContentLoaded', () => {
     filters.forEach(button => button.addEventListener('click', () => {
         group = button.dataset.filter;
         update();
+        showFilter(button);
     }));
     document.getElementById('resetFilters').addEventListener('click', () => {
         group = 'all';
@@ -108,7 +130,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function showLab(index) {
         current = (index + selection.length) % selection.length;
         const { card, slug } = selection[current];
-        const name = card.querySelector('h2').textContent;
+        const name = card.querySelector('h3').textContent;
         document.getElementById('previewPosition').textContent = `${current + 1} / ${selection.length}`;
         document.getElementById('previewName').textContent = name;
         document.getElementById('previewDescription').textContent = card.querySelector('p').textContent;
@@ -142,7 +164,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const placeholder = new Option('Ir para…', '');
         placeholder.disabled = true;
         jump.replaceChildren(placeholder, ...selection.map(({ card }, index) =>
-            new Option(`${index + 1}. ${card.querySelector('h2').textContent}`, index)));
+            new Option(`${index + 1}. ${card.querySelector('h3').textContent}`, index)));
         jump.selectedIndex = 0;
         showLab(0);
         dialog.showModal();
@@ -181,4 +203,5 @@ document.addEventListener('DOMContentLoaded', () => {
         if (Math.abs(dx) > Math.max(45, Math.abs(dy) * 1.5)) (dx < 0 ? next : previous).click();
     }, { passive: true });
     render();
+    if (group !== 'all') showFilter(filters.find(btn => btn.dataset.filter === group));
 });
