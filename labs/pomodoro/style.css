@@ -778,7 +778,7 @@ kbd {
     position: relative;
     width: 100%;
     max-width: 460px;
-    max-height: min(88vh, 760px);
+    max-height: min(88dvh, 760px);
     display: flex;
     flex-direction: column;
     background: var(--bg-card);
@@ -1270,8 +1270,10 @@ input[type="range"] {
     border: 1px solid #fffb; padding: 0 .8rem;
 }
 .ambience select {
-    appearance: auto; background: none; font: inherit; font-size: .85rem; color: white;
-    width: auto; padding: 0; min-height: 44px; cursor: pointer; border: 0;
+    appearance: none; -webkit-appearance: none; font: inherit; font-size: .85rem; color: white;
+    background: linear-gradient(45deg, transparent 50%, #fff 50%) right 5px center / 5px 5px no-repeat,
+        linear-gradient(-45deg, transparent 50%, #fff 50%) right 0 center / 5px 5px no-repeat;
+    width: auto; padding: 0 1rem 0 0; min-height: 44px; cursor: pointer; border: 0;
 }
 .ambience option { background: #162136; color: white; }
 .session-tools #btn-focus:hover, .ambience:focus-within { background: #415272; color: white; }

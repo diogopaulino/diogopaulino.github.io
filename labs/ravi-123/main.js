@@ -247,7 +247,9 @@ async function boot() {
       Audio.init();
       syncSoundButton(event.currentTarget, Audio.toggleMute());
     });
-    document.getElementById('btn-fs').addEventListener('click', toggleFullscreen);
+    const fullscreenButton = document.getElementById('btn-fs');
+    fullscreenButton.hidden = !document.fullscreenEnabled;
+    fullscreenButton.addEventListener('click', toggleFullscreen);
 
     document.addEventListener('fullscreenchange', fit);
 

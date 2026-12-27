@@ -216,6 +216,7 @@ class Quimera {
         $('#muteBtn').addEventListener('click', () => this.toggleMute());
         $('#rotateBtn').addEventListener('click', () => this.toggleRotate());
         $('#frameBtn')?.addEventListener('click', () => this.toggleFrame());
+        $('#fullscreen').hidden = !document.fullscreenEnabled;
         $('#fullscreen').addEventListener('click', () => this.toggleFullscreen());
         $('#photoBtn')?.addEventListener('click', () => this.photo());
         $('#shareBtn')?.addEventListener('click', () => this.share());
@@ -452,7 +453,7 @@ class Quimera {
             document.body.appendChild(a);
             a.click();
             a.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 4000);
+            setTimeout(() => URL.revokeObjectURL(url), 60_000);
             this.toast('📸 Foto salva!');
         }, 'image/png');
         this.audio.pluck(2);

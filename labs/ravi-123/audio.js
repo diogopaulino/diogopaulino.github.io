@@ -253,6 +253,13 @@ if (typeof window !== 'undefined' && window.speechSynthesis) {
     voiceResolved = false;
     pickVoice();
   });
+  // O iPhone só libera a voz se a primeira fala partir de um toque; a contagem
+  // fala dentro do laço do jogo.
+  window.addEventListener('click', () => {
+    const silent = new SpeechSynthesisUtterance('');
+    silent.volume = 0;
+    window.speechSynthesis.speak(silent);
+  }, { once: true, capture: true });
 }
 
 function finishUtterance(gen) {

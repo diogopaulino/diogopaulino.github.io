@@ -621,7 +621,7 @@ footer a {
 
 @media (max-height: 620px) and (orientation: landscape) {
     body {
-        padding: 7px;
+        padding: 7px max(7px, env(safe-area-inset-right, 0px)) 7px max(7px, env(safe-area-inset-left, 0px));
     }
 
     header[data-lab-header] {

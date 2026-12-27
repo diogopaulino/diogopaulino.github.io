@@ -950,6 +950,7 @@ class Orbis {
             this.updateViewOffset();
         });
         on('#forgeClose', 'click', () => this.closeForge());
+        $('#fullscreen').hidden = !document.fullscreenEnabled;
         on('#fullscreen', 'click', () => this.toggleFullscreen());
         on('#retryBtn', 'click', () => window.location.reload());
         on('#sliders', 'input', (e) => {

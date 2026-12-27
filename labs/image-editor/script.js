@@ -1289,13 +1289,20 @@ async function copyImage() {
     if (cropMode) applyCrop();
     try {
         const { canvas: out } = exportCanvas(null);
-        const blob = await new Promise((resolve) => out.toBlob(resolve, 'image/png'));
-        if (!blob) throw new Error('blob');
-        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        // O Safari só aceita write() dentro do toque: o PNG entra como promessa.
+        const png = new Promise((resolve, reject) => {
+            out.toBlob((blob) => blob ? resolve(blob) : reject(new Error('blob')), 'image/png');
+        });
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
         toast('Imagem copiada');
     } catch {
         toast('Não foi possível copiar');
     }
+}
+
+// Sem codificador WebP (Safari), toBlob devolve PNG com a extensão errada.
+if (!document.createElement('canvas').toDataURL('image/webp').startsWith('data:image/webp')) {
+    $('#exportFormatSelect option[value="image/webp"]').remove();
 }
 
 $('#resetBtn').addEventListener('click', resetEditor);

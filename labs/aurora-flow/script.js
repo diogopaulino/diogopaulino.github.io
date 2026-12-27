@@ -1721,6 +1721,7 @@ document.getElementById('resetScene').addEventListener('click', () => {
 });
 
 function toggleFullscreen() {
+    if (!document.fullscreenEnabled) return;
     if (!document.fullscreenElement) {
         document.documentElement.requestFullscreen().catch(() => {});
     } else {
@@ -1728,13 +1729,15 @@ function toggleFullscreen() {
     }
 }
 
-document.getElementById('fullscreen')?.addEventListener('click', toggleFullscreen);
+const fullscreenBtn = document.getElementById('fullscreen');
+fullscreenBtn.hidden = !document.fullscreenEnabled;
+fullscreenBtn.addEventListener('click', toggleFullscreen);
 document.addEventListener('fullscreenchange', () => {
     const on = !!document.fullscreenElement;
     const enter = document.querySelector('.fullscreen-enter');
     const exit = document.querySelector('.fullscreen-exit');
-    if (enter) enter.hidden = on;
-    if (exit) exit.hidden = !on;
+    enter?.toggleAttribute('hidden', on);
+    exit?.toggleAttribute('hidden', !on);
 });
 
 document.addEventListener('keydown', (e) => {

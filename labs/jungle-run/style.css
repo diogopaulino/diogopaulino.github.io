@@ -1677,6 +1677,14 @@ body.jungle-lab {
         margin: 0 0 0.5rem;
     }
 
+    /* cinco cartões dividem meia tela: só número e nome cabem inteiros */
+    .level-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.4rem; }
+    .level-card:last-child { grid-column: auto; }
+    .level-card { padding-inline: 0.4rem; }
+    .level-card-title { font-size: 0.6rem; }
+    .level-grid .level-card canvas { height: 2.6rem; }
+    .level-card-desc, .level-card-meta, .level-card-number small { display: none; }
+
     .mode-toggle {
         grid-area: mode;
         margin: 0 0 0.5rem;

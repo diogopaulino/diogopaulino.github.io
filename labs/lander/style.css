@@ -928,8 +928,14 @@ canvas {
     }
 
     .center-msg .tip,
-    .center-msg .best {
+    .center-msg .best,
+    .center-msg small.touch-only {
         display: none;
+    }
+
+    #startMsg .start-button {
+        position: sticky;
+        bottom: 0;
     }
 }
 

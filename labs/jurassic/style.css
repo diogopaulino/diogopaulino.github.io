@@ -931,6 +931,7 @@ body[data-state="pause"] [data-lab-footer] {
         top: auto;
         bottom: calc(0.8rem + var(--safe-bottom));
         right: calc(9.6rem + var(--safe-right));
+        z-index: 1;
     }
 
     .overlay {

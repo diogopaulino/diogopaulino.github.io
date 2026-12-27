@@ -930,7 +930,7 @@ button.prompt:hover { border-color: var(--gold); }
 @media (max-width: 860px) {
     .guide { top: calc(11rem + var(--safe-top)); }
     /* no estreito o objetivo quebra em várias linhas: "Pular" entra no fluxo logo abaixo dele */
-    .skip-button { position: static; display: block; margin: 0.5rem 0 0 auto; }
+    .skip-button { position: relative; inset: auto; display: block; margin: 0.5rem 0 0 auto; }
     .stealth { top: calc(14rem + var(--safe-top)); }
     .howto { order: -1; }
 }
@@ -943,7 +943,8 @@ button.prompt:hover { border-color: var(--gold); }
     .guide { top: calc(7rem + var(--safe-top)); padding: 0.2rem 0.7rem 0.2rem 0.25rem; }
     .guide i { width: 28px; height: 28px; }
     .guide i::before { top: 3px; border-left-width: 7px; border-right-width: 7px; border-bottom-width: 18px; }
-    .skip-button { position: static; display: block; margin: 0.4rem 0 0 auto; }
+    /* à esquerda da coluna correr/pular/usar, que sobe até aqui */
+    .skip-button { position: relative; inset: auto; display: block; margin: 0.4rem 5.4rem 0 auto; }
     .stealth { top: calc(9.8rem + var(--safe-top)); width: min(220px, 40vw); }
     .prompt { bottom: calc(3.7rem + var(--safe-bottom)); }
     .message { bottom: calc(6.8rem + var(--safe-bottom)); font-size: 0.9rem; }

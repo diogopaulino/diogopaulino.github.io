@@ -1013,7 +1013,8 @@ const App = {
             const opened = window.open(url, '_blank');
             if (!opened) window.location.href = url;
         }
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        // O Safari só lê o blob depois que a pessoa confirma o download.
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
     },
     dataURLToBlob(dataUrl) {
         try {
