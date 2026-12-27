@@ -18,7 +18,8 @@ document.addEventListener('DOMContentLoaded', () => {
         card.setAttribute('aria-label', card.querySelector('h3').textContent.trim());
         const groups = card.dataset.groups.split(',');
         const slug = card.pathname.split('/')[2];
-        const text = normalize([slug, card.textContent, groups.includes('3d') ? '3D' : ''].join(' '));
+        const names = filters.filter(btn => groups.includes(btn.dataset.filter)).map(btn => btn.firstChild.data);
+        const text = normalize([slug, card.textContent, ...names].join(' '));
         return { card, groups, text, slug };
     });
 
@@ -104,6 +105,13 @@ document.addEventListener('DOMContentLoaded', () => {
         search.select();
     });
     search.addEventListener('input', update);
+    const shortcut = document.getElementById('searchShortcut');
+    new IntersectionObserver(([entry]) => { shortcut.hidden = entry.isIntersecting; }).observe(search);
+    shortcut.addEventListener('click', () => {
+        window.scrollTo(0, 0);
+        search.focus({ preventScroll: true });
+        search.select();
+    });
     search.addEventListener('keydown', event => {
         if (event.isComposing) return;
         if (event.key === 'Escape') {
@@ -126,6 +134,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const previous = document.getElementById('previousLab');
     let selection = [];
     let current = 0;
+    let opened = 0;
 
     function showLab(index) {
         current = (index + selection.length) % selection.length;
@@ -138,15 +147,20 @@ document.addEventListener('DOMContentLoaded', () => {
         error.hidden = true;
         image.hidden = false;
         const thumbnail = card.querySelector('img');
-        image.alt = thumbnail.alt || name;
-        image.parentElement.style.backgroundImage = `url("${thumbnail.src}")`;
+        image.alt = thumbnail.dataset.fullAlt || thumbnail.alt || name;
+        image.parentElement.style.setProperty('--thumb', `url("${thumbnail.src}")`);
         image.style.opacity = '0';
-        image.src = `./previews/full/${slug}.jpg` + new URL(thumbnail.src).search;
+        image.src = fullImage(selection[current]);
+    }
+
+    function fullImage({ card, slug }) {
+        return `./previews/full/${slug}.jpg` + new URL(card.querySelector('img').src).search;
     }
 
     image.addEventListener('load', () => {
         image.style.opacity = '1';
-        image.parentElement.style.backgroundImage = '';
+        image.parentElement.style.removeProperty('--thumb');
+        if (dialog.open) new Image().src = fullImage(selection[(current + 1) % selection.length]);
     });
     image.addEventListener('error', () => {
         if (!dialog.open) return;
@@ -166,7 +180,14 @@ document.addEventListener('DOMContentLoaded', () => {
         jump.replaceChildren(placeholder, ...selection.map(({ card }, index) =>
             new Option(`${index + 1}. ${card.querySelector('h3').textContent}`, index)));
         jump.selectedIndex = 0;
-        showLab(0);
+        // Começa pelo primeiro card à vista, e não sempre pelo primeiro da página.
+        const bar = filters[0].parentElement;
+        const top = getComputedStyle(bar).position === 'sticky' ? bar.getBoundingClientRect().bottom : 0;
+        opened = Math.max(0, selection.findIndex(({ card }) => {
+            const box = card.querySelector('img').getBoundingClientRect();
+            return box.top + box.height / 2 > top;
+        }));
+        showLab(opened);
         dialog.showModal();
     });
     jump.addEventListener('change', () => {
@@ -186,8 +207,12 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     dialog.addEventListener('close', () => {
         image.removeAttribute('src');
-        image.parentElement.style.backgroundImage = '';
-        previews.focus({ preventScroll: true });
+        image.parentElement.style.removeProperty('--thumb');
+        // Quem folheou as prévias volta para o card em que parou.
+        const { card } = selection[current];
+        if (current === opened) return previews.focus({ preventScroll: true });
+        card.scrollIntoView({ block: 'center' });
+        card.focus({ preventScroll: true });
     });
     let start = null;
     image.addEventListener('touchstart', event => {
