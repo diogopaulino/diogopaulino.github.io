@@ -1,6 +1,6 @@
 """Converte capturas da CMU em clipes curtos e repetíveis para a multidão.
 
-  python3 -I tests/people/build_clips.py <cmu-mocap/data> <pasta bruta>
+  python3 -I tests/santos-1908/build_clips.py <cmu-mocap/data> <pasta bruta>
 
 Cada osso guarda a rotação no espaço do corpo em relação à pose em T do próprio
 arquivo (quadro 0), então serve a qualquer proporção: em tempo de execução a
@@ -193,11 +193,11 @@ def main():
             w = slice(int((a or 0) * FPS), int(b * FPS) if b else None)
             D, T, lean = D[w], T[w], lean[w]
         D, T = turn(D, T, -heading(D, T, walk))
-        d, t, sp, best = loop(D, T, lo, hi, walk, 6 if walk else 14, None if walk or name in ('sweep', 'lift', 'coil') else lean)
+        d, t, sp, best = loop(D, T, lo, hi, walk, 6 if walk else 14, None if walk or name in ('lift', 'coil') else lean)
         if edit:
             d, t = edit(d.copy(), t.copy())
         # quem está parado se move devagar: 12 quadros por segundo bastam
-        fps = FPS if walk or name in ('sweep', 'lift', 'coil') else 12
+        fps = FPS if walk or name in ('lift', 'coil') else 12
         if fps < FPS:
             k = np.arange(0, len(d) - 1e-6, FPS / fps).astype(int)
             d, t = d[k], t[k]
@@ -229,7 +229,6 @@ def main():
     take('talk1', '18_08', 5, 9)
     take('talk2', '19_08', 5, 9)
     take('look', '77_02', 5, 9)
-    take('sweep', '13_23', 3, 7)
     take('lift', '26_10', 3, 7)
     take('coil', '62_21', 4, 8)
     take('point', '13_27', 4, 9)
@@ -316,6 +315,21 @@ def main():
     n = int(2.4 * FPS)
     d, t = haul(b['D'][:1].repeat(n, 0), b['T'][:1].repeat(n, 0))
     clips.append(dict(name='haul', D=d, T=t, speed=0, src='procedural', fps=FPS))
+
+    def sweep(d, t):
+        n = len(d)
+        a = lambda q, o=0.: ph(q, n, 1, o)
+        yaw = 15 * np.sin(2 * np.pi * np.arange(n) / n)
+        bend(d, t, 21)
+        for i in range(I['LowerBack'], I['RightHand'] + 1):
+            d[:, i] = axis('Y', yaw * (.5 if i < I['Spine1'] else .4 if i in (I['Neck1'], I['Head']) else 1)) @ d[:, i]
+        arm(d, 'Right', (.2, -.72, .62), lambda q: (-.52 - .12 * a(q, .3), .3, .8), hand=(-.6, .1, .75))
+        arm(d, 'Left', (.2, -.8, .55), lambda q: (-.34 + .22 * a(q, .3), -.32, .88), hand=(-.3, -.6, .7))
+        return d, t
+    n = int(1.9 * FPS)
+    k = np.minimum(np.arange(n) // 3, len(b['D']) - 1)
+    d, t = sweep(b['D'][k].copy(), b['T'][k].copy())
+    clips.append(dict(name='sweep', D=d, T=t, speed=0, src='procedural', fps=FPS))
 
     total = sum(len(c['D']) for c in clips)
     Q = np.zeros((total, len(BONES), 4), '<i2')

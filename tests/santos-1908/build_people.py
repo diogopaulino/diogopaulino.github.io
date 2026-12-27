@@ -1,6 +1,6 @@
 """Monta as pessoas de Santos 1908: corpo, roupa, atlas de textura e poses.
 
-  python3 -I tests/people/build_people.py <mpfb/data> <humanforge/assets/human> <cmu-mocap/data> <pasta temporária>
+  python3 -I tests/santos-1908/build_people.py <mpfb/data> <humanforge/assets/human> <makehuman/data/eyes/low-poly> <pasta temporária> [nomes…]
 
 A saída bruta segue para pack.mjs, que simplifica (LOD) e compacta em
 labs/santos-1908/assets/people/. Fontes e licenças no README desta pasta.
