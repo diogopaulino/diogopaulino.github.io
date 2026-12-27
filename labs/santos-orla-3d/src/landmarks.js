@@ -20,6 +20,12 @@
  *     com 31 m de altura, giro do mapa; o adro vai da fachada à calçada.
  *   - Fonte do Sapo: espelho d'água retangular de 28,1 × 17,1 m e ponto da fonte, do mapa.
  *   - Aquário Municipal: pegada de 45,4 × 65,5 m na praça entre as duas pistas.
+ *   - Deck do Pescador: barra do "T" de 58,9 m (REAL.piers); a haste é a faixa de 13 m de
+ *     config.js em que o visitante anda.
+ *   - Museu de Pesca: bloco da frente de 61,3 × 16 m e 9 m de altura (REAL.buildings).
+ *   - Ponte Edgard Perdigão e os dois píeres do Terminal de Balsas que encostam na orla do
+ *     modelo: contorno de REAL.piers.
+ *   - Enrocamento da Ponta da Praia: trechos em x do mapa (REAL.islands, "bare_rock").
  *
  * ESTIMATIVA DO MODELO
  *   - Emissário: traçado dos caminhos, gramados, mureta baixa, enrocamento (altura e largura
@@ -44,6 +50,14 @@
  *     verde com o letreiro, muro de três óculos, planos vermelho e cinza (tudo pelas fotos),
  *     as alturas, o lado da entrada (voltada para o mar) e o pátio interno — aberto na linha
  *     do canteiro, onde passam os postes e as palmeiras da avenida — são do modelo.
+ *   - Deck: largura da barra (10 m; o mapa dá só o eixo), estacas, guarda-corpo de madeira e
+ *     postes de dois braços (pela foto). Só a haste é andável (PLATFORMS de config.js).
+ *   - Museu de Pesca: fachada (pavilhão central e das pontas, vãos a cada 3,4 m), telhado e
+ *     a cor amarelo-claro (o inventário não traz a cor). O modelo envolve o prédio genérico
+ *     que city.js ainda desenha nesta pegada.
+ *   - Perdigão e terminal: espessura da laje, estacas, guarda-corpo, cabeços e postes. As
+ *     gavetas das balsas do mapa ficam a leste do fim do mundo modelado (x > 3817) e ficam
+ *     de fora; as balsas são de scenery.js. Nenhum dos dois é andável.
  *
  * Contrato de setor: devolve { root, blockers, solids, update, setNight, dispose } com os
  * obstáculos em coordenadas REAIS. Geometria e material de vida longa ficam no módulo.
@@ -52,7 +66,8 @@ import * as THREE from 'three';
 import { applyWorldUV, seeded } from '../../shared/gfx/core.js';
 import { wind } from '../../shared/gfx/flora.js';
 import { createParticles } from '../../shared/gfx/particles.js';
-import { ZONES, LAND_Y, S0, N0, PLATFORMS, PLACES, X_WEST, X_EAST, warpZ, unwarpZ, sandY } from './config.js';
+import { ZONES, LAND_Y, S0, N0, PLATFORMS, PLACES, X_WEST, X_EAST, warpZ, unwarpZ, sandY, hasSand } from './config.js';
+import { REAL } from './orla-real.js';
 import { streetcar } from './streets.js';
 import { surf, steel, lit, glass } from './batch.js';
 import { S } from './ground.js';
@@ -207,6 +222,85 @@ const place = (g, x, y, z, ry = 0) => {
     return g.translate(x, y, z);
 };
 
+/**
+ * Fileiras canônicas de za a zb. A deformação do corte é linear entre os nós: uma fileira
+ * em cada nó basta para a laje acompanhar a plataforma em que o visitante anda
+ * (config.js: platformAt).
+ */
+const KNOTS = [ZONES.sandTop, ZONES.waterline];
+const rows = (za, zb) => [za, ...KNOTS.filter((k) => k > za + 0.01 && k < zb - 0.01), zb];
+
+/** Marca uma peça de chão como já estando em z real. */
+const real = (g) => {
+    g.userData.real = true;
+    return g;
+};
+
+/** Laje de contorno poligonal (pontos reais [x, z]) com o topo em `y` e espessura `t`. */
+function slab(points, y, t, uvScale = 3) {
+    const [ox, oz] = points[0];
+    const shape = new THREE.Shape(points.map(([x, z]) => new THREE.Vector2(x - ox, oz - z)));
+    const g = new THREE.ExtrudeGeometry(shape, { depth: t, bevelEnabled: false });
+    // (x, y, z) → (x, z, −y): a extrusão vira a espessura e o contorno volta ao plano do chão
+    g.rotateX(-Math.PI / 2);
+    g.translate(ox, y - t, oz);
+    return real(applyWorldUV(g, uvScale));
+}
+
+/** Guarda-corpo de `a` a `b` (pontos reais [x, z]): pontalete a cada ~2 m, corrimão e régua. */
+function rail(parts, a, b, color = 0x6e4c34, h = 1.05) {
+    const dx = b[0] - a[0];
+    const dz = b[1] - a[1];
+    const len = Math.hypot(dx, dz);
+    if (len < 0.4) return;
+    const ry = Math.atan2(-dz, dx);
+    const n = Math.max(1, Math.round(len / 2));
+    for (let k = 0; k <= n; k++) parts.push(P.box(0.12, h, 0.12, a[0] + dx * k / n, Y + h / 2, a[1] + dz * k / n, color, ry));
+    const mx = a[0] + dx / 2;
+    const mz = a[1] + dz / 2;
+    parts.push(P.box(len, 0.08, 0.16, mx, Y + h, mz, color, ry), P.box(len, 0.07, 0.06, mx, Y + h * 0.52, mz, color, ry));
+}
+
+/** Estaca de concreto com capitel, do fundo raso até a laje do píer (origem no topo). */
+const pile = () => dressed([P.cyl(0.3, 0.3, 4.6, 0, -2.75, 0, 0xb9b5ab, 8), P.box(0.95, 0.42, 0.95, 0, -0.66, 0, 0xc4c0b6)], 0.3);
+
+/** Poste de píer com dois braços e lanternas pendentes (estimativa pela foto do Deck). */
+const pierLamp = () => [
+    ...dressed([
+        P.cyl(0.06, 0.09, 4.3, 0, 2.15, 0, DARK, 8), P.box(1.7, 0.07, 0.07, 0, 4.2, 0, DARK),
+        P.box(0.05, 0.3, 0.05, -0.8, 4.05, 0, DARK), P.box(0.05, 0.3, 0.05, 0.8, 4.05, 0, DARK)
+    ], 0.2),
+    lit(P.box(0.3, 0.34, 0.3, -0.8, 3.76, 0, 0xfff0d0), 11), lit(P.box(0.3, 0.34, 0.3, 0.8, 3.76, 0, 0xfff0d0), 11)
+];
+function pierLamps(site, spots) {
+    site.batch.add(pierLamp(), spots.map(([x, z, ry = 0]) => ({ x, y: Y, z, ry })), { real: true });
+    for (const [x, z] of spots) site.batch.halos.push({ x, y: Y + 3.76, z: unwarpZ(x, z), s: 1.6 });
+}
+
+/**
+ * Enrocamento ao pé de um trecho reto de mureta ou de píer, em coordenadas reais: fiadas
+ * descendo de 0,35 m abaixo do piso até a água (topo da fiada r: Y − 0,35 − 0,75·r, a
+ * 0,9 + 1,7·r m da borda), afastadas para o lado (nx, nz).
+ */
+function riprapLine(site, rnd, a, b, nx, nz, rowsN = 4) {
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const step = site.quality.id === 'low' ? 2.5 : 1.85;
+    for (let d = rnd() * step; d < len; d += step) {
+        const t = d / len;
+        for (let r = 0; r < rowsN; r++) {
+            const sc = 1.05 + rnd() * 0.75 + r * 0.12;
+            const out = 0.9 + r * 1.7 + rnd() * 0.5;
+            site.rocks.push({
+                x: a[0] + (b[0] - a[0]) * t + nx * out + (rnd() - 0.5) * 0.5,
+                y: Y - 0.35 - r * 0.75 - sc * 0.6,
+                z: a[1] + (b[1] - a[1]) * t + nz * out + (rnd() - 0.5) * 0.5,
+                s: sc, ry: rnd() * 6.28, rx: (rnd() - 0.5) * 0.5,
+                color: [0xb3afa6, 0xa39f96, 0xc2beb4, 0x97948c][Math.floor(rnd() * 4)]
+            });
+        }
+    }
+}
+
 /** Água dos jatos: translúcida de dia, acesa pelos refletores submersos à noite. */
 let jetMat = null;
 function jetMaterial() {
@@ -241,10 +335,6 @@ function emissario(site) {
     const z0 = ZONES.wall;
     const cx = (x0 + x1) / 2;
     const rnd = seeded(0x3e15);
-    const knots = [ZONES.sandTop, ZONES.waterline];
-    // a deformação do corte é linear entre os nós: uma fileira em cada nó basta para a
-    // laje acompanhar a plataforma em que o visitante anda (config.js: platformAt)
-    const rows = (za, zb) => [za, ...knots.filter((k) => k > za + 0.01 && k < zb - 0.01), zb];
     const strip = (xa, xb, za, zb, y = Y + 0.02) => grid(cuts(xa, xb), rows(za, zb), y, 3);
 
     ground.add(grid(cuts(x0, x1), rows(z0, z1), Y, 4), S.grass);
@@ -1293,6 +1383,212 @@ function aquario(site) {
 }
 
 // =========================================================
+// Deck do Pescador (Ponta da Praia): píer em "T" sobre estacas
+// =========================================================
+/** Barra do "T" no mapa (REAL.piers): de s 6120,1 a 6179,0, eixo em n ≈ 52,5. */
+const DECK_BAR = [6120.1 - S0, 6179 - S0];
+function deck(site) {
+    const { ground, batch } = site;
+    const { x0, x1, z1 } = PLATFORMS[1];
+    const [bx0, bx1] = DECK_BAR;
+    const zw = (x) => warpZ(x, ZONES.wall);
+    // A haste é a faixa de 13 m em que o visitante anda (config.js); a barra tem 10 m e a
+    // borda do mar no fim dessa faixa, 1,8 m além do eixo que o mapa dá.
+    const bz1 = Math.max(warpZ(x0, z1), warpZ(x1, z1)) + 0.1;
+    const bz0 = bz1 - 10;
+    const bcx = (bx0 + bx1) / 2;
+    const bcz = (bz0 + bz1) / 2;
+    const PLANK = 0xe6d6c0;
+    ground.add(grid(cuts(x0, x1), rows(ZONES.wall, z1), Y, 2), S.planks, PLANK);
+    ground.add(real(boxGeo(bx1 - bx0, 0.1, 10, bcx, Y - 0.07, bcz, 2)), S.planks, PLANK);
+    // laje de concreto sob o tabuado
+    ground.add([
+        real(boxGeo(bx1 - bx0 + 0.3, 0.45, 10.3, bcx, Y - 0.35, bcz, 2.4)),
+        boxGeo(x1 - x0 + 0.3, 0.45, z1 - ZONES.wall, (x0 + x1) / 2, Y - 0.35, (ZONES.wall + z1) / 2, 2.4)
+    ], S.concrete, 0xcfcbc1);
+
+    const piles = [];
+    for (const x of [x0 + 1.7, x1 - 1.7]) for (let z = zw(x) + 3.2; z < bz0 - 1; z += 5) piles.push({ x, y: Y, z });
+    for (let x = bx0 + 2.2; x < bx1 - 1; x += 4.96) for (const z of [bz0 + 1.8, bz1 - 1.8]) piles.push({ x, y: Y, z });
+    batch.add(pile(), piles, { real: true });
+
+    const parts = [];
+    const e = 0.12;
+    rail(parts, [x0 + e, zw(x0)], [x0 + e, bz0 + e]);
+    rail(parts, [x1 - e, zw(x1)], [x1 - e, bz0 + e]);
+    rail(parts, [bx0 + e, bz0 + e], [x0 + e, bz0 + e]);
+    rail(parts, [x1 - e, bz0 + e], [bx1 - e, bz0 + e]);
+    rail(parts, [bx0 + e, bz0 + e], [bx0 + e, bz1 - e]);
+    rail(parts, [bx1 - e, bz0 + e], [bx1 - e, bz1 - e]);
+    rail(parts, [bx0 + e, bz1 - e], [bx1 - e, bz1 - e]);
+    batch.add(dressed(parts, 0.35), null, { real: true });
+
+    // postes junto ao guarda-corpo do mar e na entrada da haste
+    const lamps = [];
+    for (let x = bx0 + 4.5; x < bx1 - 2; x += 10) lamps.push([x, bz1 - 0.7]);
+    lamps.push([x0 + 0.75, zw(x0) + 6, Math.PI / 2], [x1 - 0.75, zw(x1) + 6, Math.PI / 2]);
+    pierLamps(site, lamps);
+    for (const [x, z] of lamps) site.solids.push({ x, z, r: 0.14 });
+}
+
+// =========================================================
+// Museu de Pesca (Ponta da Praia): bloco eclético de 1908, lado cidade
+// =========================================================
+/** Bloco da frente no mapa: [s, n, largura, fundo, rot], prédio de 9 m em REAL.buildings. */
+const MUSEU = [6163.4, -40.9, 61.3, 16, 0.004];
+function museuPesca(site) {
+    const { ground, batch } = site;
+    // city.js só deixa livre o miolo do lote (30 m em volta do ponto do museu) e ainda ergue um
+    // prédio genérico nesta pegada: o modelo o envolve, 45 cm maior em planta e na altura.
+    const W = MUSEU[2] + 0.9;
+    const D = MUSEU[3] + 0.9;
+    const H = 10.4;
+    const b = building([MUSEU[0], MUSEU[1], W, D, MUSEU[4]], D / 2, -D / 2, 1, 1);
+    const F = D / 2;
+    const YELLOW = 0xffdc96;
+    const ex = W / 2 - 4;
+    ground.add([
+        b.ground(boxGeo(W, H, D, 0, H / 2, 0, 3)),
+        // pavilhão central e pavilhões das pontas, salientes
+        b.ground(boxGeo(10, 13, 6, 0, 6.5, F - 1.4, 3)),
+        b.ground(boxGeo(8, H + 0.6, D + 1.6, -ex, (H + 0.6) / 2, 0, 3)), b.ground(boxGeo(8, H + 0.6, D + 1.6, ex, (H + 0.6) / 2, 0, 3))
+    ], S.wall, YELLOW, true);
+    ground.add([
+        b.ground(hipRoofGeo(W - 16, D, 3.4, 0, H, 0, 0.7)), b.ground(hipRoofGeo(10, 6, 2.6, 0, 13, F - 1.4, 0.5)),
+        b.ground(hipRoofGeo(8, D + 1.6, 3.2, -ex, H + 0.6, 0, 0.6)), b.ground(hipRoofGeo(8, D + 1.6, 3.2, ex, H + 0.6, 0, 0.6))
+    ], S.tile, ROOF, true);
+
+    const parts = [];
+    const win = (fx, fy, z, w = 1.3, h = 2.7) => parts.push(
+        lit(P.box(w, h, 0.12, fx, fy, z, WARM_GLASS), 7, 0.12),
+        P.box(0.07, h, 0.05, fx, fy, z + 0.07, WHITE), P.box(w, 0.07, 0.05, fx, fy + h * 0.22, z + 0.07, WHITE),
+        P.box(w + 0.5, 0.24, 0.3, fx, fy + h / 2 + 0.16, z + 0.05, WHITE), P.box(w + 0.5, 0.18, 0.3, fx, fy - h / 2 - 0.1, z + 0.05, WHITE)
+    );
+    for (const fy of [2.8, 7.4]) {
+        // alas entre os pavilhões: um vão a cada 3,4 m
+        for (let fx = 7.6; fx < ex - 4.6; fx += 3.4) for (const sx of [-1, 1]) win(sx * fx, fy, F + 0.02);
+        for (const sx of [-1, 1]) for (const dx of [-1.9, 1.9]) win(sx * ex + dx, fy, F + 0.82);
+        // laterais
+        for (const sx of [-1, 1]) for (const fz of [-4.5, 0, 4.5]) {
+            parts.push(lit(P.box(0.12, 2.7, 1.3, sx * (W / 2 + 0.02), fy, fz, WARM_GLASS), 7, 0.12),
+                P.box(0.3, 0.24, 1.8, sx * (W / 2 + 0.05), fy + 1.51, fz, WHITE), P.box(0.3, 0.18, 1.8, sx * (W / 2 + 0.05), fy - 1.45, fz, WHITE));
+        }
+    }
+    for (const fx of [-3.1, 3.1]) win(fx, 2.8, F + 1.62);
+    for (const fx of [-3.1, 0, 3.1]) win(fx, 7.4, F + 1.62);
+    win(0, 11.2, F + 1.62, 1.6, 1.5);
+    parts.push(
+        P.box(2.3, 3.9, 0.14, 0, 1.95, F + 1.64, 0x4a2f20), P.box(3.0, 0.3, 0.36, 0, 4.05, F + 1.68, WHITE),
+        P.box(5.4, 0.5, 2.4, 0, 0.25, F + 2.6, 0xd6d0c2), P.box(4.6, 0.25, 2.0, 0, 0.12, F + 3.2, 0xd6d0c2),
+        // cornijas, friso do andar, embasamento e cunhais
+        P.box(W - 15.6, 0.5, D + 0.5, 0, H - 0.1, 0, WHITE), P.box(W - 16, 0.26, 0.26, 0, 5.2, F + 0.06, WHITE),
+        P.box(10.5, 0.5, 6.5, 0, 12.9, F - 1.4, WHITE), P.box(10.3, 0.26, 0.26, 0, 5.2, F + 1.66, WHITE), P.box(10.3, 0.3, 0.26, 0, 9.6, F + 1.66, WHITE),
+        P.box(W + 0.3, 0.6, D + 0.3, 0, 0.3, 0, 0xc9c2b2)
+    );
+    for (const sx of [-1, 1]) {
+        parts.push(
+            P.box(8.5, 0.5, D + 2.1, sx * ex, H + 0.5, 0, WHITE), P.box(8.3, 0.26, 0.26, sx * ex, 5.2, F + 0.86, WHITE),
+            P.box(0.5, 13, 0.3, sx * 4.8, 6.5, F + 1.66, WHITE), P.box(0.5, H + 0.4, 0.3, sx * (ex - 3.8), (H + 0.4) / 2, F + 0.86, WHITE),
+            P.box(0.5, H + 0.4, 0.3, sx * (ex + 3.8), (H + 0.4) / 2, F + 0.86, WHITE)
+        );
+    }
+    batch.add(dressed(parts), b.m, { real: true });
+    const c = b.yard.point(0, -D / 2);
+    site.blockers.push({ x0: c.x - W / 2 - 0.5, x1: c.x + W / 2 + 0.5, z0: c.z - D / 2 - 1.3, z1: c.z + D / 2 + 2.2 });
+}
+
+// =========================================================
+// Ponte Edgard Perdigão ("Ponte dos Práticos"): píer de concreto em "T"
+// =========================================================
+/** Pontos reais [x, z] de um píer do mapa (REAL.piers), pelo nome. */
+const pierOutline = (name) => {
+    const { pts } = REAL.piers.find((p) => p.name === name);
+    return Array.from({ length: pts.length / 2 }, (_, i) => [pts[i * 2] - S0, pts[i * 2 + 1] - N0]);
+};
+function perdigao(site) {
+    const { ground, batch } = site;
+    // o contorno do mapa começa no passeio; a laje começa na mureta (a 10 cm, sob ela)
+    const edge = (x) => warpZ(x, ZONES.wall) - 0.1;
+    const pts = pierOutline('Ponte Edgard Perdigão').slice(0, -1).map(([x, z]) => [x, Math.max(z, edge(x))]);
+    ground.add(slab(pts, Y, 0.6), S.concrete, 0xd2cec4, true);
+
+    const parts = [];
+    for (let i = 0; i < pts.length; i++) {
+        const a = pts[i];
+        const b = pts[(i + 1) % pts.length];
+        // sem guarda-corpo no lado que encosta na mureta
+        if (a[1] < edge(a[0]) + 0.5 && b[1] < edge(b[0]) + 0.5) continue;
+        rail(parts, a, b, 0xe9e6de, 1.1);
+    }
+    batch.add(dressed(parts, 0.35), null, { real: true });
+
+    // estacas: sob a barra (duas filas), o braço de acesso e a esplanada
+    const piles = [];
+    for (let x = 2775; x < 2832; x += 6.2) for (const z of [39.2, 41.2]) piles.push({ x, y: Y - 0.2, z });
+    for (const x of [2800.6, 2804.2]) for (let z = 20; z < 36; z += 5) piles.push({ x, y: Y - 0.2, z });
+    for (const x of [2796, 2808.6]) for (const z of [10.5, 15.5]) piles.push({ x, y: Y - 0.2, z });
+    batch.add(pile(), piles, { real: true });
+    pierLamps(site, [[2780, 40.3], [2792, 40.3], [2812, 40.3], [2824, 40.3], [2802.3, 27, Math.PI / 2], [2802.3, 13]]);
+}
+
+// =========================================================
+// Terminal de balsas e barcas (Praça Almirante Gago Coutinho)
+// =========================================================
+function balsa(site) {
+    const { ground, batch } = site;
+    const edge = (x) => warpZ(x, ZONES.wall) - 0.1;
+    const o = pierOutline('Terminal de Balsas');
+    // Dois píeres do contorno do mapa que encostam na orla do modelo: o cais em "L" junto ao
+    // ponto do terminal (pontos 0–7) e a ponte com flutuante em "T" (pontos 10–17).
+    const quay = [[o[0][0], edge(o[0][0])], ...o.slice(1, 7), [3736.5, edge(3736.5)], [3725, edge(3725)]];
+    const tee = [[o[10][0], edge(o[10][0])], ...o.slice(11, 17), [o[17][0], edge(o[17][0])]];
+    ground.add([slab(quay, Y, 0.6), slab(tee, Y, 0.6)], S.concrete, 0xd2cec4, true);
+
+    const parts = [];
+    const closed = (pts) => {
+        for (let i = 0; i < pts.length - 1; i++) rail(parts, pts[i], pts[i + 1], 0xe9e6de, 1.1);
+    };
+    closed(quay.slice(0, 8));
+    closed(tee);
+    // cabeços de amarração na cabeça do flutuante e na ponta do cais
+    for (const [x, z] of [[3748, 56.6], [3758.8, 56.1], [3769.6, 55.6], [3707, 30.8], [3714, 31.2], [3721, 31.6]]) {
+        parts.push(steel(P.cyl(0.16, 0.2, 0.42, x, Y + 0.21, z, 0x3c4046, 8)), steel(P.cyl(0.26, 0.26, 0.1, x, Y + 0.45, z, 0x3c4046, 8)));
+    }
+    batch.add(dressed(parts, 0.35), null, { real: true });
+
+    const piles = [];
+    for (const x of [3747, 3753.7, 3762.3, 3770.5]) for (const z of [45, 54.5]) piles.push({ x, y: Y - 0.2, z });
+    for (const x of [3754.4, 3761.8]) for (const z of [26, 33, 39.5]) piles.push({ x, y: Y - 0.2, z });
+    for (const x of [3706.5, 3719.5, 3732]) for (const z of [26.5, 30.5]) piles.push({ x, y: Y - 0.2, z });
+    for (const x of [3719.5, 3732]) for (const z of [12.5, 19.5]) piles.push({ x, y: Y - 0.2, z });
+    batch.add(pile(), piles, { real: true });
+    pierLamps(site, [[3726.5, 20], [3712, 28.2], [3758.2, 32, Math.PI / 2], [3751, 50], [3766.5, 49.6]]);
+}
+
+/**
+ * Enrocamento da Ponta da Praia: o mapa traz duas faixas de pedra ao pé da mureta, de
+ * x = 1922 a 2358 e de 2400 a 2587 (REAL.islands, "bare_rock"). Aqui as pedras acompanham a
+ * mureta do modelo, trecho a trecho, na parte que cai no setor.
+ */
+const ROCK_SPANS = [[1922, 2358], [2400, 2587]];
+function pontaRiprap(site) {
+    let any = false;
+    for (const [a, b] of ROCK_SPANS) {
+        const xa = Math.max(a, X_WEST);
+        const xb = Math.min(b, X_EAST);
+        if (xb - xa < 2) continue;
+        const rnd = seeded(0x9e7a + Math.round(xa));
+        const xs = cuts(xa, xb);
+        for (let i = 0; i < xs.length - 1; i++) {
+            if (hasSand((xs[i] + xs[i + 1]) / 2)) continue;
+            riprapLine(site, rnd, [xs[i], warpZ(xs[i], ZONES.wall)], [xs[i + 1], warpZ(xs[i + 1], ZONES.wall)], 0, 1, 3);
+            any = true;
+        }
+    }
+    return any;
+}
+
+// =========================================================
 // Montagem por setor
 // =========================================================
 /** Marcos e a abscissa que decide o setor de cada um. */
@@ -1304,18 +1600,24 @@ const MARKS = [
     [PLACES.pinacoteca.x, pinacoteca],
     [PLACES.basilica.x, basilica],
     [PLACES.fonteSapo.x, fonteSapo],
-    [PLACES.aquario.x, aquario]
+    [PLACES.aquario.x, aquario],
+    [PLACES.deck.x, deck],
+    [MUSEU[0] - S0, museuPesca],
+    [PLACES.perdigao.x, perdigao],
+    [PLACES.balsa.x, balsa]
 ];
 
 const waterTint = new THREE.Color();
 
 export function landmarkSector({ quality, terrain, batch }) {
     const here = MARKS.filter(([x]) => x >= X_WEST && x < X_EAST);
-    if (!here.length) return null;
     const root = new THREE.Group();
     root.name = 'landmarks';
     const site = { quality, batch, ground: terrain.ground, root, blockers: [], solids: [], fountains: [], streams: [], rocks: [] };
     for (const [, build] of here) build(site);
+    // o que não é marco pontual: enrocamento da Ponta da Praia
+    const spread = pontaRiprap(site);
+    if (!here.length && !spread) return null;
 
     if (site.rocks.length) {
         const kit = rockKit();

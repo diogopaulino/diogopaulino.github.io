@@ -389,17 +389,9 @@ export function rockKit() {
     }
     const g = base.toNonIndexed();
     g.computeVertexNormals();
-    const n = g.attributes.position.count;
-    const uv = new Float32Array(n * 2);
-    for (let i = 0; i < n; i++) {
-        uv[i * 2] = (g.attributes.position.getX(i) + g.attributes.position.getY(i) * 0.7) / 3;
-        uv[i * 2 + 1] = (g.attributes.position.getZ(i) + g.attributes.position.getY(i)) / 3;
-    }
-    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3));
-    g.setAttribute('aGround', new THREE.BufferAttribute(new Float32Array(n).fill(1), 1));
     g.computeBoundingSphere();
-    rock = { geometry: g, material: hillMaterial() };
+    // granito fosco de faces lascadas; o tom de cada pedra vem da cor da instância
+    rock = { geometry: g, material: new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, flatShading: true }) };
     return rock;
 }
 
