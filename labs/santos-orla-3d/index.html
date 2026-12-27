@@ -8,7 +8,7 @@
     <meta name="theme-color" content="#0a1620">
     <title>Santos Orla 3D — explore a orla de Santos em 3D | Diogo Paulino</title>
     <meta name="description"
-        content="Explore uma reconstrução 3D da orla de Santos, com canais 1–7, jardins e praias, do José Menino à Ponta da Praia.">
+        content="Explore a orla de Santos em 3D e em escala real: 7,5 km de jardins, canais 1–7, quiosques e praias, do José Menino à Ponta da Praia.">
     <link rel="canonical" href="https://diogopaulino.com.br/labs/santos-orla-3d/">
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow, max-image-preview:large">
@@ -20,9 +20,9 @@
     <meta property="og:url" content="https://diogopaulino.com.br/labs/santos-orla-3d/">
     <meta property="og:title" content="Santos Orla 3D — explore a orla de Santos em 3D | Diogo Paulino">
     <meta property="og:description"
-        content="Reconstrução 3D navegável da orla de Santos, com jardins, canais e praias do José Menino à Ponta da Praia.">
+        content="Réplica 3D navegável da orla de Santos em escala real, com jardins, canais e praias do José Menino à Ponta da Praia.">
     <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/santos-orla-3d.jpg">
-    <meta property="og:image:alt" content="Calçadão de pedra portuguesa, ciclovia e edifícios da orla">
+    <meta property="og:image:alt" content="Orla de Santos ao pôr do sol vista do alto: baía, faixa de areia, jardins e prédios da avenida">
     <meta property="og:image:width" content="1280">
     <meta property="og:image:height" content="800">
     <meta property="og:image:type" content="image/jpeg">
@@ -30,16 +30,16 @@
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Santos Orla 3D — explore a orla de Santos em 3D | Diogo Paulino">
     <meta name="twitter:description"
-        content="Reconstrução 3D navegável da orla de Santos, com jardins, canais e praias do José Menino à Ponta da Praia.">
+        content="Réplica 3D navegável da orla de Santos em escala real, com jardins, canais e praias do José Menino à Ponta da Praia.">
     <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/santos-orla-3d.jpg">
-    <meta name="twitter:image:alt" content="Calçadão de pedra portuguesa, ciclovia e edifícios da orla">
+    <meta name="twitter:image:alt" content="Orla de Santos ao pôr do sol vista do alto: baía, faixa de areia, jardins e prédios da avenida">
 
     <link rel="stylesheet" href="/assets/fonts/dm-sans/font.css">
     <link rel="stylesheet" href="/assets/fonts/fraunces/font.css">
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=18">
-    <link rel="stylesheet" href="style.css?v=8">
+    <link rel="stylesheet" href="style.css?v=9">
 
     <script type="importmap">
     {
@@ -57,9 +57,9 @@
           "@type": "WebApplication",
           "name": "Santos Orla 3D",
           "url": "https://diogopaulino.com.br/labs/santos-orla-3d/",
-          "description": "Explore uma reconstrução 3D da orla de Santos, com canais 1–7, jardins e praias, do José Menino à Ponta da Praia.",
+          "description": "Explore a orla de Santos em 3D e em escala real: 7,5 km de jardins, canais 1–7, quiosques e praias, do José Menino à Ponta da Praia.",
           "datePublished": "2026-10-01",
-          "dateModified": "2026-12-26",
+          "dateModified": "2026-12-27",
           "applicationCategory": "EntertainmentApplication",
           "operatingSystem": "Any",
           "inLanguage": "pt-BR",
@@ -156,12 +156,12 @@
                 <p class="eyebrow"><i></i> Roteiro da orla</p>
                 <h2 id="coachTitle">Descubra os 8 pontos de Santos</h2>
                 <ul class="coach-list coach-list--keys">
-                    <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> caminhar · <kbd>Shift</kbd> correr</li>
-                    <li><kbd>B</kbd> pega uma bike compartilhada (no calçadão)</li>
+                    <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> correr · <kbd>Shift</kbd> dispara · <kbd>C</kbd> caminha</li>
+                    <li><kbd>B</kbd> ou o botão <b>Bike</b>: pega uma bike compartilhada (no calçadão)</li>
                     <li>Arraste o mouse para olhar · roda aproxima a câmera</li>
                 </ul>
                 <ul class="coach-list coach-list--touch">
-                    <li>Stick à esquerda: andar · arraste à direita: olhar</li>
+                    <li>Stick à esquerda: empurre pouco para andar, tudo para correr · arraste à direita: olhar</li>
                     <li>Botões <b>Correr</b> e <b>Bike</b> ao lado do pad</li>
                 </ul>
                 <p class="coach-goal">Siga a seta dourada e o farol de luz. No <b>Mapa</b>, toque num ponto para ir direto.</p>
@@ -190,6 +190,7 @@
                 </button>
                 <button id="bikeButton" class="icon-button bike-button" type="button" aria-pressed="false" title="Bike compartilhada (B)" aria-label="Pegar ou devolver a bike">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="16" r="3.5" /><circle cx="18.5" cy="16" r="3.5" /><path d="M5.5 16l4-7h6l3 7M9.5 9L12 16h-6.5M14 6h3" /></svg>
+                    <span class="bike-label">Bike</span><kbd aria-hidden="true">B</kbd>
                 </button>
                 <span id="speedPill" class="speed-pill mono" aria-live="off">Parado</span>
                 <span id="fpsCounter" class="fps mono" hidden>—</span>
@@ -262,10 +263,11 @@
                 <button type="button" class="icon-button" aria-label="Fechar roteiro" data-close>×</button>
             </div>
             <canvas id="coastChart" width="1600" height="480" role="img"
-                aria-label="Carta da Baía de Santos. Os números correspondem aos oito pontos na lista abaixo."></canvas>
+                aria-label="Carta da orla de Santos em escala, do Itararé ao canal do porto. Os números correspondem aos oito pontos na lista abaixo."></canvas>
             <div class="chart-key">
                 <span>Você</span><span>Por descobrir</span><span>Visitado</span>
             </div>
+            <p class="chart-credit">Carta em escala real. Mapa © colaboradores do OpenStreetMap · Overture Maps Foundation</p>
             <div class="travel-mode" role="group" aria-label="Como chegar">
                 <button type="button" data-travel="direct" aria-pressed="true">Ir direto</button>
                 <button type="button" data-travel="guided" aria-pressed="false">Seguir a seta</button>
@@ -276,7 +278,7 @@
                 <strong>Pedal dos canais <b id="raceBest"></b></strong>
                 <span>Do Canal 1 ao 6 de bike. Passe pelos cinco arcos na ciclovia. Cada erro soma 3 s.</span>
             </button>
-            <p class="section-note">A distância ao longo da orla foi reduzida a um décimo para facilitar o passeio.</p>
+            <p class="section-note">A orla está em escala real: 7,5 km do Emissário à Ponta da Praia. De bicicleta o passeio rende mais.</p>
         </dialog>
 
         <dialog id="settingsSheet" aria-labelledby="settingsTitle">
@@ -304,17 +306,17 @@
                     <input id="volumeSlider" type="range" min="0" max="100" step="1" value="65">
                 </label>
             </div>
-            <p class="section-note">Mudar a qualidade recarrega a cena. <a href="assets/audio/creditos.txt" target="_blank" rel="noopener">Créditos do áudio</a></p>
+            <p class="section-note">Mudar a qualidade recarrega a cena. <a href="assets/audio/creditos.txt" target="_blank" rel="noopener">Créditos do áudio</a> <a href="assets/creditos-mapa.txt" target="_blank" rel="noopener">Mapa e medidas</a> <a href="assets/gente/CREDITOS.md" target="_blank" rel="noopener">Pessoas e cães</a></p>
             <section class="menu-section">
                 <h3>Comandos</h3>
                 <div class="keys keys--board">
-                    <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> caminhar (5 km/h) · <kbd>Shift</kbd> correr</span>
+                    <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> correr (12 km/h) · <kbd>Shift</kbd> dispara (27 km/h) · <kbd>C</kbd> caminha</span>
                     <span><kbd>←</kbd><kbd>→</kbd>, <kbd>Q</kbd><kbd>E</kbd> ou arrastar o mouse: virar · roda: zoom</span>
-                    <span><kbd>B</kbd> bike compartilhada (W pedala, S freia, A/D guidão)</span>
+                    <span><kbd>B</kbd> bike compartilhada (W pedala, S freia, A/D guidão, Shift sprint até 41 km/h)</span>
                     <span><kbd>T</kbd> modo · <kbd>L</kbd> hora · <kbd>P</kbd>/<kbd>Esc</kbd> pausa · <kbd>M</kbd> som</span>
                 </div>
                 <div class="keys keys--touch">
-                    <span>Deslize no controle Andar para caminhar pela orla.</span>
+                    <span>Deslize no controle Andar: pouco para caminhar, até o fim para correr.</span>
                     <span>Arraste o controle Olhar para virar a câmera.</span>
                     <span>Correr e Bike ficam ao lado do pad de olhar.</span>
                 </div>
@@ -356,7 +358,7 @@
     </main>
 
     <script src="/labs/shared.js?v=17" defer></script>
-    <script type="module" src="src/main.js?v=8"></script>
+    <script type="module" src="src/main.js?v=9"></script>
 </body>
 
 </html>

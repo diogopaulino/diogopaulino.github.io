@@ -2,7 +2,7 @@
  * Input teclado + toque (stick virtual, pad de olhar e botão de correr).
  *
  * Teclado: W/S ou ↑/↓ andar · A/D passo lateral (na bike: guidão) · ←/→ ou Q/E virar
- *          R/F inclinar a câmera · Shift correr (na bike: sprint).
+ *          R/F inclinar a câmera · Shift dispara (na bike: sprint) · C segura a caminhada.
  * Sem teclas presas: `blur`, aba oculta e perda de foco limpam tudo (clear()).
  */
 
@@ -15,6 +15,7 @@ export class Input {
         this.turn = 0;
         this.lookY = 0;
         this.run = false;
+        this.walk = false;
         this.runToggle = false; // botão "Correr" do toque
         this.keys = new Set();
         this.touch = { active: false, x: 0, y: 0, lookX: 0, lookY: 0 };
@@ -45,7 +46,7 @@ export class Input {
         this.touch.x = this.touch.y = 0;
         this.touch.lookX = this.touch.lookY = 0;
         this.forward = this.strafe = this.turn = this.lookY = 0;
-        this.run = false;
+        this.run = this.walk = false;
     };
 
     onVisibility = () => {
@@ -109,6 +110,7 @@ export class Input {
         this.turn = Math.max(-1, Math.min(1, turn));
         this.lookY = Math.max(-1, Math.min(1, lookY));
         this.run = k.has('ShiftLeft') || k.has('ShiftRight') || this.runToggle;
+        this.walk = k.has('KeyC') && !this.run;
 
         return this;
     }

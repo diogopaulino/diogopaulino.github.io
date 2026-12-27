@@ -7,15 +7,24 @@
  * banho de luz), então vidro, aço, madeira e lâmpada acesa convivem na mesma chamada. A UV
  * aponta para o atlas de placas; peça sem placa usa o texel branco.
  *   emissão = cor · noite · (aSurf.z · 14  +  aSurf.w · refletor de piso)
+ *
+ * As peças chegam no corte canônico. `add` leva cada uma, inteira, para o corte real:
+ * desloca em z pelo `warpZ` do centro e inclina pelo desvio da faixa naquele ponto, então
+ * um gradil comprido acompanha a mureta sem degrau entre um lance e o seguinte. Peça que
+ * cai em faixa quase sumida (jardim ou areia que não existem naquele trecho) é descartada.
  */
 import * as THREE from 'three';
 import { night } from './lights.js';
-import { LAND_Y } from './config.js';
+import { LAND_Y, warpZ, warpSlope, bandScale } from './config.js';
 
 const GLOW = 14;
 const ATLAS_W = 2048;
 const ATLAS_H = 1024;
-const SLICE = 88;
+// O lote é montado e descartado por setor (sectors.js chama build() a cada trecho), então o
+// setor é a fatia: as peças se dividem só por `small` e `cast`, no máximo 4 malhas. Um grupo
+// de miúdos com menos de FOLD triângulos entra no grupo grande de mesma sombra: um draw call
+// a mais custa mais do que desenhar umas centenas de triângulos sem o corte por distância.
+const FOLD = 1500;
 
 const _q = new THREE.Quaternion();
 const _e = new THREE.Euler();
@@ -24,6 +33,7 @@ const _s = new THREE.Vector3();
 const _n = new THREE.Matrix3();
 const _c = new THREE.Color();
 const _v = new THREE.Vector3();
+const _w = new THREE.Matrix4();
 
 /**
  * Refletor de piso em fachada de monumento: forte no pé, some com a altura e só pega
@@ -163,6 +173,7 @@ export class StaticBatch {
         this.g.fillStyle = '#ffffff';
         this.g.fillRect(0, 0, 16, 16);
         this.shelf = { x: 20, y: 2, h: 14 };
+        this.signs = new Map();
         this.halos = [];
         this.map = new THREE.CanvasTexture(this.canvas);
         this.map.colorSpace = THREE.SRGBColorSpace;
@@ -174,8 +185,9 @@ export class StaticBatch {
      * @param {THREE.BufferGeometry|THREE.BufferGeometry[]} geometry peças indexadas com cor
      * @param {Array|THREE.Matrix4} [list] instâncias { x, y, z, rx, ry, rz, s, sx, sy, sz, color }
      * @param {boolean} [small] some além de ~105 m (cadeira, lixeira, canga)
+     * @param {boolean} [real] peça já no corte real (não deforma nem descarta)
      */
-    add(geometry, list, { small = false, cast = true } = {}) {
+    add(geometry, list, { small = false, cast = true, real = false } = {}) {
         const parts = Array.isArray(geometry) ? geometry : [geometry];
         const places = !list ? [null] : Array.isArray(list) ? list : [list];
         for (const it of places) {
@@ -193,35 +205,54 @@ export class StaticBatch {
                 if (!g.boundingSphere) g.computeBoundingSphere();
                 x = _v.copy(g.boundingSphere.center);
                 if (matrix) x.applyMatrix4(matrix);
-                const id = `${Math.floor(x.x / SLICE)}:${small ? 1 : 0}:${cast ? 1 : 0}`;
+                let placed = matrix;
+                if (!real) {
+                    if (bandScale(x.x, x.z) < 0.3) continue;
+                    // z' = z + (warp(cx, cz) − cz) + desvio · (x − cx)
+                    const slope = warpSlope(x.x, x.z);
+                    _w.identity();
+                    _w.elements[2] = slope;
+                    _w.elements[14] = warpZ(x.x, x.z) - x.z - slope * x.x;
+                    placed = matrix ? _w.clone().multiply(matrix) : _w.clone();
+                }
+                const id = `${small ? 1 : 0}:${cast ? 1 : 0}`;
                 let slice = this.slices.get(id);
-                if (!slice) this.slices.set(id, slice = { items: [], small, cast });
-                slice.items.push({ g, matrix, tint });
+                if (!slice) this.slices.set(id, slice = { items: [], small, cast, tris: 0 });
+                slice.items.push({ g, matrix: placed, tint });
+                slice.tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
             }
         }
     }
 
     /** Desenha uma placa no atlas e devolve o plano texturizado, pronto para `add`. */
-    sign(w, h, width, height, draw, { glow = 0, rough = 0.5 } = {}) {
-        const s = this.shelf;
-        if (s.x + w + 2 > ATLAS_W) {
-            s.x = 2;
-            s.y += s.h + 2;
-            s.h = 0;
+    sign(w, h, width, height, draw, { glow = 0, rough = 0.5, key = null } = {}) {
+        // `key` identifica o desenho: a mesma placa pedida por outro setor reaproveita o
+        // retângulo já pintado no atlas.
+        let spot = key && this.signs.get(key);
+        if (!spot) {
+            const s = this.shelf;
+            if (s.x + w + 2 > ATLAS_W) {
+                s.x = 2;
+                s.y += s.h + 2;
+                s.h = 0;
+            }
+            spot = { x: s.x, y: s.y };
+            if (spot.y + h > ATLAS_H) throw new Error('Atlas de placas cheio');
+            s.x += w + 2;
+            s.h = Math.max(s.h, h);
+            this.g.save();
+            this.g.beginPath();
+            this.g.rect(spot.x, spot.y, w, h);
+            this.g.clip();
+            this.g.translate(spot.x, spot.y);
+            this.g.textAlign = 'center';
+            this.g.textBaseline = 'middle';
+            draw(this.g, w, h);
+            this.g.restore();
+            this.dirty = true;
+            if (key) this.signs.set(key, spot);
         }
-        const { x, y } = s;
-        if (y + h > ATLAS_H) throw new Error('Atlas de placas cheio');
-        s.x += w + 2;
-        s.h = Math.max(s.h, h);
-        this.g.save();
-        this.g.beginPath();
-        this.g.rect(x, y, w, h);
-        this.g.clip();
-        this.g.translate(x, y);
-        this.g.textAlign = 'center';
-        this.g.textBaseline = 'middle';
-        draw(this.g, w, h);
-        this.g.restore();
+        const { x, y } = spot;
         const p = new THREE.PlaneGeometry(width, height);
         const uv = p.attributes.uv;
         for (let i = 0; i < uv.count; i++) {
@@ -242,27 +273,46 @@ export class StaticBatch {
     build() {
         const root = new THREE.Group();
         root.name = 'static';
-        this.map.needsUpdate = true;
+        // o atlas só sobe de novo para a GPU quando um setor desenhou placa nova
+        if (this.dirty !== false) this.map.needsUpdate = true;
+        this.dirty = false;
         const meshes = [];
+        for (const cast of [1, 0]) {
+            const big = this.slices.get(`0:${cast}`);
+            const tiny = this.slices.get(`1:${cast}`);
+            if (!big || !tiny) continue;
+            if (tiny.tris >= FOLD) continue;
+            for (const it of tiny.items) big.items.push(it);
+            this.slices.delete(`1:${cast}`);
+        }
         for (const slice of this.slices.values()) {
             const mesh = new THREE.Mesh(bake(slice.items), this.material);
             mesh.castShadow = slice.cast;
             mesh.receiveShadow = true;
             mesh.matrixAutoUpdate = false;
             mesh.userData.small = slice.small;
+            mesh.userData.cast = slice.cast;
+            mesh.geometry.computeBoundingBox();
             root.add(mesh);
             meshes.push(mesh);
         }
         this.slices.clear();
-        const small = meshes.filter((m) => m.userData.small);
         return {
             root,
             setNight(k) { night.value = k; },
-            update(t, dt, { camera }) {
+            /**
+             * A fatia é o setor inteiro, então o teste é pela distância ao longo da orla até a
+             * caixa dela (a esfera de um setor de 176 m alcançaria os vizinhos):
+             *   miúdos   visíveis até `reach` da câmera
+             *   sombra   só de quem chega ao quadrado da sombra (`shadow`, meio-lado em m);
+             *            o mobiliário tem até ~15 m, daí a folga de 30 m para o sol baixo
+             */
+            update(t, dt, { camera, focus, shadow = 90 }) {
                 const reach = 105 + 3 * Math.max(0, camera.position.y - 5);
-                for (const m of small) {
-                    const s = m.geometry.boundingSphere;
-                    m.visible = s.center.distanceTo(camera.position) - s.radius < reach;
+                for (const m of meshes) {
+                    const { min, max } = m.geometry.boundingBox;
+                    if (m.userData.small) m.visible = Math.max(min.x - camera.position.x, camera.position.x - max.x) < reach;
+                    if (m.userData.cast) m.castShadow = Math.max(min.x - focus.x, focus.x - max.x) < shadow + 30;
                 }
             }
         };

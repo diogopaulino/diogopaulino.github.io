@@ -16,15 +16,26 @@
  * Mapa: eixo longo da orla alinhado ao maior lado da tela.
  */
 import * as THREE from 'three';
-import { INTRO, ZONES, groundY } from './config.js';
+import { INTRO, ZONES, PLACES, WORLD_WEST, WORLD_EAST, worldGroundY as groundY, warpZ } from './config.js';
 import { clamp, damp, lerp, smoothstep } from '../../shared/gfx/core.js';
 
-const DRONE_POINTS = [
-    [-345, 34, 150], [-300, 16, 84], [-230, 11, 58], [-150, 20, 96], [-100, 9, 50], [-40, 26, 20],
-    [10, 46, 112], [86, 15, 44], [150, 9, 60], [178, 7, 40], [240, 22, 96], [305, 14, 62],
-    [344, 26, 110], [300, 70, 240], [120, 110, 330], [-120, 90, 300], [-320, 60, 230]
-];
-const FACADE_Z = ZONES.buildFront + 0.4;
+// Voo do drone: ida baixa sobre o jardim e a areia, volta alta pelo mar. Um ponto a cada
+// ~470 m; [x, altura, z no corte canônico] e o z real sai de warpZ (a orla muda de largura).
+const DRONE_POINTS = [];
+{
+    const out = [[34, 150], [16, 84], [11, 58], [20, 96], [9, 50], [26, 20], [46, 112], [15, 44], [9, 60], [22, 96], [14, 62]];
+    const n = 16;
+    for (let k = 0; k <= n; k++) {
+        const x = WORLD_WEST + 260 + ((WORLD_EAST - WORLD_WEST - 520) * k) / n;
+        const [y, z] = out[k % out.length];
+        DRONE_POINTS.push([x, y, warpZ(x, z)]);
+    }
+    for (let k = n; k >= 0; k -= 2) {
+        const x = WORLD_WEST + 260 + ((WORLD_EAST - WORLD_WEST - 520) * k) / n;
+        DRONE_POINTS.push([x, 70 + 40 * Math.sin(k), warpZ(x, 250) + 60]);
+    }
+}
+const FACADE_Z = ZONES.buildFront + 0.4; // corte canônico; o recuo real sai de warpZ
 const ARM_MARGIN = 0.35;
 const ARM_MIN = 0.6;
 
@@ -39,6 +50,8 @@ function angleDelta(a, b) {
 export class OrlaCamera {
     constructor(camera) {
         this.camera = camera;
+        this.baseNear = camera.near;
+        this.baseFar = camera.far;
         this.mode = 'tourist';
         this.phase = 'menu'; // menu | intro | walk | map | cinematic
         this.introT = 0;
@@ -90,12 +103,36 @@ export class OrlaCamera {
         }
     }
 
+    /** Planos de corte: os do passeio valem em toda fase, menos no mapa (câmera a quilômetros). */
+    setRange(near = this.baseNear, far = this.baseFar) {
+        const cam = this.camera;
+        if (Math.abs(cam.near - near) > 1e-3 || Math.abs(cam.far - far) > 0.5) {
+            cam.near = near;
+            cam.far = far;
+            cam.updateProjectionMatrix();
+        }
+    }
+
     setMode(mode) {
         const wasWalk = this.phase === 'walk';
         if (mode !== this.mode) this.pitch = 0.2;
         this.mode = mode;
         if (mode === 'map') this.phase = 'map';
-        else if (mode === 'cinematic') this.phase = 'cinematic';
+        else if (mode === 'cinematic') {
+            // o drone decola do trecho da ida mais perto de onde o visitante está
+            if (this.phase !== 'cinematic') {
+                let best = Infinity;
+                for (let k = 0; k < 160; k++) {
+                    const t = (k / 160) * 0.62;
+                    const d = Math.abs(this.curve.getPointAt(t, this._a).x - this.focus.x);
+                    if (d < best) {
+                        best = d;
+                        this.droneT = t;
+                    }
+                }
+            }
+            this.phase = 'cinematic';
+        }
         else {
             this.phase = 'walk';
             if (!wasWalk && !this.reducedMotion) this._beginBlend();
@@ -128,7 +165,8 @@ export class OrlaCamera {
         const hz = dir.z / ch;
         let tH = max * ch; // distância horizontal
         // fachada contínua dos prédios
-        if (hz < -1e-4 && pz + hz * tH < FACADE_Z) tH = Math.max(0, (pz - FACADE_Z) / -hz);
+        const facade = warpZ(px, FACADE_Z);
+        if (hz < -1e-4 && pz + hz * tH < facade) tH = Math.max(0, (pz - facade) / -hz);
         for (let i = 0; i < this.blockers.length; i++) {
             const b = this.blockers[i];
             let t = Infinity;
@@ -230,17 +268,22 @@ export class OrlaCamera {
     update(dt, player, aspect = 1.6) {
         const cam = this.camera;
         this._dt = dt;
+        // Do alto (drone, voo de abertura) o mar vai mais longe que o corte do passeio: o
+        // horizonte a h metros fica a ~3,57·√h km. O corte cresce com a altura (até 2,6×
+        // acima de ~85 m) para a linha do mar não virar um degrau; na rua vale o da qualidade.
+        if (this.phase !== 'map') this.setRange(this.baseNear, this.baseFar * (1 + Math.min(1.6, Math.max(0, cam.position.y - 12) / 45)));
         if (this.phase === 'menu') {
             if (!this.reducedMotion) this.menuT += dt;
             // Travelling paralelo à praia. A enseada ocupa o centro também em retrato.
             const t = this.menuT * 0.056;
             const narrow = 1 - smoothstep(0.5, 1.55, aspect);
             this.setFov(43 + 11 * narrow);
-            this.pos.set(142 + Math.sin(t) * 22, 53 + 6 * Math.cos(t) + narrow * 18, 172 + 10 * Math.sin(t * 0.65));
-            this.look.set(this.pos.x - 248, 17 - narrow * 13, 110 - narrow * 6);
+            const mx = PLACES.bandeiras.x + 240;
+            this.pos.set(mx + Math.sin(t) * 22, 53 + 6 * Math.cos(t) + narrow * 18, warpZ(mx, 172) + 10 * Math.sin(t * 0.65));
+            this.look.set(this.pos.x - 248, 17 - narrow * 13, warpZ(mx - 248, 110) - narrow * 6);
             cam.position.copy(this.pos);
             cam.lookAt(this.look);
-            this.focus.set(this.pos.x - 108, 2, 52);
+            this.focus.set(this.pos.x - 108, 2, warpZ(mx - 108, 52));
             this.focusDist = this.pos.distanceTo(this.look);
             this.walkReady = false;
             return { introProgress: 0, landed: false };
@@ -283,14 +326,18 @@ export class OrlaCamera {
             // os rótulos do roteiro e gira a costa em retrato.
             this.setFov(40);
             const portrait = aspect < 1;
-            const span = portrait ? 1020 : 930 / aspect;
+            const length = WORLD_EAST - WORLD_WEST;
+            const span = portrait ? length * 1.06 : (length * 1.04) / aspect;
             const h = Math.max(450, span / (2 * Math.tan(Math.PI / 9)));
-            this.pos.set(-10, h, 38 + h * 0.08);
-            this.look.set(-10, 0, 38);
+            const cx = (WORLD_WEST + WORLD_EAST) / 2;
+            this.setRange(h * 0.25, h * 1.5);
+            this.pos.set(cx, h, 60 + h * 0.08);
+            this.look.set(cx, 0, 60);
             cam.position.copy(this.pos);
             cam.lookAt(this.look);
             if (portrait) cam.rotateZ(-Math.PI / 2);
-            this.focus.set(-10, 2, 30);
+            // o detalhe continua montado em volta do visitante, para a volta ao passeio
+            this.focus.set(player.x, 2, player.z);
             this.focusDist = h;
             this.walkReady = false;
             return { introProgress: 1, landed: true };
@@ -298,12 +345,13 @@ export class OrlaCamera {
 
         if (this.phase === 'cinematic') {
             this.setFov(48);
-            this.droneT = (this.droneT + (dt * 13) / this.curveLen) % 1;
+            this.droneT = (this.droneT + (dt * 22) / this.curveLen) % 1;
             this.curve.getPointAt(this.droneT, this._a);
-            this.curve.getPointAt((this.droneT + 0.035) % 1, this._b);
+            this.curve.getPointAt((this.droneT + 60 / this.curveLen) % 1, this._b);
             this._b.y = 6 + smoothstep(60, 320, this._a.z) * 16;
-            this._b.z = lerp(this._b.z, 14, 0.62);
-            const k = 1 - Math.exp(-2.2 * dt);
+            this._b.z = lerp(this._b.z, warpZ(this._b.x, 14), 0.62);
+            // vindo do mapa (quilômetros acima) o drone não desce em rampa: já começa na rota
+            const k = this.pos.distanceToSquared(this._a) > 1500 * 1500 ? 1 : 1 - Math.exp(-2.2 * dt);
             this.pos.lerp(this._a, k);
             this.look.lerp(this._b, k);
             cam.position.copy(this.pos);

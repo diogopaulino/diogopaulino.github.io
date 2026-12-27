@@ -2,7 +2,7 @@
  * O áudio procedural continua disponível offline se uma faixa falhar.
  * Fontes e licenças em assets/audio/creditos.txt.
  */
-import { ZONES, shoreline, platformAt } from './config.js';
+import { ZONES, shoreline, platformAt, unwarpZ } from './config.js';
 
 const unit = (x) => Math.max(0, Math.min(1, x));
 
@@ -165,7 +165,8 @@ export class OrlaAudio {
     update(player, camera, night, parts, walking) {
         if (!this.started || !this.enabled || this.ctx.state !== 'running') return;
         const t = this.ctx.currentTime;
-        const { x, z, speed, riding } = player;
+        // as faixas (areia, jardim, pista) são as do corte canônico; a posição real só entra na distância
+        const { x, cz: z, speed, riding } = player;
         const beach = shoreline(x);
         const foot = Math.floor(player.phase / Math.PI + 0.5);
         if (walking && !riding && speed > 0.3 && foot !== this.lastStep) {
@@ -181,6 +182,7 @@ export class OrlaAudio {
         if (t < this.mixAt) return;
         this.mixAt = t + 0.08;
         const eye = camera.position;
+        const ez = unwarpZ(eye.x, eye.z);
         const right = camera.matrixWorld.elements;
         const pan = (dx, dz) => (dx * right[0] + dz * right[2]) / Math.max(1, Math.hypot(dx, dz));
         const height = unit(1 - (eye.y - 6) / 95);
@@ -189,22 +191,22 @@ export class OrlaAudio {
             l.level.setTargetAtTime(level, t, 0.26);
             l.pan.setTargetAtTime(direction, t, 0.16);
         };
-        const surf = 1 / (1 + Math.abs(shoreline(eye.x) - eye.z) / 24);
-        const road = 1 / (1 + Math.abs(eye.z + 11) / 13);
-        const garden = unit(1 - Math.abs(eye.z - 21) / 54) * height;
+        const surf = 1 / (1 + Math.abs(shoreline(eye.x) - ez) / 24);
+        const road = 1 / (1 + Math.abs(ez + 16) / 13);
+        const garden = unit(1 - Math.abs(ez - 23) / 54) * height;
         let nearest = 19, dir = 0;
-        for (const k of parts.props.kiosks) {
+        for (const k of parts.kiosks || []) {
             const dx = k.x - eye.x, dz = k.z - eye.z;
             const d = Math.hypot(dx, dz);
             if (d < nearest) { nearest = d; dir = pan(dx, dz); }
         }
-        mix('waves', 0.10 + 0.8 * surf * height, 0.46 * pan(0, shoreline(eye.x) - eye.z));
-        mix('city', road * (0.54 - night * 0.29) * height, 0.52 * pan(0, -11 - eye.z));
+        mix('waves', 0.10 + 0.8 * surf * height, 0.46 * pan(0, shoreline(eye.x) - ez));
+        mix('city', road * (0.54 - night * 0.29) * height, 0.52 * pan(0, -16 - ez));
         // Pneus dos carros em movimento. Posiciona o som mais próximo no
         // campo estéreo e desloca o filtro pela velocidade radial (Doppler).
         let weight = 0, side = 0, doppler = 1;
-        for (const car of parts.traffic.cars) {
-            const dx = car.x - eye.x, dz = car.lane.z - eye.z;
+        for (const car of parts.traffic?.cars || []) {
+            const dx = car.x - eye.x, dz = car.z - eye.z; // z real da faixa naquele x
             const d = Math.max(1, Math.hypot(dx, dz, eye.y - 3));
             const power = unit(car.v / 12) * unit(1 - d / 23) ** 2;
             if (power <= weight) continue;
@@ -215,7 +217,7 @@ export class OrlaAudio {
         mix('passing', weight * 0.42, side * 0.88);
         this.layers.passing.filter.frequency.setTargetAtTime(820 * doppler, t, 0.08);
         mix('wind', 0.044 + (1 - height) * 0.12 + speed * 0.016);
-        mix('birds', 0.20 * garden * (1 - night), 0.25 * pan(0, 21 - eye.z));
+        mix('birds', 0.20 * garden * (1 - night), 0.25 * pan(0, 23 - ez));
         mix('summer-night', 0.14 * garden * night);
         mix('coffee-shop', height * (1 - nearest / 19) ** 2 * 0.42, dir * 0.8);
         mix('tires', riding && walking ? unit(speed / 6) * 0.32 : 0);
