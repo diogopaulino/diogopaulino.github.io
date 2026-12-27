@@ -819,7 +819,7 @@ function bindUi() {
     $('#plate').addEventListener('load', placeHud);
 }
 
-/** O three só é baixado depois da primeira pintura; a sala já está na tela. */
+/** O three carrega sem segurar a primeira pintura: a sala já está na tela. */
 async function loadTable() {
     try {
         const plate = $('#plate');
