@@ -4,7 +4,7 @@ import { lantern, portrait, scene } from './scenes.js';
 import { icon } from './art.js';
 import { audio, haptic, speech } from './audio.js';
 import { calm, pulse } from './fx.js';
-import { addXp, normalizeAnswer, recordWordResult, shuffleArray } from './progress.js';
+import { PROFILES, addXp, levelOf, normalizeAnswer, recordWordResult, shuffleArray } from './progress.js';
 import { foreign, shown } from './lesson.js';
 
 /*
@@ -328,8 +328,9 @@ export async function startStory({ lang, step, finish }) {
         const turn = script.turns[at];
         const words = turn.answer.text.split(' ');
         me.answer = turn.answer.text;
-        // A segunda rodada pede produção: montar a frase, onde o idioma separa palavras.
-        const clean = at === 1 && words.length > 2 && !['ja', 'zh'].includes(lang) ? await assemble(ui, turn, words) : await reply(ui, turn);
+        // A segunda rodada pede produção: montar a frase, onde o idioma separa palavras. No
+        // nível que dispensa apresentação, todas pedem.
+        const clean = (at === 1 || PROFILES[levelOf(lang)].direct) && words.length > 2 && !['ja', 'zh'].includes(lang) ? await assemble(ui, turn, words) : await reply(ui, turn);
         if (!alive()) return;
         me.answer = null;
         me.phrases.push(turn.answer);

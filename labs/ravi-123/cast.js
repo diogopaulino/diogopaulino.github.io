@@ -6,7 +6,7 @@
    o mesmo código anda, sobe escada, dança, dirige e vira retrato em close.
    Origem do boneco: meio dos pés. Altura do Ravi: cerca de 62 px.
 
-   Caminhada: ciclo de 8 quadros e 36 px. O quadro sai da distância andada,
+   Caminhada: ciclo de 16 quadros e 36 px. O quadro sai da distância andada,
    não do relógio, por isso o pé não desliza no chão.
    ========================================================================== */
 
@@ -14,6 +14,9 @@ import { R, INK, WHITE, hex, sprite } from './pix.js';
 
 export const STRIDE = 36;
 const PINK = hex('#ff9c8c');
+const CURLY = ['#321a10', '#623820', '#9c6438'].map(hex);
+const NONE = { o: null };
+const CLIP = { o: null, clip: true };
 const MOUTH = hex('#8a1c34');
 const TONGUE = hex('#ff6f7c');
 
@@ -156,10 +159,11 @@ function eyes(g, S, p) {
       g.line([x - 2.3, y + 1.5, x, y - 1, x + 2.3, y + 1.5], INK, 0.7);
     } else {
       const big = p.eyes === 'wide' ? 0.8 : 0;
-      g.ell(x, y, w + big * 0.5, 3.7 + big).paint(WHITE, { o: S.iris ? INK : null });
+      g.ell(x, y, w + big * 0.5, 3.7 + big).paint(WHITE, { o: null });
       const px = x + l * 0.22 + (p.gaze || 0) * 0.7;
-      g.ell(px, y + 0.4, 1.7, 2.5).paint(INK, { o: null });
-      g.ell(px - 0.4, y - 0.8, 0.6, 0.8).paint(WHITE, { o: null });
+      g.ell(px, y + 0.4, 1.9, 2.8).paint(INK, { o: null });
+      if (S.iris) g.ell(px + 0.2, y + 2, 1.3, 1).paint(S.iris, { o: null });
+      g.ell(px - 0.5, y - 1, 0.9, 1.1).paint(WHITE, { o: null });
       if (S.lash) g.line([x + k * 2, y - 2.6, x + k * 3.6, y - 3.6], INK, 0.5);
     }
   }
@@ -247,35 +251,161 @@ function partyHat(g, c, y) {
    Ravi
    -------------------------------------------------------------------------- */
 
-const CURLS = [[-10, 2, 3.4], [-11, -3, 3.8], [-8.6, -8, 4.2], [-3.8, -11, 4.4], [2, -11.6, 4.4], [7.4, -9, 4.2], [10.6, -4, 3.8], [10.6, 1.4, 3]];
-const FRINGE = [[-7.4, -5.2, 3.1], [-2.8, -6.8, 3.2], [2.2, -6.8, 3.1], [6.6, -5.2, 2.8]];
+const CURLS = [[-10, 2, 3.2], [-11.2, -3, 3.8], [-9, -8.2, 4.4], [-4.2, -11.6, 4.6], [1.6, -12.4, 4.8], [7.2, -10, 4.5], [10.8, -4.8, 4], [10.8, 1, 3]];
+const FRINGE = [[-8.2, -6.6, 3.1], [-3.6, -8.4, 3.4], [1.4, -7.8, 3.4], [6.4, -7.4, 3.1]];
+const NAPE = [[-6, 1, 4], [0, 0, 4.4], [6, 1, 4], [-3.4, 5.6, 3.6], [3.4, 5.6, 3.6]];
 
+/** Cachos: massa de cabelo e, em cada um, a voltinha de luz e a de sombra. */
 function curls(g, list, dx, c) {
   for (const [x, y, r] of list) g.ell(x + dx, y, r);
   g.paint(c, { s: 2 });
   for (const [x, y, r] of list) {
-    g.line([x + dx - r * 0.5, y + r * 0.1, x + dx - r * 0.2, y - r * 0.5, x + dx + r * 0.35, y - r * 0.4], c[2], 0.5);
-    g.line([x + dx + r * 0.6, y + r * 0.2, x + dx + r * 0.1, y + r * 0.6], c[0], 0.5);
+    const q = x + dx;
+    g.line([q - r * 0.55, y + r * 0.1, q - r * 0.3, y - r * 0.5, q + r * 0.35, y - r * 0.45], c[2], 0.5);
+    g.line([q + r * 0.6, y + r * 0.1, q + r * 0.25, y + r * 0.55], c[0], 0.5);
   }
 }
 
+const nape = (g) => {
+  g.ell(0, -1, 11, 10).paint(CURLY[1], NONE);
+  curls(g, [...CURLS, ...FRINGE, ...NAPE], 0, CURLY);
+};
+
+/** O Ravi: cachos castanhos, olhos escuros, camiseta branca com listras retrô e short azul-marinho. */
 export const RAVI = {
-  id: 'ravi', skin: R.skin, shirt: R.green, pants: R.red, shorts: true, shoe: R.yellow, sock: R.white, brow: R.hair[0],
-  hairBack: (g, p) => curls(g, CURLS, -p.look * 0.5, R.hair),
+  id: 'ravi', skin: ['#dc9468', '#ffcca0', '#ffe8cc'].map(hex), shirt: R.white, pants: R.navy, shorts: true, shoe: R.red, sock: R.white, brow: CURLY[0], iris: hex('#7a4424'),
+  hairBack: (g, p) => curls(g, CURLS, -p.look * 0.5, CURLY),
   hair: (g, p) => {
-    if (p.back) curls(g, [...CURLS, ...FRINGE, [-6, 1, 4], [0, 0, 4.4], [6, 1, 4], [-3.4, 5.6, 3.6], [3.4, 5.6, 3.6]], 0, R.hair);
-    else curls(g, FRINGE, p.look * 0.7, R.hair);
+    if (p.back) nape(g);
+    else {
+      curls(g, FRINGE, p.look * 0.7, CURLY);
+      g.line([p.look * 0.7 - 1, -5, p.look * 0.7 + 0.4, -3.6], CURLY[0], 0.6);
+    }
     if (p.helmet) {
       g.poly([-12.4, -1.6, 12.6, -1.6, 12, -7, 8, -12.6, 0, -15, -8, -12.6, -12, -7]).paint(R.red, { s: 3 });
-      g.poly([-2, -15, 3, -15, 4, -1.6, -2.6, -1.6]).paint(R.white[1], { o: null, clip: true });
+      g.poly([-2, -15, 3, -15, 4, -1.6, -2.6, -1.6]).paint(R.white[1], CLIP);
     }
   },
   chest: (g, { nx, ny, p }) => {
-    const x = nx + p.look * 0.9, y = ny + 8;
-    g.poly([x - 3, ny - 0.4, x + 3, ny - 0.4, x, ny + 2.6]).paint(R.yellow[1], { o: null, clip: true });
-    star(g, x, y, 3.4, R.yellow);
+    const x = nx + p.look * 0.5;
+    ['#1d2340', '#1d2340', '#e8323c', '#ff8a24', '#5cc8f2', '#2a5cd8'].forEach((c, i) => g.rect(x - 4.5 - (i > 1 ? 0.6 : 0), ny + 5 + i, 9 + (i > 1 ? 1.2 : 0), 1).paint(hex(c), CLIP));
+    // Vãos claros: a faixa escura vira 1·2·3
+    for (const [a, b] of [[-3, 5], [-3, 6], [0, 5], [0, 6]]) g.dot(x + a, ny + b, R.white[1]);
   }
 };
+
+/* --------------------------------------------------------------------------
+   Fantasias do cabide: o Ravi por baixo é sempre o mesmo, com os cachos e o
+   rosto à mostra. Os emblemas são versões do jogo (o do Superman leva um R).
+   -------------------------------------------------------------------------- */
+
+const cape = (c, len = 15) => ({
+  behind: (g, { nx, ny, hx, hy, p }) => {
+    if (!p.back) g.blob([nx - 6, ny + 1, nx + 6, ny + 1, hx + 11, hy + len - 2, hx, hy + len, hx - 11, hy + len - 2]).paint(c, { s: 3 });
+  },
+  over: (g, { nx, ny, hx, hy, p }) => {
+    if (p.back) g.blob([nx - 7, ny + 1, nx + 7, ny + 1, hx + 9, hy + len - 3, hx, hy + len, hx - 9, hy + len - 3]).paint(c, { s: 3 });
+  }
+});
+const belt = (g, { hx, hy }, c, buckle) => {
+  g.rect(hx - 6.8, hy - 2.4, 13.6, 2.6).paint(c, { s: 0, clip: true, o: null });
+  if (buckle) g.rrect(hx - 2, hy - 3, 4, 3.8, 1).paint(buckle, { s: 0 });
+};
+const HULK = ['#2f7d32', '#5cc04a', '#a5ea7c'].map(hex);
+
+const hood = (c, trace) => (g, p) => {
+  if (p.back) { nape(g); return; }
+  const x = p.look * 0.7;
+  g.poly([-12.4, 7, -12.6, -3, -9.6, -9.6, 0, -12.6, 9.6, -9.6, 12.6, -3, 12.4, 7, 7, 11, -7, 11]).cut().ell(x, 1.6, 9.6, 8.4).paint(c, { s: 3 });
+  if (trace) trace(g);
+  curls(g, [[x - 4, -8.2, 2.8], [x + 0.6, -8.8, 3], [x + 5, -8, 2.6]], 0, CURLY);
+};
+
+export const SUITS = [
+  RAVI,
+  {
+    ...RAVI, skin: HULK, shirt: HULK, pants: R.purple, sock: null, shoe: HULK, sole: HULK[0], legR: 3, brow: hex('#16301c'), iris: hex('#2f7d32'),
+    chest: (g, { nx, ny, hx, hy, p }) => {
+      const x = nx + p.look * 0.5;
+      g.line([x - 5, ny + 6.4, x - 1, ny + 7, x, ny + 6, x + 1, ny + 7, x + 5, ny + 6.4], HULK[0], 0.6).line([x, ny + 8, x, ny + 13], HULK[0], 0.4);
+      g.poly([hx - 7, hy - 2.6, hx + 7, hy - 2.6, hx + 7, hy + 0.6, hx + 4, hy - 0.8, hx + 1, hy + 0.8, hx - 3, hy - 0.8, hx - 7, hy + 0.6]).paint(R.purple[0], CLIP);
+    }
+  },
+  {
+    ...RAVI, shirt: R.red, long: true, sleeve: R.gold, glove: R.red, pants: R.red, shorts: false, sock: R.gold, shoe: R.red, sole: R.gold[0],
+    chest: (g, { nx, ny, hx, hy, p }) => {
+      const x = nx + p.look * 0.5;
+      g.poly([x - 6, ny + 9.4, x + 6, ny + 9.4, hx + 4.6, hy - 1, hx - 4.6, hy - 1]).paint(R.gold[1], CLIP);
+      g.line([x - 6.4, ny + 3, x - 3, ny + 9], R.red[0], 0.4).line([x + 6.4, ny + 3, x + 3, ny + 9], R.red[0], 0.4);
+      g.ell(x, ny + 6.4, 3).paint(R.cyan, { s: 0 }).ell(x, ny + 6.4, 1.5).paint(WHITE, NONE);
+    },
+    hair: (g, p) => {
+      RAVI.hair(g, p);
+      if (p.back) return;
+      g.poly([-11.8, -4.6, 11.8, -4.6, 11.4, -1.9, 3.4, -1.9, 0, -0.5, -3.4, -1.9, -11.4, -1.9]).paint(R.gold, { s: 1 });
+      for (const k of [-1, 1]) g.ell(k * 11.6, 1.6, 2.8, 5).paint(R.red, { s: 1 }).ell(k * 11.6, 1.6, 1).paint(R.gold[2], NONE);
+    }
+  },
+  {
+    ...RAVI, shirt: R.blue, long: true, glove: null, pants: R.blue, shorts: false, sock: R.red, shoe: R.red, sole: R.red[0], ...cape(R.red),
+    chest: (g, geo) => {
+      const { nx, ny, hx, hy, p } = geo, x = nx + p.look * 0.5;
+      g.poly([x - 5, ny + 3, x + 5, ny + 3, x + 5.6, ny + 6, x, ny + 12, x - 5.6, ny + 6]).paint(R.yellow, { s: 0 });
+      for (const [a, b] of [[-2, 4], [-1, 4], [0, 4], [1, 5], [-2, 5], [-2, 6], [-1, 6], [0, 6], [-2, 7], [0, 7], [-2, 8], [1, 8]]) g.dot(x + a, ny + b, R.red[1]);
+      g.rect(hx - 7, hy - 0.6, 14, 6).paint(R.red[1], CLIP);
+      belt(g, geo, R.yellow[1]);
+    }
+  },
+  {
+    ...RAVI, shirt: R.red, long: true, sleeve: R.red, glove: R.red, pants: R.blue, shorts: false, sock: R.red, shoe: R.red, sole: R.red[0],
+    chest: (g, { nx, ny, hx, hy, p }) => {
+      const x = nx + p.look * 0.5;
+      for (const k of [-1, 1]) g.poly([nx + k * 8, ny + 6, nx + k * 4.6, ny + 9, hx + k * 4, hy, hx + k * 8, hy]).paint(R.blue[1], CLIP);
+      for (const y of [4, 8, 12]) g.line([x - 6, ny + y - 1, x, ny + y + 0.6, x + 6, ny + y - 1], R.red[0], 0.35);
+      g.ell(x, ny + 7, 1.6, 2.2).paint(INK, NONE);
+      for (const k of [-1, 1]) for (const [a, b] of [[-3, 3.4], [-0.6, 4.4], [2, 4.2], [4.4, 3]]) g.line([x, ny + 7, x + k * 2.6, ny + 7 + a * 0.5, x + k * b, ny + 7 + a], INK, 0.35);
+    },
+    hair: hood(R.red, (g) => {
+      for (const k of [-1, 1]) g.line([k * 12, -2, k * 9.4, 0], R.red[0], 0.4).line([k * 11.6, 5, k * 9, 4.6], R.red[0], 0.4).line([k * 7.6, 10.4, k * 6, 8.6], R.red[0], 0.4);
+    })
+  },
+  {
+    ...RAVI, shirt: R.steel, long: true, glove: R.black, pants: R.steel, shorts: false, sock: R.black, shoe: R.black, sole: R.black[2], ...cape(R.black, 16),
+    chest: (g, geo) => {
+      const { nx, ny, p } = geo, x = nx + p.look * 0.5;
+      g.ell(x, ny + 6.6, 5.4, 3.2).paint(R.yellow, { s: 0 });
+      g.poly([x - 4.6, ny + 5.4, x - 1.4, ny + 6, x - 0.8, ny + 4.6, x + 0.8, ny + 4.6, x + 1.4, ny + 6, x + 4.6, ny + 5.4, x + 2.6, ny + 8.6, x, ny + 9.4, x - 2.6, ny + 8.6]).paint(INK, CLIP);
+      belt(g, geo, R.yellow[1], R.gold);
+    },
+    hair: (g, p) => {
+      for (const k of [-1, 1]) g.poly([k * 11.4, -5, k * 10.4, -18, k * 4.6, -10]).paint(R.black, { s: 1 });
+      hood(R.black)(g, p);
+    }
+  }
+];
+
+/** Veste o Ravi para todas as cenas. */
+let suit = 0;
+export const wear = (i) => { ALL.ravi = SUITS[suit = i]; };
+export const worn = () => suit;
+
+/** A fantasia no cabide. Origem: o gancho. */
+export const outfit = (i) => sprite(`outfit${i}`, 48, 64, 24, 8, (g) => {
+  const S = SUITS[i], p = stand(), geo = { hx: 0, hy: 27, nx: 0, ny: 8, p };
+  g.line([0, 6, 0, 2, 2, 0, 0, -2, -1.6, -1], R.grey[0], 0.7).line([-8, 11, 0, 6, 8, 11], R.wood[0], 0.9);
+  if (S.behind) g.blob([-6, 9, 6, 9, 13, 44, 0, 47, -13, 44]).paint(i === 5 ? R.black : R.red, { s: 3 });
+  const sl = S.sleeve || S.shirt;
+  for (const k of [-1, 1]) {
+    if (S.long) g.tube([k * 6, 11, k * 12, 19, k * 14, 29], 3.2, 2.6).paint(sl).ell(k * 14, 30, 2.8).paint(S.glove || S.shirt);
+    else if (i === 1) g.tube([k * 6, 12, k * 12, 20, k * 13, 28], 4, 3).paint(sl);
+    else g.tube([k * 6, 11, k * 12, 17], 3.6, 3.8).paint(sl);
+    g.poly([k * 0.4, 26, k * 7.4, 26, k * 8.6, S.shorts ? 38 : 48, k * 1.4, S.shorts ? 38 : 48]).paint(S.pants, { s: 2 });
+    if (!S.shorts) g.rect(k > 0 ? 1.4 : -8.6, 44, 7.2, 4.6).paint(S.sock, { s: 1 });
+  }
+  g.poly([-6.4, 9, 6.4, 9, 7.6, 27, -7.6, 27]).ell(0, 11, 7.8, 3.6).paint(S.shirt, { s: 3 });
+  S.chest(g, geo);
+  return g.ell(0, 8.4, 3, 1.4).paint(S.shirt[0], NONE);
+});
 
 export function star(g, x, y, r, c, o = null, n = 5) {
   const p = [];
@@ -317,7 +447,7 @@ export const GUESTS = [
     }
   },
   {
-    id: 'nina', name: 'Nina', kind: 'a ninja', skin: R.skin, shirt: R.navy, long: true, pants: R.navy, shoe: R.black, glove: R.skin, brow: R.black[0], lash: true, sole: R.black[2],
+    id: 'mia', name: 'Mia', kind: 'a ninja', skin: R.skin, shirt: R.navy, long: true, pants: R.navy, shoe: R.black, glove: R.skin, brow: R.black[0], lash: true, sole: R.black[2],
     behind: (g, { nx, ny }) => g.tube([nx - 9, ny - 13, nx - 16, ny - 10, nx - 20, ny - 13], 1.7, 1).tube([nx - 9, ny - 13, nx - 15, ny - 6, nx - 19, ny - 5], 1.7, 1).paint(R.red),
     chest: (g, { nx, ny, hx, hy }) => {
       g.poly([nx - 5, ny + 1, nx + 2, ny + 1, nx + 5, hy - 2, nx + 2, hy - 2]).paint(R.navy[2], { o: null, clip: true });
@@ -469,7 +599,7 @@ GUESTS.forEach((s) => { ALL[s.id] = s; });
 /** Sprite de uma pose. `o`: flip, k (escala), hat, helmet. */
 export function person(id, pose, f = 0, o = {}) {
   const k = o.k || 1;
-  return sprite(`${id}|${pose}|${f}|${o.flip ? 1 : 0}|${k}|${o.hat ? HATS.indexOf(o.hat) : ''}|${o.helmet ? 1 : 0}`,
+  return sprite(`${id === 'ravi' ? `ravi${suit}` : id}|${pose}|${f}|${o.flip ? 1 : 0}|${k}|${o.hat ? HATS.indexOf(o.hat) : ''}|${o.helmet ? 1 : 0}`,
     Math.ceil(76 * k), Math.ceil(92 * k), Math.round(38 * k), Math.round(84 * k), (g) => {
       g.sc(o.flip ? -k : k, k);
       toon(g, ALL[id], { ...POSES[pose](f), hat: o.hat, helmet: o.helmet });
@@ -479,7 +609,7 @@ export function person(id, pose, f = 0, o = {}) {
 /** Só a cabeça, para o balão de convidados. */
 export function headOf(id, o = {}) {
   const k = o.k || 0.86;
-  return sprite(`${id}|head|${o.hat ? HATS.indexOf(o.hat) : ''}|${o.eyes || ''}|${k}`, 44, 48, 22, 30, (g) => {
+  return sprite(`${id === 'ravi' ? `ravi${suit}` : id}|head|${o.hat ? HATS.indexOf(o.hat) : ''}|${o.eyes || ''}|${k}`, 44, 48, 22, 30, (g) => {
     g.sc(k);
     const S = ALL[id];
     // Desenha o boneco inteiro deslocado e apaga tudo abaixo do queixo.
@@ -565,4 +695,95 @@ export const capybara = (f = 0) => sprite(`capi|${f}`, 76, 70, 38, 66, (g) => {
   g.ell(-5, -45, 2.6, 3.2).paint(WHITE).ell(-5.6, -44.6, 1.5, 2).paint(INK, { o: null }).dot(-7, -46, WHITE);
   g.ell(1, -38, 2.6, 1.8).paint(R.pink[1], { o: null, clip: true });
   g.poly([-11, -52, 16, -54, 14, -63, 2, -65, -9, -62]).paint(R.blue, { s: 3 }).ell(-12, -52, 9, 2.4).paint(R.navy, { s: 1 }).rect(-1, -61, 6, 4).paint(R.gold, { s: 0 });
+});
+
+/* --------------------------------------------------------------------------
+   Nina, a cachorrinha do Ravi: chihuahua de pelo longo, caramelo.
+   sit (f 0..3: rabo) · run (f 0..7) · sleep (f 0..1) · bark (f 0..1).
+   Origem: chão, centro. Olha para a direita.
+   -------------------------------------------------------------------------- */
+
+const CARAMEL = ['#a8591c', '#e09a4c', '#ffcf8a'].map(hex);
+const FLUFF = ['#d9a768', '#fbe3bb', '#fff6e2'].map(hex);
+
+/** Tufo: pelo comprido em pontas, da raiz (x, y) para o ângulo a. */
+const tuft = (g, x, y, a, len, wide, n = 3) => {
+  for (let i = 0; i < n; i++) {
+    const b = a + (i - (n - 1) / 2) * 0.42, l = len * (1 - Math.abs(i - (n - 1) / 2) * 0.16);
+    g.poly([x - Math.sin(b) * wide, y + Math.cos(b) * wide, x + Math.cos(b - 0.16) * l * 0.6 + Math.sin(b) * -wide * 0.7, y + Math.sin(b - 0.16) * l * 0.6 + Math.cos(b) * wide * 0.7,
+      x + Math.cos(b) * l, y + Math.sin(b) * l, x + Math.cos(b + 0.1) * l * 0.55 + Math.sin(b) * wide * 0.8, y + Math.sin(b + 0.1) * l * 0.55 - Math.cos(b) * wide * 0.8, x + Math.sin(b) * wide, y - Math.cos(b) * wide]);
+  }
+  return g;
+};
+
+function dogHead(g, { eyes: e = 'open', bark = 0, ear = 0 } = {}) {
+  for (const k of [-1, 1]) {
+    // Orelhas enormes, com franja
+    const x = k * 5.2;
+    tuft(g, x + k * 5, -5, k > 0 ? 0.75 : 2.4, 7, 1.6, 3).paint(CARAMEL, { s: 1 });
+    g.blob([x - k * 3.4, -5, x + k * 1, -12 - ear, x + k * 7.4, -17 - ear, x + k * 7.2, -8, x + k * 3.6, -2]).paint(CARAMEL, { s: 2 });
+    g.blob([x - k * 0.4, -6, x + k * 2.4, -11 - ear, x + k * 6, -14 - ear, x + k * 5.6, -8, x + k * 3, -4]).paint(hex('#f5a58e'), NONE);
+  }
+  tuft(g, -6.6, 2.6, 2.3, 7, 2, 3);
+  tuft(g, 6.6, 2.6, 0.84, 7, 2, 3).paint(CARAMEL, { s: 1 });
+  g.ell(0, -1.6, 9, 8).ell(0.6, 2.4, 6.6, 4.6).paint(CARAMEL, { s: 2 });
+  g.blob([-1, -9.4, 1.8, -9.4, 1.6, -3, 4.6, 1.6, 4.4, 5.2, 0.6, 6.6, -3.4, 5.2, -3.6, 1.6, -0.8, -3]).paint(FLUFF, { o: null, s: 1 });
+  for (const k of [-1, 1]) {
+    const x = 0.5 + k * 4.5;
+    if (e === 'shut') g.line([x - 1.9, -0.4, x, 0.9, x + 1.9, -0.4], INK, 0.5);
+    else if (e === 'happy') g.line([x - 2, 0.6, x, -1.6, x + 2, 0.6], INK, 0.55);
+    else g.ell(x, -0.6, 2.4, 2.7).paint(INK, NONE).ell(x - 0.8, -1.7, 0.85).ell(x + 0.8, 0.6, 0.4).paint(WHITE, NONE);
+  }
+  if (bark) g.blob([-1.8, 4, 0.6, 3.8, 3, 4, 2.2, 7.4, 0.6, 8.2, -1, 7.4]).paint(MOUTH, { s: 0 }).ell(0.6, 6.8, 1.3, 1.2).paint(TONGUE, CLIP);
+  else g.line([-1.8, 4.2, -0.4, 5.2, 0.6, 4, 1.6, 5.2, 3, 4.2], INK, 0.38);
+  g.ell(0.6, 2.4, 1.6, 1.15).paint(INK, NONE).dot(0.1, 2, WHITE);
+}
+
+export const nina = (pose = 'sit', f = 0, flip = false) => sprite(`nina|${pose}|${f}|${flip ? 1 : 0}`, 72, 56, 36, 50, (g) => {
+  g.sc(flip ? -1 : 1, 1);
+  const paw = (x, y) => g.ell(x + 0.8, y - 1.3, 2.3, 1.6);
+  if (pose === 'sleep') {
+    tuft(g, 9, -5, -0.3 + f * 0.06, 13, 3, 4).paint(CARAMEL, { s: 2 });
+    g.ell(2, -6 - f * 0.4, 12, 6.4 + f * 0.4).paint(CARAMEL, { s: 3 });
+    tuft(g, 8, -3, 0.35, 7, 2, 3).paint(FLUFF, { o: null, s: 1 });
+    paw(-13, 0);
+    paw(-8, 0).paint(FLUFF, { s: 1 });
+    g.push().tr(-8, -8 - f * 0.3).rot(-0.12).sc(0.92);
+    dogHead(g, { eyes: 'shut' });
+    g.pop();
+    return;
+  }
+  const run = pose === 'run', t = (f / 8) * Math.PI * 2, up = run ? Math.abs(Math.sin(t)) * 2.6 : pose === 'bark' ? f * 1.6 : 0;
+  const wag = run ? Math.sin(t) * 0.25 : [0, 0.32, 0, -0.32][f % 4];
+  if (run) {
+    tuft(g, -9, -13 - up, -2.2 + wag, 15, 3, 4).paint(CARAMEL, { s: 2 });
+    const legs = [[-7, 1.1], [-5, 0.4], [6, 3.2], [8, 2.5]];
+    legs.forEach(([x, q], i) => {
+      const s = Math.sin(t + q * 1.9) * 5.4, z = Math.max(0, Math.cos(t + q * 1.9)) * 3;
+      g.tube([x, -9 - up, x + s * 0.5, -5 - up * 0.5, x + s, -1.8 - z], 2, 1.5);
+      paw(x + s, -z).paint(i % 2 ? FLUFF : CARAMEL, { s: 1 });
+    });
+    g.blob([-11, -13 - up, -4, -16.4 - up, 5, -17 - up, 10, -12 - up, 6, -7 - up, -6, -6.6 - up]).paint(CARAMEL, { s: 3 });
+    tuft(g, -2, -8 - up, 1.7, 5, 2.4, 4).paint(CARAMEL, { o: null, s: 0 });
+    tuft(g, 8.4, -12 - up, 1.3, 8, 2.8, 4).paint(FLUFF, { s: 1 });
+    g.tube([6.4, -15.6 - up, 11, -12 - up], 1.2).paint(R.pink, { s: 0 });
+    g.push().tr(11, -20.5 - up).rot(-0.05 + wag * 0.2);
+    dogHead(g, { bark: 1, ear: -Math.sin(t) * 1.4 });
+    g.pop();
+    return;
+  }
+  // Sentada, de frente para quem joga
+  tuft(g, -7, -5, -2.5 + wag, 15, 3, 4).paint(CARAMEL, { s: 2 });
+  g.blob([-8.6, 0, -9, -7, -5, -15, 3.6, -15, 8, -7, 7.6, 0]).paint(CARAMEL, { s: 3 });
+  paw(-8, 0);
+  paw(6.6, 0).paint(CARAMEL, { s: 1 });
+  g.tube([-2.6, -8, -2.8, -1.8], 2, 1.7).tube([3, -8, 3.2, -1.8], 2, 1.7).paint(CARAMEL, { s: 1 });
+  paw(-3.4, 0);
+  paw(2.6, 0).paint(FLUFF, { s: 1 });
+  tuft(g, 0.2, -13, 1.57, 9.4, 4.4, 5).paint(FLUFF, { s: 1 });
+  g.tube([-5, -14, 0.4, -12.4, 5.6, -14], 1.2).paint(R.pink, { s: 0 });
+  g.ell(0.4, -11, 1.5).paint(R.yellow, { s: 0 });
+  g.push().tr(0.4, -21.6 - up).rot(wag * 0.12);
+  dogHead(g, { eyes: pose === 'joy' ? 'happy' : 'open', bark: pose === 'bark' || pose === 'joy' ? 1 : 0 });
+  g.pop();
 });

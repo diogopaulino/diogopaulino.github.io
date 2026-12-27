@@ -401,6 +401,9 @@ export function sweepable(material, bank, chain = null) {
         if (uSweep.z < 1.5 ? !qIn : qIn) discard;
         qEdge = smoothstep(0.045, 0.0, abs(vQy - uSweep.y));
     }`)
+            // brilho especular de um pixel só vira bloco branco no bloom: limita a 6×; pele e cabelo, a 2,5× a própria cor (olho molhado fica de fora)
+            .replace('#include <opaque_fragment>', `#include <opaque_fragment>
+    gl_FragColor.rgb = min(gl_FragColor.rgb, ${/^gfxHero:(skin|hair|all)/.test(material.name) ? 'mix(diffuseColor.rgb * 2.5 + 0.15, vec3(6.0), max(metalnessFactor, step(roughnessFactor, 0.2)))' : 'vec3(6.0)'});`)
             .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n    totalEmissiveRadiance += uSweepColor * qEdge * 5.0;');
     };
     return material;
@@ -413,6 +416,15 @@ export function heroMaterial(orig, bank) {
     let c = cache.get(orig);
     if (!c) {
         c = orig.clone();
+        // trama 2,4× mais fina: na escala original os fios aparecem como quadriculado na roupa clara
+        if (c.name === 'gfxHero:fabric:weave') {
+            for (const k of ['map', 'normalMap']) {
+                const repeat = orig[k].repeat.x * 2.4;
+                c[k] = orig[k].clone();
+                c[k].repeat.set(repeat, repeat);
+            }
+            c.normalScale.setScalar(0.5);
+        }
         const baseKey = orig.customProgramCacheKey ? orig.customProgramCacheKey() : '';
         sweepable(c, bank, orig.onBeforeCompile ? orig.onBeforeCompile.bind(orig) : null);
         c.customProgramCacheKey = () => `${baseKey}:quimera`;
