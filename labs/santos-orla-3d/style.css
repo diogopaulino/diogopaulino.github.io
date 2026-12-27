@@ -727,23 +727,9 @@ button {
     color: var(--text-soft);
 }
 
-/* Mira: ponto no centro, só com o cursor preso */
-.aim-dot {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: 5px;
-    height: 5px;
-    margin: -2.5px 0 0 -2.5px;
-    border-radius: 50%;
-    background: #fff;
-    box-shadow: 0 0 0 1.5px #0007;
-    opacity: 0;
-    transition: opacity 0.2s;
-    pointer-events: none;
-}
-
-.is-aiming .hud:is([data-mode="tourist"], [data-mode="resident"]) .aim-dot { opacity: 0.85; }
+/* Arrastar a cena vira a câmera */
+.is-playing #scene { cursor: grab; }
+.is-playing #scene.is-grabbed { cursor: grabbing; }
 
 /* Ação do momento (sentar, levantar) */
 .action-button {

@@ -2,8 +2,9 @@
  * Visitante: personagem com esqueleto (kit gfx/human) caminhando, correndo ou pedalando
  * uma bicicleta compartilhada pela orla. Unidades SI (m, s); fórmulas em config.js (WALK, BIKE).
  *
- * Olhar — `look` é o rumo da vista (mouse, dedo, setas). A pé o corpo acompanha na hora; na
- *   bike e sentado o olhar é solto.
+ * Olhar — `look` é o rumo da vista (mouse, dedo, setas). A pé o passo segue esse rumo; na bike e
+ *   sentado o olhar é solto. Em terceira pessoa (`outside`) o corpo só vira quando anda: parado,
+ *   a câmera dá a volta nele.
  *
  * A pé — atrito e aceleração do Counter-Strike (fórmulas em WALK); Shift dispara, C caminha.
  *   Cadência pela distância (fase += dist · 2π / ciclo) → o pé não "patina".
@@ -88,6 +89,8 @@ export class Player {
         this.cz = unwarpZ(this.x, this.z); // canônico
         this.yaw = Math.PI * 0.5; // olhando para leste (Ponta da Praia)
         this.look = this.yaw;
+        this.turning = 0;         // giro do teclado, suavizado (−1 … 1)
+        this.outside = false;     // a câmera está fora do corpo
         this.side = 1; // último lado usado para contornar um obstáculo
         this.alt = groundY(this.x, this.cz);
         this.vy = 0;
@@ -151,7 +154,7 @@ export class Player {
         this.cz = unwarpZ(x, z);
         this.yaw = this.look = yaw;
         this.speed = 0;
-        this.vx = this.vz = this.vy = 0;
+        this.vx = this.vz = this.vy = this.turning = 0;
         this.air = false;
         this.vault = null;
         this.alt = this.ground;
@@ -174,11 +177,14 @@ export class Player {
 
     /** Gira a vista `a` rad (+ = esquerda). */
     turnLook(a) {
-        if (!a) return;
+        if (Math.abs(a) < 1e-5) return; // o resto da suavização não tira a bike do guidão
         this.look += a;
         if (this.riding) {
             if (!this.byHand) this.steerBy = 'look';
-        } else if (!this.seat) this.yaw = this.look;
+        } else if (!this.seat) {
+            this.yaw = this.look;
+            if (this.outside) this.mesh.rotation.y = wrap(this.mesh.rotation.y - a);
+        }
     }
 
     /** Onde dá para pegar a bike: calçadão/jardim/passeio ou plataformas (não na areia). */
@@ -258,7 +264,7 @@ export class Player {
         this.foot = this.effort = 0;
         this.bv = Math.max(0, Math.min(3, this.vx * Math.sin(this.yaw) + this.vz * Math.cos(this.yaw)));
         this.sync(0);
-        return 'Bike · W pedala para onde você olha, S freia';
+        return 'Bike · ↑ pedala · ↓ freia · ← → viram';
     }
 
     /** Rótulo do andar atual (HUD). */
@@ -317,7 +323,7 @@ export class Player {
             return;
         }
         // A malha segue o deslocamento real. A câmera mantém a direção do olhar.
-        const angle = this.speed > 0.15 ? Math.atan2(this.vx, this.vz) - this.yaw : 0;
+        const angle = this.speed > 0.15 ? Math.atan2(this.vx, this.vz) - this.yaw : this.outside ? this.mesh.rotation.y : 0;
         const delta = angle - this.mesh.rotation.y;
         this.mesh.rotation.y += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-13 * dt));
         if (motionReady()) {
@@ -331,8 +337,9 @@ export class Player {
             const spin = dt > 0 ? Math.atan2(Math.sin(delta), Math.cos(delta)) : 0;
             this.bank = damp(this.bank, clamp(spin * this.pace * 0.09, -0.16, 0.16), 6, dt);
             this.mesh.rotation.z = -this.bank;
-            // o rosto procura para onde a câmera olha
-            const look = clamp(-this.mesh.rotation.y, -0.7, 0.7);
+            // o rosto procura para onde a câmera olha, até onde o pescoço alcança
+            const away = wrap(-this.mesh.rotation.y);
+            const look = clamp(away, -0.7, 0.7) * (1 - smoothstep(1.6, 2.4, Math.abs(away)));
             this.gaze = damp(this.gaze, look, 5, dt);
             this.human.bones.neck.rotation.y += this.gaze * 0.4;
             this.human.bones.head.rotation.y += this.gaze * 0.5;
@@ -510,7 +517,8 @@ export class Player {
             this.sync(dt);
             return;
         }
-        this.turnLook(input.turn * WALK.turnSpeed * dt);
+        this.turning = damp(this.turning, input.turn, 8, dt);
+        this.turnLook(this.turning * WALK.turnSpeed * dt);
         if (this.seat) {
             if (this.seated < 1 || Math.hypot(input.forward, input.strafe) < 0.4) {
                 this.speed = 0;

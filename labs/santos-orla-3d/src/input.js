@@ -1,7 +1,8 @@
 /**
  * Input teclado + toque (os dedos chegam por mira.js).
  *
- * Teclado: W/S ou ↑/↓ andar · A/D passo lateral (na bike: guidão) · ←/→ virar
+ * Teclado: WASD ou setas andam para onde apontam na tela (na bike: pedal, freio e guidão)
+ *          Em primeira pessoa A/D dão passo lateral e ←/→ viram.
  *          R/F inclinar a câmera · Espaço pula · Shift dispara (na bike: sprint) · C caminha.
  * Sem teclas presas: `blur`, aba oculta e perda de foco limpam tudo (clear()).
  */
@@ -10,6 +11,9 @@ const BLOCK_DEFAULT = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'
 
 /** O pulo do botão vale por este tempo, para quem aperta um instante antes de pousar (ms). */
 const JUMP_BUFFER = 120;
+
+/** Em terceira pessoa, andar de lado puxa a câmera para trás do corpo: fração do giro do teclado. */
+const FOLLOW = 0.38;
 
 export class Input {
     constructor() {
@@ -82,8 +86,11 @@ export class Input {
         this.touch.jumpAt = performance.now();
     }
 
-    /** @param {boolean} riding na bike o stick tem folga lateral: empurrar para cima não vira o guidão */
-    poll(riding = false) {
+    /**
+     * @param {boolean} riding na bike o stick tem folga lateral: empurrar para cima não vira o guidão
+     * @param {boolean} inside primeira pessoa
+     */
+    poll(riding = false, inside = false) {
         const k = this.keys;
         let forward = 0;
         let strafe = 0;
@@ -94,8 +101,9 @@ export class Input {
         if (k.has('KeyS') || k.has('ArrowDown')) forward -= 1;
         if (k.has('KeyA')) strafe -= 1;
         if (k.has('KeyD')) strafe += 1;
-        if (k.has('ArrowLeft')) turn += 1;
-        if (k.has('ArrowRight')) turn -= 1;
+        const arrow = (k.has('ArrowRight') ? 1 : 0) - (k.has('ArrowLeft') ? 1 : 0);
+        if (inside && !riding) turn -= arrow;
+        else strafe += arrow;
         if (k.has('KeyR')) lookY += 1;
         if (k.has('KeyF')) lookY -= 1;
 
@@ -108,7 +116,7 @@ export class Input {
 
         this.forward = Math.max(-1, Math.min(1, forward));
         this.strafe = Math.max(-1, Math.min(1, strafe));
-        this.turn = turn;
+        this.turn = inside || riding ? turn : -this.strafe * Math.abs(this.strafe) * FOLLOW;
         this.lookY = lookY;
         this.run = k.has('ShiftLeft') || k.has('ShiftRight') || this.runToggle || this.touch.sprint;
         this.walk = k.has('KeyC') && !this.run;
