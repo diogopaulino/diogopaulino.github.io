@@ -1119,7 +1119,10 @@ export function createProps(quality, terrain, batch) {
     batch.add(T.goal, goals);
     if (nets.length) {
         const netPlanes = nets.map((n) => new THREE.PlaneGeometry(9, 1).rotateY(Math.PI / 2).translate(n.x, groundY(n.x, n.z) + 1.95, warpZ(n.x, n.z)));
-        root.add(new THREE.Mesh(mergeGeometries(netPlanes), T.netMat));
+        const net = new THREE.Mesh(mergeGeometries(netPlanes), T.netMat);
+        // a 240 m a rede (9 × 1 m) já é menor que um pixel: o setor a esconde (sectors.tick)
+        net.userData.reach = 240;
+        root.add(net);
         netPlanes.forEach((g) => g.dispose());
     }
     batch.add(T.court, nets.map((n) => ({ x: n.x, y: groundY(n.x, n.z), z: n.z, rx: 0.0285 })));

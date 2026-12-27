@@ -259,6 +259,7 @@ export function createScenery(quality, batch) {
         docked.position.set(3879, 0.9, 50);
         docked.rotation.y = 0.16;
         root.add(ferry, docked);
+        ferry.userData.docked = docked;
     }
     let ferryClock = 0;
 
@@ -270,7 +271,7 @@ export function createScenery(quality, batch) {
     const tan = new THREE.Vector3();
     const one = new THREE.Vector3(1, 1, 1);
 
-    function update(t, dt, { ocean, night, focus }) {
+    function update(t, dt, { ocean, night, focus, camera }) {
         let lead = null;
         let near = 1e9;
         let crossing = false;
@@ -349,6 +350,9 @@ export function createScenery(quality, batch) {
             const fz = FERRY_A.z + (FERRY_B.z - FERRY_A.z) * s;
             ferry.position.set(fx, 0.9 + Math.sin(t * 0.8) * 0.06, fz);
             ferry.rotation.y = ferryYaw;
+            // a mais de 2,6 km as balsas (casco de ~50 m) não passam de um ou dois pixels:
+            // saem da cena; o alcance cresce com a altura da câmera (drone)
+            ferry.visible = ferry.userData.docked.visible = Math.abs(camera.position.x - FERRY_A.x) < 2600 + 8 * camera.position.y;
             ocean.setWake(1, fx, fz, forward > 0 ? ferryYaw : ferryYaw + Math.PI, moving * 0.34, 7.2, 58);
         }
     }

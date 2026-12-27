@@ -164,7 +164,9 @@ function farGround() {
     ground.add(G.bike, S.bike, 0xd2503c);
     ground.add(G.lawn, S.grass);
     ground.add(G.sand, S.sand);
-    const meshes = ground.build(surface, WEST_FAR, WORLD_EAST, 4);
+    // uma malha só para a orla inteira: são ~15 mil triângulos, e fatiar para o descarte por
+    // campo de visão custava até cinco draw calls para poupar poucos vértices
+    const meshes = ground.build(surface, WEST_FAR, WORLD_EAST, 1);
     // desenhado depois dos setores: onde eles cobrem, o teste de profundidade descarta cedo
     for (const m of meshes) {
         m.renderOrder = 1;

@@ -91,7 +91,14 @@ export function createSectors({ scene, quality, batch, pool, extras = [], onChan
             solids.push(...(part.solids || []));
         }
         setRange();
-        loaded.set(i, { index: i, group, terrain, props, garden, fixed, halos, parts, blockers, solids });
+        // Malhas soltas do setor. O chão (muretas, meios-fios e paredes de canal, até ~3 m) só
+        // entra no passe de sombra perto do quadrado da sombra; quem tem `userData.reach`
+        // some além dessa distância (m) ao longo da orla.
+        const casters = [];
+        const ranged = [];
+        terrain.root.traverse((o) => { if (o.isMesh && o.castShadow) casters.push(o); });
+        group.traverse((o) => { if (o.isMesh && o.userData.reach) ranged.push(o); });
+        loaded.set(i, { index: i, x0, group, terrain, props, garden, fixed, halos, parts, blockers, solids, casters, ranged });
         onChange?.();
     }
 
@@ -165,9 +172,15 @@ export function createSectors({ scene, quality, batch, pool, extras = [], onChan
             }
         },
         tick(t, dt, ctx) {
+            const cx = ctx.camera.position.x;
+            const lift = 3 * Math.max(0, ctx.camera.position.y - 5);
             for (const s of loaded.values()) {
                 s.fixed.update(t, dt, ctx);
                 for (const part of s.parts) part.update?.(t, dt, ctx);
+                const cast = Math.max(s.x0 - ctx.focus.x, ctx.focus.x - s.x0 - SECTOR, 0) < (ctx.shadow ?? 90) + 30;
+                for (const m of s.casters) m.castShadow = cast;
+                const far = Math.max(s.x0 - cx, cx - s.x0 - SECTOR, 0);
+                for (const m of s.ranged) m.visible = far < m.userData.reach + lift;
             }
         },
         /** Listas agregadas dos setores vizinhos do foco: obstáculos e dados de cada gerador. */

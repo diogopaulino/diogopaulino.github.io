@@ -386,8 +386,11 @@ function balconySlabMaterial(nightUniform) {
 
 /**
  * Guarda-corpo em U (frente e laterais) e gradil de jardim, na mesma malha instanciada.
- * `aRail`: 0 vidro laminado · 1 barras de ferro · 2 mureta de alvenaria. Corrimão no topo.
+ * Tipo: 0 vidro laminado · 1 barras de ferro · 2 mureta de alvenaria. Corrimão no topo.
+ * O tipo viaja no vermelho da cor da instância (cor + 2 × tipo, ver `RAIL_KIND`): assim os
+ * três tipos saem num draw call só, em vez de um lote por geometria.
  */
+const RAIL_KIND = 2;
 function railMaterial() {
     const m = new THREE.MeshStandardMaterial({ roughness: 0.3, transparent: true, side: THREE.DoubleSide, envMapIntensity: 1.15 });
     m.name = 'orlaRail';
@@ -395,10 +398,15 @@ function railMaterial() {
     m.forceSinglePass = true;
     m.onBeforeCompile = (sh) => {
         sh.vertexShader = sh.vertexShader
-            .replace('#include <common>', '#include <common>\nattribute float aRail;\nvarying vec3 vRail;')
+            .replace('#include <common>', '#include <common>\nvarying vec3 vRail;')
             .replace('#include <begin_vertex>', `#include <begin_vertex>
                 float along = abs(normal.x) > 0.5 ? position.z * length(instanceMatrix[2].xyz) : position.x * length(instanceMatrix[0].xyz);
-                vRail = vec3(along, uv.y, aRail);`);
+                float railKind = 0.0;
+                #ifdef USE_INSTANCING_COLOR
+                    railKind = floor(instanceColor.r / ${RAIL_KIND.toFixed(1)} + 0.25);
+                    vColor.r -= railKind * ${RAIL_KIND.toFixed(1)};
+                #endif
+                vRail = vec3(along, uv.y, railKind);`);
         sh.fragmentShader = sh.fragmentShader
             .replace('#include <common>', '#include <common>\nvarying vec3 vRail;\nfloat railGlass;')
             .replace('#include <color_fragment>', `#include <color_fragment>
@@ -440,16 +448,12 @@ function cityKit() {
     for (let f = 0; f < 6; f++) if (f !== 3) for (let k = 0; k < 6; k++) keep.push(box.index.array[f * 6 + k]);
     box.setIndex(keep);
     box.setAttribute('color', new THREE.BufferAttribute(new Float32Array(box.attributes.position.count * 3).fill(1), 3));
-    // U de três planos, base em y = 0: frente em +z e as duas laterais; um por tipo de guarda-corpo
-    const rail = [0, 1, 2].map((k) => {
-        const g = mergeGeometries([
-            new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0.5),
-            new THREE.PlaneGeometry(1, 1).rotateY(Math.PI / 2).translate(0.5, 0.5, 0),
-            new THREE.PlaneGeometry(1, 1).rotateY(-Math.PI / 2).translate(-0.5, 0.5, 0)
-        ]);
-        g.setAttribute('aRail', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(k), 1));
-        return g;
-    });
+    // U de três planos, base em y = 0: frente em +z e as duas laterais
+    const rail = mergeGeometries([
+        new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0.5),
+        new THREE.PlaneGeometry(1, 1).rotateY(Math.PI / 2).translate(0.5, 0.5, 0),
+        new THREE.PlaneGeometry(1, 1).rotateY(-Math.PI / 2).translate(-0.5, 0.5, 0)
+    ]);
     return kit = {
         box, rail,
         slab: new THREE.BoxGeometry(1, 0.16, 1),
@@ -644,7 +648,9 @@ export function citySector({ batch, terrain }) {
         const col = new THREE.Color();
         list.forEach((it, k) => {
             mesh.setMatrixAt(k, it.m);
-            mesh.setColorAt(k, col.set(it.tint));
+            col.set(it.tint);
+            col.r += (it.kind || 0) * RAIL_KIND;
+            mesh.setColorAt(k, col);
         });
         mesh.castShadow = cast;
         mesh.receiveShadow = true;
@@ -653,7 +659,8 @@ export function citySector({ batch, terrain }) {
         root.add(mesh);
     };
     instanced(K.slab, K.slabMat, slabs, true);
-    rails.forEach((list, k) => instanced(K.rail[k], K.railMat, list, false));
+    rails.forEach((list, k) => list.forEach((it) => { it.kind = k; }));
+    instanced(K.rail, K.railMat, rails.flat(), false);
     return { root };
 }
 

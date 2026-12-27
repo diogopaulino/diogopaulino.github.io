@@ -573,7 +573,8 @@ export class GroundBatch {
                 const xc = position[c2 * 3];
                 const lo = Math.min(xa, xb, xc);
                 const hi = Math.max(xa, xb, xc);
-                const cell = hi - lo > 90 ? slices : Math.min(slices - 1, Math.max(0, Math.floor(((lo + hi) / 2 - x0) / width)));
+                // com uma fatia só não há o que separar: a peça larga fica nela (um draw call a menos)
+                const cell = slices > 1 && hi - lo > 90 ? slices : Math.min(slices - 1, Math.max(0, Math.floor(((lo + hi) / 2 - x0) / width)));
                 slot[t] = cell * 2 + (cast ? 0 : 1);
                 sizes[slot[t]] += 3;
                 tri[t * 3] = a;

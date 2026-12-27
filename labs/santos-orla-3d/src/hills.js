@@ -466,6 +466,11 @@ export function createHills(quality) {
     b.relief(RELIEF.urubu, { x0: -3548, x1: -3274, z0: 492, z1: 726, nx: n(48), nz: n(42), crown: 17, away: [0, 0.7], skipBelow: -0.6, rocky: 3.4 });
     boulders(b);
     const cast = b.idx.length;
+    // células de 256 m que têm ilha ou rocha: fora delas o relevo não entra no passe de sombra
+    const CELL = 256;
+    const cellKey = (x, z) => (Math.floor(x / CELL) + 512) * 4096 + Math.floor(z / CELL) + 512;
+    const castCells = new Set();
+    for (let i = 0; i < b.pos.length; i += 3) castCells.add(cellKey(b.pos[i], b.pos[i + 2]));
     b.relief(RELIEF.santos, { x0: -5750, x1: -1250, z0: -3980, z1: -140, nx: n(100), nz: n(86), crown: 92, away: [0, -0.85], skipBelow: LAND_Y + 0.8, rocky: 0 });
     b.relief(RELIEF.oeste, { x0: -8400, x1: WORLD_WEST + 2, z0: -3900, z1: 3500, nx: n(88), nz: n(124), crown: 80, away: [0.8, -0.3], skipBelow: -0.6, flat: FLAT.oeste, open: true });
     // Santo Amaro: grade fina em frente à Ponta da Praia; ao sul e a leste, grades grossas
@@ -499,8 +504,15 @@ export function createHills(quality) {
     root.add(mata);
     return {
         root,
-        update(t, dt, { sky }) {
+        update(t, dt, { sky, focus, shadow = 90 }) {
             hillHaze.value.copy(sky.horizonColor);
+            // sombra da ilha e das rochas só quando o quadrado da sombra (meio-lado `shadow`) chega nelas
+            const r = shadow + 40;
+            let near = false;
+            for (let x = focus.x - r; x <= focus.x + r + CELL && !near; x += CELL) {
+                for (let z = focus.z - r; z <= focus.z + r + CELL && !near; z += CELL) near = castCells.has(cellKey(Math.min(x, focus.x + r), Math.min(z, focus.z + r)));
+            }
+            land.castShadow = mata.castShadow = near;
         }
     };
 }

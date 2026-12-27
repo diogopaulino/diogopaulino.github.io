@@ -20,9 +20,11 @@ import { LAND_Y, warpZ, warpSlope, bandScale } from './config.js';
 const GLOW = 14;
 const ATLAS_W = 2048;
 const ATLAS_H = 1024;
-// uma fatia por setor (176 m): o setor já é a unidade de entrada e saída, e fatiar ao meio
-// dobrava os draw calls do lote (cor + sombra) para descartar poucos triângulos a mais
-const SLICE = 176;
+// O lote é montado e descartado por setor (sectors.js chama build() a cada trecho), então o
+// setor é a fatia: as peças se dividem só por `small` e `cast`, no máximo 4 malhas. Um grupo
+// de miúdos com menos de FOLD triângulos entra no grupo grande de mesma sombra: um draw call
+// a mais custa mais do que desenhar umas centenas de triângulos sem o corte por distância.
+const FOLD = 1500;
 
 const _q = new THREE.Quaternion();
 const _e = new THREE.Euler();
@@ -213,10 +215,11 @@ export class StaticBatch {
                     _w.elements[14] = warpZ(x.x, x.z) - x.z - slope * x.x;
                     placed = matrix ? _w.clone().multiply(matrix) : _w.clone();
                 }
-                const id = `${Math.floor(x.x / SLICE)}:${small ? 1 : 0}:${cast ? 1 : 0}`;
+                const id = `${small ? 1 : 0}:${cast ? 1 : 0}`;
                 let slice = this.slices.get(id);
-                if (!slice) this.slices.set(id, slice = { items: [], small, cast });
+                if (!slice) this.slices.set(id, slice = { items: [], small, cast, tris: 0 });
                 slice.items.push({ g, matrix: placed, tint });
+                slice.tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
             }
         }
     }
@@ -274,6 +277,14 @@ export class StaticBatch {
         if (this.dirty !== false) this.map.needsUpdate = true;
         this.dirty = false;
         const meshes = [];
+        for (const cast of [1, 0]) {
+            const big = this.slices.get(`0:${cast}`);
+            const tiny = this.slices.get(`1:${cast}`);
+            if (!big || !tiny) continue;
+            if (tiny.tris >= FOLD) continue;
+            for (const it of tiny.items) big.items.push(it);
+            this.slices.delete(`1:${cast}`);
+        }
         for (const slice of this.slices.values()) {
             const mesh = new THREE.Mesh(bake(slice.items), this.material);
             mesh.castShadow = slice.cast;
