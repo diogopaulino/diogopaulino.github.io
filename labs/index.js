@@ -70,7 +70,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (main.getBoundingClientRect().top < 0) main.scrollIntoView();
     }
 
-    // No celular os filtros rolam na horizontal: mantém o escolhido à vista sem mexer na página.
+    // Em telas estreitas os filtros rolam na horizontal: mantém o escolhido à vista sem mexer na página.
     function showFilter(button) {
         const row = button.parentElement;
         row.scrollLeft = button.offsetLeft - (row.clientWidth - button.offsetWidth) / 2;
@@ -181,10 +181,9 @@ document.addEventListener('DOMContentLoaded', () => {
             new Option(`${index + 1}. ${card.querySelector('h3').textContent}`, index)));
         jump.selectedIndex = 0;
         // Começa pelo primeiro card à vista, e não sempre pelo primeiro da página.
-        const bar = filters[0].parentElement;
-        const top = getComputedStyle(bar).position === 'sticky' ? bar.getBoundingClientRect().bottom : 0;
+        const top = filters[0].parentElement.getBoundingClientRect().bottom;
         opened = Math.max(0, selection.findIndex(({ card }) => {
-            const box = card.querySelector('img').getBoundingClientRect();
+            const box = card.getBoundingClientRect();
             return box.top + box.height / 2 > top;
         }));
         showLab(opened);

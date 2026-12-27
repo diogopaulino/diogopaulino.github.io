@@ -174,9 +174,13 @@ async function checkControls(path, evaluate, reload) {
         }
         const visibleCards = "[...document.querySelectorAll('#projectsGrid .project-card:not([hidden])')]";
         assert.equal(await evaluate(visibleCards + '.length'), pages.length);
-        // A última linha de cada seção fecha na borda da grade, seja qual for o total de labs.
-        assert.ok(await evaluate(`[...document.querySelectorAll('#projectsGrid > section')].every(section =>
-            Math.abs(section.lastElementChild.getBoundingClientRect().right - section.parentElement.getBoundingClientRect().right) < 1)`));
+        // Todo card tem a mesma largura, com o título embaixo da imagem, em qualquer posição da grade.
+        assert.ok(await evaluate(`(() => {
+            const box = element => element.getBoundingClientRect();
+            const cards = ${visibleCards};
+            return cards.every(card => Math.abs(box(card).width - box(cards[0]).width) < 1
+                && box(card.querySelector('h3')).top >= box(card.querySelector('.lab-preview')).bottom);
+        })()`));
         await evaluate(`document.querySelector('[data-filter="music"]').click();
             document.getElementById('labsSearch').value = 'Piáno';
             document.getElementById('labsSearch').dispatchEvent(new Event('input'))`);
@@ -631,6 +635,20 @@ async function inspect(path) {
             assert.ok(loaded, 'Tempo de recarga excedido');
         });
         await checkActionControls(path, evaluate, send);
+        if (path === '/labs/partitura/') {
+            // 375×553 e 390×664 são o Safari com as barras abertas; 1366×650, um notebook.
+            for (const [width, height] of [...viewports, [375, 553], [390, 664], [844, 340], [1366, 650]]) {
+                await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width <= 844 });
+                await delay(120);
+                const hidden = await evaluate(`(() => ['quiz', 'ear', 'arcade', 'scales'].filter(mode => {
+                    document.querySelector('[data-mode=' + mode + ']').click();
+                    scrollTo(0, 0);
+                    return ['.staff-paper', '.trigger-pads-row'].some(part =>
+                        document.querySelector(part).getBoundingClientRect().bottom > innerHeight);
+                }))()`);
+                assert.deepEqual(hidden, [], `Pauta e respostas na primeira dobra em ${width}×${height}`);
+            }
+        }
         if (path === '/labs/rock-kombat/') {
             for (const [width, height] of viewports.slice(0, 3)) {
                 await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });
