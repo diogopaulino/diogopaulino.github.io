@@ -29,6 +29,35 @@ def cushion(k, m, x, y, z, w, h, d, r=.05):
     k.box(m, x, y + h * .18, z, w, h * .36, d, min(r, h * .17))
 
 
+def bunk_bed(k, y, w=.64, z0=-.94, z1=.94, blanket='blanket'):
+    """Roupa de cama de beliche: colchão, manta assentada sobre ele, dobra do lençol e travesseiro. Topo do colchão em y."""
+    def drape(m, a, b, up, hem, rows=22, wr=.004):
+        P_ = []
+        for i in range(rows + 1):
+            z = a + (b - a) * i / rows; row = []
+            for j in range(25):
+                q = j / 24 * 2 - 1; s_ = min(1, abs(q) / .8)                     # .8 da largura é topo; o resto desce pela lateral
+                x = math.copysign(s_ * w / 2, q); d = max(0, abs(q) - .8) / .2
+                r = .035 * (1 - math.sqrt(max(0, 1 - max(0, s_ - .86) ** 2 / .0196)))
+                yy = y + up - r - d * hem + wr * math.sin(z * 23 + q * 3) * math.sin(q * 5 + z * 7) * (1 - d)
+                row.append((x + math.copysign(up * (.5 + .5 * d), q) * (abs(q) > .74), yy, z))
+            P_.append(row)
+        k.grid(m, P_, flip=True)
+    k.box('linen', 0, y - .07, (z0 + z1) / 2, w, .13, z1 - z0, .03)
+    drape(blanket, -.42, z1 + .004, .014, .1)
+    drape('linen', -.5, -.24, .02, .1, 6, .003)
+    R_ = []                                                                   # travesseiro: superelipsoide achatado, bicos nos cantos
+    for i in range(17):
+        t = -math.pi / 2 + math.pi * i / 16; row = []
+        for j in range(33):
+            a = -math.pi + 2 * math.pi * j / 32; f = lambda c, e: math.copysign(abs(c) ** e, c)
+            u, v = f(math.cos(a), .42), f(math.sin(a), .42); rr = math.cos(t) ** .62
+            sag = 1 - .2 * math.exp(-((u * rr) ** 2 * 3 + (v * rr) ** 2 * 4))
+            row.append((u * rr * .25, y + .048 + math.sin(t) * .062 * (sag if t > 0 else 1), -.71 + v * rr * .165))
+        R_.append(row)
+    k.grid('linen', R_, flip=True)
+
+
 def dining_chair(k):
     """Cadeira do salão de jantar: carvalho entalhado e couro verde."""
     for x in (-.21, .21):

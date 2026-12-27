@@ -244,10 +244,10 @@ def honour_glory(K, wood='oak_carved'):
     from kit import R, T
     with K.at(T(0, 1.2, .0), R('x', math.pi / 2)):
         K.lathe('gold', [(.175, 0), (.175, .1), (.16, .125), (.145, .118), (.14, .1)], 40)
-    K.poly('clock', [(math.cos(a) * .142, 1.2 + math.sin(a) * .142, .104) for a in np.linspace(0, math.tau, 41)[:-1]], [(.5 + math.cos(a) * .5, .5 + math.sin(a) * .5) for a in np.linspace(0, math.tau, 41)[:-1]])
+    K.poly('clock', [(math.cos(a) * .142, 1.2 + math.sin(a) * .142, .114) for a in np.linspace(0, math.tau, 41)[:-1]], [(.5 + math.cos(a) * .5, .5 + math.sin(a) * .5) for a in np.linspace(0, math.tau, 41)[:-1]])
     for a, l, w in ((math.radians(90 - 5.67 * 0 - (11 + 40 / 60) * 30), .075, .008), (math.radians(90 - 40 * 6), .115, .005)):
         d = np.array([math.cos(a), math.sin(a), 0]); n = np.array([-d[1], d[0], 0])
-        K.quad('bakelite', *(np.array([0, 1.2, .108]) + x for x in (-d * .02 - n * w, d * l - n * w * .3, d * l + n * w * .3, -d * .02 + n * w)))
+        K.quad('bakelite', *(np.array([0, 1.2, .118]) + x for x in (-d * .02 - n * w, d * l - n * w * .3, d * l + n * w * .3, -d * .02 + n * w)))
     for i in range(14):                                                                          # coroa de louros sobre o relógio
         a = math.radians(20 + 140 * i / 13)
         K.sphere(wood, math.cos(a) * .2, 1.2 + math.sin(a) * .2, .06, .022, 6, 4)

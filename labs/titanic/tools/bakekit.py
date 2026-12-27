@@ -36,7 +36,7 @@ def denoise(a):
     return o.reshape(h, w, 4)
 
 
-def bake(obj, uvname, size, spp, world=(0, 0, 0), strength=1, bounces=4, dn=True):
+def light_setup(spp, world, strength, bounces):
     s = bpy.context.scene
     s.render.engine = 'CYCLES'
     s.cycles.samples = spp
@@ -49,6 +49,11 @@ def bake(obj, uvname, size, spp, world=(0, 0, 0), strength=1, bounces=4, dn=True
     s.world = w; w.use_nodes = True
     bg = w.node_tree.nodes['Background']
     bg.inputs[0].default_value = (*world, 1); bg.inputs[1].default_value = strength
+    return s
+
+
+def bake(obj, uvname, size, spp, world=(0, 0, 0), strength=1, bounces=4, dn=True):
+    s = light_setup(spp, world, strength, bounces)
     img = bpy.data.images.new('bake', size, size, float_buffer=True, alpha=True)
     img.generated_color = (0, 0, 0, 0)
     for m in obj.data.materials:
@@ -83,9 +88,10 @@ def bake(obj, uvname, size, spp, world=(0, 0, 0), strength=1, bounces=4, dn=True
     return a
 
 
-def orient(objs, room, far=None):
+def orient(objs, room, far=None, eyes=()):
     """Vira as faces de costas: vale o lado de onde se enxerga mais longe.
-    No cômodo, raio que não bate em nada saiu do navio e conta zero; numa peça solta, conta como aberto."""
+    No cômodo, raio que não bate em nada saiu do navio e conta zero; numa peça solta, conta como aberto.
+    eyes: pontos por onde se anda e lâmpadas. O lado que enxerga algum deles ganha de um vão fechado, por maior que seja."""
     from mathutils.bvhtree import BVHTree
     t0 = time.time(); V, F, own = [], [], []
     for o in objs:
@@ -99,8 +105,14 @@ def orient(objs, room, far=None):
         return
     T = BVHTree.FromPolygons(V, F); FAR = far or (3. if room else 1.2); flips = {}; miss = 0. if room else FAR * (3 if far else 1); votes = {}
     rnd = np.random.RandomState(5); D = rnd.normal(size=(7, 3)); D /= np.linalg.norm(D, axis=1)[:, None]; D = [tuple(d * .75) for d in D]
+    E = np.array(eyes, float).reshape(-1, 3)
     for me, i, n, c in own:
         s = [0., 0.]
+        near = E[np.argsort(((E - np.array(c[0])) ** 2).sum(1))[:14]] if len(E) else ()
+        for e in near:
+            u = type(n)(e) - c[0]; k = 0 if u.dot(n) > 0 else 1; L = u.length
+            if abs(u.dot(n)) > .03 * L and not s[k] and T.ray_cast(c[0] + n * (.0008 if k == 0 else -.0008), u / L, L)[3] is None:
+                s[k] = 40 * len(c)
         for k, sg in ((0, 1), (1, -1)):
             m = n * sg
             for a, d in [(c[0] + m * .0008, d) for d in D] if len(c) == 1 else [(q + m * .0008, d) for q in c for d in D[:3]]:

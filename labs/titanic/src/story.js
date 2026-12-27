@@ -11,7 +11,7 @@ export const STORY = [
     {
         id: 'southampton', act: 'A partida', kind: 'voyage', T: at(10, 12, 0), rate: 4, when: '10 de abril de 1912 · 12:00', title: 'Southampton, Berço 44',
         text: 'Ao meio-dia de uma quarta-feira, o maior objeto móvel já construído solta as amarras. São 269 metros de aço, 46 mil toneladas e quatro chaminés. O destino é Nova York.',
-        shots: [[14, [74, 15, 205], [96, 20, 150], [-6, 16, 40], [-4, 16, 10], 40], [12, [44, 5, 150], [58, 7, 96], [0, 20, 60], [0, 20, 20], 46], [12, [-21, 7.6, 172], [-19.6, 7.3, 122], [-5, 15, 60], [-3, 21, 30], 56]]
+        shots: [[14, [74, 15, 205], [96, 20, 150], [-6, 16, 40], [-4, 16, 10], 40], [12, [44, 5, 150], [58, 7, 96], [0, 20, 60], [0, 20, 20], 46], [12, [-19.8, 7.3, 142], [-19.4, 7.3, 124], [-3, 17, 40], [-3, 21, 30], 56]]
     },
     {
         id: 'escadaria', act: 'A bordo', kind: 'room', room: 'staircase', when: 'Convés A · primeira classe', title: 'A Grande Escadaria',
@@ -53,7 +53,7 @@ export const STORY = [
     {
         id: 'noite', act: 'A noite', kind: 'voyage', T: T_HIT - 480, rate: 12, when: '14 de abril · 23:32', title: 'Uma noite sem lua',
         text: 'O mar está liso como vidro. Sem ondas quebrando na base, um iceberg quase não se vê. Os vigias estão sem binóculos. O navio segue a 22 nós e meio.',
-        shots: [[13, [92, 8, 190], [74, 12, 140], [0, 16, 40], [0, 17, 10], 42], [13, [3.4, 33.5, 100], [2.4, 33.2, 101], [0, 27, 240], [0, 26, 260], 56]]
+        shots: [[13, [92, 8, 190], [74, 12, 140], [0, 16, 40], [0, 17, 10], 42], [13, [3.4, 33.5, 100], [2.4, 33.2, 101], [0, 19, 200], [0, 20, 230], 52]]
     },
     {
         id: 'iceberg', act: 'A noite', kind: 'voyage', T: T_HIT - 37, rate: 1, until: T_HIT + 32, when: '14 de abril · 23:39', title: '"Iceberg bem à frente!"',
@@ -87,7 +87,7 @@ export const STORY = [
     },
     {
         id: 'silencio', act: 'O naufrágio', kind: 'voyage', T: at(15, 2, 21), rate: 1, when: '15 de abril · 02:20', title: 'Dois graus abaixo de zero',
-        text: 'O navio levou duas horas e quarenta minutos para afundar. Na água a menos dois graus, poucos resistem mais do que meia hora. Morrem cerca de 1.496 pessoas. Só um bote volta a tempo.',
+        text: 'O navio levou duas horas e quarenta minutos para afundar. Na água a menos dois graus, poucos resistem mais do que meia hora. Morrem cerca de 1.496 pessoas. Dos vinte botes, só dois resgatam alguém da água.',
         shots: [[26, [-168, 3.6, 40], [-158, 4.6, 26], [-60, 5, -10], [-50, 9, -30], 46], [30, [140, 30, 90], [150, 60, 100], [0, 0, 0], [0, 0, -10], 50]]
     },
     {
@@ -129,7 +129,7 @@ export function shotsFor(T) {
 
 /** Passeios de câmera dos cômodos da história, no referencial de cada cômodo. */
 export const TOURS = {
-    staircase: [[13, [0, 1.62, -6.2], [0, 1.66, -3.2], [0, 2.3, 3], [0, 2.7, 3.4], 58], [11, [-3.4, 1.7, -2.6], [-1.6, 1.7, -2.2], [0, 2.8, 3.8], [0, 3.1, 3.8], 44], [12, [.4, 1.5, -2.6], [-.2, 1.5, -1.8], [0, 7.5, 1.2], [0, 7.9, .4], 66]],
+    staircase: [[13, [0, 1.62, -5.3], [0, 1.66, -3], [0, 2.3, 3], [0, 2.7, 3.4], 58], [11, [-3.4, 1.7, -2.6], [-1.6, 1.7, -2.2], [0, 2.8, 3.8], [0, 3.1, 3.8], 44], [12, [.4, 1.5, -2.6], [-.2, 1.5, -1.8], [0, 7.5, 1.2], [0, 7.9, .4], 66]],
     dining: [[14, [0, 1.62, 11], [0, 1.62, 7], [0, 1.5, 0], [0, 1.5, -4], 56], [13, [-4.4, 1.5, 5], [-2.8, 1.5, 4], [2, 1.2, -3], [3, 1.2, -3], 48]],
     third: [[16, [.5, 1.6, -1.5], [.3, 1.55, -1.1], [-.3, 1.1, 1.4], [.1, 1.2, 1.4], 70]],
     boiler: [[14, [0, 1.6, 0], [0, 1.6, 2.4], [2.2, 2.4, 10], [1.4, 2.2, 12], 58], [12, [-1.6, 1.5, 3], [-.6, 1.6, 4], [4, 2.2, 7], [4, 1.8, 7], 52]],

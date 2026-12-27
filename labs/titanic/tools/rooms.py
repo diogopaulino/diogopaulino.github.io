@@ -140,7 +140,7 @@ def staircase(K):
     zl = 3.1                                      # início do patamar
     ym = 1.706
     W0, W1, W2 = 1.55, 1.72, 3.1                  # meia largura central; faixa dos lances laterais
-    K.expo = 1.0
+    K.expo = .84
     xs = (-X, -W2, -W1, W1, W2, X)
     # ---- piso do Convés A (poço dos lances que descem ao B aberto dos dois lados)
     zo = .95

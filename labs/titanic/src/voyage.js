@@ -67,7 +67,13 @@ export async function createVoyage(renderer, opts) {
     const field = [['b', -900, 1500, 1.2], ['c', 700, 2300, 1.6], ['a', 1900, 600, 1.1], ['c', -2300, -700, 1.5], ['b', 1200, -1900, 1.4], ['a', -1500, 3600, 1.5], ['b', 420, 900, .7], ['c', -480, -620, .5]].map(([k, x, z, s], i) => { const g = createBerg(ice, k, scene); g.position.set(x, 0, z); g.scale.setScalar(s); g.rotation.y = i * 1.3; return g; });
     // lascas que caem no poço de proa e boiam em volta
     const iceMat = chipMaterial();
-    const chipGeo = ice.getObjectByName('chip_0').geometry ?? ice.getObjectByName('chip_0').children[0].geometry;
+    const chipNode = ice.getObjectByName('chip_0');
+    const chipMesh = chipNode.isMesh ? chipNode : chipNode.children[0];
+    chipMesh.updateWorldMatrix(true, false);
+    const chipGeo = plainGeometry(chipMesh);
+    chipGeo.center();
+    chipGeo.computeBoundingSphere();
+    chipGeo.scale(...Array(3).fill(.5 / chipGeo.boundingSphere.radius));
     const CH = 130;
     const chips = new THREE.InstancedMesh(chipGeo, iceMat, CH);
     chips.frustumCulled = false; chips.castShadow = true;
@@ -285,8 +291,9 @@ iceLamp.value.set(MID - 60, MID - 205, broken ? 0 : pw * state.night, sunk ? 0 :
             const t0 = a * 7;
             const t = ti - t0;
             q.setFromAxisAngle(tmp.set(b - .5, c - .5, .4).normalize(), e * 6 + (t > 0 && t < 1.6 ? t * 5 : 0));
-            if (i < 70) {                                                        // poço de proa, boreste: s ≈ 40–58 m, convés a +6,6
-                const land = new THREE.Vector3(-(4 + b * 8.5), 6.35 + s * .5, MID - (40 + c * 17));
+            if (i < 70) {                                                        // poço de proa, boreste: s ≈ 42–56 m, convés a +10,5
+                const lz = MID - (42 + c * 14);
+                const land = new THREE.Vector3(-(4 + b * 6.4), 10.44 + (lz - 80) * .02 + s * .2, lz);
                 if (t < 0) tmp.set(0, -90, 0);
                 else if (t < 1.6) tmp.set(-14 + (land.x + 14) * (t / 1.6), lerp(19, land.y, (t / 1.6) ** 2), land.z);
                 else tmp.copy(land);
@@ -381,13 +388,29 @@ iceLamp.value.set(MID - 60, MID - 205, broken ? 0 : pw * state.night, sunk ? 0 :
     return { scene, camera, sky, sea, ship, sun, state, update, berg, field, rockets, halos, stars, renderer, software, dispose() { sea.dispose(); sky.dispose(); } };
 }
 
+/** Malha comprimida (inteiros + matriz do nó) convertida para metros, para servir de instância. */
+function plainGeometry(mesh) {
+    const g = new THREE.BufferGeometry();
+    const src = mesh.geometry;
+    if (src.index) g.setIndex(src.index);
+    const v = new THREE.Vector3();
+    for (const [k, a] of Object.entries(src.attributes)) {
+        const out = new Float32Array(a.count * a.itemSize);
+        for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) out[i * a.itemSize + c] = a.getComponent(i, c);
+        g.setAttribute(k, new THREE.BufferAttribute(out, a.itemSize));
+    }
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld); p.setXYZ(i, v.x, v.y, v.z); }
+    return g;
+}
+
 function portMaterials() {
-    const C = { q_stone: [0xb7ae9d, .92, 'concrete', 3], q_brick: [0xb08a78, .9, 'brick', 2.4], q_roof: [0x70757a, .62, 'plates', 3], q_wood: [0xa58a68, .85, 'planks', 2], q_glass: [0x1b2228, .15], q_iron: [0x2a2d30, .6], q_white: [0xd9d4c6, .7, 'plates', 4], c_black: [0x121316, .5, 'plates', 5], c_white: [0xe9e5da, .55, 'plates', 5], c_red: [0x9a3a2a, .55, 'plates', 5], c_top: [0x111112, .7], c_deck: [0xffffff, .8, 'planks', 2], c_boot: [0x6a2620, .7, 'plates', 5], c_mast: [0xb98b4e, .6], c_win: [0xffc070, .4] };
+    const C = { q_stone: [0xb7ae9d, .92, 'concrete', 3], q_brick: [0xb08a78, .9, 'brick', 2.4], q_roof: [0x70757a, .62, 'plates', 3], q_wood: [0xa58a68, .85, 'planks', 2], q_glass: [0x1b2228, .15], q_iron: [0x2a2d30, .6], q_white: [0xd9d4c6, .7, 'plates', 4], c_black: [0x0c0d0f, .82, 'plates', 5], c_white: [0xe9e5da, .55, 'plates', 5], c_red: [0x9a3a2a, .55, 'plates', 5], c_top: [0x111112, .7], c_deck: [0xffffff, .8, 'planks', 2], c_boot: [0x6a2620, .7, 'plates', 5], c_mast: [0xb98b4e, .6], c_win: [0xffc070, .4] };
     const cache = {};
     return (n) => {
         if (cache[n]) return cache[n];
         const [color, roughness, t, s] = C[n] ?? [0x888888, .7];
-        const m = cache[n] = new THREE.MeshStandardMaterial({ color, roughness });
+        const m = cache[n] = n === 'c_black' ? new THREE.MeshPhysicalMaterial({ color, roughness, specularIntensity: .12 }) : new THREE.MeshStandardMaterial({ color, roughness });
         if (t) { m.normalMap = tex(t + '_n', s); if (t !== 'plates') m.map = tex(t + '_d', s, true); else m.normalScale.setScalar(.5); }
         return m;
     };

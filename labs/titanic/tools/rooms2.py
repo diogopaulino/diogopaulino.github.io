@@ -517,16 +517,15 @@ def third(K):
             with K.at(T(sx * (X - .38), lvl, .3)):
                 for z in (-.98, .98):
                     for x in (-.34, .34):
-                        K.cyl('white', x, -lvl if lvl < 1 else -.95, z, .018, lvl + .45 if lvl < 1 else 1.3, 10)
+                        K.cyl('white', x, -lvl if lvl < 1 else -.95, z, .018, lvl if lvl < 1 else 1.3, 16)
                     K.tube('white', [(-.34, .38, z), (0, .42, z), (.34, .38, z)], .013, 8)
                     for x in (-.17, 0, .17):
                         K.rod('white', (x, 0, z), (x, .4, z), .008, 6)
                 for x in (-.34, .34):
                     K.box('white', x, .0, 0, .03, .07, 1.96, .005)
                 K.box('white', -sx * .35, .13, 0, .025, .14, 1.9, .008)
-                F.cushion(K, 'linen', 0, .02, 0, .64, .16, 1.88); F.cushion(K, 'blanket', 0, .06, .22, .67, .15, 1.36); F.cushion(K, 'linen', 0, .14, -.72, .5, .12, .3)
-                K.quad('linen', (-.335, .205, -.42), (-.335, .205, -.26), (.335, .205, -.26), (.335, .205, -.42))
-                star = [(math.cos(a) * r, .222, .35 + math.sin(a) * r) for a, r in zip(np.linspace(0, TAU, 11)[:-1], [.11, .046] * 5)]
+                F.bunk_bed(K, .17)
+                star = [(math.cos(a) * r, .1895, .35 + math.sin(a) * r) for a, r in zip(np.linspace(0, TAU, 11)[:-1], [.11, .046] * 5)]
                 K.poly('linen', star[::-1])
             K.colbox(sx * (X - .38), 1, .3, .74, 2, 2)
     with K.at(T(0, 0, Z - .24), R('y', PI)):

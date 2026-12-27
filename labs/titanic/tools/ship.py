@@ -488,7 +488,7 @@ def cowl(x, y, z, r=.36, h=2.2, dirz=1, mat='white_s'):
     for k, o in ((1.035, 0), (1.05, .02), (1.03, .04), (.985, .03)):
         P_.append(list(m + (e - m) * k + np.array([0, 0, dirz * o]) * r * 2.4))
     K.grid(mat, P_, flip=dirz < 0)
-    K.grid('cowl_in', [[q + np.array([0, 0, 0]) for q in r_] for r_ in P_[5:]], flip=dirz > 0)
+    K.grid('cowl_in', [[np.mean(r_, 0) + (np.array(q) - np.mean(r_, 0)) * .965 for q in r_] for r_ in P_[5:n + 1]] + [P_[-1]], flip=dirz > 0)
 
 
 rr = random.Random(7)
@@ -718,10 +718,10 @@ def boat_shell(k, ln, bm, dp, white='boat', strakes=9):
         g = [np.array(pt(i / ns, 1)) * np.array([sx, 1, 1]) for i in range(ns + 1)]
         k.tube('boat', g, .045, 10)
         lp = []                                                              # cabo de salvamento em festão: sete voltas presas ao verdugo
-        for i in range(7 * 10 + 1):
-            t = .09 + .82 * i / 70; q = np.array(pt(t, 1 - .06 - .2 * abs(math.sin(math.pi * i / 10)) ** .8))
+        for i in range(7 * 18 + 1):
+            t = .09 + .82 * i / 126; q = np.array(pt(t, 1 - .06 - .2 * abs(math.sin(math.pi * i / 18)) ** .8))
             lp.append((sx * (q[0] + .035), q[1], q[2]))
-        k.tube('rope', lp, .011, 6)
+        k.tube('rope', lp, .011, 8)
     for t in (.2, .32, .44, .56, .68, .8):
         w = pt(t, .72)[0]
         k.box('boat_in', 0, dp * .62, (t - .5) * ln, w * 2 - .05, .04, .24)

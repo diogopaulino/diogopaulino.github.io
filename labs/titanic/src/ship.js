@@ -162,7 +162,7 @@ export async function createShip() {
         const roofed = b.n === 'A' || b.n === 'B';
         const home = roofed ? new THREE.Vector3(b.side * 3.6, 21.3, MID - 62) : col ? new THREE.Vector3(b.side * 10.6, 18.6, MID - s) : new THREE.Vector3(b.side * (half(s) - (cut ? -.2 : 1.7)), 18.36 + (cut ? 1.2 : .75), MID - s);
         g.position.copy(home);
-        const falls = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3)), new THREE.LineBasicMaterial({ color: 0xb8a67c }));
+        const falls = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3)), new THREE.LineBasicMaterial({ color: 0x4a412c }));
         falls.frustumCulled = false;
         falls.visible = false;
         group.add(falls);

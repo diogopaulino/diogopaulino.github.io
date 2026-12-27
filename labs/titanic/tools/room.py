@@ -51,12 +51,13 @@ Room.ph = ph
 
 
 def bmats():
+    """Materiais do bake. Metal entra como difuso: o que se grava é a irradiância que chega, e metal puro não teria nenhuma."""
     for k, m in MATS.items():
         t = m.get('t')
         p = TEXD + f'{t}_d.webp' if t else None
         if p and not os.path.exists(p):
             p = None
-        if 'e' in m:
+        if 'e' in m and not m.get('r'):
             mats.make(k, m['c'], emit=0 if k in ('bulb',) else m['e'], tex=None)
             if p:
                 nt = bpy.data.materials[k].node_tree
@@ -65,7 +66,7 @@ def bmats():
                 em = next(n for n in nt.nodes if n.type == 'EMISSION')
                 nt.links.new(uv.outputs[0], im.inputs[0]); nt.links.new(im.outputs[0], em.inputs[0])
         else:
-            mats.make(k, m['c'], m.get('r', .6) if not m.get('arm') else .5, 0 if m.get('arm') else m.get('m', 0), tex=p, scale=1 / m.get('s', 1), alpha=m.get('g', 1))
+            mats.make(k, m['c'], max(.5, m.get('r', .6)), 0, tex=p, scale=1 / m.get('s', 1), alpha=m.get('g', 1))
 
 
 def components(G):
@@ -143,7 +144,8 @@ def scene(r, split):
         o = link(bpy.data.objects.new('sun', l))
         from mathutils import Vector
         o.rotation_euler = Vector(b3([d])[0]).to_track_quat('-Z', 'Y').to_euler()
-    orient(list(st.values()), True)
+    eyes = [l[:3] for l in r.lamps] + [(p['p'][0], p['p'][1] + 1.5, p['p'][2]) for p in r.portals + r.notes] + [(r.spawn[0], r.spawn[1] + 1.6, r.spawn[2])]
+    orient(list(st.values()), True, eyes=b3(eyes))
     return s, st, pm
 
 
@@ -199,6 +201,21 @@ def vbake(obj, spp):
     s.render.bake.target = 'IMAGE_TEXTURES'
     v = np.empty(len(me.loops) * 4, np.float32); a.data.foreach_get('color', v)
     v = v.reshape(-1, 4)[:, :3]
+    # canto enfiado em outra peça mede zero e mancharia a face toda: herda parte da luz dos cantos livres
+    st = np.empty(len(me.polygons), np.int32); me.polygons.foreach_get('loop_start', st)
+    ct = np.empty(len(me.polygons), np.int32); me.polygons.foreach_get('loop_total', ct)
+    lum = v.mean(1); fm = np.repeat(np.maximum.reduceat(lum, st), ct); ok = lum >= .3 * fm
+    fa = np.stack([np.add.reduceat(np.where(ok, v[:, i], 0), st) for i in range(3)], 1) / np.maximum(1, np.add.reduceat(ok.astype(int), st))[:, None]
+    v = np.where(ok[:, None], v, v * .35 + np.repeat(fa, ct, 0) * .65).astype(np.float32)
+    ck = [i for i, m in enumerate(me.materials) if m and m.name in ('clock', 'clock_face', 'dial')]
+    if ck:                                                                 # mostrador: borda sob o aro e centro sob os ponteiros; usa a luz da caixa em volta
+        from scipy.spatial import cKDTree
+        mi = np.empty(len(me.polygons), np.int32); me.polygons.foreach_get('material_index', mi)
+        vi = np.empty(len(me.loops), np.int32); me.loops.foreach_get('vertex_index', vi)
+        co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)[vi]
+        d = np.isin(np.repeat(mi, ct), ck); g = ~d & (v.mean(1) > .02)
+        if d.any() and g.any():
+            v[d] = v[g][cKDTree(co[g]).query(co[d], k=min(80, int(g.sum())))[1]].mean(1)
     # média por vértice+normal suaviza o ruído
     vi = np.empty(len(me.loops), np.int32); me.loops.foreach_get('vertex_index', vi)
     nm = np.array([l[:] for l in (c.vector for c in me.corner_normals)])
@@ -237,7 +254,7 @@ def bake_room(r, out, N, spp):
     log('uv', len(S_.data.polygons))
     if os.environ.get('REUSE') and os.path.exists(f'{out}/{r.name}.json'):               # mesma malha, mesmo desdobramento: aproveita o lightmap
         scale = json.load(open(f'{out}/{r.name}.json'))['scale']
-        s.cycles.max_bounces = s.cycles.diffuse_bounces = 5
+        bakekit.light_setup(spp, r.world, r.wstr, 5)
     else:
         a = bakekit.bake(S_, 'LM', N, spp, world=r.world, strength=r.wstr, bounces=5)[..., :3]
         log('lightmap', a.max(), np.percentile(a, 99))

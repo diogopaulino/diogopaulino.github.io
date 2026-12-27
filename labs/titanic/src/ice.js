@@ -34,7 +34,7 @@ function material(name) {
                 reflectedLight.indirectDiffuse *= mix(vec3(iceAO), vec3(1.), .25*vec3(.3, .75, 1.)); reflectedLight.indirectSpecular *= iceAO*iceAO;
                 reflectedLight.directDiffuse *= mix(.7, 1., iceAO);
                 { vec3 lw = vec3(-14.2, clamp(vIW.y, 4., 17.), clamp(vIW.z, uLamp.y, uLamp.x)) - vIW; float ld = length(lw); vec3 nw = inverseTransformDirection(normal, viewMatrix);
-                  float wrap = max(0., (dot(nw, lw/ld) + .35)/1.35); reflectedLight.directDiffuse += diffuseColor.rgb*vec3(1., .66, .36)*uLamp.z*uLamp.w*wrap*iceAO*1.5/(ld + 4.)*smoothstep(170., 10., ld); }`);
+                  float wrap = max(0., (dot(nw, lw/ld) + .7)/1.7); reflectedLight.directDiffuse += diffuseColor.rgb*vec3(1., .77, .54)*uLamp.z*uLamp.w*wrap*wrap*iceAO*1.25/(ld + 4.)*smoothstep(170., 10., ld); }`);
     };
     return cache[name] = m;
 }
