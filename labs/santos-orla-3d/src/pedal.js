@@ -50,7 +50,7 @@ export class Pedal {
         this.elapsed = this.faults = this.next = 0;
         this.feedbackUntil = 0;
         this.showGate();
-        this.title.textContent = matchMedia('(pointer: coarse)').matches ? 'Empurre o controle para pedalar' : 'W pedala · Shift acelera · A/D viram';
+        this.title.textContent = matchMedia('(pointer: coarse)').matches ? 'Empurre o controle para pedalar' : '↑ pedala · Shift acelera · ← → viram';
         this.clock.textContent = '0:00.0';
         this.meter.style.transform = 'scaleX(0)';
     }

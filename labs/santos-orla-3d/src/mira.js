@@ -1,26 +1,26 @@
 /**
  * Olhar e andar com o mouse ou com os dedos.
  *
- * Mouse: clicar na cena prende o cursor (Pointer Lock) e mover o mouse vira a vista, como em
- *   jogo de tiro: Δângulo = 0,0022 rad/px × sensibilidade. O primeiro Esc é do navegador e só
- *   solta o cursor; outro clique prende de novo. Sem Pointer Lock (iframe, navegador antigo) o
- *   arrasto faz o mesmo papel. Com o cursor preso, clicar abre a história do que está no centro.
+ * Mouse: o cursor fica livre e a câmera só vira enquanto se arrasta a cena,
+ *   Δângulo = 0,0045 rad/px × sensibilidade. Clicar sem arrastar abre a história do lugar.
  * Toque: a metade esquerda anda e o resto da tela olha, ao mesmo tempo.
  *   Stick: nasce onde o polegar encosta e tem raio R = 52 px; a força é a distância / R. Para
  *   cima além de 1,35 R dispara; passou de 1,6 R, a base vem atrás do dedo.
  *   Olhar: 0,0062 rad/px × sensibilidade × ganho; o ganho vai de 1 a 1,9 com a rapidez do
  *   gesto, para dar meia-volta num deslize só e ainda mirar fino devagar.
  *   Encostar sem arrastar é clique na cena.
+ * Vertical: vale 0,4 da horizontal e desconta metade dela, |dy| − 0,5·|dx|, para um arrasto de
+ *   lado não subir nem descer a vista.
+ * Suavização: o giro pedido é entregue aos poucos, 1 − e^(−16·dt) do que falta por quadro.
  */
 import { clamp } from '../../shared/gfx/core.js';
 
-const MOUSE = 0.0022;
 const DRAG = 0.0045;
 const TOUCH = 0.0062;
+const VERTICAL = 0.4;
+const EASE = 16;
 const R = 52;
 const SLOP = 12;
-
-const finePointer = () => matchMedia('(pointer: fine)').matches;
 
 export class Aim {
     constructor(app) {
@@ -29,20 +29,13 @@ export class Aim {
         this.stick = document.getElementById('moveStick');
         this.knob = document.getElementById('moveKnob');
         this.hands = new Map(); // pointerId → { kind, x, y, ox, oy, moved, t }
-        this.wanted = false;
+        this.yaw = this.pitch = 0; // giro pedido e ainda não entregue (rad)
         const c = this.canvas;
         c.addEventListener('pointerdown', this.down);
         c.addEventListener('pointermove', this.move);
         for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) c.addEventListener(type, this.up);
         // o clique que o navegador manda depois do toque cairia na ficha recém-aberta e a fecharia
         c.addEventListener('touchend', (event) => { if (event.cancelable) event.preventDefault(); }, { passive: false });
-        document.addEventListener('mousemove', this.mouse);
-        document.addEventListener('pointerlockchange', this.change);
-        document.addEventListener('pointerlockerror', () => { this.wanted = false; });
-    }
-
-    get locked() {
-        return document.pointerLockElement === this.canvas;
     }
 
     get walking() {
@@ -50,47 +43,32 @@ export class Aim {
         return app.state === 'playing' && !app.paused && app.rig.phase === 'walk';
     }
 
-    /** Prende o cursor. Precisa vir de um gesto; o navegador recusa logo depois de um Esc. */
-    lock() {
-        if (this.locked || !finePointer() || !this.canvas.requestPointerLock) return;
-        this.wanted = true;
-        const asked = this.canvas.requestPointerLock();
-        asked?.catch?.(() => { this.wanted = false; });
-    }
-
-    release() {
-        this.wanted = false;
-        if (this.locked) document.exitPointerLock();
-    }
-
-    change = () => {
-        document.documentElement.classList.toggle('is-aiming', this.locked);
-        if (this.locked) return;
-        if (this.wanted && this.walking) this.app.ui.setHint('Clique na cena para voltar a olhar com o mouse · Esc pausa', 6000);
-        this.wanted = false;
-    };
-
     turn(dx, dy, gain) {
-        const { player, rig, settings } = this.app;
-        const k = gain * settings.sens;
-        player.turnLook(-dx * k);
-        rig.tilt(dy * k);
+        const k = gain * this.app.settings.sens;
+        this.yaw -= dx * k;
+        this.pitch += Math.sign(dy) * Math.max(0, Math.abs(dy) - 0.5 * Math.abs(dx)) * k * VERTICAL;
     }
 
-    mouse = (event) => {
-        if (!this.locked || !this.walking) return;
-        // alguns navegadores soltam um salto de centenas de px ao prender o cursor
-        this.turn(clamp(event.movementX, -160, 160), clamp(event.movementY, -160, 160), MOUSE);
-    };
+    /** Entrega à câmera uma parte do giro pedido. */
+    update(dt) {
+        const k = 1 - Math.exp(-EASE * dt);
+        const yaw = this.yaw * k;
+        const pitch = this.pitch * k;
+        this.yaw -= yaw;
+        this.pitch -= pitch;
+        this.app.player.turnLook(yaw);
+        this.app.rig.tilt(pitch);
+    }
+
+    /** Mão fechada no cursor enquanto se arrasta. */
+    grab() {
+        this.canvas.classList.toggle('is-grabbed', [...this.hands.values()].some((h) => h.kind === 'look'));
+    }
 
     down = (event) => {
         const { app } = this;
         if (app.rig?.phase === 'intro') {
             app.rig.skipIntro();
-            return;
-        }
-        if (this.locked) {
-            if (event.button === 0 && this.walking) app.clickCentre();
             return;
         }
         const mouse = event.pointerType === 'mouse';
@@ -103,6 +81,7 @@ export class Aim {
         const y = event.clientY;
         this.hands.set(event.pointerId, { kind: thumb ? 'move' : 'look', x, y, ox: x, oy: y, moved: 0, t: event.timeStamp });
         this.canvas.setPointerCapture?.(event.pointerId);
+        this.grab();
         if (thumb) this.place(x, y);
     };
 
@@ -144,15 +123,18 @@ export class Aim {
         const h = this.hands.get(event.pointerId);
         if (!h) return;
         this.hands.delete(event.pointerId);
+        this.grab();
         if (h.kind === 'move') this.rest();
         if (event.type !== 'pointerup' || h.moved > SLOP) return;
-        if (event.pointerType === 'mouse' && this.walking && this.canvas.requestPointerLock) this.lock();
+        if (this.app.coachT >= 0) this.app.dismissCoach();
         else this.app.tapScene(event.clientX, event.clientY);
     };
 
     /** Solta os dedos (pausa, troca de modo). */
     clear() {
         this.hands.clear();
+        this.yaw = this.pitch = 0;
+        this.grab();
         this.rest();
     }
 
