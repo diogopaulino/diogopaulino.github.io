@@ -137,10 +137,32 @@ export class GameAudio {
         src.stop(time + dur + 0.02);
     }
 
-    jump(kind = 1) {
-        const base = [0, 523, 659, 784, 988][kind] || 523;
-        this._beep(base, 0.02, 0.1, 'square');
-        this._beep(base * 1.33, 0.07, 0.08, 'square');
+    /** Cada pulo tem sua altura; os mais altos ganham uma nota a mais. */
+    jump(kind = 'single') {
+        const [base, steps] = {
+            single: [523, 2], double: [659, 2], triple: [784, 4], long: [587, 3],
+            back: [698, 3], side: [698, 3], wall: [622, 2], roll: [466, 2]
+        }[kind] || [523, 2];
+        for (let i = 0; i < steps; i++) this._beep(base * 1.26 ** i, 0.02 + i * 0.05, 0.1, 'square');
+    }
+
+    strike() {
+        this._noise(this.ctx?.currentTime ?? 0, 0.07, 0.16, 1400);
+        this._beep(262, 0.01, 0.06, 'triangle');
+    }
+
+    dive() {
+        this._noise(this.ctx?.currentTime ?? 0, 0.18, 0.1, 900);
+        this._beep(440, 0.01, 0.07, 'square');
+        this._beep(330, 0.07, 0.06, 'square');
+    }
+
+    grab() {
+        this._beep(392, 0.01, 0.08, 'triangle');
+    }
+
+    skid() {
+        this._noise(this.ctx?.currentTime ?? 0, 0.16, 0.09, 2600);
     }
 
     pound() {
@@ -153,10 +175,21 @@ export class GameAudio {
         this._beep(1318, 0.07, 0.09, 'square');
     }
 
-    red() {
-        this._beep(784, 0.01, 0.1, 'square');
-        this._beep(1174, 0.08, 0.1, 'square');
-        this._beep(1568, 0.16, 0.08, 'square');
+    /** A escala sobe a cada moeda vermelha: dá para saber de ouvido quantas faltam. */
+    red(n = 1) {
+        const note = 72 + [0, 2, 4, 5, 7, 9, 11, 12][Math.min(8, Math.max(1, n)) - 1];
+        this._beep(midi(note), 0.01, 0.1, 'square');
+        this._beep(midi(note + 7), 0.08, 0.1, 'square');
+        this._beep(midi(note + 12), 0.16, 0.08, 'square');
+    }
+
+    /** A estrela apareceu em algum lugar da ilha. */
+    reveal() {
+        [76, 79, 83, 88].forEach((n, i) => this._beep(midi(n), 0.05 + i * 0.12, 0.09, 'triangle'));
+    }
+
+    sign() {
+        this._beep(880, 0.01, 0.05, 'triangle');
     }
 
     star() {

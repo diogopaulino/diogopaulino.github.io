@@ -63,7 +63,6 @@ Os tempos são de sessões iniciadas diretamente em 1280 × 800. A coluna de car
 | Retro Snake | Liguei o direcional e o analógico à fila de curvas. Filtrei repetições do teclado para preservar a ordem das viradas e evitar uma segunda pausa. | 43 → 45 | 16,7 → 16,8 |
 | Jungle Run | Separei salto, corrida e escalada entre tela e controle físico. O toque no cenário também prepara o salto. O roteiro completou quatro fases e entrou na quinta. | 164 → 196 | 16,8 → 16,7 |
 | Claude Bros | Mantive movimento e salto enquanto ao menos um dedo segura o botão. Tratei a perda da captura do toque, inclusive quando o navegador recusa a captura inicial. | 317 → 323 | 16,8 → 16,7 |
-| Kong Kong | Preservei o comando do segundo dedo e separei a pressão contínua do impulso de pular, subir ou rolar. Limpei os estados visuais ao interromper o gesto. | 32 → 33 | 16,7 → 16,8 |
 | Jurassic | Acrescentei direção e câmera analógicas, aceleração e freio proporcionais nos gatilhos, freio de mão, faróis e observação. O gesto do segundo dedo deixou de deslocar o primeiro. | 41 → 48 | 16,7 → 16,7 |
 | A Jornada do Anel | Separei os analógicos de movimento e câmera. A pula, B ataca e X interage. Durante um diálogo o botão avança a conversa sem preparar um salto. Nomeei os capítulos para leitores de tela. | 149 → 142 | 16,7 → 16,7 |
 | A Menina da Lanterna | A aciona a luz e X interage. Corrigi a corrida presa, limpei os comandos da pausa e ampliei os botões de som e pausa. Cada capítulo anuncia a ordem e o título. | 80 → 82 | 16,7 → 16,7 |
