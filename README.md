@@ -106,7 +106,7 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 | :--- | :--- |
 | 🎼 **[Partitura: Maestro Quest](https://diogopaulino.com.br/labs/partitura/)** | Aprendizado gamificado de partituras |
 | 🎹 **[Piano](https://diogopaulino.com.br/labs/piano/)** | Piano de 4 oitavas com timbre realista, sustain, multitoque e MIDI |
-| 📻 **[Winamp JS](https://diogopaulino.com.br/labs/winamp/)** | Nostalgia pura: player estilo Winamp 2.x |
+| 📻 **[Winamp JS](https://diogopaulino.com.br/labs/winamp/)** | O Winamp 2.91 de volta, pixel a pixel: janelas que encaixam, equalizador, playlist e skins `.wsz` |
 | ✨ **[Pulsar](https://diogopaulino.com.br/labs/pulsar/)** | Constelação musical — orbes pulsam no BPM, altura é nota, posição é o tempo |
 
 ---
