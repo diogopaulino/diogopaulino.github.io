@@ -2,7 +2,7 @@
     'use strict';
 
     const html = document.documentElement;
-    const THEME_CORE_URL = '/assets/js/theme.js?v=2';
+    const THEME_CORE_URL = '/assets/js/theme.js?v=3';
     const SLOT_SELECTOR = '[data-slot]';
     const HEADER_SELECTOR = '[data-lab-header]';
     const FOOTER_SELECTOR = '[data-lab-footer]';
@@ -548,6 +548,9 @@
                 if (!muted) tone({ freq: 880, duration: 0.07, gain: 0.14 });
             });
 
+            // Clicar no som não dá foco ao botão: senão o próximo Espaço alternaria o som em vez de jogar.
+            btn.addEventListener('mousedown', (event) => event.preventDefault());
+
             listeners.add(sync);
             sync();
             host.appendChild(btn);
@@ -711,6 +714,7 @@
                 }
                 // Uma exceção num quadro não pode matar o laço (o jogo congelaria
                 // sem saída). Registra a primeira e segue no próximo quadro.
+                const current = id;
                 try {
                     onFrame(now);
                 } catch (err) {
@@ -719,6 +723,8 @@
                         console.error('[LabRuntime] erro no quadro:', err);
                     }
                 }
+                // stop() e start() dentro do quadro já agendaram o próximo.
+                if (id !== null && id !== current) return;
                 id = wantsRun && !document.hidden ? requestAnimationFrame(tick) : null;
             }
 
@@ -745,7 +751,7 @@
                             cancelAnimationFrame(id);
                             id = null;
                         }
-                    } else if (wantsRun) {
+                    } else if (wantsRun && id === null) {
                         id = requestAnimationFrame(tick);
                     }
                 });
