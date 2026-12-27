@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="pt-br" data-theme="dark">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+        content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#0b1024">
+    <title>Boreal e o Filho do Sol — aventura de voo em 3D | Diogo Paulino</title>
+    <meta name="description"
+        content="Voe com Boreal, guardiã das auroras, entre São Paulo, Rio, Tóquio, Paris e a órbita da Terra para levar o Filho do Sol de volta para casa. Um jogo 3D de Diogo Paulino.">
+    <link rel="canonical" href="https://diogopaulino.com.br/labs/boreal/">
+    <meta name="author" content="Diogo Paulino">
+    <meta name="robots" content="index, follow">
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/labs/marks/boreal.svg">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Diogo Paulino · Labs">
+    <meta property="og:url" content="https://diogopaulino.com.br/labs/boreal/">
+    <meta property="og:title" content="Boreal e o Filho do Sol — aventura de voo em 3D | Diogo Paulino">
+    <meta property="og:description"
+        content="Cinco capítulos de voo livre entre arranha-céus: solte fagulhas, reacenda o Rio, segure a chuva de plasma e abra a estrada até o Sol.">
+    <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/boreal.jpg">
+    <meta property="og:image:alt" content="Boreal voa sobre a cidade com duas fitas de aurora presas aos ombros">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="800">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:locale" content="pt_BR">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Boreal e o Filho do Sol — aventura de voo em 3D | Diogo Paulino">
+    <meta name="twitter:description"
+        content="Cinco capítulos de voo livre entre arranha-céus: solte fagulhas, reacenda o Rio, segure a chuva de plasma e abra a estrada até o Sol.">
+    <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/boreal.jpg">
+    <meta name="twitter:image:alt" content="Boreal voa sobre a cidade com duas fitas de aurora presas aos ombros">
+
+    <link rel="stylesheet" href="/assets/fonts/syne/font.css">
+    <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
+    <link rel="stylesheet" href="../shared/loading.css">
+    <link rel="stylesheet" href="/assets/css/tokens.css">
+    <link rel="stylesheet" href="/labs/shared.css?v=20">
+    <link rel="stylesheet" href="style.css?v=1">
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "/labs/shared/vendor/three-0.185.1/build/three.module.min.js",
+            "three/addons/": "/labs/shared/vendor/three-0.185.1/examples/jsm/"
+        }
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebApplication",
+          "name": "Boreal e o Filho do Sol",
+          "url": "https://diogopaulino.com.br/labs/boreal/",
+          "description": "Aventura de voo 3D no navegador: Boreal, guardiã das auroras, cruza São Paulo, Rio, Tóquio, Paris e a órbita da Terra para levar o Filho do Sol de volta para casa.",
+          "applicationCategory": "GameApplication",
+          "operatingSystem": "Any",
+          "inLanguage": "pt-BR",
+          "isAccessibleForFree": true,
+          "author": {
+            "@type": "Person",
+            "name": "Diogo Paulino",
+            "url": "https://diogopaulino.com.br/"
+          },
+          "image": "https://diogopaulino.com.br/labs/previews/full/boreal.jpg"
+        },
+        {
+          "@type": "BreadcrumbList",
+          "itemListElement": [
+            { "@type": "ListItem", "position": 1, "name": "Diogo Paulino", "item": "https://diogopaulino.com.br/" },
+            { "@type": "ListItem", "position": 2, "name": "Labs", "item": "https://diogopaulino.com.br/labs/" },
+            { "@type": "ListItem", "position": 3, "name": "Boreal e o Filho do Sol", "item": "https://diogopaulino.com.br/labs/boreal/" }
+          ]
+        }
+      ]
+    }
+    </script>
+</head>
+
+<body data-state="boot">
+    <main class="game-shell">
+        <header data-lab-header data-fullscreen data-title="Boreal" data-back-label="Labs">
+            <template data-slot="logo">
+                <div class="app-logo">
+                    <img class="lab-mark" src="/labs/marks/boreal.svg" width="24" height="24" alt="">
+                    <span>Boreal</span>
+                </div>
+            </template>
+        </header>
+
+        <section id="stage" class="stage" aria-label="Boreal e o Filho do Sol, jogo de voo em 3D">
+            <canvas id="scene" aria-label="Boreal voando sobre a cidade"></canvas>
+            <div id="stickBase" class="stick" hidden aria-hidden="true"><i id="stickKnob"></i></div>
+        </section>
+
+        <div id="flash" class="flash" aria-hidden="true"></div>
+
+        <div id="hud" class="hud" hidden>
+            <div id="marks" class="marks" aria-hidden="true"></div>
+            <div id="reticle" class="reticle" aria-hidden="true"></div>
+            <div id="lock" class="lock" aria-hidden="true" hidden></div>
+
+            <div class="goal" role="status" aria-live="polite">
+                <p><span id="goalText"></span> <b id="goalCount"></b></p>
+                <div id="goalBar" class="goal-bar" hidden><span id="goalBarName"></span><i id="goalFill" class="fill"></i></div>
+                <b id="timer" class="timer" hidden></b>
+            </div>
+
+            <div class="vitals">
+                <p class="gauge"><b id="speed">0</b> km/h <span id="height"></span></p>
+                <div class="bar bar--health"><span>Vida</span><i id="healthFill" class="fill"></i></div>
+                <div class="bar bar--energy"><span>Aurora</span><i id="energyFill" class="fill"></i></div>
+            </div>
+
+            <div class="pad" aria-label="Comandos de toque">
+                <button class="pad-btn pad-btn--field" type="button" data-hold="field">Campo</button>
+                <button class="pad-btn pad-btn--hover" type="button" data-hold="hover">Pairar</button>
+                <button class="pad-btn pad-btn--pulse" type="button" data-hold="pulse">Pulso</button>
+                <button class="pad-btn pad-btn--boost" type="button" data-hold="boost">Turbo</button>
+            </div>
+
+            <div class="tools">
+                <button id="muteBtn" class="tool" type="button" title="Som (M)" aria-label="Desligar o som">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="wave" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path class="cut" d="m16 9.5 5 5m0-5-5 5"/></svg>
+                </button>
+                <button id="pauseButton" class="tool" type="button" title="Pausa (Esc)" aria-label="Pausar">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+                </button>
+            </div>
+        </div>
+
+        <div id="cine" class="cine" hidden>
+            <div id="titleCard" class="title-card" hidden>
+                <p id="cardKicker"></p>
+                <h2 id="cardTitle"></h2>
+            </div>
+            <button id="skipButton" class="skip" type="button">Pular</button>
+        </div>
+
+        <p id="subtitle" class="subtitle-line" role="status" aria-live="polite" hidden><b id="speaker"></b><span id="line"></span></p>
+
+        <div id="intro" class="overlay overlay--menu" hidden>
+            <div class="menu">
+                <h1>Boreal <span>e o Filho do Sol</span></h1>
+                <p class="lede">Uma criança feita de luz caiu na Terra e bebe o brilho das cidades. Só a guardiã das auroras chega perto dela.</p>
+                <div id="chapterList" class="chapters" role="group" aria-label="Capítulos"></div>
+                <p id="chapterBlurb" class="blurb"></p>
+                <div class="actions">
+                    <button id="startButton" class="primary" type="button">Voar</button>
+                    <button id="freeButton" class="ghost" type="button">Voo livre</button>
+                    <button id="muteMenu" class="tool" type="button" aria-label="Desligar o som">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="wave" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path class="cut" d="m16 9.5 5 5m0-5-5 5"/></svg>
+                    </button>
+                </div>
+                <details>
+                    <summary>Comandos e ajustes</summary>
+                    <dl class="keys only-keys">
+                        <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>dirigir, ou arraste o mouse</dd></div>
+                        <div><dt><kbd>Shift</kbd></dt><dd>turbo</dd></div>
+                        <div><dt><kbd>Espaço</kbd></dt><dd>pulso</dd></div>
+                        <div><dt><kbd>E</kbd></dt><dd>campo magnético</dd></div>
+                        <div><dt><kbd>Q</kbd></dt><dd>pairar</dd></div>
+                        <div><dt><kbd>C</kbd></dt><dd>câmera</dd></div>
+                    </dl>
+                    <p class="only-touch">Arraste na metade esquerda para dirigir. Turbo, pulso, campo e pairar ficam à direita.</p>
+                    <div class="settings">
+                        <label>Qualidade
+                            <select id="qualitySelect">
+                                <option value="auto">Automática</option>
+                                <option value="low">Leve</option>
+                                <option value="medium">Equilibrada</option>
+                                <option value="high">Máxima</option>
+                            </select>
+                        </label>
+                        <label>Volume <input class="volume" type="range" min="0" max="100"></label>
+                        <label class="check"><input id="invertCheck" type="checkbox"> Inverter o eixo vertical</label>
+                    </div>
+                </details>
+            </div>
+        </div>
+
+        <div id="pauseOverlay" class="overlay" hidden>
+            <div class="card" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+                <h2 id="pauseTitle">Pausa</h2>
+                <p id="pauseStats"></p>
+                <div class="stack">
+                    <button id="resumeButton" class="primary" type="button">Continuar</button>
+                    <button id="restartButton" class="ghost" type="button">Recomeçar o capítulo</button>
+                    <button id="menuButton" class="ghost" type="button">Voltar ao menu</button>
+                </div>
+                <label class="card-volume">Volume <input class="volume" type="range" min="0" max="100"></label>
+            </div>
+        </div>
+
+        <div id="victoryOverlay" class="overlay overlay--soft" hidden>
+            <div class="card" role="dialog" aria-modal="true" aria-labelledby="doneTitle">
+                <p id="doneStars" class="stars" role="img"></p>
+                <h2 id="doneTitle"></h2>
+                <p id="doneText"></p>
+                <div class="stack">
+                    <button id="nextButton" class="primary" type="button"><span id="nextLabel"></span></button>
+                    <button id="againButton" class="ghost" type="button">Voar de novo</button>
+                    <button id="doneMenuButton" class="ghost" type="button">Voltar ao menu</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="defeatOverlay" class="overlay" hidden>
+            <div class="card" role="dialog" aria-modal="true" aria-labelledby="failTitle">
+                <h2 id="failTitle"></h2>
+                <p id="failText"></p>
+                <div class="stack">
+                    <button id="retryButton" class="primary" type="button">Tentar de novo</button>
+                    <button id="failMenuButton" class="ghost" type="button">Voltar ao menu</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="curtain" class="curtain" aria-hidden="true"><span id="curtainText"></span></div>
+
+        <div id="loadingOverlay" class="overlay loading-overlay">
+            <img class="loading-scene" src="../previews/boreal.webp" alt="" decoding="async" fetchpriority="low">
+            <div class="overlay-card card">
+                <h2>Acendendo o céu</h2>
+                <p id="loadText">Chamando a aurora…</p>
+                <div class="load-track" role="progressbar" aria-label="Carregando" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="loadBar"></i></div>
+                <div id="loadRetry" hidden><button id="retryLoad" class="ghost" type="button">Tentar de novo</button></div>
+            </div>
+        </div>
+
+        <div id="errorOverlay" class="overlay" hidden>
+            <div class="card">
+                <h2>O céu não abriu</h2>
+                <p>Este jogo precisa de WebGL 2. Atualize o navegador ou ative a aceleração de hardware e recarregue a página.</p>
+            </div>
+        </div>
+
+        <footer class="lab-foot" data-lab-footer data-home-href="/"></footer>
+    </main>
+
+    <script src="/labs/shared.js?v=19" defer></script>
+    <script src="../shared/controls.js?v=1" defer></script>
+    <script type="module" src="../shared/gfx/check-webgl.js"></script>
+    <script type="module" src="src/main.js?v=1"></script>
+</body>
+
+</html>
