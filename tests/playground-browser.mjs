@@ -174,6 +174,9 @@ async function checkControls(path, evaluate, reload) {
         }
         const visibleCards = "[...document.querySelectorAll('#projectsGrid .project-card:not([hidden])')]";
         assert.equal(await evaluate(visibleCards + '.length'), pages.length);
+        // A última linha de cada seção fecha na borda da grade, seja qual for o total de labs.
+        assert.ok(await evaluate(`[...document.querySelectorAll('#projectsGrid > section')].every(section =>
+            Math.abs(section.lastElementChild.getBoundingClientRect().right - section.parentElement.getBoundingClientRect().right) < 1)`));
         await evaluate(`document.querySelector('[data-filter="music"]').click();
             document.getElementById('labsSearch').value = 'Piáno';
             document.getElementById('labsSearch').dispatchEvent(new Event('input'))`);

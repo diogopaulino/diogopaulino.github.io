@@ -35,6 +35,8 @@ main { min-width: 0; scroll-margin-top: 1rem; }
   margin: 0;
   padding: 0;
 }
+/* O shared.js monta o cabeçalho depois do HTML. A altura reservada evita que a página pule. */
+.labs-rail header:not([data-lab-ready]) { min-height: 7.25rem; }
 .labs-rail header .app-logo {
   justify-content: start;
   justify-self: start;
@@ -121,6 +123,24 @@ main { min-width: 0; scroll-margin-top: 1rem; }
 [data-theme="dark"] .filter-btn:hover { background: var(--bg-card); }
 [data-theme="dark"] .filter-btn[aria-pressed=true] { background: var(--accent-muted); }
 
+/* No celular o campo de busca some ao rolar, e este atalho ocupa a ponta direita da barra. */
+.search-shortcut {
+  position: sticky;
+  right: 0;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  margin-left: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: .55rem;
+  background: var(--bg-card);
+  box-shadow: 0 0 0 1.25rem var(--bg-body), -1.75rem 0 1rem var(--bg-body);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
 .view-btn:focus-visible, .filter-btn:focus-visible, .reset-btn:focus-visible,
 .project-card:focus-visible, .labs-search:focus-within {
   outline: 3px solid var(--focus-ring);
@@ -128,11 +148,18 @@ main { min-width: 0; scroll-margin-top: 1rem; }
 }
 
 /* Uma grade só. As seções não geram caixa, então filtrar junta os labs sem buracos. */
+.labs-layout > main { container: labs / inline-size; }
 .projects-grid {
+  --cols: 2;
+  --gap: .75rem;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(13.25rem, 1fr));
-  gap: 1.75rem 1.25rem;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  gap: 1.1rem var(--gap);
 }
+@container labs (width >= 35rem) { .projects-grid { --cols: 3; --gap: 1.25rem; row-gap: 1.75rem; } }
+@container labs (width >= 47.5rem) { .projects-grid { --cols: 4; } }
+@container labs (width >= 71.25rem) { .projects-grid { --cols: 5; } }
+
 .projects-grid > section { display: contents; }
 .shelf-title, .labs-result-count:not(.sr-only) {
   grid-column: 1 / -1;
@@ -149,7 +176,7 @@ section:first-child > .shelf-title { margin-top: 0; }
 .project-card {
   display: flex;
   flex-direction: column;
-  gap: .7rem;
+  gap: .7rem var(--gap);
   min-width: 0;
   border-radius: .6rem;
   text-decoration: none;
@@ -188,22 +215,76 @@ section:first-child > .shelf-title { margin-top: 0; }
 /* As tags seguem no texto indexado pela busca e aparecem na lista. */
 .project-tags { display: none; }
 .project-card:hover h3, .project-card:focus-visible h3 { color: var(--accent); }
+/* No toque não há hover: o card precisa responder enquanto o lab carrega. */
+.project-card:active .lab-preview { transform: scale(.98); }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .project-card:hover .lab-preview { transform: translateY(-3px); box-shadow: 0 10px 24px var(--shadow-lg); }
+  .project-card:hover:not(:active) .lab-preview { transform: translateY(-3px); box-shadow: 0 10px 24px var(--shadow-lg); }
 }
 
-/* O primeiro lab abre a página em destaque. Filtrado ou em lista, volta ao tamanho comum. */
-.projects-grid:not(.flat, .compact) > section:first-child > .shelf-title + .project-card {
-  grid-column: span 2;
-  grid-row: span 2;
+/* Cada seção abre com um destaque. Com n labs e c colunas, os últimos k cards ocupam duas
+   colunas (imagem à esquerda, texto à direita) para a última linha fechar sem buracos:
+   n + células extras do destaque + k ≡ 0 (mod c). O :has() lê n pela posição do último card
+   (nth-child conta o título, portanto n + 1), e a conta se refaz ao incluir ou remover labs.
+   Filtrada ou em lista, a grade volta ao tamanho comum. */
+.projects-grid:not(.flat, .compact) .project-card {
+  grid-column: span var(--w, 1);
+  grid-row: span var(--h, 1);
+  flex-direction: var(--dir, column);
+  align-items: var(--align, stretch);
+  align-self: var(--self, stretch);
 }
-.projects-grid:not(.flat, .compact) > section:first-child > .shelf-title + .project-card .lab-preview { flex: 1; min-height: 0; }
-.projects-grid:not(.flat, .compact) > section:first-child > .shelf-title + .project-card h3 {
+.projects-grid:not(.flat, .compact) .lab-preview { flex: none; width: var(--pic, 100%); }
+.projects-grid:not(.flat, .compact) .project-content p { -webkit-line-clamp: var(--lines, 3); }
+.shelf-title + .project-card { --w: 2; --lines: 5; }
+.projects-grid:not(.flat, .compact) .shelf-title + .project-card h3 {
   font-size: 1.5rem;
   letter-spacing: -.025em;
 }
 
-.compact { grid-template-columns: minmax(0, 1fr); gap: 0; }
+/* 2 colunas: destaque na linha inteira (+1). A descrição só cabe nele e nos cards largos. */
+@container labs (width < 35rem) {
+  .projects-grid.flat:not(.compact) .project-content p { display: none; }
+  .projects-grid:not(.flat, .compact) .project-content p { display: var(--desc, none); }
+  .shelf-title + .project-card { --desc: -webkit-box; }
+  .projects-grid:not(.flat, .compact) > section + section > .shelf-title + .project-card .lab-preview { aspect-ratio: 2; }
+  section:has(> :last-child:nth-child(odd)) > :last-child {
+    --w: 2; --dir: row; --align: center; --self: start; --lines: 5; --pic: calc((100% - var(--gap)) / 2); --desc: -webkit-box;
+  }
+}
+/* 3 colunas: destaque na linha inteira, com o texto ao lado (+2). */
+@container labs (35rem <= width < 47.5rem) {
+  .shelf-title + .project-card { --w: 3; --dir: row; --align: center; --pic: calc((200% - var(--gap)) / 3); }
+  section:has(> :last-child:nth-child(3n + 1)) > :last-child,
+  section:has(> :last-child:nth-child(3n)) > :is(:last-child, :nth-last-child(3)) {
+    --w: 2; --dir: row; --align: center; --self: start; --lines: 5; --pic: calc((100% - var(--gap)) / 2);
+  }
+}
+/* 4 colunas: destaque de 2 × 2 (+3). */
+@container labs (47.5rem <= width < 71.25rem) {
+  .shelf-title + .project-card { --h: 2; }
+  section:has(> :last-child:nth-child(4n + 1)) > :last-child,
+  section:has(> :last-child:nth-child(4n)) > :nth-last-child(-n + 2),
+  section:has(> :last-child:nth-child(4n + 3)) > :nth-last-child(-n + 3) {
+    --w: 2; --dir: row; --align: center; --self: start; --lines: 5; --pic: calc((100% - var(--gap)) / 2);
+  }
+}
+/* 5 colunas: destaque de 2 × 2 (+3) ou, quando não fecha, de 3 × 2 (+5). */
+@container labs (width >= 71.25rem) {
+  .shelf-title + .project-card { --h: 2; }
+  section:has(> :last-child:nth-child(5n + 4)) > .shelf-title + .project-card,
+  section:has(> :last-child:nth-child(5n)) > .shelf-title + .project-card { --w: 3; }
+  section:has(> :last-child:nth-child(5n + 1)) > :is(:last-child, :nth-last-child(3)),
+  section:has(> :last-child:nth-child(5n + 2)) > :last-child,
+  section:has(> :last-child:nth-child(5n + 4)) > :nth-last-child(-n + 2),
+  section:has(> :last-child:nth-child(5n)) > :last-child {
+    --w: 2; --dir: row; --align: center; --self: start; --lines: 5; --pic: calc((100% - var(--gap)) / 2);
+  }
+}
+@container labs (width >= 47.5rem) {
+  .projects-grid:not(.flat, .compact) .shelf-title + .project-card .lab-preview { flex: 1; min-height: 0; }
+}
+
+.projects-grid.compact { --cols: 1; row-gap: 0; }
 .compact .shelf-title { margin-block: 2rem .5rem; }
 .compact .project-card:not([hidden]) {
   display: grid;
@@ -230,7 +311,7 @@ section:first-child > .shelf-title { margin-top: 0; }
   text-align: end;
 }
 .compact .tag + .tag::before { content: '· '; }
-.compact .project-card:hover .lab-preview { transform: none; box-shadow: none; }
+.compact .project-card:is(:hover, :active) .lab-preview { transform: none; box-shadow: none; }
 
 .empty-results { display: grid; justify-items: start; gap: 1rem; color: var(--text-secondary); }
 .empty-results[hidden] { display: none; }
@@ -252,6 +333,7 @@ section:first-child > .shelf-title { margin-top: 0; }
     column-gap: .75rem;
     padding-top: max(.75rem, var(--safe-top));
   }
+  .labs-rail header:not([data-lab-ready]) { min-height: calc(max(.75rem, var(--safe-top)) + 44px); }
   .labs-rail header .app-logo { gap: .5rem; margin-top: 0; font-size: 1.75rem; }
   .labs-lead { margin-top: .6rem; font-size: .95rem; }
 
@@ -276,19 +358,13 @@ section:first-child > .shelf-title { margin-top: 0; }
   }
   .filter-btn { flex: none; gap: .4rem; padding-inline: .85rem; border-color: var(--border-strong); font-size: .95rem; }
   .filter-btn[aria-pressed=true] { border-color: transparent; }
-  .projects-grid { grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); }
-  .compact { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 640px) {
-  .projects-grid:not(.compact) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.1rem .75rem; }
   .shelf-title { margin-top: 1rem; margin-bottom: -.35rem; }
-  .project-card { gap: .5rem; }
+  .project-card { row-gap: .5rem; }
   .project-content h3 { font-size: .98rem; }
   .project-content p { font-size: .85rem; }
-  .projects-grid:not(.compact) .project-content p { display: none; }
-  .projects-grid:not(.flat, .compact) > section:first-child > .shelf-title + .project-card { grid-row: auto; }
-  .projects-grid:not(.flat, .compact) > section:first-child > .shelf-title + .project-card p { display: -webkit-box; }
   .compact .project-card:not([hidden]) { gap: .75rem; }
   .compact .project-content { grid-template-columns: minmax(0, 1fr); gap: .15rem; }
   .compact .shelf-title { margin-top: 1.5rem; }
@@ -298,8 +374,7 @@ section:first-child > .shelf-title { margin-top: 0; }
   .labs-rail { padding-block: .75rem; }
   .labs-lead { display: none; }
   .labs-rail header .app-logo { margin-top: 0; font-size: 1.4rem; }
-  .projects-grid:not(.flat, .compact) > section:first-child > .shelf-title + .project-card { grid-area: auto; }
-  .projects-grid:not(.flat, .compact) > section:first-child > .shelf-title + .project-card h3 { font-size: 1.1rem; letter-spacing: -.015em; }
+  .projects-grid:not(.flat, .compact) .shelf-title + .project-card .lab-preview { aspect-ratio: 21 / 10; }
 }
 
 html:has(#preview[open]) { overflow: hidden; }
@@ -350,7 +425,16 @@ html:has(#preview[open]) { overflow: hidden; }
 #jumpLab:disabled { display: none; }
 #closePreview { margin-left: auto; }
 #jumpLab:enabled + #closePreview { margin-left: 0; }
-.preview-stage { display: grid; place-items: center; background: #050607 center / contain no-repeat; }
+.preview-stage { position: relative; display: grid; place-items: center; overflow: clip; background: #050607; }
+/* A miniatura tem outro enquadramento: desfocada, ela só antecipa as cores da imagem grande. */
+.preview-stage::before {
+  content: '';
+  position: absolute;
+  inset: -2rem;
+  background: var(--thumb, none) center / cover;
+  filter: blur(1.25rem);
+  opacity: .7;
+}
 #previewImage {
   width: 100%;
   height: auto;
@@ -358,14 +442,17 @@ html:has(#preview[open]) { overflow: hidden; }
   max-height: calc(100dvh - 180px);
   object-fit: contain;
   touch-action: pan-y pinch-zoom;
+  position: relative;
+  transition: opacity .18s;
 }
-#previewError { padding: 2rem; }
+#previewError { position: relative; padding: 2rem; }
 .preview-caption { padding: 14px clamp(12px, 2vw, 24px); justify-content: space-between; }
 #previewName { font-size: clamp(1.1rem, 3vw, 1.4rem); line-height: 1.2; color: inherit; }
 #previewDescription { margin-top: .25rem; color: #c3c8d2; font-size: .95rem; line-height: 1.4; }
-#openLab { background: #f5f7fa; color: #101217; font-weight: 600; padding: 0 .85rem; white-space: nowrap; gap: .4em; }
+#openLab { background: #f5f7fa; color: #101217; font-weight: 600; padding: 0 1rem; white-space: nowrap; gap: .4em; text-decoration: none; }
 #openLab:hover { background: #cce1ff; }
 @media (max-width: 580px) {
+  #preview { margin-bottom: max(8px, env(safe-area-inset-bottom)); }
   .preview-caption { align-items: stretch; flex-direction: column; gap: 14px; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
