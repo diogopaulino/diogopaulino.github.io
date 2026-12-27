@@ -67,13 +67,14 @@ function resize() {
     voyage.sea.setSize(w * ratio, h * ratio, tier === 'high' ? .6 : .5);
     for (const c of [voyage.camera, inside.camera, wreck?.camera]) if (c) { c.aspect = w / h; c.updateProjectionMatrix(); }
 }
-/** Com o cartão aberto no retrato, o centro óptico sobe para a cena não ficar atrás do texto. */
+/** Com o cartão aberto, o centro óptico sobe (retrato) ou vai para a direita (paisagem) para a cena não ficar atrás do texto. */
 function frameLens(cam) {
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
     const card = $('card');
     const lift = h > w && !card.hidden ? Math.min(.17, card.offsetHeight / h * .42) : 0;
-    if (lift) cam.setViewOffset(w, h, 0, h * lift, w, h); else if (cam.view) cam.clearViewOffset();
+    const side = h <= w && !card.hidden ? Math.min(.09, card.offsetWidth / w * .2) : 0;
+    if (lift || side) cam.setViewOffset(w, h, -w * side, h * lift, w, h); else if (cam.view) cam.clearViewOffset();
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
 }

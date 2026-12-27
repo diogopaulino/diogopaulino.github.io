@@ -692,7 +692,7 @@ for sx in (-1, 1):
 # ---------------------------------------------------------------- protótipos: botes e turcos
 def boat_shell(k, ln, bm, dp, white='boat', strakes=9):
     """Bote de casco trincado: tábuas sobrepostas, bancos, cintas e remos."""
-    ns = 22
+    ns = 36
 
     def pt(t, v, inn=0):
         z = (t - .5) * ln
@@ -716,8 +716,12 @@ def boat_shell(k, ln, bm, dp, white='boat', strakes=9):
         P_ = [[(sx * pt(i / ns, v, .03)[0], pt(i / ns, v, .03)[1], pt(i / ns, v, .03)[2]) for v in np.linspace(0, 1, 6)] for i in range(ns + 1)]
         k.grid('boat_in', P_, flip=sx < 0)
         g = [np.array(pt(i / ns, 1)) * np.array([sx, 1, 1]) for i in range(ns + 1)]
-        k.tube('boat', g, .045, 5)
-        k.tube('rope', [p + np.array([sx * .05, -.25 - .1 * abs(math.sin(i * 1.4)), 0]) for i, p in enumerate(g)][1:-1], .012, 4)
+        k.tube('boat', g, .045, 10)
+        lp = []                                                              # cabo de salvamento em festão: sete voltas presas ao verdugo
+        for i in range(7 * 10 + 1):
+            t = .09 + .82 * i / 70; q = np.array(pt(t, 1 - .06 - .2 * abs(math.sin(math.pi * i / 10)) ** .8))
+            lp.append((sx * (q[0] + .035), q[1], q[2]))
+        k.tube('rope', lp, .011, 6)
     for t in (.2, .32, .44, .56, .68, .8):
         w = pt(t, .72)[0]
         k.box('boat_in', 0, dp * .62, (t - .5) * ln, w * 2 - .05, .04, .24)

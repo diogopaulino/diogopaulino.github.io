@@ -10,6 +10,7 @@ import numpy as np
 import bpy
 from kit import *
 import mats, bakekit
+from bakekit import orient
 
 MATS = json.load(open(HERE + '/../assets/mats.json'))
 TEXD = HERE + '/../assets/tex/'
@@ -108,44 +109,6 @@ def build(name):
     r = Room(name)
     next(getattr(m, name) for m in (rooms3, rooms, rooms2) if hasattr(m, name))(r)
     return r
-
-
-def orient(objs, room):
-    """Vira as faces de costas: vale o lado de onde se enxerga mais longe.
-    No cômodo, raio que não bate em nada saiu do navio e conta zero; numa peça solta, conta como aberto."""
-    from mathutils.bvhtree import BVHTree
-    t0 = time.time(); V, F, own = [], [], []
-    for o in objs:
-        me = o.data if hasattr(o, 'data') else o
-        n = len(V); V += [v.co[:] for v in me.vertices]
-        for p in me.polygons:
-            F.append(tuple(n + i for i in p.vertices)); c = p.center.copy()
-            pts = [c] if p.area < .004 else [c] + [c.lerp(me.vertices[i].co, .9) for i in list(p.vertices)[:4]]
-            own.append((me, p.index, p.normal.copy(), pts))
-    if not F:
-        return
-    T = BVHTree.FromPolygons(V, F); FAR = 3. if room else 1.2; flips = {}; miss = 0. if room else FAR; votes = {}
-    rnd = np.random.RandomState(5); D = rnd.normal(size=(7, 3)); D /= np.linalg.norm(D, axis=1)[:, None]; D = [tuple(d * .75) for d in D]
-    for me, i, n, c in own:
-        s = [0., 0.]
-        for k, sg in ((0, 1), (1, -1)):
-            m = n * sg
-            for a, d in [(c[0] + m * .0008, d) for d in D] if len(c) == 1 else [(q + m * .0008, d) for q in c for d in D[:3]]:
-                u = m.copy(); u.x += d[0]; u.y += d[1]; u.z += d[2]
-                h = T.ray_cast(a, u.normalized(), 60. if room else FAR)[3]
-                s[k] += miss if h is None else min(h, FAR)
-        k = 1 / len(c) if len(c) > 1 else 1 / 2.3
-        q = c[0]; key = (me.name, *(round(v, 2) for v in n), round(q.dot(n), 3), *(int(v // .7) for v in q))   # faces do mesmo plano votam juntas
-        g = votes.setdefault(key, [0., 0., me, []]); A = me.polygons[i].area + 1e-6
-        g[0] += s[0] * k * A; g[1] += s[1] * k * A; g[3].append(i); g.append(A)
-    for g in votes.values():
-        if g[1] > g[0] * 1.35 + .008 * sum(g[4:]):
-            flips.setdefault(g[2], []).extend(g[3])
-    for me, L in flips.items():
-        for i in L:
-            me.polygons[i].flip()
-        me.update()
-    print('## orientação', len(F), 'viradas', sum(map(len, flips.values())), f'{time.time() - t0:.0f}s', flush=True)
 
 
 def scene(r, split):

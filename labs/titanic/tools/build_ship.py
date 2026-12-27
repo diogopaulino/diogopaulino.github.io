@@ -103,6 +103,8 @@ if '--preview' in args:
     sys.exit()
 
 # ---------------------------------------------------------------- mapa de luz
+from bakekit import orient
+orient([o for o in objs.values()], False, 40.)
 OUT = args[1]
 os.makedirs(OUT, exist_ok=True)
 LM = ['deck', 'white', 'roof', 'hull_white', 'buff']
