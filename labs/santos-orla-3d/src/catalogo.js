@@ -89,7 +89,7 @@ const DATA = [
     {
         id: 'japoneses', cat: 'memoria', name: 'Monumento aos Imigrantes Japoneses',
         short: 'Imigrantes Japoneses', year: '1998', author: 'Cláudia Fernandes',
-        at: [660, 81, 8], arrive: [660, 92], view: [[652, 4.1, 88.5], [660, 4.8, 81], 40],
+        at: [660, 81, 8.2], arrive: [660, 92], view: [[652, 4.1, 88.5], [660, 4.8, 81], 40],
         blurb: 'Família japonesa com roupas do começo do século 20, diante do mar por onde chegou.',
         story: 'A escultura marcou os 90 anos da imigração japonesa e foi inaugurada em 21 de junho de 1998 na praia do Boqueirão. Mostra uma família vestida como os passageiros do navio Kasato Maru, que saiu de Kobe em 28 de abril de 1908 e chegou a Santos em 18 de junho. Em outubro de 2009 foi transferida para o parque do emissário.',
         fact: 'A imagem quase foi parar em uma moeda japonesa do centenário, mas uma dúvida sobre direitos autorais impediu.',
@@ -107,7 +107,7 @@ const DATA = [
     {
         id: 'descobrimento', cat: 'memoria', name: 'Homenagem ao Descobrimento da América',
         short: 'Descobrimento da América', year: '1992', author: 'Luís Garcia Jorge (atribuição divergente)',
-        at: [1396, 41, 9], arrive: [1396, 30], view: [[1404, 4.2, 52], [1396, 5.4, 41], 52],
+        at: [1396, 41, 10.3], arrive: [1396, 30], view: [[1404, 4.2, 52], [1396, 5.4, 41], 52],
         blurb: 'Colombo, um globo e duas velas, presente da colônia espanhola nos 500 anos da viagem.',
         story: 'O conjunto foi inaugurado em 11 de outubro de 1992, véspera dos 500 anos da chegada de Cristóvão Colombo à América, e foi doado pela colônia espanhola da cidade. Tem cerca de 10 metros de altura, com um mastro em forma de cruz. A autoria diverge: um livro de 1996 cita Alfonso Comesaña Hermida e Luís Garcia Jorge; em 2011 a Secretaria de Cultura citou só o segundo.',
         fact: '',
@@ -265,7 +265,7 @@ const DATA = [
     {
         id: 'rotary', cat: 'memoria', name: 'Marco do Rotary Club Santos-Praia',
         short: 'Marco do Rotary', year: '1995', author: '',
-        at: [3284, 34, 6], arrive: [3284, 43], view: [[3279, 4.1, 41], [3284, 3.9, 34], 44],
+        at: [3284, 34, 9.6], arrive: [3284, 43], view: [[3279, 4.1, 41], [3284, 3.9, 34], 44],
         blurb: 'Marco do clube de serviços que atua em causas sociais, no Boqueirão.',
         story: 'O marco do Rotary Club Santos-Praia foi instalado no jardim do Boqueirão, perto da pérgula, em 9 de fevereiro de 1995. O Rotary é uma associação internacional de voluntários que financia projetos sociais e de saúde. Santos tem mais de um clube, e por isso há outros marcos parecidos pela cidade, como o da Ponta da Praia.',
         fact: 'Um santista, Paulo Viriato Corrêa da Costa, presidiu o Rotary no mundo todo entre 1990 e 1991.',
@@ -294,7 +294,7 @@ const DATA = [
     {
         id: 'molay', cat: 'memoria', name: 'Praça DeMolay',
         short: 'Praça DeMolay', year: '1999', author: '',
-        at: [3658, 26, 6], arrive: [3658, 36], view: [[3653, 4.1, 33], [3658, 4, 26], 44],
+        at: [3658, 26, 6.5], arrive: [3658, 36], view: [[3653, 4.1, 33], [3658, 4, 26], 44],
         blurb: 'Marco da Ordem DeMolay, grupo de jovens ligado à maçonaria.',
         story: 'A praça foi inaugurada em 17 de dezembro de 1999, no jardim da praia do Embaré, por iniciativa do capítulo santista da Ordem DeMolay. A ordem reúne rapazes e é apoiada pela maçonaria, o que explica a vizinhança com o monumento ao maçom, inaugurado sete anos antes a poucos metros dali.',
         fact: '',
@@ -313,7 +313,7 @@ const DATA = [
     {
         id: 'santoAntonio', cat: 'fe', name: 'Santo Antônio pregando aos peixes',
         short: 'Santo Antônio', year: '1956', author: 'Luiz Morrone',
-        at: [3845, 27, 7], arrive: [3845, 38], view: [[3839, 4.1, 36], [3845, 4.6, 27], 46],
+        at: [3845, 27, 8.2], arrive: [3845, 38], view: [[3839, 4.1, 36], [3845, 4.6, 27], 46],
         blurb: 'Santo Antônio fala aos peixes, em frente à basílica que leva seu nome.',
         story: 'A escultura de Luiz Morrone foi inaugurada em 14 de outubro de 1956 na praça em frente à basílica do Embaré, no lugar onde antes havia uma luminária. Ela mostra uma história antiga sobre o santo: sem conseguir atenção das pessoas, ele teria ido até a beira da água, e os peixes se juntaram para ouvir o sermão.',
         fact: '',
@@ -349,7 +349,7 @@ const DATA = [
     {
         id: 'imigrantes', cat: 'memoria', name: 'Os Imigrantes',
         short: 'Os Imigrantes', year: '2000', author: 'Lecy Beltran',
-        at: [4580, 30, 7], arrive: [4580, 41], view: [[4585, 4.2, 20], [4580, 4.2, 30], 46],
+        at: [4580, 30, 7.4], arrive: [4580, 41], view: [[4585, 4.2, 20], [4580, 4.2, 30], 46],
         blurb: 'Casal com filho e malas, em memória de quem chegou pelo Porto de Santos.',
         story: 'A escultura em bronze de Lecy Beltran tem 2,80 metros e mostra um casal com o filho e a bagagem, como tantos que desembarcaram em Santos para trabalhar no Brasil. Foi doada à cidade no ano dos 500 anos do Descobrimento, na gestão do prefeito Beto Mansur, com inauguração marcada para 21 de junho de 2000.',
         fact: 'A placa que explicava a obra foi furtada.',
@@ -387,7 +387,7 @@ const DATA = [
     {
         id: 'joaoOctavio', cat: 'memoria', name: 'Monumento a João Octávio dos Santos',
         short: 'João Octávio', year: '1960', author: 'Caetano Fraccaroli',
-        at: [5057, 56, 7], arrive: [5057, 45], view: [[5051, 4.1, 47], [5057, 4.6, 56], 46],
+        at: [5057, 56, 7.9], arrive: [5057, 45], view: [[5051, 4.1, 47], [5057, 4.6, 56], 46],
         blurb: 'O fundador da escola ao lado, retratado enquanto conduz um aluno.',
         story: 'João Octávio dos Santos (1830 a 1900) era filho de Escolástica Rosa, uma mulher que havia sido escravizada. Fez fortuna no comércio, dirigiu a Santa Casa e deixou em testamento o dinheiro para uma escola de meninos pobres com o nome da mãe. O monumento de Caetano Fraccaroli foi inaugurado em 3 de dezembro de 1960, em frente ao instituto.',
         fact: 'Antes dele, quem ocupava esse ponto do jardim era a estátua O Pescador.',
@@ -406,11 +406,11 @@ const DATA = [
     {
         id: 'palmas', cat: 'natureza', name: 'Ilha das Palmas',
         short: 'Ilha das Palmas', year: '', author: '',
-        at: [5320, 2396, 40], arrive: [5700, 140], view: [[5480, 46, 1500], [5318, 6, 2396], 14],
+        at: [5320, 2396, 40], arrive: [5292.2, 2316], face: -0.08, via: 'perdigao', view: [[5262, 21, 2254], [5304, 6.5, 2362], 50],
         blurb: 'Ilha na entrada da baía, sede do Clube de Pesca de Santos.',
-        story: 'A ilha fica na entrada da baía, em território do Guarujá, e já tinha casas e atracadouro em um postal de 1896. O Clube de Pesca de Santos, fundado em 1934, alugou o lugar no ano seguinte e concluiu a compra em 1941, segundo o relato de um associado. A visita é restrita a sócios e convidados, que chegam de barco pela Ponta da Praia.',
+        story: 'A ilha fica na entrada da baía, em território do Guarujá, e já tinha casas e atracadouro em um postal de 1896. O Clube de Pesca de Santos, fundado em 1934, alugou o lugar no ano seguinte e concluiu a compra em 1941, segundo o relato de um associado. A visita é restrita a sócios e convidados, que chegam de barco pela Ponta da Praia. Aqui no passeio a lancha sai da Ponte Edgard Perdigão.',
         fact: 'Até 2013, mulheres não podiam comprar título do clube nem ir à ilha aos sábados.',
-        gap: 'As datas do aluguel (1935) e da compra (1941) vêm só do blog de um sócio.',
+        gap: 'As datas do aluguel (1935) e da compra (1941) vêm só do blog de um sócio. Contorno, trapiche e lugar das casas são do mapa; caminhos, jardins e o desenho das casas no 3D são aproximados.',
         sources: [['Clube de Pesca de Santos', 'https://clubedepescadesantos.com.br/sobre-o-clube/'], ['Juicy Santos: Ilha das Palmas', 'https://www.juicysantos.com.br/diversao/o-que-fazer-em-santos/ilha-das-palmas-clube-de-pesca-de-santos/'], ['F. Calazans: história da ilha', 'http://calazanista.blogspot.com/2020/03/a-ilha-das-palmas-do-clube-de-pesca-de.html']]
     },
     {
@@ -425,7 +425,7 @@ const DATA = [
     {
         id: 'santini', cat: 'memoria', name: 'Busto de Giusfredo Santini',
         short: 'Giusfredo Santini', year: '', author: '',
-        at: [5453, -1, 6], arrive: [5453, 8], view: [[5448, 4, 5], [5453, 4.3, -1], 44],
+        at: [5453, -1, 6.1], arrive: [5453, 8], view: [[5448, 4, 5], [5453, 4.3, -1], 44],
         blurb: 'Busto do empresário que dirigiu o jornal A Tribuna por mais de 30 anos.',
         story: 'O busto perto do Aquário aparece nos mapas como sendo de Giusfredo Santini, pai de Roberto Mário Santini, que dá nome ao parque do emissário. Giusfredo nasceu em Bragança Paulista em 1897, filho de italianos, e chegou a Santos em 1921 para trabalhar. Casou com a filha do dono de A Tribuna e dirigiu o jornal de 1959 até morrer, em 1990.',
         fact: 'Roberto Mário, o filho, tem uma estátua de bronze sentado em um banco na entrada do Novo Quebra-Mar, desde 2024.',
@@ -435,7 +435,7 @@ const DATA = [
     {
         id: 'montenegro', cat: 'memoria', name: 'Monumento a Fábio Montenegro',
         short: 'Fábio Montenegro', year: '1922', author: 'Leão Veloso',
-        at: [5463, 5, 6], arrive: [5463, 14], view: [[5458, 4, 11], [5463, 4.3, 5], 44],
+        at: [5463, 5, 6.4], arrive: [5463, 14], view: [[5458, 4, 11], [5463, 4.3, 5], 44],
         blurb: 'Busto do poeta santista que morreu jovem, quarto monumento mais antigo da cidade.',
         story: 'Fábio Montenegro nasceu em Santos em 1891, trabalhou como escriturário na Companhia Docas e publicava versos em jornais. Morreu em agosto de 1920, aos 29 anos, três meses depois de lançar o livro Jornada Lírica. O busto de Leão Veloso foi inaugurado em 26 de novembro de 1922 na Praça dos Andradas, no Centro, e décadas depois veio para a orla. Está perto do Aquário desde 2006.',
         fact: 'Somando as mudanças de endereço, o busto já viajou 6,2 quilômetros pela cidade.',
@@ -472,7 +472,7 @@ const DATA = [
     {
         id: 'caxias', cat: 'memoria', name: 'Monumento a Duque de Caxias',
         short: 'Duque de Caxias', year: '1980', author: '',
-        at: [5739, 16, 6], arrive: [5739, 26], view: [[5734, 4.1, 23], [5739, 4.4, 16], 44],
+        at: [5739, 16, 6.9], arrive: [5739, 26], view: [[5734, 4.1, 23], [5739, 4.4, 16], 44],
         blurb: 'Busto de Luís Alves de Lima e Silva, patrono do Exército brasileiro.',
         story: 'O busto foi instalado em setembro de 1980 nos jardins atrás do Aquário. Homenageia Luís Alves de Lima e Silva, o duque de Caxias, militar do tempo do Império e patrono do Exército. Em 2007 a peça estava sem as placas, e pesquisadores precisaram comparar fotos e retratos para confirmar de quem era o rosto.',
         fact: '',
@@ -491,7 +491,7 @@ const DATA = [
     {
         id: 'lanza', cat: 'memoria', name: 'Busto de Victorio Lanza Filho',
         short: 'Victorio Lanza Filho', year: '2011', author: '',
-        at: [5967, 32, 6], arrive: [5967, 24], view: [[5962, 4.1, 26], [5967, 4.4, 32], 44],
+        at: [5967, 32, 6.1], arrive: [5967, 24], view: [[5962, 4.1, 26], [5967, 4.4, 32], 44],
         blurb: 'Homenagem a um dos fundadores do ensino superior particular em Santos.',
         story: 'Victorio Lanza Filho (1936 a 1992) era engenheiro e sociólogo. Nasceu em São Paulo e veio para a Baixada Santista em 1971, quando ajudou a fundar a Aelis, associação que deu origem às faculdades depois chamadas de Unimonte. O busto foi inaugurado em 24 de outubro de 2011 na avenida da praia, em frente à Rua Carlos de Campos.',
         fact: 'A inauguração foi no dia em que ele completaria 75 anos.',
@@ -578,7 +578,7 @@ export const SPOTS = DATA.map((d) => {
     return {
         ...d, x, z, lx, lz, y: d.at[2], step: stop?.step ?? 0,
         // de perto o visitante chega um pouco de lado, para não tapar a peça
-        face: stop ? stop.lm.face : Math.atan2(lx - x, lz - z) + (Math.hypot(lx - x, lz - z) < 16 ? 0.24 : 0),
+        face: stop ? stop.lm.face : d.face ?? Math.atan2(lx - x, lz - z) + (Math.hypot(lx - x, lz - z) < 16 ? 0.24 : 0),
         pitch: stop ? stop.lm.pitch : 0.04,
         photo: `assets/catalogo/${d.id}.webp`,
         mini: `assets/catalogo/mini/${d.id}.webp`

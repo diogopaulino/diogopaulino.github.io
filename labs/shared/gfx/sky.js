@@ -47,6 +47,7 @@ uniform float uSkyGain;
 uniform float uSkyCurve;
 uniform vec3 uNightTint;
 uniform vec3 uGlowColor;
+uniform vec3 uHorizon;
 uniform sampler2D uNoiseTex;
 uniform float uCloudCover;
 uniform vec2 uCloudOffset;
@@ -74,6 +75,7 @@ vec3 gfxAtmosphere(vec3 dir) {
     vec3 L0 = vec3(0.1) * Fex;
     vec3 tex = (Lin + L0) * 0.04 + vec3(0.0, 0.0003, 0.00075);
     vec3 day = pow(pow(tex, vec3(1.0 / (1.2 + 1.2 * uSunFade))), vec3(uSkyCurve)) * uSkyGain;
+    day += uHorizon * pow(1.0 - up, 7.0);
 
     // Noite: gradiente frio + brilho da lua + poluição luminosa da cidade no horizonte
     float moon = max(dot(dir, uMoonDir), 0.0);
@@ -149,6 +151,11 @@ function atmosphereCPU(dir, u, out) {
     const n = u.uNight.value;
     const nt = u.uNightTint.value;
     const k = 0.55 + 0.9 * Math.pow(1 - up, 3);
+    const h = u.uHorizon.value;
+    const w = Math.pow(1 - up, 7);
+    res[0] += h.r * w;
+    res[1] += h.g * w;
+    res[2] += h.b * w;
     out.setRGB(res[0] + nt.r * k * n, res[1] + nt.g * k * n, res[2] + nt.b * k * n);
     return out;
 }
@@ -184,6 +191,7 @@ function makeNoiseTexture(size = 256) {
  * @param {THREE.Vector3} [o.north]       vetor norte no mundo
  * @param {THREE.Vector3} [o.east]        vetor leste no mundo
  * @param {number} [o.declination]        declinação solar em graus (−23.4 verão austral … +23.4 inverno)
+ * @param {number} [o.horizon]            luz espalhada mais de uma vez, que clareia o horizonte com sol baixo (0 = desligada)
  * @param {number} [o.turbidity] [o.rayleigh] [o.mie] [o.mieG] [o.cloudCover]
  */
 export function createSky({
@@ -198,6 +206,7 @@ export function createSky({
     mieG = 0.8,
     cloudCover = 0.42,
     glow = 0x000000,
+    horizon = 0x000000,
     ground = 0x3a4038,
     envIntensity = 1.0,
     generateEnvironment = true
@@ -229,6 +238,7 @@ export function createSky({
         uSkyCurve: { value: 1.5 },
         uNightTint: { value: new THREE.Color(0.012, 0.02, 0.042) },
         uGlowColor: { value: new THREE.Color(glow) },
+        uHorizon: { value: new THREE.Color(0, 0, 0) },
         uNoiseTex: { value: noiseTex },
         uCloudCover: { value: cloudCover },
         uCloudOffset: { value: new THREE.Vector2() },
@@ -400,6 +410,7 @@ export function createSky({
         const fz = Math.exp(-(bR.z * 8400 * inv + bM.z * 1250 * inv));
         const mx = Math.max(fx, fy, fz, 1e-4);
         const sunVis = smoothstep(-0.05, 0.1, sunY);
+        uniforms.uHorizon.value.set(horizon).multiplyScalar(smoothstep(-0.12, 0.06, sunY) * (1 - smoothstep(0.08, 0.45, sunY)));
         const sunStrength = sunVis * (0.35 + 0.65 * Math.pow(mx, 0.35));
         const moonStrength = uniforms.uNight.value * 0.07;
         daylight = sunVis;
