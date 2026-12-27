@@ -183,34 +183,6 @@ export function person(options, hero = false) {
     return h;
 }
 
-/** O selim fica 0,98 m acima da roda no chão. A pelve repousa logo acima.
- * Cada tornozelo persegue um pedal de raio 16 cm. Lei dos cossenos para
- * duas hastes de 41,5 cm, corrigindo a rotação herdada da pelve. */
-export function ride(h, phase) {
-    const b = h.bones;
-    const scale = h.object.scale.y;
-    const tilt = 0.29;
-    b.hips.position.set(0, 1.046 / scale, -0.23 / scale);
-    b.hips.rotation.set(tilt, 0, Math.sin(phase) * 0.016);
-    b.spine.rotation.set(0.18, 0, 0);
-    b.chest.rotation.set(0.1, 0, 0);
-    b.neck.rotation.set(-0.23, 0, 0);
-    b.head.rotation.set(-0.28, 0, 0);
-    for (const s of [-1, 1]) {
-        const dz = (0.17 + s * 0.16 * Math.sin(phase) - 0.072) / scale + 0.045 * Math.sin(tilt);
-        const dy = (1.046 - 0.34 - 0.085 - s * 0.16 * Math.cos(phase)) / scale - 0.045 * Math.cos(tilt);
-        const half = Math.acos(Math.min(1, Math.hypot(dy, dz) / 0.83));
-        const thigh = -Math.atan2(dz, dy) - half;
-        const left = s > 0;
-        (left ? b.thighL : b.thighR).rotation.set(thigh - tilt, 0, s * 0.036);
-        (left ? b.shinL : b.shinR).rotation.set(2 * half, 0, 0);
-        (left ? b.footL : b.footR).rotation.set(-thigh - 2 * half, 0, 0);
-        (left ? b.armL : b.armR).rotation.set(-0.97, 0, s * 0.045);
-        (left ? b.foreL : b.foreR).rotation.set(-0.65, 0, 0);
-        (left ? b.handL : b.handR).rotation.set(-0.42, 0, 0);
-    }
-}
-
 /**
  * De pé no skate, de lado para o rumo: joelhos dobrados em `bend` (0 a 1), pés a 30 cm um do
  * outro, tronco torcido e rosto voltados para a frente (+x do corpo), braços abertos no balanço.

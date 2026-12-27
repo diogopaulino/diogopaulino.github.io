@@ -36,7 +36,7 @@ import { rect, grid, cuts, landSpans, materials } from './terrain.js';
 import { LAMPS, beachRowAt } from './lights.js';
 import { glowTexture } from './props.js';
 import { farKit, floraMaterial, plant } from './flora.js';
-import { seeded } from '../../shared/gfx/core.js';
+import { applyWorldUV, seeded } from '../../shared/gfx/core.js';
 
 const DROP = 0.22;
 const INLAND = -560;
@@ -126,22 +126,31 @@ function farGround() {
     // ---------- canais: calha e água vistas de longe ----------
     const water = [];
     for (const c of CANALS) {
-        const hw = c.width / 2 + 0.55;
+        const hw = c.width / 2 + 0.2; // dentro da espessura da parede de perto
         const end = canalEnd(c);
-        const zs = [INLAND, ZONES.inland, ZONES.cityWalk[0], ZONES.garden[0], ZONES.wall, end];
+        const zs = [INLAND, ZONES.inland, ZONES.cityWalk[0], ZONES.garden[0], ZONES.wall];
+        for (let z = ZONES.wall + 14; z < end; z += 14) zs.push(z);
+        zs.push(end);
+        // na praia o topo da calha acompanha a areia, como na malha de perto
+        const top = (z) => (z <= ZONES.wall ? y : sandY(c.x, z) + 0.28 - DROP);
         for (const side of [-1, 1]) {
-            // parede da calha, do piso até a água (a face olha para dentro do canal)
             const edge = c.x + side * hw;
-            const xs = side < 0 ? [edge, edge + 0.01] : [edge - 0.01, edge];
-            G.canal.push(grid(xs, zs, (x) => (x === edge ? y : -0.3), 2));
+            const inner = edge - side * 0.01;
+            const brim = c.x + side * (c.width / 2 + 0.55);
+            const span = (a, b) => [Math.min(a, b), Math.max(a, b)];
+            // parede, do topo até a água (a face olha para dentro do canal), e a borda dela
+            G.canal.push(grid(span(edge, inner), zs, (x, z) => (x === edge ? top(z) : -0.3), 2),
+                grid(span(brim, edge), zs, (x, z) => top(z), 2));
         }
-        water.push(grid([c.x - hw, c.x + hw], zs, -0.3, 4));
+        water.push(grid([c.x - hw, c.x + hw], zs, (x, z) => Math.min(-0.3, top(z) - 0.4), 4));
     }
 
     // ---------- píeres: laje onde a plataforma avança sobre a areia e o mar ----------
     for (const p of PLATFORMS) {
-        if (p.id !== 'emissario') {
-            G.concrete.push(grid([p.x0, p.x1], [ZONES.wall, (ZONES.wall + p.z1) / 2, p.z1], y, 3));
+        if (p.area) {
+            const g = new THREE.ShapeGeometry(new THREE.Shape(p.area.map(([x, z]) => new THREE.Vector2(x, -z)))).rotateX(-Math.PI / 2).translate(0, y, 0);
+            g.userData.real = true;
+            G.concrete.push(applyWorldUV(g, 3));
             continue;
         }
         // o bowl da pista desce abaixo do piso: a laje de longe também tem o vão
@@ -169,7 +178,7 @@ function farGround() {
     ground.add(G.concrete, S.concrete, 0xdad6ce);
     ground.add(G.inland, S.concrete, 0xb9b4a9);
     ground.add(G.sides, S.concrete, 0xdad5ca);
-    ground.add(G.canal, S.canal, 0xa9aaa0);
+    ground.add(G.canal, S.canal, 0xc9c7ba);
     ground.add(G.mosaic, S.mosaic);
     ground.add(G.bike, S.bike, 0xd2503c);
     ground.add(G.lawn, S.grass);

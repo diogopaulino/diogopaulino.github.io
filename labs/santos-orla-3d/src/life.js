@@ -48,7 +48,8 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { pose, ride, skate, stride, takeOf } from './people.js';
+import { pose, skate, stride, takeOf } from './people.js';
+import { bikeGeometry, ride } from './bike.js';
 import { clipOf, loadMotion, motionReady, play } from './motion.js';
 import { Crowd } from './crowd.js';
 import { loadAvatar, loadAvatarIndex, addCrowdKind, crowdHeight } from './avatars.js';
@@ -56,7 +57,7 @@ import { dogRig, dogStride, poseDog } from './dogs.js';
 import { seeded, damp } from '../../shared/gfx/core.js';
 import {
     ZONES, CANALS, LAND_Y, PLATFORMS, WALK, WALK_WEST, WALK_EAST, FOOTBRIDGE_Z,
-    SECTOR, SECTOR_ORIGIN, sectorOf, groundY, seaDepth, shoreline, warpZ, unwarpZ, warpSlope, bandScale, hasSand, gardenKind
+    SECTOR, SECTOR_ORIGIN, ANGLERS, sectorOf, groundY, seaDepth, shoreline, warpZ, unwarpZ, warpSlope, bandScale, hasSand, gardenKind
 } from './config.js';
 import { gardenPathA, gardenPathB, twoPaths } from './terrain.js';
 import { JUNCTIONS } from './signals.js';
@@ -66,52 +67,6 @@ import { KIOSK_BAY } from './kiosks.js';
 import { DUSK } from './batch.js';
 import { createGames } from './games.js';
 
-
-// A bicicleta do visitante anima ambas as rodas no mesmo lote. Para os
-// demais ciclistas fundimos as rodas ao quadro de cada instância.
-export function wheelGeometry(detail = false) {
-    const tire = new THREE.TorusGeometry(0.33, 0.028, detail ? 9 : 6, detail ? 36 : 20);
-    const rim = new THREE.TorusGeometry(0.3, 0.012, 4, detail ? 32 : 16);
-    const parts = [
-        P.geo(tire.rotateY(Math.PI / 2), 0x1d1f23),
-        P.geo(rim.rotateY(Math.PI / 2), 0xb8bcc0)
-    ];
-    const pairs = detail ? 10 : 6;
-    for (let s = 0; s < pairs; s++) {
-        parts.push(P.box(0.005, 0.6, 0.005, 0, 0, 0, 0xb8bcc0, 0, s * Math.PI / pairs));
-    }
-    if (detail) {
-        parts.push(P.cyl(0.028, 0.028, 0.11, 0, 0, 0, 0x94989d, 12, 0, Math.PI / 2));
-        for (const side of [-1, 1]) {
-            parts.push(P.box(0.009, 0.085, 0.022, 0, side * 0.238, 0, 0xf7a638));
-        }
-    }
-    return P.merge(parts);
-}
-
-export function bikeGeometry(rolling = false, frameColor = 0xffffff) {
-    const D = 0x1d1f23;
-    const parts = [];
-    if (rolling) {
-        // Cubo, corrente e refletor traseiro. Apenas o quadro recebe a tinta.
-        parts.push(P.cyl(0.06, 0.06, 0.018, 0.055, 0.36, -0.53, 0x65696c, 12, 0, Math.PI / 2));
-        for (const side of [-1, 1]) {
-            parts.push(P.tube([[0.055, 0.36 + side * 0.06, -0.53], [0.055, 0.34 + side * 0.09, -0.06]], 0.006, D));
-            parts.push(P.box(0.12, 0.033, 0.033, side * 0.2, 1.02, 0.33, D));
-        }
-        parts.push(P.box(0.08, 0.045, 0.025, 0, 0.912, -0.265, 0xbc1e11));
-    } else {
-        const wheel = wheelGeometry();
-        parts.push(wheel.clone().translate(0, 0.36, -0.53), wheel.translate(0, 0.36, 0.53));
-    }
-    const F = frameColor;
-    parts.push(P.tube([[0, 0.36, -0.53], [0, 0.78, -0.2]], 0.018, F), P.tube([[0, 0.78, -0.2], [0, 0.84, 0.36]], 0.02, F));
-    parts.push(P.tube([[0, 0.36, -0.53], [0, 0.34, -0.06], [0, 0.84, 0.36]], 0.02, F), P.tube([[0, 0.34, -0.06], [0, 0.78, -0.2], [0, 0.96, -0.24]], 0.018, F));
-    parts.push(P.tube([[0, 0.36, 0.53], [0, 0.86, 0.37], [0, 1.02, 0.33]], 0.018, 0xb8bcc0));
-    parts.push(P.box(0.5, 0.025, 0.025, 0, 1.02, 0.33, D), P.box(0.13, 0.04, 0.26, 0, 0.98, -0.25, D));
-    parts.push(P.cyl(0.09, 0.09, 0.02, rolling ? 0.055 : 0, 0.34, -0.06, 0xb8bcc0, 10, 0, Math.PI / 2));
-    return P.merge(parts);
-}
 
 /** Skate de 80 cm ao longo de x: shape com pontas erguidas, trucks e rodas; topo a 10,5 cm. */
 function skateboardGeometry() {
@@ -657,6 +612,12 @@ export function createLife(quality) {
                     const who = address(t.x, t.z);
                     gather(t.x, 0.6, fx);
                     place(ROSTER.players, who, hash(who, 64) < 0.5 ? 'hips' : 'idle', t.x + 0.4, t.y + 0.03, t.z + 0.35, 0, 0, true, true, false, warpZ(t.x, t.z) + 0.35);
+                }
+                if (sector.x0 <= ANGLERS[0].x && ANGLERS[0].x < sector.x0 + SECTOR) for (const a of ANGLERS) {
+                    if (!within(a.x)) continue;
+                    const who = address(a.x, a.z);
+                    gather(a.x, 0.5, fx);
+                    place(ROSTER.seated, who, 'idle', a.x, LAND_Y, unwarpZ(a.x, a.z), a.out > 0 ? 0 : Math.PI, 0, true, false, false, a.z);
                 }
                 for (const k of kiosks || []) {
                     if (!within(k.x)) continue;

@@ -171,10 +171,10 @@ export class OrlaAudio {
         const foot = Math.floor(player.phase / Math.PI + 0.5);
         if (walking && !riding && speed > 0.3 && foot !== this.lastStep) {
             const side = foot % 2 ? 1 : -1;
-            const wood = platformAt(x, z);
-            const water = !wood && z > beach - 1.5;
-            const soft = !wood && (z > ZONES.wall || (z > 7 && z < 40));
-            this._step(wood ? 235 : 140, 0.14, soft ? 0.20 : 0.46, side);
+            const slab = platformAt(x, z);
+            const water = !slab && z > beach - 1.5;
+            const soft = !slab && (z > ZONES.wall || (z > 7 && z < 40));
+            this._step(140, 0.14, soft ? 0.20 : 0.46, side);
             this._step(water ? 3100 : soft ? 1600 : 930, water ? 0.48 : soft ? 0.29 : 0.16,
                 water ? 0.24 : soft ? 0.11 : 0.14, side, 0.035);
         }

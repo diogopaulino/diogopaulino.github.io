@@ -93,6 +93,8 @@ export class World {
                 // tom do mar na bruma: é o que aparece além do corte de distância, na linha do horizonte
                 ground: 0x4a5b60,
                 glow: 0x2a1c10,
+                // rosa azulado do lado oposto ao sol baixo, que o modelo de céu sozinho deixa quase preto
+                horizon: 0xa08c9c,
                 envIntensity: 1.0
             });
             this.sky.setHour(this.hour);

@@ -262,8 +262,20 @@ export function profileTexels() {
 
 /** Profundidade do mar (m, positivo = submerso) — mesma função usada no shader do oceano. */
 export function seaDepth(z, x = 0) {
-    return (z - shoreline(x)) * SAND_SLOPE + Math.max(0, z - SHELF_Z) * SHELF;
+    const beach = (z - shoreline(x)) * SAND_SLOPE + Math.max(0, z - SHELF_Z) * SHELF;
+    if (x < QUAY_X || z <= ZONES.wall) return beach;
+    const q = smoothstep(QUAY_X, QUAY_X + 70, x);
+    return beach + (Math.min(8, 0.9 + 0.13 * (warpZ(x, z) - warpZ(x, ZONES.wall))) - beach) * q;
 }
+/**
+ * Dali para leste a areia acaba e a água do canal do porto encosta no cais: fundo de
+ * 0,9 + 0,13·d m a d metros do muro, até 8 m (estimativa; o mapa não traz batimetria).
+ */
+const QUAY_X = 1985;
+const smoothstep = (a, b, v) => {
+    const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+};
 
 // Linha d'água do corte canônico: reta, com a ondulação miúda das cúspides de praia. A
 // forma da enseada (areia larga no José Menino, estreita na Aparecida, cais na Ponta da
@@ -278,9 +290,9 @@ export function canalEnd(c) {
 
 export function sandY(x, z) {
     const shore = shoreline(x);
-    const depth = (z - shore) * SAND_SLOPE;
+    const depth = x < QUAY_X ? (z - shore) * SAND_SLOPE : seaDepth(z, x);
     // A areia submersa conserva o declive do mar; no seco sobe até a cota do topo da praia.
-    return depth >= 0 ? -seaDepth(z, x) : (SAND_Y0 / (shore - ZONES.sandTop)) * (shore - z);
+    return depth >= 0 || x > QUAY_X + 70 ? -seaDepth(z, x) : (SAND_Y0 / (shore - ZONES.sandTop)) * (shore - z);
 }
 
 /** Praia do Itararé e São Vicente: a costa segue o rumo dos dois últimos pontos do mapa. */
@@ -313,6 +325,7 @@ float gfxSeaDepth(vec2 xz) {
         : ${ZONES.sandTop.toFixed(1)} + (xz.y - cut.y) * ${(ZONES.waterline - ZONES.sandTop).toFixed(1)} / max(0.5, cut.x - cut.y);
     float shore = ${ZONES.waterline.toFixed(1)} + 2.6 * sin(xz.x * 0.039) + 1.1 * sin(xz.x * 0.092);
     float depth = (zc - shore) * ${SAND_SLOPE.toFixed(6)} + max(0.0, zc - ${SHELF_Z.toFixed(1)}) * ${SHELF.toFixed(3)};
+    depth = mix(depth, min(8.0, 0.9 + 0.13 * (xz.y - cut.y + ${(ZONES.sandTop - ZONES.wall).toFixed(1)})), smoothstep(${QUAY_X.toFixed(1)}, ${(QUAY_X + 70).toFixed(1)}, xz.x));
     return mix(depth, bay, clamp(west / 40.0, 0.0, 1.0));
 }`;
 
@@ -320,17 +333,58 @@ float gfxSeaDepth(vec2 xz) {
  * Plataformas sobre a areia/mar na cota do calçadão (entra-se pelo passeio da praia).
  * Dentro da faixa X de uma plataforma, z > mureta pertence só a ela (guarda-corpos nas laterais).
  * Medidas do mapa: o Emissário tem 93 m de largura e avança até 455 m do eixo da avenida;
- * o Deck do Pescador sai 35 m da mureta e abre em "T".
+ * o Deck do Pescador sai 35 m da mureta e abre em "T", com barra de 58,9 m.
+ * `area`: contorno caminhável em metros reais [x, z], para píer que não é um retângulo. Nele
+ * x0 e x1 são só a entrada (a abertura na mureta), e o contorno recua 2 m para dentro do passeio.
  */
 export const PLATFORMS = [
     { id: 'emissario', x0: EMISSARIO.s0 - S0, x1: EMISSARIO.s1 - S0, z1: ZONES.waterline + 172 },
-    { id: 'deck', x0: 6139 - S0, x1: 6152 - S0, z1: ZONES.waterline + 20 }
+    { id: 'deck', x0: 6139 - S0, x1: 6152 - S0, z1: ZONES.waterline + 20 },
+    { id: 'perdigao', x0: 6553.7 - S0, x1: 6571 - S0, z1: ZONES.waterline + 20 }
 ];
+/** Pontos reais [x, z] de um píer do mapa (REAL.piers), pelo nome. */
+export const pierOutline = (name) => {
+    const { pts } = REAL.piers.find((p) => p.name === name && p.pts.length > 4);
+    return Array.from({ length: pts.length / 2 }, (_, i) => [pts[i * 2] - S0, pts[i * 2 + 1] - N0]);
+};
+/** Barra do "T" do Deck: de s 6120,1 a 6179,0 no mapa, 10 m de fundo até a borda do mar. */
+export const DECK_BAR = { x0: 6120.1 - S0, x1: 6179 - S0 };
+{
+    const [, deck, perdigao] = PLATFORMS;
+    const wall = (x) => warpZ(x, ZONES.wall) - 2;
+    const { x0, x1 } = deck;
+    DECK_BAR.z1 = Math.max(warpZ(x0, deck.z1), warpZ(x1, deck.z1)) + 0.1;
+    DECK_BAR.z0 = DECK_BAR.z1 - 10;
+    const { x0: b0, x1: b1, z0, z1 } = DECK_BAR;
+    deck.area = [[x0, wall(x0)], [x1, wall(x1)], [x1, z0], [b1, z0], [b1, z1], [b0, z1], [b0, z0], [x0, z0]];
+    // os dois pontos do mapa sobre o passeio (z < 8 m) descem para dentro da mureta
+    perdigao.area = pierOutline('Ponte Edgard Perdigão').slice(0, -1).map(([x, z]) => [x, z < 8 ? wall(x) : z]);
+}
+function insideArea(area, x, z) {
+    let hit = false;
+    for (let i = 0, j = area.length - 1; i < area.length; j = i++) {
+        const [ax, az] = area[i];
+        const [bx, bz] = area[j];
+        if ((az > z) !== (bz > z) && x < ((bx - ax) * (z - az)) / (bz - az) + ax) hit = !hit;
+    }
+    return hit;
+}
+/** O quadrado de meio-lado r em (x, z) canônico cabe todo no píer? */
+export function fitsPlatform(p, x, z, r) {
+    const rz = warpZ(x, z);
+    return insideArea(p.area, x - r, rz - r) && insideArea(p.area, x + r, rz - r) && insideArea(p.area, x - r, rz + r) && insideArea(p.area, x + r, rz + r);
+}
 export function platformAt(x, z) {
     if (z <= ZONES.wall) return null;
-    for (const p of PLATFORMS) if (x > p.x0 && x < p.x1 && z < p.z1) return p;
+    for (const p of PLATFORMS) {
+        if (p.area ? Math.abs(x - p.x0) < 60 && insideArea(p.area, x, warpZ(x, z)) : x > p.x0 && x < p.x1 && z < p.z1) return p;
+    }
     return null;
 }
+/** Pescadores no guarda-corpo do Deck: [x, z] reais, `out` = para onde a vara aponta. */
+export const ANGLERS = [[6, 1], [13, 1], [16.5, 1], [27, 1], [38, 1], [41, 1], [52, 1], [8, -1], [50, -1]].map(([d, out]) => ({
+    x: DECK_BAR.x0 + d, z: out > 0 ? DECK_BAR.z1 - 0.62 : DECK_BAR.z0 + 0.62, out
+}));
 
 /** Posição de um ponto do mapa (s, n) no mundo. */
 export const mapX = (s) => s - S0;
@@ -400,7 +454,10 @@ export const GARDEN_KEEPOUT = [
     ...MONUMENTS.map(({ x, z, r }) => ({ x, z: unwarpZ(x, z), r }))
 ];
 
-/** Altura do chão caminhável em (x, z) canônico. */
+/**
+ * Altura do chão caminhável em (x, z) canônico. Plataforma com volumes que se sobem a pé (a
+ * pista de skate) traz `relief(x, z)`: metros acima de LAND_Y, em coordenadas reais.
+ */
 export function groundY(x, z) {
     if (z > FOOTBRIDGE_Z[0] && z < FOOTBRIDGE_Z[1]) {
         for (const c of CANALS) {
@@ -412,7 +469,15 @@ export function groundY(x, z) {
     if (bridge) return bridgeY(bridge, x);
     if ((z > ZONES.roadN[0] && z < ZONES.roadN[1]) || (z > ZONES.roadS[0] && z < ZONES.roadS[1])) return LAND_Y - 0.14;
     if (z > ZONES.bike[0] && z < ZONES.bike[1]) return LAND_Y - 0.02;
-    if (z <= ZONES.wall || platformAt(x, z)) return LAND_Y;
+    if (z > ZONES.median[0] && z < ZONES.median[1]) return LAND_Y + 0.04;
+    if (z > ZONES.garden[0] && z < ZONES.garden[1]) return LAND_Y + 0.02;
+    // boca de rua: a calçada dos prédios abre e o leito passa na cota da pista
+    if (z > ZONES.cityWalk[0] && z < ZONES.roadN[0]) {
+        for (const m of MOUTHS) if (!m.canal && Math.abs(x - m.x) < m.half) return LAND_Y - 0.14;
+    }
+    const deck = platformAt(x, z);
+    if (deck?.relief) return LAND_Y + deck.relief(x, warpZ(x, z));
+    if (deck || z <= ZONES.wall) return LAND_Y;
     if (z <= ZONES.sandTop) return LAND_Y - (LAND_Y - sandY(x, ZONES.sandTop)) * ((z - ZONES.wall) / (ZONES.sandTop - ZONES.wall));
     return sandY(x, z);
 }
@@ -442,6 +507,11 @@ export const CANALS = [
 ];
 /** Canais que tocam o setor em construção (com folga em metros). */
 export const canalsHere = (margin = 0) => CANALS.filter((c) => c.x > X_WEST - margin && c.x < X_EAST + margin);
+/** Bocas das ruas na calçada dos prédios: { x, half } com a meia largura do leito. */
+export const MOUTHS = [
+    ...REAL.streets.filter((r) => r[3] !== 'sea' && r[7] < -14).map((r) => ({ x: r[0] - S0, half: r[5] / 2 + 0.4, name: r[1] })),
+    ...CANALS.map((c) => ({ x: c.x, half: c.gap / 2 + 4.6, name: c.avenue, canal: true }))
+].sort((a, b) => a.x - b.x);
 
 /**
  * Passarela de pedestres sobre cada canal, dentro do jardim (faixa de Z). Fica na margem
@@ -550,7 +620,7 @@ export const VIEW_MODES = {
     resident: {
         id: 'resident',
         label: 'Morador',
-        hint: 'Primeira pessoa. Alterne para a câmera no ombro com o botão de câmera.',
+        hint: 'Só a orla: sem placas, sem seta e sem roteiro.',
         showLabels: false
     },
     map: {
@@ -569,23 +639,24 @@ export const VIEW_MODES = {
 
 /**
  * Orçamentos por tier. Contagens são instâncias; o custo real está em draw calls
- * (quase tudo instanciado/fundido) e em pixels (MSAA + pós).
+ * (quase tudo instanciado/fundido) e em pixels (MSAA + pós). `far` é igual em todos: o relevo
+ * é uma malha só, então cortar antes não poupa nada e fazia os morros sumirem ao andar.
  */
 export const QUALITY = {
     low: {
         id: 'low', pixelRatio: 1, shadows: true, shadowMap: 1024, shadowRadius: 45, shadowEvery: 3,
         sectors: 1, buildingsBack: 40, palms: 90, trees: 40, shrubs: 220, people: 26, cyclists: 5,
-        cars: 14, parked: 16, beachSets: 116, birds: 8, ships: 6, far: 2600
+        cars: 14, parked: 16, beachSets: 116, birds: 8, ships: 6, far: 16000
     },
     medium: {
         id: 'medium', pixelRatio: 1.5, shadows: true, shadowMap: 2048, shadowRadius: 60, shadowEvery: 2,
         sectors: 2, buildingsBack: 70, palms: 170, trees: 80, shrubs: 520, people: 88, cyclists: 10,
-        cars: 26, parked: 34, beachSets: 230, birds: 14, ships: 10, far: 4200
+        cars: 26, parked: 34, beachSets: 230, birds: 14, ships: 10, far: 16000
     },
     high: {
         id: 'high', pixelRatio: 2, shadows: true, shadowMap: 3072, shadowRadius: 64, shadowEvery: 2,
         sectors: 2, buildingsBack: 100, palms: 260, trees: 120, shrubs: 900, people: 160, cyclists: 14,
-        cars: 40, parked: 52, beachSets: 320, birds: 20, ships: 14, far: 5200
+        cars: 40, parked: 52, beachSets: 320, birds: 20, ships: 14, far: 16000
     }
 };
 
@@ -604,23 +675,27 @@ export const DAY_STOPS = [
 export const SUN_DECLINATION = -9;
 
 /**
- * Locomoção a pé (unidades SI), no ritmo de jogo de mundo aberto: o padrão é o trote e o
- * Shift dispara. A orla tem quilômetros; a 5 km/h ninguém chegaria à Ponta da Praia.
- *   caminhada 1,5 m/s (5 km/h) · trote 3,4 m/s (12 km/h) · disparada 7,4 m/s (27 km/h)
- *   v ← v + clamp(v* − v, ±a·dt)      a = accel se |v*| > |v|, senão decel (m/s²)
- *   cadência: a fase do ciclo de marcha avança 2π a cada `cycle` m (2 passos), e o ciclo
- *   abre com a velocidade: 1,4 m andando → 2,3 m no trote (177 passos/min) → 3,9 m na
- *   disparada (228 passos/min). O pé não patina em nenhum dos três.
+ * Locomoção a pé (unidades SI), no modelo do Counter-Strike: o corpo vai para onde se olha e o
+ * padrão já é correr. 250 unidades/s de lá = 6,35 m/s; Shift dispara e C caminha.
+ *   atrito     v ← v · max(0, |v| − max(|v|, v_parada) · friction · dt) / |v|      (só no chão)
+ *   aceleração v ← v + d̂ · min(v* − v·d̂, accel · max(v*, v_parada) · dt)
+ * Só entra a parte que falta no rumo pedido d̂: trocar de lado freia e arranca no mesmo passo.
+ * Do zero ao máximo em ~0,15 s; solto, para em ~0,25 s (0,6 m). No ar não há atrito e a aceleração cai a
+ * `air` da do chão. Pulo: v₀ = 5,2 m/s com g = 16 m/s² → 0,85 m de altura, 0,65 s no ar.
+ *   cadência: a fase do ciclo de marcha avança 2π a cada `cycle` m (2 passos).
  */
 export const WALK = {
-    strollSpeed: 1.5,   // m/s — caminhada (C no teclado ou stick a meio curso)
-    speed: 3.4,         // m/s — trote, o andar padrão (12 km/h)
-    runSpeed: 7.4,      // m/s — disparada com Shift / botão Correr (27 km/h)
-    accel: 9.0,         // m/s² — sai do lugar em ~0,4 s
-    runAccel: 10.0,     // m/s² — chega à disparada em ~0,7 s
-    decel: 13.0,        // m/s² — para em ~0,5 s vindo da disparada
-    turnSpeed: 2.4,     // rad/s — giro no teclado (≈ 140°/s)
-    radius: 0.32,       // m — raio do corpo para colisão
+    strollSpeed: 1.6,   // m/s — caminhada (C no teclado ou stick a meio curso)
+    speed: 6.35,        // m/s — corrida, o andar padrão (23 km/h)
+    runSpeed: 9.6,      // m/s — disparada com Shift / botão Correr (35 km/h)
+    accel: 12,          // 1/s
+    friction: 9,        // 1/s
+    stopSpeed: 2.2,     // m/s — abaixo disto o atrito não diminui mais
+    air: 0.3,           // fração da aceleração enquanto está no ar
+    jump: 5.2,          // m/s
+    gravity: 16,        // m/s²
+    turnSpeed: 2.9,     // rad/s — giro no teclado (≈ 165°/s)
+    radius: 0.38,       // m — raio do corpo para colisão
     spawnZ: 0,
     cycleWalk: 1.4,     // m por ciclo andando (2 passos de 0,7 m)
     cycleRun: 2.3,      // m por ciclo no trote
@@ -631,37 +706,40 @@ export const WALK = {
  * Bicicleta compartilhada (modelo longitudinal + bicicleta cinemática):
  *   m·dv/dt = F_pedal − F_rolamento − F_arrasto − F_freio
  *   F_pedal = P / max(v, v₀)     (potência constante; v₀ evita força infinita parado)
- *   F_rolamento = c_rr·m·g        (asfalto 0,008; areia fofa 0,1 → anda a passo de gente)
+ *   F_rolamento = c_rr·m·g        (asfalto 0,008; areia molhada de Santos 0,2)
  *   F_arrasto = ½·ρ·CdA·v²        (ρ = 1,2 kg/m³, CdA = 0,6 m² ciclista sentado)
- * Equilíbrio: 200 W → ~7,5 m/s (27 km/h); 630 W (sprint) → ~11,5 m/s (41 km/h), ritmo de
- *   quem atravessa a orla inteira em dez minutos.
- * Arrancada de pé nos pedais: abaixo do cruzeiro a potência sobe até `burst`× e volta a 1×
- *   ao chegar nele, P_ef = P · (1 + (burst − 1) · (1 − v/v_cruzeiro)); a força fica
- *   limitada a m · maxAccel para a roda não "pular" na largada.
- * Direção: ω = v·tan(δ)/L, com δ_max caindo com a velocidade (curvas abertas rápido);
- *   inclinação visual φ = atan(v·ω/g). Abaixo de 1,2 m/s dá para "girar a bike na mão".
+ * Equilíbrio: 380 W → ~9,5 m/s (34 km/h); 980 W (sprint) → ~13,5 m/s (49 km/h). É potência de
+ *   bike elétrica, escolha de jogo: a orla inteira em dez minutos.
+ * Arrancada: abaixo do cruzeiro a potência sobe até `burst`× e volta a 1× ao chegar nele,
+ *   P_ef = P · (1 + (burst − 1) · (1 − v/v_cruzeiro)); a força fica limitada a m · maxAccel.
+ * Direção: ω = v·tan(δ)/L. O giro máximo do guidão sai da aderência, não de uma tabela:
+ *   δ_max = min(steerMax, atan(L · grip / v²)), e a inclinação é a do equilíbrio, φ = atan(v·ω/g)
+ *   (35° no limite). Abaixo de 1,2 m/s dá para "girar a bike na mão".
+ * Rumo: A/D (ou o stick) viram o guidão. Sem eles, pedalando, a bike vai para onde se olha:
+ *   δ = clamp(2,6 · (olhar − rumo)); de roda livre o olhar fica solto para ver a paisagem.
  */
 export const BIKE = {
     mass: 90,           // kg (ciclista + bicicleta)
-    power: 200,         // W pedalando
-    sprintPower: 630,   // W com Shift / botão correr
-    v0: 2.0,            // m/s (F_pedal parado = P_ef/v₀ → arrancada ~2,4 m/s²)
-    burst: 2.2,         // × potência ao arrancar (de pé nos pedais)
-    cruise: 7.5,        // m/s — equilíbrio pedalando
-    sprintCruise: 11.5, // m/s — equilíbrio no sprint
-    maxAccel: 3.0,      // m/s² — teto da arrancada
+    power: 380,         // W pedalando
+    sprintPower: 980,   // W com Shift / botão correr
+    v0: 2.0,            // m/s
+    burst: 5,           // × potência ao arrancar (de pé nos pedais)
+    cruise: 9.5,        // m/s — equilíbrio pedalando
+    sprintCruise: 13.5, // m/s — equilíbrio no sprint
+    maxAccel: 5.0,      // m/s² — teto da arrancada
     crr: 0.008,
-    crrSand: 0.1,       // areia fofa: ~2,2 m/s pedalando, ~6 m/s no sprint
+    crrSand: 0.2,       // ~5,5 m/s pedalando na areia
     coastBrake: 0.5,    // m/s² — freio leve quando solta o pedal (sem embalar indefinidamente)
     cda: 0.6,
     rho: 1.2,
-    brake: 4.5,         // m/s² — freio (≈ 0,45 g)
-    reverse: 0.8,       // m/s — empurrar a bike para trás
+    brake: 7.0,         // m/s² — freio (≈ 0,7 g)
+    reverse: 1.2,       // m/s — empurrar a bike para trás
     wheelbase: 1.06,    // m
     steerMax: 0.62,     // rad em baixa velocidade
-    steerMin: 0.1,      // rad a 12 m/s (raio de 10 m: curva aberta, sem tombar)
+    grip: 6.8,          // m/s² — aceleração lateral máxima
     radius: 0.5,        // m — colisão
-    color: 0xf07a22     // laranja das bikes compartilhadas
+    color: 0xf0f1f0,    // quadro branco do Bike Santos
+    accent: 0xf5701a    // saia da roda e cesto laranja
 };
 
 export const INTRO = {

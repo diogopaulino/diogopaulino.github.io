@@ -248,8 +248,9 @@ export class StaticBatch {
      * @param {boolean} [small] some além de ~105 m (cadeira, lixeira, canga)
      * @param {boolean} [day] recolhida à noite (guarda-sol, cadeira, canga, carrinho)
      * @param {boolean} [real] peça já no corte real (não deforma nem descarta)
+     * @param {boolean} [ghost] não entra no mapa de ocupação: a altura dela está em `groundY`
      */
-    add(geometry, list, { small = false, cast = true, real = false, day = false } = {}) {
+    add(geometry, list, { small = false, cast = true, real = false, day = false, ghost = false } = {}) {
         const parts = Array.isArray(geometry) ? geometry : [geometry];
         const places = !list ? [null] : Array.isArray(list) ? list : [list];
         for (const it of places) {
@@ -277,9 +278,9 @@ export class StaticBatch {
                     _w.elements[14] = warpZ(x.x, x.z) - x.z - slope * x.x;
                     placed = matrix ? _w.clone().multiply(matrix) : _w.clone();
                 }
-                const id = `${small ? 1 : 0}:${cast ? 1 : 0}:${day ? 1 : 0}`;
+                const id = `${small ? 1 : 0}:${cast ? 1 : 0}:${day ? 1 : 0}${ghost ? ':g' : ''}`;
                 let slice = this.slices.get(id);
-                if (!slice) this.slices.set(id, slice = { items: [], small, cast, day, tris: 0 });
+                if (!slice) this.slices.set(id, slice = { items: [], small, cast, day, ghost, tris: 0 });
                 slice.items.push({ g, matrix: placed, tint });
                 slice.tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
             }
@@ -384,6 +385,7 @@ export class StaticBatch {
             mesh.userData.small = slice.small;
             mesh.userData.cast = slice.cast;
             mesh.userData.day = slice.day;
+            if (slice.ghost) mesh.userData.ghost = true;
             mesh.geometry.computeBoundingBox();
             root.add(mesh);
             meshes.push(mesh);
