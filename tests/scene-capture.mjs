@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 const actions = {
     'castelo-estelar': '#exploreStart', 'claude-bros': '#overlayButton', 'guerreiro-castelo': '#btnNewGame',
-    'kong-kong': '#playBtn #mapPlay', 'jungle-run': '#startBtn', lander: '#btnStart',
+    'jungle-run': '#startBtn', lander: '#btnStart',
     'santos-orla-3d': '#startButton #skipIntroButton', 'space-shooter': '#startBtn',
     'rock-kombat': '#quick-fight-button #versus-start',
     'image-editor': '.sample-item', 'english-duo': '.language-card', matrix: '#bootSkip #cinema',

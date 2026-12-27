@@ -272,16 +272,6 @@ Pausa mostra percurso e coletas. O resultado inclui o percentual de itens e o re
 |---|---|
 | [![Jungle Run antes](../.github/comparativos/revisao-46/jungle-run-antes.webp)](../.github/comparativos/revisao-46/jungle-run-antes.webp) | [![Jungle Run depois](../.github/comparativos/revisao-46/jungle-run-depois.webp)](../.github/comparativos/revisao-46/jungle-run-depois.webp) |
 
-### [Kong Kong](../labs/kong-kong/)
-
-Paredões com cachoeiras, folhagem, cristais nas cavernas, mapa costeiro com árvores e painéis de madeira. As camadas de cenário são reaproveitadas durante a fase.
-
-O mapa indica as fases concluídas. A pausa mostra o objetivo local, letras, vidas e bananas. Testei seleção, toque simultâneo, rolamento e descida pelas plataformas.
-
-| Antes | Depois |
-|---|---|
-| [![Kong Kong antes](../.github/comparativos/revisao-46/kong-kong-antes.webp)](../.github/comparativos/revisao-46/kong-kong-antes.webp) | [![Kong Kong depois](../.github/comparativos/revisao-46/kong-kong-depois.webp)](../.github/comparativos/revisao-46/kong-kong-depois.webp) |
-
 ### [Lunar Lander](../labs/lander/)
 
 Ilustração técnica do módulo lunar, novo painel de voo com horizonte artificial e jato que ilumina e levanta poeira no ponto de impacto com o relevo.
