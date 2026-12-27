@@ -504,16 +504,21 @@ async function checkControls(path, evaluate, reload) {
         await evaluate("document.querySelector('#victoryMenuButton').click()");
         await waitFor("window.__lab.game.state === 'menu'");
     }
-    if (path === '/labs/orbis/') {
-        const earth = `document.querySelector('.world-card[data-index="2"]')`;
+    if (path === '/labs/helios/') {
         const maps = `performance.getEntriesByType('resource').filter(e =>
-            ['earth', 'earth-night', 'moon'].some(id => e.name.endsWith('/shared/assets/' + id + '.webp')))`;
-        await waitFor('!!' + earth);
-        assert.equal(await evaluate(maps + '.length'), 0, 'Mapas carregados antes de selecionar a Terra');
-        await evaluate(earth + '.click()');
-        await waitFor(earth + ".ariaCurrent === 'true'");
-        await waitFor(maps + '.length >= 3');
-        assert.equal(await evaluate(`new Set(${maps}.filter(e => e.decodedBodySize > 0).map(e => e.name)).size`), 3);
+            ['earth', 'earth-r', 'earth-night', 'clouds', 'moon'].some(id => e.name.endsWith('/helios/assets/' + id + '.webp')))`;
+        await waitFor("document.querySelector('[data-go=terra]')");
+        assert.equal(await evaluate(maps + '.length'), 0, 'Mapas carregados antes de visitar a Terra');
+        await evaluate("document.querySelector('[data-go=terra]').click()");
+        await waitFor("document.querySelector('#card h2')?.textContent === 'Terra' && location.hash === '#terra'");
+        await waitFor(maps + '.filter(e => e.decodedBodySize > 0).length >= 5');
+        await evaluate("document.querySelector('[data-mode=gravidade]').click()");
+        await evaluate("document.querySelector('[data-what=sem-sol]').click()");
+        await waitFor("/^0 de 8/.test(document.querySelector('#statusText').textContent)");
+        await evaluate("document.querySelector('#restore').click()");
+        await waitFor("document.querySelector('#status').hidden");
+        await evaluate("location.hash = '#saturno'; location.reload()");
+        await waitFor("document.querySelector('#card h2')?.textContent === 'Saturno' && !document.querySelector('#loading')");
     }
     if (path === '/labs/poker/') {
         await waitFor("document.querySelector('#intro').open");
