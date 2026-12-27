@@ -634,6 +634,20 @@ async function inspect(path) {
             assert.ok(loaded, 'Tempo de recarga excedido');
         });
         await checkActionControls(path, evaluate, send);
+        if (path === '/labs/partitura/') {
+            // 375×553 e 390×664 são o Safari com as barras abertas; 1366×650, um notebook.
+            for (const [width, height] of [...viewports, [375, 553], [390, 664], [844, 340], [1366, 650]]) {
+                await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width <= 844 });
+                await delay(120);
+                const hidden = await evaluate(`(() => ['quiz', 'ear', 'arcade', 'scales'].filter(mode => {
+                    document.querySelector('[data-mode=' + mode + ']').click();
+                    scrollTo(0, 0);
+                    return ['.staff-paper', '.trigger-pads-row'].some(part =>
+                        document.querySelector(part).getBoundingClientRect().bottom > innerHeight);
+                }))()`);
+                assert.deepEqual(hidden, [], `Pauta e respostas na primeira dobra em ${width}×${height}`);
+            }
+        }
         if (path === '/labs/rock-kombat/') {
             for (const [width, height] of viewports.slice(0, 3)) {
                 await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });
