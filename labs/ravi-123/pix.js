@@ -46,6 +46,13 @@ export const R = {
   road: ramp('#45455c', '#5c5c76', '#74748e'),
   slate: ramp('#23223a', '#36354f', '#4c4b68')
 };
+/** Cada número tem uma cor só, a mesma no botão (style.css) e na cena. */
+export const HUE = [
+  ramp('#343a5a', '#5b6488', '#8d96b8'), ramp('#a31230', '#ee3a44', '#ff8a80'), ramp('#b06a00', '#f7b21c', '#ffe07a'),
+  ramp('#1c3aa8', '#3a72f0', '#84b4ff'), ramp('#136b34', '#2fb04c', '#8cec6e'), ramp('#b22d70', '#f56bab', '#ffbcdc'),
+  ramp('#b04a00', '#fa8420', '#ffbd5c'), ramp('#5a22a6', '#9450e8', '#c896ff'), ramp('#0f6694', '#2aa8dc', '#8ce0ff'),
+  ramp('#0a635e', '#17a398', '#78e4d2')
+];
 export const INK = hex('#1a1022');
 export const WHITE = hex('#ffffff');
 
@@ -389,4 +396,10 @@ export function digit(g, n, x, y, k, c, { r = 1.35, o = INK, s = 0 } = {}) {
   for (const p of STROKES[n]) g.tube(p, r);
   g.paint(c, { o, s });
   return g.pop();
+}
+
+/** Ficha do número: a cor dele, algarismo branco. (x, y): centro. */
+export function tile(g, n, x, y, k = 1, w = 16 * k) {
+  g.rrect(x - w / 2, y - 9 * k, w, 18 * k, 3).paint(HUE[n], { s: 1 });
+  return digit(g, n, x - 5 * k, y - 7 * k, k, WHITE, { r: 1.6, s: 0 });
 }

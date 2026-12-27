@@ -22,20 +22,21 @@
    - Festa: cada convidado come N, até o que foi comprado. Depois N velinhas.
    ========================================================================== */
 
-import { W, H, R, INK, WHITE, put, putScaled, sprite, textMid, digit } from './pix.js';
-import { GUESTS, person, nina, wear, worn, outfit, SUITS, headOf, hatOf, elephant, toucan, capybara } from './cast.js';
+import { W, H, R, INK, WHITE, put, putScaled, sprite, textMid, digit, tile, HUE } from './pix.js';
+import { star as starArt, GUESTS, person, nina, wear, worn, outfit, SUITS, headOf, hatOf, elephant, toucan, capybara } from './cast.js';
 import {
   TOYS, FOODS, VEHICLES, toy, food, balloon, gift, envelope, lollipop, sheep, candle, cake, tag, wheel, chassis, skate,
   tool, dough, press as pressArt, boot, cart, mailVan, hand, zed, shadow, camera, butterfly, puff, spark
 } from './props.js';
 import {
   place, strip, chair, cactus, fridge, banner, lamp, sign, signpost, facade, gondola, slot, counter, bag, mailbox,
-  thought, bubbles, portrait, tray, dish, ladder, box, dream, logo, ADDRESS, STOPS, GROUND, ROAD
+  thought, bubbles, rack, rowH, rowY, keypad, keyX, keyW, portrait, tray, dish, ladder, box, dream, logo, ADDRESS, STOPS, GROUND, ROAD
 } from './places.js';
 import {
   S, clock, stage, fork, join, ease, tween, glide, toss, say, tell, count, ask, listen, picked, hush, DIGITS,
   Actor, Pup, walk, hop, cast, confetti, poof, sparkle, shade, open, close, snapshot,
-  frames, prepare, settle
+  frames, prepare, settle,
+  jolt, spring, putSpring, land, burst, steam, DUST
 } from './engine.js';
 import { Audio } from './audio.js';
 import { F, LINES, THINGS, qty } from './falas.js';
@@ -111,7 +112,7 @@ function* closet() {
   poof(46, 152, 2);
   o.k = 0;
   wear(n - 1);
-  prepare(frames('ravi', ['shock', 'cheer', 'walk', 'idle']));
+  prepare(frames('ravi', ['shock', 'cheer', 'walk', 'idle', 'float']));
   ravi.pose = 'shock';
   yield* hop(ravi, 14, 0.4);
   confetti(26, ravi.x, 130);
@@ -121,14 +122,50 @@ function* closet() {
   yield* tell(F.suit(n - 1), 0.2);
   yield* tell(F.suitCool);
   dog.boss = ravi;
-  yield* walk(ravi, 344, { v: 124 });
+  if ((yield* POWER[n - 1](ravi)) !== 'gone') yield* walk(ravi, 344, { v: 124 });
   yield* close();
   return 'room';
 }
-const plaque = (n) => sprite(`plaque${n}`, 20, 22, 10, 11, (g) => {
-  g.rrect(-8, -9, 16, 18, 3).paint(R.white, { s: 2 });
-  digit(g, n, -5, -7, 1, R.red[1], { r: 1.7, o: null });
-});
+/* O poder de cada fantasia, na mesma ordem do cabide. */
+const POWER = [
+  function* (a) { yield* hop(a, 18); confetti(18, a.x, 130); },
+  function* (a) {
+    for (let i = 0; i < 2; i++) { yield* hop(a, 24, 0.42); S.shake = 0.3; Audio.tool(4); burst(a.x, a.y, DUST, 14); yield 0.12; }
+  },
+  function* (a) {
+    a.pose = 'float';
+    Audio.engine();
+    let t = 0;
+    yield* tween(1.3, (k) => {
+      a.z = Math.sin(k * Math.PI) * 40;
+      if (clock.t - t > 0.09) { t = clock.t; if (a.z > 20) steam(a.x, a.y + 2); burst(a.x, a.y - a.z, ['#ffd23a', '#ff8a24', '#fff'], 2, 0.4); }
+    });
+    a.z = 0;
+    land(a, 0.25);
+  },
+  function* (a) {
+    a.pose = 'float';
+    yield* tween(0.2, (k) => { a.y = 184 + 3 * k; }, ease.out);
+    land(a, 0.25);
+    Audio.swish();
+    const x = a.x;
+    yield* tween(1.1, (k) => { a.z = 60 * ease.out(Math.min(1, k * 1.6)); a.x = x + 320 * k * k; });
+    return 'gone';
+  },
+  function* (a) {
+    for (const h of [20, 44]) { Audio.boing(); yield* hop(a, h, 0.3 + h / 160); }
+    sparkle(a.x, 130, 8, 24);
+  },
+  function* (a) {
+    yield* tween(0.25, (k) => { S.dark = k * 0.7; });
+    Audio.magic();
+    yield 0.35;
+    S.dark = 0;
+    S.shake = 0.15;
+    yield* hop(a, 26, 0.45);
+  }
+];
+const plaque = (n) => sprite(`plaque${n}`, 20, 22, 10, 11, (g) => tile(g, n, 0, 0));
 
 /* --------------------------------------------------------------------------
    Sala: ovelhas, sonho e bom dia
@@ -169,7 +206,7 @@ function* room() {
         // Cada ovelha pula a cerca e fica no pasto, para a conta aparecer inteira
         for (const s of o.flock) {
           const j = Math.max(0, Math.min(1, (s.x - 172) / 66));
-          put(c, sheep(s.x < s.to ? (j > 0 && j < 1 ? 1 : beat(9)) : 0), s.x, 51 + (s.y - 51) * j - Math.sin(j * Math.PI) * 26);
+          putSpring(c, sheep(s.x < s.to ? (j > 0 && j < 1 ? 1 : beat(9)) : 0), s.x, 51 + (s.y - 51) * j - Math.sin(j * Math.PI) * 26, s);
         }
         c.restore();
       }
@@ -197,7 +234,10 @@ function* room() {
       const at = i - 1, s = { x: 128, to: 286 - (at % 3) * 19, y: 47 + Math.floor(at / 3) * 7 };
       o.flock.push(s);
       Audio.sheep();
-      fork(glide(s, { x: s.to }, 1.1, ease.line));
+      fork((function* () {
+        yield* glide(s, { x: s.to }, 1.1, ease.line);
+        jolt(s, 0.2);
+      })());
     }
   });
   yield 0.5;
@@ -224,6 +264,7 @@ function* room() {
   ravi.pose = 'front';
   Audio.boing();
   yield* toss(ravi, 156, 178, 26, 0.45);
+  land(ravi, 0.25);
   ravi.pose = 'think';
   o.star = 1;
   Audio.magic();
@@ -231,6 +272,7 @@ function* room() {
   o.star = 0;
   ravi.pose = 'cheer';
   Audio.success();
+  fork(hop(ravi, 16));
   yield* tell(F.partyIdea);
   ravi.pose = 'wave';
   say(F.ninaToo);
@@ -289,6 +331,8 @@ function* corner() {
   o.hit = n - 1;
   S.plate = -1;
   Audio.countStep(n);
+  sparkle(226, n === 4 ? 97 : rows[n - 1], 9, 34);
+  fork(hop(ravi, 14));
   dog.yap();
   ravi.pose = 'offer';
   ravi.flip = n === 4;
@@ -310,15 +354,17 @@ const FACADE = ['toys', 'market', 'post'];
 const SPOTS8 = [[-13, 1], [-5, 1], [3, 1], [11, 1], [-9, 0], [-1, 0], [7, 0], [15, 0]].map(([x, far]) => [x, far ? -5 : -3, 3.4, far]);
 
 /** Desenha o veículo de N rodas em (x, y), com o Ravi a bordo. */
-export function vehicle(c, n, x, y, roll, who = 'ravi') {
+/** lift: altura do conjunto; body: altura só da carroceria, para montar e balançar. */
+export function vehicle(c, n, x, y, roll, { lift = 0, body = 0 } = {}) {
   const v = VEHICLES[n], f = Math.floor(roll / 5);
   const wheels = (far) => v.wheels.forEach((w) => { if (!!w[3] === far) put(c, wheel(w[2], ((f % 4) + 4) % 4, far), x + w[0], y + w[1]); });
-  const j = Math.round(Math.abs(Math.sin(roll * 0.05)) * (v.skate ? 0 : 1));
+  const j = Math.round(Math.abs(Math.sin(roll * 0.05)) * (v.skate ? 0 : 1) + body);
   put(c, shadow(n === 9 ? 96 : n < 3 ? 40 : 78), x, y);
+  y -= Math.round(lift);
   wheels(true);
   put(c, chassis(n, 'back'), x, y - j);
   const fr = { pedal: 14, juggle: 14, skate: 5 }[v.pose];
-  put(c, person(who, v.pose, fr ? Math.floor(roll / (400 / fr / 4)) % 8 : beat(5), { helmet: v.helmet }), x + v.at[0], y + v.at[1] - j);
+  put(c, person('ravi', v.pose, fr ? Math.floor(roll / (400 / fr / 4)) % 8 : beat(5), { helmet: v.helmet }), x + v.at[0], y + v.at[1] - j);
   if (v.skate) {
     const s = Math.floor(roll / 40) % 8 < 4 ? 1 : -1;
     put(c, skate(f % 4, 1), x + 8 * s, y);
@@ -328,24 +374,39 @@ export function vehicle(c, n, x, y, roll, who = 'ravi') {
   wheels(false);
 }
 
+const goldStar = () => sprite('goldStar', 22, 22, 11, 11, (g) => starArt(g, 0, 0, 8.5, R.yellow, INK));
+
 function* travel() {
   const goal = party.goal ?? 0;
   const ravi = new Actor('ravi', 118, 161), dog = new Pup(ravi, 88, 164);
-  const o = { cam: 0, roll: 0, veh: 0, x: 118, loose: [], end: 1e9 };
+  const o = { cam: 0, roll: 0, veh: 0, x: 118, loose: [], end: 1e9, body: 0, bumpAt: -9, stars: [], fast: 0 };
+  // Lombadas no asfalto a cada 170 px: o veículo salta em cima de cada uma.
+  const BUMP = 170;
   stage((c) => {
     street(c, o.cam);
     const door = o.end - o.cam;
     for (let x = 40 - (o.cam % 260); x < Math.min(W + 20, door - 14); x += 260) put(c, lamp(), x, GROUND - 2);
     if (door < W + 10) put(c, facade(FACADE[goal]), door, GROUND - 12);
     flutter(c, 2, 60, 76, 220, 30);
+    for (let x = BUMP - (o.cam % BUMP); x < W + 10; x += BUMP) {
+      c.fillStyle = '#1a1022';
+      c.fillRect(Math.round(x) - 7, ROAD - 2, 14, 3);
+      c.fillStyle = '#ffcc2e';
+      c.fillRect(Math.round(x) - 5, ROAD - 3, 10, 2);
+    }
+    for (const s of o.stars) if (s.x - o.cam < W + 10) put(c, goldStar(), s.x - o.cam, s.y + Math.sin(clock.t * 5 + s.c) * 3);
+    if (o.fast > 0.75) {
+      c.fillStyle = 'rgba(255,255,255,.5)';
+      for (let i = 0; i < 4; i++) c.fillRect(Math.round(W - ((o.cam * 1.7 + i * 97) % (W + 60))), [70, 96, 122, 142][i], 26, 1);
+    }
     dog.draw(c);
     for (const w of o.loose) if (w[3]) put(c, wheel(w[2], w.f & 3, true), w.x, w.y);
-    if (o.veh) vehicle(c, o.veh, o.x, ROAD, o.roll);
+    if (o.veh) vehicle(c, o.veh, o.x, ROAD, o.roll, { lift: ravi.z + Math.max(0, Math.sin(Math.min(1, (clock.t - o.bumpAt) / 0.24) * Math.PI)) * 6, body: o.body - spring(ravi) * 12 });
     else ravi.draw(c);
     for (const w of o.loose) if (!w[3]) put(c, wheel(w[2], w.f & 3, false), w.x, w.y);
   }, 'town');
   yield* open();
-  let n = yield* ask(F.wheelsAsk, [...DIGITS, 0], { names: { 0: 'ir a pé' }, icons: (i) => (i ? null : person('ravi', 'walk', 1.5)) });
+  let n = yield* ask(F.wheelsAsk, [...DIGITS, 0], { zero: true, names: { 0: 'ir a pé' }, icons: (i) => (i ? null : person('ravi', 'walk', 1.5)) });
 
   const swap = function* () {
     if (o.veh) { poof(o.x, ROAD - 26, 2); o.veh = 0; ravi.x = o.x; }
@@ -362,19 +423,30 @@ function* travel() {
       o.loose.push(w);
       const x0 = w.x;
       Audio.swish();
-      fork(tween(0.46, (q) => { w.x = x0 + (o.x + s[0] - x0) * q; w.f = Math.floor(w.x / 7) & 3; }, ease.out));
+      fork((function* () {
+        yield* tween(0.46, (q) => { w.x = x0 + (o.x + s[0] - x0) * q; w.y = ROAD + s[1] - Math.abs(Math.sin(q * Math.PI * 2)) * 14 * (1 - q); w.f = Math.floor(w.x / 7) & 3; }, ease.out);
+        burst(w.x, ROAD, DUST, 4, 0.4);
+        sparkle(w.x, w.y, 2, 8);
+      })());
     });
     ravi.pose = 'shrug';
-    yield 0.45;
-    poof(o.x, ROAD - 22, 3);
+    yield 0.35;
+    // As rodas ficam no chão e a carroceria cai em cima delas
+    poof(o.x, ROAD - 40, 3);
     yield 0.16;
     fl.done = true;
     o.loose = [];
     ravi.z = 0;
     o.veh = n;
     party.wheels = n;
+    let hit = false;
+    yield* tween(0.5, (k, t) => {
+      o.body = 44 * (1 - k);
+      if (t > 0.55 && !hit) { hit = true; Audio.clank(); S.shake = 0.14; burst(o.x, ROAD, DUST, 14, 0.9); }
+    }, ease.bounce);
+    o.body = 0;
+    jolt(ravi, 0.3);
     yield* tell(qty(n, THINGS.wheel));
-    yield* tell(F.ride(n));
     S.plate = -1;
   };
 
@@ -384,11 +456,20 @@ function* travel() {
     if (n) yield* swap();
     else if (going === 0) { ravi.pose = 'walk'; say(F.onFoot); }
     if (n && VEHICLES[n].wheels.length) Audio.engine();
-    if (n) { Audio.horn(); say(F.letsGo); }
+    if (n) { Audio.horn(); say(F.ride(n)); say(F.letsGo); }
     // Dá para trocar de rodas no caminho, até a chegada.
-    const top = n ? 185 : 72, far = n ? 620 : 330;
-    let v = 0, more = -1, t = 0;
-    if (o.end > 1e8) o.end = o.cam + far + 150;
+    const top = n ? 185 : 72, far = n ? 900 : 360;
+    let v = 0, more = -1, t = 0, bump = Math.floor((o.cam + o.x + 20) / BUMP), smoke = 0;
+    if (o.end > 1e8) {
+      o.end = o.cam + far + 150;
+      for (let i = 0, x = o.cam + 290; x < o.end - 60; x += n ? 62 : 80) o.stars.push({ x, y: 112 - Math.sin(i * 0.9) * 12, c: i++ });
+    }
+    const base = ravi.x;
+    // Pega impulso para trás antes de arrancar
+    if (n) {
+      yield* glide(o, { x: base - 9 }, 0.26, ease.out);
+      burst(o.x - 16, ROAD, DUST, 10, 0.7);
+    }
     S.live = true;
     yield (dt) => {
       v = Math.min(top, v + dt * 220);
@@ -400,6 +481,16 @@ function* travel() {
       dog.pull = s;
       const was = t;
       t += dt;
+      o.fast = n ? v / 185 * Math.min(1, left / 90) : 0;
+      o.x += (base + (n && left > 120 ? 12 : 0) - o.x) * Math.min(1, dt * 5);
+      const at = Math.floor((o.cam + o.x + 20) / BUMP);
+      if (n && at > bump) { bump = at; o.bumpAt = clock.t; burst(o.x + 16, ROAD, DUST, 5, 0.5); }
+      if (n && (smoke += dt) > 0.13) { smoke = 0; burst(o.x - 24, ROAD, DUST, 1, 0.35); }
+      while (o.stars.length && o.stars[0].x - o.cam < o.x + 16) {
+        const s = o.stars.shift();
+        sparkle(s.x - o.cam, s.y, 4, 9);
+        Audio.twinkle(s.c);
+      }
       if (was < 1.2 && t >= 1.2 && left > 260) listen(DIGITS, { free: true });
       if (left < 260 && more < 0) hush();
       const p = picked();
@@ -414,11 +505,16 @@ function* travel() {
     n = more;
   }
   if (o.veh) {
+    // Freada, e o Ravi salta para a calçada
+    jolt(ravi, 0.35);
+    burst(o.x + 22, ROAD, DUST, 14, 0.8);
+    yield 0.3;
     ravi.x = o.x + 6;
     ravi.pose = 'cheer';
     poof(o.x, ROAD - 22, 2);
     yield 0.14;
     o.veh = 0;
+    yield* hop(ravi, 24, 0.42);
   }
   ravi.pose = 'front';
   yield* tell(F.arrived(goal));
@@ -431,22 +527,16 @@ function* travel() {
    Fábrica: prateleira
    -------------------------------------------------------------------------- */
 
-const rowY = (n) => 178 - n * 19;
-
-/** Apaga o que está fora do nível. */
-const dim = (c, x, y, w, h) => {
-  if (w <= 0 || h <= 0) return;
-  c.fillStyle = 'rgba(16,10,36,.72)';
-  c.fillRect(x, y, w, h);
-};
-
 function* shelf() {
   const ravi = new Actor('ravi', 340, 190), dog = new Pup(ravi, 372, 194, { side: 1, gap: 34 });
-  const o = { gone: -1, b: null };
+  // O nível pode mudar no menu: a prateleira acompanha até a caixa sair.
+  const o = { gone: -1, b: null, max: 0 }, bottom = (n) => rowY(n, o.max) + rowH(o.max) - (o.max > 5 ? 2 : 4);
   stage((c) => {
     c.drawImage(place('store'), 0, 0);
-    if (o.gone >= 0) { c.fillStyle = 'rgb(48,52,84)'; c.fillRect(147, rowY(o.gone) + 3, 30, 15); }
-    dim(c, 95, rowY(9) - 1, 112, (9 - S.max) * 19);
+    if (o.gone < 0) o.max = Math.max(S.max, o.b?.i + 1 || 0);
+    put(c, rack(o.max), 92, 0);
+    if (o.gone >= 0) { c.fillStyle = 'rgb(48,52,84)'; c.fillRect(147, bottom(o.gone) - 15, 30, 15); }
+    if (o.stuck) { c.fillStyle = 'rgb(48,52,84)'; c.fillRect(147, bottom(o.stuck.n) - 15, 30, 15); put(c, box(o.stuck.n - 1), o.stuck.x, bottom(o.stuck.n)); }
     put(c, ladder(), 192, 192);
     dog.draw(c);
     if (o.b) putScaled(c, box(o.b.i), o.b.x, o.b.y, o.b.k);
@@ -460,26 +550,37 @@ function* shelf() {
   const n = yield* ask(F.toyAsk, DIGITS, {
     icons: (i) => toy(i - 1),
     names: Object.fromEntries(DIGITS.map((i) => [i, F.toy(i - 1)])),
-    spots: DIGITS.map((i) => spot(i, 95, rowY(i) - 1, 82, 19))
+    spots: () => DIGITS.map((i) => spot(i, 95, rowY(i, S.max) - 1, 112, rowH(S.max)))
   });
   yield* walk(ravi, 193, { v: 84, end: 'climb' });
   ravi.ground = 0;
   const y0 = ravi.y;
   yield* count(n, 0.42, (i, k) => {
-    const y = y0 - (i - 1 + ease.out(Math.min(1, k * 1.25))) * 13;
+    const y = y0 - (i - 1 + ease.out(Math.min(1, k * 1.25))) * rowH(o.max) * 0.68;
     ravi.dist = (y0 - y) * 1;
     ravi.y = y;
   });
   ravi.pose = 'hang';
   ravi.flip = true;
+  // A caixa está presa: balança, balança e sai
+  const stuck = { x: 161 };
+  o.stuck = stuck;
+  yield* tween(0.42, (k) => { stuck.x = 161 + Math.sin(k * 26) * 2; stuck.n = n; });
+  o.stuck = null;
+  Audio.pop();
+  burst(172, bottom(n), DUST, 10, 0.7);
   o.gone = n;
-  o.b = { i: n - 1, x: 161, y: rowY(n) + 18, k: 1, front: true };
+  o.b = { i: n - 1, x: 161, y: bottom(n), k: 1, front: true };
   Audio.swish();
-  yield* tween(0.35, (k) => { o.b.x = 161 + 20 * k; o.b.y = rowY(n) + 18 + (ravi.y - 32 - rowY(n) - 18) * k; }, ease.both);
+  yield* tween(0.35, (k) => { o.b.x = 161 + 20 * k; o.b.y = bottom(n) + (ravi.y - 32 - bottom(n)) * k; }, ease.both);
   S.plate = -1;
   const by = o.b.y - ravi.y;
-  yield* tween(0.3 + n * 0.045, (k) => { ravi.y = y0 - n * 13 * (1 - k); o.b.y = ravi.y + by; ravi.dist = ravi.y; }, ease.in);
+  const high = y0 - ravi.y;
+  Audio.swish();
+  yield* tween(0.3 + n * 0.045, (k) => { ravi.y = y0 - high * (1 - k); o.b.y = ravi.y + by; ravi.dist = ravi.y; }, ease.in);
   Audio.stamp();
+  S.shake = 0.12;
+  land(ravi, 0.32);
   ravi.ground = 26;
   ravi.pose = 'hold';
   ravi.flip = false;
@@ -519,10 +620,10 @@ const TOOL_HIT = [
   (d, i) => ({ ...d, hue: i, toast: 0, hot: 0, rainbow: i === 9 ? 1 : 0 })
 ];
 
-function face(c, look, talk) {
+function face(c, look, talk, ouch) {
   const x = 131, y = 25;
   for (const k of [-11, 11]) {
-    const blink = clock.t % 4.2 < 0.14;
+    const blink = ouch || clock.t % 4.2 < 0.14;
     c.fillStyle = '#1a1022';
     c.fillRect(x + k - 6, y - 7, 12, blink ? 0 : 14);
     c.fillStyle = '#fff';
@@ -537,19 +638,50 @@ function face(c, look, talk) {
   }
 }
 
+/* Estilhaços de cada máquina, na cor do que ela faz. */
+const CHIPS = [
+  null, ['#ffe0a0', '#c8803c'], ['#ffffff', '#c8d0e0'], ['#fff08a', '#ffcc2e'], DUST, ['#ffbcdc', '#ff78b4'], ['#74dcf4', '#d4f8ff'],
+  ['#8cec6e', '#35c04c'], ['#fff08a', '#ffffff'], ['#ff5a5a', '#ffd23a', '#3a6cec', '#35c04c', '#ff78b4']
+];
+/** O que se mexe na máquina: esteira, pistões e ponteiro. */
+function works(c, o) {
+  c.fillStyle = '#6b7391';
+  for (let x = 76 + (((o.belt % 14) + 14) % 14); x < 314; x += 14) c.fillRect(Math.round(x), 151, 6, 1);
+  for (let i = 0; i < 3; i++) {
+    const y = Math.round(o.work ? 40 + Math.sin(clock.t * 16 + i * 2) * 8 : 47);
+    c.fillStyle = '#1a1022';
+    c.fillRect(223 + i * 22, y, 14, 6);
+    c.fillStyle = o.work ? '#ffe07a' : '#e0a024';
+    c.fillRect(224 + i * 22, y + 1, 12, 4);
+  }
+  const a = o.work ? clock.t * 12 : -0.8;
+  c.fillStyle = '#1a1022';
+  for (let r = 0; r < 9; r += 2) c.fillRect(Math.round(185 + Math.cos(a) * r), Math.round(33 + Math.sin(a) * r), 2, 2);
+}
+
 function* machine() {
   const kind = party.next ?? 0;
   const ravi = new Actor('ravi', 30, 197, { pose: 'up' }), dog = new Pup(null, 116, 198);
-  const o = { d: { ...DOUGH }, x: 104, y: BELT, z: 0, tool: null, tx: 185, ty: -130, f: 0, lit: -1, toy: false, gift: null, press: null, boot: null, box: { x: 73, y: 60 }, kx: 1, ky: 1, show: false };
+  const o = { d: { ...DOUGH }, x: 104, y: BELT, z: 0, tool: null, tx: 185, ty: -130, f: 0, lit: -1, toy: false, gift: null, press: null, boot: null, box: { x: 73, y: 60 }, show: false, wrap: false, belt: 0, work: true, size: 1, sq: {} };
+  /** A esteira anda junto com o que está em cima. */
+  const carry = function* (what, x, dur) {
+    let was = what.x;
+    const go = glide(what, { x }, dur);
+    fork(tween(dur + 0.05, () => { o.belt += what.x - was; was = what.x; }));
+    yield* go;
+  };
+  let puffed = 0;
   stage((c) => {
     c.drawImage(place('machine'), 0, 0);
+    works(c, o);
+    put(c, keypad(S.max, o.wrap), 56, 78);
     if (o.lit >= 0) {
       c.fillStyle = beat(8) ? '#ffe14a' : '#fff';
-      const x = o.lit ? 59 + (o.lit - 1) * 25 : 284;
-      for (const [a, b, w, h] of [[x - 1, 79, 25, 2], [x - 1, 99, 25, 2], [x - 1, 79, 2, 22], [x + 22, 79, 2, 22]]) c.fillRect(a, b, w, h);
+      const x = keyX(o.lit, S.max), w = keyW(o.lit, S.max);
+      for (const [a, b, p, h] of [[x - 1, 79, w + 2, 2], [x - 1, 99, w + 2, 2], [x - 1, 79, 2, 22], [x + w - 1, 79, 2, 22]]) c.fillRect(a, b, p, h);
     }
-    dim(c, 59 + S.max * 25, 80, (9 - S.max) * 25 - 2, 20);
-    face(c, Math.max(-3, Math.min(3, (o.x - 131) / 18)), Audio.busy());
+    face(c, Math.max(-3, Math.min(3, (o.x - 131) / 18)), Audio.busy(), Math.abs(spring(o.sq)) > 0.08);
+    if (o.work && clock.t - puffed > 0.34) { puffed = clock.t; steam(80, 16); }
     if (o.box) {
       c.save();
       c.beginPath();
@@ -558,15 +690,15 @@ function* machine() {
       put(c, box(kind), o.box.x, o.box.y);
       c.restore();
     }
-    if (o.show && !o.toy && !o.gift) putScaled(c, dough(o.d), o.x, o.y - o.z, o.kx, o.ky);
-    if (o.toy) put(c, toy(kind), o.x, o.y - o.z);
-    if (o.gift) put(c, gift(kind), o.gift.x, o.gift.y);
+    if (o.show && !o.toy && !o.gift) putSpring(c, dough(o.d), o.x, o.y - o.z, o.sq);
+    if (o.toy) putScaled(c, toy(kind), o.x, o.y - o.z - (o.size === 1 ? Math.abs(Math.sin(clock.t * 7)) * 5 : 0), o.size * (1 + spring(o.sq)), o.size * (1 - spring(o.sq)));
+    if (o.gift) putSpring(c, gift(kind), o.gift.x, o.gift.y, o.gift);
     if (o.tool) put(c, tool(o.tool, o.f), o.tx, BELT - 18 + o.ty);
     if (o.press !== null) put(c, pressArt(o.press, o.f), o.x, BELT + o.ty);
     if (o.boot !== null) put(c, boot(o.boot), 288, 138);
     dog.draw(c);
     ravi.draw(c);
-    if (o.gift?.front) put(c, gift(kind), o.gift.x, o.gift.y);
+    if (o.gift?.front) putSpring(c, gift(kind), o.gift.x, o.gift.y, o.gift);
   }, 'factory');
   yield* open();
   Audio.swish();
@@ -574,17 +706,22 @@ function* machine() {
   o.box = null;
   S.shake = 0.5;
   Audio.clank();
+  burst(73, 112, ['#ffcc2e', '#ff78b4', '#ffffff'], 16);
   yield 0.45;
   o.show = true;
   Audio.boing();
-  yield* toss(o, 118, BELT, 20, 0.35);
-  yield* glide(o, { x: 185 }, 0.7);
+  yield* toss(o, 118, BELT, 26, 0.38);
+  jolt(o.sq, 0.4);
+  yield* carry(o, 185, 0.7);
+  jolt(o.sq, 0.18);
+  o.work = false;
 
   let used = 0;
   for (;;) {
+    o.wrap = used > 0;
     const n = yield* ask(used ? F.toolMore : F.toolAsk, used ? [...DIGITS, 0] : DIGITS, {
       hint: used ? 0 : undefined, names: { 0: 'embrulhar', ...Object.fromEntries(DIGITS.map((i) => [i, F.tool(i)])) }, icons: (i) => (i ? toolArt(i) : gift(kind)),
-      spots: [...DIGITS.map((i) => spot(i, 59 + (i - 1) * 25, 80, 23, 20)), spot(0, 284, 80, 23, 20)]
+      spots: () => [...DIGITS, 0].map((i) => spot(i, keyX(i, S.max), 80, keyW(i, S.max), 20))
     });
     o.lit = n;
     S.plate = -1;
@@ -594,8 +731,12 @@ function* machine() {
     o.tool = n;
     o.f = 0;
     ravi.pose = 'idle';
-    yield* tween(0.3, (k) => { o.ty = -130 + 130 * k; }, ease.out);
-    yield 0.35;
+    o.work = true;
+    o.tx = 185;
+    fork(hop(ravi, 14));
+    sparkle(keyX(n, S.max) + keyW(n, S.max) / 2, 90, 5, 14);
+    yield* tween(0.38, (k) => { o.ty = -130 + 130 * k; }, ease.back);
+    yield 0.25;
     const swing = { 2: 40, 4: 44 }[n] || 0, long = n > 5;
     yield* count(n, long ? 0.46 : 0.5, (i, k) => {
       if (k === 0) {
@@ -605,35 +746,51 @@ function* machine() {
       }
       if (n === 9) o.d = TOOL_HIT[9](o.d, i);
       else o.f = n === 8 ? (k < 0.5 ? 0 : 1) : k < 0.7 ? 1 : 0;
+      if (n === 1 || n === 5 || n === 7) o.ty = k < 0.12 ? -14 * (1 - k / 0.12) : -14 * ease.out((k - 0.12) / 0.88);
+      if (n === 6 || n > 7) o.tx = 185 + Math.sin(k * Math.PI * 2) * 7;
       if (swing) o.ty = k < 0.25 ? -swing * (1 - (k / 0.25) ** 2) : -swing * ease.out((k - 0.25) / 0.75);
       const at = swing ? 0.25 : 0.12;
-      if (k >= at && !o.hit) { o.hit = true; o.d = TOOL_HIT[n](o.d, i); if (n === 4) S.shake = 0.12; if (n === 8) sparkle(o.x, BELT - 10, 3); }
+      if (k >= at && !o.hit) { o.hit = true; if (n !== 9) o.d = TOOL_HIT[n](o.d, i);
+        jolt(o.sq, n === 4 ? 0.45 : swing ? 0.32 : 0.24);
+        burst(o.x, BELT - 12, CHIPS[n], n === 4 ? 12 : 7, 0.8);
+        steam(80, 16);
+        fork(hop(ravi, 7, 0.28));
+        if (n === 4) S.shake = 0.14;
+        if (n === 8) sparkle(o.x, BELT - 10, 3);
+      }
       if (n === 3) o.z = 34 * 4 * k * (1 - k);
-      const squash = k > at && k < at + 0.3 ? Math.sin(((k - at) / 0.3) * Math.PI) * 0.22 : 0;
-      o.kx = 1 + squash;
-      o.ky = 1 - squash;
     });
-    o.kx = o.ky = 1;
     o.z = 0;
+    o.tx = 185;
     o.f = n === 9 ? 9 : 0;
     yield* tween(0.25, (k) => { o.ty = -130 * k; }, ease.in);
     o.tool = null;
     o.lit = -1;
+    o.work = false;
     ravi.pose = 'up';
   }
 
   // Monta, embrulha e chuta
   say(F.making);
   o.press = 0;
+  o.work = true;
   yield* tween(0.35, (k) => { o.ty = -130 + 130 * k; }, ease.out);
   Audio.clank();
-  for (let i = 0; i < 6; i++) { o.f = i & 1; S.shake = 0.1; if (i % 2) Audio.tool(5); yield 0.16; }
+  for (let i = 0; i < 6; i++) { o.f = i & 1; S.shake = 0.1; steam(o.x + (i & 1 ? 26 : -26), BELT - 6); burst(o.x, BELT - 20, CHIPS[9], 4, 0.8); if (i % 2) Audio.tool(5); yield 0.16; }
   o.toy = true;
-  yield* tween(0.35, (k) => { o.ty = -130 * k; }, ease.in);
+  o.size = 0.2;
+  yield* tween(0.3, (k) => { o.ty = -130 * k; }, ease.in);
   o.press = null;
+  o.work = false;
   Audio.magic();
+  confetti(24, o.x, BELT - 20);
+  yield* tween(0.36, (k, t) => { o.size = 0.2 + 0.8 * k; o.z = 80 * t * (1 - t); }, ease.back);
+  o.size = 1;
+  o.z = 0;
+  jolt(o.sq, 0.3);
   sparkle(o.x, BELT - 16, 10, 24);
   ravi.pose = 'cheer';
+  fork(hop(ravi, 18, 0.42));
   dog.yap();
   yield* tell(F.toy(kind), 0.4);
   ravi.pose = 'up';
@@ -645,19 +802,24 @@ function* machine() {
   yield 0.3;
   o.toy = false;
   o.gift = { x: o.x, y: BELT };
+  jolt(o.gift, 0.35);
   yield* tween(0.3, (k) => { o.ty = -130 * k; }, ease.in);
   o.press = null;
   o.lit = -1;
   yield 0.2;
   o.boot = 0;
-  yield* glide(o.gift, { x: 262 }, 0.55);
-  yield 0.15;
+  yield* carry(o.gift, 262, 0.55);
+  jolt(o.gift, 0.12);
+  yield 0.3;
   o.boot = 1;
   Audio.boing();
+  jolt(o.gift, 0.45);
+  burst(270, BELT - 10, CHIPS[3], 12);
   o.gift.front = true;
   ravi.pose = 'catch';
   yield* toss(o.gift, ravi.x + 14, ravi.y - 44, 46, 0.75);
   Audio.stamp();
+  land(ravi, 0.3);
   ravi.pose = 'hold';
   o.gift.y = ravi.y - 17;
   o.gift.x = ravi.x + 15;
@@ -677,8 +839,9 @@ function* machine() {
 const STEP = 236;
 const PILE = [[-11, -13], [-2, -13], [7, -13], [14, -14], [-7, -20], [3, -20], [11, -21], [-12, -24], [-1, -26], [8, -27]];
 
-function drawCart(c, x, y, load) {
+function drawCart(c, x, y, load, up = 0) {
   put(c, shadow(40), x, y);
+  y -= Math.round(up);
   put(c, cart('back'), x, y);
   load.slice(-PILE.length).forEach((f, i) => put(c, food(f, 0.7), x + PILE[i][0], y + PILE[i][1]));
   put(c, cart('front'), x, y);
@@ -696,7 +859,7 @@ function bunch(c, x, y, n) {
 function* market() {
   const got = [0, 0, 0, 0, 0];
   const ravi = new Actor('ravi', -30, 188, { pose: 'push' }), dog = new Pup(ravi, -62, 192, { gap: 30 });
-  const o = { cam: 0, load: [], fly: null, taken: [0, 0, 0, 0], blow: 0, air: null, balloons: 0, wave: false };
+  const o = { cam: 0, load: [], fly: null, taken: [0, 0, 0, 0], blow: 0, air: null, balloons: 0, wave: false, sink: {} };
   const cartX = () => ravi.x + 37;
   const seller = STEP * 4 + 96;
   stage((c) => {
@@ -718,7 +881,8 @@ function* market() {
     }
     dog.draw(c);
     bunch(c, cartX() + 4, ravi.y - 26, o.balloons);
-    drawCart(c, cartX(), ravi.y + 1, o.load);
+    // O carrinho afunda com o peso, treme andando e fica leve com os balões
+    drawCart(c, cartX(), ravi.y + 1, o.load, (ravi.pose === 'push' ? beat(11) : 0) - spring(o.sink) * 10 + Math.min(5, o.balloons * 0.6) * (0.8 + Math.sin(clock.t * 3) * 0.2));
     ravi.draw(c);
     if (o.fly) put(c, food(o.fly.f), o.fly.x, o.fly.y);
   }, 'market');
@@ -740,15 +904,17 @@ function* market() {
       }
       const w = o.fly;
       if (!w) return;
-      const t = Math.min(1, q / 0.85), x1 = cartX() + 2, y1 = ravi.y - 20;
+      // Balança na prateleira antes de pular
+      const t = Math.max(0, Math.min(1, (q - 0.12) / 0.73)), x1 = cartX() + 2, y1 = ravi.y - 20;
       w.x = w.x0 + (x1 - w.x0) * t;
-      w.y = w.y0 + (y1 - w.y0) * t - 4 * t * (1 - t) * Math.max(24, w.y0 - 78);
+      w.y = w.y0 + (y1 - w.y0) * t + (q < 0.12 ? 2 : 0) - 4 * t * (1 - t) * Math.max(24, w.y0 - 78);
       if (t > 0.6) ravi.pose = 'idle';
-      if (t === 1) { o.fly = null; o.load.push(i); Audio.pop(); }
+      if (t === 1) { o.fly = null; o.load.push(i); Audio.pop(); jolt(o.sink, 0.35); sparkle(x1, y1 - 4, 3, 10); }
     });
     got[i] = n;
     ravi.flip = false;
-    ravi.pose = 'rest';
+    ravi.pose = 'cheer';
+    fork(hop(ravi, 14));
     yield* tell(qty(n, THINGS.food[i]));
     if (i & 1) yield* tell(some(F.praise));
     S.plate = -1;
@@ -769,7 +935,7 @@ function* market() {
       const t = ease.both((q - 0.56) / 0.44);
       o.air = { i: i - 1, x: ex - 46 + (cartX() + 4 - ex + 46) * t, y: 92 - t * 16 - Math.sin(t * Math.PI) * 10 };
     }
-    if (q === 1) { o.air = null; o.balloons = i; Audio.pop(); }
+    if (q === 1) { o.air = null; o.balloons = i; Audio.pop(); sparkle(cartX() + 4, 76, 3, 14); }
   });
   got[4] = n;
   ravi.pose = 'cheer';
@@ -794,17 +960,17 @@ function* checkout() {
   const got = party.basket || [1, 1, 1, 1, 1];
   const list = got.flatMap((n, i) => Array(n).fill(i));
   const ravi = new Actor('ravi', 296, 192, { flip: true, pose: 'rest' }), dog = new Pup(null, 254, 196);
-  const o = { sum: 0, item: null, scan: 0, bags: 0, pose: 'idle', big: 0 };
+  const o = { sum: 0, item: null, scan: 0, bags: 0, pose: 'idle', big: 0, led: {}, bag: {} };
   stage((c) => {
     c.drawImage(place('aisle'), 0, 0);
     put(c, counter('back'), 44, 182);
     put(c, toucan(o.pose, o.pose === 'idle' ? (Audio.busy() ? beat(6) : 0) : beat(6)), 168, 144);
     put(c, counter('front'), 44, 182);
     const s = String(o.sum), w = s.length * 9;
-    for (let i = 0; i < s.length; i++) put(c, led(+s[i]), 86 - w / 2 + i * 9, 95);
+    for (let i = 0; i < s.length; i++) put(c, led(+s[i]), 86 - w / 2 + i * 9, 95 - Math.abs(spring(o.led)) * 14);
     if (o.scan > 0) { c.fillStyle = 'rgba(255,60,60,.8)'; c.fillRect(137, 116, 24, 2); }
     if (o.item) put(c, food(o.item.f), o.item.x, o.item.y);
-    for (let i = 0; i < o.bags; i++) put(c, bag(3), 204 + i * 24, 124);
+    for (let i = 0; i < o.bags; i++) putSpring(c, bag(3), 204 + i * 24, 124, i === o.bags - 1 ? o.bag : {});
     dog.draw(c);
     ravi.draw(c);
     if (o.big) {
@@ -821,16 +987,20 @@ function* checkout() {
     o.sum = i + 1;
     o.scan = 1;
     Audio.beep();
+    jolt(o.led, 0.3);
     yield* tween(d * 0.4, (k) => { o.item.x = 148 - 18 * k; o.item.y = 124 + 8 * k; });
     o.scan = 0;
     o.item = null;
-    o.bags = Math.min(3, 1 + Math.floor(((i + 1) / list.length) * 2.99));
+    const bags = Math.min(3, 1 + Math.floor(((i + 1) / list.length) * 2.99));
+    if (bags > o.bags) { o.bags = bags; jolt(o.bag, 0.35); burst(204 + (bags - 1) * 24, 122, DUST, 6, 0.6); }
   }
   Audio.cashRegister();
   o.pose = 'bye';
   yield* tween(0.3, (k) => { o.big = Math.max(0.01, k); }, ease.back);
   o.big = 1;
   ravi.pose = 'cheer';
+  fork(hop(ravi, 18, 0.42));
+  confetti(24, 82, 60);
   sparkle(82, 60, 12, 40);
   yield* tell(F.yummy, 0.5);
   party.food = got;
@@ -850,19 +1020,24 @@ const total = (n) => sprite(`total${n}`, 90, 50, 45, 25, (g) => {
    Correio e mapa
    -------------------------------------------------------------------------- */
 
-/** Lugar de cada amigo na nuvem: duas fileiras até o 9, uma só nos níveis menores. */
-const CELL = (n) => {
-  if (S.max > 5) { const i = n ? n - 1 : 9; return [34 + (i % 5) * 54, 9 + Math.floor(i / 5) * 37, 51, 38, 0.72]; }
-  const w = 272 / (S.max + 1);
-  return [24 + (n ? n - 1 : S.max) * w, 14, w - 2, 62, 0.86];
+/** Cartões na nuvem: só quem ainda pode vir. Até cinco, uma fileira de cartões
+ *  altos; com mais gente, duas fileiras de cartões deitados. */
+const deck = () => {
+  const free = levels().filter((n) => n - 1 !== party.star && !party.guests.includes(n - 1));
+  return free.length && party.guests.length ? [...free, 0] : free;
 };
-const listed = () => [...levels(), 0];
+const cardAt = (i, total) => {
+  if (total <= 5) return [160 + (i - (total - 1) / 2) * 54 - 22, 13, 44, 66];
+  const top = Math.ceil(total / 2), row = i < top ? 0 : 1, n = row ? total - top : top;
+  const step = Math.min(64, 270 / top);
+  return [160 + (i - row * top - (n - 1) / 2) * step - 25, 9 + row * 45, 50, 40];
+};
 
 function* post() {
   const back = party.away;
   party.away = null;
   const ravi = new Actor('ravi', back ? 214 : -24, 163), dog = new Pup(ravi, back ? 184 : -56, 166);
-  const o = { cloud: 0, capi: 0, mail: null, open: 0 };
+  const o = { cloud: 0, capi: 0, mail: null, open: 0, cards: [], at: 0, pick: -1, pickAt: 0, box: {} };
   stage((c) => {
     c.drawImage(place('post'), 0, 0);
     if (o.capi) {
@@ -873,14 +1048,19 @@ function* post() {
       put(c, capybara(beat(3)), 266, 98 + 60 * (1 - o.capi));
       c.restore();
     }
-    put(c, mailbox(o.open), 262, 160);
+    putSpring(c, mailbox(o.open), 262, 160, o.box);
     cast(c, dog, ravi);
     if (o.mail) put(c, envelope(), o.mail.x, o.mail.y);
     if (o.cloud > 0) {
-      putScaled(c, thought(278, 70), 21, 11, o.cloud);
+      const tall = o.cards.length > 5 ? 90 : 70;
+      putScaled(c, thought(278, tall), 21, tall > 70 ? 7 : 11, o.cloud);
       if (o.cloud === 1) {
         put(c, bubbles(), ravi.x + 21, 95);
-        for (const n of listed()) drawCell(c, n);
+        o.cards.forEach((n, i) => {
+          // Um cartão por vez; o escolhido pula
+          const k = (clock.t - o.at - i * 0.05) / 0.2;
+          if (k > 0) drawCard(c, n, i, o.cards.length, (k < 1 ? (1 - ease.back(k)) * -16 : 0) - (n === o.pick ? Math.sin(Math.min(1, (clock.t - o.pickAt) / 0.3) * Math.PI) * 9 : 0));
+        });
       }
     }
   }, 'town');
@@ -889,16 +1069,25 @@ function* post() {
   ravi.flip = false;
   for (;;) {
     ravi.pose = 'think';
+    o.cards = deck();
     Audio.magic();
     yield* tween(0.28, (k) => { o.cloud = Math.max(0.01, k); }, ease.back);
     o.cloud = 1;
-    const came = party.guests.length, free = levels().filter((n) => n - 1 !== party.star && !party.guests.includes(n - 1));
-    if (!free.length) { yield* tell(F.allCame); break; }
-    const n = yield* ask(came ? F.guestMore : F.guestAsk, came ? [...free, 0] : free, {
-      hint: came > 1 ? 0 : some(free), names: Object.fromEntries([...GUESTS.map((g, i) => [i + 1, g.name]), [0, 'pronto']]),
-      icons: (i) => (i ? headOf(GUESTS[i - 1].id, { k: 1 }) : doorIcon()), spots: [...free, ...(came ? [0] : [])].map((i) => spot(i, ...CELL(i).slice(0, 4)))
+    o.at = clock.t;
+    o.pick = -1;
+    const came = party.guests.length;
+    if (!o.cards.length) { yield* tell(F.allCame); break; }
+    const n = yield* ask(came ? F.guestMore : F.guestAsk, o.cards, {
+      every: true, hint: came > 1 ? 0 : some(o.cards.filter(Boolean)), names: Object.fromEntries([...GUESTS.map((g, i) => [i + 1, g.name]), [0, 'pronto']]),
+      icons: (i) => (i ? headOf(GUESTS[i - 1].id, { k: 1 }) : okIcon()), spots: o.cards.map((n, i) => spot(n, ...cardAt(i, o.cards.length)))
     });
     if (!n) break;
+    const [px, py, pw, ph] = cardAt(o.cards.indexOf(n), o.cards.length);
+    o.pick = n;
+    o.pickAt = clock.t;
+    sparkle(px + pw / 2, py + ph / 2, 8, 22);
+    fork(hop(ravi, 14));
+    yield 0.42;
     yield* tween(0.18, (k) => { o.cloud = 1 - k; }, ease.in);
     o.cloud = 0;
     ravi.pose = 'offer';
@@ -917,7 +1106,9 @@ function* post() {
     o.capi = 0;
     o.mail = null;
     o.open = 1;
-    yield 0.15;
+    jolt(o.box, 0.3);
+    burst(262, 120, ['#ffffff', '#ffcc2e'], 10, 0.8);
+    yield 0.35;
     party.away = n - 1;
     yield* close();
     return 'map';
@@ -933,21 +1124,25 @@ function* post() {
   return 'corner';
 }
 
-function drawCell(c, n) {
-  const [x, y, w, h, k] = CELL(n), cx = Math.round(x + (S.max > 5 ? 33 : w / 2)), cy = y + (S.max > 5 ? 22 : 32);
-  if (!n && !party.guests.length) return;
-  if (S.max > 5) put(c, cellNumber(n), x, y);
-  else put(c, cellNumber(n), cx - 6, y + h - 14);
-  if (!n) { put(c, doorIcon(), cx, cy - 3); return; }
-  const i = n - 1, g = GUESTS[i], star = i === party.star, in_ = party.guests.includes(i);
-  put(c, headOf(g.id, { k, eyes: star ? 'shut' : 'open', hat: in_ ? hatOf(i) : null }), cx, cy);
-  if (star) put(c, cakeIcon(), cx + 11, cy + 10);
+/** Cartão do amigo: moldura e ficha na cor do número, coladas no rosto. */
+const card = (n, big) => sprite(`card${n}|${big ? 1 : 0}`, 54, 70, 2, 2, (g) => {
+  const [w, h] = big ? [44, 66] : [50, 40];
+  g.rrect(0, 0, w, h, 5).paint(HUE[n || 4], { s: 0 });
+  if (!n) g.rrect(3, 3, w - 6, h - 6, 3);
+  else if (big) g.rrect(3, 3, w - 6, 43, 3);
+  else g.rrect(16, 3, w - 19, h - 6, 3);
+  g.paint(R.cream[1], { o: null, s: 0 });
+  if (n) digit(g, n, big ? 17 : 3, big ? 49 : 13, 1, WHITE, { r: 1.7, s: 0 });
+});
+function drawCard(c, n, i, total, dy = 0) {
+  const [x, y0, w, h] = cardAt(i, total), big = total <= 5, y = y0 + Math.round(dy);
+  put(c, card(n, big), x, y);
+  if (!n) put(c, okIcon(), x + w / 2, y + h / 2);
+  else put(c, headOf(GUESTS[n - 1].id, { k: big ? 0.86 : 0.7 }), x + (big ? 22 : 32), y + (big ? 27 : 22));
 }
-const cellNumber = (n) => sprite(`cell${n}`, 20, 26, 0, 0, (g) => digit(g, n, 2, 8, 1.15, [R.purple, R.red, R.orange, R.leaf, R.teal, R.blue, R.navy, R.purple, R.pink, R.red][n][1], { r: 1.8 }));
-const cakeIcon = () => sprite('cakeIcon', 20, 20, 10, 16, (g) => { g.push().sc(0.3); g.rect(-21, -30, 42, 30).paint(R.pink, { s: 0 }).rect(-22, -34, 44, 10).paint(R.white, { s: 0 }).rect(-3, -48, 6, 14).paint(R.yellow, { s: 0 }); g.pop(); });
-const doorIcon = () => sprite('doorIcon', 34, 40, 17, 20, (g) => {
-  g.rrect(-10, -15, 20, 30, 3).paint(R.leaf, { s: 3 }).ell(5, 1, 1.6).paint(R.yellow, { s: 0 });
-  g.line([-6, -4, -2, 0, 4, -8], WHITE, 1.4);
+/** Pronto: o "sim" verde, sem número. */
+const okIcon = () => sprite('okIcon', 34, 34, 17, 17, (g) => {
+  g.ell(0, 0, 14, 14).paint(HUE[4], { s: 3 }).line([-6, 0, -2, 5, 7, -6], WHITE, 2.4);
 });
 
 function* map() {
@@ -960,7 +1155,7 @@ function* map() {
       const [x, y] = ADDRESS[o.hit - 1], b = Math.round(Math.abs(Math.sin(clock.t * 7)) * 3);
       put(c, arrow(), x, y - 48 - b);
     }
-    put(c, mailVan(o.view, Math.floor(o.d / 6) & 3), o.x, o.y);
+    putSpring(c, mailVan(o.view, Math.floor(o.d / 6) & 3), o.x, o.y - (o.move ? beat(12) : 0), o);
     if (o.mail) put(c, envelope(0.8), o.mail.x, o.mail.y);
     if (o.frame) {
       if (o.frame === 1) {
@@ -984,7 +1179,10 @@ function* map() {
     if (d < 1) return;
     o.view = Math.abs(x - o.x) > Math.abs(y - o.y) ? (x > o.x ? 'side' : 'left') : 'up';
     const x0 = o.x, y0 = o.y, d0 = o.d;
-    yield* tween(d / 125, (k) => { o.x = x0 + (x - x0) * k; o.y = y0 + (y - y0) * k; o.d = d0 + d * k; });
+    let puff = d0;
+    o.move = true;
+    yield* tween(d / 125, (k) => { o.x = x0 + (x - x0) * k; o.y = y0 + (y - y0) * k; o.d = d0 + d * k; if (o.d - puff > 11) { puff = o.d; burst(o.x - (o.view === 'side' ? 14 : o.view === 'left' ? -14 : 0), o.y, DUST, 2, 0.3); } });
+    o.move = false;
   };
   for (let i = 1; i <= n; i++) {
     const [x, y] = STOPS[i - 1];
@@ -995,6 +1193,8 @@ function* map() {
     S.plate = i;
     S.bump = 1;
     Audio.countStep(i);
+    jolt(o, 0.22);
+    sparkle(ADDRESS[i - 1][0], ADDRESS[i - 1][1] - 16, 3, 14);
     let t = 0;
     yield (dt) => { t += dt; return t > 0.24 && (!Audio.busy() || t > 0.7); };
   }
@@ -1004,7 +1204,8 @@ function* map() {
   yield* toss(o.mail, hx, hy - 10, 22, 0.5);
   o.mail = null;
   Audio.stamp();
-  yield 0.2;
+  confetti(22, hx, hy - 16);
+  yield 0.35;
   S.plate = -1;
   yield* tween(0.3, (k) => { o.frame = Math.max(0.05, k * 0.999); }, ease.back);
   o.frame = 1;
@@ -1032,10 +1233,10 @@ export function fill() {
 function* kitchen() {
   fill();
   const ravi = new Actor('ravi', 336, 188, { pose: 'carry', flip: true }), dog = new Pup(ravi, 368, 192, { side: 1 });
-  const o = { open: 0, bags: true, fly: [] };
+  const o = { open: 0, bags: true, fly: [], box: {} };
   stage((c) => {
     c.drawImage(place('kitchen'), 0, 0);
-    put(c, fridge(o.open), 168, 164);
+    putSpring(c, fridge(o.open), 168, 164, o.box);
     if (o.open) for (const f of o.fly) if (f.in) put(c, food(f.f, 0.7), f.x, f.y);
     dog.draw(c);
     if (o.bags) put(c, bag(3), ravi.x - 17, ravi.y - 15);
@@ -1056,6 +1257,7 @@ function* kitchen() {
     fork((function* () {
       yield* toss(f, 162 + (i % 3) * 13, 86 + Math.floor(i / 3) * 22, 14, 0.36);
       f.in = true;
+      jolt(o.box, 0.05);
       Audio.pop();
     })());
     yield 0.17;
@@ -1065,7 +1267,11 @@ function* kitchen() {
   yield 0.5;
   o.open = 0;
   Audio.clank();
+  jolt(o.box, 0.14);
+  S.shake = 0.12;
+  burst(168, 164, DUST, 12, 0.8);
   ravi.pose = 'cheer';
+  fork(hop(ravi, 16));
   yield* tell(F.decor);
   yield* close();
   return 'decorate';
@@ -1089,7 +1295,7 @@ const table = {
   draw(c) {
     put(c, shadow(70), 160, 187);
     put(c, partyTable(), 160, 186);
-    if (table.cake) put(c, cake(), 160, 162);
+    if (table.cake) putSpring(c, cake(), 160, 162, table);
     for (let i = 0; i < table.candles; i++) put(c, candle(i, i < table.lit ? 1 + beat(7, 2, i * 0.3) : 0), 160 + (i - (table.candles - 1) / 2) * Math.min(5, 26 / table.candles), 134 + (i & 1));
     if (table.gift) put(c, gift(party.toy, 0.8), table.gift.x, table.gift.y);
   }
@@ -1135,6 +1341,8 @@ function* decorate() {
   yield 0.5;
   yield* tween(0.7, (k) => { o.banner = -60 + 64 * k; }, ease.bounce);
   Audio.success();
+  confetti(24, 160, 30);
+  fork(hop(ravi, 14));
   yield 0.4;
   say(F.balloons);
   yield 0.8;
@@ -1143,7 +1351,7 @@ function* decorate() {
     const [x, y] = HANG[i - 1], q = ease.out(Math.min(1, k * 1.1));
     up.x = ravi.x + 12 + (x - ravi.x - 12) * q;
     up.y = ravi.y - 44 + (y - ravi.y + 44) * q;
-    if (k === 1) { up = null; o.balloons = i; Audio.pop(); }
+    if (k === 1) { up = null; o.balloons = i; o.pop = i - 1; o.popAt = clock.t; sparkle(x, y - 12, 4, 12); Audio.pop(); }
   });
   S.plate = -1;
   yield* tell(qty(n, THINGS.food[4]));
@@ -1155,6 +1363,8 @@ function* decorate() {
   poof(160, 146);
   yield 0.18;
   table.cake = true;
+  jolt(table, 0.4);
+  sparkle(160, 140, 10, 26);
   Audio.magic();
   yield 0.5;
 
@@ -1200,7 +1410,8 @@ function* decorate() {
   Audio.bark();
   hero.pose = 'shock';
   S.shake = 0.25;
-  [ravi, ...gang].forEach((a) => { a.pose = 'cheer'; });
+  [ravi, ...gang].forEach((a, i) => { a.pose = 'cheer'; fork(cheers(a, i)); });
+  fork(hop(hero, 26, 0.45));
   yield* tell(F.surprise, 1.1);
   hero.hat = hatOf(party.star);
   hero.pose = 'cheer';
@@ -1214,18 +1425,26 @@ function* decorate() {
   yield 0.7;
   poof(206, 160);
   yield 0.16;
-  const t = { x: 206, y: 174 };
+  const t = { x: 206, y: 174, k: 0.2 };
   table.gift = null;
   const draw = S.draw;
-  S.draw = (c) => { draw(c); put(c, toy(party.toy), t.x, t.y); };
+  S.draw = (c) => { draw(c); putScaled(c, toy(party.toy), t.x, t.y, t.k); };
   hero.pose = 'cheer';
   hero.flip = true;
   fork(toss(t, 226, 138, 14, 0.5));
+  fork(glide(t, { k: 1 }, 0.5, ease.back));
+  confetti(24, 206, 150);
   Audio.magic();
   sparkle(206, 156, 14, 26);
   yield* tell(F.cool, 0.6);
   yield* close();
   return 'serve';
+}
+
+/** Ola: cada um pula um pouco depois do vizinho, três vezes. */
+function* cheers(a, i) {
+  yield (i % 5) * 0.08;
+  for (let k = 0; k < 3; k++) { yield* hop(a, 14, 0.36); yield 0.12; }
 }
 
 function eyes(c, x, y, seed) {
@@ -1248,19 +1467,19 @@ function* serve() {
   const people = [party.star, ...party.guests];
   // Nos níveis menores o lanche é curto: no máximo quatro pedidos.
   const turns = (people.length < 3 ? [...people, ...people] : people).slice(0, S.max > 5 ? 9 : 4);
-  const o = { who: null, x: 160, wants: 0, plate: [], hand: null, mood: 'bust' };
+  const o = { who: null, x: 160, wants: 0, plate: [], hand: null, mood: 'bust', dish: {}, me: {} };
   const seat = (i, n) => [160 + (i - (n - 1) / 2) * Math.min(15, 78 / n), 151 - (i & 1) * 3];
   const shelfAt = (i, n) => [160 + (i - (n - 1) / 2) * Math.min(23, 200 / n), 189 - (i & 1)];
   stage((c) => {
     c.drawImage(place('lunch'), 0, 0);
     if (o.who !== null) {
       const g = GUESTS[o.who];
-      put(c, person(g.id, o.mood, o.mood === 'bust' ? (clock.t % 3 < 0.15 ? 1 : 0) : beat(6), { k: 1.6, hat: hatOf(o.who) }), o.x, 172);
+      putSpring(c, person(g.id, o.mood, o.mood === 'bust' ? (clock.t % 3 < 0.15 ? 1 : 0) : beat(6), { k: 1.6, hat: hatOf(o.who) }), o.x, 172 - (o.mood === 'cheer' ? Math.abs(Math.sin(clock.t * 8)) * 7 : 0), o.me);
     }
     flutter(c, 2, 20, 40, 280, 40);
     put(c, nina(o.mood === 'bust' ? 'sit' : 'joy', beat(7, 4)), 286, 142 - (o.mood === 'bust' ? 0 : beat(6) * 4));
     c.drawImage(place('table'), 0, 130);
-    put(c, dish(), 160, 153);
+    putSpring(c, dish(), 160, 153, o.dish);
     o.plate.forEach((f, i) => put(c, food(o.wants), f.x, f.y));
     put(c, tray(), 160, 188);
     const n = stock[o.wants];
@@ -1281,6 +1500,7 @@ function* serve() {
     o.name = false;
     const g = GUESTS[o.who];
     yield* tween(0.35, (k) => { o.x = 380 - 220 * k; }, ease.out);
+    jolt(o.me, 0.12);
     o.name = true;
     const max = stock[want];
     const n = yield* ask(F.wants(o.who, want), DIGITS.slice(0, max), {
@@ -1300,7 +1520,7 @@ function* serve() {
         o.cur.y = 176 + (y - 176) * ease.out(q);
         o.hand.x = o.cur.x + 10;
         o.hand.y = o.cur.y - 5;
-        if (q === 1) Audio.pop();
+        if (q === 1 && o.done !== o.cur) { o.done = o.cur; Audio.pop(); jolt(o.dish, 0.16); sparkle(x, y - 6, 2, 8); }
       } else {
         o.cur.x = x;
         o.cur.y = y;
@@ -1317,11 +1537,14 @@ function* serve() {
       yield* toss(f, 160, 122, 8, bite * 0.6);
       o.plate.pop();
       Audio.munch();
+      jolt(o.me, 0.09);
+      burst(160, 122, CHIPS[1], 6, 0.6);
       yield bite * 0.4;
     }
     yield 0.35;
     o.mood = 'cheer';
     Audio.success();
+    sparkle(160, 90, 10, 44);
     yield* tell(g.kind[0] === 'a' ? F.thanksHer : F.thanksHim);
     o.name = false;
     yield* tween(0.28, (k) => { o.x = 160 - 220 * k; }, ease.in);
@@ -1365,7 +1588,8 @@ function* dance() {
   yield* count(n, 0.45, (i, k) => {
     if (k > 0) return;
     table.candles = table.lit = i;
-    sparkle(160, 126, 2, 14);
+    jolt(table, 0.16);
+    sparkle(160, 126, 3, 14);
   });
   yield* tell(qty(n, THINGS.candle));
   S.plate = -1;
@@ -1374,13 +1598,13 @@ function* dance() {
   hero.pose = 'offer';
   Audio.blowAir();
   yield 0.3;
-  for (let i = n - 1; i >= 0; i--) { table.lit = i; yield Math.min(0.12, 0.5 / n); }
+  for (let i = n - 1; i >= 0; i--) { table.lit = i; steam(160 + (i - (n - 1) / 2) * Math.min(5, 26 / n), 128); yield Math.min(0.12, 0.5 / n); }
   yield 0.25;
   dark = 0;
   Audio.fanfare();
   confetti(80);
   dog.yap();
-  all.forEach((a) => { a.pose = 'cheer'; });
+  all.forEach((a, i) => { a.pose = 'cheer'; fork(cheers(a, i)); });
   yield* tell(F.hooray, 0.9);
 
   // Brincadeira livre: cada número é uma nota e uma pessoa pula
@@ -1451,6 +1675,8 @@ function* bye() {
     const a = line[i - 1];
     holders.add(a);
     Audio.pop();
+    sparkle(a.x + 13, a.y - 34, 4, 10);
+    jolt(ravi, 0.12);
     fork((function* () {
       yield 0.12;
       yield* walk(a, 340, { v: 120, pose: 'groove', end: 'groove' });
@@ -1498,7 +1724,7 @@ function* rest() {
   ravi.pose = 'sleep';
   yield* tween(0.3, (k) => { S.dark = 0.7 - k * 0.7; });
   yield* tell(F.night);
-  yield* tween(0.5, (k) => { o.card = Math.max(0.01, k); }, ease.out);
+  yield* tween(0.5, (k) => { o.card = Math.max(0.01, k); }, ease.back);
   yield* ask(F.again, [1], { every: true, names: { 1: 'outra festa' }, icons: () => cake() });
   yield* close();
   return 'closet';
@@ -1535,13 +1761,13 @@ const PREP = {
   room: () => [...scenery('roomNight', 'room'), ...ravi('awake', 'yawn', 'sleep', 'front', 'think', 'cheer', 'wave', 'walk'), ...pup('sleep', 'sit', 'joy', 'run'), dream, () => thought(76, 58), () => chair('back'), () => chair('front'), ...twice(cactus, 4), ...twice(sheep), ...ravi('blink', 'idle'),
     ...DIGITS.slice(0, S.max).map((n) => () => headOf(GUESTS[n - 1].id, { k: 1, hat: hatOf(n - 1) }))],
   corner: () => [...scenery('sky', 'trees', 'near'), lamp, signpost, ...[0, 1, 2, 3].flatMap((i) => [() => sign(i, false), () => sign(i, true)]), ...ravi('walk', 'up', 'offer', 'cheer'), ...pup('sit', 'run', 'joy'), ...GOAL_ART],
-  travel: () => [() => facade(FACADE[party.goal ?? 0]), ...ravi('up', 'float', 'shrug', 'idle', 'walk'), ...rides(), ...pup('sit', 'run')],
-  shelf: () => [...scenery('store'), ...flipped('walk', 'climb', 'grab', 'idle', 'up', 'hang'), ...ravi('hold', 'carry'), ...DIGITS.map((n) => () => toy(n - 1))],
-  machine: () => [...scenery('machine'), ...ravi('up', 'cheer', 'idle', 'catch', 'hold'), ...pup('sit', 'joy'), ...DIGITS.map((n) => () => toolArt(n))],
+  travel: () => [...sparks(), goldStar, ...twice(puff, 6), () => facade(FACADE[party.goal ?? 0]), ...ravi('up', 'float', 'shrug', 'idle', 'walk'), ...rides(), ...pup('sit', 'run')],
+  shelf: () => [...scenery('store'), () => rack(S.max), ...flipped('walk', 'climb', 'grab', 'idle', 'up', 'hang'), ...ravi('hold', 'carry'), ...DIGITS.map((n) => () => toy(n - 1))],
+  machine: () => [...scenery('machine'), () => keypad(S.max, false), () => keypad(S.max, true), ...ravi('up', 'cheer', 'idle', 'catch', 'hold'), ...pup('sit', 'joy'), ...DIGITS.map((n) => () => toolArt(n))],
   market: () => [...scenery('aisle'), ...ravi('push', 'rest', 'cheer', 'wave'), ...flipped('grab', 'idle'), ...twice(gondola, 4), ...twice((f) => elephant(f >> 1, f & 1), 8), ...pup('sit', 'run')],
   checkout: () => [...scenery('aisle'), ...flipped('rest', 'cheer', 'wave'), ...['idle', 'scan', 'bye'].flatMap((p) => twice((f) => toucan(p, f))), ...sparks(), ...pup('sit')],
   post: () => [...scenery('post'), ...ravi('walk', 'think', 'offer', 'carry', 'wave', 'idle'), ...flipped('walk'), ...pup('sit', 'run'), ...twice(capybara),
-    ...DIGITS.slice(0, S.max).flatMap((n) => [() => headOf(GUESTS[n - 1].id, { k: CELL(1)[4], eyes: n - 1 === party.star ? 'shut' : 'open' }), () => headOf(GUESTS[n - 1].id, { k: 1 })])],
+    okIcon, ...deck().flatMap((n, i, all) => [() => card(n, all.length <= 5), ...(n ? [1, all.length <= 5 ? 0.86 : 0.7].map((k) => () => headOf(GUESTS[n - 1].id, { k })) : [])])],
   map: () => [...scenery('map'), ...(Number.isInteger(party.away) ? frames(GUESTS[party.away].id, ['read'], { k: 1.7 }) : [])],
   kitchen: () => [...scenery('kitchen', 'room'), ...flipped('carry', 'hold', 'cheer', 'walk'), ...pup('sit', 'run')],
   decorate: () => [...ravi('idle', 'walk', 'grab', 'shh', 'cheer', 'offer'), ...pup('sit', 'joy'), ...friends({ flip: true }, 'walk'), ...friends({}, 'idle', 'wave', 'blink', 'cheer'), ...star({ hat: null }, 'tiptoe', 'shock', 'front'), ...star({}, 'cheer', 'hold', 'offer')],

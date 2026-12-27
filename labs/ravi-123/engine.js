@@ -13,6 +13,7 @@
      mesmo quadro.
    - Pergunta: espera o tempo que for, sem relógio. Com 3,5 s de dúvida, a
      mãozinha aponta uma resposta; a cada 9 s a voz repete, até três vezes.
+   - Dedo repetido: nos primeiros 0,4 s da pergunta o toque não responde.
    - Toque fora de um número: faísca e pulinho, e a mãozinha aparece na hora.
      No terceiro seguido, o Ravi escolhe o número apontado: ninguém fica preso.
    - Toque durante a animação: faísca com nota, e a cena acelera 1,6×. A
@@ -23,7 +24,7 @@
      segundo. Parado, esperando resposta: 20 por segundo.
    ========================================================================== */
 
-import { W, H, R, put, dith, tidy } from './pix.js';
+import { W, H, R, put, putScaled, dith, tidy } from './pix.js';
 import { STRIDE, person, nina } from './cast.js';
 import { shadow, plate, puff, spark, finger } from './props.js';
 import { Audio } from './audio.js';
@@ -37,7 +38,7 @@ const IDLE_MS = 34;
    Estado do motor
    -------------------------------------------------------------------------- */
 
-export const S = { shake: 0, bump: 0, iris: 1, dark: 0, max: 5 };
+export const S = { shake: 0, bump: 0, iris: 1, dark: 0, max: 9 };
 export const clock = { t: 0 };
 let ctx = null;
 let script = null;
@@ -127,6 +128,24 @@ export function* tween(dur, fn, e = ease.line) {
   };
 }
 
+/* Mola: quem pousa ou leva uma pancada amassa e volta balançando. Só guarda a
+ * hora do impacto; o balanço sai do relógio e some sozinho. */
+export function jolt(o, amp = 0.2) {
+  o.jolt = amp;
+  o.joltAt = clock.t;
+  wake();
+}
+export function spring(o) {
+  const t = clock.t - o.joltAt;
+  return t >= 0 && t < 0.7 ? o.jolt * Math.exp(-t * 7) * Math.cos(t * 26) : 0;
+}
+/** Desenha com a mola aplicada, em torno do pé do desenho. */
+export function putSpring(c, s, x, y, o) {
+  const q = spring(o);
+  if (Math.abs(q) < 0.02) put(c, s, x, y);
+  else putScaled(c, s, x, y, 1 + q, 1 - q);
+}
+
 /** Leva props de `o` até os valores de `to`. */
 export function* glide(o, to, dur, e = ease.both) {
   const from = {};
@@ -197,16 +216,18 @@ const within = (valid, every) => {
 function offer() {
   const { all, o } = gate;
   gate.valid = within(all, o.every);
-  gate.spots = (o.spots || []).filter((s) => gate.valid.includes(s.n));
+  gate.spots = (typeof o.spots === 'function' ? o.spots() : o.spots || []).filter((s) => gate.valid.includes(s.n));
   const real = gate.valid.filter((n) => n > 0);
+  gate.since = performance.now();
   gate.hint = gate.valid.includes(o.hint) ? o.hint : real[Math.floor(Math.random() * Math.min(5, real.length))];
   ui.offer(gate.valid, o);
 }
 
 /**
  * Libera números sem travar o roteiro; `picked()` diz o que veio.
- * names: rótulos · icons(n): figura do botão · spots: áreas tocáveis na cena ·
- * hint: resposta que a mãozinha aponta · every: ignora o nível.
+ * names: rótulos · icons(n): figura do botão · spots: áreas tocáveis na cena, lista ou função ·
+ * hint: resposta que a mãozinha aponta · every: ignora o nível ·
+ * zero: o 0 é quantidade (sem isso ele é ação e aparece sem algarismo).
  */
 export function listen(valid, o = {}) {
   Object.assign(gate, { all: valid, o, picked: -1, idle: 0, miss: 0, shown: false });
@@ -251,6 +272,14 @@ export function* ask(text, valid, o = {}) {
 
 export const DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
+/** Dedo que ainda batucava quando a pergunta apareceu: não vale como resposta. */
+const soon = () => gate.valid && performance.now() - gate.since < 400;
+/** Dedo ou mouse num botão. */
+export function tap(n) {
+  if (soon()) return false;
+  return press(n);
+}
+
 /** Número vindo do teclado, dos botões ou da cena. */
 export function press(n) {
   Audio.init();
@@ -283,6 +312,7 @@ export function touch(x, y, pad) {
     Audio.twinkle(sparkNote++);
     return;
   }
+  if (soon()) return;
   const n = spotAt(x, y, pad);
   if (n === null) astray();
   else press(n);
@@ -348,7 +378,7 @@ export class Actor {
     let pose = this.pose, f = this.frame;
     if (pose === 'idle' && (clock.t + this.seed) % 4.6 < 0.11) { pose = 'blink'; f = 0; }
     if (pose === 'bust') f = (clock.t + this.seed) % 4.2 < 0.12 ? 1 : 0;
-    put(c, person(this.id, pose, f, this), this.x, this.y - this.z);
+    putSpring(c, person(this.id, pose, f, this), this.x, this.y - this.z, this);
   }
 }
 
@@ -420,6 +450,12 @@ export function* walk(a, x, { y = a.y, v = 66, pose = 'walk', end = 'idle', turn
 export function* hop(a, h = 14, dur = 0.36) {
   yield* tween(dur, (k) => { a.z = h * 4 * k * (1 - k); });
   a.z = 0;
+  land(a, h / 90);
+}
+/** Pouso: amassa e levanta poeira. */
+export function land(a, amp = 0.2) {
+  jolt(a, amp);
+  if (amp > 0.12) burst(a.x, a.y, DUST, 6, 0.5);
 }
 
 /** Desenha atores e objetos em ordem de profundidade. */
@@ -445,6 +481,20 @@ export function confetti(n = 60, x = -1, y = -8) {
       g: burst ? 210 : 0, c: PAPER[i & 7], s: Math.random() * 6, life: burst ? 1.5 : 5
     });
   }
+}
+export const DUST = ['#e8d8b8', '#cdb894', '#fff4dc'];
+/** Estilhaços do impacto: saem do ponto e caem logo. */
+export function burst(x, y, colors, n = 8, power = 1) {
+  for (let i = 0; i < n && bits.length < 240; i++) {
+    bits.push({
+      kind: 0, x, y, vx: (Math.random() - 0.5) * 170 * power, vy: -(30 + Math.random() * 110) * power,
+      g: 300, c: colors[i % colors.length], s: Math.random() * 6, life: 0.35 + Math.random() * 0.3
+    });
+  }
+}
+/** Fumacinha sem som. */
+export function steam(x, y, n = 1) {
+  for (let i = 0; i < n && bits.length < 240; i++) bits.push({ kind: 1, x: x + (Math.random() - 0.5) * 10, y, age: -i * 0.09, life: 0.6 });
 }
 export function poof(x, y, n = 1) {
   Audio.poof();

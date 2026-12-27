@@ -12,7 +12,9 @@
   --gold: #f0c040;
   --paper: #fff4d3;
   --ink: #1a1022;
-  --pad: clamp(88px, 14dvh, 160px);
+  --pad: clamp(96px, 15dvh, 168px);
+  --gap: 14px;
+  --key: 150px;
 }
 
 *,
@@ -170,10 +172,12 @@ header[data-lab-header] :is(.subtitle, .theme-switch-wrapper) { display: none; }
 
 #number-pad {
   display: grid;
-  grid-template-columns: repeat(var(--cols, 5), minmax(0, 150px));
-  grid-template-rows: repeat(var(--rows, 1), minmax(0, 1fr));
+  /* Meias colunas: deixam a última linha no centro. */
+  grid-template-columns: repeat(calc(var(--cols, 5) * 2), minmax(0, calc((var(--key) - var(--gap)) / 2)));
+  grid-template-rows: repeat(var(--rows, 1), minmax(0, var(--key)));
+  align-content: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--gap);
   visibility: hidden;
 }
 #number-pad.open { visibility: visible; }
@@ -198,6 +202,7 @@ header[data-lab-header] :is(.subtitle, .theme-switch-wrapper) { display: none; }
 [data-n="0"] { --c: #5b6488 !important; --d: #343a5a !important; }
 
 .key {
+  grid-column-end: span 2;
   position: relative;
   container-type: size;
   min-width: 44px;
@@ -231,31 +236,35 @@ header[data-lab-header] :is(.subtitle, .theme-switch-wrapper) { display: none; }
   .key:not(.pic) b { inset-block: 0 32cqh; font-size: min(58cqh, 60cqw); }
   .key:not(.pic) i { display: flex; }
 }
-/* Com figura: desenho grande, algarismo no canto */
+/* Com figura: desenho em cima e, colado nele, o número na mesma cor */
 .key canvas {
   position: absolute;
-  inset: 5px 5px 11px;
+  inset: 5px 5px auto;
   width: calc(100% - 10px);
-  height: calc(100% - 16px);
+  height: calc(68cqh - 5px);
   object-fit: contain;
   image-rendering: pixelated;
   background: #fff4d3;
   border-radius: 12px;
 }
-.key.pic b {
-  inset: auto auto 7px 3px;
-  min-width: 1.35em;
-  padding: 1px 4px 2px;
-  font-size: clamp(18px, 30cqh, 34px);
-  background: var(--c);
-  border: 2px solid var(--ink);
-  border-radius: 10px;
+.key.pic b { inset: 68cqh 0 7px; font-size: 27cqh; }
+.key.pic i { display: none !important; }
+/* Botão mais largo que alto: número grande na lateral, como nos cartões da cena */
+@container (min-aspect-ratio: 6/5) {
+  .key.pic:not(.act) canvas { inset: 5px 5px auto auto; width: calc(66cqw - 5px); height: calc(100% - 16px); }
+  .key.pic:not(.act) b { inset: 0 66cqw 7px 0; font-size: min(66cqh, 34cqw); }
+  .key:not(.pic) b { inset: 0 50cqw 6px 4px; font-size: min(78cqh, 46cqw); }
+  .key:not(.pic) i { display: flex; inset: 0 7cqw 6px auto; align-content: center; justify-content: flex-start; width: 40px; margin: 0; }
 }
+/* Ação (pronto, foto, embrulhar): verde e sem algarismo, para não parecer quantidade */
+.key.act { --c: #2fb04c !important; --d: #136b34 !important; }
+.key.act b { display: none; }
+.key.act canvas { height: calc(100% - 16px); }
 
 .key:active { transform: translateY(3px) scale(0.97); box-shadow: inset 0 -2px 0 var(--d); }
 
 /* Entram pulando, um por um: "agora é com você". */
-.open .key { animation: pop 0.34s cubic-bezier(0.3, 1.5, 0.5, 1) calc(var(--i, 0) * 45ms) backwards; }
+.open .key { animation: pop 0.34s cubic-bezier(0.3, 1.5, 0.5, 1) calc(var(--i, 0) * 22ms) backwards; }
 @keyframes pop { from { transform: scale(0.2); opacity: 0; } }
 
 /* Mãozinha apontando a resposta sugerida */
@@ -386,7 +395,7 @@ header[data-lab-header] :is(.subtitle, .theme-switch-wrapper) { display: none; }
    -------------------------------------------------------------------------- */
 
 @media (max-width: 768px), (max-width: 1100px) and (orientation: portrait) {
-  :root { --pad: clamp(190px, 34dvh, 340px); }
+  :root { --pad: clamp(190px, 39dvh, 360px); }
   #caption { min-height: 58px; }
   .hint::after { width: 52px; height: 60px; }
 }
@@ -428,13 +437,16 @@ header[data-lab-header] :is(.subtitle, .theme-switch-wrapper) { display: none; }
     pointer-events: none;
   }
   #number-pad {
-    grid-template: repeat(var(--rows, 5), minmax(0, 96px)) / 84px 84px;
+    grid-template: repeat(var(--rows, 5), minmax(0, 92px)) / 84px 84px;
     grid-auto-flow: column;
     align-content: center;
     justify-content: space-between;
-    gap: 6px;
+    gap: 10px;
   }
+  .key { grid-column: auto; }
   .open .key { pointer-events: auto; }
+  .key s { width: 9px; height: 9px; }
+  .key:not(.pic) i { width: 33px; gap: 3px; }
   .hint::after { width: 36px; height: 42px; }
   /* A contagem já aparece grande dentro da cena. */
   #counter { display: none; }

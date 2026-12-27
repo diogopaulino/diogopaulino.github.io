@@ -8,7 +8,7 @@
    ========================================================================== */
 
 import { Audio } from './audio.js';
-import { boot, play, press, touch, hurry, pickable, spotAt, setFocus, setMax, pause, resume, skip, S, DIGITS } from './engine.js';
+import { boot, play, press, tap, touch, hurry, pickable, spotAt, setFocus, setMax, pause, resume, skip, S, DIGITS } from './engine.js';
 import { show, party, fill, SCENES } from './scenes.js';
 import { atlas } from './pix.js';
 
@@ -55,7 +55,7 @@ for (const n of [...DIGITS, 0]) {
   b.addEventListener('pointerdown', (e) => {
     if (e.button) return;
     begin();
-    press(n);
+    tap(n);
   });
   b.addEventListener('click', (e) => {
     if (e.detail) return;
@@ -85,12 +85,20 @@ function arrange() {
   if (!shown) return;
   const w = pad.clientWidth, h = pad.clientHeight;
   let best = 2, size = 0;
-  if (root.dataset.fit !== 'side') for (let c = 1; c <= shown; c++) {
-    const k = Math.min(w / c, (h / Math.ceil(shown / c)) * 1.25);
+  if (root.dataset.fit === 'side') best = 2;
+  else for (let c = 1; c <= shown; c++) {
+    const k = Math.min(w / c, (h / Math.ceil(shown / c)) * 1.1);
     if (k >= size) { size = k; best = c; }
   }
+  // Mesmo número de linhas, linhas equilibradas: 3 e 3, não 5 e 1.
+  if (root.dataset.fit !== 'side') best = Math.ceil(shown / Math.ceil(shown / best));
   pad.style.setProperty('--cols', best);
   pad.style.setProperty('--rows', Math.ceil(shown / best));
+  // Última linha incompleta fica no centro.
+  const last = shown % best;
+  [...pad.children].filter((b) => !b.hidden).forEach((b, i) => {
+    b.style.gridColumnStart = root.dataset.fit !== 'side' && last && i === shown - last ? best - last + 1 : '';
+  });
 }
 
 const hooks = {
@@ -112,6 +120,7 @@ const hooks = {
       b.ariaLabel = `Número ${n}${o?.names?.[n] ? `, ${o.names[n]}` : ''}`;
       const icon = o?.icons?.(n);
       b.classList.toggle('pic', !!icon);
+      b.classList.toggle('act', !n && !o?.zero);
       drawIcon(b, icon);
     }
     arrange();
@@ -232,7 +241,7 @@ function setupMenu() {
     Audio.suspend();
   });
   menu.querySelectorAll('[data-max]').forEach((b) => b.addEventListener('click', () => setLevel(Number(b.dataset.max))));
-  setLevel([3, 5, 9].find((n) => n === Number(memory.get('max'))) || 5);
+  setLevel([3, 5, 9].find((n) => n === Number(memory.get('max'))) || 9);
   full.hidden = !document.fullscreenEnabled;
   full.addEventListener('click', toggleFullscreen);
   again.addEventListener('click', () => {
