@@ -4,14 +4,15 @@ import { portrait } from './scenes.js';
 import { audio, haptic, mic, speech } from './audio.js';
 import { calm, clearFx, fly, pulse } from './fx.js';
 import {
-    CJK, addXp, buildLessonQueue, buildPlacement, getLangData, isSeen, judgeAnswer, normalizeAnswer, paceOf, phraseLessons,
-    recordWordResult, saveData, seenLessons, shuffleArray, similarity, skipUnits, updatePace, wordInfo
+    CJK, PROFILES, addXp, buildLessonQueue, buildPlacement, getLangData, isSeen, judgeAnswer, levelOf, normalizeAnswer, paceOf, phraseLessons,
+    placeLevel, recordWordResult, saveData, seenLessons, shuffleArray, similarity, updatePace, wordInfo
 } from './progress.js';
 
 /*
  * Uma lição é uma fila de itens. Cada item vira um desafio em um de três degraus:
  * reconhecer → lembrar → produzir. O degrau sai da força da palavra na memória, mais ou
- * menos um conforme o ritmo recente (progress.js). Formatos em rodízio e palavras misturadas.
+ * menos um conforme o ritmo recente, somada ao nível escolhido (progress.js). Formatos em
+ * rodízio e palavras misturadas.
  *   dica       o primeiro erro não entrega a resposta: explica o que foi marcado e pede
  *              outra tentativa. Levar a pessoa a se corrigir rendeu mais que repetir a
  *              forma certa para ela (Lyster e Saito, 2010, 15 estudos em sala de aula).
@@ -99,7 +100,7 @@ function pickType(item) {
     if (item.isNew) return 'introduce';
     if (item.forced) return item.forced;
     const box = wordInfo(lang, item.lesson.word)?.box || 0;
-    const tier = Math.max(0, Math.min(2, (box <= 1 ? 0 : box <= 3 ? 1 : 2) + paceOf(lang)));
+    const tier = Math.max(0, Math.min(2, (box <= 1 ? 0 : box <= 3 ? 1 : 2) + PROFILES[levelOf(lang)].lift + paceOf(lang)));
     const cjk = CJK.has(lang);
     const hear = canListen();
     const listen = !hear ? 'orderWords' : cjk ? 'listenChoose' : tier === 2 ? 'listenWrite' : 'listenBuild';
@@ -765,10 +766,10 @@ function finish(won) {
     speech.stop();
     const s = session;
     if (s.mode === 'placement') {
-        const skipped = skipUnits(s.lang, (s.known ?? -1) + 1);
+        const skipped = placeLevel(s.lang, (s.known ?? -1) + 1);
         onFinish({
             won: true, kind: 'placement', lang: s.lang, step: null, xp: 0, combo: 0, news: 0, perfect: false, accuracy: null, words: [], skipped,
-            hook: skipped ? 'Elas voltam na revisão dos próximos dias, para confirmar que estão mesmo na memória.' : 'A história e a primeira lição são o melhor ponto de partida.'
+            hook: skipped ? `Você já sabe ${skipped} palavras. Elas voltam na revisão dos próximos dias, para confirmar que estão mesmo na memória.` : 'A história e a primeira lição são o melhor ponto de partida.'
         });
         return;
     }

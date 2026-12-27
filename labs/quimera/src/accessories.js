@@ -31,8 +31,9 @@ const tag = (o) => {
     return o;
 };
 
-/** Katana: lâmina curva de seção em losango (sori de 2,5 cm), tsuba, cabo trançado. Cabo em −Y…0, lâmina em +Y. */
-function katana(B, K, { sheath = false } = {}) {
+/** Katana: lâmina curva de seção em losango (sori de 2,5 cm), tsuba, cabo trançado. Cabo em −Y…0, lâmina em +Y.
+ *  `empty`: só a bainha, para quem já está com a espada na mão. */
+function katana(B, K, { sheath = false, empty = false } = {}) {
     const L = 0.7;
     const curve = (t) => -0.03 * t * t;
     const blade = surface(4, 24, (u, v, p) => {
@@ -42,6 +43,7 @@ function katana(B, K, { sheath = false } = {}) {
         p.set(c[0] * (1 - smooth(0.9, 1, t)), 0.03 + t * L, curve(t) + c[1] + 0.006 * smooth(0.9, 1, t));
     });
     const scab = tube(Array.from({ length: 9 }, (_, i) => [0, 0.03 + (i / 8) * (L + 0.02), curve(i / 8)]), 0.0125, { segs: 12, sx: 0.55, sz: 1.5, steps: 24 });
+    if (empty) return group(mesh(scab, B.paint(0x15151b, 0.25, 0.9)));
     const tsuba = xf(revolve([[0, -0.003], [0.034, -0.003], [0.036, 0], [0.034, 0.003], [0, 0.003]], { segs: 28, sz: 0.85 }), { p: [0, 0.028, 0] });
     const grip = tube([[0, -0.19, 0.004], [0, 0.026, 0]], 0.0125, { segs: 12, sx: 0.7, sz: 1.25, cap: 0.4 });
     const wraps = Array.from({ length: 9 }, (_, i) => xf(loop((a) => [Math.cos(a) * 0.0105, 0.004 * Math.sin(a * 2), Math.sin(a) * 0.017], 0.0022, 14), { p: [0, -0.17 + i * 0.022, 0.003] }));
@@ -51,6 +53,20 @@ function katana(B, K, { sheath = false } = {}) {
         mesh(grip, B.leather(0x16161a)),
         mesh(wraps, B.cloth(sheath ? K.accent : K.primary), { shadow: false })
     );
+}
+
+/** Centro dos escudos em relação ao punho esquerdo, no prumo do corpo: à frente do antebraço, que fica todo atrás deles. */
+const SHIELD = { kite: [0.1, -0.55, 0.1], round: [0.08, 0, 0.1] };
+
+/** Alças de mochila: fitas de 4,5 cm das costas ao peito, por cima dos ombros, que somem sob o braço. */
+function harness(A, add, material) {
+    const straps = [-1, 1].map((sd) => surface(4, 34, (u, v, p) => {
+        const f = lerp(-1.75, 2.3, v);
+        const side = 0.5 + 0.24 * u + 0.75 * smooth(0.72, 1, v);
+        p.set(sd * side, Math.cos(f), Math.sin(f)).normalize();
+        A.chest.point(p, Math.atan2(p.x, p.z), Math.acos(p.y), 0.009 + 0.003 * Math.sin(u * Math.PI));
+    }));
+    add('chest', tag(mesh(straps, material)));
 }
 
 const ACC = {
@@ -112,7 +128,8 @@ const ACC = {
         return { pose: 'low' };
     },
     /** Mochila a jato: casco branco, dois propulsores com bocal e chama que pulsa (escala 1 ± 0,18). */
-    astronaut({ B, K, hero }) {
+    astronaut({ B, K, A, hero, add }) {
+        harness(A, add, B.cloth(0x4a525e, { roughness: 0.85 }));
         const shellG = xf(pill(0.3, 0.42, 0.13, { n: 4, round: 0.4 }), { p: [0, -0.04, 0.085] });
         const panel = xf(pill(0.14, 0.2, 0.02, { n: 5 }), { p: [0, 0.0, 0.152] });
         const thr = [];
@@ -138,7 +155,7 @@ const ACC = {
     },
     /** Espada e escudo fotogramétricos (assets.js) — o escudo liga a guarda do braço esquerdo. */
     warrior({ hero }) {
-        hero.equip({ handR: 'sword', handL: 'shield' }).then((o) => Object.values(o).forEach(tag));
+        hero.equip({ handR: 'sword', handL: { item: 'shield', upright: true, position: SHIELD.kite, rotation: [0, 0.35, 0] } }).then((o) => Object.values(o).forEach(tag));
         return { pose: 'low' };
     },
     /** Cajado: madeira retorcida, três garras e orbe que pulsa (emissivo 2 ± 0,8). Fica apoiado no chão. */
@@ -185,7 +202,7 @@ const ACC = {
         const yolk = xf(blob(0.024, 0.014, 0.024, { segs: 18, rings: 10 }), { p: [0.0, 0.016, 0.195] });
         const g = tag(group(mesh(pan, B.metal(0x2a2c30, 0.5)), mesh(handle, B.wood(0xffffff, { dark: true, rep: 6 })),
             mesh(white, B.paint(0xfbf9f2, 0.35, 0.6)), mesh(yolk, B.paint(0xf5a81c, 0.18, 1))));
-        g.rotation.y = -0.25;
+        g.rotation.set(0.62, -0.35, 0, 'YXZ');
         up(hero, g);
         return { pose: 'present' };
     },
@@ -216,13 +233,11 @@ const ACC = {
         return { pose: 'present' };
     },
     /** Lanterna de madeira erguida (glTF) e mochila de lona com saco de dormir nas costas. */
-    explorer({ B, K, hero }) {
+    explorer({ B, K, A, hero, add }) {
+        harness(A, add, B.leather(0x3a281c));
         hero.equip({ handR: 'lantern' }).then((o) => Object.values(o).forEach(tag));
         const pack = xf(pill(0.27, 0.36, 0.15, { n: 3.2, round: 0.5 }), { p: [0, -0.08, 0.095] });
-        const flap = surface(12, 8, (u, v, p) => {
-            p.set((u - 0.5) * 0.25, 0.09 - 0.012 * (2 * u - 1) ** 2 - v * 0.02, 0.03 + v * 0.14);
-            if (v > 0.8) p.y -= (v - 0.8) * 0.5;
-        });
+        const flap = xf(pill(0.285, 0.13, 0.168, { n: 3.2, round: 0.5 }), { p: [0, 0.06, 0.096] });
         const roll = tube([[-0.17, 0.135, 0.09], [0.17, 0.135, 0.09]], 0.055, { segs: 20, cap: 0.3 });
         const straps = [-0.09, 0.09].map((x) => xf(loop((a) => [0, Math.cos(a) * 0.06, Math.sin(a) * 0.06], 0.006, 20, { sz: 2.2 }), { p: [x, 0.135, 0.09] }));
         const pocket = xf(pill(0.16, 0.13, 0.05, { n: 3.5 }), { p: [0, -0.15, 0.175] });
@@ -250,9 +265,9 @@ const ACC = {
         const boss = xf(revolve([[0, 0.05], [0.03, 0.045], [0.055, 0.022], [0.07, 0.004], [0.085, 0], [0.085, -0.004], [0, -0.004]], { segs: 32 }), { p: [0, 0.016, 0] });
         const rivets = Array.from({ length: 8 }, (_, i) => xf(blob(0.008, 0.005, 0.008, { segs: 8, rings: 6 }), { p: [Math.cos((i / 8) * TAU) * 0.26, 0.014, Math.sin((i / 8) * TAU) * 0.26] }));
         const g = tag(group(mesh(disc, B.wood(0xd8a070, { rep: 2.5 })), mesh([rim, boss, ...rivets], B.metal(0x8a9098, 0.42))));
-        g.rotation.x = Math.PI / 2;
-        g.position.set(0, -0.02, 0.05);
-        hero.attach('handL', group(g), { worldScale: false });
+        g.rotation.set(Math.PI / 2, 0, -0.35);
+        g.position.fromArray(SHIELD.round);
+        hero.attach('handL', group(g), { worldScale: false, upright: true });
         hero.guardL = true;
         return { pose: 'low' };
     },
@@ -275,7 +290,7 @@ const ACC = {
         const k = katana(B, K);
         k.rotation.y = Math.PI;
         hero.attach('handR', tag(k), { worldScale: false });
-        const s = katana(B, K, { sheath: true });
+        const s = katana(B, K, { empty: true });
         s.rotation.set(Math.PI + 0.5, 0, -0.1);
         s.position.set(0.03, 0.03, 0.02);
         hero.attach('hipL', tag(s), { worldScale: false });

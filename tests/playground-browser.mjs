@@ -291,21 +291,28 @@ async function checkControls(path, evaluate, reload) {
         assert.equal(await evaluate('__lab.game.currentLevel.id'), 5);
     }
     if (lab === 'english-duo') {
+        await evaluate("localStorage.removeItem('talk-data-v1')");
+        await reload();
         // Oito idiomas; o inglês tem um cartão por país.
         const cards = await evaluate("Array.from(document.querySelectorAll('.language-card'), b => [b.dataset.lang, b.dataset.accent || ''])");
         assert.equal(new Set(cards.map(([language]) => language)).size, 8);
         assert.equal(cards.length, 9);
         const controls = "import('/tests/lesson-controls.mjs')";
-        for (const [language, accent] of cards) {
+        const levels = ['basico', 'intermediario', 'expert'];
+        for (const [index, [language, accent]] of cards.entries()) {
             await evaluate(`document.querySelector('.language-card[data-lang="${language}"]${accent && `[data-accent="${accent}"]`}').click()`);
-            await waitFor("__lab.screen === 'trail'");
-            if (accent) assert.equal(await evaluate('document.body.dataset.accent'), accent);
-            if (accent !== 'gb') {
-                await evaluate("document.querySelector('[data-step=prologo]').click()");
+            // O inglês britânico divide o progresso com o americano e abre direto na trilha. Idioma
+            // novo pergunta o nível, e a resposta já começa a história.
+            if (accent === 'gb') await waitFor("__lab.screen === 'trail'");
+            else {
+                assert.equal(await evaluate('__lab.screen'), 'home', language);
+                await evaluate(`document.querySelector('#levels [data-level=${levels[index % 3]}]').click()`);
+                await waitFor("__lab.screen === 'story'");
                 await waitFor(`(__lab.screen === 'story' && ${controls}.then(m => m.advanceStory()), __lab.screen === 'result')`);
                 await evaluate("document.querySelector('#continue').click()");
                 await waitFor("__lab.screen === 'trail'");
             }
+            if (accent) assert.equal(await evaluate('document.body.dataset.accent'), accent);
             await evaluate("(document.querySelector('.node.now') || document.querySelector('.node.lesson')).click()");
             for (let question = 0; question < 40; question++) {
                 if (await evaluate("__lab.screen === 'result'")) break;
@@ -318,6 +325,12 @@ async function checkControls(path, evaluate, reload) {
             await waitFor("__lab.screen === 'home'");
             assert.ok(await evaluate("!document.querySelector('#practice-again').hidden"));
         }
+        // A próxima visita lembra do idioma e do nível.
+        const last = cards.at(-1)[0];
+        const level = levels[(cards.length - 1) % 3];
+        await reload();
+        assert.equal(await evaluate("document.querySelector('#practice-again').dataset.lang"), last);
+        assert.equal(await evaluate("document.querySelector('#levels [aria-pressed=true]').dataset.level"), level);
     }
     if (lab === 'calculator') {
         // Modo simples: teclado único (#keypad) e display com a expressão (#display-main).
