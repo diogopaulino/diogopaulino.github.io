@@ -156,9 +156,9 @@ externos — tudo sintetizado no browser.`
     '/home/guest/projects/pulsar.txt': {
       type: 'file',
       body: `PULSAR
-Instrumento generativo. Toque cria orbes que
-pulsam, se conectam e compõem sozinhas.
-Física leve + grafo harmônico.`
+Instrumento musical. Desenhe uma constelação
+e um feixe de luz toca cada nota no ritmo.
+Altura é a nota, posição é o tempo.`
     },
     '/home/guest/projects/space-shooter.txt': {
       type: 'file',
@@ -1484,9 +1484,9 @@ Dica: explore ~/secrets e ~/projects`;
         'O Piano sintetiza as notas no Web Audio API (sem samples pesados): envelope ADSR, 4 oitavas e sustain. Bom exemplo de áudio “de verdade” 100% no cliente.'
     },
     {
-      keys: ['pulsar', 'orbe', 'generativ'],
+      keys: ['pulsar', 'orbe', 'constela', 'generativ'],
       answer:
-        'Pulsar é um instrumento generativo: cada toque cria orbes que pulsam, se conectam e improvisam harmonia. Visual + Web Audio andando juntos.'
+        'Pulsar é um instrumento musical: você desenha uma constelação e um feixe de luz toca cada nota no ritmo. Canvas + Web Audio no mesmo relógio.'
     },
     {
       keys: ['space', 'shooter', 'neon', 'invader'],
