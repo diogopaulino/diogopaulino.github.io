@@ -252,6 +252,63 @@ export function takeOf(mode, sex, who) {
     return list && motionReady() ? clipOf(sex, list[who % list.length]) : null;
 }
 
+/** Base do jogador: joelhos dobrados, tronco à frente, passos curtos de lado enquanto se desloca. */
+function crouch(h, t, bend, step, moving) {
+    poseHuman(h, 'idle', t);
+    const b = h.bones;
+    b.hips.position.y -= 0.055 * bend;
+    b.spine.rotation.x = 0.22 * bend;
+    b.chest.rotation.x = 0.06 * bend;
+    b.head.rotation.x = -0.2 * bend;
+    for (const s of [-1, 1]) {
+        const L = s > 0;
+        const lift = Math.max(0, Math.sin(step * Math.PI * 2 + (L ? 0 : Math.PI))) * moving;
+        (L ? b.thighL : b.thighR).rotation.set(-0.46 * bend - lift * 0.5, 0, s * (0.17 + lift * 0.1));
+        (L ? b.shinL : b.shinR).rotation.set(0.68 * bend + lift * 0.8, 0, 0);
+        (L ? b.footL : b.footR).rotation.set(-0.22 * bend, 0, 0);
+    }
+}
+const ease = (k) => k * k * (3 - 2 * k);
+
+/**
+ * Vôlei. `swing`: −1 → 0 é a armada (0 = contato), 0 → 1 é o acompanhamento, 1 = espera.
+ * Manchete: braços esticados e juntos à frente. Toque: mãos acima da testa e extensão do corpo.
+ */
+export function poseVolley(h, t, swing, step, moving, set) {
+    const ready = ease(1 - Math.abs(swing));
+    const push = swing < 0 ? 0 : ease(Math.min(1, swing * 3)) * (1 - ease(swing));
+    crouch(h, t, 1 - push * (set ? 0.9 : 0.5), step, moving);
+    const b = h.bones;
+    for (const s of [-1, 1]) {
+        const L = s > 0;
+        const arm = L ? b.armL : b.armR;
+        const fore = L ? b.foreL : b.foreR;
+        if (set) {
+            arm.rotation.set(-0.45 - ready * 1.75 - push * 0.45, 0, s * (0.3 - ready * 0.08));
+            fore.rotation.set(-1.1 - ready * 0.25 + push * 0.95, 0, -s * 0.12);
+        } else {
+            arm.rotation.set(-0.45 - ready * 0.5 - push * 0.4, 0, s * (0.3 - ready * 0.56));
+            fore.rotation.set(-0.95 + ready * 0.88, 0, -s * 0.05);
+        }
+    }
+    if (set) b.head.rotation.x = -0.2 - ready * 0.35;
+}
+
+/** Frescobol: raquete na direita; o tronco gira na armada e desfaz o giro na batida. */
+export function posePaddle(h, t, swing, step, moving) {
+    crouch(h, t, 0.8, step, moving);
+    const b = h.bones;
+    // −1 armada atrás · 0 contato à frente · +1 volta à espera
+    const back = swing < 0 ? ease(-swing) * ease(Math.min(1, (1 + swing) * 3)) : 0;
+    const through = swing < 0 ? ease(1 + swing) : 1 - ease(swing);
+    b.spine.rotation.y = -0.55 * back + 0.35 * through;
+    b.chest.rotation.y = -0.25 * back + 0.2 * through;
+    b.armR.rotation.set(-0.55 + back * 1.0 - through * 0.55, 0, -0.35 - back * 0.5 - through * 0.25);
+    b.foreR.rotation.set(-1.15 + back * 0.4 + through * 0.65, 0, 0.1);
+    b.armL.rotation.set(-0.5 - through * 0.2, 0, 0.4);
+    b.foreL.rotation.set(-1.0, 0, -0.2);
+}
+
 /**
  * Pose de quem está parado: a tomada capturada de `takeOf`, ou as calculadas abaixo. Quem acena
  * (`wave`) fica em repouso e levanta o braço uma vez a cada 11 s.

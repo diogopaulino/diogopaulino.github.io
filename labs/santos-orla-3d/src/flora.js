@@ -465,8 +465,8 @@ export function floraMaterial(hole = null) {
             .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
                 #if NUM_DIR_LIGHTS > 0
                     float gfxBack = pow(max(0.0, -dot(normal, directLight.direction)), 0.8);
-                    reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.1, 1.25, 0.45)
-                        * directLight.color * (gfxBack * 0.34 * RECIPROCAL_PI * vFoliage);
+                    reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.3, 1.35, 0.42)
+                        * directLight.color * (gfxBack * 0.72 * RECIPROCAL_PI * vFoliage);
                 #endif`)
             .replace('#include <common>', '#include <common>\nvarying float vFoliage;');
         sh.vertexShader = sh.vertexShader
@@ -799,7 +799,7 @@ function treeMesh({ kind = 'amendoeira', cell = kind, seed = 1, density = 1 } = 
         const ez = z / R;
         const r = Math.hypot(ex, ey, ez);
         const n = V(ex, ey * 0.75 + 0.42, ez).normalize();
-        const ao = lerp(0.42, 1, Math.pow(clamp(r, 0, 1), 1.4)) * lerp(0.78, 1.08, clamp((y - trunkH) / (H - trunkH), 0, 1));
+        const ao = lerp(0.5, 1.12, Math.pow(clamp(r, 0, 1), 1.4)) * lerp(0.78, 1.08, clamp((y - trunkH) / (H - trunkH), 0, 1));
         return { nx: n.x, ny: n.y, nz: n.z, shade: ao, wind: clamp(0.3 + (y / H) * 0.4, 0.21, 0.9) };
     };
 
@@ -852,7 +852,7 @@ function treeMesh({ kind = 'amendoeira', cell = kind, seed = 1, density = 1 } = 
         const n = V(p.x / R, (p.y - cy) / RY, p.z / R).normalize();
         const rx = almond ? -0.95 + (rnd() - 0.5) * 0.9 : -Math.asin(clamp(n.y, -1, 1)) + (rnd() - 0.5) * 0.7;
         const ry = Math.atan2(n.x, n.z) + (rnd() - 0.5) * 0.8;
-        b.card(cell, p.x, p.y + (almond ? 0.12 : 0), p.z, s, rx, ry, rnd() * 6.283, lit, i % 2 === 0);
+        b.card(cell, p.x, p.y + (almond ? 0.12 : 0), p.z, s, rx, ry, rnd() * 6.283, lit, true);
         if (!out) b.card(cell, p.x + (rnd() - 0.5) * 0.5, p.y + 0.2, p.z + (rnd() - 0.5) * 0.5, s * 0.92, -0.35 + rnd() * 0.5, rnd() * 6.283, rnd() * 6.283, lit, false);
     });
     return b.build(H, R);
@@ -935,7 +935,7 @@ function crown(b, rnd, spots, { almond, ipe, cell, R, RY, cy, H, lit }) {
             const e = Math.hypot(q.x / R, (q.y - cy) / RY, q.z / R);
             if (e > 1.02) q.set(q.x / e, cy + (q.y - cy) / e, q.z / e);
             const rx = almond ? -0.8 + (rnd() - 0.5) * 1.1 : -Math.asin(clamp(n.y, -1, 1)) + (rnd() - 0.5) * 1.1;
-            b.card(cell, q.x, q.y, q.z, size * (0.75 + rnd() * 0.5), rx, Math.atan2(n.x, n.z) + (rnd() - 0.5) * 1.4, rnd() * 6.283, dark, k === 0);
+            b.card(cell, q.x, q.y, q.z, size * (0.75 + rnd() * 0.5), rx, Math.atan2(n.x, n.z) + (rnd() - 0.5) * 1.4, rnd() * 6.283, dark, k < 3);
             if (shell || tip > 0.6) tips.push(q);
         }
     }

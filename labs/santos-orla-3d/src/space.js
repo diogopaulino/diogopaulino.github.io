@@ -7,7 +7,8 @@
  *   inclinado ou vertical → corte por 5 planos horizontais, cada corte vira um segmento na grade
  *   quase horizontal      → amostragem da face projetada
  * Áreas proibidas sem volume (canteiro florido, lâmina d'água, miolo de prédio) entram como
- * círculo, retângulo ou elipse cheios. Quem consulta: visitante, pedestres e quem está parado.
+ * círculo, retângulo ou elipse cheios. A camada DAY é a do que se recolhe à noite (guarda-sol,
+ * cadeira, carrinho): com `night` ligado ela deixa de barrar. Quem consulta: visitante, pedestres e quem está parado.
  */
 import { SECTOR, PLATFORMS, sectorOf, worldGroundY } from './config.js';
 
@@ -17,6 +18,8 @@ const Z0 = -48;
 const LEVELS = [0.45, 0.75, 1.05, 1.35, 1.65];
 const LOW = 0.4;
 const HIGH = 1.75;
+const FIXED = 1;
+export const DAY = 2;
 
 export class SolidMap {
     constructor(x0) {
@@ -26,12 +29,13 @@ export class SolidMap {
         this.nx = Math.ceil((SECTOR + 2 * MARGIN) / CELL);
         this.nz = Math.ceil(((deck ? 520 : 250) - Z0) / CELL);
         this.cells = new Uint8Array(this.nx * this.nz);
+        this.layer = FIXED;
     }
 
     mark(x, z) {
         const i = Math.floor((x - this.x0) / CELL);
         const j = Math.floor((z - Z0) / CELL);
-        if (i >= 0 && j >= 0 && i < this.nx && j < this.nz) this.cells[j * this.nx + i] = 1;
+        if (i >= 0 && j >= 0 && i < this.nx && j < this.nz) this.cells[j * this.nx + i] |= this.layer;
     }
 
     /** Área cheia: { x, z, r }, { x0, x1, z0, z1 } ou { x, z, rx, rz, rot }. */
@@ -59,6 +63,13 @@ export class SolidMap {
     line(ax, az, bx, bz) {
         const n = Math.min(4000, Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(bz - az)) / (CELL * 0.6)));
         for (let k = 0; k <= n; k++) this.mark(ax + ((bx - ax) * k) / (n || 1), az + ((bz - az) * k) / (n || 1));
+    }
+
+    /** Escreve na camada `layer` o que `fn` marcar. */
+    on(layer, fn) {
+        this.layer = layer;
+        fn(this);
+        this.layer = FIXED;
     }
 
     /** Varre uma malha; devolve o controle a cada 60 mil triângulos. */
@@ -141,7 +152,7 @@ export class SolidMap {
         }
     }
 
-    hit(x, z, r) {
+    hit(x, z, r, mask = FIXED | DAY) {
         if (x + r < this.x0 || x - r > this.x1) return false;
         const i0 = Math.max(0, Math.floor((x - r - this.x0) / CELL));
         const i1 = Math.min(this.nx - 1, Math.floor((x + r - this.x0) / CELL));
@@ -151,7 +162,7 @@ export class SolidMap {
         for (let j = j0; j <= j1; j++) {
             const row = j * this.nx;
             for (let i = i0; i <= i1; i++) {
-                if (!this.cells[row + i]) continue;
+                if (!(this.cells[row + i] & mask)) continue;
                 // distância até o ponto mais próximo da célula
                 const cx = this.x0 + i * CELL;
                 const cz = Z0 + j * CELL;
@@ -167,11 +178,13 @@ export class SolidMap {
 /** Consulta sobre os setores montados: `solid(x, z, r)` em coordenadas reais. */
 export function createSpace(loaded) {
     return {
+        night: false,
         solid(x, z, r) {
             const c = sectorOf(x);
+            const mask = this.night ? FIXED : FIXED | DAY;
             for (let i = c - 1; i <= c + 1; i++) {
                 const map = loaded.get(i)?.space;
-                if (map && map.hit(x, z, r)) return true;
+                if (map && map.hit(x, z, r, mask)) return true;
             }
             return false;
         },

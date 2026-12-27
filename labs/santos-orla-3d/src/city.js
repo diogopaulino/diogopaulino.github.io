@@ -644,6 +644,15 @@ export function citySector({ quality, batch, terrain }) {
         const faceX = b.x + sn * (d / 2);
         const faceZ = b.z + cs * (d / 2);
         const gap = warpZ(faceX, ZONES.buildFront) - faceZ;
+        // muro e gradil são retos e paralelos à fachada: em prédio enviesado vale o menor recuo
+        // entre o meio e as pontas, senão a quina do muro sai pela calçada e entra na pista
+        const reach = Math.min(...[-w / 2, 0, w / 2].map((u) => {
+            const x = faceX + cs * u;
+            const z = faceZ - sn * u;
+            let t = 0;
+            for (let k = 0; k < 4; k++) t = (warpZ(x + sn * t, ZONES.buildFront) - z) / cs;
+            return t;
+        }));
         const site = {
             batch, base,
             rails: { push: (it) => rail(it.x, it.y, it.z - 0.02, it.w, it.h, 0.04, 0, it.kind, it.tint) },
@@ -656,7 +665,7 @@ export function citySector({ quality, batch, terrain }) {
                 (plants[`${kind}:${variant}`] ||= []).push({ x: p.x, y: p.y + 0.02, z: p.z, real: true, rot: hash(b.i, Math.round(x * 13) + 900) * 6.28, scale });
             }
         };
-        if (tower.lobby) portaria(site, b, tower.lobby, Math.min(gap, 40), tower.st, r);
+        if (tower.lobby) portaria(site, b, tower.lobby, Math.min(reach, 40), tower.st, r);
         if (gap > 0.6 && gap < 60) {
             const hw = w / 2;
             // o canteiro segue o rumo do prédio; só o lado da calçada acompanha a linha dela

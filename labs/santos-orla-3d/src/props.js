@@ -819,9 +819,8 @@ function templates(batch) {
     ];
     const cooler = [P.box(0.5, 0.32, 0.34, 0, 0.16, 0, 0xffffff), P.box(0.53, 0.07, 0.37, 0, 0.35, 0, 0xf4f4f0), P.box(0.4, 0.025, 0.03, 0, 0.42, 0, 0xf4f4f0)];
     const bucket = [P.cyl(0.11, 0.08, 0.16, 0, 0.08, 0, 0xffffff, 8), P.box(0.03, 0.015, 0.26, 0.22, 0.02, 0.05, 0xf2c230, 0.5)];
-    const ball = [P.sphere(0.12, 0, 0.12, 0, 0xffffff, 1, 1, 1, 10, 7), P.cyl(0.1215, 0.1215, 0.035, 0, 0.12, 0, 0xf4f1ea, 10, 0.4, 0.3)];
 
-    Object.assign(T, { goreParts, whiteParts, rainbowParts, chairCloth, chairFrame, towelGeo, cooler, bucket, ball });
+    Object.assign(T, { goreParts, whiteParts, rainbowParts, chairCloth, chairFrame, towelGeo, cooler, bucket });
 
     // ---------- traves e redes de vôlei/futevôlei (redes numa malha só) ----------
     T.goal = [
@@ -831,7 +830,7 @@ function templates(batch) {
     ];
     const netTex = netTexture();
     netTex.repeat.set(40, 5);
-    T.netMat = new THREE.MeshLambertMaterial({ map: netTex, alphaTest: 0.3, side: THREE.DoubleSide });
+    T.netMat = new THREE.MeshLambertMaterial({ map: netTex, transparent: true, alphaTest: 0.02, depthWrite: false, side: THREE.DoubleSide });
     T.court = [
         P.cyl(0.05, 0.05, 2.5, 0, 1.25, -4.5, 0xf2d24a, 8), P.cyl(0.05, 0.05, 2.5, 0, 1.25, 4.5, 0xf2d24a, 8),
         P.box(0.02, 0.07, 9, 0, 2.45, 0, 0xf2d24a),
@@ -1067,12 +1066,32 @@ export function createProps(quality, terrain, batch) {
         const spots = lattice(186, 40 + i * 62).filter(([x]) => gardenKind(x) === 0 && !inCanal(x, 3) && !nearOpening(x, 2.5) && !taken(x, ZONES.promenade[1] - 1.7, 0))
             .map(([x]) => ({ x, y: LAND_Y, z: ZONES.promenade[1] - 1.7, ry: (rnd() - 0.5) * 0.3 }));
         carts.push(...spots);
-        batch.add(parts, spots, { small: true });
+        batch.add(parts, spots, { small: true, day: true });
     });
 
     // ---------- bancas de jornal na calçada dos prédios ----------
     const stands = lattice(410, 150).filter(([x]) => !inCanal(x, 16)).map(([x]) => ({ x, y: LAND_Y, z: ZONES.cityWalk[0] + 1.75 }));
     batch.add(T.stand, stands);
+
+    // ---------- quadras e traves: reservam a areia antes dos guarda-sóis ----------
+    const goals = [];
+    const nets = [];
+    for (const [x] of lattice(62, 10)) {
+        if (inCanal(x, 34) || !hasSand(x) || onPlatform(x, 20)) continue;
+        const z = 74 + rnd() * 8;
+        const net = { x: x + 6 + rnd() * 10, z: 60 + rnd() * 4 };
+        // onde a faixa de areia é estreita a quadra de 16 × 9 m não cabe
+        const clear = (at, dx, dz) => tents.every((t) => Math.abs(t.x - at.x) > dx + 2.5 || Math.abs(warpZ(t.x, t.z) - warpZ(at.x, at.z)) > dz + 2);
+        const wide = bandScale(net.x, net.z) > 0.62;
+        for (const gx of [x - 16, x + 16]) if (wide && clear({ x: gx, z }, 1.5, 4)) goals.push({ x: gx, y: groundY(gx, z), z, ry: Math.PI / 2 });
+        if (wide && clear(net, 9, 5.5)) nets.push(net);
+    }
+    /** Areia ocupada por jogo: a quadra com 2 m de escape e a boca das traves. */
+    const inPlay = (x, z) => {
+        const zr = warpZ(x, z);
+        return nets.some((n) => Math.abs(x - n.x) < 10.5 && Math.abs(zr - warpZ(n.x, n.z)) < 7)
+            || goals.some((g) => Math.abs(x - g.x) < 3.5 && Math.abs(zr - warpZ(g.x, g.z)) < 4.5);
+    };
 
     // ---------- areia: guarda-sóis, cadeiras, cangas e coolers ----------
     const umbrellas = [];
@@ -1081,7 +1100,6 @@ export function createProps(quality, terrain, batch) {
     const towels = [];
     const coolers = [];
     const buckets = [];
-    const balls = [];
     const beachSpots = [];
     // mesma lotação da faixa de areia por metro de orla, onde há areia seca
     const sets = Math.round((quality.beachSets * (X_EAST - X_WEST)) / 670);
@@ -1100,6 +1118,7 @@ export function createProps(quality, terrain, batch) {
         const k = room;
         if (beachSpots.some((b) => Math.hypot(b.x - x, (b.z - z) * k) < 4.3)) continue;
         if (tents.some((t) => Math.hypot(t.x - x, (t.z - z) * k) < 5)) continue;
+        if (inPlay(x, z)) continue;
         const y = groundY(x, z);
         const color = rnd.pick(UMB);
         beachSpots.push({ x, z });
@@ -1111,7 +1130,7 @@ export function createProps(quality, terrain, batch) {
             const offset = c - (n - 1) / 2;
             const cx = x + offset * 0.95;
             const cz = z + (0.86 - Math.abs(offset) * 0.3 + rnd() * 0.22) / k;
-            chairs.push({ x: cx, y: groundY(cx, cz), z: cz, ry: -offset * 0.46, color: rnd.pick(CHAIR) });
+            chairs.push({ x: cx, y: groundY(cx, cz), z: cz, ry: -offset * 0.46, color: rnd.pick(CHAIR), lead: c === 0 });
         }
         if (rnd() < 0.58) {
             const tx = x + (rnd() < 0.5 ? -1.45 : 1.45);
@@ -1122,14 +1141,13 @@ export function createProps(quality, terrain, batch) {
         }
         const near = (dx, dz) => ({ x: x + dx, y: groundY(x + dx, z + dz / k), z: z + dz / k, ry: rnd() * 6 });
         if (rnd() < 0.55) coolers.push({ ...near(-0.5 + rnd() * 0.3, 0.12), color: rnd.pick([0x2a72b5, 0xc9402f, 0xe9e6de, 0x2d8a57]) });
-        if (rnd() < 0.24) buckets.push({ ...near(1.1, 1.9 + rnd()), color: rnd.pick(UMB) });
-        if (rnd() < 0.16) balls.push({ ...near(-1.2 - rnd() * 2, 2 + rnd() * 2), color: rnd.pick(UMB) });
+        if (rnd() < 0.24) buckets.push({ ...near(0.55 + rnd() * 0.3, 0.5 + rnd() * 0.3), color: rnd.pick(UMB) });
     }
     const plain = (list) => list.map(({ color, ...it }) => it);
-    const small = { small: true };
-    batch.add(T.goreParts, umbrellas);
-    batch.add(T.whiteParts, plain(umbrellas));
-    batch.add(T.rainbowParts, rentals);
+    const small = { small: true, day: true };
+    batch.add(T.goreParts, umbrellas, { day: true });
+    batch.add(T.whiteParts, plain(umbrellas), { day: true });
+    batch.add(T.rainbowParts, rentals, { day: true });
     batch.add(T.danger, lattice(230, 95).filter(([x]) => hasSand(x) && !inCanal(x, 8) && !onPlatform(x, 8))
         .map(([x]) => ({ x, y: groundY(x, shoreline(x) + 3), z: shoreline(x) + 3, ry: Math.PI })), { small: true });
     batch.add(T.chairCloth, chairs, small);
@@ -1137,17 +1155,8 @@ export function createProps(quality, terrain, batch) {
     batch.add(T.towelGeo, towels, small);
     batch.add(T.cooler, coolers, small);
     batch.add(T.bucket, buckets, small);
-    batch.add(T.ball, balls, small);
 
     // ---------- traves e redes de vôlei/futevôlei (redes numa malha só) ----------
-    const goals = [];
-    const nets = [];
-    for (const [x] of lattice(62, 10)) {
-        if (inCanal(x, 34) || !hasSand(x) || onPlatform(x, 20)) continue;
-        const z = 74 + rnd() * 8;
-        goals.push({ x: x - 16, y: groundY(x - 16, z), z, ry: Math.PI / 2 }, { x: x + 16, y: groundY(x + 16, z), z, ry: Math.PI / 2 });
-        nets.push({ x: x + 6 + rnd() * 10, z: 60 + rnd() * 4 });
-    }
     batch.add(T.goal, goals);
     if (nets.length) {
         const netPlanes = nets.map((n) => new THREE.PlaneGeometry(9, 1).rotateY(Math.PI / 2).translate(n.x, groundY(n.x, n.z) + 1.95, warpZ(n.x, n.z)));
@@ -1192,10 +1201,11 @@ export function createProps(quality, terrain, batch) {
         tents,
         courts: nets,
         carts,
+        stops,
+        daySolids: carts.map((c) => ({ x0: c.x - 0.7, x1: c.x + 0.7, z0: c.z - 0.42, z1: c.z + 0.42 })),
         poles: [...walk, ...avenue, ...towers],
         solids: [
             ...tents.map((t) => ({ x0: t.x - 2.5, x1: t.x + 2.5, z0: t.z - 1.5, z1: t.z - 0.6, h: 0.9 })),
-            ...carts.map((c) => ({ x0: c.x - 0.7, x1: c.x + 0.7, z0: c.z - 0.42, z1: c.z + 0.42, h: 1.2 })),
             ...stands.map((s) => ({ x0: s.x - 1.75, x1: s.x + 1.75, z0: s.z - 1.2, z1: s.z + 1.2, h: 2.6 })),
             ...stops.map((s) => ({ x0: s.x - 2.1, x1: s.x + 2.1, z0: s.z - 0.85, z1: s.z + 0.2, h: 2.5 })),
             ...toilets.map((s) => ({ x0: s.x - 2.4, x1: s.x + 2.4, z0: s.z - 1.7, z1: s.z + 1.7, h: 2.8 }))
