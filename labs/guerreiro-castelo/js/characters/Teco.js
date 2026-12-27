@@ -3,11 +3,12 @@
  * Os nomes de animação do jogo viram modos da criatura:
  *   Idle→idle · Walk→walk · Run→run · Climb→run (o corpo inclina para a subida)
  *   Shoulder→sit · Grab→eat · Scared→alert · Celebrate→roar
+ * Tocar em Teco: ele agradece com um giro de 0,6 s (2π·(1 − (1 − t)³)) e um coração.
  */
 
 import * as THREE from 'three';
 import { createCreature } from './cast.js?v=50';
-import { MonkeyAI } from '../ai/MonkeyAI.js?v=50';
+import { MonkeyAI } from '../ai/MonkeyAI.js?v=60';
 import { angleDamp, damp } from '../utils/math.js?v=50';
 
 const MODE = { Idle: 'idle', Walk: 'walk', Run: 'run', Climb: 'run', Shoulder: 'sit', Grab: 'eat', Scared: 'alert', Celebrate: 'roar' };
@@ -26,6 +27,18 @@ export class Teco {
         this.climbTilt = 0;
         this.anim = { mode: 'idle', speed: 0 };
         this._last = new THREE.Vector3();
+        this.spinT = 0;
+    }
+
+    cheer() {
+        this.ai.cheer();
+    }
+
+    /** Resposta ao toque da criança. */
+    trick(game) {
+        game.audio.play('teco');
+        game.emotes.show(this.root, 'heart', 1, 1.4);
+        if (this.ai.cheer()) this.spinT = 0.6;
     }
 
     spawn(x, y, z) {
@@ -53,7 +66,9 @@ export class Teco {
         const dh = Math.hypot(this.position.x - this._last.x, this.position.z - this._last.z);
         const tilt = this.clip === 'Climb' ? -Math.atan2(dy, dh + 1e-4) * 0.8 : 0;
         this.climbTilt = damp(this.climbTilt, tilt, 10, dt);
-        this.root.rotation.set(this.climbTilt, this.facing, 0, 'YXZ');
+        this.spinT = Math.max(0, this.spinT - dt);
+        const spin = this.spinT > 0 ? Math.PI * 2 * (1 - (this.spinT / 0.6) ** 3) : 0;
+        this.root.rotation.set(this.climbTilt, this.facing + spin, 0, 'YXZ');
         const a = this.anim;
         a.mode = MODE[this.clip] || 'idle';
         a.speed = dt > 0 ? Math.hypot(dh, dy) / dt : 0;

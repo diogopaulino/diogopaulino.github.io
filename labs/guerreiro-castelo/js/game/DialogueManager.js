@@ -1,5 +1,6 @@
 /**
  * Gerenciador de diálogos contextuais discretos na parte inferior da tela.
+ * Com a narração ligada, a fala só troca depois que a voz termina de ler.
  */
 
 export class DialogueManager {
@@ -40,6 +41,7 @@ export class DialogueManager {
             this.history.push(this.current);
             if (this.history.length > 6) this.history.shift();
             this.game.audio?.play('speech');
+            this.game.narrator?.say(this.current.speaker, this.current.text);
         } else {
             this.blocking = false;
             const cb = this.onDone;
@@ -59,12 +61,14 @@ export class DialogueManager {
     }
 
     advance() {
-        if (this.current) this._next();
+        if (!this.current) return;
+        this.game.narrator?.stop();
+        this._next();
     }
 
     update(dt) {
         if (!this.current) return;
         this.timer -= dt;
-        if (this.timer <= 0) this._next();
+        if (this.timer <= 0 && !this.game.narrator?.busy) this._next();
     }
 }

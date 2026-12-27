@@ -11,7 +11,11 @@
  *   chão seguro: a cada 0,4 s com Dico no chão guarda a posição (referencial do nível);
  *   caiu 20 m abaixo dela, saiu do mapa (y < −30) ou ficou 4 s em queda livre → volta
  *   para o último chão seguro, sem perder vida (modo gentil)
- *   vida zerou → reinicia do último checkpoint com a vida cheia
+ *   vida zerou → no modo Fácil, Teco devolve dois corações na hora; no Aventura,
+ *   reinicia do último checkpoint com a vida cheia
+ *
+ * Um botão só: `context()` decide o que a ação faz agora. Guarda acordado perto → golpe;
+ * algo para usar → usa; barril ao alcance → golpe; senão pula (Espaço) ou golpeia (toque).
  */
 
 import * as THREE from 'three';
@@ -19,43 +23,52 @@ import { createStage } from '../../../shared/gfx/stage.js';
 import { preload } from '../../../shared/gfx/assets.js';
 import { pickTier } from '../../../shared/gfx/core.js';
 import { QUALITY } from './QualitySettings.js?v=50';
-import { AudioManager } from './AudioManager.js?v=50';
-import { InputManager } from './InputManager.js?v=50';
+import { AudioManager } from './AudioManager.js?v=60';
+import { InputManager } from './InputManager.js?v=60';
 import { CollisionWorld } from '../world/CollisionWorld.js?v=50';
-import { WeatherSystem } from '../world/WeatherSystem.js?v=50';
-import { Ocean } from '../world/Sea.js?v=50';
+import { WeatherSystem } from '../world/WeatherSystem.js?v=60';
+import { Ocean } from '../world/Sea.js?v=60';
 import { StormController } from '../world/StormController.js?v=50';
-import { ArrowSystem } from '../world/ArrowSystem.js?v=50';
-import { InteractionSystem } from '../game/InteractionSystem.js?v=50';
+import { ArrowSystem } from '../world/ArrowSystem.js?v=60';
+import { InteractionSystem } from '../game/InteractionSystem.js?v=60';
 import { CutsceneManager } from '../game/CutsceneManager.js?v=50';
-import { DialogueManager } from '../game/DialogueManager.js?v=51';
-import { QuestManager } from '../game/QuestManager.js?v=50';
-import { CombatSystem } from '../game/CombatSystem.js?v=50';
-import { CheckpointManager } from '../game/CheckpointManager.js?v=51';
-import { StoryDirector } from '../game/StoryDirector.js?v=52';
-import { SceneManager, CHECKPOINT_STAGE } from './SceneManager.js?v=52';
-import { ThirdPersonCamera } from '../player/ThirdPersonCamera.js?v=50';
-import { Player } from '../player/Player.js?v=50';
-import { Teco } from '../characters/Teco.js?v=50';
+import { DialogueManager } from '../game/DialogueManager.js?v=60';
+import { QuestManager } from '../game/QuestManager.js?v=60';
+import { CombatSystem } from '../game/CombatSystem.js?v=60';
+import { CheckpointManager } from '../game/CheckpointManager.js?v=60';
+import { StoryDirector } from '../game/StoryDirector.js?v=60';
+import { SceneManager, CHECKPOINT_STAGE } from './SceneManager.js?v=60';
+import { ThirdPersonCamera } from '../player/ThirdPersonCamera.js?v=60';
+import { Player } from '../player/Player.js?v=60';
+import { Teco } from '../characters/Teco.js?v=60';
 import { Camila } from '../characters/Camila.js?v=50';
-import { HUD } from '../ui/HUD.js?v=50';
-import { Menu } from '../ui/Menu.js?v=51';
-import { PauseMenu } from '../ui/PauseMenu.js?v=52';
-import { ObjectiveMarker } from '../ui/ObjectiveMarker.js?v=50';
-import { SETTINGS_KEY } from './assets.js?v=50';
+import { HUD } from '../ui/HUD.js?v=60';
+import { Menu } from '../ui/Menu.js?v=60';
+import { PauseMenu } from '../ui/PauseMenu.js?v=60';
+import { ObjectiveMarker } from '../ui/ObjectiveMarker.js?v=60';
+import { SETTINGS_KEY, STAGE_ASSETS, NEXT_STAGE } from './assets.js?v=60';
+import { MODES } from './Modes.js?v=60';
+import { Narrator } from './Narrator.js?v=60';
+import { Navigator } from '../world/Navigator.js?v=60';
+import { Stars } from '../world/Stars.js?v=60';
+import { Sparkles, Emotes, Ripple } from '../world/Effects.js?v=60';
+import { Toys } from '../world/Toys.js?v=60';
+import { AutoPilot } from '../game/AutoPilot.js?v=60';
+import { Guide } from '../game/Guide.js?v=60';
+import { TapPicker } from '../game/TapPicker.js?v=60';
+import { Coach } from '../ui/Coach.js?v=60';
 
-/** Tudo que os cenários usam, baixado atrás da tela de carregamento. */
-const MODELS = [
-    'dutch_ship_medium', 'GothicBed_01', 'wooden_bookshelf_worn', 'WoodenTable_01', 'WoodenChair_01', 'wine_barrel_01',
-    'wooden_crate_01', 'wooden_bucket_01', 'brass_goblets', 'marble_bust_01', 'treasure_chest', 'vintage_oil_lamp',
-    'large_castle_door', 'large_iron_gate', 'horse_statue_01', 'Chandelier_01', 'antique_estoc', 'kite_shield',
-    'wooden_lantern_01'
-];
-const TEXTURES = [
-    'castle_wall_slates', 'medieval_blocks_02', 'castle_brick_02_white', 'slate_floor_02', 'cobblestone_floor_08',
-    'rough_plaster_03', 'oak_wood_planks', 'dark_wooden_planks', 'weathered_brown_planks', 'rusty_metal_02', 'cliff_side',
-    'mossy_rock', 'roof_slates_02', 'brown_leather', 'fabric_pattern_07', 'thatch_roof_angled'
-];
+/** Estrelas que valem um coração de volta. */
+const STARS_PER_HEART = 10;
+/** Guarda acordado mais perto que isto: o botão de ação vira espada. */
+const FIGHT_RANGE = 3.2;
+
+const _burst = new THREE.Vector3();
+/* respostas de context(), reaproveitadas a cada quadro */
+const FIGHT = { kind: 'fight', guard: null };
+const HIT = { kind: 'hit', toy: null };
+const USE = { kind: 'use', item: null };
+const IDLE = { kind: 'idle' };
 
 export class Game {
     constructor(canvas) {
@@ -68,7 +81,8 @@ export class Game {
         this.paused = false;
         this.running = false;
         this.loading = false;
-        this.inventory = { keys: 0, cellKey: false };
+        this.inventory = { keys: 0, cellKey: false, stars: 0 };
+        this.mode = MODES.easy;
         this.stageId = null;
         this.time = 0;
         this._hitstop = 0;
@@ -119,9 +133,21 @@ export class Game {
         this.checkpoints = new CheckpointManager();
         this.story = new StoryDirector(this);
         this.sceneMgr = new SceneManager(this);
+        this.narrator = new Narrator();
+        this.narrator.enabled = this._voice !== false;
+        this.navigator = new Navigator(this.collision);
+        this.pilot = new AutoPilot(this);
+        this.guide = new Guide(this);
+        this.picker = new TapPicker(this);
+        this.stars = new Stars(this);
+        this.sparkles = new Sparkles(this.scene, this.camera);
+        this.emotes = new Emotes(this.limbo);
+        this.ripple = new Ripple(this.limbo);
+        this.toys = new Toys(this);
 
         // UI
         this.hud = new HUD(this);
+        this.coach = new Coach(this, this._coached);
         this.menu = new Menu(this);
         this.pauseMenu = new PauseMenu(this);
         this.marker = new ObjectiveMarker(this);
@@ -146,13 +172,39 @@ export class Game {
         this.teco = new Teco();
         this.camila = new Camila();
         this.limbo.add(this.player.root, this.teco.root, this.camila.root);
+        this.player.onRescue = () => this._rescue();
+        this.setMode(this.mode);
 
-        await Promise.all([preload({ models: MODELS, textures: TEXTURES }), this.player.equip(), this.stage.ready]);
+        await Promise.all([preload(STAGE_ASSETS.home), this.stage.ready]);
         this.menu.setProgress(1);
 
         /* O fundo do menu é a própria sala da lareira, com a câmera passeando devagar. */
         await this.sceneMgr.load('home', 'menu');
         this.menu.show();
+        /* menu na tela: agora descem as armas de Dico e o estágio em que a criança vai entrar */
+        this.equipped = this.player.equip();
+        this._prefetch(CHECKPOINT_STAGE[this.checkpoints.load()?.checkpoint] || 'ship');
+        if (this.checkpoints.load()?.checkpoint === 'home_intro') this._prefetch('ship');
+    }
+
+    /** Baixa um estágio em segundo plano, sem atrasar o quadro atual. */
+    _prefetch(stageId) {
+        const run = () => preload(STAGE_ASSETS[stageId]);
+        if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 1500 });
+        else setTimeout(run, 400);
+    }
+
+    setMode(mode) {
+        this.mode = mode;
+        this.player.gentle = mode.easy;
+        this.input.simple = mode.easy;
+        if (mode.easy) this.input.exitLock();
+        /* travas de toque que o modo Fácil não mostra não podem ficar ligadas */
+        this.input.touch.sprint = this.input.touch.crouch = false;
+        for (const btn of document.querySelectorAll('.touch-chip')) btn.setAttribute('aria-pressed', 'false');
+        this.cameraRig.follow = mode.camera;
+        document.body.dataset.mode = mode.id;
+        if (this.weather.interior) this.weather.apply(this.weather.preset);
     }
 
     _loadSettings() {
@@ -163,6 +215,9 @@ export class Game {
             if (raw) {
                 const s = JSON.parse(raw);
                 if (s.quality && QUALITY[s.quality]) this.quality = QUALITY[s.quality];
+                if (s.mode && MODES[s.mode]) this.mode = MODES[s.mode];
+                this._voice = s.voice;
+                this._coached = s.coached;
                 this._volume = s.volume;
             }
         } catch { /* privado */ }
@@ -176,7 +231,8 @@ export class Game {
     startNewGame() {
         this.audio.unlock();
         this.story.resetFlags();
-        this.inventory = { keys: 0, cellKey: false };
+        this.inventory = { keys: 0, cellKey: false, stars: 0 };
+        this.hud.setStars(0);
         this.checkpoints.clear();
         this.menu.hide();
         this.hud.show();
@@ -205,6 +261,7 @@ export class Game {
     /** Volta ao menu (pausa → sair). */
     quitToMenu() {
         this.running = false;
+        this.narrator.stop();
         this.hud.hide();
         this.loadStage('home', 'menu').then(() => this.menu.show());
     }
@@ -219,16 +276,19 @@ export class Game {
         this.loading = true;
         if (overlay) {
             overlay.style.transition = 'opacity 0.25s ease';
-            overlay.classList.add('is-active');
+            overlay.classList.add('is-active', 'is-loading');
         }
         /* duas montagens ao mesmo tempo misturariam cena e colisão dos dois níveis */
         while (this._sceneLoad) await this._sceneLoad;
         if (token !== this._loadToken) return;
         this.dialogue.clear();
+        this.narrator.stop();
+        this.pilot.stop();
         this.input.lockLost = false;
         this.stageId = stageId;
         try {
-            const load = this.sceneMgr.load(stageId, checkpoint);
+            const load = Promise.all([preload(STAGE_ASSETS[stageId]), stageId === 'home' ? null : this.equipped])
+                .then(() => this.sceneMgr.load(stageId, checkpoint));
             this._sceneLoad = load.catch(() => {});
             await load;
         } catch (err) {
@@ -241,10 +301,13 @@ export class Game {
         this._safeParent = null;
         this._airT = 0;
         this.input.release();
+        this.guide.reset();
+        this.hud.setStars(this.inventory.stars || 0);
+        if (NEXT_STAGE[stageId] && checkpoint !== 'menu') this._prefetch(NEXT_STAGE[stageId]);
         if (checkpoint !== 'menu') this.hud.showLevelName(stageId);
         if (overlay) {
             overlay.style.transition = 'opacity 0.9s ease';
-            requestAnimationFrame(() => overlay.classList.remove('is-active'));
+            requestAnimationFrame(() => overlay.classList.remove('is-active', 'is-loading'));
         }
     }
 
@@ -284,10 +347,91 @@ export class Game {
         });
     }
 
+    /** Modo Fácil: em vez de cair, Dico ganha dois corações de Teco e segue. */
+    _rescue() {
+        this.audio.play('heart');
+        this.hud.showToast('Teco trouxe corações para você!', 2.6);
+        this.emotes.show(this.teco.root, 'heart', 1.2, 2.2);
+        this.sparkles.burst(this.player.worldPosition(_burst).setY(_burst.y + 1.2), 18, { party: true });
+        this.teco.cheer();
+    }
+
+    addStars(n) {
+        const before = this.inventory.stars || 0;
+        const now = before + n;
+        this.inventory.stars = now;
+        this.hud.setStars(now);
+        if (Math.floor(now / STARS_PER_HEART) === Math.floor(before / STARS_PER_HEART)) return;
+        this.audio.play('heart');
+        this.hud.praise(`${Math.floor(now / STARS_PER_HEART) * STARS_PER_HEART} estrelas!`);
+        this.player.health = Math.min(this.player.maxHealth, Math.floor(this.player.health + 1));
+    }
+
+    /** Objetivo cumprido: confete, som e elogio. */
+    celebrate() {
+        if (!this.running || this.loading || this._failing) return;
+        this.audio.play('success');
+        this.hud.praise();
+        this.sparkles.burst(this.player.worldPosition(_burst).setY(_burst.y + 1.3), 26, { party: true, speed: 2.8 });
+        this.teco.cheer();
+    }
+
+    /** O que o botão de ação faz agora: { kind, item? }. */
+    context() {
+        const p = this.player;
+        for (const guard of this.combat.guards) {
+            if (!guard.alive || guard.ai.state === 'SLEEP' || Math.abs(guard.position.y - p.position.y) > 1.6) continue;
+            if (Math.hypot(guard.position.x - p.position.x, guard.position.z - p.position.z) > FIGHT_RANGE) continue;
+            FIGHT.guard = guard;
+            return FIGHT;
+        }
+        const item = this.interact.prompt;
+        HIT.toy = p.armed !== false ? this.toys.near(p.position) : null;
+        if (!item) return HIT.toy ? HIT : IDLE;
+        /* fora do objetivo vale o mais perto: Teco anda grudado em Dico e taparia todo barril */
+        if (HIT.toy && item !== this.marker.item) {
+            const at = this.pilot.local(item);
+            const near = Math.hypot(HIT.toy.x - p.position.x, HIT.toy.z - p.position.z);
+            if (item.object === this.teco.root || near < Math.hypot(at.x - p.position.x, at.z - p.position.z)) return HIT;
+        }
+        USE.item = item;
+        return USE;
+    }
+
+    /** `jump`: sem nada por perto, a tecla pula; o botão de toque dá um golpe no ar. */
+    _act(jump) {
+        const now = this.context();
+        const p = this.player;
+        this.pilot.stop();
+        if (now.kind === 'use') this.interact.use(now.item, p, this);
+        else if (now.kind === 'idle' && jump) this.input.move.jump = true;
+        else {
+            if (now.kind === 'hit') p.facing = Math.atan2(now.toy.x - p.position.x, now.toy.z - p.position.z);
+            const foe = now.kind === 'fight' && this.mode.easy ? now.guard : null;
+            /* fora do alcance da lâmina, Dico chega perto sozinho e golpeia */
+            if (foe && Math.hypot(foe.position.x - p.position.x, foe.position.z - p.position.z) > 2) {
+                this.pilot.goTo(foe.position, { guard: foe, reach: 1.5 });
+            } else {
+                this.input.attack = true;
+            }
+        }
+    }
+
+    /** Pula a abertura ou a conversa inteira (botão "Pular"). */
+    skipScene() {
+        for (let i = 0; i < 40 && (this.cutscenes.blocking || this.dialogue.blocking); i++) {
+            if (this.cutscenes.blocking) this.cutscenes.skip();
+            else this.dialogue.advance();
+        }
+    }
+
     showEnding() {
         this.running = false;
+        this.narrator.stop();
         this.input.exitLock();
         this.hud.hide();
+        const total = document.getElementById('endStars');
+        if (total) total.textContent = this.inventory.stars || 0;
         this.checkpoints.clear();
         const end = document.getElementById('endOverlay');
         if (end) end.hidden = false;
@@ -315,6 +459,11 @@ export class Game {
         }
 
         this.input.update();
+        this.pilot.update(dt);
+        this.cameraRig.chase = this.pilot.active;
+        /* na fuga do modo Fácil não há botão de correr: direcional cheio já corre */
+        const mv = this.input.move;
+        if (this.mode.easy && this.stageId === 'escape' && Math.hypot(mv.x, mv.z) > 0.9) mv.sprint = true;
 
         /* Esc com o cursor travado: o navegador solta a trava e engole a tecla. */
         if (this.input.consume('pause') || this.input.consume('lockLost')) {
@@ -323,17 +472,30 @@ export class Game {
         }
 
         if (this.input.consume('advance')) {
-            if (this.dialogue.active) {
+            if (this.dialogue.active && (this.dialogue.blocking || !this.mode.easy)) {
                 /* fala de cena (bloqueante): Espaço só avança; fala solta no meio da ação
                    avança E pula, como antes — não rouba o pulo do jogador */
-                if (this.dialogue.blocking) this.input.move.jump = false;
+                if (this.dialogue.blocking) {
+                    this.input.move.jump = false;
+                    this.input.action = this.input.actionKey = false;
+                }
                 this.dialogue.advance();
             } else if (this.cutscenes.blocking) {
-                /* Espaço / Enter / botão ⤴ pulam a câmera cinematográfica. */
+                /* Espaço / Enter / toque pulam a câmera cinematográfica. */
                 this.cutscenes.skip();
                 this.input.move.jump = false;
+                this.input.action = this.input.actionKey = false;
             }
         }
+
+        const tap = this.input.consume('tap');
+        if (tap) {
+            if (this.cutscenes.blocking) this.cutscenes.skip();
+            else if (this.dialogue.blocking) this.dialogue.advance();
+            else this.picker.tap(tap.x, tap.y);
+        }
+        const key = this.input.consume('actionKey');
+        if (this.input.consume('action') || key) this._act(key);
 
         if (this.input.consume('tab')) {
             const { textContent, dataset } = this.hud.el.objective;
@@ -365,16 +527,25 @@ export class Game {
         this.marker.update();
 
         // Interação
-        const prompt = this.interact.update(p, this);
-        this.hud.setInteractPrompt(prompt);
-
+        this.interact.update(p, this);
         if (this.input.consume('interact')) {
             this.interact.tryInteract(p, this);
         }
+        this.hud.setContext(this.context());
 
         // Combate & Projéteis
         this.combat.update(sdt, this);
         this.arrows.update(sdt, this);
+        this.toys.update(sdt);
+
+        // Guia, estrelas e balões
+        this.quests.update();
+        this.guide.update(dt);
+        this.coach.update();
+        this.stars.update(dt);
+        this.sparkles.update(dt);
+        this.emotes.update(dt);
+        this.ripple.update(dt);
 
         // Clima & Ambiente
         this.storm.update(dt, this);

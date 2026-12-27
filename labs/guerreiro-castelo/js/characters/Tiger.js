@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { createCreature } from './cast.js?v=50';
-import { TigerAI } from '../ai/TigerAI.js?v=50';
+import { TigerAI } from '../ai/TigerAI.js?v=60';
 import { angleDamp } from '../utils/math.js?v=50';
 
 const MODE = { Sleep: 'sleep', Idle: 'alert', Growl: 'roar', Walk: 'walk', Jump: 'attack', Attack: 'attack' };
@@ -44,5 +44,7 @@ export class Tiger {
         a.speed = this.clip === 'Walk' ? 2.2 : 0;
         a.lookAt = this.ai.lookTarget ? this.ai.lookTarget.getWorldPosition(this.look).setY(this.look.y + 0.8) : null;
         this.creature.update(dt, a);
+        const st = this.ai.state;
+        game.emotes.show(this.root, st === 'REST' ? 'sleep' : st === 'SWIPE' || this.clip === 'Growl' ? 'alert' : null, 1.25);
     }
 }
