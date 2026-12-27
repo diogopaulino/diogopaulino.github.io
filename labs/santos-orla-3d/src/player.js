@@ -33,7 +33,7 @@ import { P, propMaterial } from './props.js';
 import { poseHuman } from '../../shared/gfx/human.js';
 import { clamp, damp, smoothstep, lerp } from '../../shared/gfx/core.js';
 import {
-    WALK_WEST, WALK_EAST, CANALS, WALK, BIKE, ZONES, FOOTBRIDGE_Z, PLATFORMS, platformAt, groundY, seaDepth, shoreline, canalEnd,
+    WALK_WEST, WALK_EAST, CANALS, WALK, BIKE, ZONES, FOOTBRIDGE_Z, beachBridgeAt, PLATFORMS, platformAt, groundY, seaDepth, shoreline, canalEnd,
     warpZ, unwarpZ, hasSand
 } from './config.js';
 import { isOpening } from './terrain.js';
@@ -233,7 +233,7 @@ export class Player {
             if (Math.abs(nx - c.x) < half) {
                 const inGarden = nz > ZONES.garden[0] + 0.3 && nz < ZONES.promenade[0] - 0.3
                     && !(nz > FOOTBRIDGE_Z[0] + 0.3 && nz < FOOTBRIDGE_Z[1] - 0.3);
-                const inSand = nz > ZONES.wall + 0.1 && nz < canalEnd(c) + r;
+                const inSand = nz > ZONES.wall + 0.1 && nz < canalEnd(c) + r && !beachBridgeAt(nx, nz);
                 if (inGarden || inSand) return true;
             }
         }

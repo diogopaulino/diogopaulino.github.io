@@ -167,11 +167,10 @@ function flowerBedGeometry(cx, cz, rx, rz, rot, curbList, soilList) {
 
 // Balaustrada histórica da Ponta da Praia: vãos circulares reais na alvenaria,
 // pilaretes clássicos com capitel moldurado e guarda-corpo superior boleado.
-function balustrade(parts, curbParts, x0, x1) {
+function balustrade(parts, curbParts, x0, x1, z = ZONES.wall) {
     const span = x1 - x0;
     const n = Math.max(1, Math.round(span / 3.5));
     const step = span / n;
-    const z = ZONES.wall;
     const member = (list, a, b, y0, y1, r) => list.push(box(a, b, LAND_Y + y0, LAND_Y + y1, z - r, z + r));
     member(parts, x0, x1, 0, 0.18, 0.19);
     member(curbParts, x0, x1, 0.79, 0.93, 0.21);
@@ -627,17 +626,8 @@ export function createTerrain(quality) {
         for (const z of [ZONES.cityWalk[0] + 0.25, ZONES.garden[0] - 0.25, ZONES.promenade[0] + 0.25]) {
             const xL = c.x - (hw + t / 2);
             const xR = c.x + (hw + t / 2);
-            G.wall.push(box(xL - 0.22, xR + 0.22, LAND_Y, LAND_Y + 0.52, z - 0.2, z + 0.2, 1.6));
-            G.curb.push(box(xL - 0.25, xR + 0.25, LAND_Y + 0.52, LAND_Y + 0.58, z - 0.24, z + 0.24, 1.2));
-            const rail = new THREE.CylinderGeometry(0.034, 0.034, xR - xL, 6, 1, true);
-            rail.rotateZ(Math.PI / 2);
-            rail.translate(c.x, LAND_Y + 0.94, z);
-            G.rail.push(applyWorldUV(rail, 1));
-            for (const dx of [-hw * 0.5, 0, hw * 0.5]) {
-                const post = new THREE.CylinderGeometry(0.028, 0.028, 0.38, 5, 1, true);
-                post.translate(c.x + dx, LAND_Y + 0.75, z);
-                G.rail.push(applyWorldUV(post, 1));
-            }
+            // mureta dos canais: a mesma balaustrada de vãos circulares, entre pilaretes
+            balustrade(G.wall, G.curb, xL - 0.22, xR + 0.22, z);
         }
 
         // Comporta de drenagem realista embutida sob o nível do passeio (sem bloquear a vista do mar!)

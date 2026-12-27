@@ -81,7 +81,9 @@ export function createSectors({ scene, quality, batch, pool, extras = [], onChan
 
         // obstáculos: `blockers` também seguram a câmera; `solids` só o visitante
         const blockers = [...props.solids.map(real)];
-        for (const k of props.kiosks) blockers.push(real({ x: k.x, z: k.z, r: 2.75 }));
+        for (const k of props.kiosks) for (const lx of [-3.1, 0, 3.1]) {
+            blockers.push(real({ x: k.x + lx * Math.cos(k.ry), z: k.z - lx * Math.sin(k.ry), r: 1.95 }));
+        }
         for (const p of props.postos) blockers.push(real({ x0: p.x - p.hx, x1: p.x + p.hx, z0: p.z - p.d / 2 - 0.4, z1: p.z + p.d / 2 + 0.4 }));
         const solids = garden.trees.map((t) => ({ x: t.x, z: t.z, r: 0.3 }));
         for (const b of props.benches) solids.push(real({ x0: b.x - 0.9, x1: b.x + 0.9, z0: b.z - 0.27, z1: b.z + 0.27 }));

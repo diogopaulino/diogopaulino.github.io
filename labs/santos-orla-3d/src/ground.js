@@ -9,7 +9,7 @@
  *
  * Cada vértice traz a superfície (código) e um tom. O que é pintura e não textura sai de
  * conta em metros do mundo: faixas da pista, faixa de pedestres, bordas da ciclovia,
- * friso do calçadão e a linha úmida da areia, que acompanha o espraiamento.
+ * desenho do calçadão e a linha úmida da areia, que acompanha o espraiamento.
  *
  * Relevo sem tangentes: o UV é sempre um par de eixos do mundo, então a inclinação soma
  * direto na normal de mundo (chão: x, z; parede: eixo horizontal e y).
@@ -30,7 +30,7 @@ import { night } from './lights.js';
 export const S = {
     asphalt: 0, concrete: 1, mosaic: 2, grass: 3, sand: 4, plaster: 5,
     crosswalk: 6, bike: 7, metal: 8, avenue: 9, soil: 10, canal: 11, path: 12,
-    wall: 13, ashlar: 14, tile: 15, planks: 16
+    wall: 13, ashlar: 14, tile: 15, planks: 16, rustic: 17
 };
 const LAYERS = 8;
 const TILE = 6;
@@ -135,7 +135,7 @@ function groundTextures(size) {
         });
     }
 
-    // ---- pedra portuguesa: ondas largas pretas e brancas, pedra assentada à mão ----
+    // ---- pedra portuguesa: só a pedra clara assentada à mão; o desenho (vermelho e branco) é do shader ----
     {
         const cells = 88;
         const hash = (a, b, salt) => {
@@ -144,15 +144,13 @@ function groundTextures(size) {
             return ((q ^ (q >>> 16)) >>> 0) / 4294967296;
         };
         const id = new Float32Array(n);
-        const dark = new Uint8Array(n);
         const skew = Float32Array.from({ length: cells * cells }, (_, i) => (hash(i % cells, Math.floor(i / cells), 19) - 0.5) * 0.16);
         const tone = Float32Array.from({ length: cells * cells }, (_, i) => hash(i % cells, Math.floor(i / cells), 7));
         const shift = Float32Array.from({ length: cells }, (_, r) => (r & 1) * 0.48 + (hash(0, r, 3) - 0.5) * 0.22);
         for (let x = 0; x < size; x++) {
             const u = x / size;
-            const wave = 2.85 * Math.sin(u * Math.PI * 4) + 0.35 * Math.sin(u * Math.PI * 8 + 1.1);
             for (let y = 0; y < size; y++) {
-                const rv = (y / size) * cells - wave;
+                const rv = (y / size) * cells;
                 const rj = Math.floor(rv);
                 const fv = rv - rj;
                 const row = ((rj % cells) + cells) % cells;
@@ -164,14 +162,12 @@ function groundTextures(size) {
                 const i = y * size + x;
                 id[i] = tone[cell];
                 h[i] = smoothstep(0.045, 0.18, edge) * (0.78 + 0.22 * smoothstep(0.16, 0.46, edge) + (tone[cell] - 0.5) * 0.14);
-                dark[i] = row % 22 < 8 ? 1 : 0;
             }
         }
         bake(S.mosaic, h, 3.1, (i) => {
             const joint = 1 - smoothstep(0.22, 0.62, h[i]);
-            const v = dark[i] ? 0.19 + id[i] * 0.09 : 0.76 + id[i] * 0.16;
-            set(lerp(v * (dark[i] ? 0.98 : 1.02), 0.46, joint), lerp(v * 0.99, 0.44, joint), lerp(v * (dark[i] ? 1.03 : 0.93), 0.4, joint),
-                lerp((dark[i] ? 0.46 : 0.52) + id[i] * 0.18, 0.94, joint));
+            const v = 0.74 + id[i] * 0.18;
+            set(lerp(v * 1.01, 0.42, joint), lerp(v * 0.985, 0.38, joint), lerp(v * 0.93, 0.33, joint), lerp(0.52 + id[i] * 0.18, 0.94, joint));
         });
     }
 
@@ -362,7 +358,7 @@ export function groundMaterial(size, uTime) {
             .replace('#include <map_fragment>', `
                 groundCode = int(vGround.a + 0.5);
                 int layer = groundCode < 6 ? groundCode : (groundCode == 6 || groundCode == 9) ? 0
-                    : groundCode == 13 || groundCode == 14 ? 5 : groundCode == 15 ? 6 : groundCode == 16 ? 7 : 1;
+                    : groundCode == 13 || groundCode == 14 || groundCode == 17 ? 5 : groundCode == 15 ? 6 : groundCode == 16 ? 7 : 1;
                 vec3 at = vec3(vGuv, float(layer));
                 relief = texture(uRelief, at);
                 vec3 base = texture(uColor, at).rgb;
@@ -393,16 +389,24 @@ export function groundMaterial(size, uTime) {
                     base = mix(base, vec3(0.72, 0.715, 0.68), paint * 0.9);
                     groundGloss = max(groundGloss * 0.7, paint * 0.5);
                 } else if (layer == 2) {
-                    // friso: fiadas branca, preta e branca acompanhando a guia
-                    float d = 9.0;
-                    if (vCp.z < ${n2(ZONES.walk[1] + 0.05)} && vCp.z > ${n2(ZONES.walk[0] - 0.05)}) d = min(vCp.z - ${n2(ZONES.walk[0])}, ${n2(ZONES.walk[1])} - vCp.z);
-                    else if (vCp.z < ${n2(ZONES.wall + 0.05)} && vCp.z > ${n2(ZONES.promenade[0] - 0.05)}) d = min(vCp.z - ${n2(ZONES.promenade[0])}, ${n2(ZONES.wall)} - vCp.z);
-                    if (d < 0.4) {
-                        float aa = fwidth(vCp.z) + 0.004;
-                        float joint = smoothstep(0.62, 0.95, relief.a);
-                        vec3 band = mix(vec3(0.62, 0.6, 0.54), vec3(0.03, 0.031, 0.035), bandAt(d - 0.22, 0.07, aa));
-                        base = mix(base, band * mix(0.6, 1.0, joint), 1.0 - smoothstep(0.36 - aa, 0.36 + aa, d));
-                    }
+                    // calçadão de Santos: quadros brancos de canto redondo com miolo vermelho, campo
+                    // de pedra vermelha, filete branco entre os módulos e círculos nas laterais
+                    vec2 q = vCp.z < -1000.0 ? vWp.xz : vec2(vWp.x, vCp.z - (vCp.z < 20.0 ? ${n2((ZONES.walk[0] + ZONES.walk[1]) / 2)} : ${n2((ZONES.promenade[0] + ZONES.wall) / 2)}));
+                    if (vCp.z < -1000.0) q.y = mod(q.y + 2.9, 5.8) - 2.9;
+                    float aa = max(fwidth(q.x), fwidth(q.y)) * 0.8 + 0.012;
+                    vec2 m = vec2(mod(q.x, 3.1) - 1.55, q.y);
+                    vec2 e = abs(m) - vec2(0.93, 0.78);
+                    float frame = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0) - 0.46;
+                    float core = (length(m / vec2(0.62, 0.5)) - 1.0) * 0.55;
+                    vec2 s = vec2(mod(q.x + 1.55, 3.1) - 1.55, abs(q.y) - 2.2);
+                    float dot_ = (length(s / vec2(0.62, 0.5)) - 1.0) * 0.55;
+                    float line = abs(s.x) - 0.07;
+                    float jag = (relief.b - 0.62) * 0.12;
+                    float white = max(smoothstep(aa, -aa, frame + jag) * smoothstep(-aa, aa, core + jag),
+                        max(smoothstep(aa, -aa, dot_ + jag), smoothstep(aa, -aa, line)));
+                    // muito longe o desenho vira a cor média
+                    white = mix(white, 0.42, smoothstep(0.5, 1.4, aa));
+                    base = mix(base * vec3(0.40, 0.165, 0.125), base, white);
                     groundBump = 0.9;
                 } else if (layer == 3) groundBump = 0.85;
                 else if (layer == 4) {
@@ -456,6 +460,17 @@ export function groundMaterial(size, uTime) {
                     // parede pintada: a massa aparece menos que no muro cru
                     base = mix(vGround.rgb * 0.7, base, 0.45);
                     groundBump = 0.3;
+                } else if (groundCode == 17) {
+                    // bossagem pintada: fiadas de 0,42 m com junta rebaixada, blocos de 1,3 m
+                    vec3 fn = abs(cross(dFdx(vWp), dFdy(vWp)));
+                    vec2 q = vec2(fn.x > fn.z ? vWp.z : vWp.x, vWp.y) / vec2(1.3, 0.42);
+                    q.x += 0.5 * mod(floor(q.y), 2.0);
+                    vec2 e = abs(fract(q) - 0.5);
+                    vec2 aa = fwidth(q) + 0.002;
+                    float sharp = 1.0 - smoothstep(0.1, 0.5, max(aa.x, aa.y));
+                    float joint = max(smoothstep(0.492 - aa.x, 0.492 + aa.x, e.x) * 0.7, smoothstep(0.462 - aa.y, 0.462 + aa.y, e.y));
+                    base = mix(vGround.rgb * 0.92, base, 0.3) * (1.0 - 0.3 * joint * sharp);
+                    groundBump = 0.25;
                 } else if (groundCode == 5) groundBump = 0.4;
                 diffuseColor.rgb = groundCode == 8 ? vGround.rgb : base;`)
             .replace('#include <roughnessmap_fragment>', `
@@ -472,7 +487,7 @@ export function groundMaterial(size, uTime) {
                     normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
                 }`)
             .replace('#include <emissivemap_fragment>', `
-                if (uNight > 0.01 && (groundCode == 13 || groundCode == 14)) {
+                if (uNight > 0.01 && (groundCode == 13 || groundCode == 14 || groundCode == 17)) {
                     float up = (vec4(normal, 0.0) * viewMatrix).y;
                     totalEmissiveRadiance += diffuseColor.rgb * orlaWash(vWp.y - ${n2(LAND_Y)}, up) * uNight;
                 }`)
