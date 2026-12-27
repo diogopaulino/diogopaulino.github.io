@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>CyberOS Terminal — sistema hacker no navegador | Diogo Paulino</title>
   <meta name="description"
-    content="Estação de trabalho retrô/hacker no navegador: terminal explorável, minijogos de firewall, Oracle IA e cifrador de mensagens secretas.">
+    content="Computador hacker dos anos 80 no navegador: siga as pistas, decifre a mensagem, derrube o firewall e abra o cofre.">
   <meta name="theme-color" content="#050806">
   <link rel="canonical" href="https://diogopaulino.com.br/labs/cyberos/">
   <meta name="author" content="Diogo Paulino">
@@ -15,17 +15,17 @@
   <link rel="icon" type="image/svg+xml" href="/labs/marks/cyberos.svg">
   <meta property="og:site_name" content="Diogo Paulino · Labs">
   <meta name="twitter:title" content="CyberOS Terminal — sistema hacker no navegador | Diogo Paulino">
-  <meta name="twitter:description" content="Sistema operacional cyberpunk no browser. Explore arquivos secretos, hackeie firewalls e consulte o Oracle.">
+  <meta name="twitter:description" content="Computador hacker dos anos 80 no navegador: siga as pistas, decifre a mensagem, derrube o firewall e abra o cofre.">
   <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/cyberos.jpg">
-  <meta name="twitter:image:alt" content="Terminal verde e área de trabalho do sistema fictício">
+  <meta name="twitter:image:alt" content="Tela inicial verde do CyberOS com a missão do cofre, quatro programas e um globo vetorial">
   <meta property="og:title" content="CyberOS Terminal — sistema hacker no navegador | Diogo Paulino">
   <meta property="og:description"
-    content="Sistema operacional cyberpunk no browser. Explore arquivos secretos, hackeie firewalls e consulte o Oracle.">
+    content="Computador hacker dos anos 80 no navegador: siga as pistas, decifre a mensagem, derrube o firewall e abra o cofre.">
   <meta property="og:url" content="https://diogopaulino.com.br/labs/cyberos/">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="pt_BR">
   <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/cyberos.jpg">
-  <meta property="og:image:alt" content="Terminal verde e área de trabalho do sistema fictício">
+  <meta property="og:image:alt" content="Tela inicial verde do CyberOS com a missão do cofre, quatro programas e um globo vetorial">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="800">
   <meta property="og:image:type" content="image/jpeg">
@@ -34,7 +34,7 @@
   <link rel="stylesheet" href="/assets/fonts/vt323/font.css">
   <link rel="stylesheet" href="/assets/css/tokens.css">
   <link rel="stylesheet" href="/labs/shared.css?v=21">
-  <link rel="stylesheet" href="style.css?v=8">
+  <link rel="stylesheet" href="style.css?v=9">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -43,7 +43,7 @@
         "@type": "WebApplication",
         "name": "CyberOS Terminal",
         "url": "https://diogopaulino.com.br/labs/cyberos/",
-        "description": "Estação de trabalho retrô/hacker no navegador: terminal explorável, minijogos de firewall, Oracle IA e cifrador de mensagens secretas.",
+        "description": "Computador hacker dos anos 80 no navegador: siga as pistas, decifre a mensagem, derrube o firewall e abra o cofre.",
         "applicationCategory": "GameApplication",
         "operatingSystem": "Any",
         "inLanguage": "pt-BR",
@@ -84,223 +84,217 @@
 </head>
 
 <body data-phosphor="green">
-  <div class="boot-screen" id="bootScreen" aria-live="polite">
+  <div class="boot-screen" id="bootScreen">
     <pre class="boot-log" id="bootLog"></pre>
-    <button type="button" class="boot-skip" id="bootSkip">pular boot [esc]</button>
+    <button type="button" class="os-btn ghost" id="bootSkip">Pular</button>
   </div>
 
   <div class="crt-frame" id="crtFrame" hidden>
     <div class="crt-bezel">
       <div class="crt-screen">
-        <div class="scanlines" aria-hidden="true"></div>
-        <div class="crt-glow" aria-hidden="true"></div>
-        <div class="crt-vignette" aria-hidden="true"></div>
-
         <header class="os-menubar" data-lab-header data-title="CyberOS" data-back-label="Labs">
           <template data-slot="logo">
             <div class="app-logo os-brand">
               <img class="lab-mark" src="/labs/marks/cyberos.svg" width="24" height="24" alt="">
-              <span class="brand-name">CyberOS</span>
-              <span class="brand-ver">v3.0</span>
+              <span>CyberOS</span>
             </div>
           </template>
           <template data-slot="actions">
             <div class="os-actions">
-              <button type="button" class="os-icon-btn" id="arrangeBtn" title="Organizar janelas (Alt+A)"
-                aria-label="Organizar janelas"><span aria-hidden="true">⧉</span></button>
-              <button type="button" class="os-icon-btn" id="soundBtn" title="Som do sistema"
-                aria-label="Som do sistema" aria-pressed="true"><span aria-hidden="true">♪</span></button>
-              <div class="phosphor-switch" role="group" aria-label="Cor do fósforo">
-                <button type="button" class="phos-btn is-active" data-phosphor="green" title="Fósforo verde"
-                  aria-label="Fósforo verde" aria-pressed="true"><span aria-hidden="true">●</span></button>
-                <button type="button" class="phos-btn" data-phosphor="amber" title="Fósforo âmbar"
-                  aria-label="Fósforo âmbar" aria-pressed="false"><span aria-hidden="true">●</span></button>
-              </div>
+              <span class="os-clock" id="clock" aria-hidden="true"></span>
+              <button type="button" class="os-icon-btn" id="colorBtn">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path fill="currentColor" d="M12 4a8 8 0 0 1 0 16z"/></svg>
+              </button>
+              <button type="button" class="os-icon-btn" id="soundBtn" title="Som" aria-label="Som" aria-pressed="true">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="wave" d="M15.5 9a4.5 4.5 0 0 1 0 6m2.8-8.8a8.5 8.5 0 0 1 0 11.6"/><path class="cut" d="M16 9.5l5 5m0-5l-5 5"/></svg>
+              </button>
             </div>
           </template>
         </header>
 
+        <aside class="mission-bar" id="missionBar" aria-label="Missão" hidden>
+          <p role="status"><strong id="missionCount"></strong> <span id="missionText"></span></p>
+          <button type="button" class="os-btn" id="missionGo">Abrir</button>
+        </aside>
         <main class="desktop" id="desktop">
-          <figure class="orbit-station" aria-hidden="true">
-            <svg viewBox="0 0 420 420" fill="none" stroke="currentColor" stroke-width="1">
-              <circle cx="210" cy="210" r="188" stroke-dasharray="1 5" stroke-width="7"/>
-              <circle cx="210" cy="210" r="165" stroke-dasharray="3 8"/>
-              <path d="M210 0v60M210 360v60M0 210h60M360 210h60"/>
-              <g id="globeGrid" opacity=".64"/>
-              <circle cx="210" cy="210" r="140" stroke-width="2"/>
-              <g transform="rotate(-28 210 210)">
-                <ellipse cx="210" cy="210" rx="220" ry="56" stroke-width="1.6"/>
-                <circle cx="386" cy="176.4" r="6" fill="currentColor"/>
-                <circle cx="386" cy="176.4" r="15" class="satellite-signal"/>
-              </g>
-            </svg>
-            <figcaption>CYBEROS / ESTAÇÃO 03</figcaption>
-          </figure>
-          <div class="desktop-empty" id="desktopEmpty" aria-hidden="true">
-            <p class="desktop-empty-mark">◈</p>
-            <p>Nenhum programa aberto.</p>
-            <p class="desktop-empty-hint">Toque num ícone do dock para começar.</p>
-          </div>
+          <svg class="orbit-station" aria-hidden="true" viewBox="0 0 420 420" fill="none" stroke="currentColor">
+            <circle cx="210" cy="210" r="188" stroke-dasharray="1 5" stroke-width="7"/>
+            <circle cx="210" cy="210" r="165" stroke-dasharray="3 8"/>
+            <path d="M210 0v60M210 360v60M0 210h60M360 210h60"/>
+            <path id="globe" opacity=".64" transform="rotate(17 210 210)"/>
+            <circle cx="210" cy="210" r="140" stroke-width="2"/>
+            <g transform="rotate(-28 210 210)">
+              <ellipse cx="210" cy="210" rx="220" ry="56" stroke-width="1.6"/>
+              <circle cx="386" cy="176.4" r="6" fill="currentColor"/>
+              <circle cx="386" cy="176.4" r="15"/>
+            </g>
+          </svg>
 
-          <nav class="dock" id="dock" aria-label="Programas do CyberOS">
-            <button type="button" class="dock-icon" data-open="terminal" title="Terminal">
-              <svg class="dock-glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5l7 7-7 7m9 0h9"/></svg>
-              <span class="dock-label">TERM</span>
+          <section class="home" id="home" tabindex="-1" aria-labelledby="homeTitle">
+            <div class="home-intro">
+              <h2 id="homeTitle">Bem-vindo, visitante</h2>
+              <p>Alguém trancou um segredo no cofre. Siga as pistas ou explore à vontade.</p>
+            </div>
+            <div class="mission" id="mission">
+              <h3>Missão: abrir o cofre</h3>
+              <ol class="mission-steps" id="missionSteps">
+                <li><span class="sr-only"></span>Ler o recado</li>
+                <li><span class="sr-only"></span>Decifrar a senha</li>
+                <li><span class="sr-only"></span>Derrubar o firewall</li>
+                <li><span class="sr-only"></span>Abrir o cofre</li>
+              </ol>
+              <button type="button" class="os-btn" id="missionStart">Começar</button>
+            </div>
+            <div class="home-apps">
+              <button type="button" class="app-card" data-open="terminal">
+                <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5l7 7-7 7m9 0h9"/></svg>
+                <strong>Terminal</strong><span>Leia os arquivos do sistema</span>
+              </button>
+              <button type="button" class="app-card" data-open="firewall">
+                <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/></svg>
+                <strong>Firewall</strong><span>Jogo de memória</span>
+              </button>
+              <button type="button" class="app-card" data-open="oracle">
+                <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12Q12-4 22 12 12 28 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg>
+                <strong>Oráculo</strong><span>Pergunte sobre os labs</span>
+              </button>
+              <button type="button" class="app-card" data-open="cipher">
+                <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h4m4 0h8M4 12h11m4 0h1M4 19h2m5 0h9"/></svg>
+                <strong>Cifra</strong><span>Crie mensagens secretas</span>
+              </button>
+            </div>
+          </section>
+
+          <nav class="dock" id="dock" aria-label="Programas">
+            <button type="button" class="dock-icon" id="homeBtn">
+              <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11.5L12 4l9 7.5M6 9.5V20h12V9.5"/></svg>
+              <span>Início</span>
             </button>
-            <button type="button" class="dock-icon" data-open="firewall" title="Firewall Breach">
-              <svg class="dock-glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/></svg>
-              <span class="dock-label">HACK</span>
+            <button type="button" class="dock-icon" data-open="terminal">
+              <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5l7 7-7 7m9 0h9"/></svg>
+              <span>Terminal</span>
             </button>
-            <button type="button" class="dock-icon" data-open="oracle" title="Oracle">
-              <svg class="dock-glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12Q12-4 22 12 12 28 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg>
-              <span class="dock-label">ORACLE</span>
+            <button type="button" class="dock-icon" data-open="firewall">
+              <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/></svg>
+              <span>Firewall</span>
             </button>
-            <button type="button" class="dock-icon" data-open="cipher" title="Cipher Lab">
-              <svg class="dock-glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h4m4 0h8M4 12h11m4 0h1M4 19h2m5 0h9"/></svg>
-              <span class="dock-label">CIPHER</span>
+            <button type="button" class="dock-icon" data-open="oracle">
+              <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12Q12-4 22 12 12 28 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg>
+              <span>Oráculo</span>
+            </button>
+            <button type="button" class="dock-icon" data-open="cipher">
+              <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h4m4 0h8M4 12h11m4 0h1M4 19h2m5 0h9"/></svg>
+              <span>Cifra</span>
             </button>
           </nav>
 
           <div class="snap-preview" id="snapPreview" aria-hidden="true"></div>
 
-          <!-- Terminal -->
-          <section class="window" id="win-terminal" data-window="terminal" data-rect="0.03,0.05,0.58,0.78"
-            aria-labelledby="title-terminal" hidden>
-            <div class="win-titlebar" data-drag>
-              <span class="win-app-glyph" aria-hidden="true">&gt;_</span>
-              <span class="win-title" id="title-terminal">guest@cyberos — /home/guest</span>
-            </div>
+          <section class="window" data-window="terminal" aria-labelledby="title-terminal" hidden>
+            <div class="win-titlebar"><h2 class="win-title" id="title-terminal">Terminal</h2></div>
             <div class="win-body terminal-body">
-              <svg class="terminal-scope" aria-hidden="true" viewBox="0 0 420 420" fill="none" stroke="currentColor" stroke-width="2">
-                <use href="#globeGrid"/>
-                <circle cx="210" cy="210" r="140"/>
-                <circle cx="210" cy="210" r="163" stroke-dasharray="3 7"/>
-                <ellipse cx="210" cy="210" rx="210" ry="62" transform="rotate(-25 210 210)"/>
-              </svg>
-              <div class="term-output" id="termOutput" tabindex="0" role="log" aria-live="polite"></div>
+              <div class="term-output" id="termOutput" tabindex="0" role="log" aria-label="Saída do terminal"></div>
               <div class="term-actions" role="group" aria-label="Atalhos do terminal">
-                <button type="button" data-cmd="ls" data-browse>Arquivos</button>
-                <button type="button" data-cmd="cd .." data-browse title="Pasta acima">↑ ../</button>
-                <button type="button" data-cmd="help">Ajuda</button>
-                <button type="button" data-cmd="history">Histórico</button>
-                <button type="button" data-cmd="clear">Limpar</button>
+                <button type="button" data-cmd="ls">Arquivos</button>
+                <button type="button" data-cmd="cd .." id="termUp" hidden>← Voltar</button>
+                <button type="button" data-cmd="ajuda">Ajuda</button>
+                <button type="button" data-cmd="limpar">Limpar</button>
               </div>
-              <form class="term-input-row" id="termForm" autocomplete="off">
-                <label class="sr-only" for="termInput">Comando</label>
-                <span class="term-prompt" id="termPrompt" aria-hidden="true">guest@cyberos:~$</span>
-                <input id="termInput" type="text" spellcheck="false" autocapitalize="off" autocomplete="off"
-                  autocorrect="off" enterkeyhint="send" />
-                <button type="button" class="term-tab" id="termTab" aria-label="Autocompletar (Tab)">TAB</button>
+              <form class="field-row" id="termForm" autocomplete="off">
+                <label class="term-prompt" id="termPrompt" for="termInput">~ $</label>
+                <input id="termInput" class="text-field" type="text" spellcheck="false" autocapitalize="off"
+                  autocomplete="off" autocorrect="off" enterkeyhint="send" aria-label="Comando" data-autofocus>
+                <button type="submit" class="os-btn ghost">Enviar</button>
               </form>
             </div>
           </section>
 
-          <!-- Firewall -->
-          <section class="window" id="win-firewall" data-window="firewall" data-rect="0.42,0.06,0.46,0.84"
-            aria-labelledby="title-firewall" hidden>
-            <div class="win-titlebar" data-drag>
-              <span class="win-app-glyph" aria-hidden="true">⬡</span>
-              <span class="win-title" id="title-firewall">FIREWALL BREACH // NODE DECRYPT</span>
-            </div>
+          <section class="window" data-window="firewall" aria-labelledby="title-firewall" hidden>
+            <div class="win-titlebar"><h2 class="win-title" id="title-firewall">Firewall</h2></div>
             <div class="win-body firewall-body">
-              <p class="app-lead" id="fwStatus" aria-live="polite">Memorize a sequência de nós e reproduza para
-                derrubar a camada. 8 camadas até o root.</p>
-              <div class="fw-meta">
-                <span>Camada <strong id="fwLayer">1</strong>/8</span>
-                <span>Score <strong id="fwScore">0</strong></span>
-                <span>Recorde <strong id="fwBest">0</strong></span>
+              <div class="fw-info">
+                <p class="fw-status" id="fwStatus" role="status">Veja a sequência acender e repita na mesma ordem.</p>
+                <p class="fw-dots" id="fwDots" aria-hidden="true"></p>
+                <dl class="fw-meta">
+                  <div><dt>Camada</dt><dd id="fwLayer">1/5</dd></div>
+                  <div><dt>Vidas</dt><dd id="fwLives">3</dd></div>
+                  <div><dt>Pontos</dt><dd id="fwScore">0</dd></div>
+                  <div><dt>Recorde</dt><dd id="fwBest">0</dd></div>
+                </dl>
+                <button type="button" class="os-btn ghost" id="fwReplay" disabled>Ver de novo</button>
               </div>
-              <div class="fw-progress" aria-hidden="true"><i id="fwProgress"></i></div>
-              <div class="fw-grid" id="fwGrid" role="group" aria-label="Nós do firewall (teclas 1 a 9)"></div>
-              <div class="fw-actions">
-                <button type="button" class="os-btn" id="fwStart">INICIAR BREACH</button>
-                <button type="button" class="os-btn ghost" id="fwReset">RESET</button>
+              <div class="fw-board">
+                <div class="fw-grid" id="fwGrid" role="group" tabindex="-1" aria-label="Nós do firewall, teclas 1 a 9"></div>
+                <div class="fw-cover" id="fwCover">
+                  <p id="fwCoverText">5 camadas, 3 vidas</p>
+                  <button type="button" class="os-btn" id="fwStart" data-autofocus>Começar</button>
+                </div>
               </div>
-              <p class="app-foot">Teclado: <kbd>1</kbd>–<kbd>9</kbd> com a janela em foco.</p>
             </div>
           </section>
 
-          <!-- Oracle -->
-          <section class="window" id="win-oracle" data-window="oracle" data-rect="0.18,0.1,0.52,0.76"
-            aria-labelledby="title-oracle" hidden>
-            <div class="win-titlebar" data-drag>
-              <span class="win-app-glyph" aria-hidden="true">◉</span>
-              <span class="win-title" id="title-oracle">ORACLE // PORTFOLIO INTEL</span>
-            </div>
+          <section class="window" data-window="oracle" aria-labelledby="title-oracle" hidden>
+            <div class="win-titlebar"><h2 class="win-title" id="title-oracle">Oráculo</h2></div>
             <div class="win-body oracle-body">
-              <div class="oracle-log" id="oracleLog" role="log" aria-live="polite"></div>
-              <div class="oracle-hints">
-                <button type="button" class="chip" data-ask="como o matrix foi feito?">matrix</button>
-                <button type="button" class="chip" data-ask="o que é rock kombat?">rock kombat</button>
-                <button type="button" class="chip" data-ask="curiosidade">curiosidade</button>
-                <button type="button" class="chip" data-ask="quem é você?">quem és?</button>
+              <div class="oracle-log" id="oracleLog" role="log" tabindex="0" aria-label="Conversa com o Oráculo"></div>
+              <div class="chips" role="group" aria-label="Perguntas prontas">
+                <button type="button" class="chip" data-ask="Me dá uma dica da missão">Dica da missão</button>
+                <button type="button" class="chip" data-ask="Sugira um jogo">Sugira um jogo</button>
+                <button type="button" class="chip" data-ask="Quero algo com música">Algo com música</button>
+                <button type="button" class="chip" data-ask="Quem fez isto?">Quem fez isto?</button>
               </div>
-              <form class="oracle-form" id="oracleForm" autocomplete="off">
-                <label class="sr-only" for="oracleInput">Pergunta ao Oracle</label>
-                <input id="oracleInput" class="text-field" type="text" placeholder="pergunte sobre os labs, stack, easter eggs…"
-                  spellcheck="false" enterkeyhint="send" />
-                <button type="submit" class="os-btn">ASK</button>
+              <form class="field-row" id="oracleForm" autocomplete="off">
+                <input id="oracleInput" class="text-field" type="text" placeholder="Digite o nome de um lab"
+                  spellcheck="false" enterkeyhint="send" aria-label="Pergunta ao Oráculo" data-autofocus>
+                <button type="submit" class="os-btn">Perguntar</button>
               </form>
             </div>
           </section>
 
-          <!-- Cipher -->
-          <section class="window" id="win-cipher" data-window="cipher" data-rect="0.3,0.14,0.5,0.8"
-            aria-labelledby="title-cipher" hidden>
-            <div class="win-titlebar" data-drag>
-              <span class="win-app-glyph" aria-hidden="true">☰</span>
-              <span class="win-title" id="title-cipher">CIPHER LAB // MSG ENCRYPT</span>
-            </div>
+          <section class="window" data-window="cipher" aria-labelledby="title-cipher" hidden>
+            <div class="win-titlebar"><h2 class="win-title" id="title-cipher">Cifra</h2></div>
             <div class="win-body cipher-body">
               <div class="cipher-controls">
-                <label>
-                  Algoritmo
+                <div class="segmented" role="group" aria-label="O que fazer">
+                  <button type="button" data-mode="encode" aria-pressed="true">Cifrar</button>
+                  <button type="button" data-mode="decode" aria-pressed="false">Decifrar</button>
+                </div>
+                <label class="cipher-method"><span>Método</span>
                   <select id="cipherAlgo">
-                    <option value="caesar">Caesar (+3)</option>
+                    <option value="caesar">César</option>
                     <option value="rot13">ROT13</option>
                     <option value="atbash">Atbash</option>
-                    <option value="xor">XOR (chave Cyber)</option>
+                    <option value="xor">XOR</option>
                     <option value="base64">Base64</option>
                   </select>
                 </label>
-                <div class="cipher-mode" role="group" aria-label="Modo">
-                  <button type="button" class="os-btn is-active" data-mode="encode" aria-pressed="true">CIFRAR</button>
-                  <button type="button" class="os-btn ghost" data-mode="decode" aria-pressed="false">DECIFRAR</button>
-                </div>
+                <p class="cipher-about" id="cipherAbout"></p>
               </div>
-              <label class="cipher-field">
-                Entrada
-                <textarea id="cipherIn" rows="4" placeholder="Digite a mensagem secreta…" spellcheck="false"></textarea>
-              </label>
-              <label class="cipher-field">
-                <span>Saída <span class="cipher-live">· ao vivo</span></span>
-                <textarea id="cipherOut" rows="4" readonly placeholder="resultado aparecerá aqui"></textarea>
-              </label>
-              <div class="fw-actions">
-                <button type="button" class="os-btn" id="cipherSwap" title="Usa a saída como entrada e inverte o modo">⇅ INVERTER</button>
-                <button type="button" class="os-btn ghost" id="cipherCopy">COPIAR</button>
-                <button type="button" class="os-btn ghost" id="cipherClear">LIMPAR</button>
+              <div class="cipher-fields">
+                <label><span id="cipherInLabel">Sua mensagem</span>
+                  <textarea id="cipherIn" placeholder="Escreva ou cole aqui" spellcheck="false" data-autofocus></textarea>
+                </label>
+                <label><span id="cipherOutLabel">Mensagem cifrada</span>
+                  <textarea id="cipherOut" readonly placeholder="O resultado aparece aqui"></textarea>
+                </label>
+              </div>
+              <div class="cipher-actions">
+                <button type="button" class="os-btn" id="cipherCopy">Copiar</button>
+                <button type="button" class="os-btn ghost" id="cipherSwap">Inverter</button>
+                <button type="button" class="os-btn ghost" id="cipherClear">Limpar</button>
               </div>
             </div>
           </section>
         </main>
 
-        <footer class="os-statusbar">
-          <span id="statusClock">00:00:00</span>
-          <span class="status-sep" aria-hidden="true">│</span>
-          <span id="statusMsg" class="status-msg" role="status">sistema online · digite <kbd>help</kbd> no terminal</span>
-          <span class="status-sep status-uplink" aria-hidden="true">│</span>
-          <span class="status-uplink" aria-hidden="true">UPLINK ████░</span>
-        </footer>
       </div>
-      <div class="crt-power" aria-hidden="true"></div>
     </div>
   </div>
 
   <footer data-lab-footer data-home-href="/" class="cyber-lab-footer"></footer>
 
   <script src="/labs/shared.js?v=20" defer></script>
-  <script src="script.js?v=7" defer></script>
+  <script src="script.js?v=8" defer></script>
 </body>
 
 </html>

@@ -1,10 +1,10 @@
 /**
- * Entrada do passeio: teclado, mouse, toque e analógico virtual.
+ * Entrada da corrida: teclado, mouse, toque e analógico virtual.
  *
- *   teclado   WASD / setas movem · Shift corre (segurar)
- *   mouse     arrastar no canvas gira a câmera · rolagem aproxima
+ *   teclado   WASD / setas movem · Espaço pula (duas vezes) · E, J ou Shift dão o impulso
+ *   mouse     arrastar no canvas gira a câmera · clique curto dá o impulso · rolagem aproxima
  *   toque     o polegar na metade esquerda faz nascer um analógico flutuante onde tocou;
- *             arrastar no resto da tela gira a câmera; o botão "Correr" alterna a corrida.
+ *             arrastar no resto da tela gira a câmera; botões "Pular" e "Impulso" à direita.
  *   analógico v = (Δx, Δy) / R, |v| ≤ 1, zona morta 0,12 (re-escalada para começar em 0)
  *
  * `clear()` solta tudo (blur, aba oculta, pausa): nenhuma tecla fica presa.
@@ -13,18 +13,19 @@
 
 const R = 56; // raio do analógico (px)
 const DEAD = 0.12;
-const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
+const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+const DASH_KEYS = new Set(['KeyE', 'KeyJ', 'ShiftLeft', 'ShiftRight']);
 
 export class Input {
-    constructor(canvas, { zone, base, knob }) {
+    constructor(canvas, { zone, base, knob, jump, dash }) {
         this.canvas = canvas;
         this.zone = zone;
         this.base = base;
         this.knob = knob;
         this.enabled = false;
         this.keys = new Set();
-        this.move = { x: 0, y: 0, sprint: false };
-        this.runToggle = false;
+        this.move = { x: 0, y: 0, jump: false, dash: false };
+        this.wantJump = this.wantDash = false; // bordas de pressão, consumidas em readMove()
         this.lookX = 0;
         this.lookY = 0;
         this.zoom = 0;
@@ -40,6 +41,12 @@ export class Input {
             if (MOVE_KEYS.has(e.code)) {
                 this.keys.add(e.code);
                 if (e.code.startsWith('Arrow')) e.preventDefault();
+            } else if (e.code === 'Space') {
+                // com um botão focado, a barra ainda o acionaria ao soltar
+                e.preventDefault();
+                if (!e.repeat) this.wantJump = true;
+            } else if (DASH_KEYS.has(e.code) && !e.repeat) {
+                this.wantDash = true;
             }
         });
         window.addEventListener('keyup', (e) => this.keys.delete(e.code));
@@ -53,6 +60,15 @@ export class Input {
             e.preventDefault();
             this.zoom += Math.sign(e.deltaY) * Math.min(3, Math.abs(e.deltaY) / 100 + 0.4);
         }, { passive: false });
+
+        for (const [el, key] of [[jump, 'wantJump'], [dash, 'wantDash']]) {
+            el?.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                if (this.enabled) this[key] = true;
+            });
+            // teclado e leitor de tela chegam por clique sem ponteiro
+            el?.addEventListener('click', (e) => { if (this.enabled && e.detail === 0) this[key] = true; });
+        }
 
         if (zone) {
             zone.addEventListener('pointerdown', (e) => this.onStickDown(e));
@@ -71,6 +87,7 @@ export class Input {
     clear() {
         this.keys.clear();
         this.lookX = this.lookY = this.zoom = 0;
+        this.wantJump = this.wantDash = false;
         this.lookId = -1;
         this.dragging = false;
         this.canvas.classList.remove('is-dragging');
@@ -82,6 +99,8 @@ export class Input {
         this.lookId = e.pointerId;
         this.lastX = e.clientX;
         this.lastY = e.clientY;
+        this.downAt = e.timeStamp;
+        this.travel = 0;
         this.dragging = true;
         this.canvas.classList.add('is-dragging');
         try { this.canvas.setPointerCapture(e.pointerId); } catch { /* ponteiro já solto */ }
@@ -90,6 +109,7 @@ export class Input {
     onLookMove(e) {
         if (e.pointerId !== this.lookId) return;
         const k = e.pointerType === 'touch' ? 1.35 : 1;
+        this.travel += Math.abs(e.clientX - this.lastX) + Math.abs(e.clientY - this.lastY);
         this.lookX += (e.clientX - this.lastX) * k;
         this.lookY += (e.clientY - this.lastY) * k;
         this.lastX = e.clientX;
@@ -98,6 +118,7 @@ export class Input {
 
     onLookUp(e) {
         if (e.pointerId !== this.lookId) return;
+        if (e.type === 'pointerup' && e.pointerType === 'mouse' && this.travel < 6 && e.timeStamp - this.downAt < 220) this.wantDash = true;
         this.lookId = -1;
         this.dragging = false;
         this.canvas.classList.remove('is-dragging');
@@ -142,7 +163,7 @@ export class Input {
         if (this.knob) this.knob.style.transform = 'translate(0px, 0px)';
     }
 
-    /** Atualiza e devolve `move` (x = direita, y = frente, |v| ≤ 1). */
+    /** Atualiza e devolve `move` (x = direita, y = frente, |v| ≤ 1; jump/dash valem um quadro). */
     readMove() {
         const k = this.keys;
         let x = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
@@ -164,7 +185,9 @@ export class Input {
         }
         this.move.x = x;
         this.move.y = y;
-        this.move.sprint = k.has('ShiftLeft') || k.has('ShiftRight') || this.runToggle;
+        this.move.jump = this.wantJump;
+        this.move.dash = this.wantDash;
+        this.wantJump = this.wantDash = false;
         return this.move;
     }
 

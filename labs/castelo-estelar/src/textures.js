@@ -93,21 +93,19 @@ export function moonTexture(size = 512) {
 }
 
 /**
- * Atlas das janelas (512×512), dividido em 4 quadrantes de UV:
- *   (0,0)–(½,½)  treliça de chumbo em losangos sobre vidro âmbar
- *   (½,0)–(1,½)  vitral de lanceta (painéis coloridos + medalhão)
- *   (0,½)–(½,1)  rosácea (pétalas radiais)
- *   (½,½)–(1,1)  janela pequena de casa (cruzeta de madeira)
+ * Atlas das janelas (768×512), em 3 colunas × 2 linhas de células iguais (coluna, linha em UV):
+ *   (0,0) treliça de chumbo em losangos    (1,0) vitral de lanceta    (2,0) mostrador do relógio
+ *   (0,1) rosácea (pétalas radiais)        (1,1) janela de casa       (2,1) janela nobre (rendilhado)
  * No canvas o eixo Y cresce para baixo; a UV v = 0 é a base da textura.
  */
 export function glassAtlas() {
     return cached('glassAtlas', () => {
         const S = 512;
         const H = S / 2;
-        const { el, ctx } = canvas(S);
+        const { el, ctx } = canvas(S * 1.5, S);
         const rnd = seeded(4242);
         ctx.fillStyle = '#000';
-        ctx.fillRect(0, 0, S, S);
+        ctx.fillRect(0, 0, S * 1.5, S);
 
         // --- treliça âmbar (canvas: x 0..H, y H..S → uv v 0..½) ---
         ctx.save();
@@ -240,6 +238,100 @@ export function glassAtlas() {
         ctx.strokeRect(0, 0, H, H);
         ctx.restore();
 
+        // --- janela nobre (canvas: x S..1,5S, y 0..H): dois lumes, óculo e vidro em degradê ---
+        ctx.save();
+        ctx.translate(S, 0);
+        g = ctx.createLinearGradient(0, H, 0, 0);
+        g.addColorStop(0, '#ff9d3c');
+        g.addColorStop(0.5, '#ffd083');
+        g.addColorStop(1, '#fff0c8');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, H, H);
+        ctx.strokeStyle = 'rgba(52,32,18,0.55)';
+        ctx.lineWidth = 2.5;
+        for (let i = 1; i < 14; i++) {
+            ctx.beginPath();
+            ctx.moveTo(0, (i * H) / 14);
+            ctx.lineTo(H, (i * H) / 14);
+            ctx.stroke();
+        }
+        for (const x of [0.17, 0.33, 0.67, 0.83]) {
+            ctx.beginPath();
+            ctx.moveTo(x * H, H);
+            ctx.lineTo(x * H, H * 0.3);
+            ctx.stroke();
+        }
+        ctx.strokeStyle = '#2a1a10';
+        ctx.lineWidth = 12;
+        ctx.beginPath();
+        ctx.moveTo(H / 2, H);
+        ctx.lineTo(H / 2, H * 0.42);
+        ctx.stroke();
+        ctx.lineWidth = 9;
+        for (const x of [0, H / 2]) {
+            ctx.beginPath();
+            ctx.moveTo(x, H * 0.5);
+            ctx.quadraticCurveTo(x + H * 0.04, H * 0.36, x + H / 4, H * 0.3);
+            ctx.quadraticCurveTo(x + H * 0.46, H * 0.36, x + H / 2, H * 0.5);
+            ctx.stroke();
+        }
+        g = ctx.createRadialGradient(H / 2, H * 0.21, 3, H / 2, H * 0.21, 30);
+        g.addColorStop(0, '#fff7d8');
+        g.addColorStop(0.55, '#7fb6ff');
+        g.addColorStop(1, '#3a4fc8');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(H / 2, H * 0.21, 30, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.lineWidth = 12;
+        ctx.strokeRect(0, 0, H, H);
+        ctx.restore();
+
+        // --- relógio (canvas: x S..1,5S, y H..S): cinco para a meia-noite ---
+        ctx.save();
+        ctx.translate(S + H / 2, H + H / 2);
+        g = ctx.createRadialGradient(0, 0, 8, 0, 0, H / 2);
+        g.addColorStop(0, '#fffbe8');
+        g.addColorStop(0.75, '#ffe9b4');
+        g.addColorStop(1, '#e9b75c');
+        ctx.fillStyle = g;
+        ctx.fillRect(-H / 2, -H / 2, H, H);
+        ctx.strokeStyle = '#24346e';
+        ctx.fillStyle = '#24346e';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(0, 0, H * 0.44, 0, Math.PI * 2);
+        ctx.stroke();
+        for (let i = 0; i < 60; i++) {
+            ctx.save();
+            ctx.rotate((i / 60) * Math.PI * 2);
+            if (i % 5 === 0) ctx.fillRect(-5, -H * 0.42, 10, 26);
+            else ctx.fillRect(-1.5, -H * 0.42, 3, 9);
+            ctx.restore();
+        }
+        star(ctx, 0, 0, 34, 14, 8);
+        ctx.fillStyle = '#d99a2e';
+        ctx.fill();
+        ctx.fillStyle = '#131b3f';
+        for (const [min, len, w] of [[59.6, 0.25, 15], [55, 0.38, 10]]) {
+            ctx.save();
+            ctx.rotate((min / 60) * Math.PI * 2);
+            ctx.beginPath();
+            ctx.moveTo(-w / 2, 14);
+            ctx.lineTo(-w / 2, -H * len * 0.7);
+            ctx.lineTo(0, -H * len);
+            ctx.lineTo(w / 2, -H * len * 0.7);
+            ctx.lineTo(w / 2, 14);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+        }
+        ctx.beginPath();
+        ctx.arc(0, 0, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
         return toTexture(el);
     });
 }
@@ -258,7 +350,7 @@ function star(ctx, cx, cy, r1, r0, points) {
 }
 
 /**
- * Estandarte: campo azul-noite com orla dourada e a estrela de oito pontas.
+ * Estandarte: campo carmim com orla dourada e a estrela de oito pontas.
  * u = 0 fica no mastro; a ponta em cauda de andorinha é recortada por alfa.
  */
 export function bannerTexture() {
@@ -277,8 +369,8 @@ export function bannerTexture() {
         ctx.save();
         ctx.clip();
         const g = ctx.createLinearGradient(0, 0, W, 0);
-        g.addColorStop(0, '#1b2a6b');
-        g.addColorStop(1, '#27408f');
+        g.addColorStop(0, '#a81f4a');
+        g.addColorStop(1, '#d6406b');
         ctx.fillStyle = g;
         ctx.fillRect(0, 0, W, Hh);
         ctx.fillStyle = '#d9a93a';
