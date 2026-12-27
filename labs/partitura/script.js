@@ -20,6 +20,8 @@
  *    linha; Fá maior: B♭ na 2ª linha da clave de Fá) dispensa o acidente.
  *  • Clave de Sol enrola na 2ª linha (G4); clave de Fá começa na 4ª linha (F3)
  *    com os dois pontos nos espaços acima e abaixo dela.
+ *  • Claves, acidentes e cabeças usam os contornos da Bravura, a fonte de
+ *    gravura de referência do padrão SMuFL (Steinberg, licença SIL OFL 1.1).
  *
  * Áudio: AudioContext único criado no primeiro gesto (latencyHint
  * 'interactive'), master → compressor/limiter, envio de reverb por
@@ -677,6 +679,8 @@ class MaestroGameManager {
     setText('combo-count', `x${s.combo}`);
     setText('streak-days', String(s.streakDays));
     setText('coin-count', String(s.coins));
+    setText('stat-days', String(s.streakDays));
+    setText('stat-coins', String(s.coins));
     const bar = document.getElementById('xp-bar');
     if (bar) bar.style.width = `${pct}%`;
     const prog = document.getElementById('xp-progress');
@@ -727,6 +731,19 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const INK = '#1c1b22';
 const PAPER_LINE = '#2a2833';
 
+// Contornos em unidades da pauta (1 espaço = 20). A origem de cada símbolo é a
+// borda esquerda na altura da nota: Sol na clave de Sol, Fá na clave de Fá.
+const GLYPHS = {
+  treble: 'M30.1 -33.2C29.9 -34.2 30.1 -34.2 30.6 -34.7C31.8 -35.9 33.5 -37.6 35 -39.3C41.8 -46.6 45.8 -56.2 45.8 -65.2C45.8 -72.2 43.8 -79 40.6 -83.8C39.4 -85.6 37.3 -87.8 36.4 -87.8C35.3 -87.8 32.8 -85.8 31.2 -84C25.3 -77.4 23.4 -67.4 23.4 -59.1C23.4 -54.5 23.9 -49.3 24.5 -46C24.6 -45 24.7 -44.9 23.8 -44.1C18.6 -39.8 13.1 -35 9 -29.8C3.4 -23 0 -15.5 0 -7C0 7 9.5 20.2 29.1 20.2C31 20.2 33 20 34.6 19.7C35.5 19.5 35.7 19.4 35.8 20.4C36.8 25.8 38 32.7 38 36.5C38 48.3 30 49.8 25.3 49.8C21 49.8 18.9 48.5 18.9 47.4C18.9 46.9 19.6 46.6 21.4 46.1C23.9 45.4 26.8 43.2 26.8 38.6C26.8 34.2 24 30.4 19.1 30.4C13.8 30.4 10.6 34.6 10.6 39.6C10.6 44.8 13.7 52.6 25.8 52.6C31.1 52.6 41.5 50.2 41.5 36.6C41.5 32.1 40.1 24.5 39.2 19.5C39 18.6 39.1 18.6 40.2 18.2C48.3 15 53.7 8.2 53.7 -.9C53.7 -11.1 46.2 -20.2 34.4 -20.2C32.3 -20.2 32.3 -20.2 32.1 -21.6ZM37.6 -75.4C40.2 -75.4 42.4 -73.3 42.4 -68.9C42.4 -63.4 39.8 -58.2 33.5 -52C32.2 -50.7 30.3 -48.9 28.5 -47.3C27.9 -46.8 27.6 -46.9 27.4 -47.9C27.1 -50 27 -52.7 27 -55.3C27 -67.8 32.7 -75.4 37.6 -75.4ZM28.9 -21C29.1 -19.4 29.1 -19.5 27.7 -19C20.6 -16.6 16.1 -10.3 16.1 -3.5C16.1 3.7 19.8 8.8 25.3 10.6C25.9 10.9 26.9 11.1 27.4 11.1C28.1 11.1 28.4 10.7 28.4 10.2C28.4 9.7 27.8 9.4 27.2 9.2C23.8 7.8 21.4 4.3 21.4 .6C21.4 -3.9 24.6 -7.4 29.4 -8.7C30.7 -9 30.9 -9 31 -8.1L35 15.8C35.2 16.6 35.1 16.6 33.9 16.9C32.6 17.1 31 17.3 29.4 17.3C15.4 17.3 6.4 9.5 6.4 -1.6C6.4 -6.3 7.2 -12.6 13.8 -20.2C18.6 -25.5 22.3 -28.5 26.1 -31.5C26.9 -32.2 27 -32.1 27.2 -31.2ZM34.4 -8.2C34.2 -9.2 34.3 -9.4 35.3 -9.4C41.8 -8.8 47.1 -3.4 47.1 3.7C47.1 8.7 44.1 12.8 39.6 15C38.6 15.5 38.5 15.5 38.3 14.6Z',
+  bass: 'M20.2 -21C6.2 -21 0 -10.8 0 -3.1C0 3.3 3.4 8.8 9.8 8.8C14.9 8.8 18.3 5.3 18.3 .3C18.3 -4.8 14.6 -8 10.6 -8C8.5 -8 7.7 -7.4 6.6 -7.4C5.6 -7.4 5.4 -8.1 5.4 -8.9C5.4 -12.1 10.2 -17.9 18.3 -17.9C26.8 -17.9 30.5 -9.6 30.5 3C30.5 11.2 28.7 20.8 23.8 28.5C19 35.9 10.7 42.7 .8 48.4C.1 48.8 -.4 49.2 -.4 49.8C-.4 50.3 -.1 50.8 .6 50.8C1 50.8 1.5 50.6 2 50.4C12.6 45.2 22.9 39.1 31.4 30C38.3 22.5 42.5 12.7 42.5 2.2C42.5 -11.7 34 -21 20.2 -21ZM50.3 -14.4C47.8 -14.4 45.9 -12.5 45.9 -10C45.9 -7.5 47.8 -5.6 50.3 -5.6C52.8 -5.6 54.7 -7.5 54.7 -10C54.7 -12.5 52.8 -14.4 50.3 -14.4ZM50.4 5.7C47.9 5.7 46.1 7.5 46.1 10C46.1 12.5 47.9 14.3 50.4 14.3C52.9 14.3 54.7 12.5 54.7 10C54.7 7.5 52.9 5.7 50.4 5.7Z',
+  sharp: 'M19 -9.4C19.5 -9.7 19.9 -10.3 19.9 -10.8V-16.5C19.9 -16.9 19.7 -17.1 19.4 -17.1C19.2 -17.1 19.1 -17.1 19 -17C19 -17 17.4 -16.4 17 -16.3C16.4 -16.3 15.8 -16.7 15.8 -17.4V-27.1C15.8 -27.6 15.4 -28 14.7 -28C13.9 -28 13.4 -27.6 13.4 -27.1V-16.7C13.4 -15.9 13.1 -14.9 12.4 -14.4C11.4 -13.8 8.7 -12.7 7.4 -12.4C6.6 -12.4 6.4 -13.4 6.4 -14V-23.6C6.4 -24.1 5.8 -24.5 5.3 -24.5C4.5 -24.5 4 -24.1 4 -23.6V-12.8C4 -11.7 3.5 -10.9 3 -10.6C2.6 -10.4 1 -9.8 1 -9.8C.4 -9.6 0 -9 0 -8.5V-2.8C0 -2.3 .2 -2.1 .6 -2.1C.7 -2.1 .9 -2.2 1 -2.2C1 -2.2 2.2 -2.6 2.7 -3C2.8 -3 2.9 -3 3 -3C3.5 -3 4 -2.2 4 -1.6V6.3C4 7.2 3.6 7.9 3.1 8.2C2.6 8.3 1 9 1 9C.4 9.2 0 9.8 0 10.3V16C0 16.5 .2 16.7 .6 16.7C.7 16.7 .9 16.6 1 16.6C1 16.6 2.1 16.2 2.8 15.9C2.9 15.8 3 15.8 3 15.8C3.6 15.8 4 16.7 4 17.1V27C4 27.4 4.5 27.8 5 27.8C5.8 27.8 6.4 27.4 6.4 27V15.8C6.4 14.8 6.8 14.2 7.2 14.1L12.1 12.1C12.2 12.1 12.3 12 12.4 12C13 12 13.4 13 13.4 13.4V23.4C13.4 23.9 13.9 24.3 14.5 24.3C15.4 24.3 15.8 23.9 15.8 23.4V12.1C15.8 11.4 16.2 10.5 16.7 10.2C17.3 10 19 9.4 19 9.4C19.5 9.1 19.9 8.5 19.9 8V2.3C19.9 1.9 19.7 1.7 19.4 1.7C19.2 1.7 19.1 1.7 19 1.8L16.9 2.6C16.4 2.6 15.8 2.1 15.8 1.1V-6.3C15.8 -6.9 16.2 -8.4 16.9 -8.6ZM13.4 3.6C13 5.2 9.2 6.8 7.4 6.8C6.9 6.8 6.5 6.6 6.4 6.4C6.2 6.1 6.2 4.3 6.2 2.4C6.2 -.1 6.2 -2.9 6.4 -3.5C6.6 -4.9 10.2 -6.6 12.2 -6.6C12.8 -6.6 13.3 -6.4 13.4 -6.1C13.6 -5.7 13.8 -3.7 13.8 -1.5C13.8 .6 13.6 2.9 13.4 3.6Z',
+  flat: 'M1 13.6C1.2 13.9 1.4 14 1.7 14C1.9 14 2.2 13.8 2.2 13.8C4.6 12.5 6.5 10.3 8.5 9C15.6 4 18.1 -.9 18.1 -4.6C18.1 -9.1 14.6 -12 10.9 -12.2C10.3 -12.2 9.8 -12.2 9.2 -12C8.3 -11.8 7.4 -11.4 6.5 -10.9C6 -10.5 5.1 -9.8 4.7 -9.8C4.6 -9.8 4.5 -9.8 4.3 -9.8C3.8 -10.1 3.4 -10.6 3.4 -11.2C3.5 -13 4 -32.2 4 -33.8C4 -34.6 3.3 -35.1 2.5 -35.1C1.4 -35.1 .1 -34.3 0 -32.9C0 -32.9 .3 12.8 1 13.6ZM3.8 6.5C3.8 6.5 3.5 1.7 3.5 -1.5C3.5 -2.8 3.6 -3.8 3.7 -4.1C4 -5 6.1 -6.8 7.2 -7.4C7.9 -7.8 8.6 -8 9.3 -8C10.1 -8 10.8 -7.7 11.3 -7.1C12.1 -6.2 12.6 -4.9 12.6 -3.4C12.6 -1.9 12.2 -.2 11.2 1.4C10.2 3.4 7.8 5.9 5.4 7.4C5.1 7.6 4.9 7.7 4.6 7.7C3.9 7.7 3.8 6.9 3.8 6.5Z',
+  head: 'M7.8 10C14.9 10 23.6 3.4 23.6 -3.4C23.6 -7.4 20.4 -10 15.8 -10C7 -10 0 -3.5 0 3.4C0 7.5 3.4 10 7.8 10Z'
+};
+const HEAD_HALF = 11.8;
+const ACC_WIDTH = { sharp: 19.9, flat: 18.1 };
+const CLEF_X = 25;
+
 function svgEl(tag, attrs, parent) {
   const el = document.createElementNS(SVG_NS, tag);
   for (const k in attrs) el.setAttribute(k, String(attrs[k]));
@@ -743,11 +760,20 @@ class StaffSVGRenderer {
     this.keySig = [];
   }
 
-  // A pauta usa um viewBox mais estreito no celular: notas ficam maiores.
+  // O viewBox acompanha a proporção do papel: a pauta sempre ocupa a folha toda.
+  // Oito notas de uma escala pedem mais largura do que uma nota sozinha.
   fitWidth() {
-    const w = this.svg ? this.svg.clientWidth : 700;
-    this.width = w && w < 560 ? 460 : 700;
+    const { clientWidth: w, clientHeight: h } = this.svg;
+    const min = currentMode === 'scales' ? 460 : 380;
+    this.width = w && h ? Math.max(min, Math.round(240 * w / h)) : 700;
     this.svg.setAttribute('viewBox', `0 0 ${this.width} 240`);
+  }
+
+  // Refaz a última cena quando o papel muda de tamanho.
+  redraw() {
+    const scene = this.scene;
+    this.renderStaff(this.clef, this.keySig);
+    if (scene) scene();
   }
 
   clear() {
@@ -758,6 +784,8 @@ class StaffSVGRenderer {
 
   renderStaff(clefType = 'treble', keySig = []) {
     this.clear();
+    this.fitWidth();
+    this.scene = null;
     this.clef = clefType;
     this.keySig = keySig;
     const W = this.width;
@@ -768,80 +796,28 @@ class StaffSVGRenderer {
       card.classList.toggle('mode-treble-clef', clefType !== 'bass');
     }
     const indicator = document.getElementById('clef-active-indicator');
-    if (indicator) indicator.textContent = clefType === 'bass' ? 'Clave de Fá · graves' : 'Clave de Sol · agudos';
+    if (indicator) indicator.textContent = clefType === 'bass' ? 'Clave de Fá' : 'Clave de Sol';
 
     const g = svgEl('g', { class: 'staff-lines' }, this.svg);
     for (let i = 0; i < 5; i++) {
       const y = STAFF.top + i * 20;
-      svgEl('line', { x1: 16, y1: y, x2: W - 16, y2: y, stroke: PAPER_LINE, 'stroke-width': 1.6 }, g);
+      svgEl('line', { x1: 16, y1: y, x2: W - 16, y2: y, stroke: PAPER_LINE, 'stroke-width': 1.8 }, g);
     }
     svgEl('line', { x1: 16, y1: STAFF.top, x2: 16, y2: STAFF.bottom, stroke: PAPER_LINE, 'stroke-width': 2 }, g);
     // Barra final dupla (fina + grossa)
     svgEl('line', { x1: W - 24, y1: STAFF.top, x2: W - 24, y2: STAFF.bottom, stroke: PAPER_LINE, 'stroke-width': 1.6 }, g);
     svgEl('line', { x1: W - 18, y1: STAFF.top, x2: W - 18, y2: STAFF.bottom, stroke: PAPER_LINE, 'stroke-width': 5 }, g);
 
-    if (clefType === 'bass') this.drawBassClef(52, 90);
-    else this.drawTrebleClef(50, 130);
+    this.drawGlyph(clefType, CLEF_X, clefType === 'bass' ? 90 : 130, INK, this.svg, 'clef-mark');
 
     // Armadura de clave
     keySig.forEach((pitch, i) => {
-      const y = staffY(pitch, clefType);
-      const x = 102 + i * 16;
-      if (pitch.includes('#')) this.drawSharp(x, y, INK);
-      else this.drawFlat(x, y, INK);
+      this.drawGlyph(pitch.includes('#') ? 'sharp' : 'flat', 93 + i * 22, staffY(pitch, clefType), INK);
     });
   }
 
-  // Clave de Sol desenhada em curvas (independe de fonte): o caracol fecha
-  // em volta da 2ª linha (y=130), a haste sobe 1,5 espaço acima da pauta e
-  // termina num gancho com bolinha abaixo da 1ª linha.
-  drawTrebleClef(x, gy) {
-    const g = svgEl('g', { class: 'clef-mark', transform: `translate(${x} ${gy})` }, this.svg);
-    const d = [
-      'M 3 -1',
-      'C -9 -4, -12 10, -1 12',     // laço interno em volta da linha de Sol
-      'C 12 14, 22 3, 19 -10',      // sobe pela direita
-      'C 16 -24, -4 -26, -15 -14',  // topo do bojo
-      'C -26 -2, -22 20, -4 25',    // desce pela esquerda
-      'C 14 30, 30 16, 22 -8',      // fecha o bojo grande
-      'C 14 -30, 6 -52, 9 -74',     // haste subindo
-      'C 11 -90, 0 -96, -5 -84',    // volta do topo
-      'C -10 -70, 0 -40, 4 -12',    // desce cruzando a haste
-      'L 10 44',                    // haste até abaixo da pauta
-      'C 12 56, -6 60, -10 50'      // gancho final
-    ].join(' ');
-    svgEl('path', { d, fill: 'none', stroke: INK, 'stroke-width': 4.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g);
-    svgEl('circle', { cx: -7, cy: 47, r: 5.5, fill: INK }, g);
-  }
-
-  // Clave de Fá: bolinha na 4ª linha (y=90), curva para a direita e para
-  // baixo, e os dois pontos nos espaços acima/abaixo da linha de Fá.
-  drawBassClef(x, fy) {
-    const g = svgEl('g', { class: 'clef-mark', transform: `translate(${x} ${fy})` }, this.svg);
-    svgEl('circle', { cx: 0, cy: 0, r: 7, fill: INK }, g);
-    svgEl('path', {
-      d: 'M -6 -2 C -6 -22, 30 -26, 32 0 C 34 24, 12 42, -12 54',
-      fill: 'none', stroke: INK, 'stroke-width': 4.6, 'stroke-linecap': 'round'
-    }, g);
-    svgEl('circle', { cx: 44, cy: -10, r: 3.6, fill: INK }, g);
-    svgEl('circle', { cx: 44, cy: 10, r: 3.6, fill: INK }, g);
-  }
-
-  drawSharp(x, y, color, parent) {
-    const g = svgEl('g', { class: 'accidental' }, parent || this.svg);
-    svgEl('line', { x1: x - 3, y1: y - 15, x2: x - 3, y2: y + 15, stroke: color, 'stroke-width': 1.8 }, g);
-    svgEl('line', { x1: x + 3, y1: y - 17, x2: x + 3, y2: y + 13, stroke: color, 'stroke-width': 1.8 }, g);
-    svgEl('line', { x1: x - 7, y1: y - 3, x2: x + 7, y2: y - 7, stroke: color, 'stroke-width': 4 }, g);
-    svgEl('line', { x1: x - 7, y1: y + 7, x2: x + 7, y2: y + 3, stroke: color, 'stroke-width': 4 }, g);
-  }
-
-  drawFlat(x, y, color, parent) {
-    const g = svgEl('g', { class: 'accidental' }, parent || this.svg);
-    svgEl('line', { x1: x - 4, y1: y - 26, x2: x - 4, y2: y + 7, stroke: color, 'stroke-width': 2 }, g);
-    svgEl('path', {
-      d: `M ${x - 4} ${y + 7} C ${x + 9} ${y}, ${x + 8} ${y - 10}, ${x - 4} ${y - 3}`,
-      fill: 'none', stroke: color, 'stroke-width': 3, 'stroke-linecap': 'round'
-    }, g);
+  drawGlyph(name, x, y, color, parent = this.svg, className = 'glyph') {
+    return svgEl('path', { d: GLYPHS[name], class: className, transform: `translate(${x} ${y})`, fill: color }, parent);
   }
 
   /** Desenha uma nota completa (linhas suplementares, acidente, cabeça, haste). */
@@ -854,23 +830,22 @@ class StaffSVGRenderer {
     if (opts.id) g.setAttribute('id', opts.id);
 
     ledgerLines(y).forEach((ly) => {
-      svgEl('line', { x1: x - 19, y1: ly, x2: x + 19, y2: ly, stroke: PAPER_LINE, 'stroke-width': 1.8 }, g);
+      svgEl('line', { x1: x - 19, y1: ly, x2: x + 19, y2: ly, stroke: PAPER_LINE, 'stroke-width': 2.4 }, g);
     });
 
     const inKey = this.keySig.some((k) => k[0] === p.letter && parsePitch(k).acc === p.acc);
     if (p.acc && !inKey) {
-      if (p.acc > 0) this.drawSharp(x - 24, y, color, g);
-      else this.drawFlat(x - 24, y, color, g);
+      const name = p.acc > 0 ? 'sharp' : 'flat';
+      this.drawGlyph(name, x - HEAD_HALF - 5 - ACC_WIDTH[name], y, color, g);
     }
 
-    // Cabeça: elipse inclinada ~20°, altura de um espaço (sem cruzar linhas).
-    svgEl('ellipse', { cx: x, cy: y, rx: 11.5, ry: 8.2, transform: `rotate(-20 ${x} ${y})`, fill: color }, g);
+    this.drawGlyph('head', x - HEAD_HALF, y, color, g);
 
     // Haste: 3,5 espaços (70u), alongada até a linha do meio se preciso.
     const up = y > STAFF.middle;
     const len = Math.max(70, Math.abs(y - STAFF.middle));
-    const sx = up ? x + 10.4 : x - 10.4;
-    svgEl('line', { x1: sx, y1: up ? y - 2 : y + 2, x2: sx, y2: up ? y - len : y + len, stroke: color, 'stroke-width': 2.4, 'stroke-linecap': 'round' }, g);
+    const sx = up ? x + HEAD_HALF - 1.2 : x - HEAD_HALF + 1.2;
+    svgEl('line', { x1: sx, y1: up ? y - 3.4 : y + 3.4, x2: sx, y2: up ? y - len : y + len, stroke: color, 'stroke-width': 2.4 }, g);
 
     if (opts.label) {
       svgEl('text', { x, y: 230, 'text-anchor': 'middle', class: 'note-guide', fill: opts.labelColor || '#4b4a57' }, g).textContent = opts.label;
@@ -886,12 +861,12 @@ class StaffSVGRenderer {
   }
 
   drawNotes(pitches, highlightIndex = 0) {
-    if (!Array.isArray(pitches)) pitches = [pitches];
+    this.scene = () => this.drawNotes(pitches, highlightIndex);
     const n = pitches.length;
-    const startX = this.keySig.length ? 150 : 140;
+    const startX = this.keySig.length ? 140 : 128;
     const endX = this.width - 50;
     const span = endX - startX;
-    const step = n > 1 ? Math.min(78, span / (n - 1)) : 0;
+    const step = n > 1 ? Math.min(96, span / (n - 1)) : 0;
     const offset = n === 1 ? (startX + endX) / 2 - startX : (span - step * (n - 1)) / 2;
     pitches.forEach((pitch, idx) => {
       const isTarget = idx === highlightIndex;
@@ -917,6 +892,7 @@ class StaffSVGRenderer {
   }
 
   drawMystery() {
+    this.scene = () => this.drawMystery();
     const x = this.width / 2;
     const t = svgEl('text', { x, y: 128, 'text-anchor': 'middle', class: 'mystery-mark', fill: this.accent }, this.svg);
     t.textContent = '?';
@@ -925,6 +901,7 @@ class StaffSVGRenderer {
   // Comparador educativo: a nota certa (verde) ao lado da tocada (vermelho).
   drawErrorComparison(targetPitch, playedPitch) {
     this.renderStaff(this.clef, this.keySig);
+    this.scene = () => this.drawErrorComparison(targetPitch, playedPitch);
     // Tecla tocada muito longe (ex.: C2 na clave de Sol): mostra na oitava
     // mais próxima do alvo para caber na pauta.
     if (playedPitch) {
@@ -940,7 +917,6 @@ class StaffSVGRenderer {
     if (playedPitch) {
       this.drawNote(playedPitch, x2, { color: '#be123c', label: `${this.noteLabel(playedPitch)} ✗`, labelColor: '#be123c', className: 'note-wrong' });
     }
-    this.animateError();
   }
 
   animateSuccess() {
@@ -1230,7 +1206,6 @@ function checkPractice(played) {
 
 function handleNoteInput(pitchOrLetter, event) {
   synth.unlock();
-  hideAudioHintSoon();
   const fromPad = pitchOrLetter.length === 1;
   const soundPitch = !fromPad ? pitchOrLetter : currentMode === 'scales'
     ? scalePad(pitchOrLetter) : resolvePadPitch(pitchOrLetter);
@@ -1275,8 +1250,8 @@ function handleNoteInput(pitchOrLetter, event) {
       arcade.score += 10 + Math.min(10, gameManager.state.combo);
       setText('arcade-score', String(arcade.score));
     }
-    const octaveNote = !fromPad && !exactOctave ? ` (mesma nota, outra oitava — a da pauta é ${correctName}${target.octave})` : '';
-    updateFeedback(`<strong>${correctName}${target.octave}</strong> — ${where}.${octaveNote}`, 'success');
+    const octaveNote = !fromPad && !exactOctave ? ' Você tocou em outra oitava, que também vale.' : '';
+    updateFeedback(`<strong>${correctName}${target.octave}</strong>, ${where}.${octaveNote}`, 'success');
     nextNoteTimer = setTimeout(setTargetClefAndPitch, currentMode === 'arcade' ? 420 : 900);
   } else {
     questionHadError = true;
@@ -1284,7 +1259,7 @@ function handleNoteInput(pitchOrLetter, event) {
     gameManager.registerHit(false, currentMode === 'ear');
     const playedName = `${nameOf(played.letter)}${played.acc > 0 ? '♯' : played.acc < 0 ? '♭' : ''}`;
     if (currentMode === 'ear') {
-      updateFeedback(`Não é <strong>${playedName}</strong>. Ouça de novo (<kbd>R</kbd>) e compare.`, 'error');
+      updateFeedback(`Não é <strong>${playedName}</strong>. Ouça de novo e compare.`, 'error');
       clearTimeout(retrySound);
       retrySound = setTimeout(() => playTargetSound(0), 500);
     } else if (currentMode === 'arcade') {
@@ -1293,8 +1268,9 @@ function handleNoteInput(pitchOrLetter, event) {
       answerLocked = true;
       nextNoteTimer = setTimeout(setTargetClefAndPitch, 650);
     } else {
-      updateFeedback(`Você tocou <strong>${playedName}</strong>; a nota da pauta é <strong>${correctName}</strong> — ${where}. Toque ${correctName} para seguir.`, 'error');
+      updateFeedback(`Você tocou ${playedName}. A nota é <strong>${correctName}</strong>, ${where}. Toque ${correctName} para seguir.`, 'error');
       renderer.drawErrorComparison(currentTargetPitch, soundPitch);
+      renderer.animateError();
     }
   }
 }
@@ -1523,7 +1499,7 @@ function setupModalListeners() {
 // --- 11. ABAS E CONTROLES ---------------------------------------------------
 const MODE_COPY = {
   quiz: { instr: 'Qual é esta nota?', feedback: 'Leia a nota em destaque e toque o nome dela.' },
-  ear: { instr: 'Que nota soou?', feedback: 'Ouça e responda. <kbd>R</kbd> ou 🔁 repete o som.' },
+  ear: { instr: 'Que nota soou?', feedback: 'Ouça e toque a nota. <span class="fine-only"><kbd>R</kbd> ou </span>🔁 repete o som.' },
   arcade: { instr: 'Quantas em 60 s?', feedback: 'Toque <strong>Iniciar</strong> para disparar o cronômetro.' },
   scales: { instr: 'Ouça e veja a escala', feedback: 'Escolha uma escala e toque ▲ ou ▼.' }
 };
@@ -1599,6 +1575,27 @@ function setupTabs() {
 }
 
 const PHYS_KEYS = { KeyA: 0, KeyW: 1, KeyS: 2, KeyE: 3, KeyD: 4, KeyF: 5, KeyT: 6, KeyG: 7, KeyY: 8, KeyH: 9, KeyU: 10, KeyJ: 11, KeyK: 12 };
+
+// No celular e no tablet os ajustes ficam num painel sob o botão ao lado das abas.
+function setupSettingsPanel() {
+  const button = document.getElementById('btn-settings');
+  const deck = document.querySelector('.control-deck');
+  const isOpen = () => button.getAttribute('aria-expanded') === 'true';
+  const setOpen = (open) => {
+    deck.classList.toggle('settings-open', open);
+    button.setAttribute('aria-expanded', String(open));
+  };
+  button.addEventListener('click', () => setOpen(!isOpen()));
+  document.addEventListener('pointerdown', (e) => {
+    if (!e.target.closest('#deck-controls, #btn-settings')) setOpen(false);
+  });
+  deck.addEventListener('keydown', (e) => {
+    if (e.code !== 'Escape' || !isOpen()) return;
+    e.stopPropagation();
+    setOpen(false);
+    button.focus();
+  });
+}
 
 function setupControlBars() {
   const prefs = gameManager.state.prefs || {};
@@ -1725,6 +1722,7 @@ function setupControlBars() {
 const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 let audioHintTimer = 0;
 let lastAudioState = 'idle';
+let silentHintShown = false;
 
 function renderAudioStatus() {
   const el = document.getElementById('audio-status');
@@ -1737,18 +1735,21 @@ function renderAudioStatus() {
     el.hidden = lastAudioState === 'running';
     text.textContent = 'Som ativo';
     if (!el.hidden) audioHintTimer = setTimeout(() => { el.hidden = true; }, 1300);
+    // Sem a Audio Session API, a chave de silêncio do iPhone corta o Web Audio.
+    if (isIOS && !navigator.audioSession && !silentHintShown) {
+      silentHintShown = true;
+      gameManager.showToast('Não ouviu nada?', 'Suba o volume e desligue o modo silencioso do iPhone.');
+    }
   } else if (st === 'unsupported') {
     el.hidden = false;
-    text.textContent = 'Este navegador não tem Web Audio — dá para ler, mas não para ouvir.';
+    text.textContent = 'Sem áudio';
+    el.title = 'Este navegador não tem Web Audio. Dá para ler, mas não para ouvir.';
   } else {
     el.hidden = false;
-    const base = st === 'paused' ? 'Som pausado — toque aqui para retomar.' : 'Toque uma nota (ou aqui) para ligar o som.';
-    text.textContent = isIOS ? `${base} No iPhone, suba o volume e confira o modo silencioso.` : base;
+    text.textContent = st === 'paused' ? 'Retomar som' : 'Ligar som';
   }
   lastAudioState = st;
 }
-
-function hideAudioHintSoon() { /* o chip some sozinho quando o áudio roda */ }
 
 function setupLifecycle() {
   synth.onState = renderAudioStatus;
@@ -1779,11 +1780,11 @@ function setupLifecycle() {
 
 // --- 13. INICIALIZAÇÃO ------------------------------------------------------
 function init() {
-  renderer.fitWidth();
   setupVirtualKeyboard();
   updateNotationButtons();
   setupTabs();
   setupControlBars();
+  setupSettingsPanel();
   setupModalListeners();
   setupLifecycle();
   gameManager.updateDashboardUI();
@@ -1792,19 +1793,14 @@ function init() {
   const startMode = ['quiz', 'ear', 'scales'].includes(gameManager.state.prefs.mode) ? gameManager.state.prefs.mode : 'quiz';
   switchMode(startMode);
 
-  const onResize = () => {
-    const before = renderer.width;
-    renderer.fitWidth();
-    if (renderer.width === before) return;
-    if (practice) showPractice();
-    else if (currentMode === 'scales') showScale(document.getElementById('scale-select').value,
-      scalePlayback.highlight, scalePlayback.playing ? scalePlayback.direction : 'asc');
-    else if (currentMode === 'ear') { renderer.renderStaff(questionClef); renderer.drawMystery(); }
-    else if (currentMode === 'arcade' && !arcade.running) { renderer.renderStaff(questionClef); renderer.drawMystery(); }
-    else { renderer.renderStaff(questionClef); renderer.drawNotes([currentTargetPitch], 0); }
-  };
-  if (window.LabRuntime) LabRuntime.debounceResize(onResize);
-  else window.addEventListener('resize', onResize);
+  // Girar o aparelho, abrir uma barra ou quebrar o texto muda a altura do papel.
+  let paperSize = '';
+  new ResizeObserver(([{ contentRect: r }]) => {
+    const size = `${Math.round(r.width)}x${Math.round(r.height)}`;
+    if (size === paperSize) return;
+    if (paperSize) renderer.redraw();
+    paperSize = size;
+  }).observe(document.querySelector('.staff-paper'));
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

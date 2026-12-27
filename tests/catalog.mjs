@@ -5,7 +5,7 @@ import { readFile, readdir, stat } from 'node:fs/promises';
 const base = 'https://diogopaulino.com.br';
 const file = path => new URL('../' + path, import.meta.url);
 const read = path => readFile(file(path), 'utf8');
-const [gallery, readme, sitemap, home] = await Promise.all(['labs/index.html', 'README.md', 'sitemap.xml', 'index.html'].map(read));
+const [gallery, readme, sitemap] = await Promise.all(['labs/index.html', 'README.md', 'sitemap.xml'].map(read));
 const paths = [];
 for (const name of await readdir(file('labs/'))) {
     if (await stat(file('labs/' + name + '/index.html')).catch(() => false)) paths.push('/labs/' + name + '/');
@@ -14,11 +14,7 @@ const cards = [...gallery.matchAll(/<a href="(\/labs\/[a-z0-9-]+\/)" class="proj
 assert.deepEqual(cards.map(match => match[1]).sort(), paths.sort());
 const graph = JSON.parse(gallery.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])['@graph'];
 const list = graph.find(entry => entry['@type'] === 'ItemList');
-assert.equal(list.numberOfItems, paths.length);
 assert.equal(list.itemListElement.length, cards.length);
-assert.ok(readme.includes('**' + paths.length + ' experimentos**'), 'contagem no texto do README');
-assert.ok(readme.includes('Labs-' + paths.length + '_experimentos'), 'contagem no badge do README');
-assert.ok(home.includes('Explorar ' + paths.length + ' labs'), 'contagem na home');
 // As seções do README seguem a ordem das seções da galeria.
 const sections = (text, heading, link) => text.split(heading).slice(1).map(part => [...part.matchAll(link)].map(match => match[1]).sort());
 assert.deepEqual(
@@ -32,6 +28,7 @@ for (const [index, [card, path, title]] of cards.entries()) {
     const slug = path.split('/')[2];
     assert.ok(readme.includes('](' + base + path + ')'), slug + ' no README');
     assert.ok(card.includes('./previews/' + slug + '.webp'), slug);
+    assert.ok(gallery.includes('class="lab-mark" src="./marks/' + slug + '.svg"'), slug + ' sem emblema no card');
     const preview = await readFile(file('labs/previews/' + slug + '.webp'));
     assert.equal(preview.toString('ascii', 8, 12), 'WEBP', slug);
     assert.deepEqual(list.itemListElement[index], { '@type': 'ListItem', url: base + path, name: title, position: index + 1 });
@@ -61,7 +58,6 @@ for (const path of ['/', '/labs/', ...paths]) {
     for (const name of ['title', 'description', 'image']) {
         const value = meta['og:' + name];
         check(value && value === meta['twitter:' + name], name);
-        if (path === '/labs/' && name !== 'image') check(value?.includes(String(paths.length)), 'contagem');
     }
 }
 assert.deepEqual(errors, []);

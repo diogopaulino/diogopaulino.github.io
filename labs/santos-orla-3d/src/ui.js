@@ -6,7 +6,7 @@
  * quando se cruzam; no modo Mapa, o roteiro com nome e os demais como pontos coloridos.
  */
 
-import { VIEW_MODES, BEACHES, LANDMARKS, DAY_STOPS, CANALS } from './config.js';
+import { VIEW_MODES, BEACHES, ISLAND_PLACE, LANDMARKS, DAY_STOPS, CANALS, onIsland } from './config.js';
 import { SPOTS, CATEGORIES, spotDistance } from './catalogo.js';
 import { beachAt } from './utils.js';
 
@@ -178,8 +178,8 @@ export class UI {
         setText(this.els.speed, speed < 0.15 ? gait : `${gait} · ${kmh} km/h`);
     }
 
-    updatePlace(x, spot) {
-        const beach = beachAt(x, BEACHES);
+    updatePlace(x, z, spot) {
+        const beach = onIsland(z) ? ISLAND_PLACE : beachAt(x, BEACHES);
         let canal = null;
         let cd = Infinity;
         for (const c of CANALS) {
@@ -322,11 +322,13 @@ export class UI {
             let o = 0;
             let x = st.x;
             let y = st.y;
-            if (map || (placed.length < 5 && d <= (spot.step ? 240 : 90))) {
+            // de perto a peça fala por si (o nome dela já está no painel): a placa sai da frente
+            const close = !map && Math.hypot(spot.lx - cp.x, spot.lz - cp.z) < (spot.y > 12 ? 60 : 26);
+            if (map || (!close && placed.length < 5 && d <= (spot.step ? 240 : 90))) {
                 _v.set(spot.lx, spot.y, spot.lz).project(camera);
                 if (_v.z < 1) {
                     x = Math.round((_v.x * 0.5 + 0.5) * w);
-                    y = Math.round((-_v.y * 0.5 + 0.5) * h);
+                    y = Math.round((-_v.y * 0.5 + 0.5) * h) - (map ? 0 : 10);
                     if (map && spot.step) {
                         // Alterna os lados, inclusive nos dois pares de pontos muito
                         // próximos nos extremos. A linha liga o nome à coordenada.
