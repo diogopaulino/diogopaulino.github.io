@@ -174,9 +174,13 @@ async function checkControls(path, evaluate, reload) {
         }
         const visibleCards = "[...document.querySelectorAll('#projectsGrid .project-card:not([hidden])')]";
         assert.equal(await evaluate(visibleCards + '.length'), pages.length);
-        // A última linha de cada seção fecha na borda da grade, seja qual for o total de labs.
-        assert.ok(await evaluate(`[...document.querySelectorAll('#projectsGrid > section')].every(section =>
-            Math.abs(section.lastElementChild.getBoundingClientRect().right - section.parentElement.getBoundingClientRect().right) < 1)`));
+        // Todo card tem a mesma largura, com o título embaixo da imagem, em qualquer posição da grade.
+        assert.ok(await evaluate(`(() => {
+            const box = element => element.getBoundingClientRect();
+            const cards = ${visibleCards};
+            return cards.every(card => Math.abs(box(card).width - box(cards[0]).width) < 1
+                && box(card.querySelector('h3')).top >= box(card.querySelector('.lab-preview')).bottom);
+        })()`));
         await evaluate(`document.querySelector('[data-filter="music"]').click();
             document.getElementById('labsSearch').value = 'Piáno';
             document.getElementById('labsSearch').dispatchEvent(new Event('input'))`);
