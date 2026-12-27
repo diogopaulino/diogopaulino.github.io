@@ -206,10 +206,14 @@ def vbake(obj, spp):
     pn = np.empty(len(me.polygons) * 3, np.float32); me.polygons.foreach_get('normal', pn); pn = np.repeat(pn.reshape(-1, 3), ct, 0)
     cen = np.repeat(np.add.reduceat(co, st, 0) / ct[:, None], ct, 0); d = cen - co; L = np.linalg.norm(d, axis=1)[:, None] + 1e-9
     q = co + d / L * np.minimum(L * .3, .05) + pn * .0015
-    cp = bpy.data.meshes.new('vb'); cp.from_pydata(q.tolist(), [], [tuple(range(i, i + n)) for i, n in zip(st.tolist(), ct.tolist())])
+    # quadradinho no centro de cada face: é a referência quando frisos escondem todos os cantos
+    np_ = len(st); mid = cen[st] + pn[st] * .0015; t = np.cross(pn[st], np.where(np.abs(pn[st][:, 1:2]) < .9, (0, 1, 0), (1, 0, 0))); t /= np.linalg.norm(t, axis=1)[:, None] + 1e-9
+    b = np.cross(pn[st], t); e = np.minimum(np.minimum.reduceat(L[:, 0], st) * .15, .02)[:, None]
+    q = np.concatenate([q, np.stack([mid - t * e - b * e, mid + t * e - b * e, mid + t * e + b * e, mid - t * e + b * e], 1).reshape(-1, 3)])
+    cp = bpy.data.meshes.new('vb'); cp.from_pydata(q.tolist(), [], [tuple(range(i, i + n)) for i, n in zip(st.tolist(), ct.tolist())] + [tuple(range(nl + 4 * i, nl + 4 * i + 4)) for i in range(np_)])
     for m in me.materials:
         cp.materials.append(m)
-    mi = np.empty(len(me.polygons), np.int32); me.polygons.foreach_get('material_index', mi); cp.polygons.foreach_set('material_index', mi); cp.update()
+    mi = np.empty(len(me.polygons), np.int32); me.polygons.foreach_get('material_index', mi); cp.polygons.foreach_set('material_index', np.concatenate([mi, mi])); cp.update()
     ob = link(bpy.data.objects.new('vb', cp)); ob.matrix_world = obj.matrix_world.copy()
     ob.visible_diffuse = ob.visible_glossy = ob.visible_shadow = False
     a = cp.color_attributes.new('L', 'FLOAT_COLOR', 'CORNER')
@@ -219,13 +223,13 @@ def vbake(obj, spp):
     s.render.bake.target = 'VERTEX_COLORS'
     bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, target='VERTEX_COLORS', use_clear=True)
     s.render.bake.target = 'IMAGE_TEXTURES'
-    v = np.empty(nl * 4, np.float32); a.data.foreach_get('color', v)
-    v = v.reshape(-1, 4)[:, :3].copy()
+    v = np.empty((nl + 4 * np_) * 4, np.float32); a.data.foreach_get('color', v)
+    v = v.reshape(-1, 4)[:, :3].copy(); core = v[nl:].reshape(np_, 4, 3).mean(1); v = v[:nl]
     bpy.data.objects.remove(ob); bpy.data.meshes.remove(cp)
     # canto enfiado em outra peça mede zero e mancharia a face toda: herda parte da luz dos cantos livres
-    lum = v.mean(1); fm = np.repeat(np.maximum.reduceat(lum, st), ct); ok = lum >= .12 * fm
-    fa = np.stack([np.add.reduceat(np.where(ok, v[:, i], 0), st) for i in range(3)], 1) / np.maximum(1, np.add.reduceat(ok.astype(int), st))[:, None]
-    v = np.where(ok[:, None], v, v * .35 + np.repeat(fa, ct, 0) * .65).astype(np.float32)
+    lum = v.mean(1); fm = np.repeat(np.maximum(np.maximum.reduceat(lum, st), core.mean(1)), ct); ok = lum >= .12 * fm
+    fa = np.stack([np.add.reduceat(np.where(ok, v[:, i], 0), st) + core[:, i] for i in range(3)], 1) / (1 + np.add.reduceat(ok.astype(int), st))[:, None]
+    v = np.where(ok[:, None], v, v * .2 + np.repeat(fa, ct, 0) * .8).astype(np.float32)
     ck = [i for i, m in enumerate(me.materials) if m and m.name in ('clock', 'clock_face', 'dial')]
     if ck:                                                                 # mostrador: borda sob o aro e centro sob os ponteiros; usa a luz da caixa em volta
         from scipy.spatial import cKDTree
