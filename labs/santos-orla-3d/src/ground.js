@@ -548,8 +548,8 @@ export function groundMaterial(size, uTime) {
                     groundGloss = tyre * 0.2;
                 } else if (groundCode == 11) {
                     // calha: limo até a marca da maré e escorridos
-                    float slime = 1.0 - smoothstep(0.95, 1.5 + (base.r - 0.5) * 1.2, vWp.y);
-                    base = mix(base, base * vec3(0.3, 0.36, 0.2), slime * 0.85);
+                    float slime = 1.0 - smoothstep(0.92, 1.3 + (base.r - 0.5) * 0.9, vWp.y);
+                    base = mix(base, base * vec3(0.4, 0.45, 0.28), slime * 0.8);
                     groundGloss = slime * 0.4;
                 } else if (groundCode == 14) {
                     // cantaria: blocos de 1,15 × 0,46 m contrafiados, cada um com seu tom
@@ -610,6 +610,8 @@ export function groundMaterial(size, uTime) {
                 }`)
             .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
                 if (groundCode != 8) {
+                    // a areia clara em volta rebate luz na face sombreada da calha
+                    if (groundCode == 11) reflectedLight.indirectDiffuse *= 2.1;
                     reflectedLight.indirectDiffuse *= relief.a;
                     reflectedLight.indirectSpecular *= relief.a;
                 }`);

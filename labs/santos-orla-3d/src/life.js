@@ -48,7 +48,8 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { pose, ride, skate, stride, takeOf } from './people.js';
+import { pose, skate, stride, takeOf } from './people.js';
+import { bikeGeometry, ride } from './bike.js';
 import { clipOf, loadMotion, motionReady, play } from './motion.js';
 import { Crowd } from './crowd.js';
 import { loadAvatar, loadAvatarIndex, addCrowdKind, crowdHeight } from './avatars.js';
@@ -56,7 +57,7 @@ import { dogRig, dogStride, poseDog } from './dogs.js';
 import { seeded, damp } from '../../shared/gfx/core.js';
 import {
     ZONES, CANALS, LAND_Y, PLATFORMS, WALK, WALK_WEST, WALK_EAST, FOOTBRIDGE_Z,
-    SECTOR, SECTOR_ORIGIN, sectorOf, groundY, seaDepth, shoreline, warpZ, unwarpZ, warpSlope, bandScale, hasSand, gardenKind
+    SECTOR, SECTOR_ORIGIN, ANGLERS, sectorOf, groundY, seaDepth, shoreline, warpZ, unwarpZ, warpSlope, bandScale, hasSand, gardenKind
 } from './config.js';
 import { gardenPathA, gardenPathB, twoPaths } from './terrain.js';
 import { JUNCTIONS } from './signals.js';
@@ -66,52 +67,6 @@ import { KIOSK_BAY } from './kiosks.js';
 import { DUSK } from './batch.js';
 import { createGames } from './games.js';
 
-
-// A bicicleta do visitante anima ambas as rodas no mesmo lote. Para os
-// demais ciclistas fundimos as rodas ao quadro de cada instância.
-export function wheelGeometry(detail = false) {
-    const tire = new THREE.TorusGeometry(0.33, 0.028, detail ? 9 : 6, detail ? 36 : 20);
-    const rim = new THREE.TorusGeometry(0.3, 0.012, 4, detail ? 32 : 16);
-    const parts = [
-        P.geo(tire.rotateY(Math.PI / 2), 0x1d1f23),
-        P.geo(rim.rotateY(Math.PI / 2), 0xb8bcc0)
-    ];
-    const pairs = detail ? 10 : 6;
-    for (let s = 0; s < pairs; s++) {
-        parts.push(P.box(0.005, 0.6, 0.005, 0, 0, 0, 0xb8bcc0, 0, s * Math.PI / pairs));
-    }
-    if (detail) {
-        parts.push(P.cyl(0.028, 0.028, 0.11, 0, 0, 0, 0x94989d, 12, 0, Math.PI / 2));
-        for (const side of [-1, 1]) {
-            parts.push(P.box(0.009, 0.085, 0.022, 0, side * 0.238, 0, 0xf7a638));
-        }
-    }
-    return P.merge(parts);
-}
-
-export function bikeGeometry(rolling = false, frameColor = 0xffffff) {
-    const D = 0x1d1f23;
-    const parts = [];
-    if (rolling) {
-        // Cubo, corrente e refletor traseiro. Apenas o quadro recebe a tinta.
-        parts.push(P.cyl(0.06, 0.06, 0.018, 0.055, 0.36, -0.53, 0x65696c, 12, 0, Math.PI / 2));
-        for (const side of [-1, 1]) {
-            parts.push(P.tube([[0.055, 0.36 + side * 0.06, -0.53], [0.055, 0.34 + side * 0.09, -0.06]], 0.006, D));
-            parts.push(P.box(0.12, 0.033, 0.033, side * 0.2, 1.02, 0.33, D));
-        }
-        parts.push(P.box(0.08, 0.045, 0.025, 0, 0.912, -0.265, 0xbc1e11));
-    } else {
-        const wheel = wheelGeometry();
-        parts.push(wheel.clone().translate(0, 0.36, -0.53), wheel.translate(0, 0.36, 0.53));
-    }
-    const F = frameColor;
-    parts.push(P.tube([[0, 0.36, -0.53], [0, 0.78, -0.2]], 0.018, F), P.tube([[0, 0.78, -0.2], [0, 0.84, 0.36]], 0.02, F));
-    parts.push(P.tube([[0, 0.36, -0.53], [0, 0.34, -0.06], [0, 0.84, 0.36]], 0.02, F), P.tube([[0, 0.34, -0.06], [0, 0.78, -0.2], [0, 0.96, -0.24]], 0.018, F));
-    parts.push(P.tube([[0, 0.36, 0.53], [0, 0.86, 0.37], [0, 1.02, 0.33]], 0.018, 0xb8bcc0));
-    parts.push(P.box(0.5, 0.025, 0.025, 0, 1.02, 0.33, D), P.box(0.13, 0.04, 0.26, 0, 0.98, -0.25, D));
-    parts.push(P.cyl(0.09, 0.09, 0.02, rolling ? 0.055 : 0, 0.34, -0.06, 0xb8bcc0, 10, 0, Math.PI / 2));
-    return P.merge(parts);
-}
 
 /** Skate de 80 cm ao longo de x: shape com pontas erguidas, trucks e rodas; topo a 10,5 cm. */
 function skateboardGeometry() {
@@ -162,6 +117,19 @@ function birdGeometry() {
     tail.setAttribute('position', new THREE.Float32BufferAttribute([0.05, 0, -0.26, -0.05, 0, -0.26, 0, 0, -0.44], 3));
     add(tail, () => 0);
     return mergeGeometries(parts);
+}
+
+function footShadowTexture() {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d');
+    const gr = g.createRadialGradient(32, 32, 2, 32, 32, 31);
+    gr.addColorStop(0, 'rgba(0,0,0,0.9)');
+    gr.addColorStop(0.45, 'rgba(0,0,0,0.55)');
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
 }
 
 /** Sorteio fixo por endereço (lugar, pessoa, geração): inteiro + sal → [0, 1). */
@@ -216,6 +184,8 @@ export function createLife(quality) {
     const crowd = new Crowd(nWalk + nSpot + nBike + nDog + nCross + nSkate, low);
     root.add(crowd.root);
     const HAND_R = crowd.joints.findIndex((j) => j.bone.name === 'handR');
+    const FOOT_L = crowd.joints.findIndex((j) => j.bone.name === 'footL');
+    const FOOT_R = crowd.joints.findIndex((j) => j.bone.name === 'footR');
     const HAND_L = crowd.joints.findIndex((j) => j.bone.name === 'handL');
 
     // ---------- elenco: os avatares chegam em paralelo, sem segurar a entrada ----------
@@ -597,6 +567,42 @@ export function createLife(quality) {
     root.add(phones);
     const grip = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.35, Math.PI / 2, 0)).setPosition(0.03, -0.1, 0.035);
 
+    // sombra de contato sob cada pé: o mapa de sombras não resolve os últimos centímetros e o corpo parecia flutuar
+    const feet = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
+        map: footShadowTexture(), transparent: true, opacity: 0.7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8
+    }), low ? 72 : 160);
+    feet.name = 'pes';
+    feet.frustumCulled = false;
+    feet.count = 0;
+    root.add(feet);
+
+    /** Mancha do pé cuja junta (matriz `foot`, a 8,5 cm da sola) está sobre o piso `y`; some a 22 cm do chão. */
+    function tread(foot, y, tilt = null) {
+        const f = foot.elements;
+        const lift = f[13] - y - 0.085;
+        if (lift > 0.22 || lift < -0.2 || feet.count >= feet.instanceMatrix.count) return;
+        const k = 1 - Math.max(0, lift) / 0.22;
+        const a = Math.atan2(f[8], f[10]);
+        q.setFromAxisAngle(up, a);
+        if (tilt) q.premultiply(tilt);
+        feet.setMatrixAt(feet.count++, m.compose(v.set(f[12] + Math.sin(a) * 0.055, y + 0.022, f[14] + Math.cos(a) * 0.055), q, s.set(0.34 * k, 1, 0.54 * k)));
+    }
+
+    const slope = new THREE.Quaternion();
+    const normal = new THREE.Vector3();
+    /** Pés do visitante, com a mancha deitada na inclinação do piso (rampas da pista de skate). */
+    function treadPlayer(player) {
+        const b = player?.human?.bones;
+        if (!b || player.riding || player.seat || player.alt - player.ground > 0.25) return;
+        const { x, cz } = player;
+        normal.set(groundY(x - 0.1, cz) - groundY(x + 0.1, cz), 0.2, groundY(x, cz - 0.1) - groundY(x, cz + 0.1)).normalize();
+        slope.setFromUnitVectors(up, normal);
+        for (const bone of [b.footL, b.footR]) {
+            const f = bone.matrixWorld.elements;
+            tread(bone.matrixWorld, groundY(f[12], unwarpZ(f[12], f[14])), slope);
+        }
+    }
+
     // ---------- vôlei e frescobol ----------
     const games = createGames(crowd, low ? 6 : 24);
     root.add(games.root);
@@ -657,6 +663,12 @@ export function createLife(quality) {
                     const who = address(t.x, t.z);
                     gather(t.x, 0.6, fx);
                     place(ROSTER.players, who, hash(who, 64) < 0.5 ? 'hips' : 'idle', t.x + 0.4, t.y + 0.03, t.z + 0.35, 0, 0, true, true, false, warpZ(t.x, t.z) + 0.35);
+                }
+                if (sector.x0 <= ANGLERS[0].x && ANGLERS[0].x < sector.x0 + SECTOR) for (const a of ANGLERS) {
+                    if (!within(a.x)) continue;
+                    const who = address(a.x, a.z);
+                    gather(a.x, 0.5, fx);
+                    place(ROSTER.seated, who, 'idle', a.x, LAND_Y, unwarpZ(a.x, a.z), a.out > 0 ? 0 : Math.PI, 0, true, false, false, a.z);
                 }
                 for (const k of kiosks || []) {
                     if (!within(k.x)) continue;
@@ -1020,6 +1032,8 @@ export function createLife(quality) {
         }
 
         crowd.begin();
+        feet.count = 0;
+        treadPlayer(player);
         frame++;
         bodies.length = 0;
         leashCount = 0;
@@ -1113,6 +1127,7 @@ export function createLife(quality) {
             notice(w.h, w.yaw, w.x, z, player);
             crowd.write(w.h);
             crowd.show(w.h, distance, casts);
+            if (distance < 32) for (const j of [FOOT_L, FOOT_R]) tread(crowd.joints[j].world, o.position.y);
             if (w.dog) walkDog(w, t, dt, distance, casts);
         }
         leashGeo.setDrawRange(0, leashCount * 8);
@@ -1136,6 +1151,7 @@ export function createLife(quality) {
             if (p.mode !== 'lie' && p.mode !== 'phone' && p.mode !== 'play') notice(p.h, p.ry, p.x, p.z, player);
             crowd.write(p.h);
             crowd.show(p.h, distance, casts);
+            if (distance < 32 && !p.water) for (const j of [FOOT_L, FOOT_R]) tread(crowd.joints[j].world, p.y);
             if (p.game) games.hold(p, crowd.joints[HAND_R].world);
             if (p.mode === 'phone' && phoneCount < phones.instanceMatrix.count && distance < 40 && takeOf('phone', p.sex, p.who >>> 0)) {
                 phones.setMatrixAt(phoneCount++, m.multiplyMatrices(crowd.joints[HAND_R].world, grip));
@@ -1183,6 +1199,8 @@ export function createLife(quality) {
         }
         crossStreet(t, dt, ctx, maxDist);
         rideBoards(t, dt);
+        feet.instanceMatrix.needsUpdate = feet.count > 0;
+        feet.visible = feet.count > 0;
         bikes.count = nb;
         bikes.visible = nb > 0;
         bikes.instanceMatrix.needsUpdate = bikes.instanceColor.needsUpdate = true;

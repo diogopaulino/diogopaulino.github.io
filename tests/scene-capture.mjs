@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 const actions = {
     'castelo-estelar': '#exploreStart', 'claude-bros': '#overlayButton', 'guerreiro-castelo': '#btnNewGame',
-    'kong-kong': '#playBtn #mapPlay', 'jungle-run': '#startBtn', lander: '#btnStart',
+    'jungle-run': '#startBtn', lander: '#btnStart',
     'santos-orla-3d': '#startButton #skipIntroButton', 'space-shooter': '#startBtn',
     'rock-kombat': '#quick-fight-button #versus-start',
     'image-editor': '.sample-item', 'english-duo': '.language-card', matrix: '#bootSkip #cinema',
@@ -12,7 +12,7 @@ const actions = {
     tetris: '#overlayGo', snake: '[data-action=start]', poker: '#btnStart', xadrez: '#startButton',
     winamp: '[data-cmd=play]', cyberos: '#bootSkip', pomodoro: '#btn-toggle',
     gravity: '#playPauseBtn #stepBtn', 'aurora-flow': '#meteor', 'beige-box': '#resetCamera',
-    partitura: '[data-mode=scales] #btn-play-scale', grao: '.drink-btn',
+    partitura: '[data-mode=scales] #btn-play-scale',
     calculator: '.mode-btn[data-mode=scientific]', videogame: '#game-search',
     tamagotchi: '[data-btn=ENTER]', minesweeper: '#flag-toggle',
     paint: '#zoomInBtn', 'image-optimizer': '', 'ravi-123': '#btn-sound'

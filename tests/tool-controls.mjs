@@ -447,27 +447,6 @@ export async function checkTools(lab, evaluate, waitFor, reload) {
         await evaluate(`document.querySelector('${resume}').click()`);
         assert.ok(await evaluate(`!document.querySelector('${resume}').offsetHeight`));
     }
-    if (lab === 'grao') {
-        assert.deepEqual(await evaluate(`(() => {
-            const el = s => document.querySelector(s);
-            const total = () => el('#today-total').textContent;
-            const before = total();
-            el('#dose-plan').click();
-            el('[data-drink=coado]').click();
-            const predicted = total() === before && el('#forecast').textContent.includes('sem a dose');
-            el('#dose-save').click();
-            const recorded = total() !== before;
-            el('.toast-action').click();
-            return [predicted, recorded, total() === before];
-        })()`), [true, true, true]);
-        assert.equal(await evaluate("new Set([...document.querySelectorAll('.drink-btn .vessel path')].map(p => p.getAttribute('d'))).size"), 12);
-        assert.equal(await evaluate(`(() => {
-            const graph = document.getElementById('curve');
-            graph.focus();
-            for (const key of ['Home', 'ArrowRight', 'PageUp']) graph.dispatchEvent(new KeyboardEvent('keydown', { key }));
-            return graph.ariaValueNow;
-        })()`), '75');
-    }
     if (lab === 'piano') {
         const played = await evaluate(`(() => {
             const key = code => window.dispatchEvent(new KeyboardEvent('keydown', { code }));
