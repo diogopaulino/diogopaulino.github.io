@@ -1,0 +1,873 @@
+{
+ "oak": {
+  "c": "ffffff",
+  "t": "oak",
+  "s": 1.6,
+  "r": 0.42,
+  "n": 0.35
+ },
+ "oak_carved": {
+  "c": "f2d9b8",
+  "t": "oak",
+  "s": 0.9,
+  "r": 0.46,
+  "n": 0.5
+ },
+ "mahogany": {
+  "c": "ffffff",
+  "t": "mahogany",
+  "s": 1.6,
+  "r": 0.34,
+  "n": 0.3
+ },
+ "walnut": {
+  "c": "ffffff",
+  "t": "walnut",
+  "s": 1.5,
+  "r": 0.4,
+  "n": 0.3
+ },
+ "teak": {
+  "c": "c99c72",
+  "t": "oak",
+  "s": 1.2,
+  "r": 0.55,
+  "n": 0.5
+ },
+ "pine": {
+  "c": "f6e2c0",
+  "t": "oak",
+  "s": 1.4,
+  "r": 0.5,
+  "n": 0.4
+ },
+ "white": {
+  "c": "ece8dc",
+  "r": 0.38
+ },
+ "white_matte": {
+  "c": "e9e5da",
+  "r": 0.82
+ },
+ "ceiling": {
+  "c": "f0ede4",
+  "r": 0.85
+ },
+ "grey_paint": {
+  "c": "8e9394",
+  "r": 0.5
+ },
+ "gold": {
+  "c": "d8a94e",
+  "r": 0.3,
+  "m": 1
+ },
+ "brass": {
+  "c": "c79a4b",
+  "r": 0.24,
+  "m": 1
+ },
+ "bronze": {
+  "c": "7d5a33",
+  "r": 0.36,
+  "m": 1
+ },
+ "silver": {
+  "c": "cfcfca",
+  "r": 0.2,
+  "m": 1
+ },
+ "iron": {
+  "c": "1b1b1d",
+  "r": 0.5,
+  "m": 0.6
+ },
+ "wrought": {
+  "c": "17140f",
+  "r": 0.42,
+  "m": 0.7
+ },
+ "steel": {
+  "c": "74787b",
+  "r": 0.38,
+  "m": 0.9
+ },
+ "steel_dark": {
+  "c": "34383b",
+  "r": 0.5,
+  "m": 0.75,
+  "t": "plates",
+  "s": 5,
+  "n": 0.7
+ },
+ "plates_white": {
+  "c": "dcd8cc",
+  "r": 0.55,
+  "t": "plates",
+  "s": 5,
+  "n": 0.6
+ },
+ "plates_grey": {
+  "c": "5c6163",
+  "r": 0.6,
+  "t": "plates",
+  "s": 5,
+  "n": 0.8
+ },
+ "tread": {
+  "c": "ffffff",
+  "t": "tread",
+  "s": 1.2,
+  "r": 0.6,
+  "m": 0.5,
+  "n": 1
+ },
+ "coal": {
+  "c": "0d0d0f",
+  "r": 0.42
+ },
+ "marble": {
+  "c": "ffffff",
+  "t": "marble",
+  "s": 1.6,
+  "r": 0.2
+ },
+ "marble_red": {
+  "c": "ffffff",
+  "t": "marble_red",
+  "s": 1.0,
+  "r": 0.2
+ },
+ "lino_stairs": {
+  "c": "ffffff",
+  "t": "lino_stairs",
+  "s": 2.1,
+  "r": 0.24,
+  "n": 0.4
+ },
+ "lino_dining": {
+  "c": "ffffff",
+  "t": "lino_dining",
+  "s": 1.3,
+  "r": 0.36
+ },
+ "lino_smoke": {
+  "c": "ffffff",
+  "t": "lino_smoke",
+  "s": 1.6,
+  "r": 0.3,
+  "n": 0.4
+ },
+ "lino_blue": {
+  "c": "ffffff",
+  "t": "lino_blue",
+  "s": 1.8,
+  "r": 0.35,
+  "n": 0.4
+ },
+ "lino_buff": {
+  "c": "ffffff",
+  "t": "lino_buff",
+  "s": 1.8,
+  "r": 0.4,
+  "n": 0.4
+ },
+ "lino_bw": {
+  "c": "ffffff",
+  "t": "lino_bw",
+  "s": 1.8,
+  "r": 0.28,
+  "n": 0.4
+ },
+ "lino_red": {
+  "c": "7a3226",
+  "r": 0.42
+ },
+ "planks": {
+  "c": "ffffff",
+  "t": "planks",
+  "s": 2.03,
+  "r": 0.75,
+  "n": 0.7
+ },
+ "tile_turk": {
+  "c": "ffffff",
+  "t": "tile_turk",
+  "s": 0.8,
+  "r": 0.16,
+  "n": 0.8
+ },
+ "tile_floor": {
+  "c": "ffffff",
+  "t": "tile_floor",
+  "s": 1.6,
+  "r": 0.3,
+  "n": 0.6
+ },
+ "tile_white": {
+  "c": "ffffff",
+  "t": "tile_white",
+  "s": 1.0,
+  "r": 0.16,
+  "n": 0.8
+ },
+ "carpet_red": {
+  "c": "ffffff",
+  "t": "carpet_red",
+  "s": 1.05,
+  "r": 1,
+  "n": 0.6
+ },
+ "carpet_green": {
+  "c": "ffffff",
+  "t": "carpet_green",
+  "s": 1.05,
+  "r": 1,
+  "n": 0.6
+ },
+ "carpet_rose": {
+  "c": "ffffff",
+  "t": "carpet_rose",
+  "s": 1.05,
+  "r": 1,
+  "n": 0.6
+ },
+ "carpet_blue": {
+  "c": "ffffff",
+  "t": "carpet_blue",
+  "s": 1.05,
+  "r": 1,
+  "n": 0.6
+ },
+ "velvet_green": {
+  "c": "4d6b45",
+  "t": "velvet",
+  "s": 0.7,
+  "r": 0.9,
+  "n": 0.6
+ },
+ "velvet_red": {
+  "c": "8a2a2c",
+  "t": "velvet",
+  "s": 0.7,
+  "r": 0.9,
+  "n": 0.6
+ },
+ "velvet_rose": {
+  "c": "c98f8b",
+  "t": "jacquard",
+  "s": 0.5,
+  "r": 0.8,
+  "n": 0.6
+ },
+ "leather_green": {
+  "c": "3f5a45",
+  "t": "leather",
+  "s": 0.8,
+  "r": 0.42,
+  "n": 0.7
+ },
+ "leather_red": {
+  "c": "6e2320",
+  "t": "leather",
+  "s": 0.8,
+  "r": 0.4,
+  "n": 0.7
+ },
+ "linen": {
+  "c": "ffffff",
+  "t": "linen",
+  "s": 0.6,
+  "r": 0.9,
+  "n": 0.5
+ },
+ "blanket": {
+  "c": "a5423a",
+  "t": "velvet",
+  "s": 0.5,
+  "r": 1,
+  "n": 0.8
+ },
+ "curtain_green": {
+  "c": "5f8058",
+  "t": "velvet",
+  "s": 0.8,
+  "r": 0.9,
+  "n": 0.6
+ },
+ "curtain_red": {
+  "c": "7a2328",
+  "t": "velvet",
+  "s": 0.8,
+  "r": 0.9,
+  "n": 0.6
+ },
+ "curtain_rose": {
+  "c": "d3a19c",
+  "t": "jacquard",
+  "s": 0.7,
+  "r": 0.8,
+  "n": 0.5
+ },
+ "damask_gold": {
+  "c": "d6b27a",
+  "t": "damask",
+  "s": 0.5,
+  "r": 0.7
+ },
+ "damask_green": {
+  "c": "7f9470",
+  "t": "damask",
+  "s": 0.5,
+  "r": 0.7
+ },
+ "damask_red": {
+  "c": "9a3b3a",
+  "t": "damask",
+  "s": 0.5,
+  "r": 0.7
+ },
+ "turk_red": {
+  "c": "7c2a22",
+  "r": 0.7
+ },
+ "wicker": {
+  "c": "f4efff",
+  "t": "wicker",
+  "s": 0.12,
+  "r": 0.6,
+  "n": 1
+ },
+ "wicker_green": {
+  "c": "a8bd90",
+  "t": "wicker",
+  "s": 0.12,
+  "r": 0.6,
+  "n": 1
+ },
+ "porcelain": {
+  "c": "f3f1ea",
+  "r": 0.14
+ },
+ "porcelain_blue": {
+  "c": "3a5680",
+  "r": 0.16
+ },
+ "crystal": {
+  "c": "ffffff",
+  "r": 0.05,
+  "g": 0.32
+ },
+ "glass": {
+  "c": "cfe0e2",
+  "r": 0.05,
+  "g": 0.12
+ },
+ "mirror": {
+  "c": "e6e6e2",
+  "r": 0.03,
+  "m": 1
+ },
+ "leaf": {
+  "c": "3b5a2a",
+  "r": 0.55,
+  "ds": 1
+ },
+ "leaf_ivy": {
+  "c": "35522a",
+  "r": 0.5,
+  "ds": 1
+ },
+ "trunk": {
+  "c": "5a452e",
+  "r": 0.9
+ },
+ "soil": {
+  "c": "2a2018",
+  "r": 1
+ },
+ "paper": {
+  "c": "eee6d0",
+  "r": 0.9
+ },
+ "bakelite": {
+  "c": "141210",
+  "r": 0.28
+ },
+ "copper": {
+  "c": "b5663c",
+  "r": 0.3,
+  "m": 1
+ },
+ "water": {
+  "c": "2f8f8c",
+  "r": 0.03,
+  "g": 0.55
+ },
+ "rubber": {
+  "c": "1a1a1a",
+  "r": 0.7
+ },
+ "saddle": {
+  "c": "8a5630",
+  "t": "leather",
+  "s": 0.6,
+  "r": 0.45,
+  "n": 0.6
+ },
+ "clock": {
+  "c": "ffffff",
+  "t": "clock",
+  "s": 1,
+  "r": 0.35
+ },
+ "leaded": {
+  "c": "ffffff",
+  "t": "leaded",
+  "s": 1,
+  "e": 2.3
+ },
+ "stained": {
+  "c": "ffffff",
+  "t": "stained",
+  "s": 1,
+  "e": 2.1
+ },
+ "daylight": {
+  "c": "dce8f2",
+  "e": 6
+ },
+ "milkglass": {
+  "c": "fff1d8",
+  "e": 3.4
+ },
+ "bulb": {
+  "c": "ffe2b0",
+  "e": 16
+ },
+ "shade_rose": {
+  "c": "ffb38a",
+  "e": 3.2
+ },
+ "shade_cream": {
+  "c": "ffd9a0",
+  "e": 3.4
+ },
+ "fire": {
+  "c": "ff8a2a",
+  "t": "fire_bed",
+  "s": 1,
+  "e": 7
+ },
+ "ember": {
+  "c": "ff4a10",
+  "e": 5
+ },
+ "night": {
+  "c": "05070c",
+  "r": 0.05
+ },
+ "milkglass_dome": {
+  "c": "fff0d2",
+  "t": "domeglass",
+  "s": 1,
+  "e": 3.2
+ },
+ "milkglass_soft": {
+  "c": "ffe8c4",
+  "e": 1.3
+ },
+ "velvet_blue": {
+  "c": "3d5270",
+  "t": "velvet",
+  "s": 0.7,
+  "r": 0.9,
+  "n": 0.6
+ },
+ "canvas_sea": {
+  "c": "ffffff",
+  "t": "sea_paint",
+  "s": 1,
+  "r": 0.45
+ },
+ "ph_ArmChair_01": {
+  "c": "b9c9a0",
+  "t": "ph_ArmChair_01",
+  "s": 1,
+  "r": 1,
+  "n": 1,
+  "m": 0.89,
+  "arm": 1
+ },
+ "ph_Chandelier_02": {
+  "c": "ffffff",
+  "t": "ph_Chandelier_02",
+  "s": 1,
+  "r": 1,
+  "n": 1,
+  "m": 0.89,
+  "arm": 1
+ },
+ "ph_Chandelier_03": {
+  "c": "ffffff",
+  "t": "ph_Chandelier_03",
+  "s": 1,
+  "r": 1,
+  "n": 1,
+  "m": 0.89,
+  "arm": 1
+ },
+ "ph_ClassicNightstand_01": {
+  "c": "ffffff",
+  "t": "ph_ClassicNightstand_01",
+  "s": 1,
+  "r": 1,
+  "n": 1,
+  "m": 0.89,
+  "arm": 1
+ },
+ "ph_GreenChair_01": {
+  "c": "ffffff",
+  "t": "ph_GreenChair_01",
+  "s": 1,
+  "r": 1,
+  "n": 1,
+  "m": 0.89,
+  "arm": 1
+ },
+ "ph_Sofa_01": {
+  "c": "a8bf92",
+  "t": "ph_Sofa_01",
+  "s": 1,
+  "r": 1,
+  "n": 1,
+  "m": 0.89,
+  "arm": 1
+ },
+ "ph_book_encyclopedia_set_01_1": {
+  "c": "ffffff",
+  "t": "ph_book_encyclopedia_set_01_1",
+  "s": 1,
+  "r": 0.55,
+  "n": 1
+ },
+ "ph_book_encyclopedia_set_01": {
+  "c": "ffffff",
+  "t": "ph_book_encyclopedia_set_01",
+  "s": 1,
+  "r": 1,
+  "n": 1,
+  "m": 0.89,
+  "arm": 1
+ },
+ "ph_fancy_picture_frame_01_1": {
+  "c": "ffffff",
+  "t": "ph_fancy_picture_frame_01_1",
+  "s": 1,
+  "r": 0.55,
+  "n": 1
+ },
+ "ph_fancy_picture_frame_01": {
+  "c": "ffffff",
+  "t": "ph_fancy_picture_frame_01",
+  "s": 1,
+  "r": 0.55,
+  "n": 1
+ },
+ "ph_mantel_clock_01_1": {
+  "c": "ffffff",
+  "t": "ph_mantel_clock_01_1",
+  "s": 1,
+  "r": 1,
+  "n": 1,
+  "m": 0.89,
+  "arm": 1
+ },
+ "ph_mantel_clock_01": {
+  "c": "ffffff",
+  "t": "ph_mantel_clock_01",
+  "s": 1,
+  "r": 1,
+  "n": 1,
+  "m": 0.89,
+  "arm": 1
+ },
+ "ph_ornate_mirror_01": {
+  "c": "ffffff",
+  "t": "ph_ornate_mirror_01",
+  "s": 1,
+  "r": 1,
+  "n": 1,
+  "m": 0.89,
+  "arm": 1
+ },
+ "ph_potted_plant_02_1": {
+  "c": "ffffff",
+  "t": "ph_potted_plant_02_1",
+  "s": 1,
+  "r": 0.55,
+  "n": 1,
+  "ds": 1,
+  "cut": 1
+ },
+ "ph_potted_plant_02": {
+  "c": "ffffff",
+  "t": "ph_potted_plant_02",
+  "s": 1,
+  "r": 0.55,
+  "n": 1
+ },
+ "ph_round_wooden_table_01": {
+  "c": "ffffff",
+  "t": "ph_round_wooden_table_01",
+  "s": 1,
+  "r": 1,
+  "n": 1,
+  "m": 0.89,
+  "arm": 1
+ },
+ "ph_side_table_01": {
+  "c": "ffffff",
+  "t": "ph_side_table_01",
+  "s": 1,
+  "r": 1,
+  "n": 1,
+  "m": 0.89,
+  "arm": 1
+ },
+ "ph_sofa_02": {
+  "c": "ffffff",
+  "t": "ph_sofa_02",
+  "s": 1,
+  "r": 1,
+  "n": 1,
+  "m": 0.89,
+  "arm": 1
+ },
+ "ph_tea_set_01": {
+  "c": "ffffff",
+  "t": "ph_tea_set_01",
+  "s": 1,
+  "r": 1,
+  "n": 1,
+  "m": 0.89,
+  "arm": 1
+ },
+ "ph_vintage_suitcase_1": {
+  "c": "ffffff",
+  "t": "ph_vintage_suitcase_1",
+  "s": 1,
+  "r": 1,
+  "n": 1,
+  "m": 0.89,
+  "arm": 1
+ },
+ "ph_vintage_suitcase": {
+  "c": "ffffff",
+  "t": "ph_vintage_suitcase",
+  "s": 1,
+  "r": 1,
+  "n": 1,
+  "m": 0.89,
+  "arm": 1
+ },
+ "ph_Chandelier_02_1": {
+  "c": "ffffff",
+  "r": 0.05,
+  "g": 0.3
+ },
+ "ph_Chandelier_03_1": {
+  "c": "ffffff",
+  "r": 0.05,
+  "g": 0.35
+ },
+ "sea_view": {
+  "c": "cfe2f0",
+  "t": "sea_view",
+  "s": 1,
+  "e": 2.6
+ },
+ "canvas_ship": {
+  "c": "ffffff",
+  "t": "canvas_ship",
+  "s": 1,
+  "r": 0.5
+ },
+ "canvas_map": {
+  "c": "ffffff",
+  "t": "canvas_map",
+  "s": 1,
+  "r": 0.5
+ },
+ "green_baize": {
+  "c": "2f5a3a",
+  "t": "velvet",
+  "s": 0.5,
+  "r": 1
+ },
+ "tile_pool": {
+  "c": "a8cfd6",
+  "t": "tile_white",
+  "s": 1.0,
+  "r": 0.14,
+  "n": 0.8
+ },
+ "tapestry": {
+  "c": "ffffff",
+  "t": "tapestry",
+  "s": 0.62,
+  "r": 0.95,
+  "n": 0.6
+ },
+ "tapestry_green": {
+  "c": "8fa06c",
+  "t": "tapestry",
+  "s": 0.62,
+  "r": 0.7,
+  "n": 0.6
+ },
+ "tapestry_rose": {
+  "c": "f0d4c8",
+  "t": "tapestry",
+  "s": 0.62,
+  "r": 0.95,
+  "n": 0.6
+ },
+ "tapestry_blue": {
+  "c": "9fb0c0",
+  "t": "tapestry",
+  "s": 0.62,
+  "r": 0.95,
+  "n": 0.6
+ },
+ "carpet_lounge": {
+  "c": "ffffff",
+  "t": "carpet_lounge",
+  "s": 1.7,
+  "r": 1,
+  "n": 0.6
+ },
+ "carpet_rest": {
+  "c": "ffffff",
+  "t": "carpet_rest",
+  "s": 1.6,
+  "r": 1,
+  "n": 0.6
+ },
+ "tapestry_hunt": {
+  "c": "ffffff",
+  "t": "tapestry_hunt",
+  "s": 1,
+  "r": 1
+ },
+ "plaster": {
+  "c": "f3efe4",
+  "r": 0.8
+ },
+ "plaster_gilt": {
+  "c": "c9a35c",
+  "r": 0.42,
+  "m": 0.75
+ },
+ "walnut_light": {
+  "c": "ffffff",
+  "t": "walnut_light",
+  "s": 1.5,
+  "r": 0.4,
+  "n": 0.3
+ },
+ "mop": {
+  "c": "e6e2d8",
+  "r": 0.18,
+  "m": 0.2
+ },
+ "marble_grey": {
+  "c": "aab4ad",
+  "t": "marble",
+  "s": 1.2,
+  "r": 0.22
+ },
+ "curtain_fawn": {
+  "c": "d9c39a",
+  "t": "jacquard",
+  "s": 0.7,
+  "r": 0.75,
+  "n": 0.5
+ },
+ "leaded_oval": {
+  "c": "ffffff",
+  "t": "leaded_oval",
+  "s": 1,
+  "e": 1.9
+ },
+ "rug": {
+  "c": "ffffff",
+  "t": "rug",
+  "s": 1,
+  "r": 0.9
+ },
+ "fringe": {
+  "c": "cbb99a",
+  "r": 0.95
+ },
+ "table_top": {
+  "c": "e4dcc8",
+  "t": "marble",
+  "s": 1.0,
+  "r": 0.3
+ },
+ "gold_dull": {
+  "c": "a8803e",
+  "r": 0.5
+ },
+ "turk_blue": {
+  "c": "2c5a6e",
+  "r": 0.6
+ },
+ "couch_red": {
+  "c": "8a4636",
+  "t": "velvet",
+  "s": 0.8,
+  "r": 0.85,
+  "n": 0.6
+ },
+ "canvas_cloth": {
+  "c": "a89878",
+  "r": 0.9
+ },
+ "shade_amber": {
+  "c": "ffd08a",
+  "e": 1.6
+ },
+ "tile_paisley": {
+  "c": "ffffff",
+  "t": "tile_paisley",
+  "s": 0.62,
+  "r": 0.22
+ },
+ "tile_band": {
+  "c": "ffffff",
+  "t": "tile_band",
+  "s": 1,
+  "r": 0.2
+ },
+ "tile_quatre": {
+  "c": "ffffff",
+  "t": "tile_quatre",
+  "s": 1.2,
+  "r": 0.25
+ },
+ "floor_polish": {
+  "c": "b9875c",
+  "t": "planks",
+  "s": 1.4,
+  "r": 0.28,
+  "n": 0.4
+ },
+ "linen_stripe": {
+  "c": "dfe3cf",
+  "t": "linen",
+  "s": 0.5,
+  "r": 0.85
+ }
+}
