@@ -14,7 +14,7 @@ import { createSky, GLSL_SKY_LUT } from '../../shared/gfx/sky.js';
 import { createOcean } from '../../shared/gfx/ocean.js';
 import { fbm2, seeded } from '../../shared/gfx/core.js';
 import { landHeight, coastA, coastB, DEPTH_GLSL } from './relief.js';
-import { terrainMaterial, plantTrees } from './forest.js';
+import { terrainMaterial, plantTrees, updateTrees, TREE } from './forest.js';
 
 export { landHeight, DEPTH_GLSL };
 
@@ -222,14 +222,15 @@ export function createWorld(ctx) {
     const clouds = createClouds(sky, scene, tier);
 
     // ---------- relevo ----------
+    // dossel do mangue na margem oposta: a malha sobe à altura das copas
+    const canopy = (x, z) => { const d = coastB(z) - x; return d > 24 ? Math.min(1, (d - 24) / 20) * (4.2 + 4 * fbm2(x / 26, z / 26, 2, 0, 17)) : 0; };
     const mat = terrainMaterial();
     const NEAR = { x0: -1500, x1: 1700, z0: -1700, z1: 1900 };
     const step = { low: 40, medium: 20, high: 14 }[tier];
     const terrain = heightMesh(
         span(NEAR.x0, NEAR.x1, Math.round((NEAR.x1 - NEAR.x0) / step)),
         span(NEAR.z0, NEAR.z1, Math.round((NEAR.z1 - NEAR.z0) / step)), mat,
-        // dossel do mangue na margem oposta: a malha sobe à altura das copas
-        (x, z) => { const d = coastB(z) - x; return d > 24 ? Math.min(1, (d - 24) / 20) * (4.2 + 4 * fbm2(x / 26, z / 26, 2, 0, 17)) : 0; });
+        canopy);
     terrain.name = 'terreno-perto';
     const n = { low: 96, medium: 150, high: 210 }[tier];
     const warped = (d) => { const u = d / 15300; return 15300 * (0.16 * u + 0.84 * u * u * u); };
@@ -241,29 +242,31 @@ export function createWorld(ctx) {
 
     // ---------- mata ----------
     const rnd = seeded(77);
-    const count = { low: 900, medium: 3000, high: 6000 }[tier];
+    const count = { low: 5000, medium: 14000, high: 26000 }[tier];
     const trees = [];
-    for (let guard = 0; trees.length < count && guard < count * 12; guard++) {
-        const x = 240 + rnd() * 1150;
-        const z = -900 + rnd() * 2300;
+    for (let guard = 0; trees.length < count && guard < count * 9; guard++) {
+        const x = 230 + rnd() * 1250;
+        const z = -1000 + rnd() * 2500;
         const h = landHeight(x, z);
-        if (h < 9 || fbm2(x / 140, z / 140, 3, 0, 61) < 0.42) continue;
-        trees.push({ x, y: h - 1.6, z, s: 3.2 + rnd() * 3.4, sy: 0.9 + rnd() * 0.5 });
+        if (h < 7 || fbm2(x / 140, z / 140, 3, 0, 61) < 0.33) continue;
+        const k = rnd();
+        if (k < 0.14) trees.push({ x, y: h - 0.8, z, s: 7 + rnd() * 5, kind: TREE.palmeira });
+        else trees.push({ x, y: h - 2.2, z, s: 7.5 + rnd() * 7, sy: 1.05 + rnd() * 0.35, kind: k < 0.6 ? TREE.canela : TREE.figueira });
     }
-    scene.add(plantTrees(trees, { cards: tier === 'low' ? 14 : 22, seed: 5 }));
+    scene.add(plantTrees(trees, { seed: 5 }));
     const mangrove = [];
-    const gap = { low: 9, medium: 5, high: 3.6 }[tier];
+    const gap = { low: 4.5, medium: 2.6, high: 1.8 }[tier];
+    const mangue = (x, z, k) => mangrove.push({ x, y: Math.max(0, landHeight(x, z)) - 0.5, z, s: 5 + rnd() * 4 + k, sy: 1.05 + rnd() * 0.4, kind: rnd() < 0.05 ? TREE.palmeira : TREE.mangue });
     for (let z = -1500; z < 1300; z += gap) {
-        for (let r = 0; r < 3; r++) {
-            const x = coastB(z) - 6 - r * 9 - rnd() * 9 - Math.max(0, (fbm2(z / 150, 3.7, 3, 0, 41) - 0.5) * 46);
-            mangrove.push({ x, y: Math.max(0, landHeight(x, z)) - 0.6, z: z + rnd() * gap, s: 2.4 + rnd() * 2 + r * 0.5, sy: 1.1 + rnd() * 0.4 });
-        }
-        if (z < -480) {
-            const x = coastA(z) + 8 + rnd() * 26;
-            mangrove.push({ x, y: Math.max(0, landHeight(x, z)) - 0.6, z, s: 2.4 + rnd() * 2.4, sy: 1.1 });
-        }
+        for (let r = 0; r < 3; r++) mangue(coastB(z) - 5 - r * 8 - rnd() * 8 - Math.max(0, (fbm2(z / 150, 3.7, 3, 0, 41) - 0.5) * 46), z + rnd() * gap, r * 1.2);
+        if (z < -480) mangue(coastA(z) + 8 + rnd() * 26, z, 0);
     }
-    scene.add(plantTrees(mangrove, { cards: tier === 'low' ? 10 : 14, hue: 84, seed: 9 }));
+    for (let i = { low: 1500, medium: 5000, high: 10000 }[tier]; i > 0; i--) {
+        const z = -1500 + rnd() * 2800;
+        const x = coastB(z) - 34 - rnd() * rnd() * 900;
+        mangrove.push({ x, y: landHeight(x, z) + canopy(x, z) - 3.4, z, s: 7 + rnd() * 6, sy: 1 + rnd() * 0.3, kind: rnd() < 0.08 ? TREE.palmeira : TREE.mangue });
+    }
+    scene.add(plantTrees(mangrove, { seed: 9 }));
 
     // ---------- estuário ----------
     const ocean = createOcean({
@@ -298,6 +301,7 @@ export function createWorld(ctx) {
         },
         update(t, dt) {
             sky.update(t, dt);
+            updateTrees(t);
             clouds.update(t);
         },
         /** Depois da câmera e dos objetos do quadro. */

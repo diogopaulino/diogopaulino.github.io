@@ -29,7 +29,7 @@ export function configureSurfaces(renderer, tier) {
 /** Resolve quando todos os mapas pedidos até aqui estão na memória. */
 export const surfacesReady = () => Promise.all(pending);
 
-function load(file, srgb) {
+function load(file, srgb, max = limit) {
     if (cache.has(file)) return cache.get(file);
     const t = new THREE.Texture();
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -40,7 +40,7 @@ function load(file, srgb) {
     pending.push(fetch(new URL(file, DIR))
         .then((r) => { if (!r.ok) throw new Error(`${file} ${r.status}`); return r.blob(); })
         .then((b) => createImageBitmap(b, opt))
-        .then((img) => (img.width > limit ? createImageBitmap(img, { colorSpaceConversion: 'none', premultiplyAlpha: 'none', resizeWidth: limit, resizeHeight: limit, resizeQuality: 'high' }) : img))
+        .then((img) => (img.width > max ? createImageBitmap(img, { colorSpaceConversion: 'none', premultiplyAlpha: 'none', resizeWidth: max, resizeHeight: Math.round(img.height * max / img.width), resizeQuality: 'high' }) : img))
         .then((img) => { t.image = img; t.flipY = false; t.needsUpdate = true; })
         .catch((err) => {
             console.warn('[santos-1908] textura', err.message);

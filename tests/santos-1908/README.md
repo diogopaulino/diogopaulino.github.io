@@ -7,6 +7,7 @@ Os arquivos de `labs/santos-1908/assets/` saem destes scripts. O site não depen
 | `assets/people/` | `build_people.py` + `build_clips.py` + `pack.mjs` | 22 figuras com corpo anatômico, roupa de época, atlas de textura e 23 clipes de movimento |
 | `assets/tex/` | `surfaces.py` | Tijolo, granito, zinco, costado rebitado, juta, convés, telhas e cal, em mapas PBR que se repetem |
 | `assets/relevo.png` | `relief.py` | Relevo real de 31 × 31 km em volta do porto |
+| `assets/arvores.webp`, `assets/arvores_luz.webp` | `trees.py` | 16 árvores crescidas galho a galho (mata, palmeira, mangue), com a luz gravada em seis direções |
 | `assets/nuvens.webp` | `clouds.py` | Panorama de nuvens volumétricas com o sol de 18 de junho, 9h30 |
 
 ## Fontes
@@ -28,6 +29,7 @@ Python 3.11+ com `numpy scipy pillow trimesh embreex` e Node com `meshoptimizer`
 ```bash
 python3 -I tests/santos-1908/surfaces.py labs/shared/assets/tex labs/santos-1908/assets/tex
 python3 -I tests/santos-1908/clouds.py labs/santos-1908/assets/nuvens.webp
+python3 -I tests/santos-1908/trees.py labs/santos-1908/assets
 python3 -I tests/santos-1908/relief.py --list            # tiles z/x/y a baixar de elevation-tiles-prod/terrarium
 python3 -I tests/santos-1908/relief.py <tiles> labs/santos-1908/assets/relevo.png
 python3 tests/santos-1908/build_people.py <mpfb2/src/mpfb/data> <humanforge/assets/human> <makehuman/data/eyes/low-poly> <bruto>
