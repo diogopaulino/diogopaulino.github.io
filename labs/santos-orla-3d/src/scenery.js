@@ -2,26 +2,26 @@
  * Tráfego da baía e do canal do porto, em posição real (x = s − S0, z = n − N0):
  *   - navios fundeados ao largo. O fundeadouro real fica a ~10 km da praia (inventário),
  *     além do alcance da câmera: aqui eles ficam de 2,4 a 4,7 km, na névoa (ESTIMATIVA);
- *   - um porta-contêineres entrando e um graneleiro saindo pelo canal do porto, entre a
- *     Ponta da Praia e a Ilha de Santo Amaro. A rota passa pelo meio do canal medido no
- *     mapa (cais de Santos em z ≈ 10–70, costa do Guarujá em z ≈ 400–560); velocidade de
- *     5,5 m/s (≈ 11 nós) é estimativa;
+ *   - pelo canal do porto, entre a Ponta da Praia e a Ilha de Santo Amaro, um porta-contêineres
+ *     entra com dois rebocadores e a lancha da praticagem, um graneleiro sai carregado e um
+ *     cruzeiro sai atrás. A rota passa pelo meio do canal medido no mapa (cais de Santos em
+ *     z ≈ 10–70, costa do Guarujá em z ≈ 400–560); velocidade de 5,5 m/s (≈ 11 nós) é estimativa.
+ *     Malha dos navios em navios.js: a de perto até 1,9 km, a simples dali em diante;
  *   - veleiros na enseada, de 150 a 700 m da arrebentação;
  *   - balsa Santos–Guarujá: sai da gaveta entre os dois píeres do terminal (REAL.piers,
  *     "Terminal de Balsas") e encosta no atracadouro que a costa do mapa mostra em Vicente
- *     de Carvalho, 378 m adiante. Uma segunda balsa fica atracada na gaveta ao lado. Casco de
- *     13,2 × 44 m com duas filas de carros: proporção da FB-18 (32 veículos), medidas
- *     ESTIMADAS. Ciclo de 190 s: 76 s de travessia (5 m/s), 19 s atracada em cada margem.
+ *     de Carvalho, 378 m adiante. Uma segunda balsa fica atracada na gaveta ao lado. Casco nas
+ *     medidas da FB-18 (48 × 15 m). Ciclo de 190 s: 76 s de travessia (5 m/s), 19 s atracada em cada margem.
  *     A balsa espera na margem enquanto um navio cruza a rota.
  * Relevo, ilhas e a costa do Guarujá ficam em hills.js. As aves são de life.js.
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { seeded, paint, smoothstep } from '../../shared/gfx/core.js';
-import { lit } from './batch.js';
-import { P } from './props.js';
+import { CAR_KINDS, carBody, carMaterial } from './cars.js';
+import { FERRY_SLOTS, ferryGeometry, launchGeometry, pilotGeometry, shipClasses, shipMaterial, tugGeometry } from './navios.js';
 
-/** Casco indexado de cargueiro com faixa de linha d'água e bulbo de proa sutil. */
+/** Casco indexado do veleiro. */
 function shipHull(L, beam, depth, draft) {
     const st = 16;
     const seg = 12;
@@ -70,51 +70,6 @@ const cbox = (w, h, d, x, y, z, color) => {
     return paint(g, color);
 };
 
-function cargoShip(kind, seed) {
-    const rnd = seeded(seed);
-    const L = kind === 'container' ? 230 : 190;
-    const beam = kind === 'container' ? 32 : 30;
-    const depth = kind === 'container' ? 9 : 7.5;
-    const parts = [shipHull(L, beam, depth, 6)];
-    parts.push(cbox(beam * 0.92, 0.45, L * 0.86, 0, depth - 0.2, -L * 0.02, 0x4f2c22));
-    const hz = -L * 0.36;
-    parts.push(cbox(beam * 0.8, 9, 16, 0, depth, hz, 0xefece4));
-    parts.push(cbox(beam * 0.66, 6, 13, 0, depth + 9, hz, 0xf6f3ec));
-    parts.push(cbox(beam * 1.0, 2.7, 8, 0, depth + 15, hz + 1.5, 0xf6f3ec));
-    parts.push(cbox(beam * 0.84, 1.1, 0.35, 0, depth + 16, hz + 5.6, 0x162430));
-    parts.push(cbox(4.6, 8.2, 6, 0, depth + 15, hz - 8, kind === 'container' ? 0x1d4f8a : 0xc48828));
-    parts.push(cbox(4.7, 1.2, 6.1, 0, depth + 22, hz - 8, 0x1c1e22));
-    parts.push(cbox(0.45, 12, 0.45, 0, depth + 17.7, hz + 1, 0xd8d8d8));
-    if (kind === 'container') {
-        const cols = [0xb53b2e, 0x285b9a, 0x3b8450, 0xd99829, 0x7c848c, 0x1d6876, 0xc7c2b8, 0x8c3b2b];
-        // Pilhas agrupadas por coluna (reduz vértices em 65 % mantendo silhueta e cores por fiada)
-        for (let bay = 0; bay < 11; bay++) {
-            const z = -L * 0.24 + bay * 14.5;
-            const taper = z > L * 0.3 ? 0.7 : 1;
-            const rows = Math.floor(8 * taper);
-            for (let r = 0; r < rows; r++) {
-                const tiers = 2 + Math.floor(rnd() * 4);
-                for (let t = 0; t < tiers; t++) {
-                    parts.push(cbox(2.48, 2.68, 12.3, (r - (rows - 1) / 2) * 2.78, depth + 0.28 + t * 2.72, z, rnd.pick(cols)));
-                }
-            }
-        }
-    } else {
-        for (let h = 0; h < 5; h++) {
-            const z = -L * 0.22 + h * 24;
-            parts.push(cbox(beam * 0.64, 1.6, 17, 0, depth + 0.2, z, 0x8f432d));
-            if (h < 4) {
-                parts.push(cbox(1.5, 15, 1.5, 0, depth + 0.2, z + 12, 0xe4bf38));
-                parts.push(cbox(0.95, 0.95, 15, 0, depth + 13.6, z + 5, 0xe4bf38));
-            }
-        }
-    }
-    parts.push(cbox(0.55, 9, 0.55, 0, depth + 3, L * 0.44, 0xd8d8d8));
-    const merged = mergeGeometries(parts);
-    parts.forEach((p) => p.dispose());
-    return { geometry: merged, L, beam, depth };
-}
-
 function sailboat() {
     const parts = [];
     const hull = shipHull(9.4, 2.85, 1.05, 0.6);
@@ -151,76 +106,72 @@ const FERRY_A = { x: 3858, z: 54 };
 const FERRY_B = { x: 3878, z: 431 };
 const FERRY_CYCLE = 190;
 
-/** Balsa de travessia: casco simétrico com rampa nas duas pontas, cabine elevada e carros. */
-function ferryParts() {
-    const rnd = seeded(0x1a4d);
-    const parts = [
-        P.box(13.2, 1.8, 44, 0, 0.3, 0, 0xf3f0e8),
-        P.box(13.6, 1.5, 44.6, 0, -0.95, 0, 0x164a84),
-        P.box(13.5, 0.32, 44.4, 0, 1.25, 0, 0x1e7a68),
-        // rampas de embarque nas duas pontas
-        P.box(11.4, 0.18, 3.2, 0, 1.15, 23.4, 0x5c6268, 0, -0.18),
-        P.box(11.4, 0.18, 3.2, 0, 1.15, -23.4, 0x5c6268, 0, 0.18),
-        // convés superior e cabine de comando central
-        P.box(13.2, 0.26, 36, 0, 5.2, 0, 0xf3f0e8),
-        P.box(4.4, 2.6, 6.4, 0, 6.6, 0, 0xf3f0e8),
-        P.box(4.5, 0.9, 0.22, 0, 7.0, 3.25, 0x182834),
-        P.box(4.5, 0.9, 0.22, 0, 7.0, -3.25, 0x182834),
-        P.box(0.22, 0.9, 6.2, 2.22, 7.0, 0, 0x182834),
-        P.box(0.22, 0.9, 6.2, -2.22, 7.0, 0, 0x182834),
-        P.box(1.9, 2.2, 2.0, 0, 9.0, -1.1, 0x1e7a68),
-        P.cyl(0.08, 0.1, 3.4, 0, 10.6, 0.6, 0xd8dde0, 6)
-    ];
-    for (const s of [-1, 1]) {
-        parts.push(P.box(0.9, 1.1, 38, s * 6.1, 1.85, 0, 0xf3f0e8));
-        for (let k = -3; k <= 3; k++) parts.push(P.cyl(0.14, 0.14, 3.6, s * 6.1, 3.35, k * 5.4, 0xd8d8d8, 6));
-    }
-    const CAR = [0xb23a2e, 0xe4e4e2, 0x283a4c, 0x8a8f96, 0x1f6a78, 0xf4f4f2];
-    for (let r = 0; r < 2; r++) for (let k = -4; k <= 4; k++) {
-        if (rnd() < 0.2) continue;
-        const cx = -2.6 + r * 5.2;
-        const cz = k * 4.6;
-        parts.push(P.box(1.78, 0.72, 4.1, cx, 1.66, cz, rnd.pick(CAR)), P.box(1.52, 0.56, 2.2, cx, 2.24, cz - 0.15, 0x1c2832));
-    }
-    parts.push(lit(P.box(10, 0.1, 30, 0, 5.02, 0, 0xfff0d0), 6), lit(P.sphere(0.26, 0, 12.3, 0.6, 0xfff0d0), 12));
-    return parts;
-}
+/** Distância (m) em que o navio troca a malha detalhada pela simples. */
+const NEAR = 1900;
+const PAINT = [0xb23a2e, 0xe4e4e2, 0x283a4c, 0x8a8f96, 0x1f6a78, 0xf4f4f2, 0x1b1d20, 0xc9ccd0];
 
-/**
- * @param {object} quality
- * @param {import('./batch.js').StaticBatch} [batch] lote estático: empresta o material à balsa
- */
-export function createScenery(quality, batch) {
+/** @param {object} quality */
+export function createScenery(quality) {
     const root = new THREE.Group();
     root.name = 'scenery';
 
     // ---------- navios: fundeados ao largo e em trânsito no canal ----------
-    const shipMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.56, metalness: 0.28, envMapIntensity: 1.0 });
+    const shipMat = shipMaterial(quality.id === 'low');
     const rnd = seeded(5150);
     const lane = new THREE.CatmullRomCurve3(CHANNEL.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal');
     const laneLength = lane.getLength();
     const fleet = [];
     const transit = [];
-    const classes = [cargoShip('container', 3), cargoShip('bulk', 8)];
-    const perClass = Math.ceil(quality.ships / 2);
-    classes.forEach((cls, ci) => {
-        const mesh = new THREE.InstancedMesh(cls.geometry, shipMat, perClass + 1);
-        mesh.frustumCulled = false;
-        for (let i = 0; i < perClass; i++) {
+    const classes = shipClasses();
+    const [container, bulk, cruise, tanker] = classes;
+    // [classe, fundeados, sentido no canal (0 = não passa), posição inicial na rota]
+    const third = Math.max(1, Math.round(quality.ships / 3));
+    const PLAN = [[container, third, 1, 0.3], [bulk, quality.ships - 2 * third + 1, -1, 0.8], [cruise, 0, -1, 0.44], [tanker, third, 0, 0]];
+    let berth = 0;
+    const berths = quality.ships + 1;
+    for (const [cls, moored, dir, u] of PLAN) {
+        const total = moored + (dir ? 1 : 0);
+        cls.meshes = [cls.near, cls.far].map((geometry, k) => {
+            const mesh = new THREE.InstancedMesh(geometry, shipMat, total);
+            mesh.name = `${cls.name}${k ? '-longe' : ''}`;
+            mesh.frustumCulled = false;
+            mesh.count = 0;
+            root.add(mesh);
+            return mesh;
+        });
+        for (let i = 0; i < moored; i++, berth++) {
             fleet.push({
-                mesh, index: i, cls,
-                x: -3500 + ((i + rnd() * 0.7 + ci * 0.5) / perClass) * 5200,
+                cls,
+                x: -3500 + ((((berth * 5) % berths) + rnd() * 0.7) / berths) * 5400,
                 z: 2400 + rnd() * 2300,
                 // fundeado: a proa aponta para o vento e a corrente, com pouca variação
-                yaw: 0.9 + (rnd() - 0.5) * 0.6, phase: rnd() * 6
+                yaw: 0.9 + (rnd() - 0.5) * 0.6, phase: rnd() * 6,
+                // à espera de carga, o graneleiro boia alto e mostra o fundo vermelho
+                lift: cls.ballast
             });
         }
-        // o contêiner entra (u cresce) e começa perto da Ponta da Praia; o graneleiro sai
-        const ship = { mesh, index: perClass, cls, x: 0, z: 0, yaw: 0, phase: 1 + ci, dir: ci ? -1 : 1, u: ci ? 0.78 : 0.3 };
-        fleet.push(ship);
-        transit.push(ship);
-        root.add(mesh);
-    });
+        if (dir) {
+            const ship = { cls, x: 0, z: 0, yaw: 0, phase: 1 + u * 7, dir, u, lift: 0 };
+            fleet.push(ship);
+            transit.push(ship);
+        }
+    }
+
+    // rebocadores e praticagem acompanham o porta-contêineres: [ao longo, para o lado] em metros
+    const lead = transit[0];
+    const tugs = new THREE.InstancedMesh(tugGeometry(), shipMat, 2);
+    const pilot = new THREE.Mesh(pilotGeometry(), shipMat);
+    tugs.name = 'rebocadores';
+    pilot.name = 'praticagem';
+    tugs.frustumCulled = false;
+    root.add(tugs, pilot);
+    // lancha da travessia para a Ilha das Palmas, encostada na Ponte Edgard Perdigão (palmas.js: BOAT.shore)
+    const launch = new THREE.Mesh(launchGeometry(), shipMat);
+    launch.name = 'lanchaDaIlha';
+    launch.position.set(2799, 0, 43.3);
+    launch.rotation.y = Math.PI / 2;
+    root.add(launch);
+    const ESCORT = [[96, 46], [-118, -44], [18, 62]];
 
     const lamp = new THREE.InstancedMesh(
         new THREE.SphereGeometry(1.4, 6, 5),
@@ -248,19 +199,33 @@ export function createScenery(quality, batch) {
     root.add(sails);
 
     // ---------- balsas ----------
-    let ferry = null;
     const ferryYaw = Math.atan2(FERRY_B.x - FERRY_A.x, FERRY_B.z - FERRY_A.z);
-    if (batch) {
-        ferry = batch.solid(ferryParts());
-        ferry.name = 'balsa';
-        const docked = new THREE.Mesh(ferry.geometry, ferry.material);
-        docked.name = 'balsaAtracada';
-        docked.castShadow = docked.receiveShadow = true;
-        docked.position.set(3879, 0.9, 50);
-        docked.rotation.y = 0.16;
-        root.add(ferry, docked);
-        ferry.userData.docked = docked;
+    const ferryHull = ferryGeometry();
+    const ferry = new THREE.Mesh(ferryHull, shipMat);
+    const docked = new THREE.Mesh(ferryHull, shipMat);
+    ferry.name = 'balsa';
+    docked.name = 'balsaAtracada';
+    for (const mesh of [ferry, docked]) {
+        mesh.castShadow = mesh.receiveShadow = true;
+        root.add(mesh);
     }
+    docked.position.set(3879, 0, 50);
+    docked.rotation.y = 0.16;
+    // carros da avenida nas vagas do convés
+    const carPaint = carMaterial();
+    const lots = CAR_KINDS.slice(0, 3).map((kind, k) => FERRY_SLOTS.filter((_, i) => i % 3 === k && (i * 7) % 11 > 1));
+    for (const [mesh, share] of [[ferry, 1], [docked, 0.5]]) lots.forEach((slots, k) => {
+        const list = slots.slice(0, Math.ceil(slots.length * share));
+        const g = carBody(CAR_KINDS[k]).geometry;
+        g.setAttribute('aCrew', new THREE.InstancedBufferAttribute(Float32Array.from(list, () => 0.1 + rnd() * 0.9), 1));
+        const cars = new THREE.InstancedMesh(g, carPaint, list.length);
+        list.forEach(([x, y, z], i) => {
+            cars.setMatrixAt(i, new THREE.Matrix4().makeRotationY((rnd() - 0.5) * 0.03).setPosition(x, y, z + (rnd() - 0.5) * 0.3));
+            cars.setColorAt(i, new THREE.Color(rnd.pick(PAINT)));
+        });
+        cars.frustumCulled = false;
+        mesh.add(cars);
+    });
     let ferryClock = 0;
 
     const m = new THREE.Matrix4();
@@ -272,37 +237,63 @@ export function createScenery(quality, batch) {
     const one = new THREE.Vector3(1, 1, 1);
 
     function update(t, dt, { ocean, night, focus, camera }) {
-        let lead = null;
+        let first = null;
         let near = 1e9;
         let crossing = false;
+        for (const cls of classes) for (const mesh of cls.meshes) mesh.count = 0;
         for (const s of fleet) {
             if (s.dir) {
                 s.u = (((s.u + (s.dir * 5.5 * dt) / laneLength) % 1) + 1) % 1;
                 lane.getPointAt(s.u, v);
                 lane.getTangentAt(s.u, tan);
-                s.x = v.x;
-                s.z = v.z;
                 s.yaw = Math.atan2(tan.x * s.dir, tan.z * s.dir);
+                // mão dupla: cada um segue pela direita do próprio rumo
+                s.x = v.x - Math.cos(s.yaw) * 34;
+                s.z = v.z + Math.sin(s.yaw) * 34;
                 const d = Math.hypot(s.x - focus.x, s.z - focus.z);
                 if (d < near) {
                     near = d;
-                    lead = s;
+                    first = s;
                 }
                 if (Math.abs(s.x - FERRY_A.x) < 420 && s.z < 700) crossing = true;
             }
-            const roll = Math.sin(t * 0.35 + s.phase) * 0.012;
-            const pitch = Math.sin(t * 0.27 + s.phase * 1.7) * 0.006;
+            const roll = Math.sin(t * 0.35 + s.phase) * 0.009;
+            const pitch = Math.sin(t * 0.27 + s.phase * 1.7) * 0.004;
             e.set(pitch, s.yaw, roll, 'YXZ');
             q.setFromEuler(e);
-            v.set(s.x, Math.sin(t * 0.4 + s.phase) * 0.25, s.z);
-            m.compose(v, q, one);
-            s.mesh.setMatrixAt(s.index, m);
-            s.mesh.instanceMatrix.needsUpdate = true;
+            v.set(s.x, s.lift + Math.sin(t * 0.4 + s.phase) * 0.2, s.z);
+            const mesh = s.cls.meshes[camera.position.distanceTo(v) < NEAR ? 0 : 1];
+            mesh.setMatrixAt(mesh.count++, m.compose(v, q, one));
+        }
+        for (const cls of classes) for (const mesh of cls.meshes) {
+            mesh.visible = mesh.count > 0;
+            mesh.instanceMatrix.needsUpdate = mesh.visible;
+        }
+        const escort = Math.hypot(lead.x - camera.position.x, lead.z - camera.position.z) < 2600;
+        tugs.visible = pilot.visible = escort;
+        if (escort) {
+            ESCORT.forEach(([along, side], i) => {
+                const fx = Math.sin(lead.yaw);
+                const fz = Math.cos(lead.yaw);
+                const x = lead.x + fx * along + fz * side;
+                const z = lead.z + fz * along - fx * side;
+                ocean.floatAt(x, z, t, lead.yaw, i < 2 ? 12 : 6, i < 2 ? 5 : 2, pose);
+                e.set(pose.pitch - (i < 2 ? 0.012 : 0.05), lead.yaw, pose.roll, 'YXZ');
+                q.setFromEuler(e);
+                v.set(x, pose.y, z);
+                if (i < 2) tugs.setMatrixAt(i, m.compose(v, q, one));
+                else {
+                    pilot.position.copy(v);
+                    pilot.position.y -= 0.35;
+                    pilot.quaternion.copy(q);
+                }
+            });
+            tugs.instanceMatrix.needsUpdate = true;
         }
         // esteira de Kelvin a partir da proa do navio em trânsito mais próximo de quem olha
-        if (lead) {
-            const half = lead.cls.L / 2;
-            ocean.setWake(0, lead.x + Math.sin(lead.yaw) * half, lead.z + Math.cos(lead.yaw) * half, lead.yaw, 0.42, 17, 235);
+        if (first) {
+            const half = first.cls.L / 2 - 6;
+            ocean.setWake(0, first.x + Math.sin(first.yaw) * half, first.z + Math.cos(first.yaw) * half, first.yaw, 0.42, first.cls.beam * 0.52, 235);
         }
         lamp.visible = night > 0.3;
         if (lamp.visible) {
@@ -310,9 +301,8 @@ export function createScenery(quality, batch) {
             for (const s of fleet) {
                 const fx = Math.sin(s.yaw);
                 const fz = Math.cos(s.yaw);
-                const L = s.cls.L;
-                for (const [along, h] of [[-0.36, s.cls.depth + 22], [0.44, s.cls.depth + 13], [-0.36, s.cls.depth + 12]]) {
-                    v.set(s.x + fx * along * L, h, s.z + fz * along * L);
+                for (const [side, h, along] of s.cls.lights) {
+                    v.set(s.x + fz * side + fx * along, h + s.lift, s.z - fx * side + fz * along);
                     m.compose(v, q.identity(), one);
                     lamp.setMatrixAt(li++, m);
                 }
@@ -334,28 +324,26 @@ export function createScenery(quality, batch) {
         });
         sails.instanceMatrix.needsUpdate = true;
 
-        if (ferry) {
-            // o relógio da balsa para na margem enquanto um navio cruza a rota
-            const cyc = (ferryClock / FERRY_CYCLE) % 1;
-            const docked = cyc >= 0.9 || (cyc >= 0.4 && cyc < 0.5);
-            if (!(docked && crossing)) ferryClock += dt;
-            let k = 0;
-            let moving = 0;
-            let forward = 1;
-            if (cyc < 0.4) { k = cyc / 0.4; moving = Math.sin(k * Math.PI); }
-            else if (cyc < 0.5) k = 1;
-            else if (cyc < 0.9) { k = 1 - (cyc - 0.5) / 0.4; moving = Math.sin((1 - k) * Math.PI); forward = -1; }
-            const s = smoothstep(0, 1, k);
-            const fx = FERRY_A.x + (FERRY_B.x - FERRY_A.x) * s;
-            const fz = FERRY_A.z + (FERRY_B.z - FERRY_A.z) * s;
-            ferry.position.set(fx, 0.9 + Math.sin(t * 0.8) * 0.06, fz);
-            ferry.rotation.y = ferryYaw;
-            // a mais de 2,6 km as balsas (casco de ~50 m) não passam de um ou dois pixels:
-            // saem da cena; o alcance cresce com a altura da câmera (drone)
-            ferry.visible = ferry.userData.docked.visible = Math.abs(camera.position.x - FERRY_A.x) < 2600 + 8 * camera.position.y;
-            ocean.setWake(1, fx, fz, forward > 0 ? ferryYaw : ferryYaw + Math.PI, moving * 0.34, 7.2, 58);
-        }
+        // o relógio da balsa para na margem enquanto um navio cruza a rota
+        const cyc = (ferryClock / FERRY_CYCLE) % 1;
+        const waiting = cyc >= 0.9 || (cyc >= 0.4 && cyc < 0.5);
+        if (!(waiting && crossing)) ferryClock += dt;
+        let k = 0;
+        let moving = 0;
+        let forward = 1;
+        if (cyc < 0.4) { k = cyc / 0.4; moving = Math.sin(k * Math.PI); }
+        else if (cyc < 0.5) k = 1;
+        else if (cyc < 0.9) { k = 1 - (cyc - 0.5) / 0.4; moving = Math.sin((1 - k) * Math.PI); forward = -1; }
+        const s = smoothstep(0, 1, k);
+        const fx = FERRY_A.x + (FERRY_B.x - FERRY_A.x) * s;
+        const fz = FERRY_A.z + (FERRY_B.z - FERRY_A.z) * s;
+        ferry.position.set(fx, Math.sin(t * 0.8) * 0.06, fz);
+        ferry.rotation.y = ferryYaw;
+        // a mais de 2,6 km as balsas (casco de ~50 m) não passam de um ou dois pixels:
+        // saem da cena; o alcance cresce com a altura da câmera (drone)
+        ferry.visible = docked.visible = Math.abs(camera.position.x - FERRY_A.x) < 2600 + 8 * camera.position.y;
+        ocean.setWake(1, fx, fz, forward > 0 ? ferryYaw : ferryYaw + Math.PI, moving * 0.34, 7.2, 58);
     }
 
-    return { root, update, fleet };
+    return { root, update, fleet, setNight: shipMat.setNight };
 }

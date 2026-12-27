@@ -65,4 +65,4 @@ Gabinete, monitor, teclado, celular, console, impressora, móveis, impressos e d
 ## Arte e versões leves
 
 - A [documentação de modelagem](../../../tests/blender/README.md) reúne os arquivos do Blender para a coruja e os adereços, além das instruções de regeneração. Os GLTF leves em `models` usam os materiais e os mapas dos respectivos modelos originais.
-- O Grão usa [uma imagem de espresso](../../grao/espresso.webp) e o Pomodoro usa [um vale ao amanhecer](../../pomodoro/vale.webp). As duas imagens foram geradas com IA para essas interfaces e convertidas para WebP.
+- O Pomodoro usa [um vale ao amanhecer](../../pomodoro/vale.webp). A imagem foi gerada com IA para essa interface e convertida para WebP.
