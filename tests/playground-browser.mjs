@@ -267,28 +267,29 @@ async function checkControls(path, evaluate, reload) {
         assert.ok(await evaluate("document.getElementById('controlsArea').inert"));
     }
     if (lab === 'jungle-run') {
-        // O menu retoma a fase desbloqueada na execução anterior.
-        await waitFor('window.__lab?.game && document.querySelector("#levelGrid .level-card")');
-        await evaluate("document.querySelector('#levelGrid .level-card').click()");
+        await waitFor("window.__lab?.screen === 'menu'");
+        await evaluate("document.querySelector('[data-mode=normal]').click()");
         await evaluate("document.querySelector('#startBtn').click()");
-        await waitFor("window.__lab.game.state === 'playing'");
-        const cleared = new Set();
-        for (let attempt = 0; attempt < 24 && cleared.size < 4; attempt++) {
-            const result = await evaluate("import('/tests/runner-controls.mjs').then(m => m.jungleLevel(__lab.game))");
-            // As telas de resultado ignoram cliques nos primeiros 600 ms (anti-pulo
-            // de tela); o teste clica de novo até a tela aceitar e espera a fase
-            // seguinte (ou a repetição) voltar a rodar.
-            if (result.state === 'won') {
-                cleared.add(result.level);
-                await waitFor("(__lab.game.state === 'won' && document.querySelector('#nextLevelBtn').click(), __lab.game.state !== 'won')");
-            } else {
-                assert.equal(result.state, 'over');
-                await waitFor("(__lab.game.state === 'over' && document.querySelector('#restartBtn').click(), __lab.game.state !== 'over')");
-            }
-            if (cleared.size < 4) await waitFor("__lab.game.state === 'playing'");
-        }
-        assert.deepEqual([...cleared], [1, 2, 3, 4]);
-        assert.equal(await evaluate('__lab.game.currentLevel.id'), 5);
+        await waitFor("__lab.screen === 'playing'");
+        const walk = rooms => evaluate(`import('/tests/runner-controls.mjs').then(m => m.jungleTrail(__lab, ${rooms}))`);
+        const trail = await walk(8);
+        assert.deepEqual([trail.room, trail.count, trail.lives], [8, 1, 3]);
+        await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP' }))");
+        await waitFor("__lab.screen === 'pause'");
+        assert.equal(await evaluate("document.querySelector('#mapSeen').textContent"), '9');
+        await evaluate("document.querySelector('#quitBtn').click()");
+        // A expedição salva sobrevive à recarga e volta na mesma tela.
+        await reload();
+        await waitFor("window.__lab?.screen === 'menu'");
+        assert.match(await evaluate("document.querySelector('#resumeSaveBtn').textContent"), /^Continuar: 1\/32/);
+        await evaluate("document.querySelector('#resumeSaveBtn').click()");
+        await waitFor("__lab.screen === 'playing' && __lab.game.pose === 'ground'");
+        assert.deepEqual(await evaluate('[__lab.game.room.index, __lab.game.count, __lab.game.mode]'), [8, 1, 'normal']);
+        await evaluate('__lab.game.time = 1');
+        await waitFor("__lab.screen === 'over'");
+        assert.equal(await evaluate("document.querySelector('#overTreasures').textContent"), '1/32');
+        await waitFor("(document.querySelector('#menuBtn').click(), __lab.screen === 'menu')");
+        assert.ok(await evaluate("document.querySelector('#resumeSaveBtn').hidden"));
     }
     if (lab === 'english-duo') {
         await evaluate("localStorage.removeItem('talk-data-v1')");

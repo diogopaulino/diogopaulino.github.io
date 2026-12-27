@@ -571,7 +571,7 @@ Design & Code lover. Quase 20 anos no mundo tech.
       link: ['/labs/piano/', 'Abrir Piano']
     },
     [`${HOME}/projetos/pulsar.txt`]: {
-      body: 'Pulsar: instrumento generativo. Cada toque cria um orbe que pulsa, se conecta e compõe sozinho.',
+      body: 'Pulsar: instrumento musical. Você desenha uma constelação e um feixe de luz toca cada nota no ritmo.',
       link: ['/labs/pulsar/', 'Abrir Pulsar']
     },
     [`${HOME}/projetos/neon-invaders.txt`]: {
