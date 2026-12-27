@@ -54,11 +54,17 @@ uniform vec2 uTexel;
 uniform float uRadius;
 varying vec2 vUv;
 #define AO_SAMPLES 10
+/** Posição no centro do texel lido. Entre dois texels, o piso rasante oclui a si mesmo em faixas. */
+vec3 aoViewPos(vec2 uv) {
+    vec2 size = vec2(textureSize(tDepth, 0));
+    vec2 at = (floor(clamp(uv, vec2(0.0), vec2(0.99999)) * size) + 0.5) / size;
+    return gfxViewPos(at);
+}
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 void main() {
     float d = texture2D(tDepth, vUv).x;
     if (d >= 0.99999) { gl_FragColor = vec4(1.0); return; }
-    vec3 P = gfxViewPos(vUv, d);
+    vec3 P = aoViewPos(vUv);
     // A oclusão some aos 260 m. Evita reconstruir normais e buscar vizinhos
     // do outro lado dessa distância, mas preserva a profundidade para o filtro.
     float dist = -P.z;
@@ -66,10 +72,10 @@ void main() {
     // em RG8 e RG16F. Profundidade bruta já arredondava para 1 no vale.
     if (dist >= 260.0) { gl_FragColor = vec4(1.0); return; }
     float logDepth = clamp((log2(dist) + 8.0) / 16.0, 0.0, 1.0);
-    vec3 Pr = gfxViewPos(vUv + vec2(uTexel.x, 0.0));
-    vec3 Pl = gfxViewPos(vUv - vec2(uTexel.x, 0.0));
-    vec3 Pu = gfxViewPos(vUv + vec2(0.0, uTexel.y));
-    vec3 Pd = gfxViewPos(vUv - vec2(0.0, uTexel.y));
+    vec3 Pr = aoViewPos(vUv + vec2(uTexel.x, 0.0));
+    vec3 Pl = aoViewPos(vUv - vec2(uTexel.x, 0.0));
+    vec3 Pu = aoViewPos(vUv + vec2(0.0, uTexel.y));
+    vec3 Pd = aoViewPos(vUv - vec2(0.0, uTexel.y));
     vec3 dx = abs(Pr.z - P.z) < abs(P.z - Pl.z) ? Pr - P : P - Pl;
     vec3 dy = abs(Pu.z - P.z) < abs(P.z - Pd.z) ? Pu - P : P - Pd;
     vec3 N = normalize(cross(dx, dy));
@@ -87,7 +93,7 @@ void main() {
         float a = ang + fi * 2.39996323;
         vec2 uv = vUv + vec2(cos(a), sin(a)) * r * rUv;
         if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) continue;
-        vec3 S = gfxViewPos(uv);
+        vec3 S = aoViewPos(uv);
         vec3 v = S - P;
         float vv = dot(v, v);
         float vn = dot(v, N);
