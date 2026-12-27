@@ -1,1061 +1,1411 @@
 /* ==========================================================================
-   Ravi 1·2·3 — Widgets Numerados Diegéticos (320×200 VGA)
+   Ravi 1·2·3 — cenas
    --------------------------------------------------------------------------
-   Fiel ao Mickey's 123: The Big Surprise Party (1990):
-   - Fábrica: coluna vertical 1..9 + painel 1..9 da máquina de formas malucas
-     (estrela, fatias, panqueca, espiral, cubo, coração, mola, anel, bolinhas)
-     + botão 0 (RÁPIDO >>) para acelerar a esteira e levar direto à empacotadora!
-   - Mercado: gôndolas + quadro 1..9 + balcão da caixa registradora
-   - Correios: 9 caixas postais com portinhas + 0 (Voltar) + rua das casas
-   - Festa: 9 pratos numerados para servir CADA comida a CADA personagem
+   A festa surpresa, na ordem dos clássicos educativos de DOS:
+
+     sala → esquina → (viagem → fábrica | mercado | correio)* → festa
+
+   Regra única: o número apertado é a quantidade que aparece, contada em voz
+   alta. Exceções, sempre com o algarismo desenhado ao lado da opção: placas da
+   esquina, prateleira da fábrica, máquinas e convidados.
+
+   - Ovelhas: 1 a 9. A mesma escolha decide de quem é a festa.
+   - Esquina: 1 fábrica, 2 mercado, 3 correio. O 4 aparece com os três feitos.
+   - Rodas: o veículo tem exatamente N rodas. 0 vai a pé.
+   - Fábrica: brinquedo N da prateleira. A máquina N age N vezes. 0 embrulha.
+   - Mercado: N de cada comida e N balões.
+   - Correio: um convidado por carta, casa N do mapa. 0 encerra a lista.
+   - Festa: cada convidado come N, até o que foi comprado. Depois N velinhas.
    ========================================================================== */
 
-import { W, H, STAGE_H } from './screen.js';
-import { K, Pen, blit, blitMid } from './assets.js';
-import * as F from './font.js';
-import { SPR, TOYS, VEHICLES, HEROES, FOODS } from './sprites.js';
-import { bounceOut, wave, wrap } from './anim.js';
-import { bakeWorld, drawAmbient as drawWorldAmbient } from './world.js';
-
-export { STAGE_H };
-
-let sharedPen = null;
-function getPen(ctx) {
-  if (!sharedPen || sharedPen.ctx !== ctx) sharedPen = new Pen(ctx);
-  sharedPen._ci = -1;
-  return sharedPen;
-}
-
-/* --------------------------------------------------------------------------
-   Peças de UI diegética (pixel)
-   -------------------------------------------------------------------------- */
-
-export function raised(pen, x, y, w, h, face, light, dark) {
-  pen.col(K.BLACK).rect(x + 1, y + 1, w, h);
-  pen.bevel(x, y, w, h, face, light, dark);
-  pen.col(light).hline(x + 2, y + 2, Math.max(0, w - 4));
-}
-
-export function sunk(pen, x, y, w, h, face, light, dark) {
-  pen.col(K.BLACK).rect(x, y, w, h);
-  pen.inset(x + 1, y + 1, w - 2, h - 2, face, light, dark);
-}
-
-function rivet(pen, x, y) {
-  pen.col(K.BLACK).px(x, y).px(x + 1, y).px(x, y + 1);
-  pen.col(K.GRAY_L).px(x, y);
-  pen.col(K.GRAY).px(x + 1, y).px(x, y + 1);
-}
-
-function spark(pen, x, y, c = K.YEL_L) {
-  pen.col(c).px(x, y - 1).px(x - 1, y).px(x, y).px(x + 1, y).px(x, y + 1);
-}
-
-export function numBadge(ctx, pen, n, cx, cy, scale = 2, fg = K.RED, face = K.CREAM) {
-  const label = String(n);
-  const tw = F.measure(label, scale);
-  const bw = tw + 6;
-  const bh = 7 * scale + 2;
-  const bx = Math.round(cx - bw / 2);
-  const by = Math.round(cy - bh / 2);
-  raised(
-    pen,
-    bx,
-    by,
-    bw,
-    bh,
-    face,
-    face === K.CREAM ? K.WHITE : K.YEL_L,
-    face === K.CREAM ? K.GRAY_D : K.RED_D
-  );
-  F.text(ctx, label, Math.round(cx - tw / 2), by + 2, fg, {
-    scale,
-    shadow: face === K.CREAM ? K.SAND : K.RED_D
-  });
-}
-
-export function backdrop(id) {
-  return bakeWorld(id);
-}
-
-export function drawAmbient(ctx, id, t) {
-  drawWorldAmbient(ctx, id, t);
-}
+import { W, H, R, INK, WHITE, put, putScaled, sprite, textMid, digit } from './pix.js';
+import { GUESTS, person, headOf, hatOf, elephant, toucan, capybara } from './cast.js';
+import {
+  TOYS, FOODS, VEHICLES, toy, food, balloon, gift, envelope, lollipop, sheep, candle, cake, tag, wheel, chassis, skate,
+  tool, dough, press as pressArt, boot, cart, mailVan, hand, cat, zed, shadow
+} from './props.js';
+import {
+  place, strip, chair, cactus, fridge, banner, lamp, sign, signpost, facade, gondola, slot, counter, bag, mailbox,
+  thought, bubbles, portrait, tray, dish, ladder, box, dream, logo, ADDRESS, STOPS, GROUND, ROAD
+} from './places.js';
+import {
+  S, clock, stage, fork, join, ease, tween, glide, toss, say, tell, count, ask, listen, picked, hush, DIGITS,
+  Actor, walk, hop, cast, confetti, poof, sparkle, shade, open, close, snapshot
+} from './engine.js';
+import { Audio } from './audio.js';
 
 /* --------------------------------------------------------------------------
-   Chrome: Barra de Fala (166..200) e Flashcard
+   A festa em preparo
    -------------------------------------------------------------------------- */
 
-const SPEAKER_SPOT = { n: -2, x: 4, y: STAGE_H + 6, w: 20, h: 22 };
+export const party = {};
+export function reset() {
+  Object.assign(party, { star: -1, toy: -1, food: null, guests: [], wheels: 0, photo: null });
+}
+reset();
+export const checks = () => [party.toy >= 0, !!party.food, party.guests.length > 0];
+const ready = () => checks().every(Boolean);
 
-let cachedMsg = null;
-let cachedLines = [];
+const NUM = ['Zero', 'Um', 'Dois', 'Três', 'Quatro', 'Cinco', 'Seis', 'Sete', 'Oito', 'Nove'];
+const FEM = { 1: 'Uma', 2: 'Duas' };
+/** "Duas maçãs!", "Um balão!" */
+const qty = (n, one, many, fem) => `${(fem && FEM[n]) || NUM[n]} ${n === 1 ? one : many}!`;
+const foodQty = (n, i) => qty(n, FOODS[i].one.split(' ')[1], FOODS[i].many, i === 0 || i === 2);
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
+const to = (g) => `${g.kind[0] === 'a' ? 'da' : 'do'} ${g.name}`;
+const beat = (hz, n = 2, seed = 0) => Math.floor((clock.t + seed) * hz) % n;
+const spot = (n, x, y, w, h) => ({ n, x, y, w, h });
 
-export function speechBar(ctx, message) {
-  const pen = getPen(ctx);
-  const y = STAGE_H;
-  const h = H - STAGE_H;
+/* --------------------------------------------------------------------------
+   Sala: ovelhas, sonho e bom dia
+   -------------------------------------------------------------------------- */
 
-  pen.col(K.BLACK).rect(0, y, W, h);
-  pen.bevel(1, y + 1, W - 2, h - 2, K.NAVY, K.BLU, K.NIGHT);
-  pen.col(K.OCHRE).hline(2, y + 1, W - 4);
-  pen.col(K.YEL).hline(2, y + 2, W - 4);
-  pen.col(K.NIGHT).hline(2, H - 2, W - 4);
+const CHAIR = [116, 164];
 
-  pen.col(K.YEL_L).ellipse(12, y + (h >> 1), 5, 4);
-  pen.col(K.NAVY).ellipse(12, y + (h >> 1), 3, 2);
-  pen.col(K.YEL).px(17, y + (h >> 1) - 1).px(18, y + (h >> 1)).px(17, y + (h >> 1) + 1);
-
-  if (!message) return;
-  if (message !== cachedMsg) {
-    cachedMsg = message;
-    cachedLines = F.wrap(message, W - 36);
-  }
-  const startY = y + (h - (cachedLines.length * F.LINE - 2)) / 2 + 1;
-  for (let i = 0; i < cachedLines.length; i++) {
-    F.textCenter(ctx, cachedLines[i], W / 2 + 4, Math.round(startY + i * F.LINE), K.YEL_L, {
-      shadow: K.BLACK
-    });
-  }
+function drawRoom(c, o) {
+  c.drawImage(place(o.night ? 'roomNight' : 'room'), 0, 0);
+  put(c, chair('back'), ...CHAIR);
+  if (o.sit) o.sit.draw(c);
+  put(c, chair('front'), ...CHAIR);
 }
 
-/**
- * Cartão grande do número contado. `at` posiciona o centro superior do cartão
- * (cada cena escolhe um canto que não cubra o que está sendo contado).
- */
-export function flashcard(ctx, n, pop = 1, at = null) {
-  if (n === null || n === undefined) return;
-  const pen = getPen(ctx);
-  const scale = 4;
-  const w = 60;
-  const h = 76;
-  const grow = bounceOut(Math.min(1, Math.max(0, pop)));
-  const cw = Math.round(w * (0.55 + grow * 0.45));
-  const chh = Math.round(h * (0.55 + grow * 0.45));
-  const cx = at ? at.x : W / 2;
-  const top = at ? at.y : 16;
-  const x = Math.round(cx - cw / 2);
-  const y = Math.round(top - (chh - h) / 2 - (1 - grow) * 12);
-
-  pen.col(K.BLACK).ellipse(cx, y + chh + 5, Math.round(cw * 0.38), 4);
-  pen.col(K.BLACK).rect(x + 3, y + 3, cw, chh);
-  pen.bevel(x, y, cw, chh, K.CREAM, K.WHITE, K.GRAY);
-  pen.col(K.WHITE).hline(x + 3, y + 3, Math.max(0, cw - 6));
-
-  pen.col(K.RED_D).frame(x + 3, y + 3, cw - 6, chh - 6);
-  pen.col(K.RED).frame(x + 4, y + 4, cw - 8, chh - 8);
-  pen.col(K.RED_L).frame(x + 5, y + 5, cw - 10, chh - 10);
-
-  if (grow > 0.4) {
-    spark(pen, x + 8, y + 10, K.YEL);
-    spark(pen, x + cw - 9, y + 10, K.YEL);
-    spark(pen, x + 8, y + chh - 10, K.ORANGE);
-    spark(pen, x + cw - 9, y + chh - 10, K.ORANGE);
-  }
-
-  if (grow > 0.55) {
-    const label = String(n);
-    const tw = F.measure(label, scale);
-    F.text(ctx, label, Math.round(x + (cw - tw) / 2), y + 15, K.RED, {
-      scale,
-      shadow: K.GOLD_L
-    });
-
-    if (n > 0) {
-      const step = Math.min(5, Math.floor((cw - 16) / Math.max(1, n)));
-      const span = (n - 1) * step;
-      const px0 = Math.round(x + cw / 2 - span / 2);
-      const py = y + chh - 13;
-      for (let i = 0; i < n; i++) {
-        const px = px0 + i * step;
-        pen.col(K.BLU_D).rect(px, py + 1, 2, 2);
-        pen.col(K.BLU).rect(px, py, 2, 2);
+function* room() {
+  reset();
+  const ravi = new Actor('ravi', CHAIR[0] - 2, CHAIR[1] - 17, { pose: 'sleep', ground: 0 });
+  const o = { night: true, sit: ravi, logo: -40, flock: null, cloud: 0, day: 0, cat: 'sleep', star: 0 };
+  stage((c) => {
+    drawRoom(c, o);
+    put(c, cactus(o.night ? 3 : beat(3, 3)), 252, 188);
+    put(c, cat(o.cat, beat(1)), 190, 184);
+    if (!o.sit) ravi.draw(c);
+    if (ravi.pose === 'sleep') {
+      for (let i = 0; i < 3; i++) {
+        const k = (clock.t * 0.4 + i / 3) % 1;
+        if (o.flock === null) put(c, zed(1 + (k > 0.5 ? 1 : 0)), 132 + k * 20 + Math.sin(k * 9) * 3, 96 - k * 24);
       }
     }
-  }
+    if (o.cloud > 0) {
+      putScaled(c, dream(), 128 + (1 - o.cloud) * 6, 4 + (1 - o.cloud) * 86, o.cloud);
+      if (o.cloud === 1 && o.flock) {
+        c.save();
+        c.beginPath();
+        c.rect(124, 6, 170, 60);
+        c.clip();
+        for (const s of o.flock) if (s.k > 0 && s.k < 1) {
+          const j = Math.max(0, Math.min(1, (s.k - 0.32) / 0.36));
+          put(c, sheep(j > 0 && j < 1 ? 1 : beat(9)), 112 + s.k * 192, 59 - Math.sin(j * Math.PI) * 30);
+        }
+        c.restore();
+      }
+    }
+    if (o.star) {
+      const g = GUESTS[party.star];
+      put(c, bubbles(), ravi.x + 22, 84);
+      putScaled(c, thought(76, 58), 172, 14, 1);
+      put(c, headOf(g.id, { k: 1, hat: hatOf(party.star) }), 210, 48);
+      put(c, tag(g.name), 210, 74);
+    }
+    if (o.logo > -40) put(c, logo(), 160, o.logo + (o.night ? Math.sin(clock.t * 1.6) * 1.5 : 0));
+  }, 'lullaby');
+  S.live = false;
+  // O título entra enquanto a pergunta já está valendo: dá para responder na hora.
+  fork(open(0.6));
+  fork(tween(0.9, (k) => { o.logo = -40 + 74 * k; }, ease.back));
+  const n = yield* ask('Aperte um número de 1 a 9. O Ravi vai sonhar com ovelhinhas!', DIGITS);
+  yield () => o.logo === 34;
+  yield* tween(0.3, (k) => { o.logo = 34 - 76 * k; }, ease.in);
+  o.logo = -40;
+  say('Vamos contar as ovelhas!');
+  o.flock = [];
+  yield* tween(0.35, (k) => { o.cloud = Math.max(0.01, k); }, ease.back);
+  o.cloud = 1;
+  yield 0.9;
+  yield* count(n, 0.8, (i, k) => {
+    if (k === 0) {
+      const s = { k: 0.02 };
+      o.flock.push(s);
+      Audio.sheep();
+      fork(tween(1.7, (q) => { s.k = 0.02 + q; }));
+    }
+  });
+  yield 0.8;
+  yield* tell(qty(n, 'ovelha', 'ovelhas', true));
+  party.star = n - 1;
+  yield* tween(0.2, (k) => { o.cloud = 1 - k; }, ease.in);
+  o.cloud = 0;
+
+  // Amanhece
+  yield* tween(0.25, (k) => { S.dark = k * 0.7; });
+  o.night = false;
+  o.cat = 'sit';
+  S.plate = -1;
+  Audio.setTheme('town');
+  ravi.pose = 'yawn';
+  yield* tween(0.25, (k) => { S.dark = 0.7 - k * 0.7; });
+  Audio.yawn();
+  yield 0.9;
+  ravi.pose = 'awake';
+  yield* tell('Bom dia, Ravi!');
+  o.sit = null;
+  ravi.ground = 26;
+  ravi.pose = 'front';
+  Audio.boing();
+  yield* toss(ravi, 156, 178, 26, 0.45);
+  const g = GUESTS[party.star];
+  ravi.pose = 'think';
+  o.star = 1;
+  Audio.magic();
+  yield* tell(`Hoje é aniversário ${to(g)}, ${g.kind}!`, 0.5);
+  o.star = 0;
+  ravi.pose = 'cheer';
+  Audio.success();
+  yield* tell('Vamos fazer uma festa surpresa!', 0.3);
+  yield* walk(ravi, 306, { y: 172, v: 84 });
+  yield* close();
+  return 'corner';
 }
 
 /* --------------------------------------------------------------------------
-   Widgets Numerados do Cenário
+   Esquina
    -------------------------------------------------------------------------- */
 
-function cell(ctx, spot, opts = {}) {
-  const pen = getPen(ctx);
-  const { x, y, w, h } = spot;
-  const disabled = opts.done || opts.locked;
+function street(c, cam) {
+  c.drawImage(place('sky'), 0, 0);
+  strip(c, 'trees', cam * 0.55, 12);
+  strip(c, 'near', cam);
+}
+const PLACE = ['a fábrica', 'o mercado', 'o correio'];
 
-  sunk(pen, x, y, w, h, disabled ? K.GRAY : K.CREAM, K.WHITE, K.GRAY_D);
-  if (!disabled) pen.col(K.WHITE).hline(x + 3, y + 2, w - 6);
-
-  if (opts.icon) blitMid(ctx, opts.icon, x + 13, y + h / 2);
-  else if (opts.label) F.text(ctx, opts.label, x + 4, y + (h - 7) / 2, K.GRAY_XD);
-
-  const numColor = opts.locked ? K.GRAY_D : opts.done ? K.GRN_D : K.RED;
-  const label = String(spot.n);
-  const tw = F.measure(label, 2);
-  F.text(ctx, label, Math.round(x + w - tw - 6), Math.round(y + (h - 14) / 2), numColor, {
-    scale: 2,
-    shadow: K.SAND
+function* corner() {
+  const done = checks(), all = ready();
+  const ravi = new Actor('ravi', -20, 161);
+  const o = { hit: -1, wob: 0, party: all ? -40 : -99 };
+  const rows = [22, 47, 72, 97];
+  stage((c) => {
+    street(c, 0);
+    put(c, lamp(), 26, GROUND - 2);
+    put(c, signpost(), 226, GROUND + 4);
+    for (let i = 0; i < 4; i++) {
+      if (i === 3 && !all) continue;
+      const w = i === o.hit ? Math.round(Math.sin(o.wob * 26) * 3 * (1 - o.wob)) : 0;
+      put(c, sign(i, done[i]), 226 + (i === 3 ? -8 : 6) + w, i === 3 ? o.party : rows[i]);
+    }
+    ravi.draw(c);
+  }, 'town');
+  fork(open());
+  yield* walk(ravi, 116, { v: 78 });
+  if (all) {
+    yield* tween(0.6, (k) => { o.party = -40 + 137 * k; }, ease.bounce);
+    Audio.fanfare();
+    confetti(40, 220, 90);
+    ravi.pose = 'cheer';
+    yield 0.8;
+  }
+  ravi.pose = 'up';
+  const left = PLACE.map((p, i) => (done[i] ? '' : `${i + 1} para ${p}`)).filter(Boolean);
+  const names = { 1: 'fábrica', 2: 'mercado', 3: 'correio', 4: 'festa' };
+  const text = all ? 'Tudo pronto! Aperte 4 para a festa!' : `Aonde vamos? ${left.join(', ')}.`;
+  const n = yield* ask(text, all ? [1, 2, 3, 4] : [1, 2, 3], {
+    names, spots: rows.slice(0, all ? 4 : 3).map((y, i) => spot(i + 1, 168, y - 11, 120, 23))
   });
-
-  if (opts.done) {
-    pen.col(K.BLACK).rect(x + 4, y + 3, 14, 12);
-    pen.col(K.GRN).rect(x + 5, y + 4, 12, 10);
-    pen.col(K.GRN_L)
-      .line(x + 7, y + 9, x + 10, y + 12)
-      .line(x + 10, y + 12, x + 16, y + 5);
-  }
+  o.hit = n - 1;
+  S.plate = -1;
+  Audio.countStep(n);
+  ravi.pose = 'offer';
+  ravi.flip = n === 4;
+  yield* tween(0.5, (k) => { o.wob = k; });
+  say(n === 4 ? 'Para a festa!' : `Vamos para ${PLACE[n - 1]}!`);
+  fork(walk(ravi, n === 4 ? -30 : 350, { v: 118 }));
+  yield 1.15;
+  yield* close();
+  if (n === 4) return 'kitchen';
+  party.goal = n - 1;
+  return 'travel';
 }
 
-/** Coluna vertical de brinquedos 1..9 (de baixo para cima, como no Mickey's 123). */
-const TOY_COLUMN_SPOTS = (() => {
-  const spots = [];
-  const cw = 52;
-  const ch = 18;
-  const x = 134;
-  for (let i = 0; i < 9; i++) {
-    spots.push({ n: i + 1, x, y: 2 + (8 - i) * ch, w: cw, h: ch });
-  }
-  return spots;
-})();
+/* --------------------------------------------------------------------------
+   Viagem: N rodas viram um veículo
+   -------------------------------------------------------------------------- */
 
-export function toyColumnSpots() {
-  return TOY_COLUMN_SPOTS;
+const FACADE = ['toys', 'market', 'post'];
+const SPOTS8 = [[-13, 1], [-5, 1], [3, 1], [11, 1], [-9, 0], [-1, 0], [7, 0], [15, 0]].map(([x, far]) => [x, far ? -5 : -3, 3.4, far]);
+
+/** Desenha o veículo de N rodas em (x, y), com o Ravi a bordo. */
+export function vehicle(c, n, x, y, roll, who = 'ravi') {
+  const v = VEHICLES[n], f = Math.floor(roll / 5);
+  const wheels = (far) => v.wheels.forEach((w) => { if (!!w[3] === far) put(c, wheel(w[2], ((f % 4) + 4) % 4, far), x + w[0], y + w[1]); });
+  const j = Math.round(Math.abs(Math.sin(roll * 0.05)) * (v.skate ? 0 : 1));
+  put(c, shadow(n === 9 ? 96 : n < 3 ? 40 : 78), x, y);
+  wheels(true);
+  put(c, chassis(n, 'back'), x, y - j);
+  const fr = { pedal: 14, juggle: 14, skate: 5 }[v.pose];
+  put(c, person(who, v.pose, fr ? Math.floor(roll / (400 / fr / 4)) % 8 : beat(5), { helmet: v.helmet }), x + v.at[0], y + v.at[1] - j);
+  if (v.skate) {
+    const s = Math.floor(roll / 40) % 8 < 4 ? 1 : -1;
+    put(c, skate(f % 4, 1), x + 8 * s, y);
+    put(c, skate(f % 4, 0), x - 8 * s, y);
+  }
+  put(c, chassis(n, 'front'), x, y - j);
+  wheels(false);
 }
 
-export function drawToyColumn(ctx, spots, madeIds) {
-  const pen = getPen(ctx);
-  raised(pen, 131, 0, 58, 166, K.WOOD_D, K.FLOOR, K.BLACK);
-  for (const spot of spots) {
-    const toy = TOYS[spot.n - 1];
-    cell(ctx, spot, {
-      icon: SPR.toy[toy.id],
-      done: madeIds.includes(toy.id)
+function* travel() {
+  const goal = party.goal ?? 0;
+  const ravi = new Actor('ravi', 118, 161);
+  const o = { cam: 0, roll: 0, veh: 0, x: 118, loose: [], end: 1e9 };
+  stage((c) => {
+    street(c, o.cam);
+    const door = o.end - o.cam;
+    for (let x = 40 - (o.cam % 260); x < Math.min(W + 20, door - 14); x += 260) put(c, lamp(), x, GROUND - 2);
+    if (door < W + 10) put(c, facade(FACADE[goal]), door, GROUND - 12);
+    for (const w of o.loose) if (w[3]) put(c, wheel(w[2], w.f & 3, true), w.x, w.y);
+    if (o.veh) vehicle(c, o.veh, o.x, ROAD, o.roll);
+    else ravi.draw(c);
+    for (const w of o.loose) if (!w[3]) put(c, wheel(w[2], w.f & 3, false), w.x, w.y);
+  }, 'town');
+  yield* open();
+  let n = yield* ask('Quantas rodas o Ravi quer? Ou aperte 0 para ir a pé.', [...DIGITS, 0], { names: { 0: 'ir a pé' } });
+
+  const swap = function* () {
+    say(qty(n, 'roda', 'rodas', true));
+    if (o.veh) { poof(o.x, ROAD - 26, 2); o.veh = 0; ravi.x = o.x; }
+    ravi.pose = 'float';
+    Audio.boing();
+    const y0 = ravi.y;
+    yield* tween(0.35, (k) => { ravi.z = 12 * k; ravi.y = y0 + (ROAD - 6 - y0) * Math.min(1, k); }, ease.back);
+    const fl = fork(tween(20, (k) => { ravi.z = 12 + Math.sin(k * 90) * 1.5; }));
+    yield 0.5;
+    const slots = n === 8 ? SPOTS8 : VEHICLES[n].wheels;
+    yield* count(n, 0.5, (i, k) => {
+      if (k > 0) return;
+      const s = slots[i - 1], w = Object.assign([...s], { x: i & 1 ? W + 20 : -20, y: ROAD + s[1], f: 0 });
+      o.loose.push(w);
+      const x0 = w.x;
+      Audio.swish();
+      fork(tween(0.46, (q) => { w.x = x0 + (o.x + s[0] - x0) * q; w.f = Math.floor(w.x / 7) & 3; }, ease.out));
     });
+    ravi.pose = 'shrug';
+    yield 0.45;
+    poof(o.x, ROAD - 22, 3);
+    yield 0.16;
+    fl.done = true;
+    o.loose = [];
+    ravi.z = 0;
+    o.veh = n;
+    party.wheels = n;
+    yield* tell(VEHICLES[n].name);
+    S.plate = -1;
+  };
+
+  o.x = ravi.x;
+  let going = 0;
+  for (;;) {
+    if (n) yield* swap();
+    else if (going === 0) { ravi.pose = 'walk'; say('A pé também é gostoso!'); }
+    if (n && VEHICLES[n].wheels.length) Audio.engine();
+    if (n) { Audio.horn(); say(`Lá vamos nós para ${PLACE[goal]}!`); }
+    // Dá para trocar de rodas no caminho, até a chegada.
+    const top = n ? 185 : 72, far = n ? 620 : 330;
+    let v = 0, more = -1, t = 0;
+    if (o.end > 1e8) o.end = o.cam + far + 150;
+    S.live = true;
+    yield (dt) => {
+      v = Math.min(top, v + dt * 220);
+      const left = o.end - 46 - o.cam;
+      const s = Math.min(left, Math.max(24, Math.min(v, left * 1.9)) * dt);
+      o.cam += s;
+      o.roll += s;
+      ravi.dist += s;
+      const was = t;
+      t += dt;
+      if (was < 1.2 && t >= 1.2 && left > 260) listen(DIGITS);
+      if (left < 260 && more < 0) hush();
+      const p = picked();
+      if (p > 0 && p !== n) more = p;
+      return more > 0 || left < 0.6;
+    };
+    hush();
+    S.live = false;
+    going++;
+    if (more < 0) break;
+    n = more;
   }
+  if (o.veh) {
+    ravi.x = o.x + 6;
+    ravi.pose = 'cheer';
+    poof(o.x, ROAD - 22, 2);
+    yield 0.14;
+    o.veh = 0;
+  }
+  ravi.pose = 'front';
+  yield* tell(`Chegamos ${['na fábrica', 'no mercado', 'no correio'][goal]}!`);
+  yield* walk(ravi, 138, { y: GROUND - 8, v: 74 });
+  yield* close();
+  return ['shelf', 'market', 'post'][goal];
 }
 
-/**
- * Painel de controle da fábrica no Mickey's 123:
- * - Teclas 1..9 transformam a matéria-prima em 9 formas engraçadas na esteira!
- * - Tecla 0 (RÁPIDO >>) acelera a esteira direto para a máquina de presente!
- */
-const MACHINE_PANEL_SPOTS = (() => {
-  const spots = [];
-  const bw = 20;
-  const gap = 2;
-  const x0 = 56;
-  for (let i = 0; i < 9; i++) {
-    spots.push({ n: i + 1, x: x0 + i * (bw + gap), y: 138, w: bw, h: 20 });
-  }
-  // Tecla 0 (Acelerar esteira >>)
-  spots.push({ n: 0, x: x0 + 9 * (bw + gap) + 2, y: 138, w: 34, h: 20 });
-  return spots;
-})();
+/* --------------------------------------------------------------------------
+   Fábrica: prateleira
+   -------------------------------------------------------------------------- */
 
-export function machinePanelSpots() {
-  return MACHINE_PANEL_SPOTS;
+const rowY = (n) => 178 - n * 19;
+
+function* shelf() {
+  const ravi = new Actor('ravi', 340, 190);
+  const o = { gone: -1, b: null };
+  stage((c) => {
+    c.drawImage(place('store'), 0, 0);
+    if (o.gone >= 0) { c.fillStyle = 'rgb(48,52,84)'; c.fillRect(147, rowY(o.gone) + 3, 30, 15); }
+    put(c, ladder(), 192, 192);
+    if (o.b) putScaled(c, box(o.b.i), o.b.x, o.b.y, o.b.k);
+    ravi.draw(c);
+    if (o.b?.front) putScaled(c, box(o.b.i), o.b.x, o.b.y, o.b.k);
+  }, 'factory');
+  fork(open());
+  yield* walk(ravi, 246, { v: 80 });
+  ravi.pose = 'up';
+  ravi.flip = true;
+  const n = yield* ask(party.star >= 0 ? `Que presente vamos fazer para ${GUESTS[party.star].name}? Escolha de 1 a 9.` : 'Que presente vamos fazer? Escolha de 1 a 9.', DIGITS, {
+    names: Object.fromEntries(TOYS.map((t, i) => [i + 1, t.name])),
+    spots: DIGITS.map((i) => spot(i, 95, rowY(i) - 1, 82, 19))
+  });
+  yield* walk(ravi, 193, { v: 84, end: 'climb' });
+  ravi.ground = 0;
+  const y0 = ravi.y;
+  yield* count(n, 0.42, (i, k) => {
+    const y = y0 - (i - 1 + ease.out(Math.min(1, k * 1.25))) * 13;
+    ravi.dist = (y0 - y) * 1;
+    ravi.y = y;
+  });
+  ravi.pose = 'hang';
+  ravi.flip = true;
+  o.gone = n;
+  o.b = { i: n - 1, x: 161, y: rowY(n) + 18, k: 1, front: true };
+  Audio.swish();
+  yield* tween(0.35, (k) => { o.b.x = 161 + 20 * k; o.b.y = rowY(n) + 18 + (ravi.y - 32 - rowY(n) - 18) * k; }, ease.both);
+  S.plate = -1;
+  const by = o.b.y - ravi.y;
+  yield* tween(0.3 + n * 0.045, (k) => { ravi.y = y0 - n * 13 * (1 - k); o.b.y = ravi.y + by; ravi.dist = ravi.y; }, ease.in);
+  Audio.stamp();
+  ravi.ground = 26;
+  ravi.pose = 'hold';
+  ravi.flip = false;
+  o.b.x = 208;
+  o.b.y = ravi.y - 20;
+  party.next = n - 1;
+  yield* tell(`${cap(TOYS[n - 1].name)}! Vamos montar!`);
+  fork(tween(3, () => { o.b.x = ravi.x + 15; o.b.y = ravi.y - 20; }));
+  yield* walk(ravi, 350, { v: 92, pose: 'carry' });
+  yield* close();
+  return 'machine';
 }
 
-export const MOLD_NAMES = [
-  '',
-  'FATIAS!',
-  'PANQUECA!',
-  'ESTRELA!',
-  'MOLA!',
-  'CUBOS!',
-  'CORAÇÃO!',
-  'ESPIRAL!',
-  'ROSQUINHA!',
-  'BOLINHAS!'
+/* --------------------------------------------------------------------------
+   Fábrica: a máquina dos nove botões
+   -------------------------------------------------------------------------- */
+
+const BELT = 150;
+const DOUGH = { w: 15, h: 19 };
+const TOOLS = [null, 'Torradeira', 'Cutelo', 'Espátula', 'Peso', 'Prensa', 'Chuveiro', 'Dragão', 'Escova', 'Pintura'];
+const TOOL_HIT = [
+  null,
+  (d) => ({ ...d, toast: 1, wet: 0, hue: 0, hot: 0 }),
+  (d) => ({ ...d, cut: 1, h: Math.max(14, d.h) }),
+  (d) => ({ ...d, cut: 0 }),
+  (d, i) => ({ ...d, w: Math.min(28, 16 + i * 3), h: Math.max(8, 19 - i * 2.8), cut: 0 }),
+  (d, i) => ({ ...d, w: Math.max(9, 16 - i * 1.4), h: Math.min(35, 18 + i * 3.4), cut: 0 }),
+  (d) => ({ ...d, wet: 1, hot: 0, toast: 0 }),
+  (d, i) => ({ ...d, hot: 1, wet: 0, toast: i > 5 ? 1 : 0 }),
+  (d) => ({ ...d, shine: 1, wet: 0 }),
+  (d, i) => ({ ...d, hue: i, toast: 0, hot: 0, rainbow: i === 9 ? 1 : 0 })
 ];
 
-export function drawMachinePanel(ctx, spots, active, fast = false) {
-  const pen = getPen(ctx);
-  raised(pen, 50, 125, 246, 37, K.GRAY, K.GRAY_L, K.GRAY_D);
-  rivet(pen, 53, 128);
-  rivet(pen, 291, 128);
-  raised(pen, 114, 126, 118, 10, K.NAVY, K.BLU, K.NIGHT);
-  F.textCenter(ctx, '1-9 FORMAS · 0 RÁPIDO', 173, 128, K.YEL_L, { shadow: K.BLACK });
-
-  for (const spot of spots) {
-    if (spot.n === 0) {
-      sunk(
-        pen,
-        spot.x,
-        spot.y,
-        spot.w,
-        spot.h,
-        fast ? K.YEL : K.GRN,
-        fast ? K.YEL_L : K.GRN_L,
-        fast ? K.OCHRE : K.GRN_D
-      );
-      F.textCenter(ctx, '0>>', spot.x + spot.w / 2, spot.y + 6, fast ? K.RED : K.WHITE, {
-        shadow: K.BLACK
-      });
-      continue;
-    }
-    const on = spot.n === active;
-    sunk(
-      pen,
-      spot.x,
-      spot.y,
-      spot.w,
-      spot.h,
-      on ? K.YEL : K.BLU,
-      on ? K.YEL_L : K.BLU_L,
-      on ? K.OCHRE : K.BLU_D
-    );
-    if (on) pen.col(K.WHITE).hline(spot.x + 2, spot.y + 2, spot.w - 4);
-    const label = String(spot.n);
-    const tw = F.measure(label, 2);
-    F.text(
-      ctx,
-      label,
-      Math.round(spot.x + (spot.w - tw) / 2),
-      spot.y + 3,
-      on ? K.RED : K.WHITE,
-      { scale: 2, shadow: K.BLACK }
-    );
+function face(c, look, talk) {
+  const x = 131, y = 25;
+  for (const k of [-11, 11]) {
+    const blink = clock.t % 4.2 < 0.14;
+    c.fillStyle = '#1a1022';
+    c.fillRect(x + k - 6, y - 7, 12, blink ? 0 : 14);
+    c.fillStyle = '#fff';
+    c.fillRect(x + k - 5, y - 6, 10, blink ? 0 : 12);
+    c.fillStyle = '#1a1022';
+    if (blink) c.fillRect(x + k - 5, y, 10, 2);
+    else c.fillRect(x + k - 2 + look, y - 1, 5, 6);
+  }
+  if (talk) for (let i = 0; i < 6; i++) {
+    c.fillStyle = beat(12, 3, i * 0.13) ? '#ff5a5a' : '#ffd23a';
+    c.fillRect(112 + i * 6.4, 47, 4, 5);
   }
 }
 
-/**
- * Desenha as 9 transformações malucas da matéria-prima na esteira da fábrica
- * (como no Mickey's 123: cortar em fatias, esmagar como panqueca, virar estrela,
- * mola, cubos, coração, espiral, rosquinha ou bolinhas!).
- */
-export function drawMoldedMaterial(ctx, mold, x, y) {
-  const pen = getPen(ctx);
-  switch (mold) {
-    case 1: // Cortado em 3 fatias verticais
-      for (let i = -1; i <= 1; i++) {
-        pen.col(K.BLACK).rect(x + i * 8 - 3, y - 9, 6, 15);
-        pen.col(K.RED_L).rect(x + i * 8 - 2, y - 8, 4, 13);
-        pen.col(K.WHITE).vline(x + i * 8 - 1, y - 7, 10);
-      }
-      break;
-    case 2: // Esmagado como panqueca larga
-      pen.col(K.BLACK).ellipse(x, y + 3, 18, 4);
-      pen.col(K.YEL).ellipse(x, y + 2, 17, 3);
-      pen.col(K.YEL_L).hline(x - 11, y + 1, 22);
-      break;
-    case 3: // Estrela dourada
-      pen.col(K.BLACK).ellipse(x, y - 2, 10, 10);
-      pen.col(K.YEL).poly([[x, y - 13], [x - 9, y + 5], [x + 9, y + 5]]);
-      pen.col(K.YEL).poly([[x, y + 9], [x - 9, y - 7], [x + 9, y - 7]]);
-      pen.col(K.YEL_L).ellipse(x, y - 2, 4, 4);
-      break;
-    case 4: // Mola zig-zag
-      for (let i = 0; i < 4; i++) {
-        const sy = y - 10 + i * 4;
-        pen.col(K.BLACK).ellipse(x + (i % 2 ? 2 : -2), sy, 8, 2);
-        pen.col(K.CYAN).ellipse(x + (i % 2 ? 2 : -2), sy, 7, 1);
-      }
-      break;
-    case 5: // Pirâmide de 3 cubos coloridos
-      pen.bevel(x - 10, y - 2, 9, 8, K.RED, K.RED_L, K.RED_D);
-      pen.bevel(x + 1, y - 2, 9, 8, K.BLU, K.BLU_L, K.BLU_D);
-      pen.bevel(x - 5, y - 10, 9, 8, K.GRN, K.GRN_L, K.GRN_D);
-      break;
-    case 6: // Coração rosa
-      pen.col(K.BLACK).ellipse(x - 5, y - 5, 6, 6).ellipse(x + 5, y - 5, 6, 6);
-      pen.col(K.BLACK).poly([[x - 11, y - 3], [x + 11, y - 3], [x, y + 8]]);
-      pen.col(K.PINK).ellipse(x - 5, y - 5, 5, 5).ellipse(x + 5, y - 5, 5, 5);
-      pen.col(K.PINK).poly([[x - 10, y - 3], [x + 10, y - 3], [x, y + 7]]);
-      pen.col(K.WHITE).px(x - 7, y - 7);
-      break;
-    case 7: // Espiral roxa
-      pen.col(K.BLACK).ellipse(x, y - 2, 10, 9);
-      pen.col(K.PUR).ellipse(x, y - 2, 9, 8);
-      pen.col(K.PUR_L).ring(x, y - 2, 6).ring(x, y - 2, 3);
-      pen.col(K.WHITE).px(x, y - 2);
-      break;
-    case 8: // Rosquinha / anel colorido
-      pen.col(K.BLACK).ellipse(x, y - 2, 11, 8);
-      pen.col(K.ORANGE).ellipse(x, y - 2, 10, 7);
-      pen.col(K.PINK_L).ellipse(x, y - 3, 8, 5);
-      pen.col(K.SAND).ellipse(x, y - 2, 4, 3);
-      pen.col(K.BLACK).ellipse(x, y - 2, 3, 2);
-      break;
-    case 9: // Monte de bolinhas coloridas
-      for (const [dx, dy, c] of [[-7, 2, K.RED], [0, 3, K.YEL], [7, 2, K.BLU], [-4, -4, K.GRN], [4, -4, K.PINK], [0, -9, K.CYAN]]) {
-        pen.col(K.BLACK).ellipse(x + dx, y + dy, 4, 4);
-        pen.col(c).ellipse(x + dx, y + dy, 3, 3);
-        pen.col(K.WHITE).px(x + dx - 1, y + dy - 1);
-      }
-      break;
-    default: // Massa de modelar crua: bolota rosa com brilho e "respiração"
-      pen.col(K.BLACK).ellipse(x, y, 12, 8);
-      pen.col(K.PINK_D).ellipse(x, y + 1, 11, 7);
-      pen.col(K.PINK).ellipse(x - 1, y, 10, 6);
-      pen.col(K.PINK_L).ellipse(x - 4, y - 3, 4, 2);
-      pen.col(K.WHITE).px(x - 5, y - 4);
-      break;
-  }
-}
-
-/** Placa de caminhos da encruzilhada. */
-const SIGNPOST_3 = [0, 1, 2].map((i) => ({ n: i + 1, x: 96, y: 24 + i * 24, w: 128, h: 20 }));
-const SIGNPOST_4 = [0, 1, 2, 3].map((i) => ({ n: i + 1, x: 96, y: 20 + i * 23, w: 128, h: 20 }));
-
-export function signpostSpots(showParty) {
-  return showParty ? SIGNPOST_4 : SIGNPOST_3;
-}
-
-export function drawSignpost(ctx, spots, state) {
-  const pen = getPen(ctx);
-  const names = ['FÁBRICA', 'MERCADO', 'CARTAS', 'FESTA!'];
-  const done = [state.presentDone, state.marketDone, state.inviteDone, false];
-  const icons = [SPR.toy.robo, SPR.food.apple, SPR.misc.envelope, SPR.food.balloon];
-
-  pen.col(K.BLACK).rect(148, 14, 14, 116);
-  pen.col(K.WOOD_D).rect(149, 15, 12, 114);
-  pen.col(K.OCHRE).vline(151, 15, 114);
-  pen.col(K.BLACK).rect(142, 126, 26, 6);
-  pen.col(K.WOOD_D).rect(143, 127, 24, 4);
-
-  for (const spot of spots) {
-    const i = spot.n - 1;
-    const party = i === 3;
-    const y = spot.y;
-    raised(
-      pen,
-      spot.x,
-      y,
-      spot.w,
-      spot.h,
-      party ? K.YEL : K.OCHRE,
-      party ? K.YEL_L : K.SAND,
-      K.WOOD_D
-    );
-    pen.col(K.BLACK);
-    for (let k = 0; k < 9; k++) pen.vline(spot.x + spot.w + k, y + k, spot.h - k * 2);
-    pen.col(party ? K.YEL : K.OCHRE);
-    for (let k = 0; k < 8; k++) pen.vline(spot.x + spot.w + k, y + 1 + k, spot.h - 2 - k * 2);
-
-    numBadge(ctx, pen, spot.n, spot.x + 14, y + (spot.h >> 1), 2, K.YEL_L, K.RED);
-    if (icons[i]) {
-      const ic = icons[i];
-      ctx.drawImage(ic.canvas, spot.x + 28, y + 3, 14, 14);
+function* machine() {
+  const kind = party.next ?? 0;
+  const ravi = new Actor('ravi', 30, 197, { pose: 'up' });
+  const o = { d: { ...DOUGH }, x: 104, y: BELT, z: 0, tool: null, tx: 185, ty: -130, f: 0, lit: -1, toy: false, gift: null, press: null, boot: null, box: { x: 73, y: 60 }, kx: 1, ky: 1, show: false };
+  stage((c) => {
+    c.drawImage(place('machine'), 0, 0);
+    if (o.lit >= 0) {
+      c.fillStyle = beat(8) ? '#ffe14a' : '#fff';
+      const x = o.lit ? 59 + (o.lit - 1) * 25 : 284;
+      for (const [a, b, w, h] of [[x - 1, 79, 25, 2], [x - 1, 99, 25, 2], [x - 1, 79, 2, 22], [x + 22, 79, 2, 22]]) c.fillRect(a, b, w, h);
     }
-    F.text(ctx, names[i], spot.x + 46, y + 7, K.WOOD_D, {
-      shadow: party ? K.OCHRE : K.SAND
+    face(c, Math.max(-3, Math.min(3, (o.x - 131) / 18)), Audio.busy());
+    if (o.box) {
+      c.save();
+      c.beginPath();
+      c.rect(0, 0, W, 118);
+      c.clip();
+      put(c, box(kind), o.box.x, o.box.y);
+      c.restore();
+    }
+    if (o.show && !o.toy && !o.gift) putScaled(c, dough(o.d), o.x, o.y - o.z, o.kx, o.ky);
+    if (o.toy) put(c, toy(kind), o.x, o.y - o.z);
+    if (o.gift) put(c, gift(kind), o.gift.x, o.gift.y);
+    if (o.tool) put(c, tool(o.tool, o.f), o.tx, BELT - 18 + o.ty);
+    if (o.press !== null) put(c, pressArt(o.press, o.f), o.x, BELT + o.ty);
+    if (o.boot !== null) put(c, boot(o.boot), 288, 138);
+    ravi.draw(c);
+    if (o.gift?.front) put(c, gift(kind), o.gift.x, o.gift.y);
+  }, 'factory');
+  yield* open();
+  Audio.swish();
+  yield* tween(0.4, (k) => { o.box.y = 60 + 80 * k; }, ease.in);
+  o.box = null;
+  S.shake = 0.5;
+  Audio.clank();
+  yield 0.45;
+  o.show = true;
+  Audio.boing();
+  yield* toss(o, 118, BELT, 20, 0.35);
+  yield* glide(o, { x: 185 }, 0.7);
+
+  let used = 0;
+  for (;;) {
+    const names = Object.fromEntries(TOOLS.map((t, i) => [i, t || 'embrulhar']));
+    const n = yield* ask(used ? 'Outra máquina? Aperte 0 para embrulhar.' : 'Que máquina vamos ligar? Aperte de 1 a 9. O 0 embrulha.', [...DIGITS, 0], {
+      names, spots: [...DIGITS.map((i) => spot(i, 59 + (i - 1) * 25, 80, 23, 20)), spot(0, 284, 80, 23, 20)]
     });
-
-    if (done[i]) {
-      pen.col(K.BLACK).rect(spot.x + 108, y + 4, 14, 12);
-      pen.col(K.GRN).rect(spot.x + 109, y + 5, 12, 10);
-      pen.col(K.WHITE)
-        .line(spot.x + 111, y + 10, spot.x + 114, y + 13)
-        .line(spot.x + 114, y + 13, spot.x + 119, y + 6);
-    }
-  }
-}
-
-/** Grade 2×5 de veículos 0–9. */
-const VEHICLE_SPOTS = (() => {
-  const spots = [];
-  for (let i = 0; i < 10; i++) {
-    const col = i % 5;
-    const row = (i / 5) | 0;
-    spots.push({ n: i, x: 6 + col * 62, y: 10 + row * 74, w: 58, h: 70 });
-  }
-  return spots;
-})();
-
-export function vehicleSpots() {
-  return VEHICLE_SPOTS;
-}
-
-const TRAVEL_SWAP_SPOTS = (() => {
-  const spots = [];
-  const bw = 28;
-  const gap = 2;
-  const total = 10 * bw + 9 * gap;
-  const x0 = Math.round((W - total) / 2);
-  for (let i = 0; i < 10; i++) {
-    spots.push({ n: i, x: x0 + i * (bw + gap), y: 4, w: bw, h: 18 });
-  }
-  return spots;
-})();
-
-export function travelSwapSpots() {
-  return TRAVEL_SWAP_SPOTS;
-}
-
-export function drawTravelSwap(ctx, spots, activeN) {
-  const pen = getPen(ctx);
-  const first = spots[0];
-  const last = spots[spots.length - 1];
-  const width = last.x + last.w - first.x;
-  raised(pen, first.x - 4, first.y - 3, width + 8, first.h + 6, K.NAVY, K.BLU, K.NIGHT);
-
-  for (const spot of spots) {
-    const on = spot.n === activeN;
-    sunk(
-      pen,
-      spot.x,
-      spot.y,
-      spot.w,
-      spot.h,
-      on ? K.YEL : K.CREAM,
-      on ? K.YEL_L : K.WHITE,
-      on ? K.OCHRE : K.GRAY_D
-    );
-    const label = String(spot.n);
-    const tw = F.measure(label, 2);
-    F.text(
-      ctx,
-      label,
-      Math.round(spot.x + (spot.w - tw) / 2),
-      spot.y + 2,
-      on ? K.RED : K.GRAY_XD,
-      { scale: 2, shadow: on ? K.SAND : undefined }
-    );
-  }
-}
-
-export function drawVehicleRack(ctx, spots) {
-  const pen = getPen(ctx);
-  for (const spot of spots) {
-    const v = VEHICLES[spot.n];
-    const y = spot.y;
-    raised(pen, spot.x, y, spot.w, spot.h, K.CREAM, K.WHITE, K.GRAY_D);
-
-    pen.col(K.NAVY).rect(spot.x + 2, y + 2, spot.w - 4, 15);
-    pen.col(K.BLU).hline(spot.x + 2, y + 2, spot.w - 4);
-    const twN = F.measure(String(spot.n), 2);
-    F.text(ctx, String(spot.n), Math.round(spot.x + (spot.w - twN) / 2), y + 3, K.YEL_L, {
-      scale: 2,
-      shadow: K.BLACK
+    o.lit = n;
+    S.plate = -1;
+    if (!n) break;
+    used++;
+    say(`${TOOLS[n]}!`);
+    o.tool = n;
+    o.f = 0;
+    ravi.pose = 'idle';
+    yield* tween(0.3, (k) => { o.ty = -130 + 130 * k; }, ease.out);
+    yield 0.35;
+    const swing = { 2: 40, 4: 44 }[n] || 0, long = n > 5;
+    yield* count(n, long ? 0.46 : 0.5, (i, k) => {
+      if (k === 0) {
+        Audio.tool(n);
+        o.hit = false;
+        if (n === 9) o.f = i;
+      }
+      if (n === 9) o.d = TOOL_HIT[9](o.d, i);
+      else o.f = n === 8 ? (k < 0.5 ? 0 : 1) : k < 0.7 ? 1 : 0;
+      if (swing) o.ty = k < 0.25 ? -swing * (1 - (k / 0.25) ** 2) : -swing * ease.out((k - 0.25) / 0.75);
+      const at = swing ? 0.25 : 0.12;
+      if (k >= at && !o.hit) { o.hit = true; o.d = TOOL_HIT[n](o.d, i); if (n === 4) S.shake = 0.12; if (n === 8) sparkle(o.x, BELT - 10, 3); }
+      if (n === 3) o.z = 34 * 4 * k * (1 - k);
+      const squash = k > at && k < at + 0.3 ? Math.sin(((k - at) / 0.3) * Math.PI) * 0.22 : 0;
+      o.kx = 1 + squash;
+      o.ky = 1 - squash;
     });
-
-    const sprite = v.wheels === 0 ? SPR.ravi.idle : SPR.vehicle[v.id];
-    const scale = Math.min(1, (spot.w - 8) / sprite.w, 24 / sprite.h);
-    const dw = Math.round(sprite.w * scale);
-    const dh = Math.round(sprite.h * scale);
-    ctx.drawImage(
-      sprite.canvas,
-      Math.round(spot.x + (spot.w - dw) / 2),
-      Math.round(y + 31 - dh / 2),
-      dw,
-      dh
-    );
-
-    F.textCenter(ctx, v.name, spot.x + spot.w / 2, y + 47, K.GRAY_XD);
-
-    const nW = v.wheels;
-    const pipY = y + 61;
-    if (nW === 0) {
-      F.textCenter(ctx, '0 RODAS', spot.x + spot.w / 2, pipY - 3, K.RED);
-    } else {
-      const pipR = 2;
-      const step = Math.min(6, Math.floor((spot.w - 10) / Math.max(1, nW)));
-      const span = (nW - 1) * step;
-      const x0 = Math.round(spot.x + spot.w / 2 - span / 2);
-      for (let i = 0; i < nW; i++) {
-        const px = x0 + i * step;
-        pen.col(K.BLACK).ellipse(px, pipY, pipR, pipR);
-        pen.col(K.GRAY_L).px(px, pipY);
-      }
-    }
+    o.kx = o.ky = 1;
+    o.z = 0;
+    o.f = n === 9 ? 9 : 0;
+    yield* tween(0.25, (k) => { o.ty = -130 * k; }, ease.in);
+    o.tool = null;
+    o.lit = -1;
+    ravi.pose = 'up';
   }
-}
 
-/** Quadro de quantidade do mercado: 1 a 9. */
-const QUANTITY_SPOTS = (() => {
-  const spots = [];
-  for (let i = 0; i < 9; i++) {
-    const col = i % 3;
-    const row = (i / 3) | 0;
-    spots.push({ n: i + 1, x: 210 + col * 34, y: 24 + row * 28, w: 30, h: 26 });
-  }
-  return spots;
-})();
-
-export function quantitySpots() {
-  return QUANTITY_SPOTS;
-}
-
-export function drawQuantityBoard(ctx, spots, title) {
-  const pen = getPen(ctx);
-  raised(pen, 202, 4, 112, 106, K.WOOD_D, K.OCHRE, K.GRAY_XD);
-  rivet(pen, 206, 8);
-  rivet(pen, 306, 8);
-  rivet(pen, 206, 100);
-  rivet(pen, 306, 100);
-  raised(pen, 210, 8, 96, 12, K.NAVY, K.BLU, K.NIGHT);
-  F.textCenter(ctx, title, 258, 10, K.YEL_L, { shadow: K.BLACK });
-
-  for (const spot of spots) {
-    sunk(pen, spot.x, spot.y, spot.w, spot.h, K.CREAM, K.WHITE, K.GRAY_D);
-    pen.col(K.WHITE).hline(spot.x + 3, spot.y + 2, spot.w - 6);
-    const label = String(spot.n);
-    const tw = F.measure(label, 2);
-    F.text(
-      ctx,
-      label,
-      Math.round(spot.x + (spot.w - tw) / 2),
-      spot.y + 6,
-      K.RED,
-      {
-        scale: 2,
-        shadow: K.SAND
-      }
-    );
-  }
-}
-
-export function drawShoppingCart(ctx, cart, footX = 88, footY = 158) {
-  const body = SPR.misc.cart;
-  if (!body) return;
-  const bx = Math.round(footX - body.w / 2);
-  const by = footY - body.h;
-  blit(ctx, body, bx, by);
-
-  const originX = bx + 16;
-  const originY = by + 16;
-  const cols = 4;
-  let slot = 0;
-  for (const food of FOODS) {
-    const qty = cart[food.id] || 0;
-    for (let i = 0; i < qty && slot < 12; i++, slot++) {
-      const col = slot % cols;
-      const row = (slot / cols) | 0;
-      blitMid(ctx, SPR.food[food.id], originX + col * 11, originY + row * 9);
-    }
-  }
-}
-
-/** Parede de caixas postais dos correios. */
-const MAILBOX_SPOTS = (() => {
-  const spots = [];
-  for (let i = 0; i < 9; i++) {
-    const col = i % 5;
-    const row = (i / 5) | 0;
-    spots.push({ n: i + 1, x: 8 + col * 61, y: 26 + row * 44, w: 57, h: 40 });
-  }
-  spots.push({ n: 0, x: 252, y: 70, w: 57, h: 40 });
-  return spots;
-})();
-
-export function mailboxSpots() {
-  return MAILBOX_SPOTS;
-}
-
-export function drawMailboxes(ctx, spots, state) {
-  const pen = getPen(ctx);
-  for (const spot of spots) {
-    const y = spot.y;
-    if (spot.n === 0) {
-      raised(pen, spot.x, y, spot.w, spot.h, K.GRN, K.GRN_L, K.GRN_D);
-      F.textCenter(ctx, 'PRONTO', spot.x + spot.w / 2, y + 6, K.WHITE, { shadow: K.GRN_D });
-      numBadge(ctx, pen, 0, spot.x + spot.w / 2, y + 25, 2, K.RED);
-      continue;
-    }
-
-    const idx = spot.n - 1;
-    const hero = HEROES[idx];
-    const locked = idx === state.honoree;
-    const invited = state.invited.includes(idx);
-
-    raised(
-      pen,
-      spot.x,
-      y,
-      spot.w,
-      spot.h,
-      locked ? K.GRAY : invited ? K.GRN_D : K.BLU_D,
-      locked ? K.GRAY_L : invited ? K.GRN_L : K.BLU_L,
-      K.GRAY_XD
-    );
-
-    sunk(pen, spot.x + 3, y + 4, 20, 32, locked ? K.GRAY_D : K.CREAM, K.WHITE, K.GRAY_XD);
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(spot.x + 4, y + 5, 18, 30);
-    ctx.clip();
-    blit(ctx, SPR.hero[hero.id], spot.x + 1, y + 3);
-    ctx.restore();
-    if (locked) {
-      pen.col(K.BLACK).rect(spot.x + 4, y + 15, 18, 10);
-      F.textCenter(ctx, 'SHH', spot.x + 13, y + 17, K.YEL_L);
-    }
-
-    raised(pen, spot.x + 26, y + 4, 27, 16, K.YEL, K.YEL_L, K.OCHRE);
-    const label = String(spot.n);
-    const tw = F.measure(label, 2);
-    F.text(
-      ctx,
-      label,
-      Math.round(spot.x + 39 - tw / 2),
-      y + 5,
-      locked ? K.GRAY_XD : K.RED,
-      { scale: 2, shadow: K.SAND }
-    );
-
-    if (invited) {
-      raised(pen, spot.x + 26, y + 23, 27, 12, K.GRN, K.GRN_L, K.GRN_D);
-      F.textCenter(ctx, 'OK!', spot.x + 39, y + 26, K.WHITE, { shadow: K.BLACK });
-    } else {
-      F.textCenter(ctx, hero.short, spot.x + 39, y + 26, locked ? K.GRAY_L : K.WHITE, {
-        shadow: K.BLACK
-      });
-    }
-  }
-}
-
-/** Pratos numerados da mesa da festa. */
-const PLATE_SPOTS = (() => {
-  const spots = [];
-  for (let i = 0; i < 9; i++) {
-    spots.push({ n: i + 1, x: 42 + i * 30, y: 146, w: 28, h: 18 });
-  }
-  return spots;
-})();
-
-export function plateSpots() {
-  return PLATE_SPOTS;
-}
-
-export function drawPlates(ctx, spots, food, maxAvailable = 9) {
-  const pen = getPen(ctx);
-  for (const spot of spots) {
-    const cx = Math.round(spot.x + spot.w / 2);
-    const cy = Math.round(spot.y + spot.h / 2) + 2;
-    const avail = spot.n <= maxAvailable;
-    pen.col(K.BLACK).ellipse(cx + 1, cy + 1, 13, 6);
-    pen.col(avail ? K.GRAY : K.GRAY_XD).ellipse(cx, cy, 13, 6);
-    pen.col(avail ? K.CREAM : K.GRAY_D).ellipse(cx, cy, 11, 4);
-    if (food && avail) blitMid(ctx, SPR.food[food.id], cx - 6, cy - 1);
-    const label = String(spot.n);
-    const tw = F.measure(label, 1);
-    raised(
-      pen,
-      cx + 1,
-      spot.y - 1,
-      tw + 6,
-      11,
-      avail ? K.YEL : K.GRAY,
-      avail ? K.YEL_L : K.GRAY_L,
-      avail ? K.OCHRE : K.GRAY_XD
-    );
-    F.text(ctx, label, cx + 4, spot.y + 1, avail ? K.RED : K.GRAY_XD);
-  }
+  // Monta, embrulha e chuta
+  say('Montando o brinquedo!');
+  o.press = 0;
+  yield* tween(0.35, (k) => { o.ty = -130 + 130 * k; }, ease.out);
+  Audio.clank();
+  for (let i = 0; i < 6; i++) { o.f = i & 1; S.shake = 0.1; if (i % 2) Audio.tool(5); yield 0.16; }
+  o.toy = true;
+  yield* tween(0.35, (k) => { o.ty = -130 * k; }, ease.in);
+  o.press = null;
+  Audio.magic();
+  sparkle(o.x, BELT - 16, 10, 24);
+  ravi.pose = 'cheer';
+  yield* tell(`${cap(TOYS[kind].name)}!`, 0.4);
+  ravi.pose = 'up';
+  say('Agora, o papel de presente!');
+  o.press = 1;
+  yield* tween(0.3, (k) => { o.ty = -130 + 130 * k; }, ease.out);
+  Audio.clank();
+  S.shake = 0.15;
+  yield 0.3;
+  o.toy = false;
+  o.gift = { x: o.x, y: BELT };
+  yield* tween(0.3, (k) => { o.ty = -130 * k; }, ease.in);
+  o.press = null;
+  o.lit = -1;
+  yield 0.2;
+  o.boot = 0;
+  yield* glide(o.gift, { x: 262 }, 0.55);
+  yield 0.15;
+  o.boot = 1;
+  Audio.boing();
+  o.gift.front = true;
+  ravi.pose = 'catch';
+  yield* toss(o.gift, ravi.x + 14, ravi.y - 44, 46, 0.75);
+  Audio.stamp();
+  ravi.pose = 'hold';
+  o.gift.y = ravi.y - 17;
+  o.gift.x = ravi.x + 15;
+  yield 0.2;
+  party.toy = kind;
+  Audio.success();
+  confetti(26, 50, 140);
+  yield* tell('O presente está pronto!', 0.3);
+  yield* close();
+  return 'corner';
 }
 
 /* --------------------------------------------------------------------------
-   Hit-test
+   Mercado
    -------------------------------------------------------------------------- */
 
-/**
- * Toque → número. Dedinho de criança erra a borda: vale o botão mais
- * próximo dentro de `pad` pixels do buffer (distância ponto–retângulo),
- * não o primeiro da lista — assim a margem extra nunca "rouba" o vizinho.
- */
-export function hitTest(spots, x, y, pad = 5) {
-  if (
-    x >= SPEAKER_SPOT.x &&
-    x < SPEAKER_SPOT.x + SPEAKER_SPOT.w &&
-    y >= SPEAKER_SPOT.y &&
-    y < SPEAKER_SPOT.y + SPEAKER_SPOT.h
-  ) {
-    return -2;
-  }
-  if (!spots) return null;
-  let best = null;
-  let bestD = Infinity;
-  for (const spot of spots) {
-    const dx = Math.max(spot.x - x, 0, x - (spot.x + spot.w));
-    const dy = Math.max(spot.y - y, 0, y - (spot.y + spot.h));
-    const d = Math.hypot(dx, dy);
-    if (d <= pad && d < bestD) {
-      bestD = d;
-      best = spot.n;
-      if (d === 0) break;
-    }
-  }
-  return best;
+const STEP = 236;
+const PILE = [[-11, -13], [-2, -13], [7, -13], [14, -14], [-7, -20], [3, -20], [11, -21], [-12, -24], [-1, -26], [8, -27]];
+
+function drawCart(c, x, y, load) {
+  put(c, shadow(40), x, y);
+  put(c, cart('back'), x, y);
+  load.slice(-PILE.length).forEach((f, i) => put(c, food(f, 0.7), x + PILE[i][0], y + PILE[i][1]));
+  put(c, cart('front'), x, y);
 }
+function bunch(c, x, y, n) {
+  for (let i = 0; i < n; i++) {
+    const a = (i - (n - 1) / 2) * 0.2, r = 42 + (i % 3) * 15;
+    const bx = Math.round(x + Math.sin(a) * r + Math.sin(clock.t * 1.4 + i) * 2), by = Math.round(y - Math.cos(a) * r);
+    c.fillStyle = '#5b6488';
+    for (let q = 0; q < 1; q += 3 / r) c.fillRect(Math.round(x + (bx - x) * q), Math.round(y + (by - y) * q), 1, 3);
+    put(c, balloon(i), bx, by);
+  }
+}
+
+function* market() {
+  const got = [0, 0, 0, 0, 0];
+  const ravi = new Actor('ravi', -30, 188, { pose: 'push' });
+  const o = { cam: 0, load: [], fly: null, taken: [0, 0, 0, 0], blow: 0, air: null, balloons: 0, wave: false };
+  const cartX = () => ravi.x + 37;
+  const seller = STEP * 4 + 96;
+  stage((c) => {
+    strip(c, 'aisle', o.cam * 0.7);
+    for (let i = 0; i < 4; i++) {
+      const x = 8 + i * STEP - o.cam;
+      if (x < -170 || x > W) continue;
+      put(c, gondola(i), x, 170);
+      for (let k = o.taken[i]; k < 9; k++) {
+        const [sx, sy] = slot(k);
+        put(c, food(i), x + sx, 170 + sy + 1);
+      }
+    }
+    const ex = seller - o.cam;
+    if (ex < W + 60) {
+      put(c, shadow(60), ex, 176);
+      put(c, elephant(o.blow, beat(2)), ex, 176);
+      if (o.air) put(c, balloon(o.air.i, -1, 0), o.air.x, o.air.y);
+    }
+    bunch(c, cartX() + 4, ravi.y - 26, o.balloons);
+    drawCart(c, cartX(), ravi.y + 1, o.load);
+    ravi.draw(c);
+    if (o.fly) put(c, food(o.fly.f), o.fly.x, o.fly.y);
+  }, 'market');
+  fork(open());
+  yield* walk(ravi, 206, { v: 96, pose: 'push', end: 'rest' });
+  for (let i = 0; i < 4; i++) {
+    ravi.pose = 'idle';
+    ravi.flip = true;
+    const gx = 8 + i * STEP - o.cam;
+    const n = yield* ask(FOODS[i].ask, DIGITS, { spots: DIGITS.map((k) => { const [x, y] = slot(k - 1); return spot(k, gx + x - 14, 170 + y - 22, 28, 25); }) });
+    yield 0.1;
+    yield* count(n, 0.6, (k, q) => {
+      if (q === 0) {
+        const [x, y] = slot(k - 1);
+        o.taken[i] = k;
+        o.fly = { f: i, x0: gx + x, y0: 170 + y, x: gx + x, y: 170 + y };
+        ravi.pose = 'grab';
+        Audio.swish();
+      }
+      const w = o.fly;
+      if (!w) return;
+      const t = Math.min(1, q / 0.85), x1 = cartX() + 2, y1 = ravi.y - 20;
+      w.x = w.x0 + (x1 - w.x0) * t;
+      w.y = w.y0 + (y1 - w.y0) * t - 4 * t * (1 - t) * Math.max(24, w.y0 - 78);
+      if (t > 0.6) ravi.pose = 'idle';
+      if (t === 1) { o.fly = null; o.load.push(i); Audio.pop(); }
+    });
+    got[i] = n;
+    ravi.flip = false;
+    ravi.pose = 'rest';
+    yield* tell(foodQty(n, i));
+    S.plate = -1;
+    if (i < 3) yield* stroll(ravi, o, STEP);
+  }
+  yield* stroll(ravi, o, seller - 112 - o.cam);
+  yield* glide(ravi, { x: 206 }, 0.01);
+  ravi.pose = 'wave';
+  yield* tell('Oi, seu Tromba!');
+  ravi.pose = 'rest';
+  ravi.flip = false;
+  const n = yield* ask(FOODS[4].ask, DIGITS);
+  const ex = seller - o.cam;
+  yield* count(n, 0.72, (i, q) => {
+    if (q === 0) { Audio.blowAir(); o.air = null; }
+    o.blow = q < 0.18 ? 1 : q < 0.36 ? 2 : q < 0.56 ? 3 : 0;
+    if (q >= 0.56) {
+      const t = ease.both((q - 0.56) / 0.44);
+      o.air = { i: i - 1, x: ex - 46 + (cartX() + 4 - ex + 46) * t, y: 92 - t * 16 - Math.sin(t * Math.PI) * 10 };
+    }
+    if (q === 1) { o.air = null; o.balloons = i; Audio.pop(); }
+  });
+  got[4] = n;
+  ravi.pose = 'cheer';
+  yield* tell(foodQty(n, 4));
+  S.plate = -1;
+  party.basket = got;
+  ravi.pose = 'push';
+  yield* walk(ravi, 370, { v: 104, pose: 'push' });
+  yield* close();
+  return 'checkout';
+}
+
+/** Anda com a câmera: o mundo passa, o Ravi fica. */
+function* stroll(a, o, d) {
+  const from = o.cam;
+  a.pose = 'push';
+  yield* tween(d / 128, (k) => { a.dist += Math.max(0, from + d * k - o.cam); o.cam = from + d * k; }, ease.both);
+  a.pose = 'rest';
+}
+
+function* checkout() {
+  const got = party.basket || [1, 1, 1, 1, 1];
+  const list = got.flatMap((n, i) => Array(n).fill(i));
+  const ravi = new Actor('ravi', 296, 192, { flip: true, pose: 'rest' });
+  const o = { sum: 0, item: null, scan: 0, bags: 0, pose: 'idle', big: 0 };
+  stage((c) => {
+    c.drawImage(place('aisle'), 0, 0);
+    put(c, counter('back'), 44, 182);
+    put(c, toucan(o.pose, o.pose === 'idle' ? (Audio.busy() ? beat(6) : 0) : beat(6)), 168, 144);
+    put(c, counter('front'), 44, 182);
+    const s = String(o.sum), w = s.length * 9;
+    for (let i = 0; i < s.length; i++) put(c, led(+s[i]), 86 - w / 2 + i * 9, 95);
+    if (o.scan > 0) { c.fillStyle = 'rgba(255,60,60,.8)'; c.fillRect(137, 116, 24, 2); }
+    if (o.item) put(c, food(o.item.f), o.item.x, o.item.y);
+    for (let i = 0; i < o.bags; i++) put(c, bag(3), 204 + i * 24, 124);
+    ravi.draw(c);
+    if (o.big) {
+      putScaled(c, total(o.sum), 82, 60, o.big);
+    }
+  }, 'market');
+  yield* open();
+  yield* tell('A dona Tuca vai somar tudo!');
+  o.pose = 'scan';
+  const d = Math.max(0.12, Math.min(0.26, 6 / list.length));
+  for (let i = 0; i < list.length; i++) {
+    o.item = { f: list[i], x: 226, y: 124 };
+    yield* tween(d * 0.6, (k) => { o.item.x = 226 - 78 * k; });
+    o.sum = i + 1;
+    o.scan = 1;
+    Audio.beep();
+    yield* tween(d * 0.4, (k) => { o.item.x = 148 - 18 * k; o.item.y = 124 + 8 * k; });
+    o.scan = 0;
+    o.item = null;
+    o.bags = Math.min(3, 1 + Math.floor(((i + 1) / list.length) * 2.99));
+  }
+  Audio.cashRegister();
+  o.pose = 'bye';
+  yield* tween(0.3, (k) => { o.big = Math.max(0.01, k); }, ease.back);
+  o.big = 1;
+  ravi.pose = 'cheer';
+  sparkle(82, 60, 12, 40);
+  yield* tell(`${list.length} coisas para a festa!`, 0.5);
+  party.food = got;
+  ravi.pose = 'wave';
+  yield* tell('Obrigado! Tchau, dona Tuca!');
+  yield* close();
+  return 'corner';
+}
+const led = (n) => sprite(`led${n}`, 12, 14, 0, 0, (g) => digit(g, n, 1, 0.6, 0.78, R.green[2], { r: 1.3, o: null }));
+const total = (n) => sprite(`total${n}`, 90, 50, 45, 25, (g) => {
+  g.rrect(-36, -20, 72, 40, 6).paint(R.yellow, { s: 4 });
+  const s = String(n);
+  [...s].forEach((d, i) => digit(g, +d, -11 * s.length + i * 23, -14, 2, R.red[1], { r: 1.7, s: 2 }));
+});
 
 /* --------------------------------------------------------------------------
-   Partículas da Festa: Confete, Balões e Pops
+   Correio e mapa
    -------------------------------------------------------------------------- */
 
-export function makeConfetti(count) {
-  const arr = [];
-  const colors = [K.RED, K.YEL, K.GRN, K.BLU, K.PINK, K.CYAN, K.ORANGE, K.PUR];
-  for (let i = 0; i < count; i++) {
-    arr.push({
-      x: (i * 47 + 13) % W,
-      y: (i * 31 + 7) % STAGE_H,
-      speed: 18 + (i % 7) * 5,
-      drift: 1 + (i % 4),
-      spin: 3 + (i % 5),
-      size: 2 + (i % 3),
-      shape: i % 3,
-      color: colors[i % colors.length]
+const CELL = (n) => { const i = n ? n - 1 : 9; return [34 + (i % 5) * 54, 9 + Math.floor(i / 5) * 37]; };
+
+function* post() {
+  const back = party.away;
+  party.away = null;
+  const ravi = new Actor('ravi', back ? 214 : -24, 163);
+  const o = { cloud: 0, capi: 0, mail: null, open: 0 };
+  stage((c) => {
+    c.drawImage(place('post'), 0, 0);
+    if (o.capi) {
+      c.save();
+      c.beginPath();
+      c.rect(0, 0, W, 96);
+      c.clip();
+      put(c, capybara(beat(3)), 266, 98 + 60 * (1 - o.capi));
+      c.restore();
+    }
+    put(c, mailbox(o.open), 262, 160);
+    ravi.draw(c);
+    if (o.mail) put(c, envelope(), o.mail.x, o.mail.y);
+    if (o.cloud > 0) {
+      putScaled(c, thought(278, 70), 21, 11, o.cloud);
+      if (o.cloud === 1) {
+        put(c, bubbles(), ravi.x + 21, 95);
+        for (let n = 0; n <= 9; n++) drawCell(c, n);
+      }
+    }
+  }, 'town');
+  fork(open());
+  yield* walk(ravi, 132, { v: 82 });
+  ravi.flip = false;
+  for (;;) {
+    ravi.pose = 'think';
+    Audio.magic();
+    yield* tween(0.28, (k) => { o.cloud = Math.max(0.01, k); }, ease.back);
+    o.cloud = 1;
+    const some = party.guests.length;
+    if (some === 8) { yield* tell('Todo mundo foi convidado!'); break; }
+    const n = yield* ask(some ? 'Quem mais vem? Aperte 0 para terminar.' : 'Quem vem para a festa? Escolha um amigo.', some ? [...DIGITS, 0] : DIGITS, {
+      names: Object.fromEntries([...GUESTS.map((g, i) => [i + 1, g.name]), [0, 'terminar']]),
+      spots: [...DIGITS, ...(some ? [0] : [])].map((i) => { const [x, y] = CELL(i); return spot(i, x - 1, y, 51, 38); })
     });
+    if (!n) break;
+    const g = GUESTS[n - 1];
+    if (n - 1 === party.star) {
+      o.cloud = 0;
+      ravi.pose = 'shh';
+      yield* tell(`Shh! A festa é surpresa para ${g.name}!`);
+      continue;
+    }
+    if (party.guests.includes(n - 1)) {
+      ravi.pose = 'wave';
+      yield* tell(`${g.name} já recebeu o convite!`);
+      continue;
+    }
+    yield* tween(0.18, (k) => { o.cloud = 1 - k; }, ease.in);
+    o.cloud = 0;
+    ravi.pose = 'offer';
+    o.mail = { x: ravi.x + 16, y: ravi.y - 36 };
+    Audio.countStep(n);
+    yield* tell(`Convite para ${g.name}, ${g.kind}!`);
+    fork(tween(3, () => { if (o.mail && !o.capi) { o.mail.x = ravi.x + 14; o.mail.y = ravi.y - 30; } }));
+    yield* walk(ravi, 214, { v: 84, pose: 'carry', end: 'offer' });
+    Audio.boing();
+    yield* tween(0.25, (k) => { o.capi = k; }, ease.back);
+    o.capi = 1;
+    yield* toss(o.mail, 236, 76, 14, 0.35);
+    ravi.pose = 'wave';
+    Audio.stamp();
+    yield* tween(0.25, (k) => { o.capi = Math.max(0.001, 1 - k); o.mail.y = 76 + 60 * k; }, ease.in);
+    o.capi = 0;
+    o.mail = null;
+    o.open = 1;
+    yield 0.15;
+    party.away = n - 1;
+    yield* close();
+    return 'map';
   }
-  return arr;
+  yield* tween(0.18, (k) => { o.cloud = 1 - k; }, ease.in);
+  o.cloud = 0;
+  ravi.pose = 'cheer';
+  Audio.success();
+  const k = party.guests.length;
+  yield* tell(k === 1 ? 'Um convidado vem para a festa!' : `${NUM[k]} convidados vêm para a festa!`, 0.3);
+  yield* walk(ravi, -30, { v: 96 });
+  yield* close();
+  return 'corner';
 }
 
-export function drawConfetti(ctx, arr, t) {
-  const pen = getPen(ctx);
-  for (const p of arr) {
-    const y = wrap(p.y + t * p.speed, STAGE_H);
-    const x = p.x + wave(t, p.drift, 4, p.x);
-    pen.col(p.color).rect(x, y | 0, p.size, p.size);
+function drawCell(c, n) {
+  const [x, y] = CELL(n);
+  put(c, cellNumber(n), x, y);
+  if (!n) { put(c, doorIcon(), x + 34, y + 19); return; }
+  const i = n - 1, g = GUESTS[i], star = i === party.star, in_ = party.guests.includes(i);
+  put(c, headOf(g.id, { k: 0.72, eyes: star ? 'shut' : 'open', hat: in_ ? hatOf(i) : null }), x + 33, y + 22);
+  if (star) put(c, cakeIcon(), x + 44, y + 32);
+}
+const cellNumber = (n) => sprite(`cell${n}`, 20, 26, 0, 0, (g) => digit(g, n, 2, 8, 1.15, [R.purple, R.red, R.orange, R.leaf, R.teal, R.blue, R.navy, R.purple, R.pink, R.red][n][1], { r: 1.8 }));
+const cakeIcon = () => sprite('cakeIcon', 20, 20, 10, 16, (g) => { g.push().sc(0.3); g.rect(-21, -30, 42, 30).paint(R.pink, { s: 0 }).rect(-22, -34, 44, 10).paint(R.white, { s: 0 }).rect(-3, -48, 6, 14).paint(R.yellow, { s: 0 }); g.pop(); });
+const doorIcon = () => sprite('doorIcon', 34, 40, 17, 20, (g) => {
+  g.rrect(-10, -15, 20, 30, 3).paint(R.leaf, { s: 3 }).ell(5, 1, 1.6).paint(R.yellow, { s: 0 });
+  g.line([-6, -4, -2, 0, 4, -8], WHITE, 1.4);
+});
+
+function* map() {
+  const who = party.away, n = who + 1, g = GUESTS[who];
+  const o = { x: -30, y: 166, view: 'side', d: 0, hit: 0, mail: null, frame: 0 };
+  stage((c) => {
+    c.drawImage(place('map'), 0, 0);
+    if (o.hit) {
+      const [x, y] = ADDRESS[o.hit - 1], b = Math.round(Math.abs(Math.sin(clock.t * 7)) * 3);
+      put(c, arrow(), x, y - 48 - b);
+    }
+    put(c, mailVan(o.view, Math.floor(o.d / 6) & 3), o.x, o.y);
+    if (o.mail) put(c, envelope(0.8), o.mail.x, o.mail.y);
+    if (o.frame) {
+      if (o.frame === 1) {
+        put(c, portrait(), 160, 88);
+        c.save();
+        c.beginPath();
+        c.rect(114, 42, 93, 93);
+        c.clip();
+        put(c, person(g.id, 'read', beat(2), { k: 1.7 }), 157, 158);
+        c.restore();
+        put(c, tag(g.name, R.yellow, R.red[0], 1), 160, 146);
+      } else putScaled(c, portrait(), 160, 88, o.frame);
+    }
+  }, 'town');
+  S.plateX = 262;
+  yield* open();
+  yield* tell(`Vamos até a casa ${n}!`);
+  Audio.engine();
+  const go = (x, y) => function* () {
+    const d = Math.hypot(x - o.x, y - o.y);
+    if (d < 1) return;
+    o.view = Math.abs(x - o.x) > Math.abs(y - o.y) ? (x > o.x ? 'side' : 'left') : 'up';
+    const x0 = o.x, y0 = o.y, d0 = o.d;
+    yield* tween(d / 125, (k) => { o.x = x0 + (x - x0) * k; o.y = y0 + (y - y0) * k; o.d = d0 + d * k; });
+  };
+  for (let i = 1; i <= n; i++) {
+    const [x, y] = STOPS[i - 1];
+    if (i === 4) yield* go(228, 166)();
+    if (i === 6) yield* go(228, 93)();
+    yield* go(x, y)();
+    o.hit = i;
+    S.plate = i;
+    S.bump = 1;
+    Audio.countStep(i);
+    let t = 0;
+    yield (dt) => { t += dt; return t > 0.24 && (!Audio.busy() || t > 0.7); };
   }
+  const [hx, hy] = ADDRESS[who];
+  o.mail = { x: o.x, y: o.y - 14 };
+  Audio.swish();
+  yield* toss(o.mail, hx, hy - 10, 22, 0.5);
+  o.mail = null;
+  Audio.stamp();
+  yield 0.2;
+  S.plate = -1;
+  yield* tween(0.3, (k) => { o.frame = Math.max(0.05, k * 0.999); }, ease.back);
+  o.frame = 1;
+  Audio.success();
+  party.guests.push(who);
+  yield* tell(`${g.name} adorou! ${g.kind[0] === 'a' ? 'Ela' : 'Ele'} vem para a festa!`, 0.6);
+  yield* close();
+  party.away = true;
+  return 'post';
+}
+const arrow = () => sprite('arrow', 24, 24, 12, 20, (g) => g.poly([-4, -16, 4, -16, 4, -8, 9, -8, 0, 0, -9, -8, -4, -8]).paint(R.yellow, { s: 2 }));
+
+/* --------------------------------------------------------------------------
+   Festa: cozinha, sala enfeitada e surpresa
+   -------------------------------------------------------------------------- */
+
+/** Completa o que faltar, para abrir qualquer cena direto (testes). */
+export function fill() {
+  if (party.star < 0) party.star = 3;
+  if (party.toy < 0) party.toy = 0;
+  if (!party.food) party.food = [3, 4, 2, 3, 5];
+  if (!party.guests.length) party.guests = [0, 1, 4, 5, 7].filter((i) => i !== party.star);
 }
 
-export function drawBalloons(ctx, count, t) {
-  const pen = getPen(ctx);
-  const palette = [K.RED, K.YEL, K.BLU, K.PINK, K.GRN, K.ORANGE, K.PUR, K.CYAN];
-  for (let i = 0; i < count; i++) {
-    const left = i % 2 === 0;
-    const slot = (i / 2) | 0;
-    const baseX = left ? Math.round(18 + slot * 16) : Math.round(W - 18 - slot * 16);
-    const bob = wave(t, 1.5, 2, i);
-    const x = baseX;
-    const y = 36 + bob;
-    const col = palette[i % palette.length];
-
-    pen.col(K.CREAM).vline(x, y + 8, 12);
-    pen.col(K.BLACK).ellipse(x + 1, y + 1, 7, 8);
-    pen.col(K.BLACK).ellipse(x, y, 7, 8);
-    pen.col(col).ellipse(x, y, 6, 7);
-    pen.col(K.WHITE).ellipse(x - 2, y - 3, 2, 2);
-    pen.col(col).px(x, y + 8);
-  }
-}
-
-export function spawnPops(arr, x, y, t) {
-  const colors = [K.RED, K.YEL, K.GRN, K.BLU, K.PINK, K.CYAN, K.ORANGE, K.PUR];
+function* kitchen() {
+  fill();
+  const ravi = new Actor('ravi', 336, 188, { pose: 'carry', flip: true });
+  const o = { open: 0, bags: true, fly: [] };
+  stage((c) => {
+    c.drawImage(place('kitchen'), 0, 0);
+    put(c, fridge(o.open), 168, 164);
+    if (o.open) for (const f of o.fly) if (f.in) put(c, food(f.f, 0.7), f.x, f.y);
+    if (o.bags) put(c, bag(3), ravi.x - 17, ravi.y - 15);
+    ravi.draw(c);
+    if (o.bags) put(c, bag(3), ravi.x - 13, ravi.y - 13);
+    for (const f of o.fly) if (!f.in) put(c, food(f.f, 0.7), f.x, f.y);
+  }, 'party');
+  fork(open());
+  say('Vamos guardar a comida!');
+  yield* walk(ravi, 232, { v: 100, pose: 'carry', end: 'hold' });
+  o.open = 1;
+  Audio.pop();
+  yield 0.3;
   for (let i = 0; i < 8; i++) {
-    arr.push({ x, y, born: t, i, color: colors[i % colors.length] });
+    const f = { f: i % 4, x: ravi.x - 14, y: ravi.y - 32, in: false };
+    o.fly.push(f);
+    Audio.swish();
+    fork((function* () {
+      yield* toss(f, 162 + (i % 3) * 13, 86 + Math.floor(i / 3) * 22, 14, 0.36);
+      f.in = true;
+      Audio.pop();
+    })());
+    yield 0.17;
   }
-  if (arr.length > 64) arr.splice(0, arr.length - 64);
+  o.bags = false;
+  ravi.pose = 'idle';
+  yield 0.5;
+  o.open = 0;
+  Audio.clank();
+  ravi.pose = 'cheer';
+  yield* tell('Agora, a decoração!');
+  yield* close();
+  return 'decorate';
 }
 
-export function drawPops(ctx, arr, t) {
-  const pen = getPen(ctx);
-  for (let i = arr.length - 1; i >= 0; i--) {
-    const p = arr[i];
-    const age = t - p.born;
-    if (age > 0.55) {
-      arr.splice(i, 1);
-      continue;
+/* Lugares na sala: aniversariante no meio, convidados em volta. */
+const SEATS = [[74, 178], [246, 178], [44, 166], [274, 168], [98, 164], [222, 164], [22, 184], [296, 188]];
+const HANG = [[64, 74], [250, 70], [90, 60], [276, 82], [40, 92], [226, 60], [298, 60], [104, 86], [24, 66]];
+
+function partyRoom(c, o) {
+  c.drawImage(place('room'), 0, 0);
+  if (o.banner > -60) put(c, banner(), 160, o.banner);
+  put(c, cactus(o.dance ? beat(5, 4) : 0, 1), 216, 153);
+  for (let i = 0; i < o.balloons; i++) {
+    const [x, y] = HANG[i], b = o.pop === i ? Math.sin(Math.min(1, (clock.t - o.popAt) * 3) * Math.PI) * 14 : 0;
+    put(c, balloon(i, o.label ? i + 1 : -1, Math.round(Math.sin(clock.t * 1.7 + i))), x, y + Math.round(Math.sin(clock.t * 1.2 + i * 2) * 2) - b);
+  }
+}
+const table = {
+  y: 184, on: true, lit: 0, candles: 0,
+  draw(c) {
+    put(c, shadow(70), 160, 187);
+    put(c, partyTable(), 160, 186);
+    if (table.cake) put(c, cake(), 160, 162);
+    for (let i = 0; i < table.candles; i++) put(c, candle(i, i < table.lit ? 1 + beat(7, 2, i * 0.3) : 0), 160 + (i - (table.candles - 1) / 2) * Math.min(5, 26 / table.candles), 134 + (i & 1));
+    if (table.gift) put(c, gift(party.toy, 0.8), table.gift.x, table.gift.y);
+  }
+};
+const partyTable = () => sprite('ptable', 90, 40, 45, 36, (g) => {
+  g.poly([-34, -26, 34, -26, 39, 0, -39, 0]).paint(R.cyan, { s: 3, f: (x, y, c) => ((x >> 3) & 1 ? (c === R.cyan[1] ? R.white[1] : c) : c) });
+  g.ell(0, -26, 34, 5).paint(R.white, { s: 1 });
+});
+
+function* decorate() {
+  fill();
+  const ravi = new Actor('ravi', 54, 184, { pose: 'idle' });
+  const n = party.food[4];
+  const o = { banner: -60, balloons: 0, dance: false };
+  Object.assign(table, { cake: false, candles: 0, lit: 0, gift: null });
+  const gang = [];
+  const hero = new Actor(GUESTS[party.star].id, 300, 178, { flip: true, on: false, pose: 'tiptoe', ground: 26 });
+  let up = null, dark = 0;
+  stage((c) => {
+    partyRoom(c, o);
+    if (up) put(c, balloon(up.i, -1, 0), up.x, up.y);
+    cast(c, ravi, table, gang);
+    if (dark) {
+      shade(c, dark);
+      if (dark > 0.8) for (const a of [ravi, ...gang]) eyes(c, a.x + (a.id === 'ravi' ? 1 : 0), a.y - 44, a.seed);
+      if (o.door) {
+        c.fillStyle = 'rgba(255,240,170,.9)';
+        c.beginPath();
+        c.moveTo(292, 50); c.lineTo(292 + 28 * o.door, 50 - 14 * o.door); c.lineTo(292 + 28 * o.door, 190); c.lineTo(292, 162);
+        c.fill();
+        c.fillStyle = 'rgba(255,240,170,.35)';
+        c.beginPath();
+        c.moveTo(292, 162); c.lineTo(320, 188); c.lineTo(320 - 90 * o.door, 200); c.lineTo(240 - 40 * o.door, 192);
+        c.fill();
+      }
     }
-    const ang = p.i * 0.785;
-    const d = age * 38;
-    const px = Math.round(p.x + Math.cos(ang) * d);
-    const py = Math.round(p.y + Math.sin(ang) * d - age * 18);
-    pen.col(p.color).rect(px, py, 2, 2);
-  }
+    hero.draw(c);
+  }, 'party');
+  yield* open();
+  say('Primeiro, a faixa!');
+  ravi.pose = 'up';
+  yield 0.5;
+  yield* tween(0.7, (k) => { o.banner = -60 + 64 * k; }, ease.bounce);
+  Audio.success();
+  yield 0.4;
+  say('Agora, os balões!');
+  yield 0.8;
+  yield* count(n, 0.55, (i, k) => {
+    if (k === 0) { Audio.swish(); up = { i: i - 1, x: ravi.x + 12, y: ravi.y - 44 }; ravi.pose = 'wave'; }
+    const [x, y] = HANG[i - 1], q = ease.out(Math.min(1, k * 1.1));
+    up.x = ravi.x + 12 + (x - ravi.x - 12) * q;
+    up.y = ravi.y - 44 + (y - ravi.y + 44) * q;
+    if (k === 1) { up = null; o.balloons = i; Audio.pop(); }
+  });
+  S.plate = -1;
+  yield* tell(foodQty(n, 4));
+  ravi.pose = 'offer';
+  table.gift = { x: ravi.x + 18, y: ravi.y - 24 };
+  yield* toss(table.gift, 184, 163, 30, 0.5);
+  Audio.stamp();
+  yield 0.2;
+  poof(160, 146);
+  yield 0.18;
+  table.cake = true;
+  Audio.magic();
+  yield 0.5;
+
+  // Os amigos chegam
+  say('Os convidados chegaram!');
+  party.guests.forEach((id, i) => {
+    const [x, y] = SEATS[i], a = new Actor(GUESTS[id].id, 334 + i * 22, y, { hat: hatOf(id) });
+    gang.push(a);
+    fork((function* () {
+      yield i * 0.22;
+      yield* walk(a, x, { v: 130 });
+      a.flip = x > 160;
+      a.pose = 'wave';
+      yield 0.7;
+      a.pose = 'idle';
+    })());
+  });
+  yield* walk(ravi, 124, { y: 192, v: 60 });
+  ravi.flip = false;
+  yield () => gang.every((a) => a.pose === 'idle');
+  ravi.pose = 'shh';
+  yield* tell('Shh! Apaga a luz!');
+  Audio.clank();
+  yield* tween(0.3, (k) => { dark = k * 0.94; });
+  yield 1.1;
+  Audio.stamp();
+  yield 0.25;
+  Audio.stamp();
+  say('Tem alguém chegando...');
+  yield* tween(0.6, (k) => { o.door = k; });
+  hero.on = true;
+  hero.x = 316;
+  yield* walk(hero, 226, { y: 190, v: 38, pose: 'tiptoe', end: 'front' });
+  yield 0.4;
+  dark = 0;
+  o.door = 0;
+  Audio.fanfare();
+  confetti(90);
+  confetti(30, 60, 90);
+  confetti(30, 260, 90);
+  hero.pose = 'shock';
+  S.shake = 0.25;
+  [ravi, ...gang].forEach((a) => { a.pose = 'cheer'; });
+  yield* tell('SURPRESA!', 1.3);
+  hero.hat = hatOf(party.star);
+  hero.pose = 'cheer';
+  yield* tell(`Parabéns, ${GUESTS[party.star].name}!`, 0.4);
+
+  // O presente
+  [ravi, ...gang].forEach((a) => { a.pose = 'idle'; });
+  say('Hora de abrir o presente!');
+  yield* toss(table.gift, 206, 172, 24, 0.5);
+  hero.pose = 'hold';
+  yield 0.7;
+  poof(206, 160);
+  yield 0.16;
+  const t = { x: 206, y: 174 };
+  table.gift = null;
+  const draw = S.draw;
+  S.draw = (c) => { draw(c); put(c, toy(party.toy), t.x, t.y); };
+  hero.pose = 'cheer';
+  hero.flip = true;
+  fork(toss(t, 226, 138, 14, 0.5));
+  Audio.magic();
+  sparkle(206, 156, 14, 26);
+  yield* tell(`${cap(TOYS[party.toy].name)}! Que legal!`, 0.8);
+  yield* close();
+  return 'serve';
+}
+
+function eyes(c, x, y, seed) {
+  if ((clock.t + seed) % 2.7 < 0.16) return;
+  c.fillStyle = '#fff';
+  c.fillRect(x - 6, y, 4, 5);
+  c.fillRect(x + 2, y, 4, 5);
+  c.fillStyle = '#1a1022';
+  c.fillRect(x - 4, y + 1, 2, 3);
+  c.fillRect(x + 4, y + 1, 2, 3);
 }
 
 /* --------------------------------------------------------------------------
-   Contagem no objeto (como no original: cada coisa contada ganha o número
-   em cima dela no instante em que é contada)
+   Lanche: cada convidado pede uma comida
    -------------------------------------------------------------------------- */
 
-const TAG_LIFE = 1.25;
-
-/** Etiqueta numérica que nasce em (x, y), sobe um pouco e some. */
-export function spawnTag(arr, x, y, n, t) {
-  arr.push({ x: Math.round(x), y: Math.round(y), n, born: t });
-  if (arr.length > 24) arr.splice(0, arr.length - 24);
-}
-
-export function drawTags(ctx, arr, t) {
-  const pen = getPen(ctx);
-  for (let i = arr.length - 1; i >= 0; i--) {
-    const tag = arr[i];
-    const age = t - tag.born;
-    if (age > TAG_LIFE) {
-      arr.splice(i, 1);
-      continue;
+function* serve() {
+  fill();
+  const stock = party.food.slice(0, 4);
+  const people = [party.star, ...party.guests];
+  const turns = people.length < 4 ? [...people, ...people] : people;
+  const o = { who: null, x: 160, wants: 0, plate: [], hand: null, mood: 'bust' };
+  const seat = (i, n) => [160 + (i - (n - 1) / 2) * Math.min(15, 78 / n), 151 - (i & 1) * 3];
+  const shelfAt = (i, n) => [160 + (i - (n - 1) / 2) * Math.min(23, 200 / n), 189 - (i & 1)];
+  stage((c) => {
+    c.drawImage(place('lunch'), 0, 0);
+    if (o.who !== null) {
+      const g = GUESTS[o.who];
+      put(c, person(g.id, o.mood, o.mood === 'bust' ? (clock.t % 3 < 0.15 ? 1 : 0) : beat(6), { k: 1.6, hat: hatOf(o.who) }), o.x, 172);
     }
-    // Pop: escala 1 no primeiro instante, 2 depois; sobe 6px ao longo da vida.
-    const rise = Math.round(Math.min(1, age / TAG_LIFE) * 6);
-    const scale = age < 0.07 ? 1 : 2;
-    numBadge(ctx, pen, tag.n, tag.x, tag.y - rise, scale, K.RED, K.YEL);
-  }
-}
-
-/** Número fixo e pequeno em cima de um objeto (ovelhas, convidados na foto). */
-export function smallTag(ctx, n, x, y) {
-  numBadge(ctx, getPen(ctx), n, x, y, 1, K.RED, K.YEL);
-}
-
-/* --------------------------------------------------------------------------
-   Realce de alvo: hover do mouse e dica de "toque aqui" quando a criança
-   fica parada (moldura tracejada que anda em volta do botão)
-   -------------------------------------------------------------------------- */
-
-export function drawSpotGlow(ctx, spot, t, strong = false) {
-  if (!spot) return;
-  const pen = getPen(ctx);
-  const x = spot.x - 2;
-  const y = spot.y - 2;
-  const w = spot.w + 4;
-  const h = spot.h + 4;
-  const phase = Math.floor(t * 12) % 4;
-  const a = strong ? K.WHITE : K.YEL_L;
-  const b = strong ? K.YEL : K.ORANGE;
-  // Perímetro em segmentos de 2px alternando duas cores ("formigas marchando").
-  const seg = (i) => (((i >> 1) + phase) & 1 ? a : b);
-  for (let i = 0; i < w; i++) {
-    pen.col(seg(i)).px(x + i, y);
-    pen.col(seg(i + 1)).px(x + w - 1 - i, y + h - 1);
-  }
-  for (let i = 0; i < h; i++) {
-    pen.col(seg(i + 2)).px(x + w - 1, y + i);
-    pen.col(seg(i + 3)).px(x, y + h - 1 - i);
-  }
-}
-
-/* --------------------------------------------------------------------------
-   Transição íris (abre um círculo do preto, em pixel, linha a linha)
-   -------------------------------------------------------------------------- */
-
-export function drawIris(ctx, p, cx = W / 2, cy = STAGE_H / 2) {
-  if (p >= 1) return;
-  const pen = getPen(ctx);
-  const maxR = Math.hypot(Math.max(cx, W - cx), Math.max(cy, STAGE_H - cy)) + 2;
-  const r = Math.max(0, p) * maxR;
-  pen.col(K.BLACK);
-  for (let y = 0; y < STAGE_H; y++) {
-    const dy = y + 0.5 - cy;
-    const inside = r * r - dy * dy;
-    if (inside <= 0) {
-      pen.hline(0, y, W);
-      continue;
-    }
-    const half = Math.round(Math.sqrt(inside));
-    const l = Math.round(cx) - half;
-    const rr = Math.round(cx) + half;
-    if (l > 0) pen.hline(0, y, l);
-    if (rr < W) pen.hline(rr, y, W - rr);
-  }
-}
-
-/** Sombra oval no chão sob um personagem (meio-tom com transparência). */
-export function footShadow(ctx, x, y, rx = 10) {
-  const pen = getPen(ctx);
-  ctx.save();
-  ctx.globalAlpha = 0.28;
-  pen._ci = -1;
-  pen.col(K.BLACK).ellipse(Math.round(x), Math.round(y), rx, 3);
-  ctx.restore();
-  pen._ci = -1;
-}
-
-/* --------------------------------------------------------------------------
-   Caixa do mercado: esteira do caixa + visor da registradora
-   -------------------------------------------------------------------------- */
-
-export function drawRegister(ctx, total, ringing) {
-  const pen = getPen(ctx);
-  // Corpo da registradora sobre o balcão
-  raised(pen, 196, 52, 62, 46, K.GRAY, K.GRAY_L, K.GRAY_D);
-  rivet(pen, 199, 55);
-  rivet(pen, 253, 55);
-  // Visor verde de cristal líquido com o total de itens
-  sunk(pen, 204, 58, 46, 18, K.GRN_D, K.GRN, K.BLACK);
-  const label = String(total);
-  const tw = F.measure(label, 2);
-  F.text(ctx, label, Math.round(227 - tw / 2), 60, ringing ? K.YEL_L : K.GRN_L, { scale: 2 });
-  // Teclado 3×3 da registradora (decorativo)
-  for (let i = 0; i < 9; i++) {
-    const kx = 206 + (i % 3) * 9;
-    const ky = 80 + ((i / 3) | 0) * 5;
-    pen.col(i === 4 && ringing ? K.YEL : K.CREAM).rect(kx, ky, 7, 4);
-  }
-  // Gaveta que salta quando registra
-  const drawer = ringing ? 4 : 0;
-  raised(pen, 236, 80 + drawer, 18, 14, K.OCHRE, K.YEL, K.WOOD_D);
-  pen.col(K.WOOD_D).hline(241, 86 + drawer, 8);
-}
-
-export function drawCheckoutBelt(ctx, t, running) {
-  const pen = getPen(ctx);
-  pen.col(K.BLACK).rect(40, 98, 160, 8);
-  pen.col(K.GRAY_XD).rect(41, 99, 158, 6);
-  pen.col(K.GRAY_D);
-  const shift = running ? Math.floor(t * 30) % 8 : 0;
-  for (let x = 41 + shift; x < 199; x += 8) pen.vline(x, 99, 6);
-  // Leitor (laser vermelho pisca quando passa um item)
-  raised(pen, 176, 86, 16, 12, K.GRAY_D, K.GRAY, K.BLACK);
-  if (running && Math.floor(t * 10) % 2) pen.col(K.RED_L).hline(178, 97, 12);
-}
-
-/* --------------------------------------------------------------------------
-   Xilofone da festa: barras 1..9 (afinadas em escala) + botão 0 FOTO
-   -------------------------------------------------------------------------- */
-
-const XYLO_COLORS = [K.RED, K.ORANGE, K.YEL, K.GRN, K.CYAN, K.BLU, K.PUR, K.PINK, K.RED_L];
-
-const XYLO_SPOTS = (() => {
-  const spots = [];
-  const bw = 24;
-  const gap = 3;
-  const x0 = 14;
-  for (let i = 0; i < 9; i++) {
-    // Barra mais longa = nota mais grave (como num xilofone de verdade)
-    const h = 20 - i;
-    spots.push({ n: i + 1, x: x0 + i * (bw + gap), y: 164 - h - 2, w: bw, h });
-  }
-  spots.push({ n: 0, x: 264, y: 142, w: 50, h: 20 });
-  return spots;
-})();
-
-export function xyloSpots() {
-  return XYLO_SPOTS;
-}
-
-export function drawXylophone(ctx, spots, hit, hitAge) {
-  const pen = getPen(ctx);
-  const bars = spots.filter((s) => s.n > 0);
-  const first = bars[0];
-  const last = bars[bars.length - 1];
-  // Trilhos de madeira
-  pen.col(K.BLACK).rect(first.x - 4, 150, last.x + last.w - first.x + 8, 4);
-  pen.col(K.WOOD_D).rect(first.x - 3, 151, last.x + last.w - first.x + 6, 2);
-  for (const spot of spots) {
-    if (spot.n === 0) {
-      raised(pen, spot.x, spot.y, spot.w, spot.h, K.NAVY, K.BLU, K.NIGHT);
-      F.textCenter(ctx, '0 FOTO', spot.x + spot.w / 2, spot.y + 6, K.YEL_L, { shadow: K.BLACK });
-      continue;
-    }
-    const on = spot.n === hit && hitAge < 0.25;
-    const c = XYLO_COLORS[spot.n - 1];
-    const y = spot.y + (on ? 2 : 0);
-    raised(pen, spot.x, y, spot.w, spot.h, on ? K.WHITE : c, K.WHITE, K.BLACK);
-    rivet(pen, spot.x + 2, y + 3);
-    rivet(pen, spot.x + spot.w - 4, y + 3);
-    const label = String(spot.n);
-    const tw = F.measure(label, 1);
-    F.text(ctx, label, Math.round(spot.x + (spot.w - tw) / 2), y + Math.max(2, (spot.h >> 1) - 3), on ? c : K.WHITE, {
-      shadow: K.BLACK
+    c.drawImage(place('table'), 0, 130);
+    put(c, dish(), 160, 153);
+    o.plate.forEach((f, i) => put(c, food(o.wants), f.x, f.y));
+    put(c, tray(), 160, 188);
+    const n = stock[o.wants];
+    for (let i = 0; i < n; i++) put(c, food(o.wants), ...shelfAt(i, n));
+    if (o.hand) put(c, hand(), o.hand.x, o.hand.y);
+    if (o.who !== null && o.name) put(c, tag(GUESTS[o.who].name), 42, 116);
+  }, 'party');
+  yield* open();
+  yield* tell('Hora do lanche!');
+  for (let t = 0; t < turns.length; t++) {
+    let want = t % 4;
+    for (let k = 0; k < 4 && !stock[want]; k++) want = (want + 1) % 4;
+    if (!stock[want]) break;
+    o.who = turns[t];
+    o.wants = want;
+    o.plate = [];
+    o.mood = 'bust';
+    o.name = false;
+    const g = GUESTS[o.who];
+    yield* tween(0.35, (k) => { o.x = 380 - 220 * k; }, ease.out);
+    o.name = true;
+    const max = stock[want];
+    const n = yield* ask(`${g.name} quer ${FOODS[want].many}! ${FOODS[want].ask}`, [...DIGITS.slice(0, max), 0], {
+      names: { 0: 'terminar o lanche' }, spots: DIGITS.slice(0, max).map((i) => { const [x, y] = shelfAt(i - 1, max); return spot(i, x - 11, y - 20, 22, 22); })
     });
+    if (!n) break;
+    yield* count(n, 0.5, (i, k) => {
+      if (k === 0) {
+        stock[want]--;
+        Audio.swish();
+        o.cur = { x: 250, y: 176 };
+        o.plate.push(o.cur);
+        o.hand = { x: 258, y: 172 };
+      }
+      const [x, y] = seat(i - 1, n), q = Math.min(1, k / 0.6);
+      if (k <= 0.6) {
+        o.cur.x = 250 + (x - 250) * ease.out(q);
+        o.cur.y = 176 + (y - 176) * ease.out(q);
+        o.hand.x = o.cur.x + 10;
+        o.hand.y = o.cur.y - 5;
+        if (q === 1) Audio.pop();
+      } else {
+        o.cur.x = x;
+        o.cur.y = y;
+        o.hand.x = x + 10 + 190 * ease.in((k - 0.6) / 0.4);
+      }
+    });
+    o.hand = null;
+    S.plate = -1;
+    say(foodQty(n, want));
+    yield 0.7;
+    o.mood = 'munch';
+    const bite = Math.max(0.2, Math.min(0.42, 2 / n));
+    while (o.plate.length) {
+      const f = o.plate[o.plate.length - 1];
+      yield* toss(f, 160, 122, 8, bite * 0.6);
+      o.plate.pop();
+      Audio.munch();
+      yield bite * 0.4;
+    }
+    yield 0.35;
+    o.mood = 'cheer';
+    Audio.success();
+    yield* tell(g.kind[0] === 'a' ? 'Obrigada, Ravi!' : 'Obrigado, Ravi!');
+    o.name = false;
+    yield* tween(0.28, (k) => { o.x = 160 - 220 * k; }, ease.in);
+    o.who = null;
   }
+  yield* close();
+  return 'dance';
 }
 
 /* --------------------------------------------------------------------------
-   Foto da festa: polaroid com a imagem capturada do palco
+   Velinhas, xilofone e foto
    -------------------------------------------------------------------------- */
 
-export function drawPolaroid(ctx, photo, cx, top, scale = 0.5) {
-  if (!photo) return;
-  const pen = getPen(ctx);
-  const pw = Math.round(W * scale);
-  const ph = Math.round(STAGE_H * scale);
-  const x = Math.round(cx - pw / 2);
-  pen.col(K.BLACK).rect(x - 4, top - 3, pw + 10, ph + 19);
-  pen.bevel(x - 5, top - 4, pw + 10, ph + 18, K.CREAM, K.WHITE, K.SAND);
-  ctx.drawImage(photo, 0, 0, W, STAGE_H, x, top, pw, ph);
-  pen.col(K.GRAY_D).frame(x - 1, top - 1, pw + 2, ph + 2);
+function gather(o) {
+  const ravi = new Actor('ravi', 122, 192, { hat: hatOf(5) });
+  const hero = new Actor(GUESTS[party.star].id, 198, 192, { flip: true, hat: hatOf(party.star) });
+  const gang = party.guests.map((id, i) => new Actor(GUESTS[id].id, SEATS[i][0], SEATS[i][1], { hat: hatOf(id), flip: SEATS[i][0] > 160 }));
+  Object.assign(o, { banner: 4, balloons: party.food[4] });
+  Object.assign(table, { cake: true, gift: null, candles: 0, lit: 0 });
+  return { ravi, hero, gang, all: [hero, ravi, ...gang] };
+}
+
+function* dance() {
+  fill();
+  const o = { dance: false, pop: -1, popAt: 0 };
+  const { hero, all } = gather(o);
+  let dark = 0, flash = 0;
+  stage((c) => {
+    partyRoom(c, o);
+    cast(c, table, all);
+    if (dark) {
+      shade(c, dark);
+      for (const a of all) eyes(c, a.x, a.y - 44, a.seed);
+      table.draw(c);
+    }
+    if (flash > 0) { c.fillStyle = `rgba(255,255,255,${flash})`; c.fillRect(0, 0, W, H); }
+  }, 'party');
+  yield* open();
+  const n = yield* ask('Quantas velinhas no bolo?', DIGITS);
+  yield* count(n, 0.45, (i, k) => {
+    if (k > 0) return;
+    table.candles = table.lit = i;
+    sparkle(160, 126, 2, 14);
+  });
+  yield* tell(qty(n, 'velinha', 'velinhas', true));
+  S.plate = -1;
+  yield* tween(0.3, (k) => { dark = k * 0.68; });
+  yield* tell(`Faz um pedido, ${GUESTS[party.star].name}!`);
+  hero.pose = 'offer';
+  Audio.blowAir();
+  yield 0.3;
+  for (let i = n - 1; i >= 0; i--) { table.lit = i; yield Math.min(0.12, 0.5 / n); }
+  yield 0.25;
+  dark = 0;
+  Audio.fanfare();
+  confetti(80);
+  all.forEach((a) => { a.pose = 'cheer'; });
+  yield* tell('Viva!', 0.9);
+
+  // Brincadeira livre: cada número é uma nota e uma pessoa pula
+  all.forEach((a, i) => { a.pose = 'dance'; a.seed = i * 0.17; });
+  o.dance = o.label = true;
+  say('Aperte os números para tocar música! O 0 tira a foto.');
+  S.live = true;
+  listen([...DIGITS, 0], { names: { 0: 'tirar a foto' }, spots: HANG.slice(0, o.balloons).map(([x, y], i) => spot(i + 1, x - 13, y - 28, 26, 32)) });
+  yield () => {
+    const k = picked();
+    if (k > 0) {
+      Audio.stopSpeech();
+      Audio.chime(k);
+      const a = all[(k - 1) % all.length];
+      fork(hop(a, 20, 0.42));
+      o.pop = k - 1;
+      o.popAt = clock.t;
+      confetti(7, a.x, a.y - 60);
+    }
+    return k === 0;
+  };
+  hush();
+  S.live = false;
+  o.label = false;
+  all.forEach((a) => { a.pose = 'front'; });
+  say('Olha o passarinho!');
+  yield 0.9;
+  all.forEach((a) => { a.pose = 'cheer'; });
+  yield 0.35;
+  party.photo = snapshot();
+  Audio.shutter();
+  flash = 1;
+  yield* tween(0.6, (k) => { flash = 1 - k; });
+  flash = 0;
+  yield 0.5;
+  yield* close();
+  return 'bye';
+}
+
+/* --------------------------------------------------------------------------
+   Despedida
+   -------------------------------------------------------------------------- */
+
+function* bye() {
+  fill();
+  const o = {};
+  const { ravi, all } = gather(o);
+  table.cake = false;
+  const line = all.filter((a) => a !== ravi);
+  const holders = new Set();
+  const n = line.length;
+  ravi.x = 252;
+  ravi.y = 194;
+  ravi.flip = true;
+  line.forEach((a, i) => { a.x = 214 - i * Math.min(26, 190 / n); a.y = 174 + (i & 1) * 4; a.flip = false; });
+  stage((c) => {
+    partyRoom(c, o);
+    cast(c, line, ravi);
+    for (const a of holders) put(c, lollipop(), a.x + 13, a.y - 24);
+  }, 'party');
+  yield* open();
+  yield* tell('A festa acabou. Um pirulito para cada um!');
+  ravi.pose = 'offer';
+  yield* count(n, 0.85, (i, k) => {
+    if (k > 0) return;
+    const a = line[i - 1];
+    holders.add(a);
+    Audio.pop();
+    fork((function* () {
+      yield 0.12;
+      yield* walk(a, 340, { v: 120, pose: 'groove', end: 'groove' });
+      a.on = false;
+      holders.delete(a);
+    })());
+    line.slice(i).forEach((b, j) => fork(walk(b, 214 - j * Math.min(26, 190 / n), { v: 60 })));
+  });
+  ravi.pose = 'wave';
+  ravi.flip = false;
+  yield* tell(`${n === 1 ? 'Um amigo feliz' : `${NUM[n]} amigos felizes`}! Tchau!`, 0.5);
+  S.plate = -1;
+  yield* close();
+  return 'rest';
+}
+
+function* rest() {
+  fill();
+  const ravi = new Actor('ravi', 214, 182, { flip: true });
+  const o = { night: false, sit: null, card: 0 };
+  stage((c) => {
+    drawRoom(c, o);
+    put(c, cactus(3), 252, 188);
+    put(c, cat('sleep', beat(1)), 190, 186);
+    if (!o.sit) ravi.draw(c);
+    if (o.card) {
+      shade(c, Math.min(0.72, o.card));
+      putScaled(c, polaroid(), 160, 92 + (1 - o.card) * 160, 1);
+      c.drawImage(party.photo || place('room'), 0, 0, W, H, 72, Math.round(20 + (1 - o.card) * 160), 176, 110);
+    }
+  }, 'lullaby');
+  yield* open();
+  yield* walk(ravi, 152, { y: 176, v: 52 });
+  ravi.pose = 'front';
+  yield* tell('Que festa legal!');
+  Audio.boing();
+  yield* toss(ravi, CHAIR[0] - 2, CHAIR[1] - 17, 20, 0.4);
+  Object.assign(ravi, { flip: false, ground: 0, pose: 'yawn' });
+  o.sit = ravi;
+  Audio.yawn();
+  yield 1.1;
+  yield* tween(0.3, (k) => { S.dark = k * 0.7; });
+  o.night = true;
+  ravi.pose = 'sleep';
+  yield* tween(0.3, (k) => { S.dark = 0.7 - k * 0.7; });
+  yield* tell('Boa noite, Ravi!');
+  yield* tween(0.5, (k) => { o.card = Math.max(0.01, k); }, ease.out);
+  const g = GUESTS[party.star], k = party.guests.length;
+  yield* ask(`Festa ${to(g)}: ${k} ${k === 1 ? 'convidado' : 'convidados'} e ${party.food[4]} ${party.food[4] === 1 ? 'balão' : 'balões'}. Aperte um número para fazer outra!`, [...DIGITS, 0]);
+  yield* close();
+  return 'room';
+}
+const polaroid = () => sprite(`pola${party.star}`, 210, 170, 105, 85, (g) => {
+  g.rect(-96, -80, 192, 152).paint(R.white, { s: 3 }).rect(-89, -73, 178, 112).paint(INK, { s: 0 });
+  const s = `Festa ${to(GUESTS[party.star])}`;
+  textMid(g, s, 105, 134, R.navy[1]);
+});
+
+/* --------------------------------------------------------------------------
+   Encadeamento
+   -------------------------------------------------------------------------- */
+
+export const SCENES = { room, corner, travel, shelf, machine, market, checkout, post, map, kitchen, decorate, serve, dance, bye, rest };
+
+export function* show(name = 'room') {
+  for (let at = name; ;) {
+    party.scene = at;
+    at = yield* SCENES[at]();
+  }
 }

@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
   <title>Ravi 1·2·3 — festa educativa em pixel art | Diogo Paulino</title>
   <meta name="description"
-    content="Jogo educativo de contagem de 1 a 9 em pixel art 320×200, no molde dos clássicos educativos de DOS. Ajude o Ravi a preparar uma festa surpresa.">
+    content="Jogo educativo de contagem de 1 a 9 em pixel art 320×200, no espírito dos clássicos educativos de DOS. Ajude o Ravi a preparar uma festa surpresa.">
   <meta name="robots" content="index, follow">
   <meta name="theme-color" content="#000000">
   <link rel="canonical" href="https://diogopaulino.com.br/labs/ravi-123/">
@@ -21,7 +21,7 @@
   <meta property="og:image:type" content="image/jpeg">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Ravi 1·2·3 — festa educativa em pixel art | Diogo Paulino">
-  <meta name="twitter:description" content="Jogo educativo de contagem de 1 a 9 em pixel art 320×200, no molde dos clássicos educativos de DOS. Ajude o Ravi a preparar uma festa surpresa.">
+  <meta name="twitter:description" content="Jogo educativo de contagem de 1 a 9 em pixel art 320×200, no espírito dos clássicos educativos de DOS. Ajude o Ravi a preparar uma festa surpresa.">
   <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/ravi-123.jpg">
   <meta name="twitter:image:alt" content="Festa em pixel art com números coloridos para escolher">
 
@@ -29,12 +29,12 @@
   <meta property="og:url" content="https://diogopaulino.com.br/labs/ravi-123/">
   <meta property="og:title" content="Ravi 1·2·3 — festa educativa em pixel art | Diogo Paulino">
   <meta property="og:description"
-    content="Jogo educativo de contagem de 1 a 9 em pixel art 320×200, no molde dos clássicos educativos de DOS. Ajude o Ravi a preparar uma festa surpresa.">
+    content="Jogo educativo de contagem de 1 a 9 em pixel art 320×200, no espírito dos clássicos educativos de DOS. Ajude o Ravi a preparar uma festa surpresa.">
   <meta property="og:locale" content="pt_BR">
 
   <link rel="stylesheet" href="/assets/css/tokens.css">
   <link rel="stylesheet" href="/labs/shared.css?v=20">
-  <link rel="stylesheet" href="style.css?v=30">
+  <link rel="stylesheet" href="style.css?v=40">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -43,7 +43,7 @@
         "@type": "WebApplication",
         "name": "Ravi 1·2·3",
         "url": "https://diogopaulino.com.br/labs/ravi-123/",
-        "description": "Jogo educativo de contagem de 1 a 9 em pixel art 320×200, no molde dos clássicos educativos de DOS. Ajude o Ravi a preparar uma festa surpresa.",
+        "description": "Jogo educativo de contagem de 1 a 9 em pixel art 320×200, no espírito dos clássicos educativos de DOS. Ajude o Ravi a preparar uma festa surpresa.",
         "applicationCategory": "GameApplication",
         "operatingSystem": "Any",
         "inLanguage": "pt-BR",
@@ -90,21 +90,26 @@
 
   <main id="app">
     <div id="frame">
-      <canvas id="screen" width="320" height="200" tabindex="0" aria-label="Ravi 1·2·3. Escolha um número pelas setas e confirme com Enter ou use as teclas numéricas."></canvas>
+      <canvas id="screen" width="320" height="200" aria-label="Cena do jogo. Escolha um número nos botões, nas setas ou no teclado."></canvas>
     </div>
+
+    <button id="caption" type="button" title="Ouvir de novo (R)" aria-label="Ouvir de novo"><span id="line">Carregando…</span></button>
+
+    <div id="number-pad" role="group" aria-label="Números"></div>
 
     <nav id="hud" aria-label="Controles">
       <button id="btn-plan" class="hud-btn" type="button" aria-haspopup="dialog" aria-controls="plan" aria-label="Ver os preparativos da festa">
         <svg viewBox="0 0 24 24" width="20" fill="currentColor" aria-hidden="true"><path d="M3 11h8v10H3zm10 0h8v10h-8zM2 6h9v4H2zm11 0h9v4h-9zM5 2h4v2H7v2H5zm4 2h2v2H9zm6-2h4v4h-2V4h-2zm-2 2h2v2h-2z"/></svg>
         <span id="plan-count">0/3</span>
       </button>
-      <span class="hud-spacer"></span>
-      <button id="btn-sound" class="hud-btn" type="button" title="Som (M)" aria-label="Desligar o som"
-        aria-pressed="true">&#9834;</button>
-      <button id="btn-fs" class="hud-btn" type="button" title="Tela cheia (F)" aria-label="Tela cheia">&#9974;</button>
+      <button id="btn-sound" class="hud-btn" type="button" title="Som (M)" aria-label="Desligar o som" aria-pressed="true">
+        <svg viewBox="0 0 24 24" width="20" fill="currentColor" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="wave" d="M14 8.5v7a4 4 0 0 0 0-7zm0-4v2.1a5.6 5.6 0 0 1 0 10.8v2.1a7.7 7.7 0 0 0 0-15z"/><path class="cross" d="m15 9.4 1.4-1.4 2.6 2.6L21.6 8 23 9.4 20.4 12 23 14.6 21.6 16 19 13.4 16.4 16 15 14.6 17.600 12z"/></svg>
+      </button>
+      <button id="btn-fs" class="hud-btn" type="button" title="Tela cheia (F)" aria-label="Tela cheia">
+        <svg viewBox="0 0 24 24" width="20" fill="currentColor" aria-hidden="true"><path d="M4 4h6v2H6v4H4zm10 0h6v6h-2V6h-4zM4 14h2v4h4v2H4zm14 0h2v6h-6v-2h4z"/></svg>
+      </button>
     </nav>
 
-    <div id="number-pad" role="group" aria-label="Números desta cena"></div>
     <dialog id="plan" aria-labelledby="plan-title">
       <h2 id="plan-title">Preparativos da festa</h2>
       <p id="plan-note"></p>
@@ -118,7 +123,6 @@
         <button class="hud-btn" type="button" id="plan-again">Recomeçar</button>
       </form>
     </dialog>
-    <p id="rotate-hint">Vire o aparelho na horizontal para jogar melhor.</p>
 
     <p id="announcer" class="sr-only" aria-live="polite"></p>
   </main>
@@ -131,7 +135,7 @@
     </p>
   </noscript>
 
-  <script type="module" src="main.js?v=30"></script>
+  <script type="module" src="main.js?v=40"></script>
   <script src="/labs/shared.js?v=19" defer></script>
 </body>
 

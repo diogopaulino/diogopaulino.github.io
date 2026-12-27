@@ -7,9 +7,9 @@
      exponencial.
    - Cadeia de saída: master → passa-baixa (corta o chiado agudo) →
      compressor suave → saída. Picos nunca estouram.
-   - Trilha agendada no relógio do AudioContext (lookahead de 120 ms), sem
-     jitter de setInterval. Alterna um ciclo com melodia e um ciclo só com o
-     baixo, para a música respirar e não ficar repetitiva.
+   - Trilha agendada no relógio do AudioContext (300 ms à frente), sem jitter
+     de setInterval. Cada nota tem sua duração, em tempos. Alterna uma volta
+     com melodia e uma só com o acompanhamento, para a música respirar.
    - Ducking: a trilha abaixa sozinha enquanto a voz fala.
 
    Fala (Web Speech API):
@@ -34,7 +34,8 @@ const NOTES = [
   493.88, // B4
   523.25, // C5
   587.33, // D5
-  659.25 // E5
+  659.25, // E5
+  466.16 // Si bemol, só para o Parabéns
 ];
 
 const PT = ['zero', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove'];
@@ -154,51 +155,80 @@ function hush(dur = 0.12, vol = 0.06, when = 0, cutoff = 1200, type = 'lowpass')
    Trilha por cenário (agendada no relógio de áudio)
    -------------------------------------------------------------------------- */
 
+/* Melodia: pares [grau, tempos]; -1 é pausa. Baixo: um grau por compasso. */
+const line = (s) => s.trim().split(/\s+/).map((x) => x.split(':').map(Number));
 const SONGS = {
-  // Canção de ninar (título e sonho)
-  lullaby: { step: 0.46, notes: [0, 2, 4, 7, 4, 2, 0, -1, 3, 5, 7, 5, 4, 2, 4, -1] },
-  // Passeio pela vila (encruzilhada, transporte, viagem, correio)
-  town: { step: 0.3, notes: [0, 2, 4, 5, 4, 2, 0, -1, 4, 5, 7, -1, 5, 4, 2, -1] },
-  // Oficina saltitante (fábrica)
-  factory: { step: 0.27, notes: [0, 4, -1, 4, 3, 5, -1, 5, 4, 7, 5, 2, 0, -1, 4, -1] },
-  // Mercearia (mercado e caixa)
-  market: { step: 0.28, notes: [4, 2, 0, 2, 4, 4, 4, -1, 2, 2, 2, -1, 4, 7, 7, -1] },
-  // Parabéns / festa
+  // Canção de ninar (sala e sonho)
+  lullaby: { bpm: 76, bar: 3, bass: [0, 3, 4, 0], melody: line('4:2 2:1 4:2 2:1 5:1 7:1 5:1 4:3 3:1 5:1 3:1 2:2 4:1 1:1 3:1 1:1 0:3') },
+  // Passeio pela vila
+  town: { bpm: 118, bar: 4, bass: [0, 3, 4, 0], melody: line('0:1 2:.5 4:.5 7:1 4:1 5:1 4:.5 3:.5 2:2 1:1 3:.5 5:.5 6:1 5:1 4:1 6:1 7:2') },
+  // Oficina saltitante
+  factory: { bpm: 126, bar: 4, bass: [0, 0, 3, 4], melody: line('0:.5 -1:.5 4:.5 -1:.5 2:.5 4:.5 0:1 2:.5 -1:.5 5:.5 -1:.5 4:.5 5:.5 2:1 3:.5 5:.5 7:.5 5:.5 3:1 -1:1 4:.5 3:.5 2:.5 1:.5 0:1 -1:1') },
+  // Mercado
+  market: { bpm: 112, bar: 4, bass: [0, 4, 3, 0], melody: line('4:.75 5:.25 4:.5 2:.5 0:1 2:1 1:.75 2:.25 1:.5 6:.5 4:2 3:.75 4:.25 5:.5 7:.5 5:1 3:1 4:.5 2:.5 1:.5 2:.5 0:2') },
+  // Parabéns
   party: {
-    step: 0.28,
-    notes: [0, 0, 1, 0, 3, 2, -1, -1, 0, 0, 1, 0, 4, 3, -1, -1, 7, 5, 3, 2, 1, -1, 6, 6, 5, 3, 4, 3, -1, -1]
+    bpm: 132, bar: 3, bass: [0, 4, 4, 0, 0, 3, 4, 0],
+    melody: line('0:.75 0:.25 1:1 0:1 3:1 2:2 0:.75 0:.25 1:1 0:1 4:1 3:2 0:.75 0:.25 7:1 5:1 3:1 2:1 1:1 10:.75 10:.25 5:1 3:1 4:1 3:3')
   }
 };
 
 let currentTheme = 'lullaby';
-let songStepIdx = 0;
-let nextNoteTime = 0;
 let bgmTimer = 0;
-const LOOKAHEAD = 0.12;
+const LOOKAHEAD = 0.3;
+const score = {};
+
+/** Partitura pronta: [segundo, frequência, duração, é melodia]. */
+function sheet(name) {
+  if (score[name]) return score[name];
+  const { bpm, bar, bass, melody } = SONGS[name];
+  const beat = 60 / bpm, notes = [];
+  let t = 0;
+  for (const [n, len] of melody) {
+    if (n >= 0) notes.push([t * beat, NOTES[n], len * beat, true]);
+    t += len;
+  }
+  const total = t * beat;
+  for (let b = 0; b * bar < t; b++) {
+    const root = NOTES[bass[b % bass.length]] / 2;
+    notes.push([b * bar * beat, root, beat * 1.4, false]);
+    for (let k = 1; k < bar; k++) if (bar === 3 || k === 2) notes.push([(b * bar + k) * beat, root * 1.5, beat * 0.8, false]);
+  }
+  return (score[name] = { notes: notes.sort((a, b) => a[0] - b[0]), total });
+}
+
+let songStart = 0;
+let songNote = 0;
+let songLap = 0;
+
+function rewind(delay) {
+  songNote = songLap = 0;
+  if (ctx) songStart = ctx.currentTime + delay;
+}
 
 function scheduleBgm() {
   if (!ctx || ctx.state !== 'running') return;
-  const song = SONGS[currentTheme] || SONGS.town;
-  if (nextNoteTime < ctx.currentTime) nextNoteTime = ctx.currentTime + 0.05;
-  while (nextNoteTime < ctx.currentTime + LOOKAHEAD) {
-    const len = song.notes.length;
-    const i = songStepIdx % len;
-    const cycle = Math.floor(songStepIdx / len);
-    const n = song.notes[i];
-    const when = nextNoteTime - ctx.currentTime;
-    if (!muted && n >= 0 && n < NOTES.length) {
-      // Ciclo par: melodia + baixo. Ciclo ímpar: só o baixo nos tempos fortes.
-      if (cycle % 2 === 0) pluck(NOTES[n], song.step * 2.2, 0.16, when, bgmGain);
-      if (i % 4 === 0) osc(NOTES[n] * 0.5, song.step * 3, 0.14, when, 'triangle', bgmGain, 0, 0.02);
+  const { notes, total } = sheet(currentTheme);
+  if (songStart + (notes[songNote]?.[0] ?? total) < ctx.currentTime - 1) rewind(0.05);
+  for (;;) {
+    if (songNote === notes.length) {
+      songNote = 0;
+      songLap++;
+      songStart += total;
     }
-    songStepIdx++;
-    nextNoteTime += song.step;
+    const [at, freq, dur, lead] = notes[songNote];
+    const when = songStart + at - ctx.currentTime;
+    if (when > LOOKAHEAD) return;
+    songNote++;
+    if (muted || when < -0.05) continue;
+    if (!lead) osc(freq, dur, 0.13, Math.max(0, when), 'triangle', bgmGain, 0, 0.02);
+    else if (songLap % 2 === 0) pluck(freq, Math.max(0.4, dur * 1.5), 0.16, Math.max(0, when), bgmGain);
   }
 }
 
 function startBgmLoop() {
   if (bgmTimer) return;
-  bgmTimer = setInterval(scheduleBgm, 50);
+  bgmTimer = setInterval(scheduleBgm, 150);
 }
 
 function duck(on) {
@@ -319,8 +349,7 @@ export const Audio = {
   setTheme(theme) {
     if (theme && SONGS[theme] && theme !== currentTheme) {
       currentTheme = theme;
-      songStepIdx = 0;
-      if (ctx) nextNoteTime = ctx.currentTime + 0.25;
+      rewind(0.35);
     }
   },
 
@@ -386,12 +415,12 @@ export const Audio = {
   },
 
   note(i) {
-    pluck(NOTES[Math.min(Math.max(i, 0), NOTES.length - 1)], 0.6, 0.12);
+    pluck(NOTES[Math.min(Math.max(i, 0), 9)], 0.6, 0.12);
   },
 
   /** Barra do xilofone da festa (1..9), um pouco mais brilhante que note(). */
   chime(n) {
-    const f = NOTES[Math.min(Math.max(n - 1, 0), NOTES.length - 1)] * 2;
+    const f = NOTES[Math.min(Math.max(n - 1, 0), 9)] * 2;
     pluck(f, 0.9, 0.11);
     osc(f * 3, 0.25, 0.02, 0, 'sine');
   },
@@ -412,10 +441,6 @@ export const Audio = {
   cashRegister() {
     hush(0.08, 0.04, 0, 2500, 'bandpass');
     bell(1318.5, 0.07, 0.06);
-  },
-
-  wrapRibbon() {
-    [2, 4, 7, 9].forEach((n, i) => pluck(NOTES[n] * 1.5, 0.35, 0.07, i * 0.06));
   },
 
   blowAir() {
@@ -450,15 +475,58 @@ export const Audio = {
     hush(0.07, 0.04, 0, 900);
   },
 
+  poof() {
+    hush(0.32, 0.07, 0, 900);
+    osc(180, 0.2, 0.05, 0, 'sine', null, 520);
+  },
+
+  boing() {
+    osc(220, 0.26, 0.07, 0, 'sine', null, 560);
+  },
+
+  swish() {
+    hush(0.18, 0.035, 0, 1800, 'bandpass');
+  },
+
+  clank() {
+    osc(196, 0.12, 0.09, 0, 'sine', null, 120);
+    osc(740, 0.08, 0.02, 0, 'triangle');
+  },
+
+  horn() {
+    osc(392, 0.14, 0.05, 0, 'triangle', null, 0, 0.02);
+    osc(392, 0.24, 0.05, 0.2, 'triangle', null, 0, 0.02);
+  },
+
+  munch() {
+    hush(0.07, 0.05, 0, 1600, 'bandpass');
+  },
+
+  yawn() {
+    osc(330, 0.9, 0.035, 0, 'sine', null, 170, 0.2);
+  },
+
+  /** Voz curta e própria de cada máquina da fábrica. */
+  tool(n) {
+    [
+      null,
+      () => { this.clank(); osc(1046, 0.1, 0.03, 0.12); },
+      () => { hush(0.05, 0.06, 0, 2600, 'bandpass'); osc(160, 0.12, 0.08, 0.02); },
+      () => this.boing(),
+      () => { osc(98, 0.26, 0.14, 0, 'sine', null, 55); hush(0.1, 0.05, 0, 500); },
+      () => { osc(150, 0.1, 0.08); osc(150, 0.1, 0.08, 0.06); },
+      () => hush(0.36, 0.05, 0, 3200, 'highpass'),
+      () => hush(0.4, 0.08, 0, 620),
+      () => hush(0.2, 0.04, 0, 2400, 'bandpass'),
+      () => hush(0.26, 0.05, 0, 3600, 'bandpass')
+    ][n]?.();
+  },
+
   /** Obturador da câmera da foto da festa. */
   shutter() {
     hush(0.05, 0.06, 0, 3000, 'highpass');
     hush(0.06, 0.05, 0.08, 2500, 'highpass');
     bell(2093, 0.025, 0.12);
-  },
-
-  party() {
-    [0, 2, 4, 5, 7, 5, 4, 2].forEach((n, i) => pluck(NOTES[n], 0.35, 0.06, i * 0.11));
   },
 
   fanfare() {
@@ -475,6 +543,6 @@ export const Audio = {
 
   resume() {
     if (ctx && ctx.state === 'suspended') ctx.resume()?.catch?.(() => {});
-    if (ctx) nextNoteTime = ctx.currentTime + 0.1;
+    rewind(0.2);
   }
 };
