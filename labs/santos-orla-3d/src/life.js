@@ -119,6 +119,19 @@ function birdGeometry() {
     return mergeGeometries(parts);
 }
 
+function footShadowTexture() {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d');
+    const gr = g.createRadialGradient(32, 32, 2, 32, 32, 31);
+    gr.addColorStop(0, 'rgba(0,0,0,0.9)');
+    gr.addColorStop(0.45, 'rgba(0,0,0,0.55)');
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
+}
+
 /** Sorteio fixo por endereço (lugar, pessoa, geração): inteiro + sal → [0, 1). */
 function hash(k, salt) {
     let h = Math.imul(k | 0, 0x9e3779b1) ^ Math.imul(salt + 1, 0x85ebca6b);
@@ -171,6 +184,8 @@ export function createLife(quality) {
     const crowd = new Crowd(nWalk + nSpot + nBike + nDog + nCross + nSkate, low);
     root.add(crowd.root);
     const HAND_R = crowd.joints.findIndex((j) => j.bone.name === 'handR');
+    const FOOT_L = crowd.joints.findIndex((j) => j.bone.name === 'footL');
+    const FOOT_R = crowd.joints.findIndex((j) => j.bone.name === 'footR');
     const HAND_L = crowd.joints.findIndex((j) => j.bone.name === 'handL');
 
     // ---------- elenco: os avatares chegam em paralelo, sem segurar a entrada ----------
@@ -551,6 +566,42 @@ export function createLife(quality) {
     phones.count = 0;
     root.add(phones);
     const grip = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.35, Math.PI / 2, 0)).setPosition(0.03, -0.1, 0.035);
+
+    // sombra de contato sob cada pé: o mapa de sombras não resolve os últimos centímetros e o corpo parecia flutuar
+    const feet = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
+        map: footShadowTexture(), transparent: true, opacity: 0.7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8
+    }), low ? 72 : 160);
+    feet.name = 'pes';
+    feet.frustumCulled = false;
+    feet.count = 0;
+    root.add(feet);
+
+    /** Mancha do pé cuja junta (matriz `foot`, a 8,5 cm da sola) está sobre o piso `y`; some a 22 cm do chão. */
+    function tread(foot, y, tilt = null) {
+        const f = foot.elements;
+        const lift = f[13] - y - 0.085;
+        if (lift > 0.22 || lift < -0.2 || feet.count >= feet.instanceMatrix.count) return;
+        const k = 1 - Math.max(0, lift) / 0.22;
+        const a = Math.atan2(f[8], f[10]);
+        q.setFromAxisAngle(up, a);
+        if (tilt) q.premultiply(tilt);
+        feet.setMatrixAt(feet.count++, m.compose(v.set(f[12] + Math.sin(a) * 0.055, y + 0.022, f[14] + Math.cos(a) * 0.055), q, s.set(0.34 * k, 1, 0.54 * k)));
+    }
+
+    const slope = new THREE.Quaternion();
+    const normal = new THREE.Vector3();
+    /** Pés do visitante, com a mancha deitada na inclinação do piso (rampas da pista de skate). */
+    function treadPlayer(player) {
+        const b = player?.human?.bones;
+        if (!b || player.riding || player.seat || player.alt - player.ground > 0.25) return;
+        const { x, cz } = player;
+        normal.set(groundY(x - 0.1, cz) - groundY(x + 0.1, cz), 0.2, groundY(x, cz - 0.1) - groundY(x, cz + 0.1)).normalize();
+        slope.setFromUnitVectors(up, normal);
+        for (const bone of [b.footL, b.footR]) {
+            const f = bone.matrixWorld.elements;
+            tread(bone.matrixWorld, groundY(f[12], unwarpZ(f[12], f[14])), slope);
+        }
+    }
 
     // ---------- vôlei e frescobol ----------
     const games = createGames(crowd, low ? 6 : 24);
@@ -981,6 +1032,8 @@ export function createLife(quality) {
         }
 
         crowd.begin();
+        feet.count = 0;
+        treadPlayer(player);
         frame++;
         bodies.length = 0;
         leashCount = 0;
@@ -1074,6 +1127,7 @@ export function createLife(quality) {
             notice(w.h, w.yaw, w.x, z, player);
             crowd.write(w.h);
             crowd.show(w.h, distance, casts);
+            if (distance < 32) for (const j of [FOOT_L, FOOT_R]) tread(crowd.joints[j].world, o.position.y);
             if (w.dog) walkDog(w, t, dt, distance, casts);
         }
         leashGeo.setDrawRange(0, leashCount * 8);
@@ -1097,6 +1151,7 @@ export function createLife(quality) {
             if (p.mode !== 'lie' && p.mode !== 'phone' && p.mode !== 'play') notice(p.h, p.ry, p.x, p.z, player);
             crowd.write(p.h);
             crowd.show(p.h, distance, casts);
+            if (distance < 32 && !p.water) for (const j of [FOOT_L, FOOT_R]) tread(crowd.joints[j].world, p.y);
             if (p.game) games.hold(p, crowd.joints[HAND_R].world);
             if (p.mode === 'phone' && phoneCount < phones.instanceMatrix.count && distance < 40 && takeOf('phone', p.sex, p.who >>> 0)) {
                 phones.setMatrixAt(phoneCount++, m.multiplyMatrices(crowd.joints[HAND_R].world, grip));
@@ -1144,6 +1199,8 @@ export function createLife(quality) {
         }
         crossStreet(t, dt, ctx, maxDist);
         rideBoards(t, dt);
+        feet.instanceMatrix.needsUpdate = feet.count > 0;
+        feet.visible = feet.count > 0;
         bikes.count = nb;
         bikes.visible = nb > 0;
         bikes.instanceMatrix.needsUpdate = bikes.instanceColor.needsUpdate = true;
