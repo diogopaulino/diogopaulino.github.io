@@ -392,6 +392,32 @@ export async function checkTools(lab, evaluate, waitFor, reload) {
             prompt.dispatchEvent(new KeyboardEvent('keydown', {key:'u',ctrlKey:true}));
             return prompt.value;
         })()`), 'def ghi');
+        // Início da missão: o recado leva a mensagem para a Cifra e a barra acompanha.
+        const missionText = "document.querySelector('#missionBar').textContent";
+        await evaluate("document.querySelector('#bootSkip').click()");
+        await waitFor("document.querySelector('#bootScreen').hidden");
+        await evaluate("document.querySelector('#missionStart').click()");
+        // “Limpar” não pode deixar o passo sem o recado para abrir.
+        await evaluate("document.querySelector('[data-cmd=limpar]').click()");
+        assert.equal(await evaluate("!!document.querySelector('.term-output .is-hint')"), false);
+        await evaluate("document.querySelector('#homeBtn').click()");
+        await evaluate("document.querySelector('#missionStart').click()");
+        await evaluate("document.querySelector('.term-output .is-hint').click()");
+        assert.match(await evaluate(missionText), /2\/4/);
+        await evaluate("document.querySelector('.term-output .is-action').click()");
+        await evaluate("document.querySelector('[data-mode=decode]').click()");
+        await waitFor("document.querySelector('#cipherOut').value === 'A senha do cofre é FOSFORO'");
+        assert.match(await evaluate(missionText), /3\/4/);
+        // Duas janelas dividem a tela sem se cobrir; a terceira fecha a mais antiga.
+        const openWindows = "[...document.querySelectorAll('.window.is-open')].map(win => win.dataset.window).sort()";
+        assert.deepEqual(await evaluate(openWindows), ['cipher', 'terminal']);
+        await evaluate("document.querySelector('.dock [data-open=oracle]').click()");
+        await waitFor("!document.querySelector('.window.is-open[data-window=terminal]')");
+        assert.deepEqual(await evaluate(openWindows), ['cipher', 'oracle']);
+        await waitFor(`(() => {
+            const [a, b] = [...document.querySelectorAll('.window.is-open')].map(win => win.getBoundingClientRect());
+            return a.right <= b.left || b.right <= a.left;
+        })()`);
     }
     if (lab === 'paint') {
         await waitFor("document.querySelector('.layer-row')");

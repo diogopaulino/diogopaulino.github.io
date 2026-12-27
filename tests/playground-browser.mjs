@@ -538,11 +538,24 @@ async function checkControls(path, evaluate, reload) {
     if (path === '/labs/poker/') {
         await waitFor("document.querySelector('#intro').open");
         await evaluate("document.querySelector('#btnAcademyIntro').click()");
-        assert.ok(await evaluate("!document.querySelector('#academyPanel').hidden"));
+        assert.ok(await evaluate("document.querySelector('#academyPanel').open"));
         await evaluate("document.querySelector('#nextLesson').click()");
         assert.match(await evaluate("document.querySelector('#lessonProgress').textContent"), /^2 \//);
         await evaluate("document.querySelector('#modePlay').click()");
         await waitFor("document.querySelector('#handNumber').textContent === 'Mão #1'");
+        await waitFor("!!document.querySelector('[data-action=call]:not(:disabled), [data-action=check]:not(:disabled)')");
+        // Tudo na primeira dobra: sem rolagem, com texto legível e botões ao alcance do dedo.
+        assert.deepEqual(await evaluate(`(() => {
+            const seen = [...document.querySelectorAll('.game :is(.seat, .seat-act, .pot, .hand-name, .meter, .status, .hint, .act, .tool, .back-link)')]
+                .filter(el => el.offsetWidth && !el.closest('dialog'));
+            const box = el => el.getBoundingClientRect();
+            return {
+                scroll: document.documentElement.scrollHeight > innerHeight || document.documentElement.scrollWidth > innerWidth,
+                small: seen.filter(el => parseFloat(getComputedStyle(el).fontSize) < 16).map(el => el.className),
+                outside: seen.filter(el => box(el).left < 0 || box(el).top < 0 || box(el).right > innerWidth || box(el).bottom > innerHeight).map(el => el.className),
+                tight: seen.filter(el => el.matches('button, a') && Math.min(box(el).width, box(el).height) < 44).map(el => el.className)
+            };
+        })()`), { scroll: false, small: [], outside: [], tight: [] });
         for (let attempt = 0; attempt < 140; attempt++) {
             if (await evaluate("!!document.querySelector('[data-action=nexthand]')")) break;
             await evaluate("document.querySelector('[data-action=call], [data-action=check]')?.click()");

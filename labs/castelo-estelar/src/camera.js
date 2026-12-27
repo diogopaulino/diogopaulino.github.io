@@ -22,19 +22,20 @@ export const FAIRY = [13.2, 23];
 
 //            t     posição              alvo             fov  foco(0 = alvo)
 const KEYS = [
-    [0.0, [-18, 1.5, 212], [-8, 16, 60], 30],
-    [4.5, [-4, 1.9, 164], [-4, 22, 30], 31],
-    [8.5, [10, 4.5, 126], [0, 30, 4], 32],
-    [12.0, [22, 17, 102], [0, 38, 0], 33],
-    [15.5, [30, 31, 88], [2, 42, -2], 34],
-    [19.5, [14, 40, 76], [5, 47, -4], 35],
-    [23.0, [-14, 38, 70], [6, 50, -5], 36],
-    [27.5, [-38, 12, 124], [2, 50, -10], 44],
-    [31.5, [-24, 6, 178], [2, 40, -8], 44],
-    [35.0, [6, 9, 156], [2, 34, 0], 41],
-    [38.0, [30, 13, 124], [2, 30, 0], 38]
+    [0.0, [-18, 1.5, 212], [-8, 25, 60], 38],
+    [4.5, [-4, 1.9, 164], [-4, 31, 30], 42],
+    [8.5, [10, 4.5, 130], [0, 42, 4], 46],
+    [12.0, [24, 18, 112], [0, 49, 0], 44],
+    [15.5, [32, 34, 94], [1, 52, -3], 37],
+    [19.5, [14, 50, 82], [2, 64, -5], 37],
+    [23.0, [-16, 54, 74], [1, 72, -6], 38],
+    [27.5, [-40, 13, 132], [2, 56, -10], 46],
+    [31.5, [-24, 6, 184], [2, 46, -8], 45],
+    [35.0, [8, 9, 166], [2, 43, 0], 42],
+    [38.0, [32, 13, 138], [1, 44, 0], 43]
 ].map(([t, pos, look, fov]) => ({ t, v: [...pos, ...look, fov] }));
 
+const ORBIT_FOV = KEYS.at(-1).v[6];
 const out = new Float64Array(7);
 
 function sample(time) {
@@ -139,7 +140,7 @@ export class CineCamera {
             this.focus = p.distanceTo(this.controls.target);
         }
         if (this.fovBoost) {
-            const base = this.mode === 'intro' ? sample(this.t)[6] : 38;
+            const base = this.mode === 'intro' ? sample(this.t)[6] : ORBIT_FOV;
             const f = Math.min(78, base * this.fovBoost);
             if (Math.abs(this.camera.fov - f) > 0.01) {
                 this.camera.fov = f;
@@ -150,15 +151,16 @@ export class CineCamera {
 }
 
 /**
- * Câmera de terceira pessoa do passeio (órbita em volta do ombro).
+ * Câmera de terceira pessoa da corrida (órbita em volta do ombro).
  *
- *   alvo      a = pé + (0; 1,55; 0), suavizado: a ← damp(a, alvo, 10)   (tira o tranco dos degraus)
+ *   alvo      a = pé + (0; 1,55; 0), suavizado: a ← damp(a, alvo, 14)   (tira o tranco dos degraus)
  *   posição   c = a + d·(sin ψ·cos θ; sin θ; cos ψ·cos θ)              ψ = guinada, θ = arfagem
  *   colisão   passos de até 0,6 m em a→c contra chão, casas, muralha e troncos.
  *             O raio encolhe na hora e volta devagar (λ = 3), sem "pulos".
- *   recentra  parado o mouse/dedo por 1,4 s e andando, ψ desliza para trás do herói:
- *             ψ ← ψ + Δψ·(1 − e^(−λ·dt)),  λ = 0,9·min(1, v / 3,4 m/s)
- *   lente     fov 52° (paisagem) · 66° (retrato), para o herói e o caminho caberem.
+ *   recentra  parado o mouse/dedo por 0,5 s e andando, ψ desliza para trás do herói:
+ *             ψ ← ψ + Δψ·(1 − e^(−λ·dt)),  λ = 2,4·min(1, v / 8,4 m/s)
+ *   lente     fov 54° (paisagem) · 66° (retrato), +1,1° por m/s acima de 5 m/s (até +12°)
+ *   tranco    tropeço: deslocamento 0,28·k·sin(ωt), k cai com e^(−7·dt)
  */
 export class FollowCamera {
     constructor(camera, groundAt, blocked = null) {
@@ -166,9 +168,12 @@ export class FollowCamera {
         this.camera = camera;
         this.groundAt = groundAt;
         this.yaw = 0;
-        this.pitch = 0.32;
-        this.dist = 6.5;
-        this.free = 6.5;
+        this.pitch = 0.2;
+        this.dist = 6.8;
+        this.free = 6.8;
+        this.kick = 0; // abertura de lente pela velocidade (graus)
+        this.shake = 0;
+        this.t = 0;
         this.target = new THREE.Vector3();
         this.idle = 0;
         this.override = null; // { pos, look, k } para o final
@@ -176,10 +181,11 @@ export class FollowCamera {
         this._pos = new THREE.Vector3();
     }
 
-    /** Posiciona atrás do herói sem suavização (entrada no passeio / volta à trilha). */
+    /** Posiciona atrás do herói sem suavização (começo da corrida / volta à trilha). */
     snap(x, y, z, heading) {
         this.yaw = heading + Math.PI;
-        this.pitch = 0.32;
+        this.pitch = 0.2;
+        this.kick = this.shake = 0;
         this.target.set(x, y + 1.55, z);
         this.free = this.dist;
         this.idle = 2;
@@ -200,15 +206,18 @@ export class FollowCamera {
     /** heading = direção do herói (rad, 0 = +Z); speed em m/s. */
     update(dt, x, y, z, heading, speed) {
         this.idle += dt;
-        const k = 1 - Math.exp(-10 * dt);
+        this.t += dt;
+        this.shake *= Math.exp(-7 * dt);
+        this.kick += (Math.min(12, Math.max(0, speed - 5) * 1.1) - this.kick) * (1 - Math.exp(-5 * dt));
+        const k = 1 - Math.exp(-14 * dt);
         this.target.x += (x - this.target.x) * k;
         this.target.y += (y + 1.55 - this.target.y) * k;
         this.target.z += (z - this.target.z) * k;
-        if (this.idle > 1.4 && speed > 0.6) {
+        if (this.idle > 0.5 && speed > 0.6) {
             let d = heading + Math.PI - this.yaw;
             d = Math.atan2(Math.sin(d), Math.cos(d));
             // Recuar ou andar de lado não deve virar a câmera junto com a personagem.
-            if (Math.abs(d) < 1.45) this.yaw += d * (1 - Math.exp(-0.9 * Math.min(1, speed / 3.4) * dt));
+            if (Math.abs(d) < 1.45) this.yaw += d * (1 - Math.exp(-2.4 * Math.min(1, speed / 8.4) * dt));
         }
         this.place(dt);
     }
@@ -231,6 +240,7 @@ export class FollowCamera {
         const g = this.groundAt(pos.x, pos.z) + 0.9;
         if (pos.y < g) pos.y = g;
         const look = this._look.copy(t);
+        look.y += 0.85; // a princesa fica no terço de baixo e o castelo entra no quadro
         const o = this.override;
         if (o) {
             // final: voa até um ponto de vista fixo e olha a menagem (k sobe de 0 a 1)
@@ -238,10 +248,14 @@ export class FollowCamera {
             look.lerp(o.look, o.k);
         }
         this.camera.position.copy(pos);
+        if (this.shake > 0.01) {
+            this.camera.position.x += Math.sin(this.t * 71) * 0.28 * this.shake;
+            this.camera.position.y += Math.sin(this.t * 93) * 0.2 * this.shake;
+        }
         this.camera.up.set(0, 1, 0);
         this.camera.lookAt(look);
         const a = this.camera.aspect;
-        const fov = a < 0.8 ? 66 : a < 1.3 ? 58 : 52;
+        const fov = (a < 0.8 ? 66 : a < 1.3 ? 60 : 54) + (o ? 0 : this.kick);
         if (Math.abs(this.camera.fov - fov) > 0.01) {
             this.camera.fov = fov;
             this.camera.updateProjectionMatrix();

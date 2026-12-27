@@ -101,7 +101,7 @@ export class Magic {
 
         // luzes dos estouros (número fixo: não recompila materiais)
         this.lights = [];
-        for (let i = 0; i < (this.low ? 1 : 2); i++) {
+        for (let i = 0; i < (tier === 'high' ? 2 : 1); i++) {
             const l = new THREE.PointLight(0xffffff, 0, 420, 1.5);
             l.position.set(0, 90, 0);
             scene.add(l);
@@ -149,7 +149,7 @@ export class Magic {
         for (let i = 0; i <= 12; i++) {
             const u = i / 12;
             const a = -1.2 + u * turns * Math.PI * 2;
-            const r = 15 - u * 10.5;
+            const r = 19 - u * 14.5;
             pts.push(new THREE.Vector3(donjon.x + Math.sin(a) * r, 34 + u * (star.y - 31), donjon.z + Math.cos(a) * r));
         }
         pts.push(star.clone());

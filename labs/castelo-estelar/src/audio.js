@@ -254,18 +254,98 @@ export class FanfareAudio {
         this._harp(base / 2, t, 1.4, 0.05);
     }
 
+    /** Poeira: nota da pentatônica que sobe com a sequência (n = faíscas seguidas). */
+    dust(n = 1) {
+        if (!this.ctx || !this.enabled || this.ctx.currentTime - (this._dustAt ?? 0) < 0.045) return;
+        this._dustAt = this.ctx.currentTime;
+        const scale = [0, 2, 4, 7, 9];
+        const i = Math.min(17, n - 1);
+        this._chime(523.25 * 2 ** ((scale[i % 5] + 12 * Math.floor(i / 5)) / 12), this.ctx.currentTime, 0.028, false);
+    }
+
+    /** Tom que desliza de f0 a f1: pulo, impulso e tropeço. */
+    _sweep(type, f0, f1, dur, gain) {
+        const t = this.ctx.currentTime;
+        const o = this.ctx.createOscillator();
+        o.type = type;
+        o.frequency.setValueAtTime(f0, t);
+        o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(gain, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        o.connect(g);
+        g.connect(this.sfx);
+        o.start(t);
+        o.stop(t + dur + 0.02);
+    }
+
+    /** 'jump' · 'dash' · 'kill' (sombra desfeita) · 'hit' (tropeço) · 'tick' (últimos 10 s). */
+    fx(name) {
+        if (!this.ctx || !this.enabled || this.ctx.state !== 'running') return;
+        const t = this.ctx.currentTime;
+        if (name === 'jump') this._sweep('sine', 330, 620, 0.14, 0.07);
+        else if (name === 'dash') {
+            this._burst(t, 2600, 0.8, 0.16, 1.6);
+            this._sweep('triangle', 240, 760, 0.2, 0.05);
+        } else if (name === 'kill') {
+            this._burst(t, 900, 0.9, 0.2, 1.4);
+            [783.99, 1174.7, 1568].forEach((f, i) => this._chime(f, t + i * 0.05, 0.05, false));
+        } else if (name === 'hit') {
+            this._burst(t, 180, 0.9, 0.5, 0.9);
+            this._sweep('sawtooth', 240, 70, 0.32, 0.08);
+        } else if (name === 'tick') this._burst(t, 3200, 6, 0.16, 5);
+    }
+
+    /** Meia-noite: quatro badaladas graves. */
+    midnight() {
+        if (!this.ctx || !this.enabled) return;
+        const t = this.ctx.currentTime;
+        for (let i = 0; i < 4; i++) for (const [m, g] of [[1, 0.13], [2.01, 0.06], [2.76, 0.04]]) this._chime(196 * m, t + i * 0.62, g, false);
+    }
+
     /**
-     * Final do passeio (sincronizado com a fada: voo de 9,8 s, estrela, fogos):
-     * harpa em escala durante o voo, sinos na estrela e o acorde de Dó dos metais.
+     * Trilha da corrida, original: arpejo de harpa em semicolcheias a 138 bpm, baixo e chocalho,
+     * sobre Dó · Lá m · Fá · Sol (um acorde por compasso). As notas são marcadas 0,15 s à frente
+     * a cada quadro; sem chamadas (pausa, fim), a trilha para sozinha.
+     *   heat ∈ [0, 1] (sequência de poeira) abre a oitava de cima e o chocalho
      */
-    finale() {
+    groove(heat = 0) {
+        if (!this.ctx || !this.enabled || this.ctx.state !== 'running') return;
+        const now = this.ctx.currentTime;
+        const sixteenth = 60 / 138 / 4;
+        if (!this._next || this._next < now - 0.3) {
+            this._next = now + 0.06;
+            this._tickN = 0;
+        }
+        const chords = [[261.63, 329.63, 392], [220, 261.63, 329.63], [174.61, 220, 261.63], [196, 246.94, 293.66]];
+        const order = [0, 1, 2, 1, 0, 2, 1, 2];
+        while (this._next < now + 0.15) {
+            const n = this._tickN++;
+            const chord = chords[Math.floor(n / 16) % 4];
+            const at = this._next;
+            const accent = n % 4 === 0 ? 1.4 : 1;
+            this._harp(chord[order[n % 8]] * (n % 16 > 7 ? 2 : 1), at, 0.34, 0.03 * accent);
+            if (heat > 0.35 && n % 2 === 0) this._harp(chord[order[(n / 2) % 8]] * 4, at, 0.22, 0.014 * accent);
+            if (n % 8 === 0 || n % 16 === 6) this._brass(chord[0] / 2, at, 0.3, 0.05);
+            if (n % 4 === 2) this._burst(at, 6400, 1.4, 0.02 + 0.03 * heat, 5);
+            this._next += sixteenth;
+        }
+        // só as notas vivas interessam ao cancelamento
+        if (this._nodes.length > 80) this._nodes.splice(0, this._nodes.length - 40);
+    }
+
+    /**
+     * Final da corrida: harpa em escala durante o voo (`lead` s), sinos quando a estrela acende
+     * e o acorde de Dó dos metais.
+     */
+    finale(lead = 9.8) {
         this.init();
         if (!this.ctx || !this.enabled) return;
         const t0 = this.ctx.currentTime + 0.05;
         const harp = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.7, 1318.5, 1568.0, 1760.0, 2093.0];
-        harp.forEach((f, i) => this._harp(f, t0 + 0.2 + i * 0.86, 1.6, 0.045));
-        [1046.5, 1318.5, 1568, 2093, 2637].forEach((f, i) => this._chime(f, t0 + 9.8 + i * 0.11, 0.05));
-        for (const f of [261.63, 329.63, 392.0, 523.25]) this._brass(f, t0 + 10, 4.2, f > 400 ? 0.09 : 0.06);
+        harp.forEach((f, i) => this._harp(f, t0 + 0.1 + (i * (lead - 0.4)) / harp.length, 1.6, 0.045));
+        [1046.5, 1318.5, 1568, 2093, 2637].forEach((f, i) => this._chime(f, t0 + lead + i * 0.11, 0.05));
+        for (const f of [261.63, 329.63, 392.0, 523.25]) this._brass(f, t0 + lead + 0.2, 4.2, f > 400 ? 0.09 : 0.06);
     }
 
     /** Pausa/retoma o relógio do áudio (aba oculta): as notas agendadas não se adiantam. */
