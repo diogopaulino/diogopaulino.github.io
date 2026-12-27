@@ -486,6 +486,26 @@ async function checkControls(path, evaluate, reload) {
         await evaluate("document.querySelector('#victoryMenuButton').click()");
         await waitFor("window.__lab.game.state === 'menu'");
     }
+    if (lab === 'guerreiro-castelo') {
+        await waitFor("document.querySelector('#loadingOverlay').hidden");
+        await evaluate(`document.querySelector('#menuOverlay [data-set-mode="easy"]').click()`);
+        await evaluate("document.querySelector('#btnNewGame').click()");
+        await evaluate("import('/tests/castle-controls.mjs').then(m => { window.playStory = m.castleControls(__lab.game); })");
+        let story;
+        const started = Date.now();
+        while (Date.now() - started < 240000) {
+            story = await evaluate('window.playStory()');
+            if (story.done) break;
+            await delay(20);
+        }
+        assert.ok(story.done, 'História parada em ' + story.stage + '/' + story.quest);
+        for (const quest of ['steer_rock', 'reach_castle', 'find_camila', 'free_camila', 'reach_ship', 'take_helm']) {
+            assert.ok(story.quests.includes(quest), 'Faltou o objetivo ' + quest);
+        }
+        assert.ok(story.stars > 50, 'Poucas estrelas: ' + story.stars);
+        await evaluate("document.querySelector('#btnEndMenu').click()");
+        await waitFor("document.querySelector('#btnNewGame').offsetWidth && !document.querySelector('#menuOverlay').hidden");
+    }
     if (path === '/labs/orbis/') {
         const earth = `document.querySelector('.world-card[data-index="2"]')`;
         const maps = `performance.getEntriesByType('resource').filter(e =>
@@ -595,7 +615,7 @@ async function inspect(path) {
             await send('Emulation.setTouchEmulationEnabled', { enabled: width <= 820 });
             if (!loaded) {
                 const url = new URL(path, origin);
-                if ([...adventures, 'river-knight', 'jungle-run', 'nina', 'jurassic', 'rock-kombat'].includes(path.split('/')[2])) url.searchParams.set('debug', '1');
+                if ([...adventures, 'river-knight', 'jungle-run', 'nina', 'jurassic', 'rock-kombat', 'guerreiro-castelo'].includes(path.split('/')[2])) url.searchParams.set('debug', '1');
                 const response = await send('Page.navigate', { url: url.href });
                 assert.ok(!response.errorText, response.errorText);
                 for (let i = 0; !loaded && i * 200 < commandTimeout; i++) await delay(200);
