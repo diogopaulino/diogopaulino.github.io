@@ -1,4 +1,4 @@
-import { STORAGE_KEY } from '../core/assets.js?v=50';
+import { STORAGE_KEY } from '../core/assets.js?v=60';
 
 export const CHECKPOINTS = [
     'home_intro',

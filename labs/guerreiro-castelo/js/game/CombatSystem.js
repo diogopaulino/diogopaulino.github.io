@@ -10,6 +10,7 @@
  *   knockback — o guarda é empurrado 3,8 m/s (6 m/s no 3º golpe) e cambaleia 0,45 s
  *   tremor de câmera curto + som + vibração (navigator.vibrate, se houver)
  * Combo: golpes ligados com menos de 0,9 s entre si; o 3º fecha a sequência.
+ * No modo Fácil Dico vira sozinho para o guarda mais próximo e um golpe basta.
  */
 
 const REACH = 2.4;
@@ -38,6 +39,7 @@ export class CombatSystem {
         game.audio.play('swing');
         let connected = false;
         const finisher = this.combo >= 2;
+        if (game.mode.easy) this._aim(player);
         for (const g of this.guards) {
             if (!g.alive) continue;
             const dx = g.position.x - player.position.x;
@@ -48,9 +50,10 @@ export class CombatSystem {
             const aim = Math.atan2(dx, dz);
             const diff = Math.atan2(Math.sin(aim - player.facing), Math.cos(aim - player.facing));
             if (Math.abs(diff) > ARC && d > 0.9) continue;
-            g.takeHit(1, player.position.x, player.position.z, finisher ? 6 : 3.8, game);
+            g.takeHit(game.mode.sword, player.position.x, player.position.z, finisher ? 6 : 3.8, game);
             connected = true;
         }
+        if (game.toys.strike(player)) connected = true;
         if (connected) {
             this.combo = finisher ? 0 : this.combo + 1;
             this.comboT = COMBO_WINDOW;
@@ -58,6 +61,20 @@ export class CombatSystem {
             game.hitstop?.(finisher ? 0.11 : 0.07);
             game.cameraRig.addShake(finisher ? 0.12 : 0.08, 0.15);
             try { navigator.vibrate?.(finisher ? 35 : 18); } catch { /* sem vibração */ }
+        }
+    }
+
+    /** Vira Dico para o guarda de pé mais próximo dentro do alcance. */
+    _aim(player) {
+        let near = REACH + 0.6;
+        for (const g of this.guards) {
+            if (!g.alive || g.ai.state === 'SLEEP') continue;
+            const dx = g.position.x - player.position.x;
+            const dz = g.position.z - player.position.z;
+            const d = Math.hypot(dx, dz);
+            if (d >= near) continue;
+            near = d;
+            player.facing = Math.atan2(dx, dz);
         }
     }
 }

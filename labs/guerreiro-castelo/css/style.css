@@ -132,9 +132,9 @@ body {
 }
 
 .panel {
-    background: linear-gradient(180deg, rgba(8, 10, 16, 0.55), rgba(8, 10, 16, 0.2));
-    border: 1px solid rgba(212, 180, 90, 0.18);
-    backdrop-filter: blur(8px);
+    background: rgba(12, 10, 16, 0.6);
+    border: 1px solid rgba(212, 180, 90, 0.28);
+    border-radius: 0.9rem;
     padding: 0.7rem 0.95rem;
     min-width: 10rem;
 }
@@ -160,9 +160,10 @@ body {
 }
 
 .objective {
-    margin: 0;
-    font-size: 1.02rem;
-    font-weight: 500;
+    display: block;
+    font-size: 1.12rem;
+    font-weight: 600;
+    line-height: 1.25;
     max-width: 28rem;
 }
 
@@ -170,12 +171,7 @@ body {
     animation: pulse 1.4s ease;
 }
 
-.objective[data-urgent="true"] {
-    color: #ffd27a;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    font-family: Cinzel, serif;
-}
+.objective[data-urgent="true"] { color: #ffb48a; }
 
 .stealth {
     position: absolute;
@@ -219,18 +215,34 @@ body {
 
 .prompt {
     bottom: 7.5rem;
-    padding: 0.45rem 0.8rem;
-    background: rgba(8, 10, 16, 0.62);
-    border: 1px solid rgba(232, 220, 196, 0.2);
-    font-size: 0.95rem;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 56px;
+    padding: 0.4rem 1.1rem;
+    border: 2px solid #fff0c4;
+    border-radius: 999px;
+    background: linear-gradient(180deg, #ffe08a, #dd9f2e);
+    color: #2a1c08;
+    font: 700 1.1rem/1.2 Outfit, sans-serif;
+    white-space: nowrap;
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45);
+    pointer-events: auto;
+    cursor: pointer;
 }
 
+.prompt:hover { filter: brightness(1.06); }
+.prompt:active { transform: translateX(-50%) scale(0.96); }
+.prompt kbd { margin: 0; border-color: rgba(42, 28, 8, 0.5); background: rgba(255, 255, 255, 0.45); }
+@media (pointer: coarse) { .prompt { display: none; } }
+
 .toast {
-    top: 42%;
-    font-family: Cinzel, serif;
-    letter-spacing: 0.12em;
+    top: 40%;
+    padding: 0.6rem 1.1rem;
+    border-radius: 1rem;
+    background: rgba(12, 10, 16, 0.72);
+    font-weight: 600;
     font-size: 1.15rem;
-    text-shadow: 0 2px 16px #000;
 }
 
 kbd {
@@ -519,18 +531,31 @@ kbd {
 
 /* ---------------------------------------------------------------------------
    Controles de toque
-   Só existem quando não há teclado nem pointer lock (ponteiro grosso). O stick
-   fica à esquerda, os botões de ação à direita e o resto da tela é a câmera.
+   Só existem com ponteiro grosso. Metade esquerda = andar (o stick nasce sob o
+   dedo), metade direita = olhar, e um botão grande de ação que muda de desenho.
    --------------------------------------------------------------------------- */
 .touch-controls {
     display: none;
 }
 
+.icon {
+    width: 1.35em;
+    height: 1.35em;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex: none;
+}
+
+.icon-sheet { position: absolute; }
+
 @media (pointer: coarse) {
     .touch-controls {
         position: absolute;
         inset: 0;
-        z-index: 14;
+        z-index: 2;
         display: block;
         pointer-events: none;
         touch-action: none;
@@ -538,100 +563,116 @@ kbd {
         -webkit-user-select: none;
     }
 
-    /* A camada de câmera cobre a tela inteira e fica atrás dos controles:
-       arrastar em qualquer área livre gira a câmera. */
-    .touch-look {
+    .touch-look,
+    .touch-move {
         position: absolute;
         inset: 0;
         pointer-events: auto;
         touch-action: none;
     }
 
-    .touch-stick {
-        position: absolute;
-        left: calc(1.1rem + env(safe-area-inset-left, 0px));
-        bottom: calc(1.4rem + env(safe-area-inset-bottom, 0px));
-        width: 128px;
-        height: 128px;
-        border-radius: 50%;
-        border: 1px solid rgba(255, 255, 255, 0.16);
-        background: radial-gradient(circle at 50% 50%, rgba(12, 16, 26, 0.5), rgba(8, 10, 18, 0.28));
-        backdrop-filter: blur(3px);
-        pointer-events: auto;
-        touch-action: none;
+    .touch-move {
+        inset: 34% 52% 0 0;
     }
+
+    .touch-stick {
+        --size: 124px;
+        position: absolute;
+        left: calc(1.2rem + env(safe-area-inset-left, 0px));
+        bottom: calc(1.6rem + env(safe-area-inset-bottom, 0px));
+        width: var(--size);
+        height: var(--size);
+        border-radius: 50%;
+        border: 2px solid rgba(255, 246, 220, 0.28);
+        background: radial-gradient(circle, rgba(12, 16, 26, 0.42), rgba(8, 10, 18, 0.2));
+        pointer-events: none;
+        opacity: 0.75;
+        transition: opacity 0.2s ease;
+    }
+
+    .touch-stick.is-active { opacity: 1; }
 
     .touch-stick-knob {
         position: absolute;
-        left: 50%;
-        top: 50%;
-        width: 54px;
-        height: 54px;
-        margin: -27px 0 0 -27px;
+        inset: 28%;
         border-radius: 50%;
-        background: rgba(226, 200, 138, 0.32);
-        border: 1px solid rgba(226, 200, 138, 0.55);
+        background: radial-gradient(circle at 38% 32%, #ffeebc, #d4a23a);
+        border: 2px solid rgba(255, 246, 220, 0.8);
         box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
         transition: transform 0.08s ease-out;
     }
 
-    .touch-stick.is-active .touch-stick-knob {
-        transition: none;
-        background: rgba(226, 200, 138, 0.5);
-    }
+    .touch-stick.is-active .touch-stick-knob { transition: none; }
 
     .touch-pad {
+        --big: 104px;
+        --small: 66px;
         position: absolute;
         right: calc(1rem + env(safe-area-inset-right, 0px));
         bottom: calc(1.4rem + env(safe-area-inset-bottom, 0px));
-        display: grid;
-        grid-template-columns: repeat(2, auto);
-        gap: 10px;
-        justify-items: end;
+        width: calc(var(--big) + var(--small) + 10px);
+        height: calc(var(--big) + var(--small) + 10px);
         pointer-events: none;
     }
 
     .touch-btn {
+        position: absolute;
         pointer-events: auto;
         touch-action: none;
-        width: 58px;
-        height: 58px;
+        width: var(--small);
+        height: var(--small);
+        padding: 0;
         border-radius: 50%;
-        border: 1px solid rgba(255, 255, 255, 0.18);
-        background: rgba(12, 16, 26, 0.5);
-        backdrop-filter: blur(3px);
-        color: #f4ead2;
-        font-family: Outfit, system-ui, sans-serif;
-        font-size: 1.25rem;
-        line-height: 1;
+        border: 2px solid rgba(255, 246, 220, 0.4);
+        background: rgba(12, 16, 26, 0.58);
+        color: #fff3d0;
+        font: 700 1.3rem/1 Outfit, system-ui, sans-serif;
         display: grid;
         place-items: center;
+        place-content: center;
         cursor: pointer;
+        transition: transform 0.1s ease, background 0.2s ease;
     }
 
-    .touch-btn.is-active {
-        background: rgba(226, 200, 138, 0.38);
-        transform: scale(0.94);
+    .touch-btn.is-active { transform: scale(0.92); background: rgba(226, 200, 138, 0.5); }
+
+    .touch-btn-action {
+        right: 0;
+        bottom: 0;
+        width: var(--big);
+        height: var(--big);
+        gap: 0.2rem;
+        font-size: 1.05rem;
+        border: 3px solid rgba(255, 246, 220, 0.75);
+        background: rgba(60, 40, 20, 0.6);
+        box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45);
     }
 
-    .touch-btn-attack {
-        background: rgba(120, 32, 32, 0.55);
-        border-color: rgba(226, 138, 138, 0.4);
+    .touch-btn-action .icon { width: 2.6rem; height: 2.6rem; }
+
+    .touch-btn-action[data-kind="use"] {
+        background: radial-gradient(circle at 38% 30%, #ffe7a0, #e0a02c 70%);
+        color: #2a1c08;
+        animation: act-pulse 1.1s ease-in-out infinite;
     }
 
-    .touch-btn-jump {
-        background: rgba(226, 200, 138, 0.22);
-        border-color: rgba(226, 200, 138, 0.45);
+    .touch-btn-action:is([data-kind="fight"], [data-kind="hit"]) {
+        background: radial-gradient(circle at 38% 30%, #ff9a72, #c4381f 70%);
+        color: #fff;
+        animation: act-pulse 0.7s ease-in-out infinite;
     }
+
+    .touch-btn-action.is-active { animation: none; }
+
+    .touch-btn-jump { left: 0; bottom: 4px; }
+    .touch-btn-block { right: 14px; top: 0; }
 
     .touch-side {
         position: absolute;
-        right: calc(1rem + env(safe-area-inset-right, 0px));
-        bottom: calc(9.6rem + env(safe-area-inset-bottom, 0px));
+        left: calc(1.2rem + env(safe-area-inset-left, 0px));
+        bottom: calc(10.6rem + env(safe-area-inset-bottom, 0px));
         display: flex;
-        flex-direction: column;
         gap: 8px;
-        align-items: flex-end;
         pointer-events: none;
     }
 
@@ -642,81 +683,33 @@ kbd {
         min-width: 44px;
         padding: 0 0.85rem;
         border-radius: 999px;
-        border: 1px solid rgba(255, 255, 255, 0.16);
-        background: rgba(12, 16, 26, 0.5);
-        backdrop-filter: blur(3px);
-        color: #cdd5e4;
-        font-family: Outfit, system-ui, sans-serif;
-        font-size: 0.78rem;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
+        border: 1px solid rgba(255, 255, 255, 0.24);
+        background: rgba(12, 16, 26, 0.58);
+        color: #f4ead2;
+        font: 600 0.86rem/1 Outfit, system-ui, sans-serif;
         cursor: pointer;
     }
 
     .touch-chip[aria-pressed="true"] {
-        background: rgba(226, 200, 138, 0.34);
-        border-color: rgba(226, 200, 138, 0.55);
-        color: #fff5e0;
+        background: #e2b64a;
+        color: #2a1c08;
     }
 
-    /* O botão de pausa mora no canto superior direito: os painéis do HUD abrem
-       espaço para ele em vez de passarem por baixo. */
-    .hud-top {
-        padding-right: 3.8rem;
-    }
+    body[data-mode="easy"] :is(.touch-side, .touch-btn-block) { display: none; }
 
-    .touch-pause {
-        position: absolute;
-        right: calc(1rem + env(safe-area-inset-right, 0px));
-        top: calc(4.6rem + env(safe-area-inset-top, 0px));
-        pointer-events: auto;
-        touch-action: none;
-        width: 44px;
-        height: 44px;
-        border-radius: 50%;
-        border: 1px solid rgba(255, 255, 255, 0.16);
-        background: rgba(12, 16, 26, 0.5);
-        backdrop-filter: blur(3px);
-        color: #cdd5e4;
-        font-family: Outfit, system-ui, sans-serif;
-        font-size: 0.9rem;
-        letter-spacing: 0.1em;
-        cursor: pointer;
-    }
+    /* Em cena não há o que apertar; ao leme, só as setas. */
+    body:not([data-control="walk"]) :is(.touch-stick, .touch-pad, .touch-side) { display: none; }
 
-    /* Paisagem curta: encolhe o stick e os botões para não cobrirem a cena. */
     @media (max-height: 460px) {
-        .touch-stick {
-            width: 104px;
-            height: 104px;
-            bottom: calc(0.8rem + env(safe-area-inset-bottom, 0px));
-        }
-
-        .touch-stick-knob {
-            width: 44px;
-            height: 44px;
-            margin: -22px 0 0 -22px;
-        }
-
-        .touch-btn {
-            width: 50px;
-            height: 50px;
-            font-size: 1.05rem;
-        }
-
-        .touch-pad {
-            bottom: calc(0.8rem + env(safe-area-inset-bottom, 0px));
-        }
-
-        /* Correr/Agachar em linha, à esquerda dos botões: empilhados acima deles
-           subiam até o meio da tela deitada. */
-        .touch-side {
-            flex-direction: row;
-            align-items: flex-end;
-            bottom: calc(0.8rem + env(safe-area-inset-bottom, 0px));
-            right: calc(1rem + 120px + env(safe-area-inset-right, 0px));
-        }
+        .touch-stick { --size: 104px; bottom: calc(0.9rem + env(safe-area-inset-bottom, 0px)); }
+        .touch-pad { --big: 88px; --small: 58px; bottom: calc(0.9rem + env(safe-area-inset-bottom, 0px)); }
+        .touch-side { bottom: calc(8rem + env(safe-area-inset-bottom, 0px)); }
+        .touch-btn-action .icon { width: 2.1rem; height: 2.1rem; }
     }
+}
+
+@keyframes act-pulse {
+    50% { box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45), 0 0 0 10px rgba(255, 214, 110, 0.28); transform: scale(1.05); }
 }
 
 /* agent-responsive-768 */
@@ -766,8 +759,6 @@ kbd {
         padding-right: 1.2rem;
         background: linear-gradient(180deg, rgba(6, 8, 12, 0.45), rgba(6, 8, 12, 0.85));
     }
-    .dialogue { bottom: 11.5rem; }
-    .prompt { bottom: 15.5rem; }
     .panel { min-width: 0; padding: 0.5rem 0.7rem; }
     .objective { font-size: 0.92rem; }
 }
@@ -778,8 +769,7 @@ kbd {
     .menu-card { width: min(26rem, 100%); }
     .menu-actions { grid-template-columns: 1fr 1fr; }
     .lede { font-size: 0.86rem; }
-    .dialogue { bottom: 0.8rem; width: min(26rem, 46vw); }
-    .prompt { bottom: 4.6rem; }
+    .prompt { bottom: 1rem; }
     .stealth { top: 7.2rem; width: min(12rem, 30vw); }
     .panel { padding: 0.4rem 0.7rem; }
 }
@@ -918,12 +908,6 @@ kbd {
 /* Durante a aventura o rodapé do site sai de cima da cena (volta no menu). */
 body[data-playing] .lab-foot { display: none; }
 
-/* Toque deitado: a fala sobe acima da fileira Correr/Agachar e o aviso "E" acima da fala. */
-@media (pointer: coarse) and (max-height: 520px) and (orientation: landscape) {
-    .dialogue { bottom: calc(3.9rem + env(safe-area-inset-bottom, 0px)); }
-    .prompt { bottom: calc(8.4rem + env(safe-area-inset-bottom, 0px)); }
-}
-
 /* Retrato estreito: vida e objetivo lado a lado (empilhados cobriam ~1/3 da tela) e
    a barra de "Silêncio" logo abaixo deles, sem sobrepor. */
 @media (max-width: 720px) {
@@ -1051,23 +1035,6 @@ body[data-debug] .fps { display: inline; }
     .hud-pause { top: calc(5.5rem + env(safe-area-inset-top, 0px)); }
 }
 
-/* Retrato com toque: a fala sobe para baixo dos painéis do topo. Embaixo ela ficava
-   entre o analógico, os botões e Correr/Agachar (cobria e era coberta). */
-@media (pointer: coarse) and (max-width: 768px) and (orientation: portrait) {
-    .dialogue {
-        top: calc(12.2rem + env(safe-area-inset-top, 0px));
-        bottom: auto;
-        width: min(36rem, calc(100% - 1.8rem));
-        padding: 0.55rem 0.9rem 0.5rem;
-        background: linear-gradient(180deg, rgba(8, 10, 16, 0.6), rgba(8, 10, 16, 0.45));
-        border: 1px solid rgba(212, 180, 90, 0.16);
-        backdrop-filter: blur(6px);
-    }
-    .toast { top: 50%; }
-}
-
-.quick-help summary { line-height: 44px; cursor: pointer; color: #efcf92; }
-.quick-help:not([open]) { margin-bottom: .75rem; }
 .menu-card #btnContinue:disabled { display: none; }
 .menu-actions { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .menu-actions #btnNewGame, .menu-actions #btnContinue { grid-column: 1 / -1; }
@@ -1087,3 +1054,340 @@ body[data-debug] .fps { display: inline; }
 #recap p { margin-bottom: .55rem; }
 #pauseOverlay :is(#btnResume, #btnQuitMenu) { grid-column: 1 / -1; }
 .game-shell:has(#menuOverlay:not([hidden])) > header .app-logo { visibility: hidden; }
+
+/* ---------------------------------------------------------------------------
+   Modo Fácil: tudo grande, com desenho antes do texto.
+   --------------------------------------------------------------------------- */
+body[data-mode="easy"] .only-adventure,
+body:not([data-mode="easy"]) .only-easy { display: none; }
+
+.fade-note {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    display: grid;
+    justify-items: center;
+    gap: 0.9rem;
+    margin: 0;
+    transform: translate(-50%, -50%);
+    font-weight: 600;
+    opacity: 0;
+}
+
+.fade-note i {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 4px solid rgba(255, 214, 110, 0.25);
+    border-top-color: #ffd45a;
+    animation: turn 0.9s linear infinite;
+    animation-play-state: paused;
+}
+
+/* só em carga lenta: troca rápida de fase não pisca aviso */
+.fade.is-loading .fade-note { opacity: 1; transition: opacity 0.3s ease 0.7s; }
+.fade.is-loading .fade-note i { animation-play-state: running; }
+@keyframes turn { to { transform: rotate(1turn); } }
+
+.star-icon { color: #ffc93a; vertical-align: -0.3em; }
+
+.heart-panel { display: grid; gap: 0.3rem; align-content: center; }
+.hearts { font-size: 1.3rem; line-height: 1; }
+
+.stars {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin: 0;
+    font-size: 1.15rem;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+}
+
+.stars .icon { color: #ffc93a; }
+.stars.is-bump { animation: bump 0.3s ease-out; transform-origin: 0 50%; }
+@keyframes bump { 40% { transform: scale(1.22); } }
+
+/* acima da camada de toque, para o objetivo poder ser apertado */
+.hud-top { position: relative; z-index: 3; }
+
+.quest-panel {
+    display: block;
+    text-align: left;
+    color: inherit;
+    font-family: inherit;
+    pointer-events: auto;
+    cursor: pointer;
+    transition: border-color 0.2s ease, transform 0.12s ease;
+}
+
+.quest-panel:hover { border-color: var(--gold); }
+.quest-panel:active { transform: scale(0.97); }
+.quest-panel:focus-visible, .skip-scene:focus-visible, .helm-btn:focus-visible, .mode-pick button:focus-visible { outline: 3px solid #ffd45a; outline-offset: 3px; }
+
+.quest-go {
+    display: inline-flex;
+    align-items: center;
+    margin-top: 0.4rem;
+    padding: 0.12rem 0.7rem 0.12rem 0.45rem;
+    border-radius: 999px;
+    background: #f2c14e;
+    color: #35210f;
+    font-size: 0.86rem;
+    font-weight: 700;
+}
+
+.quest-go .howto-gem { background: #8a4f10; box-shadow: none; }
+
+body:not([data-control="walk"]) .quest-go { display: none; }
+
+.praise {
+    position: absolute;
+    inset: auto 0;
+    top: 26%;
+    margin: 0;
+    text-align: center;
+    font: 700 clamp(2rem, 8vw, 3.6rem)/1.1 Outfit, sans-serif;
+    color: #ffe08a;
+    text-shadow: 0 3px 0 #6b3c0c, 0 8px 30px rgba(0, 0, 0, 0.6);
+    opacity: 0;
+    pointer-events: none;
+}
+
+.praise.is-on { animation: praise 1.7s ease-out; }
+
+@keyframes praise {
+    0% { opacity: 0; transform: scale(0.5) rotate(-4deg); }
+    16% { opacity: 1; transform: scale(1.12) rotate(2deg); }
+    26% { transform: scale(1); }
+    75% { opacity: 1; transform: translateY(0); }
+    100% { opacity: 0; transform: translateY(-24px); }
+}
+
+.is-nudge { animation: nudge 0.5s ease-in-out 3; }
+@keyframes nudge { 50% { transform: translateY(-9px) scale(1.06); } }
+
+.obj-gem { width: 28px; height: 28px; left: -14px; top: -14px; }
+body[data-mode="easy"] .obj-dist { display: none; }
+
+/* Primeira aula */
+.coach {
+    position: absolute;
+    left: 50%;
+    bottom: 13.5rem;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    width: max-content;
+    max-width: calc(100% - 2rem);
+    transform: translateX(-50%);
+    padding: 0.7rem 1.1rem;
+    border-radius: 1.1rem;
+    background: #fff6df;
+    color: #35210f;
+    font-size: 1.15rem;
+    font-weight: 600;
+    line-height: 1.25;
+    box-shadow: 0 10px 34px rgba(0, 0, 0, 0.5);
+}
+
+.coach[hidden] { display: none; }
+.coach-hand { width: 2rem; height: 2rem; color: #c8761a; animation: hand-tap 1.1s ease-in-out infinite; }
+.coach[data-step="walk"] .coach-hand { animation-name: hand-swipe; animation-duration: 1.6s; }
+@keyframes hand-tap { 50% { transform: translateY(7px) scale(0.9); } }
+@keyframes hand-swipe { 0%, 100% { transform: translateX(-8px); } 50% { transform: translateX(10px); } }
+body:not([data-control="walk"]) .coach { display: none; }
+
+@media (pointer: coarse) {
+    body[data-coach="walk"] .touch-stick { opacity: 1; animation: ring 1.4s ease-in-out infinite; }
+}
+@keyframes ring { 50% { box-shadow: 0 0 0 14px rgba(255, 214, 110, 0.3); } }
+
+/* Fala: balão claro na parte de baixo, onde o olho já está */
+.dialogue {
+    bottom: calc(1.4rem + env(safe-area-inset-bottom, 0px));
+    z-index: 5;
+    box-sizing: border-box;
+    width: min(40rem, calc(100% - 2rem));
+    padding: 0.8rem 1.2rem 0.7rem;
+    border: 1px solid rgba(212, 180, 90, 0.35);
+    border-radius: 1.1rem;
+    background: rgba(14, 11, 17, 0.8);
+}
+
+.speaker { font-size: 0.95rem; letter-spacing: 0.12em; }
+.line { font-size: 1.25rem; font-weight: 500; }
+.dialogue-next { font-size: 0.82rem; letter-spacing: 0.02em; text-transform: none; }
+body:not([data-control="none"]) .dialogue-next { display: none; }
+
+.skip-scene {
+    position: absolute;
+    right: calc(1rem + env(safe-area-inset-right, 0px));
+    bottom: calc(1.4rem + env(safe-area-inset-bottom, 0px));
+    z-index: 6;
+    min-width: 92px;
+    min-height: 48px;
+    padding: 0 1.2rem;
+    border: 1px solid rgba(255, 246, 220, 0.45);
+    border-radius: 999px;
+    background: rgba(12, 10, 16, 0.72);
+    color: #fff3d0;
+    font: 600 1rem/1 Outfit, sans-serif;
+    pointer-events: auto;
+    cursor: pointer;
+}
+
+.skip-scene[hidden] { display: none; }
+.skip-scene:hover { border-color: #ffd45a; }
+
+/* Leme */
+.helm-controls { display: none; }
+
+body[data-control="helm"] .helm-controls {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(1.6rem + env(safe-area-inset-bottom, 0px));
+    z-index: 3;
+    display: flex;
+    justify-content: space-between;
+    padding: 0 calc(1.2rem + env(safe-area-inset-right, 0px)) 0 calc(1.2rem + env(safe-area-inset-left, 0px));
+}
+
+.helm-btn {
+    width: 112px;
+    height: 112px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 3px solid rgba(255, 246, 220, 0.8);
+    border-radius: 50%;
+    background: radial-gradient(circle at 38% 30%, #ffe7a0, #e0a02c 70%);
+    color: #2a1c08;
+    font-size: 2.6rem;
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45);
+    pointer-events: auto;
+    touch-action: none;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.helm-btn.is-active { transform: scale(0.92); filter: brightness(1.12); }
+.helm-btn .icon { stroke-width: 3; }
+.helm-btn.is-hint:not(.is-active) { animation: act-pulse 0.8s ease-in-out infinite; }
+body[data-control="helm"] .dialogue { bottom: calc(9.6rem + env(safe-area-inset-bottom, 0px)); }
+
+/* Menu */
+.primary-button, .ghost-button { border-radius: 0.7rem; }
+.primary-button--big { min-height: 68px; font-size: 1.5rem; }
+.menu-actions #btnNewGame.ghost-button { min-height: 44px; }
+
+.mode-pick {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.3rem;
+    padding: 0.3rem;
+    border-radius: 0.8rem;
+    background: rgba(0, 0, 0, 0.3);
+}
+
+.mode-pick button {
+    min-height: 52px;
+    padding: 0.35rem 0.5rem;
+    border: 0;
+    border-radius: 0.6rem;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.mode-pick b, .mode-pick small { display: block; }
+.mode-pick small { opacity: 0.8; }
+.mode-pick button[aria-pressed="true"] { background: #f0dcae; color: #35210f; }
+
+.voice-toggle {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+}
+
+.voice-toggle[hidden] { display: none; }
+.voice-toggle[aria-pressed="false"] { opacity: 0.65; }
+.settings-play { display: grid; gap: 0.6rem; margin-bottom: 1.1rem; }
+
+.howto { gap: 0.7rem; font-size: 1rem; line-height: 1.4; border-radius: 0.8rem; }
+
+.end-stars { display: flex; align-items: center; gap: 0.45rem; margin: -0.4rem 0 1.2rem; font-size: 1.3rem; }
+
+/* Com o polegar na tela, um toque no "voltar" tirava a criança do jogo: durante a partida o
+   cabeçalho do site sai e volta na pausa. O HUD ocupa o lugar dele. */
+@media (pointer: coarse), (max-width: 720px) {
+    body[data-playing]:not([data-paused]) .game-shell > header { display: none; }
+    .hud-top { padding-top: calc(0.8rem + env(safe-area-inset-top, 0px)); }
+    .hud-pause { top: calc(0.8rem + env(safe-area-inset-top, 0px)); }
+    .stealth { top: calc(7.6rem + env(safe-area-inset-top, 0px)); }
+}
+
+@media (max-width: 720px) {
+    .hud-top { padding-left: calc(0.8rem + env(safe-area-inset-left, 0px)); padding-right: calc(4.2rem + env(safe-area-inset-right, 0px)); }
+    .panel { padding: 0.5rem 0.7rem; }
+    .hearts { font-size: 1.05rem; }
+    .objective { font-size: 1rem; }
+    .hud-label { display: none; }
+    .quest-go { margin-top: 0.2rem; }
+    .line { font-size: 1.12rem; }
+    .toast { top: calc(9.6rem + env(safe-area-inset-top, 0px)); font-size: 1.05rem; }
+    .praise { top: 32%; }
+    .skip-scene { bottom: auto; top: calc(5.4rem + env(safe-area-inset-top, 0px)); }
+}
+
+@media (pointer: coarse) {
+    /* a fala livre fica acima do polegar; a de cena desce, porque os controles somem */
+    body[data-control="walk"] .dialogue { bottom: calc(13rem + env(safe-area-inset-bottom, 0px)); }
+    body[data-mode="adventure"][data-control="walk"] .dialogue { bottom: calc(14.6rem + env(safe-area-inset-bottom, 0px)); }
+    .keys { display: none; }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+    .hud-top { padding-top: calc(0.6rem + env(safe-area-inset-top, 0px)); }
+    .hud-pause { top: calc(0.6rem + env(safe-area-inset-top, 0px)); }
+    .stealth { top: calc(4.6rem + env(safe-area-inset-top, 0px)); }
+    .panel { padding: 0.35rem 0.7rem; }
+    .quest-panel { flex: 0 1 auto; margin-right: auto; }
+    .quest-go { margin-top: 0.15rem; }
+    .hud-label { display: none; }
+    .toast { top: 38%; font-size: 1rem; }
+    .praise { top: 21%; font-size: 2.2rem; }
+    .line { font-size: 1.05rem; }
+    .coach { bottom: 1rem; max-width: 15rem; font-size: 1rem; }
+    .skip-scene { top: auto; bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); }
+    .dialogue,
+    body[data-control] .dialogue { bottom: calc(0.8rem + env(safe-area-inset-bottom, 0px)); width: min(26rem, calc(100% - 25rem)); padding: 0.5rem 0.8rem; }
+    body[data-control="none"] .dialogue { width: min(34rem, calc(100% - 16rem)); }
+    .helm-btn { width: 92px; height: 92px; }
+    .primary-button--big { min-height: 52px; font-size: 1.25rem; }
+    .menu-card .eyebrow { display: none; }
+    .menu-card .menu-head h1 { margin: 0 0 0.6rem; }
+    .menu-card .mode-pick button { min-height: 44px; }
+    .menu-card .mode-pick small { display: none; }
+    .menu-actions { gap: 0.45rem; }
+    .overlay-card.menu-card { padding: 0.8rem 1rem; }
+}
+
+/* Notebook baixo: título menor, para os botões do menu caberem sem rolar */
+@media (min-width: 769px) and (max-height: 820px) {
+    .menu-card .menu-head h1 { font-size: 1.7rem; margin-bottom: 0.5rem; }
+    .overlay-card.menu-card { padding: 1.4rem 1.5rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .touch-btn-action, .helm-btn, .coach-hand, .is-nudge, .touch-stick, .stars.is-bump { animation: none !important; }
+    .praise.is-on { animation: praise-still 1.7s linear; }
+}
+@keyframes praise-still { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }

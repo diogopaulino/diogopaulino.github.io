@@ -77,7 +77,7 @@ export class StoryDirector {
                 this.flags.ropeFreed = true;
                 g.quests.set('steer_rock');
                 g.checkpoints.save('storm_rope', this._saveBlob());
-                g.dialogue.say('DICO', 'Assuma o leme!');
+                g.dialogue.say('DICO', 'Deixa que eu levo o navio!');
                 g.level?.beginHelm?.();
                 break;
             case 'rock_hit':
@@ -157,7 +157,6 @@ export class StoryDirector {
                 g.audio.setTheme('chase');
                 g.audio.play('bell');
                 g.quests.set('flee');
-                g.hud.showObjective('FUJA DO CASTELO', true);
                 g.dialogue.say('GUARDA', 'A princesa está fugindo!');
                 g.dialogue.say('DICO', 'Corram!');
                 g.camila.ai.run();
@@ -214,7 +213,7 @@ export class StoryDirector {
 
     applySave(data) {
         Object.assign(this.flags, data.flags || {});
-        this.game.inventory = { keys: 0, cellKey: false, ...data.inventory };
-        if (data.quest) this.game.quests.set(data.quest);
+        this.game.inventory = { keys: 0, cellKey: false, stars: 0, ...data.inventory };
+        if (data.quest) this.game.quests.set(data.quest, true);
     }
 }

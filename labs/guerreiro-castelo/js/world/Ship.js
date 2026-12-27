@@ -63,13 +63,21 @@ export async function buildShip(game, { sails = true, props = true } = {}) {
     const ship = new THREE.Group();
     ship.name = 'ship';
     const model = await loadModel('dutch_ship_medium', { ground: false });
+    const canvas = [];
     if (model) {
         model.rotation.y = Math.PI / 2;
         model.scale.setScalar(S);
         model.position.y = Y0;
         shadowAll(model);
         model.traverse((o) => {
-            if (o.isMesh && /sails|rigging/.test(o.material.name)) o.material.alphaTest = Math.max(o.material.alphaTest, 0.4);
+            if (!o.isMesh) return;
+            if (/sails/.test(o.material.name)) {
+                /* cópia: o navio parado na ilha usa o mesmo material e não pode sumir junto */
+                o.material = o.material.clone();
+                o.material.transparent = true;
+                canvas.push(o.material);
+            }
+            if (/sails|rigging/.test(o.material.name)) o.material.alphaTest = Math.max(o.material.alphaTest, 0.4);
         });
         ship.add(model);
     }
@@ -137,7 +145,7 @@ export async function buildShip(game, { sails = true, props = true } = {}) {
 
     // ---- velas de pano com vento (verga própria no mastro grande e no traquete) ----
     const sail = new THREE.Group();
-    const cloth = clothMaterial(new THREE.MeshStandardMaterial({ color: 0xe6dcc2, roughness: 0.95, metalness: 0 }), { amp: 0.22 });
+    const cloth = clothMaterial(new THREE.MeshStandardMaterial({ color: 0xe6dcc2, roughness: 0.95, metalness: 0, transparent: true }), { amp: 0.22 });
     const yardMat = pbrMaterial('dark_wooden_planks', { color: 0x9a7a58 });
     const addSail = (z, y, w, drop, taper) => {
         const s = new THREE.Group();
@@ -160,6 +168,7 @@ export async function buildShip(game, { sails = true, props = true } = {}) {
     addSail(-9.3, 9.6 * S + Y0, 8.4, 6.2, 1.1);
     sail.userData.uniforms = cloth.userData.cloth;
     sail.userData.set = 1;
+    sail.userData.canvas = [cloth, ...canvas];
     sail.visible = sails;
     ship.add(sail);
     const sailSpot = new THREE.Object3D();
@@ -180,7 +189,7 @@ export async function buildShip(game, { sails = true, props = true } = {}) {
             m.rotation.y = ry;
             shadowAll(m);
             ship.add(m);
-            cargo.push({ x, z, r: name === 'wooden_bucket_01' ? 0.2 : 0.42, h });
+            cargo.push({ mesh: m, x, z, r: name === 'wooden_bucket_01' ? 0.2 : 0.42, h });
         }));
     }
 
@@ -204,15 +213,21 @@ export function setShipLamps(ship, intensity) {
 
 /**
  * Anima o navio: vento nas velas e desfraldar (escala vertical 0,06 → 1 em ~2,5 s).
- * `set` = 0 (ferrada) … 1 (toda solta).
+ * `set` = 0 (ferrada) … 1 (toda solta). `see` = opacidade do pano: ao leme ele fica
+ * translúcido, senão tapa a rota, as pedras e as estrelas à frente da proa.
  */
-export function updateShip(ship, dt, wind = 1, set = 1) {
+export function updateShip(ship, dt, wind = 1, set = 1, see = 1) {
     const u = ship.userData;
     u.time += dt;
     const sail = u.sail;
     sail.userData.set += (set - sail.userData.set) * Math.min(1, dt * 1.4);
     const k = Math.max(0.06, sail.userData.set);
     for (const s of sail.children) s.userData.cloth.scale.y = k;
+    for (const m of sail.userData.canvas) {
+        m.opacity += (see - m.opacity) * Math.min(1, dt * 2.5);
+        m.depthWrite = m.opacity > 0.9;
+        if (m.alphaTest) m.alphaTest = 0.4 * m.opacity;
+    }
     sail.userData.uniforms.uTime.value = u.time;
     sail.userData.uniforms.uWind.value = wind * k;
 }

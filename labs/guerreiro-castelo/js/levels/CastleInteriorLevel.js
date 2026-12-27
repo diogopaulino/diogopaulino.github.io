@@ -3,14 +3,15 @@
  *
  * O salão tem um guarda de ronda (cone de visão no chão) e o carcereiro dormindo à mesa com
  * as chaves. Agachar (C) reduz o alcance da visão a 60 % e o ruído a 0,22; barris e caixotes
- * escondem quem está agachado. As três chaves não abrem a cela — a certa está na sala do tigre.
+ * escondem quem está agachado. As três chaves não abrem a cela — a certa está na sala do tigre
+ * (no modo Fácil basta tentar uma vez para Dico entender).
  * Depois de soltar Camila, voltar ao salão (z > −22) dispara o alarme e a fuga.
  */
 
 import * as THREE from 'three';
 import { Level } from './Level.js?v=50';
-import { buildDungeon, UP } from '../world/Dungeon.js?v=50';
-import { Guard } from '../characters/Guard.js?v=50';
+import { buildDungeon, UP } from '../world/Dungeon.js?v=60';
+import { Guard } from '../characters/Guard.js?v=60';
 import { Kit, block } from '../world/Build.js?v=50';
 
 export class CastleInteriorLevel extends Level {
@@ -26,8 +27,11 @@ export class CastleInteriorLevel extends Level {
         this.fx = d.fx;
         this.cellDoor = d.cellDoor;
         const vase = d.vase;
+        for (const m of d.props) {
+            if (m.userData.stars) g.toys.add(m, m.position.x, m.position.y, m.position.z, { height: m.userData.size.y, stars: m.userData.stars });
+        }
 
-        this.addInteract({
+        this.vaseItem = this.addInteract({
             object: vase,
             offsetY: 0.3,
             interactionLabel: 'Não tocar no vaso',
@@ -39,6 +43,9 @@ export class CastleInteriorLevel extends Level {
                 vase.position.set(3.25, UP + 0.12, -14.9);
                 game.collision.emitNoise(3.2, -14, 1.4, 0.8);
                 game.audio.play('fail');
+                game.stars.pop(3.4, UP + 0.6, -14.6, 3);
+                this.vaseItem.enabled = false;
+                if (game.mode.easy) return;
                 this.sleeping.ai.suspicion += 0.9;
                 this.patrol.ai.alert = Math.max(this.patrol.ai.alert, 0.7);
             }
@@ -122,7 +129,7 @@ export class CastleInteriorLevel extends Level {
         g.input.enabled = true;
         g.player.controller.setMode('walk');
         g.hud.showStealth(true, 0);
-        g.hud.showToast(g.hud.isTouch ? 'Botão Agachar esconde. Fique fora do cone do guarda.' : 'C agacha e esconde. Fique fora do cone do guarda.', 6);
+        g.hud.hint({ easy: 'Não pise na luz do guarda!', touch: 'Botão Agachar esconde. Fique fora do cone do guarda.', desk: 'C agacha e esconde. Fique fora do cone do guarda.' }, 6);
         if (g.story.flags.cellOpen) this._openCell();
     }
 
@@ -186,7 +193,10 @@ export class CastleInteriorLevel extends Level {
         game.story.notify('wrong_key');
         game.audio.play('fail');
         const n = this.cellTried;
-        if (n === 1) game.dialogue.say('DICO', 'Não é esta…');
+        if (game.mode.easy) {
+            game.dialogue.say('DICO', 'Nenhuma serve! A chave certa está na sala do tigre. Vem, Teco!');
+            game.quests.set('teco_tiger');
+        } else if (n === 1) game.dialogue.say('DICO', 'Não é esta…');
         else if (n === 2) game.dialogue.say('DICO', 'Tampouco esta.');
         else {
             game.dialogue.say('DICO', 'Nenhuma das três. Teco, a fechadura é outra. Deve estar na outra sala.');

@@ -7,8 +7,10 @@
  * de ±`viewAngle` da frente do guarda e sem caixa sólida entre os olhos do guarda (1,5 m)
  * e a cabeça do jogador (1,5 m em pé · 0,85 m agachado) — agachar atrás de um caixote esconde.
  *
+ * Alcance, enchimento do alerta, velocidade, dano e recarga vêm do modo (core/Modes.js);
+ * os números abaixo são os do modo Aventura.
  * Alerta (0…1), mostrado no cone e na barra de "Silêncio":
- *   vendo:      alerta += dt · 0,65 · (0,9 + 1,6·(1 − dist/viewDist))  (de perto enche em ~0,6 s,
+ *   vendo:      alerta += dt · seen · (0,9 + 1,6·(1 − dist/viewDist))  (de perto enche em ~0,6 s,
  *               de longe em ~1,7 s — dá tempo de agachar atrás de um caixote)
  *   ouvindo:    alerta += dt · 0,5
  *   sem sinal:  alerta −= dt · 0,35
@@ -35,14 +37,10 @@
 
 import { damp } from '../utils/math.js?v=50';
 
-/** Fator do enchimento do alerta quando o guarda vê Dico (modo gentil). */
-const SEEN_RATE = 0.65;
-const CHASE_SPEED = 3.4;
 const WALK_SPEED = 1.4;
 const SWING_HIT = 0.42;
 const SWING_TRACK = 0.3;
 const SWING_LEN = 0.9;
-const ATTACK_CD = 1.6;
 const STAGGER_TIME = 0.45;
 const RADIUS = 0.32;
 const HEIGHT = 1.7;
@@ -95,7 +93,7 @@ export class GuardAI {
         const dz = p.z - g.position.z;
         const dy = p.y - g.position.y;
         const dist = Math.hypot(dx, dz);
-        const reach = this.viewDist * (game.player.crouching ? 0.6 : 1);
+        const reach = this.viewDist * game.mode.guard.view * (game.player.crouching ? 0.6 : 1);
         if (dist > reach || Math.abs(dy) > 2.2) return false;
 
         const ang = Math.atan2(dx, dz);
@@ -246,7 +244,7 @@ export class GuardAI {
         this.lostT = 0;
         this._newGoal();
         game.audio?.play('fail');
-        game.hud?.showToast('O guarda viu você! Lute ou fuja e agache atrás de um caixote.', 4);
+        game.hud?.showToast(game.mode.easy ? 'O guarda viu você! Use a espada!' : 'O guarda viu você! Lute ou fuja e agache atrás de um caixote.', 4);
     }
 
     update(dt, game) {
@@ -283,6 +281,7 @@ export class GuardAI {
             return;
         }
 
+        const rules = game.mode.guard;
         const pl = game.player;
         const p = pl.position;
         const dx = p.x - g.position.x;
@@ -295,8 +294,8 @@ export class GuardAI {
             this.lastZ = p.z;
         }
 
-        if (seen) this.alert += dt * SEEN_RATE * (0.9 + 1.6 * (1 - Math.min(1, dist / this.viewDist)));
-        else if (heard) this.alert += dt * 0.5;
+        if (seen) this.alert += dt * rules.seen * (0.9 + 1.6 * (1 - Math.min(1, dist / this.viewDist)));
+        else if (heard) this.alert += dt * rules.heard;
         else if (this.state !== 'CHASE' && this.state !== 'ATTACK' && this.state !== 'STAGGER') this.alert -= dt * 0.35;
         this.alert = Math.max(0, Math.min(1, this.alert));
 
@@ -335,7 +334,7 @@ export class GuardAI {
             const tx = seen || dist < 2.5 ? p.x : this.lastX;
             const tz = seen || dist < 2.5 ? p.z : this.lastZ;
             const dir = Math.atan2(tx - g.position.x, tz - g.position.z);
-            this._move(game, dir, CHASE_SPEED, dt);
+            this._move(game, dir, rules.speed, dt);
             /* alvo móvel à vista: vale só o "não saiu do lugar"; sem vê-lo, o progresso */
             if (seen) {
                 this.bestD = Infinity;
@@ -344,7 +343,7 @@ export class GuardAI {
                 this._progress(Math.hypot(tx - g.position.x, tz - g.position.z), dt);
             }
             this._dropCrumb();
-            g.speed = CHASE_SPEED;
+            g.speed = rules.speed;
             if (dist < 1.7 && Math.abs(p.y - g.position.y) < 1.4) {
                 this.state = 'ATTACK';
                 this.facing = Math.atan2(dx, dz);
@@ -363,7 +362,7 @@ export class GuardAI {
                     const ang = Math.atan2(dx, dz);
                     const off = Math.abs(Math.atan2(Math.sin(ang - this.facing), Math.cos(ang - this.facing)));
                     if (dist < 2.1 && off < 1.05 && Math.abs(p.y - g.position.y) < 1.4) {
-                        if (pl.hurt(1, g.position.x, g.position.z, 4.5)) {
+                        if (pl.hurt(rules.hit, g.position.x, g.position.z, 4.5)) {
                             game.audio?.play(pl.blockT > 0 ? 'block' : 'hit');
                             game.cameraRig?.addShake(0.1, 0.2);
                             game.hitstop?.(0.06);
@@ -383,7 +382,7 @@ export class GuardAI {
                 return;
             }
             if (this.attackCd <= 0 && dist < 1.95) {
-                this.attackCd = ATTACK_CD;
+                this.attackCd = rules.cooldown;
                 this.swingT = 0;
                 this.swingHit = false;
             }

@@ -13,6 +13,8 @@
  * λ = 14/s na posição, 16/s no olhar.
  * Auto-recentralizar: com Dico andando e sem mexer na câmera por 1,2 s, a guinada vai
  * aos poucos para trás dele (λ = 0,9/s × fração da velocidade) — como em A Short Hike.
+ * `follow` traz a espera e o λ do modo de jogo; `chase` (Dico andando sozinho até onde a
+ * criança tocou) gira mesmo quando ele vem na direção da câmera.
  * Tremor: amplitude cai linearmente; com prefers-reduced-motion vale 35 %.
  */
 
@@ -57,6 +59,8 @@ export class ThirdPersonCamera {
         /* enquadramento alternativo (leme do navio): { distance, height, pitch } */
         this.override = null;
         this.idleLook = 0;
+        this.follow = { wait: 1.2, rate: 0.9 };
+        this.chase = false;
         this._dt = 1 / 60;
     }
 
@@ -137,13 +141,13 @@ export class ThirdPersonCamera {
         this.pitch = clamp(this.pitch - lookDelta.y * 0.003, this.pitchMin, this.pitchMax);
         this.idleLook = looking ? 0 : this.idleLook + dt;
         /* recentraliza atrás de Dico quando ele anda e ninguém mexe na câmera */
-        if (!this.override && this.idleLook > 1.2 && player.speed > 1 && player.controller?.mode === 'walk') {
+        if (!this.override && this.idleLook > this.follow.wait && player.speed > 1 && player.controller?.mode === 'walk') {
             const behind = player.facing + Math.PI;
             const off = Math.abs(Math.atan2(Math.sin(behind - this.yaw), Math.cos(behind - this.yaw)));
             /* andando em direção à câmera (off > 100°) não gira: evita o "chicote" de 180° */
-            if (off < 1.75) {
+            if (off < 1.75 || this.chase) {
                 const k = Math.min(1, player.speed / 4.6);
-                this.yaw = angleDamp(this.yaw, behind, 0.9 * k, dt);
+                this.yaw = angleDamp(this.yaw, behind, this.follow.rate * k, dt);
             }
         }
         this.targetDistance = clamp(this.targetDistance + zoomDelta * 0.45, this.minDistance, this.maxDistance);
