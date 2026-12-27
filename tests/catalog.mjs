@@ -5,7 +5,7 @@ import { readFile, readdir, stat } from 'node:fs/promises';
 const base = 'https://diogopaulino.com.br';
 const file = path => new URL('../' + path, import.meta.url);
 const read = path => readFile(file(path), 'utf8');
-const [gallery, readme, sitemap] = await Promise.all(['labs/index.html', 'README.md', 'sitemap.xml'].map(read));
+const [gallery, readme, sitemap, home] = await Promise.all(['labs/index.html', 'README.md', 'sitemap.xml', 'index.html'].map(read));
 const paths = [];
 for (const name of await readdir(file('labs/'))) {
     if (await stat(file('labs/' + name + '/index.html')).catch(() => false)) paths.push('/labs/' + name + '/');
@@ -16,7 +16,16 @@ const graph = JSON.parse(gallery.match(/<script type="application\/ld\+json">([\
 const list = graph.find(entry => entry['@type'] === 'ItemList');
 assert.equal(list.numberOfItems, paths.length);
 assert.equal(list.itemListElement.length, cards.length);
-assert.ok(readme.includes('**' + paths.length + ' experimentos**'));
+assert.ok(readme.includes('**' + paths.length + ' experimentos**'), 'contagem no texto do README');
+assert.ok(readme.includes('Labs-' + paths.length + '_experimentos'), 'contagem no badge do README');
+assert.ok(home.includes('Explorar ' + paths.length + ' labs'), 'contagem na home');
+// As seções do README seguem a ordem das seções da galeria.
+const sections = (text, heading, link) => text.split(heading).slice(1).map(part => [...part.matchAll(link)].map(match => match[1]).sort());
+assert.deepEqual(
+    sections(readme, '\n### ', /\]\(https:\/\/diogopaulino\.com\.br\/labs\/([a-z0-9-]+)\/\)\*\*/g),
+    sections(gallery, '<h2 class="shelf-title"', /<a href="\/labs\/([a-z0-9-]+)\/" class="project-card"/g),
+    'seções do README diferentes da galeria'
+);
 const urls = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map(match => match[1]).sort();
 assert.deepEqual(urls, ['/', '/labs/', ...paths].map(path => base + path).sort());
 for (const [index, [card, path, title]] of cards.entries()) {

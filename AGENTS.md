@@ -53,6 +53,8 @@ Slug do lab = pasta = card da galeria = README = `sitemap.xml`. Ao **criar, move
 
 Correção interna que não altera nada do que esses textos dizem não exige edição, só a conferência.
 
+**Antes de abrir o PR e antes do merge, traga a `master` para a branch.** Outro lab pode ter entrado nesse meio tempo. Conte as pastas de novo, corrija todas as contagens e rode o teste. Lab só aparece no README e no site depois do merge: branch sem PR não conta como publicada.
+
 **O README é obrigatório em toda mudança de catálogo.** Toda pasta em `/labs/<slug>/` precisa de uma linha na tabela do Playground apontando para `https://diogopaulino.com.br/labs/<slug>/`. Se o lab mudar de nome ou de slug, atualize o texto do link e a URL. Sem essa linha, o lab some do catálogo do GitHub. Atualize também o número de experimentos (badge no topo + texto “N experimentos”).
 
 Na mesma mudança:
@@ -62,7 +64,7 @@ Na mesma mudança:
 - Home (`index.html`): contagem no `aria-label` do botão “Explorar labs”
 - `sitemap.xml`: `https://diogopaulino.com.br/labs/<slug>/`
 - Voltar: header `/labs/`, footer `/`
-- Rode `node tests/catalog.mjs`: confere pastas, galeria, README, sitemap, metadados e prévias. Descrições, seções, badge e home são conferidos à mão
+- Rode `node tests/catalog.mjs`: confere pastas, galeria, README, sitemap, contagens, seções, metadados e prévias. Só as descrições são conferidas à mão
 - Teste servindo a **raiz**: `python3 -m http.server 8000` — nunca `file://` (quebra `/favicon.ico` e módulos ES)
 - Teste **responsivo**: 375px, 390px e landscape curto — overflow, HUD, toque, safe-area (seção Responsivo)
 
