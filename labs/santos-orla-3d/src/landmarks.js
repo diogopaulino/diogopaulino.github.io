@@ -26,6 +26,7 @@
  *   - Ponte Edgard Perdigão e os dois píeres do Terminal de Balsas que encostam na orla do
  *     modelo: contorno de REAL.piers.
  *   - Enrocamento da Ponta da Praia: trechos em x do mapa (REAL.islands, "bare_rock").
+ *   - Números dos canais: 7 esculturas de 1,5 × 1,1 m, uma por canal (CANALS), no calçadão.
  *
  * ESTIMATIVA DO MODELO
  *   - Emissário: traçado dos caminhos, gramados, mureta baixa, enrocamento (altura e largura
@@ -58,6 +59,8 @@
  *   - Perdigão e terminal: espessura da laje, estacas, guarda-corpo, cabeços e postes. As
  *     gavetas das balsas do mapa ficam a leste do fim do mundo modelado (x > 3817) e ficam
  *     de fora; as balsas são de scenery.js. Nenhum dos dois é andável.
+ *   - Números dos canais: desenho do algarismo, cores e o ponto exato no calçadão (margem
+ *     oeste, borda da ciclovia, de frente para a avenida).
  *
  * Contrato de setor: devolve { root, blockers, solids, update, setNight, dispose } com os
  * obstáculos em coordenadas REAIS. Geometria e material de vida longa ficam no módulo.
@@ -66,7 +69,7 @@ import * as THREE from 'three';
 import { applyWorldUV, seeded } from '../../shared/gfx/core.js';
 import { wind } from '../../shared/gfx/flora.js';
 import { createParticles } from '../../shared/gfx/particles.js';
-import { ZONES, LAND_Y, S0, N0, PLATFORMS, PLACES, X_WEST, X_EAST, warpZ, unwarpZ, sandY, hasSand } from './config.js';
+import { ZONES, LAND_Y, S0, N0, PLATFORMS, PLACES, CANALS, X_WEST, X_EAST, warpZ, unwarpZ, sandY, hasSand } from './config.js';
 import { REAL } from './orla-real.js';
 import { streetcar } from './streets.js';
 import { surf, steel, lit, glass } from './batch.js';
@@ -1565,6 +1568,87 @@ function balsa(site) {
     pierLamps(site, [[3726.5, 20], [3712, 28.2], [3758.2, 32, Math.PI / 2], [3751, 50], [3766.5, 49.6]]);
 }
 
+// =========================================================
+// Números dos canais: sete esculturas de fibra de 1,5 × 1,1 m no calçadão (2020)
+// =========================================================
+/**
+ * Eixo dos traços de cada algarismo, em metros, numa caixa de 0,8 × 1,2 m: com o traço de
+ * 0,3 m a peça fecha os 1,1 × 1,5 m do inventário. [suave, pontos]: suave = curva de
+ * Catmull-Rom pelos pontos; senão, linha quebrada com quina viva.
+ */
+const DIGITS = {
+    1: [[false, [[-0.22, 1.05], [0.1, 1.35], [0.1, 0.15]]]],
+    2: [[true, [[-0.4, 1.02], [-0.28, 1.27], [0, 1.35], [0.28, 1.27], [0.4, 1.0], [0.26, 0.7], [-0.4, 0.15]]], [false, [[-0.4, 0.15], [0.4, 0.15]]]],
+    3: [[true, [[-0.4, 1.2], [-0.1, 1.35], [0.25, 1.3], [0.4, 1.05], [0.25, 0.82], [-0.05, 0.76]]],
+        [true, [[-0.05, 0.76], [0.25, 0.7], [0.4, 0.45], [0.25, 0.2], [-0.1, 0.15], [-0.4, 0.3]]]],
+    4: [[false, [[0.2, 0.15], [0.2, 1.35]]], [false, [[0.2, 1.35], [-0.4, 0.5], [0.4, 0.5]]]],
+    5: [[false, [[0.4, 1.35], [-0.3, 1.35], [-0.35, 0.8]]],
+        [true, [[-0.35, 0.8], [0, 0.92], [0.3, 0.8], [0.4, 0.5], [0.3, 0.25], [0, 0.15], [-0.4, 0.3]]]],
+    6: [[true, [[0.3, 1.3], [0, 1.35], [-0.3, 1.1], [-0.4, 0.6], [-0.3, 0.25], [0, 0.15], [0.3, 0.25], [0.4, 0.5], [0.3, 0.75], [0, 0.85], [-0.36, 0.62]]]],
+    7: [[false, [[-0.4, 1.35], [0.4, 1.35], [-0.05, 0.15]]]]
+};
+/** Duas cores por canal (pé → topo). Cada escultura real foi pintada por um artista: ESTIMATIVA. */
+const DIGIT_COLORS = [
+    [0xe94f37, 0xf6c544], [0x1f8ac0, 0x6fd3c7], [0x7b3fa0, 0xe85d9a], [0x2a9d58, 0xcfe05a],
+    [0xf28c28, 0xe83f6f], [0x1b5fa8, 0x9b6fd0], [0x0fa3a3, 0xf2d15c]
+];
+
+/** Algarismo em volume: cada traço vira uma fita de 0,3 m com pontas redondas, extrudada 0,28 m. */
+function digitGeometry(n) {
+    const W = 0.3;
+    const DEPTH = 0.28;
+    const parts = [];
+    for (const [smooth, pts] of DIGITS[n]) {
+        let line = pts.map(([x, y]) => new THREE.Vector2(x, y));
+        if (smooth) line = new THREE.SplineCurve(line).getPoints(26);
+        const left = [];
+        const right = [];
+        for (let i = 0; i < line.length; i++) {
+            const t0 = i > 0 ? line[i].clone().sub(line[i - 1]).normalize() : null;
+            const t1 = i < line.length - 1 ? line[i + 1].clone().sub(line[i]).normalize() : null;
+            const t = t0 && t1 ? t0.clone().add(t1).normalize() : t0 || t1;
+            // na quina a fita alarga 1/cos(meio ângulo), limitado a 1,8× (quina chanfrada)
+            const k = t0 && t1 ? Math.min(1.8, 1 / Math.max(0.2, t.dot(t1))) : 1;
+            const nx = -t.y * W / 2 * k;
+            const ny = t.x * W / 2 * k;
+            left.push(new THREE.Vector2(line[i].x + nx, line[i].y + ny));
+            right.push(new THREE.Vector2(line[i].x - nx, line[i].y - ny));
+        }
+        parts.push(new THREE.ExtrudeGeometry(new THREE.Shape([...left, ...right.reverse()]), { depth: DEPTH, bevelEnabled: false }));
+        for (const p of [line[0], line[line.length - 1]]) {
+            const cap = new THREE.Shape();
+            cap.absarc(p.x, p.y, W / 2, 0, Math.PI * 2);
+            parts.push(new THREE.ExtrudeGeometry(cap, { depth: DEPTH, bevelEnabled: false, curveSegments: 5 }));
+        }
+    }
+    const [c0, c1] = DIGIT_COLORS[n - 1].map((c) => new THREE.Color(c));
+    const g = P.geo(P.merge(parts.map((q) => q.deleteAttribute('uv'))).translate(0, 0, -DEPTH / 2), 0xffffff);
+    const col = g.attributes.color;
+    const c = new THREE.Color();
+    for (let i = 0; i < col.count; i++) {
+        c.copy(c0).lerp(c1, Math.min(1, Math.max(0, g.attributes.position.getY(i) / 1.5)));
+        col.setXYZ(i, c.r, c.g, c.b);
+    }
+    return g;
+}
+
+function canalNumbers(site) {
+    let any = false;
+    for (const c of CANALS) {
+        // margem oeste do canal, na borda do calçadão junto à ciclovia, de frente para a avenida
+        const x = c.x - c.width / 2 - 2.2;
+        if (x < X_WEST || x >= X_EAST) continue;
+        const zc = ZONES.walk[1] - 0.7;
+        site.batch.add([
+            surf(digitGeometry(c.id).translate(0, 0.12, 0), 0.38, 0, 0, 0.6),
+            stone(P.box(1.5, 0.12, 0.62, 0, 0.06, 0, 0x8d8a84), 0.6)
+        ], [{ x, y: Y, z: zc, ry: Math.PI }]);
+        site.solids.push({ x, z: warpZ(x, zc), r: 0.65 });
+        any = true;
+    }
+    return any;
+}
+
 /**
  * Enrocamento da Ponta da Praia: o mapa traz duas faixas de pedra ao pé da mureta, de
  * x = 1922 a 2358 e de 2400 a 2587 (REAL.islands, "bare_rock"). Aqui as pedras acompanham a
@@ -1615,9 +1699,10 @@ export function landmarkSector({ quality, terrain, batch }) {
     root.name = 'landmarks';
     const site = { quality, batch, ground: terrain.ground, root, blockers: [], solids: [], fountains: [], streams: [], rocks: [] };
     for (const [, build] of here) build(site);
-    // o que não é marco pontual: enrocamento da Ponta da Praia
-    const spread = pontaRiprap(site);
-    if (!here.length && !spread) return null;
+    // o que não é marco pontual: enrocamento da Ponta da Praia e número de cada canal
+    const rocks = pontaRiprap(site);
+    const numbers = canalNumbers(site);
+    if (!here.length && !rocks && !numbers) return null;
 
     if (site.rocks.length) {
         const kit = rockKit();
