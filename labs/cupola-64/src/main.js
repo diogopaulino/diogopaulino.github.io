@@ -17,10 +17,10 @@ import { detectSoftwareGL as softwareGL } from '../../shared/gfx/core.js';
 import { STORAGE_KEY, QUALITY, QUEST, QUOTES, STAR_META } from './config.js?v=15';
 import { detectMobile, pick, formatTime } from './utils.js?v=13';
 import { Input } from './input.js?v=3';
-import { GameAudio } from './audio.js';
-import { Hud } from './hud.js?v=14';
+import { GameAudio } from './audio.js?v=2';
+import { Hud } from './hud.js?v=15';
 import { World } from './world.js?v=19';
-import { Player } from './player.js?v=15';
+import { Player } from './player.js?v=16';
 import { Entities } from './entities.js?v=16';
 import { Effects } from './effects.js?v=13';
 

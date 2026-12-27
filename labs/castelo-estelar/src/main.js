@@ -27,7 +27,7 @@ import { smoothstep } from '../../shared/gfx/core.js';
 import { Guide } from '../../shared/gfx/guide.js';
 import { createKingdom } from './world.js?v=7';
 import { Magic } from './effects.js?v=6';
-import { CineCamera, FollowCamera, INTRO_DURATION, FAIRY } from './camera.js?v=7';
+import { CineCamera, FollowCamera, INTRO_DURATION, FAIRY } from './camera.js?v=8';
 import { FanfareAudio } from './audio.js?v=7';
 import { WalkWorld, Walker, Shards, Companion, SPAWN } from './explore.js?v=8';
 import { Input } from './input.js?v=7';

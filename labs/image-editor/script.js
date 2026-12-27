@@ -864,6 +864,7 @@ function cancelCrop() {
     if (!cropMode) return;
     pendingCrop = { ...state.crop };
     exitCrop();
+    updateDimensionsBadge();
 }
 
 function positionCropOverlay(left, top, dw, dh) {

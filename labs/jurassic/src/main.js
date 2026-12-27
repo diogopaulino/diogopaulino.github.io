@@ -47,7 +47,7 @@ import { clamp, damp, smoothstep } from '../../shared/gfx/core.js';
 import { STORAGE_KEY, QUALITY, CAMERA, WORLD, SPECIES, DAY_STOPS, REX, JEEP } from './config.js?v=23';
 import { Input } from './input.js?v=24';
 import { bindAdventurePad } from '../../shared/game-keyboard.js?v=2';
-import { ParkAudio } from './audio.js?v=23';
+import { ParkAudio } from './audio.js?v=24';
 import { Hud } from './hud.js?v=24';
 import { World } from './world.js?v=26';
 import { Jeep } from './jeep.js?v=25';
@@ -413,6 +413,7 @@ class Game {
     pause() {
         if (this.state !== 'play') return;
         this.state = 'pause';
+        this.audio.idle();
         this.hud.setState('pause');
         this.hud.showJournal('pause', this.logged, this.trackId);
         this.hud.showPause(true);
@@ -661,6 +662,7 @@ class Game {
 
     _win() {
         this.state = 'victory';
+        this.audio.idle();
         this.hud.setState('victory');
         this.hud.showJournal('victory', this.logged, this.trackId);
         this.input.exitLock();
@@ -675,6 +677,7 @@ class Game {
 
     _caught() {
         this.state = 'caught';
+        this.audio.idle();
         this.hud.setState('caught');
         this.hud.showJournal('caught', this.logged, this.trackId);
         this.input.exitLock();

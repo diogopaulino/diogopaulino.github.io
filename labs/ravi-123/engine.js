@@ -450,7 +450,7 @@ function step(dt) {
   const d = gate.valid ? dt : dt * (fast ? FAST : 1);
   const now = forks;
   forks = [];
-  const alive = now.filter((f) => !advance(f, d));
+  const alive = now.filter((f) => !f.box.done && !advance(f, d));
   forks = alive.concat(forks);
   const slot = { gen: script, wait };
   const over = advance(slot, d);

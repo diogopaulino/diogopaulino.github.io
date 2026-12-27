@@ -455,11 +455,12 @@ function pasteText(text) {
     const clean = String(text || '').trim().slice(0, 300);
     if (!clean) return;
     try {
-        const pasted = tokenize(clean);
+        // "1e5" entra como valor pronto: apagar dígito a dígito deixaria "1e", ilegível.
+        const pasted = tokenize(clean).map((tok) => (tok.t === 'num' && /e/i.test(tok.v) ? { ...tok, t: 'ans' } : tok));
         if (!pasted.length) return;
         freshIfResult(pasted[0].t === 'op');
         // Número colado logo após outro número: multiplica implicitamente? Não — separa com ×.
-        if (endsOperand(last()) && pasted[0].t === 'num') tokens.push({ t: 'op', v: '*' });
+        if (endsOperand(last()) && (pasted[0].t === 'num' || pasted[0].t === 'ans')) tokens.push({ t: 'op', v: '*' });
         tokens.push(...pasted);
         tokens = tokens.slice(0, MAX_TOKENS);
         render();

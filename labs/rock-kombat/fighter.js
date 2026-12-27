@@ -631,6 +631,7 @@ export class Fighter {
       if (!this.grounded()) {
         this.y = Math.min(GROUND, this.y + this.vy);
         this.vy = this.grounded() ? 0 : this.vy + GRAVITY;
+        if (this.grounded()) this.superJumping = false;
       }
       if (--this.blockstun <= 0) {
         this.vx = 0;

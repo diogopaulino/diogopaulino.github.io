@@ -12,7 +12,8 @@
  *   flush, sequência, trinca, dois pares, par, carta alta.
  * - No-limit: aposta mínima = BB; aumento mínimo = tamanho do último aumento
  *   completo. All-in menor que um aumento completo NÃO reabre a rodada para
- *   quem já agiu (só pagar ou desistir) — regra de torneio (TDA).
+ *   quem já agiu (só pagar ou desistir) — regra de torneio (TDA). Vários
+ *   all-ins curtos que somam um aumento completo reabrem.
  * - Potes paralelos (side pots): no showdown, as contribuições da mão são
  *   fatiadas por nível de all-in. A fatia do nível L vale
  *       Σ_j min(contrib_j, L) − Σ_j min(contrib_j, L_anterior)
@@ -571,9 +572,12 @@ function actors(h) {
  */
 function needsAction(h, s) {
     if (h.folded[s] || h.allIn[s]) return false;
-    if (h.streetContrib[s] < h.currentBet) return true;
-    if (h.acted[s]) return false;
-    return actors(h).some((o) => o !== s);
+    const rivalActs = actors(h).some((o) => o !== s);
+    if (h.streetContrib[s] < h.currentBet) {
+        // Blind que já cobre um big blind all-in por menos: nada a pagar.
+        return rivalActs || contenders(h).some((o) => h.streetContrib[o] > h.streetContrib[s]);
+    }
+    return !h.acted[s] && rivalActs;
 }
 
 export function legalActions(match) {
@@ -657,6 +661,7 @@ export function applyAction(match, action) {
             put = Math.min(match.stacks[seat], h.currentBet - h.streetContrib[seat]);
             commit(match, seat, put);
             h.acted[seat] = true;
+            h.canRaise[seat] = false;
             h.lastAction[seat] = { type: h.allIn[seat] ? 'allin' : 'call', amount: h.streetContrib[seat] };
             pushLog(match, `${name} paga ${put}${h.allIn[seat] ? ' (all-in)' : ''}`);
             break;
@@ -699,9 +704,8 @@ function raiseTo(match, seat, put) {
     for (let s = 0; s < h.acted.length; s++) {
         if (s === seat || h.folded[s] || h.allIn[s]) continue;
         // Todos precisam responder ao valor novo. Só um aumento completo
-        // devolve o direito de aumentar a quem já tinha agido.
-        if (full) h.canRaise[s] = true;
-        else if (!h.acted[s]) h.canRaise[s] = true;
+        // (de uma vez ou somado) devolve o direito de aumentar a quem já agiu.
+        if (full || total - h.streetContrib[s] >= h.minRaise) h.canRaise[s] = true;
         h.acted[s] = false;
     }
     if (full) h.minRaise = Math.max(match.bigBlind, raiseSize);

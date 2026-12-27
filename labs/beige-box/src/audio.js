@@ -56,7 +56,7 @@ export class Audio {
     // só depois de um gesto do usuário
     acorda() {
         if (!this.ctx) this.monta();
-        if (this.ctx.state !== 'running') this.ctx.resume?.();
+        if (this.ctx && this.ctx.state !== 'running') this.ctx.resume?.();
     }
 
     monta() {

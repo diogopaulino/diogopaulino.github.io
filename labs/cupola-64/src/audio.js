@@ -78,6 +78,8 @@ export class GameAudio {
             if (!this.ctx) return;
             const ctx = this.ctx;
             const stepDur = 60 / this.bpm / 2;
+            // aba oculta para este laço, mas não o relógio do áudio: pula as notas perdidas
+            if (this.next < ctx.currentTime - 0.5) this.next = ctx.currentTime + 0.05;
             while (this.next < ctx.currentTime + 0.12) {
                 if (this.mode !== 'off') this._step(this.next, stepDur);
                 this.next += stepDur;

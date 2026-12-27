@@ -917,6 +917,13 @@
             osc.stop(t + 0.07);
         }
 
+        // Aba oculta: o zumbido não continua tocando em segundo plano.
+        document.addEventListener('visibilitychange', function () {
+            if (!actx) return;
+            const change = document.hidden ? actx.suspend() : settings.sound && actx.resume();
+            if (change) change.catch(function () { });
+        });
+
         return { start: start, stop: stop, blip: blip };
     })();
 
@@ -1382,7 +1389,9 @@
             else if (!ui.controls.inert) setControls(false);
             return;
         }
-        if (event.target instanceof HTMLInputElement || event.repeat) return;
+        if (event.repeat) return;
+        // Sliders e chaves só usam o Espaço; as letras seguem valendo como atalho.
+        if (event.target instanceof HTMLInputElement && (event.target.type === 'text' || key === ' ')) return;
         // Espaço e Enter em um botão acionam o próprio botão.
         if ((key === ' ' || key === 'enter') && event.target.closest('button')) return;
 

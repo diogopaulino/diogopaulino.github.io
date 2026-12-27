@@ -855,11 +855,13 @@ export class KongGame {
       if (L.taken) continue;
       if (!hitCentered(p, L.x, L.y, L.w, L.h)) continue;
       L.taken = true;
+      // No Normal a fase recomeça após cair e as letras voltam: KONG completo só premia uma vez.
+      const fresh = !this.gotLetters[L.ch];
       this.gotLetters[L.ch] = true;
       this.audio.play('letter');
       this.toastMsg(L.ch);
       this.burst(L.x, L.y, 10, '#f6d03a', 70);
-      if (this.gotLetters.K && this.gotLetters.O && this.gotLetters.N && this.gotLetters.G) {
+      if (fresh && this.gotLetters.K && this.gotLetters.O && this.gotLetters.N && this.gotLetters.G) {
         this.lives += 1;
         this.audio.play('1up');
         this.toastMsg('KONG! 1-UP');

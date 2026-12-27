@@ -238,8 +238,8 @@ export class BossBarge {
         pos.y = waterHeight(pos.x, pos.z, ctx.time) + 1.1;
 
         waterSlope(pos.x, pos.z, ctx.time, tmpSlope);
-        this.group.rotation.z = -tmpSlope.dx * 1.2;
-        this.group.rotation.x = tmpSlope.dz * 0.9;
+        this.group.rotation.z = tmpSlope.dx * 1.2;
+        this.group.rotation.x = -tmpSlope.dz * 0.9;
 
         this.parts.animate(dt, ctx.time, BOSS_ROW);
 

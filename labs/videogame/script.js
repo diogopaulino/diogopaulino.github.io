@@ -351,6 +351,9 @@ const App = {
         }
         this.touchKeys.clear();
         this.touchOnDpad.clear();
+        // Teclado físico: o keyup some se a tecla é solta fora da janela ou com o menu em foco.
+        if (!this.emulator) return;
+        for (const [name, map] of Object.entries(this.keyMap)) this.triggerKey(name, map.code, map.keyCode, 'keyup');
     },
 
     setKeyVisual(name, on) {

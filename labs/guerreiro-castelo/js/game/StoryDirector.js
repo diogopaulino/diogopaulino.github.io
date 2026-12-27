@@ -118,13 +118,14 @@ export class StoryDirector {
                 this.flags.keysTaken = true;
                 g.inventory.keys = 3;
                 /* quem já falou com Camila vai direto para a fechadura */
-                g.quests.set(this.flags.foundCamila ? 'cell_key' : 'find_camila');
+                if (!this.flags.cellKey) g.quests.set(this.flags.foundCamila ? 'cell_key' : 'find_camila');
                 g.hud.showToast('3 chaves encontradas');
                 g.checkpoints.save('sleeping_guard', this._saveBlob());
                 break;
             case 'found_camila':
                 this.flags.foundCamila = true;
-                g.quests.set('cell_key');
+                /* dá para pegar a chave dourada (e abrir a cela) antes de falar com ela */
+                g.quests.set(this.flags.cellOpen ? 'free_camila' : this.flags.cellKey ? 'back_camila' : 'cell_key');
                 g.checkpoints.save('princess_cell', this._saveBlob());
                 break;
             case 'wrong_key':

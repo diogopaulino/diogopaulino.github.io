@@ -1761,7 +1761,7 @@ function setupLifecycle() {
     if (document.hidden) {
       clearTimeout(retrySound);
       if (arcade.running) pauseArcade('Pausado porque você saiu da aba.');
-      if (scalePlayback.playing) stopScale(true);
+      if (scalePlayback.playing) stopScale(false);
       suspendTimer = setTimeout(() => synth.suspend(), 1200);
     } else {
       clearTimeout(suspendTimer);

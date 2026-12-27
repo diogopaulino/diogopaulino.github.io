@@ -938,7 +938,7 @@ function bind() {
         toast('Histórico apagado', {
             label: 'Desfazer',
             run: () => {
-                state.drinks = backup;
+                state.drinks = [...backup, ...state.drinks].sort((a, b) => a.at - b.at);
                 persist();
                 render();
             }
@@ -947,7 +947,10 @@ function bind() {
 
     const canvas = $('curve');
     const inspect = t => showHover(canvas.getBoundingClientRect().left + xOf(clamp(t, chart.start, chart.end)));
-    canvas.addEventListener('focus', () => inspect(Date.now()));
+    canvas.addEventListener('focus', () => {
+        // Clique e toque também focam o canvas: ali vale o ponto apontado, não o "agora".
+        if (canvas.matches(':focus-visible')) inspect(Date.now());
+    });
     canvas.addEventListener('blur', hideHover);
     canvas.addEventListener('keydown', event => {
         const t = chart.cursorTime ?? Date.now();
@@ -961,7 +964,9 @@ function bind() {
         inspect(times[event.key]);
     });
     canvas.addEventListener('pointermove', (event) => showHover(event.clientX));
+    let hideTimer = 0;
     canvas.addEventListener('pointerdown', (event) => {
+        clearTimeout(hideTimer);
         // Best-effort: lança InvalidStateError se o ponteiro já terminou.
         try {
             canvas.setPointerCapture(event.pointerId);
@@ -970,12 +975,14 @@ function bind() {
         }
         showHover(event.clientX);
     });
-    let hideTimer = 0;
     canvas.addEventListener('pointerup', (event) => {
         clearTimeout(hideTimer);
         if (event.pointerType !== 'mouse') hideTimer = setTimeout(hideHover, 1400);
     });
-    canvas.addEventListener('pointerleave', hideHover);
+    canvas.addEventListener('pointerleave', (event) => {
+        // No toque, o leave chega junto do pointerup: quem esconde é o temporizador.
+        if (event.pointerType === 'mouse') hideHover();
+    });
     canvas.addEventListener('pointercancel', hideHover);
 
     document.addEventListener('keydown', (event) => {

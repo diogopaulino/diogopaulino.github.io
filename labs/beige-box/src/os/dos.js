@@ -134,9 +134,9 @@ export class DosShell {
             case 'cd': case 'chdir': {
                 if (!arg) { this.put(Fs.path(this.cwd)); break; }
                 let n = this.cwd;
-                for (const p of arg.split('\\')) {
+                for (const [i, p] of arg.split('\\').entries()) {
                     if (p === '..') n = n.letter ? n : n.parent || n;
-                    else if (p === '' || p === '.') { if (p === '') while (!n.letter) n = n.parent; }
+                    else if (p === '' || p === '.') { if (p === '' && !i) n = os.fs.resolve(Fs.path(n).slice(0, 2)) || os.fs.c; }
                     else n = /^[acd]:$/i.test(p) ? os.fs.resolve(p) : n?.children?.find((k) => k.name.toLowerCase() === p.toLowerCase() && k.children);
                     if (!n) break;
                 }
@@ -260,7 +260,11 @@ export class DosShell {
             this.game = null;
             this.put(`Cobrinha encerrada. Pontos: ${g.pts}`);
         } else if (g.over && (k === 'Enter' || k === ' ')) this._snake();
-        else if (d && g.turn.length < 3) g.turn.push(d);
+        else if (d && g.turn.length < 3) {
+            // a repetição automática da tecla não pode encher a fila de curvas
+            const u = g.turn[g.turn.length - 1] || g.dir;
+            if (d[0] !== u[0] || d[1] !== u[1]) g.turn.push(d);
+        }
     }
 
     /** Toque: vira na direção do dedo em relação à cabeça. */

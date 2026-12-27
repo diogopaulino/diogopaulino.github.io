@@ -164,7 +164,8 @@ class RastroVermelho {
                 this.togglePause();
                 return;
             }
-            if (editable(event.target)) return;
+            // no jogo, um botão clicado com o mouse fica com o foco: só Enter e Espaço são dele
+            if (event.target.matches?.('input, select, textarea') || (editable(event.target) && (this.state !== 'play' || ['Enter', 'Space'].includes(event.code)))) return;
             if (!['play', 'pause'].includes(this.state) || !controls.has(event.code)) return;
             event.preventDefault();
             if (!event.repeat) {
@@ -282,7 +283,7 @@ class RastroVermelho {
         if (this.pickQuality() !== this.profile) { this.persist(); location.reload(); return; }
         this.ui.saveNote.textContent = 'Qualidade aplicada.';
     }
-    clearEnemies() { for (const e of this.enemies) this.scene.remove(e.root); this.enemies = []; this.shooter = null; this.enemyGap = 0; }
+    clearEnemies() { for (const e of this.enemies) { this.scene.remove(e.root); e.root.traverse(o => { o.geometry?.dispose(); o.skeleton?.dispose(); }); } this.enemies = []; this.shooter = null; this.enemyGap = 0; }
     resetToCheckpoint(fresh) {
         if (fresh) { this.checkpoint = null; this.elapsed = 0; }
         const saved = fresh ? null : this.checkpoint;

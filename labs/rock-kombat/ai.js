@@ -8,7 +8,7 @@
 
 import { AI_CONFIG, EX_COST, HYPER_COST, PUSHBLOCK_COST, GROUND, BODY_WIDTH, THROW_RANGE } from './constants.js?v=25';
 import { random } from './utils.js';
-import { moveFor } from './fighter.js?v=25';
+import { moveFor } from './fighter.js?v=26';
 
 export function updateCpu(match, difficulty, cpuInput) {
   const cpu = match.p2;

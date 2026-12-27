@@ -533,6 +533,11 @@
         function reanchor(preservedBeat) {
             const wanted = AudioEngine.running() ? 'audio' : 'perf';
             const beat = preservedBeat ?? (anchorTime ? currentBeat() : 0);
+            if (wanted !== source) {
+                // Cada relógio tem seu zero: marcas do anterior calariam os orbes.
+                orbs.forEach(function (o) { o.lastScheduled = -10; });
+                visuals = [];
+            }
             source = wanted;
             anchorTime = now();
             anchorBeat = beat;
@@ -1452,7 +1457,7 @@
         }
         if (e.metaKey || e.ctrlKey || e.altKey || dragState) return;
         const tag = (e.target && e.target.tagName) || '';
-        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        if ((tag === 'INPUT' && e.target.type !== 'range') || tag === 'TEXTAREA' || tag === 'SELECT') return;
         if (e.repeat) return;
         if (e.code === 'KeyT') {
             tapTempo(e);

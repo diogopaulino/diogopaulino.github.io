@@ -209,6 +209,8 @@ function initGame() {
     dy = 0;
     turns.length = 0;
     awaitingFirstMove = true;
+    // SELECT reinicia no meio da partida: o recorde em andamento não se perde.
+    if (score > highScore) saveHighScore(highScore = score);
     score = 0;
     stepInterval = BASE_SPEED;
     accumulator = 0;
@@ -898,6 +900,8 @@ if (audio) {
     audio.configure({ storageKey: 'snakeMuted', volume: 0.45 });
     if (muteBtn) {
         audio.onChange(syncMuteButton);
+        // Clicar no som não dá foco ao botão: senão o próximo Espaço alternaria o som em vez de pausar.
+        muteBtn.addEventListener('mousedown', (event) => event.preventDefault());
         muteBtn.addEventListener('click', () => {
             audio.setMuted(!audio.isMuted());
             if (!audio.isMuted()) audio.tone({ freq: 880, duration: 0.06, gain: 0.14 });

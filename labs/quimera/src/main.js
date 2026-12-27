@@ -16,7 +16,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
     KITS, KIT_BY_ID, COMBO_TOTAL, STORAGE_KEY,
     wrapIndex, kitIndex, randomIds, mixTitle, parseHash, toHash
-} from './config.js?v=3';
+} from './config.js?v=4';
 import { Character } from './character.js?v=82';
 import { createStudio, PLINTH_TOP } from './studio.js?v=82';
 import { setSculptTier } from './sculpt.js';
@@ -395,8 +395,9 @@ class Quimera {
     }
 
     toggleMute() {
-        this.audio.resume();
+        // liga antes de retomar: resume() só abre o drone com o som já habilitado
         this.audio.setEnabled(!this.audio.enabled);
+        this.audio.resume();
         this._syncHud();
         this._savePrefs();
     }

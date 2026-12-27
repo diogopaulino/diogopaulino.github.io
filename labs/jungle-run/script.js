@@ -930,6 +930,8 @@ class JungleRun {
         document.getElementById('pauseBtn').addEventListener('click', () => this.togglePause());
         document.getElementById('resumeBtn').addEventListener('click', () => this.resumeGame());
         document.getElementById('soundBtn').addEventListener('click', () => this.audio.toggle());
+        // Clicar no som não dá foco ao botão: senão o próximo ESPAÇO alternaria o som em vez de pular.
+        document.getElementById('soundBtn').addEventListener('mousedown', (event) => event.preventDefault());
         
         document.getElementById('nextLevelBtn').addEventListener('click', guarded(() => this.advanceToNextLevel()));
         document.getElementById('completeMenuBtn').addEventListener('click', guarded(() => this.backToMenu()));

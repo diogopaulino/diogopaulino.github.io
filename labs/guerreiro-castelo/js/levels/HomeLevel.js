@@ -154,9 +154,9 @@ export class HomeLevel extends Level {
                     shiny.visible = false;
                     teco.visible = false;
                     this._fly = null;
-                    g.dialogue.say('DICO', '… Teco levou o brinquedo de novo.', 2.4);
-                    /* só fecha a história se ninguém saiu para o menu nesse meio-tempo */
-                    setTimeout(() => { if (g.level === this && g.running) g.story.notify('the_end'); }, 2400);
+                    /* a fala para na pausa e some se alguém sair para o menu: a história só fecha depois dela */
+                    g.dialogue.play([{ speaker: 'DICO', text: '… Teco levou o brinquedo de novo.', duration: 2.4 }],
+                        () => g.story.notify('the_end'));
                 }
             };
         } else {

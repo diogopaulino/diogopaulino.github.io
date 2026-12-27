@@ -45,9 +45,14 @@ export function openExplorer(os, args) {
         else if (!isC()) go(os.fs.computer());
     };
     const alive = () => {
-        let r = S.node;
-        while (r.parent && !r.letter) r = r.parent;
-        if ((r.letter === 'A:' && r !== os.fs.a) || (r.letter === 'D:' && r !== os.fs.d)) {
+        const some = (n) => {
+            let r = n;
+            while (r.parent && !r.letter) r = r.parent;
+            return (r.letter === 'A:' && r !== os.fs.a) || (r.letter === 'D:' && r !== os.fs.d);
+        };
+        S.back = S.back.filter((n) => !some(n));
+        S.fwd = S.fwd.filter((n) => !some(n));
+        if (some(S.node)) {
             S.back = [];
             S.fwd = [];
             S.node = os.fs.computer();
@@ -95,6 +100,7 @@ export function openExplorer(os, args) {
         onDisc: alive,
         paint(ui, w, h) {
             const c = ui.c;
+            if (S.sel && !S.node.children.includes(S.sel)) S.sel = null;
             // barra de ferramentas
             rect(c, 0, 0, w, 40, vgrad(c, 0, 40, '#f6f4ec', '#e7e3d2'));
             const nav = (id, x, on, dir, act, col) => {

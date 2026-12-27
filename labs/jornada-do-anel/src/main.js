@@ -864,6 +864,10 @@ class Game {
         } : null);
         if (!target) return;
         const d = Math.hypot(target.x - this.player.x, target.z - this.player.z);
+        // alvo novo (a seta pulou > 3 m): o progresso recomeça a contar dele
+        if (Math.hypot(target.x - this.goalX, target.z - this.goalZ) > 3) this.bestGoalD = Infinity;
+        this.goalX = target.x;
+        this.goalZ = target.z;
         if (this.bestGoalD === undefined || d < this.bestGoalD - 3) {
             this.bestGoalD = d;
             this.hintT = 0;
@@ -1028,7 +1032,8 @@ class Game {
                     this.audio.hit();
                     this.hud.flashHit();
                     this.hud.setHearts(this.player.health, this.player.maxHealth);
-                    if (!this.player.alive) this._defeat('A escuridão das minas venceu.');
+                    if (!this.player.alive) this._defeat(this.chapter.id === 'mines'
+                        ? 'A escuridão das minas venceu.' : 'Tente novamente a partir do início deste capítulo.');
                 }
             }
         }

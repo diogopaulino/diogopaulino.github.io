@@ -63,7 +63,7 @@ export class CastleInteriorLevel extends Level {
         this.patrol.ai.patrolI = 2;
         g.combat.setGuards([this.sleeping, this.patrol]);
 
-        this.addInteract({
+        this.keysItem = this.addInteract({
             object: this.sleeping.root,
             offsetY: 0.9,
             interactionLabel: 'Pegar chaves',
@@ -88,6 +88,7 @@ export class CastleInteriorLevel extends Level {
         });
 
         this.keysTaken = g.story.flags.keysTaken;
+        this.keysItem.enabled = !this.keysTaken;
         this.cellTried = 0;
         this.alarmArmed = false;
         this.doorOpen = 0;
@@ -110,7 +111,9 @@ export class CastleInteriorLevel extends Level {
         g.audio.setTheme('stealth');
         g.storm.setIntensity(0);
         g.ocean.visible = false;
-        if (!g.story.flags.keysTaken) g.quests.set('stealth_up');
+        /* retomada adiante sem ter pegado o molho mantém o objetivo salvo */
+        const { keysTaken, foundCamila, cellKey } = g.story.flags;
+        if (!keysTaken && !foundCamila && !cellKey) g.quests.set('stealth_up');
         g.dialogue.say('DICO', 'Devagar… não faça barulho.');
         g.teco.ai.state = 'PERCHED';
         g.cameraRig.setWorld(g.collision, null, true);
@@ -141,6 +144,7 @@ export class CastleInteriorLevel extends Level {
     stealKeys(game) {
         if (this.keysTaken) return;
         this.keysTaken = true;
+        this.keysItem.enabled = false;
         this.sleeping.hasKeys = false;
         game.audio.play('clink');
         game.dialogue.say('GUARDA', '…hmm… quem está aí…');

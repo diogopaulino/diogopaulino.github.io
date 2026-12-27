@@ -234,17 +234,21 @@ export function liveTip(match, legal) {
         return {
             title: 'Pré-flop · só as suas 2 cartas',
             text: toCall > 0
-                ? `Para ver as próximas cartas, pague ${toCall}. Cartas altas (A, K, Q) ou um par valem a pena; cartas baixas e soltas, desista sem medo.`
+                ? `Para ver as próximas cartas, pague ${Math.min(toCall, match.stacks[hero])}. Cartas altas (A, K, Q) ou um par valem a pena; cartas baixas e soltas, desista sem medo.`
                 : 'Ninguém aumentou. Passe para ver o flop de graça, ou aposte se suas cartas forem altas.'
         };
     }
 
     if (toCall > 0) {
-        const odds = toCall / (h.pot + toCall);
+        // Pilha curta: paga o que tem e só disputa a parte do pote que cobre.
+        const pay = Math.min(toCall, match.stacks[hero]);
+        const cover = h.contrib[hero] + pay;
+        const pot = pay < toCall ? h.contrib.reduce((a, c) => a + Math.min(c, cover), 0) : h.pot;
+        const odds = pay / (pot + pay);
         const pct = Math.round(odds * 100);
         return {
-            title: `Pagar ${toCall}? Precisa de ${pct}% de chance`,
-            text: `O pote tem ${h.pot}. Pagar ${toCall} só compensa se você ganhar pelo menos ${pct}% das vezes (pot odds). Mão boa: pague. Mão fraca: desista.`,
+            title: `Pagar ${pay}? Precisa de ${pct}% de chance`,
+            text: `O pote ${pay < toCall ? 'que você disputa ' : ''}tem ${pot}. Pagar ${pay} só compensa se você ganhar pelo menos ${pct}% das vezes (pot odds). Mão boa: pague. Mão fraca: desista.`,
             potOdds: odds
         };
     }

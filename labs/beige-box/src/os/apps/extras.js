@@ -155,7 +155,7 @@ export function openMagazine(os) {
             return S.thumbs[id];
         };
         const install = (n, then) => {
-            if (S.inst[n] != null) return;
+            if (S.inst[n] != null || S.then) return;
             S.inst[n] = 0.001;
             S.then = [n, then];
         };
@@ -383,7 +383,7 @@ export function startQuake(os) {
                 ic.y = Math.min(H - 116, ic.y + Math.random() * a * 0.5);
                 ic.x = clamp(ic.x + (Math.random() - 0.5) * a * 0.8, 0, W - 80);
             }
-            for (const w of os.wm.wins) w.y = Math.min(660, w.y + Math.random() * a * 0.25);
+            for (const w of os.wm.wins) if (!w.maximized) w.y = Math.round(Math.min(660, w.y + Math.random() * a * 0.25));
             os.wm.backDirty = true;
         }
         if (t < 4.2) return true;

@@ -535,8 +535,6 @@ fileInput.addEventListener('change', () => {
     fileInput.value = '';
 });
 window.addEventListener('paste', (e) => {
-    const t = e.target;
-    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
     const files = e.clipboardData ? Array.from(e.clipboardData.files || []) : [];
     if (files.length) {
         e.preventDefault();

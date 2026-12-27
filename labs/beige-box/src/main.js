@@ -1,13 +1,13 @@
 // Beige Box: um quarto de 2004. Este arquivo liga as peças: laço, luz, telas, câmera, entrada e interface.
 import * as THREE from 'three';
-import { Audio } from './audio.js?v=1';
+import { Audio } from './audio.js?v=2';
 import { TRACKS } from './catalog.js?v=1';
-import { DesktopOs } from './os/index.js?v=1';
+import { DesktopOs } from './os/index.js?v=2';
 import { CellPhone } from './phone.js?v=1';
 import { Television } from './tv.js?v=1';
 import { Camera, VISTAS } from './room/camera.js?v=1';
 import { carregaCena } from './room/cena.js?v=1';
-import { Quarto } from './room/itens.js?v=1';
+import { Quarto } from './room/itens.js?v=2';
 import { Luz } from './room/luz.js?v=1';
 import { Imagem } from './room/render.js?v=1';
 import { DESCOBERTAS, NOMES } from './room/textos.js?v=1';
@@ -393,6 +393,7 @@ async function comeca() {
 
     // ------------------------------------------------------------ ponteiro
     const dedos = new Map();
+    const FORA = [-1e4, -1e4]; // soltar aqui termina o toque sem clicar em nada
     let modo = null, ini = null, pinca = 0, hover = null, mudouPonteiro = false, px = 0, py = 0, segura = 0;
     canvas.addEventListener('pointerdown', ev => {
         audio.acorda();
@@ -401,7 +402,7 @@ async function comeca() {
         dedos.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
         esconde();
         if (dedos.size === 2) {
-            if (modo === 'tela') os.pointerUp(os.x, os.y, 0);
+            if (modo === 'tela') os.pointerUp(...FORA, 0);
             if (modo === 'papel') q.fis.mira(null);
             clearTimeout(segura);
             modo = 'pinca';
@@ -419,9 +420,18 @@ async function comeca() {
             os.pointerMove(x, y);
             os.pointerDown(x, y, ev.button);
             audio.som('rato');
-            if (ev.pointerType === 'touch') segura = setTimeout(() => { if (modo !== 'tela' || ini.andou > 9) return; os.pointerUp(os.x, os.y, 0); os.pointerDown(os.x, os.y, 2); os.pointerUp(os.x, os.y, 2); ini.bt = -1; }, 560);
+            if (ev.pointerType === 'touch') segura = setTimeout(longo, 560);
         } else modo = a.id === 'paper_ball' && !q.fis.papel.on ? 'papel' : 'camera';
     });
+    // toque longo: vira botão direito só no que tem menu; o resto (botões de jogo, setas de rolagem) segue apertado
+    function longo() {
+        if (modo !== 'tela' || ini.andou > 9 || os.state !== 'desktop') return;
+        const c = os.wm.cap, r = c?.win?.byId(c.id);
+        if (!(c?.band || c?.ic || (r?.menu || r?.alt) && !r.anyButton)) return;
+        const { x, y } = os;
+        os.pointerUp(...FORA, 0); os.pointerDown(x, y, 2); os.pointerUp(x, y, 2);
+        ini.bt = -1;
+    }
     canvas.addEventListener('pointermove', ev => {
         px = ev.clientX; py = ev.clientY;
         const d = dedos.get(ev.pointerId);
@@ -429,6 +439,7 @@ async function comeca() {
         const dx = px - d.x, dy = py - d.y;
         d.x = px; d.y = py;
         if (modo === 'pinca') {
+            if (dedos.size < 2) return;
             const [a, b] = [...dedos.values()], n = Math.hypot(a.x - b.x, a.y - b.y);
             if (pinca > 0 && n > 0) cam.aproxima(pinca / n);
             pinca = n;
@@ -447,7 +458,10 @@ async function comeca() {
         if (!dedos.delete(ev.pointerId)) return;
         clearTimeout(segura);
         if (modo === 'pinca') { if (!dedos.size) modo = null; return; }
-        if (modo === 'tela') { if (ini.bt >= 0) os.pointerUp(os.x, os.y, ini.bt); }
+        if (modo === 'tela') {
+            if (ini.bt >= 0) os.pointerUp(...ev.type === 'pointercancel' ? FORA : [os.x, os.y], ini.bt);
+            if (ev.pointerType === 'touch') os.wm.hotWin?.leave?.();
+        }
         else if (modo === 'papel') {
             q.fis.mira(null);
             if (ini.v && ini.andou > 18) q.fis.arremessa(ini.v); else clica(ini.a);
@@ -490,6 +504,7 @@ async function comeca() {
 
     // ------------------------------------------------------------ teclado
     let caps = false, escAntes = 0;
+    const presas = new Map();
     const BOTAO = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right', KeyX: 'a', Space: 'a', KeyZ: 'b', ShiftLeft: 'b', Enter: 'start', Backspace: 'select' };
     const noPc = () => ['monitor', 'teclado', 'pc'].includes(cam.vista) && os.state !== 'off';
     const volta = () => cam.vai(cam.vista === 'monitor' ? 'pc' : cam.vista === 'telatv' ? 'tv' : cam.vista === 'cubo' || cam.vista === 'celular' || cam.vista === 'torre' || cam.vista === 'pc' || cam.vista === 'teclado' || cam.vista === 'direita' ? 'mesa' : 'quarto');
@@ -499,6 +514,7 @@ async function comeca() {
         caps = ev.getModifierState?.('CapsLock') ?? caps;
         audio.acorda();
         if (ev.target === entrada && (ev.key.length === 1 || ['Backspace', 'Enter', 'Unidentified', 'Dead'].includes(ev.key))) return;
+        presas.set(ev.code, ev.key);
         if (NA_MESA.has(cam.vista) && cam.vista !== 'celular') q.pressiona(ev.code, true);
         if (noPc()) {
             if (ev.metaKey || ev.ctrlKey && ['KeyR', 'KeyW', 'KeyT', 'KeyL', 'KeyN'].includes(ev.code) || /^F(5|11|12)$/.test(ev.code)) return;
@@ -524,11 +540,14 @@ async function comeca() {
         else if (/^Digit[1-9]$/.test(ev.code)) vai(DOCK[+ev.code[5] - 1][0]);
         atualizaAcoes();
     });
-    addEventListener('keyup', ev => {
-        q.pressiona(ev.code, false);
-        if (noPc()) os.key({ key: ev.key, type: 'up', ctrl: ev.ctrlKey, alt: ev.altKey, shift: ev.shiftKey });
-        if (BOTAO[ev.code]) tv.pad(BOTAO[ev.code], false);
-    });
+    const soltaTecla = (code, key, ev = {}) => {
+        q.pressiona(code, false);
+        if (presas.delete(code) || noPc()) os.key({ key, type: 'up', ctrl: ev.ctrlKey, alt: ev.altKey, shift: ev.shiftKey });
+        if (BOTAO[code]) tv.pad(BOTAO[code], false);
+    };
+    addEventListener('keyup', ev => soltaTecla(ev.code, ev.key, ev));
+    // ao trocar de aba ou janela o navegador não manda o keyup
+    addEventListener('blur', () => { for (const [c, k] of [...presas]) soltaTecla(c, k); });
     // teclado virtual do celular: um campo invisível repassa o que foi digitado
     const digita = k => { os.key({ key: k, type: 'down' }); os.key({ key: k, type: 'up' }); audio.som('tecla'); };
     entrada.addEventListener('beforeinput', ev => {
@@ -547,6 +566,8 @@ async function comeca() {
     }
 
     // ------------------------------------------------------------ cabeçalho
+    // depois de um clique, Enter e Espaço são do PC e do console, não do botão que ficou com o foco
+    addEventListener('click', ev => { const b = ev.target.closest?.('button'); if (b && ev.detail && !b.closest('dialog')) b.blur(); }, true);
     function mudo() { audio.acorda(); audio.setMudo(!audio.mudo); avisa(audio.mudo ? 'Som desligado.' : 'Som ligado.'); atualizaAcoes(); }
     $('soundButton').addEventListener('click', mudo);
     $('resetCamera').addEventListener('click', () => vai('quarto'));

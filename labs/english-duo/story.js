@@ -86,6 +86,7 @@ let run = null;
 export const currentStory = () => run;
 
 export function stopStory() {
+    run?.resize?.disconnect();
     run = null;
     audio.hush();
     speech.stop();
@@ -136,7 +137,6 @@ export async function startStory({ lang, step, finish }) {
         world.style.transform = `translate(200px, 200px) scale(${z}) translate(${-cx}px, ${-cy}px)`;
     }
 
-    me.resize?.disconnect();
     me.resize = new ResizeObserver(() => { if (alive() && shot) camera(shot); });
     me.resize.observe(view);
 

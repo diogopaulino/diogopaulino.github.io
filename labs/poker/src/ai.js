@@ -25,7 +25,7 @@ import {
     legalActions,
     potOdds,
     STREET
-} from './engine.js?v=5';
+} from './engine.js?v=6';
 
 const DIFFICULTY = {
     easy: { aggression: 0.4, bluff: 0.45, callMargin: 0.2, raiseAt: 2, noise: 0.12, size: 0.5, slowplay: 0.7, shove: false, thinkMs: [550, 950] },

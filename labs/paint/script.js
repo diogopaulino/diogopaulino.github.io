@@ -887,10 +887,10 @@ layerList.addEventListener('click', (e) => {
     if (idx < 0) return;
     if (btn.dataset.act === 'eye') {
         layers[idx].visible = !layers[idx].visible;
-        scheduleAutosave();
     } else {
         active = idx;
     }
+    scheduleAutosave();
     renderLayers();
     requestRender();
 });
@@ -1054,6 +1054,8 @@ $('#newDocBtn').addEventListener('click', (e) => {
     btn.textContent = 'Novo desenho';
     btn.classList.remove('is-armed');
     newDocument(docSizeForScreen());
+    clearTimeout(autosaveTimer);
+    dirty = false;
     deleteAutosave();
     closePanel();
     toast('Novo desenho');
@@ -1150,6 +1152,7 @@ $('#saveBtn').addEventListener('click', saveImage);
    --------------------------------------------------------- */
 const DB_NAME = 'paint-lab';
 let autosaveTimer = 0;
+let dirty = false; // só grava desenho alterado: a folha em branco da abertura não apaga o salvo
 
 function openDb() {
     return new Promise((resolve, reject) => {
@@ -1165,12 +1168,14 @@ function openDb() {
 }
 
 function scheduleAutosave() {
+    dirty = true;
     clearTimeout(autosaveTimer);
     autosaveTimer = setTimeout(autosave, 1500);
 }
 
 async function autosave() {
     clearTimeout(autosaveTimer);
+    if (!dirty) return;
     if (stroke) {
         scheduleAutosave();
         return;
@@ -1215,7 +1220,7 @@ async function loadAutosave() {
         for (const item of data.layers.slice(0, MAX_LAYERS)) {
             const L = makeLayer(String(item.name || 'Camada').slice(0, 30));
             L.visible = item.visible !== false;
-            L.opacity = Math.max(0, Math.min(1, Number(item.opacity) || 1));
+            L.opacity = Math.max(0, Math.min(1, Number(item.opacity ?? 1)));
             if (item.blob) {
                 const bmp = await createImageBitmap(item.blob);
                 L.ctx.drawImage(bmp, 0, 0);
@@ -1402,6 +1407,7 @@ let pinch = null;
 let panning = null;
 let spaceDown = false;
 let penSeen = false;
+let touchTap = null; // balde/conta-gotas no toque: só valem ao soltar, para a pinça não pintar
 
 canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'pen') penSeen = true;
@@ -1411,6 +1417,7 @@ canvas.addEventListener('pointerdown', (e) => {
     // Segundo dedo: cancela o traço recém-começado e vira pinça (Procreate).
     const touches = Array.from(pointers.values()).filter((p) => p.type === 'touch');
     if (touches.length >= 2) {
+        touchTap = null;
         if (stroke) endStroke(performance.now() - stroke.startedAt > 600 && stroke.stamps > 20);
         panning = null;
         const [a, b] = touches;
@@ -1437,12 +1444,10 @@ canvas.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     const pt = toDoc(e.clientX, e.clientY);
     const tool = prefs.tool;
-    if (tool === 'picker' || (e.altKey && tool !== 'fill')) {
-        pickColor(pt.x, pt.y);
-        return;
-    }
-    if (tool === 'fill') {
-        floodFill(pt.x, pt.y);
+    if (tool === 'picker' || tool === 'fill' || e.altKey) {
+        const apply = () => (tool === 'fill' ? floodFill : pickColor)(pt.x, pt.y);
+        if (e.pointerType === 'touch') touchTap = { id: e.pointerId, apply };
+        else apply();
         return;
     }
     moveCursor(e);
@@ -1487,6 +1492,11 @@ canvas.addEventListener('pointermove', (e) => {
 function releasePointer(e) {
     if (e.pointerType === 'pen') syncCursorSize();
     pointers.delete(e.pointerId);
+    if (touchTap && e.pointerId === touchTap.id) {
+        const tap = touchTap;
+        touchTap = null;
+        if (e.type === 'pointerup') tap.apply();
+    }
     if (pinch && Array.from(pointers.values()).filter((p) => p.type === 'touch').length < 2) {
         pinch = null;
     }
@@ -1624,6 +1634,7 @@ window.addEventListener('blur', () => {
     pointers.clear();
     pinch = null;
     panning = null;
+    touchTap = null;
 });
 
 /* ---------------------------------------------------------
