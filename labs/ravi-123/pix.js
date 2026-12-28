@@ -69,10 +69,10 @@ export const noise = (x, y, k = 0) => {
 };
 
 export class Pix {
-  constructor(w, h, ox = 0, oy = 0) {
+  constructor(w, h, ox = 0, oy = 0, d = new Uint32Array(w * h)) {
     this.w = w;
     this.h = h;
-    this.d = new Uint32Array(w * h);
+    this.d = d;
     this.m = new Uint8Array(w * h);
     this.T = [1, 0, 0, 1, ox, oy];
     this.stack = [];
@@ -328,7 +328,7 @@ export function sprite(key, w, h, ox, oy, draw) {
 }
 
 /** Entre cenas: esvazia o atlas se ele passou de `max` páginas (1 MB cada). */
-export function tidy(max = 24) {
+export function tidy(max) {
   if (pages <= max) return;
   cache.clear();
   page = null;

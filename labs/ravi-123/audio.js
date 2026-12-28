@@ -304,6 +304,8 @@ async function utter(text) {
   source.connect(voiceGain);
   source.onended = () => next(gen);
   source.start();
+  // iPhone: uma ligação ou a Siri param o relógio de áudio e o fim não chega.
+  setTimeout(next, buffer.duration * 1000 + 400, gen);
 }
 
 function pump() {
@@ -378,7 +380,7 @@ export const Audio = {
 
   /** true enquanto há narração tocando ou na fila. */
   busy() {
-    return !!ctx && !muted && (speaking || queue.length > 0);
+    return ctx?.state === 'running' && !muted && (speaking || queue.length > 0);
   },
 
   repeatLast() {

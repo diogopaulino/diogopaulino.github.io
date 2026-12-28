@@ -454,12 +454,6 @@ export const hand = () => sprite(`hand${worn()}`, 90, 26, 10, 13, (g) => {
   g.tube([4, -3, -4, -2], 1.7).tube([4, 2, -4, 2], 1.7).paint(palm, { s: 1 });
 });
 
-/** Mãozinha que aponta a resposta. Origem: ponta do dedo. */
-export const finger = () => sprite('finger', 26, 32, 9, 3, (g) => {
-  g.blob([-1.8, 1, 0, -0.4, 1.8, 1, 2, 10, 5, 9.4, 8, 10.6, 11, 11.4, 12.4, 14, 11, 21, 8, 24, 0, 24, -3, 20, -6.4, 15, -5, 12.6, -2, 14]).paint(R.white, { s: 2 });
-  g.line([4.6, 12, 4.6, 15], R.grey[0], 0.4).line([8, 12.6, 8, 15.6], R.grey[0], 0.4).rect(-1, 23, 11, 4).paint(R.red, { s: 1 });
-});
-
 /** Câmera da foto da festa. */
 export const camera = () => sprite('camera', 40, 34, 20, 30, (g) => {
   g.rect(-6, -25, 12, 6).paint(R.steel, { s: 1 }).rrect(-16, -21, 32, 21, 3).paint(R.steel, { s: 3 }).rect(-16, -16, 32, 4).paint(R.red[1], CLIP);

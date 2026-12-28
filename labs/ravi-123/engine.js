@@ -11,28 +11,30 @@
    - Contagem: cada passo dura no mínimo `dur` e só avança quando a voz termina
      o número, com teto de dur + 0,5 s. Número, nota, placa e objeto mudam no
      mesmo quadro.
-   - Pergunta: espera o tempo que for, sem relógio. Com 3,5 s de dúvida, a
-     mãozinha aponta uma resposta; a cada 9 s a voz repete, até três vezes.
+   - Pergunta: espera o tempo que for, sem relógio. Com 3,5 s de dúvida, uma
+     resposta pulsa e brilha, sem nada por cima do número; a cada 9 s a voz
+     repete, até três vezes.
    - Dedo repetido: nos primeiros 0,4 s da pergunta o toque não responde.
-   - Toque fora de um número: faísca e pulinho, e a mãozinha aparece na hora.
-     No terceiro seguido, o Ravi escolhe o número apontado: ninguém fica preso.
+   - Toque fora de um número: faísca e pulinho, e o brilho aparece na hora.
+     No terceiro seguido, o Ravi escolhe o número que brilha: ninguém fica preso.
    - Toque durante a animação: faísca com nota, e a cena acelera 1,6×. A
      contagem e a voz nunca aceleram.
 
    Regras de desempenho
-   - Com algo em movimento: um desenho por quadro do monitor, até 60 por
-     segundo. Parado, esperando resposta: 20 por segundo.
+   - Um desenho por quadro do monitor, até 60 por segundo, também durante a
+     pergunta: copiar os desenhos prontos custa menos de 1 ms.
+   - Desenho pesado não nasce no meio da cena: cenário vem do pintor e o resto,
+     de prepare().
    ========================================================================== */
 
-import { W, H, R, put, putScaled, dith, tidy } from './pix.js';
+import { W, H, R, put, putScaled, dith } from './pix.js';
 import { STRIDE, person, nina } from './cast.js';
-import { shadow, plate, puff, spark, finger } from './props.js';
+import { shadow, plate, puff, spark } from './props.js';
 import { Audio } from './audio.js';
 import { F } from './falas.js';
 
 const FAST = 1.6;
 const FRAME = 1000 / 62;
-const IDLE_MS = 34;
 
 /* --------------------------------------------------------------------------
    Estado do motor
@@ -54,12 +56,10 @@ export function stage(draw, theme) {
   S.plate = -1;
   S.plateX = 8;
   S.bump = 0;
-  tidy();
   S.dark = 0;
   S.iris = 1;
   S.counting = false;
   S.shake = 0;
-  S.live = false;
   forks = [];
   bits = [];
   ui.offer(null);
@@ -133,7 +133,6 @@ export function* tween(dur, fn, e = ease.line) {
 export function jolt(o, amp = 0.2) {
   o.jolt = amp;
   o.joltAt = clock.t;
-  wake();
 }
 export function spring(o) {
   const t = clock.t - o.joltAt;
@@ -226,7 +225,7 @@ function offer() {
 /**
  * Libera números sem travar o roteiro; `picked()` diz o que veio.
  * names: rótulos · icons(n): figura do botão · spots: áreas tocáveis na cena, lista ou função ·
- * hint: resposta que a mãozinha aponta · every: ignora o nível ·
+ * hint: resposta que brilha como dica · every: ignora o nível ·
  * zero: o 0 é quantidade (sem isso ele é ação e aparece sem algarismo).
  */
 export function listen(valid, o = {}) {
@@ -246,7 +245,6 @@ export function hush() {
 export function setMax(n) {
   S.max = n;
   if (gate.valid) offer();
-  wake();
 }
 const point = () => { if (gate.valid && gate.hint >= 0) { gate.shown = true; ui.point(gate.hint); } };
 
@@ -288,7 +286,6 @@ export function press(n) {
   gate.picked = n;
   gate.idle = gate.miss = 0;
   ui.point(-1);
-  wake();
   return true;
 }
 
@@ -306,7 +303,6 @@ let sparkNote = 0;
 export function touch(x, y, pad) {
   Audio.init();
   sparkle(x, y, 5, 9);
-  wake();
   if (!gate.valid) {
     fast = true;
     Audio.twinkle(sparkNote++);
@@ -334,11 +330,7 @@ export function spotAt(x, y, pad = 0) {
 }
 
 let focus = -1;
-export function setFocus(n) {
-  if (n === focus) return;
-  focus = n;
-  wake();
-}
+export const setFocus = (n) => { focus = n; };
 
 /* --------------------------------------------------------------------------
    Atores
@@ -609,7 +601,6 @@ function paint() {
   if (gate.spots) {
     const at = focus >= 0 ? focus : gate.shown ? gate.hint : -1, s = at >= 0 && gate.spots.find((q) => q.n === at);
     if (s && clock.t % 0.6 < 0.42) corner(c, s);
-    if (s && gate.shown && at === gate.hint) put(c, finger(), Math.min(W - 14, s.x + s.w / 2 + 3), Math.min(H - 16, s.y + s.h * 0.62) + Math.abs(Math.sin(clock.t * 4)) * 5);
   }
   c.setTransform(1, 0, 0, 1, 0, 0);
   veil(c, S.dark);
@@ -632,9 +623,6 @@ function step(dt) {
   return over;
 }
 
-/** Quieto: só a pergunta no ar, sem nada em movimento. */
-const still = () => gate.valid && !forks.length && !bits.length && !S.live && S.shake <= 0;
-
 /* Desenhos feitos antes da hora, no tempo que sobra de cada quadro. */
 let jobs = [];
 /** Agenda desenhos: os da cena que vai abrir trocam a fila; `after` vai para o fim. */
@@ -652,7 +640,7 @@ export function* settle(max = 1.2) {
   };
 }
 
-let raf = 0, timer = 0, last = 0, paused = true;
+let raf = 0, last = 0, paused = true;
 
 function loop(now) {
   raf = 0;
@@ -664,23 +652,16 @@ function loop(now) {
     step(dt);
     paint();
   }
-  advanceJobs(performance.now() + 4);
-  if (still()) timer = setTimeout(() => { timer = 0; next(); }, IDLE_MS);
-  else next();
+  // Depois do quadro ir para a tela, na folga até o próximo.
+  if (jobs.length) setTimeout(() => advanceJobs(performance.now() + 4));
+  next();
 }
 const next = () => { if (!raf && !paused) raf = requestAnimationFrame(loop); };
 
-export function wake() {
-  if (!timer) return;
-  clearTimeout(timer);
-  timer = 0;
-  next();
-}
 export function pause() {
   paused = true;
   cancelAnimationFrame(raf);
-  clearTimeout(timer);
-  raf = timer = 0;
+  raf = 0;
 }
 export function resume() {
   if (!paused) return;
@@ -699,7 +680,6 @@ export function play(gen) {
   bits = [];
   hush();
   Audio.stopSpeech();
-  wake();
 }
 
 export function boot(context, hooks) {

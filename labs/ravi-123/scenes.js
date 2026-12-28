@@ -27,14 +27,14 @@
    - Festa: cada convidado come N, até o que foi comprado. Depois N velinhas.
    ========================================================================== */
 
-import { W, H, R, INK, WHITE, put, putScaled, sprite, textMid, digit, tile, HUE } from './pix.js';
+import { W, H, R, INK, WHITE, put, putScaled, sprite, textMid, digit, tile, tidy, HUE } from './pix.js';
 import { star as starArt, GUESTS, person, nina, wear, worn, outfit, SUITS, headOf, hatOf, elephant, toucan, capybara } from './cast.js';
 import {
   TOYS, FOODS, VEHICLES, toy, food, balloon, gift, envelope, lollipop, sheep, candle, cake, tag, wheel, chassis, skate,
-  tool, dough, press as pressArt, boot, cart, mailVan, hand, zed, shadow, camera, butterfly, puff, spark
+  tool, dough, plate, press as pressArt, boot, cart, mailVan, hand, zed, shadow, camera, butterfly, puff, spark
 } from './props.js';
 import {
-  place, strip, chair, cactus, fridge, banner, lamp, sign, signpost, facade, gondola, slot, counter, bag, mailbox,
+  place, placeSoon, strip, chair, cactus, fridge, banner, lamp, sign, signpost, facade, gondola, slot, counter, bag, mailbox,
   thought, bubbles, rack, rowH, rowY, keypad, keyX, keyW, portrait, tray, dish, ladder, box, dream, logo, ADDRESS, STOPS, GROUND, ROAD
 } from './places.js';
 import {
@@ -475,7 +475,6 @@ function* travel() {
       yield* glide(o, { x: base - 9 }, 0.26, ease.out);
       burst(o.x - 16, ROAD, DUST, 10, 0.7);
     }
-    S.live = true;
     yield (dt) => {
       v = Math.min(top, v + dt * 220);
       const left = o.end - 46 - o.cam;
@@ -504,7 +503,6 @@ function* travel() {
     };
     hush();
     dog.pull = 0;
-    S.live = false;
     going++;
     if (more < 0) break;
     n = more;
@@ -1616,7 +1614,6 @@ function* dance() {
   all.forEach((a, i) => { a.pose = 'dance'; a.seed = i * 0.17; });
   o.dance = o.label = true;
   say(F.music);
-  S.live = true;
   listen([...DIGITS, 0], { free: true, hint: 0, names: { 0: 'tirar a foto' }, icons: (i) => (i ? null : camera()), spots: HANG.slice(0, o.balloons).map(([x, y], i) => spot(i + 1, x - 13, y - 28, 26, 32)) });
   yield () => {
     const k = picked();
@@ -1633,7 +1630,6 @@ function* dance() {
     return k === 0;
   };
   hush();
-  S.live = false;
   o.label = false;
   all.forEach((a) => { a.pose = 'front'; });
   say(F.smile);
@@ -1751,7 +1747,7 @@ export const SCENES = { closet, room, corner, travel, shelf, machine, market, ch
 const ravi = (...poses) => frames('ravi', poses);
 const flipped = (...poses) => frames('ravi', poses, { flip: true });
 const pup = (...poses) => poses.flatMap((p) => [false, true].flatMap((flip) => Array.from({ length: p === 'run' ? 8 : 4 }, (_, f) => () => nina(p, f, flip))));
-const scenery = (...names) => names.map((n) => () => place(n));
+const scenery = (...names) => names.map((n) => () => placeSoon(n));
 const twice = (f, n = 2) => Array.from({ length: n }, (_, i) => () => f(i));
 const friends = (o, ...poses) => party.guests.flatMap((id, i) => frames(GUESTS[id].id, poses, { hat: hatOf(id), flip: SEATS[i][0] > 160, ...o }));
 const star = (o, ...poses) => (party.star < 0 ? [] : frames(GUESTS[party.star].id, poses, { flip: true, hat: hatOf(party.star), ...o }));
@@ -1761,26 +1757,29 @@ const rides = () => DIGITS.slice(0, S.max).flatMap((n) => {
     ...v.wheels.flatMap((w) => twice((f) => wheel(w[2], f, !!w[3]), 4))];
 });
 const sparks = () => Array.from({ length: 45 }, (_, i) => () => spark(i % 9, Math.floor(i / 9)));
-const hung = () => twice((i) => i, party.food?.[4] || 0).flatMap((_, i) => [-1, 0, 1].map((w) => () => balloon(i, -1, w)));
+const hung = (named) => twice((i) => i, party.food?.[4] || 0).flatMap((_, i) => [-1, 0, 1].map((w) => () => balloon(i, named ? i + 1 : -1, w)));
+const plates = () => DIGITS.slice(0, S.max).map((n) => () => plate(n));
+const names = () => DIGITS.slice(0, S.max).map((n) => () => tag(GUESTS[n - 1].name));
+const flies = () => twice((i) => butterfly(i >> 1, i & 1), 6);
 const PREP = {
-  closet: () => [...scenery('bedroom'), ...SUITS.map((_, i) => () => outfit(i)), ...ravi('wave', 'up', 'catch', 'idle'), ...pup('sit', 'joy', 'run'), ...twice(puff, 6)],
-  room: () => [...scenery('roomNight', 'room'), ...ravi('awake', 'yawn', 'sleep', 'front', 'think', 'cheer', 'wave', 'walk'), ...pup('sleep', 'sit', 'joy', 'run'), dream, () => thought(76, 58), () => chair('back'), () => chair('front'), ...twice(cactus, 4), ...twice(sheep), ...ravi('blink', 'idle'),
+  closet: () => [...SUITS.map((_, i) => () => plaque(i + 1)), logo, ...scenery('bedroom'), ...SUITS.map((_, i) => () => outfit(i)), ...ravi('wave', 'up', 'catch', 'idle'), ...pup('sit', 'joy', 'run'), ...twice(puff, 6)],
+  room: () => [bubbles, () => zed(1), () => zed(2), ...plates(), ...names(), ...scenery('roomNight', 'room'), ...ravi('awake', 'yawn', 'sleep', 'front', 'think', 'cheer', 'wave', 'walk'), ...pup('sleep', 'sit', 'joy', 'run'), dream, () => thought(76, 58), () => chair('back'), () => chair('front'), ...twice(cactus, 4), ...twice(sheep), ...ravi('blink', 'idle'),
     ...DIGITS.slice(0, S.max).map((n) => () => headOf(GUESTS[n - 1].id, { k: 1, hat: hatOf(n - 1) }))],
-  corner: () => [...scenery('sky', 'trees', 'near'), lamp, signpost, ...[0, 1, 2, 3].flatMap((i) => [() => sign(i, false), () => sign(i, true)]), ...ravi('walk', 'up', 'offer', 'cheer'), ...pup('sit', 'run', 'joy'), ...GOAL_ART],
-  travel: () => [...sparks(), goldStar, ...twice(puff, 6), () => facade(FACADE[party.goal ?? 0]), ...ravi('up', 'float', 'shrug', 'idle', 'walk'), ...rides(), ...pup('sit', 'run')],
+  corner: () => [...flies(), ...scenery('sky', 'trees', 'near'), lamp, signpost, ...[0, 1, 2, 3].flatMap((i) => [() => sign(i, false), () => sign(i, true)]), ...ravi('walk', 'up', 'offer', 'cheer'), ...flipped('offer'), ...pup('sit', 'run', 'joy'), ...GOAL_ART],
+  travel: () => [...flipped('idle', 'blink'), ...plates(), ...flies(), ...[40, 78, 96].map((w) => () => shadow(w)), ...twice((i) => skate(i >> 1, i & 1), 8), ...twice((i) => wheel(3.4, i >> 1, !!(i & 1)), 8), ...sparks(), goldStar, ...twice(puff, 6), () => facade(FACADE[party.goal ?? 0]), ...ravi('up', 'float', 'shrug', 'idle', 'walk'), ...rides(), ...pup('sit', 'run')],
   shelf: () => [...scenery('store'), ladder, ...twice((i) => box(i), 9), () => rack(S.max), ...flipped('walk', 'climb', 'grab', 'idle', 'up', 'hang'), ...ravi('hold', 'carry'), ...DIGITS.map((n) => () => toy(n - 1))],
-  machine: () => [...scenery('machine'), () => keypad(S.max, false), () => keypad(S.max, true), ...ravi('up', 'cheer', 'idle', 'catch', 'hold'), ...pup('sit', 'joy'), ...DIGITS.map((n) => () => toolArt(n))],
-  market: () => [...scenery('aisle'), ...twice((i) => food(i), 4), ...twice((i) => food(i, 0.7), 4), () => cart('back'), () => cart('front'), ...twice((i) => balloon(i, -1, 0), S.max), ...sparks(), ...ravi('push', 'rest', 'cheer', 'wave'), ...flipped('grab', 'idle'), ...twice(gondola, 4), ...twice((f) => elephant(f >> 1, f & 1), 8), ...pup('sit', 'run')],
+  machine: () => [...plates(), ...twice((i) => pressArt(i >> 1, i & 1), 4), ...twice(boot), ...DIGITS.map((n) => () => tool(n, 1)), () => gift(party.next ?? 0), ...scenery('machine'), () => keypad(S.max, false), () => keypad(S.max, true), ...ravi('up', 'cheer', 'idle', 'catch', 'hold'), ...pup('sit', 'joy'), ...DIGITS.map((n) => () => toolArt(n))],
+  market: () => [...plates(), () => shadow(60), ...scenery('aisle'), ...twice((i) => food(i), 4), ...twice((i) => food(i, 0.7), 4), () => cart('back'), () => cart('front'), ...twice((i) => balloon(i, -1, 0), S.max), ...sparks(), ...ravi('push', 'rest', 'cheer', 'wave'), ...flipped('grab', 'idle', 'blink'), ...twice(gondola, 4), ...twice((f) => elephant(f >> 1, f & 1), 8), ...pup('sit', 'run')],
   checkout: () => [...scenery('aisle'), () => counter('back'), () => counter('front'), ...twice(led, 10), ...twice((i) => food(i), 5), () => bag(3), ...flipped('rest', 'cheer', 'wave'), ...['idle', 'scan', 'bye'].flatMap((p) => twice((f) => toucan(p, f))), ...sparks(), ...pup('sit')],
-  post: () => [...scenery('post'), ...twice(mailbox), envelope, bubbles, ...sparks(), ...ravi('walk', 'think', 'offer', 'carry', 'wave', 'idle'), ...flipped('walk'), ...pup('sit', 'run'), ...twice(capybara),
+  post: () => [...flipped('idle', 'blink'), () => thought(278, 90), () => thought(278, 70), ...scenery('post'), ...twice(mailbox), envelope, bubbles, ...sparks(), ...ravi('walk', 'think', 'offer', 'carry', 'wave', 'idle'), ...flipped('walk'), ...pup('sit', 'run'), ...twice(capybara),
     okIcon, ...deck().flatMap((n, i, all) => [() => card(n, all.length <= 5), ...(n ? [1, all.length <= 5 ? 0.86 : 0.7].map((k) => () => headOf(GUESTS[n - 1].id, { k })) : [])])],
-  map: () => [...scenery('map'), arrow, portrait, () => envelope(0.8), ...['side', 'up', 'left'].flatMap((v) => twice((f) => mailVan(v, f), 4)), ...(Number.isInteger(party.away) ? frames(GUESTS[party.away].id, ['read'], { k: 1.7 }) : [])],
+  map: () => [...plates(), ...names(), ...flies(), ...scenery('map'), arrow, portrait, () => envelope(0.8), ...['side', 'up', 'left'].flatMap((v) => twice((f) => mailVan(v, f), 4)), ...(Number.isInteger(party.away) ? frames(GUESTS[party.away].id, ['read'], { k: 1.7 }) : [])],
   kitchen: () => [...scenery('kitchen', 'room'), ...twice(fridge), ...twice((i) => food(i, 0.7), 4), () => bag(3), ...flipped('carry', 'hold', 'cheer', 'walk'), ...pup('sit', 'run')],
-  decorate: () => [banner, partyTable, cake, () => gift(party.toy, 0.8), ...hung(), ...sparks(), ...ravi('idle', 'walk', 'grab', 'shh', 'cheer', 'offer'), ...pup('sit', 'joy'), ...friends({ flip: true }, 'walk'), ...friends({}, 'idle', 'wave', 'blink', 'cheer'), ...star({ hat: null }, 'tiptoe', 'shock', 'front'), ...star({}, 'cheer', 'hold', 'offer')],
+  decorate: () => [...twice(cactus, 4), () => shadow(70), banner, partyTable, cake, () => gift(party.toy, 0.8), ...hung(), ...sparks(), ...ravi('idle', 'walk', 'grab', 'shh', 'cheer', 'offer'), ...pup('sit', 'joy'), ...friends({ flip: true }, 'walk'), ...friends({}, 'idle', 'wave', 'blink', 'cheer'), ...star({ hat: null }, 'tiptoe', 'shock', 'front'), ...star({}, 'cheer', 'hold', 'offer')],
   serve: () => [...scenery('lunch', 'table'), dish, tray, hand, ...friends({ k: 1.6, flip: false }, 'bust', 'munch', 'cheer'), ...star({ k: 1.6, flip: false }, 'bust', 'munch', 'cheer')],
-  dance: () => [camera, ...hung(), ...DIGITS.slice(0, S.max).flatMap((n) => twice((f) => candle(n - 1, f), 3)), ...frames('ravi', ['idle', 'dance', 'cheer', 'front'], { hat: hatOf(5) }), ...friends({}, 'idle', 'blink', 'dance', 'cheer', 'groove'), ...star({}, 'idle', 'blink', 'dance', 'cheer', 'groove', 'offer'), ...pup('joy', 'sit')],
-  bye: () => [...frames('ravi', ['idle', 'offer', 'blink'], { hat: hatOf(5), flip: true }), ...friends({ flip: false }, 'idle', 'walk', 'groove'), ...star({ flip: false }, 'idle', 'walk', 'groove'), ...pup('sit')],
-  rest: () => [...scenery('room', 'roomNight'), ...flipped('walk', 'front'), ...ravi('yawn', 'sleep'), ...pup('sit', 'sleep')]
+  dance: () => [camera, ...twice(cactus, 4), ...hung(), ...hung(true), ...DIGITS.slice(0, S.max).flatMap((n) => twice((f) => candle(n - 1, f), 3)), ...frames('ravi', ['idle', 'blink', 'dance', 'cheer', 'front'], { hat: hatOf(5) }), ...friends({}, 'idle', 'blink', 'dance', 'cheer', 'groove', 'front'), ...star({}, 'idle', 'blink', 'dance', 'cheer', 'groove', 'offer', 'front'), ...pup('joy', 'sit')],
+  bye: () => [lollipop, ...frames('ravi', ['wave'], { hat: hatOf(5) }), ...frames('ravi', ['idle', 'offer', 'blink'], { hat: hatOf(5), flip: true }), ...friends({ flip: false }, 'idle', 'blink', 'walk', 'groove'), ...star({ flip: false }, 'idle', 'blink', 'walk', 'groove'), ...pup('sit')],
+  rest: () => [polaroid, () => chair('back'), () => chair('front'), () => cactus(3), cake, ...flipped('idle', 'blink'), ...scenery('room', 'roomNight'), ...flipped('walk', 'front'), ...ravi('yawn', 'sleep'), ...pup('sit', 'sleep')]
 };
 const THEN = { closet: 'room', room: 'corner', corner: 'travel', shelf: 'machine', market: 'checkout', post: 'map', map: 'post', kitchen: 'decorate', decorate: 'serve', serve: 'dance', dance: 'bye', bye: 'rest', rest: 'closet' };
 const GOALS = ['shelf', 'market', 'post'];
@@ -1789,10 +1788,11 @@ export function* show(name = 'closet') {
   for (let at = name; ;) {
     party.scene = at;
     Audio.prepare(LINES[at](S.max));
-    if (S.ready) {
-      prepare(PREP[at]());
-      yield* settle();
-    }
+    // Uma festa enche umas 20 páginas do atlas. Limpa no descanso, antes de
+    // preparar: depois apagaria os desenhos recém-feitos e a cena travaria.
+    tidy(at === 'rest' ? 8 : 40);
+    prepare(PREP[at]());
+    if (S.ready) yield* settle();
     const then = at === 'travel' ? GOALS[party.goal] : THEN[at];
     if (then) {
       Audio.prepare(LINES[then](S.max));
