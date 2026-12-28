@@ -207,33 +207,73 @@ function posto(site) {
     for (const x of [-11, 0, 11]) site.dot(f, x, 4, 1.9);
 }
 
-/** Escolástica Rosa (1908): 71 × 17,6 m, amarela, cantaria branca e telhado de telha. */
+/**
+ * Escolástica Rosa (1908): 71 × 17,6 m, creme com molduras ocre, telha de barro, frontões de voluta
+ * no centro e na ponta oeste, alpendre até a calçada e mureta de pedra com gradil branco.
+ */
 function escolastica(site) {
     const { batch, ground } = site;
     const f = frame(mapX(5040.1), mapZ(-34), -0.005);
     const W = 71;
     const D = 17.6;
     const H = 8;
-    const Yl = 0xe2bd62;
+    const CREME = 0xefe2c2;
+    const OCRE = 0xcda75a;
+    const PEDRA = 0x7d6a55;
     const z = D / 2;
-    ground.add(f.ground(boxGeo(W, H, D, 0, H / 2, 0, 3)), S.wall, Yl, true);
-    ground.add(f.ground(hipRoofGeo(W, D, 3.4, 0, H, 0, 0.9)), S.tile, 0xc4745a, true);
-    ground.add(f.ground(boxGeo(13, H + 1.6, 3, 0, (H + 1.6) / 2, z + 0.9, 3)), S.wall, Yl, true);
-    const parts = [P.box(W + 0.5, 0.45, D + 0.5, 0, H - 0.1, 0, WHITE), P.box(W + 0.3, 0.8, D + 0.3, 0, 0.4, 0, 0xc9c2b2), P.box(W + 0.24, 0.22, D + 0.24, 0, 4.15, 0, WHITE), P.box(13.5, 0.4, 3.5, 0, H + 1.6, z + 0.9, WHITE)];
-    parts.push(P.geo(new THREE.CylinderGeometry(3.2, 3.2, 0.4, 24, 1, false, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).scale(1, 0.62, 1).translate(0, H + 1.7, z + 2.25), Yl));
+    const arch = (r, depth, sy, x, y, zz, c) => P.geo(new THREE.CylinderGeometry(r, r, depth, 20, 1, false, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).scale(1, sy, 1).translate(x, y, zz), c);
+    ground.add(f.ground(boxGeo(W, H, D, 0, H / 2, 0, 3)), S.wall, CREME, true);
+    ground.add(f.ground(hipRoofGeo(W, D, 3.4, 0, H, 0, 1.1)), S.tile, 0xd0694a, true);
+    ground.add(f.ground(boxGeo(13, H + 1.6, 3, 0, (H + 1.6) / 2, z + 0.9, 3)), S.wall, CREME, true);
+    ground.add(f.ground(boxGeo(11, H + 1.2, 1.6, -W / 2 + 6, (H + 1.2) / 2, z + 0.3, 3)), S.wall, CREME, true);
+    const parts = [P.box(W + 0.5, 0.45, D + 0.5, 0, H - 0.1, 0, OCRE), P.box(W + 0.3, 0.8, D + 0.3, 0, 0.4, 0, PEDRA), P.box(W + 0.24, 0.22, D + 0.24, 0, 4.15, 0, OCRE)];
+    // mãos-francesas do beiral
+    for (let x = -W / 2 + 0.6; x < W / 2; x += 1.4) parts.push(P.box(0.12, 0.3, 0.8, x, H - 0.35, z + 0.45, 0x5a3a24));
+    // frontão barroco: cimalha, arco, volutas e vasos
+    const gable = (x, y, zz, w) => {
+        const r = w * 0.27;
+        parts.push(P.box(w + 0.5, 0.36, 0.7, x, y, zz, OCRE), arch(r + 0.22, 0.4, 0.95, x, y + 0.16, zz - 0.08, OCRE), arch(r, 0.5, 0.95, x, y + 0.16, zz - 0.05, CREME));
+        for (const s of [-1, 1]) {
+            parts.push(arch(w * 0.13, 0.42, 1.1, x + s * w * 0.36, y + 0.16, zz - 0.05, CREME), P.geo(new THREE.CylinderGeometry(w * 0.055, w * 0.055, 0.56, 16).rotateX(Math.PI / 2).translate(x + s * w * 0.36, y + 0.16 + w * 0.06, zz - 0.05), OCRE));
+            parts.push(P.cyl(0.12, 0.2, 0.4, x + s * w * 0.48, y + 0.38, zz - 0.05, OCRE, 10), P.cyl(0.3, 0.16, 0.44, x + s * w * 0.48, y + 0.8, zz - 0.05, CREME, 10), P.cyl(0.04, 0.26, 0.24, x + s * w * 0.48, y + 1.14, zz - 0.05, OCRE, 10));
+        }
+        parts.push(P.geo(new THREE.CylinderGeometry(r * 0.3, r * 0.3, 0.56, 18).rotateX(Math.PI / 2).translate(x, y + r * 0.5, zz - 0.04), OCRE));
+    };
+    gable(0, H + 1.7, z + 2.2, 13);
+    gable(-W / 2 + 6, H + 1.3, z + 0.95, 11);
     const window_ = (x, y, zz) => {
-        parts.push(P.box(1.75, 2.35, 0.12, x, y, zz, WHITE), lit(P.box(1.3, 1.95, 0.14, x, y, zz, 0x33454d), 4, 0.1), P.box(0.08, 1.95, 0.18, x, y, zz, 0xe9e2d0), P.box(1.3, 0.07, 0.18, x, y + 0.3, zz, 0xe9e2d0),
-            P.geo(new THREE.CylinderGeometry(0.87, 0.87, 0.14, 14, 1, false, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).scale(1, 0.55, 1).translate(x, y + 1.15, zz), WHITE), P.box(2.0, 0.16, 0.3, x, y - 1.25, zz + 0.06, WHITE));
+        parts.push(P.box(1.75, 2.35, 0.12, x, y, zz, OCRE), lit(P.box(1.3, 1.95, 0.14, x, y, zz, 0x33454d), 4, 0.1), P.box(0.08, 1.95, 0.18, x, y, zz, 0xe9e2cc),
+            arch(0.87, 0.14, 0.55, x, y + 1.15, zz, OCRE), P.box(2.0, 0.16, 0.3, x, y - 1.25, zz + 0.06, OCRE));
+        for (const dy of [-0.5, 0, 0.5]) parts.push(P.box(1.3, 0.06, 0.18, x, y + dy, zz, 0xe9e2cc));
     };
     for (let k = 0; k < 20; k++) {
         const x = -W / 2 + 2.2 + k * (W - 4.4) / 19;
         if (Math.abs(x) < 7.2) continue;
-        for (const y of [2.35, 5.95]) window_(x, y, z + 0.05);
-        if (k % 3 === 0) parts.push(P.box(0.5, H, 0.24, x - 1.65, H / 2, z + 0.08, WHITE));
+        const front = x < -W / 2 + 11.5 ? z + 1.15 : z + 0.05;
+        for (const y of [2.35, 5.95]) window_(x, y, front);
+        if (k % 3 === 0 && front < z + 1) parts.push(P.box(0.5, H, 0.24, x - 1.65, H / 2, z + 0.08, OCRE));
     }
     for (const x of [-4.2, 4.2]) for (const y of [2.35, 6.1]) window_(x, y, z + 2.45);
     window_(0, 6.1, z + 2.45);
-    parts.push(P.box(2.6, 3.5, 0.16, 0, 1.75, z + 2.46, 0x4a2f20), P.box(3.4, 0.3, 0.4, 0, 3.65, z + 2.5, WHITE), fascia(batch, 'ESCOLÁSTICA ROSA', ['#e2bd62', '#5a3d1c'], 6, 0.8, 0, 8.75, z + 2.42, 1));
+    parts.push(P.box(2.6, 3.5, 0.16, 0, 1.75, z + 2.46, 0x4a2f20), P.box(3.4, 0.3, 0.4, 0, 3.65, z + 2.5, OCRE), fascia(batch, 'ESCOLÁSTICA ROSA', ['#e6d3a3', '#5a3d1c'], 6, 0.8, 0, 8.75, z + 2.42, 1));
+
+    // alpendre de telha sobre pilares de pedra, da porta até a calçada
+    const edge = warpZ(f.x, ZONES.buildFront) - f.z - 0.3;
+    const from = z + 2.6;
+    const long = edge - from;
+    if (long > 2) {
+        ground.add(f.ground(hipRoofGeo(4.6, long, 1.3, 0, 3.5, from + long / 2, 0.4)), S.tile, 0xd0694a, true);
+        parts.push(P.box(4.6, 0.26, long, 0, 3.38, from + long / 2, 0x5a3a24));
+        for (let k = 0; k <= 2; k++) for (const s of [-1, 1]) parts.push(P.box(0.6, 3.3, 0.6, s * 2, 1.65, from + 0.3 + ((long - 0.6) * k) / 2, PEDRA));
+        gable(0, 3.6, edge + 0.3, 4.8);
+    }
+    // mureta de pedra e gradil branco
+    for (const s of [-1, 1]) {
+        const w = W / 2 - 2.6;
+        const cx = s * (2.6 + w / 2);
+        parts.push(P.box(w, 0.9, 0.4, cx, 0.45, edge, PEDRA), P.box(w, 0.08, 0.5, cx, 0.93, edge, 0x9a8870), P.box(w, 0.06, 0.05, cx, 2.16, edge, 0xeceae2), P.box(w, 0.06, 0.05, cx, 1.12, edge, 0xeceae2));
+        for (let x = 0.15; x < w; x += 0.3) parts.push(P.box(0.03, 1.2, 0.03, cx - w / 2 + x, 1.6, edge, 0xeceae2));
+    }
     batch.add(dressed(parts), f.m, { real: true });
     site.box(f, 0, 0.8, W, D + 2);
 }

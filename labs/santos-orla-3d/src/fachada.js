@@ -346,7 +346,11 @@ export function towerMaterial(night) {
                 vFn = normal;
                 vFp = (modelMatrix * vec4(position, 1.0)).xyz;
                 // cor de 8 bits em sRGB: volta ao linear aqui
-                vColor.rgb = mix(vColor.rgb / 12.92, pow((vColor.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, vColor.rgb));`);
+                vColor.rgb = mix(vColor.rgb / 12.92, pow((vColor.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, vColor.rgb));
+                // o ACES da cena escurece e satura os tons médios: a tinta amostrada em foto é
+                // clareada antes, mais quanto mais escura (branco e creme não mudam)
+                float lum_ = dot(vColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+                vColor.rgb = pow(vColor.rgb, vec3(mix(0.74, 1.0, smoothstep(0.18, 0.62, lum_))));`);
         sh.fragmentShader = sh.fragmentShader
             .replace('#include <common>', `#include <common>\n${HEAD}`)
             .replace('#include <color_fragment>', `#include <color_fragment>\n${SURFACE}`)
@@ -368,6 +372,6 @@ export function towerMaterial(night) {
             .replace('#include <lights_fragment_maps>', REFLECT)
             .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += fEmit;');
     };
-    m.customProgramCacheKey = () => 'orlaTorreV2';
+    m.customProgramCacheKey = () => 'orlaTorreV3';
     return m;
 }

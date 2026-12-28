@@ -66,6 +66,8 @@ function paint(r) {
 const TILE_MAX_H = 10;
 const TILE_SKIP = 0.3;
 const CLAY = [0x99543a, 0x804531];
+/** Casa atrás da primeira fila ganha volume até esta distância: é o que aparece entre os prédios. */
+const HOUSES_Z = -92;
 const clayRoof = (b) => (b.h <= TILE_MAX_H && (b.seed * 5.3) % 1 >= TILE_SKIP ? CLAY[(b.seed * 9.1) % 1 >= 0.5 ? 1 : 0] : null);
 // Tons arquitetônicos sóbrios (concreto aparente, pastilha grafite, ardósia, calcário escuro)
 const ACCENTS = [0x8b9296, 0x9b9286, 0x6f7b84, 0xa8a49b, 0x7c847c, 0x8e7c6c, 0x5c6770];
@@ -165,7 +167,16 @@ export const BUILDINGS = (() => {
         if (p.torto) [b.lean, b.leanDir] = [THREE.MathUtils.degToRad(p.torto[0]), p.torto[1]];
         if (p.partes) b.retrato = p.partes[0].st;
     });
-    for (let k = list.length - 1; k >= 0; k--) if (gone.has(list[k].i)) list.splice(k, 1);
+    // pegada pequena do mapa que cai dentro de um retrato mais alto é parte dele
+    const fixed = list.filter((b) => b.fixo);
+    const swallowed = (b) => !b.fixo && fixed.some((f) => {
+        const dx = b.x - f.x;
+        const dz = b.z - f.z;
+        const u = dx * Math.cos(f.ry) - dz * Math.sin(f.ry);
+        const v = dx * Math.sin(f.ry) + dz * Math.cos(f.ry);
+        return b.h < f.h && b.w * b.d < f.w * f.d * 0.4 && Math.abs(u) < f.w / 2 && Math.abs(v) < f.d / 2;
+    });
+    for (let k = list.length - 1; k >= 0; k--) if (gone.has(list[k].i) || swallowed(list[k])) list.splice(k, 1);
     // os 65 prédios tortos: antigos, de 10 a 18 pavimentos, na 1ª fila entre os canais 3 e 6
     list.filter((b) => b.first && !b.fixo && b.x > c3 && b.x < c6 && b.floors >= 10 && b.floors <= 18)
         .sort((a, b) => hash(a.i, 5) - hash(b.i, 5)).slice(0, 65)
@@ -647,7 +658,7 @@ export function citySector({ quality, batch, terrain }) {
         const { w, d, h, seed, tint, floors } = b;
         const r = (k) => hash(b.i, 10 + k);
         const clay = clayRoof(b);
-        const built = b.first || (deep && floors >= 5);
+        const built = b.first || (deep && (floors >= 5 || b.z > HOUSES_Z));
         if (built) solid.push(b);
         if (!built) {
             pb(w + 0.34, 0.95, d + 0.34, 0, h, 0, tint);
@@ -685,13 +696,13 @@ export function citySector({ quality, batch, terrain }) {
                 }
             }
         }
-        if (!b.first) continue;
-        if (clay && floors < 4) {
+        if (clay && floors < 4 && !b.retrato) {
             const g = hipRoofGeo(w, d, Math.min(2.4, Math.min(w, d) * 0.24), 0, h + 0.45, 0, 0.5);
             g.applyMatrix4(base);
             g.userData.real = true;
             terrain.ground.add([g], S.tile, 0xc98a70, true);
         }
+        if (!b.first) continue;
 
         // frente do lote: do fundo da calçada até a fachada
         buildingFrame({ ...b, lean: 0 }, base);

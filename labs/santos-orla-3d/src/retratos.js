@@ -369,8 +369,8 @@ const PAL = { wall: 0xefc9b4, slab: 0xf3dccd, accent: 0xd9958a, frame: FRAME.woo
 const pilastras = ({ F, G, top, w }, n = 9) => { for (let k = 0; k <= n; k++) F.box(Math.max(0, (w * k) / n - 0.28), Math.min(w, (w * k) / n + 0.28), G, top, 0, 0.16, 0xd9958a, paint, { bottom: false, top: false }); };
 const palace = () => ({
     ...PAL, G: 4.4, semTopo: true, platibanda: 0,
-    front: () => vezes(9, (k) => win(3.4, { ww: 1.35, sill: 0.35, hh: 2.35, panes: 2, opt: BAND, shutters: 0x8a7b6b, ledge: k % 2 ? 0xf3dccd : undefined })),
-    side: (L) => vezes(Math.round(L / 3.8), () => win(3.8, { ww: 1.3, sill: 0.7, hh: 1.9, panes: 2, shutters: 0x8a7b6b, opt: CORT })),
+    front: () => vezes(9, (k) => win(3.4, { ww: 1.35, sill: 0.35, hh: 2.35, panes: 2, opt: BAND, shutters: 0xc9ae9b, ledge: k % 2 ? 0xf3dccd : undefined })),
+    side: (L) => vezes(Math.round(L / 3.8), () => win(3.8, { ww: 1.3, sill: 0.7, hh: 1.9, panes: 2, shutters: 0xc9ae9b, opt: CORT })),
     pele(K) {
         pilastras(K);
         // sacadas curtas do 1º piso
@@ -481,7 +481,7 @@ const astro = () => {
         wall: 0xd9d7cd, slab: CREME, accent: 0x6f7a5e, frame: FRAME.white,
         front: () => [
             { t: 'bay', w: 2.6, depth: 0.7, ph: 0.7 }, v(1),
-            corpo(2.7, (W) => Array.from({ length: 13 }, (_, k) => { const a = Math.PI * (1.08 - (k / 12) * 1.16); return [W / 2 + Math.cos(a) * 1.35, 0.55 + Math.sin(a) * 1.35]; }), { sill: 0.02, hh: 9, pane: 0.36, frame: FRAME.green, opt: 0, parapet: 0x6f7a5e, cap: 1.2, band: { h: 0.12, color: 0x6f7a5e, out: 0.04 } }),
+            corpo(2.7, (W) => Array.from({ length: 13 }, (_, k) => { const a = Math.PI * (1.08 - (k / 12) * 1.16); return [W / 2 + Math.cos(a) * 1.35, 0.55 + Math.sin(a) * 1.35]; }), { sill: 0.42, hh: 2.35, pane: 0.3, frame: FRAME.green, opt: PANE.transom, parapet: 0x6f7a5e, cap: 1.2, band: { h: 0.12, color: 0x7d886b, out: 0.04 } }),
             v(-1), { t: 'bay', w: 2.6, depth: 0.7, ph: 0.7 }
         ],
         side: lado(),
@@ -854,12 +854,13 @@ const enseada = () => {
     const vao = () => [{ w: 0.5, t: 'pano', color: 0xa98a93, code: tile }, { w: 3.2, t: 'vidro', panes: 4, frame: FRAME.white, door: 2.1 }];
     return {
         code: tile, wall: 0xefe9d8, slab: 0xe9e4da, accent: TURQ, frame: FRAME.white, G: 4.8, cap: TURQ,
-        front: (L) => [wall(1.9, { wall: 0x1d86b5, d: 0.04 }), varanda(L - 3.8, curva(1.1, 2.7), { rail: 'iron', railTint: 0xf4f6f6, ph: 0.85, edge: 0xe9e4da, thick: 0.34, fillet: 0x7a3440, closed: 0.14, closedFrame: FRAME.white, under: 0xf1ede2, fundo: [...vezes(7, vao), { w: 0.5, t: 'pano', color: 0xa98a93, code: tile }] }), wall(1.9, { wall: 0x1d86b5, d: 0.04 })],
-        side: (L) => [wall(1.6, { wall: TURQ, d: 0.03 }), ...vezes(Math.round((L - 1.6) / 4.6), () => win(4.6, { ww: 2, panes: 3, opt: PERS, spandrel: TURQ, spandrelCode: tile, pop: 0.03 }))],
+        // quina oeste com a faixa turquesa de alto a baixo; a ponta leste é creme, com janela
+        front: (L) => [wall(1.6, { wall: TURQ, d: 0.04 }), varanda(L - 4.9, curva(1.1, 2.7), { rail: 'iron', railTint: 0xf4f6f6, ph: 0.85, edge: 0xe9e4da, thick: 0.34, fillet: 0x7a3440, closed: 0.05, closedFrame: FRAME.white, under: 0xf1ede2, fundo: [...vezes(7, vao), { w: 0.5, t: 'pano', color: 0xa98a93, code: tile }] }), win(3.3, { ww: 1.9, panes: 3, opt: PERS, ledge: 0xe9e4da })],
+        side: (L) => [wall(1.2), ...vezes(Math.round((L - 1.6) / 4.6), () => win(4.6, { ww: 2, panes: 3, opt: PERS, ledge: 0xe9e4da }))],
         pele(K) {
             // persiana azul-petróleo no alto de cada vão
             const n = 7;
-            const [a, b] = [1.9, K.w - 1.9];
+            const [a, b] = [1.6, K.w - 3.3];
             cada(K, (v) => { for (let k = 0; k < n; k++) { const s = (b - a) / (n * 3.7 + 0.5); const u = a + (k * 3.7 + 0.5) * s; K.F.wall(u, u + 3.2 * s, v + 2.14, v + 2.6, 0.02, 0x2f7f92, grille); } });
         },
         coroa(K) { const { F, w, d, roof, top } = K; testeira(K, TURQ, 0.5, 0.5); caixa(K, w * 0.2, w * 0.8, -d * 0.6, -6, roof, 3.2, 0xefe9d8, tile); for (let u = 1; u < w; u += 2.4) pillar(F, u, 0.2, 0.05, top + 0.1, top + 0.7, 0xf4f6f6, metal, 6); },
@@ -931,13 +932,13 @@ export const RETRATOS = [
     { lote: [2221, 2247], recuo: 9, fundo: 28, fl: 11, h: 35, nome: 'Edifício Veleiro', numero: 16, st: veleiro, src: 'ordem' },
     { lote: [2261, 2279], recuo: 11, fundo: 16, tira: [1602], fl: 2, h: 7.6, numero: 11, st: casarao11, src: 'ordem' },
     {
-        i: 1621, fl: 4, h: 15.4, nome: 'Hotel Avenida Palace', numero: 10, loja: { toldo: 0xe8b423, corpo: 0xefc9b4, alto: 4.1 },
+        i: 1621, tira: [1631, 1632], fl: 4, h: 15.4, nome: 'Hotel Avenida Palace', numero: 10, loja: { toldo: 0xe8b423, corpo: 0xefc9b4, alto: 4.1 },
         partes: [{ fl: 3, h: 11.6, st: palace }, { y0: 11.6, fl: 2, h: 3.8, st: palaceTopo }]
     },
     { i: 1634, fl: 13, h: 39.5, numero: 7, st: numero7, loja: { corpo: 0xc98a7c, marquise: 0xb56f63, lojas: ['Hora Imóveis'] } },
     { i: 1642, fl: 13, h: 39.5, nome: 'Edifício Bandeirantes', numero: 5, st: bandeirantes },
     {
-        i: 1649, fl: 6, h: 18.6, nome: 'Atlântico Hotel', numero: 1, loja: { corpo: 0xf1efe6, toldo: 0x3f6f9a, alto: 4.1 },
+        i: 1649, tira: [1648], fl: 6, h: 18.6, nome: 'Atlântico Hotel', numero: 1, loja: { corpo: 0xf1efe6, toldo: 0x3f6f9a, alto: 4.1 },
         partes: [{ fl: 4, h: 14.6, st: atlantico }, { y0: 14.6, fl: 2, h: 4, st: atlanticoTopo }]
     },
     { i: 1670, fl: 13, h: 50, numero: 555, st: parqueHotel, frente: { marquise: 0x1d2024, letra: '#c9a75a', letreiro: 'HOTEL', semMuro: true } },
@@ -962,11 +963,11 @@ export const RETRATOS = [
     { i: 2974, fl: 14, h: 43, numero: 56, st: gaivota },
     { i: 2997, fl: 17, h: 51, numero: 57, st: jardimAmerica, frente: { grade: 0x26292a } },
     { i: 3022, fl: 9, h: 30, nome: 'Edifício Áureo', numero: 59, st: aureo },
-    { lote: [4254, 4265], recuo: 11, fundo: 26, tira: [3045], fl: 11, h: 34, st: vinhoQuina, frente: { muro: 0x3a3634 } },
+    { lote: [4254, 4265], recuo: 11, fundo: 26, tira: [3045, 3049], fl: 11, h: 34, st: vinhoQuina, frente: { muro: 0x3a3634 } },
     { lote: [4268, 4278], recuo: 12, fundo: 24, tira: [3069], fl: 8, h: 26, nome: 'Edifício Íris', numero: 60, st: iris, frente: { muro: 0x8a7f70 } },
-    { lote: [4280, 4289], recuo: 12, fundo: 26, tira: [3095, 3110], fl: 11, h: 35, numero: 62, st: paineis84, src: 'ordem' },
-    { lote: [4294, 4309], recuo: 12, fundo: 26, tira: [3134], fl: 13, h: 42, numero: 63, st: tijolo },
-    { lote: [4313, 4327], recuo: 7, fundo: 30, tira: [3151], fl: 12, h: 37, nome: 'Mirage Ocean Front', numero: 64, style: 'contemporaneo', src: 'texto' },
+    { lote: [4280, 4289], recuo: 12, fundo: 26, tira: [3095, 3110, 3101], fl: 11, h: 35, numero: 62, st: paineis84, src: 'ordem' },
+    { lote: [4294, 4309], recuo: 12, fundo: 26, tira: [3134, 3114, 3115], fl: 13, h: 42, numero: 63, st: tijolo },
+    { lote: [4313, 4327], recuo: 7, fundo: 30, tira: [3151, 3142], fl: 12, h: 37, nome: 'Mirage Ocean Front', numero: 64, style: 'contemporaneo', src: 'texto' },
     { lote: [4330, 4342], recuo: 8, fundo: 30, tira: [3167, 3158], fl: 9, h: 31, nome: 'Maembi', numero: 65, st: maembi, frente: { muro: 0xd9cfae, grade: 0xeef0f0, guarita: 0xeef0ee, porta: 0x1f2224 } },
     { lote: [4344.5, 4381], recuo: 4, fundo: 31, tira: [3179, 3201], fl: 11, h: 36, nome: 'Edifício Paineiras', numero: 66, st: paineiras },
     { i: 3226, fl: 2, h: 7.4, st: vistaAoMar, loja: { corpo: 0xeceae4, toldo: 0xe9ebe6, alto: 3.9 } },
@@ -979,5 +980,5 @@ export const RETRATOS = [
     { i: 4275, fl: 14, h: 41, nome: 'Edifício Estuário', st: estuario, loja: { toldo: 0x2f4f7f, corpo: 0xe9e7de, rua: true, lojas: ['Restaurante Estuário'] } },
     { i: 4299, fl: 16, h: 46, nome: 'Edifício Prelúdio', numero: 167, st: preludio, frente: { muro: 0xe9e8e2, grade: 0xe8eae8, guarita: 0xf4f4f0 } },
     { i: 4340, fl: 16, h: 48, nome: 'Edifício Paysage', numero: 178, st: paysage, frente: { muro: 0xe3dcc0, grade: 0xeeeee8 } },
-    { i: 4347, fl: 14, h: 44, nome: 'Edifício Enseada', numero: 180, st: enseada, frente: { muro: 0xe3dfd2, marquise: 0x8fa7ad, xadrez: true, baixo: true } }
+    { i: 4347, tira: [4344], fl: 14, h: 44, nome: 'Edifício Enseada', numero: 180, st: enseada, frente: { muro: 0xe3dfd2, marquise: 0x8fa7ad, xadrez: true, baixo: true } }
 ];

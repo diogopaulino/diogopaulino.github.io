@@ -25,7 +25,7 @@
 import * as THREE from 'three';
 import { LAND_Y } from './config.js';
 import { MAT, PANE, FRAME, towerMaterial } from './fachada.js';
-import { plan, volume, pillar, roof as tiles, arched, profile, strip, plate } from './varandas.js';
+import { plan, volume, roof as tiles } from './varandas.js';
 
 const REC = 0.16;
 const rgb = new Map();
@@ -568,12 +568,55 @@ export const STYLES = {
         },
         side: flank({ ww: 1.1, ac: 0.25 })
     }),
-    // sobrado e prédio baixo
-    baixo: (b, r) => ({
-        wall: b.tint, accent: shade(b.tint, 0.8), slab: 0xf0eee6, frame: [FRAME.white, FRAME.wood, FRAME.alu][Math.floor(r(1) * 3)], low: true,
-        front: (L) => (L > 7 && r(2) < 0.55 ? [{ t: 'balc', w: 4, rail: r(3) < 0.5 ? 'iron' : 'wall', depth: 1.1, closed: 0.1 }, ...fill([W({ w: 3, ww: 1.6 })], 3)(L - 4)] : fill([W({ w: 3.1, ww: 1.7, ledge: 0xf0eee6 })], 3.1)(L)),
-        side: fill([W({ w: 3.6, ww: 1.3 }), PLAIN(1.6)], 5.2)
-    })
+    // sobrado e prédio baixo: colonial de veneziana, moderno de cobogó ou caixa simples
+    baixo: (b, r) => {
+        const kind = r(5) < 0.45 ? 'colonial' : r(5) < 0.72 ? 'moderno' : 'caixa';
+        const folha = [0x2f5d4a, 0x35597a, 0x6b4a35, 0xf0eee6][Math.floor(r(6) * 4)];
+        const trim = 0xf0eee6;
+        const o = kind === 'colonial' ? { ww: 1.15, sill: 0.8, hh: 1.6, panes: 2, opt: PANE.curtain, shutters: folha, ledge: trim } : kind === 'moderno' ? { ww: 2.3, sill: 0.95, hh: 1.2, panes: 4, opt: PANE.curtain | PANE.shutter } : { ww: 1.7, ledge: trim };
+        const frame = kind === 'colonial' ? (folha === trim ? FRAME.white : FRAME.wood) : [FRAME.white, FRAME.alu][Math.floor(r(1) * 2)];
+        return {
+            wall: b.tint, accent: shade(b.tint, 0.8), slab: trim, frame, low: true,
+            front: (L) => (L > 7 && r(2) < 0.55 ? [{ t: 'balc', w: 4, rail: r(3) < 0.5 ? 'iron' : 'wall', depth: 1.1, closed: 0.1 }, ...fill([W({ w: 3, ...o })], 3)(L - 4)] : kind === 'moderno' && L > 6 ? [PLAIN(1.8, { wall: trim, code: MAT.block, d: 0.03 }), ...fill([W({ w: 3.1, ...o })], 3.1)(L - 1.8)] : fill([W({ w: 3.1, ...o })], 3.1)(L)),
+            side: fill([W({ w: 3.6, ww: 1.3, ...(kind === 'colonial' ? o : {}) }), PLAIN(1.6)], 5.2),
+            pele({ faces, F, G, w, b: lot }) {
+                // cimalha no alto e entre os pisos; o colonial leva uma aba de telha sobre o térreo
+                for (const f of [faces[0], faces[1], faces[3]]) {
+                    f.box(-0.12, f.L + 0.12, lot.h - 0.05, lot.h + 0.16, 0, 0.2, trim);
+                    if (lot.floors > 1) f.box(-0.05, f.L + 0.05, G - 0.1, G + 0.08, 0, 0.09, trim);
+                }
+                if (kind === 'colonial' && lot.floors > 1 && !lot.shops) tiles(F, 0.1, w - 0.1, -0.5, 0.5, G - 0.42, 0.5, 0.12, 0xa8553a);
+                if (kind === 'moderno' && !lot.shops) F.box(-0.2, w + 0.2, G - 0.3, G - 0.12, 0, 0.9, trim, MAT.paint, { drip: 0.6 });
+            },
+            terreo(K) {
+                // casa: porta de madeira, janelas do mesmo tipo do piso de cima e portão de garagem
+                const { F, w, G, ctx, st } = K;
+                for (const k of [1, 2, 3]) K.saia(k, 0, K.faces[k].L);
+                F.wall(0, w, -0.4, G, 0, st.wall, ctx.code, 0.4);
+                F.box(0, w, -0.4, 0.5, 0, 0.05, st.accent);
+                const garage = w > 8.5 ? [w - 3.5, w - 0.7] : null;
+                const span = garage ? garage[0] - 0.3 : w;
+                const n = Math.max(1, Math.round(span / 3));
+                const door = Math.floor(r(7) * n);
+                if (garage) F.wall(...garage, 0, 2.5, 0.02, 0xd9d6cc, MAT.grille, 0);
+                for (let k = 0; k < n; k++) {
+                    const c = (span * (k + 0.5)) / n;
+                    if (k === door) {
+                        F.wall(c - 0.5, c + 0.5, 0.05, 2.25, 0.03, 0x6a4429, MAT.wood, 0);
+                        F.box(c - 0.62, c + 0.62, 2.25, 2.38, 0, 0.1, trim);
+                        continue;
+                    }
+                    const h = Math.min(kind === 'moderno' ? 1.05 : 0.62, span / n / 2 - 0.5);
+                    if (h < 0.3) continue;
+                    F.glass(c - h, c + h, 0.95, 2.3, 0.02, 0xffffff, ctx.rnd(), kind === 'moderno' ? 4 : 2, frame, PANE.curtain);
+                    F.box(c - h - 0.1, c + h + 0.1, 0.85, 0.95, 0, 0.12, trim);
+                    F.box(c - h - 0.1, c + h + 0.1, 2.3, 2.4, 0, 0.1, trim);
+                    if (kind === 'colonial') for (const s of [-1, 1]) F.box(c + s * (h + 0.24) - 0.2, c + s * (h + 0.24) + 0.2, 0.95, 2.3, 0, 0.06, folha, MAT.grille);
+                }
+                return { u: (span * (door + 0.5)) / n, half: 0.6, deep: 0, garage };
+            }
+        };
+    }
 };
 
 /** Tipo de fachada sem foto: sorteio pela proporção vista nas fotos, respeitando `kind` e `look`. */
