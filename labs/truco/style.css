@@ -438,7 +438,7 @@ kbd { padding: 2px 6px; border-radius: 5px; background: rgb(255 236 210 / .13); 
 
     .room { --w: max(100vw, 100dvh * var(--ar)); }
 
-    .hand { --card: clamp(118px, 19dvh, 210px); bottom: calc(var(--sb) + 148px); }
+    .hand { --card: clamp(118px, 19dvh, 210px); bottom: calc(var(--sb) + 164px); }
 
     .dock { left: var(--sl); right: var(--sr); bottom: calc(var(--sb) + 10px); width: auto; max-width: 560px; margin: auto; gap: 7px; }
 
@@ -446,7 +446,7 @@ kbd { padding: 2px 6px; border-radius: 5px; background: rgb(255 236 210 / .13); 
 
     .shade { background: linear-gradient(rgb(14 9 6 / .55), transparent 92px), linear-gradient(transparent calc(100% - 300px), rgb(14 9 6 / .9) calc(100% - 120px)); }
 
-    .bubble--mine { bottom: calc(var(--sb) + 150px + 24dvh); }
+    .bubble--mine { bottom: calc(var(--sb) + 166px + 24dvh); }
 }
 
 @media (max-width: 768px) {
