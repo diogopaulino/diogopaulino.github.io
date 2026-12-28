@@ -33,9 +33,14 @@ export const ROOMS = {
     turkish: { name: 'Banho Turco', deck: 'Convés F' },
     pool: { name: 'Piscina', deck: 'Convés F' },
     third: { name: 'Cabine de 3ª classe', deck: 'Convés F · proa' },
+    second: { name: 'Biblioteca', deck: 'Convés C · 2ª classe' },
+    general: { name: 'Salão geral', deck: 'Convés C, na popa · 3ª classe' },
+    scotland: { name: 'Scotland Road', deck: 'Convés E · tripulação e 3ª classe' },
     marconi: { name: 'Sala Marconi', deck: 'Convés dos Botes' },
     bridge: { name: 'Ponte de comando', deck: 'Convés dos Botes' },
     boiler: { name: 'Sala de Caldeiras 6', deck: 'Porão' },
+    engine: { name: 'Praça de Máquinas', deck: 'Porão' },
+    mail: { name: 'Sala do Correio', deck: 'Convés G, na proa' },
     elevator: { name: 'Elevador', deck: '1ª classe · Conveses A a E' },
     deck: { name: 'Convés dos Botes', deck: 'Ao ar livre · 1ª e 2ª classe' },
     promenade: { name: 'Passeio do Convés A', deck: 'Ao ar livre · 1ª classe' },
@@ -119,7 +124,7 @@ export function createInterior(renderer, { tier = 'high' } = {}) {
             sh.uniforms.uPower = r.uPower;
             sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${glsl.vdecl}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${glsl.vbody}`);
             sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 uScale; uniform float uAvg, uPower; ${glsl.fdecl}`)
-                .replace('#include <lights_fragment_maps>', `${CHUNK}\n${glsl.read}\nbk *= uPower;\nirradiance += bk*3.14159;\n${glass ? '' : 'radiance *= clamp(dot(bk, vec3(.33))/uAvg, mix(.12, .75, metalnessFactor), 1.4);'}`);
+                .replace('#include <lights_fragment_maps>', `${CHUNK}\n${glsl.read}\nbk *= uPower;\nirradiance += bk*3.14159;\n${glass ? '' : 'radiance *= clamp(dot(bk, vec3(.33))/uAvg, mix(.12, .5, metalnessFactor), 1.4);'}`);
         };
         m.customProgramCacheKey = () => 'baked' + kind + glass;
         if (name === 'water') ripple(m);
@@ -198,8 +203,9 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
                 r.scene.add(im);
             }
         }
-        if (meta.lamps.length) {
-            const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(meta.lamps.flatMap((l) => l.slice(0, 3)), 3));
+        const bulbs = meta.lamps.filter((l) => l[4] !== 'ff9a4c');              // o clarão das fornalhas não tem lâmpada para brilhar
+        if (bulbs.length) {
+            const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(bulbs.flatMap((l) => l.slice(0, 3)), 3));
             r.halo = new THREE.Points(g, new THREE.PointsMaterial({ size: .55, map: glowTex(), color: new THREE.Color(.42, .3, .17), transparent: true, opacity: .3, depthWrite: false, blending: THREE.AdditiveBlending }));
             r.halo.renderOrder = 6;
             r.scene.add(r.halo);

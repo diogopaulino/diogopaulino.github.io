@@ -2,7 +2,7 @@
  * controls — primeira pessoa no teclado, mouse e toque.
  *
  * Mouse: ao andar, um clique prende o ponteiro e a visão segue o mouse, como num jogo de tiro; Esc solta.
- * Toque: direcional à esquerda, olhar arrastando em qualquer outro ponto, botões de pular e agachar à direita.
+ * Toque: direcional que nasce sob o polegar esquerdo, olhar arrastando em qualquer outro ponto, botões de pular e agachar à direita.
  * Fora do modo de andar, arrastar gira a câmera e a roda ou a pinça aproximam.
  */
 export function createControls(canvas, { stick, up, down, onTap, onUse, onKey }) {
@@ -69,19 +69,36 @@ export function createControls(canvas, { stick, up, down, onTap, onUse, onKey })
     canvas.addEventListener('wheel', (e) => { e.preventDefault(); drag.zoom += Math.max(-60, Math.min(60, e.deltaY)) * .0022; }, { passive: false });
 
     const knob = stick.firstElementChild;
+    // o direcional nasce onde o polegar encosta; toque curto na área dele vale como toque na cena
+    const REACH = 46;
+    const from = { x: 0, y: 0, t: 0, moved: false };
     const steer = (e) => {
-        const r = stick.getBoundingClientRect();
-        let x = (e.clientX - r.left) / r.width * 2 - 1;
-        let y = (e.clientY - r.top) / r.height * 2 - 1;
+        let x = (e.clientX - from.x) / REACH;
+        let y = (e.clientY - from.y) / REACH;
         const l = Math.hypot(x, y);
+        if (l > .2) from.moved = true;
         if (l > 1) { x /= l; y /= l; }
         pad.x = Math.abs(x) < .1 ? 0 : x;
         pad.z = Math.abs(y) < .1 ? 0 : -y;
-        knob.style.transform = `translate(${x * r.width * .3}px, ${y * r.width * .3}px)`;
+        knob.style.transform = `translate(${x * REACH * .75}px, ${y * REACH * .75}px)`;
         stick.classList.toggle('run', l > .92);
     };
-    const rest = () => { pad.x = pad.z = 0; knob.style.transform = ''; stick.classList.remove('run'); };
-    stick.addEventListener('pointerdown', (e) => { stick.setPointerCapture(e.pointerId); steer(e); });
+    const rest = (e) => {
+        pad.x = pad.z = 0;
+        knob.style.transform = '';
+        stick.classList.remove('run', 'held');
+        stick.style.cssText = '';
+        if (e.type === 'pointerup' && !from.moved && e.timeStamp - from.t < 300) onTap(e.clientX, e.clientY);
+    };
+    stick.addEventListener('pointerdown', (e) => {
+        const r = stick.getBoundingClientRect();
+        Object.assign(from, { x: e.clientX, y: e.clientY, t: e.timeStamp, moved: false });
+        stick.setPointerCapture(e.pointerId);
+        stick.style.setProperty('--x', `${e.clientX - r.left}px`);
+        stick.style.setProperty('--y', `${e.clientY - r.top}px`);
+        stick.classList.add('held');
+        steer(e);
+    });
     stick.addEventListener('pointermove', (e) => { if (stick.hasPointerCapture(e.pointerId)) steer(e); });
     for (const t of ['pointerup', 'pointercancel']) stick.addEventListener(t, rest);
     up.addEventListener('pointerdown', (e) => { up.setPointerCapture(e.pointerId); hold.up = true; hold.jump = true; });

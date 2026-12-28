@@ -24,6 +24,7 @@ import { createMenu } from './menu.js';
 import { createPlan } from './plan.js';
 import { createThings } from './things.js';
 import { FLOORS } from './lift.js';
+import { createVoice, spoken } from './voice.js';
 import { MID } from './ship.js';
 
 const $ = (id) => document.getElementById(id);
@@ -121,31 +122,29 @@ async function settleTextures() {
 }
 
 // ---------------------------------------------------------------- narração
-const speech = { on: store.get('voice', '1') === '1', voice: null, talking: false, now: null };
-function pickVoice() {
-    const pt = (window.speechSynthesis?.getVoices?.() ?? []).filter((v) => /^pt/i.test(v.lang));
-    speech.voice = pt.find((v) => /BR/i.test(v.lang) && /natural|neural|google|luciana|francisca|premium|enhanced/i.test(v.name)) ?? pt.find((v) => /BR/i.test(v.lang)) ?? pt[0] ?? null;
-}
-if (window.speechSynthesis) speechSynthesis.addEventListener?.('voiceschanged', () => { pickVoice(); voiceIcon(); });
-pickVoice();
-function hush() { speech.now = null; speech.talking = false; window.speechSynthesis?.cancel?.(); }
-function say(text) {
-    hush();
-    if (muted || !speech.on || !speech.voice) return;
-    const u = new SpeechSynthesisUtterance(text);
-    u.voice = speech.voice;
-    u.lang = speech.voice.lang;
-    u.volume = $('volumeSlider').value / 100;
-    u.rate = { 1: .96, real: .96, 2: 1.25, 3: 1.5, 5: 1.8 }[state.speed];
-    u.pitch = .92;
-    u.onend = u.onerror = () => { if (speech.now === u) speech.talking = false; };
-    speech.now = u;
-    speech.talking = true;
-    speechSynthesis.speak(u);
-}
-const narrate = (s) => say(`${s.title.replace(/"/g, '')}. ${s.text}`);
+const speech = createVoice({ volume: () => $('volumeSlider').value / 100, muted: () => muted, speed: () => state.speed, onReady: () => voiceIcon() });
+speech.on = store.get('voice', '1') === '1';
+const hush = () => speech.hush();
+const say = (...parts) => speech.say(...parts);
+const narrate = (s) => say(spoken(s.title, s.text), s.quote?.text);
 
 // ---------------------------------------------------------------- interface
+/**
+ * Tela limpa no celular: alguns segundos depois do último toque os comandos somem e fica só a cena.
+ * Um toque traz tudo de volta. O texto da cena aparece no começo, pelo tempo de leitura, e recolhe.
+ */
+const compact = matchMedia('(max-width: 768px), (max-height: 520px) and (orientation: landscape)');
+const reading = (text) => clamp(text.length / 13, 6, 20);
+let awake = 0;
+let fresh = 0;
+function wake(s = 4.5) { awake = Math.max(awake, now + s); settle(); }
+function settle() {
+    const c = document.body.classList;
+    const busy = menu?.open || dragging || $('card').classList.contains('open') || $('speed').classList.contains('open') || !!document.querySelector('.hud :focus-visible');
+    const calm = compact.matches && !state.intro && now > awake && !busy && (state.playing || onFoot());
+    if (c.contains('calm') !== calm) c.toggle('calm', calm);
+    if ($('card').classList.contains('fresh') !== now < fresh) $('card').classList.toggle('fresh', now < fresh);
+}
 let toastTimer = 0;
 function toast(text, ms = 3400) {
     const el = $('toast');
@@ -184,6 +183,8 @@ function fillCard({ act, when, title, text, quote, fact, prev = true }) {
     $('cardFact').hidden = !fact;
     $('prevButton').disabled = !prev;
     $('playButton').style.setProperty('--p', 0);
+    fresh = now + reading(text);
+    settle();
     card.hidden = false;
     card.classList.remove('swap');
     void card.offsetWidth;
@@ -210,6 +211,7 @@ function setSpeed(v) {
         b.setAttribute('aria-pressed', String(on));
         if (on) $('speedMenu').style.setProperty('--turn', `${(i - 2) * 38}deg`);
     });
+    speech.tune();
     openSpeed(false);
 }
 function openSpeed(on) { $('speed').classList.toggle('open', on); $('speedButton').setAttribute('aria-expanded', String(on)); }
@@ -231,6 +233,7 @@ function chrome() {
     $('planButton').hidden = !ship;
     footing();
     playIcon();
+    wake(ship || world === 'wreck' ? 5 : 3);
 }
 /** Controles de quem anda: aparecem quando a câmera passa a ser do visitante. */
 function footing() {
@@ -355,12 +358,14 @@ async function rooms(id, spawn) {
         link(`#comodo=${id}`);
     });
     if (!store.get('walked', '')) {
-        toast(coarse ? 'Direcional à esquerda para andar, arraste à direita para olhar. Toque no aviso para abrir portas.' : 'Clique na cena para olhar com o mouse. W A S D anda, Shift corre, E abre portas, Esc solta o mouse.', 9000);
+        toast(coarse ? 'O polegar esquerdo anda, o direito olha. Os comandos somem sozinhos: um toque na tela mostra tudo.' : 'Clique na cena para olhar com o mouse. W A S D anda, Shift corre, E abre portas, Esc solta o mouse.', 9000);
         store.set('walked', '1');
     } else about(id);
 }
 /** Ao entrar, apresenta o lugar; depois as notas aparecem conforme a pessoa se aproxima das coisas. */
 let intro = 0;
+let noteAt = '';
+let noteEnd = 0;
 function about(id) {
     const t = ROOM_FACTS[id]?.[0];
     if (!t) return;
@@ -368,7 +373,7 @@ function about(id) {
     $('noteText').textContent = t;
     $('note').hidden = false;
     intro = now + 9;
-    if (!speech.talking) say(`${ROOMS[id].name}. ${t}`);
+    if (!speech.talking) say(spoken(ROOMS[id].name, t));
 }
 async function timeline(T) {
     hush();
@@ -408,6 +413,7 @@ function sightCard(i) {
     const s = SIGHTS[i];
     state.sight = i;
     fillCard({ act: 'Hoje', when: `${i + 1} de ${SIGHTS.length}`, title: s.t, text: s.b, prev: i > 0 });
+    say(spoken(s.t, s.b));
     for (const b of $('sightBox').querySelectorAll('[data-sight]')) {
         const on = +b.dataset.sight === i;
         b.setAttribute('aria-pressed', String(on));
@@ -443,7 +449,7 @@ function showEvent() {
     const c = clock(T);
     const l = FACTS.filter((f) => T >= f[0] && T < f[1]);
     fillCard({ act: `${c.day} de abril`, when: c.time.slice(0, 5), title, text, fact: l.length ? l[k % l.length][2] : '' });
-    if (!speech.talking && state.playing) say(`${title}. ${text}`);
+    if (!speech.talking && state.playing) say(spoken(title, text));
 }
 
 // ---------------------------------------------------------------- sons que dependem da hora
@@ -481,6 +487,11 @@ function score(T) {
     return T < T_SINK + 6 ? [null] : ['elegy', .4];
 }
 /** Níveis dos laços ao longo da noite: [T, valor] interpolados por keys (history.js). */
+/** Som de fundo dos cômodos que fogem do padrão: [camada]: volume. */
+const ROOM_SOUND = {
+    boiler: { fire: .5, engine: .5, room: .2 }, engine: { engine: 1, room: .2 }, mail: { room: .2, engine: .35 }, third: { room: .13, engine: .2 },
+    scotland: { room: .16, crowd: .1, engine: .16 }, general: { room: .13, crowd: .15, engine: .12 }
+};
 const TRACKS = {
     crowd: [[T_HIT, .1], [at(15, 0, 5), .3], [at(15, 0, 45), .4], [at(15, 2, 5), .3], [T_SINK, 0]],
     panic: [[at(15, 0, 45), 0], [at(15, 1, 15), .15], [at(15, 2, 0), .5], [at(15, 2, 10), .7], [T_BREAK, .9], [T_SINK, .75], [T_SINK + 420, .4], [T_SINK + 1800, .08], [T_SINK + 2700, 0]],
@@ -500,7 +511,7 @@ function ambience(dt) {
     if (indoors) {
         const dance = BALLROOM.has(state.room);
         audio.distance(0);
-        audio.set(state.room === 'boiler' ? { fire: .5, engine: .5, room: .2 } : { room: .13, crowd: dance ? .15 : 0, engine: state.room === 'third' ? .2 : .06 });
+        audio.set(ROOM_SOUND[state.room] ?? { room: .13, crowd: dance ? .15 : 0, engine: .06 });
         audio.music(dance ? 'waltz' : null, .5);
         return;
     }
@@ -539,6 +550,10 @@ function takeOver() {
     footing();
 }
 function tapped(x, y) {
+    const hidden = document.body.classList.contains('calm');
+    if (compact.matches && !hidden && state.world === 'voyage' && state.playing) { awake = 0; return; }
+    wake();
+    if (hidden && !onFoot()) return;
     if (state.world !== 'room' || state.busy) return;
     if (!state.walked) { takeOver(); return; }
     const r = canvas.getBoundingClientRect();
@@ -595,11 +610,13 @@ function walk(dt, input) {
     $('enterButton').hidden = !label;
     if (now < intro) return;
     const n = !nearPortal ? info.note : null;
-    $('note').hidden = !n;
+    if (n && noteAt !== n.t) noteEnd = now + reading(n.b) + 2;
+    noteAt = n?.t ?? '';
+    $('note').hidden = !n || (compact.matches && now > noteEnd);
     if (n && $('noteTitle').textContent !== n.t) {
         $('noteTitle').textContent = n.t;
         $('noteText').textContent = n.b;
-        if (state.mode === 'rooms' && !speech.talking) say(`${n.t}. ${n.b}`);
+        if (state.mode === 'rooms' && !speech.talking) say(spoken(n.t, n.b));
     }
 }
 
@@ -728,6 +745,7 @@ function frame(stamp) {
     last = stamp;
     const dt = Math.min(.1, ms / 1000);
     now += dt;
+    settle();
     if (menu.open) { controls.read(0); if (!$('pane-moments').hidden) drawBig(); return; }
     adapt(ms);
     if (state.seek !== null) { seek(state.seek); state.seek = null; }
@@ -866,14 +884,14 @@ function toggle(id, on, icon) {
     b.firstElementChild.innerHTML = icon;
 }
 const soundIcon = () => toggle('soundButton', !muted, muted ? ICON.mute : ICON.sound);
-const voiceIcon = () => toggle('voiceButton', speech.on && !!speech.voice, speech.on && speech.voice ? ICON.voice : ICON.voiceOff);
+function voiceIcon() { toggle('voiceButton', speech.on && speech.ready, speech.on && speech.ready ? ICON.voice : ICON.voiceOff); }
 function switchVoice() {
-    if (!speech.voice) { toast('Este navegador não tem voz em português instalada.', 4000); return; }
+    if (!speech.ready) { toast('A narração em português não carregou. Confira a conexão.', 4000); return; }
     speech.on = !speech.on;
     store.set('voice', speech.on ? '1' : '0');
     voiceIcon();
     toast(speech.on ? 'Narração ligada' : 'Narração desligada', 1600);
-    if (!speech.on) hush(); else if (state.mode === 'story') narrate(STORY[state.scene]); else if (state.mode !== 'rooms') say(`${$('cardTitle').textContent}. ${$('cardText').textContent}`);
+    if (!speech.on) hush(); else if (state.mode === 'story') narrate(STORY[state.scene]); else if (state.mode !== 'rooms') say(spoken($('cardTitle').textContent, $('cardText').textContent));
 }
 /** Anterior e próximo andam pela história. Vindo da linha do tempo solta, entram na cena mais perto daquela hora. */
 function next(d) {
@@ -891,8 +909,9 @@ function next(d) {
 function togglePlay() {
     if (state.mode === 'time' && !state.playing && state.T >= T_END) jump(T_START);
     state.playing = !state.playing;
-    if (state.playing) window.speechSynthesis?.resume?.(); else window.speechSynthesis?.pause?.();
+    speech.hold(!state.playing);
     playIcon();
+    wake();
 }
 /** Andar: entra a pé onde a cena está. Da viagem, sobe ao Convés dos Botes na mesma hora. */
 function walkToggle() {
@@ -911,9 +930,10 @@ function begin() {
     $('intro').hidden = true;
     $('hud').hidden = false;
     audio.start();
+    speech.prime();
     audio.volume($('volumeSlider').value / 100);
     audio.mute(muted);
-    if (!store.get('hint', '')) { setTimeout(() => toast('Arraste o navio na linha para mudar a hora. Toque em Andar para subir a bordo.', 7000), 5200); store.set('hint', '1'); }
+    if (!store.get('hint', '')) { setTimeout(() => toast(compact.matches ? 'Os comandos somem para a cena aparecer. Toque na tela para trazê-los de volta.' : 'Arraste o navio na linha para mudar a hora. Clique em Andar para subir a bordo.', 7000), 5200); store.set('hint', '1'); }
 }
 function go(where) {
     begin();
@@ -999,13 +1019,13 @@ function wire() {
     $('soundButton').onclick = () => { muted = !muted; store.set('muted', muted ? '1' : '0'); audio.mute(muted); if (muted) hush(); soundIcon(); };
     $('speedButton').onclick = () => openSpeed(!$('speed').classList.contains('open'));
     $('speedMenu').onclick = (e) => { const b = e.target.closest('[data-speed]'); if (b) setSpeed(b.dataset.speed); };
-    document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#speed')) openSpeed(false); });
+    document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#speed')) openSpeed(false); if (e.target.closest('header, .hud-bottom button, .hud-bottom input')) wake(); });
     setSpeed(1);
     for (const [id, out, d] of [['volumeSlider', 'volumeValue', '70'], ['lookSlider', 'lookValue', '5']]) {
         const el = $(id);
         el.value = store.get(id === 'volumeSlider' ? 'volume' : 'look', d);
         $(out).textContent = el.value;
-        el.oninput = () => { store.set(id === 'volumeSlider' ? 'volume' : 'look', el.value); $(out).textContent = el.value; audio.volume($('volumeSlider').value / 100); };
+        el.oninput = () => { store.set(id === 'volumeSlider' ? 'volume' : 'look', el.value); $(out).textContent = el.value; audio.volume($('volumeSlider').value / 100); speech.tune(); };
     }
     $('qualitySelect').value = quality;
     $('qualitySelect').onchange = (e) => { store.set('quality', e.target.value); location.reload(); };

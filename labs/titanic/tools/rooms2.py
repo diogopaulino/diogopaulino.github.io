@@ -983,7 +983,7 @@ def bridge(K):
 def boiler(K):
     """Sala de Caldeiras 6: caldeiras escocesas de 4,8 m, três fornalhas por frente, carvão, tubulação de vapor e antepara estanque."""
     X, Z, H = 9.6, 7.0, 6.6; M = 'steel_dark'
-    K.expo = 1.45
+    K.expo = 2.2
     K.quad('tread', (-X, 0, Z), (X, 0, Z), (X, 0, -Z), (-X, 0, -Z)); K.colbox(0, -.1, 0, 2 * X, .2, 2 * Z)
     R0 = 2.4
     for x in np.arange(-X + 1.2, X, 1.2):                                      # chapas do piso, com parafusos e uma fresta fina entre elas
@@ -1049,7 +1049,7 @@ def boiler(K):
     K.proto('prato', W.shade_lamp)
     for x in (-7, -2.8, 2.8, 7):
         K.rod('iron', (x, H - 1.32, .75), (x, H - .40, .75), .009, 6); K.put('prato', T(x, H - 1.30, .75)); K.lamp(x, H - 1.78, .75, 620, 'ffe0b4', .08)
-    K.spawn = (0, 0, .2, 0)
+    K.spawn = (0, 0, 5.2, PI)
     K.note(-5.6, 1.4, -2.6, 'Fornalhas', '159 fornalhas em 29 caldeiras queimavam cerca de 600 toneladas de carvão por dia. Foguistas trabalhavam em turnos de quatro horas.')
     K.note(0, 1.6, 6.2, 'Porta estanque', 'Fechada da ponte por interruptor elétrico logo após a colisão. A Sala 6 inundou em minutos.')
     K.portal('dining', 8, 0, -Z + .9, .8, 'Escada de fuga · Convés D', spawn=(7, 0, -10.2, 0)); K.portal('engine', 0, 0, Z - .6, .9, 'Porta estanque · Praça de Máquinas', spawn=(0, 0, 9.7, PI))

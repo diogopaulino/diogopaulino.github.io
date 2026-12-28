@@ -60,6 +60,7 @@ O Titanic teve poucos interiores fotografados. Onde não há registro dele, a re
 
 - Mar: [Oceanwavescrushing](https://commons.wikimedia.org/wiki/File:Oceanwavescrushing.ogg), de Luftrum, CC BY 3.0, editado.
 - Vozerio do cais, dos conveses e do pânico: [Festival concert people crowd](https://commons.wikimedia.org/wiki/File:Festival_concert_people_crowd.ogg), de stephan (PDSounds), domínio público, editado.
+- Narração em português do Brasil: vozes sintéticas [Piper](https://github.com/OHF-Voice/piper1-gpl) pt_BR faber (narrador) e cadu (relatos), treinadas em [gravações CC0](https://github.com/OHF-Voice/voice-datasets). Os relatos são lidos por essa voz; não são gravações dos sobreviventes.
 - Vozes soltas: [Speech Commands](https://arxiv.org/abs/1804.03209), de Pete Warden (Google), CC BY 4.0, alteradas.
 - Sino: [WWS ShipSodekshipsbell](https://commons.wikimedia.org/wiki/File:WWS_ShipSodekshipsbell.ogg), Work With Sounds / Museum of Municipal Engineering, CC BY 4.0, editado.
 - Apito: [WWS SteamWhistle](https://commons.wikimedia.org/wiki/File:WWS_SteamWhistle.ogg), de Konrad Gutkowski e Julian Blaschke, Work With Sounds, CC BY 4.0, editado.

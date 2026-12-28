@@ -119,7 +119,7 @@ body:is([data-state="intro"], [data-state="boot"]) #menuButton, body[data-state=
 .note .note-title { margin-bottom: .3rem; font: 400 1.3rem/1.2 var(--sign); color: var(--text); }
 
 .aim { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: rgb(255 255 255 / .85); box-shadow: 0 0 3px rgb(0 0 0 / .9); }
-.enter-button { position: absolute; left: 50%; top: 58%; translate: -50% 0; display: inline-flex; align-items: center; gap: .75rem; min-height: 50px; max-width: calc(100% - 2rem); padding: .5rem 1.4rem; border-radius: 99px; background: var(--enamel); color: var(--ink); font-weight: 650; box-shadow: 0 10px 30px rgb(0 0 0 / .45); animation: rise .3s var(--ease); }
+.enter-button { position: absolute; z-index: 2; left: 50%; top: 58%; translate: -50% 0; display: inline-flex; align-items: center; gap: .75rem; min-height: 50px; max-width: calc(100% - 2rem); padding: .5rem 1.4rem; border-radius: 99px; background: var(--enamel); color: var(--ink); font-weight: 650; box-shadow: 0 10px 30px rgb(0 0 0 / .45); animation: rise .3s var(--ease); }
 .enter-button:active { transform: scale(.97); }
 kbd { display: inline-grid; place-items: center; min-width: 1.75em; height: 1.75em; padding: 0 .45em; border-radius: 6px; border: 1.5px solid currentColor; font: 650 .85em/1 var(--body); opacity: .85; }
 .enter-button kbd { margin-left: -.6rem; }
@@ -230,17 +230,22 @@ body[data-world="wreck"] .ways, body[data-world="room"] .ways { grid-column: -2;
 .lift kbd { margin-right: .55rem; }
 @media (pointer: coarse) { .lift kbd { display: none; } }
 
-/* ---------- toque: polegar esquerdo anda, direito olha ---------- */
+/* ---------- toque: o direcional nasce onde o polegar esquerdo encosta; o resto da tela olha ---------- */
 .pads { display: none; }
 @media (pointer: coarse) {
-    .pads { width: 100%; display: flex; justify-content: space-between; align-items: flex-end; padding: 0 .2rem .1rem; }
-    .stick { position: relative; width: 128px; height: 128px; border-radius: 50%; background: rgb(8 16 26 / .3); border: 2px solid rgb(255 255 255 / .42); pointer-events: auto; touch-action: none; }
-    .stick i { position: absolute; inset: 35px; border-radius: 50%; background: radial-gradient(circle at 38% 28%, #fff, #f3ecdb 60%, #ddd2ba); box-shadow: 0 4px 14px rgb(0 0 0 / .4); }
-    .stick.run { border-color: var(--buff); }
-    .pad-keys { display: flex; gap: .8rem; }
-    .pad-keys button { display: grid; place-items: center; width: 60px; height: 60px; padding: 0; border-radius: 50%; background: rgb(8 16 26 / .42); border: 2px solid rgb(255 255 255 / .42); touch-action: none; }
-    .pad-keys button:active { background: rgb(232 172 101 / .55); }
-    .pad-keys svg { width: 26px; height: 26px; }
+    .pads { position: fixed; inset: 0; z-index: 0; display: block; pointer-events: none; }
+    :is(.card, .chips, .dock) { position: relative; z-index: 1; }
+    .stick { --x: calc(5.2rem + var(--safe-left)); --y: calc(100% - 9.5rem - var(--safe-bottom)); position: absolute; left: 0; bottom: 0; width: 46%; height: 46%; pointer-events: auto; touch-action: none; opacity: .5; transition: opacity .4s; }
+    .stick::before { content: ''; position: absolute; left: var(--x); top: var(--y); width: 96px; height: 96px; margin: -48px; border-radius: 50%; border: 1.5px solid rgb(255 255 255 / .6); background: rgb(8 16 26 / .16); }
+    .stick i { position: absolute; left: var(--x); top: var(--y); width: 44px; height: 44px; margin: -22px; border-radius: 50%; background: radial-gradient(circle at 38% 28%, #fff, #f3ecdb 60%, #ddd2ba); box-shadow: 0 3px 10px rgb(0 0 0 / .35); }
+    .stick.held { opacity: .85; }
+    .stick.run::before { border-color: var(--buff); }
+    .pad-keys { position: absolute; right: max(1rem, var(--safe-right)); bottom: calc(6rem + var(--safe-bottom)); display: grid; gap: .6rem; opacity: .72; transition: opacity .4s; }
+    .pad-keys button { display: grid; place-items: center; width: 50px; height: 50px; padding: 0; border-radius: 50%; background: rgb(8 16 26 / .3); border: 1.5px solid rgb(255 255 255 / .5); touch-action: none; }
+    .pad-keys button:active, .pad-keys button[aria-pressed="true"] { background: rgb(232 172 101 / .55); }
+    .pad-keys svg { width: 22px; height: 22px; }
+    body[data-world="wreck"] .stick { --y: calc(100% - 17.5rem - var(--safe-bottom)); height: 66%; }
+    body[data-world="wreck"] .pad-keys { bottom: calc(14.5rem + var(--safe-bottom)); }
 }
 
 /* ---------- telas ---------- */
@@ -412,32 +417,82 @@ body[data-state="boot"] .game-shell > header { opacity: 1; }
     #speedButton b { min-width: 2.7rem; padding: 0 .45rem; border-radius: 99px; background: var(--enamel); color: var(--ink); font-size: 1rem; }
 }
 
-@media (max-width: 768px) {
-    .hud { padding: calc(4rem + var(--safe-top)) max(1rem, var(--safe-right)) max(.7rem, var(--safe-bottom)) max(1rem, var(--safe-left)); }
-    .game-shell > header { padding-inline: max(.8rem, var(--safe-left)) max(.8rem, var(--safe-right)); gap: .5rem; }
-    .hud-bottom { gap: .7rem; }
-    .hud-bottom::before { inset-inline: -1rem; }
-    .clock-time { font-size: 1.9rem; }
-    .clock-info { font-size: .84rem; }
-    .census { gap: .9rem; }
-    .census dt { font-size: .78rem; }
-    .census dd { font-size: 1.3rem; }
-    .card h2 { font-size: 1.65rem; margin: .2rem 0 .3rem; }
-    .card-text { font-size: 1.03rem; line-height: 1.5; }
+/* ---------- celular: a cena manda ----------
+   Tela limpa: `calm` entra segundos depois do último toque e apaga os comandos; sobra o título da cena.
+   `fresh` marca o começo da cena, quando o texto fica à vista pelo tempo de leitura. */
+@media (max-width: 768px), (max-height: 520px) and (orientation: landscape) {
+    .hud { padding-top: max(.6rem, var(--safe-top)); }
+    .hud::before { height: calc(7rem + var(--safe-top)); }
+    .hud::before, .hud-bottom::before, .game-shell > header, .dock, .chips, .more, .clock-date, .place { transition: opacity .45s; }
+    .clock { margin-left: 54px; min-height: 44px; transition: translate .5s var(--ease); }
+    .clock-time { font-size: 1.45rem; }
+    .clock-date { margin-top: .2rem !important; font-size: .84rem; }
+    .clock-info { display: none; }
+    .place-name { font-size: 1.35rem; }
+    .place-deck { margin-top: .15rem !important; font-size: .86rem; }
+    .census { gap: 1rem; }
+    .census dt { font-size: .76rem; }
+    .census dd { font-size: 1.15rem; }
+    .card { transition: transform .5s var(--ease); }
+    .card-kicker { font-size: .88rem; gap: .1rem .6rem; }
+    .card h2 { font-size: 1.45rem; margin: .1rem 0 .15rem; }
+    .card-text { font-size: 1rem; line-height: 1.45; }
     .card:not(.open) .card-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-    .card:not(.open) :is(.card-quote, .card-fact) { display: none; }
-    .more { display: block; }
+    .card:not(.open) :is(.card-quote, .card-fact), .card:not(.open, .fresh) .card-text { display: none; }
+    .note { padding: .6rem .95rem .7rem; }
+    .note p { font-size: .92rem; line-height: 1.42; }
+    .note .note-title { font-size: 1.1rem; margin-bottom: .15rem; }
+    .enter-button { top: auto; bottom: calc(5.4rem + var(--safe-bottom)); min-height: 46px; padding: .4rem 1.15rem; }
+    .play { width: 54px; height: 54px; }
+    .skip { width: 44px; height: 44px; }
+    #planButton { display: none; }
+
+    /* a pé, a barra de baixo dá lugar a dois ícones no topo */
+    body[data-mode="rooms"] .game-shell > header .wide { width: 44px; padding: 0; }
+    body[data-mode="rooms"] :is(.wide, #voiceButton, #planButton) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    body[data-mode="rooms"] :is(#voiceButton, #planButton) { position: fixed; top: max(.6rem, var(--safe-top)); right: calc(max(.8rem, var(--safe-right)) + var(--slot) * (44px + .5rem)); display: grid; place-items: center; width: 44px; min-width: 0; height: 44px; min-height: 0; padding: 0; border-radius: 50%; background: rgb(8 16 26 / .5); }
+    body[data-mode="rooms"] #voiceButton { --slot: 2; }
+    body[data-mode="rooms"] #planButton { --slot: 3; }
+    body[data-mode="rooms"] #planButton svg { width: 23px; height: 23px; }
+    body[data-mode="rooms"] :is(.play, .track) { display: none; }
+    body[data-mode="rooms"] .dock { pointer-events: none; }
+    body[data-mode="rooms"] .hud-bottom::before { opacity: 0; }
+    body[data-mode="rooms"] .key b { background: rgb(8 16 26 / .5); color: var(--text); }
+
+    .calm .hud::before { opacity: 0; }
+    .calm .hud-bottom::before { opacity: .45; }
+    .calm :is(.clock-date, .place, .more) { opacity: 0; }
+    .calm .clock { translate: -54px 0; }
+    .calm :is(.game-shell > header, .dock, .chips:not(.lift)) { opacity: 0; }
+    .calm :is(.game-shell > header, .dock, .chips:not(.lift), .more) :is(a, button, input), .calm :is(.dock, .more, .chips:not(.lift)) { pointer-events: none; }
+    .calm .card { transform: translateY(var(--drop)); }
+    .calm .stick:not(.held) { opacity: .22; }
+    .calm .pad-keys { opacity: .4; }
+}
+
+@media (max-width: 768px) {
+    .hud { --drop: 148px; padding-inline: max(1rem, var(--safe-left)) max(1rem, var(--safe-right)); padding-bottom: max(.5rem, var(--safe-bottom)); }
+    .game-shell > header { padding-inline: max(.8rem, var(--safe-left)) max(.8rem, var(--safe-right)); gap: .5rem; }
+    .game-shell > header .lab-icon-btn:not([id]) { display: none; }
+    .hud-top { flex-wrap: wrap; gap: .5rem 1rem; }
+    .census { width: 100%; text-align: left; }
+    .place { margin-top: 3.1rem; }
+    .hud-bottom { gap: .3rem; }
+    .hud-bottom::before { inset-inline: -1rem; }
+    .more { display: block; margin: 0; }
     /* o tempo em cima; narração, player e velocidade embaixo, na altura do polegar; Andar ao lado de "Ler mais" */
-    .dock { grid-template: 'ways ways ways' auto 'track track track' auto 'voice player speed' auto / minmax(0, 1fr) auto minmax(0, 1fr); gap: .35rem 0; }
+    .dock { position: relative; grid-template: 'track track track' auto 'voice player speed' auto / minmax(0, 1fr) auto minmax(0, 1fr); gap: 0; }
     .tools { display: contents; }
     #voiceButton { grid-area: voice; justify-self: start; }
     .speed { grid-area: speed; justify-self: end; }
     .player { grid-area: player; gap: .3rem; }
-    .ways { grid-area: ways; justify-self: end; margin-top: calc(-44px - .5rem); }
-    .track { grid-area: track; margin-right: 2.6rem; height: 64px; }
+    .ways { position: absolute; right: 0; bottom: calc(100% + .3rem); }
+    .track { grid-area: track; margin-right: 2.6rem; height: 60px; }
     .track input::-webkit-slider-thumb { width: 50px; margin-top: -21px; }
     .track input::-moz-range-thumb { width: 50px; }
     .stops { font-size: .82rem; inset-inline: 25px; }
+    .stops b { top: 46px; }
+    .stops b::before { top: -13px; }
     .stops b:first-child { left: -25px; }
     .stops b:first-child::before { left: 25px; }
     /* Quebra e Resgate ficam perto demais: cada nome puxa para o seu lado */
@@ -445,20 +500,23 @@ body[data-state="boot"] .game-shell > header { opacity: 1; }
     .stops b:nth-last-child(2)::before { left: 74%; }
     .stops b:last-child { translate: -26% 0; }
     .stops b:last-child::before { left: 26%; }
-    .today { width: 2.8rem; font-size: .82rem; }
+    .today { width: 2.8rem; height: 60px; font-size: .82rem; }
+    .today::before { top: 29px; }
+    .today::after { top: 25px; }
+    .today span { top: 46px; }
     .key { min-width: 72px; padding: 0; font-size: .8rem; }
+    .way { gap: .4rem; min-height: 44px; padding: 0 1rem 0 .75rem; }
+    .way svg { width: 22px; height: 22px; }
     .speed-menu { left: auto; right: 0; translate: none; }
-    body[data-mode="rooms"] .track { display: none; }
-    body[data-world="wreck"] .dock, body[data-world="room"] .dock { grid-template: 'voice speed player ways' auto / auto auto auto minmax(0, 1fr); }
-    body:is([data-world="room"], [data-world="wreck"]) .ways { grid-area: ways; margin: 0; gap: .4rem; }
-    body[data-world="room"] .speed-menu { right: auto; left: -5rem; }
-    body[data-mode="rooms"] .key { min-width: 0; width: 62px; font-size: .74rem; }
-    body[data-mode="rooms"] .play { display: none; }
-    #planButton { display: grid; justify-items: center; align-content: center; gap: .28rem; width: 62px; min-height: 56px; padding: 0; border-radius: 14px; background: none; font-size: .74rem; font-weight: 550; line-height: 1; }
-    .way { gap: .45rem; min-height: 48px; padding: 0 1.05rem 0 .8rem; }
-    .way svg { width: 23px; height: 23px; }
-    .note { top: 20%; width: calc(100% - 2rem); padding: .8rem 1.1rem .9rem; }
-    .toast { top: calc(9.6rem + var(--safe-top)); }
+    body[data-world="wreck"] .dock, body[data-mode="rooms"][data-world="room"] .dock { grid-template: 'voice speed player ways' auto / auto auto auto minmax(0, 1fr); }
+    body:is([data-mode="rooms"], [data-world="wreck"]) .ways { position: static; grid-area: ways; justify-self: end; }
+    body[data-mode="rooms"] .speed-menu { right: auto; left: 0; }
+    body[data-mode="rooms"] .hud { --drop: 0px; }
+    body[data-world="wreck"] .hud { --drop: 92px; }
+    .note { top: calc(7rem + var(--safe-top)); width: calc(100% - 2rem); }
+    .toast { top: calc(6.4rem + var(--safe-top)); font-size: .92rem; padding: .55rem 1rem; }
+    body[data-world="wreck"] .stick { --y: calc(100% - 21rem - var(--safe-bottom)); }
+    body[data-world="wreck"] .pad-keys { bottom: calc(18rem + var(--safe-bottom)); }
 
     .intro { background: linear-gradient(0deg, rgb(4 9 17 / .97) 14%, rgb(4 9 17 / .72) 56%, transparent 88%); padding-inline: max(1.1rem, var(--safe-left)) max(1.1rem, var(--safe-right)); padding-bottom: calc(1.2rem + var(--safe-bottom)); }
     .intro-card h2 { font-size: clamp(2.8rem, 15.2vw, 6rem); }
@@ -496,28 +554,18 @@ body[data-state="boot"] .game-shell > header { opacity: 1; }
 }
 
 @media (max-height: 520px) and (orientation: landscape) {
-    .game-shell > header { padding-top: max(.35rem, var(--safe-top)); }
-    .hud { padding-top: calc(3.3rem + var(--safe-top)); padding-bottom: max(.4rem, var(--safe-bottom)); }
-    .hud::before { height: 7rem; }
-    .hud-bottom { gap: .3rem; }
-    .clock-time { font-size: 1.5rem; }
-    .clock-date, .place-deck { margin-top: .2rem !important; font-size: .86rem; }
-    .clock-info { display: none; }
-    .place-name { font-size: 1.4rem; }
-    .census dd { font-size: 1.15rem; }
-    .card { width: min(30rem, 68%); }
-    .card-kicker { font-size: .84rem; }
-    .card h2 { margin: .05rem 0 .15rem; font-size: 1.35rem; }
+    .hud { --drop: 58px; padding-bottom: max(.4rem, var(--safe-bottom)); }
+    .hud-top { padding-right: 15rem; }
+    .place { margin-left: 54px; }
+    .hud-bottom { gap: .2rem; }
+    .card { width: min(28rem, 62%); }
+    .card h2 { font-size: 1.3rem; }
     .card-text { font-size: .94rem; line-height: 1.4; }
-    .card:not(.open) .card-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-    .card:not(.open) :is(.card-quote, .card-fact), .more { display: none; }
+    .more { display: none; }
     .dock { grid-template: 'player track voice speed' auto / auto minmax(0, 1fr) auto auto; gap: .5rem; }
-    body[data-world="wreck"] .dock, body[data-world="room"] .dock { grid-template: 'voice speed player ways' auto / auto auto auto minmax(0, 1fr); }
-    .ways { position: absolute; right: 0; bottom: 4.2rem; margin: 0; }
-    body:is([data-world="room"], [data-world="wreck"]) .ways { position: static; }
+    .ways { position: absolute; right: 0; bottom: calc(100% + .3rem); }
     .track { height: 56px; margin-right: 2.8rem; }
-    .play { width: 52px; height: 52px; }
-    .skip { width: 44px; height: 44px; }
+    .play { width: 50px; height: 50px; }
     .track input::-webkit-slider-runnable-track { margin-top: 6px; }
     .stops { font-size: .76rem; }
     .stops b { top: 44px; }
@@ -526,18 +574,18 @@ body[data-state="boot"] .game-shell > header { opacity: 1; }
     .today::before { top: 28px; }
     .today::after { top: 24px; }
     .today span { top: 44px; }
-    .key, #planButton { min-width: 58px; height: 48px; min-height: 48px; font-size: .74rem; gap: .15rem; }
-    .way { min-height: 46px; padding: 0 .95rem 0 .7rem; font-size: .92rem; }
-    body[data-world="room"] .speed-menu { left: 0; }
-    .pads { position: absolute; left: 0; right: 0; bottom: calc(3.7rem + var(--safe-bottom)); width: auto; padding: 0; }
-    .stick { width: 112px; height: 112px; }
-    .stick i { inset: 30px; }
-    .pad-keys button { width: 54px; height: 54px; }
-    .note { top: 13%; width: auto; max-width: 23rem; padding: .6rem .95rem .7rem; }
-    .note p { font-size: .9rem; line-height: 1.4; }
-    .note .note-title { font-size: 1.1rem; }
-    .enter-button { top: 52%; }
-    .toast { top: calc(3.4rem + var(--safe-top)); max-width: calc(100% - 25rem); min-width: 17rem; font-size: .88rem; padding: .5rem .9rem; }
+    .key { min-width: 58px; height: 48px; font-size: .74rem; gap: .15rem; }
+    .way { min-height: 44px; padding: 0 .95rem 0 .7rem; font-size: .92rem; }
+    body[data-world="wreck"] .dock, body[data-mode="rooms"][data-world="room"] .dock { grid-template: 'voice speed player ways' auto / auto auto auto minmax(0, 1fr); }
+    body:is([data-mode="rooms"], [data-world="wreck"]) .ways { position: static; }
+    body[data-mode="rooms"] .speed-menu { left: 0; translate: none; }
+    .stick { --y: calc(100% - 7.6rem - var(--safe-bottom)); width: 40%; height: 72%; }
+    .pad-keys { bottom: calc(4.2rem + var(--safe-bottom)); }
+    body[data-world="wreck"] .stick { --y: calc(100% - 9.5rem - var(--safe-bottom)); height: 72%; }
+    body[data-world="wreck"] .pad-keys { bottom: calc(6.5rem + var(--safe-bottom)); grid-auto-flow: column; }
+    .note { top: calc(3.4rem + var(--safe-top)); left: calc(12.5rem + var(--safe-left)); right: calc(4.6rem + var(--safe-right)); translate: none; width: fit-content; max-width: 23rem; margin-inline: auto; }
+    .enter-button { bottom: calc(1rem + var(--safe-bottom)); }
+    .toast { left: auto; right: max(1rem, var(--safe-right)); translate: none; top: calc(3.4rem + var(--safe-top)); max-width: calc(100% - 25rem); min-width: 17rem; font-size: .88rem; padding: .5rem .9rem; }
     .intro { place-items: center start; padding-top: calc(3.2rem + var(--safe-top)); padding-bottom: 1rem; background: rgb(4 9 17 / .66); }
     .intro-card { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 0 1.6rem; align-items: center; }
     .intro-card h2 { font-size: 2.7rem; margin-bottom: .4rem; }

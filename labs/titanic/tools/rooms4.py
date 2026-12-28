@@ -210,7 +210,7 @@ def general(K):
         piano(K, 'mahogany')
     K.ph('vintage_suitcase', T(3.7, 0, -5.1), R('y', .3), S(.9)); K.proto('trunk', F.trunk, (.95, .6, .55)); K.put('trunk', T(2.6, 0, -5.15), R('y', .06))
     K.spawn = (1.6, 0, 4.4, PI + .35)
-    K.note(0, 1.2, 0, 'Salão geral', 'Sala de estar da terceira classe, na popa. Paredes de pinho esmaltadas de branco, bancos, mesas e cadeiras de teca e cartazes da companhia. Nada era estofado, por higiene.')
+    K.note(0, 1.2, 0, 'Salão geral', 'Sala de estar da terceira classe, na popa. Paredes de pinho esmaltadas de branco, bancos, mesas e cadeiras de teca e cartazes da companhia..')
     K.portal('aftwell', X - 1.9, 0, Z - .5, .9, 'Sair ao poço de ré'); K.portal('scotland', -X + 2.0, 0, -Z + .5, .8, 'Descer ao Convés E · Scotland Road', spawn=(0, 0, -10.6, 0))
 
 

@@ -170,8 +170,6 @@ export const ROOM_FACTS = {
     ],
     writing: [
         'O salão foi pensado para as mulheres da primeira classe. Os homens tinham o Salão de Fumar.',
-        'O navio levava 3.364 sacos de correio, segundo o Museu Postal dos Estados Unidos.',
-        'Os cinco funcionários do correio morreram. Dois americanos entre eles, Woody e March, foram encontrados.',
         'A carta mais comentada da partida é a do chefe de máquinas, Joseph Bell, enviada de Queenstown.'
     ],
     restaurant: [
@@ -213,6 +211,34 @@ export const ROOM_FACTS = {
         'Os dois refeitórios da terceira classe somavam cerca de 475 lugares. Comia-se em dois turnos.',
         'Homens solteiros dormiam na proa; famílias e mulheres sozinhas, na popa. Na noite do naufrágio, a proa alagou primeiro.',
         'O irlandês Daniel Buckley contou ao Senado que acordou com o chão da cabine molhado.'
+    ],
+    second: [
+        'O professor Lawrence Beesley passou aqui a tarde de domingo e descreveu a sala no livro que publicou semanas depois.',
+        'Beesley lembrava das estantes de vidro, das mesinhas de escrever e das colunas brancas caneladas.',
+        'Na noite de domingo, o reverendo Ernest Carter reuniu cerca de cem passageiros da segunda classe para cantar hinos.',
+        'A segunda classe tinha elevador próprio, coisa rara em 1912.'
+    ],
+    general: [
+        'Era a sala de estar da terceira classe, com lambri de pinho esmaltado de branco, móveis de teca e um piano.',
+        'Ao lado ficava o Salão de Fumar da terceira classe.',
+        'Em muitos navios da época, a terceira classe não tinha sala nenhuma: comia e passava o dia no próprio dormitório.'
+    ],
+    scotland: [
+        'O camareiro John Hart contou ao inquérito que guiou dois grupos de mulheres e crianças da terceira classe até os botes.',
+        'Era o caminho mais curto entre a proa e a popa. Homens que dormiam na proa andaram por aqui com as malas quando a água chegou.',
+        'O corredor ficava a bombordo. Do outro lado do navio, havia cabines da primeira classe neste mesmo convés.'
+    ],
+    engine: [
+        'Dois motores a vapor moviam as hélices de fora. O vapor que sobrava deles ainda girava uma turbina, ligada à hélice do meio.',
+        'Nenhum dos engenheiros de máquinas sobreviveu.',
+        'As luzes do navio ficaram acesas até perto de 02:18, cerca de dois minutos antes do fim.',
+        'No destroço, os dois motores ainda estão de pé, expostos na parte da popa onde o casco se rompeu.'
+    ],
+    mail: [
+        'O navio levava 3.364 sacos de correio, segundo o Museu Postal dos Estados Unidos.',
+        'O oficial Boxhall contou que desceu até aqui depois da batida e viu sacos de correio boiando.',
+        'Os cinco funcionários do correio tentaram levar a correspondência registrada para cima. Os cinco morreram.',
+        'Oscar Woody, um deles, fazia aniversário em 15 de abril.'
     ],
     marconi: [
         'Os operadores eram empregados da companhia Marconi, não do navio. O serviço principal era mandar recado de passageiro.',
