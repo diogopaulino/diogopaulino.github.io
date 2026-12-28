@@ -1,11 +1,13 @@
 /**
- * Castelo Estelar — arquitetura original, modelada peça a peça e fundida por material.
+ * Castelo Estelar — arquitetura original de conto de fadas, modelada peça a peça e
+ * fundida por material.
  *
- * Silhueta assimétrica (nada de eixo central): torre de menagem alta à direita,
- * com galeria em mísulas, tambor recuado e agulha; torre esguia "da Lua" à esquerda,
- * ligada à menagem por uma ponte em arco que passa sobre o telhado do salão;
- * salão nobre com vitrais e contrafortes; capela com rosácea e abside; portaria
- * com duas torretas; muralha poligonal de sete torres, com adarve, mísulas e ameias.
+ * Silhueta: tudo converge para a menagem. A cada andar o corpo estreita e as torres
+ * ficam mais finas e mais altas, com cones de ardósia azul-real e remates dourados:
+ *   muralha (7 m) → portaria com relógio → palácio (15 m) → segundo corpo (25 m) →
+ *   menagem (44 m) → tambor (50 m) → agulha (68 m) → estrela.
+ * A simetria é só aparente: as torres laterais têm alturas diferentes de propósito,
+ * para o contorno não ficar carimbado. Duas alas com flecha fecham a base.
  *
  * Convenções
  *   - unidades em metros; y = 0 é o nível do platô (o grupo é posto em y = PLATEAU_Y);
@@ -13,14 +15,15 @@
  *   - UV em metros: sólidos de revolução usam u = arco (nº inteiro de repetições) e
  *     v = comprimento do perfil; o resto usa projeção por face (ver `faceUV`).
  *
- * Custo: ~10 draw calls de malha fundida + portão/porta glTF + bandeiras + vidros.
+ * Custo: 7 malhas fundidas + vidros + bandeiras + estrela. Nenhum modelo externo.
+ * Os holofotes são calculados no material do castelo (`washed`), sem luz na cena.
  */
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { pbrMaterial, loadModel } from '../../shared/gfx/assets.js';
+import { pbrMaterial } from '../../shared/gfx/assets.js';
 import { seeded } from '../../shared/gfx/core.js';
-import { glassAtlas, bannerTexture } from './textures.js';
+import { glassAtlas, bannerTexture } from './textures.js?v=7';
 
 const TAU = Math.PI * 2;
 const _m = new THREE.Matrix4();
@@ -31,6 +34,22 @@ const _s = new THREE.Vector3(1, 1, 1);
 
 /** Direção do vento (as bandeiras voam todas para o mesmo lado). */
 export const WIND = new THREE.Vector3(0.93, 0, 0.37).normalize();
+
+/**
+ * Torres da muralha em volta do castelo, no sentido horário a partir do sudoeste
+ * (as duas com `gate` são as torretas do portão). A colisão do passeio usa esta lista.
+ */
+export const WALL = [
+    { x: -20.5, z: 18.5, r: 2.7, h: 12.6, roof: 9.4, flag: true },
+    { x: -5.6, z: 26.3, r: 2.15, h: 16.4, roof: 9.6, gate: true },
+    { x: 5.6, z: 26.3, r: 2.15, h: 16.4, roof: 9.6, gate: true },
+    { x: 20.5, z: 18.5, r: 2.7, h: 12.6, roof: 9.4, flag: true },
+    { x: 26, z: 3, r: 2.4, h: 14.4, roof: 8.8 },
+    { x: 19, z: -17, r: 2.7, h: 16.2, roof: 9.8, flag: true },
+    { x: 0, z: -25, r: 2.5, h: 13.4, roof: 8.8 },
+    { x: -19, z: -17, r: 2.7, h: 17.4, roof: 10.2, flag: true },
+    { x: -26, z: 3, r: 2.4, h: 14.4, roof: 8.8 }
+];
 
 /** Aplica rotação (YXZ) + translação a uma geometria e a devolve. */
 function xf(geo, x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0) {
@@ -138,13 +157,14 @@ function archShape(x, y, w, h, kind) {
     return s;
 }
 
-const ATLAS = { lattice: [0, 0], stained: [0.5, 0], rose: [0, 0.5], house: [0.5, 0.5] };
+/** Canto (coluna, linha) de cada janela no atlas de 3 × 2 células. */
+const ATLAS = { lattice: [0, 0], stained: [1, 0], clock: [2, 0], rose: [0, 1], house: [1, 1], royal: [2, 1] };
 
 /** Coletor de geometrias por material + vidros, bandeiras, luzes falsas e âncoras. */
 class Builder {
     constructor(seed = 11) {
         this.rnd = seeded(seed);
-        const keys = ['stone', 'block', 'slate', 'gold', 'wood', 'iron', 'dark', 'plaster', 'tile'];
+        const keys = ['stone', 'rampart', 'block', 'slate', 'gold', 'wood', 'iron', 'dark', 'plaster', 'tile'];
         this.b = Object.fromEntries(keys.map((k) => [k, []]));
         this.pre = Object.fromEntries(keys.map((k) => [k, []]));
         this.glass = [];
@@ -180,7 +200,7 @@ class Builder {
         for (let i = 0; i < pos.count; i++) {
             const u = (pos.getX(i) - (x - w / 2)) / w;
             const v = (pos.getY(i) - y) / h;
-            uv.setXY(i, qx + 0.012 + u * 0.476, qy + 0.012 + v * 0.476);
+            uv.setXY(i, (qx + 0.024 + u * 0.952) / 3, (qy + 0.024 + v * 0.952) / 2);
         }
         const seeds = new Float32Array(pos.count).fill(seed);
         g.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 1));
@@ -242,12 +262,12 @@ class Builder {
     }
 
     /** Anel de merlões sobre um parapeito circular. */
-    merlonRing(cx, cz, r, y, { h = 0.9, t = 0.4, pitch = 1.7 } = {}) {
+    merlonRing(cx, cz, r, y, { h = 0.9, t = 0.4, pitch = 1.7, mat = 'stone' } = {}) {
         const n = Math.max(6, Math.round((TAU * r) / pitch));
         const w = ((TAU * r) / n) * 0.56;
         for (let i = 0; i < n; i++) {
             const a = (i / n) * TAU;
-            this.box('stone', w, h, t, cx + Math.sin(a) * r, y + h / 2, cz + Math.cos(a) * r, a);
+            this.box(mat, w, h, t, cx + Math.sin(a) * r, y + h / 2, cz + Math.cos(a) * r, a);
             this.box('block', w + 0.1, 0.1, t + 0.1, cx + Math.sin(a) * r, y + h + 0.05, cz + Math.cos(a) * r, a);
         }
     }
@@ -282,31 +302,44 @@ class Builder {
     }
 
     /**
-     * Torre redonda.
-     *   perfil: sapata em talude (1,22·r) → fuste r → ressalto em mísulas (r + 0,5)
-     *   roof > 0: cone facetado de ardósia com beiral em sino; senão, terraço com ameias.
+     * Cone de ardósia com beiral em sino, friso dourado e remate.
+     *   raio(y): beiral r + 0,85 → 0,72·r a 1/3 da altura → agulha quase reta até o topo
+     * Devolve a altura da ponta do remate.
      */
-    tower({ x, z, r, h, roof = 0, facets = 12, flag = false, windows = [], base = -6, segs = 28, corbels = true, finialScale = 1 }) {
-        const prof = [[r * 1.22, base], [r * 1.07, 0.9], [r, 2.1], [r, h - 1.7], [r + 0.5, h - 0.85], [r + 0.5, h]];
-        if (roof > 0) {
-            prof.push([r + 0.5, h + 0.2], [r + 1.0, h + 0.08]);
-        } else {
-            prof.push([r + 0.5, h + 0.95], [r + 0.12, h + 0.95], [r + 0.12, h + 0.06], [0, h + 0.06]);
-        }
-        this.addUV('stone', xf(lathe(prof, segs, { rRef: r }), x, 0, z));
+    cone(x, y, z, r, roof, { segs = 18, finial = 1 } = {}) {
+        const prof = [[r + 0.85, 0], [r + 0.42, roof * 0.075], [r * 0.74, roof * 0.3], [r * 0.36, roof * 0.64], [0.09, roof]]
+            .map(([a, b]) => [a, y + b]);
+        this.addUV('slate', xf(lathe(prof, segs, { tex: 4.2, rRef: r }), x, 0, z));
+        this.addUV('gold', xf(lathe([[r + 0.8, y - 0.16], [r + 0.93, y - 0.1], [r + 0.93, y + 0.04], [r + 0.8, y + 0.08]], segs, { tex: 1 }), x, 0, z));
+        return this.finial(x, y + roof - 0.08, z, finial);
+    }
+
+    /**
+     * Torre redonda.
+     *   base ≤ 0: sapata em talude (1,22·r); base > 0: nasce reta de um telhado ou terraço
+     *   hang: base em mísula cônica, para torretas penduradas numa parede (base = nível do piso)
+     *   topo: ressalto em mísulas (r + 0,45); roof > 0 fecha em cone, senão terraço com ameias
+     */
+    tower({ x, z, r, h, roof = 0, flag = false, windows = [], base = -6, segs = 24, corbels = true, finialScale = 1, hang = false, mat = 'stone' }) {
+        const lip = Math.min(0.45, r * 0.24);
+        const foot = hang ? [[0.08, base - r * 2.3], [r * 0.5, base - r * 1.5], [r * 0.66, base - r * 1.35], [r, base]]
+            : base > 0 ? [[r, base]] : [[r * 1.22, base], [r * 1.07, 0.9], [r, 2.1]];
+        const prof = [...foot, [r, h - 1.5], [r + lip, h - 0.8], [r + lip, h]];
+        if (roof > 0) prof.push([r + 0.75, h + 0.02]);
+        else prof.push([r + lip, h + 0.95], [r + 0.1, h + 0.95], [r + 0.1, h + 0.06], [0, h + 0.06]);
+        this.addUV(mat, xf(lathe(prof, segs, { rRef: r }), x, 0, z));
         // cordões de pedra
-        for (const yy of [2.1, h - 2.5]) {
-            this.addUV('block', xf(lathe([[r + 0.02, yy], [r + 0.2, yy + 0.08], [r + 0.2, yy + 0.3], [r + 0.02, yy + 0.4]], segs, { rRef: r }), x, 0, z));
+        const first = hang || base > 0 ? base + 0.1 : 2.1;
+        for (const yy of [first, h - 2.3]) {
+            this.addUV('block', xf(lathe([[r + 0.02, yy], [r + 0.16, yy + 0.08], [r + 0.16, yy + 0.28], [r + 0.02, yy + 0.36]], segs, { rRef: r }), x, 0, z));
         }
-        if (corbels) this.corbelRing(x, z, r + 0.3, h - 1.55, { h: 0.62, d: 0.55 });
+        if (corbels) this.corbelRing(x, z, r + lip * 0.6, h - 1.4, { h: 0.55, d: 0.5 });
         let top = h + 0.95;
         if (roof > 0) {
-            const rp = [[r + 1.05, h + 0.05], [r + 0.6, h + 0.7], [r * 0.56, h + 0.1 + roof * 0.5], [0.12, h + 0.1 + roof]];
-            this.addUV('slate', xf(lathe(rp, facets, { tex: 2.4, flat: true, rRef: r }), x, 0, z, 0.2));
-            top = this.finial(x, h + roof - 0.05, z, finialScale);
+            top = this.cone(x, h + 0.04, z, r, roof, { segs: Math.max(12, segs - 6), finial: finialScale });
             if (flag) this.flag(x, top - 0.3, z);
         } else {
-            this.merlonRing(x, z, r + 0.31, h + 0.95);
+            this.merlonRing(x, z, r + lip - 0.18, h + 0.95, { mat });
             if (flag) {
                 this.flag(x, h + 0.06, z, { pole: 5.2, len: 2.6, hgt: 1.3 });
                 top = h + 5.3;
@@ -314,6 +347,57 @@ class Builder {
         }
         for (const w of windows) this.towerWindow(x, z, r, w.a, w.y, w.w ?? 0.8, w.h ?? 1.9, w.tex ?? 'lattice', w.seed);
         return top;
+    }
+
+    /**
+     * Telhado de quatro águas com beiral em sino, sobre planta w × d (x × z).
+     *   anéis: beiral (w + 1,2) → quebra a 14 % da altura → cumeeira de comprimento max(0,5; w − d)
+     */
+    hipRoof(w, d, h, x, y, z) {
+        const ring = (a, b, yy) => [[-a, yy, b], [a, yy, b], [a, yy, -b], [-a, yy, -b]];
+        const rx = Math.max(0.25, (w - d) / 2);
+        const rings = [ring(w / 2 + 0.6, d / 2 + 0.6, 0), ring(w / 2 - 0.1, d / 2 - 0.1, h * 0.14), ring(rx, 0.12, h)];
+        const pos = [];
+        for (let k = 0; k < 2; k++) {
+            for (let i = 0; i < 4; i++) {
+                const j = (i + 1) % 4;
+                const [a, b, c, e] = [rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i]];
+                pos.push(...a, ...b, ...c, ...a, ...c, ...e);
+            }
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.computeVertexNormals();
+        this.add('slate', xf(g, x, y, z));
+        this.box('gold', rx * 2 + 0.2, 0.18, 0.3, x, y + h + 0.05, z);
+        for (const s of [-1, 1]) this.finial(x + s * rx, y + h, z, 0.75);
+    }
+
+    /** Lucarna: janela com empena própria saindo da água do telhado (face em +Z local). */
+    dormer(x, y, z, ry, s = 1, seed) {
+        const ox = Math.sin(ry);
+        const oz = Math.cos(ry);
+        const w = 1.5 * s;
+        const h = 1.5 * s;
+        this.slab('stone', w, h, 0.26, [{ x: 0, y: 0.22 * s, w: 0.72 * s, h: 1.45 * s, kind: 'gothic', tex: 'lattice', frame: false, seed }], x, y, z, ry, { gable: 1.2 * s });
+        this.box('stone', w, h, 1.5 * s, x - ox * 0.86 * s, y + h / 2, z - oz * 0.86 * s, ry);
+        this.gableRoof(w, 1.2 * s, 2.2 * s, x - ox * 0.95 * s, y + h, z - oz * 0.95 * s, ry, { over: 0.2 * s, thick: 0.12 });
+        this.finial(x + ox * 0.1, y + h + 1.15 * s, z + oz * 0.1, 0.42 * s);
+    }
+
+    /** Parapeito com ameias em volta de um terraço retangular w × d. */
+    battlement(w, d, x, y, z, mat = 'stone') {
+        for (const [px, pz, len, ry] of [[0, d / 2, w, 0], [0, -d / 2, w, Math.PI], [w / 2, 0, d, Math.PI / 2], [-w / 2, 0, d, -Math.PI / 2]]) {
+            const tx = Math.cos(ry);
+            const tz = -Math.sin(ry);
+            this.box(mat, len + 0.3, 0.9, 0.34, x + px, y + 0.45, z + pz, ry);
+            this.box('block', len + 0.5, 0.24, 0.62, x + px, y - 0.12, z + pz, ry);
+            const n = Math.max(2, Math.floor(len / 1.7));
+            for (let i = 0; i < n; i++) {
+                const u = -len / 2 + (i + 0.5) * (len / n);
+                this.box(mat, 0.86, 0.7, 0.34, x + px + tx * u, y + 1.25, z + pz + tz * u, ry);
+            }
+        }
     }
 
     /**
@@ -333,8 +417,8 @@ class Builder {
         const g = new THREE.ExtrudeGeometry(s, { depth: L, bevelEnabled: false });
         g.translate(0, 0, -L / 2);
         this.add(bucket, xf(g, x, y, z, ry));
-        // cumeeira de pedra
-        this.box(bucket === 'slate' ? 'block' : bucket, 0.34, 0.26, L + 0.1, x, y + H + 0.05, z, ry);
+        // cumeeira
+        this.box(bucket === 'slate' ? 'gold' : bucket, 0.26, 0.22, L + 0.1, x, y + H + 0.05, z, ry);
     }
 
     /** Pináculo gótico (agulha de 4 faces) sobre contraforte. */
@@ -345,14 +429,14 @@ class Builder {
     }
 
     /** Contraforte escalonado encostado a uma parede (z local = para fora). */
-    buttress(x, y, z, ry, h, { w = 0.95, d = 1.1, pin = false } = {}) {
+    buttress(x, y, z, ry, h, { w = 0.95, d = 1.1, pin = false, mat = 'block' } = {}) {
         const ox = Math.sin(ry);
         const oz = Math.cos(ry);
-        this.box('block', w, h * 0.55, d, x + ox * d * 0.5, y + h * 0.275, z + oz * d * 0.5, ry);
-        this.box('block', w * 0.85, h * 0.45, d * 0.62, x + ox * d * 0.31, y + h * 0.775, z + oz * d * 0.31, ry);
+        this.box(mat, w, h * 0.55, d, x + ox * d * 0.5, y + h * 0.275, z + oz * d * 0.5, ry);
+        this.box(mat, w * 0.85, h * 0.45, d * 0.62, x + ox * d * 0.31, y + h * 0.775, z + oz * d * 0.31, ry);
         // chapéus inclinados
-        this.box('block', w + 0.08, 0.14, d * 0.6, x + ox * d * 0.78, y + h * 0.55 + 0.12, z + oz * d * 0.78, ry, 0.6);
-        this.box('block', w * 0.9, 0.14, d * 0.8, x + ox * d * 0.32, y + h + 0.1, z + oz * d * 0.32, ry, 0.55);
+        this.box(mat, w + 0.08, 0.14, d * 0.6, x + ox * d * 0.78, y + h * 0.55 + 0.12, z + oz * d * 0.78, ry, 0.6);
+        this.box(mat, w * 0.9, 0.14, d * 0.8, x + ox * d * 0.32, y + h + 0.1, z + oz * d * 0.32, ry, 0.55);
         if (pin) this.pinnacle(x + ox * 0.25, y + h + 0.1, z + oz * 0.25, 0.8);
     }
 
@@ -391,17 +475,78 @@ function strip(g) {
 // Materiais
 // ═══════════════════════════════════════════════════════════════════════════
 
-function makeMaterials() {
+/**
+ * Holofotes do castelo, calculados no próprio material (só quem é castelo paga):
+ *   E = Σ_i cor_i · sat(0,72·N·L_i + 0,28)^1,4 · g_i(y)       (luz envolvente, sem sombra)
+ *     frente  L = (0,45; −0,3; 1)   âmbar → rosado no alto:  g = 1 − 0,5·smoothstep(0, 62, y)
+ *     oeste   L = (−1; −0,15; 0,15) violeta      leste L = (1; −0,15; −0,1) azul
+ *     fundo   L = (0; 0,1; −1)      índigo
+ *   ribalta: e^(−(y − y_k)/4,5) acima de cada terraço y_k (0 · 16 · 28 · 46), só nas faces em pé
+ *   saída += albedo · E · uWash · ganho
+ * O mapa difuso dos conjuntos entra só como variação de tom em volta da cor escolhida:
+ *   albedo = cor · (a + b·luminância(mapa))
+ */
+function createWash() {
+    return { uWash: { value: 0 }, uTime: { value: 0 } };
+}
+
+function washed(mat, wash, [a, b], gain = 1) {
+    mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uWash = wash.uWash;
+        shader.uniforms.uTime = wash.uTime;
+        shader.uniforms.uTone = { value: new THREE.Vector3(a, b, gain) };
+        shader.vertexShader = shader.vertexShader
+            .replace('#include <common>', '#include <common>\nvarying float vWashY;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWashY = position.y;');
+        shader.fragmentShader = shader.fragmentShader
+            .replace('#include <common>', /* glsl */ `#include <common>
+                varying float vWashY;
+                uniform float uWash, uTime;
+                uniform vec3 uTone;
+                float washLobe(vec3 n, vec3 l) { return pow(saturate(dot(n, normalize(l)) * 0.72 + 0.28), 1.4); }`)
+            .replace('#include <map_fragment>', /* glsl */ `
+                #ifdef USE_MAP
+                diffuseColor.rgb *= uTone.x + uTone.y * dot(texture2D(map, vMapUv).rgb, vec3(0.3333));
+                #endif`)
+            .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
+                if (uWash > 0.001) {
+                    vec3 wn = inverseTransformDirection(normal, viewMatrix);
+                    float up = smoothstep(0.0, 62.0, vWashY);
+                    vec3 e = mix(vec3(1.0, 0.7, 0.4), vec3(0.92, 0.62, 0.78), up) * washLobe(wn, vec3(0.45, -0.3, 1.0)) * (1.0 - 0.5 * up);
+                    e += vec3(0.5, 0.2, 0.95) * washLobe(wn, vec3(-1.0, -0.15, 0.15)) * 0.7;
+                    e += vec3(0.12, 0.4, 1.0) * washLobe(wn, vec3(1.0, -0.15, -0.1)) * 0.7;
+                    e += vec3(0.2, 0.24, 0.8) * washLobe(wn, vec3(0.0, 0.1, -1.0)) * 0.35;
+                    vec4 h = vec4(vWashY) - vec4(0.0, 16.0, 28.0, 46.0);
+                    vec4 foot = exp(-max(h, 0.0) / 4.5) * step(0.0, h);
+                    e += vec3(1.0, 0.62, 0.3) * dot(foot, vec4(0.75)) * (1.0 - abs(wn.y)) * (0.25 + 0.75 * saturate(wn.z));
+                    totalEmissiveRadiance += diffuseColor.rgb * e * uWash * uTone.z;
+                }`);
+    };
+    mat.customProgramCacheKey = () => 'castelo-wash';
+    return mat;
+}
+
+function makeMaterials(wash = createWash()) {
+    // um só conjunto de cantaria para as três pedras: muda a cor e a escala do UV
+    const stone = (color, tone, normalScale) => washed(pbrMaterial('castle_brick_02_white', { color, normalScale }), wash, tone, 0.27);
     return {
-        // cantaria clara: o albedo de castle_brick_02_white é escuro, então fica só o relevo
-        // (normal + AO/rugosidade) dos conjuntos, com cor própria
-        stone: pbrMaterial('castle_brick_02_white', { map: null, color: 0xd8d0c0, normalScale: 1.3 }),
-        block: pbrMaterial('medieval_blocks_02', { map: null, color: 0xc4bcad, normalScale: 1.4 }),
-        slate: pbrMaterial('roof_slates_02', { color: 0x93a3bd, normalScale: 1.2, roughness: 0.85 }),
+        stone: stone(0xf1e8dd, [0.72, 0.55], 0.75),
+        rampart: stone(0xb9b1b8, [0.6, 0.8], 1.1),
+        block: stone(0xe2d8ca, [0.72, 0.5], 0.8),
+        slate: washed(pbrMaterial('roof_slates_02', { color: 0x3565b0, normalScale: 1.5, roughness: 0.7 }), wash, [0.18, 2.6], 0.2),
         wood: pbrMaterial('dark_wooden_planks', { color: 0xcbb69a }),
-        gold: new THREE.MeshStandardMaterial({ color: 0xe0ad45, metalness: 1, roughness: 0.3, emissive: 0x4a3208, emissiveIntensity: 0.5 }),
+        gold: new THREE.MeshStandardMaterial({ color: 0xf0bd52, metalness: 1, roughness: 0.28, emissive: 0x6a470e, emissiveIntensity: 0.6 }),
         iron: new THREE.MeshStandardMaterial({ color: 0x23262c, metalness: 0.85, roughness: 0.5 }),
         dark: new THREE.MeshStandardMaterial({ color: 0x06070a, roughness: 1, metalness: 0 }),
+        plaster: null,
+        tile: null
+    };
+}
+
+/** Casario da aldeia: reboco e telha só são baixados por quem usa. */
+function hamletMaterials() {
+    return {
+        ...makeMaterials(),
         plaster: pbrMaterial('plastered_wall_04', { color: 0xe6dcc8 }),
         tile: pbrMaterial('clay_roof_tiles_02', { color: 0xc9a48c })
     };
@@ -503,7 +648,7 @@ function makeFlagMesh(flags) {
     geo.setIndex(idx);
     const time = { value: 0 };
     const mat = new THREE.MeshStandardMaterial({
-        map: bannerTexture(), side: THREE.DoubleSide, alphaTest: 0.5, roughness: 0.82, metalness: 0
+        map: bannerTexture(), emissiveMap: bannerTexture(), emissive: 0xffffff, emissiveIntensity: 0.16, side: THREE.DoubleSide, alphaTest: 0.5, roughness: 0.82, metalness: 0
     });
     mat.onBeforeCompile = (shader) => {
         shader.uniforms.uTime = time;
@@ -563,13 +708,13 @@ function curtain(B, ax, az, bx, bz, { h = 7.5, t = 2.0 } = {}) {
     const at = (u, v, w) => [cx + tx * u + ox * w, v, cz + tz * u + oz * w];
     const put = (bucket, bw, bh, bd, u, v, w, rx = 0) => B.box(bucket, bw, bh, bd, ...at(u, v, w), ry, rx);
 
-    put('stone', len, h + 6, t, 0, (h - 6) / 2, 0);
-    put('block', len, 7.4, t + 0.7, 0, -2.3, 0);
+    put('rampart', len, h + 6, t, 0, (h - 6) / 2, 0);
+    put('rampart', len, 7.4, t + 0.7, 0, -2.3, 0);
     put('block', len, 0.16, t + 0.9, 0, 1.46, 0, 0);
     put('block', len, 0.3, t + 0.3, 0, h - 1.0, 0);
     // parapeito externo em balanço + interno baixo
-    put('stone', len, 0.95, 0.4, 0, h + 0.47, t / 2 + 0.05);
-    put('stone', len, 0.8, 0.26, 0, h + 0.4, -t / 2 + 0.13);
+    put('rampart', len, 0.95, 0.4, 0, h + 0.47, t / 2 + 0.05);
+    put('rampart', len, 0.8, 0.26, 0, h + 0.4, -t / 2 + 0.13);
     put('block', len, 0.12, 2.5, 0, h - 0.02, 0.06);
     const nCorb = Math.floor(len / 0.95);
     for (let i = 0; i < nCorb; i++) {
@@ -579,14 +724,14 @@ function curtain(B, ax, az, bx, bz, { h = 7.5, t = 2.0 } = {}) {
     const nMer = Math.max(2, Math.floor(len / 1.9));
     for (let i = 0; i < nMer; i++) {
         const u = -len / 2 + (i + 0.5) * (len / nMer);
-        put('stone', 1.0, 0.9, 0.4, u, h + 1.4, t / 2 + 0.05);
+        put('rampart', 1.0, 0.9, 0.4, u, h + 1.4, t / 2 + 0.05);
         put('block', 1.1, 0.1, 0.52, u, h + 1.9, t / 2 + 0.05);
     }
     const nBut = Math.max(1, Math.round(len / 7.5));
     for (let i = 0; i < nBut; i++) {
         const u = -len / 2 + (i + 0.5) * (len / nBut);
         const [px, , pz] = at(u, 0, t / 2);
-        B.buttress(px, -6, pz, ry, 10.5, { w: 1.15, d: 1.3 });
+        B.buttress(px, -6, pz, ry, 10.5, { w: 1.15, d: 1.3, mat: 'rampart' });
         // seteiras entre contrafortes
         for (const du of [-1.9, 1.9]) {
             if (Math.abs(u + du) > len / 2 - 1.2) continue;
@@ -596,66 +741,68 @@ function curtain(B, ax, az, bx, bz, { h = 7.5, t = 2.0 } = {}) {
     }
 }
 
-/** Portaria: bloco com passagem ogival, torretas, mata-cães e pavilhão de ardósia. */
+/** Portaria: passagem ogival entre duas torretas, com o relógio do castelo na empena azul. */
 function gatehouse(B, R) {
     const zf = 27.6; // face frontal
     const zb = 20.4; // face posterior
+    const zc = (zf + zb) / 2;
     const W = 8.6;
-    const H = 12;
+    const H = 10.6;
     const arch = { x: 0, y: 6, w: 4.2, h: 6.0, kind: 'gothic', frame: true };
     // y = −6 é a base do pano; o vão começa no nível do pátio (y local 6)
-    B.slab('stone', W, H + 6, 1.5, [arch, { x: 0, y: 14.4, w: 1.3, h: 2.5, kind: 'gothic', tex: 'stained', seed: 0.2 },
-        { x: -2.7, y: 14.9, w: 0.7, h: 1.7, kind: 'gothic', tex: 'lattice' }, { x: 2.7, y: 14.9, w: 0.7, h: 1.7, kind: 'gothic', tex: 'lattice' }],
-    0, -6, zf, 0);
+    B.slab('stone', W, H + 6, 1.5, [arch, { x: -2.75, y: 13.2, w: 0.8, h: 2.0, kind: 'gothic', tex: 'lattice' }, { x: 2.75, y: 13.2, w: 0.8, h: 2.0, kind: 'gothic', tex: 'lattice' },
+        { x: 0, y: 13.0, w: 1.6, h: 2.5, kind: 'gothic', tex: 'stained', seed: 0.05 }], 0, -6, zf, 0);
     B.slab('stone', W, H + 6, 1.5, [{ ...arch, frame: false }], 0, -6, zb, Math.PI);
     for (const s of [-1, 1]) {
-        B.box('stone', 1.6, H + 6, zf - zb - 3, s * (W / 2 - 0.8), H / 2 - 3, (zf + zb) / 2);
+        B.box('stone', 1.6, H + 6, zf - zb - 3, s * (W / 2 - 0.8), H / 2 - 3, zc);
+        B.box('block', 2.4, 7.2, zf - zb + 0.8, s * (W / 2 - 0.8), -2.4, zc);
     }
-    // interior da passagem: abóbada escura e piso de laje
-    B.box('dark', W - 3.2, 0.3, zf - zb - 3, 0, 6.3, (zf + zb) / 2);
-    B.box('block', W - 3.2, 0.3, zf - zb + 3, 0, -0.14, (zf + zb) / 2 + 1.5);
-    // degraus/soleira e soco
-    for (const s of [-1, 1]) B.box('block', 2.4, 7.2, zf - zb + 0.8, s * (W / 2 - 0.8), -2.4, (zf + zb) / 2);
-    B.box('block', W + 0.5, 0.34, zf - zb + 0.5, 0, H - 2.6, (zf + zb) / 2);
-    // mata-cães: mísulas + parapeito em balanço nas quatro faces
-    const ring = [[0, zf + 0.3, W + 0.6, 0], [0, zb - 0.3, W + 0.6, Math.PI], [W / 2 + 0.3, (zf + zb) / 2, zf - zb + 0.6, Math.PI / 2], [-W / 2 - 0.3, (zf + zb) / 2, zf - zb + 0.6, -Math.PI / 2]];
-    for (const [x, z, len, ry] of ring) {
-        const tx = Math.cos(ry);
-        const tz = -Math.sin(ry);
-        const n = Math.floor(len / 0.95);
-        for (let i = 0; i < n; i++) {
-            const u = -len / 2 + (i + 0.5) * (len / n);
-            B.box('block', 0.32, 0.7, 0.55, x + tx * u - Math.sin(ry) * 0.12, H - 0.4, z + tz * u - Math.cos(ry) * 0.12, ry, 0.3);
-        }
-        B.box('stone', len, 1.0, 0.4, x, H + 0.5, z, ry);
-        const nm = Math.floor(len / 1.8);
-        for (let i = 0; i < nm; i++) {
-            const u = -len / 2 + (i + 0.5) * (len / nm);
-            B.box('stone', 0.95, 0.9, 0.4, x + tx * u, H + 1.45, z + tz * u, ry);
-            B.box('block', 1.05, 0.1, 0.52, x + tx * u, H + 1.95, z + tz * u, ry);
-        }
-    }
-    B.box('block', W + 0.6, 0.2, zf - zb + 0.6, 0, H - 0.05, (zf + zb) / 2);
-    // pavilhão de ardósia de quatro águas, recuado atrás das ameias
-    B.addUV('slate', xf(lathe([[4.3, 0], [3.6, 0.8], [1.5, 4.2], [0.14, 6.4]], 4, { tex: 2.4, flat: true }), 0, H + 0.1, (zf + zb) / 2, Math.PI / 4));
-    const top = B.finial(0, H + 6.4, (zf + zb) / 2, 1.1);
-    B.flag(0, top - 0.3, (zf + zb) / 2, { len: 2.8, hgt: 1.4, pole: 3 });
-    // torretas que ladeiam a porta
+    // interior da passagem: teto escuro e piso de laje
+    B.box('dark', W - 3.2, 0.3, zf - zb - 3, 0, 6.3, zc);
+    B.box('block', W - 3.2, 0.3, zf - zb + 3, 0, -0.14, zc + 1.5);
+    // terraço em mísulas com ameias
+    for (let i = 0; i < 9; i++) B.box('block', 0.32, 0.7, 0.55, -W / 2 + (i + 0.5) * (W / 9), H - 0.55, zf + 0.18, 0, 0.3);
+    B.box('block', W + 0.6, 0.2, zf - zb + 0.6, 0, H - 0.05, zc);
+    B.battlement(W + 0.4, zf - zb + 0.6, 0, H + 0.1, zc);
+
+    // corpo do relógio, recuado atrás das ameias
+    const cw = 5.4;
+    const cz = zf - 1.5;
+    B.slab('stone', cw, 5.8, 0.5, [{ x: 0, y: 2.2, w: 3.1, h: 3.1, kind: 'round', tex: 'clock', seed: 0, frame: false }], 0, H, cz, 0, { gable: 4.4, glassDepth: 0.2 });
+    B.box('stone', cw, 5.8, zf - zb - 2.4, 0, H + 2.9, zc - 0.7);
+    B.gableRoof(cw, 4.4, zf - zb - 1.2, 0, H + 5.8, zc - 0.35, 0, { over: 0.55 });
+    B.add('gold', xf(new THREE.TorusGeometry(1.62, 0.13, 6, 32).toNonIndexed(), 0, H + 3.75, cz + 0.06));
+    B.add('gold', xf(new THREE.ExtrudeGeometry(starShape(0.5, 0.21, 8), { depth: 0.1, bevelEnabled: false }), 0, H + 7.1, cz + 0.02));
+    for (const s of [-1, 1]) B.pinnacle(s * (cw / 2 + 0.2), H + 0.9, cz - 0.1, 1.25);
+    const top = B.finial(0, H + 10.2, cz - 0.2, 1.1);
+    B.flag(0, top - 0.3, cz - 0.2, { len: 2.8, hgt: 1.4, pole: 2.6 });
+
+    // archotes ao lado do portal
     for (const s of [-1, 1]) {
-        B.tower({
-            x: s * 5.7, z: 26.3, r: 2.3, h: 15.2, roof: 6.6, facets: 10,
-            windows: [{ a: s * 0.5, y: 5.2 }, { a: s * 0.35, y: 9.6 }, { a: s * 0.9, y: 12.2, w: 0.7, h: 1.5 }]
-        });
-        // archotes ao lado do portal
         B.box('iron', 0.1, 0.1, 0.6, s * 2.75, 4.3, zf + 0.3);
         B.addUV('iron', xf(lathe([[0.05, 0], [0.2, 0.3], [0.22, 0.42]], 6, { tex: 1 }), s * 2.75, 4.2, zf + 0.6));
         B.lamp(s * 2.75, 4.85, zf + 0.6, 1.5, 0xff9a3a);
     }
-    // brasão: estrela dourada de oito pontas sobre o arco
-    const star = starShape(0.62, 0.26, 8);
-    const sg = new THREE.ExtrudeGeometry(star, { depth: 0.1, bevelEnabled: false });
-    B.add('gold', xf(sg, 0, 7.15, zf + 0.02));
-    // luz quente no fundo da passagem (porta entreaberta)
+    B.add('gold', xf(new THREE.ExtrudeGeometry(starShape(0.55, 0.23, 8), { depth: 0.1, bevelEnabled: false }), 0, 6.5, zf + 0.14));
+
+    // grade levadiça erguida: só as pontas aparecem no alto do arco
+    for (let i = 0; i < 7; i++) {
+        B.box('iron', 0.11, 2.5, 0.11, -1.8 + i * 0.6, 4.9, zf - 0.8);
+        B.addUV('iron', xf(lathe([[0, 0], [0.1, 0.26], [0.055, 0.3]], 4, { tex: 1, flat: true }), -1.8 + i * 0.6, 3.38, zf - 0.8));
+    }
+    for (const y of [4.0, 4.8, 5.6]) B.box('iron', 4.2, 0.1, 0.09, 0, y, zf - 0.8);
+
+    // porta dupla de carvalho, entreaberta, com ferragens
+    for (const s of [-1, 1]) {
+        const ry = s * 0.5;
+        const c = Math.cos(ry);
+        const n = Math.sin(ry);
+        const at = (u, y, w) => [s * 2.1 - s * c * u + n * w, y, zb + 1.7 + Math.abs(n) * u + c * w];
+        B.box('wood', 2.1, 5.2, 0.16, ...at(1.05, 2.6, 0), ry);
+        for (const y of [0.9, 2.6, 4.3]) B.box('iron', 1.9, 0.16, 0.22, ...at(1.0, y, 0), ry);
+        B.addUV('gold', xf(lathe([[0, 0], [0.11, 0.04], [0.11, 0.16], [0, 0.2]], 8, { tex: 1 }), ...at(1.85, 2.2, 0.16), ry, Math.PI / 2));
+    }
+    // luz quente no fundo da passagem
     B.lamp(0, 3.2, zb + 2.4, 2.4, 0xffa040);
     R.gate = { x: 0, z: zf, zBack: zb, width: arch.w, height: arch.h };
 }
@@ -672,207 +819,167 @@ function starShape(r1, r0, points) {
     return s;
 }
 
-/** Salão nobre: quatro vitrais altos, contrafortes com pináculos, trapeiras e chaminés. */
-function greatHall(B) {
-    const cx = -6.5;
-    const cz = -2;
-    const L = 17;
-    const W = 10;
-    const H = 13;
-    const t = 1.2;
-    const RH = 7.2;
-    const wins = [-5.4, -1.8, 1.8, 5.4].map((x, i) => ({ x, y: 6.2, w: 1.7, h: 6.0, kind: 'gothic', tex: 'stained', seed: 0.3 + i * 0.07 }));
-    const low = [-5.4, -1.8, 5.4].map((x) => ({ x, y: 2.2, w: 0.9, h: 2.2, kind: 'gothic', tex: 'lattice' }));
-    B.slab('stone', L, H + 1, t, [...wins, ...low, { x: 1.8, y: 1, w: 1.7, h: 3.4, kind: 'gothic', frame: true }], cx, -1, cz + W / 2, 0);
-    B.box('wood', 1.7, 3.4, 0.14, cx + 1.8, 1.7, cz + W / 2 - 0.5);
-    B.slab('stone', L, H + 1, t, [-5, 0, 5].map((x) => ({ x, y: 7, w: 1.2, h: 4, kind: 'gothic', tex: 'stained' })), cx, -1, cz - W / 2, Math.PI);
-    // empenas (a oeste, com janela alta; a leste, cega — encosta na menagem)
-    B.slab('stone', W - 0.01, H + 1, t, [{ x: 0, y: 7, w: 2.0, h: 5.4, kind: 'gothic', tex: 'stained', seed: 0.42 },
-        { x: 0, y: 15.4, w: 1.2, h: 1.2, kind: 'round', tex: 'rose', seed: 0.6 }], cx - L / 2, -1, cz, -Math.PI / 2, { gable: RH });
-    B.slab('stone', W - 0.01, H + 1, t, [], cx + L / 2, -1, cz, Math.PI / 2, { gable: RH });
-    B.gableRoof(W, RH, L + 1.2, cx, H, cz, Math.PI / 2, { over: 0.8 });
-    B.box('block', L + 0.6, 0.3, W + 0.6, cx, H - 0.25, cz);
-    // contrafortes com pináculos entre os vitrais
-    for (const x of [-8.1, -3.6, 0, 3.6, 8.1]) B.buttress(cx + x, -1, cz + W / 2, 0, 13.2, { pin: true, d: 1.25 });
-    for (const x of [-7.5, -2.5, 2.5]) B.buttress(cx + x, -1, cz - W / 2, Math.PI, 12, { d: 1.0 });
-    // trapeiras na água sul
-    const k = RH / (W / 2);
-    for (const x of [-4.6, 0, 4.6]) {
-        const dy = 2.3;
-        const zs = cz + W / 2 - dy / k;
-        B.slab('stone', 1.7, 1.5, 0.3, [{ x: 0, y: 0.25, w: 0.8, h: 1.45, kind: 'gothic', tex: 'lattice', frame: false }], cx + x, H + dy, zs + 0.5, 0, { gable: 1.1 });
-        B.box('stone', 1.7, 1.5, 1.6, cx + x, H + dy + 0.75, zs - 0.45);
-        B.gableRoof(1.7, 1.1, 2.5, cx + x, H + dy + 1.5, zs - 0.55, 0, { over: 0.22, thick: 0.14 });
-    }
-    // chaminés
-    for (const [x, z] of [[-5.5, -1.6], [3.4, -2.6]]) {
-        B.box('stone', 1.0, 4.6, 1.0, cx + x, H + RH - 0.4, cz + z);
-        B.box('block', 1.25, 0.25, 1.25, cx + x, H + RH + 1.95, cz + z);
-        B.box('block', 0.8, 0.5, 0.8, cx + x, H + RH + 2.3, cz + z);
-    }
-    B.finial(cx - L / 2 - 0.3, H + RH + 0.1, cz, 0.9);
-    // torreta em balanço (guarita) no canto sudoeste
-    const bx = cx - L / 2 - 0.1;
-    const bz = cz + W / 2 + 0.1;
-    B.addUV('stone', xf(lathe([[0.15, 7.6], [0.6, 8.6], [1.1, 9.6], [1.1, 15.2], [1.35, 15.5], [1.6, 15.42]], 14, { rRef: 1.1 }), bx, 0, bz));
-    B.addUV('slate', xf(lathe([[1.62, 15.4], [1.25, 15.9], [0.6, 17.4], [0.08, 19.4]], 8, { tex: 2.4, flat: true }), bx, 0, bz));
-    B.finial(bx, 19.3, bz, 0.6);
-    B.towerWindow(bx, bz, 1.1, 0.5, 11.6, 0.55, 1.4);
-    B.towerWindow(bx, bz, 1.1, -1.9, 12.6, 0.55, 1.4);
+/** Janelas em espiral pelo fuste de uma torre: n janelas a partir de y0, dy por janela. */
+function spiral(n, y0, dy, a0, da, opt = {}) {
+    return Array.from({ length: n }, (_, i) => ({ a: a0 + i * da, y: y0 + i * dy, w: 0.7, h: 1.8, ...opt }));
 }
 
 /**
- * Torre de menagem: fuste de 4,6 m de raio, galeria em mísulas, tambor recuado
- * com janelas, agulha facetada de 14 m e a estrela dourada no topo.
+ * Palácio: corpo nobre (15 m), frontispício com rosácea entre duas torretas e o
+ * segundo corpo (27 m), menor, com torretas penduradas nos cantos.
+ */
+function palace(B) {
+    // corpo nobre
+    const W = 25;
+    const D = 15;
+    const z = -4.5;
+    const H = 16;
+    const zf = z + D / 2;
+    const royal = (x, y, h, seed, w = 1.5) => ({ x, y, w, h, kind: 'gothic', tex: 'royal', seed });
+    B.slab('stone', W, H, 1.1, [-10.2, -7.4, 7.4, 10.2].flatMap((x, i) => [royal(x, 8.6, 5.0, 0.26 + i * 0.05), { x, y: 3.4, w: 1.0, h: 2.6, kind: 'gothic', tex: 'lattice' }]), 0, 0, zf, 0);
+    B.slab('stone', W, H, 1.1, [-9, -4.5, 0, 4.5, 9].map((x, i) => royal(x, 7.6, 5.0, 0.4 + i * 0.05)), 0, 0, z - D / 2, Math.PI);
+    for (const s of [-1, 1]) B.slab('stone', D - 0.02, H, 1.1, [-4.4, 0, 4.4].map((x, i) => royal(x, 8.0, 5.0, 0.35 + i * 0.06)), s * W / 2, 0, z, s * Math.PI / 2);
+    B.box('block', W + 0.4, 0.3, D + 0.4, 0, 7.4, z);
+    B.box('block', W - 0.6, 0.3, D - 0.6, 0, H - 0.1, z);
+    B.battlement(W, D, 0, H + 0.1, z);
+    for (const x of [-8.8, 8.8]) B.buttress(x, 0, zf, 0, 13.4, { pin: true, w: 0.8, d: 0.9 });
+
+    // frontispício: rosácea e três lancetas sob uma empena íngreme
+    const FH = 21.5;
+    const fz = 7.2;
+    const FW = 9.4;
+    const GH = 8.2;
+    B.slab('stone', FW, FH, 1.2, [
+        { x: 0, y: 17.0, w: 4.6, h: 4.6, kind: 'round', tex: 'rose', seed: 0.42 },
+        ...[-2.7, 0, 2.7].map((x, i) => royal(x, 9.4, 6.4, 0.3 + i * 0.04, 1.7)),
+        { x: 0, y: 23.4, w: 1.1, h: 2.6, kind: 'gothic', tex: 'lattice', seed: 0.6 }
+    ], 0, 0, fz, 0, { gable: GH });
+    for (const s of [-1, 1]) B.box('stone', 1.0, FH, fz - zf + 4, s * (FW / 2 - 0.5), FH / 2, (fz + zf) / 2 - 1.6);
+    B.gableRoof(FW, GH, fz + 3.6, 0, FH, fz / 2 - 1.8, 0, { over: 0.7 });
+    B.box('block', FW + 0.3, 0.3, 0.5, 0, 16.4, fz + 0.1);
+    B.finial(0, FH + GH + 0.1, fz + 0.1, 1.25);
+    for (const s of [-1, 1]) {
+        B.tower({ x: s * 5.5, z: fz - 0.5, r: 1.35, h: 25, roof: 9, segs: 18, finialScale: 0.8, windows: spiral(4, 9.5, 3.7, s * 0.55, -s * 0.25, { w: 0.6, h: 1.6 }) });
+        // cantos do corpo nobre
+        B.tower({ x: s * 12.4, z: zf - 0.2, r: 2.0, h: 21, roof: 10, segs: 22, finialScale: 0.9, flag: s < 0, windows: spiral(4, 9, 2.9, s * 0.9, -s * 0.55) });
+        B.tower({ x: s * 12.2, z: z - D / 2 + 0.4, r: 1.8, h: s < 0 ? 27 : 23.5, roof: 9.4, segs: 20, finialScale: 0.85, windows: spiral(4, 9, 3.6, s * 1.4, s * 0.5) });
+    }
+
+    // segundo corpo
+    const W2 = 15.5;
+    const D2 = 11;
+    const z2 = -5.8;
+    const H2 = 12;
+    const f2 = z2 + D2 / 2;
+    B.slab('stone', W2, H2, 0.9, [-5.8, 5.8].map((x, i) => royal(x, 4.6, 5.2, 0.5 + i * 0.06)), 0, H, f2, 0);
+    B.slab('stone', W2, H2, 0.9, [-4.6, 0, 4.6].map((x, i) => royal(x, 4.2, 5.0, 0.52 + i * 0.05)), 0, H, z2 - D2 / 2, Math.PI);
+    for (const s of [-1, 1]) B.slab('stone', D2 - 0.02, H2, 0.9, [-2.8, 2.8].map((x, i) => royal(x, 4.4, 5.0, 0.5 + i * 0.07)), s * W2 / 2, H, z2, s * Math.PI / 2);
+    B.box('block', W2 + 0.7, 0.4, D2 + 0.7, 0, H + H2 - 0.2, z2);
+    B.hipRoof(W2, D2, 8.4, 0, H + H2, z2);
+    for (const s of [-1, 1]) {
+        B.dormer(s * 5.2, H + H2 + 1.7, f2 - 0.55, 0, 1.15, 0.62);
+        B.dormer(s * (W2 / 2 - 0.9), H + H2 + 1.9, z2 - 0.4, s * Math.PI / 2, 1.1, 0.66);
+        B.tower({ x: s * (W2 / 2), z: f2, r: 1.25, h: 31.5, base: 21, hang: true, roof: 8.2, segs: 16, finialScale: 0.7, corbels: false, windows: spiral(2, 23.2, 4, s * 0.6, -s * 0.5, { w: 0.55, h: 1.6 }) });
+        B.tower({ x: s * (W2 / 2 - 0.3), z: z2 - D2 / 2, r: 1.25, h: 33, base: 21, hang: true, roof: 8.2, segs: 16, finialScale: 0.7, corbels: false, windows: spiral(2, 24, 4, s * 2.2, s * 0.5, { w: 0.55, h: 1.6 }) });
+    }
+}
+
+/**
+ * Menagem: fuste que abre em galeria ameada (47 m), tambor de janelas altas, agulha de
+ * 17 m e a estrela. Em volta dela sobem as torres menores que dão o contorno em leque.
  */
 function donjon(B, R) {
-    const x = 8.5;
-    const z = -7;
-    const r = 4.6;
-    B.addUV('stone', xf(lathe([[r * 1.24, -6], [r * 1.08, 1], [r, 2.4], [r, 28.6], [r + 1.1, 30.4], [r + 1.1, 31.4], [r + 0.72, 31.4], [r + 0.72, 30.5], [0, 30.5]], 36, { rRef: r }), x, 0, z));
-    for (const yy of [2.4, 12.2, 21.4, 27.6]) {
-        B.addUV('block', xf(lathe([[r + 0.02, yy], [r + 0.22, yy + 0.08], [r + 0.22, yy + 0.32], [r + 0.02, yy + 0.42]], 36, { rRef: r }), x, 0, z));
+    const x = 0;
+    const z = -6.4;
+    const r = 4.0;
+    const y0 = 26;
+    const g = 46;
+    B.addUV('stone', xf(lathe([[r, y0], [r, g - 4.2], [r + 0.35, g - 3.4], [r + 1.05, g - 1.2], [r + 1.05, g], [r + 0.7, g], [r + 0.7, g - 0.9], [0, g - 0.9]], 36, { rRef: r }), x, 0, z));
+    for (const yy of [35.6, g - 4.6]) {
+        B.addUV('block', xf(lathe([[r + 0.02, yy], [r + 0.2, yy + 0.08], [r + 0.2, yy + 0.32], [r + 0.02, yy + 0.42]], 36, { rRef: r }), x, 0, z));
     }
-    B.corbelRing(x, z, r + 0.55, 28.9, { h: 1.0, d: 0.9, pitch: 0.9 });
-    B.merlonRing(x, z, r + 0.91, 31.4, { h: 1.0, pitch: 1.8 });
-    // tambor recuado
-    const r2 = 3.5;
-    B.addUV('stone', xf(lathe([[r2, 30.5], [r2, 36.4], [r2 + 0.45, 37.0], [r2 + 0.45, 37.3], [r2 + 1.0, 37.16]], 30, { rRef: r2 }), x, 0, z));
-    B.corbelRing(x, z, r2 + 0.25, 36.3, { h: 0.6, d: 0.5 });
-    B.addUV('slate', xf(lathe([[r2 + 1.05, 37.14], [r2 + 0.5, 37.9], [r2 * 0.62, 41.4], [r2 * 0.3, 46.4], [0.14, 51.4]], 12, { tex: 2.4, flat: true, rRef: r2 }), x, 0, z, 0.13));
-    // lucarnas na agulha (quatro)
+    B.addUV('gold', xf(lathe([[r + 1.04, g - 1.05], [r + 1.17, g - 0.98], [r + 1.17, g - 0.8], [r + 1.04, g - 0.74]], 36, { tex: 1 }), x, 0, z));
+    B.corbelRing(x, z, r + 0.6, g - 2.5, { h: 1.1, d: 0.9, pitch: 0.95 });
+    B.merlonRing(x, z, r + 0.87, g, { h: 1.0, pitch: 1.75 });
+    // tambor recuado, com coroa de janelas altas
+    const r2 = 3.05;
+    const t2 = 53;
+    B.addUV('stone', xf(lathe([[r2, g - 0.9], [r2, t2 - 1], [r2 + 0.5, t2 - 0.3], [r2 + 0.5, t2], [r2 + 0.75, t2 + 0.02]], 30, { rRef: r2 }), x, 0, z));
+    B.corbelRing(x, z, r2 + 0.3, t2 - 0.95, { h: 0.55, d: 0.45, pitch: 0.8 });
+    for (let i = 0; i < 8; i++) B.towerWindow(x, z, r2, i * (TAU / 8), g + 1.4, 0.95, 3.4, 'royal', 0.72 + (i % 4) * 0.03);
+    const top = B.cone(x, t2 + 0.04, z, r2, 17, { segs: 28, finial: 1.6 });
     for (let i = 0; i < 4; i++) {
-        const a = i * (TAU / 4) + 0.5;
-        const rr = 3.5;
-        B.slab('stone', 1.0, 1.0, 0.4, [{ x: 0, y: 0.15, w: 0.5, h: 1.05, kind: 'gothic', tex: 'lattice', frame: false, seed: 0.75 }],
-            x + Math.sin(a) * rr, 39.0, z + Math.cos(a) * rr, a, { gable: 0.7 });
-        B.box('stone', 1.0, 1.0, 1.3, x + Math.sin(a) * (rr - 0.8), 39.5, z + Math.cos(a) * (rr - 0.8), a);
-        B.gableRoof(1.0, 0.7, 1.9, x + Math.sin(a) * (rr - 0.75), 40.0, z + Math.cos(a) * (rr - 0.75), a, { over: 0.16, thick: 0.1 });
+        const a = i * (TAU / 4) + TAU / 8;
+        B.dormer(x + Math.sin(a) * 3.3, t2 + 2.1, z + Math.cos(a) * 3.3, a, 0.8, 0.8);
     }
-    // janelas em espiral pelo fuste + coroa de janelas no tambor
-    const rnd = seeded(5);
-    for (let i = 0; i < 13; i++) {
-        const a = 0.25 + i * 0.83;
-        const y = 4.6 + i * 1.82;
-        B.towerWindow(x, z, r, a, y, 0.9, 2.1, i % 4 === 2 ? 'stained' : 'lattice', 0.15 + rnd() * 0.7);
-    }
-    for (let i = 0; i < 8; i++) B.towerWindow(x, z, r2, i * (TAU / 8) + 0.2, 32.4, 0.9, 2.6, i % 2 ? 'lattice' : 'stained', 0.55 + rnd() * 0.3);
-    const top = B.finial(x, 51.3, z, 1.5);
     R.star.set(x, top + 0.9, z);
     B.flag(x, top - 1.6, z, { pole: 0.4, len: 3.4, hgt: 1.6 });
-    // torre da escada, colada à menagem e mais alta que a galeria
-    const a = 2.25;
-    const sx = x + Math.sin(a) * (r + 0.7);
-    const sz = z + Math.cos(a) * (r + 0.7);
-    B.tower({
-        x: sx, z: sz, r: 1.55, h: 38.2, roof: 5.4, facets: 8, segs: 18, corbels: false, finialScale: 0.7,
-        windows: [8, 14, 20, 26, 32, 36].map((y, i) => ({ a: a + (i % 2 ? 0.7 : -0.5), y, w: 0.5, h: 1.3 }))
-    });
-    R.donjon = { x, z, r, top: top + 0.9, gallery: 31.4 };
-}
-
-/** Torre da Lua: esguia, com lanterna envidraçada em balanço e agulha fina. */
-function moonTower(B, R) {
-    const x = -17.5;
-    const z = -9;
-    const r = 2.5;
-    B.addUV('stone', xf(lathe([[r * 1.24, -6], [r * 1.08, 1], [r, 2.2], [r, 23.2], [r + 0.9, 25.0], [r + 0.9, 29.2], [r + 1.2, 29.6], [r + 1.2, 29.8], [r + 1.7, 29.66]], 28, { rRef: r }), x, 0, z));
-    for (const yy of [2.2, 11.4, 20.4]) {
-        B.addUV('block', xf(lathe([[r + 0.02, yy], [r + 0.2, yy + 0.08], [r + 0.2, yy + 0.3], [r + 0.02, yy + 0.4]], 28, { rRef: r }), x, 0, z));
+    // janelas do fuste: três fiadas voltadas para fora, defasadas
+    const rnd = seeded(5);
+    for (const [yy, a0] of [[31.4, 0.42], [37.2, 0], [31.4, 0.42 + Math.PI], [37.2, Math.PI]]) {
+        for (let i = -1; i <= 1; i++) B.towerWindow(x, z, r, a0 + i * 0.84, yy, 0.95, 2.5, i ? 'lattice' : 'royal', 0.6 + rnd() * 0.3);
     }
-    B.corbelRing(x, z, r + 0.45, 23.6, { h: 0.9, d: 0.8, pitch: 0.85 });
-    B.addUV('slate', xf(lathe([[r + 1.75, 29.64], [r + 1.1, 30.4], [r * 0.7, 33.4], [r * 0.3, 37.2], [0.1, 40.6]], 10, { tex: 2.4, flat: true, rRef: r }), x, 0, z));
-    for (let i = 0; i < 8; i++) B.towerWindow(x, z, r + 0.9, i * (TAU / 8), 25.6, 1.0, 3.0, i % 2 ? 'stained' : 'lattice', 0.35 + i * 0.05);
-    const rnd = seeded(8);
-    for (let i = 0; i < 8; i++) B.towerWindow(x, z, r, 0.9 + i * 1.1, 4.4 + i * 2.25, 0.7, 1.8, 'lattice', 0.2 + rnd() * 0.6);
-    const top = B.finial(x, 40.5, z, 1.1);
-    B.flag(x, top - 0.3, z, { len: 2.6, hgt: 1.25 });
-    R.moonTower = { x, z, r, top };
+
+    const polar = (a, d) => ({ x: x + Math.sin(a) * d, z: z + Math.cos(a) * d });
+    // torretas penduradas na menagem
+    B.tower({ ...polar(0.98, r + 0.55), r: 1.15, base: 36.5, hang: true, h: 44.8, roof: 7.6, segs: 16, corbels: false, finialScale: 0.7, windows: spiral(2, 38, 3.4, 0.9, -0.5, { w: 0.5, h: 1.5 }) });
+    B.tower({ ...polar(-0.98, r + 0.55), r: 1.25, base: 32.5, hang: true, h: 41, roof: 8, segs: 16, corbels: false, finialScale: 0.7, windows: spiral(2, 34, 3.4, -0.9, 0.5, { w: 0.5, h: 1.5 }) });
+    // torres-irmãs, encostadas ao fuste e em alturas diferentes
+    B.tower({ ...polar(-1.95, r + 1.2), r: 1.75, base: 27, h: 49.5, roof: 11, segs: 20, flag: true, windows: spiral(5, 36, 2.5, -1.4, 0.4, { w: 0.6, h: 1.7 }) });
+    B.tower({ ...polar(2.05, r + 1.1), r: 1.5, base: 27, h: 45, roof: 9.6, segs: 18, finialScale: 0.8, windows: spiral(4, 34.5, 2.5, 1.5, -0.4, { w: 0.55, h: 1.6 }) });
+    // torres laterais altas, com galeria
+    B.tower({ x: -10.3, z: -7.2, r: 2.25, base: 16, h: 36.5, roof: 12, flag: true, windows: [...spiral(5, 19, 2.6, -0.2, -0.5), ...spiral(4, 33, 0, -0.6, 0.6, { w: 0.65, h: 1.7 })] });
+    B.tower({ x: 10.4, z: -6.6, r: 2.05, base: 16, h: 32, roof: 11, flag: true, windows: [...spiral(4, 19, 2.6, 0.2, 0.5), ...spiral(3, 28.6, 0, 0, 0.6, { w: 0.65, h: 1.7 })] });
+    B.tower({ x: -11.2, z: -4.2, r: 1.0, base: 24, hang: true, h: 30.5, roof: 6.6, segs: 14, corbels: false, finialScale: 0.6, windows: spiral(1, 26.4, 0, -0.4, 0, { w: 0.5, h: 1.5 }) });
+    R.donjon = { x, z, r, top: top + 0.9, gallery: g };
 }
 
 /**
- * Ponte alta entre a Torre da Lua e a menagem: um único arco abatido,
+ * Passadiço entre uma torre lateral e o segundo corpo: um arco abatido,
  *   intradorso y(u) = y_imp + f·(1 − (2u/L)²)        (parábola, flecha f)
- * com parapeito ameado dos dois lados.
  */
-function skyBridge(B) {
-    const x0 = -15.3;
-    const x1 = 4.2;
-    const z = -8.2;
+function skyBridge(B, x0, x1, z, deck) {
     const L = x1 - x0;
     const cx = (x0 + x1) / 2;
-    const deck = 24.2;
     const s = new THREE.Shape();
-    s.moveTo(-L / 2, 17.2);
-    const n = 18;
-    for (let i = 1; i <= n; i++) {
-        const u = -L / 2 + (i / n) * L;
-        s.lineTo(u, 17.2 + 5.6 * (1 - Math.pow((2 * u) / L, 2)));
+    s.moveTo(-L / 2, deck - 3.4);
+    for (let i = 1; i <= 12; i++) {
+        const u = -L / 2 + (i / 12) * L;
+        s.lineTo(u, deck - 3.4 + 2.5 * (1 - Math.pow((2 * u) / L, 2)));
     }
     s.lineTo(L / 2, deck);
     s.lineTo(-L / 2, deck);
     s.closePath();
-    const g = new THREE.ExtrudeGeometry(s, { depth: 1.7, bevelEnabled: false });
-    g.translate(0, 0, -0.85);
+    const g = new THREE.ExtrudeGeometry(s, { depth: 1.5, bevelEnabled: false });
+    g.translate(0, 0, -0.75);
     B.add('stone', xf(g, cx, 0, z));
-    B.box('block', L, 0.2, 2.1, cx, deck + 0.02, z);
-    for (const sgn of [-1, 1]) {
-        B.box('stone', L, 0.85, 0.28, cx, deck + 0.5, z + sgn * 0.9);
-        const nm = Math.floor(L / 1.5);
-        for (let i = 0; i < nm; i++) {
-            B.box('stone', 0.75, 0.55, 0.28, x0 + (i + 0.5) * (L / nm), deck + 1.2, z + sgn * 0.9);
-        }
-    }
-    B.lamp(cx, deck + 1.4, z, 1.1, 0xffb060);
+    for (const sgn of [-1, 1]) B.box('stone', L, 0.8, 0.24, cx, deck + 0.4, z + sgn * 0.72);
 }
 
-/** Capela: rosácea na empena sul, lancetas, abside de meia-volta e agulha (flecha). */
-function chapel(B) {
-    const cx = 14.6;
-    const cz = 9.2;
+/** Ala lateral: nave com rosácea, lancetas, telhado azul e flecha. `s` = lado (−1 oeste, +1 leste). */
+function wing(B, s) {
+    const cx = s * 15;
+    const cz = 9;
     const W = 6.4;
-    const L = 11;
-    const H = 8.6;
-    const RH = 5.2;
-    B.slab('stone', W, H + 1, 1.0, [{ x: 0, y: 5.4, w: 3.0, h: 3.0, kind: 'round', tex: 'rose', seed: 0.5 },
-        { x: 0, y: 1, w: 1.5, h: 2.9, kind: 'gothic', frame: true }], cx, -1, cz + L / 2, 0, { gable: RH });
-    B.box('wood', 1.5, 2.9, 0.12, cx, 1.45, cz + L / 2 - 0.45);
-    B.slab('stone', W, H + 1, 1.0, [], cx, -1, cz - L / 2, Math.PI, { gable: RH });
-    for (const s of [-1, 1]) {
-        B.slab('stone', L - 0.01, H + 1, 1.0, [-3.3, 0, 3.3].map((x, i) => ({ x, y: 3.4, w: 1.0, h: 4.0, kind: 'gothic', tex: 'stained', seed: 0.45 + i * 0.05 })),
-            cx + s * W / 2, -1, cz, s * Math.PI / 2);
-        for (const u of [-5.2, -1.65, 1.65, 5.2]) B.buttress(cx + s * W / 2, -1, cz + u, s * Math.PI / 2, 8.8, { w: 0.8, d: 0.95, pin: Math.abs(u) > 4 });
+    const L = 10.5;
+    const H = 9.2;
+    const RH = 6.4;
+    B.slab('stone', W, H, 0.9, [{ x: 0, y: 5.6, w: 3.0, h: 3.0, kind: 'round', tex: 'rose', seed: 0.3 },
+        { x: 0, y: 0.2, w: 1.6, h: 3.4, kind: 'gothic', frame: true }], cx, 0, cz + L / 2, 0, { gable: RH });
+    B.box('wood', 1.6, 3.4, 0.12, cx, 1.7, cz + L / 2 - 0.45);
+    B.slab('stone', W, H, 0.9, [], cx, 0, cz - L / 2, Math.PI, { gable: RH });
+    for (const k of [-1, 1]) {
+        B.slab('stone', L - 0.01, H, 0.9, [-3.2, 0, 3.2].map((x, i) => ({ x, y: 3.4, w: 1.1, h: 4.4, kind: 'gothic', tex: 'stained', seed: 0.25 + i * 0.05 })), cx + k * W / 2, 0, cz, k * Math.PI / 2);
+        for (const u of [-1.6, 1.6]) B.buttress(cx + k * W / 2, 0, cz + u, k * Math.PI / 2, 8.4, { w: 0.7, d: 0.8 });
+        B.pinnacle(cx + k * (W / 2 - 0.1), H - 0.4, cz + L / 2 - 0.2, 1.15);
     }
     B.gableRoof(W, RH, L + 0.9, cx, H, cz, 0, { over: 0.6 });
-    // abside: meio cilindro + meia cúpula facetada
-    B.addUV('stone', xf(lathe([[3.1, -1], [3.1, 6.6], [3.4, 6.9], [3.6, 6.84]], 14, { phiStart: Math.PI / 2, phiLength: Math.PI, rRef: 3.1 }), cx, 0, cz - L / 2));
-    B.addUV('slate', xf(lathe([[3.65, 6.82], [3.2, 7.4], [1.8, 9.6], [0.1, 11.4]], 6, { tex: 2.4, flat: true, phiStart: Math.PI / 2, phiLength: Math.PI }), cx, 0, cz - L / 2));
-    for (const a of [Math.PI * 0.75, Math.PI, Math.PI * 1.25]) B.towerWindow(cx, cz - L / 2, 3.1, a, 2.6, 0.8, 3.0, 'stained', 0.5);
     // flecha sobre a cumeeira
-    B.addUV('block', xf(lathe([[0.75, 0], [0.75, 1.5], [0.95, 1.6], [0.95, 1.8]], 8, { tex: 1.5, flat: true }), cx, H + RH - 0.6, cz + 1.5, Math.PI / 8));
-    B.addUV('slate', xf(lathe([[1.0, 0], [0.7, 0.5], [0.3, 3.4], [0.05, 6.8]], 8, { tex: 2.2, flat: true }), cx, H + RH + 1.15, cz + 1.5, Math.PI / 8));
-    B.finial(cx, H + RH + 7.9, cz + 1.5, 0.7);
-    B.pinnacle(cx, H + RH - 0.1, cz + L / 2 - 0.4, 0.7);
-}
-
-/** Casa da guarda (ala oeste): pedra, empena e chaminé, janelas pequenas acesas. */
-function guardHouse(B) {
-    const cx = -16.6;
-    const cz = 10.4;
-    const W = 7;
-    const L = 8.4;
-    const H = 5.6;
-    const RH = 3.9;
-    B.slab('stone', W, H + 1, 0.8, [{ x: -1.6, y: 2.4, w: 0.9, h: 1.7, kind: 'gothic', tex: 'lattice' }, { x: 1.6, y: 2.4, w: 0.9, h: 1.7, kind: 'gothic', tex: 'lattice' },
-        { x: 0, y: 5.6, w: 0.8, h: 1.5, kind: 'gothic', tex: 'lattice' }], cx, -1, cz + L / 2, 0, { gable: RH });
-    B.slab('stone', W, H + 1, 0.8, [], cx, -1, cz - L / 2, Math.PI, { gable: RH });
-    B.slab('stone', L - 0.01, H + 1, 0.8, [{ x: -2, y: 2.4, w: 0.9, h: 1.7, kind: 'gothic', tex: 'lattice' }, { x: 1.6, y: 1, w: 1.3, h: 2.6, kind: 'gothic' }], cx + W / 2, -1, cz, Math.PI / 2);
-    B.box('wood', 1.3, 2.6, 0.1, cx + W / 2 - 0.35, 1.3, cz + 1.6, Math.PI / 2);
-    B.slab('stone', L - 0.01, H + 1, 0.8, [], cx - W / 2, -1, cz, -Math.PI / 2);
-    B.gableRoof(W, RH, L + 0.8, cx, H, cz, 0, { over: 0.5, thick: 0.22 });
-    B.box('stone', 0.9, 3.4, 0.9, cx - 1.8, H + RH - 0.6, cz - 1.5);
-    B.box('block', 1.1, 0.2, 1.1, cx - 1.8, H + RH + 1.15, cz - 1.5);
-    B.lamp(cx + W / 2 + 0.5, 3.1, cz + 0.2, 1.2, 0xffa448);
+    const fz = cz + 0.6;
+    B.addUV('stone', xf(lathe([[0.85, -0.9], [0.85, 2.0], [1.1, 2.2], [1.1, 2.4]], 14, { tex: 1.5 }), cx, H + RH, fz));
+    for (let i = 0; i < 4; i++) B.towerWindow(cx, fz, 0.85, i * (TAU / 4), H + RH + 0.35, 0.45, 1.3, 'lattice', 0.35);
+    B.cone(cx, H + RH + 2.4, fz, 0.8, s < 0 ? 7.4 : 8.6, { segs: 14, finial: 0.7 });
+    B.finial(cx, H + RH + 0.1, cz + L / 2 + 0.1, 0.8);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -880,66 +987,55 @@ function guardHouse(B) {
 // ═══════════════════════════════════════════════════════════════════════════
 
 /**
- * @param {{ tier: string }} o
- * @returns {{ group, glass, flagTime, lamps, anchors, ready, setGlow(k), update(t) }}
- *   anchors (coordenadas locais do castelo): star, donjon, moonTower, gate
+ * @returns {{ group, glass, flagTime, lamps, anchors, setGlow(k), update(t) }}
+ *   anchors (coordenadas locais do castelo): star, donjon, gate
  */
-export function createCastle({ tier = 'high' } = {}) {
+export function createCastle() {
     const B = new Builder(31);
-    const R = { star: new THREE.Vector3(), gate: null, donjon: null, moonTower: null };
+    const R = { star: new THREE.Vector3(), gate: null, donjon: null };
 
-    // --- muralha: polígono irregular com torres nos vértices ---
-    const T = [
-        { x: -21, z: 19, r: 3.0, h: 12.6, roof: 6.6, flag: true },
-        { x: 19.5, z: 20, r: 3.4, h: 11.2, roof: 0, flag: true },
-        { x: 26, z: 5, r: 2.6, h: 13.2, roof: 6.0 },
-        { x: 22, z: -13.5, r: 3.0, h: 15.6, roof: 7.6, flag: true },
-        { x: 5.5, z: -23.5, r: 2.7, h: 11.6, roof: 0 },
-        { x: -15, z: -20.5, r: 3.2, h: 14.2, roof: 7.0 },
-        { x: -26, z: -4, r: 2.8, h: 16.8, roof: 8.2, flag: true }
-    ];
+    // --- muralha: torres nos vértices, lanços entre elas (o portão fica entre as torretas) ---
     const rnd = seeded(3);
-    for (const t of T) {
+    for (const t of WALL) {
         const out = Math.atan2(t.x, t.z);
-        const windows = [
-            { a: out + 0.5, y: 4.8 }, { a: out - 0.6, y: 7.4 }, { a: out + 0.1, y: t.h - 3.6, w: 0.7, h: 1.6 },
-            { a: out + Math.PI * 0.9, y: 8.6 }
-        ].map((w) => ({ ...w, seed: 0.1 + rnd() * 0.8 }));
-        B.tower({ ...t, windows, facets: 10 + ((t.r * 10) % 3 | 0) });
+        const windows = (t.gate
+            ? [{ a: Math.sign(t.x) * 0.45, y: 5.2 }, { a: Math.sign(t.x) * 0.2, y: 9.2 }, { a: Math.sign(t.x) * 0.8, y: 12.0 }]
+            : [{ a: out + 0.5, y: 4.8 }, { a: out - 0.6, y: 7.4 }, { a: out + 0.1, y: t.h - 3.6, w: 0.7, h: 1.6 }, { a: out + Math.PI * 0.9, y: 8.6 }]
+        ).map((w) => ({ ...w, seed: 0.08 + rnd() * 0.5 }));
+        B.tower({ ...t, windows, mat: t.gate ? 'stone' : 'rampart' });
     }
-    const gl = { x: -5.7, z: 26.3 };
-    const gr = { x: 5.7, z: 26.3 };
-    const loop = [[T[0], gl], [gr, T[1]], [T[1], T[2]], [T[2], T[3]], [T[3], T[4]], [T[4], T[5]], [T[5], T[6]], [T[6], T[0]]];
-    for (const [a, b] of loop) {
+    for (let i = 0; i < WALL.length; i++) {
+        const a = WALL[i];
+        const b = WALL[(i + 1) % WALL.length];
+        if (a.gate && b.gate) continue;
         // encurta o lanço para morrer dentro das torres
         const dx = b.x - a.x;
         const dz = b.z - a.z;
         const len = Math.hypot(dx, dz);
-        const ra = (a.r ?? 2.3) * 0.6;
-        const rb = (b.r ?? 2.3) * 0.6;
-        curtain(B, a.x + (dx / len) * ra, a.z + (dz / len) * ra, b.x - (dx / len) * rb, b.z - (dz / len) * rb);
+        const ra = a.r * 0.6;
+        const rb = b.r * 0.6;
+        curtain(B, a.x + (dx / len) * ra, a.z + (dz / len) * ra, b.x - (dx / len) * rb, b.z - (dz / len) * rb, { h: 6.8 });
     }
-    // braseiros no adarve
-    for (const t of [T[1], T[4]]) B.lamp(t.x, t.h + 1.3, t.z, 1.6, 0xff8a30);
 
     gatehouse(B, R);
-    greatHall(B);
+    palace(B);
     donjon(B, R);
-    moonTower(B, R);
-    skyBridge(B);
-    chapel(B);
-    guardHouse(B);
+    skyBridge(B, -8.6, -5.4, -7.2, 30.5);
+    skyBridge(B, 5.4, 8.8, -6.6, 30);
+    wing(B, -1);
+    wing(B, 1);
 
     // --- materiais e malhas fundidas ---
-    const mats = makeMaterials();
-    const scales = { stone: 3.2, block: 2.6, slate: 2.4, wood: 2, gold: 1, iron: 1, dark: 1 };
+    const wash = createWash();
+    const mats = makeMaterials(wash);
+    const scales = { stone: 3.2, rampart: 3.2, block: 2.6, slate: 4.2, wood: 2, gold: 1, iron: 1, dark: 1 };
     const geos = B.merged(scales);
     const group = new THREE.Group();
     group.name = 'castelo';
     for (const [key, geo] of Object.entries(geos)) {
         const mesh = new THREE.Mesh(geo, mats[key]);
         mesh.name = `castelo:${key}`;
-        mesh.castShadow = key !== 'dark';
+        mesh.castShadow = key !== 'dark' && key !== 'iron';
         mesh.receiveShadow = true;
         group.add(mesh);
     }
@@ -956,7 +1052,7 @@ export function createCastle({ tier = 'high' } = {}) {
     group.add(flags.mesh);
 
     // --- estrela do topo (malha própria: acende quando a fada a toca) ---
-    const starGeo = new THREE.ExtrudeGeometry(starShape(1.25, 0.5, 8), { depth: 0.22, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 1 });
+    const starGeo = new THREE.ExtrudeGeometry(starShape(1.35, 0.54, 8), { depth: 0.22, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 1 });
     starGeo.translate(0, 0, -0.11);
     const starMat = new THREE.MeshStandardMaterial({ color: 0xf2c45a, metalness: 1, roughness: 0.22, emissive: 0xffd27a, emissiveIntensity: 0.06 });
     const star = new THREE.Mesh(starGeo, starMat);
@@ -964,38 +1060,15 @@ export function createCastle({ tier = 'high' } = {}) {
     star.name = 'castelo:estrela';
     group.add(star);
 
-    // --- portão de ferro e porta de madeira (glTF fotogramétrico) ---
-    const ready = Promise.all([
-        tier === 'low' ? null : loadModel('large_iron_gate', { width: R.gate.width + 0.2 }),
-        loadModel('large_castle_door', { width: R.gate.width + 0.1 })
-    ]).then(([gate, door]) => {
-        for (const m of [gate, door]) {
-            m?.traverse((o) => {
-                if (o.isMesh) {
-                    o.castShadow = false;
-                    o.receiveShadow = true;
-                }
-            });
-        }
-        if (gate) {
-            gate.position.set(0, 0.02, R.gate.z - 0.75);
-            group.add(gate);
-        }
-        if (door) {
-            door.position.set(0, 0.02, R.gate.zBack + 0.8);
-            group.add(door);
-        }
-    });
-
     return {
         group,
         star,
         lamps: B.lamps,
         anchors: R,
-        ready,
-        /** k ∈ [0, 1]: fração de janelas acesas. */
+        /** k ∈ [0, 1]: fração de janelas acesas; os holofotes entram com k². */
         setGlow(k) {
             glassMat.uniforms.uGlow.value = k;
+            wash.uWash.value = k * k;
         },
         /** Brilho da estrela do topo (0 apagada … 1 acesa). */
         setStar(k) {
@@ -1004,6 +1077,7 @@ export function createCastle({ tier = 'high' } = {}) {
         update(t) {
             flags.time.value = t;
             glassMat.uniforms.uTime.value = t;
+            wash.uTime.value = t;
             star.rotation.y = t * 0.4;
         }
     };
@@ -1151,7 +1225,7 @@ export function createHamlet(houses) {
             B.lamp(tx, ty + h + rh + 2.2, tz + 1.7, 1.2, 0xffb860);
         }
     }
-    const mats = makeMaterials();
+    const mats = hamletMaterials();
     const geos = B.merged({ plaster: 3, tile: 2.2, wood: 2, block: 2.6, stone: 3.2 });
     const group = new THREE.Group();
     group.name = 'aldeia';

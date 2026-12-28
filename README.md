@@ -45,20 +45,20 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 | Projeto | O que é? |
 | :--- | :--- |
 | 🚢 **[Titanic](https://diogopaulino.com.br/labs/titanic/)** | O navio em escala real, por dentro e por fora: embarque no cais 44, conveses e ambientes da 1ª à 3ª classe a pé, elevador, 2.208 pessoas a bordo, a colisão e o naufrágio na hora exata (em tempo real ou até 5×) e o destroço como está hoje |
-| ◈ **[Santos Orla 3D](https://diogopaulino.com.br/labs/santos-orla-3d/)** | Réplica da orla em escala real (7,5 km, sobre o mapa OSM/Overture) — voo aéreo, passeio a pé ou de bike pelos jardins e canais 1–7, José Menino → Ponta da Praia, e um guia da cidade com 58 pontos |
+| ◈ **[Santos Orla 3D](https://diogopaulino.com.br/labs/santos-orla-3d/)** | Réplica da orla em escala real (7,5 km, sobre o mapa OSM/Overture) — voo aéreo, passeio a pé ou de bike pelos jardins e canais 1–7, prédios da avenida desenhados a partir de fotos, José Menino → Ponta da Praia, e um guia da cidade com 58 pontos |
 | ⚓ **[Santos, 1908](https://diogopaulino.com.br/labs/santos-1908/)** | Filme 3D no navegador — o Kasato Maru atraca no Porto de Santos com 781 imigrantes japoneses |
 | ♟️ **[Xadrez](https://diogopaulino.com.br/labs/xadrez/)** | Atelier 3D — peças Staunton de marfim e ébano, reflexos e um mestre que ensina a jogar |
-| ♠ **[Poker](https://diogopaulino.com.br/labs/poker/)** | Texas Hold'em 3D contra 1 a 3 rivais de IA — potes paralelos, fichas, cartas com flip e academia |
-| 🐎 **[Rastro Vermelho](https://diogopaulino.com.br/labs/rastro-vermelho/)** | Faroeste 3D em three.js — céu físico, rochas fotogramétricas, galope por serras, cânions e pradarias |
-| ★ **[Cúpola 64](https://diogopaulino.com.br/labs/cupola-64/)** | Platformer 3D cinematográfico — Nico, câmera orbital, pulo triplo e sete estrelas no vitral |
+| ♠ **[Poker](https://diogopaulino.com.br/labs/poker/)** | Texas Hold'em hiper-realista contra 1 a 3 rivais de IA — sala renderizada em Cycles, cartas e fichas 3D, potes paralelos, dicas e academia |
+| 🐎 **[Rastro Vermelho](https://diogopaulino.com.br/labs/rastro-vermelho/)** | Faroeste 3D em three.js — céu físico, rochas fotogramétricas, galope, saltos e emboscadas por serras, cânions e pradarias |
+| ★ **[Cúpola 64](https://diogopaulino.com.br/labs/cupola-64/)** | Platformer 3D cinematográfico — pulo triplo, quique na parede, canhão e sete estrelas guiadas por bússola, com progresso salvo |
 | 🏮 **[A Menina da Lanterna](https://diogopaulino.com.br/labs/menina-da-lanterna/)** | Conto 3D hiper-realista — Clara, casas detalhadas e a última chama em Vale-da-Bruma |
 | 🫐 **[Nina](https://diogopaulino.com.br/labs/nina/)** | Vale 3D hiper-realista — a raposinha resgata filhotes, coleta amoras e monta o piquenique no ninho |
-| 🧩 **[Quimera](https://diogopaulino.com.br/labs/quimera/)** | Ateliê 3D relaxante — misture cabeça, corpo e acessórios de pirata, marinheiro, astronauta, guerreiro e outros |
-| 🏰 **[Castelo Estelar](https://diogopaulino.com.br/labs/castelo-estelar/)** | Abertura cinematográfica e passeio em 3ª pessoa — recolha 6 estrelas e reacenda o castelo, com lua, lago e fogos |
+| 🧩 **[Quimera](https://diogopaulino.com.br/labs/quimera/)** | Ateliê 3D para misturar cabeça, corpo e acessório de 14 personagens, guardar combinações e fotografar sua criação |
+| 🏰 **[Castelo Estelar](https://diogopaulino.com.br/labs/castelo-estelar/)** | Corrida 3D contra a meia-noite — pule espinheiros, atravesse sombras e leve 6 estrelas ao castelo de conto de fadas, com abertura cinematográfica e fogos |
 | 🦕 **[Jurassic](https://diogopaulino.com.br/labs/jurassic/)** | Safari 3D hiper-realista — jipe, diário de campo e dinossauros com crânios orgânicos |
-| 🪐 **[Orbis](https://diogopaulino.com.br/labs/orbis/)** | Sistema Solar 3D com órbitas reais de Kepler — posição de hoje, controle do tempo e escala real |
-| 🏍️ **[Neon Rider](https://diogopaulino.com.br/labs/neon-rider/)** | Avenida anos 80 com física de moto real — torque, marchas, ABS, néon e synthwave |
-| ⚔️ **[O Guerreiro e o Castelo](https://diogopaulino.com.br/labs/guerreiro-castelo/)** | Aventura 3D em terceira pessoa — Dico e o macaco Teco cruzam o mar até o castelo |
+| 🪐 **[Helios](https://diogopaulino.com.br/labs/helios/)** | Sistema Solar 3D com mapas da NASA e da USGS — planetas na posição de hoje, luas, eclipses e gravidade de N corpos para lançar estrelas e buracos negros |
+| 🏍️ **[Neon Rider](https://diogopaulino.com.br/labs/neon-rider/)** | Corrida contra o relógio numa cidade molhada de 1984 — três bairros, trânsito nas duas mãos, física de moto real e fitas VHS que rebobinam a batida |
+| ⚔️ **[O Guerreiro e o Castelo](https://diogopaulino.com.br/labs/guerreiro-castelo/)** | Aventura 3D para crianças — Dico e o macaco Teco seguem as estrelas pelo mar até o castelo, com história narrada e modos Fácil e Aventura |
 | ⚔️ **[River Knight](https://diogopaulino.com.br/labs/river-knight/)** | Aventura medieval — drakkar com leme, inércia e ritmo de remo realistas, canhões e o resgate no castelo |
 | 💍 **[A Jornada do Anel](https://diogopaulino.com.br/labs/jornada-do-anel/)** | Aventura 3D em 13 capítulos com batalhas de espada, fuga dos cavaleiros e corredeiras |
 | 🌱 **[João e o Pé de Feijão](https://diogopaulino.com.br/labs/joao-e-o-pe-de-feijao/)** | Conto 3D completo — venda a vaca, suba o pé, fuja do gigante e corte o caule |
@@ -69,11 +69,11 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 
 | Projeto | O que é? |
 | :--- | :--- |
-| 🎈 **[Ravi 1·2·3](https://diogopaulino.com.br/labs/ravi-123/)** | Conte de 1 a 9 em pixel art — escolha o presente, faça compras, envie convites e prepare a festa surpresa, no estilo Mickey's 123 |
+| 🎈 **[Ravi 1·2·3](https://diogopaulino.com.br/labs/ravi-123/)** | Aprender a contar brincando, a partir dos 3 anos, em pixel art com voz em português do Brasil — vista o Ravi de herói, conte ovelhas, faça compras e prepare a festa surpresa com a cachorrinha Nina |
 | 🥊 **[Rock Kombat](https://diogopaulino.com.br/labs/rock-kombat/)** | Luta arcade com Kurt Cobain, Axl Rose e John Lennon |
 | 🕹️ **[Videogame](https://diogopaulino.com.br/labs/videogame/)** | Emulador de Mega Drive e Super Nintendo com catálogo, saves, controle físico e filtro CRT |
 | 🚀 **[Lunar Lander](https://diogopaulino.com.br/labs/lander/)** | Pouse o Módulo Lunar da Apollo com física real — 1,62 m/s², motor de 45 kN e propelente em kg |
-| 🏃 **[Jungle Run](https://diogopaulino.com.br/labs/jungle-run/)** | Plataforma retrô pela selva |
+| 🏃 **[Jungle Run](https://diogopaulino.com.br/labs/jungle-run/)** | Aventura à moda de Pitfall!: 255 telas, túneis e 32 tesouros |
 | 🌌 **[Neon Invaders](https://diogopaulino.com.br/labs/space-shooter/)** | Arcade cyberpunk neon |
 | 🧱 **[Tetris 90s](https://diogopaulino.com.br/labs/tetris/)** | Clássico estilo Game Boy com regras modernas — SRS, hold, sombra e T-spin |
 | 🐍 **[Retro Snake](https://diogopaulino.com.br/labs/snake/)** | Cobrinha Nokia 3310 |
@@ -84,11 +84,10 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 
 | Projeto | O que é? |
 | :--- | :--- |
-| 💻 **[CyberOS Terminal](https://diogopaulino.com.br/labs/cyberos/)** | SO hacker no browser: janelas com encaixe, terminal, firewall, Oracle e cipher |
+| 💻 **[CyberOS Terminal](https://diogopaulino.com.br/labs/cyberos/)** | Computador hacker dos anos 80: siga as pistas, decifre a mensagem, derrube o firewall e abra o cofre |
 | 🟢 **[Matrix](https://diogopaulino.com.br/labs/matrix/)** | Chuva digital com katakana vetorial, modo cinema e captura em PNG |
-| 🌌 **[Aurora Flow](https://diogopaulino.com.br/labs/aurora-flow/)** | Noite polar generativa — cortinas, fiorde e campo magnético |
+| 🌌 **[Aurora Flow](https://diogopaulino.com.br/labs/aurora-flow/)** | Aurora boreal em WebGL2: cortinas que você arrasta, vento solar e um fiorde que reflete o céu |
 | 🎨 **[Paint Lab](https://diogopaulino.com.br/labs/paint/)** | Desenho digital com pressão de caneta, camadas, zoom e autossalvamento |
-| 🪐 **[Gravity](https://diogopaulino.com.br/labs/gravity/)** | Sandbox orbital com integrador simplético — planetas, anéis, binárias e o horizonte de eventos |
 
 ### 🛠️ Ferramentas & Utilidades
 
@@ -97,7 +96,7 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 | ⚡ **[Image Optimizer](https://diogopaulino.com.br/labs/image-optimizer/)** | Compressão e conversão em lote com antes/depois e ZIP, 100% no cliente |
 | 📸 **[Image Editor](https://diogopaulino.com.br/labs/image-editor/)** | Recorte com proporções, filtros com intensidade, ajustes e desfazer ilimitado — tudo local |
 | ⏱️ **[Pomodoro](https://diogopaulino.com.br/labs/pomodoro/)** | Timer de foco com soundscapes |
-| 🗣️ **[Talk](https://diogopaulino.com.br/labs/english-duo/)** | Oito idiomas dentro de uma história interativa em 3D, com lições curtas, conversa e pronúncia |
+| 🗣️ **[Talk](https://diogopaulino.com.br/labs/english-duo/)** | Oito idiomas em três níveis dentro de uma história interativa em 3D, com lições curtas, conversa e pronúncia |
 | 🧮 **[Calculator](https://diogopaulino.com.br/labs/calculator/)** | Calculadora com precisão decimal exata, modo científico, fita de histórico e câmbio ao vivo em várias moedas |
 
 ### 🎧 Áudio & Música
@@ -106,8 +105,8 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 | :--- | :--- |
 | 🎼 **[Partitura: Maestro Quest](https://diogopaulino.com.br/labs/partitura/)** | Aprendizado gamificado de partituras |
 | 🎹 **[Piano](https://diogopaulino.com.br/labs/piano/)** | Piano de 4 oitavas com timbre realista, sustain, multitoque e MIDI |
-| 📻 **[Winamp JS](https://diogopaulino.com.br/labs/winamp/)** | Nostalgia pura: player estilo Winamp 2.x |
-| ✨ **[Pulsar](https://diogopaulino.com.br/labs/pulsar/)** | Constelação musical — orbes pulsam no BPM, altura é nota, posição é o tempo |
+| 📻 **[Winamp JS](https://diogopaulino.com.br/labs/winamp/)** | O Winamp 2.91 de volta, pixel a pixel: janelas que encaixam, equalizador, playlist e skins `.wsz` |
+| ✨ **[Pulsar](https://diogopaulino.com.br/labs/pulsar/)** | Instrumento musical: desenhe uma constelação e um feixe de luz toca cada nota no ritmo, com dueto em cânone e sorteio de melodias |
 
 ---
 

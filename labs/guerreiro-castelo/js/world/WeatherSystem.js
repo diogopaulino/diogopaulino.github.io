@@ -13,6 +13,7 @@
  * Em interiores o sol é desligado (intensidade 0 e sem mapa de sombra — não há por que
  * redesenhar a cena para uma luz apagada) e exposição/luz de preenchimento são fixadas
  * à mão, porque a adaptação noturna do palco (exposição 2,6) foi calibrada para céu aberto.
+ * Na masmorra os dois são multiplicados pela claridade do modo (Modes.light).
  */
 
 import { PRESETS } from '../../../shared/gfx/stage.js';
@@ -61,13 +62,15 @@ export class WeatherSystem {
         this.preset = preset;
         stage.setPreset(cfg.preset);
         const interior = Boolean(cfg.interior);
+        const light = preset === 'interior' ? this.game.mode.light : 1;
+        this.interior = interior;
         if (stage.sun.castShadow === interior) stage.sun.castShadow = !interior;
         /* interiores: preenchimento morno e neutro (rebatida das paredes) em vez do azul do céu */
         stage.fill.color.set(interior ? 0xc8b8a2 : 0xbfd4ff);
         stage.fill.groundColor.set(interior ? 0x4a3e34 : 0x54483a);
         if (interior) {
-            stage.pipeline.params.exposure = cfg.exposure;
-            stage.fill.intensity = cfg.fill;
+            stage.pipeline.params.exposure = cfg.exposure * light;
+            stage.fill.intensity = cfg.fill * light;
         }
         stage.shadowRadius = shadowRadius ?? cfg.shadowRadius;
         this.exposure = stage.pipeline.params.exposure;

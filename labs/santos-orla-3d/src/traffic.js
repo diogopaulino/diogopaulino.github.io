@@ -29,8 +29,8 @@
 import { sideStreets } from './ruas.js';
 import * as THREE from 'three';
 import { damp, seeded } from '../../shared/gfx/core.js';
-import { ZONES, CANALS, LAND_Y, S0, WORLD_WEST, WORLD_EAST, warpZ, warpSlope } from './config.js';
-import { REAL } from './orla-real.js';
+import { ZONES, CANALS, LAND_Y, WORLD_WEST, WORLD_EAST, warpZ, warpSlope } from './config.js';
+import { BUS_STOPS as STOPS } from './props.js';
 import { CROSSINGS, MOUTHS } from './terrain.js';
 import { CAR_KINDS, carBody, carMaterial } from './cars.js';
 import { shadowSubset } from './flora.js';
@@ -105,7 +105,7 @@ const SLOT = 6.2;            // m por vaga junto ao meio-fio
 const OLD_LENGTH = 694;      // m de avenida para os quais quality.cars/parked foram calibrados
 const mod = (v, n) => ((v % n) + n) % n;
 // pontos de ônibus do mapa: [x, lado] com lado −1 = calçada dos prédios, +1 = calçadão
-const BUS_STOPS = REAL.infra.bus_stop.filter((b) => Math.abs(b[1]) < 30).map((b) => [b[0] - S0, b[1] < 0 ? -1 : 1]);
+const BUS_STOPS = STOPS.map((b) => [b.x, b.side]);
 const near = (list, x, d) => {
     for (let i = 0; i < list.length; i++) if (Math.abs(list[i] - x) < d) return true;
     return false;

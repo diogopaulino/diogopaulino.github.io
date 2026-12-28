@@ -4,9 +4,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Aurora Flow — noite polar generativa | Diogo Paulino</title>
+    <title>Aurora Flow — aurora boreal ao vivo | Diogo Paulino</title>
     <meta name="description"
-        content="Noite polar no browser: cortinas de oxigênio, fitas de plasma e um fiorde que reflete o céu. Arraste o campo magnético — por Diogo Paulino.">
+        content="Aurora boreal ao vivo no browser: arraste as cortinas de luz, aumente o vento solar e veja o fiorde refletir o céu. Cinco noites polares, por Diogo Paulino.">
     <link rel="canonical" href="https://diogopaulino.com.br/labs/aurora-flow/">
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
@@ -14,27 +14,27 @@
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" type="image/svg+xml" href="/labs/marks/aurora-flow.svg">
     <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/aurora-flow.jpg">
-    <meta property="og:image:alt" content="Cortinas de luz boreal sobre as montanhas">
+    <meta property="og:image:alt" content="Aurora verde e rosa sobre um fiorde nevado, com uma vila acesa e o relevo refletido na água">
     <meta property="og:image:width" content="1280">
     <meta property="og:image:height" content="800">
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
     <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/aurora-flow.jpg">
-    <meta name="twitter:image:alt" content="Cortinas de luz boreal sobre as montanhas">
+    <meta name="twitter:image:alt" content="Aurora verde e rosa sobre um fiorde nevado, com uma vila acesa e o relevo refletido na água">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
     <meta property="og:url" content="https://diogopaulino.com.br/labs/aurora-flow/">
-    <meta property="og:title" content="Aurora Flow — noite polar generativa | Diogo Paulino">
+    <meta property="og:title" content="Aurora Flow — aurora boreal ao vivo | Diogo Paulino">
     <meta property="og:description"
-        content="Noite polar no browser: cortinas de oxigênio, fitas de plasma e um fiorde que reflete o céu. Arraste o campo magnético — por Diogo Paulino.">
+        content="Aurora boreal ao vivo no browser: arraste as cortinas de luz, aumente o vento solar e veja o fiorde refletir o céu. Cinco noites polares, por Diogo Paulino.">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Aurora Flow — noite polar generativa | Diogo Paulino">
+    <meta name="twitter:title" content="Aurora Flow — aurora boreal ao vivo | Diogo Paulino">
     <meta name="twitter:description"
-        content="Noite polar no browser: cortinas de oxigênio, fitas de plasma e um fiorde que reflete o céu. Arraste o campo magnético — por Diogo Paulino.">
+        content="Aurora boreal ao vivo no browser: arraste as cortinas de luz, aumente o vento solar e veja o fiorde refletir o céu. Cinco noites polares, por Diogo Paulino.">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=21">
-    <link rel="stylesheet" href="style.css?v=6">
+    <link rel="stylesheet" href="style.css?v=7">
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -43,7 +43,7 @@
           "@type": "WebApplication",
           "name": "Aurora Flow",
           "url": "https://diogopaulino.com.br/labs/aurora-flow/",
-          "description": "Noite polar no browser: cortinas de oxigênio, fitas de plasma e um fiorde que reflete o céu. Arraste o campo magnético — por Diogo Paulino.",
+          "description": "Aurora boreal ao vivo no browser: arraste as cortinas de luz, aumente o vento solar e veja o fiorde refletir o céu. Cinco noites polares, por Diogo Paulino.",
           "applicationCategory": "WebApplication",
           "operatingSystem": "Any",
           "inLanguage": "pt-BR",
@@ -84,163 +84,54 @@
 </head>
 
 <body>
-    <main class="container">
-        <header data-lab-header data-title="Aurora Flow">
+    <main>
+        <canvas id="canvas" role="img" aria-label="Aurora boreal sobre um fiorde. Arraste para mover as cortinas de luz"></canvas>
+
+        <header data-lab-header data-title="Aurora Flow" data-fullscreen>
             <template data-slot="logo">
                 <div class="app-logo">
                     <img class="lab-mark" src="/labs/marks/aurora-flow.svg" width="24" height="24" alt="">
                     Aurora Flow
                 </div>
             </template>
-            <template data-slot="actions">
-                <button id="fullscreen" class="icon-btn" aria-label="Tela cheia" title="Tela cheia (F)">
-                    <svg class="fullscreen-enter" width="20" height="20" viewBox="0 0 24 24" fill="none"
-                        stroke="currentColor" stroke-width="2">
-                        <path
-                            d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
-                    </svg>
-                    <svg class="fullscreen-exit" hidden width="20" height="20" viewBox="0 0 24 24" fill="none"
-                        stroke="currentColor" stroke-width="2" hidden>
-                        <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0v-3a2 2 0 0 0-2-2h-3M3 16h3a2 2 0 0 1 2 2v3m18 0h-3a2 2 0 0 1-2-2v-3" />
-                    </svg>
-                </button>
-            </template>
         </header>
 
-        <canvas id="canvas" aria-label="Céu polar interativo"></canvas>
-        <div class="vignette" aria-hidden="true"></div>
-
-        <div class="hud" aria-live="polite">
-            <span class="hud-kicker" id="hudTag">Cortinas</span>
-            <span class="hud-scene" id="hudScene">Boreal</span>
-            <span class="hud-meta">
-                Kp <span id="kpIndex">3.2</span>
-                · <span id="fps">60</span> fps
-                · <span id="particleCount">0</span>
-            </span>
-        </div>
-
-        <div class="hint" id="hint">
-            <p>Arraste para mover as luzes. Toque para criar um clarão.<span class="fine-only"> <kbd>1</kbd>–<kbd>6</kbd> para trocar de cena.</span></p>
-        </div>
+        <p class="hint" id="hint">Arraste as cortinas. Toque no céu ou na água.</p>
+        <p class="fallback">Este navegador não abre a cena ao vivo. Esta é uma foto dela.</p>
 
         <div class="dock">
-            <div class="scene-rail" id="sceneRail" role="listbox" aria-orientation="horizontal" aria-label="Cenas"></div>
-
-            <div class="dock-tools">
-                <div class="tool-group" role="group" aria-label="Campo magnético">
-                    <button class="tool-btn active" data-mode="attract" title="Atrair (A)" aria-label="Atrair">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="2">
-                            <circle cx="12" cy="12" r="3" />
-                            <path d="M12 2v3m0 14v3M2 12h3m14 0h3" />
-                        </svg>
-                    </button>
-                    <button class="tool-btn" data-mode="repel" title="Repelir (E)" aria-label="Repelir">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="2">
-                            <circle cx="12" cy="12" r="3" />
-                            <path d="M5 5l3 3m8 8l3 3M5 19l3-3m8-8l3-3" />
-                        </svg>
-                    </button>
-                    <button class="tool-btn" data-mode="vortex" title="Vórtice (V)" aria-label="Vórtice">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="2">
-                            <path d="M12 12m-8 0a8 8 0 1 0 16 0a8 8 0 1 0-16 0" />
-                            <path d="M12 12m-4 0a4 4 0 1 0 8 0a4 4 0 1 0-8 0" />
-                            <circle cx="12" cy="12" r="1.5" fill="currentColor" />
-                        </svg>
-                    </button>
-                    <button class="tool-btn" data-mode="paint" title="Pintar fluxo (P)" aria-label="Pintar fluxo">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="2">
-                            <path d="M12 19l7-7 3 3-7 7-3-3z" />
-                            <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z" />
-                        </svg>
-                    </button>
-                </div>
-
-                <div class="tool-group">
-                    <button id="meteor" class="tool-btn accent" title="Meteoro (M)" aria-label="Meteoro">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="2">
-                            <path d="M4 20 20 4" />
-                            <path d="M14 4h6v6" />
-                            <circle cx="7" cy="17" r="2.2" />
-                        </svg>
-                    </button>
-                    <button id="random" class="tool-btn" title="Cena aleatória (R)" aria-label="Aleatório">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="2">
-                            <path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22" />
-                            <path d="m18 2 4 4-4 4" />
-                            <path d="M2 6h1.9c1.5 0 2.9.9 3.6 2.2" />
-                            <path d="M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8" />
-                            <path d="m18 14 4 4-4 4" />
-                        </svg>
-                    </button>
-                    <button id="playPause" class="tool-btn" title="Pausar (Espaço)" aria-label="Pausar">
-                        <svg class="pause-icon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-                            <rect x="6" y="4" width="4" height="16" rx="1" />
-                            <rect x="14" y="4" width="4" height="16" rx="1" />
-                        </svg>
-                        <svg class="play-icon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" hidden>
-                            <path d="M7 4l13 8-13 8V4z" />
-                        </svg>
-                    </button>
-                    <button id="saveImage" class="tool-btn" title="Salvar (S)" aria-label="Salvar">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="2">
-                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                            <path d="M7 10l5 5 5-5" />
-                            <path d="M12 15V3" />
-                        </svg>
-                    </button>
-                    <button id="toggleTune" class="tool-btn" title="Ajustes (C)" aria-label="Ajustes"
-                        aria-expanded="false" aria-controls="tunePanel">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="2">
-                            <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3" />
-                            <path d="M2 14h4M10 8h4M18 16h4" />
-                        </svg>
-                    </button>
-                </div>
-            </div>
-
-            <div class="tune-panel" id="tunePanel" hidden>
-                <div class="slider-row">
-                    <label for="flowSpeed">Fluxo <span id="speedValue">1.0</span></label>
-                    <input type="range" id="flowSpeed" min="0.2" max="2.5" step="0.1" value="1">
-                </div>
-                <div class="slider-row">
-                    <label for="density">Densidade <span id="densityValue">1600</span></label>
-                    <input type="range" id="density" min="300" max="4200" step="100" value="1600">
-                </div>
-                <div class="slider-row">
-                    <label for="trailLength">Rastro <span id="trailValue">93%</span></label>
-                    <input type="range" id="trailLength" min="80" max="97" step="1" value="93">
-                </div>
-                <div class="slider-row">
-                    <label for="force">Força <span id="forceValue">3.5</span></label>
-                    <input type="range" id="force" min="1" max="10" step="0.5" value="3.5">
-                </div>
-                <div class="slider-row">
-                    <label for="altitude">Altitude <span id="altitudeValue">70%</span></label>
-                    <input type="range" id="altitude" min="30" max="100" step="1" value="70">
-                </div>
-                <div class="slider-row">
-                    <label for="glow">Brilho <span id="glowValue">80%</span></label>
-                    <input type="range" id="glow" min="0" max="100" step="1" value="80">
-                </div>
-                <button type="button" id="resetScene">Restaurar esta cena</button>
+            <div class="rail" id="sceneRail" role="listbox" aria-orientation="horizontal" aria-label="Céus"></div>
+            <div class="row">
+                <label class="wind" for="wind">
+                    <span class="wind-label">Vento solar <output id="windText" for="wind"></output></span>
+                    <input type="range" id="wind" min="0" max="9" step="0.1" value="4">
+                </label>
+                <button type="button" class="tool" id="meteor" title="Meteoro (M)" aria-label="Meteoro">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                        <path d="M11 13 21 3M13.5 5.5 16 3M18.5 10.5 21 8" />
+                        <circle cx="7.5" cy="16.5" r="4" />
+                    </svg>
+                </button>
+                <button type="button" class="tool" id="playPause" title="Pausar (Espaço)" aria-label="Pausar">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path class="when-playing" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" />
+                        <path class="when-paused" d="M8 4.5 19 12 8 19.5z" />
+                    </svg>
+                </button>
+                <button type="button" class="tool" id="saveImage" title="Salvar imagem (S)" aria-label="Salvar imagem">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14" />
+                    </svg>
+                </button>
             </div>
         </div>
+        <div class="toast" id="toast" role="status"></div>
     </main>
 
     <footer data-lab-footer data-home-href="/"></footer>
 
     <script src="/labs/shared.js?v=20" defer></script>
-    <script src="script.js?v=8" defer></script>
+    <script type="module" src="script.js?v=9"></script>
 </body>
 
 </html>

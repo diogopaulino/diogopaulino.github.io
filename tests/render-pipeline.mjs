@@ -91,28 +91,33 @@ async function checkCharacters() {
 }
 
 async function checkTraffic(T, renderer) {
-    const { Traffic } = await import('/labs/neon-rider/src/traffic.js');
-    const { createSharedMaterials } = await import('/labs/neon-rider/src/models.js');
-    const { STATIONS } = await import('/labs/neon-rider/src/config.js');
+    const src = '/labs/neon-rider/src/';
+    const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+    const { Cars, Decals, Glows, readKit } = await import(src + 'actors.js?v=30');
+    const { Course } = await import(src + 'course.js?v=30');
+    const { Traffic } = await import(src + 'traffic.js?v=30');
+    const { DIFFICULTY } = await import(src + 'config.js?v=30');
+    const kit = readKit(await new GLTFLoader().loadAsync('/labs/neon-rider/assets/carros.glb'));
     const scene = new T.Scene();
-    scene.add(new T.HemisphereLight(0xcde6ff, 0xe2c691, 2.75));
-    const sun = new T.DirectionalLight(0xfff6e1, 2.05);
-    sun.position.set(3, 4, -3);
-    scene.add(sun);
     const camera = new T.PerspectiveCamera(45, 704 / 532, 0.02, 128);
-    camera.position.set(1.7, 2.73, 8.5);
-    camera.lookAt(0, 0.61, 0);
-    const fleet = new Traffic(scene, createSharedMaterials(STATIONS[0]), { chunkProps: 1 });
-    fleet.active = 3;
-    fleet.activeTapes = 0;
-    fleet.reset(0);
-    for (let i = 0; i < fleet.active; i++) {
-        const car = fleet.cars[i];
-        car.z = car.prevZ = 0;
-        car.x = car.prevX = (i - 1) * 2.6;
-        car.lane = i;
-    }
-    fleet.render(1, 0);
+    const course = new Course(DIFFICULTY.cruise);
+    const traffic = new Traffic(3, () => 0.5);
+    traffic.reset(DIFFICULTY.cruise, 0, course.goal);
+    traffic.cars.forEach((car, i) => {
+        car.live = true;
+        car.s = car.ps = 12;
+        car.x = car.px = (i - 1) * 2.6;
+    });
+    const eye = course.point(2, 1), aim = course.point(12, 0);
+    camera.position.set(eye.x, 2.7, eye.z);
+    camera.lookAt(aim.x, 0.6, aim.z);
+    const glows = new Glows(scene), decals = new Decals(scene);
+    const cars = new Cars(scene, kit, glows, decals);
+    glows.begin();
+    decals.begin();
+    cars.draw(traffic, course, 1, 0);
+    glows.end();
+    decals.end();
     renderer.setSize(704, 532);
     renderer.info.reset();
     renderer.render(scene, camera);

@@ -55,6 +55,14 @@ export class MonkeyAI {
         this._scared = scared;
     }
 
+    /** Comemora no lugar, se não estiver no ombro nem cumprindo uma ordem. */
+    cheer() {
+        if (this.state !== MonkeyState.FOLLOW && this.state !== MonkeyState.IDLE) return false;
+        this.state = MonkeyState.CELEBRATE;
+        this.timer = 0;
+        return true;
+    }
+
     update(dt, game) {
         const teco = this.teco;
         const player = game.player;

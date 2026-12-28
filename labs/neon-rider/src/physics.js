@@ -3,9 +3,9 @@
  * Módulo puro (sem three.js): roda igual no navegador e no Node para teste numérico.
  *
  * CONVENÇÕES
- *   • A avenida é reta e corre no eixo −Z; x é lateral (direita +).
+ *   • A posição é (s, x) no eixo da avenida: s avança, x é lateral (direita +). Ver course.js.
  *   • `v` é a velocidade escalar da moto (m/s); `vy` é a componente lateral (m/s).
- *     Avanço no eixo da avenida: vz = √(v² − vy²).
+ *     Avanço no eixo: ds/dt = √(v² − vy²) / (1 − κ·x), porque por dentro da curva o caminho é menor.
  *   • Passo fixo `h` (main.js usa 1/120 s com acumulador + interpolação).
  *
  * LONGITUDINAL (2ª lei de Newton: m·a = F_motor − F_aero − F_rolamento − F_freio)
@@ -28,8 +28,12 @@
  *   Em curva estável, a inclinação φ equilibra gravidade e centrífuga:
  *     tan φ = v² / (g · r) = a_lat / g     →     a_lat = g · tan φ
  *   O jogador pede velocidade lateral (troca de faixa); um controlador converte em a_lat desejada,
- *   que vira φ_alvo = atan(a_lat / g). A moto rola até φ_alvo com taxa limitada (giroscópio:
- *   quanto mais rápido, mais devagar ela deita). |φ| ≤ 48°.
+ *   que vira φ_alvo = atan(a_lat / g). Numa pista de curvatura κ o referencial gira junto:
+ *     dvy/dt = a_lat − v²·κ
+ *   e o controlador já soma v²·κ ao pedido, então a moto acompanha a curva sozinha até o limite
+ *   do pneu. Acima de v = √(a_max / κ) falta aderência e ela abre a trajetória: é preciso frear antes.
+ *   A moto rola até φ_alvo com taxa limitada (giroscópio:
+ *   quanto mais rápido, mais devagar ela deita). |φ| ≤ 54°.
  *
  * CÍRCULO DE ATRITO (pneu só tem μ · m · g de força para dividir)
  *   √(a_long² + a_lat²) ≤ μ · g
@@ -125,11 +129,13 @@ export const NITRO = { boost: 0.35, drain: 1 / 4.5, recharge: 1 / 18 };
 
 /** Inclinação máxima e dinâmica de rolagem. */
 export const LEAN = {
-    max: 48 * Math.PI / 180,
-    gain: 12,             // 1/s — quão rápido a moto persegue φ_alvo
-    rollRate: 3.4,        // rad/s parado; cai com a velocidade: rollRate / (1 + v / 45) (≈ 85°/s a 150 km/h)
-    lateralMax: 4.6,      // m/s de deslocamento lateral pedido no esterço máximo (≈ 0,8 s por faixa)
-    lateralGain: 2.6      // 1/s — controlador vy → a_lat
+    max: 54 * Math.PI / 180,
+    /** Aderência lateral / longitudinal: deitado, o pneu ganha com o empuxo de cambagem. */
+    camber: 1.3,
+    gain: 16,             // 1/s — quão rápido a moto persegue φ_alvo
+    rollRate: 7.5,        // rad/s parado; cai com a velocidade: rollRate / (1 + v / 60) (≈ 250°/s a 150 km/h)
+    lateralMax: 7,        // m/s de deslocamento lateral pedido no esterço máximo
+    lateralGain: 4.6      // 1/s — controlador vy → a_lat
 };
 
 /** Tempo do quickshifter (corte de ignição na troca para cima). */
@@ -167,8 +173,8 @@ export class BikePhysics {
     }
 
     reset(v0 = 0) {
-        this.x = 0;
-        this.z = 0;
+        this.x = 1.75;
+        this.s = 0;
         this.v = v0;
         this.vy = 0;
         this.lean = 0;          // rad, + = deitada para a direita
@@ -183,9 +189,9 @@ export class BikePhysics {
         this.gripUse = 0;       // 0..1 do círculo de atrito
         this.limiter = false;
         this.scrape = 0;        // > 0 enquanto raspa no meio-fio
+        this.wide = false;      // true quando falta pneu para a curva
         this.pitchRate = 0;
         this.pitch = 0;         // rad, mergulho (+) / agachamento (−) da suspensão, visual
-        this.distance = 0;
         if (v0 > 0) this.gear = this.bestGear(v0);
         this.rpm = Math.max(this.bike.idle, this.wheelRpm(this.gear));
     }
@@ -223,9 +229,9 @@ export class BikePhysics {
 
     /**
      * Um passo de integração (Euler semi-implícito).
-     * c = { throttle 0..1, brake 0..1, steer −1..1, nitro bool }
+     * c = { throttle 0..1, brake 0..1, steer −1..1, nitro bool }; k = curvatura da pista (1/m)
      */
-    step(h, c, halfWidth = Infinity) {
+    step(h, c, halfWidth = Infinity, k = 0) {
         const b = this.bike;
         const m = b.mass;
         const muG = b.mu * G;
@@ -268,7 +274,7 @@ export class BikePhysics {
 
         // ---------- círculo de atrito ----------
         // a lateral atual (inclinação) consome aderência primeiro; freio e motor usam o resto
-        const latUse = Math.min(Math.abs(this.aLat), muG);
+        const latUse = Math.min(Math.abs(this.aLat) / LEAN.camber, muG);
         const longAvail = Math.sqrt(Math.max(0, muG * muG - latUse * latUse));
         // motor e freio passam pelo mesmo par de pneus: o total é limitado pelo ABS e pelo que sobra do círculo
         const tireMin = -Math.min(longAvail, this.brakeMax);
@@ -299,28 +305,29 @@ export class BikePhysics {
         // ---------- lateral: velocidade lateral pedida → a_lat → inclinação ----------
         const vyMax = Math.min(LEAN.lateralMax, this.v * 0.45);
         const vyWant = c.steer * vyMax;
-        let aWant = (vyWant - this.vy) * LEAN.lateralGain * (1 + this.v / 60);
+        const bend = this.v * this.v * k;
+        let aWant = (vyWant - this.vy) * LEAN.lateralGain * (1 + this.v / 60) + bend;
         // o que o pneu aguenta depois da aceleração/frenagem (círculo de atrito, outra direção)
         const longUse = Math.min(Math.abs(tireAccel), muG);
-        const latAvail = Math.min(G * Math.tan(LEAN.max), Math.sqrt(Math.max(0, muG * muG - longUse * longUse)));
+        const latAvail = Math.min(G * Math.tan(LEAN.max), LEAN.camber * Math.sqrt(Math.max(0, muG * muG - longUse * longUse)));
         aWant = Math.max(-latAvail, Math.min(latAvail, aWant));
         const leanWant = Math.atan(aWant / G);
-        const rollMax = LEAN.rollRate / (1 + this.v / 45);
+        const rollMax = LEAN.rollRate / (1 + this.v / 60);
         const dLean = Math.max(-rollMax, Math.min(rollMax, (leanWant - this.lean) * LEAN.gain));
         this.lean += dLean * h;
         if (this.v < 0.5) this.lean *= 1 - Math.min(1, h * 6);
         this.lean = Math.max(-LEAN.max, Math.min(LEAN.max, this.lean));
         // a_lat = g · tan φ (equilíbrio de curva); parado não há curva
         this.aLat = this.v > 0.5 ? G * Math.tan(this.lean) : 0;
-        this.vy += this.aLat * h;
+        this.vy += (this.aLat - (this.v > 0.5 ? bend : 0)) * h;
         if (this.v < 0.5) this.vy = 0;
         this.vy = Math.max(-this.v, Math.min(this.v, this.vy));
 
         // ---------- integração de posição ----------
         const vz = Math.sqrt(Math.max(0, this.v * this.v - this.vy * this.vy));
         this.x += this.vy * h;
-        this.z -= vz * h;
-        this.distance += vz * h;
+        this.s += vz * h / Math.max(0.5, 1 - k * this.x);
+        this.wide = Math.abs(bend) > latAvail;
 
         // meio-fio: encosta, zera o lateral para fora, perde 35 %/s de velocidade raspando
         this.scrape = 0;
@@ -345,7 +352,7 @@ export class BikePhysics {
         // Integra no passo curto dos pneus e não no tempo entre desenhos.
         this.pitchRate += (225 * (transfer * 0.14 - this.pitch) - 21.6 * this.pitchRate) * h;
         this.pitch += this.pitchRate * h;
-        this.gripUse = Math.min(1, Math.sqrt(a * a + this.aLat * this.aLat) / muG);
+        this.gripUse = Math.min(1, Math.hypot(a, this.aLat / LEAN.camber) / muG);
     }
 
     /** Batida: a moto sai com a velocidade dada e o lateral zerado (o piloto segura e endireita). */

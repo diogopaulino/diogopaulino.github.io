@@ -8,7 +8,7 @@
     <meta name="theme-color" content="#0a1620">
     <title>Santos Orla 3D — explore a orla de Santos em 3D | Diogo Paulino</title>
     <meta name="description"
-        content="Explore a orla de Santos em 3D e em escala real: 7,5 km de jardins, canais 1–7, quiosques e praias, do José Menino à Ponta da Praia.">
+        content="Explore a orla de Santos em 3D e em escala real: 7,5 km de jardins, canais 1–7, praias e prédios da avenida, do José Menino à Ponta da Praia.">
     <link rel="canonical" href="https://diogopaulino.com.br/labs/santos-orla-3d/">
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow, max-image-preview:large">
@@ -20,7 +20,7 @@
     <meta property="og:url" content="https://diogopaulino.com.br/labs/santos-orla-3d/">
     <meta property="og:title" content="Santos Orla 3D — explore a orla de Santos em 3D | Diogo Paulino">
     <meta property="og:description"
-        content="Réplica 3D navegável da orla de Santos em escala real, com jardins, canais e praias do José Menino à Ponta da Praia.">
+        content="Réplica 3D navegável da orla de Santos em escala real, com jardins, canais, praias e os prédios da avenida, do José Menino à Ponta da Praia.">
     <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/santos-orla-3d.jpg">
     <meta property="og:image:alt" content="Orla de Santos ao pôr do sol vista do alto: baía, faixa de areia, jardins e prédios da avenida">
     <meta property="og:image:width" content="1280">
@@ -30,7 +30,7 @@
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Santos Orla 3D — explore a orla de Santos em 3D | Diogo Paulino">
     <meta name="twitter:description"
-        content="Réplica 3D navegável da orla de Santos em escala real, com jardins, canais e praias do José Menino à Ponta da Praia.">
+        content="Réplica 3D navegável da orla de Santos em escala real, com jardins, canais, praias e os prédios da avenida, do José Menino à Ponta da Praia.">
     <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/santos-orla-3d.jpg">
     <meta name="twitter:image:alt" content="Orla de Santos ao pôr do sol vista do alto: baía, faixa de areia, jardins e prédios da avenida">
 
@@ -39,7 +39,7 @@
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=21">
-    <link rel="stylesheet" href="style.css?v=16">
+    <link rel="stylesheet" href="style.css?v=18">
 
     <script type="importmap">
     {
@@ -57,7 +57,7 @@
           "@type": "WebApplication",
           "name": "Santos Orla 3D",
           "url": "https://diogopaulino.com.br/labs/santos-orla-3d/",
-          "description": "Explore a orla de Santos em 3D e em escala real: 7,5 km de jardins, canais 1–7, quiosques e praias, do José Menino à Ponta da Praia.",
+          "description": "Explore a orla de Santos em 3D e em escala real: 7,5 km de jardins, canais 1–7, praias e prédios da avenida, do José Menino à Ponta da Praia.",
           "datePublished": "2026-10-01",
           "dateModified": "2026-12-27",
           "applicationCategory": "EntertainmentApplication",
@@ -174,16 +174,16 @@
                 <p class="eyebrow"><i></i> Roteiro da orla</p>
                 <h2 id="coachTitle">Descubra os 8 pontos de Santos</h2>
                 <ul class="coach-list coach-list--keys">
-                    <li>Clique na cena: o <b>mouse</b> olha · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> corre</li>
-                    <li><kbd>Shift</kbd> dispara · <kbd>Espaço</kbd> pula, até a mureta · <kbd>C</kbd> caminha</li>
-                    <li><kbd>B</kbd> pega a bike · <kbd>V</kbd> troca a câmera · <kbd>E</kbd> senta ou conta a história</li>
+                    <li><b>Andar:</b> <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> ou <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></li>
+                    <li><b>Olhar em volta:</b> clique e arraste a tela</li>
+                    <li><b>Pedalar:</b> botão Bike</li>
                 </ul>
                 <ul class="coach-list coach-list--touch">
-                    <li>Polegar esquerdo em qualquer ponto: andar. Empurre até o fim para correr, além para disparar</li>
-                    <li>Polegar direito em qualquer ponto: olhar</li>
-                    <li>Botões <b>Pular</b>, <b>Correr</b> e <b>Bike</b> à direita</li>
+                    <li><b>Andar:</b> empurre o círculo à esquerda</li>
+                    <li><b>Olhar em volta:</b> arraste o lado direito da tela</li>
+                    <li><b>Pedalar:</b> botão Bike</li>
                 </ul>
-                <p class="coach-goal">Siga a seta dourada e o farol de luz. Toque em uma placa, escultura ou prédio histórico para conhecer a história.</p>
+                <p class="coach-goal">Siga a seta dourada. Toque nas placas para conhecer cada lugar.</p>
                 <button id="coachButton" class="primary-button" type="button"><span>Bora</span><i aria-hidden="true">→</i></button>
             </section>
 
@@ -207,7 +207,7 @@
                 <button id="dayButton" class="icon-button" type="button" title="Hora do dia (L)" aria-label="Avançar a hora do dia">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8" /></svg>
                 </button>
-                <button id="viewButton" class="icon-button" type="button" title="Primeira ou terceira pessoa (V)" aria-label="Alternar primeira e terceira pessoa">
+                <button id="viewButton" class="icon-button" type="button" title="Ver o personagem ou pelos olhos dele (V)" aria-label="Trocar a câmera: ver o personagem ou pelos olhos dele">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h4l2-3h6l2 3h4v14H3z"/><circle cx="12" cy="13" r="4"/></svg>
                 </button>
                 <button id="bikeButton" class="icon-button bike-button" type="button" aria-pressed="false" title="Bike compartilhada (B)" aria-label="Pegar ou devolver a bike">
@@ -218,7 +218,6 @@
                 <span id="fpsCounter" class="fps mono" hidden>—</span>
             </div>
 
-            <i class="aim-dot" aria-hidden="true"></i>
             <button id="actionButton" class="action-button" type="button" hidden><kbd>E</kbd><span></span></button>
 
             <div id="touchControls" class="touch-controls" hidden>
@@ -384,10 +383,10 @@
             <section class="menu-section">
                 <h3>Comandos</h3>
                 <div class="keys keys--board">
-                    <span>Clique na cena para olhar com o mouse · <kbd>Esc</kbd> solta o cursor</span>
-                    <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> corre · <kbd>Shift</kbd> dispara · <kbd>C</kbd> caminha · <kbd>Espaço</kbd> pula (e passa a mureta)</span>
-                    <span><kbd>V</kbd> primeira ou terceira pessoa · roda: aproxima e afasta · <kbd>←</kbd><kbd>→</kbd> viram sem mouse</span>
-                    <span><kbd>B</kbd> bike: <kbd>W</kbd> pedala para onde você olha, <kbd>S</kbd> freia, <kbd>A</kbd><kbd>D</kbd> viram o guidão, <kbd>Shift</kbd> de pé nos pedais</span>
+                    <span>Setas ou <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> andam · arraste a tela para olhar em volta · roda: aproxima e afasta</span>
+                    <span><kbd>Shift</kbd> dispara · <kbd>C</kbd> caminha · <kbd>Espaço</kbd> pula (e passa a mureta)</span>
+                    <span><kbd>V</kbd> mostra o personagem ou a vista pelos olhos dele</span>
+                    <span><kbd>B</kbd> bike: <kbd>↑</kbd> pedala, <kbd>↓</kbd> freia, <kbd>←</kbd><kbd>→</kbd> viram o guidão, <kbd>Shift</kbd> de pé nos pedais</span>
                     <span><kbd>E</kbd> senta, levanta ou conta a história do lugar · <kbd>G</kbd> guia da cidade</span>
                     <span><kbd>T</kbd> modo · <kbd>L</kbd> hora · <kbd>P</kbd> pausa · <kbd>M</kbd> som</span>
                 </div>
@@ -436,7 +435,7 @@
     </main>
 
     <script src="/labs/shared.js?v=20" defer></script>
-    <script type="module" src="src/main.js?v=18"></script>
+    <script type="module" src="src/main.js?v=21"></script>
 </body>
 
 </html>

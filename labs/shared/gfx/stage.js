@@ -166,6 +166,7 @@ function hdriLightDir(texture, out) {
  * @param {boolean} [o.shadows]      sombras do sol (padrão true)
  * @param {object|false} [o.post]    parâmetros extras do pipeline (ver post.js) ou false = pós mínimo (sem AO/DOF/raios)
  * @param {number} [o.fov] [o.near] [o.far] [o.shadowRadius]
+ * @param {number} [o.pixelRatio]    teto de densidade no lugar do teto do tier (cenas leves que precisam de nitidez no celular)
  * @param {boolean} [o.adaptive]     resolução dinâmica + queda de tier (padrão true)
  * @param {object} [o.sky]           opções repassadas a createSky (declination, turbidity, ground…)
  * @param {THREE.LoadingManager} [o.loadingManager] repassado a configureAssets
@@ -184,6 +185,7 @@ export function createStage({
     far = null,
     shadowRadius = null,
     adaptive = true,
+    pixelRatio: maxRatio = null,
     sky: skyOptions = {},
     loadingManager = null,
     forceLDR = false
@@ -329,7 +331,7 @@ export function createStage({
     const pixelBudget = { low: 1_500_000, medium: 2_500_000, high: 4_000_000 };
     function ratioLimit(w, h) {
         const cap = adaptive ? Math.sqrt(pixelBudget[tier] / (w * h)) : Infinity;
-        return Math.min(window.devicePixelRatio || 1, cfg.pixelRatio, cap);
+        return Math.min(window.devicePixelRatio || 1, maxRatio ?? cfg.pixelRatio, cap);
     }
     let pixelRatio = ratioLimit(canvas.clientWidth, canvas.clientHeight);
     let appliedRatio = 0;

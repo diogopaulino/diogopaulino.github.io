@@ -1,9 +1,9 @@
 /**
- * HUD do platformer — estrelas, moedas, vidas e a fanfarra da estrela.
+ * HUD do platformer — vidas, estrelas, moedas, energia, placas e a escolha da estrela.
  */
 
 import { formatTime } from './utils.js?v=13';
-import { QUEST } from './config.js?v=14';
+import { QUEST, PLAYER, STAR_META } from './config.js?v=16';
 
 export class Hud {
     constructor() {
@@ -12,7 +12,10 @@ export class Hud {
             stars: document.getElementById('starValue'),
             coins: document.getElementById('coinValue'),
             reds: document.getElementById('redValue'),
+            redTally: document.getElementById('redTally'),
             lives: document.getElementById('livesValue'),
+            power: document.getElementById('power'),
+            tip: document.getElementById('tip'),
             objective: document.getElementById('objective'),
             questTag: document.getElementById('questTag'),
             message: document.getElementById('message'),
@@ -30,6 +33,11 @@ export class Hud {
             error: document.getElementById('errorOverlay'),
             errorText: document.getElementById('errorText'),
             qualitySelect: document.getElementById('qualitySelect'),
+            cameraSelect: document.getElementById('cameraSelect'),
+            starRow: document.getElementById('starRow'),
+            starPick: document.getElementById('starPick'),
+            startLabel: document.getElementById('startLabel'),
+            resetButton: document.getElementById('resetButton'),
             volumeSlider: document.getElementById('volumeSlider'),
             volumeValue: document.getElementById('volumeValue'),
             bestScore: document.getElementById('bestScore'),
@@ -45,9 +53,10 @@ export class Hud {
 
     /**
      * Bússola da próxima estrela. `deg` = ângulo na tela (0 = para a frente da câmera,
-     * positivo = horário). Só escreve no DOM quando muda (5° / 1 m / texto).
+     * positivo = horário). `above`: o alvo está bem mais alto que Nico.
+     * Só escreve no DOM quando muda (5° / 1 m / texto).
      */
-    setGuide(deg, dist, title, hint) {
+    setGuide(deg, dist, title, hint, above) {
         const g = this._guide;
         const q = Math.round(deg / 5) * 5;
         if (q !== g.deg) {
@@ -56,9 +65,10 @@ export class Hud {
             this.el.guideArrow.style.transform = `rotate(${q - 90}deg)`;
         }
         const m = Math.round(dist);
-        if (m !== g.dist) {
-            g.dist = m;
-            this.el.guideDist.textContent = m < 3 ? 'aqui!' : `${m} m`;
+        const label = m >= 3 ? `${m} m` : above ? 'acima' : 'aqui!';
+        if (label !== g.dist) {
+            g.dist = label;
+            this.el.guideDist.textContent = label;
         }
         if (title !== g.title) {
             g.title = title;
@@ -76,15 +86,60 @@ export class Hud {
         if (key === this._statsKey) return;
         this._statsKey = key;
         this.el.stars.textContent = `${stars}/${QUEST.stars}`;
-        this.el.coins.textContent = String(coins).padStart(3, '0');
+        this.el.coins.textContent = coins;
         this.el.reds.textContent = `${reds}/${QUEST.redCoins}`;
-        this.el.lives.textContent = `×${lives}`;
+        this.el.redTally.hidden = !reds;
+        this.el.lives.textContent = lives;
         // título e dica do painel vêm da bússola (setGuide); aqui só o caso "tudo pronto"
         if (stars >= QUEST.stars) {
             this.el.questTag.textContent = 'Cúpola completa';
             this.el.objective.textContent = 'O vitral brilha de novo.';
             this._guide.title = this._guide.hint = '';
         }
+    }
+
+    /** Medidor em fatias: aparece ao mudar e some 1,6 s depois de encher. */
+    setPower(power) {
+        if (power === this._power) return;
+        this._power = power;
+        const el = this.el.power;
+        const full = power >= PLAYER.power;
+        el.style.setProperty('--slices', power);
+        el.dataset.level = power > 5 ? 'high' : power > 2 ? 'mid' : 'low';
+        el.setAttribute('aria-label', `Energia: ${power} de ${PLAYER.power}`);
+        el.firstElementChild.textContent = power;
+        clearTimeout(this._powerTimer);
+        if (full) this._powerTimer = setTimeout(() => { el.dataset.show = 'false'; }, 1600);
+        else el.dataset.show = 'true';
+    }
+
+    /** Texto de placa (HTML do próprio jogo) ou null para guardar. */
+    setTip(html) {
+        this.el.tip.hidden = !html;
+        if (html) this.el.tip.innerHTML = html;
+    }
+
+    /** Fileira das sete estrelas do menu: tocar escolhe a próxima missão. */
+    showStars(got, chosen, onPick) {
+        const next = STAR_META.find((s) => s.id === chosen && !got.includes(s.id)) || STAR_META.find((s) => !got.includes(s.id));
+        this.el.starRow.replaceChildren(...STAR_META.map((s, i) => {
+            const done = got.includes(s.id);
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = '★';
+            button.disabled = done;
+            button.className = done ? 'is-done' : '';
+            button.setAttribute('aria-pressed', String(s === next));
+            button.setAttribute('aria-label', `Estrela ${i + 1}: ${s.title}${done ? ' (encontrada)' : ''}`);
+            button.addEventListener('click', () => onPick(s.id));
+            return button;
+        }));
+        const title = document.createElement('b');
+        title.textContent = next ? `Estrela ${STAR_META.indexOf(next) + 1}: ${next.title}` : 'Ilha completa';
+        this.el.starPick.replaceChildren(title, ' ', next ? next.hint : 'As sete estrelas estão no vitral.');
+        this.el.startLabel.textContent = !got.length ? 'Entrar na ilha'
+            : next ? `Continuar com ${got.length} de ${QUEST.stars}` : 'Começar outra vez';
+        this.el.resetButton.hidden = !got.length;
     }
 
     say(text, ms = 2600) {
@@ -97,6 +152,7 @@ export class Hud {
     }
 
     showStarGet(title) {
+        this.el.message.dataset.show = 'false';
         this.el.starGetTitle.textContent = title;
         this.el.starGet.hidden = false;
         this.el.starGet.dataset.show = 'true';

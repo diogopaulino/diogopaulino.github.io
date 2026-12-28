@@ -6,40 +6,40 @@
     <meta name="viewport"
         content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
     <meta name="theme-color" content="#050814">
-    <title>Castelo Estelar — abertura cinematográfica | Diogo Paulino</title>
+    <title>Castelo Estelar — corrida até a meia-noite | Diogo Paulino</title>
     <meta name="description"
-        content="Castelo 3D hiper-realista em three.js: abertura cinematográfica com lua, lago, fanfarra e fogos, e um passeio em terceira pessoa para recolher as estrelas caídas. Um lab de Diogo Paulino.">
+        content="Corrida 3D em three.js: pule espinheiros, atravesse sombras e leve seis estrelas ao castelo de conto de fadas antes da meia-noite. Com abertura cinematográfica e fogos. Um lab de Diogo Paulino.">
     <link rel="canonical" href="https://diogopaulino.com.br/labs/castelo-estelar/">
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" type="image/svg+xml" href="/labs/marks/castelo-estelar.svg">
     <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/castelo-estelar.jpg">
-    <meta property="og:image:alt" content="Caminho de pedra iluminado e torres do castelo à noite">
+    <meta property="og:image:alt" content="Castelo de conto de fadas iluminado, com torres azuis e fogos sobre o lago">
     <meta property="og:image:width" content="1280">
     <meta property="og:image:height" content="800">
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
     <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/castelo-estelar.jpg">
-    <meta name="twitter:image:alt" content="Caminho de pedra iluminado e torres do castelo à noite">
+    <meta name="twitter:image:alt" content="Castelo de conto de fadas iluminado, com torres azuis e fogos sobre o lago">
 
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
     <meta property="og:url" content="https://diogopaulino.com.br/labs/castelo-estelar/">
-    <meta property="og:title" content="Castelo Estelar — abertura cinematográfica | Diogo Paulino">
+    <meta property="og:title" content="Castelo Estelar — corrida até a meia-noite | Diogo Paulino">
     <meta property="og:description"
-        content="A câmera voa sobre o lago sob a lua, o castelo acende e os fogos estouram. Depois, passeie pelo reino e devolva as estrelas caídas.">
+        content="Seis estrelas caíram e o castelo apagou. Corra da aldeia ao portão antes da meia-noite e veja as torres acenderem sob os fogos.">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Castelo Estelar — abertura cinematográfica | Diogo Paulino">
+    <meta name="twitter:title" content="Castelo Estelar — corrida até a meia-noite | Diogo Paulino">
     <meta name="twitter:description"
-        content="A câmera voa sobre o lago sob a lua, o castelo acende e os fogos estouram. Depois, passeie pelo reino e devolva as estrelas caídas.">
+        content="Seis estrelas caíram e o castelo apagou. Corra da aldeia ao portão antes da meia-noite e veja as torres acenderem sob os fogos.">
 
     <link rel="stylesheet" href="/assets/fonts/cinzel/font.css">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=21">
-    <link rel="stylesheet" href="style.css?v=7">
+    <link rel="stylesheet" href="style.css?v=8">
     <link rel="stylesheet" href="../shared/world-menu.css?v=1">
     <link rel="stylesheet" href="../shared/storybook.css?v=1">
 
@@ -59,7 +59,7 @@
           "@type": "WebApplication",
           "name": "Castelo Estelar",
           "url": "https://diogopaulino.com.br/labs/castelo-estelar/",
-          "description": "Castelo 3D hiper-realista em three.js: abertura cinematográfica com lua, lago, fanfarra e fogos, e um passeio em terceira pessoa para recolher as estrelas caídas.",
+          "description": "Corrida 3D em three.js: pule espinheiros, atravesse sombras e leve seis estrelas ao castelo de conto de fadas antes da meia-noite. Com abertura cinematográfica e fogos.",
           "applicationCategory": "GameApplication",
           "operatingSystem": "Any",
           "inLanguage": "pt-BR",
@@ -110,7 +110,7 @@
             </template>
         </header>
 
-        <section class="stage" aria-label="Castelo Estelar em 3D: abertura cinematográfica e passeio">
+        <section class="stage" aria-label="Castelo Estelar em 3D: abertura cinematográfica e corrida">
             <canvas id="scene" aria-label="Castelo iluminado à beira do lago, sob a lua"></canvas>
             <div class="letterbox letterbox--top" aria-hidden="true"></div>
             <div class="letterbox letterbox--bottom" aria-hidden="true"></div>
@@ -124,9 +124,16 @@
 
         <div id="hud" class="hud" hidden>
             <div id="quest" class="quest" hidden>
-                <div class="quest-chip" role="status" aria-live="polite">
+                <div class="run-bar">
+                    <div class="run-time">
+                        <b id="runClock" role="timer" aria-label="Tempo até a meia-noite">0:24</b>
+                        <span id="runPop" class="run-pop" aria-hidden="true"></span>
+                    </div>
                     <span id="questPips" class="quest-pips" aria-hidden="true"></span>
-                    <span class="quest-text"><b id="questCount">0/6</b> <span id="questGoal">estrelas caídas</span></span>
+                    <div class="run-score">
+                        <b id="runScore">0</b>
+                        <small aria-label="Multiplicador">×<span id="runMult" data-hot="0">1</span></small>
+                    </div>
                 </div>
                 <div id="guide" class="guide" hidden aria-hidden="true">
                     <i data-guide-arrow></i>
@@ -137,19 +144,20 @@
             <div id="stickZone" class="stick-zone" aria-hidden="true">
                 <div id="stickBase" class="stick-base"><i id="stickKnob"></i></div>
             </div>
+            <div id="pads" class="pads" hidden>
+                <button id="dashButton" class="pad" type="button">Impulso</button>
+                <button id="jumpButton" class="pad pad--main" type="button">Pular</button>
+            </div>
             <p id="hint" class="hint">Arraste para orbitar · rolagem aproxima · R reproduz a abertura</p>
             <div class="dock" role="toolbar" aria-label="Controles">
-                <button id="exploreButton" class="dock-btn accent" type="button" title="Passear pelo reino (E)" hidden>
-                    Recolher estrelas
+                <button id="exploreButton" class="dock-btn accent" type="button" title="Correr até o portão (E)" hidden>
+                    Jogar
                 </button>
                 <button id="replayButton" class="dock-btn" type="button" title="Reproduzir abertura (R)" hidden>
                     Abertura
                 </button>
                 <button id="skipButton" class="dock-btn" type="button" title="Pular (Espaço)" hidden>
                     Pular
-                </button>
-                <button id="runButton" class="dock-btn only-touch" type="button" aria-pressed="false" hidden>
-                    Correr
                 </button>
                 <button id="pauseButton" class="dock-btn" type="button" title="Pausa (Esc)" aria-label="Pausa" hidden>
                     <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="3" y="2.5" width="3.4" height="11" rx="1" fill="currentColor"/><rect x="9.6" y="2.5" width="3.4" height="11" rx="1" fill="currentColor"/></svg>
@@ -180,13 +188,14 @@
                 <img class="story-art" src="landscape.svg" width="480" height="112" alt="">
                 <p class="eyebrow">À luz da lua</p>
                 <h2>Castelo Estelar</h2>
-                <p class="lede">Devolva as seis estrelas ao castelo. Siga a fada ou escolha a próxima parada na pausa.</p>
+                <p class="lede">Seis estrelas caíram e o castelo apagou. Corra da aldeia ao portão antes da meia-noite.</p>
                 <details class="menu-disclosure field-guide">
-                    <summary>Sobre o passeio</summary>
+                    <summary>Como jogar</summary>
                     <ul class="feature-list">
-                        <li><b>Abertura</b> — plano-sequência de 38 s com fanfarra original, fada de faíscas e fogos</li>
-                        <li><b>Passeio</b> — recolha as estrelas seguindo a bússola e leve a última ao portão</li>
-                        <li>WASD/setas + Shift, ou o polegar na tela · arraste para olhar · Esc pausa</li>
+                        <li><b>Correr</b>: <kbd>WASD</kbd> ou setas. No toque, o polegar esquerdo</li>
+                        <li><b>Pular</b>: <kbd>Espaço</kbd>, duas vezes para ir mais longe</li>
+                        <li><b>Impulso</b>: <kbd>Shift</kbd> ou clique. Desfaz sombras e espinheiros</li>
+                        <li>Estrelas e sombras desfeitas devolvem tempo. Poeira em sequência multiplica os pontos</li>
                     </ul>
                 </details>
                 <div class="settings-row">
@@ -205,41 +214,48 @@
                     </label>
                 </div>
                 <div class="card-actions">
-                    <button id="startButton" class="primary-button" type="button">
-                        <span>Assistir à abertura</span>
+                    <button id="exploreStart" class="primary-button" type="button">
+                        <span>Jogar</span>
                         <i aria-hidden="true">→</i>
                     </button>
-                    <button id="exploreStart" class="ghost-button" type="button">Ir direto ao passeio</button>
+                    <button id="startButton" class="ghost-button" type="button">Assistir à abertura</button>
                 </div>
             </div>
         </div>
 
         <div id="pauseOverlay" class="overlay" hidden>
             <div class="overlay-card compact-card" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
-                <p class="eyebrow"><i></i> Passeio pausado</p>
+                <p class="eyebrow"><i></i> Corrida pausada</p>
                 <h2 id="pauseTitle">Pausa</h2>
-                <p class="lede" id="pauseStats">0/6 estrelas · 0:00</p>
+                <p class="lede" id="pauseStats">0/6 estrelas</p>
                 <div class="menu-stack">
                     <button id="resumeButton" class="primary-button" type="button"><span>Continuar</span><i aria-hidden="true">→</i></button>
                     <button id="respawnButton" class="ghost-button" type="button">Voltar à trilha <kbd>T</kbd></button>
-                    <button id="restartButton" class="ghost-button" type="button">Recomeçar o passeio</button>
+                    <button id="restartButton" class="ghost-button" type="button">Recomeçar a noite</button>
                     <button id="orbitButton" class="ghost-button" type="button">Contemplar o castelo</button>
                     <button id="introButton" class="ghost-button" type="button">Ver a abertura</button>
                 </div>
-                <p class="keys-help">Andar <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> · correr <kbd>Shift</kbd> · olhar: arrastar · zoom: rolagem · som <kbd>M</kbd></p>
+                <p class="keys-help">Correr <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> · pular <kbd>Espaço</kbd> · impulso <kbd>Shift</kbd> · olhar: arrastar · som <kbd>M</kbd></p>
             </div>
         </div>
 
         <div id="doneOverlay" class="overlay overlay--soft" hidden>
-            <div class="overlay-card compact-card" role="dialog" aria-modal="true" aria-labelledby="doneTitle">
-                <img class="story-art" src="landscape.svg" width="480" height="112" alt="">
-                <p class="eyebrow"><i></i> Passeio concluído</p>
-                <h2 id="doneTitle">O reino acendeu.</h2>
-                <p class="lede" id="doneText">Você devolveu as estrelas.</p>
+            <div class="overlay-card compact-card result-card" role="dialog" aria-modal="true" aria-labelledby="doneTitle">
+                <div class="result-text">
+                    <p class="eyebrow"><i></i> <span id="doneEyebrow">Noite 1 vencida</span></p>
+                    <h2 id="doneTitle">O castelo acendeu.</h2>
+                    <p class="lede" id="doneText">Você chegou antes da meia-noite.</p>
+                    <ul id="doneCrowns" class="crowns" aria-label="Coroas da noite"></ul>
+                    <dl class="run-stats">
+                        <div><dt>Poeira</dt><dd id="doneDust">0%</dd></div>
+                        <div><dt>Sequência</dt><dd id="doneChain">0</dd></div>
+                        <div><dt>Sombras</dt><dd id="doneKills">0</dd></div>
+                    </dl>
+                </div>
                 <div class="menu-stack">
-                    <button id="freeWalkButton" class="primary-button" type="button"><span>Passear livre</span><i aria-hidden="true">→</i></button>
-                    <button id="doneRestart" class="ghost-button" type="button">Jogar de novo</button>
-                    <button id="doneOrbit" class="ghost-button" type="button">Contemplar o castelo</button>
+                    <button id="nextButton" class="primary-button" type="button"><span id="nextLabel">Próxima noite</span><i aria-hidden="true">→</i></button>
+                    <button id="freeWalkButton" class="ghost-button" type="button">Passeio livre</button>
+                    <button id="doneOrbit" class="ghost-button" type="button">Ver o castelo</button>
                 </div>
             </div>
         </div>
@@ -258,7 +274,7 @@
 
     <script src="/labs/shared.js?v=20" defer></script>
     <script type="module" src="../shared/gfx/check-webgl.js"></script>
-    <script type="module" src="src/main.js?v=10"></script>
+    <script type="module" src="src/main.js?v=11"></script>
 </body>
 
 </html>

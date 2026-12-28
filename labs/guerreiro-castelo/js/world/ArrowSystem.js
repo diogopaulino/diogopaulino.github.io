@@ -14,11 +14,15 @@
  * Rastro: duas fitas cruzadas de 1,7 m atrás da flecha, aditivas, com alfa caindo ao longo
  * do comprimento — custa 2 triângulos por fita e deixa o tiro legível contra o céu.
  * As flechas vêm de um pool fixo: nada é alocado durante o voo.
+ *
+ * `mark` (modo Fácil): anel vermelho no ponto de queda enquanto a flecha voa; encolhe de 2,2
+ * a 0,8 m de raio até ela chegar, para a criança ver de onde sair.
  */
 
 import * as THREE from 'three';
 
 const POOL = 28;
+const MARKS = 8;
 const _v = new THREE.Vector3();
 const _p = new THREE.Vector3();
 const _pl = new THREE.Vector3();
@@ -73,6 +77,27 @@ export class ArrowSystem {
         }
     }
 
+    /** Anéis de aviso: criados na primeira fuga no modo Fácil. */
+    _mark(at) {
+        if (!this.marks) {
+            const geo = new THREE.RingGeometry(0.78, 1, 32).rotateX(-Math.PI / 2);
+            this.marks = Array.from({ length: MARKS }, () => {
+                const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+                    color: 0xff5a3a, transparent: true, opacity: 0, depthWrite: false, toneMapped: false
+                }));
+                m.visible = false;
+                m.renderOrder = 4;
+                this.scene.add(m);
+                return m;
+            });
+        }
+        const ring = this.marks.find((m) => !m.visible);
+        if (!ring) return null;
+        ring.position.set(at.x, (this.groundFn?.(at.x, at.z) ?? 0) + 0.12, at.z);
+        ring.visible = true;
+        return ring;
+    }
+
     /** Mantido por compatibilidade com os níveis antigos. */
     setColliders() {}
 
@@ -94,7 +119,7 @@ export class ArrowSystem {
         return out;
     }
 
-    fire(origin, direction, speed = 28) {
+    fire(origin, direction, speed = 28, mark = null) {
         const a = this.free.pop();
         if (!a) return null;
         a.root.position.copy(origin);
@@ -103,6 +128,9 @@ export class ArrowSystem {
         a.trail.visible = true;
         a.root.visible = true;
         a.root.lookAt(_p.copy(origin).add(a.vel));
+        a.ring = mark && this._mark(mark);
+        a.t = 0;
+        a.eta = mark ? Math.hypot(mark.x - origin.x, mark.z - origin.z) / Math.max(1, Math.hypot(a.vel.x, a.vel.z)) : 0;
         this.active.push(a);
         return a;
     }
@@ -110,6 +138,8 @@ export class ArrowSystem {
     _release(i) {
         const a = this.active[i];
         a.root.visible = false;
+        if (a.ring) a.ring.visible = false;
+        a.ring = null;
         this.active.splice(i, 1);
         this.free.push(a);
     }
@@ -126,6 +156,12 @@ export class ArrowSystem {
                 continue;
             }
 
+            if (a.ring) {
+                a.t += dt;
+                const k = Math.min(1, a.t / a.eta);
+                a.ring.scale.setScalar(2.2 - 1.4 * k);
+                a.ring.material.opacity = 0.35 + 0.5 * k;
+            }
             a.vel.y -= this.gravity * dt;
             const pos = a.root.position;
             _p.copy(pos);
@@ -147,6 +183,8 @@ export class ArrowSystem {
             if (pos.y < ground + 0.02 || (this.blockFn && this.blockFn(pos))) {
                 if (pos.y < ground) pos.y = ground + 0.05;
                 a.stuck = 2.0;
+                if (a.ring) a.ring.visible = false;
+                a.ring = null;
                 a.trail.visible = false;
                 game.audio?.play('impact');
                 continue;

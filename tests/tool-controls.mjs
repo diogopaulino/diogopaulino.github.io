@@ -373,8 +373,16 @@ export async function checkTools(lab, evaluate, waitFor, reload) {
     }
     if (lab === 'ravi-123') {
         await waitFor("window.__ravi");
+        await evaluate("document.querySelector('#start').click()");
+        await waitFor("window.__ravi.options");
+        assert.equal(await evaluate("[...document.querySelectorAll('#number-pad button')].filter((b) => !b.hidden).length"), 6);
         await evaluate("document.body.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowLeft', bubbles:true}))");
-        assert.match(await evaluate("document.activeElement.ariaLabel"), /Número 9/);
+        assert.match(await evaluate("document.activeElement.ariaLabel"), /Número 6, Batman/);
+        // O nível dos adultos limita os números da contagem; a escolha fica salva
+        await evaluate("document.querySelector('[data-max=\"3\"]').click(); window.__ravi.go('market')");
+        await waitFor("window.__ravi.scene === 'market' && window.__ravi.options");
+        assert.deepEqual(await evaluate("window.__ravi.options"), [1, 2, 3]);
+        assert.equal(await evaluate("localStorage.getItem('ravi-max')"), '3');
     }
     if (lab === 'cyberos') {
         assert.equal(await evaluate(`(() => {
@@ -384,6 +392,32 @@ export async function checkTools(lab, evaluate, waitFor, reload) {
             prompt.dispatchEvent(new KeyboardEvent('keydown', {key:'u',ctrlKey:true}));
             return prompt.value;
         })()`), 'def ghi');
+        // Início da missão: o recado leva a mensagem para a Cifra e a barra acompanha.
+        const missionText = "document.querySelector('#missionBar').textContent";
+        await evaluate("document.querySelector('#bootSkip').click()");
+        await waitFor("document.querySelector('#bootScreen').hidden");
+        await evaluate("document.querySelector('#missionStart').click()");
+        // “Limpar” não pode deixar o passo sem o recado para abrir.
+        await evaluate("document.querySelector('[data-cmd=limpar]').click()");
+        assert.equal(await evaluate("!!document.querySelector('.term-output .is-hint')"), false);
+        await evaluate("document.querySelector('#homeBtn').click()");
+        await evaluate("document.querySelector('#missionStart').click()");
+        await evaluate("document.querySelector('.term-output .is-hint').click()");
+        assert.match(await evaluate(missionText), /2\/4/);
+        await evaluate("document.querySelector('.term-output .is-action').click()");
+        await evaluate("document.querySelector('[data-mode=decode]').click()");
+        await waitFor("document.querySelector('#cipherOut').value === 'A senha do cofre é FOSFORO'");
+        assert.match(await evaluate(missionText), /3\/4/);
+        // Duas janelas dividem a tela sem se cobrir; a terceira fecha a mais antiga.
+        const openWindows = "[...document.querySelectorAll('.window.is-open')].map(win => win.dataset.window).sort()";
+        assert.deepEqual(await evaluate(openWindows), ['cipher', 'terminal']);
+        await evaluate("document.querySelector('.dock [data-open=oracle]').click()");
+        await waitFor("!document.querySelector('.window.is-open[data-window=terminal]')");
+        assert.deepEqual(await evaluate(openWindows), ['cipher', 'oracle']);
+        await waitFor(`(() => {
+            const [a, b] = [...document.querySelectorAll('.window.is-open')].map(win => win.getBoundingClientRect());
+            return a.right <= b.left || b.right <= a.left;
+        })()`);
     }
     if (lab === 'paint') {
         await waitFor("document.querySelector('.layer-row')");
@@ -503,6 +537,23 @@ export async function checkTools(lab, evaluate, waitFor, reload) {
         })()`);
         const bpm = await evaluate("parseInt(document.querySelector('#hudMeta').textContent)");
         assert.ok(bpm >= 100 && bpm <= 122, 'BPM medido ' + bpm);
+        // A nota criada pelo teclado passa pela grade, pelo histórico e pelo salvamento.
+        const score = () => evaluate(`(() => {
+            window.dispatchEvent(new Event('pagehide'));
+            return JSON.parse(localStorage.getItem('pulsar-state-v4')).orbs;
+        })()`);
+        const press = code => evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown', { code: '${code}', bubbles: true }))`);
+        await evaluate("document.querySelector('#clear').click()");
+        assert.deepEqual(await score(), []);
+        for (const code of ['ArrowRight', 'ArrowRight', 'ArrowUp', 'Enter']) await press(code);
+        assert.deepEqual(await score(), [[1, 6]]);
+        assert.ok(await evaluate("document.querySelector('#startCard').hidden"));
+        await press('Enter');
+        assert.deepEqual(await score(), []);
+        await evaluate("document.querySelector('#undoOrb').click()");
+        assert.deepEqual(await score(), [[1, 6]]);
+        await evaluate("document.querySelector('#shuffle').click()");
+        assert.ok((await score()).length >= 5);
     }
     if (lab === 'pomodoro') {
         await evaluate("document.querySelector('#btn-toggle').click()");

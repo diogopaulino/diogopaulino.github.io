@@ -202,8 +202,10 @@ async function buildIsland(game) {
         /** Colisão da ilha: terreno (com mar raso como limite), castelo, árvores, portal da gruta. */
         addColliders(collision) {
             collision.setGround((x, z) => {
-                if (Math.abs(x) < 1.3 && z > 79 && z < 93.6) return 0.8; // píer
                 const h = terrain.heightAt(x, z);
+                /* píer: só onde a tábua passa acima da areia (antes o chão dele valia também debaixo
+                   da duna: Dico afundava na chegada e ficava preso num fosso invisível) */
+                if (Math.abs(x) < 1.3 && z > 79 && z < 93.6) return Math.max(0.8, h);
                 return h < -0.55 ? null : h;
             });
             addCastleColliders(collision, 0, PLATEAU, CZ);

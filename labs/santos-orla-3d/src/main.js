@@ -140,7 +140,7 @@ class App {
     }
 
     loadSettings() {
-        const fallback = { quality: 'auto', volume: 65, muted: false, mode: 'tourist', day: 2, visited: [], onboarded: false, sens: 1, eyes: { foot: true, bike: false } };
+        const fallback = { quality: 'auto', volume: 65, muted: false, mode: 'tourist', day: 2, visited: [], onboarded: false, sens: 1, firstPerson: { foot: false, bike: false } };
         try {
             const raw = localStorage.getItem(STORAGE_KEY);
             const parsed = raw ? JSON.parse(raw) : null;
@@ -148,7 +148,9 @@ class App {
             if (!Array.isArray(parsed.visited)) delete parsed.visited;
             if (!Number.isFinite(parsed.volume)) delete parsed.volume;
             if (!(parsed.sens >= 0.3 && parsed.sens <= 2.5)) delete parsed.sens;
-            parsed.eyes = { ...fallback.eyes, ...parsed.eyes };
+            // `eyes` gravava primeira pessoa mesmo para quem nunca escolheu a vista
+            delete parsed.eyes;
+            parsed.firstPerson = { ...fallback.firstPerson, ...parsed.firstPerson };
             return { ...fallback, ...parsed };
         } catch {
             return fallback;
@@ -236,7 +238,7 @@ class App {
         this.race.record(this.settings.pedalBest);
         this.rig = new OrlaCamera(this.camera);
         this.rig.blockers = this.world.blockers();
-        Object.assign(this.rig.eyes, this.settings.eyes);
+        Object.assign(this.rig.eyes, this.settings.firstPerson);
         this.rig.update(0.016, this.player, window.innerWidth / window.innerHeight);
         this.beacon = createBeacon();
         this.scene.add(this.beacon.group);
@@ -279,7 +281,7 @@ class App {
 
     hintText() {
         if (this.mode !== 'tourist' || coarsePointer()) return '';
-        return 'WASD corre · mouse olha · Shift dispara · Espaço pula · B bike · V câmera';
+        return 'Setas ou WASD andam · arraste para olhar em volta · B pega a bike';
     }
 
     applyMode(mode) {
@@ -293,7 +295,6 @@ class App {
         this.settings.mode = mode;
         this.saveSettings();
         this.ui.setMode(mode);
-        if (mode === 'map' || mode === 'cinematic') this.aim.release();
         if (this.state === 'playing') {
             if (this.rig.phase !== 'intro') this.rig.setMode(mode);
             else this.rig.mode = mode;
@@ -344,7 +345,7 @@ class App {
     toggleView() {
         if (this.rig.phase !== 'walk') return;
         const inside = this.rig.toggleEyes(this.player);
-        this.settings.eyes = { ...this.rig.eyes };
+        this.settings.firstPerson = { ...this.rig.eyes };
         this.saveSettings();
         this.ui.toast(inside ? 'Primeira pessoa' : 'Terceira pessoa', 1200);
     }
@@ -438,7 +439,6 @@ class App {
         this.race.stop(this.player);
         this.dismissCoach();
         const view = viewOf(spot);
-        this.aim.release();
         // passeio aberto durante a descida: sem isto o pouso devolveria a câmera ao visitante
         this._landedOnce = true;
         this.world.arrive(view.eye[0], view.eye[2]);
@@ -457,7 +457,7 @@ class App {
         $('raceRetry').addEventListener('click', () => this.startRace());
         const settings = $('settingsSheet');
         for (const id of ['settingsButton', 'pauseSettings']) $(id).addEventListener('click', () => {
-            this.aim.release();
+            this.aim.clear();
             this.input.clear();
             settings.showModal();
         });
@@ -511,10 +511,7 @@ class App {
             e.currentTarget.setAttribute('aria-pressed', String(this.input.runToggle));
         });
         $('skipIntroButton')?.addEventListener('click', () => this.rig.skipIntro());
-        $('coachButton')?.addEventListener('click', () => {
-            this.dismissCoach();
-            this.aim.lock();
-        });
+        $('coachButton')?.addEventListener('click', () => this.dismissCoach());
 
         $('qualitySelect')?.addEventListener('change', (e) => {
             this.settings.quality = e.target.value;
@@ -570,7 +567,7 @@ class App {
         this.canvas.addEventListener('wheel', (e) => {
             if (this.state !== 'playing' || this.rig.phase !== 'walk') return;
             e.preventDefault();
-            this.rig.zoomBy(e.deltaY > 0 ? 1.08 : 1 / 1.08, this.player);
+            this.rig.zoomBy(Math.exp(Math.max(-100, Math.min(100, e.deltaY)) * 0.0008));
         }, { passive: false });
 
         window.addEventListener('keydown', (e) => {
@@ -665,7 +662,6 @@ class App {
             this._landedOnce = false;
         }
         this.ui.setMode(this.mode);
-        if (this.mode === 'tourist' || this.mode === 'resident') this.aim.lock();
         this.ui.setHint(skipIntro ? this.hintText() : '');
         this.syncBikeUi();
     }
@@ -676,7 +672,7 @@ class App {
             this.coachT = 0;
             this.coachStart = this.player.travelled;
             this.ui.showCoach(true);
-        }
+        } else if (this.rig.phase === 'walk') this.ui.setHint(this.hintText());
     }
 
     dismissCoach() {
@@ -693,7 +689,7 @@ class App {
         this.state = 'menu';
         this.audio.suspend();
         this.rig.phase = 'menu';
-        this.aim.release();
+        this.aim.clear();
         this.race.stop(this.player);
         this.city.dropTour();
         this.input.clear();
@@ -710,8 +706,6 @@ class App {
         this.paused = p;
         this.input.clear();
         this.aim.clear();
-        if (p) this.aim.release();
-        else if (this.rig.phase === 'walk') this.aim.lock();
         document.getElementById('raceRetry').textContent = this.race.active ? 'Reiniciar pedal' : 'Pedal dos canais';
         this.ui.showPause(p);
         this.city.onPause(p);
@@ -851,12 +845,6 @@ class App {
             }
         }
         if (best) this.city.showSpot(best.id);
-    }
-
-    /** Clique com o cursor preso: vale para o que está no centro da tela. */
-    clickCentre() {
-        if (this.coachT >= 0) this.dismissCoach();
-        else this.tapScene(window.innerWidth / 2, window.innerHeight / 2);
     }
 
     /** Ação do momento: sentar, levantar ou conhecer o lugar. */
@@ -1022,8 +1010,10 @@ class App {
             cam = this.rig.update(step, this.player, aspect);
             this.ui.syncLabels(this.camera, SPOTS, false);
         } else if (!frozen) {
-            const input = this.input.poll(this.player.riding);
+            const input = this.input.poll(this.player.riding, this.rig.inside);
             const locked = this.rig.phase !== 'walk';
+            this.player.outside = !this.rig.inside;
+            if (!locked) this.aim.update(step);
             this.player.update(step, input, locked);
             if (this.race.active) this.race.update(elapsed, this);
             if (!locked) this.rig.tilt(-input.lookY * 1.1 * step);

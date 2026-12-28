@@ -1,376 +1,337 @@
 /**
- * Trânsito e fitas VHS: pools reciclados à frente da moto, em metros e m/s.
+ * Trânsito e fitas VHS, em coordenadas da pista (s, x). Módulo puro: não conhece three.js.
  *
- * REGRAS DO TRÂNSITO
- *   • Todos no mesmo sentido da moto, 40–80 km/h conforme a dificuldade (config.js#DIFFICULTY).
- *     Faixa da esquerda +15 %, da direita −15 % (como numa avenida de verdade).
- *   • Seguir o carro da frente (modelo de distância segura simplificado):
- *       gap_desejado = 6 m + 1,4 s · v
- *     Se o vão é menor, o carro freia até a velocidade do líder (≤ 4 m/s², 8 m/s² se o líder é a
- *     moto muito perto); se maior, retoma a velocidade de cruzeiro (≤ 1,5 m/s²). A moto também conta como líder: carro nenhum
- *     acerta a moto por trás — se você para, o trânsito para atrás de você.
- *   • Troca de faixa: entre 50 e 160 m à frente da moto, com chance `shift`/s. A seta pisca 0,9 s
- *     antes; a manobra leva 2,6 s em perfil cosseno (pico ~2,2 m/s de lateral). Nunca para uma
- *     faixa com carro a menos de 14 m.
- *   • Justiça: num trecho de 16 m cabem no máximo 2 carros (sempre há 2 faixas livres).
- *   • Colisão AABB no plano XZ (caixa do carro × caixa da moto).
+ * REGRAS
+ *   • Mão da moto: faixas 2 e 3 (x > 0). Contramão: faixas 0 e 1, com faróis de frente.
+ *   • Seguir o carro da frente: gap_desejado = 6 m + 1,4 s · v. Vão menor freia até a velocidade
+ *     do líder (≤ 4 m/s²); vão maior retoma o cruzeiro (≤ 1,5 m/s²). A moto também conta como
+ *     líder: nenhum carro acerta a moto por trás.
+ *   • Troca de faixa só na mão da moto, entre 45 e 150 m à frente, com seta 0,9 s antes e manobra
+ *     de 2,4 s em perfil cosseno. Nunca para uma faixa com carro a menos de 14 m.
+ *   • Entre dois carros lado a lado sobra o corredor: 3,5 m de faixa − 1,75 m de carro = 1,75 m,
+ *     e a moto tem 0,8 m. Sempre existe passagem.
+ *   • Rebobinar: a posição de todos é gravada a cada 1/20 s, por 3 s. A batida volta no tempo
+ *     o trânsito inteiro, não só a moto.
+ *   • Colisão por caixas alinhadas ao eixo da pista.
+ *
+ * `z` = −s existe porque overtake.js mede a passagem no sentido decrescente.
  */
 
-import * as THREE from 'three';
 import { passedClose } from './overtake.js';
-import { createCar, createCassette } from './models.js?v=19';
-import { hash, randRange } from './utils.js?v=17';
+import { BIKE, ROAD } from './config.js?v=30';
+import { KMH } from './physics.js?v=30';
 
-const LANES = [-5.4, -1.8, 1.8, 5.4];
-const LANE_SPEED = [1.15, 1.05, 0.95, 0.85];
-const KMH = 3.6;
-/** Horizonte de spawn à frente da moto (m) e limite atrás (m). */
-const AHEAD = 260;
-const BEHIND = 30;
-const SHIFT_TIME = 2.6;
+export const FLEET = {
+    seda: { w: 1.76, l: 4.6, share: 5 },
+    hatch: { w: 1.62, l: 3.85, share: 5 },
+    taxi: { w: 1.76, l: 4.6, share: 3 },
+    perua: { w: 1.74, l: 4.5, share: 2.4 },
+    esportivo: { w: 1.82, l: 4.35, share: 1.6 },
+    onibus: { w: 2.52, l: 10.7, share: 1.8, heavy: true },
+    caminhao: { w: 2.22, l: 6.8, share: 1.5, heavy: true }
+};
+/** Cores de época, em sRGB. O táxi é sempre branco. */
+export const PAINTS = [0xb8bcc2, 0x7d1a1f, 0x1f3f73, 0xc9b68c, 0x2d5a45, 0xd9d6cc, 0x6b3a22, 0xc77a22, 0x3c4149, 0x8d9aa6, 0xa5282a, 0x24454f];
+
+const AHEAD = 380;
+const BEHIND = 45;
+const SHIFT_TIME = 2.4;
 const SIGNAL_TIME = 0.9;
-
-function aabbHit(a, bx, bz, bw, bl) {
-    return Math.abs(a.x - bx) < (a.w + bw) * 0.5
-        && Math.abs(a.z - bz) < (a.l + bl) * 0.5;
-}
+const STRIDE = 7;
+const REC_STEP = 1 / 20;
+const REC_MAX = 60;
+const kinds = Object.keys(FLEET);
+const totalShare = kinds.reduce((sum, k) => sum + FLEET[k].share, 0);
 
 export class Traffic {
-    constructor(scene, mats, quality) {
-        this.scene = scene;
-        this.mats = mats;
-        this.cars = [];
+    constructor(size = 26, random = Math.random) {
+        this.random = random;
+        this.cars = Array.from({ length: size }, (_, i) => ({
+            i, kind: 'seda', paint: 0, w: 1.76, l: 4.6, dir: 1, lane: 2, live: false,
+            s: 0, x: 0, z: 0, ps: 0, px: 0, v: 0, cruise: 0,
+            fromX: 0, toX: 0, shiftT: -1, signalT: 0, turn: 0, nextLane: 0, brakeT: 0,
+            passed: false, closest: Infinity, contact: false
+        }));
         this.tapes = [];
-        this.difficulty = { density: 2, kmh: [45, 70], shift: 0.1, tapes: 1 };
-        this.active = 0;
-        this.activeTapes = 4;
-
-        // seta: um material âmbar compartilhado, dois quadradinhos por carro
-        this.signalMat = new THREE.MeshBasicMaterial({ color: 0xffa31a, toneMapped: false });
-        const signalGeo = new THREE.BoxGeometry(0.2, 0.12, 0.06);
-
-        const carCount = quality.chunkProps > 0.7 ? 18 : 14;
-        for (let i = 0; i < carCount; i++) {
-            const car = createCar(mats, i);
-            car.visible = false;
-            // carro gira π: o +x local vira −x do mundo e a traseira fica em −z local
-            const half = car.userData.length / 2;
-            const sigL = new THREE.Mesh(signalGeo, this.signalMat);
-            sigL.position.set(0.79, 0.62, -half - 0.022);
-            const sigR = new THREE.Mesh(signalGeo, this.signalMat);
-            sigR.position.set(-0.79, 0.62, -half - 0.022);
-            sigL.visible = sigR.visible = false;
-            car.add(sigL, sigR);
-            scene.add(car);
-            this.cars.push({
-                mesh: car,
-                sigL,
-                sigR,
-                x: 0,
-                z: 0,
-                prevX: 0,
-                prevZ: 0,
-                speed: 15,
-                cruise: 15,
-                lane: 0,
-                fromX: 0,
-                targetX: 0,
-                shiftT: -1,
-                signalT: 0,
-                dir: 0,
-                live: false,
-                passed: false,
-                closest: Infinity,
-                contact: false,
-                w: 1.8,
-                l: car.userData.length || 4.2
-            });
-        }
-
-        for (let i = 0; i < 8; i++) {
-            const mesh = createCassette(mats);
-            mesh.visible = false;
-            scene.add(mesh);
-            this.tapes.push({ mesh, x: 0, z: 0, live: false, phase: Math.random() * Math.PI * 2 });
-        }
-        this.signalClock = 0;
+        this.bounds = { x: 0, z: 0, w: BIKE.width, l: BIKE.length };
+        this.record = Array.from({ length: REC_MAX }, () => new Float32Array(size * STRIDE));
+        this.recHead = 0;
+        this.recCount = 0;
+        this.recT = 0;
+        this.clock = 0;
     }
 
-    setDifficulty(diff) {
-        this.difficulty = diff;
-        // carros vivos = densidade · janela visível (m) / 100, limitado ao pool
-        this.active = Math.min(this.cars.length, Math.round(diff.density * (AHEAD + BEHIND) / 100));
-        // fitas vivas ao mesmo tempo: ~4 por janela, escalado pela dificuldade
-        this.activeTapes = Math.max(2, Math.min(this.tapes.length, Math.round(4 * diff.tapes)));
+    reset(diff, s, goal, offset = 60) {
+        this.diff = diff;
+        this.goal = goal;
+        const span = AHEAD + BEHIND;
+        const want = Math.min(this.cars.length, Math.round(diff.density * span / 100));
+        this.active = want;
+        this.oncoming = Math.round(want * 0.45);
+        for (const car of this.cars) car.live = false;
+        for (let i = 0; i < want; i++) {
+            const dir = i < this.oncoming ? -1 : 1;
+            const n = dir < 0 ? this.oncoming : want - this.oncoming;
+            const k = dir < 0 ? i : i - this.oncoming;
+            this.place(this.cars[i], s + offset + (k + this.random() * 0.6) * (AHEAD - offset) / n, dir);
+        }
+        // Fitas: posições fixas na pista; uma em cada três fica na contramão.
+        this.tapes.length = 0;
+        for (let t = 150, i = 0; t < goal - 60; t += diff.tapeEvery * (0.75 + this.random() * 0.5), i++) {
+            const against = i % 3 === 2;
+            const lane = (against ? 0 : 2) + (this.random() < 0.5 ? 0 : 1);
+            this.tapes.push({ s: t, x: ROAD.lanes[lane], taken: false });
+        }
+        this.recCount = this.recHead = 0;
+        this.recT = 0;
     }
 
-    reset(playerZ) {
-        for (const car of this.cars) this.despawnCar(car);
-        for (const tape of this.tapes) this.despawnTape(tape);
-        const spacing = 100 / this.difficulty.density;
-        for (let i = 0; i < this.active; i++) {
-            this.placeCar(this.cars[i], playerZ - 45 - i * spacing * randRange(0.8, 1.2));
+    /** Há carro vivo na faixa a menos de `span` de s? A seta já reserva o destino. */
+    busy(lane, s, span, skip) {
+        for (const o of this.cars) {
+            if (!o.live || o === skip || Math.abs(o.s - s) >= span + (o.l - 4) / 2) continue;
+            if (o.lane === lane || (o.signalT > 0 && o.nextLane === lane) || (o.shiftT >= 0 && o.lane - o.turn === lane)) return true;
         }
-        for (let i = 0; i < this.activeTapes; i++) {
-            this.placeTape(this.tapes[i], playerZ - 70 - i * 70);
-        }
+        return false;
     }
 
-    /** Faixas ocupadas por carros vivos a menos de `span` de z (bitmask de 4 bits). */
-    lanesNear(z, span, skip) {
-        let mask = 0;
-        for (const other of this.cars) {
-            if (!other.live || other === skip) continue;
-            if (Math.abs(other.z - z) >= span) continue;
-            mask |= 1 << other.lane;
-            // A seta reserva o destino. Durante o deslocamento, a origem
-            // segue ocupada até o carro terminar de atravessar a divisória.
-            if (other.signalT > 0) mask |= 1 << other.nextLane;
-            if (other.shiftT >= 0) mask |= 1 << (other.lane - other.dir);
+    place(car, s, dir) {
+        const r = this.random;
+        let pickAt = r() * totalShare;
+        let kind = kinds[0];
+        for (const k of kinds) {
+            pickAt -= FLEET[k].share;
+            if (pickAt <= 0) { kind = k; break; }
         }
-        return mask;
-    }
-
-    placeCar(car, z) {
-        for (let tries = 0; tries < 6; tries++) {
-            const mask = this.lanesNear(z, 16, car);
-            const busy = (mask & 1) + ((mask >> 1) & 1) + ((mask >> 2) & 1) + ((mask >> 3) & 1);
-            if (busy < 2) break;
-            z -= 18;
+        const f = FLEET[kind];
+        const inner = dir > 0 ? 2 : 1;
+        const outer = dir > 0 ? 3 : 0;
+        let lane = f.heavy || r() < 0.5 ? outer : inner;
+        for (let tries = 0; tries < 8; tries++) {
+            if (!this.busy(lane, s, 13 + f.l / 2, car)) break;
+            const other = lane === inner ? outer : inner;
+            if (!f.heavy && !this.busy(other, s, 13 + f.l / 2, car)) { lane = other; break; }
+            s += 15;
         }
-        let lane = Math.floor(hash(z * 13.1) * LANES.length);
-        const near = this.lanesNear(z, 12, car);
-        for (let k = 0; k < LANES.length && (near & (1 << lane)); k++) lane = (lane + 1) % LANES.length;
-        const [lo, hi] = this.difficulty.kmh;
+        const [lo, hi] = this.diff.kmh;
+        car.kind = kind;
+        car.w = f.w;
+        car.l = f.l;
+        car.paint = kind === 'taxi' ? 0xe9e6dc : PAINTS[Math.floor(r() * PAINTS.length)];
+        car.dir = dir;
         car.lane = lane;
-        car.x = car.prevX = car.targetX = car.fromX = LANES[lane] + (hash(z * 7.7) - 0.5) * 0.3;
-        car.z = car.prevZ = z;
-        car.cruise = (lo + hash(z * 3.1) * (hi - lo)) / KMH * LANE_SPEED[lane];
-        car.speed = car.cruise;
-        car.brakeTimer = 0;
+        car.x = car.px = car.toX = car.fromX = ROAD.lanes[lane] + (r() - 0.5) * 0.3;
+        car.s = car.ps = s;
+        car.z = -s;
+        car.cruise = (lo + r() * (hi - lo)) / KMH * (lane === inner ? 1.12 : 0.88) * (f.heavy ? 0.9 : 1);
+        car.v = car.cruise;
+        car.brakeT = 0;
         car.shiftT = -1;
         car.signalT = 0;
-        car.dir = 0;
+        car.turn = 0;
+        car.live = true;
+        this.forget(car);
+    }
+
+    forget(car) {
         car.passed = false;
         car.closest = Infinity;
         car.contact = false;
-        car.live = true;
-        car.mesh.visible = true;
-        car.sigL.visible = car.sigR.visible = false;
-        car.mesh.position.set(car.x, 0, car.z);
-        car.mesh.rotation.y = Math.PI;
     }
 
-    /** Sorteia a troca de faixa (ver REGRAS). Carro perto da linha da moto tende a ir na direção dela. */
-    maybeShift(car, player, h) {
-        const ahead = player.z - car.z;
-        if (car.shiftT >= 0 || car.signalT > 0 || ahead < 50 || ahead > 160) return;
-        if (Math.random() > this.difficulty.shift * h) return;
-        const aim = Math.abs(car.x - player.x) < 4;
-        const toward = aim ? Math.sign(player.x - car.x) || 1 : (Math.random() < 0.5 ? -1 : 1);
-        const dir = car.lane === 0 ? 1 : car.lane === LANES.length - 1 ? -1 : toward;
-        const lane = car.lane + dir;
-        if (this.lanesNear(car.z, 14, car) & (1 << lane)) return;
-        car.dir = dir;
-        car.signalT = SIGNAL_TIME;
-        car.nextLane = lane;
-    }
+    step(h, bike) {
+        this.clock += h;
+        for (const car of this.cars) {
+            car.ps = car.s;
+            car.px = car.x;
+            if (!car.live) continue;
 
-    placeTape(tape, z) {
-        let lane = Math.floor(hash(z * 21.3) * LANES.length);
-        // fita nunca nasce em cima de um carro (pegar a fita não pode exigir uma batida)
-        const near = this.lanesNear(z, 10);
-        for (let k = 0; k < LANES.length && (near & (1 << lane)); k++) lane = (lane + 1) % LANES.length;
-        tape.x = LANES[lane];
-        tape.z = z;
-        tape.live = true;
-        tape.mesh.visible = true;
-        tape.mesh.position.set(tape.x, 1.15, tape.z);
-    }
-
-    despawnCar(car) {
-        car.live = false;
-        car.mesh.visible = false;
-    }
-
-    despawnTape(tape) {
-        tape.live = false;
-        tape.mesh.visible = false;
-    }
-
-    /** Passo fixo: velocidades, distância segura, trocas de faixa e reciclagem. */
-    step(h, player) {
-        const ahead = player.z - AHEAD;
-        const behind = player.z + BEHIND;
-        this.signalClock += h;
-
-        for (let i = 0; i < this.cars.length; i++) {
-            const car = this.cars[i];
-            car.prevX = car.x;
-            car.prevZ = car.z;
-            if (!car.live) {
-                if (i < this.active) this.placeCar(car, ahead - randRange(0, 60));
-                continue;
+            // Líder: quem está na frente, no sentido em que o carro anda.
+            let gap = Infinity, lead = car.cruise, bikeLeads = false;
+            for (const o of this.cars) {
+                if (o === car || !o.live || o.dir !== car.dir || Math.abs(o.x - car.x) > 2.1) continue;
+                const g = (o.s - car.s) * car.dir - (o.l + car.l) / 2;
+                if (g > -0.5 && g < gap) { gap = g; lead = o.v; }
             }
+            if (car.dir > 0 && Math.abs(bike.x - car.x) < 1.7) {
+                const g = bike.s - car.s - (car.l + BIKE.length) / 2;
+                if (g > -0.5 && g < gap) { gap = g; lead = bike.v; bikeLeads = true; }
+            }
+            const safe = 6 + 1.4 * car.v;
+            const target = gap < safe ? Math.min(car.cruise, lead * Math.max(0, gap / safe)) : car.cruise;
+            const dv = target - car.v;
+            car.brakeT = dv < -0.05 ? 0.2 : Math.max(0, car.brakeT - h);
+            const decel = bikeLeads && gap < safe * 0.6 ? 8 : 4;
+            car.v = Math.max(0, car.v + Math.max(-decel * h, Math.min(1.5 * h, dv)));
+            car.s += car.v * car.dir * h;
 
-            // líder: carro mais próximo à frente na mesma faixa (ou a moto, se estiver na frente)
-            let leaderGap = Infinity;
-            let leaderSpeed = car.cruise;
-            let bikeLeads = false;
-            for (const other of this.cars) {
-                if (other === car || !other.live) continue;
-                if (Math.abs(other.x - car.x) > 2.2) continue;
-                const gap = car.z - other.z - (car.l + other.l) * 0.5;
-                if (gap > -0.5 && gap < leaderGap) {
-                    leaderGap = gap;
-                    leaderSpeed = other.speed;
-                }
-            }
-            const bikeGap = car.z - player.z - (car.l + 2.1) * 0.5;
-            if (Math.abs(player.x - car.x) < 1.9 && bikeGap > -0.5 && bikeGap < leaderGap) {
-                leaderGap = bikeGap;
-                leaderSpeed = player.speed;
-                bikeLeads = true;
-            }
-            const safe = 6 + 1.4 * car.speed;
-            let target = car.cruise;
-            if (leaderGap < safe) target = Math.min(car.cruise, leaderSpeed * Math.max(0, leaderGap / safe));
-            const dv = target - car.speed;
-            // Persistência mínima de 200 ms para ler a frenagem até em telas lentas.
-            car.brakeTimer = dv < -.05 ? .2 : Math.max(0, car.brakeTimer - h);
-            // freia até 4 m/s² por carro; pela moto, frenagem de emergência (8 m/s²)
-            const decel = bikeLeads && leaderGap < safe * 0.6 ? 8 : 4;
-            car.speed = Math.max(0, car.speed + Math.max(-decel * h, Math.min(1.5 * h, dv)));
-            car.z -= car.speed * h;
+            this.changeLane(car, bike, h);
+            car.z = -car.s;
 
-            // seta → manobra
-            this.maybeShift(car, player, h);
-            if (car.signalT > 0) {
-                car.signalT -= h;
-                if (car.signalT <= 0) {
-                    if (this.lanesNear(car.z, 14, car) & (1 << car.nextLane)) {
-                        car.dir = 0;            // a faixa fechou: desiste e apaga a seta
-                    } else {
-                        car.lane = car.nextLane;
-                        car.fromX = car.x;
-                        car.targetX = LANES[car.lane];
-                        car.shiftT = 0;
-                    }
-                }
-            }
-            if (car.shiftT >= 0) {
-                car.shiftT += h;
-                const k = Math.min(1, car.shiftT / SHIFT_TIME);
-                // perfil cosseno: começa e termina sem tranco lateral
-                car.x = car.fromX + (car.targetX - car.fromX) * (0.5 - 0.5 * Math.cos(Math.PI * k));
-                if (k >= 1) {
-                    car.shiftT = -1;
-                    car.dir = 0;
-                }
-            }
-
-            if (car.z > behind || car.z < ahead - 60) {
-                if (i < this.active) this.placeCar(car, ahead - randRange(0, 60));
-                else this.despawnCar(car);
+            const d = car.s - bike.s;
+            if (d < -BEHIND || d > AHEAD + 70) {
+                if (car.i < this.active) this.place(car, bike.s + AHEAD - 40 + this.random() * 60, car.dir);
             }
         }
-
-        for (let i = 0; i < this.tapes.length; i++) {
-            const tape = this.tapes[i];
-            if (i >= this.activeTapes) continue;
-            if (!tape.live || tape.z > behind) this.placeTape(tape, ahead - randRange(10, 90));
+        this.recT -= h;
+        if (this.recT <= 0) {
+            this.recT += REC_STEP;
+            this.snapshot();
         }
     }
 
-    /** Pose do quadro (interpolada) + animações visuais. */
-    render(alpha, dt) {
-        const blinkOn = Math.floor(this.signalClock * 3) % 2 === 0;
+    changeLane(car, bike, h) {
+        if (car.dir > 0 && car.shiftT < 0 && car.signalT <= 0) {
+            const d = car.s - bike.s;
+            if (d > 45 && d < 150 && !FLEET[car.kind].heavy && this.random() < this.diff.shift * h) {
+                const lane = car.lane === 2 ? 3 : 2;
+                if (!this.busy(lane, car.s, 14, car)) {
+                    car.turn = lane - car.lane;
+                    car.nextLane = lane;
+                    car.signalT = SIGNAL_TIME;
+                }
+            }
+        }
+        if (car.signalT > 0) {
+            car.signalT -= h;
+            if (car.signalT <= 0) {
+                if (this.busy(car.nextLane, car.s, 14, car)) car.turn = 0;
+                else {
+                    car.lane = car.nextLane;
+                    car.fromX = car.x;
+                    car.toX = ROAD.lanes[car.lane];
+                    car.shiftT = 0;
+                }
+            }
+        }
+        if (car.shiftT >= 0) {
+            car.shiftT += h;
+            const k = Math.min(1, car.shiftT / SHIFT_TIME);
+            car.x = car.fromX + (car.toX - car.fromX) * (0.5 - 0.5 * Math.cos(Math.PI * k));
+            if (k >= 1) {
+                car.shiftT = -1;
+                car.turn = 0;
+            }
+        }
+    }
+
+    /** Desvio do bico durante a troca (rad), derivada do perfil cosseno. */
+    yaw(car) {
+        if (car.shiftT < 0 || car.v < 1) return 0;
+        const k = Math.min(1, car.shiftT / SHIFT_TIME);
+        return Math.atan2((car.toX - car.fromX) * 0.5 * Math.PI * Math.sin(Math.PI * k) / SHIFT_TIME, car.v);
+    }
+
+    hit(bike) {
         for (const car of this.cars) {
             if (!car.live) continue;
-            const x = car.prevX + (car.x - car.prevX) * alpha;
-            const z = car.prevZ + (car.z - car.prevZ) * alpha;
-            car.mesh.position.set(x, 0, z);
-            // durante a troca o bico aponta para o lado (derivada do perfil cosseno)
-            let yaw = 0;
-            if (car.shiftT >= 0 && car.speed > 1) {
-                const k = Math.min(1, car.shiftT / SHIFT_TIME);
-                const vx = (car.targetX - car.fromX) * 0.5 * Math.PI * Math.sin(Math.PI * k) / SHIFT_TIME;
-                yaw = Math.atan2(vx, car.speed);
-            }
-            car.mesh.rotation.y = Math.PI - yaw;
-            car.mesh.userData.tails.material = car.brakeTimer > 0 ? this.mats.braking : this.mats.running;
-            const signalling = car.dir !== 0 && blinkOn;
-            car.sigL.visible = signalling && car.dir < 0;
-            car.sigR.visible = signalling && car.dir > 0;
-        }
-        for (const tape of this.tapes) {
-            if (!tape.live) continue;
-            tape.phase += dt * 2.4;
-            tape.mesh.position.set(tape.x, 1.05 + Math.sin(tape.phase) * 0.18, tape.z);
-            tape.mesh.rotation.y += dt * 1.6;
-            if (tape.mesh.userData.reels) {
-                for (const reel of tape.mesh.userData.reels) reel.rotation.z += dt * 4;
-            }
-        }
-    }
-
-    collideCars(player) {
-        const pb = player.bounds();
-        for (const car of this.cars) {
-            if (!car.live) continue;
-            if (aabbHit(pb, car.x, car.z, car.w, car.l)) return car;
+            if (Math.abs(car.x - bike.x) < (car.w + BIKE.width) / 2 && Math.abs(car.s - bike.s) < (car.l + BIKE.length) / 2) return car;
         }
         return null;
     }
 
-    /**
-     * Ultrapassagens raspando: carro que acabou de ficar para trás com vão lateral (borda a borda)
-     * < 0,9 m, a mais de 80 km/h. Devolve quantas aconteceram neste passo.
-     */
-    nearMisses(player) {
+    nearMisses(bike, invuln) {
+        this.bounds.x = bike.x;
+        this.bounds.z = -bike.s;
         let count = 0;
-        const bike = player.bounds();
-        for (const car of this.cars) {
-            if (car.live && passedClose(car, bike, player.speed, player.invuln)) count++;
-        }
+        for (const car of this.cars) if (car.live && passedClose(car, this.bounds, bike.v, invuln)) count++;
         return count;
     }
 
-    collectTapes(player, out) {
-        out.length = 0;
+    collect(bike) {
         for (const tape of this.tapes) {
-            if (!tape.live) continue;
-            if (Math.abs(player.x - tape.x) < 1.35 && Math.abs(player.z - tape.z) < 1.8) {
-                tape.live = false;
-                tape.mesh.visible = false;
-                out.push(tape);
+            if (tape.taken || Math.abs(tape.s - bike.s) > 1.8 || Math.abs(tape.x - bike.x) > 1.25) continue;
+            tape.taken = true;
+            return tape;
+        }
+        return null;
+    }
+
+    snapshot() {
+        const buf = this.record[this.recHead];
+        this.cars.forEach((c, i) => {
+            const o = i * STRIDE;
+            buf[o] = c.s; buf[o + 1] = c.x; buf[o + 2] = c.v; buf[o + 3] = c.shiftT;
+            buf[o + 4] = c.live ? kinds.indexOf(c.kind) + 1 : 0; buf[o + 5] = c.lane; buf[o + 6] = c.turn;
+        });
+        this.recHead = (this.recHead + 1) % REC_MAX;
+        this.recCount = Math.min(REC_MAX, this.recCount + 1);
+    }
+
+    /** Leva todos à posição de `ago` segundos atrás. Quem foi reciclado nesse meio-tempo some. */
+    rewind(ago) {
+        if (!this.recCount) return;
+        const back = Math.min(this.recCount - 1, ago / REC_STEP);
+        const i0 = Math.floor(back), i1 = Math.min(this.recCount - 1, i0 + 1), t = back - i0;
+        const at = i => this.record[(this.recHead - 1 - i + REC_MAX * 2) % REC_MAX];
+        const a = at(i0), b = at(i1);
+        this.cars.forEach((c, i) => {
+            const o = i * STRIDE;
+            c.ps = c.s; c.px = c.x;
+            const jump = Math.abs(a[o] - b[o]) > 20;
+            c.s = jump ? b[o] : a[o] + (b[o] - a[o]) * t;
+            c.x = jump ? b[o + 1] : a[o + 1] + (b[o + 1] - a[o + 1]) * t;
+            c.v = b[o + 2];
+            if (jump || Math.abs(c.s - c.ps) > 20) { c.ps = c.s; c.px = c.x; }
+            c.z = -c.s;
+        });
+    }
+
+    /** Fim do rebobinado: o estado restaurado vira o presente. */
+    settle() {
+        const steps = this.recCount;
+        for (const c of this.cars) {
+            this.forget(c);
+            if (c.shiftT >= 0 || c.signalT > 0) {
+                // Conclui a manobra interrompida na faixa mais próxima.
+                let best = 0;
+                ROAD.lanes.forEach((x, i) => { if (Math.abs(x - c.x) < Math.abs(ROAD.lanes[best] - c.x)) best = i; });
+                c.lane = best;
+                c.fromX = c.x;
+                c.toX = ROAD.lanes[best];
+                c.shiftT = Math.abs(c.x - c.toX) > 0.2 ? 0 : -1;
+                c.signalT = 0;
+                c.turn = 0;
             }
         }
-        return out;
+        this.recCount = steps ? 1 : 0;
+        if (steps) {
+            this.recHead = 0;
+            this.recCount = 0;
+            this.snapshot();
+        }
     }
 
     /**
-     * Piloto automático do modo atração: escolhe a faixa livre mais próxima olhando
-     * 1,6 s à frente e devolve { steer, brake }.
+     * Piloto automático (menu e teste de equilíbrio). Para cada posição lateral possível, soma o
+     * risco de cada carro da mão: quanto menor o tempo até alcançá-lo, mais caro ficar atrás dele.
      */
-    autoPilot(player, out) {
-        let best = player.x;
-        let bestScore = -1e9;
-        const look = 12 + player.speed * 1.6;
-        for (const laneX of LANES) {
-            let score = -Math.abs(laneX - player.x) * 0.15;
-            for (const car of this.cars) {
-                if (!car.live) continue;
-                const dz = player.z - car.z;
-                if (dz > -4 && dz < look && Math.abs(car.x - laneX) < 2.2) score -= 8 + (look - dz) * 0.2;
+    autoPilot(bike, out) {
+        let best = bike.x, cost = Infinity, danger = 0;
+        for (let x = 0.8; x <= 6.3; x += 0.25) {
+            let sum = Math.abs(x - bike.x) * 0.12 + Math.abs(x - (this.aim ?? x)) * 0.25, risk = 0;
+            const reach = 0.15 + Math.abs(x - bike.x) / 4;
+            for (const c of this.cars) {
+                if (!c.live) continue;
+                const length = (c.l + BIKE.length) / 2, gap = c.s - bike.s;
+                const closing = bike.v - c.v * c.dir;
+                if (gap < -length - 1 || (gap > length && closing < 0.5)) continue;
+                const t = Math.max(0, gap - length - 1) / Math.max(closing, 0.5);
+                if (t > 3.4) continue;
+                const leave = (gap + length + 1) / Math.max(closing, 0.5);
+                const half = (c.w + BIKE.width) / 2 + 0.22;
+                const cx = c.x + (c.turn ? c.turn * 3.5 * Math.min(1, t) : 0);
+                // Onde a moto estará ao alcançar o carro, indo de bike.x para x.
+                const at = q => bike.x + (x - bike.x) * Math.min(1, q / reach);
+                const near = Math.min(Math.abs(at(t) - cx), Math.abs(at(Math.min(leave, 3.4)) - cx));
+                if (near < half) risk += (3.6 - t) * (1.2 - near / half);
             }
-            if (score > bestScore) {
-                bestScore = score;
-                best = laneX;
-            }
+            sum += risk * 6;
+            if (sum < cost) { cost = sum; best = x; danger = risk; }
         }
-        out.steer = Math.max(-1, Math.min(1, (best - player.x) * 0.45));
-        out.brake = bestScore < -12 ? 0.6 : 0;
+        this.aim = best;
+        out.steer = Math.max(-1, Math.min(1, (best - bike.x - bike.vy * 0.3) * 0.75));
+        out.brake = danger > 1 ? Math.min(1, danger * 0.3) : 0;
         return out;
     }
 }

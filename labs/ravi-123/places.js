@@ -6,7 +6,7 @@
    custa duas cópias por faixa.
    ========================================================================== */
 
-import { Pix, R, INK, WHITE, W, H, hex, mix, dith, noise, sprite, digit, text, textMid } from './pix.js';
+import { Pix, R, HUE, INK, WHITE, W, H, hex, mix, dith, noise, sprite, digit, tile, text, textMid } from './pix.js';
 import { star, GUESTS } from './cast.js';
 import { TOYS, FOODS } from './props.js';
 
@@ -197,6 +197,35 @@ export const cactus = (f, hat) => sprite(`cactus${f}|${hat ? 1 : 0}`, 40, 66, 20
   g.poly([-10, -15, 10, -15, 7, 0, -7, 0]).paint(R.orange, { s: 3 }).rect(-11, -18, 22, 5).paint(R.orange, { s: 2 });
 });
 
+/** Quarto do Ravi: céu na parede, janela, cama e a arara das fantasias. */
+const bedroom = () => {
+  const g = new Pix(W, H);
+  g.tex(0, 0, W, 140, (x, y) => ((x + (y % 40 > 19 ? 20 : 0)) % 40 === 6 && y % 20 === 9 ? R.yellow[1] : y > 96 ? (x % 10 ? R.cyan[1] : R.cyan[0]) : mix(R.cyan[2], WHITE, 0.4 - y / 240, x, y)));
+  for (let r = 0; r < 5; r++) for (let q = 0; q < 9; q++) {
+    const x = 6 + q * 40 + (r & 1 ? 20 : 0), y = 9 + r * 20;
+    if (r < 4) g.dot(x - 1, y, R.yellow[2]).dot(x + 1, y, R.yellow[2]).dot(x, y - 1, R.yellow[2]).dot(x, y + 1, R.yellow[2]);
+  }
+  g.rect(-2, 93, W + 4, 5).paint(R.white, { s: 2 }).rect(-2, 134, W + 4, 6).paint(R.white, { s: 2 });
+  planks(g, 0, 140, W, 60, R.wood, 11);
+  // Janela
+  g.rect(14, 22, 54, 54).paint(R.white, { s: 3 });
+  g.tex(19, 27, 44, 44, (x, y) => mix(SKY[1], SKY[3], (y - 27) / 44, x, y));
+  cloud(g, 38, 46, 0.7);
+  g.ell(26, 71, 13, 9).ell(56, 72, 13, 10).paint(R.leaf[1], CLIP);
+  g.rect(40, 26, 2.4, 46).rect(18, 47, 46, 2.4).paint(R.white, FLAT);
+  g.rect(14, 71, 54, 5).rect(14, 22, 54, 5).rect(14, 22, 5, 54).rect(63, 22, 5, 54).paint(R.white, { s: 1 });
+  for (const k of [-1, 1]) g.blob([41 + k * 34, 16, 41 + k * 14, 16, 41 + k * 20, 42, 41 + k * 28, 64, 41 + k * 37, 62]).paint(R.blue, { s: 3 });
+  g.rect(3, 13, 76, 4).paint(R.gold, { s: 1 });
+  // Tapete
+  g.ell(150, 180, 130, 17).paint(R.navy, { s: 3 }).ell(150, 180, 118, 13.6).paint(R.blue[1], NONE).ell(150, 180, 108, 11).paint(R.navy[1], NONE);
+  for (let i = 0; i < 9; i++) star(g, 58 + i * 23, 180 + (i & 1 ? 4 : -4), 3.4, R.yellow);
+  // Arara
+  g.ell(202, 150, 116, 5).paint(R.wood[0], NONE);
+  for (const x of [92, 308]) g.rect(x - 2, 36, 5, 112).paint(R.gold, { s: 2 }).rrect(x - 9, 146, 19, 5, 2).paint(R.gold, { s: 1 }).ell(x + 0.5, 35, 4).paint(R.red, { s: 1 });
+  g.rect(88, 40, 224, 4).paint(R.gold, { s: 1 });
+  return g;
+};
+
 const kitchen = () => {
   const g = new Pix(W, H);
   g.tex(0, 0, W, 90, (x, y) => (x % 18 < 9 ? R.cyan[2] : ((x + y) & 1 ? R.cyan[2] : R.white[1])));
@@ -256,6 +285,7 @@ export const GROUND = 158;
 export const ROAD = 190;
 
 const PLACES = {
+  bedroom,
   room: room(false), roomNight: room(true), kitchen,
 
   sky: () => {
@@ -320,18 +350,6 @@ const PLACES = {
     for (const [x, y, k] of [[16, 150, 1], [42, 152, 1], [28, 128, 1]]) {
       g.rect(x - 12, y - 22, 25, 22).paint(R.wood, { s: 3 }).line([x - 11, y - 21, x + 12, y - 1], R.wood[0], 0.8).line([x + 12, y - 21, x - 11, y - 1], R.wood[0], 0.8);
     }
-    // Coluna 1 a 9: figura, número e a prateleira de caixas
-    g.rect(92, 6, 118, 176).paint(R.navy, { s: 4 });
-    for (let i = 0; i < 9; i++) {
-      const y = 178 - (i + 1) * 19;
-      g.rect(96, y, 25, 18).rect(122, y, 21, 18).paint(R.cream[1], { s: 0 });
-      digit(g, i + 1, 127.4, y + 2.4, 0.98, R.red[1], { r: 1.7, o: null });
-      g.push().tr(108.5, y + 17).sc(0.6);
-      TOYS[i].art(g);
-      g.pop();
-      g.rect(147, y, 59, 18).paint(R.slate[0], { s: 0 });
-      g.rect(148, y + 4, 27, 14).paint([R.yellow, R.pink, R.cyan][i % 3], { s: 2 }).rect(159, y + 4, 4, 14).paint([R.red, R.white, R.navy][i % 3][1], CLIP);
-    }
     return g;
   },
 
@@ -352,12 +370,8 @@ const PLACES = {
     g.blob([80, 14, 92, 26, 92, 54, 68, 54, 68, 26]).paint(R.red, { s: 4 }).ell(80, 34, 6).paint(R.yellow, { s: 1 }).line([80, 34, 83, 30], INK, 0.6);
     g.tube([186, 58, 186, 46], 2.4).paint(R.grey, { s: 1 }).ell(186, 34, 13).paint(R.gold, { s: 3 }).ell(186, 34, 4).paint(R.gold, { s: 1 });
     for (const x of [230, 252, 274]) g.tube([x, 56, x, 30], 3).paint(R.gold, { s: 2 }).rect(x - 6, 50, 12, 6).paint(R.steel, { s: 1 });
-    // Painel 1 a 9 e o presente
+    // Painel: as teclas vêm de keypad()
     g.rect(56, 78, 252, 24).paint(R.navy, { s: 0 });
-    for (let i = 0; i < 9; i++) {
-      g.rect(59 + i * 25, 80, 23, 20).paint(R.blue, { s: 2 });
-      digit(g, i + 1, 65 + i * 25, 82.4, 1.05, R.white, { r: 1.6, s: 0 });
-    }
     g.rect(284, 80, 23, 20).paint(R.leaf, { s: 2 });
     g.push().tr(295.5, 98).sc(0.55);
     g.rect(-12, -18, 24, 18).rect(-13, -23, 26, 6).paint(R.red, { s: 2 }).rect(-2.6, -23, 5, 23).paint(R.yellow[1], NONE).blob([0, -23, -9, -30, -11, -25]).blob([0, -23, 9, -30, 11, -25]).paint(R.yellow, { s: 0 });
@@ -449,19 +463,38 @@ const PLACES = {
   }
 };
 
-/** Pinta (sem guardar) um cenário; usado para compor outros. */
-function paint(name) { return PLACES[name](); }
+/** Pinta (sem guardar) um cenário; usado para compor outros e pelo pintor. */
+export function paint(name) { return PLACES[name](); }
 
 const baked = new Map();
-/** Cenário pronto para copiar. Guarda os 6 últimos usados. */
+/** Cenário pronto para copiar. Todos ficam guardados: 250 KB cada. */
 export function place(name) {
   let c = baked.get(name);
-  if (c) baked.delete(name);
-  else c = PLACES[name]().canvas();
-  baked.set(name, c);
-  if (baked.size > 6) baked.delete(baked.keys().next().value);
+  if (!c) baked.set(name, (c = paint(name).canvas()));
   return c;
 }
+
+/* Um cenário leva até 90 ms em celular simples: pintado no meio de uma cena,
+   trava a animação. O pintor (pintor.js) faz todos em outra linha de execução,
+   na ordem da história. Sem ele, cada um nasce aqui mesmo, como antes. */
+const coming = new Set();
+export function paintAhead() {
+  const names = Object.keys(PLACES).filter((n) => !baked.has(n));
+  const alone = () => coming.clear();
+  try {
+    const painter = new Worker(new URL('pintor.js', import.meta.url), { type: 'module' });
+    names.forEach((n) => coming.add(n));
+    painter.onmessage = ({ data: { name, w, h, d } }) => {
+      coming.delete(name);
+      if (!baked.has(name)) baked.set(name, new Pix(w, h, 0, 0, d).canvas());
+      if (!coming.size) painter.terminate();
+    };
+    painter.onerror = alone;
+    painter.postMessage(names);
+  } catch (_) { alone(); }
+}
+/** Deixa um cenário pronto antes da cena, se o pintor não estiver com ele. */
+export const placeSoon = (name) => { if (!coming.has(name)) place(name); };
 
 /** Faixa que rola sem emenda. */
 export function strip(ctx, name, scroll, y = 0) {
@@ -477,17 +510,16 @@ export const lamp = () => sprite('lamp', 40, 160, 20, 154, (g) => {
 
 /* Placas: três destinos e a festa. dir: lado da seta. */
 const SIGNS = [
-  { t: 'BRINQUEDOS', c: R.blue, dir: 1, art: (g) => TOYS[0].art(g) },
-  { t: 'MERCADO', c: R.red, dir: 1 },
-  { t: 'CONVITES', c: R.leaf, dir: 1 },
-  { t: 'FESTA!', c: R.purple, dir: -1 }
+  { t: 'BRINQUEDOS', c: HUE[1], dir: 1, art: (g) => TOYS[0].art(g) },
+  { t: 'MERCADO', c: HUE[2], dir: 1 },
+  { t: 'CONVITES', c: HUE[3], dir: 1 },
+  { t: 'FESTA!', c: HUE[4], dir: -1 }
 ];
 export const sign = (i, done) => sprite(`sign${i}|${done ? 1 : 0}`, 132, 32, 66, 16, (g) => {
   const s = SIGNS[i], k = s.dir;
   g.poly([-k * 58, -11, k * 46, -11, k * 60, 0, k * 46, 11, -k * 58, 11]).paint(s.c, { s: 3 });
   const nx = k > 0 ? 30 : -46;
-  g.rrect(nx - 1, -9, 18, 18, 3).paint(R.yellow, { s: 2 });
-  digit(g, i + 1, nx + 3, -6.6, 0.95, R.red[0], { r: 1.7, o: null });
+  if (!done) tile(g, i + 1, nx + 8, 0, 0.98);
   if (done) g.ell(-47, 0, 8).paint(R.green, { s: 1 }).line([-51, 0, -48, 3.4, -42, -4], WHITE, 1.1);
   else if (i === 0) { g.push().tr(-47, 8).sc(0.62); s.art(g); g.pop(); }
   else if (i === 1) { g.push().tr(-47, 6).sc(0.8); g.ell(-3, -6.6, 5, 6.4).ell(3, -6.6, 5, 6.4).paint(R.red, { s: 2 }).line([0, -12, 2, -16], R.dark[0], 0.8).ell(5, -15, 3, 1.6, -0.5).paint(R.green, { s: 0 }); g.pop(); }
@@ -699,8 +731,7 @@ function map() {
     const s = new Pix(76, 72, 38, 62);
     h(s);
     g.stamp(s, x - 38, y - 62);
-    g.rrect(x - 26, y - 13, 13, 14, 2).paint(R.yellow, { s: 0 });
-    digit(g, i + 1, x - 23.6, y - 10.6, 0.72, R.red[0], { r: 1.8, o: null });
+    tile(g, i + 1, x - 19.5, y - 6, 0.82);
   });
   return g;
 }
@@ -729,6 +760,32 @@ export const ladder = () => sprite('ladder', 34, 184, 17, 182, (g) => {
 });
 export const box = (i, k = 1) => sprite(`box${i}|${k}`, 40, 24, 20, 20, (g) => {
   g.sc(k).rect(-13.5, -14, 27, 14).paint([R.yellow, R.pink, R.cyan][i % 3], { s: 2 }).rect(-2, -14, 4, 14).paint([R.red, R.white, R.navy][i % 3][1], CLIP);
+});
+
+/** Prateleira da fábrica: só as linhas do nível, e com menos linhas elas crescem. */
+export const rowH = (max) => (max > 5 ? 19 : 32);
+export const rowY = (n, max) => 178 - n * rowH(max);
+export const rack = (max) => sprite(`rack${max}`, 126, 188, 4, 0, (g) => {
+  const h = rowH(max) - (max > 5 ? 2 : 4), top = rowY(max, max) - 4;
+  g.rect(0, top, 118, 182 - top).paint(R.navy, { s: 4 });
+  for (let i = 0; i < max; i++) {
+    const y = rowY(i + 1, max);
+    g.rect(4, y, 47, h).paint(R.cream[1], { s: 0 });
+    g.push().tr(max > 5 ? 17 : 20, y + h - 1).sc(max > 5 ? 0.56 : 0.88);
+    TOYS[i].art(g);
+    g.pop();
+    tile(g, i + 1, 42, y + h / 2, max > 5 ? 0.78 : 1);
+    g.rect(55, y, 59, h).paint(R.slate[0], { s: 0 });
+    g.rect(56, y + h - 14, 27, 14).paint([R.yellow, R.pink, R.cyan][i % 3], { s: 2 }).rect(67, y + h - 14, 4, 14).paint([R.red, R.white, R.navy][i % 3][1], CLIP);
+  }
+});
+
+/** Teclas da máquina: só as do nível, separadas, e o presente quando já dá para embrulhar. */
+export const keyX = (n, max) => (n ? 59 + (n - 1) * (max > 5 ? 25 : 44) : 284);
+export const keyW = (n, max) => (!n ? 23 : max <= 5 ? 36 : 21);
+export const keypad = (max, wrap) => sprite(`keypad${max}|${wrap ? 1 : 0}`, 256, 28, 2, 2, (g) => {
+  for (let i = 1; i <= max; i++) tile(g, i, keyX(i, max) - 56 + keyW(i, max) / 2, 12, 1.1, keyW(i, max));
+  if (!wrap) g.rect(226, 1, 26, 22).paint(R.navy, FLAT);
 });
 
 /** Colina do sonho, por trás da nuvem de pensamento. */
