@@ -36,7 +36,7 @@ function sendRig() {
     sending = true;
     requestAnimationFrame(() => { sending = false; send({ type: 'rig', ...structuredClone(rig()) }); });
 }
-const history = createHistory(() => state, next => { const old = state; state = clean(next); show(old); });
+const history = createHistory(() => state, next => { const old = state; state = next; show(old); });
 const settle = debounce(() => { history.push(); buttons(); }, 350);
 function commit(structural, extra) {
     if (extra?.cab && state.ir.factory) { state.ir = { factory: extra.cab }; lab.load(state.ir); }
