@@ -495,18 +495,31 @@ function bodies() {
     if (near > .08) audio.fx.dive(Math.min(1, near));
 }
 const BALLROOM = new Set(['staircase', 'reception', 'dining', 'lounge', 'restaurant', 'cafe']);
+/** Música dos cômodos: o trio na recepção e nos salões, a festa da 3ª classe no salão geral, o entardecer na escadaria. */
+const ROOM_SONG = {
+    staircase: ['dusk', .4], reception: ['waltz', .5], dining: ['waltz', .5], lounge: ['waltz', .3], restaurant: ['waltz', .4], cafe: ['waltz', .4],
+    general: ['ceili', .6], third: ['ceili', .12], scotland: ['ceili', .16], boiler: ['voyage', .2], engine: ['voyage', .2], suite: ['dusk', .22]
+};
 let soundClock = 0;
-/** Trilha por momento: tema na abertura e no último pôr do sol, a orquestra até as luzes caírem, elegia depois. */
+/**
+ * Trilha por momento. Coro e flauta na abertura e no resgate; partida em movimento; o entardecer de Cherbourg e do último domingo;
+ * tensão no quase choque com o New York, na batida e nas luzes que caem. Entre 0h15 e 2h15 quem toca é a orquestra de Wallace Hartley no convés:
+ * música alegre primeiro, valsa depois, o hino no fim. Dos últimos minutos sobra só o som do navio.
+ */
 function score(T) {
     if (state.intro) return ['theme', .5];
-    if (T < at(10, 12, 40)) return ['voyage', .45];
-    if (T > at(14, 18, 20) && T < at(14, 19, 20)) return ['theme', .5];
+    if (T > 396 && T < 520) return ['impact', .3];
+    if ((T > at(10, 17, 30) && T < at(10, 21)) || (T > at(14, 17, 30) && T < at(14, 20))) return ['dusk', .5];
     if (T < at(14, 22, 30)) return ['voyage', .4];
-    if (T < T_HIT + 60) return ['dread', T < T_HIT - 38 ? .3 : .45];
-    if (T < at(15, 0, 45)) return [null];
-    if (T < T_LIGHTS) return ['hymn', T > at(15, 1, 50) ? .55 : .4];
-    if (T < T_BREAK) return ['dread', .4];
-    return T < T_SINK + 6 ? [null] : ['elegy', .4];
+    if (T < T_HIT - 38) return ['dread', .3];
+    if (T < T_HIT + 60) return ['impact', .5];
+    if (T < at(15, 0, 15)) return ['dread', .2];
+    if (T < at(15, 1, 20)) return ['galop', .4];
+    if (T < at(15, 1, 50)) return ['waltz', .4];
+    if (T < T_LIGHTS) return ['hymn', .55];
+    if (T < T_BREAK + 20) return ['impact', .4];
+    if (T < T_SINK + 6) return [null];
+    return T < at(15, 4) ? ['elegy', .42] : ['theme', .45];
 }
 /** Níveis dos laços ao longo da noite: [T, valor] interpolados por keys (history.js). */
 /** Som de fundo dos cômodos que fogem do padrão: [camada]: volume. */
@@ -529,12 +542,12 @@ function ambience(dt) {
     soundClock = .3;
     const T = state.T;
     const indoors = state.world === 'room' && state.room !== 'deck';
-    if (state.world === 'wreck') { audio.distance(0); audio.set({ deep: .5 }); audio.music('elegy', .3); return; }
+    if (state.world === 'wreck') { audio.distance(0); audio.set({ deep: .5 }); audio.music('depths', .4); return; }
     if (indoors) {
         const dance = BALLROOM.has(state.room);
         audio.distance(0);
         audio.set(ROOM_SOUND[state.room] ?? { room: .13, crowd: dance ? .15 : 0, engine: .06 });
-        audio.music(dance ? 'waltz' : null, .5);
+        audio.music(...(ROOM_SONG[state.room] ?? [null]));
         return;
     }
     const c = voyage.camera.position;

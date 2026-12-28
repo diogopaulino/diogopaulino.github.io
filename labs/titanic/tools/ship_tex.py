@@ -116,15 +116,26 @@ for r, k in enumerate((8, 7, 8, 8, 7, 8)):
 d.rectangle([W, H_, 2 * W, 2 * H_], fill=BLUE); d.rectangle([W + W * .3, H_ + H_ * .28, W + W * .7, H_ + H_ * .72], fill=WHITE)                       # Blue Peter, içada antes de zarpar
 n = np.asarray(im.resize((1024, 512), Image.LANCZOS)).astype(float); w = np.random.RandomState(1).normal(0, 5, n.shape[:2] + (1,)); Image.fromarray(np.clip(n * .94 + w, 0, 255).astype(np.uint8)).save(f'{OUT}/flags_d.webp', quality=82, method=6)
 def setts(n=1024):
-    """Calçamento de paralelepípedos de granito, tile de 2,4 m: 16 fiadas de 15 cm, juntas desencontradas e topo gasto."""
-    T_ = 2.4; px = T_ / n; R = np.random.RandomState(12); h = np.zeros((n, n)); d = np.zeros((n, n, 3)); u = (np.arange(n) + .5) * px; v = u; rows = 16; rh = T_ / rows
-    big = fbm(n, 5, 5, 3); fine = fbm(n, 64, 3, 9)
+    """Calçamento de paralelepípedos de granito, tile de 2 m: 18 fiadas de 11 cm, pedras de 15 a 24 cm tortas, cantos arredondados, topo gasto e juntas com terra."""
+    from scipy import ndimage as ndi
+    T_ = 2.; px = T_ / n; R = np.random.RandomState(12); rows = 18; rh = T_ / rows
+    big, fine, dirt = fbm(n, 4, 5, 3), fbm(n, 90, 3, 9), fbm(n, 14, 4, 5)
+    y, x = np.mgrid[0:n, 0:n]; wx, wy = (fbm(n, 9, 3, 21) - .5) * .05 / px, (fbm(n, 9, 3, 22) - .5) * .05 / px           # fiadas nunca retas
+    D = np.zeros((n, n)); tone = np.zeros((n, n)); hue = np.zeros((n, n, 3)); lift = np.zeros((n, n)); tx = np.zeros((n, n)); u = (np.arange(n) + .5) * px
     for r in range(rows):
-        k = 9; e = np.sort((np.arange(k) + R.uniform(-.16, .16, k)) / k * T_ + (r % 2) * T_ / k / 2); e = np.r_[e, e[0] + T_]; ys = np.where((v >= r * rh) & (v < (r + 1) * rh))[0]; b = (v[ys] - r * rh) / rh
+        k = 10; e = np.sort((np.arange(k) + R.uniform(-.2, .2, k)) / k * T_ + R.uniform(0, .2)); e = np.r_[e, e[0] + T_]; ys = np.where((u >= r * rh) & (u < (r + 1) * rh))[0]; b = u[ys] - r * rh
         for a0, a1 in zip(e[:-1], e[1:]):
-            q = (u - a0) % T_; xs = np.where(q < a1 - a0)[0]; a = q[xs] / (a1 - a0); ex = np.minimum(a, 1 - a)[None] * (a1 - a0); ey = np.minimum(b, 1 - b)[:, None] * rh; g = np.clip(np.minimum(ex, ey) / .028, 0, 1) ** .55
-            h[np.ix_(ys, xs)] = g * .02 + R.uniform(-.003, .003); t = R.uniform(.72, 1.08); c = np.array([.43, .415, .395]) * t + R.uniform(-.007, .007, 3); d[np.ix_(ys, xs)] = c * (.5 + .5 * g)[..., None]
-    h += fine * .003 + big * .004; d *= (.74 + .3 * big + .22 * fine)[..., None]; save(np.clip(d, 0, 1), 'setts_d', 74); save(normal(h, px), 'setts_n', 78)
+            q = (u - a0) % T_; xs = np.where(q < a1 - a0)[0]; w = a1 - a0; hx, hy = w / 2 - R.uniform(.003, .007), rh / 2 - R.uniform(.002, .006); c = R.uniform(.018, .034)
+            X = np.abs(q[xs] - w / 2)[None] - hx + c; Y = np.abs(b - rh / 2)[:, None] - hy + c
+            i = np.ix_(ys, xs); D[i] = np.where(np.maximum(X, Y) < 0, c - np.maximum(X, Y), c - np.hypot(np.maximum(X, 0), np.maximum(Y, 0))); tone[i] = R.uniform(.62, 1.12); hue[i] = R.uniform(-.008, .008, 3) + np.array([.022, 0, -.018]) * R.rand(); lift[i] = R.uniform(-.004, .004); tx[i] = (q[xs][None] - w / 2) * R.uniform(-.05, .05) + (b[:, None] - rh / 2) * R.uniform(-.07, .07)
+    m = lambda a: ndi.map_coordinates(a, [(y + wy) % n, (x + wx) % n], order=1, mode='grid-wrap')
+    D = m(D) + (fine - .5) * .007; tone, lift, tx = m(tone), m(lift), m(tx); hue = np.stack([m(hue[..., i]) for i in range(3)], -1)
+    g = np.clip(D / .026, 0, 1); dome = 1 - (1 - g) ** 2.2; joint = np.clip(-D / .004 + .6, 0, 1)
+    h = dome * .013 + (lift + tx) * g + fine * .0016 + big * .006
+    st = (np.array([.50, .482, .458]) + hue) * tone[..., None] * (.66 + .34 * dome[..., None]) * (.80 + .40 * fine[..., None])
+    soil = np.array([.21, .185, .15]) * (.7 + .7 * fine[..., None]); k = np.clip(joint + np.clip(1 - g * 1.6, 0, 1) * np.clip(dirt * 2.2 - .7, 0, 1), 0, 1)[..., None]
+    d = (st * (1 - k) + soil * k) * (.76 + .42 * big[..., None]) * (1 - .16 * np.clip(dirt * 3 - 1.7, 0, 1)[..., None])
+    save(np.clip(d, 0, 1), 'setts_d', 78); save(normal(h, px), 'setts_n', 80)
 
 
 def corr(n=512):

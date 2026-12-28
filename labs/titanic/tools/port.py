@@ -12,12 +12,12 @@ import bpy
 from kit import *
 from fitkit import FKit, PAINT, GLASS, GLB, paint, glow, corner_normals
 from fitbake import merged, clean, split, group, to_mesh, verts, faces, everyone, ao, shaded
-import bakekit, mats, fittings as F, hull as H
+import bakekit, mats, town, fittings as F, hull as H
 
 PI = math.pi; OUT = sys.argv[1]; SPP = int(sys.argv[sys.argv.index('--ao') + 1]) if '--ao' in sys.argv else 0
 PAINT.update(h_black=(0x14161a, .42, 0), h_red=(0x74281f, .7, 0), h_white=(0xe9e5da, .5, 0), cunard=(0xb23a24, .5, 0), band=(0x0e0e10, .6, 0), buffc=(0xc58b48, .55, 0), rail_s=(0x9aa0a4, .35, 1), ballast=(0x57524a, .95, 0), sleeper=(0x4a3a2a, .95, 0),
-             lswr_b=(0x6b3524, .35, 0), lswr_t=(0xd99a6c, .4, 0), lswr_g=(0x3f5a34, .38, 0), corr=(0x8f9691, .7, 0), sign=(0x24323e, .6, 0), setts=(0x77706a, .92, 0), crate=(0x9a7449, .85, 0), trunk_l=(0x5a3a22, .6, 0), trunk_k=(0x20201f, .6, 0), canvas_b=(0x857a5c, .95, 0), brass_b=(0xb98f45, .3, 1),
-             plank=(0xb39468, .85, 0), tugred=(0xb8301f, .5, 0), town=(0x8a6a5a, .95, 0), slate=(0x565c63, .8, 0))
+             lswr_b=(0x6b3524, .35, 0), lswr_t=(0xd99a6c, .4, 0), lswr_g=(0x3f5a34, .38, 0), corr=(0x8f9691, .7, 0), sign=(0x24323e, .6, 0), setts=(0x77706a, .92, 0), crate=(0x9a7449, .85, 0), trunk_l=(0x5a3a22, .6, 0), trunk_k=(0x20201f, .6, 0), canvas_b=(0x857a5c, .95, 0), brass_b=(0xa8823e, .42, 0),
+             plank=(0xb39468, .85, 0), pot=(0xa85f41, .85, 0), sash=(0xcfcab8, .6, 0), blind=(0xcfc3a0, .95, 0), bark=(0x5a4d41, .95, 0), tugred=(0xb8301f, .5, 0), town=(0x8a6a5a, .95, 0), slate=(0x565c63, .8, 0))
 GLASS.update(port_warm=(0xffc070, 2.4), q_pane=(0, 0))
 rnd = random.Random(44); reset()
 G_ = {}                                                                       # nome do grupo → FKit
@@ -387,7 +387,8 @@ for x, z in BOL:                                                              # 
     K.lathe('iron', [(.44, 0), (.42, .06), (.28, .12), (.24, .5), (.36, .64), (.4, .74), (.3, .86), (0, .9)], 20, x, Y0 + .03, z)
 
 
-def track(x, a, b, g=1.435, flush=True):
+def track(x, a, b, g=1.435, flush=True, k=None):
+    K = k or KIT('quay')
     for e in (-g / 2, g / 2):
         K.box('rail_s', x + e, Y0 + (.02 if flush else .16), (a + b) / 2, .07, .06 if flush else .14, b - a); K.box('dark', x + e * .93, Y0 + .012, (a + b) / 2, .05, .012, b - a)
     if not flush:
@@ -444,21 +445,25 @@ K.box('inner_floor', XM, GAL - .1, (SA + SB) / 2, X1 - X0, .2, SB - SA)
 for z, s in ((SA, -1), (SB, 1)):                                             # oitões de chapa com janelões e letreiro
     K.quad('q_roof', (X0, Y0 + 4.5, z), (X1, Y0 + 4.5, z), (X1, EV, z), (X0, EV, z)); K.poly('q_roof', [(X0, EV, z), (X1, EV, z), (XM, RG, z)])
     for x in np.linspace(X0 + 3.4, X1 - 3.4, 6):
-        K.box('q_wood', x, Y0 + 2.2, z, 4.6, 4.3, .1); K.box('q_pane', x, GAL + 2.35, z + s * .06, 3.6, 2.4, .04); K.box('white_s', x, GAL + 2.35, z + s * .09, .08, 2.4, .05); K.box('white_s', x, GAL + 2.35, z + s * .09, 3.6, .08, .05)
+        K.box('q_wood', x, Y0 + 2.2, z, 4.6, 4.3, .1); 
+        with K.at(T(x, 0, z + s * .02), R('y', 0 if s > 0 else PI)):
+            for u in (-1.2, 0, 1.2):
+                town.pane(K, u - .58, u + .58, GAL + 1.15, GAL + 3.55, .04, 0)
+            K.box('white_s', 0, GAL + 1.08, .08, 3.8, .12, .16); K.box('white_s', 0, GAL + 3.62, .06, 3.8, .12, .12)
     K.box('sign', XM, EV + 1.2, z + s * .1, 15, 1.5, .08)
 
 
-def sign(txt, size, x, y, z, ry, mat='white_s'):
+def sign(K, txt, size, x, y, z, ry=0, mat='white_s'):
     cu = bpy.data.curves.new('t', 'FONT'); cu.body = txt; cu.size = size / .7; cu.space_character = 1.15; cu.resolution_u = 2; cu.align_x = 'CENTER'
     o = link(bpy.data.objects.new('t', cu)); me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(o)
     with K.at(T(x, y, z), R('y', ry)):
         K.raw(mat, [(p.co[0], p.co[1], 0) for p in me.vertices], [tuple(p.vertices) for p in me.polygons])
 
 
-sign('WHITE STAR LINE', .85, XM, EV + .85, SB + .16, 0); sign('WHITE STAR LINE', .85, XM, EV + .85, SA - .16, PI)
+sign(K, 'WHITE STAR LINE', .85, XM, EV + .85, SB + .24, 0); sign(K, 'WHITE STAR LINE', .85, XM, EV + .85, SA - .24, PI)
 for z, t in ((-72, 'SECOND CLASS'), (40.6, 'FIRST CLASS'), (81.5, 'THIRD CLASS')):
-    K.box('sign', X0 - .2, GAL - .62, z, .08, .7, 6.4); sign(t, .4, X0 - .26, GAL - .8, z, -PI / 2)
-K.box('sign', X0 - .2, GAL - .62, 4, .08, .7, 5.0); sign('BERTH 44', .42, X0 - .26, GAL - .8, 4, -PI / 2)
+    K.box('sign', X0 - .2, GAL - .62, z, .08, .7, 6.4); sign(K, t, .4, X0 - .34, GAL - .8, z, -PI / 2)
+K.box('sign', X0 - .2, GAL - .62, 4, .08, .7, 5.0); sign(K, 'BERTH 44', .42, X0 - .34, GAL - .8, 4, -PI / 2)
 
 # guindastes elétricos de meio pórtico, na borda do cais
 for z, a in ((-150, .5), (-104, -.35), (-36, .3), (14, -.25), (112, .2), (152, -.4)):
@@ -539,7 +544,7 @@ def loco(z):
         for q in (2.9, 4.5):
             wheel(x + s * .76, y + .54, z + q - .6, .54, 9)
         K.rod('steel', (x + s * .95, y + .8, z + .8), (x + s * .95, y + .8, z - 2.25), .06, 6); K.box('dark', x + s * .8, y + .9, z + 3.1, .5, .6, 1.1, .05)
-    zt = z - 8.4; K.box('lswr_g', x, y + 1.95, zt, 2.4, 1.35, 5.4, .05); K.box('coal', x, y + 2.8, zt + .6, 1.9, .5, 3.6, .12); K.box('lswr_b', x, y + 1.2, zt, 2.4, .16, 5.6); sign('LSWR', .42, x - 1.22, y + 1.8, zt, -PI / 2, 'brass_b'); sign('LSWR', .42, x + 1.22, y + 1.8, zt, PI / 2, 'brass_b')
+    zt = z - 8.4; K.box('lswr_g', x, y + 1.95, zt, 2.4, 1.35, 5.4, .05); K.box('coal', x, y + 2.8, zt + .6, 1.9, .5, 3.6, .12); K.box('lswr_b', x, y + 1.2, zt, 2.4, .16, 5.6); sign(K, 'LSWR', .42, x - 1.22, y + 1.8, zt, -PI / 2, 'brass_b'); sign(K, 'LSWR', .42, x + 1.22, y + 1.8, zt, PI / 2, 'brass_b')
     for s in (-.76, .76):
         for q in (-1.9, -.6, .8, 2.0):
             wheel(x + s, y + .56, zt + q, .56, 9)
@@ -556,16 +561,35 @@ for i, z in enumerate((-160, -152.4, -144.8, 128, 135.6, 143.2, 176)):          
 
 # bagagem, carroças, carrinhos de mão, tonéis, automóveis e postes
 def trunk(x, y, z, a, k):
+    """Baú de viagem de 1912: couro ou lona, tampa reta ou abaulada, ripas de faia, cantoneiras de latão, fecho e alças."""
+    q = int(k * 9973); m = ('case_b', 'case_k', 'case_c', 'case_b', 'case_c')[q % 5]; dome = .16 if q % 3 == 0 else .03; W, H, D = 1., .44, .56; t = 'trunk_l' if m != 'case_b' else 'trunk_k'
     with K.at(T(x, y, z), R('y', a), S(k)):
-        m = ('trunk_l', 'trunk_k', 'canvas_b', 'trunk_l')[int(k * 97) % 4]; K.box(m, 0, .3, 0, 1.0, .6, .56, .03)
-        for u in (-.3, .3):
-            K.box('trunk_l' if m != 'trunk_l' else 'trunk_k', u, .3, 0, .06, .62, .58)
-        K.box('brass', 0, .42, .29, .1, .12, .02)
+        K.box(m, 0, H / 2 + .02, 0, W, H, D)
+        arc = [(D / 2 * math.cos(v), H + .03 + .08 + dome * math.sin(v)) for v in np.linspace(0, PI, 9)]; ring = [(D / 2, H + .03)] + arc + [(-D / 2, H + .03)]
+        K.rings(m, [[(u, yy, zz) for zz, yy in ring] for u in (-W / 2, W / 2)], close=False)
+        for u in (-W / 2, W / 2):
+            K.poly(m, [(u, yy, zz) for zz, yy in ring])
+        for u in (-.32, .32):                                                 # ripas que abraçam a tampa e o corpo
+            P = [(D / 2 + .012, .03)] + [(zz * 1.045, yy + .012) for zz, yy in ring[1:-1]] + [(-D / 2 - .012, .03)]; K.rings('case_w', [[(u + e, yy, zz) for zz, yy in P] for e in (-.032, .032)], close=False)
+            with K.hi():
+                [K.rings('case_w', [[(u + e, yy, zz) for zz, yy in P], [(u + e, yy - (.012 if 0 < i < len(P) - 1 else 0), zz * (1 if 0 < i < len(P) - 1 else .97)) for i, (zz, yy) in enumerate(P)]], close=False) for e in (-.032, .032)]
+        for s in (-1, 1):
+            K.box('case_w', 0, .13, s * (D / 2 + .008), W, .05, .02); K.box(t, 0, H + .025, s * D / 2, W + .012, .035, .02)
+            for u in (-1, 1):
+                for v in (.05, H + .02):
+                    K.box('brass_b', u * (W / 2 - .03), v, s * (D / 2 - .03), .075, .07, .075)
+            with K.hi():
+                K.tube(t, [(s * (W / 2 + .004), .3, -.09), (s * (W / 2 + .035), .33, -.05), (s * (W / 2 + .035), .33, .05), (s * (W / 2 + .004), .3, .09)], .013, 5)
+        K.box('brass_b', 0, H + .01, D / 2 + .012, .11, .13, .02)
+        for u in (-.2, .2):
+            K.box('brass_b', u, H + .02, D / 2 + .012, .035, .1, .016)
+        if q % 2:                                                            # etiqueta da companhia
+            K.box('white_s', .13, .27, D / 2 + .004, .16, .1, .004); K.box('red', .13, .295, D / 2 + .007, .13, .03, .003)
 
 
 def dray(x, z, a, load=True):
     with K.at(T(x, Y0 + .05, z), R('y', a)):
-        K.box('plank', 0, .95, 0, 1.8, .1, 3.8, .01); [wheel(s * 1.0, .5 if q > 0 else .62, q, .5 if q > 0 else .62, 12, 'tugred', 'iron') for s in (-1, 1) for q in (-1.3, 1.35)]; [K.tube('teak', [(s * .5, .85, 1.9), (s * .42, .95, 4.4)], .04, 6) for s in (-1, 1)]
+        [K.box('case_w', u, .95, 0, .29, .07, 3.8) for u in np.linspace(-.75, .75, 6)]; [K.box('teak', 0, .87, q, 1.9, .1, .12) for q in (-1.6, 0, 1.6)]; [wheel(s * 1.0, .5 if q > 0 else .62, q, .5 if q > 0 else .62, 12, 'tugred', 'iron') for s in (-1, 1) for q in (-1.3, 1.35)]; [K.tube('teak', [(s * .5, .85, 1.9), (s * .42, .95, 4.4)], .04, 6) for s in (-1, 1)]
         K.box('sign', 0, 1.35, -1.85, 1.8, .7, .05)
         if load:
             for i in range(7):
@@ -574,43 +598,28 @@ def dray(x, z, a, load=True):
 
 for x, z, a in ((11.6, 30, .05), (11.4, -58, 3.1), (11.8, -20, 1.4), (11.2, 92, .1)):
     dray(x, z, a)
-for zc, n in ((33, 26), (52, 18), (-62, 16), (-88, 12), (72, 14)):
+for zc, n in ((39.5, 26), (55, 18), (-67, 16), (-88, 12), (72, 14)):
     for i in range(n):
-        trunk(11.3 + rnd.uniform(-.9, 1.4), Y0 + .04 + (.58 if i % 4 == 3 else 0), zc + rnd.uniform(-4, 4), rnd.uniform(0, 3.1), rnd.uniform(.7, 1.1))
+        up = i % 5 == 4; j = i - (i + 1) // 5 if not up else i - i // 5 - 1; k = rnd.uniform(.78, 1.05)
+        trunk(10.6 + j % 3 * 1.12 + rnd.uniform(-.07, .07), Y0 + .02 + (.62 if up else 0), zc - 3.4 + j // 3 * .86 + rnd.uniform(-.06, .06), rnd.choice((0, 0, PI)) + rnd.uniform(-.14, .14), k if not up else .8)
 for i in range(26):
     s = rnd.uniform(.7, 1.3); z = rnd.choice((-128, -118, 118, 164, 196)) + rnd.uniform(-5, 5)
     with K.at(T(rnd.uniform(10.8, 13), Y0 + s * .5 + .03, z), R('y', rnd.uniform(0, .4))):
-        K.box('crate', 0, 0, 0, s, s, s, .02); [K.box('plank', 0, e * s * .42, 0, s * 1.03, s * .1, s * 1.03) for e in (-1, 1)]
+        K.box('case_w', 0, 0, 0, s, s, s)
+        for e in (-1, 1):                                                    # engradado: sarrafos nas doze arestas e uma travessa por face
+            for g in (-1, 1):
+                K.box('case_w', 0, e * s * .46, g * s * .5, s * 1.04, s * .1, .035); K.box('case_w', g * s * .5, e * s * .46, 0, .035, s * .1, s * 1.04); K.box('case_w', e * s * .46, 0, g * s * .505, s * .1, s * .84, .03); K.box('case_w', g * s * .505, 0, e * s * .46, .03, s * .84, s * .1)
+            K.rod('dark', (-s * .3, e * s * .36, s * .525), (s * .3, e * s * .36, s * .525), .006, 3)
 for i in range(16):
-    K.lathe('crate', [(.0, 0), (.26, 0), (.34, .45), (.26, .9), (0, .9)], 16, 11 + (i % 4) * .72, Y0 + .04, -134 + (i // 4) * .74)
+    bx, bz = 11 + (i % 4) * .72, -134 + (i // 4) * .74; K.lathe('case_w', [(.24, .03), (.26, 0), (.31, .2), (.335, .45), (.31, .7), (.26, .9), (.24, .87), (0, .87)], 18, bx, Y0 + .02, bz); [K.lathe('dark', [(r0, v - .025), (r0 + .008, v), (r0, v + .025)], 18, bx, Y0 + .02, bz) for v, r0 in ((.05, .275), (.24, .318), (.66, .318), (.85, .275))]
 for z in np.arange(-178, 210, 28):                                             # postes de arco voltaico
     K.tube('lswr_g', [(12.2, Y0, z), (12.2, Y0 + 7.4, z), (11.8, Y0 + 8.2, z), (10.8, Y0 + 8.4, z)], .08, 8, rs=[.13, .07, .05, .04]); K.lathe('q_pane', [(.05, 0), (.24, -.14), (.22, -.42), (0, -.5)], 14, 10.8, Y0 + 8.36, z); K.lathe('iron', [(.3, -.02), (.12, .12), (0, .16)], 12, 10.8, Y0 + 8.36, z)
 
-# cidade ao fundo: armazéns, frigorífico das docas, hotel South Western, torre do relógio e igreja (massas simples)
-def block_(x, z, w, h, d, m='q_brick', rows=3, roof='slate', gable=True):
-    K.box(m, x, Y0 + h / 2, z, w, h, d, faces='xXzZ')
-    if gable:
-        for s in (-1, 1):
-            K.quad(roof, (x + s * (w / 2 + .4), Y0 + h - .1, z - d / 2 - .4), (x + s * (w / 2 + .4), Y0 + h - .1, z + d / 2 + .4), (x, Y0 + h + w * .26, z + d / 2 + .4), (x, Y0 + h + w * .26, z - d / 2 - .4)); K.poly(m, [(x - w / 2, Y0 + h, z + s * d / 2), (x + w / 2, Y0 + h, z + s * d / 2), (x, Y0 + h + w * .26, z + s * d / 2)])
-    else:
-        K.box(roof, x, Y0 + h + .2, z, w + .8, .4, d + .8)
-    for r in range(rows):
-        y = Y0 + h * (r + .55) / rows; n = int(d / 4.2)
-        for i in range(n):
-            K.box('q_pane', x - w / 2 - .03, y, z - d / 2 + (i + .5) * d / n, .06, h / rows * .52, 1.5)
-
-
-for a in ((92, -150, 26, 13, 64), (92, -76, 26, 13, 64), (94, 0, 30, 15, 70), (92, 78, 26, 12, 60), (94, 150, 28, 14, 58), (150, -110, 40, 24, 58), (156, -20, 36, 17, 70), (150, 78, 40, 20, 76)):
-    block_(*a)
-block_(178, 160, 34, 27, 46, 'q_brick', 6, 'slate', False); block_(210, -160, 70, 30, 60, 'q_stone', 5, 'slate', False)
-K.box('q_brick', 188, Y0 + 20, 20, 7, 40, 7); K.box('slate', 188, Y0 + 41, 20, 7.8, 2, 7.8); K.lathe('slate', [(4.4, 0), (0, 11)], 4, 188, Y0 + 42, 20)
-for x, z, h in ((120, -170, 34), (132, 40, 42), (136, 128, 30), (170, -60, 38)):
-    K.lathe('q_brick', [(1.9, 0), (1.3, h - 1), (1.6, h - .6), (1.6, h), (1.1, h)], 16, x, Y0, z)
+# armazéns, câmara fria, hotel, igrejas e casario: tools/town.py
+town.build(KIT, sign, lambda k, *a: track(*a, k=k))
 
 # cais 38 (Test Quay) mais adiante, com o Oceanic por dentro e o New York por fora
 K.quad('q_stone', (47, -8, 700), (47, -8, 300), (47, Y0, 300), (47, Y0, 700)); K.quad('q_stone', (47, -8, 300), (47 + 200, -8, 300), (47 + 200, Y0, 300), (47, Y0, 300)); K.grid('q_setts', [[(x, Y0, z) for z in np.linspace(300, 700, 12)] for x in (47, 120, 247)])
-for z in (356, 470, 584):
-    block_(76, z, 34, 9, 96, 'q_roof', 1)
 for z in np.arange(310, 700, 26):
     K.lathe('iron', [(.4, 0), (.24, .12), (.24, .5), (.38, .7), (0, .85)], 12, 48.6, Y0, z)
 # fundo da doca e cais 46/47 do outro lado da bacia (122 m de largura), com galpões simples
@@ -620,12 +629,6 @@ K.quad('q_stone', (WX, -8, 330), (WX, Y0, 330), (WX, Y0, ZA), (WX, -8, ZA)); K.q
 K.grid('q_setts', [[(x, Y0, z) for z in np.linspace(ZA, 330, 20)] for x in (WX - 190, WX - 60, WX - 1.2)]); K.grid('q_setts', [[(x, Y0, z) for z in (ZA - 170, ZA - 60, ZA - 1.2)] for x in np.linspace(WX - 190, INL + 60, 10)])
 for z in np.arange(ZA + 6, 328, 12):
     K.box('sleeper', WX + .2, 1.4, z, .4, 5.4, .4, 0)
-for z in (-96, 60, 216):                                                      # galpões dos cais 46 e 47
-    block_(WX - 34, z, 36, 8.6, 140, 'q_roof', 1); K.box('q_pane', WX - 34, Y0 + 18.6, z, 3.4, 1.4, 130, 0); K.box('slate', WX - 34, Y0 + 19.4, z, 4.2, .2, 131, 0)
-    for d in np.arange(-60, 61, 13.3):
-        K.box('q_wood', WX - 15.9, Y0 + 2.2, z + d, .12, 4.3, 5.4, 0)
-for x, z, w, h_, d in ((-96, -262, 60, 13, 30), (-20, -258, 50, 15, 28), (46, -262, 44, 12, 34)):
-    block_(x, z, w, h_, d)
 for z in (-130, -20, 40, 130, 250):                                           # guindastes do outro lado, em silhueta
     for sx in (-2.3, -6.9):
         for sz in (-2.2, 2.2):
@@ -687,11 +690,11 @@ pts['shots'] = [dict(name='O navio visto do cais, de baixo', T=-4200, p=[11.6, 6
                 dict(name='Fila da 3ª classe', T=-1500, p=[11.5, 6.0, 90], t=[0, 6.2, 80], fov=48), dict(name='Do alto, navio e cais inteiros', T=-600, p=[-166, 60, 300], t=[-12, 8, 20], fov=44), dict(name='Largando: rebocadores e lenços', T=60, p=[5.0, 7.2, -128], t=[-14, 13, 40], fov=50)]
 
 # ================================================================ exportação
-BIG = {'q_stone', 'q_brick', 'q_roof', 'q_wood', 'q_setts', 'granite', 'hull_b', 'hull_r', 'hull_w', 'c_deck', 'rail_w'}
-G = GLB(); total = {}
+BIG = {'q_stone', 'q_brick', 'q_roof', 'q_wood', 'q_setts', 'q_slate', 'q_ashlar', 'q_road', 'q_board', 'q_win', 'q_row', 'q_field', 'case_b', 'case_k', 'case_c', 'case_w', 'granite', 'hull_b', 'hull_r', 'hull_w', 'c_deck', 'rail_w'}
+PORT, TOWN = GLB(), GLB(); total = {}                                      # a cidade vai em arquivo próprio e chega depois do cais
 fitm = mats.make('fit', 'b8b4aa')
 for name, K in G_.items():
-    lod = 1 if name in ('oceanic', 'newyork', 'tugs') else 0
+    lod = 1 if name in ('oceanic', 'newyork', 'tugs') else 0; G = TOWN if name in ('town', 'north', 'west', 'south') else PORT
     big = {}
     for m in sorted({p[0] for p in K.prims if p[0] in BIG}):
         it = [p[:3] for p in split(K, lambda i, q: q == m, lod)]
@@ -699,7 +702,7 @@ for name, K in G_.items():
             V, F_, U = clean(*merged(it)); key = {'rail_w': 'hull_w', 'granite': 'q_stone'}.get(m, m); big.setdefault(key, []).append((V, F_, U))
     fit_ = group(K, lambda i, m: m in PAINT and i not in K.thin, lod, paint); o = to_mesh(name, *fit_[:2], None, fitm); bakekit.orient([o], False)
     a = None
-    if SPP:
+    if SPP and G is PORT:
         occ = [to_mesh(f'{name}_{k}', *merged(v)[:2], None, fitm) for k, v in big.items() if k not in ('q_setts',)]; a = ao(o, SPP, [q for q in everyone(o) if q not in occ]); [bpy.data.objects.remove(q) for q in occ]
     V, F_, n, c = shaded(o.data, fit_[2], a, .55); bpy.data.objects.remove(o); t = G.add(f'{name}__fit', 'fit', V[F_].reshape(-1, 3), n.reshape(-1, 3), None, c); total[name] = t
     if K.thin:
@@ -710,6 +713,9 @@ for name, K in G_.items():
         total[name] += G.add(f'{name}__line', 'line', np.concatenate(P_), np.concatenate(N_), None, np.concatenate(C_))
     for k, it in big.items():
         V, F_, U = merged(it)
+        if k in ('q_win', 'q_row'):                                                # texturas com lado de cima: v cresce para baixo no glTF
+            U = U * [1, -1] + [0, 1]
+        U = np.round(U * 256) / 256                                                # comprime melhor; erro de 2 mm
         if k.startswith('hull'):
             q, inv = np.unique(np.round(V * 200).astype(np.int64), axis=0, return_inverse=True); V2 = np.zeros((len(q), 3)); V2[inv.ravel()] = V; V, F_ = V2, inv.ravel()[F_]
         total[name] += G.add(f'{name}__{k}', k, V[F_].reshape(-1, 3), corner_normals(V, F_, 40.).reshape(-1, 3), U.reshape(-1, 2))
@@ -727,5 +733,5 @@ for side in (1, -1):
 S_ = np.array(S_); S_[:, 1] = .42; col = np.array(col); f = np.cross(S_[1::3] - S_[::3], S_[2::3] - S_[::3])[:, 1] < 0
 for a in (S_, col):
     a[1::3][f], a[2::3][f] = a[2::3][f].copy(), a[1::3][f].copy()
-total['foam'] = G.add('carpathia__foam', 'foam', S_, np.tile([[0., 1, 0]], (len(S_), 1)), S_[:, [0, 2]], col)
-G.save(OUT + '/port-raw.glb'); json.dump(pts, open(OUT + '/port-points.json', 'w'), ensure_ascii=False, separators=(',', ':')); print('total', sum(total.values()), total)
+total['foam'] = PORT.add('carpathia__foam', 'foam', S_, np.tile([[0., 1, 0]], (len(S_), 1)), S_[:, [0, 2]], col)
+PORT.save(OUT + '/port-raw.glb'); TOWN.save(OUT + '/town-raw.glb'); json.dump(pts, open(OUT + '/port-points.json', 'w'), ensure_ascii=False, separators=(',', ':')); print('total', sum(total.values()), total)

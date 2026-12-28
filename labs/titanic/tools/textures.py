@@ -1255,6 +1255,124 @@ def tabuas():
 
 
 @job
+def slate():
+    """Telhado de ardósia galesa: fiadas de 20 cm, juntas desencontradas, lascas e tons do azul ao roxo. Tile de 2,4 m."""
+    n, nx, ny = 1024, 8, 12
+    y, x = np.mgrid[0:n, 0:n] / n
+    r = np.floor(y * ny).astype(int)
+    fy = (y * ny) % 1
+    u = x * nx + (r % 2) * .5 + (rng.random(ny) * .16)[r]
+    c = np.floor(u).astype(int) % nx
+    fx = u % 1
+    tone, hue, tilt = rng.random((ny, nx))[r, c], rng.random((ny, nx))[r, c], rng.random((ny, nx))[r, c] - .5
+    g, w = noise(n, 90, 3, 31, 5), noise(n, 5, 4, 32)
+    chip = noise(n, 40, 3, 33)
+    low = 1 - .05 * chip - .05 * (tone > .8)                              # borda de baixo irregular
+    joint = np.clip(1 - np.minimum(fx, 1 - fx) / .022, 0, 1)
+    under = (fy > low) * 1.
+    shade = np.exp(-fy / .075)
+    a = np.array([[.27, .30, .345], [.33, .31, .355], [.30, .335, .335], [.36, .355, .345]])[np.clip((hue * 4).astype(int), 0, 3)]
+    d = a * (.68 + .5 * tone[..., None]) * (.86 + .26 * g[..., None]) * (.84 + .3 * w[..., None])
+    moss = np.clip((noise(n, 9, 4, 34) - .66) * 5, 0, 1) * np.clip(1 - fy * .6, 0, 1)
+    d = d * (1 - .5 * moss[..., None]) + np.array([.30, .31, .17]) * .5 * moss[..., None]
+    k = np.maximum(np.maximum(joint * .85, under), shade * .72)[..., None]
+    h = fy * .5 + tilt * (fx - .5) * .35 + g * .09 - joint * .5 - under * .5
+    save('slate', d * (1 - k) + .035 * k, nrm(h, 5))
+
+
+@job
+def ashlar():
+    """Pedra de Portland aparelhada: fiadas de 45 cm, blocos de 90, junta fina e fuligem nas bordas. Tile de 2,7 m."""
+    n, nx, ny = 1024, 3, 6
+    y, x = np.mgrid[0:n, 0:n] / n
+    r = np.floor(y * ny).astype(int)
+    fy = (y * ny) % 1
+    u = x * nx + (r % 2) * .5
+    c = np.floor(u).astype(int) % nx
+    fx = u % 1
+    tone = rng.random((ny, nx))[r, c]
+    e = np.minimum(np.minimum(fx, 1 - fx) * 2, np.minimum(fy, 1 - fy))
+    joint = np.clip(1 - e / .022, 0, 1)
+    g, w, pit = noise(n, 120, 3, 41), noise(n, 5, 4, 42), np.clip((noise(n, 70, 2, 43) - .7) * 5, 0, 1)
+    d = np.array([.80, .77, .69]) * (.88 + .16 * tone[..., None]) * (.9 + .16 * g[..., None]) * (.82 + .28 * w[..., None]) * (1 - .25 * pit[..., None]) * (1 - .22 * np.exp(-e / .09)[..., None])
+    save('ashlar', d * (1 - joint[..., None] * .6), nrm(g * .12 - pit * .25 - np.clip(joint * 1.4, 0, 1) * .5, 4))
+
+
+def sash(n, m, cols, rows, look, seed, bar=.035, frame=.07, mid=True, paint='d8d3c4', glass='141a20'):
+    """Um caixilho inteiro (n × m px): vidro ondulado com reflexo do céu, montantes, travessa e o que há por trás."""
+    g = np.random.default_rng(seed)
+    y, x = np.mgrid[0:m, 0:n]
+    x, y = x / n, y / m
+    cx, cy = np.floor((x - frame) / (1 - 2 * frame) * cols), np.floor((y - frame / 2) / (1 - frame) * rows)
+    tone = g.random((rows + 2, cols + 2))[np.clip(cy, 0, rows).astype(int), np.clip(cx, 0, cols).astype(int)]
+    w = ndi.gaussian_filter(g.random((m, n)), (m / 14, n / 14)); w = (w - w.min()) / (w.max() - w.min())
+    d = col(glass) * (.7 + .8 * tone[..., None]) + np.array([.17, .21, .26]) * (np.clip(1.1 - y * 1.3, 0, 1) * (.35 + .9 * w) * (.5 + .8 * tone))[..., None]
+    if look == 1:                                                            # persiana de lona
+        k = g.uniform(.35, .8); q = (y < k)[..., None]; d = np.where(q, col('c3b692') * (.78 + .16 * w[..., None]) * (1 - .3 * (np.abs(y - k + .02) < .012))[..., None], d)
+    if look == 2:                                                            # cortina de renda aberta em V
+        q = np.clip((np.abs(x - .5) * 2 - .25 - .5 * y ** 2) * 6, 0, 1)[..., None]; d = d * (1 - q) + col('cfc8b8') * (.55 + .3 * np.sin(x * 60 + 3 * y)[..., None] ** 2) * q
+    if look == 3:                                                            # folha de baixo levantada
+        q = ((y > .72) & (y < .97))[..., None]; d = np.where(q, np.array([.018, .017, .016]), d)
+    e = np.zeros((m, n))
+    for i in range(1, cols):
+        e = np.maximum(e, np.abs(x - frame - (1 - 2 * frame) * i / cols) < bar / 2)
+    for i in range(1, rows):
+        e = np.maximum(e, np.abs(y - frame / 2 - (1 - frame) * i / rows) < bar * n / m / 2 * (2.2 if mid and i == rows // 2 else 1))
+    b = np.minimum(np.minimum(x, 1 - x) / frame, np.minimum(y, 1 - y) / frame * m / n * .8)
+    e = np.maximum(e, b < 1)
+    sh = ndi.gaussian_filter(np.roll(np.roll(e, 3, 0), 2, 1).astype(float), 2)
+    d = d * (1 - .55 * sh[..., None])
+    return d * (1 - e[..., None]) + col(paint) * (.72 + .3 * g.random() + .12 * w[..., None]) * e[..., None]
+
+
+@job
+def janelas():
+    """Atlas 4 × 4 de janelas: colunas armazém, casa, vitrine e guilhotina alta; linhas limpo, persiana, cortina e meio aberta (de baixo para cima)."""
+    n = 256
+    kinds = [dict(cols=4, rows=4, bar=.035, mid=False, paint='8f8b7e', frame=.05), dict(cols=2, rows=2, bar=.045), dict(cols=3, rows=1, bar=.03, frame=.045, paint='5b4030', mid=False), dict(cols=2, rows=4, bar=.045)]
+    im = np.zeros((n * 4, n * 4, 3))
+    for i, k in enumerate(kinds):
+        for j in range(4):
+            im[(3 - j) * n:(4 - j) * n, i * n:(i + 1) * n] = sash(n, n, look=j if i != 2 else j * (j != 3), seed=50 + i * 7 + j, **k)
+    save('janelas', np.clip(im, 0, 1))
+
+
+@job
+def casario():
+    """Fachadas de casas geminadas de 4,7 × 6,25 m, oito por linha: em cima a frente, embaixo os fundos. Só para as quadras distantes."""
+    W, H = 2048, 1024
+    px = W / (8 * 4.7)
+    py = 512 / 6.25
+    src = Image.open(f'{OUT}/brick_d.webp').convert('RGB')
+    t = np.asarray(src.resize((int(2.4 * px), int(2.4 * py)), Image.LANCZOS)) / 255.
+    im = np.tile(t, (H // t.shape[0] + 2, W // t.shape[1] + 2, 1))[:H, :W].copy()
+    g = np.random.default_rng(77)
+    def put(x, y, w, h, d, base):                                           # x, y em metros a partir do canto de baixo da casa
+        a, b = int(round(x * px)), int(round(w * px)); c, e = base + 512 - int(round((y + h) * py)), int(round(h * py)); c = max(0, c)
+        im[c:c + e, a:a + b] = np.asarray(Image.fromarray(np.clip(np.asarray(d) * 255, 0, 255).astype(np.uint8)).resize((im[c:c + e, a:a + b].shape[1], im[c:c + e, a:a + b].shape[0]), Image.LANCZOS)) / 255.
+    flat = lambda c, k=1.: np.ones((4, 4, 3)) * col(c) * k
+    for i in range(8):
+        x0 = i * 4.7
+        im[:, int(x0 * px):int((x0 + 4.7) * px)] *= g.uniform(.78, 1.18, 3) * .35 + .65 * g.uniform(.85, 1.15)
+        if g.random() < .3:                                                    # térreo caiado
+            im[512 - int(3 * py):512, int(x0 * px):int((x0 + 4.7) * px)] = col('bdb4a0') * g.uniform(.75, 1)
+        s = lambda: sash(96, 160, 2, 2, int(g.integers(0, 4)), int(g.integers(1e6)))
+        for base in (0, 512):
+            f = base == 0
+            put(x0 + .55, .7, 2.1 if f else 1.3, .14, flat('a59c8a'), base)
+            for q in ((.65, 1.25, 1.9) if f else (.7,)):
+                put(x0 + q, .82, .56 if f else 1., 1.62, s(), base)
+            put(x0 + .5, 2.44, 2.2 if f else 1.4, .24, flat('b5ab97' if f else '7c4a38'), base)
+            put(x0 + 3.1, 0, 1.15, 2.75, flat('b0a692' if f else '6e4334', .9), base); put(x0 + 3.24, .1, .88, 2.02, flat(['27392c', '3a1f1a', '1f2a3a', '4a3522', '2a2a28'][int(g.integers(5))]), base); put(x0 + 3.24, 2.2, .88, .36, flat('1c232a'), base)
+            for q, w in ((.95, 1.1), (3.12, .95)):
+                put(x0 + q - .08, 3.68, w + .16, .13, flat('a59c8a'), base); put(x0 + q, 3.8, w, 1.6, s(), base); put(x0 + q - .1, 5.4, w + .2, .22, flat('b5ab97' if f else '7c4a38'), base)
+            put(x0 + .06, 0, .09, 6.1, flat('23211f'), base)
+        put(x0, 5.98, 4.7, .1, flat('cfc9ba', .8), 0); put(x0, 0, 4.7, .28, flat('8d8574', .7), 0)
+    d = im * (.8 + .3 * np.asarray(Image.fromarray((noise(1024, 8, 4, 78) * 255).astype(np.uint8)).resize((W, H))) / 255.)[..., None]
+    Image.fromarray(np.clip(d * 255, 0, 255).astype(np.uint8)).save(f'{OUT}/casario_d.webp', quality=82, method=6)
+
+
+@job
 def index():
     json.dump(sorted(f[:-5] for f in os.listdir(OUT) if f.endswith('.webp')), open(f'{OUT}/index.json', 'w'), separators=(',', ':'))
 

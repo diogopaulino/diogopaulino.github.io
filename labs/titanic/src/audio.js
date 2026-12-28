@@ -17,7 +17,10 @@ const LOOPS = {
 };
 const SYNTH = { wash: [.62, false], wind: [.9, false], steam: [.5, true], grind: [.22, true], deep: [1, false], room: [.55, false] };
 /** [duração do laço, é a orquestra do navio?]: a orquestra soa de dentro da cena, a trilha não. */
-const SONGS = { theme: [75.78947, false], voyage: [48, false], dread: [58.18182, false], elegy: [61.2, false], waltz: [66.97674, true], hymn: [67.92, true] };
+const SONGS = {
+    theme: [75.78947, false], voyage: [48, false], dusk: [72.72727, false], dread: [58.18182, false], impact: [48.69565, false], elegy: [61.2, false], depths: [62.4, false],
+    waltz: [66.97674, true], hymn: [67.92, true], ceili: [95.2381, true], galop: [58.18182, true]
+};
 /** Folha de sons curtos: posição em s, duração em s. */
 const KIT = { step: [[0, .5], [1.5, .5], [3, .5], [4.5, .5], [6, .5], [7.5, .5]], door: [[9, 1.45]], snap: [[10.5, 1], [12, 1]], spark: [[13.5, 1.3], [15, 1.3]], whistle: [[16.5, 1.48]] };
 const MORSE = { A: '.-', B: '-...', C: '-.-.', D: '-..', E: '.', F: '..-.', G: '--.', H: '....', I: '..', J: '.---', K: '-.-', L: '.-..', M: '--', N: '-.', O: '---', P: '.--.', Q: '--.-', R: '.-.', S: '...', T: '-', U: '..-', V: '...-', W: '.--', X: '-..-', Y: '-.--', Z: '--..' };
@@ -120,7 +123,7 @@ export function createAudio() {
     }
     /** Traz o resto um a um, sem disputar rede com a cena. */
     async function prefetch() {
-        for (const n of ['horn', 'theme', 'bell', 'crash', 'groans', 'splash', 'creak', 'dread', 'crowd', 'rocket', 'hymn', 'shout', 'panic', 'oars', 'funnel', 'rupture', 'plunge', 'elegy']) {
+        for (const n of ['horn', 'theme', 'bell', 'crash', 'groans', 'splash', 'creak', 'voyage', 'waltz', 'dread', 'impact', 'crowd', 'rocket', 'galop', 'hymn', 'shout', 'panic', 'oars', 'funnel', 'rupture', 'plunge', 'elegy']) {
             if (muted || navigator.connection?.saveData) return;
             await fetchBytes(n);
         }
@@ -420,7 +423,7 @@ export function createAudio() {
         tick();
         mine.timer = setInterval(tick, 400);
     }
-    /** Música: 'theme', 'voyage', 'dread', 'elegy' (trilha), 'waltz', 'hymn' (orquestra do navio) ou null. Troca com fusão. */
+    /** Música: nome de SONGS (trilha ou músicos do navio) ou null. Troca com fusão. */
     function music(name, v = 1) {
         if (!ctx) return;
         if (muted || !SONGS[name]) name = null;
@@ -439,7 +442,7 @@ export function createAudio() {
         load(name, 20).then((buf) => {
             if (song !== mine) return;
             ease(mine.out.gain, mine.v, .7);
-            if (!buf) { perform(mine, BACKUP[name]); return; }
+            if (!buf) { perform(mine, BACKUP[name] ?? (ship ? BACKUP.waltz : BACKUP.theme)); return; }
             mine.source = loop(buf, PAD * .6, len);
             mine.source.connect(mine.out);
             mine.source.start(0, PAD);

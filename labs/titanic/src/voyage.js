@@ -98,7 +98,7 @@ export async function createVoyage(renderer, opts) {
     let harbour = null;
     let docking = null;
     /** O cais (3 MB) só existe até 12h25 do dia 10: chega depois da abertura, ou antes se a cena pedir. */
-    const dock = () => docking ??= loadGLB('port.glb', true).then((g) => { harbour = createPort(g, scene, ship.shared.uPixel); }).catch(() => {});
+    const dock = () => docking ??= loadGLB('port.glb', true).then((g) => { harbour = createPort(g, scene, ship.shared.uPixel); loadGLB('town.glb', true).then((c) => harbour.town(c, tier === 'low')).catch(() => {}); }).catch(() => {});
 
     const tmp = new THREE.Vector3();
     const wind = new THREE.Vector3();

@@ -1,7 +1,7 @@
 /** port — cais 44 de Southampton em 10 de abril de 1912, navios vizinhos, rebocadores e o Carpathia (port.glb, gerado por tools/port.py).
  *
  * O Titanic atracou de popa, com bombordo para o cais: a terra fica em +x e o eixo do navio a 16 m da face do cais.
- * Grupos do arquivo: quay, gang (passarelas e espias), tugs, oceanic, newyork, carpathia. */
+ * Grupos do arquivo: quay, gang (passarelas e espias), town, north, west e south (docas e cidade, tools/town.py), tugs, oceanic, newyork, carpathia. */
 import * as THREE from 'three';
 import { tex } from './assets.js';
 import { at } from './history.js';
@@ -11,24 +11,46 @@ const ss = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
 
 // cor, rugosidade, textura, metros por repetição, [força do relevo, usa a cor da textura]
 const TABLE = {
-    q_stone: [0xb9b2a4, .92, 'concrete', 3, 1, 1], q_brick: [0xe2d6cc, .9, 'brick', 2.4, 1, 1], q_roof: [0x83898a, .62, 'corr', 2.432, .8], q_wood: [0x9a7c58, .85, 'planks', 2, 1, 1], q_setts: [0xffffff, .88, 'setts', 2.4, 1, 1],
+    q_stone: [0xb9b2a4, .92, 'concrete', 3, 1, 1], q_brick: [0xfff0e4, .9, 'brick', 2.4, 1, 1], q_roof: [0x83898a, .62, 'corr', 2.432, .8], q_wood: [0x7d6c62, .85, 'planks', 2, 1, 1], q_setts: [0xffffff, .88, 'setts', 2, 1, 1],
+    q_slate: [0xffffff, .62, 'slate', 2.4, 1, 1], q_ashlar: [0xfaf3e4, .85, 'ashlar', 2.7, .8, 1], q_road: [0xa79d8f, .95, 'concrete', 5, .6, 1],
+    q_board: [0x788fad, .85, 'planks', 2, 1, 1], q_win: [0xffffff, .22, 'janelas', 1, 0, 1], q_row: [0xffffff, .85, 'casario', 1, 0, 1], q_field: [0x5d6a3a, 1],
+    case_b: [0x9a6238, .55, 'leather', .9, .8, 1], case_k: [0x3a3330, .5, 'leather', .9, .8, 1], case_c: [0xa39670, .9, 'linen', .5, 1, 1], case_w: [0xc9b394, .8, 'planks', .9, .7, 1],
     hull_b: [0x121417, .4, 'shell', 9.144, .8], hull_r: [0x74281f, .68, 'shell', 9.144, .8], hull_w: [0xe9e5da, .48, 'shell', 9.144, .6], c_deck: [0xffffff, .8, 'planks', 2, 1, 1]
 };
-/** Terreno atrás dos armazéns: a doca fica na ponta de uma península, não numa ilha. */
-function inland(own) {
-    const [x0, x1, z0, z1, y] = [100, 420, -330, 214, 4.17];
-    const g = new THREE.BoxGeometry(x1 - x0, y + 8, z1 - z0).translate((x0 + x1) / 2, (y - 8) / 2, (z0 + z1) / 2);
-    const p = g.attributes.position; const n = g.attributes.normal; const uv = g.attributes.uv;
-    for (let i = 0; i < p.count; i++) { if (n.getY(i) > .5) uv.setXY(i, p.getX(i), p.getZ(i)); else uv.setXY(i, Math.abs(n.getX(i)) > .5 ? p.getZ(i) : p.getX(i), p.getY(i)); }
-    const stone = own('q_stone');
-    const m = new THREE.Mesh(g, [stone, stone, own('q_setts'), stone, stone, stone]);
-    m.receiveShadow = true;
+/** Desgaste de 1912 nas superfícies grandes: manchas largas, fuligem escorrida, umidade no pé da parede e limo na faixa da maré. */
+const GRIME = /* glsl */ `
+    float h3(vec3 p){ p = fract(p*.3183099 + .1); p *= 17.; return fract(p.x*p.y*p.z*(p.x + p.y + p.z)); }
+    float n3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3. - 2.*f);
+        return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }`;
+function weather(m, name, quay) {
+    const roof = name === 'q_slate' || name === 'q_roof';
+    const floor = name === 'q_setts' || name === 'q_road';
+    const field = name === 'q_field';
+    m.onBeforeCompile = (s) => {
+        s.uniforms.uQuay = quay;
+        s.vertexShader = 'uniform vec3 uQuay; varying vec3 vQ;\n' + s.vertexShader.replace('#include <project_vertex>', 'vQ = (modelMatrix*vec4(transformed, 1.)).xyz - uQuay;\n#include <project_vertex>');
+        s.fragmentShader = `varying vec3 vQ;\n${GRIME}\n` + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+            { float a = n3(vQ*vec3(.045, .09, .045)), b = n3(vQ*.55), c = n3(vQ*3.1);
+              diffuseColor.rgb *= mix(vec3(.74, .75, .78), vec3(1.16, 1.1, 1.02), a)*mix(.78, 1.12, b*.7 + c*.3);
+              ${field ? `vec2 f = mat2(.92, .39, -.39, .92)*vQ.xz/vec2(150., 105.); f.x += floor(f.y)*.37; f += (n3(vQ*.013) - .5)*.35; vec2 e = min(fract(f), 1. - fract(f))*vec2(150., 105.);
+              float t = h3(vec3(floor(f), 3.)), hedge = 1. - smoothstep(2.5, 7., min(e.x, e.y) + c*3.), wood = smoothstep(.52, .6, n3(vec3(vQ.xz*.0042, 2.).xzy) + b*.06);
+              diffuseColor.rgb = mix(mix(vec3(.075, .1, .035), vec3(.13, .125, .055), t), vec3(.12, .085, .05), step(.72, t))*(.75 + .5*b);
+              diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.03, .034, .02), vec3(.085, .07, .045), c)*(.6 + .7*b), max(hedge, wood)); }` : floor ? 'float wet = smoothstep(.5, .72, n3(vQ*vec3(.12, 1., .05))*.7 + b*.3); diffuseColor.rgb *= 1. - .42*wet;' : roof
+        ? `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${name === 'q_slate' ? '.33, .33, .2' : '.23, .13, .07'}), ${name === 'q_slate' ? .4 : .3}*smoothstep(.62, .8, n3(vQ*1.4)*.6 + a*.4)); diffuseColor.rgb *= 1. - .3*smoothstep(.55, .9, n3(vQ*vec3(1.1, .16, 1.1)));`
+        : `float run = n3(vec3(vQ.x*1.7, vQ.y*.11, vQ.z*1.7)); diffuseColor.rgb *= 1. - .42*smoothstep(.5, .9, run);
+              float up = vQ.y - 4.2; if (up > 0.) diffuseColor.rgb *= mix(.55, 1., smoothstep(-.1, 1.5, up + b - .5));
+              else { float t = up + 4.2 + b*.7; diffuseColor.rgb = mix(diffuseColor.rgb*vec3(.36, .42, .27), diffuseColor.rgb, smoothstep(.9, 2.3, t)); diffuseColor.rgb *= mix(.45, 1., smoothstep(.2, 1.1, t)); }`} ${field ? '' : '}'}`);
+        if (floor) s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor *= mix(1., .38, smoothstep(.5, .72, n3(vQ*vec3(.12, 1., .05))*.7 + n3(vQ*.55)*.3));');
+    };
+    m.customProgramCacheKey = () => `weather${roof ? (name === 'q_slate' ? 1 : 2) : 0}${floor ? 1 : 0}${field ? 1 : 0}`;
     return m;
 }
+
 const NY_BOW = 82;                                      // o New York girou preso pela proa
 
 export function createPort(root, scene, pixel) {
     const glow = { value: .05 };
+    const where = { value: new THREE.Vector3() };
     const cache = {};
     const own = (name) => {
         if (name === 'foam') {
@@ -61,12 +83,11 @@ export function createPort(root, scene, pixel) {
         }
         const [color, roughness, t, s, k, map] = TABLE[name] ?? [0x888888, .7];
         const m = new THREE.MeshStandardMaterial({ color, roughness, side: THREE.DoubleSide });
-        if (t) { m.normalMap = tex(t + '_n', s); m.normalScale.setScalar(k); if (map) m.map = tex(t + '_d', s, true); }
-        return m;
+        if (t) { if (k) { m.normalMap = tex(t + '_n', s); m.normalScale.setScalar(k); } if (map) m.map = tex(t + '_d', s, true); }
+        return name[0] === 'q' && name !== 'q_win' ? weather(m, name, where) : m;
     };
     const g = {};
-    root.updateMatrixWorld(true);
-    for (const c of [...root.children]) {
+    const sort = (root) => { root.updateMatrixWorld(true); for (const c of [...root.children]) {
         c.traverse((o) => {
             if (!o.isMesh) return;
             const n = o.material.name;
@@ -76,10 +97,10 @@ export function createPort(root, scene, pixel) {
         });
         const key = c.name.split('__')[0];
         (g[key] ??= new THREE.Group()).add(c);
-    }
+    } };
+    sort(root);
     const quay = new THREE.Group();
     for (const k of ['quay', 'gang', 'oceanic']) if (g[k]) quay.add(g[k]);
-    quay.add(inland(own));
     g.oceanic?.position.set(34.2, 0, 455);
     const pivot = new THREE.Group();
     pivot.position.set(13, 0, 452 + NY_BOW);
@@ -90,6 +111,14 @@ export function createPort(root, scene, pixel) {
 
     return {
         quay, tugs: g.tugs, carpathia: g.carpathia,
+        /** Docas e cidade: arquivo à parte, chega depois do cais. lite: sem fios, galhos e ferragens distantes. */
+        async town(root, lite) {
+            if (lite) for (const c of [...root.children]) if (/__line$|^(west|south)__fit$/.test(c.name)) root.remove(c);
+            sort(root);
+            const maps = Object.values(cache).flatMap((m) => [m.map, m.normalMap]).filter(Boolean);
+            for (let k = 0; k < 200 && maps.some((t) => !t.image?.complete); k++) await new Promise((r) => setTimeout(r, 100));
+            for (const k of ['town', 'north', 'west', 'south']) if (g[k]) { quay.add(g[k]); if (k !== 'town') g[k].traverse((o) => { o.castShadow = false; }); }
+        },
         /** Metros já andados pelo navio desde o cais. */
         run: (T) => (T < 0 ? 0 : T < 420 ? T * T * .0022 : 388 + (T - 420) * 3.4),
         /** dawn: 0 noite → 1 dia (luzes do Carpathia). */
@@ -98,6 +127,7 @@ export function createPort(root, scene, pixel) {
             if (quay.visible) {
                 const off = ss(60, 330, T) * 26;
                 quay.position.set(16 + off, 0, -this.run(T));
+                where.value.copy(quay.position);
                 if (g.gang) g.gang.visible = T < 0;
                 // 12h07: a sucção do Titanic arrebenta as espias do New York e a popa dele passa a pouco mais de um metro do casco
                 pivot.rotation.y = .222 * ss(396, 437, T) * (1 - ss(470, 760, T));

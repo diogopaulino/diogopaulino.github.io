@@ -65,8 +65,8 @@ O Titanic teve poucos interiores fotografados. Onde não há registro dele, a re
 - Sino: [WWS ShipSodekshipsbell](https://commons.wikimedia.org/wiki/File:WWS_ShipSodekshipsbell.ogg), Work With Sounds / Museum of Municipal Engineering, CC BY 4.0, editado.
 - Apito: [WWS SteamWhistle](https://commons.wikimedia.org/wiki/File:WWS_SteamWhistle.ogg), de Konrad Gutkowski e Julian Blaschke, Work With Sounds, CC BY 4.0, editado.
 - Instrumentos: MuseScore General SoundFont, de S. Christian Collins, a partir do FluidR3 de Frank Wen (MIT).
-- Hino *Bethany* (Lowell Mason, 1856) e *Danúbio Azul* (Johann Strauss II, 1866): domínio público, com arranjo próprio.
-- Tema, partida, tensão e elegia: composições originais. Nada da trilha, das falas ou das imagens do filme de 1997 foi usado; dele há só homenagens de enquadramento.
+- Hino *Bethany* (Lowell Mason, 1856), *Danúbio Azul* (Johann Strauss II, 1866) e galope de *Orfeu no Inferno* (Jacques Offenbach, 1858): domínio público, com arranjo próprio. A festa da 3ª classe toca duas danças tradicionais irlandesas, *John Ryan's Polka* e *Drowsy Maggie*. O que a orquestra tocou naquela noite se sabe só por relatos; a ordem das músicas aqui é escolha do lab.
+- Tema, partida, entardecer, tensão, batida, elegia e destroço: composições originais, com coro sintetizado voz a voz. Nada da trilha, das falas ou das imagens do filme de 1997 foi usado; dele há só homenagens de enquadramento.
 - Gaivotas, remos, casco, gelo, estrondos, piano, gongo e elevador: sintetizados.
 
 O lugar do naufrágio é um memorial. As cenas mostram gente na água, à distância e sem closes, porque foi o que aconteceu com quem ficou sem bote.
