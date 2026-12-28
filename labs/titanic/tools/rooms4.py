@@ -210,7 +210,7 @@ def general(K):
         piano(K, 'mahogany')
     K.ph('vintage_suitcase', T(3.7, 0, -5.1), R('y', .3), S(.9)); K.proto('trunk', F.trunk, (.95, .6, .55)); K.put('trunk', T(2.6, 0, -5.15), R('y', .06))
     K.spawn = (1.6, 0, 4.4, PI + .35)
-    K.note(0, 1.2, 0, 'Salão geral', 'Sala de estar da terceira classe, na popa. Paredes de pinho esmaltadas de branco, bancos, mesas e cadeiras de teca e cartazes da companhia..')
+    K.note(0, 1.2, 0, 'Salão geral', 'Sala de estar da terceira classe, na popa. Paredes de pinho esmaltadas de branco, bancos, mesas e cadeiras de teca e cartazes da companhia.')
     K.portal('aftwell', X - 1.9, 0, Z - .5, .9, 'Sair ao poço de ré'); K.portal('scotland', -X + 2.0, 0, -Z + .5, .8, 'Descer ao Convés E · Scotland Road', spawn=(0, 0, -10.6, 0))
 
 
@@ -233,7 +233,7 @@ def bookcase(K, m='mahogany', n=5, w=.80, H=2.4):
 
 
 def second(K):
-    """Biblioteca da segunda classe, Convés C: sicômoro entalhado, lambri e colunas de mogno, estante a vante."""
+    """Biblioteca da segunda classe, Convés C: sicômoro entalhado, lambri de mogno, colunas brancas caneladas (Beesley, 1912), estante a vante."""
     X, Z, H = 4.4, 7.4, 2.78; O, M = 'sycamore', 'mahogany'
     K.expo = .95
     floor_plain(K, 'carpet_green', X, Z); flat_ceiling(K, X, Z, H, 'plaster')
@@ -272,7 +272,7 @@ def second(K):
     for x in (-1.9, 1.9):
         beam(K, O, (x, -Z), (x, Z), H, .24, .15)
         for z in (-4.4, 0, 4.4):
-            column(K, M, x, z, H - .14, .115, 'gold')
+            column(K, 'white', x, z, H - .14, .115, 'gold')
     for z in (-4.4, 0, 4.4):
         beam(K, O, (-X, z), (X, z), H, .20, .13)
     for a, b in ((-X, -1.9), (-1.9, 1.9), (1.9, X)):
@@ -302,7 +302,7 @@ def second(K):
     for x, z in ((-3.95, 6.95), (3.95, 6.95), (-3.95, -6.95), (3.95, -6.95)):
         K.put('palm', T(x, 0, z), R('y', x))
     K.spawn = (1.3, 0, -6.3, 0)
-    K.note(0, 1.5, 6.6, 'Biblioteca da segunda classe', 'Painéis claros de sicômoro contra mogno escuro, com colunas, no estilo Adam. Ficava no Convés C, a ré.')
+    K.note(0, 1.5, 6.6, 'Biblioteca da segunda classe', 'Painéis claros de sicômoro, móveis de mogno e colunas brancas caneladas, no estilo Adam. Ficava no Convés C, a ré.')
     K.portal('scotland', 0, 0, -Z + .5, 1.0, 'Escada da segunda classe · Convés E', spawn=(.4, 0, 5.6, -PI / 2))
 
 
@@ -388,7 +388,7 @@ def reciprocating(K, m='engine_paint'):
 
 def platform(K, x0, x1, z0, z1, y, rails=''):
     """Passadiço de chapa xadrez sobre cantoneiras; rails: lados com guarda-corpo (x X z Z)."""
-    K.quad('tread', (x0, y, z1), (x1, y, z1), (x1, y, z0), (x0, y, z0)); K.quad('steel_dark', (x0, y - .012, z0), (x1, y - .012, z0), (x1, y - .012, z1), (x0, y - .012, z1)); K.colbox((x0 + x1) / 2, y - .06, (z0 + z1) / 2, x1 - x0, .12, z1 - z0)
+    K.quad('tread', (x0, y, z1), (x1, y, z1), (x1, y, z0), (x0, y, z0)); K.quad('steel_paint', (x0, y - .012, z0), (x1, y - .012, z0), (x1, y - .012, z1), (x0, y - .012, z1)); K.colbox((x0 + x1) / 2, y - .06, (z0 + z1) / 2, x1 - x0, .12, z1 - z0)
     for z in (z0, z1):
         K.box('steel_paint', (x0 + x1) / 2, y - .055, z, x1 - x0, .11, .05, .004)
     for x in (x0, x1):
@@ -481,7 +481,7 @@ def engine(K):
         K.box('teak', X + 2.6, 1.55, .06, 1.6, .16, .04, .006); K.box('teak', X + 2.6, 1.0, .06, 1.6, .10, .04, .006)
         for q in range(6):
             L = .95 - q * .10; x = X + 2.0 + q * .24; K.box('steel', x, 1.62 - L / 2, .10, .045 - q * .003, L, .018, .006); K.sphere('steel', x, 1.62, .10, .055 - q * .004, 14, 8, ez=.25)
-    K.spawn = (0, 0, -4.6, PI)
+    K.spawn = (0, 0, -6.0, 0)
     K.note(0, 1.4, -8.8, 'Plataforma de manobra', 'Volantes, telégrafos e manômetros reunidos entre os dois motores alternativos.')
     K.note(2.0, 1.4, 0, 'Tripla expansão', 'O vapor passava por três pressões em quatro cilindros: um de alta, um de média e dois de baixa. Cada motor girava uma hélice lateral; o vapor que sobrava movia a turbina da hélice central.')
     K.portal('boiler', 0, 0, Z - .6, .9, 'Porta estanque · Caldeiras', spawn=(0, 0, 5.2, PI)); K.portal('scotland', 0, 0, -Z + .5, .8, 'Subir ao Convés E · Scotland Road', spawn=(-.3, 0, -.4, PI / 2))

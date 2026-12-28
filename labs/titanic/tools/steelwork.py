@@ -101,14 +101,14 @@ def pipe(K, mat, pts, r, flange=1.8, hang=0, clip='iron', y=None):
         u, v = (a - b) / np.linalg.norm(a - b), (c - b) / np.linalg.norm(c - b); k = min(3 * r, .45 * np.linalg.norm(a - b), .45 * np.linalg.norm(c - b))
         for t in np.linspace(0, 1, 6):
             Q.append((b + u * k) * (1 - t) ** 2 + 2 * b * t * (1 - t) + (b + v * k) * t ** 2)
-    Q.append(P[-1]); K.tube(mat, Q, r, max(10, min(20, int(r * 200))), caps=True)
+    Q.append(P[-1]); K.tube(mat, Q, r, max(10, min(20, int(r * 200))) if r < .15 else 44, caps=True)
     for a, b in zip(P, P[1:]):
         L = np.linalg.norm(b - a); d = (b - a) / L; h = np.array([0, 1, 0]) if abs(d[1]) < .9 else np.array([1, 0, 0]); s = np.cross(h, d); s /= np.linalg.norm(s); h = np.cross(d, s); M = np.eye(4); M[:3, 0], M[:3, 1], M[:3, 2] = s, d, h
         n = int(L / flange) if flange else 0
         for i in range(n):
             M[:3, 3] = a + d * L * (i + .5) / n
             with K.at(M):
-                g = r * 1.62; K.lathe(mat, [(r, -.018), (g, -.018), (g, -.002), (g * .985, 0), (g, .002), (g, .018), (r, .018)], max(12, min(24, int(r * 220))))
+                g = r * 1.62; K.lathe(mat, [(r, -.018), (g, -.018), (g, -.002), (g * .985, 0), (g, .002), (g, .018), (r, .018)], max(12, min(24, int(r * 220))) if r < .15 else 48)
                 for j in range(8 if r > .06 else 6):
                     t = TAU * j / (8 if r > .06 else 6); K.lathe(clip, [(.0001, -.028), (r * .13, -.028), (r * .13, .028), (.0001, .028)], 6, math.cos(t) * r * 1.33, 0, math.sin(t) * r * 1.33)
         for i in range(int(L / hang) if hang and abs(d[1]) < .3 else 0):

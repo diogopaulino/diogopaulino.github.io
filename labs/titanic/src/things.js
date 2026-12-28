@@ -8,7 +8,7 @@ const TAU = Math.PI * 2;
 
 /** Protótipo: [ação, altura dos olhos acima do piso, recuo para a frente, balanço]. Balanço: [altura, avanço, inclinação, Hz]. */
 const SEATS = {
-    chair: ['Sentar', 1.2, .05], wchair: ['Sentar', 1.12, .05], wicker_chair: ['Sentar', 1.12, .05], tub: ['Sentar', 1.12, .02], bergere: ['Sentar', 1.12, .05],
+    chair: ['Sentar', 1.2, .05], cadeira: ['Sentar', 1.2, .05], banco: ['Sentar no banco', 1.2, .05], wchair: ['Sentar', 1.12, .05], wicker_chair: ['Sentar', 1.12, .05], tub: ['Sentar', 1.12, .02], bergere: ['Sentar', 1.12, .05],
     faut: ['Sentar', 1.16, .05], chester: ['Sentar no sofá', 1.12, .05], sofa: ['Sentar no sofá', 1.12, .05], sofa_blue: ['Sentar no sofá', 1.14, .05], arm_blue: ['Sentar', 1.14, .05],
     couch: ['Deitar no divã', .82, -.3], bed: ['Deitar na cama', .95, -.5],
     camel: ['Montar no camelo elétrico', 1.95, 0, [.07, .1, .05, 1.1]], horse: ['Montar no cavalo elétrico', 1.9, 0, [.1, .06, .07, 1.8]],
@@ -47,6 +47,15 @@ const FIXED = {
     suite: [{ at: 'Suíte B-52', r: 1.7, verb: 'Apagar a luz', act: 'light' }],
     smoking: [{ at: 'Mesa de jogo', r: 1.6, verb: 'Virar uma carta', act: 'card' }],
     writing: [{ at: 'Papel timbrado', r: 1.8, verb: 'Folhear o papel de carta', act: 'page', say: 'As cartas escritas aqui iam para o correio de bordo.' }],
+    second: [{ at: [1.2, 0, 7.1], r: 2, verb: 'Folhear um livro', act: 'page', say: 'Na tarde de domingo, Lawrence Beesley leu aqui. Ele estava no bote 13.' }],
+    general: [{ at: [-4.07, 0, 1.95], r: 1.9, verb: 'Tocar o piano', act: 'piano' }],
+    scotland: [{ at: 'Porta na antepara', r: 1.9, verb: 'Mover a porta de aço', act: 'gate' }],
+    engine: [
+        { at: 'Plataforma de manobra', r: 1.7, verb: 'Responder ao telégrafo', act: 'telegraph' },
+        { at: [1.62, 0, -6.3], r: 1.2, verb: 'Girar o volante do vapor', act: 'steam' },
+        { at: [-1.62, 0, -6.3], r: 1.2, verb: 'Girar o volante do vapor', act: 'steam' }
+    ],
+    mail: [{ at: 'Correio Real', r: 1.9, verb: 'Separar as cartas', act: 'page', say: 'Cada escaninho era um destino. A triagem seguia durante a travessia.' }],
     pool: [{ at: 'Piscina de água salgada', r: 3, verb: 'Entrar na água', act: 'swim' }],
     boiler: [{ at: 'Fornalhas', r: 2.4, verb: 'Alimentar a fornalha', act: 'coal' }]
 };
@@ -125,6 +134,8 @@ export function createThings({ inside, audio, toast, paper }) {
         wheel() { audio.fx.creak(); toast(HEADINGS[step('wheel', HEADINGS.length)]); },
         watertight() { audio.fx.gong(6); toast('Sinal nas caldeiras: as 12 portas estanques descem.'); },
         horn(t) { audio.fx.horn(); toast(t.say); },
+        steam() { audio.fx.steam(); toast(step('steam', 2) ? 'Volante fechado: a máquina perde força.' : 'O vapor entra nos cilindros. As bielas começam a girar.'); },
+        gate() { audio.fx.gate(); toast(step('gate', 2) ? 'A porta volta para o vão da parede.' : 'A porta de aço corre pesada no trilho.'); },
         cqd() {
             const [text, tell] = step('cqd', 2) ? ['SOS DE MGY', 'SOS: naquela noite Phillips alternou os dois sinais.'] : ['CQD DE MGY', 'CQD, o pedido de socorro. MGY era o Titanic.'];
             audio.fx.morse(text);

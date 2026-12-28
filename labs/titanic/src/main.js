@@ -358,7 +358,7 @@ async function rooms(id, spawn) {
         link(`#comodo=${id}`);
     });
     if (!store.get('walked', '')) {
-        toast(coarse ? 'O polegar esquerdo anda, o direito olha. Os comandos somem sozinhos: um toque na tela mostra tudo.' : 'Clique na cena para olhar com o mouse. W A S D anda, Shift corre, E abre portas, Esc solta o mouse.', 9000);
+        toast(coarse ? 'O polegar esquerdo anda, o direito olha. Os comandos somem sozinhos: um toque na tela mostra tudo.' : 'Clique na cena para olhar com o mouse. W A S D anda, Shift corre, E abre portas, Esc solta o mouse.', 9000);
         store.set('walked', '1');
     } else about(id);
 }
@@ -968,6 +968,18 @@ function onKey(code, target) {
     if (state.world === 'voyage' && (code === 'ArrowRight' || code === 'ArrowLeft')) { next(code === 'ArrowRight' ? 1 : -1); return true; }
     return false;
 }
+/** Rótulo que encostaria no vizinho vira só um risco; ficam primeiro as pontas e os momentos marcados. */
+function fitStops() {
+    const all = [...$('stops').children];
+    const rank = (b, i) => (i === 0 || i === all.length - 1 ? 0 : b.classList.contains('hot') ? 1 : b.classList.contains('far') ? 3 : 2);
+    const kept = [];
+    for (const b of all.map((b, i) => [rank(b, i), b]).sort((a, c) => a[0] - c[0]).map((x) => x[1])) {
+        const r = b.getBoundingClientRect();
+        const clash = kept.some((k) => r.left < k.right + 9 && r.right > k.left - 9);
+        b.classList.toggle('bare', clash);
+        if (!clash && r.width) kept.push(r);
+    }
+}
 function wireTimeline() {
     const bar = $('timeline');
     const bubble = $('bubble');
@@ -982,6 +994,8 @@ function wireTimeline() {
         return T;
     };
     $('stops').innerHTML = STOPS.map(([name, T, hot, far]) => `<b class="${hot ? 'hot ' : ''}${far ? 'far' : ''}" style="--t:${warp(T, 1, 0) / 1000}">${name}</b>`).join('');
+    new ResizeObserver(fitStops).observe(bar);
+    document.fonts?.ready.then(fitStops);
     bar.addEventListener('pointerdown', () => { dragging = true; });
     bar.addEventListener('input', () => { state.seek = tell(); });
     // perto de uma parada com nome, a barra encaixa nela

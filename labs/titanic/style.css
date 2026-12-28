@@ -185,6 +185,9 @@ body[data-mode="rooms"] .hud-bottom::before { background: linear-gradient(transp
 .stops b:first-child::before { left: 29px; }
 .stops b.hot { color: var(--burgee); }
 .stops b.on { color: #fff; font-weight: 700; }
+.stops b.bare { color: transparent; text-shadow: none; }
+.stops b.bare::before { background: #dfe4e8; }
+.stops b.bare.hot::before { background: var(--burgee); }
 .bubble { position: absolute; z-index: 3; left: calc(29px + (100% - 58px) * var(--t)); bottom: calc(100% + 6px); translate: clamp(-88%, calc(-100% * var(--t)), -12%) 0; padding: .55rem 1rem; border-radius: 12px; background: var(--enamel); color: var(--ink); font-size: .95rem; font-weight: 600; white-space: nowrap; max-width: 86vw; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .today { position: absolute; z-index: 2; left: calc(100% + .2rem); top: 0; width: 3.3rem; height: 66px; padding: 0; font-size: .88rem; font-weight: 500; line-height: 1; color: #dfe4e8; text-shadow: var(--shade); }
 .today::before { content: ''; position: absolute; left: 0; right: 50%; top: 32px; border-top: 3px dotted rgb(255 255 255 / .45); }
@@ -398,6 +401,17 @@ footer.lab-foot a { display: inline-flex; align-items: center; min-height: 44px;
 body:not([data-state="intro"]) footer.lab-foot { display: none; }
 body[data-state="boot"] .game-shell > header { opacity: 1; }
 
+@media (min-width: 769px) and (max-width: 1180px) and (min-height: 521px) {
+    /* tablet: a linha do tempo ganha a largura toda, e o aviso desce para baixo do relógio */
+    .dock { grid-template: 'track track track' auto 'player tools ways' auto / auto 1fr auto; row-gap: .2rem; }
+    .dock .track { grid-area: track; }
+    .dock .player { grid-area: player; }
+    .dock .tools { grid-area: tools; }
+    .dock .ways { grid-area: ways; }
+    .toast { top: calc(9.4rem + var(--safe-top)); }
+    .stick { --y: calc(100% - 14rem - var(--safe-bottom)); }
+    .pad-keys { bottom: calc(10.5rem + var(--safe-bottom)); }
+}
 @media (max-width: 1180px) {
     .speed-menu {
         position: absolute; left: 50%; bottom: calc(100% + .7rem); z-index: 5; display: block; width: 272px; height: 158px; padding: 0; translate: -50% 0;

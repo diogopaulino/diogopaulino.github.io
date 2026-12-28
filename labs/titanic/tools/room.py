@@ -404,7 +404,10 @@ def bake_room(r, out, N, spp):
         for n, m in r.inst:
             zs = np.concatenate([np.concatenate(g['v']) for g in r.protos[n][0].g.values()])
             top = zs[:, 1].max(); bot = zs[:, 1].min(); mid = zs[:, 0].min() / 2 + zs[:, 0].max() / 2
-            P0.append(m @ np.array([mid if mid > .3 else 0, (min(top * .8, 1.1) if bot > -.2 else bot - .12), .16 if mid > .3 else .0, 1.]))
+            p = m @ np.array([mid if mid > .3 else 0, (min(top * .8, 1.1) if bot > -.2 else bot - .12), .16 if mid > .3 else .0, 1.])
+            if m[1, 1] < .6:                                    # peça tombada: a sonda fica acima dela, não dentro da pilha
+                p = m @ np.array([0, top / 2, 0, 1.]); p[1] += .5
+            P0.append(p)
         for d in r.doors:
             P0.append(D.world(d) @ np.array([0, 1.2, .45, 1.]))
         for c in P0:

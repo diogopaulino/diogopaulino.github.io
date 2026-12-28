@@ -149,7 +149,6 @@ def metals():
     ph('rusty_metal_04', 'rust', 1024)
     ph('rusty_metal_05', 'rust2', 1024)
     ph('metal_plate', 'tread', 1024, tint=(.12, .115, .11), gray=.8)
-    ph('snow_02', 'ice', 1024, tint=(.86, .9, .94))
     ph('brown_mud_02', 'mud', 1024, tint=(.30, .275, .235), gray=.45)
 
 

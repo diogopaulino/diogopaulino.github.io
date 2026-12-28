@@ -347,6 +347,8 @@ export function createAudio() {
         lift(s) { if (!ctx || muted) return; for (const [f, v] of [[47, .1], [94, .06], [188, .02], [282, .012]]) tone(f, s, v, { type: 'triangle', attack: .6, dest: master }); burst({ freq: 240, to: 200, dur: s, g: .09, type: 'bandpass', q: 1.2, attack: .6, dest: master }); },
         /** Cabos e madeira do timão. */
         creak() { if (!ctx || muted) return; for (let i = 0; i < 7; i++) burst({ freq: 300 + Math.random() * 500, to: 180, dur: .09, g: .12, type: 'bandpass', q: 9, at: i * .11 + Math.random() * .04, dest: master }); tone(74, .8, .05, { type: 'triangle', to: 62 }); },
+        /** Volante girando e o vapor passando pela válvula. */
+        steam() { if (!ctx || muted) return; fx.creak(); burst({ freq: 2600, to: 900, dur: 2.2, g: .16, type: 'bandpass', q: .7, attack: .5, at: .5, dest: master }); burst({ freq: 180, to: 90, dur: 1.9, g: .18, attack: .4, at: .7, dest: master }); },
         /** Tecido do estofado cedendo. */
         cloth() { if (!ctx || muted) return; burst({ freq: 1400, to: 300, dur: .34, g: .1, attack: .08, dest: master }); burst({ freq: 260, to: 90, dur: .22, g: .14, at: .12, dest: master }); },
         page() { if (!ctx || muted) return; burst({ freq: 5200, to: 1800, dur: .26, g: .09, type: 'highpass', attack: .06, dest: master }); burst({ freq: 3600, to: 1400, dur: .16, g: .06, type: 'bandpass', q: 1, at: .17, dest: master }); },
