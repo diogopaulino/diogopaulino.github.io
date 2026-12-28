@@ -374,22 +374,9 @@ def floor_plain(K, mat, X, Z, y=0):
 
 
 def door_glazed(K, x, w, h, hand, pane='milkglass_soft', mat='oak'):
-    """Folha com almofada baixa e nove vidros bisotados."""
-    K.box(mat, x, h / 2, -.06, w - .008, h, .05)
-    m = .1
-    K.panel(mat, x - w / 2 + m, .16, w - 2 * m, h * .3, FIELD, z=-.034)
-    gx, gy, gw, gh = x - w / 2 + m, h * .3 + .28, w - 2 * m, h * .7 - .4
-    K.panel(mat, gx, gy, gw, gh, PLAIN, fillmat=pane, z=-.034)
-    for i in range(1, 3):
-        K.box(mat, gx + gw * i / 3, gy + gh / 2, -.03, .02, gh, .02)
-    for j in range(1, 4):
-        K.box(mat, x, gy + gh * j / 4, -.03, gw, .02, .02)
-    hx = x + hand * (w / 2 - .06)
-    K.box('brass', hx, 1.05, -.03, .045, .26, .008, .002)
-    K.tube('brass', [(hx, 1.08, -.03), (hx, 1.08, .02), (hx - hand * .1, 1.08, .022)], .009, 6)
-    for q in (.25, h - .25):
-        K.cyl('brass', x - hand * (w / 2 - .005), q, -.03, .008, .09, 6)
-    K.colbox(x, h / 2, -.06, w, h, .1)
+    """Uma folha envidraçada; x é a borda de fora da folha, hand diz para que lado ela cresce."""
+    import doors
+    doors.place(K, doors.kind(mat, True), x, 0, w, h)
 
 
 def arched_window(K, x, y, w, h, frame='oak', pane='daylight'):

@@ -10,6 +10,7 @@ import numpy as np
 import bpy
 from kit import *
 import mats, bakekit
+import doors as D
 from bakekit import orient
 
 MATS = json.load(open(HERE + '/../assets/mats.json'))
@@ -22,7 +23,9 @@ class Room(Kit):
         self.name = name
         self.lamps, self.portals, self.notes = [], [], []
         self.spawn = (0, 0, 0, 0)
+        self.doors = []
         self.world, self.wstr, self.expo, self.sun = (0, 0, 0), 0., 1., None
+        self.slim = 30000
 
     def lamp(self, x, y, z, e, c='ffdfbd', r=.06):
         self.lamps.append((*(self.m @ np.array([x, y, z, 1.]))[:3], e, c, r))
@@ -111,9 +114,11 @@ def sub(G, idx):
 
 
 def build(name):
-    import rooms, rooms2, rooms3
+    import grand, rooms, rooms2, rooms3, rooms4
     r = Room(name)
-    next(getattr(m, name) for m in (rooms3, rooms, rooms2) if hasattr(m, name))(r)
+    next(getattr(m, name) for m in (grand, rooms3, rooms, rooms2, rooms4) if hasattr(m, name))(r)
+    for o in D.finish(r):
+        D.backing(r, o, getattr(r, 'hall', 'white'))
     return r
 
 
@@ -137,9 +142,24 @@ def scene(r, split):
         pm[n] = [(mt, mesh_from(f'p_{n}__{mt}', G, bpy.data.materials.get(mt) or mats.make(mt), 40)) for mt, G in r.protos[n][0].g.items()]
     for n in used:
         orient([me for _, me in pm[n]], False)
+    if split or os.environ.get('SLIM'):
+        lighten(r, st, pm)
     for i, (n, m) in enumerate(r.inst):
         for mt, me in pm[n]:
-            o = link(bpy.data.objects.new(f'i{i}', me)); o.matrix_world = bmat(m)
+            M = bmat(m); L, q, sc = M.decompose(); ok = (M - type(M).LocRotScale(L, q, sc)); ok = max(abs(v) for l in ok for v in l) < 1e-4
+            if not ok:                                                     # matriz com cisalhamento (painel de rampa): objeto não guarda, a malha sim
+                me = me.copy(); me.transform(M)
+            o = link(bpy.data.objects.new(f'i{i}', me))
+            if ok:
+                o.matrix_world = M
+    if r.doors:
+        leaves = {n: [mesh_from(f'{n}__{mt}', G, bpy.data.materials.get(mt) or mats.make(mt)) for mt, G in k.g.items()] for n, k in D.protos().items() if any(n.startswith(f"porta_{o['type']}_") for o in r.doors)}
+        for L in leaves.values():
+            orient(L, False)
+        for d in r.doors:
+            for n, m in D.leaf_mats(d):
+                for me in leaves[n]:
+                    o = link(bpy.data.objects.new('i_porta', me)); o.matrix_world = bmat(m)
     for (x, y, z, e, c, rad) in r.lamps:
         l = bpy.data.lights.new('p', 'POINT'); l.energy = e; l.shadow_soft_size = rad; l.color = mats.lin(c)
         o = link(bpy.data.objects.new('p', l)); o.location = b3([(x, y, z)])[0]
@@ -152,6 +172,33 @@ def scene(r, split):
     eyes = [l[:3] for l in r.lamps] + [(p['p'][0], p['p'][1] + 1.5, p['p'][2]) for p in r.portals + r.notes] + [(r.spawn[0], r.spawn[1] + 1.6, r.spawn[2])]
     orient([o for k, o in st.items() if not k.endswith("coal")], True, eyes=b3(eyes))
     return s, st, pm
+
+
+def lighten(r, st, pm):
+    """Afina os ornamentos miúdos: gesso, entalhe e móveis repetidos têm mais triângulos do que a tela mostra."""
+    if not r.slim:
+        return
+    n = {}
+    for k, _ in r.inst:
+        n[k] = n.get(k, 0) + 1
+
+    def cut(o, q, ang):
+        if q > .97:
+            return o.data
+        m = o.modifiers.new('d', 'DECIMATE'); m.ratio = q
+        dg = bpy.context.evaluated_depsgraph_get(); dg.update(); me = bpy.data.meshes.new_from_object(o.evaluated_get(dg)); o.modifiers.clear(); nm = o.data.name; o.data.name = '_'; o.data = me; me.name = nm
+        me.polygons.foreach_set('use_smooth', [True] * len(me.polygons)); me.set_sharp_from_angle(angle=math.radians(ang)); return me
+    tri = lambda me: sum(p.loop_total - 2 for p in me.polygons)
+    for k, o in st.items():
+        t = tri(o.data)
+        if k.startswith('v_') and t > r.slim:
+            cut(o, (r.slim + .22 * (t - r.slim)) / t, 45)
+    for k, L in pm.items():
+        t = sum(tri(me) for _, me in L); cap = 950 if n[k] > 100 else 1500 if n[k] > 24 else 2300 if n[k] > 3 else 7000
+        if t > cap:
+            for i, (mt, me) in enumerate(L):
+                o = link(bpy.data.objects.new('_', me)); q = cut(o, cap / t, 45); bpy.data.objects.remove(o); L[i] = (mt, q)
+    print('##', r.name, 'enxuto', sum(tri(o.data) for o in st.values()), 'móveis', sum(n[k] * sum(tri(me) for _, me in L) for k, L in pm.items()), flush=True)
 
 
 def preview(r, out, cams, spp=48, res=(1100, 640)):
@@ -274,6 +321,18 @@ def slivers(me, N, lim=1.7):
     return (w < lim)[isl]
 
 
+def shed(S_, thin):
+    """Separa as faces marcadas num objeto à parte, sem lightmap e já refinado."""
+    if not thin.any():
+        return None
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='DESELECT'); bpy.ops.object.mode_set(mode='OBJECT')
+    S_.data.polygons.foreach_set('select', thin); S_.data.update()
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_mode(type='FACE'); bpy.ops.mesh.separate(type='SELECTED'); bpy.ops.object.mode_set(mode='OBJECT')
+    T_ = next(o for o in bpy.context.selected_objects if o is not S_)
+    T_.data.uv_layers.remove(T_.data.uv_layers['LM']); refine(T_.data)
+    return T_
+
+
 def refine(me, step=.4):
     """Corta tiras longas a cada `step` metros: com vértices só nas pontas, a tira inteira herdaria a sombra dos cantos."""
     import bmesh
@@ -308,31 +367,31 @@ def bake_room(r, out, N, spp):
     big = [o for k, o in st.items() if k.startswith('s_')]
     ns = {k: [m.name for m in o.data.materials] for k, o in st.items()}
     S_ = join(big)
+    import bmesh
+    bm = bmesh.new(); bm.from_mesh(S_.data); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=2e-4); bm.to_mesh(S_.data); bm.free()      # faces vizinhas do mesmo plano viram uma ilha só, sem emenda na luz
+    S_.data.set_sharp_from_angle(angle=math.radians(35))
+    small = [o for k, o in st.items() if k.startswith('v_')]
     S_.data.uv_layers.new(name='LM'); S_.data.uv_layers.active = S_.data.uv_layers['LM']
-    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.uv.smart_project(angle_limit=math.radians(50), island_margin=2.2 / N, margin_method='FRACTION')
-    bpy.ops.object.mode_set(mode='OBJECT')
-    log('uv', len(S_.data.polygons))
+    for turn in range(4):                                                  # tira as lascas e desdobra de novo: o espaço delas vira resolução nas paredes
+        bpy.ops.object.select_all(action='DESELECT'); S_.select_set(True); bpy.context.view_layer.objects.active = S_
+        bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
+        bpy.ops.uv.smart_project(angle_limit=math.radians(50), island_margin=2.2 / N, margin_method='FRACTION')
+        bpy.ops.object.mode_set(mode='OBJECT')
+        thin = slivers(S_.data, N); T_ = shed(S_, thin); log('uv', turn, 'lascas', int(thin.sum()), 'de', len(thin))
+        if T_:
+            small.append(T_)
+        if thin.sum() < .04 * len(thin):
+            break
     if os.environ.get('REUSE') and os.path.exists(f'{out}/{r.name}.json'):               # mesma malha, mesmo desdobramento: aproveita o lightmap
         scale = json.load(open(f'{out}/{r.name}.json'))['scale']
         bakekit.light_setup(spp, r.world, r.wstr, 5)
     else:
-        a = bakekit.bake(S_, 'LM', N, spp, world=r.world, strength=r.wstr, bounces=5)[..., :3]
+        a = bakekit.bake(S_, 'LM', N, spp, world=r.world, strength=r.wstr, bounces=5, clean=True)[..., :3]
         log('lightmap', a.max(), np.percentile(a, 99))
         scale = float(max(.5, np.percentile(a, 99.7)))
         from PIL import Image
         enc = np.clip(np.sqrt(np.clip(a / scale, 0, 1)) * 255 + .5, 0, 255).astype(np.uint8)[::-1]
         Image.fromarray(enc).save(f'{out}/{r.name}.webp', quality=88, method=6)
-    small = [o for k, o in st.items() if k.startswith('v_')]
-    thin = slivers(S_.data, N)
-    if thin.any():
-        bpy.ops.object.select_all(action='DESELECT'); S_.select_set(True); bpy.context.view_layer.objects.active = S_
-        bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='DESELECT'); bpy.ops.object.mode_set(mode='OBJECT')
-        S_.data.polygons.foreach_set('select', thin); S_.data.update()
-        bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_mode(type='FACE'); bpy.ops.mesh.separate(type='SELECTED'); bpy.ops.object.mode_set(mode='OBJECT')
-        T_ = next(o for o in bpy.context.selected_objects if o is not S_)
-        T_.data.uv_layers.remove(T_.data.uv_layers['LM']); refine(T_.data); small.append(T_)
-        log('lascas', int(thin.sum()), 'de', len(thin), 'restam', len(S_.data.polygons), 'refinadas', len(T_.data.polygons))
     if small:
         V_ = join(small)
         c = vbake(V_, max(16, spp // 2))
@@ -340,12 +399,18 @@ def bake_room(r, out, N, spp):
         log('vertices', len(c))
     # sondas nos móveis: esferas de 26 direções acima de cada instância
     probes = []
-    if r.inst:
-        K2 = Kit()
+    if r.inst or r.doors:
+        K2 = Kit(); P0 = []
         for n, m in r.inst:
             zs = np.concatenate([np.concatenate(g['v']) for g in r.protos[n][0].g.values()])
-            top = zs[:, 1].max(); bot = zs[:, 1].min()
-            c = m @ np.array([0, (min(top * .8, 1.1) if bot > -.2 else bot - .12), .0, 1.])
+            top = zs[:, 1].max(); bot = zs[:, 1].min(); mid = zs[:, 0].min() / 2 + zs[:, 0].max() / 2
+            p = m @ np.array([mid if mid > .3 else 0, (min(top * .8, 1.1) if bot > -.2 else bot - .12), .16 if mid > .3 else .0, 1.])
+            if m[1, 1] < .6:                                    # peça tombada: a sonda fica acima dela, não dentro da pilha
+                p = m @ np.array([0, top / 2, 0, 1.]); p[1] += .5
+            P0.append(p)
+        for d in r.doors:
+            P0.append(D.world(d) @ np.array([0, 1.2, .45, 1.]))
+        for c in P0:
             for d in ICO:                                       # pequenas facetas soltas voltadas para cada direção
                 u = np.cross(d, (0, 1, 0) if abs(d[1]) < .9 else (1, 0, 0)); u /= np.linalg.norm(u); w = np.cross(d, u)
                 p = c[:3] + d * .16
@@ -406,7 +471,12 @@ def bake_room(r, out, N, spp):
     for (n, m), p in zip(r.inst, probes):
         q = inst.setdefault(n, dict(m=[], l=[]))
         q['m'] += [round(float(x), 4) for x in m.T.ravel()]; q['l'] += p
-    json.dump(dict(scale=round(scale, 4), expo=r.expo, spawn=r.spawn, portals=r.portals, notes=r.notes, lamps=[[*map(lambda x: round(float(x), 2), l[:4]), l[4]] for l in r.lamps],
+    j = f'{HERE}/../assets/rooms/{r.name}.json'
+    notes = json.load(open(j))['notes'] if os.path.exists(j) else r.notes                 # os textos são editados à mão no JSON
+    if r.doors:
+        dp = f'{out}/doors.json'; dj = json.load(open(dp)) if os.path.exists(dp) else {}
+        dj[r.name] = [D.entry(o, p) for o, p in zip(r.doors, probes[len(r.inst):])]; json.dump(dj, open(dp, 'w'), separators=(',', ':'))
+    json.dump(dict(scale=round(scale, 4), expo=r.expo, spawn=r.spawn, portals=r.portals, notes=notes, lamps=[[*map(lambda x: round(float(x), 2), l[:4]), l[4]] for l in r.lamps],
                    inst=inst), open(f'{out}/{r.name}.json', 'w'), separators=(',', ':'), ensure_ascii=False)
     log('ok', r.tris(), 'tris', len(r.inst), 'instâncias')
 

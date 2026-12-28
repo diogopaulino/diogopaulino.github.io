@@ -232,13 +232,18 @@ def lounge(K):
     floor_plain(K, 'carpet_lounge', X, Z); flat_ceiling(K, X, Z, H, 'plaster')
     O = 'oak'
     for i, L in ((0, 2 * X), (1, 2 * Z), (2, 2 * X), (3, 2 * Z)):
-        ops = [opening(3.0, 1.6)] if i == 2 else []
+        ops = [opening(3.0, 1.6)] if i == 2 else [opening(1.4, .95)] if i == 3 else []
         with side(K, i, X, Z):
             lambris(K, L, H, O, ops)
             if i in (1, 3):                                                        # costados: janelas com medalhão, painéis e arandelas
                 n = 6; b = L / n
                 for j in range(n):
                     x = (j + .5) * b
+                    if i == 3 and j == 0:
+                        door(K, O, 1.4, .93, 2.11, glass='bevel')
+                        with K.at(T(1.4, 2.62, .03)):
+                            P.cartouche(K, O, .8, .4, .01)
+                        continue
                     if j % 3 == 1:
                         for q in (-.52, .52):
                             medallion_window(K, x + q, 1.05, .84, 2.1, O)
@@ -262,6 +267,8 @@ def lounge(K):
                         else:
                             P.bracket(K, 3); K.lamp(0, .15, .4, 4.5, r=.08)
             for o in ops:
+                if i == 3:
+                    continue
                 for q in (-1, 1):
                     door_glazed(K, (o[0] + o[1]) / 2 + q * .4, .8, 2.12, -q)
                 with K.at(T((o[0] + o[1]) / 2, 2.55, .04)):
@@ -354,7 +361,7 @@ def lounge(K):
                 F.lamp_table(K); K.lamp(0, .55, 0, 3, 'ffb98a', .06)
     for sx in (-1, 1):
         K.put('chester', T(sx * 2.15, 0, -Z + 2.6), R('y', -sx * 1.2))
-        K.put('chester', T(sx * (X - .75), 0, -sx * 5.6), R('y', -sx * PI / 2)); K.put('palm', T(sx * 8.35, 0, 7.75)); K.put('palm', T(sx * 8.35, 0, -7.75))
+        K.put('chester', T(sx * (X - .75), 0, -sx * 5.6), R('y', -sx * PI / 2)); K.put('palm', T(8.35 if sx > 0 else -4.6, 0, 7.75)); K.put('palm', T(sx * 8.35, 0, -7.75))
     K.spawn = (6.0, 0, Z - 1.3, PI + .6)
     K.note(0, 1.3, -Z + .5, 'Lareira e Diana', 'Lareira de mármore com reprodução da Diana de Versalhes. A estatueta foi refotografada no fundo do mar em 2024.')
     K.note(0, 1.7, 0, 'Lambris de Versalhes', 'O mesmo lambril, feito para o navio-irmão Olympic, sobrevive até hoje no hotel White Swan, em Alnwick, na Inglaterra.')
@@ -543,14 +550,16 @@ def restaurant(K):
     floor_plain(K, 'carpet_rest', X, Z); flat_ceiling(K, X, Z, H, 'plaster')
     W, G = 'walnut_light', 'plaster_gilt'
     for i, L in ((0, 2 * X), (1, 2 * Z), (2, 2 * X), (3, 2 * Z)):
-        ops = [opening(X, 1.7)] if i == 2 else []
+        ops = [opening(X, 1.7)] if i == 2 else [opening(1.2, .92)] if i == 3 else []
         with side(K, i, X, Z):
             lambris(K, L, H, W, ops, .78)
             if i in (1, 3):
                 b = L / 7
                 for j in range(7):
                     x = (j + .5) * b
-                    if j % 2:
+                    if i == 3 and j == 0:
+                        door(K, W, 1.2, .90, 2.11, glass='bevel')
+                    elif j % 2:
                         for q in (-.5, .5):
                             _sash(K, x + q, .92, .86, 1.55, W)
                         drapes(K, x, .82, 2.6, 2.0, 'curtain_fawn'); pelmet(K, x, 2.68, 2.3, 'curtain_fawn'); K.lamp(x, 1.7, .8, 10, 'eef2ff', .4)
@@ -565,7 +574,7 @@ def restaurant(K):
                     P.boiserie(K, x, 1.35, .95, 2.55, W, G)
                     with K.at(T(x, 1.85, .03)):
                         P.cartouche(K, G, .38, .6)
-            for o in ops:
+            for o in ops if i == 2 else ():
                 for q in (-1, 1):
                     door_glazed(K, (o[0] + o[1]) / 2 + q * .42, .85, 2.12, -q, 'milkglass_soft', W)
     with side(K, 0, X, Z), K.at(T(X, 0, 0)):                                       # bufê de fleur de pêcher e cristaleiras
@@ -609,7 +618,7 @@ def restaurant(K):
             K.put('chair', T(x, 0, z), R('y', .4 * i + q * TAU / n + PI), T(0, 0, -(.92 if n == 4 else 1.08)))
     K.spawn = (0, 0, Z - 1.5, PI)
     K.note(0, 1.2, -Z + .8, 'O restaurante de Gatti', 'Concessão de Luigi Gatti, fora da passagem. Na noite de 14 de abril, a família Widener ofereceu aqui um jantar ao capitão Smith.')
-    K.portal('staircase', 0, 0, Z - .5, 1.1, 'Grande Escadaria', spawn=(5.3, 0, -3.9, 0)); K.portal('cafe', X - .6, 0, Z - .8, .6, 'Café Parisien')
+    K.portal('staircase', 0, 0, Z - .5, 1.1, 'Grande Escadaria', spawn=(5.3, 0, -3.9, 0)); K.portal('cafe', -X + .6, 0, Z - 1.2, .7, 'Café Parisien')
 
 
 def suite(K):
@@ -630,7 +639,7 @@ def suite(K):
                     drapes(K, x, .05, 2.45, .95, c); pelmet(K, x, 2.5, 1.25, c); K.lamp(x, 1.6, .6, 9, 'e8f0ff', .3)
                 pan = (2.4, 2 * X - 2.4)
             else:
-                pan = {0: (.95, 2.6, 4.1, 8.1, 9.2), 1: (.9, 2.9, 4.9), 3: (.85, 4.95)}[i]
+                pan = {0: (.95, 2.6, 4.1, 8.65), 1: (.9, 2.9, 4.9), 3: (.85, 4.95)}[i]
             for x in pan:
                 w = .9 if i == 0 and x > 7 else 1.0 if i != 2 else .7
                 P.boiserie(K, x, w, .95, 2.42, W, G)
@@ -687,16 +696,16 @@ def suite(K):
             K.lathe('crystal', [(.025, .74), (.03, .78), (.01, .83), (.012, .86)], 10, g * .3, 0, .02)
         K.box('silver', .1, .748, .08, .2, .012, .05, .004)
     K.put('sqs', T(1.35, 0, Z - 1.0), R('y', 0))
-    with K.at(T(2.7, 0, -Z + .3)):                                                  # cômoda-lavatório
+    with K.at(T(3.75, 0, -Z + .3)):                                                  # cômoda-lavatório
         K.box('mahogany', 0, .42, 0, 1.1, .78, .5, .012, col=True); K.box('marble', 0, .83, 0, 1.16, .035, .56, .01); K.lathe('porcelain', [(.0, .85), (.12, .865), (.19, .93), (.2, .935), (.195, .925)], 28)
         for r in range(3):
             K.panel('mahogany', -.5, .08 + r * .245, 1.0, .22, PLAIN, z=.25)
             for g in (-1, 1):
                 K.tube('brass', P.spline([(g * .26 - .05, .2 + r * .245, .262), (g * .26, .17 + r * .245, .285), (g * .26 + .05, .2 + r * .245, .262)], 4), .006, 6)
-    K.ph('vintage_suitcase', T(4.45, 0, -2.4), R('y', .15), S(.85))
+    K.ph('vintage_suitcase', T(.75, 0, -2.45), R('y', .15), S(.85))
     K.spawn = (-1.5, 0, 1.4, PI + .7)
     K.note(-4.4, 1.2, 0, 'Suíte B-52', 'Ocupada por J. Bruce Ismay, presidente da White Star. Com o convés privativo, custava até 870 libras na alta temporada.')
-    K.portal('reception', X - 7.1, 0, -Z + .45, .8, 'Corredor · Recepção', spawn=(10.8, 0, -4.9, -1.2))
+    K.portal('reception', 2.2, 0, -Z + .45, .8, 'Corredor · Recepção', spawn=(10.8, 0, -4.9, -1.2))
 
 
 def _bed_georgian(k):
@@ -829,7 +838,7 @@ def reception(K):
     K.expo = .95
     floor_plain(K, 'carpet_red', X, Z); flat_ceiling(K, X, Z, H, 'plaster')
     for i, L in ((0, 2 * X), (1, 2 * Z), (2, 2 * X), (3, 2 * Z)):
-        ops = [opening(X, 2.6, 2.4)] if i == 0 else [opening(X - 5.6, 1.5), opening(X + 5.6, 1.5)] if i == 2 else []
+        ops = [opening(X, 2.6, 2.4)] if i == 0 else [opening(X - 5.6, 1.5), opening(X + 5.6, 1.5)] if i == 2 else [opening(.7 if i == 1 else L - .7, .95)]
         with side(K, i, X, Z):
             lambris(K, L, H, 'white', ops, .92, .2)
             n = round(L / 1.65)
@@ -847,6 +856,8 @@ def reception(K):
                     fn = K.arch(1.05, 1.6, 16); K.framed('white', fn, [(0, 0), (0, .03), (.03, .045), (.08, .03), (.1, .004)], x, 1.06, 0)
                     with K.at(T(x, 1.75, .01)):
                         P.cartouche(K, 'white', .5, .7)
+            if i in (1, 3):
+                door(K, 'white', .7 if i == 1 else L - .7, .93, 2.11, glass='bevel')
             if i == 0:
                 for q in (-1, 1):
                     door_glazed(K, X + q * .65, 1.3, 2.4, -q, 'milkglass_soft', 'white')
@@ -902,7 +913,7 @@ def reception(K):
             K.ph('tea_set_01', T(x, .7, z), R('y', i), S(.7))
         for q in range(n):
             K.put('bergere' if (q == 0 and i % 4 == 1) else 'wchair', T(x, 0, z), R('y', q * TAU / n + i * .7), T(0, 0, -.8))
-    for x, z in ((-11.6, 6), (11.6, 6), (-11.6, -6), (11.6, -6), (-2.2, -6.1), (2.2, -6.1), (-3.5, 5.6), (3.5, 5.6)):
+    for x, z in ((-11.6, 6), (11.6, 6), (-2.2, -6.1), (2.2, -6.1), (-3.5, 5.6), (3.5, 5.6)):
         K.put('palm', T(x, 0, z), R('y', x + z))
     for z in (-3.0, 4.7):
         for sx in (-1, 1):
@@ -914,7 +925,7 @@ def reception(K):
     K.note(9.6, .8, -4.9, 'Piano Steinway', 'O quinteto de Wallace Hartley tocava aqui antes e depois do jantar.')
     K.portal('dining', 0, 0, -Z + .5, 1.3, 'Salão de Jantar'); K.portal('staircase', 0, 1.4, Z - 1.2, 1.2, 'Subir a Grande Escadaria', spawn=(0, 0, -3.2, 0))
     K.portal('turkish', -5.6, 0, Z - .5, .9, 'Elevador · Banho Turco'); K.portal('pool', 5.6, 0, Z - .5, .9, 'Elevador · Piscina')
-    K.portal('suite', X - .6, 0, -5.9, .7, 'Corredor · Suíte B-52'); K.portal('third', -X + .6, 0, -5.9, .7, 'Scotland Road · Terceira Classe')
+    K.portal('suite', X - .6, 0, -5.9, .7, 'Corredor · Suíte B-52'); K.portal('scotland', -X + .6, 0, -5.9, .7, 'Escada de serviço · Scotland Road', spawn=(-.3, 0, 9.0, PI / 2))
 
 
 # ---------------------------------------------------------------- Convés F e dos Botes
@@ -1006,12 +1017,13 @@ def _arab_lamp(K):
 def turkish(K):
     """Sala de repouso do Banho Turco, Convés F: árabe do século XVII, azulejos verdes e azuis, vigas douradas e painéis vermelhos (fig. 87)."""
     from rooms2 import damascus
+    import doors as D_
     X, Z, H = 4.9, 3.1, 2.8
     K.expo = 1.35
     K.quad('tile_quatre', (-X, 0, Z), (X, 0, Z), (X, 0, -Z), (-X, 0, -Z)); K.colbox(0, -.1, 0, 2 * X, .2, 2 * Z)
     D = .8
     for i, L in ((0, 2 * X), (1, 2 * Z), (2, 2 * X), (3, 2 * Z)):
-        op = opening(L / 2, .95) if i == 1 else None
+        op = opening(L / 2, .95, 2.06) if i == 1 else opening(.70, .80, 2.06) if i == 3 else None
         with side(K, i, X, Z):
             spans = [(0, op[0]), (op[1], L)] if op else [(0, L)]
             for a, b in spans:
@@ -1021,7 +1033,10 @@ def turkish(K):
                 for q in range(n):
                     K.panel('teak', a + (q + .5) * (b - a) / n - .24, .16, .48, .54, FIELD, z=.045)
             if op:
-                K.colbox(L / 2, H, -.08, L, .5, .16)
+                K.quad('tile_paisley', (op[0], 2.06, 0), (op[1], 2.06, 0), (op[1], H, 0), (op[0], H, 0)); K.colbox((op[0] + op[1]) / 2, 2.4, -.08, 1, .68, .16); m = (op[0] + op[1]) / 2; w = op[1] - op[0]; D_.place(K, 'turco', m, 0, w, 2.06)
+                for g in (-1, 1):
+                    K.box('teak', m + g * (w / 2 + .05), 1.06, .0, .1, 2.12, .13, .012)
+                K.box('teak', m, 2.11, .0, w + .2, .1, .13, .012)
             bay = 1.24 if i in (0, 2) else L / 5
             n = round(L / bay); bay = L / n
             for j in range(n + 1):                                                   # pilastras de azulejo escuro com filete de teca
@@ -1052,15 +1067,9 @@ def turkish(K):
                                 if abs(r) < e:
                                     K.box('teak', x + r, y + q, .028, .02, .02, .02, .004)
                         K.lamp(x, y + .4, .35, 5, 'ffcf90', .2)
-            if op:                                                                     # porta entalhada com meia cúpula dourada
+            if i == 1:                                                                 # meia cúpula dourada sobre a porta principal
                 m = L / 2
-                K.box('teak', m, 1.03, -.04, .95, 2.06, .06, col=True)
-                K.framed('teak', lambda k: _cusp(.6 - 2 * k, 1.1 - k), [(0, 0), (0, .02), (.03, .03), (.05, .01)], m, .86, -.01, fillmat='walnut')
-                K.panel('teak', m - .33, .14, .66, .6, FIELD, z=-.01)
-                for k in range(8):
-                    a = k * PI / 4; K.tube('gold_dull', [(m + math.cos(a) * .07, .44 + math.sin(a) * .07, .012), (m + math.cos(a + PI / 8) * .16, .44 + math.sin(a + PI / 8) * .16, .012), (m + math.cos(a + PI / 4) * .07, .44 + math.sin(a + PI / 4) * .07, .012)], .006, 5)
                 for g in (-1, 1):
-                    K.box('teak', m + g * .53, 1.1, .03, .1, 2.2, .1, .012)
                     P.volute(K, 'teak', m + g * .52, 2.1, .12, .06, PI / 2, -g, .016, 1.1, 12)
                 r = .5
                 A = np.linspace(0, PI, 25)
@@ -1117,7 +1126,7 @@ def turkish(K):
         K.poly('mirror', o); K.poly('teak', [(p[0], p[1], -.14) for p in o][::-1]); K.tube('teak', o, .02, 8, close=True); K.tube('mop', [(p[0], p[1], p[2] + .02) for p in o], .004, 5, close=True)
     K.spawn = (3.9, 0, 0, -PI / 2)
     K.note(0, 1.2, -2.6, 'Sala de repouso', 'O ambiente mais bem preservado do naufrágio: em 2005 os robôs filmaram azulejos, teca e lanternas ainda no lugar.')
-    K.portal('reception', X - .45, 0, 0, .8, 'Elevador · Convés D', spawn=(-5.6, 0, 5.0, PI)); K.portal('pool', -X + .6, 0, 2.4, .6, 'Corredor · Piscina')
+    K.portal('reception', X - .45, 0, 0, .8, 'Elevador · Convés D', spawn=(-5.6, 0, 5.0, PI)); K.portal('pool', -X + .6, 0, 2.4, .6, 'Corredor · Piscina', spawn=(3.6, 0, -5.4, 0))
 
 
 def gym(K):
@@ -1176,4 +1185,4 @@ def gym(K):
         K.rod('steel', (0, H - .1, 0), (0, 1.9, 0), .008); K.lathe('saddle', [(.001, .9), (.13, .95), (.18, 1.15), (.18, 1.55), (.12, 1.82), (.03, 1.9)], 22); K.colbox(0, 1.3, 0, .36, 1, .36)
     K.spawn = (.6, 0, Z - 1.3, PI + .15)
     K.note(-1.3, 1.1, 3.1, 'Camelos elétricos', 'Balançavam por motor para "exercitar o fígado". O instrutor T. W. McCawley recebia os passageiros de flanela branca.')
-    K.portal('staircase', 0, 0, Z - .45, .9, 'Grande Escadaria · Convés dos Botes', spawn=(-6.9, 2.9, 3.4, 1.6))
+    K.portal('staircase', 0, 0, Z - .45, .9, 'Grande Escadaria · Convés dos Botes', spawn=(-6.6, 2.9, -3.5, 1.6))
