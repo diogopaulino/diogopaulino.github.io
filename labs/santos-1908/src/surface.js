@@ -104,9 +104,10 @@ export function weather(mat, { macro = 0.16, streak = 0, wet = null, puddle = fa
             .replace('#include <common>', '#include <common>\nvarying vec3 vObj; varying vec3 vObjN; uniform sampler2D uWeather; float gWet; float gStain;')
             .replace('#include <map_fragment>', own ? `
                 vec4 texel = texture2D(map, vMapUv);
-                diffuseColor.rgb = texel.rgb * mix(vec3(1.0), diffuseColor.rgb, texel.a);
+                // potência, não mistura: em tinta quase preta a média aritmética viraria manchas claras
+                diffuseColor.rgb = texel.rgb * pow(max(diffuseColor.rgb, vec3(0.004)), vec3(texel.a));
                 #ifdef USE_COLOR
-                diffuseColor.rgb *= mix(vec3(1.0), vColor, texel.a);
+                diffuseColor.rgb *= pow(max(vColor.rgb, vec3(0.004)), vec3(texel.a));
                 #endif` : `#include <map_fragment>`)
             .replace('#include <color_fragment>', `${own ? '' : '#include <color_fragment>'}
                 {

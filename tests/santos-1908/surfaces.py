@@ -203,15 +203,15 @@ def hull():
     for _ in range(2):
         for j in range(N): acc = np.maximum(acc * .986, src[j]); run[j] = acc
     run = blur(run, .8) * step(-.6, 1.4, noise(50, 53, 2, (10, 1)))
-    chip = step(1.5, 2.1, noise(20, 54, 5) + seam * .5)
-    k = np.clip(run * .55 + chip * .75, 0, 1)
-    rc = (rgb('#7a4326') * (1 + noise(30, 55)[..., None] * .16) * (1 + photo('rusty_metal_02', 5)[..., None]))
+    chip = step(2.1, 2.7, noise(34, 54, 5) + seam * .7)
+    k = np.clip(run * .4 + chip * .7, 0, 1)
+    rc = (rgb('#643620') * (1 + noise(30, 55)[..., None] * .16) * (1 + photo('rusty_metal_02', 5)[..., None]))
     pc = np.ones((N, N, 3)) * (.86 + noise(6, 56, 5) * .055 + photo('rough_plaster_03', 8) * .22)[..., None]
-    salt = step(.6, 2.3, noise(16, 57, 4, (4, 1))) * .18
+    salt = step(.6, 2.3, noise(16, 57, 4, (4, 1))) * .12
     c = pc * (1 - k[..., None]) + rc * k[..., None]
     c = c * (1 - salt[..., None] * .6) + rgb('#9b9a92') * salt[..., None] * .6
     h = dent + lap * .010 + riv * .006 + chip * -.0006 + noise(70, 58, 2) * .0002
-    save('costado', c, np.clip(1 - k - salt * .5, 0, 1), h, .52 + k * .38 + noise(12, 59) * .05 + salt * .5, size, .8)
+    save('costado', c, np.clip(1 - k - salt * .4, 0, 1), h, .52 + k * .38 + noise(12, 59) * .05 + salt * .5, size, .8)
 
 
 def burlap():

@@ -7,7 +7,7 @@
  *   arrasto    τ(a) = T₀·(1 − e^(−a/T₀))      o ar freia o jato em T₀ = 0,9 s
  *   posição    fonte(tb) + v_navio·τ + vento·(a − τ) + empuxo·a^(2/3)·ŷ + turbilhão(a)
  *   raio       r = r₀ + k·a^0,75              a pluma abre por mistura
- *   opacidade  α = α₀·(1 − e^(−6a/T))·(1 − a/T)^1,3·√(r₀/r)
+ *   opacidade  α = α₀·(1 − e^(−5a))·(1 − a/T)^1,6·(2,6·r₀/r)^0,8
  * Os baforos são ordenados de trás para a frente a cada quadro: o quadro repetido é idêntico.
  */
 import * as THREE from 'three';
@@ -188,7 +188,7 @@ export class SmokeField {
                 const y = o.y + s.jet[1] * drag + lift + Math.sin(age * 0.9 + p.b) * sw * 0.22;
                 const z = o.z + (s.jet[2] + (v ? v.z : 0)) * drag + WIND.z * w * p.k + Math.cos(age * 0.6 + p.b) * sw * 0.36;
                 const r = (s.r0 + s.grow * Math.pow(age, 0.75)) * p.s;
-                const al = s.alpha * flow * (1 - Math.exp(-6 * f)) * Math.pow(1 - f, 1.3) * Math.min(1, Math.pow(s.r0 * 2.6 / r, 0.5));
+                const al = s.alpha * flow * (1 - Math.exp(-5 * age)) * Math.pow(1 - f, 1.6) * Math.min(1, Math.pow(s.r0 * 2.6 / r, 0.8));
                 if (al < 0.004) continue;
                 list.push({ x, y, z, r, al, rot: p.a + age * p.v * 0.5, c: p.c, f, s, d: (x - cam.x) ** 2 + (y - cam.y) ** 2 + (z - cam.z) ** 2 });
             }

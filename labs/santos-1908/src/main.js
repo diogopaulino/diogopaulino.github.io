@@ -19,6 +19,7 @@ import { createMats } from './kit.js';
 import { configureSurfaces, surfacesReady } from './surface.js';
 import { loadRelief } from './relief.js';
 import { loadPeople, Crowd } from './crowd.js';
+import { SmokeField } from './smoke.js';
 import { createWorld } from './world.js';
 import { createKasato } from './kasato.js';
 import { createPort } from './port.js';
@@ -269,6 +270,8 @@ class Santos1908 {
                 loadRelief().then(() => progress(0.1))
             ]);
             ctx.crowd = new Crowd(ctx, people);
+            ctx.smoke = new SmokeField(this.quality.smoke * 4, this.tier);
+            this.scene.add(ctx.smoke.mesh);
             await frame();
 
             this.world = createWorld(ctx);
@@ -332,6 +335,7 @@ class Santos1908 {
             if (this.failed.length) console.info('[santos-1908] módulos pulados:', this.failed.join(', '));
 
             window.__lab = {
+                ctx,
                 seek: (t) => { this.cine.seek(t); this.step(this.cine.filmT, 0); this.render(0); },
                 free: (pos, look, fov) => { this.cine.free(pos, look, fov); },
                 pause: () => { if (this.state === 'playing') this.togglePause(); },
@@ -494,6 +498,7 @@ class Santos1908 {
             }
         }
         this.ctx.crowd.update(cam);
+        this.ctx.smoke.update(t, cam, this.sky);
         // sombra: centra no que a câmera olha, raio cresce com a altura do plano
         const look = this.cine?.look;
         if (look) {
