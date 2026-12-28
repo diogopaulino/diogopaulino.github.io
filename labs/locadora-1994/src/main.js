@@ -180,7 +180,14 @@ function vista(nome) {
     fitas.escondeLoja = nome === 'parede';
     $('balao').hidden = true;
     fitas.pede();
-    if (nome === 'parede') etiquetas();
+    if (nome !== 'parede') return;
+    etiquetas();
+    // Começa na primeira caixa e desce o mínimo para a última fileira não ficar atrás da fala.
+    const area = document.querySelector('.rolagem');
+    const caixas = [...document.querySelectorAll('.caixinha')];
+    const fim = Math.max(...caixas.map((c) => c.offsetTop + c.offsetHeight));
+    area.scrollLeft = Math.min(...caixas.map((c) => c.offsetLeft)) - 20;
+    area.scrollTop = innerWidth > innerHeight ? Math.min(fim + 8 - document.querySelector('.lembrete').offsetTop, area.clientHeight * .05) : 0;
 }
 
 // --- Exame ----------------------------------------------------------------------

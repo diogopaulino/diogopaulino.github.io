@@ -205,7 +205,7 @@ p, ul, h2, h3 { margin: 0; }
 
 .linha { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; }
 
-.freguesia { display: flex; align-items: center; gap: 10px; font-size: 1.1875rem; text-shadow: 0 1px 6px #000; }
+.freguesia { display: flex; align-items: center; gap: 10px; padding: 7px 14px; border-radius: 99px; background: rgb(8 10 22 / .82); font-size: 1.1875rem; }
 
 .paciencia { display: flex; gap: 5px; }
 
@@ -335,6 +335,8 @@ dialog::backdrop { background: rgb(6 8 18 / .5); }
     :root { --dock: calc(182px + var(--sb)); }
 
     .dock { inset: auto 0 0; align-content: start; gap: 8px; width: auto; height: var(--dock); padding: 10px var(--sr) 0 var(--sl); background: var(--noite); }
+
+    .freguesia { padding: 0; background: none; }
 
     .bilhete { position: absolute; left: var(--sl); top: -46px; }
 
