@@ -12,14 +12,52 @@ PLAIN = [(0, 0), (0, .01), (.014, .016), (.028, .012), (.034, .002)]
 
 def strip(K, mat, x0, x1, y, prof):
     """Moldura horizontal numa parede local (plano XY, frente +z)."""
-    K.raw(mat, [(x, y + v, u) for x in (x0, x1) for (u, v) in prof],
-          [(i, len(prof) + i, len(prof) + i + 1, i + 1) for i in range(len(prof) - 1)])
+    n = len(prof); L = [0]
+    for a, b in zip(prof, prof[1:]):
+        L.append(L[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
+    K.raw(mat, [(x, y + v, u) for x in (x0, x1) for (u, v) in prof], [(i, n + i, n + i + 1, i + 1) for i in range(n - 1)],
+          [((L[i], x0), (L[i], x1), (L[i + 1], x1), (L[i + 1], x0)) for i in range(n - 1)])
+
+
+def trim(mat):
+    """Material entalhado que acompanha a madeira ou o gesso; None quando a sala não leva entalhe."""
+    if mat in ('gold', 'plaster_gilt', 'gold_dull'):
+        return 'gold_trim'
+    for a in ('oak', 'mahogany', 'walnut', 'sycamore'):
+        if mat.startswith(a):
+            return a + '_trim'
+    return 'white_trim' if mat.startswith(('white', 'ceiling', 'plaster')) else None
+
+
+def carve(K, mat, x0, x1, a, b, row):
+    """Faixa entalhada numa parede local: a, b = (relevo, altura) de baixo e de cima; row = nome em TRIM."""
+    r0, r1 = TRIM[row]; h = math.hypot(b[0] - a[0], b[1] - a[1]); k = (r1 - r0) / h
+    K.raw(mat, [(x0, a[1], a[0]), (x1, a[1], a[0]), (x1, b[1], b[0]), (x0, b[1], b[0])], [(0, 1, 2, 3)], [[(x0 * k, -r1), (x1 * k, -r1), (x1 * k, -r0), (x0 * k, -r0)]])
+
+
+CORN = [('p', [(0, 0), (.012, 0), (.012, .014), (.014, .016)]), ('leaf', (.014, .016), (.034, .040)), ('p', [(.034, .040), (.037, .042), (.037, .047), (.041, .048)]), ('dentil', (.041, .048), (.041, .078)),
+        ('p', [(.041, .078), (.062, .080), (.062, .085), (.065, .086)]), ('egg', (.065, .086), (.094, .118)), ('p', [(.094, .118), (.098, .122), (.126, .124), (.126, .142), (.130, .146)]),
+        ('acanthus', (.130, .146), (.168, .190)), ('p', [(.168, .190), (.172, .192), (.172, .200)])]
+
+
+def cornice(K, mat, x0, x1, y, k=1., gilt=None):
+    """Cornija clássica entalhada: folhas d'água, dentículos, óvalos, corona e cimalha de acanto. y = topo; k = escala."""
+    t = trim(mat)
+    if not t:
+        strip(K, mat, x0, x1, y - .2, CORNICE); return
+    f = lambda p: (p[0] * k, y - .2 * k + p[1] * k)
+    for q in CORN:
+        if q[0] == 'p':
+            strip(K, mat, x0, x1, 0, [f(p) for p in q[1]])
+        else:
+            carve(K, trim(gilt) if gilt and q[0] in ('egg', 'leaf') else t, x0, x1, f(q[1]), f(q[2]), q[0])
 
 
 def wall(K, L, H, mat, ops=(), bay=1.25, dado=.92, cornice=True, frieze=.32, upper=None, pil=None, fillmat=None, prof=FIELD, cmat=None, col=True, lowmat=None):
     """Parede apainelada de 0 a L. ops = [(x0, x1, y0, y1)] vãos abertos. pil = material das pilastras."""
     ops = sorted(ops)
     lowmat = lowmat or mat
+    cap = .2 if cornice else 0
     xs = sorted({0, L, *[o[0] for o in ops], *[o[1] for o in ops]})
     for a, b in zip(xs, xs[1:]):
         o = next((o for o in ops if o[0] <= a + 1e-6 and o[1] >= b - 1e-6), None)
@@ -30,14 +68,18 @@ def wall(K, L, H, mat, ops=(), bay=1.25, dado=.92, cornice=True, frieze=.32, upp
                 if col:
                     K.colbox((a + b) / 2, (y0 + y1) / 2, -.08, b - a, y1 - y0, .16)
         if o:
-            # guarnição do vão
-            q = [(a, o[2]), (a, o[3]), (b, o[3]), (b, o[2])]
-            ring = lambda i, d: [(a - i, o[2] - (i if o[2] > .05 else 0), d), (b + i, o[2] - (i if o[2] > .05 else 0), d), (b + i, o[3] + i, d), (a - i, o[3] + i, d)]
-            K.rings(mat, [ring(.11, 0), ring(.11, .03), ring(.09, .04), ring(.03, .03), ring(0, .02), ring(0, -.16)])
+            low = o[2] > .05
+            ring = lambda i, d: [(a - i, o[2] - (i if low else 0), d), (b + i, o[2] - (i if low else 0), d), (b + i, o[3] + i, d), (a - i, o[3] + i, d)]
+            casing(K, mat, a, b, o[2], o[3], low)
+            if not low and o[3] + .20 < H - cap:                          # verga entalhada sobre a porta
+                t = trim(mat); y = o[3] + .115
+                if t and H - cap - y > .16:
+                    carve(K, t, a - .11, b + .11, (.012, y), (.012, y + .06), 'laurel')
+                    strip(K, mat, a - .13, b + .13, y + .06, [(0, 0), (.022, 0), (.030, .012), (.052, .022), (.055, .034), (0, .036)])
             continue
         n = max(1, round((b - a) / bay))
         w = (b - a) / n
-        fz = H - (.2 if cornice else 0) - frieze
+        fz = H - cap - frieze
         for i in range(n):
             x = a + i * w
             m = .075 if pil is None else .16
@@ -51,41 +93,82 @@ def wall(K, L, H, mat, ops=(), bay=1.25, dado=.92, cornice=True, frieze=.32, upp
         if pil:
             for i in range(n + 1):
                 x = a + i * w
-                pilaster(K, pil, x, H - (.2 if cornice else 0), .2, 'gold')
+                pilaster(K, pil, x, H - cap, .2, 'gold')
         strip(K, lowmat, a, b, 0, BASE)
-        strip(K, lowmat, a, b, dado, RAIL)
+        dado_rail(K, lowmat, a, b, dado)
         if frieze > .2:
             strip(K, mat, a, b, fz - .04, RAIL)
     if cornice:
-        strip(K, cmat or mat, 0, L, H - .2, CORNICE)
-        dent(K, cmat or mat, 0, L, H - .135)
+        globals()['cornice'](K, cmat or mat, 0, L, H)
+
+
+def dado_rail(K, mat, a, b, y):
+    """Cimalha do lambril: folha d'água entalhada sob o filete."""
+    t = trim(mat)
+    if not t:
+        strip(K, mat, a, b, y, RAIL); return
+    strip(K, mat, a, b, y, [(0, -.034), (.008, -.034), (.008, -.026), (.010, -.024)]); carve(K, t, a, b, (.010, y - .024), (.026, y + .002), 'leaf')
+    strip(K, mat, a, b, y, [(.026, .002), (.030, .004), (.040, .012), (.042, .024), (.036, .034), (.020, .042), (0, .046)])
+
+
+def casing(K, mat, a, b, y0, y1, low):
+    """Guarnição de vão com três planos e um cordão."""
+    ring = lambda i, d: [(a - i, y0 - (i if low else 0), d), (b + i, y0 - (i if low else 0), d), (b + i, y1 + i, d), (a - i, y1 + i, d)]
+    P = [(.115, 0), (.115, .034), (.108, .042), (.096, .044), (.088, .034), (.080, .026), (.045, .024), (.041, .018), (.012, .016), (.008, .024), (0, .024), (0, -.16)]
+    q = [ring(*p) for p in P]; o = jitter(a, y1); V, F, U = [], [], []
+    for i in range(len(q) - 1):
+        for k in range(4):
+            if k == 0 and not low:
+                continue
+            j = (k + 1) % 4; c = [np.array(q[i][k]), np.array(q[i][j]), np.array(q[i + 1][j]), np.array(q[i + 1][k])]; ax = 0 if k % 2 == 0 else 1
+            F.append(tuple(len(V) + t for t in range(4))); V += c; U.append([(p[1 - ax] + p[2] + o[0], p[ax] + o[1]) for p in c])
+    K.raw(mat, V, F, U)
 
 
 def dent(K, mat, a, b, y, s=.085):
-    """Dentículos da cornija."""
-    n = int((b - a) / s)
-    if n > 260:
-        return
-    for i in range(n):
-        K.box(mat, a + (i + .5) * (b - a) / n, y, .095, s * .5, .035, .03, faces='xXyZ')
+    """Os dentículos agora fazem parte da cornija entalhada; mantido para as salas que chamam a peça avulsa."""
+    if not trim(mat):
+        n = int((b - a) / s)
+        for i in range(n if n <= 260 else 0):
+            K.box(mat, a + (i + .5) * (b - a) / n, y, .095, s * .5, .035, .03, faces='xXyZ')
+
+
+def cap_leaf(k, mat, w):
+    """Capitel de pilastra: duas coroas de acanto, volutas e ábaco; topo em y = 0, encostado em z = 0."""
+    import ornament as O
+    H = .22; d = .055
+    k.box(mat, 0, -H - .008, d / 2 + .004, w + .024, .016, d + .012, .003, faces='xXyYZ')
+    k.quad(mat, (-w / 2, -H, d - .01), (w / 2, -H, d - .01), (w / 2 + .01, -.03, d + .008), (-w / 2 - .01, -.03, d + .008))
+    for s in (-1, 1):
+        k.quad(mat, *[(s * w / 2, -H, d - .01), (s * w / 2, -H, 0), (s * (w / 2 + .01), -.03, 0), (s * (w / 2 + .01), -.03, d + .008)][::s])
+    for n, y, L, q, z in ((3, -H + .002, .115, w / 3.1, d - .012), (2, -H + .004, .175, w / 2.7, d - .016)):
+        for i in range(n):
+            with k.at(T((i - (n - 1) / 2) * w / n * 1.02, y, z), R('x', .05)):
+                O.leaf(k, mat, L, q, 3, .15, 1.6, .3, 9, 3)
+    for s in (-1, 1):
+        P = [(s * w * .10, -.115, d), (s * w * .30, -.060, d + .014)] + [(s * (w * .47 - math.cos(a) * r), -.058 + math.sin(a) * r, d + .020) for a, r in zip(np.linspace(math.pi * .5, -math.pi * 1.9, 14), np.linspace(.030, .005, 14))]
+        k.tube(mat, P, .008, 6, rs=np.linspace(.006, .009, 16))
+    k.box(mat, 0, -.012, d / 2 + .012, w + .062, .024, d + .036, .005, faces='xXyYZ')
+    with k.at(T(0, -.030, d + .024)):
+        O.rosette(k, mat, .020, 6, 1, .010, 3, 1)
 
 
 def pilaster(K, mat, x, H, w=.2, cap=None, d=.05):
-    K.box(mat, x, .13, d / 2, w + .05, .26, d + .02, .008)
-    P_ = []
-    n = 5
-    for i in range(n * 4 + 1):
-        t = i / (n * 4)
-        P_.append((x - w / 2 + t * w, d - .012 * (.5 - .5 * math.cos(t * TAU * n)) ** .7))
-    K.raw(mat, [(px, y, pz) for px, pz in P_ for y in (.26, H - .24)], [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(n * 4)])
+    """Pilastra canelada com base ática e capitel de folhas; o capitel vai instanciado."""
+    K.box(mat, x, .09, d / 2, w + .05, .18, d + .02, .006, faces='xXYZ')
+    K.box(mat, x, .195, d / 2, w + .036, .03, d + .014, .010, faces='xXyYZ'); K.box(mat, x, .232, d / 2, w + .016, .022, d + .006, .008, faces='xXyYZ')
+    n = 5; hc = .24; o = jitter(x, H, *K.m[:2, 3]); P_ = []                 # caneluras côncavas separadas por filetes
+    for i in range(n):
+        a, b = x - w / 2 + .012 + (w - .024) * i / n, x - w / 2 + .012 + (w - .024) * (i + 1) / n; g = (b - a) * .14
+        P_ += [(a, d), (a + g, d)] + [(a + g + (b - a - 2 * g) * t, d - .009 * math.sin(math.pi * t) ** .7) for t in (.2, .5, .8)] + [(b - g, d)]
+    P_ = [(x - w / 2, d)] + P_ + [(x + w / 2, d)]; m = len(P_)
+    K.raw(mat, [(px, y, pz) for px, pz in P_ for y in (.243, H - hc)], [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(m - 1)],
+          [[(P_[i][0] + o[0], .243 + o[1]), (P_[i + 1][0] + o[0], .243 + o[1]), (P_[i + 1][0] + o[0], H - hc + o[1]), (P_[i][0] + o[0], H - hc + o[1])] for i in range(m - 1)])
     for sx in (-1, 1):
-        q = [(x + sx * w / 2, .26, 0), (x + sx * w / 2, .26, d), (x + sx * w / 2, H - .24, d), (x + sx * w / 2, H - .24, 0)]
+        q = [(x + sx * w / 2, .243, 0), (x + sx * w / 2, .243, d), (x + sx * w / 2, H - hc, d), (x + sx * w / 2, H - hc, 0)]
         K.quad(mat, *(q if sx < 0 else q[::-1]))
-    K.box(mat, x, H - .12, d / 2 + .01, w + .06, .24, d + .04, .012)
-    if cap:
-        for sx in (-1, 1):                                                    # volutas
-            K.tube(cap, [(x + sx * (w * .38 + math.cos(a) * r), H - .1 + math.sin(a) * r, d + .035) for a, r in zip(np.linspace(0, 3.2 * math.pi, 16), np.linspace(.045, .008, 16))], .007, 5)
-        K.rod(cap, (x - w * .38, H - .055, d + .035), (x + w * .38, H - .055, d + .035), .007, 5)
+    key = f'capitel_{mat}_{round(w * 1000)}'
+    K.proto(key, lambda k: __import__('statue').slimmed(lambda q: cap_leaf(q, mat, w), 620)(k)); K.put(key, T(x, H, d - .055))
 
 
 def column(K, mat, x, z, H, r=.17, cap='gold', flute=16, square=0, y=0, col=True):
@@ -116,20 +199,9 @@ def column(K, mat, x, z, H, r=.17, cap='gold', flute=16, square=0, y=0, col=True
 
 
 def door(K, mat, x, w=1.0, h=2.1, hand=1, metal='brass', glass=None, y=0):
-    """Folha de porta num vão (plano XY, frente +z)."""
-    K.box(mat, x, y + h / 2, -.06, w, h, .05)
-    m = .11
-    for y0, hh in ((.18, h * .32), (h * .32 + .3, h * .68 - .42)):
-        if glass and y0 > .5:
-            K.panel(mat, x - w / 2 + m, y + y0, w - 2 * m, hh, PLAIN, fillmat=glass, z=-.034)
-        else:
-            K.panel(mat, x - w / 2 + m, y + y0, w - 2 * m, hh, FIELD, z=-.034)
-    hx = x + hand * (w / 2 - .07)
-    K.lathe(metal, [(.001, .05), (.025, .045), (.028, .03), (.012, .02), (.012, 0)], 12, 0, 0, 0) if False else None
-    with K.at(T(hx, y + 1.02, -.034), R('x', math.pi / 2)):
-        K.lathe(metal, [(.022, 0), (.01, .008), (.01, .03), (.026, .04), (.028, .055), (.015, .068), (0, .07)], 12)
-    K.box(metal, hx, y + 1.02, -.03, .05, .2, .006, .002)
-    K.colbox(x, y + h / 2, -.06, w, h, .1)
+    """Registra a porta do vão (plano XY, frente +z); a folha é modelada em doors.py e abre no app."""
+    import doors
+    doors.place(K, doors.kind(mat, bool(glass)), x, y, w, h)
 
 
 def coffers(K, mat, x0, z0, x1, z1, y, nx, nz, bw=.18, bh=.16, inner=PLAIN, fill=None, lamp=None, rose=False, ceil=True):

@@ -1,0 +1,306 @@
+/**
+ * crowd — gente animada por instância. Um desenho por corpo (homem, mulher, criança) e nível de detalhe.
+ *
+ * people.bin (gzip): cabeçalho JSON + malhas quantizadas + animação (quaternions de 27 ossos a 24 qps).
+ * As matrizes de pele de cada quadro ficam numa textura: 27 ossos × 3 texels por linha, uma linha por quadro e por corpo.
+ * O vertex shader lê duas linhas (quadro atual e próximo, ou o movimento anterior durante a troca) e mistura.
+ * Roupas: todas as variantes estão na malha; a máscara de bits da pessoa diz quais aparecem. A tinta vem do alfa do atlas.
+ */
+import * as THREE from 'three';
+import { BASE, loadImage } from './assets.js';
+
+const STRIDE = 18;
+const TEX = 81;
+const FPS = 24;
+
+export async function loadPeople() {
+    const [buf, map, normal] = await Promise.all([
+        fetch(BASE + 'people.bin').then((r) => { if (!r.ok) throw new Error('people.bin ' + r.status); return r.arrayBuffer(); }).then(inflate),
+        loadImage('tex/people.webp', true), loadImage('tex/people_n.webp')
+    ]);
+    const n = new DataView(buf).getUint32(0, true);
+    const h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
+    const at = 4 + n;
+    const rigs = h.rigs.map((r) => ({
+        name: r.name, height: r.height, hip: r.hip, joints: r.joints,
+        geos: r.lods.map((l) => {
+            const g = new THREE.InstancedBufferGeometry();
+            const put = (k, A, o, c, norm) => g.setAttribute(k, new THREE.BufferAttribute(new A(buf, at + o, l.verts * c), c, norm));
+            put('position', Int16Array, l.pos, 4, false);
+            put('normal', Int8Array, l.nrm, 4, true);
+            put('uv', Uint16Array, l.uv, 2, true);
+            put('aJ', Uint8Array, l.joints, 4, false);
+            put('aW', Uint8Array, l.weights, 4, true);
+            put('aD', Uint8Array, l.data, 4, false);
+            g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, at + l.index, l.tris * 3), 1));
+            g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
+            return g;
+        })
+    }));
+    const clips = {};
+    h.clips.forEach((c) => { clips[c.name] = c; });
+    const bones = boneTexture(h, rigs, new Int16Array(buf, at + h.quat, h.frames * 27 * 4), new Int16Array(buf, at + h.move, h.frames * 3));
+    map.wrapS = map.wrapT = normal.wrapS = normal.wrapT = THREE.ClampToEdgeWrapping;
+    return { rigs, clips, frames: h.frames, seat: h.seat, bones, map, normal };
+}
+
+/** gzip sem depender do cabeçalho do servidor: se já veio aberto, passa direto. */
+async function inflate(b) {
+    const u = new Uint8Array(b, 0, 2);
+    if (u[0] !== 0x1f || u[1] !== 0x8b) return b;
+    return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+}
+
+function boneTexture(h, rigs, Q, M) {
+    const rows = h.frames * rigs.length;
+    const out = new Uint16Array(TEX * rows * 4);
+    const half = THREE.DataUtils.toHalfFloat;
+    const G = Array.from({ length: 27 }, () => new Float32Array(12));
+    const L = new Float32Array(9);
+    const seated = new Float32Array(h.frames).fill(NaN);
+    for (const c of h.clips) if (c.seat) seated.fill(c.seat, c.start, c.start + c.frames);
+    rigs.forEach((r, ri) => {
+        const J = r.joints;
+        for (let f = 0; f < h.frames; f++) {
+            for (let b = 0; b < 27; b++) {
+                const i = (f * 27 + b) * 4;
+                const x = Q[i] / 32767; const y = Q[i + 1] / 32767; const z = Q[i + 2] / 32767; const w = Q[i + 3] / 32767;
+                L[0] = 1 - 2 * (y * y + z * z); L[1] = 2 * (x * y - z * w); L[2] = 2 * (x * z + y * w);
+                L[3] = 2 * (x * y + z * w); L[4] = 1 - 2 * (x * x + z * z); L[5] = 2 * (y * z - x * w);
+                L[6] = 2 * (x * z - y * w); L[7] = 2 * (y * z + x * w); L[8] = 1 - 2 * (x * x + y * y);
+                const p = h.parent[b]; const g = G[b];
+                if (p < 0) {
+                    for (let k = 0; k < 3; k++) { g[k * 4] = L[k * 3]; g[k * 4 + 1] = L[k * 3 + 1]; g[k * 4 + 2] = L[k * 3 + 2]; g[k * 4 + 3] = J[0][k] + M[f * 3 + k] / 8192 * r.hip; }
+                    if (seated[f] === seated[f]) g[7] += seated[f] - r.hip;
+                } else {
+                    const P = G[p]; const a = J[b][0] - J[p][0]; const c = J[b][1] - J[p][1]; const d = J[b][2] - J[p][2];
+                    for (let k = 0; k < 3; k++) {
+                        const o = k * 4;
+                        for (let m = 0; m < 3; m++) g[o + m] = P[o] * L[m] + P[o + 1] * L[3 + m] + P[o + 2] * L[6 + m];
+                        g[o + 3] = P[o] * a + P[o + 1] * c + P[o + 2] * d + P[o + 3];
+                    }
+                }
+                let o = ((ri * h.frames + f) * TEX + b * 3) * 4;
+                for (let k = 0; k < 3; k++) {
+                    const e = k * 4;
+                    out[o++] = half(g[e]); out[o++] = half(g[e + 1]); out[o++] = half(g[e + 2]);
+                    out[o++] = half(g[e + 3] - g[e] * J[b][0] - g[e + 1] * J[b][1] - g[e + 2] * J[b][2]);
+                }
+            }
+        }
+    });
+    const t = new THREE.DataTexture(out, TEX, rows, THREE.RGBAFormat, THREE.HalfFloatType);
+    t.needsUpdate = true;
+    return t;
+}
+
+const VERT = /* glsl */ `
+attribute vec4 aJ, aW, aD, aP, aQ, aA, aC; attribute vec2 aM;
+uniform highp sampler2D uBones;
+varying vec3 vTint; varying vec2 vAO;
+vec3 qrot(vec4 q, vec3 v){ return v + 2.*cross(q.xyz, cross(q.xyz, v) + q.w*v); }
+void bone(float j, int row, float w, inout vec4 a, inout vec4 b, inout vec4 c){
+    int x = int(j)*3; a += texelFetch(uBones, ivec2(x, row), 0)*w; b += texelFetch(uBones, ivec2(x+1, row), 0)*w; c += texelFetch(uBones, ivec2(x+2, row), 0)*w; }
+void blend(int row, float k, inout vec4 a, inout vec4 b, inout vec4 c){
+    #if INF == 1
+        bone(aJ.x, row, k, a, b, c);
+    #elif INF == 2
+        float s = k/(aW.x + aW.y); bone(aJ.x, row, aW.x*s, a, b, c); bone(aJ.y, row, aW.y*s, a, b, c);
+    #else
+        bone(aJ.x, row, aW.x*k, a, b, c); bone(aJ.y, row, aW.y*k, a, b, c); bone(aJ.z, row, aW.z*k, a, b, c); bone(aJ.w, row, aW.w*k, a, b, c);
+    #endif
+}
+vec3 unpack(float v){ return pow(vec3(floor(v/65536.), mod(floor(v/256.), 256.), mod(v, 256.))/255., vec3(2.2)); }
+`;
+const BEGIN = /* glsl */ `
+    vec4 bA = vec4(0.), bB = vec4(0.), bC = vec4(0.);
+    int mask = int(aM.x), var = int(aD.z), flag = int(aD.w);
+    bool gone = (var > 0 && ((mask >> var) & 1) == 0) || ((flag & 2) != 0 && (mask & 2) != 0) || ((flag & 4) != 0 && (mask & 256) != 0);
+    if (!gone) {
+        #if INF > 2
+            blend(int(aA.x), 1. - aA.z, bA, bB, bC); if (aA.z > .001) blend(int(aA.y), aA.z, bA, bB, bC);
+        #else
+            blend(int(aA.z > .5 ? aA.y : aA.x), 1., bA, bB, bC);
+        #endif
+    }
+    vec4 pr = vec4(position/16000., 1.);
+    vec3 crowdP = gone ? vec3(0.) : aP.xyz + qrot(aQ, vec3(dot(bA, pr), dot(bB, pr), dot(bC, pr))*aP.w);`;
+
+/**
+ * Desenho imediato: begin(câmera) → add(...) por pessoa → end().
+ * Limiares de detalhe em "altura na tela": distância × tan(fov/2).
+ */
+export function createCrowd(lib, { max = 2400, tier = 'high', uniforms = {} } = {}) {
+    const group = new THREE.Group();
+    const lims = { high: [2.6, 9, 34], medium: [1.9, 6.5, 24], low: [1.1, 4, 14] }[tier] ?? [1.9, 6.5, 24];
+    const caps = [Math.min(max, tier === 'low' ? 30 : 90), Math.min(max, tier === 'low' ? 160 : 420), max, max];
+    const U = { uBones: { value: lib.bones }, uLamp: { value: new THREE.Color(1, .72, .42) }, ...uniforms };
+    const inf = [4, 4, 2, 1];
+    const mats = inf.map((k) => {
+        const m = new THREE.MeshStandardMaterial({ map: lib.map, roughness: .86, side: k > 2 ? THREE.DoubleSide : THREE.FrontSide });
+        if (k > 2) { m.normalMap = lib.normal; m.normalScale.setScalar(.8); }
+        m.defines = { ...m.defines, INF: k };
+        m.onBeforeCompile = (s) => {
+            Object.assign(s.uniforms, U);
+            s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + VERT)
+                .replace('#include <uv_vertex>', `#include <uv_vertex>
+                    if ((int(aD.w) & 1) != 0) { vMapUv.x += aM.y*.25;
+                    #ifdef USE_NORMALMAP
+                        vNormalMapUv.x += aM.y*.25;
+                    #endif
+                    }`)
+                .replace('#include <beginnormal_vertex>', `${BEGIN}
+                    vec3 objectNormal = qrot(aQ, vec3(dot(bA.xyz, normal), dot(bB.xyz, normal), dot(bC.xyz, normal)));
+                    float sl = aD.y; vTint = sl < .5 ? vec3(1.) : unpack(sl < 1.5 ? aC.x : sl < 2.5 ? aC.y : sl < 3.5 ? aC.z : aC.w);
+                    vAO = vec2(aD.x/255., aA.w*(.45 + .55*clamp(objectNormal.y*.6 + .5, 0., 1.)));`)
+                .replace('#include <begin_vertex>', 'vec3 transformed = crowdP;');
+            s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying vec2 vAO; uniform vec3 uLamp;')
+                .replace('#include <map_fragment>', 'vec4 px = texture2D(map, vMapUv); diffuseColor = vec4(px.rgb*mix(vec3(1.), vTint, clamp((1. - px.a)/.75, 0., 1.)), 1.);')
+                .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n irradiance += uLamp*vAO.y;')
+                .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= vAO.x; reflectedLight.indirectSpecular *= vAO.x*vAO.x; reflectedLight.directDiffuse *= mix(.55, 1., vAO.x);');
+        };
+        m.customProgramCacheKey = () => 'crowd' + k;
+        return m;
+    });
+    const depth = [0, 1].map(() => {
+        const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+        m.defines = { INF: 2 };
+        m.onBeforeCompile = (s) => {
+            Object.assign(s.uniforms, U);
+            s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + VERT).replace('#include <begin_vertex>', `${BEGIN}\nvec3 transformed = crowdP;`);
+        };
+        m.customProgramCacheKey = () => 'crowdDepth';
+        return m;
+    });
+    const slots = lib.rigs.map((r) => r.geos.map((src, l) => {
+        const g = new THREE.InstancedBufferGeometry();
+        g.index = src.index;
+        for (const k in src.attributes) g.setAttribute(k, src.attributes[k]);
+        g.boundingSphere = src.boundingSphere;
+        const data = new Float32Array(caps[l] * STRIDE);
+        const ib = new THREE.InstancedInterleavedBuffer(data, STRIDE, 1).setUsage(THREE.DynamicDrawUsage);
+        [['aP', 4, 0], ['aQ', 4, 4], ['aA', 4, 8], ['aC', 4, 12], ['aM', 2, 16]].forEach(([k, n, o]) => g.setAttribute(k, new THREE.InterleavedBufferAttribute(ib, n, o)));
+        g.instanceCount = 0;
+        const m = new THREE.Mesh(g, mats[l]);
+        m.frustumCulled = false;
+        m.castShadow = l < 2 && tier !== 'low';
+        m.receiveShadow = l < 2;
+        if (m.castShadow) m.customDepthMaterial = depth[l];
+        group.add(m);
+        return { m, g, data, ib, n: 0, cap: caps[l] };
+    }));
+    const fr = new THREE.Frustum();
+    const pm = new THREE.Matrix4();
+    const cam = new THREE.Vector3();
+    let kFov = 1;
+    let far = 1e9;
+    const stats = { drawn: 0, tris: 0 };
+    return {
+        group, stats, lib, uniforms: U,
+        begin(camera, height = 900) {
+            pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+            fr.setFromProjectionMatrix(pm);
+            camera.getWorldPosition(cam);
+            kFov = 1 / camera.projectionMatrix.elements[5];
+            far = height * .85 / (1.3 * kFov);
+            for (const r of slots) for (const s of r) s.n = 0;
+            stats.drawn = 0; stats.tris = 0;
+        },
+        /**
+         * look: { rig, scale, tint: Float32Array(4), mask, face }; anim: { clip, phase, prev, prevPhase, mix }.
+         * lamp: luz artificial recebida (0–1). Devolve o nível usado ou −1 se fora da tela.
+         */
+        add(look, x, y, z, qx, qy, qz, qw, anim, lamp = 0, shadowOnly = false) {
+            const p = fr.planes;
+            for (let i = 0; i < 6; i++) { const n = p[i]; if (n.normal.x * x + n.normal.y * (y + .9) + n.normal.z * z + n.constant < (shadowOnly ? -14 : -1.6)) return -1; }
+            const d = Math.hypot(x - cam.x, y + .9 - cam.y, z - cam.z);
+            if (d > far) return -1;
+            const k = d * kFov;
+            let l = k < lims[0] ? 0 : k < lims[1] ? 1 : k < lims[2] ? 2 : 3;
+            const r = slots[look.rig];
+            while (l < 3 && r[l].n >= r[l].cap) l++;
+            const s = r[l];
+            if (s.n >= s.cap) return -1;
+            const o = s.n++ * STRIDE; const D = s.data;
+            D[o] = x; D[o + 1] = y; D[o + 2] = z; D[o + 3] = look.scale;
+            D[o + 4] = qx; D[o + 5] = qy; D[o + 6] = qz; D[o + 7] = qw;
+            const base = look.rig * lib.frames;
+            const c = anim.clip; const f = anim.phase * c.frames; const i0 = Math.floor(f) % c.frames;
+            D[o + 8] = base + c.start + i0;
+            if (anim.mix > .001) { const q = anim.prev; D[o + 9] = base + q.start + Math.floor(anim.prevPhase * q.frames) % q.frames; D[o + 10] = anim.mix; } else { D[o + 9] = base + c.start + (i0 + 1) % c.frames; D[o + 10] = f - Math.floor(f); }
+            D[o + 11] = lamp;
+            D[o + 12] = look.tint[0]; D[o + 13] = look.tint[1]; D[o + 14] = look.tint[2]; D[o + 15] = look.tint[3];
+            D[o + 16] = look.mask; D[o + 17] = look.face;
+            stats.drawn++;
+            return l;
+        },
+        end() {
+            for (const r of slots) for (const s of r) {
+                s.g.instanceCount = s.n;
+                s.m.visible = s.n > 0;
+                stats.tris += s.n * s.g.index.count / 3;
+                if (!s.n) continue;
+                s.ib.clearUpdateRanges();
+                s.ib.addUpdateRange(0, s.n * STRIDE);
+                s.ib.needsUpdate = true;
+            }
+        },
+        dispose() { mats.forEach((m) => m.dispose()); depth.forEach((m) => m.dispose()); }
+    };
+}
+
+// ---------------------------------------------------------------- guarda-roupa de 1912
+const hex = (c) => ((c >> 16) & 255) * 65536 + ((c >> 8) & 255) * 256 + (c & 255);
+// os tiles têm cinza médio ≈ 0,65: a cor sobe na mesma proporção
+const dye = (c, k = 1) => { const f = (v) => Math.min(255, Math.round(v * 1.18 * k)); return hex((f((c >> 16) & 255) << 16) | (f((c >> 8) & 255) << 8) | f(c & 255)); };
+const SUIT1 = [0x22242b, 0x2b2c30, 0x1d2230, 0x35322f, 0x3a3d44];
+const SUIT3 = [0x3b3127, 0x2c2a2a, 0x43392c, 0x4a4234, 0x2f3540, 0x33302b, 0x51432f];
+const COATS = [0x24252a, 0x2e2722, 0x3a3027, 0x41392f, 0x1c2430, 0x4b4437, 0x2a2f2b];
+const GOWN1 = [0x39435c, 0x54314a, 0x6d5a70, 0x2f4a49, 0x7a6b58, 0x8d8a92, 0x5d2f35, 0x4a4b5e, 0x9a8a78];
+const GOWN3 = [0x3a3430, 0x4a3b30, 0x2e3642, 0x4d4a43, 0x3d2c2c, 0x34402f, 0x5a4c3d];
+const FUR = [0x3b2d26, 0x24222a, 0x4d3a30, 0x2a3040, 0x5b4a40];
+const HAIR = [0x2b1c12, 0x3a2517, 0x1a1210, 0x5a3b22, 0x6d4a2a, 0x8a6236, 0x453a33, 0x8b8680];
+const STRAW = [0x2b2624, 0xa8957a, 0x3a2f38, 0x54433a, 0x1f2430, 0xc0b49c];
+
+/**
+ * Aparência de uma pessoa: kind 'm' | 'w' | 'c', cls 1 | 2 | 3 | 'crew' | 'officer' | 'stoker' | 'steward' | 'band' | 'dock', r = função de sorteio 0–1.
+ * belt: colete salva-vidas; night: casaco e chapéu de noite.
+ */
+export function wardrobe(kind, cls, r) {
+    const pick = (l) => l[Math.floor(r() * l.length) % l.length];
+    const tint = new Float32Array(4);
+    let mask = 0;
+    let scale = 1;
+    const bit = (n) => { mask |= 1 << n; };
+    tint[3] = dye(pick(HAIR), 1.25);
+    if (kind === 'm') {
+        scale = .955 + r() * .1;
+        const first = cls === 1; const third = cls === 3 || cls === 'dock';
+        tint[0] = dye(pick(third ? SUIT3 : SUIT1));
+        tint[1] = dye(pick(COATS));
+        tint[2] = dye(0x1b1a1b);
+        if (cls === 'crew') { tint[0] = dye(0x1c2333); tint[1] = dye(0x1c2333); if (r() < .7) bit(4); tint[2] = dye(0x1c2333); } else if (cls === 'officer') { tint[0] = dye(0x141a28); tint[1] = dye(0x141a28); bit(1); bit(5); tint[2] = dye(0x141a28); } else if (cls === 'stoker') { tint[0] = dye(0x2d2a27); if (r() < .5) { bit(4); tint[2] = dye(0x2a2826); } } else if (cls === 'steward') tint[0] = dye(0x23262d); else if (cls === 'band') tint[0] = dye(0x20242f); else {
+            if (r() < (first ? .62 : third ? .38 : .5)) bit(1);
+            const h = r();
+            if (first) { if (h < .5) bit(2); else if (h < .62) bit(3); else if (h < .78) { bit(4); tint[2] = dye(pick(SUIT3)); } } else if (third) { if (h < .68) { bit(4); tint[2] = dye(pick(SUIT3)); } else if (h < .82) bit(2); } else if (h < .55) bit(2); else if (h < .82) { bit(4); tint[2] = dye(pick(SUIT3)); }
+        }
+        if (r() < (cls === 'steward' || cls === 'band' ? .1 : .42)) bit(6);
+        else if (third && r() < .16) bit(9);
+    } else if (kind === 'w') {
+        scale = .95 + r() * .1;
+        const first = cls === 1; const third = cls === 3 || cls === 'dock';
+        tint[0] = dye(pick(third ? GOWN3 : GOWN1)); tint[1] = dye(pick(third ? COATS : FUR)); tint[2] = dye(pick(STRAW), 1.1);
+        if (cls === 'crew' || cls === 'steward') tint[0] = dye(0x20242c); else {
+            const h = r();
+            if (r() < (first ? .72 : .5)) { bit(1); if (first && r() < .7) bit(9); } else if (third && r() < .6) { bit(6); tint[2] = dye(pick([0x4a2c2a, 0x2c3a34, 0x54483a, 0x2f2f3a])); }
+            if (third) { if (h < .55) { bit(8); if (!(mask & 64)) tint[2] = dye(pick([0x6a4038, 0x8a7a62, 0x3a4a52, 0x4c3a34])); } } else if (h < .6) bit(3); else if (h < .85) bit(4);
+        }
+    } else {
+        scale = .72 + r() * .32;
+        tint[0] = dye(pick([0x2c3548, 0x5a3a34, 0x4a4334, 0x3c4a3a, 0x6b5a48]));
+        tint[2] = dye(pick([0x33302c, 0x6a4038, 0x54483a]));
+        if (r() < .5) bit(4); else bit(8);
+    }
+    return { rig: kind === 'm' ? 0 : kind === 'w' ? 1 : 2, scale, tint, mask, face: kind === 'm' && r() < .5 ? 1 : 0, bare: mask };
+}
+export const BELT = 1 << 7;

@@ -40,20 +40,23 @@ export function bed(x, z) {
 }
 
 export const SIGHTS = [
-    { id: 'proa', t: 'A proa', b: 'Enterrada cerca de 18 metros na lama e quase intacta. Em 2024 uma expedição mostrou que um trecho de 4,5 m da amurada caiu.', at: [0, 17, 134], from: [-19, 23, 163], to: [0, 15, 126] },
+    { id: 'proa', t: 'A proa', b: 'Enterrada cerca de 18 metros na lama e quase intacta. Em 2024 uma expedição mostrou que um trecho de 4,5 m da amurada caiu.', at: [0, 17, 134], from: [-11.5, 20, 150], to: [.5, 13.5, 128] },
     { id: 'ancoras', t: 'Âncora e ferrugem', b: 'As estalactites cor de laranja são rusticles: colônias de bactérias, entre elas a Halomonas titanicae, que consomem o aço.', at: [12, 9, 116], from: [27, 12, 122], to: [8, 10, 108] },
     { id: 'ponte', t: 'A ponte', b: 'A madeira da casa do leme desapareceu. Restou o telemotor de bronze, onde ficava a roda do leme.', at: [0, 16, 74], from: [13, 25, 88], to: [0, 15, 72] },
     { id: 'poco', t: 'O vão da Grande Escadaria', b: 'O domo e a escada de carvalho não existem mais. O vazio que deixaram é a porta de entrada dos robôs que exploram o interior.', at: [0, 17, 42], from: [10, 31, 50], to: [0, 14, 38] },
-    { id: 'quebra', t: 'A ruptura', b: 'Os conveses desabaram uns sobre os outros no ponto em que o casco se partiu, entre a segunda e a terceira chaminés.', at: [0, 8, -4], from: [27, 13, -30], to: [0, 5, 6] },
+    { id: 'quebra', t: 'A ruptura', b: 'Os conveses desabaram uns sobre os outros no ponto em que o casco se partiu, entre a segunda e a terceira chaminés.', at: [0, 8, -4], from: [23, 13, -27], to: [0, 6, 2] },
     { id: 'campo', t: 'Campo de destroços', b: 'Caldeiras, carvão, louça e garrafas espalhados por cerca de 5 × 8 km. As caldeiras soltas marcam o ponto onde o navio se rompeu.', at: [30, -6, -330], from: [48, 1, -300], to: [22, -8, -342] },
     { id: 'popa', t: 'A popa', b: 'Caiu girando e implodiu com o ar preso. Está a cerca de 600 m da proa, voltada para o lado oposto, quase irreconhecível.', at: [STERN.x, 4, STERN.z], from: [-8, 11, -604], to: [STERN.x, 1, STERN.z - 4] }
 ];
+
+/** Água acesa pelos faróis: o brilho espalhado é maior no eixo da câmera (r² = tangente² do ângulo) e some para as bordas. */
+const WATER = 'vec3 water(vec3 fog, float r2){ return fog*(.8 + 5.5*exp(-r2*2.6)); }';
 
 export async function createWreck(renderer, { tier = 'high' } = {}) {
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(58, 1, .15, 2600);
     const root = await loadGLB('wreck.glb');
-    const U = { uSca: { value: 0 }, uAbs: { value: new THREE.Vector3(.07, .03, .024) }, uFog: { value: new THREE.Color(.0014, .0062, .0098) }, uTime: { value: 0 } };
+    const U = { uSca: { value: 0 }, uAbs: { value: new THREE.Vector3(.048, .025, .022) }, uFog: { value: new THREE.Color(.0016, .0068, .0105) }, uTime: { value: 0 } };
 
     /** Textura triplanar em metros, sedimento nas faces voltadas para cima e absorção da água por distância. */
     const mat = (d) => {
@@ -67,7 +70,7 @@ export async function createWreck(renderer, { tier = 'high' } = {}) {
                         wm = modelMatrix*instanceMatrix;
                     #endif
                     vP = (wm*vec4(position, 1.)).xyz; vNw = normalize(mat3(wm)*normal);`);
-            s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vP; varying vec3 vNw; uniform float uSca; uniform vec3 uAbs, uFog; uniform sampler2D uMud;')
+            s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vP; varying vec3 vNw; uniform float uSca; uniform vec3 uAbs, uFog; uniform sampler2D uMud;\n' + WATER)
                 .replace('#include <map_fragment>', `vec3 tw = pow(abs(vNw), vec3(4.)); tw /= tw.x + tw.y + tw.z; vec3 tp = vP/${(d.s ?? 4).toFixed(1)};
                     ${d.t ? `vec3 ta = texture2D(map, tp.zy).rgb*tw.x + texture2D(map, tp.xz).rgb*tw.y + texture2D(map, tp.xy).rgb*tw.z;
                     vec3 tb = texture2D(map, tp.zy*.23 + .3).rgb*tw.x + texture2D(map, tp.xz*.23 + .3).rgb*tw.y + texture2D(map, tp.xy*.23 + .3).rgb*tw.z;
@@ -80,8 +83,8 @@ export async function createWreck(renderer, { tier = 'high' } = {}) {
                 .replace('#include <normal_fragment_maps>', d.t ? `vec3 nx = (texture2D(normalMap, tp.zy).xyz*2.-1.)*tw.x + (texture2D(normalMap, tp.xz).xyz*2.-1.)*tw.y + (texture2D(normalMap, tp.xy).xyz*2.-1.)*tw.z;
                     normal = normalize(normal + (viewMatrix*vec4(nx.x, nx.y*.6, nx.x*nx.y + nx.y*.4, 0.)).xyz*.6);` : '')
                 .replace('#include <opaque_fragment>', `float wd = length(vViewPosition);
-                    vec3 att = mix(exp(-uAbs*wd), vec3(1.), uSca);
-                    outgoingLight = outgoingLight*att + uFog*(1. - exp(-wd*.045))*(1. - uSca);
+                    vec3 att = mix(exp(-uAbs*wd), vec3(exp(-wd*wd/160000.)), uSca);
+                    outgoingLight = outgoingLight*att + water(uFog, dot(vViewPosition.xy, vViewPosition.xy)/(vViewPosition.z*vViewPosition.z))*(1. - exp(-wd*.04))*(1. - uSca);
                     #include <opaque_fragment>`);
         };
         m.customProgramCacheKey = () => `w${d.t}${d.s}${d.streak}${d.mud}`;
@@ -113,6 +116,16 @@ export async function createWreck(renderer, { tier = 'high' } = {}) {
     stern.rotation.set(-.03, STERN.yaw, .06, 'YXZ');
     stern.children.forEach((m) => { m.position.z += 72; });
     scene.add(bow, stern);
+
+    // água ao fundo, com a mesma cor em que o casco e a lama se perdem
+    const deep = new THREE.Mesh(new THREE.SphereGeometry(2200, 24, 12), new THREE.ShaderMaterial({
+        uniforms: U, side: THREE.BackSide, depthWrite: false,
+        vertexShader: 'varying vec3 vV; void main(){ vec4 p = viewMatrix*vec4(position + cameraPosition, 1.); vV = p.xyz; gl_Position = projectionMatrix*p; }',
+        fragmentShader: `uniform float uSca; uniform vec3 uFog; varying vec3 vV; ${WATER} void main(){ gl_FragColor = vec4(water(uFog, dot(vV.xy, vV.xy)/(vV.z*vV.z))*(1. - uSca), 1.); }`
+    }));
+    deep.frustumCulled = false;
+    deep.renderOrder = -1;
+    scene.add(deep);
 
     // ---- leito marinho
     const N = tier === 'low' ? 220 : 380;
