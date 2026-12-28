@@ -45,7 +45,7 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 | Projeto | O que é? |
 | :--- | :--- |
 | 🚢 **[Titanic](https://diogopaulino.com.br/labs/titanic/)** | O navio em escala real, por dentro e por fora — Grande Escadaria e mais 15 ambientes a pé, a travessia no mapa, a colisão e o naufrágio na hora exata (de 1× a 600×) e o destroço como está hoje |
-| ◈ **[Santos Orla 3D](https://diogopaulino.com.br/labs/santos-orla-3d/)** | Réplica da orla em escala real (7,5 km, sobre o mapa OSM/Overture) — voo aéreo, passeio a pé ou de bike pelos jardins e canais 1–7, José Menino → Ponta da Praia, e um guia da cidade com 58 pontos |
+| ◈ **[Santos Orla 3D](https://diogopaulino.com.br/labs/santos-orla-3d/)** | Réplica da orla em escala real (7,5 km, sobre o mapa OSM/Overture) — voo aéreo, passeio a pé ou de bike pelos jardins e canais 1–7, prédios da avenida desenhados a partir de fotos, José Menino → Ponta da Praia, e um guia da cidade com 58 pontos |
 | ⚓ **[Santos, 1908](https://diogopaulino.com.br/labs/santos-1908/)** | Filme 3D no navegador — o Kasato Maru atraca no Porto de Santos com 781 imigrantes japoneses |
 | ♟️ **[Xadrez](https://diogopaulino.com.br/labs/xadrez/)** | Atelier 3D — peças Staunton de marfim e ébano, reflexos e um mestre que ensina a jogar |
 | ♠ **[Poker](https://diogopaulino.com.br/labs/poker/)** | Texas Hold'em hiper-realista contra 1 a 3 rivais de IA — sala renderizada em Cycles, cartas e fichas 3D, potes paralelos, dicas e academia |
