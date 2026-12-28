@@ -439,6 +439,8 @@ class Atelier {
         // margem no lado menor em paisagem, sem encolher as casas no desktop.
         if (view === 'top') return { beta: 0.02, radius: portrait ? 16.2 : 17.4 };
         if (view === 'detail') return { beta: 1.3, radius: 16.5 };
+        // Celular deitado: mais de cima e mais perto, para a casa caber no dedo.
+        if (!portrait && window.innerHeight <= 540) return { beta: 0.46, radius: 16.6 };
         return portrait ? { beta: 0.54, radius: 16.4 } : { beta: 0.9, radius: 21.5 };
     }
 

@@ -372,3 +372,5 @@ meter, meter::-webkit-meter-bar { background: rgba(10,12,11,.5); }
     .weapon-hud { bottom: calc(102px + 1.1rem + var(--safe-bottom)); }
     .hud .interaction { bottom: calc(5.6rem + var(--safe-bottom)); }
 }
+
+@media (pointer: coarse) { .interaction kbd { display: none; } }

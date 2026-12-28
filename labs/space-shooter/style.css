@@ -1031,6 +1031,7 @@ footer a {
 
 /* O indicador é o próprio controle, inclusive no toque em paisagem. */
 .pulse-btn {
+    touch-action: none;
     pointer-events: auto;
     flex: none;
     min-width: 52px;
@@ -1138,4 +1139,26 @@ footer a {
 }
 @media(max-width: 410px) {
     .battle-stats { font-size: 11px; letter-spacing: normal; }
+}
+
+/* Celular deitado: o campo ocupa a altura toda. O cabeçalho vai para os cantos
+   e o placar usa o espaço entre eles. */
+@media (max-height: 520px) and (orientation: landscape) {
+    body { padding-block: max(4px, var(--safe-top)) max(4px, var(--safe-bottom)); }
+    footer[data-lab-footer] { display: none; }
+    header[data-lab-header] {
+        position: absolute;
+        z-index: 40;
+        inset: 6px 8px auto;
+        width: auto;
+        max-width: none;
+        pointer-events: none;
+    }
+    header[data-lab-header] > :not(.app-logo) { pointer-events: auto; }
+    header[data-lab-header] .app-logo { visibility: hidden; }
+    header[data-lab-header] .back-link span { display: none; }
+    header[data-lab-header] .back-link { width: 44px; padding: 0; justify-content: center; }
+    header[data-lab-header] :is(.back-link, .lab-icon-btn, .theme-toggle) { background: #070910b8; }
+    .game-panel { padding: 0; border: 0; }
+    .ui-layer { padding-inline: 62px 112px; }
 }

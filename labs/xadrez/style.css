@@ -141,7 +141,7 @@ body[data-mode="academy"] .history-panel, body[data-mode="puzzles"] .history-pan
     .scene-caption { display: none; }
     .camera-bar button { min-height: 40px; padding: 7px 12px; font-size: 13px; }
     .camera-divider { margin: 0 1px; }
-    .camera-help { display: none; }
+    .camera-help, .scene-caption { display: none; }
     .hud { inset: auto 0 0; width: 100%; height: calc(196px + var(--safe-bottom)); display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: 6px 12px; padding: 8px 14px max(10px, var(--safe-bottom)); border-left: 0; border-top: 1px solid var(--line); }
     .mode-nav { grid-column: 1 / -1; padding: 0; border: 0; }
     .mode-nav button { min-height: 38px; padding: 5px; }
@@ -216,9 +216,9 @@ body[data-mode="academy"] .history-panel, body[data-mode="puzzles"] .history-pan
     #intro .settings-row > .field, #intro .settings-row > .field:nth-child(-n+2) { grid-column: auto; }
     /* top: auto desfaz o top: 8px do retrato — sem isso a barra esticava
        do teto ao chão e cobria o tabuleiro inteiro. */
-    .camera-bar { top: auto; bottom: 8px; }
+    .camera-bar { inset: auto auto 8px max(8px, env(safe-area-inset-left, 0px)); display: grid; transform: none; }
     .camera-bar button { padding: 8px; font-size: 12px; }
-    .camera-help { display: none; }
+    .camera-help, .scene-caption { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; } }
 

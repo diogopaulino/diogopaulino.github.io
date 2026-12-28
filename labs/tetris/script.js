@@ -1562,26 +1562,31 @@ settingsDialog.addEventListener('click', event => {
 
 /* ---------- Escala do console ---------- */
 
-/* O console é desenhado numa base fixa (retrato 360×640, paisagem 640×330).
+/* O console é desenhado numa base fixa de 360×640.
    A escala é calculada aqui (e não em CSS) porque `calc()` não divide
    comprimento por comprimento para produzir o fator sem unidade de `scale()`.
    Cabe na largura e na altura que sobra abaixo do header; as instruções e o
    rodapé ficam logo abaixo (rolam, se faltar espaço). */
-const CONSOLE_BASE = { portrait: [360, 640], landscape: [640, 330] };
+const CONSOLE_BASE = [360, 640];
 const gameBoy = document.querySelector('.game-boy');
 
+// No celular o CSS desenha o console em pixels reais (shared/handheld.css).
+const phoneLayout = matchMedia('((max-width: 600px) and (orientation: portrait)) or ((max-height: 520px) and (orientation: landscape))');
+
 function fitConsole() {
+    if (phoneLayout.matches) {
+        gameBoy.style.setProperty('--device-scale', 1);
+        requestAnimationFrame(resizeCanvases);
+        return;
+    }
     const viewportWidth = document.documentElement.clientWidth;
     const viewportHeight = window.visualViewport?.height || document.documentElement.clientHeight;
 
-    /* Em paisagem curta o CSS troca o console para o formato widescreen; a
-       base usada no cálculo precisa acompanhar. */
-    const shortLandscape = viewportHeight <= 520 && viewportWidth > viewportHeight;
-    const [baseWidth, baseHeight] = shortLandscape ? CONSOLE_BASE.landscape : CONSOLE_BASE.portrait;
+    const [baseWidth, baseHeight] = CONSOLE_BASE;
 
     const top = gameBoy.getBoundingClientRect().top + window.scrollY;
     // No desktop sobra espaço para a linha de atalhos logo abaixo do console.
-    const reserve = shortLandscape ? 8 : viewportHeight > 760 ? 56 : 14;
+    const reserve = viewportHeight > 760 ? 56 : 14;
 
     const scale = Math.min(
         1.2,

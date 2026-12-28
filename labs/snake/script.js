@@ -985,20 +985,27 @@ if (window.LabTheme) {
 }
 
 // O aparelho é desenhado numa base fixa de 320x562px e escalado para caber na
-// tela — cresce no desktop, encolhe no celular e em paisagem curta.
-const DEVICE_BASE = { portrait: [320, 562], landscape: [560, 300] };
+// tela no desktop e no tablet.
+const DEVICE_BASE = [320, 562];
 const device = document.querySelector('.handheld-device');
 
+// No celular o CSS desenha o aparelho em pixels reais (shared/handheld.css).
+const phoneLayout = matchMedia('((max-width: 600px) and (orientation: portrait)) or ((max-height: 520px) and (orientation: landscape))');
+
 function fitDevice() {
+    if (phoneLayout.matches) {
+        device.style.setProperty('--device-scale', 1);
+        requestAnimationFrame(resizeCanvas);
+        return;
+    }
     const viewportWidth = document.documentElement.clientWidth;
     const viewportHeight = window.visualViewport?.height || document.documentElement.clientHeight;
-    const shortLandscape = viewportHeight <= 500 && viewportWidth > viewportHeight;
-    const [baseWidth, baseHeight] = shortLandscape ? DEVICE_BASE.landscape : DEVICE_BASE.portrait;
+    const [baseWidth, baseHeight] = DEVICE_BASE;
 
     const chrome = ['[data-lab-header]', '.instructions', '[data-lab-footer]']
         .map(selector => document.querySelector(selector))
         .reduce((total, el) => total + (el ? el.getBoundingClientRect().height : 0), 0)
-        + (shortLandscape ? 24 : 56);
+        + 56;
 
     const scale = Math.min(
         1.3,

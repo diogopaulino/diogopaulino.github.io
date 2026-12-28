@@ -313,6 +313,14 @@ header[data-lab-header] :is(.back-link, .lab-icon-btn):active {
     display: none;
 }
 
+/* Segurar um comando não pode virar seleção de texto: no Safari do iPhone isso
+   abre a lupa e cancela o toque. O prefixo ainda é obrigatório lá. */
+:where(button, canvas, [role="button"], .touch-controls, .stick, .pads, .pad) {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+
 @media (pointer: coarse) {
     .touch-only {
         display: revert;
@@ -446,6 +454,17 @@ footer a:hover {
     header {
         margin-bottom: 0.75rem;
         gap: 0.5rem;
+    }
+
+    /* Só o ícone: no iPhone deitado o rótulo cobria placares e relógios. */
+    header .back-link {
+        padding: 0;
+        width: 44px;
+        justify-content: center;
+    }
+
+    header .back-link span {
+        display: none;
     }
 
     header h1,

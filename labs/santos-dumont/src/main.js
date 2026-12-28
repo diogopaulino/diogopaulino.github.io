@@ -214,11 +214,6 @@ addEventListener('blur', solta);
     m.addEventListener('pointermove', (e) => { if (e.pointerId === id) move(e); });
     for (const n of ['pointerup', 'pointercancel']) m.addEventListener(n, (e) => { if (e.pointerId === id) { id = null; manche.x = manche.y = 0; $('mancheBola').style.transform = ''; } });
 }
-// Com o polegar no manche o navegador não gera `click` para o segundo dedo: o botão responde quando ele sobe.
-addEventListener('pointerup', (e) => {
-    const b = e.isPrimary ? null : e.target.closest?.('button:not(#btPane)');
-    if (b?.contains(document.elementFromPoint(e.clientX, e.clientY))) b.click();
-});
 const eixoX = () => lim((tecla.d ? 1 : 0) - (tecla.e ? 1 : 0) + manche.x, -1, 1);
 const eixoY = () => lim((tecla.c ? 1 : 0) - (tecla.b ? 1 : 0) + manche.y, -1, 1);
 

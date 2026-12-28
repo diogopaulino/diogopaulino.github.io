@@ -58,9 +58,10 @@ export function createWindows({ workspace, stage, elements, compactQuery, onLayo
     function computeScale() {
         const compact = compactQuery.matches;
         const portrait = compact && workspace.clientHeight > workspace.clientWidth;
+        // No celular a coluna rola: a largura decide, em pé ou deitado.
         const fit = Math.min(
             workspace.clientWidth / (portrait ? WIDTH : WIDTH * 2),
-            portrait ? Infinity : workspace.clientHeight / (HEIGHT * 2)
+            compact ? Infinity : workspace.clientHeight / (HEIGHT * 2)
         );
         if (!zoomed) return Math.min(1, fit);
         const limit = compact || (innerWidth >= 2200 && innerHeight >= 1200) ? 3 : 2;

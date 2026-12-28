@@ -102,3 +102,99 @@ body {
     background: #39373b;
     box-shadow: inset 1px 2px 2px #000a, 1px 1px 1px #fff8;
 }
+
+/* Celular: o console deixa de ser uma miniatura escalada e ocupa a tela em
+   pixels reais. Em pé, LCD em cima e comandos embaixo. Deitado, direcional à
+   esquerda, LCD no meio e botões à direita, na altura dos polegares.
+   O script usa a mesma consulta para manter `--device-scale` em 1. */
+@media ((max-width: 600px) and (orientation: portrait)) or ((max-height: 520px) and (orientation: landscape)) {
+    :is(.game-boy, .handheld-device) {
+        --cell: 46px;
+        --button: 64px;
+        width: 100%;
+        max-width: 100%;
+        margin: 0;
+        transform: none;
+        touch-action: pan-y;
+    }
+    :is(.screen-border, .screen-bezel) { min-width: 0; min-height: 0; }
+    .screen-glass { flex: 1 1 0; min-height: 0; }
+    .game-container { width: 100%; padding: 0; }
+    :is(.controls, .controls-area) { touch-action: none; }
+    :is(.controls, .controls-area) button { touch-action: none; }
+    .d-pad {
+        width: calc(var(--cell) * 3);
+        height: calc(var(--cell) * 3);
+        transform: none;
+    }
+    .d-pad > :is(button, .center, .d-pad-center):nth-child(n) { width: var(--cell); height: var(--cell); }
+    .d-pad > :is(.up, .d-pad-up) { top: 0; left: var(--cell); }
+    .d-pad > :is(.down, .d-pad-down) { bottom: 0; left: var(--cell); }
+    .d-pad > :is(.left, .d-pad-left) { top: var(--cell); left: 0; }
+    .d-pad > :is(.right, .d-pad-right) { top: var(--cell); right: 0; }
+    .d-pad > :is(.center, .d-pad-center) { top: var(--cell); left: var(--cell); }
+    .d-pad > button::before { inset: 9px; }
+    .d-pad > button::after { content: none; }
+    :is(.btn-a, .btn-b) { width: var(--button); height: var(--button); }
+    :is(.btn-a, .btn-b)::after { content: none; }
+    .action-buttons { gap: 14px; }
+    :is(.btn-select, .btn-start) { width: 54px; height: 16px; }
+    :is(.btn-select, .btn-start)::after { inset: -16px 0; }
+    :is(.speaker, .speaker-grill) { display: none; }
+}
+
+@media (max-width: 600px) and (orientation: portrait) {
+    header[data-lab-header] { margin-bottom: .5rem; }
+    :is(.game-boy, .handheld-device) {
+        height: clamp(468px, calc(100dvh - 44px - 1.5rem - max(.75rem, var(--safe-top)) - max(.75rem, var(--safe-bottom))), 720px);
+        padding: 12px 12px 14px;
+    }
+    body {
+        padding-top: max(.75rem, var(--safe-top));
+        padding-bottom: max(.75rem, var(--safe-bottom));
+    }
+    :is(.screen-border, .screen-bezel) { flex: 1 1 0; height: auto; }
+    :is(.controls, .controls-area) {
+        flex: 0 0 clamp(186px, 31dvh, 230px);
+        height: auto;
+        margin-top: 10px;
+    }
+    .d-pad { top: max(6px, calc(50% - 99px)); left: 4px; }
+    .action-buttons { top: max(28px, calc(50% - 77px)); right: 4px; }
+    :is(.option-buttons, .meta-controls) { bottom: 4px; gap: 28px; }
+}
+
+@media (max-width: 340px) and (orientation: portrait) {
+    :is(.game-boy, .handheld-device) { --button: 54px; --cell: 44px; }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+    body {
+        padding: max(6px, var(--safe-top)) max(8px, var(--safe-right))
+            max(6px, var(--safe-bottom)) max(8px, var(--safe-left));
+    }
+    header[data-lab-header] {
+        position: absolute;
+        inset: 8px 8px auto;
+        z-index: 5;
+        width: auto;
+        max-width: none;
+        margin: 0;
+        padding: 0;
+        pointer-events: none;
+    }
+    header[data-lab-header] > :not(.app-logo) { pointer-events: auto; }
+    header[data-lab-header] .app-logo { visibility: hidden; }
+    :is(.game-boy, .handheld-device) {
+        height: calc(100dvh - max(6px, var(--safe-top)) - max(6px, var(--safe-bottom)));
+        min-height: 270px;
+        justify-content: center;
+        gap: 0;
+        padding: 8px 164px;
+    }
+    :is(.screen-border, .screen-bezel) { flex: 0 1 430px; height: 100%; }
+    :is(.controls, .controls-area) { position: static; flex: none; width: 0; height: 0; margin: 0; }
+    .d-pad { inset: auto auto max(16px, calc(50% - 100px)) 13px; }
+    .action-buttons { inset: auto 11px max(78px, calc(50% - 60px)) auto; }
+    :is(.option-buttons, .meta-controls) { inset: auto 20px 14px auto; gap: 14px; transform: none; }
+}

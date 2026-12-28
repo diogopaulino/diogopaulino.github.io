@@ -254,7 +254,7 @@ body[data-fim] :is(.painel, .comandos, .manche, .objetivo) { opacity: 0; pointer
     .painel { bottom: calc(.35rem + var(--safe-bottom)); }
     .relogio { width: 4.7rem; }
     .relogio.grande { width: 5.7rem; }
-    .objetivo { top: calc(3.3rem + var(--safe-top)); max-width: 34vw; }
+    .objetivo { top: calc(.7rem + var(--safe-top)); left: calc(max(.9rem, var(--safe-left)) + 3.6rem); max-width: 40vw; }
     .objetivo b { font-size: 1.05rem; }
     .objetivo span { font-size: .85rem; }
     .legenda { bottom: calc(6.4rem + var(--safe-bottom)); max-width: 56vw; font-size: .9rem; }
@@ -267,6 +267,9 @@ body[data-fim] :is(.painel, .comandos, .manche, .objetivo) { opacity: 0; pointer
     .pane h2 { font-size: 1.05rem; margin: 0; }
     .pane p { grid-area: 1 / 2; margin: 0; font-size: .85rem; }
     .pane .primary-button { margin: 0; min-height: 44px; }
+    footer.lab-foot { top: calc(.7rem + var(--safe-top)); bottom: auto; }
+    #menuOverlay { padding-top: calc(.6rem + var(--safe-top)); }
+    #menuOverlay h1 { margin-left: 3.6rem; }
     .overlay { padding-top: calc(3.3rem + var(--safe-top)); padding-bottom: calc(.5rem + var(--safe-bottom)); }
     .fim-card { grid-template-columns: 10rem minmax(0, 1fr); gap: 1rem; padding: 1rem; align-items: start; }
     #fimJornal { width: 100%; }
@@ -280,5 +283,9 @@ body[data-fim] :is(.painel, .comandos, .manche, .objetivo) { opacity: 0; pointer
     .modo-principal { padding: .5rem .8rem; }
     .modos .fichas { margin: 0; }
     .overlay[data-scene="paris"] h1 span { margin-left: 0; }
+}
+/* O botão de largar subia por cima da narração no toque. */
+@media (pointer: coarse) {
+    .hud:has(.largar:not([hidden])) .legenda { margin-bottom: 3.9rem; }
 }
 @media (prefers-reduced-motion: reduce) { .cartao { animation: none; } .modo, .aviso { transition: none; } }
