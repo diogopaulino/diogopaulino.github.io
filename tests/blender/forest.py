@@ -1,6 +1,6 @@
 """Blender 4.3 • blender -b -t 2 -P tests/blender/forest.py"""
-from math import cos, sin, pi, exp, sqrt
-from mathutils import Vector, Euler, noise
+from math import cos, sin, pi, sqrt
+from mathutils import Vector, Euler
 from pathlib import Path
 from random import Random
 import bpy
@@ -135,24 +135,3 @@ face.oval((0,-.237,.053),(.036,.046,.067),'ff991e',(-.24,0,0),10,6,.55)
 face.mesh('Cabeca',(0,0,1.187))
 eyes.mesh('Olhos',(0,0,1.30))
 export(ROOT / 'shared/assets/coruja.glb')
-
-# Dois satélites de Marte, com dimensões relativas inspiradas nos três eixos
-# aproximados e uma cavidade maior, inspirada em Stickney, em Fobos.
-bpy.ops.wm.read_factory_settings(use_empty=True)
-for i,(name,scale) in enumerate([('phobos',(1.205,1,.835)),('deimos',(1.22,.98,.85))]):
-    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=4, radius=1)
-    obj=bpy.context.object
-    obj.name=name
-    craters=[(Vector((.35,-.9,.2)).normalized(),.38 if not i else .18)]
-    for _ in range(22):
-        craters.append((Vector([rng.uniform(-1,1) for _ in range(3)]).normalized(),rng.uniform(.07,.155)))
-    for vertex in obj.data.vertices:
-        v = vertex.co.normalized()
-        r=1+.088*noise.fractal(v*1.7+Vector((0,3*i,0)),.7,2.1,4)
-        for center,size in craters:
-            d=(v-center).length/size
-            r += size*(.08*exp(-((d-.92)**2)*50)-.5*exp(-d*d*2.5))
-        vertex.co=tuple(v[j]*scale[j]*r for j in range(3))
-    for f in obj.data.polygons:
-        f.use_smooth=True
-export(ROOT / 'orbis/assets/marte.glb')
