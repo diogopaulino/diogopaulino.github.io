@@ -1180,8 +1180,12 @@ async function autosave() {
         scheduleAutosave();
         return;
     }
+    const current = layers;
+    dirty = false;
     try {
         const blobs = await Promise.all(layers.map((L) => new Promise((r) => L.canvas.toBlob(r, 'image/png'))));
+        // "Novo desenho" durante a gravação: o antigo não pode voltar depois de apagado.
+        if (layers !== current) return;
         const data = {
             w: doc.w,
             h: doc.h,
@@ -1199,6 +1203,7 @@ async function autosave() {
         db.close();
     } catch {
         /* sem armazenamento: segue só em memória */
+        if (layers === current) dirty = true;
     }
 }
 
@@ -1589,7 +1594,7 @@ document.addEventListener('keydown', (e) => {
     }
     if (e.altKey) return;
     if (e.key === ' ') {
-        if (t && t.tagName === 'BUTTON') return;
+        if (t && (t.tagName === 'BUTTON' || t.type === 'checkbox')) return;
         e.preventDefault();
         if (!spaceDown) {
             spaceDown = true;

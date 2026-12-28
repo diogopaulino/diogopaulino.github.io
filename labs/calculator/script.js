@@ -8,7 +8,7 @@
 import {
     Dec, CalcError, evaluate, evaluateText, tokenize, tokensToText, formatDec, plainDec,
     openParens, isUnaryAt, endsOperand
-} from './engine.js?v=3';
+} from './engine.js?v=4';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -105,6 +105,7 @@ function inputDigit(d) {
         return;
     }
     if (tokens.length >= MAX_TOKENS) return;
+    if (tok?.t === 'ans') tokens.push({ t: 'op', v: '*' });
     tokens.push({ t: 'num', v: d });
 }
 
@@ -115,6 +116,7 @@ function inputDot() {
         if (!tok.v.includes('.')) tok.v += '.';
         return;
     }
+    if (tok?.t === 'ans') tokens.push({ t: 'op', v: '*' });
     tokens.push({ t: 'num', v: '0.' });
 }
 
