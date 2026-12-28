@@ -463,19 +463,38 @@ const PLACES = {
   }
 };
 
-/** Pinta (sem guardar) um cenário; usado para compor outros. */
-function paint(name) { return PLACES[name](); }
+/** Pinta (sem guardar) um cenário; usado para compor outros e pelo pintor. */
+export function paint(name) { return PLACES[name](); }
 
 const baked = new Map();
-/** Cenário pronto para copiar. Guarda os 6 últimos usados. */
+/** Cenário pronto para copiar. Todos ficam guardados: 250 KB cada. */
 export function place(name) {
   let c = baked.get(name);
-  if (c) baked.delete(name);
-  else c = PLACES[name]().canvas();
-  baked.set(name, c);
-  if (baked.size > 6) baked.delete(baked.keys().next().value);
+  if (!c) baked.set(name, (c = paint(name).canvas()));
   return c;
 }
+
+/* Um cenário leva até 90 ms em celular simples: pintado no meio de uma cena,
+   trava a animação. O pintor (pintor.js) faz todos em outra linha de execução,
+   na ordem da história. Sem ele, cada um nasce aqui mesmo, como antes. */
+const coming = new Set();
+export function paintAhead() {
+  const names = Object.keys(PLACES).filter((n) => !baked.has(n));
+  const alone = () => coming.clear();
+  try {
+    const painter = new Worker(new URL('pintor.js', import.meta.url), { type: 'module' });
+    names.forEach((n) => coming.add(n));
+    painter.onmessage = ({ data: { name, w, h, d } }) => {
+      coming.delete(name);
+      if (!baked.has(name)) baked.set(name, new Pix(w, h, 0, 0, d).canvas());
+      if (!coming.size) painter.terminate();
+    };
+    painter.onerror = alone;
+    painter.postMessage(names);
+  } catch (_) { alone(); }
+}
+/** Deixa um cenário pronto antes da cena, se o pintor não estiver com ele. */
+export const placeSoon = (name) => { if (!coming.has(name)) place(name); };
 
 /** Faixa que rola sem emenda. */
 export function strip(ctx, name, scroll, y = 0) {

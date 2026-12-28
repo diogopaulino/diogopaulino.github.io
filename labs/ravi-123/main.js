@@ -2,8 +2,8 @@
    Ravi 1·2·3 — entrada, botões e tamanho da tela
    --------------------------------------------------------------------------
    Feito para quem ainda não lê: só aparece botão do que dá para usar agora,
-   cada botão mostra a figura ou a quantidade em bolinhas, e uma mãozinha
-   aponta o caminho. O canvas mostra a cena; a legenda e os números são HTML.
+   cada botão mostra a figura ou a quantidade em bolinhas, e a dica faz um
+   deles pulsar. O canvas mostra a cena; a legenda e os números são HTML.
    O laço do jogo mora em engine.js.
    ========================================================================== */
 
@@ -11,6 +11,7 @@ import { Audio } from './audio.js';
 import { boot, play, press, tap, touch, hurry, pickable, spotAt, setFocus, setMax, pause, resume, skip, S, DIGITS } from './engine.js';
 import { show, party, fill, SCENES } from './scenes.js';
 import { atlas } from './pix.js';
+import { paintAhead } from './places.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('screen');
@@ -70,20 +71,32 @@ for (const n of [...DIGITS, 0]) {
   keys.set(n, b);
 }
 
-function drawIcon(b, s) {
+/* Uma figura por quadro: os botões entram um a um, e nove desenhos de uma vez
+   seguravam a animação. */
+const icons = [];
+function setIcon(b, s) {
   const c = b.firstChild;
   c.hidden = !s?.w;
   if (c.hidden) return;
   c.width = s.w;
   c.height = s.h;
+  if (icons.push([c, s]) === 1) requestAnimationFrame(drawIcon);
+}
+function drawIcon() {
+  if (!icons.length) return;
+  const [c, s] = icons[0];
   c.getContext('2d', { willReadFrequently: true }).drawImage(s.c, s.sx, s.sy, s.w, s.h, 0, 0, s.w, s.h);
+  icons.shift();
+  if (icons.length) requestAnimationFrame(drawIcon);
 }
 
 let shown = 0;
+/** Espaço dos números, medido em fit(): ler a cada pergunta refaz o layout. */
+const area = { w: 0, h: 0 };
 /** Colunas que deixam cada botão o maior possível no espaço dos números. */
 function arrange() {
   if (!shown) return;
-  const w = pad.clientWidth, h = pad.clientHeight;
+  const { w, h } = area;
   let best = 2, size = 0;
   if (root.dataset.fit === 'side') best = 2;
   else for (let c = 1; c <= shown; c++) {
@@ -111,6 +124,7 @@ const hooks = {
     hooks.point(-1);
     if (!valid) return;
     counter.replaceChildren();
+    icons.length = 0;
     shown = 0;
     for (const [n, b] of keys) {
       const on = valid.includes(n);
@@ -121,7 +135,7 @@ const hooks = {
       const icon = o?.icons?.(n);
       b.classList.toggle('pic', !!icon);
       b.classList.toggle('act', !n && !o?.zero);
-      drawIcon(b, icon);
+      setIcon(b, icon);
     }
     arrange();
   },
@@ -275,6 +289,7 @@ function fit() {
   const k = whole / max > 0.9 ? whole : max;
   root.style.setProperty('--sw', `${canvas.width * k}px`);
   root.style.setProperty('--sh', `${canvas.height * k}px`);
+  Object.assign(area, { w: pad.clientWidth, h: pad.clientHeight });
   arrange();
 }
 
@@ -290,6 +305,7 @@ play(show());
 fit();
 new ResizeObserver(fit).observe(app);
 skip(1 / 30);
+paintAhead();
 resume();
 
 window.addEventListener('blur', () => Audio.suspend());
