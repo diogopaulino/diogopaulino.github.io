@@ -819,8 +819,8 @@ body[data-state='error'] .hud {
 /* Vinheta do vapor e índice do diário de bordo. */
 #intro {
     backdrop-filter: none;
-    background: linear-gradient(90deg, #160e08f7, #21150ebd 42%, #28180d57 80%, #1a100aac),
-        url("../previews/santos-1908.webp") center / cover;
+    background: linear-gradient(90deg, #160e08f7, #21150ebd 42%, #28180d2e 80%, #1a100a59),
+        url("../previews/full/santos-1908.jpg") center / cover;
 }
 
 .chapter-button {
@@ -922,23 +922,10 @@ body[data-state='error'] .hud {
 .chapter-list button[aria-current=true] { box-shadow: inset 3px 0 #8b4520; background: #9d581012; }
 .chapter-list button:is(:hover, :focus-visible) { background: #e3c898; outline: 2px solid #8b4520; }
 
-@media (min-width: 1010px) and (min-height: 570px) {
-    #intro::after {
-        content: "";
-        position: absolute;
-        right: 5vw;
-        bottom: 9vh;
-        width: 41vw;
-        aspect-ratio: 620 / 224;
-        background: url("vapor.svg") center / contain no-repeat;
-        pointer-events: none;
-        filter: drop-shadow(0 4px 7px #1a0905);
-    }
-}
 @media (max-width: 850px) {
     #intro {
         background: linear-gradient(0deg, #160d09 10%, #21150ef2 58%, #28180d66 94%),
-            url("../previews/santos-1908.webp") center / cover;
+            url("../previews/full/santos-1908.jpg") 48% center / cover;
     }
     .logbook[open] { grid-template-columns: 1fr; }
     .book-cover { padding: 1.3rem 3.6rem 1.25rem 1.4rem; gap: .35rem; text-align: left; }

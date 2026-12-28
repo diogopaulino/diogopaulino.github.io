@@ -1,7 +1,8 @@
 /**
  * Santos, 1908 — orquestrador.
- * Contrato dos módulos: create(ctx, world) → { update(t, dt, camera) }.
+ * Contrato dos módulos: create(ctx, world, modules) → { update(t, dt, camera), ready? } (pode ser assíncrono).
  * Um módulo que falha no boot ou no update é registrado e pulado; o filme segue.
+ * Gente: cada módulo cria as suas pessoas em ctx.crowd e só mexe em posição e movimento; a malha é uma só.
  *
  * Tempo: `filmT` (0–180 s) é a única fonte de verdade — todo movimento é função de t,
  * então seek/replay reproduzem o mesmo quadro.
@@ -9,11 +10,16 @@
 import * as THREE from 'three';
 import { pickTier, detectSoftwareGL } from '../../shared/gfx/core.js';
 import { configureTextures } from '../../shared/gfx/textures.js';
+import { configureAssets } from '../../shared/gfx/assets.js';
 import { createPipeline } from '../../shared/gfx/post.js';
 import { createSunRig } from '../../shared/gfx/rig.js';
 import { updateWind } from '../../shared/gfx/flora.js';
 import { QUALITY, FILM_DURATION, CHAPTERS, CAPTIONS, chapterAt, storyClock, kasatoPose } from './config.js';
 import { createMats } from './kit.js';
+import { configureSurfaces, surfacesReady } from './surface.js';
+import { loadRelief } from './relief.js';
+import { loadPeople, Crowd } from './crowd.js';
+import { SmokeField } from './smoke.js';
 import { createWorld } from './world.js';
 import { createKasato } from './kasato.js';
 import { createPort } from './port.js';
@@ -248,45 +254,57 @@ class Santos1908 {
             renderer.shadowMap.type = THREE.PCFShadowMap;
             renderer.info.autoReset = false;
             configureTextures(renderer);
+            configureAssets(renderer, null, this.tier);
+            configureSurfaces(renderer, this.tier);
 
             this.scene = new THREE.Scene();
-            this.camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.4, 9000);
+            this.camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.6, 26000);
             const ctx = {
                 scene: this.scene, renderer, camera: this.camera, canvas: this.canvas,
                 tier: this.tier, quality: this.quality, mats: createMats()
             };
             this.ctx = ctx;
-            progress(0.08);
+            progress(0.04);
+            const [people] = await Promise.all([
+                loadPeople(ctx).then((lib) => { progress(0.2); return lib; }),
+                loadRelief().then(() => progress(0.1))
+            ]);
+            ctx.crowd = new Crowd(ctx, people);
+            ctx.smoke = new SmokeField(this.quality.smoke * 4, this.tier);
+            this.scene.add(ctx.smoke.mesh);
             await frame();
 
             this.world = createWorld(ctx);
             this.sky = this.world.sky;
             this.rig = createSunRig(this.scene, this.sky, { shadows: this.quality.shadows, mapSize: this.quality.shadowMap, radius: 90, depth: 900 });
-            progress(0.2);
+            progress(0.3);
             await frame();
 
             for (let i = 0; i < BUILDERS.length; i++) {
                 const [name, build] = BUILDERS[i];
                 try {
-                    const mod = build(ctx, this.world, this.modules);
+                    const mod = await build(ctx, this.world, this.modules);
                     this.modules.push({ name, ...mod });
                 } catch (err) {
                     console.warn(`[santos-1908] módulo "${name}" falhou:`, err);
                     this.failed.push(name);
                 }
-                progress(0.2 + ((i + 1) / BUILDERS.length) * 0.62);
+                progress(0.3 + ((i + 1) / BUILDERS.length) * 0.45);
                 await frame();
             }
+            ctx.crowd.build();
+            await Promise.all([surfacesReady(), this.world.ready, ...this.modules.map((m) => m.ready)]);
+            progress(0.82);
 
             this.post = createPipeline(renderer, { tier: this.tier, sky: this.sky, software });
             // Manhã de inverno: bruma baixa sobre o estuário, grade levemente quente/sépia
             Object.assign(this.post.params, {
-                exposure: 1.06, bloom: 0.1, ao: 0.8, aoRadius: 1.3,
-                fogDensity: 0.0021, fogFalloff: 0.025, fogBase: 0, haze: 0.00016, fogSunGlow: 0.75,
-                rays: 0.5, saturation: 1.02, contrast: 1.085, sepia: 0.105, vignette: 0.14, grain: 0.009
+                exposure: 1.0, bloom: 0.08, ao: 0.9, aoRadius: 0.42,
+                fogDensity: 0.0009, fogFalloff: 0.02, fogBase: 0, haze: 0.00007, fogSunGlow: 0.5,
+                rays: 0.4, saturation: 1.02, contrast: 1.06, sepia: 0.05, vignette: 0.16, grain: 0.012
             });
-            this.post.params.gain.setRGB(1.03, 1.0, 0.95);
-            this.post.params.lift.setRGB(0.012, 0.009, 0.004);
+            this.post.params.gain.setRGB(1.02, 1.0, 0.965);
+            this.post.params.lift.setRGB(0.006, 0.006, 0.007);
             ctx.post = this.post;
             ctx.fogBase = this.post.params.fogDensity;
             ctx.glowBase = this.post.params.fogSunGlow;
@@ -298,6 +316,7 @@ class Santos1908 {
 
             // IBL + LUT prontos antes de compilar, para não haver troca de programa no 1º quadro
             this.sky.flush();
+            this.world.bakeEnvironment();
             this.step(0, 0);
             await renderer.compileAsync(this.scene, this.camera);
             this.resize();
@@ -316,6 +335,7 @@ class Santos1908 {
             if (this.failed.length) console.info('[santos-1908] módulos pulados:', this.failed.join(', '));
 
             window.__lab = {
+                ctx,
                 seek: (t) => { this.cine.seek(t); this.step(this.cine.filmT, 0); this.render(0); },
                 free: (pos, look, fov) => { this.cine.free(pos, look, fov); },
                 pause: () => { if (this.state === 'playing') this.togglePause(); },
@@ -477,6 +497,8 @@ class Santos1908 {
                 mod._dead = true;
             }
         }
+        this.ctx.crowd.update(cam);
+        this.ctx.smoke.update(t, cam, this.sky);
         // sombra: centra no que a câmera olha, raio cresce com a altura do plano
         const look = this.cine?.look;
         if (look) {
@@ -488,7 +510,8 @@ class Santos1908 {
     }
 
     render(dt) {
-        this.renderer.info.reset(); // soma todos os passes do quadro (cena + sombras + pós)
+        this.renderer.info.reset(); // soma todos os passes do quadro (reflexo + cena + sombras + pós)
+        this.world.beforeRender(this.cine.filmT, this.camera);
         this.post.render(this.scene, this.camera, dt);
     }
 
