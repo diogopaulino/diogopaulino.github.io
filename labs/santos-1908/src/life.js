@@ -1,14 +1,13 @@
 /**
  * life — gente e bichos do cais (H01, H03, P03, P04): turmas de estivadores levando sacas de 60 kg
  * no ombro, da porta do armazém à pilha, ao vagão e ao porão; quem amarra o navio; fiscais,
- * fregueses e curiosos; varredor; carroças de mula; um cachorro; gaivotas.
+ * fregueses e curiosos; varredor; carroças de mula; gaivotas.
  *
  * Turma: os homens de um percurso andam à mesma velocidade, então ninguém atravessa ninguém.
  *   ciclo = L_ida/v_carga + 1,5 s + L_volta/v_livre + 1,5 s   (N03: ~1,1 m/s com a saca, ~1,35 sem)
  * O tempo do clipe é distância / passo do clipe naquela pessoa: o pé não escorrega.
  */
 import * as THREE from 'three';
-import { createCreature, poseCreature } from '../../shared/gfx/creature.js';
 import { seeded, smoothstep } from '../../shared/gfx/core.js';
 import { LAYOUT } from './config.js';
 import { BONE } from './crowd.js';
@@ -189,7 +188,7 @@ export function createLife(ctx) {
         steps.push(patrol(crowd, who, [x, Y, z - up * span / 2], [x + (rnd() - 0.5) * 0.6, Y, z + up * span / 2], { clip, rest: 3 + rnd() * 5, off: rnd() * 90 }));
     }
 
-    // ---------- carroças, cachorro, gaivotas ----------
+    // ---------- carroças e gaivotas ----------
     const loop = route([[17.2, Y, -176], [17.2, Y, 180], [21, Y, 185], [55, Y, 185], [59.5, Y, 179], [59.5, Y, -179], [55, Y, -185], [21, Y, -185]], { closed: true, ease: 3 });
     const V = 1.15;
     const carts = createCarts(ctx, quality.carts, (i, t, out) => {
@@ -198,11 +197,6 @@ export function createLife(ctx) {
         out.s = s;
         return out;
     });
-    const dog = createCreature('dog', { seed: 5, detail: low ? 0 : 1, colors: { base: 0x8a7458, back: 0x5a4a38, belly: 0xb8a488 } });
-    dog.object.traverse((o) => { o.castShadow = o.isMesh; });
-    dog.object.position.set(14.1, Y, -36.2);
-    dog.object.rotation.y = 0.7;
-    scene.add(dog.object);
     const gulls = createGulls(ctx);
 
     const m = new THREE.Matrix4();
@@ -226,7 +220,7 @@ export function createLife(ctx) {
                 // ombro esquerdo (saca ao comprido) ou nuca (saca atravessada)
                 const a = J[BONE.LeftArm];
                 if (k.nape) v.set(0, a[1] + SACK.h * 0.62, a[2] - 0.1).applyMatrix4(b);
-                else v.set(a[0] * 0.72, a[1] + SACK.h * 0.5, a[2] + 0.02).applyMatrix4(b);
+                else v.set(a[0] * 0.72, a[1] + SACK.h * 0.72, a[2] + 0.02).applyMatrix4(b);
                 q.setFromEuler(e.set(0.16, k.who.yaw + (k.nape ? k.yaw - 0.2 : Math.PI / 2 + k.yaw - 0.2), k.nape ? 0.04 : 0.06, 'YXZ'));
                 if (k.drop) {
                     v2.fromArray(k.to);
@@ -257,7 +251,6 @@ export function createLife(ctx) {
             brooms.instanceMatrix.needsUpdate = true;
 
             carts.update(t, dt, camera);
-            poseCreature(dog, 'sit', t, { time: t, lookYaw: Math.sin(t * 0.31) * 0.6 });
             gulls.update(t);
         }
     };

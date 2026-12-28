@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { fbm2, smoothstep, clamp } from '../../shared/gfx/core.js';
 import { LAYOUT } from './config.js';
 import { Batch, box, rbox, cyl, bar, lathe, P } from './kit.js';
-import { spread, tube, prism, shade } from './shapes.js';
+import { merge, spread, tube, prism, shade } from './shapes.js';
 
 const Y = LAYOUT.quayY;
 
@@ -93,7 +93,7 @@ export function placeWagons(ctx) {
     const { scene, mats, tier } = ctx;
     const X1 = 5.1;
     const X2 = 11.2;
-    const box = [[X2, -96.5], [X2, -105], [X2, -113.5], [X2, -166], [X2, -174.5], [X1, 24], [X2, 112], [X2, 120.5], [X2, 129], [X1, 232], [X1, 240.5]];
+    const box = [[50.8, 291], [50.8, 299.5], [50.8, 308], [X2, -96.5], [X2, -105], [X2, -113.5], [X2, -166], [X2, -174.5], [X1, 24], [X2, 112], [X2, 120.5], [X2, 129], [X1, 232], [X1, 240.5]];
     const flat = [[X1, -108], [X1, -116], [X2, -158], [X1, 40], [X1, 48], [X2, 104], [X2, 176]];
     const cut = tier === 'low' ? 0.6 : 1;
     const put = (l) => l.slice(0, Math.ceil(l.length * cut)).map(([x, z], i) => ({ x, y: Y + 0.02, z, ry: i % 2 ? Math.PI : 0 }));
@@ -247,24 +247,23 @@ export function dressYard(ctx, bt, rnd) {
     }
     for (const [x, z, ry] of [[15.2, -29.5, 0.5], [19.4, -58.5, 2.2], [8.1, -28, -0.4], [18.6, 26, 1.1], [7.2, 57.5, 2.7], [16.5, -8, 1.9]]) handTruck(bt, x, z, ry);
     for (const [x, z, ry] of [[19.2, -51.6, 0.3], [19.3, 18.4, -0.5], [18.9, 95, 0.2]]) scale(bt, x, z, ry);
-    const bl = [[20.6, -20.4, 0.1, 2, 3], [20.9, 58, -0.1, 2, 2], [15.3, -88.6, 1.5, 2, 2]];
-    for (const [x, z, ry, n, m] of bl) {
+    const bl = [[20.6, -20.4, 2, 3], [20.9, 58, 2, 2], [15.3, -88.6, 2, 2]];
+    for (const [x, z, n, m] of bl) {
         for (let l = 0; l < m; l++) for (let i = 0; i < n; i++) for (let j = 0; j < (l === m - 1 ? 1 : 2); j++) bale(bt, x + (j - 0.5) * 1.2 + rnd() * 0.05, Y + l * 0.63, z + i * 0.74 + rnd() * 0.04, (rnd() - 0.5) * 0.08, [0xc4bfb2, 0xb2ab9c, 0xd0cabc][Math.floor(rnd() * 3)]);
-        void ry;
     }
     // monte de carvão para as caldeiras
     for (const [x, z, r] of [[9.4, -79.5, 1.1], [9.3, 95.5, 1], [9.4, -123, 1.2]]) {
-        const g = new THREE.SphereGeometry(r, tier === 'low' ? 10 : 24, tier === 'low' ? 5 : 12, 0, Math.PI * 2, 0, Math.PI / 2);
-        const p = g.attributes.position;
-        for (let i = 0; i < p.count; i++) {
-            const a = p.getX(i);
-            const c = p.getZ(i);
-            const n = fbm2(a * 6 + x, c * 6 + p.getY(i) * 5, 3, 0, 4) - 0.5;
-            p.setXYZ(i, a * (1 + n * 0.3), Math.max(0, p.getY(i) * 0.62 * (1 + n * 0.9)), c * (1 + n * 0.3));
+        const lumps = [new THREE.ConeGeometry(r * 1.05, r * 0.52, 16, 1, true).translate(0, r * 0.26, 0).toNonIndexed()];
+        const n = tier === 'low' ? 90 : 420;
+        for (let i = 0; i < n; i++) {
+            // ângulo de repouso do carvão, ~30°; os pedaços maiores rolam para a base
+            const k = Math.sqrt(rnd());
+            const a = rnd() * Math.PI * 2;
+            const s = 0.045 + 0.06 * k * rnd() + (tier === 'low' ? 0.06 : 0);
+            const g = new THREE.IcosahedronGeometry(s, 0).scale(1, 0.7 + rnd() * 0.3, 0.7 + rnd() * 0.4).rotateY(rnd() * 6).rotateX(rnd() * 3);
+            lumps.push(g.translate(Math.cos(a) * r * k * 1.12, Math.max(s * 0.4, r * 0.54 * (1 - k)), Math.sin(a) * r * k * 1.12));
         }
-        const f = g.toNonIndexed();
-        f.computeVertexNormals();
-        bt.add('iron', f.translate(x, Y, z), 0x17171a);
+        bt.add('iron', merge(lumps).translate(x, Y, z), 0x1b1b1f);
         bt.add('wood', bar(P(x + r * 0.7, Y + 0.1, z), P(x + r * 0.2, Y + 1.25, z + 0.35), 0.02, 5), 0x9a7c56, 1);
     }
 }

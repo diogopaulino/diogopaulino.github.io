@@ -10,11 +10,12 @@
  *   2 = janela desenhada na parede; 3 = bloco com telhado.
  */
 import * as THREE from 'three';
-import { seeded, smoothstep } from '../../shared/gfx/core.js';
+import { seeded } from '../../shared/gfx/core.js';
 import { createPalmKit, createTreeKit, instanceKit } from '../../shared/gfx/flora.js';
 import { LAYOUT } from './config.js';
 import { landHeight } from './world.js';
-import { Builder, Frame, Units, UNITS, SIGNS, cityMats, glassGeometry, lin, sheetUV, signUV, tone, wallShade } from './facade.js';
+import { Builder, Frame, Units, UNITS, cityMats, glassGeometry, lin, sheetUV, signUV, tone } from './facade.js';
+import { createFlag } from './flag.js';
 import { createStreets } from './street.js';
 import { buildStation } from './station.js';
 
@@ -121,7 +122,7 @@ export function createCity(ctx, world) {
         }
     };
     const FLIP = new THREE.Matrix4().makeRotationY(0);
-    const balcony = (f, u0, u1, y, rnd) => {
+    const balcony = (f, u0, u1, y) => {
         const p = 0.62;
         f.box('ashlar', u0 - 0.12, u1 + 0.12, y - 0.14, y, 0, p, GRANITE, 0.95);
         for (const u of [u0 + 0.1, u1 - 0.1]) f.mould('ashlar', u - 0.08, u + 0.08, [[0, y - 0.62], [0.12, y - 0.56], [0.16, y - 0.36], [0.44, y - 0.2], [0.44, y - 0.14], [0, y - 0.14]], GRANITE, 0.85);
@@ -131,7 +132,6 @@ export function createCity(ctx, world) {
         b.quad('grade', f.at(u0, y, wq), f.at(u1, y, wq), f.at(u1, y + h, wq), f.at(u0, y + h, wq), [[u0, 0], [u1, 0], [u1, 1], [u0, 1]], iron);
         for (const u of [u0, u1]) b.quad('grade', f.at(u, y, 0), f.at(u, y, wq), f.at(u, y + h, wq), f.at(u, y + h, 0), [[0, 0], [wq, 0], [wq, 1], [0, 1]], iron);
         f.box('iron', u0 - 0.02, u1 + 0.02, y + h, y + h + 0.045, wq - 0.03, wq + 0.03, iron);
-        void rnd;
     };
     const cornice = (f, W, y, color, big = 1) => {
         const s = 0.3 * big;
@@ -226,8 +226,8 @@ export function createCity(ctx, world) {
                 } else if (!o.arch) f.box(stoneKey, o.u - o.w / 2 - 0.12, o.u + o.w / 2 + 0.12, o.y + o.h, o.y + o.h + 0.16, 0, 0.05, stone);
             }
             if (fl > 0 && bal) {
-                if (every === 1 && n < 5 && rnd() < 0.45) balcony(f, at(0) - 0.8, at(n - 1) + 0.8, y + 0.1, rnd);
-                else for (const o of list) if (o.french) balcony(f, o.u - o.w / 2 - 0.28, o.u + o.w / 2 + 0.28, y + 0.1, rnd);
+                if (every === 1 && n < 5 && rnd() < 0.45) balcony(f, at(0) - 0.8, at(n - 1) + 0.8, y + 0.1);
+                else for (const o of list) if (o.french) balcony(f, o.u - o.w / 2 - 0.28, o.u + o.w / 2 + 0.28, y + 0.1);
             }
             if (fl > 0 && lod === 0) f.mould('plasterClean', 0, W, [[0, y - 0.14], [0.08, y - 0.1], [0.12, y - 0.02], [0.12, y + 0.05], [0, y + 0.08]], trim);
             y = y1;
@@ -431,7 +431,7 @@ export function createCity(ctx, world) {
     alfandega();
     matriz();
     monteSerrat();
-    const clock = buildStation({ ctx, b, units, group, mats, fill, surround: null, balcony, cornice, sign, tone, trees });
+    const clock = buildStation({ ctx, b, units, group, mats, fill, cornice, sign, hip });
 
     // ---------- Alfândega (P07) ----------
     function alfandega() {
@@ -566,7 +566,6 @@ export function createCity(ctx, world) {
             cross(f, u0 + 3, 25, -3, 1.6);
         }
         // nave, sacristia e telhado
-        const nave = new Frame(b, X0 + 6, Y + 0.5, Zc - 7, -1, 0);
         for (const [z, nz] of [[Zc - 8, -1], [Zc + 8, 1]]) {
             const fr = nz < 0 ? new Frame(b, X0 + 36, Y + 0.5, z, 0, -1) : new Frame(b, X0 + 6, Y + 0.5, z, 0, 1);
             const list = [3, 8.5, 14, 19.5, 25].map((u) => ({ u, w: 1.3, y: 6.4, h: 1.9, arch: 0.65 }));
@@ -579,7 +578,6 @@ export function createCity(ctx, world) {
         gable(rf, 33, 16, 11.4, 4.6, { key: 'roofOld', color: lin(0xf0e2d4), over: 0.5, segs: 4, rnd });
         const g = new Frame(b, X0 + 36, Y + 0.5, Zc + 8, 1, 0);
         b.tri('plasterClean', g.at(0, 11.4), g.at(16, 11.4), g.at(8, 16), [[0, 0], [16, 0], [8, 4.6]], w);
-        void nave;
         // adro com degraus
         for (let i = 0; i < 3; i++) b.box('ashlar', X0 - 5 + i * 0.4, X0, Y, Y + 0.17 * (i + 1), Zc - 12 + i * 0.4, Zc + 12 - i * 0.4, GRANITE);
 
@@ -672,7 +670,7 @@ export function createCity(ctx, world) {
         }
     }
 
-    const streets = createStreets({ ctx, world, b, units, group, mats, blocks, palms, trees, bench, sign, awning, frame: (...a) => new Frame(b, ...a) });
+    const streets = createStreets({ ctx, b, group, mats, blocks, sign });
 
     b.build(group, { name: 'cidade', noCast: ['street', 'earth', 'sheet', 'glass', 'dark', 'rock', 'signs'] });
 
@@ -684,17 +682,16 @@ export function createCity(ctx, world) {
         glass: { geometry: glassGeometry(), material: mats.glass },
         vase: { geometry: lathe([[0.16, 0], [0.16, 0.08], [0.07, 0.14], [0.09, 0.22], [0.22, 0.42], [0.24, 0.62], [0.17, 0.7], [0.2, 0.76], [0, 0.78]], 8), material: mats.plasterClean, cast: true },
         pinha: { geometry: lathe([[0.17, 0], [0.17, 0.1], [0.08, 0.16], [0.17, 0.32], [0.19, 0.46], [0.12, 0.66], [0, 0.82]], 8), material: mats.plasterClean, cast: true },
-        balaustre: { geometry: lathe([[0.08, 0], [0.05, 0.1], [0.09, 0.28], [0.045, 0.5], [0.08, 0.75]], 6), material: mats.plasterClean },
-        ...streets.defs
+        balaustre: { geometry: lathe([[0.08, 0], [0.05, 0.1], [0.09, 0.28], [0.045, 0.5], [0.08, 0.75]], 6), material: mats.plasterClean }
     });
     if (palms.length) group.add(instanceKit(createPalmKit({ kind: 'imperial', seed: 3 }), palms));
     if (trees.length) group.add(instanceKit(createTreeKit({ kind: 'round', seed: 8 }), low ? trees.filter((_, i) => i % 3 === 0) : trees, { castShadow: !low }));
 
-    const banners = flags.map((p) => createFlag(group, p));
+    const banners = flags.map((p) => createFlag(group, p, { kind: 'brasil', w: 2.2, h: 1.5, yaw: -0.9 }));
     return {
         update(t, dt, camera) {
-            streets.update(t, dt, camera);
-            clock?.update?.(t);
+            streets.update(t);
+            clock.update(t);
             for (const f of banners) f(t);
         }
     };
@@ -708,38 +705,3 @@ function doubleSided(m) {
     c.customProgramCacheKey = m.customProgramCacheKey;
     return c;
 }
-
-/** Bandeira brasileira de 1889: pano 2,2 × 1,5 m, onda que cresce da tralha à ponta. */
-function createFlag(parent, [x, y, z]) {
-    const c = document.createElement('canvas');
-    c.width = 256;
-    c.height = 180;
-    const g = c.getContext('2d');
-    g.fillStyle = '#1f6b3a'; g.fillRect(0, 0, 256, 180);
-    g.fillStyle = '#d9b02c'; g.beginPath(); g.moveTo(24, 90); g.lineTo(128, 18); g.lineTo(232, 90); g.lineTo(128, 162); g.fill();
-    g.fillStyle = '#22386e'; g.beginPath(); g.arc(128, 90, 42, 0, 7); g.fill();
-    g.strokeStyle = '#e8e4d6'; g.lineWidth = 7; g.beginPath(); g.arc(112, 176, 88, -1.9, -1.02); g.stroke();
-    const map = new THREE.CanvasTexture(c);
-    map.colorSpace = THREE.SRGBColorSpace;
-    const geo = new THREE.PlaneGeometry(2.2, 1.5, 12, 4).translate(1.1, -0.75, 0);
-    const rest = geo.attributes.position.array.slice();
-    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map, side: THREE.DoubleSide, roughness: 0.85 }));
-    m.position.set(x, y, z);
-    m.rotation.y = -0.9;
-    m.castShadow = true;
-    parent.add(m);
-    return (t) => {
-        const p = geo.attributes.position;
-        for (let i = 0; i < p.count; i++) {
-            const u = rest[i * 3], v = rest[i * 3 + 1], k = u / 2.2;
-            const w = Math.sin(u * 3.1 - t * 5.2 + v * 0.8) * 0.16 * k + Math.sin(u * 1.3 - t * 2.3) * 0.2 * k;
-            p.setXYZ(i, u * 0.96, v - k * k * 0.32 + Math.sin(u * 2 - t * 3) * 0.04 * k, w);
-        }
-        p.needsUpdate = true;
-        geo.computeVertexNormals();
-    };
-}
-
-void smoothstep;
-void wallShade;
-void SIGNS;
