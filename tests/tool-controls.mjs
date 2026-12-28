@@ -463,16 +463,6 @@ export async function checkTools(lab, evaluate, waitFor, reload) {
             return [blocked, merged - start, undo - start, count() - start];
         })()`), [true, 0, 1, 0]);
     }
-    if (lab === 'snake' || lab === 'tetris') {
-        const snake = lab === 'snake';
-        const start = snake ? '#startScreen [data-action=start]' : '#overlayGo';
-        const resume = snake ? '#pauseScreen [data-action=resume]' : '#overlayGo';
-        await evaluate(`document.querySelector('${start}').click();
-            document.body.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', code:'Escape', bubbles:true}))`);
-        assert.ok(await evaluate(`document.querySelector('${resume}').matches(':focus')`));
-        await evaluate(`document.querySelector('${resume}').click()`);
-        assert.ok(await evaluate(`!document.querySelector('${resume}').offsetHeight`));
-    }
     if (lab === 'piano') {
         const played = await evaluate(`(() => {
             const key = code => window.dispatchEvent(new KeyboardEvent('keydown', { code }));

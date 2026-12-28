@@ -282,7 +282,7 @@ O indicador calcula a potência necessária para sustentar a nave conforme a mas
 |---|---|
 | [![Lunar Lander antes](../.github/comparativos/revisao-46/lander-antes.webp)](../.github/comparativos/revisao-46/lander-antes.webp) | [![Lunar Lander depois](../.github/comparativos/revisao-46/lander-depois.webp)](../.github/comparativos/revisao-46/lander-depois.webp) |
 
-### [Retro Snake](../labs/snake/)
+### Retro Snake
 
 Mata em camadas, console verde-menta e mascote de pixels. Os portais ou as faixas de perigo aparecem na aproximação das bordas conforme o modo.
 
@@ -302,7 +302,7 @@ Cinco abates sem perder vida rendem um bônus. O painel acompanha a série e a c
 |---|---|
 | [![Neon Invaders antes](../.github/comparativos/revisao-46/space-shooter-antes.webp)](../.github/comparativos/revisao-46/space-shooter-antes.webp) | [![Neon Invaders depois](../.github/comparativos/revisao-46/space-shooter-depois.webp)](../.github/comparativos/revisao-46/space-shooter-depois.webp) |
 
-### [Tetris 90s](../labs/tetris/)
+### Tetris 90s
 
 Porto em pixel art ao entardecer com guindastes e reflexos na água. Carcaça violeta, LCD âmbar e faixas de tempo e progresso.
 

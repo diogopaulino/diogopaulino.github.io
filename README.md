@@ -79,8 +79,7 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 | 🚀 **[Lunar Lander](https://diogopaulino.com.br/labs/lander/)** | Pouse o Módulo Lunar da Apollo com física real — 1,62 m/s², motor de 45 kN e propelente em kg |
 | 🏃 **[Jungle Run](https://diogopaulino.com.br/labs/jungle-run/)** | Aventura à moda de Pitfall!: 255 telas, túneis e 32 tesouros |
 | 🌌 **[Neon Invaders](https://diogopaulino.com.br/labs/space-shooter/)** | Arcade cyberpunk neon |
-| 🧱 **[Tetris 90s](https://diogopaulino.com.br/labs/tetris/)** | Clássico estilo Game Boy com regras modernas — SRS, hold, sombra e T-spin |
-| 🐍 **[Retro Snake](https://diogopaulino.com.br/labs/snake/)** | Cobrinha Nokia 3310 |
+| 🎮 **[Game Boy](https://diogopaulino.com.br/labs/game-boy/)** | Réplica 3D do aparelho de 1989 com sete cartuchos para trocar: Tetris, Snake, Pula Zeca, Turbo GP, Come-Come, Tijolada e Invasores |
 | 💣 **[Campo Minado 95](https://diogopaulino.com.br/labs/minesweeper/)** | Visual Windows 95 autêntico |
 | 🐣 **[Dino de Bolso](https://diogopaulino.com.br/labs/tamagotchi/)** | Chaveiro virtual com cinco teclas, visor LCD e três caminhos de evolução |
 

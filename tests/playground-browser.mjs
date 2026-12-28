@@ -19,8 +19,7 @@ assert.ok(['entry', 'scene', 'tablet'].includes(mode), 'CAPTURE_MODE inválido')
 const viewports = mode === 'scene' ? [[1280, 800]] : mode === 'tablet' ? [[820, 1180]] : [[375, 667], [390, 844], [667, 375], [1280, 800]];
 const adventures = ['jornada-do-anel', 'joao-e-o-pe-de-feijao', 'menina-da-lanterna'];
 const touchTargets = {
-    snake: ['#startScreen button, .controls-area button', 11],
-    tetris: ['#overlay button:not([hidden]), .controls button', 12],
+    'game-boy': ['header button.acao, #som button', 5],
     tamagotchi: ['.side-key, .bottom-key', 5],
     lander: ['#btnNewGame, #btnPause', 2],
     minesweeper: ['#noguess-toggle', 1]

@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#6b4a35">
+    <title>Game Boy — sete cartuchos para trocar e jogar | Diogo Paulino</title>
+    <meta name="description" content="Um Game Boy de 1989 em 3D sobre a mesa: encaixe o cartucho, ligue a chave e jogue Tetris, Snake, plataforma, corrida e outros clássicos. Vire o aparelho e veja as costas.">
+    <link rel="canonical" href="https://diogopaulino.com.br/labs/game-boy/">
+    <meta name="author" content="Diogo Paulino">
+    <meta name="robots" content="index, follow">
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/labs/marks/game-boy.svg">
+    <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/game-boy.jpg">
+    <meta property="og:image:alt" content="Game Boy cinza sobre uma mesa de madeira, com sete cartuchos coloridos ao lado">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="800">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:locale" content="pt_BR">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Diogo Paulino · Labs">
+    <meta property="og:url" content="https://diogopaulino.com.br/labs/game-boy/">
+    <meta property="og:title" content="Game Boy — sete cartuchos para trocar e jogar | Diogo Paulino">
+    <meta property="og:description" content="Um Game Boy de 1989 em 3D sobre a mesa: encaixe o cartucho, ligue a chave e jogue Tetris, Snake, plataforma, corrida e outros clássicos. Vire o aparelho e veja as costas.">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Game Boy — sete cartuchos para trocar e jogar | Diogo Paulino">
+    <meta name="twitter:description" content="Um Game Boy de 1989 em 3D sobre a mesa: encaixe o cartucho, ligue a chave e jogue Tetris, Snake, plataforma, corrida e outros clássicos. Vire o aparelho e veja as costas.">
+    <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/game-boy.jpg">
+    <meta name="twitter:image:alt" content="Game Boy cinza sobre uma mesa de madeira, com sete cartuchos coloridos ao lado">
+    <link rel="stylesheet" href="/assets/css/tokens.css">
+    <link rel="stylesheet" href="/labs/shared.css?v=22">
+    <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
+    <link rel="stylesheet" href="/assets/fonts/oxanium/font.css">
+    <link rel="stylesheet" href="/assets/fonts/titan-one/font.css">
+    <link rel="stylesheet" href="/assets/fonts/audiowide/font.css">
+    <link rel="stylesheet" href="/assets/fonts/press-start-2p/font.css">
+    <link rel="stylesheet" href="style.css?v=1">
+    <script type="importmap">
+    { "imports": { "three": "/labs/shared/vendor/three-0.185.1/build/three.module.min.js" } }
+    </script>
+    <link rel="modulepreload" href="/labs/shared/vendor/three-0.185.1/build/three.module.min.js">
+    <link rel="modulepreload" href="/labs/shared/vendor/three-0.185.1/build/three.core.min.js">
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebApplication",
+          "name": "Game Boy",
+          "url": "https://diogopaulino.com.br/labs/game-boy/",
+          "description": "Um Game Boy de 1989 em 3D sobre a mesa: encaixe o cartucho, ligue a chave e jogue Tetris, Snake, plataforma, corrida e outros clássicos. Vire o aparelho e veja as costas.",
+          "applicationCategory": "GameApplication",
+          "operatingSystem": "Any",
+          "inLanguage": "pt-BR",
+          "isAccessibleForFree": true,
+          "author": {
+            "@type": "Person",
+            "name": "Diogo Paulino",
+            "url": "https://diogopaulino.com.br/"
+          },
+          "image": "https://diogopaulino.com.br/labs/previews/full/game-boy.jpg"
+        },
+        {
+          "@type": "BreadcrumbList",
+          "itemListElement": [
+            {
+              "@type": "ListItem",
+              "position": 1,
+              "name": "Diogo Paulino",
+              "item": "https://diogopaulino.com.br/"
+            },
+            {
+              "@type": "ListItem",
+              "position": 2,
+              "name": "Labs",
+              "item": "https://diogopaulino.com.br/labs/"
+            },
+            {
+              "@type": "ListItem",
+              "position": 3,
+              "name": "Game Boy",
+              "item": "https://diogopaulino.com.br/labs/game-boy/"
+            }
+          ]
+        }
+      ]
+    }
+    </script>
+</head>
+
+<body>
+    <header data-lab-header data-fullscreen data-title="Game Boy">
+        <template data-slot="actions">
+            <button type="button" class="lab-icon-btn acao" id="btnCartuchos" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h12.5L19 4.5V21H5z"/><path d="M8 8h8v7H8z"/><path d="M9 18h6"/></svg><span>Cartuchos</span></button>
+            <button type="button" class="lab-icon-btn acao" id="btnVirar"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 4 0 1 1-4-3.5"/><path d="M16 5v3.6h-3.6"/></svg><span>Virar</span></button>
+            <button type="button" class="lab-icon-btn acao" id="btnTela" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 14v-3M8 14h3M16 8v3M16 8h-3"/><path d="M9 21h6"/></svg><span>Tela maior</span></button>
+            <button type="button" class="lab-icon-btn acao" id="btnManual" aria-label="Manual e ajustes" title="Manual e ajustes" aria-expanded="false" aria-controls="manual"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 4 5v13.5c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5V20"/></svg><span>Manual</span></button>
+            <span id="som"></span>
+        </template>
+    </header>
+
+    <main>
+        <div id="palco">
+            <canvas id="mesa" role="img" aria-label="Game Boy sobre a mesa, com os cartuchos ao lado"></canvas>
+        </div>
+        <button type="button" id="convite" hidden><span class="so-largo">ESCOLHA UM CARTUCHO</span><span class="so-estreito">TOQUE PARA ESCOLHER UM CARTUCHO</span></button>
+
+        <div id="comandos" role="group" aria-label="Botões do aparelho">
+            <button type="button" data-b="up"><span class="sr-only">Cima</span></button>
+            <button type="button" data-b="down"><span class="sr-only">Baixo</span></button>
+            <button type="button" data-b="left"><span class="sr-only">Esquerda</span></button>
+            <button type="button" data-b="right"><span class="sr-only">Direita</span></button>
+            <button type="button" data-b="a"><span class="sr-only">Botão A</span></button>
+            <button type="button" data-b="b"><span class="sr-only">Botão B</span></button>
+            <button type="button" data-b="select"><span class="sr-only">Select</span></button>
+            <button type="button" data-b="start"><span class="sr-only">Start</span></button>
+            <button type="button" data-b="chave"><span class="sr-only">Ligar ou desligar</span></button>
+        </div>
+
+        <div id="cartuchos" role="group" aria-label="Cartuchos"></div>
+
+        <div id="pads" role="group" aria-label="Comandos de toque">
+            <div class="pad-cruz" aria-hidden="true">
+                <svg viewBox="0 0 100 100">
+                    <defs>
+                        <linearGradient id="cz" x1=".2" y1="0" x2=".8" y2="1"><stop stop-color="#3d4043"/><stop offset=".5" stop-color="#282a2c"/><stop offset="1" stop-color="#1b1d1f"/></linearGradient>
+                        <linearGradient id="bz" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#85898d"/><stop offset=".3" stop-color="#3a3d40"/><stop offset="1" stop-color="#0d0e0f"/></linearGradient>
+                        <radialGradient id="mz" cx=".5" cy=".82" r=".8"><stop stop-color="#4d5053"/><stop offset=".55" stop-color="#222426"/><stop offset="1" stop-color="#121314"/></radialGradient>
+                    </defs>
+                    <path d="M37 9.5Q37 7 39.5 7H60.5Q63 7 63 9.5V37H90.5Q93 37 93 39.5V60.5Q93 63 90.5 63H63V90.5Q63 93 60.5 93H39.5Q37 93 37 90.5V63H9.500Q7 63 7 60.5V39.5Q7 37 9.5 37H37Z" fill="url(#cz)" stroke="url(#bz)" stroke-width="1.6"/>
+                    <circle cx="50" cy="50" r="9" fill="url(#mz)" stroke="#111213" stroke-width=".7"/>
+                </svg>
+                <i class="luz" data-b="up"></i><i class="luz" data-b="down"></i><i class="luz" data-b="left"></i><i class="luz" data-b="right"></i>
+            </div>
+            <div class="pad-ab">
+                <button type="button" class="redondo" data-b="b" aria-label="B"><span>B</span></button>
+                <button type="button" class="redondo" data-b="a" aria-label="A"><span>A</span></button>
+            </div>
+            <button type="button" class="pilula" data-b="select" aria-label="Select"><span>SELECT</span></button>
+            <button type="button" class="pilula" data-b="start" aria-label="Start"><span>START</span></button>
+        </div>
+
+        <aside id="manual" class="vazio" aria-labelledby="jogoNome">
+            <div class="capa">
+                <p>Manual de instruções</p>
+                <button type="button" id="fechaManual" aria-label="Fechar manual">✕</button>
+            </div>
+            <div class="folhas">
+                <div class="titulo">
+                    <h2 id="jogoNome">Game Boy</h2>
+                    <p class="recorde">Recorde <output id="jogoRecorde">0</output></p>
+                </div>
+                <p id="jogoTexto">Sete cartuchos na mesa. Encaixe um e jogue.</p>
+                <div class="de-jogo">
+                    <dl id="jogoComandos"></dl>
+                    <p id="jogoTeclas" class="fino so-teclado"></p>
+                    <div id="jogoModos" role="group" aria-label="Dificuldade"></div>
+                    <div class="acoes">
+                        <button type="button" id="btnPausa" class="cheio">Jogar</button>
+                        <button type="button" id="btnRecomeca">Recomeçar</button>
+                    </div>
+                </div>
+                <div class="de-abertura">
+                    <dl>
+                        <div class="so-teclado"><dt><b class="tecla-seta">✚</b></dt><dd>setas ou WASD</dd></div>
+                        <div class="so-teclado"><dt><b class="tecla-redonda">A</b></dt><dd>X ou espaço</dd></div>
+                        <div class="so-teclado"><dt><b class="tecla-redonda">B</b></dt><dd>Z</dd></div>
+                        <div class="so-teclado"><dt><b class="tecla-pilula">Start</b></dt><dd>Enter</dd></div>
+                        <div class="so-teclado"><dt><b class="tecla-pilula">Select</b></dt><dd>Shift</dd></div>
+                    </dl>
+                    <p class="fino">Os botões do aparelho funcionam com o mouse e com o dedo. Arraste o plástico para girar e ver as costas.</p>
+                </div>
+                <details>
+                    <summary>Ajustes</summary>
+                    <label class="linha">Volume <input type="range" id="volume" min="0" max="100"></label>
+                    <label class="linha">Contraste <input type="range" id="contraste" min="0" max="100"></label>
+                    <label class="linha marca"><input type="checkbox" id="musica"> Música</label>
+                    <fieldset id="ajustesTetris" hidden>
+                        <legend>Tetris</legend>
+                        <label class="linha"><span>Atraso até repetir <output id="dasValor"></output></span><input type="range" id="das" min="50" max="300" step="1"></label>
+                        <label class="linha"><span>Intervalo da repetição <output id="arrValor"></output></span><input type="range" id="arr" min="0" max="100" step="1"></label>
+                        <label class="linha">Queda suave
+                            <select id="sdf"><option value="5">5×</option><option value="10">10×</option><option value="20">20×</option><option value="40">40×</option><option value="0">na hora</option></select>
+                        </label>
+                        <label class="linha marca"><input type="checkbox" id="fantasma"> Sombra da peça</label>
+                        <label class="linha marca"><input type="checkbox" id="vibracao"> Vibração no celular</label>
+                        <button type="button" id="padrao">Voltar ao padrão</button>
+                    </fieldset>
+                </details>
+                <div id="extras"></div>
+                <footer data-lab-footer data-home-href="/"></footer>
+            </div>
+        </aside>
+        <div id="veu"></div>
+        <p id="aviso" class="sr-only" role="status"></p>
+        <div id="carregando" role="status"><i></i>Arrumando a mesa</div>
+    </main>
+
+    <script src="/labs/shared.js?v=22" defer></script>
+    <script src="/labs/shared/controls.js?v=1" defer></script>
+    <script type="module" src="src/main.js?v=1"></script>
+</body>
+
+</html>
