@@ -679,7 +679,7 @@ function drawVoyage(dt) {
     const cam = voyage.camera;
     frameLens(cam);
     voyage.ship.shared.uPixel.value = 2 * Math.tan(cam.fov * Math.PI / 360) / renderer.domElement.height;
-    voyage.sea.renderReflection(cam, [voyage.sky.dome, voyage.stars.pts]);
+    voyage.sea.renderReflection(cam, voyage.unmirrored());
     // a pé, o olho se acostuma com a sombra do passeio coberto
     const shade = state.world === 'room' && state.area === 'promenade' ? 2.4 : 1;
     lens.eye += (shade - lens.eye) * (1 - Math.exp(-dt * 1.6));

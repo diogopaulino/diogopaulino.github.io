@@ -255,7 +255,11 @@ export async function createVoyage(renderer, opts) {
         show('queenstown', at(11, 10, 30), at(11, 15), 0, 0);
     }
 
-    return { dock, visit, scene, camera, sky, sea, ship, people, sun, state, update, berg, field, ice: frozen, crash, rockets, breakup, halos, stars, renderer, software, dispose() { sea.dispose(); sky.dispose(); } };
+    const dry = [sky.dome, stars.pts];
+    /** Fora do reflexo: o céu, que já vem do mapa dele, e o que o cais esconde da água. */
+    const unmirrored = () => harbour?.dry.length ? [...dry, ...harbour.dry] : dry;
+
+    return { dock, visit, unmirrored, scene, camera, sky, sea, ship, people, sun, state, update, berg, field, ice: frozen, crash, rockets, breakup, halos, stars, renderer, software, dispose() { sea.dispose(); sky.dispose(); } };
 }
 
 /** Costas: faixas de colinas a 1,5–6 km. A forma vem daqui; pasto, sebes, bosque e rocha, do material. */

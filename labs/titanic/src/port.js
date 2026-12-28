@@ -146,12 +146,19 @@ export function createPort(root, scene, pixel, air) {
 
     return {
         quay, tugs: g.tugs, carpathia: g.carpathia,
+        /** O que fica fora do reflexo na água. */
+        dry: [],
         /** Docas e cidade: arquivo à parte, chega depois do cais. lite: sem fios, galhos e ferragens distantes. */
         async town(root, lite) {
             if (lite) for (const c of [...root.children]) if (/__line$|^(west|south)__fit$/.test(c.name)) root.remove(c);
             sort(root);
             await painted(mats);
-            for (const k of ['town', 'north', 'west', 'south']) if (g[k]) { quay.add(g[k]); if (k !== 'town') g[k].traverse((o) => { o.castShadow = false; }); }
+            for (const k of ['town', 'north', 'west', 'south']) if (g[k]) {
+                quay.add(g[k]);
+                g[k].traverse((o) => { if (k !== 'town' || /__(fit|line)$/.test(o.name)) o.castShadow = false; });
+                // o galpão tapa a cidade no espelho da doca, e as miudezas do outro lado somem nas ondas
+                if (k === 'town') this.dry.push(g[k]); else g[k].traverse((o) => { if (/__(fit|line)$/.test(o.name)) this.dry.push(o); });
+            }
         },
         /** Metros já andados pelo navio desde o cais. */
         run: (T) => (T < 0 ? 0 : T < 420 ? T * T * .0022 : 388 + (T - 420) * 3.4),

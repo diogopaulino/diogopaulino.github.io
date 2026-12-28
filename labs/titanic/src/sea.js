@@ -305,7 +305,9 @@ export function createSea(renderer, scene, sky, { reflect = true, size = 1024, s
         renderer.setRenderTarget(rt);
         renderer.setClearColor(clear, 0);
         renderer.clear();
+        renderer.shadowMap.autoUpdate = false;                       // o reflexo usa a sombra do quadro anterior: refazer o mapa dobraria o custo
         renderer.render(scene, vcam);
+        renderer.shadowMap.autoUpdate = true;
         renderer.setRenderTarget(prev);
         renderer.setClearColor(old, a);
         mesh.visible = true;
