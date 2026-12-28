@@ -40,7 +40,7 @@ test('o toque libera o contexto criado suspenso e o interrompido pelo sistema', 
     const { window } = load();
     const ctx = new window.AudioContext();
     assert.ok(ctx instanceof FakeContext && ctx instanceof window.AudioContext);
-    window.dispatchEvent(new Event('touchend'));
+    window.dispatchEvent(Object.assign(new Event('touchend'), { changedTouches: [] }));
     assert.equal(ctx.state, 'running');
     ctx.go('interrupted');
     window.dispatchEvent(new Event('click'));
@@ -56,7 +56,7 @@ test('voltar para a aba retoma o interrompido e respeita a pausa do lab', () => 
     document.dispatchEvent(new Event('visibilitychange'));
     assert.equal(ctx.state, 'running');
     ctx.go('suspended');
-    window.dispatchEvent(new Event('touchend'));
+    window.dispatchEvent(Object.assign(new Event('touchend'), { changedTouches: [] }));
     document.dispatchEvent(new Event('visibilitychange'));
     assert.equal(ctx.state, 'suspended');
 });
