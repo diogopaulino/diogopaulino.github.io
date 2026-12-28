@@ -6,7 +6,7 @@ import { align, average, convolve, deconvolve, makeSweep, match, resample } from
 import { readWav, writeWav } from '../ir/wav.js';
 import * as library from '../ir/library.js';
 import { LAYER_COLORS, NAMES, createGraph } from './graph.js';
-import { $, $$, button, dialog, download, el, field, fill, guard, icon, iconButton, pickFile, pt, segmented, select, slider, slug, toast } from './dom.js';
+import { $, $$, button, dialog, download, el, field, fill, fold, guard, icon, iconButton, pickFile, pt, segmented, select, slider, slug, toast } from './dom.js';
 import { audio, boot, closeInput, decode, on, openInput, send, useIr } from '../audio.js';
 
 const ART = new URL('../assets/ir/', import.meta.url), clone = v => structuredClone(v);
@@ -16,29 +16,37 @@ const DIST = [0, 100], toDist = t => DIST[1] * Math.pow(t, 2), fromDist = d => M
 
 export function createIrLab({ root, state, commit, offline }) {
     const cache = new Map();
-    let work = clone(FACTORY['4x12-verde']), chosen = 0, saved = null, before = null, comparing = false, current = null, past = [], future = [], mark = '', band = 1, own = [];
+    let work = clone(FACTORY['4x12-verde']), chosen = 0, saved = null, before = null, comparing = false, current = null, mark = '', band = 1, own = [];
     const rate = () => audio.context?.sampleRate || 48000;
 
     const canvas = el('canvas', { class: 'graph', role: 'img', 'aria-label': 'Resposta de frequência da IR' });
     const graph = createGraph({ canvas, analyser: () => audio.analyser, changed: (i, value) => { band = i; if (value) quick(); paintBand(); }, done: () => remember() });
-    const shelf = el('div', { class: 'ir-shelf' }), tabs = el('div', { class: 'layer-tabs', role: 'tablist', 'aria-label': 'Camadas da IR' }), editor = el('div', { class: 'layer-editor' }), bandBox = el('div', { class: 'band-box' }), finish = el('div', { class: 'finish' });
-    const name = el('input', { class: 'ir-name', 'aria-label': 'Nome da IR', maxLength: 40, onchange: () => { work.name = name.value.trim() || 'Minha IR'; remember(); } });
-    const undo = iconButton('undo', 'Desfazer', { onclick: () => travel(past, future) }), redo = iconButton('redo', 'Refazer', { onclick: () => travel(future, past) });
-    const compare = button('A/B', { 'aria-pressed': 'false', title: 'Comparar com a IR de antes de editar', onclick: () => { comparing = !comparing; compare.setAttribute('aria-pressed', String(comparing)); compare.lastChild.textContent = comparing ? 'Ouvindo A' : 'A/B'; play(); } });
+    const tabs = el('div', { class: 'layer-tabs', role: 'tablist', 'aria-label': 'Microfones da IR' }), editor = el('div', { class: 'layer-editor' }), bandBox = el('div', { class: 'band-box' }), finish = el('div', { class: 'finish' });
+    const chooser = select([], '', v => {
+        const [kind, id] = v.split(':'), mine = own.find(o => o.id === id);
+        if (kind === 'fabrica') { state().ir = { factory: id }; commit(true); open(FACTORY[id], { factory: id }); } else if (mine) { state().ir = { project: clone(mine.project) }; commit(true); open(mine.project, { id }); }
+    }, { 'aria-label': 'Caixa ou IR' });
+    const compare = button('Ouvir original', { 'aria-pressed': 'false', title: 'Compara com a IR de antes de editar', onclick: () => { comparing = !comparing; showCompare(); play(); } });
     const power = button('Caixa ligada', { onclick: () => { state().cab.on = !state().cab.on; commit(true); sync(); } });
+    const save = button('Salvar', { onclick: () => storing() }, 'check'), erase = iconButton('trash', 'Apagar esta IR', { onclick: guard(async () => { const id = saved.id; await library.removeProject(id); own = own.filter(o => o.id !== id); saved = null; buttons(); chips(); toast('IR apagada deste navegador.'); }) });
+    const hint = el('p', { class: 'note' }, 'Arraste os pontos para equalizar.');
 
     root.append(
-        el('div', { class: 'ir-top' }, el('div', { class: 'row grow' }, name, undo, redo, compare), el('div', { class: 'row' }, power,
-            button('Salvar', { onclick: () => store() }, 'check'), button('Exportar', { onclick: () => exporting() }, 'save'))),
-        shelf,
+        el('div', { class: 'ir-top' }, el('div', { class: 'row grow' }, chooser, erase, save, compare), el('div', { class: 'row' }, power,
+            button('Exportar', { onclick: () => exporting() }, 'save'), button('Criar IR', { onclick: () => creating() }, 'plus'))),
         el('div', { class: 'ir-grid' },
-            el('section', { class: 'card', 'aria-label': 'Camadas' }, tabs, editor),
-            el('section', { class: 'card', 'aria-label': 'Análise e equalização' },
-                el('div', { class: 'row between' }, segmented('Gráfico', [['freq', 'Frequência'], ['tempo', 'Impulso'], ['cascata', 'Cascata']], 'freq', v => { graph.view(v); bandBox.hidden = v !== 'freq'; }), el('span', { class: 'ir-info' })), canvas, bandBox, finish)),
-        el('section', { class: 'card tools', 'aria-label': 'Criar a partir de áudio' },
-            el('button', { type: 'button', class: 'tool', onclick: guard(() => importing()) }, icon('upload', 24), el('strong', {}, 'Abrir WAV'), el('span', {}, 'Use IRs que você já tem. Também dá para soltar o arquivo aqui.')),
-            el('button', { type: 'button', class: 'tool', onclick: () => capturing() }, icon('mic', 24), el('strong', {}, 'Medir uma caixa'), el('span', {}, 'Toca uma varredura no seu amplificador e grava com o microfone.')),
-            el('button', { type: 'button', class: 'tool', onclick: () => matching() }, icon('target', 24), el('strong', {}, 'Copiar um timbre'), el('span', {}, 'Compara com uma gravação sua e cria a IR que falta.'))));
+            el('section', { class: 'card', 'aria-label': 'Microfones' }, tabs, editor),
+            el('section', { class: 'card', 'aria-label': 'Som da caixa' }, canvas, hint,
+                fold('eq', 'Equalizador em números', bandBox),
+                fold('acabamento', 'Duração, fase e gráficos', el('div', { class: 'row between' }, segmented('Gráfico', [['freq', 'Frequência'], ['tempo', 'Impulso'], ['cascata', 'Cascata']], 'freq', v => { graph.view(v); hint.hidden = v !== 'freq'; }), el('span', { class: 'ir-info' })), finish))));
+
+    function creating() {
+        const tool = (name, title, text, act) => el('button', { type: 'button', class: 'tool', onclick: () => { box.close(); act(); } }, icon(name, 24), el('strong', {}, title), el('span', {}, text));
+        const box = dialog('Criar uma IR', el('div', { class: 'tools' },
+            tool('upload', 'Abrir WAV', 'Use IRs que você já tem. Também dá para soltar o arquivo na tela da caixa.', guard(() => importing())),
+            tool('mic', 'Medir uma caixa', 'Toca uma varredura no seu amplificador e grava com o microfone.', capturing),
+            tool('target', 'Copiar um timbre', 'Compara com uma gravação sua e cria a IR que falta.', matching)));
+    }
 
     // ——— Cálculo e reprodução ———
     function compute() {
@@ -57,67 +65,82 @@ export function createIrLab({ root, state, commit, offline }) {
     function remember() {
         const now = JSON.stringify(work);
         if (now === mark) return;
-        past.push(mark); if (past.length > 80) past.shift(); future = []; mark = now; saved = null;
+        mark = now; saved = null;
         state().ir = { project: clone(work) }; commit(true); buttons(); chips(); quick();
     }
-    function travel(from, to) { if (!from.length) return; to.push(mark); mark = from.pop(); work = JSON.parse(mark); chosen = Math.min(chosen, Math.max(0, work.layers.length - 1)); state().ir = { project: clone(work) }; commit(true); paint(); }
-    function buttons() { undo.disabled = !past.length; redo.disabled = !future.length; compare.disabled = !before || mark === JSON.stringify(before); if (compare.disabled && comparing) { comparing = false; compare.setAttribute('aria-pressed', 'false'); compare.lastChild.textContent = 'A/B'; } }
+    const edited = () => !!before && mark !== JSON.stringify(before);
+    function showCompare() { compare.setAttribute('aria-pressed', String(comparing)); compare.lastChild.textContent = comparing ? 'Ouvindo original' : 'Ouvir original'; }
+    function buttons() {
+        compare.hidden = !edited(); save.hidden = !!saved && !edited(); erase.hidden = !saved?.id;
+        if (compare.hidden) comparing = false;
+        showCompare();
+    }
 
     // Abre uma IR (de fábrica, da biblioteca ou de um timbre salvo).
     function open(next, ref = {}) {
-        work = clone(next); before = clone(next); saved = ref; chosen = 0; past = []; future = []; mark = JSON.stringify(work); comparing = false; band = 1;
+        work = clone(next); before = clone(next); saved = ref; chosen = 0; mark = JSON.stringify(work); comparing = false; band = 1;
         paint();
     }
     function sync() {
         power.lastChild.textContent = state().cab.on ? 'Caixa ligada' : 'Caixa desligada'; power.setAttribute('aria-pressed', String(state().cab.on)); root.classList.toggle('off', !state().cab.on);
     }
-    function paint() { name.value = work.name; layersUi(); paintBand(); finishing(); buttons(); chips(); sync(); refresh(); }
+    function paint() { layersUi(); paintBand(); finishing(); buttons(); chips(); sync(); refresh(); }
 
+    const GROUPS = [['Guitarra', /x12/], ['Baixo', /8x10|4x10|1x15/], ['Violão', /corpo/], ['Outra', /direto/]];
     function chips() {
-        const chip = (label, active, act, remove) => el('span', { class: 'chip-box' }, el('button', { type: 'button', class: 'chip', 'aria-pressed': String(active), onclick: act }, label), remove && iconButton('close', `Apagar ${label}`, { class: 'chip-x', onclick: remove }));
-        fill(shelf, ...Object.entries(FACTORY).map(([id, p]) => chip(p.name, saved?.factory === id, () => { state().ir = { factory: id }; commit(true); open(p, { factory: id }); })),
-            ...own.map(o => chip(o.project.name, saved?.id === o.id, () => { state().ir = { project: clone(o.project) }; commit(true); open(o.project, { id: o.id }); }, guard(async () => { await library.removeProject(o.id); own = own.filter(x => x !== o); if (saved?.id === o.id) saved = null; chips(); toast('IR apagada da biblioteca.'); }))));
+        const value = saved?.factory ? `fabrica:${saved.factory}` : saved?.id ? `sua:${saved.id}` : '';
+        chooser.fill([...(value ? [] : [['', `${work.name} (${edited() ? 'editada' : 'não salva'})`]]), ...(own.length ? [{ group: 'Suas IRs', items: own.map(o => [`sua:${o.id}`, o.project.name]) }] : []),
+            ...GROUPS.map(([group, test]) => ({ group, items: Object.entries(FACTORY).filter(([id]) => test.test(id)).map(([id, p]) => [`fabrica:${id}`, p.name]) }))], value);
     }
-    const store = guard(async () => {
-        const same = own.find(o => o.id === saved?.id) || own.find(o => o.project.name === work.name), item = { id: same?.id || library.newId(), project: clone(work) };
-        await library.saveProject(item);
-        own = same ? own.map(o => o === same ? item : o) : [...own, item];
-        before = clone(work); saved = { id: item.id }; buttons(); chips(); toast(`“${work.name}” guardada neste navegador.`);
-    });
+    function storing() {
+        const name = el('input', { value: Object.values(FACTORY).some(p => p.name === work.name) ? `${work.name} minha` : work.name, maxLength: 40 });
+        const box = dialog('Salvar IR', el('form', { onsubmit: guard(async e => {
+            e.preventDefault();
+            work.name = name.value.trim() || 'Minha IR';
+            const same = own.find(o => o.project.name === work.name), item = { id: same?.id || library.newId(), project: clone(work) };
+            await library.saveProject(item);
+            own = same ? own.map(o => o === same ? item : o) : [...own, item];
+            mark = JSON.stringify(work); before = clone(work); saved = { id: item.id }; state().ir = { project: clone(work) }; commit(true);
+            buttons(); chips(); quick(); box.close(); toast(`“${work.name}” guardada neste navegador.`);
+        }) }, field('Nome', name), el('button', { class: 'btn main', type: 'submit' }, icon('check'), el('span', {}, 'Salvar'))));
+        name.select();
+    }
 
     // ——— Camadas ———
-    const label = l => l.src.kind === 'caixa' ? `${CABS[l.src.cab || CAB_DEFAULT.cab].name} · ${MICS[l.src.mic || CAB_DEFAULT.mic].name}` : l.src.kind === 'corpo' ? BODIES[l.src.body || BODY_DEFAULT.body].name : l.src.name || 'Arquivo';
+    const label = l => l.src.kind === 'caixa' ? MICS[l.src.mic || CAB_DEFAULT.mic].name : l.src.kind === 'corpo' ? BODIES[l.src.body || BODY_DEFAULT.body].name : l.src.name || 'Arquivo';
     function add(l) {
-        if (work.layers.length >= MAX_LAYERS) return toast(`O limite é de ${MAX_LAYERS} camadas.`, 'erro');
+        if (work.layers.length >= MAX_LAYERS) return toast(`O limite é de ${MAX_LAYERS} microfones.`, 'erro');
         work.layers.push(l); chosen = work.layers.length - 1; layersUi(); remember();
     }
     function layersUi() {
         fill(tabs, ...work.layers.map((l, i) => el('button', { type: 'button', role: 'tab', 'aria-selected': String(i === chosen), class: l.mute ? 'muted' : '', style: { '--c': LAYER_COLORS[i] }, onclick: () => { chosen = i; layersUi(); } }, el('b', {}, 'ABCD'[i]), el('span', {}, label(l)))),
-            work.layers.length < MAX_LAYERS && el('button', { type: 'button', class: 'add', title: 'Adicionar camada', 'aria-label': 'Adicionar camada', onclick: () => { const base = work.layers[chosen]; add(layer(base && base.src.kind !== 'arquivo' ? { ...base.src, mic: base.src.mic === 'fita' ? 'd57' : 'fita' } : caixa({}), { gain: work.layers.length ? -3 : 0 })); } }, icon('plus', 18)));
+            work.layers.length < MAX_LAYERS && el('button', { type: 'button', class: 'add', title: 'Somar outro microfone', 'aria-label': 'Somar outro microfone', onclick: () => { const base = work.layers[chosen]; add(layer(base && base.src.kind !== 'arquivo' ? { ...base.src, mic: base.src.mic === 'fita' ? 'd57' : 'fita' } : caixa({}), { gain: work.layers.length ? -3 : 0 })); } }, icon('plus', 18)));
         const l = work.layers[chosen];
-        if (!l) { fill(editor, el('p', { class: 'empty' }, 'Sem caixa: o som sai direto do pré. Adicione uma camada para começar uma IR.')); return; }
+        if (!l) { fill(editor, el('p', { class: 'empty' }, 'Sem caixa: o som sai direto do pré. Toque em + para colocar uma caixa com microfone.')); return; }
         const set = (o, k) => v => { o[k] = v; quick(); }, S = (text, o, k, base, extra = {}) => slider({ label: text, value: o[k] ?? base[k], reset: base[k], input: set(o, k), done: remember, format: pct, ...extra });
         const kind = segmented('Origem', [['caixa', 'Caixa'], ['corpo', 'Violão'], ['arquivo', 'Arquivo']], l.src.kind, guard(async v => {
             if (v === 'arquivo') { const [f] = await pickFile('audio/*,.wav'); if (f) l.src = await reading(f); else { layersUi(); return; } } else l.src = v === 'caixa' ? caixa({}) : corpo({});
             layersUi(); remember();
         }));
         const swap = (k, base) => v => { l.src[k] = v; layersUi(); remember(); };
-        let form;
+        let form, more;
         if (l.src.kind === 'caixa') {
             const s = l.src, base = CAB_DEFAULT, get = k => s[k] ?? base[k];
             const sliders = { pos: S('Posição', s, 'pos', base, { format: v => v < .06 ? 'centro' : v > .94 ? 'borda' : pct(v) }), dist: slider({ label: 'Distância', value: fromDist(get('dist')), step: .005, reset: fromDist(base.dist), format: t => `${pt(toDist(t), toDist(t) < 10 ? 1 : 0)} cm`, input: t => { s.dist = toDist(t); quick(); }, done: remember }), angle: S('Ângulo', s, 'angle', base, { max: 60, step: 1, format: v => `${v}°` }) };
-            form = [placing(s, sliders), el('div', { class: 'fields' }, field('Caixa', select(names(CABS), get('cab'), v => { s.cab = v; s.speaker = CABS[v].speaker; layersUi(); remember(); })), field('Falante', select(names(SPEAKERS), get('speaker'), swap('speaker'))), field('Traseira', select([['0', 'Fechada'], ['1', 'Aberta']], get('open') ? '1' : '0', v => { s.open = v === '1'; remember(); })), field('Microfone', select(names(MICS), get('mic'), swap('mic')))),
+            form = [placing(s, sliders), el('div', { class: 'fields' }, field('Caixa', select(names(CABS), get('cab'), v => { s.cab = v; s.speaker = CABS[v].speaker; layersUi(); remember(); })), field('Microfone', select(names(MICS), get('mic'), swap('mic'))))];
+            more = [el('div', { class: 'fields' }, field('Falante', select(names(SPEAKERS), get('speaker'), swap('speaker'))), field('Traseira', select([['0', 'Fechada'], ['1', 'Aberta']], get('open') ? '1' : '0', v => { s.open = v === '1'; remember(); }))),
                 el('div', { class: 'sliders' }, sliders.pos, sliders.dist, sliders.angle, S('Sala', s, 'room', base), S('Tamanho da sala', s, 'size', base), S('Peso da caixa', s, 'thump', base), S('Uso do falante', s, 'age', base, { format: v => v < .1 ? 'novo' : v > .8 ? 'surrado' : pct(v) }))];
         } else if (l.src.kind === 'corpo') {
             const s = l.src, base = BODY_DEFAULT;
             form = [el('div', { class: 'body-pick' }, Object.entries(BODIES).map(([id, b]) => el('button', { type: 'button', 'aria-pressed': String((s.body ?? base.body) === id), onclick: () => { s.body = id; layersUi(); remember(); } }, el('img', { src: new URL(`corpo-${id}.webp`, ART).href, alt: '', loading: 'lazy' }), b.name))),
-                el('div', { class: 'fields' }, field('Microfone', select(names(MICS), s.mic ?? base.mic, swap('mic')))),
-                el('div', { class: 'sliders' }, S('Corpo', s, 'amount', base), S('Tira o rastilho', s, 'piezo', base), S('Ar', s, 'air', base), S('Sala', s, 'room', base), S('Tamanho da sala', s, 'size', base))];
+                el('div', { class: 'sliders' }, S('Corpo', s, 'amount', base), S('Sala', s, 'room', base))];
+            more = [field('Microfone', select(names(MICS), s.mic ?? base.mic, swap('mic'))),
+                el('div', { class: 'sliders' }, S('Tira o rastilho', s, 'piezo', base), S('Ar', s, 'air', base), S('Tamanho da sala', s, 'size', base))];
         } else form = [el('div', { class: 'file-card' }, icon('wave', 26), el('div', {}, el('strong', {}, l.src.name), el('small', {}, library.files.has(l.src.id) ? `${library.files.get(l.src.id).fs / 1000} kHz · ${library.files.get(l.src.id).channels.length > 1 ? 'estéreo' : 'mono'}`.replace('.', ',') : 'não encontrado neste navegador')), button('Trocar', { onclick: guard(async () => { const [f] = await pickFile('audio/*,.wav'); if (f) { l.src = await reading(f); layersUi(); remember(); } }) }))];
         const flag = (k, text) => button(text, { 'aria-pressed': String(!!l[k]), onclick: () => { l[k] = !l[k]; layersUi(); remember(); } }), many = work.layers.length > 1;
-        fill(editor, kind, ...form, el('h3', { class: 'sub' }, 'Mistura'), el('div', { class: 'sliders' },
+        fill(editor, ...form, fold('microfone', 'Mais ajustes', el('div', { class: 'field' }, el('span', {}, 'Origem do som'), kind), ...(more || []), el('h3', { class: 'sub' }, 'Mistura'), el('div', { class: 'sliders' },
             slider({ label: 'Volume', value: l.gain, min: -30, max: 12, step: .5, reset: 0, format: dB, input: set(l, 'gain'), done: remember }), slider({ label: 'Lado', value: l.pan, min: -1, reset: 0, format: v => Math.abs(v) < .02 ? 'centro' : `${Math.round(Math.abs(v) * 100)} ${v < 0 ? 'E' : 'D'}`, input: set(l, 'pan'), done: remember }), slider({ label: 'Atraso', value: l.delay, max: 20, step: .01, reset: 0, format: v => `${pt(v, 2)} ms`, input: set(l, 'delay'), done: remember })),
-            el('div', { class: 'row' }, flag('invert', 'Ø Inverter'), many && flag('solo', 'Solo'), many && flag('mute', 'Mudo'), many && button('Alinhar fase', { title: 'Alinha esta camada com a primeira que soa', onclick: aligning }, 'swap'), iconButton('copy', 'Duplicar camada', { disabled: work.layers.length >= MAX_LAYERS, onclick: () => add(clone(l)) }), iconButton('trash', 'Remover camada', { onclick: () => { work.layers.splice(chosen, 1); chosen = Math.max(0, chosen - 1); layersUi(); remember(); } })));
+            el('div', { class: 'row' }, flag('invert', 'Ø Inverter'), many && flag('solo', 'Solo'), many && flag('mute', 'Mudo'), many && button('Alinhar fase', { title: 'Alinha esta camada com a primeira que soa', onclick: aligning }, 'swap'), iconButton('copy', 'Duplicar', { disabled: work.layers.length >= MAX_LAYERS, onclick: () => add(clone(l)) }), iconButton('trash', 'Remover', { onclick: () => { work.layers.splice(chosen, 1); chosen = Math.max(0, chosen - 1); layersUi(); remember(); } }))));
     }
     function aligning() {
         const l = work.layers[chosen], base = work.layers.find(x => x !== l && !x.mute); if (!base) return;
@@ -242,8 +265,13 @@ export function createIrLab({ root, state, commit, offline }) {
     }
 
     return {
-        load(ir) { open(ir.project || FACTORY[ir.factory] || FACTORY['4x12-verde'], ir.factory ? { factory: ir.factory } : null); },
-        async start() { await library.loadFiles().catch(() => { }); own = await library.projects().catch(() => []); chips(); if (work.layers.some(l => l.src.kind === 'arquivo')) refresh(); },
+        // Ao desfazer dentro da mesma IR, a original continua valendo para a comparação.
+        load(ir, same) {
+            const base = same && ir.project?.name === work.name ? before : null;
+            open(ir.project || FACTORY[ir.factory] || FACTORY['4x12-verde'], ir.factory ? { factory: ir.factory } : null);
+            if (base) { before = base; buttons(); refresh(); }
+        },
+        async start() { await library.loadFiles().catch(() => { }); own = await library.projects().catch(() => []); const mine = saved ? null : own.find(o => JSON.stringify(o.project) === mark); if (mine) saved = { id: mine.id }; buttons(); chips(); if (work.layers.some(l => l.src.kind === 'arquivo')) refresh(); },
         refresh, sync, visible: graph.visible
     };
 }

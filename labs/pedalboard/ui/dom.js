@@ -1,5 +1,7 @@
 // Pequenos ajudantes de interface.
 
+import { store } from '../state.js';
+
 export const $ = (selector, root = document) => root.querySelector(selector);
 export const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 
@@ -76,6 +78,14 @@ export function slider({ label, value, min = 0, max = 1, step = .01, reset, form
     node.set = v => { if (+range.value !== v) range.value = v; paint(); };
     if (reset !== undefined) range.addEventListener('dblclick', () => { node.set(reset); input?.(reset); done?.(reset); });
     paint();
+    return node;
+}
+
+// Ajustes que nem todo mundo usa ficam recolhidos. Quem abre encontra aberto na próxima vez.
+const opened = Object.assign({}, store.read('abertos', {}));
+export function fold(id, title, ...children) {
+    const node = el('details', { class: 'fold', ontoggle: () => { if (!!opened[id] !== node.open) { opened[id] = node.open; store.write('abertos', opened); } } }, el('summary', {}, el('span', {}, title), icon('right', 18)), el('div', { class: 'fold-body' }, children));
+    node.open = !!opened[id];
     return node;
 }
 

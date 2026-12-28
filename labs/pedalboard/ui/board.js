@@ -41,13 +41,14 @@ export function pedalView(item, { change, toggle, tap }) {
     return node;
 }
 
-export function createBoard({ root, inspector, list, rail, commit, stereo, tempo }) {
+export function createBoard({ root, hint, list, rail, commit, tempo }) {
     let picked = null, views = new Map(), drag = null;
     const track = el('div', { class: 'track' }), cables = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     cables.classList.add('cables'); cables.setAttribute('aria-hidden', 'true');
-    const adder = el('button', { type: 'button', class: 'add-pedal', onclick: () => openCatalog() }, icon('plus', 28), el('span', {}, 'Pedal'));
+    const inspector = el('div', { class: 'card inspector', hidden: true });
     const end = el('span', { class: 'jack out' }, el('b', {}, rail[1]));
-    root.append(el('div', { class: 'deck' }, track));
+    root.classList.add('board-view');
+    root.append(el('div', { class: 'board' }, el('div', { class: 'deck' }, track)), el('div', { class: 'board-foot' }, el('p', { class: 'note' }, hint), button('Pedal', { class: 'btn add-pedal', 'aria-label': 'Adicionar pedal', onclick: () => openCatalog() }, 'plus')), inspector);
     const find = uid => list().find(p => p.uid === uid);
 
     const change = (item, id, value) => { item.params[id] = value; commit(false); if (picked === item.uid) syncInspector(item); };
@@ -56,10 +57,10 @@ export function createBoard({ root, inspector, list, rail, commit, stereo, tempo
         const items = list(), next = new Map();
         for (const item of items) { const old = views.get(item.uid); next.set(item.uid, old && old.item === item ? old : Object.assign(pedalView(item, { change, toggle }), { item })); }
         views = next;
-        fill(track, cables, el('span', { class: 'jack in' }, el('b', {}, rail[0])), ...[...views.values()], end, adder);
+        fill(track, cables, el('span', { class: 'jack in' }, el('b', {}, rail[0])), ...views.values(), end);
         for (const v of views.values()) v.sync();
         if (picked && !find(picked)) picked = null;
-        inspect(picked || items[0]?.uid);
+        inspect(picked);
         requestAnimationFrame(wire);
     }
     // Cabos: do conector direito de um pedal ao esquerdo do próximo, com a barriga da gravidade.
@@ -110,7 +111,7 @@ export function createBoard({ root, inspector, list, rail, commit, stereo, tempo
                 node.style.translate = `${ev.clientX - drag.x}px ${dy}px`; wire();
             }
         };
-        const drop = () => {
+        const drop = ev => {
             clearTimeout(drag?.timer);
             removeEventListener('pointermove', move); removeEventListener('pointerup', drop); removeEventListener('pointercancel', drop);
             track.removeEventListener('touchmove', stopScroll);
@@ -120,11 +121,11 @@ export function createBoard({ root, inspector, list, rail, commit, stereo, tempo
                 const items = list(), order = $$('.pedal', track).map(n => find(n.dataset.uid));
                 items.splice(0, items.length, ...order); commit(true); wire();
             }
-            inspect(node.dataset.uid);
+            if (live) inspect(picked); else if (ev?.type === 'pointerup') { inspect(picked === node.dataset.uid ? null : node.dataset.uid); reveal(); }
         };
         addEventListener('pointermove', move); addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
     });
-    track.addEventListener('focusin', e => { const n = e.target.closest('.pedal'); if (n) inspect(n.dataset.uid); });
+    track.addEventListener('focusin', e => { const n = e.target.closest('.pedal'); if (n && e.target.matches(':focus-visible')) inspect(n.dataset.uid); });
 
     let panel = null;
     const syncInspector = item => { if (panel?.uid === item.uid) for (const [id, s] of Object.entries(panel.sliders)) s.set(toKnob(PEDALS[item.type].params.find(p => p.id === id), item.params[id])); };
@@ -134,12 +135,14 @@ export function createBoard({ root, inspector, list, rail, commit, stereo, tempo
         items.splice(i, 1); items.splice(j, 0, item); commit(true); render();
         views.get(item.uid).scrollIntoView({ inline: 'center', block: 'nearest', behavior: reduce.matches ? 'auto' : 'smooth' });
     }
+    const reveal = () => { if (picked) inspector.scrollIntoView({ block: 'nearest', behavior: reduce.matches ? 'auto' : 'smooth' }); };
     function inspect(uid) {
         const item = find(uid);
         for (const [id, v] of views) v.classList.toggle('picked', id === uid);
         if (item && panel?.uid === uid && picked === uid && panel.on === item.on) { syncInspector(item); return; }
         picked = uid || null; panel = null;
-        if (!item) { fill(inspector, el('p', { class: 'empty' }, stereo ? 'Sem efeitos depois da caixa. Aqui entram ecos e reverbs em estéreo, como numa mesa de estúdio.' : 'Pedaleira vazia: o instrumento vai direto ao amplificador.')); return; }
+        inspector.hidden = !item;
+        if (!item) { fill(inspector); return; }
         const spec = PEDALS[item.type], items = list(), i = items.indexOf(item), sliders = {};
         const choice = p => {
             const pick = segmented(p.label, p.steps.map((name, k) => [k, name]), item.params[p.id], v => { item.params[p.id] = +v; views.get(uid).sync(); commit(true); });
@@ -154,18 +157,18 @@ export function createBoard({ root, inspector, list, rail, commit, stereo, tempo
         // Tempo do eco amarrado ao andamento da frase.
         const timed = spec.params.find(p => p.tap), beat = (label, name, size) => button(label, { title: `Eco em ${name}, no andamento atual`, 'aria-label': `Eco em ${name}`, onclick: () => { item.params[timed.id] = Math.min(timed.max, Math.max(timed.min, 60000 / tempo() * size)); views.get(uid).sync(); syncInspector(item); commit(true); } });
         panel = { uid, sliders, on: item.on };
-        fill(inspector, 
-            el('div', { class: 'inspector-head' }, el('div', {}, el('h3', {}, spec.name), el('p', {}, el('strong', {}, `${spec.kind}. `), spec.about)),
-                el('div', { class: 'row' }, iconButton('left', 'Mover para antes', { disabled: i === 0, onclick: () => shift(item, -1) }), iconButton('right', 'Mover para depois', { disabled: i === items.length - 1, onclick: () => shift(item, 1) }),
-                    iconButton('reset', 'Voltar ao ajuste de fábrica', { onclick: () => { Object.assign(item.params, defaults(spec)); views.get(uid).sync(); syncInspector(item); commit(true); } }),
-                    iconButton('trash', `Tirar ${spec.name}`, { onclick: () => { items.splice(items.indexOf(item), 1); commit(true); render(); } }))),
+        fill(inspector,
+            el('div', { class: 'inspector-head' }, el('div', {}, el('h3', {}, spec.name), el('p', {}, el('strong', {}, `${spec.kind}. `), spec.about)), iconButton('close', 'Fechar ajustes', { onclick: () => inspect(null) })),
             el('div', { class: 'sliders' }, rows),
-            timed && el('div', { class: 'row timed' }, el('span', { class: 'note' }, 'No andamento:'), beat('1/4', 'semínima', 1), beat('1/8', 'colcheia', .5), beat('1/8.', 'colcheia pontuada', .75), beat('1/4 t', 'tercina', 2 / 3)));
+            timed && el('div', { class: 'row timed' }, el('span', { class: 'note' }, 'No andamento:'), beat('1/4', 'semínima', 1), beat('1/8', 'colcheia', .5), beat('1/8.', 'colcheia pontuada', .75), beat('1/4 t', 'tercina', 2 / 3)),
+            el('div', { class: 'row inspector-foot' }, iconButton('left', 'Mover para antes', { disabled: i === 0, onclick: () => shift(item, -1) }), iconButton('right', 'Mover para depois', { disabled: i === items.length - 1, onclick: () => shift(item, 1) }),
+                button('Ajuste de fábrica', { onclick: () => { Object.assign(item.params, defaults(spec)); views.get(uid).sync(); syncInspector(item); commit(true); } }, 'reset'),
+                button('Tirar', { 'aria-label': `Tirar ${spec.name}`, onclick: () => { items.splice(items.indexOf(item), 1); picked = null; commit(true); render(); } }, 'trash')));
     }
     function openCatalog() {
         const groups = Object.groupBy ? Object.groupBy(Object.entries(PEDALS), ([, p]) => p.group) : Object.entries(PEDALS).reduce((a, e) => ((a[e[1].group] ??= []).push(e), a), {});
         const box = dialog('Adicionar pedal', Object.entries(groups).map(([name, all]) => el('section', { class: 'shelf' }, el('h3', {}, name), el('div', { class: 'shelf-grid' }, all.map(([type, p]) => el('button', {
-            type: 'button', class: 'shelf-item', onclick: () => { const item = pedal(type); list().push(item); picked = item.uid; commit(true); render(); box.close(); requestAnimationFrame(() => views.get(item.uid).scrollIntoView({ inline: 'center', block: 'nearest' })); }
+            type: 'button', class: 'shelf-item', onclick: () => { const item = pedal(type); list().push(item); picked = item.uid; commit(true); render(); box.close(); requestAnimationFrame(() => { views.get(item.uid).parentElement.parentElement.scrollLeft = views.get(item.uid).offsetLeft - 60; reveal(); }); }
         }, el('img', { src: new URL(`${type}.webp`, ART).href, alt: '', loading: 'lazy' }), el('strong', {}, p.name), el('small', {}, p.kind)))))), { wide: true });
     }
     return { render, wire, views: () => views, toggleAt: i => { const item = list()[i]; if (item) toggle(item); } };

@@ -141,6 +141,7 @@ for (const p of PRESETS) {
 {
     const { clean } = await from('state.js'), bare = s => JSON.parse(JSON.stringify(s, (k, v) => k === 'uid' ? undefined : v));
     for (const p of PRESETS) assert.deepEqual(bare(clean(bare(build(p)))), bare(build(p)), p.id);
+    for (const p of PRESETS) assert.ok(build(p).pre.length <= 5, `timbre ${p.id}: mais pedais do que cabem na tela`);
     for (const bad of [null, {}, { kind: '__proto__', pre: 'x', amp: { id: 'constructor' } }, { pre: [{ type: 'jade', params: { drive: 1e9, level: 'NaN' } }, { type: 'toString' }], ir: { project: { layers: [{ src: { kind: 'caixa', dist: -5, mic: 'nada' } }, 7], bands: 3 } } }]) {
         const s = clean(bad);
         assert.ok(AMPS[s.amp.id] && s.pre.every(x => PEDALS[x.type] && Object.values(x.params).every(Number.isFinite)));

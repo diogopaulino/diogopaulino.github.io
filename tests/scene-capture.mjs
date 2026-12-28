@@ -18,7 +18,7 @@ const actions = {
     helios: '[data-go=saturno]',
     pulsar: '#startBtn',
     quimera: '',
-    pedalboard: '#start-play',
+    pedalboard: '#play',
     piano: '#octave-up',
     tetris: '#overlayGo',
     snake: '[data-action=start]',

@@ -38,7 +38,8 @@ const L = [
 export const TRIM = { asfalto: 0.33, bigorna: 0.39, janela: 0.58, esquina: 0.33, calcada: 0.36, farol: 0.39, mare: 0.30, domingo: 0.35, poeira: 0.30, muralha: 0.35, estocolmo: 0.30, wah: 0.33, marcha: 0.39, escada: 0.46, serra: 0.53, trator: 0.42, porao: 0.39, estrada: 0.34, rede: 0.40, fogueira: 0.47, serenata: 0.41 };
 
 export const PRESETS = L.map(([id, name, note, kind, bank, ampId, ampParams, ir, pre, post, riff]) => ({ id, name, note, kind, bank, amp: ampId, ampParams, ir, pre, post, riff }));
-// Pedais desligados que completam a pedaleira de cada timbre: um pisão e o som muda.
+// Pedais desligados que completam a pedaleira até cinco, contando o afinador: cabem todos
+// na tela e um pisão já muda o som.
 const SPARE = {
     asfalto: ['uaua', 'empurrao', 'orbita'], bigorna: ['uaua', 'regua'], janela: ['ouro', 'orbita'], esquina: ['uaua', 'poeira'], calcada: ['boca', 'tangerina'],
     farol: ['aperto', 'muralha'], mare: ['empurrao', 'poeira'], domingo: ['ouro', 'orbita'], poeira: ['uaua', 'orbita'], muralha: ['salto', 'orbita'], estocolmo: ['uaua', 'regua'], wah: ['empurrao'],
@@ -47,7 +48,7 @@ const SPARE = {
 };
 export const build = p => ({
     preset: p.id, name: p.name, kind: p.kind, bank: p.bank, tuning: 'std', volume: 1, tone: 1, riff: p.riff,
-    pre: [pedal('afinador'), ...p.pre.map(([t, k, on = 1]) => pedal(t, k, !!on)), ...(SPARE[p.id] || []).map(t => pedal(t, {}, false))], post: p.post.map(([t, k, on = 1]) => pedal(t, k, !!on)),
+    pre: [pedal('afinador'), ...p.pre.map(([t, k, on = 1]) => pedal(t, k, !!on)), ...(SPARE[p.id] || []).slice(0, Math.max(0, 4 - p.pre.length)).map(t => pedal(t, {}, false))], post: p.post.map(([t, k, on = 1]) => pedal(t, k, !!on)),
     amp: amp(p.amp, { ...p.ampParams, level: TRIM[p.id] ?? .6 }), ir: { factory: p.ir }, cab: { on: true, level: 1 }
 });
 

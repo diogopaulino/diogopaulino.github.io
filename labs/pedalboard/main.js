@@ -11,7 +11,7 @@ import { detect } from './tuner.js';
 import { createAmp } from './ui/amp.js';
 import { createBoard } from './ui/board.js';
 import { field as harmony, fit, NOTES, noteName, shape } from './ui/chords.js';
-import { $, $$, button, debounce, dialog, download, el, field, guard, icon, iconButton, pickFile, pt, segmented, select, slider, slug, toast } from './ui/dom.js';
+import { $, $$, button, debounce, dialog, download, el, field, fold, guard, icon, iconButton, pickFile, pt, segmented, select, slider, slug, toast } from './ui/dom.js';
 import { createIrLab } from './ui/irlab.js';
 import { createNeck } from './ui/neck.js';
 
@@ -36,7 +36,7 @@ function sendRig() {
     sending = true;
     requestAnimationFrame(() => { sending = false; send({ type: 'rig', ...structuredClone(rig()) }); });
 }
-const history = createHistory(() => state, next => { const old = state; state = next; show(old); });
+const history = createHistory(() => state, next => { const old = state; state = next; show(old, true); });
 const settle = debounce(() => { history.push(); buttons(); }, 350);
 function commit(structural, extra) {
     if (extra?.cab && state.ir.factory) { state.ir = { factory: extra.cab }; lab.load(state.ir); }
@@ -46,8 +46,8 @@ function commit(structural, extra) {
 
 // ——— Telas ———
 const tempoNow = () => bpm;
-const board = createBoard({ root: $('#board'), inspector: $('#board-inspector'), list: () => state.pre, rail: ['Instrumento', 'Amplificador'], commit, tempo: tempoNow });
-const studio = createBoard({ root: $('#studio'), inspector: $('#studio-inspector'), list: () => state.post, rail: ['Caixa', 'Mesa'], commit, tempo: tempoNow, stereo: true });
+const board = createBoard({ root: $('#board'), hint: 'Toque num pedal para ajustar e arraste para mudar a ordem.', list: () => state.pre, rail: ['Instrumento', 'Amplificador'], commit, tempo: tempoNow });
+const studio = createBoard({ root: $('#studio'), hint: 'Ecos e reverbs em estéreo, depois da caixa, como numa mesa de estúdio.', list: () => state.post, rail: ['Caixa', 'Mesa'], commit, tempo: tempoNow });
 const ampView = createAmp({ root: $('#amp'), state: () => state, commit });
 const lab = createIrLab({
     root: $('#ir'), state: () => state, commit,
@@ -58,6 +58,7 @@ function view(id) {
     views.forEach(v => { v.hidden = v.dataset.view !== id; });
     tabs.forEach(t => { const same = t.dataset.view === id; t.setAttribute('aria-selected', String(same)); t.tabIndex = same ? 0 : -1; });
     lab.visible(id === 'ir');
+    if (id === 'tocar') neck.size();
     if (id === 'amp') ampView.show();
     if (id === 'pedais') board.wire();
     if (id === 'estudio') studio.wire();
@@ -71,20 +72,20 @@ $('.tabs').addEventListener('keydown', e => {
 });
 
 function buttons() {
-    $('#undo').disabled = !history.canUndo; $('#redo').disabled = !history.canRedo;
+    $('#undo').hidden = !history.canUndo; $('#redo').hidden = !history.canRedo;
     $('#tone-name').textContent = state.name;
     $('#tone-note').textContent = PRESETS.find(p => p.id === state.preset)?.note || 'Timbre seu';
 }
-function show(old) {
-    board.render(); studio.render(); ampView.render(); lab.load(state.ir); instrument(); buttons(); sendRig(); keep(); syncTuner();
+function show(old, same) {
+    board.render(); studio.render(); ampView.render(); lab.load(state.ir, same); instrument(); listRiffs(); buttons(); sendRig(); keep(); syncTuner();
     if (!old || old.riff !== state.riff) {
-        song = riff(state.riff); riffs.value = state.riff; setTempo(song.bpm);
+        song = riff(state.riff); setTempo(song.bpm);
         if (playing) startSong();
     }
 }
 
 // ——— Instrumento ———
-const greet = () => { $('#welcome').hidden = true; };
+const greet = () => $('#play').classList.remove('first');
 const neck = createNeck({
     canvas: $('#neck'), state: () => state,
     play: note => { wake(); send(note); greet(); },
@@ -92,12 +93,13 @@ const neck = createNeck({
 });
 const kinds = segmented('Instrumento', Object.entries(KIND_NAMES), state.kind, k => apply(build(PRESETS.find(p => p.kind === k))));
 $('#kind').append(kinds);
+let power = false;
 const pickups = select([], '', v => { state.bank = v; loadSound(); commit(true); neck.redraw(); });
 const tunings = select([], '', v => { state.tuning = v; loadSound(); commit(true); neck.redraw(); chords(); });
 const knobs = () => send({ type: 'knobs', volume: state.volume, tone: state.tone });
 const dial = (label, id) => slider({ label, value: 1, reset: 1, format: v => pt(v * 10, 0), input: v => { state[id] = v; knobs(); commit(false); } });
 const volume = dial('Volume', 'volume'), tone = dial('Tom', 'tone'), pickupField = field('Captador', pickups);
-$('#guitar').append(pickupField, field('Afinação', tunings), volume, tone);
+$('#pickup').append(pickupField);
 function instrument() {
     kinds.set(state.kind);
     pickups.fill(BANKS[state.kind], state.bank);
@@ -118,23 +120,26 @@ function progress(p) {
     if (p !== null) { bar.style.setProperty('--p', percent(p)); $('span', bar).textContent = `Carregando gravações: ${percent(p)}`; }
 }
 
-$('#arts').append(segmented('Técnica', [['', 'Normal'], ['mute', 'Abafada'], ['dead', 'Morta'], ['hammer', 'Ligado'], ['harm', 'Harmônico']], '', a => neck.art(a)));
-$('#force').append(slider({ label: 'Força', value: .8, min: .2, step: .05, reset: .8, format: percent, input: v => neck.force(v) }));
 $('#lower').append(icon('left')); $('#higher').append(icon('right'));
 $('#lower').addEventListener('click', () => neck.move(-3)); $('#higher').addEventListener('click', () => neck.move(3));
 const vib = depth => { for (let s = 0; s < 6; s++) send({ type: 'note', s, vib: depth }); };
-$('#vibrato').addEventListener('pointerdown', () => vib(.45));
-for (const t of ['pointerup', 'pointerleave', 'pointercancel']) $('#vibrato').addEventListener(t, () => vib(0));
+const vibrato = button('Segure para vibrar', { onpointerdown: () => vib(.45) }), powerChords = button('Power chords', { 'aria-pressed': 'false', onclick: () => { power = !power; powerChords.setAttribute('aria-pressed', String(power)); chords(); } });
+for (const t of ['pointerup', 'pointerleave', 'pointercancel']) vibrato.addEventListener(t, () => vib(0));
+$('#view-tocar').append(fold('tocar', 'Mais ajustes',
+    el('div', { class: 'field' }, el('span', {}, 'Técnica'), segmented('Técnica', [['', 'Normal'], ['mute', 'Abafada'], ['dead', 'Morta'], ['hammer', 'Ligado'], ['harm', 'Harmônico']], '', a => neck.art(a))),
+    el('div', { class: 'row' }, vibrato, powerChords),
+    el('div', { class: 'sliders' }, volume, tone, slider({ label: 'Força', value: .8, min: .2, step: .05, reset: .8, format: percent, input: v => neck.force(v) })),
+    field('Afinação', tunings, 'short'),
+    el('p', { class: 'note' }, 'No braço, arraste para o lado para escorregar e para cima ou para baixo para subir a nota.'),
+    el('p', { class: 'note keys' }, 'No teclado, as letras tocam as cordas, ', el('kbd', {}, 'espaço'), ' toca a frase, ', el('kbd', {}, '['), ' e ', el('kbd', {}, ']'), ' mudam a posição e ', el('kbd', {}, 'shift'), ' abafa.')));
 
 // ——— Acordes ———
-let power = false;
 $('#harmony').append(
     select(NOTES.map((n, i) => [i, n]), prefs.root, v => { prefs.root = +v; savePrefs(); chords(); }, { 'aria-label': 'Tom do campo harmônico' }),
     select([['maior', 'maior'], ['menor', 'menor']], prefs.mode, v => { prefs.mode = v; savePrefs(); chords(); }, { 'aria-label': 'Modo' }));
-$('#power').addEventListener('click', e => { power = !power; e.currentTarget.setAttribute('aria-pressed', String(power)); chords(); });
 function chords() {
     const bass = state.kind === 'baixo', fifth = power && state.kind === 'guitarra', box = $('#chords');
-    $('#power').hidden = state.kind !== 'guitarra';
+    powerChords.hidden = state.kind !== 'guitarra';
     neck.chord(null);
     box.replaceChildren(...harmony(prefs.root, prefs.mode).map(c => {
         const label = bass ? noteName(c.root) : fifth ? `${noteName(c.root)}5` : c.name;
@@ -169,18 +174,18 @@ on('erro', e => toast(e.message, 'erro'));
 let auto = coarse ? 2 : 4, hot = 0;
 const quality = () => send({ type: 'quality', os: prefs.quality === 'auto' ? auto : +prefs.quality });
 on('carga', m => {
-    $('#cpu').textContent = percent(m.value);
+    $$('[data-cpu]').forEach(n => { n.textContent = `Uso do processador: ${percent(m.value)}`; });
     hot = m.value > .8 ? hot + 1 : 0;
     if (hot > 1 && prefs.quality === 'auto' && auto > 2) { auto = 2; hot = 0; quality(); toast('Qualidade ajustada para este aparelho não engasgar.'); }
 });
 
 // ——— Frases ———
-const riffs = select(Object.entries(KIND_NAMES).map(([k, name]) => ({ group: name, items: RIFF_LIST.filter(r => family(r.kind) === k).map(r => [r.id, r.name]) })), state.riff, v => {
-    // Frase de outro instrumento traz junto o timbre feito para ela.
-    if (family(RIFF_LIST.find(r => r.id === v).kind) !== state.kind) return apply(build(PRESETS.find(p => p.riff === v)));
+const riffs = select([], '', v => {
     state.riff = v; song = riff(v); setTempo(song.bpm); commit(true);
     if (playing) startSong();
 });
+// Só as frases do instrumento escolhido, mais a atual se vier de outro.
+const listRiffs = () => riffs.fill(RIFF_LIST.filter(r => family(r.kind) === state.kind || r.id === state.riff).map(r => [r.id, r.name]), state.riff);
 const grooves = select([['frase', 'Da frase'], ['nenhum', 'Sem bateria'], ...Object.entries(GROOVES).map(([id, g]) => [id, g.name])], prefs.groove, v => { prefs.groove = v; savePrefs(); send({ type: 'groove', groove: groove() }); });
 const groove = () => prefs.groove === 'nenhum' ? null : GROOVES[prefs.groove === 'frase' ? song.groove : prefs.groove] || null;
 const tempo = $('#tempo');
@@ -195,9 +200,9 @@ $('#tap').addEventListener('click', e => {
 });
 $('#riff').append(field('Frase', riffs)); $('#groove').append(field('Bateria', grooves));
 const playButton = $('#play');
-playButton.append(icon('play', 26));
+playButton.prepend(icon('play', 26));
 function paintPlay() {
-    playButton.setAttribute('aria-pressed', String(playing)); playButton.setAttribute('aria-label', playing ? 'Parar' : 'Tocar frase');
+    playButton.setAttribute('aria-pressed', String(playing)); $('span:last-child', playButton).textContent = playing ? 'Parar' : 'Tocar frase';
     $('.icon', playButton).replaceWith(icon(playing ? 'stop' : 'play', 26));
 }
 const startSong = () => send({ type: 'play', bpm, groove: groove(), song: live.on || live.file ? null : song, count: 0 });
@@ -209,11 +214,11 @@ async function toggle() {
     if (playing) startSong();
 }
 playButton.addEventListener('click', toggle);
-$('#out').append(slider({ label: 'Saída', value: prefs.out, reset: .8, format: percent, input: v => { prefs.out = v; send({ type: 'out', value: v }); savePrefs(); } }));
-$('#mix').append(slider({ label: 'Vol. bateria', value: prefs.drums, reset: .55, format: percent, input: v => { prefs.drums = v; send({ type: 'drums', level: v }); savePrefs(); } }));
+$('#out').append(slider({ label: 'Volume geral', value: prefs.out, reset: .8, format: percent, input: v => { prefs.out = v; send({ type: 'out', value: v }); savePrefs(); } }));
+$('#mix').append(slider({ label: 'Volume da bateria', value: prefs.drums, reset: .55, format: percent, input: v => { prefs.drums = v; send({ type: 'drums', level: v }); savePrefs(); } }));
 
 // ——— Medidores e looper ———
-const meterIn = $('#meter-in'), meterOut = $('#meter-out'), LOOP = { vazio: 'Vazio', gravando: 'Gravando', tocando: 'Tocando', somando: 'Somando', parado: 'Parado' };
+const meterIn = $('#meter-in'), meterOut = $('#meter-out'), LOOP = { vazio: '', gravando: 'Gravando', tocando: 'Tocando', somando: 'Somando', parado: 'Parado' };
 const NEXT = { vazio: 'Gravar', gravando: 'Fechar', tocando: 'Somar', somando: 'Tocar', parado: 'Tocar' };
 let peakIn = 0, calibrating = null;
 // Escala dos medidores: 54 dB do repouso ao máximo.
@@ -228,28 +233,27 @@ on('medidor', m => {
     box.dataset.state = m.wait ? 'espera' : m.loop; box.style.setProperty('--at', m.at);
     $('#loop-state').textContent = m.wait ? 'Esperando o tempo' : LOOP[m.loop];
     $('#loop-time').textContent = m.loop === 'vazio' ? '' : `${pt(m.secs)} s`;
-    $('#loop-undo').disabled = !m.undo; $('#loop-stop').disabled = $('#loop-clear').disabled = m.loop === 'vazio';
+    $('#loop-undo').hidden = !m.undo; $('#loop-stop').hidden = $('#loop-clear').hidden = m.loop === 'vazio'; $('#loop-hint').hidden = m.loop !== 'vazio';
     $('#loop-main').textContent = NEXT[m.loop];
 });
 for (const [id, act] of [['main', 'press'], ['stop', 'stop'], ['undo', 'undo'], ['clear', 'clear']]) $(`#loop-${id}`).addEventListener('click', guard(async () => { await wake(); send({ type: 'loop', do: act }); }));
-$('#loop-set').append(
+$('#looper').append(fold('looper', 'Mais ajustes',
     slider({ label: 'Volume do loop', value: 1, reset: 1, format: percent, input: v => send({ type: 'loop', level: v }) }),
-    segmented('O que o loop grava', [['fim', 'Som pronto'], ['inicio', 'Instrumento seco']], 'fim', at => send({ type: 'loop', at })));
+    segmented('O que o loop grava', [['fim', 'Som pronto'], ['inicio', 'Instrumento seco']], 'fim', at => send({ type: 'loop', at }))));
 
 // ——— Gravação ———
 let tape = null;
-const recorders = $$('.record');
-recorders.forEach(b => {
-    b.append(icon('rec'), el('span', {}, 'Gravar'));
-    b.addEventListener('click', guard(async () => {
-        await wake();
-        if (tape) return send({ type: 'record', on: false });
-        tape = { l: [], r: [], d: [], n: 0 }; send({ type: 'record', on: true }); paintTape();
-    }));
-});
+const recorder = $('#record');
+recorder.title = 'Grava o som pronto e o instrumento seco, em WAV';
+recorder.append(icon('rec'), el('span', {}, 'Gravar'));
+recorder.addEventListener('click', guard(async () => {
+    await wake();
+    if (tape) return send({ type: 'record', on: false });
+    tape = { l: [], r: [], d: [], n: 0 }; send({ type: 'record', on: true }); paintTape();
+}));
 function paintTape() {
     const s = tape ? Math.floor(tape.n / audio.context.sampleRate) : 0;
-    recorders.forEach(b => { b.setAttribute('aria-pressed', String(!!tape)); b.lastChild.textContent = tape ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : 'Gravar'; });
+    recorder.setAttribute('aria-pressed', String(!!tape)); recorder.lastChild.textContent = tape ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : 'Gravar';
 }
 on('fita', m => {
     if (!tape) return;
@@ -284,6 +288,7 @@ on('afinar', m => {
 const sendLive = () => send({ type: 'live', on: live.on, channel: prefs.channel, gain: live.on || live.file ? prefs.gain : 0, hum: live.on ? prefs.hum : 0 });
 function paintLive() {
     const b = $('#live');
+    meterIn.hidden = !(live.on || live.file);
     b.setAttribute('aria-pressed', String(live.on || live.file)); b.lastElementChild.textContent = live.on ? 'Ao vivo' : live.file ? 'Arquivo' : 'Plugar';
 }
 function plug() {
@@ -307,6 +312,7 @@ function plug() {
     function close() { live.on = false; closeInput(); sendLive(); paintLive(); }
     function paint() {
         power.lastChild.textContent = live.on ? 'Desplugar' : 'Plugar agora';
+        calibrate.hidden = !live.on;
         reamp.lastChild.textContent = live.file ? 'Parar gravação' : 'Usar gravação seca';
         if (!live.on) { info.textContent = 'Use fones. Com caixa de som e microfone abertos, o som realimenta.'; return; }
         const ms = latency(), s = audio.live?.settings;
@@ -340,24 +346,27 @@ function plug() {
     let alive = true;
     (function follow() {
         if (!alive) return;
+        meter.hidden = !(live.on || live.file);
         meter.style.setProperty('--v', level(peakIn / 1.5)); meter.classList.toggle('clip', peakIn > 1.6);
         requestAnimationFrame(follow);
     })();
     tunerOpen = true; syncTuner(); paint(); fill();
-    dialog('Plugar o instrumento', el('div', {}, el('div', { class: 'row' }, power, calibrate, reamp), info, meter, tuner,
-        el('div', { class: 'fields' }, field('Entrada', devices), 'setSinkId' in (window.AudioContext?.prototype || {}) && field('Saída', outs),
+    dialog('Plugar o instrumento', el('div', {}, el('div', { class: 'row' }, power, calibrate), info, meter, tuner,
+        fold('plugar', 'Mais ajustes', gain, el('div', { class: 'fields' }, field('Entrada', devices), 'setSinkId' in (window.AudioContext?.prototype || {}) && field('Saída', outs),
             el('div', { class: 'field' }, el('span', {}, 'Canal'), segmented('Canal', [[0, '1'], [1, '2']], prefs.channel, v => { prefs.channel = +v; sendLive(); savePrefs(); })),
-            el('div', { class: 'field' }, el('span', {}, 'Filtro de zumbido'), segmented('Filtro de zumbido', [[0, 'Não'], [50, '50 Hz'], [60, '60 Hz']], prefs.hum, v => { prefs.hum = +v; sendLive(); savePrefs(); }))),
-        gain, field('Qualidade do circuito', select([['auto', 'Automática'], ['2', 'Leve (2×)'], ['4', 'Alta (4×)'], ['8', 'Máxima (8×)']], prefs.quality, v => { prefs.quality = v; quality(); savePrefs(); }))),
+            el('div', { class: 'field' }, el('span', {}, 'Filtro de zumbido'), segmented('Filtro de zumbido', [[0, 'Não'], [50, '50 Hz'], [60, '60 Hz']], prefs.hum, v => { prefs.hum = +v; sendLive(); savePrefs(); })),
+            field('Qualidade do circuito', select([['auto', 'Automática'], ['2', 'Leve (2×)'], ['4', 'Alta (4×)'], ['8', 'Máxima (8×)']], prefs.quality, v => { prefs.quality = v; quality(); savePrefs(); }))),
+            el('p', { class: 'note' }, 'Tem uma gravação feita direto do instrumento? Ouça como ela fica neste timbre.'), el('div', { class: 'row' }, reamp), el('p', { class: 'note', 'data-cpu': '' }, 'Uso do processador: parado'))),
         { close: () => { alive = false; tunerOpen = false; syncTuner(); } });
 }
 on('entrada', () => { live.on = false; sendLive(); paintLive(); toast('A entrada foi desconectada.', 'erro'); });
 $('#more').append(icon('more'));
-$('#more').addEventListener('click', e => { const open = $('.dock').classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', String(open)); });
+$('#more').addEventListener('click', e => { const box = $('#dock-more'); box.hidden = !box.hidden; e.currentTarget.setAttribute('aria-expanded', String(!box.hidden)); });
 $('#live').prepend(icon('plug')); $('#live').addEventListener('click', plug);
 
 // ——— Timbres ———
 function apply(next) { const old = state; state = next; show(old); history.push(); buttons(); }
+const ready = () => PRESETS.filter(p => p.kind === state.kind);
 function gallery() {
     const card = (p, act, remove) => el('div', { class: 'tone' },
         el('button', { type: 'button', class: p.id && p.id === state.preset ? 'current' : '', onclick: () => { act(); box.close(); } },
@@ -374,7 +383,7 @@ function gallery() {
     }) }, 'upload');
     const box = dialog('Timbres', el('div', {},
         shelf('Seus timbres', tones.map(t => card(t, () => apply(clean(t)), () => { tones = tones.filter(x => x !== t); saveTones(tones); }))),
-        Object.entries(KIND_NAMES).map(([k, name]) => shelf(name, PRESETS.filter(p => p.kind === k).map(p => card(p, () => apply(build(p)))))), load), { wide: true });
+        shelf(`Prontos para ${KIND_NAMES[state.kind].toLowerCase()}`, ready().map(p => card(p, () => apply(build(p))))), el('div', { class: 'row' }, load)), { wide: true });
 }
 function saving() {
     const name = el('input', { value: PRESETS.some(p => p.name === state.name) ? `${state.name} meu` : state.name, maxLength: 40 });
@@ -394,7 +403,7 @@ function saving() {
         button('Baixar arquivo', { onclick: () => download(new Blob([JSON.stringify(state, null, 1)], { type: 'application/json' }), `${slug(name.value)}.json`) }, 'save'))));
     name.select();
 }
-const step = d => apply(build(PRESETS[(PRESETS.findIndex(p => p.id === state.preset) + d + PRESETS.length) % PRESETS.length]));
+const step = d => { const all = ready(), i = all.findIndex(p => p.id === state.preset); apply(build(all[i < 0 ? 0 : (i + d + all.length) % all.length])); };
 for (const [id, name, act] of [['previous', 'left', () => step(-1)], ['next', 'right', () => step(1)], ['undo', 'undo', () => history.undo()], ['redo', 'redo', () => history.redo()], ['save', 'save', saving]]) {
     $(`#${id}`).prepend(icon(name)); $(`#${id}`).addEventListener('click', () => { act(); buttons(); });
 }
@@ -414,9 +423,6 @@ addEventListener('blur', () => { neck.release(); vib(0); });
 addEventListener('pagehide', () => store.write('atual', state));
 document.addEventListener('visibilitychange', () => { if (document.hidden && playing && !tape) halt(); });
 
-$('#start-play').addEventListener('click', toggle);
-$('#start-neck').addEventListener('click', () => { greet(); wake(); $('#play-area').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
-$('#start-plug').addEventListener('click', () => { greet(); plug(); });
 $('#credits').addEventListener('click', () => dialog('Créditos das gravações', $('#credits-text').content.cloneNode(true)));
 
 setTempo(song.bpm); show(state); view('pedais'); paintLive();

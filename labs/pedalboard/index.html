@@ -62,7 +62,7 @@
     <link rel="stylesheet" href="/assets/fonts/barlow/font.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=21">
-    <link rel="stylesheet" href="style.css?v=1">
+    <link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
     <div class="container">
@@ -81,85 +81,63 @@
                     <button type="button" class="btn round" id="next" aria-label="Próximo timbre" title="Próximo timbre"></button>
                 </div>
                 <div class="row actions">
-                    <button type="button" class="btn round" id="undo" aria-label="Desfazer" title="Desfazer"></button>
-                    <button type="button" class="btn round" id="redo" aria-label="Refazer" title="Refazer"></button>
+                    <button type="button" class="btn round" id="undo" aria-label="Desfazer" title="Desfazer" hidden></button>
+                    <button type="button" class="btn round" id="redo" aria-label="Refazer" title="Refazer" hidden></button>
                     <button type="button" class="btn" id="save"><span>Guardar</span></button>
                 </div>
             </section>
 
-            <section class="welcome" id="welcome" aria-label="Começar">
-                <button type="button" id="start-play"><strong>Ouvir este timbre</strong><span>Toca uma frase com bateria</span></button>
-                <button type="button" id="start-neck"><strong>Tocar no braço</strong><span>Com o dedo, mouse ou teclado</span></button>
-                <button type="button" id="start-plug"><strong>Plugar meu instrumento</strong><span>Guitarra, baixo ou violão de verdade</span></button>
-            </section>
-
             <nav class="tabs" role="tablist" aria-label="Partes do equipamento">
+                <button type="button" role="tab" data-view="tocar" id="tab-tocar" aria-controls="view-tocar">Tocar</button>
                 <button type="button" role="tab" data-view="pedais" id="tab-pedais" aria-controls="view-pedais">Pedais</button>
                 <button type="button" role="tab" data-view="amp" id="tab-amp" aria-controls="view-amp">Amplificador</button>
-                <button type="button" role="tab" data-view="ir" id="tab-ir" aria-controls="view-ir">Caixa e IR</button>
+                <button type="button" role="tab" data-view="ir" id="tab-ir" aria-controls="view-ir">Caixa</button>
                 <button type="button" role="tab" data-view="estudio" id="tab-estudio" aria-controls="view-estudio">Estúdio</button>
             </nav>
 
-            <section class="view" data-view="pedais" id="view-pedais" role="tabpanel" aria-labelledby="tab-pedais">
-                <div class="board" id="board"></div>
-                <div class="card inspector" id="board-inspector"></div>
+            <section class="view card play-area" data-view="tocar" id="view-tocar" role="tabpanel" aria-labelledby="tab-tocar" hidden>
+                <div class="play-head">
+                    <div class="row" id="harmony"><span>Acordes em</span></div>
+                    <div id="pickup"></div>
+                </div>
+                <div class="chords" id="chords"></div>
+                <div class="neck-box"><canvas id="neck" tabindex="0" role="application"></canvas></div>
+                <div class="row position"><button type="button" class="btn round" id="lower" aria-label="Casas mais graves"></button><output id="position"></output><button type="button" class="btn round" id="higher" aria-label="Casas mais agudas"></button></div>
             </section>
+            <section class="view" data-view="pedais" id="view-pedais" role="tabpanel" aria-labelledby="tab-pedais"><div id="board"></div></section>
             <section class="view" data-view="amp" id="view-amp" role="tabpanel" aria-labelledby="tab-amp" hidden><div id="amp"></div></section>
             <section class="view" data-view="ir" id="view-ir" role="tabpanel" aria-labelledby="tab-ir" hidden><div id="ir"></div></section>
             <section class="view" data-view="estudio" id="view-estudio" role="tabpanel" aria-labelledby="tab-estudio" hidden>
-                <div class="board" id="studio"></div>
-                <div class="card inspector" id="studio-inspector"></div>
-                <div class="studio-grid">
-                    <section class="card" id="looper" data-state="vazio" aria-labelledby="loop-title">
-                        <div class="row between"><h2 id="loop-title">Looper</h2><span><b id="loop-state">Vazio</b> <span id="loop-time"></span></span></div>
-                        <i class="loop-line"></i>
-                        <div class="row">
-                            <button type="button" class="btn main" id="loop-main">Gravar</button>
-                            <button type="button" class="btn" id="loop-stop" disabled>Parar</button>
-                            <button type="button" class="btn" id="loop-undo" disabled>Desfazer</button>
-                            <button type="button" class="btn" id="loop-clear" disabled>Limpar</button>
-                        </div>
-                        <div id="loop-set"></div>
-                    </section>
-                    <section class="card" aria-labelledby="tape-title">
-                        <h2 id="tape-title">Gravador</h2>
-                        <p>Grava o som pronto e o instrumento seco ao mesmo tempo, em WAV de 24 bits.</p>
-                        <button type="button" class="btn record"></button>
-                        <p class="note">Uso do processador: <span id="cpu">parado</span></p>
-                    </section>
-                </div>
-            </section>
-
-            <section class="card play-area" id="play-area" aria-label="Instrumento">
-                <div class="guitar" id="guitar"></div>
-                <div class="neck-bar">
-                    <div class="row"><button type="button" class="btn round" id="lower" aria-label="Casas mais graves"></button><output id="position"></output><button type="button" class="btn round" id="higher" aria-label="Casas mais agudas"></button></div>
-                    <div id="arts"></div>
-                    <button type="button" class="btn" id="vibrato">Vibrato</button>
-                    <div id="force"></div>
-                </div>
-                <div class="neck-box"><canvas id="neck" tabindex="0" role="application"></canvas></div>
-                <div class="chord-bar">
-                    <div class="row" id="harmony"></div>
-                    <div class="chords" id="chords"></div>
-                    <button type="button" class="btn" id="power" aria-pressed="false">Power chords</button>
-                </div>
-                <p class="note keys">Letras tocam as cordas, <kbd>espaço</kbd> toca a frase, <kbd>[</kbd> e <kbd>]</kbd> mudam a posição, <kbd>shift</kbd> abafa. Arraste para o lado para escorregar e para cima ou para baixo para subir a nota.</p>
+                <section class="card" id="looper" data-state="vazio" aria-labelledby="loop-title">
+                    <div class="row between"><h2 id="loop-title">Looper</h2><span><b id="loop-state"></b> <span id="loop-time"></span></span></div>
+                    <p class="note" id="loop-hint">Grave um trecho e ele repete sozinho. Depois some outras camadas por cima.</p>
+                    <i class="loop-line"></i>
+                    <div class="row">
+                        <button type="button" class="btn main" id="loop-main">Gravar</button>
+                        <button type="button" class="btn" id="loop-stop" hidden>Parar</button>
+                        <button type="button" class="btn" id="loop-undo" hidden>Desfazer</button>
+                        <button type="button" class="btn" id="loop-clear" hidden>Limpar</button>
+                    </div>
+                </section>
+                <h2>Efeitos finais</h2>
+                <div id="studio"></div>
             </section>
 
             <section class="dock" aria-label="Tocar">
                 <div class="loading" id="loading" role="status" hidden><i></i><span></span></div>
-                <button type="button" class="play" id="play" aria-label="Tocar frase"></button>
+                <button type="button" class="play first" id="play"><span>Ouvir este timbre</span></button>
                 <div id="riff"></div>
-                <div id="groove"></div>
-                <label class="field tempo"><span>BPM</span><input id="tempo" type="number" inputmode="numeric" min="40" max="240" step="1"></label>
-                <button type="button" class="btn" id="tap">Tap</button>
-                <div id="mix"></div>
-                <div id="out"></div>
-                <div class="meters" aria-hidden="true"><i class="meter" id="meter-in"></i><i class="meter" id="meter-out"></i></div>
-                <button type="button" class="btn record"></button>
-                <button type="button" class="btn round" id="more" aria-label="Mais controles" aria-expanded="false"></button>
+                <div class="meters" aria-hidden="true"><i class="meter" id="meter-in" hidden></i><i class="meter" id="meter-out"></i></div>
+                <button type="button" class="btn" id="record"></button>
                 <button type="button" class="btn" id="live"><span>Plugar</span></button>
+                <button type="button" class="btn round" id="more" aria-label="Volume, bateria e andamento" title="Volume, bateria e andamento" aria-expanded="false" aria-controls="dock-more"></button>
+                <div class="dock-more" id="dock-more" hidden>
+                    <div id="out"></div>
+                    <div id="mix"></div>
+                    <div id="groove"></div>
+                    <div class="row"><label class="field tempo"><span>BPM</span><input id="tempo" type="number" inputmode="numeric" min="40" max="240" step="1"></label>
+                    <button type="button" class="btn" id="tap" title="Toque no ritmo da música para acertar o andamento">Marcar ritmo</button></div>
+                </div>
             </section>
             <p class="note credits">Guitarras, baixos, violões e bateria são gravações reais. <button type="button" id="credits">Ver créditos</button></p>
         </main>
@@ -180,6 +158,6 @@
         <p>Pedais, amplificadores e caixas foram modelados para este lab, sem ligação com marcas.</p>
     </template>
     <script src="/labs/shared.js?v=20" defer></script>
-    <script type="module" src="main.js?v=1"></script>
+    <script type="module" src="main.js?v=2"></script>
 </body>
 </html>
