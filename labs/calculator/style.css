@@ -1108,6 +1108,17 @@ kbd {
     }
 }
 
+/* SE com as barras do Safari: a última fila também cabe sem rolar. */
+@media (max-height: 600px) and (max-width: 559px) {
+    .calculator-wrapper:not([data-mode="scientific"]) {
+        --digit: 36px;
+    }
+
+    .display {
+        padding-block: 2px;
+    }
+}
+
 /* Com altura de sobra o rodapé também cabe na primeira dobra. */
 @media (min-height: 740px) {
     .calculator-wrapper {

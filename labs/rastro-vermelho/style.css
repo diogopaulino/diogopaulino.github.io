@@ -374,3 +374,5 @@ meter, meter::-webkit-meter-bar { background: rgba(10,12,11,.5); }
 }
 
 @media (pointer: coarse) { .interaction kbd { display: none; } }
+/* A zona de olhar cobria a base de som e pausa. */
+.hud .hud-actions { z-index: 4; }
