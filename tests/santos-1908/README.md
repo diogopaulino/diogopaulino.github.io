@@ -6,6 +6,7 @@ Os arquivos de `labs/santos-1908/assets/` saem destes scripts. O site não depen
 | --- | --- | --- |
 | `assets/people/` | `build_people.py` + `build_clips.py` + `pack.mjs` | 22 figuras com corpo anatômico, roupa de época, atlas de textura e 23 clipes de movimento |
 | `assets/tex/` | `surfaces.py` | Tijolo, granito, zinco, costado rebitado, juta, convés, telhas e cal, em mapas PBR que se repetem |
+| `assets/props.bin` | `props.mjs` | Barril, caixote, cesto e balde do Poly Haven com malha simplificada |
 | `assets/relevo.png` | `relief.py` | Relevo real de 31 × 31 km em volta do porto |
 | `assets/arvores.webp`, `assets/arvores_luz.webp` | `trees.py` | 16 árvores crescidas galho a galho (mata, palmeira, mangue), com a luz gravada em seis direções |
 | `assets/nuvens.webp` | `clouds.py` | Panorama de nuvens volumétricas com o sol de 18 de junho, 9h30 |

@@ -15,7 +15,7 @@ export const FILM_DURATION = 180; // s — loop cinematográfico
 
 /** Contagens por tier (o pós-processamento segue os tiers do kit gfx). */
 export const QUALITY = {
-    low: { id: 'low', pr: 1, shadows: false, shadowMap: 1024, passengers: 60, workers: 26, walkers: 16, carts: 2, gulls: 10, sacks: 500, cityRows: 3, smoke: 50 },
+    low: { id: 'low', pr: 1, shadows: false, shadowMap: 1024, passengers: 130, workers: 26, walkers: 16, carts: 2, gulls: 10, sacks: 500, cityRows: 3, smoke: 50 },
     medium: { id: 'medium', pr: 1.25, shadows: true, shadowMap: 2048, passengers: 150, workers: 52, walkers: 34, carts: 4, gulls: 18, sacks: 1500, cityRows: 5, smoke: 90 },
     high: { id: 'high', pr: 1.5, shadows: true, shadowMap: 4096, passengers: 260, workers: 84, walkers: 60, carts: 6, gulls: 26, sacks: 2800, cityRows: 6, smoke: 130 }
 };

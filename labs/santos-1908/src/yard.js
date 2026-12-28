@@ -231,7 +231,7 @@ export function dressYard(ctx, bt, rnd) {
     // rolos de cabo junto aos cabeços
     const coils = [];
     for (let z = -454; z < 420; z += 54) coils.push({ x: 1.9 + rnd() * 0.5, y: Y, z: z + 1.7 + rnd() * 3, ry: rnd() * 6 });
-    for (const [x, z] of [[2.0, -33.4], [1.7, -71], [2.2, -79.5], [1.9, 60.6], [2.3, 76.5], [1.8, 83.4]]) coils.push({ x, y: Y, z, ry: rnd() * 6 });
+    for (const [x, z] of [[2.0, -33.4], [1.7, -71], [1.8, -76.6], [1.9, 60.6], [1.6, 79.6], [1.8, 83.4]]) coils.push({ x, y: Y, z, ry: rnd() * 6 });
     const cb = new Batch(mats);
     cb.add('rope', coil(), 0xb39c70);
     spread(cb, coils, scene, { name: 'cabo' });

@@ -307,7 +307,7 @@ export function createRail(ctx) {
     spread(tie, ties, scene, { name: 'dormente', cast: false });
     if (!low) {
         const pebble = new Batch(mats);
-        pebble.add('paint', new THREE.IcosahedronGeometry(0.045, 0).scale(1.25, 0.7, 1), 0x6e6a64);
+        pebble.add('paint', new THREE.IcosahedronGeometry(0.045, 0).scale(1.25, 0.7, 1), 0x3d3a35);
         const stones = [];
         for (let i = 0; i < (tier === 'high' ? 5200 : 2200); i++) stones.push({ x: YARD.x0 + rnd() * 8.4, y: Y - 0.13, z: YARD.z0 + rnd() ** 1.5 * 90, rx: rnd() * 6, ry: rnd() * 6, s: 0.6 + rnd() * 0.9 });
         spread(pebble, stones, scene, { name: 'brita', cast: false });

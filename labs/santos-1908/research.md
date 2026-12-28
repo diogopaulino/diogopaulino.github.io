@@ -28,7 +28,7 @@ Cada afirmação traz **confiança** (`alta` · `média` · `baixa`) e fonte. De
 | K02 | Dimensões ~**123,4 m** × **15,4 m**; ~**6.000–6.167 GRT**; 2 hélices; ~14,5 nós. | alta | Wikipedia; shipstamps; tynebuiltships |
 | K03 | Silhueta britânica de vapor misto: **uma chaminé**, superestrutura central, **ponte de comando separada**, casco de aço, vários porões. | alta | Perfil Náutico; fotos 1908 (Commons / Museu Histórico da Imigração Japonesa) |
 | K04 | Em 1908 operava fretado (Tokyo Kisen / Marinha) na rota Extremo Oriente–América do Sul. | média | NDL; shipstamps |
-| K05 | Arranjo geral modelado: casco lofteado por balizas com tosamento, roda de proa a prumo e popa de contra-almeida; castelo de proa, dois poços com 2 escotilhas cada, ponte separada, casario central em dois conveses com 6 baleeiras em turcos, 2 mastros com paus de carga, tombadilho. Posição exata de guinchos, ventiladores e número de vigias é **tipologia de cargueiro misto britânico de 1900**, não levantamento do navio. | média | Fotos 1908 (Commons); planos típicos Wigham Richardson |
+| K05 | Arranjo geral modelado: casco lofteado por balizas com tosamento, roda de proa a prumo e popa de contra-almeida; castelo de proa, dois poços com 2 escotilhas cada, ponte separada, casario central em dois conveses com 6 baleeiras em turcos, 2 mastros com paus de carga, tombadilho, prancha de portaló e quatro espias (duas de proa, duas de popa) lançadas na atracação. Posição exata de guinchos, ventiladores e número de vigias é **tipologia de cargueiro misto britânico de 1900**, não levantamento do navio. | média | Fotos 1908 (Commons); planos típicos Wigham Richardson |
 | K06 | Cores: casco preto com obras vivas em vermelho-óxido e superestrutura branca (fotos P&B coerentes). Chaminé **ocre com topo preto e faixa clara** é **invenção plausível** — a pintura de 1908 não está documentada em cor. | baixa | Fotos P&B; convenção de armadores da época |
 | K07 | Rebocador de escolta na manobra de atracação: prática portuária corrente; presença naquele dia **não documentada**. | baixa | Inferência |
 
@@ -78,7 +78,7 @@ Cada afirmação traz **confiança** (`alta` · `média` · `baixa`) e fonte. De
 | H02 | Passageiros japoneses: roupas de viagem Meiji (kimono / misturas ocidentais em fotos posteriores da viagem) — no filme, homens de terno, colete, chapéu ou boné, mulheres de blusa e saia ou de quimono, crianças. Rostos são de **pessoas genéricas**, geradas a partir de um modelo anatômico; nenhum retrata um passageiro real. | média | Fotos de embarque/desembarque; Museu da Imigração |
 | H03 | Carroceiros, fiscais, tripulação europeia/japonesa no navio — farda ou roupa de trabalho de época, sem distintivos reais. | baixa | Inferência a partir de fotos de época |
 | H04 | Os emigrantes desembarcaram majoritariamente em **roupa ocidental** adquirida para a viagem; o lab mostra homens de paletó e chapéu e parte das mulheres de quimono (proporção **inventada**). Ninguém desce do navio no filme: o desembarque foi no dia 19 (D07) — a prancha recebe apenas fiscais no cais. | média | Museu da Imigração; fotos de 1908 |
-| H05 | Carroças de duas rodas puxadas por mula com carroceiro a pé; estivadores descalços, de calça arregaçada, parte sem camisa, saca no ombro. | média | Fotos Marques Pereira ~1902; Novo Milênio fotos091 |
+| H05 | Carroças de duas rodas puxadas por mula com carroceiro a pé; estivadores descalços, de calça arregaçada, parte sem camisa, saca no ombro ou na nuca. Varredores e equipes que puxam as espias são **inventados com plausibilidade**. | média | Fotos Marques Pereira ~1902; Novo Milênio fotos091 |
 
 ---
 
@@ -138,7 +138,18 @@ Valores de **engenharia naval / biomecânica**, não documentos do dia: servem p
 6. **Valongo / trilhos** — indício do próximo dia.
 7. **Ascensão** — porto + cidade + serra.
 
-Módulos (`src/`): `world` (céu de inverno, relevo, estuário) · `ships` (estaleiro: cascos e embarcações) · `kasato` (navio, passageiros, fumaça, esteira) · `port` (cais, armazéns, guindastes, sacas) · `city` (sobrados, Alfândega, igreja, Valongo) · `rail` (locomotiva e vagões) · `vessels` (vapores, veleiros, rebocador, catraias) · `life` (estivadores, carroças, transeuntes, gaivotas) · `camera` (13 planos) · `audio` · `kit` (materiais e modelagem). Render: `labs/shared/gfx` (atmosfera física, oceano de Gerstner, pós HDR, personagens com esqueleto).
+Módulos (`src/`):
+
+| Grupo | Módulos |
+| --- | --- |
+| Mundo | `world` (céu, nuvens, espelho d'água, estuário) · `relief` (relevo SRTM) · `forest` (mata, mangue, praça) · `surface` (materiais e desgaste) · `smoke` (fumaça e vapor) · `flag` |
+| Gente e bichos | `crowd` (multidão instanciada com captura de movimento) · `walk` (rotas) · `life` (estivadores, varredores, espias, transeuntes) · `mules` (carroças) · `gulls` |
+| Embarcações | `hull` (casco por balizas) · `deckgear` (aparelho de convés) · `ships` (estaleiro) · `kasato` · `vessels` · `mooring` (espias e prancha) |
+| Cais | `port` · `warehouse` · `crane` · `cargo` (sacas, barris, caixotes) · `yard` (vagões, carvão) · `lamp` |
+| Cidade | `city` · `facade` · `street` · `station` (Valongo) · `rail` (via, locomotiva e carros) |
+| Filme | `main` · `config` (tempo e trajetória do navio) · `camera` (13 planos) · `audio` · `kit` e `shapes` (modelagem) |
+
+Render: `labs/shared/gfx` (atmosfera física, oceano de Gerstner, pós HDR). Os arquivos de `assets/` são gerados por `tests/santos-1908/`.
 
 ### Decupagem (13 planos)
 

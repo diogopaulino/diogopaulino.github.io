@@ -158,6 +158,8 @@ export function createCamera(ctx) {
         }
         if (post) {
             post.params.dofRange = sh.dof;
+            // lente aberta só na teleobjetiva; nas demais o fundo amacia sem se dissolver
+            post.params.dofMax = sh.dof > 20 ? 0.38 : 1;
             post.params.exposure = sh.expo ?? 1;
             // planos aéreos atravessam muita bruma: aliviamos para o porto continuar legível
             post.params.fogDensity = ctx.fogBase * (sh.fog ?? 1);
