@@ -61,7 +61,6 @@ function puffAtlas(size) {
     return atlas;
 }
 
-const _p = {};
 /**
  * Pose do Kasato em qualquer instante, inclusive antes do corte: dentro do plano corrente o
  * navio vinha em linha reta à velocidade de agora, senão a fumaça saltaria junto com o filme.

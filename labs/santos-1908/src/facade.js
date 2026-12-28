@@ -641,5 +641,3 @@ export function cityMats(mats, tier) {
     };
 }
 
-/** Rampa de sombra do beiral e do rodapé usada nas paredes. */
-export const wallShade = (y, H) => (0.66 + 0.34 * smoothstep(0, 1.5, y)) * (1 - 0.3 * smoothstep(H - 1.1, H, y));

@@ -67,7 +67,7 @@ function gable(f, W, D, H, rise, { key, color, over = 0.6, back = 0.45, start = 
 const ONE = [1, 1, 1, 1];
 
 export function createCity(ctx, world) {
-    const { scene, tier, quality } = ctx;
+    const { scene, tier } = ctx;
     const group = new THREE.Group();
     group.name = 'cidade';
     scene.add(group);
@@ -645,9 +645,9 @@ export function createCity(ctx, world) {
                     const fwd = c[2] > a[2];
                     b.quad('ashlar', ...(fwd ? v : [v[1], v[0], v[3], v[2]]), UV0, 0xe6dfce);
                     // muro caiado do lado do vale: é ele que se vê do porto
-                    const lo = (q) => [q[0] - W2, q[1] - 3.2, q[2]], hi = (q) => [q[0] - W2, q[1] + 1.0, q[2]];
-                    b.quad('plasterClean', ...(fwd ? [lo(a), lo(c), hi(c), hi(a)] : [lo(c), lo(a), hi(a), hi(c)]), [[0, 0], [6, 0], [6, 4], [0, 4]], 0xf0eadb);
-                    b.quad('plasterClean', ...(fwd ? [hi(c), hi(a), lo(a), lo(c)] : [hi(a), hi(c), lo(c), lo(a)]).reverse(), [[0, 0], [6, 0], [6, 4], [0, 4]], 0xe0d8c8);
+                    const lo = (q) => [q[0] - W2, q[1] - 2.2, q[2]], hi = (q) => [q[0] - W2, q[1] + 0.8, q[2]];
+                    b.quad('plasterClean', ...(fwd ? [lo(a), lo(c), hi(c), hi(a)] : [lo(c), lo(a), hi(a), hi(c)]), [[0, 0], [6, 0], [6, 3], [0, 3]], 0x9c9684);
+                    b.quad('plasterClean', ...(fwd ? [hi(c), hi(a), lo(a), lo(c)] : [hi(a), hi(c), lo(c), lo(a)]).reverse(), [[0, 0], [6, 0], [6, 3], [0, 3]], 0x8f8a7a);
                 }
                 if (i % 2 === 0) b.box('plasterClean', x - 2, x + 2, landHeight(x, z), landHeight(x, z) + 5, z - 2, z + 2, 0xf4efe2);
             }

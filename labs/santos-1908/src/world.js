@@ -213,7 +213,7 @@ function heightMesh(xs, zs, mat, lift = () => 0, inside = () => true) {
 const span = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
 
 export function createWorld(ctx) {
-    const { scene, renderer, tier, quality } = ctx;
+    const { scene, renderer, tier } = ctx;
 
     // 18 de junho, 9h30: declinação +23,4° (solstício de inverno austral)
     const sky = createSky({
@@ -273,10 +273,10 @@ export function createWorld(ctx) {
         for (let r = 0; r < 3; r++) mangue(coastB(z) - 5 - r * 8 - rnd() * 8 - Math.max(0, (fbm2(z / 150, 3.7, 3, 0, 41) - 0.5) * 46), z + rnd() * gap, r * 1.2);
         if (z < -480) mangue(coastA(z) + 8 + rnd() * 26, z, 0);
     }
-    for (let i = { low: 1500, medium: 5000, high: 10000 }[tier]; i > 0; i--) {
+    for (let i = { low: 3500, medium: 12000, high: 22000 }[tier]; i > 0; i--) {
         const z = -1500 + rnd() * 2800;
         const x = coastB(z) - 34 - rnd() * rnd() * 900;
-        mangrove.push({ x, y: landHeight(x, z) + canopy(x, z) - 3.4, z, s: 7 + rnd() * 6, sy: 1 + rnd() * 0.3, kind: rnd() < 0.08 ? TREE.palmeira : TREE.mangue });
+        mangrove.push({ x, y: landHeight(x, z) + canopy(x, z) - 3.4, z, s: 8 + rnd() * 7, sy: 1 + rnd() * 0.3, kind: rnd() < 0.08 ? TREE.palmeira : TREE.mangue });
     }
     scene.add(plantTrees(mangrove, { seed: 9 }));
 

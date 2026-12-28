@@ -105,7 +105,7 @@ export function terrainMaterial() {
                 vec3 gr = texture2D(uGrass, p / 21.0).rgb * vec3(0.62, 0.72, 0.5);
                 // perto, as copas são árvores de verdade: o terreno vira chão de mata
                 leaf = mix(leaf, gr * (0.34 + 0.3 * mid), 0.9 * (1.0 - smoothstep(700.0, 1700.0, dist)) * step(0.0, vW.x));
-                leaf *= 1.0 - 0.5 * step(vW.x, 0.0) * (1.0 - smoothstep(900.0, 2200.0, dist));
+                leaf *= 1.0 - 0.68 * step(vW.x, 0.0) * (1.0 - smoothstep(900.0, 2200.0, dist));
                 leaf = mix(leaf, gr, open);
                 gN = mix(gN, wn, open);
                 float cliff = smoothstep(0.70, 0.56, wn.y + (mid - 0.5) * 0.35) * (1.0 - 0.6 * far);

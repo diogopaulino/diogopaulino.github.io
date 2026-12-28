@@ -40,7 +40,7 @@ function wheelset(mats, r, spokes, color, weight) {
     for (const s of [-1, 1]) {
         const put = (g) => (s < 0 ? g.rotateY(Math.PI) : g).translate(s * 0.8, 0, 0);
         const tyre = lathe([[r - 0.11, -0.05], [r - 0.03, -0.055], [r + 0.028, -0.05], [r + 0.028, -0.03], [r, -0.02], [r - 0.004, 0.06], [r - 0.09, 0.065], [r - 0.11, 0.05], [r - 0.11, -0.05]], 36).rotateZ(-Math.PI / 2);
-        bt.add('iron', put(tyre), 0x8c8c8a);
+        bt.add('iron', put(tyre), 0x4e4c4a);
         const disc = [];
         for (let i = 0; i < spokes; i++) {
             const g = new THREE.CylinderGeometry(0.021, 0.034, r - 0.16, 6).scale(1, 1, 1.35).translate(0, (r - 0.16) / 2 + 0.07, 0);
@@ -93,9 +93,11 @@ function locomotive(mats) {
     bt.add('paint', box(1.24, 1.15, 1.75, 0, 0.98, 0.05), BLACK);
     // porta da caixa de fumaça: calota, dobradiças compridas e volante duplo
     bt.add('paint', lathe([[0.62, 0], [0.61, 0.05], [0.5, 0.1], [0.28, 0.14], [0, 0.155]], 32).rotateX(-Math.PI / 2).translate(0, BOILER, -4.95), 0x232427);
-    bt.add('iron', new THREE.TorusGeometry(0.63, 0.022, 6, 36).translate(0, BOILER, -4.96), 0x8c8c8a);
+    bt.add('iron', new THREE.TorusGeometry(0.63, 0.022, 6, 36).translate(0, BOILER, -4.96), 0x4a4a4c);
     for (const y of [-0.26, 0.26]) bt.add('iron', box(0.95, 0.06, 0.03, 0.12, BOILER + y - 0.03, -5.09), 0x55565a);
-    for (const a of [0.5, 2.1]) bt.add('iron', bar(P(0, BOILER, -5.15), P(Math.cos(a) * 0.2, BOILER + Math.sin(a) * 0.2, -5.17), 0.014, 6), STEEL);
+    bt.add('iron', new THREE.TorusGeometry(0.15, 0.014, 6, 24).translate(0, BOILER, -5.2), 0x7c7c7a);
+    for (let i = 0; i < 4; i++) bt.add('iron', bar(P(0, BOILER, -5.19), P(Math.cos(i * 1.571 + 0.4) * 0.15, BOILER + Math.sin(i * 1.571 + 0.4) * 0.15, -5.2), 0.01, 5), 0x7c7c7a);
+    bt.add('iron', cyl(0.03, 0.03, 0.12, 0, 0, 0, 10).rotateX(Math.PI / 2).translate(0, BOILER, -5.17), 0x7c7c7a);
     bt.add('brass', lathe([[0.16, 0], [0.16, 0.03], [0, 0.035]], 20).rotateX(-Math.PI / 2).translate(0, BOILER - 0.42, -5.07), 0xc9a45a);
 
     // chaminé com coroa de cobre, domo, válvulas de segurança, apito
@@ -305,7 +307,7 @@ export function createRail(ctx) {
     spread(tie, ties, scene, { name: 'dormente', cast: false });
     if (!low) {
         const pebble = new Batch(mats);
-        pebble.add('rock', new THREE.OctahedronGeometry(0.05).scale(1.2, 0.7, 1), 0xb4aca0, 1);
+        pebble.add('paint', new THREE.IcosahedronGeometry(0.045, 0).scale(1.25, 0.7, 1), 0x6e6a64);
         const stones = [];
         for (let i = 0; i < (tier === 'high' ? 5200 : 2200); i++) stones.push({ x: YARD.x0 + rnd() * 8.4, y: Y - 0.13, z: YARD.z0 + rnd() ** 1.5 * 90, rx: rnd() * 6, ry: rnd() * 6, s: 0.6 + rnd() * 0.9 });
         spread(pebble, stones, scene, { name: 'brita', cast: false });

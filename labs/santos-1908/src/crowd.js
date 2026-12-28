@@ -197,7 +197,7 @@ export class Crowd {
     this.people = []
     this.meshes = {}
     // Altura na tela (fração do quadro) que separa os três níveis.
-    this.cut = { low: [.62, .2], medium: [.4, .12], high: [.28, .075] }[ctx.tier]
+    this.cut = { low: [.42, .16], medium: [.4, .12], high: [.28, .075] }[ctx.tier]
   }
 
   /** Pessoa nova. `clips` lista os movimentos que ela pode fazer. */
