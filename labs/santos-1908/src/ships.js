@@ -59,7 +59,7 @@ function plate(bt, h, { hullKey = 'hull', deckKey = 'deck', deckColor = 0xffffff
     bt.add(hullKey, h.hull);
     for (const g of h.decks) bt.add(deckKey, g, deckColor);
     for (const g of h.gutters) bt.add('steel', g, 0x57504a);
-    for (const g of h.walls) bt.add('steel', g, inner);
+    for (const g of h.walls) bt.add('paint', g, inner);
     const run = (a, b, y, w, th, inset, key, color) => {
         const n = Math.max(3, Math.round((b - a) / 2.2));
         for (const s of [1, -1]) {

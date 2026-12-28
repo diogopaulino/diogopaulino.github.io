@@ -11,11 +11,11 @@
  */
 import * as THREE from 'three';
 import { seeded } from '../../shared/gfx/core.js';
-import { createPalmKit, createTreeKit, instanceKit } from '../../shared/gfx/flora.js';
 import { LAYOUT } from './config.js';
 import { landHeight } from './world.js';
 import { Builder, Frame, Units, UNITS, cityMats, glassGeometry, lin, sheetUV, signUV, tone } from './facade.js';
 import { createFlag } from './flag.js';
+import { plantTrees, TREE } from './forest.js';
 import { createStreets } from './street.js';
 import { buildStation } from './station.js';
 
@@ -684,8 +684,13 @@ export function createCity(ctx, world) {
         pinha: { geometry: lathe([[0.17, 0], [0.17, 0.1], [0.08, 0.16], [0.17, 0.32], [0.19, 0.46], [0.12, 0.66], [0, 0.82]], 8), material: mats.plasterClean, cast: true },
         balaustre: { geometry: lathe([[0.08, 0], [0.05, 0.1], [0.09, 0.28], [0.045, 0.5], [0.08, 0.75]], 6), material: mats.plasterClean }
     });
-    if (palms.length) group.add(instanceKit(createPalmKit({ kind: 'imperial', seed: 3 }), palms));
-    if (trees.length) group.add(instanceKit(createTreeKit({ kind: 'round', seed: 8 }), low ? trees.filter((_, i) => i % 3 === 0) : trees, { castShadow: !low }));
+    const plants = [
+        ...palms.map((p) => ({ x: p.x, y: p.y, z: p.z, s: 15 * p.scale, kind: TREE.palmeira })),
+        ...(low ? trees.filter((_, i) => i % 3 === 0) : trees).map((p, i) => ({ x: p.x, y: p.y, z: p.z, s: 10 * p.scale, kind: i % 3 ? TREE.canela : TREE.figueira }))
+    ];
+    const garden = plantTrees(plants, { seed: 8, cast: !low });
+    garden.name = 'arvores-praca';
+    group.add(garden);
 
     const banners = flags.map((p) => createFlag(group, p, { kind: 'brasil', w: 2.2, h: 1.5, yaw: -0.9 }));
     return {

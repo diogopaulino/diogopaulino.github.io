@@ -51,6 +51,12 @@ export function archPath(w, h, rise = w / 2, seg = 8, x = 0, y = 0, path = new T
     return path;
 }
 
+/** Perfil corrido em trechos curtos: triângulo de centenas de metros perde precisão de profundidade e vaza na frente do que está perto. */
+export function run(profile, z0, z1, step = 14) {
+    const n = Math.max(1, Math.ceil((z1 - z0) / step));
+    return merge(Array.from({ length: n }, (_, i) => prism(profile, z0 + ((z1 - z0) * i) / n, z0 + ((z1 - z0) * (i + 1)) / n, false)));
+}
+
 /** Parede no plano XY com espessura em Z (0 → depth). `holes`: lista de THREE.Path. */
 export function wall(outline, holes, depth) {
     const s = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y)));

@@ -299,7 +299,7 @@ class Santos1908 {
             this.post = createPipeline(renderer, { tier: this.tier, sky: this.sky, software });
             // Manhã de inverno: bruma baixa sobre o estuário, grade levemente quente/sépia
             Object.assign(this.post.params, {
-                exposure: 1.0, bloom: 0.08, ao: 0.9, aoRadius: 1.1,
+                exposure: 1.0, bloom: 0.08, ao: 0.9, aoRadius: 0.42,
                 fogDensity: 0.0009, fogFalloff: 0.02, fogBase: 0, haze: 0.00007, fogSunGlow: 0.5,
                 rays: 0.4, saturation: 1.02, contrast: 1.06, sepia: 0.05, vignette: 0.16, grain: 0.012
             });

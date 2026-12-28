@@ -15,6 +15,7 @@ import { createOcean } from '../../shared/gfx/ocean.js';
 import { fbm2, seeded } from '../../shared/gfx/core.js';
 import { landHeight, coastA, coastB, DEPTH_GLSL } from './relief.js';
 import { terrainMaterial, plantTrees, updateTrees, TREE } from './forest.js';
+import { LAYOUT } from './config.js';
 
 export { landHeight, DEPTH_GLSL };
 
@@ -82,6 +83,9 @@ function createClouds(sky, scene, tier) {
     };
 }
 
+/** O que fica atrás do cais ou é miúdo demais para aparecer na água encrespada. */
+const DRY = /^(dormente|brita|barris|caixotes|cestos|baldes|trem|via|placas|creature|sacas|carga|vassouras|lampiao|telegrafo|fios|quiosque|gente|gondola|marquise|malas|banco|relogio|arvores-praca)/;
+
 /** Espelha a cena em y = 0 e entrega a imagem à água. */
 function createMirror(ctx, ocean, hidden) {
     if (ctx.tier === 'low') return null;
@@ -126,8 +130,16 @@ function createMirror(ctx, ocean, hidden) {
     const color = new THREE.Color();
     const clip = new THREE.Vector4();
     const q = new THREE.Vector4();
+    let dry = null;
     return {
         render(camera) {
+            // na rua do Valongo os armazéns tapam o estuário
+            if (camera.position.x > LAYOUT.whX1 && camera.position.y < 12) return;
+            if (!dry) {
+                dry = [];
+                scene.traverse((o) => { if (DRY.test(o.name)) dry.push(o); });
+                hidden.push(...dry);
+            }
             renderer.getDrawingBufferSize(size);
             const w = Math.max(64, Math.round(size.x * scale));
             const h = Math.max(64, Math.round(size.y * scale));

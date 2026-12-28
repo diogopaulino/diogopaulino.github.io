@@ -20,7 +20,7 @@ import { clamp, lerp, smoothstep } from '../../shared/gfx/core.js';
 
 const SHIP = (x, y, z) => ({ ship: [x, y, z] });
 
-/** t0, t1, rel?, pos[], look[] (ponto fixo, [x,y,z] ou {ship:[…]} relativo ao navio), fov[], dof (alcance; 0 = tudo em foco), rig (ombro, bote) */
+/** t0, t1, rel?, pos[], look[] (ponto fixo, [x,y,z] ou {ship:[…]} relativo ao navio), fov[], dof (alcance; 0 = tudo em foco), expo (diafragma do plano), rig (ombro, bote) */
 const SHOTS = [
     // — Mar aberto —
     { t0: 0, t1: 13, rel: true, pos: [[-125, 6, 205], [-104, 4.6, 160], [-86, 3.6, 124]], look: [SHIP(0, 10, 6), SHIP(0, 10, 0)], fov: [34, 31], dof: 0, rig: 'bote' },
@@ -37,9 +37,9 @@ const SHOTS = [
     { t0: 110, t1: 125, pos: [[-68, 54, -48], [-57, 41, -20], [-50, 34, 6]], look: [[-3, 5, -6], [1, 5, 8]], fov: [36, 33], dof: 0, fog: 0.7 },
     // — Olhar dos passageiros —
     { t0: 125, t1: 138, rel: true, pos: [[3.6, 6.2, -46], [3.6, 6.2, -42], [3.6, 6.25, -38.6]], look: [SHIP(46, 7.0, -16), SHIP(46, 7.6, 2)], fov: [48, 44], dof: 70, focus: 28, rig: 'ombro' },
-    { t0: 138, t1: 148, pos: [[17.6, 10.9, -34], [17.0, 10.6, -21]], look: [SHIP(7.2, 8.1, -21), SHIP(7.2, 8.1, -11)], fov: [17, 15], dof: 9 },
+    { t0: 138, t1: 148, pos: [[17.6, 10.9, -34], [17.0, 10.6, -21]], look: [SHIP(7.2, 8.1, -21), SHIP(7.2, 8.1, -11)], fov: [17, 15], dof: 9, expo: 2.1 },
     // — Valongo —
-    { t0: 148, t1: 162, pos: [[48.6, 3.7, 212], [49.4, 4.0, 231], [50.4, 4.5, 246]], look: [[56.5, 5.5, 282], [58, 7.5, 292]], fov: [42, 38], dof: 45, rig: 'ombro' },
+    { t0: 148, t1: 162, pos: [[48.6, 3.7, 212], [49.4, 4.0, 231], [50.4, 4.5, 246]], look: [[56.5, 5.5, 282], [58, 7.5, 292]], fov: [42, 38], dof: 45, expo: 1.2, rig: 'ombro' },
     // — Porto e cidade —
     { t0: 162, t1: 180, pos: [[150, 48, 70], [215, 106, 120], [300, 186, 176]], look: [[-60, 12, -10], [-230, 34, -60]], fov: [38, 44], dof: 0, fog: 0.4 }
 ];
@@ -111,7 +111,7 @@ export function createCamera(ctx) {
             camera.lookAt(look);
             camera.fov = state.debug.fov || 45;
             camera.updateProjectionMatrix();
-            if (post) { post.params.dofRange = 0; post.params.fade = 1; }
+            if (post) { post.params.dofRange = 0; post.params.fade = 1; post.params.exposure = 1; }
             return look;
         }
         const time = clamp(t, 0, FILM_DURATION - 0.001);
@@ -158,6 +158,7 @@ export function createCamera(ctx) {
         }
         if (post) {
             post.params.dofRange = sh.dof;
+            post.params.exposure = sh.expo ?? 1;
             // planos aéreos atravessam muita bruma: aliviamos para o porto continuar legível
             post.params.fogDensity = ctx.fogBase * (sh.fog ?? 1);
             post.params.fogSunGlow = ctx.glowBase * (sh.fog ?? 1);

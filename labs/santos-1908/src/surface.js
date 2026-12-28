@@ -86,11 +86,14 @@ export function weatherNoise() {
  * @param {number} [o.macro]   variação de tom em manchas de metros (0–0,4)
  * @param {number} [o.streak]  escorrido vertical (paredes, costado)
  * @param {[number, number, number]} [o.wet] [y0, y1, força]: molhado abaixo de y0, seco acima de y1
- * @param {boolean} [o.puddle] piso: poças rasas onde o ruído é baixo
+ * @param {boolean|number} [o.puddle] piso: poças rasas onde o ruído é baixo; número = mais seco
  */
 export function weather(mat, { macro = 0.16, streak = 0, wet = null, puddle = false } = {}) {
     const own = mat.userData.own === true;
+    const dry = puddle === true ? 0 : puddle || 0;
     const uniforms = { uWeather: { value: weatherNoise() } };
+    // as duas faces no mapa de sombra: junta entre peças não deixa passar fio de luz
+    mat.shadowSide = THREE.DoubleSide;
     mat.onBeforeCompile = (s) => {
         Object.assign(s.uniforms, uniforms);
         s.vertexShader = s.vertexShader
@@ -121,7 +124,7 @@ export function weather(mat, { macro = 0.16, streak = 0, wet = null, puddle = fa
                     diffuseColor.rgb *= 1.0 - ${streak.toFixed(3)} * st;` : ''}
                     gWet = 0.0;
                     ${wet ? `gWet = (1.0 - smoothstep(${wet[0].toFixed(2)}, ${wet[1].toFixed(2)}, vObj.y + mid * ${((wet[1] - wet[0]) * 0.9).toFixed(3)})) * ${wet[2].toFixed(2)};` : ''}
-                    ${puddle ? 'gWet = max(gWet, smoothstep(0.13, 0.27, -(big * 1.1 + mid * 0.6)) * smoothstep(0.8, 0.97, an.y));' : ''}
+                    ${puddle ? `gWet = max(gWet, smoothstep(${(0.13 + dry).toFixed(2)}, ${(0.27 + dry).toFixed(2)}, -(big * 1.1 + mid * 0.6)) * smoothstep(0.8, 0.97, an.y));` : ''}
                     diffuseColor.rgb *= 1.0 - 0.5 * gWet;
                 }`)
             .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
@@ -129,7 +132,10 @@ export function weather(mat, { macro = 0.16, streak = 0, wet = null, puddle = fa
                 roughnessFactor = mix(roughnessFactor, ${puddle ? '0.24' : '0.3'}, gWet);`)
             .replace('#include <normal_fragment_maps>', `${puddle ? 'vec3 flatN = normal;' : ''}
                 #include <normal_fragment_maps>
-                ${puddle ? 'normal = normalize(mix(normal, flatN, gWet * 0.85));' : ''}`);
+                ${puddle ? 'normal = normalize(mix(normal, flatN, gWet * 0.85));' : ''}`)
+            // a poça espelha também paredes e gente, que a luz ambiente não conhece: menos céu do que o mapa entrega
+            .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+                ${puddle ? 'reflectedLight.indirectSpecular *= 1.0 - 0.55 * gWet;' : ''}`);
     };
     mat.customProgramCacheKey = () => ['w', own, macro, streak, wet, puddle].join();
     return mat;

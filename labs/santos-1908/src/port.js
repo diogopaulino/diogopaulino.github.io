@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { fbm2, seeded, smoothstep } from '../../shared/gfx/core.js';
 import { LAYOUT } from './config.js';
 import { Batch, box, rbox, lathe, gableRoof } from './kit.js';
-import { spread, prism, shade, archPath, wall } from './shapes.js';
+import { spread, prism, run, shade, archPath, wall } from './shapes.js';
 import { DOOR, warehouseParts, doorLeaves } from './warehouse.js';
 import { createCranes } from './crane.js';
 import { stack, placeSacks, loadProps, placeProps } from './cargo.js';
@@ -68,6 +68,14 @@ function baggageHall(bt, x, z) {
     const g = gableRoof(w, l, 3.4, 0.7);
     bt.add('roofOld', g.roof.translate(x, Y + h, z), 0xffffff, 2);
     bt.add('plaster', g.gables.translate(x, Y + h, z), 0xe2d2b0, 3);
+}
+
+/** Pilha de pranchões separados por sarrafos, l = 5 m. */
+function timber(bt, x, z, layers, rnd) {
+    for (let l = 0; l < layers; l++) {
+        for (let i = 0; i < 6; i++) bt.add('wood', box(0.27, 0.09, 4.6 + rnd() * 0.5, x + (i - 2.5) * 0.31, Y + 0.08 + l * 0.15, z + (rnd() - 0.5) * 0.3), [0xe0c79a, 0xd0b488, 0xeed8ae][Math.floor(rnd() * 3)], 1.6);
+        for (const d of [-1.8, 0, 1.8]) bt.add('wood', box(1.9, 0.06, 0.08, x, Y + 0.02 + l * 0.15, z + d), 0xa88a60, 1.6);
+    }
 }
 
 /** Números dos armazéns num só atlas, uma malha para todas as placas. */
@@ -135,12 +143,11 @@ export async function createPort(ctx, world, modules) {
     const low = tier === 'low';
     const { quayZ0: z0, quayZ1: z1 } = LAYOUT;
     const len = z1 - z0;
-    const zm = (z0 + z1) / 2;
     const rnd = seeded(14);
     const bt = new Batch(mats);
 
     // ---------- muralha, coroamento, pavimento ----------
-    bt.add('quayWall', box(1.4, 9.4, len, 0.7, Y - 9.4, zm), 0xc9c1b1, 2.6);
+    bt.add('quayWall', run([[0, Y - 9.4], [1.4, Y - 9.4], [1.4, Y], [0, Y]], z0, z1), 0xc9c1b1, 2.6);
     bt.add('quayWall', box(48, 9.4, 1.4, 24, Y - 9.4, z0 - 0.7), 0xc9c1b1, 2.6);
     // capeamento: pedras de 2,4 m com junta aberta e cota de cada uma um pouco diferente
     for (let z = z0; z < z1 - 0.1; z += 2.4) bt.add('ashlar', prism([[-0.04, -0.3], [1.48, -0.3], [1.48, 0.26], [1.44, 0.3], [0.02, 0.3], [-0.04, 0.24]], z + 0.015, z + 2.385).translate(0, Y + (rnd() - 0.5) * 0.018, 0), [0xe2dccf, 0xd3ccbd, 0xece6d8, 0xc8c1b3][Math.floor(rnd() * 4)], 2.6);
@@ -149,8 +156,8 @@ export async function createPort(ctx, world, modules) {
     // trilhos embutidos (bitola larga de 1,60 m da SPR, P08) e caminho de rolamento dos guindastes
     const railProfile = [[-0.035, -0.06], [0.035, -0.06], [0.035, 0.018], [0.022, 0.03], [-0.022, 0.03], [-0.035, 0.018]];
     const line = (x, a, b, c) => {
-        bt.add('iron', prism(railProfile, a, b).translate(x, Y, 0), c);
-        bt.add('iron', box(0.07, 0.012, b - a, x + 0.075, Y - 0.004, (a + b) / 2), 0x17140f);
+        bt.add('iron', run(railProfile, a, b).translate(x, Y, 0), c);
+        bt.add('iron', run([[0.04, -0.01], [0.11, -0.01], [0.11, 0.008], [0.04, 0.008]], a, b).translate(x, Y, 0), 0x17140f);
     };
     for (const cx of [5.1, 11.2]) for (const s of [-0.8, 0.8]) line(cx + s, z0 + 10, z1 - 10, 0x8d857a);
     for (const cx of [2.6, 7.6]) line(cx, z0 + 40, z1 - 40, 0x6d665d);
@@ -166,6 +173,9 @@ export async function createPort(ctx, world, modules) {
         });
     }
     baggageHall(bt, 34, -300);
+    // pátio da SPR no Valongo: armazém de encomendas e madeira serrada à espera de vagão
+    baggageHall(bt, 34, 296);
+    for (const [x, z, n] of [[21, 268, 7], [21.6, 276, 5], [44.4, 268, 6], [44.6, 326, 8], [22, 322, 6], [40, 338, 5], [30, 340, 7]]) timber(bt, x, z, n, rnd);
     numbers(scene);
 
     // ---------- defensas, cabeços, lampiões ----------

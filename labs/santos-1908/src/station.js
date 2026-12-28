@@ -115,7 +115,7 @@ export function buildStation({ ctx, b, units, group, mats, fill, cornice, sign, 
     const low = tier === 'low';
     const rnd = seeded(1867);
     const TRIM = 0xf1ebdc;
-    const COL = 0xe2bd74;
+    const COL = 0xe8c98c;
     const GRANITE = 0xd2cbbd;
     const { x0, x1, z0, z1, y: y0 } = PLATFORM;
     const H1 = 5.3;

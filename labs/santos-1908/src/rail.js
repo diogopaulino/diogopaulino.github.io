@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { seeded, smoothstep } from '../../shared/gfx/core.js';
 import { LAYOUT } from './config.js';
 import { Batch, bar, box, cyl, lathe, rbox, P } from './kit.js';
-import { merge, prism, shade, spread, tube } from './shapes.js';
+import { merge, prism, run, shade, spread, tube } from './shapes.js';
 import { YARD } from './street.js';
 
 const Y = LAYOUT.quayY;
@@ -291,8 +291,8 @@ export function createRail(ctx) {
     const way = new Batch(mats);
     const profile = [[-0.07, -0.13], [0.07, -0.13], [0.07, -0.115], [0.012, -0.1], [0.012, -0.025], [0.035, -0.012], [0.035, 0.022], [0.024, 0.03], [-0.024, 0.03], [-0.035, 0.022], [-0.035, -0.012], [-0.012, -0.025], [-0.012, -0.1], [-0.07, -0.115]];
     for (const cx of [X, SIDING]) for (const s of [-0.8, 0.8]) {
-        way.add('iron', prism(profile, -452, 505).translate(cx + s, Y, 0), 0x948c80);
-        way.add('iron', box(0.07, 0.012, YARD.z0 + 452, cx + s + (s < 0 ? 0.075 : -0.075), Y - 0.006, (YARD.z0 - 452) / 2), 0x17140f);
+        way.add('iron', run(profile, -452, 505).translate(cx + s, Y, 0), 0x948c80);
+        way.add('iron', run([[-0.035, -0.006], [0.035, -0.006], [0.035, 0.006], [-0.035, 0.006]], -452, YARD.z0).translate(cx + s + (s < 0 ? 0.075 : -0.075), Y, 0), 0x17140f);
     }
     const bed = new THREE.PlaneGeometry(YARD.x1 - YARD.x0 + 0.3, YARD.z1 - YARD.z0, 12, low ? 20 : 80).rotateX(-Math.PI / 2).translate((YARD.x0 + YARD.x1) / 2, Y - 0.14, (YARD.z0 + YARD.z1) / 2);
     const wheel = (x) => Math.min(Math.abs(Math.abs(x - X) - 0.8), Math.abs(Math.abs(x - SIDING) - 0.8));
@@ -301,7 +301,7 @@ export function createRail(ctx) {
     const ties = [];
     for (let z = YARD.z0 + 0.4; z < YARD.z1; z += 0.76) for (const x of [X, SIDING]) ties.push({ x: x + (rnd() - 0.5) * 0.08, y: Y - 0.3, z, ry: (rnd() - 0.5) * 0.03 });
     const tie = new Batch(mats);
-    tie.add('woodDark', rbox(2.5, 0.18, 0.25, 0, 0, 0, 0.02), 0x8a7a68, 1.2);
+    tie.add('woodDark', box(2.5, 0.18, 0.25, 0, 0, 0), 0x8a7a68, 1.2);
     spread(tie, ties, scene, { name: 'dormente', cast: false });
     if (!low) {
         const pebble = new Batch(mats);

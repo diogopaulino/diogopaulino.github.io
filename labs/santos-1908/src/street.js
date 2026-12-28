@@ -118,12 +118,12 @@ export function createStreets({ ctx, b, group, mats, blocks, sign }) {
 
     const SPAN = 34;
     const poles = [];
-    for (let z = z0 + 20; z < 262; z += SPAN) poles.push({ x: 48.6, y: Y - 0.05, z, rz: (rnd() - 0.5) * 0.025 });
+    for (let z = z0 + 20; z < 230; z += SPAN) poles.push({ x: 47.6, y: Y - 0.05, z, rz: (rnd() - 0.5) * 0.025 });
     spread(telegraphPole(mats), poles, group, { name: 'telegrafo' });
     const wire = [];
     for (const a of poles.slice(0, -1)) for (const y of [7.5, 8.05]) for (const x of [-0.75, -0.45, 0.45, 0.75]) {
         // flecha de 45 cm em 34 m de vão
-        for (let k = 0; k < 8; k++) for (const u of [k / 8, (k + 1) / 8]) wire.push(48.6 + x, Y + y + 0.22 - 1.8 * u * (1 - u), a.z + SPAN * u + 0.1);
+        for (let k = 0; k < 8; k++) for (const u of [k / 8, (k + 1) / 8]) wire.push(47.6 + x, Y + y + 0.22 - 1.8 * u * (1 - u), a.z + SPAN * u + 0.1);
     }
     const lines = new THREE.BufferGeometry();
     lines.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3));
