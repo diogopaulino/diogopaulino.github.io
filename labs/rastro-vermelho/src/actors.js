@@ -9,9 +9,12 @@
  * finas ao longo do corpo, "meias" escuras nas pernas) + sheen de veludo.
  *
  * Marcha: passo e galope tocam sempre, misturados pelo peso
- *   w_galope = smoothstep(4,5 → 8 m/s),  w_parado = 1 − smoothstep(0,05 → 0,6 m/s)
+ *   w_galope = smoothstep(3,6 → 6,5 m/s),  w_parado = 1 − smoothstep(0,05 → 0,6 m/s)
  * e a velocidade do clipe segue o chão: ciclos/s = v / passada
  *   (passada ≈ 1,9 m ao passo, 6,6 m ao galope) — os cascos não patinam.
+ * Salto e empinada usam o clipe Gallop_Jump com o tempo comandado pela física: no salto, a fase
+ *   (v₀ − v)/(2·v₀) percorre de 0,38 s (impulso) a 1,18 s (apoio); na empinada, vai e volta até 0,56 s.
+ * Pescoço e cauda somam uma guinada no espaço do cavalo depois do clipe: ele olha para a curva.
  *
  * Pessoas: gfx/human (SkinnedMesh de 17 ossos) vestidas com peças presas aos ossos —
  * chapéu de aba curva e copa vincada, lenço, cinturão, coldre, revólver, esporas.
@@ -23,7 +26,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { GLSL_NOISE, place, seeded } from '../../shared/gfx/core.js';
 import { createHuman, poseHuman } from '../../shared/gfx/human.js';
 import { loadGLTF } from './assets.js?v=14';
-import { clamp, damp } from './simulation.js?v=16';
+import { clamp, damp } from './simulation.js?v=17';
 
 const HORSE_SCALE = 0.44; // modelo tem ~5,3 u de comprimento → cavalo de ~2,5 m, cernelha ≈ 1,55 m
 const sstep = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -472,22 +475,23 @@ const R = (bone, x = 0, y = 0, z = 0) => bone.rotation.set(x, y, z);
  * Pose montada. Quadril no assento, coxas abraçando o costado, calcanhares baixos.
  * aim ∈ [0,1] ergue o braço direito na direção `aimYaw` (rad, relativa ao cavalo) e `aimPitch`.
  */
-function poseRider(h, t, speed, lean, aim, aimYaw, aimPitch) {
-    const b = h.bones, g = clamp(speed / 14, 0, 1), bob = Math.sin(t) * 0.5 + 0.5;
-    R(b.thighL, -1.12, 0, 0.5); R(b.thighR, -1.12, 0, -0.5);
-    R(b.shinL, 1.28 - g * 0.12, 0, 0); R(b.shinR, 1.28 - g * 0.12, 0, 0);
+function poseRider(h, t, speed, lean, aim, aimYaw, aimPitch, air = 0, sit = 0) {
+    // air ∈ [0,1]: de pé nos estribos, tronco à frente no salto. sit ∈ [0,1]: tronco atrás no esbarro.
+    const b = h.bones, g = clamp(speed / 15, 0, 1), bob = Math.sin(t) * 0.5 + 0.5, rise = Math.max(air, bob * g * 0.4);
+    R(b.thighL, -1.12 + rise * 0.24, 0, 0.5); R(b.thighR, -1.12 + rise * 0.24, 0, -0.5);
+    R(b.shinL, 1.28 - g * 0.12 - rise * 0.26, 0, 0); R(b.shinR, 1.28 - g * 0.12 - rise * 0.26, 0, 0);
     R(b.footL, -0.22, 0.25, 0); R(b.footR, -0.22, -0.25, 0);
-    R(b.hips, 0.04 + g * 0.2 + bob * 0.03 * g, 0, lean * 0.6);
-    R(b.spine, 0.06 + g * 0.1 - bob * 0.04 * g, -aimYaw * 0.25 * aim, lean * 0.5);
+    R(b.hips, 0.04 + g * 0.26 + bob * 0.05 * g + air * 0.24 - sit * 0.38, 0, lean * 0.6);
+    R(b.spine, 0.06 + g * 0.12 - bob * 0.06 * g + air * 0.1 - sit * 0.12, -aimYaw * 0.25 * aim, lean * 0.5);
     R(b.chest, 0.04 + g * 0.06, -aimYaw * 0.3 * aim, 0);
-    R(b.neck, -0.1 - g * 0.16, -aimYaw * 0.25 * aim, -lean * 0.4);
+    R(b.neck, -0.1 - g * 0.2 - air * 0.18 + sit * 0.2, -aimYaw * 0.25 * aim, -lean * 0.4);
     R(b.head, -0.06 - g * 0.12, -aimYaw * 0.2 * aim, -lean * 0.4);
     // mão esquerda nas rédeas, à frente do arção
-    R(b.armL, -0.52 - g * 0.22 + bob * 0.05 * g, 0, 0.02); R(b.foreL, -1.05 + bob * 0.08 * g, 0, -0.42); R(b.handL, -0.1, 0, 0);
+    R(b.armL, -0.52 - g * 0.22 + bob * 0.09 * g - air * 0.4 + sit * 0.3, 0, 0.02); R(b.foreL, -1.05 + bob * 0.08 * g, 0, -0.42); R(b.handL, -0.1, 0, 0);
     // direita: descansa na coxa ou aponta
     const ax = THREE.MathUtils.lerp(-0.34, -1.5 + aimPitch, aim), ay = THREE.MathUtils.lerp(0, -aimYaw * 0.3, aim), az = THREE.MathUtils.lerp(-0.1, -0.08, aim);
     R(b.armR, ax, ay, az); R(b.foreR, THREE.MathUtils.lerp(-0.95, -0.08, aim), 0, THREE.MathUtils.lerp(0.3, 0, aim)); R(b.handR, 0, 0, 0);
-    b.hips.position.set(0, h.hipsRest, 0);
+    b.hips.position.set(0, h.hipsRest + rise * 0.11, 0);
 }
 
 /** Pala de lã do mensageiro: gola fechada, ombros largos e ponta
@@ -580,46 +584,74 @@ export async function createMount() {
     horse.root.updateMatrixWorld(true);
     const tinv = new THREE.Matrix4().copy(tack.tack.matrixWorld).invert();
     tack.fitStirrups(rider.bones.footL.getWorldPosition(new THREE.Vector3()).applyMatrix4(tinv), rider.bones.footR.getWorldPosition(new THREE.Vector3()).applyMatrix4(tinv));
-    for (const n of ['Idle', 'Walk', 'Gallop']) { horse.actions[n].play(); horse.actions[n].setEffectiveWeight(n === 'Idle' ? 1 : 0); }
-    const st = { wIdle: 1, wGallop: 0, t: 0, aim: 0, lean: 0 };
+    for (const n of ['Idle', 'Walk', 'Gallop', 'Gallop_Jump']) { horse.actions[n].play(); horse.actions[n].setEffectiveWeight(n === 'Idle' ? 1 : 0); }
+    const leap = horse.actions.Gallop_Jump;
+    leap.setEffectiveTimeScale(0);
+    const st = { wIdle: 1, wGallop: 0, wLeap: 0, t: 0, aim: 0, lean: 0, turn: 0, sit: 0, rear: 0 };
     const pa = new THREE.Vector3(), pb = new THREE.Vector3(), inv = new THREE.Matrix4();
+    const up = new THREE.Vector3(), qTurn = new THREE.Quaternion(), qParent = new THREE.Quaternion();
+    /** Gira o osso em torno do eixo vertical do cavalo, por cima da pose do clipe. */
+    const bend = (name, angle) => {
+        const bone = horse.bones[name]; if (!bone) return;
+        bone.parent.getWorldQuaternion(qParent);
+        qTurn.setFromAxisAngle(up, angle).multiply(qParent);
+        bone.quaternion.premultiply(qParent.invert().multiply(qTurn));
+    };
     const api = {
         root: horse.root, horse, rider, kit, state: st,
-        update(dt, speed, steer, aiming, aimYaw = 0, aimPitch = 0, reducedMotion = false) {
+        /** Empina: 1,2 s no lugar, sem deslocar a montaria. */
+        rear() { if (st.rear <= 0) st.rear = 1; },
+        /** motion: { speed, turn (−1..1), air, phase (0..1 do salto), sit (0..1 do esbarro), aiming, aimYaw, aimPitch }. */
+        update(dt, motion, reducedMotion = false) {
+            const { turn = 0, air = false, phase = 0, sit = 0, aiming = false, aimYaw = 0, aimPitch = 0 } = motion;
+            let { speed = 0 } = motion;
             const reverse = speed < 0;
             speed = Math.abs(speed);
-            const wIdle = 1 - sstep(0.05, 0.6, Math.max(speed, Math.abs(steer) * .55)), wGallop = sstep(4.5, 8, speed);
-            st.wIdle = damp(st.wIdle, wIdle, 8, dt); st.wGallop = damp(st.wGallop, wGallop, 5, dt);
-            const move = 1 - st.wIdle;
-            horse.actions.Idle.setEffectiveWeight(st.wIdle);
-            horse.actions.Walk.setEffectiveWeight(move * (1 - st.wGallop));
-            horse.actions.Gallop.setEffectiveWeight(move * st.wGallop);
+            const wIdle = 1 - sstep(0.05, 0.6, Math.max(speed, Math.abs(turn) * .55)), wGallop = sstep(3.6, 6.5, speed);
+            st.wIdle = damp(st.wIdle, wIdle, 10, dt); st.wGallop = damp(st.wGallop, wGallop, 8, dt);
+            st.turn = damp(st.turn, turn, 9, dt); st.sit = damp(st.sit, sit, sit ? 14 : 6, dt);
+            if (air || speed > 3) st.rear = 0;
+            st.rear = Math.max(0, st.rear - dt / 1.2);
+            const lift = st.rear > 0 ? Math.sin(Math.PI * (1 - st.rear)) ** .7 : 0;
+            st.wLeap = damp(st.wLeap, air || lift ? 1 : 0, air ? 24 : 9, dt);
+            if (air) leap.time = .38 + .8 * clamp(phase, 0, 1); else if (lift) leap.time = .3 + .26 * lift;
+            const ground = 1 - st.wLeap, move = 1 - st.wIdle;
+            leap.setEffectiveWeight(st.wLeap);
+            horse.actions.Idle.setEffectiveWeight(ground * st.wIdle);
+            horse.actions.Walk.setEffectiveWeight(ground * move * (1 - st.wGallop));
+            horse.actions.Gallop.setEffectiveWeight(ground * move * st.wGallop);
             // ciclos/s = v / passada; duração dos clipes: passo 1,167 s, galope 0,6 s
             // Ao recuar, o clipe muda de sentido sem reiniciar a passada.
             // Durante o pivô parado, as patas acompanham o giro da montaria.
-            const walkSpeed = Math.max(speed, Math.abs(steer) * 1.15);
+            // No esbarro os cascos travam: a passada cai a um quarto.
+            const walkSpeed = Math.max(speed, Math.abs(turn) * 2.2), grip = 1 - .75 * st.sit;
             horse.actions.Walk.setEffectiveTimeScale((reverse ? -1 : 1) * clamp((walkSpeed / 1.9) * 1.167, .22, 2.4));
-            horse.actions.Gallop.setEffectiveTimeScale(clamp((speed / 6.6) * 0.6, 0.75, 1.7));
+            horse.actions.Gallop.setEffectiveTimeScale(clamp((speed / 6.6) * 0.6, 0.55, 1.7) * grip);
             horse.mixer.update(dt);
+            horse.root.updateWorldMatrix(true, false);
+            up.setFromMatrixColumn(horse.root.matrixWorld, 1).normalize();
+            const bow = -st.turn * (.62 - .2 * clamp(speed / 17, 0, 1));
+            for (const [name, share] of [['Neck1', .3], ['Neck2', .3], ['Neck3', .25], ['Head', .15]]) bend(name, bow * share);
+            bend('Tail1', bow * -.4); bend('Tail3', bow * -.4);
             // O tronco acompanha a passada dos clipes ativos inclusive no
             // intervalo trote/galope. A fase é contínua ao cruzar 6 m/s.
             const walkHz = horse.actions.Walk.getEffectiveTimeScale() / horse.actions.Walk.getClip().duration;
             const gallopHz = horse.actions.Gallop.getEffectiveTimeScale() / horse.actions.Gallop.getClip().duration;
             const strideHz = walkHz + (gallopHz - walkHz) * st.wGallop;
-            st.t += dt * (3 * st.wIdle + Math.PI * 2 * strideHz * move);
+            st.t += dt * (3 * st.wIdle + Math.PI * 2 * strideHz * move) * ground;
             // A pressão do ar varia com v². Parte do balanço vem da passada.
-            const lift = reducedMotion ? 0 : clamp((speed / 12) ** 2, 0, 1) * (.82 + .18 * Math.sin(st.t));
-            mantle.morphTargetInfluences[0] = damp(mantle.morphTargetInfluences[0], lift, 8, dt);
+            const flap = reducedMotion ? 0 : clamp((speed / 12) ** 2 + (air ? .3 : 0), 0, 1.15) * (.78 + .22 * Math.sin(st.t));
+            mantle.morphTargetInfluences[0] = damp(mantle.morphTargetInfluences[0], flap, 9, dt);
             st.aim = damp(st.aim, aiming ? 1 : 0, aiming ? 18 : 5, dt);
-            st.lean = damp(st.lean, -steer * 0.1 * clamp(speed / 9, 0, 1), 5, dt);
-            poseRider(rider, st.t, speed, st.lean, st.aim, aimYaw, aimPitch);
+            st.lean = damp(st.lean, -turn * 0.24 * clamp(speed / 9, 0, 1), 7, dt);
+            poseRider(rider, st.t, speed, st.lean, st.aim, aimYaw, aimPitch, air ? 1 - Math.abs(phase * 2 - 1) * .4 : lift * .8, st.sit);
             horse.root.updateMatrixWorld(true);
             inv.copy(horse.root.matrixWorld).invert();
             rider.bones.handL.getWorldPosition(pb).applyMatrix4(inv);
             pb.y -= 0.08;
             for (let k = 0; k < 2; k++) {
                 const bit = k ? tack.bitR : tack.bitL;
-                const taut = clamp(steer * (k ? 1 : -1), 0, 1);
+                const taut = Math.max(st.sit, clamp(turn * (k ? 1 : -1), 0, 1));
                 const slack = .13 - .09 * taut + .014 * move * Math.cos(st.t);
                 bit.getWorldPosition(pa).applyMatrix4(inv);
                 for (let i = 0; i < 12; i++) {
@@ -644,23 +676,27 @@ const OUTLAWS = [
     { topColor: 0x25282c, bottomColor: 0x2c2520, hatColor: 0x33271c, scarfColor: 0x7a1f1a, skin: 0xe2b48c }
 ];
 
-/** Fora-da-lei a pé. update(dt, warning, dead) cuida de mira e queda. */
+/** Fora-da-lei a pé. update(dt, warning, dead, flinch, run) cuida de corrida, mira e queda. */
 export function createOutlaw(i = 0) {
     const o = OUTLAWS[i % OUTLAWS.length];
     const h = createHuman({ height: 1.72 + (i % 3) * 0.04, build: 1 + (i % 2) * 0.1, skin: o.skin, hair: 0x1a120c, top: 'jacket', topColor: o.topColor, bottom: 'pants', bottomColor: o.bottomColor, shoes: 'boot', shoeColor: 0x1c1410, hat: 'none', detail: 2 });
     const kit = dress(h, { hatColor: o.hatColor, scarfColor: o.scarfColor, mask: true, stubble: i % 2 === 0, eyes: [0x2a1c12, 0x4a5a5c, 0x3a2a18][i % 3] });
     const root = new THREE.Group();
     root.add(h.object);
-    const st = { aim: 0, fall: 0, t: i * 1.7 };
+    const st = { aim: 0, fall: 0, t: i * 1.7, run: 0, stride: i };
     return {
         root, human: h, kit,
         /** flinch 0–1: recuo do tronco ao levar um tiro (decai em main.js), baixa a arma na hora. */
-        update(dt, warning, dead, flinch = 0) {
-            st.t += dt;
+        update(dt, warning, dead, flinch = 0, speed = 0) {
+            st.t += dt; st.stride += dt * speed * Math.PI * 2 / 2.3;
+            st.run = damp(st.run, speed > .3 && !dead ? 1 : 0, 12, dt);
             st.aim = damp(st.aim, warning ? 1 : 0.25, 9, dt) * (1 - flinch * 0.6);
             if (dead) st.fall = Math.min(1, st.fall + dt * 2.6); else st.fall = 0;
-            poseHuman(h, 'idle', st.t);
             const b = h.bones;
+            h.object.rotation.x = 0; h.object.position.y = 0;
+            // correndo entre abrigos: passada de 2,3 m, revólver baixo
+            if (st.run > .5) { poseHuman(h, 'run', st.stride); return; }
+            poseHuman(h, 'idle', st.t);
             R(b.armR, THREE.MathUtils.lerp(-0.25, -1.48, st.aim), 0, -0.1);
             R(b.foreR, THREE.MathUtils.lerp(-0.7, -0.06, st.aim), 0, 0);
             R(b.thighL, -0.12, 0, 0.1); R(b.thighR, 0.14, 0, -0.1); R(b.shinR, 0.12);

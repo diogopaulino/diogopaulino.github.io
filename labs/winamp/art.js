@@ -121,22 +121,3 @@ export function cover(index) {
     covers.set(index, url);
     return url;
 }
-
-// O custo da leitura não cresce indefinidamente para arquivos de áudio longos.
-export function drawPeaks(canvas, buffer) {
-    const g = canvas.getContext("2d");
-    g.clearRect(0, 0, canvas.width, canvas.height);
-    g.fillStyle = "white";
-    if (!buffer) return;
-    const samples = buffer.getChannelData(0);
-    const step = samples.length / 160;
-    const stride = Math.max(1, Math.ceil(step / 1024));
-    for (let i = 0; i < 160; i++) {
-        let peak = 0;
-        for (let j = Math.floor(i * step); j < (i + 1) * step; j += stride) {
-            peak = Math.max(peak, Math.abs(samples[j]));
-        }
-        const h = Math.max(1, Math.round(Math.sqrt(peak) * 43));
-        g.fillRect(i * 4, 44 - h, 3, h * 2);
-    }
-}

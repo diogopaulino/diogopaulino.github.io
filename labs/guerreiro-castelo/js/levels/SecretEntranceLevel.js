@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { Level } from './Level.js?v=50';
-import { ISLAND_MARKS } from '../world/Island.js?v=50';
+import { ISLAND_MARKS } from '../world/Island.js?v=60';
 
 const _d = new THREE.Vector3();
 

@@ -8,18 +8,21 @@
  * de tempestade: o navio avança SHIP_SPEED = 6,5 m/s em −Z e o leme cheio dá rumo de até
  * ~26° → deriva lateral 3,2·s m/s. O casco gira para o rumo real: ψ = atan(deriva/avanço).
  * Bater = passar a menos de 7,5 m do centro da rocha; livrar = 10 m além dela (~13 s ao leme).
+ * A raia de estrelas passa 11 m a bombordo da rocha (levels/helm.js).
  */
 
 import * as THREE from 'three';
 import { Level } from './Level.js?v=50';
-import { buildShip, addShipColliders, updateShip, setShipLamps, SHIP_MARKS, deckY } from '../world/Ship.js?v=50';
+import { buildShip, addShipColliders, updateShip, setShipLamps, SHIP_MARKS, deckY } from '../world/Ship.js?v=60';
 import { makeFriend } from '../characters/cast.js?v=50';
 import { makeCrag } from '../world/Build.js?v=50';
+import { HELM_SAIL, HELM_VIEW, layStars, sail } from './helm.js?v=60';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const ROCK_Z = -78;
 const SHIP_SPEED = 6.5;
 const DRIFT = 3.2;
+const LANE = [[-12, 0], [-60, -9]];
 
 export class ShipLevel extends Level {
     get id() {
@@ -32,6 +35,7 @@ export class ShipLevel extends Level {
         this.ship = await buildShip(g);
         this.group.add(this.ship);
         addShipColliders(g.collision, this.ship);
+        for (const c of this.ship.userData.cargo) g.toys.add(c.mesh, c.x, deckY(c.x, c.z), c.z, { height: c.h });
 
         this.friends = [];
         const lines = [
@@ -93,9 +97,10 @@ export class ShipLevel extends Level {
             interact: (_p, game) => {
                 if (this.phase !== 'explore') return;
                 game.dialogue.say('DICO', 'Fica perto, Teco.');
-                game.teco.play('Celebrate');
-                game.teco.ai.state = 'CELEBRATE';
-                game.teco.ai.timer = 0;
+                game.teco.ai.state = 'FOLLOW';
+                game.teco.trick(game);
+                /* tarefa cumprida: com Teco sempre por perto, o aviso taparia os outros */
+                this.tecoItem.enabled = false;
                 game.story.notify('teco_play');
             }
         });
@@ -159,8 +164,8 @@ export class ShipLevel extends Level {
         g.cameraRig.yaw = 0;
         g.cameraRig.pitch = 0.42;
         if (resumeStorm) return;
-        g.hud.showObjective('Explore o navio');
-        g.hud.showToast(g.hud.isTouch ? 'Arraste a tela para olhar. Botão E fala e usa.' : 'Arraste para olhar. E fala e usa, Shift corre.', 7);
+        g.hud.hint({ touch: 'Arraste a tela para olhar. O botão grande fala e usa.', desk: 'Arraste para olhar. E fala e usa, Shift corre.' }, 7);
+        g.coach.start();
     }
 
     _storm() {
@@ -227,10 +232,11 @@ export class ShipLevel extends Level {
         g.player.controller.setMode('helm');
         const h = SHIP_MARKS.helmStand;
         this._spawn(h.x, h.z, Math.PI);
-        g.cameraRig.override = { distance: 15, height: 4.5, pitch: 0.36 };
+        g.cameraRig.override = HELM_VIEW;
         g.cameraRig.yaw = 0;
-        g.hud.showObjective('Assuma o leme — desvie da rocha');
-        g.hud.showToast(g.hud.isTouch ? 'Incline o analógico para virar o navio' : 'Vire o navio com A / D ou ← →', 6);
+        g.quests.set('steer_rock', true);
+        g.hud.hint({ easy: 'Use as setas para virar o navio e pegar as estrelas!', touch: 'Vire o navio com as setas da tela', desk: 'Vire o navio com A / D ou ← →' }, 6);
+        layStars(this, LANE, -16, ROCK_Z - 4);
         this.shipZ = 0;
         this.shipX = 0;
         this.steer = 0;
@@ -256,7 +262,7 @@ export class ShipLevel extends Level {
         this.heading = Math.atan2(this.steer * DRIFT, SHIP_SPEED) * (this.phase === 'helm' ? 1 : 0.3);
         this.ship.rotation.y = wave.yaw - this.heading;
         this.ship.userData.helm.rotation.z = this.steer * 2.4 + (stormy && !g.story.flags.ropeFreed ? Math.sin(this.time * 9) * 0.04 : 0);
-        updateShip(this.ship, dt, stormy ? 2 : 1, 1);
+        updateShip(this.ship, dt, stormy ? 2 : 1, 1, this.phase === 'helm' ? HELM_SAIL : 1);
 
         for (const f of this.friends) {
             f.talkT = Math.max(0, f.talkT - dt);
@@ -265,21 +271,11 @@ export class ShipLevel extends Level {
         }
 
         if (this.phase === 'helm') {
-            const input = g.input;
-            this.steer += input.move.x * dt * 1.4;
-            if (Math.abs(input.move.x) < 0.1) this.steer *= Math.exp(-dt * 0.6);
-            this.steer = Math.max(-1, Math.min(1, this.steer));
-            this.shipX += this.steer * DRIFT * dt;
-            this.shipZ -= SHIP_SPEED * dt;
-            this.group.position.set(this.shipX, 0, this.shipZ);
-
-            const rock = this.rock.position;
-            const dx = this.shipX - rock.x;
-            const dz = this.shipZ - rock.z;
-            if (Math.hypot(dx, dz) < 7.5) {
+            const hit = sail(this, dt, { lane: LANE, speed: SHIP_SPEED, drift: DRIFT, turn: 1.4, rocks: [this.rock], radius: 7.5 });
+            if (hit) {
                 g.story.notify('rock_hit');
                 this.phase = 'dead';
-            } else if (this.shipZ < rock.z - 10) {
+            } else if (this.shipZ < ROCK_Z - 10) {
                 g.story.notify('rock_cleared');
                 this.phase = 'clear';
             }

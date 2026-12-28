@@ -1,17 +1,20 @@
 /**
  * Quimera — medidas do corpo gerado pelo hero.js.
  *
- * As peças rígidas do eixo CORPO (gola, placa do peito, pingente, coldre…) precisam assentar
- * na superfície de um corpo cujas proporções mudam a cada kit. Em vez de números mágicos por
- * corpo, medimos a malha em repouso (posições + ossos dominantes) uma vez por geometria:
+ * As peças do eixo CORPO (gola, lenço, placa do peito, coldre…) precisam assentar na superfície
+ * de um corpo cujas proporções mudam a cada kit. Em vez de números mágicos por corpo, lançamos
+ * raios contra os triângulos reais da malha em repouso (roupa e armadura inclusas):
  *
  *   J[osso]            posição de repouso de cada osso (inversa da matriz de bind)
- *   frontZ(x, y)       z da frente do tronco naquele ponto (grade de 1 cm, máximo 3×3)
- *   backZ(x, y)        idem para as costas
- *   shell(C)           raio do tronco visto de um centro C em cada direção (48×24 setores,
- *                      interpolado): r(az, polar). É uma "pele estrelada" — vale para o tórax
- *                      e a bacia, que são convexos em volta do centro.
+ *   frontZ(x, y)       z da frente do tronco naquele ponto (raio paralelo a Z)
+ *   chest · hips       cascas esféricas do tórax e da bacia: raio até a face mais externa em cada
+ *                      direção (azimute, polar), vista de um centro dentro do corpo
+ *   cape               igual ao tórax, mas contando os braços (capeletes e golas de pele)
+ *   girdle(az, y)      raio horizontal da cintura às coxas (aventais e saias)
  *   limb(osso, t)      centro e raio de um membro a uma fração t do osso até o filho
+ *
+ * Os triângulos são distribuídos numa grade da própria projeção; cada raio só testa a sua célula
+ * (≈ 10 candidatos em vez de 9 mil). Tudo é medido uma vez por geometria e fica em cache.
  *
  * Tudo em metros do referencial construído (o mesmo dos ossos); `mount` converte uma posição
  * de repouso para o espaço local do osso e prende o objeto nele.
@@ -19,7 +22,10 @@
 import * as THREE from 'three';
 
 const cache = new WeakMap();
-const TORSO = ['hips', 'spine', 'chest', 'neck', 'clavL', 'clavR'];
+const TORSO = ['hips', 'spine', 'chest', 'clavL', 'clavR'];
+const ARMS = ['armL', 'armR'];
+const LEGS = ['hips', 'spine', 'thighL', 'thighR'];
+const TAU = Math.PI * 2;
 const CHILD = { armL: 'foreL', armR: 'foreR', foreL: 'handL', foreR: 'handR', thighL: 'shinL', thighR: 'shinR', shinL: 'footL', shinR: 'footR' };
 
 export function measure(hero) {
@@ -53,77 +59,92 @@ export function measure(hero) {
         }
         dom[i] = best;
     }
-    const torso = new Set(TORSO.map((name) => index[name]));
-    const CELL = 0.01;
-    const front = new Map();
-    const back = new Map();
-    for (let i = 0; i < n; i++) {
-        if (!torso.has(dom[i])) continue;
-        const key = `${Math.round(pos.getX(i) / CELL)},${Math.round(pos.getY(i) / CELL)}`;
-        const z = pos.getZ(i);
-        if (!(front.get(key) >= z)) front.set(key, z);
-        if (!(back.get(key) <= z)) back.set(key, z);
-    }
-    const sample = (map, x, y, pick, fallback) => {
-        const ix = Math.round(x / CELL);
-        const iy = Math.round(y / CELL);
-        let out = null;
-        for (let dy = -1; dy <= 1; dy++) {
-            for (let dx = -1; dx <= 1; dx++) {
-                const v = map.get(`${ix + dx},${iy + dy}`);
-                if (v !== undefined && (out === null || pick(v, out))) out = v;
+    const tris = geo.index ? geo.index.array : Array.from({ length: n }, (_, i) => i);
+    const uv = [0, 0];
+
+    /**
+     * Grade nu × nv de triângulos dos ossos `names`. `project(x, y, z)` escreve em `uv` a célula
+     * (0..1) de um ponto; `wrap` fecha o eixo u (azimute). Devolve cast(u, v, origem, direção):
+     * distância da face mais distante atingida, ou −1.
+     */
+    function grid(names, nu, nv, wrap, project) {
+        const own = new Set(names.map((name) => index[name]));
+        const cells = Array.from({ length: nu * nv }, () => []);
+        const U = [0, 0, 0];
+        const V = [0, 0, 0];
+        for (let t = 0; t < tris.length; t += 3) {
+            if (!own.has(dom[tris[t]]) && !own.has(dom[tris[t + 1]]) && !own.has(dom[tris[t + 2]])) continue;
+            for (let k = 0; k < 3; k++) {
+                const i = tris[t + k];
+                project(pos.getX(i), pos.getY(i), pos.getZ(i));
+                U[k] = uv[0];
+                V[k] = uv[1];
+            }
+            if (wrap && Math.max(...U) - Math.min(...U) > 0.5) for (let k = 0; k < 3; k++) if (U[k] < 0.5) U[k] += 1;
+            const u1 = Math.floor(Math.max(...U) * nu + 0.2);
+            const v0 = Math.max(0, Math.floor(Math.min(...V) * nv - 0.2));
+            const v1 = Math.min(nv - 1, Math.floor(Math.max(...V) * nv + 0.2));
+            for (let u = Math.floor(Math.min(...U) * nu - 0.2); u <= u1; u++) {
+                if (!wrap && (u < 0 || u >= nu)) continue;
+                for (let v = v0; v <= v1; v++) cells[v * nu + ((u % nu) + nu) % nu].push(t);
             }
         }
-        return out === null ? fallback : out;
+        // Möller–Trumbore, dos dois lados da face
+        return (u, v, ox, oy, oz, dx, dy, dz) => {
+            if (v < 0 || v >= 1) return -1;
+            const cell = cells[Math.floor(v * nv) * nu + Math.min(nu - 1, Math.max(0, Math.floor(u * nu)))];
+            let far = -1;
+            for (const t of cell) {
+                const a = tris[t];
+                const b = tris[t + 1];
+                const c = tris[t + 2];
+                const ax = pos.getX(a), ay = pos.getY(a), az = pos.getZ(a);
+                const e1x = pos.getX(b) - ax, e1y = pos.getY(b) - ay, e1z = pos.getZ(b) - az;
+                const e2x = pos.getX(c) - ax, e2y = pos.getY(c) - ay, e2z = pos.getZ(c) - az;
+                const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x;
+                const det = e1x * px + e1y * py + e1z * pz;
+                if (Math.abs(det) < 1e-12) continue;
+                const sx = ox - ax, sy = oy - ay, sz = oz - az;
+                const s = (sx * px + sy * py + sz * pz) / det;
+                if (s < -1e-4 || s > 1.0001) continue;
+                const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x;
+                const r = (dx * qx + dy * qy + dz * qz) / det;
+                if (r < -1e-4 || s + r > 1.0001) continue;
+                const d = (e2x * qx + e2y * qy + e2z * qz) / det;
+                if (d > far) far = d;
+            }
+            return far;
+        };
+    }
+
+    const Y0 = J.shinL.y;
+    const YH = J.neck.y + 0.12 - Y0;
+    const plane = grid(TORSO, 40, 60, false, (x, y) => {
+        uv[0] = (x + 0.4) / 0.8;
+        uv[1] = (y - Y0) / YH;
+    });
+    const frontZ = (x, y) => {
+        const d = plane((x + 0.4) / 0.8, (y - Y0) / YH, x, y, -1, 0, 0, 1);
+        return d < 0 ? 0.1 : d - 1;
     };
 
-    const NA = 48;
-    const NP = 24;
-    function shell(C) {
-        const bins = new Float32Array(NA * NP);
-        for (let i = 0; i < n; i++) {
-            if (!torso.has(dom[i])) continue;
-            const x = pos.getX(i) - C[0];
-            const y = pos.getY(i) - C[1];
-            const z = pos.getZ(i) - C[2];
-            const r = Math.hypot(x, y, z);
-            if (r < 1e-4) continue;
-            const ia = Math.floor(((Math.atan2(x, z) + Math.PI) / (Math.PI * 2)) * NA) % NA;
-            const ip = Math.min(NP - 1, Math.floor((Math.acos(y / r) / Math.PI) * NP));
-            const k = ip * NA + ia;
-            if (r > bins[k]) bins[k] = r;
-        }
-        // preenche setores vazios com a média dos vizinhos (2 passadas)
-        for (let pass = 0; pass < 3; pass++) {
-            for (let ip = 0; ip < NP; ip++) {
-                for (let ia = 0; ia < NA; ia++) {
-                    const k = ip * NA + ia;
-                    if (bins[k] > 0) continue;
-                    let acc = 0;
-                    let cnt = 0;
-                    for (const [da, dp] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-                        const jp = ip + dp;
-                        if (jp < 0 || jp >= NP) continue;
-                        const v = bins[jp * NA + ((ia + da + NA) % NA)];
-                        if (v > 0) {
-                            acc += v;
-                            cnt++;
-                        }
-                    }
-                    if (cnt) bins[k] = acc / cnt;
-                }
-            }
-        }
-        const at = (ia, ip) => bins[Math.max(0, Math.min(NP - 1, ip)) * NA + ((ia % NA) + NA) % NA];
+    function shell(C, names) {
+        const cast = grid(names, 48, 28, true, (x, y, z) => {
+            const dx = x - C[0], dy = y - C[1], dz = z - C[2];
+            uv[0] = (Math.atan2(dx, dz) + Math.PI) / TAU;
+            uv[1] = Math.acos(dy / (Math.hypot(dx, dy, dz) || 1)) / Math.PI;
+        });
         /** raio na direção (azimute az: 0 = frente, +π/2 = +X; polar: 0 = para cima). */
         const radius = (az, polar) => {
-            const fa = ((az + Math.PI) / (Math.PI * 2)) * NA - 0.5;
-            const fp = (polar / Math.PI) * NP - 0.5;
-            const ia = Math.floor(fa);
-            const ip = Math.floor(fp);
-            const ta = fa - ia;
-            const tp = fp - ip;
-            return (at(ia, ip) * (1 - ta) + at(ia + 1, ip) * ta) * (1 - tp) + (at(ia, ip + 1) * (1 - ta) + at(ia + 1, ip + 1) * ta) * tp;
+            const u = ((((az + Math.PI) / TAU) % 1) + 1) % 1;
+            // na boca do pescoço não há tronco: desce até a primeira direção que encontra roupa
+            for (let k = 0; k < 12; k++) {
+                const p = polar + k * 0.05;
+                const s = Math.sin(p);
+                const d = cast(u, p / Math.PI, C[0], C[1], C[2], Math.sin(az) * s, Math.cos(p), Math.cos(az) * s);
+                if (d > 0) return d;
+            }
+            return 0.12;
         };
         /** ponto na casca (com folga) escrito em `out`. */
         const point = (out, az, polar, off = 0) => {
@@ -133,6 +154,12 @@ export function measure(hero) {
         };
         return { radius, point, center: C };
     }
+
+    const waist = grid(LEGS, 48, 40, true, (x, y, z) => {
+        uv[0] = (Math.atan2(x, z) + Math.PI) / TAU;
+        uv[1] = (y - Y0) / YH;
+    });
+    const girdle = (az, y) => Math.max(0, waist((((az + Math.PI) / TAU) % 1 + 1) % 1, (y - Y0) / YH, 0, y, 0, Math.sin(az), 0, Math.cos(az)));
 
     /** Centro e raio do membro a uma fração t entre o osso e o filho. */
     function limb(name, t = 0.5) {
@@ -159,18 +186,19 @@ export function measure(hero) {
         return { center: c, axis, radius: cnt ? (acc / cnt) * 0.5 + max * 0.5 : 0.045 };
     }
 
+    const chestC = [0, J.neck.y - 0.09, -0.005];
+    let cape = null;
     A = {
         J,
-        frontZ: (x, y) => sample(front, x, y, (v, o) => v > o, 0.1),
-        backZ: (x, y) => sample(back, x, y, (v, o) => v < o, -0.1),
-        shell,
+        frontZ,
+        girdle,
         limb,
-        chest: null,
-        hips: null
+        chest: shell(chestC, TORSO),
+        hips: shell([0, J.hips.y + 0.02, 0], TORSO),
+        get cape() {
+            return (cape ??= shell(chestC, [...TORSO, ...ARMS]));
+        }
     };
-    // cascas mais usadas: tórax (centro 9 cm abaixo da base do pescoço) e bacia
-    A.chest = shell([0, J.neck.y - 0.09, -0.005]);
-    A.hips = shell([0, J.hips.y + 0.02, 0]);
     cache.set(geo, A);
     return A;
 }

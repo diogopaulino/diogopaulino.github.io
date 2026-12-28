@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { Level } from './Level.js?v=50';
-import { getIsland, ISLAND_MARKS } from '../world/Island.js?v=50';
+import { getIsland, ISLAND_MARKS } from '../world/Island.js?v=60';
 import { createCreature } from '../characters/cast.js?v=50';
 
 const _p = new THREE.Vector3();
@@ -60,7 +60,7 @@ export class BeachLevel extends Level {
         }
         g.quests.set('reach_castle');
         g.checkpoints.save('castle_beach', g.story._saveBlob());
-        g.hud.showToast(g.hud.isTouch ? 'Siga o losango dourado pela trilha.' : 'Siga o losango dourado pela trilha. Shift corre.', 5);
+        g.hud.hint({ easy: 'Siga as estrelas!', touch: 'Siga as estrelas pela trilha.', desk: 'Siga as estrelas pela trilha. Shift corre.' }, 5);
     }
 
     update(dt) {

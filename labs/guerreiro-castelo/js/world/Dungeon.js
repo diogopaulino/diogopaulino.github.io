@@ -31,6 +31,9 @@ import { addTorch, EnvironmentFX, makeFire } from './Environment.js?v=50';
    a sombra deles mal aparece e custava um passe inteiro a mais por luz (×6 na lareira). */
 const NO_SHADOW = new Set(['treasure_chest', 'brass_goblets']);
 
+/** Estrelas guardadas em cada adereço que responde à espada (world/Toys.js). */
+const STARS = { wine_barrel_01: 3, wooden_crate_01: 3, treasure_chest: 10 };
+
 const T = 0.6;
 export const UP = 3.2;
 
@@ -171,6 +174,7 @@ export async function buildDungeon(game) {
         if (!m) return null;
         m.position.set(x, y, z);
         m.rotation.y = ry;
+        m.userData.stars = STARS[name] || 0;
         shadowAll(m, !NO_SHADOW.has(name));
         g.add(m);
         if (solid) col.addPillar(x, z, solid, m.userData.size.y, y);

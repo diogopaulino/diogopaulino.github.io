@@ -18,6 +18,8 @@
  * Vida (modo gentil, para crianças também): 5 corações; cada golpe tira 1 (0,35 com
  * defesa) e dá INVULN_TIME (1,0 s) de invulnerabilidade (i-frames, o corpo pisca). Sem
  * levar dano por REGEN_DELAY (5 s), Dico recupera 1 coração a cada REGEN_STEP (3 s).
+ * `gentle` (modo Fácil): ninguém perde. O golpe que zeraria a vida deixa RESCUE_HP corações,
+ * 3 s de invulnerabilidade e avisa `onRescue`.
  */
 
 import * as THREE from 'three';
@@ -34,6 +36,8 @@ const INVULN_TIME = 1.0;
 const HIT_TIME = 0.32;
 const REGEN_DELAY = 5;
 const REGEN_STEP = 3;
+const RESCUE_HP = 2;
+const RESCUE_TIME = 3;
 
 export class Player {
     constructor(collision) {
@@ -51,6 +55,8 @@ export class Player {
         this.alive = true;
         this.health = 5;
         this.maxHealth = 5;
+        this.gentle = false;
+        this.onRescue = null;
         this.invuln = 0;
         this.attackT = 0;
         this.attackElapsed = 0;
@@ -81,6 +87,8 @@ export class Player {
     async equip() {
         this.items = await this.hero.equip({ handR: 'sword', handL: 'shield', hipR: 'lantern' });
         if (this.items.hipR) this.items.hipR.visible = this.torchOn;
+        /* as armas chegam depois do menu: valem as regras do lugar em que Dico já está */
+        this.setArmed(this.armed !== false);
     }
 
     /** Em casa Dico guarda as armas. */
@@ -140,7 +148,11 @@ export class Player {
         if (push > 0 && fromX !== undefined) {
             this.controller.knockback(this.position.x - fromX, this.position.z - fromZ, blocking ? push * 0.5 : push, blocking ? 0.15 : 0.3);
         }
-        if (this.health <= 0.01) {
+        if (this.health <= 0.01 && this.gentle) {
+            this.health = RESCUE_HP;
+            this.invuln = RESCUE_TIME;
+            this.onRescue?.();
+        } else if (this.health <= 0.01) {
             this.health = 0;
             this.alive = false;
         }

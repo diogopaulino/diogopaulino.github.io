@@ -74,7 +74,7 @@ export class TigerAI {
             if (!this.hit && this.timer > 0.3) {
                 this.hit = true;
                 /* patada: 1 de dano + tranco de 5 m/s para longe do tigre (referencial da sala) */
-                if (distP < 2.9 && game.player.hurt(1, game.player.position.x - dxp, game.player.position.z - dzp, 5)) {
+                if (distP < 2.9 && game.player.hurt(game.mode.tigerHit, game.player.position.x - dxp, game.player.position.z - dzp, 5)) {
                     game.audio?.play('hit');
                     game.cameraRig?.addShake(0.2, 0.3);
                     game.hitstop?.(0.08);

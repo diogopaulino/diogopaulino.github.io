@@ -15,15 +15,16 @@
  *               (Prefeitura: 1.088 a 1.096)
  *   árvores     720 no gramado (chapéu-de-sol, oiti, ipê)
  *   total       ≈ 1.810 (Prefeitura: 1.800, palmeiras incluídas)
- * Fora dessa conta, por não serem do jardim: 275 palmeiras do canteiro central e 557 oitis
- * da calçada dos prédios. Os níveis médio e baixo plantam menos (alamedas de 14 e 18 m).
+ * Fora dessa conta, por não serem do jardim: 275 palmeiras do canteiro central e as árvores
+ * da calçada dos prédios (oiti, chapéu-de-sol, ipê e coqueiro). Os níveis médio e baixo
+ * plantam menos (alamedas de 14 e 18 m).
  */
 import * as THREE from 'three';
 import { palmKit, treeKit, shrubKit, plant } from './flora.js';
 import { seeded } from '../../shared/gfx/core.js';
 import {
     ZONES, CANALS, LAND_Y, GARDEN_KEEPOUT, PLATFORMS, PLACES, groundY, X_WEST, X_EAST, SECTOR_SEED,
-    warpZ, unwarpZ, gardenKind, gardenWidth, hasSand
+    warpZ, unwarpZ, gardenKind, gardenWidth, hasSand, crossingAt, crossoverAt
 } from './config.js';
 import { pathA, pathB, twoPaths, crossPathsIn, MOUTHS } from './terrain.js';
 import { kioskSpots, postoSpots, KIOSK_Z, BUS_STOPS } from './props.js';
@@ -122,16 +123,29 @@ export function createGarden(quality, terrain) {
         }
         // no canteiro central, entre um poste e outro
         const mx = x + 4;
-        if (mod(i, 2) === 0 && !inCanal(mx, 10) && !facadeView(mx) && Math.abs(mod(mx - LAMPS.avenue.x0, LAMPS.avenue.step) - LAMPS.avenue.step / 2) < LAMPS.avenue.step / 2 - 2.5) {
+        if (mod(i, 2) === 0 && !inCanal(mx, 10) && !facadeView(mx) && crossingAt(mx, 3.4) === null && crossoverAt(mx, 8) === null && Math.abs(mod(mx - LAMPS.avenue.x0, LAMPS.avenue.step) - LAMPS.avenue.step / 2) < LAMPS.avenue.step / 2 - 2.5) {
             put('imperial', i, { x: mx, y: LAND_Y + 0.05, z: LAMPS.avenue.z, rot: rnd() * 6.28, scale: 0.82 + rnd() * 0.14 });
             medianPalms++;
         }
     }
 
-    // Oitis na calçada dos prédios, fora das bocas de rua
+    // Calçada dos prédios, fora das bocas de rua: oiti na maioria, com chapéu-de-sol, ipê e
+    // coqueiro de permeio, tamanhos diferentes e falhas. O sorteio é por posição (não por
+    // setor), senão a emenda repetiria a sequência.
     for (const [x, i] of lattice(12.5, 5)) {
-        if (inCanal(x, 13) || facadeView(x) || atMouth(x) || BUS_STOPS.some((b) => b.side < 0 && Math.abs(b.x - x) < 5)) continue;
-        put('round', i, { x: x + (rnd() - 0.5) * 1.8, y: LAND_Y, z: ZONES.cityWalk[1] - 1.1, rot: rnd() * 6.28, scale: 0.64 + rnd() * 0.14 });
+        const h = (k) => {
+            const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453;
+            return v - Math.floor(v);
+        };
+        const jx = x + (h(1) - 0.5) * 3.4;
+        const r = h(2);
+        if (r > 0.86 || inCanal(jx, 13) || facadeView(jx) || atMouth(jx) || crossingAt(jx, 3.2) !== null
+            || BUS_STOPS.some((b) => b.side < 0 && Math.abs(b.x - jx) < 5)) continue;
+        const pl = { x: jx, y: LAND_Y, z: ZONES.cityWalk[1] - 1.25, rot: h(3) * 6.28 };
+        if (r < 0.5) put('round', i, { ...pl, scale: 0.52 + h(4) * 0.3 });
+        else if (r < 0.66) put('amendoeira', i, { ...pl, scale: 0.58 + h(4) * 0.22 });
+        else if (r < 0.77) put('ipe', i, { ...pl, scale: 0.55 + h(4) * 0.2 });
+        else put('coco', i, { ...pl, tiltX: (h(5) - 0.5) * 0.08, scale: 0.62 + h(4) * 0.22 });
         sidewalkTrees++;
     }
 

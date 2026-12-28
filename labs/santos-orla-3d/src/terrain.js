@@ -25,11 +25,11 @@ import { applyWorldUV, fbm2, seeded } from '../../shared/gfx/core.js';
 import { GroundBatch, S, groundMaterial } from './ground.js';
 import {
     ZONES, CANALS, LAND_Y, SAND_Y0, sandY, shoreline, canalEnd, FOOTBRIDGE_Z, PLATFORMS, GARDEN_KEEPOUT, X_WEST, X_EAST,
-    SECTOR_SEED, WORLD_EAST, S0, PROFILE_X0, GARDEN_EDGE, warpZ, unwarpZ, gardenKind, gardenWidth, hasSand, canalsHere
+    SECTOR_SEED, WORLD_EAST, PROFILE_X0, GARDEN_EDGE, warpZ, unwarpZ, gardenKind, gardenWidth, hasSand, canalsHere, MOUTHS,
+    CROSSINGS, CROSSOVERS, CROSS_HALF, RAMP, TURN, mapX, kerbDrop
 } from './config.js';
-import { REAL } from './orla-real.js';
 import { canalWaterMesh } from './water.js';
-import { kioskSpots, postoSpots, KIOSK_Z } from './props.js';
+import { kioskSpots, postoSpots, KIOSK_Z, BUS_STOPS } from './props.js';
 
 export { X_WEST, X_EAST };
 const ROAD_Y = LAND_Y - 0.14;
@@ -284,18 +284,7 @@ function lattice(step, phase, x0 = X_WEST, x1 = X_EAST) {
     return out;
 }
 
-/** Faixas de pedestres da avenida (x), do mapa: as travessias a menos de 16 m do eixo. */
-export const CROSSINGS = (() => {
-    const xs = REAL.infra.crossing.filter((p) => Math.abs(p[1]) < 16).map((p) => p[0] - S0).sort((a, b) => a - b);
-    const out = [];
-    for (const x of xs) if (!out.length || x - out[out.length - 1] > 9) out.push(Math.round(x * 2) / 2);
-    return out;
-})();
-/** Bocas das ruas na calçada dos prédios: { x, half } com a meia largura do leito. */
-export const MOUTHS = [
-    ...REAL.streets.filter((r) => r[3] !== 'sea' && r[7] < -14).map((r) => ({ x: r[0] - S0, half: r[5] / 2 + 0.4, name: r[1] })),
-    ...CANALS.map((c) => ({ x: c.x, half: c.gap / 2 + 4.6, name: c.avenue, canal: true }))
-].sort((a, b) => a.x - b.x);
+export { MOUTHS, CROSSINGS };
 
 /** Acessos da mureta à areia: malha global de 34 m, fora de canal, plataforma e cais. */
 const OPEN_STEP = 34;
@@ -325,59 +314,277 @@ export function updateTerrain(t) {
     shared.uTime.value = t;
 }
 
+/** Trecho pintado antes de cada faixa: retenção, linha contínua entre pistas e setas (m). */
+const APPROACH = 24;
+/** Tom da ciclovia de asfalto; branco puro marca o trecho vermelho das travessias (ground.js). */
+export const BIKE_GREY = 0xc8c6c0;
+
+/** Troca a primeira coordenada da UV por um número (ou por f(x)) que o material do chão lê. */
+function tagged(g, value) {
+    const p = g.attributes.position;
+    const uv = g.attributes.uv;
+    for (let i = 0; i < p.count; i++) uv.setX(i, typeof value === 'function' ? value(p.getX(i)) : value);
+    return g;
+}
+
+const lotHash = (k) => {
+    const v = Math.sin(k * 127.1 + 311.7) * 43758.5453;
+    return v - Math.floor(v);
+};
+/** Divisas dos lotes na calçada: malha global de 26 m com até 9 m de variação. */
+const lotEdge = (k) => k * 26 + lotHash(k) * 9;
+function lotsBetween(a, b) {
+    const out = [];
+    for (let k = Math.floor(a / 26) - 1; k <= Math.ceil(b / 26); k++) out.push(lotEdge(k));
+    return out.filter((x) => x > a && x < b);
+}
+/**
+ * Piso da calçada dos prédios em x: null = cimento; senão o desenho de ground.js (S.city):
+ *   0 onda preta e branca · 1 branca com faixas e círculos pretos · 2 branca com losangos · 3 ladrilho
+ * Das fotos: a onda na Bartolomeu de Gusmão e na Ponta da Praia, faixas e círculos na Praça da
+ * Independência. Nos demais lotes o sorteio repete a mistura vista nas ruas (ESTIMATIVA).
+ */
+function cityPaving(x) {
+    if (x > mapX(2335) && x < mapX(2505)) return 1;
+    let k = Math.floor(x / 26);
+    if (x < lotEdge(k)) k--;
+    const r = lotHash(k + 900);
+    const wave = x > mapX(3400) ? 0.55 : 0.12;
+    if (r < wave) return 0;
+    const q = (r - wave) / (1 - wave);
+    return q < 0.34 ? 2 : q < 0.66 ? 3 : null;
+}
+
+/** Guia inteira de a até b; amarela a 5 m das faixas e nos 11 m dos pontos de ônibus. */
+const yellowAt = (x, z) => CROSSINGS.some((c) => Math.abs(c - x) < 7.2)
+    || BUS_STOPS.some((q) => (q.side < 0) === (z < -15) && Math.abs(q.x - x) < 11);
+function kerb(G, a, b, z0, z1, top) {
+    const marks = [a, b];
+    for (const c of CROSSINGS) marks.push(c - 7.2, c + 7.2);
+    for (const q of BUS_STOPS) if ((q.side < 0) === (z0 < -15)) marks.push(q.x - 11, q.x + 11);
+    const at = marks.filter((x) => x >= a && x <= b).sort((p, q) => p - q);
+    for (let i = 0; i < at.length - 1; i++) {
+        if (at[i + 1] - at[i] < 0.02) continue;
+        beam(yellowAt((at[i] + at[i + 1]) / 2, z0) ? G.yellow : G.curb, at[i], at[i + 1], ROAD_Y - 0.1, top, z0, z1, 1.2);
+    }
+}
+
+/**
+ * Rebaixo da guia (NBR 9050): rampa de 1,45 m a 8,33 % com abas laterais e faixa de piso tátil.
+ * `edge` é a borda da pista e `dir` aponta para a calçada (−1 cidade, +1 mar).
+ */
+function ramp(G, c, edge, dir) {
+    const a = Math.max(X_WEST, c - CROSS_HALF);
+    const b = Math.min(X_EAST, c + CROSS_HALF);
+    if (b - a < 0.05) return;
+    const xs = [...new Set([a, b, ...cuts(a, b), c - CROSS_HALF + 0.6, c + CROSS_HALF - 0.6])].filter((x) => x >= a && x <= b).sort((p, q) => p - q);
+    const y = (x, z) => LAND_Y - 0.12 * kerbDrop(x) * (1 - Math.abs(z - edge) / RAMP);
+    const zs = dir > 0 ? [edge, edge + RAMP] : [edge - RAMP, edge];
+    G.concreteFlat.push(grid(xs, zs, y, 1.45));
+    const strip = dir > 0 ? [edge + RAMP * 0.5, edge + RAMP * 0.5 + 0.4] : [edge - RAMP * 0.5 - 0.4, edge - RAMP * 0.5];
+    const [t0, t1] = [Math.max(a, c - 1.5), Math.min(b, c + 1.5)];
+    if (t1 > t0) G.city.push(tagged(rect(t0, t1, ...strip, (x, z) => y(x, z) + 0.012, 1), 4));
+    // espelho da guia sob a rampa, baixo no meio e subindo nas abas
+    const face = grid(xs, [0, 1], 0, 1.2);
+    const p = face.attributes.position;
+    const nor = face.attributes.normal;
+    for (let i = 0; i < p.count; i++) {
+        const up = p.getZ(i) > 0.5;
+        p.setXYZ(i, p.getX(i), up ? ROAD_Y - 0.1 : y(p.getX(i), edge), edge);
+        nor.setXYZ(i, 0, 0, -dir);
+    }
+    if (dir > 0) face.index.array.reverse();
+    G.curb.push(face);
+}
+
+/** Refúgio no canteiro central: piso rente à pista entre duas guias e piso tátil nas pontas. */
+function refuge(G, x) {
+    const [z0, z1] = ZONES.median;
+    const a = Math.max(X_WEST, x - CROSS_HALF);
+    const b = Math.min(X_EAST, x + CROSS_HALF);
+    if (b - a < 0.05) return;
+    G.concreteFlat.push(rect(a, b, z0, z1, LAND_Y - 0.12, 2.2));
+    for (const [s, e] of [[z0 + 0.35, z0 + 0.8], [z1 - 0.8, z1 - 0.35]]) G.city.push(tagged(rect(a, b, s, e, LAND_Y - 0.108, 1), 4));
+    for (const side of [-1, 1]) {
+        const at = x + side * CROSS_HALF;
+        if (at < X_WEST || at > X_EAST) continue;
+        G.curb.push(box(Math.min(at, at + side * 0.2), Math.max(at, at + side * 0.2), ROAD_Y - 0.1, LAND_Y + 0.05, z0, z1, 1.2));
+    }
+}
+
+/**
+ * Retorno: asfalto entre as pistas e canteiro com ponta em meia elipse dos dois lados,
+ *   x(u) = c ± (abertura + nariz · (1 − √(1 − u²))), u de −1 a 1 na largura do canteiro.
+ * O retorno pertence ao setor do seu eixo; as pontas não chegam à emenda (±7 m) porque a
+ * malha dos lotes estáticos aceita peça que passa da divisa.
+ */
+function turnaround(G, c) {
+    if (c < X_WEST || c >= X_EAST) return;
+    const [z0, z1] = ZONES.median;
+    const reach = TURN.half + TURN.nose;
+    G.asphalt.push(rect(c - reach, c + reach, z0, z1, ROAD_Y, 5));
+    const N = 14;
+    for (const side of [-1, 1]) {
+        const pos = [];
+        const uv = [];
+        const idx = [];
+        const kerbPos = [];
+        const kerbUv = [];
+        const kerbIdx = [];
+        for (let i = 0; i <= N; i++) {
+            const u = -Math.cos((i / N) * Math.PI);
+            const z = z0 + ((u + 1) / 2) * (z1 - z0);
+            const x = c + side * (TURN.half + TURN.nose * (1 - Math.sqrt(Math.max(0, 1 - u * u))));
+            const back = c + side * reach;
+            pos.push(x, LAND_Y + 0.04, z, back, LAND_Y + 0.04, z);
+            uv.push(x / 4, z / 4, back / 4, z / 4);
+            // guia: topo de 25 cm e espelho até a pista
+            const inner = x + side * 0.25;
+            kerbPos.push(x, ROAD_Y - 0.1, z, x, LAND_Y + 0.05, z, inner, LAND_Y + 0.05, z);
+            kerbUv.push(z / 1.2, 0, z / 1.2, 0.2, z / 1.2, 0.4);
+            if (!i) continue;
+            const k = i * 2;
+            if (side > 0) idx.push(k - 2, k, k - 1, k - 1, k, k + 1);
+            else idx.push(k - 2, k - 1, k, k - 1, k + 1, k);
+            const q = i * 3;
+            for (const j of [0, 1]) {
+                const [m, n, o, r] = [q - 3 + j, q + j, q - 2 + j, q + 1 + j];
+                if (side > 0) kerbIdx.push(m, n, o, o, n, r);
+                else kerbIdx.push(m, o, n, o, r, n);
+            }
+        }
+        for (const [list, P3, U2, I] of [[G.lawn, pos, uv, idx], [G.curb, kerbPos, kerbUv, kerbIdx]]) {
+            const g = new THREE.BufferGeometry();
+            g.setAttribute('position', new THREE.Float32BufferAttribute(P3, 3));
+            g.setAttribute('uv', new THREE.Float32BufferAttribute(U2, 2));
+            g.setIndex(I);
+            const flat = list === G.curb ? g.toNonIndexed() : g;
+            flat.computeVertexNormals();
+            if (flat !== g) flat.setIndex(Array.from({ length: flat.attributes.position.count }, (_, i) => i));
+            list.push(flat);
+        }
+    }
+}
+
 export function createTerrain(quality) {
     const root = new THREE.Group();
     root.name = 'terrain';
     const { surface } = materials(quality.id === 'low');
     const G = {
         asphalt: [], concreteFlat: [], concreteCast: [], mosaic: [], bike: [], lawn: [], sand: [],
-        curb: [], wall: [], path: [], soil: [], crosswalk: [], avenue: [], canal: [], inland: [], rail: []
+        curb: [], yellow: [], wall: [], path: [], soil: [], crosswalk: [], approach: [], avenue: [], canal: [], inland: [], rail: [],
+        city: [], bikeCross: []
     };
     const canals = canalsHere(14);
     const kindAt = (a, b) => gardenKind((a + b) / 2);
 
     // ---------- faixas contínuas (horizontais: não auto-projetam sombra) ----------
-    // calçada dos prédios, aberta na boca de cada rua do mapa
+    const crossings = CROSSINGS.filter((x) => x > X_WEST - CROSS_HALF && x < X_EAST + CROSS_HALF);
+    const turns = CROSSOVERS.filter((x) => x > X_WEST - 8 && x < X_EAST + 8);
+    // calçada dos prédios, aberta na boca de cada rua do mapa; cada lote cuida do seu trecho
     {
+        const [z0, z1] = ZONES.cityWalk;
+        const stretch = (from, to) => {
+            const at = [from, to, ...lotsBetween(from, to), ...crossings.flatMap((c) => [c - CROSS_HALF, c + CROSS_HALF])]
+                .filter((x) => x >= from && x <= to).sort((a, b) => a - b);
+            for (let i = 0; i < at.length - 1; i++) {
+                const [a, b] = [at[i], at[i + 1]];
+                if (b - a < 0.02) continue;
+                const mid = (a + b) / 2;
+                const c = crossings.find((q) => Math.abs(q - mid) < CROSS_HALF);
+                const end = c === undefined ? z1 : z1 - RAMP;
+                const kind = cityPaving(mid);
+                if (kind === null) G.concreteFlat.push(rect(a, b, z0, end, LAND_Y, 3));
+                else G.city.push(tagged(rect(a, b, z0, end, LAND_Y, 5.4), kind));
+                if (c === undefined) kerb(G, a, b, z1 - 0.25, z1, LAND_Y);
+            }
+        };
         let from = X_WEST;
         for (const m of [...MOUTHS.filter((q) => q.x + q.half > X_WEST && q.x - q.half < X_EAST), { x: X_EAST + 1e3, half: 0 }]) {
             const to = Math.min(X_EAST, m.x - m.half);
-            if (to > from + 0.05) {
-                G.concreteFlat.push(rect(from, to, ZONES.cityWalk[0], ZONES.cityWalk[1], LAND_Y, 3));
-                beam(G.curb, from, to, ROAD_Y - 0.1, LAND_Y, ZONES.roadN[0] - 0.25, ZONES.roadN[0], 1.2);
-            }
+            if (to > from + 0.05) stretch(from, to);
             const a = Math.max(X_WEST, m.x - m.half);
             const b = Math.min(X_EAST, m.x + m.half);
             if (b > a && !m.canal) G.asphalt.push(rect(a, b, ZONES.cityWalk[0], ZONES.roadN[0], ROAD_Y, 5));
             from = Math.max(from, m.x + m.half);
         }
+        for (const c of crossings) {
+            if (MOUTHS.some((m) => Math.abs(c - m.x) < m.half)) continue;
+            ramp(G, c, z1, -1);
+        }
     }
-    G.mosaic.push(rect(X_WEST, X_EAST, ZONES.walk[0], ZONES.walk[1], LAND_Y, 5.4));
+    // calçadão e guia da pista do mar, com o rebaixo em cada faixa
+    {
+        const at = [X_WEST, X_EAST, ...crossings.flatMap((c) => [c - CROSS_HALF, c + CROSS_HALF])]
+            .map((x) => Math.min(X_EAST, Math.max(X_WEST, x))).sort((a, b) => a - b);
+        for (let i = 0; i < at.length - 1; i++) {
+            const [a, b] = [at[i], at[i + 1]];
+            if (b - a < 0.02) continue;
+            const cut = crossings.some((c) => Math.abs(c - (a + b) / 2) < CROSS_HALF);
+            G.mosaic.push(rect(a, b, ZONES.walk[0] + (cut ? RAMP : 0), ZONES.walk[1], LAND_Y, 5.4));
+            if (!cut) kerb(G, a, b, ZONES.roadS[1], ZONES.roadS[1] + 0.25, LAND_Y);
+        }
+        for (const c of crossings) ramp(G, c, ZONES.roadS[1], 1);
+    }
     G.concreteFlat.push(rect(X_WEST, X_EAST, ZONES.walk[1], ZONES.bike[0], LAND_Y, 3));
-    G.bike.push(rect(X_WEST, X_EAST, ZONES.bike[0], ZONES.bike[1], LAND_Y - 0.02, 3));
-    G.concreteFlat.push(rect(X_WEST, X_EAST, ZONES.bike[1], ZONES.garden[0], LAND_Y, 3));
-    G.mosaic.push(rect(X_WEST, X_EAST, ZONES.promenade[0], ZONES.wall, LAND_Y, 5.4));
-    // o canteiro central vai de guia a guia: onde as pistas se afastam ele vira praça gramada
-    G.lawn.push(rect(X_WEST, X_EAST, ZONES.median[0], ZONES.median[1], LAND_Y + 0.04, 4));
-
-    // guias (meio-fio): as do canteiro são ancoradas na borda da pista para não esticar com ele
-    beam(G.curb, X_WEST, X_EAST, ROAD_Y - 0.1, LAND_Y + 0.05, ZONES.roadN[1], ZONES.roadN[1] + 0.25, 1.2, ZONES.roadN[1]);
-    beam(G.curb, X_WEST, X_EAST, ROAD_Y - 0.1, LAND_Y + 0.05, ZONES.roadS[0] - 0.25, ZONES.roadS[0], 1.2, ZONES.roadS[0]);
-    beam(G.curb, X_WEST, X_EAST, ROAD_Y - 0.1, LAND_Y, ZONES.roadS[1], ZONES.roadS[1] + 0.25, 1.2);
-
-    // Pista em trechos: a faixa de pedestres é um trecho próprio da malha, pintado no material.
-    const crossings = CROSSINGS.filter((x) => x > X_WEST - 2 && x < X_EAST + 2);
+    // ciclovia de asfalto, vermelha nos 5 m de cada lado das faixas de pedestres
     {
         let from = X_WEST;
-        for (const x of [...crossings, X_EAST + 1e3]) {
-            const to = Math.min(x - 2, X_EAST);
-            for (const [z0, z1] of [ZONES.roadN, ZONES.roadS]) {
-                if (to > from) G.asphalt.push(rect(from, to, z0, z1, ROAD_Y, 5));
-                const a = Math.max(X_WEST, x - 2);
-                const b = Math.min(X_EAST, x + 2);
-                if (b > a) G.crosswalk.push(rect(a, b, z0, z1, ROAD_Y, 5));
+        for (const c of [...CROSSINGS.filter((x) => x > X_WEST - 5 && x < X_EAST + 5), X_EAST + 1e3]) {
+            const a = Math.max(from, Math.min(c - 5, X_EAST));
+            if (a > from) G.bike.push(rect(from, a, ZONES.bike[0], ZONES.bike[1], LAND_Y - 0.02, 3));
+            const b = Math.min(c + 5, X_EAST);
+            if (b > a) G.bikeCross.push(tagged(rect(a, b, ZONES.bike[0], ZONES.bike[1], LAND_Y - 0.02, 3), (x) => x - c));
+            from = Math.max(from, b);
+            if (from >= X_EAST) break;
+        }
+    }
+    G.concreteFlat.push(rect(X_WEST, X_EAST, ZONES.bike[1], ZONES.garden[0], LAND_Y, 3));
+    G.mosaic.push(rect(X_WEST, X_EAST, ZONES.promenade[0], ZONES.wall, LAND_Y, 5.4));
+    // o canteiro central vai de guia a guia: onde as pistas se afastam ele vira praça gramada.
+    // Abre no refúgio de cada faixa e, com ponta redonda, nos retornos do mapa.
+    {
+        const [z0, z1] = ZONES.median;
+        const gaps = [...crossings.map((x) => ({ x, half: CROSS_HALF })), ...turns.map((x) => ({ x, half: TURN.half + TURN.nose, turn: true }))].sort((a, b) => a.x - b.x);
+        let from = X_WEST;
+        for (const g of [...gaps, { x: X_EAST + 1e3, half: 0 }]) {
+            const to = Math.min(X_EAST, g.x - g.half);
+            if (to > from + 0.02) {
+                G.lawn.push(rect(from, to, z0, z1, LAND_Y + 0.04, 4));
+                // guias do canteiro: ancoradas na borda da pista para não esticar com ele
+                beam(G.curb, from, to, ROAD_Y - 0.1, LAND_Y + 0.05, z0, z0 + 0.25, 1.2, z0);
+                beam(G.curb, from, to, ROAD_Y - 0.1, LAND_Y + 0.05, z1 - 0.25, z1, 1.2, z1);
             }
-            from = Math.max(from, x + 2);
+            from = Math.max(from, g.x + g.half);
+        }
+        for (const x of crossings) refuge(G, x);
+        for (const x of turns) turnaround(G, x);
+    }
+
+    // Pista em trechos: faixa de pedestres e aproximação (retenção, setas) são trechos próprios
+    // da malha, pintados no material. A aproximação fica do lado de quem vem: oeste na pista do
+    // mar, leste na pista da cidade.
+    {
+        const list = CROSSINGS.filter((x) => x > X_WEST - APPROACH - 4 && x < X_EAST + APPROACH + 4);
+        const clip = (a, b) => [Math.max(X_WEST, a), Math.min(X_EAST, b)];
+        for (const [[z0, z1], side] of [[ZONES.roadN, 1], [ZONES.roadS, -1]]) {
+            const spans = [];
+            list.forEach((x, i) => {
+                spans.push([x - 2, x + 2, G.crosswalk]);
+                const next = list[i + side];
+                const room = next === undefined ? APPROACH : Math.min(APPROACH, Math.abs(next - x) - 4.01);
+                // duas faixas do mesmo cruzamento (até 14 m): a retenção é só a da primeira
+                if (room > 10) spans.push([...(side < 0 ? [x - 2 - room, x - 2] : [x + 2, x + 2 + room]), G.approach, x + side * 2]);
+            });
+            spans.sort((p, q) => p[0] - q[0]);
+            let from = X_WEST;
+            for (const [p, q, into, edge] of [...spans, [X_EAST + 1e3, X_EAST + 1e3, null]]) {
+                const [, end] = clip(0, p);
+                if (end > from + 0.01) G.asphalt.push(rect(from, end, z0, z1, ROAD_Y, 5));
+                const [a, b] = clip(p, q);
+                if (into && b > a) into.push(edge === undefined ? rect(a, b, z0, z1, ROAD_Y, 5) : tagged(rect(a, b, z0, z1, ROAD_Y, 5), (x) => Math.abs(x - edge)));
+                from = Math.max(from, Math.min(X_EAST, q));
+            }
         }
     }
 
@@ -651,16 +858,20 @@ export function createTerrain(quality) {
     const ground = new GroundBatch();
     ground.add(G.concreteCast, S.concrete, 0xdad6ce, true);
     ground.add(G.curb, S.concrete, 0xf4f2ec, true);
+    ground.add(G.yellow, S.concrete, 0xe0a51c, true);
     ground.add(G.wall, S.plaster, 0xf2efe6, true);
-    ground.add(G.canal, S.canal, 0xa9aaa0, true);
+    ground.add(G.canal, S.canal, 0xc9c7ba, true);
     ground.add(G.rail, S.metal, 0x6f7780, true);
     ground.add(G.asphalt, S.asphalt);
     ground.add(G.crosswalk, S.crosswalk);
+    ground.add(G.approach, S.approach);
+    ground.add(G.city, S.city);
     ground.add(G.avenue, S.avenue);
     ground.add(G.concreteFlat, S.concrete, 0xdad6ce);
     ground.add(G.inland, S.concrete, 0x8f8f8c);
     ground.add(G.mosaic, S.mosaic);
-    ground.add(G.bike, S.bike, 0xd2503c);
+    ground.add(G.bike, S.bike, BIKE_GREY);
+    ground.add(G.bikeCross, S.bike, 0xffffff);
     ground.add(G.lawn, S.grass);
     ground.add(G.path, S.path, 0xeee3cf);
     ground.add(G.soil, S.soil, 0x5b4431);

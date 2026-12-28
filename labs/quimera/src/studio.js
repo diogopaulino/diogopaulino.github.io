@@ -1,37 +1,67 @@
 /**
  * Quimera — estúdio: ciclorama, plataforma giratória, luz de três pontos, poeira e faíscas.
  *
- * Palco: `createStage` (gfx/stage.js) no modo HDRI — o céu fotográfico entra só como luz
- * ambiente/reflexo; o fundo é um ciclorama modelado (piso que sobe em curva até a parede).
+ * Palco: `createStage` (gfx/stage.js) sem céu nem HDRI. O ambiente (reflexos e luz difusa) é um
+ * estúdio fotográfico montado em código — painéis de luz num quarto escuro, assados num
+ * PMREM (`bakeRoom`): nenhum download e o reflexo certo para metal, verniz e vidro.
+ * O fundo é um ciclorama modelado (piso que sobe em curva até a parede) com cortina de veludo.
  * O sol do palco fica desligado: a luz é de estúdio, fixa no mundo:
  *   principal  spot quente, 45° à esquerda e acima, com sombra
  *   preenchimento  spot frio e fraco, à direita, na altura do peito
  *   contraluz  dois spots por trás (recorte de ombros e cabelo), na cor do tema
  *   fundo      spot rasante que abre um halo na parede atrás do personagem
- * Tema claro/escuro do site troca a cor do ciclorama, o HDRI (overcast/dusk) e as luzes.
+ * Tema claro/escuro do site troca a cor do ciclorama, o quarto de luz e os spots.
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createStage } from '../../shared/gfx/stage.js';
-import { applyHDRI, pbrSet, tiledTexture } from '../../shared/gfx/assets.js';
+import { pbrSet, tiledTexture } from '../../shared/gfx/assets.js';
 import { revolve, loop, mesh, xf } from './sculpt.js';
 
 export const PLINTH_TOP = 0.2;
 
-const THEMES = {
+export const THEMES = {
     dark: {
-        hdri: 'dusk', env: 0.4, exposure: 1.0, cyc: 0x3a3144, floor: 0x1d1726, key: 0xffe8cc, keyI: 44, fill: 0xc9d7ff, fillI: 18,
-        rim: 0xffa25e, rimI: 84, kick: 0xb58cff, kickI: 52, wash: 0xa87ac0, washI: 140, bloom: 0.05, vignette: 0.4, dust: 0xffd9a6, sky: 0x8a78b8, ground: 0x4a3a5a, ambI: 0.55, halo: 0xa0509a, haloI: 0.3, gloss: 0x1c1626
+        room: [0x81788a, 0xffe2c0, 0x9fb4ff], env: 0.62, exposure: 1.0, cyc: 0x3a3144, floor: 0x1d1726, key: 0xffe8cc, keyI: 44, fill: 0xc9d7ff, fillI: 18,
+        rim: 0xffa25e, rimI: 84, kick: 0xb58cff, kickI: 32, wash: 0xa87ac0, washI: 140, bloom: 0.05, vignette: 0.4, dust: 0xffd9a6, sky: 0x8a78b8, ground: 0x4a3a5a, ambI: 0.55, halo: 0x7a5a9a, haloI: 0.24, gloss: 0x1c1626
     },
     light: {
-        hdri: 'overcast', env: 0.7, exposure: 0.95, cyc: 0xe9e2d6, floor: 0xd9d0c2, key: 0xfff3e2, keyI: 38, fill: 0xdfe8ff, fillI: 14,
+        room: [0x8d867c, 0xfff6ea, 0xe6eeff], env: 0.8, exposure: 0.95, cyc: 0xe9e2d6, floor: 0xd9d0c2, key: 0xfff3e2, keyI: 38, fill: 0xdfe8ff, fillI: 14,
         rim: 0xffffff, rimI: 45, kick: 0xffe0c0, kickI: 24, wash: 0xfff6e8, washI: 30, bloom: 0.04, vignette: 0.2, dust: 0xffffff, sky: 0xffffff, ground: 0xd8cfc0, ambI: 0.5, halo: 0xffffff, haloI: 0.12, gloss: 0xd9d0c2
     }
 };
 
+/**
+ * Quarto de luz: caixa fosca com painel grande no alto à esquerda (principal), faixa vertical à
+ * direita (preenchimento frio), faixa atrás (recorte) e rebatedor amplo e fraco de frente, sem o
+ * qual armadura e robô refletem só parede escura. Emissão em luz linear, > 1 nos painéis.
+ */
+export function bakeRoom(renderer, [wall, warm, cool]) {
+    const room = new THREE.Scene();
+    const box = new THREE.BoxGeometry();
+    const panel = (color, gain, p, s) => {
+        const m = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(gain), side: THREE.DoubleSide }));
+        m.position.set(...p);
+        m.scale.set(...s);
+        room.add(m);
+    };
+    panel(wall, 1, [0, 0, 0], [12, 8, 12]);
+    panel(warm, 9, [-3.6, 3.2, 3], [3.4, 0.1, 3.4]);
+    panel(cool, 5, [5.2, 0.6, 1.6], [0.1, 4.6, 1.5]);
+    panel(warm, 6, [-4.6, 0.8, -3.6], [1.1, 4.6, 0.1]);
+    panel(warm, 1.5, [-0.6, 1.4, 5.8], [6.5, 3.6, 0.1]);
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const target = pmrem.fromScene(room, 0.03);
+    pmrem.dispose();
+    room.traverse((o) => o.material?.dispose());
+    box.dispose();
+    return target.texture;
+}
+
 export function createStudio({ canvas, theme = 'dark', tier = 'auto', loadingManager = null }) {
     const stage = createStage({
-        canvas, tier, hdri: THEMES[theme].hdri, shadows: false, fov: 30, near: 0.1, far: 60, loadingManager,
+        canvas, tier, shadows: false, fov: 30, near: 0.1, far: 60, loadingManager, pixelRatio: 2,
+        sky: { scene: null, generateEnvironment: false },
         post: { fogDensity: 0, haze: 0, rays: 0, grain: 0.01, ao: 0.75, aoRadius: 0.55, saturation: 1.05, contrast: 1.04 }
     });
     if (!stage) return null;
@@ -117,7 +147,7 @@ export function createStudio({ canvas, theme = 'dark', tier = 'auto', loadingMan
         map: radial([[0, 1], [0.35, 0.5], [0.7, 0.12], [1, 0]]), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false
     }));
     scene.add(halo);
-    // piso polido em volta da plataforma: reflete o HDRI e os spots e some em degradê até o piso fosco
+    // piso polido em volta da plataforma: reflete o quarto de luz e os spots e some em degradê até o piso fosco
     const glossMat = new THREE.MeshPhysicalMaterial({
         color: 0x2a2036, roughness: 0.3, metalness: 0, clearcoat: 0.6, clearcoatRoughness: 0.2, envMapIntensity: 0.3,
         alphaMap: radial([[0, 1], [0.45, 0.85], [0.8, 0.3], [1, 0]]), transparent: true, depthWrite: false
@@ -138,7 +168,9 @@ export function createStudio({ canvas, theme = 'dark', tier = 'auto', loadingMan
     let angle = 0;
     let lastMix = '';
     const tint = new THREE.Color(0xffbe7d);
-    const dialReady = new GLTFLoader(loadingManager || undefined)
+    let dialIn = 0;
+    /** Enfeite de fundo: baixado depois que o personagem já está na tela, entra crescendo. */
+    const loadDial = () => new GLTFLoader()
         .loadAsync(new URL('../assets/astrolabio.glb', import.meta.url).href)
         .then(({ scene: model }) => {
             arm = model.getObjectByName('Alidade');
@@ -148,10 +180,12 @@ export function createStudio({ canvas, theme = 'dark', tier = 'auto', loadingMan
                 if (node.material.name === 'Opala') opal = node.material;
                 else metals.add(node.material);
             });
+            // bronze apagado: moldura do personagem, não concorrente dele
             for (const mat of metals) {
-                mat.color.multiplyScalar(0.72);
-                mat.emissive.multiplyScalar(0.6);
+                mat.color.multiplyScalar(0.14);
+                mat.emissive.multiplyScalar(0.08);
             }
+            if (opal) opal.color.multiplyScalar(0.2);
             dial.add(model);
         })
         .catch(() => { dial.visible = false; });
@@ -285,13 +319,21 @@ export function createStudio({ canvas, theme = 'dark', tier = 'auto', loadingMan
         sparkLive = 1.2;
     }
 
+    const rooms = {};
+    // o PMREM mora na GPU: contexto perdido leva a textura junto
+    canvas.addEventListener('webglcontextrestored', () => {
+        for (const k of Object.keys(rooms)) delete rooms[k];
+        const name = current;
+        current = null;
+        setTheme(name);
+    });
     let current = null;
     function setTheme(name) {
         const T = THEMES[name] || THEMES.dark;
         if (current === name) return;
         current = name;
         cycMat.color.set(T.cyc);
-        drape.material.color.set(name === 'light' ? 0xe7cfaa : 0x411d48);
+        drape.material.color.set(name === 'light' ? 0xe7cfaa : 0x2b1d38);
         drape.material.opacity = name === 'light' ? 0.6 : 0.92;
         renderer.setClearColor(T.cyc, 1);
         key.color.set(T.key);
@@ -312,10 +354,8 @@ export function createStudio({ canvas, theme = 'dark', tier = 'auto', loadingMan
         dustU.uColor.value.set(T.dust);
         dust.material.blending = name === 'light' ? THREE.NormalBlending : THREE.AdditiveBlending;
         led.emissiveIntensity = name === 'light' ? 1.2 : 2.2;
-        applyHDRI(scene, renderer, T.hdri, { intensity: T.env }).then(() => {
-            scene.background = null;
-            applyPost();
-        });
+        scene.environment = rooms[name] ??= bakeRoom(renderer, T.room);
+        scene.environmentIntensity = T.env;
         applyPost();
     }
     function applyPost() {
@@ -329,16 +369,10 @@ export function createStudio({ canvas, theme = 'dark', tier = 'auto', loadingMan
         p.rays = 0;
     }
     stage.onTier(applyPost);
-    stage.ready.then(() => {
-        scene.background = null;
-        const selected = current;
-        current = null;
-        setTheme(selected);
-    });
     setTheme(theme);
 
     return {
-        stage, scene, turntable, key, burst, setTheme, dialReady,
+        stage, scene, turntable, key, burst, setTheme, loadDial,
         setMixColor(mix, accent) {
             if (mix === lastMix) return;
             if (lastMix) targetAngle += Math.PI / 6;
@@ -364,13 +398,14 @@ export function createStudio({ canvas, theme = 'dark', tier = 'auto', loadingMan
             drape.lookAt(cam.x, drape.position.y, cam.z);
             dial.position.set((-cam.x / hl) * 1.65, 1.14, (-cam.z / hl) * 1.65);
             dial.lookAt(cam.x, dial.position.y, cam.z);
-            dial.scale.setScalar(0.99);
             if (arm) {
+                dialIn += (1 - dialIn) * (animateDial ? 1 - Math.exp(-4 * dt) : 1);
+                dial.scale.setScalar(0.99 * dialIn);
                 if (animateDial) targetAngle += dt * 0.047;
                 angle += (targetAngle - angle) * (animateDial ? 1 - Math.exp(-4 * dt) : 1);
                 arm.rotation.z = angle;
             }
-            if (opal) opal.emissive.copy(tint);
+            if (opal) opal.emissive.copy(tint).multiplyScalar(0.18);
             const h = renderer.domElement.height;
             dustU.uScale.value = h / 720;
             sparkU.uScale.value = h / 720;

@@ -4,16 +4,16 @@
  */
 import * as THREE from 'three';
 import { HomeLevel } from '../levels/HomeLevel.js?v=52';
-import { ShipLevel } from '../levels/ShipLevel.js?v=50';
-import { BeachLevel } from '../levels/BeachLevel.js?v=50';
-import { CastleExteriorLevel } from '../levels/CastleExteriorLevel.js?v=50';
-import { SecretEntranceLevel } from '../levels/SecretEntranceLevel.js?v=50';
-import { CastleInteriorLevel } from '../levels/CastleInteriorLevel.js?v=52';
-import { TigerRoomLevel } from '../levels/TigerRoomLevel.js?v=50';
-import { EscapeLevel } from '../levels/EscapeLevel.js?v=50';
-import { ShipEscapeLevel } from '../levels/ShipEscapeLevel.js?v=50';
-import { EndingLevel } from '../levels/EndingLevel.js?v=50';
-import { ISLAND_MARKS } from '../world/Island.js?v=50';
+import { ShipLevel } from '../levels/ShipLevel.js?v=60';
+import { BeachLevel } from '../levels/BeachLevel.js?v=60';
+import { CastleExteriorLevel } from '../levels/CastleExteriorLevel.js?v=60';
+import { SecretEntranceLevel } from '../levels/SecretEntranceLevel.js?v=60';
+import { CastleInteriorLevel } from '../levels/CastleInteriorLevel.js?v=60';
+import { TigerRoomLevel } from '../levels/TigerRoomLevel.js?v=60';
+import { EscapeLevel } from '../levels/EscapeLevel.js?v=60';
+import { ShipEscapeLevel } from '../levels/ShipEscapeLevel.js?v=60';
+import { EndingLevel } from '../levels/EndingLevel.js?v=60';
+import { ISLAND_MARKS } from '../world/Island.js?v=60';
 
 const FACTORIES = {
     home: HomeLevel,
@@ -65,6 +65,11 @@ export class SceneManager {
 
     async load(stageId, checkpoint) {
         const g = this.game;
+        /* saem do nível antigo antes de ele ser descartado */
+        g.stars.clear();
+        g.emotes.clear();
+        g.ripple.clear();
+        g.toys.clear();
         await this.unload();
         this.stageId = stageId;
         const ids = STAGES[stageId] || [stageId];

@@ -1,16 +1,23 @@
 /**
- * Câmera: descida aérea → terceira pessoa, mapa e drone.
+ * Câmera: descida aérea → passeio (primeira ou terceira pessoa), mapa e drone.
  *
+ * O rumo da vista é `player.look`, já suavizado por mira.js. `eyes` guarda a vista preferida a
+ * pé e na bike; as duas começam em terceira pessoa.
+ * Inclinação: em terceira pessoa a mão leva `pitch` só de 0,04 a 0,5 rad. Andando sem mexer na
+ *   vista por 0,8 s ela volta devagar ao repouso (0,2 rad; λ = 1,2).
+ *
+ * Primeira pessoa: olho a 1,66 m da sola; balanço do passo de até 2 cm (some com movimento
+ *   reduzido) e campo de visão vertical de 70°, +6° na disparada. Em retrato o ângulo abre até
+ *   88° para não virar uma fresta: v = 2·atan(tan(h/2)/aspecto), h = 58°.
  * Terceira pessoa ("braço de mola", como nos jogos de mundo aberto):
  *   pivô = cabeça do visitante, suavizado (λ = 14) para absorver o balanço do passo;
- *   yaw da câmera segue yaw do visitante + órbita, pelo menor ângulo (λ = 7, bike λ = 5);
  *   dir = (−sin ψ·cos p, sin p, −cos ψ·cos p);  pos = pivô + dir · braço
  *   braço = min(distância desejada, primeira colisão − 0,35 m):
  *     colisões em 2D (plano XZ) contra a fachada dos prédios (z = −29,6), e os
  *     obstáculos sólidos (círculos/retângulos, com altura opcional `h`);
  *   o braço encurta na hora (nunca atravessa parede) e volta a abrir devagar (λ = 3).
  *   A câmera nunca desce abaixo do chão (+0,35 m).
- * Troca de modo (mapa/drone → caminhada): mistura de 0,9 s entre a pose antiga e a nova.
+ * Troca de vista: 0,3 s, em volta do visitante. De modo (mapa/drone → passeio): 0,9 s.
  * Drone: spline Catmull-Rom fechada ao longo da orla, percorrida a ~13 m/s, olhando
  *   um ponto mais à frente na própria curva projetado no calçadão.
  * Visita: enquadramento de um ponto do catálogo; a câmera balança em volta do alvo num arco
@@ -40,14 +47,11 @@ const DRONE_POINTS = [];
 const FACADE_Z = ZONES.buildFront + 0.4; // corte canônico; o recuo real sai de warpZ
 const ARM_MARGIN = 0.35;
 const ARM_MIN = 0.6;
-
-/** Diferença angular no intervalo (−π, π]. */
-function angleDelta(a, b) {
-    let d = (b - a) % (Math.PI * 2);
-    if (d > Math.PI) d -= Math.PI * 2;
-    if (d < -Math.PI) d += Math.PI * 2;
-    return d;
-}
+const EYE = 1.66;
+const REST = 0.2;
+const TILT = { inside: [-1.25, 1.5], outside: [0.04, 0.5] };
+const TAN_H = Math.tan((58 * Math.PI) / 360);
+const DEG = 180 / Math.PI;
 
 export class OrlaCamera {
     constructor(camera) {
@@ -57,12 +61,11 @@ export class OrlaCamera {
         this.mode = 'tourist';
         this.phase = 'menu'; // menu | intro | walk | map | cinematic | visit
         this.introT = 0;
-        this.pitch = 0.2;
-        this.orbit = 0;      // desvio de yaw em relação ao visitante (arrasto)
-        this.dist = 4.9;
-        this.firstPerson = true;
+        this.pitch = REST;   // + = para baixo
+        this.calm = 0;       // s sem inclinar a vista
+        this.dist = 4.6;
+        this.eyes = { foot: false, bike: false }; // primeira pessoa?
         this.zoom = 1;       // roda do mouse / pinça: 0,6–1,8 × distância
-        this.camYaw = 0;
         this.arm = 4.6;
         this.pivot = new THREE.Vector3();
         this.look = new THREE.Vector3();
@@ -77,6 +80,10 @@ export class OrlaCamera {
         this._dir = new THREE.Vector3();
         this.fromPos = new THREE.Vector3();
         this.fromLook = new THREE.Vector3();
+        this.fromQuat = new THREE.Quaternion();
+        this.toQuat = new THREE.Quaternion();
+        this.swapT = 1;      // troca de vista em curso (0 → 1)
+        this.inside = false;
         this.blendT = 1;
         this.menuT = 0;
         this.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -86,6 +93,7 @@ export class OrlaCamera {
 
     startIntro() {
         this._skip = false;
+        this.inside = this.eyes.foot;
         this.phase = 'intro';
         this.introT = 0;
         this.fromPos.copy(this.camera.position);
@@ -117,7 +125,7 @@ export class OrlaCamera {
 
     setMode(mode) {
         const wasWalk = this.phase === 'walk';
-        if (mode !== this.mode) this.pitch = 0.2;
+        if (mode !== this.mode) this.pitch = REST;
         this.mode = mode;
         if (mode === 'map') this.phase = 'map';
         else if (mode === 'cinematic') {
@@ -157,14 +165,40 @@ export class OrlaCamera {
         this.walkReady = false;
     }
 
-    drag(dx, dy) {
+    /** Inclina a vista `a` rad (+ = para baixo). */
+    tilt(a) {
         if (this.phase !== 'walk') return;
-        this.orbit -= dx * 0.005;
-        this.pitch = clamp(this.pitch + dy * 0.004, this.mode === 'resident' && this.firstPerson ? -1 : -0.32, 1.1);
+        const [lo, hi] = TILT[this.inside ? 'inside' : 'outside'];
+        // a chegada a um marco pode começar fora da faixa: daí só se volta para ela, sem salto
+        this.pitch = clamp(this.pitch + a, Math.min(lo, this.pitch), Math.max(hi, this.pitch));
+        if (Math.abs(a) > 1e-4) this.calm = 0;
     }
 
+    /** Alterna primeira e terceira pessoa para a situação atual (a pé ou de bike). */
+    toggleEyes(player) {
+        const k = player.riding ? 'bike' : 'foot';
+        this.eyes[k] = !this.eyes[k];
+        return this.eyes[k];
+    }
+
+    /** Roda do mouse: aproxima e afasta. Trocar de vista é só no botão ou no V. */
     zoomBy(f) {
-        this.zoom = clamp(this.zoom * f, 0.6, 1.8);
+        if (!this.inside) this.zoom = clamp(this.zoom * f, 0.6, 1.8);
+    }
+
+    /** A câmera está dentro da cabeça? Na bike o corpo fica à vista enquanto se olha para a frente. */
+    within(player) {
+        if (this.inside ? this.swapT < 0.5 : this.swapT > 0.35) return false;
+        return !player.riding || Math.cos(player.look - player.yaw) < 0.25;
+    }
+
+    /**
+     * Plano próximo do passeio. Encostado numa parede, a quina da tela em primeira pessoa fica a
+     * near·√(1 + tan²35° + (aspecto·tan 35°)²) do olho e não pode passar do raio do corpo.
+     */
+    nearFor(player) {
+        const tight = this.phase === 'walk' && this.inside && (player.riding || player.space?.solid(player.x, player.z, 0.95));
+        return tight ? 0.16 : this.baseNear;
     }
 
     /** Distância livre (m, ao longo de dir) do pivô até a 1ª colisão, até `max`. */
@@ -216,32 +250,40 @@ export class OrlaCamera {
     }
 
     /**
-     * Pose ideal de terceira pessoa (sem suavização). Escreve em out/lookOut e devolve o braço.
-     * @param {boolean} smooth usa pivô/yaw suavizados (estado) em vez dos alvos
+     * Pose ideal do passeio (sem suavização). Escreve em out/lookOut e devolve o braço.
+     * @param {boolean} smooth usa o pivô suavizado (estado) em vez do alvo
      */
     _walkPose(player, out, lookOut, smooth = false) {
-        const tourist = this.mode !== 'resident';
         const riding = !!player.riding;
-        const d = (tourist ? this.dist * (riding ? 1.2 : 1) : (riding ? 3.3 : 2.7)) * this.zoom;
-        const yaw = smooth ? this.camYaw : player.yaw + this.orbit;
+        const yaw = player.look;
+        if (this.inside) {
+            const still = this.reducedMotion ? 0 : 1;
+            const swing = riding || player.air || player.vault ? 0 : still * Math.min(1, player.speed / 3);
+            const seat = player.seated || 0;
+            // sentado, o olho desce e recua com o corpo
+            const h = riding ? 1.7 - 0.09 * player.foot : lerp(EYE, 1.2, seat);
+            const lean = riding ? Math.sin(player.lean) * 1.5 : 0;
+            const ahead = riding ? 0.2 : 0.02;
+            const side = lean + 0.012 * Math.sin(player.phase) * swing;
+            const px = seat ? player.root.position.x : player.x;
+            const pz = seat ? player.root.position.z : player.z;
+            const ry = riding ? player.yaw : yaw;
+            out.set(px + Math.sin(ry) * ahead + Math.cos(ry) * side, player.y + h - 0.02 * Math.abs(Math.sin(player.phase)) * swing - (this.reducedMotion ? 0 : player.dip),
+                pz + Math.cos(ry) * ahead - Math.sin(ry) * side);
+            const p = this.pitch - 0.14;
+            lookOut.set(out.x + Math.sin(yaw) * Math.cos(p), out.y - Math.sin(p), out.z + Math.cos(yaw) * Math.cos(p));
+            return 0;
+        }
+        const d = this.dist * (riding ? 1.12 : 1) * this.zoom;
         const px = smooth ? this.pivot.x : player.x;
-        const py = smooth ? this.pivot.y : player.y + (riding ? 1.78 : tourist ? 1.62 : 1.58);
+        const py = smooth ? this.pivot.y : player.y + (riding ? 1.78 : 1.62);
         const pz = smooth ? this.pivot.z : player.z;
         const cp = Math.cos(this.pitch);
         const sp = Math.sin(this.pitch);
-        // Ao olhar para cima, tire o visitante do centro da fachada.
-        const side = tourist ? -0.76 * smoothstep(0.02, 0.28, -this.pitch) : 0.45;
+        // na chegada a um marco a vista aponta para cima: tira o visitante da frente da fachada
+        const side = -0.76 * smoothstep(0.02, 0.28, -this.pitch);
         const ox = px + Math.cos(yaw) * side;
         const oz = pz - Math.sin(yaw) * side;
-        // Modo morador em primeira pessoa. Inclinação independente da altura,
-        // com balanço vertical de até 1,5 cm sincronizado aos passos.
-        if (!tourist && this.firstPerson) {
-            const bob = riding || this.reducedMotion ? 0 : 0.015 * Math.sin(player.phase * 2) * Math.min(1, player.speed);
-            out.set(px, py + bob, pz);
-            const pitch = this.pitch - 0.14;
-            lookOut.set(px + Math.sin(yaw), py + bob - Math.tan(pitch), pz + Math.cos(yaw));
-            return 0;
-        }
         this._dir.set(-Math.sin(yaw) * cp, sp + 0.25 / Math.max(d, 1), -Math.cos(yaw) * cp).normalize();
         const free = Math.max(ARM_MIN, this._clearance(ox, py, oz, this._dir, d + ARM_MARGIN) - ARM_MARGIN);
         const want = Math.min(d, free);
@@ -264,24 +306,34 @@ export class OrlaCamera {
         return this._walkPose(player, out, lookOut, false);
     }
 
-    /** Coloca a câmera de caminhada exatamente atrás do visitante (teleporte, fim da intro). */
+    /** Coloca a câmera de caminhada exatamente no visitante (teleporte, fim da intro). */
     snap(player) {
-        this.camYaw = player.yaw + this.orbit;
-        this.pivot.set(player.x, player.y + (player.riding ? 1.78 : this.mode === 'resident' ? 1.58 : 1.62), player.z);
+        this.rode = player.riding;
+        this.inside = this.eyes[player.riding ? 'bike' : 'foot'];
+        this.pivot.set(player.x, player.y + (player.riding ? 1.78 : 1.62), player.z);
         this.arm = this._walkPose(player, this.pos, this.look, false);
         this.camera.position.copy(this.pos);
         this.camera.lookAt(this.look);
         this.walkReady = true;
-        this.blendT = 1;
+        this.blendT = this.swapT = 1;
+        this.fovAt = 0;
+    }
+
+    /** Campo de visão vertical do passeio (graus), com o empurrão da velocidade. */
+    _walkFov(player, aspect, dt) {
+        const base = this.inside ? 70 : player.riding ? 60 : 58;
+        const cap = this.inside ? 88 : 72;
+        const rush = this.reducedMotion ? 0 : player.riding ? 8 * smoothstep(5, 13.5, player.speed) : 6 * smoothstep(6.8, 9.6, player.speed);
+        const want = Math.max(base, Math.min(cap, 2 * Math.atan(TAN_H / aspect) * DEG)) + rush;
+        this.fovAt = this.fovAt ? damp(this.fovAt, want, 7, dt) : want;
+        return this.fovAt;
     }
 
     update(dt, player, aspect = 1.6) {
         const cam = this.camera;
         this._dt = dt;
-        // Do alto (drone, voo de abertura) o mar vai mais longe que o corte do passeio: o
-        // horizonte a h metros fica a ~3,57·√h km. O corte cresce com a altura (até 2,6×
-        // acima de ~85 m) para a linha do mar não virar um degrau; na rua vale o da qualidade.
-        if (this.phase !== 'map') this.setRange(this.baseNear, this.baseFar * (1 + Math.min(1.6, Math.max(0, cam.position.y - 12) / 45)));
+        // o corte é o mesmo na rua e no alto: 16 km guardam o relevo inteiro da baía
+        if (this.phase !== 'map') this.setRange(this.camera.near, this.baseFar);
         if (this.phase === 'menu') {
             if (!this.reducedMotion) this.menuT += dt;
             // Travelling paralelo à praia. A enseada ocupa o centro também em retrato.
@@ -396,8 +448,7 @@ export class OrlaCamera {
             return { introProgress: 1, landed: true };
         }
 
-        // walk — braço de mola com colisão
-        this.setFov(this.mode === 'resident' ? 62 : player.riding ? 60 : 58);
+        // passeio
         if (!this.walkReady) {
             const keepFrom = this.blendT < 1;
             const fp = this._a.copy(this.fromPos);
@@ -409,9 +460,21 @@ export class OrlaCamera {
                 this.blendT = 0;
             }
         }
-        const tYaw = player.yaw + this.orbit;
-        this.camYaw += angleDelta(this.camYaw, tYaw) * (1 - Math.exp(-(player.riding ? 5 : 7) * dt));
-        const head = player.y + (player.riding ? 1.78 : this.mode === 'resident' ? 1.58 : 1.62);
+        const inside = this.eyes[player.riding ? 'bike' : 'foot'];
+        const at = this._a.set(player.x, player.y, player.z);
+        if (inside !== this.inside || this.rode !== player.riding) {
+            // troca de vista: parte de onde a câmera está, em volta do visitante
+            this.fromPos.copy(cam.position).sub(at);
+            this.fromQuat.copy(cam.quaternion);
+            this.swapT = this.blendT < 1 ? 1 : 0;
+            this.inside = inside;
+            this.rode = player.riding;
+            this.pitch = clamp(this.pitch, ...TILT[inside ? 'inside' : 'outside']);
+        }
+        this.calm += dt;
+        if (this.calm > 0.8 && player.speed > 1) this.pitch = damp(this.pitch, REST, 1.2, dt);
+        this.setFov(this._walkFov(player, aspect, dt));
+        const head = player.y + (player.riding ? 1.78 : 1.62);
         const kp = 1 - Math.exp(-14 * dt);
         this.pivot.x += (player.x - this.pivot.x) * kp;
         this.pivot.y += (head - this.pivot.y) * (1 - Math.exp(-8 * dt));
@@ -427,9 +490,15 @@ export class OrlaCamera {
         } else {
             cam.position.copy(this.pos);
             cam.lookAt(this.look);
+            if (this.inside && player.riding && !this.reducedMotion) cam.rotateZ(player.lean * 0.4 * Math.cos(player.look - player.yaw));
+            if (this.swapT < 1) {
+                this.swapT = Math.min(1, this.swapT + dt / 0.3);
+                const e = this.swapT * this.swapT * (3 - 2 * this.swapT);
+                this.toQuat.copy(cam.quaternion);
+                cam.position.lerpVectors(this._b.copy(this.fromPos).add(at), this.pos, e);
+                cam.quaternion.copy(this.fromQuat).slerp(this.toQuat, e);
+            }
         }
-        // ao andar, o desvio de órbita relaxa para trás do visitante
-        if (player.speed > 0.4) this.orbit = damp(angleDelta(0, this.orbit), 0, player.riding ? 2.2 : 1.6, dt);
         this.focus.set(player.x, player.y, player.z);
         this.focusDist = cam.position.distanceTo(this.focus);
         return { introProgress: 1, landed: true };

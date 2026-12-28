@@ -37,7 +37,7 @@ import { SWASH_GLSL } from './surf.js';
 export const S = {
     asphalt: 0, concrete: 1, mosaic: 2, grass: 3, sand: 4, plaster: 5,
     crosswalk: 6, bike: 7, metal: 8, avenue: 9, soil: 10, canal: 11, path: 12,
-    wall: 13, ashlar: 14, tile: 15, planks: 16, rustic: 17
+    wall: 13, ashlar: 14, tile: 15, planks: 16, rustic: 17, approach: 18, city: 19
 };
 const LAYERS = 9;
 const TILE = 6;
@@ -389,8 +389,16 @@ const n2 = (v) => v.toFixed(3);
 const lane = (ZONES.roadN[1] - ZONES.roadN[0]) / 3;
 const PAINT = /* glsl */ `
 float bandAt(float d, float half_, float aa) { return 1.0 - smoothstep(half_ - aa, half_ + aa, abs(d)); }
-/** Tinta viária: x = cobertura, y = amarelo. Desgaste vem do grão da brita. */
-float roadPaint(vec3 p, int code, float wear) {
+/**
+ * Seta de seguir em frente (5 m, como nas pistas da avenida): ponta em a = 0, haste até 5.
+ * a corre contra o trânsito; b é a distância ao meio da faixa.
+ */
+float laneArrow(float a, float b, float aa) {
+    float head = bandAt(a - 0.95, 0.95, aa) * (1.0 - smoothstep(-aa, aa, abs(b) - a * 0.24));
+    return max(head, bandAt(a - 3.4, 1.6, aa) * bandAt(b, 0.09, aa));
+}
+/** Tinta viária: x = cobertura, y = amarelo. Desgaste vem do grão da brita; edge são os metros até a faixa. */
+float roadPaint(vec3 p, int code, float wear, float edge) {
     float ax = fwidth(p.x) + 0.004;
     float az = fwidth(p.z) + 0.004;
     float k = 0.0;
@@ -400,7 +408,16 @@ float roadPaint(vec3 p, int code, float wear) {
     } else {
         float base = p.z < ${n2(ZONES.median[0])} ? ${n2(ZONES.roadN[0])} : ${n2(ZONES.roadS[0])};
         float q = p.z - base;
-        if (code == 6) k = bandAt(fract(q / 0.98) - 0.25, 0.25, az / 0.98) * step(0.35, q) * step(q, ${n2(lane * 3 - 0.35)});
+        if (code == 18) {
+            // retenção de 40 cm, linhas contínuas nos últimos 18 m e uma seta por pista
+            float af = fwidth(edge) + 0.004;
+            float inside = step(0.3, q) * step(q, ${n2(lane * 3 - 0.3)});
+            float solid = max(bandAt(q - ${n2(lane)}, 0.065, az), bandAt(q - ${n2(lane * 2)}, 0.065, az));
+            float across = (fract(q / ${n2(lane)}) - 0.5) * ${n2(lane)};
+            k = max(bandAt(edge - 1.6, 0.2, af) * inside, solid * step(1.8, edge) * max(step(edge, 18.0), bandAt(fract(p.x / 7.0) - 0.25, 0.25, ax / 7.0)));
+            k = max(k, laneArrow(edge - 8.0, across, max(af, az)) * inside);
+        }
+        else if (code == 6) k = bandAt(fract(q / 0.98) - 0.25, 0.25, az / 0.98) * step(0.35, q) * step(q, ${n2(lane * 3 - 0.35)});
         else {
             float dash = bandAt(fract(p.x / 7.0) - 0.25, 0.25, ax / 7.0);
             k = max(bandAt(q - ${n2(lane)}, 0.065, az), bandAt(q - ${n2(lane * 2)}, 0.065, az)) * dash;
@@ -451,11 +468,11 @@ export function groundMaterial(size, uTime) {
                 ${WASH_GLSL}`)
             .replace('#include <map_fragment>', `
                 groundCode = int(vGround.a + 0.5);
-                int layer = groundCode < 6 ? groundCode : (groundCode == 6 || groundCode == 9) ? 0
+                int layer = groundCode < 6 ? groundCode : (groundCode == 6 || groundCode == 9 || groundCode == 18) ? 0 : groundCode == 19 ? 2
                     : groundCode == 13 || groundCode == 14 || groundCode == 17 ? 5 : groundCode == 15 ? 6 : groundCode == 16 ? 7 : 1;
                 // telha e tábua da foto trazem menos peças por módulo que o desenho da malha
                 // grama, areia e pista medem no mundo: não esticam onde a faixa real alarga
-                vec2 guv = layer == 3 ? vWp.xz / 4.0 : layer == 4 ? vWp.xz / 3.6 : layer == 0 ? vWp.xz / 5.0
+                vec2 guv = groundCode == 19 ? vWp.xz / 5.4 : layer == 3 ? vWp.xz / 4.0 : layer == 4 ? vWp.xz / 3.6 : layer == 0 ? vWp.xz / 5.0
                     : vGuv * (layer == 6 ? 0.4 : layer == 7 ? 2.4 : 1.0);
                 vec3 at = vec3(guv, float(layer));
                 relief = texture(uRelief, at);
@@ -469,13 +486,13 @@ export function groundMaterial(size, uTime) {
                     vec3 far = texture(uColor, vec3(guv.yx * 0.173 + 0.31, float(layer))).rgb;
                     vec3 wide = texture(uColor, vec3(guv * 0.031 + 0.67, float(layer))).rgb;
                     vec3 mean = layer == 0 ? vec3(0.12, 0.118, 0.113) : layer == 3 ? vec3(0.144, 0.21, 0.04) : vec3(0.5, 0.414, 0.291);
-                    base *= mix(vec3(1.0), clamp(far * wide / (mean * mean), 0.4, 1.9), layer == 4 ? 0.5 : 0.45);
+                    base *= mix(vec3(1.0), clamp(far * wide / (mean * mean), 0.4, 1.9), layer == 4 ? 0.5 : layer == 0 ? 0.2 : 0.45);
                 }
                 base *= vGround.rgb;`)
             .replace('#include <color_fragment>', `
                 if (layer == 0) {
                     // trilha polida dos pneus, óleo no meio da faixa, sarjeta escura
-                    if (vCp.z > ${n2(ZONES.roadN[0] - 0.1)} && vCp.z < ${n2(ZONES.roadS[1] + 0.1)}) {
+                    if (vCp.z > ${n2(ZONES.roadN[0] - 0.1)} && vCp.z < ${n2(ZONES.roadS[1] + 0.1)} && (vCp.z < ${n2(ZONES.roadN[1] + 0.02)} || vCp.z > ${n2(ZONES.roadS[0] - 0.02)})) {
                         float q = vCp.z - (vCp.z < ${n2(ZONES.median[0])} ? ${n2(ZONES.roadN[0])} : ${n2(ZONES.roadS[0])});
                         float across = fract(q / ${n2(lane)}) - 0.5;
                         groundGloss = exp(-pow((abs(across) - 0.24) * 11.5, 2.0));
@@ -483,9 +500,52 @@ export function groundMaterial(size, uTime) {
                         float gutter = 1.0 - smoothstep(0.0, 0.5, min(q, ${n2(lane * 3)} - q));
                         base *= 1.0 + groundGloss * 0.1 - oil * 0.13 - gutter * 0.28;
                     }
-                    float paint = roadPaint(vCp, groundCode, relief.a * 1.2 - 0.3 + base.r * 2.0);
+                    float paint = roadPaint(vCp, groundCode, relief.a * 1.2 - 0.3 + base.r * 2.0, vGuv.x);
                     base = mix(base, vec3(0.72, 0.715, 0.68), paint * 0.9);
                     groundGloss = max(groundGloss * 0.34, paint * 0.4);
+                } else if (groundCode == 19) {
+                    // calçada dos prédios: pedra preta e branca, ladrilho e piso tátil (ver cityPaving)
+                    int look = int(vGuv.x + 0.5);
+                    float aa = max(fwidth(vWp.x), fwidth(vWp.z)) * 0.8 + 0.004;
+                    if (look == 4) {
+                        // piso tátil de alerta: placa de 25 cm com 25 bolachas em relevo
+                        vec2 q = fract(vWp.xz / 0.05) - 0.5;
+                        float dots = (1.0 - smoothstep(0.2, 0.32, length(q))) * (1.0 - smoothstep(0.01, 0.035, aa));
+                        base = vec3(0.52, 0.3, 0.035) * (0.82 + dots * 0.32) * mix(1.0, base.r / 0.72, 0.5);
+                        groundBump = 0.2;
+                    } else if (look == 3) {
+                        // ladrilho hidráulico de 20 cm, nove gomos por peça
+                        vec2 t = vWp.xz / 0.2;
+                        vec2 e = abs(fract(t) - 0.5);
+                        vec2 g = abs(fract(t * 3.0) - 0.5);
+                        float sharp = 1.0 - smoothstep(0.02, 0.06, aa);
+                        float joint = max(smoothstep(0.47, 0.49, max(e.x, e.y)), smoothstep(0.4, 0.48, max(g.x, g.y)) * 0.55) * sharp;
+                        float piece = fract(sin(dot(floor(t), vec2(12.9898, 78.233))) * 43758.5453);
+                        vec2 lot = texture(uRelief, vec3(vWp.xz * 0.13, 1.0)).ab;
+                        base = vec3(0.4, 0.375, 0.335) * (0.9 + 0.14 * piece * sharp) * (0.72 + 0.34 * lot.x) * (1.0 - 0.45 * joint);
+                        groundBump = 0.25;
+                    } else {
+                        vec2 toStone = (base.gb / max(vGround.gb, vec2(0.01)) * 2.0 - 1.0) * (${n2(5.4 / STONES)});
+                        vec2 q = vec2(vWp.x, vCp.z - (${n2((ZONES.cityWalk[0] + ZONES.cityWalk[1]) / 2)})) + toStone * (1.0 - smoothstep(0.012, 0.05, aa));
+                        float ink;
+                        if (look == 0) {
+                            // onda: faixas de 62 cm acompanhando um seno de 3,4 m
+                            float w = (q.y + 0.42 * sin(q.x * 1.848)) / 1.24;
+                            ink = bandAt(fract(w) - 0.5, 0.25, aa / 1.24);
+                        } else if (look == 1) {
+                            // Praça da Independência: duas faixas pretas e círculos entre elas
+                            float ring = length(vec2(mod(q.x, 2.9) - 1.45, q.y));
+                            ink = max(bandAt(abs(q.y) - 1.72, 0.16, aa), max(bandAt(ring - 0.86, 0.13, aa), 1.0 - smoothstep(0.34 - aa, 0.34 + aa, ring)));
+                        } else {
+                            // moldura e losangos vazados
+                            float dia = abs(mod(q.x, 2.2) - 1.1) + abs(q.y);
+                            ink = max(bandAt(abs(q.y) - 1.86, 0.07, aa), max(bandAt(dia - 0.86, 0.1, aa), 1.0 - smoothstep(0.24 - aa, 0.24 + aa, dia)));
+                        }
+                        ink = mix(ink, look == 0 ? 0.5 : 0.24, smoothstep(0.35, 0.9, aa));
+                        float tone = base.r / 0.72;
+                        base = mix(vec3(0.6, 0.582, 0.54), vec3(0.062, 0.064, 0.068), ink) * mix(1.0, tone, 0.85) * vGround.r;
+                        groundBump = 0.9;
+                    }
                 } else if (layer == 2) {
                     // calçadão de Santos: quadros brancos de canto redondo com miolo vermelho, campo
                     // de pedra vermelha, filete branco entre os módulos e círculos nas laterais
@@ -537,19 +597,23 @@ export function groundMaterial(size, uTime) {
                     float aa = fwidth(vCp.z) + 0.004;
                     float mid = abs(vCp.z - ${n2((ZONES.bike[0] + ZONES.bike[1]) / 2)});
                     float tyre = exp(-pow((mid - 0.72) * 3.6, 2.0));
-                    // tinta vermelha queimada de sol, com o cimento aparecendo onde a roda passa
+                    // asfalto; nas travessias, tinta vermelha gasta onde a roda passa e a zebra do pedestre
+                    float red = step(0.95, vGround.r);
                     float bare = tyre * 0.3 + smoothstep(0.45, 0.95, relief.a) * 0.22;
-                    base = mix(base * vec3(0.86, 1.25, 1.3), vec3(0.3, 0.2, 0.17), 0.26 + bare * 0.5);
+                    vec3 road = vec3(0.115, 0.114, 0.111) * (0.62 + 1.1 * base.r) * (1.0 + tyre * 0.12);
+                    base = mix(road, mix(vec3(0.33, 0.082, 0.078) * (0.6 + 0.9 * base.r), road * 1.6, bare * 0.65), red);
                     float worn = smoothstep(0.3, 0.75, relief.a);
                     base = mix(base, vec3(0.74, 0.72, 0.66), bandAt(edge - 0.115, 0.058, aa) * 0.92 * worn);
                     float dash = bandAt(fract(vWp.x / 4.0) - 0.275, 0.275, (fwidth(vWp.x) + 0.004) / 4.0);
-                    base = mix(base, vec3(0.78, 0.55, 0.06), bandAt(mid, 0.05, aa) * dash * 0.95 * worn);
+                    base = mix(base, vec3(0.78, 0.55, 0.06), bandAt(mid, 0.05, aa) * dash * 0.95 * worn * (1.0 - red * step(abs(vGuv.x), 2.2)));
+                    float zebra = red * bandAt(vGuv.x, 1.5, fwidth(vGuv.x) + 0.004) * bandAt(fract((vCp.z - ${n2(ZONES.bike[0])}) / 0.75) - 0.5, 0.27, aa / 0.75);
+                    base = mix(base, vec3(0.74, 0.72, 0.66), zebra * 0.92 * worn);
                     groundBump = 0.3;
                     groundGloss = tyre * 0.2;
                 } else if (groundCode == 11) {
                     // calha: limo até a marca da maré e escorridos
-                    float slime = 1.0 - smoothstep(0.95, 1.5 + (base.r - 0.5) * 1.2, vWp.y);
-                    base = mix(base, base * vec3(0.3, 0.36, 0.2), slime * 0.85);
+                    float slime = 1.0 - smoothstep(0.92, 1.3 + (base.r - 0.5) * 0.9, vWp.y);
+                    base = mix(base, base * vec3(0.4, 0.45, 0.28), slime * 0.8);
                     groundGloss = slime * 0.4;
                 } else if (groundCode == 14) {
                     // cantaria: blocos de 1,15 × 0,46 m contrafiados, cada um com seu tom
@@ -610,6 +674,8 @@ export function groundMaterial(size, uTime) {
                 }`)
             .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
                 if (groundCode != 8) {
+                    // a areia clara em volta rebate luz na face sombreada da calha
+                    if (groundCode == 11) reflectedLight.indirectDiffuse *= 2.1;
                     reflectedLight.indirectDiffuse *= relief.a;
                     reflectedLight.indirectSpecular *= relief.a;
                 }`);

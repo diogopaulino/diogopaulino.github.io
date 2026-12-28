@@ -127,7 +127,7 @@ export class Effects {
         for (let i = 0; i < n; i++) {
             const a = Math.random() * 6.28, sp = 0.3 + Math.random() * 0.9;
             this.puff.spawn(x + Math.cos(a) * 0.2, y + 0.05, z + Math.sin(a) * 0.2, Math.cos(a) * sp - vx * 0.12, 0.35 + Math.random() * 0.7, Math.sin(a) * sp - vz * 0.12,
-                1.1 + Math.random() * 1.4, 0.35, 1.5 + Math.random() * 1.5, 0.74, 0.6, 0.44, 0.16 + Math.random() * 0.12, -0.12, 1.4);
+                0.8 + Math.random() * 0.9, 0.3, 1.2 + Math.random() * 1.3, 0.98, 0.84, 0.64, 0.34 + Math.random() * 0.2, -0.12, 1.4);
         }
     }
     /** Disparo: clarão HDR, fagulhas e fumaça de pólvora negra na boca do cano. */

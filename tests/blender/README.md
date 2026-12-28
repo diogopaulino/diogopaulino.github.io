@@ -16,7 +16,7 @@ node tests/compact-models.mjs
 | [water-blender.py](water-blender.py) | Boias de salvamento em dois níveis de detalhe. |
 | [windmill.py](windmill.py) | Estrutura do moinho, rotor separado e balão. |
 | [pocket.py](pocket.py) | Frente e verso do Dino de Bolso em três acabamentos, mais as teclas em uma camada transparente. O visor e a estampa são aplicados pelo navegador. |
-| [chips.py](../../labs/poker/tools/chips.py) | Render das fichas do Poker. |
+| [room.py](../../labs/poker/tools/room.py) | Sala e mesa do Poker em Cycles, na paisagem e no retrato, e o mapa de luz das cartas e fichas. |
 | [weave-tray.py](../../labs/xadrez/tools/weave-tray.py) | Textura renderizada de veludo e bordado das bandejas do Xadrez. |
 | [Talk](../../labs/english-duo/tools/) | Cidades, elenco, cenários, objetos e mascote do Talk em Cycles. O `pack.py` recorta, comprime em WebP e escreve a posição de cada peça. |
 | [compact.py](compact.py) | Versões leves de 13 peças do [acervo](../../labs/shared/assets/README.md). |
