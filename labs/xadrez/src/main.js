@@ -422,26 +422,66 @@ class Atelier {
         this.camera.fovMode = portrait
             ? window.BABYLON.Camera.FOVMODE_HORIZONTAL_FIXED
             : window.BABYLON.Camera.FOVMODE_VERTICAL_FIXED;
-        // Girou o aparelho: reenquadra a vista atual para a nova proporção.
-        if (this.portrait !== undefined && this.portrait !== portrait && this.started) this.cameraView(this.view);
+        // Girou o aparelho ou o palco mudou de tamanho (Mestre abriu, janela
+        // esticou): reenquadra, a menos que a pessoa tenha movido a câmera.
+        const turned = this.portrait !== undefined && this.portrait !== portrait;
         this.portrait = portrait;
+        if (this.started && (turned || this.cameraTransition || this.cameraAtRest())) this.cameraView(this.view);
+    }
+
+    /** A câmera ainda está onde a última vista a deixou? */
+    cameraAtRest() {
+        const { alpha, beta, radius } = this.camera, p = this.pose;
+        return !!p && Math.cos(alpha - p[0]) > 0.99999 && Math.abs(beta - p[1]) < 0.001 && Math.abs(radius - p[2]) < 0.01;
     }
 
     /**
-     * Enquadramento por vista. Em retrato (FOV horizontal fixo de 0,58 rad) a
-     * largura visível a uma distância d é 2·d·tan(0,29) ≈ 0,6·d; d ≈ 16
-     * mostra ~9,6 casas — o tabuleiro com moldura ocupa a tela toda e as
-     * casas ficam com ~44 px num celular de 375 px (antes: ~30 px).
+     * Enquadramento por vista: o tabuleiro ocupa a parte do palco que a barra
+     * de câmera deixa livre. No celular a câmera olha mais de cima, para a
+     * casa caber no dedo; no resto, mais de lado, para as peças aparecerem.
      */
     viewPose(view) {
-        const portrait = this.engine.getRenderWidth() < this.engine.getRenderHeight();
-        // A projeção de cima independe da perspectiva. Mantém a mesma
-        // margem no lado menor em paisagem, sem encolher as casas no desktop.
-        if (view === 'top') return { beta: 0.02, radius: portrait ? 16.2 : 17.4 };
-        if (view === 'detail') return { beta: 1.3, radius: 16.5 };
-        // Celular deitado: mais de cima e mais perto, para a casa caber no dedo.
-        if (!portrait && window.innerHeight <= 540) return { beta: 0.46, radius: 16.6 };
-        return portrait ? { beta: 0.54, radius: 16.4 } : { beta: 0.9, radius: 21.5 };
+        if (view === 'detail') return { beta: 1.3, radius: 16.5, x: 0, y: 0 };
+        if (view === 'top') return this.fitBoard(0.02, 12);
+        const { clientWidth: w, clientHeight: h } = this.canvas;
+        if (w < h) return this.fitBoard(0.54, 12);
+        // Perto demais a perspectiva incha a fileira da frente: 16 é o limite.
+        return Math.min(w, h) < 480 ? this.fitBoard(0.46, 12) : this.fitBoard(0.9, 16);
+    }
+
+    /**
+     * Menor raio (e o deslocamento na tela) em que as casas e a fileira do fundo
+     * cabem na área livre. Para um ponto (x, y, z) da mesa, visto da câmera:
+     *   lado = x · alto = y·sen β − z·cos β · distância = raio − (y·cos β + z·sen β)
+     * e ele aparece na fração lado/(distância·tan) da meia largura do palco.
+     */
+    fitBoard(beta, nearest) {
+        const stage = this.canvas.getBoundingClientRect();
+        const bar = document.querySelector('.camera-bar').getBoundingClientRect();
+        const w = stage.width, h = stage.height, pad = 6;
+        let left = pad, right = w - pad, top = pad, bottom = h - pad;
+        if (bar.height > bar.width) {
+            if (bar.left - stage.left < w / 2) left += bar.right - stage.left;
+            else right = bar.left - stage.left - pad;
+        } else if (bar.top - stage.top < h / 2) top += bar.bottom - stage.top;
+        else bottom = bar.top - stage.top - pad;
+        const tan = Math.tan(this.camera.fov / 2);
+        const tx = w < h ? tan : tan * w / h, ty = w < h ? tan * h / w : tan;
+        const sin = Math.sin(beta), cos = Math.cos(beta);
+        const points = [[4.15, 0, 4.15], [-4.15, 0, 4.15], [4.15, 0, -4.15], [-4.15, 0, -4.15], [0, 1.4, -3.5]]
+            .map(([x, y, z]) => ({ x, y: y * sin - z * cos, near: y * cos + z * sin }));
+        const x0 = 2 * left / w - 1, x1 = 2 * right / w - 1, y0 = 1 - 2 * bottom / h, y1 = 1 - 2 * top / h;
+        for (let radius = nearest; ; radius += 0.1) {
+            let xa = -Infinity, xb = Infinity, ya = -Infinity, yb = Infinity;
+            for (const p of points) {
+                const d = radius - p.near;
+                xa = Math.max(xa, x0 * tx * d - p.x);
+                xb = Math.min(xb, x1 * tx * d - p.x);
+                ya = Math.max(ya, y0 * ty * d - p.y);
+                yb = Math.min(yb, y1 * ty * d - p.y);
+            }
+            if ((xa <= xb && ya <= yb) || radius > 29) return { beta, radius, x: (xa + xb) / 2, y: (ya + yb) / 2 };
+        }
     }
 
     start(resume = false) {
@@ -593,6 +633,7 @@ class Atelier {
     shiftLesson(dir) {
         if (this.mode === 'puzzles') this.loadPuzzle(this.puzzleIndex + dir);
         else this.loadLesson(this.lessonIndex + dir);
+        document.getElementById('coachText').scrollIntoView({ block: 'nearest' });
     }
 
     coach(title, text, tip = '') {
@@ -1080,6 +1121,8 @@ class Atelier {
         this.fillLists();
         if (this.mode === 'academy') this.markList('lessonList', this.lessonIndex);
         else this.markList('puzzleList', this.puzzleIndex);
+        // No celular o botão mora abaixo do texto, fora do painel visível.
+        document.getElementById('nextLesson').scrollIntoView({ block: 'nearest' });
     }
 
     cancelDrag() {
@@ -1183,7 +1226,7 @@ class Atelier {
             placeMark(this.world.marks.hint, mv.to);
             document.getElementById('coach').classList.remove('is-collapsed');
             document.getElementById('coachToggle').setAttribute('aria-expanded', 'true');
-            this.coach('Dica', `Considere ${this.game.san(mv)}.`, `${alg(mv.from)} → ${alg(mv.to)}. Toque a peça e depois a casa destacada.`);
+            this.coach('Dica', `${PIECE_NAME[this.game.board[mv.from].t]} de ${alg(mv.from)} para ${alg(mv.to)}.`, 'A peça já está escolhida: toque na casa destacada.');
         });
     }
 
@@ -1260,17 +1303,19 @@ class Atelier {
         if (!this.camera) return;
         this.view = view;
         const alpha = (this.flip ? -Math.PI / 2 : Math.PI / 2) + (view === 'detail' ? -0.42 : 0);
-        const { beta, radius } = this.viewPose(view);
-        this.moveCamera(alpha, beta, radius);
+        const { beta, radius, x, y } = this.viewPose(view);
+        this.moveCamera(alpha, beta, radius, x, y);
         this.updateDepthOfField();
         document.querySelectorAll('[data-camera]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.camera === view)));
     }
 
-    moveCamera(alpha, beta, radius) {
+    moveCamera(alpha, beta, radius, x = this.camera.targetScreenOffset.x, y = this.camera.targetScreenOffset.y) {
         this.scene.stopAnimation(this.camera);
         this.camera.inertialAlphaOffset = this.camera.inertialBetaOffset = this.camera.inertialRadiusOffset = 0;
         const delta = Math.atan2(Math.sin(alpha - this.camera.alpha), Math.cos(alpha - this.camera.alpha));
-        this.cameraTransition = { start: performance.now(), from: [this.camera.alpha, this.camera.beta, this.camera.radius], to: [this.camera.alpha + delta, beta, radius] };
+        const offset = this.camera.targetScreenOffset;
+        this.pose = [this.camera.alpha + delta, beta, radius, x, y];
+        this.cameraTransition = { start: performance.now(), from: [this.camera.alpha, this.camera.beta, this.camera.radius, offset.x, offset.y], to: this.pose };
         this.renderDirty = true;
     }
 
@@ -1309,8 +1354,8 @@ class Atelier {
         this.flip = !this.flip;
         // Parte do destino da transição em curso (se houver): dois toques
         // rápidos voltam ao lado original em vez de parar no meio do giro.
-        const from = this.cameraTransition ? this.cameraTransition.to[0] : this.camera.alpha;
-        this.moveCamera(from + Math.PI, this.camera.beta, this.camera.radius);
+        const [from, ...rest] = this.cameraTransition?.to ?? [this.camera.alpha, this.camera.beta, this.camera.radius];
+        this.moveCamera(from + Math.PI, ...rest);
         document.getElementById('flipBtn').setAttribute('aria-pressed', String(this.flip));
     }
 
@@ -1703,7 +1748,8 @@ class Atelier {
             const c = this.cameraTransition;
             const t = this.reducedMotion ? 1 : Math.min(1, (now - c.start) / 550);
             const k = easeInOut(t);
-            [this.camera.alpha, this.camera.beta, this.camera.radius] = c.from.map((v, i) => v + (c.to[i] - v) * k);
+            const offset = this.camera.targetScreenOffset;
+            [this.camera.alpha, this.camera.beta, this.camera.radius, offset.x, offset.y] = c.from.map((v, i) => v + (c.to[i] - v) * k);
             if (t === 1) this.cameraTransition = null;
         }
         if (this.postProcess.pipe.depthOfFieldEnabled) this.postProcess.pipe.depthOfField.focusDistance = this.camera.radius * 1000;

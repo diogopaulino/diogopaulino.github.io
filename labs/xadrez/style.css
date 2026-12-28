@@ -372,3 +372,50 @@ body[data-mode="academy"] .history-panel, body[data-mode="puzzles"] .history-pan
     outline: 3px solid #8bb4ff;
     outline-offset: 3px;
 }
+
+/* Janela baixa de computador: tudo da partida cabe sem rolar o painel, e
+   "Nova partida" e "Ajustes" ficam à mão mesmo com o Mestre aberto. */
+@media (min-width: 761px) and (min-height: 541px) {
+    .hud { scroll-padding-bottom: 72px; }
+    .dock { position: sticky; bottom: calc(-1 * max(16px, var(--safe-bottom))); z-index: 1; margin-bottom: calc(-1 * max(16px, var(--safe-bottom))); padding-bottom: max(12px, var(--safe-bottom)); background: var(--surface); }
+}
+@media (min-width: 761px) and (min-height: 541px) and (max-height: 760px) {
+    .hud { gap: 12px; padding-top: 14px; }
+    .mode-nav { padding-bottom: 12px; }
+    .status { margin: 12px 0 8px; }
+    .captured { margin-bottom: 8px; padding: 8px 12px; }
+    .moves { min-height: 40px; }
+    .coach { padding-top: 12px; }
+    .coach-toggle { padding-bottom: 0; }
+    .dock { padding-top: 8px; }
+    #intro { padding-top: 18px; }
+    #intro .overlay-card h2 { margin-bottom: 10px; }
+    #intro .rules { margin-bottom: 10px; }
+    #intro .settings-row { gap: 10px; }
+    #intro .card-actions { margin-top: 16px; }
+}
+
+/* Celular em pé: "Aprender a jogar" cabe na abertura, sem faixa vazia sob a mesa. */
+@media (max-width: 760px) and (orientation: portrait) {
+    #intro { max-height: max(52dvh, calc(344px + var(--safe-bottom))); }
+    #intro:has(#resumeButton:not([hidden])) { max-height: max(52dvh, calc(390px + var(--safe-bottom))); }
+}
+/* Em pé e baixo (barras do navegador à vista) quem limita o tabuleiro é a altura:
+   a barra de câmera desce pela lateral e a mesa ganha a faixa de cima. */
+@media (max-width: 480px) and (max-height: 620px) and (orientation: portrait) {
+    [data-state="play"] .camera-bar { inset: 8px 6px auto auto; display: grid; transform: none; }
+    [data-state="play"] .camera-bar button { min-width: 44px; padding: 8px 5px; font-size: 12px; }
+    [data-state="play"] .camera-divider { display: none; }
+    /* Mestre aberto numa partida: as abas saem até ele fechar, para a mesa não encolher tanto. */
+    body:has(.coach:not(.is-collapsed))[data-state="play"]:is([data-mode="cpu"], [data-mode="local"], [data-mode="free"]) .mode-nav { display: none; }
+    body:has(.coach:not(.is-collapsed))[data-state="play"]:is([data-mode="cpu"], [data-mode="local"], [data-mode="free"]) .dock { grid-row: 2; }
+    body:has(.coach:not(.is-collapsed))[data-state="play"]:is([data-mode="cpu"], [data-mode="local"], [data-mode="free"]) .hud { height: calc(256px + var(--safe-bottom)); }
+    body:has(.coach:not(.is-collapsed))[data-state="play"]:is([data-mode="cpu"], [data-mode="local"], [data-mode="free"]) .stage { bottom: calc(256px + var(--safe-bottom)); }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+    :root { --header: 45px; }
+    /* O botão de jogar fica preso embaixo; as opções rolam por trás dele. */
+    #intro .card-actions { display: contents; }
+    #intro .primary-button { position: sticky; bottom: calc(-1 * max(14px, var(--safe-bottom)) + 8px); z-index: 1; margin-top: 12px; }
+    #intro:has(#resumeButton:not([hidden])) #startButton { position: static; }
+}

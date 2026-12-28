@@ -1570,8 +1570,9 @@ settingsDialog.addEventListener('click', event => {
 const CONSOLE_BASE = [360, 640];
 const gameBoy = document.querySelector('.game-boy');
 
-// No celular o CSS desenha o console em pixels reais (shared/handheld.css).
-const phoneLayout = matchMedia('((max-width: 600px) and (orientation: portrait)) or ((max-height: 520px) and (orientation: landscape))');
+// No celular (shared/handheld.css) e nas janelas largas (style.css) o CSS desenha
+// o console em pixels reais. Sobra a escala para o tablet em pé.
+const phoneLayout = matchMedia('((max-width: 600px) and (orientation: portrait)) or ((max-height: 520px) and (orientation: landscape)) or ((min-width: 900px) and (min-height: 521px) and (orientation: landscape))');
 
 function fitConsole() {
     if (phoneLayout.matches) {

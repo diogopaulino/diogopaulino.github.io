@@ -717,3 +717,54 @@ body, [data-theme="dark"] body {
     .window-body { padding-inline: 1px; }
     .window-body > :not(.board-wrap) { margin-inline: 5px; }
 }
+
+/* Em pé, o campo de 8 linhas aparece inteiro: dificuldade em uma linha só e a
+   dica logo abaixo do campo. Nos níveis maiores o campo rola dentro da janela. */
+@media (max-width: 480px) and (orientation: portrait) {
+    body { padding-block: max(.4rem, env(safe-area-inset-top, 0px)) max(.5rem, env(safe-area-inset-bottom, 0px)); }
+    body header[data-lab-header] { margin-bottom: .4rem; }
+    .window { margin-top: 0; }
+    .title-bar { margin-bottom: 2px; padding-block: 2px; }
+    .window-body { display: flex; flex-direction: column; padding-block: 3px; }
+    .menu-bar { flex-wrap: nowrap; margin-bottom: 3px; }
+    #difficulty-select { flex-basis: 0; }
+    .status-bar { padding-block: 0; margin-bottom: 4px; }
+    .board-scroll { max-height: max(364px, calc(100dvh - 266px)); overscroll-behavior-y: auto; }
+    .assistant-bar, .survey { order: 1; margin-block: 6px 0; }
+}
+
+/* No computador os comandos ficam à esquerda do campo e a ajuda à direita: o
+   campo usa a altura da janela (updateCellSize) e o Especialista cabe inteiro. */
+@media (min-width: 900px) and (min-height: 521px) {
+    body { padding-block: .75rem; }
+    .container {
+        max-width: none;
+        flex-flow: row wrap;
+        align-items: flex-start;
+        justify-content: center;
+        gap: 0 18px;
+    }
+    header[data-lab-header] {
+        max-width: none;
+        margin-bottom: .75rem;
+        padding-inline: max(1rem, calc((100% - 1200px) / 2));
+    }
+    .window { margin: 0; max-width: 100%; }
+    .window-body {
+        display: grid;
+        grid-template: repeat(4, auto) 1fr / 240px minmax(0, auto);
+        gap: 6px 10px;
+    }
+    .window-body > * { grid-column: 1; margin-bottom: 0; }
+    .window-body > .board-wrap { grid-area: 1 / 2 / 6; min-width: 0; }
+    .menu-bar { flex-wrap: wrap; gap: 2px 8px; }
+    #difficulty-select { flex-basis: 100%; font-size: 13px; }
+    .assistant-bar { align-items: flex-start; }
+    .status-bar { padding-inline: 5px; }
+    .counter { font-size: 15px; min-width: 53px; }
+    .face-btn { width: 40px; height: 40px; }
+    .board-scroll { max-height: calc(100dvh - 124px); }
+    .instructions-card { width: 260px; margin-top: 0; padding: 12px; }
+    .instruction-row { grid-template-columns: 1fr; gap: 10px; }
+    footer[data-lab-footer] { flex-basis: 100%; }
+}

@@ -260,14 +260,25 @@ document.addEventListener('DOMContentLoaded', () => {
             flagMode ? 'Modo bandeira ativo — tocar marca a célula' : 'Modo escavar — tocar revela a célula');
     }
 
+    const wideLayout = window.matchMedia('(min-width: 900px) and (min-height: 521px)');
     function updateCellSize() {
-        // Largura útil: viewport menos padding do body e moldura da janela Win95.
-        const available = Math.min(document.documentElement.clientWidth - 48, 760);
-        const fit = Math.floor(available / COLS);
+        const coarse = window.matchMedia('(pointer: coarse)').matches;
+        let fit, largest;
+        if (wideLayout.matches) {
+            // Comandos ao lado do campo (240 px): a célula cresce até o campo
+            // ocupar a altura da janela. 28 px são as molduras e o respiro de baixo.
+            const top = boardElement.getBoundingClientRect().top + window.scrollY;
+            fit = Math.floor(Math.min((document.documentElement.clientWidth - 320) / COLS,
+                (window.innerHeight - top - 28) / ROWS));
+            largest = 72;
+        } else {
+            // Largura útil: viewport menos padding do body e moldura da janela Win95.
+            fit = Math.floor(Math.min(document.documentElement.clientWidth - 48, 760) / COLS);
+            largest = coarse ? 46 : 36;
+        }
         // A grade rola dentro da moldura quando o alvo de 44 px não cabe.
         // Não reduzimos as células do modo avançado abaixo desse limite.
-        const cell = window.matchMedia('(pointer: coarse)').matches
-            ? Math.max(44, Math.min(46, fit)) : Math.max(18, Math.min(36, fit));
+        const cell = Math.max(coarse ? 44 : 18, Math.min(largest, fit));
         document.documentElement.style.setProperty('--cell-size', cell + 'px');
         boardElement.style.gridTemplateColumns = `repeat(${COLS}, var(--cell-size))`;
         boardElement.style.gridTemplateRows = `repeat(${ROWS}, var(--cell-size))`;

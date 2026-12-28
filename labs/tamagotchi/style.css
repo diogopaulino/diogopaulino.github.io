@@ -11,7 +11,7 @@
   --focus-ring: #225bc9;
   --edge: #54422830;
   --raised: inset 0 1px 1px #fff6, 0 2px 1px var(--edge), 1px 5px 10px #45321112;
-  --case: min(420px, 52vw, max(300px, 100dvh - 252px));
+  --case: min(620px, 52vw, max(300px, 96dvh - 226px));
 }
 
 [data-theme="dark"] {

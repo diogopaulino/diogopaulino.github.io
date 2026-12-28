@@ -838,16 +838,26 @@ document.addEventListener('keydown', (e) => {
 });
 
 // Touch/Click Listeners for On-Screen Controls
+let thumb = null; // dedo no direcional e a última seta que ele acionou
 document.querySelectorAll('.d-pad [data-key]').forEach(btn => {
     // pointerdown fires for mouse, pen and touch, so a single binding covers all
     // inputs without the double-fire the old mousedown + touchstart pair caused.
     btn.addEventListener('pointerdown', (e) => {
         e.preventDefault();
+        thumb = { id: e.pointerId, arrow: btn };
         handleInput(btn.dataset.key);
     });
     btn.addEventListener('click', (e) => {
         if (e.detail === 0) handleInput(btn.dataset.key);
     });
+});
+// O polegar escorrega de uma seta para a outra sem levantar, como num direcional de verdade.
+document.querySelector('.d-pad').addEventListener('pointermove', (e) => {
+    if (thumb?.id !== e.pointerId || !e.buttons) return;
+    const arrow = document.elementFromPoint(e.clientX, e.clientY)?.closest('.d-pad [data-key]');
+    if (!arrow || arrow === thumb.arrow) return;
+    thumb.arrow = arrow;
+    if (isGameRunning && !isPaused) handleInput(arrow.dataset.key);
 });
 
 /* Deslizar na tela: no celular o d-pad desenhado tem 30px e o polegar cobre a
@@ -989,8 +999,9 @@ if (window.LabTheme) {
 const DEVICE_BASE = [320, 562];
 const device = document.querySelector('.handheld-device');
 
-// No celular o CSS desenha o aparelho em pixels reais (shared/handheld.css).
-const phoneLayout = matchMedia('((max-width: 600px) and (orientation: portrait)) or ((max-height: 520px) and (orientation: landscape))');
+// No celular (shared/handheld.css) e nas janelas largas (style.css) o CSS desenha
+// o aparelho em pixels reais. Sobra a escala para o tablet em pé.
+const phoneLayout = matchMedia('((max-width: 600px) and (orientation: portrait)) or ((max-height: 520px) and (orientation: landscape)) or ((min-width: 900px) and (min-height: 521px) and (orientation: landscape))');
 
 function fitDevice() {
     if (phoneLayout.matches) {

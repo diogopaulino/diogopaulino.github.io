@@ -705,3 +705,68 @@ body footer[data-lab-footer] a { color: #e7f9fc; }
 @media (max-height: 520px) and (orientation: landscape) {
     .handheld-device .screen-bezel { flex-basis: calc((100dvh - 92px) * 400 / 340 + 28px); }
 }
+
+/* No computador e no tablet deitado o console também deita: o tabuleiro usa a
+   altura da janela, com o direcional e os botões ao lado dele. */
+@media (min-width: 900px) and (min-height: 521px) and (orientation: landscape) {
+    :root body { padding-block: max(.75rem, var(--safe-top)) max(.75rem, var(--safe-bottom)); }
+    .container { max-width: 1480px; }
+    header[data-lab-header] { margin-bottom: .75rem; }
+    .game-container { width: 100%; padding: 0; }
+    :root .instructions { margin-top: 1rem; font-size: .9rem; line-height: 1.4; }
+    :root .handheld-device {
+        --console: calc(100dvh - 7.9rem - 44px);
+        --cell: clamp(46px, min(8.5dvh, 5.2vw), 78px);
+        --button: clamp(60px, min(10.5dvh, 6.6vw), 98px);
+        --side: calc(var(--cell) * 3 + 64px);
+        /* 104px: bisel, placar do LCD e marca. O resto da altura é tabuleiro 400:340. */
+        width: min(100%, calc((var(--console) - 104px) * 400 / 340 + 36px + var(--side) * 2));
+        height: var(--console);
+        margin: 0;
+        padding: 12px var(--side);
+        transform: none;
+        justify-content: center;
+        border-radius: 22px 22px 60px 22px;
+    }
+    .handheld-device .screen-bezel { height: 100%; min-height: 0; padding: 14px 16px 10px; }
+    .screen-glass { flex: 1 1 0; min-height: 0; }
+    .handheld-device .power-led { top: auto; bottom: 10px; left: auto; right: 24px; }
+    .lcd-hud { font-size: clamp(11px, 1.9dvh, 18px); padding: 5px 10px; }
+    .handheld-device .screen-play { display: grid; place-items: center; container-type: size; }
+    .handheld-device #gameCanvas {
+        width: min(100cqw, 100cqh * 400 / 340);
+        height: auto;
+        aspect-ratio: 400 / 340;
+        box-shadow: 0 0 0 2px var(--gb-pixel-dark);
+    }
+    .ui-overlay { gap: 2cqh; }
+    .ui-overlay h2 { font-size: clamp(16px, 5.5cqw, 46px); }
+    .ui-overlay p { font-size: clamp(9px, 2.6cqw, 21px); }
+    .lcd-how { font-size: clamp(9px, 2.6cqw, 21px) !important; }
+    .handheld-device .lcd-hint { font-size: clamp(9px, 2.2cqw, 17px) !important; }
+    .snake-title svg { width: 9cqw; height: auto; }
+    .lcd-modes { margin-block: 1cqh; gap: 12px; }
+    .lcd-btn { font-size: clamp(10px, 2.6cqw, 21px); min-height: max(34px, 9cqh); padding-inline: 1.2em; }
+    .lcd-btn-go { font-size: clamp(11px, 3cqw, 24px); }
+    .lcd-btn-small { font-size: clamp(9px, 2.2cqw, 17px); }
+    .handheld-device .controls-area { position: static; width: 0; height: 0; margin: 0; flex: none; background: none; }
+    .d-pad {
+        --hit: 0px;
+        --cross-hit: 0px;
+        top: calc(50% - var(--cell) * 1.5);
+        left: 32px;
+        width: calc(var(--cell) * 3);
+        height: calc(var(--cell) * 3);
+    }
+    .d-pad > :is(button, .d-pad-center) { width: var(--cell); height: var(--cell); }
+    .d-pad > :is(.d-pad-up, .d-pad-down, .d-pad-center) { left: var(--cell); }
+    .d-pad > :is(.d-pad-left, .d-pad-right, .d-pad-center) { top: var(--cell); }
+    .d-pad > button::before { inset: 20%; }
+    .action-buttons { top: calc(50% - var(--button) * .95); right: 32px; gap: 14px; }
+    :is(.btn-a, .btn-b) { width: var(--button); height: var(--button); }
+    :is(.btn-a, .btn-b)::after { inset: 0; }
+    .meta-controls { bottom: 26px; left: auto; right: calc(var(--side) / 2); transform: translateX(50%); }
+    :is(.btn-select, .btn-start) { width: 58px; height: 16px; }
+    :is(.btn-select, .btn-start)::after { inset: -15px 0; }
+    .speaker-grill { right: auto; bottom: 28px; left: calc(var(--side) / 2 - 24px); }
+}

@@ -657,6 +657,7 @@ async function boot() {
 }
 
 function resize() {
+    still = 0;
     view.resize();
     inset();
     if (state === 'menu' || state === 'team') {
@@ -665,10 +666,13 @@ function resize() {
     } else if (game.replay) view.cut();
 }
 
-let last = 0;
+let last = 0, still = 0;
 function frame(now) {
     const raw = last ? now - last : 16, dt = Math.min(raw, 60) / 1000;
     last = now;
+    // Na pausa a mesa não muda: a câmera assenta e o último quadro fica na tela.
+    still = state === 'pause' ? still + dt : 0;
+    if (still > 1) return;
     if (back !== state) {
         back = state;
         view.slow = 0;

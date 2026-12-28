@@ -307,6 +307,14 @@ details[open] summary::before { content: "−"; }
     .sheet { width: 100%; max-height: none; border-radius: .8rem; box-shadow: inset 0 0 0 1px rgba(143, 208, 122, .25); }
 }
 
+/* Tela curta: o menu avança sobre o túnel e o botão de começar cabe na primeira dobra. */
+@media (pointer: coarse) and (orientation: portrait) and (max-height: 640px) {
+    .panel { margin-top: -4rem; }
+    .panel .sheet { padding-top: .9rem; }
+    .chart { width: min(100%, 27dvh); }
+    :is(#pause, #over) .actions { grid-template-columns: 1fr 1fr; }
+}
+
 /* Deitado: comandos em colunas ao lado do palco, nunca sobre ele. */
 @media (pointer: coarse) and (orientation: landscape) {
     .play {
@@ -357,11 +365,16 @@ details[open] summary::before { content: "−"; }
     .jungle-lab header .app-logo { visibility: hidden; }
     .play { --tall: calc(100dvh - 1rem - var(--safe-top) - var(--safe-bottom)); min-width: 0; grid-template-columns: calc(var(--key) * 2 + 10px) minmax(0, 1fr) 100px; }
     .stage { border-radius: .7rem; box-shadow: 0 0 0 1px #0d2a20, 0 0 0 3px #17372a; }
+    /* O botão de tela cheia do cabeçalho entra no canto do palco: a pausa fica antes dele. */
+    .hud { right: 4rem; }
     .sheet { width: min(24rem, 66%); padding: .8rem 1rem; gap: .55rem; }
     .sheet h1 { font-size: 1.9rem; }
     .lede { font-size: .88rem; line-height: 1.35; }
     .modes button { padding: .45rem .6rem; }
     #over .actions { grid-template-columns: 1fr 1fr; }
+    /* Afastados da direita, os títulos não ficam sob os botões do cabeçalho. */
+    #pause { justify-content: flex-start; }
+    #over { padding-right: 5.5rem; }
     #pause .sheet { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; column-gap: 1rem; width: min(32rem, 82%); }
     #pause .sheet::before, #pause .sheet::after { content: none; }
     #pause h2 { align-self: end; font-size: 1.25rem; }
@@ -372,4 +385,12 @@ details[open] summary::before { content: "−"; }
 @media (prefers-reduced-motion: reduce) {
     .sheet { animation: none; }
     .toast, .hud, .primary, .ghost { transition: none; }
+}
+
+/* No computador o palco cresce até a altura da janela; só o rodapé fica abaixo. */
+@media (pointer: fine) and (min-width: 900px) and (min-height: 521px) {
+    .jungle-lab { padding-block: .75rem; }
+    .jungle-lab .container { max-width: 1480px; }
+    .jungle-lab header { margin-bottom: 1rem; }
+    .play { width: min(100%, calc((100dvh - 5.75rem) * 1.6)); }
 }

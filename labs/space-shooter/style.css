@@ -1160,5 +1160,6 @@ footer a {
     header[data-lab-header] .back-link { width: 44px; padding: 0; justify-content: center; }
     header[data-lab-header] :is(.back-link, .lab-icon-btn, .theme-toggle) { background: #070910b8; }
     .game-panel { padding: 0; border: 0; }
-    .ui-layer { padding-inline: 62px 112px; }
+    /* À direita, os três botões do cabeçalho: com menos folga a tela cheia cobre a pausa. */
+    .ui-layer { padding-inline: 62px 164px; }
 }
