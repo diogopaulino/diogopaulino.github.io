@@ -1,389 +1,304 @@
 /**
- * port — cais do café (P01–P08): muralha de cantaria, faixa de paralelepípedo com
- * trilhos embutidos, armazéns de tijolo numerados (o 14 diante do Kasato — D06),
- * guindastes a vapor de pórtico (P05), sacas de 60 kg, barris, cabeços, lampiões
- * a gás, prancha de desembarque e espias que aparecem depois da atracação.
- *
- * Armazém (tipologia fotográfica ~1902–1908, P06): 62 × 22 m, parede de 7,6 m,
- * telhado de duas águas em telha capa-canal com lanternim, pilastras a cada 7,75 m,
- * 4 portões em arco por fachada e marquise de zinco sobre a faixa do cais.
+ * port — cais do café (P01–P08): muralha de cantaria com limo até a maré alta, faixa de
+ * paralelepípedo com desvios embutidos, armazéns de tijolo numerados (o 14 diante do Kasato,
+ * D06), guindastes a vapor (P05), sacas de 60 kg, carga miúda, cabeços, lampiões a gás,
+ * chatas, vagões, prancha de desembarque e amarras.
  */
 import * as THREE from 'three';
-import { textureSet } from '../../shared/gfx/textures.js';
-import { createParticles } from '../../shared/gfx/particles.js';
-import { seeded } from '../../shared/gfx/core.js';
+import { fbm2, seeded, smoothstep } from '../../shared/gfx/core.js';
 import { LAYOUT } from './config.js';
-import { Batch, box, rbox, cyl, bar, cable, lathe, P, gableRoof, signTexture, instances } from './kit.js';
+import { Batch, box, rbox, lathe, gableRoof } from './kit.js';
+import { spread, prism, run, shade, archPath, wall } from './shapes.js';
+import { DOOR, warehouseParts, doorLeaves } from './warehouse.js';
+import { createCranes } from './crane.js';
+import { stack, placeSacks, loadProps, placeProps } from './cargo.js';
+import { placeWagons, dressYard, lighterParts, LIGHTER } from './yard.js';
+import { createMoorings } from './mooring.js';
+import { gasLamp } from './lamp.js';
 
 const Y = LAYOUT.quayY;
 export const WAREHOUSES = [-3, -2, -1, 0, 1, 2, 3].map((i) => ({ z: i * (LAYOUT.whLen + LAYOUT.whGap), number: 14 + i }));
-export const CRANES = [-128, -84, 100, 144, 196];
+/** dir: lado (±z) da pilha no cais; shipHook: altura do gato ao arriar (porão da chata ou do vapor). */
+const CRANES = [
+    { z: -128, dir: -1, off: 12, shipHook: 2.6, barge: true },
+    { z: -84, dir: 1, off: 47, shipHook: 2.6, barge: true },
+    { z: 121, dir: -1, off: 70, shipHook: 5.4 },
+    { z: 176, dir: 1, off: 30, shipHook: 5.4 },
+    { z: 232, dir: 1, off: 3, shipHook: 2.6, barge: true }
+];
+const PILE = { x: 9.15, dz: 9.6 };
 
-function archFrame(w, h, t = 0.35, depth = 0.3) {
-    const r = w / 2;
-    const s = new THREE.Shape();
-    s.moveTo(-r - t, 0);
-    s.lineTo(-r - t, h - r);
-    s.absarc(0, h - r, r + t, Math.PI, 0, true);
-    s.lineTo(r + t, 0);
-    s.lineTo(r, 0);
-    s.lineTo(r, h - r);
-    s.absarc(0, h - r, r, 0, Math.PI, false);
-    s.lineTo(-r, 0);
-    s.closePath();
-    return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 8 });
+/** Calçamento: ondula poucos centímetros, escurece junto às paredes e nos trilhos de roda. */
+function paving(z0, z1, tier) {
+    const x0 = 1.4;
+    const x1 = 48;
+    const nx = { low: 12, medium: 24, high: 36 }[tier];
+    const nz = Math.round((z1 - z0) / { low: 14, medium: 6, high: 4 }[tier]);
+    const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0, nx, nz).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, Y, (z0 + z1) / 2);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i);
+        if (x > x0 + 0.1 && x < 23) p.setY(i, Y - 0.05 * fbm2(x * 0.21, p.getZ(i) * 0.17, 3, 0, 5));
+    }
+    g.computeVertexNormals();
+    return shade(g, 0xd9d2c4, (x, y, z) => {
+        const wheels = Math.exp(-(((x - 16.4) / 0.35) ** 2)) + Math.exp(-(((x - 18) / 0.35) ** 2));
+        const indoors = x > 24.3 && x < 45.7 ? 0.4 : 1;
+        return indoors * (0.8 + 0.34 * fbm2(x * 0.06, z * 0.05, 4, 0, 9)) * (1 - 0.16 * wheels) * (1 - 0.28 * Math.exp(-Math.abs(x - 23.6) / 0.7));
+    });
 }
 
-function archPanel(w, h, depth = 0.1) {
-    const r = w / 2;
-    const s = new THREE.Shape();
-    s.moveTo(-r, 0);
-    s.lineTo(-r, h - r);
-    s.absarc(0, h - r, r, Math.PI, 0, true);
-    s.lineTo(r, 0);
-    s.closePath();
-    return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 8 });
+/** Armazém de Bagagem / guarda-moria (P07) na ponta SE: bloco baixo de alvenaria, telha de barro. */
+function baggageHall(bt, x, z) {
+    const w = 16;
+    const l = 30;
+    const h = 6.2;
+    const holes = [];
+    for (let i = 0; i < 6; i++) holes.push(archPath(i % 2 ? 1.5 : 2.2, i % 2 ? 2.4 : 3.6, 0.5, 8, -12.5 + i * 5, i % 2 ? 1.3 : 0));
+    const outline = [[-l / 2, 0], [l / 2, 0], [l / 2, h], [-l / 2, h]];
+    for (const s of [-1, 1]) {
+        const g = wall(outline, holes, 0.45);
+        bt.add('plaster', (s < 0 ? g.rotateY(-Math.PI / 2).translate(x - w / 2 + 0.45, Y, z) : g.rotateY(Math.PI / 2).translate(x + w / 2 - 0.45, Y, z)), 0xe2d2b0, 3);
+        for (let i = 0; i < 6; i++) bt.add('woodDark', box(0.08, i % 2 ? 2.4 : 3.6, i % 2 ? 1.5 : 2.2, x + s * (w / 2 - 0.32), Y + (i % 2 ? 1.3 : 0), z - 12.5 + i * 5), 0x4d6a58, 2);
+        bt.add('plaster', box(w, h, 0.45, x, Y, z + s * (l / 2 - 0.22)), 0xe2d2b0, 3);
+        bt.add('plaster', box(w + 0.5, 0.4, 0.5, x, Y + h - 0.35, z + s * (l / 2)), 0xf0e6d0, 3);
+        bt.add('plaster', box(0.5, 0.4, l + 0.5, x + s * (w / 2), Y + h - 0.35, z), 0xf0e6d0, 3);
+        bt.add('ashlar', box(0.2, 0.9, l + 0.2, x + s * (w / 2), Y, z), 0xcfc8ba, 2);
+    }
+    const g = gableRoof(w, l, 3.4, 0.7);
+    bt.add('roofOld', g.roof.translate(x, Y + h, z), 0xffffff, 2);
+    bt.add('plaster', g.gables.translate(x, Y + h, z), 0xe2d2b0, 3);
 }
 
-/** Coloca uma peça modelada no plano XY (frente +Z) numa fachada que olha para ±X. */
-function onFacade(g, x, y, z, faceNegX) {
-    g.rotateY(faceNegX ? -Math.PI / 2 : Math.PI / 2);
-    g.translate(x, y, z);
-    return g;
+/** Pilha de pranchões separados por sarrafos, l = 5 m. */
+function timber(bt, x, z, layers, rnd) {
+    for (let l = 0; l < layers; l++) {
+        for (let i = 0; i < 6; i++) bt.add('wood', box(0.27, 0.09, 4.6 + rnd() * 0.5, x + (i - 2.5) * 0.31, Y + 0.08 + l * 0.15, z + (rnd() - 0.5) * 0.3), [0xe0c79a, 0xd0b488, 0xeed8ae][Math.floor(rnd() * 3)], 1.6);
+        for (const d of [-1.8, 0, 1.8]) bt.add('wood', box(1.9, 0.06, 0.08, x, Y + 0.02 + l * 0.15, z + d), 0xa88a60, 1.6);
+    }
 }
 
-function warehouse(bt, zc, signs, number) {
-    const { whX0: x0, whX1: x1, whLen: len } = LAYOUT;
-    const xc = (x0 + x1) / 2;
-    const w = x1 - x0;
-    const H = 7.6;
-    bt.add('brick', box(w, H, len, xc, Y, zc), 0xffffff, 1.7);
-    bt.add('ashlar', box(w + 0.3, 1.0, len + 0.3, xc, Y, zc), 0xd8d2c6, 2.4);
-    bt.add('plaster', box(w + 0.5, 0.55, len + 0.5, xc, Y + H, zc), 0xe6dcc6, 3);
-    // pilastras
-    for (let i = 0; i <= 8; i++) {
-        const z = zc - len / 2 + (i * len) / 8;
-        for (const x of [x0 - 0.12, x1 + 0.12]) bt.add('brick', box(0.4, H, 0.8, x, Y, z), 0xf2e2d2, 1.7);
+/** Números dos armazéns num só atlas, uma malha para todas as placas. */
+function numbers(scene) {
+    const c = document.createElement('canvas');
+    c.width = 1024;
+    c.height = 512;
+    const g = c.getContext('2d');
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    WAREHOUSES.forEach((w, i) => {
+        const x = (i % 4) * 256;
+        const y = Math.floor(i / 4) * 256;
+        g.fillStyle = '#e6dfca';
+        g.fillRect(x, y, 256, 256);
+        g.strokeStyle = g.fillStyle = '#22201c';
+        g.lineWidth = 7;
+        g.strokeRect(x + 12, y + 12, 232, 232);
+        g.font = '600 40px Georgia, serif';
+        g.fillText('ARMAZÉM', x + 128, y + 62);
+        g.font = 'bold 128px Georgia, serif';
+        g.fillText(String(w.number), x + 128, y + 158);
+    });
+    const rnd = seeded(5);
+    for (let i = 0; i < 700; i++) {
+        g.fillStyle = `rgba(${rnd() < 0.5 ? '90,60,35' : '230,224,206'},${rnd() * 0.35})`;
+        g.fillRect(rnd() * 1024, rnd() * 512, 1 + rnd() * 3, 2 + rnd() * 14);
     }
-    for (const z of [zc - len / 2 - 0.12, zc + len / 2 + 0.12]) {
-        for (const x of [x0, xc - 5.5, xc + 5.5, x1]) bt.add('brick', box(0.8, H, 0.4, x, Y, z), 0xf2e2d2, 1.7);
-    }
-    // telhado + lanternim
-    const { roof, gables } = gableRoof(w, len, 5.2, 0.9);
-    bt.add('roof', roof.translate(xc, Y + H + 0.55, zc), 0xffffff);
-    bt.add('brick', gables.translate(xc, Y + H + 0.55, zc), 0xffffff, 1.7);
-    bt.add('wood', box(3.2, 1.3, len - 10, xc, Y + H + 0.55 + 4.3, zc), 0x5a4a38, 2);
-    const l = gableRoof(3.2, len - 10, 0.9, 0.5);
-    bt.add('roof', l.roof.translate(xc, Y + H + 0.55 + 5.6, zc), 0xffffff);
-    bt.add('wood', l.gables.translate(xc, Y + H + 0.55 + 5.6, zc), 0x5a4a38, 2);
-    // óculo e placa nas empenas
-    for (const s of [1, -1]) {
-        const o = new THREE.TorusGeometry(0.9, 0.18, 6, 16);
-        o.translate(xc, Y + H + 2.6, zc + s * (len / 2 + 0.05));
-        bt.add('plaster', o, 0xe6dcc6);
-        const d = new THREE.CircleGeometry(0.9, 16);
-        if (s < 0) d.rotateY(Math.PI);
-        d.translate(xc, Y + H + 2.6, zc + s * (len / 2 + 0.03));
-        bt.add('paint', d, 0x1a1c1e);
-    }
-    // portões em arco (cais e rua) e janelas altas
-    const doorZ = [-27, -9.5, 9.5, 27];
-    for (const faceNegX of [true, false]) {
-        const x = faceNegX ? x0 : x1;
-        const out = faceNegX ? -1 : 1;
-        for (const dz of doorZ) {
-            bt.add('ashlar', onFacade(archFrame(4.2, 5.2, 0.4, 0.34), x + out * 0.02, Y, zc + dz, faceNegX), 0xe2dccf, 2.4);
-            bt.add('wood', onFacade(archPanel(4.2, 5.2, 0.12), x + out * 0.05, Y, zc + dz, faceNegX), 0x39503f, 1.6);
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = 8;
+    const pos = [];
+    const uv = [];
+    const idx = [];
+    const plate = (i, x, y, z, ry, s) => {
+        const u = (i % 4) / 4;
+        const v = 1 - Math.floor(i / 4) / 2;
+        const cx = Math.cos(ry) * s;
+        const cz = -Math.sin(ry) * s;
+        const n = pos.length / 3;
+        for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+            pos.push(x + a * cx, y + b * s, z + a * cz);
+            uv.push(u + (a + 1) / 8, v - (1 - b) / 4);
         }
-        for (let i = 0; i < 8; i++) {
-            const z = zc - len / 2 + ((i + 0.5) * len) / 8;
-            if (doorZ.some((dz) => Math.abs(zc + dz - z) < 3.2)) continue;
-            bt.add('ashlar', onFacade(archFrame(1.5, 2.2, 0.22, 0.26), x + out * 0.02, Y + 3.6, z, faceNegX), 0xe2dccf, 2.4);
-            bt.add('glass', onFacade(archPanel(1.5, 2.2, 0.06), x + out * 0.03, Y + 3.6, z, faceNegX), 0x1c2a30);
-        }
-    }
-    // marquise de zinco sobre o cais, em mãos-francesas de ferro
-    const can = box(4.4, 0.06, len - 2, 0, 0, 0);
-    can.rotateZ(0.2);
-    can.translate(x0 - 2.1, Y + 5.75, zc);
-    bt.add('zinc', can, 0xb8bcc0, 1.4);
-    for (let i = 0; i <= 8; i++) {
-        const z = zc - len / 2 + 1 + (i * (len - 2)) / 8;
-        bt.add('iron', bar(P(x0, Y + 4.4, z), P(x0 - 4.1, Y + 5.3, z), 0.05, 4), 0x24262a);
-        bt.add('iron', bar(P(x0, Y + 6.1, z), P(x0 - 4.1, Y + 5.4, z), 0.04, 4), 0x24262a);
-    }
-    signs.push({ text: `Nº ${number}`, x: x0 - 0.45, y: Y + 6.75, z: zc, ry: -Math.PI / 2, w: number === 14 ? 4.2 : 3, h: number === 14 ? 1.7 : 1.2 });
-    signs.push({ text: `Nº ${number}`, x: xc, y: Y + H + 0.3, z: zc - len / 2 - 0.35, ry: Math.PI, w: 3, h: 1.2 });
-    signs.push({ text: `Nº ${number}`, x: xc, y: Y + H + 0.3, z: zc + len / 2 + 0.35, ry: 0, w: 3, h: 1.2 });
+        idx.push(n, n + 1, n + 2, n, n + 2, n + 3);
+    };
+    WAREHOUSES.forEach((w, i) => {
+        plate(i, LAYOUT.whX0 - 0.16, Y + 6.75, w.z, -Math.PI / 2, 0.72);
+        plate(i, LAYOUT.whX1 + 0.16, Y + 6.75, w.z, Math.PI / 2, 0.72);
+        for (const s of [-1, 1]) plate(i, (LAYOUT.whX0 + LAYOUT.whX1) / 2, Y + 9.6, w.z + s * (LAYOUT.whLen / 2 + 0.42), s > 0 ? 0 : Math.PI, 1.05);
+    });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map, roughness: 0.75 }));
+    m.name = 'placas';
+    m.receiveShadow = true;
+    scene.add(m);
 }
 
-/** Guindaste a vapor de pórtico (1ª geração — P05). Tudo em 2 malhas: pórtico fixo + lança giratória. */
-function steamCrane(mats, z) {
-    const group = new THREE.Group();
-    const bt = new Batch(mats);
-    const xa = 2.6;
-    const xb = 7.6;
-    const ph = 6.4;
-    const dark = 0x2c3034;
-    for (const x of [xa, xb]) {
-        for (const dz of [-2.4, 2.4]) {
-            bt.add('paint', bar(P(x, Y, z + dz), P(x + (x === xa ? 0.35 : -0.35), Y + ph, z + dz * 0.8), 0.17, 6), dark);
-            bt.add('paint', box(0.7, 0.35, 0.9, x, Y, z + dz), 0x1c1e22);
-        }
-        bt.add('paint', bar(P(x, Y + 0.5, z - 2.4), P(x, Y + ph - 0.4, z + 2.0), 0.07, 4), dark);
-        bt.add('paint', bar(P(x, Y + 0.5, z + 2.4), P(x, Y + ph - 0.4, z - 2.0), 0.07, 4), dark);
-    }
-    for (const dz of [-2.0, 2.0]) {
-        bt.add('paint', bar(P(xa + 0.35, Y + ph - 1.3, z + dz), P(xb - 0.35, Y + ph - 1.3, z + dz), 0.09, 4), dark);
-        bt.add('paint', bar(P(xa + 0.3, Y + ph - 1.3, z + dz), P((xa + xb) / 2, Y + ph, z + dz), 0.06, 4), dark);
-        bt.add('paint', bar(P(xb - 0.3, Y + ph - 1.3, z + dz), P((xa + xb) / 2, Y + ph, z + dz), 0.06, 4), dark);
-    }
-    bt.add('paint', rbox(5.8, 0.4, 5.2, (xa + xb) / 2, Y + ph, z, 0.06), 0x3a3e42);
-    bt.add('paint', lathe([[1.9, 0], [1.9, 0.18], [1.6, 0.3], [1.6, 0.4]], 20, (xa + xb) / 2, Y + ph + 0.4, z), 0x1c1e22);
-    // escada de marinheiro
-    for (let i = 0; i < 11; i++) bt.add('paint', box(0.5, 0.03, 0.03, xb + 0.25, Y + 0.5 + i * 0.55, z + 2.4), dark);
-    group.add(bt.build(null, { name: 'crane' }));
-
-    const sl = new Batch(mats);
-    const c = 0x4a5a52; // verde-ferro de oficina
-    sl.add('paint', rbox(3.2, 3.0, 3.8, 0, 0.4, -0.6, 0.08), c);
-    const roof = new THREE.CylinderGeometry(2.3, 2.3, 4.2, 12, 1, false, -0.75, 1.5);
-    roof.rotateX(Math.PI / 2);
-    roof.rotateZ(Math.PI);
-    roof.translate(0, 1.32, -0.6);
-    sl.add('paint', roof, 0x8a8e90);
-    // caldeira vertical + chaminé
-    sl.add('paint', cyl(0.62, 0.62, 3.0, 0, 0.4, -3.1, 12), 0x1c1e22);
-    sl.add('paint', lathe([[0.62, 3.0], [0.3, 3.4], [0.2, 3.5], [0.2, 5.6], [0.26, 5.7]], 10, 0, 0.4, -3.1), 0x1c1e22);
-    sl.add('paint', rbox(2.6, 1.0, 1.3, 0, 0.4, -4.4, 0.06), 0x24262a); // contrapeso
-    for (const s of [1, -1]) {
-        sl.add('paint', box(0.03, 0.9, 1.1, s * 1.62, 1.7, -0.2), 0x121a20);
-        sl.add('paint', box(0.03, 0.9, 1.1, s * 1.62, 1.7, -1.5), 0x121a20);
-    }
-    // lança treliçada
-    const len = 15;
-    const ang = 0.92;
-    const tip = P(0, 0.9 + Math.sin(ang) * len, 1.2 + Math.cos(ang) * len);
-    for (const s of [1, -1]) {
-        sl.add('paint', bar(P(s * 0.9, 0.9, 1.2), P(s * 0.22, tip.y, tip.z), 0.1, 5, 0.07), c);
-        sl.add('paint', bar(P(s * 0.9, 2.2, 0.9), P(s * 0.22, tip.y + 0.2, tip.z - 0.3), 0.07, 4, 0.05), c);
-    }
-    for (let i = 1; i < 9; i++) {
-        const t = i / 9;
-        const a = P(0.9 - 0.68 * t, 0.9 + (tip.y - 0.9) * t, 1.2 + (tip.z - 1.2) * t);
-        const b = P(-(0.9 - 0.68 * (t + 0.1)), 0.9 + (tip.y - 0.9) * (t + 0.1), 1.2 + (tip.z - 1.2) * (t + 0.1));
-        sl.add('paint', bar(a, b, 0.035, 3), c);
-        sl.add('paint', bar(P(-a.x, a.y, a.z), P(-b.x, b.y, b.z), 0.035, 3), c);
-    }
-    sl.add('paint', new THREE.CylinderGeometry(0.4, 0.4, 0.2, 12).rotateZ(Math.PI / 2).translate(0, tip.y, tip.z), 0x1c1e22);
-    sl.add('paint', bar(P(0, 3.4, -1.0), P(0, tip.y + 0.3, tip.z), 0.025, 3), 0x15151a);
-    const hookY = -ph + 3.6;
-    sl.add('paint', bar(P(0, tip.y, tip.z + 0.2), P(0, hookY + 1.2, tip.z + 0.2), 0.022, 3), 0x15151a);
-    sl.add('paint', new THREE.SphereGeometry(0.24, 8, 6).translate(0, hookY + 1.1, tip.z + 0.2), 0x1c1e22);
-    // lingada de sacas
-    for (let i = 0; i < 4; i++) {
-        const g = new THREE.SphereGeometry(0.5, 8, 6);
-        g.scale(0.74, 0.3, 0.5);
-        g.translate((i % 2) * 0.5 - 0.25, hookY + 0.2 + Math.floor(i / 2) * 0.32, tip.z + 0.2);
-        sl.add('paint', g, 0xa58a5c);
-    }
-    for (const s of [1, -1]) sl.add('paint', bar(P(0, hookY + 1.0, tip.z + 0.2), P(s * 0.55, hookY + 0.15, tip.z + 0.2), 0.015, 3), 0x15151a);
-    const slew = sl.build(null, { name: 'slew' });
-    slew.position.set((xa + xb) / 2, Y + ph + 0.4, z);
-    group.add(slew);
-    return { group, slew, stack: new THREE.Vector3((xa + xb) / 2, Y + ph + 0.8 + 5.6, z) };
-}
-
-export function createPort(ctx, world) {
-    const { scene, mats, quality } = ctx;
+export async function createPort(ctx, world, modules) {
+    const { scene, mats, quality, tier, smoke } = ctx;
+    const low = tier === 'low';
     const { quayZ0: z0, quayZ1: z1 } = LAYOUT;
     const len = z1 - z0;
-    const zm = (z0 + z1) / 2;
     const rnd = seeded(14);
     const bt = new Batch(mats);
 
-    // muralha, coroamento e pavimento
-    bt.add('ashlar', box(1.4, 9.4, len, 0.7, Y - 9.4, zm), 0xbfb8a8, 2.6);
-    bt.add('ashlar', rbox(1.5, 0.36, len, 0.72, Y - 0.06, zm, 0.08), 0xe2dccf, 2.6);
-    bt.add('ashlar', box(1.4, 9.4, 3, 0.7, Y - 9.4, z0 - 1.5), 0xbfb8a8, 2.6);
-    const ground = new THREE.PlaneGeometry(520, 1010, 1, 1);
-    ground.rotateX(-Math.PI / 2);
-    ground.translate(261.4, Y, zm + 30);
-    bt.add('cobble', ground, 0xd9d2c4, 2.8);
-    // trilhos embutidos: 2 vias no cais (bitola larga de 1,60 m da SPR — P08) + via da rua
-    for (const cx of [5.1, 11.2, LAYOUT.streetX, LAYOUT.streetX - 4.2]) {
-        for (const s of [-0.8, 0.8]) bt.add('iron', box(0.07, 0.07, len - 20, cx + s, Y - 0.02, zm), 0x3a3c40);
+    // ---------- muralha, coroamento, pavimento ----------
+    bt.add('quayWall', run([[0, Y - 9.4], [1.4, Y - 9.4], [1.4, Y], [0, Y]], z0, z1), 0xc9c1b1, 2.6);
+    bt.add('quayWall', box(48, 9.4, 1.4, 24, Y - 9.4, z0 - 0.7), 0xc9c1b1, 2.6);
+    // capeamento: pedras de 2,4 m com junta aberta e cota de cada uma um pouco diferente
+    for (let z = z0; z < z1 - 0.1; z += 2.4) bt.add('ashlar', prism([[-0.04, -0.3], [1.48, -0.3], [1.48, 0.26], [1.44, 0.3], [0.02, 0.3], [-0.04, 0.24]], z + 0.015, z + 2.385).translate(0, Y + (rnd() - 0.5) * 0.018, 0), [0xe2dccf, 0xd3ccbd, 0xece6d8, 0xc8c1b3][Math.floor(rnd() * 4)], 2.6);
+    bt.add('cobble', paving(z0, z1, tier), 0xffffff, 2.6);
+
+    // trilhos embutidos (bitola larga de 1,60 m da SPR, P08) e caminho de rolamento dos guindastes
+    const railProfile = [[-0.035, -0.06], [0.035, -0.06], [0.035, 0.018], [0.022, 0.03], [-0.022, 0.03], [-0.035, 0.018]];
+    const line = (x, a, b, c) => {
+        bt.add('iron', run(railProfile, a, b).translate(x, Y, 0), c);
+        bt.add('iron', run([[0.04, -0.01], [0.11, -0.01], [0.11, 0.008], [0.04, 0.008]], a, b).translate(x, Y, 0), 0x17140f);
+    };
+    for (const cx of [5.1, 11.2]) for (const s of [-0.8, 0.8]) line(cx + s, z0 + 10, z1 - 10, 0x8d857a);
+    for (const cx of [2.6, 7.6]) line(cx, z0 + 40, z1 - 40, 0x6d665d);
+
+    // ---------- armazéns ----------
+    spread(warehouseParts(mats, tier), WAREHOUSES.map((w) => ({ x: LAYOUT.whX0, y: Y, z: w.z })), scene, { name: 'armazem' });
+    const GREEN = [0x5a7262, 0x546a5c, 0x647a68];
+    for (const w of WAREHOUSES) {
+        DOOR.z.forEach((dz, i) => {
+            const open = w.number === 17 ? 0 : [1, 0.55, 1, 0.8][(i + w.number) % 4];
+            doorLeaves(bt, LAYOUT.whX0, Y, w.z + dz, -1, open, GREEN[w.number % 3]);
+            doorLeaves(bt, LAYOUT.whX0, Y, w.z + dz, 1, (i + w.number) % 3 === 0 ? 0.9 : 0, GREEN[w.number % 3]);
+        });
     }
-    // caminho de rolamento dos guindastes
-    for (const cx of [2.6, 7.6]) bt.add('iron', box(0.1, 0.06, len - 60, cx, Y - 0.015, zm), 0x2a2c30);
+    baggageHall(bt, 34, -300);
+    // pátio da SPR no Valongo: armazém de encomendas e madeira serrada à espera de vagão
+    baggageHall(bt, 34, 296);
+    for (const [x, z, n] of [[21, 268, 7], [21.6, 276, 5], [44.4, 268, 6], [44.6, 326, 8], [22, 322, 6], [40, 338, 5], [30, 340, 7]]) timber(bt, x, z, n, rnd);
+    numbers(scene);
 
-    const signs = [];
-    for (const w of WAREHOUSES) warehouse(bt, w.z, signs, w.number);
-
-    // Armazém de Bagagem / guarda-moria (P07) na ponta SE: bloco baixo de alvenaria
-    bt.add('plaster', box(16, 6.2, 30, 34, Y, -300), 0xe2d2b0, 3);
-    const gb = gableRoof(16, 30, 3.4, 0.7);
-    bt.add('roof', gb.roof.translate(34, Y + 6.2, -300), 0xffffff);
-    bt.add('plaster', gb.gables.translate(34, Y + 6.2, -300), 0xe2d2b0, 3);
-    scene.add(bt.build(null, { name: 'port' }));
-
-    // placas numeradas (1 material por texto distinto)
-    const signMats = new Map();
-    for (const s of signs) {
-        if (!signMats.has(s.text)) {
-            signMats.set(s.text, new THREE.MeshStandardMaterial({ map: signTexture(s.text, { font: 'bold 78px Georgia, serif' }), roughness: 0.8 }));
-        }
-        const m = new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.h), signMats.get(s.text));
-        m.position.set(s.x, s.y, s.z);
-        m.rotation.y = s.ry;
-        scene.add(m);
-    }
-
-    // defensas de madeira, cabeços, lampiões (instanciados)
+    // ---------- defensas, cabeços, lampiões ----------
+    const one = (key, geo, color, uv) => { const b = new Batch(mats); b.add(key, geo, color, uv); return b; };
     const fend = [];
     const boll = [];
-    for (let z = z0 + 4; z < z1; z += 7) fend.push({ x: -0.12, y: Y - 4.6, z });
-    for (let z = z0 + 9; z < z1; z += 18) boll.push({ x: 0.85, y: Y + 0.3, z });
-    const fg = box(0.34, 4.8, 0.34);
-    scene.add(instances(fg, mats.wood, fend, { cast: false, colors: [0x5a4634] }));
-    const bg = lathe([[0.36, 0], [0.3, 0.1], [0.24, 0.5], [0.34, 0.66], [0.36, 0.78], [0.2, 0.86], [0, 0.88]], 12);
-    scene.add(instances(bg, mats.iron, boll, { colors: [0x24262a] }));
+    for (let z = z0 + 4; z < z1; z += 7) fend.push({ x: -0.16, y: Y - 4.6, z, rz: (rnd() - 0.5) * 0.02 });
+    for (let z = z0 + 9; z < z1; z += 18) boll.push({ x: 0.85, y: Y + 0.28, z });
+    const f = one('woodDark', shade(rbox(0.34, 4.8, 0.36, 0, 0, 0, 0.05), 0xb09a80, (x, y) => 0.3 + 0.7 * smoothstep(2.6, 4.2, y)), 0xffffff, 1.8);
+    f.add('iron', box(0.38, 0.09, 0.42, 0, 4.3, 0), 0x3a2c22);
+    f.add('iron', box(0.38, 0.09, 0.42, 0, 3.1, 0), 0x32261e);
+    spread(f, fend, scene, { name: 'defensa', cast: false });
+    // cabeço de ferro fundido: topo polido pelas amarras
+    spread(one('iron', shade(lathe([[0.42, 0], [0.42, 0.05], [0.3, 0.1], [0.24, 0.3], [0.24, 0.48], [0.34, 0.62], [0.37, 0.72], [0.31, 0.82], [0.14, 0.88], [0, 0.89]], low ? 10 : 20), 0x3a3834, (x, y) => 0.75 + 0.7 * smoothstep(0.35, 0.8, y))), boll, scene, { name: 'cabeco' });
 
     const lamps = [];
     for (let z = z0 + 30; z < z1; z += 37) lamps.push({ x: 22.4, y: Y, z });
-    for (let z = z0 + 12; z < z1 + 80; z += 29) lamps.push({ x: 47.3, y: Y, z }, { x: 63.4, y: Y, z: z + 14 });
-    const post = lathe([[0.2, 0], [0.16, 0.25], [0.09, 0.5], [0.07, 3.3], [0.12, 3.4], [0.05, 3.5]], 8);
-    scene.add(instances(post, mats.iron, lamps, { colors: [0x1c2a24] }));
-    const lant = lathe([[0.05, 3.5], [0.18, 3.62], [0.24, 4.05], [0.3, 4.1], [0.04, 4.36], [0, 4.4]], 6);
-    scene.add(instances(lant, mats.glow, lamps, { cast: false }));
+    spread(gasLamp(mats), lamps, scene, { name: 'lampiao' });
 
-    // ---------- sacas de café (60 kg — P03), barris e caixotes ----------
-    const sackGeo = new THREE.SphereGeometry(0.5, 8, 6);
-    {
-        const p = sackGeo.attributes.position;
-        for (let i = 0; i < p.count; i++) {
-            const x = p.getX(i) * 2;
-            const y = p.getY(i) * 2;
-            const z = p.getZ(i) * 2;
-            const sq = (v) => Math.sign(v) * Math.pow(Math.abs(v), 0.62);
-            p.setXYZ(i, sq(x) * 0.4, sq(y) * 0.14, sq(z) * 0.27);
-        }
-        sackGeo.computeVertexNormals();
-    }
+    // ---------- carga ----------
     const sacks = [];
-    const pile = (cx, cz, nx, nz, layers, ry = 0) => {
-        for (let l = 0; l < layers; l++) {
-            for (let i = 0; i < nx - (l > 2 ? 1 : 0); i++) {
-                for (let j = 0; j < nz; j++) {
-                    if (sacks.length >= quality.sacks) return;
-                    const ox = (i - (nx - 1) / 2) * 0.82 + (l % 2) * 0.2;
-                    const oz = (j - (nz - 1) / 2) * 0.56;
-                    const c = Math.cos(ry);
-                    const s = Math.sin(ry);
-                    sacks.push({
-                        x: cx + ox * c + oz * s, y: Y + 0.13 + l * 0.25, z: cz - ox * s + oz * c,
-                        ry: ry + (rnd() - 0.5) * 0.25 + (l % 2 ? Math.PI / 2 : 0) * 0, rz: (rnd() - 0.5) * 0.08,
-                        c: [0xffffff, 0xf0e6d2, 0xe2d6bc, 0xfff6e2][Math.floor(rnd() * 4)]
-                    });
-                }
-            }
-        }
-    };
-    // pilhas diante dos portões e junto aos guindastes (fora da faixa da câmera x 11–14)
-    for (const w of WAREHOUSES) {
-        for (const dz of [-27, -9.5, 9.5, 27]) pile(21.2, w.z + dz + 4.2, 3, 5, 5 + Math.floor(rnd() * 3), Math.PI / 2);
+    const hero = (x, z) => x < 23 && z > -128 && z < 20;
+    const room = () => sacks.length < quality.sacks;
+    const pile = (cx, cz, nx, nz, layers, ry = 0, o) => { if (room()) sacks.push(...stack(rnd, cx, Y, cz, nx, nz, layers, ry, o)); };
+    for (const c of CRANES) pile(PILE.x, c.z + c.dir * PILE.dz, 2, 4, 3, 0.05, { taper: 0 });
+    pile(8.7, -66.5, 3, 5, 6, 0.06);
+    pile(8.6, 5, 3, 4, 5, -0.05);
+    pile(9.1, 149.4, 3, 5, 6, -0.08);
+    for (const w of [WAREHOUSES[2], WAREHOUSES[3], WAREHOUSES[1], WAREHOUSES[4], WAREHOUSES[5], WAREHOUSES[0], WAREHOUSES[6]]) {
+        DOOR.z.forEach((dz, i) => {
+            if ((i + w.number) % 4 === 3) return;
+            pile(20.9, w.z + dz + 4.4, 3, 4, 4 + Math.floor(rnd() * 3), Math.PI / 2 + (rnd() - 0.5) * 0.12);
+        });
+        // fundo dos armazéns: pilhas altas na penumbra
+        for (const dz of DOOR.z) pile(30.5, w.z + dz + (rnd() - 0.5), 4, 4, 8, 0, { taper: 0, dark: () => 0.34 });
     }
-    for (const cz of CRANES) pile(8.9, cz + 6.5, 3, 4, 4, 0.2);
-    pile(8.6, -70, 4, 5, 6, 0.1);
-    pile(8.4, 150, 4, 5, 6, -0.1);
-    scene.add(instances(sackGeo, mats.burlap, sacks));
 
     const barrels = [];
     const crates = [];
-    for (let i = 0; i < 46; i++) {
-        const z = z0 + 40 + rnd() * (len - 120);
-        const cl = Math.floor(rnd() * 3);
-        for (let k = 0; k <= cl; k++) {
-            if (rnd() < 0.5) barrels.push({ x: 19.5 + rnd() * 1.6, y: Y, z: z + k * 0.8, ry: rnd() * 6 });
-            else crates.push({ x: 19.6 + rnd() * 1.4, y: Y, z: z + k * 1.15, ry: (rnd() - 0.5) * 0.4, s: 0.8 + rnd() * 0.5 });
+    const baskets = [];
+    const buckets = [];
+    const free = (x, z) => !sacks.some((s) => (s.x - x) ** 2 + (s.z - z) ** 2 < 1);
+    for (let i = 0; i < (low ? 20 : 48); i++) {
+        const z = z0 + 40 + rnd() * (len - 100);
+        const x = 19.3 + rnd() * 2.6;
+        const n = 1 + Math.floor(rnd() * 4);
+        const kind = rnd();
+        for (let k = 0; k < n; k++) {
+            const zz = z + k * (kind < 0.45 ? 0.84 : 1.02);
+            if (!free(x, zz)) continue;
+            if (kind < 0.45) {
+                barrels.push({ x: x + rnd() * 0.12, y: Y, z: zz, ry: rnd() * 6, s: 0.95 + rnd() * 0.12, c: [0xc8d0cc, 0xb4bcb6, 0xa2a8a0][k % 3] });
+                if (k && rnd() < 0.3) barrels.push({ x: x + 0.05, y: Y + 0.86, z: zz - 0.42, ry: rnd() * 6 });
+            } else if (kind < 0.85) {
+                const s = 1.1 + rnd() * 0.35;
+                const layers = 1 + Math.floor(rnd() * 3);
+                for (let l = 0; l < layers; l++) crates.push({ x: x + (rnd() - 0.5) * 0.08, y: Y + l * 0.35 * s, z: zz, ry: Math.PI / 2 + (rnd() - 0.5) * 0.16, s, c: [0xd2dcd6, 0xbcc6be, 0xe0e6dc][l % 3] });
+            } else {
+                baskets.push({ x: x + rnd() * 0.3, y: Y, z: zz, ry: rnd() * 6, s: 1.5 + rnd() * 0.5 });
+                if (rnd() < 0.5) buckets.push({ x: x - 0.7, y: Y, z: zz + 0.2, ry: rnd() * 6 });
+            }
         }
     }
-    const barrel = lathe([[0.26, 0], [0.33, 0.25], [0.36, 0.48], [0.33, 0.72], [0.26, 0.96], [0, 0.96]], 12);
-    scene.add(instances(barrel, mats.wood, barrels, { colors: [0x8a6a44, 0x7a5a38, 0x9a7a52] }));
-    scene.add(instances(rbox(1, 0.8, 0.8, 0, 0, 0, 0.03), mats.wood, crates, { colors: [0xb89a6a, 0xa88a5a, 0xc8aa7a] }));
 
-    // ---------- guindastes a vapor ----------
-    const cranes = CRANES.map((z, i) => {
-        const c = steamCrane(mats, z);
-        c.phase = i * 1.7;
-        scene.add(c.group);
-        return c;
+    // ---------- guindastes, chatas, vagões, miudezas ----------
+    const cranes = createCranes(ctx, CRANES);
+    const barges = CRANES.filter((c) => c.barge).map((c) => ({ x: -5.2, y: 0, z: c.z + c.dir * 1.2, ry: 0 }));
+    const bargeMesh = spread(lighterParts(mats), barges, scene, { name: 'chata', dynamic: true });
+    const flats = placeWagons(ctx).flat;
+    for (const [i, w] of flats.entries()) if (i % 2 === 0 && room()) for (const s of stack(rnd, w.x, Y + 1.22, w.z, 2, 9, 3, 0, { taper: 0 })) sacks.push(s);
+    dressYard(ctx, bt, rnd);
+
+    // sacas dentro das chatas acompanham o balanço: malha própria, filha de um grupo por chata
+    const bargeSacks = barges.map((b, i) => {
+        const g = new THREE.Group();
+        g.position.set(b.x, 0, b.z);
+        scene.add(g);
+        placeSacks({ ...ctx, scene: g }, stack(rnd, 0, LIGHTER.hold + 0.05, -1.4 + i, 4, 18, 2 + (i % 2), 0, { taper: 0 }), () => false);
+        return g;
     });
-    const steam = [0, 2, 3].map((i) => {
-        const p = createParticles({
-            count: 26, life: 4.5, origin: cranes[i].stack, spread: new THREE.Vector3(0.15, 0.05, 0.15),
-            velocity: new THREE.Vector3(0.5, 2.0, 0.3), turbulence: 0.8, size: [0.5, 4.5], color: 0xf2efe8, opacity: 0.42
+    placeSacks(ctx, sacks, hero);
+    const port = bt.build(null, { name: 'cais' });
+    scene.add(port);
+
+    if (!low) for (const i of [0, 1, 3]) {
+        smoke.add({
+            n: Math.round(quality.smoke * 0.14), life: 6, at: (tb, t, out) => { cranes.stackAt(i, tb, out); }, rise: 1.8, jet: [0, 2.4, 0],
+            r0: 0.22, grow: 0.6, alpha: 0.3, tone: [0.7, 0.7, 0.7], thin: 0.8, seed: 21 + i,
+            gate: (tb) => Math.max(0, Math.sin(tb * 0.7 + i * 2)) ** 2
         });
-        scene.add(p.mesh);
-        return { p, crane: cranes[i] };
+    }
+    const operators = cranes.list.map((c, i) => {
+        const who = ctx.crowd.add(i % 2 ? 'ba5' : 'ba3', ['drive']);
+        return Object.assign(who, { x: 0.35, y: 0.36, z: 0.15, yaw: 0, parent: c.operator });
     });
 
-    // ---------- depois da atracação: prancha, espias e defensas ----------
-    const after = new THREE.Group();
-    const ab = new Batch(mats);
-    const dk = 4.4 + 0.85; // convés do poço de ré + borda falsa
-    const gA = P(2.6, Y, -44.5);
-    const gB = P(-1.15, dk + 0.25, -35.5);
-    const dir = new THREE.Vector3().subVectors(gB, gA);
-    const gl = dir.length();
-    const plank = box(1.15, 0.09, gl + 0.3, 0, 0, 0);
-    plank.lookAt(dir.clone().normalize());
-    plank.translate((gA.x + gB.x) / 2, (gA.y + gB.y) / 2 - 0.02, (gA.z + gB.z) / 2);
-    ab.add('wood', plank, 0xa98a5c, 1.2);
-    const side = new THREE.Vector3(-dir.z, 0, dir.x).normalize().multiplyScalar(0.55);
-    for (const s of [1, -1]) {
-        const a = gA.clone().addScaledVector(side, s);
-        const b = gB.clone().addScaledVector(side, s);
-        ab.add('rope', bar(P(a.x, a.y + 1, a.z), P(b.x, b.y + 1, b.z), 0.02, 4), 0xc8b88a);
-        for (let i = 0; i <= 5; i++) {
-            const p = a.clone().lerp(b, i / 5);
-            ab.add('paint', bar(p, P(p.x, p.y + 1, p.z), 0.022, 4), 0xe8e4da);
-        }
-        for (let i = 1; i < 12; i++) {
-            const p = gA.clone().lerp(gB, i / 12);
-            if (s > 0) ab.add('wood', box(1.1, 0.035, 0.05, p.x, p.y + 0.07, p.z, Math.atan2(dir.x, dir.z)), 0x7a6040);
-        }
-    }
-    // espias: proa e popa → cabeços (catenárias)
-    const fc = 8.2;
-    const lines = [
-        [P(-1.6, fc, 56), P(0.85, Y + 0.7, 81)], [P(-1.2, fc - 0.4, 50), P(0.85, Y + 0.7, 63)],
-        [P(-2.2, 7.0, -57), P(0.85, Y + 0.7, -81)], [P(-1.3, 6.9, -52), P(0.85, Y + 0.7, -63)]
-    ];
-    for (const [a, b] of lines) {
-        // Cabeços partem de quayZ0 + 9, separados por 18 m.
-        b.z = z0 + 9 + Math.round((b.z - z0 - 9) / 18) * 18;
-        // A espia de través fica mais tensa que a lançante longa.
-        const sag = Math.min(1.1, a.distanceTo(b) * 0.045);
-        ab.add('rope', cable(a, b, sag, 0.045, 12), 0x9a8a62);
-        for (let turn = 0; turn < 3; turn++) {
-            const coil = new THREE.TorusGeometry(0.31, 0.042, 5, 16);
-            coil.rotateX(Math.PI / 2).translate(b.x, b.y - 0.04 - turn * 0.077, b.z);
-            ab.add('rope', coil, turn === 2 ? 0x776747 : 0xb2a17b);
-        }
-    }
-    after.add(ab.build(null, { name: 'after' }));
-    after.visible = false;
-    scene.add(after);
+    const moorings = createMoorings(ctx, modules.find((m) => m.name === 'kasato'));
+    const props = await loadProps(ctx);
+    placeProps(ctx, props.wine_barrel_01, barrels, { name: 'barris' });
+    placeProps(ctx, props.wooden_crate_01, crates, { name: 'caixotes' });
+    placeProps(ctx, props.wicker_basket_01, baskets, { name: 'cestos' });
+    placeProps(ctx, props.wooden_bucket_01, buckets, { name: 'baldes' });
 
-    void world;
-    void textureSet;
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const e = new THREE.Euler();
+    const v = new THREE.Vector3();
+    const unit = new THREE.Vector3(1, 1, 1);
     return {
         cranes,
         update(t) {
-            for (const c of cranes) c.slew.rotation.y = -Math.PI / 2 + Math.sin(t * 0.11 + c.phase) * 0.9 - 0.3;
-            for (const s of steam) s.p.update(t);
-            after.visible = t >= 112.5;
+            cranes.update(t);
+            operators.forEach((who, i) => { who.time = t + i * 3; });
+            barges.forEach((b, i) => {
+                const y = world.ocean.heightAt(b.x, b.z, t, 0.25) * 0.7;
+                q.setFromEuler(e.set(Math.sin(t * 0.5 + i) * 0.006, 0, Math.sin(t * 0.62 + i * 2) * 0.014));
+                m.compose(v.set(b.x, y, b.z), q, unit);
+                for (const im of bargeMesh) im.setMatrixAt(i, m);
+                bargeSacks[i].position.y = y;
+                bargeSacks[i].quaternion.copy(q);
+            });
+            for (const im of bargeMesh) im.instanceMatrix.needsUpdate = true;
+            moorings.update(t);
         }
     };
 }
