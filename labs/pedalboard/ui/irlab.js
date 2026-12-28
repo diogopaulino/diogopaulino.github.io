@@ -27,18 +27,23 @@ export function createIrLab({ root, state, commit, offline }) {
     const compare = button('A/B', { 'aria-pressed': 'false', title: 'Comparar com a IR de antes de editar', onclick: () => { comparing = !comparing; compare.setAttribute('aria-pressed', String(comparing)); compare.lastChild.textContent = comparing ? 'Ouvindo A' : 'A/B'; play(); } });
     const power = button('Caixa ligada', { onclick: () => { state().cab.on = !state().cab.on; commit(true); sync(); } });
 
+    // Sem altura para tudo, o CSS mostra uma parte do editor por vez e esta faixa escolhe qual.
+    const part = segmented('Parte do editor', [['camadas', 'Camadas'], ['eq', 'Equalizador'], ['fim', 'Acabamento'], ['criar', 'Criar']], '', v => { root.dataset.part = v; });
+    part.classList.add('ir-part'); root.dataset.part = matchMedia('(max-width: 768px)').matches ? 'camadas' : 'eq'; part.set(root.dataset.part);
+    const tool = (name, title, about, act) => el('button', { type: 'button', class: 'tool', title: about, 'aria-label': title, onclick: act }, icon(name, 24), el('strong', {}, title), el('span', {}, about));
+
     root.append(
         el('div', { class: 'ir-top' }, el('div', { class: 'row grow' }, name, undo, redo, compare), el('div', { class: 'row' }, power,
             button('Salvar', { onclick: () => store() }, 'check'), button('Exportar', { onclick: () => exporting() }, 'save'))),
-        shelf,
+        el('div', { class: 'ir-nav' }, shelf, part),
         el('div', { class: 'ir-grid' },
-            el('section', { class: 'card', 'aria-label': 'Camadas' }, tabs, editor),
-            el('section', { class: 'card', 'aria-label': 'Análise e equalização' },
+            el('section', { class: 'card ir-layers', 'aria-label': 'Camadas' }, tabs, editor),
+            el('section', { class: 'card ir-shape', 'aria-label': 'Análise e equalização' },
                 el('div', { class: 'row between' }, segmented('Gráfico', [['freq', 'Frequência'], ['tempo', 'Impulso'], ['cascata', 'Cascata']], 'freq', v => { graph.view(v); bandBox.hidden = v !== 'freq'; }), el('span', { class: 'ir-info' })), canvas, bandBox, finish)),
         el('section', { class: 'card tools', 'aria-label': 'Criar a partir de áudio' },
-            el('button', { type: 'button', class: 'tool', onclick: guard(() => importing()) }, icon('upload', 24), el('strong', {}, 'Abrir WAV'), el('span', {}, 'Use IRs que você já tem. Também dá para soltar o arquivo aqui.')),
-            el('button', { type: 'button', class: 'tool', onclick: () => capturing() }, icon('mic', 24), el('strong', {}, 'Medir uma caixa'), el('span', {}, 'Toca uma varredura no seu amplificador e grava com o microfone.')),
-            el('button', { type: 'button', class: 'tool', onclick: () => matching() }, icon('target', 24), el('strong', {}, 'Copiar um timbre'), el('span', {}, 'Compara com uma gravação sua e cria a IR que falta.'))));
+            tool('upload', 'Abrir WAV', 'Use IRs que você já tem. Também dá para soltar o arquivo aqui.', guard(() => importing())),
+            tool('mic', 'Medir uma caixa', 'Toca uma varredura no seu amplificador e grava com o microfone.', () => capturing()),
+            tool('target', 'Copiar um timbre', 'Compara com uma gravação sua e cria a IR que falta.', () => matching())));
 
     // ——— Cálculo e reprodução ———
     function compute() {
@@ -115,9 +120,9 @@ export function createIrLab({ root, state, commit, offline }) {
                 el('div', { class: 'sliders' }, S('Corpo', s, 'amount', base), S('Tira o rastilho', s, 'piezo', base), S('Ar', s, 'air', base), S('Sala', s, 'room', base), S('Tamanho da sala', s, 'size', base))];
         } else form = [el('div', { class: 'file-card' }, icon('wave', 26), el('div', {}, el('strong', {}, l.src.name), el('small', {}, library.files.has(l.src.id) ? `${library.files.get(l.src.id).fs / 1000} kHz · ${library.files.get(l.src.id).channels.length > 1 ? 'estéreo' : 'mono'}`.replace('.', ',') : 'não encontrado neste navegador')), button('Trocar', { onclick: guard(async () => { const [f] = await pickFile('audio/*,.wav'); if (f) { l.src = await reading(f); layersUi(); remember(); } }) }))];
         const flag = (k, text) => button(text, { 'aria-pressed': String(!!l[k]), onclick: () => { l[k] = !l[k]; layersUi(); remember(); } }), many = work.layers.length > 1;
-        fill(editor, kind, ...form, el('h3', { class: 'sub' }, 'Mistura'), el('div', { class: 'sliders' },
+        fill(editor, kind, ...form, el('h3', { class: 'sub' }, 'Mistura'), el('div', { class: 'sliders mix' },
             slider({ label: 'Volume', value: l.gain, min: -30, max: 12, step: .5, reset: 0, format: dB, input: set(l, 'gain'), done: remember }), slider({ label: 'Lado', value: l.pan, min: -1, reset: 0, format: v => Math.abs(v) < .02 ? 'centro' : `${Math.round(Math.abs(v) * 100)} ${v < 0 ? 'E' : 'D'}`, input: set(l, 'pan'), done: remember }), slider({ label: 'Atraso', value: l.delay, max: 20, step: .01, reset: 0, format: v => `${pt(v, 2)} ms`, input: set(l, 'delay'), done: remember })),
-            el('div', { class: 'row' }, flag('invert', 'Ø Inverter'), many && flag('solo', 'Solo'), many && flag('mute', 'Mudo'), many && button('Alinhar fase', { title: 'Alinha esta camada com a primeira que soa', onclick: aligning }, 'swap'), iconButton('copy', 'Duplicar camada', { disabled: work.layers.length >= MAX_LAYERS, onclick: () => add(clone(l)) }), iconButton('trash', 'Remover camada', { onclick: () => { work.layers.splice(chosen, 1); chosen = Math.max(0, chosen - 1); layersUi(); remember(); } })));
+            el('div', { class: 'row act' }, flag('invert', 'Ø Inverter'), many && flag('solo', 'Solo'), many && flag('mute', 'Mudo'), many && button('Alinhar fase', { title: 'Alinha esta camada com a primeira que soa', onclick: aligning }, 'swap'), iconButton('copy', 'Duplicar camada', { disabled: work.layers.length >= MAX_LAYERS, onclick: () => add(clone(l)) }), iconButton('trash', 'Remover camada', { onclick: () => { work.layers.splice(chosen, 1); chosen = Math.max(0, chosen - 1); layersUi(); remember(); } })));
     }
     function aligning() {
         const l = work.layers[chosen], base = work.layers.find(x => x !== l && !x.mute); if (!base) return;

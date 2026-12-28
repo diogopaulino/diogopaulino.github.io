@@ -97,17 +97,20 @@ export function createGraph({ canvas, changed, done, analyser }) {
     function draw() { if (!W || !data) return; g.clearRect(0, 0, W, H); ({ freq: drawFreq, tempo: drawTime, cascata: drawFall })[view](); }
 
     // Espectro do que está soando, atrás da curva.
-    let bins = null;
-    (function live() {
-        requestAnimationFrame(live);
+    let bins = null, running = false;
+    const follow = () => { if (!running) { running = true; requestAnimationFrame(live); } };
+    function live() {
+        running = false;
         const a = analyser();
-        if (!visible || view !== 'freq' || !a) { if (spec) { spec = null; draw(); } return; }
+        if (!visible || view !== 'freq') { if (spec) { spec = null; draw(); } return; }
+        follow();
+        if (!a) return;
         bins ||= new Float32Array(a.frequencyBinCount); a.getFloatFrequencyData(bins);
         const next = new Float32Array(120); let loud = -200;
         for (let i = 0; i < 120; i++) { const f0 = LO * Math.pow(HI / LO, i / 120), f1 = LO * Math.pow(HI / LO, (i + 1) / 120); let m = -200; for (let b = Math.floor(f0 / a.context.sampleRate * 4096); b <= Math.ceil(f1 / a.context.sampleRate * 4096); b++) m = Math.max(m, bins[b] ?? -200); next[i] = m + 26; loud = Math.max(loud, m); }
         if (loud < -90 && !spec) return;
         spec = loud < -90 ? null : next; draw();
-    })();
+    }
 
     const local = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     const near = ([x, y]) => { let best = -1, d = 26; bands.forEach((b, i) => { const q = Math.hypot(X(b.freq) - x, eqY(b) - y); if (q < d) { d = q; best = i; } }); return best; };
@@ -127,5 +130,5 @@ export function createGraph({ canvas, changed, done, analyser }) {
     canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('pointerleave', () => { hover = null; hot = -1; draw(); });
     canvas.addEventListener('dblclick', e => { const i = near(local(e)); if (i < 0) return; Object.assign(bands[i], structuredClone(BANDS[i])); changed(i, true); done(); });
     canvas.addEventListener('wheel', e => { const i = near(local(e)); if (i < 0 || view !== 'freq') return; e.preventDefault(); const b = bands[i]; b.q = Math.min(8, Math.max(.3, b.q * (e.deltaY < 0 ? 1.12 : .89))); pick = i; changed(i, true); done(); }, { passive: false });
-    return { set, view: v => { view = v; draw(); }, pick: i => { pick = i; draw(); }, visible: v => { visible = v; if (v) size(); } };
+    return { set, view: v => { view = v; draw(); follow(); }, pick: i => { pick = i; draw(); }, visible: v => { visible = v; if (v) { size(); follow(); } } };
 }

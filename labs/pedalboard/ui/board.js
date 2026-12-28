@@ -47,7 +47,8 @@ export function createBoard({ root, inspector, list, rail, commit, stereo, tempo
     cables.classList.add('cables'); cables.setAttribute('aria-hidden', 'true');
     const adder = el('button', { type: 'button', class: 'add-pedal', onclick: () => openCatalog() }, icon('plus', 28), el('span', {}, 'Pedal'));
     const end = el('span', { class: 'jack out' }, el('b', {}, rail[1]));
-    root.append(el('div', { class: 'deck' }, track));
+    const deck = el('div', { class: 'deck' }, track);
+    root.append(deck);
     const find = uid => list().find(p => p.uid === uid);
 
     const change = (item, id, value) => { item.params[id] = value; commit(false); if (picked === item.uid) syncInspector(item); };
@@ -60,12 +61,22 @@ export function createBoard({ root, inspector, list, rail, commit, stereo, tempo
         for (const v of views.values()) v.sync();
         if (picked && !find(picked)) picked = null;
         inspect(picked || items[0]?.uid);
-        requestAnimationFrame(wire);
+        requestAnimationFrame(() => { fit(); wire(); });
+    }
+    // Onde o CSS pede (--fit), a escala sai do espaço livre: a pedaleira inteira aparece sem
+    // rolar. Com pedais demais, encolhe até 70% da altura e só então rola para o lado.
+    function fit() {
+        const least = parseFloat(getComputedStyle(root).getPropertyValue('--fit')), items = list();
+        if (!least || !deck.clientHeight) { track.style.removeProperty('--mm'); track.style.removeProperty('--lift'); return; }
+        const tall = Math.max(122, ...items.map(p => SKINS[p.type].h)), wide = items.reduce((a, p) => a + SKINS[p.type].w, 0) + 21 * (items.length + 2);
+        const room = deck.clientHeight - 34, high = room / tall, unit = Math.max(least, Math.min(3.1, high, Math.max(high * .7, (deck.clientWidth - 204) / wide)));
+        track.style.setProperty('--mm', `${unit.toFixed(3)}px`);
+        track.style.setProperty('--lift', `${Math.max(22, 24 + (room - tall * unit) / 2).toFixed(1)}px`);
     }
     // Cabos: do conector direito de um pedal ao esquerdo do próximo, com a barriga da gravidade.
     function wire() {
         if (!track.offsetParent) return;
-        const unit = parseFloat(getComputedStyle(track).getPropertyValue('--mm')) || 2, points = [];
+        const first = $('.pedal', track), unit = first ? first.offsetWidth / SKINS[find(first.dataset.uid).type].w : 2, points = [];
         for (const n of $$('.pedal, .jack', track)) {
             const y = n.offsetTop + (n.classList.contains('pedal') ? 34 * unit : n.offsetHeight / 2);
             if (n.classList.contains('in')) points.push([n.offsetLeft + n.offsetWidth, y]);
@@ -83,6 +94,7 @@ export function createBoard({ root, inspector, list, rail, commit, stereo, tempo
         cables.innerHTML = html;
     }
     new ResizeObserver(wire).observe(track);
+    new ResizeObserver(fit).observe(deck);
 
     // Arrastar para reordenar. No toque, segure o pedal um instante para não brigar com a rolagem.
     track.addEventListener('pointerdown', e => {

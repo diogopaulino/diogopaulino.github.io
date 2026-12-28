@@ -21,13 +21,13 @@
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:image:width" content="1280">
     <meta property="og:image:height" content="800">
-    <meta property="og:image:alt" content="Pedaleira com cinco pedais coloridos ligados por cabos e a barra para tocar frases">
+    <meta property="og:image:alt" content="Pedaleira com cinco pedais ligados por cabos, o braço da guitarra, os acordes e a barra para tocar frases">
     <meta property="og:locale" content="pt_BR">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Pedalboard — Pedais, amplificadores e editor de IR | Diogo Paulino">
     <meta name="twitter:description" content="Monte sua pedaleira, escolha o amplificador e toque guitarra, baixo ou violão no navegador. Plugue seu instrumento e crie suas próprias IRs.">
     <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/pedalboard.jpg">
-    <meta name="twitter:image:alt" content="Pedaleira com cinco pedais coloridos ligados por cabos e a barra para tocar frases">
+    <meta name="twitter:image:alt" content="Pedaleira com cinco pedais ligados por cabos, o braço da guitarra, os acordes e a barra para tocar frases">
 
     <script type="application/ld+json">
     {
@@ -62,7 +62,7 @@
     <link rel="stylesheet" href="/assets/fonts/barlow/font.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=22">
-    <link rel="stylesheet" href="style.css?v=1">
+    <link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
     <div class="container">
@@ -83,22 +83,28 @@
                 <div class="row actions">
                     <button type="button" class="btn round" id="undo" aria-label="Desfazer" title="Desfazer"></button>
                     <button type="button" class="btn round" id="redo" aria-label="Refazer" title="Refazer"></button>
-                    <button type="button" class="btn" id="save"><span>Guardar</span></button>
+                    <button type="button" class="btn" id="save" aria-label="Guardar timbre"><span>Guardar</span></button>
                 </div>
             </section>
 
-            <section class="welcome" id="welcome" aria-label="Começar">
-                <button type="button" id="start-play"><strong>Ouvir este timbre</strong><span>Toca uma frase com bateria</span></button>
-                <button type="button" id="start-neck"><strong>Tocar no braço</strong><span>Com o dedo, mouse ou teclado</span></button>
-                <button type="button" id="start-plug"><strong>Plugar meu instrumento</strong><span>Guitarra, baixo ou violão de verdade</span></button>
-            </section>
-
-            <nav class="tabs" role="tablist" aria-label="Partes do equipamento">
-                <button type="button" role="tab" data-view="pedais" id="tab-pedais" aria-controls="view-pedais">Pedais</button>
-                <button type="button" role="tab" data-view="amp" id="tab-amp" aria-controls="view-amp">Amplificador</button>
-                <button type="button" role="tab" data-view="ir" id="tab-ir" aria-controls="view-ir">Caixa e IR</button>
-                <button type="button" role="tab" data-view="estudio" id="tab-estudio" aria-controls="view-estudio">Estúdio</button>
-            </nav>
+            <div class="strip">
+                <nav class="tabs" role="tablist" aria-label="Partes do equipamento">
+                    <button type="button" role="tab" data-view="tocar" id="tab-tocar" aria-controls="play-area">Tocar</button>
+                    <button type="button" role="tab" data-view="pedais" id="tab-pedais" aria-controls="view-pedais">Pedais</button>
+                    <button type="button" role="tab" data-view="amp" id="tab-amp" aria-controls="view-amp">Ampli<span>ficador</span></button>
+                    <button type="button" role="tab" data-view="ir" id="tab-ir" aria-controls="view-ir">Caixa<span> e IR</span></button>
+                    <button type="button" role="tab" data-view="estudio" id="tab-estudio" aria-controls="view-estudio">Estúdio</button>
+                </nav>
+                <section class="welcome" id="welcome" aria-label="Começar">
+                    <button type="button" id="start-play"><strong>Ouvir este timbre</strong><span>Toca uma frase com bateria</span></button>
+                    <button type="button" id="start-neck"><strong>Tocar no braço</strong><span>Com o dedo, mouse ou teclado</span></button>
+                    <button type="button" id="start-plug"><strong>Plugar <i>meu </i>instrumento</strong><span>Guitarra, baixo ou violão de verdade</span></button>
+                </section>
+                <div class="strip-end">
+                    <button type="button" class="btn" id="keys" aria-haspopup="dialog" title="Atalhos do teclado"><span>Atalhos</span></button>
+                    <button type="button" class="btn" id="fold" aria-controls="play-area"><span></span></button>
+                </div>
+            </div>
 
             <section class="view" data-view="pedais" id="view-pedais" role="tabpanel" aria-labelledby="tab-pedais">
                 <div class="board" id="board"></div>
@@ -131,20 +137,19 @@
             </section>
 
             <section class="card play-area" id="play-area" aria-label="Instrumento">
-                <div class="guitar" id="guitar"></div>
                 <div class="neck-bar">
                     <div class="row"><button type="button" class="btn round" id="lower" aria-label="Casas mais graves"></button><output id="position"></output><button type="button" class="btn round" id="higher" aria-label="Casas mais agudas"></button></div>
                     <div id="arts"></div>
                     <button type="button" class="btn" id="vibrato">Vibrato</button>
                     <div id="force"></div>
                 </div>
+                <div class="guitar" id="guitar"></div>
                 <div class="neck-box"><canvas id="neck" tabindex="0" role="application"></canvas></div>
                 <div class="chord-bar">
                     <div class="row" id="harmony"></div>
                     <div class="chords" id="chords"></div>
                     <button type="button" class="btn" id="power" aria-pressed="false">Power chords</button>
                 </div>
-                <p class="note keys">Letras tocam as cordas, <kbd>espaço</kbd> toca a frase, <kbd>[</kbd> e <kbd>]</kbd> mudam a posição, <kbd>shift</kbd> abafa. Arraste para o lado para escorregar e para cima ou para baixo para subir a nota.</p>
             </section>
 
             <section class="dock" aria-label="Tocar">
@@ -161,13 +166,22 @@
                 <button type="button" class="btn round" id="more" aria-label="Mais controles" aria-expanded="false"></button>
                 <button type="button" class="btn" id="live"><span>Plugar</span></button>
             </section>
-            <p class="note credits">Guitarras, baixos, violões e bateria são gravações reais. <button type="button" id="credits">Ver créditos</button></p>
         </main>
+        <p class="note credits">Guitarras, baixos, violões e bateria são gravações reais. <button type="button" id="credits">Ver créditos</button></p>
 
         <footer data-lab-footer data-home-href="/"></footer>
     </div>
     <div id="toast" class="toast" role="status" hidden></div>
 
+    <template id="keys-text">
+        <ul class="steps">
+            <li><kbd>Espaço</kbd> toca e para a frase.</li>
+            <li>Cada fileira de letras é uma corda: <kbd>Z</kbd> a <kbd>/</kbd> a mais grave, depois <kbd>A</kbd>, <kbd>Q</kbd> e <kbd>1</kbd>.</li>
+            <li><kbd>[</kbd> e <kbd>]</kbd> mudam a posição da mão. <kbd>Shift</kbd> abafa.</li>
+            <li><kbd>Ctrl</kbd> <kbd>Z</kbd> desfaz e <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Z</kbd> refaz.</li>
+            <li>No braço, arraste para o lado para escorregar e para cima ou para baixo para subir a nota.</li>
+        </ul>
+    </template>
     <template id="credits-text">
         <ul class="credit-list">
             <li><strong>Guitarra com captadores simples:</strong> <a href="https://doi.org/10.5281/zenodo.7044411" rel="noopener" target="_blank">EGFxSet</a>, de Hegel Pedroza, Gerardo Meza e Iran R. Roman, <a href="https://creativecommons.org/licenses/by/4.0/deed.pt-br" rel="noopener" target="_blank">CC BY 4.0</a>. Notas cortadas, niveladas, afinadas e convertidas para este lab.</li>
@@ -180,6 +194,6 @@
         <p>Pedais, amplificadores e caixas foram modelados para este lab, sem ligação com marcas.</p>
     </template>
     <script src="/labs/shared.js?v=21" defer></script>
-    <script type="module" src="main.js?v=1"></script>
+    <script type="module" src="main.js?v=2"></script>
 </body>
 </html>

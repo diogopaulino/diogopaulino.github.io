@@ -11,7 +11,7 @@ const KEYS = ['zxcvbnm,./', 'asdfghjkl;', 'qwertyuiop', '1234567890'];
 
 export function createNeck({ canvas, state, play, label }) {
     const g = canvas.getContext('2d'), touches = new Map(), ring = new Float32Array(6), lit = new Map();
-    let W = 0, H = 0, frets = 12, first = 0, chord = null, dirty = true, art = '', force = .8, body = 0;
+    let W = 0, H = 0, frets = 12, first = 0, chord = null, queued = false, art = '', force = .8, body = 0;
     const strings = () => TUNINGS[state().kind][state().tuning] || TUNINGS[state().kind].std;
     const lane = () => H / strings().length;
     // Casas ficam mais estreitas em direção ao corpo, como no braço de verdade.
@@ -26,17 +26,17 @@ export function createNeck({ canvas, state, play, label }) {
         const r = canvas.getBoundingClientRect(), d = Math.min(3, devicePixelRatio || 1);
         if (!r.width) return;
         W = r.width; H = r.height; canvas.width = W * d; canvas.height = H * d; g.setTransform(d, 0, 0, d, 0, 0);
-        body = W - Math.max(64, W * .11); frets = Math.max(5, Math.min(16, Math.round(body / 58))); dirty = true;
+        body = W - Math.max(64, W * .11); frets = Math.max(5, Math.min(16, Math.round(body / 58))); redraw();
         first = Math.min(first, 20 - frets + 1); label?.(first, frets);
     }
     new ResizeObserver(size).observe(canvas);
 
+    // Só há quadro novo enquanto alguma corda vibra ou algo mudou.
+    const redraw = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
     function draw() {
-        requestAnimationFrame(draw);
-        let moving = false;
-        for (let i = 0; i < 6; i++) if (ring[i] > .01) { ring[i] *= .965; moving = true; }
-        if (!dirty && !moving) return;
-        dirty = false;
+        queued = false;
+        if (!W) return;
+        for (let i = 0; i < 6; i++) if (ring[i] > .01) { ring[i] *= .965; redraw(); }
         const open = strings(), n = open.length, h = lane(), [c1, c2] = WOOD[state().kind];
         g.clearRect(0, 0, W, H);
         const wood = g.createLinearGradient(0, 0, 0, H); wood.addColorStop(0, c1); wood.addColorStop(.5, c2); wood.addColorStop(1, c1);
@@ -81,11 +81,10 @@ export function createNeck({ canvas, state, play, label }) {
             if (lit.has(s)) dot(lit.get(s), '#fff3d6', noteName(open[s] + lit.get(s)));
         }
     }
-    requestAnimationFrame(draw);
 
     const velocity = () => Math.min(1, force * (.93 + Math.random() * .12));
     const pluck = (s, f, a = art, v = velocity()) => { play({ type: 'note', s, f, v, art: a }); mark(s, f, v); };
-    function mark(s, f, v = .8) { ring[s] = v; if (f === null) lit.delete(s); else lit.set(s, f); dirty = true; }
+    function mark(s, f, v = .8) { ring[s] = v; if (f === null) lit.delete(s); else lit.set(s, f); redraw(); }
     const local = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     const strum = s => { const f = chord ? chord[s] : 0; if (f >= 0) pluck(s, f); };
     canvas.addEventListener('pointerdown', e => {
@@ -127,10 +126,10 @@ export function createNeck({ canvas, state, play, label }) {
     }
     return {
         key, mark, pluck, size,
-        release: () => { held.clear(); touches.clear(); lit.clear(); dirty = true; },
-        move: d => { first = Math.min(21 - frets, Math.max(0, first + d)); dirty = true; label?.(first, frets); },
-        chord: c => { chord = c; dirty = true; },
-        art: a => { art = a; }, force: v => { force = v; }, redraw: () => { dirty = true; },
+        release: () => { held.clear(); touches.clear(); lit.clear(); redraw(); },
+        move: d => { first = Math.min(21 - frets, Math.max(0, first + d)); redraw(); label?.(first, frets); },
+        chord: c => { chord = c; redraw(); },
+        art: a => { art = a; }, force: v => { force = v; }, redraw,
         get frets() { return frets; }, get first() { return first; }
     };
 }

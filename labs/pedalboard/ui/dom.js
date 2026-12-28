@@ -27,6 +27,7 @@ const PATHS = {
     save: '<path d="M12 4v11m-5-5l5 5 5-5M5 20h14"/>', upload: '<path d="M12 16V5m-5 5l5-5 5 5M5 20h14"/>', link: '<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>',
     mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21"/>', copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 00-1-1H5a1 1 0 00-1 1v10a1 1 0 001 1h3"/>',
     reset: '<path d="M4 12a8 8 0 108-8c-2.6 0-4.8 1.1-6.3 3M5 3v4.5h4.5"/>', plug: '<path d="M9 3v5M15 3v5M7 8h10v3a5 5 0 01-10 0zM12 16v5"/>', wave: '<path d="M3 12h3l2.5-7 4 14 3-10 1.5 3h4"/>', target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>',
+    neck: '<path d="M3 8h18M3 16h18M8 5v14M14 5v14"/><circle cx="11" cy="12" r="1.2" fill="currentColor"/>', keys: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/>',
     swap: '<path d="M4 8h14l-3.5-3.5M20 16H6l3.5 3.5"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>'
 };
 export function icon(name, size = 20) {
