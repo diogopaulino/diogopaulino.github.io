@@ -8,7 +8,7 @@
     <meta name="theme-color" content="#1a1814">
     <title>Santos, 1908 — chegada do Kasato Maru | Diogo Paulino</title>
     <meta name="description"
-        content="Filme 3D realista em tempo real: o Kasato Maru chega ao Porto de Santos em 18 de junho de 1908, com 781 imigrantes japoneses, café, cais, cidade e trem.">
+        content="Filme 3D em tempo real sobre a chegada do Kasato Maru a Santos, em 18 de junho de 1908: por que 781 japoneses cruzaram o mundo, o porto do café e o que veio depois.">
     <link rel="canonical" href="https://diogopaulino.com.br/labs/santos-1908/">
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow, max-image-preview:large">
@@ -28,18 +28,18 @@
     <meta property="og:url" content="https://diogopaulino.com.br/labs/santos-1908/">
     <meta property="og:title" content="Santos, 1908 — chegada do Kasato Maru | Diogo Paulino">
     <meta property="og:description"
-        content="Filme 3D realista em tempo real: o Kasato Maru chega ao Porto de Santos em 18 de junho de 1908, com 781 imigrantes japoneses, café, cais, cidade e trem.">
+        content="Filme 3D em tempo real sobre a chegada do Kasato Maru a Santos, em 18 de junho de 1908: por que 781 japoneses cruzaram o mundo, o porto do café e o que veio depois.">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Santos, 1908 — chegada do Kasato Maru | Diogo Paulino">
     <meta name="twitter:description"
-        content="Filme 3D realista em tempo real: o Kasato Maru chega ao Porto de Santos em 18 de junho de 1908, com 781 imigrantes japoneses, café, cais, cidade e trem.">
+        content="Filme 3D em tempo real sobre a chegada do Kasato Maru a Santos, em 18 de junho de 1908: por que 781 japoneses cruzaram o mundo, o porto do café e o que veio depois.">
 
     <link rel="stylesheet" href="/assets/fonts/fraunces/font.css">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=21">
-    <link rel="stylesheet" href="style.css?v=10">
+    <link rel="stylesheet" href="style.css?v=11">
     <link rel="stylesheet" href="../shared/world-menu.css?v=1">
 
     <script type="importmap">
@@ -58,9 +58,9 @@
           "@type": "WebApplication",
           "name": "Santos, 1908",
           "url": "https://diogopaulino.com.br/labs/santos-1908/",
-          "description": "Filme 3D realista em tempo real: o Kasato Maru chega ao Porto de Santos em 18 de junho de 1908, com 781 imigrantes japoneses, café, cais, cidade e trem.",
+          "description": "Filme 3D em tempo real sobre a chegada do Kasato Maru a Santos, em 18 de junho de 1908: por que 781 japoneses cruzaram o mundo, o porto do café e o que veio depois.",
           "datePublished": "2026-10-01",
-          "dateModified": "2026-12-27",
+          "dateModified": "2026-12-28",
           "applicationCategory": "MultimediaApplication",
           "operatingSystem": "Any",
           "inLanguage": "pt-BR",
@@ -115,6 +115,7 @@
             <canvas id="scene" aria-label="Porto de Santos em 18 de junho de 1908, Kasato Maru entrando no estuário"></canvas>
             <div class="vignette" aria-hidden="true"></div>
             <div class="film-grain" aria-hidden="true"></div>
+            <div id="labels" class="labels" aria-hidden="true"></div>
         </section>
 
         <div id="titleCard" class="title-card" hidden>
@@ -131,10 +132,10 @@
                         <span id="chapterLabel" class="chapter">Mar aberto</span>
                         <span>Capítulos ▴</span>
                     </button>
-                    <p id="captionLabel" class="caption">Kasato Maru · 123 m, ~6.000 t de arqueação · 50 dias desde Kōbe (K02, D03)</p>
+                    <p id="captionLabel" class="caption"></p>
                 </div>
                 <p class="meta-row">
-                    <span class="readout" title="Hora da história (salta nos cortes do filme)"><small>Hora</small><span id="filmClock" class="diegetic">9:24:10</span></span>
+                    <span class="readout" title="Hora da história, pela tradição das 9h30 (salta nos cortes do filme)"><small>Hora</small><span id="filmClock" class="diegetic">9:24:10</span></span>
                     <span class="readout" title="Velocidade do Kasato Maru"><small>Kasato</small><span id="shipSpeed" class="diegetic">7,0 nós</span></span>
                     <span class="readout"><small>Filme</small><span id="filmTime">0:00 / 3:00</span></span>
                 </p>
@@ -157,6 +158,7 @@
                 <button id="replayButton" class="dock-btn accent" type="button" title="Reiniciar (R)">
                     Reiniciar
                 </button>
+                <button type="button" class="dock-btn" data-history title="Ler a história completa" aria-haspopup="dialog">História</button>
                 <button id="muteBtn" class="dock-btn" type="button" title="Som (M)" aria-pressed="false">
                     Som
                 </button>
@@ -164,18 +166,19 @@
         </div>
 
         <div id="endCard" class="overlay end-overlay" hidden>
-            <div class="overlay-card compact-card">
-                <p class="eyebrow"><i></i> 18 de junho de 1908 · 9h30</p>
-                <h2>O Kasato Maru atracou.</h2>
-                <p class="lede">Os 781 passageiros dormiram a bordo; no dia 19 desceram e seguiram de trem,
-                    pelo Valongo, até a Hospedaria do Brás (D07, V02).</p>
+            <div class="overlay-card compact-card end-card">
+                <p class="eyebrow"><i></i> Depois de 18 de junho</p>
+                <h2>E depois?</h2>
+                <dl class="after">
+                    <dt>19 jun 1908</dt><dd>Um trem especial leva o grupo à hospedaria, em São Paulo.</dd>
+                    <dt>1909</dt><dd>Só 239 dos 781 continuam nas seis fazendas.</dd>
+                    <dt>1945</dt><dd>O Kasato Maru afunda, bombardeado pelos soviéticos.</dd>
+                    <dt>Hoje</dt><dd>Cerca de 2 milhões de descendentes vivem no Brasil.</dd>
+                </dl>
                 <footer class="card-actions">
-                    <button id="endReplay" class="primary-button" type="button">
-                        <span>Assistir de novo</span>
-                        <i aria-hidden="true">↻</i>
-                    </button>
+                    <button type="button" data-history class="primary-button" aria-haspopup="dialog"><span>Ler a história completa</span></button>
+                    <button id="endReplay" class="chapter-open" type="button">Assistir de novo</button>
                     <button type="button" data-chapters class="chapter-open" aria-haspopup="dialog">Ver capítulos</button>
-                    <a class="ghost-link" href="research.md">Ler o dossiê histórico</a>
                 </footer>
             </div>
         </div>
@@ -194,7 +197,7 @@
             <div class="overlay-card intro-card">
                 <p class="eyebrow">18 de junho de 1908 · Porto de Santos</p>
                 <h2>Santos, 1908</h2>
-                <p class="lede">Acompanhe a chegada do <strong>Kasato Maru</strong> com 781 imigrantes japoneses. Um passeio de três minutos pelo porto na época do café.</p>
+                <p class="lede">Um navio japonês entra no porto do café com 781 pessoas a bordo. Entenda por que elas cruzaram o mundo e veja a chegada do <strong>Kasato Maru</strong> como quem estava no cais.</p>
                 <div class="settings-row">
                     <label class="field">
                         <span>Qualidade</span>
@@ -212,24 +215,42 @@
                 </div>
                 <footer class="card-actions">
                     <button id="startButton" class="primary-button" type="button">
-                        <span>Entrar no porto</span>
+                        <span>Começar</span>
                         <i aria-hidden="true">→</i>
                     </button>
-                    <button type="button" data-chapters class="chapter-open" aria-haspopup="dialog">Ver capítulos</button>
+                    <button id="skipButton" type="button" class="chapter-open">Direto ao filme</button>
+                    <button type="button" data-chapters class="chapter-open" aria-haspopup="dialog">Capítulos</button>
                 </footer>
                 <details class="menu-disclosure">
-                    <summary>Sobre a reconstrução e as fontes</summary>
+                    <summary>O que é fato e o que é reconstrução</summary>
                     <ul class="feature-list">
-                        <li>Dossiê histórico com fontes e nível de confiança (<a class="source-link" href="research.md">ler o dossiê</a>)</li>
-                        <li>Mar → estuário → porto vivo → atracação → Valongo → ascensão</li>
-                        <li>Navio com inércia real: 7 nós no canal, freada de ~5 minutos até parar no armazém 14 — o filme corta o tempo entre os planos, como um documentário</li>
-                        <li>Gente com corpo, rosto e roupa de época, movida por captura de movimento de pessoas reais</li>
-                        <li>Relevo real da Baixada e da Serra do Mar, nuvens volumétricas com o sol de 18 de junho às 9h30, estuário que reflete navio e cais</li>
-                        <li>Navio modelado baliza a baliza, armazéns, guindastes a vapor, mulas, sobrados e trem em materiais fotográficos</li>
+                        <li>São fatos documentados: a data, os 781 passageiros, a rota, o contrato, as roupas, as bandeirinhas e o destino de quem veio.</li>
+                        <li>São reconstrução: rostos, gestos, posição de cada pessoa e detalhes do navio que as fotos não mostram.</li>
+                        <li>A hora é disputada. O filme segue a tradição das 9h30; há registros de 11h17 e 17h.</li>
+                        <li>O relevo da serra é real. As pessoas se movem com captura de movimento de gente de verdade.</li>
+                        <li><button type="button" class="text-button" data-history aria-haspopup="dialog">Ler a história completa</button> ou o <a class="source-link" href="research.md">dossiê com fontes</a></li>
                     </ul>
                 </details>
             </div>
         </div>
+
+        <section id="prologue" class="prologue" aria-label="Prólogo: por que um navio japonês" hidden>
+            <div class="pro-map"></div>
+            <div class="pro-panel">
+                <img class="pro-ship" src="vapor.svg" width="620" height="224" alt="" hidden>
+                <div class="pro-body" aria-live="polite">
+                    <p class="pro-when"></p>
+                    <h2 class="pro-title"></h2>
+                    <p class="pro-text"></p>
+                </div>
+                <div class="pro-dots" aria-hidden="true"></div>
+                <div class="pro-actions">
+                    <button type="button" class="dock-btn icon pro-back" aria-label="Voltar">‹</button>
+                    <button type="button" class="primary-button pro-next"><span>Próximo</span><i aria-hidden="true">→</i></button>
+                    <button type="button" class="dock-btn pro-skip">Pular</button>
+                </div>
+            </div>
+        </section>
 
         <dialog id="chapters" class="logbook" aria-labelledby="chapterHeading">
             <button id="closeChapters" type="button" aria-label="Fechar capítulos">×</button>
@@ -239,7 +260,66 @@
                 <img width="620" height="224" src="vapor.svg" alt="O Kasato Maru de perfil">
                 <p>Kōbe · Santos</p>
             </div>
-            <div class="chapter-list" id="chapterList"></div>
+            <div class="chapter-list" id="chapterList">
+                <button type="button" id="openPrologue"><span>00</span><strong>Prólogo</strong><time datetime="PT57S">0:57</time><small>Por que um navio japonês?</small></button>
+            </div>
+        </dialog>
+
+        <dialog id="history" class="logbook history" aria-labelledby="historyHeading">
+            <button id="closeHistory" type="button" aria-label="Fechar a história">×</button>
+            <article>
+                <p class="history-kicker">18 de junho de 1908</p>
+                <h2 id="historyHeading">Por que um navio japonês em Santos?</h2>
+                <p class="history-lede">Porque São Paulo tinha café demais e gente de menos para colher, e o Japão tinha gente procurando trabalho fora. O Kasato Maru foi o primeiro encontro dessas duas urgências.</p>
+
+                <h3>O café sem braços</h3>
+                <p>Até 1888, o café paulista dependia de pessoas escravizadas. Depois da abolição, as fazendas passaram a contar com imigrantes, sobretudo italianos, com viagem paga pelo governo.</p>
+                <p>As notícias de maus-tratos e salário sem pagar chegaram à Itália. Em 26 de março de 1902, o Decreto Prinetti proibiu a emigração com passagem paga para o Brasil. As fazendas precisavam de outra fonte de trabalhadores.</p>
+
+                <h3>Por que o Japão</h3>
+                <p>Brasil e Japão tinham relações desde o tratado de 1895. Na mesma época, Estados Unidos, Canadá e Austrália fechavam as portas aos japoneses. O Brasil virou alternativa.</p>
+                <p>Em 6 de novembro de 1907, o governo paulista assinou com a Companhia Imperial de Emigração, de Ryō Mizuno, a vinda de 3.000 pessoas “a título de ensaio”. O Estado pagava parte da passagem. Outra parte era adiantada pelo fazendeiro e descontada do salário.</p>
+
+                <h3>O navio</h3>
+                <p>Ele foi construído na Inglaterra em 1900, com o nome de Potosí. Vendido à Rússia, virou Kazan e serviu de navio-hospital na guerra contra o Japão. Os japoneses o tomaram em Port Arthur, em 1905, e o rebatizaram de Kasato Maru.</p>
+
+                <h3>A viagem</h3>
+                <dl class="history-dates">
+                    <dt>28 abr</dt><dd>Partida de Kōbe</dd>
+                    <dt>9 e 10 mai</dt><dd>Singapura</dd>
+                    <dt>24 a 27 mai</dt><dd>Avistam Maurício, Reunião e Madagascar</dd>
+                    <dt>2 a 4 jun</dt><dd>Cidade do Cabo</dd>
+                    <dt>15 jun</dt><dd>Festa a bordo</dd>
+                    <dt>18 jun</dt><dd>Santos</dd>
+                    <dt>19 jun</dt><dd>Trem às 7h. Chegada a São Paulo às 13h45</dd>
+                </dl>
+
+                <h3>Quem veio</h3>
+                <p>Eram 781 pessoas em 165 famílias. Só 17 crianças tinham menos de 12 anos. Vieram 324 de Okinawa, 172 de Kagoshima, 107 de Fukushima, 66 de Hiroshima, 49 de Kumamoto e o restante de outras províncias.</p>
+                <p>O jornalista Amândio Sobral escreveu no Correio Paulistano sobre a limpeza do navio e a ordem do grupo. Todos usavam roupa europeia comprada no Japão, e muitos levavam bandeirinhas de seda dos dois países. A Tribuna, de Santos, recebeu o grupo com hostilidade.</p>
+                <p>Era época de festa junina. Segundo as memórias reunidas por Tomoo Handa, houve quem achasse que os balões e os fogos eram em homenagem a eles.</p>
+
+                <h3>O que encontraram</h3>
+                <p>Da Hospedaria de Imigrantes, foram para seis fazendas: Dumont, Guatapará, São Martinho, Floresta, Canaã e Sobrado. Muitos esperavam juntar dinheiro depressa e voltar. O ganho não chegou perto do prometido, e vieram conflitos, greves e fugas à noite.</p>
+                <p>No fim de 1909, só 239 continuavam nas seis fazendas. Outros foram para as ferrovias, para São Paulo, para as docas de Santos e até para a Argentina.</p>
+
+                <h3>O que ficou</h3>
+                <p>O segundo navio, o Ryojun Maru, chegou em 1910. Até 1963, cerca de 242 mil japoneses vieram para o Brasil. Hoje são cerca de 2 milhões de descendentes, a maior comunidade fora do Japão. O 18 de junho é o Dia da Imigração Japonesa.</p>
+                <p>O Kasato Maru foi afundado por aviões soviéticos perto de Kamchatka, em 9 de agosto de 1945.</p>
+
+                <h3>O que o filme inventa</h3>
+                <p>Rostos, gestos e a posição de cada pessoa são reconstrução, e o convés mostra só uma parte dos 781 passageiros. A cidade foi encurtada para caber no quadro.</p>
+                <p>A hora também é disputada. A tradição fala em 9h30, e o filme a segue. A lista do porto registra 11h17. O diário de Mizuno diz que o navio entrou às 9h e encostou às 17h.</p>
+
+                <h3>Fontes</h3>
+                <ul class="history-sources">
+                    <li><a href="https://www.ndl.go.jp/brasil/pt/s2/s2_1.html" target="_blank" rel="noopener">Biblioteca Nacional da Dieta: a primeira leva de imigrantes</a></li>
+                    <li><a href="https://www.ndl.go.jp/brasil/text/t102.html" target="_blank" rel="noopener">Diário de bordo de Ryō Mizuno, 1908 (em japonês)</a></li>
+                    <li><a href="https://revistas.usp.br/rieb/article/view/72055" target="_blank" rel="noopener">Arlinda Rocha Nogueira, “Chegada da primeira leva”, Revista do IEB, USP, 1995</a></li>
+                    <li><a href="https://en.wikipedia.org/wiki/Prinetti_Decree" target="_blank" rel="noopener">Decreto Prinetti, 1902 (em inglês)</a></li>
+                    <li><a href="research.md">Dossiê completo do lab, com grau de certeza por item</a></li>
+                </ul>
+            </article>
         </dialog>
 
         <div id="errorOverlay" class="overlay" hidden>
@@ -260,7 +340,7 @@
 
     <script src="/labs/shared.js?v=20" defer></script>
     <script type="module" src="../shared/gfx/check-webgl.js"></script>
-    <script type="module" src="src/main.js?v=9"></script>
+    <script type="module" src="src/main.js?v=10"></script>
 </body>
 
 </html>

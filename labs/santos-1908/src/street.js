@@ -12,6 +12,7 @@ import { Batch, bar, box, cyl, lathe, P } from './kit.js';
 import { spread } from './shapes.js';
 import { gasLamp } from './lamp.js';
 import { patrol } from './walk.js';
+import { createTalk, glance, idleOf } from './gaze.js';
 import { Frame } from './facade.js';
 import { BLOCKS_X, BLOCKS_Z } from './city.js';
 
@@ -140,37 +141,84 @@ export function createStreets({ ctx, b, group, mats, blocks, sign }) {
 
     // ---------- gente ----------
     const steps = [];
-    const still = [];
+    const talks = [];
     const dye = () => { const k = 0.75 + rnd() * 0.45; return [new THREE.Color(k, k, k * (0.9 + rnd() * 0.15)), new THREE.Color(k * 0.95, k * 0.95, k), new THREE.Color(k, k, k)]; };
-    const TOWN = [['ge1', 'walk'], ['la1', 'stroll'], ['ge2', 'stroll'], ['ba3', 'walk2'], ['bo1', 'walk2'], ['ve1', 'walk'], ['ge1', 'stroll'], ['ba1', 'walk']];
+    const TOWN = [['ge1', 'walk'], ['la1', 'ladywalk'], ['ge2', 'stroll'], ['ba3', 'walk3'], ['bo1', 'walk2'], ['ve1', 'ladywalk'], ['ge1', 'walk3'], ['ba1', 'walk']];
     const n = Math.round(quality.walkers * 0.5);
     for (let i = 0; i < n; i++) {
         const k = near[(i * 5 + 2) % near.length];
         const [type, clip] = TOWN[i % TOWN.length];
-        const who = crowd.add(type, [clip, 'wait1'], { scale: 0.96 + rnd() * 0.08, tint: dye() });
+        const idle = idleOf(type, rnd);
+        const who = crowd.add(type, [clip, idle], { scale: 0.96 + rnd() * 0.08, tint: dye() });
         const x = [64.95, 65.45][i % 2];
         const a = k.z0 + 2 + rnd() * 14;
         const c = k.z1 - 2 - rnd() * 14;
         // um em cada quatro atravessa a rua em diagonal
         const ends = i % 4 === 3 ? [[47.6 + 5 * rnd(), Y, a], [57 + 5 * rnd(), Y, a + 26]] : [[x, Y + KERB, a], [x, Y + KERB, c]];
-        steps.push(patrol(crowd, who, ends[i % 2], ends[1 - (i % 2)], { clip, rest: 4 + rnd() * 7, off: rnd() * 120 }));
+        steps.push(patrol(crowd, who, ends[i % 2], ends[1 - (i % 2)], { clip, idle, rest: 4 + rnd() * 7, off: rnd() * 120 }));
     }
-    const TALK = ['talk1', 'talk2', 'look', 'clasp', 'wait1', 'wait2', 'behind'];
     for (let i = 0; i < Math.round(quality.walkers * 0.14); i++) {
         const spot = i < 6 ? [72.6 + rnd() * 1.4, Y + KERB, [99.5, 142.5][i % 2] + (rnd() - 0.5) * 3] : [64.9 + rnd() * 0.4, Y + KERB, near[(i * 3 + 7) % near.length].z0 + 6 + rnd() * 20];
         const m = 2 + Math.floor(rnd() * 2);
+        const a0 = rnd() * 6.28;
+        const members = [];
         for (let j = 0; j < m; j++) {
-            const a = (j / m) * Math.PI * 2 + rnd();
-            const who = crowd.add(TOWN[Math.floor(rnd() * TOWN.length)][0], [rnd.pick(TALK)], { tint: dye() });
+            const a = a0 + (j / m) * Math.PI * 2 + (rnd() - 0.5) * 0.3;
+            const type = TOWN[Math.floor(rnd() * TOWN.length)][0];
+            const clip = idleOf(type, rnd);
+            const say = rnd.pick(['talk1', 'talk2']);
+            const who = crowd.add(type, [clip, say], { tint: dye() });
             Object.assign(who, { x: spot[0] + Math.sin(a) * 0.45, y: spot[1], z: spot[2] + Math.cos(a) * 0.5, yaw: a + Math.PI });
-            still.push({ who, phase: rnd() * 30 });
+            members.push({ who, clip, say });
+        }
+        talks.push(createTalk(members, rnd() * 50));
+    }
+
+    // largo do Valongo: quem espera, se despede ou só olha o trem sair
+    const watchers = [];
+    const stand = (type, x, z, yaw) => {
+        const clip = idleOf(type, rnd);
+        const who = crowd.add(type, [clip], { scale: 0.97 + rnd() * 0.06, tint: dye() });
+        Object.assign(who, { x, y: x > 64 ? Y + KERB : Y, z, yaw });
+        watchers.push({ who, ph: rnd() * 50 });
+    };
+    const chat = (types, x, z, r) => {
+        const a0 = rnd() * 6.28;
+        talks.push(createTalk(types.map((type, j) => {
+            const a = a0 + (j / types.length) * Math.PI * 2;
+            const clip = idleOf(type, rnd);
+            const say = rnd.pick(['talk1', 'talk2']);
+            const who = crowd.add(type, [clip, say], { scale: 0.97 + rnd() * 0.06, tint: dye() });
+            Object.assign(who, { x: x + Math.sin(a) * r, y: x > 64 ? Y + KERB : Y, z: z + Math.cos(a) * r, yaw: a + Math.PI });
+            return { who, clip, say };
+        }), rnd() * 50));
+    };
+    chat(['ge1', 'la1', 'ge2'], 61.4, 250.6, 0.62);
+    stand('la1', 60.2, 255.6, -0.5);
+    stand('bo1', 59.5, 255.9, -0.5);
+    stand('ge2', 65.1, 241.5, -1.1);
+    if (!low) {
+        chat(['ba1', 'ba5'], 47.6, 259.4, 0.5);
+        chat(['ge2', 've1', 'ba3'], 62.2, 238.4, 0.62);
+        stand('ge1', 61, 255.2, -0.6);
+        stand('ba4', 64.9, 246.4, -1);
+        for (const [type, clip, a, c, off] of [['ge1', 'walk3', [59.4, 218], [60.2, 256], 12], ['la1', 'ladywalk', [62.8, 228], [62.2, 257], 40], ['ba3', 'walk', [57.4, 226], [58.8, 253], 7]]) {
+            const idle = idleOf(type, rnd);
+            const who = crowd.add(type, [clip, idle], { scale: 0.97 + rnd() * 0.06, tint: dye() });
+            steps.push(patrol(crowd, who, [a[0], Y, a[1]], [c[0], Y, c[1]], { clip, idle, rest: 6, off }));
         }
     }
+    const train = { x: LAYOUT.streetX, y: Y + 2.4, z: 270, spread: 10, p: 0.75 };
 
     return {
         update(t) {
+            train.z = 262 - Math.max(0, t - 152) * 1.6;
+            for (const w of watchers) {
+                w.who.time = t + w.ph;
+                glance(w.who, t, w.ph, train, 0.4);
+            }
             for (const f of steps) f(t);
-            for (const s of still) s.who.time = t + s.phase;
+            for (const f of talks) f(t);
         }
     };
 }
