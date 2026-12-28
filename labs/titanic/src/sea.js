@@ -6,11 +6,12 @@
  * Perto da câmera, duas oitavas a mais da mesma malha (3,1 m e 0,83 m) dão as ondas capilares; longe, uma distorção lenta quebra a repetição.
  * Anéis na água (`ripple`): pacote com velocidade de grupo c ≈ 0,75 m/s, amplitude ∝ e^(−0,55 t)/(1 + 0,6 r).
  * Clarão (`uGlowL`): fonte pontual, E = I/d², com o mesmo lóbulo de inclinações do Sol.
+ * Naufrágio: `surge.js` entrega a onda que o casco faz e a espuma que ele deixa; aqui a malha sobe com ela e a água encosta nas duas secções.
  * Esteira de Kelvin: cúspides a arcsen(1/3) = 19,47° e λ = 2πv²/g (a 22 nós, cerca de 82 m).
  */
 import * as THREE from 'three';
-import { tex } from './assets.js';
-import { createWaves } from './waves.js';
+import { tex } from './assets.js?v=7';
+import { createWaves } from './waves.js?v=7';
 
 /** Meia-boca do casco na linha d'água (m) a `s` metros da proa. */
 const HULL = `float sq(float x){ return x*x; }
@@ -25,7 +26,7 @@ const HULL = `float sq(float x){ return x*x; }
         return (hug*smoothstep(-6., 4., s) + arm)*v*v;
     }`;
 
-export function createSea(renderer, scene, sky, { reflect = true, size = 1024, samples = 0, tier = 'high' } = {}) {
+export function createSea(renderer, scene, sky, { reflect = true, size = 1024, samples = 0, tier = 'high', surge = null } = {}) {
     const rt = reflect ? new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, samples, generateMipmaps: true, minFilter: THREE.LinearMipmapNearestFilter, magFilter: THREE.LinearFilter }) : null;
     const waves = createWaves(renderer, { n: tier === 'low' ? 128 : 256, aniso: tier === 'low' ? 2 : tier === 'medium' ? 4 : 8 });
     const C = waves.sizes.length;
@@ -35,7 +36,7 @@ export function createSea(renderer, scene, sky, { reflect = true, size = 1024, s
         uSkyLut: { value: sky.lut }, uSkyR: { value: sky.rough ?? sky.lut }, uSkyE: { value: new THREE.Color() }, uRefF: { value: 400 }, uVis: { value: 15000 },
         uRip: { value: Array.from({ length: 32 }, () => new THREE.Vector4()) }, uRipN: { value: 0 }, uGlowL: { value: new THREE.Vector4() }, uGlowC: { value: new THREE.Color(1, .82, .6) },
         uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color() }, uSpeed: { value: 0 }, uWake: { value: 1 }, uHull: { value: 1 },
-        uLampC: { value: new THREE.Color() }, uBoil: { value: new THREE.Vector4() }, uBerg: { value: new THREE.Vector4(0, 0, 1, 0) }, uNight: { value: 0 }
+        uLampC: { value: new THREE.Color() }, uBerg: { value: new THREE.Vector4(0, 0, 1, 0) }, uNight: { value: 0 }, ...surge.uniforms
     };
     // malha polar centrada na câmera: anéis geométricos, sem costura até o horizonte
     const rings = tier === 'low' ? 190 : 330;
@@ -63,10 +64,11 @@ export function createSea(renderer, scene, sky, { reflect = true, size = 1024, s
     const each = (f) => waves.sizes.map((l, i) => f(l.toFixed(3), i)).join('\n');
     const mat = new THREE.ShaderMaterial({
         uniforms: u,
-        defines: { ...(tier === 'low' ? { LEVE: 1 } : {}), TAPS: tier === 'high' ? '5.' : '3.' },
+        defines: { SG_W: surge.span.toFixed(1), SG_F: surge.near.toFixed(1), SG_C: surge.at, ...(tier === 'low' ? { LEVE: 1 } : {}), TAPS: tier === 'high' ? '5.' : '3.' },
         vertexShader: /* glsl */ `
             uniform vec2 uOff[${C}]; uniform sampler2D uDisp[${C}]; uniform float uSpeed, uHull; varying vec3 vW, vP; varying float vD, vH;
             ${HULL}
+            ${surge.glsl}
             void main(){
                 vec3 q = position + vec3(cameraPosition.x, 0., cameraPosition.z);
                 float d0 = length(position.xz), sp = max(d0*.02, .05); vec3 w = vec3(0.);
@@ -75,14 +77,17 @@ export function createSea(renderer, scene, sky, { reflect = true, size = 1024, s
                 float s = 134.53 - q.z, ax = abs(q.x), near = uHull*step(-4., s)*step(s, 268.)*exp(-max(0., ax - half_(s))*.35);
                 w.xz *= 1. - near; w.y *= 1. - .6*near;
                 float bw = uHull*bow_(s, ax, uSpeed);
-                vec3 p = q + w; p.y += bw; vP = q; vH = w.y + bw; vW = p; vD = length(p - cameraPosition);
+                vec3 p = q + w; p.y += bw; vP = q;
+                if (uSg > 0.) { p += textureLod(uSgW, sgUv(q.xz, SG_W), 0.).xyz; p.y += sgFoam(q.xz).z; }
+                vH = p.y; vW = p; vD = length(p - cameraPosition);
                 gl_Position = projectionMatrix*viewMatrix*vec4(p, 1.);
             }`,
         fragmentShader: /* glsl */ `
-            uniform float uTime, uAmp, uRefOn, uSpeed, uWake, uHull, uNight, uRefF, uVis; uniform int uRipN; uniform vec2 uOff[${C}], uFoamOff; uniform sampler2D uSlope[${C}], uFoamT, uRef, uSkyR; uniform vec3 uSun, uSunC, uSkyE, uLampC, uGlowC; uniform mat4 uRefM; uniform vec4 uBoil, uBerg, uGlowL, uRip[32];
+            uniform float uTime, uAmp, uRefOn, uSpeed, uWake, uHull, uNight, uRefF, uVis; uniform int uRipN; uniform vec2 uOff[${C}], uFoamOff; uniform sampler2D uSlope[${C}], uFoamT, uRef, uSkyR; uniform vec3 uSun, uSunC, uSkyE, uLampC, uGlowC; uniform mat4 uRefM; uniform vec4 uBerg, uGlowL, uRip[32];
             varying vec3 vW, vP; varying float vD, vH;
             vec3 skyL(vec3 d, float lod){ d.y = max(d.y, .004); return textureLod(uSkyR, vec2(atan(d.z, d.x)*.15915494+.5, asin(min(d.y, 1.))*.31830989+.5), lod).rgb; }
             ${HULL}
+            ${surge.glsl}
             vec4 mirror(vec3 R, float reach, float lod){ vec4 q = uRefM*vec4(vW.x + R.x*reach, max(.02, R.y*reach), vW.z + R.z*reach, 1.); vec2 uv = q.xy/q.w; vec2 e = smoothstep(vec2(0.), vec2(.03), uv)*smoothstep(vec2(0.), vec2(.03), 1. - uv); vec4 c = textureLod(uRef, clamp(uv, .001, .999), lod)*e.x*e.y*step(0., q.w); c.rgb = min(c.rgb, vec3(7.)); return c; }
             // probabilidade de uma faceta refletir a luz L, com a variância que os mips esconderam (Cox e Munk)
             float lobe(vec3 L, vec3 V, vec2 sl, float vs){ vec3 Hh = L + V; float hl = length(Hh); Hh /= max(1e-4, hl); vec2 hs = -Hh.xz/max(.02, Hh.y) - sl; float D = exp(-.5*dot(hs, hs)/vs)/(6.2831853*vs), Fh = .02 + .98*pow(1. - max(0., dot(Hh, V)), 5.); return min(D*Fh/(4.*max(.12, V.y)*pow(max(.15, Hh.y), 4.)), 60.); }
@@ -124,9 +129,34 @@ export function createSea(renderer, scene, sky, { reflect = true, size = 1024, s
                     foam += uHull*still*(exp(-d*d/(.05 + .5*uAmp))*(.3 + uAmp)*smoothstep(.3, .75, lap) + exp(-d*1.4)*uAmp*.5);
                     m.x += sign(vW.x)*uHull*still*(-.35*exp(-d*5.) + .05*sin(d*7. - uTime*2.4)*exp(-d*.45)*smoothstep(.2, .7, lap));
                 }
-                // ---- água revolvida em torno do naufrágio
+                // ---- naufrágio: a onda do casco, a espuma que ela carrega e o contato com as duas secções
                 float bo = 0.;
-                if (uBoil.w > 0.) { float bd = length(vW.xz - uBoil.xy)/max(1., uBoil.z); bo = uBoil.w*(1. - smoothstep(.3, 1., bd + (big.g - .5)*.5)); foam += bo*.8; aer += bo*.8; m.z += bo*.03; }
+                if (uSg > 0.) {
+                    vec2 su = sgUv(p, SG_W); vec4 sw = textureLod(uSgW, su, 0.); vec2 st = textureLod(uSgT, su, 0.).xy; float jac = 1. + sw.w, e = 1.4;
+                    vec4 sf = vec4(0.); m.xy += st/max(.45, jac);
+                    if (max(abs(p.x - SG_C.x), abs(p.y - SG_C.y)) < SG_F*.5) {
+                        sf = sgFoam(p);
+                        #ifdef LEVE
+                        m.xy += vec2(sgFoam(p + vec2(e, 0.)).z - sf.z, sgFoam(p + vec2(0., e)).z - sf.z)/e;
+                        #else
+                        m.xy += vec2(sgFoam(p + vec2(e, 0.)).z - sgFoam(p - vec2(e, 0.)).z, sgFoam(p + vec2(0., e)).z - sgFoam(p - vec2(0., e)).z)/(2.*e);
+                        #endif
+                    }
+                    float steep = length(st), brk = smoothstep(.2, .42, steep)*smoothstep(.02, .35, sw.y);
+                    if (sf.x + sf.y + sf.w > .006) {
+                    vec2 run = mix(vec2(1.), vec2(.42, 1.35), 1. - smoothstep(26., 60., abs(uSgAct.w)));                            // na batida a espuma escorre de través, com a onda: fios em vez de manchas
+                    float isle = textureGrad(uFoamT, fp*run/71. + .13, gx*run/71., gy*run/71.).g*.55 + textureGrad(uFoamT, (fp*run).yx/19. + uTime*.0016, (gx*run).yx/19., (gy*run).yx/19.).g*.45;          // a mancha se rasga em ilhas e canais: só água batida agora fica branca por inteiro
+                    float fresh = 1. - exp(-sf.w*1.8); foam += (1. - exp(-sf.x/(1. + sf.x*.3)*mix(mix(.2, 1.8, smoothstep(.3, .72, isle)), 1.9, fresh)))*mix(.76, 1., fresh); aer += 1. - exp(-sf.y); bo = clamp(sf.y*.7 + sf.x*.3, 0., 1.); m.z += bo*.012;
+                    }
+                    foam += brk*.55*smoothstep(.35, .7, big.b + .25);
+                    // linha d'água: menisco, marola que lambe a chapa e fio de espuma interrompido
+                    float d = 99.; if (uSecOn.x > 0.) d = min(d, secD(0, vW)); if (uSecOn.y > 0.) d = min(d, secD(1, vW));
+                    if (d < 16.) {
+                        // o fio de espuma tem largura, falhas e franjas próprias: três escalas de ruído, nenhuma alinhada ao casco
+                        float n1 = texture2D(uFoamT, fp/37. + uTime*.0021).g, n2 = texture2D(uFoamT, fp.yx/11.3 - uTime*.0043).g, n3 = texture2D(uFoamT, fp/3.9 + uTime*.011).g, wd = .25 + 2.6*n1*n1 + 1.1*uSgAct.z;
+                        foam += uSgAct.y*(exp(-d*d/(wd*wd))*smoothstep(.34, .72, n1*.45 + n2*.35 + n3*.3) + exp(-d/(1.2 + 3.*n1))*(.12 + .4*uSgAct.z)*n2); aer += uSgAct.y*exp(-d*.4)*(.2 + .4*uSgAct.z);
+                    }
+                }
                 float ice = uBerg.w > 0. ? uBerg.w*exp(-max(0., length((vW.xz - uBerg.xy)/uBerg.z) - .82)*5.) : 0.;
                 // ---- anéis de remos, corpos e destroços
                 if (uRipN > 0 && vD < 240.) for (int i = 0; i < 32; i++) {
@@ -174,7 +204,7 @@ export function createSea(renderer, scene, sky, { reflect = true, size = 1024, s
                 vec3 c = body*(1. - F) + col*F;
                 float vs = max(.00022, var*.5);
                 if (uSun.y > .001) c += uSunC*min(18., lobe(uSun, V, sl, vs)*.7)*(1. - hide);
-                float lit = max(.25, dot(N, uSun)); vec3 El = uSkyE*.8 + uSunC*lit*.3*max(0., sign(uSun.y));
+                float lit = max(.25, dot(N, uSun)); vec3 El = uSkyE*.8 + uSunC*lit*.3*max(0., sign(uSun.y)) + uStar*.318*max(.3, dot(N, uStarD));
                 if (uGlowL.w > 0.) { vec3 G = uGlowL.xyz - vW; float g2 = dot(G, G); vec3 Lg = G/sqrt(g2), I = uGlowC*uGlowL.w/(g2 + 4.); c += I*(lobe(Lg, V, sl, max(vs, .0008)) + vec3(.004, .012, .016)*max(0., Lg.y)); El += I*.3*max(.2, dot(N, Lg)); }
                 // ---- espuma: a cobertura escolhe quanto da renda aparece
                 if (foam > .015) {
@@ -255,7 +285,7 @@ export function createSea(renderer, scene, sky, { reflect = true, size = 1024, s
         for (let i = u.uAmp.value < .3 ? 1 : 0; i < 2; i++) { waves.sample(qx, qz, u.uOff.value, wv); qx = x - wv.x; qz = z - wv.z; }
         waves.sample(qx, qz, u.uOff.value, wv);
         const s = 134.53 - z, ax = Math.abs(x), near = s > -4 && s < 268 ? u.uHull.value * Math.exp(-Math.max(0, ax - half_(s)) * .35) : 0;
-        const d = Math.hypot(x - eye.x, z - eye.z), y = wv.y * (1 - .6 * near) * (1 - smooth(L * .6, L * 2.4, d)) + u.uHull.value * bow_(s, ax, u.uSpeed.value);
+        const d = Math.hypot(x - eye.x, z - eye.z), y = surge.surge(x, z) + wv.y * (1 - .6 * near) * (1 - smooth(L * .6, L * 2.4, d)) + u.uHull.value * bow_(s, ax, u.uSpeed.value);
         if (out) { const e = 1.5; out.set((heightAt(x - e, z) - heightAt(x + e, z)) / (2 * e), 1, (heightAt(x, z - e) - heightAt(x, z + e)) / (2 * e)).normalize(); }
         return y;
     }
@@ -275,6 +305,7 @@ export function createSea(renderer, scene, sky, { reflect = true, size = 1024, s
 
     function renderReflection(camera, hide) {
         simulate();
+        surge.render();
         sectors(camera);
         u.uRefF.value = rt ? rt.height * .5 * camera.projectionMatrix.elements[5] : 0;
         if (!rt || camera.position.y < .1) { u.uRefOn.value = 0; return; }
@@ -322,5 +353,5 @@ export function createSea(renderer, scene, sky, { reflect = true, size = 1024, s
     const glslUniforms = { uOff: u.uOff, uDisp: u.uDisp };
 
     // o espelho borra na vertical, então basta meia altura
-    return { mesh, uniforms: u, renderReflection, waves, heightAt, ripple, glsl, glslUniforms, setSize(w, h, k = .5) { rt?.setSize(Math.max(2, w * k | 0), Math.max(2, h * k * .62 | 0)); }, dispose() { rt?.dispose(); waves.dispose(); geo.dispose(); mat.dispose(); } };
+    return { mesh, uniforms: u, renderReflection, waves, heightAt, surge: surge.surge, ripple, glsl, glslUniforms, setSize(w, h, k = .5) { rt?.setSize(Math.max(2, w * k | 0), Math.max(2, h * k * .62 | 0)); }, dispose() { rt?.dispose(); waves.dispose(); geo.dispose(); mat.dispose(); } };
 }

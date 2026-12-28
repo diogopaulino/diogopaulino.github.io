@@ -14,8 +14,8 @@
  * Assim, saltar no tempo, voltar ou acelerar dá sempre o mesmo resultado.
  */
 import * as THREE from 'three';
-import { chipMaterial } from './ice.js';
-import { tex } from './assets.js';
+import { chipMaterial } from './ice.js?v=7';
+import { tex } from './assets.js?v=7';
 
 const MID = 134.53;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));

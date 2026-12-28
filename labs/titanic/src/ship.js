@@ -10,11 +10,11 @@
  * A queda das chaminés 1 e 2 é uma rotação no vertex shader em torno da base de cada uma.
  */
 import * as THREE from 'three';
-import { loadGLB, loadImage, tex, BICUBIC } from './assets.js';
-import { BOATS, STATION, boatStation, T_HIT, breakPose, attitude, T_BREAK, power, keys, at } from './history.js';
-import { createGrid, pushTriangles } from './collide.js';
+import { loadGLB, loadImage, tex, BICUBIC } from './assets.js?v=7';
+import { MID, BOATS, STATION, boatStation, T_HIT, breakPose, attitude, T_BREAK, power, at } from './history.js?v=7';
+import { createGrid, pushTriangles } from './collide.js?v=7';
 
-export const MID = 134.53;
+export { MID };
 export const HINGE = new THREE.Vector3(0, -10.4, MID - 141);
 const FUNNEL_Z = [75, 111.4, 148.3, 182.8].map((s) => MID - s);
 const RAD = Math.PI / 180;
@@ -23,7 +23,7 @@ const LM = new Set(['deck', 'white', 'roof', 'hull_white', 'buff']);
 const TABLE = {
     hull_black: { c: 0x101114, r: 1, n: ['shell_n', 9.144, .9], rm: ['shell_r', 9.144] }, hull_red: { c: 0x5a1f1a, r: .7, n: ['shell_n', 9.144, .9] }, hull_white: { c: 0xf0ece2, r: .48, n: ['shell_n', 9.144, .7] },
     gold: { c: 0xd8a33f, r: .32, m: .7 }, white: { c: 0xf1ede3, r: .5, n: ['house_n', 4.4, .7] }, deck: { c: 0xffffff, r: .82, t: ['planks_d', 2.03], n: ['planks_n', 2.03, .8] },
-    roof: { c: 0xb9b3a4, r: .85 }, buff: { c: 0xc58b48, r: .52, n: ['shell_n', 9.144, .5] }, soot: { c: 0x0d0d0f, r: .8, n: ['shell_n', 9.144, .5] }, void: { c: 0x020203, r: 1 }, wire: { c: 0x15161a, r: .6, m: .3 }, rail: { c: 0xeae7de, r: .45 }
+    roof: { c: 0xb9b3a4, r: .85 }, buff: { c: 0xc58b48, r: .52, n: ['shell_n', 9.144, .5] }, soot: { c: 0x0d0d0f, r: .8, n: ['shell_n', 9.144, .5] }, void: { c: 0x020203, r: 1 }, pit: { c: 0x020203, r: 1 }, wire: { c: 0x15161a, r: .6, m: .3 }, rail: { c: 0xeae7de, r: .45 }
 };
 const ZONES = [0, 57, 105, 141, 176, 211, 270];         // trechos das ferragens de perto, em s
 const PROTO = /^(boat|cutter|collapsible|davit_base|davit_arm)_(\d)$/;
@@ -36,28 +36,59 @@ float brk(vec3 p){ float d = floor((p.y + 20.)/2.7), h = fract(sin(d*127.1)*4375
     return p.z - (${HINGE.z.toFixed(2)}) + (h - .5)*3.4 + 1.7*tri(p.y*.19 + p.x*.031) + 1.1*tri(p.y*.83 + p.x*.17) + .5*tri(p.x*.47 - p.y*.6) + .22*tri(p.y*3.1 + p.x*2.7) - 1.6; }
 `;
 const FALL = /* glsl */ `
-vec3 fallF(vec3 p, float fz, float a){
-    if (a <= 0. || p.y < 19.4 || abs(p.x) > 5.2 || abs(p.z-fz+(p.y-19.4)*.12) > 6.4) return p;
-    vec3 o = vec3(0., 19.6, fz); vec3 q = p - o; float c = cos(a), s = sin(a);
-    vec3 d = normalize(vec3(-.55, 0., .83));                    // tomba para vante e boreste
-    float u = dot(q, d); vec3 l = q - d*u;
-    return o + l + d*(u*c + q.y*s) + vec3(0., -q.y + q.y*c - u*s, 0.) - vec3(0., max(0., a-1.2)*46., 0.);
-}
+uniform mat4 uFunnel[2];
+// o tubo inteiro (TUBE = 1) e o que está preso nele; a base no convés e as antenas ficam
+bool funnel(vec3 p, float fz){ return p.y > (TUBE == 1 ? 18.2 : 19.5) && p.y < 44.5 && abs(p.x) < 3.3 && abs(p.z - fz + (p.y - 19.4)*.12) < 4.9; }
+mat4 fallen(vec3 p){ return uFall.x > 0. && funnel(p, ${FUNNEL_Z[0].toFixed(2)}) ? uFunnel[0] : uFall.y > 0. && funnel(p, ${FUNNEL_Z[1].toFixed(2)}) ? uFunnel[1] : mat4(1.); }
 `;
+
+/**
+ * Chaminés 1 e 2. Os estais arrebentam e o tubo tomba para vante e boreste em volta da beira da base: pêndulo invertido que sai do repouso,
+ *   φ = 4·atan(tg(π/8)·e^(k(T − hit))),  k = √(3g/2L) ≈ 0,82/s   (φ = 90° em `hit`, a hora em que bate).
+ * Deitado, apoia na quina do teto e na borda, escorrega de comprido ladeira abaixo, vira por cima da borda quando o meio passa dela e afunda por fora.
+ * Distâncias `u` ao longo da queda, a partir do eixo da base: teto = quina do teto, rim = borda por onde sai; a = aceleração no convés molhado, m/s².
+ */
+export const FUNNELS = [{ hit: at(15, 2, 15, 29.5), z: FUNNEL_Z[0], roof: 11, rim: 24.1, a: .9 }, { hit: at(15, 2, 17, 14), z: FUNNEL_Z[1], roof: 14, rim: 29.7, a: 1.3 }];
+const TOPPLE = { d: new THREE.Vector3(-.5524, 0, .8336), k: new THREE.Vector3(.8336, 0, .5524), g: new THREE.Vector3(), h: new THREE.Vector3(), t: new THREE.Matrix4(), foot: 3.75, y: 21.3, rake: .1 };
+/** Matriz (referencial do navio) que leva a chaminé i da posição em pé à de T. Devolve false enquanto ela está em pé. */
+export function funnelPose(T, i, m) {
+    const f = FUNNELS[i]; const { d, k, g, h, foot, y, rake } = TOPPLE; const t = T - f.hit;
+    m.identity(); if (t < -8.5) return false;
+    const rest = Math.atan((y - 19.1) / (f.rim - f.roof));
+    h.set(0, y, f.z - (y - 19.4) * .12).addScaledVector(d, foot);              // quina da base em volta da qual ela tomba
+    let a = 4 * Math.atan(.41421 * Math.exp(.82 * t)); let x = foot; let up = y;
+    if (a > Math.PI / 2 + rake) {
+        // já deitada: a geratriz de baixo passa pela quina do teto e pela borda
+        const s0 = t - .084; const lie = rest * (1 - Math.exp(-s0 * 5) * Math.cos(s0 * 9));
+        const far = (f.rim - foot) / Math.cos(rest); const u = Math.max(0, s0 - .5); const top = 4.6; const u1 = (top - .8) / f.a;
+        const s = u < u1 ? .8 * u + f.a * u * u / 2 : .8 * u1 + f.a * u1 * u1 / 2 + top * (u - u1);
+        const tip = lie + (1.12 - rest) * smooth(far - 12, far + 2, s); const left = far - s;
+        x = f.rim - left * Math.cos(tip) + (far - f.rim + foot) * Math.exp(-s0 * 5); up = 19.1 + left * Math.sin(tip) + (f.rim - f.roof) * (Math.tan(rest) - Math.tan(lie)); a = Math.PI / 2 + rake + tip;
+    }
+    m.makeRotationAxis(k, a).multiply(TOPPLE.t.makeTranslation(-h.x, -h.y, -h.z));
+    g.copy(h).addScaledVector(d, x - foot); g.y = up;
+    m.premultiply(TOPPLE.t.makeTranslation(g.x, g.y, g.z));
+    return true;
+}
 
 /** Cabos e corrimãos nunca ficam mais finos que ~1,3 px: a malha engorda ao longo da normal e a opacidade compensa. */
 const THIN = { wire: .02, rail: .03 };
 
-function patch(m, u, { lm = false, thin = 0, kind = '' } = {}) {
+/** `fall`: 0 = não acompanha as chaminés que caem, 1 = peça presa nelas, 2 = o tubo. */
+function patch(m, u, { lm = false, thin = 0, kind = '', fall = 0 } = {}) {
     m.onBeforeCompile = (s) => {
         Object.assign(s.uniforms, u);
-        s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${HEAD}\n${FALL}`)
+        s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${HEAD}${fall ? `\n#define TUBE ${fall - 1}${FALL}` : ''}`)
+            .replace('#include <beginnormal_vertex>', !fall ? '#include <beginnormal_vertex>' : `#include <beginnormal_vertex>
+                #ifndef USE_INSTANCING
+                    if (uFall.x > 0.) objectNormal = normalize(mat3(uInv)*mat3(fallen((uLocal*vec4(position, 1.)).xyz))*mat3(uLocal)*objectNormal);
+                #endif`)
             .replace('#include <begin_vertex>', `#include <begin_vertex>
                 #ifdef USE_INSTANCING
                     vShip = (uLocal*instanceMatrix*vec4(position, 1.)).xyz;
                 #else
                     vShip = (uLocal*vec4(position, 1.)).xyz;
-                    if (uFall.x > 0.) transformed += (uInv*vec4(fallF(fallF(vShip, ${FUNNEL_Z[0].toFixed(2)}, uFall.x), ${FUNNEL_Z[1].toFixed(2)}, uFall.y) - vShip, 0.)).xyz;
+                    ${fall ? 'if (uFall.x > 0.) transformed += (uInv*vec4((fallen(vShip)*vec4(vShip, 1.)).xyz - vShip, 0.)).xyz;' : ''}
                 #endif${kind === 'flag' ? `
                 { float d = uv1.x, w = uTime*(5. + uv1.y*.3) - d*3.1 + uv1.y; float k = (uWind.x*.5 + .5)*d*uInv[0].x; transformed.x += (sin(w)*.16 + sin(w*1.7 + position.y*9.)*.05 + uWind.y*.7)*k; transformed.y += (cos(w*.8)*.035 - .5*(1. - uWind.x))*k; transformed.z += .75*(1. - uWind.x)*k; }` : ''}`)
             .replace('#include <project_vertex>', thin ? `
@@ -90,9 +121,48 @@ function patch(m, u, { lm = false, thin = 0, kind = '' } = {}) {
                 irradiance += uLamp*uPower*vec3(1.,.72,.42)*.10*smoothstep(3.,12.,vShip.y)*smoothstep(30.,20.,vShip.y);`);
         }
     };
-    m.customProgramCacheKey = () => `ship${lm ? 1 : 0}${kind}${thin}`;
+    m.customProgramCacheKey = () => `ship${lm ? 1 : 0}${kind}${thin}${fall}`;
     return m;
 }
+
+const P = { q: new THREE.Quaternion(), e: new THREE.Euler(), v: new THREE.Vector3(), h: new THREE.Vector3(), b: new THREE.Vector3(), one: new THREE.Vector3(1, 1, 1) };
+/** Quilha da dobradiça parada em `hinge`; list + = boreste (bombordo, x > 0, sobe). */
+function sectionPose(m, trim, list, yaw, hinge) {
+    P.q.setFromEuler(P.e.set(trim * RAD, yaw * RAD, list * RAD, 'YXZ'));
+    return m.compose(P.v.copy(HINGE).applyQuaternion(P.q).negate().add(hinge), P.q, P.one);
+}
+export const createHullPose = () => ({ whole: new THREE.Matrix4(), bow: new THREE.Matrix4(), stern: new THREE.Matrix4(), broken: false });
+/**
+ * Matrizes navio → mundo do casco inteiro, da proa e da popa em qualquer T, sem tocar na cena. Escreve em `o` e o devolve.
+ * Antes da quebra, bow e stern repetem whole; depois dela, whole fica na pose de T_BREAK.
+ */
+export function hullPose(T, o = createHullPose()) {
+    o.broken = T >= T_BREAK;
+    const a = attitude(Math.min(T, T_BREAK));
+    P.q.setFromEuler(P.e.set(a.trim * RAD, 0, a.list * RAD, 'XZY'));
+    o.whole.compose(P.v.set(0, a.heave, 0), P.q, P.one);
+    if (!o.broken) { o.bow.copy(o.whole); o.stern.copy(o.whole); return o; }
+    const p = breakPose(T - T_BREAK);
+    P.h.copy(HINGE).applyMatrix4(o.whole);
+    sectionPose(o.bow, p.bow.trim, a.list, 0, P.b.set(P.h.x, P.h.y - p.bow.drop, P.h.z + p.bow.drop * .25));
+    sectionPose(o.stern, p.stern.trim, p.stern.list, p.stern.yaw, P.b.set(P.h.x, P.h.y - p.stern.drop, P.h.z));
+    return o;
+}
+
+/**
+ * Embarque. O bote sai dos calços, passa por cima da borda (150 s) e é arriado até o verdugo ficar 42 cm acima do convés (45 s);
+ * aí começa a entrar gente. Quanto mais cheio, mais cedo: 5 a 12 min antes do lançamento. `open` = hora em que se pode entrar.
+ */
+const loading = (b) => { const open = b.t - Math.max(300, Math.min(720, 120 + 10 * b.people)); return { open, pre: open - 200 }; };
+const LEVEL = .42;
+const GAP = .385;                                    // vão entre o costado e o bote com o navio a prumo; bote pendurado se afasta quando o casco aderna para o lado dele
+const DECK = 18.36;
+/** Quem segura as talhas: distância até a beira do convés e até o meio do bote, em metros. */
+export const FALLS = { x: [2.45, 3.4, 4.35], z: 3.46, hand: .44, lift: 1.2 };
+/** Ponta do turco (a partir da beira do convés, y sobre o convés) com o braço rolado de `a` radianos. */
+const tipX = (a) => -1.05 + .55 * a - Math.cos(a) + 2.2 * Math.sin(a);
+const tipY = (a) => .74 + Math.sin(a) + 2.2 * Math.cos(a);
+const smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 /** Recolhimento pelo Carpathia: 2 às 04:10, 12 por último às 08:30; os demais, estimativa. Os de A e B passam para outros botes. */
 export const RESCUE = { x: 330, z: -60 };
@@ -139,11 +209,11 @@ export async function createShip() {
     };
     add(root);
 
-    const shared = { uPixel: { value: .001 }, uGlow: { value: 1 }, uPower: { value: 1 }, uLamp: { value: 1 }, uLight: { value: light }, uFall: { value: new THREE.Vector4() }, uTime: { value: 0 }, uWind: { value: new THREE.Vector2(1, 0) } };
+    const shared = { uPixel: { value: .001 }, uGlow: { value: 1 }, uPower: { value: 1 }, uLamp: { value: 1 }, uLight: { value: light }, uFall: { value: new THREE.Vector4() }, uFunnel: { value: [new THREE.Matrix4(), new THREE.Matrix4()] }, uTime: { value: 0 }, uWind: { value: new THREE.Vector2(1, 0) } };
     const makeMat = (name, side, local, uv1 = false) => {
         const u = { ...shared, uSide: { value: side }, uLocal: { value: local }, uInv: { value: local.clone().invert() } };
         if (name === 'glass') return patch(new THREE.MeshStandardMaterial({ color: 0x0a0d12, roughness: .07, vertexColors: true, side: THREE.DoubleSide }), u, { kind: 'glass' });
-        if (name === 'fit') return patch(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), u, { kind: 'fit' });
+        if (name === 'fit') return patch(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), u, { kind: 'fit', fall: 1 });
         if (name === 'flag') return patch(new THREE.MeshLambertMaterial({ map: tex('flags_d', 1, true), side: THREE.DoubleSide }), u, { kind: 'flag' });
         const d = TABLE[name] ?? { c: 0x888888, r: .6 };
         const lm = uv1 && LM.has(name);
@@ -154,8 +224,22 @@ export async function createShip() {
         if (lm) m.lightMap = light;
         const thin = THIN[name] ?? 0;
         if (thin) { m.transparent = true; m.side = THREE.FrontSide; }
-        return patch(m, u, { lm, thin });
+        return patch(m, u, { lm, thin, fall: ['buff', 'soot', 'void'].includes(name) ? 2 : name === 'wire' || name === 'rail' ? 1 : 0 });
     };
+
+    // estais das chaminés 1 e 2 vão para o fim do índice: arrebentam junto com ela e deixam de ser desenhados
+    let rig = null;
+    function guys(p) {
+        if (rig) return;
+        const g = p.geometry; const v = new THREE.Vector3(); const o = [[], [], []];
+        for (let t = 0; t < g.index.count; t += 3) {
+            let k = 0;
+            for (let j = 0; j < 3; j++) { v.fromBufferAttribute(g.attributes.position, g.index.getX(t + j)).applyMatrix4(p.matrix); if (v.y > 30 && v.y < 44.5 && Math.abs(v.x) < 4) for (const i of [0, 1]) if (Math.abs(v.z - FUNNEL_Z[i] + (v.y - 19.4) * .12) < 6) k = 2 - i; }
+            for (let j = 0; j < 3; j++) o[k].push(g.index.getX(t + j));
+        }
+        g.setIndex(o.flat()); rig = { g, n: [g.index.count, o[0].length + o[1].length, o[0].length] };
+    }
+    const stays = (k) => { if (rig && rig.g.drawRange.count !== rig.n[k]) rig.g.setDrawRange(0, rig.n[k]); };
 
     const zoned = [];                                 // malhas que trocam de nível: [malha, trecho, nível, lado]
     function place(g, list, side) {
@@ -167,7 +251,7 @@ export async function createShip() {
             m.name = p.node;
             m.matrixAutoUpdate = false;
             m.matrix.copy(p.matrix);
-            if (p.name === 'flag') inset(m.geometry);
+            if (p.name === 'flag') inset(m.geometry); else if (p.name === 'wire') guys(p);
             m.castShadow = !['glass', 'wire', 'rail', 'void', 'flag'].includes(p.name) && p.node !== 'fract';
             m.receiveShadow = p.name !== 'glass';
             m.frustumCulled = z >= 0 && !side;
@@ -180,6 +264,9 @@ export async function createShip() {
     const group = new THREE.Group();                 // atitude do casco intacto
     const whole = assemble(0);
     group.add(whole);
+    // boca do duto que fica aberta no teto quando a chaminé cai
+    const pit = makeMat('pit', 0, new THREE.Matrix4());
+    const pits = FUNNELS.map((f) => { const m = new THREE.Mesh(new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2).scale(2.85, 1, 4), pit); m.position.set(0, 21.47, f.z - .25); m.visible = false; group.add(m); return m; });
     let bow = null;
     let stern = null;
 
@@ -207,6 +294,7 @@ export async function createShip() {
     const fittings = [];
     const half = (s) => 14.05 - (s > 190 ? (s - 190) * .02 : 0) - (s < 72 ? (72 - s) * .05 : 0);
     const boats = [];
+    const ROPES = 12;                                 // trechos de cabo por bote: seis em cada talha
     const lidMat = new THREE.MeshBasicMaterial({ colorWrite: false });
     const lids = { boat: lidGeometry(4.5, 1.3, .82), cutter: lidGeometry(3.8, 1.02, .7), collapsible: lidGeometry(4.1, 1.12, .5) };
     for (const b of BOATS) {
@@ -218,7 +306,7 @@ export async function createShip() {
         const roofed = b.n === 'A' || b.n === 'B';
         const home = roofed ? new THREE.Vector3(b.side * 4.75, 21.12, MID - 70) : col ? new THREE.Vector3(b.side * 10.6, 18.6, MID - s) : new THREE.Vector3(b.side * (half(s) - (cut ? -.2 : 1.7)), 18.36 + (cut ? 1.2 : .75), MID - s);
         g.position.copy(home);
-        const falls = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3)), new THREE.LineBasicMaterial({ color: 0x4a412c }));
+        const falls = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(ROPES * 6), 3)), new THREE.LineBasicMaterial({ color: 0x4a412c }));
         falls.frustumCulled = false;
         falls.visible = false;
         group.add(falls);
@@ -227,13 +315,16 @@ export async function createShip() {
         lid.renderOrder = 4;
         lid.visible = false;
         g.add(lid);
-        boats.push({ ...b, g, lid, home, s, col, roofed, cut, falls, pick: PICKUP[b.n], load: 0, half: half(s), arms: null, out: new THREE.Vector3(), heading: 0, rowing: 0, afloat: false });
+        const beam = cut ? 1.09 : col ? 1.22 : 1.385;
+        let a0 = 0; let a1 = 1.6;                                            // ângulo do turco que põe o meio do bote a `reach` da beira
+        for (let i = 0; i < 24; i++) { const a = (a0 + a1) / 2; if (tipX(a) < beam + GAP) a0 = a; else a1 = a; }
+        boats.push({ ...b, ...loading(b), g, lid, home, s, col, roofed, cut, falls, beam, depth: cut ? .96 : col ? .55 : 1.22, hook: (cut ? 7.68 : col ? 8.36 : 9.14) * .4, reach: beam + GAP, swing: a0, pick: PICKUP[b.n], load: 0, half: half(s), touch: null, tilt: 0, tiltV: 0, kick: 0, heading: 0, rowing: 0, afloat: false });
     }
     // turcos Welin: base e braço instanciados por seção (vante e ré se separam na quebra) e por nível
     const davits = {};
     for (const n of Object.keys(STATION)) for (const side of [1, -1]) for (const dz of [-3.9, 3.9]) {
         const sec = bySection(STATION[n]);
-        fittings.push({ side, sec, i: (davits[sec] ??= { n: 0, meshes: [], g: new THREE.Group() }).n++, x: side * (half(STATION[n]) - .75), z: MID - STATION[n] + dz, sw: -1, boat: boats.find((x) => x.n === (side < 0 ? n : String(+n + 1))) });
+        fittings.push({ side, sec, i: (davits[sec] ??= { n: 0, meshes: [], g: new THREE.Group() }).n++, x: side * (half(STATION[n]) - .75), z: MID - STATION[n] + dz, sw: -1, boat: boats.find((x) => x.n === (side < 0 ? n : String(+n + 1))), then: n === '1' ? boats.find((x) => x.n === (side < 0 ? 'C' : 'D')) : null });
     }
     const dm = new THREE.Matrix4();
     const dr = new THREE.Matrix4();
@@ -252,11 +343,10 @@ export async function createShip() {
     }
     hang(1);
     for (const d of Object.values(davits)) group.add(d.g);
-    /** Braço do turco: rola sobre a cremalheira (,55 m por radiano) de recolhido (0) a todo para fora (1,12 rad). */
-    function swing(f, sw) {
-        if (Math.abs(sw - f.sw) < .002) return;
-        f.sw = sw;
-        const a = 1.12 * sw;
+    /** Braço do turco: rola sobre a cremalheira (,55 m por radiano) de recolhido (0) até `a` radianos para fora. */
+    function swing(f, a) {
+        if (Math.abs(a - f.sw) < .002) return;
+        f.sw = a;
         for (const m of davits[f.sec].meshes) {
             dm.makeTranslation(f.x, 18.36, f.z).multiply(dr.makeScale(f.side, 1, 1));
             if (m.userData.k === 'davit_arm') dm.multiply(dr.makeTranslation(-.3 + .55 * a, .74, 0)).multiply(dr.makeRotationZ(-a)).multiply(dr.makeTranslation(0, -.74, 0));
@@ -266,108 +356,114 @@ export async function createShip() {
     }
 
     const tmp = new THREE.Vector3();
-    const q = new THREE.Quaternion();
-    const e = new THREE.Euler();
-
-    /** Aplica trim/adernamento em torno do centro e devolve a matriz. */
-    function poseWhole(T) {
-        const a = attitude(T);
-        group.rotation.set(a.trim * RAD, 0, -a.list * RAD, 'XZY');
-        group.position.set(0, a.heave, 0);
-        group.updateMatrixWorld(true);
-        return a;
-    }
-
-    function setSection(g, trim, list, yaw, hinge) {
-        e.set(trim * RAD, yaw * RAD, -list * RAD, 'YXZ');
-        q.setFromEuler(e);
-        g.quaternion.copy(q);
-        tmp.copy(HINGE).applyQuaternion(q);
-        g.position.copy(hinge).sub(tmp);
-        g.updateMatrixWorld(true);
-    }
-    const hinge0 = new THREE.Vector3();
-    const hb = new THREE.Vector3();
+    const pose = createHullPose();
+    const unit = new THREE.Vector3();
+    const put = (g, m) => { m.decompose(g.position, g.quaternion, unit); g.updateMatrixWorld(true); };
 
     function update(T, dt, st = T) {
-        const broken = T >= T_BREAK;
+        const { broken } = hullPose(T, pose);
         shared.uPower.value = power(T);
         const f = shared.uFall.value;
-        f.x = keys([[at(15, 2, 15, 20), 0], [at(15, 2, 15, 26), .5], [at(15, 2, 15, 30), 1.35], [at(15, 2, 15, 38), 2.4]], T);
-        f.y = keys([[at(15, 2, 17, 5), 0], [at(15, 2, 17, 10), .5], [at(15, 2, 17, 14), 1.35], [at(15, 2, 17, 22), 2.4]], T);
+        f.x = funnelPose(T, 0, shared.uFunnel.value[0]) ? 1 : 0; f.y = funnelPose(T, 1, shared.uFunnel.value[1]) ? 1 : 0;
+        stays(f.x + f.y);
         if (!broken) {
             whole.visible = true;
             if (bow) bow.visible = stern.visible = false;
-            poseWhole(T);
+            put(group, pose.whole);
         } else {
-            poseWhole(T_BREAK);
-            hinge0.copy(HINGE).applyMatrix4(group.matrixWorld);
+            put(group, pose.whole);
             if (!bow) {
                 bow = assemble(1);
                 stern = assemble(-1);
                 api.scene.add(bow, stern);
             }
             whole.visible = false;
-            const p = breakPose(T - T_BREAK);
-            const a = attitude(T_BREAK);
-            setSection(bow, p.bow.trim, a.list, 0, hb.copy(hinge0).setY(hinge0.y - p.bow.drop).setZ(hinge0.z + p.bow.drop * .25));
-            setSection(stern, p.stern.trim, p.stern.list, p.stern.yaw, hb.copy(hinge0).setY(hinge0.y - p.stern.drop));
+            put(bow, pose.bow); put(stern, pose.stern);
             bow.visible = T - T_BREAK < 50;
             stern.visible = T - T_BREAK < 124;
         }
         shared.uTime.value += dt;
         for (const [sec, d] of Object.entries(davits)) { const parent = broken ? (sec === 'bow' ? bow : stern) : group; if (d.g.parent !== parent) parent.add(d.g); }
-        for (const f of fittings) { const sw = Math.min(1, Math.max(0, (T - (f.boat.t - 420)) / 150)); swing(f, sw * sw * (3 - 2 * sw)); }
+        for (let i = 0; i < 2; i++) { const parent = broken ? bow : group; pits[i].visible = T > FUNNELS[i].hit - 2; if (pits[i].parent !== parent) parent.add(pits[i]); }
+        // os turcos dos botes 1 e 2 voltam para dentro e servem os desmontáveis C e D
+        for (const f of fittings) { const o = (b) => b.swing * smooth(b.pre, b.pre + 150, T); swing(f, f.then && T > f.then.pre - 160 ? f.boat.swing * (1 - smooth(f.then.pre - 160, f.then.pre - 20, T)) + o(f.then) : o(f.boat)); }
         updateBoats(T, st, broken);
         for (const b of boats) b.g.updateMatrixWorld(true);                   // quem está sentado neles usa a matriz neste mesmo quadro
     }
 
-    const world = new THREE.Vector3();
     const up = new THREE.Vector3();
     /** Calado do bote: a origem do modelo é a quilha, e cada pessoa a bordo afunda o casco um pouco. */
     const draft = (b) => (b.n === 'A' ? -.42 : b.n === 'B' ? .34 : b.col ? -.2 - .1 * b.load : -.16 - .32 * b.load * b.people / 65);
+    const qa = new THREE.Quaternion();
+    const qb = new THREE.Quaternion();
+    const AXIS = new THREE.Vector3(1, 0, 0);
+    const inside = new THREE.Matrix4();
+    /** Bote preso às talhas em T, com o casco na pose M: escreve posição e giro no mundo. */
+    function berth(b, T, M, p, r) {
+        const a = b.swing * smooth(b.pre, b.pre + 150, T); const k = (tipX(a) - tipX(0)) / (b.reach - tipX(0));
+        const x = b.home.x + (b.side * (b.half + b.reach) - b.home.x) * k; const w = smooth(.35, 1, k); const down = Math.min(1, Math.max(0, (T - b.t) / 300));
+        p.set(x, b.home.y + .42 * smooth(0, .22, k), b.home.z).applyMatrix4(M);
+        up.set(x, DECK + tipY(a), b.home.z).applyMatrix4(M);                  // pende a prumo da ponta do turco, não acompanha o convés
+        p.x += (up.x - p.x) * w; p.z += (up.z - p.z) * w;
+        const level = up.set(b.side * b.half, DECK, b.home.z).applyMatrix4(M).y + LEVEL - b.depth;
+        p.y += (level - p.y) * smooth(b.pre + 145, b.pre + 192, T);
+        if (down > 0) p.y = level + (draft(b) - level) * down;
+        // do lado que sobe, o costado se inclina para cima do bote: ele encosta e desce raspando
+        up.set(p.x, p.y + b.depth, p.z).applyMatrix4(inside.copy(M).invert());
+        const miss = b.half + .1 + b.beam - b.side * up.x;
+        if (miss > 0 && k > .97) p.x += b.side * miss;
+        const e = M.elements;
+        r.setFromRotationMatrix(M).slerp(qb.setFromAxisAngle(AXIS, -Math.asin(Math.max(-1, Math.min(1, e[9]))) * (1 - smooth(.02, .2, down))), w);
+    }
+    const touchPose = createHullPose();
+    const ropeAt = (pa, i, x, y, z) => pa.setXYZ(i, x, y, z);
+    /** Cabos: do turco ao bote (dois tirantes), do turco ao moitão da base e dali às mãos de quem segura; a sobra cai no convés. */
+    function ropes(b, M, slack) {
+        const pa = b.falls.geometry.attributes.position; const a = b.swing * smooth(b.pre, b.pre + 150, b.now); let i = 0;
+        for (const end of [1, -1]) {
+            const z = b.home.z + end * 3.9; const zr = b.home.z + end * FALLS.z; const m = b.side * b.half;
+            tmp.set(m + b.side * tipX(a), DECK + tipY(a) - .3, z).applyMatrix4(M);
+            up.set(0, b.depth + .16, end * b.hook).applyMatrix4(b.g.matrix);
+            for (const d of [.05, -.05]) { ropeAt(pa, i++, tmp.x, tmp.y, tmp.z + d); ropeAt(pa, i++, up.x, up.y, up.z + d); }
+            const way = [[-.75, .56], [-FALLS.x[0] + FALLS.hand, FALLS.lift], [-FALLS.x[1] + FALLS.hand, FALLS.lift - .06], [-FALLS.x[2] + .1, .04 + .3 * slack]];
+            for (const [dx, dy] of way) { ropeAt(pa, i++, tmp.x, tmp.y, tmp.z); tmp.set(m + b.side * dx, DECK + dy, zr).applyMatrix4(M); ropeAt(pa, i++, tmp.x, tmp.y, tmp.z); }
+        }
+        pa.needsUpdate = true;
+    }
     /**
-     * Botes: turcos para fora (7 min antes), descida em ~5 min, depois remam até se afastar.
+     * Botes: turcos para fora, embarque com o bote no nível do convés, descida em 5 min, depois remam até se afastar.
      * Ficam à deriva até verem o Carpathia; então remam até as portas de boreste dele, na ordem do resgate (04:10 a 08:30).
      */
+    let lastSt = null;
     function updateBoats(T, st, broken) {
+        const h = lastSt === null ? 0 : Math.min(.05, Math.max(0, st - lastSt)); lastSt = st;
         for (const [i, b] of boats.entries()) {
-            const pre = b.t - 420;
             b.falls.visible = false;
             b.lid.visible = false;
-            if (T < pre && !(b.roofed && T > b.t)) {
+            if (T < (b.roofed ? b.t : b.pre)) {
                 if (b.g.parent !== group) group.add(b.g);
                 b.g.position.copy(b.home);
-                b.g.rotation.set(0, 0, 0);
-                b.g.visible = !(b.col && !b.roofed && T < at(15, 1, 50));
-                b.afloat = false; b.load = 0; b.rowing = 0;
+                b.g.quaternion.identity();
+                b.g.visible = !(b.col && !b.roofed && T < boats.find((o) => o.n === (b.n === 'C' ? '1' : '2')).t + 90);      // C e D ficavam debaixo dos botes 1 e 2
+                b.afloat = false; b.load = 0; b.rowing = 0; b.lower = 0;
                 continue;
             }
             b.g.visible = T < b.pick + 240;
-            const swing = Math.min(1, Math.max(0, (T - pre) / 150));
-            const sw = swing * swing * (3 - 2 * swing);
-            const down = Math.min(1, Math.max(0, (T - b.t) / 300));
-            const xOut = b.side * (b.half + 1.9);
-            tmp.set(b.home.x + (xOut - b.home.x) * sw, b.home.y + Math.sin(sw * Math.PI) * .5 - .9 * sw, b.home.z);
-            const local = world.copy(tmp).applyMatrix4(group.matrixWorld);
-            b.load = b.roofed ? 1 : Math.min(1, Math.max(0, (T - pre - 150) / 250));
-            const drop = b.roofed ? 0 : Math.max(0, local.y - draft(b));
-            if (down < 1 && !b.roofed) {
+            b.load = b.roofed ? 1 : Math.min(1, Math.max(0, (T - b.open) / (b.t - b.open - 60)));
+            b.lower = !b.roofed && T > b.t && T < b.t + 300 ? 1 : 0;
+            if (!b.roofed && T < b.t + 300) {
                 if (b.g.parent !== api.scene) api.scene.add(b.g);
+                berth(b, T, group.matrixWorld, b.g.position, b.g.quaternion);
+                // cada um que pisa empurra e aderna o bote; ele volta como pêndulo amortecido
+                b.tiltV += (b.kick * 1.2 - b.tilt * 5.8 - b.tiltV * 1.5) * h; b.tilt += b.tiltV * h; b.kick *= Math.exp(-h * 5);
                 // os marinheiros soltam as talhas aos trancos, uma ponta de cada vez
-                const jerk = down > 0 ? Math.sin(T * 1.9 + i) * .035 : 0;
-                b.g.position.set(local.x, local.y - drop * down + Math.abs(jerk) * .5, local.z);
-                b.g.rotation.set(Math.sin(st * .7 + i) * .01 + jerk, 0, Math.sin(st * .5 + i) * .012);
-                b.falls.visible = sw > .9;
+                const jerk = b.lower ? Math.sin(st * 1.9 + i) * .035 : 0;
+                b.g.position.y += Math.abs(jerk) * .5; b.g.position.x += b.side * b.tilt * .5;
+                b.g.quaternion.multiply(qa.setFromEuler(P.e.set(Math.sin(st * .7 + i) * .005 + jerk, 0, b.side * b.tilt * .6 + Math.sin(st * .5 + i) * .006, 'XYZ')));
+                b.g.updateMatrix();
+                b.falls.visible = T > b.pre + 20;
                 if (b.falls.parent !== api.scene) api.scene.add(b.falls);
-                const pa = b.falls.geometry.attributes.position;
-                for (let k = 0; k < 2; k++) {
-                    const dz = (k ? 1 : -1) * (b.cut ? 3.2 : 3.9);
-                    up.set(xOut, 20.9, b.home.z + dz).applyMatrix4(group.matrixWorld);
-                    pa.setXYZ(k * 2, up.x, up.y, up.z);
-                    pa.setXYZ(k * 2 + 1, b.g.position.x, b.g.position.y + .9, b.g.position.z + dz);
-                }
-                pa.needsUpdate = true;
+                b.now = T; ropes(b, group.matrixWorld, b.lower);
                 b.afloat = false; b.rowing = 0;
             } else {
                 if (b.g.parent !== api.scene) api.scene.add(b.g);
@@ -376,9 +472,11 @@ export async function createShip() {
                 const away = b.roofed ? 6 + Math.min(40, s * .05) : 130 + (i * 37) % 170;
                 const spread = 1 - Math.exp(-Math.max(0, s) / (b.roofed ? 900 : 700));
                 const ang = b.side * (Math.PI / 2 + ((i * 1.7) % 1.4 - .7));
-                const x0 = b.side * (b.half + 2.2);
+                if (!b.touch && !b.roofed) berth(b, b.t + 300, hullPose(b.t + 300, touchPose).whole, b.touch = new THREE.Vector3(), qa);
+                const x0 = b.touch?.x ?? b.side * (b.half + 2.2);
+                const calm = Math.min(1, Math.max(0, s / 12));
                 let x = x0 + Math.sin(ang) * away * spread;
-                let z = b.home.z + Math.cos(ang) * away * spread * 1.4;
+                let z = (b.touch?.z ?? b.home.z) + Math.cos(ang) * away * spread * 1.4;
                 b.heading = Math.atan2(Math.sin(ang), Math.cos(ang) * 1.4);
                 let turn = Math.min(1, Math.max(0, s / 90));
                 let head = b.heading * turn;
@@ -396,7 +494,7 @@ export async function createShip() {
                     row = u < .985 ? 1 : 0;
                 }
                 if (b.roofed && T > b.pick - 600) b.g.visible = T < b.pick;
-                b.g.position.set(x, draft(b) + Math.sin(st * .8 + i) * .04, z);
+                b.g.position.set(x, draft(b) + Math.sin(st * .8 + i) * .04 * calm, z);
                 b.g.rotation.set(Math.sin(st * .9 + i * 2) * .012, head, Math.sin(st * .7 + i) * .02 + (b.n === 'B' ? Math.PI : 0), 'YXZ');
                 b.rowing = row;
                 b.speed = row * .9;
@@ -427,6 +525,7 @@ export async function createShip() {
     }
 
     const eye = new THREE.Vector3();
+    const world = new THREE.Vector3();
     const inv = new THREE.Matrix4();
     /** Nível de detalhe por distância. `reach` = metros até onde vale o detalhe de perto (0 desliga). */
     function lod(camera, reach = 70) {

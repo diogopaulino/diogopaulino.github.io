@@ -91,33 +91,74 @@ export const BOATS = [
     L('7', -1, 0, 40, 28), L('5', -1, 0, 43, 36), L('3', -1, 0, 55, 32), L('8', 1, 1, 0, 27), L('1', -1, 1, 5, 12), L('6', 1, 1, 10, 24), L('16', 1, 1, 20, 52), L('14', 1, 1, 25, 40), L('12', 1, 1, 30, 42), L('9', -1, 1, 30, 40),
     L('11', -1, 1, 35, 49), L('13', -1, 1, 40, 54), L('15', -1, 1, 41, 66), L('2', 1, 1, 45, 18), L('10', 1, 1, 50, 55), L('4', 1, 1, 50, 34), L('C', -1, 2, 0, 43), L('D', 1, 2, 5, 20), L('A', -1, 2, 15, 13), L('B', 1, 2, 15, 27)
 ];
+/** Segundos antes do lançamento em que três ou quatro pessoas embarcam em sequência em cada bote (horas de `boarding.js`), e duração do trecho. */
+export const BOARDING = { 7: 271, 8: 321, 14: 194, 4: 176, D: 276, span: 26 };
+/** No modo "Filme", o embarque do primeiro bote e o do 14 correm em tempo real. */
+export const FILM_BOARDING = ['7', '14'].map((n) => BOATS.find((b) => b.n === n).t - BOARDING[n]);
+/** Meio do navio (m a partir da proa): é o zero do eixo z. */
+export const MID = 134.53;
 /** Estação longitudinal (m a partir da proa) dos turcos de cada par ímpar/par. */
 export const STATION = { 1: 68.6, 3: 79.2, 5: 89.5, 7: 100.3, 9: 168.3, 11: 178.5, 13: 188.6, 15: 198.7 };
 export const boatStation = (n) => (isNaN(+n) ? (n === 'C' || n === 'D' ? 68.6 : 63.5) : STATION[+n % 2 ? +n : +n - 1]);
 
 export const ROCKETS = [47, 54, 61, 68, 76, 84, 92, 100].map((m) => at(15, 0, m));
 
+/**
+ * Cúbica monótona por chaves [t, v] (Fritsch e Butland): passa pelos mesmos valores de `keys`, sem parar em cada um.
+ * Uma massa de 50 mil toneladas não arranca e freia a cada chave, e cada parada dessas faria uma onda que não existiu. v0 e v1 = velocidade nas pontas.
+ */
+export function glide(list, t, v0 = 0, v1 = 0) {
+    const n = list.length - 1;
+    if (t <= list[0][0]) return list[0][1];
+    if (t >= list[n][0]) return list[n][1];
+    let i = 1;
+    while (t > list[i][0]) i++;
+    const rate = (k) => (list[k][1] - list[k - 1][1]) / (list[k][0] - list[k - 1][0]);
+    const slope = (k) => {
+        if (k === 0) return v0;
+        if (k === n) return v1;
+        const a = rate(k);
+        const b = rate(k + 1);
+        if (a * b <= 0) return 0;
+        const h = list[k][0] - list[k - 1][0];
+        const g = list[k + 1][0] - list[k][0];
+        return 3 * (h + g) / ((2 * g + h) / a + (g + 2 * h) / b);
+    };
+    const h = list[i][0] - list[i - 1][0];
+    const u = (t - list[i - 1][0]) / h;
+    const w = 1 - u;
+    return w * w * ((1 + 2 * u) * list[i - 1][1] + u * h * slope(i - 1)) + u * u * ((3 - 2 * u) * list[i][1] - w * h * slope(i));
+}
+
+const TRIM = [[0, 0], [10, 1.2], [25, 2.4], [60, 4.4], [95, 5.1], [115, 5.9], [130, 7], [145, 9], [152, 11], [155, 13.5], [156.7, 18], [158, 23]];
+const LIST = [[0, 0], [5, 5], [25, 4], [60, 2.2], [85, -1.5], [115, -6], [132, -9.5], [148, -8], [155, -4], [158, -1.5]];
+const HEAVE = [[0, 0], [30, .5], [60, 1], [95, 1.9], [130, 2.8], [150, 3.6], [155, 2.4], [158, 2]];
+/** Velocidade do trim ao se partir, em graus por minuto: a mesma dos dois lados de T_BREAK. O adernamento inverte ali, então passa por zero. */
+const TRIM_V = 3.8;
+
 /** Atitude do casco inteiro: trim (proa para baixo) e adernamento (+ boreste) em graus, imersão extra em metros. */
 export function attitude(T) {
     const m = (T - T_HIT) / 60;
     if (m <= 0) return { trim: 0, list: T > T_HIT - 25 ? 2.5 * Math.sin(clamp((T - T_HIT + 25) / 25) * Math.PI) : 0, heave: .18 + .49 * clamp(T / T_HIT) };   // saiu com 34 pés 4 pol. e foi ficando mais leve com o carvão queimado
-    return {
-        trim: keys([[0, 0], [10, 1.2], [25, 2.4], [60, 4.4], [95, 5.1], [115, 5.9], [130, 7], [145, 9], [152, 11], [155, 13.5], [156.7, 18], [158, 23]], m),
-        list: keys([[0, 0], [5, 5], [25, 4], [60, 2.2], [85, -1.5], [115, -6], [132, -9.5], [148, -8], [155, -4], [158, -1.5]], m),
-        heave: .67 * (1 - clamp(m / 40)) - keys([[0, 0], [30, .5], [60, 1], [95, 1.9], [130, 2.8], [150, 3.6], [155, 2.4], [158, 2]], m)
-    };
+    return { trim: glide(TRIM, m, 0, TRIM_V), list: glide(LIST, m), heave: .67 * (1 - clamp(m / 40)) - glide(HEAVE, m) };
 }
 
-/** Quebra: poses das duas secções em torno da dobradiça (quilha, s = 141 m). t em segundos após a quebra. */
+const FORE = { trim: [[0, 23], [8, 25], [22, 34], [45, 46]], drop: [[0, 0], [6, 1.5], [14, 11], [28, 46], [48, 120]] };
+const AFT = {
+    trim: [[0, 23], [9, 9], [18, 3.5], [30, 5], [52, 14], [74, 40], [92, 68], [106, 80], [122, 83]],
+    drop: [[0, 0], [9, .5], [18, 2.5], [40, 8], [60, 18], [80, 38], [96, 66], [110, 98], [122, 142]],
+    yaw: [[0, 0], [40, 4], [80, 38], [122, 85]],
+    list: [[0, -1.5], [25, -9], [60, -14], [95, -4], [122, 0]]
+};
+
+/**
+ * Quebra: poses das duas secções em torno da dobradiça (quilha, s = 141 m). t em segundos após a quebra.
+ * As duas somem descendo: `drop` e o giro terminam com velocidade, não em repouso.
+ */
 export function breakPose(t) {
     return {
-        bow: { trim: keys([[0, 23], [8, 25], [22, 34], [45, 46]], t), drop: keys([[0, 0], [6, 1.5], [14, 11], [28, 46], [48, 120]], t) },
-        stern: {
-            trim: keys([[0, 23], [9, 9], [18, 3.5], [30, 5], [52, 14], [74, 40], [92, 68], [106, 80], [122, 83]], t),
-            drop: keys([[0, 0], [9, .5], [18, 2.5], [40, 8], [60, 18], [80, 38], [96, 66], [110, 98], [122, 142]], t),
-            yaw: keys([[0, 0], [40, 4], [80, 38], [122, 85]], t),
-            list: keys([[0, -1.5], [25, -9], [60, -14], [95, -4], [122, 0]], t)
-        }
+        bow: { trim: glide(FORE.trim, t, TRIM_V / 60), drop: glide(FORE.drop, t, 0, 4) },
+        stern: { trim: glide(AFT.trim, t, TRIM_V / 60), drop: glide(AFT.drop, t, 0, 4), yaw: glide(AFT.yaw, t, 0, .9), list: glide(AFT.list, t) }
     };
 }
 
@@ -181,6 +222,7 @@ export function filmRate(T) {
     if (near(at(10, 18, 30), at(10, 20, 20)) || near(at(11, 11, 20), at(11, 13, 50))) return 500;
     if (near(at(14, 22, 20), T_HIT - 50)) return T > T_HIT - 240 ? 30 : 400;
     if (near(T_HIT - 50, T_HIT + 25)) return 1.6;
+    if (FILM_BOARDING.some((t) => near(t, t + BOARDING.span))) return 1;
     if (near(T_HIT + 25, at(15, 0, 42))) return 180;
     if (near(at(15, 0, 42), at(15, 1, 2))) return 40;
     if (near(at(15, 1, 2), at(15, 2, 12))) return 100;

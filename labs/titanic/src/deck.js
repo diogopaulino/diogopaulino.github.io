@@ -5,8 +5,8 @@
  * x positivo a bombordo, y sobre a linha d'água, z = MID − s, com s em metros a partir da proa. yaw 0 olha para a proa.
  */
 import * as THREE from 'three';
-import { at } from './history.js';
-import { MID } from './ship.js';
+import { at } from './history.js?v=7';
+import { MID } from './ship.js?v=7';
 
 export const DECK_T = at(12, 17, 20);
 const Y = 18.38;

@@ -7,9 +7,9 @@
  * Partícula: pos = origem + v·(1 − e^(−k·a))/k + ½·g·a², com a = idade e k = arrasto do ar.
  */
 import * as THREE from '../../shared/vendor/three-0.185.1/build/three.module.min.js';
-import { T_BREAK, at } from './history.js';
-import { MID } from './ship.js';
-import { tex } from './assets.js';
+import { T_BREAK, at } from './history.js?v=7';
+import { MID } from './ship.js?v=7';
+import { tex } from './assets.js?v=7';
 
 const CUT = MID - 141;
 const G = 9.8;

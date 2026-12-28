@@ -1,13 +1,13 @@
 /**
  * crowd — gente animada por instância. Um desenho por corpo (homem, mulher, criança) e nível de detalhe.
  *
- * people.bin (gzip): cabeçalho JSON + malhas quantizadas + animação (quaternions de 27 ossos a 24 qps).
- * As matrizes de pele de cada quadro ficam numa textura: 27 ossos × 3 texels por linha, uma linha por quadro e por corpo.
+ * people.bin (gzip): cabeçalho JSON + malhas quantizadas + animação (quaternions de 27 ossos, 8 a 24 qps conforme o movimento).
+ * As matrizes de pele ficam numa textura: uma linha por quadro, 27 ossos × 3 texels, e os três corpos lado a lado (cabe em 4096 linhas).
  * O vertex shader lê duas linhas (quadro atual e próximo, ou o movimento anterior durante a troca) e mistura.
  * Roupas: todas as variantes estão na malha; a máscara de bits da pessoa diz quais aparecem. A tinta vem do alfa do atlas.
  */
 import * as THREE from 'three';
-import { BASE, loadImage } from './assets.js';
+import { BASE, loadImage } from './assets.js?v=7';
 
 const STRIDE = 18;
 const TEX = 81;
@@ -15,13 +15,13 @@ const FPS = 24;
 
 export async function loadPeople() {
     const [buf, map, normal] = await Promise.all([
-        fetch(BASE + 'people.bin').then((r) => { if (!r.ok) throw new Error('people.bin ' + r.status); return r.arrayBuffer(); }).then(inflate),
+        fetch(BASE + 'people.bin?v=2').then((r) => { if (!r.ok) throw new Error('people.bin ' + r.status); return r.arrayBuffer(); }).then(inflate),
         loadImage('tex/people.webp', true), loadImage('tex/people_n.webp')
     ]);
     const n = new DataView(buf).getUint32(0, true);
     const h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
     const at = 4 + n;
-    const rigs = h.rigs.map((r) => ({
+    const rigs = h.rigs.map((r, ri) => ({
         name: r.name, height: r.height, hip: r.hip, joints: r.joints,
         geos: r.lods.map((l) => {
             const g = new THREE.InstancedBufferGeometry();
@@ -29,7 +29,7 @@ export async function loadPeople() {
             put('position', Int16Array, l.pos, 4, false);
             put('normal', Int8Array, l.nrm, 4, true);
             put('uv', Uint16Array, l.uv, 2, true);
-            put('aJ', Uint8Array, l.joints, 4, false);
+            g.setAttribute('aJ', new THREE.BufferAttribute(new Uint8Array(buf, at + l.joints, l.verts * 4).map((j) => j + ri * 27), 4));
             put('aW', Uint8Array, l.weights, 4, true);
             put('aD', Uint8Array, l.data, 4, false);
             g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, at + l.index, l.tris * 3), 1));
@@ -41,7 +41,15 @@ export async function loadPeople() {
     h.clips.forEach((c) => { clips[c.name] = c; });
     const bones = boneTexture(h, rigs, new Int16Array(buf, at + h.quat, h.frames * 27 * 4), new Int16Array(buf, at + h.move, h.frames * 3));
     map.wrapS = map.wrapT = normal.wrapS = normal.wrapT = THREE.ClampToEdgeWrapping;
-    return { rigs, clips, frames: h.frames, seat: h.seat, bones, map, normal };
+    /** Tronco num instante de um movimento: giro do quadril (q) e altura dele sobre a origem (p, em tamanho 1). Serve para trocar de movimento sem o corpo saltar. */
+    const D = bones.image.data; const hf = THREE.DataUtils.fromHalfFloat; const mt = new THREE.Matrix4();
+    const trunk = (c, phase, rig, q, p) => {
+        const f = c.once ? Math.round(Math.min(phase, 1) * (c.frames - 1)) : Math.floor(phase * c.frames) % c.frames;
+        const o = ((c.start + f) * bones.image.width + rig * TEX) * 4; const g = (k) => hf(D[o + k]); const J = rigs[rig].joints[0];
+        mt.set(g(0), g(1), g(2), 0, g(4), g(5), g(6), 0, g(8), g(9), g(10), 0, 0, 0, 0, 1); q.setFromRotationMatrix(mt);
+        p.set(...J).applyMatrix4(mt); p.x += g(3); p.y += g(7); p.z += g(11);
+    };
+    return { rigs, clips, frames: h.frames, seat: h.seat, bones, map, normal, trunk };
 }
 
 /** gzip sem depender do cabeçalho do servidor: se já veio aberto, passa direto. */
@@ -52,13 +60,14 @@ async function inflate(b) {
 }
 
 function boneTexture(h, rigs, Q, M) {
-    const rows = h.frames * rigs.length;
-    const out = new Uint16Array(TEX * rows * 4);
+    const wide = TEX * rigs.length;
+    const out = new Uint16Array(wide * h.frames * 4);
     const half = THREE.DataUtils.toHalfFloat;
     const G = Array.from({ length: 27 }, () => new Float32Array(12));
     const L = new Float32Array(9);
-    const seated = new Float32Array(h.frames).fill(NaN);
-    for (const c of h.clips) if (c.seat) seated.fill(c.seat, c.start, c.start + c.frames);
+    const seat = new Float32Array(h.frames);                                 // altura do assento e quanto dela já vale (0 em pé, 1 sentado)
+    const sits = new Float32Array(h.frames);
+    for (const c of h.clips) if (c.seat) for (let i = 0; i < c.frames; i++) { seat[c.start + i] = c.seat; sits[c.start + i] = c.ramp?.[i] ?? 1; }
     rigs.forEach((r, ri) => {
         const J = r.joints;
         for (let f = 0; f < h.frames; f++) {
@@ -71,7 +80,7 @@ function boneTexture(h, rigs, Q, M) {
                 const p = h.parent[b]; const g = G[b];
                 if (p < 0) {
                     for (let k = 0; k < 3; k++) { g[k * 4] = L[k * 3]; g[k * 4 + 1] = L[k * 3 + 1]; g[k * 4 + 2] = L[k * 3 + 2]; g[k * 4 + 3] = J[0][k] + M[f * 3 + k] / 8192 * r.hip; }
-                    if (seated[f] === seated[f]) g[7] += seated[f] - r.hip;
+                    g[7] += (seat[f] - r.hip) * sits[f];
                 } else {
                     const P = G[p]; const a = J[b][0] - J[p][0]; const c = J[b][1] - J[p][1]; const d = J[b][2] - J[p][2];
                     for (let k = 0; k < 3; k++) {
@@ -80,7 +89,7 @@ function boneTexture(h, rigs, Q, M) {
                         g[o + 3] = P[o] * a + P[o + 1] * c + P[o + 2] * d + P[o + 3];
                     }
                 }
-                let o = ((ri * h.frames + f) * TEX + b * 3) * 4;
+                let o = (f * wide + ri * TEX + b * 3) * 4;
                 for (let k = 0; k < 3; k++) {
                     const e = k * 4;
                     out[o++] = half(g[e]); out[o++] = half(g[e + 1]); out[o++] = half(g[e + 2]);
@@ -89,7 +98,7 @@ function boneTexture(h, rigs, Q, M) {
             }
         }
     });
-    const t = new THREE.DataTexture(out, TEX, rows, THREE.RGBAFormat, THREE.HalfFloatType);
+    const t = new THREE.DataTexture(out, wide, h.frames, THREE.RGBAFormat, THREE.HalfFloatType);
     t.needsUpdate = true;
     return t;
 }
@@ -224,10 +233,10 @@ export function createCrowd(lib, { max = 2400, tier = 'high', uniforms = {} } = 
             const o = s.n++ * STRIDE; const D = s.data;
             D[o] = x; D[o + 1] = y; D[o + 2] = z; D[o + 3] = look.scale;
             D[o + 4] = qx; D[o + 5] = qy; D[o + 6] = qz; D[o + 7] = qw;
-            const base = look.rig * lib.frames;
-            const c = anim.clip; const f = anim.phase * c.frames; const i0 = Math.floor(f) % c.frames;
-            D[o + 8] = base + c.start + i0;
-            if (anim.mix > .001) { const q = anim.prev; D[o + 9] = base + q.start + Math.floor(anim.prevPhase * q.frames) % q.frames; D[o + 10] = anim.mix; } else { D[o + 9] = base + c.start + (i0 + 1) % c.frames; D[o + 10] = f - Math.floor(f); }
+            // movimento de uma vez só vai do primeiro ao último quadro e para; os outros dão a volta
+            const c = anim.clip; const n = c.frames; const f = c.once ? Math.min(anim.phase, 1) * (n - 1) : anim.phase * n; const i0 = Math.floor(f) % n;
+            D[o + 8] = c.start + i0;
+            if (anim.mix > .001) { const q = anim.prev; D[o + 9] = q.start + (q.once ? Math.round(Math.min(anim.prevPhase, 1) * (q.frames - 1)) : Math.floor(anim.prevPhase * q.frames) % q.frames); D[o + 10] = anim.mix; } else { D[o + 9] = c.start + (c.once ? Math.min(i0 + 1, n - 1) : (i0 + 1) % n); D[o + 10] = f - Math.floor(f); }
             D[o + 11] = lamp;
             D[o + 12] = look.tint[0]; D[o + 13] = look.tint[1]; D[o + 14] = look.tint[2]; D[o + 15] = look.tint[3];
             D[o + 16] = look.mask; D[o + 17] = look.face;
