@@ -259,6 +259,7 @@ export function createAudio() {
         groans: () => moan(),
         rupture() { [0, .7, 1.9, 3.1, 4.4].forEach((t) => thud(t, .8)); moan(1); moan(3); thud(8, 1); burst({ freq: 1400, to: 300, dur: 6, g: .2, attack: 2 }); },
         splash() { burst({ freq: 1600, to: 260, dur: 3, g: .3, attack: .05 }); },
+        dive() { burst({ freq: 2100, to: 420, dur: .9, g: .14, attack: .02 }); },
         plunge() { burst({ freq: 300, to: 900, dur: 13, g: .35, attack: 5 }); moan(1); },
         funnel() { thud(0, .3); moan(.4); thud(4.3, .8); burst({ freq: 1600, to: 260, dur: 4, g: .35, at: 4.3 }); },
         shout() { burst({ freq: 700, to: 420, dur: .5, g: .05, type: 'bandpass', q: 6, attack: .06, dest: air.f }); },
@@ -309,6 +310,14 @@ export function createAudio() {
         /** Popa mergulhando: 14 s, auge aos 7 s. */
         plunge: () => shot('plunge', { g: .9, gap: 6 }),
         splash: () => shot('splash', { g: .55, gap: .5, rate: vary(.12) }),
+        /** Corpo batendo no convés ou na parede, k de 0 a 1. */
+        body(k = 1) {
+            if (!ctx || muted || ctx.currentTime - (last.body ?? -9) < .16) return;
+            last.body = ctx.currentTime;
+            burst({ freq: 340 * vary(.3), to: 60, dur: .26, g: .3 * k, attack: .004, dest: blast.f }); tone(92 * vary(.2), .2, .22 * k, { to: 44, dest: blast.f });
+        },
+        /** Mergulho de uma pessoa: trecho curto do respingo, mais agudo. */
+        dive: (k = 1) => shot('splash', { name: 'dive', g: .16 + .24 * k, gap: .22, rate: 1.35 * vary(.2), dur: 1.4 }),
         /** Chamado de oficial ao longe, sem palavra inteligível: quatro variantes. */
         shout: () => pick('shout', 4, 2.5, { g: .6, dest: air.f, gap: .9, rate: vary(.05) }),
         whistle: () => kit('whistle', { g: .22, dest: air.f, gap: 1.2 }),

@@ -9,7 +9,7 @@
  *  - saem ao convés entre 00:10 e 02:12, conforme a classe; cerca de um terço dos que morrem nunca chega ao ar livre;
  *  - embarcam entre 4,5 min antes e a hora do lançamento de cada bote, na proporção da lotação;
  *  - quando a água chega a menos de 8–40 m do lugar de alguém, a pessoa corre para a popa;
- *  - com inclinação acima de 30–70° (varia por pessoa) quem não está agarrado escorrega até a água;
+ *  - o convés inclinado derruba, arrasta e joga gente ao mar: regras em falls.js;
  *  - na água, a −2 °C, os movimentos cessam entre 5 e 35 min. Nada é mostrado de perto nem depois das 03:20.
  */
 import * as THREE from 'three';
@@ -17,6 +17,7 @@ import { BASE, loadJSON } from './assets.js';
 import { createCrowd, loadPeople, wardrobe, BELT } from './crowd.js';
 import { at, BOATS, T_START, T_BREAK, T_SINK, T_HIT, T_LIGHTS } from './history.js';
 import { MID } from './ship.js';
+import { createFalls, createSlope, readSlope, rnd } from './falls.js';
 
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -56,6 +57,11 @@ function createNav({ h, d }) {
         for (const i of l) { const q = Math.abs(Y[i] - y); if (q <= e) { e = q; b = i; } }
         return b;
     };
+    const column = (x, z) => map.get(Math.floor((z - h.z0) / h.cell) * 64 + Math.floor((x - h.x0) / h.cell));
+    /** Convés mais alto até `top`; próximo convés abaixo de y; qualquer convés entre dois níveis. */
+    const floor = (x, z, top) => { let b = -1; const l = column(x, z); if (l) for (const i of l) if (Y[i] <= top && (b < 0 || Y[i] > Y[b])) b = i; return b; };
+    const below = (x, z, y) => floor(x, z, y - .9);
+    const roof = (x, z, a, b) => { const l = column(x, z); if (l) for (const i of l) if (Y[i] > a && Y[i] < b) return i; return -1; };
     const D8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
     const nb = new Int32Array(N * 8).fill(-1);
     for (let i = 0; i < N; i++) {
@@ -96,7 +102,14 @@ function createNav({ h, d }) {
     // beirada: vizinho para fora não existe → bom lugar para se debruçar
     const edge = new Int8Array(N);
     for (let i = 0; i < N; i++) if (Math.abs(X[i]) > 5) { const s = Math.sign(X[i]); if (nb[i * 8 + (s > 0 ? 0 : 1)] < 0) edge[i] = s; }
-    return { N, X, Y, Z, A, nb, link, field, cells, close, find, edge };
+    // onde dá para se agarrar: amurada, balaústre, ventilador, guincho. Guarda o rumo do apoio; NaN = nada por perto
+    const grab = new Float32Array(N).fill(NaN);
+    for (let i = 0; i < N; i++) {
+        let x = 0; let z = 0;
+        for (let k = 0; k < 4; k++) if (nb[i * 8 + k] < 0) { x += D8[k][0]; z += D8[k][1]; }
+        if (x || z) grab[i] = Math.atan2(x, z);
+    }
+    return { N, X, Y, Z, A, nb, grab, link, field, cells, close, find, floor, below, roof, edge };
 }
 
 /** Altura do topo dos bancos sobre a quilha (m): cerca de 30 cm abaixo da borda, como nas fotos de 1912. */
@@ -239,7 +252,7 @@ export async function createPeople({ ship, scene, tier = 'high', max }) {
     const person = (kind, cls, boat, seat) => {
         const role = cls !== 'crew' ? cls : kind === 'w' ? 'steward' : pick(['crew', 'crew', 'stoker', 'stoker', 'steward', 'steward', 'steward']);
         const look = wardrobe(kind, role, R);
-        const p = { id: people.length, kind, cls, role, look, boat, seat, h: [R(), R(), R(), R()], x: 0, y: 0, z: 0, yaw: R() * TAU, cell: -1, mode: '', goal: -1, clip: C.idle, phase: R(), prev: C.idle, prevPhase: 0, mix: 0, v: 0, tb: Infinity, tw: Infinity, tOut: Infinity, water: null, fallV: 0, slot: -1, aftSlot: -1, belt: false };
+        const p = { id: people.length, kind, cls, role, look, boat, seat, h: [R(), R(), R(), R()], x: 0, y: 0, z: 0, yaw: R() * TAU, cell: -1, mode: '', goal: -1, clip: C.idle, phase: R(), prev: C.idle, prevPhase: 0, mix: 0, v: 0, tb: Infinity, tw: Infinity, tOut: Infinity, water: null, slot: -1, aftSlot: -1, railSlot: -1, act: null, up: 1, vx: 0, vz: 0, held: false };
         people.push(p);
         return p;
     };
@@ -287,13 +300,18 @@ export async function createPeople({ ship, scene, tier = 'high', max }) {
     const ZONES = { 1: ['fwd', 'fwd', 'mid', 'a'], 2: ['aft', 'aft', 'mid', 'bAft'], 3: ['wellA', 'poop', 'aft', 'wellF'], crew: ['aft', 'mid', 'fwd', 'poop', 'bAft'] };
     const spare = Object.fromEntries(Object.entries(zone).map(([k, l]) => [k, shuffle([...l], R)]));
     const take = (z) => { const l = spare[z]; if (!l.length) spare[z] = shuffle([...zone[z]], R); return spare[z].pop() ?? zone.poop[0]; };
+    const hold = Object.fromEntries(['poop', 'wellA', 'bAft'].map((k) => [k, shuffle(zone[k].filter((i) => nav.grab[i] === nav.grab[i]), R)]));
     for (const p of people) {
         if (p.slot < 0) p.slot = take(pick(ZONES[p.cls]));
         // refúgio na ré: quanto mais perto do fim, mais gente na popa
-        p.aftSlot = take(p.h[1] < .62 ? 'poop' : p.h[1] < .82 ? 'wellA' : 'bAft');
+        const back = p.h[1] < .62 ? 'poop' : p.h[1] < .82 ? 'wellA' : 'bAft';
+        p.aftSlot = take(back);
+        if (rnd(p, 1) < .55) p.railSlot = hold[back].pop() ?? -1;               // alcança a amurada e se agarra
+        p.grip = 52 + rnd(p, 11) ** .8 * 34;
+        p.leapT = p.boat < 0 && rnd(p, 12) < .1 ? at(15, 2, 5) + rnd(p, 13) * 780 : Infinity;     // pula antes do fim
         p.day = pick(ZONES[p.cls === 'crew' ? 'crew' : p.cls]);
         p.margin = 10 + p.h[2] * 42;
-        p.slip = 28 + p.h[3] * 46;
+        p.slip = 17 + p.h[3] * 15;
         p.tau = 300 + p.h[0] * 1800;
         p.near = p.boat >= 0 ? pick(around[p.boat]) ?? station[p.boat] : -1;
     }
@@ -315,8 +333,8 @@ export async function createPeople({ ship, scene, tier = 'high', max }) {
     let last = null;
     let clockT = 0;
     let waterS = 0;
-    let slope = 0;
-    const live = { deck: 0, sea: 0, splash: [] };
+    const live = { deck: 0, sea: 0, splash: [], thud: 0 };
+    const fore = createSlope(); const aft = createSlope();
 
     /** s da linha d'água numa altura do convés: tudo à frente dela está submerso. */
     function waterline(mat, y) {
@@ -353,7 +371,7 @@ export async function createPeople({ ship, scene, tier = 'high', max }) {
         return 'day';
     }
     const strollCell = (p, T) => {
-        const per = 70 + p.h[2] * 90; const k = Math.floor(T / per + p.h[3] * 9);
+        const per = 42 + p.h[2] * 55; const k = Math.floor(T / per + p.h[3] * 9);
         const l = (p.wave || (k + p.id) % 3 === 0) && rail[p.day].length ? rail[p.day] : zone[p.day];
         return l[Math.floor(frac(Math.sin(p.id * 12.9898 + k * 78.233) * 43758.5453) * l.length)];
     };
@@ -362,7 +380,7 @@ export async function createPeople({ ship, scene, tier = 'high', max }) {
     function target(p, T, mode) {
         if (mode === 'day') return p.wave ? rail[p.day][Math.floor(p.h[3] * rail[p.day].length)] ?? p.slot : strollCell(p, T);
         if (mode === 'near') return p.near;
-        if (mode === 'aft') return p.aftSlot;
+        if (mode === 'aft') return T > at(15, 2, 11) && p.railSlot >= 0 ? p.railSlot : p.aftSlot;
         if (mode === 'gang') return p.duty.cell?.[p.hand] ?? (p.duty.cell = gangCells(p.duty.bi))[p.hand];
         return p.slot;
     }
@@ -372,6 +390,8 @@ export async function createPeople({ ship, scene, tier = 'high', max }) {
         if (p.clip === c) return;
         p.prev = p.clip; p.prevPhase = p.phase; p.mix = fade > 0 ? 1 : 0; p.fade = fade; p.clip = c; p.phase = p.h[1];
     }
+
+    const falls = createFalls({ nav, clips: C, R, live, setClip, people });
 
     /** Anda um passo pela malha na direção do alvo. Devolve a distância que falta (aprox.). */
     function step(p, goal, speed, dt) {
@@ -397,7 +417,7 @@ export async function createPeople({ ship, scene, tier = 'high', max }) {
                 if (bj < 0) break;
                 c = bj;
             }
-            tx = nav.X[c]; tz = nav.Z[c];
+            tx = nav.X[c]; tz = nav.Z[c]; p.next = c;
             if (c === p.cell) { tx = nav.X[goal]; tz = nav.Z[goal]; }
         }
         let dx = tx - p.x; let dz = tz - p.z; const l = Math.hypot(dx, dz) || 1; const s = Math.min(l, speed * dt);
@@ -412,13 +432,14 @@ export async function createPeople({ ship, scene, tier = 'high', max }) {
         return far;
     }
 
-    function drop(p, wx, wy, wz, vx = 0, vz = 0) { p.water = { x: wx, y: wy, z: wz, vx, vz, vy: 0, t: 0 }; p.fly = wy > .4; }
+    function drop(p, wx, wy, wz, vx = 0, vz = 0) { p.act = null; p.water = { x: wx, y: wy, z: wz, vx, vz, vy: 0, t: 0 }; p.fly = wy > .4; }
 
     /** Lugar na água para quem já estava nela quando o tempo saltou. */
     function floatAt(p, T) {
         const a = p.h[0] * TAU; const r = 6 + Math.sqrt(p.h[1]) * 62; const f = Math.min(1, (T - p.tw) / 2400);
-        drop(p, Math.sin(a) * r * (1 + f * .8), 0, MID - 172 + Math.cos(a) * r * (1.2 + f), 0, 0);
-        p.fly = false; p.water.t = T - p.tw;
+        const x = Math.sin(a) * r * (1 + f * .8);
+        drop(p, T < T_SINK && Math.abs(x) < 17 ? x + Math.sign(x) * 17 : x, 0, MID - 172 + Math.cos(a) * r * (1.2 + f), 0, 0);
+        p.fly = false; p.water.t = Math.max(3, T - p.tw);
     }
 
     // hora em que cada um entra na água: calculada uma vez, percorrendo a atitude do casco
@@ -446,32 +467,32 @@ export async function createPeople({ ship, scene, tier = 'high', max }) {
         const sternM = broken && ship.stern ? ship.stern.matrixWorld : whole;
         const bowM = broken && ship.bow ? ship.bow.matrixWorld : whole;
         waterS = waterline(broken ? sternM : whole, 18.4);
-        slope = Math.asin(clamp(-sternM.elements[9], -1, 1)) * 57.3;           // proa para baixo > 0
+        readSlope(aft, sternM, broken); readSlope(fore, bowM, false);
+        falls.frame();
         crowd.begin(camera, height);
-        live.deck = 0; live.sea = 0; live.splash.length = 0;
+        live.deck = 0; live.sea = 0; live.splash.length = 0; live.thud = 0;
         const night = env.night;
         const lampOn = env.power * night;
         const belts = T > at(15, 0, 20);
-        const tilt = Math.abs(slope);
         const cold = T > at(14, 19) && T < at(15, 9);
 
         for (const p of people) {
             let mode = wish(p, T);
             if (mode === 'in' || (mode !== 'boat' && sunk && p.tw === Infinity)) { p.mode = 'in'; p.cell = -1; p.climb = null; continue; }
             if (p.boat >= 0 && mode === 'boat') { seat(p, T, st, move, dt, lampOn, jump); continue; }
-            if (jump) { p.water = null; p.slide = 0; p.cell = -1; p.climb = null; p.gone = false; }
+            if (jump) { p.water = null; p.fly = false; p.act = null; p.up = 1; p.held = false; p.cell = -1; p.climb = null; }
             // ---- na água
             if (mode === 'sea' || p.water) {
                 if (T > at(15, 3, 20)) { p.mode = 'sea'; continue; }
                 if (!p.water) { if (jump || p.cell < 0) floatAt(p, T); else { v.set(p.x, p.y, p.z).applyMatrix4(MID - p.z < 141 ? bowM : sternM); drop(p, v.x, Math.max(0, v.y), v.z); } }
-                swimmer(p, T, dt, st);
-                continue;
+                if (p.fly && falls.fly(p, dt, p.water.z > MID - 141 ? fore : aft)) p.mode = mode; else { swimmer(p, T, dt, st); continue; }
             }
             // ---- a bordo
             const entering = p.cell < 0;
             const goal = target(p, T, mode);
             if (goal === undefined || goal < 0) continue;
             if (entering) { p.cell = goal; p.x = nav.X[goal] + (p.h[0] - .5) * .4; p.z = nav.Z[goal] + (p.h[1] - .5) * .4; p.y = nav.Y[goal]; p.arrived = true; if (mode !== 'day') p.yaw = p.h[2] * TAU; }
+            if (entering && jump && T > T_HIT && falls.settle(p, MID - p.z < 141 ? fore : aft, goal === p.railSlot) === 2) { p.cell = -1; floatAt(p, T); swimmer(p, T, dt, st); continue; }
             const s = MID - p.z;
             const sec = broken && s < 141 ? bowM : sternM;
             const wy = worldY(sec, p.x, p.y, p.z);
@@ -479,33 +500,48 @@ export async function createPeople({ ship, scene, tier = 'high', max }) {
             const hurry = T > at(15, 1, 30) && T < T_SINK ? ss(at(15, 1, 30), at(15, 2, 12), T) : 0;
             const run = mode === 'aft' && (T > at(15, 2, 8) || waterS > s - 14);
             const pace = mode === 'day' ? 1.05 + p.h[0] * .35 : run ? 2.4 + p.h[0] * 1.1 : 1.25 + p.h[0] * .4 + hurry * .5;
-            let lean = 0;
-            if (broken && tilt > p.slip && s > 141) {                               // escorrega para o rasgo do casco
-                p.slide = (p.slide || 0) + 9.8 * Math.sin(tilt / 57.3) * .42 * dt;
-                p.z += p.slide * dt * Math.sign(slope);
-                setClip(p, C.slide, .2);
-                if (MID - p.z < 143 || wy < .6) { v.set(p.x, p.y, p.z).applyMatrix4(sternM); drop(p, v.x, v.y, v.z, (p.h[0] - .5) * 2, p.slide * .5); swimmer(p, T, dt, st); continue; }
-                lean = 1;
-            } else {
-                const left = p.arrived && mode === p.mode && goal === p.goal ? 0 : dt > 0 ? step(p, goal, pace * (1 - Math.min(.6, tilt / 60)), dt) : entering ? 0 : 1;
+            const sl = broken && s < 141 ? fore : aft;
+            const deg = T > T_HIT ? sl.deg : 0;
+            const state = T > T_HIT ? falls.act(p, T, dt, sl, wy) : 0;
+            if (state === 2) { swimmer(p, T, dt, st); continue; }
+            if (state === 0) {
+                // subindo: devagar, curvado e, no fim, de quatro
+                const up = -(Math.sin(p.yaw) * sl.x + Math.cos(p.yaw) * sl.z) / Math.max(.01, sl.sin);
+                const steep = deg > 7 && up > .3;
+                const crawl = steep && deg > 17 + rnd(p, 14) * 8;
+                const want = crawl ? .5 : steep ? Math.min(pace, 1.75) * (1 - deg / 60) : pace * (1 - Math.min(.6, deg / 45));
+                const ahead = mode === 'day' || deg > 14 ? 1 : falls.near(p.next ?? -1, p.id) ? .6 : 1;
+                const x0 = p.x; const z0 = p.z; const y0 = p.y;
+                let left = 1;
+                if (p.arrived && mode === p.mode && goal === p.goal) left = 0; else if (dt > 0) {
+                    const far = Math.hypot(nav.X[goal] - p.x, nav.Z[goal] - p.z) + Math.abs(nav.Y[goal] - p.y) * 3;
+                    const aim = Math.min(want * ahead, .4 + far * 1.3);
+                    p.v += clamp(aim - p.v, -3.5 * dt, 1.9 * dt);
+                    left = step(p, goal, p.v, dt);
+                } else if (entering) left = 0;
                 p.arrived = left < .35 && !p.climb;
                 if (goal !== p.goal) { p.goal = goal; p.arrived = p.arrived && entering; }
-                if (!p.arrived) setClip(p, run || pace > 2 ? C.run : mode === 'day' && p.h[3] < .3 && p.kind === 'm' ? C.stroll : C.walk, .25);
-                else stand(p, T, mode, hurry, tilt, cold);
+                if (p.arrived) p.v = 0;
+                p.held = p.arrived && T > at(15, 1, 50) && nav.grab[p.cell] === nav.grab[p.cell] && (goal === p.railSlot || rnd(p, 15) < .5);
+                // o ciclo do passo segue o chão percorrido, para o pé não patinar
+                const gone = Math.hypot(p.x - x0, p.y - y0, p.z - z0);
+                if (dt > 0) p.gait = p.gait + (gone / dt - p.gait) * Math.min(1, dt * 8) || 0;
+                if (!p.arrived) { setClip(p, crawl ? C.crawl : steep ? C.climb : run || pace > 2 ? C.run : mode === 'day' && p.h[3] < .3 && p.kind === 'm' ? C.stroll : C.walk, .3); if (crawl) p.up = Math.max(0, p.up - dt * 6); } else stand(p, T, mode, hurry, deg, cold);
+                const walking = p.clip.speed;
+                p.phase = (p.phase + (walking ? p.gait * dt / (walking * lib.rigs[p.look.rig].hip * p.look.scale) / p.clip.sec : dt * (1 + hurry * .35) / p.clip.sec)) % 1;
             }
+            falls.mark(p);
             p.mode = mode;
-            const walking = p.clip.speed;
-            p.phase = (p.phase + dt * (walking ? pace / (walking * lib.rigs[p.look.rig].hip * p.look.scale) / p.clip.sec : (1 + hurry * .35) / p.clip.sec)) % 1;
             if (p.mix > 0) p.mix = Math.max(0, p.mix - dt / (p.fade || .3));
             live.deck++;
-            // em pé, o corpo busca a vertical do mundo; escorregando, acompanha o convés
-            v.set(p.x, p.y, p.z).applyMatrix4(sec);
+            // de pé, o corpo busca a vertical do mundo; caído, acompanha o convés
+            const hung = p.act === 'hang' || p.act === 'slip';
+            v.set(p.x, p.y + (hung ? .25 + rnd(p, 16) * .8 : 0), p.z).applyMatrix4(sec);
             qs.setFromRotationMatrix(sec);
-            if (lean) { q.setFromAxisAngle(Y, slope > 0 ? p.h[0] - .5 : Math.PI + p.h[0] - .5).premultiply(qs); } else {
-                q.setFromAxisAngle(Y, p.yaw);
-                qUp.copy(q); q2.copy(qs).multiply(q);
-                q.copy(q2).slerp(qUp, tilt < 26 ? .85 : .55);
-            }
+            q2.setFromAxisAngle(Y, p.yaw).premultiply(qs);
+            const e = sec.elements;
+            qUp.setFromAxisAngle(Y, hung ? Math.atan2(-e[4], -e[6]) + (rnd(p, 17) - .5) * .9 : falls.worldYaw(p.yaw, sl));
+            q.copy(q2).slerp(qUp, p.up * (hung ? 1 : .92));
             p.look.mask = belts && p.role !== 'band' && p.h[3] < ss(at(15, 0, 15), at(15, 1, 0), T) * .93 ? p.look.bare | BELT : p.look.bare;
             aside(v, camera.position, env.near ? 1 : 1.7);
             crowd.add(p.look, v.x, v.y, v.z, q.x, q.y, q.z, q.w, p, (s > 60 && s < 210 ? .62 : .34) * lampOn);
@@ -518,12 +554,13 @@ export async function createPeople({ ship, scene, tier = 'high', max }) {
         return live;
     }
 
-    function stand(p, T, mode, hurry, tilt, cold) {
+    function stand(p, T, mode, hurry, deg, cold) {
         const f = frac(p.h[0] * 7 + Math.floor(clockT / (9 + p.h[1] * 9) + p.h[2] * 5) * .37);
         const e = nav.edge[p.cell];
         if (p.band !== undefined && T > at(15, 0, 15) && T < at(15, 2, 13)) { setClip(p, C.violin); face(p, 0, 1.6 + (p.band % 3) * .3); return; }
         if (mode === 'gang') { if (p.hand === 6) { setClip(p, f < .5 ? C.wave : C.talk); face(p, BOATS[p.duty.bi].side * Math.PI / 2); } else { setClip(p, C.haul); face(p, BOATS[p.duty.bi].side * Math.PI / 2); } return; }
-        if (tilt > 17 && T > at(15, 2, 14)) { setClip(p, C.cling); face(p, slope > 0 ? Math.PI : 0); return; }
+        if (deg > 9 && p.held) { setClip(p, C.cling, .4); face(p, nav.grab[p.cell]); return; }
+        if (deg > 6 && T > T_HIT && rnd(p, 18) < (deg - 6) / 11) { setClip(p, f < .3 ? C.panic : C.stagger, .4); return; }
         if (mode === 'day') {
             if (p.wave) { setClip(p, f < .62 ? C.wave : C.lookout); face(p, Math.sign(p.x) * Math.PI / 2); return; }
             if (e) { setClip(p, C.lookout); face(p, e * Math.PI / 2); } else setClip(p, f < .4 ? C.talk : C.idle);
@@ -540,9 +577,8 @@ export async function createPeople({ ship, scene, tier = 'high', max }) {
         live.sea++;
         const hgt = p.h[2] * .05;
         if (p.fly) {
-            w.vy -= 9.8 * dt; w.x += w.vx * dt; w.z += w.vz * dt; w.y += w.vy * dt;
-            setClip(p, C.fall, .15);
-            if (w.y < .1) { p.fly = false; w.y = 0; w.t = 0; if (live.splash.length < 12) live.splash.push([w.x, w.z, Math.min(1, -w.vy / 14)]); }
+            if (w.y < .1) { p.fly = false; w.y = 0; w.t = 0; w.dive = clamp(-w.vy / 16); if (w.yaw !== undefined) p.yaw = w.yaw; if (live.splash.length < 12) live.splash.push([w.x, w.z, Math.min(1, .25 - w.vy / 16)]); }
+            else if (p.clip !== C.leap && p.clip !== C.fall) setClip(p, C.fall, .15);
         } else {
             w.t += dt ? Math.max(dt, 0) : 0;
             const e = Math.max(w.t, T - Math.max(p.tw, T_SINK));
@@ -556,8 +592,9 @@ export async function createPeople({ ship, scene, tier = 'high', max }) {
         p.phase = (p.phase + dt * (1 - .35 * clamp((T - p.tw) / 900)) / p.clip.sec) % 1;
         if (p.mix > 0) p.mix = Math.max(0, p.mix - dt / (p.fade || .3));
         q.setFromAxisAngle(Y, p.yaw);
+        if (p.fly) falls.pose(p, q, v3); else v3.set(0, w.dive && w.t < 2.2 ? -2.6 * w.dive * Math.sin(Math.PI * w.t / 2.2) : 0, 0);        // afunda e volta à tona
         p.look.mask = p.h[3] < .93 ? p.look.bare & ~(p.kind === 'm' ? 0x3c : 0x118) | BELT : p.look.bare;
-        crowd.add(p.look, w.x, w.y + (p.fly ? 0 : hgt + Math.sin(st * .9 + p.h[0] * 20) * .05), w.z, q.x, q.y, q.z, q.w, p, 0);
+        crowd.add(p.look, w.x + v3.x, w.y + v3.y + (p.fly ? 0 : hgt + Math.sin(st * .9 + p.h[0] * 20) * .05), w.z + v3.z, q.x, q.y, q.z, q.w, p, 0);
     }
 
     /** Quem está perto da câmera abre caminho: d = 0 vira `gap` metros e, a partir de 1,7 × gap, ninguém se mexe. */

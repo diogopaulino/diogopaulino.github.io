@@ -282,14 +282,14 @@ export const STORY = [
         id: 'multidao', act: 'O naufrágio', kind: 'voyage', T: at(15, 2, 16, 10), rate: 2, until: T_LIGHTS - 16, when: '15 de abril · 02:16', title: 'Todos para a popa',
         text: 'Quem ficou sobe o convés inclinado e se agarra a bancos, guinchos e grades. O padre Thomas Byles, que recusou lugar num bote duas vezes, reza com quem está em volta.',
         fact: 'Byles viajava para celebrar o casamento do irmão, em Nova York.',
-        shots: [[14, [3.8, 47.5, -80.8], [3, 48, -84], [-0.8, 48.7, -111.9], [-0.8, 50, -114], 58], [13, [60, 34, -150], [52, 36, -140], [0, 44, -110], [0, 46, -106], 44], [13, [-90, 14, -150], [-80, 15, -136], [0, 34, -80], [0, 36, -74], 48]]
+        shots: [[14, [3.8, 47.5, -80.8], [3, 48, -84], [-0.8, 48.7, -111.9], [-0.8, 50, -114], 58], [15, [6.6, 15.9, -114], [6, 15.7, -111.5], [-3, 13.8, -99], [-3, 13.8, -97], 54, true], [13, [-90, 14, -150], [-80, 15, -136], [0, 34, -80], [0, 36, -74], 48]]
     },
     {
         id: 'quebra', act: 'O naufrágio', kind: 'voyage', T: T_LIGHTS - 14, rate: 1, until: T_SINK + 14, when: '15 de abril · 02:17', title: 'Partido ao meio',
         text: 'As luzes piscam uma vez e se apagam para sempre. O casco se rompe entre a segunda e a terceira chaminés. A proa mergulha. A popa cai de volta na água, se ergue e afunda.',
         quote: { text: 'Foi em parte um rugido, em parte um gemido, em parte um chocalhar, em parte um estrondo.', who: 'Lawrence Beesley, do bote 13, em seu livro de 1912' },
         fact: 'Várias testemunhas disseram que o navio se partiu. O oficial Lightoller negou. A prova só veio em 1985, no fundo do mar.',
-        shots: [[24, [-172, 26, 8], [-146, 24, -6], [0, 22, -26], [0, 18, -14], 46], [16, [-66, 22, 30], [-60, 18, 20], [0, 12, -10], [0, 8, -8], 54], [24, [150, 20, -30], [136, 16, -44], [0, 14, -56], [0, 24, -56], 44], [40, [-150, 12, -60], [-120, 9, -46], [0, 28, -52], [0, 24, -48], 44], [30, [92, 7, -20], [84, 6, -30], [0, 26, -40], [0, 4, -40], 48]]
+        shots: [[24, [-172, 26, 8], [-146, 24, -6], [0, 22, -26], [0, 18, -14], 46], [16, [-66, 22, 30], [-60, 18, 20], [0, 12, -10], [0, 8, -8], 54], [28, [150, 20, -30], [138, 17, -42], [0, 14, -56], [0, 22, -56], 44], [30, [21, 27, -131], [18, 25, -127], [2, 14, -108], [1, 13, -106], 42, true], [25, [-132, 10, -52], [-120, 9, -46], [0, 26, -50], [0, 24, -48], 44], [40, [92, 7, -20], [84, 6, -30], [0, 26, -40], [0, 4, -40], 48]]
     },
     {
         id: 'silencio', act: 'O naufrágio', kind: 'voyage', T: at(15, 2, 21), rate: 1, when: '15 de abril · 02:20', title: 'Dois graus abaixo de zero',

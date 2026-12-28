@@ -348,12 +348,167 @@ def lookout(rig, t, sec):
     return R, (0, y, 0)
 
 
+# ---------------------------------------------------------------- navio inclinando: equilíbrio, queda e agarrar-se
+PAD = {'hips': .13, 'chest': .13, 'head': .1, 'handL': .05, 'handR': .05, 'foreL': .04, 'foreR': .04, 'shinL': .06, 'shinR': .06, 'footL': .07, 'footR': .07, 'armL': .07, 'armR': .07}
+
+
+def rest(rig, R):
+    """Altura do quadril para o ponto mais baixo do corpo (joelhos, mãos, costas) tocar o chão."""
+    G, _ = fk(rig.J, R)
+    return -min(G[B[b]][1, 3] - r for b, r in PAD.items())
+
+
+def mix(a, b, k):
+    """Mistura duas poses pela média das matrizes, reortogonalizada."""
+    o = {}
+    for n in set(a) | set(b):
+        m = a.get(n, np.eye(3)) * (1 - k) + b.get(n, np.eye(3)) * k
+        u, _, v = np.linalg.svd(m); o[n] = u @ v
+    return o
+
+
+def stagger(rig, t, sec):
+    """Busca de equilíbrio: pernas abertas, joelhos cedendo, braços contrabalançando."""
+    a, b = s(t), s(t, 2, .2)
+    R = base(hips=E(10 + 4 * b, 8 * a, 5 * a), spine=E(5, 0, -4 * a), chest=E(4, -6 * a, -5 * a), head=E(-10, 8 * a, 2 * a))
+    for q, n in (('L', 1), ('R', -1)):
+        R['thigh' + q] = E(-22 - 8 * b * n, 0, n * (13 + 3 * a * n)); R['shin' + q] = E(34 + 10 * b * n); R['foot' + q] = E(-8)
+        R['arm' + q] = E(-24 + 16 * s(t, 2, .1 * n), 0, n * (52 + 24 * a * n)); R['fore' + q] = E(-38 + 14 * s(t, 2, .3 * n))
+    return R, None
+
+
+def climb(rig, t, sec):
+    """Subindo o convés: tronco à frente, passos curtos, mãos procurando apoio."""
+    R, _ = gait(rig, t, .8, 1.25, 0, 0)
+    for q, p in (('L', 0), ('R', .5)):
+        R['thigh' + q] = R['thigh' + q] @ E(-30); R['foot' + q] = E(-14)
+        R['arm' + q] = E(-46 - 26 * s(t, 1, p + .25), 0, (14 if q == 'L' else -14)); R['fore' + q] = E(-36 - 14 * s(t, 1, p))
+    R['hips'] = E(30, s(t, 1, .25) * 6, s(t) * 3); R['spine'] = E(9); R['chest'] = E(5, -s(t, 1, .25) * 7); R['head'] = E(-34, 5 * s(t))
+    return R, None
+
+
+def crawl(rig, t, sec):
+    """De quatro, morro acima."""
+    R = base(hips=E(74, 0, 4 * s(t)), spine=E(-2, 0, 3 * s(t)), chest=E(2), neck=E(-14), head=E(-34, 10 * s(t, 1, .2)))
+    for q, p, n in (('L', 0, 1), ('R', .5, -1)):
+        u = t + p; w = s(u); up = max(0, s(u, 1, .25))
+        R['thigh' + q] = E(-78 - 22 * w, 0, n * 5); R['shin' + q] = E(92 + 24 * w - 6 * up); R['foot' + q] = E(34)
+        w = s(u, 1, .5); up = max(0, s(u, 1, .75))
+        R['arm' + q] = E(-84 - 24 * w, 0, n * 8); R['fore' + q] = E(-14 - 30 * up); R['hand' + q] = E(-50)
+    return R, (0, rest(rig, R), 0)
+
+
+def kneel(rig):
+    R = base(hips=E(66), spine=E(4), chest=E(6), neck=E(-10), head=E(-14))
+    for q, n in (('L', 1), ('R', -1)):
+        R['thigh' + q] = E(-74, 0, n * 7); R['shin' + q] = E(100); R['foot' + q] = E(34); R['arm' + q] = E(-80, 0, n * 10); R['fore' + q] = E(-16); R['hand' + q] = E(-50)
+    return R
+
+
+def stumble(rig, t, sec):
+    """Tropeço (uma vez): o pé falha, os braços giram, o corpo vai de mãos e joelhos ao chão."""
+    A, _ = stagger(rig, .15 + t * .6, sec)
+    F = base(hips=E(48, 10, 8), spine=E(10), chest=E(6), head=E(-30))
+    F['thighL'] = E(-64, 0, 8); F['shinL'] = E(84); F['thighR'] = E(8, 0, -6); F['shinR'] = E(44)
+    for q, n in (('L', 1), ('R', -1)):
+        F['arm' + q] = E(-96, 0, n * 22); F['fore' + q] = E(-30)
+    K = kneel(rig)
+    a, b = ease(.08, .45, t), ease(.42, .74, t)
+    R = mix(mix(A, F, a), K, b)
+    y = rest(rig, R)
+    return R, (0, y - .035 * math.sin(math.pi * ease(.68, .95, t)), 0)
+
+
+def getup(rig, t, sec):
+    """De joelhos a em pé (uma vez), uma perna de cada vez."""
+    K = kneel(rig)
+    H1 = base(hips=E(34), spine=E(8), chest=E(4), head=E(-14)); H1['thighL'] = E(-98, 0, 6); H1['shinL'] = E(74); H1['thighR'] = E(-34, 0, -6); H1['shinR'] = E(104); H1['footR'] = E(30)
+    H1['armL'] = E(-56, 0, 6); H1['foreL'] = E(-50); H1['armR'] = E(-40, 0, -24); H1['foreR'] = E(-24)
+    I, _ = idle(rig, 0, 0)
+    R = mix(mix(K, H1, ease(0, .42, t)), I, ease(.4, .96, t))
+    return R, (0, rest(rig, R), 0)
+
+
+def topple(rig, t, sec):
+    """Queda de costas (uma vez): os pés fogem, senta e bate com as costas."""
+    A, _ = stagger(rig, .6 + t * .5, sec)
+    M = base(hips=E(-28, 6, 6), spine=E(16), chest=E(14), neck=E(10), head=E(14)); S, _ = slide(rig, 0, 1)
+    for q, n in (('L', 1), ('R', -1)):
+        M['thigh' + q] = E(-74 + 12 * n, 0, n * 10); M['shin' + q] = E(42); M['arm' + q] = E(34, 0, n * 46); M['fore' + q] = E(-34)
+    R = mix(mix(A, M, ease(.05, .42, t)), S, ease(.45, .85, t))
+    return R, (0, rest(rig, R), 0)
+
+
+def prone(rig, t, sec):
+    """Escorregando de bruços, pés para baixo, unhas no piso."""
+    R = base(hips=E(83, 0, 6 * s(t)), spine=E(-6, 0, 4 * s(t)), chest=E(-8), neck=E(-16), head=E(-26, 16 * s(t, 1, .2)))
+    for q, p, n in (('L', 0, 1), ('R', .5, -1)):
+        u = t + p
+        R['thigh' + q] = E(4 - 16 * max(0, s(u)), 0, n * (9 + 6 * s(u))); R['shin' + q] = E(12 + 30 * max(0, s(u))); R['foot' + q] = E(40)
+        R['arm' + q] = E(-150 + 24 * s(u), 0, n * (16 + 10 * s(u, 1, .2))); R['fore' + q] = E(-34 - 30 * s(u, 1, .3))
+    return R, (0, rest(rig, R), 0)
+
+
+def tumble(rig, t, sec):
+    """Rolando ladeira abaixo: uma cambalhota por ciclo, membros soltos."""
+    a = s(t, 2, .1)
+    R = base(spine=E(18 + 8 * a), chest=E(16), neck=E(12), head=E(16, 12 * s(t)))
+    R['hips'] = rot('z', 14 * D * s(t)) @ rot('x', TAU * t) @ rot('y', 16 * D * s(t, 1, .3))
+    for q, p, n in (('L', 0, 1), ('R', .5, -1)):
+        u = t + p
+        R['thigh' + q] = E(-66 - 34 * s(u), 0, n * 12); R['shin' + q] = E(70 + 34 * s(u, 1, .2)); R['arm' + q] = E(-60 - 50 * s(u, 1, .3), 0, n * (44 + 26 * s(u, 1, .1))); R['fore' + q] = E(-62 - 26 * s(u, 1, .4))
+    return R, (0, .46 - rig.hip, 0)
+
+
+def hanging(rig, t, one):
+    k = s(t); w = 15 if one else 5
+    R = base(hips=E(3 * s(t, 2), 14 * k if one else 5 * k, w * .5 * k + (7 if one else 0)), spine=E(-3), chest=E(-3), neck=E(-4), head=E(-20 if not one else 8, 24 * s(t, 1, .2)))
+    for q, p, n in (('L', 0, 1), ('R', .5, -1)):
+        u = t + p
+        R['thigh' + q] = E(-14 - 22 * max(-.4, s(u, 2 if one else 1)), 0, n * 5); R['shin' + q] = E(24 + 30 * max(-.4, s(u, 2 if one else 1, .15))); R['foot' + q] = E(26)
+        R['arm' + q] = E(-172, 0, n * 5); R['fore' + q] = E(-9)
+    if one:
+        R['armL'] = E(-60 + 60 * k, 0, 62 + 20 * s(t, 2)); R['foreL'] = E(-34)
+    G, _ = fk(rig.J, R)
+    return R, tuple(-G[B['handR']][:3, 3] * [0, 1, 1])
+
+
+def hang(rig, t, sec):
+    """Pendurado pelas duas mãos. Origem nas mãos."""
+    return hanging(rig, t, False)
+
+
+def slip(rig, t, sec):
+    """Uma mão já soltou. Origem na mão que segura."""
+    return hanging(rig, t, True)
+
+
+def sprawl(rig, t, sec):
+    """Caído contra um obstáculo, tentando se mexer."""
+    k = s(t); R = base(hips=E(-78, 8, 22 + 2 * k), spine=E(10, 6), chest=E(8 + 2 * k), neck=E(8), head=E(10 + 6 * k, 30, 4))
+    R['thighL'] = E(-58 - 8 * k, 0, 6); R['shinL'] = E(84); R['thighR'] = E(-16, 0, -10); R['shinR'] = E(34 + 8 * k); R['armL'] = E(-34 - 14 * max(0, k), 0, 26); R['foreL'] = E(-74); R['armR'] = E(8, 0, -64); R['foreR'] = E(-30)
+    return R, (0, rest(rig, R), 0)
+
+
+def leap(rig, t, sec):
+    """Salto da amurada, em pé, um braço prendendo o colete."""
+    R = base(hips=E(-6 + 4 * s(t), 8 * s(t)), spine=E(2), chest=E(2), head=E(8, 6 * s(t)))
+    for q, n in (('L', 1), ('R', -1)):
+        R['thigh' + q] = E(-14 - 8 * s(t, 2, .5 * n), 0, n * 4); R['shin' + q] = E(24 + 8 * s(t, 2)); R['foot' + q] = E(24)
+    rig.reach(R, 'L', (-.08, rig.hip + .34, .22), (1, -.6, 0)); R['armR'] = E(-110 + 26 * s(t, 2), 0, -46); R['foreR'] = E(-34)
+    return R, (0, 0, 0)
+
+
 # sentados: o deslocamento é gravado a partir do assento, e cada corpo soma a própria altura
 SEATED = ('sit', 'sitcold', 'row', 'dine')
 # nome, função, duração (s)
 CLIPS = [('idle', idle, 5), ('talk', talk, 5), ('walk', walk, 1.08), ('stroll', stroll, 1.2), ('run', run, .7), ('wave', wave, 2), ('panic', panic, 4), ('huddle', huddle, 4),
          ('cling', cling, 3), ('slide', slide, 1.4), ('fall', fall, 1.3), ('tread', tread, 3), ('swim', swim, 1.8), ('drift', drift, 5), ('sit', sit, 5), ('sitcold', sitcold, 4), ('row', row, 2.75),
-         ('steer', steer, 4), ('haul', haul, 1.7), ('violin', violin, 3), ('shovel', shovel, 2.6), ('dine', dine, 5), ('lookout', lookout, 5)]
+         ('steer', steer, 4), ('haul', haul, 1.7), ('violin', violin, 3), ('shovel', shovel, 2.6), ('dine', dine, 5), ('lookout', lookout, 5),
+         ('stagger', stagger, 1.7), ('climb', climb, 1.25), ('crawl', crawl, 1.5), ('stumble', stumble, 1.15), ('getup', getup, 1.9), ('topple', topple, 1.0), ('prone', prone, 1.1), ('tumble', tumble, .95),
+         ('hang', hang, 2.2), ('slip', slip, 1.5), ('sprawl', sprawl, 3.2), ('leap', leap, 1.1)]
+# tocam uma vez e param no último quadro
+ONCE = ('stumble', 'getup', 'topple')
 
 
 def quat(m):
@@ -393,7 +548,7 @@ def build(man, head, put):
     for name, fn, sec in CLIPS:
         k = max(8, round(sec * FPS)); prev = None
         for i in range(k):
-            R, o = pose(rig, name, i / k)
+            R, o = pose(rig, name, i / (k - 1) if name in ONCE else i / k)
             q = np.array([quat(R[b]) if b in R else np.array([0, 0, 0, 1.]) for b in H.BONES])
             if prev is not None:
                 q *= np.where((q * prev).sum(1) < 0, -1, 1)[:, None]
@@ -403,9 +558,34 @@ def build(man, head, put):
         c = dict(name=name, start=n, frames=k, sec=sec)
         if name in SEATED:
             c['seat'] = SEAT + .1
-        if name in ('walk', 'stroll', 'run'):
+        if name in ('walk', 'stroll', 'run', 'climb'):
             c['speed'] = round(stride(rig, name, sec) / rig.hip, 4)
+        if name == 'crawl':
+            c['speed'] = .46
+        if name in ONCE:
+            c['once'] = True
         clips.append(c); n += k
     head['clips'] = clips; head['frames'] = n; head['seat'] = SEAT
     head['quat'] = put(np.round(np.array(Q) * 32767).astype('<i2')); head['move'] = put(np.round(np.array(T) * 8192).astype('<i2'))
     print('clipes', n, [(c['name'], c.get('speed')) for c in clips if 'speed' in c], flush=True)
+
+
+def rebake(path):
+    """Regrava só os movimentos dentro de um people.bin pronto: python3 tools/people_anim.py assets/people.bin"""
+    import gzip, json
+    raw = gzip.decompress(open(path, 'rb').read()); n = int(np.frombuffer(raw, '<u4', 1)[0]); head = json.loads(raw[4:4 + n]); body = raw[4 + n:4 + n + head['quat']]
+    parts = [body]; size = len(body)
+    def put(a):
+        nonlocal size
+        b = a.tobytes(); b += b'\0' * (-len(b) % 4); o = size; parts.append(b); size += len(b)
+        return o
+    class Man: J = np.array(head['rigs'][0]['joints'])
+    build(Man, head, put)
+    h = json.dumps(head).encode(); h += b' ' * (-len(h) % 4)
+    raw = np.array([len(h)], '<u4').tobytes() + h + b''.join(parts)
+    open(path, 'wb').write(gzip.compress(raw, 9, mtime=0)); print(path, len(raw), 'quadros', head['frames'])
+
+
+if __name__ == '__main__':
+    import sys
+    rebake(sys.argv[1])

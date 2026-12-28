@@ -472,6 +472,15 @@ function cues(a, b) {
     if (hit(T_BREAK + 107)) audio.fx.plunge();
     if (hit(at(15, 4, 0))) audio.fx.horn();
 }
+/** Gente caindo: baque no convés e mergulho, mais fracos com a distância. */
+function bodies() {
+    const { splash, thud } = voyage.people.live;
+    if (thud > .15) audio.fx.body(thud);
+    const eye = voyage.camera.position;
+    let near = 0;
+    for (const [x, z, k] of splash) near = Math.max(near, k * Math.min(1, 45 / (20 + Math.hypot(x - eye.x, z - eye.z, eye.y))));
+    if (near > .08) audio.fx.dive(Math.min(1, near));
+}
 const BALLROOM = new Set(['staircase', 'reception', 'dining', 'lounge', 'restaurant', 'cafe']);
 let soundClock = 0;
 /** Trilha por momento: tema na abertura e no último pôr do sol, a orquestra até as luzes caírem, elegia depois. */
@@ -683,9 +692,10 @@ const tempo = () => (state.speed === 'real' ? 1 : state.speed);
 function frameVoyage(dt, input) {
     advance(dt);
     voyage.update(state.T, dt, dt);
+    bodies();
     if (state.mode === 'time') film.play(shotsFor(state.T));
     const held = !state.playing && state.mode === 'story';
-    film.update(voyage.camera, held ? 0 : dt * (state.mode === 'story' ? tempo() : 1), input, { loop: state.mode === 'time' || !!STORY[state.scene].until, floor: 1.4, shake: quake(state.T), time: now, hold: state.mode === 'time' ? 25 : 6 });
+    film.update(voyage.camera, held ? 0 : dt * (state.mode === 'story' ? tempo() : 1), input, { loop: state.mode === 'time' || !!STORY[state.scene].until, floor: 1.4, shake: quake(state.T), time: now, hold: state.mode === 'time' ? 25 : 6, anchor: (voyage.ship.stern?.visible ? voyage.ship.stern : voyage.ship.group).matrixWorld });
     if (!state.intro) hud(dt);
     drawVoyage(dt);
     if (state.mode === 'time') showEvent();
@@ -703,6 +713,7 @@ function frameDeck(dt, input) {
     cues(before, state.T);
     voyage.state.walking = true;
     voyage.update(state.T, dt, dt);
+    bodies();
     voyage.state.walking = false;
     walk(dt, input);
     if (!state.busy && state.world === 'room') {
