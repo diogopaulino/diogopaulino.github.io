@@ -31,13 +31,15 @@ export const surfacesReady = () => Promise.all(pending);
 
 function load(file, srgb, max = limit) {
     if (cache.has(file)) return cache.get(file);
+    // modo leve: a versão de 512 já vem pronta (tests/santos-1908/low.mjs); os mapas _r têm 512 na origem
+    const path = max === 512 && !file.endsWith('_r.webp') ? file.replace(/[^/]+$/, '512/$&') : file;
     const t = new THREE.Texture();
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = aniso;
     t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     // createImageBitmap ignora flipY: a imagem já é decodificada invertida
     const opt = { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'flipY' };
-    pending.push(fetch(new URL(file, DIR))
+    pending.push(fetch(new URL(path, DIR))
         .then((r) => { if (!r.ok) throw new Error(`${file} ${r.status}`); return r.blob(); })
         .then((b) => createImageBitmap(b, opt))
         .then((img) => (img.width > max ? createImageBitmap(img, { colorSpaceConversion: 'none', premultiplyAlpha: 'none', resizeWidth: max, resizeHeight: Math.round(img.height * max / img.width), resizeQuality: 'high' }) : img))

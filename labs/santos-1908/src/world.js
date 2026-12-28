@@ -19,7 +19,7 @@ import { LAYOUT } from './config.js';
 
 export { landHeight, DEPTH_GLSL };
 
-const CLOUDS = new URL('../assets/nuvens.webp', import.meta.url).href;
+const CLOUDS = (tier) => new URL(`../assets/${tier === 'low' ? '512/' : ''}nuvens.webp`, import.meta.url).href;
 
 function createClouds(sky, scene, tier) {
     const size = tier === 'low' ? 2048 : 4096;
@@ -27,7 +27,7 @@ function createClouds(sky, scene, tier) {
     tex.wrapS = THREE.RepeatWrapping;
     tex.colorSpace = THREE.NoColorSpace;
     tex.anisotropy = 4;
-    const ready = fetch(CLOUDS).then((r) => { if (!r.ok) throw new Error(`nuvens ${r.status}`); return r.blob(); })
+    const ready = fetch(CLOUDS(tier)).then((r) => { if (!r.ok) throw new Error(`nuvens ${r.status}`); return r.blob(); })
         .then((b) => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'flipY', resizeWidth: size, resizeHeight: size / 4, resizeQuality: 'high' }))
         .then((img) => { tex.image = img; tex.flipY = false; tex.needsUpdate = true; mesh.visible = true; });
     const mat = new THREE.ShaderMaterial({

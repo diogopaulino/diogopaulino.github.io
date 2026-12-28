@@ -639,4 +639,3 @@ export function stockless(bt, p, n, k = 1) {
         add(g);
     }
 }
-

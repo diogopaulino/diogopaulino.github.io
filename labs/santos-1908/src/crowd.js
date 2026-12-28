@@ -28,7 +28,9 @@ const ALIGN = { 8: [9, 1, -.2], 9: [10, 1, -.06], 12: [13, -1, -.2], 13: [14, -1
 
 /** Baixa e decodifica as pessoas. `size` limita o lado do atlas de textura. */
 export async function loadPeople(ctx) {
-  const buf = await fetch(new URL('people.bin', DIR)).then((r) => {
+  // modo leve: atlas de 512 e malhas sem o nível mais pesado (tests/santos-1908/low.mjs)
+  const low = ctx.tier === 'low' ? '512/' : ''
+  const buf = await fetch(new URL(`${low}people.bin`, DIR)).then((r) => {
     if (!r.ok) throw new Error(`people.bin ${r.status}`)
     return r.arrayBuffer()
   })
@@ -41,7 +43,7 @@ export async function loadPeople(ctx) {
   MeshoptDecoder.decodeVertexBuffer(quat, clips.frames * NB, 8, at(clips.quat))
   MeshoptDecoder.decodeVertexBuffer(root, clips.frames, 8, at(clips.root))
   const lib = { clips: Object.fromEntries(clips.list.map((c) => [c.name, c])), quat: new Int16Array(quat.buffer), root: new Int16Array(root.buffer), types: {} }
-  const size = ctx.tier === 'low' ? 512 : 1024
+  const size = low ? 512 : 1024
   await Promise.all(head.people.map(async (p) => {
     const n = p.verts
     const raw = new Uint8Array(n * 24)
@@ -72,7 +74,7 @@ export async function loadPeople(ctx) {
       g.setIndex(new BufferAttribute(wide ? new Uint32Array(ib.buffer) : new Uint16Array(ib.buffer), 1))
       return g
     })
-    const [map, normalMap] = await Promise.all([picture(`${p.name}.webp`, size, true), ctx.tier === 'low' ? null : picture(`${p.name}_n.webp`, 512, false)])
+    const [map, normalMap] = await Promise.all([picture(`${low}${p.name}.webp`, size, true), low ? null : picture(`${p.name}_n.webp`, 512, false)])
     lib.types[p.name] = { ...p, lods, map, normalMap, rows: null, clips: {} }
   }))
   return lib

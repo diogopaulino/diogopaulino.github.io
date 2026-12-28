@@ -7,6 +7,7 @@ Os arquivos de `labs/santos-1908/assets/` saem destes scripts. O site não depen
 | `assets/people/` | `build_people.py` + `build_clips.py` + `pack.mjs` | 22 figuras com corpo anatômico, roupa de época, atlas de textura e 23 clipes de movimento |
 | `assets/tex/` | `surfaces.py` | Tijolo, granito, zinco, costado rebitado, juta, convés, telhas e cal, em mapas PBR que se repetem |
 | `assets/props.bin` | `props.mjs` | Barril, caixote, cesto e balde do Poly Haven com malha simplificada |
+| `assets/**/512/` | `low.mjs` | Versões do modo leve: texturas de 512 px e pessoas sem o nível de malha mais pesado |
 | `assets/relevo.png` | `relief.py` | Relevo real de 31 × 31 km em volta do porto |
 | `assets/arvores.webp`, `assets/arvores_luz.webp` | `trees.py` | 16 árvores crescidas galho a galho (mata, palmeira, mangue), com a luz gravada em seis direções |
 | `assets/nuvens.webp` | `clouds.py` | Panorama de nuvens volumétricas com o sol de 18 de junho, 9h30 |
@@ -36,6 +37,8 @@ python3 -I tests/santos-1908/relief.py <tiles> labs/santos-1908/assets/relevo.pn
 python3 tests/santos-1908/build_people.py <mpfb2/src/mpfb/data> <humanforge/assets/human> <makehuman/data/eyes/low-poly> <bruto>
 python3 -I tests/santos-1908/build_clips.py <cmu-mocap/data> <bruto>
 node tests/santos-1908/pack.mjs <bruto> labs/santos-1908/assets/people <node_modules/meshoptimizer/index.js>
+node tests/santos-1908/props.mjs labs/shared/assets/models labs/santos-1908/assets/props.bin <node_modules/meshoptimizer/index.js>
+node tests/santos-1908/low.mjs labs/santos-1908/assets <node_modules/meshoptimizer/index.js>   # por último
 ```
 
 `build_people.py` aceita nomes no fim (`jm1 jf2`) para refazer só algumas figuras. `build_clips.py` precisa rodar antes de `pack.mjs`.
