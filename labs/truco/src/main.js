@@ -417,9 +417,9 @@ async function settle() {
         if (caller === 1) {
             const p = mind.estimate(match, 2);
             await speak(2, p > .58 ? 'vai' : p < .36 ? 'foge' : 'talvez');
-            const actions = [{ label: `Correr (dá ${h.value})`, value: 'corre', tone: 'quiet', key: 'C' }, { label: `Aceitar ${to}`, value: 'aceita', tone: 'go', key: 'A' }];
+            const actions = [{ label: 'Correr', value: 'corre', tone: 'quiet', key: 'C' }, { label: `Aceitar ${to}`, value: 'aceita', tone: 'go', key: 'A' }];
             if (match.canCall(0)) actions.push({ label: nextLabel(to), value: 'aumenta', tone: 'hot', key: 'T' });
-            status(`${NAME[seat]} pediu ${WORD[to]}. Vocês correm, aceitam ou aumentam?`);
+            status(`${NAME[seat]} pediu ${WORD[to]}. Correr dá ${h.value} ${h.value > 1 ? 'pontos' : 'ponto'} a eles.`);
             const { value } = await decide({ actions });
             if (value === 'aumenta') {
                 match.call(0);
