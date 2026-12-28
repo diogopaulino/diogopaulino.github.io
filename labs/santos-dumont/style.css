@@ -279,5 +279,6 @@ body[data-fim] :is(.painel, .comandos, .manche, .objetivo) { opacity: 0; pointer
     .modo { min-height: 46px; padding-block: .3rem; }
     .modo-principal { padding: .5rem .8rem; }
     .modos .fichas { margin: 0; }
+    .overlay[data-scene="paris"] h1 span { margin-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .cartao { animation: none; } .modo, .aviso { transition: none; } }

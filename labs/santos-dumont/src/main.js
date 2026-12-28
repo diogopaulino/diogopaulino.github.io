@@ -20,6 +20,9 @@ const lim = (v, a, b) => Math.max(a, Math.min(b, v));
 const CHAVE = 'santos-dumont:v1';
 const salvo = (() => { try { return JSON.parse(localStorage.getItem(CHAVE)) ?? {}; } catch { return {}; } })();
 const dados = { ritmo: 'curto', qualidade: 'auto', volume: 75, mudo: false, assistida: true, narracao: true, melhor: null, metros: 0, postais: [], ...salvo };
+if (!Number.isFinite(dados.volume)) dados.volume = 75;
+if (!Array.isArray(dados.postais)) dados.postais = [];
+if (!RITMOS.some((r) => r.id === dados.ritmo)) dados.ritmo = 'curto';
 const guarda = () => { try { localStorage.setItem(CHAVE, JSON.stringify(dados)); } catch { /* modo privado */ } };
 
 const audio = criaAudio();
@@ -86,7 +89,7 @@ function comandos(lista) {
 
 function comeca(modo) {
     audio.liga(); audio.musica(false); audio.cala(); fila.length = 0; livreEm = 0; apagaLegenda();
-    Object.assign(J, { modo, pausado: false, toques: 0, tToque: -9, alturaPresa: null, foto: null, jornal: null, epi: 0, cam: 'tras', gas14: 0, missao: null, minT: 1e9 });
+    Object.assign(J, { modo, pausado: false, toques: 0, tToque: -9, alturaPresa: null, foto: null, jornal: null, epi: 0, cam: 'tras', gas14: 0, missao: null, minT: 1e9, album: 0 });
     tela(null); $('hangar').hidden = true; $('hud').hidden = false; $('cartao').hidden = true; $('pane').hidden = true; $('btLargar').hidden = true;
     solta();
     J.painel = criaPainel(modo);
@@ -211,6 +214,11 @@ addEventListener('blur', solta);
     m.addEventListener('pointermove', (e) => { if (e.pointerId === id) move(e); });
     for (const n of ['pointerup', 'pointercancel']) m.addEventListener(n, (e) => { if (e.pointerId === id) { id = null; manche.x = manche.y = 0; $('mancheBola').style.transform = ''; } });
 }
+// Com o polegar no manche o navegador não gera `click` para o segundo dedo: o botão responde quando ele sobe.
+addEventListener('pointerup', (e) => {
+    const b = e.isPrimary ? null : e.target.closest?.('button:not(#btPane)');
+    if (b?.contains(document.elementFromPoint(e.clientX, e.clientY))) b.click();
+});
 const eixoX = () => lim((tecla.d ? 1 : 0) - (tecla.e ? 1 : 0) + manche.x, -1, 1);
 const eixoY = () => lim((tecla.c ? 1 : 0) - (tecla.b ? 1 : 0) + manche.y, -1, 1);
 
@@ -349,8 +357,10 @@ async function fecha() {
         txt = a.fim !== 'pousou' ? 'Aconteceu com ele também. Toque o chão devagar e com as asas niveladas.' : d >= 220 ? 'Os 220 metros dele abriram a lista de recordes homologados de aviação.' : d >= 100 ? 'Isso já levava o prêmio do Aéro-Club para voos de cem metros. Os 220 estão perto.' : 'Em 23 de outubro ele fez cerca de 60 metros. Corra mais antes de puxar.';
         linhas.push(['Seu voo', `${d} m em ${a.tempo.toFixed(1).replace('.', ',')} s`], ['O dele', '220 m em 21,5 s'], ['Altura máxima', `${a.pico.toFixed(1).replace('.', ',')} m`], ['Melhor marca', `${dados.metros} m`]);
     } else if (J.modo === 'livre') {
-        tag = 'Voo livre'; tit = 'Álbum completo'; txt = 'Os doze cartões são seus. As histórias ficam guardadas no álbum.';
-        linhas.push(['Cartões', '12 de 12']);
+        const n = 12 - cartoes.falta();
+        tag = 'Voo livre'; tit = n === 12 ? 'Álbum completo' : 'A seda rasgou';
+        txt = n === 12 ? 'Os doze cartões são seus. As histórias ficam guardadas no álbum.' : 'Dê uns cinquenta metros de folga. Ele também perdeu um balão assim, no telhado de um hotel.';
+        linhas.push(['Cartões', `${n} de 12`]);
     } else {
         const m = J.missao, dif = Math.round(m.t - PREMIO.dele);
         tag = 'Prêmio Deutsch, 19 de outubro de 1901';
@@ -359,6 +369,7 @@ async function fecha() {
         if (J.fim === 'premio' && (!dados.melhor || m.t < dados.melhor)) { dados.melhor = m.t; guarda(); }
         linhas.push(['Seu tempo', relogio(m.t)], ['Santos-Dumont', relogio(PREMIO.dele)], ['Contorno da Torre', m.tTorre ? relogio(m.tTorre) : 'não chegou'], ['Lastro que sobrou', `${Math.round(J.voo.lastro)} kg`]);
         J.jornal = await jornal({ fim: J.fim, t: m.t, tTorre: m.tTorre, minTorre: J.minT, lastro: J.voo.lastro, foto: J.foto }).catch(() => null);
+        if (J.estado !== 'fim') return; // voltou ao menu enquanto o jornal era impresso
         if (J.jornal) { $('fimJornal').src = J.jornal.toDataURL('image/jpeg', 0.85); $('fimJornal').alt = 'Primeira página do jornal fictício com a notícia do seu voo'; $('fimJornal').hidden = $('btJornal').hidden = false; }
     }
     $('fimTag').textContent = tag; $('fimTitulo').textContent = tit; $('fimTexto').textContent = txt;
@@ -382,12 +393,21 @@ function voa14(dt) {
 }
 
 // ---------- hangar ----------
+let pedido = null;
 async function hangar(id = 'numero6') {
     audio.liga(); audio.musica(true);
     if (J.estado !== 'hangar') { estado('hangar'); tela(null); $('hud').hidden = true; $('hangar').hidden = false; narra('hangar', { ja: true }); }
+    const antes = J.maquina;
     J.maquina = id;
-    if (id === 'demoiselle' && !demoiselle) demoiselle = await criaDemoiselle(mundo);
-    if (J.estado !== 'hangar') return;
+    if (id === 'demoiselle' && !demoiselle) {
+        pedido ??= criaDemoiselle(mundo);
+        try { demoiselle = await pedido; demoiselle.grupo.visible = false; } catch {
+            pedido = null;
+            if (J.maquina === id) { J.maquina = antes; $('hangarTexto').textContent = 'A Demoiselle não chegou. Confira a conexão e tente de novo.'; }
+            return;
+        }
+    }
+    if (J.estado !== 'hangar' || J.maquina !== id) return;
     balao.grupo.visible = id === 'numero6'; quatorze.grupo.visible = id === 'quatorze'; quatorze.carro.visible = false; if (demoiselle) demoiselle.grupo.visible = id === 'demoiselle';
     if (id !== 'numero6') balao.corda.visible = false;
     povo.piloto.visible = id !== 'demoiselle'; povo.farman.visible = povo.motorista.visible = false;
@@ -443,9 +463,11 @@ function retrato() { // o fotógrafo do jornal: balão na frente, Torre ao fundo
     camera.fov = f; camera.updateProjectionMatrix();
 }
 
-let quadros = 0;
+let quadros = 0, largura = 0, altura = 0;
 function quadro(dtBruto) {
     const dt = Math.min(0.05, dtBruto || 0.016);
+    const { width, height } = stage.renderer.domElement;
+    if (width !== largura || height !== altura) { largura = width; altura = height; if (J.pausado) stage.render(0.001); } // girar o aparelho apaga o canvas
     if (J.pausado) return;
     J.t += dt; quadros++;
     if (!J.mudoFila) andaFila();
@@ -497,11 +519,12 @@ function quadro(dtBruto) {
                 const q = cartoes.proximo(v);
                 if (q) alvo = [V.set(q.x, q.y + 12, q.z), q.lugar, q.d];
                 const c = cartoes.update(v, camera, J.t, dt);
-                if (c) { dados.postais.push(c.id); guarda(); audio.postal(); cartao(CURIOSIDADES.find((x) => x.id === c.c), c.lugar); if (!cartoes.falta()) { J.fim = 'album'; J.epi = 0; setTimeout(() => { if (J.modo === 'livre' && J.estado === 'voo') { estado('epilogo'); fecha(); } }, 9000); } }
+                if (c) { dados.postais.push(c.id); guarda(); audio.postal(); cartao(CURIOSIDADES.find((x) => x.id === c.c), c.lugar); if (!cartoes.falta()) J.album = 9; }
+                if (J.album && e === 'voo' && (J.album -= dt) <= 0) { estado('epilogo'); fecha(); }
             } else if (J.missao.fase === 'volta') alvo = [V.set(AERO.x, AERO.chao + 45, AERO.z), 'Aéro-Club', J.missao.dist];
             else { const d = Math.hypot(v.x, v.z); alvo = [V.set(TORRE.x, TORRE.topo + 14, TORRE.z), d < 700 ? `${[1, 2, 4, 8].filter((b) => J.missao.lados & b).length} de 4 lados` : 'Torre Eiffel', d]; }
             cams.fecha(dt); // o marcador precisa da câmera deste quadro
-            if (alvo && e === 'voo') marcador(camera, alvo[0], innerWidth, innerHeight, alvo[1], alvo[2]);
+            if (alvo && e === 'voo') marcador(camera, alvo[0], innerWidth, innerHeight, alvo[1], alvo[2]); else $('alvo').hidden = $('seta').hidden = true;
         } else $('alvo').hidden = $('seta').hidden = true;
     }
     cams.fecha(dt);
@@ -558,6 +581,7 @@ $('albumFecha').onclick = () => tela('menuOverlay');
 $('hangarSai').onclick = menu;
 $('btLargar').onclick = largar;
 $('btPane').addEventListener('pointerdown', (e) => { e.preventDefault(); faisca(); });
+$('btPane').addEventListener('click', (e) => { if (!e.detail) faisca(); }); // Enter e leitor de tela
 $('btPausa').onclick = () => pausa(); $('btContinua').onclick = () => pausa(false);
 $('btCamera').onclick = trocaCam; $('btFoto').onclick = cartaoPostal; $('btSom').onclick = som;
 $('btRecomeca').onclick = $('btDeNovo').onclick = () => { J.pausado = false; audio.pausa(false); comeca(J.modo); };
@@ -571,6 +595,6 @@ $('volume').value = dados.volume; $('volumeValor').textContent = dados.volume;
 $('volume').oninput = (e) => { dados.volume = +e.target.value; $('volumeValor').textContent = dados.volume; audio.volume(dados.volume / 100); guarda(); };
 for (const k of ['assistida', 'narracao']) { $(k).checked = dados[k]; $(k).onchange = (e) => { dados[k] = e.target.checked; guarda(); }; }
 $('btSom').setAttribute('aria-pressed', String(!dados.mudo));
-document.addEventListener('visibilitychange', () => { if (document.hidden) pausa(true); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) pausa(true); if (!J.pausado) audio.pausa(document.hidden); });
 
 inicia().catch(erro);

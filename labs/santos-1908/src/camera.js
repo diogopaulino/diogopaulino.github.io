@@ -67,7 +67,7 @@ export function createCamera(ctx) {
     const { camera, canvas, post } = ctx;
     const curves = SHOTS.map((sh) => new THREE.CatmullRomCurve3(sh.pos.map((p) => new THREE.Vector3(...p)), false, 'centripetal'));
     const state = {
-        filmT: 0, playing: false, yaw: 0, pitch: 0, drag: false, lastX: 0, lastY: 0, release: 0,
+        filmT: 0, playing: false, yaw: 0, pitch: 0, drag: false, id: -1, lastX: 0, lastY: 0, release: 0,
         rate: 1, ended: false
     };
     const pos = new THREE.Vector3();
@@ -78,20 +78,23 @@ export function createCamera(ctx) {
     const sph = new THREE.Spherical();
 
     const onDown = (e) => {
+        if (state.drag) return;
         state.drag = true;
+        state.id = e.pointerId;
         state.lastX = e.clientX;
         state.lastY = e.clientY;
         state.release = 0;
     };
     const onMove = (e) => {
-        if (!state.drag) return;
+        if (!state.drag || e.pointerId !== state.id) return;
         state.yaw -= (e.clientX - state.lastX) * 0.004;
         state.pitch = clamp(state.pitch - (e.clientY - state.lastY) * 0.003, -0.6, 0.6);
         state.yaw = clamp(state.yaw, -1.6, 1.6);
         state.lastX = e.clientX;
         state.lastY = e.clientY;
     };
-    const onUp = () => {
+    const onUp = (e) => {
+        if (e.type !== 'blur' && e.pointerId !== state.id) return;
         if (state.drag) state.release = 0.001;
         state.drag = false;
     };
