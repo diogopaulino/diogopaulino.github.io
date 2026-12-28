@@ -8,7 +8,7 @@
     <meta name="theme-color" content="#1a0e08">
     <title>Rastro Vermelho — uma jornada pela fronteira | Diogo Paulino</title>
     <meta name="description"
-        content="Cavalgue por um faroeste 3D de Diogo Paulino em three.js: céu físico, rochas fotogramétricas, seis destinos, emboscadas e acampamentos na fronteira.">
+        content="Cavalgue e salte por um faroeste 3D de Diogo Paulino em three.js: céu físico, rochas fotogramétricas, seis destinos, emboscadas e acampamentos na fronteira.">
     <link rel="canonical" href="https://diogopaulino.com.br/labs/rastro-vermelho/">
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
@@ -28,17 +28,17 @@
     <meta property="og:url" content="https://diogopaulino.com.br/labs/rastro-vermelho/">
     <meta property="og:title" content="Rastro Vermelho — uma jornada pela fronteira | Diogo Paulino">
     <meta property="og:description"
-        content="Cavalgue por um faroeste 3D de Diogo Paulino em three.js: céu físico, rochas fotogramétricas, seis destinos, emboscadas e acampamentos na fronteira.">
+        content="Cavalgue e salte por um faroeste 3D de Diogo Paulino em three.js: céu físico, rochas fotogramétricas, seis destinos, emboscadas e acampamentos na fronteira.">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Rastro Vermelho — uma jornada pela fronteira | Diogo Paulino">
-    <meta name="twitter:description" content="Cavalgue por um faroeste 3D de Diogo Paulino em three.js: céu físico, rochas fotogramétricas, seis destinos, emboscadas e acampamentos na fronteira.">
+    <meta name="twitter:description" content="Cavalgue e salte por um faroeste 3D de Diogo Paulino em three.js: céu físico, rochas fotogramétricas, seis destinos, emboscadas e acampamentos na fronteira.">
 
     <link rel="stylesheet" href="/assets/fonts/cinzel/font.css">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=21">
-    <link rel="stylesheet" href="style.css?v=10">
+    <link rel="stylesheet" href="style.css?v=11">
     <link rel="stylesheet" href="../shared/world-menu.css?v=1">
 
     <script type="importmap">
@@ -58,7 +58,7 @@
           "@type": "WebApplication",
           "name": "Rastro Vermelho",
           "url": "https://diogopaulino.com.br/labs/rastro-vermelho/",
-          "description": "Cavalgue por um faroeste 3D de Diogo Paulino em three.js: céu físico, rochas fotogramétricas, seis destinos, emboscadas e acampamentos na fronteira.",
+          "description": "Cavalgue e salte por um faroeste 3D de Diogo Paulino em three.js: céu físico, rochas fotogramétricas, seis destinos, emboscadas e acampamentos na fronteira.",
           "applicationCategory": "GameApplication",
           "operatingSystem": "Any",
           "inLanguage": "pt-BR",
@@ -109,7 +109,7 @@
             </template>
         </header>
 
-        <canvas id="scene" tabindex="0" aria-label="Faroeste 3D. Use W A S D para cavalgar, E para interagir e P para pausar."></canvas>
+        <canvas id="scene" tabindex="0" aria-label="Faroeste 3D. Use W A S D para apontar a direção, Espaço para saltar, E para interagir e P para pausar."></canvas>
         <div class="vignette" aria-hidden="true"></div>
         <div id="damageVeil" class="damage-veil" aria-hidden="true"></div>
         <div id="focusVeil" class="focus-veil" aria-hidden="true" hidden></div>
@@ -136,14 +136,15 @@
             <div class="weapon-hud"><span class="eyebrow">REVÓLVER · .45</span><div><strong id="ammoValue">6</strong><span> / 6</span><b id="moneyValue">$ 0</b></div><span id="weaponHint">R · recarregar</span></div>
             <p id="message" class="message" role="status" aria-live="polite" data-show="false"></p>
             <button id="interactButton" class="interaction" type="button" hidden><kbd>E</kbd><span id="interactionText">Aceitar a entrega</span></button>
-            <p id="prompt" class="prompt">WASD cavalgar · Shift disparada · E interagir · arraste para olhar · F atirar · Q foco</p>
+            <p id="prompt" class="prompt">WASD apontar e ir · Espaço saltar · Shift correr · G seguir a trilha · F atirar</p>
             <div id="touchControls" class="touch-controls" hidden>
-                <div id="moveStick" class="stick" role="group" aria-label="Rédeas: arraste para frente para cavalgar, para trás para frear e para os lados para virar"><i id="moveKnob"></i><span>rédeas</span></div>
+                <div id="moveZone" class="move-zone" role="group" aria-label="Rédeas: toque e arraste para onde quer ir; para trás freia"><div id="moveStick" class="stick"><i id="moveKnob"></i><span>rédeas</span></div></div>
                 <div id="lookZone" class="look-zone" aria-label="Arraste para olhar"></div>
                 <div class="touch-buttons">
+                    <button type="button" id="btnTrail" class="pad" aria-pressed="false" aria-label="Seguir a trilha">Trilha</button>
                     <button type="button" id="btnFocus" class="pad" aria-pressed="false">Foco</button>
-                    <button type="button" id="btnReload" class="pad">Recarregar</button>
-                    <button type="button" id="btnSpur" class="pad">Galope</button>
+                    <button type="button" id="btnSpur" class="pad" aria-pressed="false">Correr</button>
+                    <button type="button" id="btnJump" class="pad">Pular</button>
                     <button type="button" id="btnShoot" class="pad pad-fire">Atirar</button>
                 </div>
             </div>
@@ -160,9 +161,9 @@
                 <details class="menu-disclosure field-guide">
                     <summary>Como jogar</summary>
                     <ol class="howto" aria-label="Como jogar">
-                        <li><b aria-hidden="true">◇</b><span><strong>Siga o losango dourado</strong><small class="only-board">W para galopar · A/D para virar</small><small class="only-touch">empurre as rédeas para frente</small></span></li>
-                        <li><b aria-hidden="true">E</b><span><strong>Pare no destino</strong><small class="only-board">aperte E para entregar</small><small class="only-touch">toque no botão que aparece</small></span></li>
-                        <li><b aria-hidden="true">✦</b><span><strong>Bandidos? Atire!</strong><small class="only-board">F ou clique · a mira ajuda</small><small class="only-touch">botão Atirar · a mira ajuda</small></span></li>
+                        <li><b aria-hidden="true">◇</b><span><strong>Aponte e o cavalo vai</strong><small class="only-board">WASD na direção do losango · Espaço salta</small><small class="only-touch">arraste o polegar para o losango dourado</small></span></li>
+                        <li><b aria-hidden="true">E</b><span><strong>Chegou? Entregue</strong><small class="only-board">aperte E, o cavalo freia sozinho</small><small class="only-touch">toque no botão que aparece</small></span></li>
+                        <li><b aria-hidden="true">✦</b><span><strong>Bandidos? Atire!</strong><small class="only-board">segure F · a mira trava sozinha</small><small class="only-touch">segure Atirar · a mira trava sozinha</small></span></li>
                     </ol>
                 </details>
                 <div class="menu-actions"><button id="startButton" class="primary-button primary-button--big" type="button"><span id="startLabel">Começar a jornada</span><i aria-hidden="true">→</i></button><button id="newButton" class="ghost-button" type="button" hidden>Nova jornada</button></div>
@@ -173,7 +174,7 @@
                     <p aria-live="polite"></p>
                 </div></details><details class="settings"><summary>Controles e preferências <span>+</span></summary>
                     <div class="settings-content">
-                        <div class="keys"><span><kbd>WASD</kbd> / setas · cavalgar, frear e recuar</span><span><kbd>Shift</kbd> disparada · <kbd>G</kbd> marcha automática</span><span><kbd>E</kbd> interagir · <kbd>F</kbd> / clique · atirar</span><span><kbd>Q</kbd> concentração · <kbd>R</kbd> recarregar</span><span><kbd>C</kbd> câmera · <kbd>P</kbd> pausa · <kbd>M</kbd> som</span><span>Arraste para olhar · roda para aproximar</span><span>Controle: analógicos · RT tiro · A galope · X recarga · Y interação · LB foco · Start pausa</span></div>
+                        <div class="keys"><span><kbd>WASD</kbd> / setas · apontar a direção</span><span><kbd>S</kbd> esbarrar e recuar · <kbd>S</kbd>+<kbd>A</kbd>/<kbd>D</kbd> meia-volta</span><span><kbd>Espaço</kbd> saltar · parado, empinar</span><span><kbd>Shift</kbd> correr · <kbd>G</kbd> seguir a trilha</span><span><kbd>E</kbd> interagir · <kbd>F</kbd> / clique · atirar</span><span><kbd>Q</kbd> concentração · <kbd>R</kbd> recarregar</span><span><kbd>C</kbd> câmera · <kbd>P</kbd> pausa · <kbd>M</kbd> som</span><span>Arraste para olhar · roda para aproximar</span><span>Controle: analógicos · A pular · LT correr · RT tiro · B trilha · X recarga · Y interação · LB foco · RB câmera · Start pausa</span></div>
                         <div class="settings-grid">
                             <label class="field"><span>Qualidade</span><select id="qualitySelect"><option value="auto">Automática</option><option value="low">Desempenho</option><option value="medium">Equilibrada</option><option value="high">Cinemática</option></select></label>
                             <label class="field"><span>Volume <b id="volumeValue">70%</b></span><input id="volumeSlider" type="range" min="0" max="100" value="70"></label>
@@ -216,6 +217,6 @@
             document.getElementById('errorOverlay').hidden = false;
         };
     </script>
-    <script type="module" src="src/main.js?v=20" onerror="rastroLoadError()"></script>
+    <script type="module" src="src/main.js?v=21" onerror="rastroLoadError()"></script>
 </body>
 </html>

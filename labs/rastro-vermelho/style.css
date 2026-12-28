@@ -77,7 +77,7 @@ meter::-webkit-meter-optimum-value { background: var(--gold); }
 .interaction { position: absolute; bottom: calc(4.3rem + var(--safe-bottom)); left: 50%; display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; padding: .65rem 1rem; transform: translateX(-50%); border: 1px solid var(--line); border-radius: 999px; color: var(--paper); background: var(--panel-heavy); box-shadow: 0 10px 30px rgba(0,0,0,.35); font-size: .76rem; backdrop-filter: blur(14px); }
 .interaction:disabled { border-color: rgba(239,225,193,.18); color: var(--paper-dim); }
 kbd { display: inline-grid; min-width: 1.45rem; height: 1.35rem; place-items: center; padding: 0 .28rem; border: 1px solid var(--line); border-radius: 4px; color: var(--gold); background: rgba(0,0,0,.28); font: 700 .65rem monospace; }
-.waypoint { position: absolute; z-index: 1; display: grid; justify-items: center; gap: 2px; transform: translate(-50%, -50%); color: var(--gold); filter: drop-shadow(0 2px 6px rgba(0,0,0,.8)); pointer-events: none; }
+.waypoint { position: absolute; top: 0; left: 0; z-index: 1; display: grid; justify-items: center; gap: 2px; transform: translate(-50%, -50%); color: var(--gold); filter: drop-shadow(0 2px 6px rgba(0,0,0,.8)); pointer-events: none; }
 .waypoint i { font: normal 2rem/1 Cinzel, Georgia, serif; animation: waypoint 1.6s ease-in-out infinite; }
 .waypoint span { color: var(--paper); font: .65rem monospace; }
 @keyframes waypoint { 50% { transform: translateY(-4px) scale(1.08); } }
@@ -318,4 +318,57 @@ meter, meter::-webkit-meter-bar { background: rgba(10,12,11,.5); }
         display:grid; margin:0; grid-template-columns:1fr; grid-column:2; grid-row:1/5; align-self:center;
     }
     :is(#pauseOverlay,#endOverlay) .card-actions button { padding:.44rem; font-size:.78rem; }
+}
+
+/* --- 2026-12 · rédea flutuante, botões por gesto e mira travada --- */
+/* Avisos no alto, sob a missão: o cavalo e o chão à frente ficam sempre à vista. */
+.hud .message { top: calc(11.2rem + var(--safe-top)); bottom: auto; width: max-content; max-width: min(88vw, 700px); font-size: clamp(.82rem, 1.5vw, 1rem); pointer-events: none; }
+.hud .message { z-index: 2; background: rgba(12,15,15,.78); }
+/* o HUD ignora ponteiro: sem o auto, a entrega não recebia toque nem clique */
+.hud .interaction { z-index: 3; pointer-events: auto; }
+.prompt { transition: opacity .6s; }
+.prompt[data-done="true"] { opacity: 0; }
+.vitals { grid-template-columns: minmax(0, 1fr); }
+.ride-info { white-space: nowrap; }
+.ride-info span { font-size: .62rem; }
+.reticle { transition: width .18s, height .18s, opacity .18s; }
+.reticle[data-target="true"] { width: 46px; height: 46px; border: 2px solid var(--gold); border-radius: 50%; animation: lock .24s var(--ease); }
+.reticle[data-target="true"]::before, .reticle[data-target="true"]::after, .reticle[data-target="true"] b { display: none; }
+.reticle[data-target="true"] i { top: 50%; left: 50%; transform: translate(-50%, -50%); }
+.reticle.threat { border-color: var(--red-bright) !important; }
+@keyframes lock { from { transform: translate(-50%, -50%) scale(1.7); opacity: 0; } }
+@media (pointer: fine) and (min-width: 601px) {
+    .prompt { right: calc(11.5rem + var(--safe-right)); left: calc(21.5rem + var(--safe-left)); width: fit-content; margin-inline: auto; transform: none; white-space: normal; line-height: 1.5; }
+}
+.move-zone { position: absolute; bottom: 0; left: 0; width: 46%; height: 62%; pointer-events: auto; touch-action: none; }
+.move-zone .stick { pointer-events: none; transition: transform .22s var(--ease), background .2s; }
+.move-zone .stick[data-active="true"] { background: rgba(12,15,15,.55); transition: background .2s; }
+.stick[data-active="true"] i { transition: none; }
+.look-zone { inset: 16% 0 0 46%; }
+.touch-buttons { grid-template-areas: "trail focus" "spur jump" "fire fire"; }
+#btnTrail { grid-area: trail; } #btnFocus { grid-area: focus; } #btnSpur { grid-area: spur; } #btnJump { grid-area: jump; } #btnShoot { grid-area: fire; }
+.pad { touch-action: none; font-size: .72rem; letter-spacing: .02em; transition: transform .09s, background .15s, border-color .15s; }
+.pad:active { transform: scale(.94); }
+#btnJump { border-color: rgba(226,184,98,.5); color: var(--gold); }
+.pad-fire { background: rgba(120,34,24,.62); font-weight: 700; }
+@media (pointer: coarse) {
+    .rider-hud { pointer-events: none; }
+    .weapon-hud { bottom: calc(172px + 1.9rem + var(--safe-bottom)); pointer-events: none; }
+    .reticle[data-target="true"] { display: block; }
+}
+@media (max-width: 600px) and (orientation: portrait) {
+    /* na tela estreita o aviso ocupa por instantes o lugar da missão, sem cobrir o cavaleiro */
+    .hud .message { top: calc(8.15rem + var(--safe-top)); }
+    .mission { transition: opacity .25s; }
+    .mission:has(~ .message[data-show="true"]) { opacity: 0; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+    .hud .message { top: calc(4.9rem + var(--safe-top)); font-size: .82rem; }
+    .touch-buttons { grid-template-columns: repeat(3, 66px); grid-template-areas: ". trail focus" "spur jump fire"; gap: 6px; }
+    .pad { min-width: 0; font-size: .64rem; }
+    #btnJump, #btnShoot, #btnSpur { min-height: 52px; }
+}
+@media (pointer: coarse) and (max-height: 520px) and (orientation: landscape) {
+    .weapon-hud { bottom: calc(102px + 1.1rem + var(--safe-bottom)); }
+    .hud .interaction { bottom: calc(5.6rem + var(--safe-bottom)); }
 }

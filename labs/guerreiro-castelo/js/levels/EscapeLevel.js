@@ -7,11 +7,13 @@
  * (origem 30 m atrás do jogador, 12 m acima).
  * Mira: ponto à frente do jogador (velocidade × tempo de voo ≈ dist/v) + erro de ±3,5 m;
  * ângulo pela balística real (ArrowSystem.aim, g = 9,81 m/s², v = 42–48 m/s).
+ * Cadência, erro, velocidade e dano são os do modo Aventura; no Fácil vêm menores e o ponto
+ * de queda aparece no chão (core/Modes.js).
  */
 
 import * as THREE from 'three';
 import { Level } from './Level.js?v=50';
-import { getIsland, ISLAND_MARKS } from '../world/Island.js?v=50';
+import { getIsland, ISLAND_MARKS } from '../world/Island.js?v=60';
 import { makeHero, giveBow } from '../characters/cast.js?v=50';
 
 const _o = new THREE.Vector3();
@@ -65,7 +67,7 @@ export class EscapeLevel extends Level {
         g.ocean.setMode('island');
         g.ocean.visible = true;
         g.quests.set('reach_ship');
-        g.hud.showObjective('Chegue ao navio', true);
+        g.hud.showObjective(g.quests.current.text, true);
         g.dialogue.say('ARQUEIRO', 'Ali estão eles! Não os deixem escapar!');
         g.input.enabled = true;
         g.player.controller.setMode('walk');
@@ -76,7 +78,7 @@ export class EscapeLevel extends Level {
 
         g.arrows.groundFn = (x, z) => Math.max(-0.3, h(x, z));
         g.arrows.onHitPlayer = () => {
-            if (g.player.hurt(1)) {
+            if (g.player.hurt(g.mode.arrow.hit)) {
                 g.audio.play('hit');
                 g.cameraRig.addShake(0.16, 0.25);
                 g.hud.flashHurt();
@@ -84,12 +86,13 @@ export class EscapeLevel extends Level {
             }
         };
 
-        g.hud.showToast(g.hud.isTouch ? 'Corra para o píer! Botão Correr e 🛡 defende.' : 'Corra para o píer! Shift corre, Q defende.', 5);
+        g.hud.hint({ easy: 'Siga as estrelas e fuja dos círculos vermelhos!', touch: 'Corra para o píer! Correr acelera, o escudo defende.', desk: 'Corra para o píer! Shift corre, Q defende.' }, 5);
     }
 
     update(dt) {
         this.time += dt;
         const g = this.game;
+        const shot = g.mode.arrow;
         const p = g.player.position;
         this.island.update(dt, this.time, g.camera, p.x, p.y, p.z);
 
@@ -98,7 +101,7 @@ export class EscapeLevel extends Level {
             a.anim.upper = a.t < 0.35 ? 'attack' : undefined;
             a.hero.lookAt(_t.set(p.x, p.y + 1.4, p.z));
             a.hero.update(dt, a.anim);
-            if (a.t > 2.8 && this.time > 3 && !this.done) {
+            if (a.t > shot.every && this.time > 3 && !this.done) {
                 a.t = 0;
                 a.hero.object.getWorldPosition(_o);
                 _o.y += 1.5;
@@ -109,12 +112,12 @@ export class EscapeLevel extends Level {
                     _o.set(p.x + (_o.x - p.x) * k, p.y + 12, p.z + (_o.z - p.z) * k);
                     dist = 30;
                 }
-                const speed = 42 + Math.random() * 6;
+                const speed = (42 + Math.random() * 6) * shot.speed;
                 const c = g.player.controller;
                 const lead = dist / speed;
-                _t.set(p.x + c.vx * lead + (Math.random() - 0.5) * 7, p.y + 1, p.z + c.vz * lead + (Math.random() - 0.5) * 7);
+                _t.set(p.x + c.vx * lead + (Math.random() - 0.5) * shot.spread, p.y + 1, p.z + c.vz * lead + (Math.random() - 0.5) * shot.spread);
                 g.arrows.aim(_o, _t, speed, _d);
-                g.arrows.fire(_o, _d, speed);
+                g.arrows.fire(_o, _d, speed, shot.warn ? _t : null);
                 g.audio.play('arrow');
             }
         }

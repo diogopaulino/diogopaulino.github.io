@@ -12,13 +12,14 @@
  * em cima só até 55 %, para não cobrir os painéis do HUD; embaixo 78 %) na direção do
  * alvo e vira uma seta: ângulo = atan2(ndc.y, ndc.x), com o vetor
  * invertido quando o alvo está atrás (z > 1), para a seta não apontar ao contrário.
- * Perto (< 2,2 m) o marcador some: o aviso "E Interagir" assume.
+ * Perto (< 2,2 m) o marcador some: o botão de ação assume.
+ * `target()` e `item` também servem à trilha de estrelas (game/Guide.js) e ao toque na cena.
  * Atualiza a cada quadro, sem alocar (vetores de módulo).
  */
 
 import * as THREE from 'three';
-import { ISLAND_MARKS } from '../world/Island.js?v=50';
-import { UP } from '../world/Dungeon.js?v=50';
+import { ISLAND_MARKS } from '../world/Island.js?v=60';
+import { UP } from '../world/Dungeon.js?v=60';
 
 /** Limites verticais do marcador em NDC (+1 = topo): o topo fica livre para o HUD. */
 const TOP = 0.55;
@@ -68,6 +69,8 @@ export class ObjectiveMarker {
         this.el = document.getElementById('objMarker');
         this.dist = document.getElementById('objDist');
         this.visible = false;
+        /* interação do alvo atual (null quando o alvo é só um lugar) */
+        this.item = null;
         this._lastDist = -1;
         this._lastX = -1;
         this._lastY = -1;
@@ -82,8 +85,9 @@ export class ObjectiveMarker {
     }
 
     /** Posição de mundo do alvo do objetivo atual (em _w) ou null. */
-    _target() {
+    target() {
         const g = this.game;
+        this.item = null;
         const spec = TARGETS[g.quests.current?.id];
         if (!spec) return null;
         if (spec.labels) {
@@ -105,6 +109,7 @@ export class ObjectiveMarker {
                     _w.copy(_n);
                 }
             }
+            this.item = best;
             return best ? _w : null;
         }
         const local = spec.local(g);
@@ -121,7 +126,7 @@ export class ObjectiveMarker {
             this._hide();
             return;
         }
-        const t = this._target();
+        const t = this.target();
         if (!t) {
             this._hide();
             return;

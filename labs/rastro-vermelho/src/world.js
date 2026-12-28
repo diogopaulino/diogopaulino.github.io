@@ -14,11 +14,11 @@ import { createParticles } from '../../shared/gfx/particles.js';
 import { createTreeKit, createShrubKit, updateWind } from '../../shared/gfx/flora.js';
 import { applyWorldUV, seeded } from '../../shared/gfx/core.js';
 import { pbr } from '../../shared/gfx/textures.js';
-import { hash, roadDistance, roadX, LANDMARKS, worldClock, clamp, lerp } from './simulation.js?v=16';
-import { CHUNK, hAt, biome, terrainMaterial, terrainGeometry, GrassRing } from './terrain.js?v=15';
+import { hash, roadDistance, roadX, LANDMARKS, JUMPS, worldClock, clamp, lerp } from './simulation.js?v=17';
+import { CHUNK, hAt, biome, terrainMaterial, terrainGeometry, GrassRing } from './terrain.js?v=16';
 import { variantMesh } from './assets.js?v=14';
 import { createMaterials, Batch, building, waterTower, windmill, fence, hitchingPost, wagon, tent, campfireLogs, watchtower, mineEntrance, cactusGeometry, mesaGeometry } from './props.js?v=14';
-import { createFolk, createTetheredHorse } from './actors.js?v=18';
+import { createFolk, createTetheredHorse } from './actors.js?v=19';
 
 export const CHUNK_SIZE = CHUNK;
 /** pr = teto do pixel ratio; radius = blocos em cada direção; grass = tufos do anel. */
@@ -136,7 +136,7 @@ export class World {
             else if (b.north > 0.5) kind = r < 0.28 ? 'quiver' : r < 0.58 ? 'boulder' : r < 0.72 ? 'cactus' : r < 0.86 ? 'tree' : 'cliff';
             else kind = r < 0.3 ? 'tree' : r < 0.58 ? 'boulder' : r < 0.68 ? 'quiver' : null;
             if (!kind) continue;
-            if (kind === 'boulder') { const s = 0.55 + r2 * 1.5; put(kind, 0, { x, y: y - s * 0.22, z: z3, s, rot, tx: (r2 - 0.5) * 0.3 }); colliders.push({ x, z, radius: s * 1.15 }); }
+            if (kind === 'boulder') { const s = 0.55 + r2 * 1.5; put(kind, 0, { x, y: y - s * 0.22, z: z3, s, rot, tx: (r2 - 0.5) * 0.3 }); colliders.push({ x, z, radius: s * 1.15, height: s * 1.68 }); }
             else if (kind === 'cliff') {
                 const s = 0.9 + r2 * 1.1;
                 if (roadDistance(x, z) < 8 + s * 3) continue;
@@ -208,7 +208,7 @@ export class World {
                 extras.push(m);
                 return m;
             };
-            const collide = (lx, lz, radius) => this.staticColliders.push({ x: p.x + lx, z: p.z - lz, radius });
+            const collide = (lx, lz, radius, height) => this.staticColliders.push({ x: p.x + lx, z: p.z - lz, radius, height });
             const barrel = k.barrels[0], barrel2 = k.barrels[1], crate = k.crate[0], lamp = k.lamp[0];
             const lampScale = 0.42 / Math.max(0.01, lamp.size.y);
             const fire = (lx, lz) => {
@@ -260,7 +260,7 @@ export class World {
                     if (clear(18, -16, 7)) { this.spinners.push({ mesh: windmill(B, gy, 18, -16), root }); collide(18, -16, 1.6); }
                     const cor = [[2, -12], [5.5, -12], [9, -12], [12.5, -12], [16, -12], [16, -15.5], [16, -19], [16, -22.5], [12.5, -22.5], [9, -22.5], [5.5, -22.5], [2, -22.5], [2, -19], [2, -15.5], [2, -12]];
                     fence(B, gy, cor, { rails: 3 });
-                    for (const [fx, fz] of cor) if (Math.abs(Math.round(fx + fz)) % 2) collide(fx, fz, 0.9);
+                    for (const [fx, fz] of cor) if (Math.abs(Math.round(fx + fz)) % 2) collide(fx, fz, 0.9, 0.95);
                     B.box(M.planks, 2.2, 0.5, 0.7, 4, gy(4, -14) + 0.3, -14); B.box(M.dark, 2.0, 0.05, 0.5, 4, gy(4, -14) + 0.5, -14);
                     this.pendingHorses.push({ root, coat: 'palomino', clip: 'Eating', x: 9.5, z: -17, ry: 2.2, gy, saddled: false });
                     this.pendingHorses.push({ root, coat: 'grey', clip: 'Idle', x: 12.5, z: -15, ry: -0.6, gy, saddled: false });
@@ -290,6 +290,7 @@ export class World {
             onProgress(this.places.length / LANDMARKS.length);
             await new Promise((r) => setTimeout(r, 0));
         }
+        this.createJumps();
         for (const h of this.pendingHorses) {
             const horse = await createTetheredHorse(h.coat, h.clip, h.saddled !== false);
             horse.root.position.set(h.x, h.gy(h.x, h.z), h.z); horse.root.rotation.y = h.ry;
@@ -299,6 +300,24 @@ export class World {
         this.pendingHorses = [];
     }
     pendingHorses = [];
+
+    /** Troncos e cercas atravessados na trilha; os círculos de colisão levam a altura para o salto. */
+    createJumps() {
+        const B = new Batch(this.M);
+        for (const j of JUMPS) {
+            const cos = Math.cos(j.yaw), sin = Math.sin(j.yaw), at = (u) => [j.x + cos * u, -j.z + sin * u];
+            if (j.kind === 'fence') fence(B, hAt, [-1, 0, 1].map((i) => at(i * j.half)));
+            else {
+                const log = variantMesh(this.kits.trunk[0], { scale: 1.75 });
+                log.scale.y = log.scale.z = 2.3;
+                log.position.set(j.x, hAt(j.x, -j.z) - 0.06, -j.z); log.rotation.y = -j.yaw;
+                log.updateMatrixWorld(true); log.traverse((o) => { o.matrixAutoUpdate = false; });
+                this.scene.add(log);
+            }
+            for (let u = -j.half + 0.35; u <= j.half; u += 0.75) { const [x, z3] = at(u); this.staticColliders.push({ x, z: -z3, radius: 0.4, height: j.height }); }
+        }
+        this.scene.add(B.build());
+    }
 
     addFire(x, y, z3, place) {
         const flame = createParticles({ count: 26, life: 0.75, origin: new THREE.Vector3(x, y, z3), spread: new THREE.Vector3(0.16, 0.04, 0.16), velocity: new THREE.Vector3(0, 1.35, 0), velocitySpread: new THREE.Vector3(0.12, 0.3, 0.12), turbulence: 0.16, size: [0.55, 0.12], color: 0xffffff, opacity: 0.85, additive: true, stretch: 0.9 });

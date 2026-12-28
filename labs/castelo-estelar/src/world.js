@@ -15,8 +15,8 @@ import {
     createCourse, createTerrain, createGrass, createForest, createPath, scatter, scatterModel
 } from '../../shared/gfx/terrain.js';
 import { GLSL_SKY_LUT } from '../../shared/gfx/sky.js';
-import { createCastle, createStoneBridge, createHamlet } from './castle.js?v=6';
-import { moonTexture, waterNormalTexture } from './textures.js?v=6';
+import { createCastle, createStoneBridge, createHamlet } from './castle.js?v=7';
+import { moonTexture, waterNormalTexture } from './textures.js?v=7';
 
 export const WATER_LEVEL = 0;
 export const PLATEAU_Y = 14;
@@ -34,13 +34,26 @@ export const BRIDGE_B = { x: 27, z: 35, y: 9.6 };
 
 const ramp = createCourse([[27, 35], [17.5, 35.5], [9, 33.2], [3.2, 30.6], [0.4, 28.4]], { width: 4.2, step: 1 });
 const road = createCourse([[124, 86], [138, 85], [154, 77], [170, 64], [186, 56]], { width: 3.6 });
+/**
+ * Traçado da corrida (run.js), da aldeia ao portão: rua em S entre as casas, volta pela margem,
+ * viaduto de ponta a ponta e rampa. O viaduto entra com pontos sobre o eixo, para a curva não
+ * abrir além do parapeito.
+ */
+const onDeck = (f) => [lerp(BRIDGE_A.x, BRIDGE_B.x, f), lerp(BRIDGE_A.z, BRIDGE_B.z, f)];
+const laneSpots = [[160, 109], [168, 100], [172, 89], [169, 80], [162, 75.5], [154, 77], [146, 81.5], [141.5, 88.5], [136, 95], [129.6, 96], [127, 91.5], [126.2, 87.6]];
+const lane = createCourse(laneSpots, { width: 3 });
+const track = createCourse([
+    ...laneSpots,
+    ...[0.015, 0.08, 0.25, 0.5, 0.75, 0.92, 0.985].map(onDeck),
+    [22, 35.6], [17.5, 35.5], [9, 33.2], [3.6, 31.4], [0.8, 31]
+], { width: 3, step: 0.5 });
 
 /**
  * Altura do terreno (m).
  *   terra  = 4,5 + 7·(fbm − 0,45) + serra·(26 + 34·ridged)          serra = smoothstep(150, 250, r)
  *   lago   = lerp(terra, −7, 1 − smoothstep(0,80·R, 1,04·R, d + ruído))
  *   rocha  = lerp(h, 14 + escarpas, smoothstep(0,1, 0,7, t)),  t = 1 − smoothstep(30, 58, d_castelo + ruído)
- *   rampa  = lerp(h, 9,6 → 14 ao longo do traçado, 1 − smoothstep(2,6, 6,5, d_rampa))
+ *   rampa  = lerp(h, 9,6 → 14 ao longo do traçado, 1 − smoothstep(3,2, 7,4, d_rampa)), com um patamar de 4,5 m na saída do viaduto
  */
 export function heightFn(x, z) {
     const n = fbm2(x * 0.011 + 7, z * 0.011 + 3, 4);
@@ -58,12 +71,15 @@ export function heightFn(x, z) {
         const wc = (fbm2(x * 0.07 + 11, z * 0.07 + 5, 3) - 0.5) * 12 * smoothstep(24, 42, d0);
         const t = 1 - smoothstep(30, 58, d0 + wc);
         const crag = ridged2(x * 0.055 + 2, z * 0.055 + 8, 3);
-        const top = PLATEAU_Y + crag * 5.5 * 4 * t * (1 - t) - (1 - t) * 1.5;
+        // diante do portão o rochedo baixa, para a entrada aparecer de quem vem do lago
+        const front = smoothstep(20, 32, z) * (1 - smoothstep(12, 30, Math.abs(x)));
+        const top = PLATEAU_Y + crag * 5.5 * 4 * t * (1 - t) * (1 - 0.92 * front) - (1 - t) * (1.5 + 3 * front);
         h = lerp(h, top, smoothstep(0.1, 0.7, t));
-        const dr = ramp.dist(x, z, 7);
-        if (dr < 7) {
+        h = lerp(h, BRIDGE_B.y, 1 - smoothstep(4.5, 8.5, Math.hypot(x - 25, z - 35.6)));
+        const dr = ramp.dist(x, z, 8);
+        if (dr < 8) {
             const s = ramp.sample(x, z);
-            h = lerp(h, lerp(BRIDGE_B.y, PLATEAU_Y, smoothstep(0, 0.9, s.t)), 1 - smoothstep(2.6, 6.5, s.d));
+            h = lerp(h, lerp(BRIDGE_B.y, PLATEAU_Y, smoothstep(0, 0.9, s.t)), 1 - smoothstep(3.2, 7.4, s.d));
         }
     }
     return road.carve(x, z, h, { depth: 0.15, width: 3, bank: 2 });
@@ -114,6 +130,11 @@ function createLake({ terrain, sky, tier, renderer }) {
             const z = cz - SIZE / 2 + ((j + 0.5) / S) * SIZE;
             dep[j * S + i] = clamp((WATER_LEVEL - terrain.heightAt(x, z)) / 4, 0, 1) * 255;
         }
+    }
+    // Amostras da lâmina d'água (células de 12 m): sem nenhuma no quadro, o reflexo não é desenhado.
+    const cells = [];
+    for (let z = cz - SIZE / 2 + 6; z < cz + SIZE / 2; z += 12) {
+        for (let x = cx - SIZE / 2 + 6; x < cx + SIZE / 2; x += 12) if (terrain.heightAt(x, z) < WATER_LEVEL) cells.push(new THREE.Vector3(x, WATER_LEVEL, z));
     }
     const depthTex = new THREE.DataTexture(dep, S, S, THREE.RedFormat);
     depthTex.magFilter = depthTex.minFilter = THREE.LinearFilter;
@@ -226,15 +247,24 @@ function createLake({ terrain, sky, tier, renderer }) {
     const rot = new THREE.Matrix4();
     const size = new THREE.Vector2();
     const NORMAL = new THREE.Vector3(0, 1, 0);
+    const frustum = new THREE.Frustum();
+    const cell = new THREE.Sphere(new THREE.Vector3(), 12);
+
+    function inView(camera) {
+        frustum.setFromProjectionMatrix(rot.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+        return cells.some((c) => (cell.center.copy(c), frustum.intersectsSphere(cell)));
+    }
 
     /**
      * Desenha o reflexo. `hide`: objetos que não entram (grama, névoa, vaga-lumes).
      * Chamar antes de stage.render(); a sombra do quadro anterior é reaproveitada.
+     * Devolve se desenhou (falso sem água à vista).
      */
     function renderReflection(scene, camera, hide = []) {
-        if (!target) return;
+        if (!target) return false;
+        camera.updateMatrixWorld();
         camPos.setFromMatrixPosition(camera.matrixWorld);
-        if (camPos.y <= WATER_LEVEL + 0.05) return;
+        if (camPos.y <= WATER_LEVEL + 0.05 || !inView(camera)) return false;
         renderer.getDrawingBufferSize(size);
         const w = Math.max(2, Math.round(size.x * scale));
         const h = Math.max(2, Math.round(size.y * scale));
@@ -281,6 +311,7 @@ function createLake({ terrain, sky, tier, renderer }) {
         renderer.shadowMap.autoUpdate = autoShadow;
         mesh.visible = true;
         for (const o of hide) o.visible = o.userData._vis;
+        return true;
     }
 
     return {
@@ -575,14 +606,17 @@ export async function createKingdom(stage, onBuilt) {
         layers: [
             { set: 'leafy_grass', scale: 3.4, tint: 0xa9c284 },
             { set: 'cobblestone_floor_08', scale: 3.2 },
-            { set: 'cliff_side', scale: 9, tint: 0x8e9299 },
+            { set: 'cliff_side', scale: 9, tint: 0xb4bccf },
             { set: 'mossy_rock', scale: 5 }
         ]
     });
+    // O shader do terreno é o mais caro da cena: desenhado por último, o que casas, árvores e castelo cobrem nem é calculado.
+    terrain.object.traverse((o) => { o.renderOrder = 1; });
     scene.add(terrain.object);
     stage.follow(terrain);
     createPath({ terrain, course: ramp, width: 4, ruts: false });
     createPath({ terrain, course: road, ruts: true });
+    createPath({ terrain, course: lane, width: 2.6, ruts: false });
 
     const mountains = createMountains();
     scene.add(mountains);
@@ -592,7 +626,7 @@ export async function createKingdom(stage, onBuilt) {
     scene.add(lake.mesh);
 
     // ---------- castelo ----------
-    const castle = createCastle({ tier });
+    const castle = createCastle();
     castle.group.position.y = PLATEAU_Y;
     scene.add(castle.group);
 
@@ -604,12 +638,12 @@ export async function createKingdom(stage, onBuilt) {
     // ---------- aldeia ----------
     const rnd = seeded(12);
     const houses = [];
-    const spots = [[150, 92], [160, 84], [171, 78], [146, 70], [158, 66], [168, 58], [181, 66], [176, 90], [188, 80], [152, 104], [165, 100], [140, 98], [183, 48], [193, 62]];
+    const spots = [[148, 96], [179, 76], [146, 70], [158, 66], [168, 58], [181, 66], [182, 92], [188, 80], [151, 106], [176, 103], [142, 104], [183, 48], [193, 62], [168, 113]];
     for (const [x, z] of spots) {
-        if (terrain.heightAt(x, z) < 1.2 || road.dist(x, z, 6) < 4.5) continue;
+        if (terrain.heightAt(x, z) < 1.2 || road.dist(x, z, 6) < 4.5 || track.dist(x, z, 8) < 7) continue;
         houses.push({ x, z, y: terrain.heightAt(x, z), ry: rnd() * Math.PI * 2, w: 5 + rnd() * 1.8, l: 6.5 + rnd() * 3, h: rnd() < 0.5 ? 3.4 : 5.2 });
     }
-    houses.push({ x: 163, z: 73, y: terrain.heightAt(163, 73), ry: -1.9, w: 6.5, l: 12, h: 6.2, church: true });
+    houses.push({ x: 158, z: 89, y: terrain.heightAt(158, 89), ry: 2.6, w: 6.5, l: 12, h: 6.2, church: true });
     const hamlet = createHamlet(houses);
     scene.add(hamlet.group);
 
@@ -628,9 +662,19 @@ export async function createKingdom(stage, onBuilt) {
     const clump = (x, z) => 0.25 + 0.75 * smoothstep(0.36, 0.6, fbm2(x * 0.016 + 3, z * 0.016 + 8, 3));
     const trees = scatter({
         terrain, count: low ? 340 : 820, minDist: low ? 7.5 : 5.6, seed: 4, slopeMax: 0.34, heightMin: 1.3,
-        keepOff: [road, ramp], margin: 4,
-        maskFn: (x, z) => offCastle(x, z) * offVillage(x, z) * clump(x, z)
+        keepOff: [road, ramp, track], margin: 4,
+        // copas longe do traçado: quem corre no viaduto enxerga o castelo
+        maskFn: (x, z) => offCastle(x, z) * offVillage(x, z) * clump(x, z) * smoothstep(6, 14, track.dist(x, z, 14))
     });
+    // jardim do penhasco: pinheiros menores agarrados ao rochedo, em volta da muralha
+    trees.push(...scatter({
+        terrain, count: low ? 26 : 70, minDist: 3.2, seed: 21, slopeMax: 0.95, heightMin: 2, keepOff: [ramp], margin: 3.5, scale: [0.45, 0.8],
+        area: { x: 0, z: 0, radius: 60 },
+        maskFn: (x, z) => {
+            const d = Math.hypot(x, z);
+            return smoothstep(32, 35, d) * (1 - smoothstep(50, 60, d)) * (z > 20 && Math.abs(x) < 15 ? 0 : 1);
+        }
+    }));
     const forest = createForest({
         terrain, renderer: stage.renderer, tier, seed: 5, placements: trees,
         lodDistance: low ? 30 : tier === 'high' ? 62 : 44,
@@ -648,52 +692,37 @@ export async function createKingdom(stage, onBuilt) {
     const add = (g) => g && scene.add(g);
     const props = Promise.all([
         scatterModel({
-            terrain, preset: 'rochas', count: low ? 16 : 46, seed: 6, slopeMax: 0.8, heightMin: -0.6, dry: false, keepOff: [road, ramp],
+            terrain, preset: 'rochas', count: low ? 16 : 46, seed: 6, slopeMax: 0.8, heightMin: -0.6, dry: false, keepOff: [road, ramp, track],
             maskFn: (x, z, h) => (h < 2.2 ? 1 : 0.12) * (Math.hypot(x, z) > 50 ? 1 : 0), scale: [0.6, 1.7]
         }),
-        scatterModel({ terrain, preset: 'pedregulhos', count: low ? 10 : 30, seed: 7, heightMin: 0.2, keepOff: [road, ramp], maskFn: (x, z) => (Math.hypot(x, z) > 60 ? 1 : 0) }),
-        low ? null : scatterModel({ terrain, preset: 'arbustos', count: 90, seed: 8, heightMin: 1.2, keepOff: [road, ramp], maskFn: (x, z) => offCastle(x, z) * clump(x, z) })
+        scatterModel({ terrain, preset: 'pedregulhos', count: low ? 10 : 30, seed: 7, heightMin: 0.2, keepOff: [road, ramp, track], maskFn: (x, z) => (Math.hypot(x, z) > 60 ? 1 : 0) }),
+        low ? null : scatterModel({ terrain, preset: 'arbustos', count: 90, seed: 8, heightMin: 1.2, keepOff: [road, ramp, track], maskFn: (x, z) => offCastle(x, z) * clump(x, z) })
     ]).then((groups) => groups.forEach(add));
 
-    // ---------- luz: holofotes quentes na fachada + lanterna do portão ----------
-    // Posições baixas, à frente; sem sombra (o luar já projeta a do castelo).
-    const floods = [];
-    const floodDefs = low ? [[0, 5, 62, 1500]] : [[-34, 4, 58, 800], [30, 5, 56, 800], [2, 20, 44, 380]];
-    for (const [x, y, z, power] of floodDefs) {
-        const s = new THREE.SpotLight(0xffc592, 0, 190, 0.62, 0.9, 1.6);
-        s.position.set(x, y, z);
-        s.target.position.set(x * 0.2, PLATEAU_Y + 24, -2);
-        s.userData.power = power;
-        scene.add(s, s.target);
-        floods.push(s);
-    }
+    // ---------- luz do portão (os holofotes da fachada ficam no material do castelo) ----------
     const gateLight = new THREE.PointLight(0xff9a48, 0, 34, 1.7);
     gateLight.position.set(0, PLATEAU_Y + 4.4, 30.5);
     scene.add(gateLight);
 
     // quem chama mantém terrain/forest.update rodando enquanto os impostores assam
     onBuilt?.({ terrain, forest });
-    await Promise.all([terrain.ready, forest.ready, castle.ready, props]);
+    await Promise.all([terrain.ready, forest.ready, props]);
 
     const star = castle.anchors.star.clone().setY(castle.anchors.star.y + PLATEAU_Y);
     return {
-        terrain, lake, castle, forest, grass, bridge, hamlet, lamps, overlay, mountains, ramp, road,
+        terrain, lake, castle, forest, grass, bridge, hamlet, lamps, overlay, mountains, ramp, road, track,
         /** Para a colisão do passeio: troncos ({x,z,s}), casas ({x,z,w,l,ry}) e o tabuleiro do viaduto. */
         trees, houses,
         deck: { ax: BRIDGE_A.x, az: BRIDGE_A.z, ay, bx: BRIDGE_B.x, bz: BRIDGE_B.z, by: BRIDGE_B.y + 0.15, width: 4.4 },
         /** Posição de mundo da estrela no topo da menagem. */
         star,
         donjon: { ...castle.anchors.donjon, top: castle.anchors.donjon.top + PLATEAU_Y, gallery: castle.anchors.donjon.gallery + PLATEAU_Y },
-        moonTower: { ...castle.anchors.moonTower, top: castle.anchors.moonTower.top + PLATEAU_Y },
         aimMoon,
         /**
-         * "O castelo acende": k ∈ [0, 1] liga janelas (uma a uma), holofotes e portão.
-         *   holofote = potência · k²        (entra macio)
+         * "O castelo acende": k ∈ [0, 1] liga janelas (uma a uma), holofotes (k²) e portão.
          */
         setGlow(k) {
             castle.setGlow(k);
-            const kk = k * k;
-            for (const s of floods) s.intensity = s.userData.power * kk;
             gateLight.intensity = 110 * k;
             lamps.uniforms.uGain.value = 0.35 + 0.65 * k;
         },

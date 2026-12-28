@@ -3,7 +3,14 @@
  * `move.jump` é o toque (pulso) e `move.jumpHeld` o estado segurado — o controlador usa o
  * pulso para o jump buffer e o segurado para o pulo variável.
  * Zona morta do stick: 12 % do raio; a resposta é reescalada para 0…1 fora dela.
+ *
+ * O stick nasce onde o polegar encosta (metade esquerda da tela). Toque curto em qualquer
+ * lugar livre vira `tap` {x, y}: o jogo leva Dico até lá (game/TapPicker.js).
+ * `simple` (modo Fácil): Espaço, Enter e o botão de ação viram `action`, que o jogo resolve
+ * pelo contexto; o clique do mouse aponta para onde ir, sem travar o cursor.
  */
+const TAP_TIME = 260;
+const TAP_SLOP = 12;
 
 export class InputManager {
     constructor(dom) {
@@ -19,13 +26,18 @@ export class InputManager {
         this.pause = false;
         this.tab = false;
         this.advance = false;
+        this.simple = true;
+        /* ação do botão de toque e a mesma ação vinda do Espaço (que pula se não houver o que fazer) */
+        this.action = false;
+        this.actionKey = false;
+        this.tap = null;
         this._lookBuffer = { x: 0, y: 0 };
         this._lookOut = { x: 0, y: 0 };
         this._drag = null;
         this._rmb = false;
         this.enabled = true;
         /* Estado alimentado pelos controles de toque (ver setupTouch). */
-        this.touch = { x: 0, z: 0, sprint: false, crouch: false, block: false, jump: false, active: false };
+        this.touch = { x: 0, z: 0, steer: 0, sprint: false, crouch: false, block: false, jump: false, active: false };
         this._touchCleanup = [];
         this._onKeyDown = this.onKeyDown.bind(this);
         this._onKeyUp = this.onKeyUp.bind(this);
@@ -54,7 +66,31 @@ export class InputManager {
         document.addEventListener('pointerlockchange', this._onLockChange);
         dom.addEventListener('contextmenu', this._onContext);
         window.addEventListener('blur', this._onBlur);
+        this.setupHelm();
         this.setupTouch();
+    }
+
+    /** Setas do leme: servem ao dedo e ao mouse, então ficam fora dos controles de toque. */
+    setupHelm() {
+        for (const btn of document.querySelectorAll('[data-steer]')) {
+            const side = Number(btn.dataset.steer);
+            const down = (e) => {
+                e.preventDefault();
+                btn.setPointerCapture?.(e.pointerId);
+                btn.classList.add('is-active');
+                this.touch.steer = side;
+            };
+            const up = () => {
+                btn.classList.remove('is-active');
+                if (this.touch.steer === side) this.touch.steer = 0;
+            };
+            btn.addEventListener('pointerdown', down);
+            for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) btn.addEventListener(type, up);
+            this._touchCleanup.push(() => {
+                btn.removeEventListener('pointerdown', down);
+                for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) btn.removeEventListener(type, up);
+            });
+        }
     }
 
     /**
@@ -71,38 +107,49 @@ export class InputManager {
         };
 
         /* Stick: o deslocamento a partir do centro vira um vetor -1..1. */
+        const zone = layer.querySelector('[data-touch-move]');
         const stick = layer.querySelector('[data-touch-stick]');
         const knob = layer.querySelector('.touch-stick-knob');
         const STICK_RADIUS = 46;
         let stickId = null;
         let originX = 0;
         let originY = 0;
+        let since = 0;
+        let far = 0;
 
         const stickEnd = (e) => {
             if (stickId === null || (e && e.pointerId !== stickId)) return;
             stickId = null;
+            if (e.type === 'pointerup' && far < TAP_SLOP && e.timeStamp - since < TAP_TIME) this.tap = { x: e.clientX, y: e.clientY };
+            stick.style.transform = '';
             this.touch.x = 0;
             this.touch.z = 0;
             stick.classList.remove('is-active');
             if (knob) knob.style.transform = '';
         };
 
-        on(stick, 'pointerdown', (e) => {
+        on(zone, 'pointerdown', (e) => {
+            if (stickId !== null) return;
             e.preventDefault();
             stickId = e.pointerId;
+            since = e.timeStamp;
+            far = 0;
+            originX = e.clientX;
+            originY = e.clientY;
             const rect = stick.getBoundingClientRect();
-            originX = rect.left + rect.width / 2;
-            originY = rect.top + rect.height / 2;
-            stick.setPointerCapture?.(e.pointerId);
+            stick.style.transform = `translate(${originX - rect.left - rect.width / 2}px, ${originY - rect.top - rect.height / 2}px)`;
+            zone.setPointerCapture?.(e.pointerId);
             stick.classList.add('is-active');
         });
 
-        on(stick, 'pointermove', (e) => {
+        on(zone, 'pointermove', (e) => {
             if (e.pointerId !== stickId) return;
             e.preventDefault();
             let dx = e.clientX - originX;
             let dy = e.clientY - originY;
             const len = Math.hypot(dx, dy);
+            far = Math.max(far, len);
+            if (far < TAP_SLOP) return;
             if (len > STICK_RADIUS) {
                 dx = (dx / len) * STICK_RADIUS;
                 dy = (dy / len) * STICK_RADIUS;
@@ -116,8 +163,8 @@ export class InputManager {
             if (knob) knob.style.transform = `translate(${dx}px, ${dy}px)`;
         });
 
-        on(stick, 'pointerup', stickEnd);
-        on(stick, 'pointercancel', stickEnd);
+        on(zone, 'pointerup', stickEnd);
+        on(zone, 'pointercancel', stickEnd);
 
         /* Câmera: arrastar em qualquer área livre da tela. */
         const lookZone = layer.querySelector('[data-touch-look]');
@@ -125,10 +172,13 @@ export class InputManager {
         let lookId = null;
         let lastX = 0;
         let lastY = 0;
+        let lookSince = 0;
+        let lookFar = 0;
 
         const lookEnd = (e) => {
             if (lookId === null || (e && e.pointerId !== lookId)) return;
             lookId = null;
+            if (e.type === 'pointerup' && lookFar < TAP_SLOP && e.timeStamp - lookSince < TAP_TIME) this.tap = { x: e.clientX, y: e.clientY };
         };
 
         on(lookZone, 'pointerdown', (e) => {
@@ -136,11 +186,15 @@ export class InputManager {
             lookId = e.pointerId;
             lastX = e.clientX;
             lastY = e.clientY;
+            lookSince = e.timeStamp;
+            lookFar = 0;
             lookZone.setPointerCapture?.(e.pointerId);
         });
 
         on(lookZone, 'pointermove', (e) => {
-            if (e.pointerId !== lookId || !this.enabled) return;
+            if (e.pointerId !== lookId) return;
+            lookFar += Math.abs(e.clientX - lastX) + Math.abs(e.clientY - lastY);
+            if (!this.enabled) return;
             this._lookBuffer.x += (e.clientX - lastX) * LOOK_SENSITIVITY;
             this._lookBuffer.y += (e.clientY - lastY) * LOOK_SENSITIVITY;
             lastX = e.clientX;
@@ -150,7 +204,7 @@ export class InputManager {
         on(lookZone, 'pointerup', lookEnd);
         on(lookZone, 'pointercancel', lookEnd);
 
-        /* Botões: pular/avançar, interagir, atacar, defender, correr, agachar. */
+        /* Botões: ação do contexto, pular/avançar, defender, correr, agachar. */
         layer.querySelectorAll('[data-touch]').forEach((btn) => {
             const action = btn.dataset.touch;
             const toggle = action === 'sprint' || action === 'crouch';
@@ -184,12 +238,11 @@ export class InputManager {
             }
             return;
         }
-        if (action === 'interact') {
-            if (down) this.interact = true;
-            return;
-        }
-        if (action === 'attack') {
-            if (down) this.attack = true;
+        if (action === 'action') {
+            if (down) {
+                this.action = true;
+                this.advance = true;
+            }
             return;
         }
         if (action === 'pause') {
@@ -208,7 +261,7 @@ export class InputManager {
     }
 
     requestLock() {
-        if (this.locked || this.touch.active) return;
+        if (this.locked || this.touch.active || this.simple) return;
         /* Sem gesto do usuário (Esc para sair da pausa) o Chrome recusa a trava com uma
            promessa rejeitada — o jogo segue com arrastar-para-olhar, sem erro no console. */
         try {
@@ -239,12 +292,16 @@ export class InputManager {
         if (e.code === 'KeyF') this.attack = true;
         if (e.code === 'Space') {
             e.preventDefault();
-            this.move.jump = true;
+            if (this.simple) this.actionKey = true;
+            else this.move.jump = true;
             this.advance = true;
         }
         if (e.code === 'Escape') this.pause = true;
         if (e.code === 'Tab') this.tab = true;
-        if (e.code === 'Enter') this.advance = true;
+        if (e.code === 'Enter') {
+            this.advance = true;
+            if (this.simple) this.action = true;
+        }
     }
 
     onKeyUp(e) {
@@ -269,7 +326,7 @@ export class InputManager {
     /* Sem pointer lock o jogo continua jogável: arrastar olha, um clique
        curto ataca. A trava do cursor é opcional e só entra nesse clique. */
     onPointerDown(e) {
-        if (this.touch.active || !this.enabled || e.button !== 0) return;
+        if (this.touch.active || e.button !== 0) return;
         this._drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
     }
 
@@ -278,6 +335,7 @@ export class InputManager {
         const dx = e.clientX - this._drag.x;
         const dy = e.clientY - this._drag.y;
         if (dx * dx + dy * dy > 16) this._drag.moved = true;
+        if (!this.enabled) return;
         this._lookBuffer.x += dx * 1.25;
         this._lookBuffer.y += dy * 1.25;
         this._drag.x = e.clientX;
@@ -288,7 +346,11 @@ export class InputManager {
         if (!this._drag || e.pointerId !== this._drag.id) return;
         const moved = this._drag.moved;
         this._drag = null;
-        if (!this.enabled || this.touch.active || moved) return;
+        if (this.touch.active || moved) return;
+        if (this.simple || !this.enabled) {
+            this.tap = { x: e.clientX, y: e.clientY };
+            return;
+        }
         this.attack = true;
         if (!this.locked && !this._lockAsked) {
             this._lockAsked = true;
@@ -330,10 +392,14 @@ export class InputManager {
         this.block = false;
         this.pause = false;
         this.advance = false;
+        this.action = false;
+        this.actionKey = false;
+        this.tap = null;
         this.tab = false;
         this.lockLost = false;
         this.touch.x = 0;
         this.touch.z = 0;
+        this.touch.steer = 0;
         this.touch.block = false;
         this.touch.jump = false;
         this._lookBuffer.x = 0;
@@ -361,6 +427,8 @@ export class InputManager {
 
     update() {
         if (!this.enabled) {
+            this.action = false;
+            this.actionKey = false;
             this.move.x = 0;
             this.move.z = 0;
             this.move.sprint = false;
@@ -374,7 +442,7 @@ export class InputManager {
         if (this.keys.KeyD || this.keys.ArrowRight) x += 1;
         if (this.keys.KeyW || this.keys.ArrowUp) z -= 1;
         if (this.keys.KeyS || this.keys.ArrowDown) z += 1;
-        x += this.touch.x;
+        x += this.touch.x + this.touch.steer;
         z += this.touch.z;
         const len = Math.hypot(x, z);
         if (len > 1) {

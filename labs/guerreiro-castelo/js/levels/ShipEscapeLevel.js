@@ -6,16 +6,18 @@
  * (rumo de até ~30°, o casco gira para ψ = atan(deriva/avanço)). Três recifes em slalom
  * (raio de batida 6,5 m): o 1º pede virar a boreste, o 2º a bombordo, o 3º para qualquer
  * lado; livre em z < −104 (~18 s ao leme).
+ * A raia de estrelas contorna os três (levels/helm.js).
  * Flechas chegam da praia (atrás, +Z) enquanto o navio está a menos de 30 m da partida,
  * com mira balística real (ArrowSystem.aim, g = 9,81 m/s²) e erro de ±3,5 m.
  */
 
 import * as THREE from 'three';
 import { Level } from './Level.js?v=50';
-import { buildShip, addShipColliders, updateShip, SHIP_MARKS, deckY } from '../world/Ship.js?v=50';
+import { buildShip, addShipColliders, updateShip, SHIP_MARKS, deckY } from '../world/Ship.js?v=60';
 import { buildCastle } from '../world/Castle.js?v=50';
 import { makeCrag } from '../world/Build.js?v=50';
 import { makeFriend } from '../characters/cast.js?v=50';
+import { HELM_SAIL, HELM_VIEW, layStars, sail } from './helm.js?v=60';
 
 const _o = new THREE.Vector3();
 const _d = new THREE.Vector3();
@@ -24,6 +26,7 @@ const _t = new THREE.Vector3();
 const SHIP_SPEED = 6;
 const DRIFT = 3.5;
 const FINISH_Z = -104;
+const LANE = [[-14, 0], [-34, 6.6], [-40, 6.6], [-60, 1.5], [-66, 1.5], [-86, 7.5], [-92, 7.5], [-104, 7]];
 
 export class ShipEscapeLevel extends Level {
     get id() {
@@ -38,6 +41,7 @@ export class ShipEscapeLevel extends Level {
         this.ship.userData.mooring.visible = true;
         this.group.add(this.ship);
         addShipColliders(g.collision, this.ship);
+        for (const c of this.ship.userData.cargo) g.toys.add(c.mesh, c.x, deckY(c.x, c.z), c.z, { height: c.h });
 
         this.friends = [];
         SHIP_MARKS.friends.forEach((s, i) => {
@@ -145,7 +149,7 @@ export class ShipEscapeLevel extends Level {
         g.cameraRig.pitch = 0.42;
 
         g.arrows.onHitPlayer = () => {
-            if (g.player.hurt(0.5)) {
+            if (g.player.hurt(g.mode.arrow.hit * 0.5)) {
                 g.audio.play('hit');
                 g.cameraRig.addShake(0.1, 0.2);
                 g.hud.flashHurt();
@@ -159,7 +163,7 @@ export class ShipEscapeLevel extends Level {
             return d !== null && _l.y < d + 0.05 && _l.y > d - 2;
         };
 
-        g.hud.showToast(g.hud.isTouch ? 'Arraste a tela para olhar. Botão E interage.' : 'Arraste para olhar. E interage.', 4);
+        g.hud.hint({ touch: 'Arraste a tela para olhar. O botão grande usa.', desk: 'Arraste para olhar. E interage.' }, 4);
         g.dialogue.say('DICO', 'Soltem as amarras!');
     }
 
@@ -169,10 +173,11 @@ export class ShipEscapeLevel extends Level {
         g.player.controller.setMode('helm');
         const h = SHIP_MARKS.helmStand;
         g.player.spawn(h.x, deckY(h.x, h.z), h.z, Math.PI);
-        g.cameraRig.override = { distance: 15, height: 4.5, pitch: 0.36 };
+        g.cameraRig.override = HELM_VIEW;
         g.cameraRig.yaw = 0;
-        g.hud.showObjective('Saia da costa sem bater nos recifes');
-        g.hud.showToast(g.hud.isTouch ? 'Incline o analógico para desviar das pedras' : 'Desvie das pedras com A / D ou ← →', 6);
+        g.hud.showObjective('Desvie das pedras');
+        g.hud.hint({ easy: 'Siga as estrelas com as setas!', touch: 'Desvie das pedras com as setas da tela', desk: 'Desvie das pedras com A / D ou ← →' }, 6);
+        layStars(this, LANE, -14, FINISH_Z);
         g.dialogue.say('DICO', 'Vento nas velas! Segurem-se!');
     }
 
@@ -185,7 +190,7 @@ export class ShipEscapeLevel extends Level {
         this.ship.rotation.z = wave.roll * 0.8 + this.steer * 0.05;
         this.ship.rotation.y = -Math.atan2(this.steer * DRIFT, SHIP_SPEED);
         this.ship.userData.helm.rotation.z = this.steer * 2.4;
-        updateShip(this.ship, dt, 1.2, this.sail ? 1 : 0);
+        updateShip(this.ship, dt, 1.2, this.sail ? 1 : 0, this.phase === 'helm' ? HELM_SAIL : 1);
 
         for (const f of this.friends) {
             f.anim.mode = this.phase === 'done' ? 'cheer' : 'block';
@@ -193,7 +198,7 @@ export class ShipEscapeLevel extends Level {
         }
 
         this.arrowT += dt;
-        if (this.phase !== 'done' && this.arrowT > 1.1 && this.shipZ > -30) {
+        if (this.phase !== 'done' && this.arrowT > g.mode.arrow.deck && this.shipZ > -30) {
             this.arrowT = 0;
             // da praia (≈ 45 m atrás da partida) em arco sobre o convés, mira balística
             _o.set((Math.random() - 0.5) * 24, 6, 46);
@@ -206,20 +211,10 @@ export class ShipEscapeLevel extends Level {
         }
 
         if (this.phase === 'helm') {
-            const input = g.input;
-            this.steer += input.move.x * dt * 1.5;
-            if (Math.abs(input.move.x) < 0.1) this.steer *= Math.exp(-dt * 0.6);
-            this.steer = Math.max(-1, Math.min(1, this.steer));
-            this.shipX += this.steer * DRIFT * dt;
-            this.shipZ -= SHIP_SPEED * dt;
-            this.group.position.set(this.shipX, 0, this.shipZ);
-
-            for (const r of this.rocks) {
-                if (Math.hypot(this.shipX - r.position.x, this.shipZ - r.position.z) < 6.5) {
-                    g.failCheckpoint('Pedras na costa…');
-                    this.phase = 'dead';
-                    return;
-                }
+            if (sail(this, dt, { lane: LANE, speed: SHIP_SPEED, drift: DRIFT, turn: 1.5, rocks: this.rocks, radius: 6.5 })) {
+                g.failCheckpoint('Pedras na costa…');
+                this.phase = 'dead';
+                return;
             }
 
             if (this.shipZ < FINISH_Z) {
