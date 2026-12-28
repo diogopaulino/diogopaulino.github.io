@@ -150,7 +150,7 @@ export function sackMaterial() {
     return sackMat;
 }
 
-const JUTE = [0xffffff, 0xf2e8d4, 0xe4d6b8, 0xfff4dc, 0xd8c8a6, 0xece0c6];
+const JUTE = [0xeef0f4, 0xe0dedc, 0xd2cdc4, 0xf0ece6, 0xc6bfb2, 0xdad6ce];
 
 /**
  * Pilha de sacas em fiadas cruzadas, com degrau nas pontas. Devolve lugares [{x, y, z, ry, rz, c}].

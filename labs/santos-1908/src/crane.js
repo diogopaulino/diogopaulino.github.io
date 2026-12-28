@@ -216,7 +216,7 @@ export function createCranes(ctx, list) {
     const cranes = list.map((c) => ({
         ...c, high: 13.2, quayHook: Y + 3.05,
         shipAngle: -Math.PI / 2 + c.dir * 0.12, quayAngle: -Math.PI / 2 + c.dir * 1.98,
-        stack: new THREE.Vector3(), operator: new THREE.Matrix4()
+        operator: new THREE.Matrix4()
     }));
     const at = cranes.map((c) => ({ x: 0, y: Y, z: c.z }));
     spread(portal(mats), at, scene, { name: 'portico' });
@@ -244,13 +244,18 @@ export function createCranes(ctx, list) {
     const st = {};
     return {
         list: cranes,
+        /** Boca da chaminé do guindaste i no instante t. */
+        stackAt(i, t, out) {
+            const c = cranes[i];
+            const a = craneAt(t, c, st).angle;
+            return out.set(XC - 3.35 * Math.sin(a), Y + BASE + 5.5, c.z - 3.35 * Math.cos(a));
+        },
         update(t) {
             cranes.forEach((c, i) => {
                 craneAt(t, c, st);
                 q.setFromEuler(e.set(0, st.angle, 0));
                 m.compose(p.set(XC, Y + BASE, c.z), q, s.set(1, 1, 1));
                 for (const im of turn) im.setMatrixAt(i, m);
-                c.stack.set(0, 5.5, -3.35).applyMatrix4(m);
                 c.operator.copy(m);
                 // pêndulo: a carga atrasa no arranque do giro e balança com ω = √(g/l)
                 const tipY = Y + BASE + TIP - 0.3;

@@ -121,12 +121,12 @@ export function weather(mat, { macro = 0.16, streak = 0, wet = null, puddle = fa
                     diffuseColor.rgb *= 1.0 - ${streak.toFixed(3)} * st;` : ''}
                     gWet = 0.0;
                     ${wet ? `gWet = (1.0 - smoothstep(${wet[0].toFixed(2)}, ${wet[1].toFixed(2)}, vObj.y + mid * ${((wet[1] - wet[0]) * 0.9).toFixed(3)})) * ${wet[2].toFixed(2)};` : ''}
-                    ${puddle ? 'gWet = max(gWet, smoothstep(0.04, 0.17, -(big * 1.1 + mid * 0.5)) * smoothstep(0.8, 0.97, an.y));' : ''}
+                    ${puddle ? 'gWet = max(gWet, smoothstep(0.13, 0.27, -(big * 1.1 + mid * 0.6)) * smoothstep(0.8, 0.97, an.y));' : ''}
                     diffuseColor.rgb *= 1.0 - 0.5 * gWet;
                 }`)
             .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
                 roughnessFactor = clamp(roughnessFactor + gStain * 0.14, 0.05, 1.0);
-                roughnessFactor = mix(roughnessFactor, ${puddle ? '0.1' : '0.3'}, gWet);`)
+                roughnessFactor = mix(roughnessFactor, ${puddle ? '0.24' : '0.3'}, gWet);`)
             .replace('#include <normal_fragment_maps>', `${puddle ? 'vec3 flatN = normal;' : ''}
                 #include <normal_fragment_maps>
                 ${puddle ? 'normal = normalize(mix(normal, flatN, gWet * 0.85));' : ''}`);

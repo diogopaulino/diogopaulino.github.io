@@ -249,7 +249,7 @@ export function dressYard(ctx, bt, rnd) {
     for (const [x, z, ry] of [[19.2, -51.6, 0.3], [19.3, 18.4, -0.5], [18.9, 95, 0.2]]) scale(bt, x, z, ry);
     const bl = [[20.6, -20.4, 0.1, 2, 3], [20.9, 58, -0.1, 2, 2], [15.3, -88.6, 1.5, 2, 2]];
     for (const [x, z, ry, n, m] of bl) {
-        for (let l = 0; l < m; l++) for (let i = 0; i < n; i++) for (let j = 0; j < (l === m - 1 ? 1 : 2); j++) bale(bt, x + (j - 0.5) * 1.2 + rnd() * 0.05, Y + l * 0.63, z + i * 0.74 + rnd() * 0.04, (rnd() - 0.5) * 0.08, [0xcdbb96, 0xbda884, 0xd8c8a6][Math.floor(rnd() * 3)]);
+        for (let l = 0; l < m; l++) for (let i = 0; i < n; i++) for (let j = 0; j < (l === m - 1 ? 1 : 2); j++) bale(bt, x + (j - 0.5) * 1.2 + rnd() * 0.05, Y + l * 0.63, z + i * 0.74 + rnd() * 0.04, (rnd() - 0.5) * 0.08, [0xc4bfb2, 0xb2ab9c, 0xd0cabc][Math.floor(rnd() * 3)]);
         void ry;
     }
     // monte de carvão para as caldeiras

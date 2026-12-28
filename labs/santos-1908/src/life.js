@@ -1,370 +1,264 @@
 /**
- * life — gente e bichos do cais (H01, H03, P03, P04):
- *   estivadores carregando sacas de 60 kg no ombro em fila (porta do armazém → pilha),
- *   carroças de duas rodas puxadas por mula, com carroceiro a pé,
- *   transeuntes e fiscais de paletó e chapéu, gaivotas.
+ * life — gente e bichos do cais (H01, H03, P03, P04): turmas de estivadores levando sacas de 60 kg
+ * no ombro, da porta do armazém à pilha, ao vagão e ao porão; quem amarra o navio; fiscais,
+ * fregueses e curiosos; varredor; carroças de mula; um cachorro; gaivotas.
  *
- * Marcha: fase φ = distância · 2π / 1,4 m (dois passos de 0,7 m por ciclo), então
- * os pés não "patinam" qualquer que seja a velocidade.
- * Mula: pares diagonais de patas em oposição (trote/passo): pata = sin(φ + {0, π}).
- * Gaivotas: 1 InstancedMesh; a batida de asa é feita no vertex shader
- *   Δy = |envergadura|^1.3 · sin(7·t + fase_i) · 0,3.
+ * Turma: os homens de um percurso andam à mesma velocidade, então ninguém atravessa ninguém.
+ *   ciclo = L_ida/v_carga + 1,5 s + L_volta/v_livre + 1,5 s   (N03: ~1,1 m/s com a saca, ~1,35 sem)
+ * O tempo do clipe é distância / passo do clipe naquela pessoa: o pé não escorrega.
  */
 import * as THREE from 'three';
-import { createHuman, poseHuman, SKIN_TONES } from '../../shared/gfx/human.js';
-import { seeded, paint, lerp } from '../../shared/gfx/core.js';
-import { LAYOUT, kasatoPose } from './config.js';
-import { Batch, box, bar, P } from './kit.js';
+import { createCreature, poseCreature } from '../../shared/gfx/creature.js';
+import { seeded, smoothstep } from '../../shared/gfx/core.js';
+import { LAYOUT } from './config.js';
+import { BONE } from './crowd.js';
+import { patrol, route } from './walk.js';
+import { createCarts } from './mules.js';
+import { createGulls } from './gulls.js';
+import { sackGeometry, sackMaterial, SACK } from './cargo.js';
+import { Batch, bar, P } from './kit.js';
+import { merge } from './shapes.js';
 
 const Y = LAYOUT.quayY;
-const STEP = (Math.PI * 2) / 1.4;
+const LOAD = 1.1;
+const FREE = 1.35;
+const DWELL = 1.5;
 
-/** Loft simples: anéis { c, ra, rb } no plano definido por a/b. */
-function loft(rings, segs, a, b) {
-    const pos = [];
-    const idx = [];
-    for (const r of rings) {
-        for (let i = 0; i < segs; i++) {
-            const t = (i / segs) * Math.PI * 2;
-            pos.push(
-                r.c[0] + a.x * Math.cos(t) * r.ra + b.x * Math.sin(t) * r.rb,
-                r.c[1] + a.y * Math.cos(t) * r.ra + b.y * Math.sin(t) * r.rb,
-                r.c[2] + a.z * Math.cos(t) * r.ra + b.z * Math.sin(t) * r.rb
-            );
-        }
-    }
-    for (let r = 0; r < rings.length - 1; r++) {
-        for (let i = 0; i < segs; i++) {
-            const j = (i + 1) % segs;
-            const p0 = r * segs + i;
-            const p1 = r * segs + j;
-            idx.push(p0, p0 + segs, p1, p1, p0 + segs, p1 + segs);
-        }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setIndex(idx);
-    g.computeVertexNormals();
-    return g;
-}
-const AX = new THREE.Vector3(1, 0, 0);
-const AY = new THREE.Vector3(0, 1, 0);
-const AZ = new THREE.Vector3(0, 0, 1);
+/** [porta z, destino [x, z], altura em que a saca pousa]. As portas ficam em zArmazém ± 11,6 e ± 27,1. */
+const GANGS = [
+    { door: -101.1, to: [13.1, -97], h: 1.35 },   // vagão no desvio
+    { door: -85.6, to: [10.7, -76.4], h: 0.8 },   // pilha do guindaste
+    { door: 11.6, to: [10.6, 5.6], h: 1.2 },      // diante do Kasato
+    { door: 159.6, to: [11, 150.6], h: 1.35 },    // vapor que carrega café
+    { door: 62.4, to: [10.9, 58.6], h: 0.3 },
+    { door: -136.4, to: [10.8, -137.2], h: 0.8 },
+    { door: 101.1, to: [13.1, 111.5], h: 1.35 }
+];
 
-/** Mula (1,40 m na cernelha), frente = +Z. Corpo estático + 4 patas articuladas no ombro/anca. */
-function buildMule(mats, color = 0x5a4636) {
-    const group = new THREE.Group();
+function broom(mats) {
     const bt = new Batch(mats);
-    const body = loft([
-        { c: [0, 1.2, -0.9], ra: 0.04, rb: 0.05 }, { c: [0, 1.25, -0.8], ra: 0.23, rb: 0.26 }, { c: [0, 1.25, -0.5], ra: 0.3, rb: 0.33 },
-        { c: [0, 1.2, 0], ra: 0.32, rb: 0.36 }, { c: [0, 1.22, 0.45], ra: 0.3, rb: 0.37 }, { c: [0, 1.3, 0.7], ra: 0.23, rb: 0.32 },
-        { c: [0, 1.52, 0.9], ra: 0.15, rb: 0.22 }, { c: [0, 1.78, 1.04], ra: 0.115, rb: 0.17 }, { c: [0, 1.93, 1.14], ra: 0.11, rb: 0.145 },
-        { c: [0, 1.9, 1.3], ra: 0.1, rb: 0.13 }, { c: [0, 1.74, 1.52], ra: 0.07, rb: 0.085 }, { c: [0, 1.69, 1.6], ra: 0.035, rb: 0.045 }
-    ], 10, AX, AY);
-    bt.add('paint', body, color);
-    for (const s of [1, -1]) {
-        bt.add('paint', new THREE.ConeGeometry(0.05, 0.3, 5).translate(s * 0.08, 2.16, 1.1), color);
-        bt.add('paint', new THREE.SphereGeometry(0.022, 5, 4).translate(s * 0.095, 1.9, 1.34), 0x0e0e10);
-    }
-    bt.add('paint', box(0.04, 0.36, 0.5, 0, 1.62, 0.82).rotateX(0), 0x2a2018); // crina
-    bt.add('paint', bar(P(0, 1.22, -0.88), P(0, 0.55, -1.02), 0.045, 5, 0.025), 0x2a2018); // cauda
-    bt.add('paint', new THREE.TorusGeometry(0.31, 0.06, 6, 12).rotateX(0.35).translate(0, 1.34, 0.62), 0x1c1612); // coalheira
-    bt.add('paint', box(0.66, 0.07, 0.1, 0, 1.3, 0.1), 0x1c1612);
-    group.add(bt.build(null, { name: 'mule' }));
-    const legGeo = loft([
-        { c: [0, 0.06, 0], ra: 0.11, rb: 0.13 }, { c: [0, -0.3, 0], ra: 0.085, rb: 0.1 }, { c: [0, -0.52, 0.01], ra: 0.055, rb: 0.06 },
-        { c: [0, -0.86, 0], ra: 0.045, rb: 0.05 }, { c: [0, -0.95, 0.01], ra: 0.06, rb: 0.065 }, { c: [0, -1.02, 0.02], ra: 0.062, rb: 0.07 }
-    ], 7, AX, AZ);
-    paint(legGeo, color);
-    const legs = [];
-    for (const [x, z, ph] of [[0.17, 0.58, 0], [-0.17, 0.58, Math.PI], [0.17, -0.6, Math.PI], [-0.17, -0.6, 0]]) {
-        const m = new THREE.Mesh(legGeo, mats.paint);
-        m.position.set(x, 1.03, z);
-        m.castShadow = true;
-        group.add(m);
-        legs.push({ m, ph });
-    }
-    return { group, legs };
+    bt.add('wood', bar(P(0, 0.35, 0), P(0, -1.15, 0), 0.014, 6), 0xb99a68, 1);
+    bt.add('rope', new THREE.ConeGeometry(0.13, 0.36, 9, 1).scale(1, 1, 0.45).translate(0, -1.3, 0), 0xa88a4a);
+    return merge(bt.build(null).children.map((m) => m.geometry));
 }
 
-function buildCart(mats) {
-    const group = new THREE.Group();
-    const bt = new Batch(mats);
-    bt.add('wood', box(1.5, 0.12, 2.7, 0, 0.98, -0.2), 0x8a6a44, 1.4);
-    for (const s of [1, -1]) {
-        bt.add('wood', box(0.06, 0.42, 2.7, s * 0.75, 1.1, -0.2), 0x7a5a38, 1.4);
-        bt.add('wood', bar(P(s * 0.5, 1.0, 1.1), P(s * 0.46, 1.24, 3.9), 0.045, 5), 0x6a4e30);
-    }
-    bt.add('wood', box(1.5, 0.42, 0.06, 0, 1.1, -1.55), 0x7a5a38, 1.4);
-    for (let k = 0; k < 14; k++) {
-        const g = new THREE.SphereGeometry(0.5, 7, 5).scale(0.76, 0.3, 0.52);
-        g.rotateY(Math.PI / 2);
-        g.translate(((k % 2) - 0.5) * 0.6, 1.2 + Math.floor(k / 6) * 0.28, -1.2 + (Math.floor(k / 2) % 3) * 0.86);
-        bt.add('burlap', g, 0xffffff);
-    }
-    group.add(bt.build(null, { name: 'cart' }));
-    // rodas raiadas (um eixo, gira em X)
-    const wb = new Batch(mats);
-    for (const s of [0.92, -0.92]) {
-        wb.add('paint', new THREE.TorusGeometry(0.72, 0.05, 5, 22).rotateY(Math.PI / 2).translate(s, 0, 0), 0x3a2c1e);
-        wb.add('paint', new THREE.CylinderGeometry(0.12, 0.12, 0.26, 8).rotateZ(Math.PI / 2).translate(s, 0, 0), 0x2a2018);
-        for (let i = 0; i < 12; i++) {
-            wb.add('paint', new THREE.BoxGeometry(0.045, 0.7, 0.045).translate(0, 0.36, 0).rotateX((i / 12) * Math.PI * 2).translate(s, 0, 0), 0x7a5a38);
-        }
-    }
-    wb.add('paint', new THREE.CylinderGeometry(0.05, 0.05, 1.9, 6).rotateZ(Math.PI / 2), 0x2a2018);
-    const wheels = wb.build(null, { name: 'cartwheels' }).children[0];
-    wheels.position.set(0, 0.76, -0.2);
-    group.add(wheels);
-    const mule = buildMule(mats, [0x5a4636, 0x3e3028, 0x6e5a48][Math.floor(Math.random() * 3)]);
-    mule.group.position.set(0, 0, 2.5);
-    group.add(mule.group);
-    return { group, wheels, mule };
-}
+export function createLife(ctx) {
+    const { scene, mats, quality, crowd, tier } = ctx;
+    const low = tier === 'low';
+    const rnd = seeded(5724);
+    const steps = [];
+    const tone = (lo, hi) => { const k = lo + rnd() * (hi - lo); return new THREE.Color(k * (0.94 + rnd() * 0.12), k, k * (0.88 + rnd() * 0.18)); };
+    const dye = () => [tone(0.8, 1.2), tone(0.75, 1.2), tone(0.85, 1.15)];
+    const DOCKERS = ['ba1', 'ba2', 'ba3', 'ba4', 'ba5', 'ba1', 'ba4'];
 
-/** Polilinha fechada/aberta com amostragem por distância. */
-function makePath(pts, closed = false) {
-    const p = pts.map((q) => new THREE.Vector3(q[0], q[1] ?? Y, q[2]));
-    if (closed) p.push(p[0].clone());
-    const cum = [0];
-    for (let i = 1; i < p.length; i++) cum.push(cum[i - 1] + p[i].distanceTo(p[i - 1]));
-    const total = cum[cum.length - 1];
-    return {
-        total,
-        at(s, out, dirOut) {
-            let d = ((s % total) + total) % total;
-            let i = 1;
-            while (i < cum.length - 1 && cum[i] < d) i++;
-            const u = (d - cum[i - 1]) / (cum[i] - cum[i - 1] || 1);
-            out.lerpVectors(p[i - 1], p[i], u);
-            if (dirOut) dirOut.subVectors(p[i], p[i - 1]);
-            return i - 1;
-        }
-    };
-}
-
-export function createLife(ctx, world) {
-    const { scene, mats, quality } = ctx;
-    const rnd = seeded(1908 * 3);
-    const tmp = new THREE.Vector3();
-    const dir = new THREE.Vector3();
-
-    // ---------- estivadores ----------
-    const sackGeo = new THREE.SphereGeometry(0.5, 8, 6).scale(0.8, 0.3, 0.52);
-    const loops = [
-        // armazém 13 → pilha junto ao guindaste (visto no travelling do cais)
-        makePath([[24.6, Y, -64.5], [20, Y, -66.5], [10.2, Y, -68.6], [9.6, Y, -70.4]]),
-        // armazém 16 → costado do vapor que carrega café
-        makePath([[24.6, Y, 157.5], [18, Y, 154], [9.8, Y, 151.4], [9.2, Y, 149.6]]),
-        // armazém 14 → pilha diante do Kasato
-        makePath([[24.6, Y, 9.5], [19, Y, 8], [10.5, Y, 6.2], [9.6, Y, 5]])
-    ];
-    const workers = [];
-    for (let i = 0; i < quality.workers; i++) {
-        const bare = rnd() < 0.45;
-        const h = createHuman({
-            height: 1.64 + rnd() * 0.14, build: 1.02 + rnd() * 0.2,
-            skin: SKIN_TONES[2 + Math.floor(rnd() * 5)], hair: 0x120c08, hairStyle: rnd() < 0.3 ? 'bald' : 'short',
-            top: bare ? 'none' : rnd() < 0.5 ? 'tank' : 'long', topColor: [0xd8d0bc, 0xb8b09a, 0xc8b89a, 0x9a9a8a][Math.floor(rnd() * 4)],
-            bottom: 'rolled', bottomColor: [0x6a6252, 0x4a4a48, 0x7a6a50, 0x3e4450][Math.floor(rnd() * 4)],
-            shoes: 'barefoot', hat: rnd() < 0.4 ? 'straw' : rnd() < 0.3 ? 'cap' : 'none', hatColor: 0xcdb98a
-        });
-        const sack = new THREE.Mesh(sackGeo, mats.burlap);
-        if (!sackGeo.attributes.color) paint(sackGeo, 0xffffff);
-        sack.position.set(-0.19, 0.32, -0.02);
-        sack.rotation.set(0.1, 0.3, 0.12);
-        sack.castShadow = true;
-        h.bones.chest.add(sack);
-        scene.add(h.object);
-        const loop = loops[i % loops.length];
-        // N03: com 60 kg no ombro o passo encurta (~0,95–1,1 m/s); de volta, vazio, ~1,3–1,45 m/s.
-        const carry = 0.95 + rnd() * 0.15;
-        const back = 1.3 + rnd() * 0.15;
-        const cycle = loop.total / carry + loop.total / back;
-        workers.push({ h, sack, loop, carry, back, cycle, off: (Math.floor(i / loops.length) / Math.ceil(quality.workers / loops.length)) * cycle + rnd() * 1.5 });
-    }
-
-    // ---------- transeuntes e fiscais ----------
-    const SUITS = [0x2a2a30, 0x3a342c, 0x4a4438, 0x23262e, 0x5a5346];
-    const gent = () => createHuman({
-        height: 1.66 + rnd() * 0.12, build: 0.95 + rnd() * 0.25, skin: SKIN_TONES[Math.floor(rnd() * 5)], hair: 0x241710,
-        top: 'jacket', bottom: 'pants', topColor: SUITS[Math.floor(rnd() * SUITS.length)], bottomColor: SUITS[Math.floor(rnd() * SUITS.length)],
-        shoes: 'boot', shoeColor: 0x15120f, hat: rnd() < 0.5 ? 'fedora' : rnd() < 0.6 ? 'bowler' : 'straw', hatColor: [0x2a2a2e, 0x4a4238, 0xd8c9a0][Math.floor(rnd() * 3)]
-    });
-    const lady = () => {
-        const c = [0x6a4a5a, 0x3e4a5e, 0xd8d0c0, 0x5a6a52, 0x7a5a44][Math.floor(rnd() * 5)];
-        return createHuman({
-            female: true, height: 1.56 + rnd() * 0.1, skin: SKIN_TONES[Math.floor(rnd() * 4)], hair: 0x241710, hairStyle: 'bun',
-            top: 'long', bottom: 'kimono', topColor: c, accent: c, shoes: 'boot', shoeColor: 0x15120f,
-            hat: rnd() < 0.6 ? 'straw' : 'none', hatColor: 0xe6dcc0
-        });
-    };
-    const walkers = [];
-    for (let i = 0; i < quality.walkers; i++) {
-        const h = rnd() < 0.3 ? lady() : gent();
-        const street = i % 2 === 0;
-        const x = street ? 59.2 + rnd() * 3 : 17.4 + rnd() * 1.8;
-        const z0 = street ? -260 + rnd() * 560 : -160 + rnd() * 380;
-        scene.add(h.object);
-        walkers.push({ h, x, z0, span: 50 + rnd() * 70, speed: 1.05 + rnd() * 0.35, off: rnd() * 100 });
-    }
-    const idlers = [];
-    for (const [x, z, ry, mode] of [[5.2, -47.5, -2.2, 'talk'], [6.3, -46.2, 2.6, 'idle'], [4.4, -45.4, 1.9, 'idle'], [15.4, 3.5, -1.5, 'idle'], [57, 278, -1.6, 'idle'], [57.6, 281.5, -1.2, 'talk']]) {
-        const h = gent();
-        h.object.position.set(x, z > 250 ? Y + 0.95 : Y, z);
-        h.object.rotation.y = ry;
-        scene.add(h.object);
-        idlers.push({ h, mode, ph: rnd() * 30 });
-    }
-
-    // ---------- carroças ----------
-    const route = makePath([[17.2, Y, -180], [17.2, Y, 178], [20, Y, 185], [50.6, Y, 185], [53, Y, 178], [53, Y, -178], [50.6, Y, -185], [20, Y, -185]], true);
-    const carts = [];
-    for (let i = 0; i < quality.carts; i++) {
-        const c = buildCart(mats);
-        const d = createHuman({
-            height: 1.68, top: 'long', bottom: 'pants', topColor: 0xb8b09a, bottomColor: 0x4a443a, shoes: 'boot', shoeColor: 0x2a2018,
-            hat: 'straw', hatColor: 0xcdb98a, skin: SKIN_TONES[3 + (i % 3)], hair: 0x120c08
-        });
-        scene.add(c.group, d.object);
-        carts.push({ ...c, driver: d, off: (i / quality.carts) * route.total + rnd() * 20, speed: 1.25, yaw: 0 });
-    }
-
-    // ---------- gaivotas ----------
-    const gullGeo = (() => {
-        const pos = [];
-        const col = [];
-        const wing = [];
-        const body = new THREE.SphereGeometry(1, 8, 6).scale(0.075, 0.07, 0.24).toNonIndexed();
-        const bp = body.attributes.position;
-        for (let i = 0; i < bp.count; i++) {
-            pos.push(bp.getX(i), bp.getY(i), bp.getZ(i));
-            col.push(0.96, 0.96, 0.94);
-            wing.push(0);
-        }
-        const span = [[0.05, 0.16, 0.0], [0.34, 0.15, 0.02], [0.62, 0.1, 0.07], [0.82, 0.03, 0.14]];
-        for (const s of [1, -1]) {
-            for (let i = 0; i < span.length - 1; i++) {
-                const [x0, c0, sw0] = span[i];
-                const [x1, c1, sw1] = span[i + 1];
-                const q = [[x0, c0 * 0.5 - sw0], [x1, c1 * 0.5 - sw1], [x1, -c1 * 0.5 - sw1], [x0, -c0 * 0.5 - sw0]];
-                for (const k of [0, 1, 2, 0, 2, 3]) {
-                    pos.push(s * q[k][0], 0.02, q[k][1]);
-                    const tip = q[k][0] > 0.7 ? 0.25 : 0.82;
-                    col.push(tip, tip, tip * 1.02);
-                    wing.push(q[k][0]);
+    // ---------- turmas ----------
+    const sacks = [];
+    const gangs = GANGS.slice(0, low ? 4 : GANGS.length);
+    const per = Math.round(quality.workers * 0.72 / gangs.length);
+    for (const g of gangs) {
+        const [tx, tz] = g.to;
+        const side = Math.sign(tz - g.door) || 1;
+        // ida e volta em faixas separadas por 1,3 m
+        const go = route([[27.5, Y, g.door - side * 0.5], [23.2, Y, g.door - side * 0.4], [17, Y, (g.door + tz) / 2 - side * 0.3], [tx, Y, tz]], { ease: 1.4 });
+        const back = route([[tx, Y, tz], [tx + 1.6, Y, tz + side * 1.2], [17, Y, (g.door + tz) / 2 + side * 1.3], [23.2, Y, g.door + side * 0.9], [27.5, Y, g.door + side * 0.7]], { ease: 1.2 });
+        const t1 = go.total / LOAD;
+        const t2 = back.total / FREE;
+        const cycle = t1 + t2 + 2 * DWELL;
+        const n = Math.min(per, Math.floor(cycle / 2.4));
+        for (let i = 0; i < n; i++) {
+            const nape = rnd() < 0.3;
+            const who = crowd.add(rnd.pick(DOCKERS), [nape ? 'nape' : 'carry', 'walk2', 'wait1'], { scale: 0.96 + rnd() * 0.08, tint: dye() });
+            const clip = who.clip;
+            const pace = [crowd.pace(who, clip), crowd.pace(who, 'walk2')];
+            const off = ((i + (rnd() - 0.5) * 0.35) / n) * cycle;
+            const sack = { who, nape, shown: 0, drop: 0, to: [tx - 1.1, Y + g.h, tz + (rnd() - 0.5) * 0.9], yaw: rnd() * 0.4 };
+            sacks.push(sack);
+            const out = {};
+            steps.push((t) => {
+                const k = (((t + off) % cycle) + cycle) % cycle;
+                who.clipB = null;
+                who.mix = 0;
+                sack.shown = 0;
+                sack.drop = 0;
+                if (k < t1) {
+                    go.at(k * LOAD, out);
+                    who.clip = clip;
+                    who.time = (k * LOAD) / pace[0];
+                    sack.shown = 1;
+                } else if (k < t1 + DWELL) {
+                    const u = k - t1;
+                    go.at(go.total, out);
+                    out.yaw = Math.atan2(tx - 17, tz - (g.door + tz) / 2) + smoothstep(0.55, 1.45, u) * 2.6 * side;
+                    who.clip = clip;
+                    who.time = t1 * LOAD / pace[0];
+                    who.clipB = 'wait1';
+                    who.timeB = t + off;
+                    who.mix = smoothstep(0.1, 0.6, u);
+                    sack.shown = u < 0.62 ? 1 : 0;
+                    sack.drop = smoothstep(0, 0.6, u);
+                } else if (k < t1 + DWELL + t2) {
+                    const d = (k - t1 - DWELL) * FREE;
+                    back.at(d, out);
+                    who.clip = 'walk2';
+                    who.time = d / pace[1];
+                } else {
+                    // dentro do armazém, na penumbra: recebe outra saca
+                    const u = k - t1 - t2 - DWELL;
+                    back.at(back.total, out);
+                    out.yaw += smoothstep(0.1, 1.1, u) * Math.PI * side;
+                    who.clip = 'wait1';
+                    who.time = t + off;
+                    sack.shown = u > 0.9 ? 1 : 0;
                 }
-            }
+                who.x = out.x;
+                who.y = Y;
+                who.z = out.z;
+                who.yaw = out.yaw;
+            });
         }
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-        g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-        g.setAttribute('aWing', new THREE.Float32BufferAttribute(wing, 1));
-        g.computeVertexNormals();
-        return g;
-    })();
-    const N = quality.gulls;
-    const phases = new Float32Array(N);
-    const birds = [];
-    for (let i = 0; i < N; i++) {
-        phases[i] = rnd() * 6.28;
-        birds.push({ r: 14 + rnd() * 46, h: 12 + rnd() * 24, sp: (0.16 + rnd() * 0.14) * (rnd() < 0.5 ? 1 : -1), ph: rnd() * 6.28, anchor: i % 3, s: 0.9 + rnd() * 0.5 });
     }
-    gullGeo.setAttribute('aPhase', new THREE.InstancedBufferAttribute(phases, 1));
-    const gullU = { uGullTime: { value: 0 } };
-    const gullMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.8 });
-    gullMat.onBeforeCompile = (sh) => {
-        sh.uniforms.uGullTime = gullU.uGullTime;
-        sh.vertexShader = sh.vertexShader
-            .replace('#include <common>', '#include <common>\nattribute float aWing;\nattribute float aPhase;\nuniform float uGullTime;')
-            .replace('#include <begin_vertex>', `#include <begin_vertex>
-                float flap = sin(uGullTime * 7.0 + aPhase) * (0.55 + 0.45 * sin(uGullTime * 0.7 + aPhase * 3.0));
-                transformed.y += pow(aWing, 1.3) * flap * 0.3 + aWing * 0.06;`);
-    };
-    const gulls = new THREE.InstancedMesh(gullGeo, gullMat, N);
-    gulls.frustumCulled = false;
-    gulls.castShadow = false;
-    scene.add(gulls);
-    const gm = new THREE.Matrix4();
-    const gq = new THREE.Quaternion();
-    const ge = new THREE.Euler();
-    const gs = new THREE.Vector3();
-    const pose = {};
+    const carried = new THREE.InstancedMesh(sackGeometry(low ? 5 : 8, low ? 4 : 6, { bend: 0.5, seed: 4 }), sackMaterial(), sacks.length);
+    carried.frustumCulled = false;
+    carried.castShadow = carried.receiveShadow = true;
+    carried.name = 'sacas-no-ombro';
+    scene.add(carried);
 
-    let frame = 0;
-    void world;
-    void lerp;
+    // ---------- gente parada ----------
+    const still = [];
+    const put = (type, clip, x, z, yaw, o = {}) => {
+        const who = crowd.add(type, [clip, ...(o.also || [])], { scale: 0.97 + rnd() * 0.06, tint: o.plain ? undefined : dye() });
+        Object.assign(who, { x, y: o.y ?? Y, z, yaw });
+        const q = { who, clip, ph: rnd() * 40 };
+        still.push(q);
+        return q;
+    };
+    const group = (list, x, z, r = 0.6) => list.forEach(([type, clip], i) => {
+        const a = (i / list.length) * Math.PI * 2 + rnd() * 0.5;
+        put(type, clip, x + Math.sin(a) * r, z + Math.cos(a) * r, a + Math.PI + (rnd() - 0.5) * 0.3);
+    });
+    // autoridades ao pé da prancha (D07: a visita de bordo vem antes do desembarque)
+    put('cu1', 'behind', 4.0, -46.6, -0.9, { plain: true });
+    put('cu1', 'clasp', 1.7, -46.9, 0.3, { plain: true });
+    group([['ge1', 'talk1'], ['ge2', 'clasp'], ['cu1', 'talk2']], 6.6, -43.2, 0.62);
+    group([['ge1', 'point'], ['ge2', 'look']], 16.6, -3.4, 0.7);
+    put('ge1', 'look', 14.4, 9.8, -1.4);
+    group([['ba3', 'talk2'], ['ba5', 'wait1'], ['ba1', 'talk1']], 15.8, -33.4, 0.65);
+    group([['ba2', 'wait2'], ['ba4', 'talk1']], 18.4, -57.2, 0.6);
+    put('ge2', 'behind', 17.4, -88.4, -2.0);
+    put('ba5', 'lift', 14.2, -88.4, 1.2);
+    put('ba4', 'lift', 19.6, 27.2, -1.8);
+    put('ba1', 'coil', 2.7, -34.6, -1.9);
+    put('ba3', 'coil', 2.9, 75.2, -1.2);
+    put('ve1', 'wait2', 19.2, -44.6, -1.5);
+    group([['la1', 'look'], ['ge1', 'point'], ['bo1', 'look']], 13.2, -13.6, 0.75);
+    if (!low) {
+        put('bo1', 'point', 3.4, -18.4, -1.5);
+        put('bo1', 'look', 3.1, -16.9, -1.4);
+        group([['ge1', 'look'], ['ge2', 'talk1'], ['la1', 'clasp']], 9.2, 20.4, 0.7);
+        group([['ba1', 'talk2'], ['ba4', 'clasp'], ['ba2', 'wait1']], 14.8, 73.4, 0.65);
+        put('ge2', 'look', 6.2, 31, -1.5);
+        put('ba5', 'wait1', 13.9, 118.4, -1.6);
+        put('ba3', 'lift', 13.7, 121.6, -1.4);
+        put('cu1', 'behind', 21.4, -120.2, -1.6, { plain: true });
+    }
+    const sweepers = [put('ba3', 'sweep', 15.6, -52.4, 2.4), ...(low ? [] : [put('ba5', 'sweep', 19.6, 6.2, -2.2)])];
+    const broomGeo = broom(mats);
+    const brooms = new THREE.InstancedMesh(broomGeo, mats.wood, sweepers.length);
+    brooms.frustumCulled = false;
+    brooms.castShadow = true;
+    brooms.name = 'vassouras';
+    scene.add(brooms);
+
+    // quem pega os cabos do Kasato e os passa nos cabeços (D05)
+    const line = [];
+    for (const [x, z, type] of [[2.2, 76.6, 'ba4'], [2.9, 75.8, 'ba1'], [2.2, 58.8, 'ba5'], [2.1, -80.6, 'ba2'], [2.8, -80, 'ba3'], [2.2, -62.6, 'ba4']]) {
+        line.push(put(type, 'wait1', x, z, -Math.PI / 2 - Math.sign(z) * 0.5, { also: ['haul'] }));
+    }
+
+    // ---------- passantes ----------
+    const WALK = [['ge1', 'walk'], ['ge2', 'stroll'], ['ba3', 'walk2'], ['la1', 'stroll'], ['ba5', 'walk'], ['ge1', 'stroll'], ['ba4', 'walk2'], ['ve1', 'walk'], ['bo1', 'walk2'], ['ge2', 'walk']];
+    const n = Math.round(quality.walkers * 0.4);
+    for (let i = 0; i < n; i++) {
+        const [type, clip] = WALK[i % WALK.length];
+        const who = crowd.add(type, [clip, 'wait1'], { scale: 0.96 + rnd() * 0.08, tint: dye() });
+        // faixas livres entre os trilhos e as pilhas, longe do trilho da câmera (x 12–13)
+        const x = [14.9, 15.5, 18.6, 19][i % 4] + (rnd() - 0.5) * 0.3;
+        const z = -190 + ((i + rnd() * 0.6) / n) * 390;
+        const span = 34 + rnd() * 50;
+        const up = i % 2 ? 1 : -1;
+        steps.push(patrol(crowd, who, [x, Y, z - up * span / 2], [x + (rnd() - 0.5) * 0.6, Y, z + up * span / 2], { clip, rest: 3 + rnd() * 5, off: rnd() * 90 }));
+    }
+
+    // ---------- carroças, cachorro, gaivotas ----------
+    const loop = route([[17.2, Y, -176], [17.2, Y, 180], [21, Y, 185], [55, Y, 185], [59.5, Y, 179], [59.5, Y, -179], [55, Y, -185], [21, Y, -185]], { closed: true, ease: 3 });
+    const V = 1.15;
+    const carts = createCarts(ctx, quality.carts, (i, t, out) => {
+        const s = t * V + ((i + 0.35) / quality.carts) * loop.total + i * 13;
+        loop.at(s, out);
+        out.s = s;
+        return out;
+    });
+    const dog = createCreature('dog', { seed: 5, detail: low ? 0 : 1, colors: { base: 0x8a7458, back: 0x5a4a38, belly: 0xb8a488 } });
+    dog.object.traverse((o) => { o.castShadow = o.isMesh; });
+    dog.object.position.set(14.1, Y, -36.2);
+    dog.object.rotation.y = 0.7;
+    scene.add(dog.object);
+    const gulls = createGulls(ctx);
+
+    const m = new THREE.Matrix4();
+    const b = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const qb = new THREE.Quaternion();
+    const e = new THREE.Euler();
+    const v = new THREE.Vector3();
+    const v2 = new THREE.Vector3();
+    const s = new THREE.Vector3();
+    const DOWN = new THREE.Vector3(0, -1, 0);
+    const hand = (who, bone, out) => { crowd.bone(who, bone, b); return out.fromArray(who.type.joints[bone]).applyMatrix4(b); };
     return {
         update(t, dt, camera) {
-            frame++;
-            const cam = camera.position;
-            // corta por distância: além de `d` a pessoa não é posada nem desenhada
-            const near = (o, d) => (o.visible = cam.distanceToSquared(o.position) < d * d * 1.3);
+            for (const f of steps) f(t);
+            sacks.forEach((k, i) => {
+                if (!k.shown) { carried.setMatrixAt(i, m.makeScale(0, 0, 0)); return; }
+                crowd.pose(k.who);
+                const J = k.who.type.joints;
+                crowd.bone(k.who, BONE.Spine1, b);
+                // ombro esquerdo (saca ao comprido) ou nuca (saca atravessada)
+                const a = J[BONE.LeftArm];
+                if (k.nape) v.set(0, a[1] + SACK.h * 0.62, a[2] - 0.1).applyMatrix4(b);
+                else v.set(a[0] * 0.72, a[1] + SACK.h * 0.5, a[2] + 0.02).applyMatrix4(b);
+                q.setFromEuler(e.set(0.16, k.who.yaw + (k.nape ? k.yaw - 0.2 : Math.PI / 2 + k.yaw - 0.2), k.nape ? 0.04 : 0.06, 'YXZ'));
+                if (k.drop) {
+                    v2.fromArray(k.to);
+                    v.lerp(v2, k.drop);
+                    v.y += Math.sin(k.drop * Math.PI) * 0.18;
+                    q.slerp(qb.setFromEuler(e.set(0, k.yaw, 0)), k.drop);
+                }
+                carried.setMatrixAt(i, m.compose(v, q, s.setScalar(1)));
+            });
+            carried.instanceMatrix.needsUpdate = true;
 
-            for (const w of workers) {
-                const L = w.loop.total;
-                const k = (t + w.off) % w.cycle;          // fase no ciclo ida+volta (s)
-                const tOut = L / w.carry;
-                const out = k < tOut;
-                const d = out ? k * w.carry : L - (k - tOut) * w.back;
-                const s = out ? d : L * 2 - d;            // distância andada no ciclo (fase da marcha)
-                w.loop.at(Math.min(d, L - 0.01), tmp, dir);
-                const o = w.h.object;
-                o.position.copy(tmp);
-                o.rotation.y = Math.atan2(dir.x, dir.z) + (out ? 0 : Math.PI);
-                w.sack.visible = out;
-                if (near(o, 190)) poseHuman(w.h, out ? 'carry' : 'walk', s * STEP * 0.92, 0.95);
+            for (const p of still) p.who.time = t + p.ph;
+            const pull = smoothstep(104.6, 105.4, t) * (1 - smoothstep(112, 113.5, t));
+            for (const p of line) {
+                p.who.clip = pull >= 1 ? 'haul' : 'wait1';
+                p.who.clipB = pull > 0 && pull < 1 ? 'haul' : null;
+                p.who.timeB = t + p.ph;
+                p.who.mix = pull;
             }
+            sweepers.forEach((p, i) => {
+                crowd.pose(p.who);
+                hand(p.who, BONE.RightHand, v);
+                hand(p.who, BONE.LeftHand, v2);
+                if (v2.y > v.y) s.copy(v), v.copy(v2), v2.copy(s);
+                q.setFromUnitVectors(DOWN, s.subVectors(v2, v).normalize());
+                brooms.setMatrixAt(i, m.compose(v, q, s.setScalar(1)));
+            });
+            brooms.instanceMatrix.needsUpdate = true;
 
-            for (const w of walkers) {
-                const s = t * w.speed + w.off;
-                const k = s % (w.span * 2);
-                const fwd = k < w.span;
-                const o = w.h.object;
-                o.position.set(w.x, Y, w.z0 + (fwd ? k : w.span * 2 - k));
-                o.rotation.y = fwd ? 0 : Math.PI;
-                if (near(o, 150)) poseHuman(w.h, 'walk', s * STEP, 0.9);
-            }
-            for (const i of idlers) if (near(i.h.object, 150) && (frame & 1) === 0) poseHuman(i.h, i.mode, t + i.ph, 1);
-
-            for (const c of carts) {
-                const s = t * c.speed + c.off;
-                route.at(s, tmp, dir);
-                const target = Math.atan2(dir.x, dir.z);
-                let dy = target - c.yaw;
-                dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-                c.yaw += dy * Math.min(1, dt > 0 ? dt * 2.2 : 1);
-                c.group.position.copy(tmp);
-                c.group.rotation.y = c.yaw;
-                c.wheels.rotation.x = s / 0.76;
-                const ph = s * 3.4;
-                for (const l of c.mule.legs) l.m.rotation.x = Math.sin(ph + l.ph) * 0.42;
-                c.mule.group.position.y = Math.abs(Math.sin(ph)) * 0.025;
-                // carroceiro a pé, ao lado da cabeça da mula
-                const o = c.driver.object;
-                o.position.set(tmp.x + Math.cos(c.yaw) * 0.95 + Math.sin(c.yaw) * 3.4, Y, tmp.z - Math.sin(c.yaw) * 0.95 + Math.cos(c.yaw) * 3.4);
-                o.rotation.y = c.yaw;
-                if (near(o, 150)) poseHuman(c.driver, 'walk', s * STEP, 0.85);
-            }
-
-            // gaivotas: círculos em torno da popa do Kasato, do cais e do Valongo
-            kasatoPose(t, pose);
-            gullU.uGullTime.value = t;
-            for (let i = 0; i < N; i++) {
-                const b = birds[i];
-                const ax = b.anchor === 0 ? pose.x - 10 : b.anchor === 1 ? 6 : -40;
-                const az = b.anchor === 0 ? pose.z - 60 : b.anchor === 1 ? 20 + (i % 5) * 40 : 160;
-                const a = t * b.sp + b.ph;
-                const x = ax + Math.cos(a) * b.r;
-                const z = az + Math.sin(a) * b.r * 0.7;
-                const y = b.h + Math.sin(a * 2.3 + b.ph) * 2.5;
-                ge.set(0, -a + (b.sp > 0 ? 0 : Math.PI), Math.sign(b.sp) * -0.35);
-                gq.setFromEuler(ge);
-                gs.setScalar(b.s);
-                gm.compose(tmp.set(x, y, z), gq, gs);
-                gulls.setMatrixAt(i, gm);
-            }
-            gulls.instanceMatrix.needsUpdate = true;
+            carts.update(t, dt, camera);
+            poseCreature(dog, 'sit', t, { time: t, lookYaw: Math.sin(t * 0.31) * 0.6 });
+            gulls.update(t);
         }
     };
 }
