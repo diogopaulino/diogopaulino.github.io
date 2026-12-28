@@ -257,6 +257,15 @@ def reduzir(ob, alvo):
     return ob
 
 
+def aliviar(obs, alvo, miudo):
+    """Versão para ver de longe: some o que é menor que `miudo` metros e o resto perde malha por igual."""
+    fica = [ob for ob in obs if ob.dimensions.length > miudo]
+    total = sum(tris(ob) for ob in fica)
+    for ob in fica:
+        reduzir(ob, max(8, tris(ob) * alvo / total))
+    return fica
+
+
 def extrair(ob):
     """Triângulos com posição, normal e acabamento por canto."""
     me = ob.data

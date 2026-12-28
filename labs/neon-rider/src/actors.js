@@ -81,6 +81,45 @@ export class Crowd {
     }
 }
 
+/**
+ * Mesma peça em duas malhas: detalhada até NEAR metros e leve dali em diante.
+ * O reflexo da pista usa sempre a leve, por isso as de perto são copiadas para o fim da lista dela.
+ */
+const NEAR = 70;
+
+class Lod {
+    constructor(scene, kit, name, material, max) {
+        this.near = new Crowd(scene, kit[name].geometry, material, Math.min(max, 40));
+        this.far = new Crowd(scene, (kit[name + '_longe'] ?? kit[name]).geometry, material, max + this.near.max);
+    }
+
+    begin() {
+        this.near.begin();
+        this.far.begin();
+    }
+
+    /** `d`: distância à frente da câmera, em metros. */
+    add(d, ...item) { (Math.abs(d) < NEAR ? this.near : this.far).add(...item); }
+
+    end() {
+        const { near, far } = this;
+        for (const k of ['pos', 'loc', 'paint', 'lit']) {
+            const size = near[k].itemSize;
+            far[k].array.set(near[k].array.subarray(0, near.n * size), far.n * size);
+        }
+        near.end();
+        far.end();
+        this.mirror(false);
+    }
+
+    mirror(on) {
+        const { near, far } = this, n = far.n + (on ? near.n : 0);
+        far.mesh.geometry.instanceCount = n;
+        far.mesh.visible = n > 0;
+        near.mesh.visible = !on && near.n > 0;
+    }
+}
+
 /** Marcas no chão: sombra de contato (escurece) e poça de luz (soma), num só desenho. */
 export class Decals {
     constructor(scene, max = 90) {
@@ -232,34 +271,38 @@ export class Street {
         this.quality = quality;
         this.glows = glows;
         const mat = objectMaterial('INST');
-        const make = (name, max) => new Crowd(scene, kit[name].geometry, mat, max);
+        const make = (name, max) => new Lod(scene, kit, name, mat, max);
         this.sets = {
             poste: make('poste', 72), suzuranto: make('suzuranto', 84), palmeira: make('palmeira', 60), semaforo: make('semaforo', 16),
             orelhao: make('orelhao', 24), banca: make('banca', 12), ponto: make('ponto', 16), lixeira: make('lixeira', 40)
         };
         this.people = [1, 2, 3, 4, 5].map(i => make('pessoa' + i, 30));
-        this.tapes = make('fita', 8);
-        this.block = null;
+        this.all = [...Object.values(this.sets), ...this.people];
+        this.tapes = new Crowd(scene, kit.fita.geometry, mat, 8);
+        this.at = null;
     }
+
+    mirror(on) { for (const c of this.all) c.mirror(on); }
 
     setCourse(course) {
         this.course = course;
-        this.block = null;
+        this.at = null;
     }
 
+    /** Remonta a cada 20 m, para as peças trocarem de malha conforme se aproximam. */
     update(s) {
-        const { course, sets, quality, glows } = this;
-        const i = course.blockAt(s).i;
-        if (i === this.block) return;
-        this.block = i;
-        const all = [...Object.values(sets), ...this.people];
+        const { course, sets, quality, glows, all } = this;
+        const step = Math.floor(s / 20);
+        if (step === this.at) return;
+        this.at = step;
+        const i = course.blockAt(s).i, here = step * 20 + 10;
         for (const c of all) c.begin();
         glows.fixed = 0;
         glows.begin();
         const last = Math.min(course.blocks.length - 1, i + quality.view);
         for (let j = Math.max(0, i - 1); j <= last; j++) {
             const b = course.blocks[j], r = mulberry32(b.i * 7919 + 5), d = DISTRICTS[b.district];
-            const put = (set, u, x, yaw = 0, scale = 1) => set.add(course, b.s0 + u, x, x < 0 ? yaw + Math.PI : yaw, scale);
+            const put = (set, u, x, yaw = 0, scale = 1) => set.add(b.s0 + u - here, course, b.s0 + u, x, x < 0 ? yaw + Math.PI : yaw, scale);
             if (b.district === 'tunel') continue;
             const lanterns = b.district === 'liberdade';
             const poleX = lanterns ? 8.4 : b.district === 'ponte' ? 9.25 : 8.2;
@@ -320,11 +363,13 @@ export class Cars {
     constructor(scene, kit, glows, decals) {
         const mat = objectMaterial('INST');
         this.sets = {};
-        for (const kind of Object.keys(FLEET)) this.sets[kind] = new Crowd(scene, kit[kind].geometry, mat, 26);
+        for (const kind of Object.keys(FLEET)) this.sets[kind] = new Lod(scene, kit, kind, mat, 26);
         this.glows = glows;
         this.decals = decals;
         this.colors = new Map();
     }
+
+    mirror(on) { for (const k in this.sets) this.sets[k].mirror(on); }
 
     draw(traffic, course, alpha, bikeS) {
         const { glows, decals } = this;
@@ -338,7 +383,7 @@ export class Cars {
             const oncoming = car.dir < 0, yaw = (oncoming ? Math.PI : 0) + traffic.yaw(car) * car.dir;
             const turn = car.turn && (car.signalT > 0 || car.shiftT >= 0) ? car.turn : 0;
             const brake = car.brakeT > 0 ? 1 : 0;
-            this.sets[car.kind].add(course, s, x, yaw, 1, this.colors.get(car.paint), brake, turn < 0 ? 1 : 0, turn > 0 ? 1 : 0, 1);
+            this.sets[car.kind].add(far * 1.6, course, s, x, yaw, 1, this.colors.get(car.paint), brake, turn < 0 ? 1 : 0, turn > 0 ? 1 : 0, 1);
             const [lx, hy, ty] = LAMP[car.kind];
             const a = at.a + yaw, fx = Math.sin(a), fz = -Math.cos(a), rx = Math.cos(a), rz = Math.sin(a);
             const cx = at.x, cz = at.z, h = car.l / 2 + 0.02;
@@ -372,8 +417,10 @@ export class Rider {
             const m = new THREE.Mesh(kit[name].geometry, mat);
             m.frustumCulled = false;
             m.position.copy(kit[name].pivot);
+            this.parts.push([m, kit[name].geometry, kit[name + '_longe'].geometry]);
             return m;
         };
+        this.parts = [];
         this.root = new THREE.Group();
         this.lean = new THREE.Group();
         this.body = new THREE.Group();
@@ -396,6 +443,8 @@ export class Rider {
         this.tail = new THREE.Vector3();
         this.foot = new THREE.Vector3();
     }
+
+    mirror(on) { for (const [m, full, light] of this.parts) m.geometry = on ? light : full; }
 
     /** pose: { s, x, v, vy, lean, pitch, nitro, brake, down (0..1 de queda), side (−1 ou 1) } */
     draw(pose, dt, course) {

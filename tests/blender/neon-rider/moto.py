@@ -444,11 +444,13 @@ if __name__ == '__main__':
             previa(f'{pasta}/moto-{nome}.png', cam, alvo, (640, 540), 10, 55)
         sys.exit()
     pac = Pacote()
-    pac.no('moto', fixos)
-    pac.no('direcao', direcao, (0, .50, .93))
-    pac.no('rodaT', tras, TRAS)
-    pac.no('rodaF', diant, FRENTE)
-    pac.no('piloto', [corpo] + roupa, (0, -.33, .90), {corpo.name: cor})
-    pac.no('cabeca', cabeca, (0, .165, 1.385))
-    pac.assar(raios=48, alcance=.8)
+    partes = [('moto', fixos, (0, 0, 0), 2400), ('direcao', direcao, (0, .50, .93), 700), ('rodaT', tras, TRAS, 500),
+              ('rodaF', diant, FRENTE, 500), ('piloto', [corpo] + roupa, (0, -.33, .90), 1700), ('cabeca', cabeca, (0, .165, 1.385), 400)]
+    cores = {corpo.name: cor}
+    for nome, obs, pivo, _ in partes:
+        pac.no(nome, obs, pivo, cores)
+    # O reflexo no asfalto usa a versão leve.
+    for nome, obs, pivo, alvo in partes:
+        pac.no(nome + '_longe', aliviar(obs, alvo, .05), pivo, cores)
+    pac.assar([[p[0] for p in partes], [p[0] + '_longe' for p in partes]], raios=48, alcance=.8)
     pac.gravar(saida + '/moto.glb')

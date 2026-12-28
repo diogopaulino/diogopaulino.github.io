@@ -128,7 +128,10 @@ export class View {
         this.sky.mesh.position.copy(camera.position);
         shared.uCam.value.copy(camera.position);
         renderer.info.reset();
+        const light = [this.street, this.cars, this.rider];
+        for (const o of light) o.mirror(true);
         this.road.renderMirror(renderer, this.scene, camera, [this.rain.mesh, this.decals.mesh]);
+        for (const o of light) o.mirror(false);
         renderer.setRenderTarget(post.scene);
         renderer.render(this.scene, camera);
         const u = post.uniforms;

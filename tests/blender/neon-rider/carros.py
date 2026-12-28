@@ -347,7 +347,9 @@ if __name__ == '__main__':
     for nome, fn in FROTA.items():
         limpar()
         MATS.clear()
-        pac.no(nome, fn())
+        obs = fn()
+        pac.no(nome, obs)
+        pac.no(nome + '_longe', aliviar(obs, 900, .14))
     for no in pac.nos:
         pac.assar([[no['nome']]], raios=28, alcance=1.1)
     pac.gravar(saida + '/carros.glb')

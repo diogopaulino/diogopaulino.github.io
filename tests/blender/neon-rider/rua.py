@@ -278,6 +278,8 @@ PECAS = [('poste', poste), ('suzuranto', suzuranto), ('orelhao', orelhao), ('ban
          ('palmeira', palmeira), ('lixeira', lixeira), ('fita', fita)]
 GENTE = [('pessoa1', 1, 'd8303a', '8a2f3a', '20202a', .20), ('pessoa2', 2, 'f0c33c', '34506e', '15161c', -.17),
          ('pessoa3', 3, None, 'b9ab8a', '2b2f3a', .12), ('pessoa4', 0, 'e9e6ff', '26262e', '30343e', .02), ('pessoa5', 1, '2fb9c9', '6e5a7c', '191a22', .24)]
+# Triângulos e menor detalhe (m) da versão que aparece a mais de 70 m e no reflexo.
+LONGE = dict(poste=(110, .12), suzuranto=(330, .15), orelhao=(260, .15), banca=(260, .3), ponto=(180, .2), semaforo=(200, .15), palmeira=(330, .2))
 
 if __name__ == '__main__':
     saida = sys.argv[1] if len(sys.argv) > 1 else '../../../labs/neon-rider/assets'
@@ -301,12 +303,16 @@ if __name__ == '__main__':
     for nome, fn in PECAS:
         limpar()
         MATS.clear()
-        pac.no(nome, fn())
+        obs = fn()
+        pac.no(nome, obs)
+        if nome in LONGE:
+            pac.no(nome + '_longe', aliviar(obs, *LONGE[nome]))
     for nome, s, g, c, k, p in GENTE:
         limpar()
         MATS.clear()
         obs, cores = pessoa(s, g, c, k, p)
         pac.no(nome, obs, (0, 0, 0), cores)
+        pac.no(nome + '_longe', aliviar(obs, 170, .05), (0, 0, 0), cores)
     limpar()
     for nome, obs in miudos().items():
         pac.no(nome, obs)
