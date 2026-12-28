@@ -74,17 +74,17 @@ export const DIFFICULTY = {
     cruise: {
         id: 'cruise', label: 'Passeio', bike: 'naked', blocks: [10, 2, 9, 9], bend: 0.7, pace: 24,
         density: 2.6, kmh: [38, 58], shift: 0.04, tapes: 5, tapeEvery: 170,
-        blurb: 'Naked 700, 192 km/h. Curvas abertas, trânsito leve e 5 fitas. 3,6 km.'
+        blurb: 'Naked 700, 192 km/h. Curvas abertas, trânsito leve e 5 fitas. 3,6 km.'
     },
     night: {
         id: 'night', label: 'Madrugada', bike: 'sport', blocks: [13, 3, 12, 12], bend: 1, pace: 33,
         density: 3.8, kmh: [44, 68], shift: 0.1, tapes: 3, tapeEvery: 240,
-        blurb: 'Street 765, 233 km/h. Avenida cheia, relógio justo e 3 fitas. 4,8 km.'
+        blurb: 'Street 765, 233 km/h. Avenida cheia, relógio justo e 3 fitas. 4,8 km.'
     },
     turbo: {
         id: 'turbo', label: 'Turbo', bike: 'superbike', blocks: [16, 4, 15, 15], bend: 1.25, pace: 38,
         density: 4.8, kmh: [50, 78], shift: 0.16, tapes: 2, tapeEvery: 320,
-        blurb: 'Superbike 1000, 308 km/h. Curvas fechadas, trânsito agressivo e 2 fitas. 6 km.'
+        blurb: 'Superbike 1000, 308 km/h. Curvas fechadas, trânsito agressivo e 2 fitas. 6 km.'
     }
 };
 

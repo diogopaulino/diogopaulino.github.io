@@ -176,8 +176,9 @@ export class Hud {
     }
 
     record(diff, rec) {
+        this.el.bestScore.parentElement.hidden = !rec?.dist;
         this.el.bestScore.textContent = rec?.time ? `${formatTime(rec.time, true)}, ${points(rec.score || 0)} pontos`
-            : rec?.dist ? `${formatKm(rec.dist)}, ${points(rec.score || 0)} pontos` : 'nenhum ainda';
+            : rec?.dist ? `${formatKm(rec.dist)}, ${points(rec.score || 0)} pontos` : '';
     }
 
     difficulties(current, pick) {

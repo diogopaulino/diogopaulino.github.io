@@ -13,6 +13,8 @@
     --line: rgb(255 255 255 / .16);
     --edge: 1rem;
     --head: 4rem;
+    /* Linha das fitas e dos botões; no estreito desce para não encostar no percurso. */
+    --row: 4rem;
     --ease: cubic-bezier(.22, 1, .36, 1);
     --display: 'Audiowide', 'Outfit', sans-serif;
     --text: 'Outfit', system-ui, sans-serif;
@@ -122,7 +124,7 @@ body:not([data-state="menu"]) .lab-foot { display: none; }
 
 .tally {
     position: absolute;
-    top: calc(var(--head) + var(--safe-top));
+    top: calc(var(--row) + var(--safe-top));
     left: calc(var(--edge) + var(--safe-left));
     display: grid;
     gap: .4rem;
@@ -150,7 +152,7 @@ body:not([data-state="menu"]) .lab-foot { display: none; }
 
 .hud-actions {
     position: absolute;
-    top: calc(var(--head) + var(--safe-top) - .3rem);
+    top: calc(var(--row) + var(--safe-top) - .3rem);
     right: calc(var(--edge) + var(--safe-right));
     display: flex;
     gap: .35rem;
@@ -243,8 +245,10 @@ body:not([data-state="menu"]) .lab-foot { display: none; }
     position: absolute;
     top: 31%;
     left: 50%;
-    width: min(92vw, 40rem);
+    width: min(100vw, 44rem);
     margin: 0;
+    padding: .45rem 1.5rem;
+    background: linear-gradient(90deg, transparent, rgb(13 7 20 / .7) 22% 78%, transparent);
     text-align: center;
     text-wrap: balance;
     font-size: clamp(1.15rem, 3.6vw, 2rem);
@@ -387,7 +391,7 @@ body:not([data-state="menu"]) .lab-foot { display: none; }
 }
 .primary-button { flex: 1 1 auto; background: var(--pink); color: #fff; }
 .primary-button:hover { background: #ff5594; }
-.ghost-button { border: 1px solid rgb(255 255 255 / .34); }
+.ghost-button { flex: 1 1 auto; border: 1px solid rgb(255 255 255 / .34); }
 .ghost-button:hover { border-color: var(--cyan); }
 
 /* ---------- menu (a base vem de shared/world-menu.css) ---------- */
@@ -460,8 +464,8 @@ kbd {
 
 /* ---------- telas ---------- */
 @media (max-width: 768px) {
-    :root { --edge: .8rem; }
-    .bend { top: calc(8.2rem + var(--safe-top)); }
+    :root { --edge: .8rem; --row: 5.1rem; }
+    .bend { top: calc(8.8rem + var(--safe-top)); }
     .compact-card { padding: 1.25rem 1.1rem 1.2rem; }
     .splits > div { padding: .45rem .5rem; }
     .splits b { font-size: 1rem; }
@@ -475,7 +479,8 @@ kbd {
     .tapes i { width: 21px; background-position: -1px 0, -2px 0, 2px 3px, 0 0; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
-    :root { --head: 3.6rem; }
+    :root { --head: 3.6rem; --row: 3.9rem; }
+    .clock { width: 11.5rem; }
     .clock-value { font-size: 1.9rem; }
     .bend { top: calc(5.4rem + var(--safe-top)); }
     .message { top: 34%; font-size: 1.35rem; }
@@ -491,9 +496,16 @@ kbd {
     .compact-card h2 { font-size: 1.5rem; }
     .splits { margin: .6rem 0; }
     .splits > div { grid-template-columns: 1fr auto; align-items: baseline; padding: .35rem .6rem; }
-    .stats { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1.6rem; margin-bottom: .8rem; }
-    .stats > div { padding: .25rem 0; font-size: .92rem; }
-    .lab-foot { display: none; }
+    #resultOverlay .compact-card { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); column-gap: 1.5rem; }
+    #resultOverlay .compact-card > * { grid-column: 1; }
+    #resultOverlay .splits > div { display: grid; grid-template-columns: 1fr; padding: .25rem .5rem; }
+    #resultOverlay .stats { grid-column: 2; grid-row: 1 / span 6; align-self: center; margin: 0; }
+    .stats > div { padding: .3rem 0; font-size: .92rem; }
+    .eyebrow { margin-bottom: .2rem; }
+    .lede { font-size: .94rem; line-height: 1.4; }
+    [data-scene="pista"] .menu-card .primary-button { margin-right: auto; }
+    .menu-difficulty h2 { display: none; }
+    .game-shell > .lab-foot { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
     .clock.is-low .clock-value, .bend.is-hot, .countdown.is-pulse { animation: none; }

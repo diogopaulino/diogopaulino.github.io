@@ -53,29 +53,6 @@ def ring(h, at, r, t, axis=(0, 0, 1), n=18):
     ob = paint(h)
     ob.rotation_euler = p(axis).to_track_quat('Z', 'Y').to_euler()
 
-def spring(x):
-    """Hélice contínua de sete espiras, inclinada no mesmo eixo do amortecedor."""
-    points, faces = [], []
-    axis = Vector((0, 1, 0.52)).normalized()
-    u = Vector((1, 0, 0))
-    v = axis.cross(u)
-    for i in range(71):
-        t = i * tau / 10
-        radius = u * cos(t) + v * sin(t)
-        center = Vector((x, 0.461, -0.687)) + axis * (i * 0.00425) + radius * 0.044
-        for j in range(5):
-            a = j * tau / 5
-            points.append(p(center + 0.01 * (radius * cos(a) + axis * sin(a))))
-            if i > 0:
-                k, q = i * 5 + j, i * 5 + (j + 1) % 5
-                faces.append((k - 5, k, q, q - 5))
-    mesh = bpy.data.meshes.new('Mola')
-    mesh.from_pydata(points, [], faces)
-    obj = bpy.data.objects.new('Amortecedor', mesh)
-    obj['h'] = 'ff9c23'
-    bpy.context.collection.objects.link(obj)
-
-
 def compact(path):
     """Uma primitiva opaca por acessório, sem UV. Coordenadas em 16 bits e
     normais e pigmentos em 8 bits. O carregador do Three lê a extensão nativamente.
@@ -197,29 +174,6 @@ tube('a48059', (-0.54, 2.34, -0.241), (0.54, 2.34, -0.241), 0.176, 16)
 for x in [-0.43, -0.16, 0.16, 0.43]:
     tube('393730', (x, 2.34, -0.241), (x + 0.058, 2.34, -0.241), 0.187, 16)
 save('jurassic', 'expedition', 0.69, 0.18)
-
-# Suspensão traseira, carenagem ventilada, piscas e suporte de placa.
-for s in [-1, 1]:
-    x = 0.144 * s
-    tube('454452', (x, 0.39, -0.71), (x, 0.47, -0.04), 0.065, 8)
-    tube('b7bdc9', (x, 0.386, -0.727), (x, 0.76, -0.533), 0.023)
-    spring(x)
-    tube('9993ac', (x, 0.38, -0.72), (0.202 * s, 0.38, -0.72), 0.06)
-    tube(black, (0.202 * s, 0.38, -0.72), (0.215 * s, 0.38, -0.72), 0.035, 6)
-    tube('393747', (0.144 * s, 0.74, -0.54), (0.22 * s, 0.83, -0.9), 0.036)
-    tube('aeb6d2', (0.184 * s, 0.827, -0.865), (0.306 * s, 0.827, -0.865), 0.015)
-    box('ff842d', (0.311 * s, 0.827, -0.871), (0.09, 0.048, 0.075), 0.012)
-    box('655785', (0.183 * s, 0.77, -0.704), (0.066, 0.167, 0.377), 0.027)
-    for z in [-0.837, -0.759, -0.681]:
-        box('181423', (0.218 * s, 0.75, z), (0.011, 0.081, 0.047), 0.005)
-    tube('605f6d', (0.137 * s, 0.771, -0.793), (0.098 * s, 0.684, -1.013), 0.018)
-box(ink, (0, 0.689, -1.025), (0.266, 0.116, 0.018), 0.008)
-box('e5efd1', (0, 0.692, -1.036), (0.239, 0.087, 0.012))
-for i in range(6):
-    x = (i - 2.5) * 0.035
-    box('242337', (x, 0.692, -1.044), (0.012, 0.048, 0.005))
-    box('242337', (x + 0.009, 0.706, -1.044), (0.02, 0.009, 0.005))
-save('neon-rider', 'rearset', 0.37, 0.56)
 
 # Alforjes de couro, cantil e laço presos atrás da sela.
 for s in [-1, 1]:

@@ -127,7 +127,7 @@ void main() { gl_FragColor = vec4(mix(vec3(1., .22, .03), vec3(1., .82, .5), vL)
 const START = new THREE.Vector3();
 
 export class Trail {
-    constructor(scene, length = 26) {
+    constructor(scene, length = 13) {
         this.points = Array.from({ length }, () => new THREE.Vector3());
         const g = new THREE.BufferGeometry();
         this.pos = new THREE.BufferAttribute(new Float32Array(length * 2 * 3), 3);
@@ -155,7 +155,6 @@ void main() {
         this.mesh.frustumCulled = false;
         this.mesh.renderOrder = 7;
         scene.add(this.mesh);
-        this.t = 0;
         this.dirty = true;
     }
 

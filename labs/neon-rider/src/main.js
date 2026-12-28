@@ -26,7 +26,7 @@ const SAFE_LATERAL = 11.4;
  */
 const CAMERAS = [
     { name: 'perseguição', back: 5.1, up: 2.05, side: 0, ahead: 13, aim: 1.0, hold: 0.86, roll: 0.13, follow: 8, fov: 58 },
-    { name: 'capacete', back: 0.12, up: 1.44, side: 0, ahead: 16, aim: 1.02, hold: 1, roll: 0.62, follow: 60, fov: 68 },
+    { name: 'capacete', back: -0.1, up: 1.47, side: 0, ahead: 16, aim: 0.3, hold: 1, roll: 0.62, follow: 60, fov: 68 },
     { name: 'cinema', back: 3.5, up: 0.72, side: 1.75, ahead: 9, aim: 1.05, hold: 0.9, roll: 0.05, follow: 5, fov: 52 }
 ];
 
@@ -172,7 +172,7 @@ class Game {
     result() {
         const { run, settings } = this, id = run.diff.id;
         const old = settings.records[id] || {}, won = run.result === 'chegada';
-        const record = won ? !old.time || run.time < old.time : !old.time && run.distance > (old.dist || 0);
+        const record = won ? !old.time || run.time < old.time : !old.time && old.dist > 0 && run.distance > old.dist;
         settings.records[id] = {
             time: won && record ? run.time : old.time || null,
             dist: Math.max(old.dist || 0, run.distance),
@@ -440,7 +440,7 @@ class Game {
                     this.setStation(this.station + 1);
                     audio.play('fita');
                     hud.message(`Fita! ${STATIONS[this.station].name} no ar`, 1300, 'bom');
-                    fx.vhs = Math.max(fx.vhs, 0.35);
+                    fx.vhs = Math.max(fx.vhs, 0.2);
                     break;
                 case 'setor':
                     hud.message(`${data.name}: mais ${Math.round(data.bonus)} s`, 2200, 'bom');
@@ -524,7 +524,8 @@ class Game {
         cam.pull += ((pose.nitro ? 1 : 0) - pose.brake * 0.55 + pace * 0.5 - cam.pull) * ease(3.2);
         const inside = c === CAMERAS[1];
         const back = c.back + (inside ? 0 : cam.pull * 0.85 + pose.down * 1.6);
-        const x = clamp(cam.x * c.hold + c.side, -6.9, 6.9);
+        // No capacete a câmera deita junto: sai do eixo por sen(φ) · altura e desce por cos(φ).
+        const x = inside ? pose.x + Math.sin(cam.lean) * c.up : clamp(cam.x * c.hold + c.side, -6.9, 6.9);
         course.point(pose.s - back, x, spot);
         course.point(pose.s + c.ahead, pose.x * (inside ? 1 : 0.72), goal);
         cam.shake = Math.max(0, cam.shake - dt * 2.2);
@@ -532,11 +533,13 @@ class Game {
         const t = this.time;
         camera.position.set(
             spot.x + Math.sin(t * 61) * rattle,
-            c.up + (inside ? -Math.abs(cam.lean) * 0.16 - pose.pitch * 0.12 : pose.down * 0.5 - pace * 0.18) + Math.sin(t * 73 + 1) * rattle,
+            c.up * (inside ? Math.cos(cam.lean) : 1) + (inside ? -pose.pitch * 0.12 : pose.down * 0.5 - pace * 0.18) + Math.sin(t * 73 + 1) * rattle,
             spot.z + Math.sin(t * 53 + 2) * rattle
         );
         camera.lookAt(goal.x, c.aim, goal.z);
         camera.rotateZ(-cam.lean * c.roll);
+        // Em retrato os pedais cobrem a base: a câmera baixa um pouco e a moto sobe na tela.
+        if (camera.aspect < 0.9 && !inside) camera.rotateX(-0.11);
         this.lens(c.fov + (calm.matches ? 0.3 : 1) * (pace * 15 + (pose.nitro ? 5 : 0)));
     }
 
@@ -560,7 +563,7 @@ class Game {
         if (this.state !== 'menu') return;
         const half = camera.fov * Math.PI / 360;
         if (camera.aspect > 1.1) camera.rotateY(Math.atan(Math.tan(half) * camera.aspect * 0.42));
-        else camera.rotateX(-Math.atan(Math.tan(half) * 0.46));
+        else camera.rotateX(-Math.atan(Math.tan(half) * 0.60));
     }
 }
 

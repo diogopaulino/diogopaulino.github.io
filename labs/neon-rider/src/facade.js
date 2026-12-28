@@ -333,12 +333,11 @@ void main() {
         gain = vStyle == 4 ? 1.35 : mix(.45, 1.05, r.z);
         vec3 mean = lamp * gain * (vStyle == 4 ? .52 : .40);
         vec3 inner = mean;
-        #if ROOMS
-        if (uMirror < .5 && far < .9 && dist < 130.) {
+        // No perfil leve só as vitrines têm interior.
+        if ((ROOMS == 1 || goods > .5) && uMirror < .5 && far < .9 && dist < 130.) {
             vec3 m = room(clamp(g, vec2(.02), c - .02), v, c, D, r, lamp, goods) * gain;
             inner = mix(m, mean, max(far, smoothstep(70., 130., dist)));
         }
-        #endif
         // Cortina de pano ou persiana, translúcida contra a luz do cômodo.
         if (vStyle == 1) {
             vec3 k = h33(vec3(id.yx, seed * 77.));
