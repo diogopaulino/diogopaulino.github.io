@@ -32,7 +32,7 @@ def material(m, tex, kind, tint=None):
         b.inputs['Subsurface Radius'].default_value = (1.0, .32, .16)
         b.inputs['Subsurface Scale'].default_value = .0045
         b.inputs['Specular IOR Level'].default_value = .45
-    if kind == 'opacity':
+    if kind in ('opacity', 'glasses'):
         L(col.outputs['Alpha'], b.inputs['Alpha']); b.inputs['Roughness'].default_value = .42
     return m
 
@@ -47,8 +47,13 @@ def load(ident, name=None, levels=1, tints=None):
         if o not in (arm, me): bpy.data.objects.remove(o)
     files = glob.glob(d + '/Textures/*')
     for i, s in enumerate(me.material_slots):
-        k = next((k for k in ('opacity', 'head', 'body') if k in s.material.name.lower()), 'body')
+        k = next((k for k in ('glasses', 'opacity', 'head', 'body') if k in s.material.name.lower()), 'body')
         tex = {c: next((f for f in files if f'_{k}_{c}' in f.lower()), None) for c in ('color', 'normal', 'specular')}
+        if k == 'glasses':
+            tex['color'] = next(f for f in files if '_glasses_opacity_color' in f.lower()); lente = {v for q in me.data.polygons if q.material_index == i for v in q.vertices}
+            for b in (me.data.shape_keys.key_blocks if me.data.shape_keys else [me.data]):
+                pts = b.data if hasattr(b, 'data') else b.vertices
+                for v in lente: pts[v].co += me.matrix_world.to_3x3().inverted() @ Vector((0, -.009, 0))
         if not tex['color']: print('sem textura', ident, s.material.name, files); continue
         material(s.material, tex, k, (tints or {}).get(k))
     for p in me.data.polygons: p.use_smooth = True

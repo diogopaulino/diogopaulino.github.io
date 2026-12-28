@@ -18,7 +18,7 @@ python capas.py <repo>/labs/locadora-1994/src/filmes.js atores capas
 python loja.py balcao 1 110 saida/balcao.png
 python loja.py parede 1 90 saida/parede.png
 python sonda_loja.py saida/sonda.hdr
-python clientes.py 64 saida/gente
+python clientes.py 28 saida/gente
 python pack_loja.py saida capas <repo>/labs/locadora-1994
 
 python voz.py <pasta da Kokoro> <repo>/labs/truco   # também serve para a locadora
