@@ -2,7 +2,9 @@
  * O que se sabe de cada fachada da 1ª fila, no ponto [s, n] do prédio em orla-real.js.
  *
  * NAMES: nome do edifício no OpenStreetMap; vira o letreiro sobre a portaria.
- * LOOKS: cor e desenho. `src` diz de onde veio:
+ * NUMBERS: número na avenida (Overture Maps), por índice do prédio; entre dois conhecidos o valor é
+ *   interpolado (ESTIMATIVA).
+ * LOOKS: cor e desenho dos prédios que não têm retrato em retratos.js. `src` diz de onde veio:
  *   'mapa' — cor ou material registrados no OpenStreetMap;
  *   'foto' — prédio identificado sem dúvida numa foto (vizinho de um marco);
  *   'ordem' — visto na foto, mas o lote foi escolhido pela ordem dos vizinhos (HIPÓTESE).
@@ -28,34 +30,46 @@ export const NAMES = [
     [5660, -69, 'Edifício Azul do Mar'], [6966, -31, 'Albatroz Empresarial'], [7369, -71, 'Vista Marina']
 ];
 
+/** [s, índice, número], por avenida, de oeste para leste. */
+export const NUMBERS = [
+    [250, 294, 228], [445, 397, 187], [455, 406, 184], [512, 429, 182], [535, 441, 180], [571, 461, 176], [606, 487, 169], [684, 523, 167], [720, 537, 165], [743, 544, 161], [791, 558, 156],
+    [826, 582, 151], [929, 644, 143], [1000, 697, 136], [1039, 728, 132], [1063, 737, 129], [1074, 744, 126], [1181, 772, 118], [1196, 787, 117], [1283, 855, 108], [1301, 871, 106], [1324, 893,
+    103], [1332, 901, 102], [1364, 915, 100], [1403, 938, 94], [1442, 964, 92], [1443, 965, 91], [1499, 994, 87], [1526, 1017, 84], [1556, 1038, 80], [1576, 1064, 81], [1622, 1121, 76], [1689,
+    1168, 70], [1714, 1190, 68], [1731, 1207, 63], [1836, 1255, 61], [1914, 1323, 52], [1940, 1353, 48], [1958, 1368, 47], [2122, 1492, 33], [2144, 1513, 29], [2171, 1530, 26], [2222, 1570, 21],
+    [2384, 1649, 1], [2554, 1718, 75], [2609, 1747, 74], [2657, 1775, 70], [2747, 1831, 62], [2856, 1869, 54], [2898, 1887, 46], [2922, 1898, 42], [2946, 1918, 40], [3025, 1979, 36], [3076,
+    2011, 31], [3097, 2023, 30], [3123, 2041, 28], [3131, 2051, 27], [3185, 2093, 22], [3231, 2119, 18], [3276, 2138, 10], [3292, 2147, 6], [3344, 2172, 4], [3400, 2210, 2], [3405, 2214, 1],
+    [3433, 2235, 4], [3458, 2260, 7], [3506, 2312, 8], [3553, 2380, 14], [3600, 2435, 15], [3625, 2452, 16], [3658, 2474, 19], [3670, 2480, 17], [3690, 2501, 22], [3750, 2537, 21], [3773, 2559,
+    27], [3808, 2581, 32], [3884, 2632, 34], [3909, 2653, 36], [3937, 2675, 37], [3970, 2721, 41], [4010, 2765, 42], [4045, 2803, 45], [4083, 2847, 46], [4106, 2864, 48], [4143, 2919, 51],
+    [4220, 2997, 57], [4243, 3022, 59], [4273, 3069, 60], [4291, 3110, 62], [4334, 3167, 64], [4352, 3179, 66], [4398, 3226, 68], [4429, 3259, 70], [4480, 3278, 73], [4528, 3295, 75], [4559,
+    3311, 79], [4608, 3331, 83], [4628, 3336, 84], [4654, 3340, 85], [4688, 3367, 88], [4774, 3399, 93], [4799, 3408, 95], [4836, 3420, 97], [4892, 3441, 103], [4935, 3459, 106], [4944, 3464,
+    107], [4971, 3478, 108], [5040, 3496, 110], [5108, 3556, 114], [5115, 3561, 115], [5139, 3587, 116], [5151, 3600, 118], [5189, 3647, 119], [5205, 3662, 121], [5333, 3765, 131], [5394, 3845,
+    132], [5416, 3886, 133], [5428, 3909, 134], [5490, 3980, 137], [5514, 3994, 144], [5604, 4070, 151], [5624, 4091, 152], [5870, 4299, 167], [5914, 4322, 174], [6023, 4347, 178], [6072, 4349,
+    187], [6939, 4634, 114], [6966, 4651, 115], [7053, 4705, 126], [7086, 4718, 132], [7328, 4839, 163], [7391, 4885, 175], [7417, 4890, 182], [7439, 4920, 186], [7466, 4940, 196]
+];
+/** Início de cada avenida da orla, em metros. */
+const AVENUES = [0, 2400, 3390, 6200, 1e9];
+
+/** Número do prédio `i` em `s`: o registrado ou a interpolação entre os vizinhos da mesma avenida. */
+export function streetNumber(i, s) {
+    const known = NUMBERS.find((it) => it[1] === i);
+    if (known) return known[2];
+    const k = AVENUES.findIndex((a) => s < a) - 1;
+    const list = NUMBERS.filter((it) => it[0] >= AVENUES[k] && it[0] < AVENUES[k + 1]);
+    const b = Math.max(1, list.findIndex((it) => it[0] > s) + 1 || list.length) - 1;
+    const [p, q] = [list[Math.max(0, b - 1)], list[b]];
+    return p === q ? p[2] : Math.max(1, Math.round(p[2] + ((q[2] - p[2]) * Math.min(1, (s - p[0]) / (q[0] - p[0] || 1)))));
+}
+
 export const LOOKS = [
-    { s: 873, n: -43, h: 88, kind: 2, look: 5, tint: 0x4f7fc6, src: 'foto' },
     { s: 1270, n: -36, h: 39, kind: 1, look: 3, tint: 0xa8564c, src: 'ordem' },
     { s: 1283, n: -43, h: 36, kind: 1, look: 4, tint: 0x7fb3a0, src: 'ordem' },
     { s: 1301, n: -30, h: 30, kind: 1, look: 4, tint: 0xf2f1ec, src: 'ordem' },
-    { s: 1403, n: -66, h: 102, style: 'contemporaneo', kind: 1, look: 3, tint: 0xd8cfcb, accent: 0x7a3b34, src: 'ordem' },
     { s: 3600, n: -39, h: 48, kind: 1, look: 1, tint: 0xf1f0ea, src: 'ordem' },
-    { s: 3625, n: -28, h: 45, style: 'corrida', kind: 0, look: 0, tint: 0x6b5a4c, src: 'foto' },
-    { s: 3655, n: -47, h: 45, kind: 0, look: 3, tint: 0xd9d6cc, src: 'foto' },
-    { s: 3808, n: -42, style: 'moldura', accent: 0x4c5a86, kind: 1, look: 1, seed: 0.2, tint: 0xf6f7f8, src: 'foto' },
     { s: 3884, n: -47, kind: 1, look: 2, seed: 0.3, tint: 0xeadcc0, src: 'foto' },
     { s: 4098, n: -20, h: 33, look: 1, tint: 0x86a98a, src: 'mapa' },
     { s: 4112, n: -18, h: 33, look: 1, tint: 0x86a98a, src: 'mapa' },
-    { s: 4180, n: -21, look: 1, tint: 0xa9493c, src: 'mapa' },
     { s: 4752, n: -45, kind: 1, look: 4, tint: 0xb4c1b3, src: 'foto' },
     { s: 4774, n: -47, kind: 1, look: 4, tint: 0xa9b9ab, src: 'foto' },
-    // Praça das Bandeiras (foto de 2008): Atlântico Hotel e conjunto do Parque Balneário
-    { s: 2384, n: -64, style: 'classico', tint: 0xf1ead6, src: 'foto' },
-    { s: 2455, n: -26, style: 'parque', kind: 0, src: 'foto' },
-    { s: 2488, n: -26, style: 'parque', kind: 0, src: 'ordem' },
-    { s: 2519, n: -34, style: 'parque', kind: 0, src: 'ordem' },
-    // canal 4 visto da areia (foto de 2007): a sequência dos dois lados do canal
-    { s: 4374, n: -34, style: 'janelao', tint: 0xeef0f0, src: 'ordem' },
-    { s: 4398, n: -29, h: 39, style: 'corrida', tint: 0x4a3a34, src: 'ordem' },
-    { s: 4429, n: -30, style: 'brutal', tint: 0xb3b1a9, src: 'ordem' },
-    { s: 4480, n: -37, style: 'alternado', tint: 0xd4e6d9, src: 'ordem' },
-    { s: 4500, n: -61, style: 'central', tint: 0xdededa, accent: 0x7f9bbd, src: 'ordem' },
-    { s: 4518, n: -40, style: 'moldura', tint: 0xf1e9d8, accent: 0x9b4a3d, src: 'ordem' },
     { s: 5514, n: -56, kind: 1, look: 1, tint: 0x969453, src: 'mapa' },
     { s: 5547, n: -66, kind: 1, look: 1, tint: 0x969453, src: 'mapa' }
 ];

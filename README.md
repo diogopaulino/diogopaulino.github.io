@@ -45,7 +45,7 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 | Projeto | O que é? |
 | :--- | :--- |
 | 🚢 **[Titanic](https://diogopaulino.com.br/labs/titanic/)** | O navio em escala real, por dentro e por fora — Grande Escadaria e mais 15 ambientes a pé, a travessia no mapa, a colisão e o naufrágio na hora exata (de 1× a 600×) e o destroço como está hoje |
-| ◈ **[Santos Orla 3D](https://diogopaulino.com.br/labs/santos-orla-3d/)** | Réplica da orla em escala real (7,5 km, sobre o mapa OSM/Overture) — voo aéreo, passeio a pé ou de bike pelos jardins e canais 1–7, José Menino → Ponta da Praia, e um guia da cidade com 58 pontos |
+| ◈ **[Santos Orla 3D](https://diogopaulino.com.br/labs/santos-orla-3d/)** | Réplica da orla em escala real (7,5 km, sobre o mapa OSM/Overture) — voo aéreo, passeio a pé ou de bike pelos jardins e canais 1–7, prédios da avenida desenhados a partir de fotos, José Menino → Ponta da Praia, e um guia da cidade com 58 pontos |
 | ⚓ **[Santos, 1908](https://diogopaulino.com.br/labs/santos-1908/)** | Filme 3D no navegador — o Kasato Maru atraca no Porto de Santos com 781 imigrantes japoneses |
 | ♟️ **[Xadrez](https://diogopaulino.com.br/labs/xadrez/)** | Atelier 3D — peças Staunton de marfim e ébano, reflexos e um mestre que ensina a jogar |
 | ♠ **[Poker](https://diogopaulino.com.br/labs/poker/)** | Texas Hold'em hiper-realista contra 1 a 3 rivais de IA — sala renderizada em Cycles, cartas e fichas 3D, potes paralelos, dicas e academia |
@@ -56,8 +56,8 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 | 🧩 **[Quimera](https://diogopaulino.com.br/labs/quimera/)** | Ateliê 3D para misturar cabeça, corpo e acessório de 14 personagens, guardar combinações e fotografar sua criação |
 | 🏰 **[Castelo Estelar](https://diogopaulino.com.br/labs/castelo-estelar/)** | Corrida 3D contra a meia-noite — pule espinheiros, atravesse sombras e leve 6 estrelas ao castelo de conto de fadas, com abertura cinematográfica e fogos |
 | 🦕 **[Jurassic](https://diogopaulino.com.br/labs/jurassic/)** | Safari 3D hiper-realista — jipe, diário de campo e dinossauros com crânios orgânicos |
-| 🪐 **[Orbis](https://diogopaulino.com.br/labs/orbis/)** | Sistema Solar 3D com órbitas reais de Kepler — posição de hoje, controle do tempo e escala real |
-| 🏍️ **[Neon Rider](https://diogopaulino.com.br/labs/neon-rider/)** | Avenida anos 80 com física de moto real — torque, marchas, ABS, néon e synthwave |
+| 🪐 **[Helios](https://diogopaulino.com.br/labs/helios/)** | Sistema Solar 3D com mapas da NASA e da USGS — planetas na posição de hoje, luas, eclipses e gravidade de N corpos para lançar estrelas e buracos negros |
+| 🏍️ **[Neon Rider](https://diogopaulino.com.br/labs/neon-rider/)** | Corrida contra o relógio numa cidade molhada de 1984 — três bairros, trânsito nas duas mãos, física de moto real e fitas VHS que rebobinam a batida |
 | ⚔️ **[O Guerreiro e o Castelo](https://diogopaulino.com.br/labs/guerreiro-castelo/)** | Aventura 3D para crianças — Dico e o macaco Teco seguem as estrelas pelo mar até o castelo, com história narrada e modos Fácil e Aventura |
 | ⚔️ **[River Knight](https://diogopaulino.com.br/labs/river-knight/)** | Aventura medieval — drakkar com leme, inércia e ritmo de remo realistas, canhões e o resgate no castelo |
 | 💍 **[A Jornada do Anel](https://diogopaulino.com.br/labs/jornada-do-anel/)** | Aventura 3D em 13 capítulos com batalhas de espada, fuga dos cavaleiros e corredeiras |
@@ -88,7 +88,6 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 | 🟢 **[Matrix](https://diogopaulino.com.br/labs/matrix/)** | Chuva digital com katakana vetorial, modo cinema e captura em PNG |
 | 🌌 **[Aurora Flow](https://diogopaulino.com.br/labs/aurora-flow/)** | Aurora boreal em WebGL2: cortinas que você arrasta, vento solar e um fiorde que reflete o céu |
 | 🎨 **[Paint Lab](https://diogopaulino.com.br/labs/paint/)** | Desenho digital com pressão de caneta, camadas, zoom e autossalvamento |
-| 🪐 **[Gravity](https://diogopaulino.com.br/labs/gravity/)** | Sandbox orbital com integrador simplético — planetas, anéis, binárias e o horizonte de eventos |
 
 ### 🛠️ Ferramentas & Utilidades
 

@@ -17,7 +17,7 @@
  */
 import * as THREE from 'three';
 
-export const MAT = { paint: 0, tile: 1, granite: 2, concrete: 3, metal: 4, wood: 5, glass: 6, mirror: 7, ac: 8, roof: 9, grille: 10, block: 11, lamp: 12 };
+export const MAT = { paint: 0, tile: 1, granite: 2, concrete: 3, metal: 4, wood: 5, glass: 6, mirror: 7, ac: 8, roof: 9, grille: 10, block: 11, lamp: 12, telha: 13 };
 /** Opções do vão (bits de aMat.w). */
 export const PANE = { transom: 1, low: 2, shutter: 4, curtain: 8, lobby: 16, dark: 32, enclosed: 64 };
 /** Caixilhos: branco, preto, bronze, alumínio natural, verde, azul e madeira. */
@@ -150,8 +150,18 @@ const SURFACE = /* glsl */ `
             vec2 q = abs(fract(g) - 0.5);
             float hole = (1.0 - smoothstep(0.3, 0.34, max(q.x, q.y))) * smoothstep(0.03, 0.06, abs(q.x - q.y));
             c *= mix(0.62, mix(1.0, 0.16, hole), 1.0 - smoothstep(0.05, 0.16, px));
-        } else {
+        } else if (code < 12.5) {
             fEmit = c * (0.35 + 3.4 * uNightLights);
+        } else {
+            // telha de barro: canais de 21 cm e fiadas de 36 cm, na medida do pano inclinado
+            vec2 g = vCell.xy / vec2(0.21, 0.36);
+            float seen = 1.0 - smoothstep(0.03, 0.14, max(fwidth(vCell.x), fwidth(vCell.y)));
+            float barrel = sin(fract(g.x) * 3.14159);
+            float lap = smoothstep(0.0, 0.16, fract(g.y));
+            c *= mix(0.86, (0.42 + 0.62 * barrel) * mix(0.62, 1.0, lap), seen);
+            c *= 0.8 + 0.4 * fHash(floor(g) + seed * 53.0);
+            c = mix(c, vec3(0.1, 0.095, 0.085), 0.42 * smoothstep(0.45, 0.85, fNoise(vCell.xy * 0.55 + seed * 20.0)));
+            fRough = 0.92;
         }
         if (upright > 0.5 && code < 3.5) {
             // escorrido de chuva que nasce no peitoril e na platibanda, e sujeira que sobe do chão
@@ -336,7 +346,11 @@ export function towerMaterial(night) {
                 vFn = normal;
                 vFp = (modelMatrix * vec4(position, 1.0)).xyz;
                 // cor de 8 bits em sRGB: volta ao linear aqui
-                vColor.rgb = mix(vColor.rgb / 12.92, pow((vColor.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, vColor.rgb));`);
+                vColor.rgb = mix(vColor.rgb / 12.92, pow((vColor.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, vColor.rgb));
+                // o ACES da cena escurece e satura os tons médios: a tinta amostrada em foto é
+                // clareada antes, mais quanto mais escura (branco e creme não mudam)
+                float lum_ = dot(vColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+                vColor.rgb = pow(vColor.rgb, vec3(mix(0.74, 1.0, smoothstep(0.18, 0.62, lum_))));`);
         sh.fragmentShader = sh.fragmentShader
             .replace('#include <common>', `#include <common>\n${HEAD}`)
             .replace('#include <color_fragment>', `#include <color_fragment>\n${SURFACE}`)
@@ -358,6 +372,6 @@ export function towerMaterial(night) {
             .replace('#include <lights_fragment_maps>', REFLECT)
             .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += fEmit;');
     };
-    m.customProgramCacheKey = () => 'orlaTorreV1';
+    m.customProgramCacheKey = () => 'orlaTorreV3';
     return m;
 }
