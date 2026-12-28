@@ -61,7 +61,8 @@ const ICON = {
 };
 
 const caps = graphicsCapabilities();
-const quality = store.get('quality', 'auto');
+const saved = store.get('quality', 'auto');
+const quality = ['low', 'medium', 'high'].includes(saved) ? saved : 'auto';
 const tier = quality !== 'auto' ? quality : caps.software ? 'low' : coarse || (navigator.deviceMemory ?? 8) < 6 ? 'medium' : 'high';
 const RATIO = { low: 1.5, medium: 2, high: 2 }[tier];
 const IDLE = { x: 0, y: 0, z: 0, dx: 0, dy: 0, zoom: 0 };
@@ -71,6 +72,7 @@ const audio = createAudio();
 const state = { mode: 'story', world: 'voyage', room: '', scene: 0, T: 0, playing: false, speed: 1, seek: null, busy: false, elapsed: 0, walked: false, sight: 0, intro: false };
 let now = 0;
 let scaleK = 1;
+let stale = false;
 let loading = 0;
 let lastEvent = null;
 
@@ -93,6 +95,7 @@ function resize() {
     post.setSize();
     voyage.sea.setSize(w * ratio, h * ratio, tier === 'high' ? .6 : .5);
     for (const c of [voyage.camera, inside.camera, wreck?.camera]) if (c) { c.aspect = w / h; c.updateProjectionMatrix(); }
+    stale = chartDirty = true;
 }
 /** Com o cartão aberto, o centro óptico sobe (retrato) ou vai para a direita (paisagem) para a cena não ficar atrás do texto. */
 function frameLens(cam) {
@@ -231,6 +234,7 @@ function chrome() {
     $('walkButton').firstElementChild.innerHTML = aboard || deep ? ICON.out : ICON.walk;
     $('walkButton').lastElementChild.textContent = deep ? 'Voltar a 1912' : aboard ? 'Ver de fora' : 'Andar';
     $('planButton').hidden = !ship;
+    if (deep) census();
     footing();
     playIcon();
     wake(ship || world === 'wreck' ? 5 : 3);
@@ -270,7 +274,8 @@ async function ashore(T) {
 const DECK_END = at(15, 2, 11);
 async function openRoom(place, spawn, level) {
     const id = place in OUTDOOR ? 'deck' : place;
-    const slow = setTimeout(() => toast(`Abrindo ${ROOMS[place].name}…`, 20000), 700);
+    const opening = `Abrindo ${ROOMS[place].name}…`;
+    const slow = setTimeout(() => toast(opening, 20000), 700);
     try {
         if (id === 'deck') await ashore(state.T >= T_START ? state.T : DECK_T);
         if (id === 'deck') { deck ??= createDeck(voyage, inside); jump(state.T >= T_START && state.T <= DECK_END ? state.T : DECK_T); }
@@ -291,7 +296,7 @@ async function openRoom(place, spawn, level) {
         placed(place);
         for (const m of r.marks) m.group.visible = true;
         chrome();
-    } finally { clearTimeout(slow); toast(''); }
+    } finally { clearTimeout(slow); if ($('toast').textContent === opening) toast(''); }
 }
 /** Painel do elevador: um botão por convés, ou as teclas 1 a 5. */
 function ride(lift, level = 'A') {
@@ -610,11 +615,15 @@ async function travel(portal) {
     if (wait) await new Promise((r) => setTimeout(r, wait * 1000));
     crossing = false;
     const origin = state.area;
+    const indoors = state.room !== 'deck';
     await fade(async () => {
         await openRoom(portal.to, portal.spawn ?? undefined, portal.level);
         inside.closeBehind(origin);
         state.walked = true;
-        if (state.mode === 'rooms') link(`#comodo=${portal.to}`);
+        if (state.mode === 'rooms') {
+            if (indoors && state.room === 'deck') { state.playing = true; playIcon(); }
+            link(`#comodo=${portal.to}`);
+        }
     });
     if (state.mode === 'rooms') about(state.area);
 }
@@ -784,7 +793,8 @@ function frame(stamp) {
     const dt = Math.min(.1, ms / 1000);
     now += dt;
     settle();
-    if (menu.open) { controls.read(0); if (!$('pane-moments').hidden) drawBig(); return; }
+    if (menu.open && !stale) { controls.read(0); if (!$('pane-moments').hidden) drawBig(); return; }
+    stale = false;
     adapt(ms);
     if (state.seek !== null) { seek(state.seek); state.seek = null; }
     const input = controls.read((state.world === 'voyage' ? .005 : coarse ? .0062 : .0032) * (state.world === 'voyage' ? 1 : $('lookSlider').value / 5));
@@ -833,7 +843,8 @@ let lastStop = -1;
 const nf = (v) => v.toLocaleString('pt-BR');
 /** Contagem ao vivo a partir da última escala. Lotação dos botes estimada; fecha em 712 sobreviventes e 1.496 mortos. */
 function census() {
-    const on = state.T >= at(11, 13, 30);
+    // no destroço, só faz sentido depois do naufrágio
+    const on = state.T >= at(11, 13, 30) && (state.world !== 'wreck' || state.T > T_SINK);
     $('census').hidden = !on;
     if (!on) return;
     const c = voyage.people.census(state.T);
@@ -867,6 +878,7 @@ let plan = null;
 /** Planta do navio: carrega ao abrir a aba e mostra onde o visitante está. */
 async function showPlan() {
     plan ??= createPlan($('planBox'), { rooms: ROOMS, onRoom(id) { $('menuDialog').close(); begin(); rooms(id); } });
+    try { await plan; } catch { plan = null; $('planBox').innerHTML = '<p class="map-info">A planta não carregou. Verifique a conexão e abra de novo.</p>'; return; }
     const inRoom = state.world === 'room';
     const at = inRoom && state.area === 'deck' ? { s: MID - inside.pos.z, x: inside.pos.x } : null;
     (await plan).show({ room: inRoom ? state.area : null, at });
@@ -1023,12 +1035,14 @@ function wireTimeline() {
     $('stops').innerHTML = STOPS.map(([name, T, hot, far]) => `<b class="${hot ? 'hot ' : ''}${far ? 'far' : ''}" style="--t:${warp(T, 1, 0) / 1000}">${name}</b>`).join('');
     new ResizeObserver(fitStops).observe(bar);
     document.fonts?.ready.then(fitStops);
-    bar.addEventListener('pointerdown', () => { dragging = true; });
+    let pulled = false;
+    bar.addEventListener('pointerdown', () => { dragging = pulled = true; });
+    bar.addEventListener('keydown', () => { pulled = false; });
     bar.addEventListener('input', () => { state.seek = tell(); });
-    // perto de uma parada com nome, a barra encaixa nela
+    // solta com o ponteiro perto de uma parada com nome, a barra encaixa nela; pelo teclado, ficaria presa ali
     bar.addEventListener('change', () => {
         const w = bar.clientWidth;
-        const s = STOPS.find((k) => Math.abs(warp(k[1], 1, 0) - bar.value) / 1000 * w < 16);
+        const s = pulled && STOPS.find((k) => Math.abs(warp(k[1], 1, 0) - bar.value) / 1000 * w < 16);
         if (s) state.seek = s[1];
         dragging = false;
         bubble.hidden = true;
@@ -1094,7 +1108,8 @@ function wire() {
     wireMap();
     addEventListener('resize', resize);
     document.addEventListener('visibilitychange', () => {
-        if (document.hidden) { audio.suspend(); window.speechSynthesis?.pause?.(); } else { audio.resume(); if (state.playing) window.speechSynthesis?.resume?.(); }
+        speech.away(document.hidden);
+        if (document.hidden) audio.suspend(); else audio.resume();
     });
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); fail('O navegador liberou a memória de vídeo. Recarregue para continuar, ou abra na qualidade Leve.'); });
 }

@@ -26,6 +26,7 @@ export function createVoice({ volume, muted, speed, onReady = () => {} }) {
     let native = null;
     let turn = 0;
     let held = false;
+    let away = false;
     const v = { on: true, talking: false, get ready() { return have.size > 0 || !!native; } };
     const listed = fetch(`${BASE}index.json`).then((r) => (r.ok ? r.json() : [])).catch(() => []).then((l) => { have = new Set(l); onReady(); });
     function pick() {
@@ -34,13 +35,15 @@ export function createVoice({ volume, muted, speed, onReady = () => {} }) {
     }
     synth?.addEventListener?.('voiceschanged', () => { pick(); onReady(); });
     pick();
-    v.hush = () => { turn++; held = false; v.talking = false; player.pause(); synth?.cancel?.(); };
+    v.hush = () => { turn++; held = away = false; v.talking = false; player.pause(); synth?.cancel?.(); };
     /** Pausa e retoma a frase em curso junto com a história. */
     v.hold = (on) => {
         if (!v.talking || held === on) return;
         held = on;
         if (on) { player.pause(); synth?.pause?.(); } else { if (player.src && !player.ended) player.play().catch(() => {}); synth?.resume?.(); }
     };
+    /** Aba oculta: cala a frase em curso. Na volta, só retoma a que não estava em pausa. */
+    v.away = (on) => { if (on ? held || !v.talking : !away) return; v.hold(on); away = on; };
     /** O Safari só libera áudio tocado dentro de um toque: o primeiro é mudo. */
     v.prime = () => { if (!v.talking) { player.src = SILENCE; player.play().catch(() => {}); } };
     function speakNative(text, mine) {
@@ -61,7 +64,7 @@ export function createVoice({ volume, muted, speed, onReady = () => {} }) {
             player.volume = volume();
             player.preservesPitch = true;
             player.defaultPlaybackRate = player.playbackRate = RATE[speed()];
-            player.play().catch(fail);
+            if (!held) player.play().catch((e) => { if (!held) fail(e); });
         });
     }
     /** Fala uma ou mais frases em sequência. Uma chamada nova interrompe a anterior. */

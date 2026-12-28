@@ -436,6 +436,7 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
         room = r;
         seat = null;
         flare = 0;
+        if (r.uPower && r.power !== 1) power(1);
         pos.set(s[0], s[1], s[2]);
         feet = floor(s[0], s[1], s[2], r.col) ?? s[1];
         yaw = s[3] ?? 0;
