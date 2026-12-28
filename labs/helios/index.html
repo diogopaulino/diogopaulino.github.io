@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="pt-br" data-theme="dark">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+        content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#030407">
+    <title>Helios — Sistema Solar real e gravidade | Diogo Paulino</title>
+    <meta name="description"
+        content="O Sistema Solar em 3D com mapas da NASA e da USGS, planetas na posição de hoje e gravidade de verdade: visite cada mundo, lance estrelas e veja as órbitas mudarem.">
+    <link rel="canonical" href="https://diogopaulino.com.br/labs/helios/">
+    <meta name="author" content="Diogo Paulino">
+    <meta name="robots" content="index, follow">
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/labs/marks/helios.svg">
+
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Diogo Paulino · Labs">
+    <meta property="og:url" content="https://diogopaulino.com.br/labs/helios/">
+    <meta property="og:title" content="Helios — Sistema Solar real e gravidade | Diogo Paulino">
+    <meta property="og:description"
+        content="O Sistema Solar em 3D com mapas da NASA e da USGS, planetas na posição de hoje e gravidade de verdade: visite cada mundo, lance estrelas e veja as órbitas mudarem.">
+    <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/helios.jpg">
+    <meta property="og:image:alt" content="Saturno e seus anéis iluminados pelo Sol no Helios">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="800">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:locale" content="pt_BR">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Helios — Sistema Solar real e gravidade | Diogo Paulino">
+    <meta name="twitter:description"
+        content="O Sistema Solar em 3D com mapas da NASA e da USGS, planetas na posição de hoje e gravidade de verdade: visite cada mundo, lance estrelas e veja as órbitas mudarem.">
+    <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/helios.jpg">
+    <meta name="twitter:image:alt" content="Saturno e seus anéis iluminados pelo Sol no Helios">
+
+    <link rel="stylesheet" href="/assets/fonts/space-grotesk/font.css">
+    <link rel="stylesheet" href="/assets/css/tokens.css">
+    <link rel="stylesheet" href="/labs/shared.css?v=21">
+    <link rel="stylesheet" href="style.css?v=1">
+    <link rel="preload" href="assets/atlas.webp" as="fetch" type="image/webp" crossorigin>
+    <link rel="modulepreload" href="/labs/shared/vendor/three-0.185.1/build/three.module.min.js">
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "/labs/shared/vendor/three-0.185.1/build/three.module.min.js"
+        }
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebApplication",
+          "name": "Helios",
+          "url": "https://diogopaulino.com.br/labs/helios/",
+          "description": "O Sistema Solar em 3D com mapas da NASA e da USGS, planetas na posição de hoje e gravidade de verdade: visite cada mundo, lance estrelas e veja as órbitas mudarem.",
+          "applicationCategory": "EducationalApplication",
+          "operatingSystem": "Any",
+          "inLanguage": "pt-BR",
+          "isAccessibleForFree": true,
+          "author": {
+            "@type": "Person",
+            "name": "Diogo Paulino",
+            "url": "https://diogopaulino.com.br/"
+          },
+          "image": "https://diogopaulino.com.br/labs/previews/full/helios.jpg"
+        },
+        {
+          "@type": "BreadcrumbList",
+          "itemListElement": [
+            {
+              "@type": "ListItem",
+              "position": 1,
+              "name": "Diogo Paulino",
+              "item": "https://diogopaulino.com.br/"
+            },
+            {
+              "@type": "ListItem",
+              "position": 2,
+              "name": "Labs",
+              "item": "https://diogopaulino.com.br/labs/"
+            },
+            {
+              "@type": "ListItem",
+              "position": 3,
+              "name": "Helios",
+              "item": "https://diogopaulino.com.br/labs/helios/"
+            }
+          ]
+        }
+      ]
+    }
+    </script>
+</head>
+
+<body>
+    <main>
+        <canvas id="scene"
+            aria-label="Sistema Solar em 3D. Arraste para girar, use pinça ou roda para aproximar e toque em um astro para visitar."></canvas>
+        <div id="labels" aria-hidden="true"></div>
+
+        <header data-lab-header data-fullscreen data-title="Helios" data-back-label="Labs">
+            <template data-slot="logo">
+                <div class="app-logo">
+                    <img class="lab-mark" src="/labs/marks/helios.svg" width="24" height="24" alt="">
+                    <span>Helios</span>
+                </div>
+            </template>
+            <template data-slot="actions">
+                <button id="optionsBtn" class="lab-icon-btn" type="button" aria-expanded="false" aria-controls="options"
+                    aria-label="Opções" title="Opções">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" aria-hidden="true">
+                        <path d="M4 7h9m5 0h2M4 17h2m5 0h9" />
+                        <circle cx="15.5" cy="7" r="2.5" />
+                        <circle cx="8.5" cy="17" r="2.5" />
+                    </svg>
+                </button>
+            </template>
+        </header>
+
+        <div id="status" class="status" hidden>
+            <span id="statusText"></span>
+            <button id="restore" type="button">Restaurar</button>
+        </div>
+
+        <section id="options" class="panel options" aria-label="Opções" hidden>
+            <label class="switch"><span>Nomes</span><input id="optLabels" type="checkbox" role="switch" checked></label>
+            <label class="switch"><span>Órbitas</span><input id="optPaths" type="checkbox" role="switch" checked></label>
+            <label class="switch"><span>Escala real<small>Tamanhos e distâncias proporcionais</small></span><input
+                    id="optReal" type="checkbox" role="switch"></label>
+            <details>
+                <summary>Sobre e créditos</summary>
+                <p>Posições pelos elementos orbitais do JPL, com erro de minutos de arco entre 1800 e 2050. No modo
+                    Gravidade, a lei de Newton move todos os corpos a partir do estado real daquele instante.</p>
+                <p>Sem a escala real, tamanhos e distâncias são comprimidos para caber na tela. As proporções da física
+                    não mudam. Asteroides são ilustrativos.</p>
+                <p>Mapas: USGS Astrogeology, NASA (MESSENGER, LRO, Viking, New Horizons, Galileo, Cassini, Voyager),
+                    NASA Blue Marble e Black Marble, <a href="https://www.solarsystemscope.com/textures/"
+                        rel="noopener">Solar System Scope</a> (CC BY 4.0) e Tom Patterson. Estrelas: catálogo de Olaf
+                    Frohn (BSD).</p>
+            </details>
+            <footer data-lab-footer data-home-href="/"></footer>
+        </section>
+
+        <aside id="card" class="panel card" aria-label="Sobre o astro" hidden></aside>
+
+        <p id="toast" class="toast" role="status" aria-live="polite"></p>
+
+        <section id="dock" class="panel dock" aria-label="Controles">
+            <div class="tabs" role="group" aria-label="Modo">
+                <button type="button" data-mode="explorar" aria-pressed="true">Explorar</button>
+                <button type="button" data-mode="gravidade" aria-pressed="false">Gravidade</button>
+            </div>
+            <div id="rail" class="rail"></div>
+            <div class="time">
+                <button id="play" class="round" type="button" aria-label="Pausar" title="Pausar (espaço)">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" />
+                    </svg>
+                </button>
+                <label class="speed">
+                    <span id="speedText"></span>
+                    <input id="speed" type="range" min="0" max="7" step="1" value="3" aria-label="Velocidade do tempo">
+                </label>
+                <label class="date">
+                    <span id="dateText"></span>
+                    <input id="date" type="date" min="1800-01-01" max="2050-12-31" aria-label="Data">
+                </label>
+                <button id="today" class="text" type="button">Hoje</button>
+            </div>
+        </section>
+
+        <div id="loading" class="loading" role="status">
+            <span class="sun" aria-hidden="true"></span>
+            <p>Posicionando os planetas de hoje</p>
+            <button id="retry" type="button" hidden>Tentar de novo</button>
+        </div>
+    </main>
+
+    <noscript>Ative o JavaScript para abrir o Helios.</noscript>
+    <script src="/labs/shared.js?v=20" defer></script>
+    <script type="module" src="./src/main.js?v=1"></script>
+</body>
+
+</html>

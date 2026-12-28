@@ -9,7 +9,7 @@ node tests/compact-models.mjs
 
 | Script | Resultado |
 | --- | --- |
-| [forest.py](forest.py) | Coruja com quatro malhas, pivôs para a cabeça e os olhos, tronco, folhas e cogumelos. O mesmo script cria Fobos e Deimos para Orbis. |
+| [forest.py](forest.py) | Coruja com quatro malhas, pivôs para a cabeça e os olhos, tronco, folhas e cogumelos. |
 | [aventuras.py](aventuras.py) | Sete peças de cenário, com madeiras, metais e cores de vértice. |
 | [astrolabio.py](astrolabio.py) | Aros, graduações e ornamentos do cenário de Quimera. |
 | [driving.py](driving.py) | Bagageiro, alforjes e rosa dos ventos. |

@@ -115,7 +115,7 @@ Verifiquei as seis cenas, pausa, meteoro, toque no lago e ajuste de brilho. Cada
 |---|---|
 | [![Aurora Flow antes](../.github/comparativos/revisao-46/aurora-flow-antes.webp)](../.github/comparativos/revisao-46/aurora-flow-antes.webp) | [![Aurora Flow depois](../.github/comparativos/revisao-46/aurora-flow-depois.webp)](../.github/comparativos/revisao-46/aurora-flow-depois.webp) |
 
-### [Gravity](../labs/gravity/)
+### Gravity (hoje no [Helios](../labs/helios/))
 
 Faixa de poeira interestelar, granulação solar, disco de acreção com arcos, guias orbitais e projeção esférica dos mapas da NASA e do Solar System Scope ao ampliar.
 
@@ -125,7 +125,7 @@ Testei pausa, passo, seletor de corpos, acompanhamento, aproximação, retorno a
 |---|---|
 | [![Gravity antes](../.github/comparativos/revisao-46/gravity-antes.webp)](../.github/comparativos/revisao-46/gravity-antes.webp) | [![Gravity depois](../.github/comparativos/revisao-46/gravity-depois.webp)](../.github/comparativos/revisao-46/gravity-depois.webp) |
 
-### [Orbis](../labs/orbis/)
+### Orbis (hoje no [Helios](../labs/helios/))
 
 Fotosfera e faixa de poeira galáctica, imagens planetárias sob demanda com correção de cor, miniaturas, diagrama orbital em tempo simulado e luas marcianas do Blender.
 
@@ -521,4 +521,4 @@ export CHROME_TIMEOUT_MS=180000
 CHECK_RENDER=1 CHECK_IMAGES=1 node tests/playground-browser.mjs
 ```
 
-O prazo ampliado vale apenas para as respostas do Chromium em máquinas com renderização por CPU. Para testar um conjunto menor, passe os nomes das pastas, por exemplo `node tests/playground-browser.mjs orbis nina paint`.
+O prazo ampliado vale apenas para as respostas do Chromium em máquinas com renderização por CPU. Para testar um conjunto menor, passe os nomes das pastas, por exemplo `node tests/playground-browser.mjs helios nina paint`.
