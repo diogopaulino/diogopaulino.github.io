@@ -5,8 +5,8 @@ from loja import *
 sp, out = int(sys.argv[1]), os.path.abspath(sys.argv[2]) + '/'; os.makedirs(out, exist_ok=True)
 A, P, C = 'Adults/', 'Professions/', 'Children/'
 QUEM = dict(dirce=P + 'Business_Female_02', helio=A + 'Male_Adult_14', marcelo=A + 'Male_Adult_12', beto=C + 'Male_Child_01', sandra=A + 'Female_Adult_08', lucia=A + 'Female_Adult_05', wagner=A + 'Male_Adult_08', carol=A + 'Female_Adult_17', tania=A + 'Female_Adult_13')
-CALMO = dict(AK_44_MouthSmileLeft=.3, AK_45_MouthSmileRight=.3, AK_03_BrowInnerUp=.12, AK_19_EyeSquintLeft=.12, AK_20_EyeSquintRight=.12)
-SERIO = dict(AK_44_MouthSmileLeft=.1, AK_45_MouthSmileRight=.1)
+CALMO = dict(AK_44_MouthSmileLeft=.45, AK_45_MouthSmileRight=.45, AK_03_BrowInnerUp=.12, AK_19_EyeSquintLeft=.12, AK_20_EyeSquintRight=.12)
+SERIO = dict(AK_44_MouthSmileLeft=.2, AK_45_MouthSmileRight=.2)
 E = dict(pisca=[dict(AK_09_EyeBlinkLeft=.5, AK_10_EyeBlinkRight=.5), dict(AK_09_EyeBlinkLeft=1, AK_10_EyeBlinkRight=1)], fala=[dict(AK_25_JawOpen=.28, AK_34_MouthLowerDownLeft=.4, AK_35_MouthLowerDownRight=.4), dict(AK_25_JawOpen=.15, AK_38_MouthPucker=.55)],
     ri=[dict(AK_44_MouthSmileLeft=.5, AK_45_MouthSmileRight=.5, AK_25_JawOpen=.1, AK_07_CheekSquintLeft=.4, AK_08_CheekSquintRight=.4), dict(AK_44_MouthSmileLeft=.95, AK_45_MouthSmileRight=.95, AK_25_JawOpen=.24, AK_07_CheekSquintLeft=.8, AK_08_CheekSquintRight=.8, AK_19_EyeSquintLeft=.4, AK_20_EyeSquintRight=.4)],
     bravo=[dict(AK_01_BrowDownLeft=.5, AK_02_BrowDownRight=.5, AK_36_MouthPressLeft=.3, AK_37_MouthPressRight=.3), dict(AK_01_BrowDownLeft=1, AK_02_BrowDownRight=1, AK_19_EyeSquintLeft=.5, AK_20_EyeSquintRight=.5, AK_36_MouthPressLeft=.6, AK_37_MouthPressRight=.6, AK_30_MouthFrownLeft=.6, AK_31_MouthFrownRight=.6)],
@@ -29,8 +29,7 @@ def bracos(p, ang=0, dobra=14):
     for s, k in (('L', 1), ('R', -1)):
         o = G.at(p, s + ' UpperArm'); t = rad(ang * k); G.aim(p, s + ' UpperArm', o + Vector((k * .20, -math.sin(t), -1))); e = G.at(p, s + ' Forearm'); u = t + rad(dobra + abs(ang) * .5); G.aim(p, s + ' Forearm', e + Vector((k * .02, -math.sin(u), -math.cos(u)))); G.curl(p, s, (18, 22, 26, 30), (5, 8, 8))
 def parado(p, seed):
-    r = random.Random(seed); bracos(p, 0, 12); q = r.uniform(-7, 7); G.turn(p, 'Spine', Quaternion((0, 0, 1), rad(q))); G.turn(p, 'Neck', Quaternion((0, 0, 1), rad(-q))); G.turn(p, 'Head', Quaternion((0, 1, 0), rad(r.uniform(-4, 4)))); chao(p, 0, 1.5)
-    if p['id'] != 'beto': s, k = r.choice((('L', 1), ('R', -1))); G.reach(p, s, (k * .19, 1.0, 1.035), (k * .5, 1.5, 1.0)); h = G.at(p, s + ' Hand'); G.aim(p, s + ' Hand', h + Vector((-k * .03, -.1, -.012)))
+    r = random.Random(seed); bracos(p, r.uniform(-4, 4), r.uniform(14, 24)); q = r.uniform(-7, 7); G.turn(p, 'Spine', Quaternion((0, 0, 1), rad(q))); G.turn(p, 'Neck', Quaternion((0, 0, 1), rad(-q))); G.turn(p, 'Head', Quaternion((0, 1, 0), rad(r.uniform(-4, 4)))); chao(p, 0, 1.5)
     G.look(p, (0, -.15, 1.62))
 def anda(p, fase):
     """Passada vista de frente: coxa, joelho e braço em contrafase, com o tronco girando de leve."""
