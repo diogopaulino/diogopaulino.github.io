@@ -180,8 +180,8 @@ export function createSea(renderer, scene, sky, { reflect = true, size = 1024, s
                 if (foam > .015) {
                     float far = smoothstep(120., 900., vD), cut = 1.04 - foam;
                     float mask = mix(smoothstep(cut - .07, cut + .13, lace), clamp(foam*.75, 0., 1.), far)*smoothstep(0., .06, foam);
-                    vec3 fc = (El + uLampC*.45*exp(-max(0., ax - hw)*.05))*mix(.55, .92, smoothstep(cut, cut + .4, lace))*bub;
-                    c = mix(c, fc, clamp(mask, 0., 1.)*.94);
+                    vec3 fc = (El + uLampC*(vec3(.05, .06, .08) + vec3(.2)*exp(-max(0., ax - hw)*.3)))*mix(mix(.4, .3, uNight), .8, mix(smoothstep(cut, cut + mix(.4, .75, uNight), lace), smoothstep(.22, .78, lace), .75*clamp(foam, 0., 1.)*(1. - uNight)))*bub;
+                    c = mix(c, fc, clamp(mask, 0., 1.)*mix(.94, .78, uNight));
                 }
                 // o ar entre a câmera e o horizonte: a linha se desfaz no céu, como contaram os vigias
                 if (vD > 700.) c = mix(c, skyL(vec3(-V.x, .015, -V.z), 1.5), 1. - exp(-pow((vD - 700.)/uVis, 1.5)));

@@ -107,6 +107,19 @@ function lidGeometry(L, W, y) {
     return g;
 }
 
+/** As quatro bandeiras dividem uma textura 2 × 2: recua as UVs 1% dentro do quadro de cada uma para a vizinha não vazar ao longe. */
+function inset(g) {
+    const uv = g.attributes.uv;
+    const done = new Set();
+    for (let t = 0; t < g.index.count; t += 3) {
+        const v = [0, 1, 2].map((k) => g.index.getX(t + k));
+        const mid = (f) => Math.floor(v.reduce((a, k) => a + uv[f](k), 0) / 3 * 2) / 2 + .25;
+        const cx = mid('getX');
+        const cy = mid('getY');
+        for (const k of v) if (!done.has(k)) { done.add(k); uv.setXY(k, cx + (uv.getX(k) - cx) * .98, cy + (uv.getY(k) - cy) * .98); }
+    }
+}
+
 export async function createShip() {
     const [root, light, solid] = await Promise.all([loadGLB('ship.glb'), loadImage('ship-light.webp'), loadGLB('ship-walk.glb')]);
     light.channel = 1;
@@ -131,7 +144,7 @@ export async function createShip() {
         const u = { ...shared, uSide: { value: side }, uLocal: { value: local }, uInv: { value: local.clone().invert() } };
         if (name === 'glass') return patch(new THREE.MeshStandardMaterial({ color: 0x0a0d12, roughness: .07, vertexColors: true, side: THREE.DoubleSide }), u, { kind: 'glass' });
         if (name === 'fit') return patch(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), u, { kind: 'fit' });
-        if (name === 'flag') return patch(new THREE.MeshStandardMaterial({ map: tex('flags_d', 1, true), roughness: .95, side: THREE.DoubleSide }), u, { kind: 'flag' });
+        if (name === 'flag') return patch(new THREE.MeshLambertMaterial({ map: tex('flags_d', 1, true), side: THREE.DoubleSide }), u, { kind: 'flag' });
         const d = TABLE[name] ?? { c: 0x888888, r: .6 };
         const lm = uv1 && LM.has(name);
         const m = new THREE.MeshStandardMaterial({ color: d.c, roughness: d.r, metalness: d.m ?? 0, side: ['wire', 'rail', 'void'].includes(name) ? THREE.FrontSide : THREE.DoubleSide });
@@ -154,6 +167,7 @@ export async function createShip() {
             m.name = p.node;
             m.matrixAutoUpdate = false;
             m.matrix.copy(p.matrix);
+            if (p.name === 'flag') inset(m.geometry);
             m.castShadow = !['glass', 'wire', 'rail', 'void', 'flag'].includes(p.name) && p.node !== 'fract';
             m.receiveShadow = p.name !== 'glass';
             m.frustumCulled = z >= 0 && !side;
