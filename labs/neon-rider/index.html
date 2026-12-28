@@ -6,40 +6,42 @@
     <meta name="viewport"
         content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
     <meta name="theme-color" content="#06010c">
-    <title>Neon Rider — avenida hiper-realista dos anos 80 | Diogo Paulino</title>
+    <title>Neon Rider — moto contra o relógio na cidade de 1984 | Diogo Paulino</title>
     <meta name="description"
-        content="Arcade cinematográfico em three.js com física de moto real (potência, marchas, inclinação e freio): avenida synthwave, trânsito e fitas VHS. Um lab de Diogo Paulino.">
+        content="Corrida de moto em 3D por uma cidade de néon de 1984: asfalto molhado, trânsito nas duas mãos, física de moto real e fitas VHS que rebobinam a batida. Um lab de Diogo Paulino.">
     <link rel="canonical" href="https://diogopaulino.com.br/labs/neon-rider/">
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" type="image/svg+xml" href="/labs/marks/neon-rider.svg">
     <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/neon-rider.jpg">
-    <meta property="og:image:alt" content="Moto na pista molhada entre edifícios iluminados">
+    <meta property="og:image:alt" content="Moto esportiva na avenida molhada entre prédios com letreiros de néon">
     <meta property="og:image:width" content="1280">
     <meta property="og:image:height" content="800">
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
     <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/neon-rider.jpg">
-    <meta name="twitter:image:alt" content="Moto na pista molhada entre edifícios iluminados">
+    <meta name="twitter:image:alt" content="Moto esportiva na avenida molhada entre prédios com letreiros de néon">
 
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
     <meta property="og:url" content="https://diogopaulino.com.br/labs/neon-rider/">
-    <meta property="og:title" content="Neon Rider — avenida hiper-realista dos anos 80 | Diogo Paulino">
+    <meta property="og:title" content="Neon Rider — moto contra o relógio na cidade de 1984 | Diogo Paulino">
     <meta property="og:description"
-        content="Moto com física real numa avenida synthwave: 0–100 em 3 s, inclinação até 48°, freio de 1 g, néon e rádio procedural.">
+        content="Cruze o Centro, o Túnel Aurora, o Bairro das Lanternas e a Ponte antes de o relógio zerar. Bateu? Gaste uma fita VHS e volte dois segundos.">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Neon Rider — avenida hiper-realista dos anos 80 | Diogo Paulino">
-    <meta name="twitter:description" content="Moto com física real numa avenida synthwave: 0–100 em 3 s, inclinação até 48°, freio de 1 g, néon e rádio procedural.">
+    <meta name="twitter:title" content="Neon Rider — moto contra o relógio na cidade de 1984 | Diogo Paulino">
+    <meta name="twitter:description" content="Cruze o Centro, o Túnel Aurora, o Bairro das Lanternas e a Ponte antes de o relógio zerar. Bateu? Gaste uma fita VHS e volte dois segundos.">
 
     <link rel="stylesheet" href="/assets/fonts/audiowide/font.css">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <link rel="stylesheet" href="/assets/fonts/share-tech-mono/font.css">
+    <link rel="stylesheet" href="/assets/fonts/titan-one/font.css">
+    <link rel="stylesheet" href="/assets/fonts/press-start-2p/font.css">
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=21">
-    <link rel="stylesheet" href="style.css?v=21">
+    <link rel="stylesheet" href="style.css?v=30">
     <link rel="stylesheet" href="../shared/world-menu.css?v=1">
 
     <script type="importmap">
@@ -58,7 +60,7 @@
           "@type": "WebApplication",
           "name": "Neon Rider",
           "url": "https://diogopaulino.com.br/labs/neon-rider/",
-          "description": "Arcade cinematográfico em three.js com física de moto real (potência, marchas, inclinação e freio): avenida synthwave, trânsito e fitas VHS. Um lab de Diogo Paulino.",
+          "description": "Corrida de moto em 3D por uma cidade de néon de 1984: asfalto molhado, trânsito nas duas mãos, física de moto real e fitas VHS que rebobinam a batida. Um lab de Diogo Paulino.",
           "applicationCategory": "GameApplication",
           "operatingSystem": "Any",
           "inLanguage": "pt-BR",
@@ -109,109 +111,56 @@
             </template>
         </header>
 
-        <canvas id="scene" aria-label="Avenida néon em 3D com a moto"></canvas>
-
-        <div class="crt-overlay" aria-hidden="true">
-            <div class="scanlines"></div>
-            <div class="vignette"></div>
-        </div>
-        <div id="glitchLayer" class="glitch-layer" aria-hidden="true"></div>
+        <canvas id="scene" aria-label="Avenida de néon em 3D com a moto"></canvas>
 
         <div id="hud" class="hud" hidden>
-            <div class="hud-top">
-                <div class="panel score-panel">
-                    <div class="score-row">
-                        <span class="hud-label">Avenida</span>
-                        <strong id="kmValue" class="mono">0 m</strong>
-                    </div>
-                    <div class="score-row">
-                        <span class="hud-label">Fitas</span>
-                        <strong id="tapeValue" class="mono">00</strong>
-                    </div>
-                    <div class="score-row lives-row">
-                        <span class="hud-label">Créditos</span>
-                        <strong id="livesValue" class="mono lives">■■■</strong>
-                    </div>
-                </div>
-                <div class="goal-track" aria-hidden="true">
-                    <span class="goal-label" id="sectorClock">S1 · 0:00</span>
-                    <div class="goal-bar"><i id="goalFill"></i><b id="goalBike">▶</b></div>
-                    <span id="goalText" class="mono goal-text">0 / 3 km</span>
-                </div>
-                <div class="panel radio-panel">
-                    <span class="hud-label">Rádio</span>
-                    <strong id="radioValue">WAVE 84</strong>
-                    <span id="radioTag" class="hud-tag">synth · meia-noite</span>
-                </div>
+            <div class="clock" id="clock">
+                <span id="sectorName" class="clock-sector">Centro</span>
+                <strong id="clockValue" class="clock-value">0:00</strong>
+                <div class="route" aria-hidden="true"><div id="routeTrack" class="route-track"></div><b id="routeBike" class="route-bike"></b></div>
             </div>
+            <div class="tally">
+                <div id="tapeRow" class="tapes" role="img" aria-label="Fitas"></div>
+                <strong id="scoreValue" class="score">0</strong>
+            </div>
+            <div id="bend" class="bend" aria-hidden="true" hidden><i></i><i></i><i></i><b id="bendSpeed">140</b></div>
 
-            <!-- Painel da moto: conta-giros, velocidade, marcha, inclinação, aderência e nitro -->
             <section id="dash" class="dash" aria-label="Painel da moto">
-                <div class="dash-rpm" aria-hidden="true">
-                    <i id="rpmFill" class="dash-rpm-fill"></i>
-                    <i id="rpmRed" class="dash-rpm-red"></i>
+                <div class="rpm" aria-hidden="true"><i id="rpmFill"></i></div>
+                <div class="dash-row">
+                    <span class="gear" aria-label="Marcha"><b id="gearValue">1</b></span>
+                    <strong id="speedValue" class="speed">0</strong>
+                    <span class="unit">km/h</span>
                 </div>
-                <div class="dash-main">
-                    <div class="dash-gear">
-                        <span class="hud-label">Marcha</span>
-                        <strong id="gearValue" class="mono">N</strong>
-                    </div>
-                    <div class="dash-speed">
-                        <strong id="speedValue" class="mono">000</strong>
-                        <span class="hud-unit">km/h</span>
-                    </div>
-                    <div class="dash-side">
-                        <span class="dash-mini"><span class="hud-label">rpm</span><b id="rpmValue" class="mono">0,0k</b></span>
-                        <span class="dash-mini"><span class="hud-label">Incl.</span><b id="leanValue" class="mono">0°</b></span>
-                    </div>
-                </div>
-                <div class="dash-bars">
-                    <div class="dash-bar dash-bar--lean" title="Inclinação">
-                        <i id="leanNeedle" class="lean-needle"></i>
-                    </div>
-                    <div class="dash-bar" title="Aderência usada">
-                        <span class="hud-label">Pneu</span>
-                        <span class="meter"><i id="gripFill" class="grip-fill"></i></span>
-                    </div>
-                    <div class="dash-bar" title="Nitro">
-                        <span class="hud-label">Nitro</span>
-                        <span class="meter"><i id="boostFill" class="boost-fill"></i></span>
-                    </div>
-                </div>
-                <span id="bikeName" class="dash-bike">Street 765</span>
+                <div class="nitro"><span>nitro</span><span class="meter"><i id="boostFill"></i></span><b id="leanValue" class="lean" title="Inclinação">0°</b></div>
             </section>
 
+            <p class="radio" aria-hidden="true"><b id="radioValue">WAVE 84</b><span id="radioTag">synth da meia-noite</span></p>
             <p id="message" class="message" data-show="false" role="status" aria-live="polite"></p>
-            <p id="countdown" class="countdown mono" aria-live="assertive" hidden>3</p>
+            <p id="countdown" class="countdown" aria-live="assertive" hidden>3</p>
 
             <div class="hud-actions">
-                <button id="cameraButton" class="icon-button" type="button" title="Câmera (C)"
-                    aria-label="Trocar câmera">◉</button>
-                <button id="soundButton" class="icon-button" type="button" aria-pressed="true"
-                    title="Som (M)" aria-label="Desligar o som">♪</button>
-                <button id="pauseButton" class="icon-button" type="button" title="Pausar (P)"
-                    aria-label="Pausar">II</button>
-                <span id="fpsCounter" class="fps mono">—</span>
+                <button id="cameraButton" class="icon-button" type="button" title="Câmera (C)" aria-label="Trocar câmera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg></button>
+                <button id="soundButton" class="icon-button" type="button" aria-pressed="true" title="Som (M)" aria-label="Desligar o som"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5V5.5L7.5 9.5z"/><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path class="off" d="m16 9.5 5 5m0-5-5 5"/></svg></button>
+                <button id="pauseButton" class="icon-button" type="button" title="Pausar (P)" aria-label="Pausar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.5v13M15.5 5.5v13"/></svg></button>
             </div>
 
             <div id="touchControls" class="touch-controls" hidden>
                 <div class="steer-zone" id="steerZone" role="group" aria-label="Arraste para os lados para inclinar a moto">
-                    <span class="steer-arrow" aria-hidden="true">◀</span>
                     <i id="steerKnob" class="steer-knob" aria-hidden="true"></i>
-                    <span class="steer-arrow" aria-hidden="true">▶</span>
                 </div>
                 <div class="touch-buttons">
-                    <button type="button" class="pad pad-brake" id="touchBrake" aria-label="Frear">FREIO</button>
-                    <button type="button" class="pad pad-boost" id="touchBoost" aria-label="Nitro">NITRO</button>
+                    <button type="button" class="pad pad-brake" id="touchBrake" aria-label="Frear">freio</button>
+                    <button type="button" class="pad pad-boost" id="touchBoost" aria-label="Nitro">nitro</button>
                 </div>
             </div>
         </div>
+
         <div id="loadingOverlay" class="overlay loading-overlay">
             <img class="loading-scene" src="../previews/neon-rider.webp" alt="" decoding="async" fetchpriority="low">
             <div class="loading-card">
-                <span class="loading-mark" aria-hidden="true">▣</span>
-                <h1>NEON RIDER</h1>
-                <p id="loadingText" role="status">Ligando o tubo…</p>
+                <h1>Neon Rider</h1>
+                <p id="loadingText" role="status">Abrindo a garagem…</p>
                 <div class="loading-bar"><i id="loadingFill"></i></div>
             </div>
         </div>
@@ -219,48 +168,36 @@
         <div id="menuOverlay" data-scene="pista" class="overlay menu-overlay" hidden>
             <div class="overlay-card menu-card">
                 <header class="menu-head">
-                    <p class="eyebrow">1984 · Meia-noite</p>
+                    <p class="eyebrow">1984 · meia-noite</p>
                     <h1>Neon <span>Rider</span></h1>
-                    <p class="lede">Três setores cronometrados. Desvie do trânsito e colete fitas para recuperar o nitro.</p>
+                    <p class="lede">Atravesse a cidade antes de o relógio zerar. Bateu? Gaste uma fita e volte dois segundos no tempo.</p>
                 </header>
-                <details class="menu-disclosure field-guide">
-                    <summary>Como jogar</summary>
-                    <ol class="howto" aria-label="Como jogar">
-                        <li><b class="howto-icon" aria-hidden="true">◀ ▶</b><span><strong>Incline e desvie</strong><small class="only-board">A/D ou setas · S freia</small><small class="only-touch">arraste o dedo na faixa da esquerda</small></span></li>
-                        <li><b class="howto-icon howto-icon--tape" aria-hidden="true">▣</b><span><strong>Pegue as fitas VHS</strong><small>mudam a rádio e enchem o nitro</small></span></li>
-                        <li><b class="howto-icon howto-icon--flag" aria-hidden="true">⚑</b><span><strong>Chegue ao fim</strong><small>bater de frente gasta um crédito</small></span></li>
-                    </ol>
-                </details>
                 <section class="menu-section menu-difficulty">
                     <h2>Dificuldade</h2>
                     <div id="difficultyOptions" class="chip-row" role="radiogroup" aria-label="Dificuldade"></div>
                     <p id="difficultyBlurb" class="section-note"></p>
+                    <p class="section-note" hidden>Recorde: <b id="bestScore"></b></p>
                 </section>
                 <footer class="menu-foot">
-                    <button id="startButton" class="primary-button primary-button--big" type="button">
-                        <span>Jogar</span>
-                        <i aria-hidden="true">▶</i>
-                    </button>
+                    <button id="startButton" class="primary-button" type="button"><span>Acelerar</span></button>
                 </footer>
                 <div class="menu-grid">
-
-                    <details class="menu-section menu-disclosure">
-                        <summary>Comandos</summary>
-                        <div class="keys keys--board">
-                            <span><kbd>A</kbd><kbd>D</kbd> ou <kbd>←</kbd><kbd>→</kbd> inclinar</span>
-                            <span><kbd>S</kbd> / <kbd>↓</kbd> freio · <kbd>W</kbd> / <kbd>↑</kbd> acelerar (modo manual)</span>
-                            <span><kbd>Shift</kbd> / <kbd>Espaço</kbd> nitro</span>
-                            <span><kbd>C</kbd> câmera · <kbd>R</kbd> rádio · <kbd>P</kbd> pausa · <kbd>M</kbd> mudo</span>
-                            <span>Controle: analógico inclina, gatilhos aceleram/freiam, A nitro, Start pausa.</span>
-                        </div>
-                        <div class="keys keys--touch">
-                            <span>Arraste o dedo na faixa da esquerda para inclinar a moto.</span>
-                            <span>O acelerador é automático: segure FREIO para reduzir e NITRO para o empurrão extra.</span>
-                            <span>◉ troca a câmera e II pausa.</span>
-                        </div>
-                        <p class="section-note">Freada forte usa quase toda a aderência do pneu: freie reto, depois desvie.</p>
+                    <details class="menu-section menu-disclosure field-guide">
+                        <summary>Como jogar</summary>
+                        <dl class="howto">
+                            <div class="only-board"><dt><kbd>A</kbd><kbd>D</kbd></dt><dd>Inclinam a moto. As setas também.</dd></div>
+                            <div class="only-board"><dt><kbd>S</kbd></dt><dd>Freia. <kbd>W</kbd> acelera se o automático estiver desligado.</dd></div>
+                            <div class="only-board"><dt><kbd>Espaço</kbd></dt><dd>Nitro.</dd></div>
+                            <div class="only-board"><dt><kbd>C</kbd><kbd>R</kbd></dt><dd>Câmera e rádio. <kbd>P</kbd> pausa, <kbd>M</kbd> corta o som.</dd></div>
+                            <div class="only-touch"><dt>Esquerda</dt><dd>Arraste o dedo na faixa para inclinar.</dd></div>
+                            <div class="only-touch"><dt>Direita</dt><dd>Freio e nitro. O acelerador é automático.</dd></div>
+                            <div><dt>Relógio</dt><dd>São três setores. O tempo que sobra passa para o próximo.</dd></div>
+                            <div><dt>Fitas</dt><dd>Cada uma desfaz uma batida, dá 25% de nitro e troca a rádio.</dd></div>
+                            <div><dt>Por um triz</dt><dd>Passe a menos de 90 cm de um carro acima de 80 km/h. Em sequência vale até ×5 e recarrega o nitro.</dd></div>
+                            <div><dt>Contramão</dt><dd>Metros e passadas valem o dobro.</dd></div>
+                            <div><dt>Curvas</dt><dd>Se a seta piscar, freie antes de deitar: inclinada, a moto quase não freia.</dd></div>
+                        </dl>
                     </details>
-
                     <details class="menu-section menu-disclosure">
                         <summary>Ajustes</summary>
                         <div class="settings-grid">
@@ -268,9 +205,9 @@
                                 <span>Qualidade</span>
                                 <select id="qualitySelect">
                                     <option value="auto">Automática</option>
-                                    <option value="low">Performance</option>
+                                    <option value="low">Leve</option>
                                     <option value="medium">Equilibrada</option>
-                                    <option value="high">Cinemática</option>
+                                    <option value="high">Máxima</option>
                                 </select>
                             </label>
                             <label class="field">
@@ -279,79 +216,49 @@
                             </label>
                             <label class="switch">
                                 <input id="autoThrottleToggle" type="checkbox" checked>
-                                <span>Acelerador automático <small>(teclado/controle; no toque é sempre)</small></span>
+                                <span>Acelerador automático</span>
                             </label>
                             <label class="switch">
                                 <input id="shakeToggle" type="checkbox" checked>
                                 <span>Tremor de câmera</span>
                             </label>
                         </div>
-                        <p class="section-note">Recorde: <b id="bestScore" class="mono">—</b></p>
                     </details>
                 </div>
-
             </div>
         </div>
 
         <div id="pauseOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="pauseTitle" hidden>
             <div class="overlay-card compact-card">
-                <p class="eyebrow"><i></i> CORRIDA EM PAUSA</p>
-                <h2 id="pauseTitle"><span id="runLeft"></span></h2>
-                <progress id="runRoute" aria-label="Progresso da corrida"></progress>
-                <section id="pauseSplits" class="splits" aria-label="Tempo e velocidade média por setor"></section>
-                <dl class="pit-data">
-                    <div><dt>Distância</dt><dd id="runDistance"></dd></div>
-                    <div><dt>Nitro</dt><dd id="runNitro"></dd></div>
-                    <div><dt>Melhor série</dt><dd id="runChain"></dd></div>
-                </dl>
-                <p class="pit-tip">Acima de 80 km/h, passe a menos de 90 cm sem encostar. Repita em até 3 s para ganhar até 16% de nitro por manobra.</p>
+                <h2 id="pauseTitle">Pausa</h2>
+                <p id="pauseText" class="lede"></p>
+                <div id="pauseSplits" class="splits"></div>
                 <div class="card-actions">
-                    <button id="resumeButton" class="primary-button" type="button">
-                        <span>Continuar</span><i aria-hidden="true">→</i>
-                    </button>
+                    <button id="resumeButton" class="primary-button" type="button"><span>Continuar</span></button>
                     <button id="restartButton" class="ghost-button" type="button">Recomeçar</button>
-                    <button id="pauseMenuButton" class="ghost-button" type="button">Voltar ao menu</button>
+                    <button id="pauseMenuButton" class="ghost-button" type="button">Menu</button>
                 </div>
             </div>
         </div>
 
-        <div id="gameOverOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="overTitle" hidden>
-            <div class="overlay-card compact-card defeat-card">
-                <p class="eyebrow eyebrow--danger"><i></i> GAME OVER</p>
-                <h2 id="overTitle">Acabaram<br>os créditos.</h2>
-                <p class="lede">Tudo bem! Dica: freie reto antes de desviar — deitada, a moto tem pouco freio.</p>
-                <section id="overSplits" class="splits" aria-label="Tempo e velocidade média por setor"></section>
-                <div id="overStats" class="stats"></div>
-                <div class="card-actions">
-                    <button id="retryButton" class="primary-button primary-button--big" type="button">
-                        <span>Jogar de novo</span><i aria-hidden="true">↻</i>
-                    </button>
-                    <button id="overMenuButton" class="ghost-button" type="button">Voltar ao menu</button>
-                </div>
-            </div>
-        </div>
-
-        <div id="winOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="winTitle" hidden>
-            <div class="overlay-card compact-card win-card">
-                <p class="eyebrow eyebrow--gold"><i></i> Linha de chegada</p>
-                <h2 id="winTitle">Você<br>chegou!</h2>
-                <p id="winText" class="lede">A avenida inteira, de ponta a ponta.</p>
-                <section id="winSplits" class="splits" aria-label="Tempo e velocidade média por setor"></section>
-                <div id="winStats" class="stats"></div>
-                <div class="card-actions">
-                    <button id="winRetryButton" class="primary-button primary-button--big" type="button">
-                        <span>Jogar de novo</span><i aria-hidden="true">↻</i>
-                    </button>
-                    <button id="winMenuButton" class="ghost-button" type="button">Voltar ao menu</button>
-                </div>
-            </div>
-        </div>
-        <div id="errorOverlay" class="overlay" hidden>
+        <div id="resultOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="resultTitle" hidden>
             <div class="overlay-card compact-card">
-                <p class="eyebrow eyebrow--danger"><i></i> Falha ao ligar</p>
-                <h2>O tubo não<br>acendeu.</h2>
-                <p class="lede" id="errorText">Este laboratório precisa de WebGL 2. Tente um navegador
-                    atualizado ou reative a aceleração de hardware.</p>
+                <p id="resultTag" class="eyebrow"></p>
+                <h2 id="resultTitle"></h2>
+                <p id="resultText" class="lede"></p>
+                <div id="resultSplits" class="splits"></div>
+                <dl id="resultStats" class="stats"></dl>
+                <div class="card-actions">
+                    <button id="retryButton" class="primary-button" type="button"><span>Correr de novo</span></button>
+                    <button id="resultMenuButton" class="ghost-button" type="button">Menu</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="errorOverlay" class="overlay" role="alertdialog" aria-labelledby="errorTitle" hidden>
+            <div class="overlay-card compact-card">
+                <h2 id="errorTitle">Não ligou</h2>
+                <p class="lede" id="errorText">Este lab precisa de WebGL 2. Atualize o navegador ou reative a aceleração de hardware.</p>
             </div>
         </div>
 
@@ -360,7 +267,7 @@
 
     <script src="/labs/shared.js?v=20" defer></script>
     <script src="/labs/shared/controls.js?v=1" defer></script>
-    <script type="module" src="src/main.js?v=20"></script>
+    <script type="module" src="src/main.js?v=30"></script>
 </body>
 
 </html>

@@ -57,7 +57,7 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 | 🏰 **[Castelo Estelar](https://diogopaulino.com.br/labs/castelo-estelar/)** | Corrida 3D contra a meia-noite — pule espinheiros, atravesse sombras e leve 6 estrelas ao castelo de conto de fadas, com abertura cinematográfica e fogos |
 | 🦕 **[Jurassic](https://diogopaulino.com.br/labs/jurassic/)** | Safari 3D hiper-realista — jipe, diário de campo e dinossauros com crânios orgânicos |
 | 🪐 **[Helios](https://diogopaulino.com.br/labs/helios/)** | Sistema Solar 3D com mapas da NASA e da USGS — planetas na posição de hoje, luas, eclipses e gravidade de N corpos para lançar estrelas e buracos negros |
-| 🏍️ **[Neon Rider](https://diogopaulino.com.br/labs/neon-rider/)** | Avenida anos 80 com física de moto real — torque, marchas, ABS, néon e synthwave |
+| 🏍️ **[Neon Rider](https://diogopaulino.com.br/labs/neon-rider/)** | Corrida contra o relógio numa cidade molhada de 1984 — três bairros, trânsito nas duas mãos, física de moto real e fitas VHS que rebobinam a batida |
 | ⚔️ **[O Guerreiro e o Castelo](https://diogopaulino.com.br/labs/guerreiro-castelo/)** | Aventura 3D para crianças — Dico e o macaco Teco seguem as estrelas pelo mar até o castelo, com história narrada e modos Fácil e Aventura |
 | ⚔️ **[River Knight](https://diogopaulino.com.br/labs/river-knight/)** | Aventura medieval — drakkar com leme, inércia e ritmo de remo realistas, canhões e o resgate no castelo |
 | 💍 **[A Jornada do Anel](https://diogopaulino.com.br/labs/jornada-do-anel/)** | Aventura 3D em 13 capítulos com batalhas de espada, fuga dos cavaleiros e corredeiras |
