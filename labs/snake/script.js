@@ -995,12 +995,12 @@ if (window.LabTheme) {
 }
 
 // O aparelho é desenhado numa base fixa de 320x562px e escalado para caber na
-// tela no desktop e no tablet.
+// tela no tablet em pé.
 const DEVICE_BASE = [320, 562];
 const device = document.querySelector('.handheld-device');
 
-// No celular (shared/handheld.css) e nas janelas largas (style.css) o CSS desenha
-// o aparelho em pixels reais. Sobra a escala para o tablet em pé.
+// No celular e em qualquer tela deitada, shared/handheld.css desenha
+// o aparelho em pé e em pixels reais. Sobra a escala para o tablet em pé.
 const phoneLayout = matchMedia('((max-width: 600px) and (orientation: portrait)) or ((max-height: 520px) and (orientation: landscape)) or ((min-width: 900px) and (min-height: 521px) and (orientation: landscape))');
 
 function fitDevice() {
@@ -1019,7 +1019,7 @@ function fitDevice() {
         + 56;
 
     const scale = Math.min(
-        1.3,
+        1.5,
         (viewportWidth - 24) / baseWidth,
         (viewportHeight - chrome) / baseHeight
     );

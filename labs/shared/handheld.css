@@ -103,10 +103,9 @@ body {
     box-shadow: inset 1px 2px 2px #000a, 1px 1px 1px #fff8;
 }
 
-/* Celular: o console deixa de ser uma miniatura escalada e ocupa a tela em
-   pixels reais. Em pé, LCD em cima e comandos embaixo. Deitado, direcional à
-   esquerda, LCD no meio e botões à direita, na altura dos polegares.
-   O script usa a mesma consulta para manter `--device-scale` em 1. */
+/* O aparelho fica em pé em qualquer tela, como um portátil de verdade.
+   Celular: o console deixa de ser uma miniatura escalada e ocupa a tela em
+   pixels reais. O script usa a mesma consulta para manter `--device-scale` em 1. */
 @media ((max-width: 600px) and (orientation: portrait)) or ((max-height: 520px) and (orientation: landscape)) {
     :is(.game-boy, .handheld-device) {
         --cell: 46px;
@@ -168,14 +167,19 @@ body {
     :is(.game-boy, .handheld-device) { --button: 54px; --cell: 44px; }
 }
 
-@media (max-height: 520px) and (orientation: landscape) {
-    body {
-        padding: max(6px, var(--safe-top)) max(8px, var(--safe-right))
-            max(6px, var(--safe-bottom)) max(8px, var(--safe-left));
+.instructions .fine-only span:not(:last-child)::after { content: " •"; }
+
+/* Tela deitada: a altura da janela define o aparelho e `--u`, 1% dela, define o resto. */
+@media ((max-height: 520px) and (orientation: landscape)) or ((min-width: 900px) and (min-height: 521px) and (orientation: landscape)) {
+    :root body {
+        padding: max(var(--edge), var(--safe-top)) max(var(--edge), var(--safe-right))
+            max(var(--edge), var(--safe-bottom)) max(var(--edge), var(--safe-left));
     }
+    .container { max-width: none; }
+    .game-container { width: 100%; padding: 0; }
     header[data-lab-header] {
         position: absolute;
-        inset: 8px 8px auto;
+        inset: max(var(--edge), var(--safe-top)) max(var(--edge), var(--safe-right)) auto max(var(--edge), var(--safe-left));
         z-index: 5;
         width: auto;
         max-width: none;
@@ -183,18 +187,132 @@ body {
         padding: 0;
         pointer-events: none;
     }
-    header[data-lab-header] > :not(.app-logo) { pointer-events: auto; }
+    header[data-lab-header] > * { pointer-events: auto; }
+    :is(.game-boy, .handheld-device) {
+        --u: calc(var(--console) / 100);
+        width: calc(var(--u) * var(--ratio));
+        height: var(--console);
+        margin: 0 auto;
+        transform: none;
+        justify-content: flex-start;
+    }
+    :is(.screen-border, .screen-bezel) { min-height: 0; }
+    .screen-glass { flex: 1 1 0; min-height: 0; }
+}
+
+/* Celular deitado: o aparelho continua em pé no meio, e o direcional e os botões
+   de verdade ficam ao lado dele, na altura dos polegares. Na carcaça sobra só o
+   desenho deles. */
+@media (max-height: 520px) and (orientation: landscape) {
+    :root { --edge: 6px; }
     header[data-lab-header] .app-logo { visibility: hidden; }
     :is(.game-boy, .handheld-device) {
-        height: calc(100dvh - max(6px, var(--safe-top)) - max(6px, var(--safe-bottom)));
-        min-height: 270px;
-        justify-content: center;
-        gap: 0;
-        padding: 8px 164px;
+        --console: calc(100dvh - max(var(--edge), var(--safe-top)) - max(var(--edge), var(--safe-bottom)) - 6px);
+        --ratio: 70;
+        padding: calc(var(--u) * 1.6);
+        border-radius: 10px 10px 30px 10px;
     }
-    :is(.screen-border, .screen-bezel) { flex: 0 1 430px; height: 100%; }
-    :is(.controls, .controls-area) { position: static; flex: none; width: 0; height: 0; margin: 0; }
-    .d-pad { inset: auto auto max(16px, calc(50% - 100px)) 13px; }
-    .action-buttons { inset: auto 11px max(78px, calc(50% - 60px)) auto; }
-    :is(.option-buttons, .meta-controls) { inset: auto 20px 14px auto; gap: 14px; transform: none; }
+    :is(.game-boy, .handheld-device) > :is(.controls, .controls-area) {
+        flex: 0 0 calc(var(--u) * 24);
+        width: 100%;
+        height: auto;
+        margin: 0;
+        background:
+            linear-gradient(#17151c, #26232c) left calc(var(--u) * 4) top calc(var(--u) * 7.6) / calc(var(--u) * 15) calc(var(--u) * 5),
+            linear-gradient(#26232c, #17151c) left calc(var(--u) * 9) top calc(var(--u) * 2.6) / calc(var(--u) * 5) calc(var(--u) * 15),
+            radial-gradient(closest-side, var(--cap-light), var(--cap) 88%, transparent 94%) right calc(var(--u) * 13) top calc(var(--u) * 7) / calc(var(--u) * 9.5) calc(var(--u) * 9.5),
+            radial-gradient(closest-side, var(--cap-light), var(--cap) 88%, transparent 94%) right calc(var(--u) * 2.5) top calc(var(--u) * 4) / calc(var(--u) * 9.5) calc(var(--u) * 9.5),
+            linear-gradient(#0007, #0009) left calc(50% - var(--u) * 5) bottom calc(var(--u) * 1.4) / calc(var(--u) * 8) calc(var(--u) * 1.8),
+            linear-gradient(#0007, #0009) left calc(50% + var(--u) * 5) bottom calc(var(--u) * 1.4) / calc(var(--u) * 8) calc(var(--u) * 1.8);
+        background-repeat: no-repeat;
+    }
+    .game-boy { --cap-light: #ffd08f; --cap: #e0774a; }
+    .handheld-device { --cap-light: #ee5b78; --cap: #a81536; }
+    .d-pad {
+        position: fixed;
+        inset: auto auto max(20px, calc(50dvh - 92px)) max(22px, calc(var(--safe-left) + 10px));
+    }
+    .action-buttons {
+        position: fixed;
+        inset: auto max(18px, calc(var(--safe-right) + 8px)) max(84px, calc(50dvh - 54px)) auto;
+    }
+    :is(.option-buttons, .meta-controls) {
+        position: fixed;
+        inset: auto max(34px, calc(var(--safe-right) + 24px)) 22px auto;
+        gap: 16px;
+        transform: none;
+    }
+    .d-pad > button { box-shadow: 0 3px #0a090d, 0 6px 14px #0008; }
+    :is(.game-boy, .handheld-device) :is(.controls, .controls-area) .label { color: #fff6e6; text-shadow: 0 1px 3px #000c; }
+}
+
+/* Computador e tablet deitado: cabeçalho e atalhos vão para as laterais e o
+   aparelho usa a janela de cima a baixo. */
+@media (min-width: 900px) and (min-height: 521px) and (orientation: landscape) {
+    :root { --edge: 16px; }
+    header[data-lab-header] { grid-template-columns: auto auto 1fr; }
+    header[data-lab-header] .app-logo { justify-self: start; }
+    :is(.game-boy, .handheld-device) {
+        --console: min(1180px, 100dvh - max(var(--edge), var(--safe-top)) - max(var(--edge), var(--safe-bottom)) - 6px,
+            (100vw - 560px) * 100 / var(--ratio));
+        --cell: calc(var(--u) * 6.4);
+        --button: calc(var(--u) * 9.4);
+        padding: calc(var(--u) * 2.2);
+        border-radius: calc(var(--u) * 2.4) calc(var(--u) * 2.4) calc(var(--u) * 9) calc(var(--u) * 2.4);
+    }
+    :is(.game-boy, .handheld-device) > :is(.controls, .controls-area) {
+        flex: 0 0 calc(var(--u) * 27);
+        width: 100%;
+        height: auto;
+        margin-top: calc(var(--u) * 1.6);
+    }
+    .d-pad {
+        --hit: 0px;
+        --cross-hit: 0px;
+        inset: calc(var(--u) * 2) auto auto calc(var(--u) * 1.6);
+        width: calc(var(--cell) * 3);
+        height: calc(var(--cell) * 3);
+    }
+    .d-pad > :is(button, .center, .d-pad-center):nth-child(n) { width: var(--cell); height: var(--cell); }
+    .d-pad > :is(.up, .down, .center, .d-pad-up, .d-pad-down, .d-pad-center) { left: var(--cell); }
+    .d-pad > :is(.left, .right, .center, .d-pad-left, .d-pad-right, .d-pad-center) { top: var(--cell); }
+    .d-pad > button::before { inset: 20%; }
+    .action-buttons { inset: calc(var(--u) * 4) calc(var(--u) * 1.6) auto auto; gap: calc(var(--u) * 1.8); }
+    :is(.btn-a, .btn-b) { width: var(--button); height: var(--button); }
+    :is(.btn-a, .btn-b)::after { inset: 0; }
+    :is(.game-boy, .handheld-device) :is(.controls, .controls-area) .label { font-size: max(9px, calc(var(--u) * 1.5)); }
+    :is(.option-buttons, .meta-controls) { bottom: calc(var(--u) * .8); gap: calc(var(--u) * 2.6); }
+    :is(.btn-select, .btn-start) { width: calc(var(--u) * 7.6); height: calc(var(--u) * 2.2); }
+    :is(.btn-select, .btn-start)::after { inset: calc(var(--u) * -2) 0; }
+    :root .instructions {
+        position: absolute;
+        top: 50%;
+        right: calc(50% + min(1180px, 100dvh - 38px, (100vw - 560px) * 100 / var(--ratio)) * var(--ratio) / 200 + 36px);
+        width: min(17rem, calc(50vw - min(1180px, 100dvh - 38px, (100vw - 560px) * 100 / var(--ratio)) * var(--ratio) / 200 - 60px));
+        margin: 0;
+        padding: 1rem 1.15rem;
+        border-radius: .9rem;
+        background: var(--hint-bg);
+        transform: translateY(-50%);
+        text-align: left;
+        font-size: .9rem;
+        line-height: 1.75;
+    }
+    .instructions .fine-only span { display: block; }
+    .instructions .fine-only span:nth-child(n)::after { content: none; }
+    :root body footer[data-lab-footer] {
+        position: absolute;
+        inset: auto auto var(--edge) var(--edge);
+        width: auto;
+        margin: 0;
+        padding: 0;
+        border: 0;
+    }
+}
+@media (min-width: 900px) and (max-width: 1180px) and (min-height: 521px) and (orientation: landscape) {
+    header[data-lab-header] {
+        grid-template: "back actions" auto "logo ." auto / auto 1fr;
+        row-gap: .6rem;
+    }
+    header[data-lab-header] .app-logo { max-width: 12rem; }
 }
