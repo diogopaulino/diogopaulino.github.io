@@ -272,7 +272,19 @@
   </url>
   <url>
     <loc>https://diogopaulino.com.br/labs/santos-1908/</loc>
-    <lastmod>2026-12-19</lastmod>
+    <lastmod>2026-12-28</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://diogopaulino.com.br/labs/santos-dumont/</loc>
+    <lastmod>2026-12-28</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://diogopaulino.com.br/labs/futebol-de-botao/</loc>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>

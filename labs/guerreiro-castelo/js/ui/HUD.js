@@ -76,6 +76,8 @@ export class HUD {
         const press = (el, fn) => {
             el?.addEventListener('pointerdown', fn);
             el?.addEventListener('click', (e) => e.detail === 0 && fn());
+            /* a ação pode abrir uma tela embaixo do dedo: sem isto o clique do toque cairia num botão dela */
+            el?.addEventListener('touchend', (e) => e.cancelable && e.preventDefault());
         };
         /* sem roubar o foco: Espaço continua sendo tecla de jogo */
         this.el.prompt?.addEventListener('pointerdown', (e) => {

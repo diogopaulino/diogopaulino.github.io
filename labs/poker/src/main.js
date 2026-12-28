@@ -248,7 +248,7 @@ async function finishHand() {
     if (session !== state.session) return;
     view.done = true;
     renderResult();
-    const mine = r.payouts[heroSeat()] > 0;
+    const mine = (r.allWinners || r.winners).includes(heroSeat());
     if (mine) sfxWin();
     else sfxChip(6);
     await Promise.all(r.payouts.map((amount, seat) => {
@@ -606,7 +606,8 @@ function renderResult() {
     const [title, text] = resultText();
     $('strong', el).textContent = title;
     $('span', el).textContent = text;
-    el.dataset.outcome = match.lastResult.payouts[heroSeat()] > 0 ? 'win' : 'loss';
+    const r = match.lastResult;
+    el.dataset.outcome = (r.allWinners || r.winners).includes(heroSeat()) ? 'win' : 'loss';
 }
 
 function showSessionOver(heroWins) {
@@ -808,6 +809,11 @@ function bindUi() {
         dlg.addEventListener('close', () => { if (!state.match.hand && $('#game').dataset.phase === 'intro' && !$('dialog[open]')) $('#intro').showModal(); });
     }
     $('#intro').addEventListener('cancel', (e) => e.preventDefault());
+    // A abertura é modal e deixa a seta de voltar inerte, embora visível: o clique no fundo sobre ela volta aos labs.
+    $('#intro').addEventListener('click', (e) => {
+        const back = $('.back-link'), r = back.getBoundingClientRect();
+        if (e.target === e.currentTarget && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) back.click();
+    });
     document.addEventListener('keydown', (e) => {
         if ($('dialog[open]') || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
         const target = KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];

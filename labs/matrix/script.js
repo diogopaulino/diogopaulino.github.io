@@ -1365,6 +1365,11 @@
         lastPulse = event.timeStamp;
         addPulse(event.clientX, event.clientY);
     });
+    // O toque que fecha o painel devolve o botão de ajustes embaixo do dedo:
+    // sem isto, o clique sintético abriria o painel de novo.
+    canvas.addEventListener('touchend', function (event) {
+        if (event.cancelable) event.preventDefault();
+    });
     canvas.addEventListener('pointermove', function (event) {
         if (!event.buttons || paused || reducedMotionQuery.matches || event.timeStamp - lastPulse < 120) return;
         lastPulse = event.timeStamp;

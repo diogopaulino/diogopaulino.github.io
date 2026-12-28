@@ -582,6 +582,7 @@ body:is([data-screen="arena-screen"], [data-screen="versus-screen"]) footer { di
 .results.is-loss .overline { color: #9fd3ea; }
 
 dialog {
+  margin: auto;
   width: min(760px, 92vw);
   max-height: min(92dvh, 660px);
   overflow-y: auto;

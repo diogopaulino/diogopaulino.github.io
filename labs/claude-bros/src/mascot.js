@@ -335,10 +335,11 @@ export function createMascot({ cell = 0.016 } = {}) {
         yaw = damp(yaw, yawTarget, 13, dt);
         spin = s.mode === 'hurt' ? spin + dt * 9 : damp(spin, 0, 20, dt);
 
-        // squash & stretch (mola)
+        // squash & stretch (mola); passo limitado: em quadros longos ela diverge
+        const h = Math.min(dt, 0.04);
         const sTarget = 1 + pose[C.stretch];
-        sVel += ((sTarget - sY) * 260 - sVel * 15) * dt;
-        sY = clamp(sY + sVel * dt, 0.55, 1.4);
+        sVel += ((sTarget - sY) * 260 - sVel * 15) * h;
+        sY = clamp(sY + sVel * h, 0.55, 1.4);
         const sXZ = 1 / Math.sqrt(sY);
 
         group.position.set(s.x, s.y, 0);
@@ -384,8 +385,8 @@ export function createMascot({ cell = 0.016 } = {}) {
 
         // crista: mola que reage à aceleração vertical e à corrida
         const crestTarget = clamp(s.vy / MAX_FALL, -1, 1) * 0.45 - speed * 0.22 + Math.sin(time * 3.1) * 0.03;
-        crestV += ((crestTarget - crestA) * 180 - crestV * 9) * dt;
-        crestA += crestV * dt;
+        crestV += ((crestTarget - crestA) * 180 - crestV * 9) * h;
+        crestA += crestV * h;
         crest.rotation.x = crestA;
         crest.scale.set(1, 1 + clamp(-crestA, -0.3, 0.3) * 0.2, 1);
 

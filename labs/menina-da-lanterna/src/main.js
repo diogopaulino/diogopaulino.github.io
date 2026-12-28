@@ -33,7 +33,7 @@ import { CHAPTERS, QUALITY, STORAGE_KEY, PLAYER, STORY, ROOT_ORDER, ROOT_NAMES }
 import { clamp, detectTouch, formatTime, lerp, damp, smoothstep } from './utils.js?v=22';
 import { Input } from './input.js?v=23';
 import { bindAdventurePad } from '../../shared/game-keyboard.js?v=2';
-import { GameAudio } from './audio.js?v=22';
+import { GameAudio } from './audio.js?v=23';
 import { Hud, statsBlock } from './hud.js?v=23';
 import { Player } from './player.js?v=22';
 import { createValley } from './world.js?v=23';
@@ -290,6 +290,8 @@ class Game {
         // aba oculta: o palco para de desenhar e a noite pausa
         document.addEventListener('visibilitychange', () => {
             if (document.hidden && this.state === 'playing') this.pause();
+            if (document.hidden) this.audio.suspend();
+            else this.audio.resume();
         });
         // janela perdeu o foco (alt-tab, notificação): pausa — as teclas presas já são soltas
         // pelo teclado compartilhado; o stick e o "correr" do toque, em _bindTouch
@@ -300,6 +302,8 @@ class Game {
         document.addEventListener('pointerlockchange', () => {
             if (!document.pointerLockElement && this.state === 'playing' && !this.touch) this.pause();
         });
+        // Clicar no HUD não dá foco ao botão: senão o próximo Espaço alternaria o som em vez de jogar.
+        for (const btn of [this.hud.el.soundButton, this.hud.el.pauseButton]) btn.addEventListener('mousedown', (e) => e.preventDefault());
         this.hud.el.soundButton.addEventListener('click', () => this.toggleMute());
         this.hud.el.pauseButton.addEventListener('click', () => this.pause());
 

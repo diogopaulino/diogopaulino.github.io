@@ -34,9 +34,19 @@ function puffAtlas(size) {
             const wx = fbm2(u * 1.6 + seed, v * 1.6, 3, 0, seed) - 0.5;
             const wy = fbm2(u * 1.6, v * 1.6 + seed, 3, 0, seed + 1) - 0.5;
             const r = Math.hypot(u + wx * 0.75, v + wy * 0.75);
-            const billow = 1 - Math.abs(fbm2(u * 2.6 + wx * 2 + seed, v * 2.6 + wy * 2, 5, 0, seed + 2) * 2 - 1);
+            const billow = 1 - Math.abs(fbm2(u * 2.6 + wx * 2 + seed, v * 2.6 + wy * 2, 4, 0, seed + 2) * 2 - 1);
             const edge = 1 - smoothstep(0.72, 1, Math.hypot(u, v));
             h[j * n + i] = Math.max(0, (1 - r * r * 1.25) * 0.62 + (billow - 0.55) * 0.75) * edge;
+        }
+    }
+    // desfoque curto: o detalhe miúdo da fumaça some na mistura, só fica o rolo grande
+    const R = Math.max(1, Math.round(n / 128));
+    for (const [dx, dy] of [[1, 0], [0, 1], [1, 0], [0, 1]]) {
+        const src = h.slice();
+        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+            let sum = 0;
+            for (let k = -R; k <= R; k++) sum += src[Math.min(n - 1, Math.max(0, j + dy * k)) * n + Math.min(n - 1, Math.max(0, i + dx * k))];
+            h[j * n + i] = sum / (2 * R + 1);
         }
     }
     const data = new Uint8Array(n * n * 4);
@@ -44,13 +54,13 @@ function puffAtlas(size) {
     for (let j = 0; j < n; j++) {
         for (let i = 0; i < n; i++) {
             const o = (j * n + i) * 4;
-            const dx = (at(i - 1, j) - at(i + 1, j)) * cell * 0.24;
-            const dy = (at(i, j - 1) - at(i, j + 1)) * cell * 0.24;
+            const dx = (at(i - 1, j) - at(i + 1, j)) * cell * 0.2;
+            const dy = (at(i, j - 1) - at(i, j + 1)) * cell * 0.2;
             const l = Math.hypot(dx, dy, 1);
             data[o] = 127.5 + 127.5 * dx / l;
             data[o + 1] = 127.5 + 127.5 * dy / l;
             data[o + 2] = 255 * clamp(at(i, j) * 1.2, 0, 1);
-            data[o + 3] = 255 * smoothstep(0.02, 0.5, at(i, j));
+            data[o + 3] = 255 * smoothstep(0, 0.72, at(i, j));
         }
     }
     atlas = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
@@ -104,8 +114,9 @@ export class SmokeField {
             depthWrite: false,
             vertexShader: /* glsl */ `
                 attribute vec4 aPos, aLook, aTone;
-                varying vec2 vUv; varying vec4 vTone; varying vec3 vView; varying float vA; varying vec2 vRot;
+                varying vec2 vUv; varying vec4 vTone; varying vec3 vView; varying float vA; varying vec2 vRot, vQuad;
                 void main() {
+                    vQuad = position.xy;
                     float c = cos(aLook.x), s = sin(aLook.x);
                     vec4 mv = viewMatrix * vec4(aPos.xyz, 1.0);
                     vView = mv.xyz;
@@ -119,12 +130,13 @@ export class SmokeField {
                 }`,
             fragmentShader: /* glsl */ `
                 uniform sampler2D uMap; uniform vec3 uSunDir, uSun, uZenith, uHorizon;
-                varying vec2 vUv; varying vec4 vTone; varying vec3 vView; varying float vA; varying vec2 vRot;
+                varying vec2 vUv; varying vec4 vTone; varying vec3 vView; varying float vA; varying vec2 vRot, vQuad;
                 void main() {
                     vec4 m = texture2D(uMap, vUv);
                     float a = m.a * vA;
                     if (a < 0.004) discard;
-                    vec2 q = m.rg * 2.0 - 1.0;
+                    // volume da bola somado ao relevo do baforo: só o relevo parece pedra
+                    vec2 q = (m.rg * 2.0 - 1.0) * 0.55 + vQuad * 0.6;
                     vec3 n = normalize(vec3(mat2(vRot.x, vRot.y, -vRot.y, vRot.x) * q, sqrt(max(0.05, 1.0 - dot(q, q)))));
                     vec3 up = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
                     vec3 l = normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz);

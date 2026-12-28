@@ -78,7 +78,7 @@ let shake = 0;
 /* Modo privado do Safari estoura ao gravar; o recorde é bônus, não pode
    interromper a tela de fim de jogo. */
 function readHighScore() {
-    try { return Number(localStorage.getItem('neonInvadersHighScore') || 0); } catch (err) { return 0; }
+    try { return Number(localStorage.getItem('neonInvadersHighScore')) || 0; } catch (err) { return 0; }
 }
 
 function saveHighScore(value) {

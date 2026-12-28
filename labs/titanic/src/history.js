@@ -14,6 +14,8 @@ const D = 24 * H;
 /** at(dia de abril, hora, minuto, segundo) → T */
 export const at = (d, h, m = 0, s = 0) => (d - 10) * D + (h - 12) * H + m * 60 + s;
 
+/** A história começa no cais, com o embarque; T < 0 é a manhã da partida. */
+export const T_START = at(10, 10, 0);
 export const T_HIT = at(14, 23, 40);
 export const T_LIGHTS = at(15, 2, 17, 45);
 export const T_BREAK = at(15, 2, 18, 0);
@@ -72,47 +74,22 @@ export function navigate(T) {
     const lat = a[1] + (b[1] - a[1]) * f;
     const lon = a[2] + (b[2] - a[2]) * f;
     let kn = LEG[i] / ((b[0] - a[0]) / H);
-    if (T > T_HIT) kn = keys([[T_HIT, 20.5], [T_HIT + 180, 6], [T_HIT + 600, 5], [T_HIT + 900, 0]], T);
+    if (T < at(10, 12, 30)) kn = T <= 0 ? 0 : keys([[0, 0], [90, .8], [420, 4], [1800, kn]], T);           // solto pelos rebocadores, só ganha velocidade no canal
+    else if (T > T_HIT) kn = keys([[T_HIT, 20.5], [T_HIT + 180, 6], [T_HIT + 600, 5], [T_HIT + 900, 0]], T);
     else if (T > at(14, 17, 50)) kn = keys([[at(14, 17, 50), 21.5], [at(14, 22, 0), 22.5], [T_HIT - 40, 22.5], [T_HIT, 20.5]], T);
     let hd = bearing(a.slice(1), b.slice(1));
     if (LEG[i] < .1 || T > T_HIT) hd = T > T_HIT ? 266 : bearing(ROUTE[Math.max(0, i - 2)].slice(1), a.slice(1));
     return { lat, lon, kn, heading: hd, nm: CUM[i - 1] + LEG[i] * f, leg: i };
 }
 
-/** Nível de embarque: `kn` real do trecho serve para esteira; parado nas escalas. */
-export const EVENTS = [
-    [at(10, 12, 0), 'Partida de Southampton', 'O Titanic larga do Berço 44. A sucção dos hélices arrebenta as amarras do New York, que passa a cerca de um metro do casco.'],
-    [at(10, 18, 35), 'Cherbourg, França', 'Os tenders Nomadic e Traffic levam 274 passageiros a bordo, entre eles John Jacob Astor e Margaret Brown.'],
-    [at(10, 20, 10), 'Rumo à Irlanda', 'O navio deixa Cherbourg com todas as luzes acesas.'],
-    [at(11, 11, 30), 'Queenstown, Irlanda', 'Última escala. Embarcam 123 passageiros; o padre Francis Browne desembarca com as fotos que ficaram para a história.'],
-    [at(11, 13, 30), 'Oceano Atlântico', 'Última terra à vista. A bordo, cerca de 2.208 pessoas e 20 botes para 1.178.'],
-    [at(12, 12, 0), 'Meio-dia, 12 de abril', '484 milhas percorridas. Chegam os primeiros avisos de gelo pelo rádio.'],
-    [at(13, 12, 0), 'Meio-dia, 13 de abril', '519 milhas em um dia. O incêndio no carvão da Sala de Caldeiras 5 é finalmente apagado.'],
-    [at(14, 12, 0), 'Meio-dia, 14 de abril', '546 milhas, o melhor dia da viagem. O exercício de botes do domingo não acontece.'],
-    [at(14, 17, 50), 'A virada', 'Em 42°N 47°O o navio guina para o rumo 266°, direto para o campo de gelo. A temperatura despenca.'],
-    [at(14, 21, 40), 'Aviso do Mesaba', '"Gelo compacto e grande número de icebergs." A mensagem não chega à ponte.'],
-    [at(14, 23, 0), 'Californian', '"Estamos parados, cercados de gelo." Phillips responde: "Cale-se, estou trabalhando com Cape Race."'],
-    [T_HIT - 37, '"Iceberg bem à frente!"', 'Do cesto da gávea, Frederick Fleet toca o sino três vezes e telefona para a ponte. Murdoch manda guinar.'],
-    [T_HIT, 'Colisão, 23:40', 'O gelo raspa boreste por menos de dez segundos e abre as costuras de seis compartimentos. O navio foi feito para flutuar com quatro inundados.'],
-    [at(14, 23, 50), 'Máquinas paradas', 'Vapor ruge pelos escapes das chaminés. A água sobe 4 metros na proa em dez minutos.'],
-    [at(15, 0, 5), 'Botes descobertos', 'O capitão Smith manda preparar os botes. Thomas Andrews dá ao navio uma hora e meia, no máximo duas.'],
-    [at(15, 0, 15), 'CQD', 'Phillips transmite o primeiro pedido de socorro. O Carpathia, a 58 milhas, muda o rumo.'],
-    [at(15, 0, 45), 'Primeiro bote e foguetes', 'O bote 7 desce com 28 pessoas em 65 lugares. Sobe o primeiro de oito foguetes brancos.'],
-    [at(15, 1, 15), 'A proa some', 'O nome na proa encosta na água. A orquestra continua tocando.'],
-    [at(15, 1, 30), 'Pânico no Convés dos Botes', 'O oficial Lowe dispara para o alto ao baixar o bote 14.'],
-    [at(15, 1, 50), 'Botes 4 e 10', 'O navio aderna para bombordo; abre-se um vão entre o convés e os botes.'],
-    [at(15, 2, 5), 'Último bote', 'O desmontável D parte com cerca de 20 pessoas. Mais de 1.500 continuam a bordo.'],
-    [at(15, 2, 15), 'O mar chega à ponte', 'Uma onda varre o Convés dos Botes. A primeira chaminé cai. Os desmontáveis A e B são levados pela água.'],
-    [T_BREAK, 'O navio se parte', 'As luzes piscam e se apagam. O casco rompe entre a segunda e a terceira chaminés.'],
-    [T_SINK, '02:20', 'A popa afunda. A água está a 2 °C negativos. Cerca de 1.496 pessoas morrem.'],
-    [at(15, 4, 0), 'Carpathia', 'Os botes são recolhidos entre 4:10 e 8:30. São 712 sobreviventes.']
-];
-
-/** Botes: n, lado (+1 bombordo), lançamento, ocupantes estimados. */
+/**
+ * Botes: n, lado (+1 bombordo), lançamento, ocupantes. Horários da revisão de Wormstedt, Fitch e Behe.
+ * A lotação é estimativa (os relatos somam mais gente do que havia); aqui a soma fecha nos 712 sobreviventes.
+ */
 const L = (n, side, h, m, p) => ({ n, side, t: at(15, h, m), people: p });
 export const BOATS = [
-    L('7', -1, 0, 45, 28), L('5', -1, 0, 50, 36), L('6', 1, 0, 55, 24), L('3', -1, 1, 0, 32), L('8', 1, 1, 10, 27), L('1', -1, 1, 10, 12), L('16', 1, 1, 25, 53), L('14', 1, 1, 30, 40), L('9', -1, 1, 30, 40),
-    L('12', 1, 1, 33, 41), L('11', -1, 1, 35, 50), L('13', -1, 1, 43, 55), L('15', -1, 1, 45, 66), L('2', 1, 1, 45, 18), L('10', 1, 1, 50, 57), L('4', 1, 1, 50, 34), L('C', -1, 2, 0, 43), L('D', 1, 2, 5, 20), L('B', 1, 2, 15, 28), L('A', -1, 2, 15, 13)
+    L('7', -1, 0, 40, 28), L('5', -1, 0, 43, 36), L('3', -1, 0, 55, 32), L('8', 1, 1, 0, 27), L('1', -1, 1, 5, 12), L('6', 1, 1, 10, 24), L('16', 1, 1, 20, 52), L('14', 1, 1, 25, 40), L('12', 1, 1, 30, 42), L('9', -1, 1, 30, 40),
+    L('11', -1, 1, 35, 49), L('13', -1, 1, 40, 54), L('15', -1, 1, 41, 66), L('2', 1, 1, 45, 18), L('10', 1, 1, 50, 55), L('4', 1, 1, 50, 34), L('C', -1, 2, 0, 43), L('D', 1, 2, 5, 20), L('A', -1, 2, 15, 13), L('B', 1, 2, 15, 27)
 ];
 /** Estação longitudinal (m a partir da proa) dos turcos de cada par ímpar/par. */
 export const STATION = { 1: 68.6, 3: 79.2, 5: 89.5, 7: 100.3, 9: 168.3, 11: 178.5, 13: 188.6, 15: 198.7 };
@@ -123,11 +100,11 @@ export const ROCKETS = [47, 54, 61, 68, 76, 84, 92, 100].map((m) => at(15, 0, m)
 /** Atitude do casco inteiro: trim (proa para baixo) e adernamento (+ boreste) em graus, imersão extra em metros. */
 export function attitude(T) {
     const m = (T - T_HIT) / 60;
-    if (m <= 0) return { trim: 0, list: T > T_HIT - 25 ? 2.5 * Math.sin(clamp((T - T_HIT + 25) / 25) * Math.PI) : 0, heave: 0 };
+    if (m <= 0) return { trim: 0, list: T > T_HIT - 25 ? 2.5 * Math.sin(clamp((T - T_HIT + 25) / 25) * Math.PI) : 0, heave: .18 + .49 * clamp(T / T_HIT) };   // saiu com 34 pés 4 pol. e foi ficando mais leve com o carvão queimado
     return {
         trim: keys([[0, 0], [10, 1.2], [25, 2.4], [60, 4.4], [95, 5.1], [115, 5.9], [130, 7], [145, 9], [152, 11], [155, 13.5], [156.7, 18], [158, 23]], m),
         list: keys([[0, 0], [5, 5], [25, 4], [60, 2.2], [85, -1.5], [115, -6], [132, -9.5], [148, -8], [155, -4], [158, -1.5]], m),
-        heave: -keys([[0, 0], [30, .5], [60, 1], [95, 1.9], [130, 2.8], [150, 3.6], [155, 2.4], [158, 2]], m)
+        heave: .67 * (1 - clamp(m / 40)) - keys([[0, 0], [30, .5], [60, 1], [95, 1.9], [130, 2.8], [150, 3.6], [155, 2.4], [158, 2]], m)
     };
 }
 
@@ -199,6 +176,7 @@ export const CHAPTERS = [
 /** Ritmo do modo "Filme": acelera a travessia e volta ao tempo real nos momentos decisivos. */
 export function filmRate(T) {
     const near = (a, b) => T >= a && T < b;
+    if (T < 0) return T < -420 ? 90 : 12;
     if (near(at(10, 12, 0), at(10, 12, 12))) return 40;
     if (near(at(10, 18, 30), at(10, 20, 20)) || near(at(11, 11, 20), at(11, 13, 50))) return 500;
     if (near(at(14, 22, 20), T_HIT - 50)) return T > T_HIT - 240 ? 30 : 400;

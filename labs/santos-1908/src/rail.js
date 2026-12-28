@@ -16,6 +16,7 @@ import { LAYOUT } from './config.js';
 import { Batch, bar, box, cyl, lathe, rbox, P } from './kit.js';
 import { merge, prism, run, shade, spread, tube } from './shapes.js';
 import { YARD } from './street.js';
+import { glance, idleOf } from './gaze.js';
 
 const Y = LAYOUT.quayY;
 const X = LAYOUT.streetX;
@@ -345,9 +346,10 @@ export function createRail(ctx) {
 
     // ---------- maquinista, foguista e passageiros ----------
     const aboard = [];
-    const ride = (type, clip, x, y, z, yaw, wave) => {
+    const ride = (type, clip, x, y, z, yaw, hail) => {
         const k = 0.8 + rnd() * 0.4;
-        const who = crowd.add(type, wave ? [clip, 'wave'] : [clip], { scale: 0.95 + rnd() * 0.06, tint: [0, 1, 2].map(() => new THREE.Color(k, k, k)) });
+        const wave = hail && (rnd() < 0.6 ? 'wave' : 'wave2');
+        const who = crowd.add(type, wave ? [clip, wave] : [clip], { scale: 0.95 + rnd() * 0.06, tint: [0, 1, 2].map(() => new THREE.Color(k, k, k)) });
         Object.assign(who, { x, y, z, yaw, parent: train.matrixWorld });
         aboard.push({ who, clip, wave, phase: rnd() * 30 });
     };
@@ -358,7 +360,8 @@ export function createRail(ctx) {
         if (!OPEN(i) || (low && (i + c) % 2)) return;
         for (const s of [-1, 1]) {
             if (rnd() < 0.34) continue;
-            ride(KIND[Math.floor(rnd() * KIND.length)], 'look', s * 0.82, COACH.floor, zc + z, (s * Math.PI) / 2 + (rnd() - 0.5) * 0.5, rnd() < 0.6);
+            const type = KIND[Math.floor(rnd() * KIND.length)];
+            ride(type, idleOf(type, rnd), s * 0.82, COACH.floor, zc + z, (s * Math.PI) / 2 + (rnd() - 0.5) * 0.5, rnd() < 0.6);
         }
     }));
 
@@ -380,7 +383,7 @@ export function createRail(ctx) {
     // ---------- fumaça e vapor ----------
     const at = (x, y, z) => (tb, t, out) => { out.set(X + x, Y + y, 262 - travel(tb) + z); };
     const beat = (tb) => 0.25 + 0.75 * Math.abs(Math.sin((travel(tb) / RW) * 2)) ** 1.5;
-    smoke.add({ n: Math.round(quality.smoke * 0.55), life: 8, at: at(0, 4.35, -4.35), jet: [0, 4.4, 0], rise: 1.7, r0: 0.3, grow: 1.35, alpha: 0.62, tone: [0.34, 0.33, 0.32], thin: 0.6, seed: 61, gate: (tb) => (tb < 150 ? 0.22 : beat(tb)) });
+    smoke.add({ n: Math.round(quality.smoke * 0.85), life: 6, at: at(0, 4.3, -4.35), jet: [0, 2.6, 0], rise: 1.15, r0: 0.34, grow: 0.95, alpha: 0.72, tone: [0.56, 0.55, 0.54], thin: 0.75, seed: 61, gate: (tb) => (tb < 150 ? 0.22 : beat(tb)) });
     smoke.add({ n: Math.round(quality.smoke * 0.12), life: 3.4, at: at(0.32, 3.35, 0.7), jet: [0, 6, 0], rise: 1.2, r0: 0.09, grow: 1, alpha: 0.6, tone: [0.86, 0.86, 0.86], thin: 0.9, seed: 62, gate: (tb) => (tb > 148.4 && tb < 149.8 ? 1 : 0) });
     // purgadores dos cilindros abertos nos primeiros metros
     for (const s of [-1, 1]) smoke.add({ n: Math.round(quality.smoke * 0.16), life: 2.6, at: at(s * 1.25, 0.62, -4.7), jet: [s * 2.6, 0.2, -1.2], rise: 0.6, r0: 0.12, grow: 0.95, alpha: 0.5, tone: [0.86, 0.86, 0.86], thin: 0.9, seed: 64 + s, gate: (tb) => (tb > 150 && tb < 158 ? beat(tb) * (1 - smoothstep(156, 158, tb)) : 0) });
@@ -410,9 +413,10 @@ export function createRail(ctx) {
             for (const im of [...drivers, ...idle, ...coupling, ...motion, ...piston]) im.instanceMatrix.needsUpdate = true;
             for (const { who, clip, wave, phase } of aboard) {
                 const k = wave ? smoothstep(149.5 + (phase % 4), 150.1 + (phase % 4), t) : 0;
-                who.clip = k >= 1 ? 'wave' : clip;
+                if (clip !== 'drive') glance(who, t, phase, null, 0.5);
+                who.clip = k >= 1 ? wave : clip;
                 who.time = t + phase;
-                who.clipB = k > 0 && k < 1 ? 'wave' : null;
+                who.clipB = k > 0 && k < 1 ? wave : null;
                 who.timeB = t + phase;
                 who.mix = k;
             }

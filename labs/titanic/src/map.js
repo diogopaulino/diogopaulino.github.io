@@ -18,7 +18,8 @@ export async function createMap() {
         const h = canvas.clientHeight;
         if (!w || !h) return;
         if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
-        const g = canvas.getContext('2d');
+        // traçado na CPU: a costa tem dezenas de milhares de pontos e só é redesenhada quando a pessoa mexe no mapa
+        const g = canvas.getContext('2d', { willReadFrequently: true });
         g.setTransform(dpr, 0, 0, dpr, 0, 0);
         const k = w / (view.span * R);
         const X = (lon) => (mx(lon) - mx(view.lon)) * k + w / 2;
@@ -31,7 +32,7 @@ export async function createMap() {
         const step = view.span > 40 ? 10 : view.span > 14 ? 5 : view.span > 4 ? 1 : .5;
         g.strokeStyle = 'rgba(214,190,140,.13)';
         g.lineWidth = 1;
-        g.font = `500 ${big ? 11 : 9}px Outfit, system-ui, sans-serif`;
+        g.font = `500 ${big ? 11 : 9}px 'Libre Franklin', system-ui, sans-serif`;
         g.fillStyle = 'rgba(214,190,140,.5)';
         const half = view.span / 2;
         g.beginPath();
@@ -77,7 +78,7 @@ export async function createMap() {
 
         const label = (name, x, y, align = 'left', c = '#efe6d2', sub) => {
             g.textAlign = align;
-            g.font = `600 ${big ? 13 : 10}px Outfit, system-ui, sans-serif`;
+            g.font = `600 ${big ? 13 : 10}px 'Libre Franklin', system-ui, sans-serif`;
             let dx = align === 'left' ? 9 : align === 'right' ? -9 : 0;
             const over = align === 'left' ? x + dx + g.measureText(name).width - w + 6 : 0;
             if (over > 0 && x < w) { dx -= over; y += name === 'Southampton' ? -10 : 13; }     // rótulo que não cabe à direita recua e sai da linha do ponto
@@ -87,7 +88,7 @@ export async function createMap() {
             g.strokeText(name, x + dx, y + 4);
             g.fillStyle = c;
             g.fillText(name, x + dx, y + 4);
-            if (sub && big) { g.font = '500 11px Outfit, system-ui, sans-serif'; g.strokeText(sub, x + dx, y + 19); g.fillStyle = 'rgba(239,230,210,.75)'; g.fillText(sub, x + dx, y + 19); }
+            if (sub && big) { g.font = "500 11px \'Libre Franklin\', system-ui, sans-serif"; g.strokeText(sub, x + dx, y + 19); g.fillStyle = 'rgba(239,230,210,.75)'; g.fillText(sub, x + dx, y + 19); }
             g.textAlign = 'left';
         };
         for (const p of PLACES) {
@@ -95,11 +96,10 @@ export async function createMap() {
             const y = Y(p.lat);
             if (p.wreck) {
                 if (T < T_HIT && !today) continue;
-                const pulse = 1 + .35 * Math.sin(performance.now() / 420);
                 g.strokeStyle = 'rgba(255,107,74,.8)';
                 g.lineWidth = 1.6;
                 g.beginPath();
-                g.arc(x, y, (big ? 11 : 7) * pulse, 0, 7);
+                g.arc(x, y, big ? 11 : 7, 0, 7);
                 g.stroke();
                 g.beginPath();
                 g.moveTo(x - 5, y - 5); g.lineTo(x + 5, y + 5); g.moveTo(x + 5, y - 5); g.lineTo(x - 5, y + 5);
@@ -129,11 +129,11 @@ export async function createMap() {
             g.closePath();
             g.fill();
             g.restore();
-            if (big && T < T_HIT) label('Titanic', x, y + 20, 'center', '#fff', clock(T).time);
+            const under = PLACES.filter((p) => !p.wreck && Math.abs(X(p.lon) - x) < 90 && Y(p.lat) > y - 6 && Y(p.lat) < y + 34).map((p) => Y(p.lat) + 27);     // não escreve por cima da escala vizinha
+            if (big && T < T_HIT) label('Titanic', x, Math.max(y + 20, ...under), 'center', '#fff', clock(T).time);
         }
     }
 
-    const follow = (T) => { const n = navigate(T); return { lat: n.lat - .5, lon: n.lon + 1, span: T < 86400 * 1.2 ? 15 : 26 }; };
     const whole = (w, h) => ({ lat: 46.4, lon: w < 520 ? -33 : -34, span: Math.max(w < 520 ? 94 : 82, 38 * w / h) });
-    return { draw, follow, whole };
+    return { draw, whole };
 }

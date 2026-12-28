@@ -21,7 +21,7 @@ import { GameAudio } from './audio.js?v=3';
 import { Hud } from './hud.js?v=16';
 import { World } from './world.js?v=20';
 import { Player } from './player.js?v=17';
-import { Entities } from './entities.js?v=17';
+import { Entities } from './entities.js?v=18';
 import { Effects } from './effects.js?v=13';
 
 const DEFAULTS = { quality: 'auto', volume: 70, muted: false, best: null, camera: 'auto', got: [], time: 0 };
@@ -102,7 +102,10 @@ class Game {
             if (this.state === 'play') this.pause();
             else if (this.state === 'pause') this.resume();
         });
-        h.soundButton.addEventListener('click', () => this.toggleMute());
+        h.soundButton.addEventListener('click', (e) => {
+            this.toggleMute();
+            if (e.detail) h.soundButton.blur(); // senão o Espaço aciona o botão em vez do pulo
+        });
         h.qualitySelect.addEventListener('change', () => {
             this.settings.quality = h.qualitySelect.value;
             this.saveSettings();
@@ -688,6 +691,7 @@ class Game {
     }
 
     resize() {
+        if (!this.renderer) return;
         const w = this.canvas.clientWidth || innerWidth;
         const h = this.canvas.clientHeight || innerHeight;
         this.renderer.setPixelRatio(this.pr);

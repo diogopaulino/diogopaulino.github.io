@@ -94,7 +94,9 @@ class Game {
         };
         try {
             const raw = localStorage.getItem(STORAGE_KEY);
-            return raw ? { ...fallback, ...JSON.parse(raw) } : fallback;
+            const settings = raw ? { ...fallback, ...JSON.parse(raw) } : fallback;
+            if (!DIFFICULTY[settings.difficulty]) settings.difficulty = fallback.difficulty;
+            return settings;
         } catch (err) {
             return fallback;
         }

@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="pt-br" data-theme="dark">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+        content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#1a100a">
+    <title>Futebol de Botão — partida em 3D na sala da vó | Diogo Paulino</title>
+    <meta name="description"
+        content="Futebol de botão em 3D com física real: regra dos 12 toques, goleiro de caixa de fósforo, adversário que pensa, dois jogadores, campeonato e botões de galalite. Um lab de Diogo Paulino.">
+    <link rel="canonical" href="https://diogopaulino.com.br/labs/futebol-de-botao/">
+    <meta name="author" content="Diogo Paulino">
+    <meta name="robots" content="index, follow">
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/labs/marks/futebol-de-botao.svg">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Diogo Paulino · Labs">
+    <meta property="og:url" content="https://diogopaulino.com.br/labs/futebol-de-botao/">
+    <meta property="og:title" content="Futebol de Botão — partida em 3D na sala da vó | Diogo Paulino">
+    <meta property="og:description"
+        content="Puxe, mire e solte: a palheta escapa, o botão desliza e a bola de feltro vai no canto. Doze toques por posse, goleiro de caixa de fósforo e uma tarde de 1986 na janela.">
+    <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/futebol-de-botao.jpg">
+    <meta property="og:image:alt" content="Mesa verde de futebol de botão ao sol da tarde numa sala brasileira dos anos 80, com TV antiga e flâmulas na parede">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="800">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:locale" content="pt_BR">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Futebol de Botão — partida em 3D na sala da vó | Diogo Paulino">
+    <meta name="twitter:description" content="Puxe, mire e solte: a palheta escapa, o botão desliza e a bola de feltro vai no canto. Doze toques por posse, goleiro de caixa de fósforo e uma tarde de 1986 na janela.">
+    <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/futebol-de-botao.jpg">
+    <meta name="twitter:image:alt" content="Mesa verde de futebol de botão ao sol da tarde numa sala brasileira dos anos 80, com TV antiga e flâmulas na parede">
+
+    <link rel="stylesheet" href="/assets/fonts/titan-one/font.css">
+    <link rel="stylesheet" href="/assets/fonts/barlow/font.css">
+    <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
+    <link rel="stylesheet" href="../shared/loading.css">
+    <link rel="stylesheet" href="/assets/css/tokens.css">
+    <link rel="stylesheet" href="/labs/shared.css?v=21">
+    <link rel="stylesheet" href="style.css?v=1">
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "/labs/shared/vendor/three-0.185.1/build/three.module.min.js",
+            "three/addons/": "/labs/shared/vendor/three-0.185.1/examples/jsm/"
+        }
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebApplication",
+          "name": "Futebol de Botão",
+          "url": "https://diogopaulino.com.br/labs/futebol-de-botao/",
+          "description": "Futebol de botão em 3D com física real: regra dos 12 toques, goleiro de caixa de fósforo, adversário que pensa, dois jogadores, campeonato e botões de galalite. Um lab de Diogo Paulino.",
+          "applicationCategory": "GameApplication",
+          "operatingSystem": "Any",
+          "inLanguage": "pt-BR",
+          "isAccessibleForFree": true,
+          "author": {
+            "@type": "Person",
+            "name": "Diogo Paulino",
+            "url": "https://diogopaulino.com.br/"
+          },
+          "image": "https://diogopaulino.com.br/labs/previews/full/futebol-de-botao.jpg"
+        },
+        {
+          "@type": "BreadcrumbList",
+          "itemListElement": [
+            { "@type": "ListItem", "position": 1, "name": "Diogo Paulino", "item": "https://diogopaulino.com.br/" },
+            { "@type": "ListItem", "position": 2, "name": "Labs", "item": "https://diogopaulino.com.br/labs/" },
+            { "@type": "ListItem", "position": 3, "name": "Futebol de Botão", "item": "https://diogopaulino.com.br/labs/futebol-de-botao/" }
+          ]
+        }
+      ]
+    }
+    </script>
+</head>
+
+<body data-state="loading">
+    <main class="game-shell">
+        <header data-lab-header data-fullscreen data-title="Futebol de Botão" data-back-label="Labs">
+            <template data-slot="logo">
+                <div class="app-logo">
+                    <img class="lab-mark" src="/labs/marks/futebol-de-botao.svg" width="24" height="24" alt="">
+                    <span>Futebol de Botão</span>
+                </div>
+            </template>
+        </header>
+
+        <canvas id="scene" tabindex="0" aria-label="Mesa de futebol de botão em 3D. Arraste para mirar ou use as setas, Espaço chuta."></canvas>
+        <div id="bars" class="bars" aria-hidden="true" hidden><span>Replay</span></div>
+
+        <div id="hud" class="hud" hidden>
+            <section id="board" class="board" aria-label="Placar">
+                <div class="side" id="sideA"><span class="crest"></span><b class="short"></b><strong class="goals">0</strong></div>
+                <div class="clock"><strong id="clockValue">0:00</strong><span id="halfValue">1º tempo</span></div>
+                <div class="side is-away" id="sideB"><strong class="goals">0</strong><b class="short"></b><span class="crest"></span></div>
+                <div id="touches" class="touches" role="img" aria-label="Toques"></div>
+            </section>
+            <p id="message" class="message" role="status" aria-live="polite" data-show="false"></p>
+            <p id="shout" class="shout" aria-hidden="true" hidden></p>
+            <p id="tip" class="tip" role="status" hidden></p>
+
+            <div class="hud-actions">
+                <button id="cameraButton" class="icon-button" type="button" title="Câmera (C)" aria-label="Trocar câmera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg></button>
+                <button id="soundButton" class="icon-button" type="button" aria-pressed="true" title="Som (M)" aria-label="Desligar o som"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5V5.5L7.5 9.5z"/><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path class="off" d="m16 9.5 5 5m0-5-5 5"/></svg></button>
+                <button id="pauseButton" class="icon-button" type="button" title="Pausar (P)" aria-label="Pausar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.5v13M15.5 5.5v13"/></svg></button>
+            </div>
+
+            <div id="controls" class="controls">
+                <div class="lift" role="radiogroup" aria-label="Tipo de toque">
+                    <button id="flatButton" type="button" role="radio" aria-checked="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17h18"/><path d="M4 13h11m-3-3 3 3-3 3"/></svg><span>Rasteira</span></button>
+                    <button id="chipButton" type="button" role="radio" aria-checked="false" title="Cavada (X)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17h18"/><path d="M4 14Q10 1 17 11m.5-4.5V11H13"/></svg><span>Cavada</span></button>
+                </div>
+                <button id="shootButton" class="shoot" type="button" title="Pedir a gol (G)" hidden>A gol!</button>
+                <button id="keeperButton" class="shoot" type="button" hidden><i id="keeperFill" aria-hidden="true"></i><span>Goleiro pronto</span></button>
+            </div>
+        </div>
+
+        <div id="loadingOverlay" class="overlay loading-overlay">
+            <img class="loading-scene" src="../previews/futebol-de-botao.webp" alt="" decoding="async" fetchpriority="low">
+            <div class="loading-card">
+                <h1>Futebol de Botão</h1>
+                <p id="loadingText" role="status">Armando a mesa…</p>
+                <div class="loading-bar"><i id="loadingFill"></i></div>
+            </div>
+        </div>
+
+        <div id="menuOverlay" class="overlay side-overlay" hidden>
+            <div class="sheet">
+                <h1>Futebol <span>de Botão</span></h1>
+                <p class="lede">Doze toques para chegar ao gol. Puxe, mire, solte.</p>
+                <div id="modeOptions" class="tabs" role="radiogroup" aria-label="Modo de jogo"></div>
+                <div id="modePanel" class="panel"></div>
+                <button id="startButton" class="primary-button" type="button"><span>Jogar</span></button>
+                <div class="folds">
+                    <details>
+                        <summary>Como jogar</summary>
+                        <dl class="howto">
+                            <div><dt>Tocar</dt><dd>Arraste para trás em qualquer lugar da mesa e solte. O tamanho do puxão é a força. O jogo escolhe o botão; para trocar, toque em outro.</dd></div>
+                            <div><dt>Posse</dt><dd>São 12 toques, no máximo 3 seguidos com o mesmo botão. Não alcançou a bola? Ela passa para o outro lado.</dd></div>
+                            <div><dt>Falta</dt><dd>É bater no adversário antes da bola. Dentro da área, vira pênalti.</dd></div>
+                            <div><dt>A gol</dt><dd>Chute só vale avisado e do campo de ataque. Peça <b>A gol!</b>, o goleiro se ajeita, e aí você chuta uma vez.</dd></div>
+                            <div><dt>Cavada</dt><dd>Levanta a bola. Serve para encobrir goleiro e barreira.</dd></div>
+                            <div class="only-board"><dt>Teclado</dt><dd><kbd>←</kbd><kbd>→</kbd> giram a mira, <kbd>↑</kbd><kbd>↓</kbd> mudam a força, <kbd>Q</kbd><kbd>E</kbd> trocam o botão, <kbd>Espaço</kbd> toca, <kbd>X</kbd> cavada, <kbd>G</kbd> a gol, <kbd>C</kbd> câmera, <kbd>P</kbd> pausa, <kbd>M</kbd> som.</dd></div>
+                            <div><dt>Câmera</dt><dd>Pinça ou roda do mouse aproximam.</dd></div>
+                        </dl>
+                    </details>
+                    <details>
+                        <summary>Ajustes</summary>
+                        <div class="settings-grid">
+                            <label class="field"><span>Qualidade</span>
+                                <select id="qualitySelect">
+                                    <option value="auto">Automática</option>
+                                    <option value="low">Leve</option>
+                                    <option value="medium">Equilibrada</option>
+                                    <option value="high">Máxima</option>
+                                </select>
+                            </label>
+                            <label class="field"><span>Volume <b id="volumeValue">70</b></span>
+                                <input id="volumeSlider" type="range" min="0" max="100" step="1" value="70">
+                            </label>
+                            <label class="switch"><input id="freeToggle" type="checkbox"><span>Mira livre<small>Você aponta o botão, não a bola. Mais difícil.</small></span></label>
+                            <label class="switch"><input id="hapticToggle" type="checkbox"><span>Vibração</span></label>
+                        </div>
+                    </details>
+                </div>
+            </div>
+        </div>
+
+        <div id="teamOverlay" class="overlay side-overlay" role="dialog" aria-modal="true" aria-labelledby="teamTitle" hidden>
+            <div class="sheet">
+                <h2 id="teamTitle">Meu time</h2>
+                <div id="teamForm" class="team-form"></div>
+                <div class="card-actions">
+                    <button id="teamSave" class="primary-button" type="button"><span>Usar este time</span></button>
+                    <button id="teamCancel" class="ghost-button" type="button">Voltar</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="cardOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="cardTitle" hidden>
+            <div class="card">
+                <h2 id="cardTitle"></h2>
+                <p id="cardText" class="lede"></p>
+                <div id="cardBody"></div>
+                <div id="cardActions" class="card-actions"></div>
+            </div>
+        </div>
+
+        <div id="errorOverlay" class="overlay" role="alertdialog" aria-labelledby="errorTitle" hidden>
+            <div class="card">
+                <h2 id="errorTitle">A mesa não abriu</h2>
+                <p class="lede" id="errorText">Este lab precisa de WebGL 2. Atualize o navegador ou reative a aceleração de hardware.</p>
+            </div>
+        </div>
+
+        <footer class="lab-foot" data-lab-footer data-home-href="/"></footer>
+    </main>
+
+    <script src="/labs/shared.js?v=20" defer></script>
+    <script type="module" src="src/main.js?v=2"></script>
+</body>
+
+</html>

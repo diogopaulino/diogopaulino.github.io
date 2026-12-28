@@ -53,6 +53,9 @@ const FUNGUS_HURT_R = 0.7;
 const STRIKE_R = 1.5;
 const KING_STOMP_R = 1.95;
 const KING_HURT_R = 1.4;
+/* Altura (m) até onde o corpo alcança: sem ela, voar por cima já contava como pisão ou dano. */
+const FUNGUS_TOP = 1.3;
+const KING_TOP = 3.9;
 
 export class Entities {
     constructor(scene, world) {
@@ -179,7 +182,7 @@ export class Entities {
         this.spin(dt);
         this._fungi(dt);
         this._king(dt, player);
-        const events = this._collect(player);
+        const events = this._collect(player, dt);
         if (this._shown) events.push({ type: 'reveal', pos: new THREE.Vector3(this._shown.x, this._shown.y, this._shown.z) });
         return events;
     }
@@ -289,7 +292,7 @@ export class Entities {
         k.mesh.visible = k.hurtT <= 0 || Math.sin(k.hurtT * 30) > 0;
     }
 
-    _collect(player) {
+    _collect(player, dt) {
         const events = [];
         const px = player.x;
         const py = player.y + 0.6;
@@ -324,6 +327,8 @@ export class Entities {
             }
         }
 
+        // quanto Nico desce neste quadro: folga para a queda rápida não atravessar a cabeça do alvo
+        const fall = Math.max(0, -player.vy) * dt;
         // Modo família: pisar vale num raio maior (STOMP_R) do que o do dano (HURT_R).
         for (const f of this.fungi) {
             if (!f.alive) continue;
@@ -331,7 +336,7 @@ export class Entities {
             const front = Math.sin(player.facing) * (f.x - px) + Math.cos(player.facing) * (f.z - pz);
             const struck = player.striking && d < STRIKE_R && front > -0.2 && Math.abs(player.y - f.y) < 1.2;
             if (struck || d < FUNGUS_STOMP_R) {
-                const stomped = !player.grounded && player.vy < 0 && player.y > f.y + 0.3;
+                const stomped = !player.grounded && player.vy < 0 && player.y > f.y + 0.3 && player.y < f.y + FUNGUS_TOP + fall;
                 if (struck || stomped) {
                     f.alive = false;
                     f.mesh.visible = false;
@@ -343,7 +348,7 @@ export class Entities {
                         this.coinCount += 1;
                         events.push({ type: 'coin', pos: f.mesh.position.clone().setY(f.y + 0.9) });
                     }
-                } else if (d < FUNGUS_HURT_R && player.invuln <= 0) {
+                } else if (d < FUNGUS_HURT_R && player.invuln <= 0 && Math.abs(player.y - f.y) < FUNGUS_TOP) {
                     events.push({ type: 'hurt', slices: 1, pos: f.mesh.position.clone() });
                 }
             }
@@ -352,7 +357,7 @@ export class Entities {
         const k = this.king;
         if (k.alive) {
             const d = Math.hypot(px - k.x, pz - k.z);
-            if (d < KING_STOMP_R) {
+            if (d < KING_STOMP_R && player.y < k.y + KING_TOP + fall) {
                 if (!player.grounded && player.vy < 0 && player.y > k.y + 1.0 && k.hurtT <= 0) {
                     k.hits += 1;
                     k.hurtT = 0.8;

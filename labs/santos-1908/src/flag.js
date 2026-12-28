@@ -31,6 +31,9 @@ const DRAW = {
 };
 const mats = new Map();
 
+/** Pinta a bandeira num canvas de 256 × 180. */
+export const paintFlag = (kind, g) => DRAW[kind](g);
+
 function cloth(kind) {
     if (mats.has(kind)) return mats.get(kind);
     const c = document.createElement('canvas');

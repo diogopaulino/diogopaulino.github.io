@@ -58,6 +58,9 @@ class AudioManager {
     }
 
     hush() {
+        // Os tons da canção ficam agendados: sem parar, tocam depois de sair da cena.
+        this.notes?.forEach((osc) => osc.stop());
+        this.notes = null;
         if (!this.room) return;
         const { amp, nodes } = this.room;
         this.room = null;
@@ -70,10 +73,12 @@ class AudioManager {
     /** A canção do caderno: 8 compassos dedilhados. Devolve a duração em ms. */
     song() {
         const melody = [0, 2, 4, 2, 5, 4, 2, 3, 4, 6, 5, 4, 3, 2, 1, 2];
+        const notes = [];
         melody.forEach((s, i) => {
-            this.tone(note(s) / 2, { at: i * 0.27, dur: 0.7, gain: 0.14 });
-            if (i % 4 === 0) this.tone(note([0, 3, 2, 0][i / 4]) / 4, { at: i * 0.27, dur: 1.3, gain: 0.12 });
+            notes.push(this.tone(note(s) / 2, { at: i * 0.27, dur: 0.7, gain: 0.14 }));
+            if (i % 4 === 0) notes.push(this.tone(note([0, 3, 2, 0][i / 4]) / 4, { at: i * 0.27, dur: 1.3, gain: 0.12 }));
         });
+        this.notes = notes.filter(Boolean);
         return melody.length * 270 + 500;
     }
 
@@ -94,6 +99,7 @@ class AudioManager {
         osc.connect(amp).connect(this.out);
         osc.start(start);
         osc.stop(start + dur + 0.02);
+        return osc;
     }
 
     click() { this.tone(620, { dur: 0.05, gain: 0.07, to: 480 }); }

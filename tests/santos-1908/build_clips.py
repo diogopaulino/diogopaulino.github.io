@@ -17,6 +17,7 @@ BONES = ['Hips', 'LowerBack', 'Spine', 'Spine1', 'Neck', 'Neck1', 'Head',
          'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'LeftToeBase', 'RightUpLeg', 'RightLeg', 'RightFoot', 'RightToeBase']
 I = {b: i for i, b in enumerate(BONES)}
 FPS = 30
+FAST = ('lift', 'coil', 'sweep', 'wave', 'wave2', 'bow')  # gesto largo: guarda os 30 quadros por segundo
 
 
 def axis(a, deg):
@@ -92,14 +93,26 @@ def turn(D, T, a):
     return R @ D, T @ R.T
 
 
-def loop(D, T, lo, hi, walk=False, fade=6, lean=None):
+def straighten(D, T):
+    """Desfaz a curva do trajeto: gira cada quadro pelo rumo médio daquele instante."""
+    from scipy.ndimage import gaussian_filter1d as blur
+    v = np.gradient(blur(T, 9, axis=0), axis=0)
+    a = -np.degrees(np.unwrap(np.arctan2(v[:, 0], v[:, 2])))
+    R = axis('Y', a)
+    step = np.einsum('tij,tj->ti', R, np.gradient(T, axis=0))
+    P = np.cumsum(step, axis=0)
+    P[:, 1] = T[:, 1]
+    return R[:, None] @ D, P
+
+
+def loop(D, T, lo, hi, walk=False, fade=6, lean=None, pre=True):
     """Procura o trecho cujo fim mais parece com o começo e costura a emenda."""
     n = len(D)
     F = D.reshape(n, -1)
     V = np.gradient(F, axis=0) * 3
     best = (1e9, 0, 0)
     for L in range(int(lo * FPS), int(hi * FPS) + 1):
-        for s in range(0, n - L - 1, 1 if walk else 4):
+        for s in range(fade if pre else 0, n - L - 1, 1 if walk else 4):
             e = ((F[s] - F[s + L]) ** 2).sum() + ((V[s] - V[s + L]) ** 2).sum() + 4 * (T[s, 1] - T[s + L, 1]) ** 2
             if walk and np.hypot(*(T[s + L] - T[s])[[0, 2]]) / L * FPS < .8:
                 continue
@@ -117,16 +130,17 @@ def loop(D, T, lo, hi, walk=False, fade=6, lean=None):
     else:
         speed = 0
         t[:, [0, 2]] -= t[:, [0, 2]].mean(0)
-    fade = min(fade, L // 3)
+    # dissolve o fim no que vinha antes do começo: o último quadro já é o vizinho do primeiro
+    fade = min(fade, L // 3, s)
     for i in range(fade):
-        k = (i + 1) / (fade + 1) * .5
-        a, b = d[L - 1 - i].copy(), s - 1 - i
-        # mistura o fim com o que vinha antes do começo
-        if b >= 0:
-            w = .5 * (1 - i / fade)
-            d[L - 1 - i] = slerp_mats(a, D[b], w)
-            tb = T[b] - T[s] + (T[s] - T[s]) + (t[0])
-            t[L - 1 - i] = t[L - 1 - i] * (1 - w) + (np.array([t[L - 1 - i][0], tb[1], t[L - 1 - i][2]])) * w
+        b, w = s - 1 - i, 1 - i / fade
+        w = w * w * (3 - 2 * w)
+        k = L - 1 - i
+        d[k] = slerp_mats(d[k], D[b], w)
+        tb = T[b] - T[s] + t[0]
+        if walk:
+            tb = tb + drift * [1, 0, 1] * (i + 1) / L
+        t[k] = t[k] * (1 - w) + tb * w
     return d, t, speed, best
 
 
@@ -187,17 +201,19 @@ def main():
     src = lambda n: root / n.split('_')[0].zfill(3) / f'{n}.bvh'
     clips = []
 
-    def take(name, file, lo, hi, walk=False, a=None, b=None, edit=None, turn_to=None, **kw):
+    def take(name, file, lo, hi, walk=False, a=None, b=None, edit=None, turning=False, **kw):
         D, T, lean = load(src(file))
         if a is not None or b is not None:
             w = slice(int((a or 0) * FPS), int(b * FPS) if b else None)
             D, T, lean = D[w], T[w], lean[w]
+        if turning:
+            D, T = straighten(D, T)
         D, T = turn(D, T, -heading(D, T, walk))
-        d, t, sp, best = loop(D, T, lo, hi, walk, 6 if walk else 14, None if walk or name in ('lift', 'coil') else lean)
+        d, t, sp, best = loop(D, T, lo, hi, walk, 6 if walk else 24, None if walk or name in FAST else lean, name not in FAST)
         if edit:
             d, t = edit(d.copy(), t.copy())
         # quem está parado se move devagar: 12 quadros por segundo bastam
-        fps = FPS if walk or name in ('lift', 'coil') else 12
+        fps = FPS if walk or name in FAST else 12
         if fps < FPS:
             k = np.arange(0, len(d) - 1e-6, FPS / fps).astype(int)
             d, t = d[k], t[k]
@@ -229,38 +245,23 @@ def main():
     take('talk1', '18_08', 5, 9)
     take('talk2', '19_08', 5, 9)
     take('look', '77_02', 5, 9)
+    take('wait3', '137_28', 6, 11)
+    take('lady', '137_23', 6, 11)
+    take('ladywalk', '137_24', .85, 1.3, True, a=2.2, b=8.4, turning=True)
+    take('walk3', '104_19', .85, 1.4, True, a=1.3, b=5.4)
     take('lift', '26_10', 3, 7)
     take('coil', '62_21', 4, 8)
     take('point', '13_27', 4, 9)
+    take('sweep', '13_23', 2, 5)
+    take('wave', '143_25', 1.5, 4)
+    take('wave2', '141_16', .8, 2)
+    take('bow', '111_02', 2.5, 3.4)
 
     # Poses compostas sobre a respiração e o balanço de quem espera de verdade.
     def pose(name, base, edit, **kw):
         b = next(c for c in clips if c['name'] == base)
         d, t = edit(b['D'].copy(), b['T'].copy())
         clips.append(dict(name=name, D=d, T=t, speed=0, src=b['src'], fps=b['fps'], **kw))
-
-    def rail(d, t):
-        bend(d, t, 17)
-        for s, x in (('Left', .12), ('Right', .2)):
-            arm(d, s, (.2 + x * .3, -.72, .62), (-.55 + x, .1, .8), hand=(-.6 + x, -.12, .75))
-        return d, t
-    pose('rail', 'wait1', rail)
-
-    def rail2(d, t):
-        bend(d, t, 6)
-        arm(d, 'Left', (.22, -.86, .42), (-.05, -.18, .97), hand=(-.05, -.5, .85))
-        arm(d, 'Right', (.3, -.88, .3), (.0, -.3, .95), hand=(0, -.55, .8))
-        return d, t
-    pose('rail2', 'wait2', rail2)
-
-    def wave(d, t):
-        n = len(d)
-        k = max(2, round(n / 12 * 1.1))
-        bend(d, t, 5)
-        arm(d, 'Right', lambda q: (.62, .72 + .05 * ph(q, n, k), .3), lambda q: (.28 * ph(q, n, k), .95, .18), hand=lambda q: (.5 * ph(q, n, k, -.6), .85, .2))
-        arm(d, 'Left', (.2, -.8, .5), (-.1, -.15, .95), hand=(-.1, -.5, .85))
-        return d, t
-    pose('wave', 'wait2', wave)
 
     def clasp(d, t):
         for s in ('Left', 'Right'):
@@ -315,21 +316,6 @@ def main():
     n = int(2.4 * FPS)
     d, t = haul(b['D'][:1].repeat(n, 0), b['T'][:1].repeat(n, 0))
     clips.append(dict(name='haul', D=d, T=t, speed=0, src='procedural', fps=FPS))
-
-    def sweep(d, t):
-        n = len(d)
-        a = lambda q, o=0.: ph(q, n, 1, o)
-        yaw = 15 * np.sin(2 * np.pi * np.arange(n) / n)
-        bend(d, t, 21)
-        for i in range(I['LowerBack'], I['RightHand'] + 1):
-            d[:, i] = axis('Y', yaw * (.5 if i < I['Spine1'] else .4 if i in (I['Neck1'], I['Head']) else 1)) @ d[:, i]
-        arm(d, 'Right', (.2, -.72, .62), lambda q: (-.52 - .12 * a(q, .3), .3, .8), hand=(-.6, .1, .75))
-        arm(d, 'Left', (.2, -.8, .55), lambda q: (-.34 + .22 * a(q, .3), -.32, .88), hand=(-.3, -.6, .7))
-        return d, t
-    n = int(1.9 * FPS)
-    k = np.minimum(np.arange(n) // 3, len(b['D']) - 1)
-    d, t = sweep(b['D'][k].copy(), b['T'][k].copy())
-    clips.append(dict(name='sweep', D=d, T=t, speed=0, src='procedural', fps=FPS))
 
     total = sum(len(c['D']) for c in clips)
     Q = np.zeros((total, len(BONES), 4), '<i2')

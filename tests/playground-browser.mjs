@@ -73,7 +73,7 @@ async function checkControls(path, evaluate, reload) {
         }
         assert.fail('Controle não chegou ao estado esperado: ' + expression);
     }
-    if (await evaluate("!!document.querySelector('.overlay[data-scene]')")) {
+    if (await evaluate("!!document.querySelector('.overlay[data-scene] #startButton')")) {
         await waitFor("document.querySelector('.overlay[data-scene] #startButton')?.offsetWidth");
         const menu = await evaluate(`(() => {
             const scene = document.querySelector('.overlay[data-scene]');

@@ -320,6 +320,121 @@ function adjustmentCss(o) {
     return parts.join(' ');
 }
 
+/* O Safari do iPhone não aplica filtros CSS no canvas (WebKit 198416). Lá a mesma
+   lista roda por pixel, com as matrizes da especificação Filter Effects do W3C. */
+const NATIVE_FILTER = 'filter' in CanvasRenderingContext2D.prototype;
+const filterCanvas = document.createElement('canvas');
+
+function colorMatrix(name, v) {
+    if (name === 'hue-rotate') {
+        const c = Math.cos((v * Math.PI) / 180);
+        const s = Math.sin((v * Math.PI) / 180);
+        return [
+            0.213 + c * 0.787 - s * 0.213, 0.715 - c * 0.715 - s * 0.715, 0.072 - c * 0.072 + s * 0.928,
+            0.213 - c * 0.213 + s * 0.143, 0.715 + c * 0.285 + s * 0.140, 0.072 - c * 0.072 - s * 0.283,
+            0.213 - c * 0.213 - s * 0.787, 0.715 - c * 0.715 + s * 0.715, 0.072 + c * 0.928 + s * 0.072
+        ];
+    }
+    if (name === 'sepia') {
+        const k = 1 - v;
+        return [
+            0.393 + 0.607 * k, 0.769 - 0.769 * k, 0.189 - 0.189 * k,
+            0.349 - 0.349 * k, 0.686 + 0.314 * k, 0.168 - 0.168 * k,
+            0.272 - 0.272 * k, 0.534 - 0.534 * k, 0.131 + 0.869 * k
+        ];
+    }
+    const k = name === 'grayscale' ? 1 - v : v;
+    return [
+        0.213 + 0.787 * k, 0.715 - 0.715 * k, 0.072 - 0.072 * k,
+        0.213 - 0.213 * k, 0.715 + 0.285 * k, 0.072 - 0.072 * k,
+        0.213 - 0.213 * k, 0.715 - 0.715 * k, 0.072 + 0.928 * k
+    ];
+}
+
+/** Desfoque gaussiano por três médias móveis de d px, d = σ·3·√(2π)/4. */
+function blurPixels({ data, width, height }, sigma) {
+    const d = Math.floor((sigma * 3 * Math.sqrt(2 * Math.PI)) / 4 + 0.5);
+    if (d < 2) return;
+    // Alfa multiplicado antes: a cor de um pixel transparente não vaza para o vizinho.
+    const buf = new Float32Array(data.length);
+    for (let i = 0; i < data.length; i += 4) {
+        const a = data[i + 3] / 255;
+        buf[i] = data[i] * a;
+        buf[i + 1] = data[i + 1] * a;
+        buf[i + 2] = data[i + 2] * a;
+        buf[i + 3] = data[i + 3];
+    }
+    // A margem guarda o que uma passada espalha para fora: a seguinte ainda precisa dele.
+    const pad = d * 2;
+    let line = new Float32Array(Math.max(width, height) + pad * 2);
+    let next = line.slice();
+    const half = d >> 1;
+    // Com d par, duas passadas deslocam meio pixel para lados opostos e a terceira usa d + 1.
+    const passes = d % 2 ? [[d, half], [d, half], [d, half]] : [[d, half], [d, half - 1], [d + 1, half]];
+    const run = (start, step, n) => {
+        const end = n + pad * 2;
+        line.fill(0, 0, end);
+        for (let i = 0; i < n; i++) line[i + pad] = buf[start + i * step];
+        for (const [size, back] of passes) {
+            const ahead = size - back - 1;
+            let sum = 0;
+            for (let i = 0; i < ahead; i++) sum += line[i];
+            for (let i = 0; i < end; i++) {
+                if (i + ahead < end) sum += line[i + ahead];
+                if (i > back) sum -= line[i - back - 1];
+                next[i] = sum / size;
+            }
+            [line, next] = [next, line];
+        }
+        for (let i = 0; i < n; i++) buf[start + i * step] = line[i + pad];
+    };
+    for (let ch = 0; ch < 4; ch++) {
+        for (let y = 0; y < height; y++) run(y * width * 4 + ch, 4, width);
+        for (let x = 0; x < width; x++) run(x * 4 + ch, width * 4, height);
+    }
+    for (let i = 0; i < data.length; i += 4) {
+        const a = buf[i + 3] / 255;
+        for (let ch = 0; ch < 3; ch++) data[i + ch] = a > 0 ? buf[i + ch] / a : 0;
+        data[i + 3] = buf[i + 3];
+    }
+}
+
+function filteredCopy(image, w, h, css) {
+    const k = Math.min(1, Math.sqrt(MAX_EXPORT_AREA / (w * h)));
+    filterCanvas.width = Math.max(1, Math.round(w * k));
+    filterCanvas.height = Math.max(1, Math.round(h * k));
+    const g = filterCanvas.getContext('2d', { willReadFrequently: true });
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(image, 0, 0, filterCanvas.width, filterCanvas.height);
+    const pixels = g.getImageData(0, 0, filterCanvas.width, filterCanvas.height);
+    const d = pixels.data;
+    for (const [, name, number, unit] of css.matchAll(/([a-z-]+)\((-?[\d.]+)(%|px|deg)?\)/g)) {
+        const v = unit === '%' ? number / 100 : Number(number);
+        if (name === 'blur') {
+            blurPixels(pixels, v * k);
+        } else if (['brightness', 'contrast', 'invert'].includes(name)) {
+            const lut = Uint8ClampedArray.from({ length: 256 }, (_, i) => (name === 'brightness' ? i * v
+                : name === 'contrast' ? (i - 127.5) * v + 127.5
+                    : i + (255 - 2 * i) * v));
+            for (let i = 0; i < d.length; i += 4) {
+                d[i] = lut[d[i]];
+                d[i + 1] = lut[d[i + 1]];
+                d[i + 2] = lut[d[i + 2]];
+            }
+        } else {
+            const [a, b, c, e, f, l, m, n, o] = colorMatrix(name, v);
+            for (let i = 0; i < d.length; i += 4) {
+                const r = d[i], gr = d[i + 1], bl = d[i + 2];
+                d[i] = a * r + b * gr + c * bl;
+                d[i + 1] = e * r + f * gr + l * bl;
+                d[i + 2] = m * r + n * gr + o * bl;
+            }
+        }
+    }
+    g.putImageData(pixels, 0, 0);
+    return filterCanvas;
+}
+
 let scratch = null;
 function scratchCanvas() {
     if (!scratch) scratch = document.createElement('canvas');
@@ -365,7 +480,7 @@ function composeFrame(context, canvasEl, image, o) {
     const css = `${adjustmentCss(o)} ${def.css || ''}`.trim();
     context.filter = css || 'none';
     context.imageSmoothingQuality = 'high';
-    context.drawImage(image, -iw / 2, -ih / 2, iw, ih);
+    context.drawImage(css && !NATIVE_FILTER ? filteredCopy(image, iw, ih, css) : image, -iw / 2, -ih / 2, iw, ih);
     context.filter = 'none';
     if (def.frameOverlay) def.frameOverlay(context, iw, ih);
     context.restore();
@@ -397,7 +512,7 @@ function renderOptions(overrides = {}) {
 
 function isHeavy(o = state) {
     const def = FILTER_DEFS[o.filter];
-    return o.sharpen > 0 || !!(def && def.pixel);
+    return o.sharpen > 0 || !!(def && def.pixel) || (!NATIVE_FILTER && !!(adjustmentCss(o) || (def && def.css)));
 }
 
 // A leitura de pixels ocorre numa cópia de no máximo 192 × 192.
@@ -609,6 +724,8 @@ function afterHistoryJump() {
     updateHistoryButtons();
     updateDimensionsBadge();
     generateThumbnails();
+    // Desfazer com a aba Corte aberta: o recorte continua lá para ajustar.
+    if ($('#crop-tab').classList.contains('active')) enterCrop();
     scheduleRender();
 }
 
@@ -793,7 +910,12 @@ function transform(kind) {
     }
     // O corte (aplicado e o pendente) gira/espelha junto com a foto.
     state.crop = transformRect(state.crop, kind);
-    if (cropMode) pendingCrop = transformRect(pendingCrop, kind);
+    if (cropMode) {
+        pendingCrop = transformRect(pendingCrop, kind);
+        // Girar troca largura por altura: a proporção travada continua valendo.
+        const a = aspectValue();
+        if (a) pendingCrop = fitAspect(pendingCrop, a);
+    }
     commit();
     updateDimensionsBadge();
     generateThumbnails();
@@ -1236,7 +1358,10 @@ function toast(msg) {
 
 function resetEditor() {
     if (!originalImage) return;
-    if (cropMode) exitCrop();
+    if (cropMode) {
+        exitCrop();
+        selectTab('adjust');
+    }
     state = defaultState();
     commit();
     syncControls();
@@ -1259,7 +1384,7 @@ function exportCanvas(background) {
 
 async function saveImage() {
     if (!originalImage) return;
-    if (cropMode) applyCrop();
+    if (cropMode) selectTab('adjust');
     const mime = $('#exportFormatSelect').value;
     const ext = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }[mime] || 'png';
     const quality = mime === 'image/png' ? undefined : Number($('#exportQualitySelect').value);
@@ -1288,7 +1413,7 @@ async function copyImage() {
         toast('Seu navegador não copia imagens — use Baixar');
         return;
     }
-    if (cropMode) applyCrop();
+    if (cropMode) selectTab('adjust');
     try {
         const { canvas: out } = exportCanvas(null);
         // O Safari só aceita write() dentro do toque: o PNG entra como promessa.

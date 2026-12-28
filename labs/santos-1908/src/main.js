@@ -14,7 +14,7 @@ import { configureAssets } from '../../shared/gfx/assets.js';
 import { createPipeline } from '../../shared/gfx/post.js';
 import { createSunRig } from '../../shared/gfx/rig.js';
 import { updateWind } from '../../shared/gfx/flora.js';
-import { QUALITY, FILM_DURATION, CHAPTERS, CAPTIONS, chapterAt, storyClock, kasatoPose } from './config.js';
+import { QUALITY, FILM_DURATION, CHAPTERS, chapterAt, storyClock, kasatoPose } from './config.js';
 import { createMats } from './kit.js';
 import { configureSurfaces, surfacesReady } from './surface.js';
 import { loadRelief } from './relief.js';
@@ -29,6 +29,10 @@ import { createVessels } from './vessels.js';
 import { createLife } from './life.js';
 import { createCamera } from './camera.js';
 import { createAudio } from './audio.js';
+import { createPrologue } from './prologue.js';
+import { chunkScene } from './chunk.js';
+import { createLabels } from './labels.js';
+import { narrationAt } from './story.js';
 
 const STORAGE = 'santos-1908-settings';
 const $ = (id) => document.getElementById(id);
@@ -72,7 +76,9 @@ class Santos1908 {
     loadSettings() {
         const base = { quality: 'auto', volume: 70, muted: false, rate: 1 };
         try {
-            return { ...base, ...JSON.parse(localStorage.getItem(STORAGE) || '{}') };
+            const saved = { ...base, ...JSON.parse(localStorage.getItem(STORAGE) || '{}') };
+            if (!Number.isFinite(saved.volume)) saved.volume = base.volume;
+            return saved;
         } catch {
             return base;
         }
@@ -100,7 +106,7 @@ class Santos1908 {
             time.dateTime = 'PT' + chapter.t + 'S';
             time.textContent = fmt(chapter.t);
             const caption = document.createElement('small');
-            caption.textContent = CAPTIONS[chapter.id];
+            caption.textContent = chapter.about;
             entry.append(number, label, time, caption);
             list.append(entry);
             entry.addEventListener('click', () => {
@@ -108,6 +114,7 @@ class Santos1908 {
                 resume = false;
                 dialog.close();
                 if (this.state === 'ready') this.start();
+                else if (this.state === 'prologue') this.play();
                 this.seek(chapter.t + 0.5);
                 if (playFromHere && this.state === 'paused') this.togglePause();
                 $('pauseBtn').focus({ preventScroll: true });
@@ -126,15 +133,37 @@ class Santos1908 {
             });
         }
         $('closeChapters').addEventListener('click', () => dialog.close());
-        dialog.addEventListener('close', () => {
-            if (resume && this.state === 'paused' && !document.hidden) this.togglePause();
+        $('openPrologue').addEventListener('click', () => {
             resume = false;
+            dialog.close();
+            $('endCard').hidden = true;
+            this.start();
+            this.openPrologue();
         });
+        const history = $('history');
+        for (const button of document.querySelectorAll('[data-history]')) {
+            button.addEventListener('click', () => {
+                if (history.open) return;
+                resume = this.state === 'playing' || resume;
+                if (this.state === 'playing') this.togglePause();
+                history.showModal();
+                history.scrollTop = 0;
+            });
+        }
+        $('closeHistory').addEventListener('click', () => history.close());
+        for (const d of [dialog, history]) {
+            d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
+            d.addEventListener('close', () => {
+                if (resume && this.state === 'paused' && !document.hidden) this.togglePause();
+                resume = false;
+            });
+        }
     }
 
     bindUi() {
         this.bindChapters();
-        $('startButton')?.addEventListener('click', () => this.start());
+        $('startButton')?.addEventListener('click', () => { this.start(); this.openPrologue(); });
+        $('skipButton')?.addEventListener('click', () => this.start());
         $('pauseBtn')?.addEventListener('click', () => this.togglePause());
         $('replayButton')?.addEventListener('click', () => this.replay());
         $('muteBtn')?.addEventListener('click', () => this.toggleMute());
@@ -155,7 +184,8 @@ class Santos1908 {
                 this._scrubbing = true;
                 this.seek(Number(scrub.value));
             });
-            scrub.addEventListener('change', () => { this._scrubbing = false; });
+            // sem 'change' quando a barra volta ao valor de onde saiu
+            for (const type of ['change', 'pointerup', 'pointercancel', 'blur']) scrub.addEventListener(type, () => { this._scrubbing = false; });
         }
         // Aba oculta ou janela sem foco: pausa o filme e cala o som (retoma no botão).
         document.addEventListener('visibilitychange', () => {
@@ -186,14 +216,14 @@ class Santos1908 {
         if ($('qualitySelect')) $('qualitySelect').value = this.settings.quality;
 
         window.addEventListener('keydown', (e) => {
-            if ($('chapters').open || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input,select')) return;
+            if (document.querySelector('dialog[open]') || this.state === 'prologue' || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input,select')) return;
             if (e.code === 'Space' && (this.state === 'playing' || this.state === 'paused' || this.state === 'ended')) {
                 if (e.target.closest?.('button, input, select')) return;
                 e.preventDefault();
                 if (this.state === 'ended') this.replay();
                 else this.togglePause();
             }
-            if (e.code === 'KeyR' && this.state !== 'boot' && this.state !== 'ready') this.replay();
+            if (e.code === 'KeyR' && !['boot', 'ready', 'error'].includes(this.state)) this.replay();
             if (this.state === 'playing' || this.state === 'paused' || this.state === 'ended') {
                 if (e.code === 'ArrowRight') { e.preventDefault(); this.jumpChapter(1); }
                 if (e.code === 'ArrowLeft') { e.preventDefault(); this.jumpChapter(-1); }
@@ -249,7 +279,8 @@ class Santos1908 {
             this.quality = QUALITY[this.tier];
             this.pixelRatio = Math.min(window.devicePixelRatio || 1, this.quality.pr);
             renderer.setPixelRatio(this.pixelRatio);
-            renderer.setSize(window.innerWidth, window.innerHeight, false);
+            const stage = this.canvas.parentElement;
+            renderer.setSize(stage.clientWidth, stage.clientHeight, false);
             renderer.shadowMap.enabled = this.quality.shadows;
             renderer.shadowMap.type = THREE.PCFShadowMap;
             renderer.info.autoReset = false;
@@ -258,7 +289,7 @@ class Santos1908 {
             configureSurfaces(renderer, this.tier);
 
             this.scene = new THREE.Scene();
-            this.camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.6, 26000);
+            this.camera = new THREE.PerspectiveCamera(40, stage.clientWidth / stage.clientHeight, 0.6, 26000);
             const ctx = {
                 scene: this.scene, renderer, camera: this.camera, canvas: this.canvas,
                 tier: this.tier, quality: this.quality, mats: createMats()
@@ -294,6 +325,8 @@ class Santos1908 {
             }
             ctx.crowd.build();
             await Promise.all([surfacesReady(), this.world.ready, ...this.modules.map((m) => m.ready)]);
+            // barcos e trem ficam inteiros: andam como um corpo só e já são pequenos
+            chunkScene(this.scene, new Set([this.world.ocean.mesh]));
             progress(0.82);
 
             this.post = createPipeline(renderer, { tier: this.tier, sky: this.sky, software });
@@ -312,6 +345,8 @@ class Santos1908 {
             this.audio = createAudio();
             this.cine = createCamera(ctx);
             this.cine.restart();
+            this.labels = createLabels($('labels'), this.camera);
+            this.prologue = createPrologue($('prologue'), () => this.play());
             progress(0.9);
 
             // IBL + LUT prontos antes de compilar, para não haver troca de programa no 1º quadro
@@ -336,7 +371,7 @@ class Santos1908 {
 
             window.__lab = {
                 ctx,
-                seek: (t) => { this.cine.seek(t); this.step(this.cine.filmT, 0); this.render(0); },
+                seek: (t) => { this.cine.seek(t); this.step(this.cine.filmT, 0); this.render(0); this.labels.update(this.cine.filmT, true); },
                 free: (pos, look, fov) => { this.cine.free(pos, look, fov); },
                 pause: () => { if (this.state === 'playing') this.togglePause(); },
                 play: () => { if (this.state === 'paused') this.togglePause(); else if (this.state === 'ready') this.start(); },
@@ -357,15 +392,30 @@ class Santos1908 {
         this.audio.setVolume(this.settings.volume / 100);
         this.audio.setEnabled(!this.settings.muted);
         $('intro').hidden = true;
-        $('hud').hidden = false;
-        this.showTitle(5200);
-        document.body.dataset.state = 'playing';
-        this.state = 'playing';
-        this.cine.restart();
-        this.cine.playing = true;
         this.setRate(this.settings.rate);
         this.updateMuteUi();
+        this.play();
+    }
+
+    /** Filme do começo. */
+    play() {
+        this.prologue.close();
+        $('hud').hidden = false;
+        document.body.dataset.state = 'playing';
+        this.state = 'playing';
+        this.resize();
+        this.cine.restart();
+        this.cine.playing = true;
         this.updatePauseUi();
+        this.showTitle(5200);
+    }
+
+    openPrologue() {
+        this.cine.playing = false;
+        this.state = 'prologue';
+        document.body.dataset.state = 'prologue';
+        $('titleCard').hidden = true;
+        this.prologue.open();
     }
 
     /** Pula para o começo do capítulo anterior/seguinte (←/→). */
@@ -374,7 +424,12 @@ class Santos1908 {
         let i = CHAPTERS.findIndex((c) => c.id === chapterAt(t).id);
         // "voltar" no meio de um capítulo volta ao início dele, como num player de vídeo
         if (dir < 0 && t - CHAPTERS[i].t > 2) dir = 0;
-        i = Math.max(0, Math.min(CHAPTERS.length - 1, i + dir));
+        // depois do último capítulo vem o fim, não o começo dele de novo
+        if (dir > 0 && i === CHAPTERS.length - 1) {
+            if (this.state !== 'ended') this.seek(FILM_DURATION);
+            return;
+        }
+        i = Math.max(0, i + dir);
         this.seek(CHAPTERS[i].t + 0.5);
     }
 
@@ -462,8 +517,10 @@ class Santos1908 {
 
     resize() {
         if (!this.renderer) return;
-        const w = window.innerWidth;
-        const h = window.innerHeight;
+        // em retrato o filme ocupa só a faixa de cima (style.css)
+        const w = this.canvas.parentElement.clientWidth;
+        const h = this.canvas.parentElement.clientHeight;
+        if (!w || !h) return;
         this.camera.aspect = w / h;
         this.camera.updateProjectionMatrix();
         this.renderer.setSize(w, h, false);
@@ -511,13 +568,13 @@ class Santos1908 {
 
     render(dt) {
         this.renderer.info.reset(); // soma todos os passes do quadro (reflexo + cena + sombras + pós)
-        this.world.beforeRender(this.cine.filmT, this.camera);
+        this.world.beforeRender(this.cine.filmT, this.camera, this.cine.dry);
         this.post.render(this.scene, this.camera, dt);
     }
 
     loop = (now) => {
         requestAnimationFrame(this.loop);
-        if (document.hidden || this.state === 'ready') {
+        if (document.hidden || this.state === 'ready' || this.state === 'prologue') {
             this.last = now;
             return;
         }
@@ -549,6 +606,7 @@ class Santos1908 {
             ch = chapterAt(t);
             this.audio.update(t, dt, ch.id, this.state === 'playing');
             this.render(dt);
+            this.labels.update(t, this.state !== 'ended' && $('titleCard').hidden);
             this._lastFilmT = t;
         } catch (err) {
             // um quadro com erro não congela o filme: registra uma vez e segue
@@ -569,7 +627,15 @@ class Santos1908 {
         if (this._ch !== ch.id) {
             this._ch = ch.id;
             if ($('chapterLabel')) $('chapterLabel').textContent = ch.label;
-            if ($('captionLabel')) $('captionLabel').textContent = CAPTIONS[ch.id] || '';
+        }
+        const line = narrationAt(t);
+        if (line !== this._line) {
+            this._line = line;
+            const p = $('captionLabel');
+            p.textContent = line;
+            p.style.animation = 'none';
+            void p.offsetWidth;
+            p.style.animation = '';
         }
         const sec = Math.floor(t);
         if (sec !== this._sec) {
