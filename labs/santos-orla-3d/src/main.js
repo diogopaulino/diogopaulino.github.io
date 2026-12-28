@@ -21,15 +21,17 @@ import * as THREE from 'three';
 import { createPipeline } from '../../shared/gfx/post.js';
 import { configureAssets } from '../../shared/gfx/assets.js';
 import { configureTextures } from '../../shared/gfx/textures.js';
-import { pickTier, detectSoftwareGL, detectMobile } from '../../shared/gfx/core.js';
+import { pickTier, detectSoftwareGL, detectMobile, smoothstep } from '../../shared/gfx/core.js';
 import { Guide } from '../../shared/gfx/guide.js';
 
-import { STORAGE_KEY, QUALITY, VIEW_MODES, LANDMARKS, DAY_STOPS, DISCOVER_RADIUS, LAND_Y, ZONES, worldGroundY, warpZ, shoreline, hasSand } from './config.js';
+import { STORAGE_KEY, QUALITY, VIEW_MODES, LANDMARKS, DAY_STOPS, DISCOVER_RADIUS, LAND_Y, ZONES, worldGroundY, warpZ, shoreline, hasSand, onIsland } from './config.js';
+import { boatAt } from './palmas.js';
 import { World, SPAWN } from './world.js';
 import { Pedal, startX as RACE_START } from './pedal.js';
 import { Player, loadHero, loadBather } from './player.js';
 import { OrlaCamera } from './camera.js';
 import { Input } from './input.js';
+import { Aim } from './mira.js';
 import { OrlaAudio } from './audio.js';
 import { UI } from './ui.js';
 import { bindTaps, toSegment } from './toque.js';
@@ -54,7 +56,7 @@ function withTimeout(promise, ms, message) {
 function createBeacon() {
     const group = new THREE.Group();
     group.name = 'beacon';
-    const uniforms = { uTime: { value: 0 }, uColor: { value: new THREE.Color(1.15, 0.62, 0.16) } };
+    const uniforms = { uTime: { value: 0 }, uFade: { value: 1 }, uColor: { value: new THREE.Color(1.15, 0.62, 0.16) } };
     const beam = new THREE.Mesh(
         new THREE.CylinderGeometry(0.9, 1.3, 90, 24, 1, true).translate(0, 45, 0),
         new THREE.ShaderMaterial({
@@ -75,6 +77,7 @@ function createBeacon() {
                 }`,
             fragmentShader: /* glsl */ `
                 uniform float uTime;
+                uniform float uFade;
                 uniform vec3 uColor;
                 varying vec2 vUv;
                 varying float vRim;
@@ -83,7 +86,7 @@ function createBeacon() {
                     float a = pow(1.0 - h, 2.4) * 0.5 + 0.03;
                     a *= 0.78 + 0.22 * sin(h * 46.0 - uTime * 2.6);
                     a *= 0.55 + 0.45 * (1.0 - vRim);
-                    gl_FragColor = vec4(uColor, a);
+                    gl_FragColor = vec4(uColor, a * uFade);
                 }`
         })
     );
@@ -98,8 +101,11 @@ function createBeacon() {
     group.visible = false;
     return {
         group,
-        update(t) {
+        /** `d`: metros do visitante. A coluna some entre 60 e 25 m, para não lavar a vista do lugar. */
+        update(t, d) {
             uniforms.uTime.value = t;
+            uniforms.uFade.value = smoothstep(25, 60, d);
+            beam.visible = uniforms.uFade.value > 0.01;
             const p = (t * 0.6) % 1;
             ring.scale.setScalar(0.6 + p * 1.6);
             ringMat.opacity = 0.7 * (1 - p);
@@ -134,13 +140,17 @@ class App {
     }
 
     loadSettings() {
-        const fallback = { quality: 'auto', volume: 65, muted: false, mode: 'tourist', day: 2, visited: [], onboarded: false };
+        const fallback = { quality: 'auto', volume: 65, muted: false, mode: 'tourist', day: 2, visited: [], onboarded: false, sens: 1, firstPerson: { foot: false, bike: false } };
         try {
             const raw = localStorage.getItem(STORAGE_KEY);
             const parsed = raw ? JSON.parse(raw) : null;
             if (!parsed || typeof parsed !== 'object') return fallback;
             if (!Array.isArray(parsed.visited)) delete parsed.visited;
             if (!Number.isFinite(parsed.volume)) delete parsed.volume;
+            if (!(parsed.sens >= 0.3 && parsed.sens <= 2.5)) delete parsed.sens;
+            // `eyes` gravava primeira pessoa mesmo para quem nunca escolheu a vista
+            delete parsed.eyes;
+            parsed.firstPerson = { ...fallback.firstPerson, ...parsed.firstPerson };
             return { ...fallback, ...parsed };
         } catch {
             return fallback;
@@ -228,6 +238,7 @@ class App {
         this.race.record(this.settings.pedalBest);
         this.rig = new OrlaCamera(this.camera);
         this.rig.blockers = this.world.blockers();
+        Object.assign(this.rig.eyes, this.settings.firstPerson);
         this.rig.update(0.016, this.player, window.innerWidth / window.innerHeight);
         this.beacon = createBeacon();
         this.scene.add(this.beacon.group);
@@ -270,7 +281,7 @@ class App {
 
     hintText() {
         if (this.mode !== 'tourist' || coarsePointer()) return '';
-        return 'WASD correr · Shift dispara · C caminha · B bike · arraste para olhar';
+        return 'Setas ou WASD andam · arraste para olhar em volta · B pega a bike';
     }
 
     applyMode(mode) {
@@ -313,7 +324,6 @@ class App {
         this.world.arrive(RACE_START);
         this.race.start(this.player);
         this.syncBikeUi();
-        this.rig.orbit = 0;
         this.rig.pitch = 0.21;
         this.rig.zoom = 1;
         this.rig.phase = 'walk';
@@ -327,8 +337,17 @@ class App {
         if (this.state !== 'playing' || this.paused || this.rig.phase !== 'walk') return;
         if (this.race.active) this.race.stop(this.player);
         const msg = this.player.toggleBike();
-        this.ui.setHint(coarsePointer() && this.player.riding ? 'Bike · empurre para pedalar e puxe para frear' : msg, 2800);
+        this.ui.setHint(coarsePointer() && this.player.riding ? 'Bike · empurre para pedalar, puxe para frear, arraste a tela para virar' : msg, 2800);
         this.syncBikeUi();
+    }
+
+    /** Primeira ou terceira pessoa; a escolha vale à parte para o passo e para a bike. */
+    toggleView() {
+        if (this.rig.phase !== 'walk') return;
+        const inside = this.rig.toggleEyes(this.player);
+        this.settings.firstPerson = { ...this.rig.eyes };
+        this.saveSettings();
+        this.ui.toast(inside ? 'Primeira pessoa' : 'Terceira pessoa', 1200);
     }
 
     syncBikeUi() {
@@ -337,6 +356,7 @@ class App {
         const stick = document.getElementById('moveStick');
         stick.querySelector('.stick-hint').textContent = this.player.riding ? 'pedalar' : 'andar';
         stick.setAttribute('aria-label', this.player.riding ? 'Pedalar e virar' : 'Andar');
+        document.getElementById('jumpButton').hidden = !!this.player.riding;
         run.textContent = this.player.riding ? 'Sprint' : 'Correr';
         run.setAttribute('aria-label', run.textContent);
         document.getElementById('bikeButton')?.setAttribute('aria-pressed', on);
@@ -348,13 +368,12 @@ class App {
         if (this.state === 'menu') this.start({ skipIntro: true });
         this.city.dropTour();
         this.race.stop(this.player);
-        this.world.arrive(x);
+        this.world.arrive(x, z);
         this.player.reset(x, z, yaw);
         if (this.player.riding && !this.player.canRide()) {
             this.player.toggleBike();
             this.syncBikeUi();
         }
-        this.rig.orbit = 0;
         if (this.mode === 'map' || this.mode === 'cinematic') this.applyMode('tourist');
         else if (this.rig.phase === 'visit') this.rig.setMode(this.mode);
         this.rig.pitch = pitch;
@@ -366,8 +385,36 @@ class App {
 
     goToSpot(id) {
         const spot = spotById(id);
-        this.goTo(spot.x, spot.z, spot.face, spot.pitch);
+        const go = () => {
+            this.goTo(spot.x, spot.z, spot.face, spot.pitch);
+            if (spot.via) this.ui.setHint('O barco de volta sai do trapiche', 4200);
+        };
+        // a ilha é montada na primeira visita: a tela escurece enquanto isso
+        if (spot.via) this.cut(go);
+        else go();
         this.canvas.focus({ preventScroll: true });
+    }
+
+    /** Escurece, faz a troca de lugar e clareia. */
+    cut(fn) {
+        const shell = this.canvas.closest('.game-shell');
+        shell.classList.add('is-cut');
+        clearTimeout(this._cut);
+        this._cut = setTimeout(() => {
+            fn();
+            shell.classList.remove('is-cut');
+        }, 280);
+    }
+
+    /** Travessia entre a Ponte Edgard Perdigão e a Ilha das Palmas; o destino marcado continua valendo. */
+    sail({ to, toast }) {
+        const { pinned } = this;
+        this.input.clear();
+        this.cut(() => {
+            this.goTo(to.x, to.z, to.yaw, 0.12);
+            this.pinned = this.target = pinned;
+            this.ui.toast(toast, 2400);
+        });
     }
 
     /** Destino escolhido no guia: a seta e o farol apontam para ele até a chegada. */
@@ -377,8 +424,12 @@ class App {
         this.applyMode('tourist');
         this.dismissCoach();
         this.input.clear();
-        this.pinned = this.target = spotById(id);
-        this.ui.toast('Destino · ' + this.pinned.name, 2000);
+        const spot = spotById(id);
+        // a ilha só se alcança de barco: a seta leva até o embarque
+        const boat = spot.via && !onIsland(this.player.z) ? spotById(spot.via) : null;
+        this.pinned = this.target = boat || spot;
+        if (boat) this.ui.toast(`${boat.short} · de lá sai o barco para a ilha`, 4200);
+        else this.ui.toast('Destino · ' + spot.name, 2000);
         this.canvas.focus({ preventScroll: true });
     }
 
@@ -390,7 +441,7 @@ class App {
         const view = viewOf(spot);
         // passeio aberto durante a descida: sem isto o pouso devolveria a câmera ao visitante
         this._landedOnce = true;
-        this.world.arrive(view.eye[0]);
+        this.world.arrive(view.eye[0], view.eye[2]);
         this.player.reset(spot.x, spot.z, spot.face);
         this.rig.visit(view);
         this.ui.setHint('');
@@ -401,10 +452,15 @@ class App {
 
     bindUI() {
         const $ = (id) => document.getElementById(id);
+        this.aim = new Aim(this);
         this.city = new CityGuide(this);
         $('raceRetry').addEventListener('click', () => this.startRace());
         const settings = $('settingsSheet');
-        for (const id of ['settingsButton', 'pauseSettings']) $(id).addEventListener('click', () => settings.showModal());
+        for (const id of ['settingsButton', 'pauseSettings']) $(id).addEventListener('click', () => {
+            this.aim.clear();
+            this.input.clear();
+            settings.showModal();
+        });
         settings.querySelector('[data-close]').addEventListener('click', () => settings.close());
         settings.addEventListener('click', (e) => {
             if (e.target !== settings) return;
@@ -445,14 +501,8 @@ class App {
         $('pauseButton')?.addEventListener('click', () => this.setPaused(!this.paused));
         $('soundButton')?.addEventListener('click', () => this.toggleMute());
         $('dayButton')?.addEventListener('click', () => this.cycleDay());
-        $('viewButton').addEventListener('click', (event) => {
-            this.rig.firstPerson = !this.rig.firstPerson;
-            this.rig.walkReady = false;
-            this.rig.pitch = 0.2;
-            const label = this.rig.firstPerson ? 'Câmera no ombro' : 'Primeira pessoa';
-            event.currentTarget.title = label;
-            event.currentTarget.setAttribute('aria-label', label);
-        });
+        $('viewButton').addEventListener('click', () => this.toggleView());
+        $('jumpButton').addEventListener('click', () => this.input.tapJump());
         $('actionButton').addEventListener('click', () => this.act());
         $('bikeButton')?.addEventListener('click', () => this.toggleBike());
         $('bikeTouchButton')?.addEventListener('click', () => this.toggleBike());
@@ -472,8 +522,21 @@ class App {
         $('volumeSlider')?.addEventListener('input', (e) => {
             this.settings.volume = Number(e.target.value);
             this.audio.setVolume(this.settings.volume / 100);
+            if (this.settings.muted === this.settings.volume > 0) this.toggleMute();
             const label = $('volumeValue');
             if (label) label.textContent = String(this.settings.volume);
+            this.saveSettings();
+        });
+
+        const sens = $('sensSlider');
+        const showSens = () => {
+            sens.value = String(this.settings.sens);
+            $('sensValue').textContent = this.settings.sens.toFixed(1).replace('.', ',');
+        };
+        showSens();
+        sens.addEventListener('input', () => {
+            this.settings.sens = Number(sens.value);
+            showSens();
             this.saveSettings();
         });
 
@@ -499,91 +562,12 @@ class App {
             if (label && this.state === 'playing' && !this.paused) this.city.showSpot(label.dataset.id);
         });
 
-        // Stick virtual
-        const stick = $('moveStick');
-        const knob = $('moveKnob');
-        if (stick) {
-            let pid = null;
-            const move = (ev) => {
-                const rect = stick.getBoundingClientRect();
-                let dx = (ev.clientX - (rect.left + rect.width / 2)) / (rect.width * 0.45);
-                let dy = (ev.clientY - (rect.top + rect.height / 2)) / (rect.height * 0.45);
-                const mag = Math.hypot(dx, dy);
-                if (mag > 1) { dx /= mag; dy /= mag; }
-                this.input.setTouchMove(dx, dy);
-                if (knob) knob.style.transform = `translate(${dx * 28}px, ${dy * 28}px)`;
-                ev.preventDefault();
-            };
-            const end = (e) => {
-                if (pid !== null && e && e.pointerId !== pid) return;
-                pid = null;
-                this.input.setTouchMove(0, 0);
-                if (knob) knob.style.transform = 'translate(0,0)';
-            };
-            stick.addEventListener('pointerdown', (e) => {
-                if (pid !== null) return;
-                pid = e.pointerId;
-                stick.setPointerCapture?.(e.pointerId);
-                move(e);
-            });
-            stick.addEventListener('pointermove', (e) => { if (e.pointerId === pid) move(e); });
-            stick.addEventListener('pointerup', end);
-            stick.addEventListener('pointercancel', end);
-            stick.addEventListener('lostpointercapture', end);
-        }
-
-        // Olhar: arrasto no pad, na cena ou por cima das placas. Toque parado é clique na cena.
-        const bindLook = (el, only) => {
-            if (!el) return;
-            let active = null;
-            let moved = 0;
-            let lx = 0;
-            let ly = 0;
-            el.addEventListener('pointerdown', (e) => {
-                if (active !== null || (only && e.pointerType !== only)) return;
-                if (this.rig?.phase === 'intro' && el === this.canvas) {
-                    this.rig.skipIntro();
-                    return;
-                }
-                active = e.pointerId;
-                moved = 0;
-                lx = e.clientX;
-                ly = e.clientY;
-                el.setPointerCapture?.(e.pointerId);
-            });
-            el.addEventListener('pointermove', (e) => {
-                if (active !== e.pointerId || this.state !== 'playing' || this.paused) return;
-                const dx = e.clientX - lx;
-                const dy = e.clientY - ly;
-                lx = e.clientX;
-                ly = e.clientY;
-                moved += Math.hypot(dx, dy);
-                if (this.rig.phase !== 'walk') return;
-                // arrasto horizontal vira o visitante (na bike, gira só a câmera); vertical inclina
-                if (this.player.riding) this.rig.drag(dx, 0);
-                else this.player.yaw -= dx * 0.0052;
-                this.rig.drag(0, dy);
-            });
-            const stop = (e) => { if (!e || e.pointerId === active) active = null; };
-            el.addEventListener('pointerup', (e) => {
-                const tap = e.pointerId === active && !only && moved < 12;
-                stop(e);
-                if (tap) this.tapScene(e.clientX, e.clientY);
-            });
-            el.addEventListener('pointercancel', stop);
-            // o clique que o navegador manda depois do toque cairia na ficha recém-aberta e a fecharia
-            if (!only) el.addEventListener('touchend', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
-            el.addEventListener('lostpointercapture', stop);
-        };
-        bindLook($('lookPad'));
-        bindLook(this.canvas);
-        bindLook($('worldLabels'), 'touch');
         bindTaps($('hud'));
         bindTaps($('worldLabels'));
         this.canvas.addEventListener('wheel', (e) => {
             if (this.state !== 'playing' || this.rig.phase !== 'walk') return;
             e.preventDefault();
-            this.rig.zoomBy(e.deltaY > 0 ? 1.08 : 1 / 1.08);
+            this.rig.zoomBy(Math.exp(Math.max(-100, Math.min(100, e.deltaY)) * 0.0008));
         }, { passive: false });
 
         window.addEventListener('keydown', (e) => {
@@ -626,7 +610,8 @@ class App {
             }
             if (e.code === 'KeyL') this.cycleDay();
             if (e.code === 'KeyB') this.toggleBike();
-            if (e.code === 'Space') this.act();
+            if (e.code === 'KeyE') this.act();
+            if (e.code === 'KeyV') this.toggleView();
             if (e.code === 'Enter' && !this.ui.els.coach?.hidden) this.dismissCoach();
         });
 
@@ -687,7 +672,7 @@ class App {
             this.coachT = 0;
             this.coachStart = this.player.travelled;
             this.ui.showCoach(true);
-        }
+        } else if (this.rig.phase === 'walk') this.ui.setHint(this.hintText());
     }
 
     dismissCoach() {
@@ -704,6 +689,7 @@ class App {
         this.state = 'menu';
         this.audio.suspend();
         this.rig.phase = 'menu';
+        this.aim.clear();
         this.race.stop(this.player);
         this.city.dropTour();
         this.input.clear();
@@ -719,6 +705,7 @@ class App {
         if (p && this.state !== 'playing') return;
         this.paused = p;
         this.input.clear();
+        this.aim.clear();
         document.getElementById('raceRetry').textContent = this.race.active ? 'Reiniciar pedal' : 'Pedal dos canais';
         this.ui.showPause(p);
         this.city.onPause(p);
@@ -771,10 +758,9 @@ class App {
     tp(x, z, yaw = Math.PI / 2, pitch = 0.2) {
         if (this.state === 'menu') this.start({ skipIntro: true });
         this.race.stop(this.player);
-        this.world.arrive(x);
+        this.world.arrive(x, z);
         this.player.reset(x, z, yaw);
         this.rig.pitch = pitch;
-        this.rig.orbit = 0;
         this.rig.snap(this.player);
         for (let i = 0; i < 3; i++) this.frame(0.016);
         return `${Math.round(this.fps || 0)} fps · ${this.renderer.info.render.calls} calls · ${this.renderer.info.render.triangles} tris · pr ${this.pixelRatio.toFixed(2)}`;
@@ -809,13 +795,14 @@ class App {
             bestD = d;
             best = { x, y, z, ry, lift, mode, name };
         };
-        for (const { props } of this.world.sectors.around(player.x, 1)) {
+        const places = onIsland(player.z) ? [this.world.parts.palmas] : this.world.sectors.around(player.x, 1).map((s) => s.props);
+        for (const props of places) {
             for (const b of props.benches) {
                 if (Math.abs(b.x - player.x) > 4) continue;
                 for (const side of [-0.42, 0.42]) offer(b.x + side * Math.cos(b.ry || 0), b.y, b.z - 0.06 - side * Math.sin(b.ry || 0), b.ry || 0, 0.56, 'sit', 'no banco');
             }
             for (const c of props.seats) offer(c.x, LAND_Y, c.z, c.ry || 0, 0.53, 'drink', 'à mesa');
-            if (this.world.sky.night <= DUSK) for (const c of props.chairs) offer(c.x, c.y, c.z - 0.05, c.ry || 0, 0.36, 'lounge', 'na cadeira de praia');
+            if (this.world.sky.night <= DUSK) for (const c of props.chairs || []) offer(c.x, c.y, c.z - 0.05, c.ry || 0, 0.36, 'lounge', 'na cadeira de praia');
         }
         return best;
     }
@@ -860,11 +847,13 @@ class App {
         if (best) this.city.showSpot(best.id);
     }
 
-    /** Ação do momento: sentar ou levantar. */
+    /** Ação do momento: sentar, levantar ou conhecer o lugar. */
     act() {
-        if (this.state !== 'playing' || this.paused || this.rig.phase !== 'walk') return;
+        if (this.state !== 'playing' || this.paused || this.rig.phase !== 'walk' || this.race.active) return;
         if (this.player.seat) this.player.stand();
         else if (this.offer) this.player.sit(this.offer);
+        else if (this.boat) this.sail(this.boat);
+        else if (this.nearSpot) this.city.showSpot(this.nearSpot.id);
     }
 
     /** Botão de ação e troca de roupa na beira do mar; 5 vezes por segundo. */
@@ -875,10 +864,11 @@ class App {
         const { player } = this;
         const ready = this.rig.phase === 'walk' && !this.race.active;
         this.offer = ready ? this.findSeat() : null;
-        this.ui.setAction(!ready ? '' : player.seat ? 'Levantar' : this.offer ? `Sentar ${this.offer.name}` : '');
+        this.boat = ready && !player.seat ? boatAt(player.x, player.z) : null;
+        this.ui.setAction(!ready ? '' : player.seat ? 'Levantar' : this.offer ? `Sentar ${this.offer.name}` : this.boat ? this.boat.label : '');
 
         const sea = shoreline(player.x) - player.cz;
-        if (!this.bather && sea < 60 && hasSand(player.x)) {
+        if (!this.bather && sea < 60 && hasSand(player.x) && !onIsland(player.z)) {
             this.bather = loadBather().then((avatar) => { this.bather.avatar = avatar; }).catch(() => {});
         }
         if (player.wantsSwim && !player.bather && this.bather?.avatar) {
@@ -911,6 +901,11 @@ class App {
         if (this.discoverT <= 0) {
             const found = SPOTS.find((s) => !this.visited.has(s.id) && spotDistance(s, px, pz) <= DISCOVER_RADIUS);
             if (found) this.discover(found);
+        }
+        // na ilha não há marco do roteiro por perto: a seta só aparece se houver destino escolhido
+        if (onIsland(pz) && !this.pinned) {
+            this.target = null;
+            return;
         }
         let best = null;
         let bestD = Infinity;
@@ -1015,11 +1010,13 @@ class App {
             cam = this.rig.update(step, this.player, aspect);
             this.ui.syncLabels(this.camera, SPOTS, false);
         } else if (!frozen) {
-            const input = this.input.poll();
+            const input = this.input.poll(this.player.riding, this.rig.inside);
             const locked = this.rig.phase !== 'walk';
+            this.player.outside = !this.rig.inside;
+            if (!locked) this.aim.update(step);
             this.player.update(step, input, locked);
             if (this.race.active) this.race.update(elapsed, this);
-            if (!locked) this.rig.drag(0, -input.lookY * 260 * step);
+            if (!locked) this.rig.tilt(-input.lookY * 1.1 * step);
             cam = this.rig.update(step, this.player, aspect);
             this.ui.setIntro(cam.introProgress, cam.landed);
             if (cam.landed && !this._landedOnce) {
@@ -1028,7 +1025,7 @@ class App {
                 this.onLanded();
             }
             if (this.rig.phase !== 'visit') this.nearSpot = this.findSpot();
-            this.ui.updatePlace(this.player.x, this.nearSpot);
+            this.ui.updatePlace(this.player.x, this.player.z, this.nearSpot);
             this.camera.updateMatrixWorld();
             this.ui.syncLabels(this.camera, SPOTS, this.ui.showLabels && cam.landed && !this.race.active && this.rig.phase !== 'visit', this.player);
             if (cam.landed && this.rig.phase === 'walk' && !this.race.active) this.updateTour(step);
@@ -1041,7 +1038,8 @@ class App {
         }
 
         // objetivo: seta + farol
-        this.player.mesh.visible = this.rig.phase !== 'visit' && !(this.rig.phase === 'walk' && this.mode === 'resident' && this.rig.firstPerson);
+        this.player.mesh.visible = this.rig.phase !== 'visit';
+        this.player.cloak(this.rig.phase === 'walk' && this.rig.within(this.player));
         const showGuide = this.state === 'playing' && cam.landed && this.mode === 'tourist' && this.rig.phase === 'walk' && this.target;
         if (showGuide) {
             const t = this.target;
@@ -1051,7 +1049,7 @@ class App {
         this.beacon.group.visible = !!beaconOn;
         if (beaconOn) {
             this.beacon.group.position.set(this.target.x, worldGroundY(this.target.x, this.target.z), this.target.z);
-            this.beacon.update(this.time);
+            this.beacon.update(this.time, Math.hypot(this.target.x - this.camera.position.x, this.target.z - this.camera.position.z));
         }
 
         if (!frozen && this.state === 'playing') {
@@ -1068,7 +1066,7 @@ class App {
         const camH = this.camera.position.y - worldGroundY(this.camera.position.x, this.camera.position.z);
         // Aumenta o plano próximo em altitude para preservar a precisão da profundidade
         // (a neblina depende dela) e manter a serra contínua até o horizonte. O mapa tem os próprios planos.
-        const near = Math.max(0.35, Math.min(4, camH * 0.055));
+        const near = Math.max(this.rig.nearFor(this.player), Math.min(4, camH * 0.055));
         if (this.rig.phase !== 'map' && Math.abs(this.camera.near - near) > 0.01) {
             this.camera.near = near;
             this.camera.updateProjectionMatrix();

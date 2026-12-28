@@ -2,15 +2,22 @@
  * Visitante: personagem com esqueleto (kit gfx/human) caminhando, correndo ou pedalando
  * uma bicicleta compartilhada pela orla. Unidades SI (m, s); fórmulas em config.js (WALK, BIKE).
  *
- * A pé — velocidade alvo v* = direção · |stick| · v_max (trote; Shift dispara, C caminha),
- *   aproximada com aceleração limitada:
- *   v ← v + clamp(|v* − v|, a·dt) · (v* − v)/|v* − v|
- *   a = WALK.accel / runAccel ao ganhar velocidade, WALK.decel ao perder (para em ~0,25 s).
+ * Olhar — `look` é o rumo da vista (mouse, dedo, setas). A pé o passo segue esse rumo; na bike e
+ *   sentado o olhar é solto. Em terceira pessoa (`outside`) o corpo só vira quando anda: parado,
+ *   a câmera dá a volta nele.
+ *
+ * A pé — atrito e aceleração do Counter-Strike (fórmulas em WALK); Shift dispara, C caminha.
  *   Cadência pela distância (fase += dist · 2π / ciclo) → o pé não "patina".
  *   Na água o passo perde até 55 % conforme a profundidade (0 → 0,9 m).
+ * Altura — `alt` é a sola do pé. No chão acompanha o terreno (λ = 22); se ele cai mais que
+ *   STEP ou no pulo, vale a queda livre. Degrau maior que STEP à frente barra o corpo, então
+ *   mureta, borda da pista e palco só se vencem pulando.
+ * Mureta — espaço (ou insistir contra ela por 0,3 s) passa por cima com a mão apoiada: arco de
+ *   0,42 s até o outro lado, se houver lugar livre lá.
  *
- * De bike — força longitudinal (potência constante − rolamento − arrasto) e direção
- *   cinemática ω = v·tan δ / L; inclinação φ = atan(v·ω/g). Areia fofa: c_rr 0,25.
+ * De bike — força longitudinal (potência constante − rolamento − arrasto − rampa) e direção
+ *   cinemática ω = v·tan δ / L; inclinação φ = atan(v·ω/g). Areia fofa: c_rr 0,2.
+ *   Rumo: guidão (A/D, stick) ou, pedalando, para onde se olha. O câmbio mantém 65 a 100 rpm.
  *   Não entra no mar (> 0,25 m de água). Parada: dá para empurrar para trás.
  *
  * Colisão (círculo de raio r no plano XZ), legível e sem prender:
@@ -32,18 +39,17 @@
  * coordenadas reais.
  */
 import * as THREE from 'three';
-import { person, stride, ride, pose } from './people.js';
+import { person, stride, pose } from './people.js';
 import { clipOf, locomotion, motionReady, play, strideLength } from './motion.js';
 import { loadAvatar, createAvatarHuman } from './avatars.js';
-import { P, propMaterial } from './props.js';
 import { poseHuman } from '../../shared/gfx/human.js';
 import { clamp, damp, smoothstep, lerp } from '../../shared/gfx/core.js';
 import {
-    WALK_WEST, WALK_EAST, CANALS, WALK, BIKE, ZONES, FOOTBRIDGE_Z, beachBridgeAt, PLATFORMS, platformAt, groundY, seaDepth, shoreline, canalEnd,
-    warpZ, unwarpZ, hasSand
+    WALK_WEST, WALK_EAST, LAND_Y, CANALS, WALK, BIKE, ZONES, FOOTBRIDGE_Z, beachBridgeAt, PLATFORMS, platformAt, groundY, seaDepth, shoreline, canalEnd,
+    warpZ, unwarpZ, hasSand, fitsPlatform
 } from './config.js';
 import { isOpening } from './terrain.js';
-import { bikeGeometry, wheelGeometry } from './life.js';
+import { SharedBike, WHEEL_R, ride } from './bike.js';
 
 const G = 9.81;
 
@@ -56,6 +62,12 @@ function wallGap(x) {
 }
 const TAU = Math.PI * 2;
 const SLIDE = [0.44, -0.44, 0.87, -0.87, 1.31, -1.31];
+/** Degrau que se sobe andando (m) e o que a roda vence. */
+const STEP = 0.5;
+const CURB = 0.32;
+const VAULT = 0.42; // s
+
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 const HERO_HEIGHT = 1.78;
 
@@ -76,6 +88,17 @@ export class Player {
         this.z = spawn.z;                  // real
         this.cz = unwarpZ(this.x, this.z); // canônico
         this.yaw = Math.PI * 0.5; // olhando para leste (Ponta da Praia)
+        this.look = this.yaw;
+        this.turning = 0;         // giro do teclado, suavizado (−1 … 1)
+        this.outside = false;     // a câmera está fora do corpo
+        this.side = 1; // último lado usado para contornar um obstáculo
+        this.alt = groundY(this.x, this.cz);
+        this.vy = 0;
+        this.air = false;
+        this.airK = 0;            // 0 no chão … 1 no ar (pose)
+        this.dip = 0;             // m que a vista afunda ao aterrissar
+        this.vault = null;        // passagem por cima da mureta em curso
+        this.pushT = 0;
         this.speed = 0;           // m/s medido (deslocamento real / dt)
         this.vx = 0;
         this.vz = 0;
@@ -83,9 +106,14 @@ export class Player {
         this.idleT = 0;
         this.riding = false;
         this.bv = 0;              // velocidade da bike ao longo do yaw (m/s, + = frente)
-        this.steer = 0;
+        this.steer = 0;           // guidão (rad, + = esquerda)
+        this.steerBy = 'look';    // quem deu o último rumo: 'look' (olhar) ou 'hand' (guidão)
         this.lean = 0;
+        this.pitch = 0;           // bike na rampa (rad, + = frente para cima)
         this.pedal = 0;
+        this.effort = 0;          // 0 sentado … 1 de pé nos pedais
+        this.foot = 0;            // 0 rodando … 1 parado com o pé no chão
+        this.roll = 0;
         this.spawn = spawn;
         this.blockers = [];       // carros
         this.people = [];         // quem está por perto { x, z, r }
@@ -112,27 +140,8 @@ export class Player {
         this.mesh = this.human.object;
         this.mesh.frustumCulled = false;
         this.tilt.add(this.mesh);
-        const metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.5 });
-        this.bike = new THREE.Mesh(bikeGeometry(true, BIKE.color), metal);
-        this.bike.castShadow = true;
-        this.bike.visible = false;
-        this.tilt.add(this.bike);
-        this.wheels = new THREE.InstancedMesh(wheelGeometry(true), propMaterial(), 2);
-        this.wheels.castShadow = true;
-        this.wheels.frustumCulled = false;
-        this.wheels.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-        this.bike.add(this.wheels);
-        this.wheelPose = new THREE.Matrix4();
-        this.wheelRotation = new THREE.Euler(0, 0, 0, 'YXZ');
-        this.wheelAngle = this.wheelSteer = 0;
-        const crank = [];
-        for (const side of [-1, 1]) {
-            crank.push(P.box(0.015, 0.17, 0.02, side * 0.072, side * 0.08, 0, 0x666970),
-                P.cyl(0.019, 0.019, 0.098, side * 0.118, side * 0.16, 0, 0x1a2024, 8, 0, Math.PI / 2));
-        }
-        this.crank = new THREE.Mesh(P.merge(crank), propMaterial());
-        this.crank.position.set(0, 0.34, -0.06);
-        this.tilt.add(this.crank);
+        this.bike = new SharedBike(BIKE.color, BIKE.accent);
+        this.tilt.add(this.bike.object);
         scene?.add(this.root);
         this.sync(0);
     }
@@ -143,18 +152,39 @@ export class Player {
         this.x = x;
         this.z = z;
         this.cz = unwarpZ(x, z);
-        this.yaw = yaw;
+        this.yaw = this.look = yaw;
         this.speed = 0;
-        this.vx = this.vz = 0;
+        this.vx = this.vz = this.vy = this.turning = 0;
+        this.air = false;
+        this.vault = null;
+        this.alt = this.ground;
         this.mesh.rotation.y = 0;
         this.bv = 0;
-        this.steer = this.wheelSteer = 0;
-        this.lean = 0;
+        this.steer = this.lean = this.pitch = 0;
+        this.steerBy = 'look';
         this.sync(0);
     }
 
+    /** Altura da sola do pé. */
     get y() {
-        return groundY(this.x, this.cz);
+        return this.alt;
+    }
+
+    get ground() {
+        const depth = platformAt(this.x, this.cz) ? 0 : Math.max(0, seaDepth(this.cz, this.x));
+        return groundY(this.x, this.cz) - Math.min(depth, 0.05);
+    }
+
+    /** Gira a vista `a` rad (+ = esquerda). */
+    turnLook(a) {
+        if (Math.abs(a) < 1e-5) return; // o resto da suavização não tira a bike do guidão
+        this.look += a;
+        if (this.riding) {
+            if (!this.byHand) this.steerBy = 'look';
+        } else if (!this.seat) {
+            this.yaw = this.look;
+            if (this.outside) this.mesh.rotation.y = wrap(this.mesh.rotation.y - a);
+        }
     }
 
     /** Onde dá para pegar a bike: calçadão/jardim/passeio ou plataformas (não na areia). */
@@ -189,6 +219,9 @@ export class Player {
         }
         [this.x, this.z] = spot;
         this.cz = unwarpZ(this.x, this.z);
+        this.alt = this.ground;
+        this.yaw = this.look;
+        this.mesh.rotation.y = wrap(s.ry - this.look);
         this.rise = { x: s.x, y: s.y + s.lift - 0.52 * this.mesh.scale.y, z: s.z };
     }
 
@@ -210,49 +243,52 @@ export class Player {
     toggleBike() {
         if (this.riding) {
             this.riding = false;
-            this.speed = 0;
-            this.lean = 0;
-            this.bv = this.steer = this.wheelSteer = 0;
-            this.vx = this.vz = 0;
+            this.lean = this.pitch = 0;
+            this.bv = this.steer = 0;
+            // desce andando: o embalo vira passo
+            const v = Math.hypot(this.vx, this.vz);
+            const k = v > WALK.speed ? WALK.speed / v : 1;
+            this.vx *= k;
+            this.vz *= k;
+            this.mesh.rotation.y = wrap(this.yaw - this.look);
+            this.yaw = this.look;
             this.sync(0);
-            return 'Bike devolvida — seguindo a pé';
+            return 'Bike devolvida, seguindo a pé';
         }
-        if (!this.canRide()) return 'Na areia não dá para pedalar — volte ao calçadão';
+        if (this.vault || this.air) return '';
+        if (!this.canRide()) return 'Na areia não dá para pegar a bike, volte ao calçadão';
         this.stand();
         this.seated = 0;
         this.riding = true;
-        this.bv = Math.min(this.speed, 2);
+        this.steerBy = 'look';
+        this.foot = this.effort = 0;
+        this.bv = Math.max(0, Math.min(3, this.vx * Math.sin(this.yaw) + this.vz * Math.cos(this.yaw)));
         this.sync(0);
-        return 'Bike compartilhada · W pedala, S freia';
+        return 'Bike · ↑ pedala · ↓ freia · ← → viram';
     }
 
     /** Rótulo do andar atual (HUD). */
     get gait() {
         if (this.seat) return 'Sentado';
         if (this.riding) return this.speed < 0.2 ? 'Bike parada' : 'Pedalando';
+        if (this.air || this.vault) return 'Pulando';
         if (this.speed < 0.15) return 'Parado';
         const depth = platformAt(this.x, this.cz) ? 0 : seaDepth(this.cz, this.x);
         if (depth > 0.2) return 'Na água';
-        return this.speed > 5 ? 'Disparando' : this.speed > 2.2 ? 'Correndo' : 'Caminhando';
+        return this.speed > 7.6 ? 'Disparando' : this.speed > 2.2 ? 'Correndo' : 'Caminhando';
     }
 
     sync(dt) {
-        const depth = platformAt(this.x, this.cz) ? 0 : Math.max(0, seaDepth(this.cz, this.x));
-        this.root.position.set(this.x, groundY(this.x, this.cz) - Math.min(depth, 0.05), this.z);
+        this.root.position.set(this.x, this.alt, this.z);
         this.root.rotation.y = this.yaw;
         this.tilt.rotation.z = -this.lean;
-        this.bike.visible = this.crank.visible = this.riding;
+        this.tilt.rotation.x = -this.pitch;
+        this.bike.object.visible = this.riding;
         if (this.riding) {
             this.mesh.rotation.set(0, 0, 0);
-            this.crank.rotation.x = this.pedal;
-            const m = this.wheelPose;
-            // Giro no eixo local e depois direção, em volta do próprio cubo.
-            m.makeRotationX(this.wheelAngle);
-            this.wheels.setMatrixAt(0, m.setPosition(0, 0.36, -0.53));
-            m.makeRotationFromEuler(this.wheelRotation.set(this.wheelAngle, this.wheelSteer, 0));
-            this.wheels.setMatrixAt(1, m.setPosition(0, 0.36, 0.53));
-            this.wheels.instanceMatrix.needsUpdate = true;
-            ride(this.human, this.pedal);
+            this.bike.pose(this.roll, this.steer, this.pedal);
+            this.gaze = damp(this.gaze, clamp(wrap(this.look - this.yaw), -1.1, 1.1), 8, dt);
+            ride(this.human, this.pedal, { steer: this.steer, up: this.effort, foot: this.foot, lean: this.lean, gaze: this.gaze });
             return;
         }
         this.human.bones.hips.position.z = 0;
@@ -263,12 +299,15 @@ export class Player {
             const k = smoothstep(0, 1, this.seated);
             const a = s ? this.from : this;
             const b = s ? { x: s.x, y: s.y + s.lift - 0.52 * this.mesh.scale.y, z: s.z } : this.rise;
-            this.root.position.set(lerp(a.x, b.x, k), lerp(groundY(a.x, unwarpZ(a.x, a.z)), b.y, k), lerp(a.z, b.z, k));
+            this.root.position.set(lerp(a.x, b.x, k), lerp(s ? groundY(a.x, unwarpZ(a.x, a.z)) : this.alt, b.y, k), lerp(a.z, b.z, k));
             if (s) {
                 this.x = this.root.position.x;
                 this.z = this.root.position.z;
                 this.cz = unwarpZ(this.x, this.z);
-                this.yaw += Math.atan2(Math.sin(s.ry - this.yaw), Math.cos(s.ry - this.yaw)) * (1 - Math.exp(-7 * dt));
+                const turn = wrap(s.ry - this.yaw) * (1 - Math.exp(-7 * dt));
+                this.yaw += turn;
+                // a vista vai junto enquanto senta; depois fica solta
+                if (this.seated < 1) this.look += wrap(s.ry - this.look) * (1 - Math.exp(-7 * dt));
                 this.root.rotation.y = this.yaw;
             }
             this.mesh.rotation.y = damp(this.mesh.rotation.y, 0, 8, dt);
@@ -284,7 +323,7 @@ export class Player {
             return;
         }
         // A malha segue o deslocamento real. A câmera mantém a direção do olhar.
-        const angle = this.speed > 0.15 ? Math.atan2(this.vx, this.vz) - this.yaw : 0;
+        const angle = this.speed > 0.15 ? Math.atan2(this.vx, this.vz) - this.yaw : this.outside ? this.mesh.rotation.y : 0;
         const delta = angle - this.mesh.rotation.y;
         this.mesh.rotation.y += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-13 * dt));
         if (motionReady()) {
@@ -298,8 +337,9 @@ export class Player {
             const spin = dt > 0 ? Math.atan2(Math.sin(delta), Math.cos(delta)) : 0;
             this.bank = damp(this.bank, clamp(spin * this.pace * 0.09, -0.16, 0.16), 6, dt);
             this.mesh.rotation.z = -this.bank;
-            // o rosto procura para onde a câmera olha
-            const look = clamp(-this.mesh.rotation.y, -0.7, 0.7);
+            // o rosto procura para onde a câmera olha, até onde o pescoço alcança
+            const away = wrap(-this.mesh.rotation.y);
+            const look = clamp(away, -0.7, 0.7) * (1 - smoothstep(1.6, 2.4, Math.abs(away)));
             this.gaze = damp(this.gaze, look, 5, dt);
             this.human.bones.neck.rotation.y += this.gaze * 0.4;
             this.human.bones.head.rotation.y += this.gaze * 0.5;
@@ -309,12 +349,46 @@ export class Player {
             this.idleT += dt;
             poseHuman(this.human, 'idle', this.idleT);
         }
+        this.airK = damp(this.airK, this.air || this.vault ? 1 : 0, 14, dt);
+        if (this.airK > 0.01) this.leap(this.airK);
+    }
+
+    /** No ar: joelhos recolhidos e braços abertos, misturados à pose do passo. */
+    leap(k) {
+        const b = this.human.bones;
+        const lead = Math.sin(this.phase) > 0 ? 1 : -1;
+        const bend = (bone, x, z = 0) => {
+            bone.rotation.x = lerp(bone.rotation.x, x, k);
+            bone.rotation.z = lerp(bone.rotation.z, z, k);
+        };
+        for (const s of [-1, 1]) {
+            const front = s === lead;
+            bend(s > 0 ? b.thighL : b.thighR, front ? -1.05 : -0.35, s * 0.05);
+            bend(s > 0 ? b.shinL : b.shinR, front ? 1.15 : 1.35);
+            bend(s > 0 ? b.armL : b.armR, front ? 0.35 : -0.7, s * 0.55);
+            bend(s > 0 ? b.foreL : b.foreR, -0.8);
+        }
+    }
+
+    /** A vista está dentro da cabeça: o corpo some da tela, mas continua fazendo sombra. */
+    cloak(hidden) {
+        if (this.cloaked === hidden && this.cloakedMesh === this.mesh) return;
+        this.cloaked = hidden;
+        this.cloakedMesh = this.mesh;
+        this.mesh.traverse((o) => {
+            for (const m of o.isMesh ? [o.material].flat() : []) m.colorWrite = m.depthWrite = !hidden;
+        });
     }
 
     /** (nx, nz) no corte canônico; os obstáculos são testados na posição real correspondente. */
     blocked(nx, nz, r) {
         const rz = warpZ(nx, nz);
         if (this.space?.solid(nx, rz, r)) return true;
+        // degrau alto logo à frente do corpo
+        const dx = nx - this.x;
+        const dz = nz - this.cz;
+        const d = Math.hypot(dx, dz);
+        if (d > 1e-5 && groundY(nx + (dx / d) * r * 0.8, nz + (dz / d) * r * 0.8) > this.alt + (this.riding ? CURB : STEP)) return true;
         for (let i = 0; i < this.people.length; i++) {
             const p = this.people[i];
             if ((nx - p.x) ** 2 + (rz - p.z) ** 2 < (p.r + r) ** 2) return true;
@@ -328,13 +402,15 @@ export class Player {
         const here = platformAt(this.x, this.cz);
         if (nz > ZONES.wall) {
             let there = null;
-            for (let i = 0; i < PLATFORMS.length; i++) {
+            if (here?.area) {
+                if (!fitsPlatform(here, nx, nz, r + 0.12)) return true;
+            } else for (let i = 0; i < PLATFORMS.length; i++) {
                 const p = PLATFORMS[i];
-                if (nx > p.x0 && nx < p.x1 && nz < p.z1 + 0.5) { there = p; break; }
+                if (p.area ? !hasSand(nx) && platformAt(nx, nz) === p : nx > p.x0 && nx < p.x1 && nz < p.z1 + 0.5) { there = p; break; }
             }
-            if (here) {
+            if (here && !here.area) {
                 if (nx < here.x0 + 0.6 || nx > here.x1 - 0.6 || nz > here.z1 - 0.6) return true;
-            } else if (there && this.cz > ZONES.wall) return true;
+            } else if (!here && there && this.cz > ZONES.wall) return true;
         }
         // Onde não há areia (cais da Ponta da Praia) a mureta é contínua: só os píeres avançam.
         if (nz > ZONES.wall && !here && !platformAt(nx, nz) && !hasSand(nx)) return true;
@@ -369,7 +445,7 @@ export class Player {
             nz = clamp(nz, ZONES.bike[0] + 0.53, ZONES.bike[1] - 0.53);
         }
         const onDeck = platformAt(this.x, this.cz);
-        nz = clamp(nz, ZONES.buildFront + r + 0.3, onDeck ? onDeck.z1 : ZONES.walkMax + shoreline(nx) - ZONES.waterline);
+        nz = clamp(nz, ZONES.buildFront + r + 0.3, onDeck ? (onDeck.area ? Infinity : onDeck.z1) : ZONES.walkMax + shoreline(nx) - ZONES.waterline);
 
         // mureta: só nos acessos
         const crossing = (this.cz - ZONES.wall) * (nz - ZONES.wall) < 0 || Math.abs(nz - ZONES.wall) < 0.45;
@@ -392,6 +468,25 @@ export class Player {
                 nz = tz;
                 break;
             }
+            // de frente para um poste ou banco: contorna pelo lado que está livre 0,8 m adiante.
+            // Parede comprida não tem lado livre, então nela o corpo para.
+            const step = Math.hypot(dx, dz);
+            if (nx === this.x && nz === this.cz && step > 1e-4) {
+                const ux = dx / step;
+                const uz = dz / step;
+                for (const s of [this.side, -this.side]) {
+                    const sx = -uz * s;
+                    const sz = ux * s;
+                    if (this.blocked(this.x + sx * 0.8 + ux * 0.5, this.cz + sz * 0.8 + uz * 0.5, r)) continue;
+                    const tx = this.x + sx * step * 0.7;
+                    const tz = this.cz + sz * step * 0.7;
+                    if (this.blocked(tx, tz, r) || (tz - ZONES.wall) * (this.cz - ZONES.wall) < 0) continue;
+                    nx = tx;
+                    nz = tz;
+                    this.side = s;
+                    break;
+                }
+            }
         }
         const z = warpZ(nx, nz);
         const dist = Math.hypot(nx - this.x, z - z0);
@@ -410,15 +505,20 @@ export class Player {
         if (locked) {
             // câmera em mapa/drone/intro: o visitante para com a desaceleração normal
             const v = Math.hypot(this.vx, this.vz);
-            const k = v > 0 ? Math.max(0, v - WALK.decel * dt) / v : 0;
+            const k = v > 0 ? Math.max(0, v - Math.max(v, WALK.stopSpeed) * WALK.friction * dt) / v : 0;
             this.vx *= k;
             this.vz *= k;
+            this.vault = null;
+            this.air = false;
+            this.alt = this.ground;
             this.bv = Math.sign(this.bv) * Math.max(0, Math.abs(this.bv) - BIKE.brake * dt);
             this.speed = this.riding ? Math.abs(this.bv) : v * k;
             this.lean = damp(this.lean, 0, 6, dt);
             this.sync(dt);
             return;
         }
+        this.turning = damp(this.turning, input.turn, 8, dt);
+        this.turnLook(this.turning * WALK.turnSpeed * dt);
         if (this.seat) {
             if (this.seated < 1 || Math.hypot(input.forward, input.strafe) < 0.4) {
                 this.speed = 0;
@@ -432,54 +532,132 @@ export class Player {
         this.sync(dt);
     }
 
+    /** Pé no terreno, pulo e queda. */
+    _fall(dt, jump) {
+        const ground = this.ground;
+        this.dip = damp(this.dip, 0, 9, dt);
+        if (jump && !this.air) {
+            this.air = true;
+            this.vy = WALK.jump;
+        }
+        if (!this.air && ground < this.alt - STEP) {
+            this.air = true;
+            this.vy = 0;
+        }
+        if (!this.air) {
+            // degrau e rampa são amaciados, sem o pé entrar mais que 6 cm no piso
+            this.alt = Math.max(ground - 0.06, damp(this.alt, ground, 22, dt));
+            return;
+        }
+        this.vy -= WALK.gravity * dt;
+        this.alt += this.vy * dt;
+        if (this.alt <= ground && this.vy <= 0) {
+            this.dip = Math.min(0.16, -this.vy * 0.018);
+            this.alt = ground;
+            this.vy = 0;
+            this.air = false;
+        }
+    }
+
+    /** Passa por cima da mureta no rumo (dx, dz), se ela estiver logo ali e o outro lado livre. */
+    _vault(dx, dz) {
+        const gap = ZONES.wall - this.cz;
+        const side = Math.sign(gap);
+        if (Math.abs(gap) > 1.15 || dz * side < 0.4 || !hasSand(this.x) || platformAt(this.x, this.cz) || wallGap(this.x)) return false;
+        const cz = ZONES.wall + side * 0.95;
+        const x = this.x + clamp((dx / Math.abs(dz)) * Math.abs(cz - this.cz), -1.4, 1.4);
+        const z = warpZ(x, cz);
+        if (this.space?.solid(x, z, WALK.radius)) return false;
+        this.vault = { t: 0, x0: this.x, z0: this.cz, y0: this.alt, x1: x, z1: cz, y1: groundY(x, cz), dx, dz };
+        this.pushT = 0;
+        return true;
+    }
+
+    _updateVault(dt) {
+        const v = this.vault;
+        v.t = Math.min(1, v.t + dt / VAULT);
+        const k = v.t;
+        this.x = lerp(v.x0, v.x1, k);
+        this.cz = lerp(v.z0, v.z1, k);
+        this.z = warpZ(this.x, this.cz);
+        // parábola que passa 12 cm acima da mureta (0,7 m) no meio do caminho
+        const lift = LAND_Y + 0.82 - (v.y0 + v.y1) / 2;
+        this.alt = lerp(v.y0, v.y1, k) + 4 * lift * k * (1 - k);
+        this.travelled += Math.hypot(v.x1 - v.x0, v.z1 - v.z0) * (dt / VAULT);
+        if (k < 1) return;
+        this.vault = null;
+        this.vx = v.dx * 4;
+        this.vz = v.dz * 4;
+        this.vy = 0;
+        this.dip = 0.07;
+    }
+
     _updateWalk(dt, input) {
-        this.yaw += input.turn * WALK.turnSpeed * dt;
+        const W = WALK;
         this.lean = damp(this.lean, 0, 8, dt);
+        if (this.vault) {
+            this._updateVault(dt);
+            return;
+        }
 
         const depth = platformAt(this.x, this.cz) ? 0 : Math.max(0, seaDepth(this.cz, this.x));
         const wade = 1 - clamp(depth / 0.9, 0, 1) * 0.55;
-        const vmax = (input.run ? WALK.runSpeed : input.walk ? WALK.strollSpeed : WALK.speed) * wade;
+        const vmax = (input.run ? W.runSpeed : input.walk ? W.strollSpeed : W.speed) * wade;
         const len = Math.hypot(input.forward, input.strafe);
-        const mag = Math.min(1, len);
-        const k = len > 1e-3 ? mag / len : 0;
         const fx = Math.sin(this.yaw);
         const fz = Math.cos(this.yaw);
-        const tvx = (fx * input.forward - fz * input.strafe) * k * vmax;
-        const tvz = (fz * input.forward + fx * input.strafe) * k * vmax;
+        const dx = len > 1e-3 ? (fx * input.forward - fz * input.strafe) / len : 0;
+        const dz = len > 1e-3 ? (fz * input.forward + fx * input.strafe) / len : 0;
+        const wish = Math.min(1, len) * vmax;
 
-        // aceleração limitada (m/s²): arranca mais devagar do que para
-        const dvx = tvx - this.vx;
-        const dvz = tvz - this.vz;
-        const dv = Math.hypot(dvx, dvz);
-        if (dv > 1e-4) {
-            const speeding = Math.hypot(tvx, tvz) > Math.hypot(this.vx, this.vz);
-            const a = speeding ? (input.run ? WALK.runAccel : WALK.accel) : WALK.decel;
-            const step = Math.min(dv, a * dt) / dv;
-            this.vx += dvx * step;
-            this.vz += dvz * step;
+        const jump = input.jump && !this.air && !this._vault(dx || fx, dz || fz);
+        if (this.vault) return;
+        if (!this.air && !jump) {
+            const v = Math.hypot(this.vx, this.vz);
+            const k = v > 0 ? Math.max(0, v - Math.max(v, W.stopSpeed) * W.friction * dt) / v : 0;
+            this.vx *= k;
+            this.vz *= k;
+        }
+        const add = wish - (this.vx * dx + this.vz * dz);
+        if (wish > 0 && add > 0) {
+            const a = Math.min(add, W.accel * Math.max(wish, W.stopSpeed) * dt * (this.air ? W.air : 1));
+            this.vx += dx * a;
+            this.vz += dz * a;
         }
 
         const x0 = this.x;
         const z0 = this.z;
-        const dist = this._move(this.x + this.vx * dt, this.z + this.vz * dt, WALK.radius);
+        const dist = this._move(this.x + this.vx * dt, this.z + this.vz * dt, W.radius);
         // a velocidade passa a ser o deslocamento real: bater numa parede zera a componente
         this.vx = (this.x - x0) / dt;
         this.vz = (this.z - z0) / dt;
         this.speed = dist / dt;
-        const cycle = motionReady() ? strideLength('m', this.speed / this.mesh.scale.y) * this.mesh.scale.y : this.speed < WALK.speed
-            ? lerp(WALK.cycleWalk, WALK.cycleRun, smoothstep(WALK.strollSpeed, WALK.speed, this.speed))
-            : lerp(WALK.cycleRun, WALK.cycleSprint, smoothstep(WALK.speed, WALK.runSpeed, this.speed));
+        this._fall(dt, jump);
+        // insistiu contra a mureta: passa por cima
+        const pushing = wish > 1 && Math.abs(this.cz - ZONES.wall) < 0.95 && dz * Math.sign(ZONES.wall - this.cz) > 0.75;
+        this.pushT = pushing ? this.pushT + dt : 0;
+        if (this.pushT > 0.3) this._vault(dx, dz);
+        if (this.air) return;
+        const cycle = motionReady() ? strideLength('m', this.speed / this.mesh.scale.y) * this.mesh.scale.y : this.speed < W.speed
+            ? lerp(W.cycleWalk, W.cycleRun, smoothstep(W.strollSpeed, W.speed, this.speed))
+            : lerp(W.cycleRun, W.cycleSprint, smoothstep(W.speed, W.runSpeed, this.speed));
         this.phase = (this.phase + (dist * TAU) / cycle) % (TAU * 1000);
     }
 
     _updateBike(dt, input) {
         const B = BIKE;
-        const steerIn = clamp(input.turn - input.strafe, -1, 1);
-        this.steer = damp(this.steer, steerIn, 7, dt);
         const throttle = Math.max(0, input.forward);
         const braking = input.forward < -0.1;
         const sand = this.cz > ZONES.wall && !platformAt(this.x, this.cz);
         let v = this.bv;
+
+        // rampa: diferença de altura entre os dois eixos
+        const sx = Math.sin(this.yaw) * 0.53;
+        const sz = Math.cos(this.yaw) * 0.53;
+        const front = groundY(this.x + sx, unwarpZ(this.x + sx, this.z + sz));
+        const rear = groundY(this.x - sx, unwarpZ(this.x - sx, this.z - sz));
+        const slope = clamp(Math.atan2(front - rear, B.wheelbase), -0.7, 0.7);
+        this.pitch = damp(this.pitch, slope, 12, dt);
 
         // forças longitudinais (N) → aceleração
         let F = 0;
@@ -501,6 +679,24 @@ export class Player {
         }
         // sem pedal nem freio, o ciclista segura de leve (coastBrake) em vez de embalar 40 s
         if (!throttle && !braking && v > 0) a -= B.coastBrake;
+        // parado, o pé no chão segura a bike na rampa
+        if (v > 0.3 || throttle > 0) a -= G * Math.sin(slope) * 0.8;
+
+        // rumo: guidão na mão ou, pedalando, para onde se olha
+        const hand = clamp(-input.strafe, -1, 1);
+        this.byHand = Math.abs(hand) > 0.02;
+        if (this.byHand) this.steerBy = 'hand';
+        const aim = wrap(this.look - this.yaw);
+        const dMax = Math.min(B.steerMax, Math.atan((B.wheelbase * B.grip) / Math.max(0.01, v * v)));
+        let steer = 0;
+        if (this.byHand) steer = hand * dMax;
+        else if (this.steerBy === 'look' && throttle > 0) {
+            steer = clamp(2.6 * aim, -dMax, dMax);
+            // curva fechada: tira velocidade para caber
+            if (Math.abs(aim) > 1 && v > 4) a -= 6;
+        }
+        this.steer = damp(this.steer, steer, 9, dt);
+
         v += a * dt;
         if (v >= 0) {
             // resistência sempre contra o movimento, sem inverter o sentido
@@ -509,38 +705,55 @@ export class Player {
         } else if (!braking) {
             v = damp(v, 0, 4, dt); // soltou a ré: a bike para na mão
         }
-        if (braking && vPrev > 0.05 && v < 0) v = 0;
+        if ((braking || !throttle) && vPrev > 0.05 && v < 0) v = 0;
 
         // direção cinemática; em baixa velocidade gira-se a bike "na mão"
-        const delta = this.steer * lerp(B.steerMax, B.steerMin, clamp(Math.abs(v) / 12, 0, 1));
-        let omega = (v * Math.tan(delta)) / B.wheelbase;
-        if (Math.abs(v) < 1.2) omega += this.steer * 0.9 * (1 - Math.abs(v) / 1.2);
+        let omega = (v * Math.tan(this.steer)) / B.wheelbase;
+        if (Math.abs(v) < 1.2) omega += (this.steer / B.steerMax) * 2.6 * (1 - Math.abs(v) / 1.2);
         this.yaw += omega * dt;
         // Assistência só no contra-relógio. Sem comando, a direção se alinha
         // de novo ao eixo da ciclovia. A inclinação continua vindo de v·ω/g.
         if (this.onCourse) {
-            this.yaw = damp(this.yaw, Math.PI / 2 + steerIn * 0.19, 8, dt);
+            const want = this.steerBy === 'hand' ? hand : clamp(wrap(this.look - Math.PI / 2) / 0.4, -1, 1);
+            this.yaw = damp(this.yaw, Math.PI / 2 + want * 0.19, 8, dt);
             this.yaw = clamp(this.yaw, Math.PI / 2 - 0.26, Math.PI / 2 + 0.26);
         }
+        // no guidão a vista vem atrás da bike
+        if (this.steerBy === 'hand') this.look += wrap(this.yaw - this.look) * (1 - Math.exp(-4.5 * dt));
 
         const x0 = this.x;
         const z0 = this.z;
         const want = Math.abs(v) * dt;
         const dist = this._move(this.x + Math.sin(this.yaw) * v * dt, this.z + Math.cos(this.yaw) * v * dt, B.radius);
-        // colisão "come" a velocidade: segue só o que de fato deslizou
-        if (want > 1e-4 && dist < want * 0.98) v = Math.sign(v) * (dist / dt) * 0.6;
-        this.bv = v;
         this.vx = (this.x - x0) / dt;
         this.vz = (this.z - z0) / dt;
         this.speed = dist / dt;
+        // raspou: a bike segue a parede; de frente, para
+        if (want > 1e-4 && dist < want * 0.98) {
+            if (v > 0 && dist > want * 0.25 && !this.onCourse) this.yaw += clamp(wrap(Math.atan2(this.vx, this.vz) - this.yaw), -1, 1) * (1 - Math.exp(-9 * dt));
+            v = Math.sign(v) * (dist / dt);
+        }
+        this.bv = v;
+        const ground = this.ground;
+        this.alt = Math.max(ground - 0.05, damp(this.alt, ground, ground < this.alt - 0.4 ? 9 : 20, dt));
 
-        const leanT = clamp(Math.atan((v * omega) / G), -0.45, 0.45);
-        this.lean = damp(this.lean, Math.abs(v) > 1 ? leanT : 0, 8, dt);
-        // Rolamento sem deslize: Δθ = distância real / raio externo.
+        const pushing = throttle > 0 && v > 0.1;
+        this.foot = damp(this.foot, Math.abs(v) < 0.25 && !throttle ? 1 : 0, 9, dt);
+        this.effort = damp(this.effort, pushing && (input.run ? v > 1 : slope > 0.1 || v < 3.5) ? 1 : 0, 5, dt);
+        const leanT = clamp(Math.atan((v * omega) / G), -0.66, 0.66);
+        this.lean = damp(this.lean, (Math.abs(v) > 1 ? leanT : 0) + 0.13 * this.foot + 0.055 * this.effort * Math.sin(this.pedal), 9, dt);
+        // Rolamento sem deslize: Δθ = distância real / raio externo. O câmbio escolhe a relação
+        // que deixa o pedivela entre 7 e 10,5 rad/s (67 a 100 rpm).
         // A catraca desacopla o pedivela ao embalar. Em ré, só a roda gira.
-        const spin = Math.sign(v) * dist / 0.358;
-        this.wheelAngle = (this.wheelAngle + spin) % TAU;
-        this.wheelSteer = delta;
-        if (throttle > 0 && v > 0) this.pedal = (this.pedal + spin / 2.5) % (TAU * 1000);
+        const spin = (Math.sign(v) * dist) / WHEEL_R;
+        this.roll = (this.roll + spin) % TAU;
+        if (pushing) {
+            const ratio = Math.max(1.9, v / WHEEL_R / (7 + 3.5 * clamp(v / B.sprintCruise, 0, 1)));
+            this.pedal = (this.pedal + spin / ratio) % (TAU * 1000);
+        } else {
+            // embalando, os pedais descansam na horizontal; parado, o direito fica pronto no alto
+            const rest = this.foot > 0.5 ? Math.PI : Math.PI / 2 + Math.PI * Math.round((this.pedal - Math.PI / 2) / Math.PI);
+            this.pedal += wrap(rest - this.pedal) * (1 - Math.exp(-5 * dt));
+        }
     }
 }

@@ -9,18 +9,30 @@ node tests/compact-models.mjs
 
 | Script | Resultado |
 | --- | --- |
-| [forest.py](forest.py) | Coruja com quatro malhas, pivôs para a cabeça e os olhos, tronco, folhas e cogumelos. O mesmo script cria Fobos e Deimos para Orbis. |
+| [forest.py](forest.py) | Coruja com quatro malhas, pivôs para a cabeça e os olhos, tronco, folhas e cogumelos. |
 | [aventuras.py](aventuras.py) | Sete peças de cenário, com madeiras, metais e cores de vértice. |
 | [astrolabio.py](astrolabio.py) | Aros, graduações e ornamentos do cenário de Quimera. |
-| [driving.py](driving.py) | Bagageiro, suspensão da moto, alforjes e rosa dos ventos. |
+| [driving.py](driving.py) | Bagageiro, alforjes e rosa dos ventos. |
 | [water-blender.py](water-blender.py) | Boias de salvamento em dois níveis de detalhe. |
 | [windmill.py](windmill.py) | Estrutura do moinho, rotor separado e balão. |
 | [pocket.py](pocket.py) | Frente e verso do Dino de Bolso em três acabamentos, mais as teclas em uma camada transparente. O visor e a estampa são aplicados pelo navegador. |
-| [chips.py](../../labs/poker/tools/chips.py) | Render das fichas do Poker. |
+| [room.py](../../labs/poker/tools/room.py) | Sala e mesa do Poker em Cycles, na paisagem e no retrato, e o mapa de luz das cartas e fichas. |
 | [weave-tray.py](../../labs/xadrez/tools/weave-tray.py) | Textura renderizada de veludo e bordado das bandejas do Xadrez. |
 | [Talk](../../labs/english-duo/tools/) | Cidades, elenco, cenários, objetos e mascote do Talk em Cycles. O `pack.py` recorta, comprime em WebP e escreve a posição de cada peça. |
 | [compact.py](compact.py) | Versões leves de 13 peças do [acervo](../../labs/shared/assets/README.md). |
 | [beige-box/](beige-box) | Quarto de 2004 do [Beige Box](../../labs/beige-box/): modelos, impressos, luz assada e GLB comprimido. |
+| [neon-rider/](neon-rider) | Moto e piloto, sete veículos e o mobiliário de rua do [Neon Rider](../../labs/neon-rider/). |
+
+## Neon Rider
+
+As peças são montadas em metros pelo módulo `bpy` do Python (`pip install bpy numpy`), com cor e acabamento por vértice e oclusão assada no canal alfa. Os prédios não estão aqui: a cidade é montada no navegador por `labs/neon-rider/src/city.js`.
+
+```sh
+cd tests/blender/neon-rider
+python moto.py && python carros.py && python rua.py
+```
+
+`malha.py` reúne as formas, a oclusão e o exportador GLB quantizado que os três usam.
 
 ## Beige Box
 

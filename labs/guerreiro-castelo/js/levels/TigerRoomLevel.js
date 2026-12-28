@@ -6,9 +6,9 @@
 
 import * as THREE from 'three';
 import { Level } from './Level.js?v=50';
-import { Tiger } from '../characters/Tiger.js?v=50';
+import { Tiger } from '../characters/Tiger.js?v=60';
 import { Kit, block } from '../world/Build.js?v=50';
-import { UP } from '../world/Dungeon.js?v=50';
+import { UP } from '../world/Dungeon.js?v=60';
 
 /* vigas: [x, y, z] relativos ao centro da sala — o caminho de Teco passa por cima delas */
 const BEAMS = [[-3, 2.6, -2], [0, 3.1, 1], [2.4, 3.4, -1], [4, 3.6, 2]];
@@ -135,7 +135,7 @@ export class TigerRoomLevel extends Level {
             this.tiger.ai.growlT = 1.5;
             this.tiger.ai.roarT = 5;
             if (!g.inventory.cellKey) {
-                g.hud.showToast('Fique longe do tigre. Olhe para a chave e mande Teco.', 6);
+                g.hud.hint({ easy: 'Fique longe do tigre e mande Teco pegar a chave!', touch: 'Fique longe do tigre. Olhe para a chave e mande Teco.', desk: 'Fique longe do tigre. Olhe para a chave e mande Teco.' }, 6);
                 g.checkpoints.save('tiger_room', g.story._saveBlob());
             }
         }

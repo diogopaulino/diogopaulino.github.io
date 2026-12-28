@@ -4,11 +4,12 @@
  *
  * O cone é um setor de círculo no chão (raio = alcance da visão, abertura = ±ângulo),
  * filho do guarda, que muda de cor com o alerta: verde (calmo) → âmbar → vermelho.
+ * Um balão sobre a cabeça diz o mesmo sem texto: dormindo, desconfiado, em perseguição, tonto.
  */
 
 import * as THREE from 'three';
 import { makeHero } from './cast.js?v=50';
-import { GuardAI } from '../ai/GuardAI.js?v=50';
+import { GuardAI } from '../ai/GuardAI.js?v=60';
 import { angleDamp } from '../utils/math.js?v=50';
 
 const CALM = new THREE.Color(0x7ad0a0);
@@ -71,6 +72,7 @@ export class Guard {
             this.dieT = 0;
             this.cone.visible = false;
             game?.hud?.showToast('Guarda nocauteado', 2);
+            game?.stars?.pop(this.position.x, this.position.y + 1, this.position.z, 5);
         }
     }
 
@@ -88,6 +90,7 @@ export class Guard {
             this.root.position.copy(this.position);
             a.mode = 'die';
             this.hero.update(dt, a);
+            game.emotes.show(this.root, this.dieT < 4 ? 'dizzy' : null, 0.9);
             return;
         }
         this.ai.update(dt, game);
@@ -113,10 +116,14 @@ export class Guard {
         else if (this.speed > 0.2) a.mode = 'walk';
         else a.mode = 'idle';
         this.hero.update(dt, a);
+        const chasing = st === 'CHASE' || st === 'ATTACK' || st === 'STAGGER';
+        const wary = this.ai.alert > 0.25 || st === 'SUSPICIOUS' || st === 'SEARCH';
+        game.emotes.show(this.root, st === 'SLEEP' ? 'sleep' : chasing ? 'alert' : wary ? 'doubt' : null, st === 'SLEEP' ? 1.5 : 2);
 
         // cone: some com o guarda dormindo; cor pelo alerta
         const k = this.ai.alert;
         this.cone.visible = st !== 'SLEEP';
+        this.cone.scale.setScalar(game.mode.guard.view);
         if (k < 0.5) this.coneMat.color.copy(CALM).lerp(WARN, k * 2);
         else this.coneMat.color.copy(WARN).lerp(HOT, Math.min(1, (k - 0.5) * 2));
         this.coneMat.opacity = 0.05 + 0.1 * Math.min(1, k);

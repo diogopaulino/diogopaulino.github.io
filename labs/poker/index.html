@@ -4,10 +4,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
-  <meta name="theme-color" content="#060a08">
+  <meta name="theme-color" content="#0a0605">
   <title>Poker — Texas Hold'em vs IA que ensina | Diogo Paulino</title>
   <meta name="description"
-    content="Texas Hold'em hiper-realista contra 1 a 3 rivais de IA: mesa 3D com feltro, cartas, fichas, all-in com potes paralelos e um mestre que ensina ranking, blinds e pot odds. Um lab de Diogo Paulino.">
+    content="Texas Hold'em hiper-realista contra 1 a 3 rivais de IA: sala renderizada com luz física, cartas e fichas em 3D, all-in com potes paralelos e dicas que ensinam ranking, blinds e pot odds. Um lab de Diogo Paulino.">
   <link rel="canonical" href="https://diogopaulino.com.br/labs/poker/">
   <meta name="author" content="Diogo Paulino">
   <meta name="robots" content="index, follow">
@@ -18,9 +18,9 @@
   <meta property="og:url" content="https://diogopaulino.com.br/labs/poker/">
   <meta property="og:title" content="Poker — Texas Hold'em vs IA que ensina | Diogo Paulino">
   <meta property="og:description"
-    content="Mesa 3D de Texas Hold'em contra 1 a 3 rivais de IA, com potes paralelos e lições de ranking, blinds e pot odds.">
+    content="Texas Hold'em hiper-realista contra 1 a 3 rivais de IA, em uma tela só, com potes paralelos e lições de ranking, blinds e pot odds.">
   <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/poker.jpg">
-  <meta property="og:image:alt" content="Cartas, fichas e posições dos jogadores na mesa de feltro verde">
+  <meta property="og:image:alt" content="Mesa de poker com feltro verde, borda de couro, fichas empilhadas e cartas abertas sob luz quente">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="800">
   <meta property="og:image:type" content="image/jpeg">
@@ -28,14 +28,17 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Poker — Texas Hold'em vs IA que ensina | Diogo Paulino">
   <meta name="twitter:description"
-    content="Mesa 3D de Texas Hold'em contra 1 a 3 rivais de IA, com potes paralelos e lições de ranking, blinds e pot odds.">
+    content="Texas Hold'em hiper-realista contra 1 a 3 rivais de IA, em uma tela só, com potes paralelos e lições de ranking, blinds e pot odds.">
   <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/poker.jpg">
-  <meta name="twitter:image:alt" content="Cartas, fichas e posições dos jogadores na mesa de feltro verde">
-  <link rel="stylesheet" href="/assets/fonts/cormorant-garamond/font.css">
+  <meta name="twitter:image:alt" content="Mesa de poker com feltro verde, borda de couro, fichas empilhadas e cartas abertas sob luz quente">
   <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
   <link rel="stylesheet" href="/assets/css/tokens.css">
   <link rel="stylesheet" href="/labs/shared.css?v=21">
-  <link rel="stylesheet" href="style.css?v=8">
+  <link rel="stylesheet" href="style.css?v=9">
+  <link rel="modulepreload" href="src/main.js?v=8">
+  <link rel="modulepreload" href="src/table.js?v=1">
+  <link rel="modulepreload" href="/labs/shared/vendor/three-0.185.1/build/three.module.min.js">
+  <link rel="modulepreload" href="/labs/shared/vendor/three-0.185.1/build/three.core.min.js">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -44,7 +47,7 @@
         "@type": "WebApplication",
         "name": "Poker",
         "url": "https://diogopaulino.com.br/labs/poker/",
-        "description": "Texas Hold'em hiper-realista contra 1 a 3 rivais de IA, com mesa 3D, fichas, potes paralelos e academia que ensina ranking, blinds, pot odds e estratégia.",
+        "description": "Texas Hold'em hiper-realista contra 1 a 3 rivais de IA, com sala renderizada, cartas e fichas em 3D, potes paralelos e lições de ranking, blinds, pot odds e estratégia.",
         "applicationCategory": "GameApplication",
         "operatingSystem": "Any",
         "inLanguage": "pt-BR",
@@ -85,237 +88,167 @@
 </head>
 
 <body>
-  <main class="poker-shell">
-    <header data-lab-header data-title="Poker" data-back-href="/labs/" data-back-label="Labs">
-      <template data-slot="logo">
-        <div class="app-logo">
-          <img class="lab-mark" src="/labs/marks/poker.svg" width="24" height="24" alt="">
-          <span>Poker</span>
-        </div>
-      </template>
-    </header>
+  <main id="game" class="game" data-phase="intro">
+    <section id="stage" class="stage" aria-label="Mesa de Texas Hold'em">
+      <picture>
+        <source media="(max-aspect-ratio: 1/1)" srcset="assets/mesa-tall-900.webp 900w, assets/mesa-tall.webp 1500w" sizes="135vw">
+        <img id="plate" class="plate" src="assets/mesa-wide.webp" srcset="assets/mesa-wide-1600.webp 1600w, assets/mesa-wide.webp 2560w" sizes="145vw" alt="" fetchpriority="high" decoding="async">
+      </picture>
+      <canvas id="canvas" class="canvas" aria-hidden="true"></canvas>
+      <div class="shade" aria-hidden="true"></div>
 
-    <section class="table-stage" aria-label="Mesa de Texas Hold'em">
-      <div class="room" aria-hidden="true">
-        <div class="room-vignette"></div>
-        <div class="room-spot room-spot--key"></div>
-        <div class="room-spot room-spot--fill"></div>
-        <div class="room-dust"></div>
-      </div>
-
-      <div class="table-scene">
-        <div class="table-cast" aria-hidden="true"></div>
-        <div class="table-body">
-          <div class="rail">
-            <div class="rail-grain"></div>
-            <div class="rail-edge"></div>
-            <div class="rail-shine"></div>
-          </div>
-          <div class="felt">
-            <div class="felt-nap"></div>
-            <div class="felt-weave"></div>
-            <div class="felt-rim"></div>
-            <div class="felt-glow"></div>
-            <div class="felt-crest" aria-hidden="true">♠</div>
-          </div>
-        </div>
-
-        <div class="deck-pile" aria-hidden="true">
-          <span></span><span></span><span></span>
-        </div>
-
-        <div class="table-hud">
-          <p class="meta-line"><span id="handNumber">—</span> · <span id="diffLabel">IA · fácil</span><span class="blind-line"> · <span id="blindLabel">Blinds 5/10</span></span></p>
-          <p id="streetLabel" class="street-pill">—</p>
-        </div>
-
-        <!-- Rivais: 1 a 3 assentos gerados em main.js (renderSeats). -->
-        <div id="opponents" class="opponents" data-count="1" role="group" aria-label="Rivais"></div>
-
-        <div class="board-wrap">
-          <div class="pot-cluster">
-            <div id="potChips" class="chip-stack chip-stack--pot" aria-hidden="true"></div>
-            <p class="pot-line">Pote <strong id="potValue">0</strong></p>
-          </div>
-          <div id="board" class="board" aria-label="Cartas comunitárias"></div>
-          <p id="resultBanner" class="result-banner" hidden></p>
-        </div>
-
-        <article class="seat seat--hero" aria-label="Você">
-          <div id="heroCards" class="hole-cards" aria-label="Suas cartas"></div>
-          <div class="bet-zone">
-            <div id="heroChipStack" class="chip-stack" aria-hidden="true"></div>
-            <p class="seat-bet">Aposta <strong id="heroBet">0</strong></p>
-          </div>
-          <div class="seat-info">
-            <span id="heroDealer" class="dealer-btn" hidden title="Botão">D</span>
-            <span id="heroBlind" class="blind-tag"></span>
-            <div class="avatar avatar--hero" aria-hidden="true">
-              <span class="avatar-ring"></span>
-              <span class="avatar-face">♥</span>
-            </div>
-            <h2 class="seat-name">Você</h2>
-            <p class="seat-stack"><span id="heroStack">1.000</span> <small>fichas</small></p>
-            <p id="heroHandName" class="hand-name">—</p>
-            <div id="heroMeter" class="hand-meter" hidden aria-live="polite"><i aria-hidden="true"></i><span id="heroMeterWord">Mão média</span></div>
-          </div>
+      <div id="hud" class="hud">
+        <div id="opponents" role="group" aria-label="Rivais"></div>
+        <div id="board" class="board" role="group" aria-label="Cartas da mesa"></div>
+        <p id="pot" class="pot">Pote <strong id="potValue">0</strong></p>
+        <p id="resultBanner" class="result" role="status" hidden><strong></strong><span></span></p>
+        <article class="seat seat--hero" data-seat="0" aria-label="Você">
+          <h2 class="seat-name">Você</h2>
+          <p class="seat-stack">1.000</p>
         </article>
       </div>
-
-      <div id="fxLayer" class="fx-layer" aria-hidden="true"></div>
     </section>
 
-    <div class="hud">
-      <aside id="coach" class="panel coach" aria-label="Mestre de poker">
-        <button id="coachToggle" class="coach-toggle" type="button" aria-expanded="true">
-          <span class="eyebrow"><i></i> Mestre</span>
-          <span id="coachTitle">Mesa</span>
+    <header class="top">
+      <a class="back-link" href="/labs/" aria-label="Voltar aos labs">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7" /></svg>
+      </a>
+      <div class="top-title">
+        <h1>Poker</h1>
+        <p><span id="handNumber">—</span> · <span class="blind-word">Blinds</span> <span id="blindLabel">5/10</span></p>
+      </div>
+      <nav class="top-actions" aria-label="Opções">
+        <button id="modeRanks" class="tool" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="11" height="15" rx="2" transform="rotate(-10 8.5 13.5)" /><path d="m13 4.5 5.7 1.5a2 2 0 0 1 1.4 2.5l-2.9 10.5" /></svg>
+          <span>Mãos</span>
         </button>
-        <div id="coachBody" class="coach-body">
-          <div id="playCoach">
-            <p id="coachText" class="coach-text">Inicie uma mão. Eu explico blinds, pot odds e a força da sua mão.</p>
-          </div>
-          <div id="academyPanel" hidden>
-            <p id="lessonKicker" class="lesson-kicker"></p>
-            <h3 id="lessonTitle" class="lesson-title"></h3>
-            <p id="lessonText" class="coach-text"></p>
-            <p id="lessonTip" class="coach-tip"></p>
-            <div id="lessonQuiz" class="lesson-quiz"></div>
-            <div class="lesson-nav">
-              <button id="prevLesson" class="dock-btn" type="button">Anterior</button>
-              <span id="lessonProgress" class="lesson-progress">1 / 10</span>
-              <button id="nextLesson" class="dock-btn accent" type="button">Próxima</button>
-            </div>
-          </div>
-        </div>
-      </aside>
+        <button id="btnMenu" class="tool" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+          <span>Menu</span>
+        </button>
+      </nav>
+    </header>
 
-      <aside class="panel tray" aria-label="Partida">
-        <p class="eyebrow">PARTIDA</p>
-        <label class="diff-field">
-          <span>Rivais <small id="seatsNote" class="field-note" hidden>· vale na próxima mão</small></span>
-          <select id="seats" aria-label="Quantos rivais na mesa">
-            <option value="2">1 · mano a mano</option>
-            <option value="3">2 rivais</option>
-            <option value="4">3 rivais</option>
-          </select>
-        </label>
-        <label class="diff-field">
-          <span>Nível da IA</span>
-          <select id="difficulty" aria-label="Dificuldade da IA">
-            <option value="easy" selected>Fácil · crianças</option>
-            <option value="normal">Intermediária</option>
-            <option value="hard">Agressiva</option>
-          </select>
-        </label>
-        <ol id="eventLog" class="event-log" aria-label="Histórico da mão"></ol>
-      </aside>
-
-      <div class="action-dock">
-        <div class="status-row">
-          <p id="statusLine" class="status" aria-live="polite">Pronto</p>
-          <button id="btnHintInline" class="hint-pill" type="button" aria-label="Dica: qual ação escolher">★ Dica</button>
-        </div>
-        <div id="actions" class="actions" role="toolbar" aria-label="Ações"></div>
-        <div id="sizing" class="sizing panel" hidden>
-          <div class="sizing-head">
-            <span id="betLabel">Aposta</span>
-            <strong id="betValue">0</strong>
-          </div>
-          <input id="betSlider" type="range" min="10" max="1000" value="40" aria-label="Tamanho da aposta">
-          <div class="size-row" role="group" aria-label="Atalhos de tamanho">
-            <button type="button" class="size-chip" data-frac="0.3333333333333333">⅓ pote</button>
-            <button type="button" class="size-chip" data-frac="0.5">½ pote</button>
-            <button type="button" class="size-chip" data-frac="0.75">¾ pote</button>
-            <button type="button" class="size-chip" data-frac="1">Pote</button>
-          </div>
-        </div>
-        <div class="dock" role="toolbar" aria-label="Modos">
-          <button id="modePlay" class="dock-btn is-active" data-mode="play" type="button">Jogar</button>
-          <button id="modeAcademy" class="dock-btn" data-mode="academy" type="button">Aprender</button>
-          <button id="modeRanks" class="dock-btn" type="button">Ranking</button>
-          <button id="btnHint" class="dock-btn accent" type="button">Dica</button>
-          <button id="muteBtn" class="dock-btn" type="button" aria-pressed="false" title="Som (M)">Som</button>
-        </div>
+    <section class="hand" aria-label="Sua mão">
+      <div id="heroCards" class="sr-only" role="group" aria-label="Suas cartas"></div>
+      <div class="hand-read">
+        <p id="heroHandName" class="hand-name">—</p>
+        <p id="heroMeter" class="meter" hidden><i></i><i></i><i></i><i></i><span id="heroMeterWord"></span></p>
       </div>
-    </div>
+      <button id="btnHint" class="hint" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.7 10.7c.8.7 1.2 1.4 1.2 2.3h5c0-.9.4-1.6 1.2-2.3A6 6 0 0 0 12 3Z" /></svg>
+        Dica
+      </button>
+      <p id="statusLine" class="status" aria-live="polite"></p>
+    </section>
 
-    <dialog id="intro" class="overlay" aria-labelledby="introTitle">
-      <div class="overlay-card">
-        <div class="intro-fan" aria-hidden="true">
-          <img src="chips.webp" alt="" width="400" height="260">
-          <span class="fan-card fan-card--a"></span>
-          <span class="fan-card fan-card--b">A<br>♠</span>
-          <span class="fan-card fan-card--c">A<br>♥</span>
+    <section class="dock" aria-label="Suas ações">
+      <div id="actions" class="actions" role="toolbar" aria-label="Ações"></div>
+      <div id="sizing" class="sizing" hidden>
+        <div class="sizes" role="group" aria-label="Atalhos de valor">
+          <button type="button" class="size" data-size="min">Mínimo</button>
+          <button type="button" class="size" data-size="half">½ pote</button>
+          <button type="button" class="size" data-size="pot">Pote</button>
+          <button type="button" class="size" data-size="max">Tudo</button>
         </div>
-        <p class="eyebrow"><i></i> Texas Hold'em</p>
-        <h1 id="introTitle">Poker</h1>
-        <p class="lede">Todos começam com 1.000 fichas. Quem ficar com todas, vence.</p>
-        <details class="rules">
-            <summary>Como jogar</summary>
-            <ol class="howto" aria-label="Como jogar">
-              <li><b>Você recebe 2 cartas.</b> Depois, 5 cartas abrem no meio da mesa, para todos.</li>
-              <li><b>Junte as melhores 5</b> das 7 cartas: par, trinca, sequência… O botão Ranking mostra a ordem.</li>
-              <li><b>Aposte ou desista a cada rodada.</b> Em dúvida, toque em Dica.</li>
-            </ol>
-        </details>
-        <div class="intro-fields">
-          <label class="diff-field intro-diff">
-            <span>Mesa</span>
-            <select id="introDifficulty" aria-label="Dificuldade da IA">
-              <option value="easy" selected>Fácil · crianças</option>
-              <option value="normal">Intermediária</option>
-              <option value="hard">Agressiva</option>
-            </select>
-          </label>
-          <label class="diff-field intro-diff">
-            <span>Rivais</span>
-            <select id="introSeats" aria-label="Quantos rivais na mesa">
-              <option value="2">1 · mano a mano</option>
-              <option value="3">2 rivais</option>
-              <option value="4" selected>3 rivais</option>
-            </select>
-          </label>
+        <div class="slide">
+          <button id="betLess" class="step" type="button" aria-label="Menos">−</button>
+          <input id="betSlider" type="range" min="10" max="1000" value="40" aria-label="Valor da aposta">
+          <button id="betMore" class="step" type="button" aria-label="Mais">+</button>
         </div>
-        <div class="intro-actions">
-          <button id="btnStart" class="dock-btn accent" type="button">Sentar à mesa</button>
-          <button id="btnAcademyIntro" class="dock-btn" type="button">Começar aprendendo</button>
+        <div id="confirm" class="confirm"></div>
+      </div>
+    </section>
+
+    <dialog id="intro" class="intro" aria-labelledby="introTitle">
+      <h2 id="introTitle">Texas Hold'em</h2>
+      <p>Você começa com 1.000 fichas. Fique com todas e vença a mesa.</p>
+      <fieldset class="choice" data-setting="seats">
+        <legend>Rivais</legend>
+        <label><input type="radio" name="introSeats" value="2"><span>1</span></label>
+        <label><input type="radio" name="introSeats" value="3"><span>2</span></label>
+        <label><input type="radio" name="introSeats" value="4"><span>3</span></label>
+      </fieldset>
+      <fieldset class="choice" data-setting="difficulty">
+        <legend>Nível</legend>
+        <label><input type="radio" name="introDifficulty" value="easy"><span>Fácil</span></label>
+        <label><input type="radio" name="introDifficulty" value="normal"><span>Médio</span></label>
+        <label><input type="radio" name="introDifficulty" value="hard"><span>Difícil</span></label>
+      </fieldset>
+      <button id="btnStart" class="act act--go" type="button" autofocus>Jogar</button>
+      <button id="btnAcademyIntro" class="link" type="button">Nunca joguei, quero aprender</button>
+    </dialog>
+
+    <dialog id="ranksPanel" class="panel" aria-labelledby="ranksTitle">
+      <header class="panel-head">
+        <h2 id="ranksTitle">Mãos, da mais forte à mais fraca</h2>
+        <button class="close" type="button" data-close aria-label="Fechar">✕</button>
+      </header>
+      <ol id="rankList" class="ranks"></ol>
+    </dialog>
+
+    <dialog id="academyPanel" class="panel" aria-labelledby="lessonTitle">
+      <header class="panel-head">
+        <p><span id="lessonKicker"></span> · <span id="lessonProgress">1 / 10</span></p>
+        <button class="close" type="button" data-close aria-label="Fechar">✕</button>
+      </header>
+      <div class="lesson">
+        <h2 id="lessonTitle"></h2>
+        <p id="lessonText"></p>
+        <div id="lessonQuiz" class="quiz"></div>
+        <p id="lessonTip" class="tip" aria-live="polite"></p>
+      </div>
+      <footer class="panel-foot">
+        <button id="prevLesson" class="act act--soft" type="button">Anterior</button>
+        <button id="nextLesson" class="act act--soft" type="button">Próxima</button>
+        <button id="modePlay" class="act act--go" type="button">Jogar</button>
+      </footer>
+    </dialog>
+
+    <dialog id="menuPanel" class="panel" aria-labelledby="menuTitle">
+      <header class="panel-head">
+        <h2 id="menuTitle">Menu</h2>
+        <button class="close" type="button" data-close aria-label="Fechar">✕</button>
+      </header>
+      <div class="menu">
+        <div class="menu-row">
+          <button id="modeAcademy" class="act act--soft" type="button">Aprender</button>
+          <button id="muteBtn" class="act act--soft" type="button" aria-pressed="false">Som ligado</button>
         </div>
-        <p class="intro-note">Fichas de brincadeira · Blinds 5 / 10, dobram a cada 10 mãos</p>
+        <fieldset class="choice" data-setting="seats">
+          <legend>Rivais <small id="seatsNote" hidden>· nova partida na próxima mão</small></legend>
+          <label><input type="radio" name="seats" value="2"><span>1</span></label>
+          <label><input type="radio" name="seats" value="3"><span>2</span></label>
+          <label><input type="radio" name="seats" value="4"><span>3</span></label>
+        </fieldset>
+        <fieldset class="choice" data-setting="difficulty">
+          <legend>Nível</legend>
+          <label><input type="radio" name="difficulty" value="easy"><span>Fácil</span></label>
+          <label><input type="radio" name="difficulty" value="normal"><span>Médio</span></label>
+          <label><input type="radio" name="difficulty" value="hard"><span>Difícil</span></label>
+        </fieldset>
+        <h3>Nesta mão</h3>
+        <ol id="eventLog" class="log" aria-label="Histórico da mão"></ol>
+        <p class="keys">Teclado: <kbd>F</kbd> desistir · <kbd>C</kbd> passar ou pagar · <kbd>R</kbd> apostar · <kbd>D</kbd> dica · <kbd>N</kbd> próxima mão · <kbd>M</kbd> som</p>
+        <footer class="lab-footer">
+          <a href="/">Diogo Paulino</a>
+          <span aria-hidden="true">·</span>
+          <a href="/labs/">Labs</a>
+        </footer>
       </div>
     </dialog>
 
-    <dialog id="sessionOverlay" class="overlay" aria-labelledby="sessionTitle">
-      <div class="overlay-card session-card">
-        <p class="eyebrow"><i></i> Fim da sessão</p>
-        <h2 id="sessionTitle">Você venceu!</h2>
-        <p id="sessionText" class="lede"></p>
-        <dl id="sessionStats" class="session-stats"></dl>
-        <div class="intro-actions">
-          <button id="sessionAgain" class="dock-btn accent" type="button">Jogar de novo</button>
-          <button id="sessionClose" class="dock-btn" type="button">Ver a mesa</button>
-        </div>
-      </div>
-    </dialog>
-
-    <dialog id="ranksOverlay" class="overlay" aria-labelledby="ranksTitle">
-      <div class="overlay-card ranks-card">
-        <p class="eyebrow"><i></i> Ranking</p>
-        <h2 id="ranksTitle">Mãos do mais forte ao mais fraco</h2>
-        <ol id="rankList" class="rank-list"></ol>
-        <button id="ranksClose" class="dock-btn accent" type="button">Fechar</button>
-      </div>
+    <dialog id="sessionOverlay" class="intro intro--end" aria-labelledby="sessionTitle">
+      <h2 id="sessionTitle">Você venceu!</h2>
+      <p id="sessionText"></p>
+      <dl id="sessionStats" class="stats"></dl>
+      <button id="sessionAgain" class="act act--go" type="button">Jogar de novo</button>
+      <button id="sessionClose" class="link" type="button">Ver a mesa</button>
     </dialog>
   </main>
 
-  <footer class="lab-footer">
-    <a href="/">Diogo Paulino</a>
-    <span aria-hidden="true">·</span>
-    <a href="/labs/">Labs</a>
-  </footer>
-
   <script src="/labs/shared.js?v=20" defer></script>
-  <script type="module" src="src/main.js?v=7"></script>
+  <script type="module" src="src/main.js?v=8"></script>
 </body>
 
 </html>

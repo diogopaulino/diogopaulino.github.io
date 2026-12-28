@@ -3,6 +3,8 @@
  * Cada item: { object (Object3D), interactionLabel, interactionDistance, enabled, interact(player, game) }.
  * Pontuação: dist · (1,5 − cos do ângulo entre a câmera e o objeto) — o mais perto e mais
  * centralizado vence. Tudo em coordenadas de mundo (o navio se move).
+ * No modo Fácil não importa para onde a câmera olha e o item do objetivo atual vem primeiro:
+ * criança encosta no personagem e aperta o botão.
  */
 
 import * as THREE from 'three';
@@ -37,7 +39,9 @@ export class InteractionSystem {
 
     update(player, game) {
         this.prompt = null;
-        if (game.cutscenes?.blocking) return null;
+        if (game.cutscenes?.blocking || game.dialogue?.blocking) return null;
+        const easy = game.mode?.easy;
+        const wanted = easy ? game.marker?.item : null;
         if (player.controller.mode !== 'walk') return null;
 
         this.camera.getWorldPosition(_cam);
@@ -59,9 +63,9 @@ export class InteractionSystem {
 
             _to.copy(_obj).sub(_cam).normalize();
             const dot = _dir.dot(_to);
-            if (dot < 0.25 && dist > 1.2) continue;
+            if (!easy && dot < 0.25 && dist > 1.2) continue;
 
-            const score = dist * (1.5 - dot);
+            const score = item === wanted ? -1 : dist * (1.5 - dot);
             if (score < bestScore) {
                 bestScore = score;
                 best = item;
@@ -74,8 +78,13 @@ export class InteractionSystem {
 
     tryInteract(player, game) {
         if (!this.prompt) return false;
-        player.interactT = 0.4;
-        this.prompt.interact?.(player, game);
+        this.use(this.prompt, player, game);
         return true;
+    }
+
+    use(item, player, game) {
+        player.interactT = 0.4;
+        item.interact?.(player, game);
+        game.guide.dirty = true;
     }
 }

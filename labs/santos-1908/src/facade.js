@@ -8,7 +8,6 @@
  * O sombreado de contato (rodapé, beiral, umbral) vai na cor de vértice.
  */
 import * as THREE from 'three';
-import { smoothstep } from '../../shared/gfx/core.js';
 import { weather } from './surface.js';
 
 const _c = new THREE.Color();

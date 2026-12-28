@@ -19,6 +19,8 @@ const THEMES = {
     ending: { base: 196, mode: [0, 2, 4, 7, 9], tempo: 0.48, filter: 900, drone: 98 }
 };
 
+const STAR_STEPS = [0, 3, 5, 8, 10, 12, 15, 17, 20, 22, 24];
+
 export class AudioManager {
     constructor() {
         this.ctx = null;
@@ -209,10 +211,20 @@ export class AudioManager {
             case 'arrow': this.noise(0.08, 0.05); this.tone(1400, 0.08, 'triangle', 0.04); break;
             case 'impact': this.noise(0.15, 0.08); this.tone(110, 0.15, 'sine', 0.08); break;
             case 'wave': this.noise(0.8, 0.05, 'ambient'); break;
+            case 'heart': this.tone(660, 0.16, 'sine', 0.09); this.tone(990, 0.3, 'sine', 0.06); break;
+            case 'barrel': this.noise(0.09, 0.09); this.tone(170, 0.14, 'triangle', 0.1); break;
+            case 'teco': this.tone(1150, 0.09, 'triangle', 0.05); this.tone(1600, 0.12, 'triangle', 0.04); break;
             case 'snore': this.tone(90, 0.5, 'sine', 0.04, 'dialogue'); break;
             case 'speech': this.tone(180 + Math.random() * 80, 0.08, 'triangle', 0.03, 'dialogue'); break;
             default: this.tone(440, 0.1, 'sine', 0.05);
         }
+    }
+
+    /** Estrelas em sequência sobem a escala pentatônica (dó maior, a partir de 659 Hz). */
+    star(combo) {
+        const f = 659 * 2 ** (STAR_STEPS[Math.min(combo, STAR_STEPS.length - 1)] / 12);
+        this.tone(f, 0.22, 'sine', 0.07);
+        this.tone(f * 2, 0.16, 'triangle', 0.025);
     }
 
     footstep(crouch, stage, sprinting) {

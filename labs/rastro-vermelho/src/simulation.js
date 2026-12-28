@@ -45,84 +45,137 @@ export function biomeAt(x, z) {
     if (z > 880) return 'Fronteira do Norte';
     return z > 420 ? 'Vale da Esperança' : 'Pradaria Dourada';
 }
+/** Obstáculos baixos atravessados na trilha: [z, tipo]. Ficam a mais de 40 m das emboscadas. */
+export const JUMPS = [[82, 'log'], [120, 'fence'], [212, 'log'], [256, 'fence'], [294, 'log'], [392, 'log'], [436, 'fence'], [482, 'log'], [580, 'log'], [626, 'fence'], [668, 'log'], [700, 'log'], [796, 'fence'], [842, 'log'], [886, 'fence'], [930, 'log']]
+    .map(([z, kind]) => ({ z, kind, x: roadX(z), yaw: Math.atan2(roadX(z + 1) - roadX(z - 1), 2), half: kind === 'log' ? 2.6 : 2.3, height: kind === 'log' ? 0.6 : 0.95 }));
 export function freshPlayer() {
-    return { x: roadX(24), z: 20, yaw: 0, yawRate: 0, speed: 0, distance: 0, stamina: 100, health: 100, focus: 100, ammo: 6, reload: 0, cooldown: 0, cruise: false, tired: false, money: 0, kills: 0, phase: 0 };
+    return { x: roadX(24), z: 20, yaw: 0, yawRate: 0, speed: 0, hop: 0, vy: 0, air: false, sprinting: false, distance: 0, stamina: 100, health: 100, focus: 100, ammo: 6, reload: 0, cooldown: 0, cruise: false, tired: false, money: 0, kills: 0, phase: 0 };
 }
-/** Montaria — física por andaduras (cavalo de sela ~500 kg com cavaleiro). Unidades: m, s, rad.
+/** Montaria — cavalo de lida com resposta de jogo. Unidades: m, s, rad.
  *
- * Andaduras de referência (m/s): passo 1,7 · trote 4 · galope curto 7 · galope 11 · disparada 14
- *   (≈ 6 · 14 · 25 · 40 · 50 km/h). Um puro-sangue de corrida chega a ~17 m/s sem carga; um
- *   cavalo de lida com cavaleiro e alforjes sustenta 11–14 m/s por pouco tempo.
- * Alvo de velocidade: v* = galope × rédea (analógico proporcional) ou disparada com espora;
- *   marcha automática = 6,5 m/s; rédea para trás freia e, quase parado, recua a 0,8 m/s.
- * Aceleração limitada por potência: a ≤ min(A₀, (P/m)/v) com A₀ = 3 m/s² e P/m = 18 W/kg
- *   → 0→40 km/h em ~5 s e 40→50 km/h em ~2,5 s. Rédea para trás: −5,5 m/s²; soltar: −3 m/s².
- * Rampa: na subida a aceleração perde g·sinθ·0,5 (mínimo 0,25 m/s², o cavalo nunca escorrega
- *   para trás) e o alvo cai 60 % por unidade de inclinação (piso de 35 %).
- * Curva: ω* = rédea × min(ω₀, a_lat/|v|), ω₀ = 1,4 rad/s (pivô sobre os posteriores) e
- *   a_lat = 5,5 m/s² (~0,56 g). A guinada tem inércia (τ = 0,15 s) e curvar forte custa
- *   velocidade (perda = 0,08·|ω|·v por segundo).
- * Colisão: círculos (raio + 0,65 m). O cavalo é empurrado para fora, desvia sozinho para a
- *   tangente (cavalo não se joga contra pedra) e perde velocidade conforme o ângulo de choque:
- *   de frente freia 12 m/s². `impact` (0–1) informa o choque para câmera e som.
+ * RÉDEA (reins): a direção apontada vale em relação à câmera, que segue o cavalo. Apontar para o
+ *   lado vira e segue naquele rumo; para trás (±25°) freia e, parado, recua. Rédea reta mantém o
+ *   rumo do próprio cavalo, então um toque curto na lateral corrige a direção sem voltar depois.
+ *   Entre 0° e 45° o desvio cresce com o quadrado do ângulo: o polegar trêmulo não faz zigue-zague.
+ * Andaduras (m/s): passo 1,7 · trote 4 · galope curto 8 · galope 12 · disparada 17
+ *   (≈ 6 · 14 · 29 · 43 · 61 km/h; um puro-sangue sem carga chega a ~70 km/h).
+ * Aceleração por potência: a ≤ min(8, 66/v) → parado a galope em ~1,8 s. Freio 15 m/s², solto 7,5.
+ *   Valores acima dos de um cavalo real, de propósito: a resposta vem antes da inércia.
+ *   Esporar soma um arranque instantâneo de 2,5 m/s, inclusive parado.
+ * Rampa: subida tira até 45 % do alvo e parte da aceleração; descida devolve até 12 %.
+ * Curva: ω persegue o erro de rumo (7/s), limitado por min(3,4 rad/s, 18/|v|) e com inércia
+ *   τ = 0,09 s. Curva fechada (> 35°) baixa o alvo em até 50 % para o cavalo girar no lugar certo.
+ * Salto: v₀ = 7 m/s, g = 17 m/s² → 0,82 s no ar e 1,44 m de altura, medidos a partir do chão sob o
+ *   cavalo: ladeira acima ou abaixo, o alcance é o mesmo. No ar não há tração e a rédea
+ *   vale 35 %. Obstáculo com `height` menor que o vão livre é transposto. O cavalo salta SOZINHO
+ *   quando há um obstáculo baixo no caminho (0,36 s antes) e o cavaleiro está tocando adiante.
+ * Desvio: a mais de 3 m/s ele contorna árvores e pedras à frente (até 0,7 rad, horizonte de 0,8 s).
+ * Colisão: círculos (raio + 0,65 m) com deslize pela tangente; de frente freia 9 m/s².
+ *   `impact` (0–1) informa o choque para câmera e som.
+ * Fôlego: −15/s em disparada, +16/s abaixo de 5 m/s, +7/s a galope, +10 por obstáculo saltado.
+ *   Exaustão com histerese: a espora volta com 25 %.
  * Passo fixo interno ≤ 1/60 s, então o resultado não muda com a taxa de quadros.
- * Vigor do cavalo: −17/s em disparada, +10/s abaixo de 5 m/s, +5/s até 10 m/s, −1/s a galope.
- * Exaustão com histerese: a espora só volta a funcionar com 28 % de vigor.
  */
-export const HORSE = { walk: 1.7, trot: 4, canter: 7, gallop: 11, sprint: 14, cruise: 6.5, back: 0.8, accel: 3, power: 18, brake: 5.5, coast: 3, yawRate: 1.4, lateral: 5.5, yawTau: 0.15, radius: 0.65 };
-const STEP = 1 / 60;
+export const HORSE = { gallop: 12, sprint: 17, cruise: 9, back: 1.6, accel: 8, power: 66, brake: 15, coast: 7.5, yawRate: 3.4, lateral: 18, yawTau: 0.09, radius: 0.65, jump: 7, gravity: 17, leap: 6.5, surge: 2.5 };
+const STEP = 1 / 60, LOW = 1.05;
+/** Rédea (x = direita, z = frente, na tela) → intenção de montaria. `looking`: o jogador está girando a câmera. */
+export function reins(x, z, yaw, view, looking = false) {
+    const drive = Math.min(1, Math.hypot(x, z));
+    if (drive < 0.12) return { heading: null, drive: 0, brake: 0 };
+    const angle = Math.atan2(x, z), size = Math.abs(angle);
+    if (size > 2.7) return { heading: null, drive: 0, brake: drive };
+    const offset = size < Math.PI / 4 ? angle * size / (Math.PI / 4) : angle;
+    return { heading: yaw + angleDelta(yaw, view) * (looking ? 1 : clamp(size / 0.5, 0, 1)) + offset, drive, brake: 0 };
+}
+/** Marcha automática: rumo que acompanha a estrada até o destino, ou null na chegada. */
+export function trailHeading(p, target) {
+    const gap = target.z - p.z, near = Math.hypot(target.x - p.x, gap);
+    if (near < 10) return null;
+    if (near < 24) return Math.atan2(target.x - p.x, gap);
+    const z = p.z + Math.sign(gap) * Math.min(16, Math.abs(gap));
+    return Math.atan2(roadX(z) - p.x, z - p.z);
+}
+/** Lê os obstáculos à frente: `low` pede salto, `turn` é o desvio (rad) para contornar os altos. */
+function scout(p, colliders) {
+    const sy = Math.sin(p.yaw), cy = Math.cos(p.yaw), v = Math.max(p.speed, 1), out = { low: false, turn: 0 };
+    let nearest = Infinity;
+    for (let i = 0; i < colliders.length; i++) {
+        const o = colliders[i], dx = o.x - p.x, dz = o.z - p.z, ahead = dx * sy + dz * cy;
+        if (ahead <= 0 || o.radius > 8) continue;
+        const side = dx * cy - dz * sy, r = o.radius + HORSE.radius;
+        if (o.height < LOW) { if (Math.abs(side) < r && ahead < r + v * 0.36) out.low = true; continue; }
+        const clear = r + 0.35 - Math.abs(side);
+        if (clear <= 0 || ahead > r + v * 0.8 || ahead > nearest) continue;
+        nearest = ahead;
+        out.turn = -(Math.sign(side) || 1) * Math.min(0.7, Math.atan2(clear, Math.max(ahead - r * 0.5, 0.6)));
+    }
+    return out;
+}
+/** input: { heading, drive, brake, sprint, jump }. Devolve os eventos do passo para câmera, som e poeira. */
 export function stepRiding(p, input, dt, colliders = []) {
-    const throttle = clamp(input.throttle, -1, 1), steer = clamp(input.steer, -1, 1);
+    const drive = input.sprint && !input.brake ? Math.max(input.drive || 0, 1) : clamp(input.drive || 0, 0, 1), brake = clamp(input.brake || 0, 0, 1);
     if (p.stamina <= 1) p.tired = true;
-    if (p.stamina >= 28) p.tired = false;
-    const sprint = input.sprint && !p.tired && throttle >= 0;
-    const result = { obstacle: false, grade: 0, impact: 0 };
+    if (p.stamina >= 25) p.tired = false;
+    const sprint = !!input.sprint && !p.tired && !brake;
+    const result = { obstacle: false, grade: 0, impact: 0, jumped: false, landed: 0, cleared: false, surged: false, skid: 0 };
     if (!Number.isFinite(p.yawRate)) p.yawRate = 0;
-    const steps = Math.max(1, Math.ceil(dt / STEP - 1e-6)), h = dt / steps;
+    if (dt > 0 && sprint && !p.sprinting && !p.air) { p.speed = Math.min(HORSE.sprint, p.speed + HORSE.surge); result.surged = true; }
+    if (dt > 0) p.sprinting = sprint;
+    const steps = dt > 0 ? Math.max(1, Math.ceil(dt / STEP - 1e-6)) : 0, h = steps ? dt / steps : 0;
     for (let i = 0; i < steps; i++) {
         const sy = Math.sin(p.yaw), cy = Math.cos(p.yaw), y = terrainHeight(p.x, p.z);
         const grade = (terrainHeight(p.x + sy * 2, p.z + cy * 2) - y) / 2, sinT = grade / Math.sqrt(1 + grade * grade);
         result.grade = grade;
-        // velocidade-alvo pela rédea; recuar só quando quase parado
-        let target = throttle < -0.1 ? (p.speed < 0.3 ? -HORSE.back * -throttle : 0)
-            : sprint ? HORSE.sprint : throttle > 0.1 ? HORSE.gallop * throttle : p.cruise ? HORSE.cruise : 0;
-        if (target > 0) target *= clamp(1 - Math.max(0, grade) * 0.6, 0.35, 1);
-        const error = target - p.speed;
-        let a;
-        if (error >= 0) a = Math.min(error * 2.5, Math.max(0.25, Math.min(HORSE.accel, HORSE.power / Math.max(Math.abs(p.speed), 1)) - 9.81 * Math.max(0, sinT) * 0.5));
-        else a = Math.max(error * 2.5, -(throttle < -0.1 ? HORSE.brake : HORSE.coast));
-        p.speed += a * h;
-        if (Math.abs(p.speed) < 0.04 && Math.abs(target) < 0.04) p.speed = 0;
-        // guinada com inércia, limitada pela aderência lateral
-        const v = Math.abs(p.speed);
-        const yawTarget = steer * Math.min(HORSE.yawRate, HORSE.lateral / Math.max(v, 0.1)) * (p.speed < 0 ? -1 : 1);
-        p.yawRate += (yawTarget - p.yawRate) * (1 - Math.exp(-h / HORSE.yawTau));
+        const ahead = drive > 0.3 && !p.air ? scout(p, colliders) : null;
+        if (!p.air && ((input.jump && i === 0) || ahead?.low)) {
+            p.air = true; p.vy = HORSE.jump; p.hop = 0; result.jumped = true;
+            if (drive > 0.3) p.speed = Math.max(p.speed, HORSE.leap);
+        }
+        // guinada: persegue o rumo pedido, limitada pela aderência lateral
+        const v = Math.abs(p.speed), limit = Math.min(HORSE.yawRate, HORSE.lateral / Math.max(v, 0.1)) * (p.air ? 0.35 : 1);
+        const error = input.heading == null || brake ? 0 : angleDelta(p.yaw, input.heading + (v > 3 && ahead ? ahead.turn : 0));
+        p.yawRate += (clamp(error * 7, -limit, limit) - p.yawRate) * (1 - Math.exp(-h / HORSE.yawTau));
         p.yaw += p.yawRate * h;
-        if (v > 4) p.speed -= Math.sign(p.speed) * 0.08 * Math.abs(p.yawRate) * v * h;
+        if (!p.air) {
+            let target = brake ? (p.speed < 0.3 ? -HORSE.back * brake : 0) : sprint ? HORSE.sprint : HORSE.gallop * drive;
+            if (target > 0) target *= clamp(grade > 0 ? 1 - grade * 0.35 : 1 - grade * 0.3, 0.55, 1.12) * (1 - 0.5 * clamp((Math.abs(error) - 0.6) / 1.4, 0, 1));
+            const gap = target - p.speed;
+            if (gap >= 0) p.speed += Math.min(gap * 5, Math.max(1.5, Math.min(HORSE.accel, HORSE.power / Math.max(v, 1)) - 9.81 * Math.max(0, sinT) * 0.3)) * h;
+            else p.speed += Math.max(gap * 6, -(brake ? HORSE.brake : HORSE.coast)) * h;
+            if (brake && p.speed > 4) result.skid = Math.max(result.skid, clamp(p.speed / HORSE.gallop, 0, 1));
+            if (Math.abs(p.speed) < 0.04 && Math.abs(target) < 0.04) p.speed = 0;
+        }
         // movimento + colisão com deslize
         const vx = Math.sin(p.yaw) * p.speed, vz = Math.cos(p.yaw) * p.speed;
         let nx = p.x + vx * h, nz = p.z + vz * h, hit = false;
         for (let k = 0; k < colliders.length; k++) {
             const o = colliders[k], dx = nx - o.x, dz = nz - o.z, r = o.radius + HORSE.radius, d2 = dx * dx + dz * dz;
             if (d2 >= r * r) continue;
+            if (o.height < p.hop + 0.15) { p.over = true; continue; }
             hit = true;
             const d = Math.sqrt(d2) || 1e-3, ux = dx / d, uz = dz / d, vn = vx * ux + vz * uz;
             nx = o.x + ux * r; nz = o.z + uz * r;
-            if (vn < 0 && Math.abs(p.speed) > 1e-3) {
-                const head = clamp(-vn / Math.abs(p.speed), 0, 1);
-                result.impact = Math.max(result.impact, head * clamp(Math.abs(p.speed) / HORSE.gallop, 0, 1));
-                p.speed -= Math.sign(p.speed) * Math.min(Math.abs(p.speed), 12 * head * h);
-                // desvio instintivo para o lado da tangente mais próxima do rumo atual
-                const side = (vx * uz - vz * ux) > 0 ? -1 : 1;
-                p.yaw += side * 2 * head * h;
+            if (vn < 0 && v > 1e-3) {
+                const head = clamp(-vn / Math.max(v, 1e-3), 0, 1);
+                result.impact = Math.max(result.impact, head * clamp(v / HORSE.gallop, 0, 1));
+                p.speed -= Math.sign(p.speed) * Math.min(Math.abs(p.speed), 9 * head * h);
             }
         }
         result.obstacle = result.obstacle || hit;
-        const steep = Math.abs(terrainHeight(nx, nz) - y) > Math.max(0.6, Math.abs(p.speed) * h * 0.9);
-        if (steep) { p.speed -= p.speed * (1 - Math.exp(-16 * h)); result.obstacle = true; }
-        else { p.distance += Math.hypot(nx - p.x, nz - p.z); p.x = nx; p.z = nz; }
+        const ground = terrainHeight(nx, nz);
+        if (!p.air && Math.abs(ground - y) > Math.max(0.6, v * h * 0.9)) { p.speed -= p.speed * (1 - Math.exp(-16 * h)); result.obstacle = true; }
+        else {
+            p.distance += Math.hypot(nx - p.x, nz - p.z); p.x = nx; p.z = nz;
+            if (p.air) {
+                p.vy -= HORSE.gravity * h; p.hop += p.vy * h;
+                if (p.hop <= 0 && p.vy < 0) {
+                    result.landed = clamp(-p.vy / 9, 0.3, 1); p.air = false; p.hop = 0; p.vy = 0;
+                    if (p.over) { result.cleared = true; p.over = false; p.stamina = Math.min(100, p.stamina + 10); }
+                } else p.hop = Math.max(0, p.hop);
+            }
+        }
         const speed = Math.abs(p.speed);
-        p.stamina = clamp(p.stamina + (sprint && speed > 10 ? -17 : speed < 5 ? 10 : speed < 10 ? 5 : -1) * h, 0, 100);
+        p.stamina = clamp(p.stamina + (sprint && speed > 10 ? -15 : speed < 5 ? 16 : 7) * h, 0, 100);
         p.phase += speed * h;
     }
     p.cooldown = Math.max(0, p.cooldown - dt);

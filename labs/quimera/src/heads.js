@@ -101,7 +101,22 @@ function tricorn(B, K) {
     const band = ring((a) => [Math.sin(a) * (rc + 0.003), 0.176, Math.cos(a) * (rc + 0.003) * zc], 0.0045, 40, { sx: 2.4 });
     // brinco de argola na orelha esquerda
     const hoop = xf(ring((a) => [0, Math.sin(a) * 0.014, Math.cos(a) * 0.014], 0.0022, 20), { p: [0.083, 0.072, 0.004] });
+    // tapa-olho: concha sobre o olho direito e tira que sobe na diagonal até sumir sob a aba
+    const patch = surface(14, 10, (u, v, p) => {
+        const s = (u - 0.5) * 2;
+        const t = (v - 0.5) * 2;
+        const w = Math.sqrt(Math.max(0, 1 - 0.55 * t * t));
+        const rim = Math.max(Math.abs(s), Math.abs(t));
+        p.set(-0.032 + s * 0.0215 * w, 0.119 - t * 0.0175, 0.0995 + 0.0075 * (1 - rim * rim) - 0.12 * Math.max(0, -s * 0.0215 * w));
+    });
+    const strap = (pts) => tube(pts.map(([a, y]) => {
+        skullPoint(_p, a, y, 0.0035);
+        return [_p.x, _p.y, _p.z];
+    }), 0.0021, { segs: 8, sx: 2 });
+    const eyepatch = mesh([patch, strap([[-0.16, 0.134], [0.15, 0.147], [0.5, 0.158], [0.9, 0.166]]), strap([[-0.52, 0.12], [-0.85, 0.127], [-1.2, 0.135], [-1.6, 0.142]])],
+        B.leather(0x17141a, { roughness: 0.6 }));
     const g = group(
+        eyepatch,
         pivot(group(mesh(hat, B.leather(0x1b1a1f, { roughness: 0.72 })), mesh([trim, band], B.metal(K.accent, 0.3))), [0, 0.17, 0], [-0.07, 0, 0.03]),
         mesh(hoop, B.metal(K.accent, 0.22), { shadow: false })
     );
@@ -601,7 +616,7 @@ function glasses(B, K) {
 // ---------------------------------------------------------------------------
 export const HEADS = {
     pirate: {
-        hero: { hair: 0x17120e, hairStyle: 'long', beard: 'full', brows: 1.4, hat: 'bandana', hatColor: 0x8e1c26, eyepatch: true, face: { ...FACE_M, jaw: 1.08, brow: 1.3 } },
+        hero: { hair: 0x17120e, hairStyle: 'long', beard: 'full', brows: 1.4, hat: 'bandana', hatColor: 0x8e1c26, face: { ...FACE_M, jaw: 1.08, brow: 1.3 } },
         gear: tricorn
     },
     sailor: {
@@ -653,7 +668,7 @@ export const HEADS = {
         gear: kabuto
     },
     scientist: {
-        hero: { age: 'elder', hair: 0xdcd9d2, hairStyle: 'wild', beard: 'mustache', brows: 1.5, face: { ...FACE_M, nose: 1.1, cheek: 1.1, lips: 0.9, brow: 1.1 } },
+        hero: { age: 'elder', hair: 0xdcd9d2, hairStyle: 'balding', beard: 'mustache', brows: 1.5, face: { ...FACE_M, nose: 1.1, cheek: 1.1, lips: 0.9, brow: 1.1 } },
         gear: glasses
     }
 };

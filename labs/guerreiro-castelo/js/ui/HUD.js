@@ -3,7 +3,32 @@
  * Vida em corações com meio-coração (defesa tira 0,35; flecha no convés 0,5): cada
  * coração mostra a fração que resta, arredondada a meio. Golpe recebido: flash vermelho
  * nas bordas da tela (desligado com prefers-reduced-motion, fica só o tremor reduzido).
+ *
+ * Botão de ação: um só, com o desenho e a palavra do que vai acontecer agora (Game.context).
+ * No toque é o botão grande da direita; com mouse, o aviso no centro, que também é clicável.
+ * `body[data-control]` diz à folha de estilo quais controles mostrar: walk, helm ou none.
  */
+
+/** Rótulo da interação → [ícone, palavra curta]. */
+const ACTIONS = {
+    'Conversar': ['talk', 'Falar'],
+    'Conversar com Camila': ['talk', 'Falar'],
+    'Observar o horizonte': ['eye', 'Olhar'],
+    'Verificar o leme': ['helm', 'Leme'],
+    'Assumir o leme': ['helm', 'Leme'],
+    'Interagir com Teco': ['monkey', 'Teco'],
+    'Mandar Teco': ['monkey', 'Teco'],
+    'Pedir ajuda a Teco': ['monkey', 'Teco'],
+    'Pegar chaves': ['key', 'Pegar'],
+    'Usar chave': ['key', 'Abrir'],
+    'Abrir': ['door', 'Abrir'],
+    'Portão (protegido)': ['door', 'Portão'],
+    'Soltar amarra': ['rope', 'Soltar'],
+    'Levantar a vela': ['sail', 'Vela'],
+    'Não tocar no vaso': ['hand', 'Vaso']
+};
+const SWORD = ['sword', 'Espada'];
+const PRAISE = ['Muito bem!', 'Isso aí!', 'Você conseguiu!', 'Boa!', 'Que coragem!'];
 
 export class HUD {
     constructor(game) {
@@ -13,6 +38,11 @@ export class HUD {
             hearts: document.getElementById('hearts'),
             objective: document.getElementById('objective'),
             prompt: document.getElementById('prompt'),
+            action: document.getElementById('btnAction'),
+            stars: document.getElementById('starCount'),
+            praise: document.getElementById('praise'),
+            skip: document.getElementById('btnSkip'),
+            marker: document.getElementById('objMarker'),
             dialogue: document.getElementById('dialogue'),
             speaker: document.getElementById('speaker'),
             line: document.getElementById('line'),
@@ -36,6 +66,33 @@ export class HUD {
         this._chapterT = 0;
         this.isTouch = Boolean(window.matchMedia?.('(pointer: coarse)').matches);
         this.lastHp = -1;
+        this._context = '';
+        this._stealth = '';
+        this._control = '';
+        this._praiseI = 0;
+
+        /* Responde já no encostar: criança segura o dedo, e toque longo não gera click no celular.
+           O click sem ponteiro (detail 0) é o do teclado. */
+        const press = (el, fn) => {
+            el?.addEventListener('pointerdown', fn);
+            el?.addEventListener('click', (e) => e.detail === 0 && fn());
+        };
+        /* sem roubar o foco: Espaço continua sendo tecla de jogo */
+        this.el.prompt?.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            game.input.action = true;
+        });
+        const guide = document.getElementById('btnObjective');
+        press(guide, (e) => {
+            e?.preventDefault();
+            guide.blur();
+            if (game.running && !game.paused && !game.cutscenes.blocking && !game.dialogue.blocking) game.guide.go();
+        });
+        press(this.el.skip, (e) => {
+            e?.preventDefault();
+            this.el.skip.blur();
+            game.skipScene();
+        });
     }
 
     show() {
@@ -46,6 +103,8 @@ export class HUD {
     hide() {
         if (this.el.hud) this.el.hud.hidden = true;
         delete document.body.dataset.playing;
+        delete document.body.dataset.control;
+        this._control = '';
     }
 
     setLoading(p, text) {
@@ -72,7 +131,7 @@ export class HUD {
         while (this._hearts.length < max) {
             const s = document.createElement('span');
             s.className = 'heart';
-            s.textContent = '❤';
+            s.textContent = '❤\uFE0E';
             box.appendChild(s);
             this._hearts.push(s);
         }
@@ -110,15 +169,69 @@ export class HUD {
         }
     }
 
-    setInteractPrompt(item) {
-        if (!this.el.prompt) return;
-        if (!item) {
-            this.el.prompt.hidden = true;
-            return;
+    /** O que o botão de ação faz agora (Game.context). Só mexe na página quando muda. */
+    setContext({ kind, item }) {
+        const easy = this.game.mode.easy;
+        const key = `${kind}:${item?.interactionLabel || ''}:${easy}`;
+        if (key === this._context) return;
+        this._context = key;
+        const [icon, word] = kind === 'use' ? ACTIONS[item.interactionLabel] || ['hand', 'Usar'] : SWORD;
+        const { action, prompt } = this.el;
+        if (action) {
+            action.dataset.kind = kind;
+            action.querySelector('use').setAttribute('href', `#i-${icon}`);
+            action.querySelector('span').textContent = word;
+            action.setAttribute('aria-label', item?.interactionLabel || 'Golpe de espada');
         }
-        this.el.prompt.hidden = false;
-        const key = this.isTouch ? 'Botão E' : '<kbd>E</kbd>';
-        this.el.prompt.innerHTML = `${key} ${item.interactionLabel || 'Interagir'}`;
+        if (!prompt) return;
+        prompt.hidden = kind === 'idle' || (kind !== 'use' && !easy);
+        prompt.querySelector('use').setAttribute('href', `#i-${icon}`);
+        prompt.querySelector('span').textContent = kind === 'use' ? item.interactionLabel : 'Golpe de espada';
+        prompt.querySelector('kbd').textContent = easy ? 'Espaço' : 'E';
+    }
+
+    /** Seta do leme que pisca: −1, 1 ou 0 (nenhuma). */
+    helmHint(side) {
+        if (side === this._helm) return;
+        this._helm = side;
+        for (const btn of document.querySelectorAll('[data-steer]')) btn.classList.toggle('is-hint', Number(btn.dataset.steer) === side);
+    }
+
+    setStars(n) {
+        const el = this.el.stars;
+        if (!el || el.textContent === String(n)) return;
+        el.textContent = n;
+        const box = el.parentElement;
+        box.classList.remove('is-bump');
+        void box.offsetWidth;
+        box.classList.add('is-bump');
+    }
+
+    /** Elogio grande no meio da tela. */
+    praise(text) {
+        const el = this.el.praise;
+        if (!el) return;
+        el.textContent = text || PRAISE[this._praiseI++ % PRAISE.length];
+        el.classList.remove('is-on');
+        void el.offsetWidth;
+        el.classList.add('is-on');
+    }
+
+    /** Criança parada: o marcador e o objetivo pulam e a voz repete o que fazer. */
+    nudge() {
+        for (const el of [this.el.marker, document.getElementById('btnObjective')]) {
+            if (!el) continue;
+            el.classList.remove('is-nudge');
+            void el.offsetWidth;
+            el.classList.add('is-nudge');
+        }
+        this.game.narrator.say(null, this.game.quests.current.text);
+    }
+
+    /** Dica curta conforme o modo e o aparelho. No Fácil só aparece se houver texto próprio. */
+    hint({ easy, touch, desk }, seconds) {
+        const text = this.game.mode.easy ? easy : this.isTouch ? touch : desk;
+        if (text) this.showToast(text, seconds);
     }
 
     setDialogue(line) {
@@ -134,6 +247,11 @@ export class HUD {
 
     showStealth(on, amount = 0) {
         if (!this.el.stealth) return;
+        /* no Fácil a barra só aparece quando alguém desconfia */
+        if (this.game.mode.easy && amount < 0.12) on = false;
+        const key = `${on}:${Math.round(amount * 100)}`;
+        if (key === this._stealth) return;
+        this._stealth = key;
         this.el.stealth.hidden = !on;
         if (this.el.stealthFill) this.el.stealthFill.style.width = `${Math.round(amount * 100)}%`;
         this.el.stealth.dataset.danger = amount > 0.65 ? 'true' : 'false';
@@ -208,6 +326,16 @@ export class HUD {
         if (this.game && this.game.player) {
             this.setHealth(this.game.player.health, this.game.player.maxHealth);
         }
+
+        const g = this.game;
+        const scene = g.cutscenes.blocking || g.dialogue.blocking;
+        const mode = g.player.controller.mode;
+        const control = scene || mode === 'locked' ? 'none' : mode;
+        if (control !== this._control) {
+            this._control = control;
+            document.body.dataset.control = control;
+        }
+        if (this.el.skip && this.el.skip.hidden === scene) this.el.skip.hidden = !scene;
 
         this._fpsT = (this._fpsT || 0) + dt;
         if (this.debug && this._fpsT > 0.5 && this.game.stage) {

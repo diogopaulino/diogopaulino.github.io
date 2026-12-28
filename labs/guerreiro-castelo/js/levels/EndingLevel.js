@@ -4,7 +4,7 @@
 
 import * as THREE from 'three';
 import { Level } from './Level.js?v=50';
-import { buildShip, updateShip, SHIP_MARKS, deckY } from '../world/Ship.js?v=50';
+import { buildShip, updateShip, SHIP_MARKS, deckY } from '../world/Ship.js?v=60';
 import { makeFriend } from '../characters/cast.js?v=50';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -52,7 +52,7 @@ export class EndingLevel extends Level {
         g.ocean.setMode('calm');
         g.ocean.visible = true;
         g.cameraRig.setWorld(g.collision, this.ship, false);
-        g.hud.showObjective('Você escapou');
+        g.hud.showObjective('Você escapou!');
 
         // câmera em coordenadas de mundo: o grupo está girado −1,25 rad (proa ≈ oeste)
         const w = (x, yy, z) => this.group.localToWorld(V(x, yy, z));

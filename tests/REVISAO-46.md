@@ -115,7 +115,7 @@ Verifiquei as seis cenas, pausa, meteoro, toque no lago e ajuste de brilho. Cada
 |---|---|
 | [![Aurora Flow antes](../.github/comparativos/revisao-46/aurora-flow-antes.webp)](../.github/comparativos/revisao-46/aurora-flow-antes.webp) | [![Aurora Flow depois](../.github/comparativos/revisao-46/aurora-flow-depois.webp)](../.github/comparativos/revisao-46/aurora-flow-depois.webp) |
 
-### [Gravity](../labs/gravity/)
+### Gravity (hoje no [Helios](../labs/helios/))
 
 Faixa de poeira interestelar, granulação solar, disco de acreção com arcos, guias orbitais e projeção esférica dos mapas da NASA e do Solar System Scope ao ampliar.
 
@@ -125,7 +125,7 @@ Testei pausa, passo, seletor de corpos, acompanhamento, aproximação, retorno a
 |---|---|
 | [![Gravity antes](../.github/comparativos/revisao-46/gravity-antes.webp)](../.github/comparativos/revisao-46/gravity-antes.webp) | [![Gravity depois](../.github/comparativos/revisao-46/gravity-depois.webp)](../.github/comparativos/revisao-46/gravity-depois.webp) |
 
-### [Orbis](../labs/orbis/)
+### Orbis (hoje no [Helios](../labs/helios/))
 
 Fotosfera e faixa de poeira galáctica, imagens planetárias sob demanda com correção de cor, miniaturas, diagrama orbital em tempo simulado e luas marcianas do Blender.
 
@@ -271,16 +271,6 @@ Pausa mostra percurso e coletas. O resultado inclui o percentual de itens e o re
 | Antes | Depois |
 |---|---|
 | [![Jungle Run antes](../.github/comparativos/revisao-46/jungle-run-antes.webp)](../.github/comparativos/revisao-46/jungle-run-antes.webp) | [![Jungle Run depois](../.github/comparativos/revisao-46/jungle-run-depois.webp)](../.github/comparativos/revisao-46/jungle-run-depois.webp) |
-
-### [Kong Kong](../labs/kong-kong/)
-
-Paredões com cachoeiras, folhagem, cristais nas cavernas, mapa costeiro com árvores e painéis de madeira. As camadas de cenário são reaproveitadas durante a fase.
-
-O mapa indica as fases concluídas. A pausa mostra o objetivo local, letras, vidas e bananas. Testei seleção, toque simultâneo, rolamento e descida pelas plataformas.
-
-| Antes | Depois |
-|---|---|
-| [![Kong Kong antes](../.github/comparativos/revisao-46/kong-kong-antes.webp)](../.github/comparativos/revisao-46/kong-kong-antes.webp) | [![Kong Kong depois](../.github/comparativos/revisao-46/kong-kong-depois.webp)](../.github/comparativos/revisao-46/kong-kong-depois.webp) |
 
 ### [Lunar Lander](../labs/lander/)
 
@@ -460,16 +450,6 @@ Testei soma e subtração decimal na memória, recuperação do resultado e pers
 |---|---|
 | [![Calculator antes](../.github/comparativos/revisao-46/calculator-antes.webp)](../.github/comparativos/revisao-46/calculator-antes.webp) | [![Calculator depois](../.github/comparativos/revisao-46/calculator-depois.webp)](../.github/comparativos/revisao-46/calculator-depois.webp) |
 
-### [Grão](../labs/grao/)
-
-Fotografia ilustrativa de espresso gerada para o painel, recipientes distintos e curva com a dose proposta.
-
-A simulação mostra o impacto previsto na hora de dormir antes do registro. Testei simular, registrar, desfazer e consultar a curva pelo teclado. O cálculo é uma estimativa.
-
-| Antes | Depois |
-|---|---|
-| [![Grão antes](../.github/comparativos/revisao-46/grao-antes.webp)](../.github/comparativos/revisao-46/grao-antes.webp) | [![Grão depois](../.github/comparativos/revisao-46/grao-depois.webp)](../.github/comparativos/revisao-46/grao-depois.webp) |
-
 ### [Pomodoro](../labs/pomodoro/)
 
 Ilustração gerada de um vale com névoa, relógio com ponteiro, tons por etapa e controle de som ambiente junto ao cronômetro.
@@ -541,4 +521,4 @@ export CHROME_TIMEOUT_MS=180000
 CHECK_RENDER=1 CHECK_IMAGES=1 node tests/playground-browser.mjs
 ```
 
-O prazo ampliado vale apenas para as respostas do Chromium em máquinas com renderização por CPU. Para testar um conjunto menor, passe os nomes das pastas, por exemplo `node tests/playground-browser.mjs orbis nina paint`.
+O prazo ampliado vale apenas para as respostas do Chromium em máquinas com renderização por CPU. Para testar um conjunto menor, passe os nomes das pastas, por exemplo `node tests/playground-browser.mjs helios nina paint`.

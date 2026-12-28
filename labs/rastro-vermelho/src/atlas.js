@@ -1,5 +1,5 @@
 /** Carta da fronteira. Norte à direita na carta dobrada, para cima na bússola. */
-import { LANDMARKS, terrainHeight, roadX, clamp } from './simulation.js?v=16';
+import { LANDMARKS, terrainHeight, roadX, clamp } from './simulation.js?v=17';
 
 // Interpola a interseção de cada curva de nível com as arestas da quadrícula.
 // Só recalcula o relevo da bússola ao atravessar o limite de uma folha.

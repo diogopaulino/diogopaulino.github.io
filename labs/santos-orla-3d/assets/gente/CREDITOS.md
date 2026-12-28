@@ -11,12 +11,12 @@ Library**, publicada pela Microsoft sob licença MIT.
 
 | id | avatar de origem | roupa |
 | --- | --- | --- |
-| `visitante` | Male_Adult_01 | polo listrada, bermuda cáqui, tênis |
+| `visitante` | Male_Adult_01 | polo alvinegra listrada, bermuda preta, chinelo branco |
 | `h1` | Male_Adult_16 | camiseta azul, jeans, tênis |
 | `h2` | Male_Adult_09 | camiseta preta, jeans, tênis |
 | `h3` | Male_Adult_12 | jaqueta jeans, camiseta branca, jeans, tênis |
 | `h4` | Male_Adult_14 | camisa cinza, calça cáqui, sapato |
-| `h5` | Sports_Male_01 | sunga, descalço |
+| `h5` | Sports_Male_01 | sunga preta com faixas brancas, descalço |
 | `h6` | Sports_Male_04 | regata azul, short branco, tênis de corrida |
 | `h7` | Sports_Male_03 | camisa de futebol alvinegra, calção, chuteira |
 | `m1` | Female_Adult_17 | camiseta verde, jeans claro, sapatilha |
@@ -56,6 +56,8 @@ triângulos) e a textura de cor reduzida a 512² em WebP.
 - Dois níveis de detalhe menores (≈ 2600 e ≈ 700 triângulos) foram gerados por decimação.
 - As texturas de corpo, cabeça e cabelo (2048² cada, TGA) foram reunidas num atlas e reduzidas
   a 1024² (visitante) ou 512² (multidão), em WebP.
+- O visitante foi repintado (listras alvinegras, bermuda preta com a onda do calçadão), trocou o tênis e as canelas pelas
+  pernas descalças do `h5` e ganhou um chinelo de borracha branca modelado por `conversor/santista.py`; a sunga do `h5` perdeu a marca.
 - Tudo foi gravado num formato binário próprio (`.bin`, descrito em `avatars.js`).
 
 O passo a passo e os scripts estão em `gente/conversor/`.

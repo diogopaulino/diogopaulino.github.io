@@ -8,37 +8,37 @@
     <meta name="theme-color" content="#4aa4ff">
     <title>Cúpola 64 — platformer 3D hiper-realista na ilha do vitral | Diogo Paulino</title>
     <meta name="description"
-        content="Platformer 3D hiper-realista em three.js: Nico, câmera orbital, pulo triplo e sete estrelas na Ilha da Cúpola.">
+        content="Platformer 3D em three.js: pulo triplo, quique na parede, canhão e sete estrelas guiadas por bússola na Ilha da Cúpola. Teclado, toque ou controle.">
     <link rel="canonical" href="https://diogopaulino.com.br/labs/cupola-64/">
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" type="image/svg+xml" href="/labs/marks/cupola-64.svg">
     <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/cupola-64.jpg">
-    <meta property="og:image:alt" content="Caminho entre moedas douradas até a porta da cúpula">
+    <meta property="og:image:alt" content="Nico salta entre deques flutuantes diante do castelo da cúpula">
     <meta property="og:image:width" content="1280">
     <meta property="og:image:height" content="800">
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
     <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/cupola-64.jpg">
-    <meta name="twitter:image:alt" content="Caminho entre moedas douradas até a porta da cúpula">
+    <meta name="twitter:image:alt" content="Nico salta entre deques flutuantes diante do castelo da cúpula">
 
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
     <meta property="og:url" content="https://diogopaulino.com.br/labs/cupola-64/">
     <meta property="og:title" content="Cúpola 64 — platformer 3D hiper-realista na ilha do vitral | Diogo Paulino">
     <meta property="og:description"
-        content="Ande, pule e colete estrelas numa ilha cinematográfica: câmera orbital, pulo triplo, canhão e o castelo pêssego. three.js.">
+        content="Escolha uma estrela, siga a bússola e suba com pulo triplo, quique na parede e canhão. O progresso fica salvo no aparelho.">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Cúpola 64 — platformer 3D hiper-realista na ilha do vitral | Diogo Paulino">
-    <meta name="twitter:description" content="Ande, pule e colete estrelas numa ilha cinematográfica: câmera orbital, pulo triplo, canhão e o castelo pêssego. three.js.">
+    <meta name="twitter:description" content="Escolha uma estrela, siga a bússola e suba com pulo triplo, quique na parede e canhão. O progresso fica salvo no aparelho.">
 
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <link rel="stylesheet" href="/assets/fonts/press-start-2p/font.css">
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=21">
-    <link rel="stylesheet" href="style.css?v=8">
+    <link rel="stylesheet" href="style.css?v=9">
     <link rel="stylesheet" href="../shared/world-menu.css?v=1">
     <link rel="stylesheet" href="../shared/storybook.css?v=1">
 
@@ -58,7 +58,7 @@
           "@type": "WebApplication",
           "name": "Cúpola 64",
           "url": "https://diogopaulino.com.br/labs/cupola-64/",
-          "description": "Platformer 3D hiper-realista em three.js: Nico, câmera orbital, pulo triplo e sete estrelas na Ilha da Cúpola.",
+          "description": "Platformer 3D em three.js: pulo triplo, quique na parede, canhão e sete estrelas guiadas por bússola na Ilha da Cúpola. Teclado, toque ou controle.",
           "applicationCategory": "GameApplication",
           "operatingSystem": "Any",
           "inLanguage": "pt-BR",
@@ -115,30 +115,40 @@
         </section>
 
         <div id="hud" class="hud" hidden>
-            <div class="hud-top">
-                <div class="panel lives-panel">
-                    <span class="hud-label">Nico</span>
-                    <strong id="livesValue" class="pixel">×4</strong>
+            <div class="guide">
+                <!-- Bússola: a seta gira para a próxima estrela (ou o próximo passo até ela), relativa à câmera. -->
+                <span id="guideArrow" class="guide-arrow" aria-hidden="true">➤</span>
+                <span class="guide-text">
+                    <strong id="questTag">Ilha da Cúpola</strong>
+                    <span id="objective">Siga a seta até a estrela.</span>
+                </span>
+                <span id="guideDist" class="guide-dist" aria-hidden="true">—</span>
+            </div>
+
+            <div class="tallies">
+                <div class="tally">
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 20C4 10 9 5 16 5s12 5 12 15z" fill="#ff6a4d" stroke="#102038" stroke-width="2"/><path d="M3 20h26c1 5-5 6-13 6S2 25 3 20z" fill="#e0523a" stroke="#102038" stroke-width="2"/><path d="m16 9 1.7 3.5 3.8.5-2.8 2.7.7 3.8-3.4-1.8-3.4 1.8.7-3.8-2.8-2.7 3.8-.5z" fill="#ffe14a"/></svg>
+                    <strong id="livesValue" aria-label="Vidas">5</strong>
                 </div>
-                <div class="panel star-panel">
-                    <span class="hud-label">Estrelas</span>
-                    <strong id="starValue" class="pixel gold">0/7</strong>
-                    <!-- Bússola: a seta gira para a próxima estrela (ou objetivo) relativa à câmera. -->
-                    <div class="guide" aria-hidden="true">
-                        <span id="guideArrow" class="guide-arrow">➤</span>
-                        <span id="guideDist" class="guide-dist">—</span>
-                    </div>
-                    <p id="questTag" class="quest">Ilha da Cúpola</p>
-                    <p id="objective" class="objective">Siga a seta até a estrela.</p>
+                <div class="tally">
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="m16 3 4 8.4 9.2 1.2-6.7 6.4 1.7 9.1L16 23.7l-8.2 4.4 1.7-9.1-6.7-6.4 9.2-1.2z" fill="#ffd93b" stroke="#102038" stroke-width="2" stroke-linejoin="round"/><path d="M13.5 14v4m5-4v4" stroke="#102038" stroke-width="2" stroke-linecap="round"/></svg>
+                    <strong id="starValue" aria-label="Estrelas">0</strong>
                 </div>
-                <div class="panel coin-panel">
-                    <span class="hud-label">Moedas</span>
-                    <strong id="coinValue" class="pixel gold">000</strong>
-                    <span class="hud-sub">Vermelhas <b id="redValue">0/8</b></span>
+                <div class="tally">
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" fill="#ffc533" stroke="#102038" stroke-width="2"/><path d="M16 10v12" stroke="#a86a08" stroke-width="3.4" stroke-linecap="round"/></svg>
+                    <strong id="coinValue" aria-label="Moedas">0</strong>
+                </div>
+                <div id="redTally" class="tally" hidden>
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" fill="#ff4b4b" stroke="#102038" stroke-width="2"/><path d="M16 10v12" stroke="#8c1010" stroke-width="3.4" stroke-linecap="round"/></svg>
+                    <strong id="redValue" aria-label="Moedas vermelhas">0/8</strong>
                 </div>
             </div>
 
-            <p id="message" class="message" role="status" aria-live="polite" data-show="false"></p>
+            <div class="hud-feed">
+                <div id="power" class="power" role="img" aria-label="Energia: 8 de 8" data-show="false"><b>8</b></div>
+                <p id="tip" class="tip" role="status" aria-live="polite" hidden></p>
+                <p id="message" class="message" role="status" aria-live="polite" data-show="false"></p>
+            </div>
 
             <div id="starGet" class="star-get" hidden data-show="false">
                 <span class="star-get-mark" aria-hidden="true">★</span>
@@ -154,15 +164,16 @@
             </div>
 
             <div id="touchControls" class="touch-controls" hidden>
-                <div id="moveStick" class="stick" aria-label="Andar">
-                    <i id="moveKnob"></i>
-                    <span>andar</span>
+                <div id="moveZone" class="move-zone" aria-label="Andar">
+                    <div id="moveStick" class="stick"><i id="moveKnob"></i></div>
                 </div>
                 <div class="touch-buttons">
-                    <button type="button" id="btnCamL" class="pad" aria-label="Girar câmera para a esquerda">↺</button>
-                    <button type="button" id="btnCamR" class="pad" aria-label="Girar câmera para a direita">↻</button>
-                    <button type="button" id="btnCrouch" class="pad" aria-label="Agachar">⤓</button>
-                    <button type="button" id="btnJump" class="pad pad-jump" aria-label="Pular">⤒</button>
+                    <button type="button" id="btnCenter" class="pad pad-c" aria-label="Câmera atrás de Nico">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h11v9H3zM14 11l6-3v9l-6-3"/></svg>
+                    </button>
+                    <button type="button" id="btnCrouch" class="pad pad-z" aria-label="Agachar"><b>Z</b><small>agacha</small></button>
+                    <button type="button" id="btnAction" class="pad pad-b" aria-label="Atacar"><b>B</b><small>ataca</small></button>
+                    <button type="button" id="btnJump" class="pad pad-a" aria-label="Pular"><b>A</b><small>pula</small></button>
                 </div>
             </div>
         </div>
@@ -184,33 +195,37 @@
                     <img class="story-art" src="landscape.svg" width="480" height="112" alt="">
                     <p class="eyebrow">A ilha das estrelas</p>
                     <h1>Cúpola <span>64</span></h1>
-                    <p class="lede">Salte pelas plataformas com Nico e encontre as sete estrelas. Na pausa, escolha qual delas seguir.</p>
+                    <p class="lede">Salte com Nico e traga as sete estrelas de volta ao vitral. Escolha qual buscar primeiro.</p>
+                    <div id="starRow" class="star-row" role="group" aria-label="Escolher estrela"></div>
+                    <p id="starPick" class="star-pick" aria-live="polite"></p>
                 </header>
 
                 <div class="menu-grid">
                     <details class="menu-section menu-disclosure">
                         <summary>Como jogar</summary>
                         <div class="keys keys--board">
-                            <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> ou setas: andar</span>
-                            <span><kbd>Espaço</kbd> pular · pule de novo ao tocar o chão para ir mais alto</span>
-                            <span>Para saltar longe, corra, segure <kbd>Shift</kbd> para agachar e pule logo em seguida.</span>
-                            <span>Encoste numa parede no meio do pulo para quicar e subir</span>
-                            <span><kbd>Q</kbd><kbd>E</kbd> ou arraste o mouse: girar a câmera</span>
-                            <span>Controle · A pula, B agacha, LB/RB giram e Start pausa</span>
-                            <span><kbd>Shift</kbd> agachar · <kbd>P</kbd> pausa · <kbd>M</kbd> som</span>
+                            <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> ou setas: correr</span>
+                            <span><kbd>Espaço</kbd> pula. Pule de novo ao pousar: o segundo e o terceiro sobem mais.</span>
+                            <span><kbd>J</kbd> dá soco parado, mergulha na corrida e chuta no ar.</span>
+                            <span><kbd>Shift</kbd> agacha. Parado, com pulo: salto para trás. Correndo, com pulo: pulo longo. No ar: pancada.</span>
+                            <span>Contra uma parede, pule outra vez para quicar. Perto de uma beirada, Nico se agarra.</span>
+                            <span>A câmera acompanha Nico. <kbd>Q</kbd><kbd>E</kbd> ou arrastar o mouse giram, <kbd>C</kbd> centraliza.</span>
+                            <span>Controle: A pula, X ataca, B agacha, Y centraliza, analógico direito gira.</span>
+                            <span><kbd>P</kbd> pausa · <kbd>M</kbd> som</span>
                         </div>
                         <div class="keys keys--touch">
-                            <span>Arraste o círculo da esquerda para andar.</span>
-                            <span>Toque no botão grande ⤒ para pular. Pule de novo ao cair para ir mais alto.</span>
-                            <span>Para saltar longe, corra, segure ⤓ e toque em ⤒ logo em seguida.</span>
-                            <span>↺ e ↻ giram a câmera. Arrastar a tela também gira.</span>
+                            <span>Encoste o polegar na metade esquerda da tela e arraste para correr.</span>
+                            <span><b>A</b> pula. Pule de novo ao pousar: o segundo e o terceiro sobem mais.</span>
+                            <span><b>B</b> dá soco parado, mergulha na corrida e chuta no ar.</span>
+                            <span><b>Z</b> agacha. Parado, com A: salto para trás. Correndo, com A: pulo longo. No ar: pancada.</span>
+                            <span>Perto de uma beirada, Nico se agarra: siga em frente para subir.</span>
+                            <span>A câmera acompanha Nico. Arraste a metade direita para girar.</span>
                         </div>
                     </details>
                     <details class="menu-section menu-disclosure">
-                        <summary>Estrelas e ajustes</summary>
-                        <p class="section-note">Topo da montanha, telhado do castelo, 8 moedas vermelhas,
-                            ilha no céu (entre no canhão), gruta, bomba-rei (pule 3 vezes na cabeça dela)
-                            e 50 moedas. Pule na cabeça dos cogumelos. Cair da ilha não tira vida.</p>
+                        <summary>Dicas e ajustes</summary>
+                        <p class="section-note">Nico tem 8 fatias de energia. Moedas e água devolvem fatias, e uma estrela
+                            enche tudo. As estrelas ficam guardadas neste aparelho.</p>
                         <div class="settings-grid">
                             <label class="field">
                                 <span>Qualidade</span>
@@ -222,17 +237,25 @@
                                 </select>
                             </label>
                             <label class="field">
+                                <span>Câmera</span>
+                                <select id="cameraSelect">
+                                    <option value="auto">Acompanha Nico</option>
+                                    <option value="manual">Manual</option>
+                                </select>
+                            </label>
+                            <label class="field">
                                 <span>Volume <b id="volumeValue">70</b></span>
                                 <input id="volumeSlider" type="range" min="0" max="100" step="1" value="70">
                             </label>
                         </div>
                         <p class="section-note">Melhor tempo: <b id="bestScore" class="mono">—</b></p>
+                        <button id="resetButton" class="text-button" type="button" hidden>Apagar estrelas guardadas</button>
                     </details>
                 </div>
 
                 <footer class="menu-foot">
                     <button id="startButton" class="primary-button" type="button">
-                        <span>Entrar na ilha</span>
+                        <span id="startLabel">Entrar na ilha</span>
                         <i aria-hidden="true">★</i>
                     </button>
                 </footer>
@@ -256,11 +279,12 @@
             <div class="overlay-card compact-card defeat-card">
                 <img class="story-art" src="landscape.svg" width="480" height="112" alt="">
                 <p class="eyebrow eyebrow--danger"><i></i> Acabaram as vidas</p>
-                <h2>Quase lá!<br>Vamos de novo?</h2>
+                <h2>Quase lá! <br>Vamos de novo?</h2>
+                <p class="lede">Suas estrelas continuam guardadas.</p>
                 <div id="defeatStats" class="stats"></div>
                 <div class="card-actions">
                     <button id="retryButton" class="primary-button" type="button">
-                        <span>Jogar de novo</span><i aria-hidden="true">↻</i>
+                        <span>Tentar de novo</span><i aria-hidden="true">↻</i>
                     </button>
                     <button id="defeatMenuButton" class="ghost-button" type="button">Menu</button>
                 </div>
@@ -271,7 +295,7 @@
             <div class="overlay-card compact-card victory-card">
                 <img class="story-art" src="landscape.svg" width="480" height="112" alt="">
                 <p class="eyebrow eyebrow--gold"><i></i> Ilha completa!</p>
-                <h2>Você achou<br>as 7 estrelas!</h2>
+                <h2>Você achou <br>as 7 estrelas!</h2>
                 <p class="lede">As sete estrelas voltaram ao vitral. A ilha inteira brilha de novo.</p>
                 <div id="victoryStats" class="stats"></div>
                 <div class="card-actions">
@@ -298,7 +322,7 @@
     <script src="/labs/shared.js?v=20" defer></script>
     <script type="module" src="../shared/gfx/check-webgl.js"></script>
     <script src="/labs/shared/controls.js?v=1" defer></script>
-    <script type="module" src="src/main.js?v=23"></script>
+    <script type="module" src="src/main.js?v=24"></script>
 </body>
 
 </html>

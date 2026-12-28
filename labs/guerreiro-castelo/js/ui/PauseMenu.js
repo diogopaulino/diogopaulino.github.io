@@ -5,7 +5,7 @@
  * leva o foco do teclado para "Continuar".
  */
 
-import { CHECKPOINT_STAGE } from '../core/SceneManager.js?v=52';
+import { CHECKPOINT_STAGE } from '../core/SceneManager.js?v=60';
 
 export class PauseMenu {
     constructor(game) {
@@ -47,6 +47,8 @@ export class PauseMenu {
         this.game.input.release();
         document.body.toggleAttribute('data-paused', next);
         if (next) {
+            this.game.narrator.stop();
+            this.game.pilot.stop();
             this.game.input.exitLock();
             const obj = document.getElementById('pauseObjective');
             const cur = document.getElementById('objective')?.textContent;
