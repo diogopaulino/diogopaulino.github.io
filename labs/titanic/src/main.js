@@ -695,7 +695,7 @@ function frameVoyage(dt, input) {
     bodies();
     if (state.mode === 'time') film.play(shotsFor(state.T));
     const held = !state.playing && state.mode === 'story';
-    film.update(voyage.camera, held ? 0 : dt * (state.mode === 'story' ? tempo() : 1), input, { loop: state.mode === 'time' || !!STORY[state.scene].until, floor: 1.4, shake: quake(state.T), time: now, hold: state.mode === 'time' ? 25 : 6, anchor: (voyage.ship.stern?.visible ? voyage.ship.stern : voyage.ship.group).matrixWorld });
+    film.update(voyage.camera, held ? 0 : dt * (state.mode === 'story' ? tempo() : 1), input, { loop: state.mode === 'time' || !!STORY[state.scene].until, floor: 1.4, shake: quake(state.T), time: now, hold: state.mode === 'time' ? 25 : 6, anchor: (voyage.ship.stern?.visible ? voyage.ship.stern : voyage.ship.group).matrixWorld, boat: (n) => voyage.ship.boats.find((b) => b.n === n)?.g.position });
     if (!state.intro) hud(dt);
     drawVoyage(dt);
     if (state.mode === 'time') showEvent();

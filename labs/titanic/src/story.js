@@ -306,7 +306,7 @@ export const STORY = [
     {
         id: 'virado', act: 'Depois', kind: 'voyage', T: at(15, 3, 25), rate: 10, when: '15 de abril · madrugada', title: 'De pé num bote virado',
         text: 'O desmontável B caiu no mar de cabeça para baixo. Cerca de trinta homens passam a noite em cima dele, entre eles Lightoller, Harold Bride e Archibald Gracie. Lightoller os põe em fila e manda inclinar o corpo a cada onda.',
-        shots: [[15, [70, 3.6, 54], [67, 3, 51], [56, .8, 42], [56, .8, 42], 48], [14, [40, 7, 20], [44, 6, 26], [57, 1, 44], [57, 1, 44], 44]]
+        shots: [[15, [9.5, 2.1, -4.5], [8.6, 1.8, -1.2], [0, 1.1, 0], [0, 1.1, 0], 44, 'B'], [14, [-13, 4.6, -9], [-9, 3.8, -11], [0, .9, 0], [0, .9, 0], 42, 'B']]
     },
     {
         id: 'chegada', act: 'Depois', kind: 'voyage', T: at(15, 3, 50), rate: 16, when: '15 de abril · 03:50', title: 'Luzes no horizonte',
@@ -323,7 +323,7 @@ export const STORY = [
         id: 'carpathia', act: 'Depois', kind: 'voyage', T: at(15, 5, 37), rate: 36, until: at(15, 6, 9), when: '15 de abril · amanhecer', title: 'O Carpathia',
         text: 'O dia nasce entre icebergs. O Carpathia forçou as máquinas por 58 milhas, a noite inteira, para chegar. Recolhe 712 sobreviventes.',
         fact: 'Com a luz do dia, Rostron mandou um oficial contar os icebergs em volta. Só então viu por onde tinha passado.',
-        shots: [[16, [190, 6, -190], [204, 7, -160], [330, 14, -60], [330, 14, -60], 46], [16, [240, 9, 60], [226, 11, 40], [330, 14, -66], [330, 14, -70], 50], [16, [-120, 12, -260], [-90, 14, -240], [330, 10, -40], [330, 10, -40], 40]]
+        shots: [[16, [226, 5, -206], [238, 6, -178], [330, 14, -60], [330, 14, -60], 46], [16, [240, 9, 60], [226, 11, 40], [330, 14, -66], [330, 14, -70], 50], [16, [-120, 12, -260], [-90, 14, -240], [330, 10, -40], [330, 10, -40], 40]]
     },
     {
         id: 'novayork', act: 'Depois', kind: 'voyage', T: at(15, 6, 1), rate: 2, when: '18 de abril · à noite', title: 'Nova York',
@@ -335,13 +335,13 @@ export const STORY = [
         id: 'halifax', act: 'Depois', kind: 'voyage', T: at(15, 6, 3), rate: 2, when: 'Abril e maio de 1912', title: 'Os que voltaram para Halifax',
         text: 'O navio de cabos Mackay-Bennett passa treze dias no mar e recolhe 306 corpos. Devolve 116 ao mar. Em Halifax, no Canadá, 150 vítimas estão enterradas, muitas sem nome.',
         fact: 'De Southampton eram 549 dos mortos, a maioria tripulantes.',
-        shots: [[14, [-70, 4, 60], [-60, 4, 40], [40, 2, -120], [60, 3, -160], 48], [13, [-30, 26, 140], [-20, 30, 120], [30, 0, 0], [40, 0, -40], 46]]
+        shots: [[14, [-70, 4, 60], [-60, 4, 40], [-10, 2, -120], [0, 3, -160], 46], [13, [-30, 26, 140], [-20, 30, 120], [-22, 0, 0], [-14, 0, -40], 44]]
     },
     {
         id: 'inqueritos', act: 'Depois', kind: 'voyage', T: at(15, 6, 5), rate: 2, when: 'Abril a julho de 1912', title: 'De quem foi a culpa',
         text: 'No dia seguinte ao desembarque, o Senado americano já ouve sobreviventes num hotel de Nova York. São 82 testemunhas. Em Londres, o inquérito de Lord Mersey ouve 97 e conclui: velocidade excessiva entre icebergs.',
         fact: 'O número de botes do Titanic passava do que a lei exigia. A regra era de 1894 e não previa navios desse tamanho.',
-        shots: [[14, [150, 5, 60], [160, 6, 30], [330, 12, -160], [340, 12, -200], 40], [13, [-160, 14, -60], [-140, 14, -80], [200, 10, -200], [230, 10, -200], 42]]
+        shots: [[14, [150, 5, 60], [160, 6, 30], [330, 12, -76], [330, 12, -90], 40], [13, [-160, 14, -60], [-140, 14, -80], [200, 10, -200], [230, 10, -200], 42]]
     },
     {
         id: 'leis', act: 'Depois', kind: 'voyage', T: at(15, 6, 7), rate: 2, when: 'Janeiro de 1914', title: 'O que mudou',

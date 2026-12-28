@@ -1,7 +1,7 @@
 /**
  * film — operador de câmera: percorre planos, respira como câmera na mão e deixa o público girar a cena.
  *
- * Plano = [segundos, de, até, alvo de, alvo até, fov]. O percurso é quase linear, com arranque e parada suaves,
+ * Plano = [segundos, de, até, alvo de, alvo até, fov, junto]. `junto`: true anda com o convés; o nome de um bote, com o bote. O percurso é quase linear, com arranque e parada suaves,
  * para que o corte pegue a câmera ainda em movimento, como em cinema.
  */
 import * as THREE from 'three';
@@ -33,7 +33,7 @@ export function createFilm() {
         get target() { return l; },
         get touched() { return orbit.idle < 6; },
         /** dt em segundos reais; `shake` escala o tremor da mão. */
-        update(camera, dt, input, { loop = true, floor = 1, shake = 1, time = 0, hold = 6, anchor = null } = {}) {
+        update(camera, dt, input, { loop = true, floor = 1, shake = 1, time = 0, hold = 6, anchor = null, boat = null } = {}) {
             if (!shots) return;
             if (input.active || input.zoom) {
                 orbit.yaw -= input.dx;
@@ -55,7 +55,9 @@ export function createFilm() {
             const e = u + (u * u * (3 - 2 * u) - u) * .45;
             p.set(...p0).lerp(a.set(...p1), e);
             l.set(...l0).lerp(a.set(...l1), e);
-            if (aboard && anchor) { p.applyMatrix4(anchor); l.applyMatrix4(anchor); }       // câmera a bordo: acompanha o convés
+            const near = typeof aboard === 'string' && boat?.(aboard);
+            if (near) { p.x += near.x; p.z += near.z; l.x += near.x; l.z += near.z; }
+            else if (aboard && anchor) { p.applyMatrix4(anchor); l.applyMatrix4(anchor); }       // câmera a bordo: acompanha o convés
             off.subVectors(p, l);
             sph.setFromVector3(off);
             sph.theta += orbit.yaw;

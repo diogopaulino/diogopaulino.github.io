@@ -237,7 +237,7 @@ export async function createPeople({ ship, scene, tier = 'high', max }) {
     for (const cls of [1, 2, 3]) {
         for (let turn = 0; turn < 90; turn++) for (const n of PULL[cls]) {
             const q = pool[cls]; const men = ['A', 'B', 15, 13, 7, 5, 3, 1].includes(n);
-            const g = men && q[0] > 0 && (turn % 2 === 0 || !(q[1] + q[2])) ? 0 : q[1] > 0 ? 1 : q[2] > 0 ? 2 : q[0] > 0 && turn > 20 ? 0 : -1;
+            const g = n === 'B' ? (q[0] > 0 ? 0 : -1) : men && q[0] > 0 && (turn % 2 === 0 || !(q[1] + q[2])) ? 0 : q[1] > 0 ? 1 : q[2] > 0 ? 2 : q[0] > 0 && turn > 20 ? 0 : -1;
             if (g < 0) continue;
             const kind = g === 1 && q[2] > 0 && turn % 3 === 2 ? 2 : g;
             if (seatIn(n, 'mwc'[kind], cls)) q[kind]--;
@@ -245,7 +245,7 @@ export async function createPeople({ ship, scene, tier = 'high', max }) {
     }
     const left = [];
     for (const k in pool) pool[k].forEach((n, g) => { for (let i = 0; i < n; i++) left.push(['mwc'[g], k === 'crew' ? k : +k]); });
-    for (const q of crews) while (q.left > 0 && left.length) { q.list.push(left.pop()); q.left--; }
+    for (const q of crews) while (q.left > 0 && left.length) { const at = q === crews[boatIx.B] ? left.findLastIndex(([k]) => k === 'm') : -1; q.list.push(left.splice(at, 1)[0]); q.left--; }
 
     // ---- as pessoas
     const people = [];
@@ -264,7 +264,8 @@ export async function createPeople({ ship, scene, tier = 'high', max }) {
         const rowers = roofed ? 0 : Math.min(seats.length - 1, kindB === 'cutter' ? 4 : b.people < 30 ? 4 : 8);
         l.forEach(([kind, cls], i) => {
             const p = person(kind, cls, bi, i);
-            const s = roofed ? [((i * 7) % 5 - 2) * .42, b.n === 'B' ? .5 : -.12, ((i * 3) % 9 - 4) * .62, i * 2.1, 'stand'] : i === 0 ? seats[0] : i <= rowers ? seats[i] : rest[i - rowers - 1] ?? [((i * 5) % 5 - 2) * .3, .05, ((i * 3) % 7 - 3) * .55, i, 'stand'];
+            // no B, virado, os homens passaram a noite de pé em fila dupla sobre o fundo do casco (Gracie, 1913)
+            const s = b.n === 'B' ? [(i % 2 ? .27 : -.27) + (p.h[2] - .5) * .08, .085, ((i >> 1) - (l.length - 1) / 4) * .47, 0, 'stand'] : roofed ? [((i * 7) % 5 - 2) * .42, -.12, ((i * 3) % 9 - 4) * .62, i * 2.1, 'stand'] : i === 0 ? seats[0] : i <= rowers ? seats[i] : rest[i - rowers - 1] ?? [((i * 5) % 5 - 2) * .3, .05, ((i * 3) % 7 - 3) * .55, i, 'stand'];
             p.place = s;
             // embarque em ordem, dentro da janela em que o bote enche; A e B saem flutuando e são alcançados a nado
             p.tb = roofed ? b.t + 40 + i * 24 : b.t - 270 + 250 * (i + .5) / l.length;

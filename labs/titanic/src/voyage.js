@@ -143,7 +143,7 @@ export async function createVoyage(renderer, opts) {
         su.uNight.value = night;
         scene.environmentIntensity = lerp(1.15, 2.3, night);
         // fotômetro: a lente abre no crepúsculo conforme o horizonte escurece; à noite fica travada
-        state.exposure = lerp(sky.exposure, lerp(3.5, 2.2, power(T)), night);                  // apagadas as luzes, o olho se adapta ao escuro
+        state.exposure = lerp(sky.exposure, lerp(3.5 + 2.1 * clamp((T - T_SINK) / 240), 2.2, power(T)), night);                  // apagadas as luzes, o olho se adapta ao escuro
         smokeLight.copy(sky.lightColor).multiplyScalar(sky.daylight * 1.5).add(sky.zenithColor).multiplyScalar(1).addScalar(.012);
     }
 
