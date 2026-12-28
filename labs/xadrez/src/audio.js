@@ -32,6 +32,11 @@ export class SalonAudio {
         this._room();
     }
 
+    pause(v) {
+        if (!this.ctx) return;
+        (v ? this.ctx.suspend() : this.ctx.resume())?.catch?.(() => {});
+    }
+
     setEnabled(on) {
         this.enabled = on;
         if (!this.master || !this.ctx) return;

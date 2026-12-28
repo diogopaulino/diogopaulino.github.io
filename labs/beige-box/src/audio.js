@@ -136,7 +136,7 @@ export class Audio {
 
     // ---------------------------------------------------------------- efeitos
     som(nome, op = {}) {
-        if (!this.ctx || (this.mudo && nome !== 'static' && nome !== 'engine')) return;
+        if (!this.ctx || document.hidden || (this.mudo && nome !== 'static' && nome !== 'engine')) return;
         const f = EFEITOS[nome];
         if (f) f(this, this.t + .004, op);
     }

@@ -7,8 +7,8 @@
  * Destaques: marcas finas em textura (ponto, colchetes, moldura), sem cobrir a madeira.
  */
 
-import { fileOf, rankOf } from './engine.js?v=5';
-import { buildRoom } from './room.js?v=4';
+import { fileOf, rankOf } from './engine.js?v=6';
+import { buildRoom } from './room.js?v=5';
 
 export const BOARD_Y = 0.07;
 export const TABLE_Y = -0.35;

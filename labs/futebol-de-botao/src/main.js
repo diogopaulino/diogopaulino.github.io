@@ -1,7 +1,7 @@
 /** Futebol de Botão: telas, entrada (ponteiro e teclado) e laço de quadro. A partida mora em game.js. */
 import { detectMobile, detectSoftwareGL } from '../../shared/gfx/core.js';
 import '../../shared/gfx/check-webgl.js';
-import { Sound } from './audio.js?v=1';
+import { Sound } from './audio.js?v=2';
 import { ROUNDS, closeRound, forceOf, levelFor, myGame, newCup, rival, table, validCup } from './cup.js?v=1';
 import { DRILLS } from './drills.js?v=1';
 import { Game } from './game.js?v=1';
@@ -586,7 +586,7 @@ function bindUi() {
     haptic.addEventListener('change', () => { settings.haptics = haptic.checked; persist(); });
     haptic.closest('label').hidden = !navigator.vibrate || !matchMedia('(pointer: coarse)').matches;
     addEventListener('pointerdown', () => sound.start(), { once: true });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+    document.addEventListener('visibilitychange', () => { sound.pause(document.hidden); if (document.hidden) pause(); });
     // Tab não sai do cartão aberto
     $('cardOverlay').addEventListener('keydown', e => {
         if (e.key !== 'Tab') return;

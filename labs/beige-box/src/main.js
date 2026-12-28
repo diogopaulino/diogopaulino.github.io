@@ -1,6 +1,6 @@
 // Beige Box: um quarto de 2004. Este arquivo liga as peças: laço, luz, telas, câmera, entrada e interface.
 import * as THREE from 'three';
-import { Audio } from './audio.js?v=2';
+import { Audio } from './audio.js?v=3';
 import { TRACKS } from './catalog.js?v=1';
 import { DesktopOs } from './os/index.js?v=2';
 import { CellPhone } from './phone.js?v=1';

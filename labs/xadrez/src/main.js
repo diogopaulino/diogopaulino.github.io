@@ -12,8 +12,8 @@ import { PieceFactory } from './pieces.js?v=3';
 import {
     buildWorld, setupLights, setupEnvironment, setupPostProcess, applyShadowQuality,
     squareToWorld, worldToSquare, placeMark, traySlot, BOARD_Y, TRAY_Y
-} from './world.js?v=5';
-import { SalonAudio } from './audio.js?v=2';
+} from './world.js?v=6';
+import { SalonAudio } from './audio.js?v=3';
 
 const STORAGE = 'xadrez-settings';
 // Partida em andamento (cpu, dois jogadores, livre): sobrevive a recarregar a aba.
@@ -246,7 +246,7 @@ class Atelier {
         document.getElementById('errorRetry')?.addEventListener('click', () => location.reload());
         // Aba oculta/janela sem foco: relógio para e arraste preso é solto.
         const pauseAll = () => { this.tickClock(); this.cancelDrag?.(); this.pointerIds?.clear(); };
-        document.addEventListener('visibilitychange', () => { if (document.hidden) pauseAll(); else this.resumeClock(); });
+        document.addEventListener('visibilitychange', () => { this.audio.pause(document.hidden); if (document.hidden) pauseAll(); else this.resumeClock(); });
         window.addEventListener('blur', () => { if (this.drag?.active) this.cancelDrag(); this.pointerIds?.clear(); });
         window.addEventListener('pagehide', () => this.saveGame());
         window.addEventListener('keydown', (e) => {
@@ -349,6 +349,8 @@ class Atelier {
         this.canvas.addEventListener('pointerdown', (e) => this.onDown(e));
         this.canvas.addEventListener('pointermove', (e) => this.onMove(e));
         this.canvas.addEventListener('pointerup', (e) => this.onUp(e));
+        // A promoção abre no pointerup: sem isto o clique sintético do mesmo toque cairia no seletor.
+        this.canvas.addEventListener('touchend', (e) => { if (e.cancelable) e.preventDefault(); });
         this.canvas.addEventListener('pointercancel', e => { this.pointerIds.delete(e.pointerId); this.cancelDrag(); });
         this.canvas.addEventListener('lostpointercapture', e => { this.pointerIds.delete(e.pointerId); if (this.drag.active) this.cancelDrag(); });
         this.canvas.addEventListener('keydown', e => this.onBoardKey(e));
@@ -673,7 +675,13 @@ class Atelier {
         this.canvas.focus({ preventScroll: true });
         this.canvas.setPointerCapture(e.pointerId);
         this.drag = { x: e.clientX, y: e.clientY, active: true, mesh: null, origin: null, square: -1 };
-        const hit = this.hit();
+        let hit = this.hit();
+        const movable = (sq) => this.game.board[sq]?.c === this.game.side && this.game.legalMovesFrom(sq).length > 0;
+        // O rei e a dama cobrem o peão da frente: sem lance legal, cedem o toque à peça da casa sob o dedo.
+        if (this.game.board[hit]?.c === this.game.side && !movable(hit)) {
+            const under = this.hit(true);
+            if (movable(under)) hit = under;
+        }
         const piece = this.game.board[hit];
         if (piece && piece.c === this.game.side && this.isHumanTurn()) {
             this.drag.square = hit;
