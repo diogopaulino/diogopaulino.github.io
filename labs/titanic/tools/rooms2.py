@@ -7,6 +7,9 @@ from joinery import *
 import furniture as F
 import sculpt
 import period as P
+import steelwork as W
+import doors as D
+from ornament import smooth
 from rooms import side, door_glazed, arched_window, painting, piano, chandelier, crystal_plafon, flare_steps, curved_rail, floor_plain, pedestal_column, lift_gate
 
 PI = math.pi
@@ -378,15 +381,21 @@ def cafe(K):
             ivy(K, max(0, j * w - .18), .4, .36, 2.0, 4, j, .09)
         strip(K, 'white', 0, 2 * Z, .82, RAIL)
     with side(K, 1, X, Z):                                                     # painel de treliça com arcos espelhados
-        K.quad('white', (0, 0, 0), (2 * Z, 0, 0), (2 * Z, H, 0), (0, H, 0)); K.colbox(Z, 1.2, -.1, 2 * Z, 2.6, .2)
         n = 7
-        w = 2 * Z / n
+        w = 2 * Z / n; a, b, h = opening(1.5 * w, .90, 2.12)[0], opening(1.5 * w, .90)[1], 2.12
+        for u, v, y in ((0, a, 0), (b, 2 * Z, 0), (a, b, h)):
+            K.quad('white', (u, y, 0), (v, y, 0), (v, H, 0), (u, H, 0)); K.colbox((u + v) / 2, (y + H) / 2, -.1, v - u, H - y, .2)
+        casing(K, 'white', a, b, 0, h, False); door(K, 'white', 1.5 * w, .88, 2.11, glass='bevel')
         for j in range(n):
             x = (j + .5) * w
+            K.box('white', j * w, H / 2, .04, .1, H, .08, .01)
+            if j == 1:
+                for q in (j * w + .1, x + .62):
+                    trellis(K, 'white', q, .1, w / 2 - .74, H - .25, .16, .02, .011); ivy(K, q, .2, w / 2 - .74, 2.25, 6, 60 + int(q * 9), .06)
+                continue
             trellis(K, 'white', j * w + .1, .1, w - .2, H - .25, .16, .02, .011)
             K.framed('white', K.arch(1.3, 2.1, 18), [(-.09, .03), (-.09, .07), (-.02, .08), (0, .05), (0, .04)], x, .15, 0, fillmat='mirror')
             trellis(K, 'white', x - .62, .2, 1.24, 1.2, .2, .05, .008)
-            K.box('white', j * w, H / 2, .04, .1, H, .08, .01)
             ivy(K, j * w + .02, .2, .4, 2.25, 5, 20 + j, .06); ivy(K, (j + 1) * w - .42, .2, .4, 2.25, 5, 40 + j, .06)
             if j % 2 == 0:
                 with K.at(T(j * w + .0, 1.75, .09)):
@@ -413,11 +422,11 @@ def cafe(K):
             K.put('wtable', T(x, 0, z)); K.ph('tea_set_01', T(x, .71, z), R('y', j + x), S(.72))
             for q in range(4 if x < 0 else 2):
                 K.put('wchair', T(x, 0, z), R('y', q * (PI / 2 if x < 0 else PI) + .5), T(0, 0, -.72))
-    for x, z in ((2.4, 8.6), (-2.4, 8.6), (2.4, -8.6), (-2.4, -8.6), (2.45, -5), (2.45, 5.1), (2.45, 0)):
+    for x, z in ((2.4, 8.6), (-2.4, 8.6), (2.4, -8.6), (-2.4, -8.6), (2.45, -3.7), (2.45, 5.1), (2.45, 0)):
         K.put('palm', T(x, 0, z), R('y', x + z))
     K.spawn = (.4, 0, Z - 1.4, PI)
     K.note(-2.2, 1.2, 0, 'Um bulevar em alto-mar', 'Novidade do Titanic: o Olympic não tinha. Os garçons eram franceses e a hera crescia em jardineiras na treliça.')
-    K.portal('smoking', 0, 0, Z - .5, .9, 'Salão de Fumar', spawn=(5.6, 0, -6.2, 0)); K.portal('dining', -1.2, 0, -Z + .5, .6, 'Salão de Jantar', spawn=(-7, 0, -10.2, 0)); K.portal('restaurant', .6, 0, -Z + .5, .7, 'Restaurante à la carte')
+    K.portal('smoking', 0, 0, Z - .5, .9, 'Salão de Fumar', spawn=(5.6, 0, -6.2, 0)); K.portal('dining', 0, 0, -Z + .5, .9, 'Salão de Jantar', spawn=(-7, 0, -10.2, 0)); K.portal('restaurant', X - .55, 0, -Z + 1.5 * 2 * Z / 7, .7, 'Restaurante à la carte', spawn=(-5.9, 0, 6.9, PI * .6))
 
 
 def suite(K):
@@ -494,56 +503,53 @@ def third(K):
     for i, L in ((0, 2 * X), (1, 2 * Z), (2, 2 * X), (3, 2 * Z)):
         with side(K, i, X, Z):
             op = [opening(X, .78, 1.98)] if i == 0 else []
-            K.colbox(L / 2, H / 2, -.08, L, H, .16)
-            for a, b, y0, y1 in ([(0, op[0][0], 0, H), (op[0][1], L, 0, H), (op[0][0], op[0][1], 1.98, H)] if op else [(0, L, 0, H)]):
-                n = max(1, round((b - a) / .115))
-                for q in range(n):                                             # lambri macho e fêmea
-                    K.box('white', a + (q + .5) * (b - a) / n, (y0 + y1) / 2, 0, (b - a) / n - .004, y1 - y0, .03, .006, faces='xXyYZ')
-            K.box('white', L / 2, .06, .02, L, .12, .03, .008) if not op else None
+            if i == 2:                                                         # costado: chapa e cavernas pintadas acima do lambri baixo
+                W.bulkhead(K, L, H, 'plates_white', pitch=.74, web=.13, feet=False, phase=.5); W.boards(K, L, .98, 'tabuas', cap=False, col=False)
+                K.box('white', L / 2, 1.0, .08, L, .035, .19, .008); W.porthole(K, X, 1.80, .15, z=.012); K.lamp(X, 1.78, .3, 9, 'e2ecff', .15)
+            else:
+                W.boards(K, L, H, 'tabuas', op, .102, dado=1.18 if i == 0 else None)
             if op:
                 door(K, 'white', X, .77, 1.97)
-            if i == 2:                                                         # vigia
-                with K.at(T(X, 1.55, .02), R('x', PI / 2)):
-                    K.lathe('brass', [(.15, 0), (.21, 0), (.22, .02), (.2, .045), (.165, .05), (.15, .03)], 32)
-                K.poly('daylight', [(X + math.cos(a) * .15, 1.55 + math.sin(a) * .15, .025) for a in np.linspace(0, TAU, 33)[:-1]]); K.lamp(X, 1.55, .3, 9, 'e2ecff', .15)
-                for a in (0, 2.1, 4.2):
-                    K.sphere('brass', X + math.cos(a) * .2, 1.55 + math.sin(a) * .2, .06, .022, 8, 6)
-    K.quad('plates_white', (-X, H, -Z), (X, H, -Z), (X, H, Z), (-X, H, Z))
-    for z in (-1.1, .1, 1.3):
-        K.box('white', 0, H - .07, z, 2 * X, .14, .02); K.box('white', 0, H - .14, z, 2 * X, .015, .1, .005)
-    for x, r in ((-1.2, .05), (-1.05, .035), (1.22, .06)):
-        K.rod('white', (x, H - .2, -Z), (x, H - .2, Z), r, 14)
-        for z in (-1.2, .4, 1.5):
-            K.lathe('white', [(r * 1.45, -.03), (r * 1.45, .03)], 14, 0, 0, 0) if False else K.box('white', x, H - .2, z, r * 2.7, r * 2.7, .02, .004)
+                K.box('white', X - .72, 1.42, .012, .30, .40, .012, .003); K.box('paper', X - .72, 1.42, .020, .26, .36, .004, 0)
+    W.deckhead(K, 'white', X, Z, H, .76, .15, 'x', 'plates_white', .16)
+    for sx in (-1, 1):                                                         # cantoneiras de madeira nos quatro cantos
+        for sz in (-1, 1):
+            K.box('white', sx * (X - .012), H / 2, sz * (Z - .012), .034, H, .034, .008)
+    for x, r in ((-1.24, .050), (-1.10, .030), (1.20, .062)):
+        W.pipe(K, 'white', [(x, H - .235, -Z), (x, H - .235, Z)], r, 1.5, 1.2, 'iron', H)
+    W.conduit(K, [(.30, H - .165, -Z), (.30, H - .165, -.05), (.05, H - .165, -.05)], .010, box=9); W.pipe(K, 'white', [(-X + .05, H - .4, Z - .22), (-X + .05, .05, Z - .22)], .024, .9)
     for sx in (-1, 1):
         for lvl in (.38, 1.32):
-            with K.at(T(sx * (X - .38), lvl, .3)):
+            with K.at(T(sx * (X - .40), lvl, .24)):
                 for z in (-.98, .98):
                     for x in (-.34, .34):
-                        K.cyl('white', x, -lvl if lvl < 1 else -.95, z, .018, lvl if lvl < 1 else 1.3, 16)
-                    K.tube('white', [(-.34, .38, z), (0, .42, z), (.34, .38, z)], .013, 8)
-                    for x in (-.17, 0, .17):
-                        K.rod('white', (x, 0, z), (x, .4, z), .008, 6)
+                        K.cyl('white', x, -lvl if lvl < 1 else -.95, z, .018, lvl if lvl < 1 else 1.3, 16); K.sphere('brass', x, .36 if lvl > 1 else -lvl + .012, z, .027 if lvl > 1 else .024, 12, 8)
+                    K.tube('white', [(-.34, .32, z), (-.2, .37, z), (0, .39, z), (.2, .37, z), (.34, .32, z)], .013, 8)
+                    for x in (-.2, -.1, 0, .1, .2):
+                        K.rod('white', (x, 0, z), (x, .38 - abs(x) * .1, z), .0075, 7)
                 for x in (-.34, .34):
                     K.box('white', x, .0, 0, .03, .07, 1.96, .005)
                 K.box('white', -sx * .35, .13, 0, .025, .14, 1.9, .008)
                 F.bunk_bed(K, .17)
-                star = [(math.cos(a) * r, .1895, .35 + math.sin(a) * r) for a, r in zip(np.linspace(0, TAU, 11)[:-1], [.11, .046] * 5)]
-                K.poly('linen', star[::-1])
-            K.colbox(sx * (X - .38), 1, .3, .74, 2, 2)
-    with K.at(T(0, 0, Z - .24), R('y', PI)):
-        K.box('mahogany', 0, .42, 0, .52, .84, .4, .012, col=True); K.box('marble', 0, .85, 0, .56, .03, .44, .008); K.lathe('porcelain', [(0, .8), (.1, .82), (.16, .868), (.175, .87)], 24, 0, 0, .02)
-        K.tube('brass', [(0, .86, -.14), (0, .97, -.14), (0, .98, -.05)], .012, 8)
-    K.box('mirror', 0, 1.12 + .02, Z - .02, .3, .22, .01); K.box('bakelite', .5, .2, 1.5, .3, .4, .2, .02) if False else None
-    K.ph('vintage_suitcase', T(-.25, 0, -.55), R('y', .4), S(.62)); K.proto('trunk', lambda k: F.trunk(k), (.95, .6, .55))
-    for x, z in ((-.55, -1.55), (.55, -1.55)):
-        K.rod('brass', (x - .12, 1.7, z - .33), (x + .12, 1.7, z - .33), .01); K.box('blanket', x, 1.25, z - .3, .34, .85, .07, .03)
-        for q in (-.1, .1):
-            K.sphere('brass', x + q, 1.72, z - .3, .018, 8, 6)
-    K.lathe('milkglass', [(.001, -.1), (.06, -.085), (.08, -.03), (.08, 0)], 18, 0, H - .0, 0); K.lamp(0, H - .22, 0, 22, r=.06)
+            K.colbox(sx * (X - .40), 1, .24, .74, 2, 2)
+    with K.at(T(0, 0, Z - .36), R('y', PI)):                                   # lavatório dobrável com espelho, copo e jarra
+        K.box('mahogany', 0, .42, 0, .52, .84, .36, .008, col=True)
+        with K.at(T(0, 0, .18)):
+            K.panel('mahogany', -.22, .08, .44, .62, PLAIN); K.sphere('brass', .15, .45, .02, .014, 12, 8)
+        K.box('marble', 0, .855, 0, .56, .03, .42, .008); K.lathe('porcelain', [(.0001, .80), (.09, .81), (.15, .85), (.168, .875), (.180, .878), (.182, .870)], 32, 0, 0, .03)
+        K.tube('brass', smooth([(0, .87, -.14), (0, 1.0, -.14), (0, 1.03, -.10), (0, 1.0, -.04)]), .010, 9); K.lathe('porcelain', [(.0001, .87), (.035, .87), (.032, .97), (.028, .97)], 20, .20, 0, -.10)
+        K.panel('white', -.19, 1.16, .38, .30, [(0, 0), (0, .018), (.022, .026), (.034, .010)], fillmat='mirror', z=-.10)
+    K.ph('vintage_suitcase', T(-.25, 0, -.62), R('y', .4), S(.62)); K.proto('trunk', lambda k: F.trunk(k), (.95, .6, .55)); K.put('trunk', T(.62, 0, -1.35), R('y', PI / 2), S(.62))
+    with side(K, 0, X, Z):                                                     # cabideiro, casaco e coletes sobre o beliche
+        for x in (.22, .42, 2.45, 2.65):
+            K.lathe('brass', [(.020, 0), (.020, .004)], 12, x, 1.66, .012); K.tube('brass', [(x, 1.66, .012), (x, 1.64, .07), (x, 1.68, .085)], .007, 7)
+        K.box('white', .32, 1.66, .010, .42, .07, .016, .004); K.box('white', 2.55, 1.66, .010, .42, .07, .016, .004)
+        X_ = np.linspace(-.19, .19, 13); Y_ = np.linspace(.82, 1.64, 14)
+        K.grid('blanket', [[(.32 + x * (.55 + .5 * min(1, (1.64 - y) / .25)), y, .085 + .035 * math.cos(x * 34) * min(1, (1.64 - y) * 2.4) - .06 * (x / .19) ** 2) for y in Y_] for x in X_])
+    K.proto('gaiola', W.cage_lamp); K.put('gaiola', T(0, H - .155, 0)); K.lamp(0, H - .36, 0, 22, r=.06)
     K.spawn = (0, 0, -1.2, 0)
     K.note(0, 1, 1.2, 'Terceira classe', 'Passagem de cerca de 7 libras. Lambri de pinho esmaltado, água corrente e beliches; havia só duas banheiras para mais de 700 pessoas.')
-    K.portal('reception', 0, 0, -Z + .3, .6, 'Scotland Road · Convés E', spawn=(-10.8, 0, -4.9, 1.2)); 
+    K.portal('scotland', 0, 0, -Z + .3, .6, 'Escada · Scotland Road', spawn=(0, 0, 10.4, PI))
 
 
 def pad(K, mat, pts, rs, lo, hi, step=.014, tgt=2500, k=.05):
@@ -745,69 +751,96 @@ def damascus(K):
 
 
 def pool(K):
-    """Piscina aquecida, Convés F: tanque de 9,1 x 4,3 m, vigas de aço aparentes e cabines."""
-    X, Z, H = 4.4, 6.4, 3.0
+    """Piscina aquecida, Convés F: tanque de 9,1 x 4,3 m revestido de azulejo, costado com cavernas à mostra, vaus de aço e cabines."""
+    X, Z, H = 4.4, 6.4, 3.0; PL = 'plates_white'
     K.expo = 1.0
-    px0, px1, pz = -2.7, 1.6, 4.55
-    m = 'tile_white'
+    px0, px1, pz, D = -2.7, 1.6, 4.55, 1.75
     for a, b, c, d in ((-X, px0, -Z, Z), (px1, X, -Z, Z), (px0, px1, -Z, -pz), (px0, px1, pz, Z)):
         K.quad('tile_floor', (a, 0, d), (b, 0, d), (b, 0, c), (a, 0, c)); K.colbox((a + b) / 2, -.1, (c + d) / 2, b - a, .2, d - c)
-    D = 1.75
     for p, q in (((px0, -pz), (px0, pz)), ((px0, pz), (px1, pz)), ((px1, pz), (px1, -pz)), ((px1, -pz), (px0, -pz))):
-        K.quad('tile_pool', (p[0], -D, p[1]), (q[0], -D, q[1]), (q[0], 0, q[1]), (p[0], 0, p[1])) if False else K.quad('tile_pool', (q[0], -D, q[1]), (p[0], -D, p[1]), (p[0], 0, p[1]), (q[0], 0, q[1]))
-        c = ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)
-        K.colbox(c[0], .5, c[1], abs(p[0] - q[0]) + .05, 1, abs(p[1] - q[1]) + .05)
-    K.quad('tile_pool', (px0, -D, pz), (px1, -D, pz), (px1, -D, -pz), (px0, -D, -pz))
-    K.quad('water', (px0, -.32, pz), (px1, -.32, pz), (px1, -.32, -pz), (px0, -.32, -pz))
-    K.sweep('marble', [(px0, 0, -pz), (px0, 0, pz), (px1, 0, pz), (px1, 0, -pz)], [(-.02, -.06), (-.03, .03), (0, .06), (.26, .06), (.28, .03), (.28, 0)], close=True)
+        K.quad('tile_pool', (q[0], -D, q[1]), (p[0], -D, p[1]), (p[0], -.16, p[1]), (q[0], -.16, q[1])); K.quad('tile_band', (q[0], -.16, q[1]), (p[0], -.16, p[1]), (p[0], 0, p[1]), (q[0], 0, q[1]), [(0, 0), (0, math.dist(p, q) / .16), (1, math.dist(p, q) / .16), (1, 0)])
+        c = ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2); K.colbox(c[0], .5, c[1], abs(p[0] - q[0]) + .05, 1, abs(p[1] - q[1]) + .05)
+    K.quad('tile_pool', (px0, -D, pz), (px1, -D, pz), (px1, -D, -pz), (px0, -D, -pz)); K.quad('water', (px0, -.30, pz), (px1, -.30, pz), (px1, -.30, -pz), (px0, -.30, -pz))
+    K.sweep('marble', [(px0, 0, -pz), (px0, 0, pz), (px1, 0, pz), (px1, 0, -pz)], [(-.03, -.03), (-.045, -.02), (-.05, 0), (-.045, .03), (-.03, .048), (-.01, .055), (.24, .055), (.262, .048), (.272, .030), (.275, 0)], close=True)
+    K.sweep('tile_band', [(px0 - .275, 0, -pz - .275), (px0 - .275, 0, pz + .275), (px1 + .275, 0, pz + .275), (px1 + .275, 0, -pz - .275)], [(.05, .003), (.17, .003)], close=True)
     for i, L in ((0, 2 * X), (1, 2 * Z), (2, 2 * X), (3, 2 * Z)):
-        op = opening(L - 1.6 if i == 2 else 1.6, 1.0) if i in (2,) else None
+        ops = [opening(L - 1.6, 1.0)] if i == 2 else [opening(8.0, .84, 2.05)] if i == 0 else []
         with side(K, i, X, Z):
-            for a, b, y0, y1 in ([(0, op[0], 0, H), (op[1], L, 0, H), (op[0], op[1], 2.12, H)] if op else [(0, L, 0, H)]):
-                K.quad(m, (a, y0, 0), (b, y0, 0), (b, min(y1, 1.9), 0), (a, min(y1, 1.9), 0)) if y0 < 1.9 else None
-                if y1 > 1.9:
-                    K.quad('plates_white', (a, max(y0, 1.9), 0), (b, max(y0, 1.9), 0), (b, y1, 0), (a, y1, 0))
-                K.colbox((a + b) / 2, H / 2, -.08, b - a, H, .16)
-            strip(K, 'white', 0, op[0] if op else L, 1.88, RAIL)
-            if op:
-                door(K, 'white', (op[0] + op[1]) / 2, 1.0, 2.1)
-            if i == 3:                                                         # costado com cavernas e vigias
-                for j in range(int(L / .92)):
-                    x = (j + .5) * .92
-                    K.box('white', x, H / 2, .09, .012, H, .18); K.box('white', x, H / 2, .18, .09, H, .012)
+            if i in (1, 3):
+                W.bulkhead(K, L, H, PL, pitch=.92, web=.17, feet=False)
+            else:
+                W.bulkhead(K, L, H, PL, ops, pitch=1.1, web=.09, feet=False, phase=0 if i == 2 else .5)
+            hd = 1.22 if i != 3 else .62                                       # barra de azulejo com roda-meio e rodapé boleado
+            for a, b in ([(0, ops[0][0]), (ops[0][1], L)] if ops else [(0, L)]):
+                d = .015 if i in (0, 2) else .175 if i == 3 else .03
+                K.quad('tile_white', (a, .1, d), (b, .1, d), (b, hd, d), (a, hd, d)); K.quad('tile_band', (a, hd, d + .004), (b, hd, d + .004), (b, hd + .12, d + .004), (a, hd + .12, d + .004), [(0, a / .12), (0, b / .12), (1, b / .12), (1, a / .12)])
+                strip(K, 'porcelain', a, b, 0, [(d + .05, 0), (d + .035, .03), (d + .012, .075), (d + .004, .10), (d, .105)]); strip(K, 'porcelain', a, b, hd + .12, [(d, 0), (d + .014, .004), (d + .02, .014), (d + .014, .026), (0, .030)])
+            for o in ops:
+                door(K, 'white', (o[0] + o[1]) / 2, o[1] - o[0], o[3])
+            if i == 3:
                 for j in range(6):
-                    x = .92 + (j * 2 + .0) * .92 + .0
-                    with K.at(T(x + .0, 1.75, .02), R('x', PI / 2)):
-                        K.lathe('brass', [(.16, 0), (.23, 0), (.24, .03), (.2, .06), (.17, .05), (.16, .03)], 28)
-                    K.poly('daylight', [(x + math.cos(a) * .16, 1.75 + math.sin(a) * .16, .03) for a in np.linspace(0, TAU, 29)[:-1]]); K.lamp(x, 1.75, .5, 14, 'e4eeff', .16)
-    with side(K, 1, X, Z):                                                     # cabines de troca
-        for j in range(6):
-            x = 1.2 + j * 2.0
-            K.box('teak', x, 1.05, .5, .05, 2.1, 1.0, .008, col=True)
-            if j < 5:
-                curtain(K, 'curtain_red', x + .06, .12, 2.0, 1.0, 1.0, 8, .05, tie=False); K.box('teak', x + 1.0, 2.05, 1.0, 2.0, .1, .06, .01); K.box('teak', x + 1, .45, .22, 1.9, .05, .4, .01)
-                K.box('mirror', x + 1, 1.5, .02, .35, .5, .01)
-    K.quad('plates_white', (-X, H, -Z), (X, H, -Z), (X, H, Z), (-X, H, Z))
-    for j in range(14):
-        z = -Z + (j + .5) * .92
-        K.box('white', 0, H - .13, z, 2 * X, .26, .014); K.box('white', 0, H - .26, z, 2 * X, .014, .1)
-    for x in (-3.4, 2.4):
-        K.rod('white', (x, H - .36, -Z), (x, H - .36, Z), .07, 14); K.rod('brass', (x + .2, H - .33, -Z), (x + .2, H - .33, Z), .025, 10)
-    for x, z in ((px1 + .45, -2.3), (px1 + .45, 2.3)):
-        column(K, 'white', x, z, H - .26, .1, None, 1)
+                    x = .92 + j * 2 * .914 + .45 - .46
+                    W.porthole(K, x, 1.80, .15, z=.012); K.lamp(x, 1.75, .5, 14, 'e4eeff', .16)
+                for y, r in ((.95, .030), (1.16, .022)):                       # água quente e fria corridas pelo costado
+                    W.pipe(K, 'copper' if y < 1 else PL, [(.2, y, .235), (L - .2, y, .235)], r, 2.4, 0)
+    with side(K, 1, X, Z):                                                     # cabines de troca em teca, com persiana e cortina
+        n, w0, x0 = 5, 2.0, 1.2
+        for j in range(n + 1):
+            x = x0 + j * w0
+            K.box('teak', x, 1.12, .53, .034, 2.0, 1.0, .004, col=True); K.box('teak', x, 1.06, 1.04, .08, 2.12, .08, .008)
+            for s in (-1, 1):
+                with K.at(T(x + s * .017, .12, .06 if s < 0 else 1.0), R('y', s * PI / 2)):
+                    if (j > 0 or s > 0) and (j < n or s < 0):
+                        K.panel('teak', .05, .10, .84, .72, PLAIN); K.panel('teak', .05, .92, .84, .98, PLAIN)
+            K.sphere('brass', x, 2.17, 1.04, .040, 14, 9); K.lathe('brass', [(.03, 2.12), (.034, 2.125), (.016, 2.14)], 14, x, 0, 1.04)
+        K.box('teak', x0 + n * w0 / 2, 2.05, 1.04, n * w0, .14, .05, .006); K.box('teak', x0 + n * w0 / 2, 2.13, 1.04, n * w0, .03, .12, .008); K.tube('brass', [(x0, 1.93, 1.0), (x0 + n * w0, 1.93, 1.0)], .011, 8)
+        for j in range(n):
+            x = x0 + j * w0 + w0 / 2
+            curtain(K, 'curtain_red', x - .94, .16, 1.93, .92 if j % 2 else 1.7, .97, 9, .05, tie=False)
+            K.box('teak', x, .46, .22, 1.92, .035, .40, .008)
+            for q in range(5):
+                K.box('teak', x, .442, .06 + q * .08, 1.92, .010, .055, .003)
+            for q in (-.8, .8):
+                K.box('teak', x + q, .22, .24, .045, .44, .34, .006)
+            K.panel('teak', x - .25, 1.18, .5, .66, [(0, 0), (0, .02), (.03, .028), (.045, .010)], fillmat='mirror', z=.035)
+            for q in (-.62, .62):
+                K.lathe('brass', [(.022, 0), (.022, .004)], 12, x + q, 1.62, .04); K.tube('brass', [(x + q, 1.62, .04), (x + q, 1.61, .11), (x + q, 1.66, .13)], .008, 7)
+            for q in range(7):
+                K.box('teak', x, .018, .30 + q * .09, 1.7, .018, .055, .003)
+    W.deckhead(K, 'white', X, Z, H, .92, .22, 'x', PL, .34)
+    for x, r in ((-3.35, .085), (-3.10, .045), (2.35, .07)):
+        W.pipe(K, 'white', [(x, H - .36, -Z), (x, H - .36, Z)], r, 2.1, 1.84, 'iron', H)
+    W.pipe(K, 'brass', [(px1 + .68, H - .30, -Z), (px1 + .68, H - .30, 2.3), (px1 + .68, .95, 2.3), (px1 + .86, .95, 2.3)], .018, 0); W.valve(K, (px1 + .68, 1.30, 2.3), 'x', .018, 'brass'); W.conduit(K, [(.45, H - .235, -Z), (.45, H - .235, Z)], .012)
+    for x, z in ((px1 + .55, -2.3), (px1 + .55, 2.3)):
+        K.colbox(x, H / 2, z, .24, H, .24); K.lathe('white', [(.17, 0), (.17, .02), (.10, .03), (.085, .05), (.085, H - .30), (.10, H - .28), (.16, H - .26), (.16, H - .22)], 28, x, 0, z)
+        for j in range(8):
+            K.lathe('white', [(.013, .02), (.013, .032), (.0001, .034)], 6, x + math.cos(j * PI / 4) * .14, 0, z + math.sin(j * PI / 4) * .14)
+    K.proto('gaiola', W.cage_lamp)
     for z in (-4.2, -1.4, 1.4, 4.2):
-        for x in (-3.2, .2, 2.9):
-            K.lathe('white', [(.03, .02), (.16, -.02), (.18, -.06), (.17, -.06)], 18, x, H - .3, z); K.sphere('milkglass', x, H - .39, z, .065, 14, 9); K.lamp(x, H - .55, z, 20, r=.08)
-    for s in (-1, 1):                                                          # escadas de mármore/latão
-        z = s * (pz - .1)
-        for x in (-1.0, -.4):
-            K.tube('brass', [(x, .06, z + s * .3), (x, .85, z + s * .25), (x, .9, z), (x, .6, z - s * .12), (x, -1.4, z - s * .12)], .019, 10)
+        for x in (-2.7, .2, 2.95):
+            K.put('gaiola', T(x, H - .225, z + .0)); K.lamp(x, H - .50, z, 20, r=.08)
+    for s in (-1, 1):                                                          # escada de cada cabeceira: corrimãos de latão e degraus de teca
+        z = s * (pz - .05)
+        for x in (-1.0, -.40):
+            K.tube('brass', smooth([(x, .055, z + s * .32), (x, .62, z + s * .33), (x, .90, z + s * .20), (x, .88, z), (x, .55, z - s * .10), (x, 0, z - s * .12), (x, -1.45, z - s * .12)]), .019, 12); K.lathe('brass', [(.045, .055), (.045, .063), (.022, .070)], 18, x, 0, z + s * .32)
         for q in range(6):
-            K.box('teak', -.7, -.1 - q * .24, z - s * .1, .58, .03, .14, .006)
+            K.box('teak', -.7, -.14 - q * .24, z - s * .10, .58, .032, .15, .008)
+    for x, z, r in ((-3.62, -5.3, .5), (-3.62, 4.6, -.3)):                      # boias e toalhas
+        K.box('teak', x, .44, z, .42, .035, 1.5, .008); K.colbox(x, .25, z, .42, .5, 1.5)
+        for q in (-.6, .6):
+            for v in (-.15, .15):
+                K.box('teak', x + v, .22, z + q, .05, .44, .05, .006)
+        for q in range(3):
+            K.box('linen', x, .475 + q * .05, z - .35, .30, .046, .42, .02); K.box('linen', x, .475 + q * .05, z + .2, .30, .046, .42, .02)
+    with side(K, 0, X, Z):
+        for x in (2.2, 5.4):                                                   # duchas de latão
+            K.tube('brass', smooth([(x, 1.0, .06), (x, 2.2, .06), (x, 2.36, .16), (x, 2.36, .42), (x, 2.28, .44)]), .014, 9); K.lathe('brass', [(.012, 2.28), (.03, 2.25), (.11, 2.21), (.11, 2.195), (.0001, 2.195)], 24, x, 0, .44)
+            for q in (-.12, .12):
+                K.tube('brass', [(x, 1.05, .06), (x + q, 1.05, .06)], .012, 8); K.lathe('brass', [(.02, 0), (.026, .01), (.026, .024), (.0001, .028)], 12, x + q, 1.05, .08)
     K.spawn = (3.0, 0, 5.2, PI + .5)
     K.note(-.5, .6, 0, 'Piscina de água salgada', 'Uma das primeiras a bordo de um navio. Enchida com água do mar e aquecida; o ingresso custava 1 xelim.')
-    K.portal('reception', X - 1.6 - .0 if False else -X + 1.6, 0, Z - .45, .8, 'Elevador · Convés D', spawn=(5.6, 0, 5.0, PI))
-    K.portal('turkish', X - .8, 0, -Z + .7, .8, 'Corredor · Banho Turco', spawn=(-3.6, 0, 0, PI / 2))
+    K.portal('reception', -X + 1.6, 0, Z - .45, .8, 'Elevador · Convés D', spawn=(5.6, 0, 5.0, PI))
+    K.portal('turkish', 3.6, 0, -Z + .5, .8, 'Corredor · Banho Turco', spawn=(-4.0, 0, 2.3, PI / 2))
 
 
 def marconi(K):
@@ -816,15 +849,19 @@ def marconi(K):
     K.expo = .92
     floor_plain(K, 'lino_red', X, Z)
     for i, L in ((0, 2 * X), (1, 2 * Z), (2, 2 * X), (3, 2 * Z)):
-        op = opening(L - .8, .8, 2.0) if i == 0 else None
+        ops = [opening(L - .8, .8, 2.0), opening(.5, .72, 2.0)] if i == 0 else []
         with side(K, i, X, Z):
-            wall(K, L, H, 'white', [op] if op else [], bay=.95, frieze=0)
-            if op:
-                door(K, 'white', L - .8, .8, 1.98)
-    K.quad('ceiling', (-X, H, -Z), (X, H, -Z), (X, H, Z), (-X, H, Z))
-    for z in (-1.1, 0, 1.1):
-        K.box('white', 0, H - .06, z, 2 * X, .12, .08, .01)
-    K.panel('white', -.6, -.4, 1.2, .8, PLAIN) if False else None
+            W.boards(K, L, H, 'tabuas', ops, .118, dado=.95 if i != 2 else None)
+            for o in ops:
+                door(K, 'white', (o[0] + o[1]) / 2, o[1] - o[0] - .01, 1.99)
+    K.quad('plates_white', (-X, H, -Z), (X, H, -Z), (X, H, Z), (-X, H, Z))
+    for z in (-1.35, -.55, .55, 1.35):
+        W.beam(K, 'white', (-X, z), (X, z), H, .13, .14)
+    W.conduit(K, [(-X + .25, H - .15, -Z), (-X + .25, H - .15, Z - .02), (-X + .25, 1.6, Z - .02)], .010); W.conduit(K, [(.9, H - .15, .5), (.9, H - .15, Z - .02), (.9, 2.08, Z - .02)], .010); W.pipe(K, 'white', [(X - .14, H - .19, -Z), (X - .14, H - .19, Z)], .040, 1.4, 1.1, 'iron', H)
+    for g in (-1, 1):
+        K.box('white', g * .48, H - .02, 0, .06, .05, .82, .006); K.box('white', 0, H - .02, g * .38, 1.02, .05, .06, .006)
+    for g in (-.15, .15):
+        K.box('white', g, H - .015, 0, .022, .022, .70, .004)
     K.quad('daylight', (-.45, H - .01, -.35), (.45, H - .01, -.35), (.45, H - .01, .35), (-.45, H - .01, .35)); K.lamp(0, H - .2, 0, 16, 'e6eeff', .3)
     with side(K, 2, X, Z):                                                     # bancada
         K.box('mahogany', 1.7, .74, .36, 3.3, .05, .7, .01, col=True); K.box('green_baize', 1.55, .768, .42, 1.6, .006, .5)
@@ -857,9 +894,7 @@ def marconi(K):
             with K.at(T(2.62 + q * .23, 1.92, .055), R('x', PI / 2)):
                 K.lathe('brass', [(.075, 0), (.08, .02), (.07, .03), (.066, .022)], 24); K.lathe('porcelain', [(.066, .02), (0, .02)], 24)
             K.box('copper', 2.62 + q * .23, 1.74, .08, .02, .1, .03, .003); K.cyl('bakelite', 2.62 + q * .23, 1.78, .1, .011, .05, 8)
-        with K.at(T(1.55, 1.75, .03), R('x', PI / 2)):                         # dois relógios: hora do navio e Nova York
-            pass
-        for x in (1.3, 1.8):
+        for x in (1.3, 1.8):                                                   # dois relógios: hora do navio e Nova York
             with K.at(T(x, 1.75, .03), R('x', PI / 2)):
                 K.lathe('brass', [(.12, 0), (.13, .02), (.12, .04), (.11, .035)], 32)
             K.poly('clock', [(x + math.cos(a) * .11, 1.75 + math.sin(a) * .11, .055) for a in np.linspace(0, TAU, 33)[:-1]], [(.5 + math.cos(a) * .5, .5 + math.sin(a) * .5) for a in np.linspace(0, TAU, 33)[:-1]])
@@ -877,10 +912,10 @@ def marconi(K):
         K.box('mahogany', .1, .95, 0, .9, 1.9, .36, .012, col=True)
         for q in range(4):
             K.box('mahogany', .1, .4 + q * .42, .185, .84, .02, .02); K.ph('book_encyclopedia_set_01', T(-.2, .42 + q * .42, .14), S(1.1, 1.05, .5))
-    K.lathe('milkglass', [(.001, -.1), (.06, -.085), (.08, -.03), (.08, 0)], 18, .9, H - .0, .5); K.lamp(.9, H - .25, .5, 14, r=.08)
+    K.proto('gaiola', W.cage_lamp); K.put('gaiola', T(.9, H - .13, .5)); K.lamp(.9, H - .36, .5, 14, r=.08)
     K.spawn = (-.9, 0, -.9, .2)
     K.note(0, 1, 1.2, 'MGY', 'Indicativo do Titanic. Jack Phillips transmitiu CQD e SOS da 00:15 até cerca de 02:17. A mensagem do Mesaba sobre gelo, recebida às 21:40, não chegou à ponte.')
-    K.portal('staircase', X - .8 - 3.0 + .0 if False else -(X - .8) + 2 * (X - .8), 0, -Z + .35, .55, 'Grande Escadaria · Convés dos Botes', spawn=(-5.8, 2.9, 3.6, PI)); K.portal('bridge', -X + .5, 0, -Z + .5, .5, 'Alojamento dos oficiais · Ponte')
+    K.portal('staircase', X - .8, 0, -Z + .35, .55, 'Grande Escadaria · Convés dos Botes', spawn=(-5.8, 2.9, 3.6, PI)); K.portal('bridge', -X + .5, 0, -Z + .5, .5, 'Alojamento dos oficiais · Ponte')
 
 
 def bridge(K):
@@ -904,10 +939,10 @@ def bridge(K):
         K.box('teak', X, 1.02, .08, L, .04, .16, .012)
     for i in (1, 3):                                                           # asas abertas para o convés
         with side(K, i, X, Z):
-            wall(K, 2 * Z, H, 'white', [opening(Z, .9, 2.0)], bay=1.0, frieze=0)
+            W.boards(K, 2 * Z, H, 'tabuas', [opening(Z, .9, 2.0)], .118, dado=1.02)
             door_glazed(K, Z, .9, 2.0, 1, 'daylight', 'teak'); K.lamp(Z, 1.6, .5, 20, 'e6efff', .3)
     with side(K, 0, X, Z):
-        wall(K, 2 * X, H, 'white', [opening(X - 3.4, .8, 2.0), opening(X + 3.4, .8, 2.0)], bay=1.1, frieze=0)
+        W.boards(K, 2 * X, H, 'tabuas', [opening(X - 3.4, .8, 2.0), opening(X + 3.4, .8, 2.0)], .118, dado=1.02)
         for s in (-1, 1):
             door(K, 'teak', X + s * 3.4, .8, 1.98)
         for x in (X - 1.5, X, X + 1.5):
@@ -917,12 +952,12 @@ def bridge(K):
             K.lathe('brass', [(.15, 0), (.16, .03), (.15, .05), (.14, .045)], 32)
         K.poly('clock', [(X + .75 + math.cos(a) * .14, 1.75 + math.sin(a) * .14, .1) for a in np.linspace(0, TAU, 33)[:-1]], [(.5 + math.cos(a) * .5, .5 + math.sin(a) * .5) for a in np.linspace(0, TAU, 33)[:-1]])
         for q in range(4):                                                     # telefones de alto-falante
-            K.box('mahogany', X - 2.55 + q * .3, 1.45, .06, .22, .34, .1, .01); K.lathe('brass', [(.02, 0), (.05, .05), (.055, .06)], 16, 0, 0, 0) if False else K.sphere('brass', X - 2.55 + q * .3, 1.5, .12, .045, 14, 8)
-    K.quad('ceiling', (-X, H, -Z), (X, H, -Z), (X, H, Z), (-X, H, Z))
-    for x in np.arange(-X + .5, X, .95):
-        K.box('white', x, H - .07, 0, .08, .14, 2 * Z, .01)
+            K.box('mahogany', X - 2.55 + q * .3, 1.45, .06, .22, .34, .1, .01); K.sphere('brass', X - 2.55 + q * .3, 1.5, .12, .045, 14, 8)
+    W.deckhead(K, 'white', X, Z, H, .95, .15, 'z', 'plates_white', .16)
+    W.conduit(K, [(-X, H - .17, -.02), (X, H - .17, -.02)], .010); W.pipe(K, 'brass', [(-X, H - .20, Z - .42), (X, H - .20, Z - .42)], .016, 0, 1.3, 'iron', H)
+    K.proto('gaiola', W.cage_lamp)
     for x in (-3.3, 0, 3.3):
-        K.lathe('milkglass', [(.001, -.12), (.07, -.1), (.09, -.03), (.09, 0)], 18, x, H, 0); K.lamp(x, H - .3, 0, 12, r=.08)
+        K.put('gaiola', T(x, H - .16, .06)); K.lamp(x, H - .42, .06, 12, r=.08)
     K.lamp(0, 1.6, Z - .5, 60, 'e6efff', .6)
     K.proto('telegraph', lambda k: F.telegraph(k), (.45, 1.3, .45))
     for x in (-3.9, -2.5, -1.2, 2.5, 3.9):
@@ -946,39 +981,55 @@ def bridge(K):
 
 
 def boiler(K):
-    """Sala de Caldeiras 6: caldeiras escocesas de 4,8 m, seis bocas acesas por face, carvão e antepara estanque."""
-    X, Z, H = 9.6, 7.0, 6.6
+    """Sala de Caldeiras 6: caldeiras escocesas de 4,8 m, três fornalhas por frente, carvão, tubulação de vapor e antepara estanque."""
+    X, Z, H = 9.6, 7.0, 6.6; M = 'steel_dark'
     K.expo = 1.45
-    floor_plain(K, 'tread', X, Z)
+    K.quad('tread', (-X, 0, Z), (X, 0, Z), (X, 0, -Z), (-X, 0, -Z)); K.colbox(0, -.1, 0, 2 * X, .2, 2 * Z)
     R0 = 2.4
+    for x in np.arange(-X + 1.2, X, 1.2):                                      # chapas do piso, com parafusos e uma fresta fina entre elas
+        K.quad('night', (x - .004, .0015, 1.9), (x + .004, .0015, 1.9), (x + .004, .0015, -1.9), (x - .004, .0015, -1.9))
     for i, L in ((0, 2 * X), (1, 2 * Z), (2, 2 * X), (3, 2 * Z)):
         with side(K, i, X, Z):
-            K.quad('steel_dark', (0, 0, 0), (L, 0, 0), (L, H, 0), (0, H, 0)); K.colbox(L / 2, H / 2, -.1, L, H, .2)
-            for j in range(int(L / 1.2) + 1):
-                K.box('steel_dark', j * 1.2, H / 2, .08, .02, H, .16); K.box('steel_dark', j * 1.2, H / 2, .16, .1, H, .02)
-    with side(K, 2, X, Z):                                                      # porta estanque vertical
-        K.box('iron', X, 1.1, .1, 1.5, 2.3, .16, .02); K.box('steel_dark', X, .95, .19, .9, 1.8, .02); K.box('iron', X, 2.7, .16, 1.0, .9, .14, .02)
+            W.bulkhead(K, L, H, M, [opening(X, .92, 1.92)] if i == 2 else [], 1.2, .20, phase=.5 if i != 2 else 0)
+            for y in (2.6, 4.9):                                               # escoas horizontais rebitadas
+                W.angle(K, M, 0, L, y, .11, .12)
+    with side(K, 2, X, Z):                                                      # porta estanque: moldura, guias, volante e sinal
+        D.place(K, 'estanque', X, 0, .92, 1.92)
         for s in (-1, 1):
-            K.box('steel', X + s * .62, 1.9, .2, .1, 3.6, .08, .01)
-        K.lathe('milkglass', [(0, 0), (.05, .02), (.05, .1), (0, .13)], 14, X, 3.4, .25); K.lamp(X, 3.4, .5, 10, 'ff6a48', .06)
-    for j in range(6):
-        K.box('steel_dark', 0, H - .2, -Z + j * 2.8, 2 * X, .4, .03); K.box('steel_dark', 0, H - .4, -Z + j * 2.8, 2 * X, .03, .24)
-    K.quad('steel_dark', (-X, H, -Z), (X, H, -Z), (X, H, Z), (-X, H, Z))
+            K.box('iron', X + s * .60, 1.45, .10, .13, 2.9, .12, .01); W.rivets(K, 'iron', (X + s * .60, .1, .16), (X + s * .60, 2.85, .16), .13, .014)
+        K.box('iron', X, 2.32, .10, 1.33, .34, .14, .012); W.rivets(K, 'iron', (X - .55, 2.32, .17), (X + .55, 2.32, .17), .13, .014)
+        K.box('iron', X, 2.86, .14, .56, .36, .24, .02); K.rod('steel', (X, 3.0, .14), (X, H - .3, .14), .022, 10); W.valve(K, (X + .36, 2.86, .20), 'x', .045)
+        K.proto('gaiola', W.cage_lamp); K.box('red_paint', X - .60, 3.35, .05, .24, .24, .10, .02)
+        with K.at(T(X - .60, 3.35, .10), R('x', PI / 2)):
+            K.lathe('brass', [(.085, 0), (.085, .02), (.072, .028)], 24); K.lathe('ember', [(.070, .02), (.062, .07), (.036, .10), (.0001, .108)], 20)
+        K.lamp(X - .60, 3.35, .45, 12, 'ff5a38', .06)
+        for x in (X - 1.5, X + 1.5):                                           # porta da carvoeira e montes que vazam dela
+            K.box('iron', x, .55, .05, .86, 1.02, .08, .01); W.rivets(K, 'iron', (x - .36, 1.0, .09), (x + .36, 1.0, .09), .09, .012); K.rod('steel', (x - .3, .85, .14), (x + .3, .85, .14), .016, 8)
+        K.box('iron', X + 2.35, 1.72, .10, .34, .46, .16, .015); W.gauge(K, X + 2.35, 1.80, .18, .12); K.box('brass', X + 2.35, 1.56, .185, .24, .05, .01, .003)       # indicador Kilroy de alimentação
+    K.quad(M, (-X, H, -Z), (X, H, -Z), (X, H, Z), (-X, H, Z))
+    for j in range(11):
+        W.beam(K, M, (-X, -Z + .64 + j * 1.27), (X, -Z + .64 + j * 1.27), H, .34, .5)
+    for x in (-3.0, 3.0):
+        K.box(M, x, H - .43, 0, .22, .20, 2 * Z, .01, faces='xXyzZ'); K.lathe(M, [(.20, 0), (.20, .03), (.115, .05), (.115, H - .55), (.20, H - .53)], 22, x, 0, 6.1); K.colbox(x, 1.5, 6.1, .3, 3, .3)
     # caldeiras: três por face, eixo z, dos dois lados do corredor de fogo
     for sz in (-1, 1):
         for x in (-5.6, 0, 5.6) if sz < 0 else (-5.6, 5.6):
             with K.at(T(x, R0 + .55, sz * 3.1), R('y', 0 if sz < 0 else PI)):
                 boiler_front(K, R0)
             K.colbox(x, 2, sz * 4.9, 4.7, 5, 3.5)
-            K.lamp(x, 1.5, sz * 1.9, 300, 'ffa860', .5)
+            K.lamp(x, 1.25, sz * 1.75, 150, 'ff9a4c', .5)
+            for s in (-1, 1):                                                  # berço da caldeira
+                K.box(M, x + s * 1.5, .42, sz * 3.35, .10, .84, .5, .01); K.box(M, x, .30, sz * 3.18, 3.6, .60, .05, .006)
+            W.pipe(K, 'white', [(x - .55, R0 + 2.35, sz * 3.6), (x - .55, H - .92, sz * 3.6), (x - .55, H - .92, sz * 1.2)], .115, 1.3)
+            W.valve(K, (x - .55, H - 1.25, sz * 3.6), 'x', .10, 'iron')
     g = random.Random(6)
-    heaps = [(-2.8, -4.6, 1.5), (2.8, -4.6, 1.5), (-2.8, 4.9, 1.3), (2.9, 5.0, 1.2), (-8.8, 0, .7), (8.8, .3, .7), (-3.2, -1.2, .55), (3.4, 1.3, .5)]
-    for (x, z, r) in heaps:                                                     # carvão: blocos irregulares empilhados
-        for q in range(int(230 * r)):
-            a, d = g.random() * TAU, math.sqrt(g.random()) * r
-            y = max(0, (r - d) * .62) * g.random() ** .3
-            s = .05 + g.random() * .07
-            with K.at(T(x + math.cos(a) * d, y + s * .3, z + math.sin(a) * d), R('y', g.random() * 6), R('x', g.random() * 6)):
+    heaps = [(-2.8, -4.4, 1.5), (2.8, -4.4, 1.5), (-2.8, 4.9, 1.2), (2.9, 5.0, 1.1), (-8.8, 0, .8), (8.8, .3, .8), (-3.2, -1.3, .60), (3.4, 1.4, .55)]
+    for (x, z, r) in heaps:                                                     # carvão: monte cheio por baixo e blocos irregulares em cima
+        n = 26; rr = [[(x + math.cos(TAU * i / n) * q * (1 + .1 * math.sin(i * 2.3 + x)), max(0, (r - q)) * .66 + .03 * math.sin(i * 5 + q * 30) * (q < r), z + math.sin(TAU * i / n) * q * (1 + .1 * math.sin(i * 1.7 + z))) for i in range(n)] for q in np.linspace(r * 1.05, .02, 8)]
+        K.rings('coal', rr)
+        for q in range(int(620 * r)):
+            a, d = g.random() * TAU, math.sqrt(g.random()) * r * 1.08; y = max(0, (r - d) * .66); s = (.022 + g.random() ** 3 * .075)
+            with K.at(T(x + math.cos(a) * d, y + s * .2, z + math.sin(a) * d), R('y', g.random() * 6), R('x', g.random() * 6)):
                 v = np.array([(i, j, k) for i in (-1, 1) for j in (-1, 1) for k in (-1, 1)], float) * s * np.array([1, .7, .85]); v += np.array([[g.uniform(-.35, .35) * s for _ in range(3)] for _ in range(8)])
                 K.raw('coal', v, [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)])
         if r > 1:
@@ -987,65 +1038,93 @@ def boiler(K):
     for x, z, a in ((-2.2, .6, .4), (2.0, -.8, 2.2), (6.8, .7, 1.1)):
         K.put('shovel', T(x, .04, z), R('y', a))
     K.put('barrow', T(-1.2, 0, .3), R('y', 1.2)); K.put('barrow', T(3.6, 0, .1), R('y', -1.0))
+    for x, a in ((-7.9, .2), (1.75, -.3), (7.4, .1)):                           # ferros do foguista encostados
+        for q, w in ((0, .012), (.12, .010)):
+            K.rod('iron', (x + q, .02, 2.1 if x != 1.75 else 6.35), (x + q + a, 2.6, 2.9 if x != 1.75 else 6.80), w, 7)
     for x in (-8, 8):                                                           # escada de fuga
-        for s in (-.2, .2):
-            K.rod('steel', (x + s, 0, -Z + .4), (x + s, H, -Z + .3), .02, 8)
-        for q in range(20):
-            K.rod('steel', (x - .2, .3 + q * .32, -Z + .4), (x + .2, .3 + q * .32, -Z + .4), .012, 6)
-    for z, r in ((-1.2, .2), (1.2, .2), (0, .12)):
-        K.rod('white', (-X, H - .75, z), (X, H - .75, z), r, 20)
-        for x in np.arange(-X + 1, X, 2.4):
-            K.box('iron', x, H - .75, z, .05, r * 2.5, r * 2.5, .01)
+        W.ladder(K, x, -Z + .42, 0, H - .1, .42)
+    for z, r, m in ((-1.25, .21, 'white'), (1.25, .21, 'white'), (0, .12, 'white'), (.42, .055, 'copper'), (-.42, .045, 'iron')):
+        W.pipe(K, m, [(-X, H - .92 if r > .2 else H - .78, z), (X, H - .92 if r > .2 else H - .78, z)], r, 2.4, 3.2, 'iron', H - .36)
+    W.conduit(K, [(-X, H - .40, .75), (X, H - .40, .75)], .013, 'iron')
+    K.proto('prato', W.shade_lamp)
     for x in (-7, -2.8, 2.8, 7):
-        K.lathe('iron', [(.02, .1), (.14, .02), (.16, -.02), (.15, -.02)], 16, x, H - 1.6, 0); K.sphere('bulb', x, H - 1.66, 0, .04, 10, 7); K.rod('iron', (x, H - 1.5, 0), (x, H - .5, 0), .01, 5); K.lamp(x, H - 1.75, 0, 620, 'ffe0b4', .08)
+        K.rod('iron', (x, H - 1.32, .75), (x, H - .40, .75), .009, 6); K.put('prato', T(x, H - 1.30, .75)); K.lamp(x, H - 1.78, .75, 620, 'ffe0b4', .08)
     K.spawn = (0, 0, .2, 0)
     K.note(-5.6, 1.4, -2.6, 'Fornalhas', '159 fornalhas em 29 caldeiras queimavam cerca de 600 toneladas de carvão por dia. Foguistas trabalhavam em turnos de quatro horas.')
     K.note(0, 1.6, 6.2, 'Porta estanque', 'Fechada da ponte por interruptor elétrico logo após a colisão. A Sala 6 inundou em minutos.')
-    K.portal('dining', 8, 0, -Z + .9, .8, 'Escada de fuga · Convés D', spawn=(7, 0, -10.2, 0))
+    K.portal('dining', 8, 0, -Z + .9, .8, 'Escada de fuga · Convés D', spawn=(7, 0, -10.2, 0)); K.portal('engine', 0, 0, Z - .6, .9, 'Porta estanque · Praça de Máquinas', spawn=(0, 0, 9.7, PI))
 
 
 def boiler_front(K, r):
-    """Frente de caldeira escocesa: costado rebitado, três fornalhas duplas, portas de fumaça, manômetros."""
-    K.lathe('steel_dark', [(r, -4.2), (r, 0), (r - .05, .05)], 72) if False else None
-    n = 72
+    """Frente de caldeira escocesa: costado rebitado em três fiadas, estais, três fornalhas de tubo ondulado, caixas de fumaça, nível e manômetros."""
+    M = 'steel_dark'; n = 72
     ring = lambda q, z: [(math.cos(TAU * i / n) * q, math.sin(TAU * i / n) * q, z) for i in range(n)]
-    K.rings('steel_dark', [ring(r, -3.3), ring(r, -.06), ring(r - .06, 0), ring(.01, 0)])
-    for i in range(72):
-        a = TAU * i / 72
-        for q in (r - .13, r - .24):
-            K.sphere('steel_dark', math.cos(a) * q, math.sin(a) * q, .005, .024, 6, 3)
-    for z in (-.25, -.36, -1.6, -1.72):
-        for i in range(0, 72):
-            a = TAU * i / 72
-            if a < PI:
-                K.sphere('steel_dark', math.cos(a) * r, math.sin(a) * r, z, .024, 5, 3)
-    for x, y in ((-1.32, -.95), (0, -1.5), (1.32, -.95)):
-        with K.at(T(x, y, 0)):
-            K.rings('iron', [[(math.cos(TAU * i / 40) * q, math.sin(TAU * i / 40) * q, z) for i in range(40)] for q, z in ((.62, 0), (.62, .1), (.57, .13), (.52, .1), (.5, -.3))])
-            K.poly('fire', [(math.cos(TAU * i / 40) * .5, math.sin(TAU * i / 40) * .5, .035) for i in range(40)])
-            for q in range(9):                                                  # brasas e grelha
-                K.sphere('ember', -.34 + q * .085, -.16 + .05 * math.sin(q * 3), .05, .07, 8, 6)
-            K.box('iron', 0, -.26, .06, .9, .03, .1); K.box('iron', 0, -.36, .06, .5, .16, .03, .01)
-            with K.at(T(-.42, .12, .12), R('y', -1.25)):                         # porta da fornalha aberta
-                K.box('iron', .24, 0, 0, .46, .36, .05, .02)
-                for q in range(3):
-                    K.rod('iron', (.08 + q * .15, -.12, .03), (.08 + q * .15, .12, .03), .012, 6)
-            for q in range(14):
-                a = TAU * q / 14
-                K.sphere('steel_dark', math.cos(a) * .69, math.sin(a) * .69, .01, .026, 6, 4)
-    for x in (-.85, .85):                                                       # caixas de fumaça
-        with K.at(T(x, .75, 0)):
-            K.panel('iron', -.72, -.5, 1.44, 1.05, [(0, 0), (0, .14), (.04, .17), (.12, .15), (.14, .13)]); K.rod('steel', (-.5, -.2, .17), (.5, -.2, .17), .018, 8)
-            for q in (-.6, .6):
-                K.box('steel', q, .25, .17, .08, .12, .05, .01)
+    K.rings(M, [ring(r, -3.3), ring(r, -1.70), ring(r + .022, -1.70), ring(r + .022, -.30), ring(r, -.30), ring(r, -.10), ring(r - .03, -.03), ring(r - .10, 0)]); K.rings(M, [ring(r - .10, 0), ring(r - .34, 0), ring(r - .34, .022)]); mouths = ((-1.32, -.95), (0, -1.5), (1.32, -.95))
+    plate_holes(K, M, [(math.cos(TAU * i / n) * (r - .34), math.sin(TAU * i / n) * (r - .34)) for i in range(n)], [[(x + math.cos(TAU * i / 40) * .50, y + math.sin(TAU * i / 40) * .50) for i in range(40)] for x, y in mouths], .022)
+    def row(q, z, m, s, ax=False, a0=0., a1=TAU):
+        A = [a0 + (a1 - a0) * (i + .5) / m for i in range(m)]; W.studs(K, M, [(math.cos(a) * q, math.sin(a) * q, z) for a in A], [(math.cos(a), math.sin(a), 0) if ax else (0, 0, 1) for a in A], s)
+    for q in (r - .16, r - .28):
+        row(q, 0, 92, .022)
+    for z in (-.36, -.48, -.60, -1.42, -1.54):
+        row(r + .022, z, 64, .022, True, 0, PI)
+    for y, xs in ((.05, (-.45, 0, .45)), (1.45, (-1.35, 1.35)), (1.95, (-.95, .95)), (-.35, (-.62, .62))):      # porcas dos estais
+        for x in xs:
+            with K.at(T(x, y, .022), R('x', PI / 2)):
+                K.lathe(M, [(.075, 0), (.075, .012), (.045, .014), (.045, .045), (.028, .047), (.028, .070), (.0001, .072)], 6)
+    A = [TAU * i / 40 for i in range(40)]; cir = lambda q, z: [(math.cos(a) * q, math.sin(a) * q, z) for a in A]
+    for j, (x, y) in enumerate(mouths):
+        with K.at(T(x, y, .022)):
+            K.rings('iron', [cir(q, z) for q, z in ((.66, 0), (.66, .05), (.62, .07), (.62, .11), (.57, .14), (.52, .11), (.505, .04), (.49, -.06), (.505, -.14), (.49, -.24), (.505, -.34), (.49, -.44))]); K.poly('fire', [(math.cos(a) * .5, math.sin(a) * .5, -.42) for a in A])
+            for q in range(54):                                                 # leito de brasas sobre a grelha
+                K.sphere('ember' if q % 4 else 'coal', -.40 + (q % 9) * .10 + .02 * math.sin(q * 7.7), -.19 + .035 * math.sin(q * 3.1), -.38 + .062 * (q // 9), .058, 6, 4, sy=.7)
+            for q in range(9):
+                K.box('iron', -.40 + q * .10, -.24, 0, .035, .05, .24, .006)
+            K.box('iron', 0, -.285, .10, .98, .05, .10, .01); K.box('iron', 0, .30, .115, .74, .06, .06, .01)
+            K.grid('iron', [[(px, -.30 - .24 * t, .13 + .05 * math.sin(t * PI) + .10 * t) for t in np.linspace(0, 1, 6)] for px in np.linspace(-.40, .40, 9)], flip=True); K.rod('steel', (-.16, -.44, .24), (.16, -.44, .24), .012, 7)      # porta do cinzeiro
+            op = -1.35 if j != 1 else -.35                                       # porta da fornalha, com respiros e trinco
+            with K.at(T(-.40, .04, .15), R('y', op)):
+                K.framed('iron', K.arch(.76, .44, 12), [(0, 0), (0, .045), (.02, .055), (.07, .050), (.085, .040)], .39, -.21, 0); K.poly('iron', [(p[0] + .39, p[1] - .21, 0) for p in K.arch(.76, .44, 12)(0)][::-1])
+                for q in range(5):
+                    K.box('night', .19 + q * .10, .09, .0415, .045, .012, .002, 0, faces='Z')
+                K.rod('steel', (.10, -.09, .075), (.68, -.09, .075), .013, 7); K.box('steel', .70, -.09, .06, .05, .09, .05, .008)
+                for v in (-.12, .10):
+                    K.box('iron', .02, v, .05, .18, .05, .025, .006)
+            for q in range(18):
+                a = TAU * q / 18; W.studs(K, M, [(math.cos(a) * .72, math.sin(a) * .72, 0)], [(0, 0, 1)], .024)
+    for x in (-.86, .86):                                                       # caixas de fumaça com portas, dobradiças e grampos
+        with K.at(T(x, .75, .022)):
+            K.panel('iron', -.76, -.52, 1.52, 1.10, [(0, 0), (0, .15), (.015, .165), (.05, .165), (.058, .150), (.075, .150), (.083, .165), (.12, .175)]); W.rivets(K, 'iron', (-.64, .50, .175), (.64, .50, .175), .10, .012); W.rivets(K, 'iron', (-.64, -.44, .175), (.64, -.44, .175), .10, .012)
+            for v in (-.24, .28):
+                K.box('iron', 0, v, .185, 1.30, .07, .022, .006)
+            K.rod('steel', (-.02, -.36, .20), (-.02, .40, .20), .014, 8); K.box('steel', .10, .02, .205, .26, .035, .025, .006)
+            for q in (-.66, .66):
+                for v in (-.24, .28):
+                    K.lathe('iron', [(.026, v - .05), (.026, v + .05)], 10, q, 0, .185)
     for x in (-.35, .35):
-        with K.at(T(x, 1.62, .06), R('x', PI / 2)):
-            K.lathe('brass', [(.14, 0), (.15, .03), (.14, .05), (.13, .045)], 28); K.lathe('porcelain', [(.13, .04), (0, .04)], 28)
-        K.rod('bakelite', (x, 1.62, .105), (x + .07, 1.69, .105), .004, 4)
-    K.cyl('glass', 0, 1.35, .1, .018, .5, 12); K.box('brass', 0, 1.33, .08, .07, .05, .1, .01); K.box('brass', 0, 1.87, .08, .07, .05, .1, .01)
-    for x in (-1.9, 1.9):
-        K.tube('copper', [(x, .3, .05), (x, .3, .2), (x, 1.3, .2), (x * .8, 1.7, .05)], .035, 12); K.lathe('brass', [(.09, 0), (.1, .012), (.09, .024)], 18, x, .6, .2)
-    K.lathe('iron', [(.5, 0), (.55, .05), (.5, .1)], 20, 0, 0, 0) if False else None
+        W.gauge(K, x, 1.72, .022, .14); K.tube('copper', smooth([(x, 1.58, .05), (x, 1.48, .07), (x + .05, 1.42, .06), (x, 1.36, .04)]), .010, 7)
+    for x in (-.075, .075):                                                     # nível d'água com torneiras
+        K.cyl('glass', x, 1.12, .11, .012, .34, 12)
+        for v in (1.10, 1.47):
+            K.box('brass', x, v, .075, .045, .05, .11, .008); K.rod('brass', (x + (.02 if x > 0 else -.02), v, .10), (x + (.09 if x > 0 else -.09), v, .10), .007, 7)
+    for x in (-1.95, 1.95):
+        W.pipe(K, 'copper', [(x, .20, 0), (x, .20, .20), (x, 1.25, .20), (x * .78, 1.62, .20), (x * .78, 1.62, 0)], .036, .5); W.valve(K, (x, .72, .20), 'x', .034, 'brass')
+
+
+def plate_holes(K, mat, outer, holes, z):
+    """Chapa plana com furos, frente +z."""
+    from mathutils import Vector
+    from mathutils.geometry import delaunay_2d_cdt
+    P_ = [Vector(p) for p in outer]; E = [(i, (i + 1) % len(outer)) for i in range(len(outer))]
+    for h in holes:
+        b = len(P_); P_ += [Vector(p) for p in h]; E += [(b + i, b + (i + 1) % len(h)) for i in range(len(h))]
+    v, _, f, *_ = delaunay_2d_cdt(P_, E, [], 1, 1e-6)
+    inside = lambda c, h: sum(((a[1] > c[1]) != (b[1] > c[1])) and c[0] < (b[0] - a[0]) * (c[1] - a[1]) / (b[1] - a[1]) + a[0] for a, b in zip(h, h[1:] + h[:1])) % 2
+    F_ = []
+    for t in f:
+        c = sum((v[i] for i in t), Vector((0, 0))) / len(t)
+        if not any(inside(c, h) for h in holes):
+            q = [v[i] for i in t]; a = sum(x[0] * y[1] - y[0] * x[1] for x, y in zip(q, q[1:] + q[:1])); F_.append(tuple(t) if a > 0 else tuple(t)[::-1])
+    K.raw(mat, [(p[0], p[1], z) for p in v], F_, [[(v[i][0], v[i][1]) for i in t] for t in F_])
 
 
 def shovel(K):

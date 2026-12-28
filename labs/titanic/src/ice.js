@@ -64,7 +64,7 @@ function material(name) {
                 float fringe = mix(.5, 1., smoothstep(-.1, .95, (vIM*iceN).y + iceThin*.45)*smoothstep(1., 9., vIW.y)); fringe = mix(1., fringe, uNight);
                 reflectedLight.indirectDiffuse *= ic*mix(vec3(1.), vec3(.80, .97, 1.12), clamp(1.15 - iceAO*.6, 0., 1.))*mix(1., .85, uNight)*fringe;
                 // claridade fria que atravessa o gelo: sem ela o bloco escuro parece rocha
-                reflectedLight.indirectDiffuse += vec3(.006, .015, .021)*(.35 + .65*iceAO + iceThin)*uNight;
+                reflectedLight.indirectDiffuse += vec3(.019, .030, .037)*(.25 + .75*iceAO + iceThin)*uNight;
                 // luz que voltou da parte submersa, turquesa, no entalhe das ondas
                 reflectedLight.indirectDiffuse += irradiance*RECIPROCAL_PI*vec3(.04, .30, .36)*smoothstep(3.2, .2, vIW.y)*(.35 + .65*(1. - iceAO))*mix(1., .4, uNight); reflectedLight.indirectSpecular *= iceAO*iceAO*mix(1., .7, uNight);
                 reflectedLight.directDiffuse *= mix(.7, 1., iceAO)*mix(1., .3, uNight)*fringe; reflectedLight.directSpecular *= iceAO;

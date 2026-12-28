@@ -58,7 +58,7 @@ export function createBreakup(scene, { tier, sea }) {
     geo.setAttribute('aS', new THREE.BufferAttribute(aS, 1));
     const u = { uT: { value: 0 }, uH: { value: 800 }, uBow: { value: new THREE.Matrix4() }, uStern: { value: new THREE.Matrix4() } };
     const pts = new THREE.Points(geo, new THREE.ShaderMaterial({
-        uniforms: u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+        uniforms: u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, premultipliedAlpha: true,
         vertexShader: `attribute vec3 aV; attribute vec4 aA; attribute float aS; uniform float uT, uH; uniform mat4 uBow, uStern; varying vec3 vC;
             void main() {
                 float a = uT - aA.x, k = a/aA.y; vC = vec3(0.); gl_PointSize = 0.; gl_Position = vec4(2., 2., 2., 1.);
@@ -73,13 +73,14 @@ export function createBreakup(scene, { tier, sea }) {
                 vC = up ? mix(vec3(9., 3.2, .7), vec3(1.6, .22, .03), k)*(1. - k)*(.6 + .4*sin(a*17. + aA.w*60.)) : mix(vec3(12., 10.5, 8.), vec3(6., 1.6, .25), k)*(1. - k*k);
                 vC *= min(1., px/1.6)*.6 + .4;
             }`,
-        fragmentShader: 'varying vec3 vC; void main() { vec2 q = gl_PointCoord - .5; float d = max(0., 1. - 4.*dot(q, q)); gl_FragColor = vec4(vC*d*d, 1.); }'
+        fragmentShader: 'varying vec3 vC; void main() { vec2 q = gl_PointCoord - .5; float d = max(0., 1. - 4.*dot(q, q)); gl_FragColor = vec4(vC*d*d, 0.); }'
     }));
     pts.frustumCulled = false;
     pts.renderOrder = 31;
     pts.visible = false;
     scene.add(pts);
 
+    // luz somada sai com alfa 0: no espelho d'água, alfa 1 viraria uma placa preta
     // clarões: um quadrado voltado para a câmera por arco, com centro quente e halo largo; os dois últimos são as fornalhas
     const arcGeo = new THREE.InstancedBufferGeometry();
     arcGeo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
@@ -89,9 +90,9 @@ export function createBreakup(scene, { tier, sea }) {
     arcGeo.setAttribute('aP', arcAt);
     arcGeo.setAttribute('aC', arcC);
     const arcs = new THREE.Mesh(arcGeo, new THREE.ShaderMaterial({
-        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, premultipliedAlpha: true,
         vertexShader: 'attribute vec4 aP; attribute vec3 aC; varying vec2 vQ; varying vec3 vC; void main() { vQ = position.xy; vC = aC; vec4 mv = viewMatrix*vec4(aP.xyz, 1.); mv.xy += position.xy*aP.w; mv.z += 2.; gl_Position = projectionMatrix*mv; }',
-        fragmentShader: 'varying vec2 vQ; varying vec3 vC; void main() { float d = length(vQ); float f = max(0., 1. - d); gl_FragColor = vec4(vC*(f*f*f*f*.06 + .0022*f*f*f/(d*d + .0012)), 1.); }'
+        fragmentShader: 'varying vec2 vQ; varying vec3 vC; void main() { float d = length(vQ); float f = max(0., 1. - d); gl_FragColor = vec4(vC*(f*f*f*f*.06 + .0022*f*f*f/(d*d + .0012)), 0.); }'
     }));
     arcs.frustumCulled = false;
     arcs.renderOrder = 31;

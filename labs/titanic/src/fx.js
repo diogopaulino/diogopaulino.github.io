@@ -95,7 +95,7 @@ export function createRockets(times, tier) {
     g.setAttribute('aK', new THREE.BufferAttribute(kind, 3));
     const u = { uA: { value: 0 }, uH: { value: 800 }, uFrom: { value: new THREE.Vector3() } };
     const pts = new THREE.Points(g, new THREE.ShaderMaterial({
-        uniforms: u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+        uniforms: u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, premultipliedAlpha: true,
         vertexShader: `attribute vec3 aK; uniform float uA, uH; uniform vec3 uFrom; varying vec3 vC; varying float vS;
             float rise(float t) { return 215.*(1. - pow(1. - clamp(t/6., 0., 1.), 1.8)); }
             void main() {
@@ -109,7 +109,7 @@ export function createRockets(times, tier) {
                 float px = sz*uH*projectionMatrix[1][1]*.5/max(1., -mv.z);
                 gl_PointSize = sz > 0. ? clamp(px, 2., 420.) : 0.; vC *= min(1., .35 + px/3.); if (sz <= 0.) gl_Position = vec4(2., 2., 2., 1.);
             }`,
-        fragmentShader: 'varying vec3 vC; varying float vS; void main() { float d = 2.*length(gl_PointCoord - .5), f = max(0., 1. - d); gl_FragColor = vec4(vC*(vS > .5 ? f*f*f*.5 + .012*f*f/(d*d + .006) : f*f*2.), 1.); }'
+        fragmentShader: 'varying vec3 vC; varying float vS; void main() { float d = 2.*length(gl_PointCoord - .5), f = max(0., 1. - d); gl_FragColor = vec4(vC*(vS > .5 ? f*f*f*.5 + .012*f*f/(d*d + .006) : f*f*2.), 0.); }'
     }));
     pts.frustumCulled = false;
     pts.renderOrder = 30;

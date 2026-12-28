@@ -72,8 +72,8 @@ function patch(m, u, { lm = false, thin = 0, kind = '' } = {}) {
                 if (abs(cameraPosition.x) < 13.2 && cameraPosition.y < 19. && abs(vShip.x) > 12.6 && vShip.y > 15.4 && vShip.y < 18.3 && abs(vShip.z - 33.7) < 33.6) discard;` : ''}`);
         if (thin) s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vThin;').replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.a *= vThin;');
         if (kind === 'glass') s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vColor.rgb*vColor.rgb*16.*uPower*uGlow*vec3(1., mix(.62, 1., uPower), mix(.35, 1., uPower));');
-        if (kind === 'fit') s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb *= vColor.rgb*vColor.rgb;')
-            .replace('#include <roughnessmap_fragment>', 'float metalV = step(.4995, vColor.a), roughnessFactor = clamp((vColor.a - metalV*.5)*2., .05, 1.);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metalV;');
+        if (kind === 'fit') s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', 'vec4 vc = clamp(vColor, 0., 1.); diffuseColor.rgb *= vc.rgb*vc.rgb;')          // na borda de triângulos finos a cor interpolada passa de 1
+            .replace('#include <roughnessmap_fragment>', 'float metalV = step(.4995, vc.a), roughnessFactor = clamp((vc.a - metalV*.5)*2., .05, 1.);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metalV;');
         if (lm) {
             s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', `
                 vec2 lt = mix(texture2D(uLight, vLightMapUv), bicubic(uLight, vLightMapUv), smoothstep(1., .4, length(fwidth(vLightMapUv))*float(textureSize(uLight, 0).x))).rg; lt *= lt;

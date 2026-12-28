@@ -119,7 +119,7 @@ export function createInterior(renderer, { tier = 'high' } = {}) {
             sh.uniforms.uPower = r.uPower;
             sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${glsl.vdecl}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${glsl.vbody}`);
             sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 uScale; uniform float uAvg, uPower; ${glsl.fdecl}`)
-                .replace('#include <lights_fragment_maps>', `${CHUNK}\n${glsl.read}\nbk *= uPower;\nirradiance += bk*3.14159;\n${glass ? '' : 'radiance *= clamp(dot(bk, vec3(.33))/uAvg, .12, 1.4);'}`);
+                .replace('#include <lights_fragment_maps>', `${CHUNK}\n${glsl.read}\nbk *= uPower;\nirradiance += bk*3.14159;\n${glass ? '' : 'radiance *= clamp(dot(bk, vec3(.33))/uAvg, mix(.12, .75, metalnessFactor), 1.4);'}`);
         };
         m.customProgramCacheKey = () => 'baked' + kind + glass;
         if (name === 'water') ripple(m);
@@ -129,7 +129,7 @@ export function createInterior(renderer, { tier = 'high' } = {}) {
     /** Água da piscina: soma de senoides perturba a normal; o reflexo fica forte só em ângulo rasante (Fresnel). */
     function ripple(m) {
         const base = m.onBeforeCompile;
-        m.opacity = .42;
+        m.opacity = .26;
         m.onBeforeCompile = (sh) => {
             base(sh);
             sh.uniforms.uTime = clock;

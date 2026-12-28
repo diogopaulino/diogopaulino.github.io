@@ -15,22 +15,20 @@ def denoise(a):
     src.filepath_raw = d + '/a.exr'; src.file_format = 'OPEN_EXR'; src.save()
     im = bpy.data.images.load(d + '/a.exr')
     sc = bpy.data.scenes.new('dn')
-    sc.use_nodes = True
-    nt = sc.node_tree
-    nt.nodes.clear()
+    nt = bpy.data.node_groups.new('dn', 'CompositorNodeTree'); sc.compositing_node_group = nt
+    nt.interface.new_socket('Image', in_out='OUTPUT', socket_type='NodeSocketColor')
     i = nt.nodes.new('CompositorNodeImage'); i.image = im
     n = nt.nodes.new('CompositorNodeDenoise')
-    c = nt.nodes.new('CompositorNodeComposite')
+    c = nt.nodes.new('NodeGroupOutput')
     nt.links.new(i.outputs[0], n.inputs[0]); nt.links.new(n.outputs[0], c.inputs[0])
     sc.render.resolution_x, sc.render.resolution_y = w, h
     sc.render.resolution_percentage = 100
     sc.render.image_settings.file_format = 'OPEN_EXR'
     sc.render.filepath = d + '/b.exr'
-    sc.view_settings.view_transform = 'Raw' if 'Raw' in str(sc.view_settings.bl_rna.properties['view_transform'].enum_items.keys()) else 'Standard'
     bpy.ops.render.render(write_still=True, scene=sc.name)
     r = bpy.data.images.load(d + '/b.exr')
     o = np.empty(w * h * 4, np.float32); r.pixels.foreach_get(o)
-    bpy.data.scenes.remove(sc)
+    bpy.data.scenes.remove(sc); bpy.data.node_groups.remove(nt)
     for x in (src, im, r):
         bpy.data.images.remove(x)
     return o.reshape(h, w, 4)
@@ -52,7 +50,30 @@ def light_setup(spp, world, strength, bounces):
     return s
 
 
-def bake(obj, uvname, size, spp, world=(0, 0, 0), strength=1, bounces=4, dn=True):
+def buried(obj, img, size):
+    """Fração do hemisfério de cada texel que enxerga costas de face: perto de 1 o texel está enfiado noutra peça e só gravaria preto."""
+    s = light_setup(12, (0, 0, 0), 0, 1); undo = []; lights = [o for o in bpy.data.objects if o.type == 'LIGHT' and not o.hide_render]
+    for o in lights:
+        o.hide_render = True
+    for m in bpy.data.materials:
+        nt = m.node_tree; out = next((n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL'), None) if m.use_nodes else None
+        if not out or not out.inputs[0].links:
+            continue
+        g, e, d, a = (nt.nodes.new(f'ShaderNode{k}') for k in ('NewGeometry', 'Emission', 'BsdfDiffuse', 'AddShader')); old = out.inputs[0].links[0].from_socket
+        d.inputs[0].default_value = (1, 1, 1, 1); nt.links.new(g.outputs['Backfacing'], e.inputs[1]); nt.links.new(e.outputs[0], a.inputs[0]); nt.links.new(d.outputs[0], a.inputs[1]); nt.links.new(a.outputs[0], out.inputs[0])
+        undo.append((nt, out, old, (g, e, d, a)))
+    bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, use_clear=True, margin=0)
+    v = np.empty(size * size * 4, np.float32); img.pixels.foreach_get(v)
+    for nt, out, old, ns in undo:
+        nt.links.new(old, out.inputs[0])
+        for n in ns:
+            nt.nodes.remove(n)
+    for o in lights:
+        o.hide_render = False
+    return v.reshape(size, size, 4)[..., 0]
+
+
+def bake(obj, uvname, size, spp, world=(0, 0, 0), strength=1, bounces=4, dn=True, clean=False):
     s = light_setup(spp, world, strength, bounces)
     img = bpy.data.images.new('bake', size, size, float_buffer=True, alpha=True)
     img.generated_color = (0, 0, 0, 0)
@@ -70,10 +91,15 @@ def bake(obj, uvname, size, spp, world=(0, 0, 0), strength=1, bounces=4, dn=True
     b.use_pass_direct = b.use_pass_indirect = True
     b.use_pass_color = False
     b.margin = max(4, size // 256); b.margin_type = 'EXTEND'
+    hid = buried(obj, img, size) > .4 if clean else None
+    if clean:
+        light_setup(spp, world, strength, bounces)
     bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, use_clear=True, margin=b.margin)
     a = np.empty(size * size * 4, np.float32); img.pixels.foreach_get(a)
     a = a.reshape(size, size, 4)
     empty = a[..., 3] < .5
+    if clean:
+        empty |= hid
     if empty.any() and not empty.all():                                  # sem fundo preto: o denoise não escurece as emendas das ilhas
         from scipy import ndimage
         a = a[tuple(ndimage.distance_transform_edt(empty, return_distances=False, return_indices=True))]
@@ -120,7 +146,7 @@ def orient(objs, room, far=None, eyes=()):
     No cômodo, raio que não bate em nada saiu do navio e conta zero; numa peça solta, conta como aberto.
     eyes: pontos por onde se anda e lâmpadas. O lado que enxerga algum deles ganha de um vão fechado, por maior que seja."""
     from mathutils.bvhtree import BVHTree
-    t0 = time.time(); V, F, own, fix = [], [], [], []
+    t0 = time.time(); V, F, own, fix = [], [], [], []; E_ = eyes
     for o in objs:
         me = o.data if hasattr(o, 'data') else o
         n = len(V); V += [v.co[:] for v in me.vertices]; done, shell = solids(me)
@@ -130,23 +156,26 @@ def orient(objs, room, far=None, eyes=()):
                 F.append(tuple(n + i for i in p.vertices)); continue
             F.append(tuple(n + i for i in p.vertices)); c = p.center.copy()
             pts = [c] if p.area < .004 else [c] + [c.lerp(me.vertices[i].co, .9) for i in list(p.vertices)[:4]]
-            own.append((me, p.index, p.normal.copy(), pts, shell.get(p.index)))
+            wide = []
+            if len(E_) and p.area > .5 and len(p.vertices) == 4:           # parede grande coberta de almofadas: só as frestas entre elas enxergam a sala
+                q = [me.vertices[i].co for i in p.vertices]; wide = [q[0].lerp(q[1], u).lerp(q[3].lerp(q[2], u), v) for u in np.linspace(.011, .987, 11) for v in np.linspace(.013, .985, 9)]
+            own.append((me, p.index, p.normal.copy(), pts, shell.get(p.index), wide))
     if not F:
         return
     T = BVHTree.FromPolygons(V, F); FAR = far or (3. if room else 1.2); flips = {}; miss = 0. if room else FAR * (3 if far else 1); votes = {}
     rnd = np.random.RandomState(5); D = rnd.normal(size=(7, 3)); D /= np.linalg.norm(D, axis=1)[:, None]; D = [tuple(d * .75) for d in D]
     E = np.array(eyes, float).reshape(-1, 3)
-    for me, i, n, c, sh in own:
+    for me, i, n, c, sh, wide in own:
         s = [0., 0.]
         near = E[np.argsort(((E - np.array(c[0])) ** 2).sum(1))[:14]] if len(E) else ()
         for e in near:
-            for q in c:                                                    # vários pontos: uma viga pode tapar o centro
+            for q in c + wide:                                             # vários pontos: uma viga pode tapar o centro
                 u = type(n)(e) - q; k = 0 if u.dot(n) > 0 else 1; L = u.length
                 if abs(u.dot(n)) > .03 * L and not s[k] and T.ray_cast(q + n * (.0008 if k == 0 else -.0008), u / L, L)[3] is None:
                     s[k] = 40 * len(c)
-            if s[0] and s[1]:
-                break
-        for k, sg in ((0, 1), (1, -1)):
+            if s[0] and s[1]:                                              # divisória vista dos dois lados: fica como foi modelada
+                s = [80 * len(c), 0.]; break
+        for k, sg in ((0, 1), (1, -1)) if not s[0] > 40 * len(c) else ():
             m = n * sg
             for a, d in [(c[0] + m * .0008, d) for d in D] if len(c) == 1 else [(q + m * .0008, d) for q in c for d in D[:3]]:
                 u = m.copy(); u.x += d[0]; u.y += d[1]; u.z += d[2]

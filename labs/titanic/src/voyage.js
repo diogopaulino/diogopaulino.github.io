@@ -192,7 +192,7 @@ export async function createVoyage(renderer, opts) {
         } else su.uBoil.value.w = 0;
 
         // iceberg, lascas, pó e borrifo
-        state.hit = crash.update(ti, { night: state.night, lamp: pw, sky: iceSky.copy(sky.zenithColor).multiplyScalar(lerp(.9, 2.4, state.night)).add(tmpC2.copy(sky.horizonColor).multiplyScalar(.6)), ripple: sea.ripple });
+        state.hit = crash.update(ti, { night: state.night, lamp: pw, sky: iceSky.copy(sky.zenithColor).multiplyScalar(lerp(.9, 6, state.night)).add(tmpC2.copy(sky.horizonColor).multiplyScalar(.6)), ripple: sea.ripple });
         su.uBerg.value.set(state.hit.x, state.hit.z, 34, berg.visible ? .25 : 0);
         frozen.showField(T > at(15, 3, 50));
         frozen.update(camera, { night: state.night, red: ss(1, 8, ti), haze: lerp(16000, 60000, state.night), hazeColor: sky.horizonColor });
