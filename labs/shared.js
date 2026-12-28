@@ -944,6 +944,49 @@
         else window.addEventListener('load', () => setTimeout(checkEngines, 400), { once: true });
     }
 
+    /*
+     * O navegador só gera `click` para um toque isolado: com o polegar no
+     * direcional, o segundo dedo num botão não vira clique nenhum. Aqui o botão
+     * recebe o clique quando esse dedo sobe, se andou menos de 14 px. Quem já
+     * trata o toque com preventDefault continua mandando no próprio botão.
+     * `detail: 1` separa do clique de teclado, que os jogos tratam à parte.
+     */
+    function trackSecondFinger() {
+        const SLOP = 14;
+        const taps = new Map();
+
+        window.addEventListener('touchstart', (event) => {
+            for (const touch of event.changedTouches) {
+                const button = touch.target.closest?.('button, [role="button"]');
+                taps.set(touch.identifier, {
+                    button: event.defaultPrevented ? null : button,
+                    x: touch.clientX,
+                    y: touch.clientY,
+                    shared: false
+                });
+            }
+            if (event.touches.length > 1) taps.forEach((tap) => { tap.shared = true; });
+        }, { passive: true });
+
+        window.addEventListener('touchend', (event) => {
+            for (const touch of event.changedTouches) {
+                const tap = taps.get(touch.identifier);
+                taps.delete(touch.identifier);
+                if (!tap?.shared || !tap.button?.isConnected || event.defaultPrevented) continue;
+                if (tap.button.disabled || tap.button.closest('[inert]')) continue;
+                if (Math.hypot(touch.clientX - tap.x, touch.clientY - tap.y) > SLOP) continue;
+                tap.button.dispatchEvent(new MouseEvent('click', {
+                    bubbles: true, cancelable: true, composed: true, view: window, detail: 1,
+                    clientX: touch.clientX, clientY: touch.clientY
+                }));
+            }
+        }, { passive: true });
+
+        window.addEventListener('touchcancel', (event) => {
+            for (const touch of event.changedTouches) taps.delete(touch.identifier);
+        }, { passive: true });
+    }
+
     applySavedTheme();
     /* Registrado já na avaliação do script, não no init: o `error` do
        <script type="module"> pode disparar antes do DOMContentLoaded, e um
@@ -953,6 +996,7 @@
     trackAudioContexts();
     trackWebGL();
     watchLabErrors();
+    trackSecondFinger();
 
     window.LabShell = Object.freeze({ init, buildHeader, buildFooter });
     window.LabAudio = AudioAPI;

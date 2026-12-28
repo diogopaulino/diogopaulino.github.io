@@ -1024,3 +1024,59 @@ body header .app-logo, body footer a { color: #e2f6ff; }
 #missionResult strong { display: block; }
 .game-viewport:not([data-state=playing]) .hud-stats,
 .game-viewport:has(#pauseMsg:not(.hidden)) .hud-stats { visibility: hidden; }
+
+/* Celular com toque: a janela de voo usa a tela toda. Em pé, vai de borda a
+   borda com comandos maiores embaixo. Deitado, o cabeçalho e o menu vão para as
+   colunas laterais e a altura inteira fica para o canvas. */
+@media (pointer: coarse) and (max-width: 600px) and (orientation: portrait) {
+    .game-area { padding-inline: 0; }
+    .touch-pad { gap: 12px; }
+    .touch-pad-left { padding-left: 0; }
+    .touch-pad-right { padding-right: 0; }
+    .touch-pad .control-btn { width: clamp(64px, 19vw, 78px); height: 78px; }
+    .touch-pad .control-small { width: 54px; height: 47px; }
+    .touch-pad .control-thrust { width: clamp(92px, 27vw, 112px); height: 102px; }
+}
+
+@media (pointer: coarse) and (max-height: 520px) and (orientation: landscape) {
+    body {
+        padding: max(6px, var(--safe-top)) max(10px, var(--safe-right))
+            max(6px, var(--safe-bottom)) max(10px, var(--safe-left));
+    }
+    header[data-lab-header] {
+        position: absolute;
+        inset: 0 0 auto;
+        z-index: 5;
+        width: auto;
+        margin: 0;
+        padding: 0;
+        pointer-events: none;
+    }
+    header[data-lab-header] > :not(.app-logo) { pointer-events: auto; }
+    header[data-lab-header] .app-logo { visibility: hidden; }
+    .game-area {
+        --side: 146px;
+        position: relative;
+        height: calc(100dvh - max(6px, var(--safe-top)) - max(6px, var(--safe-bottom)));
+        min-height: 260px;
+        grid-template-columns: var(--side) minmax(0, 1fr) var(--side);
+        grid-template-rows: minmax(0, 1fr);
+        gap: 0;
+        padding: 0;
+    }
+    .game-area .flight-console { width: min(100%, calc((100dvh - max(6px, var(--safe-top)) - max(6px, var(--safe-bottom)) - 32px) * 4 / 3)); }
+    .menu-bar {
+        position: absolute;
+        top: 52px;
+        right: 0;
+        padding: 0;
+        background: none;
+    }
+    .title-text { display: none; }
+    .touch-pad { align-self: end; gap: 8px; }
+    .touch-pad-left { flex-direction: row; padding-left: 0; }
+    .touch-pad-right { padding-right: 0; }
+    .touch-pad-left .control-btn { width: 64px; height: 84px; }
+    .touch-pad .control-thrust { width: 78px; height: 96px; }
+    .touch-pad .control-small { width: 48px; height: 45px; }
+}

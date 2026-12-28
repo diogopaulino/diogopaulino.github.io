@@ -125,19 +125,29 @@ export async function startStory({ lang, step, finish }) {
 
     // A cena preenche a largura; em telas baixas sobra só uma faixa de `tall` da altura,
     // então o quadro sobe para manter os rostos dentro dela.
+    // O objeto pedido (`goal`) sempre cabe no quadro, mesmo em celular baixo ou deitado.
     let shot;
-    function camera(to = [200, 200, 1]) {
+    let aim;
+    function camera(to = [200, 200, 1], goal = null) {
         shot = to;
+        aim = goal;
         const [x, y, z] = to;
         const tall = Math.min(1, view.clientHeight / view.clientWidth || 1);
         const wide = Math.min(1, view.clientWidth / view.clientHeight || 1);
         const fit = (value, edge) => Math.max(edge, Math.min(400 - edge, value));
         const cx = fit(x, 200 * wide / z);
-        const cy = fit(y - (1 - tall) * 80, 200 * tall / z);
+        let cy = fit(y - (1 - tall) * 80, 200 * tall / z);
+        if (goal) {
+            const { y: top, height } = goal.getBBox();
+            const toWorld = world.getCTM().inverse().multiply(goal.getCTM());
+            const half = 200 * tall / z;
+            const low = (top + height) * toWorld.d + toWorld.f + 8 - half;
+            cy = fit(Math.max(cy, Math.min(low, top * toWorld.d + toWorld.f - 8 + half)), half);
+        }
         world.style.transform = `translate(200px, 200px) scale(${z}) translate(${-cx}px, ${-cy}px)`;
     }
 
-    me.resize = new ResizeObserver(() => { if (alive() && shot) camera(shot); });
+    me.resize = new ResizeObserver(() => { if (alive() && shot) camera(shot, aim); });
     me.resize.observe(view);
 
     const actor = () => view.querySelector('.who');
@@ -252,12 +262,12 @@ export async function startStory({ lang, step, finish }) {
     async function find({ find: word, text, who, cam, show }) {
         const lesson = lessonOf(word);
         if (show) view.querySelector(`.hot[data-word="${show}"]`).classList.add('shown');
-        camera(cam);
+        const target = view.querySelector(`.hot[data-word="${word}"]`);
+        camera(cam, target);
         const { box, actions } = draw({ who, text, word: { text: shown(lesson), roman: lesson.roman }, big: true });
         actions.append(make('p', 'cue', 'Toque na cena'));
         view.classList.add('searching');
         speakAs(who, shown(lesson));
-        const target = view.querySelector(`.hot[data-word="${word}"]`);
         let clean = true;
         me.expect = word;
         await new Promise((resolve) => {

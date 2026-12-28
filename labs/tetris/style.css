@@ -692,56 +692,6 @@ body {
     }
 }
 
-/* Paisagem curta: o console vira "widescreen" — tela à esquerda, controles à
-   direita. Encolher o formato retrato deixaria o tabuleiro ilegível. */
-@media (max-height: 520px) and (orientation: landscape) {
-    .game-boy {
-        width: 640px;
-        height: 330px;
-        flex-direction: row;
-        align-items: center;
-        gap: 18px;
-        padding: 16px 20px;
-        border-radius: 14px 14px 40px 14px;
-    }
-
-    .screen-border {
-        flex: 1;
-        min-width: 0;
-        height: 100%;
-        padding: 10px 14px 4px 20px;
-    }
-
-    .controls {
-        flex: 0 0 250px;
-        width: 250px;
-        height: 200px;
-        margin-top: 0;
-    }
-
-    .d-pad {
-        top: 30px;
-        left: 6px;
-    }
-
-    .action-buttons {
-        top: 42px;
-        right: 16px;
-    }
-
-    .option-buttons {
-        bottom: 4px;
-    }
-
-    .speaker {
-        display: none;
-    }
-
-    .instructions {
-        display: none;
-    }
-}
-
 @media (max-width: 768px) {
     body {
         overflow-x: clip;
@@ -755,15 +705,6 @@ body {
         padding-inline: 0.75rem;
     }
 
-    .game-boy {
-        width: min(360px, 100%);
-    }
-}
-
-@media (max-height: 520px) and (orientation: landscape) {
-    .game-boy {
-        width: min(640px, 100%);
-    }
 }
 
 /* --- Ajustes (DAS/ARR) ----------------------------------------------------
@@ -1003,7 +944,25 @@ body {
 :root .instructions { margin-top: 1rem; color: #fff1d7; text-shadow: 0 1px 4px #140e2f; opacity: 1; }
 :root header[data-lab-header] .app-logo { color: #fff4dd; }
 @media (max-height: 520px) and (orientation: landscape) {
+    .instructions { display: none; }
     .game-boy .screen-overlay { gap: 6px; }
     .game-boy .screen-overlay::before { flex-basis: 14px; }
 }
 body footer[data-lab-footer] a { color: #e7f9fc; }
+
+/* No celular o console não é escalado: a letra do LCD cresce em pixels reais. */
+@media ((max-width: 600px) and (orientation: portrait)) or ((max-height: 520px) and (orientation: landscape)) {
+    .game-boy .screen-border { padding: 10px 10px 6px; }
+    .game-boy .power-led { top: auto; bottom: 8px; left: auto; right: 14px; }
+    .screen { width: 100%; height: 100%; container-type: size; }
+    /* A fila de peças acompanha a altura do LCD e não empurra o recorde. */
+    .side { max-width: 92px; }
+    .mini { width: min(100%, 24cqh); margin-inline: auto; }
+    .mini-queue { width: min(100%, 25cqh); }
+    .side, .side .label, .stat .value { font-size: 9px; }
+    .overlay-text { font-size: 10px; }
+    .overlay-hint, .action-text { font-size: 9px; }
+    .lcd-btn { font-size: 10px; min-height: 32px; }
+    .lcd-btn-go { font-size: 12px; }
+    .lcd-btn-small { font-size: 9px; }
+}

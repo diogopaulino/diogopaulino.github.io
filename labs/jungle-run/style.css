@@ -343,8 +343,19 @@ details[open] summary::before { content: "−"; }
 
 @media (max-height: 520px) and (orientation: landscape) {
     .jungle-lab { padding-block: max(.35rem, var(--safe-top)) max(.35rem, var(--safe-bottom)); }
-    .jungle-lab header { margin-bottom: .4rem; }
-    .play { --tall: calc(100dvh - 3.6rem - var(--safe-top) - var(--safe-bottom)); min-width: 0; }
+    /* O cabeçalho vai para os cantos e a selva ocupa a altura toda. */
+    .jungle-lab { position: relative; }
+    .jungle-lab header {
+        position: absolute;
+        z-index: 5;
+        inset: .35rem 0 auto;
+        width: auto;
+        margin: 0;
+        pointer-events: none;
+    }
+    .jungle-lab header > :not(.app-logo) { pointer-events: auto; }
+    .jungle-lab header .app-logo { visibility: hidden; }
+    .play { --tall: calc(100dvh - 1rem - var(--safe-top) - var(--safe-bottom)); min-width: 0; grid-template-columns: calc(var(--key) * 2 + 10px) minmax(0, 1fr) 100px; }
     .stage { border-radius: .7rem; box-shadow: 0 0 0 1px #0d2a20, 0 0 0 3px #17372a; }
     .sheet { width: min(24rem, 66%); padding: .8rem 1rem; gap: .55rem; }
     .sheet h1 { font-size: 1.9rem; }
