@@ -1,21 +1,9 @@
 import { detectSoftwareGL } from '../../shared/gfx/capabilities.js';
-/** Utilitários numéricos, detecção de dispositivo e RNG determinístico. */
+/** Utilitários numéricos, detecção de dispositivo e sorteio determinístico. */
 
 export const clamp = (v, min, max) => (v < min ? min : v > max ? max : v);
 export const lerp = (a, b, t) => a + (b - a) * t;
-export const damp = (current, target, lambda, dt) =>
-    lerp(current, target, 1 - Math.exp(-lambda * dt));
-
-export const randRange = (min, max) => min + Math.random() * (max - min);
-export const randInt = (min, max) => Math.floor(min + Math.random() * (max - min + 1));
-export const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
-
-/** Hash 32-bit barato para variar prédios sem Math.random a cada recycle. */
-export function hash(n) {
-    n = (n | 0) * 374761393 + 668265263;
-    n = (n ^ (n >>> 13)) * 1274126177;
-    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
-}
+export const damp = (current, target, lambda, dt) => lerp(current, target, 1 - Math.exp(-lambda * dt));
 
 export function mulberry32(seed) {
     let a = seed | 0;
@@ -33,13 +21,11 @@ export function formatKm(meters) {
     return `${(meters / 1000).toFixed(2).replace('.', ',')} km`;
 }
 
-/** m:ss — ou m:ss,d com `tenths` (cronômetro de corrida). */
+/** m:ss, ou m:ss,d com `tenths` (cronômetro de corrida). */
 export function formatTime(seconds, tenths = false) {
     const total = Math.max(0, seconds);
     const s = Math.floor(total);
-    const m = Math.floor(s / 60);
-    const r = s % 60;
-    const base = `${m}:${r.toString().padStart(2, '0')}`;
+    const base = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     return tenths ? `${base},${Math.floor((total - s) * 10)}` : base;
 }
 

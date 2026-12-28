@@ -1,290 +1,228 @@
 /**
- * HUD, menus arcade e overlays. Sem lógica 3D aqui.
- * Painel da moto (estilo painel TFT de esportiva): conta-giros em barra com faixa vermelha,
- * luz de troca, velocímetro em km/h, marcha, inclinação, aderência usada e nitro.
- * O HUD só toca o DOM quando um valor exibido muda (sem recalcular estilo a cada quadro).
+ * Painel, menus e cartões. Sem regra de jogo e sem 3D. Durante a corrida o DOM só é tocado
+ * quando o valor mostrado muda.
  */
 
-import { DIFFICULTY } from './config.js?v=17';
-import { formatKm, formatTime } from './utils.js?v=17';
+import { DIFFICULTY, MAX_TAPES } from './config.js?v=30';
+import { formatKm, formatTime } from './utils.js?v=30';
 
-const $ = (id) => document.getElementById(id);
+const $ = id => document.getElementById(id);
+const IDS = [
+    'hud', 'clock', 'sectorName', 'clockValue', 'routeTrack', 'routeBike', 'tapeRow', 'scoreValue', 'bend', 'bendSpeed',
+    'dash', 'rpmFill', 'gearValue', 'speedValue', 'boostFill', 'leanValue', 'radioValue', 'radioTag', 'message', 'countdown',
+    'soundButton', 'touchControls', 'loadingOverlay', 'loadingText', 'loadingFill', 'menuOverlay', 'difficultyOptions',
+    'difficultyBlurb', 'bestScore', 'qualitySelect', 'volumeSlider', 'volumeValue', 'autoThrottleToggle', 'shakeToggle',
+    'pauseOverlay', 'pauseText', 'pauseSplits', 'resultOverlay', 'resultTag', 'resultTitle', 'resultText', 'resultSplits',
+    'resultStats', 'errorOverlay', 'errorText'
+];
+
+const points = n => Math.floor(n).toLocaleString('pt-BR');
 
 export class Hud {
     constructor() {
-        this.el = {
-            hud: $('hud'),
-            dash: $('dash'),
-            speed: $('speedValue'),
-            gear: $('gearValue'),
-            rpmFill: $('rpmFill'),
-            rpmRed: $('rpmRed'),
-            rpmText: $('rpmValue'),
-            lean: $('leanValue'),
-            leanNeedle: $('leanNeedle'),
-            grip: $('gripFill'),
-            bikeName: $('bikeName'),
-            km: $('kmValue'),
-            tapes: $('tapeValue'),
-            lives: $('livesValue'),
-            score: $('scoreValue'),
-            radio: $('radioValue'),
-            radioTag: $('radioTag'),
-            boostFill: $('boostFill'),
-            fps: $('fpsCounter'),
-            message: $('message'),
-            count: $('countdown'),
-            touch: $('touchControls'),
-            soundButton: $('soundButton'),
-            cameraButton: $('cameraButton'),
-            pauseButton: $('pauseButton'),
-            loading: $('loadingOverlay'),
-            loadingFill: $('loadingFill'),
-            loadingText: $('loadingText'),
-            menu: $('menuOverlay'),
-            pause: $('pauseOverlay'),
-            gameOver: $('gameOverOverlay'),
-            win: $('winOverlay'),
-            winStats: $('winStats'),
-            winText: $('winText'),
-            goalFill: $('goalFill'),
-            goalBike: $('goalBike'),
-            goalText: $('goalText'),
-            error: $('errorOverlay'),
-            errorText: $('errorText'),
-            difficultyOptions: $('difficultyOptions'),
-            difficultyBlurb: $('difficultyBlurb'),
-            qualitySelect: $('qualitySelect'),
-            volumeSlider: $('volumeSlider'),
-            volumeValue: $('volumeValue'),
-            autoThrottle: $('autoThrottleToggle'),
-            shake: $('shakeToggle'),
-            bestScore: $('bestScore'),
-            overStats: $('overStats'),
-            overTitle: $('overTitle'),
-            crt: document.querySelector('.crt-overlay'),
-            glitch: $('glitchLayer')
-        };
-        this.msgTimer = 0;
-        this.countTimer = 0;
-        /** Último valor escrito em cada campo: o HUD só toca o DOM quando algo muda. */
-        this._last = {};
-        this.buildDifficulties('night');
+        this.el = Object.fromEntries(IDS.map(id => [id, $(id)]));
+        this.last = {};
+        for (let i = 0; i < MAX_TAPES; i++) this.el.tapeRow.append(document.createElement('i'));
     }
 
-    setState(state) {
-        document.body.dataset.state = state;
-    }
+    set state(name) { document.body.dataset.state = name; }
 
-    setLoading(p, text) {
+    loading(fraction, text) {
         if (text) this.el.loadingText.textContent = text;
-        this.el.loadingFill.style.width = `${Math.round(p * 100)}%`;
+        this.el.loadingFill.style.transform = `scaleX(${fraction})`;
     }
 
-    hideLoading() {
-        this.el.loading.hidden = true;
+    error(text) {
+        if (text) this.el.errorText.textContent = text;
+        this.el.errorOverlay.hidden = false;
+        this.el.loadingOverlay.hidden = true;
     }
 
-    showError(msg) {
-        if (msg) this.el.errorText.textContent = msg;
-        this.el.error.hidden = false;
-        this.el.loading.hidden = true;
+    /** Mostra só a tela pedida: menu, pausa, resultado ou nenhuma. */
+    show(screen) {
+        this.el.menuOverlay.hidden = screen !== 'menu';
+        this.el.pauseOverlay.hidden = screen !== 'pausa';
+        this.el.resultOverlay.hidden = screen !== 'resultado';
+        this.el.hud.hidden = screen === 'menu' || screen === 'resultado';
     }
 
-    showMenu(on) {
-        this.el.menu.hidden = !on;
-        this.el.hud.hidden = on;
-    }
-
-    showPause(on) {
-        this.el.pause.hidden = !on;
-    }
-
-    showGameOver(on) {
-        this.el.gameOver.hidden = !on;
-    }
-
-    showWin(on) {
-        this.el.win.hidden = !on;
-    }
-
-    showHud(on) {
-        this.el.hud.hidden = !on;
-    }
-
-    setTouchVisible(on) {
-        this.el.touch.hidden = !on;
+    touch(on) {
+        this.el.touchControls.hidden = !on;
         this.el.hud.classList.toggle('is-touch', on);
     }
 
-    setMuted(on) {
-        this.el.soundButton.setAttribute('aria-pressed', String(!on));
-        this.el.soundButton.setAttribute('aria-label', on ? 'Ligar o som' : 'Desligar o som');
-        this.el.soundButton.textContent = on ? '×♪' : '♪';
+    muted(on) {
+        const b = this.el.soundButton;
+        b.setAttribute('aria-pressed', String(!on));
+        b.setAttribute('aria-label', on ? 'Ligar o som' : 'Desligar o som');
     }
 
-    setFps(fps) {
-        if (!this.el.fps) return;
-        this._set('fps', this.el.fps, `${fps | 0} fps`);
+    message(text, ms = 1300, tone = '') {
+        const m = this.el.message;
+        m.textContent = text;
+        m.dataset.tone = tone;
+        m.dataset.show = 'false';
+        void m.offsetWidth;
+        m.dataset.show = 'true';
+        clearTimeout(this.messageTimer);
+        this.messageTimer = setTimeout(() => { m.dataset.show = 'false'; }, ms);
     }
 
-    /** Nome e faixa vermelha da moto da corrida (redline / corte de giro). */
-    setBike(bike) {
-        if (this.el.bikeName) this.el.bikeName.textContent = bike.name;
-        // a barra vai até o corte; a faixa vermelha começa no redline
-        const redStart = bike.redline / bike.limiter;
-        this.el.rpmRed.style.left = `${(redStart * 100).toFixed(1)}%`;
-        this._last = {};
-    }
-
-    flashGlitch() {
-        this.el.glitch.classList.add('is-on');
-        clearTimeout(this._g);
-        this._g = setTimeout(() => this.el.glitch.classList.remove('is-on'), 420);
-    }
-
-    message(text, ms = 1600) {
-        this.el.message.textContent = text;
-        this.el.message.dataset.show = 'true';
-        clearTimeout(this.msgTimer);
-        this.msgTimer = setTimeout(() => {
-            this.el.message.dataset.show = 'false';
-        }, ms);
-    }
-
-    /** Contagem de largada: 3, 2, 1 e "VAI!" (n = 0). */
-    countdown(n) {
-        const el = this.el.count;
-        el.textContent = n > 0 ? String(n) : 'VAI!';
-        el.dataset.go = String(n === 0);
-        el.hidden = false;
-        // reinicia a animação de "pulso"
-        el.classList.remove('is-pulse');
-        void el.offsetWidth;
-        el.classList.add('is-pulse');
+    count(n) {
+        const c = this.el.countdown;
         clearTimeout(this.countTimer);
-        if (n === 0) this.countTimer = setTimeout(() => { el.hidden = true; }, 700);
+        c.hidden = n === null;
+        if (n === null) return;
+        c.textContent = n || 'Vai!';
+        c.classList.remove('is-pulse');
+        void c.offsetWidth;
+        c.classList.add('is-pulse');
+        if (!n) this.countTimer = setTimeout(() => { c.hidden = true; }, 650);
     }
 
-    /** Escreve só quando o valor muda (evita recalcular estilo/layout a cada quadro). */
-    _set(key, el, value, prop = 'textContent') {
-        if (this._last[key] === value) return;
-        this._last[key] = value;
-        if (prop === 'textContent') el.textContent = value;
-        else if (prop === 'transform') el.style.transform = value;
-        else el.style[prop] = value;
+    put(key, value, write) {
+        if (this.last[key] === value) return;
+        this.last[key] = value;
+        write(value);
     }
 
-    _flag(key, el, name, on) {
-        if (this._last[key] === on) return;
-        this._last[key] = on;
-        el.classList.toggle(name, on);
+    begin(course) {
+        this.last = {};
+        clearTimeout(this.messageTimer);
+        this.el.message.dataset.show = 'false';
+        this.el.routeTrack.replaceChildren(...course.sectors.map(k => {
+            const i = document.createElement('i');
+            i.style.flexGrow = k.end - k.start;
+            return i;
+        }));
     }
 
-    update(s) {
-        const el = this.el;
-        this._set('speed', el.speed, String(Math.round(s.speed)).padStart(3, '0'));
-        this._set('gear', el.gear, s.speed < 1 && s.rpm < 2000 ? 'N' : String(s.gear));
-        // barra do conta-giros: 0 → corte; escala em 1 % (transform não força layout)
-        const rpmF = Math.min(1, s.rpm / s.limiter);
-        this._set('rpm', el.rpmFill, `scaleX(${(Math.round(rpmF * 100) / 100).toFixed(2)})`, 'transform');
-        this._set('rpmText', el.rpmText, `${(s.rpm / 1000).toFixed(1).replace('.', ',')}k`);
-        this._flag('shift', el.dash, 'is-shift', s.rpm > s.redline * 0.94);
-        const lean = Math.round(s.lean);
-        this._set('lean', el.lean, `${Math.abs(lean)}°`);
-        this._set('leanNeedle', el.leanNeedle, `rotate(${lean}deg)`, 'transform');
-        const grip = Math.round(s.grip * 20) / 20;
-        this._set('grip', el.grip, `scaleX(${grip.toFixed(2)})`, 'transform');
-        this._flag('gripHot', el.dash, 'is-grip-hot', s.grip > 0.88);
-        this._set('boost', el.boostFill, `scaleX(${(Math.round(s.nitro * 50) / 50).toFixed(2)})`, 'transform');
-        this._flag('nitroOn', el.dash, 'is-nitro', s.nitroOn);
-
-        this._set('km', el.km, formatKm(s.distance));
-        this._set('tapes', el.tapes, String(s.tapes).padStart(2, '0'));
-        this._set('lives', el.lives, '■'.repeat(Math.max(0, Math.min(5, s.lives))) || '—');
-        if (el.score) this._set('score', el.score, s.score.toLocaleString('pt-BR'));
-        this._set('radio', el.radio, s.station.name);
-        this._set('radioTag', el.radioTag, s.station.tagline);
-        if (s.goal) {
-            const f = Math.min(1, s.distance / s.goal);
-            const pct = Math.round(f * 400) / 4;
-            this._set('goalFill', el.goalFill, `scaleX(${(pct / 100).toFixed(4)})`, 'transform');
-            this._set('goalBike', el.goalBike, `${pct}%`, 'left');
-            this._set('goalText', el.goalText, `${(s.distance / 1000).toFixed(2).replace('.', ',')} / ${String(s.goal / 1000).replace('.', ',')} km`);
-        }
+    update(run, station, bend) {
+        const { el } = this, { bike } = run;
+        const low = run.clock < 10 && run.phase !== 'fim';
+        this.put('clock', low ? run.clock.toFixed(1).replace('.', ',') : formatTime(Math.ceil(run.clock)), v => { el.clockValue.textContent = v; });
+        this.put('low', low, v => el.clock.classList.toggle('is-low', v));
+        this.put('sector', run.course.sectors[Math.min(2, run.sector)].name, v => { el.sectorName.textContent = v; });
+        this.put('route', Math.round(run.distance / run.course.goal * 500) / 5, v => { el.routeBike.style.left = `${v}%`; });
+        this.put('tapes', run.tapes, v => {
+            [...el.tapeRow.children].forEach((t, i) => t.classList.toggle('is-on', i < v));
+            el.tapeRow.setAttribute('aria-label', v === 1 ? '1 fita' : `${v} fitas`);
+        });
+        this.put('score', Math.floor(run.score / 10) * 10, v => { el.scoreValue.textContent = points(v); });
+        this.put('against', run.against, v => el.scoreValue.classList.toggle('is-double', v));
+        this.put('speed', Math.round(run.speedKmh()), v => { el.speedValue.textContent = v; });
+        this.put('gear', bike.gear, v => { el.gearValue.textContent = v; });
+        this.put('rpm', Math.round(Math.min(1, bike.rpm / bike.bike.limiter) * 60) / 60, v => { el.rpmFill.style.clipPath = `inset(0 ${(100 - v * 100).toFixed(1)}% 0 0)`; });
+        this.put('shift', bike.rpm > bike.bike.redline * 0.96, v => el.dash.classList.toggle('is-shift', v));
+        this.put('nitro', Math.round(bike.nitro * 50) / 50, v => { el.boostFill.style.transform = `scaleX(${v})`; });
+        this.put('nitroOn', bike.nitroOn, v => el.dash.classList.toggle('is-nitro', v));
+        this.put('lean', Math.round(Math.abs(bike.lean) * 57.3), v => { el.leanValue.textContent = `${v}°`; });
+        this.put('radio', station.name, () => {
+            el.radioValue.textContent = station.name;
+            el.radioTag.textContent = station.tagline;
+        });
+        this.put('bend', bend ? `${bend.dir}|${Math.round(bend.speed * 0.36) * 10}|${bend.hot}` : '', v => {
+            el.bend.hidden = !v;
+            if (!v) return;
+            const [dir, speed, hot] = v.split('|');
+            el.bend.dataset.dir = dir;
+            el.bend.classList.toggle('is-hot', hot === 'true');
+            el.bendSpeed.textContent = speed;
+        });
     }
 
-    setWinStats({ distance, tapes, time, score, lives, top, avg, nearMisses, record }) {
-        this.el.winText.textContent = record ? 'Novo recorde nesta dificuldade!' : 'A avenida inteira, de ponta a ponta.';
-        this.el.winStats.innerHTML = `
-            <div><span>Tempo</span><b>${formatTime(time, true)}</b></div>
-            <div><span>Média</span><b>${Math.round(avg)} km/h</b></div>
-            <div><span>Máxima</span><b>${Math.round(top)} km/h</b></div>
-            <div><span>Por um triz</span><b>${nearMisses}</b></div>
-            <div><span>Fitas</span><b>${tapes}</b></div>
-            <div><span>Créditos sobrando</span><b>${lives}</b></div>
-            <div class="stats-wide"><span>Score</span><b>${score.toLocaleString('pt-BR')}</b></div>
-        `;
+    splits(root, run) {
+        root.replaceChildren(...run.course.sectors.map((k, i) => {
+            const d = document.createElement('div');
+            d.dataset.done = String(run.splits[i] !== undefined);
+            const name = document.createElement('span'), time = document.createElement('b');
+            name.textContent = k.name;
+            time.textContent = run.splits[i] === undefined ? (i === run.sector ? formatTime(run.time - run.splitAt, true) : '·') : formatTime(run.splits[i], true);
+            d.append(name, time);
+            return d;
+        }));
     }
 
-    /** Recorde da dificuldade no menu: tempo de chegada, ou a maior distância se nunca chegou. */
-    setRecord(diff, rec) {
-        let text = '—';
-        if (rec?.time != null) text = `${formatTime(rec.time, true)} (${diff.label})`;
-        else if (rec?.dist) text = `${formatKm(rec.dist)} de ${formatKm(diff.goal)} (${diff.label})`;
-        this.el.bestScore.textContent = text;
+    pause(run) {
+        const left = run.course.goal - run.distance;
+        this.el.pauseText.textContent = `Faltam ${formatKm(left)} e ${formatTime(run.clock)} no relógio.`;
+        this.splits(this.el.pauseSplits, run);
     }
 
-    setOverStats({ distance, tapes, time, score, top, nearMisses, record }) {
-        this.el.overStats.innerHTML = `
-            <div><span>Distância</span><b>${formatKm(distance)}</b></div>
-            <div><span>Tempo</span><b>${formatTime(time, true)}</b></div>
-            <div><span>Máxima</span><b>${Math.round(top)} km/h</b></div>
-            <div><span>Por um triz</span><b>${nearMisses}</b></div>
-            <div><span>Fitas</span><b>${tapes}</b></div>
-            <div><span>Score</span><b>${score.toLocaleString('pt-BR')}</b></div>
-            ${record ? '<div class="stats-wide stats-record"><b>Nova melhor distância!</b></div>' : ''}
-        `;
+    result(run, diff, record) {
+        const { el } = this, won = run.result === 'chegada';
+        const card = {
+            chegada: ['Chegada', 'Amanheceu', `Cidade cruzada em ${formatTime(run.time, true)}, com ${formatTime(run.clock)} de sobra.`],
+            tempo: ['Fim da corrida', 'O tempo acabou', `Faltaram ${formatKm(run.course.goal - run.distance)}. Fita e passada por um triz enchem o nitro, que compra segundos.`],
+            fitas: ['Fim da corrida', 'Acabaram as fitas', `Faltaram ${formatKm(run.course.goal - run.distance)}. Freie reto antes de desviar: inclinada, a moto quase não freia.`]
+        }[run.result];
+        el.resultOverlay.classList.toggle('is-won', won);
+        el.resultTag.textContent = record ? `Novo recorde · ${diff.label}` : `${card[0]} · ${diff.label}`;
+        el.resultTitle.textContent = card[1];
+        el.resultText.textContent = card[2];
+        this.splits(el.resultSplits, run);
+        const rows = [
+            ['Pontos', points(run.score)], ['Velocidade máxima', `${Math.round(run.topSpeed * 3.6)} km/h`],
+            ['Por um triz', run.bestChain > 1 ? `${run.nearMisses} (sequência de ${run.bestChain})` : String(run.nearMisses)],
+            ['Contramão', formatKm(run.contra)], ['Inclinação máxima', `${Math.round(run.maxLean * 57.3)}°`], ['Batidas', String(run.crashes)]
+        ];
+        el.resultStats.replaceChildren(...rows.map(([k, v]) => {
+            const d = document.createElement('div'), t = document.createElement('dt'), b = document.createElement('dd');
+            t.textContent = k;
+            b.textContent = v;
+            d.append(t, b);
+            return d;
+        }));
     }
 
-    buildDifficulties(current, onPick) {
-        const root = this.el.difficultyOptions;
-        root.innerHTML = '';
-        Object.values(DIFFICULTY).forEach((d) => {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'chip';
-            btn.textContent = d.label;
-            btn.dataset.id = d.id;
-            btn.setAttribute('role', 'radio');
-            btn.setAttribute('aria-checked', String(d.id === current));
-            btn.addEventListener('click', () => {
-                root.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-checked', 'false'));
-                btn.setAttribute('aria-checked', 'true');
-                this.el.difficultyBlurb.textContent = d.blurb;
-                onPick?.(d.id);
+    record(diff, rec) {
+        this.el.bestScore.textContent = rec?.time ? `${formatTime(rec.time, true)}, ${points(rec.score || 0)} pontos`
+            : rec?.dist ? `${formatKm(rec.dist)}, ${points(rec.score || 0)} pontos` : 'nenhum ainda';
+    }
+
+    difficulties(current, pick) {
+        const { el } = this, all = Object.values(DIFFICULTY);
+        const buttons = all.map(d => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'chip';
+            b.textContent = d.label;
+            b.setAttribute('role', 'radio');
+            b.addEventListener('click', () => { choose(d); pick(d.id); });
+            b.addEventListener('keydown', e => {
+                const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.code];
+                if (!step) return;
+                e.preventDefault();
+                e.stopPropagation();
+                const next = buttons[(all.indexOf(d) + step + all.length) % all.length];
+                next.click();
+                next.focus();
             });
-            root.appendChild(btn);
+            return b;
         });
-        this.el.difficultyBlurb.textContent = DIFFICULTY[current].blurb;
-        this._onPick = onPick;
+        const choose = d => {
+            buttons.forEach((b, i) => {
+                b.setAttribute('aria-checked', String(all[i] === d));
+                b.tabIndex = all[i] === d ? 0 : -1;
+            });
+            el.difficultyBlurb.textContent = d.blurb;
+        };
+        el.difficultyOptions.replaceChildren(...buttons);
+        choose(DIFFICULTY[current]);
     }
 
-    bindSettings({ quality, volume, autoThrottle, shake, onQuality, onVolume, onAutoThrottle, onShake }) {
-        const el = this.el;
-        el.qualitySelect.value = quality;
-        el.volumeSlider.value = String(volume);
-        el.volumeValue.textContent = String(volume);
-        el.autoThrottle.checked = autoThrottle;
-        el.shake.checked = shake;
-        el.qualitySelect.addEventListener('change', () => onQuality(el.qualitySelect.value));
+    settings(values, change) {
+        const { el } = this;
+        el.qualitySelect.value = values.quality;
+        el.volumeSlider.value = el.volumeValue.textContent = values.volume;
+        el.autoThrottleToggle.checked = values.autoThrottle;
+        el.shakeToggle.checked = values.shake;
+        el.qualitySelect.addEventListener('change', () => change('quality', el.qualitySelect.value));
         el.volumeSlider.addEventListener('input', () => {
-            const v = Number(el.volumeSlider.value);
-            el.volumeValue.textContent = String(v);
-            onVolume(v);
+            el.volumeValue.textContent = el.volumeSlider.value;
+            change('volume', Number(el.volumeSlider.value));
         });
-        el.autoThrottle.addEventListener('change', () => onAutoThrottle(el.autoThrottle.checked));
-        el.shake.addEventListener('change', () => onShake(el.shake.checked));
+        el.autoThrottleToggle.addEventListener('change', () => change('autoThrottle', el.autoThrottleToggle.checked));
+        el.shakeToggle.addEventListener('change', () => change('shake', el.shakeToggle.checked));
     }
 }
-

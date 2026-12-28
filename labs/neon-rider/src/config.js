@@ -1,247 +1,149 @@
 /**
- * Neon Rider — constantes, paletas (estações de rádio) e presets de qualidade.
- * A cidade inteira retuna as cores quando o jogador coleta uma fita VHS.
+ * Neon Rider — constantes, bairros, dificuldades e presets de qualidade.
+ * Escala: 1 unidade = 1 m. Velocidades em m/s; o painel mostra km/h (m/s · 3,6).
  */
 
-export const STORAGE_KEY = 'neon-rider-v2';
-/** Chave antiga (escala de 2,4 m por unidade): só os ajustes são migrados, recordes não. */
-const LEGACY_KEY = 'neon-rider-v1';
+export const STORAGE_KEY = 'neon-rider-v3';
+/** Versão anterior (pista reta, sem relógio): migra os ajustes, não os recordes. */
+const LEGACY_KEY = 'neon-rider-v2';
 
+/** Seção da avenida: duas faixas na mão da moto (x > 0) e duas na contramão (x < 0). */
 export const ROAD = {
-    laneWidth: 3.6,
-    lanes: 4,
-    halfWidth: 7.4,
-    curb: 8.6,
-    buildingGap: 11.2
+    lanes: [-5.25, -1.75, 1.75, 5.25],
+    laneWidth: 3.5,
+    /** Meia-largura do asfalto, até o meio-fio. */
+    half: 7.6,
+    /** Alinhamento das fachadas. */
+    wall: 12.6,
+    /** Quarteirão: 120 m com meia rua transversal (7 m) em cada ponta. */
+    block: 120,
+    gap: 7
 };
 
-export const CHUNK = {
-    length: 52,
-    count: 14
+export const BIKE = {
+    width: 0.8,
+    length: 2.1,
+    wheelRadius: 0.322
 };
 
 /**
- * Escala: 1 unidade do mundo = 1 metro (faixa de 3,6 m, carro de 4,2 m, moto de 2,1 m).
- * A física da moto (potência, marchas, arrasto, freio, inclinação) está em physics.js.
- * Aqui ficam só os números de jogo ligados a ela.
+ * Bairros, na ordem em que aparecem. As cores são interpoladas na passagem de um para outro.
+ *   fog/zenith  neblina (e horizonte) e alto do céu        neonA/neonB  cor dominante dos letreiros
+ *   lamp        luz dos postes, com passo (m), x e altura da lâmpada em relação ao eixo da pista
  */
-export const BIKE = {
-    /** Caixa de colisão da moto no plano XZ (m): guidão + piloto, entre-eixos + pneus. */
-    width: 0.8,
-    length: 2.1,
-    /** Velocidade de largada ao apertar Jogar (m/s) — sai já rodando, em 2ª/3ª. */
-    startSpeed: 50 / 3.6,
-    /** Invulnerabilidade após batida (s): a moto pisca e atravessa carros. */
-    invuln: 2.2,
-    /** Raio visual da roda do modelo 3D (m), só para o giro da roda casar com o chão. */
-    wheelVisualRadius: 0.38
+export const DISTRICTS = {
+    centro: {
+        id: 0, name: 'Centro', tag: 'néon na chuva',
+        fog: 0x2a1a3e, zenith: 0x070a1c, neonA: 0xff2f7d, neonB: 0x21d4ff, ambient: 0x54486e,
+        lamp: 0xffb166, lampGain: 1, pitch: 30, lampX: 5.6, lampY: 9.0, density: 0.0062
+    },
+    tunel: {
+        id: 1, name: 'Túnel Aurora', tag: 'pé embaixo',
+        fog: 0x3a2210, zenith: 0x0a0604, neonA: 0xff8a2b, neonB: 0xffd36b, ambient: 0x5a4026,
+        lamp: 0xffa64a, lampGain: 1.25, pitch: 10, lampX: 3.4, lampY: 5.75, density: 0.0070
+    },
+    liberdade: {
+        id: 2, name: 'Bairro das Lanternas', tag: 'lámen, fliperama e karaokê',
+        fog: 0x3a1230, zenith: 0x0d0618, neonA: 0xff3b30, neonB: 0x36ffc9, ambient: 0x6a4058,
+        lamp: 0xffe2b8, lampGain: 0.72, pitch: 20, lampX: 8.4, lampY: 5.2, density: 0.0072
+    },
+    ponte: {
+        id: 3, name: 'Ponte', tag: 'vento de lado',
+        fog: 0x12224a, zenith: 0x040818, neonA: 0x2fb4ff, neonB: 0xff4fd0, ambient: 0x3a4c7c,
+        lamp: 0xbfe0ff, lampGain: 0.8, pitch: 30, lampX: 7.0, lampY: 8.4, density: 0.0038
+    }
 };
 
-/** Estações: cada fita troca o "broadcast" da cidade (néon + rádio). Sem astros. */
+/** Rádios: cada fita recolhida troca a música. */
 export const STATIONS = [
-    {
-        id: 'wave',
-        name: 'WAVE 84',
-        tagline: 'synth · meia-noite',
-        neonA: 0xff2bd6,
-        neonB: 0x00f0ff,
-        fog: 0x14081f,
-        horizon: 0xff3eb5,
-        zenith: 0x06010c,
-        ground: 0x04020a,
-        asphalt: 0x12101c,
-        window: 0xffc4a0,
-        lamp: 0xffe7b0
-    },
-    {
-        id: 'vhs',
-        name: 'VHS FM',
-        tagline: 'chroma · tracking',
-        neonA: 0xff6a00,
-        neonB: 0xffd428,
-        fog: 0x1a0c08,
-        horizon: 0xff7a28,
-        zenith: 0x0c0604,
-        ground: 0x0a0402,
-        asphalt: 0x1a1210,
-        window: 0xffd9a0,
-        lamp: 0xffcc77
-    },
-    {
-        id: 'arcade',
-        name: 'ARCADE AM',
-        tagline: 'fósforo · 1-up',
-        neonA: 0x39ff14,
-        neonB: 0x00ffe0,
-        fog: 0x04140c,
-        horizon: 0x2dff9a,
-        zenith: 0x020a08,
-        ground: 0x02100a,
-        asphalt: 0x0c1412,
-        window: 0xc8ffd4,
-        lamp: 0xe8ffc8
-    },
-    {
-        id: 'disco',
-        name: 'DISCO 12',
-        tagline: 'esfera · glitter',
-        neonA: 0xff3ea5,
-        neonB: 0x7a5cff,
-        fog: 0x12081c,
-        horizon: 0xff5ad5,
-        zenith: 0x080414,
-        ground: 0x060310,
-        asphalt: 0x141018,
-        window: 0xffd0ff,
-        lamp: 0xf0d0ff
-    }
+    { name: 'WAVE 84', tagline: 'synth da meia-noite' },
+    { name: 'VHS FM', tagline: 'trilha de perseguição' },
+    { name: 'ARCADE AM', tagline: 'ficha nova, som novo' },
+    { name: 'DISCO 12', tagline: 'pista cheia' }
 ];
 
 /**
- * Dificuldades: cada uma é uma moto real da categoria (physics.js#BIKES) e um trânsito.
- *   goal     — distância até a chegada (m), ~70–90 s de corrida no ritmo da moto.
- *   density  — carros por 100 m de avenida (4 faixas).
- *   kmh      — faixa de velocidade dos carros (trânsito urbano noturno, 40–80 km/h).
- *              A faixa da esquerda é a mais rápida (+15 %), a da direita a mais lenta (−15 %).
- *   shift    — chance por segundo de um carro à frente trocar de faixa (com seta antes).
- *   Tempo estimado ≈ goal / v_média; v_média ≈ 75 % da vmax da moto descontando frenagens.
+ * Dificuldades: a moto (physics.js#BIKES), o traçado (course.js) e o trânsito.
+ *   blocks   quarteirões de Centro, Túnel, Bairro das Lanternas e Ponte
+ *   bend     multiplicador da curvatura do traçado
+ *   pace     ritmo médio (m/s) que o relógio exige: tempo do setor = comprimento / pace
+ *   density  carros por 100 m, somando as duas mãos · kmh: velocidade do trânsito
+ *   tapes    fitas iniciais: cada batida rebobina uma
  */
 export const DIFFICULTY = {
     cruise: {
-        id: 'cruise',
-        label: 'Passeio',
-        blurb: 'Naked 700 (0–100 em 4,2 s, 192 km/h). Pouco trânsito, 5 créditos, 3 km.',
-        bike: 'naked',
-        density: 1.8,
-        kmh: [40, 60],
-        shift: 0.05,
-        tapes: 1.35,
-        lives: 5,
-        goal: 3000
+        id: 'cruise', label: 'Passeio', bike: 'naked', blocks: [10, 2, 9, 9], bend: 0.7, pace: 24,
+        density: 2.6, kmh: [38, 58], shift: 0.04, tapes: 5, tapeEvery: 170,
+        blurb: 'Naked 700, 192 km/h. Curvas abertas, trânsito leve e 5 fitas. 3,6 km.'
     },
     night: {
-        id: 'night',
-        label: 'Madrugada',
-        blurb: 'Street 765 (0–100 em 3,5 s, 233 km/h). Avenida cheia, 3 créditos, 4,5 km.',
-        bike: 'sport',
-        density: 2.7,
-        kmh: [45, 70],
-        shift: 0.1,
-        tapes: 1,
-        lives: 3,
-        goal: 4500
+        id: 'night', label: 'Madrugada', bike: 'sport', blocks: [13, 3, 12, 12], bend: 1, pace: 33,
+        density: 3.8, kmh: [44, 68], shift: 0.1, tapes: 3, tapeEvery: 240,
+        blurb: 'Street 765, 233 km/h. Avenida cheia, relógio justo e 3 fitas. 4,8 km.'
     },
     turbo: {
-        id: 'turbo',
-        label: 'Turbo',
-        blurb: 'Superbike 1000 (0–100 em 3,1 s, 308 km/h). Trânsito agressivo, 2 créditos, 6 km.',
-        bike: 'superbike',
-        density: 3.4,
-        kmh: [50, 80],
-        shift: 0.16,
-        tapes: 0.75,
-        lives: 2,
-        goal: 6000
+        id: 'turbo', label: 'Turbo', bike: 'superbike', blocks: [16, 4, 15, 15], bend: 1.25, pace: 38,
+        density: 4.8, kmh: [50, 78], shift: 0.16, tapes: 2, tapeEvery: 320,
+        blurb: 'Superbike 1000, 308 km/h. Curvas fechadas, trânsito agressivo e 2 fitas. 6 km.'
     }
 };
 
-/** Pontos: placar = metros percorridos + 300 por fita + 150 por ultrapassagem raspando. */
-export const SCORE = { tape: 300, nearMiss: 150 };
+export const MAX_TAPES = 6;
 
+/**
+ * Pontos: 1 por metro (2 na contramão), 300 por fita, 150 por passada "por um triz"
+ * multiplicados pela sequência (até ×5) e dobrados na contramão.
+ */
+export const SCORE = { tape: 300, nearMiss: 150, maxChain: 5 };
+
+/**
+ * mirror: fração da resolução usada no reflexo do asfalto · view: quarteirões à frente ·
+ * lights: luzes dinâmicas perto da moto · detail: calçada cheia (0 a 1)
+ */
 export const QUALITY = {
-    low: {
-        id: 'low',
-        antialias: false,
-        pixelRatio: 1,
-        bloom: false,
-        shadows: false,
-        lamps: 0,
-        drawDistance: 140,
-        fogDensity: 0.018,
-        chunkProps: 0.28,
-        particles: 20
-    },
-    medium: {
-        id: 'medium',
-        antialias: false,
-        pixelRatio: 1.25,
-        bloom: false,
-        shadows: false,
-        lamps: 2,
-        drawDistance: 240,
-        fogDensity: 0.012,
-        chunkProps: 0.55,
-        particles: 80
-    },
-    high: {
-        id: 'high',
-        antialias: true,
-        pixelRatio: 1.75,
-        bloom: true,
-        shadows: true,
-        lamps: 6,
-        drawDistance: 380,
-        fogDensity: 0.0068,
-        chunkProps: 1,
-        particles: 200
-    }
+    low: { id: 'low', pixelRatio: 1, samples: 0, bloom: 4, mirror: 0.32, taps: 2, view: 3, rain: 220, lights: 0, detail: 0.45, sparks: 60, rooms: 0 },
+    medium: { id: 'medium', pixelRatio: 1.5, samples: 2, bloom: 5, mirror: 0.42, taps: 4, view: 4, rain: 420, lights: 2, detail: 0.75, sparks: 120, rooms: 1 },
+    high: { id: 'high', pixelRatio: 2, samples: 4, bloom: 6, mirror: 0.5, taps: 6, view: 5, rain: 700, lights: 3, detail: 1, sparks: 200, rooms: 1 }
 };
-
-const CAMERA_COUNT = 3;
 
 function readJson(key) {
     try {
-        const raw = localStorage.getItem(key);
-        return raw ? JSON.parse(raw) : null;
-    } catch (err) {
+        return JSON.parse(localStorage.getItem(key));
+    } catch {
         return null;
     }
 }
 
 export function loadSettings() {
     const fallback = {
-        difficulty: 'cruise',
-        quality: 'auto',
-        volume: 72,
-        muted: false,
-        autoThrottle: true,
-        shake: true,
-        camera: 0,
+        difficulty: 'cruise', quality: 'auto', volume: 72, muted: false,
+        autoThrottle: true, shake: true, camera: 0,
         /** Recordes por dificuldade: { [id]: { time: s | null, dist: m, score } } */
         records: {}
     };
-    const saved = readJson(STORAGE_KEY) || (() => {
+    let saved = readJson(STORAGE_KEY);
+    if (!saved || typeof saved !== 'object') {
         const old = readJson(LEGACY_KEY);
-        if (!old || typeof old !== 'object') return null;
-        return { difficulty: old.difficulty, quality: old.quality, volume: old.volume, muted: old.muted };
-    })();
-    if (!saved || typeof saved !== 'object') return fallback;
+        saved = old && typeof old === 'object' ? { ...old, records: {} } : {};
+    }
     const out = { ...fallback, ...saved };
-    // valor antigo/corrompido no localStorage não pode derrubar o menu
+    // Valor corrompido no armazenamento não pode derrubar o menu.
     if (!DIFFICULTY[out.difficulty]) out.difficulty = fallback.difficulty;
     if (!['auto', 'low', 'medium', 'high'].includes(out.quality)) out.quality = 'auto';
     out.volume = Number.isFinite(out.volume) ? Math.min(100, Math.max(0, out.volume)) : fallback.volume;
     out.muted = Boolean(out.muted);
     out.autoThrottle = out.autoThrottle !== false;
     out.shake = out.shake !== false;
-    out.camera = Number.isInteger(out.camera) && out.camera >= 0 && out.camera < CAMERA_COUNT ? out.camera : 0;
+    out.camera = [0, 1, 2].includes(out.camera) ? out.camera : 0;
     if (!out.records || typeof out.records !== 'object') out.records = {};
     return out;
 }
 
 export function saveSettings(settings) {
+    const { difficulty, quality, volume, muted, autoThrottle, shake, camera, records } = settings;
     try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({
-            difficulty: settings.difficulty,
-            quality: settings.quality,
-            volume: settings.volume,
-            muted: settings.muted,
-            autoThrottle: settings.autoThrottle,
-            shake: settings.shake,
-            camera: settings.camera,
-            records: settings.records
-        }));
-    } catch (err) {
-        /* modo privado / cota cheia: o jogo segue sem salvar */
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ difficulty, quality, volume, muted, autoThrottle, shake, camera, records }));
+    } catch {
+        /* modo privado ou cota cheia: o jogo segue sem salvar */
     }
 }
