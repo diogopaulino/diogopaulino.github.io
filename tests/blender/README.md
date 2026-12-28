@@ -23,6 +23,7 @@ node tests/compact-models.mjs
 | [beige-box/](beige-box) | Quarto de 2004 do [Beige Box](../../labs/beige-box/): modelos, impressos, luz assada e GLB comprimido. |
 | [neon-rider/](neon-rider) | Moto e piloto, sete veículos e o mobiliário de rua do [Neon Rider](../../labs/neon-rider/). |
 | [futebol-de-botao/](futebol-de-botao) | Sala de 1986 do [Futebol de Botão](../../labs/futebol-de-botao/): móveis, impressos e luz assada no Cycles. |
+| [truco-locadora/](truco-locadora) | Boteco do [Truco](../../labs/truco/) e loja da [Locadora 1994](../../labs/locadora-1994/): cenas, pessoas, capas e vozes. |
 
 ## Neon Rider
 

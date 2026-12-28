@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="pt-br" data-theme="dark">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#120b08">
+  <title>Truco — truco paulista em dupla, com blefe e sinais | Diogo Paulino</title>
+  <meta name="description"
+    content="Truco paulista em um boteco hiper-realista: jogue em dupla com a Jussara, mande e leia sinais com o rosto e descubra quando o Tonho e o Seu Osmar estão blefando. Um lab de Diogo Paulino.">
+  <link rel="canonical" href="https://diogopaulino.com.br/labs/truco/">
+  <meta name="author" content="Diogo Paulino">
+  <meta name="robots" content="index, follow">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/svg+xml" href="/labs/marks/truco.svg">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Diogo Paulino · Labs">
+  <meta property="og:url" content="https://diogopaulino.com.br/labs/truco/">
+  <meta property="og:title" content="Truco — truco paulista em dupla, com blefe e sinais | Diogo Paulino">
+  <meta property="og:description"
+    content="Truco paulista em dupla em um boteco hiper-realista: sinais no rosto, rivais que blefam e trejeitos para você aprender a ler.">
+  <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/truco.jpg">
+  <meta property="og:image:alt" content="Boteco com azulejo branco, três jogadores de truco segurando cartas em volta de uma mesa de madeira">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="800">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:locale" content="pt_BR">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Truco — truco paulista em dupla, com blefe e sinais | Diogo Paulino">
+  <meta name="twitter:description"
+    content="Truco paulista em dupla em um boteco hiper-realista: sinais no rosto, rivais que blefam e trejeitos para você aprender a ler.">
+  <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/truco.jpg">
+  <meta name="twitter:image:alt" content="Boteco com azulejo branco, três jogadores de truco segurando cartas em volta de uma mesa de madeira">
+  <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
+  <link rel="stylesheet" href="/assets/css/tokens.css">
+  <link rel="stylesheet" href="/labs/shared.css?v=21">
+  <link rel="stylesheet" href="style.css?v=1">
+  <link rel="modulepreload" href="src/main.js?v=1">
+  <link rel="modulepreload" href="src/table.js?v=1">
+  <link rel="modulepreload" href="/labs/shared/vendor/three-0.185.1/build/three.module.min.js">
+  <link rel="modulepreload" href="/labs/shared/vendor/three-0.185.1/build/three.core.min.js">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebApplication",
+        "name": "Truco",
+        "url": "https://diogopaulino.com.br/labs/truco/",
+        "description": "Truco paulista em dupla contra rivais que blefam, com sinais feitos no rosto, mão de onze, mão de ferro e um caderno que anota o jeito de cada um.",
+        "applicationCategory": "GameApplication",
+        "operatingSystem": "Any",
+        "inLanguage": "pt-BR",
+        "isAccessibleForFree": true,
+        "author": {
+          "@type": "Person",
+          "name": "Diogo Paulino",
+          "url": "https://diogopaulino.com.br/"
+        },
+        "image": "https://diogopaulino.com.br/labs/previews/full/truco.jpg"
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Diogo Paulino",
+            "item": "https://diogopaulino.com.br/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Labs",
+            "item": "https://diogopaulino.com.br/labs/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 3,
+            "name": "Truco",
+            "item": "https://diogopaulino.com.br/labs/truco/"
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+
+<body data-phase="intro">
+  <main id="game" class="game">
+    <section id="stage" class="stage" aria-label="Mesa de truco no boteco">
+      <div id="room" class="room">
+        <picture>
+          <source media="(max-aspect-ratio: 4/5)" srcset="assets/boteco-tall-900.webp 900w, assets/boteco-tall.webp 1400w" sizes="100vw">
+          <img id="plate" class="plate" src="assets/boteco-wide.webp" srcset="assets/boteco-wide-1600.webp 1600w, assets/boteco-wide.webp 2560w" sizes="100vw" alt="" fetchpriority="high" decoding="async">
+        </picture>
+      </div>
+      <div class="shade" aria-hidden="true"></div>
+      <canvas id="canvas" class="canvas" aria-hidden="true"></canvas>
+      <div class="hud">
+        <p id="tag-osmar" class="tag">Osmar</p>
+        <button id="tag-jussara" class="tag tag--mate" type="button" title="Pedir para a Jussara repetir o sinal" aria-label="Jussara, sua dupla. Pedir para ela repetir o sinal">Jussara <small>dupla</small></button>
+        <p id="tag-tonho" class="tag">Tonho</p>
+        <p id="bubble-osmar" class="bubble" hidden></p>
+        <p id="bubble-jussara" class="bubble" hidden></p>
+        <p id="bubble-tonho" class="bubble" hidden></p>
+        <p id="mine" class="bubble bubble--mine" hidden></p>
+      </div>
+    </section>
+
+    <header class="top">
+      <a class="tool" href="/labs/" aria-label="Voltar aos labs">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7" /></svg>
+      </a>
+      <h1 class="sr-only">Truco</h1>
+      <div class="score" role="group" aria-label="Placar">
+        <p><span>Nós</span> <strong id="us">0</strong></p>
+        <div class="score-mid">
+          <p id="stake" class="stake">Vale 1</p>
+          <p id="tricks" class="tricks" role="img" aria-label="Nenhuma vaza ainda"><i></i><i></i><i></i></p>
+        </div>
+        <p><strong id="them">0</strong> <span>Eles</span></p>
+      </div>
+      <p class="manilha" title="As quatro cartas deste valor são as mais fortes da mão">Manilha <strong id="manilha">–</strong></p>
+      <button class="tool" type="button" data-open="menu" aria-label="Menu">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+      </button>
+    </header>
+
+    <section id="hand" class="hand" aria-label="Suas cartas"></section>
+
+    <section class="dock" aria-label="Suas ações">
+      <p id="status" class="status" aria-live="polite"></p>
+      <p id="whisper" class="sr-only" aria-live="polite"></p>
+      <div id="actions" class="actions" role="toolbar" aria-label="Pedidos"></div>
+      <div class="row">
+        <div id="signals" class="signals" role="group" aria-label="Sinal para a Jussara">
+          <button type="button" data-suit="p" aria-label="Sinal de Zap: piscar um olho" title="piscar um olho"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12c2-2.6 5-2.6 7 0"/><circle cx="17.5" cy="11.5" r="2.2"/><path d="M8 19c2.6 1.8 6 1.8 8.5-.4"/></svg><span>Zap</span></button>
+          <button type="button" data-suit="c" aria-label="Sinal de Copas: levantar a sobrancelha" title="levantar a sobrancelha"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 5.5C5 3.6 8 3.6 9.5 5.5M14.5 5.5C16 3.6 19 3.6 20.5 5.5"/><circle cx="6.5" cy="11.5" r="1.9"/><circle cx="17.5" cy="11.5" r="1.9"/><path d="M9 19h6"/></svg><span>Copas</span></button>
+          <button type="button" data-suit="e" aria-label="Sinal de Espadilha: encher a bochecha" title="encher a bochecha"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6.5" cy="9.5" r="1.9"/><circle cx="16" cy="9.5" r="1.9"/><path d="M8 18c1.8.7 3.6.7 5.2 0"/><path d="M17 14.5c3-.6 5.2 1.4 4.6 3.8-.5 1.9-3 2.8-4.9 1.9"/></svg><span>Espadilha</span></button>
+          <button type="button" data-suit="o" aria-label="Sinal de Ouros: mostrar a língua" title="mostrar a língua"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6.5" cy="9" r="1.9"/><circle cx="17.5" cy="9" r="1.9"/><path d="M7 15.5h10"/><path d="M9.6 15.5v2.8a2.4 2.4 0 0 0 4.8 0v-2.8"/></svg><span>Ouros</span></button>
+        </div>
+        <button id="btnHint" class="hint" type="button" disabled>Dica</button>
+      </div>
+    </section>
+
+    <dialog id="intro" class="sheet" aria-labelledby="introTitle">
+      <h2 id="introTitle">Truco</h2>
+      <p>Você e a Jussara contra o Tonho e o Seu Osmar. Jogo até 12, com truco, sinal e blefe.</p>
+      <fieldset class="choice">
+        <legend>Nível</legend>
+          <label><input type="radio" name="introLevel" value="facil" data-level><span>Fácil</span></label>
+          <label><input type="radio" name="introLevel" value="medio" data-level><span>Médio</span></label>
+          <label><input type="radio" name="introLevel" value="dificil" data-level><span>Difícil</span></label>
+      </fieldset>
+      <button id="btnStart" class="act act--go" type="button" autofocus>Jogar</button>
+      <button id="btnContinue" class="act act--soft" type="button" hidden>Continuar</button>
+      <button class="link" type="button" data-open="rules">Como se joga</button>
+    </dialog>
+
+    <dialog id="rules" class="panel" aria-labelledby="rulesTitle">
+      <header class="panel-head">
+        <h2 id="rulesTitle">Como se joga</h2>
+        <button class="tool" type="button" data-close aria-label="Fechar">✕</button>
+      </header>
+      <h3>A mão</h3>
+      <p>Cada um recebe três cartas. Ganha a mão a dupla que fizer duas das três vazas. Se a primeira empata, quem faz a segunda leva. Se empata depois, vale quem fez a primeira.</p>
+      <h3>As cartas</h3>
+      <p class="order">4 5 6 7 Q J K A 2 3</p>
+      <p>Da mais fraca à mais forte. A carta virada diz quais são as manilhas: as quatro do valor seguinte. Virou 7, a manilha é Q. Virou 3, é 4. Entre elas vale o naipe: ouros, espadas, copas e, no topo, paus, o zap.</p>
+      <h3>O truco</h3>
+      <p>Na sua vez, você pode pedir truco e a mão passa a valer 3. A outra dupla corre e entrega o valor de antes, aceita ou aumenta para 6, 9 e 12.</p>
+      <h3>Os sinais</h3>
+      <ul class="legend">
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12c2-2.6 5-2.6 7 0"/><circle cx="17.5" cy="11.5" r="2.2"/><path d="M8 19c2.6 1.8 6 1.8 8.5-.4"/></svg><span><b>Piscar um olho</b> Zap</span></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 5.5C5 3.6 8 3.6 9.5 5.5M14.5 5.5C16 3.6 19 3.6 20.5 5.5"/><circle cx="6.5" cy="11.5" r="1.9"/><circle cx="17.5" cy="11.5" r="1.9"/><path d="M9 19h6"/></svg><span><b>Levantar a sobrancelha</b> Copas</span></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6.5" cy="9.5" r="1.9"/><circle cx="16" cy="9.5" r="1.9"/><path d="M8 18c1.8.7 3.6.7 5.2 0"/><path d="M17 14.5c3-.6 5.2 1.4 4.6 3.8-.5 1.9-3 2.8-4.9 1.9"/></svg><span><b>Encher a bochecha</b> Espadilha</span></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6.5" cy="9" r="1.9"/><circle cx="17.5" cy="9" r="1.9"/><path d="M7 15.5h10"/><path d="M9.6 15.5v2.8a2.4 2.4 0 0 0 4.8 0v-2.8"/></svg><span><b>Mostrar a língua</b> Ouros</span></li>
+      </ul>
+      <p>A Jussara avisa quando tem manilha. Toque no nome dela para ela repetir. Você também pode sinalizar, mas rival que está olhando para você pode pegar. Dá para mentir de propósito, e eles também sinalizam entre si.</p>
+      <h3>O blefe</h3>
+      <p>Tonho e Osmar têm trejeitos antes de pedir sem jogo. Repare no rosto e confira o caderno, no menu.</p>
+      <h3>Mão de onze e mão de ferro</h3>
+      <p>Com 11 pontos, sua dupla vê as cartas uma da outra e escolhe entre jogar valendo 3 ou correr e dar 1. Não se pode pedir truco. Em 11 a 11, todos jogam sem ver as próprias cartas.</p>
+    </dialog>
+
+    <dialog id="menu" class="panel" aria-labelledby="menuTitle">
+      <header class="panel-head">
+        <h2 id="menuTitle">Menu</h2>
+        <button class="tool" type="button" data-close aria-label="Fechar">✕</button>
+      </header>
+      <h3>Caderno</h3>
+      <ul id="notes" class="notes"></ul>
+      <fieldset class="choice">
+        <legend>Nível</legend>
+          <label><input type="radio" name="level" value="facil" data-level><span>Fácil</span></label>
+          <label><input type="radio" name="level" value="medio" data-level><span>Médio</span></label>
+          <label><input type="radio" name="level" value="dificil" data-level><span>Difícil</span></label>
+      </fieldset>
+      <div class="pair">
+        <button class="act act--soft" type="button" data-open="rules">Como se joga</button>
+        <button id="btnMute" class="act act--soft" type="button" aria-pressed="false">Som ligado</button>
+      </div>
+      <button id="btnNew" class="act act--soft" type="button">Começar outra partida</button>
+      <p class="keys"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> jogar carta · <kbd>T</kbd> pedir ou aumentar · <kbd>A</kbd> aceitar · <kbd>C</kbd> correr · <kbd>Q</kbd> <kbd>W</kbd> <kbd>E</kbd> <kbd>R</kbd> sinais · <kbd>J</kbd> perguntar à Jussara · <kbd>D</kbd> dica · <kbd>M</kbd> som</p>
+      <footer class="lab-footer"><a href="/">Diogo Paulino</a> <span aria-hidden="true">·</span> <a href="/labs/">Labs</a></footer>
+    </dialog>
+
+    <dialog id="eleven" class="sheet sheet--low" aria-labelledby="elevenTitle">
+      <h2 id="elevenTitle">Mão de onze</h2>
+      <p>Jogar vale 3. Correr dá 1 ponto para eles.</p>
+      <div class="pairs">
+        <figure><div id="elevenMine" class="minis"></div><figcaption>Suas</figcaption></figure>
+        <figure><div id="elevenCards" class="minis"></div><figcaption>Da Jussara</figcaption></figure>
+      </div>
+      <div class="pair">
+        <button id="elevenRun" class="act act--soft" type="button">Correr</button>
+        <button id="elevenPlay" class="act act--go" type="button">Jogar</button>
+      </div>
+    </dialog>
+
+    <dialog id="end" class="sheet" aria-labelledby="endTitle">
+      <h2 id="endTitle"></h2>
+      <p id="endText"></p>
+      <button id="btnAgain" class="act act--go" type="button">Jogar de novo</button>
+      <a class="link" href="/labs/">Ver outros labs</a>
+    </dialog>
+  </main>
+
+  <script src="/labs/shared.js?v=20" defer></script>
+  <script type="module" src="src/main.js?v=1"></script>
+</body>
+
+</html>

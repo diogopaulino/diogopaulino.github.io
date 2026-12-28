@@ -50,6 +50,7 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 | 🎈 **[Santos-Dumont](https://diogopaulino.com.br/labs/santos-dumont/)** | Simulador de voo 3D na Paris de 1901 — contorne a Torre Eiffel no dirigível Nº 6 em trinta minutos, decole com o 14-Bis em Bagatelle, ache 12 cartões-postais e examine três aeronaves no hangar, com cidade reconstruída sobre mapas reais, narração e curiosidades com fonte |
 | ⚽ **[Futebol de Botão](https://diogopaulino.com.br/labs/futebol-de-botao/)** | Futebol de botão em 3D com física real, numa sala brasileira de 1986 — regra dos 12 toques, adversário em três níveis, dois jogadores, campeonato, desafios, replay do gol e editor de time |
 | ♟️ **[Xadrez](https://diogopaulino.com.br/labs/xadrez/)** | Atelier 3D — peças Staunton de marfim e ébano, reflexos e um mestre que ensina a jogar |
+| 🃏 **[Truco](https://diogopaulino.com.br/labs/truco/)** | Truco paulista em dupla num boteco renderizado em Cycles — sinais no rosto, rivais que blefam com trejeitos próprios, vozes, mão de onze e mão de ferro |
 | ♠ **[Poker](https://diogopaulino.com.br/labs/poker/)** | Texas Hold'em hiper-realista contra 1 a 3 rivais de IA — sala renderizada em Cycles, cartas e fichas 3D, potes paralelos, dicas e academia |
 | 🐎 **[Rastro Vermelho](https://diogopaulino.com.br/labs/rastro-vermelho/)** | Faroeste 3D em three.js — céu físico, rochas fotogramétricas, galope, saltos e emboscadas por serras, cânions e pradarias |
 | ★ **[Cúpola 64](https://diogopaulino.com.br/labs/cupola-64/)** | Platformer 3D cinematográfico — pulo triplo, quique na parede, canhão e sete estrelas guiadas por bússola, com progresso salvo |
@@ -64,6 +65,7 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 | ⚔️ **[River Knight](https://diogopaulino.com.br/labs/river-knight/)** | Aventura medieval — drakkar com leme, inércia e ritmo de remo realistas, canhões e o resgate no castelo |
 | 💍 **[A Jornada do Anel](https://diogopaulino.com.br/labs/jornada-do-anel/)** | Aventura 3D em 13 capítulos com batalhas de espada, fuga dos cavaleiros e corredeiras |
 | 🌱 **[João e o Pé de Feijão](https://diogopaulino.com.br/labs/joao-e-o-pe-de-feijao/)** | Conto 3D completo — venda a vaca, suba o pé, fuja do gigante e corte o caule |
+| 📼 **[Locadora 1994](https://diogopaulino.com.br/labs/locadora-1994/)** | Um sábado no balcão da videolocadora — filmes inventados com capa e sinopse, fregueses com voz, fita para rebobinar, fiado e um único lançamento disputado |
 | 💻 **[Beige Box](https://diogopaulino.com.br/labs/beige-box/)** | Quarto de 2004: ligue o PC bege, disque para a internet, grave um CD, jogue na TV de tubo e mexa em tudo |
 | 🤖 **[Claude Bros](https://diogopaulino.com.br/labs/claude-bros/)** | Plataforma 3D em WebGL: colete faíscas, pule nos musgosos e alcance o estandarte |
 
