@@ -52,15 +52,39 @@ function table(x, z, color) {
     return out;
 }
 
-/** Base comercial de um prédio: volume de 1,6 m à frente da torre, dividido entre as lojas. */
+/**
+ * Base comercial de um prédio: volume de 1,6 m à frente da torre, dividido entre as lojas.
+ * `b.loja` (retratos.js) traz o que a foto mostra: `corpo` cor da parede, `pilar` entre lojas,
+ * `marquise` laje colorida contínua, `toldo` de uma cor só, `viga` letreiro no alto, `rua` leva o
+ * volume até a calçada e `alto` é o pé-direito (acima de 6 m há sobreloja envidraçada).
+ */
 function storefront(site, b) {
     const { batch } = site;
+    const o = b.loja || {};
     const m = buildingFrame({ ...b, lean: 0 }, new THREE.Matrix4());
-    const F = b.d / 2 + 1.6;
+    const free = warpZ(b.x, ZONES.buildFront) - (b.z + Math.cos(b.ry) * b.d / 2);
+    const out = o.rua ? Math.max(1.6, Math.min(8, free - 0.6)) : 1.6;
+    const F = b.d / 2 + out;
     const W = Math.min(b.w - 0.2, 34);
     const n = b.shops.length;
     const each = W / n;
-    const parts = [P.box(W, 3.95, 1.6, 0, 1.97, F - 0.8, 0xe9e5dc), P.box(W + 0.3, 0.2, 2.1, 0, 4.0, F - 0.65, 0xf2efe7)];
+    const high = o.alto ?? 3.95;
+    const body = o.corpo ?? 0xe9e5dc;
+    const parts = [P.box(W, high, out, 0, high / 2, F - out / 2, body), P.box(W + 0.3, 0.2, out + 0.5, 0, high + 0.05, F - out / 2 + 0.15, o.corpo ? body : 0xf2efe7)];
+    if (high > 6) {
+        // sobreloja: fita de vidro entre pilares e a viga do letreiro
+        parts.push(lit(P.box(W - 0.8, 1.7, 0.08, 0, 5.05, F + 0.01, 0x56656c), 2.6, 0.1));
+        const c = Math.round(W / 1.5);
+        for (let i = 0; i <= c; i++) parts.push(steel(P.box(0.06, 1.7, 0.1, -W / 2 + 0.4 + ((W - 0.8) * i) / c, 5.05, F + 0.05, 0xe4e6e6)));
+        if (o.viga) parts.push(fascia(batch, o.viga, ['#c9ccca', '#33414c'], 7.4, 7.4 * 34 / 208 * 0.62, 0, high - 0.5, F + 0.06, 1.5));
+    }
+    if (o.pilar) for (let k = 0; k <= n; k++) parts.push(P.box(0.5, high - 0.3, 0.3, Math.max(-W / 2 + 0.25, Math.min(W / 2 - 0.25, -W / 2 + each * k)), (high - 0.3) / 2, F + 0.12, o.pilar));
+    if (o.marquise) parts.push(P.box(W + 0.5, 0.26, 1.9, 0, 3.92, F + 0.95, o.marquise), P.box(W + 0.4, 0.04, 1.8, 0, 3.77, F + 0.95, 0xf2efe7));
+    if (o.toldo !== undefined) {
+        // toldo corrido: pano inclinado e saia, com varões a cada 3 m
+        parts.push(cloth(P.box(W, 0.035, 2.1, 0, 2.86, F + 1.0, o.toldo, 0, 0.3)), cloth(P.box(W, 0.3, 0.025, 0, 2.42, F + 2.0, o.toldo)));
+        for (let u = -W / 2 + 0.1; u <= W / 2; u += Math.max(2.4, W / 8)) parts.push(steel(P.cyl(0.025, 0.025, 2.5, u, 1.25, F + 1.96, 0xd9dcdc, 6)));
+    }
     const list = [...b.shops].sort((a, c) => a.s - c.s);
     list.forEach((shop, k) => {
         const cx = -W / 2 + each * (k + 0.5);
@@ -79,12 +103,12 @@ function storefront(site, b) {
         for (let i = 0; i < 4; i++) parts.push(P.box(w * 0.2, 0.5 + ((i * 7) % 3) * 0.25, 0.03, cx + (i - 1.5) * w * 0.24, 0.75, F + 0.05, [0xc48b4d, 0xd9d2c1, 0x8c4a34, 0x3f6470][i % 4]));
         if (eats) {
             // toldo listrado e mesas na calçada
-            const stripes = Math.max(4, Math.round(w / 0.55));
+            const stripes = o.toldo !== undefined || o.marquise ? 0 : Math.max(4, Math.round(w / 0.55));
             for (let i = 0; i < stripes; i++) {
                 parts.push(cloth(P.box(w / stripes, 0.03, 1.5, cx - w / 2 + (i + 0.5) * (w / stripes), 2.62, F + 0.72, i % 2 ? 0xf5f1e6 : tone, 0, 0.3)),
                     cloth(P.box(w / stripes, 0.24, 0.02, cx - w / 2 + (i + 0.5) * (w / stripes), 2.29, F + 1.44, i % 2 ? 0xf5f1e6 : tone)));
             }
-            const gap = warpZ(b.x, ZONES.buildFront) - (b.z + Math.cos(b.ry) * F);
+            const gap = free - out;
             if (gap > 1.4) for (let i = 0; i < Math.min(4, Math.floor(w / 2.3)); i++) parts.push(...table(cx + (i - (Math.min(4, Math.floor(w / 2.3)) - 1) / 2) * 2.3, F + Math.min(gap - 0.5, 1.5), shop.type === 'bar' ? 0xd9a514 : 0x7a4a26));
         } else if (shop.type === 'hotel') {
             parts.push(P.box(Math.min(w, 5), 0.2, 2.2, cx, 2.75, F + 1.1, tone));

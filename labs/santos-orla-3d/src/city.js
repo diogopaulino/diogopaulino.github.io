@@ -35,11 +35,12 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ZONES, CANALS, LAND_Y, S0, N0, X_WEST, X_EAST, WORLD_WEST, WORLD_EAST, PLACES, warpZ, unwarpZ } from './config.js';
+import { ZONES, CANALS, LAND_Y, S0, N0, X_WEST, X_EAST, WORLD_WEST, WORLD_EAST, PLACES, warpZ, warpSlope, unwarpZ } from './config.js';
 import { REAL } from './orla-real.js';
 import { S } from './ground.js';
 import { P } from './props.js';
-import { NAMES, LOOKS, LOOK, PALETTE, SHOPS } from './fachadas.js';
+import { NAMES, LOOKS, LOOK, PALETTE, SHOPS, streetNumber } from './fachadas.js';
+import { RETRATOS } from './retratos.js';
 import { sideStreets } from './ruas.js';
 import { Shell, raise, towerSkin } from './torres.js';
 import { portaria } from './portaria.js';
@@ -142,8 +143,31 @@ export const BUILDINGS = (() => {
             tint: paint(hash(i, 3)), seed: hash(i, 4), look: lookOf(hash(i, 12), kind), lean: 0, leanDir: 0
         });
     }
+    // retratos: prédios identificados em foto, com pegada, altura e desenho próprios (retratos.js)
+    const byId = new Map(list.map((b) => [b.i, b]));
+    const gone = new Set(RETRATOS.flatMap((p) => p.tira || []));
+    RETRATOS.forEach((p, k) => {
+        let b = byId.get(p.i);
+        if (p.lote) {
+            // lote novo: frente paralela à calçada, `recuo` metros atrás dela
+            const [w, d] = [p.lote[1] - p.lote[0], p.fundo];
+            const x = (p.lote[0] + p.lote[1]) / 2 - S0;
+            const ry = -Math.atan(warpSlope(x, ZONES.buildFront));
+            const z = warpZ(x, ZONES.buildFront) - p.recuo;
+            const i = 900000 + k;
+            b = { i, x: x - Math.sin(ry) * d / 2, z: z - Math.cos(ry) * d / 2, w, d, ry, first: true, look: LOOK.plain, lean: 0, leanDir: 0, seed: hash(i, 4), tint: paint(hash(i, 3)), kind: 0 };
+            list.push(b);
+        }
+        if (!b) return;
+        Object.assign(b, { h: p.h ?? b.h, floors: p.fl ?? b.floors, known: true, fixo: true, retrato: p.st, partes: p.partes, style: p.style, loja: p.loja, frente: p.frente, numero: p.numero });
+        if (p.nome) b.name = p.nome;
+        for (const key of ['tint', 'accent']) if (p[key] !== undefined) b[key] = p[key];
+        if (p.torto) [b.lean, b.leanDir] = [THREE.MathUtils.degToRad(p.torto[0]), p.torto[1]];
+        if (p.partes) b.retrato = p.partes[0].st;
+    });
+    for (let k = list.length - 1; k >= 0; k--) if (gone.has(list[k].i)) list.splice(k, 1);
     // os 65 prédios tortos: antigos, de 10 a 18 pavimentos, na 1ª fila entre os canais 3 e 6
-    list.filter((b) => b.first && b.x > c3 && b.x < c6 && b.floors >= 10 && b.floors <= 18)
+    list.filter((b) => b.first && !b.fixo && b.x > c3 && b.x < c6 && b.floors >= 10 && b.floors <= 18)
         .sort((a, b) => hash(a.i, 5) - hash(b.i, 5)).slice(0, 65)
         .forEach((b) => {
             b.lean = THREE.MathUtils.degToRad(1.3 + hash(b.i, 6) * 0.9);
@@ -163,24 +187,30 @@ export const BUILDINGS = (() => {
     };
     for (const it of LOOKS) {
         const b = nearest(it.s, it.n, 16);
-        if (!b) continue;
+        if (!b || b.fixo) continue;
         Object.assign(b, { tint: it.tint ?? b.tint, look: it.look ?? b.look, kind: it.kind ?? b.kind, seed: it.seed ?? b.seed, style: it.style, accent: it.accent });
         if (it.h && !b.known) Object.assign(b, { h: it.h, floors: Math.round(it.h / FLOOR_H) });
         else if (it.look === LOOK.curtain) b.h = it.h;
     }
     for (const [s, n, name] of NAMES) {
         const b = nearest(s, n, 16);
-        if (b) b.name = name;
+        if (b) b.name ??= name;
     }
     for (const [s, name, type] of SHOPS) {
         let best = null;
         let cost = 26;
         for (const b of front) {
+            // térreo de retrato sem comércio fica como na foto
+            if (b.retrato && !b.loja) continue;
             const back = Math.max(0, warpZ(b.x, ZONES.buildFront) - b.z - b.d / 2);
             const e = Math.max(0, Math.abs(b.x + S0 - s) - b.w / 2) + Math.max(0, back - 8) * 0.8 + (b.shops?.length || 0) * 3 + (b.w < 7 ? 8 : 0);
             if (e < cost && (b.shops?.length || 0) < Math.max(1, Math.floor(b.w / 4.2))) [best, cost] = [b, e];
         }
         if (best) (best.shops ||= []).push({ s, name, type });
+    }
+    for (const b of front) {
+        if (b.loja && !b.shops && b.loja.lojas) b.shops = b.loja.lojas.map((name) => ({ s: b.x + S0, name, type: /rest/i.test(name) ? 'comida' : 'servico' }));
+        b.numero ??= streetNumber(b.i, b.x + S0);
     }
     return list;
 })();
@@ -435,9 +465,10 @@ function facadeMaterial(nightUniform) {
 
 /**
  * Guarda-corpo em U (frente e laterais) e gradil de jardim, na mesma malha instanciada.
- * Tipo: 0 vidro laminado · 1 barras de ferro · 2 mureta de alvenaria. Corrimão no topo.
+ * Tipo: 0 vidro laminado · 1 barras de ferro · 2 mureta de alvenaria · 3 tubo sobre pinos.
+ * Corrimão no topo.
  * O tipo viaja no vermelho da cor da instância (cor + 2 × tipo, ver `RAIL_KIND`): assim os
- * três tipos saem num draw call só, em vez de um lote por geometria.
+ * quatro tipos saem num draw call só, em vez de um lote por geometria.
  */
 const RAIL_KIND = 2;
 function railMaterial() {
@@ -475,14 +506,20 @@ function railMaterial() {
                         float d = abs(fract(vRail.x / 0.12) - 0.5);
                         float bar = mix(1.0 - smoothstep(0.075 - w * 0.5, 0.075 + w * 0.5, d), 0.17, clamp(w - 0.35, 0.0, 1.0));
                         diffuseColor.a = max(max(top, low), bar);
+                    } else if (vRail.z > 2.5) {
+                        // tubo branco sobre pinos curtos, a cada 90 cm
+                        float bar = smoothstep(0.78 - ay, 0.78 + ay, vRail.y);
+                        float w = ax / 0.9;
+                        float pin = mix(1.0 - smoothstep(0.02, 0.02 + w, abs(fract(vRail.x / 0.9) - 0.5)), 0.05, clamp(w * 4.0 - 0.6, 0.0, 1.0));
+                        diffuseColor.a = max(bar, pin);
                     } else {
                         float cope = smoothstep(0.9 - ay, 0.9 + ay, vRail.y);
                         diffuseColor.rgb *= mix(0.93, 1.08, cope) * (1.0 - 0.12 * smoothstep(0.35, 0.0, vRail.y));
                     }
                 }`)
-            .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRail.z > 1.5 ? 0.85 : mix(0.42, 0.06, railGlass);');
+            .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRail.z > 1.5 && vRail.z < 2.5 ? 0.85 : mix(0.42, 0.06, railGlass);');
     };
-    m.customProgramCacheKey = () => 'orlaRail';
+    m.customProgramCacheKey = () => 'orlaRailV2';
     return m;
 }
 
@@ -623,11 +660,30 @@ export function citySector({ quality, batch, terrain }) {
             continue;
         }
         shell.m.copy(base);
-        const tower = raise(shell, b, r, !b.first || quality.id === 'low');
-        for (const it of tower.rails) {
-            const f = it.face;
-            const mid = it.d / 2;
-            rail(f.ox + f.tx * it.u + f.nx * mid, it.v, f.oz + f.tz * it.u + f.nz * mid, it.w, 1.02, it.d, Math.atan2(f.nx, f.nz), it.kind, it.tint);
+        const low = !b.first || quality.id === 'low';
+        let tower = null;
+        for (const part of b.partes || [b]) {
+            // corpo de um prédio composto: medidas próprias no referencial do lote
+            const c = part === b ? b : { ...b, w: part.w ?? w, d: part.d ?? d, h: part.h, floors: part.fl, retrato: part.st, chao: part.chao, i: b.i * 8 + b.partes.indexOf(part) };
+            if (part !== b) {
+                buildingFrame(b, base).multiply(local.makeTranslation(part.dx ?? 0, part.y0 ?? 0, d / 2 - (part.df ?? 0) - c.d / 2));
+                shell.m.copy(base);
+            }
+            const made = raise(shell, c, r, low);
+            for (const it of made.rails) {
+                const f = it.face;
+                const mid = it.at ?? it.d / 2;
+                rail(f.ox + f.tx * it.u + f.nx * mid, it.v, f.oz + f.tz * it.u + f.nz * mid, it.w, it.h ?? 1.02, it.d, Math.atan2(f.nx, f.nz) + (it.turn ?? 0), it.kind, it.tint);
+            }
+            // a portaria é a do corpo principal, com a posição corrigida para o lote
+            if (!tower) {
+                tower = made;
+                if (made.lobby && part !== b) {
+                    const off = w / 2 + (part.dx ?? 0) - c.w / 2;
+                    made.lobby.u += off;
+                    if (made.lobby.garage) made.lobby.garage = made.lobby.garage.map((u) => u + off);
+                }
+            }
         }
         if (!b.first) continue;
         if (clay && floors < 4) {

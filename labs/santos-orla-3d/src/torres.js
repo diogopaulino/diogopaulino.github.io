@@ -12,14 +12,20 @@
  *   logg   sacada recuada, com parapeito de concreto na linha da fachada
  *   bay    caixa envidraçada saliente
  *   wall   pano cego
+ *   plan   sacada de planta livre: curva, serrilha, chanfro, volta na quina (varandas.js)
+ *   volume corpo envidraçado de planta livre
  * Medidas: pé-direito H = (altura − térreo) / (pavimentos − 1); térreo de 3,4 m com portaria ou
  * 4,2 m com loja. Recuo do vidro 16 cm, peitoril 95 cm, porta de sacada 2,25 m.
+ *
+ * Prédio com retrato (retratos.js) traz a própria descrição em `b.retrato`, com três campos a mais:
+ * `west`/`east` para as laterais, `coroa(K)` para o topo e `terreo(K)` para o piso da rua.
  *
  * Tudo entra numa malha por setor (fachada.js). Em `low` as laterais ficam sem espaleta.
  */
 import * as THREE from 'three';
 import { LAND_Y } from './config.js';
 import { MAT, PANE, FRAME, towerMaterial } from './fachada.js';
+import { plan, volume, pillar, roof as tiles, arched, profile, strip, plate } from './varandas.js';
 
 const REC = 0.16;
 const rgb = new Map();
@@ -90,6 +96,36 @@ export class Shell {
         this.size++;
     }
 
+    /**
+     * Quatro cantos quaisquer em volta do pano; `n` é a normal no referencial do prédio e decide
+     * o lado visível, então a ordem dos pontos pode vir em qualquer sentido.
+     */
+    poly(pts, n, color, mat, cells) {
+        const [a, b, c, d] = pts;
+        const [ux, uy, uz, vx, vy, vz] = [c[0] - a[0], c[1] - a[1], c[2] - a[2], d[0] - b[0], d[1] - b[1], d[2] - b[2]];
+        const [gx, gy, gz] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+        if (gx * gx + gy * gy + gz * gz < 1e-9) return;
+        if (gx * n[0] + gy * n[1] + gz * n[2] < 0) {
+            pts = [a, d, c, b];
+            cells = [cells[0], cells[3], cells[2], cells[1]];
+        }
+        if (this.size >= this.cap) this.reserve(this.cap * 2);
+        const e = this.m.elements;
+        const l = 127 / (Math.hypot(n[0], n[1], n[2]) || 1);
+        const nor = [0, 1, 2].map((k) => Math.round((e[k] * n[0] + e[4 + k] * n[1] + e[8 + k] * n[2]) * l));
+        const rgb_ = bytes(color);
+        for (let k = 0; k < 4; k++) {
+            const [x, y, z] = pts[k];
+            const o = this.size * 4 + k;
+            for (let j = 0; j < 3; j++) this.pos[o * 3 + j] = e[j] * x + e[4 + j] * y + e[8 + j] * z + e[12 + j];
+            this.nor.set([...nor, 0], o * 4);
+            this.col.set([...rgb_, 255], o * 4);
+            this.cell.set(cells[k], o * 4);
+            this.mat.set(mat, o * 4);
+        }
+        this.size++;
+    }
+
     build(material) {
         const n = this.size;
         const g = new THREE.BufferGeometry();
@@ -110,7 +146,7 @@ export class Shell {
 }
 
 /** Uma fachada: u ao longo da parede (da esquerda para a direita de quem olha), v = altura, d = para fora. */
-class Face {
+export class Face {
     constructor(shell, ox, oz, tx, tz, L, seed) {
         Object.assign(this, { shell, ox, oz, tx, tz, L, seed });
         // n = t × up: frente (t = +x) olha para +z
@@ -346,7 +382,7 @@ function bays(ctx, face, u0, u1, s) {
 }
 
 const COLUMN = {
-    win: windows, balc: balconies, logg: loggias, bay: bays,
+    win: windows, balc: balconies, logg: loggias, bay: bays, plan, volume,
     wall(ctx, face, u0, u1, s) {
         const d = s.d ?? 0;
         const c = s.wall ?? ctx.wall;
@@ -441,7 +477,7 @@ export const STYLES = {
     }),
     // grelha de vigas e pilares claros em relevo, janelas quadradas
     grelha: (b, r) => ({
-        wall: b.tint, accent: 0xe9e8e2, slab: 0xe9e8e2, frame: r(1) < 0.6 ? FRAME.white : FRAME.alu, grid: 0xecebe5,
+        wall: b.tint, accent: 0xe9e8e2, slab: 0xe9e8e2, frame: r(1) < 0.6 ? FRAME.white : FRAME.alu, grid: b.accent ?? 0xecebe5,
         front: fill([W({ w: 3.1, gap: 0.3, sill: 0.8, hh: 1.6, panes: 4, opt: PANE.shutter | PANE.curtain | PANE.transom, ac: 0.16 })], 3.1), side: flank()
     }),
     // sacada corrida de lado a lado, ferro preto e vidro escuro
@@ -477,6 +513,31 @@ export const STYLES = {
     }),
     // pele de vidro espelhado com pano lateral de granito
     espelhado: (b, r) => ({ wall: 0xe8e7e3, accent: 0x5a5d61, slab: 0xd9d8d3, frame: FRAME.alu, mirror: b.look === 5 ? b.tint : [0x7fb4c9, 0x86b7a6, 0x9fb4c4][Math.floor(r(1) * 3)], front: () => [], side: () => [], roof: 0xd5d6d4 }),
+    // sacadas curvas de laje clara com filete pintado
+    ondas: (b, r) => {
+        const accent = b.accent ?? [0xb99a55, 0x7a3440, 0x5f8f9c, 0x6f7a5e][Math.floor(r(1) * 4)];
+        const v = { t: 'plan', w: 6, path: (W) => [[0.1, 0], ...Array.from({ length: 11 }, (_, k) => [0.1 + ((W - 0.2) * k) / 10, 0.85 + 0.85 * Math.sin((k / 10) * Math.PI)]), [W - 0.1, 0]], rail: r(2) < 0.5 ? 'iron' : 'glass', railTint: r(2) < 0.5 ? 0xe9ebea : undefined, fillet: accent, edge: 0xf3f1ea, closed: 0.24, thick: 0.24 };
+        return { wall: b.tint, accent, slab: 0xf3f1ea, frame: FRAME.white, cap: accent, front: (L) => (L < 11 ? [{ ...v, w: L }] : framed([], [v, W({ w: 2.4, ww: 1.4, ac: 0.2 })], 8.4)(L).slice(0, -1)), side: flank() };
+    },
+    // corpos envidraçados de quina chanfrada, com faixa pintada em cada laje
+    chanfrado: (b, r) => {
+        const accent = b.accent ?? [0x4f74b5, 0x2f3b5c, 0x8f4a45, 0x6b8791][Math.floor(r(1) * 4)];
+        const v = { t: 'volume', w: 5, path: (W) => [[0.2, 0], [1.2, 1.1], [W - 1.2, 1.1], [W - 0.2, 0]], sill: 0.95, hh: 1.4, pane: 0.95, opt: PANE.curtain | PANE.shutter, solid: (k) => r(3) < 0.5 && k !== 2, band: { h: 0.24, color: accent, out: 0.05 } };
+        return { wall: b.tint, accent, slab: 0xf0efe9, frame: r(2) < 0.6 ? FRAME.white : FRAME.alu, cap: accent, front: (L) => { const n = Math.max(1, Math.round(L / 6)); return Array.from({ length: n }, (_, k) => [v, ...(k < n - 1 ? [PLAIN(0.7)] : [])]).flat(); }, side: flank() };
+    },
+    // varandas de peitoril cheio em cor viva, janela de quarto ao lado
+    peitoril: (b, r) => {
+        const accent = b.accent ?? [0xa8323a, 0xc97f4f, 0x5fae92, 0x4f7fb8, 0x7d5a45][Math.floor(r(1) * 5)];
+        const v = { t: 'plan', w: 4.6, path: r(2) < 0.5 ? (W) => [[0.05, 0], [0.05, 1.2], [W - 0.05, 1.2], [W - 0.05, 0]] : (W) => [[0.05, 0], [0.7, 1.3], [W - 0.7, 1.3], [W - 0.05, 0]], rail: 'wall', ph: 0.95, railTint: accent, edge: 0xf0efe9, closed: 0.34 };
+        return { wall: b.tint, accent, slab: 0xf0efe9, frame: FRAME.white, front: framed([v], [W({ w: 3, ww: 1.8, ac: 0.35 })], 3), side: flank({ ledge: 0xf0efe9 }) };
+    },
+    // varanda que dobra a quina, laje fina e guarda-corpo de tubo
+    quina: (b, r) => {
+        const east = r(1) < 0.5;
+        const v = { t: 'plan', w: 5.4, path: east ? (W) => [[0, 0], [0, 1.4], [W + 1.4, 1.4], [W + 1.4, -3.4], [W, -3.4]] : (W) => [[0, -3.4], [-1.4, -3.4], [-1.4, 1.4], [W, 1.4], [W, 0]], rail: r(2) < 0.6 ? 'iron' : 'wall', railTint: r(2) < 0.6 ? 0x2b2e30 : b.tint, edge: 0xecebe5, closed: 0.26 };
+        const rest = (L) => fill([W({ w: 3.2, ww: 2, panes: 3, ac: 0.3, spandrel: r(3) < 0.5 ? shade(b.tint, 0.84) : undefined })], 3.2)(L);
+        return { wall: b.tint, accent: shade(b.tint, 0.7), slab: 0xecebe5, frame: r(4) < 0.5 ? FRAME.alu : FRAME.white, front: (L) => (east ? [...rest(Math.max(2, L - 5.4)), v] : [v, ...rest(Math.max(2, L - 5.4))]), side: flank() };
+    },
     // fitas contínuas de janela, brise e peitoril claro
     fita: (b, r) => ({
         wall: b.tint, accent: 0x5c5f63, slab: 0xefeee9, frame: r(1) < 0.5 ? FRAME.alu : FRAME.bronze, fins: r(2) < 0.45,
@@ -527,8 +588,8 @@ export function styleOf(b, r) {
     if (b.look === 3) return r(21) < 0.6 ? 'fita' : 'granito';
     if (b.look === 4) return 'grelha';
     const p = b.kind === 0
-        ? [['verdeAgua', 22], ['corrida', 26], ['alternado', 20], ['brutal', 14], ['janelao', 10], ['central', 8]]
-        : [['janelao', 24], ['central', 20], ['moldura', 14], ['alternado', 14], ['brutal', 10], ['granito', 8], ['verdeAgua', 10]];
+        ? [['verdeAgua', 10], ['corrida', 14], ['alternado', 12], ['brutal', 8], ['janelao', 8], ['central', 6], ['ondas', 12], ['peitoril', 14], ['quina', 16]]
+        : [['janelao', 14], ['central', 14], ['moldura', 12], ['alternado', 10], ['brutal', 6], ['granito', 6], ['verdeAgua', 6], ['chanfrado', 18], ['peitoril', 8], ['quina', 6]];
     let k = r(21) * p.reduce((n, [, w]) => n + w, 0);
     for (const [name, w] of p) if ((k -= w) < 0) return name;
     return 'janelao';
@@ -544,22 +605,22 @@ export function styleOf(b, r) {
 export function raise(shell, b, r, low) {
     const { w, d } = b;
     const floors = Math.max(1, b.floors);
-    const name = styleOf(b, r);
-    const st = STYLES[name](b, r);
+    const name = b.retrato ? 'retrato' : styleOf(b, r);
+    const st = b.retrato ? b.retrato(b, r) : STYLES[name](b, r);
     let n = Math.floor(r(31) * 1e6);
     const rnd = () => {
         n = (Math.imul(n ^ (n >>> 15), 0x2c1b3c6d) + 0x9e3779b9) | 0;
         n ^= n >>> 13;
         return ((n >>> 0) % 251) / 251;
     };
-    const G = floors < 2 ? b.h : b.shops ? 4.2 : floors < 5 ? Math.min(3.1, b.h / floors) : 3.4;
+    const G = st.G ?? (floors < 2 ? b.h : b.shops ? 4.2 : floors < 5 ? Math.min(3.1, b.h / floors) : 3.4);
     const H = floors < 2 ? 3 : (b.h - G) / (floors - 1);
-    const top = b.h + (st.low ? 0.5 : 0.95);
+    const top = b.h + (st.platibanda ?? (st.low ? 0.5 : 0.95));
     const rails = [];
     const seedByte = Math.floor(b.seed * 251) / 255;
     const byte = (v) => Math.floor(v * 255);
     const ctx = {
-        G, H, floors, top, base: G - 0.001, wall: st.wall, code: st.code ?? MAT.paint, slab: st.slab, frame: st.frame, closedFrame: r(33) < 0.6 ? FRAME.white : FRAME.alu,
+        G, H, floors, top, base: G - 0.001, wall: st.wall, code: st.code ?? MAT.paint, slab: st.slab, frame: st.frame, closedFrame: st.closedFrame ?? (r(33) < 0.6 ? FRAME.white : FRAME.alu),
         rails, flat: false, rnd,
         sideGlass(face, u, v0, v1, dep, side, frame) {
             // vidro lateral da sacada fechada: mesma pele, girada 90°
@@ -590,7 +651,7 @@ export function raise(shell, b, r, low) {
         for (const s of list) {
             const u1 = u + (s.w / sum) * f.L;
             if (s.accent) s.wall = st.accent;
-            COLUMN[s.t](c, f, u, u1, s);
+            (s.desenha ?? COLUMN[s.t])(c, f, u, u1, s);
             u = u1;
         }
     };
@@ -599,13 +660,21 @@ export function raise(shell, b, r, low) {
         if (st.mirror !== undefined) skin(faces, st, ctx, d);
         else {
             lay(faces[0], st.front(w), {});
-            for (const k of [1, 3]) lay(faces[k], st.side(d), { flat: low });
+            const side = st.side ?? flank();
+            lay(faces[1], (st.east ?? side)(d), { flat: low });
+            // a lateral oeste corre do fundo para a frente: a lista vem da frente para o fundo
+            lay(faces[3], st.west ? st.west(d).reverse() : side(d), { flat: low });
             lay(faces[2], flank()(w), { flat: true });
         }
     }
+    const K = {
+        shell, faces, F: faces[0], st, ctx, w, d, b, r, G, H, floors, top, rails, S,
+        saia: (k, from, to) => skirt(faces[k], from, to, st, ctx, st.accent, st.code ?? MAT.paint)
+    };
     trims(faces, st, ctx, w, d, b);
-    crown(shell, faces, st, ctx, w, d, b, r, name);
-    const lobby = ground(faces, st, ctx, w, d, b, r, name);
+    st.pele?.(K);
+    if (!st.semTopo) crown(shell, faces, st, ctx, w, d, b, r, K);
+    const lobby = b.chao ? b.chao(K) : st.terreo ? st.terreo(K) : ground(faces, st, ctx, w, d, b, r);
     return { rails, st, name, G, H, top, lobby };
 }
 
@@ -667,7 +736,7 @@ function trims(faces, st, ctx, w, d, b) {
 }
 
 /** Platibanda com espessura, laje de cobertura, casa de máquinas, caixa d'água e cobertura recuada. */
-function crown(shell, faces, st, ctx, w, d, b, r, name) {
+function crown(shell, faces, st, ctx, w, d, b, r, K) {
     const { top, H, G, floors } = ctx;
     const roof = b.h + 0.02;
     const t = 0.18;
@@ -684,7 +753,7 @@ function crown(shell, faces, st, ctx, w, d, b, r, name) {
     }
     const F = faces[0];
     F.flat(t, w - t, -d + t, -t, roof, 1, 0x8b8982, MAT.roof);
-    if (floors < 5) return;
+    if (floors < 5 && !st.coroa) return;
     const block = (cx, cz, bw, bd, y, h, color, code = MAT.paint) => {
         const x0 = cx - bw / 2;
         const z1 = cz + bd / 2;
@@ -694,6 +763,10 @@ function crown(shell, faces, st, ctx, w, d, b, r, name) {
         return list;
     };
     const tone = st.roof ?? st.wall;
+    if (st.coroa) {
+        st.coroa({ ...K, roof, block, tank: (x, z, rad, h, color) => tank(shell, x, z, roof, rad, h, color) });
+        return;
+    }
     if (st.penthouse) {
         // cobertura recuada com vidro corrido, laje fina e pérgola
         const pw = w * 0.74;
@@ -745,28 +818,31 @@ function tank(shell, x, z, y, rad, h, color) {
     }
 }
 
+/** Lateral do térreo entre `from` e `to`: embasamento de 90 cm, pano liso e basculantes altos da garagem. */
+function skirt(F, from, to, st, ctx, base, stone) {
+    const { G } = ctx;
+    if (to - from < 0.05) return;
+    F.wall(from, to, -0.4, 0.9, 0.03, base, stone, 0);
+    F.flat(from, to, 0, 0.03, 0.9, 1, base, stone);
+    const n = Math.floor((to - from) / 5.2);
+    let u = from;
+    for (let i = 0; i < n; i++) {
+        const c = from + ((to - from) * (i + 0.5)) / n;
+        F.wall(u, c - 0.9, 0.9, G, 0, st.wall, ctx.code, 0.3);
+        F.wall(c - 0.9, c + 0.9, 0.9, G - 1.1, 0, st.wall, ctx.code, 0.3);
+        F.glass(c - 0.9, c + 0.9, G - 1.1, G - 0.5, -0.02, 0xffffff, ctx.rnd(), 4, FRAME.alu, PANE.dark);
+        F.wall(c - 0.9, c + 0.9, G - 0.5, G, 0, st.wall, ctx.code, 0.3);
+        u = c + 0.9;
+    }
+    F.wall(u, to, 0.9, G, 0, st.wall, ctx.code, 0.3);
+}
+
 /** Térreo: pilotis com hall de vidro, garagem e embasamento; com loja, só o pano atrás das vitrines. */
-function ground(faces, st, ctx, w, d, b, r, name) {
+function ground(faces, st, ctx, w, d, b, r) {
     const { G, floors } = ctx;
     const base = st.code === MAT.tile || st.code === MAT.concrete ? st.accent : [0x5b5752, 0x77706a, 0x8c8378, 0x494b4d][Math.floor(r(51) * 4)];
     const stone = r(52) < 0.55 ? MAT.granite : MAT.tile;
-    for (const k of [1, 2, 3]) {
-        const F = faces[k];
-        // embasamento de 90 cm, pano liso e basculantes altos da garagem
-        F.wall(0, F.L, -0.4, 0.9, 0.03, base, stone, 0);
-        F.flat(0, F.L, 0, 0.03, 0.9, 1, base, stone);
-        const n = Math.max(1, Math.round(F.L / 6));
-        let u = 0;
-        for (let i = 0; i < n; i++) {
-            const c = (F.L * (i + 0.5)) / n;
-            F.wall(u, c - 0.9, 0.9, G, 0, st.wall, ctx.code, 0.3);
-            F.wall(c - 0.9, c + 0.9, 0.9, G - 1.1, 0, st.wall, ctx.code, 0.3);
-            F.glass(c - 0.9, c + 0.9, G - 1.1, G - 0.5, -0.02, 0xffffff, ctx.rnd(), 4, FRAME.alu, PANE.dark);
-            F.wall(c - 0.9, c + 0.9, G - 0.5, G, 0, st.wall, ctx.code, 0.3);
-            u = c + 0.9;
-        }
-        F.wall(u, F.L, 0.9, G, 0, st.wall, ctx.code, 0.3);
-    }
+    for (const k of [1, 2, 3]) skirt(faces[k], 0, faces[k].L, st, ctx, base, stone);
     const F = faces[0];
     if (b.shops) {
         F.wall(0, w, -0.4, G, 0, shade(st.wall, 0.9), ctx.code, 0.3);
