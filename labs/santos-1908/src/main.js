@@ -76,7 +76,9 @@ class Santos1908 {
     loadSettings() {
         const base = { quality: 'auto', volume: 70, muted: false, rate: 1 };
         try {
-            return { ...base, ...JSON.parse(localStorage.getItem(STORAGE) || '{}') };
+            const saved = { ...base, ...JSON.parse(localStorage.getItem(STORAGE) || '{}') };
+            if (!Number.isFinite(saved.volume)) saved.volume = base.volume;
+            return saved;
         } catch {
             return base;
         }
@@ -182,7 +184,8 @@ class Santos1908 {
                 this._scrubbing = true;
                 this.seek(Number(scrub.value));
             });
-            scrub.addEventListener('change', () => { this._scrubbing = false; });
+            // sem 'change' quando a barra volta ao valor de onde saiu
+            for (const type of ['change', 'pointerup', 'pointercancel', 'blur']) scrub.addEventListener(type, () => { this._scrubbing = false; });
         }
         // Aba oculta ou janela sem foco: pausa o filme e cala o som (retoma no botão).
         document.addEventListener('visibilitychange', () => {
@@ -220,7 +223,7 @@ class Santos1908 {
                 if (this.state === 'ended') this.replay();
                 else this.togglePause();
             }
-            if (e.code === 'KeyR' && this.state !== 'boot' && this.state !== 'ready') this.replay();
+            if (e.code === 'KeyR' && !['boot', 'ready', 'error'].includes(this.state)) this.replay();
             if (this.state === 'playing' || this.state === 'paused' || this.state === 'ended') {
                 if (e.code === 'ArrowRight') { e.preventDefault(); this.jumpChapter(1); }
                 if (e.code === 'ArrowLeft') { e.preventDefault(); this.jumpChapter(-1); }
@@ -421,7 +424,12 @@ class Santos1908 {
         let i = CHAPTERS.findIndex((c) => c.id === chapterAt(t).id);
         // "voltar" no meio de um capítulo volta ao início dele, como num player de vídeo
         if (dir < 0 && t - CHAPTERS[i].t > 2) dir = 0;
-        i = Math.max(0, Math.min(CHAPTERS.length - 1, i + dir));
+        // depois do último capítulo vem o fim, não o começo dele de novo
+        if (dir > 0 && i === CHAPTERS.length - 1) {
+            if (this.state !== 'ended') this.seek(FILM_DURATION);
+            return;
+        }
+        i = Math.max(0, i + dir);
         this.seek(CHAPTERS[i].t + 0.5);
     }
 

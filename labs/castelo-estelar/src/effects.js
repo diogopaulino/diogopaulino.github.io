@@ -499,7 +499,14 @@ export class Magic {
             i++;
         }
         s.geo.instanceCount = s.n;
-        s.aPos.needsUpdate = s.aVel.needsUpdate = s.aCol.needsUpdate = true;
+        // só as fagulhas vivas sobem para a GPU
+        if (s.n) {
+            for (const attr of [s.aPos, s.aVel, s.aCol]) {
+                attr.clearUpdateRanges();
+                attr.addUpdateRange(0, s.n * attr.itemSize);
+                attr.needsUpdate = true;
+            }
+        }
 
         // luzes e halos decaem
         const decay = Math.exp(-dt / 0.55);

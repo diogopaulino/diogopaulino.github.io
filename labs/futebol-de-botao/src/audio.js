@@ -220,6 +220,6 @@ export class Sound {
 
     pause(v) {
         if (!this.ctx) return;
-        if (v) this.ctx.suspend(); else this.ctx.resume();
+        (v ? this.ctx.suspend() : this.ctx.resume())?.catch?.(() => {});
     }
 }

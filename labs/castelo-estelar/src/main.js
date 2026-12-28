@@ -31,12 +31,12 @@ import { createStage } from '../../shared/gfx/stage.js';
 import { smoothstep } from '../../shared/gfx/core.js';
 import { Guide } from '../../shared/gfx/guide.js';
 import { createKingdom } from './world.js?v=8';
-import { Magic } from './effects.js?v=7';
+import { Magic } from './effects.js?v=8';
 import { CineCamera, FollowCamera, INTRO_DURATION, FAIRY } from './camera.js?v=9';
 import { FanfareAudio } from './audio.js?v=8';
 import { WalkWorld, Walker, Shards, Companion } from './explore.js?v=9';
 import { NightRun, Track, KILL_TIME } from './run.js?v=1';
-import { Input } from './input.js?v=8';
+import { Input } from './input.js?v=9';
 
 const STORAGE = 'castelo-estelar-settings';
 const params = new URLSearchParams(location.search);
@@ -167,7 +167,7 @@ class CasteloEstelar {
         if (q) q.value = this.settings.quality;
         window.addEventListener('keydown', (e) => {
             if (e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement) return;
-            if (e.repeat && e.code !== 'Space') return;
+            if (e.ctrlKey || e.metaKey || e.altKey || (e.repeat && e.code !== 'Space')) return;
             const s = this.state;
             if (e.code === 'Space' && s === 'intro') {
                 e.preventDefault();
@@ -189,7 +189,7 @@ class CasteloEstelar {
             if (e.code === 'KeyF') this.toggleFullscreen();
         });
         // o final também se pula com um toque
-        this.canvas.addEventListener('pointerdown', () => { if (this.finale > 0.6) this.finishRun(); });
+        this.canvas.addEventListener('click', () => { if (this.finale > 0.6) this.finishRun(); });
         // perder o foco nunca deixa tecla presa nem o relógio correndo sozinho
         window.addEventListener('blur', () => this.onBlur());
         document.addEventListener('visibilitychange', () => {
@@ -403,6 +403,7 @@ class CasteloEstelar {
         this.audio.stopScheduled();
         this.cine.skip();
         this.introT = INTRO_DURATION;
+        this.magic.fairyOn = false;
         this.finishIntro();
     }
 
@@ -623,6 +624,7 @@ class CasteloEstelar {
     finishRun() {
         const r = this.run;
         this.finale = -1;
+        this.magic.fairyOn = false;
         if (this.follow.override) this.follow.override.k = 1;
         this.glowTarget = this.starK = 1;
         this.nextShow = 1;

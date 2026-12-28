@@ -457,6 +457,8 @@ body[data-state="boot"] .game-shell > header { opacity: 1; }
     .note p { font-size: .92rem; line-height: 1.42; }
     .note .note-title { font-size: 1.1rem; margin-bottom: .15rem; }
     .enter-button { top: auto; bottom: calc(5.4rem + var(--safe-bottom)); min-height: 46px; padding: .4rem 1.15rem; }
+    /* no elevador, a saída fica acima da fileira de conveses */
+    body[data-room="elevator"] .enter-button { bottom: calc(7.8rem + var(--safe-bottom)); }
     .play { width: 54px; height: 54px; }
     .skip { width: 44px; height: 44px; }
     #planButton { display: none; }

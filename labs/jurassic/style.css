@@ -723,7 +723,6 @@ body[data-state="pause"] [data-lab-footer] {
 }
 
 @media (max-width: 560px) {
-    .overlay,
     .overlay-card,
     .menu-card {
         max-height: min(92dvh, 900px);
@@ -1264,6 +1263,11 @@ body[data-state="pause"] [data-lab-footer] {
         bottom: calc(9.4rem + var(--safe-bottom));
         font-size: 0.82rem;
     }
+}
+
+/* Em pé, a ficha fica acima do aviso, da barra de observação e do botão OBSERVAR. */
+@media (max-width: 860px) and (pointer: coarse) {
+    .dossier { bottom: calc(11.4rem + var(--safe-bottom)); }
 }
 
 @media (max-width: 640px) {

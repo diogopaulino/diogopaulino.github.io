@@ -115,6 +115,9 @@
     [data-story] #pauseOverlay .overlay-card, [data-story] .dialogue-card { padding: .8rem 1rem; }
     .route-panel, .chapter-notes { margin: .65rem 0; }
     .chapter-notes { padding: .55rem .7rem; }
+    /* Deitado, a ficha do capítulo empurrava "Continuar" para fora do cartão: ela desce e rola. */
+    [data-story] #pauseOverlay .overlay-card:has(.chapter-notes) { display: flex; flex-direction: column; }
+    [data-story] #pauseOverlay .chapter-notes { order: 1; }
 }
 
 .chapter-notes .detour-button {

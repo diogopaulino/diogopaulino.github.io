@@ -1113,6 +1113,7 @@ input[type="range"]:disabled {
 .tab-btn { min-height: 44px; }
 @media (pointer: coarse) {
     .slider-group input[type="range"] { height: 44px; }
+    .chip { min-height: 44px; }
 }
 
 /* Antes da primeira foto, a mesa ocupa a área inteira. */

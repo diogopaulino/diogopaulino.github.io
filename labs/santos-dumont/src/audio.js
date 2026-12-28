@@ -7,7 +7,7 @@ import { FALAS } from './historia.js';
 
 export function criaAudio() {
     const s = { ctx: null, volume: 0.75, mudo: false, vozes: new Map(), fala: null, fila: [], musica: false, prox: 0, passo: 0, aoFalar: null };
-    let n = null;
+    let n = null, vez = 0;
 
     function ruido(a, seg, cor = 0) {
         const b = a.createBuffer(1, a.sampleRate * seg, a.sampleRate), d = b.getChannelData(0);
@@ -76,7 +76,8 @@ export function criaAudio() {
         if (!f) return 0;
         const estima = f.texto.length / 15 + 0.6;
         if (!n || s.mudo) { s.aoFalar?.(id, estima); return estima; }
-        const b = await traz(id);
+        const minha = ++vez, b = await traz(id);
+        if (minha !== vez) return 0; // calada ou trocada enquanto o arquivo chegava
         if (!b) { s.aoFalar?.(id, estima); return estima; }
         if (s.fala) { try { s.fala.stop(); } catch { /* já parou */ } }
         const src = n.a.createBufferSource();
@@ -125,7 +126,7 @@ export function criaAudio() {
 
     return {
         s, liga, fala, nota: tom,
-        cala() { if (s.fala) { try { s.fala.stop(); } catch { /* já parou */ } } },
+        cala() { vez++; if (s.fala) { try { s.fala.stop(); } catch { /* já parou */ } } },
         prepara(ids) { if (n) ids.forEach(traz); },
         volume(v) { s.volume = v; if (n) vai(n.geral.gain, s.mudo ? 0 : v, 0.03); },
         mudo(m) { s.mudo = m; if (n) vai(n.geral.gain, m ? 0 : s.volume, 0.03); },

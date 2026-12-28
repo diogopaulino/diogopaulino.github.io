@@ -46,7 +46,7 @@ import { poseHuman } from '../../shared/gfx/human.js';
 import { clamp, damp, smoothstep, lerp } from '../../shared/gfx/core.js';
 import {
     WALK_WEST, WALK_EAST, LAND_Y, CANALS, WALK, BIKE, ZONES, FOOTBRIDGE_Z, beachBridgeAt, PLATFORMS, platformAt, groundY, seaDepth, shoreline, canalEnd,
-    warpZ, unwarpZ, hasSand, fitsPlatform
+    warpZ, unwarpZ, hasSand, fitsPlatform, MONUMENTS
 } from './config.js';
 import { isOpening } from './terrain.js';
 import { SharedBike, WHEEL_R, ride } from './bike.js';
@@ -60,6 +60,12 @@ function wallGap(x) {
     for (let i = 0; i < CANALS.length; i++) if (Math.abs(x - CANALS[i].x) < CANALS[i].width / 2 + 1) return true;
     return false;
 }
+/**
+ * A fonte de Santo Antônio ocupa a ciclovia inteira. No contra-relógio a faixa contorna pelo
+ * jardim, entre os dois postes, como os ciclistas da cena: devolve o desvio em z (m) no ponto x.
+ */
+const FOUNTAIN_X = MONUMENTS.find((m) => m.id === 'santoAntonio').x;
+const courseShift = (x) => 4.5 * smoothstep(-15.3, -0.8, x - FOUNTAIN_X) * (1 - smoothstep(5.7, 25, x - FOUNTAIN_X));
 const TAU = Math.PI * 2;
 const SLIDE = [0.44, -0.44, 0.87, -0.87, 1.31, -1.31];
 /** Degrau que se sobe andando (m) e o que a roda vence. */
@@ -442,7 +448,8 @@ export class Player {
         const z0 = this.z;
         if (this.onCourse) {
             nx = Math.max(CANALS[0].x, nx);
-            nz = clamp(nz, ZONES.bike[0] + 0.53, ZONES.bike[1] - 0.53);
+            const shift = courseShift(nx);
+            nz = clamp(nz, ZONES.bike[0] + 0.53 + shift, ZONES.bike[1] - 0.53 + shift);
         }
         const onDeck = platformAt(this.x, this.cz);
         nz = clamp(nz, ZONES.buildFront + r + 0.3, onDeck ? (onDeck.area ? Infinity : onDeck.z1) : ZONES.walkMax + shoreline(nx) - ZONES.waterline);
@@ -715,8 +722,9 @@ export class Player {
         // de novo ao eixo da ciclovia. A inclinação continua vindo de v·ω/g.
         if (this.onCourse) {
             const want = this.steerBy === 'hand' ? hand : clamp(wrap(this.look - Math.PI / 2) / 0.4, -1, 1);
-            this.yaw = damp(this.yaw, Math.PI / 2 + want * 0.19, 8, dt);
-            this.yaw = clamp(this.yaw, Math.PI / 2 - 0.26, Math.PI / 2 + 0.26);
+            const axis = Math.PI / 2 - Math.atan(courseShift(this.x + 0.5) - courseShift(this.x - 0.5));
+            this.yaw = damp(this.yaw, axis + want * 0.19, 8, dt);
+            this.yaw = clamp(this.yaw, axis - 0.26, axis + 0.26);
         }
         // no guidão a vista vem atrás da bike
         if (this.steerBy === 'hand') this.look += wrap(this.yaw - this.look) * (1 - Math.exp(-4.5 * dt));

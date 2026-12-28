@@ -428,6 +428,11 @@ document.addEventListener('DOMContentLoaded', () => {
         if (isChord) chord(r, c);
         else (flagMode ? handleRightClick : handleClick)(r, c);
     });
+    // O toque já agiu no pointerup. Sem isto, o clique sintético que vem depois
+    // cairia em “Jogar de novo” quando o resultado abre embaixo do dedo.
+    boardElement.addEventListener('touchend', (event) => {
+        if (event.cancelable) event.preventDefault();
+    });
     // Nem todo cancelamento produz lostpointercapture. Interromper o timer
     // aqui evita que um toque abandonado deixe uma bandeira após 450 ms.
     const cancelPress = event => {

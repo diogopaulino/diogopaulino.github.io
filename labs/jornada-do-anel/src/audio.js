@@ -58,6 +58,15 @@ export class GameAudio {
         this._enabled = true;
     }
 
+    /** Aba oculta: o relógio do áudio para, senão o zumbido contínuo segue tocando. */
+    suspend() {
+        if (this.ctx && this.ctx.state === 'running') this.ctx.suspend().catch(() => {});
+    }
+
+    resume() {
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    }
+
     setMuted(muted) {
         this.muted = muted;
         if (this.master) this.master.gain.setTargetAtTime(muted ? 0 : this.volume, this.ctx.currentTime, 0.05);

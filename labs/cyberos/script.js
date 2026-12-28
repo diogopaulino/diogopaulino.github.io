@@ -1092,6 +1092,10 @@ Recorde   ${state.best} pontos no Firewall`);
     e.preventDefault(); // resposta imediata no toque, sem esperar o click
     pressNode(idx);
   });
+  // O clique sintético do toque cairia em “Tentar de novo”, que abre embaixo do dedo.
+  fwGrid.addEventListener('touchend', (e) => {
+    if (e.cancelable) e.preventDefault();
+  });
   fwGrid.addEventListener('click', (e) => {
     // Teclado (Enter/Espaço) gera click com detail 0.
     const idx = nodeIndex(e);

@@ -708,7 +708,7 @@ const App = {
             if (this.isFullscreenActive()) return this.toggleFullscreen();
             return this.showHome();
         }
-        if (this.isMenuOpen()) return;
+        if (this.isMenuOpen() || e.ctrlKey || e.metaKey || e.altKey) return;
         if (key === 'p' && e.isTrusted) return this.openMenu();
         if (key === 'f' && e.isTrusted) return this.toggleFullscreen();
         if (e.isTrusted && this.emulator) this.hideStartHint();
@@ -1151,9 +1151,11 @@ const App = {
             });
         },
         getLocalStorage(key) {
-            const data = localStorage.getItem('save_' + key);
-            if (!data) return null;
-            return data;
+            try {
+                return localStorage.getItem('save_' + key) || null;
+            } catch (err) {
+                return null; // armazenamento bloqueado: segue como "sem save"
+            }
         }
     },
     async stopEmulator() {

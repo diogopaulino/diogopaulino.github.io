@@ -299,7 +299,7 @@ class RastroVermelho {
     start() {
         if (this.player.health <= 0) this.resetToCheckpoint(false);
         this.hasStarted = true; this.setState('play'); this.audio.start(this.settings); canvas.focus({ preventScroll: true }); this.placeCamera(true); this.updateHud();
-        this.say(this.stage === 0 ? 'Sua história começa na fogueira. Aceite a carta para partir.' : 'Siga a trilha e o losango dourado. O oeste espera.', 5);
+        this.say(this.stage === 0 ? 'Sua história começa na fogueira. Aceite a carta para partir.' : this.stage < 6 ? 'Siga a trilha e o losango dourado. O oeste espera.' : 'Explore a fronteira. Descanse nos acampamentos.', 5);
     }
     menu() { this.persist(); this.setState('menu'); this.updateMenu(); this.ui.startButton.focus({ preventScroll: true }); }
     togglePause() {
