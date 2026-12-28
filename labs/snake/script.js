@@ -894,6 +894,11 @@ if (screenPlay) {
     };
     screenPlay.addEventListener('pointerup', endTouch);
     screenPlay.addEventListener('pointercancel', endTouch);
+    // O toque já pausou no pointerup. Sem isto, o clique sintético cairia em
+    // “Continuar”, que acabou de abrir embaixo do dedo, e a pausa se desfazia.
+    screenPlay.addEventListener('touchend', (e) => {
+        if (e.cancelable && !e.target.closest('button')) e.preventDefault();
+    });
 }
 
 if (audio) {
