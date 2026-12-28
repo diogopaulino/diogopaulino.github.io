@@ -27,7 +27,7 @@ function inland(own) {
 }
 const NY_BOW = 82;                                      // o New York girou preso pela proa
 
-export function createPort(root, scene) {
+export function createPort(root, scene, pixel) {
     const glow = { value: .05 };
     const cache = {};
     const own = (name) => {
@@ -36,13 +36,25 @@ export function createPort(root, scene) {
             m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <alphamap_fragment>', 'float fo = texture2D(alphaMap, vAlphaMapUv).g*.6 + texture2D(alphaMap, vAlphaMapUv*2.7 + .31).g*.4; diffuseColor.a = smoothstep(1.02 - vColor.a*.78, 1.12 - vColor.a*.55, fo)*.85;'); };
             return m;
         }
+        if (name === 'line') {                               // cabos e guardas: nunca mais finos que ~1,3 px; a opacidade compensa (raio no alfa do vértice)
+            const m = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: .6 });
+            m.onBeforeCompile = (s) => {
+                s.uniforms.uPixel = pixel;
+                s.vertexShader = 'uniform float uPixel; varying float vThin;\n' + s.vertexShader.replace('#include <project_vertex>', `
+                    float r0 = color.a*.0625, need = -(modelViewMatrix*vec4(transformed, 1.)).z*uPixel*.65;
+                    transformed += normalize(objectNormal)*max(need, r0)/length(modelMatrix[0].xyz); vThin = clamp(r0/max(need, 1e-5), .16, 1.);
+                    #include <project_vertex>`);
+                s.fragmentShader = 'varying float vThin;\n' + s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb *= vColor.rgb*vColor.rgb; diffuseColor.a *= vThin;');
+            };
+            return m;
+        }
         if (name === 'fit' || name === 'glass') {
             const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, color: name === 'fit' ? 0xffffff : 0x0d1116, roughness: .08 });
             m.onBeforeCompile = (s) => {
                 s.uniforms.uGlow = glow;
-                if (name === 'glass') s.fragmentShader = 'uniform float uGlow;\n' + s.fragmentShader.replace('#include <color_fragment>', '').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vColor.rgb*vColor.rgb*16.*uGlow;');
-                else s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb *= vColor.rgb*vColor.rgb;')
-                    .replace('#include <roughnessmap_fragment>', 'float metalV = step(.4995, vColor.a), roughnessFactor = clamp((vColor.a - metalV*.5)*2., .05, 1.);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metalV;');
+                if (name === 'glass') s.fragmentShader = 'uniform float uGlow;\n' + s.fragmentShader.replace('#include <color_fragment>', '').replace('#include <emissivemap_fragment>', 'vec3 vc = clamp(vColor.rgb, 0., 1.); totalEmissiveRadiance += vc*vc*16.*uGlow;');
+                else s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', 'vec4 vc = clamp(vColor, 0., 1.); diffuseColor.rgb *= vc.rgb*vc.rgb;')
+                    .replace('#include <roughnessmap_fragment>', 'float metalV = step(.4995, vc.a), roughnessFactor = clamp((vc.a - metalV*.5)*2., .05, 1.);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metalV;');
             };
             m.customProgramCacheKey = () => 'port-' + name;
             return m;
@@ -59,7 +71,7 @@ export function createPort(root, scene) {
             if (!o.isMesh) return;
             const n = o.material.name;
             o.material = cache[n] ??= own(n);
-            o.castShadow = n !== 'foam' && n !== 'glass'; o.receiveShadow = true;
+            o.castShadow = !['foam', 'glass', 'line'].includes(n); o.receiveShadow = true;
             if (n === 'foam') o.renderOrder = 3;
         });
         const key = c.name.split('__')[0];

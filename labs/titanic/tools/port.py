@@ -21,7 +21,19 @@ PAINT.update(h_black=(0x14161a, .42, 0), h_red=(0x74281f, .7, 0), h_white=(0xe9e
 GLASS.update(port_warm=(0xffc070, 2.4), q_pane=(0, 0))
 rnd = random.Random(44); reset()
 G_ = {}                                                                       # nome do grupo → FKit
-KIT = lambda n: G_.setdefault(n, FKit())
+class TKit(FKit):
+    """Cabos e guardas finos (raio até 6,2 cm) saem em malha própria, só com o eixo e o raio (alfa do vértice): o shader dá a grossura e nunca os deixa mais finos que o pixel."""
+
+    def __init__(self):
+        super().__init__(); self.thin = {}
+
+    def tube(self, mat, pts, r, seg=8, close=False, caps=True, rs=None):
+        i = len(self.prims); super().tube(mat, pts, r, seg, close, caps, rs)
+        if rs is None and r <= .062 and mat in PAINT:
+            self.thin.update({k: r for k in range(i, len(self.prims))})
+
+
+KIT = lambda n: G_.setdefault(n, TKit())
 pts = dict(gangways=[], zones=[], windows=[], shots=[])
 R3 = lambda v: [round(float(x), 2) for x in v]
 
@@ -685,11 +697,17 @@ for name, K in G_.items():
         it = [p[:3] for p in split(K, lambda i, q: q == m, lod)]
         if it:
             V, F_, U = clean(*merged(it)); key = {'rail_w': 'hull_w', 'granite': 'q_stone'}.get(m, m); big.setdefault(key, []).append((V, F_, U))
-    fit_ = group(K, lambda i, m: m in PAINT, lod, paint); o = to_mesh(name, *fit_[:2], None, fitm); bakekit.orient([o], False)
+    fit_ = group(K, lambda i, m: m in PAINT and i not in K.thin, lod, paint); o = to_mesh(name, *fit_[:2], None, fitm); bakekit.orient([o], False)
     a = None
     if SPP:
         occ = [to_mesh(f'{name}_{k}', *merged(v)[:2], None, fitm) for k, v in big.items() if k not in ('q_setts',)]; a = ao(o, SPP, [q for q in everyone(o) if q not in occ]); [bpy.data.objects.remove(q) for q in occ]
     V, F_, n, c = shaded(o.data, fit_[2], a, .55); bpy.data.objects.remove(o); t = G.add(f'{name}__fit', 'fit', V[F_].reshape(-1, 3), n.reshape(-1, 3), None, c); total[name] = t
+    if K.thin:
+        P_, N_, C_ = [], [], []
+        for r in sorted({r for i, r in K.thin.items() if K.prims[i][1] in (None, lod)}):
+            V, F_, c = group(K, lambda i, m: K.thin.get(i) == r, lod, lambda m: np.r_[paint(m)[:3], r / .0625]); n = corner_normals(V, F_, 180.).reshape(-1, 3)
+            P_.append(V[F_].reshape(-1, 3) - n * r); N_.append(n); C_.append(np.repeat(c, 3, 0))
+        total[name] += G.add(f'{name}__line', 'line', np.concatenate(P_), np.concatenate(N_), None, np.concatenate(C_))
     for k, it in big.items():
         V, F_, U = merged(it)
         if k.startswith('hull'):
