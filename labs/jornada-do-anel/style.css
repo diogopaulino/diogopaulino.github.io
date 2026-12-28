@@ -1239,3 +1239,5 @@ body[data-state="dialogue"] .lab-foot { visibility: hidden; pointer-events: none
 }
 /* "usar" legível (antes: tinta escura sobre fundo escuro) */
 .pad-use { color: var(--parchment); border-color: color-mix(in srgb, var(--gold) 55%, transparent); }
+/* A zona de olhar cobria a base de som e pausa. */
+.hud .hud-actions { z-index: 4; }

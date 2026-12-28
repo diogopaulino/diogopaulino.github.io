@@ -707,7 +707,9 @@ async function inspect(path) {
                 await send('Emulation.setTouchEmulationEnabled', { enabled: true });
                 await delay(120);
                 assert.ok(await evaluate(`(() => {
-                    const stage = document.querySelector('#game').getBoundingClientRect();
+                    let stage = document.querySelector('#game').getBoundingClientRect();
+                    // Deitado, a luta ocupa a tela e os comandos entram nas bordas, longe dos 40% centrais.
+                    if (innerWidth > innerHeight) stage = new DOMRect(stage.x + stage.width * .3, stage.y, stage.width * .4, stage.height);
                     const pause = document.querySelector('#pause-button').getBoundingClientRect();
                     const keys = [...document.querySelectorAll('.touch-controls button')].map(button => button.getBoundingClientRect());
                     const inside = rect => rect.width >= 44 && rect.height >= 44
