@@ -39,7 +39,7 @@ import { clamp, lerp, formatTime, wait, withTimeout } from './utils.js?v=32';
 import { CameraRig } from './camera.js?v=36';
 import { Input } from './input.js?v=36';
 import { bindAdventurePad } from '../../shared/game-keyboard.js?v=2';
-import { GameAudio } from './audio.js?v=36';
+import { GameAudio } from './audio.js?v=37';
 import { Hud, statsBlock } from './hud.js?v=36';
 import { Player } from './player.js?v=36';
 import { nearestInteractable } from './actors.js?v=35';
@@ -242,9 +242,10 @@ class Game {
         // aba oculta: o palco já para de desenhar; o jogo pausa para não voltar no meio de um perigo
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) {
+                this.audio.suspend();
                 this.input.release();
                 if (this.state === 'playing') this.pause();
-            }
+            } else this.audio.resume();
         });
         // janela perdeu o foco (alt-tab, notificação): pausa e solta teclas presas
         window.addEventListener('blur', () => {
@@ -255,6 +256,8 @@ class Game {
         document.addEventListener('pointerlockchange', () => {
             if (!document.pointerLockElement && this.state === 'playing' && !this.mobile) this.pause();
         });
+        // Clicar no HUD não dá foco ao botão: senão o próximo Espaço alternaria o som em vez de jogar.
+        for (const btn of [this.hud.el.soundButton, this.hud.el.pauseButton]) btn.addEventListener('mousedown', (e) => e.preventDefault());
         this.hud.el.soundButton.addEventListener('click', () => this.toggleMute());
         this.hud.el.pauseButton.addEventListener('click', () => this.pause());
 
@@ -651,7 +654,7 @@ class Game {
 
     toggleMute() {
         this.settings.muted = !this.settings.muted;
-        this.audio.setMuted(this.settings.muted);
+        this.audio.setMuted(this.settings.muted || this.state === 'menu');
         this.hud.setMuted(this.settings.muted);
         this.saveSettings();
     }

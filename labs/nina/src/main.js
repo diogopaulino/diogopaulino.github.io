@@ -27,9 +27,9 @@ import { pickTier } from '../../shared/gfx/core.js';
 import { Valley } from './world.js?v=24';
 import { Player } from './player.js?v=23';
 import { Effects } from './effects.js?v=23';
-import { Input } from './input.js?v=24';
+import { Input } from './input.js?v=25';
 import { Hud } from './hud.js?v=24';
-import { NinaAudio } from './audio.js?v=23';
+import { NinaAudio } from './audio.js?v=24';
 import { updateFriend } from './animals.js?v=23';
 import {
     TOTAL_FRIENDS, BEFRIEND_R, HOME_R, BERRY_R, HOME
@@ -118,6 +118,8 @@ class Nina {
             if (this.state === 'play') this.pause();
             else if (this.state === 'pause') this.resume();
         });
+        // Clicar no HUD não dá foco ao botão: senão o próximo Espaço alternaria o som em vez de jogar.
+        for (const btn of [h.soundButton, h.pauseButton]) btn.addEventListener('mousedown', (e) => e.preventDefault());
         h.soundButton.addEventListener('click', () => this.toggleMute());
         h.qualitySelect.addEventListener('change', () => {
             this.settings.quality = h.qualitySelect.value;

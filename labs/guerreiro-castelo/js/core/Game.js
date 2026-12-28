@@ -42,7 +42,7 @@ import { ThirdPersonCamera } from '../player/ThirdPersonCamera.js?v=60';
 import { Player } from '../player/Player.js?v=60';
 import { Teco } from '../characters/Teco.js?v=60';
 import { Camila } from '../characters/Camila.js?v=50';
-import { HUD } from '../ui/HUD.js?v=60';
+import { HUD } from '../ui/HUD.js?v=61';
 import { Menu } from '../ui/Menu.js?v=60';
 import { PauseMenu } from '../ui/PauseMenu.js?v=60';
 import { ObjectiveMarker } from '../ui/ObjectiveMarker.js?v=60';
@@ -56,7 +56,7 @@ import { Toys } from '../world/Toys.js?v=60';
 import { AutoPilot } from '../game/AutoPilot.js?v=60';
 import { Guide } from '../game/Guide.js?v=60';
 import { TapPicker } from '../game/TapPicker.js?v=60';
-import { Coach } from '../ui/Coach.js?v=60';
+import { Coach } from '../ui/Coach.js?v=61';
 
 /** Estrelas que valem um coração de volta. */
 const STARS_PER_HEART = 10;

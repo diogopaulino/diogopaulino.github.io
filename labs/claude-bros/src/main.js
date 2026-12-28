@@ -12,8 +12,8 @@ import { createGame } from './game.js?v=2';
 import { createStage } from './stage.js';
 import { buildTerrain, decorate, grassWind } from './terrain.js';
 import { buildBackdrop } from './backdrop.js?v=2';
-import { createMascot } from './mascot.js';
-import { createCritters } from './critters.js';
+import { createMascot } from './mascot.js?v=2';
+import { createCritters } from './critters.js?v=2';
 import { createItems } from './items.js';
 import { createFx } from './fx.js';
 
@@ -93,6 +93,7 @@ function sfx(name) {
 
 /* ---------------------------------------------------------------- eventos --- */
 
+const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const px = () => toX(game.player.x + game.player.w / 2);
 const feet = () => toY(game.player.y + game.player.h);
 
@@ -149,7 +150,7 @@ const game = createGame((name, data) => {
             stage.view.shake = 0.5;
             sfx(data.last ? 'over' : 'hurt');
             if (!data.fell) fx.chips(px(), feet() + 0.4, 12, 0.85, 0.44, 0.31, 3.6);
-            announce(data.last ? `Acabaram as vidas. ${game.score} pontos.` : `Ops! Restam ${game.lives} vidas.`);
+            announce(data.last ? `Acabaram as vidas. ${game.score} pontos.` : `Ops! ${game.lives === 1 ? 'Resta' : 'Restam'} ${count(game.lives, 'vida')}.`);
             break;
         case 'splash':
             sfx('splash');
@@ -160,7 +161,7 @@ const game = createGame((name, data) => {
             snapCamera = true;
             break;
         case 'over':
-            showOverlay('Quase lá!', `Acabaram as vidas. Você fez ${game.score} pontos e pegou ${game.coinsTaken} faíscas.`, 'Jogar de novo', '💪');
+            showOverlay('Quase lá!', `Acabaram as vidas. Você fez ${game.score} pontos e pegou ${count(game.coinsTaken, 'faísca')}.`, 'Jogar de novo', '💪');
             break;
         case 'win':
             sfx('win');
@@ -170,7 +171,7 @@ const game = createGame((name, data) => {
             announce(`Você venceu com ${game.score} pontos.`);
             break;
         case 'wonOverlay':
-            showOverlay('Você chegou à bandeira!', `${game.score} pontos · ${game.coinsTaken} faíscas · bônus de tempo ${game.bonus}`, 'Jogar de novo', '🏆');
+            showOverlay('Você chegou à bandeira!', `${game.score} pontos · ${count(game.coinsTaken, 'faísca')} · bônus de tempo ${game.bonus}`, 'Jogar de novo', '🏆');
             break;
     }
 });
@@ -181,7 +182,7 @@ function updateHud() {
     hud.score.textContent = String(game.score);
     hud.coins.textContent = String(game.coinsTaken);
     hud.lives.textContent = '❤️'.repeat(Math.max(0, game.lives)) || '—';
-    hud.lives.parentElement.setAttribute('aria-label', `${game.lives} vidas`);
+    hud.lives.parentElement.setAttribute('aria-label', `${count(game.lives, 'vida')}`);
 }
 
 /* Barra de progresso até a bandeira: só escreve no DOM quando muda 1%. */
@@ -232,7 +233,7 @@ function showOverlay(title, text, button, emoji = '✦', howto = false) {
     if (overlayHowto) overlayHowto.hidden = !howto;
     overlay.dataset.mode = game.state;
     const route = document.getElementById('routeState');
-    route.textContent = game.state === 'won' ? `Travessia em ${hud.time.textContent} · ${game.lives} vidas`
+    route.textContent = game.state === 'won' ? `Travessia em ${hud.time.textContent} · ${count(game.lives, 'vida')}`
         : game.state === 'paused' ? `Retorno na ilha ${lastIsland + 1} de ${islands.length} · ${shownProgress}%`
         : `${shownProgress}% do vale percorrido`;
     route.hidden = false;
@@ -270,7 +271,7 @@ function startGame() {
 function togglePause() {
     if (game.state === 'playing') {
         game.state = 'paused';
-        showOverlay('Pausa', `${game.score} pontos · ${game.coinsTaken} faíscas · ${hud.time.textContent}`, 'Continuar', '⏸');
+        showOverlay('Pausa', `${game.score} pontos · ${count(game.coinsTaken, 'faísca')} · ${hud.time.textContent}`, 'Continuar', '⏸');
         announce('Jogo pausado.');
     } else if (game.state === 'paused') {
         hideOverlay();
@@ -296,7 +297,7 @@ const pad = createPad({ left: 14, right: 15, jump: 0, pause: 9 }, (key, pressed)
     } else if (key === 'jump') {
         if (pressed && game.state === 'playing') game.pressJump();
         else if (!pressed && !jumpHeld()) game.releaseJump();
-        else if (pressed && ['ready', 'over'].includes(game.state)) startGame();
+        else if (pressed && !overlay.hidden && ['ready', 'over', 'won'].includes(game.state)) startGame();
     } else syncDirections();
 });
 const KEY_MAP = {

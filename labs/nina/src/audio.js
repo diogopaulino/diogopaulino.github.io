@@ -126,8 +126,13 @@ export class NinaAudio {
         if (window.LabVisibility && !this._visBound) {
             this._visBound = true;
             window.LabVisibility.onChange((hidden) => {
-                if (hidden) this._pauseTune();
-                else if (this.enabled) this._resumeTune();
+                if (hidden) {
+                    this._pauseTune();
+                    this.ctx.suspend().catch(() => {});
+                } else {
+                    this.ctx.resume().catch(() => {});
+                    if (this.enabled) this._resumeTune();
+                }
             });
         }
     }

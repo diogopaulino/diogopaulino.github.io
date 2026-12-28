@@ -37,7 +37,7 @@ export class Input {
         this.dragging = false;
 
         window.addEventListener('keydown', (e) => {
-            if (!this.enabled || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+            if (!this.enabled || e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
             if (MOVE_KEYS.has(e.code)) {
                 this.keys.add(e.code);
                 if (e.code.startsWith('Arrow')) e.preventDefault();
