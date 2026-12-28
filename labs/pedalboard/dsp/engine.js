@@ -201,12 +201,19 @@ export class Engine {
                 this.cab[0].set(m.left); this.stereoIr = !!m.right;
                 this.cab[1].set(m.right || m.left);
                 break;
-            case 'bank': s.load(m.bank, m); break;
+            case 'bank':
+                // Os bancos já ouvidos ficam aqui; voltar a um deles é instantâneo.
+                this.banks ||= new Map();
+                if (m.bank) this.banks.set(m.id, m.bank);
+                if (m.drop) this.banks.delete(m.drop);
+                s.load(this.banks.get(m.id), m);
+                break;
             case 'tuning': s.open = m.open; break;
             case 'kit': this.clock.kit = m.kit; break;
             case 'knobs': s.knobs(m); break;
             case 'note': this.event(m); break;
             case 'live': this.live = m.on; this.channel = m.channel | 0; this.trim.to(db(m.gain)); this.setHum(m.hum); if (m.on) s.all(30); break;
+            case 'file': this.file = m.data ? { data: m.data, pos: 0 } : null; if (m.data) s.all(30); break;
             case 'out': this.out.to(m.value * m.value * 1.6); break;
             case 'play': this.clock.start(m); break;
             case 'tempo': this.clock.bpm = m.bpm; break;
@@ -270,6 +277,9 @@ export class Engine {
             const src = inputs && (inputs[this.channel] || inputs[0]);
             if (src) for (let i = 0; i < N; i++) l[i] = this.dcin.hp(src[i]) * this.trim.next();
             for (const h of this.hum) h.run(l, N);
+        } else if (this.file) {
+            const { data } = this.file;
+            for (let i = 0; i < N; i++) { l[i] = data[this.file.pos] * this.trim.next(); if (++this.file.pos >= data.length) this.file.pos = 0; }
         } else this.sampler.render(l, N);
         let peak = 0;
         for (let i = 0; i < N; i++) { const a = Math.abs(l[i]); if (a > peak) peak = a; di[i] = l[i]; }

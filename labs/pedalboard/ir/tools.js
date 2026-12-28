@@ -54,8 +54,10 @@ export function curve(x, fs, { points = 240, lo = 20, hi = 20000, octave = 1 / 1
     for (let k = 0; k <= half; k++) sum[k + 1] = sum[k] + p[k];
     for (let i = 0; i < points; i++) {
         const f = lo * Math.pow(hi / lo, i / (points - 1)), c = f / fs * size;
-        const a = Math.max(0, Math.min(half, Math.floor(c / w))), b = Math.max(a + 1, Math.min(half + 1, Math.ceil(c * w)));
-        out[i] = f > fs / 2 ? -120 : 10 * Math.log10((sum[b] - sum[a]) / (b - a) + 1e-14);
+        // Limites fracionários: a soma acumulada interpola entre os bins, sem degraus no grave.
+        const at = v => { const q = Math.max(0, Math.min(half, v)), k = Math.floor(q); return sum[k] + (sum[k + 1] - sum[k]) * (q - k); };
+        const reach = Math.max(1, c * (w - 1 / w)) / 2, a = Math.max(0, c + .5 - reach), b = Math.min(half, c + .5 + reach);
+        out[i] = f > fs / 2 ? -120 : 10 * Math.log10((at(b) - at(a)) / (b - a) + 1e-14);
     }
     return out;
 }

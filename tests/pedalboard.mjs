@@ -125,4 +125,36 @@ for (const p of PRESETS) {
     e.handle({ type: 'loop', do: 'clear' }); run(4000);
     assert.ok(run(20) < 1e-6);
 }
-console.log('Pedalboard: pedais, amplificadores, IRs, frases, timbres e looper conferidos.');
+
+// Afinador: do Si grave do baixo ao Mi agudo, com menos de 1 centésimo de erro.
+{
+    const { detect } = await from('tuner.js');
+    for (const midi of [23, 28, 40, 52, 64, 76]) {
+        const hz = 440 * 2 ** ((midi - 69 + .07) / 12);
+        let hit = null;
+        for (let b = 0; b < 5; b++) hit = detect(Float32Array.from({ length: 1024 }, (_, i) => { const p = 2 * Math.PI * hz * (b * 1024 + i) / 24000; return .1 * (.4 * Math.sin(p) + Math.sin(2 * p) + .5 * Math.sin(3 * p)); }), 24000);
+        assert.equal(hit?.midi, midi); assert.ok(Math.abs(hit.cents - 7) < 1, `afinador ${midi}: ${hit.cents}`);
+    }
+}
+
+// Timbres de fora (link ou arquivo) chegam limpos, e os de fábrica passam intactos.
+{
+    const { clean } = await from('state.js'), bare = s => JSON.parse(JSON.stringify(s, (k, v) => k === 'uid' ? undefined : v));
+    for (const p of PRESETS) assert.deepEqual(bare(clean(bare(build(p)))), bare(build(p)), p.id);
+    for (const bad of [null, {}, { kind: '__proto__', pre: 'x', amp: { id: 'constructor' } }, { pre: [{ type: 'jade', params: { drive: 1e9, level: 'NaN' } }, { type: 'toString' }], ir: { project: { layers: [{ src: { kind: 'caixa', dist: -5, mic: 'nada' } }, 7], bands: 3 } } }]) {
+        const s = clean(bad);
+        assert.ok(AMPS[s.amp.id] && s.pre.every(x => PEDALS[x.type] && Object.values(x.params).every(Number.isFinite)));
+        if (s.ir.project) { assert.equal(s.ir.project.layers.length, 1); assert.ok(render(s.ir.project, FS).left.every(Number.isFinite)); }
+    }
+    for (const [id, p] of Object.entries(FACTORY)) assert.deepEqual([...render(clean({ ir: { project: p } }).ir.project, FS).left.slice(0, 400)], [...render(p, FS).left.slice(0, 400)], `IR ${id}`);
+}
+
+// Acordes: toda digitação soa só notas do acorde, em qualquer tom.
+{
+    const { shape } = await from('ui/chords.js'), OPEN = TUNINGS.guitarra.std, NOTES_OF = { '': [0, 4, 7], m: [0, 3, 7], 5: [0, 7] };
+    for (let root = 0; root < 12; root++) for (const kind of ['', 'm', '5']) {
+        const heard = shape(root, kind === '5' ? '' : kind, kind === '5').flatMap((f, s) => f < 0 ? [] : (OPEN[s] + f - root) % 12);
+        assert.deepEqual([...new Set(heard)].sort((a, b) => a - b), NOTES_OF[kind], `acorde ${root}${kind}`);
+    }
+}
+console.log('Pedalboard: pedais, amplificadores, IRs, frases, timbres, looper, afinador e acordes conferidos.');

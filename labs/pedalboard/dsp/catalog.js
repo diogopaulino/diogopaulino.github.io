@@ -15,7 +15,7 @@ const time = value => knob('time', 'Tempo', value, { min: 40, max: 1600, unit: '
 
 export const PEDALS = {
     // Dinâmica e filtro
-    afinador: { name: 'Afinador', kind: 'Afinação cromática', group: 'Dinâmica', make: tone.Mudo, about: 'Mostra a nota e quantos centésimos faltam. Com Mudo ligado, você afina em silêncio.', params: [pick('mute', 'Mudo', ['Não', 'Sim'], 1)] },
+    afinador: { name: 'Afinador', kind: 'Afinação cromática', group: 'Dinâmica', make: tone.Mudo, about: 'Mostra a nota e quantos centésimos faltam. Ligue o Mudo para afinar em silêncio.', params: [pick('mute', 'Mudo', ['Não', 'Sim'])] },
     portao: { name: 'Portão', kind: 'Portão de ruído', group: 'Dinâmica', make: tone.Portao, about: 'Fecha o som entre as notas. O detector ouve o instrumento limpo, então funciona mesmo depois de muita distorção.', params: [knob('thresh', 'Limiar', .35), knob('release', 'Soltura', .4), knob('depth', 'Corte', .8)] },
     aperto: { name: 'Aperto', kind: 'Compressor', group: 'Dinâmica', make: tone.Aperto, about: 'Compressor de transcondutância: segura o ataque e estica a sustentação. Em Mistura, o sinal seco volta por baixo.', params: [knob('sustain', 'Sustenta', .45), knob('attack', 'Ataque', .35), knob('level', 'Nível', .7), knob('blend', 'Mistura', .85)] },
     regua: { name: 'Régua', kind: 'Equalizador de 8 bandas', group: 'Dinâmica', make: tone.Regua, wide: true, about: 'Oito bandas de 63 Hz a 8 kHz, com 15 dB para cada lado. Serve para guitarra e baixo.', params: [...[63, 125, 250, 500, '1k', '2k', '4k', '8k'].map((f, i) => knob('b' + i, String(f), .5, { kind: 'slide', db: 15 })), knob('level', 'Nível', .5, { kind: 'slide', db: 15 })] },
