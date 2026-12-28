@@ -402,7 +402,7 @@ export async function createShip() {
     let near = null;
     /** Ferragens de perto e interior da fratura (5 MB): chamar depois da abertura; a quebra espera por elas. */
     function loadNear() {
-        return near ??= loadGLB('ship-near.glb').then((r) => {
+        return near ??= loadGLB('ship-near.glb', true).then((r) => {
             const fresh = add(r);
             place(whole, fresh, 0);
             if (bow) { place(bow, fresh, 1); place(stern, fresh, -1); }

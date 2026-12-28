@@ -255,12 +255,23 @@ function jump(T) {
     voyage.update(T, .1, .1);
     voyage.sky.flush?.();
 }
+let landing = null;
+const land = () => landing ??= voyage.dock().then(settleTextures);
+/** Antes da partida a cena precisa do cais pronto. */
+async function ashore(T) {
+    if (T >= at(10, 12, 25)) return;
+    const slow = setTimeout(() => toast('Chegando ao cais…', 20000), 700);
+    await land();
+    clearTimeout(slow);
+    if ($('toast').textContent === 'Chegando ao cais…') $('toast').hidden = true;
+}
 /** O Convés dos Botes a pé acompanha a hora da linha do tempo, até o mar chegar à ponte. */
 const DECK_END = at(15, 2, 11);
 async function openRoom(place, spawn, level) {
     const id = place in OUTDOOR ? 'deck' : place;
     const slow = setTimeout(() => toast(`Abrindo ${ROOMS[place].name}…`, 20000), 700);
     try {
+        if (id === 'deck') await ashore(state.T >= T_START ? state.T : DECK_T);
         if (id === 'deck') { deck ??= createDeck(voyage, inside); jump(state.T >= T_START && state.T <= DECK_END ? state.T : DECK_T); }
         const r = await inside.enter(id, spawn ?? (id === 'deck' ? deck.spawn(place) : undefined));
         if (r.probe) {
@@ -329,6 +340,7 @@ async function story(i) {
         Object.assign(state, { mode: 'story', scene: STORY.indexOf(s), elapsed: 0, walked: false, playing: true, seek: null });
         film.reset();
         if (s.kind === 'voyage') {
+            await ashore(s.T);
             leaveRoom();
             jump(s.T);
             film.play(s.shots);
@@ -378,6 +390,7 @@ function about(id) {
 async function timeline(T) {
     hush();
     await fade(async () => {
+        await ashore(T);
         leaveRoom();
         Object.assign(state, { mode: 'time', playing: true, seek: null });
         jump(T);
@@ -1117,9 +1130,9 @@ async function boot() {
         $('intro').hidden = false;
         document.body.dataset.state = 'intro';
         $('startButton').focus({ preventScroll: true });
-        inside.load('staircase').catch(() => {});
     }
     $('loadingOverlay').hidden = true;
+    land().then(voyage.ship.loadNear).then(() => state.intro && inside.load('staircase')).catch(() => {});
     last = performance.now();
     requestAnimationFrame(frame);
 }

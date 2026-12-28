@@ -28,9 +28,8 @@ export async function createVoyage(renderer, opts) {
     const north = new THREE.Vector3(0, 0, 1);
     const east = new THREE.Vector3(-1, 0, 0);
     const sky = createAtmosphere({ renderer, scene, north, east, tier, software });
-    const [ship, ice, starList, port] = await Promise.all([createShip(), loadGLB('ice.glb'), loadJSON('stars.json'), loadGLB('port.glb').catch(() => null)]);
+    const [ship, ice, starList] = await Promise.all([createShip(), loadGLB('ice.glb'), loadJSON('stars.json')]);
     ship.attach(scene);
-    const nearReady = ship.loadNear();
     const stars = createStars(starList);
     scene.add(stars.pts);
     const sea = createSea(renderer, scene, sky, { reflect: tier !== 'low', size: 1024, samples: software ? 0 : tier === 'high' ? 4 : 2, tier });
@@ -96,7 +95,10 @@ export async function createVoyage(renderer, opts) {
 
     // ---- terra: cais de Southampton e costas distantes
     const land = createCoast(scene);
-    const harbour = port ? createPort(port, scene) : null;
+    let harbour = null;
+    let docking = null;
+    /** O cais (3 MB) só existe até 12h25 do dia 10: chega depois da abertura, ou antes se a cena pedir. */
+    const dock = () => docking ??= loadGLB('port.glb', true).then((g) => { harbour = createPort(g, scene); }).catch(() => {});
 
     const tmp = new THREE.Vector3();
     const wind = new THREE.Vector3();
@@ -245,7 +247,7 @@ export async function createVoyage(renderer, opts) {
         show('queenstown', at(11, 10, 30), at(11, 15), 0, 0);
     }
 
-    return { scene, camera, sky, sea, ship, people, sun, state, update, berg, field, ice: frozen, crash, rockets, breakup, halos, stars, renderer, software, dispose() { sea.dispose(); sky.dispose(); } };
+    return { dock, scene, camera, sky, sea, ship, people, sun, state, update, berg, field, ice: frozen, crash, rockets, breakup, halos, stars, renderer, software, dispose() { sea.dispose(); sky.dispose(); } };
 }
 
 /** Costas: faixas de colinas a 1,5–6 km, com campo, sebes e falésia por altura e declividade. */

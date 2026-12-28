@@ -6,12 +6,14 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 export const BASE = new URL('../assets/', import.meta.url).href;
 export const manager = new THREE.LoadingManager();
 const gltf = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder);
+const later = new GLTFLoader(new THREE.LoadingManager()).setMeshoptDecoder(MeshoptDecoder);
 const texLoader = new THREE.TextureLoader(manager);
 const texCache = new Map();
 let aniso = 4;
 export const setAnisotropy = (v) => { aniso = v; };
 
-export const loadGLB = (name) => gltf.loadAsync(BASE + name).then((g) => g.scene);
+/** `quiet`: chega em segundo plano, sem segurar quem espera o carregamento da cena. */
+export const loadGLB = (name, quiet = false) => (quiet ? later : gltf).loadAsync(BASE + name).then((g) => g.scene);
 export const loadJSON = (name) => fetch(BASE + name).then((r) => { if (!r.ok) throw new Error(name + ' ' + r.status); return r.json(); });
 
 /** Leitura bicúbica (B-spline, 4 amostras bilineares) dos lightmaps: a borda da luz sai lisa, sem dentes de texel. */
