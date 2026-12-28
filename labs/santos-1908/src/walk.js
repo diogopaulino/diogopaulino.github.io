@@ -5,6 +5,7 @@
  * Na pausa a pessoa vira em 1 s e espera; os clipes se misturam em 0,3 s nas trocas.
  */
 import { smoothstep } from '../../shared/gfx/core.js';
+import { glance } from './gaze.js';
 
 const FADE = 0.3;
 
@@ -31,6 +32,7 @@ export function patrol(crowd, who, a, b, { clip = 'walk', idle = 'wait1', rest =
         who.clipB = idle;
         who.timeB = t;
         who.mix = k < go ? 1 - smoothstep(0, FADE, k) : smoothstep(0, FADE, k - go);
+        glance(who, t, off, null, 0.18 + who.mix * 0.3);
         if (who.mix >= 1) { who.clip = idle; who.time = t; who.clipB = null; }
     };
 }

@@ -20,26 +20,26 @@ import { clamp, lerp, smoothstep } from '../../shared/gfx/core.js';
 
 const SHIP = (x, y, z) => ({ ship: [x, y, z] });
 
-/** t0, t1, rel?, pos[], look[] (ponto fixo, [x,y,z] ou {ship:[…]} relativo ao navio), fov[], dof (alcance; 0 = tudo em foco), expo (diafragma do plano), rig (ombro, bote) */
+/** t0, t1, rel?, pos[], look[] (ponto fixo, [x,y,z] ou {ship:[…]} relativo ao navio), fov[], dof (alcance; 0 = tudo em foco), expo (diafragma do plano), rig (ombro, bote), fit (proporção que precisa caber em tela estreita), dry (sem água no quadro: dispensa o espelho) */
 const SHOTS = [
     // — Mar aberto —
-    { t0: 0, t1: 13, rel: true, pos: [[-125, 6, 205], [-104, 4.6, 160], [-86, 3.6, 124]], look: [SHIP(0, 10, 6), SHIP(0, 10, 0)], fov: [34, 31], dof: 0, rig: 'bote' },
+    { t0: 0, t1: 13, fit: 1.7, rel: true, pos: [[-125, 6, 205], [-104, 4.6, 160], [-86, 3.6, 124]], look: [SHIP(0, 10, 6), SHIP(0, 10, 0)], fov: [34, 31], dof: 0, rig: 'bote' },
     { t0: 13, t1: 28, rel: true, pos: [[-46, 62, -168], [-36, 45, -122], [-30, 35, -94]], look: [SHIP(4, 8, 70), SHIP(6, 6, 90)], fov: [40, 38], dof: 0, fog: 0.65 },
     // — Estuário —
-    { t0: 28, t1: 42, rel: true, pos: [[-235, 17, 75], [-205, 12, 28], [-178, 9, -14]], look: [SHIP(0, 10, 6), SHIP(0, 10, 0)], fov: [31, 28], dof: 0, rig: 'bote' },
+    { t0: 28, t1: 42, fit: 1.7, rel: true, pos: [[-235, 17, 75], [-205, 12, 28], [-178, 9, -14]], look: [SHIP(0, 10, 6), SHIP(0, 10, 0)], fov: [31, 28], dof: 0, rig: 'bote' },
     { t0: 42, t1: 55, rel: true, pos: [[-1.2, 9.95, 55.4], [-1.2, 9.95, 55.4]], look: [SHIP(22, 7.5, 180), SHIP(46, 6.5, 180)], fov: [50, 46], dof: 0, rig: 'ombro' },
     // — Porto do café —
     { t0: 55, t1: 69, pos: [[12.6, 4.05, -16], [12.2, 3.95, -44], [12.6, 4.1, -70]], look: [[9, 3.4, -100], [-24, 6, -190]], fov: [44, 40], dof: 60, rig: 'ombro' },
-    { t0: 69, t1: 82, pos: [[36, 27, -132], [32, 24, -100], [29, 22.5, -74]], look: [SHIP(0, 8, 0), SHIP(0, 8, 10)], fov: [38, 34], dof: 0 },
-    { t0: 82, t1: 95, pos: [[-150, 3.0, 100], [-136, 3.2, 64], [-122, 3.5, 34]], look: [SHIP(0, 10, 14), SHIP(0, 10, 6)], fov: [36, 33], dof: 0, rig: 'bote' },
+    { t0: 69, t1: 82, fit: 1.7, pos: [[36, 27, -132], [32, 24, -100], [29, 22.5, -74]], look: [SHIP(0, 8, 0), SHIP(0, 8, 10)], fov: [38, 34], dof: 0 },
+    { t0: 82, t1: 95, fit: 1.7, pos: [[-150, 3.0, 100], [-136, 3.2, 64], [-122, 3.5, 34]], look: [SHIP(0, 10, 14), SHIP(0, 10, 6)], fov: [36, 33], dof: 0, rig: 'bote' },
     // — Atracação · 9h30 —
     { t0: 95, t1: 110, pos: [[4.3, 4.1, 86], [4.7, 4.0, 79]], look: [SHIP(0, 7.5, 54), SHIP(-1, 8, 46)], fov: [38, 34], dof: 40, rig: 'ombro' },
     { t0: 110, t1: 125, pos: [[-68, 54, -48], [-57, 41, -20], [-50, 34, 6]], look: [[-3, 5, -6], [1, 5, 8]], fov: [36, 33], dof: 0, fog: 0.7 },
     // — Olhar dos passageiros —
-    { t0: 125, t1: 138, rel: true, pos: [[3.6, 6.2, -46], [3.6, 6.2, -42], [3.6, 6.25, -38.6]], look: [SHIP(46, 7.0, -16), SHIP(46, 7.6, 2)], fov: [48, 44], dof: 70, focus: 28, rig: 'ombro' },
-    { t0: 138, t1: 148, pos: [[17.6, 10.9, -34], [17.0, 10.6, -21]], look: [SHIP(7.2, 8.1, -21), SHIP(7.2, 8.1, -11)], fov: [17, 15], dof: 9, expo: 1.8 },
+    { t0: 125, t1: 138, dry: true, rel: true, pos: [[3.6, 6.2, -46], [3.6, 6.2, -42], [3.6, 6.25, -38.6]], look: [SHIP(46, 7.0, -16), SHIP(46, 7.6, 2)], fov: [48, 44], dof: 70, focus: 28, rig: 'ombro' },
+    { t0: 138, t1: 148, dry: true, pos: [[17.6, 10.9, -34], [17.0, 10.6, -21]], look: [SHIP(7.2, 8.1, -21), SHIP(7.2, 8.1, -11)], fov: [17, 15], dof: 9, expo: 1.8 },
     // — Valongo —
-    { t0: 148, t1: 162, pos: [[48.6, 3.7, 212], [49.4, 4.0, 231], [50.4, 4.5, 246]], look: [[56.5, 5.5, 282], [58, 7.5, 292]], fov: [42, 38], dof: 45, expo: 1.2, rig: 'ombro' },
+    { t0: 148, t1: 162, dry: true, pos: [[48.6, 3.7, 212], [49.4, 4.0, 231], [50.4, 4.5, 246]], look: [[56.5, 5.5, 282], [58, 7.5, 292]], fov: [42, 38], dof: 45, expo: 1.2, rig: 'ombro' },
     // — Porto e cidade —
     { t0: 162, t1: 180, pos: [[150, 48, 70], [215, 106, 120], [300, 186, 176]], look: [[-60, 12, -10], [-230, 34, -60]], fov: [38, 44], dof: 0, fog: 0.4 }
 ];
@@ -105,6 +105,7 @@ export function createCamera(ctx) {
 
     function apply(t) {
         if (state.debug) {
+            state.dry = false;
             // modo de inspeção (window.__lab.free): câmera fixa fora do trilho
             camera.position.fromArray(state.debug.pos);
             look.fromArray(state.debug.look);
@@ -118,6 +119,7 @@ export function createCamera(ctx) {
         let i = 0;
         while (i < SHOTS.length - 1 && time >= SHOTS[i].t1) i++;
         const sh = SHOTS[i];
+        state.dry = Boolean(sh.dry) && !state.yaw && !state.pitch;
         const raw = clamp((time - sh.t0) / (sh.t1 - sh.t0), 0, 1);
         const u = lerp(raw, smoothstep(0, 1, raw), 0.4);
         curves[i].getPoint(u, pos);
@@ -149,9 +151,9 @@ export function createCamera(ctx) {
         camera.lookAt(look);
         if (!STILL && rig.roll) camera.rotateZ(rig.roll * Math.sin(time * rig.f * 1.95 + 2));
         const fov = lerp(sh.fov[0], sh.fov[1], u);
-        // em retrato, abre o campo para o assunto caber
-        const portrait = camera.aspect < 1 ? lerp(1, 2.1, clamp(1 - camera.aspect, 0, 1)) : 1;
-        const f = Math.min(82, fov * portrait);
+        // janela estreita: abre o campo até caber a mesma largura de um quadro de proporção `fit`
+        const wide = Math.max(1, (sh.fit ?? 1.1) / camera.aspect);
+        const f = Math.min(80, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(fov / 2)) * wide)));
         if (Math.abs(camera.fov - f) > 0.02) {
             camera.fov = f;
             camera.updateProjectionMatrix();
@@ -174,6 +176,8 @@ export function createCamera(ctx) {
     return {
         get filmT() { return state.filmT; },
         get playing() { return state.playing; },
+        /** Verdadeiro quando o plano não mostra água. */
+        get dry() { return state.dry; },
         get moving() { return state.drag || state.release > 0 || state.changed; },
         set playing(v) { state.playing = v; if (v) state.ended = false; },
         get ended() { return state.ended; },

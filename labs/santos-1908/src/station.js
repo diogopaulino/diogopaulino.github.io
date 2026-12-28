@@ -12,6 +12,7 @@ import { Batch, bar, box, lathe, rbox, P } from './kit.js';
 import { merge, prism, spread } from './shapes.js';
 import { gasLamp } from './lamp.js';
 import { Frame } from './facade.js';
+import { glance, idleOf } from './gaze.js';
 
 const Y = LAYOUT.quayY;
 export const PLATFORM = { x0: 56.75, x1: 66, y: Y + 0.62, z0: 262, z1: 346 };
@@ -229,21 +230,23 @@ export function buildStation({ ctx, b, units, group, mats, fill, cornice, sign, 
 
     // ---------- gente na plataforma ----------
     const people = [];
-    const put = (type, clip, x, z, yaw, wave = false) => {
+    const put = (type, clip, x, z, yaw, hail = false) => {
         const k = 0.8 + rnd() * 0.4;
-        const who = crowd.add(type, wave ? [clip, 'wave'] : [clip], { scale: 0.96 + rnd() * 0.08, tint: [0, 1, 2].map(() => new THREE.Color(k, k, k)) });
+        const wave = hail && (rnd() < 0.6 ? 'wave' : 'wave2');
+        const who = crowd.add(type, wave ? [clip, wave] : [clip], { scale: 0.96 + rnd() * 0.08, tint: [0, 1, 2].map(() => new THREE.Color(k, k, k)) });
         Object.assign(who, { x, y: y0, z, yaw });
         people.push({ who, clip, wave, phase: rnd() * 30 });
     };
     put('cu1', 'point', 57.9, 266.4, -2.2);
     put('cu1', 'behind', 58.3, 296, -1.9);
-    put('bo1', 'look', 58.2, 270.5, -1.5, true);
+    put('bo1', 'wait3', 58.2, 270.5, -1.5, true);
     const KIND = ['ge1', 'la1', 'ge2', 'ba3', 'la1', 've1', 'ge1', 'bo1'];
-    const IDLE = ['wait1', 'look', 'clasp', 'wait2', 'talk1'];
+    const train = { x: LAYOUT.streetX, y: y0 + 1.9, z: 285, spread: 14, p: 0.7 };
     const n = Math.round(quality.walkers * 0.42);
     for (let i = 0; i < n; i++) {
         const z = 268 + ((i + rnd() * 0.8) / n) * 66;
-        put(KIND[i % KIND.length], rnd.pick(IDLE), 57.8 + rnd() * 2.2, z, -Math.PI / 2 + (rnd() - 0.5) * 1.1, rnd() < 0.55);
+        const type = KIND[i % KIND.length];
+        put(type, idleOf(type, rnd), 57.8 + rnd() * 2.2, z, -Math.PI / 2 + (rnd() - 0.5) * 1.1, rnd() < 0.55);
     }
 
     return {
@@ -251,12 +254,14 @@ export function buildStation({ ctx, b, units, group, mats, fill, cornice, sign, 
             const m = 9 * 60 + 40 + (t - 148) / 60;
             minute.rotation.z = -((m % 60) / 60) * Math.PI * 2;
             hour.rotation.z = -((m % 720) / 720) * Math.PI * 2;
+            train.z = 285 - Math.max(0, t - 152) * 1.4;
             for (const { who, clip, wave, phase } of people) {
+                glance(who, t, phase, train, 0.4);
                 // depois do apito, quem fica acena até o trem sair da plataforma
                 const k = wave ? Math.min(1, Math.max(0, (t - 149 - (phase % 3)) / 0.5)) * Math.min(1, Math.max(0, (172 - t) / 0.5)) : 0;
-                who.clip = k >= 1 ? 'wave' : clip;
+                who.clip = k >= 1 ? wave : clip;
                 who.time = t + phase;
-                who.clipB = k > 0 && k < 1 ? 'wave' : null;
+                who.clipB = k > 0 && k < 1 ? wave : null;
                 who.timeB = t + phase;
                 who.mix = k;
             }

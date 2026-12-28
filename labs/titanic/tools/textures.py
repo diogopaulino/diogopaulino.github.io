@@ -149,7 +149,6 @@ def metals():
     ph('rusty_metal_04', 'rust', 1024)
     ph('rusty_metal_05', 'rust2', 1024)
     ph('metal_plate', 'tread', 1024, tint=(.12, .115, .11), gray=.8)
-    ph('snow_02', 'ice', 1024, tint=(.86, .9, .94))
     ph('brown_mud_02', 'mud', 1024, tint=(.30, .275, .235), gray=.45)
 
 
@@ -921,6 +920,461 @@ def tapestry_hunt():
     a = np.asarray(im) / 255. * (.82 + .3 * g.random((h, w, 1))) * (.93 + .07 * np.sin(np.arange(h) * math.pi / 1.5))[:, None, None]
     Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)).save(f'{OUT}/tapestry_hunt_d.webp', quality=84)
 
+
+# ---------------------------------------------------------------- relevo e materiais das paredes (kit.py + relief.py, precisa do bpy)
+@job
+def trim():
+    """Folha de molduras entalhadas: faixas que se repetem a cada 0,5 m, de cima para baixo em TRIM (metros)."""
+    from kit import Kit, T, R, TAU, TRIM
+    import ornament as O
+    from relief import heights, maps
+    n, S_ = 1024, .5
+    H = np.zeros((n, n)); PI = math.pi
+
+    def row(name, build, base=0.):
+        a, b = TRIM[name]; j0, j1 = round(a / S_ * n), round(b / S_ * n)
+        k = Kit(); build(k, b - a); H[j0:j1] = np.maximum(heights(k, S_, b - a, n, j1 - j0), base)
+
+    def laurel(k, h):
+        k.quad('x', (0, 0, 0), (S_, 0, 0), (S_, h, 0), (0, h, 0))
+        for i in range(14):
+            for s in (-1, 0, 1):
+                with k.at(T(S_ * (i + .5 * (s == 0)) / 14, h / 2 + s * h * .19, .0035), R('z', -PI / 2 - s * .42), R('x', .16)):
+                    O.leaf(k, 'x', .052, .021, 0, .15, -.45, .15, 10, 4, vein=.2)
+            if i % 2:
+                k.sphere('x', S_ * i / 14, h * .5 + (.3 if i % 4 == 1 else -.3) * h, .006, .0055, 10, 8)
+        for i in range(2):                                                  # fita cruzada a cada 25 cm
+            for s in (-1, 1):
+                O.bar(k, 'x', [(S_ * (i + .5) / 2 - .02 * s, 0, .011), (S_ * (i + .5) / 2 + .02 * s, h, .011)], .009, .006)
+
+    def egg(k, h):
+        k.quad('x', (0, 0, 0), (S_, 0, 0), (S_, h, 0), (0, h, 0))
+        for i in range(12):
+            x = S_ * (i + .5) / 12
+            k.sphere('x', x, h * .55, -.001, .0125, 20, 14, sy=1.28)
+            k.tube('x', [(x + math.cos(a) * .0175, h * .56 + math.sin(a) * .021, .002) for a in np.linspace(PI * .86, PI * 2.14, 24)], .0024, 8)
+            O.bar(k, 'x', [(x + S_ / 24, h * .95, .004), (x + S_ / 24, h * .06, .004)], .005, .008, taper=[1.4, .3])
+
+    def acanthus(k, h):
+        k.quad('x', (0, 0, 0), (S_, 0, 0), (S_, h, 0), (0, h, 0))
+        for i in range(9):
+            with k.at(T(S_ * (i + .5) / 9, .002, .004)):
+                O.leaf(k, 'x', h * .97, .054, 4, .28, .5, .5, 22, 7, vein=.18)
+            with k.at(T(S_ * i / 9, .012, .001)):
+                O.leaf(k, 'x', h * .80, .026, 0, .1, .2, .1, 12, 4, vein=.2)
+
+    def bead(k, h):
+        for i in range(20):
+            x = S_ * (i + .5) / 20
+            k.sphere('x', x, h / 2, 0, .0062, 16, 12)
+            for s in (-1, 1):
+                k.sphere('x', x + s * .0098, h / 2, 0, .0022, 10, 8, sy=2.4)
+
+    def dentil(k, h):
+        k.quad('x', (0, 0, 0), (S_, 0, 0), (S_, h, 0), (0, h, 0))
+        for i in range(14):
+            k.box('x', S_ * (i + .5) / 14, h * .56, .006, .0215, h * .84, .012, .0012)
+
+    def key(k, h):
+        k.quad('x', (0, 0, 0), (S_, 0, 0), (S_, h, 0), (0, h, 0)); u = S_ / 10; w = h / 9
+        for i in range(10):
+            x = i * u; q = lambda a, b: (x + a * u, b * h, .003)
+            for p in ([q(0, .14), q(0, .86), q(.8, .86), q(.8, .38), q(.4, .38), q(.4, .6)], [q(0, .14), q(1, .14)]):
+                O.bar(k, 'x', p, w, .006)
+
+    def leafs(k, h):
+        k.quad('x', (0, 0, 0), (S_, 0, 0), (S_, h, 0), (0, h, 0))
+        for i in range(18):
+            with k.at(T(S_ * (i + .5) / 18, h, .002), R('z', PI)):
+                O.leaf(k, 'x', h * .96, .0235, 0, .3, .5, .2, 12, 5, vein=.25)
+
+    def rope(k, h):
+        for i in range(26):
+            x = S_ * i / 26
+            k.tube('x', [(x - .008 + .024 * t, h * (.08 + .84 * t), .0065 * math.sin(PI * t)) for t in np.linspace(0, 1, 9)], .0062, 10)
+
+    def rinceau(k, h):
+        k.quad('x', (0, 0, 0), (S_, 0, 0), (S_, h, 0), (0, h, 0)); P = S_ / 2
+        stem = [(P * t, h * (.5 + .30 * math.cos(TAU * t)), .004) for t in np.linspace(-.1, 2.1, 90)]
+        k.tube('x', stem, .0032, 8)
+        for i in range(4):
+            s = 1 if i % 2 == 0 else -1; cx, cy = P * (i + .5) / 2 + P * .0, h * (.5 + s * .03)
+            C = O.spiral(cx, cy, h * .36, h * .10, -s * PI / 2 + (0 if s > 0 else 0), 1.35, s, 44, .004)
+            k.tube('x', C, .003, 8, rs=np.linspace(.0036, .002, 44))
+            with k.at(T(cx, cy, .003)):
+                O.rosette(k, 'x', h * .155, 6, 2, .010, 6, 3)
+            for j, t in enumerate(np.linspace(.06, .66, 7)):
+                m = int(t * 43); d = C[m + 1] - C[m]
+                for q in (-1, 1):
+                    with k.at(T(*C[m]), O.frame(d), R('z', q * .85), R('x', .25)):
+                        O.leaf(k, 'x', h * (.24 - .12 * t), h * .11, 3, .5, .4, .4, 12, 4)
+
+    def reed(k, h):
+        for i in range(4):
+            k.tube('x', [(0, h * (i + .5) / 4, 0), (S_, h * (i + .5) / 4, 0)], h / 8.2, 14)
+        for i in range(2):
+            for s in (-1, 1):
+                O.bar(k, 'x', [(S_ * (i + .5) / 2 - .014 * s, 0, .004), (S_ * (i + .5) / 2 + .014 * s, h, .004)], .006, .003)
+    for nme, f in (('laurel', laurel), ('egg', egg), ('acanthus', acanthus), ('bead', bead), ('dentil', dentil), ('key', key), ('leaf', leafs), ('rope', rope), ('rinceau', rinceau), ('reed', reed)):
+        row(nme, f)
+    a, nn = maps(H, S_ / n, .95)
+    a = np.clip(.16 + .84 * a, 0, 1) * (.94 + .06 * noise(n, 40, 3, 4))
+    save('trim', np.repeat(a[..., None], 3, -1), nn, None, q=82)
+
+
+def ridged(n, cx, cy, seed, octs=3):
+    g = np.random.default_rng(seed); z = 0
+    for o in range(octs):
+        a = np.pad(g.random((cy * 2 ** o, cx * 2 ** o)), 2, mode='wrap'); f = (n / (a.shape[0] - 4), n / (a.shape[1] - 4))
+        q = ndi.zoom(a, f, order=3, mode='wrap', grid_mode=True); oy, ox = (q.shape[0] - n) // 2, (q.shape[1] - n) // 2
+        z = z + q[oy:oy + n, ox:ox + n] * .5 ** o
+    return (z - z.min()) / (z.max() - z.min())
+
+
+def wood(name, base, dark, light, seed, pores=1., ray=0., rough=.34, figure=.0, n=1024):
+    """Folheado serrado: veio vertical de crescimento, poros alongados, raios medulares (carvalho em quarto) e figura."""
+    y, x = np.mgrid[0:n, 0:n] / n; g = np.random.default_rng(seed)
+    warp = ridged(n, 3, 2, seed + 1, 3) * .05 + ridged(n, 9, 2, seed + 2, 2) * .012
+    dens = np.cumsum(np.interp(np.arange(n), np.linspace(0, n, 25), np.append(q := g.uniform(.5, 1.6, 24), q[0]))); dens /= dens[-1]
+    rings = 104; ph_ = np.interp(((x + warp) % 1) * n, np.arange(n), dens) * rings
+    saw = ph_ % 1; grain = saw ** 1.6 * (1 - np.clip((saw - .93) / .07, 0, 1))
+    fine = ridged(n, 340, 5, seed + 3, 1); fib = ridged(n, 90, 2, seed + 4, 3)
+    por = np.clip((ridged(n, 340, 26, seed + 5, 1) - .66) * 6, 0, 1) * np.clip(.35 + 1.2 * grain, 0, 1) * pores
+    t = .22 * grain + .30 * fib + .20 * fine + .28 * ridged(n, 5, 1, seed + 6, 3)
+    if ray:                                                                # raios medulares: manchas claras lustrosas, quase horizontais
+        fl = ridged(n, 60, 120, seed + 7, 1) * .7 + ridged(n, 9, 14, seed + 8, 2) * .3
+        R_ = np.clip((fl - .57) * 9, 0, 1) * np.clip((ridged(n, 5, 3, seed + 9, 2) - .35) * 3, 0, 1); R_ = ndi.gaussian_filter(R_, .8, mode='wrap') * ray
+    else:
+        R_ = np.zeros((n, n))
+    fig = ndi.gaussian_filter(ridged(n, 4, 22, seed + 10, 2), 4, mode='wrap') - .5
+    c0, c1, c2 = col(dark), col(base), col(light)
+    t = np.clip(t + figure * fig, 0, 1)[..., None]
+    a = np.where(t < .5, c0 + (c1 - c0) * t * 2, c1 + (c2 - c1) * (t - .5) * 2)
+    a = a * (1 - .26 * por[..., None]) + (c2 * 1.04 - a) * R_[..., None] * .30
+    h = -por * .9 - (1 - grain) * .12 + fine * .10 + R_ * .10
+    save(name, np.clip(a, 0, 1), nrm(ndi.gaussian_filter(h, .6, mode='wrap'), 1.3), np.clip(rough + .22 * por + .10 * (1 - grain) - .10 * R_ + .08 * ridged(n, 5, 5, seed + 11, 3), 0, 1), q=84)
+
+
+@job
+def woods():
+    wood('oak', '9a6a3b', '774b26', 'b88a55', 41, 1., 1., .36)
+    wood('mahogany', '6a3a24', '492213', '875334', 52, .7, 0., .28, .35)
+    wood('walnut', '6b482b', '4a2f17', '876240', 63, .8, 0., .33, .35)
+    wood('sycamore', 'cdb389', 'b3946a', 'e0cda6', 74, .15, .25, .30, .6)
+
+
+@job
+def lino_grand():
+    """Grande Escadaria: linóleo creme em placas de 60 cm, estrela preta e cinza de oito pontas em quincunce (tile de 2,4 m)."""
+    n, ss = 2048, 2
+    N = n * ss; im = Image.new('RGB', (N, N), rgb('e4dac0')); d = ImageDraw.Draw(im); k, gr, cr, bf = rgb('1f1b18'), rgb('8f8674'), rgb('efe7d2'), rgb('c4b48f')
+
+    def med(cx, cy, r):
+        P = lambda a, q: (cx + math.cos(a) * q, cy + math.sin(a) * q)
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=cr); d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=k, width=int(r * .045))
+        for i in range(8):
+            a = math.tau * i / 8; b = math.tau / 16
+            q = r * (.90 if i % 2 == 0 else .74)
+            d.polygon([P(a, q), P(a - b * .92, r * .40), P(a, r * .24)], fill=k); d.polygon([P(a, q), P(a + b * .92, r * .40), P(a, r * .24)], fill=gr)
+            d.polygon([P(a + b, r * .90), P(a + b * 1.42, r * .60), P(a + b, r * .47), P(a + b * .58, r * .60)], fill=bf)
+        d.regular_polygon((cx, cy, r * .23), 8, 22, fill=cr, outline=k); d.regular_polygon((cx, cy, r * .11), 8, 0, fill=k)
+    U = N / 4
+    for i in range(5):
+        for j in range(5):
+            if (i + j) % 2 == 0:
+                med(i * U, j * U, U * .34)
+            else:
+                d.polygon([(i * U + dx * U * .06, j * U + dy * U * .06) for dx, dy in ((1, 0), (0, 1), (-1, 0), (0, -1))], fill=k)
+    im = im.resize((n, n), Image.LANCZOS)
+    v = np.abs(noise(n, 4, 5, 31) - .5) * 2
+    a = np.asarray(im) / 255. * (.96 + .05 * noise(n, 30, 4, 21)[..., None]) * (.975 + .025 * np.clip(v * 8, 0, 1)[..., None])
+    g = grout(n, 4, .0035); wear = noise(n, 5, 4, 77)
+    save('lino_grand', a * (.80 + .20 * g[..., None]), None, None, size=n, q=86)
+    save('lino_grand', None, nrm(g * .05 + noise(n, 60, 3, 8) * .012, 2)[::2, ::2], (.20 + .16 * wear + .05 * noise(n, 90, 2, 9) + .3 * (1 - g))[::2, ::2])
+
+
+@job
+def beads():
+    """Lustres-cesta do Olympic: fiadas de contas de cristal acesas por dentro."""
+    n = 512; y, x = np.mgrid[0:n, 0:n] / n; c = 16
+    v = y * c; u = x * c + (np.floor(v) % 2) * .5
+    r = np.hypot((u % 1) - .5, (v % 1) - .5) * 2
+    dome_ = np.sqrt(np.clip(1 - r * r, 0, 1)); g = np.random.default_rng(3).uniform(.72, 1.1, (c, c)); g = g[(v.astype(int)) % c, (u.astype(int)) % c]
+    core = np.exp(-((r - .15) / .38) ** 2); rim = np.exp(-((r - .82) / .12) ** 2) * .5; spec = np.exp(-(((u % 1) - .36) ** 2 + ((v % 1) - .34) ** 2) / .006)
+    i = (.16 + .62 * core + .25 * dome_ + rim) * g * (r < 1) + (r >= 1) * .07 + spec * .6
+    a = np.clip(i, 0, 1)[..., None] * np.array([1., .86, .62]) + np.clip(i - .75, 0, 1)[..., None] * np.array([0, .1, .3])
+    save('beads', a, None, None, size=n, q=84)
+
+
+@job
+def flame():
+    """Chama de vidro fosco do querubim: gomos torcidos, base quente e bordas mais densas (u em volta, v da base à ponta)."""
+    n = 512; y, x = np.mgrid[0:n, 0:n] / n; v = 1 - y
+    ph_ = x * 7 + v * 1.6; rib = np.abs((ph_ % 1) - .5) * 2
+    cut = np.clip((rib - .86) / .14, 0, 1)
+    glow = np.exp(-((v - .30) / .34) ** 2) * .55 + .45
+    a = glow * (.74 + .26 * (1 - rib ** 3)) * (1 - .30 * cut) * (.93 + .07 * noise(n, 30, 3, 5)) * (1 - .32 * np.clip((v - .72) / .28, 0, 1))
+    save('flame', a[..., None] * np.array([1., .87, .66]) + .06 * np.array([1, .8, .5]), None, None, size=n, q=84)
+
+
+@job
+def dial():
+    """Mostrador do relógio Magneta: anel branco esmaltado com algarismos romanos, centro escuro gravado."""
+    from PIL import ImageFont
+    n, ss = 512, 4; N = n * ss; im = Image.new('RGB', (N, N), rgb('6d5230')); d = ImageDraw.Draw(im); c = N / 2
+    disc = lambda q, f: d.ellipse([c - q * c, c - q * c, c + q * c, c + q * c], fill=f)
+    disc(.99, rgb('a88a4e')); disc(.965, rgb('f3efe2')); disc(.915, rgb('2a231b')); disc(.905, rgb('f3efe2')); disc(.585, rgb('2a231b')); disc(.572, rgb('b39557')); disc(.545, rgb('2c241c'))
+    g = np.random.default_rng(2)
+    for i in range(16):
+        a = math.tau * i / 16
+        for q, w in ((.47, .030), (.33, .022)):
+            x, y = c + math.cos(a + (q < .4) * .2) * q * c, c + math.sin(a + (q < .4) * .2) * q * c
+            d.ellipse([x - w * c, y - w * c, x + w * c, y + w * c], outline=rgb('8d7440'), width=ss * 2)
+    f = next((p for p in ('/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf') if os.path.exists(p)), None)
+    for i, t in enumerate(['XII', 'I', 'II', 'III', 'IIII', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI']):
+        q = Image.new('L', (N // 4, N // 4), 0); ImageDraw.Draw(q).text((N // 8, N // 8), t, fill=255, font=ImageFont.truetype(f, int(N * .125)), anchor='mm')
+        q = q.resize((int(N // 4 * .72), N // 4)).rotate(-30 * i, resample=Image.BICUBIC, expand=True); a = math.radians(30 * i - 90)
+        im.paste(rgb('1d1712'), (int(c + math.cos(a) * .745 * c - q.width / 2), int(c + math.sin(a) * .745 * c - q.height / 2)), q)
+    for i in range(60):
+        a = math.radians(6 * i); r0 = .915 if i % 5 else .90
+        d.line([(c + math.cos(a) * r0 * c, c + math.sin(a) * r0 * c), (c + math.cos(a) * .96 * c, c + math.sin(a) * .96 * c)], fill=rgb('2a2118'), width=ss * (3 if i % 5 == 0 else 1))
+    im.resize((n, n), Image.LANCZOS).save(f'{OUT}/dial_d.webp', quality=90)
+
+
+@job
+def paints():
+    """Superfícies pintadas e metais de uso: esmalte à pincel, gesso, ferro fundido e metal polido gasto (tiles de 1,2 a 1,6 m)."""
+    n = 768
+    br = ridged(n, 5, 230, 301, 2) * .6 + ridged(n, 9, 90, 302, 2) * .4; bv = ridged(n, 230, 6, 303, 2); peel = noise(n, 90, 3, 304); w = noise(n, 4, 5, 305); st = np.clip((ridged(n, 60, 2, 306, 2) - .62) * 4, 0, 1) * np.clip((noise(n, 6, 3, 307) - .45) * 4, 0, 1)
+    a = (np.array([1, .994, .978]) * (.955 + .045 * w[..., None])) * (1 - .055 * st[..., None] * np.array([.5, .8, 1.3]))
+    save('enamel', np.clip(a, 0, 1), nrm(bv * .30 + peel * .30 + br * .08, 1.6), np.clip(.34 + .14 * w + .12 * bv, 0, 1), size=n, q=74)
+    g = noise(n, 60, 5, 311); g2 = noise(n, 5, 4, 312); tr = noise(n, 14, 3, 313)
+    save('gesso', np.clip(np.array([1, .993, .975]) * (.945 + .055 * g2 + .02 * (g - .5))[..., None], 0, 1), nrm(g * .5 + tr * .8, 1.5), np.clip(.80 + .1 * g, 0, 1), size=n, q=72)
+    c = noise(n, 110, 4, 321); c2 = noise(n, 6, 5, 322); ru = np.clip((c2 - .56) * 5, 0, 1) * np.clip((noise(n, 40, 4, 323) - .4) * 3, 0, 1)
+    a = np.ones((n, n, 3)) * (.80 + .20 * c2[..., None]) * (.93 + .07 * c[..., None]); a = a * (1 - .42 * ru[..., None]) + col('8a5a38') * ru[..., None] * .55
+    save('ferro', np.clip(a, 0, 1), nrm(ndi.gaussian_filter(c, .8, mode='wrap') * .7 + ru * .3, 1.4), np.clip(.46 + .22 * c2 + .25 * ru, 0, 1), size=n, q=74)
+    sc = np.zeros((n, n)); gg = np.random.default_rng(331); im = Image.new('L', (n, n)); d = ImageDraw.Draw(im)
+    for _ in range(420):
+        x, y, t, L = gg.random() * n, gg.random() * n, gg.normal(0, .5) + (0 if gg.random() < .7 else 1.5), gg.uniform(20, 160)
+        for ox in (-n, 0, n):
+            for oy in (-n, 0, n):
+                d.line([(x + ox, y + oy), (x + ox + math.cos(t) * L, y + oy + math.sin(t) * L)], fill=int(gg.uniform(40, 170)), width=1)
+    sc = np.asarray(im) / 255.; sm = noise(n, 5, 5, 332); fp = noise(n, 18, 3, 333)
+    save('polido', np.clip(np.array([1, .985, .96]) * (.86 + .14 * sm + .03 * (fp - .5))[..., None] - sc[..., None] * .05, 0, 1), nrm(sc * .20 + fp * .10, 1.2), np.clip(.16 + .30 * np.clip(sm * 1.3 - .25, 0, 1) + .10 * fp + .14 * sc, 0, 1), size=n, q=74)
+
+
+@job
+def aco():
+    """Antepara soldada a rebite vista de perto: chapas de 1,2 x 2,4 m, juntas sobrepostas, rebites de cabeça redonda. Tile de 2,4 m."""
+    n, M = 1536, 2.4; h = np.zeros((n, n)); y, x = np.mgrid[0:n, 0:n] / n * M
+    for i in range(2):                                                     # sobreposição vertical alternada
+        d = x - i * 1.2; h += np.where((d >= 0) & (d < 1.2), (i % 2) * .5, 0)
+    R = np.zeros((n, n)); px = M / n; q = int(.013 / px) + 2
+    def dot(cx, cy, r=.0115):
+        ix, iy = int(cx / px), int(cy / px)
+        for a in range(-q, q + 1):
+            for b in range(-q, q + 1):
+                dd = math.hypot(a * px, b * px) / r
+                if dd < 1:
+                    R[(iy + a) % n, (ix + b) % n] = max(R[(iy + a) % n, (ix + b) % n], math.sqrt(1 - dd * dd))
+    for i in range(2):
+        for c in np.arange(.0375, M, .075):
+            dot(i * 1.2 + .035, c); dot(i * 1.2 - .035, c)
+    for c in np.arange(.0375, M, .075):
+        dot(c, .035); dot(c, M - .035)
+    seam = np.exp(-((np.minimum(y, M - y)) / .0022) ** 2) + np.exp(-((np.minimum(x % 1.2, 1.2 - x % 1.2)) / .0022) ** 2)
+    w = noise(n, 5, 4, 401); pe = noise(n, 160, 3, 402); br = ridged(n, 4, 180, 403, 2)
+    H_ = h * .35 + R * 1.6 - seam * .8 + w * .9 + pe * .12 + br * .10
+    halo = ndi.gaussian_filter((R > .05).astype(float), 5, mode='wrap'); drip = np.clip((ridged(n, 90, 3, 404, 2) - .60) * 4, 0, 1) * np.clip((noise(n, 6, 3, 405) - .42) * 3, 0, 1)
+    ru = np.clip((noise(n, 50, 4, 406) - .70) * 9, 0, 1) * np.clip(halo * 2 + seam * .6, 0, 1)
+    a = np.array([1, .992, .972]) * (.93 + .06 * w)[..., None] * (1 - .14 * np.clip(halo, 0, 1) * (R < .05) - .18 * np.clip(seam, 0, 1))[..., None]
+    a = a * (1 - .10 * drip[..., None] * np.array([.5, .9, 1.4])); a = a * (1 - ru[..., None] * .8) + col('8b5733') * ru[..., None] * .8
+    save('aco', np.clip(a, 0, 1), nrm(H_, 2.6), np.clip(.40 + .18 * w + .10 * br + .25 * ru, 0, 1), size=n, q=74)
+
+
+@job
+def servico():
+    """Áreas de serviço: linóleo gasto pela passagem, placas esmaltadas e cartazes desenhados no estilo da época."""
+    from PIL import ImageFont
+    F_ = '/usr/share/fonts/truetype/'; serif = lambda z: ImageFont.truetype(F_ + 'dejavu/DejaVuSerif-Bold.ttf', z); sans = lambda z: ImageFont.truetype(F_ + 'liberation/LiberationSans-Bold.ttf', z)
+    rgb = lambda h: tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+    n = 1024; y, x = np.mgrid[0:n, 0:n] / n; w = noise(n, 4, 5, 501); g = noise(n, 150, 3, 502); st = np.clip((noise(n, 9, 5, 503) - .52) * 3, 0, 1); sc = np.clip((ridged(n, 5, 70, 504, 2) - .72) * 3, 0, 1)
+    a = col('7a4a36') * (.88 + .16 * w + .07 * (g - .5))[..., None]; a = a * (1 - .11 * st[..., None]) + col('a08a72') * sc[..., None] * .10
+    save('lino_worn', np.clip(a, 0, 1), nrm(g * .10 + sc * .25 + w * .5, 1.6), np.clip(.30 + .30 * st + .12 * w + .2 * sc, 0, 1), size=n, q=76)
+    T_ = ['THIRD CLASS', 'CREW ONLY', 'SECOND CLASS', 'ENGINE CASING', 'MAIL ROOM', 'E DECK', 'WATERTIGHT DOOR', 'NO SMOKING', 'GENERAL ROOM', 'TO D DECK', 'STEWARDS', 'STARTING PLATFORM', 'REGISTERED MAIL', 'NEW YORK', 'SOUTHAMPTON', 'QUEENSTOWN']
+    im = Image.new('RGB', (1024, 1024), rgb('f1ecdd')); d = ImageDraw.Draw(im)
+    for i, t in enumerate(T_):
+        cx, cy = (i % 2) * 512, (i // 2) * 128; ink = rgb('16243f' if i % 3 else '7c1a14')
+        d.rectangle([cx, cy, cx + 511, cy + 127], fill=rgb('f1ecdd')); d.rounded_rectangle([cx + 9, cy + 9, cx + 502, cy + 118], 14, outline=ink, width=5); z = 62
+        while d.textlength(t, font=sans(z)) > 440:
+            z -= 2
+        d.text((cx + 256, cy + 65), t, font=sans(z), fill=ink, anchor='mm')
+        for q in (28, 484):
+            d.ellipse([cx + q - 6, cy + 58, cx + q + 6, cy + 70], fill=rgb('8c7340'))
+    a = np.asarray(im) / 255.; w = noise(1024, 6, 4, 511); save('placas', a * (.94 + .06 * w)[..., None], size=1024, q=86)
+    W_, H_ = 512, 768; at = Image.new('RGB', (W_ * 3, H_)); S_ = 2
+    def liner(d, cx, wl, L, hull='15161a', fun='d8a04a'):
+        X = lambda u: cx + (u - .5) * L; h = L * .075
+        d.polygon([(X(0), wl - h * 1.12), (X(.012), wl), (X(.97), wl), (X(1), wl - h * 1.08), (X(.8), wl - h * .98), (X(.2), wl - h * .98)], fill=rgb(hull)); d.line([(X(.01), wl - h * .94), (X(.985), wl - h * .94)], fill=rgb('e7dfc6'), width=max(2, int(L * .004)))
+        d.rectangle([X(.17), wl - h * 1.75, X(.79), wl - h * .98], fill=rgb('f3eee0')); d.rectangle([X(.22), wl - h * 2.1, X(.74), wl - h * 1.75], fill=rgb('e6dfcc'))
+        for k in range(46):
+            d.rectangle([X(.18 + k * .0131), wl - h * 1.55, X(.18 + k * .0131) + L * .005, wl - h * 1.30], fill=rgb('6d7480'))
+        for k in range(4):
+            u = .27 + k * .125; d.polygon([(X(u), wl - h * 2.1), (X(u + .035), wl - h * 2.1), (X(u + .050), wl - h * 4.6), (X(u + .015), wl - h * 4.6)], fill=rgb(fun)); d.polygon([(X(u + .0125), wl - h * 4.2), (X(u + .0475), wl - h * 4.2), (X(u + .050), wl - h * 4.6), (X(u + .015), wl - h * 4.6)], fill=rgb('1b1a1c'))
+        for u in (.13, .86):
+            d.line([(X(u), wl - h), (X(u + .02), wl - h * 6.2)], fill=rgb('6b4a2c'), width=max(2, int(L * .005)))
+    for i, (sky0, sky1, sea, top, sub) in enumerate((('e9c98a', 'd98f55', '2f5b63', 'WHITE STAR LINE', 'SOUTHAMPTON\nTO NEW YORK'), ('a9c6cf', 'eadfbf', '1f4a5e', 'OLYMPIC & TITANIC', 'THIRD CLASS\nTO AMERICA'), ('23385c', 'c08a5c', '142a3c', 'THE LARGEST STEAMERS', '45,000 TONS\nTRIPLE SCREW'))):
+        p = Image.new('RGB', (W_ * S_, H_ * S_), rgb('efe4c8')); d = ImageDraw.Draw(p); m = 26 * S_; h0, h1, wl = 120 * S_, 610 * S_, 470 * S_
+        c0, c1 = np.array(rgb(sky0)), np.array(rgb(sky1))
+        for yy in range(h0, wl):
+            t = (yy - h0) / (wl - h0); d.line([(m, yy), (W_ * S_ - m, yy)], fill=tuple((c0 * (1 - t) + c1 * t).astype(int)))
+        d.rectangle([m, wl, W_ * S_ - m, h1], fill=rgb(sea)); q = np.random.default_rng(520 + i)
+        for k in range(150):
+            yy = wl + 6 + (h1 - wl - 14) * q.random() ** .8; xx = m + q.random() * (W_ * S_ - 2 * m - 90); d.line([(xx, yy), (xx + 20 + 60 * (yy - wl) / (h1 - wl), yy)], fill=tuple(int(v * q.uniform(1.1, 1.6)) for v in rgb(sea)), width=2 * S_)
+        liner(d, W_ * S_ / 2, wl + 40 * S_, W_ * S_ * .86); d.rectangle([m, h0, W_ * S_ - m, h1], outline=rgb('3a2a1c'), width=3 * S_); d.rectangle([12 * S_, 12 * S_, (W_ - 12) * S_, (H_ - 12) * S_], outline=rgb('7c1a14'), width=3 * S_)
+        z = 50 * S_
+        while d.textlength(top, font=serif(z)) > (W_ - 64) * S_:
+            z -= 2
+        d.text((W_ * S_ / 2, 66 * S_), top, font=serif(z), fill=rgb('7c1a14'), anchor='mm'); d.multiline_text((W_ * S_ / 2, 684 * S_), sub, font=serif(29 * S_), fill=rgb('16243f'), anchor='mm', align='center', spacing=12 * S_); at.paste(p.resize((W_, H_), Image.LANCZOS), (i * W_, 0))
+    a = np.asarray(at) / 255.; w = noise(1536, 5, 4, 531)[:H_]; at = Image.fromarray(np.clip(a * (.90 + .10 * w)[..., None] * np.array([1, .985, .94]) * 255, 0, 255).astype(np.uint8)); at.save(f'{OUT}/cartaz_d.webp', quality=84, method=6)
+
+
+@job
+def tabuas():
+    """Forro macho e fêmea esmaltado: oito tábuas de 11,25 cm com canal em V e friso no meio (tile de 0,90 m)."""
+    n = 1024; x = (np.arange(n) + .5) / n * 8; f = x % 1; i = x.astype(int); mm = 112.5
+    e = np.minimum(f, 1 - f) * mm; c = np.abs(f - .5) * mm
+    h = -np.clip(1 - e / 6.5, 0, 1) * 5.5 - np.clip(1 - c / 2.6, 0, 1) * 1.8                                                    # perfil da tábua em mm
+    ao = 1 - .46 * np.exp(-(e / 3.2) ** 2) - .20 * np.exp(-(c / 1.8) ** 2)
+    bv = ridged(n, 230, 6, 403, 2); w = noise(n, 4, 5, 405); gr = noise(n, 60, 4, 406, 14); t = np.random.default_rng(41).uniform(.962, 1, 8)[i]; run = np.clip((ridged(n, 60, 2, 407, 2) - .62) * 4, 0, 1) * np.clip((noise(n, 6, 3, 408) - .45) * 4, 0, 1)
+    dirt = np.clip(1 - e / 9, 0, 1) * np.clip((noise(n, 9, 4, 409) - .42) * 3, 0, 1)
+    a = np.array([1, .994, .978]) * ((.955 + .045 * w) * ao * t)[..., None] * (1 - .05 * run[..., None] * np.array([.5, .8, 1.3])) * (1 - .22 * dirt[..., None] * np.array([.5, .8, 1.2]))
+    H = np.broadcast_to(h, (n, n)) * n / 900; gx = np.gradient(np.concatenate([H[:, -1:], H, H[:, :1]], 1), axis=1)[:, 1:-1]        # inclinação real do canal, em px/px
+    b = nrm(bv * .24 + gr * .20, 1.6) * 2 - 1; q = np.stack([b[..., 0] - gx * .9, b[..., 1], b[..., 2]], -1); q /= np.linalg.norm(q, axis=-1, keepdims=True)
+    save('tabuas', np.clip(a, 0, 1), q * .5 + .5, np.clip(.34 + .14 * w + .12 * bv + .25 * dirt, 0, 1), size=n, q=80)
+
+
+@job
+def slate():
+    """Telhado de ardósia galesa: fiadas de 20 cm, juntas desencontradas, lascas e tons do azul ao roxo. Tile de 2,4 m."""
+    n, nx, ny = 1024, 8, 12
+    y, x = np.mgrid[0:n, 0:n] / n
+    r = np.floor(y * ny).astype(int)
+    fy = (y * ny) % 1
+    u = x * nx + (r % 2) * .5 + (rng.random(ny) * .16)[r]
+    c = np.floor(u).astype(int) % nx
+    fx = u % 1
+    tone, hue, tilt = rng.random((ny, nx))[r, c], rng.random((ny, nx))[r, c], rng.random((ny, nx))[r, c] - .5
+    g, w = noise(n, 90, 3, 31, 5), noise(n, 5, 4, 32)
+    chip = noise(n, 40, 3, 33)
+    low = 1 - .05 * chip - .05 * (tone > .8)                              # borda de baixo irregular
+    joint = np.clip(1 - np.minimum(fx, 1 - fx) / .022, 0, 1)
+    under = (fy > low) * 1.
+    shade = np.exp(-fy / .075)
+    a = np.array([[.27, .30, .345], [.33, .31, .355], [.30, .335, .335], [.36, .355, .345]])[np.clip((hue * 4).astype(int), 0, 3)]
+    d = a * (.68 + .5 * tone[..., None]) * (.86 + .26 * g[..., None]) * (.84 + .3 * w[..., None])
+    moss = np.clip((noise(n, 9, 4, 34) - .66) * 5, 0, 1) * np.clip(1 - fy * .6, 0, 1)
+    d = d * (1 - .5 * moss[..., None]) + np.array([.30, .31, .17]) * .5 * moss[..., None]
+    k = np.maximum(np.maximum(joint * .85, under), shade * .72)[..., None]
+    h = fy * .5 + tilt * (fx - .5) * .35 + g * .09 - joint * .5 - under * .5
+    save('slate', d * (1 - k) + .035 * k, nrm(h, 5))
+
+
+@job
+def ashlar():
+    """Pedra de Portland aparelhada: fiadas de 45 cm, blocos de 90, junta fina e fuligem nas bordas. Tile de 2,7 m."""
+    n, nx, ny = 1024, 3, 6
+    y, x = np.mgrid[0:n, 0:n] / n
+    r = np.floor(y * ny).astype(int)
+    fy = (y * ny) % 1
+    u = x * nx + (r % 2) * .5
+    c = np.floor(u).astype(int) % nx
+    fx = u % 1
+    tone = rng.random((ny, nx))[r, c]
+    e = np.minimum(np.minimum(fx, 1 - fx) * 2, np.minimum(fy, 1 - fy))
+    joint = np.clip(1 - e / .022, 0, 1)
+    g, w, pit = noise(n, 120, 3, 41), noise(n, 5, 4, 42), np.clip((noise(n, 70, 2, 43) - .7) * 5, 0, 1)
+    d = np.array([.80, .77, .69]) * (.88 + .16 * tone[..., None]) * (.9 + .16 * g[..., None]) * (.82 + .28 * w[..., None]) * (1 - .25 * pit[..., None]) * (1 - .22 * np.exp(-e / .09)[..., None])
+    save('ashlar', d * (1 - joint[..., None] * .6), nrm(g * .12 - pit * .25 - np.clip(joint * 1.4, 0, 1) * .5, 4))
+
+
+def sash(n, m, cols, rows, look, seed, bar=.035, frame=.07, mid=True, paint='d8d3c4', glass='141a20'):
+    """Um caixilho inteiro (n × m px): vidro ondulado com reflexo do céu, montantes, travessa e o que há por trás."""
+    g = np.random.default_rng(seed)
+    y, x = np.mgrid[0:m, 0:n]
+    x, y = x / n, y / m
+    cx, cy = np.floor((x - frame) / (1 - 2 * frame) * cols), np.floor((y - frame / 2) / (1 - frame) * rows)
+    tone = g.random((rows + 2, cols + 2))[np.clip(cy, 0, rows).astype(int), np.clip(cx, 0, cols).astype(int)]
+    w = ndi.gaussian_filter(g.random((m, n)), (m / 14, n / 14)); w = (w - w.min()) / (w.max() - w.min())
+    d = col(glass) * (.7 + .8 * tone[..., None]) + np.array([.17, .21, .26]) * (np.clip(1.1 - y * 1.3, 0, 1) * (.35 + .9 * w) * (.5 + .8 * tone))[..., None]
+    if look == 1:                                                            # persiana de lona
+        k = g.uniform(.35, .8); q = (y < k)[..., None]; d = np.where(q, col('c3b692') * (.78 + .16 * w[..., None]) * (1 - .3 * (np.abs(y - k + .02) < .012))[..., None], d)
+    if look == 2:                                                            # cortina de renda aberta em V
+        q = np.clip((np.abs(x - .5) * 2 - .25 - .5 * y ** 2) * 6, 0, 1)[..., None]; d = d * (1 - q) + col('cfc8b8') * (.55 + .3 * np.sin(x * 60 + 3 * y)[..., None] ** 2) * q
+    if look == 3:                                                            # folha de baixo levantada
+        q = ((y > .72) & (y < .97))[..., None]; d = np.where(q, np.array([.018, .017, .016]), d)
+    e = np.zeros((m, n))
+    for i in range(1, cols):
+        e = np.maximum(e, np.abs(x - frame - (1 - 2 * frame) * i / cols) < bar / 2)
+    for i in range(1, rows):
+        e = np.maximum(e, np.abs(y - frame / 2 - (1 - frame) * i / rows) < bar * n / m / 2 * (2.2 if mid and i == rows // 2 else 1))
+    b = np.minimum(np.minimum(x, 1 - x) / frame, np.minimum(y, 1 - y) / frame * m / n * .8)
+    e = np.maximum(e, b < 1)
+    sh = ndi.gaussian_filter(np.roll(np.roll(e, 3, 0), 2, 1).astype(float), 2)
+    d = d * (1 - .55 * sh[..., None])
+    return d * (1 - e[..., None]) + col(paint) * (.72 + .3 * g.random() + .12 * w[..., None]) * e[..., None]
+
+
+@job
+def janelas():
+    """Atlas 4 × 4 de janelas: colunas armazém, casa, vitrine e guilhotina alta; linhas limpo, persiana, cortina e meio aberta (de baixo para cima)."""
+    n = 256
+    kinds = [dict(cols=4, rows=4, bar=.035, mid=False, paint='8f8b7e', frame=.05), dict(cols=2, rows=2, bar=.045), dict(cols=3, rows=1, bar=.03, frame=.045, paint='5b4030', mid=False), dict(cols=2, rows=4, bar=.045)]
+    im = np.zeros((n * 4, n * 4, 3))
+    for i, k in enumerate(kinds):
+        for j in range(4):
+            im[(3 - j) * n:(4 - j) * n, i * n:(i + 1) * n] = sash(n, n, look=j if i != 2 else j * (j != 3), seed=50 + i * 7 + j, **k)
+    save('janelas', np.clip(im, 0, 1))
+
+
+@job
+def casario():
+    """Fachadas de casas geminadas de 4,7 × 6,25 m, oito por linha: em cima a frente, embaixo os fundos. Só para as quadras distantes."""
+    W, H = 2048, 1024
+    px = W / (8 * 4.7)
+    py = 512 / 6.25
+    src = Image.open(f'{OUT}/brick_d.webp').convert('RGB')
+    t = np.asarray(src.resize((int(2.4 * px), int(2.4 * py)), Image.LANCZOS)) / 255.
+    im = np.tile(t, (H // t.shape[0] + 2, W // t.shape[1] + 2, 1))[:H, :W].copy()
+    g = np.random.default_rng(77)
+    def put(x, y, w, h, d, base):                                           # x, y em metros a partir do canto de baixo da casa
+        a, b = int(round(x * px)), int(round(w * px)); c, e = base + 512 - int(round((y + h) * py)), int(round(h * py)); c = max(0, c)
+        im[c:c + e, a:a + b] = np.asarray(Image.fromarray(np.clip(np.asarray(d) * 255, 0, 255).astype(np.uint8)).resize((im[c:c + e, a:a + b].shape[1], im[c:c + e, a:a + b].shape[0]), Image.LANCZOS)) / 255.
+    flat = lambda c, k=1.: np.ones((4, 4, 3)) * col(c) * k
+    for i in range(8):
+        x0 = i * 4.7
+        im[:, int(x0 * px):int((x0 + 4.7) * px)] *= g.uniform(.78, 1.18, 3) * .35 + .65 * g.uniform(.85, 1.15)
+        if g.random() < .3:                                                    # térreo caiado
+            im[512 - int(3 * py):512, int(x0 * px):int((x0 + 4.7) * px)] = col('bdb4a0') * g.uniform(.75, 1)
+        s = lambda: sash(96, 160, 2, 2, int(g.integers(0, 4)), int(g.integers(1e6)))
+        for base in (0, 512):
+            f = base == 0
+            put(x0 + .55, .7, 2.1 if f else 1.3, .14, flat('a59c8a'), base)
+            for q in ((.65, 1.25, 1.9) if f else (.7,)):
+                put(x0 + q, .82, .56 if f else 1., 1.62, s(), base)
+            put(x0 + .5, 2.44, 2.2 if f else 1.4, .24, flat('b5ab97' if f else '7c4a38'), base)
+            put(x0 + 3.1, 0, 1.15, 2.75, flat('b0a692' if f else '6e4334', .9), base); put(x0 + 3.24, .1, .88, 2.02, flat(['27392c', '3a1f1a', '1f2a3a', '4a3522', '2a2a28'][int(g.integers(5))]), base); put(x0 + 3.24, 2.2, .88, .36, flat('1c232a'), base)
+            for q, w in ((.95, 1.1), (3.12, .95)):
+                put(x0 + q - .08, 3.68, w + .16, .13, flat('a59c8a'), base); put(x0 + q, 3.8, w, 1.6, s(), base); put(x0 + q - .1, 5.4, w + .2, .22, flat('b5ab97' if f else '7c4a38'), base)
+            put(x0 + .06, 0, .09, 6.1, flat('23211f'), base)
+        put(x0, 5.98, 4.7, .1, flat('cfc9ba', .8), 0); put(x0, 0, 4.7, .28, flat('8d8574', .7), 0)
+    d = im * (.8 + .3 * np.asarray(Image.fromarray((noise(1024, 8, 4, 78) * 255).astype(np.uint8)).resize((W, H))) / 255.)[..., None]
+    Image.fromarray(np.clip(d * 255, 0, 255).astype(np.uint8)).save(f'{OUT}/casario_d.webp', quality=82, method=6)
+
+
+@job
+def index():
+    json.dump(sorted(f[:-5] for f in os.listdir(OUT) if f.endswith('.webp')), open(f'{OUT}/index.json', 'w'), separators=(',', ':'))
 
 
 for k, f in J.items():

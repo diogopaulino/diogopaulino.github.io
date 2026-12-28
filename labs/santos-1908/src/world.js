@@ -84,7 +84,7 @@ function createClouds(sky, scene, tier) {
 }
 
 /** O que fica atrás do cais ou é miúdo demais para aparecer na água encrespada. */
-const DRY = /^(dormente|brita|barris|caixotes|cestos|baldes|trem|via|placas|creature|sacas|carga|vassouras|lampiao|telegrafo|fios|quiosque|gente|gondola|marquise|malas|banco|relogio|arvores-praca)/;
+const DRY = /^(dormente|esquadria|rodeiro|vagao|brita|barris|caixotes|cestos|baldes|trem|via|placas|creature|sacas|carga|vassouras|lampiao|telegrafo|fios|quiosque|gente|gondola|marquise|malas|banco|relogio|arvores-praca)/;
 
 /** Espelha a cena em y = 0 e entrega a imagem à água. */
 function createMirror(ctx, ocean, hidden) {
@@ -317,9 +317,9 @@ export function createWorld(ctx) {
             clouds.update(t);
         },
         /** Depois da câmera e dos objetos do quadro. */
-        beforeRender(t, camera) {
+        beforeRender(t, camera, dry) {
             ocean.update(t, camera, sky.daylight);
-            mirror?.render(camera);
+            if (!dry) mirror?.render(camera);
         }
     };
 }

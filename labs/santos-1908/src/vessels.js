@@ -8,7 +8,8 @@
  */
 import * as THREE from 'three';
 import { clamp, lerp, seeded, smoothstep } from '../../shared/gfx/core.js';
-import { BONE } from './crowd.js';
+import { BONE, GESTURES, RAIL } from './crowd.js';
+import { glance } from './gaze.js';
 import { createFlag } from './flag.js';
 import { shipTrack } from './smoke.js';
 import { shipMats, buildSteamer, buildSailer, buildTug, buildCanoe, oarGeometry } from './ships.js';
@@ -70,10 +71,10 @@ export function createVessels(ctx, world) {
         });
         if (sp.far) continue;
         const { deckYAt, halfBAt } = st.hull;
-        for (const [zz, type, clip] of [[-30, 'cr2', 'rail2'], [-27.5, 'cr1', 'rail'], [23, 'cr2', 'lift'], [30, 'ba2', 'point'], [20, 'ba4', 'look'], [43, 'cr2', 'coil']]) {
+        for (const [zz, type, clip] of [[-30, 'cr2', 'debruca'], [-27.5, 'cr1', 'amurada'], [23, 'cr2', 'lift'], [30, 'ba2', 'point'], [20, 'ba4', 'wait3'], [43, 'cr2', 'coil']]) {
             const side = h ? -1 : 1;
             const y = deckYAt(zz);
-            man(g, type, clip, side * (halfBAt(zz, y) - (clip.startsWith('rail') ? 0.5 : 1.7)), y, zz, side * Math.PI / 2 + (rnd() - 0.5) * 0.6);
+            man(g, type, clip, side * (halfBAt(zz, st.hull.topYAt(zz)) - (GESTURES[clip] ? 0.09 + RAIL.D : 1.7)), y, zz, side * Math.PI / 2 + (rnd() - 0.5) * (GESTURES[clip] ? 0.05 : 0.6));
         }
     }
 
@@ -89,7 +90,7 @@ export function createVessels(ctx, world) {
     scene.add(tug.group);
     const dk = tug.hull.deckYAt;
     man(tug.group, 'cr1', 'behind', 0.2, tug.wheelY + 0.02, 2.95, 0);
-    man(tug.group, 'cr2', 'look', 1.0, dk(8.9), 8.6, 0.4);
+    man(tug.group, 'cr2', 'sombra', 1.0, dk(8.9), 8.6, 0.4);
     man(tug.group, 'cr2', 'coil', -1.1, dk(-8.8), -8.9, 2.4);
     if (!low) man(tug.group, 'ba5', 'wait2', 1.75, dk(-2), -2, 1.3);
     flags.push(createFlag(tug.group, tug.staffTop.toArray(), { kind: 'brasil', w: 1.3, h: 0.9 }));
@@ -165,7 +166,10 @@ export function createVessels(ctx, world) {
             const sp = clamp(pose.speed / SHIP_DYN.vmax + tp.away * (1 - smoothstep(116, 124, t)) * 0.6, 0, 1);
             tmp.set(0, 0, 12).applyMatrix4(g.matrixWorld);
             oc.setWake(1, tmp.x, tmp.z, tp.yaw, sp * 0.3, 2.9, 24);
-            for (const h of hands) h.who.time = t + h.ph;
+            for (const h of hands) {
+                h.who.time = t + h.ph;
+                if (h.who.clip !== 'coil' && h.who.clip !== 'lift') glance(h.who, t, h.ph);
+            }
 
             let n = 0;
             for (const b of boats) {

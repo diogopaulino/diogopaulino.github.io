@@ -10,8 +10,10 @@
 import * as THREE from 'three';
 import { seeded, smoothstep } from '../../shared/gfx/core.js';
 import { LAYOUT } from './config.js';
+import { shipTrack } from './smoke.js';
 import { BONE } from './crowd.js';
 import { patrol, route } from './walk.js';
+import { createTalk, glance, idleOf } from './gaze.js';
 import { createCarts } from './mules.js';
 import { createGulls } from './gulls.js';
 import { sackGeometry, sackMaterial, SACK } from './cargo.js';
@@ -131,31 +133,42 @@ export function createLife(ctx) {
         still.push(q);
         return q;
     };
-    const group = (list, x, z, r = 0.6) => list.forEach(([type, clip], i) => {
-        const a = (i / list.length) * Math.PI * 2 + rnd() * 0.5;
-        put(type, clip, x + Math.sin(a) * r, z + Math.cos(a) * r, a + Math.PI + (rnd() - 0.5) * 0.3);
-    });
+    const talks = [];
+    const group = (list, x, z, r = 0.6) => {
+        const a0 = rnd() * 6.28;
+        const members = list.map((type, i) => {
+            const a = a0 + (i / list.length) * Math.PI * 2 + (rnd() - 0.5) * 0.3;
+            const clip = idleOf(type, rnd);
+            const say = rnd.pick(['talk1', 'talk2']);
+            const who = crowd.add(type, [clip, say], { scale: 0.97 + rnd() * 0.06, tint: type === 'cu1' ? undefined : dye() });
+            Object.assign(who, { x: x + Math.sin(a) * r, y: Y, z: z + Math.cos(a) * r, yaw: a + Math.PI + (rnd() - 0.5) * 0.5 });
+            return { who, clip, say };
+        });
+        talks.push(createTalk(members, rnd() * 50));
+    };
     // autoridades ao pé da prancha (D07: a visita de bordo vem antes do desembarque)
     put('cu1', 'behind', 4.0, -46.6, -0.9, { plain: true });
-    put('cu1', 'clasp', 1.7, -46.9, 0.3, { plain: true });
-    group([['ge1', 'talk1'], ['ge2', 'clasp'], ['cu1', 'talk2']], 6.6, -43.2, 0.62);
-    group([['ge1', 'point'], ['ge2', 'look']], 16.6, -3.4, 0.7);
-    put('ge1', 'look', 14.4, 9.8, -1.4);
-    group([['ba3', 'talk2'], ['ba5', 'wait1'], ['ba1', 'talk1']], 15.8, -33.4, 0.65);
-    group([['ba2', 'wait2'], ['ba4', 'talk1']], 18.4, -57.2, 0.6);
+    put('cu1', 'clasp', 1.7, -46.9, -1.3, { plain: true });
+    group(['ge1', 'ge2', 'cu1'], 6.6, -43.2, 0.62);
+    group(['ge1', 'ge2'], 16.6, -3.4, 0.55);
+    put('ge1', 'sombra', 14.4, 9.8, -1.4);
+    group(['ba3', 'ba5', 'ba1'], 15.8, -33.4, 0.65);
+    group(['ba2', 'ba4'], 18.4, -57.2, 0.55);
     put('ge2', 'behind', 17.4, -88.4, -2.0);
     put('ba5', 'lift', 14.2, -88.4, 1.2);
     put('ba4', 'lift', 19.6, 27.2, -1.8);
     put('ba1', 'coil', 2.7, -34.6, -1.9);
-    put('ba3', 'coil', 2.9, 75.2, -1.2);
-    put('ve1', 'wait2', 19.2, -44.6, -1.5);
-    group([['la1', 'look'], ['ge1', 'point'], ['bo1', 'look']], 13.2, -13.6, 0.75);
+    put('ba3', 'coil', 5.6, 71.4, -1.2);
+    put('ve1', 'lady', 19.2, -44.6, -1.5);
+    put('la1', 'lady', 13.6, -13.9, -1.35);
+    put('ge1', 'wait3', 13.2, -13.1, -1.6);
+    put('bo1', 'point', 12.5, -14.3, -1.4);
     if (!low) {
-        put('bo1', 'point', 3.4, -18.4, -1.5);
-        put('bo1', 'look', 3.1, -16.9, -1.4);
-        group([['ge1', 'look'], ['ge2', 'talk1'], ['la1', 'clasp']], 9.2, 20.4, 0.7);
-        group([['ba1', 'talk2'], ['ba4', 'clasp'], ['ba2', 'wait1']], 14.8, 73.4, 0.65);
-        put('ge2', 'look', 6.2, 31, -1.5);
+        put('bo1', 'sombra', 3.4, -18.4, -1.5);
+        put('bo1', 'wait3', 3.1, -16.9, -1.4);
+        group(['ge1', 'ge2', 'la1'], 9.2, 20.4, 0.7);
+        group(['ba1', 'ba4', 'ba2'], 14.8, 73.4, 0.65);
+        put('ge2', 'behind', 6.2, 31, -1.5);
         put('ba5', 'wait1', 13.9, 118.4, -1.6);
         put('ba3', 'lift', 13.7, 121.6, -1.4);
         put('cu1', 'behind', 21.4, -120.2, -1.6, { plain: true });
@@ -170,22 +183,23 @@ export function createLife(ctx) {
 
     // quem pega os cabos do Kasato e os passa nos cabeços (D05)
     const line = [];
-    for (const [x, z, type] of [[2.2, 76.6, 'ba4'], [2.9, 75.8, 'ba1'], [2.2, 58.8, 'ba5'], [2.1, -80.6, 'ba2'], [2.8, -80, 'ba3'], [2.2, -62.6, 'ba4']]) {
+    for (const [x, z, type] of [[2.4, 76.9, 'ba4'], [3.9, 76.2, 'ba1'], [2.2, 58.8, 'ba5'], [2.1, -80.9, 'ba2'], [3.6, -80.2, 'ba3'], [2.2, -62.6, 'ba4']]) {
         line.push(put(type, 'wait1', x, z, -Math.PI / 2 - Math.sign(z) * 0.5, { also: ['haul'] }));
     }
 
     // ---------- passantes ----------
-    const WALK = [['ge1', 'walk'], ['ge2', 'stroll'], ['ba3', 'walk2'], ['la1', 'stroll'], ['ba5', 'walk'], ['ge1', 'stroll'], ['ba4', 'walk2'], ['ve1', 'walk'], ['bo1', 'walk2'], ['ge2', 'walk']];
+    const WALK = [['ge1', 'walk'], ['ge2', 'stroll'], ['ba3', 'walk3'], ['la1', 'ladywalk'], ['ba5', 'walk'], ['ge1', 'walk3'], ['ba4', 'walk2'], ['ve1', 'ladywalk'], ['bo1', 'walk2'], ['ge2', 'walk3']];
     const n = Math.round(quality.walkers * 0.4);
     for (let i = 0; i < n; i++) {
         const [type, clip] = WALK[i % WALK.length];
-        const who = crowd.add(type, [clip, 'wait1'], { scale: 0.96 + rnd() * 0.08, tint: dye() });
+        const idle = idleOf(type, rnd);
+        const who = crowd.add(type, [clip, idle], { scale: 0.96 + rnd() * 0.08, tint: dye() });
         // faixas livres entre os trilhos e as pilhas, longe do trilho da câmera (x 12–13)
         const x = [14.9, 15.5, 18.6, 19][i % 4] + (rnd() - 0.5) * 0.3;
         const z = -190 + ((i + rnd() * 0.6) / n) * 390;
         const span = 34 + rnd() * 50;
         const up = i % 2 ? 1 : -1;
-        steps.push(patrol(crowd, who, [x, Y, z - up * span / 2], [x + (rnd() - 0.5) * 0.6, Y, z + up * span / 2], { clip, rest: 3 + rnd() * 5, off: rnd() * 90 }));
+        steps.push(patrol(crowd, who, [x, Y, z - up * span / 2], [x + (rnd() - 0.5) * 0.6, Y, z + up * span / 2], { clip, idle, rest: 3 + rnd() * 5, off: rnd() * 90 }));
     }
 
     // ---------- carroças e gaivotas ----------
@@ -208,10 +222,17 @@ export function createLife(ctx) {
     const v2 = new THREE.Vector3();
     const s = new THREE.Vector3();
     const DOWN = new THREE.Vector3(0, -1, 0);
+    /** Quem só espera acompanha o navio com o olhar; quem trabalha olha para o serviço. */
+    const CALM = new Set(['wait1', 'wait2', 'wait3', 'lady', 'clasp', 'behind', 'sombra']);
+    const track = {};
+    const ship = { x: 0, y: 8, z: 0, spread: 26, p: 0.6 };
     const hand = (who, bone, out) => { crowd.bone(who, bone, b); return out.fromArray(who.type.joints[bone]).applyMatrix4(b); };
     return {
         update(t, dt, camera) {
             for (const f of steps) f(t);
+            shipTrack(t, t, track);
+            ship.x = track.x;
+            ship.z = track.z;
             sacks.forEach((k, i) => {
                 if (!k.shown) { carried.setMatrixAt(i, m.makeScale(0, 0, 0)); return; }
                 crowd.pose(k.who);
@@ -232,13 +253,19 @@ export function createLife(ctx) {
             });
             carried.instanceMatrix.needsUpdate = true;
 
-            for (const p of still) p.who.time = t + p.ph;
+            for (const p of still) {
+                p.who.time = t + p.ph;
+                if (CALM.has(p.clip)) glance(p.who, t, p.ph, ship, 0.45);
+            }
+            for (const f of talks) f(t);
             const pull = smoothstep(104.6, 105.4, t) * (1 - smoothstep(112, 113.5, t));
             for (const p of line) {
                 p.who.clip = pull >= 1 ? 'haul' : 'wait1';
                 p.who.clipB = pull > 0 && pull < 1 ? 'haul' : null;
                 p.who.timeB = t + p.ph;
                 p.who.mix = pull;
+                p.who.look *= 1 - pull;
+                p.who.nod *= 1 - pull;
             }
             sweepers.forEach((p, i) => {
                 crowd.pose(p.who);

@@ -15,7 +15,7 @@ export const FILM_DURATION = 180; // s — loop cinematográfico
 
 /** Contagens por tier (o pós-processamento segue os tiers do kit gfx). */
 export const QUALITY = {
-    low: { id: 'low', pr: 1, shadows: false, shadowMap: 1024, passengers: 130, workers: 26, walkers: 16, carts: 2, gulls: 10, sacks: 500, cityRows: 3, smoke: 50 },
+    low: { id: 'low', pr: 1.4, shadows: false, shadowMap: 1024, passengers: 130, workers: 26, walkers: 16, carts: 2, gulls: 10, sacks: 500, cityRows: 3, smoke: 50 },
     medium: { id: 'medium', pr: 1.25, shadows: true, shadowMap: 2048, passengers: 150, workers: 52, walkers: 34, carts: 4, gulls: 18, sacks: 1500, cityRows: 5, smoke: 90 },
     high: { id: 'high', pr: 1.5, shadows: true, shadowMap: 4096, passengers: 260, workers: 84, walkers: 60, carts: 6, gulls: 26, sacks: 2800, cityRows: 6, smoke: 130 }
 };
@@ -39,13 +39,13 @@ export const LAYOUT = {
 };
 
 export const CHAPTERS = [
-    { id: 'sea', t: 0, label: 'Mar aberto' },
-    { id: 'estuary', t: 28, label: 'Estuário' },
-    { id: 'port', t: 55, label: 'Porto do café' },
-    { id: 'dock', t: 95, label: 'Atracação · 9h30' },
-    { id: 'deck', t: 125, label: 'Olhar dos passageiros' },
-    { id: 'rail', t: 148, label: 'Valongo' },
-    { id: 'rise', t: 162, label: 'Porto e cidade' }
+    { id: 'sea', t: 0, label: 'Mar aberto', about: 'O fim de 51 dias de viagem' },
+    { id: 'estuary', t: 28, label: 'Estuário', about: 'Entre o mangue e a cidade, e o que cada um esperava' },
+    { id: 'port', t: 55, label: 'Porto do café', about: 'Sacas no ombro e a falta de braços nas fazendas' },
+    { id: 'dock', t: 95, label: 'Atracação', about: 'O navio encosta no armazém 14' },
+    { id: 'deck', t: 125, label: 'Olhar dos passageiros', about: 'Quem eram, o que vestiam e como foram recebidos' },
+    { id: 'rail', t: 148, label: 'Valongo', about: 'O trem que os levaria a São Paulo' },
+    { id: 'rise', t: 162, label: 'Porto e cidade', about: 'O que aconteceu depois' }
 ];
 
 export function chapterAt(t) {
@@ -53,17 +53,6 @@ export function chapterAt(t) {
     for (const c of CHAPTERS) if (t >= c.t) cur = c;
     return cur;
 }
-
-/** Legendas por capítulo, cada uma ancorada num ID do dossiê (research.md). */
-export const CAPTIONS = {
-    sea: 'Kasato Maru · 123 m, ~6.000 t de arqueação · 50 dias desde Kōbe (K02, D03)',
-    estuary: 'Canal do estuário em marcha de manobra, ~7 nós, desacelerando (N01, N02)',
-    port: 'Café: ~96% do que o porto exportava · sacas de 60 kg no ombro (P02, P03)',
-    dock: 'Rebocador encosta o navio no armazém 14 · cabos passados às 9h30 (D05, D06, K07)',
-    deck: '781 pessoas, 165 famílias — a noite ainda seria a bordo (D02, D07)',
-    rail: 'Valongo: no dia 19, o trem da SPR levaria todos à Hospedaria do Brás (V01, V02)',
-    rise: 'Companhia Docas de Santos, concessionária do porto desde 1890 (P01)'
-};
 
 /**
  * Composição dos planos: onde o Kasato Maru está em cada corte do filme.
