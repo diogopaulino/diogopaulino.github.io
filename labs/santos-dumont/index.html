@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#1b140b">
+    <title>Santos-Dumont — contorne a Torre Eiffel em 1901 | Diogo Paulino</title>
+    <meta name="description" content="Pilote o dirigível Nº 6 de Saint-Cloud à Torre Eiffel sobre a Paris de 1901, em 3D e em escala real. Decole com o 14-Bis, visite o hangar e descubra a história. Um lab de Diogo Paulino.">
+    <meta name="author" content="Diogo Paulino">
+    <meta name="robots" content="index, follow">
+    <link rel="canonical" href="https://diogopaulino.com.br/labs/santos-dumont/">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Diogo Paulino · Labs">
+    <meta property="og:url" content="https://diogopaulino.com.br/labs/santos-dumont/">
+    <meta property="og:title" content="Santos-Dumont — contorne a Torre Eiffel em 1901 | Diogo Paulino">
+    <meta property="og:description" content="Pilote o dirigível Nº 6 de Saint-Cloud à Torre Eiffel sobre a Paris de 1901, em 3D e em escala real. Decole com o 14-Bis, visite o hangar e descubra a história. Um lab de Diogo Paulino.">
+    <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/santos-dumont.jpg">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="800">
+    <meta property="og:image:alt" content="O dirigível Nº 6 de Santos-Dumont contorna a Torre Eiffel sobre a Paris de 1901">
+    <meta property="og:locale" content="pt_BR">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Santos-Dumont — contorne a Torre Eiffel em 1901 | Diogo Paulino">
+    <meta name="twitter:description" content="Pilote o dirigível Nº 6 de Saint-Cloud à Torre Eiffel sobre a Paris de 1901, em 3D e em escala real. Decole com o 14-Bis, visite o hangar e descubra a história. Um lab de Diogo Paulino.">
+    <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/santos-dumont.jpg">
+    <meta name="twitter:image:alt" content="O dirigível Nº 6 de Santos-Dumont contorna a Torre Eiffel sobre a Paris de 1901">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <link rel="preload" as="image" href="../previews/santos-dumont.webp">
+    <link rel="stylesheet" href="/assets/fonts/fraunces/font.css">
+    <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
+    <link rel="stylesheet" href="../shared/loading.css">
+    <link rel="stylesheet" href="/assets/css/tokens.css">
+    <link rel="stylesheet" href="/labs/shared.css?v=21">
+    <link rel="stylesheet" href="style.css?v=1">
+    <link rel="stylesheet" href="../shared/world-menu.css?v=1">
+    <script type="importmap">
+    { "imports": {
+        "three": "/labs/shared/vendor/three-0.185.1/build/three.module.min.js",
+        "three/addons/": "/labs/shared/vendor/three-0.185.1/examples/jsm/"
+    } }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebApplication",
+          "name": "Santos-Dumont",
+          "url": "https://diogopaulino.com.br/labs/santos-dumont/",
+          "description": "Pilote o dirigível Nº 6 de Saint-Cloud à Torre Eiffel sobre a Paris de 1901, em 3D e em escala real. Decole com o 14-Bis, visite o hangar e descubra a história. Um lab de Diogo Paulino.",
+          "applicationCategory": "GameApplication",
+          "operatingSystem": "Any",
+          "inLanguage": "pt-BR",
+          "isAccessibleForFree": true,
+          "author": {
+            "@type": "Person",
+            "name": "Diogo Paulino",
+            "url": "https://diogopaulino.com.br/"
+          },
+          "image": "https://diogopaulino.com.br/labs/previews/full/santos-dumont.jpg"
+        },
+        {
+          "@type": "BreadcrumbList",
+          "itemListElement": [
+            { "@type": "ListItem", "position": 1, "name": "Diogo Paulino", "item": "https://diogopaulino.com.br/" },
+            { "@type": "ListItem", "position": 2, "name": "Labs", "item": "https://diogopaulino.com.br/labs/" },
+            { "@type": "ListItem", "position": 3, "name": "Santos-Dumont", "item": "https://diogopaulino.com.br/labs/santos-dumont/" }
+          ]
+        }
+      ]
+    }
+    </script>
+</head>
+
+<body>
+    <main class="game-shell">
+        <header data-lab-header data-fullscreen data-title="Santos-Dumont" data-back-label="Labs">
+            <template data-slot="logo">
+                <div class="app-logo">
+                    <img class="lab-mark" src="/labs/marks/santos-dumont.svg" width="24" height="24" alt="">
+                    <span>Santos-Dumont</span>
+                </div>
+            </template>
+        </header>
+
+        <canvas id="scene" aria-label="Paris de 1901 em 3D, vista do dirigível de Santos-Dumont"></canvas>
+
+        <div id="hud" class="hud" hidden>
+            <p id="alvo" class="alvo" aria-hidden="true"><b id="alvoNome"></b><span id="alvoDist"></span></p>
+            <div id="seta" class="seta" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 20 20 12 16 4 20z"/></svg></div>
+
+            <div id="objetivo" class="objetivo" role="status" aria-live="polite"><b id="objetivoTitulo"></b><span id="objetivoTexto"></span></div>
+            <p id="aviso" class="aviso" role="status" aria-live="polite" data-on="false"></p>
+
+            <div class="hud-acoes">
+                <button id="btFoto" class="icone" type="button" title="Cartão-postal (F)" aria-label="Salvar cartão-postal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="m4 16 5-5 4 4 3-3 4 4"/><circle cx="15.5" cy="9" r="1.4"/></svg></button>
+                <button id="btCamera" class="icone" type="button" title="Câmera (C)" aria-label="Trocar câmera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg></button>
+                <button id="btSom" class="icone" type="button" aria-pressed="true" title="Som (M)" aria-label="Desligar o som"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5V5.5L7.5 9.5z"/><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path class="off" d="m16 9.5 5 5m0-5-5 5"/></svg></button>
+                <button id="btPausa" class="icone" type="button" title="Pausar (P)" aria-label="Pausar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.5v13M15.5 5.5v13"/></svg></button>
+            </div>
+
+            <p id="legenda" class="legenda" data-on="false" aria-live="polite"></p>
+            <div id="painel" class="painel" role="group" aria-label="Instrumentos"></div>
+
+            <div id="comandos" class="comandos"></div>
+            <div id="manche" class="manche" role="group" aria-label="Manche: lados viram, cima e baixo inclinam"><i id="mancheBola" aria-hidden="true"></i></div>
+
+            <section id="pane" class="pane" aria-label="Acertar o motor" hidden>
+                <h2>O motor está morrendo</h2>
+                <div class="mistura" aria-hidden="true"><i id="paneFaixa"></i><b id="paneAgulha"></b></div>
+                <button id="btPane" class="primary-button" type="button"><span>Dar a faísca</span></button>
+                <p>Com o ponteiro no verde. <b id="paneConta">0 de 2</b></p>
+            </section>
+
+            <button id="btLargar" class="primary-button largar" type="button" hidden><span></span></button>
+        </div>
+
+        <article id="cartao" class="cartao" aria-live="polite" hidden>
+            <p id="cartaoLugar" class="cartao-lugar"></p>
+            <h2 id="cartaoTitulo"></h2>
+            <p id="cartaoTexto"></p>
+            <small id="cartaoFonte"></small>
+            <button id="cartaoFecha" class="icone" type="button" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
+        </article>
+
+        <section id="hangar" class="hangar" aria-label="Hangar" hidden>
+            <div id="hangarPontos"></div>
+            <div class="hangar-ficha">
+                <p id="hangarAno" class="eyebrow"></p>
+                <h2 id="hangarNome"></h2>
+                <p id="hangarFicha"></p>
+                <p id="hangarTexto" aria-live="polite"></p>
+                <div id="hangarAbas" class="fichas" role="group" aria-label="Aeronave"></div>
+            </div>
+            <button id="hangarSai" class="ghost-button" type="button">Voltar ao menu</button>
+        </section>
+
+        <div id="loadingOverlay" class="overlay loading-overlay">
+            <img class="loading-scene" src="../previews/santos-dumont.webp" alt="" decoding="async" fetchpriority="low">
+            <div class="loading-card">
+                <h1>Santos-Dumont</h1>
+                <p id="loadingText" role="status">Abrindo o hangar…</p>
+                <div class="loading-bar"><i id="loadingFill"></i></div>
+            </div>
+        </div>
+
+        <div id="menuOverlay" data-scene="paris" class="overlay menu-overlay" hidden>
+            <div class="overlay-card menu-card">
+                <header class="menu-head">
+                    <p class="eyebrow">Paris · 19 de outubro de 1901</p>
+                    <h1>Santos-<span>Dumont</span></h1>
+                    <p class="lede">Contorne a Torre Eiffel num balão de seda e volte a Saint-Cloud em trinta minutos. Ele conseguiu por 29 segundos.</p>
+                </header>
+                <nav class="modos" aria-label="Modos">
+                    <button class="modo modo-principal" type="button" data-modo="premio"><b>O Prêmio Deutsch</b><span>1901 · Dirigível Nº 6</span></button>
+                    <div id="ritmos" class="fichas" role="radiogroup" aria-label="Duração do voo"></div>
+                    <button class="modo" type="button" data-modo="bagatelle"><b>O 14-Bis</b><span>1906 · Tire do chão e passe dos 220 m</span></button>
+                    <button class="modo" type="button" data-modo="livre"><b>Voo livre</b><span id="livreNota">Ache os 12 cartões-postais</span></button>
+                    <button class="modo" type="button" data-modo="hangar"><b>Hangar</b><span>Três máquinas de perto</span></button>
+                    <button class="modo" type="button" data-modo="album"><b>Álbum</b><span>Curiosidades, mitos e fatos</span></button>
+                </nav>
+                <p id="recorde" class="section-note" hidden></p>
+                <div class="menu-grid">
+                    <details class="menu-section menu-disclosure">
+                        <summary>Como voar</summary>
+                        <dl class="howto">
+                            <div class="so-tecla"><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>Leme. No 14-Bis, inclinam as asas. <kbd>A</kbd> e <kbd>D</kbd> também servem.</dd></div>
+                            <div class="so-tecla"><dt><kbd>↑</kbd><kbd>↓</kbd></dt><dd>Sobem e descem a proa. <kbd>W</kbd> e <kbd>S</kbd> também servem.</dd></div>
+                            <div class="so-tecla"><dt><kbd>Espaço</kbd></dt><dd>Larga o balão, joga lastro e dá a faísca. No 14-Bis, liga o motor.</dd></div>
+                            <div class="so-tecla"><dt><kbd>G</kbd><kbd>Q</kbd></dt><dd>Cabo-guia e válvula de gás.</dd></div>
+                            <div class="so-tecla"><dt><kbd>C</kbd><kbd>F</kbd></dt><dd>Câmera e cartão-postal. <kbd>P</kbd> pausa, <kbd>M</kbd> corta o som.</dd></div>
+                            <div class="so-toque"><dt>Manche</dt><dd>Para os lados, vira. Para cima e para baixo, inclina.</dd></div>
+                            <div class="so-toque"><dt>Botões</dt><dd>Lastro, gás e cabo-guia. Arraste a paisagem para olhar em volta.</dd></div>
+                            <div><dt>Vento</dt><dd>Sopra de sudoeste. Ajuda na ida e cobra na volta. Perto do chão ele é mais fraco.</dd></div>
+                            <div><dt>Lastro</dt><dd>São 110 kg de água. Jogar faz subir, e não tem reposição.</dd></div>
+                            <div><dt>Bois</dt><dd>O ar frio das árvores encolhe o gás. Passe alto ou tenha lastro.</dd></div>
+                            <div><dt>Motor</dt><dd>Vai falhar na volta, como falhou com ele. Dê a faísca com o ponteiro no verde.</dd></div>
+                        </dl>
+                    </details>
+                    <details class="menu-section menu-disclosure">
+                        <summary>Ajustes</summary>
+                        <div class="settings-grid">
+                            <label class="field"><span>Qualidade</span>
+                                <select id="qualidade"><option value="auto">Automática</option><option value="low">Leve</option><option value="medium">Equilibrada</option><option value="high">Máxima</option></select>
+                            </label>
+                            <label class="field"><span>Volume <b id="volumeValor">75</b></span><input id="volume" type="range" min="0" max="100" step="1" value="75"></label>
+                            <label class="switch"><input id="assistida" type="checkbox" checked><span>Segurar a altura quando eu soltar</span></label>
+                            <label class="switch"><input id="narracao" type="checkbox" checked><span>Narração</span></label>
+                        </div>
+                    </details>
+                </div>
+            </div>
+        </div>
+
+        <div id="pausaOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="pausaTitulo" hidden>
+            <div class="overlay-card compact-card">
+                <h2 id="pausaTitulo">Pausa</h2>
+                <div class="card-actions">
+                    <button id="btContinua" class="primary-button" type="button"><span>Continuar</span></button>
+                    <button id="btRecomeca" class="ghost-button" type="button">Recomeçar</button>
+                    <button id="btMenuPausa" class="ghost-button" type="button">Menu</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="fimOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="fimTitulo" hidden>
+            <div class="overlay-card fim-card">
+                <img id="fimJornal" alt="" hidden>
+                <div>
+                    <p id="fimTag" class="eyebrow"></p>
+                    <h2 id="fimTitulo"></h2>
+                    <p id="fimTexto" class="lede"></p>
+                    <dl id="fimNumeros" class="numeros"></dl>
+                    <div class="card-actions">
+                        <button id="btDeNovo" class="primary-button" type="button"><span>Voar de novo</span></button>
+                        <button id="btJornal" class="ghost-button" type="button">Baixar o jornal</button>
+                        <button id="btMenuFim" class="ghost-button" type="button">Menu</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="albumOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="albumTitulo" hidden>
+            <div class="overlay-card album-card">
+                <header><h2 id="albumTitulo">Álbum</h2><button id="albumFecha" class="icone" type="button" aria-label="Fechar o álbum"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button></header>
+                <div id="album" class="album"></div>
+            </div>
+        </div>
+
+        <div id="errorOverlay" class="overlay" role="alertdialog" aria-labelledby="erroTitulo" hidden>
+            <div class="overlay-card compact-card">
+                <h2 id="erroTitulo">O motor não pegou</h2>
+                <p id="erroTexto" class="lede">Este voo precisa de WebGL 2. Atualize o navegador ou tente em outro aparelho.</p>
+                <div class="card-actions"><button id="btTenta" class="primary-button" type="button"><span>Tentar de novo</span></button></div>
+            </div>
+        </div>
+
+        <footer class="lab-foot" data-lab-footer data-home-href="/"></footer>
+    </main>
+
+    <script src="/labs/shared.js?v=20" defer></script>
+    <script src="/labs/shared/controls.js?v=1" defer></script>
+    <script type="module" src="src/main.js?v=1"></script>
+</body>
+
+</html>
