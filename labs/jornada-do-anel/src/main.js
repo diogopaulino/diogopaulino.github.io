@@ -43,7 +43,7 @@ import { GameAudio } from './audio.js?v=37';
 import { Hud, statsBlock } from './hud.js?v=36';
 import { Player } from './player.js?v=36';
 import { nearestInteractable } from './actors.js?v=35';
-import { buildChapter } from './chapters.js?v=36';
+import { buildChapter } from './chapters.js?v=37';
 import { BladeFX } from './blade.js?v=36';
 import { Guide } from '../../shared/gfx/guide.js?v=1';
 
@@ -230,14 +230,24 @@ class Game {
         });
         // tocar em qualquer lugar do diálogo também avança (criança não acha o botão)
         this.hud.el.dialogue.addEventListener('click', () => this._advanceDialogue());
+        // o toque em "usar" abre a conversa na descida; o click da subida cairia aqui e pularia a primeira página
+        let touched = false;
+        this.hud.el.dialogue.addEventListener('pointerdown', () => { touched = true; }, true);
+        this.hud.el.dialogue.addEventListener('click', (e) => {
+            if (e.detail && !touched) e.stopImmediatePropagation();
+            touched = false;
+        }, true);
         document.getElementById('dialogueBack').addEventListener('click', (event) => {
             event.stopPropagation();
             if (this.dialogue?.page > 0) readPage(this.hud, this.dialogue, this.dialogue.page - 1);
         });
         // o aviso "E …" é um botão: tocar nele interage
-        this.hud.el.prompt.addEventListener('click', () => {
+        const usePrompt = () => {
             if (this.state === 'playing') this.input.interactPressed = true;
-        });
+        };
+        // na descida do dedo, para valer com o outro no direcional; o click sem ponteiro é o do teclado
+        this.hud.el.prompt.addEventListener('pointerdown', usePrompt);
+        this.hud.el.prompt.addEventListener('click', (e) => { if (!e.detail) usePrompt(); });
         this.skipEl?.addEventListener('click', () => this._skip());
         // aba oculta: o palco já para de desenhar; o jogo pausa para não voltar no meio de um perigo
         document.addEventListener('visibilitychange', () => {
@@ -376,7 +386,10 @@ class Game {
             this.input.on('released', reset);
         }
 
-        document.getElementById('btnInteract')?.addEventListener('click', () => {
+        // na descida do dedo: com o outro no direcional, o iPhone não gera click
+        const use = document.getElementById('btnInteract');
+        if (use) LabControls.hold(use, down => {
+            if (!down) return;
             if (this.state === 'dialogue') this._advanceDialogue();
             else this.input.interactPressed = true;
         });
@@ -979,7 +992,7 @@ class Game {
             this.hud.el.chapterCard.hidden = true;
             this.hud.say(this.chapterIndex === 0
                 ? (this.mobile ? 'Mova o controle e segure ⚔ para o combo.' : 'WASD para mover · Segure J para atacar · Q esquiva')
-                : this.chapter.hint, 3.2);
+                : this.chapter.hint, this.chapterIndex === 0 ? 7 : 3.2);
         }
     }
 

@@ -110,6 +110,8 @@ function makeMaterials(tier) {
     const galv = new THREE.MeshStandardMaterial({ color: 0x8d979a, metalness: 0.9, roughness: 0.38 });
     return {
         concrete: concreteMaterial(),
+        // mourões instanciados: dividir o material com as malhas soltas troca de programa a cada quadro
+        post: concreteMaterial(),
         plaster: bright(pbrMaterial('plastered_wall_04', { color: 0xf1ead8 }), 1.35),
         wood: bright(pbrMaterial('oak_wood_planks'), 1.25),
         darkWood: bright(pbrMaterial('weathered_brown_planks'), 1.7),
@@ -163,7 +165,7 @@ function buildFence(world, M, pts, { height = 6.4, closed = false, broken = [], 
     const isBroken = (i) => broken.includes(((i % n) + n) % n);
     const dummy = new THREE.Object3D();
 
-    const posts = new THREE.InstancedMesh(postGeometry(height), M.concrete, n);
+    const posts = new THREE.InstancedMesh(postGeometry(height), M.post, n);
     const ins = new THREE.InstancedMesh(insulatorGeometry(), M.ceramic, n * wires);
     const lampGeo = merge([
         lathe([[0.0, 0], [0.09, 0], [0.1, 0.03], [0.07, 0.05], [0.07, 0.07]], 12),

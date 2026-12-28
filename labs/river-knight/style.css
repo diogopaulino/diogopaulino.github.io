@@ -835,6 +835,7 @@ body:not([data-state="playing"]) .throw-meter {
 }
 
 .compact-card {
+    --card-foot: oklch(10% 0.03 285);
     width: min(520px, 100%);
     text-align: center;
 }
@@ -1827,4 +1828,15 @@ body:not([data-state="playing"]) .nav-panel { display: none; }
     .hull-panel .fury { grid-template-columns:min-content 1fr; gap:.17rem; }
     .hull-panel .fury .hud-label { font-size:.62rem; letter-spacing:.02em; }
     .hull-panel .fury .meter { min-width:8px; height:4px; }
+}
+/* Notebook com as barras do navegador: título numa linha e painéis lado a lado
+   deixam as velas, os comandos e os ajustes na primeira dobra. */
+@media (min-width: 851px) and (max-height: 800px) {
+    #menuOverlay .menu-head h1 { font-size: 3.1rem; white-space: nowrap; margin-bottom: .6rem; }
+    #menuOverlay .menu-head .eyebrow { margin-bottom: .5rem; }
+    #menuOverlay .menu-head .lede { margin-bottom: .75rem; line-height: 1.45; }
+    #menuOverlay .menu-start { padding-top: 0; margin-block: .5rem; gap: .65rem 1rem; }
+    #menuOverlay .menu-start .section-note { margin-top: .35rem; }
+    #menuOverlay #sails { margin: .5rem 0; }
+    #menuOverlay .menu-grid:not(:has(details[open])) { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1.2rem; }
 }

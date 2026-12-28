@@ -1343,6 +1343,8 @@ body[data-control="helm"] .dialogue { bottom: calc(9.6rem + env(safe-area-inset-
     .quest-go { margin-top: 0.2rem; }
     .line { font-size: 1.12rem; }
     .toast { top: calc(9.6rem + env(safe-area-inset-top, 0px)); font-size: 1.05rem; }
+    /* a aula fica sob o painel: no meio ela tapava o Dico e o nome do lugar */
+    .coach { bottom: auto; top: calc(6.6rem + env(safe-area-inset-top, 0px)); }
     .praise { top: 32%; }
     .skip-scene { bottom: auto; top: calc(5.4rem + env(safe-area-inset-top, 0px)); }
 }
@@ -1352,6 +1354,11 @@ body[data-control="helm"] .dialogue { bottom: calc(9.6rem + env(safe-area-inset-
     body[data-control="walk"] .dialogue { bottom: calc(13rem + env(safe-area-inset-bottom, 0px)); }
     body[data-mode="adventure"][data-control="walk"] .dialogue { bottom: calc(14.6rem + env(safe-area-inset-bottom, 0px)); }
     .keys { display: none; }
+}
+
+/* notebook baixo: no meio da tela a dica cairia em cima do herói */
+@media (min-width: 721px) and (min-height: 521px) and (max-height: 800px) {
+    .coach { bottom: auto; top: 5.5rem; }
 }
 
 @media (max-height: 520px) and (orientation: landscape) {
@@ -1365,7 +1372,8 @@ body[data-control="helm"] .dialogue { bottom: calc(9.6rem + env(safe-area-inset-
     .toast { top: 38%; font-size: 1rem; }
     .praise { top: 21%; font-size: 2.2rem; }
     .line { font-size: 1.05rem; }
-    .coach { bottom: 1rem; max-width: 15rem; font-size: 1rem; }
+    .coach { bottom: auto; top: calc(4.8rem + env(safe-area-inset-top, 0px)); left: calc(1.2rem + env(safe-area-inset-left, 0px)); max-width: 15rem; padding: 0.5rem 0.8rem; font-size: 1rem; transform: none; }
+    #pauseOverlay :is(#btnRestartCp, #btnQuitMenu) { grid-column: auto; }
     .skip-scene { top: auto; bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); }
     .dialogue,
     body[data-control] .dialogue { bottom: calc(0.8rem + env(safe-area-inset-bottom, 0px)); width: min(26rem, calc(100% - 25rem)); padding: 0.5rem 0.8rem; }
@@ -1394,3 +1402,30 @@ body[data-control="helm"] .dialogue { bottom: calc(9.6rem + env(safe-area-inset-
     .praise.is-on { animation: praise-still 1.7s linear; }
 }
 @keyframes praise-still { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
+
+/* Botões de saída sempre à vista: em tela baixa o texto do cartão rola por trás deles. */
+.end-card .menu-actions {
+    grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    padding-top: 0.7rem;
+    background: linear-gradient(transparent, var(--book-ink) 0.7rem);
+    box-shadow: 0 2rem 0 var(--book-ink);
+}
+.end-card .primary-button--big { padding-inline: 0.6rem; font-size: 1.25rem; }
+#controlsOverlay .primary-button { position: sticky; bottom: 0; z-index: 1; }
+
+/* Celular em pé e baixo: sem a linha de apoio, Como jogar e Configurações cabem na dobra. */
+@media (max-width: 720px) and (max-height: 620px) {
+    .menu-card .eyebrow { display: none; }
+    .menu-card .story-art { margin-bottom: 0.6rem; }
+    .menu-card .menu-head h1 { margin: 0 0 0.5rem; }
+    .menu-card .lede { margin-bottom: 0.8rem; line-height: 1.4; }
+    .overlay-card.menu-card { padding-block: 0.9rem; }
+}
+/* Deitado: o cartão fica entre os botões do cabeçalho e usa a altura toda. */
+@media (max-height: 520px) and (orientation: landscape) {
+    #menuOverlay { place-items: center; padding: calc(0.6rem + env(safe-area-inset-top, 0px)) 7.4rem calc(0.6rem + env(safe-area-inset-bottom, 0px)); }
+    [data-story="guerreiro"] #menuOverlay .overlay-card.menu-card { max-height: 100%; }
+}

@@ -278,14 +278,24 @@ class Game {
         });
         // tocar em qualquer lugar do diálogo também avança
         this.hud.el.dialogue.addEventListener('click', () => this._advanceDialogue());
+        // o toque em "usar" abre a conversa na descida; o click da subida cairia aqui e pularia a primeira página
+        let touched = false;
+        this.hud.el.dialogue.addEventListener('pointerdown', () => { touched = true; }, true);
+        this.hud.el.dialogue.addEventListener('click', (e) => {
+            if (e.detail && !touched) e.stopImmediatePropagation();
+            touched = false;
+        }, true);
         document.getElementById('dialogueBack').addEventListener('click', (event) => {
             event.stopPropagation();
             if (this.dialogue?.page > 0) readPage(this.hud, this.dialogue, this.dialogue.page - 1);
         });
         // o aviso "E …" é um botão: tocar nele interage
-        this.hud.el.prompt.addEventListener('click', () => {
+        const usePrompt = () => {
             if (this.state === 'playing') this.input.interactPressed = true;
-        });
+        };
+        // na descida do dedo, para valer com o outro no direcional; o click sem ponteiro é o do teclado
+        this.hud.el.prompt.addEventListener('pointerdown', usePrompt);
+        this.hud.el.prompt.addEventListener('click', (e) => { if (!e.detail) usePrompt(); });
         this.skipEl?.addEventListener('click', () => this._skip());
         // aba oculta: o palco para de desenhar e a noite pausa
         document.addEventListener('visibilitychange', () => {

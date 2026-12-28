@@ -1,6 +1,6 @@
 /** A Jornada do Anel — cenários na ordem da campanha. */
 
-import { buildBattle } from './ch-battle.js?v=36';
+import { buildBattle } from './ch-battle.js?v=37';
 import { buildShire } from './ch-shire.js?v=36';
 import { buildForest } from './ch-forest.js?v=36';
 import { buildTown } from './ch-town.js?v=36';

@@ -482,7 +482,7 @@ class CasteloEstelar {
         const touch = matchMedia('(pointer: coarse)').matches;
         if (!reset) this.toast('De volta à corrida.', 2000);
         else if (night > 1) this.toast(`Noite ${night}: menos tempo, mais sombras.`, 3000);
-        else this.toast(touch ? 'Siga a poeira dourada. Pule os espinhos, use o impulso nas sombras.' : 'Siga a poeira dourada. Espaço pula os espinhos, Shift atravessa as sombras.', 5500);
+        else this.toast(touch ? 'O polegar esquerdo corre. Siga a poeira dourada, pule os espinhos e use o impulso nas sombras.' : 'Siga a poeira dourada. Espaço pula os espinhos, Shift atravessa as sombras.', 5500);
     }
 
     nextNight() {

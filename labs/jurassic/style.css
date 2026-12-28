@@ -631,6 +631,7 @@ kbd {
 }
 
 .compact-card {
+    --card-foot: rgb(10 16 12);
     width: min(460px, 100%);
 }
 
@@ -1257,11 +1258,17 @@ body[data-state="pause"] [data-lab-footer] {
 .loading-stuck[hidden] { display: none; }
 .loading-stuck p { margin: 0; font-size: 0.85rem; color: var(--text-soft); }
 
-/* No toque o centro de baixo é entre o direcional e o OBSERVAR: dica e alerta sobem. */
+/* No toque o centro de baixo é entre o direcional e o OBSERVAR, e no meio está o jipe:
+   a dica entra no fluxo, logo abaixo da seta-guia. */
 @media (pointer: coarse) {
     .coach {
-        bottom: calc(9.4rem + var(--safe-bottom));
+        position: static;
+        translate: none;
+        width: fit-content;
+        margin: 0.4rem auto 0;
+        padding: 0.4rem 0.8rem;
         font-size: 0.82rem;
+        animation: none;
     }
 }
 
@@ -1272,6 +1279,7 @@ body[data-state="pause"] [data-lab-footer] {
 
 @media (max-width: 640px) {
     .card-actions { flex-wrap: wrap; justify-content: center; }
+    .radio { -webkit-line-clamp: 3; line-clamp: 3; }
 }
 
 @media (max-height: 520px) and (orientation: landscape) {

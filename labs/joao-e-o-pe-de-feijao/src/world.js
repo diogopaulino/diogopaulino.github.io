@@ -65,12 +65,11 @@ const local = (o, lx, lz) => ({
     z: o.z - lx * Math.sin(o.ry) + lz * Math.cos(o.ry)
 });
 
-/** Modelos e texturas baixados atrás da tela de carregamento. */
+/** Modelos e texturas baixados atrás da tela de carregamento (os do salão ficam em `loadHall`). */
 const PRELOAD = {
     models: ['wooden_bucket_01', 'wooden_crate_01', 'wicker_basket_01', 'wine_barrel_01', 'food_apple_01',
-        'wooden_lantern_01', 'tree_stump_01', 'wooden_axe', 'large_castle_door', 'WoodenTable_01', 'WoodenChair_01',
-        'Chandelier_01', 'treasure_chest', 'brass_goblets'],
-    textures: ['rough_plaster_03', 'dark_wooden_planks', 'thatch_roof_angled', 'mossy_cobblestone', 'medieval_blocks_02']
+        'wooden_lantern_01', 'tree_stump_01', 'wooden_axe'],
+    textures: ['rough_plaster_03', 'dark_wooden_planks', 'thatch_roof_angled', 'mossy_cobblestone']
 };
 
 export async function createWorld(stage, quality, progress = () => {}) {
@@ -447,8 +446,6 @@ export async function createWorld(stage, quality, progress = () => {}) {
         flat: { x0: HALL.x0 - HALL.t - 1, x1: HALL.x1 + HALL.t + 1, z0: HALL.z0 - HALL.t - 1, z1: HALL.z1 + HALL.t + 4, y: 0.05, margin: 9 }
     });
     sky.add(realm.object);
-    const hall = buildCastleHall();
-    sky.add(hall);
     const F = HALL.floor;
     const inHall = (x, z) => x > HALL.x0 - 0.2 && x < HALL.x1 + 0.2 && z > HALL.z0 - 0.2 && z < HALL.z1 + HALL.t + 3.4;
     const cloudHeight = (x, z) => {
@@ -467,65 +464,76 @@ export async function createWorld(stage, quality, progress = () => {}) {
     const TABLE = { x: 0, z: 0.5, h: 4.3 };
     const SEAT = { x: 0, z: -5.4 };
     const giantObstacles = [{ x: TABLE.x, z: TABLE.z, r: 8.2 }];
-    const hearth = hall.userData.hearth;
     const fireLight = new THREE.PointLight(0xff7a2a, 0, 46, 1.5);
-    fireLight.position.set(hearth.x + 1.6, hearth.y + 1.4, hearth.z);
     const chandLight = new THREE.PointLight(0xffdcae, 0, 44, 1.4);
-    chandLight.position.copy(hall.userData.chandelier).y -= 1.2;
     sky.add(fireLight, chandLight);
-    const fire = createParticles({
-        count: low ? 24 : 60, life: 1.5, origin: P3(hearth.x, hearth.y, hearth.z), spread: P3(0.5, 0.2, 1.6), velocity: P3(0, 3.4, 0),
-        velocitySpread: P3(0.3, 1, 0.5), turbulence: 0.6, size: [1.6, 0.4], color: 0xff8a2a, opacity: 0.85, additive: true
-    });
-    sky.add(fire.mesh);
+    let fire = null;
     const zzz = createParticles({
         count: 8, life: 4, origin: P3(SEAT.x, 9.5, SEAT.z + 1.5), spread: P3(0.3, 0.2, 0.3), velocity: P3(0.3, 1.1, 0.5),
         velocitySpread: P3(0.2, 0.2, 0.2), turbulence: 0.8, size: [0.5, 1.8], color: 0xdfe8ff, opacity: 0.22
     });
     sky.add(zzz.mesh);
-    const skyProps = Promise.all([
-        prop('large_castle_door', { height: 11.3 }).then((d) => {
-            if (!d) return;
-            d.position.set(0, F, HALL.z1 + T * 0.45);
-            const r = d.getObjectByName('large_castle_door_right');
-            const l = d.getObjectByName('large_castle_door_left');
-            if (r) r.rotation.y = 1.85;
-            if (l) l.rotation.y = -1.85;
-            sky.add(d);
-        }),
-        prop('WoodenTable_01', { height: TABLE.h }).then((t) => {
-            if (!t) return;
-            t.position.set(TABLE.x, F, TABLE.z);
-            sky.add(t);
-            const s = t.userData.size;
-            for (const sx of [-1, 1]) for (const sz of [-1, 1]) skyCol.push({ x: TABLE.x + sx * s.x * 0.44, z: TABLE.z + sz * s.z * 0.38, r: 0.55 });
-        }),
-        prop('WoodenChair_01', { height: 9.4 }).then((c) => {
-            if (!c) return;
-            c.position.set(SEAT.x, F, SEAT.z - 0.9);
-            sky.add(c);
-            const s = c.userData.size;
-            for (const sx of [-1, 1]) for (const sz of [-1, 1]) skyCol.push({ x: SEAT.x + sx * s.x * 0.42, z: SEAT.z - 0.9 + sz * s.z * 0.4, r: 0.45 });
-        }),
-        prop('Chandelier_01', { width: 6.5, ground: false }).then((c) => {
-            if (!c) return;
-            c.position.copy(hall.userData.chandelier);
-            c.traverse((m) => { if (m.isMesh) m.castShadow = false; });
-            sky.add(c);
-        }),
-        low ? null : prop('treasure_chest', { width: 5 }).then((c) => {
-            if (!c) return;
-            c.position.set(-11.2, F, 12.5);
-            c.rotation.y = 1.25;
-            sky.add(c);
-        }),
-        prop('brass_goblets', { height: 1.6 }).then((c) => {
-            if (!c) return;
-            c.position.set(2.5, F + TABLE.h, 0.4);
-            sky.add(c);
-        }),
-        instanceModel('food_apple_01', [{ x: -2.6, y: F + TABLE.h, z: 0.2, ry: 1, s: 1 }, { x: -3.5, y: F + TABLE.h, z: 1.1, ry: 2, s: 0.9 }, { x: 5.4, y: F, z: 3.5, ry: 0, s: 1.1 }], { height: 0.6 }).then((g) => g && sky.add(g))
-    ]).catch(() => {});
+    /**
+     * Salão do gigante: 5 MB que só o capítulo IV mostra. Desce em segundo plano durante a noite
+     * (capítulo III); quem entra direto nas nuvens espera aqui.
+     */
+    let hallReady = null;
+    const loadHall = () => (hallReady ||= buildHall());
+    function buildHall() {
+        const hall = buildCastleHall();
+        const { hearth, chandelier } = hall.userData;
+        fireLight.position.set(hearth.x + 1.6, hearth.y + 1.4, hearth.z);
+        chandLight.position.copy(chandelier).y -= 1.2;
+        fire = createParticles({
+            count: low ? 24 : 60, life: 1.5, origin: P3(hearth.x, hearth.y, hearth.z), spread: P3(0.5, 0.2, 1.6), velocity: P3(0, 3.4, 0),
+            velocitySpread: P3(0.3, 1, 0.5), turbulence: 0.6, size: [1.6, 0.4], color: 0xff8a2a, opacity: 0.85, additive: true
+        });
+        sky.add(hall, fire.mesh);
+        return Promise.all([
+            preload({ textures: ['medieval_blocks_02', 'castle_wall_slates', 'roof_slates_02', 'slate_floor_02'] }),
+            prop('large_castle_door', { height: 11.3 }).then((d) => {
+                if (!d) return;
+                d.position.set(0, F, HALL.z1 + T * 0.45);
+                const r = d.getObjectByName('large_castle_door_right');
+                const l = d.getObjectByName('large_castle_door_left');
+                if (r) r.rotation.y = 1.85;
+                if (l) l.rotation.y = -1.85;
+                sky.add(d);
+            }),
+            prop('WoodenTable_01', { height: TABLE.h }).then((t) => {
+                if (!t) return;
+                t.position.set(TABLE.x, F, TABLE.z);
+                sky.add(t);
+                const s = t.userData.size;
+                for (const sx of [-1, 1]) for (const sz of [-1, 1]) skyCol.push({ x: TABLE.x + sx * s.x * 0.44, z: TABLE.z + sz * s.z * 0.38, r: 0.55 });
+            }),
+            prop('WoodenChair_01', { height: 9.4 }).then((c) => {
+                if (!c) return;
+                c.position.set(SEAT.x, F, SEAT.z - 0.9);
+                sky.add(c);
+                const s = c.userData.size;
+                for (const sx of [-1, 1]) for (const sz of [-1, 1]) skyCol.push({ x: SEAT.x + sx * s.x * 0.42, z: SEAT.z - 0.9 + sz * s.z * 0.4, r: 0.45 });
+            }),
+            prop('Chandelier_01', { width: 6.5, ground: false }).then((c) => {
+                if (!c) return;
+                c.position.copy(chandelier);
+                c.traverse((m) => { if (m.isMesh) m.castShadow = false; });
+                sky.add(c);
+            }),
+            low ? null : prop('treasure_chest', { width: 5 }).then((c) => {
+                if (!c) return;
+                c.position.set(-11.2, F, 12.5);
+                c.rotation.y = 1.25;
+                sky.add(c);
+            }),
+            prop('brass_goblets', { height: 1.6 }).then((c) => {
+                if (!c) return;
+                c.position.set(2.5, F + TABLE.h, 0.4);
+                sky.add(c);
+            }),
+            instanceModel('food_apple_01', [{ x: -2.6, y: F + TABLE.h, z: 0.2, ry: 1, s: 1 }, { x: -3.5, y: F + TABLE.h, z: 1.1, ry: 2, s: 0.9 }, { x: 5.4, y: F, z: 3.5, ry: 0, s: 1.1 }], { height: 0.6 }).then((g) => g && sky.add(g))
+        ]).catch(() => {});
+    }
     skyCol.push(box(-11.2, 12.5, 1.6, 2.7));
 
     const GOLD = { x: -8.2, z: 9.2 };
@@ -555,7 +563,7 @@ export async function createWorld(stage, quality, progress = () => {}) {
     skyCol.push({ x: CLOUD_SPAWN.x + 3, z: CLOUD_SPAWN.z + 4, r: 0.9 });
 
     progress(0.94, 'Polindo o ouro…');
-    await Promise.race([Promise.all([scatters, skyProps, terrain.ready, forest.ready]), new Promise((r) => setTimeout(r, 9000))]);
+    await Promise.race([Promise.all([scatters, terrain.ready, forest.ready]), new Promise((r) => setTimeout(r, 9000))]);
 
     /* ================================================================== */
     /* Capítulos                                                           */
@@ -870,7 +878,7 @@ export async function createWorld(stage, quality, progress = () => {}) {
     }
 
     return {
-        enter, update, ground, sky, terrain, grass, forest, giant, cow, leaves, pods,
+        enter, update, loadHall, ground, sky, terrain, grass, forest, giant, cow, leaves, pods,
         setCloudLight(glow, under, kg, ku) {
             realm.material.userData.setLight(glow, under, kg, ku);
             collar.material.userData.setLight(glow, under, kg, ku);

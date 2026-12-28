@@ -52,7 +52,7 @@ import { Hud } from './hud.js?v=24';
 import { World } from './world.js?v=26';
 import { Jeep } from './jeep.js?v=25';
 import { spawnDinosaurs } from './dinosaurs.js?v=23';
-import { buildStructures } from './structures.js?v=23';
+import { buildStructures } from './structures.js?v=24';
 import { createParticles, createRain, createPuddles, createBeacon } from './fx.js?v=23';
 import { wrapPi } from './utils.js?v=23';
 
