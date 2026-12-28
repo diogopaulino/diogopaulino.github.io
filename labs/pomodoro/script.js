@@ -65,6 +65,14 @@
     };
 
     const RING_CIRCUMFERENCE = 2 * Math.PI * 88;
+    const MAX_SESSION_MS = 180 * 60000;
+    /* Graduação do mostrador: até N minutos, um traço fino a cada `minor` e um
+       forte a cada `major` minutos. O arco para sempre sobre os minutos restantes. */
+    const SCALES = [
+        { upTo: 10, minor: 0.25, major: 1 },
+        { upTo: 90, minor: 1, major: 5 },
+        { upTo: 180, minor: 5, major: 15 }
+    ];
     const TICK_MS = 250;
     const STATS_HISTORY_DAYS = 60;
     const WEEK_LABELS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
@@ -385,15 +393,21 @@
                 badge: document.getElementById('status-badge'),
                 cycle: document.getElementById('cycle-count'),
                 cycleTotal: document.getElementById('cycle-total'),
+                cycleTrack: document.getElementById('cycle-track'),
+                timeTotal: document.getElementById('time-total'),
+                dial: document.querySelector('.timer-ring'),
+                ticks: Array.from(document.querySelectorAll('.ring-ticks')),
                 ring: document.querySelector('.ring-progress'),
                 hand: document.querySelector('.ring-hand'),
                 toggle: document.getElementById('btn-toggle'),
                 toggleLabel: document.getElementById('toggle-label'),
                 reset: document.getElementById('btn-reset'),
                 skip: document.getElementById('btn-skip'),
+                extend: document.getElementById('btn-extend'),
                 modeBtns: Array.from(document.querySelectorAll('.mode-btn')),
                 activeTask: document.getElementById('active-task'),
                 activeTaskName: document.getElementById('active-task-name'),
+                activeTaskCount: document.getElementById('active-task-count'),
                 soundBtn: document.getElementById('btn-sound'),
                 settingsBtn: document.getElementById('btn-settings'),
                 modal: document.getElementById('settings-modal'),
@@ -402,6 +416,8 @@
                 taskForm: document.getElementById('task-form'),
                 taskInput: document.getElementById('task-input'),
                 taskEstimate: document.getElementById('task-estimate'),
+                estimateUnit: document.getElementById('estimate-unit'),
+                steps: Array.from(document.querySelectorAll('[data-step]')),
                 taskList: document.getElementById('task-list'),
                 tasksEmpty: document.getElementById('tasks-empty'),
                 taskSummary: document.getElementById('task-summary'),
@@ -417,6 +433,7 @@
                 volumeValue: document.getElementById('volume-value'),
                 ambientVolumeValue: document.getElementById('ambient-volume-value'),
                 clearStats: document.getElementById('btn-clear-stats'),
+                rhythms: Array.from(document.querySelectorAll('[data-rhythm]')),
                 inputs: {
                     focus: document.getElementById('setting-focus'),
                     short: document.getElementById('setting-short'),
@@ -563,7 +580,7 @@
                 : null;
 
             const planned = Number(saved.total);
-            const total = Number.isFinite(planned) && planned >= 60000 && planned <= 180 * 60000
+            const total = Number.isFinite(planned) && planned >= 60000 && planned <= MAX_SESSION_MS
                 ? planned
                 : this.durationFor(this.mode);
             this.total = total;
@@ -626,7 +643,7 @@
                 this.toast('Ciclo reiniciado');
             });
 
-            document.getElementById('btn-extend').addEventListener('click', () => {
+            this.el.extend.addEventListener('click', () => {
                 this.sound.unlock();
                 this.sound.click();
                 this.extendSession(1);
@@ -667,15 +684,13 @@
             this.el.modal.addEventListener('keydown', (event) => this.handleModalKeydown(event));
 
             this.el.inputs.volume.addEventListener('input', (event) => {
-                const value = Number(event.target.value);
-                this.el.volumeValue.textContent = `${value}%`;
-                this.sound.setVolume(value);
+                this.renderVolumes();
+                this.sound.setVolume(Number(event.target.value));
             });
 
             this.el.inputs.ambientVolume.addEventListener('input', (event) => {
-                const value = Number(event.target.value);
-                this.el.ambientVolumeValue.textContent = `${value}%`;
-                this.sound.setAmbientVolume(value);
+                this.renderVolumes();
+                this.sound.setAmbientVolume(Number(event.target.value));
             });
 
             // Prévia de 4 s do som ambiente escolhido.
@@ -736,6 +751,17 @@
                 event.preventDefault();
                 this.addTask();
             });
+            this.el.steps.forEach((button) => {
+                button.addEventListener('click', () => {
+                    this.el.taskEstimate.value = this.readEstimate() + Number(button.dataset.step);
+                    this.renderEstimate();
+                });
+            });
+            this.el.taskEstimate.addEventListener('input', () => this.renderEstimate());
+            this.el.taskEstimate.addEventListener('change', () => {
+                this.el.taskEstimate.value = this.readEstimate();
+                this.renderEstimate();
+            });
             this.el.taskList.addEventListener('click', (event) => this.handleTaskClick(event));
             this.el.clearDone.addEventListener('click', () => {
                 this.tasks = this.tasks.filter((task) => !task.done);
@@ -745,15 +771,16 @@
                 this.toast('Tarefas concluídas removidas');
             });
 
-            // Atalhos de teclado
-            document.querySelectorAll('[data-rhythm]').forEach(button => {
+            const { focus, short, long } = this.el.inputs;
+            const durations = [focus, short, long];
+            this.el.rhythms.forEach((button) => {
                 button.addEventListener('click', () => {
-                    const { focus, short, long } = this.el.inputs;
                     const values = button.dataset.rhythm.split(',');
-                    [focus, short, long].forEach((field, index) => { field.value = values[index]; });
-                    focus.focus();
+                    durations.forEach((field, index) => { field.value = values[index]; });
+                    this.renderRhythms();
                 });
             });
+            durations.forEach((field) => field.addEventListener('input', () => this.renderRhythms()));
             this.ambience = document.getElementById('quick-ambient');
             this.ambience.value = this.settings.ambient;
             this.ambience.addEventListener('change', () => {
@@ -772,6 +799,7 @@
                 this.focusButton.setAttribute('aria-expanded', String(!solo));
                 this.focusButton.textContent = solo ? 'Mostrar tarefas' : 'Ocultar tarefas';
             });
+            // Atalhos de teclado
             document.addEventListener('keydown', (event) => this.handleShortcut(event));
 
             // A aba voltou: sincroniza o relógio e o wake lock
@@ -816,7 +844,7 @@
             this.renderControls();
             this.persistState();
             this.syncAmbient();
-            this.announce(`${MODES[this.mode].label} iniciado`);
+            this.announce(`${MODES[this.mode].label} ${this.mode === 'focus' ? 'iniciado' : 'iniciada'}`);
         }
 
         pause() {
@@ -883,7 +911,7 @@
             this.total = this.durationFor(this.mode);
             this.remaining = this.total;
             this.renderControls();
-            this.renderTime({ jump: true });
+            this.renderTime({ ease: true });
             this.persistState();
             this.syncAmbient();
         }
@@ -891,15 +919,15 @@
         /** +1 min no ciclo atual (rodando ou pausado). */
         extendSession(minutes = 1) {
             const add = minutes * 60000;
-            const max = 180 * 60000;
-            if (this.total + add > max) return;
+            if (this.total + add > MAX_SESSION_MS) return;
             this.total += add;
             this.remaining += add;
             if (this.running) {
                 this.endsAt += add;
                 this.startLoop();
             }
-            this.renderTime();
+            this.renderTime({ ease: true });
+            this.renderControls();
             this.persistState();
             this.toast(`+${minutes} min`);
         }
@@ -933,7 +961,7 @@
             this.renderMode();
             this.renderCycle();
             this.renderControls();
-            this.renderTime({ jump: true });
+            this.renderTime({ ease: true });
             this.persistState();
 
             if (options.manual) this.announce(`Modo ${MODES[mode].label}`);
@@ -1002,8 +1030,9 @@
             if (!this.running && this.remaining === this.total) {
                 this.total = this.durationFor(this.mode);
                 this.remaining = this.total;
-                this.renderTime({ jump: true });
+                this.renderTime({ ease: true });
             }
+            this.renderControls();
             this.renderCycle();
             this.renderTasks();
             this.persistState();
@@ -1040,14 +1069,21 @@
 
         /* ------------------------- tarefas ------------------------- */
 
+        readEstimate() {
+            return toInt(this.el.taskEstimate.value, 1, [1, 20]);
+        }
+
         addTask() {
             const name = this.el.taskInput.value.trim();
-            if (!name) return;
+            if (!name) {
+                this.el.taskInput.focus();
+                return;
+            }
 
             const task = {
                 id: `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
                 name: name.slice(0, 80),
-                estimate: toInt(this.el.taskEstimate.value, 1, [1, 20]),
+                estimate: this.readEstimate(),
                 done: false,
                 completed: 0
             };
@@ -1057,9 +1093,12 @@
 
             this.el.taskInput.value = '';
             this.el.taskEstimate.value = 1;
+            this.renderEstimate();
             this.persistTasks();
             this.persistState();
             this.renderTasks();
+            // A lista rola dentro do painel: mostra a tarefa que acabou de entrar.
+            this.el.taskList.scrollTop = this.el.taskList.scrollHeight;
             this.sound.click();
         }
 
@@ -1177,7 +1216,7 @@
 
             const isFocus = finishedMode === 'focus';
             const task = this.tasks.find((entry) => entry.id === this.activeTaskId);
-            const title = isFocus ? '🍅 Pomodoro concluído!' : '✅ Pausa encerrada';
+            const title = isFocus ? 'Pomodoro concluído' : 'Pausa encerrada';
             const body = isFocus
                 ? `${task ? `"${task.name}" · ` : ''}Hora de descansar um pouco.`
                 : 'Respire fundo e volte ao foco.';
@@ -1287,11 +1326,11 @@
             inputs.ticking.checked = this.settings.ticking;
             inputs.ambient.value = this.settings.ambient;
             inputs.ambientVolume.value = this.settings.ambientVolume;
-            this.el.ambientVolumeValue.textContent = `${this.settings.ambientVolume}%`;
             inputs.notifications.checked = this.settings.notifications
                 && this.notificationsSupported()
                 && Notification.permission !== 'denied';
-            this.el.volumeValue.textContent = `${this.settings.volume}%`;
+            this.renderVolumes();
+            this.renderRhythms();
             this.renderNotificationStatus();
         }
 
@@ -1333,7 +1372,7 @@
 
             this.closeSettings();
             this.toast(durationChanged && this.running
-                ? 'Configurações salvas (valem no próximo ciclo)'
+                ? 'Configurações salvas. Valem no próximo ciclo.'
                 : 'Configurações salvas');
         }
 
@@ -1403,8 +1442,9 @@
             this.el.cycleTotal.textContent = this.settings.interval;
             this.renderMode();
             this.renderControls();
-            this.renderTime({ jump: true });
+            this.renderTime();
             this.renderCycle();
+            this.renderEstimate();
             this.renderTasks();
             this.renderStats();
             this.renderSoundButton();
@@ -1417,7 +1457,6 @@
 
         renderMode() {
             this.el.body.dataset.mode = this.mode;
-            this.el.badge.textContent = MODES[this.mode].badge;
             this.el.modeBtns.forEach((btn) => {
                 const active = btn.dataset.mode === this.mode;
                 btn.classList.toggle('is-active', active);
@@ -1427,7 +1466,10 @@
 
         renderControls() {
             this.el.toggle.classList.toggle('is-running', this.running);
-            this.el.toggleLabel.textContent = this.running ? 'Pausar' : this.remaining < this.total ? 'Retomar' : 'Iniciar';
+            const paused = !this.running && this.remaining < this.total;
+            this.el.toggleLabel.textContent = this.running ? 'Pausar' : paused ? 'Retomar' : 'Iniciar';
+            this.el.badge.textContent = paused ? 'Pausado' : MODES[this.mode].badge;
+            this.el.extend.disabled = this.total + 60000 > MAX_SESSION_MS;
         }
 
         renderTime(options = {}) {
@@ -1436,33 +1478,55 @@
             const seconds = Math.ceil(remaining / 1000);
             const text = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 
-            if (this.el.time.textContent !== text) this.el.time.textContent = text;
+            if (this.el.time.textContent !== text) {
+                this.el.time.textContent = text;
+                this.el.time.classList.toggle('is-long', text.length > 5);
+            }
             // A previsão compartilha a referência absoluta usada para retomar a sessão.
             const deadline = this.running ? this.endsAt : 0;
             if (deadline !== this.displayedEnd) {
                 this.displayedEnd = deadline;
                 this.el.finish.hidden = !deadline;
-                this.el.finish.textContent = deadline ? ' · até ' + new Date(deadline)
+                this.el.finish.textContent = deadline ? new Date(deadline)
                     .toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
             }
 
-            const progress = remaining / total;
-            const offset = RING_CIRCUMFERENCE * (1 - progress);
-            this.el.hand.style.transform = 'rotate(' + ((progress - 1) * 360) + 'deg)';
+            this.renderScale(Math.round(total / 60000));
 
-            if (options.jump) {
-                this.el.ring.classList.add('is-jumping');
+            // Fora das ações do usuário não há transição: o arco anda menos de um
+            // pixel por passo, e só é repintado quando esse passo aparece.
+            const progress = remaining / total;
+            const offset = Math.round(RING_CIRCUMFERENCE * (1 - progress) * 5) / 5;
+            if (offset !== this.displayedOffset) {
+                this.displayedOffset = offset;
+                if (options.ease) {
+                    this.el.dial.classList.add('is-easing');
+                    clearTimeout(this.easeTimer);
+                    this.easeTimer = setTimeout(() => this.el.dial.classList.remove('is-easing'), 260);
+                }
                 this.el.ring.style.strokeDashoffset = offset;
-                // Reativa a transição só depois que o navegador aplicou o salto.
-                requestAnimationFrame(() => {
-                    requestAnimationFrame(() => this.el.ring.classList.remove('is-jumping'));
-                });
-            } else {
-                this.el.ring.style.strokeDashoffset = offset;
+                this.el.hand.style.transform = `rotate(${-360 * offset / RING_CIRCUMFERENCE}deg)`;
             }
 
             this.renderTitle(text);
             this.renderFavicon(progress);
+        }
+
+        renderScale(minutes) {
+            if (minutes === this.displayedMinutes) return;
+            this.displayedMinutes = minutes;
+            this.el.timeTotal.textContent = `de ${minutes} min`;
+
+            const scale = SCALES.find((entry) => minutes <= entry.upTo);
+            this.el.ticks.forEach((circle) => {
+                const major = circle.classList.contains('is-major');
+                const step = major ? scale.major : scale.minor;
+                // Com pathLength em minutos, o traçado repete a cada `step` minutos.
+                const width = (major ? 1.1 : 0.7) * minutes / (2 * Math.PI * circle.r.baseVal.value);
+                circle.setAttribute('pathLength', minutes);
+                circle.style.strokeDasharray = `${width} ${step - width}`;
+                circle.style.strokeDashoffset = width / 2;
+            });
         }
 
         renderTitle(text) {
@@ -1542,6 +1606,38 @@
 
             this.el.cycle.textContent = position;
             this.el.cycleTotal.textContent = interval;
+
+            const steps = Array.from({ length: interval }, (_, index) => {
+                const step = document.createElement('span');
+                step.classList.toggle('is-done', index < this.round);
+                step.classList.toggle('is-current', this.mode === 'focus' && index === this.round);
+                return step;
+            });
+            this.el.cycleTrack.replaceChildren(...steps);
+        }
+
+        renderEstimate() {
+            const estimate = this.readEstimate();
+            const [less, more] = this.el.steps;
+            less.disabled = estimate <= 1;
+            more.disabled = estimate >= 20;
+            this.el.estimateUnit.textContent = estimate === 1 ? 'pomodoro' : 'pomodoros';
+        }
+
+        renderVolumes() {
+            const { volume, ambientVolume } = this.el.inputs;
+            [[volume, this.el.volumeValue], [ambientVolume, this.el.ambientVolumeValue]].forEach(([input, label]) => {
+                label.textContent = `${input.value}%`;
+                input.style.setProperty('--fill', `${input.value}%`);
+            });
+        }
+
+        renderRhythms() {
+            const { focus, short, long } = this.el.inputs;
+            const current = [focus, short, long].map((field) => Number(field.value)).join();
+            this.el.rhythms.forEach((button) => {
+                button.setAttribute('aria-pressed', String(button.dataset.rhythm === current));
+            });
         }
 
         renderSoundButton() {
@@ -1554,6 +1650,12 @@
 
         renderTasks() {
             const list = this.el.taskList;
+            // A lista é refeita a cada mudança: guarda a rolagem e o botão focado.
+            const scrollTop = list.scrollTop;
+            const focused = list.contains(document.activeElement) ? document.activeElement : null;
+            const focusedId = focused && focused.closest('.task-item').dataset.id;
+            const focusedKind = focused && focused.className;
+            const byKeyboard = focused && focused.matches(':focus-visible');
             list.textContent = '';
 
             const activeTask = this.tasks.find((task) => task.id === this.activeTaskId && !task.done);
@@ -1564,25 +1666,36 @@
                 item.className = 'task-item';
                 item.dataset.id = task.id;
                 item.classList.toggle('is-done', task.done);
-                item.classList.toggle('is-active', task.id === this.activeTaskId && !task.done);
+                const active = task.id === this.activeTaskId && !task.done;
+                item.classList.toggle('is-active', active);
+                if (active) item.setAttribute('aria-current', 'true');
 
                 const check = document.createElement('button');
                 check.type = 'button';
                 check.className = 'task-check';
                 check.setAttribute('aria-label', task.done ? `Reabrir ${task.name}` : `Concluir ${task.name}`);
-                check.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+                check.innerHTML = '<span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg></span>';
 
                 const name = document.createElement('button');
                 name.type = 'button';
                 name.className = 'task-name';
-                name.textContent = task.name;
+                const text = document.createElement('span');
+                text.textContent = task.name;
+                name.appendChild(text);
+                if (active) {
+                    const tag = document.createElement('small');
+                    tag.textContent = 'Atual';
+                    name.appendChild(tag);
+                }
                 name.title = task.name;
                 name.setAttribute('aria-label', `Focar em ${task.name}`);
 
                 const count = document.createElement('span');
                 count.className = 'task-count';
-                count.textContent = `${task.completed}/${task.estimate}`;
-                count.title = 'Pomodoros concluídos / estimados';
+                const meter = document.createElement('i');
+                meter.style.setProperty('--done', Math.min(1, task.completed / task.estimate));
+                count.append(meter, `${task.completed}/${task.estimate}`);
+                count.title = `${task.completed} de ${task.estimate} pomodoros`;
 
                 const remove = document.createElement('button');
                 remove.type = 'button';
@@ -1594,7 +1707,18 @@
                 list.appendChild(item);
             });
 
+            list.scrollTop = scrollTop;
+            if (focused) {
+                const items = Array.from(list.children);
+                const item = items.find((entry) => entry.dataset.id === focusedId);
+                const target = item && Array.from(item.children).find((node) => node.className === focusedKind);
+                // Só o teclado segue para o campo: no toque ele abriria o teclado virtual.
+                if (target) target.focus({ preventScroll: true });
+                else if (byKeyboard) this.el.taskInput.focus({ preventScroll: true });
+            }
+
             const hasTasks = this.tasks.length > 0;
+            list.hidden = !hasTasks;
             this.el.tasksEmpty.hidden = hasTasks;
             this.el.clearDone.hidden = !this.tasks.some((task) => task.done);
 
@@ -1603,12 +1727,10 @@
 
             this.el.taskSummary.hidden = !hasTasks;
             if (hasTasks) {
-                this.el.taskSummary.textContent = '';
-                const left = document.createElement('span');
-                left.textContent = `${pending.length} pendente${pending.length === 1 ? '' : 's'}`;
-                const right = document.createElement('span');
-                right.textContent = `≈ ${this.formatMinutes(estimated * this.settings.focus)} restantes`;
-                this.el.taskSummary.append(left, right);
+                const time = document.createElement('span');
+                time.textContent = estimated ? `, ${this.formatMinutes(estimated * this.settings.focus)}` : '';
+                this.el.taskSummary.replaceChildren(`${pending.length} pendente${pending.length === 1 ? '' : 's'}`, time);
+                this.el.taskSummary.title = 'Tarefas pendentes e tempo de foco estimado';
             }
 
             this.renderActiveTask();
@@ -1618,14 +1740,16 @@
             const task = this.tasks.find((entry) => entry.id === this.activeTaskId);
             this.el.activeTask.classList.toggle('is-empty', !task);
             this.el.activeTaskName.textContent = task ? task.name : 'Nenhuma tarefa selecionada';
-            if (task) this.el.activeTaskName.title = task.name;
+            this.el.activeTaskName.title = task ? task.name : '';
+            this.el.activeTaskCount.hidden = !task;
+            if (task) this.el.activeTaskCount.textContent = `${task.completed} de ${task.estimate} pomodoro${task.estimate === 1 ? '' : 's'}`;
         }
 
         formatMinutes(minutes) {
             const total = Math.max(0, Math.round(minutes));
             const hours = Math.floor(total / 60);
             const rest = total % 60;
-            if (!hours) return `${rest}min`;
+            if (!hours) return `${rest} min`;
             return rest ? `${hours}h${String(rest).padStart(2, '0')}` : `${hours}h`;
         }
 
@@ -1650,26 +1774,35 @@
             }
 
             const max = Math.max(4, ...days.map((day) => day.sessions));
-            this.el.chart.textContent = '';
-
-            days.forEach((day) => {
+            const columns = days.map((day) => {
                 const col = document.createElement('div');
                 col.className = 'chart-col';
                 col.classList.toggle('has-value', day.sessions > 0);
                 col.classList.toggle('is-today', day.isToday);
                 col.title = `${day.label}: ${day.sessions} pomodoro${day.sessions === 1 ? '' : 's'}`;
+                col.style.setProperty('--value', day.sessions / max);
+
+                const value = document.createElement('span');
+                value.className = 'chart-value';
+                value.textContent = day.sessions || '';
 
                 const bar = document.createElement('div');
                 bar.className = 'chart-bar';
-                bar.style.height = `${Math.max(6, (day.sessions / max) * 100)}%`;
 
                 const label = document.createElement('span');
                 label.className = 'chart-label';
-                label.textContent = day.label;
+                label.textContent = day.isToday ? 'hoje' : day.label;
 
-                col.append(bar, label);
-                this.el.chart.appendChild(col);
+                col.append(value, bar, label);
+                return col;
             });
+            if (!days.some((day) => day.sessions)) {
+                const empty = document.createElement('p');
+                empty.className = 'chart-empty';
+                empty.textContent = 'Conclua um foco para ver sua semana aqui.';
+                columns.push(empty);
+            }
+            this.el.chart.replaceChildren(...columns);
 
             this.el.chart.setAttribute(
                 'aria-label',
@@ -1694,7 +1827,7 @@
             }
 
             if (Notification.permission === 'granted') {
-                node.textContent = 'Permissão concedida — você será avisado mesmo com a aba em segundo plano.';
+                node.textContent = 'Permissão concedida. O aviso chega mesmo com a aba em segundo plano.';
             } else if (Notification.permission === 'denied') {
                 node.textContent = 'Permissão bloqueada. Libere as notificações nas configurações do navegador.';
                 node.classList.add('is-warning');
