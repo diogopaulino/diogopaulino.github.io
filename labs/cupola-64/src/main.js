@@ -50,6 +50,7 @@ class Game {
         const got = Array.isArray(settings.got) ? settings.got : [];
         settings.got = STAR_META.map((s) => s.id).filter((id) => got.includes(id));
         settings.time = Number(settings.time) || 0;
+        if (!Number.isFinite(settings.volume)) settings.volume = DEFAULTS.volume;
         return settings;
     }
 
@@ -236,9 +237,15 @@ class Game {
             this.resize();
             this.menuCamera(0);
             this.world.update(0.016, 0, this.camera, this.focus);
+            // o pós desenha a cena num alvo linear: compilar com o canvas ativo geraria a versão sRGB de cada programa, nunca usada
+            const probe = new THREE.WebGLRenderTarget(1, 1);
+            this.renderer.setRenderTarget(probe);
+            const compiling = this.renderer.compileAsync(this.scene, this.camera);
+            this.renderer.setRenderTarget(null);
             try {
-                await this.renderer.compileAsync(this.scene, this.camera);
+                await compiling;
             } catch { /* compila sob demanda */ }
+            probe.dispose();
             this.render(0.016);
         } catch (err) {
             console.error(err);

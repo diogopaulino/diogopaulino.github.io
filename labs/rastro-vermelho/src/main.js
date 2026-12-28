@@ -125,7 +125,13 @@ class RastroVermelho {
         const total = Math.max(1, this.world.queue.length);
         while (this.world.queue.length) { this.world.update(this.player.x, this.player.z); this.setLoading(.5 + .4 * (1 - this.world.queue.length / total), 'O sol encontra a pradaria…'); await new Promise(requestAnimationFrame); }
         this.bindInput(); this.bindUi(); this.resize(); this.updateHorse(0); this.placeCamera(true); this.updateAtmosphere(0);
-        try { await this.renderer.compileAsync(scene, this.camera); } catch { /* compila sob demanda */ }
+        // O pós desenha a cena num alvo linear: compilar com o canvas ativo geraria a versão sRGB de cada programa, nunca usada.
+        const probe = new THREE.WebGLRenderTarget(1, 1);
+        this.renderer.setRenderTarget(probe);
+        const compiling = this.renderer.compileAsync(scene, this.camera);
+        this.renderer.setRenderTarget(null);
+        try { await compiling; } catch { /* compila sob demanda */ }
+        probe.dispose();
         this.render(.016);
         clearTimeout(this.loadTimer); this.ui.errorOverlay.hidden = true;
         this.setLoading(1, 'A fronteira está pronta.'); this.ui.loadingOverlay.hidden = true; this.setState('menu');
@@ -246,7 +252,7 @@ class RastroVermelho {
         press(this.ui.btnSpur, () => { this.touch.sprint = !this.touch.sprint; });
         press(this.ui.btnTrail, () => this.toggleCruise());
         press(this.ui.btnFocus, () => this.toggleFocus());
-        this.ui.interactButton.addEventListener('click', () => this.interact());
+        press(this.ui.interactButton, () => this.interact());
         addEventListener('gamepaddisconnected', () => { this.pad = { steer: 0, throttle: 0, sprint: false, previous: [] }; if (this.state === 'play') this.togglePause(); });
     }
     trapFocus(event) {

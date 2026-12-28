@@ -353,7 +353,13 @@ class Santos1908 {
             this.sky.flush();
             this.world.bakeEnvironment();
             this.step(0, 0);
-            await renderer.compileAsync(this.scene, this.camera);
+            // o pós desenha a cena num alvo linear: compilar com o canvas ativo geraria a versão sRGB de cada programa, nunca usada
+            const probe = new THREE.WebGLRenderTarget(1, 1);
+            renderer.setRenderTarget(probe);
+            const compiling = renderer.compileAsync(this.scene, this.camera);
+            renderer.setRenderTarget(null);
+            await compiling;
+            probe.dispose();
             this.resize();
             // A gravura de abertura é opaca. Só aquece o pós na GPU.
             if (!software) this.post.render(this.scene, this.camera, 0);

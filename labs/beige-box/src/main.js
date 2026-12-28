@@ -5,7 +5,7 @@ import { TRACKS } from './catalog.js?v=1';
 import { DesktopOs } from './os/index.js?v=2';
 import { CellPhone } from './phone.js?v=1';
 import { Television } from './tv.js?v=1';
-import { Camera, VISTAS } from './room/camera.js?v=1';
+import { Camera, VISTAS } from './room/camera.js?v=2';
 import { carregaCena } from './room/cena.js?v=1';
 import { Quarto } from './room/itens.js?v=2';
 import { Luz } from './room/luz.js?v=1';
@@ -257,12 +257,16 @@ async function comeca() {
     function mede() {
         const w = innerWidth, h = innerHeight, teto = (leve ? 1.9e6 : 4.2e6);
         const pr = Math.min(devicePixelRatio || 1, 2, Math.sqrt(teto / (w * h))) * escala;
-        const topo = document.querySelector('header').getBoundingClientRect().bottom, base = h - $('painel').getBoundingClientRect().top;
         larg = w; alt = h;
         renderer.setPixelRatio(pr);
         renderer.setSize(w, h, false);
-        cam.resize(w, h, topo, base);
+        enquadra();
         img.resize(renderer.domElement.width, renderer.domElement.height);
+    }
+    // em pé o controle do console fica sobre a TV: a câmera sobe a tela para a área livre
+    function enquadra(desliza) {
+        const pe = toque && alt > larg && !$('pad').hidden ? $('pad') : $('painel');
+        cam.resize(larg, alt, document.querySelector('header').getBoundingClientRect().bottom, alt - pe.getBoundingClientRect().top, desliza);
     }
     addEventListener('resize', mede);
 
@@ -316,6 +320,8 @@ async function comeca() {
         b.addEventListener('click', () => vai(v));
         dock.append(b);
     }
+    const bordas = f => { f.classList.toggle('tem-antes', f.scrollLeft > 4); f.classList.toggle('tem-depois', f.scrollLeft + f.clientWidth < f.scrollWidth - 4); };
+    for (const f of [dock, acoes]) { f.addEventListener('scroll', () => bordas(f), { passive: true }); new ResizeObserver(() => bordas(f)).observe(f); }
     let botoes = [];
     function montaAcoes() {
         botoes = POR_VISTA[cam.vista].map(k => {
@@ -326,6 +332,7 @@ async function comeca() {
         });
         acoes.replaceChildren(...botoes.map(x => x.b));
         atualizaAcoes();
+        bordas(acoes);
         for (const b of dock.children) {
             const a = b.dataset.vista === (FAMILIA[cam.vista] || cam.vista);
             b.setAttribute('aria-current', a ? 'true' : 'false');
@@ -333,13 +340,16 @@ async function comeca() {
         }
     }
     function atualizaAcoes() {
+        let mudou = false;
         for (const x of botoes) {
-            const t = typeof x.t === 'function' ? x.t() : x.t;
+            const t = typeof x.t === 'function' ? x.t() : x.t, some = x.ve ? !x.ve() : false;
             if (x.b.textContent !== t) x.b.textContent = t;
             if (x.on) x.b.setAttribute('aria-pressed', x.on() ? 'true' : 'false');
-            x.b.hidden = x.ve ? !x.ve() : false;
+            if (x.b.hidden !== some) { x.b.hidden = some; mudou = true; }
         }
-        $('pad').hidden = !(naTv() && tv.on && tv.input === 'av' && tv.console.on);
+        if (mudou) bordas(acoes);
+        const semPad = !(naTv() && tv.on && tv.input === 'av' && tv.console.on);
+        if ($('pad').hidden !== semPad) { $('pad').hidden = semPad; enquadra(true); }
         $('soundButton').setAttribute('aria-pressed', audio.mudo ? 'false' : 'true');
     }
     const vaiCam = cam.vai.bind(cam);

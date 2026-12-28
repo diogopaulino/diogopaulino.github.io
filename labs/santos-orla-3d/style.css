@@ -507,8 +507,7 @@ button {
 }
 
 @keyframes coach-in {
-    from { opacity: 0; translate: -50% -38%; }
-    to { opacity: 1; translate: -50% -42%; }
+    from { opacity: 0; transform: translateY(4%); }
 }
 
 .hud-modes {
@@ -1872,4 +1871,55 @@ button.guide { pointer-events: auto; text-align: left; min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
     .spot-card, .spot-card img, .pin b, .game-shell::after { transition: none; }
+}
+
+/* No toque a dica fica entre os controles que ela explica: direcional, Bike e a coluna de botões seguem à vista. */
+@media (max-width: 768px) and (min-height: 521px) {
+    .is-touch .coach {
+        top: calc(3.55rem + var(--safe-top));
+        left: max(.75rem, var(--safe-left));
+        right: calc(4.4rem + var(--safe-right));
+        translate: none;
+        width: auto;
+        max-height: calc(100dvh - 17.6rem);
+        padding: .8rem .95rem .85rem;
+    }
+    .is-touch .coach .eyebrow { display: none; }
+    .is-touch .coach h2 { margin: 0 0 .45rem; }
+    .is-touch .coach :is(.coach-list, .coach-goal) { margin-bottom: .55rem; font-size: .84rem; }
+    .is-touch .coach-list { gap: .25rem; }
+    .is-touch .hud:has(.coach:not([hidden])) :is(.hud-top, .speed-pill) { visibility: hidden; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+    .is-touch .coach {
+        top: calc(3.2rem + var(--safe-top));
+        left: calc(7.9rem + var(--safe-left));
+        right: calc(10.4rem + var(--safe-right));
+        translate: none;
+        width: auto;
+        max-height: calc(100dvh - 3.7rem);
+        padding: .7rem 1rem .75rem;
+    }
+    .is-touch .coach .eyebrow { display: none; }
+    .is-touch .coach h2 { margin: 0 0 .4rem; }
+    .is-touch .coach :is(.coach-list, .coach-goal) { margin-bottom: .5rem; }
+    .is-touch .coach-list { gap: .2rem; }
+    .is-touch .hud:has(.coach:not([hidden])) :is(.hud-top, .hud-modes) { visibility: hidden; }
+}
+
+/* Tela pequena: o passeio guiado fica acima da carta, senão o botão principal some abaixo da dobra. */
+@media (max-width: 768px), (max-height: 520px) and (orientation: landscape) {
+    .guide-sheet[open] { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
+    .guide-sheet .sheet-head { order: -2; }
+    .guide-sheet .guide-tools { display: contents; }
+    .guide-sheet #tourButton { order: -1; margin-bottom: .7rem; }
+    .guide-sheet .spot-search { margin-bottom: .8rem; }
+    #settingsSheet .settings-grid > .field:last-child { grid-column: 1 / -1; }
+    /* Um botão por linha empurrava a história do lugar para fora da dobra. */
+    .spot-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: .8rem; }
+    .spot-actions :is(.primary-button, .ghost-button) { justify-content: center; min-width: 0; padding-inline: .5rem; gap: .4rem; }
+    #spotListen:not([hidden]) ~ #spotShare { grid-column: 1 / -1; }
+}
+@media (max-width: 768px) and (max-height: 600px) and (orientation: portrait) {
+    .spot-photo img { aspect-ratio: 2 / 1; }
 }

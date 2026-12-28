@@ -604,7 +604,13 @@ async function boot() {
     snapCamera = true;
     setLoading(0.96, 'Compilando shaders…');
     draw(0);
-    await stage.renderer.compileAsync(scene, stage.camera).catch(() => {});
+    // O pós desenha a cena num alvo linear: compilar com o canvas ativo geraria a versão sRGB de cada programa, nunca usada.
+    const probe = new THREE.WebGLRenderTarget(1, 1);
+    stage.renderer.setRenderTarget(probe);
+    const compiling = stage.renderer.compileAsync(scene, stage.camera).catch(() => {});
+    stage.renderer.setRenderTarget(null);
+    await compiling;
+    probe.dispose();
 
     setLoading(1, INTRO_TEXT);
     if (loadBar) loadBar.hidden = true;

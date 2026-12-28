@@ -60,7 +60,7 @@
   ],
   "materials": [
     {
-      "alphaMode": "BLEND",
+      "alphaMode":"OPAQUE",
       "doubleSided": true,
       "name": "flower_empodium",
       "normalTexture": {
