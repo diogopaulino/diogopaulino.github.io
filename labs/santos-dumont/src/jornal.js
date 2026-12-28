@@ -81,12 +81,13 @@ export async function jornal({ fim, t, tTorre, minTorre, lastro, foto: f }) {
 }
 
 export async function postal(fonte, legenda) {
+    const f = foto(fonte, 1420, 830); // antes de qualquer espera: o canvas WebGL se apaga depois do quadro
     await document.fonts.load('italic 40px Fraunces').catch(() => 0);
     const c = document.createElement('canvas');
     c.width = 1500; c.height = 1000;
     const g = c.getContext('2d');
     g.fillStyle = '#efe6cf'; g.fillRect(0, 0, 1500, 1000);
-    g.drawImage(foto(fonte, 1420, 830), 40, 40);
+    g.drawImage(f, 40, 40);
     g.fillStyle = TINTA; g.font = 'italic 40px Fraunces, Georgia, serif'; g.fillText(legenda, 48, 938);
     g.textAlign = 'right'; g.font = '22px Fraunces, Georgia, serif'; g.fillText('Lembrança de Paris · diogopaulino.com.br', 1454, 936);
     return c;

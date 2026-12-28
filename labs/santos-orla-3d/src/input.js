@@ -63,7 +63,7 @@ export class Input {
     onKeyDown = (e) => {
         const tag = e.target?.tagName;
         if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
-        if (e.metaKey || e.ctrlKey) return;
+        if (e.metaKey || e.ctrlKey || document.querySelector('dialog[open]')) return;
         this.keys.add(e.code);
         // nas janelas, no menu e na pausa, espaço aciona o botão em foco e as setas rolam o texto
         if (BLOCK_DEFAULT.has(e.code) && !e.target?.closest?.('dialog, .overlay, .menu-overlay')) e.preventDefault();

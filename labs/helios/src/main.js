@@ -418,6 +418,8 @@ function release(e) {
     canvas.classList.remove('busy');
 }
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(type, release);
+// A ficha abre no pointerup: sem isto o clique sintético do mesmo toque cairia nela.
+canvas.addEventListener('touchend', (e) => { if (e.cancelable) e.preventDefault(); });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
@@ -630,11 +632,14 @@ addEventListener('resize', () => {
     if (!orbit.flight) orbit.want = Math.max(orbit.want, orbit.fit(state.focus) * 0.8);
 });
 new ResizeObserver(layout).observe(dock);
+// Pausado nada redesenha: ao recuperar o contexto WebGL, pede um quadro.
+canvas.addEventListener('webglcontextrestored', () => { state.stale = true; });
 
 /* ---------- abertura ---------- */
 
 async function open() {
     $('retry').hidden = true;
+    $('loading').querySelector('p').textContent = 'Posicionando os planetas de hoje';
     const id = location.hash.slice(1);
     try {
         world.days = daysFromMs(Date.now());

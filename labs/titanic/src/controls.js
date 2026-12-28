@@ -102,7 +102,7 @@ export function createControls(canvas, { stick, up, down, onTap, onUse, onKey })
     stick.addEventListener('pointermove', (e) => { if (stick.hasPointerCapture(e.pointerId)) steer(e); });
     for (const t of ['pointerup', 'pointercancel']) stick.addEventListener(t, rest);
     up.addEventListener('pointerdown', (e) => { up.setPointerCapture(e.pointerId); hold.up = true; hold.jump = true; });
-    down.addEventListener('pointerdown', (e) => { down.setPointerCapture(e.pointerId); hold.down = true; hold.crouch = !hold.crouch; down.setAttribute('aria-pressed', String(hold.crouch)); });
+    down.addEventListener('pointerdown', (e) => { down.setPointerCapture(e.pointerId); hold.down = true; if (walking) hold.crouch = !hold.crouch; down.setAttribute('aria-pressed', String(hold.crouch)); });
     for (const t of ['pointerup', 'pointercancel']) { up.addEventListener(t, () => { hold.up = false; }); down.addEventListener(t, () => { hold.down = false; }); }
 
     const input = { x: 0, y: 0, z: 0, dx: 0, dy: 0, zoom: 0, run: false, jump: false, crouch: false, active: false };
@@ -110,7 +110,7 @@ export function createControls(canvas, { stick, up, down, onTap, onUse, onKey })
         clear, locked,
         unlock() { if (locked()) document.exitPointerLock(); },
         /** Liga o modo de andar: o clique passa a prender o mouse. */
-        walk(on) { walking = on; if (!on) { if (locked()) document.exitPointerLock(); hold.crouch = false; } },
+        walk(on) { walking = on; if (!on) { if (locked()) document.exitPointerLock(); hold.crouch = false; down.setAttribute('aria-pressed', 'false'); } },
         /** Lê e zera o arraste acumulado. `sens` = radianos por pixel. */
         read(sens) {
             const k = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0);

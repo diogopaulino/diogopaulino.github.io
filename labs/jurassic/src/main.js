@@ -262,7 +262,10 @@ class Game {
         on('caughtMenuButton', () => this.toMenu());
         on('replayButton', () => this.start());
         on('victoryMenuButton', () => this.toMenu());
-        this.hud.el.soundButton.addEventListener('click', () => this.toggleMute());
+        this.hud.el.soundButton.addEventListener('click', (e) => {
+            this.toggleMute();
+            if (e.detail) this.hud.el.soundButton.blur(); // senão o Espaço aciona o botão em vez do freio
+        });
         const togglePause = () => {
             if (this.state === 'play') this.pause();
             else if (this.state === 'pause') this.resume();
@@ -439,6 +442,7 @@ class Game {
     toMenu() {
         this.input.exitLock();
         this.hud.setThreat(0);
+        this.hud.setShake(false);
         this.hud.setCoach('');
         this.hud.hideCaught();
         this.hud.hideVictory();
@@ -667,6 +671,7 @@ class Game {
         this.hud.showJournal('victory', this.logged, this.trackId);
         this.input.exitLock();
         this.hud.setThreat(0);
+        this.hud.setShake(false);
         this.hud.showHud(false);
         this.hud.setDossier(null, false);
         this.hud.showVictory(`
@@ -997,7 +1002,7 @@ class Game {
         if (this.state !== 'pause') this.dinos.update(dt, t, this.ctx);
 
         let observe = null;
-        if (playing) {
+        if (this.state === 'play') { // a mordida acima pode ter encerrado o turno
             observe = this._updateObserve(dt);
             if (!observe) this.hud.setObserve(0, false);
         }

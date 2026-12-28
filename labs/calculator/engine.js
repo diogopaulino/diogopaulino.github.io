@@ -331,7 +331,8 @@ export function tokenize(text) {
         .replace(/[×xX*]/g, '*')
         .replace(/[÷:]/g, '/')
         .replace(/[−–—]/g, '-')
-        .replace(/\*\*/g, '^');
+        .replace(/\*\*/g, '^')
+        .replace(/(\d)[ \u00a0\u202f](?=\d{3}(?!\d))/g, '$1'); // espaço de milhar: 1 234,56
     const out = [];
     let i = 0;
     while (i < src.length) {

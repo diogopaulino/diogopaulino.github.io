@@ -249,7 +249,7 @@
 [data-scene="ilha"] .menu-card .primary-button { border-radius: 1.6rem; }
 [data-scene] .menu-card .menu-section.menu-disclosure { border-top: 1px solid #ffffff35; }
 [data-scene] .menu-card .section-note, [data-scene] .field > span { color: #f4f1ea; }
-[data-scene] .menu-card .menu-head h1 { text-align: left; }
+[data-scene] .menu-card .menu-head h1 { justify-self: start; text-align: left; }
 [data-scene] .intro-card .field select { min-height: 44px; }
 [data-scene] .menu-card .chapter-chip:disabled { color: #ddd; }
 [data-scene] .menu-card .chapter-chip[data-active="true"] { border-color: var(--glint); }

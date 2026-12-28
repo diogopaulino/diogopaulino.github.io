@@ -325,7 +325,13 @@ function makeFileTrack(file) {
 }
 
 function makeUrlTrack(url) {
-    const name = decodeURIComponent(new URL(url).pathname.split("/").pop() || "").replace(/\.[^.]+$/, "");
+    let name = new URL(url).pathname.split("/").pop();
+    try {
+        name = decodeURIComponent(name);
+    } catch (error) {
+        /* "%" solto no endereço: fica como veio */
+    }
+    name = name.replace(/\.[^.]+$/, "");
     return {
         id: `url-${++trackSeq}`,
         kind: "url",

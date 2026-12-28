@@ -39,7 +39,7 @@
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=21">
     <link rel="stylesheet" href="style.css?v=11">
-    <link rel="stylesheet" href="../shared/world-menu.css?v=1">
+    <link rel="stylesheet" href="../shared/world-menu.css?v=2">
 
     <script type="importmap">
     {
@@ -184,6 +184,7 @@
                     </div>
                 </details>
                 <footer class="menu-foot"><span>Diogo Paulino · Labs</span><span>Maior rastro <b id="bestScore">0 m</b></span></footer>
+                <footer class="lab-foot" data-lab-footer data-home-href="/"></footer>
             </div>
             <p class="scene-caption" aria-hidden="true">PRADARIA DOURADA<span>O último sol antes da partida.</span></p>
         </div>
@@ -206,8 +207,6 @@
             <div class="overlay-card compact-card"><p class="eyebrow">A TRILHA NÃO CARREGOU</p><h2>O oeste não<br>pôde abrir.</h2><p class="lede" id="errorText">Este laboratório precisa de WebGL e de acesso aos recursos 3D. Tente novamente ou reative a aceleração de hardware do navegador.</p><button class="primary-button" type="button" onclick="location.reload()">Tentar novamente</button><a class="ghost-button" href="/labs/">Voltar aos labs</a></div>
         </div>
         <noscript><div class="overlay"><p>Ative o JavaScript para iniciar a jornada. <a href="/labs/">Voltar aos labs</a></p></div></noscript>
-
-        <footer class="lab-foot" data-lab-footer data-home-href="/"></footer>
     </main>
 
     <script src="/labs/shared.js?v=20" defer></script>
@@ -217,6 +216,6 @@
             document.getElementById('errorOverlay').hidden = false;
         };
     </script>
-    <script type="module" src="src/main.js?v=21" onerror="rastroLoadError()"></script>
+    <script type="module" src="src/main.js?v=22" onerror="rastroLoadError()"></script>
 </body>
 </html>

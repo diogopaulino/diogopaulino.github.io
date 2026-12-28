@@ -50,7 +50,12 @@ export class Coach {
     update() {
         if (!this.step) return;
         const g = this.game;
-        if (g.stageId !== 'ship' || !g.mode.easy || g.story.flags.talkedFriends) return this._finish();
+        /* saiu do navio pelo menu no meio da aula: some sem contar como feita */
+        if (g.stageId !== 'ship') {
+            delete document.body.dataset.coach;
+            return this._show(null);
+        }
+        if (!g.mode.easy || g.story.flags.talkedFriends) return this._finish();
         const near = g.interact.prompt && g.interact.prompt === g.marker.item;
         const p = g.player.position;
         if (this.step === 'walk') {

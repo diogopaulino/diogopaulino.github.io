@@ -1157,7 +1157,7 @@ button.prompt:hover { border-color: var(--gold); }
     .guide { margin-top: 0.3rem; padding: 0.2rem 0.7rem 0.2rem 0.25rem; }
     .guide i { width: 28px; height: 28px; }
     .guide i::before { top: 3px; border-left-width: 7px; border-right-width: 7px; border-bottom-width: 18px; }
-    .skip-button { bottom: calc(2.9rem + var(--safe-bottom)); }
+    .skip-button { bottom: calc(5.2rem + var(--safe-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) {
     button.prompt, .guide { animation: none; }
@@ -1208,5 +1208,5 @@ body[data-touch="true"] .skip-button {
     body[data-touch="true"] .skip-button { bottom: calc(7.4rem + var(--safe-bottom)); }
 }
 @media (max-height: 560px) and (orientation: landscape) {
-    body[data-touch="true"] .skip-button { bottom: calc(2.9rem + var(--safe-bottom)); }
+    body[data-touch="true"] .skip-button { bottom: calc(5.2rem + var(--safe-bottom)); }
 }

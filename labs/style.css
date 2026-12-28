@@ -143,6 +143,9 @@ body { display: block; padding: 0; background-image: none; }
 }
 .filter-btn:hover { color: var(--text-primary); }
 .filter-btn[aria-pressed=true] { color: var(--text-primary); box-shadow: inset 0 -3px var(--accent); }
+/* “3D” é estreito demais para o dedo: a área de toque avança no vão entre os filtros. */
+.filter-btn[data-filter="3d"] { position: relative; }
+.filter-btn[data-filter="3d"]::after { content: ''; position: absolute; inset: 0 -12px; }
 
 /* O campo de busca some ao rolar, e este atalho ocupa a ponta direita da barra. */
 .search-shortcut {

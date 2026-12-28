@@ -40,7 +40,7 @@ import { CHAPTERS, QUALITY, STORAGE_KEY, CAMERA, PLAYER } from './config.js?v=13
 import { clamp, lerp, formatTime } from './utils.js?v=12';
 import { Input } from './input.js?v=13';
 import { bindAdventurePad } from '../../shared/game-keyboard.js?v=2';
-import { GameAudio } from './audio.js?v=12';
+import { GameAudio } from './audio.js?v=13';
 import { Hud, statsBlock } from './hud.js?v=13';
 import { Player } from './player.js?v=12';
 import { createWorld } from './world.js?v=13';
@@ -235,7 +235,11 @@ class Game {
         this.skipEl?.addEventListener('click', () => this._skip());
         // aba oculta ou janela sem foco: o palco para de desenhar, o conto pausa e nenhuma tecla fica presa
         document.addEventListener('visibilitychange', () => {
-            if (!document.hidden) return;
+            if (!document.hidden) {
+                this.audio.resume();
+                return;
+            }
+            this.audio.suspend();
             this.input.release();
             if (this.state === 'playing') this.pause();
         });
@@ -247,6 +251,8 @@ class Game {
         document.addEventListener('pointerlockchange', () => {
             if (!document.pointerLockElement && this.state === 'playing' && !this.touch) this.pause();
         });
+        // Clicar no HUD não dá foco ao botão: senão o próximo Espaço alternaria o som em vez de jogar.
+        for (const btn of [this.hud.el.soundButton, this.hud.el.pauseButton]) btn.addEventListener('mousedown', (e) => e.preventDefault());
         this.hud.el.soundButton.addEventListener('click', () => this.toggleMute());
         this.hud.el.pauseButton.addEventListener('click', () => this.pause());
 

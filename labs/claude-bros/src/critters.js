@@ -141,8 +141,10 @@ export function createCritters(scene, { cell = 0.02 } = {}) {
 
             let target = 1;
             if (!e.alive) target = 0.22;
-            c.sV += ((target - c.sY) * 420 - c.sV * 22) * dt;
-            c.sY += c.sV * dt;
+            // passo limitado: abaixo de ~17 fps a mola explícita diverge
+            const h = Math.min(dt, 0.04);
+            c.sV += ((target - c.sY) * 420 - c.sV * 22) * h;
+            c.sY += c.sV * h;
             const sXZ = e.alive ? 1 / Math.sqrt(Math.max(0.3, c.sY)) : 1 + (1 - c.sY) * 0.45;
 
             const phi = (e.x * U) / STEP * Math.PI * 2;
@@ -158,8 +160,8 @@ export function createCritters(scene, { cell = 0.02 } = {}) {
 
             // brotinho: mola excitada pelos passos
             const wobT = Math.sin(phi * 2) * 0.25 * walking;
-            c.wobV += ((wobT - c.wob) * 120 - c.wobV * 6) * dt;
-            c.wob += c.wobV * dt;
+            c.wobV += ((wobT - c.wob) * 120 - c.wobV * 6) * h;
+            c.wob += c.wobV * h;
             c.sprout.rotation.z = c.wob;
 
             // piscar por ~120ms a cada ~3s; pisado fica de olho fechado

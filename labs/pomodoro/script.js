@@ -472,6 +472,15 @@
             if (this.running) {
                 this.startLoop();
                 this.requestWakeLock();
+                // Ciclo retomado ao recarregar: alarme e ambiente voltam no primeiro gesto.
+                const resumeSound = () => {
+                    window.removeEventListener('click', resumeSound);
+                    window.removeEventListener('keydown', resumeSound);
+                    this.sound.unlock();
+                    this.syncAmbient();
+                };
+                window.addEventListener('click', resumeSound);
+                window.addEventListener('keydown', resumeSound);
             }
         }
 
@@ -947,7 +956,7 @@
         nextMode() {
             if (this.mode !== 'focus') return 'focus';
             const done = this.round + 1;
-            return done % this.settings.interval === 0 ? 'long' : 'short';
+            return done >= this.settings.interval ? 'long' : 'short';
         }
 
         completeSession(options = {}) {
@@ -963,7 +972,7 @@
                 this.round += 1;
                 this.recordSession(Math.round(this.total / 60000));
                 this.creditActiveTask();
-                next = this.round % this.settings.interval === 0 ? 'long' : 'short';
+                next = this.round >= this.settings.interval ? 'long' : 'short';
             } else {
                 if (finishedMode === 'long') this.round = 0;
                 next = 'focus';
@@ -1473,7 +1482,7 @@
         }
 
         renderFavicon(progress) {
-            const step = Math.round(progress * 40); // ~2,5% por atualização
+            const step = this.mode + Math.round(progress * 40); // ~2,5% por atualização
             if (step === this.lastFaviconStep) return;
             this.lastFaviconStep = step;
 

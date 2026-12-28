@@ -241,6 +241,7 @@ class Game {
             input.clear();
             this.releaseTouch();
             this.pause();
+            this.audio.idle();
         };
         window.addEventListener('blur', away);
         document.addEventListener('visibilitychange', () => {
