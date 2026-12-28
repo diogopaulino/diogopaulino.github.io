@@ -1296,3 +1296,39 @@ input[type="range"] {
     .timer-card .session-tools { grid-column: 2; }
     .timer-card .timer-ring { grid-row: 1 / 5; }
 }
+
+/* Notebook: relógio, iniciar, som e tarefas cabem na primeira dobra. */
+@media (min-width: 901px) and (min-height: 521px) and (max-height: 860px) {
+    body { padding-top: max(.75rem, env(safe-area-inset-top, 0px)); }
+    header { margin-bottom: 1rem; }
+    .app, .side-column { gap: 1rem; }
+    .side-column .card { padding: 1.1rem 1.25rem; }
+    .card-head { margin-bottom: .8rem; }
+    .task-form { margin-bottom: .6rem; }
+    .task-list { max-height: max(132px, 100dvh - 36rem); }
+    .stats-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .stat { padding: .6rem .7rem; }
+}
+@media (min-width: 901px) and (max-width: 1119px) and (min-height: 521px) and (max-height: 760px) {
+    .timer-card { gap: .7rem; padding-block: 1rem; }
+    .timer-card .timer-ring { width: 38dvh; }
+    .timer-card .time { font-size: 3.4rem; }
+    .timer-card .ring-content { gap: .3rem; }
+    .timer-card .shortcuts-hint { display: none; }
+}
+@media (min-width: 1120px) and (min-height: 521px) and (max-height: 760px) {
+    .timer-card, .timer-only .timer-card {
+        display: grid;
+        grid-template-columns: auto minmax(0, auto);
+        justify-content: center;
+        justify-items: center;
+        align-content: center;
+        gap: 1rem 1.5rem;
+        min-height: calc(100dvh - 7.5rem);
+        padding: 1.25rem;
+    }
+    .timer-card .timer-ring, .timer-only .timer-ring { grid-row: 1 / 5; width: min(300px, 48dvh); }
+    .timer-card .shortcuts-hint { grid-column: 1 / -1; }
+    .timer-card .mode-btn { padding-inline: .85rem; }
+    .timer-card .time { font-size: 4rem; }
+}

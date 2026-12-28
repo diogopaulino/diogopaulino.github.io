@@ -168,6 +168,8 @@ function resizeViewport() {
         // Mantém o mesmo ponto do desenho no centro ao girar o aparelho.
         view.x = view.w / 2 - docCx * view.zoom;
         view.y = view.h / 2 - docCy * view.zoom;
+        // Sem zoom nem arraste da pessoa, o desenho inteiro volta a caber na tela nova.
+        if (view.auto && !stroke) return fitView();
     }
     requestRender();
 }
@@ -177,7 +179,7 @@ function fitView() {
     view.zoom = Math.min((view.w - pad * 2) / doc.w, (view.h - pad * 2) / doc.h);
     view.x = (view.w - doc.w * view.zoom) / 2;
     view.y = (view.h - doc.h * view.zoom) / 2;
-    view.fitted = true;
+    view.fitted = view.auto = true;
     syncZoomReadout();
     requestRender();
 }
@@ -200,6 +202,7 @@ function zoomAt(next, sx, sy) {
 function clampPan() {
     // O desenho nunca sai inteiro da tela: sobram pelo menos 80 px visíveis.
     const m = 80;
+    view.auto = false;
     view.x = Math.min(view.w - m, Math.max(m - doc.w * view.zoom, view.x));
     view.y = Math.min(view.h - m, Math.max(m - doc.h * view.zoom, view.y));
 }

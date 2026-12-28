@@ -1117,6 +1117,23 @@ kbd {
     .display {
         padding-block: 2px;
     }
+
+    /* Científica: funções em duas colunas ao lado dos dígitos, como deitado. */
+    .calculator-wrapper[data-mode="scientific"] .keypad {
+        grid-template: minmax(0, 1fr) / minmax(0, 2fr) minmax(0, 5fr);
+        gap: 5px;
+    }
+
+    .calculator-wrapper[data-mode="scientific"] .sci-keys {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .calculator-wrapper[data-mode="scientific"] :is(.sci-keys, .basic-keys) {
+        gap: 5px;
+    }
+
+    .calculator-wrapper[data-mode="scientific"] .btn { font-size: 1.3rem; }
+    .calculator-wrapper[data-mode="scientific"] .btn.sci { font-size: 0.95rem; }
 }
 
 /* Com altura de sobra o rodapé também cabe na primeira dobra. */

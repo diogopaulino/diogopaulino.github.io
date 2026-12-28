@@ -56,7 +56,7 @@ function balao(texto, fone = false) {
     poeBalao();
 }
 
-/** Ao lado da cabeça na tela deitada; acima dela na tela em pé. */
+/** Ao lado da cabeça na tela deitada; acima dela na tela em pé, ou no peito se a fala não couber. */
 function poeBalao() {
     const el = $('balao');
     if (el.hidden) return;
@@ -66,8 +66,11 @@ function poeBalao() {
     const topo = s.top + y * s.height;
     const m = s.height * .13;
     if (p.width / p.height < .9) {
+        const px = s.height / VISTAS.balcao.size[1];
+        const rosto = el.dataset.fone === undefined && gente.quem?.rosto;
+        const acima = (rosto ? s.top + (rosto[1] - 30) * px : topo) - el.offsetHeight - 8;
         el.style.left = `${Math.max(12, (p.width - el.offsetWidth) / 2)}px`;
-        el.style.top = `${Math.max(62, topo - el.offsetHeight - 12)}px`;
+        el.style.top = `${acima < 62 && rosto ? s.top + rosto[3] * px + 6 : Math.max(62, acima)}px`;
     } else {
         el.style.left = `${Math.min(p.width - el.offsetWidth - 12, s.left + x * s.width + m)}px`;
         el.style.top = `${Math.max(62, topo + m * .35)}px`;
@@ -174,6 +177,14 @@ function etiquetas() {
     }
 }
 
+/** Em pé a parede cabe quase inteira: sem esta sobra, a última fileira nunca sai de trás da fala. */
+function sobraDaParede() {
+    const fim = Math.max(...[...document.querySelectorAll('.caixinha')].map((c) => c.offsetTop + c.offsetHeight));
+    const alto = document.querySelector('.rolagem').clientHeight + fim + 12 - document.querySelector('.lembrete').offsetTop;
+    $('estante').style.marginBottom = `${Math.max(0, alto - $('estante').offsetHeight)}px`;
+    return fim;
+}
+
 function vista(nome) {
     document.body.dataset.vista = nome;
     $('parede').hidden = nome !== 'parede';
@@ -185,7 +196,7 @@ function vista(nome) {
     // Começa na primeira caixa e desce o mínimo para a última fileira não ficar atrás da fala.
     const area = document.querySelector('.rolagem');
     const caixas = [...document.querySelectorAll('.caixinha')];
-    const fim = Math.max(...caixas.map((c) => c.offsetTop + c.offsetHeight));
+    const fim = sobraDaParede();
     area.scrollLeft = Math.min(...caixas.map((c) => c.offsetLeft)) - 20;
     area.scrollTop = innerWidth > innerHeight ? Math.min(fim + 8 - document.querySelector('.lembrete').offsetTop, area.clientHeight * .05) : 0;
 }
@@ -486,6 +497,8 @@ async function comeca() {
     placar();
     botaoMaquina();
     $('bilhete').hidden = true;
+    // A parede baixa durante o telefonema: adiada até a primeira visita, ela abria vazia.
+    $('estante').querySelector('.placa').loading = 'eager';
     try {
         gente.carrega(noite.visitas[0].quem);
         await segue(chama('chefe'));
@@ -572,6 +585,7 @@ function inicia() {
     new ResizeObserver(() => {
         fitas.ajusta();
         poeBalao();
+        if (!$('parede').hidden) sobraDaParede();
     }).observe($('jogo'));
 
     for (const b of document.querySelectorAll('[data-abre]')) b.onclick = () => {

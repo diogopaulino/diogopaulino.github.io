@@ -311,6 +311,11 @@ footer[data-lab-footer]:not(:focus-within) {
     .toast { bottom: calc(max(.5rem, var(--safe-bottom)) + 8rem); }
 }
 
+/* A quarta cena aparece cortada na borda: sem isso, nada mostra que a faixa desliza. */
+@media (max-width: 380px) {
+    .chip { gap: .4rem; padding: 0 .65rem 0 .55rem; }
+}
+
 @media (max-height: 520px) and (orientation: landscape) {
     header { padding-block: max(.4rem, var(--safe-top)) .4rem; }
 
