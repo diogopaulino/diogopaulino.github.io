@@ -257,13 +257,14 @@ function jump(T) {
 }
 let landing = null;
 const land = () => landing ??= voyage.dock().then(settleTextures);
-/** Antes da partida a cena precisa do cais pronto. */
+/** Antes da partida e nas duas escalas, a cena espera o porto ficar pronto. */
 async function ashore(T) {
-    if (T >= at(10, 12, 25)) return;
-    const slow = setTimeout(() => toast('Chegando ao cais…', 20000), 700);
-    await land();
+    const call = (T > at(10, 17, 40) && T < at(10, 21)) || (T > at(11, 10, 30) && T < at(11, 15));
+    if (T >= at(10, 12, 25) && !call) return;
+    const slow = setTimeout(() => toast('Chegando ao porto…', 20000), 700);
+    await (call ? voyage.visit() : land());
     clearTimeout(slow);
-    if ($('toast').textContent === 'Chegando ao cais…') $('toast').hidden = true;
+    if ($('toast').textContent === 'Chegando ao porto…') $('toast').hidden = true;
 }
 /** O Convés dos Botes a pé acompanha a hora da linha do tempo, até o mar chegar à ponte. */
 const DECK_END = at(15, 2, 11);

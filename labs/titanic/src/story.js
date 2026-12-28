@@ -59,10 +59,10 @@ export const STORY = [
         fact: 'A passagem de terceira custava em torno de 7 libras, com refeições incluídas.'
     },
     {
-        id: 'cherbourg', act: 'A travessia', kind: 'voyage', T: at(10, 19, 10), rate: 12, when: '10 de abril · 19:10', title: 'Cherbourg, França',
+        id: 'cherbourg', act: 'A travessia', kind: 'voyage', T: at(10, 18, 54), rate: 12, when: '10 de abril · 19:00', title: 'Cherbourg, França',
         text: 'Ao anoitecer, dois barcos trazem os passageiros de Paris. Embarcam o milionário John Jacob Astor e Margaret Brown, que a história chamaria de Inafundável Molly Brown.',
         fact: 'Um desses barcos, o Nomadic, ainda existe. Foi restaurado e está em Belfast, a cidade onde o Titanic nasceu.',
-        shots: [[14, [-150, 9, 118], [-128, 13, 60], [0, 17, 10], [0, 17, -10], 38], [12, [66, 26, 128], [58, 24, 70], [0, 17, 30], [0, 18, -20], 46]]
+        shots: [[11, [-82, 9, 104], [-54, 10, 74], [-14, 9, 20], [-14, 10, 12], 42], [11, [-128, 46, 150], [-104, 40, 128], [40, 12, -40], [70, 12, -90], 40], [8, [40, 30, -30], [34, 28, 4], [-640, 10, 60], [-640, 12, 40], 30]]
     },
     {
         id: 'suite', act: 'A travessia', kind: 'room', room: 'suite', when: 'Convés B · suíte B-52', title: 'A suíte do dono',
@@ -73,7 +73,7 @@ export const STORY = [
         id: 'queenstown', act: 'A travessia', kind: 'voyage', T: at(11, 13, 0), rate: 60, when: '11 de abril · 13:30', title: 'A última terra',
         text: 'Em Queenstown, na Irlanda, sobem os últimos 123 passageiros. Quando a âncora é recolhida, há cerca de 2.208 pessoas a bordo. E lugar nos botes para 1.178.',
         fact: 'Eugene Daly, da terceira classe, tocou "Erin\'s Lament" na gaita irlandesa enquanto a costa sumia. Ele sobreviveu e depois pediu 50 dólares pela gaita perdida.',
-        shots: [[14, [120, 34, -170], [150, 24, -110], [0, 16, 10], [0, 16, 40], 42], [12, [-62, 11, 190], [-86, 14, 150], [0, 18, 60], [0, 18, 20], 42]]
+        shots: [[11, [78, 20, 214], [62, 26, 176], [-14, 15, 0], [-24, 16, -30], 42], [8, [-56, 8.5, 86], [-42, 7.5, 64], [-18, 5.5, 36], [-18, 6, 30], 44], [8, [9, 24.3, -91], [7, 24, -97], [-150, 26, -1075], [-150, 26, -1075], 34]]
     },
     {
         id: 'atlantico', act: 'A travessia', kind: 'voyage', T: at(13, 15, 0), rate: 60, when: '13 de abril · alto-mar', title: 'Atlântico Norte',

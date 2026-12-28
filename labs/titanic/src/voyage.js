@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { createAtmosphere } from './atmosphere.js';
 import { createSea } from './sea.js';
 import { createShip, MID } from './ship.js';
-import { createPort } from './port.js';
+import { createPort, createCalls, landMaterial } from './port.js';
 import { createIce, iceLamp } from './ice.js';
 import { createCollision, swing } from './collision.js';
 import { createPlume, createRockets, createStars, glowTex } from './fx.js';
@@ -94,11 +94,17 @@ export async function createVoyage(renderer, opts) {
     scene.add(rockets.pts, flare);
 
     // ---- terra: cais de Southampton e costas distantes
-    const land = createCoast(scene);
+    const air = { k: { value: 1 / 11000 }, c: { value: sky.horizonColor } };
+    const land = createCoast(scene, air);
     let harbour = null;
     let docking = null;
     /** O cais (3 MB) só existe até 12h25 do dia 10: chega depois da abertura, ou antes se a cena pedir. */
-    const dock = () => docking ??= loadGLB('port.glb', true).then((g) => { harbour = createPort(g, scene, ship.shared.uPixel); loadGLB('town.glb', true).then((c) => harbour.town(c, tier === 'low')).catch(() => {}); }).catch(() => {});
+    const dock = () => docking ??= loadGLB('port.glb', true).then((g) => { harbour = createPort(g, scene, ship.shared.uPixel, air); loadGLB('town.glb', true).then((c) => harbour.town(c, tier === 'low')).catch(() => {}); }).catch(() => {});
+
+    let calls = null;
+    let calling = null;
+    /** Cherbourg e Queenstown: só vêm quando a viagem chega perto da hora. */
+    const visit = () => calling ??= Promise.all([loadGLB('calls.glb', true), loadJSON('calls-points.json')]).then(async ([g, p]) => { calls = await createCalls(g, scene, ship.shared.uPixel, air); people.visit(p); }).catch(() => {});
 
     const tmp = new THREE.Vector3();
     const wind = new THREE.Vector3();
@@ -241,47 +247,46 @@ export async function createVoyage(renderer, opts) {
 
     function updateScenery(T, nav) {
         harbour?.update(T, 1 - state.night);
+        if (T > at(10, 17) && T < at(11, 15)) visit();
+        calls?.update(T);
         const show = (id, a, b, x, z) => land.show(id, T > a && T < b, x, z);
         show('soton', -1e6, at(10, 14, 30), 0, -Math.max(0, T) * 1.2 % 9000);
         show('cherbourg', at(10, 17, 40), at(10, 21), 0, 0);
         show('queenstown', at(11, 10, 30), at(11, 15), 0, 0);
     }
 
-    return { dock, scene, camera, sky, sea, ship, people, sun, state, update, berg, field, ice: frozen, crash, rockets, breakup, halos, stars, renderer, software, dispose() { sea.dispose(); sky.dispose(); } };
+    return { dock, visit, scene, camera, sky, sea, ship, people, sun, state, update, berg, field, ice: frozen, crash, rockets, breakup, halos, stars, renderer, software, dispose() { sea.dispose(); sky.dispose(); } };
 }
 
-/** Costas: faixas de colinas a 1,5–6 km, com campo, sebes e falésia por altura e declividade. */
-function createCoast(scene) {
-    const mk = (seed, x0, x1, hgt, cliff, green) => {
-        const nu = 220;
-        const nv = 26;
+/** Costas: faixas de colinas a 1,5–6 km. A forma vem daqui; pasto, sebes, bosque e rocha, do material. */
+function createCoast(scene, air) {
+    const mk = (seed, x0, x1, hgt, cliff, tint) => {
+        const nu = 420;
+        const nv = 34;
         const g = new THREE.PlaneGeometry(1, 1, nu, nv);
         const p = g.attributes.position;
-        const col = new Float32Array(p.count * 3);
+        const rock = new Float32Array(p.count);
         const n = (a, b) => { const s = Math.sin(a * 12.9898 + b * 78.233 + seed) * 43758.5453; return s - Math.floor(s); };
         const vn = (x, y) => { const i = Math.floor(x); const j = Math.floor(y); const f = x - i; const h = y - j; const u = f * f * (3 - 2 * f); const v = h * h * (3 - 2 * h); return lerp(lerp(n(i, j), n(i + 1, j), u), lerp(n(i, j + 1), n(i + 1, j + 1), u), v); };
-        const c = new THREE.Color();
         for (let i = 0; i < p.count; i++) {
             const u = p.getX(i) + .5;
-            const v = p.getY(i) + .5;
+            const v = (p.getY(i) + .5) ** 1.5;                              // mais malha perto da praia
             const a = lerp(x0, x1, u);
-            const r = 2100 + v * 3400 + vn(u * 14, 3) * 700;
-            const h = -4 + (ss(0, .12, v) * cliff + ss(.05, .9, v) * hgt) * (.35 + .9 * vn(u * 22, v * 3 + 5) + .25 * vn(u * 70, v * 9)) ;
+            const r = 2100 + v * 3400 + vn(u * 14, 3) * 700 + (vn(u * 90, 7) - .5) * 160 * (1 - v);
+            const tip = ss(0, .06, u) * ss(1, .94, u);                      // as pontas morrem no mar, sem corte
+            const h = -4 + tip * (ss(.004, .035, v) * cliff * (.6 + .8 * vn(u * 55, 9)) + ss(.03, .9, v) * hgt * (.35 + .9 * vn(u * 22, v * 3 + 5) + .25 * vn(u * 70, v * 9) + .1 * vn(u * 190, v * 26)));
             p.setXYZ(i, Math.sin(a) * r, h, Math.cos(a) * r);
-            const f = vn(u * 260, v * 34);
-            c.set(green).lerp(new THREE.Color(0x4c5a34), f > .55 ? .6 : .1).lerp(new THREE.Color(0x29331f), f > .8 ? .8 : 0);
-            c.lerp(new THREE.Color(0x7d8f96), .34);                          // ar entre a costa e a câmera
-            if (v < .09) c.set(0x7e766a).multiplyScalar(.7 + .5 * f);
-            col.set([c.r, c.g, c.b], i * 3);
+            rock[i] = 1 - ss(.03, .05, v);
         }
-        g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        g.setAttribute('aCliff', new THREE.BufferAttribute(rock, 1));
         g.computeVertexNormals();
-        const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }));
+        const m = new THREE.Mesh(g);
+        m.material = landMaterial(tint, { value: m.position }, air);
         m.visible = false;
         m.frustumCulled = false;
         scene.add(m);
         return m;
     };
-    const L = { soton: [mk(3, .2, 2.7, 46, 8, 0x66793f), mk(8, -2.7, -.2, 38, 6, 0x6c7d45), mk(5, 2.6, 3.7, 44, 6, 0x6a7a46)], cherbourg: [mk(12, 1.3, 3.6, 120, 14, 0x5f7040)], queenstown: [mk(21, .1, 2.6, 130, 34, 0x5f8a3c), mk(29, 3.2, 4.4, 90, 30, 0x66903f)] };
+    const L = { soton: [mk(3, .2, 2.7, 46, 8, [1, 1, 1]), mk(8, -2.7, -.2, 38, 6, [1, 1, .95]), mk(5, 2.6, 3.7, 44, 6, [.95, 1, .95])], cherbourg: [mk(12, 1.2, 3.7, 120, 14, [.95, .95, .9])], queenstown: [mk(21, -.1, 2.6, 130, 34, [.85, 1.25, .8]), mk(29, 3.2, 4.4, 90, 30, [.85, 1.2, .8])] };
     return { show(id, on, x, z) { for (const m of L[id]) { m.visible = on; m.position.set(x, 0, z); } } };
 }

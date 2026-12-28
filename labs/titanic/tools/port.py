@@ -12,12 +12,12 @@ import bpy
 from kit import *
 from fitkit import FKit, PAINT, GLASS, GLB, paint, glow, corner_normals
 from fitbake import merged, clean, split, group, to_mesh, verts, faces, everyone, ao, shaded
-import bakekit, mats, town, fittings as F, hull as H
+import bakekit, mats, town, calls, fittings as F, hull as H
 
 PI = math.pi; OUT = sys.argv[1]; SPP = int(sys.argv[sys.argv.index('--ao') + 1]) if '--ao' in sys.argv else 0
 PAINT.update(h_black=(0x14161a, .42, 0), h_red=(0x74281f, .7, 0), h_white=(0xe9e5da, .5, 0), cunard=(0xb23a24, .5, 0), band=(0x0e0e10, .6, 0), buffc=(0xc58b48, .55, 0), rail_s=(0x9aa0a4, .35, 1), ballast=(0x57524a, .95, 0), sleeper=(0x4a3a2a, .95, 0),
              lswr_b=(0x6b3524, .35, 0), lswr_t=(0xd99a6c, .4, 0), lswr_g=(0x3f5a34, .38, 0), corr=(0x8f9691, .7, 0), sign=(0x24323e, .6, 0), setts=(0x77706a, .92, 0), crate=(0x9a7449, .85, 0), trunk_l=(0x5a3a22, .6, 0), trunk_k=(0x20201f, .6, 0), canvas_b=(0x857a5c, .95, 0), brass_b=(0xa8823e, .42, 0),
-             plank=(0xb39468, .85, 0), pot=(0xa85f41, .85, 0), sash=(0xcfcab8, .6, 0), blind=(0xcfc3a0, .95, 0), bark=(0x5a4d41, .95, 0), tugred=(0xb8301f, .5, 0), town=(0x8a6a5a, .95, 0), slate=(0x565c63, .8, 0))
+             plank=(0xb39468, .85, 0), hull_f=(0x15171a, .5, 0), pot=(0xa85f41, .85, 0), sash=(0xcfcab8, .6, 0), blind=(0xcfc3a0, .95, 0), bark=(0x5a4d41, .95, 0), tugred=(0xb8301f, .5, 0), town=(0x8a6a5a, .95, 0), slate=(0x565c63, .8, 0))
 GLASS.update(port_warm=(0xffc070, 2.4), q_pane=(0, 0))
 rnd = random.Random(44); reset()
 G_ = {}                                                                       # nome do grupo → FKit
@@ -104,7 +104,7 @@ class Ship:
     def house(self, z0, z1, hw, y0, h, step=2.3, lit=.5, deck=.8, rail=True, round_=0., win=(.55, .8), mat='white_s', posts=False):
         """Casaria com janelas, teto de convés com beiral, colunas e balaustrada."""
         K = self.K; L = z1 - z0; zc = (z0 + z1) / 2
-        n = 9; arc = [(math.sin(a) * hw, z1 - round_ + math.cos(a) * round_) for a in np.linspace(PI / 2, -PI / 2, n)] if round_ else [(hw, z1), (-hw, z1)]
+        n = 19; arc = [(math.sin(a) * hw, z1 - round_ + math.cos(a) * round_) for a in np.linspace(PI / 2, -PI / 2, n)] if round_ else [(hw, z1), (-hw, z1)]
         pl = [(hw, z0), *arc, (-hw, z0)]; K.rings(mat, [[(x, y, z) for x, z in pl] for y in (y0, y0 + h)])
         d = lambda e: [(hw + e, z0 - e), *[(x * (hw + e) / hw, z + (e if round_ == 0 else e * max(0, (z - z1 + round_) / round_))) for x, z in arc], (-hw - e, z0 - e)]
         K.poly('c_deck', [(x, y0 + h + .1, z) for x, z in d(deck)][::1]); K.rings('white_s', [[(x, y, z) for x, z in d(deck)] for y in (y0 + h - .02, y0 + h + .1)]); K.poly('white_s', [(x, y0 + h - .02, z) for x, z in d(deck)][::-1])
@@ -126,9 +126,13 @@ class Ship:
                 for z in np.arange(z0, z1, 3.05):
                     K.box('white_s', s * (hw + deck - .08), y0 + h / 2, z, .09, h, .09)
         if round_:
-            for a in np.linspace(-1.2, 1.2, 9):
-                with K.at(T(math.sin(a) * hw, y0 + h * .6, z1 - round_ + math.cos(a) * round_), R('y', a)):
-                    K.box('win_dim', 0, 0, .03, .7, win[1], .03, faces='Z')
+            for i in range(2, n - 2, 2):                                     # uma vidraça por trecho da curva, no plano dele
+                (xa, za), (xb, zb) = arc[i], arc[i + 1]; (xc, zc_), (xd, zd) = arc[i - 1], arc[i]
+                for (p, q), (u, v) in (((xc, zc_), (xd, zd)), ((xa, za), (xb, zb))):
+                    w = math.hypot(u - p, v - q)
+                    if w > .24:
+                        with K.at(T((p + u) / 2, y0 + h * .6, (q + v) / 2), R('y', math.atan2(q - v, p - u) * -1)):
+                            K.box('win_dim', 0, 0, .02, w - .1, win[1], .03, faces='Z')
         if rail:
             P_ = [(x, y0 + h + .1, z) for x, z in d(deck - .08)]; P_ = P_ + [P_[0]]
             for y in (.36, .72, 1.05):
@@ -617,6 +621,9 @@ for z in np.arange(-178, 210, 28):                                             #
 
 # armazéns, câmara fria, hotel, igrejas e casario: tools/town.py
 town.build(KIT, sign, lambda k, *a: track(*a, k=k))
+# Cherbourg e Queenstown: tools/calls.py
+CALLS_ = ('nomadic', 'cherbourg', 'tenders', 'queenstown'); cpts = {}
+calls.build(KIT, Ship, lettering, cpts)
 
 # cais 38 (Test Quay) mais adiante, com o Oceanic por dentro e o New York por fora
 K.quad('q_stone', (47, -8, 700), (47, -8, 300), (47, Y0, 300), (47, Y0, 700)); K.quad('q_stone', (47, -8, 300), (47 + 200, -8, 300), (47 + 200, Y0, 300), (47, Y0, 300)); K.grid('q_setts', [[(x, Y0, z) for z in np.linspace(300, 700, 12)] for x in (47, 120, 247)])
@@ -690,11 +697,14 @@ pts['shots'] = [dict(name='O navio visto do cais, de baixo', T=-4200, p=[11.6, 6
                 dict(name='Fila da 3ª classe', T=-1500, p=[11.5, 6.0, 90], t=[0, 6.2, 80], fov=48), dict(name='Do alto, navio e cais inteiros', T=-600, p=[-166, 60, 300], t=[-12, 8, 20], fov=44), dict(name='Largando: rebocadores e lenços', T=60, p=[5.0, 7.2, -128], t=[-14, 13, 40], fov=50)]
 
 # ================================================================ exportação
-BIG = {'q_stone', 'q_brick', 'q_roof', 'q_wood', 'q_setts', 'q_slate', 'q_ashlar', 'q_road', 'q_board', 'q_win', 'q_row', 'q_field', 'case_b', 'case_k', 'case_c', 'case_w', 'granite', 'hull_b', 'hull_r', 'hull_w', 'c_deck', 'rail_w'}
-PORT, TOWN = GLB(), GLB(); total = {}                                      # a cidade vai em arquivo próprio e chega depois do cais
+BIG = {'q_stone', 'q_brick', 'q_roof', 'q_wood', 'q_setts', 'q_slate', 'q_ashlar', 'q_road', 'q_board', 'q_win', 'q_row', 'q_field', 'q_rock', 'q_lime', 'case_b', 'case_k', 'case_c', 'case_w', 'granite', 'hull_b', 'hull_r', 'hull_w', 'c_deck', 'rail_w'}
+PORT, TOWN, CALLS = GLB(), GLB(), GLB(); total = {}                                      # a cidade vai em arquivo próprio e chega depois do cais
 fitm = mats.make('fit', 'b8b4aa')
+ONLY = sys.argv[sys.argv.index('--only') + 1].split(',') if '--only' in sys.argv else None      # para revisar um grupo sem refazer o resto
 for name, K in G_.items():
-    lod = 1 if name in ('oceanic', 'newyork', 'tugs') else 0; G = TOWN if name in ('town', 'north', 'west', 'south') else PORT
+    if ONLY and name not in ONLY:
+        continue
+    lod = 1 if name in ('oceanic', 'newyork', 'tugs') else 0; G = TOWN if name in ('town', 'north', 'west', 'south') else CALLS if name in CALLS_ else PORT
     big = {}
     for m in sorted({p[0] for p in K.prims if p[0] in BIG}):
         it = [p[:3] for p in split(K, lambda i, q: q == m, lod)]
@@ -734,4 +744,4 @@ S_ = np.array(S_); S_[:, 1] = .42; col = np.array(col); f = np.cross(S_[1::3] - 
 for a in (S_, col):
     a[1::3][f], a[2::3][f] = a[2::3][f].copy(), a[1::3][f].copy()
 total['foam'] = PORT.add('carpathia__foam', 'foam', S_, np.tile([[0., 1, 0]], (len(S_), 1)), S_[:, [0, 2]], col)
-PORT.save(OUT + '/port-raw.glb'); TOWN.save(OUT + '/town-raw.glb'); json.dump(pts, open(OUT + '/port-points.json', 'w'), ensure_ascii=False, separators=(',', ':')); print('total', sum(total.values()), total)
+PORT.save(OUT + '/port-raw.glb'); TOWN.save(OUT + '/town-raw.glb'); CALLS.save(OUT + '/calls-raw.glb'); json.dump(cpts, open(OUT + '/calls-points.json', 'w'), ensure_ascii=False, separators=(',', ':')); json.dump(pts, open(OUT + '/port-points.json', 'w'), ensure_ascii=False, separators=(',', ':')); print('total', sum(total.values()), total)

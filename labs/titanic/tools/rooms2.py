@@ -361,7 +361,7 @@ def cards(K):
 def cafe(K):
     """Café Parisien, Convés B, boreste: treliça francesa com hera, vime e janelas para o mar."""
     X, Z, H = 2.9, 9.2, 2.55
-    K.expo = .9
+    K.expo = 1.35
     K.world, K.wstr = (.62, .76, .92), .9
     floor_plain(K, 'lino_buff', X, Z)
     with side(K, 3, X, Z):                                                     # boreste: grandes janelas

@@ -17,6 +17,8 @@ O Titanic teve poucos interiores fotografados. Onde não há registro dele, a re
 - Horários em hora de bordo. A colisão é às 23h40 de 14 de abril e o naufrágio às 2h20 de 15 de abril.
 - As contagens oficiais de 1912 divergem. O lab usa uma contagem revisada bastante citada: cerca de 2.208 a bordo, 712 sobreviventes e 1.496 mortos.
 - Embarque: trens de Waterloo às 7h30 e às 9h45 ([Network Rail](https://www.networkrail.co.uk/stories/the-titanic-and-the-railway/)); 920 passageiros em Southampton (179, 247 e 494 por classe), berço 44 e exame médico da terceira classe ([Titanic Connections](https://titanicconnections.com/titanic-voyage/) e Royal Museums Greenwich).
+- Cherbourg: ancoradouro junto ao Fort Central, dentro da grande digue; barcos auxiliares Nomadic, de 220,7 × 37,15 pés ([Titanic Belfast](https://www.titanicbelfast.com/history-of-titanic/ship-fact-files/nomadic-ii-fact-file/)), e Traffic, de 175,7 × 35,1 pés ([Titanic Inquiry Project](https://www.titanicinquiry.org/ships/traffic.php)).
+- Queenstown: fundeadouro externo de Roches Point e os vapores de rodas Ireland e America, com 123 passageiros ([Titanic Belfast](https://www.titanicbelfast.com/history-of-titanic/titanic-stories/titanic-s-maiden-voyage-the-queenstown-connection)).
 - Iceberg: altura e distância pelos depoimentos de George Rowe e Alfred Olliver ao Senado dos EUA. Rowe falou em cerca de 30 metros, rente à popa.
 - Mensagens de gelo, inclusive a do Mesaba, que não chegou à ponte: inquérito britânico.
 - Posição do destroço: 41°43,5' N, 49°56,8' O, a cerca de 3.800 metros. Encontrado em 1º de setembro de 1985 pela expedição de Robert Ballard e Jean-Louis Michel.
@@ -36,6 +38,7 @@ O Titanic teve poucos interiores fotografados. Onde não há registro dele, a re
 - Ângulo máximo e forma exata da ruptura do casco: seguem as análises posteriores a 1985, entre a segunda e a terceira chaminés.
 - Forma, comprimento e calado do iceberg, a trajetória e os pedaços que caíram no convés. Não há foto confirmada do bloco atingido.
 - Quantidade de gente no píer, posição das passarelas, do trem, dos guindastes e dos rebocadores no cais 44. O quase choque com o New York acontece em tempo comprimido.
+- Southampton, Cherbourg e Queenstown: os edifícios, fortes, muros e barcos seguem o tipo e a escala da época, mas a posição de cada casa, a altura do farol de Roches Point e as medidas do Ireland e do America são reconstituição.
 - Aparência das pessoas, onde cada uma está e o que faz. Nenhum rosto representa um passageiro real. As contagens de quem está a bordo, nos botes e no mar seguem os horários acima.
 - Horário em que o Carpathia recolheu cada bote, fora o primeiro (4h10) e o último (8h30).
 - Clarões, faíscas e brasas na quebra: há relatos de faíscas e de estrondos, não de uma explosão. O tamanho do efeito é interpretação.

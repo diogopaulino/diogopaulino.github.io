@@ -318,7 +318,10 @@ export async function createPeople({ ship, scene, tier = 'high', max }) {
     }
     const byOut = people.map((p) => p.tOut).filter(isFinite).sort((a, b) => a - b);
 
-    const pier = createPierCrowd(port, crowd, C, R, { low: .28, medium: .6 }[tier] ?? 1);
+    const share = { low: .28, medium: .6 }[tier] ?? 1;
+    const pier = createPierCrowd(port, crowd, C, R, share);
+    const origin = new THREE.Vector3();
+    let tenders = null;
 
     // ---- remos
     const oarGeo = oarGeometry();
@@ -548,6 +551,8 @@ export async function createPeople({ ship, scene, tier = 'high', max }) {
             crowd.add(p.look, v.x, v.y, v.z, q.x, q.y, q.z, q.w, p, (s > 60 && s < 210 ? .62 : .34) * lampOn);
         }
         if (env.quay?.visible) pier(T, clockT, env.quay.position);
+        if (tenders && T > at(10, 17, 40) && T < at(10, 20, 5)) tenders.cherbourg(T, clockT, origin);
+        if (tenders && T > at(11, 10, 30) && T < at(11, 13, 26)) tenders.queenstown(T, clockT, origin);
         const o = rowOars(T, st);
         oars.count = o;
         oars.instanceMatrix.needsUpdate = true;
@@ -682,7 +687,13 @@ export async function createPeople({ ship, scene, tier = 'high', max }) {
         return { aboard, boats, sea, down, lost: TOTAL - aboard - boats - sea };
     }
 
-    return { update, census, crowd, people, blades, live, nav, oars, lib, byOut, dispose() { crowd.dispose(); oarGeo.dispose(); } };
+    /** Quem está nos barcos auxiliares das duas escalas; pontos em calls-points.json. */
+    function visit(points) {
+        tenders = {};
+        for (const k in points) tenders[k] = createPierCrowd({ zones: points[k], gangways: [] }, crowd, C, R, share);
+    }
+
+    return { update, visit, census, crowd, people, blades, live, nav, oars, lib, byOut, dispose() { crowd.dispose(); oarGeo.dispose(); } };
 }
 
 function shuffle(l, R) { for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; }
