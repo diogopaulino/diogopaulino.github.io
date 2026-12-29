@@ -19,14 +19,25 @@ export const CENAS = {
     campo: { nome: 'Campo com árvores', fi: 1.12, teta: 3.774, sol: 4.0, luz: 1.8, raio: 1.8, sombra: .68, corSol: 0xffe7c4, chao: 'leafy_grass', relva: ['seco', 'capim', 'flor'], ar: 'polen' },
 };
 
-const vs = `varying vec3 vD, vL; void main(){ vD = position; vec4 v = modelViewMatrix * vec4(position, 1.); vL = v.xyz; gl_Position = projectionMatrix * v; }`;
-const corpo = `uniform sampler2D mapa, solo, soloN; uniform float giro, ganho, nevoa, foco, lente, focal, plano, malha; uniform vec3 corNevoa, luzSolo; varying vec3 vD, vL;
+/** Cada direção da foto cai no chão plano até `aba` metros; daí em diante sobe e vira paisagem. Do lado da câmera a aba recua com ela, senão o chão da frente estica. */
+const vs = `varying vec3 vD, vL; varying float vF; uniform float aba, altura; void main(){
+    vD = position; vF = 0.;
+    if (aba > 0.) {
+        vec3 d = normalize(position), c = cameraPosition - modelMatrix[3].xyz; float r = max(length(d.xz), 1e-4), t = max(-d.y / r, 0.);
+        float lado = dot(d.xz / r, c.xz / max(length(c.xz), .01)), A = mix(aba, max(aba, length(c.xz) * 2.2), smoothstep(-.35, .45, lado)), t0 = altura / A;
+        vF = smoothstep(-.1, .5, lado); vD = d * (d.y < 0. ? altura / pow(t * t * t * t + t0 * t0 * t0 * t0, .25) / r : A);
+    }
+    vec4 v = modelViewMatrix * vec4(vD, 1.); vL = v.xyz; gl_Position = projectionMatrix * v; }`;
+const corpo = `uniform sampler2D mapa, solo, soloN; uniform float giro, ganho, nevoa, foco, lente, focal, plano, malha; uniform vec3 corNevoa, luzSolo; varying vec3 vD, vL; varying float vF;
 /** Raio do borrão em pixels: cresce com |1/foco - 1/distância|, como numa lente real. */
 float raio(){ return min(lente * abs(1. / foco - 1. / max(length(vL), .5)) * focal, 80.); }
 vec3 foto(){
     vec3 d = normalize(vD);
+    /* entre a câmera e o bicho a foto é lida perto do centro: longe dele ela já mostra o horizonte, que viraria risco no chão */
+    float media = 0.; if (plano > 0. && d.y < 0.) { float r = length(d.xz) / max(-d.y, 1e-3); media = vF * smoothstep(1.7, 3.4, r); if (r > 2.6) d = normalize(vec3(d.x, d.y * mix(1., r / (2.6 + .5 * log(r / 2.6)), vF), d.z)); }
     vec2 uv = vec2(atan(d.z, d.x) / 6.28318530718 + .5 + giro, acos(clamp(d.y, -1., 1.)) / 3.14159265359), dx = dFdx(uv), dy = dFdy(uv);
     dx.x -= floor(dx.x + .5); dy.x -= floor(dy.x + .5);
+    if (media > 0.) { float g = mix(1., max(1., .014 / max(max(length(dx), length(dy)), 1e-5)), media); dx *= g; dy *= g; }
     vec3 c = textureGrad(mapa, vec2(fract(uv.x), uv.y), dx, dy).rgb * ganho;
     if (plano > 0. && vD.y < -plano * .9) {
         /* a foto dá a cor; a textura de perto devolve o grão, as folhas e o relevo que a ampliação apaga */
@@ -81,7 +92,7 @@ export class Cenario {
         this.sol.shadow.bias = -.0006;
         this.sol.shadow.normalBias = .03;
         this.g.add(this.sol, this.sol.target);
-        const u = this.u = { mapa: { value: null }, giro: { value: 0 }, ganho: { value: 1 }, nevoa: { value: 0 }, corNevoa: { value: new THREE.Color() }, foco: { value: 10 }, lente: { value: 0 }, focal: { value: 1 }, borrada: { value: null }, tela: { value: new THREE.Vector2(1, 1) }, solo: { value: null }, soloN: { value: null }, plano: { value: 0 }, malha: { value: 1 }, luzSolo: { value: new THREE.Vector3(0, 1, 0) } };
+        const u = this.u = { aba: { value: 0 }, altura: { value: 1 }, mapa: { value: null }, giro: { value: 0 }, ganho: { value: 1 }, nevoa: { value: 0 }, corNevoa: { value: new THREE.Color() }, foco: { value: 10 }, lente: { value: 0 }, focal: { value: 1 }, borrada: { value: null }, tela: { value: new THREE.Vector2(1, 1) }, solo: { value: null }, soloN: { value: null }, plano: { value: 0 }, malha: { value: 1 }, luzSolo: { value: new THREE.Vector3(0, 1, 0) } };
         const base = { vertexShader: vs, side: THREE.BackSide, depthWrite: false, toneMapped: false, uniforms: u };
         this.mat = new THREE.ShaderMaterial({ ...base, fragmentShader: fs });
         this.matFundo = new THREE.ShaderMaterial({ ...base, fragmentShader: fsFundo });
@@ -106,12 +117,7 @@ export class Cenario {
         if (this.id !== id) return;
         Object.assign(this, { h, mapa, corChao: tomDoChao(mapa.image) }); this.u.mapa.value = mapa; this.u.solo.value = solo; this.u.soloN.value = soloN; this.u.plano.value = solo ? h : 0; this.u.malha.value = malha || 1;
         if (this.domo) { this.domo.geometry.dispose(); this.domo.removeFromParent(); }
-        const R = 420, geo = new THREE.SphereGeometry(R, 160, 96), p = geo.attributes.position, t0 = h / aba;
-        for (let i = 0; i < p.count; i++) {
-            if (livre) break;
-            const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = Math.max(Math.hypot(x, z), 1e-3), t = Math.max(-y / r, 0), f = y < 0 ? h / Math.pow(t ** 4 + t0 ** 4, .25) / r : aba / R;
-            p.setXYZ(i, x * f, y * f, z * f);
-        }
+        this.u.aba.value = livre ? 0 : aba; this.u.altura.value = h; const geo = new THREE.SphereGeometry(420, 160, 96);
         geo.addEventListener('dispose', () => { this.fundo.dispose(); this.disco.dispose(); });
         this.domo = new THREE.Mesh(geo, this.mat);
         this.domo.position.y = livre ? 0 : h; this.chao.visible = !livre;
