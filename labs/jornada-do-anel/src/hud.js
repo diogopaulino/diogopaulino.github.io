@@ -2,8 +2,8 @@
  * HUD, menus e overlays — tudo que é DOM.
  */
 
-import { CHAPTERS } from './config.js?v=36';
-import { formatTime } from './utils.js?v=32';
+import { CHAPTERS } from './config.js?v=41';
+import { formatTime } from './utils.js?v=41';
 
 const $ = (id) => document.getElementById(id);
 
@@ -60,7 +60,9 @@ export class Hud {
             travelTitle: $('travelTitle'),
             travelText: $('travelText'),
             startLabel: document.querySelector('#startButton span'),
-            menuNotice: $('menuNotice')
+            menuNotice: $('menuNotice'),
+            sparks: $('sparkValue'),
+            stealthLabel: $('stealthLabel')
         };
         this.messageTimer = 0;
         this.cardTimer = 0;
@@ -128,12 +130,18 @@ export class Hud {
         this.messageTimer = seconds;
     }
 
-    setStealth(alert) {
+    setStealth(alert, hidden = false) {
+        if (hidden !== this.lastHidden) {
+            this.lastHidden = hidden;
+            this.el.stealthLabel.textContent = hidden ? 'Você está escondido' : 'Os Cavaleiros farejam';
+            this.el.stealth.classList.toggle('is-hidden', hidden);
+            this.lastAlert = -1;
+        }
         // chamado a cada quadro: só toca no DOM quando o valor (em centésimos) muda
         const q = Math.round(Math.min(1, alert) * 100);
         if (q === this.lastAlert) return;
         this.lastAlert = q;
-        const on = alert > 0.02;
+        const on = hidden || alert > 0.02;
         this.el.stealth.hidden = !on;
         this.el.stealthFill.style.transform = `scaleX(${Math.min(1, alert)})`;
         this.el.stealth.dataset.danger = alert > 0.55 ? 'true' : 'false';
@@ -164,6 +172,10 @@ export class Hud {
 
     setPages(n, total) {
         this.el.pages.textContent = `${n}/${total}`;
+    }
+
+    setSparks(n) {
+        this.el.sparks.textContent = `✦ ${n}`;
     }
 
     setTime(s) {
@@ -214,7 +226,7 @@ export class Hud {
         if (!el) return;
         el.hidden = !ch;
         if (ch) {
-            this.el.travelRoman.textContent = 'Capítulo ' + ch.roman;
+            this.el.travelRoman.textContent = ch.id === 'cove' ? ch.roman : 'Capítulo ' + ch.roman;
             this.el.travel.style.setProperty('--progress', (CHAPTERS.indexOf(ch) + 1) / CHAPTERS.length);
             this.el.travelTitle.textContent = ch.title;
             this.el.travelText.textContent = ch.loading || 'A estrada continua…';
@@ -257,7 +269,8 @@ export class Hud {
         this.el.victory.hidden = true;
     }
 
-    fillChapters(unlocked, currentId, onPick) {
+    /** `found`: melhor contagem de centelhas por capítulo, { id: [achadas, total] }. */
+    fillChapters(unlocked, currentId, onPick, found = {}) {
         const list = this.el.chapterList;
         const chapter = CHAPTERS.find(ch => ch.id === currentId);
         const menu = list.closest('details');
@@ -282,7 +295,7 @@ export class Hud {
                 }
             });
             this.el.chapterList.appendChild(btn);
-            if (ch.id === currentId && this.el.chapterBlurb) this.el.chapterBlurb.textContent = ch.blurb;
+            if (ch.id === currentId && this.el.chapterBlurb) this.el.chapterBlurb.textContent = ch.blurb + (found[ch.id] ? ` Centelhas: ${found[ch.id].join('/')}.` : '');
         });
     }
 

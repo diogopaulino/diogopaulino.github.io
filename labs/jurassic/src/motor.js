@@ -8,16 +8,29 @@ export const BASE = new URL('../assets/', import.meta.url).href;
 export const reduzido = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const toque = matchMedia('(pointer: coarse)').matches;
 const leve = toque || (navigator.deviceMemory || 8) <= 4;
-export const nivel = { leve, tex: leve ? 2048 : 4096, pano: leve ? 4096 : 6144, sombra: leve ? 1024 : 2048, dpr: leve ? 1.75 : 2 };
+export const nivel = { leve, tex: leve ? 2048 : 4096, pano: leve ? 4096 : 6144, sombra: leve ? 1024 : 2048, dpr: leve ? 1.75 : 2, escala: 1 };
 
 export let renderer;
+
+/**
+ * Penumbra física: a sombra é nítida onde o pé toca o chão e amacia conforme o corpo se afasta dele.
+ * Primeiro mede a distância média de quem tapa a luz, depois abre o filtro na mesma proporção. `radius` é o tamanho aparente do sol.
+ */
+THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace(/float depth = texture2D\( shadowMap, shadowCoord\.xy \)\.r;[\s\S]*?#endif/, `
+    float fi = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) * 6.2831853, luzT = shadowRadius * .022, busca = luzT * .55, soma = 0., nb = 0.;
+    for (int i = 0; i < ${nivel.leve ? 8 : 14}; i++) { float q = sqrt((float(i) + .5) / ${nivel.leve ? 8 : 14}.), t = float(i) * 2.39996323 + fi, z = texture2D(shadowMap, shadowCoord.xy + vec2(cos(t), sin(t)) * q * busca).r; if (z < shadowCoord.z) { soma += z; nb++; } }
+    if (nb > 0.) {
+        float pen = max((shadowCoord.z - soma / nb) * 3. * luzT, 1.4 / shadowMapSize.x); shadow = 0.;
+        for (int i = 0; i < ${nivel.leve ? 12 : 26}; i++) { float q = sqrt((float(i) + .5) / ${nivel.leve ? 12 : 26}.), t = float(i) * 2.39996323 + fi; shadow += step(shadowCoord.z, texture2D(shadowMap, shadowCoord.xy + vec2(cos(t), sin(t)) * q * pen).r); }
+        shadow /= ${nivel.leve ? 12 : 26}.;
+    }`);
 
 export function criaRenderer(canvas) {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.type = THREE.BasicShadowMap;
     const max = renderer.capabilities.maxTextureSize;
     nivel.tex = Math.min(nivel.tex, max);
     nivel.pano = Math.min(nivel.pano, max);
@@ -41,7 +54,7 @@ const uma = (k, f) => {
     return guarda.get(k);
 };
 
-export const modelo = (url) => uma(url, () => gltf.loadAsync(BASE + url));
+export const modelo = (url) => uma(url, () => gltf.loadAsync(url.startsWith('/') ? url : BASE + url));
 
 /** Imagem decodificada fora da thread principal e reduzida ao limite do aparelho. */
 export function textura(url, { cor = false, max = nivel.tex, repete = false, vira = false } = {}) {

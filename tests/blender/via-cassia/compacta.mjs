@@ -1,0 +1,6 @@
+import { NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS } from '@gltf-transform/extensions'; import { dedup, prune, resample, reorder, quantize, meshopt, weld } from '@gltf-transform/functions'; import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer';
+await MeshoptEncoder.ready; const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
+const [,, a, b] = process.argv; const d = await io.read(a);
+for (const m of d.getRoot().listMeshes()) for (const p of m.listPrimitives()) console.log(m.getName(), p.listSemantics().join(), p.getAttribute('POSITION').getCount(), p.getIndices().getCount() / 3);
+for (const an of d.getRoot().listAnimations()) { for (const c of an.listChannels()) if (/^(M_|S_|Elmo|Rudis|Alforje)/.test(c.getTargetNode().getName()) || c.getTargetPath() === 'scale' || (c.getTargetPath() === 'translation' && c.getTargetNode().getName() !== 'Hips')) c.dispose(); console.log(an.getName(), an.listChannels().length); }
+await d.transform(dedup(), prune({ keepAttributes: true }), resample({ tolerance: 1e-4 }), meshopt({ encoder: MeshoptEncoder, level: 'medium', quantizePosition: 15, quantizeNormal: 10, quantizeColor: 8, quantizeTexcoord: 13 })); await io.write(b, d);

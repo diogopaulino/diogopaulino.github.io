@@ -11,28 +11,45 @@ node tests/compact-models.mjs
 | --- | --- |
 | [forest.py](forest.py) | Coruja com quatro malhas, pivôs para a cabeça e os olhos, tronco, folhas e cogumelos. |
 | [aventuras.py](aventuras.py) | Sete peças de cenário, com madeiras, metais e cores de vértice. |
-| [astrolabio.py](astrolabio.py) | Aros, graduações e ornamentos do cenário de Quimera. |
+| [astrolabio.py](astrolabio.py) | Aros, graduações e ornamentos do Castelo Estelar. |
 | [driving.py](driving.py) | Bagageiro, alforjes e rosa dos ventos. |
 | [water-blender.py](water-blender.py) | Boias de salvamento em dois níveis de detalhe. |
 | [windmill.py](windmill.py) | Estrutura do moinho, rotor separado e balão. |
 | [pocket.py](pocket.py) | Frente e verso do Dino de Bolso em três acabamentos, mais as teclas em uma camada transparente. O visor e a estampa são aplicados pelo navegador. |
 | [room.py](../../labs/poker/tools/room.py) | Sala e mesa do Poker em Cycles, na paisagem e no retrato, e o mapa de luz das cartas e fichas. |
 | [weave-tray.py](../../labs/xadrez/tools/weave-tray.py) | Textura renderizada de veludo e bordado das bandejas do Xadrez. |
-| [Talk](../../labs/english-duo/tools/) | Cidades, elenco, cenários, objetos e mascote do Talk em Cycles. O `pack.py` recorta, comprime em WebP e escreve a posição de cada peça. |
+| [Duo Lang](../../labs/duo-lang/tools/) | Cidades, elenco, cenários, objetos e mascote do Duo Lang em Cycles. O `pack.py` recorta, comprime em WebP e escreve a posição de cada peça. |
 | [compact.py](compact.py) | Versões leves de 13 peças do [acervo](../../labs/shared/assets/README.md). |
 | [beige-box/](beige-box) | Quarto de 2004 do [Beige Box](../../labs/beige-box/): modelos, impressos, luz assada e GLB comprimido. |
 | [neon-rider/](neon-rider) | Moto e piloto, sete veículos e o mobiliário de rua do [Neon Rider](../../labs/neon-rider/). |
 | [futebol-de-botao/](futebol-de-botao) | Sala de 1986 do [Futebol de Botão](../../labs/futebol-de-botao/): móveis, impressos e luz assada no Cycles. |
 | [truco-locadora/](truco-locadora) | Boteco do [Truco](../../labs/truco/) e loja da [Locadora 1994](../../labs/locadora-1994/): cenas, pessoas, capas e vozes. |
-| [jurassic/](jurassic) | Animais, fósseis, ninho e a ilha do [Jurassic](../../labs/jurassic/): malha reduzida, texturas assadas, esqueleto e o voo de helicóptero. |
+| [quimera/](quimera) | Cabeças, corpos e acessórios do [Quimera](../../labs/quimera/): corte, pose, texturas assadas e máscara de cor. |
+| [jurassic/](jurassic) | Animais, fósseis, ninho e a ilha do [Jurassic](../../labs/jurassic/): malha reduzida, texturas assadas, esqueleto e o sobrevoo. |
+| [via-cassia/](via-cassia) | Personagem, roupa, cabelo, atlas de plantas e texturas da [Via Cássia](../../labs/via-cassia/). |
+
+## Via Cássia
+
+Aulo Vétio é montado em cadeia pelo módulo `bpy` 5 do Python (`pip install bpy numpy scipy opencv-python pillow`). `VIA_WORK` aponta para uma pasta fora do repositório com `mpfb/` (extensão [MPFB2](https://static.makehumancommunity.org/mpfb.html)), `packs/` (pacotes de pele CC0 do MakeHuman), `bvh/` (captura da CMU em BVH), `ph/` (originais do [Poly Haven](https://polyhaven.com)) e uma pasta `out/` vazia. `compacta.mjs` precisa de `@gltf-transform/core`, `extensions`, `functions` e `meshoptimizer`.
+
+```sh
+cd tests/blender/via-cassia
+python corpo.py && python pano.py && python manto.py && python roupa.py && python cabelo.py && python exporta.py
+node compacta.mjs $VIA_WORK/out/aulo_bruto.glb ../../../labs/via-cassia/assets/aulo.glb
+python plantas.py && python cicatriz.py && python texturas.py && python pele.py && python fios.py
+```
 
 ## Jurassic
 
-`elenco.py` lista cada peça e o ajuste de pose, `preparar.py` reduz a malha e assa as texturas, `rigs.py` e `montar.py` criam o esqueleto e o GLB, `umidade.py` separa dentes, bocas e olhos para o material molhado. As esculturas e os escaneamentos de origem não ficam no repositório: autores, licenças e endereços estão em `labs/jurassic/src/creditos.js`. A ilha é gerada do zero.
+`elenco.py` lista cada peça e o ajuste de pose, `preparar.py` reduz a malha e assa as texturas, `rigs.py` e `montar.py` criam o esqueleto e o GLB, `umidade.py` separa dentes, bocas e olhos para o material molhado. `proporcao.py` corrige comprimento e grossura de cada parte do corpo segundo os fósseis e `pele.py` gera as texturas de escama e couro. As esculturas e os escaneamentos de origem não ficam no repositório: autores, licenças e endereços estão em `labs/jurassic/src/creditos.js`. A ilha usa o relevo real da costa do Kauai (USGS 3DEP, domínio público), que `relevo.py` baixa, e a vegetação fotoescaneada do Poly Haven.
 
 ```sh
 cd tests/blender/jurassic
-python ilha.py <pasta-dos-hdris> <helicoptero.glb> <saida> mapa
+python relevo.py kauai.npy
+python ilha.py <pasta-poly-haven> kauai.npy <saida> mapa      # imagem da tela inicial
+python ilha.py <pasta-poly-haven> kauai.npy <saida> retrato   # versão para celular em pé
+python ilha.py <pasta-poly-haven> kauai.npy <saida> video 1 240
+python ilha.py <pasta-poly-haven> kauai.npy <saida> altomar   # fundo em 360 graus
 ```
 
 ## Neon Rider

@@ -2,11 +2,12 @@ import { Palco } from './palco.js';
 import { andamento, reduzido } from './motor.js';
 import { h, icone } from './ui.js';
 import { som } from './som.js';
+import { DESCOBERTAS, passagem } from './telas/descobrir.js';
 
 const $ = (s) => document.querySelector(s), raiz = $('#app'), painel = $('#painel'), conteudo = $('#painelConteudo'), alca = $('#alca'), alcaRot = $('#alcaRotulo'), acoes = $('#acoes'), folha = $('#folha'), veu = $('#veu'), barra = $('#veuBarra'), aviso = $('#aviso');
-const MENU = [['ilha', 'Ilha', 'ilha'], ['animais', 'Animais', 'animais'], ['bercario', 'Berçário', 'ovo'], ['pegadas', 'Pegadas', 'pegada'], ['safari', 'Safári', 'camera'], ['museu', 'Museu', 'museu'], ['tempo', 'Tempo', 'tempo'], ['impacto', 'Impacto', 'impacto']];
+const MENU = [['ilha', 'Ilha', 'ilha'], ['animais', 'Animais', 'animais'], ['safari', 'Safári', 'camera'], ['descobrir', 'Descobrir', 'lupa']];
 const ROTAS = {
-    ilha: ['./telas/ilha.js', 'abre', false], animais: ['./telas/animais.js', 'abre', false], acervo: ['./telas/animais.js', 'acervo', false], creditos: ['./telas/creditos.js', 'abre', false],
+    ilha: ['./telas/ilha.js', 'abre', false], animais: ['./telas/animais.js', 'abre', false], acervo: ['./telas/animais.js', 'acervo', false], creditos: ['./telas/creditos.js', 'abre', false], descobrir: ['./telas/descobrir.js', 'abre', false],
     animal: ['./telas/especie.js', 'abre', true], bercario: ['./telas/bercario.js', 'abre', true], pegadas: ['./telas/pegadas.js', 'abre', true], safari: ['./telas/safari.js', 'abre', true], museu: ['./telas/museu.js', 'abre', true], tempo: ['./telas/tempo.js', 'abre', true], impacto: ['./telas/impacto.js', 'abre', true],
 };
 let palco, atual, vez = 0;
@@ -28,11 +29,13 @@ alca.addEventListener('click', () => altura(painel.dataset.alto === 'baixo' ? 'm
 const ctx = {
     reduzido, som, get palco() { return palco; },
     vai: (r) => { location.hash = `#/${r}`; return null; },
-    painel(no, rot) { conteudo.replaceChildren(no); conteudo.scrollTop = 0; alcaRot.textContent = rot || ''; painel.hidden = false; painel.dataset.alto = 'meio'; alca.setAttribute('aria-expanded', 'true'); areaLivre(); },
+    painel(no, rot) { const p = passagem(raiz.dataset.tela); if (p) no.prepend(p); conteudo.replaceChildren(no); conteudo.scrollTop = 0; alcaRot.textContent = rot || ''; painel.hidden = false; painel.dataset.alto = 'meio'; alca.setAttribute('aria-expanded', 'true'); areaLivre(); },
     painelAbre: () => altura('meio'), painelFecha: () => altura('baixo'),
     acoes(...nos) { acoes.replaceChildren(...nos); areaLivre(); },
     folha(no, cheia) { folha.replaceChildren(no); folha.classList.toggle('cheia', !!cheia); if (!cheia) no.append(h('footer.lab-foot', h('a', { href: '#/creditos' }, 'Créditos e fontes'), h('a', { href: '/' }, '← voltar para home'))); folha.hidden = false; folha.scrollTop = 0; },
     async espera(p) { carrega(true); try { return await p; } finally { carrega(false); } },
+    /** Liga o som sozinho quando a pessoa pede um som, a menos que ela já tenha escolhido o silêncio. */
+    async comSom(f) { if (!som.ligado && !calado) { try { await som.liga(true); } catch (e) { console.error(e); } pintaSom(); } f(); },
     avisa(t) { aviso.textContent = t; aviso.hidden = false; clearTimeout(aviso.t); aviso.t = setTimeout(() => { aviso.hidden = true; }, 4200); },
 };
 let nVeu = 0, base = 0; function carrega(sim) { nVeu = Math.max(0, nVeu + (sim ? 1 : -1)); if (sim && nVeu === 1) base = andamento.feito; veu.classList.toggle('ativo', nVeu > 0); veu.setAttribute('aria-hidden', !nVeu); progride(); }
@@ -43,7 +46,7 @@ function semWebgl(e) { console.error(e); $('#errorOverlay').hidden = false; veu.
 async function rota() {
     const [r0, ...args] = decodeURIComponent(location.hash.replace(/^#\/?/, '')).split('/').filter(Boolean), r = ROTAS[r0] ? r0 : 'ilha', [mod, fn, tresD] = ROTAS[r], eu = ++vez;
     try { atual?.fecha?.(); } catch (e) { console.error(e); } atual = null; document.querySelectorAll('dialog[open]').forEach((d) => d.close()); raiz.dataset.tela = r;
-    const ativo = r === 'animal' || r === 'acervo' ? 'animais' : r; menu.querySelectorAll('a').forEach((a) => { if (a.dataset.r === ativo) { a.setAttribute('aria-current', 'page'); if (menu.scrollWidth > menu.clientWidth) menu.scrollTo({ left: a.offsetLeft - menu.clientWidth / 2 + a.offsetWidth / 2, behavior: 'smooth' }); } else a.removeAttribute('aria-current'); });
+    const ativo = r === 'animal' || r === 'acervo' ? 'animais' : DESCOBERTAS.some((d) => d[0] === r) ? 'descobrir' : r; menu.querySelectorAll('a').forEach((a) => { if (a.dataset.r === ativo) { a.setAttribute('aria-current', 'page'); if (menu.scrollWidth > menu.clientWidth) menu.scrollTo({ left: a.offsetLeft - menu.clientWidth / 2 + a.offsetWidth / 2, behavior: 'smooth' }); } else a.removeAttribute('aria-current'); });
     acoes.replaceChildren(); carrega(true);
     try {
         if (tresD && !palco) { try { palco = new Palco($('#palco')); } catch (e) { semWebgl(e); return; } }
@@ -58,7 +61,7 @@ async function rota() {
 }
 addEventListener('hashchange', () => { delete raiz.dataset.pronta; rota(); }); addEventListener('resize', mede); new ResizeObserver(() => areaLivre()).observe(painel);
 
-const bs = $('#som'); const pintaSom = () => { bs.replaceChildren(icone(som.ligado ? 'som' : 'mudo')); bs.setAttribute('aria-pressed', som.ligado); bs.title = som.ligado ? 'Desligar o som' : 'Ligar o som'; bs.setAttribute('aria-label', bs.title); };
-addEventListener('click', (e) => { if (e.target.closest('#som')) som.liga(!som.ligado).then(pintaSom); });
+let calado = false; const bs = $('#som'); const pintaSom = () => { bs.replaceChildren(icone(som.ligado ? 'som' : 'mudo')); bs.setAttribute('aria-pressed', som.ligado); bs.title = som.ligado ? 'Desligar o som' : 'Ligar o som'; bs.setAttribute('aria-label', bs.title); };
+addEventListener('click', (e) => { if (e.target.closest('#som')) { calado = som.ligado; som.liga(!som.ligado).then(pintaSom); } });
 const esperaTopo = () => { const v = $('.header-actions'); if (!v) return requestAnimationFrame(esperaTopo); v.prepend(bs); bs.hidden = false; pintaSom(); mede(); }; esperaTopo();
 window.jurassic = { get atual() { return atual; }, get palco() { return palco; }, ctx }; rota();

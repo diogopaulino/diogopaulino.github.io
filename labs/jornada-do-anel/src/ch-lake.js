@@ -3,8 +3,8 @@
 import * as THREE from 'three';
 import { ridged2, smoothstep, seeded } from '../../shared/gfx/core.js';
 import { createTerrain, createWater } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, own, makePage, halo, addAmbient, lightShaft } from './world.js?v=36';
-import { Batch, trs, block, column, arch, turned, TAU } from './build.js?v=35';
+import { ChapterWorld, own, makePage, halo, addAmbient, lightShaft } from './world.js?v=41';
+import { Batch, trs, block, column, arch, turned, TAU } from './build.js?v=41';
 
 const FLOOR = 0.12;
 const SPEED = 8.4;
@@ -81,8 +81,10 @@ function swell(world) {
     crest.renderOrder = 6;
     world.group.add(crest);
     world.disposers.push(() => material.dispose());
-    let warned = false, passed = false;
+    let warned = false, passed = false, airborne = 0;
     function advance(dt, p, event) {
+        // Um salto dado até 0,5 s antes do encontro ainda conta.
+        airborne = p.y - FLOOR > 0.12 ? 0.5 : airborne - dt;
         if (!crest.visible) {
             if (p.z < 1 || p.z > 37) return;
             crest.position.z = 43;
@@ -93,14 +95,14 @@ function swell(world) {
         material.uniforms.clock.value += dt;
         const gap = crest.position.z - p.z;
         // Tempo até o encontro dado pela velocidade relativa. No trote,
-        // o aviso aparece a ~4,9 m. O pulo sustentado dura cerca de 0,45 s.
-        if (!warned && gap <= Math.max(1, SPEED + p.vz) * 0.38) {
+        // o aviso aparece a ~9 m, com 0,7 s para reagir.
+        if (!warned && gap <= Math.max(1, SPEED + p.vz) * 0.7) {
             warned = true;
             event.message = 'Salte a onda!';
         }
         if (!passed && gap <= 0) {
             passed = true;
-            if (p.y - FLOOR < 0.12) event.damage = true;
+            if (airborne <= 0) event.damage = true;
         }
         if (crest.position.z < -8) crest.visible = false;
     }
@@ -216,6 +218,8 @@ export function buildLake(ctx) {
         if (seals.length) world.goalItem = seals.reduce((a, b) => distance(a) <= distance(b) ? a : b);
         return event;
     };
+    world.route = [[0, 1], [-4, 10], [4, 21], [-3, 32], [0, 41]];
+    world.routeOptions = { step: 3.4, sway: 0.4 };
     makePage(world, 7.5, 16, 'lake-page');
     return world;
 }

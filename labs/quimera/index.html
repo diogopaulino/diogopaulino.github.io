@@ -5,40 +5,40 @@
     <meta charset="UTF-8">
     <meta name="viewport"
         content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-    <meta name="theme-color" content="#1a1226">
+    <meta name="theme-color" content="#1c1d20">
     <title>Quimera — misture cabeças, corpos e acessórios | Diogo Paulino</title>
     <meta name="description"
-        content="Ateliê 3D de Diogo Paulino: escolha cabeça, corpo e acessório entre 14 personagens, com um toque por peça, e guarde ou fotografe sua criação.">
+        content="Estúdio 3D de Diogo Paulino: troque cabeça, corpo, acessório e cor de personagens realistas com um toque e baixe a foto da sua mistura.">
     <link rel="canonical" href="https://diogopaulino.com.br/labs/quimera/">
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" type="image/svg+xml" href="/labs/marks/quimera.svg">
     <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/quimera.jpg">
-    <meta property="og:image:alt" content="Personagem 3D no palco ao lado de um painel com miniaturas de cabeças, corpos e acessórios">
+    <meta property="og:image:alt" content="Mago de barba branca e manto azul bordado, com cajado de cristal, entre as setas que trocam cabeça, corpo e acessório">
     <meta property="og:image:width" content="1280">
     <meta property="og:image:height" content="800">
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
     <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/quimera.jpg">
-    <meta name="twitter:image:alt" content="Personagem 3D no palco ao lado de um painel com miniaturas de cabeças, corpos e acessórios">
+    <meta name="twitter:image:alt" content="Mago de barba branca e manto azul bordado, com cajado de cristal, entre as setas que trocam cabeça, corpo e acessório">
 
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
     <meta property="og:url" content="https://diogopaulino.com.br/labs/quimera/">
     <meta property="og:title" content="Quimera — misture cabeças, corpos e acessórios | Diogo Paulino">
     <meta property="og:description"
-        content="Misture cabeça, corpo e acessório de 14 personagens 3D com um toque por peça e fotografe sua criação.">
+        content="Troque cabeça, corpo, acessório e cor de personagens 3D realistas com um toque e baixe a foto da sua mistura.">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Quimera — misture cabeças, corpos e acessórios | Diogo Paulino">
     <meta name="twitter:description"
-        content="Misture cabeça, corpo e acessório de 14 personagens 3D com um toque por peça e fotografe sua criação.">
+        content="Troque cabeça, corpo, acessório e cor de personagens 3D realistas com um toque e baixe a foto da sua mistura.">
 
     <link rel="stylesheet" href="/assets/fonts/fraunces/font.css">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=22">
-    <link rel="stylesheet" href="style.css?v=12">
+    <link rel="stylesheet" href="style.css?v=14">
 
     <script type="importmap">
     {
@@ -58,7 +58,7 @@
           "@type": "WebApplication",
           "name": "Quimera",
           "url": "https://diogopaulino.com.br/labs/quimera/",
-          "description": "Ateliê 3D de Diogo Paulino: escolha cabeça, corpo e acessório entre 14 personagens, com um toque por peça, e guarde ou fotografe sua criação.",
+          "description": "Estúdio 3D de Diogo Paulino: troque cabeça, corpo, acessório e cor de personagens realistas com um toque e baixe a foto da sua mistura.",
           "applicationCategory": "GameApplication",
           "operatingSystem": "Any",
           "inLanguage": "pt-BR",
@@ -100,68 +100,102 @@
 
 <body>
     <main class="shell">
-        <section class="stage" aria-label="Palco">
-            <header data-lab-header data-title="Quimera" data-back-label="Labs">
-                <template data-slot="logo">
-                    <div class="app-logo">
-                        <img class="lab-mark" src="/labs/marks/quimera.svg" width="24" height="24" alt="">
-                        <span>Quimera</span>
-                    </div>
-                </template>
-                <template data-slot="actions">
-                    <button id="muteBtn" class="lab-icon-btn" type="button" aria-pressed="true" title="Som (M)" aria-label="Som">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="on" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a9 9 0 0 1 0 12"/><path class="off" d="m16 9.5 5 5m0-5-5 5"/></svg>
-                    </button>
-                </template>
-            </header>
+        <header data-lab-header data-title="Quimera" data-back-label="Labs">
+            <template data-slot="logo">
+                <div class="app-logo">
+                    <img class="lab-mark" src="/labs/marks/quimera.svg" width="24" height="24" alt="">
+                    <span>Quimera</span>
+                </div>
+            </template>
+            <template data-slot="actions">
+                <button id="muteBtn" class="lab-icon-btn" type="button" aria-pressed="true" title="Som (M)" aria-label="Som">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="on" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a9 9 0 0 1 0 12"/><path class="off" d="m16 9.5 5 5m0-5-5 5"/></svg>
+                </button>
+            </template>
+        </header>
 
-            <canvas id="scene" aria-label="Personagem 3D. Arraste para girar; toque na cabeça, no corpo ou no acessório para abrir as peças"></canvas>
+        <canvas id="scene" aria-label="Personagem 3D. Arraste para girar; toque numa parte para trocar"></canvas>
 
-            <div id="loading" class="loading" role="status">
-                <div class="loading-ring" aria-hidden="true"></div>
-                <p id="loadingText">Acendendo o palco…</p>
-                <!-- Se o WebGL falhar, sempre há uma saída. -->
-                <button id="reloadBtn" class="btn" type="button" hidden>Tentar de novo</button>
-            </div>
+        <div class="row" data-row="head" role="group" aria-label="Cabeça">
+            <button class="arrow" type="button" data-dir="-1" aria-label="Cabeça anterior"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.5 5-7 7 7 7"/></svg></button>
+            <p class="label"><span class="slot">Cabeça</span><span class="name"></span></p>
+            <button class="arrow" type="button" data-dir="1" aria-label="Próxima cabeça"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 5 7 7-7 7"/></svg></button>
+        </div>
+        <div class="row" data-row="body" role="group" aria-label="Corpo">
+            <button class="arrow" type="button" data-dir="-1" aria-label="Corpo anterior"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.5 5-7 7 7 7"/></svg></button>
+            <p class="label"><span class="slot">Corpo</span><span class="name"></span></p>
+            <button class="arrow" type="button" data-dir="1" aria-label="Próximo corpo"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 5 7 7-7 7"/></svg></button>
+        </div>
+        <div class="row" data-row="accessory" role="group" aria-label="Acessório">
+            <button class="arrow" type="button" data-dir="-1" aria-label="Acessório anterior"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.5 5-7 7 7 7"/></svg></button>
+            <p class="label"><span class="slot">Acessório</span><span class="name"></span></p>
+            <button class="arrow" type="button" data-dir="1" aria-label="Próximo acessório"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 5 7 7-7 7"/></svg></button>
+        </div>
 
-            <p id="mixTitle" class="caption" aria-live="polite"></p>
-            <p id="toast" class="toast" role="status" data-show="false"></p>
-        </section>
+        <div class="actions">
+            <button id="randomBtn" class="btn primary" type="button" title="Mistura aleatória (R)">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3.5c5.5 0 5.5 10 11 10H21M3 17h3.5c1.8 0 3-1 4-2.4M13.5 9.4C14.5 8 15.7 7 17.5 7H21"/><path d="m18 4 3 3-3 3M18 14l3 3-3 3"/></svg>
+                Surpresa
+            </button>
+            <button id="colorBtn" class="btn" type="button" title="Trocar a cor das roupas (C)">
+                <span class="swatch" aria-hidden="true"></span>
+                Cor
+            </button>
+            <button id="photoBtn" class="btn" type="button" title="Baixar foto (P)">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h4l1.8-3h6.4L17 8h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg>
+                Foto
+            </button>
+        </div>
 
-        <section class="panel" aria-label="Peças">
-            <div class="tabs" role="tablist" aria-label="Tipo de peça">
-                <button type="button" role="tab" data-tab="kit" aria-controls="tiles" id="tab-kit">Kits</button>
-                <button type="button" role="tab" data-tab="head" aria-controls="tiles" id="tab-head">Cabeça</button>
-                <button type="button" role="tab" data-tab="body" aria-controls="tiles" id="tab-body">Corpo</button>
-                <button type="button" role="tab" data-tab="accessory" aria-controls="tiles" id="tab-accessory">Acessório</button>
-                <button type="button" role="tab" data-tab="saved" aria-controls="tiles" id="tab-saved">Salvos</button>
-            </div>
-            <!-- Preenchido por main.js: uma miniatura por peça da aba aberta. -->
-            <div id="tiles" class="tiles" role="tabpanel" aria-labelledby="tab-kit"></div>
-            <div class="actions">
-                <button id="undoBtn" class="tool" type="button" title="Desfazer (U)" aria-label="Desfazer" disabled>
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
-                </button>
-                <button id="randomBtn" class="btn" type="button" title="Mistura aleatória (R)">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3.5c5.5 0 5.5 10 11 10H21M3 17h3.5c1.8 0 3-1 4-2.4M13.5 9.4C14.5 8 15.7 7 17.5 7H21"/><path d="m18 4 3 3-3 3M18 14l3 3-3 3"/></svg>
-                    <span>Surpresa</span>
-                </button>
-                <button id="saveBtn" class="tool" type="button" aria-pressed="false" title="Guardar (G)" aria-label="Guardar combinação">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20S4 15.2 4 9.400A4.4 4.4 0 0 1 12 6.900a4.4 4.4 0 0 1 8 2.500C20 15.2 12 20 12 20z"/></svg>
-                </button>
-                <button id="photoBtn" class="tool" type="button" title="Foto (P)" aria-label="Tirar foto">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h4l1.8-3h6.400L17 8h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg>
-                </button>
-                <button id="shareBtn" class="tool" type="button" title="Copiar link (L)" aria-label="Compartilhar link">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6l2-2a5.7 5.7 0 0 1 8 8l-2 2M14 18l-2 2a5.7 5.7 0 0 1-8-8l2-2M9 15l6-6"/></svg>
-                </button>
-            </div>
-            <footer data-lab-footer data-home-href="/"></footer>
-        </section>
+        <p id="mix" class="sr-only" aria-live="polite"></p>
+        <p id="toast" class="toast" role="status" data-show="false"></p>
+
+        <div id="loading" class="loading" role="status">
+            <div class="loading-ring" aria-hidden="true"></div>
+            <p id="loadingText">Preparando o estúdio…</p>
+            <!-- Se o WebGL falhar, sempre há uma saída. -->
+            <button id="reloadBtn" class="btn" type="button" hidden>Tentar de novo</button>
+        </div>
+
+        <footer data-lab-footer data-home-href="/">
+            <template data-slot="extra"><button id="creditsBtn" type="button">Créditos</button></template>
+        </footer>
     </main>
 
+    <dialog id="credits" class="credits" aria-labelledby="creditsTitle">
+        <h2 id="creditsTitle">Créditos dos modelos</h2>
+        <p>Publicados no Sketchfab com licença <a href="https://creativecommons.org/licenses/by/4.0/deed.pt-br" target="_blank" rel="noopener">CC BY 4.0</a>. Foram cortados, reposicionados, simplificados e retexturizados para se encaixarem.</p>
+        <ul>
+                <li><a href="https://sketchfab.com/3d-models/739af7000c0242d8b327d7fdf6062aaa" target="_blank" rel="noopener">Drifting Astronaut</a>, de specter</li>
+                <li><a href="https://sketchfab.com/3d-models/f95b375749d24a47be676447648aee1b" target="_blank" rel="noopener">Cosmonaut Helmet Revisited</a>, de spencerbuffum27</li>
+                <li><a href="https://sketchfab.com/3d-models/0ac619b7b276445cb69c1887dd21ede9" target="_blank" rel="noopener">Samurai</a>, de Sirapop.Satemrn</li>
+                <li><a href="https://sketchfab.com/3d-models/f35b65897cc1478198a0a08c49dea263" target="_blank" rel="noopener">Kabuto Helmet</a>, de MVala</li>
+                <li><a href="https://sketchfab.com/3d-models/160bf043b71c458984c81c717b7483c9" target="_blank" rel="noopener">Western Cowboy</a>, de stevedaman</li>
+                <li><a href="https://sketchfab.com/3d-models/2343cc4a52be4f1eaa64c995886f8273" target="_blank" rel="noopener">Heavy Knight</a>, de JakeHoughton</li>
+                <li><a href="https://sketchfab.com/3d-models/781d981c109c4cd298221a8744fe8aa1" target="_blank" rel="noopener">Doctor Plague</a>, de ParacetamolSmile</li>
+                <li><a href="https://sketchfab.com/3d-models/f9fc06b8d4044a50a09e75ec3736ac5e" target="_blank" rel="noopener">Winter Girl</a>, de jakobscheidt</li>
+                <li><a href="https://sketchfab.com/3d-models/0f9c08f0d8d94f3a9938d4d8bf423f46" target="_blank" rel="noopener">Destructible Robot</a>, de slava</li>
+                <li><a href="https://sketchfab.com/3d-models/297c2536534c4045aa0be028d10d39d4" target="_blank" rel="noopener">Viking lamellar armor</a>, de nordwar</li>
+                <li><a href="https://sketchfab.com/3d-models/60947a1819a1407685cb4332e894e585" target="_blank" rel="noopener">Bearded Man</a>, de KaitlynAndrus</li>
+                <li><a href="https://sketchfab.com/3d-models/bccbd407bf0e4b0495b352124e222300" target="_blank" rel="noopener">Hoplite</a>, de tolnaydavid</li>
+                <li><a href="https://sketchfab.com/3d-models/8179436ddc934b409efaa9abeb906e1a" target="_blank" rel="noopener">Merchant's Clothing</a>, de Red_Ilya</li>
+                <li><a href="https://sketchfab.com/3d-models/f61070945153418fa11c4abae286b292" target="_blank" rel="noopener">Medieval Spear</a>, de iedalton</li>
+                <li><a href="https://sketchfab.com/3d-models/83daad8419594199969362c5a5199235" target="_blank" rel="noopener">Santa Claus</a>, de andrettia</li>
+                <li><a href="https://sketchfab.com/3d-models/eed4ea1176ec4a79a849bdec217b8e33" target="_blank" rel="noopener">Wizard_Table_Hat</a>, de necaneca</li>
+                <li><a href="https://sketchfab.com/3d-models/a2a64ad5132e41ae9a531fcd116230c0" target="_blank" rel="noopener">Old Man Clem Head with Blendshapes</a>, de skullvez</li>
+                <li><a href="https://sketchfab.com/3d-models/873f596fb3cc44998cb75a3dce60181f" target="_blank" rel="noopener">Wizard Staff</a>, de toytrovert</li>
+                <li><a href="https://sketchfab.com/3d-models/5dacf3bcbf354273a5d2848cddc42b3c" target="_blank" rel="noopener">Royal Navy Shipboy</a>, de JanPohl</li>
+                <li><a href="https://sketchfab.com/3d-models/d3cfc74714a74262859cb78fb7e58fde" target="_blank" rel="noopener">British 1803 Slot Hilt Infantry Sabre</a>, de leeeck</li>
+                <li><a href="https://sketchfab.com/3d-models/18f7a112667642639a9b8d1ddd8dcdd6" target="_blank" rel="noopener">Assassin</a>, de anathlyst</li>
+                <li><a href="https://sketchfab.com/3d-models/0572147dddeb40e7911e0f081e6257b8" target="_blank" rel="noopener">Ninja</a>, de vmrebenok</li>
+                <li><a href="https://sketchfab.com/3d-models/5dcc07e2b98548a29e2ffebdbc7994b3" target="_blank" rel="noopener">Ninja Sword (Updated)</a>, de thirdimensionalguy</li>
+        </ul>
+        <p>Cabeça de touro, madeira do cajado e demais acessórios: <a href="https://polyhaven.com/" target="_blank" rel="noopener">Poly Haven</a>, domínio público (CC0).</p>
+        <form method="dialog"><button class="btn" autofocus>Fechar</button></form>
+    </dialog>
+
     <script src="/labs/shared.js?v=22" defer></script>
-    <script type="module" src="./src/main.js?v=87"></script>
+    <script type="module" src="./src/main.js?v=89"></script>
 </body>
 
 </html>

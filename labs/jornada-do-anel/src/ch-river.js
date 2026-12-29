@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import { fbm2, ridged2, seeded, smoothstep } from '../../shared/gfx/core.js';
 import { createCourse, createTerrain, createWater, createForest, scatter } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, addAmbient, lightShaft, makePage, own } from './world.js?v=36';
-import { Batch, trs, turned } from './build.js?v=35';
+import { ChapterWorld, addAmbient, lightShaft, makePage, own } from './world.js?v=41';
+import { Batch, trs, turned } from './build.js?v=41';
 
 const END = 210;
 const LIMIT = 5.5;
@@ -171,6 +171,9 @@ export function buildRiver(ctx) {
     const berth = world.addInteract({ x: 0, z: END, id: 'harbor', r: 1.6, name: 'Porto', kind: 'goal', label: 'Desembarcar', done: true });
     world.goal = berth.id;
     world.goalItem = berth;
+    // As centelhas desenham a passagem livre entre cada grupo de rochas.
+    world.route = [[0, 6], [-3, 22], [.5, 40], [3, 59], [-3, 78], [2, 91], [-3, 114], [-1, 132], [3, 151], [-3, 167], [3, 185], [0, 198]].map(p => [...p, .75]);
+    world.routeOptions = { step: 5, sway: 0, pull: 3 };
     makePage(world, 3.4, 100, 'river-page');
     world.page.r = 1.85;
     const syncBoat = canoe(world);

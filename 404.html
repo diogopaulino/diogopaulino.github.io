@@ -35,6 +35,8 @@
     (function () {
       const antigo = location.pathname.match(/^\/labs\/(tetris|snake)(\/|$)/);
       if (antigo) location.replace('/labs/game-boy/?cartucho=' + antigo[1]);
+      // O lab de idiomas mudou de nome: o link antigo segue para o novo, no mesmo idioma.
+      if (/^\/labs\/english-duo(\/|$)/.test(location.pathname)) location.replace('/labs/duo-lang/' + location.hash);
       // Orbis, Gravity e Helios viraram o Universo.
       if (/^\/labs\/(helios|orbis|gravity)(\/|$)/.test(location.pathname)) location.replace('/labs/universo/' + location.hash);
     })();

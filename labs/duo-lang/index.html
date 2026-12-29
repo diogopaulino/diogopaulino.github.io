@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#ffffff" data-theme-color-light="#ffffff" data-theme-color-dark="#101b23">
+    <title>Duo Lang — do primeiro oi à negociação, em 5 idiomas | Diogo Paulino</title>
+    <meta name="description" content="Curso gratuito de inglês, espanhol, italiano, francês e alemão em três níveis de verdade: aulas com regra e prática, revisão no tempo certo, provas e uma história para usar o que aprendeu.">
+    <link rel="canonical" href="https://diogopaulino.com.br/labs/duo-lang/">
+    <meta name="author" content="Diogo Paulino">
+    <meta name="robots" content="index, follow">
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/labs/marks/duo-lang.svg">
+    <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/duo-lang.jpg">
+    <meta property="og:image:alt" content="Toco, um passarinho azul de lenço vermelho, num vagão de trem com um caderno vermelho, a escolha do nível e os cartões dos idiomas">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="800">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:locale" content="pt_BR">
+    <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/duo-lang.jpg">
+    <meta name="twitter:image:alt" content="Toco, um passarinho azul de lenço vermelho, num vagão de trem com um caderno vermelho, a escolha do nível e os cartões dos idiomas">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Diogo Paulino · Labs">
+    <meta property="og:url" content="https://diogopaulino.com.br/labs/duo-lang/">
+    <meta property="og:title" content="Duo Lang — do primeiro oi à negociação, em 5 idiomas | Diogo Paulino">
+    <meta property="og:description" content="Curso gratuito de inglês, espanhol, italiano, francês e alemão em três níveis de verdade: aulas com regra e prática, revisão no tempo certo, provas e uma história para usar o que aprendeu.">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Duo Lang — do primeiro oi à negociação, em 5 idiomas | Diogo Paulino">
+    <meta name="twitter:description" content="Curso gratuito de inglês, espanhol, italiano, francês e alemão em três níveis de verdade: aulas com regra e prática, revisão no tempo certo, provas e uma história para usar o que aprendeu.">
+    <link rel="stylesheet" href="/assets/css/tokens.css">
+    <link rel="stylesheet" href="/labs/shared.css?v=22">
+    <link rel="stylesheet" href="/assets/fonts/nunito/font.css">
+    <link rel="stylesheet" href="style.css?v=17">
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebApplication",
+          "name": "Duo Lang",
+          "url": "https://diogopaulino.com.br/labs/duo-lang/",
+          "description": "Curso gratuito de inglês, espanhol, italiano, francês e alemão em três níveis de verdade: aulas com regra e prática, revisão no tempo certo, provas e uma história para usar o que aprendeu.",
+          "applicationCategory": "EducationalApplication",
+          "operatingSystem": "Any",
+          "inLanguage": "pt-BR",
+          "isAccessibleForFree": true,
+          "author": {
+            "@type": "Person",
+            "name": "Diogo Paulino",
+            "url": "https://diogopaulino.com.br/"
+          },
+          "image": "https://diogopaulino.com.br/labs/previews/full/duo-lang.jpg"
+        },
+        {
+          "@type": "BreadcrumbList",
+          "itemListElement": [
+            {
+              "@type": "ListItem",
+              "position": 1,
+              "name": "Diogo Paulino",
+              "item": "https://diogopaulino.com.br/"
+            },
+            {
+              "@type": "ListItem",
+              "position": 2,
+              "name": "Labs",
+              "item": "https://diogopaulino.com.br/labs/"
+            },
+            {
+              "@type": "ListItem",
+              "position": 3,
+              "name": "Duo Lang",
+              "item": "https://diogopaulino.com.br/labs/duo-lang/"
+            }
+          ]
+        }
+      ]
+    }
+    </script>
+</head>
+
+<body data-screen="home">
+    <div class="container">
+        <header data-lab-header data-fullscreen data-title="Duo Lang">
+            <template data-slot="logo">
+                <div class="app-logo"><img src="/labs/marks/duo-lang.svg" width="34" height="34" alt=""><span>Duo Lang</span></div>
+            </template>
+            <template data-slot="actions">
+                <button class="lab-icon-btn" id="trophies" type="button" aria-label="Conquistas" title="Conquistas"></button>
+                <button class="lab-icon-btn" id="sound" type="button" aria-label="Som" title="Som" aria-pressed="true"></button>
+            </template>
+        </header>
+
+        <main class="duo">
+            <section id="home" class="home" aria-labelledby="home-title">
+                <div class="hero">
+                    <div class="hero-scene" id="hero"></div>
+                    <button type="button" class="hero-toco" id="hero-toco" aria-label="Cumprimentar o Toco"><span></span><i class="hero-say" id="hero-say" aria-hidden="true"></i></button>
+                    <div class="hero-text">
+                        <h2 id="home-title">Do primeiro oi à conversa de verdade</h2>
+                        <p id="home-lead">Aulas curtas, revisão na hora certa e a história de um caderno perdido para usar tudo o que aprender.</p>
+                        <button type="button" id="practice-again" class="btn" hidden></button>
+                        <div class="daily" id="daily" hidden></div>
+                    </div>
+                </div>
+                <div class="start">
+                    <h3 class="question" id="level-title" aria-live="polite"></h3>
+                    <div class="levels" id="levels" role="group" aria-labelledby="level-title"></div>
+                    <h3 class="question" id="cards-title"></h3>
+                    <div class="cards" id="cards" role="group" aria-labelledby="cards-title"></div>
+                </div>
+            </section>
+
+            <section id="trail" class="trail" aria-label="Trilha do idioma" hidden>
+                <aside class="ticket" id="ticket"></aside>
+                <div class="course">
+                    <div class="level-tabs" id="level-tabs" role="group" aria-label="Nível"></div>
+                    <div class="path" id="path"></div>
+                </div>
+            </section>
+
+            <section id="lesson" class="play" aria-label="Lição" hidden>
+                <div class="play-bar">
+                    <button type="button" class="round quit" aria-label="Sair da lição"></button>
+                    <div class="bar" id="progress" role="progressbar" aria-label="Progresso da lição" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+                    <span class="combo" id="combo" role="img" hidden></span>
+                    <span class="hearts" id="hearts" role="img" aria-label="5 vidas"></span>
+                    <button type="button" class="round" id="hint" aria-label="Ver a dica" title="Dica" hidden></button>
+                </div>
+                <h2 class="ask" id="tag"></h2>
+                <div class="stage" id="stage">
+                    <div class="stage-toco"></div>
+                    <div class="bubble">
+                        <div class="prompt" id="prompt"></div>
+                        <div class="bubble-tools" id="tools"></div>
+                    </div>
+                </div>
+                <div class="answers" id="answers"></div>
+                <div class="dock" id="dock">
+                    <button type="button" class="btn ghost" id="skip" hidden></button>
+                    <button type="button" class="btn" id="check" hidden>Verificar</button>
+                </div>
+                <div class="sheet" id="feedback" role="status" hidden>
+                    <div class="sheet-in">
+                        <span class="sheet-icon"></span>
+                        <div class="sheet-text">
+                            <strong id="feedback-title"></strong>
+                            <p id="feedback-message"></p>
+                            <p id="feedback-example"></p>
+                        </div>
+                        <button type="button" class="btn" id="next">Continuar</button>
+                    </div>
+                </div>
+            </section>
+
+            <section id="story" class="play story" aria-label="História" hidden>
+                <div class="play-bar">
+                    <button type="button" class="round quit" aria-label="Sair da história"></button>
+                    <div class="bar" role="progressbar" aria-label="Progresso do capítulo" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+                </div>
+                <div class="story-scene"></div>
+                <div class="story-panel" aria-live="polite"></div>
+            </section>
+
+            <section id="burst" class="play burst" aria-label="Estouro" hidden>
+                <div class="play-bar">
+                    <button type="button" class="round quit" aria-label="Sair do jogo"></button>
+                    <div class="bar timer" role="timer" aria-label="Tempo restante"><i></i></div>
+                    <span class="score" id="burst-score">0</span>
+                </div>
+                <div class="burst-ask" id="burst-ask" aria-live="polite"></div>
+                <div class="burst-field" id="burst-field"></div>
+            </section>
+
+            <section id="result" class="result" aria-label="Resultado" hidden></section>
+        </main>
+
+        <footer data-lab-footer data-home-href="/"></footer>
+    </div>
+
+    <dialog id="leave" class="modal small" aria-labelledby="leave-title">
+        <div class="modal-toco"></div>
+        <h2 id="leave-title">Já vai?</h2>
+        <p>O que você acertou fica salvo, mas este passo só conta se você terminar.</p>
+        <button type="button" class="btn" data-stay>Continuar aqui</button>
+        <button type="button" class="btn ghost" data-leave>Sair</button>
+    </dialog>
+
+    <dialog id="tune" class="modal" aria-labelledby="tune-title">
+        <div class="modal-top">
+            <h2 id="tune-title"></h2>
+            <button type="button" class="round" data-close aria-label="Fechar"></button>
+        </div>
+        <div class="tune" id="tune-body"></div>
+    </dialog>
+
+    <dialog id="tip" class="modal" aria-labelledby="tip-title">
+        <div class="modal-top">
+            <h2 id="tip-title"></h2>
+            <button type="button" class="round" data-close aria-label="Fechar"></button>
+        </div>
+        <div class="tip-body" id="tip-body"></div>
+    </dialog>
+
+    <dialog id="achievements" class="modal" aria-labelledby="achievements-title">
+        <div class="modal-top">
+            <h2 id="achievements-title">Conquistas</h2>
+            <button type="button" class="round" data-close aria-label="Fechar"></button>
+        </div>
+        <div class="badges" id="badges"></div>
+    </dialog>
+
+    <div id="toasts" class="toasts" role="status"></div>
+    <script src="/labs/shared.js?v=22" defer></script>
+    <script type="module" src="app.js?v=18"></script>
+</body>
+
+</html>

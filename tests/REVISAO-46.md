@@ -366,7 +366,7 @@ Caderno pausa o jogo e registra os preparativos. Teclado numérico de toque acom
 |---|---|
 | [![Ravi 1·2·3 antes](../.github/comparativos/revisao-46/ravi-123-antes.webp)](../.github/comparativos/revisao-46/ravi-123-antes.webp) | [![Ravi 1·2·3 depois](../.github/comparativos/revisao-46/ravi-123-depois.webp)](../.github/comparativos/revisao-46/ravi-123-depois.webp) |
 
-### [Talk](../labs/english-duo/)
+### [Talk](../labs/duo-lang/)
 
 Oito cartões-postais vetoriais originais com paisagens e arquitetura nos cartões de idioma e no cabeçalho das lições.
 
