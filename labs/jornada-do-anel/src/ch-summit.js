@@ -7,10 +7,10 @@
 import * as THREE from 'three';
 import { fbm2, smoothstep, lerp } from '../../shared/gfx/core.js';
 import { createCourse, createTerrain, createGrass, createForest, createWater, createPath, scatter, scatterModel } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, own, makePage, lightShaft, addAmbient } from './world.js?v=36';
-import { Batch, trs, block, turned, column, arch, addStoneSeat, TAU } from './build.js?v=35';
-import { highlands } from './ch-shire.js?v=36';
-import { makeGardener, Extra } from './actors.js?v=35';
+import { ChapterWorld, own, makePage, lightShaft, addAmbient } from './world.js?v=41';
+import { Batch, trs, block, turned, column, arch, addStoneSeat, TAU } from './build.js?v=41';
+import { highlands } from './ch-shire.js?v=41';
+import { makeGardener, Extra } from './actors.js?v=41';
 
 export function buildSummit(ctx) {
     const world = new ChapterWorld(ctx);
@@ -148,6 +148,8 @@ export function buildSummit(ctx) {
         velocitySpread: new THREE.Vector3(0.8, 0.3, 0.8), turbulence: 1.6, size: [0.12, 0.1], color: 0xc8742a, opacity: 0.95, stretch: 0.6
     }, { y: 3 });
 
+    world.route = [[7, 39], [13, 26], [12, 13], [5, 6], [1, 3.4]];
+    world.routeOptions = { step: 3, sway: 0.4 };
     makePage(world, -5.5, 0.5, 'summit-page');
     return world;
 }

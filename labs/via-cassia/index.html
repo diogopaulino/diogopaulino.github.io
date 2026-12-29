@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="pt-br" data-theme="dark">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#17120b">
+    <title>Via Cássia — caminhada 3D pela Toscana romana | Diogo Paulino</title>
+    <meta name="description" content="Caminhe pela Etrúria romana com Aulo Vétio, gladiador liberto a caminho de Clúsio: trigal, ciprestes, papoulas, olival e a calçada de basalto, em 3D no navegador.">
+    <link rel="canonical" href="https://diogopaulino.com.br/labs/via-cassia/">
+    <meta name="author" content="Diogo Paulino">
+    <meta name="robots" content="index, follow">
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/labs/marks/via-cassia.svg">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Diogo Paulino · Labs">
+    <meta property="og:url" content="https://diogopaulino.com.br/labs/via-cassia/">
+    <meta property="og:title" content="Via Cássia — caminhada 3D pela Toscana romana | Diogo Paulino">
+    <meta property="og:description" content="Caminhe pela Etrúria romana com Aulo Vétio, gladiador liberto a caminho de Clúsio: trigal, ciprestes, papoulas, olival e a calçada de basalto, em 3D no navegador.">
+    <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/via-cassia.jpg">
+    <meta property="og:image:alt" content="Aulo Vétio de manto índigo na calçada romana, entre ciprestes e trigo ao entardecer">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="800">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:locale" content="pt_BR">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Via Cássia — caminhada 3D pela Toscana romana | Diogo Paulino">
+    <meta name="twitter:description" content="Caminhe pela Etrúria romana com Aulo Vétio, gladiador liberto a caminho de Clúsio: trigal, ciprestes, papoulas, olival e a calçada de basalto, em 3D no navegador.">
+    <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/via-cassia.jpg">
+    <meta name="twitter:image:alt" content="Aulo Vétio de manto índigo na calçada romana, entre ciprestes e trigo ao entardecer">
+
+    <link rel="stylesheet" href="/assets/fonts/cinzel/font.css">
+    <link rel="stylesheet" href="/assets/fonts/barlow/font.css">
+    <link rel="stylesheet" href="/assets/css/tokens.css">
+    <link rel="stylesheet" href="/labs/shared.css?v=22">
+    <link rel="stylesheet" href="style.css?v=1">
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "/labs/shared/vendor/three-0.185.1/build/three.module.min.js",
+            "three/addons/": "/labs/shared/vendor/three-0.185.1/examples/jsm/"
+        }
+    }
+    </script>
+    <link rel="modulepreload" href="/labs/shared/vendor/three-0.185.1/build/three.module.min.js">
+    <link rel="modulepreload" href="/labs/shared/vendor/three-0.185.1/build/three.core.min.js">
+    <link rel="preload" href="assets/aulo.glb?v=1" as="fetch" crossorigin>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebApplication",
+          "name": "Via Cássia",
+          "url": "https://diogopaulino.com.br/labs/via-cassia/",
+          "description": "Caminhe pela Etrúria romana com Aulo Vétio, gladiador liberto a caminho de Clúsio: trigal, ciprestes, papoulas, olival e a calçada de basalto, em 3D no navegador.",
+          "applicationCategory": "EducationalApplication",
+          "operatingSystem": "Any",
+          "inLanguage": "pt-BR",
+          "isAccessibleForFree": true,
+          "author": {
+            "@type": "Person",
+            "name": "Diogo Paulino",
+            "url": "https://diogopaulino.com.br/"
+          },
+          "image": "https://diogopaulino.com.br/labs/previews/full/via-cassia.jpg"
+        },
+        {
+          "@type": "BreadcrumbList",
+          "itemListElement": [
+            { "@type": "ListItem", "position": 1, "name": "Início", "item": "https://diogopaulino.com.br/" },
+            { "@type": "ListItem", "position": 2, "name": "Labs", "item": "https://diogopaulino.com.br/labs/" },
+            { "@type": "ListItem", "position": 3, "name": "Via Cássia", "item": "https://diogopaulino.com.br/labs/via-cassia/" }
+          ]
+        }
+      ]
+    }
+    </script>
+</head>
+
+<body>
+    <main id="app">
+        <header class="topo" data-lab-header data-fullscreen data-title="Via Cássia" data-back-label="Labs"></header>
+
+        <canvas id="palco" tabindex="0" aria-label="Cena 3D. Aulo caminha pela estrada romana. Arraste para girar a câmera; use WASD ou as setas para guiar."></canvas>
+
+        <section id="abertura" aria-labelledby="titulo">
+            <h2 id="titulo">Aulo ganhou a liberdade.<br>Agora vai a pé.</h2>
+            <p>Gladiador etrusco, liberto depois de onze anos de arena, ele segue pela Via Cássia até Clúsio, onde quer aprender a fundir bronze.</p>
+            <button id="comeca" class="primario" type="button" disabled>Pegar a estrada</button>
+            <p class="ajuda ajuda-teclado"><kbd>WASD</kbd> guia <kbd>Shift</kbd> apressa <kbd>Espaço</kbd> para <kbd>C</kbd> cinema <kbd>F</kbd> foto</p>
+            <p class="ajuda ajuda-toque">Ele anda sozinho. Arraste a tela para olhar em volta e use a alavanca para guiar.</p>
+        </section>
+
+        <article id="cartao" aria-live="polite" hidden>
+            <h2 id="nome"></h2>
+            <p id="texto"></p>
+            <button id="segue" type="button">Seguir</button>
+        </article>
+
+        <div id="alavanca" aria-hidden="true"><i id="manche"></i></div>
+
+        <div id="barra" role="group" aria-label="Controles">
+            <button id="marcha" type="button" aria-pressed="true"><span>Parar</span></button>
+            <button id="cinema" type="button" aria-pressed="false">Cinema</button>
+            <label id="dia"><span class="sr-only">Hora do dia</span><input id="hora" type="range" min="7" max="18.4" step="0.05" value="16.9"><output id="horaValor" for="hora">16h50</output></label>
+            <button id="som" class="icone" type="button" aria-pressed="false" aria-label="Ligar o som"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="ondas" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path class="corte" d="M16 9.5l5 5m0-5l-5 5"/></svg></button>
+            <button id="foto" class="icone" type="button" aria-label="Salvar foto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8h4l1.6-2.5h5.8L16.5 8h4v11h-17z"/><circle cx="12" cy="13.2" r="3.4"/></svg></button>
+        </div>
+        <div id="trilha" aria-hidden="true"><b id="feito"></b></div>
+        <span id="metros" aria-hidden="true">0 m</span>
+
+        <p id="aviso" role="status" hidden></p>
+        <div id="veu" role="status" aria-label="Carregando a estrada"><span><i id="veuBarra"></i></span></div>
+        <div id="erro" role="alert" hidden>
+            <h2>A cena 3D não abriu</h2>
+            <p>Recarregue a página. Se continuar, confira se a aceleração de hardware do navegador está ligada.</p>
+            <a class="primario" href="/labs/via-cassia/">Tentar de novo</a>
+        </div>
+        <noscript><p class="semjs">Ative o JavaScript para caminhar pela Via Cássia.</p></noscript>
+        <footer class="rodape" data-lab-footer data-home-href="/"></footer>
+    </main>
+
+    <script src="/labs/shared.js?v=22" defer></script>
+    <script type="module" src="src/main.js?v=1"></script>
+</body>
+
+</html>

@@ -1,5 +1,5 @@
 /**
- * III — A Fuga. Floresta à noite com névoa rasteira; a estrada serpenteia até o
+ * II — A Fuga. Floresta à noite com névoa rasteira; a estrada serpenteia até o
  * vau do rio enquanto três cavaleiros sombrios patrulham montados.
  *
  * Furtividade (ver actors.js): troncos e rochas cortam a linha de visão; correr
@@ -9,9 +9,9 @@
 import * as THREE from 'three';
 import { fbm2, smoothstep, lerp } from '../../shared/gfx/core.js';
 import { createCourse, createTerrain, createGrass, createForest, createWater, createPath, scatter, scatterModel } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, own, makePage, halo, lightShaft, addAmbient } from './world.js?v=36';
-import { Batch, trs, turned } from './build.js?v=35';
-import { makeDarkRider, makeBlackHorse, mount, Rider, makeElf, Extra, createCreature } from './actors.js?v=35';
+import { ChapterWorld, own, makePage, halo, lightShaft, addAmbient } from './world.js?v=41';
+import { Batch, trs, turned } from './build.js?v=41';
+import { makeDarkRider, makeBlackHorse, mount, Rider, makeElf, Extra, createCreature } from './actors.js?v=41';
 
 export function buildForest(ctx) {
     const world = new ChapterWorld(ctx);
@@ -19,8 +19,8 @@ export function buildForest(ctx) {
     const q = world.q;
     world.bounds = { minX: -24, maxX: 24, minZ: -6, maxZ: 127 };
     world.spawn = { x: 0, z: 2, yaw: 0 };
-    world.overview.set(7, 6, -12);
-    world.overviewLook.set(0, 1.5, 14);
+    world.overview.set(1.2, 3.6, -26);
+    world.overviewLook.set(0, 1.5, 16);
     world.gear = { drawn: true, lantern: true };
 
     const road = createCourse([[0, -30], [0, 4], [3, 24], [-4, 44], [4, 66], [-3, 88], [2, 108], [0, 122], [0, 150]], { width: 3 });
@@ -84,6 +84,23 @@ export function buildForest(ctx) {
         scatterModel({ terrain, preset: 'tocos', count: Math.round(12 * q.props), seed: 6, area, keepOff: [road], margin: 2 }).then(add),
         scatterModel({ terrain, preset: 'arbustos', count: Math.round(60 * q.props), seed: 8, area, keepOff: [road], margin: 2 }).then(add)
     );
+
+    // ---------- moitas ----------
+    // Dentro delas os cavaleiros não veem, não ouvem e não alcançam o portador.
+    world.hides = [[-1.6, 27], [2.2, 52], [-3.4, 73], [2.6, 95]].map(([x, z]) => ({ x, z, r: 1.7 }));
+    world.hides.forEach(({ x, z }, i) => {
+        world.pending.push(scatterModel({
+            terrain, preset: 'arbustos', count: 9, minDist: 0.7, seed: 40 + i, area: { x, z, radius: 1.5 }, slopeMax: 1, layerMax: 1.1, dry: false
+        }).then(add));
+        const y = terrain.heightAt(x, z);
+        const glow = halo(0x7fd0ff, 3.4, 0.34);
+        glow.position.set(x, y + 0.9, z);
+        const shaft = lightShaft(5, 1.6, 0x7fd0ff);
+        shaft.position.set(x, y, z);
+        world.group.add(glow, shaft);
+        world.disposers.push(() => { glow.material.dispose(); shaft.material.dispose(); });
+        world.updateFns.push((t) => { shaft.material.uniforms.uOpacity.value = 0.14 + 0.04 * Math.sin(t * 2 + i); });
+    });
 
     // ---------- cavaleiros ----------
     const spawns = [
@@ -169,6 +186,8 @@ export function buildForest(ctx) {
         velocitySpread: new THREE.Vector3(0.2, 0.02, 0.2), turbulence: 1.5, size: [5, 9], color: 0x6a7c98, opacity: 0.09
     }, { y: 0.6 });
 
+    world.route = [[0, 4], [3, 24], [-4, 44], [4, 66], [-3, 88], [2, 108], [0, 120]];
+    world.routeOptions = { step: 5 };
     makePage(world, -8, 20, 'forest-page');
     return world;
 }

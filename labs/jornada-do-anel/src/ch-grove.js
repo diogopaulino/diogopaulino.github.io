@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import { fbm2, lerp, seeded, smoothstep } from '../../shared/gfx/core.js';
 import { createForest, createTerrain, createWater, scatter } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, addAmbient, halo, lightShaft, makePage, own } from './world.js?v=36';
-import { Batch, trs, turned } from './build.js?v=35';
+import { ChapterWorld, addAmbient, halo, lightShaft, makePage, own } from './world.js?v=41';
+import { Batch, trs, turned } from './build.js?v=41';
 
 const stops = [[0, 0], [-5, 17], [4, 34], [-5, 51], [3, 68], [0, 86]];
 const HALF = 1.92;
@@ -81,7 +81,7 @@ export function buildGrove(ctx) {
     const { tier, stage } = ctx;
     world.bounds = { minX: -10, maxX: 10, minZ: -2.1, maxZ: 88.1 };
     world.spawn = { x: 0, z: 0, yaw: 0 };
-    world.overview.set(6, 6, -12);
+    world.overview.set(3, 3.4, -18.5);
     world.overviewLook.set(-3, 5, 17);
 
     const terrain = createTerrain({
@@ -178,6 +178,9 @@ export function buildGrove(ctx) {
             objective: goal.done ? 'Siga a próxima luz · ' + index + '/4' : 'Embarque no cais iluminado.'
         };
     };
+    world.route = [];
+    for (let z = 1; z < 84; z += 3) world.route.push([center(z), z]);
+    world.routeOptions = { sway: 0.6 };
     makePage(world, 6.55, 34, 'grove-page');
     return world;
 }

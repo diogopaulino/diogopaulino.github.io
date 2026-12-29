@@ -105,6 +105,6 @@ for i in range(36):
 finish("Alidade", [brass, gold, opal])
 
 bpy.ops.export_scene.gltf(
-    filepath=str(Path(__file__).resolve().parents[2] / "labs/quimera/assets/astrolabio.glb"),
+    filepath=str(Path(__file__).resolve().parents[2] / "labs/castelo-estelar/astrolabio.glb"),
     export_format="GLB", export_texcoords=False, export_animations=False,
 )
