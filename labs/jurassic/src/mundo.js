@@ -56,6 +56,7 @@ export class Mundo {
         this.vigia(dt); an.update(dt);
         if (!this.solta && this.onde === 'cabeca' && !palco.voo) { const p = this.ponto('cabeca'), t = palco.orbita.target.clone(); palco.acompanha(p.sub(t).multiplyScalar(1 - Math.exp(-3 * dt))); }
         this.mar?.quadro(dt, palco.cam, an.g.position, this.L * .8); this.cen?.segue(an.g.position.x, an.g.position.z, palco.cam);
+        this.cen?.foca(palco.cam.position.distanceTo(palco.orbita.target), this.L * .0105);
     }
 
     /** O animal nota a câmera quando ela chega perto, dentro do que o pescoço alcança. */

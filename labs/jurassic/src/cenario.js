@@ -19,18 +19,41 @@ export const CENAS = {
     campo: { nome: 'Campo com árvores', fi: 1.12, teta: 3.774, sol: 4.0, luz: 1.8, raio: 1.8, sombra: .68, corSol: 0xffe7c4 },
 };
 
-const vs = `varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`;
-const fs = `uniform sampler2D mapa; uniform float giro, ganho, nevoa; uniform vec3 corNevoa; varying vec3 vD;
-void main(){
+const vs = `varying vec3 vD, vL; void main(){ vD = position; vec4 v = modelViewMatrix * vec4(position, 1.); vL = v.xyz; gl_Position = projectionMatrix * v; }`;
+const corpo = `uniform sampler2D mapa; uniform float giro, ganho, nevoa, foco, lente, focal; uniform vec3 corNevoa; varying vec3 vD, vL;
+/** Raio do borrão em pixels: cresce com |1/foco - 1/distância|, como numa lente real. */
+float raio(){ return min(lente * abs(1. / foco - 1. / max(length(vL), .5)) * focal, 80.); }
+vec3 foto(){
     vec3 d = normalize(vD);
-    float a = atan(d.z, d.x) / 6.28318530718 + .5 + giro;
-    vec2 uv = vec2(a, acos(clamp(d.y, -1., 1.)) / 3.14159265359);
-    vec2 dx = dFdx(uv), dy = dFdy(uv);
+    vec2 uv = vec2(atan(d.z, d.x) / 6.28318530718 + .5 + giro, acos(clamp(d.y, -1., 1.)) / 3.14159265359), dx = dFdx(uv), dy = dFdy(uv);
     dx.x -= floor(dx.x + .5); dy.x -= floor(dy.x + .5);
-    vec3 c = textureGrad(mapa, vec2(fract(uv.x), uv.y), dx, dy).rgb * ganho;
-    c = mix(c, corNevoa, nevoa);
+    return mix(textureGrad(mapa, vec2(fract(uv.x), uv.y), dx, dy).rgb * ganho, corNevoa, nevoa);
+}`;
+const fs = `${corpo}
+uniform sampler2D borrada; uniform vec2 tela;
+void main(){
+    float k = smoothstep(1., 3.2, raio());
+    vec3 c = k < 1. ? foto() : vec3(0.);
+    if (k > 0.) {
+        vec2 p = gl_FragCoord.xy / tela, e = 2. / tela; vec3 b = texture2D(borrada, p).rgb * .25;
+        for (int i = 0; i < 4; i++) { float t = float(i) * 1.5708 + .46; b += (texture2D(borrada, p + vec2(cos(t), sin(t)) * e * 1.1).rgb + texture2D(borrada, p + vec2(cos(t + .8), sin(t + .8)) * e * 2.1).rgb * .5) * .125; }
+        c = mix(c, b, k);
+    }
     gl_FragColor = vec4(c, 1.);
     #include <colorspace_fragment>
+}`;
+const fsFundo = `${corpo}
+void main(){ gl_FragColor = vec4(foto(), raio()); }`;
+/** Junta o disco de confusão em meia resolução; ponto nítido não vaza para o fundo e luz forte vira bokeh. */
+const fsDisco = `uniform sampler2D fundo; uniform vec2 px; varying vec2 vU;
+void main(){
+    vec4 c0 = texture2D(fundo, vU); float r = c0.a, soma = 1.; vec3 c = c0.rgb;
+    float g = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) * 6.2831853;
+    for (int i = 0; i < AMOSTRAS; i++) {
+        float q = sqrt((float(i) + .5) / float(AMOSTRAS)) * r, t = float(i) * 2.39996323 + g; vec4 a = texture2D(fundo, vU + vec2(cos(t), sin(t)) * q * px);
+        float w = smoothstep(q - 2., q + 1., a.a + 1.) * (1. + 3. * smoothstep(.7, 1.1, max(a.r, max(a.g, a.b)))); c += a.rgb * w; soma += w;
+    }
+    gl_FragColor = vec4(c / soma, 1.);
 }`;
 
 export class Cenario {
@@ -44,10 +67,14 @@ export class Cenario {
         this.sol.shadow.bias = -.0006;
         this.sol.shadow.normalBias = .03;
         this.g.add(this.sol, this.sol.target);
-        this.mat = new THREE.ShaderMaterial({
-            vertexShader: vs, fragmentShader: fs, side: THREE.BackSide, depthWrite: false, toneMapped: false,
-            uniforms: { mapa: { value: null }, giro: { value: 0 }, ganho: { value: 1 }, nevoa: { value: 0 }, corNevoa: { value: new THREE.Color() } },
-        });
+        const u = this.u = { mapa: { value: null }, giro: { value: 0 }, ganho: { value: 1 }, nevoa: { value: 0 }, corNevoa: { value: new THREE.Color() }, foco: { value: 10 }, lente: { value: 0 }, focal: { value: 1 }, borrada: { value: null }, tela: { value: new THREE.Vector2(1, 1) } };
+        const base = { vertexShader: vs, side: THREE.BackSide, depthWrite: false, toneMapped: false, uniforms: u };
+        this.mat = new THREE.ShaderMaterial({ ...base, fragmentShader: fs });
+        this.matFundo = new THREE.ShaderMaterial({ ...base, fragmentShader: fsFundo });
+        const alvo = () => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
+        this.fundo = alvo(); this.disco = alvo(); u.borrada.value = this.disco.texture;
+        this.passe = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: fsDisco, depthTest: false, depthWrite: false, toneMapped: false, defines: { AMOSTRAS: nivel.leve ? 14 : 28 }, uniforms: { fundo: { value: this.fundo.texture }, px: { value: new THREE.Vector2() } } }));
+        this.passe.frustumCulled = false; this.cenaDisco = new THREE.Scene().add(this.passe); this.cenaFundo = new THREE.Scene();
         this.chao = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: .6, depthWrite: false }));
         this.chao.receiveShadow = true;
         this.chao.renderOrder = 1;
@@ -72,10 +99,13 @@ export class Cenario {
                 p.setXYZ(i, p.getX(i) * f, y * f, p.getZ(i) * f);
             }
         }
+        geo.addEventListener('dispose', () => { this.fundo.dispose(); this.disco.dispose(); });
         this.domo = new THREE.Mesh(geo, this.mat);
         this.domo.position.y = livre ? 0 : h; this.chao.visible = !livre;
         this.domo.frustumCulled = false;
         this.domo.renderOrder = -1;
+        this.domo.onBeforeRender = (rd, _, cam) => this.desfoca(rd, cam);
+        this.copia = new THREE.Mesh(geo, this.matFundo); this.copia.frustumCulled = false; this.copia.matrixAutoUpdate = false; this.cenaFundo.clear(); this.cenaFundo.add(this.copia);
         this.g.add(this.domo);
         this.scene.environment = env;
         this.scene.environmentIntensity = c.luz;
@@ -106,6 +136,21 @@ export class Cenario {
 
     /** Gira o mundo em volta de quem voa: a curva aparece na paisagem. */
     vira(a) { this.giro += a; this.aponta(); }
+
+    /** @param d distância em foco; @param r abertura relativa ao tamanho do animal. */
+    foca(d, r) { this.u.foco.value = d; this.u.lente.value = Math.max(r, d * .0075); }
+
+    /** Desenha só o cenário em meia resolução e o desfoca; a cena principal usa o resultado fora do foco. */
+    desfoca(rd, cam) {
+        const { u } = this; if (!u.lente.value || this.ocupado) return;
+        const alvo = rd.getRenderTarget(), t = alvo ? u.tela.value.set(alvo.width, alvo.height) : rd.getDrawingBufferSize(u.tela.value), w = Math.ceil(t.x / 2), h = Math.ceil(t.y / 2), sombra = rd.shadowMap.autoUpdate;
+        if (this.fundo.width !== w || this.fundo.height !== h) { this.fundo.setSize(w, h); this.disco.setSize(w, h); }
+        this.ocupado = true; rd.shadowMap.autoUpdate = false; this.passe.material.uniforms.px.value.set(1 / w, 1 / h);
+        u.focal.value = cam.projectionMatrix.elements[5] * h / 2; this.copia.matrixWorld.copy(this.domo.matrixWorld); this.copia.matrixWorldAutoUpdate = false;
+        rd.setRenderTarget(this.fundo); rd.render(this.cenaFundo, cam);
+        rd.setRenderTarget(this.disco); rd.render(this.cenaDisco, cam);
+        rd.setRenderTarget(alvo); rd.shadowMap.autoUpdate = sombra; u.focal.value = cam.projectionMatrix.elements[5] * t.y / 2; this.ocupado = false;
+    }
 
     segue(x, z, cam) {
         this.sol.target.position.set(x, 0, z);

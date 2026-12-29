@@ -87,6 +87,7 @@ export async function abre(ctx, [qual = 'raptor']) {
     const enq = (d = 0) => palco.enquadra(new THREE.Vector3(0, topo + o.comp * .42, 0), Math.max(o.comp * .95, o.larg * 1.5), o.comp * .82, .55, .2, d); palco.cam.near = .01; palco.piso = topo + .02; enq(); pb(); pinta();
     const bg = { ei: s.environmentIntensity, sol: cen.sol.intensity };
     palco.quadros.add((dt) => {
+        cen.foca(palco.cam.position.distanceTo(palco.orbita.target), .011);
         u.uT.value += dt; if (corre) { const v = vel(); dia = Math.min(o.dias, dia + dt * v * o.dias / 22); risco = limita(risco + dt * Math.max(0, Math.abs(temp - 34) - 3.5) * .02, 0, 1); rd.poe(dia); pinta(); if (dia >= o.dias) nasce(); }
         const p = dia / o.dias; u.uProg.value = rumo(u.uProg.value, suave(0, 1, p) * .97 + .02, 5, dt); escuro = rumo(escuro, modo === 'ninho' ? 0 : modo === 'luz' ? .965 : .93, 4, dt); u.uLuz.value = rumo(u.uLuz.value, modo === 'luz' ? 1 : 0, 5, dt); u.uTomo.value = rumo(u.uTomo.value, modo === 'tomo' ? 1 : 0, 5, dt); ovo.material.depthWrite = modo !== 'tomo';
         s.environmentIntensity = bg.ei * (1 - escuro); cen.sol.intensity = bg.sol * (1 - escuro); cen.mat.uniforms.ganho.value = 1 - escuro; luz.intensity = u.uLuz.value * o.comp * o.comp * 5; eg.scale.setScalar(ajusteE * (.16 + .84 * u.uProg.value)); eg.rotation.y += dt * .35; osso.material.emissiveIntensity = .3 + .1 * Math.sin(u.uT.value * 2);

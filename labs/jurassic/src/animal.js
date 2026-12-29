@@ -15,14 +15,46 @@ function sombraMacia() {
     return macia;
 }
 
-/** Globo ocular: íris com fibras, pupila em fenda e córnea brilhante. */
-function globo(r, cor) {
-    const m = new THREE.MeshPhysicalMaterial({ color: cor, roughness: .12, clearcoat: 1, clearcoatRoughness: .03 });
+/** Pálpebras de pele em volta de olho saltado: casca com abertura em amêndoa, escamas, dobras em anel e borda úmida. `fecha` vai de 0 a 1. */
+function palpebras(r, pele) {
+    const m = new THREE.MeshStandardMaterial({ color: pele, roughness: .8, side: THREE.DoubleSide }), fecha = { value: 0 };
+    m.onBeforeCompile = (s) => {
+        s.uniforms.fecha = fecha;
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO = normalize(position);');
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+            varying vec3 vO; uniform float fecha;
+            float borda(vec3 v){ float y = v.y + v.x * .12, arco = 1. - v.x * v.x / .6; return v.z < 0. ? 1. : max(y - .5 * arco * (1. - fecha * 1.7), -y - .46 * arco * (1. - fecha * .3)); }
+            vec2 sorte(vec2 p){ return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+            float dobra(vec3 v){
+                vec2 p = v.xy * vec2(8., 12.), c = floor(p); float f1 = 9., f2 = 9.;
+                for (int i = -1; i < 2; i++) for (int j = -1; j < 2; j++) { vec2 q = c + vec2(i, j); float d = distance(p, q + sorte(q)); if (d < f1) { f2 = f1; f1 = d; } else f2 = min(f2, d); }
+                return smoothstep(0., .3, f2 - f1) + .5 * smoothstep(-1., 1., sin(borda(v) * 24. + v.x * 2.));
+            }`)
+            .replace('#include <map_fragment>', `float b = borda(vO); if (b < 0.) discard; float h = dobra(vO);
+            diffuseColor.rgb *= (.6 + .3 * h) * mix(.25, 1., smoothstep(0., .12, b)) * mix(.3, 1., smoothstep(.1, .62, vO.z));`)
+            .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(.35, roughnessFactor, smoothstep(0., .05, b));')
+            .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+            { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1), e = ${(r * .02).toFixed(5)};
+            normal = normalize(abs(det) * normal - sign(det) * e * ((dobra(vO + dFdx(vO)) - h) * r1 + (dobra(vO + dFdy(vO)) - h) * r2)); }`);
+    };
+    const c = new THREE.Mesh(new THREE.SphereGeometry(r, 48, 32), m); c.fecha = fecha; return c;
+}
+
+/** Globo ocular: íris com fibras, pupila redonda (0) ou em fenda (1), córnea molhada e pálpebra que pisca. */
+function globo(r, cor, fenda, pele, capa) {
+    const m = new THREE.MeshPhysicalMaterial({ color: cor, roughness: .4, specularIntensity: .4, clearcoat: .34, clearcoatRoughness: .04 }), g = new THREE.Group();
     m.onBeforeCompile = (s) => {
         s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO = normalize(position);');
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <map_fragment>', 'float a = atan(vO.y, vO.x), d = acos(clamp(vO.z, -1., 1.)), fi = .75 + .25 * sin(a * 41. + sin(a * 13.) * 2.); float pup = smoothstep(.34, .26, length(vec2(vO.x * 2.6, vO.y))); diffuseColor.rgb *= fi * mix(.55, 1.15, smoothstep(.75, .3, d)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.012, .01, .008), max(pup, smoothstep(.72, .88, d)));');
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <map_fragment>', `float a = atan(vO.y, vO.x), d = acos(clamp(vO.z, -1., 1.));
+            float fi = .72 + .16 * sin(a * 41. + sin(a * 13.) * 2.) + .12 * sin(a * 97. + sin(a * 29. + d * 9.) * 2.5);
+            float pup = smoothstep(.34, .29, length(vec2(vO.x * ${(1 + fenda * 1.9).toFixed(2)}, vO.y)));
+            diffuseColor.rgb *= fi * mix(.5, 1.2, smoothstep(.75, .3, d)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.5, .38, .3), smoothstep(.1, .0, abs(d - .5)) * .5);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.012, .01, .008), max(pup, smoothstep(.70, .84, d)));`);
     };
-    return new THREE.Mesh(new THREE.SphereGeometry(r, 40, 28), m);
+    g.add(new THREE.Mesh(new THREE.SphereGeometry(r, 48, 32), m));
+    if (capa) { g.capa = palpebras(r * 1.12, pele); g.add(g.capa); }
+    else if (pele) { g.palpebra = new THREE.Mesh(new THREE.SphereGeometry(r * 1.07, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: new THREE.Color(pele).multiplyScalar(.55), roughness: 1, side: THREE.DoubleSide })); g.add(g.palpebra); }
+    return g;
 }
 
 /** Passada relativa de Alexander (1976) para achar o comprimento do passo a uma velocidade dada. */
@@ -128,7 +160,7 @@ export class Animal {
                 vec3 dp = vB - uPeito; transformed += normal * uResp * exp(-dot(dp, dp) / (uRaio * uRaio)) / ${k.toFixed(5)};`);
             s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
                 varying vec3 vB, vNB, vF, vMundo; uniform float uAgua, uMarT, uCorte, uDir, uTempo, uEscama, uMicro, uMolhado, uMEsc, uClaro, uGanho, uSeco; uniform vec4 uDorso, uMancha; uniform sampler2D uFibra, uEsc;
-                float carne, borda; vec3 fibraN; float fibraH; vec3 micro;
+                float carne, borda, umido; vec3 fibraN; float fibraH; vec3 micro;
                 float h3(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
                 ${CAUSTICA}
                 float rd(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
@@ -140,13 +172,16 @@ export class Animal {
                 micro = vec3(0., tx.y - .5, tx.x - .5) * bl.x + vec3(ty.x - .5, 0., ty.y - .5) * bl.y + vec3(tz.x - .5, tz.y - .5, 0.) * bl.z;
                 float alturaE = tx.z * bl.x + ty.z * bl.y + tz.z * bl.z;
                 float n0 = rd(vB * uMEsc) * .65 + rd(vB * uMEsc * 2.7) * .25 + rd(vB * uMEsc * 9.) * .1, alto = smoothstep(-.15, .75, nb.y + (n0 - .5) * .8);
+                /* azul do ORM: .4 boca, .7 dente, 1 olho; essas partes ficam molhadas e sem escamas */
+                umido = texture2D(roughnessMap, vMapUv).b; float seca = 1. - smoothstep(.2, .34, umido); vec3 crua = diffuseColor.rgb; micro *= seca;
                 float lum = dot(diffuseColor.rgb, vec3(.3, .6, .1));
                 diffuseColor.rgb = mix(diffuseColor.rgb, uDorso.rgb * lum * 3.2, uDorso.a * alto);
                 diffuseColor.rgb = mix(diffuseColor.rgb, uMancha.rgb * lum * 3., uMancha.a * smoothstep(.50, .62, n0) * (.35 + .65 * alto));
                 diffuseColor.rgb = pow(diffuseColor.rgb, vec3(uClaro)) * uGanho * mix(1., .72 + .5 * alturaE, uMicro);
+                diffuseColor.rgb = mix(crua, diffuseColor.rgb, seca);
                 float n1 = rd(vB * uEscama * 1.3) * .6 + rd(vB * uEscama * 5.) * .4;
                 float sd = (vB.z - uCorte) * uDir + (n1 - .5) * .9 / uEscama;
-                carne = step(0., sd); borda = smoothstep(.35 / uEscama, 0., abs(sd));
+                carne = step(0., sd) * step(.5, seca); borda = smoothstep(.35 / uEscama, 0., abs(sd)) * seca;
                 vec3 T = normalize(vF + 1e-4), B = normalize(cross(nb, T));
                 vec2 fu = vec2(dot(vB, T) * .35, dot(vB, B)) * uEscama * .55;
                 vec3 ft = texture2D(uFibra, fu).xyz; fibraH = ft.z; fibraN = B * (ft.y - .5) + T * (ft.x - .5) * .3;
@@ -162,7 +197,8 @@ export class Animal {
                 .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
                 roughnessFactor = mix(roughnessFactor, .88, uSeco);
                 roughnessFactor = mix(roughnessFactor + (alturaE - .5) * -.18 * uMicro, .30 + .22 * (1. - fibraH), carne);
-                roughnessFactor = clamp(mix(roughnessFactor, roughnessFactor * .42, uMolhado), .06, 1.);`)
+                roughnessFactor = clamp(mix(roughnessFactor, roughnessFactor * .42, uMolhado), .06, 1.);
+                roughnessFactor = mix(roughnessFactor, umido > .86 ? .07 : umido > .55 ? .24 : .33, smoothstep(.2, .34, umido));`)
                 .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
                 { vec3 dv = mix(micro * uMicro * 1.5, fibraN * 1.7, carne);
                   vec3 dx = dFdx(vB), dy = dFdy(vB), px = dFdx(-vViewPosition), py = dFdy(-vViewPosition);
@@ -195,7 +231,8 @@ export class Animal {
             });
             this.corpoSombra = new THREE.Mesh(PLANO, base.clone()); this.corpoSombra.renderOrder = 2; this.corpoSombra.material.opacity = f.sombraCorpo ?? .42; this.corpoSombra.scale.set(this.meta.dim[0] * 1.5, 1, h * 2.4); this.raiz.add(this.corpoSombra);
         }
-        for (const [x, y, z, raio, cor] of f.olhos ? [f.olhos, [-f.olhos[0], ...f.olhos.slice(1)]] : []) { const e = globo(raio, cor); e.position.set(x, y, z).sub(r.head); e.rotation.set(0, Math.sign(x) * 1.32, 0); o.head.add(e); }
+        const [e0, e1] = [...(f.olhos?.p || [])].sort((a, b) => a[0] - b[0]), guinada = e1 ? -Math.atan2(e1[2] - e0[2], e1[0] - e0[0]) : 0;
+        this.olhos = (f.olhos?.p || []).map(([x, y, z]) => { const { r: raio, cor, fenda = 0, pele, lado = 1.32, capa } = f.olhos, e = globo(raio, cor, fenda, pele, capa); e.position.set(x, y, z).sub(r.head); e.rotation.set(0, guinada + (x === e1[0] ? 1 : -1) * lado, 0); o.head.add(e); return e; }); this.pisca = 2;
         this.guina = {};
         const fio = (ns, sinal, ini) => ns.reduce((ant, n, i) => {
             const A = r[n], B = i + 1 < ns.length ? r[ns[i + 1]] : new THREE.Vector3(...this.fim[n]), y = sinal > 0 ? -Math.atan2(B.x - A.x, B.z - A.z) : Math.atan2(B.x - A.x, A.z - B.z);
@@ -232,6 +269,8 @@ export class Animal {
 
     update(dt) {
         dt = Math.min(dt, .05); this.t += dt;
+        this.pisca -= dt; if (this.pisca < -.26) this.pisca = 2.5 + Math.random() * 5;
+        { const k = this.pisca < 0 ? Math.sin(-this.pisca / .26 * Math.PI) : 0; for (const e of this.olhos) if (e.capa) e.capa.fecha.value = k; else if (e.palpebra) e.palpebra.rotation.x = mistura(-.85, 1.25, k); }
         const { t, ossos: o, f } = this, h = this.alt;
         this.vel = rumo(this.vel, this.velAlvo, 2.2, dt); this.peso = rumo(this.peso, this.velAlvo > .02 ? 1 : 0, 3, dt);
         let boca = this.bocaAlvo, ergue = 0, treme = 0;
@@ -247,7 +286,7 @@ export class Animal {
         this.olhar.x = rumo(this.olhar.x, this.olharAlvo.x, 2.4, dt); this.olhar.y = rumo(this.olhar.y, this.olharAlvo.y, 2.4, dt);
         const resp = Math.sin(t * (1.5 / Math.pow(h, .3)));
         this.u.uResp.value = h * (.011 * (resp + .2) + .024 * (this.papo || 0)); this.u.uTempo.value = t; if (this.tempoMar) this.u.uMarT.value = this.tempoMar.value;
-        if (o.jaw) o.jaw.rotation.x = mistura(-(f.fecha ?? 0), f.abre ?? .5, this.boca) + resp * .006;
+        if (o.jaw) o.jaw.rotation.x = mistura(-(f.fecha ?? 0), f.abre ?? .5, this.boca * (f.boca ?? 1)) + resp * .006;
         this[f.modo ?? 'anda'](dt, ergue, treme);
     }
 

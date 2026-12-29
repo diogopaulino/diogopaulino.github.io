@@ -28,7 +28,7 @@ node tests/compact-models.mjs
 
 ## Jurassic
 
-`elenco.py` lista cada peça e o ajuste de pose, `preparar.py` reduz a malha e assa as texturas, `rigs.py` e `montar.py` criam o esqueleto e o GLB. As esculturas e os escaneamentos de origem não ficam no repositório: autores, licenças e endereços estão em `labs/jurassic/src/creditos.js`. A ilha é gerada do zero.
+`elenco.py` lista cada peça e o ajuste de pose, `preparar.py` reduz a malha e assa as texturas, `rigs.py` e `montar.py` criam o esqueleto e o GLB, `umidade.py` separa dentes, bocas e olhos para o material molhado. As esculturas e os escaneamentos de origem não ficam no repositório: autores, licenças e endereços estão em `labs/jurassic/src/creditos.js`. A ilha é gerada do zero.
 
 ```sh
 cd tests/blender/jurassic
