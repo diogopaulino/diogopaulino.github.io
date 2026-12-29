@@ -216,7 +216,7 @@ elif modo == 'video':
             tira(f, f'v{f:03d}.jpg', 1152, 648, 5)
 elif modo in ('mapa', 'retrato'):
     # quadro final do voo (paisagem) e vista mais alta, em que a ilha enche a tela do celular (retrato)
-    r.resolution_x, r.resolution_y = (2560, 1440) if modo == 'mapa' else (1440, 2160); sc.frame_set(240); quadro(1000); cy.samples = int(arg[0]) if arg else 16; r.resolution_percentage = int(arg[1]) if len(arg) > 1 else 100
+    r.resolution_x, r.resolution_y = (2560, 1440) if modo == 'mapa' else (1440, 2160); sc.frame_set(240); quadro(240); cy.samples = int(arg[0]) if arg else 16; r.resolution_percentage = int(arg[1]) if len(arg) > 1 else 100
     if modo == 'retrato':
         cam.sensor_fit = 'VERTICAL'; cam.sensor_height = 36; cam.lens = 21.5; cam.shift_y = -.11; co.location = (60, -3900, 3500); co.rotation_euler = (Vector((0, -150, 0)) - co.location).to_track_quat('-Z', 'Y').to_euler()
     r.filepath = f'{out}/{modo}.jpg'; bpy.ops.render.render(write_still=True)

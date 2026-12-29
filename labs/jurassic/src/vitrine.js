@@ -9,21 +9,25 @@ export async function peca(id, dir = 'fosseis') {
     r.add(m); m.updateMatrix(); const b = new THREE.Box3().setFromObject(r), c = b.getCenter(new THREE.Vector3()); m.position.sub(new THREE.Vector3(c.x, b.min.y, c.z)); r.userData.dim = b.getSize(new THREE.Vector3()); return r;
 }
 
-/** Estúdio de museu: caixas de luz difusa, um refletor com sombra suave e piso escuro. */
+const FUNDO = 'vec3(.0125, .0112, .0098)';
+
+/** Salão de museu: luz difusa de claraboia, refletor quente com sombra suave, parede em penumbra e piso de pedra. */
 export class Vitrine {
     constructor(scene) {
-        this.scene = scene; scene.background = new THREE.Color(0x0b0a09); scene.fog = null;
+        this.scene = scene; scene.background = null; scene.fog = null;
         const s = new THREE.Scene(), cx = (x, y, z, w, h, c, i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); };
-        s.background = new THREE.Color(0x0d0c0b); cx(4, 5, 3, 4, 3, 0xffe9cf, 9); cx(-6, 2.5, 1, 2, 5, 0xbfd4ff, 3.2); cx(0, 3, -6, 6, 1.2, 0xffffff, 5); cx(0, -5, 0, 14, 14, 0x3a2c20, .5);
+        s.background = new THREE.Color(0x24211d); cx(3, 6, 3, 5, 4, 0xfff4e6, 8); cx(-6, 3, 1.5, 3, 5, 0xdfe8ff, 4); cx(0, 4, -6, 7, 2, 0xffffff, 5); cx(0, -5, 0, 14, 14, 0x4a4038, .7);
         const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(s, .03).texture; scene.environmentIntensity = 1; scene.environmentRotation.set(0, 0, 0); pm.dispose();
-        this.foco = new THREE.SpotLight(0xffe6c8, 60, 0, .5, .8, 2); this.foco.castShadow = true; this.foco.shadow.mapSize.setScalar(nivel.sombra); this.foco.shadow.radius = 8; this.foco.shadow.bias = -.0004; this.foco.shadow.normalBias = .02;
-        this.piso = new THREE.Mesh(new THREE.CircleGeometry(1, 96).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x1b1714, roughness: .62, metalness: 0 })); this.piso.receiveShadow = true;
-        this.piso.material.onBeforeCompile = (q) => { q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position.xz;'); q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vP;').replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.0423, .0392, .0353), smoothstep(.25, .98, length(vP)));'); };
-        scene.add(this.foco, this.foco.target, this.piso);
+        this.foco = new THREE.SpotLight(0xfff0de, 60, 0, .5, .8, 2); this.foco.castShadow = true; this.foco.shadow.mapSize.setScalar(nivel.sombra); this.foco.shadow.radius = 3; this.foco.shadow.bias = -.0004; this.foco.shadow.normalBias = .02;
+        this.piso = new THREE.Mesh(new THREE.CircleGeometry(1, 96).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x6f6b66, roughness: .5, metalness: 0 })); this.piso.receiveShadow = true;
+        this.piso.material.onBeforeCompile = (q) => { q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position.xz;'); q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vP;').replace('#include <dithering_fragment>', `#include <dithering_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, pow(${FUNDO} * 1.55, vec3(1. / 2.2)), smoothstep(.22, .95, length(vP)));`); };
+        this.parede = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, toneMapped: false, vertexShader: 'varying vec3 v; void main(){ v = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `varying vec3 v; void main(){ vec3 d = normalize(v); float y = d.y; vec3 c = ${FUNDO} * (1. + 2.1 * exp(-pow((y - .20) / .26, 2.)) * (.72 + .28 * cos(atan(d.x, d.z) * 5.))) * smoothstep(1.1, .25, y); c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.99, 78.23))) * 43758.5) - .5) / 400.; gl_FragColor = vec4(c, 1.);\n#include <colorspace_fragment>\n}` })); this.parede.renderOrder = -2;
+        scene.add(this.foco, this.foco.target, this.piso, this.parede);
+        const dir = `/labs/shared/assets/tex/rough_plaster_03/${nivel.leve ? '512/' : ''}`, m = this.piso.material; Promise.all([textura(`${dir}diff.${nivel.leve ? 'webp' : 'jpg'}`, { cor: true, repete: true }), textura(`${dir}nor.jpg`, { repete: true }), textura(`${dir}arm.jpg`, { repete: true })]).then(([a, b, c]) => { const v = (t) => { const q = t.clone(); q.repeat.setScalar(5); q.needsUpdate = true; return q; }; m.map = v(a); m.normalMap = v(b); m.roughnessMap = m.aoMap = v(c); m.normalScale.setScalar(.7); m.needsUpdate = true; }).catch(() => {});
     }
 
     poe(r) {
-        this.tira(); this.obj = r; this.scene.add(r); const d = r.userData.dim, R = Math.max(d.x, d.y, d.z); this.foco.position.set(R * 1.3, R * 2.4, R * 1.2); this.foco.target.position.set(0, d.y * .4, 0); this.foco.intensity = 26 * R * R; this.foco.shadow.camera.near = R * .4; this.foco.shadow.camera.far = R * 6; this.piso.scale.setScalar(R * 5); return d;
+        this.tira(); this.obj = r; r.traverse((o) => { if (o.isMesh) o.material.onBeforeCompile = (q) => { q.fragmentShader = q.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(.3, .6, .1))), diffuseColor.rgb, .62);'); }; }); this.scene.add(r); const d = r.userData.dim, R = Math.max(d.x, d.y, d.z); this.foco.position.set(R * 1.3, R * 2.4, R * 1.2); this.foco.target.position.set(0, d.y * .4, 0); this.foco.intensity = 26 * R * R; this.foco.shadow.camera.near = R * .4; this.foco.shadow.camera.far = R * 6; this.piso.scale.setScalar(R * 5); this.parede.scale.setScalar(R * 16); return d;
     }
 
     tira() { this.obj?.removeFromParent(); this.obj = null; }

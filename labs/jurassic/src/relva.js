@@ -7,10 +7,10 @@ const DIR = '/labs/shared/assets/models/';
  * moita: quantas mudas formam um tufo · raio: largura do tufo · foto: quanto a cor vem do chão fotografado · dobra: quanto o vento e o pé vergam
  */
 const TIPOS = {
-    samambaia: { arq: 'fern_02', pecas: /_[abcd]$/, alt: .42, dens: .16, verde: 1, foto: .55, dobra: .6 },
+    samambaia: { arq: 'fern_02', pecas: /_[abcd]$/, alt: .42, dens: .16, verde: 1, foto: .85, dobra: .6 },
     capim: { alt: .2, dens: 9, verde: 1, moita: 26, raio: .3, foto: 1, dobra: 1, max: 5200 },
     seco: { alt: .17, dens: 4, verde: 0, moita: 18, raio: .16, foto: 1, dobra: 1, max: 3000 },
-    broto: { arq: 'shrub_03', pecas: /_[abcd]$/, alt: .3, dens: .2, verde: 1, foto: .5, dobra: .8 },
+    broto: { arq: 'shrub_03', pecas: /_[abcd]$/, alt: .3, dens: .2, verde: 1, foto: .8, dobra: .8 },
     flor: { arq: 'flower_empodium', pecas: /_[abcde]_LOD0$/, alt: .24, dens: .12, verde: 1, foto: .35, dobra: .8 },
     pedra: { arq: 'rock_09', pecas: /LOD0$/, alt: .07, dens: .5, verde: 0, foto: .75, dobra: 0, max: 2600 },
 };
@@ -79,7 +79,7 @@ export class Relva {
                     vec3 media = max(textureLod(folha, vU, 12.).rgb, .02), n = normalize(vNo); if (!gl_FrontFacing) n = -n; float somb = getShadowMask(), lum = dot(vCor, vec3(.3, .6, .1));
                     float dif = mix(.72, 1.3, ${t.dobra > 0 ? 'abs(dot(n, luz)) * .6 + .4 * n.y * n.y' : 'max(dot(n, luz), 0.)'}), pe = ${t.dobra > 0 ? 'mix(.62, 1.22, smoothstep(0., .8, vAlt))' : 'mix(.6, 1.1, smoothstep(0., .5, vAlt))'};
                     vec3 c = mix(f.rgb / media * lum * mix(vec3(1.), media / max(dot(media, vec3(.3, .6, .1)), .02), .75), clamp(f.rgb / media, .3, 2.2) * vCor, ${t.foto.toFixed(2)});
-                    gl_FragColor = vec4(c * dif * pe * mix(.42, 1., somb), 1.);`)
+                    gl_FragColor = vec4(c * dif * pe * mix(.5, 1., somb), 1.);`)
                 .replace('#include <tonemapping_fragment>', '');
         };
         return m;
