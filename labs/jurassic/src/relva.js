@@ -66,7 +66,7 @@ export class Relva {
                 vec3 fotoChao(vec2 p, float lod){ vec3 d = normalize(vec3(p.x, -altC, p.y)); return textureLod(mapa, vec2(fract(atan(d.z, d.x) / 6.28318530718 + .5 + giro), acos(d.y) / 3.14159265359), lod).rgb * ganho; }`)
                 .replace('#include <beginnormal_vertex>', 'float gc = cos(muda.z), gs = sin(muda.z); mat3 gira = mat3(gc, 0., -gs, 0., 1., 0., gs, 0., gc); vec3 objectNormal = gira * normal;')
                 .replace('#include <begin_vertex>', `
-                vec2 q = centro + mod(muda.xy - centro + .5 * lado, lado) - .5 * lado; vec3 cc = fotoChao(q, 4.5); vCor = fotoChao(q, 2.5) * (.82 + .36 * fract(muda.z * 7.3));
+                vec2 q = centro + mod(muda.xy - centro + .5 * lado, lado) - .5 * lado; vec3 cc = fotoChao(q, 4.5); vec3 cm = fotoChao(q, 6.); vCor = fotoChao(q, 2.5); vCor *= clamp(dot(vCor, vec3(.3, .6, .1)), .62 * dot(cm, vec3(.3, .6, .1)), 9.) / max(dot(vCor, vec3(.3, .6, .1)), .004); vCor = mix(vCor, cm, .25) * (.82 + .36 * fract(muda.z * 7.3));
                 float dc = distance(vec3(q.x, 0., q.y), cameraPosition), coc = lente * abs(1. / foco - 1. / max(dc, .3)) * focal;
                 float viva = smoothstep(1., .72, length(q - centro) / (.5 * lado)) * (1. - smoothstep(2.4, 6.5, coc)) * smoothstep(.12, .3, dc / foco);
                 ${t.verde ? 'viva *= smoothstep(.0, .22, (cc.g - max(cc.r * .96, cc.b)) / max(cc.g, .02) + .06);' : ''}
