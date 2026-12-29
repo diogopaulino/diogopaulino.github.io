@@ -169,6 +169,9 @@ const FLAT = new Set(['PlaneGeometry', 'CircleGeometry', 'RingGeometry', 'ShapeG
  * @param {object|false} [o.post]    parâmetros extras do pipeline (ver post.js) ou false = pós mínimo (sem AO/DOF/raios)
  * @param {number} [o.fov] [o.near] [o.far] [o.shadowRadius]
  * @param {number} [o.pixelRatio]    teto de densidade no lugar do teto do tier (cenas leves que precisam de nitidez no celular)
+ * @param {number} [o.minPixelRatio] piso da resolução dinâmica e do teto de pixels (padrão 0,6)
+ * @param {number} [o.msaa]          amostras de MSAA no lugar das do tier
+ * @param {boolean} [o.smooth]       FXAA depois da curva de tom, além do MSAA
  * @param {boolean} [o.adaptive]     resolução dinâmica + queda de tier (padrão true)
  * @param {object} [o.sky]           opções repassadas a createSky (declination, turbidity, ground…)
  * @param {THREE.LoadingManager} [o.loadingManager] repassado a configureAssets
@@ -188,6 +191,9 @@ export function createStage({
     shadowRadius = null,
     adaptive = true,
     pixelRatio: maxRatio = null,
+    minPixelRatio = 0.6,
+    msaa = null,
+    smooth = false,
     sky: skyOptions = {},
     loadingManager = null,
     forceLDR = false
@@ -230,7 +236,7 @@ export function createStage({
 
     const minimal = post === false;
     const makePipeline = () => {
-        const p = createPipeline(renderer, { tier: minimal ? 'low' : tier, sky, software });
+        const p = createPipeline(renderer, { tier: minimal ? 'low' : tier, sky, software, msaa, smooth });
         if (minimal) p.params.bloom = 0;
         return p;
     };
@@ -332,7 +338,7 @@ export function createStage({
     // só com o DPR. Limita o total de pixels nas telas grandes em modo adaptativo.
     const pixelBudget = { low: 1_500_000, medium: 2_500_000, high: 4_000_000 };
     function ratioLimit(w, h) {
-        const cap = adaptive ? Math.sqrt(pixelBudget[tier] / (w * h)) : Infinity;
+        const cap = adaptive ? Math.max(Math.sqrt(pixelBudget[tier] / (w * h)), minPixelRatio > 0.6 ? minPixelRatio : 0) : Infinity;
         return Math.min(window.devicePixelRatio || 1, maxRatio ?? cfg.pixelRatio, cap);
     }
     let pixelRatio = ratioLimit(canvas.clientWidth, canvas.clientHeight);
@@ -406,7 +412,7 @@ export function createStage({
         perf.frames = 0;
         if (!adaptive) return;
         const maxPR = ratioLimit(state.width, state.height);
-        const minPR = Math.min(0.6, maxPR);
+        const minPR = Math.min(minPixelRatio, maxPR);
         let next = pixelRatio;
         // Aumentar o tamanho dos alvos HDR a cada meio segundo causava
         // oscilações. Exige 2 s de folga contínua antes de recuperar detalhe.

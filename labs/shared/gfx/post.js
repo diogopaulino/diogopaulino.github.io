@@ -412,8 +412,9 @@ const TIERS = {
     high: { msaa: 4, ao: true, bloomLevels: 5, rays: true, dof: true }
 };
 
-export function createPipeline(renderer, { tier = 'medium', sky, software = false, smooth = false } = {}) {
+export function createPipeline(renderer, { tier = 'medium', sky, software = false, smooth = false, msaa = null } = {}) {
     const cfg = { ...TIERS[tier] };
+    if (msaa !== null) cfg.msaa = msaa;
     if (software) cfg.msaa = 0;
     const gl = renderer.getContext();
     const hdr = renderer.capabilities.isWebGL2 !== false

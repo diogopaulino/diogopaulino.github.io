@@ -57,7 +57,7 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 | ★ **[Cúpola 64](https://diogopaulino.com.br/labs/cupola-64/)** | Platformer 3D cinematográfico — pulo triplo, quique na parede, canhão e sete estrelas guiadas por bússola, com progresso salvo |
 | 🏮 **[A Menina da Lanterna](https://diogopaulino.com.br/labs/menina-da-lanterna/)** | Conto 3D hiper-realista — Clara, casas detalhadas e a última chama em Vale-da-Bruma |
 | 🫐 **[Nina](https://diogopaulino.com.br/labs/nina/)** | Vale 3D hiper-realista — a raposinha resgata filhotes, coleta amoras e monta o piquenique no ninho |
-| 🧩 **[Quimera](https://diogopaulino.com.br/labs/quimera/)** | Ateliê 3D para misturar cabeça, corpo e acessório de 14 personagens, guardar combinações e fotografar sua criação |
+| 🧩 **[Quimera](https://diogopaulino.com.br/labs/quimera/)** | Estúdio 3D para misturar cabeça, corpo, acessório e cor de personagens realistas, do mago ao astronauta, e fotografar sua criação |
 | 🏰 **[Castelo Estelar](https://diogopaulino.com.br/labs/castelo-estelar/)** | Corrida 3D contra a meia-noite — pule espinheiros, atravesse sombras e leve 6 estrelas ao castelo de conto de fadas, com abertura cinematográfica e fogos |
 | 🦕 **[Jurassic](https://diogopaulino.com.br/labs/jurassic/)** | Ilha dos dinossauros em 3D — chegada de helicóptero, animais da terra, da água e do ar em pele, músculo e osso, safári fotográfico, berçário de ovos, pegadas, fósseis digitalizados, linha do tempo e o impacto que encerrou o Cretáceo |
 | 🪐 **[Helios](https://diogopaulino.com.br/labs/helios/)** | Sistema Solar 3D com mapas da NASA e da USGS — planetas na posição de hoje, luas, eclipses e gravidade de N corpos para lançar estrelas e buracos negros |
