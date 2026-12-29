@@ -227,7 +227,7 @@ header :is(.back-link,.lab-icon-btn,.theme-toggle):hover { color: var(--pen); ba
   height: 100%;
 }
 .face { transition-property: none; }
-.front { left: 3.1%; }
+.front { left: 3.1%; left: round(3.1cqw, 1px); }
 .plastic, .turn-view { pointer-events: none; object-fit: contain; }
 .face[inert], .turning .face { visibility: hidden; }
 .turning .front { pointer-events: none; }
@@ -249,6 +249,8 @@ header :is(.back-link,.lab-icon-btn,.theme-toggle):hover { color: var(--pen); ba
   top: 49.9%;
   width: 36.78%;
   height: 25.85%;
+  /* Eixo do giro: o centro do palco, não o do visor. */
+  transform-origin: 18.55cqw 50%;
   padding: 0;
   border: 0;
   border-radius: 7% / 10%;

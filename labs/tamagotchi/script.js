@@ -2,7 +2,7 @@ import { createScenes, dishes } from './acoes.js';
 import { configureAlerts } from './avisos.js';
 import { HOUR_MS, WAKE, SLEEP, awakeTime, careDeadline, checkHealth, moveCareClock } from './ritmo.js';
 import { sinkKey } from './carcaca.js?v=2';
-import { prepareRotation, rotateShell } from './giro.js?v=2';
+import { prepareRotation, rotateShell } from './giro.js?v=3';
 
 (() => {
   'use strict';
@@ -1247,8 +1247,14 @@ import { prepareRotation, rotateShell } from './giro.js?v=2';
   const face = shell.querySelector('.front');
   const back = shell.querySelector('.back');
   const flip = document.getElementById('flipDevice');
+  const backPhoto = back.querySelector('img');
   const confirmReset = document.getElementById('confirmReset');
   function turnDevice(reversed) {
+    // Sem a foto do verso, só a sombra da caixa ficaria na mesa.
+    if (reversed && !backPhoto.complete) {
+      backPhoto.addEventListener('load', () => turnDevice(true), { once: true });
+      return;
+    }
     cancelAll();
     if (face.inert !== reversed) rotateShell(shell, reversed);
     shell.classList.toggle('flipped', reversed);
