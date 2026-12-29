@@ -1,9 +1,10 @@
-/** Bosque de Âmbar. Quatro fachos em sequência nas pontes suspensas. */
+/** Lothlórien. Quatro fachos em sequência nas pontes suspensas. */
 import * as THREE from 'three';
 import { fbm2, lerp, seeded, smoothstep } from '../../shared/gfx/core.js';
 import { createForest, createTerrain, createWater, scatter } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, addAmbient, halo, lightShaft, makePage, own } from './world.js?v=41';
+import { ChapterWorld, addAmbient, halo, lightShaft, makePage, own } from './world.js?v=42';
 import { Batch, trs, turned } from './build.js?v=41';
+import { Extra, makeElf } from './actors.js?v=42';
 
 const stops = [[0, 0], [-5, 17], [4, 34], [-5, 51], [3, 68], [0, 86]];
 const HALF = 1.92;
@@ -130,13 +131,33 @@ export function buildGrove(ctx) {
             }
         }
     }
+    const mirror = { x: 1.72, y: deck(34), z: 34.1 };
+    const basin = [[0.04, 0], [0.4, 0], [0.31, 0.12], [0.19, 0.21], [0.17, 0.57],
+        [0.54, 0.68], [0.58, 0.89], [0.54, 0.93], [0.49, 0.89], [0.4, 0.74], [0.02, 0.69]];
+    batch.add('stoneLight', turned(basin, 28), trs(mirror.x, mirror.y, mirror.z), 0xe2e8da);
+    world.addCollider(mirror.x, mirror.z, 0.46, { top: 0.95 });
+    const surface = new THREE.MeshPhysicalMaterial({ color: 0x223c44, metalness: 0.62, roughness: 0.15, clearcoat: 1 });
+    const water = own(new THREE.Mesh(new THREE.CircleGeometry(0.49, 32).rotateX(-Math.PI / 2), surface));
+    water.position.set(mirror.x, mirror.y + 0.864, mirror.z);
+    const lightOfEarendil = halo(0xaaf0ff, 0.85, 0.72);
+    lightOfEarendil.position.set(mirror.x, mirror.y + 0.96, mirror.z);
+    world.group.add(water, lightOfEarendil);
+    world.disposers.push(() => { surface.dispose(); lightOfEarendil.material.dispose(); });
+    const galadriel = makeElf(1, world.q.npc);
+    const at = { x: 1.88, z: 35.1, yaw: 0.95 };
+    world.group.add(galadriel.object);
+    world.extras.push(new Extra(galadriel, { ...at, heightAt: world.heightAt, lookRange: 9 }));
+    world.disposers.push(() => galadriel.dispose());
+    world.addInteract({ ...at, r: 2.4, id: 'galadriel', kind: 'talk', speaker: 'Galadriel', label: 'Olhar no Espelho de Galadriel', done: false,
+        lines: ['O espelho mostra o que já aconteceu e o que ainda pode acontecer. Nenhuma dessas visões decide por você.',
+            'Leve a luz de Eärendil. Quando a escuridão fechar todos os caminhos, você ainda terá uma estrela.'] });
     world.group.add(terrain.object, lake.object, world.forest.object, own(batch.build({ name: 'passarelas' })));
     addAmbient(world, {
         count: 170, life: 6, spread: new THREE.Vector3(12, 3.2, 14), velocity: new THREE.Vector3(.4, -.74, .16),
         velocitySpread: new THREE.Vector3(.36, .35, .3), turbulence: 1.2, size: [.075, .023], opacity: .97, color: 0xffb929, additive: true
     }, { y: 3.4 });
 
-    const goal = world.addInteract({ x: 0, z: 86, r: 2.6, kind: 'goal', id: 'dock', name: 'Cais', label: 'Embarcar', done: true });
+    const goal = world.addInteract({ x: 0, z: 86, r: 2.6, kind: 'goal', id: 'dock', name: 'Cais', label: 'Embarcar no Anduin', done: true });
     world.goal = goal.id;
     const lights = stops.slice(1, 5).map(([x, z], i) => ({ x, z, r: 2.05, name: 'Luz ' + (i + 1) + '/4' }));
     let index = 0, elapsed = 0;

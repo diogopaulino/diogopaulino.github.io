@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { ridged2, smoothstep, seeded } from '../../shared/gfx/core.js';
 import { createTerrain, createWater } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, own, makePage, halo, addAmbient, lightShaft } from './world.js?v=41';
+import { ChapterWorld, own, makePage, halo, addAmbient, lightShaft } from './world.js?v=42';
 import { Batch, trs, block, column, arch, turned, TAU } from './build.js?v=41';
 
 const FLOOR = 0.12;
@@ -81,6 +81,44 @@ function swell(world) {
     crest.renderOrder = 6;
     world.group.add(crest);
     world.disposers.push(() => material.dispose());
+    // Os braços do Vigia só emergem fora da calçada. A única área de dano
+    // continua sendo a crista, com o mesmo instante de salto do jogo.
+    const skin = new THREE.MeshStandardMaterial({ color: 0x364d40, roughness: 0.3, metalness: 0.09, emissive: 0x0e2016 });
+    const arms = [];
+    for (const side of [-1, 1]) {
+        for (let i = 0; i < (world.low ? 1 : 2); i++) {
+            const points = [[0, 0, 0], [side * 0.6, 1.4, 0.2], [side * 0.25, 3.4, -0.5],
+                [-side * 0.8, 4.5, -0.8], [-side * 1.8, 4.17, -1.3]].map(point => new THREE.Vector3(...point));
+            const spine = new THREE.CatmullRomCurve3(points);
+            const geo = new THREE.TubeGeometry(spine, 22, 0.32, 8, false);
+            const pos = geo.attributes.position;
+            const radial = 9;
+            const center = new THREE.Vector3();
+            const vertex = new THREE.Vector3();
+            for (let j = 0; j < pos.count; j++) {
+                const at = Math.floor(j / radial) / 22;
+                spine.getPointAt(at, center);
+                vertex.fromBufferAttribute(pos, j).sub(center).multiplyScalar(1 - 0.9 * at).add(center);
+                pos.setXYZ(j, vertex.x, vertex.y, vertex.z);
+            }
+            geo.computeVertexNormals();
+            const arm = own(new THREE.Mesh(geo, skin));
+            arm.position.set(side * (11.2 + i * 2), -4.8, 32 + i * 7 + side * 2.4);
+            arm.visible = false;
+            world.group.add(arm);
+            arms.push({ arm, side, phase: i * 0.83 + side * 0.4 });
+        }
+    }
+    world.disposers.push(() => skin.dispose());
+    world.updateFns.push((t, dt, p) => {
+        for (const { arm, side, phase } of arms) {
+            const raise = p && Math.abs(arm.position.z - p.z) < 15 && (crest.visible || p.z > 38);
+            arm.position.y = THREE.MathUtils.lerp(arm.position.y, raise ? -0.6 : -4.8, 1 - Math.exp(-2.5 * dt));
+            arm.visible = arm.position.y > -4.55;
+            arm.rotation.z = side * (0.17 + 0.21 * Math.sin(t * 2.1 + phase));
+            arm.rotation.x = 0.19 * Math.sin(t * 1.8 + phase);
+        }
+    });
     let warned = false, passed = false, airborne = 0;
     function advance(dt, p, event) {
         // Um salto dado até 0,5 s antes do encontro ainda conta.
@@ -152,7 +190,7 @@ export function buildLake(ctx) {
     }
     const open = gate(world, batch);
     const wave = swell(world);
-    const doors = world.addInteract({ id: 'doors', x: 0, z: 42, r: 2.6, name: 'Portas', kind: 'goal', label: 'Entrar nas minas', done: true });
+    const doors = world.addInteract({ id: 'doors', x: 0, z: 42, r: 2.6, name: 'Portas de Durin', kind: 'goal', label: 'Entrar em Moria', done: true });
     world.goal = doors.id;
 
     const seals = [[-4, 10], [4, 21], [-3, 32]].map(([x, z], i) => {
@@ -212,7 +250,7 @@ export function buildLake(ctx) {
                 wave.hide();
                 world.goalItem = doors;
                 event.objective = 'Atravesse as portas iluminadas.';
-                event.message = 'Os três selos se acenderam.';
+                event.message = 'Mellon. As Portas de Durin estão abertas.';
             }
         }
         if (seals.length) world.goalItem = seals.reduce((a, b) => distance(a) <= distance(b) ? a : b);

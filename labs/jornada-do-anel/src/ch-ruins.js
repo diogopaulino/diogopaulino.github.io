@@ -1,9 +1,9 @@
 /** Pátio da fortaleza. Três fogueiras independentes, em qualquer ordem. */
 import * as THREE from 'three';
-import { ChapterWorld, own, makePage, addAmbient, addFire, halo, lightShaft } from './world.js?v=41';
+import { ChapterWorld, own, makePage, addAmbient, addFire, halo, lightShaft } from './world.js?v=42';
 import { Batch, trs, block, turned, arch, column, addBrazier, TAU } from './build.js?v=41';
-import { makeDarkRider, GoblinAI } from './actors.js?v=41';
-import { highlands } from './ch-shire.js?v=41';
+import { createCreature, Extra, makeDarkRider, makeElf, GoblinAI } from './actors.js?v=42';
+import { highlands } from './ch-shire.js?v=42';
 
 /** Torres circulares com ameias perdidas e cintas de alvenaria. */
 function tower(batch, x, z, h, seed) {
@@ -87,7 +87,7 @@ export function buildRuins(ctx) {
     const batch = court(world);
     const exit = world.addInteract({
         x: 0, z: 19, r: 2.4, id: 'gate', kind: 'goal', name: 'Portão',
-        label: 'Cruzar o portão', done: true
+        label: 'Fugir rumo a Valfenda', done: true
     });
     world.goal = exit.id;
     const gateLight = lightShaft(9, 1.8, 0xffc572);
@@ -180,6 +180,26 @@ export function buildRuins(ctx) {
     const lamp = new THREE.PointLight(0xffba60, 5, 10, 1.6);
     world.group.add(lamp);
     world.updateFns.push((t, dt, p) => { if (p) lamp.position.set(p.x, p.y + 1, p.z); });
+    const at = { x: 4.4, z: 17.25, yaw: -2.55 };
+    const arwen = makeElf(4, world.q.npc);
+    const scout = new Extra(arwen, { ...at, heightAt: world.heightAt, lookRange: 8 });
+    const horse = createCreature('horse', { coat: 'grey', saddle: true, detail: world.q.npc });
+    horse.object.position.set(7.55, world.heightAt(7.55, 16), 16);
+    horse.object.rotation.y = -2.44;
+    const horseIdle = { mode: 'idle', groundFn: world.heightAt };
+    world.group.add(arwen.object, horse.object);
+    world.extras.push(scout);
+    world.disposers.push(() => { arwen.dispose(); horse.dispose(); });
+    const rescue = world.addInteract({ ...at, r: 2.5, id: 'arwen', kind: 'talk', speaker: 'Arwen', label: 'Falar com Arwen', done: true,
+        lines: ['Frodo, vim de Valfenda para buscá-lo. Os Nazgûl estão voltando.',
+            'Meu cavalo pode nos levar até Elrond. Atravesse o portão assim que estiver pronto.'] });
+    let arwenArrived = false;
+    world.updateFns.push((t, dt) => {
+        arwen.object.visible = horse.object.visible = world.lit === fires.length;
+        if (!arwen.object.visible) return;
+        if (!arwenArrived) { rescue.done = false; arwenArrived = true; }
+        horse.update(dt, horseIdle);
+    });
     addAmbient(world, {
         count: 40, life: 12, spread: new THREE.Vector3(18, 0.45, 18), velocity: new THREE.Vector3(0.6, 0.05, 0.1),
         velocitySpread: new THREE.Vector3(0.15, 0.1, 0.15), turbulence: 0.4, size: [3, 6], color: 0x95c0e7, opacity: 0.12

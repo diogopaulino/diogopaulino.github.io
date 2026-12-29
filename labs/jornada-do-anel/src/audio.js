@@ -15,6 +15,8 @@ const THEMES = {
     mines: { base: 73, mode: [0, 3, 5, 6, 10], tempo: 0.4, filter: 280, drone: 36.5 },
     summit: { base: 147, mode: [0, 2, 3, 7, 9], tempo: 0.62, filter: 700, drone: 73.5 }
 };
+const AMBIENCE = new URL('../assets/cinzas.mp3', import.meta.url);
+THEMES.mordor = THEMES.battle;
 
 export class GameAudio {
     constructor() {
@@ -56,6 +58,7 @@ export class GameAudio {
 
         this._startDrone();
         this._enabled = true;
+        this._syncAmbience();
     }
 
     /** Aba oculta: o relógio do áudio para, senão o zumbido contínuo segue tocando. */
@@ -85,6 +88,39 @@ export class GameAudio {
             this.droneOsc.frequency.setTargetAtTime(t.drone, this.ctx.currentTime, 0.8);
             this.droneOsc2.frequency.setTargetAtTime(t.drone * 1.5, this.ctx.currentTime, 0.8);
         }
+        this._syncAmbience();
+    }
+
+    /** O leito de vento usa o mesmo volume e a mesma pausa que os efeitos. */
+    async _syncAmbience() {
+        if (!this.ctx) return;
+        if (this.theme !== 'mordor') {
+            if (this.ambience) {
+                const { source, gain } = this.ambience;
+                const now = this.ctx.currentTime;
+                gain.gain.setTargetAtTime(0, now, .12);
+                source.stop(now + .65);
+                this.ambience = null;
+            }
+            return;
+        }
+        if (this.ambience) return;
+        this.ambienceBuffer ??= fetch(AMBIENCE).then(response => {
+            if (!response.ok) return null;
+            return response.arrayBuffer().then(data => this.ctx.decodeAudioData(data));
+        }).catch(() => null);
+        const buffer = await this.ambienceBuffer;
+        if (!buffer || this.theme !== 'mordor' || this.ambience) return;
+        const source = this.ctx.createBufferSource();
+        const gain = this.ctx.createGain();
+        gain.gain.value = 0;
+        source.buffer = buffer;
+        source.loop = true;
+        source.connect(gain).connect(this.master);
+        source.onended = () => { source.disconnect(); gain.disconnect(); };
+        this.ambience = { source, gain };
+        gain.gain.setTargetAtTime(.35, this.ctx.currentTime, .28);
+        source.start();
     }
 
     _startDrone() {
@@ -114,7 +150,7 @@ export class GameAudio {
         const interval = theme.tempo;
         if (this._step >= interval) {
             this._step -= interval;
-            if (this.theme === 'battle') this._drum();
+            if (theme === THEMES.battle) this._drum();
             if (Math.random() > 0.35) this._note(theme);
         }
         if (this.theme === 'mines' && Math.random() < dt * 0.35) this._drum();

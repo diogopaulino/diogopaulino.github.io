@@ -2,8 +2,8 @@
  * A Jornada do Anel — elenco e IA.
  *
  * Todo humanoide vem de `gfx/hero.js` e todo animal de `gfx/creature.js`.
- * Os arquétipos (halfling, mago, elfo, anão, cavaleiro sombrio, goblin) têm
- * figurino próprio deste lab — nada é cópia de personagem de livro ou filme.
+ * O elenco da Sociedade, os Cavaleiros Negros e os orcs usam figurinos
+ * modelados no kit de personagens do lab.
  *
  * Regras de jogo documentadas aqui:
  *   Cavaleiro sombrio (furtividade)
@@ -40,7 +40,7 @@ export function turnTo(cur, target, k) {
 /* Figurinos                                                            */
 /* ------------------------------------------------------------------ */
 
-/** O portador: halfling de colete ferrugem e capa curta de viagem. */
+/** Frodo: colete ferrugem e capa curta de viagem. */
 export const BEARER = {
     preset: 'hobbit', hair: 0x3d2716, hairStyle: 'curly', skin: 0xe9bd9a, eyeColor: 0x4a7a9a,
     topColor: 0xe9e0c8, vest: 0x8a3f2b, bottomColor: 0x5a4028, cape: 'short', capeColor: 0x45603a, hood: 'down',
@@ -65,13 +65,13 @@ const VILLAGERS = [
     { preset: 'hobbit', sex: 'f', hair: 0x3a2414, hairStyle: 'curly', top: 'dress', sleeves: 'short', topColor: 0xc8a43a, trimColor: 0x6a3a2a, bottom: 'none', vest: null }
 ];
 
-/** Mago errante: manto azul-petróleo com barra ocre (figurino do lab). */
+/** Gandalf, o Cinzento: lã gasta, chapéu de viagem e barba prateada. */
 export const WIZARD = {
-    preset: 'wizard', topColor: 0x2f5a5e, hatColor: 0x27494c, trimColor: 0xc98a3a, belt: 0x6a4424, hair: 0xe8e4da,
-    cape: 'long', capeColor: 0x3a3a34, height: 1.86
+    preset: 'wizard', topColor: 0x777772, hatColor: 0x656663, trimColor: 0xb0a899, belt: 0x6a4424, hair: 0xe8e4da,
+    cape: 'long', capeColor: 0x555650, height: 1.86
 };
 
-/** O jardineiro: amigo do portador. */
+/** Samwise, jardineiro e amigo de Frodo. */
 export const GARDENER = {
     preset: 'hobbit', hair: 0xb8863a, skin: 0xe6b48c, vest: 0x5a6a34, topColor: 0xe2d6b8, bottomColor: 0x6a5234, fat: 0.5,
     cape: 'short', capeColor: 0x6a5a3a, hood: 'down'
@@ -95,6 +95,11 @@ const cast = (def, detail, extra = {}) => createHero({ ...def, ...extra, detail 
 
 export const makeBearer = (detail = 2) => cast(BEARER, detail);
 export const makeKeeper = (detail = 2) => cast(KEEPER, detail);
+export const makeIsildur = (detail = 2) => cast({
+    preset: 'knight', height: 1.88, skin: 0xcaa786, hair: 0x32261c, hairStyle: 'long', beard: 'full',
+    top: 'mail', armor: 'half', armorColor: 0x777065, tabard: 0x413333, trimColor: 0x9c7a47,
+    hat: 'none', cape: 'long', capeColor: 0x372e36, belt: 0x2f2318
+}, detail);
 export const makeVillager = (i, detail = 1) => cast(VILLAGERS[i % VILLAGERS.length], detail);
 export const makeWizard = (detail = 2) => cast(WIZARD, detail);
 export const makeGardener = (detail = 2) => cast(GARDENER, detail);

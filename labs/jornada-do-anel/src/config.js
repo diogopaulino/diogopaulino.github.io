@@ -1,9 +1,8 @@
 /**
  * A Jornada do Anel — constantes, capítulos e presets de qualidade.
  *
- * Um prólogo e treze capítulos de aventura clássica de fantasia: cada capítulo
- * tem um objetivo, uma atmosfera e um clima sonoro próprios. Textos, música,
- * mapas e figurinos são originais deste lab.
+ * Campanha inspirada em A Sociedade do Anel, com um objetivo, uma atmosfera
+ * e uma direção sonora próprios para cada capítulo.
  */
 
 export const STORAGE_KEY = 'jornada-do-anel-v1';
@@ -141,202 +140,147 @@ ATMOSPHERES.neve = {
     gain: [.9, .99, 1.08], fogTint: [.78, .88, 1.02], saturation: .7, exposure: .92
 };
 
-// noite de tempestade iluminada pela brasa
-ATMOSPHERES.farol = {
-    ...ATMOSPHERES.fuga, hour: 20.4, clouds: .75, fog: .006, haze: .0006, exposure: 2.2, env: 1.5, wind: 1.6, rays: 0,
-    gain: [1.06, .97, .96], fogTint: [.95, .7, .62], vignette: .34, saturation: 1, fill: .6
+// Basalto e cinza sob o céu de Mordor, com luz quente vinda das fissuras.
+ATMOSPHERES.mordor = {
+    ...ATMOSPHERES.cume, hour: 18.65, clouds: .88, exposure: 1.34, sun: .9, env: .8,
+    fog: .009, falloff: .052, haze: .00095, fogGlow: .78, bloom: .19, rays: .32, fill: .55,
+    saturation: .83, contrast: 1.1, wind: 1.9, fogTint: [.94, .65, .53], gain: [1.08, .96, .91]
+};
+
+ATMOSPHERES.amon = {
+    ...ATMOSPHERES.vale, hour: 8.25, clouds: .57, exposure: 1.17, fog: .013,
+    falloff: .042, haze: .0007, fogGlow: .8, bloom: .12, rays: .84,
+    saturation: .9, fogTint: [.86, .94, .87], gain: [1.04, 1.02, .93]
 };
 
 /**
  * A ordem é a da campanha. IDs são estáveis para migrar partidas antigas.
- * `goalName` é o rótulo curto da bússola do HUD (guide.js).
+ * A arte identifica também os trechos adjacentes no mapa e nas transições.
  */
 export const CHAPTERS = [
     {
-        id: 'cove',
-        roman: 'Prólogo',
-        title: 'A Noite do Farol',
-        goalName: 'Morvane',
-        subtitle: 'Sessenta anos antes',
-        blurb: 'Um colosso de cinza sobe do mar. Só a faroleira Ilda está entre ele e a vila.',
-        objective: 'Quebre os punhos de Morvane. Rachaduras: 0/3',
-        hint: 'Saia do círculo. Quando o punho prender na areia, segure J ou o botão esquerdo.',
-        hintTouch: 'Saia do círculo. Quando o punho prender na areia, segure o botão de ataque.',
-        music: 'battle',
-        atmosphere: 'farol',
-        loading: 'Sessenta anos antes, Morvane subiu do mar para apagar o farol. Você é Ilda, a faroleira.'
+        id: 'battle', roman: 'Prólogo', hero: 'Isildur', art: 'mordor',
+        title: 'A Última Aliança', goalName: 'Campo de batalha',
+        subtitle: 'Mordor · Fim da Segunda Era',
+        blurb: 'Rompa a linha dos orcs na encosta vulcânica e enfrente Sauron como Isildur.',
+        objective: 'Derrote os orcs da linha de frente. 0/6',
+        hint: 'Segure J ou o botão esquerdo para atacar. Use Q para esquivar.',
+        hintTouch: 'Segure o botão de ataque para golpear. Use Esquiva quando o inimigo preparar o golpe.',
+        music: 'mordor', atmosphere: 'mordor',
+        loading: 'A Última Aliança chegou às encostas da Montanha da Perdição. Isildur avança entre os exércitos.'
     },
     {
-        id: 'shire',
-        roman: 'I',
-        title: 'O Condado',
-        goalName: 'Toca',
-        subtitle: 'A toca redonda',
-        blurb: 'Colinas verdes, a árvore da festa e o Anel que Ilda escondeu.',
-        objective: 'Encontre a toca de porta verde e pegue o Anel.',
-        hint: 'WASD ou setas para andar. Siga a seta dourada até a porta verde.',
-        hintTouch: 'Use o analógico para andar. Siga a seta dourada até a porta verde.',
-        music: 'shire',
-        atmosphere: 'condado',
-        loading: 'Sessenta anos depois, dia de festa na colina. O Anel de Ilda dorme atrás da porta verde, e a brasa de Morvane voltou a chamar.'
+        id: 'shire', roman: 'I', hero: 'Frodo', art: 'shire',
+        title: 'O Condado', goalName: 'Bolsão',
+        subtitle: 'A despedida de Bilbo',
+        blurb: 'A festa de Bilbo movimenta o Condado. Em Bolsão, Frodo recebe uma herança que muda seu caminho.',
+        objective: 'Encontre a porta verde de Bolsão e pegue o Anel.',
+        hint: 'WASD ou setas para andar. Siga a seta dourada até Bolsão.',
+        hintTouch: 'Use o analógico para andar. Siga a seta dourada até Bolsão.',
+        music: 'shire', atmosphere: 'condado',
+        loading: 'Séculos depois, Frodo volta a Bolsão na noite da despedida de Bilbo.'
     },
     {
-        id: 'forest',
-        roman: 'II',
-        title: 'A Fuga',
-        goalName: 'Vau do rio',
-        subtitle: 'Cavaleiros na estrada',
-        blurb: 'A floresta fecha. Capas negras farejam o Anel. Não seja visto.',
-        objective: 'Alcance o vau do rio sem ser pego pelos Cavaleiros.',
-        hint: 'Siga as centelhas. Se um cavaleiro vier, entre numa moita azul.',
-        music: 'forest',
-        atmosphere: 'fuga',
-        loading: 'O Anel não pode ficar em casa. Leve-o ao conselho do vale. Os cavaleiros já estão na estrada.'
+        id: 'forest', roman: 'II', hero: 'Frodo', art: 'pursuit',
+        title: 'A Fuga dos Nazgûl', goalName: 'Travessia',
+        subtitle: 'A estrada para Bri',
+        blurb: 'Cavaleiros Negros procuram Frodo entre as árvores. Esconda-se e encontre a travessia.',
+        objective: 'Alcance a travessia sem ser pego pelos Nazgûl.',
+        hint: 'Siga as centelhas. Quando um Nazgûl se aproximar, esconda-se na vegetação azul.',
+        music: 'forest', atmosphere: 'fuga',
+        loading: 'Frodo sai do Condado com Sam. Os Nazgûl já farejam o Anel na estrada.'
     },
     {
-        id: 'town',
-        roman: 'III',
-        title: 'A vila',
-        goalName: 'Pousada',
-        subtitle: 'Uma rua na chuva',
-        blurb: 'Portas trancadas e a luz de uma pousada no fim da rua.',
-        objective: 'Escape dos cavaleiros e entre na pousada.',
+        id: 'town', roman: 'III', hero: 'Frodo', art: 'pursuit',
+        title: 'Bri', goalName: 'Pônei Saltitante',
+        subtitle: 'Um encontro na estalagem',
+        blurb: 'Procure Passolargo na estalagem do Pônei Saltitante, no fim da rua encharcada.',
+        objective: 'Escape dos cavaleiros e entre no Pônei Saltitante.',
         hint: 'Corra entre as carroças. Salte as barreiras baixas ou contorne pelas laterais.',
-        music: 'forest',
-        atmosphere: 'fuga',
-        loading: 'Depois do rio, as luzes da pousada oferecem uma chance de despistar os cavaleiros.'
+        music: 'forest', atmosphere: 'fuga',
+        loading: 'A chuva encobre os passos de Frodo em Bri. Há uma luz no fim da rua.'
     },
     {
-        id: 'ruins',
-        roman: 'IV',
-        title: 'As ruínas',
-        goalName: 'Portão',
-        subtitle: 'Fogo na escuridão',
-        blurb: 'Os braseiros da antiga fortaleza podem deter as sombras.',
+        id: 'ruins', roman: 'IV', hero: 'Frodo', art: 'pursuit',
+        title: 'Topo do Vento', goalName: 'Portão',
+        subtitle: 'O ataque dos Espectros',
+        blurb: 'Os Nazgûl cercam as ruínas. Use a luz dos braseiros para abrir caminho.',
         objective: 'Reacenda os três braseiros. 0/3',
         hint: 'Chegue perto dos braseiros azuis. Segure J ou o botão esquerdo para atacar as sombras.',
-        hintTouch: 'Chegue perto dos braseiros azuis. Segure ⚔ para atacar as sombras.',
-        music: 'forest',
-        atmosphere: 'fuga',
-        loading: 'Os cavaleiros alcançaram você na antiga fortaleza. O fogo pode afastá-los até o amanhecer.'
+        hintTouch: 'Chegue perto dos braseiros azuis. Segure o botão de ataque para golpear as sombras.',
+        music: 'forest', atmosphere: 'fuga',
+        loading: 'Os Nazgûl encurralam Frodo nas ruínas de Amon Sûl.'
     },
     {
-        id: 'vale',
-        roman: 'V',
-        title: 'O Vale Élfico',
-        goalName: 'Conselho',
-        subtitle: 'O conselho',
-        blurb: 'Quedas d’água, pedra clara e um círculo de pedras. Alguém precisa levar o Anel.',
-        objective: 'Entre no círculo do conselho e aceite a jornada.',
+        id: 'vale', roman: 'V', hero: 'Frodo', art: 'rivendell',
+        title: 'Valfenda', goalName: 'Conselho de Elrond',
+        subtitle: 'O Conselho de Elrond',
+        blurb: 'Encontre Elrond, Aragorn, Legolas e os outros companheiros no terraço de Valfenda.',
+        objective: 'Vá ao Conselho de Elrond e aceite levar o Anel.',
         hint: 'Cruze a ponte e suba até o terraço das colunas.',
-        music: 'vale',
-        atmosphere: 'vale',
-        loading: 'Você chegou ao vale. O conselho precisa decidir quem levará o Anel para longe.'
+        music: 'vale', atmosphere: 'vale',
+        loading: 'Em Valfenda, Elrond reúne os povos livres para decidir o destino do Anel.'
     },
     {
-        id: 'battle',
-        roman: 'VI',
-        title: 'O cerco',
-        goalName: 'Portão',
-        subtitle: 'A defesa do vale',
-        blurb: 'Os invasores seguiram o Anel até o vale. Dois guardas lutam ao seu lado.',
-        objective: 'Abra caminho até o portão. Invasores vencidos: 0/7',
-        hint: 'Segure J ou o botão esquerdo para atacar. Q esquiva. Os guardas ajudam.',
-        hintTouch: 'Segure ⚔ para atacar. Os guardas ajudam você.',
-        music: 'battle',
-        atmosphere: 'cume',
-        loading: 'Os invasores descobriram onde o Anel está e cercaram o vale. A única saída é pelo portão.'
-    },
-    {
-        id: 'pass',
-        roman: 'VII',
-        title: 'A montanha',
-        goalName: 'Passagem',
-        subtitle: 'Um caminho na neve',
-        blurb: 'As encostas cedem. Do outro lado, a trilha desce até um lago.',
+        id: 'pass', roman: 'VI', hero: 'Frodo', art: 'rivendell',
+        title: 'Caradhras', goalName: 'Passagem',
+        subtitle: 'A travessia da montanha',
+        blurb: 'A neve fecha a passagem. Atravesse a encosta sem ser alcançado pelas avalanches.',
         objective: 'Alcance a passagem entre os archotes.',
         hint: 'Saia da faixa vermelha antes da avalanche. No gelo azul você corre mais.',
-        music: 'pass',
-        atmosphere: 'neve',
-        loading: 'O cerco ficou para trás. Para despistar os invasores, a companhia sobe a montanha.'
+        music: 'pass', atmosphere: 'neve',
+        loading: 'A Sociedade tenta cruzar Caradhras. O vento aumenta a cada passo.'
     },
     {
-        id: 'lake',
-        roman: 'VIII',
-        title: 'O lago',
-        goalName: 'Portas',
-        subtitle: 'A entrada das minas',
-        blurb: 'Sob a lua, três selos de pedra guardam a entrada das minas.',
+        id: 'lake', roman: 'VII', hero: 'Frodo', art: 'moria',
+        title: 'As Portas de Durin', goalName: 'Portas',
+        subtitle: 'O lago sob a montanha',
+        blurb: 'As portas de Moria estão escondidas junto ao lago. Desperte os selos sem ser arrastado pelas ondas.',
         objective: 'Pise nos três selos e entre pelas portas.',
         hint: 'Segure o pulo quando a onda chegar.',
-        music: 'forest',
-        atmosphere: 'fuga',
-        loading: 'O caminho pelo alto se fechou. Há outra entrada à margem do lago.'
+        music: 'forest', atmosphere: 'fuga',
+        loading: 'A rota de Caradhras se fechou. Gimli conduz a Sociedade à entrada de Moria.'
     },
     {
-        id: 'mines',
-        roman: 'IX',
-        title: 'As Minas',
-        goalName: 'Saída',
-        subtitle: 'A ponte',
-        blurb: 'Pilares sem fim, tambores na escuridão e uma fenda que não perdoa.',
-        objective: 'Cruze o salão. Derrote o orc ou escape pela ponte.',
-        hint: 'Siga as centelhas até a ponte. Contra o orc, saia do círculo ou salte.',
-        music: 'mines',
-        atmosphere: 'minas',
-        loading: 'As portas se abrem. Tambores ecoam no fundo do salão.'
+        id: 'mines', roman: 'VIII', hero: 'Frodo', art: 'moria',
+        title: 'As Minas de Moria', goalName: 'Ponte de Khazad-dûm',
+        subtitle: 'A ponte de Khazad-dûm',
+        blurb: 'Passe pelo Troll das Cavernas e fuja do Balrog pela ponte sobre o abismo.',
+        objective: 'Cruze o salão. Enfrente o troll ou escape pela ponte.',
+        hint: 'Siga as centelhas até a ponte. Saia do círculo do troll ou salte sobre o impacto.',
+        music: 'mines', atmosphere: 'minas',
+        loading: 'O salão sob a montanha está escuro. Gandalf ergue o cajado e um tambor responde nas profundezas.'
     },
     {
-        id: 'grove',
-        roman: 'X',
-        title: 'O bosque',
-        goalName: 'Cais',
-        subtitle: 'Entre as copas',
-        blurb: 'Entre as folhas douradas, siga as luzes pelas passarelas até o rio.',
+        id: 'grove', roman: 'IX', hero: 'Frodo', art: 'rivendell',
+        title: 'Lothlórien', goalName: 'Cais',
+        subtitle: 'As passarelas dos mallorns',
+        blurb: 'Siga as luzes de Lórien pelas passarelas douradas até os barcos.',
         objective: 'Siga as quatro luzes até o cais.',
-        hint: 'Siga as centelhas. Chegar rápido à próxima luz vale mais glória.',
-        music: 'vale',
-        atmosphere: 'condado',
-        loading: 'Do outro lado da ponte, as passarelas levam até o rio.'
+        hint: 'As centelhas mostram o caminho. Chegar rápido à próxima luz vale mais glória.',
+        music: 'vale', atmosphere: 'condado',
+        loading: 'A Sociedade deixa Moria e encontra abrigo entre as árvores de Lothlórien.'
     },
     {
-        id: 'river',
-        roman: 'XI',
-        title: 'As corredeiras',
-        goalName: 'Porto',
-        subtitle: 'A viagem pelo rio',
-        blurb: 'A correnteza ganha força entre as paredes de pedra.',
-        objective: 'Desvie das rochas e alcance o porto.',
+        id: 'river', roman: 'X', hero: 'Frodo', art: 'amon-hen',
+        title: 'O Anduin', goalName: 'Margem',
+        subtitle: 'Rio abaixo, rumo ao Argonath',
+        blurb: 'Conduza o barco pelas corredeiras enquanto as margens do Anduin se fecham.',
+        objective: 'Desvie das rochas e alcance a margem.',
         hint: 'As centelhas mostram a passagem livre. Para frente acelera, para trás freia.',
-        music: 'river',
-        atmosphere: 'vale',
-        loading: 'A viagem continua de barco. A correnteza aperta entre os paredões.'
+        music: 'river', atmosphere: 'vale',
+        loading: 'A Sociedade desce o Anduin em barcos rumo às estátuas de Argonath.'
     },
     {
-        id: 'summit',
-        roman: 'XII',
-        title: 'O Monte da Visão',
-        goalName: 'Trono',
-        subtitle: 'O mirante',
-        blurb: 'Do alto das ruínas, procure uma rota até os barcos.',
-        objective: 'Sente-se no trono e observe o rio.',
-        hint: 'Suba pelo caminho de terra. No alto, procure a luz entre as colunas.',
-        music: 'summit',
-        atmosphere: 'cume',
-        loading: 'Do alto das ruínas é possível enxergar as duas margens.'
-    },
-    {
-        id: 'ambush',
-        roman: 'XIII',
-        title: 'A emboscada',
-        goalName: 'Barcos',
-        subtitle: 'À margem do rio',
-        blurb: 'Dois companheiros defendem o embarcadouro com você.',
-        objective: 'Vença a primeira onda e abra caminho até os barcos.',
-        hint: 'Clarão laranja: o golpe vem aí. Esquive e revide.',
-        music: 'battle',
-        atmosphere: 'cume',
-        loading: 'Os barcos estão à vista, mas a companhia foi cercada.'
+        id: 'ambush', roman: 'XI', hero: 'Legolas', art: 'amon-hen',
+        title: 'Amon Hen', goalName: 'Embarcadouro',
+        subtitle: 'A separação da Sociedade',
+        blurb: 'Empunhe o arco de Legolas e segure os Uruk-hai enquanto Frodo e Sam chegam à margem.',
+        objective: 'Cubra a fuga de Frodo. Derrote os Uruk-hai.',
+        hint: 'Segure J ou o botão esquerdo para atirar. K dispara uma flecha forte.',
+        hintTouch: 'Segure o botão de ataque para disparar. Esquive para abrir distância.',
+        music: 'battle', atmosphere: 'amon',
+        loading: 'Os Uruk-hai surgem entre as ruínas de Amon Hen. Legolas precisa ganhar tempo para Frodo e Sam.'
     }
 ];
 
@@ -345,7 +289,6 @@ export const CHAPTERS = [
  * capítulo escolhido e cada capítulo adianta os do seguinte.
  */
 export const PRELOAD = {
-    cove: { models: ['wooden_axe'], textures: ['dirt_floor', 'cliff_side', 'plastered_wall_04'] },
     shire: { models: ['WoodenTable_01', 'brass_goblets', 'wine_barrel_01', 'wooden_crate_01', 'wooden_bucket_01', 'wicker_basket_01', 'shrub_03', 'flower_empodium', 'rock_moss_set_01', 'fern_02', 'weed_plant_02'], textures: ['leafy_grass', 'dirt_floor', 'cliff_side', 'brown_mud_leaves_01', 'bark_brown_02', 'plastered_wall_04', 'dark_wooden_planks'] },
     forest: { models: ['rock_09', 'fern_02', 'tree_stump_01', 'shrub_03'], textures: ['forest_leaves_02', 'dirt_floor', 'mossy_rock', 'brown_mud_leaves_01', 'pine_bark', 'bark_brown_02'] },
     town: { models: [], textures: ['cobblestone_floor_08', 'plastered_wall_04', 'castle_wall_slates', 'dark_wooden_planks'] },
@@ -357,6 +300,5 @@ export const PRELOAD = {
     mines: { models: ['wooden_axe', 'ornate_war_hammer'], textures: ['slate_floor_02', 'medieval_blocks_02', 'cliff_side'] },
     grove: { models: [], textures: ['leafy_grass', 'dirt_floor', 'cliff_side', 'brown_mud_leaves_01', 'oak_wood_planks'] },
     river: { models: [], textures: ['mossy_rock', 'dirt_floor', 'cliff_side', 'brown_mud_leaves_01', 'pine_bark'] },
-    summit: { models: ['rock_07', 'rock_moss_set_01', 'fern_02', 'marble_bust_01', 'horse_statue_01'], textures: ['leafy_grass', 'dirt_floor', 'cliff_side', 'brown_mud_leaves_01'] },
     ambush: { models: ['wooden_axe', 'ornate_war_hammer'], textures: ['leafy_grass', 'dirt_floor', 'cliff_side', 'weathered_brown_planks'] }
 };

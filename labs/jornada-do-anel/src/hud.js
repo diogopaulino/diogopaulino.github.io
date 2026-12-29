@@ -2,7 +2,7 @@
  * HUD, menus e overlays — tudo que é DOM.
  */
 
-import { CHAPTERS } from './config.js?v=41';
+import { CHAPTERS } from './config.js?v=42';
 import { formatTime } from './utils.js?v=41';
 
 const $ = (id) => document.getElementById(id);
@@ -226,7 +226,8 @@ export class Hud {
         if (!el) return;
         el.hidden = !ch;
         if (ch) {
-            this.el.travelRoman.textContent = ch.id === 'cove' ? ch.roman : 'Capítulo ' + ch.roman;
+            this.el.travelRoman.textContent = ch.id === 'battle' ? ch.roman : 'Capítulo ' + ch.roman;
+            el.dataset.chapterArt = ch.art;
             this.el.travel.style.setProperty('--progress', (CHAPTERS.indexOf(ch) + 1) / CHAPTERS.length);
             this.el.travelTitle.textContent = ch.title;
             this.el.travelText.textContent = ch.loading || 'A estrada continua…';
@@ -273,6 +274,7 @@ export class Hud {
     fillChapters(unlocked, currentId, onPick, found = {}) {
         const list = this.el.chapterList;
         const chapter = CHAPTERS.find(ch => ch.id === currentId);
+        this.currentChapter = chapter;
         const menu = list.closest('details');
         if (chapter) document.getElementById('chapterName').textContent = chapter.roman + ' · ' + chapter.title;
         this.el.chapterList.innerHTML = '';
@@ -281,10 +283,11 @@ export class Hud {
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'chapter-chip';
+            btn.dataset.chapterArt = ch.art;
             btn.disabled = i > unlocked;
-            btn.setAttribute('aria-label', `Capítulo ${i + 1} · ${ch.title}${btn.disabled ? ' · bloqueado' : ''}`);
+            btn.setAttribute('aria-label', `${ch.roman} · ${ch.title} · ${ch.hero}${btn.disabled ? ' · bloqueado' : ''}`);
             btn.dataset.active = ch.id === currentId ? 'true' : 'false';
-            btn.innerHTML = `<b>${ch.roman}</b><span>${ch.title}</span>`;
+            btn.innerHTML = `<b>${ch.roman} · ${ch.hero}</b><span>${ch.title}</span>`;
             btn.setAttribute('aria-pressed', ch.id === currentId ? 'true' : 'false');
             if (i > unlocked) btn.title = 'Conclua o capítulo anterior para abrir';
             btn.addEventListener('click', () => {
@@ -301,7 +304,10 @@ export class Hud {
 
     /** Rótulo do botão principal do menu ("Jogar" ou "Continuar · III"). */
     setStartLabel(text) {
-        if (this.el.startLabel) this.el.startLabel.textContent = text;
+        if (this.el.startLabel) {
+            this.el.startLabel.textContent = text === 'Jogar' && this.currentChapter?.id === 'battle'
+                ? 'Jogar o prólogo' : text;
+        }
     }
 
     /** Aviso no menu (ex.: capítulo que não abriu). Some na próxima escolha. */

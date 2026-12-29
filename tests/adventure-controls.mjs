@@ -41,13 +41,11 @@ export function adventureControls(lab, game) {
         const kind = name => items.find(item => item.kind === name);
         const id = name => items.find(item => item.id === name);
         if (ring) {
-            if (chapter === 'battle' || chapter === 'ambush' || chapter === 'cove') {
+            if (chapter === 'battle' || chapter === 'ambush') {
                 const enemies = world.goblins.filter(g => g.alive);
                 const enemy = enemies.sort((a, b) => distance(a) - distance(b))[0];
                 if (enemy) return { kind: 'enemy', id: 'combate', x: enemy.x, z: enemy.z, r: 1.5 };
             }
-            // Fora da janela de ataque, espera longe do alcance do punho.
-            if (chapter === 'cove') return { x: 0, z: -1, r: 1.5, id: 'recuo' };
             // Contorna a patrulha pela mata e volta ao vau.
             if (chapter === 'forest') {
                 if (player.z < 5 && Math.abs(player.x) < 2) forestStage = 0;
@@ -160,6 +158,9 @@ export function adventureControls(lab, game) {
             if (ring && target.kind === 'enemy' && distance(target) < target.r) {
                 route = [];
                 press(['KeyJ']);
+                advance(4);
+            } else if (ring && target.kind === 'boss' && distance(target) < target.r - .1) {
+                press([]);
                 advance(4);
             } else if (distance(target) < target.r - 0.1) {
                 route = [];
