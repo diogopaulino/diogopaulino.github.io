@@ -209,9 +209,24 @@ export function createExtras(lib, { tier = 'high', soak } = {}) {
                     if (!along(p.trail, p.k, o)) { p.gone = true; continue; }
                     p.x = o.x; p.z = o.z; yaw = o.yaw;
                 } else { p.pace = 0; if (jolt(p, T)) yaw = Math.atan2(7.4 - p.x, -1.6 - p.z); }
-                // abre espaço para quem visita
+                // quem caminha percebe quem visita a 2,4 m, escolhe o lado com espaço até a parede e contorna a 85 cm
                 let x = p.x; let z = p.z;
-                if (me && !p.seat) { const dx = x - me.x; const dz = z - me.z; const l = Math.hypot(dx, dz); if (l < .75 && p.pace) { const k = (.75 - l) * .9; x += Math.cos(yaw) * k * (dx * Math.cos(yaw) - dz * Math.sin(yaw) < 0 ? -1 : 1); z -= Math.sin(yaw) * k * (dx * Math.cos(yaw) - dz * Math.sin(yaw) < 0 ? -1 : 1); } }
+                if (me && !p.seat && p.pace) {
+                    const cx = Math.cos(yaw); const cz = -Math.sin(yaw);
+                    const dx = x - me.x; const dz = z - me.z;
+                    const ahead = Math.min(1, Math.max(0, (2.4 - Math.abs(dz * cx - dx * cz)) / 1.7));
+                    const near = ahead * ahead * (3 - 2 * ahead);
+                    const off = dx * cx + dz * cz;
+                    if (near <= 0 || Math.abs(off) > 1.6) p.turn = 0;
+                    else if (!p.turn) {
+                        const room = (k) => (r.col.cast(me.x, (p.y ?? p.y0) + 1.1, me.z, cx * k, 0, cz * k, 1.4)?.t ?? 1.4);
+                        const k = off < 0 ? -1 : 1;
+                        p.turn = room(k) >= 1.1 || room(k) >= room(-k) ? k : -k;
+                    }
+                    const want = p.turn ? p.turn * Math.max(0, .85 * near - off * p.turn) : 0;
+                    p.shift = leap || !dt || p.y === null ? want : (p.shift ?? 0) + (want - (p.shift ?? 0)) * Math.min(1, dt * 5);
+                    x += cx * p.shift; z += cz * p.shift;
+                }
                 const sitting = p.seat && !p.pace;
                 const y = sitting ? p.y0 : r.col.cast(x, (p.y ?? p.y0) + .75, z, 0, -1, 0, 3)?.y ?? p.y0;
                 p.y = p.y === null ? y : p.y + (y - p.y) * Math.min(1, dt * 10);
