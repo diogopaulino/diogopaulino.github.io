@@ -56,6 +56,29 @@ def mat(color, rough=.55, coat=0, sss=0, metal=0, glow=0, bump=0, scale=60, alph
     return m
 
 
+def rgb(value):
+    return np.array(linear(value))
+
+
+def mix(a, b, t):
+    return a + (b - a) * np.asarray(t)[..., None]
+
+
+def painted(name, rough=.5, coat=0, sss=0):
+    """Material que lê a cor gravada em cada vértice: o limite entre as cores sai limpo."""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nodes = m.node_tree.nodes
+    color = nodes.new('ShaderNodeAttribute')
+    color.attribute_name = 'cor'
+    p = nodes['Principled BSDF']
+    m.node_tree.links.new(color.outputs['Color'], p.inputs['Base Color'])
+    p.inputs['Subsurface Radius'].default_value = (1, .35, .2)
+    for key, value in {'Roughness': rough, 'Coat Weight': coat, 'Coat Roughness': .15, 'Subsurface Weight': sss, 'Subsurface Scale': .1}.items():
+        p.inputs[key].default_value = value
+    return m
+
+
 def add(obj, material=None, smooth=True, parent=None):
     if obj.name not in bpy.context.scene.collection.objects:
         bpy.context.scene.collection.objects.link(obj)

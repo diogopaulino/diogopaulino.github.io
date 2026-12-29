@@ -3,6 +3,7 @@ import sys
 from kit import *
 
 SKIN = {'nina': 'b06a43', 'theo': 'efb893', 'iris': 'd99b72', 'leo': '7a4a30'}
+BLUSH = {'nina': 'd2563c', 'theo': 'f98a72', 'iris': 'ee7a62', 'leo': 'a8482f'}
 INK = '1c1614'
 
 
@@ -16,13 +17,20 @@ def skull(c):
     return Vector((x * .9, y * .92, z * 1.06))
 
 
-def head(color, material):
+def head(who, sss):
+    """Cabeça com a bochecha corada pintada na própria pele."""
     parts = [ball((0, 0, 0), 1, warp=skull, seg=64)]
     parts += [ball((s * .9, .06, -.08), (.13, .19, .25), rot=(0, 0, s * .35)) for s in (-1, 1)]
     parts.append(ball((0, -.98, -.17), (.125, .15, .12)))
     parts.append(ball((0, -.92, -.03), (.075, .09, .2)))
     parts.append(ball((0, .08, -1.12), (.36, .36, .5)))
-    return fuse(parts, material, voxel=.028, smooth=9)
+    o = fuse(parts, painted('pele', .5, sss=sss), voxel=.028, smooth=9)
+    at = np.array([v.co for v in o.data.vertices])
+    warm = np.exp(-((np.abs(at[:, 0]) - .56) ** 2 + (at[:, 2] + .24) ** 2) / .035) * (at[:, 1] < 0)
+    rgba = np.ones((len(at), 4), 'f')
+    rgba[:, :3] = mix(np.tile(rgb(SKIN[who]), (len(at), 1)), rgb(BLUSH[who]), warm * .6)
+    o.data.color_attributes.new('cor', 'FLOAT_COLOR', 'POINT').data.foreach_set('color', rgba.ravel())
+    return o
 
 
 def surface(o, x, z, out=0):
@@ -44,13 +52,14 @@ def face(o, mood, brow='1c1614', lash=False, thick=1):
             up = .11 if mood == 'happy' else -.03
             tube(on_face(o, [(s * .33 - .14, .04), (s * .33 - .07, .05 + up), (s * .33 + .07, .05 + up), (s * .33 + .14, .04)], .014), .034, eye)
         else:
-            ball(p + n * .005, (.12, .07, .16), eye, rot=(0, 0, s * .3))
-            ball(p + Vector((-.035, -.062, .05)), .024, mat('ffffff', .3, glow=1.2))
+            ball(p + n * .005, (.138, .075, .184), eye, rot=(0, 0, s * .3))
+            ball(p + n * .07 + Vector((-.045, 0, .066)), (.036, .02, .042), mat('ffffff', .3, glow=1.4))
+            ball(p + n * .07 + Vector((.04, .004, -.062)), .018, mat('ffffff', .3, glow=1.4))
         if lash:
             tube(on_face(o, [(s * .4, .17), (s * .46, .16), (s * .51, .21)], .012), .02, eye, taper=[1, 1, .4])
         lift = {'happy': .05, 'sad': .02, 'talk': .03}.get(mood, 0)
         tilt = .09 if mood == 'sad' else 0
-        pts = [(s * .19, .3 + lift + tilt), (s * .3, .365 + lift + tilt * .5), (s * .42, .36 + lift), (s * .52, .29 + lift - tilt * .4)]
+        pts = [(s * .19, .32 + lift + tilt), (s * .3, .39 + lift + tilt * .5), (s * .42, .385 + lift), (s * .52, .31 + lift - tilt * .4)]
         tube(on_face(o, pts, .012), .036 * thick, mat(brow, .8), taper=[.8, 1.15, 1, .45])
     dark = mat('4a1613', .5)
     if mood in ('talk', 'happy'):
@@ -63,7 +72,7 @@ def face(o, mood, brow='1c1614', lash=False, thick=1):
     elif mood == 'sad':
         tube(on_face(o, [(-.16, -.55), (-.08, -.49), (.08, -.49), (.16, -.55)]), .026, dark)
     else:
-        tube(on_face(o, [(-.23, -.44), (-.12, -.54), (.12, -.54), (.23, -.44)]), .026, dark, taper=[.6, 1, 1, .6])
+        tube(on_face(o, [(-.27, -.42), (-.14, -.56), (.14, -.56), (.27, -.42)]), .03, dark, taper=[.6, 1, 1, .6])
 
 
 def strands(k=26, depth=.02, seed=0):
@@ -117,7 +126,7 @@ def hair(material, line, side, drop, width=1.12, k=22, depth=.02, seed=0, top=1.
 
 
 def nina(mood):
-    h = head('', mat(SKIN['nina'], .5, sss=.3))
+    h = head('nina', .3)
     face(h, mood, '1a100c', lash=True)
     dark = mat('221619', .4, coat=.3)
     # Chanel com risca de lado: a franja desce do lado esquerdo para o direito.
@@ -163,29 +172,33 @@ def beard(material, low, k=20, depth=.03, tache=True, seed=1, thick=.12, line=-.
 
 
 def theo(mood):
-    h = head('', mat(SKIN['theo'], .5, sss=.4))
+    h = head('theo', .4)
     white = mat('f3f1ee', .6, coat=.1)
     face(h, mood, 'e6e2dc', thick=1.35)
     hair(white, lambda a: .52 + .1 * cos(a * 3) - .5 * step(1.0, .35, abs(a)), 1.4, .62, k=18, depth=.03, width=1.1, top=1.16)
     beard(white, .2)
-    shirt = mat('fdfdfb', .75, bump=.06, scale=30)
+    shirt = mat('9fd0f5', .75, bump=.06, scale=30)
     torso(shirt, 1.06, .66)
     for s in (-1, 1):
         box((s * .27, -.42, -1.72), (.46, .1, .24), shirt, .045, rot=(-.4, s * .5, s * .35))
     green = mat('0b8a74', .72, bump=.15, scale=60)
 
-    def bib(c, n):
-        return c
-    o = ball((0, .12, -3.55), (.93, .74, 1.42), green, seg=96)
+    def bib(c):
+        # Superelipse: peito do avental reto em cima, com canto arredondado.
+        soft = lambda v: np.sign(v) * abs(v) ** .42
+        k = max(1e-4, (c.x ** 2 + c.z ** 2) ** .5)
+        r = max(abs(soft(c.x / k)), abs(soft(c.z / k)))
+        return Vector((soft(c.x / k) * k, c.y, soft(c.z / k) * k)) if r else c
+    ball((0, .12, -3.62), (.74, .8, 1.3), green, seg=160, warp=bib)
     for s in (-1, 1):
-        tube([(s * .5, -.2, -1.86), (s * .53, -.5, -2.2), (s * .5, -.6, -2.6)], .085, green)
-        cyl((s * .5, -.66, -2.62), .07, .05, mat('ffc93c', .3, metal=.5), rot=(pi / 2, 0, 0))
-    box((0, -.66, -3.2), (.62, .1, .5), mat('0a7563', .72, bump=.15, scale=60), .05)
-    box((-.12, -.74, -2.98), (.05, .04, .34), mat('ffc93c', .4), .015)
+        tube([(s * .5, -.2, -1.86), (s * .54, -.52, -2.2), (s * .5, -.66, -2.72)], .085, green)
+        cyl((s * .5, -.74, -2.7), .08, .05, mat('ffc93c', .3, metal=.5), rot=(pi / 2, 0, 0))
+    box((0, -.7, -3.3), (.62, .1, .5), mat('0a7563', .72, bump=.15, scale=60), .05)
+    box((-.12, -.78, -3.08), (.05, .04, .34), mat('ffc93c', .4), .015)
 
 
 def iris(mood):
-    h = head('', mat(SKIN['iris'], .5, sss=.35))
+    h = head('iris', .35)
     white = mat('f7f5f8', .55, coat=.15)
     face(h, mood, 'cfc8cc', thick=.9)
     hair(white, lambda a: .62 - .16 * step(.2, 1, abs(a)) - .62 * step(1.0, .4, abs(a)), 1.42, .8, k=16, depth=.028, width=1.1, top=1.1)
@@ -210,7 +223,7 @@ def iris(mood):
 
 
 def leo(mood):
-    h = head('', mat(SKIN['leo'], .48, sss=.25))
+    h = head('leo', .25)
     dark = mat('1b1313', .7)
     face(h, mood, '140d0c')
     beard(dark, .0, k=44, depth=.012, thick=.07, line=-.42)
@@ -236,7 +249,7 @@ def leo(mood):
     white = mat('f7f7f4', .8)
     fuse([ball((0, -.2, -2.35), (.36, .36, .95)), ball((0, -.1, -1.62), (.42, .4, .16))], white, voxel=.03, smooth=8)
     for s in (-1, 1):
-        box((s * .4, -.52, -2.06), (.3, .1, .72), mat('2550b4', .8, bump=.35, scale=120), .045, rot=(-.12, s * .32, s * .2))
+        fuse([tube([(s * .4, .0, -1.6), (s * .44, -.4, -1.78), (s * .4, -.6, -2.2), (s * .2, -.68, -2.75)], .15, taper=[.8, 1.1, 1.15, .3])], mat('2550b4', .8, bump=.35, scale=120), voxel=.03, smooth=8)
     guitar(mat(SKIN['leo'], .48, sss=.25), denim)
 
 
@@ -261,9 +274,9 @@ def guitar(skin, sleeve):
     root.rotation_euler = (0, -.36, 0)
     root.location = (-.12, -1.14, -3.1)
     def arm(pts, r=.29):
-        fuse([tube(pts, r, taper=[1.15, 1.1, 1, .82])], sleeve, voxel=.035, smooth=8)
-    arm([(-.86, .1, -2.12), (-1.28, -.1, -2.7), (-1.22, -.75, -3.35), (-.5, -1.35, -3.12)])
-    arm([(.86, .1, -2.12), (1.36, -.1, -2.7), (1.62, -.65, -3.1), (1.12, -1.2, -2.92)])
+        fuse([ball(pts[0], (.42, .38, .4)), tube(pts, r, taper=[1.3, 1.15, 1, .82])], sleeve, voxel=.035, smooth=8)
+    arm([(-.74, .1, -2.16), (-1.24, -.1, -2.7), (-1.22, -.75, -3.35), (-.5, -1.35, -3.12)])
+    arm([(.74, .1, -2.16), (1.32, -.1, -2.7), (1.62, -.65, -3.1), (1.12, -1.2, -2.92)])
     fuse([ball((-.3, -1.4, -3.04), (.2, .13, .17)), ball((-.16, -1.38, -3.12), (.12, .08, .07)), ball((-.17, -1.38, -2.99), (.12, .08, .06))], skin, voxel=.02, smooth=5)
     fuse([ball((1.02, -1.28, -2.78), (.16, .14, .17))] + [ball((.92 + i * .09, -1.33, -2.62 + i * .03), (.05, .1, .09)) for i in range(4)], skin, voxel=.02, smooth=4)
 

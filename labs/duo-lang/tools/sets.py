@@ -461,77 +461,9 @@ def cloudy():
     camera((0, -12, .6), (0, 0, .03), ortho=1.5)
 
 
-def toco(mood):
-    """Toco, o tucano: a cabeça vira um pouco para o bico aparecer mesmo em 30 px."""
-    def f():
-        navy, cream = mat('2f3192', .42, coat=.35), mat('fff6e6', .5, sss=.1)
-        orange, yellow, tip = mat('ff7a1a', .28, coat=.7), mat('ffc22e', .28, coat=.7), mat('23264f', .3, coat=.6)
-        cyan, ink = mat('38c6ee', .35, coat=.4), mat('151a33', .08, coat=1)
-        white = mat('ffffff', .3, glow=1.4)
-        def group(turn, loc=(0, 0, 0)):
-            o = bpy.data.objects.new('grupo', None)
-            bpy.context.scene.collection.objects.link(o)
-            o.rotation_euler, o.location = turn, loc
-            return o
-        lean = {'think': .13, 'sad': -.05, 'happy': -.08}.get(mood, 0)
-        body = group((0, 0, .24))
-        head = group((.12 if mood == 'sad' else -.1 if mood == 'happy' else 0, lean, .4), (0, -.04, .36))
-        head.scale = (1.14,) * 3
-        fuse([ball((0, .06, -.66), (.68, .6, .66)), ball((0, .1, -.1), (.6, .54, .5)), tube([(0, .4, -.9), (0, .8, -1.14), (0, 1.05, -1.22)], .24, taper=[1, .8, .55])], navy, voxel=.035, smooth=8, parent=body)
-        ball((0, -.2, -.7), (.5, .43, .49), cream, parent=body)
-        fuse([ball((0, 0, 0), (.74, .68, .68)), tube([(0, .1, .55), (.02, .16, .8), (.1, .3, .92)], .13, taper=[1.2, .8, .2]), tube([(-.1, .14, .52), (-.14, .24, .74), (-.12, .4, .84)], .11, taper=[1.2, .8, .2])], navy, voxel=.03, smooth=8, parent=head)
-        ball((0, -.2, -.1), (.645, .55, .54), cream, parent=head)
-        # Bico: duas metades grossas, com a ponta escura.
-        gape = .34 if mood == 'happy' else .1 if mood == 'think' else 0
-        def flat(c, n):
-            return Vector((c.x * .8, c.y, c.z))
-        top = [(0, -.5, -.06), (0, -.88, -.03), (0, -1.2, -.13), (0, -1.42, -.33)]
-        fuse([tube(top, .31, taper=[1.1, 1, .78, .36])], orange, voxel=.025, smooth=6, detail=flat, parent=head)
-        fuse([tube([(0, -1.24, -.17), (0, -1.38, -.27), (0, -1.47, -.41)], .26, taper=[.8, .66, .28])], tip, voxel=.02, smooth=4, detail=flat, parent=head)
-        jaw = group((gape, 0, 0), (0, -.44, -.28))
-        jaw.parent = head
-        fuse([tube([(0, -.02, -.02), (0, -.38, -.04), (0, -.76, -.1)], .21, taper=[1.05, .9, .45])], yellow, voxel=.022, smooth=6, detail=flat, parent=jaw)
-        if mood == 'happy':
-            ball((0, -.36, .13), (.12, .34, .07), mat('ff6f7d', .4), parent=jaw)
-        for s in (-1, 1):
-            side = group((0, 0, s * .5))
-            side.parent = head
-            y = -.64
-            z = .24
-            if mood != 'cool':
-                ball((0, y + .05, z), (.25, .09, .265), cyan, parent=side)
-            if mood in ('happy', 'blink'):
-                ball((0, y + .01, z), (.2, .08, .215), cream, parent=side)
-                h = .11 if mood == 'happy' else -.07
-                tube([(-.12, y - .07, z), (-.06, y - .085, z + h), (.06, y - .085, z + h), (.12, y - .07, z)], .036, ink, parent=side)
-            elif mood != 'cool':
-                up = .05 if mood == 'think' else -.03 if mood == 'sad' else 0
-                ball((0, y, z), (.2, .08, .215), mat('ffffff', .25, coat=.5), parent=side)
-                ball((s * -.02, y - .045, z + up), (.13, .055, .15), ink, parent=side)
-                ball((-.05, y - .095, z + .06 + up), .038, white, parent=side)
-            if mood == 'sad':
-                tube([(-s * .17, y - .02, z + .33), (s * .13, y - .02, z + .2)], .036, navy, parent=side)
-            if mood == 'cool':
-                box((0, y - .03, z + .01), (.54, .09, .38), ink, .14, seg=8, parent=side)
-                box((-.09, y - .078, z + .05), (.07, .01, .15), mat('8fd0ff', .2, glow=.6), .004, rot=(0, .5, 0), parent=side)
-            if mood == 'cool' and s > 0:
-                box((0, -.72, .3), (.3, .07, .08), ink, .03, parent=head)
-            # Asa: solta ao lado do corpo, no alto quando comemora, no queixo quando pensa.
-            up = mood == 'happy'
-            lift = 2.35 if up else .28
-            wing = group((0, -s * lift, 0), (s * .56, -.02, -.36))
-            wing.parent = body
-            ball((s * .06, 0, -.36), (.17, .34, .46), mat('3c3fb0', .42, coat=.35), parent=wing)
-            foot = [ball((s * .27 + k * .1, -.5, -1.3), (.075, .17, .06), orange, parent=body) for k in (-1, 0, 1)]
-        studio((0, 0, -.2), .8, key=600)
-        camera((-.9, -13, 1.3), (.06, 0, -.03), ortho=3.02)
-    return f
-
-
 SQUARE = {'cover': (440, 440), 'cloudy': (300, 300), 'passing': (800, 420)}
 SETS = {n: globals()[n] for n in ('train', 'passing', 'station', 'rail', 'cafe', 'counter', 'bread', 'milk', 'water', 'bill', 'street', 'window', 'dog', 'stage', 'crowd', 'notebook', 'cover', 'bottle', 'cloudy')}
 SETS |= {'lantern-off': lanterna(False), 'lantern-on': lanterna(True)}
-SETS |= {f'toco-{m}': toco(m) for m in ('idle', 'happy', 'think', 'sad', 'cool', 'blink')}
 
 
 def shoot(name, draft):
@@ -539,7 +471,7 @@ def shoot(name, draft):
     SETS[name]()
     if not bpy.context.scene.camera:
         lens()
-    size = SQUARE.get(name) or ((220, 220) if name.startswith('lantern') else (400, 400) if name.startswith('toco') else (1040, 960))
+    size = SQUARE.get(name) or ((220, 220) if name.startswith('lantern') else (1040, 960))
     if draft:
         size = tuple(v // 2 for v in size)
     render(name, size, 14 if draft else 40, threads=1 if draft else 4)

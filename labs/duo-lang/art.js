@@ -2,6 +2,8 @@
  * Imagens do lab. As palavras usam o Fluent Emoji 3D (Microsoft, MIT), com o código do emoji
  * no nome do arquivo; cidades e o mascote, o tucano Toco, são renders próprios (tools/).
  */
+import { audio } from './audio.js';
+
 const source = (name) => `assets/words/${name}.webp`;
 
 export const art = (name, cls = '') => `<img class="art ${cls}" src="${source(name)}" width="88" height="88" alt="" draggable="false">`;
@@ -43,7 +45,21 @@ export const place = (code) => `<img class="place" src="assets/city/${code}.webp
 
 /** Toco: um render por humor, empilhados; o CSS mostra o de data-mood. */
 const MOODS = ['idle', 'blink', 'happy', 'think', 'sad', 'cool'];
-export const mascot = (mood = 'idle', all = false) => `<span class="toco" data-mood="${mood}" aria-hidden="true">${(all ? MOODS : [mood]).map((m) => `<img class="toco-${m}" src="assets/toco/${m}.webp" width="160" height="160" alt="" draggable="false">`).join('')}</span>`;
+export const mascot = (mood = 'idle', all = false) => `<span class="toco" data-mood="${mood}" aria-hidden="true">${(all ? MOODS : [mood]).map((m) => `<img class="toco-${m}" src="assets/toco/${m}.webp" width="400" height="400" alt="" draggable="false">`).join('')}</span>`;
+
+/** Toque no Toco: um pulo e um humor de surpresa; depois ele volta ao que estava fazendo. */
+let poked = 0;
+export function poke(el) {
+    const { mood } = el.dataset;
+    const next = ['happy', 'cool', 'think'].filter((m) => m !== mood)[poked++ % 2];
+    audio.pop(poked % 6);
+    el.classList.remove('hop', 'shiver');
+    void el.getBoundingClientRect();
+    el.classList.add('hop');
+    if (!el.querySelector(`.toco-${next}`)) return;
+    el.dataset.mood = next;
+    setTimeout(() => { if (el.dataset.mood === next) el.dataset.mood = mood; }, 1100);
+}
 
 export function setMood(root, mood) {
     root?.querySelectorAll('.toco').forEach((el) => {

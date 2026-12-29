@@ -6,8 +6,9 @@
 Para gerar de novo, com o Blender 5.1 como módulo do Python (`pip install bpy pillow numpy`):
 
 ```sh
-python tools/cities.py us,en,es,fr,de,it,ja,ko,zh
+python tools/cities.py us,en,es,fr,de,it
 python tools/cast.py nina idle,talk,happy,sad,blink   # e theo, iris, leo
+python tools/toco.py idle,happy,think,sad,cool,blink
 python tools/sets.py train,station,cafe               # os demais nomes estão em SETS
 python tools/pack.py <pasta do Fluent Emoji 3D>
 ```

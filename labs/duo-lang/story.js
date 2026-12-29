@@ -222,7 +222,7 @@ export async function startStory({ lang, step, finish }) {
         if (text) box.append(make('p', 'narration', text));
         if (word) {
             const row = make('div', 'said');
-            const said = foreign(word.text, word.roman, lang);
+            const said = foreign(word.text, lang);
             if (big) said.classList.add('big');
             row.append(said);
             if (speech.canSpeak(voice)) {
@@ -283,7 +283,7 @@ export async function startStory({ lang, step, finish }) {
     function showTip(el, lesson, note) {
         const frame = view.getBoundingClientRect();
         const spot = el.getBoundingClientRect();
-        tip.replaceChildren(foreign(shown(lesson), lesson.roman, lang), make('small', '', note || lesson.translation));
+        tip.replaceChildren(foreign(shown(lesson), lang), make('small', '', note || lesson.translation));
         tip.hidden = false;
         const half = tip.offsetWidth / 2;
         tip.style.left = `${Math.max(half + 8, Math.min(frame.width - half - 8, spot.left + spot.width / 2 - frame.left))}px`;
@@ -316,7 +316,7 @@ export async function startStory({ lang, step, finish }) {
         if (show) view.querySelector(`.hot[data-word="${show}"]`).classList.add('shown');
         const target = view.querySelector(`.hot[data-word="${word}"]`);
         camera(cam, target);
-        const { box, actions } = draw({ who, text, word: { text: shown(lesson), roman: lesson.roman }, big: true });
+        const { box, actions } = draw({ who, text, word: { text: shown(lesson) }, big: true });
         actions.append(make('p', 'cue', 'Toque na cena'));
         view.classList.add('searching');
         speakAs(who, shown(lesson));
@@ -390,9 +390,9 @@ export async function startStory({ lang, step, finish }) {
         // Em francês, a pontuação solta fica com a palavra anterior.
         const words = turn.answer.text.replace(/ ([!?:;»])/g, '\u00a0$1').split(' ');
         me.answer = turn.answer.text;
-        // A segunda rodada pede produção: montar a frase, onde o idioma separa palavras. Depois
-        // do Básico, a terceira também.
-        const clean = (at === 1 || (at === 2 && step.chapter > 4)) && words.length > 2 && !['ja', 'zh'].includes(lang) ? await assemble(ui, turn, words) : await reply(ui, turn);
+        // A segunda rodada pede produção: montar a frase. Depois do
+        // Básico, a terceira também.
+        const clean = (at === 1 || (at === 2 && step.chapter > 4)) && words.length > 2 ? await assemble(ui, turn, words) : await reply(ui, turn);
         if (!alive()) return;
         me.answer = null;
         me.phrases.push(turn.answer);
@@ -412,7 +412,7 @@ export async function startStory({ lang, step, finish }) {
             const btn = make('button', 'key option');
             btn.dataset.key = i + 1;
             btn.dataset.value = option.text;
-            btn.append(foreign(option.text, option.roman, lang));
+            btn.append(foreign(option.text, lang));
             btn.onclick = () => {
                 if (option === turn.answer) { resolve(clean); return; }
                 clean = false;
@@ -472,7 +472,7 @@ export async function startStory({ lang, step, finish }) {
         const lessons = VERSES.map(lessonOf);
         const holder = view.querySelector('.lanterns');
         const order = shuffleArray(lessons);
-        holder.innerHTML = order.map((l, i) => lantern(i, shown(l), l.roman, voice)).join('');
+        holder.innerHTML = order.map((l, i) => lantern(i, shown(l), voice)).join('');
         const { box, actions } = draw({ text });
         const verse = make('div', 'verses');
         VERSES.forEach((w) => verse.append(make('span', '', w)));

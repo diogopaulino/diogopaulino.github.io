@@ -1,6 +1,6 @@
 import { ACCENTS, CHAPTERS, LANGUAGES, course, openCourse, setAccent } from './lessons.js';
-import { CJK, UNITS, wordTotal } from './course.js';
-import { art, icon, mascot, place } from './art.js';
+import { UNITS, wordTotal } from './course.js';
+import { art, icon, mascot, place, poke } from './art.js';
 import { audio, mic, speech } from './audio.js';
 import { calm, clearFx, countUp } from './fx.js';
 import {
@@ -28,7 +28,6 @@ function show(name) {
     SCREENS.forEach((id) => { $(id).hidden = id !== name; });
     if (lang) document.body.dataset.lang = lang; else delete document.body.dataset.lang;
     document.body.dataset.accent = appData.accent;
-    document.body.classList.toggle('no-roman', !appData.roman);
     clearFx();
     if (['lesson', 'story', 'burst'].includes(name)) $('toasts').replaceChildren();
     hero.classList.toggle('still', name !== 'home');
@@ -234,13 +233,56 @@ function showCity(name) {
     const old = hero.querySelector('.mark');
     if (!old) {
         hero.innerHTML = scene('train', name, true);
-        hero.querySelector('.world').insertAdjacentHTML('beforeend', '<image class="hero-toco" href="assets/toco/happy.webp" x="126" y="214" width="146" height="146"/>');
+        hero.insertAdjacentHTML('afterend', '<span class="hero-say" aria-hidden="true"></span>');
+        hero.querySelector('.world').insertAdjacentHTML('beforeend', '<image class="hero-toco" href="assets/toco/happy.webp" x="118" y="206" width="156" height="156"/>');
+        hero.querySelectorAll('.layer').forEach((el) => el.style.setProperty('--d', el.dataset.depth));
         return;
     }
+    greet(helloIn(name), 'happy');
     old.setAttribute('href', `assets/city/${name}.webp`);
     if (!calm()) old.animate([{ transform: 'translateX(90px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 520, easing: 'cubic-bezier(.2,.8,.3,1)' });
 }
+
+/* Toco na entrada: cumprimenta no idioma em foco e, a cada toque, muda de humor e de idioma. */
+const HELLOS = CITIES.map(({ code, accent }) => ({ code, city: (accent && ACCENTS[accent].mark) || code }));
+const HUMORS = ['happy', 'cool', 'think'];
+const helloIn = (city) => LANGUAGES[HELLOS.find((h) => h.city === city).code].hello;
+let pokes = 0;
+let quiet;
+
+function greet(text, mood) {
+    const toco = hero.querySelector('.hero-toco');
+    const bubble = hero.nextElementSibling;
+    const [frame, spot] = [hero.parentElement, toco].map((el) => el.getBoundingClientRect());
+    bubble.style.left = `${spot.left + spot.width / 2 - frame.left}px`;
+    bubble.style.top = `${spot.top - frame.top}px`;
+    toco.setAttribute('href', `assets/toco/${mood}.webp`);
+    bubble.textContent = text;
+    bubble.classList.add('on');
+    clearTimeout(quiet);
+    quiet = setTimeout(() => {
+        bubble.classList.remove('on');
+        toco.setAttribute('href', 'assets/toco/happy.webp');
+    }, 2200);
+    if (calm()) return;
+    toco.animate([{ transform: 'none' }, { transform: 'scale(1.1, .86)' }, { transform: 'translateY(-22px) rotate(-6deg) scale(.97, 1.05)' }, { transform: 'scale(1.05, .95)' }, { transform: 'none' }], { duration: 620, easing: 'ease-out' });
+}
+
+hero.addEventListener('pointermove', (ev) => {
+    if (calm() || ev.pointerType !== 'mouse') return;
+    const box = hero.getBoundingClientRect();
+    hero.style.setProperty('--px', ((ev.clientX - box.left) / box.width * 2 - 1).toFixed(2));
+    hero.style.setProperty('--py', ((ev.clientY - box.top) / box.height * 2 - 1).toFixed(2));
+}, { passive: true });
+
 hero.addEventListener('click', (ev) => {
+    if (ev.target.closest('.hero-toco')) {
+        const { code } = HELLOS[++pokes % HELLOS.length];
+        audio.pop(pokes % 6);
+        greet(LANGUAGES[code].hello, HUMORS[pokes % HUMORS.length]);
+        if (audio.enabled) speech.speak(LANGUAGES[code].hello, LANGUAGES[code].voice);
+        return;
+    }
     if (!ev.target.closest('.key-item')) return;
     audio.pop(3);
     if (choice.code && isStarted(choice.code)) $('practice-again').click();
@@ -353,7 +395,7 @@ function renderTicket(path) {
     };
 }
 
-/* Ajustes do idioma: país do inglês, leitura em letras latinas e o teste de nível. */
+/* Ajustes do idioma: país do inglês e o teste de nível. */
 const tune = $('tune');
 
 const pickRow = (title, name, options, current) => `<h3>${title}</h3><div class="pick" role="group" aria-label="${title}">${options.map(([id, text]) => `<button type="button" data-${name}="${id}" aria-pressed="${id === current}">${text}</button>`).join('')}</div>`;
@@ -362,30 +404,22 @@ function openTune() {
     $('tune-title').textContent = `Ajustes de ${LANGUAGES[lang].pt.toLowerCase()}`;
     $('tune-body').innerHTML = `
         ${lang === 'en' ? pickRow('Inglês de onde?', 'accent', Object.entries(ACCENTS).map(([id, a]) => [id, a.pt]), appData.accent) : ''}
-        ${CJK.has(lang) ? pickRow('Leitura em letras latinas', 'roman', [['on', 'Mostrar'], ['off', 'Esconder']], appData.roman ? 'on' : 'off') : ''}
         <button type="button" class="key probe">${art('target')}<span><b>Testar meu nível</b><small>Até 12 perguntas, sem perder nada</small></span>${icon('next', 22)}</button>`;
     tune.showModal();
 }
 
 $('tune-body').addEventListener('click', (ev) => {
-    const { roman, accent } = ev.target.closest('button')?.dataset || {};
+    const { accent } = ev.target.closest('button')?.dataset || {};
     if (ev.target.closest('.probe')) {
         tune.close();
         startMode('placement');
         return;
     }
-    if (!roman && !accent) return;
+    if (!accent) return;
     audio.click();
-    if (roman) {
-        appData.roman = roman === 'on';
-        saveData();
-        document.body.classList.toggle('no-roman', !appData.roman);
-    }
-    if (accent) {
-        chooseAccent(accent);
-        document.body.dataset.accent = accent;
-        speech.speak(LANGUAGES.en.hello, LANGUAGES.en.voice);
-    }
+    chooseAccent(accent);
+    document.body.dataset.accent = accent;
+    speech.speak(LANGUAGES.en.hello, LANGUAGES.en.voice);
     tune.close();
     openCourse(lang).then(() => {
         renderTrail();
@@ -408,9 +442,9 @@ function startMode(mode) {
 }
 
 /** Frase usada na história, com o som para repetir em voz alta. */
-function phraseRow({ text, roman, pt }) {
+function phraseRow({ text, pt }) {
     const row = document.createElement('li');
-    row.append(foreign(text, roman, lang), Object.assign(document.createElement('small'), { textContent: pt }));
+    row.append(foreign(text, lang), Object.assign(document.createElement('small'), { textContent: pt }));
     if (speech.canSpeak(LANGUAGES[lang].voice)) row.append(playButton(text));
     return row;
 }
@@ -431,7 +465,7 @@ function wordRow(lesson, missed = false) {
     row.innerHTML = `${lesson.art ? `<span class="tile">${art(lesson.art)}</span>` : ''}<span class="word-text"></span><span class="strength" role="img" aria-label="Memória ${box} de ${MAX_BOX}">${'<i></i>'.repeat(MAX_BOX)}</span>`;
     row.querySelectorAll('.strength i').forEach((bar, i) => bar.classList.toggle('on', i < box));
     const text = row.querySelector('.word-text');
-    text.append(foreign(shown(lesson), lesson.roman, lang), Object.assign(document.createElement('small'), { textContent: lesson.translation + (missed ? ' · treinar' : '') }));
+    text.append(foreign(shown(lesson), lang), Object.assign(document.createElement('small'), { textContent: lesson.translation + (missed ? ' · treinar' : '') }));
     row.classList.toggle('missed', missed);
     if (speech.canSpeak(LANGUAGES[lang].voice)) row.append(playButton(shown(lesson)));
     return row;
@@ -635,7 +669,7 @@ function finish(result) {
                 <button type="button" class="btn ghost" id="continue">Voltar à trilha</button>
             </div>
         </div>`;
-    root.querySelector('.words').append(...result.words.map(({ lesson, missed }) => (lesson.phrase ? phraseRow({ text: lesson.sentence, roman: lesson.sentenceRoman, pt: lesson.translation }) : wordRow(lesson, missed))));
+    root.querySelector('.words').append(...result.words.map(({ lesson, missed }) => (lesson.phrase ? phraseRow({ text: lesson.sentence, pt: lesson.translation }) : wordRow(lesson, missed))));
     root.querySelector('.phrases').append(...(result.phrases || []).map(phraseRow));
     const again = $('again');
     // Repetir faz sentido no jogo e depois de perder; numa lição vencida, o próximo passo é a trilha.
@@ -743,6 +777,12 @@ document.addEventListener('keydown', (ev) => {
 });
 
 // Aba oculta: a voz para (não fala sozinha em segundo plano).
+// Fora da entrada, tocar no Toco também faz ele reagir.
+document.addEventListener('click', (ev) => {
+    const toco = ev.target.closest('.stage-toco .toco, .result-toco .toco, .modal-toco .toco');
+    if (toco) poke(toco);
+});
+
 document.addEventListener('visibilitychange', () => { if (document.hidden) { speech.stop(); audio.hush(); } });
 
 document.addEventListener('click', () => {

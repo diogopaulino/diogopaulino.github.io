@@ -70,15 +70,14 @@ async function countdown(me) {
 /** Veste a bolha com uma palavra; raio e letra acompanham o trecho mais longo. */
 function dress(me, bubble, lesson) {
     const text = shown(lesson);
-    const wide = /[　-鿿가-힯]/;
-    const longest = Math.max(...text.split(' ').map((w) => w.length * (wide.test(w) ? 1.7 : 1)), (lesson.roman || '').length * 0.7);
+    const longest = Math.max(...text.split(' ').map((w) => w.length));
     bubble.lesson = lesson;
     bubble.r = Math.max(40, Math.min(64, 22 + longest * 4.6));
     const { style } = bubble.el;
     style.setProperty('--hue', HUES[Math.floor(Math.random() * HUES.length)]);
     style.width = style.height = `${bubble.r * 2}px`;
     style.fontSize = `${Math.min(20, bubble.r * 2.9 / Math.max(4, longest))}px`;
-    bubble.el.replaceChildren(foreign(text, lesson.roman, me.lang));
+    bubble.el.replaceChildren(foreign(text, me.lang));
     bubble.el.insertAdjacentHTML('beforeend', `<kbd aria-hidden="true">${bubble.slot}</kbd>`);
 }
 

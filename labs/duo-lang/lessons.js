@@ -5,10 +5,7 @@ export const LANGUAGES = {
     es: { name: 'Español', pt: 'Espanhol', voice: 'es-ES', hello: '¡Hola!', city: 'Madri' },
     fr: { name: 'Français', pt: 'Francês', voice: 'fr-FR', hello: 'Bonjour !', city: 'Paris' },
     de: { name: 'Deutsch', pt: 'Alemão', voice: 'de-DE', hello: 'Hallo!', city: 'Berlim' },
-    it: { name: 'Italiano', pt: 'Italiano', voice: 'it-IT', hello: 'Ciao!', city: 'Florença' },
-    ja: { name: '日本語', pt: 'Japonês', voice: 'ja-JP', hello: 'こんにちは！', city: 'Tóquio' },
-    ko: { name: '한국어', pt: 'Coreano', voice: 'ko-KR', hello: '안녕하세요!', city: 'Seul' },
-    zh: { name: '中文', pt: 'Mandarim', voice: 'zh-CN', hello: '你好！', city: 'Pequim' }
+    it: { name: 'Italiano', pt: 'Italiano', voice: 'it-IT', hello: 'Ciao!', city: 'Florença' }
 };
 
 /** Inglês dos EUA ou da Inglaterra: muda a voz, a cidade e as palavras. O progresso é um só. */

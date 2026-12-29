@@ -5,7 +5,7 @@ import { portrait } from './scenes.js';
 import { audio, haptic, mic, speech } from './audio.js';
 import { calm, clearFx, fly, pulse } from './fx.js';
 import {
-    CJK, PLACEMENT, PROFILES, addXp, buildLessonQueue, buildPlacement, buildTest, getLangData, isSeen, judgeAnswer, levelOf, normalizeAnswer, paceOf, phraseLessons,
+    PLACEMENT, PROFILES, addXp, buildLessonQueue, buildPlacement, buildTest, getLangData, isSeen, judgeAnswer, levelOf, normalizeAnswer, paceOf, phraseLessons,
     recordWordResult, saveData, seenLessons, setLevel, shuffleArray, similarity, updatePace, wordInfo
 } from './progress.js';
 
@@ -45,6 +45,7 @@ const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
 export let session = null;
 let onFinish = () => {};
+let waiting;
 
 function make(tag, cls, text) {
     const el = document.createElement(tag);
@@ -54,13 +55,12 @@ function make(tag, cls, text) {
     return el;
 }
 
-/** Texto no idioma estudado, com a leitura em letras latinas quando existe. */
-export function foreign(text, roman, lang) {
+/** Texto no idioma estudado, marcado para a voz e o leitor de tela. */
+export function foreign(text, lang) {
     const el = make('span', 'foreign');
     const word = make('span', 'foreign-text', text);
     word.lang = LANGUAGES[lang].voice;
     el.append(word);
-    if (roman) el.append(make('small', 'roman', roman));
     return el;
 }
 
@@ -109,22 +109,19 @@ function pickType(item) {
     const box = wordInfo(lang, lesson.word)?.box || 0;
     const own = item.tier ?? (box <= 1 ? 0 : box <= 3 ? 1 : 2) + PROFILES[levelOf(lang)].lift;
     const tier = Math.max(0, Math.min(2, own + (session.strict ? 0 : paceOf(lang))));
-    const cjk = CJK.has(lang);
     const hear = canListen();
     const long = lesson.sentenceWords.length;
     const order = long > 2 ? 'orderWords' : 'understand';
     let pool;
     if (lesson.phrase) {
         const heard = hear ? 'listenChoose' : 'reply';
-        pool = [['reply', heard], [long > 2 && !['ja', 'zh'].includes(lang) ? order : 'reply', heard, 'speak'], [long > 2 && !['ja', 'zh'].includes(lang) ? order : 'reply', heard, 'speak']][tier];
+        pool = tier ? [long > 2 ? order : 'reply', heard, 'speak'] : ['reply', heard];
     } else if (!tier) pool = ['context', 'translate', 'reverse', 'fillBlank', ...(hear ? ['listenPick'] : []), ...(targetToken(lesson) ? ['findWord'] : [])];
     else if (tier === 1) pool = ['fillBlank', 'understand', order, hear && long > 2 ? 'listenBuild' : 'context', 'matchPairs'];
     else {
-        pool = [order, 'speak'];
-        if (hear) pool.push(cjk || long > 9 ? (long > 2 ? 'listenBuild' : 'listenChoose') : 'listenWrite');
-        if (!cjk) pool.push('typeGap');
-        if (!cjk && lesson.level === 'basico' && lesson.art) pool.push('writeWord');
-        if (cjk) pool.push('fillBlank');
+        pool = [order, 'speak', 'typeGap'];
+        if (hear) pool.push(long > 9 ? (long > 2 ? 'listenBuild' : 'listenChoose') : 'listenWrite');
+        if (lesson.level === 'basico' && lesson.art) pool.push('writeWord');
     }
     if (seenLessons(lang).length < 4 || session.used.matchPairs || session.strict) pool = pool.filter((t) => t !== 'matchPairs');
     if (!mic.supported || session.speakOff || session.strict) pool = pool.filter((t) => t !== 'speak');
@@ -172,7 +169,6 @@ export function tipCard({ tip, items }, lang) {
         phrase.append(before, make('mark', '', lesson.fillAnswer), after);
         const said = make('span', 'tip-line');
         said.append(phrase);
-        if (lesson.sentenceRoman) said.append(make('small', 'roman', lesson.sentenceRoman));
         said.append(make('small', '', lesson.sentenceTranslation));
         row.append(said);
         if (speech.canSpeak(LANGUAGES[lang].voice)) {
@@ -236,6 +232,15 @@ function nextExercise() {
     setMood(root, LISTEN_TYPES.has(type) ? 'listen' : session.combo >= 5 ? 'cool' : 'idle');
     RENDER[type](item.lesson, item);
     root.scrollTop = 0;
+    clearTimeout(waiting);
+    const { exercise } = session;
+    // Quem demora ganha companhia: o Toco pensa junto e aponta a dica.
+    waiting = setTimeout(() => {
+        if (session?.exercise !== exercise || session.locked || $('hint').hidden) return;
+        setMood(root, 'think');
+        $('hint').classList.add('call');
+    }, 14000);
+    $('hint').classList.remove('call');
     if (calm()) return;
     stage.querySelector('.bubble').animate([{ transform: 'scale(.86)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(.3,1.5,.5,1)' });
     [...answers.children].forEach((el, i) => el.animate([{ transform: 'translateY(22px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, delay: 60 + i * 45, easing: 'cubic-bezier(.2,.9,.3,1)', fill: 'backwards' }));
@@ -285,7 +290,7 @@ function choices(options, correct) {
         btn.dataset.key = i + 1;
         btn.dataset.value = opt.value;
         if (answers.matches('.pictures')) btn.insertAdjacentHTML('beforeend', `<span class="tile">${art(opt.art)}</span>`);
-        btn.append(opt.foreign ? foreign(opt.value, opt.roman, session.lang) : make('span', '', opt.value));
+        btn.append(opt.foreign ? foreign(opt.value, session.lang) : make('span', '', opt.value));
         btn.insertAdjacentHTML('beforeend', `<kbd aria-hidden="true">${i + 1}</kbd>`);
         btn.onclick = () => {
             if (session.locked) return;
@@ -328,7 +333,7 @@ function distractors(lesson, key, { n = 3, art: pictured = false } = {}) {
 }
 
 const withDistractors = (lesson, key, options) => shuffleArray([lesson, ...distractors(lesson, key, options)]);
-const wordOption = (l) => ({ value: shown(l), roman: l.roman, foreign: true, means: l.translation });
+const wordOption = (l) => ({ value: shown(l), foreign: true, means: l.translation });
 const meaningOption = (l) => ({ value: l.translation, art: l.level === 'basico' ? l.art : null, means: shown(l) });
 const meanings = (lesson) => withDistractors(lesson, 'translation', { art: lesson.level === 'basico' && !!lesson.art }).map(meaningOption);
 
@@ -340,26 +345,25 @@ function promptPicture(lesson, text) {
 }
 
 /** A frase com a palavra da vez destacada, ou com uma lacuna no lugar dela. */
-function phraseLine(lesson, { gap = false, roman = true } = {}) {
+function phraseLine(lesson, { gap = false } = {}) {
     const [before, after] = lesson.fill.split('___');
     const phrase = make('strong', 'phrase');
     phrase.lang = LANGUAGES[session.lang].voice;
     phrase.append(before, gap ? make('span', 'blank') : make('mark', '', lesson.fillAnswer), after);
     $('prompt').append(phrase);
-    if (roman && !gap && lesson.sentenceRoman) $('prompt').append(make('small', 'roman wide', lesson.sentenceRoman));
 }
 
 const VOWELS = 'aeiouyà-æè-ïò-öø-üÿœ';
 /** Sílaba aproximada: consoantes, vogais e a consoante que fecha, sem partir pares como ch, tr ou ll. */
 const SYLLABLE = new RegExp(`[^${VOWELS}]*[${VOWELS}]+(?:[^${VOWELS}]+$|(?!sch|ch|sh|th|ph|gn|qu|ll|rr|[bcdfgpt][lr])[^${VOWELS}](?=[^${VOWELS}]))?`, 'gi');
 
-/** Divide a palavra em até 5 peças: palavras, sílabas ou, em ideogramas, um a um. */
-function pieces(word, lang) {
+/** Divide a palavra em até 5 peças: palavras ou sílabas. */
+function pieces(word) {
     if (word.includes(' ')) return word.split(' ');
     const chars = Array.from(word);
-    const parts = CJK.has(lang) ? [] : word.match(SYLLABLE) || [];
+    const parts = word.match(SYLLABLE) || [];
     if (parts.length > 1 && parts.length < 6 && parts.join('') === word) return parts;
-    const size = CJK.has(lang) ? (chars.length > 5 ? 2 : 1) : Math.max(chars.length <= 3 ? 1 : 2, Math.ceil(chars.length / 4));
+    const size = Math.max(chars.length <= 3 ? 1 : 2, Math.ceil(chars.length / 4));
     const out = [];
     for (let i = 0; i < chars.length; i += size) out.push(chars.slice(i, i + size).join(''));
     return out;
@@ -368,9 +372,9 @@ function pieces(word, lang) {
 function renderIntro(lesson) {
     const word = shown(lesson);
     const core = bare(word, session.lang);
-    const parts = pieces(core, session.lang);
+    const parts = pieces(core);
     const means = lesson.other ? `${lesson.translation}. ${LANGUAGES.en.there}: ${lesson.other}` : lesson.translation;
-    promptPicture(lesson).append(foreign(word, lesson.roman, session.lang), make('span', 'meaning', means));
+    promptPicture(lesson).append(foreign(word, session.lang), make('span', 'meaning', means));
     phraseLine(lesson);
     $('prompt').append(make('span', 'meaning', lesson.sentenceTranslation));
     sayLater(word);
@@ -417,8 +421,6 @@ function buildSentence(lesson) {
     const own = new Set(lesson.sentenceWords.map((w) => normalizeAnswer(w)));
     const others = shuffleArray(distractors(lesson, 'sentence', { n: 8 }).flatMap((l) => l.sentenceWords)).filter((w) => !own.has(normalizeAnswer(w)));
     const extras = [...new Set(others)].slice(0, lesson.sentenceWords.length < 4 || lesson.level === 'expert' ? 2 : 1);
-    const sound = new Map(lesson.sentenceWords.map((w, i) => [w, lesson.sentenceRomans?.[i]]));
-    for (const l of course(session.lang).items) if (l.sentenceRomans[0]) extras.forEach((w) => { const at = l.sentenceWords.indexOf(w); if (at >= 0 && !sound.has(w)) sound.set(w, l.sentenceRomans[at]); });
     const line = make('div', 'line');
     line.dataset.empty = 'Toque nas palavras';
     const bank = make('div', 'bank');
@@ -432,7 +434,7 @@ function buildSentence(lesson) {
         const slot = make('span', 'slot');
         const chip = make('button', 'key chip');
         chip.dataset.word = word;
-        chip.append(foreign(word, sound.get(word), session.lang));
+        chip.append(foreign(word, session.lang));
         chip.onclick = () => {
             if (session.locked) return;
             const placed = chip.parentElement === line;
@@ -563,15 +565,14 @@ const RENDER = {
         const phrase = make('strong', 'phrase', lesson.sentence);
         phrase.lang = LANGUAGES[session.lang].voice;
         $('prompt').append(phrase);
-        if (lesson.sentenceRoman) $('prompt').append(make('small', 'roman wide', lesson.sentenceRoman));
         choices(withDistractors(lesson, 'sentenceTranslation', { n: 2 }).map((l) => ({ value: l.sentenceTranslation })), lesson.sentenceTranslation);
         answers.classList.add('long');
     },
     reply(lesson) {
         const face = make('span', 'tile');
         face.innerHTML = portrait(lesson.who);
-        $('prompt').append(face, foreign(lesson.ask.text, lesson.ask.roman, session.lang));
-        choices(shuffleArray(lesson.options).map((o) => ({ value: o.text, roman: o.roman, foreign: true, means: o.pt })), lesson.sentence);
+        $('prompt').append(face, foreign(lesson.ask.text, session.lang));
+        choices(shuffleArray(lesson.options).map((o) => ({ value: o.text, foreign: true, means: o.pt })), lesson.sentence);
         sayLater(lesson.ask.text);
     },
     translate(lesson) {
@@ -579,12 +580,12 @@ const RENDER = {
         choices(withDistractors(lesson, 'word').map(wordOption), shown(lesson));
     },
     reverse(lesson) {
-        $('prompt').append(foreign(shown(lesson), lesson.roman, session.lang));
+        $('prompt').append(foreign(shown(lesson), session.lang));
         choices(meanings(lesson), lesson.translation);
     },
     findWord(lesson) {
         $('prompt').append(make('strong', 'phrase', `Qual delas quer dizer “${lesson.translation}”?`));
-        choices(lesson.sentenceWords.map((value, i) => ({ value, roman: lesson.sentenceRomans[i], foreign: true })), targetToken(lesson));
+        choices(lesson.sentenceWords.map((value) => ({ value, foreign: true })), targetToken(lesson));
         answers.className = 'answers tokens';
     },
     listenPick(lesson) {
@@ -608,8 +609,7 @@ const RENDER = {
             const named = bare(shown(l), session.lang)[0];
             return l.fill.startsWith('___') && named === named.toLocaleLowerCase() ? first.toLocaleLowerCase() + text.slice(1) : text;
         };
-        const roman = (l) => l.sentenceRomans[l.sentenceWords.indexOf(l.fillAnswer)] || (normalizeAnswer(l.fillAnswer) === normalizeAnswer(bare(shown(l), session.lang)) ? l.roman : '');
-        choices(shuffleArray([lesson, ...distractors(lesson, 'fillAnswer')]).map((l) => ({ value: fit(l), roman: roman(l), foreign: true })), lesson.fillAnswer);
+        choices(shuffleArray([lesson, ...distractors(lesson, 'fillAnswer')]).map((l) => ({ value: fit(l), foreign: true })), lesson.fillAnswer);
     },
     typeGap(lesson) {
         phraseLine(lesson, { gap: true });
@@ -691,7 +691,7 @@ function renderPairs(target) {
         const btn = make('button', 'key pair');
         btn.dataset.side = side;
         btn.dataset.word = lesson.word;
-        if (side === 'word') btn.append(foreign(shown(lesson), lesson.roman, lang));
+        if (side === 'word') btn.append(foreign(shown(lesson), lang));
         else btn.innerHTML = `${lesson.art && lesson.level === 'basico' ? `<span class="tile">${art(lesson.art)}</span>` : ''}<span>${lesson.translation}</span>`;
         btn.onclick = () => press(btn, side, lesson);
         return btn;
@@ -707,7 +707,6 @@ function renderSpeak(lesson) {
     const phrase = make('strong', 'phrase', lesson.sentence);
     phrase.lang = voice;
     $('prompt').append(phrase);
-    if (lesson.sentenceRoman) $('prompt').append(make('small', 'roman wide', lesson.sentenceRoman));
     $('prompt').append(make('span', 'meaning', lesson.sentenceTranslation));
 
     const btn = make('button', 'mic');

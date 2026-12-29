@@ -86,11 +86,11 @@ export function scene(name, code, still = false) {
 }
 
 /** Lanterna com palavra, usada no enigma da canção. */
-export const lantern = (i, word, roman, lang) => `
+export const lantern = (i, word, lang) => `
     <g class="lantern" data-i="${i}" role="button" tabindex="0" aria-label="${word}" transform="translate(${[70, 158, 246, 330][i]} ${[88, 97, 96, 86][i]})">
         <rect x="-44" y="-26" width="88" height="84" rx="16" fill="transparent"/>
         ${image('lantern-off', [-50, -36, 100, 100])}${image('lantern-on', [-50, -36, 100, 100], 'glow')}
-        <text y="${roman ? 13 : 19}" lang="${lang}">${word}</text>${roman ? `<text class="small" y="28">${roman}</text>` : ''}
+        <text y="19" lang="${lang}">${word}</text>
     </g>`;
 
 export const portrait = (id) => `<svg class="portrait" viewBox="126 14 388 388" aria-hidden="true" focusable="false">${person(id)}</svg>`;

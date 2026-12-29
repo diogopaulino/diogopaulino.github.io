@@ -1,7 +1,6 @@
 import { CHAPTERS, LANGUAGES, course } from './lessons.js';
-import { CJK, LEVEL_IDS, unitsOf } from './course.js';
+import { LEVEL_IDS, unitsOf } from './course.js';
 
-export { CJK };
 // O nome antigo da chave fica: é nela que está o progresso de quem já praticava.
 const STORAGE_KEY = 'talk-data-v1';
 
@@ -31,7 +30,7 @@ export const ACHIEVEMENTS = [
     { id: 'exam', art: 'cap', title: 'Diploma', desc: 'Passe na prova final de um nível', check: (d) => Object.values(d.languages).some((l) => LEVEL_IDS.some((id) => l.nodes?.[`${id}-exam`])) },
     { id: 'burst-150', art: 'bubbles', title: 'Dedo rápido', desc: 'Faça 150 pontos no Estouro', check: (d) => Object.values(d.languages).some((l) => (l.burstBest || 0) >= 150) },
     { id: 'polyglot-3', art: 'chat', title: 'Poliglota', desc: 'Pratique 3 idiomas', check: (d) => Object.values(d.languages).filter((l) => l.xp > 0).length >= 3 },
-    { id: 'polyglot-5', art: 'globe', title: 'Volta ao mundo', desc: 'Pratique 5 idiomas', check: (d) => Object.keys(d.languages).length >= 5 }
+    { id: 'polyglot-5', art: 'globe', title: 'Volta ao mundo', desc: 'Pratique os 5 idiomas', check: (d) => Object.keys(LANGUAGES).every((id) => d.languages[id]?.xp > 0) }
 ];
 
 function loadData() {
@@ -45,7 +44,6 @@ function loadData() {
                 lastLanguage: Object.hasOwn(LANGUAGES, parsed.lastLanguage) ? parsed.lastLanguage : null,
                 accent: parsed.accent === 'gb' ? 'gb' : 'us',
                 level: Object.hasOwn(PROFILES, parsed.level) ? parsed.level : null,
-                roman: parsed.roman !== false,
                 daily: Object.assign(daily, parsed.daily || {}),
                 achievements: parsed.achievements || []
             };
@@ -53,7 +51,7 @@ function loadData() {
     } catch (e) {
         console.warn('Could not read saved progress', e);
     }
-    return { languages: {}, lastLanguage: null, accent: 'us', level: null, roman: true, daily, achievements: [] };
+    return { languages: {}, lastLanguage: null, accent: 'us', level: null, daily, achievements: [] };
 }
 
 export const appData = loadData();
@@ -195,8 +193,8 @@ export const seenLessons = (langCode) => course(langCode).items.filter((l) => is
 /** Frases que a pessoa já usou na história, no formato de item de lição. */
 export function phraseLessons(langCode) {
     return CHAPTERS.slice(1).flatMap(({ who }, index) => course(langCode).dialogues[index + 1].turns.map(({ ask, answer, options }, turn) => ({
-        phrase: true, who, ask, options, word: `frase:${index}-${turn}`, display: answer.text, roman: answer.roman, translation: answer.pt,
-        sentence: answer.text, sentenceRoman: answer.roman, sentenceTranslation: answer.pt, sentenceWords: answer.text.split(' ').map((w) => w.replace(/^[¿¡]+|[.,!?…。]+$/g, '')).filter(Boolean)
+        phrase: true, who, ask, options, word: `frase:${index}-${turn}`, display: answer.text, translation: answer.pt,
+        sentence: answer.text, sentenceTranslation: answer.pt, sentenceWords: answer.text.split(' ').map((w) => w.replace(/^[¿¡]+|[.,!?…]+$/g, '')).filter(Boolean)
     }))).filter((l) => isSeen(langCode, l));
 }
 

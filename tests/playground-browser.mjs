@@ -293,10 +293,10 @@ async function checkControls(path, evaluate, reload) {
     if (lab === 'duo-lang') {
         await evaluate("localStorage.removeItem('talk-data-v1')");
         await reload();
-        // Oito idiomas; o inglês tem um cartão por país.
+        // Cinco idiomas; o inglês tem um cartão por país.
         const cards = await evaluate("Array.from(document.querySelectorAll('.language-card'), b => [b.dataset.lang, b.dataset.accent || ''])");
-        assert.equal(new Set(cards.map(([language]) => language)).size, 8);
-        assert.equal(cards.length, 9);
+        assert.equal(new Set(cards.map(([language]) => language)).size, 5);
+        assert.equal(cards.length, 6);
         const controls = "import('/tests/lesson-controls.mjs')";
         const levels = ['basico', 'intermediario', 'expert'];
         for (const [index, [language, accent]] of cards.entries()) {
