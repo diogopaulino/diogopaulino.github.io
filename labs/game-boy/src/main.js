@@ -1,10 +1,12 @@
-// Junta tudo: o sistema que roda os cartuchos, a cena em 3D, os comandos e o manual ao lado.
-import { criaCena } from './cena.js?v=1';
+// Junta tudo: o sistema que roda os cartuchos, a cena em 3D, os comandos e o guia ao lado.
+import { criaCena } from './cena.js?v=2';
 import { Sistema, PASSO, guarda, le } from './sistema.js?v=1';
 import { toca } from './som.js?v=1';
-import { FONTES } from './rotulos.js?v=1';
-import { COMANDOS, CARTUCHO, VISOR, W, H, D } from './modelo.js?v=1';
-import tetris, { ajustes, ajusta, PADRAO } from './jogos/tetris.js?v=1';
+import { FONTES, rotulo } from './rotulos.js?v=1';
+import { zeros } from './visor.js?v=1';
+import { COMANDOS, CARTUCHO, VISOR, W, H, D } from './modelo.js?v=2';
+import { PILHA, CABO } from './enfeites.js?v=1';
+import tetris, { ajustes, ajusta, PADRAO } from './jogos/tetris.js?v=2';
 import snake from './jogos/snake.js?v=1';
 import tijolada from './jogos/tijolada.js?v=1';
 import invasores from './jogos/invasores.js?v=1';
@@ -47,7 +49,7 @@ const cena = criaCena($('#mesa'), JOGOS.map(j => j.id), {
 // ---------------------------------------------------------------- disposição
 let vistas = {}, forma = '', telaCheia = false, prateleira = false, larg = 0, alto = 0;
 const modoVista = () => forma;
-const EXTRAS = [...document.querySelectorAll('header .header-actions > .lab-icon-btn:not(.acao), header .theme-switch-wrapper')];
+const EXTRAS = [...document.querySelectorAll('#btnVirar, header .header-actions > .lab-icon-btn:not(.acao), header .theme-switch-wrapper')];
 const segura = lado => parseFloat(getComputedStyle(raiz).getPropertyValue(`--s-${lado}`)) || 0;
 const TAN = Math.tan(21 * Math.PI / 360), FUNDO = D + .1 - CARTUCHO.d; // da frente do aparelho ao topo do cartucho na mesa
 const naFrente = kd => kd / (1 - kd * FUNDO * 2 * TAN / alto), naMesa = k => k / (1 + k * FUNDO * 2 * TAN / alto);
@@ -62,15 +64,42 @@ function reparte(n, w, h, folga) {
     return melhor;
 }
 
+let altura = 0, alturaDe = '';
+/** Altura do guia mais comprido entre os sete cartuchos: o que fica abaixo dela nunca é coberto. */
+function alturaDoGuia() {
+    const chave = `${raiz.style.getPropertyValue('--painel')} ${alto <= 760} ${larg <= 1240}`;
+    if (chave === alturaDe) return altura;
+    const ajustes = $('#manual details'), aberto = ajustes.open, antes = aEncaixar;
+    alturaDe = chave; altura = 0; ajustes.open = false; $('#manual').style.maxHeight = 'none';
+    for (aEncaixar of JOGOS) { pintaManual(); altura = Math.max(altura, $('#manual').offsetHeight); }
+    aEncaixar = antes; ajustes.open = aberto; $('#manual').style.maxHeight = '';
+    pintaManual();
+    return altura;
+}
+
+/**
+ * Duas pilhas dentro de um retângulo da mesa, em mm: uma sobre a outra, lado a lado ou, sem espaço, uma só.
+ * Devolve null se nem uma couber inteira. A folga já conta a inclinação de cada uma.
+ */
+function pilhas(x, y, w, h) {
+    const { w: c, h: d } = PILHA;
+    if (w >= c + 5 && h >= d * 2 + 6.5) return { pilhaA: [x - 1.4, y + d / 2 + 1.9, -Math.PI / 2 + .035, 1, .06], pilhaB: [x + 1.6, y - d / 2 - 1.9, -Math.PI / 2 - .03, 1, -.14] };
+    if (h < d + 3 || w < c + 3) return null;
+    if (w >= c * 2 + 6) return { pilhaA: [x - c / 2 - 1.7, y + .3, -Math.PI / 2 + .03, 1, .08], pilhaB: [x + c / 2 + 1.7, y - .3, -Math.PI / 2 - .025, 1, -.1] };
+    return { pilhaA: [x, y, -Math.PI / 2 + .03, 1, .04] };
+}
+/** As duas em pé, ocupando a vaga de um cartucho. */
+const pilhasNaVaga = ([x, y], s) => ({ pilhaA: [x - 9.6 * s, y + 1.4 * s, .05, s, .1], pilhaB: [x + 9.6 * s, y - 1.2 * s, -.045, s, -.12] });
+
 function dispoe() {
     larg = palco.clientWidth; alto = palco.clientHeight;
     const st = segura('t'), sb = segura('b'), sl = segura('l'), sr = segura('r');
     forma = larg >= 880 && alto >= 520 && larg / alto > 1.12 ? 'largo' : larg > alto ? 'deitado' : 'retrato';
     raiz.dataset.forma = forma;
-    // Sem espaço no cabeçalho, tema e tela cheia passam para o pé do manual.
-    (forma === 'largo' ? $('.header-actions') : $('#extras')).append(...EXTRAS);
+    // Sem espaço no cabeçalho, virar, tema e tela cheia passam para o pé do guia.
+    if (forma === 'largo') { $('#btnTela').before(EXTRAS[0]); $('.header-actions').append(...EXTRAS.slice(1)); } else $('#extras').append(...EXTRAS);
     const [vx, vy] = [VISOR.x + VISOR.w / 2 - W / 2, H / 2 - VISOR.y - VISOR.h / 2];
-    const casas = {}, folga = 14;
+    const casas = {}, folga = 14, vagas = JOGOS.length + 1; // uma vaga a mais: ali descansam as pilhas ou o cabo
     if (forma === 'largo') {
         const k = Math.min((alto - 22) / 151, 7.6), lado = (larg - W * k) / 2, painel = Math.round(Math.min(372, Math.max(250, lado - 62)));
         const cx = larg / 2, cy = alto / 2 + 3;
@@ -81,21 +110,22 @@ function dispoe() {
         const kb = Math.min((alto - 86) / 47, (larg - 40) / 54);
         vistas.tela = xt - kt * 24.5 > 118 ? { k: kt, ax: vx, ay: vy, cx: xt, cy: alto / 2 } : { k: kb, ax: vx, ay: vy, cx, cy: 66 + (alto - 74) / 2 };
         const x0 = cx + W / 2 * k + 40, x1 = larg - 30 - sr, y0 = 82, y1 = alto - 30, kd = naMesa(k);
-        const g = reparte(JOGOS.length, x1 - x0, y1 - y0, folga + 4), kc = Math.min(g.k, kd * .98), pw = CARTUCHO.w * kc + folga + 4, ph = CARTUCHO.h * kc + folga + 4;
+        const g = reparte(vagas, x1 - x0, y1 - y0, folga + 4), kc = Math.min(g.k, kd * .98), pw = CARTUCHO.w * kc + folga + 4, ph = CARTUCHO.h * kc + folga + 4;
         const ix = (x0 + x1) / 2 - pw * (g.c - 1) / 2, iy = (y0 + y1) / 2 - ph * (g.l - 1) / 2;
         const naMesaPx = (x, y) => [(x - cx) / kd, -(y - cy) / kd];
-        JOGOS.forEach((j, i) => {
-            const c = i % g.c, l = Math.floor(i / g.c);
-            casas[j.id] = { x: (ix + c * pw - cx) / kd, y: -(iy + l * ph - cy) / kd, s: kc / kd };
-        });
+        const vaga = i => naMesaPx(ix + i % g.c * pw, iy + Math.floor(i / g.c) * ph);
+        JOGOS.forEach((j, i) => { const [x, y] = vaga(i); casas[j.id] = { x, y, s: kc / kd }; });
         vistas.prateleira = vistas.inteiro;
         vistas.troca = { ...vistas.inteiro, k: k * .74, cy: alto * .61 };
-        // O cabo mora no vão que sobra na última fileira.
-        const vagos = g.l * g.c - JOGOS.length, vao = naMesaPx(ix + (g.c - 1 - (vagos - 1) / 2) * pw, iy + (g.l - 1) * ph), cabo = [...vao, .2, Math.min(1.1, (vagos * pw - 26) / kd / 84, ph / kd / 78)];
-        const e = lado / k;
-        cena.enfeita(e > 92 ? { lapis: [-W / 2 - e + 12, 8, .06], pilhaA: [-W / 2 - 11, -56, .16], pilhaB: [-W / 2 - 13 - e * .02, -4, -.5], ...vagos && { cabo } } : { pilhaA: [-W / 2 - 9, -58, .1], ...vagos && { cabo } });
+        // As pilhas ficam no que sobra abaixo do guia. Sem lugar ali, ocupam a vaga depois do último cartucho.
+        const topoGuia = st + (alto <= 760 ? 68 : 76), pe = topoGuia + alturaDoGuia() + 14, xg = sl + 18, larguraPe = Math.min(painel + 40, lado - xg - 12);
+        const soltas = pilhas(...naMesaPx(xg + larguraPe / 2, (pe + alto - 10) / 2), larguraPe / kd, (alto - 10 - pe) / kd);
+        const ultima = g.c * g.l - 1, enfeites = { ...soltas || pilhasNaVaga(vaga(JOGOS.length), kc / kd) };
+        if (soltas || ultima > JOGOS.length) enfeites.cabo = [...vaga(soltas ? Math.max(JOGOS.length, ultima) : ultima), .04, Math.min((pw - 8) / kd / CABO.w, (ph - 4) / kd / CABO.h)];
+        cena.enfeita(enfeites);
     } else {
         const topo = st + (forma === 'retrato' ? 54 : 0), util = alto - topo - sb;
+        let soltas = null;
         if (forma === 'deitado') {
             const lado = Math.min(178, Math.max(136, larg * .215)), livre = larg - lado * 2 - sl - sr, cx = sl + lado + livre / 2, cy = alto / 2;
             raiz.style.setProperty('--lado', `${lado}px`);
@@ -105,23 +135,27 @@ function dispoe() {
                 tela: { k: Math.min((alto - 8) / 46.4, livre / 49.6), ax: vx, ay: vy, cx, cy }
             };
         } else {
-            const k = Math.min((larg - 10) / W, (util - 4) / 131.5), inteiro = H * k <= util - 6;
-            const base = { k, ax: 0, ay: 0, cx: larg / 2, cy: topo + (inteiro ? util / 2 : H / 2 * k + 2) };
+            // No tablet o aparelho aparece inteiro e deixa uma faixa em cima; no celular curto, o pé dele sai da tela.
+            const tablet = larg >= 600, k = tablet ? Math.min((larg - 10) / W, (util - 8) / (H + 21)) : Math.min((larg - 10) / W, (util - 4) / 131.5), inteiro = H * k <= util - 6;
+            const faixa = util - H * k - 8, kd = naMesa(k), base = { k, ax: 0, ay: 0, cx: larg / 2, cy: topo + (inteiro ? util / 2 : H / 2 * k + 2) };
+            if (inteiro && (soltas = pilhas(0, 0, (larg - 8) / kd, faixa / kd))) {
+                base.cy = topo + util - H / 2 * k - 6;
+                const meio = (base.cy - topo - faixa / 2) / kd;
+                for (const p of Object.values(soltas)) p[1] += meio;
+            }
             const kc = Math.min(k, (util - 8) / 149);
             const pads = util < 560 ? 214 : Math.min(330, util * .42), kt = Math.min((larg - 8) / 50.6, (util - pads - 8) / 47.4), yt = topo + 4 + 23.4 * kt;
             raiz.style.setProperty('--pads-topo', `${Math.round(yt + 24.6 * kt + 4)}px`);
             vistas = { inteiro: inteiro ? base : { ...base, k: kc, cy: topo + util / 2 }, jogo: base, tela: { k: kt, ax: vx, ay: vy, cx: larg / 2, cy: yt } };
         }
-        // Os cartuchos ficam na mesma mesa, à direita: escolher é levar o olhar até eles.
-        const w = larg - 28 - sl - sr, y0 = (forma === 'retrato' ? topo : 58) + 6, h = alto - y0 - sb - 14, g = reparte(JOGOS.length, w, h, folga), kd = Math.min(g.k, 3.4);
-        const pw = CARTUCHO.w + folga / kd, ph = CARTUCHO.h + folga / kd, X = forma === 'deitado' ? 330 : 260;
-        JOGOS.forEach((j, i) => {
-            const c = i % g.c, l = Math.floor(i / g.c), sobra = l === g.l - 1 ? (g.l * g.c - JOGOS.length) / 2 : 0;
-            casas[j.id] = { x: X + (c + sobra - (g.c - 1) / 2) * pw, y: -(l - (g.l - 1) / 2) * ph, s: 1 };
-        });
         vistas.troca = { ...vistas.inteiro, k: vistas.inteiro.k * .74, cy: forma === 'retrato' ? topo + util * .6 : alto * .62 };
+        // Os cartuchos ficam na mesma mesa, à direita: escolher é levar o olhar até eles.
+        const w = larg - 28 - sl - sr, y0 = (forma === 'retrato' ? topo : 58) + 6, h = alto - y0 - sb - 14, g = reparte(vagas, w, h, folga), kd = Math.min(g.k, 4.6);
+        const pw = CARTUCHO.w + folga / kd, ph = CARTUCHO.h + folga / kd, X = larg / 2 / naMesa(vistas.troca.k) + larg / 2 / kd + 12;
+        const vaga = i => { const c = i % g.c, l = Math.floor(i / g.c), sobra = l === g.l - 1 ? (g.l * g.c - vagas) / 2 : 0; return [X + (c + sobra - (g.c - 1) / 2) * pw, -(l - (g.l - 1) / 2) * ph]; };
+        JOGOS.forEach((j, i) => { const [x, y] = vaga(i); casas[j.id] = { x, y, s: 1 }; });
         vistas.prateleira = { k: naFrente(kd), ax: X, ay: 0, cx: sl + (larg - sl - sr) / 2, cy: y0 + h / 2 };
-        cena.enfeita(forma === 'retrato' ? { pilhaA: [-22, H / 2 + 14, -1.66], pilhaB: [30, H / 2 + 17, -1.44], lapis: [4, -H / 2 - 13, 1.5], fita: [132, 74, .22], cabo: [138, -52] } : { pilhaA: [-62, 34, .2], pilhaB: [-80, 28, .34], fita: [102, 20, -.06] });
+        cena.enfeita(soltas ? { ...soltas, cabo: [...vaga(JOGOS.length), .04, Math.min(pw / CABO.w, (ph - 1) / CABO.h)] } : pilhasNaVaga(vaga(JOGOS.length), 1));
     }
     cena.mede(larg, alto, Math.min(devicePixelRatio || 1, 2));
     cena.arruma(casas);
@@ -146,6 +180,8 @@ function enquadra(dura) {
     }
     const [tx, ty] = f(VISOR.x + VISOR.w / 2, VISOR.y + VISOR.h / 2);
     Object.assign($('#convite').style, { left: `${tx}px`, top: `${ty}px`, maxWidth: `${Math.max(150, VISOR.w * q.k - 8)}px` });
+    // Uma letra do visor tem 8 pontos, e cada ponto mede k · 47 / 160 pixels da página.
+    raiz.style.setProperty('--letra-visor', `${(q.k * 47 / 20).toFixed(2)}px`);
     $('#cartuchos').toggleAttribute('inert', forma !== 'largo' ? !prateleira : telaCheia);
     $('#comandos').toggleAttribute('inert', prateleira || cena.deCostas || telaCheia || forma === 'deitado');
     pintaAcoes();
@@ -167,9 +203,10 @@ const comandos = window.LabControls.sources((b, down) => {
     for (const e of document.querySelectorAll(`#pads [data-b="${b}"]`)) e.classList.toggle('preso', down);
 });
 
+const ultimo = () => { const id = le('game-boy:ultimo', 'tetris'); return POR_ID[id] ? id : 'tetris'; };
 function semCartucho() {
     if (cena.dentro) return void ligaDesliga();
-    if (forma === 'largo') return void insere(le('game-boy:ultimo', 'tetris'));
+    if (forma === 'largo') return void insere(ultimo());
     if (!prateleira) mostraCartuchos(true);
 }
 
@@ -387,12 +424,14 @@ function abreManual() {
     raiz.classList.add('manual-aberto');
     btn.manual.setAttribute('aria-expanded', 'true');
     $('#manual').removeAttribute('inert');
+    if (forma !== 'largo') $('header').inert = true;
     $('#fechaManual').focus({ preventScroll: true });
 }
 function fechaManual(foco) {
     if (!raiz.classList.contains('manual-aberto')) return;
     raiz.classList.remove('manual-aberto');
     btn.manual.setAttribute('aria-expanded', 'false');
+    $('header').inert = false;
     ajeitaManual();
     if (foco) btn.manual.focus({ preventScroll: true });
 }
@@ -435,9 +474,20 @@ for (const j of JOGOS) {
 }
 
 // ---------------------------------------------------------------- manual
-const GLIFO = { A: 'tecla-redonda', B: 'tecla-redonda', Select: 'tecla-pilula', Start: 'tecla-pilula' };
-const glifo = t => t.split(/( e | )/).map(p => GLIFO[p] ? `<b class="${GLIFO[p]}">${p}</b>` : /[◀▶▲▼]/.test(p) ? `<b class="tecla-seta">${p}</b>` : p === 'Direcional' ? '<b class="tecla-seta">✚</b>' : p).join('');
-let pintado = '', aEncaixar = null;
+// Cada comando mostra a peça do aparelho e, com teclado, a tecla que faz o mesmo.
+const SETAS = { '▲': 'M50 9l11 15H39z', '▶': 'M91 50L76 61V39z', '▼': 'M50 91L39 76h22z', '◀': 'M9 50l15-11v22z' };
+const TECLA = { '◀ ▶': '← →', '▲': '↑', '▼': '↓', Direcional: '← ↑ ↓ →', A: 'X', B: 'Z', 'A B': 'X Z', Start: 'Enter', Select: 'Shift' };
+const glifo = t => t === 'Start' || t === 'Select' ? `<b class="barrinha">${t}</b>` : /[AB]/.test(t) ? t.split(' ').map(l => `<b class="redonda">${l}</b>`).join('')
+    : `<svg class="cruzeta" viewBox="0 0 100 100" role="img" aria-label="Direcional ${t === 'Direcional' ? '' : t}"><path d="M35 4h30q3 0 3 3v25h25q3 0 3 3v30q0 3-3 3H68v25q0 3-3 3H35q-3 0-3-3V68H7q-3 0-3-3V35q0-3 3-3h25V7q0-3 3-3z" fill="#121215" stroke="#77737f" stroke-width="3"/>${Object.entries(SETAS).map(([s, d]) => `<path d="${d}" fill="${t === 'Direcional' || t.includes(s) ? '#fff' : '#4a4751'}"/>`).join('')}</svg>`;
+const listaComandos = l => l.map(([peca, faz, teclas = TECLA[peca]]) => `<div><dt>${glifo(peca)}</dt><dd>${faz}</dd><dd class="teclas so-teclado">${teclas.split(' ').map(t => `<kbd>${t}</kbd>`).join('')}</dd></div>`).join('');
+$('#aparelhoComandos').innerHTML = listaComandos([['Direcional', 'Direcional <small>ou W A S D</small>'], ['A', 'Botão A', 'X Espaço'], ['B', 'Botão B'], ['Start', 'Começar e pausar'], ['Select', 'Escolher']]);
+/** A capa do guia é a própria etiqueta do cartucho, desenhada sem a faixa de cima. */
+function pintaCapa(id) {
+    const t = $('#jogoCapa'), k = 100 * Math.min(devicePixelRatio || 1, 2) / 42.5, c = t.getContext('2d');
+    t.width = Math.round(42.5 * k); t.height = Math.round(37 * k);
+    c.scale(k, k); rotulo(id)(c);
+}
+let pintado = '', capaDe = '', aEncaixar = null;
 function pintaManual() {
     const j = aEncaixar || sistema.jogo, e = aEncaixar ? 'logo' : sistema.estado;
     const chave = [j?.id, e, sistema.modo, sistema.recorde, !!aEncaixar].join();
@@ -445,24 +495,25 @@ function pintaManual() {
     if (chave === pintado) return;
     pintado = chave;
     $('#manual').classList.toggle('vazio', !j);
+    $('#guiaDe').textContent = j ? 'Guia do cartucho' : 'Guia do aparelho';
     for (const b of document.querySelectorAll('#cartuchos button')) b.setAttribute('aria-pressed', String(b.dataset.id === cena?.dentro));
     $('#jogoNome').textContent = j ? j.nome : 'Game Boy';
-    $('#jogoTexto').textContent = j ? j.texto : 'Sete cartuchos na mesa. Encaixe um e jogue.';
-    if (!j) return;
-    $('#jogoComandos').innerHTML = j.comandos.map(([c, f]) => `<div><dt>${glifo(c)}</dt><dd>${f}</dd></div>`).join('');
-    $('#jogoTeclas').textContent = j.textoTeclas || '';
-    $('#jogoTeclas').hidden = !j.textoTeclas;
-    const recorde = aEncaixar ? +le(j.recorde, 0) || 0 : sistema.recorde, modo = aEncaixar ? Math.max(0, j.modos.findIndex(m => m.id === le(j.chaveModo || `game-boy:${j.id}:modo`, ''))) : sistema.modo;
-    $('#jogoRecorde').textContent = Number(recorde).toLocaleString('pt-BR');
-    const livre = e === 'capa' || e === 'fim';
-    $('#jogoModos').innerHTML = j.modos.map((m, i) => `<button type="button" data-i="${i}" aria-pressed="${i === modo}" ${livre ? '' : 'disabled'}><strong>${m.nome[0] + m.nome.slice(1).toLowerCase()}</strong><small>${m.texto}</small></button>`).join('');
-    $('#btnPausa').textContent = e === 'pausa' ? 'Continuar' : e === 'jogo' ? 'Pausar' : 'Jogar';
-    $('#btnPausa').disabled = $('#btnRecomeca').disabled = e === 'logo' || e === 'desligado';
+    $('#jogoTexto').textContent = j ? j.texto : 'Escolha um cartucho na mesa e jogue.';
+    const livre = !j || e === 'capa' || e === 'fim';
+    $('#btnPausa').textContent = !j ? `Jogar ${POR_ID[ultimo()].nome}` : e === 'pausa' ? 'Continuar' : e === 'jogo' ? 'Pausar' : e === 'fim' ? 'Jogar de novo' : 'Jogar';
+    $('#btnPausa').disabled = !!j && (e === 'logo' || e === 'desligado');
     $('#btnRecomeca').hidden = !(e === 'jogo' || e === 'pausa');
+    $('#jogoModos').hidden = !j || e === 'jogo' || e === 'pausa';
+    if (!j) return;
+    if (capaDe !== j.id) { capaDe = j.id; pintaCapa(j.id); $('#jogoComandos').innerHTML = listaComandos(j.comandos); }
+    const recorde = aEncaixar ? +le(j.recorde, 0) || 0 : sistema.recorde, modo = aEncaixar ? Math.max(0, j.modos.findIndex(m => m.id === le(j.chaveModo || `game-boy:${j.id}:modo`, ''))) : sistema.modo;
+    $('#jogoRecorde').textContent = zeros(recorde, 5);
+    $('#jogoModos').innerHTML = j.modos.map((m, i) => `<button type="button" data-i="${i}" aria-pressed="${i === modo}" ${livre ? '' : 'disabled'}><strong>${m.nome[0] + m.nome.slice(1).toLowerCase()}</strong><small>${m.texto}</small></button>`).join('');
     $('#ajustesTetris').hidden = j.id !== 'tetris';
 }
 $('#jogoModos').addEventListener('click', e => { const b = e.target.closest('button'); if (b) sistema.escolheModo(+b.dataset.i); });
 $('#btnPausa').addEventListener('click', semFoco(async () => {
+    if (!cena.dentro) return void insere(ultimo());
     fechaManual();
     if (cena.deCostas) await cena.vira(false);
     if (sistema.estado === 'jogo') sistema.pausa(); else if (sistema.estado === 'pausa') sistema.volta(); else sistema.comeca();
@@ -508,6 +559,8 @@ dispoe();
 pintaManual();
 pintaAcoes();
 cena.pronta.then(() => cena.redesenha());
+// Relevos e reflexos moram na placa de vídeo. Se o sistema a reinicia, recomeça a página com o mesmo cartucho.
+cena.render.domElement.addEventListener('webglcontextrestored', () => location.replace(`${location.pathname}${cena.dentro ? `?cartucho=${cena.dentro}` : ''}`));
 await Promise.race([cena.pronta, new Promise(r => setTimeout(r, 3000))]);
 await cena.render.compileAsync(cena.cena, new (await import('three')).PerspectiveCamera()).catch(() => {});
 raiz.classList.add('pronto');

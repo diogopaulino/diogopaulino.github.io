@@ -2,7 +2,7 @@
 // modelo original de 1989 (90 × 148 × 32 mm). Para posicionar uma peça basta ler a foto: F(x, y) recebe
 // a distância até as bordas esquerda e de cima da frente e devolve a posição no modelo.
 import * as THREE from 'three';
-import { casca, relevo, envelhece } from './materia.js?v=1';
+import { casca, relevo, envelhece } from './materia.js?v=2';
 
 export const W = 90, H = 148, D = 32;
 const F = (x, y) => [x - W / 2, H / 2 - y];
@@ -18,7 +18,7 @@ export const COMANDOS = {
 };
 export const VISOR = { x: 20, y: 20, w: 49, h: 45.6, margem: [1, 1.3] };
 
-function contorno(w, h, [tl, tr, br, bl], alvo = new THREE.Shape(), cx = 0, cy = 0) {
+export function contorno(w, h, [tl, tr, br, bl], alvo = new THREE.Shape(), cx = 0, cy = 0) {
     const x0 = cx - w / 2, x1 = cx + w / 2, y0 = cy - h / 2, y1 = cy + h / 2;
     alvo.moveTo(x0 + tl, y1);
     alvo.lineTo(x1 - tr, y1); if (tr) alvo.absarc(x1 - tr, y1 - tr, tr, Math.PI / 2, 0, true);
@@ -29,20 +29,44 @@ function contorno(w, h, [tl, tr, br, bl], alvo = new THREE.Shape(), cx = 0, cy =
 }
 
 /** UV de 0 a 1 sobre a caixa w × h centrada na origem. */
-function mapeia(geo, w, h) {
+export function mapeia(geo, w, h) {
     const p = geo.attributes.position, uv = geo.attributes.uv;
     for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / w + .5, p.getY(i) / h + .5);
     return geo;
 }
 
+/** Junta cópias de peças que usam o mesmo material: uma chamada de desenho no lugar de várias. `partes` são [geometria, matriz]. */
+export function funde(partes) {
+    const junta = {}, soltas = partes.map(([g, m]) => (g.index ? g.toNonIndexed() : g.clone()).applyMatrix4(m));
+    for (const [k, n] of [['position', 3], ['normal', 3], ['uv', 2]]) {
+        const d = new Float32Array(soltas.reduce((s, g) => s + g.attributes[k].array.length, 0));
+        soltas.reduce((o, g) => { d.set(g.attributes[k].array, o); return o + g.attributes[k].array.length; }, 0);
+        junta[k] = new THREE.BufferAttribute(d, n);
+    }
+    return Object.assign(new THREE.BufferGeometry(), { attributes: junta });
+}
+/** Mapa de um ponto branco. Com ele toda peça lisa usa o mesmo shader das impressas, e a página compila menos. */
+export const BRANCO = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+BRANCO.needsUpdate = true;
+
+/** Grão por igual na quina: onde a peça ainda olha para a frente, o UV vem do plano, e não da lateral esticada. */
+function assentaGrao(geo) {
+    const p = geo.attributes.position, n = geo.attributes.normal, uv = geo.attributes.uv;
+    for (let i = 0; i < p.count; i += 3) {
+        if (Math.abs(n.getZ(i) + n.getZ(i + 1) + n.getZ(i + 2)) < 1.5) continue;
+        for (let j = i; j < i + 3; j++) uv.setXY(j, p.getX(j), p.getY(j));
+    }
+    return geo;
+}
+
 /** Tela de w × h mm: `desenha(ctx)` trabalha em milímetros a partir do canto de cima. */
-function pinta(w, h, escala, desenha) {
+export function pinta(w, h, escala, desenha) {
     const t = new THREE.CanvasTexture(folha(w, h, escala, desenha));
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 8;
     return t;
 }
-function folha(w, h, escala, desenha) {
+export function folha(w, h, escala, desenha) {
     const c = document.createElement('canvas');
     c.width = Math.round(w * escala); c.height = Math.round(h * escala);
     const ctx = c.getContext('2d');
@@ -51,16 +75,21 @@ function folha(w, h, escala, desenha) {
     return c;
 }
 
-function capsula(ctx, x, y, w, h, giro = 0) {
+export function capsula(ctx, x, y, w, h, giro = 0) {
     ctx.save(); ctx.translate(x, y); ctx.rotate(giro);
     ctx.beginPath(); ctx.roundRect(-w / 2, -h / 2, w, h, Math.min(w, h) / 2); ctx.restore();
 }
-function escreve(ctx, t, x, y, fonte, cor, { giro = 0, alinha = 'left', largura = 0, inclina = 0 } = {}) {
+export function escreve(ctx, t, x, y, fonte, cor, { giro = 0, alinha = 'left', largura = 0, inclina = 0 } = {}) {
     ctx.save(); ctx.translate(x, y); ctx.rotate(giro); ctx.transform(1, 0, -inclina, 1, 0, 0);
     // Desenha em corpo grande e reduz: fonte de 2 px perde o espacejamento em alguns navegadores.
     ctx.font = fonte.replace(/([\d.]+)px/, (_, n) => `${n * 10}px`); ctx.fillStyle = cor; ctx.textAlign = alinha; ctx.textBaseline = 'alphabetic';
     ctx.scale(largura ? largura / ctx.measureText(t).width : .1, .1);
     ctx.fillText(t, 0, 0); ctx.restore();
+}
+/** Mancha desfocada em qualquer navegador (o Safari não tem ctx.filter): pinta fora da tela e aproveita só a sombra. */
+export function borra(ctx, px, cor, desenha) {
+    ctx.save(); ctx.shadowColor = cor; ctx.shadowBlur = px * 2; ctx.shadowOffsetX = 9999; ctx.fillStyle = ctx.strokeStyle = '#000';
+    ctx.translate(-9999 / ctx.getTransform().a, 0); desenha(); ctx.restore();
 }
 const cruz = (ctx, x, y, r, l) => { ctx.beginPath(); ctx.roundRect(x - r, y - l, r * 2, l * 2, 1); ctx.roundRect(x - l, y - r, l * 2, r * 2, 1); };
 
@@ -70,7 +99,6 @@ function poco(ctx, caminho, fundo = '#17181a') {
 }
 
 function desenhaFrente(ctx, relevo) {
-    if (relevo) ctx.filter = 'blur(.6px)';
     const vale = relevo ? '#3a3a3a' : '#8f8b85', luz = relevo ? '#b8b8b8' : '#dedbd5';
     ctx.fillStyle = relevo ? '#808080' : CASCO; ctx.fillRect(0, 0, W, H);
     if (!relevo) envelhece(ctx, W, H);
@@ -88,24 +116,22 @@ function desenhaFrente(ctx, relevo) {
     escreve(ctx, 'OFF·ON', 19, 4.95, '500 2.9px Outfit', marca, { alinha: 'center', largura: 10.6 });
     ctx.fillStyle = marca;
     for (const [x, s] of [[12, -1], [26, 1]]) { ctx.beginPath(); ctx.moveTo(x, 2.9); ctx.lineTo(x + s * 1.5, 3.9); ctx.lineTo(x, 4.9); ctx.fill(); }
-    escreve(ctx, 'PHONES', 39, 144.5, '500 2.3px Outfit', marca, { alinha: 'center', largura: 8.6 });
+    escreve(ctx, 'PHONES', 38.2, 144.4, '500 2.2px Outfit', marca, { alinha: 'center', largura: 7.7 });
     ctx.strokeStyle = marca; ctx.lineWidth = .3; ctx.beginPath(); ctx.arc(32.6, 143.7, .85, Math.PI, 0); ctx.stroke(); ctx.fillRect(31.5, 143.5, .6, 1); ctx.fillRect(33.1, 143.5, .6, 1);
-    // Entrada do fone: três cortes na borda de baixo.
-    for (const x of [39.6, 41.6, 43.6]) { ctx.fillStyle = vale; ctx.beginPath(); ctx.roundRect(x, 145.4, 1, 4, .5); ctx.fill(); ctx.fillStyle = luz; ctx.fillRect(x + 1, 145.8, .25, 3); }
     // Setas em volta do direcional.
     const { x: cx, y: cy } = COMANDOS.cruz;
     for (let i = 0; i < 4; i++) { ctx.save(); ctx.translate(cx, cy); ctx.rotate(i * Math.PI / 2); ctx.beginPath(); ctx.moveTo(0, -13.7); ctx.lineTo(.9, -12.4); ctx.lineTo(-.9, -12.4); ctx.closePath(); ctx.fillStyle = relevo ? '#cfcfcf' : '#b5b1aa'; ctx.fill(); ctx.restore(); }
     // Poços e rebaixos.
-    const raso = (x, y, w, h, g) => { ctx.save(); ctx.filter = 'blur(6px)'; capsula(ctx, x, y, w, h, g); ctx.fillStyle = relevo ? '#6f6f6f' : '#bcb8b1'; ctx.fill(); ctx.restore(); };
+    const raso = (x, y, w, h, g) => borra(ctx, 6, relevo ? '#6f6f6f' : '#bcb8b1', () => { capsula(ctx, x, y, w, h, g); ctx.fill(); });
     for (const k of ['select', 'start']) { const { x, y } = COMANDOS[k]; raso(x - .7, y - 1.6, 13.6, 6.2, -INCLINA); poco(ctx, () => capsula(ctx, x - .7, y - 1.6, 10.9, 4, -INCLINA)); }
     raso((COMANDOS.a.x + COMANDOS.b.x) / 2, (COMANDOS.a.y + COMANDOS.b.y) / 2, 31.5, 15, -INCLINA);
     for (const k of ['a', 'b']) poco(ctx, () => { ctx.beginPath(); ctx.arc(COMANDOS[k].x, COMANDOS[k].y, 6, 0, 7); });
     poco(ctx, () => cruz(ctx, cx, cy, 11.1, 4.2));
     // Alto-falante: seis ranhuras, a primeira cega como no original.
     for (let i = 0; i < 6; i++) {
-        const x = 56.6 + i * 4.42, y = 140.6 - i * 2.14, g = Math.PI / 2 - 26 * Math.PI / 180;
-        ctx.save(); capsula(ctx, x, y, 14.6, 1.9, g); ctx.fillStyle = relevo ? '#565656' : '#aaa69f'; ctx.fill(); ctx.restore();
-        ctx.save(); capsula(ctx, x + .25, y + .2, 14.2, 1.5, g); ctx.fillStyle = relevo ? '#626262' : '#b9b5ae'; ctx.fill(); ctx.restore();
+        const falta = i ? 0 : 2.6, x = 56.6 + i * 4.42 - falta * .22, y = 140.6 - i * 2.14 - falta * .45, g = Math.PI / 2 - 26 * Math.PI / 180;
+        ctx.save(); capsula(ctx, x, y, 14.6 - falta, 1.9, g); ctx.fillStyle = relevo ? '#565656' : '#aaa69f'; ctx.fill(); ctx.restore();
+        ctx.save(); capsula(ctx, x + .25, y + .2, 14.2 - falta, 1.5, g); ctx.fillStyle = relevo ? '#626262' : '#b9b5ae'; ctx.fill(); ctx.restore();
         if (i) { capsula(ctx, x - .1, y - .35, 11.6, .95, g); ctx.fillStyle = relevo ? '#000' : '#141415'; ctx.fill(); }
     }
     if (relevo) return;
@@ -131,7 +157,6 @@ function desenhaLente(ctx) {
 
 const BAIA = { w: 59.4, h: 49 };
 function desenhaCostas(ctx, relevo) {
-    if (relevo) ctx.filter = 'blur(.6px)';
     const vale = relevo ? '#383838' : '#8d8983', luz = relevo ? '#b4b4b4' : '#dcd9d3';
     ctx.fillStyle = relevo ? '#808080' : CASCO; ctx.fillRect(0, 0, W, H);
     if (!relevo) envelhece(ctx, W, H);
@@ -158,6 +183,42 @@ function desenhaCostas(ctx, relevo) {
     }
     // Encaixe do dedo que solta o cartucho.
     risca(() => { ctx.beginPath(); ctx.arc(45, BAIA.h + .8, 7, .25, Math.PI - .25); });
+}
+
+/** Fundo da baia: a luz morre junto das paredes, com os dois trilhos que guiam o cartucho. */
+function desenhaBaia(ctx) {
+    const { w, h } = BAIA;
+    ctx.fillStyle = '#8d8a85'; ctx.fillRect(0, 0, w, h);
+    envelhece(ctx, w, h);
+    for (const x of [6.2, w - 7.4]) { ctx.fillStyle = '#9b9893'; ctx.fillRect(x, 0, 1.2, h - 9); ctx.fillStyle = '#5b5955'; ctx.fillRect(x + 1.2, 0, .35, h - 9); ctx.fillStyle = '#b3b0aa'; ctx.fillRect(x - .2, 0, .2, h - 9); }
+    ctx.fillStyle = '#64615d'; ctx.beginPath(); ctx.roundRect(4.6, h - 9.4, w - 9.2, 12, 1); ctx.fill();
+    for (const [x0, y0, x1, y1, a] of [[0, 0, 9, 0, .62], [w, 0, w - 6, 0, .5], [0, h, 0, h - 9, .55]]) {
+        const g = ctx.createLinearGradient(x0, y0, x1, y1);
+        g.addColorStop(0, `rgba(22,20,18,${a})`); g.addColorStop(.35, `rgba(22,20,18,${a * .42})`); g.addColorStop(1, 'rgba(22,20,18,0)');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    }
+}
+const CONECTOR = { w: 46, h: 5.6 };
+/** Conector de 32 vias: fenda preta com as molas douradas, cada uma dobrada na ponta. */
+function desenhaConector(ctx) {
+    const { w, h } = CONECTOR, passo = 1.27, x0 = (w - passo * 31) / 2;
+    ctx.fillStyle = '#202124'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#2f3034'; ctx.fillRect(0, 0, w, .3);
+    ctx.fillStyle = '#08080a'; ctx.beginPath(); ctx.roundRect(x0 - 1.4, .9, passo * 31 + 2.8, h - 1.9, .5); ctx.fill();
+    for (let i = 0; i < 32; i++) {
+        const x = x0 + i * passo, g = ctx.createLinearGradient(0, 1.2, 0, h - 1.2);
+        for (const [q, c] of [[0, '#6e4d17'], [.22, '#f6dc93'], [.38, '#c4933a'], [.8, '#8e6521'], [1, '#3f2b0d']]) g.addColorStop(q, c);
+        ctx.fillStyle = g; ctx.fillRect(x - .32, 1.2, .64, h - 2.4);
+    }
+}
+/** O LED aceso: miolo quente, borda vermelha e o clarão curto que ele joga na lente. */
+function desenhaBrasa(ctx) {
+    const g = ctx.createRadialGradient(4, 4, 1.1, 4, 4, 4);
+    for (const [q, a] of [[0, .5], [.25, .2], [.6, .05], [1, 0]]) g.addColorStop(q, `rgba(255,36,40,${a})`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 8, 8);
+    const b = ctx.createRadialGradient(3.8, 3.7, 0, 4, 4, 1.25);
+    for (const [q, c] of [[0, '#ff9a84'], [.3, '#ff4a40'], [.75, '#ee1d25'], [1, '#a90f1a']]) b.addColorStop(q, c);
+    ctx.fillStyle = b; ctx.beginPath(); ctx.arc(4, 4, 1.25, 0, 7); ctx.fill();
 }
 
 /** Riscos quase invisíveis de quem limpou o visor na camiseta. */
@@ -203,8 +264,8 @@ const TELA = {
 export function criaAparelho({ fino = true, texturaVisor } = {}) {
     const raiz = new THREE.Group(), escala = fino ? 16 : 11;
     const granulado = casca(11, [[0, .45], [1, 1]], .1), acetinado = casca(9, [[0, .6], [1, .6]], .045);
-    const plastico = new THREE.MeshStandardMaterial({ color: CASCO, roughness: .6, normalMap: granulado });
-    const junta = new THREE.MeshStandardMaterial({ color: '#5b5955', roughness: .9 });
+    const plastico = new THREE.MeshStandardMaterial({ map: BRANCO, color: CASCO, roughness: .6, normalMap: granulado });
+    const junta = new THREE.MeshStandardMaterial({ map: BRANCO, color: '#5b5955', roughness: .9 });
     const molde = { bevelEnabled: true, bevelThickness: 2.1, bevelSize: 2.1, bevelOffset: -2.1, bevelSegments: fino ? 6 : 4, curveSegments: fino ? 20 : 12 };
     const poe = (geo, mat, x = 0, y = 0, z = 0, pai = raiz) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; pai.add(m); return m; };
 
@@ -213,7 +274,7 @@ export function criaAparelho({ fino = true, texturaVisor } = {}) {
     const janela = (folga) => contorno(VISOR.w + folga, VISOR.h + folga, [0, 0, 0, 0], new THREE.Path(), vx, vy);
     const frente = contorno(W, H, quinas);
     frente.holes.push(janela(8));
-    poe(new THREE.ExtrudeGeometry(frente, { ...molde, depth: D / 2 - 2.5 }), plastico, 0, 0, .4).geometry.translate(0, 0, 0);
+    poe(assentaGrao(new THREE.ExtrudeGeometry(frente, { ...molde, depth: D / 2 - 2.5 })), plastico, 0, 0, .4);
     const costas = new THREE.Shape();
     {
         // Contorno do casco com o vão da baia recortado no alto.
@@ -226,11 +287,12 @@ export function criaAparelho({ fino = true, texturaVisor } = {}) {
         costas.lineTo(-W / 2, y1 - tl); costas.absarc(-W / 2 + tl, y1 - tl, tl, Math.PI, Math.PI / 2, true);
     }
     const tras = new THREE.ExtrudeGeometry(costas, { ...molde, bevelThickness: 3, bevelSize: 1.6, bevelOffset: -1.6, depth: D / 2 - 6.4 });
-    poe(tras, plastico, 0, 0, -D / 2 + 3);
+    poe(assentaGrao(tras), plastico, 0, 0, -D / 2 + 3);
     // Miolo que aparece na emenda dos dois cascos e no fundo da baia.
     poe(new THREE.ExtrudeGeometry(contorno(W - 1.4, H - 1.4, quinas.map(q => q - .7)), { depth: 6, bevelEnabled: false, curveSegments: 12 }), junta, 0, 0, -6.6).castShadow = false;
-    const pinos = poe(new THREE.BoxGeometry(44, 4, .6), new THREE.MeshStandardMaterial({ color: '#c9a24a', metalness: .9, roughness: .35 }), 0, H / 2 - BAIA.h + 4, -7);
-    pinos.castShadow = false;
+    const fundo = poe(new THREE.PlaneGeometry(BAIA.w, BAIA.h), new THREE.MeshStandardMaterial({ map: pinta(BAIA.w, BAIA.h, escala * .6, desenhaBaia), roughness: .7 }), 0, H / 2 - BAIA.h / 2, -6.64);
+    const conector = poe(new THREE.PlaneGeometry(CONECTOR.w, CONECTOR.h), new THREE.MeshStandardMaterial({ map: pinta(CONECTOR.w, CONECTOR.h, escala, desenhaConector), roughness: .4 }), 0, H / 2 - BAIA.h + 4.4, -6.7);
+    for (const m of [fundo, conector]) { m.rotation.y = Math.PI; m.castShadow = false; }
 
     // Folhas impressas da frente e das costas.
     const liso = (shape, desenha) => {
@@ -257,7 +319,7 @@ export function criaAparelho({ fino = true, texturaVisor } = {}) {
     const [lx, ly] = F(LENTE.x, LENTE.y), raios = [2.6, 2.6, 12.5, 2.6];
     const aro = contorno(LENTE.w + .9, LENTE.h + .9, raios.map(r => r + .45));
     aro.holes.push(contorno(VISOR.w, VISOR.h, [0, 0, 0, 0], new THREE.Path(), vx - lx, vy - ly));
-    poe(new THREE.ShapeGeometry(aro, 16), new THREE.MeshStandardMaterial({ color: '#55534f', roughness: .9 }), lx, ly, D / 2 + .05).castShadow = false;
+    poe(new THREE.ShapeGeometry(aro, 16), new THREE.MeshStandardMaterial({ map: BRANCO, color: '#55534f', roughness: .9 }), lx, ly, D / 2 + .05).castShadow = false;
     const lente = contorno(LENTE.w, LENTE.h, raios);
     lente.holes.push(contorno(VISOR.w, VISOR.h, [0, 0, 0, 0], new THREE.Path(), vx - lx, vy - ly));
     poe(mapeia(new THREE.ShapeGeometry(lente, 20), LENTE.w, LENTE.h), new THREE.MeshStandardMaterial({ map: pinta(LENTE.w, LENTE.h, escala * 1.15, desenhaLente), roughness: .42 }), lx, ly, D / 2 + .12).castShadow = false;
@@ -273,11 +335,13 @@ export function criaAparelho({ fino = true, texturaVisor } = {}) {
     // O acrílico só soma o reflexo do quarto por cima.
     const vidro = poe(mapeia(new THREE.ShapeGeometry(contorno(LENTE.w, LENTE.h, raios), 20), LENTE.w, LENTE.h), new THREE.MeshStandardMaterial({ color: '#000', roughness: .14, normalMap: riscos(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, envMapIntensity: .5 }), lx, ly, D / 2 + .3);
     vidro.castShadow = vidro.receiveShadow = false;
-    const led = poe(new THREE.CircleGeometry(1.25, 20), new THREE.MeshStandardMaterial({ color: '#3b1114', emissive: '#ff1a22', emissiveIntensity: 0, roughness: .35 }), ...F(11.6, 35.8), D / 2 + .2);
-    led.castShadow = false;
+    const [ex, ey] = F(11.6, 35.8);
+    poe(new THREE.CircleGeometry(1.25, 24), new THREE.MeshStandardMaterial({ map: BRANCO, color: '#4a1519', roughness: .3 }), ex, ey, D / 2 + .2).castShadow = false;
+    const brasa = poe(new THREE.PlaneGeometry(8, 8), new THREE.MeshBasicMaterial({ map: pinta(8, 8, 16, desenhaBrasa), transparent: true, opacity: 0, depthWrite: false }), ex, ey, D / 2 + .22);
+    brasa.castShadow = brasa.receiveShadow = false;
 
     // Direcional: uma peça só, que balança para o lado apertado.
-    const borracha = new THREE.MeshStandardMaterial({ color: ESCURO, roughness: .42, normalMap: acetinado });
+    const borracha = new THREE.MeshStandardMaterial({ map: BRANCO, color: ESCURO, roughness: .42, normalMap: acetinado });
     const cruzeta = new THREE.Group();
     cruzeta.position.set(...F(COMANDOS.cruz.x, COMANDOS.cruz.y), D / 2 + .2);
     raiz.add(cruzeta);
@@ -298,26 +362,25 @@ export function criaAparelho({ fino = true, texturaVisor } = {}) {
     // Topo chato com uma leve cova e a quina marcada, como no botão injetado.
     const perfil = [[0, 2.5], [2.4, 2.53], [4.2, 2.62], [4.85, 2.64], [5.2, 2.55], [5.42, 2.32], [5.52, 1.95], [5.58, .6], [5.6, -1.6]].map(([x, y]) => new THREE.Vector2(x, y)).reverse();
     const tampa = mapeia(new THREE.LatheGeometry(perfil, fino ? 48 : 32).rotateX(Math.PI / 2), 1, 1);
-    const brilhante = new THREE.MeshStandardMaterial({ color: VINHO, roughness: .33, normalMap: polido });
+    const brilhante = new THREE.MeshStandardMaterial({ map: BRANCO, color: VINHO, roughness: .33, normalMap: polido });
     for (const k of ['a', 'b']) pecas[k] = poe(tampa, brilhante, ...F(COMANDOS[k].x, COMANDOS[k].y), D / 2 + .3);
     const pilula = new THREE.ExtrudeGeometry(contorno(9.8, 3, [1.5, 1.5, 1.5, 1.5]), { depth: .9, bevelEnabled: true, bevelThickness: .5, bevelSize: .45, bevelOffset: -.45, bevelSegments: 3, curveSegments: 12 });
-    const fosco = new THREE.MeshStandardMaterial({ color: BORRACHA, roughness: .82, normalMap: emborrachado });
+    const fosco = new THREE.MeshStandardMaterial({ map: BRANCO, color: BORRACHA, roughness: .82, normalMap: emborrachado });
     for (const k of ['select', 'start']) { pecas[k] = poe(pilula, fosco, ...F(COMANDOS[k].x - .7, COMANDOS[k].y - 1.6), D / 2 - .2); pecas[k].rotation.z = INCLINA; }
 
     // Laterais: estrias, rodinhas de volume e contraste, chave de ligar e tampa do cabo.
-    const estria = new THREE.InstancedMesh(new THREE.ExtrudeGeometry(contorno(1.6, 2.3, [.5, .5, .5, .5]), { depth: 11, bevelEnabled: false, curveSegments: 4 }), plastico, 24), m4 = new THREE.Matrix4();
-    for (let i = 0; i < 24; i++) estria.setMatrixAt(i, m4.makeTranslation((i & 1 ? 1 : -1) * (W / 2 - .1), 74 - 78 - (i >> 1) * 4.15, -13));
-    estria.castShadow = true; raiz.add(estria);
-    const roda = new THREE.CylinderGeometry(6.4, 6.4, 2.6, 30).rotateZ(0), preto = new THREE.MeshStandardMaterial({ color: '#232326', roughness: .7, flatShading: true });
+    const friso = new THREE.ExtrudeGeometry(contorno(1.6, 2.3, [.5, .5, .5, .5]), { depth: 11, bevelEnabled: false, curveSegments: 4 });
+    poe(funde(Array.from({ length: 24 }, (_, i) => [friso, new THREE.Matrix4().makeTranslation((i & 1 ? 1 : -1) * (W / 2 - .1), 74 - 78 - (i >> 1) * 4.15, -13)])), plastico);
+    const roda = new THREE.CylinderGeometry(6.4, 6.4, 2.6, 30).rotateZ(0), preto = new THREE.MeshStandardMaterial({ map: BRANCO, color: '#232326', roughness: .7 });
     const volume = poe(roda, preto, W / 2 - 5.2, 74 - 66, 2), contraste = poe(roda, preto, -W / 2 + 5.2, 74 - 47, 2);
     volume.rotation.x = contraste.rotation.x = Math.PI / 2;
-    const chave = poe(new THREE.BoxGeometry(6.4, 2.4, 5), new THREE.MeshStandardMaterial({ color: '#8f8c88', roughness: .7 }), -33.6, H / 2 + .3, 5);
+    const chave = poe(new THREE.BoxGeometry(6.4, 2.4, 5), new THREE.MeshStandardMaterial({ map: BRANCO, color: '#8f8c88', roughness: .7 }), -33.6, H / 2 + .3, 5);
     for (let i = -1; i < 2; i++) poe(new THREE.BoxGeometry(.6, .7, 5), chave.material, i * 1.6, 1.3, 0, chave);
-    poe(new THREE.BoxGeometry(1, 13, 7), new THREE.MeshStandardMaterial({ color: '#a9a6a1', roughness: .62 }), W / 2 - .2, 74 - 37, -1);
+    poe(new THREE.BoxGeometry(1, 13, 7), new THREE.MeshStandardMaterial({ map: BRANCO, color: '#a9a6a1', roughness: .62 }), W / 2 - .2, 74 - 37, -1);
 
     const alvo = { cx: 0, cy: 0, a: 0, b: 0, select: 0, start: 0 }, agora = { ...alvo };
     return {
-        raiz, uniforms, led, volume, contraste, visor, vidro,
+        raiz, uniforms, volume, contraste, visor, vidro,
         /** Lugar do cartucho encaixado, no referencial do aparelho (a etiqueta olha para trás). */
         encaixe: new THREE.Vector3(0, H / 2 - 65 / 2 + .4, -D / 2 + .5 + 3.9),
         botoes(presos) {
@@ -337,7 +400,7 @@ export function criaAparelho({ fino = true, texturaVisor } = {}) {
             for (const b of ['select', 'start']) pecas[b].position.z = D / 2 - .2 - agora[b] * .75;
             return true;
         },
-        energia(q) { chave.position.x = -33.6 + q * 3.4; led.material.emissiveIntensity = q * 2.6; led.material.color.set(q > .5 ? '#ff3b3b' : '#3b1114'); uniforms.liga.value = q; }
+        energia(q) { chave.position.x = -33.6 + q * 3.4; brasa.material.opacity = q; uniforms.liga.value = q; }
     };
 }
 
@@ -345,7 +408,6 @@ export function criaAparelho({ fino = true, texturaVisor } = {}) {
 const CW = 57, CH = 65, CD = 7.6, ETIQUETA = { w: 42.5, h: 37, x: 28.5, y: 41 };
 
 function desenhaCartucho(ctx, relevo) {
-    if (relevo) ctx.filter = 'blur(.6px)';
     ctx.fillStyle = relevo ? '#808080' : CINZA; ctx.fillRect(0, 0, CW, CH);
     if (!relevo) envelhece(ctx, CW, CH, 1.2);
     const vale = relevo ? '#303030' : '#5c5a60', luz = relevo ? '#b8b8b8' : '#a3a1a7';
@@ -370,7 +432,7 @@ export function criaCartucho(arte, fino = true) {
         corpo.translate(0, 0, -CD / 2 + .7);
         const e = fino ? 12 : 9;
         comum = {
-            corpo, massa: new THREE.MeshStandardMaterial({ color: CINZA, roughness: .64, normalMap: casca(11, [[0, .45], [1, 1]], .1) }),
+            corpo, massa: new THREE.MeshStandardMaterial({ map: BRANCO, color: CINZA, roughness: .64, normalMap: casca(11, [[0, .45], [1, 1]], .1) }),
             face: mapeia(new THREE.ShapeGeometry(s, 8), CW, CH).scale((CW - 1.5) / CW, (CH - 1.5) / CH, 1),
             frente: new THREE.MeshStandardMaterial({ map: pinta(CW, CH, e, c => desenhaCartucho(c, false)), normalMap: relevo(folha(CW, CH, fino ? 10 : 7, c => desenhaCartucho(c, true)), { forca: fino ? 6 : 4.4, grao: fino ? .0062 : .0055 }), roughness: .64 }),
             papel: mapeia(new THREE.ShapeGeometry(contorno(ETIQUETA.w, ETIQUETA.h, [1.6, 1.6, 1.6, 1.6]), 8), ETIQUETA.w, ETIQUETA.h)

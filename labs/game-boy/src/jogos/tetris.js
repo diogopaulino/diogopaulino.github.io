@@ -409,9 +409,8 @@ function cria(gb, modo) {
 export default {
     id: 'tetris', titulo: 'TETRIS', nome: 'Tetris', recorde: 'tetris90s:highscore', chaveModo: 'tetris90s:mode',
     texto: 'Encaixe as peças e complete linhas. Quatro de uma vez valem mais.',
-    comandos: [['◀ ▶', 'mover'], ['▼', 'descer'], ['▲', 'derrubar'], ['A e B', 'girar'], ['Select', 'guardar peça']],
+    comandos: [['◀ ▶', 'mover'], ['▼', 'descer'], ['▲', 'derrubar', 'Espaço'], ['A B', 'girar', '↑ Z'], ['Select', 'guardar peça', 'C']],
     teclas: { ArrowUp: 'a', KeyW: 'a', Space: 'up', KeyQ: 'b', ControlLeft: 'b', ControlRight: 'b' },
-    textoTeclas: 'Espaço derruba · ↑ ou X gira · Z gira ao contrário · C guarda',
     ajustes: true, gestos: 'peca',
     modos: [{ id: 'easy', nome: 'FÁCIL', texto: 'Peças caem devagar' }, { id: 'normal', nome: 'NORMAL', texto: 'Velocidade oficial' }],
     // Korobeiniki, canção popular russa do século XIX em domínio público.
