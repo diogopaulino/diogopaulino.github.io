@@ -58,16 +58,37 @@ export function casca(mm, raios, forca) {
     return textura(normais(N, N, soma, forca, true), N, N, 1 / mm);
 }
 
-/** Relevo impresso na peça (cinza médio = superfície) somado à casca do plástico. */
-export function relevo(tela, { forca = 5, grao = .006, raio = 1 } = {}) {
-    const w = tela.width, h = tela.height, px = tela.getContext('2d').getImageData(0, 0, w, h).data;
-    const casca = ruido(N, raio), fina = ruido(N, 0), alt = new Float32Array(w * h);
-    for (let y = 0, i = 0; y < h; y++) {
-        const para = (h - 1 - y) * w, linha = y % N * N;
-        for (let x = 0; x < w; x++, i += 4) { const n = linha + (x & N - 1); alt[para + x] = px[i] / 255 + (casca[n] + fina[n] * .35) * grao; }
-    }
-    return textura(normais(w, h, alt, forca, false), w, h);
+let forno;
+/** Entrega o renderizador que assa os relevos. Precisa vir antes da primeira chamada a relevo(). */
+export function acendeForno(render) {
+    const cena = new THREE.Scene(), camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), graos = {};
+    const mat = new THREE.ShaderMaterial({
+        depthTest: false, depthWrite: false, uniforms: { tela: { value: null }, grao: { value: null }, um: { value: new THREE.Vector2() }, forca: { value: 1 }, quanto: { value: 0 } },
+        vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+        fragmentShader: `
+            varying vec2 u; uniform sampler2D tela, grao; uniform vec2 um; uniform float forca, quanto;
+            // Quatro leituras entre os pontos: a quina do desenho vira rampa, como na peça que saiu do molde.
+            float traco(vec2 p){ vec2 q = um * .7; return (texture2D(tela, p + q).r + texture2D(tela, p - q).r + texture2D(tela, p + vec2(q.x, -q.y)).r + texture2D(tela, p + vec2(-q.x, q.y)).r) * .25; }
+            float alto(vec2 p){ return traco(p) + (texture2D(grao, p / um / ${N.toFixed(1)}).r - .5) * 12. * quanto; }
+            void main(){
+                vec2 d = vec2(alto(u - vec2(um.x, 0.)) - alto(u + vec2(um.x, 0.)), alto(u - vec2(0., um.y)) - alto(u + vec2(0., um.y))) * forca;
+                gl_FragColor = vec4(normalize(vec3(d, 1.)) * .5 + .5, 1.);
+            }`
+    });
+    cena.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat));
+    forno = (tela, raio, forca, grao) => {
+        const w = tela.width, h = tela.height, desenho = new THREE.CanvasTexture(tela), alvo = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8 });
+        desenho.generateMipmaps = false; desenho.minFilter = THREE.LinearFilter;
+        graos[raio] ||= (() => { const c = ruido(N, raio), f = ruido(N, 0), d = new Uint8Array(N * N); for (let i = 0; i < d.length; i++) d[i] = 127.5 + Math.max(-127, Math.min(127, (c[i] + f[i] * .35) / 12 * 255)); const t = new THREE.DataTexture(d, N, N, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; return t; })();
+        Object.assign(mat.uniforms.tela, { value: desenho }); mat.uniforms.grao.value = graos[raio]; mat.uniforms.um.value.set(1 / w, 1 / h); mat.uniforms.forca.value = forca; mat.uniforms.quanto.value = grao;
+        const antes = render.getRenderTarget();
+        render.setRenderTarget(alvo); render.render(cena, camera); render.setRenderTarget(antes);
+        desenho.dispose();
+        return alvo.texture;
+    };
 }
+/** Relevo impresso na peça (cinza médio = superfície) somado à casca do plástico, assado na placa de vídeo. */
+export const relevo = (tela, { forca = 5, grao = .006, raio = 1 } = {}) => forno(tela, raio, forca, grao);
 
 /** Leve variação de tom: nenhuma peça de plástico de trinta anos tem a cor chapada. */
 export function envelhece(ctx, w, h, forca = 1) {

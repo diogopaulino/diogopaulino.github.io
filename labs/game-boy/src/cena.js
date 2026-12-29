@@ -4,7 +4,10 @@
 //
 // Custo: a cena só é redesenhada quando algo se move. Durante a partida, apenas o retângulo do visor é refeito.
 import * as THREE from 'three';
-import { criaAparelho, criaCartucho, CARTUCHO, COMANDOS, VISOR, W, H, D } from './modelo.js?v=1';
+import { criaAparelho, criaCartucho, CARTUCHO, COMANDOS, VISOR, W, H, D, borra } from './modelo.js?v=2';
+import { criaEnfeites } from './enfeites.js?v=1';
+import { acendeForno } from './materia.js?v=2';
+import { criaMesa } from './mesa.js?v=1';
 import { rotulo } from './rotulos.js?v=1';
 import { LARG, ALT } from './visor.js?v=1';
 
@@ -15,12 +18,13 @@ const chega = t => 1 - (1 - t) ** 3;
 const cai = t => t * t;
 const mistura = (a, b, t) => a + (b - a) * t;
 
-export function criaCena(tela, ids, { fino = true, calmo = false, som = () => {}, virou = () => {}, base = '/labs/shared/assets/tex/' } = {}) {
+export function criaCena(tela, ids, { fino = true, calmo = false, som = () => {}, virou = () => {} } = {}) {
     const render = new THREE.WebGLRenderer({ canvas: tela, antialias: true, preserveDrawingBuffer: true });
     render.toneMapping = THREE.NeutralToneMapping;
     render.shadowMap.enabled = true;
     render.shadowMap.type = THREE.PCFShadowMap;
     render.shadowMap.autoUpdate = false;
+    acendeForno(render);
     const cena = new THREE.Scene(), camera = new THREE.PerspectiveCamera(ABERTURA, 1, 5, 2000);
     camera.layers.enable(1);
 
@@ -56,43 +60,14 @@ export function criaCena(tela, ids, { fino = true, calmo = false, som = () => {}
         // Quatro vidros separados pela esquadria.
         for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) poe(2.7, 3, -8.8, 3.2 + j * 3.3, 3 + i * 3, noite ? '#5470b8' : '#eaf3ff', noite ? .8 : 7);
         poe(3, 3, 7, 7.6, 5, '#ffe0b8', noite ? 9 : 2.4);
+        // Rebatida do teto: é ela que risca o brilho comprido nas pilhas.
+        poe(15, 2.6, 0, 8.8, 4.6, noite ? '#ffd9ae' : '#fff8ec', noite ? 1.1 : 4.2);
         return quartos[+noite] = pmrem.fromScene(s, .03).texture;
     }
 
     // ------------------------------------------------------------ mesa
-    const nave = new THREE.TextureLoader(), aCor = { cor: { value: 1 }, dia: { value: 1 } };
-    const madeira = new THREE.MeshStandardMaterial({ color: '#7a5741', roughness: .62, envMapIntensity: .8 });
-    const pronta = Promise.all([[fino ? 'diff.jpg' : '512/diff.webp', 'map'], [fino ? 'nor.jpg' : '512/nor.jpg', 'normalMap']].map(([arq, k]) => nave.loadAsync(`${base}oak_wood_planks/${arq}`).then(t => {
-        t.wrapS = t.wrapT = THREE.RepeatWrapping;
-        t.repeat.setScalar(1 / 430); t.offset.set(.13, .31); t.anisotropy = 8;
-        if (k === 'map') t.colorSpace = THREE.SRGBColorSpace;
-        madeira[k] = t; madeira.needsUpdate = true;
-    }))).catch(() => { /* sem a foto da madeira a mesa fica lisa, e o jogo segue */ });
-    // Veio fino que a foto não alcança de perto, e a luz da persiana sobre o tampo.
-    madeira.onBeforeCompile = s => {
-        s.uniforms.dia = aCor.dia;
-        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 mm;').replace('#include <begin_vertex>', '#include <begin_vertex>\nmm = position.xy;');
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-            varying vec2 mm; uniform float dia;
-            float azar(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-            float veio(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(azar(i), azar(i + vec2(1, 0)), f.x), mix(azar(i + vec2(0, 1)), azar(i + vec2(1, 1)), f.x), f.y); }`)
-            .replace('#include <map_fragment>', `#include <map_fragment>
-            float fio = veio(mm * vec2(.07, 2.6)) * .6 + veio(mm * vec2(.16, 6.5)) * .4;
-            diffuseColor.rgb *= .84 + fio * .3;
-            diffuseColor.rgb *= 1. - .35 * smoothstep(.80, .92, veio(mm * vec2(.05, 4.1) + 9.));`)
-            .replace('#include <opaque_fragment>', `
-            vec2 q = mat2(.88, .47, -.47, .88) * mm;
-            float faixa = abs(fract(q.y / 21.) - .5) * 2., nitida = clamp(1.4 - length(mm - vec2(-150., 90.)) / 420., .25, 1.);
-            float luz = smoothstep(.34 - .2 * nitida, .34 + .26 * nitida, faixa);
-            luz *= smoothstep(-150., -110., q.x + 90.) * smoothstep(150., 90., q.x + 90.) + smoothstep(105., 135., q.x) * smoothstep(290., 240., q.x);
-            outgoingLight *= mix(1., mix(.8, 1.42, luz), dia) * mix(vec3(1.), vec3(1.05, 1., .9), luz * dia);
-            #include <opaque_fragment>`);
-    };
-    const tampo = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1400).translate(0, 0, 0), madeira);
-    { const p = tampo.geometry.attributes.position, uv = tampo.geometry.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i), p.getY(i)); }
-    tampo.position.z = MESA;
-    tampo.receiveShadow = true;
-    cena.add(tampo);
+    const mesa = criaMesa(MESA, fino);
+    cena.add(mesa.tampo);
 
     // Sombra de contato: escurece a fresta entre a peça e a mesa, onde a luz do quarto não chega.
     const manchas = {};
@@ -101,7 +76,7 @@ export function criaCena(tela, ids, { fino = true, calmo = false, som = () => {}
         manchas[k] ||= (() => {
             const c = document.createElement('canvas'), e = 2; c.width = (w + folga * 2) * e; c.height = (h + folga * 2) * e;
             const x = c.getContext('2d'); x.scale(e, e);
-            for (const [b, a] of [[folga * .42, .5], [folga * .13, .6]]) { x.filter = `blur(${b * e}px)`; x.fillStyle = `rgba(18,8,2,${a})`; x.beginPath(); x.roundRect(folga, folga, w, h, 5); x.fill(); }
+            for (const [b, a] of [[folga * .42, .5], [folga * .13, .6]]) borra(x, b * e, `rgba(18,8,2,${a})`, () => { x.beginPath(); x.roundRect(folga, folga, w, h, 5); x.fill(); });
             const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
         })();
         const m = new THREE.Mesh(new THREE.PlaneGeometry(w + folga * 2, h + folga * 2), new THREE.MeshBasicMaterial({ map: manchas[k], transparent: true, depthWrite: false }));
@@ -121,11 +96,11 @@ export function criaCena(tela, ids, { fino = true, calmo = false, som = () => {}
     let dentro = null;
 
     // ------------------------------------------------------------ enfeites
-    const enfeites = criaEnfeites(cena, contato, fino);
+    const enfeites = criaEnfeites(cena, contato, MESA, fino);
 
     // ------------------------------------------------------------ estado
     const pose = { giro: 0, tomba: 0, sobe: 0, bate: 0 };
-    let larg = 1, alto = 1, sujo = true, visorSujo = true, noite = false, ocupado = false, pressa = 1;
+    let larg = 1, alto = 1, sujo = true, visorSujo = true, noite = false, ocupado = false, pressa = 1, rumo = 0;
     let quadro = { k: 4, ax: 0, ay: 0, cx: 0, cy: 0 };
     const andamentos = [];
     const agita = () => { sujo = true; render.shadowMap.needsUpdate = true; };
@@ -284,7 +259,7 @@ export function criaCena(tela, ids, { fino = true, calmo = false, som = () => {}
 
     return {
         render, cena, gb, carts, pose, COMANDOS,
-        pronta,
+        pronta: mesa.pronta,
         get ocupado() { return ocupado; },
         get dentro() { return dentro; },
         get deCostas() { return deCostas(); },
@@ -299,9 +274,10 @@ export function criaCena(tela, ids, { fino = true, calmo = false, som = () => {}
         },
         /** Vai até o enquadramento pedido; com dura = 0, chega na hora. */
         vai(q, dura = 0) {
+            const este = ++rumo; // um destino novo cancela o anterior: girar o celular no meio do caminho não pode voltar atrás
             if (!dura || calmo) { enquadra(q); return Promise.resolve(); }
             const de = { ...quadro };
-            return anima(dura, t => enquadra(Object.fromEntries(Object.keys(q).map(k => [k, k === 'k' ? 1 / mistura(1 / de.k, 1 / q.k, t) : mistura(de[k], q[k], t)]))));
+            return anima(dura, t => este === rumo && enquadra(Object.fromEntries(Object.keys(q).map(k => [k, k === 'k' ? 1 / mistura(1 / de.k, 1 / q.k, t) : mistura(de[k], q[k], t)]))));
         },
         arruma(casas) { for (const id in casas) Object.assign(carts[id].casa, casas[id]); agita(); },
         enfeita: (lugares) => { enfeites(lugares); agita(); },
@@ -361,20 +337,20 @@ export function criaCena(tela, ids, { fino = true, calmo = false, som = () => {}
             sol.intensity = escuro ? 1.75 : 2.3;
             volta.color.set(escuro ? '#5f7dd6' : '#dfe9ff');
             volta.intensity = escuro ? .32 : .2;
-            aCor.dia.value = escuro ? 0 : 1;
-            madeira.color.set(escuro ? '#4a3429' : '#7a5741');
+            mesa.tema(escuro);
             gb.uniforms.luz.value = escuro ? .86 : 1;
             agita();
         },
         /** Recebe os tons 0 a 3 do jogo. O cristal demora a clarear, como no original: sobra um rastro curto. */
         mostra(px) {
-            for (let y = 0, o = 0; y < ALT; y++) for (let x = 0; x < LARG; x++, o++) {
+            let mudou = false;
+            for (let o = 0; o < lcd.length; o++) {
                 const a = px[o] * 85, v = pontos[o];
-                pontos[o] = a > v ? v + (a - v) * .72 : v + (a - v) * .5;
-                lcd[o] = pontos[o];
+                if (a === v) continue;
+                pontos[o] = Math.abs(a - v) < .5 ? a : a > v ? v + (a - v) * .72 : v + (a - v) * .5;
+                if (lcd[o] !== (pontos[o] | 0)) { lcd[o] = pontos[o]; mudou = true; }
             }
-            texVisor.needsUpdate = true;
-            visorSujo = true;
+            if (mudou) texVisor.needsUpdate = visorSujo = true;
         },
         /** Um quadro da página. Devolve true se redesenhou a cena inteira. */
         quadroNovo(dt) {
@@ -398,78 +374,5 @@ export function criaCena(tela, ids, { fino = true, calmo = false, som = () => {}
         },
         redesenha: agita,
         info: () => render.info
-    };
-}
-
-/** Coisas do quarto espalhadas na mesa: pilhas, lápis, fita e o cabo de ligar dois aparelhos. */
-function criaEnfeites(cena, contato, fino) {
-    const itens = {}, z0 = MESA;
-    const lisa = (cor, r, extra) => new THREE.MeshStandardMaterial({ color: cor, roughness: r, ...extra });
-    const pinta = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
-    const peca = (g, geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
-    const nova = nome => { const g = new THREE.Group(); g.position.z = z0; cena.add(g); return itens[nome] = g; };
-
-    // Pilhas pequenas: corpo preto, faixa dourada e o polo saltado.
-    {
-        const pele = pinta(256, 256, c => {
-            c.fillStyle = '#17181b'; c.fillRect(0, 0, 256, 256); const g = c.createLinearGradient(0, 0, 0, 78); g.addColorStop(0, '#b98a33'); g.addColorStop(.5, '#e8c069'); g.addColorStop(1, '#a87a2a'); c.fillStyle = g; c.fillRect(0, 0, 256, 74);
-            c.fillStyle = '#e8c069'; c.fillRect(0, 80, 256, 3);
-            for (const x of [64, 192]) { c.save(); c.translate(x, 168); c.rotate(-PI / 2); c.fillStyle = '#f1efe9'; c.font = '900 40px Outfit'; c.textAlign = 'center'; c.fillText('PILHA', 0, 4); c.font = '600 21px Outfit'; c.fillStyle = '#e8c069'; c.fillText('AA  1,5V', 0, 32); c.restore(); }
-        });
-        const corpo = new THREE.CylinderGeometry(7, 7, 47, fino ? 32 : 20), metal = lisa('#cfcfcf', .28, { metalness: .9 }), manto = lisa('#fff', .3, { map: pele, metalness: .15 });
-        for (const n of ['pilhaA', 'pilhaB']) { const g = nova(n); const m = peca(g, corpo, [manto, metal, metal], 0, 0, 7); m.rotation.y = n === 'pilhaA' ? 2.4 : 1.1; peca(g, new THREE.CylinderGeometry(2.6, 2.6, 2.2, 18), metal, 0, 24.4, 7); const s = contato(13, 47, 6); g.sombra = s; }
-    }
-    // Lápis sextavado, com ponta e borracha.
-    {
-        const g = nova('lapis');
-        const tinta = lisa('#e0a013', .38, { flatShading: true });
-        peca(g, new THREE.CylinderGeometry(3.6, 3.6, 118, 6), tinta, 0, 0, 3.3);
-        peca(g, new THREE.CylinderGeometry(.5, 3.6, 13, 18), lisa('#d8b184', .8), 0, 65.5, 3.3);
-        peca(g, new THREE.CylinderGeometry(.15, .75, 3, 10), lisa('#2a2a2d', .5), 0, 72, 3.3);
-        peca(g, new THREE.CylinderGeometry(3.75, 3.75, 9, 20), lisa('#c9ccd0', .3, { metalness: .85 }), 0, -63, 3.4);
-        peca(g, new THREE.CylinderGeometry(3.5, 3.4, 8, 18), lisa('#d9808a', .9), 0, -71, 3.4);
-        g.sombra = contato(6, 134, 5);
-    }
-    // Fita cassete com etiqueta escrita à mão.
-    {
-        const g = nova('fita');
-        const forma = new THREE.Shape(); forma.moveTo(-48, -32); forma.lineTo(48, -32); forma.lineTo(50, -30); forma.lineTo(50, 30); forma.lineTo(48, 32); forma.lineTo(-48, 32); forma.lineTo(-50, 30); forma.lineTo(-50, -30); forma.closePath();
-        const corpo = new THREE.ExtrudeGeometry(forma, { depth: 7, bevelEnabled: true, bevelSize: .8, bevelThickness: .8, bevelOffset: -.8, bevelSegments: 2 });
-        peca(g, corpo, lisa('#2a2b30', .42), 0, 0, 1);
-        const capa = pinta(800, 512, c => {
-            c.fillStyle = '#2a2b30'; c.fillRect(0, 0, 800, 512);
-            c.fillStyle = '#efe7d3'; c.beginPath(); c.roundRect(48, 40, 704, 330, 14); c.fill();
-            c.fillStyle = '#c8433a'; c.fillRect(48, 196, 704, 26); c.fillStyle = '#e59a35'; c.fillRect(48, 222, 704, 26); c.fillStyle = '#e8c65a'; c.fillRect(48, 248, 704, 26);
-            c.strokeStyle = '#b9ae96'; c.lineWidth = 2; for (const y of [104, 150]) { c.beginPath(); c.moveTo(130, y); c.lineTo(720, y); c.stroke(); }
-            c.fillStyle = '#2b3a8c'; c.font = '700 46px "Comic Neue", "Comic Sans MS", "Marker Felt", cursive'; c.save(); c.rotate(-.012); c.fillText('Trilhas de jogo', 138, 100); c.font = '700 34px "Comic Neue", "Comic Sans MS", "Marker Felt", cursive'; c.fillText('gravado da TV, não apagar', 138, 148); c.restore();
-            c.fillStyle = '#c8433a'; c.font = '900 62px Outfit'; c.fillText('A', 70, 138);
-            c.fillStyle = '#17181b'; c.beginPath(); c.roundRect(212, 180, 376, 112, 56); c.fill();
-            for (const x of [270, 530]) { c.fillStyle = '#efece6'; c.beginPath(); c.arc(x, 236, 34, 0, 7); c.fill(); c.fillStyle = '#17181b'; c.beginPath(); c.arc(x, 236, 19, 0, 7); c.fill(); c.fillStyle = '#efece6'; for (let i = 0; i < 6; i++) { c.save(); c.translate(x, 236); c.rotate(i * PI / 3); c.fillRect(-3, -21, 6, 10); c.restore(); } }
-            c.fillStyle = '#6b4a34'; c.fillRect(330, 206, 104, 60); c.fillStyle = '#3f3f46'; c.beginPath(); c.moveTo(196, 512); c.lineTo(222, 404); c.lineTo(578, 404); c.lineTo(604, 512); c.fill();
-            for (const x of [262, 332, 468, 538]) { c.fillStyle = '#101114'; c.beginPath(); c.arc(x, 462, 13, 0, 7); c.fill(); }
-        });
-        peca(g, new THREE.PlaneGeometry(98, 62), lisa('#fff', .48, { map: capa }), 0, 0, 8.05).castShadow = false;
-        g.sombra = contato(100, 64, 9);
-    }
-    // Cabo de ligar dois aparelhos, enrolado de qualquer jeito.
-    {
-        const g = nova('cabo'), p = [];
-        for (let i = 0; i <= 64; i++) { const a = i / 64 * PI * 5.2, r = 22 + Math.sin(i * .9) * 2.4 + i * .06; p.push(new THREE.Vector3(Math.cos(a) * r * 1.15 - 6, Math.sin(a) * r + 9, 2 + (i / 64) * 5 + Math.sin(i * .7) * .7)); }
-        p.push(new THREE.Vector3(16, -22, 3), new THREE.Vector3(27, -27, 3));
-        peca(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p), fino ? 220 : 130, 1.7, 8), lisa('#8e8c92', .6));
-        const plugue = peca(g, new THREE.BoxGeometry(13, 21, 7), lisa('#77757b', .62), 32, -32, 4); plugue.rotation.z = .9;
-        const bico = peca(g, new THREE.BoxGeometry(9.5, 8, 4.4), lisa('#c4c6ca', .3, { metalness: .85 }), 42.6, -40.4, 4); bico.rotation.z = .9;
-        g.sombra = null;
-    }
-    return lugares => {
-        for (const [n, g] of Object.entries(itens)) {
-            const l = lugares[n];
-            g.visible = !!l;
-            if (g.sombra) g.sombra.visible = !!l;
-            if (!l) continue;
-            const [x, y, giro = 0, tamanho = 1] = l;
-            g.position.set(x, y, z0); g.rotation.z = giro; g.scale.setScalar(tamanho);
-            if (g.sombra) { g.sombra.position.set(x, y, MESA + .03); g.sombra.rotation.z = giro; }
-        }
     };
 }

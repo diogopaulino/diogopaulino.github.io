@@ -13,7 +13,7 @@
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" type="image/svg+xml" href="/labs/marks/game-boy.svg">
     <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/game-boy.jpg">
-    <meta property="og:image:alt" content="Game Boy cinza sobre uma mesa de madeira, com sete cartuchos coloridos ao lado">
+    <meta property="og:image:alt" content="Game Boy cinza sobre uma mesa de madeira, com Tetris no visor, duas pilhas e cartuchos coloridos dos lados">
     <meta property="og:image:width" content="1280">
     <meta property="og:image:height" content="800">
     <meta property="og:image:type" content="image/jpeg">
@@ -27,7 +27,7 @@
     <meta name="twitter:title" content="Game Boy — sete cartuchos para trocar e jogar | Diogo Paulino">
     <meta name="twitter:description" content="Um Game Boy de 1989 em 3D sobre a mesa: encaixe o cartucho, ligue a chave e jogue Tetris, Snake, plataforma, corrida e outros clássicos. Vire o aparelho e veja as costas.">
     <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/game-boy.jpg">
-    <meta name="twitter:image:alt" content="Game Boy cinza sobre uma mesa de madeira, com sete cartuchos coloridos ao lado">
+    <meta name="twitter:image:alt" content="Game Boy cinza sobre uma mesa de madeira, com Tetris no visor, duas pilhas e cartuchos coloridos dos lados">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=22">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
@@ -35,12 +35,18 @@
     <link rel="stylesheet" href="/assets/fonts/titan-one/font.css">
     <link rel="stylesheet" href="/assets/fonts/audiowide/font.css">
     <link rel="stylesheet" href="/assets/fonts/press-start-2p/font.css">
-    <link rel="stylesheet" href="style.css?v=1">
+    <link rel="stylesheet" href="style.css?v=2">
     <script type="importmap">
     { "imports": { "three": "/labs/shared/vendor/three-0.185.1/build/three.module.min.js" } }
     </script>
     <link rel="modulepreload" href="/labs/shared/vendor/three-0.185.1/build/three.module.min.js">
     <link rel="modulepreload" href="/labs/shared/vendor/three-0.185.1/build/three.core.min.js">
+    <link rel="modulepreload" href="src/cena.js?v=2">
+    <link rel="modulepreload" href="src/modelo.js?v=2">
+    <link rel="modulepreload" href="src/materia.js?v=2">
+    <link rel="modulepreload" href="src/mesa.js?v=1">
+    <link rel="modulepreload" href="src/enfeites.js?v=1">
+    <link rel="modulepreload" href="src/visor.js?v=1">
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -95,7 +101,7 @@
             <button type="button" class="lab-icon-btn acao" id="btnCartuchos" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h12.5L19 4.5V21H5z"/><path d="M8 8h8v7H8z"/><path d="M9 18h6"/></svg><span>Cartuchos</span></button>
             <button type="button" class="lab-icon-btn acao" id="btnVirar"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 4 0 1 1-4-3.5"/><path d="M16 5v3.6h-3.6"/></svg><span>Virar</span></button>
             <button type="button" class="lab-icon-btn acao" id="btnTela" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 14v-3M8 14h3M16 8v3M16 8h-3"/><path d="M9 21h6"/></svg><span>Tela maior</span></button>
-            <button type="button" class="lab-icon-btn acao" id="btnManual" aria-label="Manual e ajustes" title="Manual e ajustes" aria-expanded="false" aria-controls="manual"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 4 5v13.5c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5V20"/></svg><span>Manual</span></button>
+            <button type="button" class="lab-icon-btn acao" id="btnManual" aria-label="Guia e ajustes" title="Guia e ajustes" aria-expanded="false" aria-controls="manual"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 4 5v13.5c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5V20"/></svg><span>Guia</span></button>
             <span id="som"></span>
         </template>
     </header>
@@ -143,53 +149,48 @@
 
         <aside id="manual" class="vazio" aria-labelledby="jogoNome">
             <div class="capa">
-                <p>Manual de instruções</p>
-                <button type="button" id="fechaManual" aria-label="Fechar manual">✕</button>
+                <i></i><p id="guiaDe">Guia do aparelho</p><i></i>
+                <button type="button" id="fechaManual" aria-label="Fechar guia"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
             </div>
             <div class="folhas">
                 <div class="titulo">
-                    <h2 id="jogoNome">Game Boy</h2>
-                    <p class="recorde">Recorde <output id="jogoRecorde">0</output></p>
-                </div>
-                <p id="jogoTexto">Sete cartuchos na mesa. Encaixe um e jogue.</p>
-                <div class="de-jogo">
-                    <dl id="jogoComandos"></dl>
-                    <p id="jogoTeclas" class="fino so-teclado"></p>
-                    <div id="jogoModos" role="group" aria-label="Dificuldade"></div>
-                    <div class="acoes">
-                        <button type="button" id="btnPausa" class="cheio">Jogar</button>
-                        <button type="button" id="btnRecomeca">Recomeçar</button>
+                    <canvas id="jogoCapa" width="1" height="1" aria-hidden="true"></canvas>
+                    <img src="/labs/marks/game-boy.svg" width="64" height="64" alt="">
+                    <div>
+                        <h2 id="jogoNome">Game Boy</h2>
+                        <p id="jogoTexto">Escolha um cartucho na mesa e jogue.</p>
                     </div>
                 </div>
-                <div class="de-abertura">
-                    <dl>
-                        <div class="so-teclado"><dt><b class="tecla-seta">✚</b></dt><dd>setas ou WASD</dd></div>
-                        <div class="so-teclado"><dt><b class="tecla-redonda">A</b></dt><dd>X ou espaço</dd></div>
-                        <div class="so-teclado"><dt><b class="tecla-redonda">B</b></dt><dd>Z</dd></div>
-                        <div class="so-teclado"><dt><b class="tecla-pilula">Start</b></dt><dd>Enter</dd></div>
-                        <div class="so-teclado"><dt><b class="tecla-pilula">Select</b></dt><dd>Shift</dd></div>
-                    </dl>
-                    <p class="fino">Os botões do aparelho funcionam com o mouse e com o dedo. Arraste o plástico para girar e ver as costas.</p>
+                <p class="recorde"><span>RECORDE</span> <output id="jogoRecorde">00000</output></p>
+                <div class="acoes">
+                    <button type="button" id="btnPausa" class="cheio">Jogar</button>
+                    <button type="button" id="btnRecomeca" hidden>Recomeçar</button>
                 </div>
-                <details>
-                    <summary>Ajustes</summary>
-                    <label class="linha">Volume <input type="range" id="volume" min="0" max="100"></label>
-                    <label class="linha">Contraste <input type="range" id="contraste" min="0" max="100"></label>
-                    <label class="linha marca"><input type="checkbox" id="musica"> Música</label>
-                    <fieldset id="ajustesTetris" hidden>
-                        <legend>Tetris</legend>
-                        <label class="linha"><span>Atraso até repetir <output id="dasValor"></output></span><input type="range" id="das" min="50" max="300" step="1"></label>
-                        <label class="linha"><span>Intervalo da repetição <output id="arrValor"></output></span><input type="range" id="arr" min="0" max="100" step="1"></label>
-                        <label class="linha">Queda suave
-                            <select id="sdf"><option value="5">5×</option><option value="10">10×</option><option value="20">20×</option><option value="40">40×</option><option value="0">na hora</option></select>
-                        </label>
-                        <label class="linha marca"><input type="checkbox" id="fantasma"> Sombra da peça</label>
-                        <label class="linha marca"><input type="checkbox" id="vibracao"> Vibração no celular</label>
-                        <button type="button" id="padrao">Voltar ao padrão</button>
-                    </fieldset>
-                </details>
+                <div id="jogoModos" role="group" aria-label="Dificuldade"></div>
+                <dl id="jogoComandos"></dl>
+                <dl id="aparelhoComandos" class="so-teclado"></dl>
+                <div class="pe">
+                    <details>
+                        <summary>Ajustes</summary>
+                        <label class="linha">Volume <input type="range" id="volume" min="0" max="100"></label>
+                        <label class="linha">Contraste <input type="range" id="contraste" min="0" max="100"></label>
+                        <label class="linha">Música <input type="checkbox" id="musica"></label>
+                        <fieldset id="ajustesTetris" hidden>
+                            <legend>Tetris</legend>
+                            <label class="linha"><span>Atraso até repetir <output id="dasValor"></output></span><input type="range" id="das" min="50" max="300" step="1"></label>
+                            <label class="linha"><span>Intervalo da repetição <output id="arrValor"></output></span><input type="range" id="arr" min="0" max="100" step="1"></label>
+                            <label class="linha">Queda suave
+                                <select id="sdf"><option value="5">5×</option><option value="10">10×</option><option value="20">20×</option><option value="40">40×</option><option value="0">na hora</option></select>
+                            </label>
+                            <label class="linha">Sombra da peça <input type="checkbox" id="fantasma"></label>
+                            <label class="linha">Vibração no celular <input type="checkbox" id="vibracao"></label>
+                            <button type="button" id="padrao">Voltar ao padrão</button>
+                        </fieldset>
+                        <p class="fino">Arraste o plástico para girar o aparelho.<span class="so-teclado"> Atalhos: V vira, T amplia a tela, R recomeça, M corta o som e Esc pausa.</span></p>
+                    </details>
+                    <footer data-lab-footer data-home-href="/"></footer>
+                </div>
                 <div id="extras"></div>
-                <footer data-lab-footer data-home-href="/"></footer>
             </div>
         </aside>
         <div id="veu"></div>
@@ -199,7 +200,7 @@
 
     <script src="/labs/shared.js?v=22" defer></script>
     <script src="/labs/shared/controls.js?v=1" defer></script>
-    <script type="module" src="src/main.js?v=1"></script>
+    <script type="module" src="src/main.js?v=2"></script>
 </body>
 
 </html>
