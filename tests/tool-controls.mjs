@@ -57,7 +57,7 @@ export async function checkTools(lab, evaluate, waitFor, reload) {
                 [14, 12, 41], [13, 12, 38], [14, 14, 50], [16, 15, 67],
                 [14, 11, 39], [15, 12, 42], [14, 13, 47], [17, 16, 62],
                 [14, 11, 41], [15, 12, 44], [17, 14, 54], [19, 15, 89],
-                [19, 16, 92], [19, 16, 124], [18, 15, 91]
+                [19, 16, 92], [19, 16, 124], [18, 15, 87]
             ]);
             await evaluate("document.querySelector('#manual').close()");
             for (const finish of ['turquesa', 'branco', 'vermelho', 'amarelo']) {
@@ -65,7 +65,14 @@ export async function checkTools(lab, evaluate, waitFor, reload) {
                 assert.equal(await color(), finish);
             }
             await evaluate("document.querySelector('#soundToggle').click()");
-            for (const code of ['ENTER', 'ENTER', 'ENTER']) await press(code);
+            // Como no brinquedo: acerta o relógio (0h até 12h), confirma e só
+            // então CLOCK choca o ovo. ESC é o atalho do site para a cena.
+            for (const code of ['ENTER', ...Array(12).fill('LEFT'), 'ENTER']) await press(code);
+            assert.equal(await evaluate("document.querySelector('#guideAction').dataset.action"), 'hatch');
+            assert.ok(!(await read())?.initialized, 'O ovo espera a tecla CLOCK');
+            await press('CLOCK');
+            assert.match(await evaluate("document.querySelector('#guideText').textContent"), /chocando/);
+            await press('ESC');
             await waitFor("!document.querySelector('#care').hidden && !document.querySelector('[data-care=food]').disabled");
             const newborn = await read();
             assert.deepEqual([newborn.stage, newborn.wakeCount], [0, 1]);
@@ -83,6 +90,45 @@ export async function checkTools(lab, evaluate, waitFor, reload) {
             await press('ENTER');
             const firstDrink = await read();
             assert.deepEqual([firstDrink.drink, firstDrink.drinkEmptyAt], [1, null]);
+
+            // Luz e ar abrem a mesma tela ON/OFF, já marcando a troca. ESC desiste,
+            // ◀ marca ON, ▶ marca OFF e só o ENTER muda o estado.
+            await waitFor("!document.querySelector('[data-care=food]').disabled");
+            for (const [id, side, field] of [['light', 'left', 'lightsOn'], ['ac', 'right', 'acOn']]) {
+                const toggle = async (...codes) => {
+                    await evaluate(`document.querySelector('.lcd-icons-${side}').click()`);
+                    await evaluate(`document.querySelector('[data-choice=${id}]').click()`);
+                    for (const code of codes) await press(code);
+                    return (await read())[field];
+                };
+                const before = (await read())[field];
+                assert.equal(await toggle('ESC'), before, id + ' com ESC');
+                const [same, other] = before ? ['LEFT', 'RIGHT'] : ['RIGHT', 'LEFT'];
+                assert.equal(await toggle(same, 'ENTER'), before, id + ' de volta à posição atual');
+                assert.equal(await toggle(same, other, other, 'ENTER'), !before, id + ' trocado');
+                await waitFor("!document.querySelector('[data-care=food]').disabled");
+                assert.equal(await toggle('ENTER'), before, id + ' restaurado');
+                await waitFor("!document.querySelector('[data-care=food]').disabled");
+            }
+
+            // Depois do aperto, a tecla volta ponto a ponto ao desenho de repouso.
+            assert.ok(await evaluate(`(async () => {
+                const face = document.querySelector('.front canvas.plastic');
+                const pixels = () => face.getContext('2d').getImageData(0, 0, face.width, face.height).data;
+                const same = (a, b) => a.every((value, i) => value === b[i]);
+                const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+                const key = document.querySelector('[data-btn=ESC]');
+                // A tecla usada antes ainda pode estar subindo.
+                await wait(800);
+                const rest = pixels();
+                const send = type => key.dispatchEvent(new PointerEvent(type, { pointerId: 9, button: 0, bubbles: true }));
+                send('pointerdown');
+                await wait(400);
+                const down = !same(pixels(), rest);
+                send('pointercancel');
+                await wait(1200);
+                return down && same(pixels(), rest);
+            })()`), 'Aperto e retorno da tecla');
 
             // No nível 1, o consumo é dobrado. Durante o sono, ele para.
             const fullMeal = { food: 8, drink: 4, foodEmptyAt: null, drinkEmptyAt: null, temperature: 21 };

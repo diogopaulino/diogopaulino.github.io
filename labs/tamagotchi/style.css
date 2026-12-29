@@ -1,8 +1,8 @@
-/* Papel quadriculado com a mesma textura da mesa no modo de bolso. */
+/* Fundo liso, com uma luz suave atrás do brinquedo. O amarelo vem da cartela. */
 :root {
   --ink: #132117;
-  --desk: #f6f0dc;
-  --rule: #487ca31a;
+  --desk: #fbf3d0;
+  --light: #fffdf5;
   --paper: #fffdf2;
   --pen: #242646;
   --sub: #525572;
@@ -15,8 +15,8 @@
 }
 
 [data-theme="dark"] {
-  --desk: #20293c;
-  --rule: #a2c9eb12;
+  --desk: #1c2435;
+  --light: #2f3b55;
   --paper: #344057;
   --pen: #fcf5df;
   --sub: #c2cce2;
@@ -29,8 +29,7 @@
 
 body {
   color: var(--pen);
-  background: var(--desk) url("assets/product-surface.webp") center / cover fixed;
-  background-blend-mode: soft-light;
+  background: var(--desk);
   font-family: Nunito, system-ui, sans-serif;
   font-weight: 700;
   padding: max(20px, var(--safe-top)) max(12px, var(--safe-right)) max(6px, var(--safe-bottom)) max(12px, var(--safe-left));
@@ -42,45 +41,22 @@ body::before {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: -1;
-  background:
-    linear-gradient(115deg, #ffffff21, transparent 43%, #663d1920),
-    linear-gradient(to bottom, var(--rule) 1px, transparent 1px) center / 26px 26px,
-    linear-gradient(to right, var(--rule) 1px, transparent 1px) center / 26px 26px;
+  z-index: -2;
+  background: radial-gradient(ellipse 58% 62% at 50% 45%, var(--light), transparent);
 }
-[data-theme="dark"] body { background-blend-mode: multiply; }
-body.pocket { --rule: transparent; }
 
-/* Os adesivos ficam nas margens da folha, longe do visor e dos botões. */
-body:not(.pocket) .game-container::before,
-body:not(.pocket) .game-container::after {
+/* O filhote saindo do ovo fica na margem, longe do visor e dos botões. */
+body:not(.pocket) .game-container::before {
   content: "";
   position: absolute;
   z-index: -1;
   pointer-events: none;
-  filter: drop-shadow(0 1px 1px #28170750) drop-shadow(1px 4px 3px #4f382423);
-  background-position: center;
-  background-size: contain;
-  background-repeat: no-repeat;
-}
-.game-container::before {
   left: 5%;
   bottom: 9%;
-  width: clamp(88px, 10vw, 156px);
-  aspect-ratio: 1;
-  background-image: url("assets/filhote.svg");
-  rotate: -13deg;
+  width: clamp(110px, 12.5vw, 184px);
+  aspect-ratio: 3 / 2;
+  background: url("assets/filhote.svg?v=2") center / contain no-repeat;
 }
-.game-container::after {
-  right: 7%;
-  top: 16%;
-  width: clamp(76px, 8.4vw, 134px);
-  aspect-ratio: 1.42;
-  background-image: url("assets/estrela.svg");
-  rotate: 9deg;
-}
-[data-theme="dark"] .game-container::before,
-[data-theme="dark"] .game-container::after { opacity: .82; }
 
 button { appearance: none; background: none; color: inherit; border: 0; font: inherit; cursor: pointer; touch-action: manipulation; }
 button:focus-visible, a:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
@@ -197,7 +173,6 @@ header :is(.back-link,.lab-icon-btn,.theme-toggle):hover { color: var(--pen); ba
 @media (min-width: 769px) and (min-height: 521px) {
   body.original-size:not(.pocket) { --case: 65mm; }
   .original-size:not(.pocket) .side-key { margin-top: -2px; }
-  .original-size:not(.pocket) .side-key canvas { margin-top: 2px; }
 }
 
 .stage {
@@ -227,7 +202,7 @@ header :is(.back-link,.lab-icon-btn,.theme-toggle):hover { color: var(--pen); ba
   height: 100%;
 }
 .face { transition-property: none; }
-.front { left: 3.1%; }
+.front { left: 3.1%; left: round(3.1cqw, 1px); }
 .plastic, .turn-view { pointer-events: none; object-fit: contain; }
 .face[inert], .turning .face { visibility: hidden; }
 .turning .front { pointer-events: none; }
@@ -235,47 +210,54 @@ header :is(.back-link,.lab-icon-btn,.theme-toggle):hover { color: var(--pen); ba
 .stage::before {
   content: "";
   position: absolute;
-  inset: 37% 12% -2% 15%;
+  inset: 37% 12% 3.4% 15%;
   background: radial-gradient(ellipse closest-side, #2b1b0b9c 40%, #33180aac 82%, transparent 100%);
   border-radius: 48%;
   filter: blur(3cqw);
   transform: scaleX(var(--shadow-width, 1));
 }
 
-/* O vidro original da imagem fica visível sob a matriz transparente. */
+/* A impressão atrás do cristal foi medida em quatro fotos: moldura azulada,
+   cinco pegadas por lado e os olhos do filhote. O recorte segue a abertura
+   da caixa, um pouco mais larga embaixo. Tudo na grade da foto de 1254 px. */
 .lcd {
+  --pale: #a3bcac;
+  --frame: #87919f;
+  --unit: calc(100cqw / 1254);
   position: absolute;
-  left: 28.35%;
-  top: 49.9%;
-  width: 36.78%;
-  height: 25.85%;
-  padding: 0;
-  border: 0;
-  border-radius: 7% / 10%;
+  left: 26.794%;
+  top: 45.694%;
+  width: 40.191%;
+  height: 26.954%;
+  /* Eixo do giro: o centro do palco, não o do visor. */
+  transform-origin: 20.106cqw 50%;
+  clip-path: polygon(99.51% 50.74%, 99.6% 61.11%, 99.55% 69.12%, 99.38% 78.01%, 99.31% 80.33%, 99.24% 82.69%, 99.15% 85.09%, 99.05% 87.54%, 98.93% 90.04%, 98.75% 92.55%, 98.34% 94.92%, 97.37% 96.8%, 95.57% 97.8%, 93.34% 98.21%, 91.06% 98.39%, 88.88% 98.51%, 86.81% 98.59%, 84.86% 98.67%, 83.01% 98.73%, 81.26% 98.79%, 77.2% 98.9%, 68.81% 99.06%, 61.91% 99.13%, 55.82% 99.16%, 50.1% 99.16%, 44.37% 99.16%, 38.29% 99.13%, 31.39% 99.06%, 23% 98.9%, 19.36% 98.8%, 17.63% 98.75%, 15.81% 98.69%, 13.88% 98.62%, 11.85% 98.53%, 9.69% 98.43%, 7.43% 98.27%, 5.15% 97.95%, 3.22% 97.11%, 2% 95.48%, 1.53% 93.17%, 1.31% 90.67%, 1.18% 88.16%, 1.07% 85.7%, 0.99% 83.28%, 0.9% 80.91%, 0.84% 78.58%, 0.65% 69.12%, 0.6% 61.11%, 0.69% 50.74%, 0.94% 40.44%, 1.25% 32.58%, 1.69% 23.95%, 1.83% 21.72%, 1.98% 19.45%, 2.13% 17.14%, 2.3% 14.8%, 2.5% 12.43%, 2.75% 10.04%, 3.2% 7.79%, 4.11% 5.93%, 5.69% 4.78%, 7.67% 4.16%, 9.73% 3.78%, 11.75% 3.5%, 13.68% 3.26%, 15.51% 3.05%, 17.27% 2.86%, 18.94% 2.7%, 22.87% 2.34%, 31.14% 1.77%, 38.07% 1.46%, 44.25% 1.31%, 50.1% 1.27%, 55.94% 1.31%, 62.13% 1.46%, 69.06% 1.77%, 77.33% 2.34%, 80.85% 2.66%, 82.51% 2.82%, 84.24% 3%, 86.06% 3.2%, 87.96% 3.44%, 89.96% 3.7%, 92.01% 4.05%, 94.04% 4.59%, 95.74% 5.59%, 96.85% 7.25%, 97.36% 9.46%, 97.65% 11.83%, 97.85% 14.21%, 98.02% 16.56%, 98.18% 18.88%, 98.33% 21.15%, 98.47% 23.4%, 98.95% 32.58%, 99.26% 40.44%);
   display: grid;
-  grid-template-columns: 14% minmax(0, 1fr) 14%;
+  grid-template-columns: 82fr 341fr 81fr;
   grid-template-rows: minmax(0, 1fr);
-  background: #dce6b649;
-  box-shadow: inset 0.25cqw 0.5cqw 1cqw #0b221c66;
   overflow: hidden;
   color: var(--ink);
 }
-
-.lcd::after {
-  content: "";
+.lcd-print, .lcd-glass {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
-  background: linear-gradient(126deg, #ffffff2b, transparent 33% 70%, #30453918);
-  box-shadow: inset 0 0.5cqw 1.3cqw #1a241d61;
-  border-radius: inherit;
+}
+.printed-eyes {
+  fill: none;
+  stroke: #b3a68c;
+  stroke-width: 11.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .lcd-icons {
+  position: relative;
   display: grid;
-  grid-template-rows: repeat(5, minmax(0, 1fr)) minmax(0, .56fr);
-  background: #33464e80;
-  padding-block: 8%;
+  grid-template-rows: repeat(5, minmax(0, 57.8fr)) minmax(0, 31fr);
+  padding: calc(18 * var(--unit)) 0 0;
   color: inherit;
   min-width: 0;
 }
@@ -283,12 +265,13 @@ header :is(.back-link,.lab-icon-btn,.theme-toggle):hover { color: var(--pen); ba
 .lcd-icons::before {
   content: "";
   grid-row: 6;
-  place-self: center;
-  width: 50%;
-  height: 83%;
+  place-self: start center;
+  width: calc(31 * var(--unit));
+  height: calc(21 * var(--unit));
+  margin-top: calc(-2 * var(--unit));
   background: currentColor;
   clip-path: polygon(0 50%, 100% 0, 100% 100%);
-  opacity: .055;
+  opacity: .03;
 }
 .lcd-icons-right::before { transform: scaleX(-1); }
 .lcd.browsing .lcd-icons::before { opacity: 1; }
@@ -298,7 +281,7 @@ header :is(.back-link,.lab-icon-btn,.theme-toggle):hover { color: var(--pen); ba
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 50%;
+  width: 300%;
   z-index: 1;
 }
 .lcd-icons-left::after { left: 0; }
@@ -313,65 +296,43 @@ header :is(.back-link,.lab-icon-btn,.theme-toggle):hover { color: var(--pen); ba
   position: relative;
 }
 
-/* As pegadas são tinta no fundo do visor. Cada símbolo é um único
-   segmento de cristal líquido sobre essa impressão, fora da matriz. */
-.lcd-icon::before {
-  content: "";
-  position: absolute;
-  inset: 8% 12%;
-  color: #e3d9a6;
-  background:
-    radial-gradient(ellipse 39% 30% at 50% 67%, currentColor 88%, transparent 100%),
-    radial-gradient(ellipse 12% 14% at 18% 27%, currentColor 82%, transparent 100%),
-    radial-gradient(ellipse 12% 15% at 50% 16%, currentColor 82%, transparent 100%),
-    radial-gradient(ellipse 12% 14% at 82% 27%, currentColor 82%, transparent 100%);
-  opacity: .46;
-}
-
+/* Cada símbolo é um único segmento de cristal líquido sobre as pegadas,
+   fora da matriz e em coluna reta. */
 .lcd-icon svg {
   position: relative;
-  width: 86%;
-  height: 86%;
-  fill: currentColor;
-  opacity: .055;
+  width: calc(60 * var(--unit));
+  height: calc(60 * var(--unit));
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: .03;
 }
+.lcd-icons-left { --nudge: 3; --arrow: 17.5; }
+.lcd-icons-right { --nudge: -10; --arrow: -18; }
+.lcd-icon svg { translate: calc(var(--nudge) * var(--unit)); }
+.lcd-icons::before { translate: calc(var(--arrow) * var(--unit)); }
 
-.lcd-icon:is(.selected, .active) {
-  background: radial-gradient(ellipse 70% 65%, #d8dfba77 15%, transparent);
-}
 .lcd-icon:is(.selected, .active) svg { opacity: 1; }
 .lcd-icon.needs:not(.selected,.active) svg { animation: lcd-need 1.5s steps(1) infinite; }
-@keyframes lcd-need { 0% { opacity: 1; } 50% { opacity: .055; } }
+@keyframes lcd-need { 0% { opacity: 1; } 50% { opacity: .03; } }
+
+.lcd-icon svg .ink { fill: currentColor; stroke: none; }
 
 .lcd-center {
   position: relative;
-  display: grid;
-  place-items: center;
-  overflow: hidden;
+  margin-block: calc(31 * var(--unit)) calc(21 * var(--unit));
 }
 
-.printed-eyes {
-  position: absolute;
-  inset: 14% 4%;
-  display: flex;
-  opacity: .075;
-}
-
-.printed-eyes::before,
-.printed-eyes::after {
-  content: "";
-  width: 50%;
-  border: 0.64cqw solid #445955;
-  border-radius: 50%;
-  transform: rotate(12deg);
-}
-
-.printed-eyes::after { transform: rotate(-12deg); }
-
+/* As células são um pouco mais largas do que altas. */
 #petCanvas {
   position: absolute;
-  width: 100%;
-  height: auto;
+  left: 1.5%;
+  top: 2.97%;
+  width: 95.72%;
+  height: 93.7%;
+  filter: drop-shadow(calc(2 * var(--unit)) calc(2.5 * var(--unit)) calc(1.6 * var(--unit)) #17303a52);
 }
 
 .screen-off .lcd-center { background: #1d302de8; }
@@ -399,34 +360,23 @@ header :is(.back-link,.lab-icon-btn,.theme-toggle):hover { color: var(--pen); ba
   height: max(44px, 15cqw);
 }
 
-[data-btn="LEFT"]  { --x: 241; --y: 885; }
-[data-btn="RIGHT"] { --x: 935; --y: 892; }
-[data-btn="ESC"]   { --x: 429; --y: 1112; --shift: min(0px, 11.8cqw - 45px); }
-[data-btn="ENTER"] { --x: 577; --y: 1123; }
-[data-btn="CLOCK"] { --x: 727; --y: 1116; --shift: max(0px, 45px - 11.8cqw); }
+[data-btn="LEFT"]  { --x: 222; --y: 857; }
+[data-btn="RIGHT"] { --x: 954; --y: 857; }
+[data-btn="ESC"]   { --x: 451; --y: 1058; --shift: min(0px, 10.8cqw - 45px); }
+[data-btn="ENTER"] { --x: 588; --y: 1073; }
+[data-btn="CLOCK"] { --x: 725; --y: 1058; --shift: max(0px, 45px - 10.8cqw); }
 
-/* O recorte da borracha acompanha a tecla mesmo quando o alvo se desloca. */
-[data-btn] canvas {
-  position: absolute;
-  left: calc(50% - var(--shift));
-  top: 50%;
-  translate: -50% -50%;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 110ms ease-out;
-}
-[data-btn].pressed canvas { opacity: 1; transition-duration: 42ms; }
 @media (hover: hover) {
   .lcd-icons:enabled:hover .lcd-icon:not(.selected,.active) svg { opacity: .28; }
 }
 
 .tama-shell button:focus-visible { outline: 3px solid white; outline-offset: 2px; }
 
-/* Verso. O centro do botão preto fica em (407, 793) no recorte de 1254px. */
+/* Verso. O centro do botão preto fica em (407, 752) no recorte de 1254px. */
 #resetButton {
   position: absolute;
   left: 32.46%;
-  top: 63.24%;
+  top: 60%;
   transform: translate(-50%, -50%);
   width: max(44px, 8cqw);
   aspect-ratio: 1;
@@ -642,14 +592,14 @@ footer a:hover { color: var(--pen); }
 .choices #newPet { background: #aa2b22; box-shadow: 0 2px 0 #7d2019; }
 .care-list { display: grid; gap: 5px; }
 .care-list button { display: flex; align-items: center; gap: 18px; border-radius: 12px; padding: 12px 15px; min-height: 48px; background: #1b33590b; }
-.care-list svg { width: 22px; height: 22px; fill: currentColor; }
+.care-list svg { width: 32px; height: 32px; margin: -6px 0; flex: none; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.care-list .ink { fill: currentColor; stroke: none; }
 
 @media (max-width: 1050px) {
-  .game-container::before { left: 2%; bottom: 6%; }
-  .game-container::after { right: 3%; top: 13%; }
+  body:not(.pocket) .game-container::before { left: 2%; bottom: 6%; }
 }
 @media (max-width: 768px), (max-height: 520px) {
-  #sizeToggle, .size-help, .game-container::after { display: none; }
+  #sizeToggle, .size-help { display: none; }
 }
 @media (max-width: 768px) and (min-height: 521px), (max-width: 559px) {
   :root {
@@ -658,10 +608,10 @@ footer a:hover { color: var(--pen); }
     --case: min(calc(100vw - max(12px, var(--safe-left)) - max(12px, var(--safe-right))), 460px, max(242px, 100svh - 280px));
   }
   header[data-lab-header] { padding-inline: 0; }
-  .game-container::before {
-    width: clamp(61px, 19vw, 94px);
+  body:not(.pocket) .game-container::before {
+    width: clamp(96px, 29vw, 138px);
     top: calc(50% - var(--case) * .39 - 94px);
-    left: max(6%, 50% - var(--case) * .43);
+    left: max(4%, 50% - var(--case) * .46);
   }
   body { padding-block: max(8px,var(--safe-top)) max(4px,var(--safe-bottom)); }
   .game-container { grid-template-rows: auto 118px; gap: 8px; }
@@ -698,7 +648,7 @@ footer a:hover { color: var(--pen); }
 @media (max-height: 520px) and (orientation: landscape) and (min-width: 560px) {
   :root { --case: min(calc(100vw - 270px - var(--safe-left) - var(--safe-right)), calc(100dvh - 65px - var(--safe-top) - var(--safe-bottom))); }
   body { padding-block: max(4px, var(--safe-top)) max(4px, var(--safe-bottom)); }
-  .game-container::before { display: none; }
+  body:not(.pocket) .game-container::before { display: none; }
   .container { max-width: 800px; }
   footer { position: absolute; left: 0; top: 46px; width: auto; }
   footer a { font-size: 11px; }
@@ -766,7 +716,7 @@ body.pocket {
   padding: 0 0.5rem;
 }
 @media (max-width: 345px) {
-  .game-container::before { display: none; }
+  body:not(.pocket) .game-container::before { display: none; }
   .device-area { row-gap: 10px; }
   header[data-lab-header] { padding-inline: 0; gap: 4px; }
   header .header-actions { gap: 3px; }
