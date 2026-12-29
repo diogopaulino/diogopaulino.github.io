@@ -1,7 +1,7 @@
 // Pedalboard: junta motor, pedaleira, amplificador, instrumento e editor de IR.
 
 import { AMPS } from './dsp/catalog.js';
-import { audio, boot, closeInput, decode, latency, listDevices, offline, on, openInput, send, useBank, useKit } from './audio.js';
+import { audio, boot, closeInput, decode, latency, listDevices, offline, on, openInput, send, useBank, useKit } from './audio.js?v=2';
 import { BANKS, PRESETS, build } from './presets.js';
 import { GROOVES, RIFF_LIST, riff } from './riffs.js';
 import { writeWav } from './ir/wav.js';
@@ -12,8 +12,8 @@ import { createAmp } from './ui/amp.js';
 import { createBoard } from './ui/board.js';
 import { field as harmony, fit, NOTES, noteName, shape } from './ui/chords.js';
 import { $, $$, button, debounce, dialog, download, el, field, guard, icon, iconButton, pickFile, pt, segmented, select, slider, slug, toast } from './ui/dom.js';
-import { createIrLab } from './ui/irlab.js';
-import { createNeck } from './ui/neck.js';
+import { createIrLab } from './ui/irlab.js?v=2';
+import { createNeck } from './ui/neck.js?v=2';
 
 const coarse = matchMedia('(pointer: coarse)').matches;
 const TUNING_NAMES = { std: 'Padrão', drop: 'Drop D', half: 'Meio tom abaixo', dstd: 'Um tom abaixo', dropc: 'Drop C', open: 'Sol aberto' };
@@ -77,6 +77,7 @@ phone.addEventListener('change', () => { if (!phone.matches && page.dataset.view
 $('.tabs').addEventListener('keydown', e => {
     const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
     if (!d) return;
+    e.preventDefault();
     const shown = tabs.filter(t => t.offsetWidth), next = shown[(shown.indexOf(document.activeElement) + d + shown.length) % shown.length];
     next.focus(); next.click();
 });
@@ -98,7 +99,7 @@ function show(old) {
 const greet = () => { $('#welcome').hidden = true; };
 const neck = createNeck({
     canvas: $('#neck'), state: () => state,
-    play: note => { wake(); send(note); greet(); },
+    play: playNote,
     label: (a, n) => { $('#position').textContent = a ? `Casas ${a} a ${a + n - 1}` : `Soltas até a casa ${n - 1}`; }
 });
 const kinds = segmented('Instrumento', Object.entries(KIND_NAMES), state.kind, k => apply(build(PRESETS.find(p => p.kind === k))));
@@ -117,11 +118,24 @@ function instrument() {
     volume.set(state.volume); tone.set(state.tone); knobs(); loadSound(); neck.release(); neck.size(); chords();
     $('#neck').setAttribute('aria-label', `Braço de ${KIND_NAMES[state.kind].toLowerCase()} tocável. No teclado, cada fileira de letras é uma corda.`);
 }
-let asked = 0;
-async function loadSound() {
+let asked = 0, bankLoad;
+function loadSound() {
     if (!audio.node) return;
     const turn = ++asked;
-    try { await useBank(state, p => turn === asked && progress(p)); } catch (e) { toast(e.message, 'erro'); } finally { if (turn === asked) progress(null); }
+    bankLoad = useBank(state, p => turn === asked && progress(p)).then(() => null, error => {
+        if (turn === asked && ready) toast(error.message, 'erro');
+        return error;
+    }).finally(() => {
+        if (turn === asked) progress(null);
+    });
+}
+async function waitForSound() {
+    let pending, error;
+    do {
+        pending = bankLoad;
+        error = await pending;
+    } while (pending !== bankLoad);
+    if (error) throw error;
 }
 function progress(p) {
     const bar = $('#loading');
@@ -169,14 +183,30 @@ function chords() {
 }
 
 // ——— Áudio ———
-let waking = null;
-const wake = () => waking ||= (async () => {
-    try {
-        await boot();
-        quality(); send({ type: 'out', value: prefs.out }); send({ type: 'drums', level: prefs.drums }); knobs(); sendRig(); syncTuner(); lab.refresh();
-        await Promise.all([loadSound(), useKit()]);
-    } catch (e) { waking = null; toast(e.message, 'erro'); throw e; }
-})();
+let waking = null, ready = false;
+function wake() {
+    if (audio.context && audio.context.state !== 'running') audio.context.resume().catch(() => {});
+    return waking ||= (async () => {
+        try {
+            await boot();
+            quality(); send({ type: 'out', value: prefs.out }); send({ type: 'drums', level: prefs.drums }); knobs(); sendRig(); syncTuner(); lab.refresh();
+            loadSound();
+            await useKit();
+            await waitForSound();
+            ready = true;
+        } catch (error) {
+            waking = null;
+            toast(error.message, 'erro');
+            throw error;
+        }
+    })();
+}
+function playNote(note) {
+    greet();
+    const pending = wake();
+    if (ready) send(note);
+    else pending.then(() => send(note), () => {});
+}
 on('erro', e => toast(e.message, 'erro'));
 let auto = coarse ? 2 : 4, hot = 0;
 const quality = () => send({ type: 'quality', os: prefs.quality === 'auto' ? auto : +prefs.quality });
@@ -213,12 +243,23 @@ function paintPlay() {
     $('.icon', playButton).replaceWith(icon(playing ? 'stop' : 'play', 26));
 }
 const startSong = () => send({ type: 'play', bpm, groove: groove(), song: live.on || live.file ? null : song, count: 0 });
-const halt = () => { playing = false; paintPlay(); send({ type: 'halt' }); };
+let playRequest = 0;
+const halt = () => { playRequest++; playing = false; paintPlay(); send({ type: 'halt' }); };
 async function toggle() {
     if (playing) return halt();
+    const request = ++playRequest;
     playing = true; paintPlay(); greet();
-    try { await wake(); await loadSound(); } catch { playing = false; paintPlay(); return; }
-    if (playing) startSong();
+    try {
+        await wake();
+        if (request !== playRequest) return;
+        // O timbre pode ter sido trocado enquanto o motor inicializava.
+        loadSound();
+        await waitForSound();
+    } catch {
+        if (request === playRequest) halt();
+        return;
+    }
+    if (request === playRequest) startSong();
 }
 playButton.addEventListener('click', toggle);
 $('#out').append(slider({ label: 'Saída', value: prefs.out, reset: .8, format: percent, input: v => { prefs.out = v; send({ type: 'out', value: v }); savePrefs(); } }));
@@ -309,13 +350,23 @@ function plug() {
     async function fill() {
         for (const [kind, box, base] of [['audioinput', devices, 'Entrada padrão'], ['audiooutput', outs, 'Saída padrão']]) {
             const all = (await listDevices(kind)).filter(d => d.label && d.deviceId && d.deviceId !== 'default');
-            if (all.length) box.fill([['', base], ...all.map(d => [d.deviceId, d.label])], box.value);
+            const selected = kind === 'audioinput' ? audio.live?.deviceId || '' : box.value;
+            box.fill([['', base], ...all.map(d => [d.deviceId, d.label])], selected);
         }
     }
     async function open() {
-        await wake(); await openInput(devices.value);
-        if (playing) halt();
-        live.on = true; live.file = false; send({ type: 'file', data: null }); sendLive(); paintLive(); await fill(); paint();
+        power.disabled = devices.disabled = reamp.disabled = true;
+        try {
+            await wake();
+            await openInput(devices.value);
+            if (playing) halt();
+            live.on = true; live.file = false; send({ type: 'file', data: null }); sendLive(); paintLive(); await fill(); paint();
+        } catch (error) {
+            if (audio.live) devices.value = audio.live.deviceId;
+            throw error;
+        } finally {
+            power.disabled = devices.disabled = reamp.disabled = false;
+        }
     }
     function close() { live.on = false; closeInput(); sendLive(); paintLive(); }
     function paint() {
@@ -428,7 +479,7 @@ addEventListener('pagehide', () => store.write('atual', state));
 document.addEventListener('visibilitychange', () => { if (document.hidden && playing && !tape) halt(); });
 
 $('#start-play').addEventListener('click', toggle);
-$('#start-neck').addEventListener('click', () => { greet(); wake(); if (phone.matches) view('tocar'); else { fold(true); $('#play-area').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } $('#neck').focus({ preventScroll: true }); });
+$('#start-neck').addEventListener('click', () => { greet(); wake().catch(() => {}); if (phone.matches) view('tocar'); else { fold(true); $('#play-area').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } $('#neck').focus({ preventScroll: true }); });
 $('#start-plug').addEventListener('click', () => { greet(); plug(); });
 $('#fold').prepend(icon('neck')); $('#fold').addEventListener('click', () => fold(page.dataset.neck !== 'aberto'));
 $('#keys').prepend(icon('keys')); $('#keys').addEventListener('click', () => dialog('Atalhos do teclado', $('#keys-text').content.cloneNode(true)));

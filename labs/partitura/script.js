@@ -1468,32 +1468,30 @@ function renderBadgesModal() {
   });
 }
 
-let lastFocus = null;
-function openModal() {
-  const modal = document.getElementById('modal-badges');
-  if (!modal) return;
-  lastFocus = document.activeElement;
-  gameManager.updateDashboardUI();
-  renderBadgesModal();
-  modal.classList.remove('hidden');
-  document.getElementById('btn-close-badges')?.focus();
-  if (arcade.running) pauseArcade('Pausado.');
-}
-
-function closeModal() {
-  const modal = document.getElementById('modal-badges');
-  if (!modal || modal.classList.contains('hidden')) return;
-  modal.classList.add('hidden');
-  if (lastFocus && lastFocus.focus) lastFocus.focus();
-}
-
 function setupModalListeners() {
-  document.getElementById('btn-open-badges')?.addEventListener('click', openModal);
-  document.getElementById('btn-close-badges')?.addEventListener('click', closeModal);
-  document.getElementById('modal-badges')?.addEventListener('click', (e) => {
-    if (e.target.id === 'modal-badges') closeModal();
+  const modal = document.getElementById('modal-badges');
+  const openButton = document.getElementById('btn-open-badges');
+  const closeButton = document.getElementById('btn-close-badges');
+  const resetButton = document.getElementById('btn-reset-data');
+  openButton.addEventListener('click', () => {
+    gameManager.updateDashboardUI();
+    renderBadgesModal();
+    modal.showModal();
+    if (arcade.running) pauseArcade('Pausado.');
   });
-  document.getElementById('btn-reset-data')?.addEventListener('click', () => gameManager.resetProgress());
+  closeButton.addEventListener('click', () => modal.close());
+  resetButton.addEventListener('click', () => gameManager.resetProgress());
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) modal.close();
+  });
+  modal.addEventListener('close', () => openButton.focus());
+  modal.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab') return;
+    const boundary = e.shiftKey ? closeButton : resetButton;
+    if (document.activeElement !== boundary) return;
+    e.preventDefault();
+    (e.shiftKey ? resetButton : closeButton).focus();
+  });
 }
 
 // --- 11. ABAS E CONTROLES ---------------------------------------------------
@@ -1586,7 +1584,7 @@ function setupSettingsPanel() {
     button.setAttribute('aria-expanded', String(open));
   };
   button.addEventListener('click', () => setOpen(!isOpen()));
-  document.addEventListener('pointerdown', (e) => {
+  document.addEventListener('click', (e) => {
     if (!e.target.closest('#deck-controls, #btn-settings')) setOpen(false);
   });
   deck.addEventListener('keydown', (e) => {
@@ -1687,12 +1685,11 @@ function setupControlBars() {
     if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
     const t = e.target;
     if (t instanceof HTMLElement && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
+    if (document.getElementById('modal-badges').open) return;
     if (e.key === 'Escape') {
-      if (document.getElementById('modal-badges').classList.contains('hidden') && (practice || scalePlayback.playing)) stopScale(false);
-      else closeModal();
+      if (practice || scalePlayback.playing) stopScale(false);
       return;
     }
-    if (!document.getElementById('modal-badges')?.classList.contains('hidden')) return;
 
     if (/^Digit[1-7]$/.test(e.code)) {
       e.preventDefault();

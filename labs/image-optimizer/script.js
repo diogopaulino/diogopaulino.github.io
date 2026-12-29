@@ -181,6 +181,7 @@ class Pool {
                 this.jobs.forEach((job, id) => {
                     if (job.worker === w) {
                         this.jobs.delete(id);
+                        clearTimeout(job.timer);
                         w.busy = Math.max(0, w.busy - 1);
                         job.reject(new Error('worker'));
                     }
@@ -219,6 +220,15 @@ class Pool {
 
     get size() {
         return this.workers.length;
+    }
+
+    close() {
+        this.workers.forEach((worker) => worker.terminate());
+        this.jobs.forEach((job) => {
+            clearTimeout(job.timer);
+            job.reject(new Error('worker'));
+        });
+        this.jobs.clear();
     }
 }
 
@@ -318,10 +328,11 @@ async function initEngine() {
             if (!probe.types || !probe.types.length) throw new Error('probe vazio');
             encodable = probe.types;
             concurrency = pool.size;
-            engineBadge.textContent = `Processando em ${pool.size} worker${pool.size > 1 ? 's' : ''} · a página não trava`;
+            engineBadge.textContent = `Processando em ${pool.size} worker${pool.size > 1 ? 's' : ''} · fora da interface`;
             engineBadge.dataset.kind = 'worker';
         } catch (err) {
             console.warn('Workers indisponíveis, processando na página:', err && err.message);
+            pool?.close();
             pool = null;
         }
     }
@@ -387,8 +398,8 @@ function syncControls() {
     formatHint.textContent = {
         original: 'Mantém o formato de cada arquivo (GIF, BMP e SVG viram PNG).',
         'image/jpeg': 'Fotos. Sem transparência (fundo vira branco).',
-        'image/webp': 'Ótimo para web: ~30% menor que JPG, com transparência.',
-        'image/avif': 'O menor de todos; codificação mais lenta.',
+        'image/webp': 'Formato para web com transparência. O ganho varia por imagem.',
+        'image/avif': 'Formato com transparência. Pode levar mais tempo para codificar.',
         'image/png': 'Sem perdas. Ideal para prints, ícones e transparência.'
     }[prefs.format] || '';
 }
@@ -654,8 +665,10 @@ function baseName(name) {
 function finalOutput(item) {
     if (item.status !== 'done' || !item.result) return null;
     const r = item.result;
-    const keepOriginal = prefs.keepSmaller && r.blob.size >= item.file.size
-        && (r.w === r.srcW && r.h === r.srcH);
+    // A economia de espaço não pode anular a conversão de formato pedida.
+    const sameFormat = r.type === item.file.type || prefs.format === 'original';
+    const keepOriginal = prefs.keepSmaller && sameFormat && r.blob.size >= item.file.size
+        && r.w === r.srcW && r.h === r.srcH;
     if (keepOriginal) {
         return { blob: item.file, url: item.url, name: item.file.name, kept: true, type: item.file.type };
     }
@@ -726,7 +739,7 @@ function renderItem(item) {
         status.dataset.tone = 'muted';
         dl.removeAttribute('href');
         dl.setAttribute('aria-disabled', 'true');
-        thumb.disabled = !item.result;
+        thumb.disabled = true;
         return;
     }
     const r = item.result;
@@ -962,10 +975,10 @@ function setZoom(z, cx, cy) {
 }
 
 function openCompare(item) {
-    if (!item.result) return;
     const out = finalOutput(item);
+    if (!out || qualityTimer) return;
     imgBefore.src = item.url;
-    imgAfter.src = out ? out.url : item.result.url;
+    imgAfter.src = out.url;
     view.natW = item.result.srcW;
     view.natH = item.result.srcH;
     view.split = 50;
@@ -974,9 +987,7 @@ function openCompare(item) {
     view.y = 0;
     $('#compareTitle').textContent = item.file.name;
     $('#tagBefore').textContent = `Original · ${fmtBytes(item.file.size)}`;
-    $('#tagAfter').textContent = out
-        ? `${out.kept ? 'Original mantido' : LABEL[out.type] || 'Saída'} · ${fmtBytes(out.blob.size)}`
-        : 'Saída';
+    $('#tagAfter').textContent = `${out.kept ? 'Original mantido' : LABEL[out.type] || 'Saída'} · ${fmtBytes(out.blob.size)}`;
     if (typeof dialog.showModal === 'function') dialog.showModal();
     else dialog.setAttribute('open', '');
     requestAnimationFrame(applyView);
@@ -984,7 +995,9 @@ function openCompare(item) {
 }
 
 function closeCompare() {
-    if (dialog.open) dialog.close();
+    if (!dialog.open) return;
+    if (typeof dialog.close === 'function') dialog.close();
+    else dialog.removeAttribute('open');
 }
 $('#compareClose').addEventListener('click', closeCompare);
 dialog.addEventListener('click', (e) => {

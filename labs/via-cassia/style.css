@@ -127,9 +127,9 @@ kbd:first-child { margin-left: 0; }
     #barra { gap: 0; bottom: max(24px, calc(var(--safe-bottom) + 16px)); }
     #barra button { padding: 0 11px; }
     #barra #marcha { min-width: 66px; }
-    #dia { padding: 0 6px; }
-    #dia output { display: none; }
-    #hora { width: clamp(64px, 20vw, 120px); }
+    #dia { gap: 4px; padding: 0 4px; }
+    #dia output { width: 2.9em; font-size: .85rem; }
+    #hora { width: clamp(54px, 15vw, 100px); }
     #metros { bottom: auto; top: calc(max(10px, var(--safe-top)) + 52px); }
     #cartao { left: 16px; right: 16px; bottom: max(84px, calc(var(--safe-bottom) + 80px)); width: auto; max-height: 42dvh; padding: 1rem 1.1rem .9rem; }
     #cartao p { font-size: .98rem; line-height: 1.45; }
@@ -146,6 +146,9 @@ kbd:first-child { margin-left: 0; }
     #manche { inset: 28px; }
     #cartao { left: auto; right: max(16px, var(--safe-right)); bottom: 74px; width: min(21rem, 48%); max-height: calc(100dvh - 140px); padding: .85rem 1rem; }
     #cartao p { font-size: .93rem; line-height: 1.4; }
+}
+
+@media (max-height: 520px) and (orientation: landscape) and (pointer: coarse) {
     #cartao.visivel ~ #alavanca { display: block; }
 }
 

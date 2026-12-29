@@ -90,6 +90,14 @@ export async function checkActionControls(path, evaluate, send) {
     }
     if (slug === 'lander') {
         assert.deepEqual(await run(`
+            key('KeyN');
+            const started = gameState;
+            key('KeyP');
+            const pausedWithP = paused;
+            key('KeyC');
+            return [started, pausedWithP, paused];
+        `), ['PLAYING', true, false], 'Atalhos exibidos para começar, pausar e continuar');
+        assert.deepEqual(await run(`
             document.getElementById('btnStart').click();
             touch('btnThrust', 'down', 2);
             touch('btnThrust', 'down', 3);

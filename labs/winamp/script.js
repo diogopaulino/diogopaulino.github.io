@@ -1387,7 +1387,16 @@ function savePlaylist() {
 }
 
 async function loadPlaylistFile(list, siblings = []) {
-    const lines = (await list.text()).split(/\r?\n/).map((line) => line.trim().replace(/^File\d+=/i, "")).filter(Boolean);
+    const text = await list.text();
+    let lines = text.split(/\r?\n/).map((line) => line.trim());
+    if (/\.pls$/i.test(list.name) || /^\s*\[playlist\]/i.test(text)) {
+        lines = lines.map((line) => line.match(/^File(\d+)\s*=\s*(.+)$/i))
+            .filter(Boolean)
+            .sort((a, b) => Number(a[1]) - Number(b[1]))
+            .map((entry) => entry[2]);
+    } else {
+        lines = lines.filter((line) => line && !line.startsWith("#"));
+    }
     const local = new Map(siblings.map((file) => [file.name, file]));
     const known = new Map(state.tracks.filter((track) => track.file).map((track) => [track.file.name, track.file]));
     let missing = 0;
@@ -1980,8 +1989,10 @@ function command(name, button) {
 }
 
 function paintTask(closed = false) {
+    const minimized = windows.isMinimized();
     ui.taskButton.hidden = closed;
-    ui.taskButton.classList.toggle("is-active", !windows.isMinimized());
+    ui.taskButton.classList.toggle("is-active", !minimized);
+    ui.taskButton.setAttribute("aria-label", minimized ? "Restaurar Winamp" : "Minimizar Winamp");
 }
 
 function startMenu() {

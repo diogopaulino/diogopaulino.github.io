@@ -48,7 +48,10 @@ function andaFila() {
 
 // ---------- telas ----------
 const TELAS = ['menuOverlay', 'pausaOverlay', 'fimOverlay', 'albumOverlay', 'loadingOverlay', 'errorOverlay'];
-function tela(id) { for (const t of TELAS) $(t).hidden = t !== id; }
+function tela(id) {
+    for (const t of TELAS) $(t).hidden = t !== id;
+    $('hud').inert = id === 'pausaOverlay';
+}
 function estado(e) { J.estado = e; document.body.dataset.state = ['solo', 'voo', 'epilogo'].includes(e) ? 'voo' : e; document.body.toggleAttribute('data-fim', e === 'epilogo'); }
 
 function erro(e) {
@@ -182,7 +185,8 @@ async function cartaoPostal() {
 function pausa(p = !J.pausado) {
     if (!['voo', 'solo'].includes(J.estado)) return;
     J.pausado = p; audio.pausa(p); tela(p ? 'pausaOverlay' : null);
-    if (p) $('btContinua').focus(); else solta();
+    solta();
+    $(p ? 'btContinua' : 'btPausa').focus({ preventScroll: true });
 }
 function som() { dados.mudo = !dados.mudo; guarda(); audio.mudo(dados.mudo); $('btSom').setAttribute('aria-pressed', String(!dados.mudo)); $('btSom').setAttribute('aria-label', dados.mudo ? 'Ligar o som' : 'Desligar o som'); }
 
@@ -194,15 +198,24 @@ addEventListener('keydown', (e) => {
     if (e.target.closest?.('input, select') || e.metaKey || e.ctrlKey || e.altKey) return;
     if (J.estado === 'menu' || J.estado === 'hangar' || !$('albumOverlay').hidden) { if (e.code === 'Escape') { if (!$('albumOverlay').hidden) tela('menuOverlay'); else if (J.estado === 'hangar') menu(); } return; }
     if (J.estado === 'fim') { if (e.code === 'Escape') menu(); return; }
-    if (e.code === 'KeyP' || e.code === 'Escape') { e.preventDefault(); return pausa(); }
+    if (e.code === 'KeyP' || e.code === 'Escape') {
+        e.preventDefault();
+        if (!e.repeat) pausa();
+        return;
+    }
     if (e.code === 'KeyM') return som();
     if (J.pausado) return;
     if (MAPA[e.code]) { e.preventDefault(); tecla[MAPA[e.code]] = true; return; }
-    if (e.repeat) { if (e.code === 'Space') e.preventDefault(); return; }
-    if (e.code === 'Space' || e.code === 'Enter') { if (e.code === 'Enter' && e.target.closest?.('button')) return; e.preventDefault(); return acao(); }
+    if (e.code === 'Space' || e.code === 'Enter') {
+        if (e.target.closest?.('button, a')) return;
+        e.preventDefault();
+        if (!e.repeat) acao();
+        return;
+    }
+    if (e.repeat) return;
     if (e.code === 'KeyG') guia(); else if (e.code === 'KeyQ') gas(); else if (e.code === 'KeyC') trocaCam(); else if (e.code === 'KeyF') cartaoPostal();
 });
-addEventListener('keyup', (e) => { if (MAPA[e.code]) tecla[MAPA[e.code]] = false; if (e.code === 'Space' && e.target.closest?.('#hud')) e.preventDefault(); });
+addEventListener('keyup', (e) => { if (MAPA[e.code]) tecla[MAPA[e.code]] = false; });
 addEventListener('blur', solta);
 {
     const m = $('manche');

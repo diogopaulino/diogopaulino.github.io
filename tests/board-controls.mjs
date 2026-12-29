@@ -60,6 +60,11 @@ export function minefield() {
         if (!document.querySelector(win ? '.cell use[href="#flag"]' : '.cell use[href="#mine"]')) {
             throw Error('Faltou o ícone do campo ao terminar a partida');
         }
+        if (win) document.querySelector('#resultAgain').click();
+        else document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        if (!document.querySelector('#result').hidden || !document.activeElement.matches('#board .cell[tabindex="0"]')) {
+            throw Error('O foco deve voltar ao campo ao fechar o resultado');
+        }
     }
     if (noGuess && noGuess.checked !== noGuessWas) noGuess.click();
     return results;

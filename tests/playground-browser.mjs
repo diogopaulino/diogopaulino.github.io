@@ -100,6 +100,7 @@ async function checkControls(path, evaluate, reload) {
     }
     await checkGameSettings(evaluate, reload, waitFor);
     const lab = path.split('/')[2];
+    if (lab === 'game-boy') await waitFor("Boolean(window.gameBoy)");
     await checkTools(lab, evaluate, waitFor, reload);
     if (lab === 'castelo-estelar') {
         await waitFor("document.querySelector('#exploreStart')?.offsetWidth");
@@ -227,6 +228,13 @@ async function checkControls(path, evaluate, reload) {
             jump.dispatchEvent(new Event('change'));
             await image.decode();
             if (document.querySelector('#openLab').pathname !== paths.at(-2)) throw Error('Seleção de prévia');
+            const card = document.querySelector('.project-card[href="' + paths[0] + '"]');
+            jump.value = '0';
+            jump.dispatchEvent(new Event('change'));
+            await image.decode();
+            image.dispatchEvent(new Event('error'));
+            await image.decode();
+            if (image.alt !== card.querySelector('.lab-preview').alt) throw Error('Texto da miniatura em caso de falha');
             document.querySelector('#closePreview').click();
             return paths.sort();
         })()`);

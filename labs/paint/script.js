@@ -84,10 +84,10 @@ let layers = [];
 let active = 0;
 let layerSeq = 0;
 
-function makeLayer(name) {
+function makeLayer(name, size = doc) {
     const c = document.createElement('canvas');
-    c.width = doc.w;
-    c.height = doc.h;
+    c.width = size.w;
+    c.height = size.h;
     return { id: ++layerSeq, name, canvas: c, ctx: c.getContext('2d'), visible: true, opacity: 1 };
 }
 
@@ -1076,6 +1076,7 @@ async function importImage(file) {
         toast(`Limite de ${MAX_LAYERS} camadas`);
         return;
     }
+    const current = layers;
     let bmp = null;
     try {
         bmp = await createImageBitmap(file);
@@ -1092,6 +1093,11 @@ async function importImage(file) {
             toast('Não foi possível abrir essa imagem');
             return;
         }
+    }
+    if (layers !== current || layers.length >= MAX_LAYERS) {
+        bmp.close?.();
+        if (layers === current) toast(`Limite de ${MAX_LAYERS} camadas`);
+        return;
     }
     const L = makeLayer((file.name || 'Imagem').replace(/\.[^.]+$/, '').slice(0, 24) || 'Imagem');
     const w = bmp.width || bmp.naturalWidth;
@@ -1155,6 +1161,8 @@ $('#saveBtn').addEventListener('click', saveImage);
    --------------------------------------------------------- */
 const DB_NAME = 'paint-lab';
 let autosaveTimer = 0;
+let editRevision = 0;
+let storageQueue = Promise.resolve();
 let dirty = false; // só grava desenho alterado: a folha em branco da abertura não apaga o salvo
 
 function openDb() {
@@ -1171,9 +1179,31 @@ function openDb() {
 }
 
 function scheduleAutosave() {
+    editRevision++;
     dirty = true;
     clearTimeout(autosaveTimer);
     autosaveTimer = setTimeout(autosave, 1500);
+}
+
+function writeDocument(data) {
+    storageQueue = storageQueue.then(async () => {
+        const db = await openDb();
+        try {
+            await new Promise((resolve, reject) => {
+                const tx = db.transaction('doc', 'readwrite');
+                const documents = tx.objectStore('doc');
+                if (data) documents.put(data, 'current');
+                else documents.delete('current');
+                tx.oncomplete = resolve;
+                tx.onabort = () => reject(tx.error);
+            });
+        } finally {
+            db.close();
+        }
+    });
+    const result = storageQueue;
+    storageQueue = result.catch(() => {});
+    return result;
 }
 
 async function autosave() {
@@ -1184,26 +1214,19 @@ async function autosave() {
         return;
     }
     const current = layers;
+    const revision = editRevision;
     dirty = false;
+    const data = { w: doc.w, h: doc.h, active, savedAt: Date.now(), layers: [] };
     try {
-        const blobs = await Promise.all(layers.map((L) => new Promise((r) => L.canvas.toBlob(r, 'image/png'))));
-        // "Novo desenho" durante a gravação: o antigo não pode voltar depois de apagado.
-        if (layers !== current) return;
-        const data = {
-            w: doc.w,
-            h: doc.h,
-            active,
-            savedAt: Date.now(),
-            layers: layers.map((L, i) => ({ name: L.name, visible: L.visible, opacity: L.opacity, blob: blobs[i] }))
-        };
-        const db = await openDb();
-        await new Promise((resolve, reject) => {
-            const tx = db.transaction('doc', 'readwrite');
-            tx.objectStore('doc').put(data, 'current');
-            tx.oncomplete = resolve;
-            tx.onerror = () => reject(tx.error);
-        });
-        db.close();
+        // A metainformação e os pixels são capturados juntos. Uma mudança na ordem durante
+        // a codificação pertence ao próximo salvamento.
+        data.layers = await Promise.all(layers.map(({ canvas, name, visible, opacity }) =>
+            new Promise((resolve, reject) => canvas.toBlob((blob) => {
+                if (blob) resolve({ name, visible, opacity, blob });
+                else reject(new Error('Não foi possível codificar a camada'));
+            }, 'image/png'))));
+        if (layers !== current || editRevision !== revision) return;
+        await writeDocument(data);
     } catch {
         /* sem armazenamento: segue só em memória */
         if (layers === current) dirty = true;
@@ -1211,6 +1234,8 @@ async function autosave() {
 }
 
 async function loadAutosave() {
+    const current = layers;
+    const revision = editRevision;
     try {
         const db = await openDb();
         const data = await new Promise((resolve, reject) => {
@@ -1221,12 +1246,9 @@ async function loadAutosave() {
         db.close();
         if (!data || !Array.isArray(data.layers) || !data.layers.length || !data.w || !data.h) return false;
         if (data.w * data.h > 8_000_000) return false;
-        doc.w = data.w;
-        doc.h = data.h;
-        layerSeq = 0;
         const restored = [];
         for (const item of data.layers.slice(0, MAX_LAYERS)) {
-            const L = makeLayer(String(item.name || 'Camada').slice(0, 30));
+            const L = makeLayer(String(item.name || 'Camada').slice(0, 30), data);
             L.visible = item.visible !== false;
             L.opacity = Math.max(0, Math.min(1, Number(item.opacity ?? 1)));
             if (item.blob) {
@@ -1236,6 +1258,9 @@ async function loadAutosave() {
             }
             restored.push(L);
         }
+        if (layers !== current || editRevision !== revision || stroke) return false;
+        doc.w = data.w;
+        doc.h = data.h;
         layers = restored;
         active = Math.max(0, Math.min(layers.length - 1, Number(data.active) || 0));
         resizeWorkCanvases();
@@ -1249,14 +1274,8 @@ async function loadAutosave() {
     }
 }
 
-async function deleteAutosave() {
-    try {
-        const db = await openDb();
-        db.transaction('doc', 'readwrite').objectStore('doc').delete('current');
-        db.close();
-    } catch {
-        /* nada a apagar */
-    }
+function deleteAutosave() {
+    writeDocument(null).catch(() => { /* nada a apagar */ });
 }
 
 document.addEventListener('visibilitychange', () => {

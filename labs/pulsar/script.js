@@ -1334,6 +1334,7 @@
 
     // A versão 3 guardava posições livres (0–1): encaixa na célula mais próxima.
     function readCell(o) {
+        if (!o || typeof o !== 'object') return null;
         const cell = Array.isArray(o) ? o : [o.rx * COLS, (1 - o.ry) * ROWS];
         if (!Number.isFinite(cell[0]) || !Number.isFinite(cell[1])) return null;
         return [clamp(Math.floor(cell[0]), 0, COLS - 1), clamp(Math.floor(cell[1]), 0, ROWS - 1)];
@@ -1386,10 +1387,15 @@
     }
 
     const playBtn = document.getElementById('playPause');
+    let playRequested = false;
     function setPlaying(on) {
-        if (!on) pausedBeat = Clock.currentBeat();
-        state.playing = on;
+        if (!on && state.playing) pausedBeat = Clock.currentBeat();
+        playRequested = state.playing = on;
         if (on) Clock.reanchor(pausedBeat);
+        paintPlayButton(on);
+    }
+
+    function paintPlayButton(on) {
         playBtn.setAttribute('aria-label', on ? 'Pausar' : 'Tocar');
         playBtn.setAttribute('title', on ? 'Pausar (Espaço)' : 'Tocar (Espaço)');
         playBtn.querySelector('.tool-label').textContent = on ? 'Pausar' : 'Tocar';
@@ -1403,9 +1409,11 @@
         if (state.started) return;
         state.started = true;
         startCard.hidden = true;
+        playRequested = true;
+        paintPlayButton(true);
         const limit = new Promise(function (resolve) { setTimeout(resolve, 400); });
         Promise.race([AudioEngine.resume(), limit]).then(function () {
-            setPlaying(true);
+            if (playRequested && !state.playing) setPlaying(true);
             renderAudioStatus();
         });
     }
@@ -1413,7 +1421,7 @@
     function togglePlay() {
         if (!state.started) { begin(); return; }
         AudioEngine.resume();
-        setPlaying(!state.playing);
+        setPlaying(!playRequested);
     }
 
     function setDrone(on) {
@@ -1517,7 +1525,10 @@
         return btn;
     }
 
-    onClick('startBtn', begin);
+    onClick('startBtn', (e) => {
+        begin();
+        if (!e.detail) canvas.focus({ preventScroll: true });
+    });
     onClick('bpmDown', function () { setBpm(getBpm() - 4); });
     onClick('bpmUp', function () { setBpm(getBpm() + 4); });
     onClick('cyclePreset', function () { applyPreset(state.presetIndex + 1); });

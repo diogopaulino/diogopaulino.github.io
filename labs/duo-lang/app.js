@@ -52,13 +52,16 @@ function stopAll() {
 
 /** O curso é baixado ao entrar no idioma. Só a última escolha vale, se a pessoa trocar no meio. */
 let visit = 0;
-async function load(code) {
+async function load(code, onError) {
     const mine = ++visit;
     try {
         await openCourse(code);
     } catch (e) {
         console.warn('Could not load the course', e);
-        if (mine === visit) toast(art('globe'), 'Não deu para baixar o idioma', 'Confira a conexão e tente de novo.');
+        if (mine === visit) {
+            onError?.();
+            toast(art('globe'), 'Não deu para baixar o idioma', 'Confira a conexão e tente de novo.');
+        }
         return false;
     }
     return mine === visit;
@@ -93,11 +96,10 @@ async function openNext(code) {
 }
 
 async function openTrail(code, { push = true, from = null } = {}) {
-    if (!await load(code)) {
+    if (!await load(code, () => {
         cards.querySelector('.going')?.classList.remove('going');
         if (!lang) openHome(false);
-        return;
-    }
+    })) return;
     stopAll();
     enter(code, push);
     transition(() => {
@@ -109,10 +111,19 @@ async function openTrail(code, { push = true, from = null } = {}) {
     });
 }
 
+function languageFromHash() {
+    try {
+        const code = decodeURIComponent(location.hash.slice(1));
+        return Object.hasOwn(LANGUAGES, code) ? code : null;
+    } catch {
+        return null;
+    }
+}
+
 function route() {
-    const code = decodeURIComponent(location.hash.slice(1));
+    const code = languageFromHash();
     document.querySelectorAll('dialog[open]').forEach((dialog) => dialog.close());
-    if (Object.hasOwn(LANGUAGES, code)) openTrail(code, { push: false });
+    if (code) openTrail(code, { push: false });
     else openHome(false);
 }
 addEventListener('popstate', route);
@@ -785,7 +796,7 @@ document.addEventListener('click', () => {
 }, { once: true, capture: true });
 
 renderHome();
-if (Object.hasOwn(LANGUAGES, location.hash.slice(1))) {
+if (languageFromHash()) {
     // Endereço direto de um idioma: a página inicial não pisca enquanto o curso baixa.
     $('home').hidden = true;
     route();

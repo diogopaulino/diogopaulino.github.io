@@ -111,6 +111,7 @@ function look() {
 }
 
 function shootMeteor() {
+    if (paused) return;
     const start = direction(canvas.clientWidth * (0.12 + Math.random() * 0.6), canvas.clientHeight * (0.04 + Math.random() * 0.2));
     const side = Math.random() < 0.3 ? -1 : 1;
     meteor = { start, speed: [side * (0.5 + Math.random() * 0.3), -0.28 - Math.random() * 0.16, 0], age: 0, life: 0.9 };
@@ -254,6 +255,7 @@ function stir() {
 function togglePause() {
     paused = !paused;
     const button = $('playPause');
+    $('meteor').disabled = paused;
     const label = paused ? 'Retomar' : 'Pausar';
     button.classList.toggle('is-paused', paused);
     button.title = `${label} (Espaço)`;
@@ -264,19 +266,23 @@ function togglePause() {
 }
 
 async function saveImage() {
-    if (!renderer.ready) return;
+    const button = $('saveImage');
+    if (!renderer.ready || button.disabled) return;
+    button.disabled = true;
+    const { tier } = renderer;
     try {
         const { saveCanvas } = await import('../shared/save-canvas.js');
         // O buffer do WebGL só é legível na mesma tarefa em que foi pintado.
-        const { tier } = renderer;
         renderer.resize(0);
         paint();
         await saveCanvas(canvas, `aurora-flow-${Date.now()}.png`);
-        renderer.resize(tier);
-        paint();
         toast('Imagem salva');
     } catch {
         toast('Não foi possível salvar a imagem');
+    } finally {
+        button.disabled = false;
+        renderer.resize(tier);
+        paint();
     }
 }
 
@@ -344,7 +350,13 @@ rail.addEventListener('keydown', event => {
     choose(NAMES[(to + NAMES.length) % NAMES.length]);
     rail.querySelector('[aria-selected="true"]').focus({ preventScroll: true });
 });
-wind.addEventListener('input', () => setWind(+wind.value));
+wind.addEventListener('input', () => {
+    setWind(+wind.value);
+    if (paused) {
+        kp = goal;
+        wake();
+    }
+});
 wind.addEventListener('change', save);
 $('meteor').addEventListener('click', shootMeteor);
 $('playPause').addEventListener('click', togglePause);

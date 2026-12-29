@@ -970,6 +970,7 @@ function syncPauseButton() {
     const btn = document.getElementById('btnPause');
     btn.disabled = gameState !== 'PLAYING';
     btn.innerHTML = paused ? '<u>C</u>ontinuar' : '<u>P</u>ausa';
+    btn.setAttribute('aria-keyshortcuts', paused ? 'C P Escape' : 'P Escape');
 }
 
 function syncSafeReadout() {
@@ -1790,8 +1791,10 @@ window.addEventListener('keydown', event => {
         return;
     }
     if (paused) {
-        if ((event.code === 'Space' || event.code === 'Enter') && !event.repeat
-            && !event.target.closest?.('button')) setPaused(false);
+        if (!event.repeat && (event.code === 'KeyC' ||
+            (['Space', 'Enter'].includes(event.code) && !event.target.closest?.('button')))) {
+            setPaused(false);
+        }
         return;
     }
 
@@ -1805,7 +1808,7 @@ window.addEventListener('keydown', event => {
         return;
     }
 
-    if (event.code === 'KeyR' && !event.repeat) {
+    if (['KeyN', 'KeyR'].includes(event.code) && !event.repeat) {
         startMission({ newGame: true });
     } else if (event.code === 'Space' && !event.repeat && gameState !== 'PLAYING') {
         startMission({ nextLevel: gameState === 'LANDED' });

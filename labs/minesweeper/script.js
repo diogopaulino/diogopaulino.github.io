@@ -865,11 +865,15 @@ document.addEventListener('DOMContentLoaded', () => {
         renderBest();
         initGame();
     });
-    resultAgain.addEventListener('click', initGame);
-    resultLook.addEventListener('click', () => {
-        hideResult();
-        resetBtn.focus({ preventScroll: true });
+    resultAgain.addEventListener('click', () => {
+        initGame();
+        boardElement.querySelector('[tabindex="0"]').focus();
     });
+    function lookAtBoard() {
+        hideResult();
+        boardElement.querySelector('[tabindex="0"]').focus();
+    }
+    resultLook.addEventListener('click', lookAtBoard);
     window.addEventListener('resize', updateCellSize);
     window.addEventListener('orientationchange', () => setTimeout(updateCellSize, 120));
 
@@ -905,7 +909,7 @@ document.addEventListener('DOMContentLoaded', () => {
        joga no notebook sem mouse. */
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && !resultEl.hidden) {
-            hideResult();
+            lookAtBoard();
             return;
         }
         if (e.key === 'f' || e.key === 'F') {

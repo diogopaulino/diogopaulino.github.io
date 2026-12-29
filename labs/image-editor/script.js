@@ -3,7 +3,7 @@
    ---------------------------------------------------------
    O documento é só um objeto de parâmetros (state). A imagem original
    nunca é alterada: toda renderização recompõe a partir dela. Por isso o
-   desfazer é "ilimitado" (até 300 passos) e custa bytes, não megapixels.
+   histórico de até 300 passos custa bytes, não megapixels.
 
    Ajustes (equivalentes fotográficos):
      exposição  e ∈ [−100,100] → brightness(2^(e/100))  (±1 stop)
@@ -446,15 +446,14 @@ function composeFrame(context, canvasEl, image, o) {
 
     // Intensidade < 100%: quadro sem filtro + quadro filtrado por cima.
     if (o.filter !== 'none' && o.intensity < 100) {
+        composeFrame(context, canvasEl, image, { ...o, filter: 'none' });
+        if (o.intensity === 0) return;
         const tmp = o.tmpCanvas || scratchCanvas();
         composeFrame(tmp.getContext('2d', { willReadFrequently: true }), tmp, image, { ...o, intensity: 100, tmpCanvas: null });
-        composeFrame(context, canvasEl, image, { ...o, filter: 'none' });
-        if (o.intensity > 0) {
-            context.save();
-            context.globalAlpha = o.intensity / 100;
-            context.drawImage(tmp, 0, 0);
-            context.restore();
-        }
+        context.save();
+        context.globalAlpha = o.intensity / 100;
+        context.drawImage(tmp, 0, 0);
+        context.restore();
         return;
     }
 
@@ -867,17 +866,29 @@ function generateThumbnails() {
 }
 
 /* Abas */
+const tabs = $$('.tab-btn');
 function selectTab(tab) {
     if (cropMode && tab !== 'crop') applyCrop();
-    $$('.tab-btn').forEach((b) => {
+    tabs.forEach((b) => {
         const on = b.dataset.tab === tab;
         b.classList.toggle('active', on);
         b.setAttribute('aria-selected', String(on));
+        b.tabIndex = on ? 0 : -1;
     });
     $$('.tab-content').forEach((c) => c.classList.toggle('active', c.id === `${tab}-tab`));
     if (tab === 'crop') enterCrop();
 }
-$$('.tab-btn').forEach((btn) => btn.addEventListener('click', () => selectTab(btn.dataset.tab)));
+tabs.forEach((tab, index) => {
+    tab.addEventListener('click', () => selectTab(tab.dataset.tab));
+    tab.addEventListener('keydown', (e) => {
+        const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: tabs.length - 1 }[e.key];
+        if (next === undefined) return;
+        e.preventDefault();
+        const target = tabs[(next + tabs.length) % tabs.length];
+        selectTab(target.dataset.tab);
+        target.focus();
+    });
+});
 
 /* ---------------------------------------------------------------------------
    Girar / espelhar (o corte acompanha a transformação)
@@ -953,7 +964,7 @@ function fitAspect(rect, a) {
         w = h * na;
     }
     // Se o retângulo atual for pequeno demais, usa a imagem toda como base.
-    if (w < 0.05 || h < 0.05) return fitAspect(FULL_CROP, a);
+    if ((w < 0.05 || h < 0.05) && rect !== FULL_CROP) return fitAspect(FULL_CROP, a);
     return { x: rect.x + (rect.w - w) / 2, y: rect.y + (rect.h - h) / 2, w, h };
 }
 
@@ -1019,6 +1030,7 @@ $$('#aspectChips .chip').forEach((chip) => {
 $('#cropApplyBtn').addEventListener('click', () => {
     applyCrop();
     selectTab('adjust');
+    tabs[0].focus({ preventScroll: true });
     toast('Corte aplicado');
 });
 $('#cropResetBtn').addEventListener('click', () => {
@@ -1383,12 +1395,12 @@ function exportCanvas(background) {
 }
 
 async function saveImage() {
-    if (!originalImage) return;
+    const btn = $('#saveBtn');
+    if (!originalImage || btn.disabled) return;
     if (cropMode) selectTab('adjust');
     const mime = $('#exportFormatSelect').value;
     const ext = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }[mime] || 'png';
     const quality = mime === 'image/png' ? undefined : Number($('#exportQualitySelect').value);
-    const btn = $('#saveBtn');
     const label = btn.querySelector('span');
     btn.disabled = true;
     label.textContent = 'Gerando…';
@@ -1458,8 +1470,18 @@ document.addEventListener('keydown', (e) => {
     }
     if (e.altKey || !originalImage) return;
     const onRange = t && t.type === 'range';
-    if (cropMode && e.key === 'Enter') { e.preventDefault(); $('#cropApplyBtn').click(); return; }
-    if (cropMode && e.key === 'Escape') { e.preventDefault(); cancelCrop(); selectTab('adjust'); return; }
+    if (cropMode && e.key === 'Enter' && !t?.closest?.('button, a')) {
+        e.preventDefault();
+        $('#cropApplyBtn').click();
+        return;
+    }
+    if (cropMode && e.key === 'Escape') {
+        e.preventDefault();
+        cancelCrop();
+        selectTab('adjust');
+        tabs[0].focus({ preventScroll: true });
+        return;
+    }
     if (e.key === '\\' && !e.repeat) { setComparing(true); return; }
     if (onRange) return;
     if (k === 'r') { e.preventDefault(); transform(e.shiftKey ? 'rotL' : 'rotR'); }

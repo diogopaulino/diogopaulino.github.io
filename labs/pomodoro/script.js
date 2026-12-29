@@ -698,12 +698,11 @@
                 const kind = event.target.value;
                 clearTimeout(this.previewTimer);
                 this.sound.unlock();
-                const wasMuted = this.sound.muted;
                 this.sound.setMuted(false);
                 this.sound.setAmbientVolume(Number(this.el.inputs.ambientVolume.value));
                 this.sound.startAmbient(kind);
                 this.previewTimer = setTimeout(() => {
-                    this.sound.setMuted(wasMuted);
+                    this.sound.setMuted(this.settings.muted);
                     this.syncAmbient();
                 }, 4000);
             });
