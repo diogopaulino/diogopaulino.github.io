@@ -48,6 +48,32 @@ function paint({ data, width }, finish, front) {
   }
 }
 
+// Sombras de contato, em pontos da foto: deslocamento, desvio e cor. Já entram
+// na imagem. Como filtro CSS, o Safari borrava o aparelho inteiro a cada quadro.
+export const shadows = [
+  { x: 3.51, y: 5.27, blur: 3.76, color: [0x27, 0x17, 0x14, 0x5c] },
+  { x: 11.29, y: 15.05, blur: 11.29, color: [0x30, 0x21, 0x14, 0x3b] }
+];
+function castShadows(ctx, size) {
+  const copy = document.createElement('canvas');
+  copy.width = copy.height = size;
+  const buffer = copy.getContext('2d');
+  const unit = size / 1254;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  for (const { x, y, blur, color: [r, g, b, a] } of shadows) {
+    buffer.clearRect(0, 0, size, size);
+    buffer.drawImage(ctx.canvas, 0, 0);
+    ctx.clearRect(0, 0, size, size);
+    ctx.shadowColor = `rgba(${r}, ${g}, ${b}, ${a / 255})`;
+    ctx.shadowBlur = 2 * blur * unit;
+    ctx.shadowOffsetX = x * unit;
+    ctx.shadowOffsetY = y * unit;
+    ctx.drawImage(copy, 0, 0);
+  }
+  ctx.restore();
+}
+
 const keys = createKeys(() => ({
   ctx: faces[0].ctx,
   photo: faces[0].photo(),
@@ -82,6 +108,7 @@ const faces = Array.from(shell.querySelectorAll('img.plastic'), image => {
     if (!size) return;
     canvas.width = canvas.height = size;
     compose(ctx, size);
+    castShadows(ctx, size);
     if (front) keys.refresh();
   }
 
@@ -99,16 +126,16 @@ const faces = Array.from(shell.querySelectorAll('img.plastic'), image => {
       paint(pixels, finish, front);
       ctx.putImageData(pixels, 0, 0);
     }
-    canvas.hidden = !(finish || front);
-    image.hidden = !canvas.hidden;
+    canvas.hidden = false;
+    image.hidden = true;
     resize();
   }
 
-  function surface() {
-    if (canvas.hidden) return image;
+  function surface(size) {
+    if (!photo) return null;
     const texture = document.createElement('canvas');
-    texture.width = texture.height = 1254;
-    compose(texture.getContext('2d'), 1254);
+    texture.width = texture.height = size;
+    compose(texture.getContext('2d'), size);
     return texture;
   }
   if (image.complete) render();
@@ -118,8 +145,8 @@ const faces = Array.from(shell.querySelectorAll('img.plastic'), image => {
 
 new ResizeObserver(() => faces.forEach(face => face.resize())).observe(shell);
 
-export function surfaceFor(index) {
-  return faces[index].surface();
+export function surfaceFor(index, size) {
+  return faces[index].surface(size);
 }
 
 function select(color) {
