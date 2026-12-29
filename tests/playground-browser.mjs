@@ -65,8 +65,8 @@ const paths = filters.length ? filters.map(slug => {
 }) : mode === 'scene' ? pages : ['/', '/labs/', ...pages];
 
 async function checkControls(path, evaluate, reload) {
-    async function waitFor(expression) {
-        for (let attempt = 0; attempt < 240; attempt++) {
+    async function waitFor(expression, attempts = 240) {
+        for (let attempt = 0; attempt < attempts; attempt++) {
             if (await evaluate(expression)) return;
             await delay(125);
         }
@@ -575,13 +575,20 @@ async function checkControls(path, evaluate, reload) {
                 tight: seen.filter(el => el.matches('button, a') && Math.min(box(el).width, box(el).height) < 44).map(el => el.className)
             };
         })()`), { scroll: false, small: [], outside: [], tight: [] });
-        for (let attempt = 0; attempt < 140; attempt++) {
-            if (await evaluate("!!document.querySelector('[data-action=nexthand]')")) break;
-            await evaluate("document.querySelector('[data-action=call], [data-action=check]')?.click()");
-            await delay(150);
-        }
-        await evaluate("document.querySelector('[data-action=nexthand]').click()");
-        assert.equal(await evaluate("document.querySelector('#handNumber').textContent"), 'Mão #2');
+        // Uma mão com vários rivais pode levar mais de 21 s quando o WebGL roda por software.
+        await waitFor(`(() => {
+            if (document.querySelector('[data-action=nexthand]')) return true;
+            document.querySelector('[data-action=call]:not(:disabled), [data-action=check]:not(:disabled)')?.click();
+            return false;
+        })()`, 600);
+        const expected = await evaluate(`(() => {
+            const next = document.querySelector('[data-action=nexthand]');
+            const restart = next.textContent === 'Jogar de novo';
+            const button = document.querySelector('#sessionOverlay').open ? document.querySelector('#sessionAgain') : next;
+            button.click();
+            return restart ? 'Mão #1' : 'Mão #2';
+        })()`);
+        assert.equal(await evaluate("document.querySelector('#handNumber').textContent"), expected);
     }
     if (path === '/labs/winamp/') {
         const lit = key => `document.querySelector('#wa-lamp-${key}').classList.contains('is-lit')`;
