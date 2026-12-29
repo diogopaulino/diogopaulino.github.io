@@ -1,6 +1,6 @@
 /** map — carta do Atlântico Norte em projeção de Mercator: terra (Natural Earth 1:50m), rota percorrida, escalas e destroço. */
-import { ROUTE, PLACES, WRECK, navigate, T_HIT, clock } from './history.js?v=7';
-import { loadJSON } from './assets.js?v=7';
+import { ROUTE, PLACES, WRECK, navigate, T_HIT, clock } from './history.js?v=8';
+import { loadJSON } from './assets.js?v=8';
 
 const R = Math.PI / 180;
 const mx = (lon) => lon * R;

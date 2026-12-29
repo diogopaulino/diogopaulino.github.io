@@ -1,6 +1,8 @@
 /** menu — janela única: lugares, mapa, momentos, curiosidades e ajustes. Só monta o conteúdo e avisa o que foi escolhido. */
-import { CENSUS_NOTES, FACTS, ROOM_FACTS } from './facts.js?v=7';
-import { STORY } from './story.js?v=7';
+import { CENSUS_NOTES, FACTS, ROOM_FACTS } from './facts.js?v=8';
+import { STORY } from './story.js?v=8';
+import { NIGHTS, moments, condition, WATER } from './nights.js?v=8';
+import { clock, T_HIT } from './history.js?v=8';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => n.toLocaleString('pt-BR');
@@ -47,6 +49,23 @@ export function createMenu({ rooms, sights, onRoom, onScene, onSight, onTab, onO
         <h3>Lugar por lugar</h3>
         <ul class="fact-list">${Object.entries(ROOM_FACTS).flatMap(([id, l]) => l.map((t) => `<li><small>${rooms[id]?.name ?? ''}</small>${t}</li>`)).join('')}</ul>`;
 
+    /** Em viagem, o cartão diz o convés; na noite, como está o lugar naquela hora ou quando o mar chega ali. */
+    let when = 'calm';
+    function mark(kind, T) {
+        when = kind;
+        for (const b of dialog.querySelectorAll('[data-when]')) b.setAttribute('aria-pressed', String(b.dataset.when === kind));
+        for (const b of dialog.querySelectorAll('[data-room]')) {
+            const id = b.dataset.room;
+            const n = NIGHTS[id];
+            const s = b.querySelector('small');
+            const wet = n && moments(id).wet;
+            s.classList.toggle('wet', kind === 'night' && !!n);
+            s.textContent = kind !== 'night' || !n ? rooms[id].deck : T >= T_HIT && condition(id, T) !== 'dry' ? `Agora: ${WATER[condition(id, T)]}` : wet ? `A água chega às ${clock(wet).time.slice(0, 5)}` : `De ${clock(n.from).time.slice(0, 5)} até a quebra`;
+        }
+    }
+    let hour = 0;
+    for (const b of dialog.querySelectorAll('[data-when]')) b.onclick = () => mark(b.dataset.when, hour);
+
     function show(tab) {
         for (const b of tabs) {
             const on = b.dataset.tab === tab;
@@ -70,7 +89,7 @@ export function createMenu({ rooms, sights, onRoom, onScene, onSight, onTab, onO
         const b = e.target.closest('button[data-room], button[data-scene], button[data-sight]');
         if (!b) return;
         dialog.close();
-        if (b.dataset.room) onRoom(b.dataset.room);
+        if (b.dataset.room) onRoom(b.dataset.room, when);
         else if (b.dataset.scene) onScene(+b.dataset.scene);
         else onSight(+b.dataset.sight);
     });
@@ -78,10 +97,13 @@ export function createMenu({ rooms, sights, onRoom, onScene, onSight, onTab, onO
 
     return {
         get open() { return dialog.open; },
+        get when() { return when; },
         show,
-        toggle(tab = 'places', { room, scene } = {}) {
+        toggle(tab = 'places', { room, scene, T = 0, night = false } = {}) {
             if (dialog.open) { dialog.close(); return; }
             for (const b of dialog.querySelectorAll('[data-room], [data-scene]')) b.setAttribute('aria-current', String(b.dataset.room ? b.dataset.room === room : +b.dataset.scene === scene));
+            hour = T;
+            mark(night ? 'night' : 'calm', T);
             onOpen();
             dialog.showModal();
             show(tab);

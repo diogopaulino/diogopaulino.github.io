@@ -10,8 +10,8 @@
  * Esteira de Kelvin: cúspides a arcsen(1/3) = 19,47° e λ = 2πv²/g (a 22 nós, cerca de 82 m).
  */
 import * as THREE from 'three';
-import { tex } from './assets.js?v=7';
-import { createWaves } from './waves.js?v=7';
+import { tex } from './assets.js?v=8';
+import { createWaves } from './waves.js?v=8';
 
 /** Meia-boca do casco na linha d'água (m) a `s` metros da proa. */
 const HULL = `float sq(float x){ return x*x; }

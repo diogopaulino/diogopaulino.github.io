@@ -4,7 +4,7 @@
  * EVENTS: [T, título, texto], em ordem de tempo. FACTS: [de, até, texto], para o modo Naufrágio.
  * Horários e lotação dos botes vêm de BOATS (history.js), para não divergir da simulação.
  */
-import { at, BOATS, ROCKETS, T_HIT, T_LIGHTS, T_BREAK, T_SINK, T_START } from './history.js?v=7';
+import { at, BOATS, ROCKETS, T_HIT, T_LIGHTS, T_BREAK, T_SINK, T_START } from './history.js?v=8';
 
 const boat = (n) => BOATS.find((b) => b.n === n);
 const go = (n, title, text) => [boat(n).t, title, text.replace('#', boat(n).people)];
@@ -39,7 +39,7 @@ export const EVENTS = [
     [at(15, 0, 5), 'Botes descobertos', 'Smith manda preparar os botes. Thomas Andrews calcula que o navio dura de uma hora a uma hora e meia.'],
     [at(15, 0, 10), 'O correio alaga', 'Os cinco funcionários do correio tentam salvar cerca de duzentos sacos de cartas registradas. Nenhum deles sobrevive.'],
     [at(15, 0, 15), 'CQD', 'Phillips transmite o primeiro pedido de socorro. A orquestra se reúne no salão e começa a tocar.'],
-    [at(15, 0, 35), 'O Carpathia responde', 'A 58 milhas, Arthur Rostron manda dar meia-volta e chama mais foguistas. Ele chega a 17 nós e meio.'],
+    [at(15, 0, 25), 'O Carpathia responde', 'A 58 milhas, Arthur Rostron manda dar meia-volta e chama mais foguistas. Ele chega a 17 nós e meio.'],
     go('7', 'Bote 7, o primeiro', 'Desce com # pessoas em 65 lugares. A atriz Dorothy Gibson e a mãe estão nele.'),
     [ROCKETS[0], 'Foguetes', 'Joseph Boxhall solta o primeiro de cerca de oito foguetes brancos. As luzes de um navio no horizonte não respondem.'],
     go('5', 'Bote 5', 'Cerca de # pessoas, sob o terceiro oficial Herbert Pitman. O oficial Lowe grita com um passageiro que atrapalhava. Era Ismay.'),

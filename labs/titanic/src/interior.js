@@ -6,17 +6,21 @@
  * capturado no próprio cômodo, entra apenas no reflexo especular, atenuado pela irradiância local.
  */
 import * as THREE from 'three';
-import { loadGLB, loadJSON, loadImage, tex, BICUBIC } from './assets.js?v=7';
-import { glowTex } from './fx.js?v=7';
-import { createGrid, pushTriangles } from './collide.js?v=7';
-import { buildLift } from './lift.js?v=7';
+import { loadGLB, loadJSON, loadImage, tex, BICUBIC } from './assets.js?v=8';
+import { glowTex } from './fx.js?v=8';
+import { createGrid, pushTriangles } from './collide.js?v=8';
+import { buildLift } from './lift.js?v=8';
+import { createFlood, soak, outlook, roomLight, SEA } from './flood.js?v=8';
+import { createExtras } from './extras.js?v=8';
+import { NIGHTS } from './nights.js?v=8';
+import { T_HIT, T_SINK } from './history.js?v=8';
 
 const EYE = 1.64;
 /**
  * Passo de jogo em primeira pessoa, em m/s e m/s²: o chão freia por atrito, a aceleração só soma velocidade
  * na direção desejada até o limite dela, e no ar o controle é mínimo. Degrau de até 0,48 m sobe sozinho.
  */
-const MOVE = { walk: 3.5, run: 6.6, sneak: 1.7, accel: 9, air: 1.2, friction: 8, stop: 1.6, jump: 4.3, gravity: 13, step: .36, radius: .3 };
+const MOVE = { walk: 3.5, run: 6.6, sneak: 1.7, accel: 9, air: 1.2, friction: 8, stop: 1.6, jump: 3.25, gravity: 9.81, step: .36, radius: .3 };
 const CHUNK = THREE.ShaderChunk.lights_fragment_maps.replace(/iblIrradiance \+= getIBLIrradiance\( geometryNormal \);/, '');
 
 export const ROOMS = {
@@ -72,7 +76,7 @@ const BAKED = {
     }
 };
 
-export function createInterior(renderer, { tier = 'high' } = {}) {
+export function createInterior(renderer, { tier = 'high', people = null } = {}) {
     let table = null;
     const clock = { value: 0 };
     const camera = new THREE.PerspectiveCamera(68, 1, .06, 160);
@@ -102,7 +106,11 @@ export function createInterior(renderer, { tier = 'high' } = {}) {
         if (d.e && !d.r) {
             const glow = new THREE.MeshBasicMaterial(base);
             glow.color.multiplyScalar(d.e);
-            r.glow.push([glow, glow.color.clone()]);
+            const view = name === 'sea_view' || name === 'daylight';
+            const hot = name === 'fire' || (name === 'ember' && r.id === 'boiler');              // nas lareiras elétricas a brasa é lâmpada
+            glow.onBeforeCompile = view ? outlook : (sh) => soak(sh, hot);
+            glow.customProgramCacheKey = () => (view ? 'view' : hot ? 'hot' : 'glow');
+            if (!view && !hot) r.glow.push([glow, glow.color.clone()]);
             return glow;
         }
         const m = new THREE.MeshStandardMaterial({ ...base, roughness: d.r ?? .6, metalness: d.arm ? 1 : d.m ?? 0 });
@@ -122,9 +130,14 @@ export function createInterior(renderer, { tier = 'high' } = {}) {
             sh.uniforms.uAvg = r.uAvg;
             sh.uniforms.uLM = { value: r.light };
             sh.uniforms.uPower = r.uPower;
+            sh.uniforms.uTint = SEA.uTint;
+            sh.uniforms.uDark = SEA.uDark;
             sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${glsl.vdecl}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${glsl.vbody}`);
-            sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 uScale; uniform float uAvg, uPower; ${glsl.fdecl}`)
-                .replace('#include <lights_fragment_maps>', `${CHUNK}\n${glsl.read}\nbk *= uPower;\nirradiance += bk*3.14159;\n${glass ? '' : 'radiance *= clamp(dot(bk, vec3(.33))/uAvg, mix(.12, .5, metalnessFactor), 1.4);'}`);
+            sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 uScale, uTint; uniform float uAvg, uPower, uDark; ${glsl.fdecl}`)
+                .replace('#include <lights_fragment_maps>', `${CHUNK}\n${glsl.read}\nif (uDark > 0.) bk = mix(bk, vec3(uAvg*pow(dot(bk, vec3(.33))/uAvg + 1e-4, .3)), uDark);
+bk *= uPower*uTint;\nirradiance += bk*3.14159;\n${glass ? '' : 'radiance *= clamp(dot(bk, vec3(.33))/uAvg, mix(.12, .5, metalnessFactor), 1.4);'}\nradiance *= mix(vec3(1.), uTint*.35, uDark);`)
+                .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, vec3(dot(outgoingLight, vec3(.25, .6, .15)))*vec3(.82, 1., 1.16), uDark*.6);\n#include <opaque_fragment>');  // no escuro o olho quase não vê cor
+            soak(sh);
         };
         m.customProgramCacheKey = () => 'baked' + kind + glass;
         if (name === 'water') ripple(m);
@@ -177,6 +190,7 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
                 (protos[proto] ??= []).push({ geometry: node.geometry, matrix: node.matrixWorld.clone(), mt });
             } else {
                 const m = new THREE.Mesh(node.geometry, get(n.slice(2), n[0]));
+                m.name = n.slice(2);
                 m.applyMatrix4(node.matrixWorld);
                 if (m.material.transparent) m.renderOrder = 4;
                 r.scene.add(m);
@@ -186,6 +200,7 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
         const mtx = new THREE.Matrix4();
         for (const [proto, list] of Object.entries(meta.inst)) {
             const count = list.m.length / 16;
+            const set = r.sets[proto] = { parts: [], rest: Array.from({ length: count }, (_, i) => new THREE.Matrix4().fromArray(list.m, i * 16)) };
             for (const part of protos[proto] ?? []) {
                 const g = part.geometry.clone();
                 const L0 = new Float32Array(count * 3);
@@ -199,7 +214,9 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
                 const im = new THREE.InstancedMesh(g, get(part.mt, 'p'), count);
                 for (let i = 0; i < count; i++) im.setMatrixAt(i, mtx.fromArray(list.m, i * 16).multiply(part.matrix));
                 if (im.material.transparent) im.renderOrder = 4;
+                im.name = proto;
                 im.computeBoundingSphere();
+                set.parts.push({ im, part: part.matrix });
                 r.scene.add(im);
             }
         }
@@ -228,7 +245,7 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
 
     /** Cômodo vazio: cena, uniformes da luz assada e estado. */
     function shell(id, meta, light, maps) {
-        return { id, meta, light, maps: new Set(maps), scene: new THREE.Scene(), uScale: { value: new THREE.Vector3().setScalar(meta.scale) }, uAvg: { value: .35 }, uPower: { value: 1 }, power: 1, glow: [], col: null, marks: [], doors: [] };
+        return { id, meta, light, maps: new Set(maps), scene: new THREE.Scene(), uScale: { value: new THREE.Vector3().setScalar(meta.scale) }, uAvg: { value: .35 }, uPower: { value: 1 }, power: 1, glow: [], col: null, marks: [], doors: [], sets: {}, flood: null };
     }
     function palette(r) {
         const mats = new Map();
@@ -304,10 +321,11 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
     function swing(r, dt) {
         for (const d of r.doors ?? []) {
             if (d.k === d.to) continue;
-            d.k = d.to > d.k ? Math.min(d.to, d.k + dt / .75) : Math.max(d.to, d.k - dt / 1.1);
+            d.k = d.to > d.k ? Math.min(d.to, d.k + dt / (d.fast ? .22 : .75)) : Math.max(d.to, d.k - dt / 1.1);
             const a = d.k * d.k * (3 - 2 * d.k) * 1.5;
             for (const { pivot, s } of d.leaves) pivot.rotation.y = s * a;
         }
+        for (const d of r.doors ?? []) if (d.set) { d.set = false; for (const { pivot, s } of d.leaves) pivot.rotation.y = s * 1.5; }
     }
 
     const dim = new THREE.MeshBasicMaterial({ color: 0x32180e });
@@ -436,6 +454,8 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
         room = r;
         seat = null;
         flare = 0;
+        r.lamp = 1;
+        afloat = 0;
         if (r.uPower && r.power !== 1) power(1);
         pos.set(s[0], s[1], s[2]);
         feet = floor(s[0], s[1], s[2], r.col) ?? s[1];
@@ -459,7 +479,9 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
         const at = from.set(seat.x + Math.sin(seat.yaw) * go, seat.y + Math.sin(a + 1.2) * up * k, seat.z + Math.cos(seat.yaw) * go);
         camera.position.lerpVectors(seat.from, at, k);
         const p = pitch + Math.sin(a + .6) * tilt * k;
+        camera.up.set(0, 1, 0);
         camera.lookAt(camera.position.x + Math.sin(yaw) * Math.cos(p), camera.position.y + Math.sin(p), camera.position.z + Math.cos(yaw) * Math.cos(p));
+        incline(0);
         for (const mark of room.marks) mark.mat.opacity = .3;
         return { portal: null, note: null, moving: 0, landed: 0, seated: true };
     }
@@ -482,7 +504,8 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
         const c = Math.cos(yaw);
         const low = !!input.crouch;
         const amount = Math.min(1, Math.hypot(input.x, input.z));
-        const want = (low ? MOVE.sneak : input.run ? MOVE.run : MOVE.walk) * amount;
+        const sunk = flood.depth(from.set(pos.x, feet, pos.z));                    // água até onde, a partir do piso
+        const want = (low ? MOVE.sneak : input.run ? MOVE.run : MOVE.walk) * amount * (1 - .62 * Math.min(1, Math.max(0, sunk) / 1.2));
         const sp = Math.hypot(vel.x, vel.z);
         if (grounded && sp > 0) { const k = Math.max(0, sp - Math.max(sp, MOVE.stop) * MOVE.friction * dt) / sp; vel.x *= k; vel.z *= k; }
         if (amount > .01) {
@@ -494,6 +517,8 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
         const cur = Math.hypot(vel.x, vel.z);
         const cap = Math.max(want, sp);
         if (grounded && cur > cap) { vel.x *= cap / cur; vel.z *= cap / cur; }           // raspar na parede não acelera
+        const steep = Math.hypot(flood.up.x, flood.up.z);
+        if (grounded && steep > .14) { const k = Math.min(1, (steep - .14) * 4) * 2.4 * dt; vel.x -= flood.up.x * k / steep; vel.z -= flood.up.z * k / steep; }
         if (input.jump && grounded && dt) { fall = MOVE.jump; grounded = false; }
         slide(dt, room.col, !low);
         const y = floor(pos.x, feet, pos.z, room.col);
@@ -512,7 +537,14 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
         crouch += ((low ? .72 : 0) - crouch) * (1 - Math.exp(-dt * 12));
         camera.position.set(pos.x, feet + EYE - crouch - dip + Math.sin(bob * 2) * .02 * Math.min(1, moving / 2.5), pos.z);
         const cp = Math.cos(pitch);
+        camera.up.set(0, 1, 0);
         camera.lookAt(camera.position.x + s * cp, camera.position.y + Math.sin(pitch), camera.position.z + c * cp);
+        // com a água acima do queixo, a pessoa boia até o teto
+        const roof = Math.min(room.col.cast(pos.x, feet + 1.7, pos.z, 0, 1, 0, 6)?.y ?? 99, NIGHTS[room.id]?.top ?? 99) - .16;
+        const rise = Math.max(0, Math.min(sunk + .14, roof - feet) - (EYE - crouch));
+        afloat += ((sunk > 1.35 ? rise : 0) - afloat) * (1 - Math.exp(-dt * 3));
+        camera.position.y += afloat + (afloat > .02 ? Math.sin(t * 1.3) * .035 : 0);
+        incline(EYE - crouch);
         let near = null;
         for (const mark of room.marks) {
             const q = Math.hypot(mark.x - pos.x, mark.z - pos.z) + Math.abs(mark.y - feet) * 1.5;
@@ -529,6 +561,37 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
         return { portal: near, note, moving, landed };
     }
 
+    let afloat = 0;
+    const flood = createFlood(renderer, { tier });
+    const extras = people && createExtras(people, { tier, soak });
+    let hour = 0;                                                             // hora do último quadro
+    const LIT = new THREE.Color(1, 1, 1);
+    const look = new THREE.Vector3();
+    /** Com o navio inclinado, o horizonte do olhar é o do mundo; a altura fica a meio caminho entre o piso e o horizonte, como quem anda numa ladeira. */
+    function incline(h) {
+        if (flood.up.y > .99999) return;
+        camera.position.x += flood.up.x * h * .5;
+        camera.position.z += flood.up.z * h * .5;
+        camera.getWorldDirection(look);
+        from.copy(look).applyQuaternion(flood.lean).add(look).normalize();
+        camera.up.copy(flood.up);
+        camera.lookAt(from.add(camera.position));
+    }
+    /** Põe o cômodo na hora T do naufrágio. Devolve a situação da água (flood.js). */
+    function night(T, dt, leap) {
+        if (!room || !room.uPower) return null;
+        room.lit ??= roomLight(room);
+        const s = flood.update(room, T, dt, { leap, eye: camera.position, feet: from.set(pos.x, feet, pos.z) });
+        if (NIGHTS[room.id] && !flare && (room.night || s.level > -90 || s.slope)) { power(s.power * (room.lamp ?? 1), s.lamp * (room.lamp ?? 1)); room.night = s.slope > 0 || s.level > -90; }
+        hour = T;
+        return s;
+    }
+    /** Gente do cômodo neste quadro, vista por `cam`. `me` = quem visita, se anda. */
+    function company(cam, dt, leap, height, me) {
+        if (!extras || !room?.uPower) return;
+        extras.update(room, hour, dt, { dark: hour >= T_HIT - 60 && hour < T_SINK, leap, camera: cam, height, lean: flood.lean, power: room.power, tint: hour < T_HIT ? LIT : SEA.uTint.value, deep: (x, y, z) => flood.depth(from.set(x, y, z)), me: me ? cam.position : null });
+    }
+
     /** Senta quem anda num ponto do cômodo: { x, y (olhos), z, yaw, swing: [altura, avanço, inclinação, Hz] }. Qualquer passo levanta. */
     function sit(at) {
         seat = { ...at, t: 0, from: camera.position.clone(), turn: Math.atan2(Math.sin(at.yaw - yaw), Math.cos(at.yaw - yaw)) };
@@ -536,11 +599,11 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
         bob = 0;
     }
     /** Luz do cômodo: 1 acesa, .06 apagada; o clarão da fornalha passa de 1 e volta sozinho. */
-    function power(k) {
+    function power(k, lamp = k) {
         room.power = k;
         room.uPower.value = k;
-        for (const [m, c] of room.glow) m.color.copy(c).multiplyScalar(k);
-        if (room.halo) room.halo.visible = k > .5;
+        for (const [m, c] of room.glow) m.color.copy(c).multiply(SEA.uTint.value).multiplyScalar(lamp);
+        if (room.halo) room.halo.visible = lamp > .5;
         if (room.scene.environment) room.scene.environmentIntensity = k;
     }
     let flare = 0;
@@ -552,6 +615,8 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
             if (id === keep || id === 'staircase' || id === 'deck') continue;
             cache.delete(id);
             job.then((r) => {
+                flood.dispose(r);
+                extras?.leave(r);
                 r.scene.environment?.dispose?.();
                 r.light?.dispose();
                 r.scene.traverse((node) => { node.geometry?.dispose?.(); node.dispose?.(); });
@@ -568,7 +633,11 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
         get feet() { return feet; },
         sit,
         /** Apaga ou acende as luzes; devolve se ficaram acesas. */
-        dim() { flare = 0; power(room.power > .5 ? .06 : 1); return room.power > .5; },
+        dim() { flare = 0; room.lamp = room.lamp === .06 ? 1 : .06; power(room.lamp); return room.lamp > .5; },
+        night, flood, company, extras,
+        /** Assento livre: ninguém nele e o móvel ainda no lugar. */
+        vacant: (x, z) => !extras?.taken(x, z, hour) && !(flood.up.y < .985 || flood.depth(from.set(x, feet, z)) > .05),
+        reflect(cam = camera) { if (room?.flood) flood.reflect(room, cam); },
         flash() { flare = 1; },
         /** Abre a porta de uma passagem; devolve quantos segundos leva (0 se o vão é livre). */
         openDoor(to) {

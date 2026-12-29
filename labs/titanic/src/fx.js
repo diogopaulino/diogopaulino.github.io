@@ -1,6 +1,6 @@
 /** fx — fumaça, vapor, borrifo, foguetes e bolhas. Partículas analíticas: a posição depende só do tempo, então funcionam em qualquer velocidade da simulação. */
 import * as THREE from 'three';
-import { tex } from './assets.js?v=7';
+import { tex } from './assets.js?v=8';
 
 /**
  * Pluma: n partículas de vida `life` s, nascidas em `origins` (até 4 pontos do mundo).

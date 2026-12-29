@@ -50,12 +50,17 @@ export function createGrid(soup, cell = .8) {
     const fill = start.slice(0, W * H);
     each((c, k) => { list[fill[c]++] = k; });
 
+    const grid = { cast, soup, off: null, pass: 2, gates: null, triangles: n, cells: list.length };
     const hit = { t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0 };
     /** Anteparos móveis: { on, x0, z0, x1, z1, y0, y1 }. */
     const gates = [];
 
-    /** Primeiro obstáculo na direção unitária (dx, dy, dz) até `far`, ou null. O objeto devolvido é reaproveitado. */
+    /**
+     * Primeiro obstáculo na direção unitária (dx, dy, dz) até `far`, ou null. O objeto devolvido é reaproveitado.
+     * `off` classifica os triângulos (0 fixo, 1 móvel no lugar, 2 móvel que já saiu dele); o raio ignora os de classe >= `pass`.
+     */
     function cast(ox, oy, oz, dx, dy, dz, far) {
+        const { off, pass } = grid;
         let best = far;
         let bk = -1;
         let i = Math.floor((ox - x0) / cell);
@@ -71,6 +76,7 @@ export function createGrid(soup, cell = .8) {
             if (i >= 0 && j >= 0 && i < W && j < H) {
                 const c = j * W + i;
                 for (let q = start[c], e = start[c + 1]; q < e; q++) {
+                    if (off !== null && off[list[q]] >= pass) continue;
                     const o = list[q] * 9;
                     const ax = soup[o]; const ay = soup[o + 1]; const az = soup[o + 2];
                     const e1x = soup[o + 3] - ax; const e1y = soup[o + 4] - ay; const e1z = soup[o + 5] - az;
@@ -114,7 +120,8 @@ export function createGrid(soup, cell = .8) {
         hit.t = best; hit.x = ox + dx * best; hit.y = oy + dy * best; hit.z = oz + dz * best; hit.nx = nx * l; hit.ny = ny * l; hit.nz = nz * l;
         return hit;
     }
-    return { cast, gates, triangles: n, cells: list.length };
+    grid.gates = gates;
+    return grid;
 }
 
 /** Triângulos de uma malha indexada, já com a matriz aplicada, empurrados em `out`. */

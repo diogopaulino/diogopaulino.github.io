@@ -7,9 +7,9 @@
  * Luz: a do céu e a das estrelas, as mesmas que iluminam o navio e a espuma, e o clarão dos arcos pela lei 1/d². Sem fonte, a água fica escura.
  */
 import * as THREE from 'three';
-import { tex } from './assets.js?v=7';
-import { T_BREAK } from './history.js?v=7';
-import { RIM, ROWS_T, ROW_DT, VIEW, dataTex } from './surge.js?v=7';
+import { tex } from './assets.js?v=8';
+import { T_BREAK } from './history.js?v=8';
+import { RIM, ROWS_T, ROW_DT, VIEW, dataTex } from './surge.js?v=8';
 
 const hash = (n) => { const s = Math.sin(n * 91.7 + 47.3) * 43758.5453; return s - Math.floor(s); };
 const LIFE = 5;                                                               // voo mais longo (s)
@@ -135,6 +135,7 @@ export function createSplash(scene, sea, surge, tier) {
 
     return {
         get made() { return made; },
+        make: () => made ?? make(),
         update(T) {
             const t = T - T_BREAK;
             if (!surge.on || t > 260) { if (made) made.rain.visible = made.curtain.visible = false; return; }

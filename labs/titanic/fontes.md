@@ -16,6 +16,7 @@ O Titanic teve poucos interiores fotografados. Onde não há registro dele, a re
 - Inquéritos britânico e norte-americano de 1912: horários, posições, avisos de gelo, ordem dos botes.
 - Horários em hora de bordo. A colisão é às 23h40 de 14 de abril e o naufrágio às 2h20 de 15 de abril.
 - As contagens oficiais de 1912 divergem. O lab usa uma contagem revisada bastante citada: cerca de 2.208 a bordo, 712 sobreviventes e 1.496 mortos.
+- Água dentro do navio, por testemunho: Barrett (jato 60 cm acima do piso na Sala de Caldeiras 6, mais de dois metros em dez minutos, a sala 5 perdida por volta de 1h10), Boxhall e John Smith (sacos boiando no correio logo depois da meia-noite), Buckley (piso molhado na cabine da proa), Wheat (portas estanques do Convés F fechadas à mão e água descendo do Convés E) e Bride (água na cabine de rádio nos últimos minutos).
 - Embarque: trens de Waterloo às 7h30 e às 9h45 ([Network Rail](https://www.networkrail.co.uk/stories/the-titanic-and-the-railway/)); 920 passageiros em Southampton (179, 247 e 494 por classe), berço 44 e exame médico da terceira classe ([Titanic Connections](https://titanicconnections.com/titanic-voyage/) e Royal Museums Greenwich).
 - Cherbourg: ancoradouro junto ao Fort Central, dentro da grande digue; barcos auxiliares Nomadic, de 220,7 × 37,15 pés ([Titanic Belfast](https://www.titanicbelfast.com/history-of-titanic/ship-fact-files/nomadic-ii-fact-file/)), e Traffic, de 175,7 × 35,1 pés ([Titanic Inquiry Project](https://www.titanicinquiry.org/ships/traffic.php)).
 - Queenstown: fundeadouro externo de Roches Point e os vapores de rodas Ireland e America, com 123 passageiros ([Titanic Belfast](https://www.titanicbelfast.com/history-of-titanic/titanic-stories/titanic-s-maiden-voyage-the-queenstown-connection)).
@@ -41,6 +42,8 @@ O Titanic teve poucos interiores fotografados. Onde não há registro dele, a re
 - Southampton, Cherbourg e Queenstown: os edifícios, fortes, muros e barcos seguem o tipo e a escala da época, mas a posição de cada casa, a altura do farol de Roches Point e as medidas do Ireland e do America são reconstituição.
 - Aparência das pessoas, onde cada uma está e o que faz. Nenhum rosto representa um passageiro real. As contagens de quem está a bordo, nos botes e no mar seguem os horários acima.
 - Horário em que o Carpathia recolheu cada bote, fora o primeiro (4h10) e o último (8h30).
+- Água nos demais cômodos: a altura sai da inclinação e do afundamento do casco em cada segundo, os mesmos da cena externa, com um atraso para o caminho que o mar faz por dentro. Hora em que cada porta ou janela cede, objetos soltos e quem estava em cada sala são reconstituição.
+- Grande Escadaria no fim: ninguém que estava lá sobreviveu. O domo quebrando e a água caindo pela escada são uma hipótese, coerente com o vão que se vê no destroço.
 - Clarões, faíscas e brasas na quebra: há relatos de faíscas e de estrondos, não de uma explosão. O tamanho do efeito é interpretação.
 - A noite era sem lua. A cena foi clareada para dar leitura.
 - Cores do papel de parede, tapetes e estofados fora dos trechos documentados.
@@ -50,6 +53,7 @@ O Titanic teve poucos interiores fotografados. Onde não há registro dele, a re
 - Mar: transformada de Fourier na GPU em três escalas (espectro JONSWAP com marulho), espuma por dobra da onda, reflexo com Fresnel médio de Bruneton e brilho do sol de Cox-Munk.
 - Céu: espalhamento atmosférico, posição do sol calculada para a data, a hora e a posição do navio, e estrelas de catálogo com magnitude real.
 - Interiores: iluminação global calculada em Blender Cycles e gravada em mapas de luz.
+- Cômodos alagando: superfície horizontal enquanto o navio inclina, com reflexo do próprio cômodo, absorção por profundidade, espuma e jatos; a velocidade de cada jato sai da altura de água do outro lado (Torricelli); móveis soltos escorregam pelo atrito, tombam quando o centro de massa passa da base, boiam pela densidade e esbarram uns nos outros. Regras e fórmulas em `src/nights.js` e `src/flood.js`.
 - Geradores dos modelos em [`tools/`](tools/).
 
 ## Modelos, texturas e fontes tipográficas

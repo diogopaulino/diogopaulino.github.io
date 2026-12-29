@@ -33,7 +33,7 @@ export function createFilm() {
         get target() { return l; },
         get touched() { return orbit.idle < 6; },
         /** dt em segundos reais; `shake` escala o tremor da mão. */
-        update(camera, dt, input, { loop = true, floor = 1, shake = 1, time = 0, hold = 6, anchor = null, boat = null } = {}) {
+        update(camera, dt, input, { loop = true, floor = 1, shake = 1, time = 0, hold = 6, anchor = null, boat = null, up = null } = {}) {
             if (!shots) return;
             if (input.active || input.zoom) {
                 orbit.yaw -= input.dx;
@@ -70,7 +70,7 @@ export function createFilm() {
             p.x += noise(time, 1) * .05 * s;
             p.y += noise(time, 4) * .05 * s;
             camera.position.copy(p);
-            camera.up.set(0, 1, 0);
+            if (up) camera.up.copy(up); else camera.up.set(0, 1, 0);
             camera.lookAt(l);
             camera.rotateY(noise(time * .9, 7) * .0022 * shake);
             camera.rotateX(noise(time * .8, 9) * .0018 * shake);

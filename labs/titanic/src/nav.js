@@ -2,8 +2,8 @@
  * nav — malha de caminhada dos conveses abertos (tools/nav.mjs) e o que há para se segurar em cada beirada (tools/holds.mjs).
  * Células de 0,5 m no referencial do navio: x a bombordo, y a partir da linha d'água, z = MID − s.
  */
-import { BASE } from './assets.js?v=7';
-import { MID } from './ship.js?v=7';
+import { BASE } from './assets.js?v=8';
+import { MID } from './ship.js?v=8';
 
 /** Tipo do apoio: baixo (braçola, cabeço), guarda na altura da cintura, parede. */
 export const LOW = 1;

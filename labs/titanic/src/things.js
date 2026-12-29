@@ -104,6 +104,7 @@ export function createThings({ inside, audio, toast, paper }) {
             const dx = t.x - pos.x;
             const dz = t.z - pos.z;
             const d = Math.hypot(dx, dz);
+            if (t.act === 'sit' && !inside.vacant(t.x, t.z)) continue;
             if (d > t.r || (t.y !== null && Math.abs(t.y - feet) > 1)) continue;
             const facing = d < .4 ? 1 : (dx * s + dz * c) / d;
             if (facing < .35) continue;

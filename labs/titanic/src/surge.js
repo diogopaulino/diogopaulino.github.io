@@ -15,8 +15,8 @@
  */
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { at, T_BREAK, T_SINK } from './history.js?v=7';
-import { MID, FUNNELS, funnelPose, hullPose, createHullPose } from './ship.js?v=7';
+import { at, T_BREAK, T_SINK } from './history.js?v=8';
+import { MID, FUNNELS, funnelPose, hullPose, createHullPose } from './ship.js?v=8';
 
 const G = 9.81;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -819,7 +819,15 @@ export function createSurge(renderer, { tier = 'high', time }) {
         while (!work.next().done);
         return made;
     }
-    const slice = () => { if (made) return; work ??= prepare(); if (!work.next().done) setTimeout(slice, 40); };
+    /** Compila os programas dos mapas assim que ficam prontos: sem isto, a primeira onda engasgava bem na cena da quebra. */
+    function brew() {
+        const back = renderer.getRenderTarget();
+        const pan = new THREE.Scene();
+        pan.add(new THREE.Mesh(made.sheet.geometry, made.quad.material));
+        for (const [target, scene] of [[made.rt, pan], [made.ft, made.scene]]) { renderer.setRenderTarget(target); renderer.compileAsync(scene, made.cam).catch(() => {}); }
+        renderer.setRenderTarget(back);
+    }
+    const slice = () => { if (made) return; work ??= prepare(); if (work.next().done) { brew(); api.ready?.(); } else setTimeout(slice, 40); };
     const pose = createHullPose();
     // leitura em CPU: nós a cada 5 m (7 no leve) calculados sob demanda, uma vez por quadro; gente e destroços vizinhos dividem os mesmos
     const CELL = low ? 7 : 5;

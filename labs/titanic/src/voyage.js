@@ -3,19 +3,19 @@
  * O navio fica na origem com a proa em +z; quem se move é a água (uFlow), o céu (rumo) e o cenário.
  */
 import * as THREE from 'three';
-import { createAtmosphere } from './atmosphere.js?v=7';
-import { createSea } from './sea.js?v=7';
-import { createSurge } from './surge.js?v=7';
-import { createSplash } from './splash.js?v=7';
-import { createShip, MID } from './ship.js?v=7';
-import { createPort, createCalls, landMaterial } from './port.js?v=7';
-import { createIce, iceLamp } from './ice.js?v=7';
-import { createCollision, swing } from './collision.js?v=7';
-import { createPlume, createRockets, createStars, glowTex } from './fx.js?v=7';
-import { loadGLB, loadJSON, tex } from './assets.js?v=7';
-import { createPeople } from './people.js?v=7';
-import { createBreakup } from './breakup.js?v=7';
-import { at, T_HIT, T_BREAK, T_SINK, T_LIGHTS, ROCKETS, navigate, astro, keys, power, breakPose, attitude } from './history.js?v=7';
+import { createAtmosphere } from './atmosphere.js?v=8';
+import { createSea } from './sea.js?v=8';
+import { createSurge } from './surge.js?v=8';
+import { createSplash } from './splash.js?v=8';
+import { createShip, MID } from './ship.js?v=8';
+import { createPort, createCalls, landMaterial } from './port.js?v=8';
+import { createIce, iceLamp } from './ice.js?v=8';
+import { createCollision, swing } from './collision.js?v=8';
+import { createPlume, createRockets, createStars, glowTex } from './fx.js?v=8';
+import { loadGLB, loadJSON, tex } from './assets.js?v=8';
+import { createPeople } from './people.js?v=8';
+import { createBreakup } from './breakup.js?v=8';
+import { at, T_HIT, T_BREAK, T_SINK, T_LIGHTS, ROCKETS, navigate, astro, keys, power, breakPose, attitude } from './history.js?v=8';
 
 const KN = .514444;
 const D2R = Math.PI / 180;
@@ -262,7 +262,9 @@ export async function createVoyage(renderer, opts) {
     /** Fora do reflexo: o céu, que já vem do mapa dele, e o que o cais esconde da água. */
     const unmirrored = () => harbour?.dry.length ? [...dry, ...harbour.dry] : dry;
 
-    return { dock, visit, unmirrored, scene, camera, sky, sea, ship, people, sun, state, update, berg, field, ice: frozen, crash, rockets, breakup, halos, stars, renderer, software, dispose() { sea.dispose(); sky.dispose(); } };
+    /** Avisa quando a onda e os respingos do naufrágio estão prontos, para compilá-los antes da cena. */
+    const onWaves = (fn) => { surge.ready = () => { splash.make(); fn(); }; };
+    return { onWaves, dock, visit, unmirrored, scene, camera, sky, sea, ship, people, sun, state, update, berg, field, ice: frozen, crash, rockets, breakup, halos, stars, renderer, software, dispose() { sea.dispose(); sky.dispose(); } };
 }
 
 /** Costas: faixas de colinas a 1,5–6 km. A forma vem daqui; pasto, sebes, bosque e rocha, do material. */

@@ -10,9 +10,9 @@
  * A queda das chaminés 1 e 2 é uma rotação no vertex shader em torno da base de cada uma.
  */
 import * as THREE from 'three';
-import { loadGLB, loadImage, tex, BICUBIC } from './assets.js?v=7';
-import { MID, BOATS, STATION, boatStation, T_HIT, breakPose, attitude, T_BREAK, power, at } from './history.js?v=7';
-import { createGrid, pushTriangles } from './collide.js?v=7';
+import { loadGLB, loadImage, tex, BICUBIC } from './assets.js?v=8';
+import { MID, BOATS, STATION, boatStation, T_HIT, breakPose, attitude, T_BREAK, power, at } from './history.js?v=8';
+import { createGrid, pushTriangles } from './collide.js?v=8';
 
 export { MID };
 export const HINGE = new THREE.Vector3(0, -10.4, MID - 141);
