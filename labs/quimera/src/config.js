@@ -1,254 +1,79 @@
 /**
- * Quimera — catálogo de kits.
+ * Quimera — peças e combinações.
  *
- * Combinações = KITS.length ^ 3 (cabeça × corpo × acessório).
- * `skin`/`iris` vão para o rosto (eixo CABEÇA); `colors` tinge as peças modeladas
- * de cada eixo (ver heads.js, bodies.js, accessories.js).
+ * Cada kit tem cabeça, corpo e acessório (assets/<id>-<slot>.glb). O corpo guarda os dois
+ * encaixes, em metros, com os pés em y = 0 e a frente em +z:
+ *   neck  base do pescoço, origem de toda cabeça
+ *   hand  centro da mão direita fechada, origem de todo acessório (o cabo corre em y)
+ * `floor`: acessório que se apoia no chão; usa só x e z da mão.
  */
-
-export const STORAGE_KEY = 'quimera-mix-v1';
+export const SLOTS = ['head', 'body', 'accessory'];
+export const SLOT_NAMES = { head: 'Cabeça', body: 'Corpo', accessory: 'Acessório' };
+export const STORAGE_KEY = 'quimera-mix-v2';
 
 export const KITS = [
-    {
-        id: 'pirate',
-        name: 'Pirata',
-        blurb: 'Sete mares',
-        complete: 'Lenda dos Sete Mares',
-        skin: 0xc99672,
-        iris: 0x3a2418,
-        colors: {
-            primary: 0x6b1d2a,
-            secondary: 0x1c1c22,
-            accent: 0xc9a227,
-            cloth: 0x3d2a24,
-            trim: 0xe8d9b0
-        }
-    },
-    {
-        id: 'sailor',
-        name: 'Marinheiro',
-        blurb: 'Vento em popa',
-        complete: 'Vento em Popa',
-        skin: 0xe0b090,
-        iris: 0x3d5a80,
-        colors: {
-            primary: 0x1d3a6e,
-            secondary: 0xf2f0ea,
-            accent: 0xc45c4a,
-            cloth: 0x1d3a6e,
-            trim: 0xf2f0ea
-        }
-    },
-    {
-        id: 'astronaut',
-        name: 'Astronauta',
-        blurb: 'Órbita calma',
-        complete: 'Órbita Tranquila',
-        skin: 0xd4a07a,
-        iris: 0x2a3344,
-        colors: {
-            primary: 0xe8e4dc,
-            secondary: 0x6a7380,
-            accent: 0xd4783a,
-            cloth: 0xe8e4dc,
-            trim: 0xc45c2a
-        }
-    },
-    {
-        id: 'warrior',
-        name: 'Guerreiro',
-        blurb: 'Guarda da aurora',
-        complete: 'Guardião da Aurora',
-        skin: 0xb8734f,
-        iris: 0x2c1810,
-        colors: {
-            primary: 0x6e3b22,
-            secondary: 0x8a8f96,
-            accent: 0xc9a227,
-            cloth: 0x4a2a1c,
-            trim: 0xb8bec8
-        }
-    },
-    {
-        id: 'wizard',
-        name: 'Mago',
-        blurb: 'Pó de estrela',
-        complete: 'Arquimago da Bruma',
-        skin: 0xe8c4a8,
-        iris: 0x5b3ea8,
-        colors: {
-            primary: 0x3a2a6e,
-            secondary: 0x1a1430,
-            accent: 0xd4b85a,
-            cloth: 0x3a2a6e,
-            trim: 0xd4b85a
-        }
-    },
-    {
-        id: 'ninja',
-        name: 'Ninja',
-        blurb: 'Sombra quieta',
-        complete: 'Sombra do Bambuzal',
-        skin: 0xc48a6a,
-        iris: 0x1a1a1e,
-        colors: {
-            primary: 0x1a1a22,
-            secondary: 0x2e2a38,
-            accent: 0xa33a3a,
-            cloth: 0x1a1a22,
-            trim: 0x5a1a1a
-        }
-    },
-    {
-        id: 'chef',
-        name: 'Chef',
-        blurb: 'Fogo brando',
-        complete: 'Mestre do Fogão',
-        skin: 0xf0c8a8,
-        iris: 0x4a3020,
-        colors: {
-            primary: 0xf4f1ea,
-            secondary: 0x2a2a32,
-            accent: 0xc45c4a,
-            cloth: 0xf4f1ea,
-            trim: 0x2a2a32
-        }
-    },
-    {
-        id: 'robot',
-        name: 'Robô',
-        blurb: 'Clic-clic',
-        complete: 'Unidade Amável',
-        skin: 0x9aa4b2,
-        iris: 0x3ad0e8,
-        colors: {
-            primary: 0x6a7380,
-            secondary: 0x2a3038,
-            accent: 0x3ad0e8,
-            cloth: 0x8a929c,
-            trim: 0xffb060
-        }
-    },
-    {
-        id: 'explorer',
-        name: 'Explorador',
-        blurb: 'Mapa aberto',
-        complete: 'Rumo ao Desconhecido',
-        skin: 0xc4a07a,
-        iris: 0x3d5a40,
-        colors: {
-            primary: 0xc4a05a,
-            secondary: 0x4a5a38,
-            accent: 0x6b3a22,
-            cloth: 0xd4c08a,
-            trim: 0x4a5a38
-        }
-    },
-    {
-        id: 'cowboy',
-        name: 'Cowboy',
-        blurb: 'Pôr do sol',
-        complete: 'Cavaleiro do Ocaso',
-        skin: 0xd4a07c,
-        iris: 0x4a3020,
-        colors: {
-            primary: 0x6b3a22,
-            secondary: 0xc4a06a,
-            accent: 0xc45c2a,
-            cloth: 0x3d4a6e,
-            trim: 0x6b3a22
-        }
-    },
-    {
-        id: 'viking',
-        name: 'Viking',
-        blurb: 'Mar do norte',
-        complete: 'Filho do Fiordo',
-        skin: 0xe0b898,
-        iris: 0x3d5a80,
-        colors: {
-            primary: 0x4a3020,
-            secondary: 0x8a6a48,
-            accent: 0xb8bec8,
-            cloth: 0x6b3a22,
-            trim: 0xd8c8b0
-        }
-    },
-    {
-        id: 'fairy',
-        name: 'Fada',
-        blurb: 'Pó-len',
-        complete: 'Guardiã da Clareira',
-        skin: 0xf2d0b4,
-        iris: 0x5a8a6e,
-        colors: {
-            primary: 0xe8a0c4,
-            secondary: 0xb8e0d0,
-            accent: 0xf0e070,
-            cloth: 0xf0c0d8,
-            trim: 0xd0f0e8
-        }
-    },
-    {
-        id: 'samurai',
-        name: 'Samurai',
-        blurb: 'Cerejeira',
-        complete: 'Lâmina da Cerejeira',
-        skin: 0xc09070,
-        iris: 0x1a1a1e,
-        colors: {
-            primary: 0x6b1d2a,
-            secondary: 0x1c1c22,
-            accent: 0xc9a227,
-            cloth: 0x2a2a38,
-            trim: 0xc9a227
-        }
-    },
-    {
-        id: 'scientist',
-        name: 'Cientista',
-        blurb: 'Eureka',
-        complete: 'Eureka Calmo',
-        skin: 0xe8c4b8,
-        iris: 0x4a6a8a,
-        colors: {
-            primary: 0xf2f0ea,
-            secondary: 0x3a6a8a,
-            accent: 0x6ad0a0,
-            cloth: 0xf2f0ea,
-            trim: 0x3a6a8a
-        }
-    }
+    { id: 'wizard', head: 'Mago', body: 'Mago', accessory: 'Cajado', floor: true, neck: [0, 1.5, -0.03], hand: [-0.387, 1.27, 0.312] },
+    { id: 'astronaut', head: 'Astronauta', body: 'Astronauta', accessory: 'Megafone', neck: [0, 1.489, 0], hand: [-0.374, 1.174, 0.399] },
+    { id: 'samurai', head: 'Samurai', body: 'Samurai', accessory: 'Katana', neck: [0, 1.5, -0.035], hand: [-0.394, 1.19, 0.342] },
+    { id: 'cowboy', head: 'Caubói', body: 'Caubói', accessory: 'Pá', floor: true, neck: [0, 1.52, 0], hand: [-0.382, 1.196, 0.352] },
+    { id: 'pirate', head: 'Pirata', body: 'Pirata', accessory: 'Sabre', neck: [0, 1.525, -0.01], hand: [-0.333, 1.306, 0.31] },
+    { id: 'knight', head: 'Cavaleiro', body: 'Cavaleiro', accessory: 'Espada', neck: [0, 1.565, -0.02], hand: [-0.429, 1.238, 0.327] },
+    { id: 'ninja', head: 'Ninja', body: 'Ninja', accessory: 'Espada ninja', neck: [0, 1.49, -0.04], hand: [-0.343, 1.233, 0.217] },
+    { id: 'plague', head: 'Médico da peste', body: 'Médico da peste', accessory: 'Lampião', floor: true, neck: [0, 1.6, -0.02], hand: [-0.414, 1.161, 0.378] },
+    { id: 'explorer', head: 'Exploradora', body: 'Exploradora', accessory: 'Picareta', neck: [0.02, 1.45, 0.09], hand: [-0.37, 1.171, 0.338] },
+    { id: 'robot', head: 'Robô', body: 'Robô', accessory: 'Chave inglesa', neck: [0, 1.555, -0.02], hand: [-0.349, 1.199, 0.234] },
+    { id: 'viking', head: 'Viking', body: 'Viking', accessory: 'Machado', neck: [0, 1.53, -0.03], hand: [-0.394, 1.203, 0.3] },
+    { id: 'spartan', head: 'Espartano', body: 'Espartano', accessory: 'Lança', floor: true, neck: [0, 1.5, -0.02], hand: [-0.344, 1.24, 0.211] },
+    { id: 'bull', head: 'Touro', body: 'Mercador', accessory: 'Ukulele', neck: [0, 1.49, -0.02], hand: [-0.348, 1.194, 0.303] }
 ];
 
 export const KIT_BY_ID = Object.fromEntries(KITS.map((k) => [k.id, k]));
 
-export function wrapIndex(i, n = KITS.length) {
-    return ((i % n) + n) % n;
+/** Cores das roupas (sRGB). `original` deixa a textura como veio. */
+export const COLORS = [
+    { id: 'original', name: 'Original', hex: null },
+    { id: 'vermelho', name: 'Vermelho', hex: 0xb51f24 },
+    { id: 'laranja', name: 'Laranja', hex: 0xd9601a },
+    { id: 'amarelo', name: 'Amarelo', hex: 0xdfa314 },
+    { id: 'verde', name: 'Verde', hex: 0x2b7540 },
+    { id: 'turquesa', name: 'Turquesa', hex: 0x128f98 },
+    { id: 'azul', name: 'Azul', hex: 0x274f9e },
+    { id: 'roxo', name: 'Roxo', hex: 0x633a94 },
+    { id: 'rosa', name: 'Rosa', hex: 0xc4557f }
+];
+export const COLOR_BY_ID = Object.fromEntries(COLORS.map((c) => [c.id, c]));
+export const START = { head: 'wizard', body: 'wizard', accessory: 'wizard', color: 'original' };
+
+export const pieceName = (slot, id) => KIT_BY_ID[id][slot];
+export const pieceUrl = (slot, id) => new URL(`../assets/${id}-${slot}.glb?v=2`, import.meta.url).href;
+export const mixTitle = (ids) => SLOTS.map((s) => pieceName(s, ids[s])).join(' + ');
+
+/** Peça vizinha na lista, com volta nas pontas. */
+export function neighbor(id, dir) {
+    const i = KITS.findIndex((k) => k.id === id) + dir;
+    return KITS[(i + KITS.length) % KITS.length].id;
 }
 
-/** Três kits diferentes, sorteados sem reposição. */
-export function randomIds() {
-    const pool = KITS.map((k) => k.id);
-    const draw = () => pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
-    return { head: draw(), body: draw(), accessory: draw() };
+export const nextColor = (id) => COLORS[(COLORS.findIndex((c) => c.id === id) + 1) % COLORS.length].id;
+
+/** Sorteia três kits diferentes entre si e diferentes das peças atuais, e outra cor. */
+export function surprise(now) {
+    const out = {};
+    for (const slot of SLOTS) {
+        const free = KITS.filter((k) => k.id !== now[slot] && !Object.values(out).includes(k.id));
+        out[slot] = free[Math.floor(Math.random() * free.length)].id;
+    }
+    const colors = COLORS.filter((c) => c.id !== now.color);
+    out.color = colors[Math.floor(Math.random() * colors.length)].id;
+    return out;
 }
 
-export function mixTitle({ head, body, accessory }) {
-    if (head === body && body === accessory) return KIT_BY_ID[head].complete;
-    return [head, body, accessory].map((id) => KIT_BY_ID[id].name).join(' · ');
-}
+/** `cabeça-corpo-acessório`, com `-cor` no fim quando não é a original. */
+export const toHash = (ids) => [...SLOTS.map((s) => ids[s]), ...(ids.color === 'original' ? [] : [ids.color])].join('-');
 
 export function parseHash(hash) {
-    const raw = String(hash || '').replace(/^#/, '').trim();
-    if (!raw) return null;
-    const [head, body, accessory] = raw.split('-');
-    if (KIT_BY_ID[head] && KIT_BY_ID[body] && KIT_BY_ID[accessory]) {
-        return { head, body, accessory };
-    }
-    return null;
-}
-
-export function toHash(ids) {
-    return `${ids.head}-${ids.body}-${ids.accessory}`;
+    const [head, body, accessory, color = 'original', ...rest] = String(hash || '').replace(/^#/, '').split('-');
+    if (rest.length || !Object.hasOwn(COLOR_BY_ID, color)) return null;
+    if (![head, body, accessory].every((id) => Object.hasOwn(KIT_BY_ID, id))) return null;
+    return { head, body, accessory, color };
 }

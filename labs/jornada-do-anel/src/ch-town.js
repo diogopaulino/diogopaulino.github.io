@@ -1,8 +1,8 @@
 /** Uma corrida pelas ruas molhadas. Cada carroça fecha só metade da rua. */
 import * as THREE from 'three';
-import { Batch, trs, block } from './build.js?v=35';
-import { ChapterWorld, own, makePage, addFire, halo } from './world.js?v=36';
-import { makeBlackHorse, makeDarkRider, mount, Rider } from './actors.js?v=35';
+import { Batch, trs, block } from './build.js?v=41';
+import { ChapterWorld, own, makePage, addFire, halo } from './world.js?v=41';
+import { makeBlackHorse, makeDarkRider, mount, Rider } from './actors.js?v=41';
 
 export function buildTown(ctx) {
     const w = new ChapterWorld(ctx);
@@ -109,6 +109,9 @@ export function buildTown(ctx) {
         horse.object.position.set(0,0,z);
         w.group.add(horse.object);
     }
+    // Zigue-zague pelo lado livre. No meio de cada par, o arco passa sobre a tábua.
+    w.route = [[0,3],[2.6,15],[1,23],[-2.6,32],[-1,40],[2.6,49],[1,57],[-2.6,66],[0,78]];
+    w.routeOptions = { step: 3.6, sway: .3 };
     makePage(w,3.2,41,'town-page');
     w.goal = 'inn';
     w.addInteract({id:w.goal,kind:'goal',x:0,z:80,r:2.2,label:'Entrar na pousada',done:false});
