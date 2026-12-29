@@ -1,18 +1,18 @@
 /** A Jornada do Anel — cenários na ordem da campanha. */
 
-import { buildBattle } from './ch-battle.js?v=37';
-import { buildShire } from './ch-shire.js?v=36';
-import { buildForest } from './ch-forest.js?v=36';
-import { buildTown } from './ch-town.js?v=36';
-import { buildRuins } from './ch-ruins.js?v=36';
-import { buildVale } from './ch-vale.js?v=36';
-import { buildPass } from './ch-pass.js?v=36';
-import { buildLake } from './ch-lake.js?v=36';
-import { buildMines } from './ch-mines.js?v=36';
-import { buildGrove } from './ch-grove.js?v=36';
-import { buildRiver } from './ch-river.js?v=36';
-import { buildSummit } from './ch-summit.js?v=36';
-import { buildAmbush } from './ch-ambush.js?v=36';
+import { buildBattle } from './ch-battle.js?v=40';
+import { buildShire } from './ch-shire.js?v=40';
+import { buildForest } from './ch-forest.js?v=40';
+import { buildTown } from './ch-town.js?v=40';
+import { buildRuins } from './ch-ruins.js?v=40';
+import { buildVale } from './ch-vale.js?v=40';
+import { buildPass } from './ch-pass.js?v=40';
+import { buildLake } from './ch-lake.js?v=40';
+import { buildMines } from './ch-mines.js?v=40';
+import { buildGrove } from './ch-grove.js?v=40';
+import { buildRiver } from './ch-river.js?v=40';
+import { buildSummit } from './ch-summit.js?v=40';
+import { buildAmbush } from './ch-ambush.js?v=40';
 
 const BUILDERS = {
     battle: buildBattle,

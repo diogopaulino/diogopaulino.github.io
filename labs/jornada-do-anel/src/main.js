@@ -23,8 +23,9 @@
  *   vida            5 corações (invulnerável 1,4 s depois de cada golpe)
  *   cavaleiros      ao alcançar o portador perdem o rastro por 4 s (actors.js)
  *   queda na fenda  −1 coração e volta ao último chão firme (só derrota sem corações)
- *   derrota         "Tentar de novo" recomeça o capítulo com as páginas e a glória
- *                   que o portador tinha ao entrar nele
+ *   fôlego          6 s sem dano → +1 coração, e mais um a cada 4 s
+ *   derrota         "Continuar daqui" levanta o portador no último chão firme,
+ *                   com a vida cheia e o avanço do capítulo mantido
  *   dica            30 s sem progresso → repete a dica do capítulo
  *   bússola         seta no HUD aponta para o objetivo do capítulo (guide.js)
  */
@@ -34,17 +35,17 @@ import { chapterNotes, readPage } from '../../shared/storybook.js';
 import { createStage, PRESETS } from '../../shared/gfx/stage.js';
 import { pickTier } from '../../shared/gfx/core.js';
 import { preload } from '../../shared/gfx/assets.js';
-import { CHAPTERS, ATMOSPHERES, STORAGE_KEY, CAMERA, LOAD_TIMEOUT } from './config.js?v=36';
-import { clamp, lerp, formatTime, wait, withTimeout } from './utils.js?v=32';
-import { CameraRig } from './camera.js?v=36';
-import { Input } from './input.js?v=36';
+import { CHAPTERS, ATMOSPHERES, STORAGE_KEY, CAMERA, LOAD_TIMEOUT } from './config.js?v=40';
+import { clamp, lerp, formatTime, wait, withTimeout } from './utils.js?v=40';
+import { CameraRig } from './camera.js?v=40';
+import { Input } from './input.js?v=40';
 import { bindAdventurePad } from '../../shared/game-keyboard.js?v=2';
-import { GameAudio } from './audio.js?v=37';
-import { Hud, statsBlock } from './hud.js?v=36';
-import { Player } from './player.js?v=36';
-import { nearestInteractable } from './actors.js?v=35';
-import { buildChapter } from './chapters.js?v=37';
-import { BladeFX } from './blade.js?v=36';
+import { GameAudio } from './audio.js?v=40';
+import { Hud, statsBlock } from './hud.js?v=40';
+import { Player } from './player.js?v=40';
+import { nearestInteractable } from './actors.js?v=40';
+import { buildChapter } from './chapters.js?v=40';
+import { BladeFX } from './blade.js?v=40';
 import { Guide } from '../../shared/gfx/guide.js?v=1';
 
 Object.assign(PRESETS, ATMOSPHERES);
@@ -113,10 +114,17 @@ class Game {
                 value.unlocked = index(old[value.unlocked]);
                 if (value.saved) value.saved.chapter = index(old[value.saved.chapter]);
             }
-            value.routeVersion = 2;
+            // Na rota 2 a batalha abria a campanha. Agora ela vem depois do conselho.
+            if (raw && value.routeVersion === 2) {
+                const route2 = ['battle', 'shire', 'forest', 'town', 'ruins', 'vale'];
+                const moved = i => i < route2.length ? Math.max(0, i - 1) : i;
+                value.unlocked = moved(value.unlocked);
+                if (value.saved) value.saved.chapter = moved(value.saved.chapter);
+            }
+            value.routeVersion = 3;
             return value;
         } catch (err) {
-            return { ...fallback, routeVersion: 2 };
+            return { ...fallback, routeVersion: 3 };
         }
     }
 
@@ -220,7 +228,7 @@ class Game {
         document.getElementById('skipChapterButton')?.addEventListener('click', () => this.skipChapter());
         document.getElementById('errorReload')?.addEventListener('click', () => location.reload());
         document.getElementById('pauseMenuButton').addEventListener('click', () => this.toMenu());
-        document.getElementById('retryButton').addEventListener('click', () => this.retry());
+        document.getElementById('retryButton').addEventListener('click', () => this.revive());
         document.getElementById('defeatMenuButton').addEventListener('click', () => this.toMenu());
         document.getElementById('replayButton').addEventListener('click', () => this.start(0));
         document.getElementById('victoryMenuButton').addEventListener('click', () => this.toMenu());
@@ -440,13 +448,12 @@ class Game {
         this.world = world;
         const s = world.spawn;
         document.body.dataset.chapter = ch.id;
-        this.player.setGuard(ch.id === 'battle');
         this.player.spawn(s.x, s.z, s.yaw, world.heightAt);
         if (world.pilot) {
             this.player.setPose('row');
             this.player.camPitch = .38;
         }
-        this.player.setHasRing(!['battle', 'shire'].includes(ch.id));
+        this.player.setHasRing(ch.id !== 'shire');
         this.rig.snap(this.player);
         this.rig.update(1 / 60, this.player, world);
         this.trail.length = 0;
@@ -490,7 +497,29 @@ class Game {
         }
     }
 
-    /** Derrota → recomeça o capítulo atual com o progresso que havia ao entrar nele. */
+    /** Derrota → levanta no último chão firme. Inimigos vencidos e objetivos continuam valendo. */
+    revive() {
+        if (this.state !== 'defeat') return;
+        const p = this.player;
+        p.health = p.maxHealth;
+        p.alive = true;
+        p.setPose(this.world.pilot ? 'row' : null);
+        if (!this.world.pilot) this._respawn(Math.min(2, this.trail.length - 1));
+        p.invuln = 3;
+        for (const r of this.world.riders) {
+            r.state = 'patrol';
+            r.alert = 0;
+            r.blindT = 6;
+        }
+        this.hud.hideDefeat();
+        this.hud.setHearts(p.health, p.maxHealth);
+        this.input.release();
+        this.state = 'playing';
+        this.hud.setState('playing');
+        if (!this.mobile) this.input.requestLock();
+    }
+
+    /** Recomeça o capítulo atual com o progresso que havia ao entrar nele. */
     async retry() {
         if (this.busy) return;
         this.busy = true;
@@ -504,7 +533,7 @@ class Game {
         }
     }
 
-    /** Pausa → "Recomeçar capítulo": mesmo efeito do "Tentar de novo". */
+    /** Pausa → "Recomeçar capítulo". */
     restartChapter() {
         if (this.state !== 'pause') return;
         this.hud.showPause(false);
@@ -547,7 +576,8 @@ class Game {
         this.hud.setTravel(CHAPTERS[index]);
         await wait(Math.max(40, (1 - this.fade) * 360));
         this.fade = 1;
-        const ok = await this._loadChapter(index);
+        // O cartão conta por que a jornada segue para lá: dá tempo de ler.
+        const [ok] = await Promise.all([this._loadChapter(index), wait(2800)]);
         this.hud.setTravel(null);
         if (ok === false) return; // outra carga assumiu
         if (ok === null) {
@@ -577,13 +607,14 @@ class Game {
         this.hud.showHud(true);
         this.hud.setTouchVisible(this.mobile);
         this.hud.setChapter(this.chapter);
-        document.getElementById('roleLabel').textContent = this.player.guard ? 'Guarda' : 'Portador';
         this.hud.setHearts(this.player.health, this.player.maxHealth);
         this.hud.setRing(this.player.hasRing);
         this.hud.setPages(this.pages, CHAPTERS.length);
         this.hud.setStealth(0);
         this.hud.setDuel(null);
         this.chain = this.chainT = 0;
+        this.restT = 0;
+        this.restHealth = this.player.health;
         this.comboEl.hidden = true;
         document.getElementById('unstuckButton').hidden = !!this.world.pilot;
         this.hud.setTime(this.elapsed);
@@ -608,7 +639,7 @@ class Game {
         const bearing = goal ? ' · ' + (goal.name || this.chapter.goalName) + ' a ' + Math.round(Math.hypot(goal.x - p.x, goal.z - p.z)) + ' m' : '';
         const page = this.world.page;
         chapterNotes(this.chapter, (p.hasRing ? 'Anel em mãos' : 'Sem o Anel') + bearing,
-            this.chapter.hint, page && !page.done ? {
+            this._hint(), page && !page.done ? {
                 active: this.seekPage,
                 label: 'Localizar página da crônica',
                 toggle: () => {
@@ -746,6 +777,7 @@ class Game {
             this.hudAccum = 0;
         }
 
+        this._recover(dt);
         if (world.pilot) {
             this.input.consumeLook();
             this.input.consumeZoom();
@@ -823,6 +855,21 @@ class Game {
         this._updateGuide(dt);
     }
 
+    _hint() {
+        return (this.mobile && this.chapter.hintTouch) || this.chapter.hint;
+    }
+
+    /** Fôlego: 6 s sem sofrer dano devolvem um coração, e mais um a cada 4 s. */
+    _recover(dt) {
+        const p = this.player;
+        this.restT = p.health < this.restHealth ? 0 : this.restT + dt;
+        this.restHealth = p.health;
+        if (p.health >= p.maxHealth || this.restT < 6) return;
+        this.restT = 2;
+        this.restHealth = ++p.health;
+        this.hud.setHearts(p.health, p.maxHealth);
+    }
+
     // A fase decide o que aconteceu. Só o jogo aplica o resultado ao
     // placar, aos corações e ao áudio, sem contar quadros da pausa/abertura.
     _events(event) {
@@ -834,7 +881,7 @@ class Game {
             this.hud.setHearts(p.health, p.maxHealth);
             this.audio.danger();
             if (!p.alive) {
-                this._defeat('Tente novamente a partir do início deste capítulo.');
+                this._defeat('Recupere o fôlego e siga de onde parou.');
                 return;
             }
         }
@@ -891,7 +938,7 @@ class Game {
         this.hintT += dt;
         if (this.hintT > 30) {
             this.hintT = 0;
-            this.hud.say(this.chapter.hint, 5);
+            this.hud.say(this._hint(), 5);
         }
     }
 
@@ -990,9 +1037,7 @@ class Game {
             this.bestGoalD = undefined;
             if (this.skipEl) this.skipEl.hidden = true;
             this.hud.el.chapterCard.hidden = true;
-            this.hud.say(this.chapterIndex === 0
-                ? (this.mobile ? 'Mova o controle e segure ⚔ para o combo.' : 'WASD para mover · Segure J para atacar · Q esquiva')
-                : this.chapter.hint, this.chapterIndex === 0 ? 7 : 3.2);
+            this.hud.say(this._hint(), this.chapter.hintTouch ? 6 : 4);
         }
     }
 
@@ -1049,7 +1094,7 @@ class Game {
                     this.hud.flashHit();
                     this.hud.setHearts(this.player.health, this.player.maxHealth);
                     if (!this.player.alive) this._defeat(this.chapter.id === 'mines'
-                        ? 'A escuridão das minas venceu.' : 'Tente novamente a partir do início deste capítulo.');
+                        ? 'A escuridão das minas venceu.' : 'Recupere o fôlego e siga de onde parou.');
                 }
             }
         }
@@ -1072,7 +1117,11 @@ class Game {
         if (performance.now() - (this.dialogClosedAt ?? -1e4) < 600) this.input.consumeInteract();
         const near = nearestInteractable(this.player, this.world.interactables);
         this.hud.setPrompt(near ? near.label : '');
-        if (!this.input.consumeInteract() || !near) return;
+        // Páginas, portas e passagens valem ao encostar. Conversas, o Anel,
+        // o juramento e o trono continuam esperando a decisão do jogador.
+        const auto = near && (near.kind === 'page' || (near.kind === 'goal' && !near.ask && !near.sit))
+            && Math.hypot(near.x - this.player.x, near.z - this.player.z) < near.r * 0.7;
+        if ((!this.input.consumeInteract() && !auto) || !near) return;
 
         if (near.kind === 'talk') {
             this._openDialogue(near.speaker || 'Viajante', near.lines, near);

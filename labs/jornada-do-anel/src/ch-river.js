@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import { fbm2, ridged2, seeded, smoothstep } from '../../shared/gfx/core.js';
 import { createCourse, createTerrain, createWater, createForest, scatter } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, addAmbient, lightShaft, makePage, own } from './world.js?v=36';
-import { Batch, trs, turned } from './build.js?v=35';
+import { ChapterWorld, addAmbient, lightShaft, makePage, own } from './world.js?v=40';
+import { Batch, trs, turned } from './build.js?v=40';
 
 const END = 210;
 const LIMIT = 5.5;

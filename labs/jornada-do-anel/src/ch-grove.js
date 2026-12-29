@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import { fbm2, lerp, seeded, smoothstep } from '../../shared/gfx/core.js';
 import { createForest, createTerrain, createWater, scatter } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, addAmbient, halo, lightShaft, makePage, own } from './world.js?v=36';
-import { Batch, trs, turned } from './build.js?v=35';
+import { ChapterWorld, addAmbient, halo, lightShaft, makePage, own } from './world.js?v=40';
+import { Batch, trs, turned } from './build.js?v=40';
 
 const stops = [[0, 0], [-5, 17], [4, 34], [-5, 51], [3, 68], [0, 86]];
 const HALF = 1.92;

@@ -11,7 +11,7 @@
  */
 
 import { bindGameKeyboard } from '../../shared/game-keyboard.js?v=2';
-import { clamp } from './utils.js?v=32';
+import { clamp } from './utils.js?v=40';
 
 const MOVE = {
     KeyW: 'forward',

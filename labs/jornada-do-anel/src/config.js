@@ -147,34 +147,22 @@ ATMOSPHERES.neve = {
  */
 export const CHAPTERS = [
     {
-        id: 'battle',
-        roman: 'I',
-        title: 'A batalha',
-        goalName: 'Portão',
-        subtitle: 'Antes da jornada',
-        blurb: 'Sob uma chuva de brasas, os últimos defensores protegem a muralha.',
-        objective: 'Derrote a tropa que invadiu a muralha.',
-        hint: 'Segure o ataque para encadear três golpes. Esquive para sair do cerco.',
-        music: 'battle',
-        atmosphere: 'cume',
-        loading: 'Muito antes da viagem, a guerra pelo Anel chegou às muralhas.'
-    },
-    {
         id: 'shire',
-        roman: 'II',
+        roman: 'I',
         title: 'O Condado',
         goalName: 'Toca',
         subtitle: 'A toca redonda',
         blurb: 'Colinas verdes, a árvore da festa e um anel que não deveria existir.',
         objective: 'Encontre a toca de porta verde e pegue o Anel.',
-        hint: 'Siga as lanternas até a colina mais alta.',
+        hint: 'WASD ou setas para andar. Siga a seta dourada até a porta verde.',
+        hintTouch: 'Use o analógico para andar. Siga a seta dourada até a porta verde.',
         music: 'shire',
         atmosphere: 'condado',
-        loading: 'A guerra passou. O Anel repousa agora na colina, a poucos passos da festa.'
+        loading: 'Dia de festa na colina. Alguém deixou um anel diante da sua porta, e o antigo dono já o procura.'
     },
     {
         id: 'forest',
-        roman: 'III',
+        roman: 'II',
         title: 'A Fuga',
         goalName: 'Vau do rio',
         subtitle: 'Cavaleiros na estrada',
@@ -183,11 +171,11 @@ export const CHAPTERS = [
         hint: 'Esconda-se atrás das árvores. Eles enxergam à frente.',
         music: 'forest',
         atmosphere: 'fuga',
-        loading: 'Os cavaleiros já estão na estrada. A mata oferece abrigo até o vau.'
+        loading: 'O Anel não pode ficar em casa. Leve-o ao conselho do vale. Os cavaleiros já estão na estrada.'
     },
     {
         id: 'town',
-        roman: 'IV',
+        roman: 'III',
         title: 'A vila',
         goalName: 'Pousada',
         subtitle: 'Uma rua na chuva',
@@ -200,20 +188,21 @@ export const CHAPTERS = [
     },
     {
         id: 'ruins',
-        roman: 'V',
+        roman: 'IV',
         title: 'As ruínas',
         goalName: 'Portão',
         subtitle: 'Fogo na escuridão',
         blurb: 'Os braseiros da antiga fortaleza podem deter as sombras.',
         objective: 'Reacenda os três braseiros. 0/3',
-        hint: 'Aproxime-se dos braseiros azuis. O fogo afasta as sombras.',
+        hint: 'Chegue perto dos braseiros azuis. Segure J ou o botão esquerdo para atacar as sombras.',
+        hintTouch: 'Chegue perto dos braseiros azuis. Segure ⚔ para atacar as sombras.',
         music: 'forest',
         atmosphere: 'fuga',
-        loading: 'As sombras cercam a fortaleza. O fogo ainda pode afastá-las.'
+        loading: 'Os cavaleiros alcançaram você na antiga fortaleza. O fogo pode afastá-los até o amanhecer.'
     },
     {
         id: 'vale',
-        roman: 'VI',
+        roman: 'V',
         title: 'O Vale Élfico',
         goalName: 'Conselho',
         subtitle: 'O conselho',
@@ -222,7 +211,21 @@ export const CHAPTERS = [
         hint: 'Cruze a ponte e suba até o terraço das colunas.',
         music: 'vale',
         atmosphere: 'vale',
-        loading: 'No vale, o conselho espera uma decisão sobre o destino do Anel.'
+        loading: 'Você chegou ao vale. O conselho precisa decidir quem levará o Anel para longe.'
+    },
+    {
+        id: 'battle',
+        roman: 'VI',
+        title: 'O cerco',
+        goalName: 'Portão',
+        subtitle: 'A defesa do vale',
+        blurb: 'Os invasores seguiram o Anel até o vale. Dois guardas lutam ao seu lado.',
+        objective: 'Abra caminho até o portão. Invasores vencidos: 0/5',
+        hint: 'Segure J ou o botão esquerdo para atacar. Q esquiva. Os guardas ajudam.',
+        hintTouch: 'Segure ⚔ para atacar. Os guardas ajudam você.',
+        music: 'battle',
+        atmosphere: 'cume',
+        loading: 'Os invasores descobriram onde o Anel está e cercaram o vale. A única saída é pelo portão.'
     },
     {
         id: 'pass',
@@ -235,7 +238,7 @@ export const CHAPTERS = [
         hint: 'Saia da faixa vermelha antes da avalanche.',
         music: 'pass',
         atmosphere: 'neve',
-        loading: 'A companhia segue para as montanhas. A neve começa a ceder.'
+        loading: 'O cerco ficou para trás. Para despistar os invasores, a companhia sobe a montanha.'
     },
     {
         id: 'lake',

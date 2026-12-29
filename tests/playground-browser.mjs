@@ -477,7 +477,7 @@ async function checkControls(path, evaluate, reload) {
         await evaluate("document.querySelector('#startButton').click()");
         await waitFor("window.__lab.game.state !== 'menu'");
         // A jornada só monta o primeiro cenário depois da transição de abertura.
-        if (lab === 'jornada-do-anel') await waitFor("window.__lab.game.chapter?.id === 'battle'");
+        if (lab === 'jornada-do-anel') await waitFor("window.__lab.game.chapter?.id === 'shire'");
         await evaluate(`import('/tests/adventure-controls.mjs').then(({ adventureControls }) => {
             window.playBatch = adventureControls(${JSON.stringify(lab)}, window.__lab.game);
         })`);
@@ -495,7 +495,7 @@ async function checkControls(path, evaluate, reload) {
         }
         assert.equal(result.state, 'victory', result.destination);
         if (lab === 'jornada-do-anel') {
-            assert.deepEqual([...chapters], ['battle', 'shire', 'forest', 'town', 'ruins', 'vale', 'pass',
+            assert.deepEqual([...chapters], ['shire', 'forest', 'town', 'ruins', 'vale', 'battle', 'pass',
                 'lake', 'mines', 'grove', 'river', 'summit', 'ambush']);
         } else assert.equal(chapters.size, 5);
         await evaluate("document.querySelector('#victoryMenuButton').click()");

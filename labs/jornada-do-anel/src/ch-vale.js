@@ -1,5 +1,5 @@
 /**
- * VI — O Vale Élfico. Amanhecer num vale de paredões: cachoeira que alimenta
+ * V — O Vale Élfico. Amanhecer num vale de paredões: cachoeira que alimenta
  * o rio, ponte de pedra, terraço do conselho com assentos esculpidos e meia
  * colunata de arcos ogivais, pavilhão de cúpula, bétulas e salgueiros.
  *
@@ -9,10 +9,10 @@
 import * as THREE from 'three';
 import { fbm2, ridged2, smoothstep, lerp } from '../../shared/gfx/core.js';
 import { createCourse, carveBasin, createTerrain, createGrass, createForest, createWater, createPath, scatter, scatterModel } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, own, makeRing, makePage, lightShaft, addAmbient, emitter } from './world.js?v=36';
-import { Batch, trs, block, turned, column, arch, stoneBridge, addStoneSeat, TAU } from './build.js?v=35';
-import { makeElf, makeDwarf, makeHuman, makeWizard, Extra } from './actors.js?v=35';
-import { makeStaff } from './ch-shire.js?v=36';
+import { ChapterWorld, own, makeRing, makePage, lightShaft, addAmbient, emitter } from './world.js?v=40';
+import { Batch, trs, block, turned, column, arch, stoneBridge, addStoneSeat, TAU } from './build.js?v=40';
+import { makeElf, makeDwarf, makeHuman, makeWizard, Extra } from './actors.js?v=40';
+import { makeStaff } from './ch-shire.js?v=40';
 
 /** Queda livre a partir da borda. u é a fração do tempo de queda:
  * avanço horizontal = alcance · u, desnível = altura · u². Assim os veios
@@ -260,7 +260,7 @@ export function buildVale(ctx) {
     const beacon = lightShaft(8, 0.6, 0xffd890);
     beacon.position.set(T.x, fy + 1.0, T.z);
     world.group.add(beacon);
-    world.addInteract({ x: T.x, z: T.z - 0.6, r: 2.6, id: 'oath', kind: 'goal', label: 'Aceitar levar o Anel', mesh: ring, done: false });
+    world.addInteract({ x: T.x, z: T.z - 0.6, r: 2.6, id: 'oath', kind: 'goal', label: 'Aceitar levar o Anel', ask: true, mesh: ring, done: false });
     world.goal = 'oath';
     world.updateFns.push((t) => {
         ring.rotation.y = t * 0.7;

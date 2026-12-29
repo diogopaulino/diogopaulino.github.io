@@ -1,6 +1,6 @@
 /** O último orc do salão baixo usa o martelo para golpear o piso. */
 import * as THREE from 'three';
-import { GoblinAI, turnTo } from './actors.js?v=35';
+import { GoblinAI, turnTo } from './actors.js?v=40';
 
 const RADIUS = 2.65;
 const WINDUP = 1.3;
@@ -56,7 +56,7 @@ function groundSignal(world) {
 
 export class Duel extends GoblinAI {
     constructor(hero, x, z, world) {
-        super(hero, x, z, { big: true, hp: 9, speed: 2.3, heightAt: world.heightAt });
+        super(hero, x, z, { big: true, hp: 6, speed: 2.1, heightAt: world.heightAt });
         this.maxHp = this.hp;
         this.homeX = x;
         this.homeZ = z;

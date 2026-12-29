@@ -1,5 +1,5 @@
 /**
- * II — O Condado. Colinas verdes ao fim da tarde, tocas de porta redonda
+ * I — O Condado. Colinas verdes ao fim da tarde, tocas de porta redonda
  * escavadas no relevo, a grande árvore da festa com lanternas, riacho com
  * ponte de pedra, hortas, cercas e aldeões.
  *
@@ -12,9 +12,9 @@ import { fbm2, ridged2, smoothstep, lerp, seeded } from '../../shared/gfx/core.j
 import {
     createCourse, createTerrain, createGrass, createForest, createWater, createPath, createFence, scatter, scatterModel
 } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, own, makeRing, lightShaft, makePage, halo, emitter, addAmbient } from './world.js?v=36';
-import { Batch, trs, block, turned, stoneBridge, addBurrow, addTent, TAU } from './build.js?v=35';
-import { makeVillager, makeWizard, Extra, Critter, createCreature } from './actors.js?v=35';
+import { ChapterWorld, own, makeRing, lightShaft, makePage, halo, emitter, addAmbient } from './world.js?v=40';
+import { Batch, trs, block, turned, stoneBridge, addBurrow, addTent, TAU } from './build.js?v=40';
+import { makeVillager, makeWizard, Extra, Critter, createCreature } from './actors.js?v=40';
 
 /** Tocas: centro da fachada (x, z), direção para onde a porta olha e cor da porta. */
 const MAIN_DEF = { x: -21.5, z: -6.5, face: Math.atan2(8, 7), door: 0x3f7f3a, H: 4.4, R: 10.5, w: 6.8 };
@@ -436,8 +436,9 @@ export function buildShire(ctx) {
     world.addInteract({
         x: WZ.x, z: WZ.z, r: 2.4, id: 'wizard', kind: 'talk', speaker: 'O Mago Errante', label: 'Falar com o Mago Errante', done: false,
         lines: [
-            'O Condado dorme em paz — por enquanto.',
-            'Leve o Anel. Não o use. A estrada já está à escuta.'
+            'Um anel apareceu diante da sua porta esta manhã. Ele chama por quem o perdeu, e o dono já ouviu.',
+            'Os cavaleiros dele estão na estrada. Enquanto o Anel ficar aqui, a vila corre perigo.',
+            'Pegue o Anel e leve-o ao conselho do vale. Eu encontro você no caminho.'
         ]
     });
     // fogos do mago: fagulhas douradas subindo do cajado

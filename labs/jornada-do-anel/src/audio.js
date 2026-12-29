@@ -3,7 +3,7 @@
  */
 
 import { playFootfall } from '../../shared/footsteps.js';
-import { clamp } from './utils.js?v=32';
+import { clamp } from './utils.js?v=40';
 
 const THEMES = {
     battle: { base: 98, mode: [0, 2, 3, 7, 10], tempo: 0.32, filter: 640, drone: 49 },

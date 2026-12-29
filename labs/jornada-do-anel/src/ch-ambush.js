@@ -2,10 +2,10 @@
 import * as THREE from 'three';
 import { fbm2, smoothstep, lerp } from '../../shared/gfx/core.js';
 import { createCourse, createTerrain, createGrass, createForest, createWater, createPath, scatter } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, own, makePage, addAmbient, lightShaft, addFire } from './world.js?v=36';
-import { Batch, trs, block, turned, column, arch, addBrazier } from './build.js?v=35';
-import { makeGoblin, makeGardener, GoblinAI } from './actors.js?v=35';
-import { highlands } from './ch-shire.js?v=36';
+import { ChapterWorld, own, makePage, addAmbient, lightShaft, addFire } from './world.js?v=40';
+import { Batch, trs, block, turned, column, arch, addBrazier } from './build.js?v=40';
+import { makeGoblin, makeGardener, GoblinAI } from './actors.js?v=40';
+import { highlands } from './ch-shire.js?v=40';
 
 /** Casco aberto com quilha, borda dourada e dois bancos. Proa em +Z, água em Y=0. */
 function skiff() {
@@ -128,7 +128,7 @@ function waves(world) {
         const hero = makeGoblin(i + wave * 2, big ? 2 : world.q.npc, big);
         world.pending.push(hero.equip({ handR: big ? 'hammer' : 'axe' }));
         world.disposers.push(() => hero.dispose());
-        const g = new GoblinAI(hero, x, z, { big, hp: big ? 6 : 2, speed: big ? 2.9 : 3.35, heightAt: world.heightAt });
+        const g = new GoblinAI(hero, x, z, { big, hp: big ? 4 : 2, speed: big ? 2.4 : 2.9, heightAt: world.heightAt });
         g.aggro = 60;
         g.yaw = g.group.rotation.y = Math.PI;
         g.group.visible = wave === 0;

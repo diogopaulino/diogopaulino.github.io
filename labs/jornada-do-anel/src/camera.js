@@ -22,7 +22,7 @@
 
 import * as THREE from 'three';
 import { freeReach } from '../../shared/camera-collision.js';
-import { CAMERA } from './config.js?v=36';
+import { CAMERA } from './config.js?v=40';
 import { clamp, damp } from '../../shared/gfx/core.js';
 
 const TAU = Math.PI * 2;
@@ -101,7 +101,7 @@ export class CameraRig {
         const tx = player.x;
         // Reserve espaço para o martelo acima do orc em telas baixas.
         const lift = world.duel?.active ? clamp(this.camera.aspect * .45, .25, .8) : 0;
-        const ty = player.y + CAMERA.pivotY + lift + (player.guard ? .46 : 0);
+        const ty = player.y + CAMERA.pivotY + lift;
         const tz = player.z;
         if (Math.abs(tx - p.x) + Math.abs(ty - p.y) + Math.abs(tz - p.z) > 4) p.set(tx, ty, tz);
         else {

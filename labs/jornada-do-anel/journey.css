@@ -157,7 +157,6 @@ body[data-state="menu"] .lab-foot a { display: inline-flex; align-items: center;
     background: linear-gradient(90deg, #ffd67c calc(var(--progress) * 100%), #ffe7be38 0);
     mask: repeating-linear-gradient(90deg, black 0 calc(100% / 13 - 3px), transparent 0 calc(100% / 13));
 }
-body[data-chapter="battle"] #ringBadge { display: none; }
 #chapterCard.is-on { animation-duration: 2s; }
 #unstuckButton[hidden] { display: none; }
 #travelCard .chapter-roman { letter-spacing: .15em; }

@@ -10,11 +10,11 @@
 
 import * as THREE from 'three';
 import { smoothstep } from '../../shared/gfx/core.js';
-import { ChapterWorld, own, makePage, lightShaft, halo, addFire, addAmbient } from './world.js?v=36';
-import { Batch, mat, trs, block, column, arch, stairs, crystal, stoneBridge, addBrazier } from './build.js?v=35';
-import { makeGoblin, GoblinAI, makeWizard, turnTo, createCreature } from './actors.js?v=35';
-import { Duel } from './duel.js?v=35';
-import { makeStaff } from './ch-shire.js?v=36';
+import { ChapterWorld, own, makePage, lightShaft, halo, addFire, addAmbient } from './world.js?v=40';
+import { Batch, mat, trs, block, column, arch, stairs, crystal, stoneBridge, addBrazier } from './build.js?v=40';
+import { makeGoblin, GoblinAI, makeWizard, turnTo, createCreature } from './actors.js?v=40';
+import { Duel } from './duel.js?v=40';
+import { makeStaff } from './ch-shire.js?v=40';
 
 const HALF = 17; // meia largura do salão
 const LOW = -3;

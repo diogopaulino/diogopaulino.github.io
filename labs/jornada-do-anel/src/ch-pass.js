@@ -3,8 +3,8 @@
 import * as THREE from 'three';
 import { fbm2, ridged2, seeded, smoothstep } from '../../shared/gfx/core.js';
 import { createTerrain } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, own, makePage, addAmbient, addFire, lightShaft } from './world.js?v=36';
-import { Batch, trs, turned, mat, addBrazier } from './build.js?v=35';
+import { ChapterWorld, own, makePage, addAmbient, addFire, lightShaft } from './world.js?v=40';
+import { Batch, trs, turned, mat, addBrazier } from './build.js?v=40';
 
 const SLOPE = 0.115;
 const bends = [15, 34, 54, 73];
@@ -72,9 +72,9 @@ function rockfall(world) {
         flash.intensity = 175 * Math.exp(-time * 5);
         warning.uniforms.time.value = time;
         for (const { mesh, r, offset, delay } of rocks) {
-            // Aos 0,77 s começam a rolar. O centro da trilha é atingido em
-            // 1,72–1,96 s. A corrida cobre os 11 m em ~1,64 s, o trote não.
-            const t = time - 0.77 - delay;
+            // Aos 1,5 s começam a rolar. O centro da trilha é atingido em
+            // 2,45–2,69 s. O trote cobre os 11 m em ~2,5 s, a corrida sobra.
+            const t = time - 1.5 - delay;
             let x = 11.4 - 12 * t;
             // Aceleração na encosta, depois de sair da área percorrível.
             x -= 0.8 * Math.max(0, -7 - x) ** 2;
@@ -89,7 +89,7 @@ function rockfall(world) {
             }
         }
         // Uma queda termina antes de um corredor alcançar o aviso seguinte.
-        if (time >= 2.8) {
+        if (time >= 3.55) {
             strip.visible = false;
             flash.intensity = 0;
             time = 0;

@@ -1,9 +1,9 @@
 /** Pátio da fortaleza. Três fogueiras independentes, em qualquer ordem. */
 import * as THREE from 'three';
-import { ChapterWorld, own, makePage, addAmbient, addFire, halo, lightShaft } from './world.js?v=36';
-import { Batch, trs, block, turned, arch, column, addBrazier, TAU } from './build.js?v=35';
-import { makeDarkRider, GoblinAI } from './actors.js?v=35';
-import { highlands } from './ch-shire.js?v=36';
+import { ChapterWorld, own, makePage, addAmbient, addFire, halo, lightShaft } from './world.js?v=40';
+import { Batch, trs, block, turned, arch, column, addBrazier, TAU } from './build.js?v=40';
+import { makeDarkRider, GoblinAI } from './actors.js?v=40';
+import { highlands } from './ch-shire.js?v=40';
 
 /** Torres circulares com ameias perdidas e cintas de alvenaria. */
 function tower(batch, x, z, h, seed) {

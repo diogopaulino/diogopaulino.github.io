@@ -16,9 +16,9 @@
  */
 
 import * as THREE from 'three';
-import { PLAYER, CAMERA } from './config.js?v=36';
+import { PLAYER, CAMERA } from './config.js?v=40';
 import { clamp, damp } from '../../shared/gfx/core.js';
-import { makeBearer, makeHuman, turnTo } from './actors.js?v=35';
+import { makeBearer, turnTo } from './actors.js?v=40';
 
 // Duração, instante de contato e alcance em metros. Um toque antecipa
 // o próximo corte durante os últimos 180 ms. Segurar mantém a sequência.
@@ -34,8 +34,7 @@ const LAND_TIME = 0.2;
 
 export class Player {
     constructor(scene) {
-        this.bearer = this.hero = makeBearer(2);
-        this.guard = false;
+        this.hero = makeBearer(2);
         this.root = this.hero.object;
         scene.add(this.root);
 
@@ -89,20 +88,6 @@ export class Player {
         this.armed = key;
         for (const s of ['handR', 'back', 'hipR']) this.hero.detach(s);
         await this.hero.equip({ [drawn ? 'handR' : 'back']: 'sword', ...(lantern ? { hipR: 'lantern' } : {}) });
-    }
-
-    // Reaproveita os dois modelos. Só o guarda já existente joga o prólogo.
-    setGuard(guard) {
-        if (guard === this.guard) return;
-        this.guard = guard;
-        this.root.visible = false;
-        const scene = this.root.parent;
-        this.root.removeFromParent();
-        if (guard) this.soldier ??= makeHuman(0, 2);
-        this.hero = guard ? this.soldier : this.bearer;
-        this.root = this.hero.object;
-        scene.add(this.root);
-        this.armed = null;
     }
 
     spawn(x, z, yaw, heightAt) {

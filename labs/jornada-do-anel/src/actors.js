@@ -277,12 +277,12 @@ export class Rider {
         // velocidades casadas com as andaduras do cavalo (o casco não patina)
         this.speed = clamp(horse.gaits?.trot?.speed ?? 3.6, 2.8, 4.2);
         // galope contido (passada encurtada pelo kit: √(v/v_nat) ≥ 0,45, casco não patina)
-        this.chaseSpeed = clamp((horse.gaits?.run?.speed ?? 7.4) * 0.74, 5, 5.8);
+        this.chaseSpeed = clamp((horse.gaits?.run?.speed ?? 7.4) * 0.66, 4.6, 5.2);
         /** s sem contato durante a perseguição · último ponto onde viu o portador */
         this.lostT = 0;
         this.lastX = x;
         this.lastZ = z;
-        this.vision = 16;
+        this.vision = 12;
         this.fov = 0.62;
         this.alive = true;
         this.catchR = 1.35;
@@ -426,6 +426,9 @@ export function makeBlackHorse(detail = 1, seed = 1) {
 /* Goblins                                                              */
 /* ------------------------------------------------------------------ */
 
+/** Duração do golpe (s). O contato vem aos 46 %: 0,46 s para ver e esquivar. */
+const SWING = 1;
+
 export class GoblinAI {
     constructor(hero, x, z, { hp = 2, speed = 3.2, big = false, heightAt } = {}) {
         this.hero = hero;
@@ -517,23 +520,25 @@ export class GoblinAI {
             if (this.t >= 0.45) this.mode = 'chase';
         } else if (this.mode === 'attack') {
             st.mode = 'attack';
-            st.phase = Math.min(1, this.t / 0.7);
+            st.phase = Math.min(1, this.t / SWING);
             this.yaw = turnTo(this.yaw, Math.atan2(dx, dz), Math.min(1, dt * 6));
-            if (!this.struck && this.t >= 0.32) {
+            if (!this.struck && this.t >= SWING * 0.46) {
                 this.struck = true;
                 if (dist < this.hitR + 0.35) event = 'hit';
             }
-            if (this.t >= 0.7) {
+            if (this.t >= SWING) {
                 this.mode = 'recover';
                 this.t = 0;
             }
         } else if (this.mode === 'recover') {
             st.mode = 'idle';
-            if (this.t >= 0.75) this.mode = 'chase';
+            if (this.t >= 1.1) this.mode = 'chase';
         } else if (awake) {
             this.mode = 'chase';
             this.yaw = turnTo(this.yaw, Math.atan2(dx, dz), Math.min(1, dt * 7));
-            if (dist < this.hitR) {
+            if (dist < this.hitR && world.goblins?.some((g) => g !== this && g.alive && g.mode === 'attack')) {
+                st.mode = 'idle'; // um golpe por vez: o grupo cerca, mas espera a vez
+            } else if (dist < this.hitR) {
                 this.mode = 'attack';
                 this.t = 0;
                 this.struck = false;

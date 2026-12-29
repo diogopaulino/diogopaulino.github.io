@@ -1,8 +1,8 @@
 /** Uma corrida pelas ruas molhadas. Cada carroça fecha só metade da rua. */
 import * as THREE from 'three';
-import { Batch, trs, block } from './build.js?v=35';
-import { ChapterWorld, own, makePage, addFire, halo } from './world.js?v=36';
-import { makeBlackHorse, makeDarkRider, mount, Rider } from './actors.js?v=35';
+import { Batch, trs, block } from './build.js?v=40';
+import { ChapterWorld, own, makePage, addFire, halo } from './world.js?v=40';
+import { makeBlackHorse, makeDarkRider, mount, Rider } from './actors.js?v=40';
 
 export function buildTown(ctx) {
     const w = new ChapterWorld(ctx);
