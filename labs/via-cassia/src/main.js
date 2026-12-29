@@ -230,8 +230,10 @@ async function inicia() {
             if (Math.hypot(dev.axes[2], dev.axes[3]) > 0.15) camera.gira(dev.axes[2] * dt * 2.2, dev.axes[3] * dt * 1.4);
         }
         const forca = Math.min(1, Math.hypot(ix, iy));
+        const guiando = forca > 0.12;
+        camera.guia(guiando, guiando ? Math.abs(ix) / Math.hypot(ix, iy) : 0);
         let quer = p.r;
-        if (forca > 0.12) {
+        if (guiando) {
             if (jogo.parada >= 0 && jogo.espera > LAPSO) esconde();
             jogo.livre = true;
             quer = camera.frente + Math.atan2(ix, iy);
@@ -244,7 +246,7 @@ async function inicia() {
             jogo.livre = false;
         } else p.alvo = 0;
         const dif = Math.atan2(Math.sin(quer - p.r), Math.cos(quer - p.r));
-        const giro = clamp(dif, -2.6 * dt, 2.6 * dt) * (forca > 0.12 ? 1.5 : 1);
+        const giro = clamp(dif, -2.6 * dt, 2.6 * dt) * (guiando ? 1.5 : 1);
         p.r += Math.abs(giro) > Math.abs(dif) ? dif : giro;
         p.vel = damp(p.vel, p.alvo * (1 - 0.6 * smoothstep(0.6, 2, Math.abs(dif))), 3.2, dt);
         let x = p.x + Math.sin(p.r) * p.vel * dt;

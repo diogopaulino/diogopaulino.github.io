@@ -23,7 +23,7 @@ const PLANOS = [
 
 export function criaCamera(stage, canvas) {
     const cam = stage.camera;
-    const s = { modo: 'seguir', yaw: 0.34, pitch: 0.10, dist: 4.3, distA: 4.3, parado: 9, plano: 0, t: 0, corte: true, fov: 42, reto: 0 };
+    const s = { segue: 2.4, modo: 'seguir', yaw: 0.34, pitch: 0.10, dist: 4.3, distA: 4.3, parado: 9, plano: 0, t: 0, corte: true, fov: 42, reto: 0 };
     const alvo = new THREE.Vector3();
     const pos = new THREE.Vector3();
     const foco = new THREE.Vector3();
@@ -71,6 +71,16 @@ export function criaCamera(stage, canvas) {
             s.corte = modo === 'cinema';
             api.aoTrocar?.(modo);
         },
+        /**
+         * Controle livre: o rumo sai do ângulo da câmera, então ela não pode perseguir as costas de Aulo
+         * no ritmo normal, ou o giro se realimenta. `lateral` 0 mantém o ângulo; 1 persegue devagar.
+         */
+        guia(ativo, lateral = 0) {
+            s.segue = ativo ? 0.4 * lateral : 2.4;
+            if (!ativo) return;
+            s.parado = 0;
+            if (s.modo === 'cinema') api.define('seguir');
+        },
         gira(dx, dy) { mexe(); s.yaw -= dx; s.pitch = clamp(s.pitch + dy, -0.28, 1.15); },
         proximoPlano() { s.plano = (s.plano + 1) % PLANOS.length; s.t = 0; s.corte = true; },
         atualiza(dt, aulo, vel) {
@@ -101,7 +111,7 @@ export function criaCamera(stage, canvas) {
                     s.yaw = damp(s.yaw, Math.sin(p.z * 0.02) * 0.42, 0.5, dt);
                     s.pitch = damp(s.pitch, 0.10, 0.5, dt);
                 }
-                s.reto = damp(s.reto, Math.atan2(Math.sin(aulo.rotation.y - s.reto), Math.cos(aulo.rotation.y - s.reto)) + s.reto, 2.4, dt);
+                s.reto = damp(s.reto, Math.atan2(Math.sin(aulo.rotation.y - s.reto), Math.cos(aulo.rotation.y - s.reto)) + s.reto, s.segue, dt);
                 s.distA = damp(s.distA, s.dist, 7, dt);
                 const a = s.reto + Math.PI + s.yaw;
                 const d = s.distA * (estreito ? 1.22 : 1);
