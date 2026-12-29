@@ -4,7 +4,7 @@ import { icon } from './art.js';
 import { audio, haptic, speech } from './audio.js';
 import { calm, pulse } from './fx.js';
 import { addXp, normalizeAnswer, recordWordResult, shuffleArray } from './progress.js';
-import { foreign, shown } from './lesson.js';
+import { foreign, glue, shown } from './lesson.js';
 
 /*
  * História em treze capítulos: o prólogo e quatro por nível. Cada capítulo é uma lista de batidas tocadas em ordem:
@@ -388,7 +388,7 @@ export async function startStory({ lang, step, finish }) {
         }
         const turn = script.turns[at];
         // Em francês, a pontuação solta fica com a palavra anterior.
-        const words = turn.answer.text.replace(/ ([!?:;»])/g, '\u00a0$1').split(' ');
+        const words = glue(turn.answer.text).split(' ');
         me.answer = turn.answer.text;
         // A segunda rodada pede produção: montar a frase. Depois do
         // Básico, a terceira também.

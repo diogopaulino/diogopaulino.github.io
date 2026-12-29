@@ -1,6 +1,7 @@
 import { ACCENTS, CHAPTERS, LANGUAGES, course, openCourse, setAccent } from './lessons.js';
 import { UNITS, wordTotal } from './course.js';
-import { art, icon, mascot, place, poke } from './art.js';
+import { art, icon, place } from './art.js';
+import { flash, mascot, poke, seat } from './toco.js';
 import { audio, mic, speech } from './audio.js';
 import { calm, clearFx, countUp } from './fx.js';
 import {
@@ -19,6 +20,7 @@ const mark = (code) => LANGUAGES[code].mark || code;
 let lang = null;
 let screen = 'home';
 const hero = $('hero');
+const heroToco = seat($('hero-toco').firstElementChild, 'idle', 'show');
 
 /* ---------- Navegação ---------- */
 
@@ -165,7 +167,7 @@ CITIES.forEach(({ code, accent }) => {
 });
 
 const levelButtons = (current) => Object.entries(PROFILES).map(([id, { name, text, mood }]) => `
-    <button type="button" class="key level" data-level="${id}" aria-pressed="${id === current}">${mascot(mood)}<span><b>${name}</b><small>${text}</small></span></button>`).join('');
+    <button type="button" class="key level" data-level="${id}" aria-pressed="${id === current}"><span class="face-of">${mascot(mood)}</span><span><b>${name}</b><small>${text}</small></span></button>`).join('');
 
 levels.innerHTML = `${levelButtons()}<button type="button" class="probe-link" data-level="test" aria-pressed="false">${icon('target', 20)}<span>Não sei: fazer um teste rápido</span></button>`;
 levels.addEventListener('click', (ev) => {
@@ -233,8 +235,6 @@ function showCity(name) {
     const old = hero.querySelector('.mark');
     if (!old) {
         hero.innerHTML = scene('train', name, true);
-        hero.insertAdjacentHTML('afterend', '<span class="hero-say" aria-hidden="true"></span>');
-        hero.querySelector('.world').insertAdjacentHTML('beforeend', '<image class="hero-toco" href="assets/toco/happy.webp" x="118" y="206" width="156" height="156"/>');
         hero.querySelectorAll('.layer').forEach((el) => el.style.setProperty('--d', el.dataset.depth));
         return;
     }
@@ -251,22 +251,20 @@ let pokes = 0;
 let quiet;
 
 function greet(text, mood) {
-    const toco = hero.querySelector('.hero-toco');
-    const bubble = hero.nextElementSibling;
-    const [frame, spot] = [hero.parentElement, toco].map((el) => el.getBoundingClientRect());
-    bubble.style.left = `${spot.left + spot.width / 2 - frame.left}px`;
-    bubble.style.top = `${spot.top - frame.top}px`;
-    toco.setAttribute('href', `assets/toco/${mood}.webp`);
+    const bubble = $('hero-say');
     bubble.textContent = text;
     bubble.classList.add('on');
     clearTimeout(quiet);
-    quiet = setTimeout(() => {
-        bubble.classList.remove('on');
-        toco.setAttribute('href', 'assets/toco/happy.webp');
-    }, 2200);
-    if (calm()) return;
-    toco.animate([{ transform: 'none' }, { transform: 'scale(1.1, .86)' }, { transform: 'translateY(-22px) rotate(-6deg) scale(.97, 1.05)' }, { transform: 'scale(1.05, .95)' }, { transform: 'none' }], { duration: 620, easing: 'ease-out' });
+    quiet = setTimeout(() => bubble.classList.remove('on'), 2200);
+    flash(heroToco, mood, 2.2);
 }
+
+$('hero-toco').addEventListener('click', () => {
+    const { code } = HELLOS[++pokes % HELLOS.length];
+    audio.pop(pokes % 6);
+    greet(LANGUAGES[code].hello, HUMORS[pokes % HUMORS.length]);
+    if (audio.enabled) speech.speak(LANGUAGES[code].hello, LANGUAGES[code].voice);
+});
 
 hero.addEventListener('pointermove', (ev) => {
     if (calm() || ev.pointerType !== 'mouse') return;
@@ -276,13 +274,6 @@ hero.addEventListener('pointermove', (ev) => {
 }, { passive: true });
 
 hero.addEventListener('click', (ev) => {
-    if (ev.target.closest('.hero-toco')) {
-        const { code } = HELLOS[++pokes % HELLOS.length];
-        audio.pop(pokes % 6);
-        greet(LANGUAGES[code].hello, HUMORS[pokes % HUMORS.length]);
-        if (audio.enabled) speech.speak(LANGUAGES[code].hello, LANGUAGES[code].voice);
-        return;
-    }
     if (!ev.target.closest('.key-item')) return;
     audio.pop(3);
     if (choice.code && isStarted(choice.code)) $('practice-again').click();
@@ -570,7 +561,8 @@ function stepRow(step, current) {
     btn.classList.toggle('shut', !step.open);
     const mark = step.done ? 'check' : !step.open ? 'lock' : STEP_ICON[step.kind] || 'star';
     const text = step.kind === 'lesson' ? step.items.map(shown).join(', ') : step.kind === 'burst' ? '45 segundos contra o relógio' : step.skips ? 'Já sabe? Passe e pule as aulas' : testText(TESTS.test);
-    btn.innerHTML = `<span class="step-mark">${icon(mark, 26)}</span><span class="step-text"><strong>${step.title}</strong><small></small></span>${current ? '<em>Começar</em>' : step.kind === 'lesson' && step.done ? memoryPips(step) : ''}`;
+    btn.innerHTML = `<span class="step-mark">${current ? '' : icon(mark, 26)}</span><span class="step-text"><strong>${step.title}</strong><small></small></span>${current ? '<em>Começar</em>' : step.kind === 'lesson' && step.done ? memoryPips(step) : ''}`;
+    if (current) seat(btn.querySelector('.step-mark'), 'idle', 'show');
     const small = btn.querySelector('small');
     small.textContent = text;
     if (step.kind === 'lesson') small.lang = LANGUAGES[lang].voice;
@@ -656,7 +648,7 @@ function finish(result) {
     const root = $('result');
     root.innerHTML = `
         <div class="result-card">
-            ${kind === 'story' ? `<div class="result-scene">${scene(CHAPTERS[step.chapter].scene, mark(lang), true)}</div>` : `<div class="result-toco">${mascot(won ? 'happy' : 'sad')}</div>`}
+            ${kind === 'story' ? `<div class="result-scene">${scene(CHAPTERS[step.chapter].scene, mark(lang), true)}</div>` : '<div class="result-toco"></div>'}
             <h2>${result.perfect ? 'Sem nenhum erro!' : title}</h2>
             <p>${result.hook || (kind === 'lesson' && won && !result.news ? 'Voltar depois de um tempo é o que faz a palavra ficar.' : text)}${won && ['lesson', 'review'].includes(kind) && nextReview(lang) ? ` Próxima revisão em ${waitText(nextReview(lang))}.` : ''}</p>
             <div class="tiles">${tiles.join('')}</div>
@@ -669,6 +661,8 @@ function finish(result) {
                 <button type="button" class="btn ghost" id="continue">Voltar à trilha</button>
             </div>
         </div>`;
+    const cheer = root.querySelector('.result-toco');
+    if (cheer) seat(cheer, won ? 'cheer' : 'sad');
     root.querySelector('.words').append(...result.words.map(({ lesson, missed }) => (lesson.phrase ? phraseRow({ text: lesson.sentence, pt: lesson.translation }) : wordRow(lesson, missed))));
     root.querySelector('.phrases').append(...(result.phrases || []).map(phraseRow));
     const again = $('again');
@@ -755,7 +749,7 @@ syncSound();
 
 /* ---------- Sair no meio ---------- */
 
-leave.querySelector('.modal-toco').innerHTML = mascot('sad');
+seat(leave.querySelector('.modal-toco'), 'sad');
 document.querySelectorAll('.quit').forEach((btn) => {
     btn.innerHTML = icon('close');
     btn.addEventListener('click', () => {
@@ -776,13 +770,13 @@ document.addEventListener('keydown', (ev) => {
     else if (screen === 'trail') openHome();
 });
 
-// Aba oculta: a voz para (não fala sozinha em segundo plano).
 // Fora da entrada, tocar no Toco também faz ele reagir.
 document.addEventListener('click', (ev) => {
     const toco = ev.target.closest('.stage-toco .toco, .result-toco .toco, .modal-toco .toco');
     if (toco) poke(toco);
 });
 
+// Aba oculta: a voz para (não fala sozinha em segundo plano).
 document.addEventListener('visibilitychange', () => { if (document.hidden) { speech.stop(); audio.hush(); } });
 
 document.addEventListener('click', () => {

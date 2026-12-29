@@ -1,6 +1,7 @@
 import { LANGUAGES, course } from './lessons.js';
 import { bare } from './course.js';
-import { art, icon, mascot, preload, setMood } from './art.js';
+import { art, icon, preload } from './art.js';
+import { seat, setMood } from './toco.js';
 import { portrait } from './scenes.js';
 import { audio, haptic, mic, speech } from './audio.js';
 import { calm, clearFx, fly, pulse } from './fx.js';
@@ -56,9 +57,12 @@ function make(tag, cls, text) {
 }
 
 /** Texto no idioma estudado, marcado para a voz e o leitor de tela. */
+/** Em francês a pontuação vem com espaço antes: não pode cair sozinha na linha de baixo. */
+export const glue = (text) => text.replace(/ ([!?:;»])/g, '\u00a0$1');
+
 export function foreign(text, lang) {
     const el = make('span', 'foreign');
-    const word = make('span', 'foreign-text', text);
+    const word = make('span', 'foreign-text', glue(text));
     word.lang = LANGUAGES[lang].voice;
     el.append(word);
     return el;
@@ -87,7 +91,7 @@ export function startLesson({ lang, step = null, mode = 'lesson', finish }) {
     };
     $('hearts').dataset.n = hearts;
     if (step?.unit) root.dataset.tone = step.unit.index % 6; else delete root.dataset.tone;
-    stage.querySelector('.stage-toco').innerHTML = mascot('idle', true);
+    seat(stage.querySelector('.stage-toco'), 'idle');
     preload(queue.map((q) => q.lesson.art));
     nextExercise();
 }
@@ -346,7 +350,7 @@ function promptPicture(lesson, text) {
 
 /** A frase com a palavra da vez destacada, ou com uma lacuna no lugar dela. */
 function phraseLine(lesson, { gap = false } = {}) {
-    const [before, after] = lesson.fill.split('___');
+    const [before, after] = glue(lesson.fill).split('___');
     const phrase = make('strong', 'phrase');
     phrase.lang = LANGUAGES[session.lang].voice;
     phrase.append(before, gap ? make('span', 'blank') : make('mark', '', lesson.fillAnswer), after);
@@ -562,7 +566,7 @@ const RENDER = {
         choices(withDistractors(lesson, 'translation').map((l) => ({ value: l.translation, means: shown(l) })), lesson.translation);
     },
     understand(lesson) {
-        const phrase = make('strong', 'phrase', lesson.sentence);
+        const phrase = make('strong', 'phrase', glue(lesson.sentence));
         phrase.lang = LANGUAGES[session.lang].voice;
         $('prompt').append(phrase);
         choices(withDistractors(lesson, 'sentenceTranslation', { n: 2 }).map((l) => ({ value: l.sentenceTranslation })), lesson.sentenceTranslation);
@@ -704,7 +708,7 @@ function renderPairs(target) {
 function renderSpeak(lesson) {
     const { exercise } = session;
     const { voice } = LANGUAGES[session.lang];
-    const phrase = make('strong', 'phrase', lesson.sentence);
+    const phrase = make('strong', 'phrase', glue(lesson.sentence));
     phrase.lang = voice;
     $('prompt').append(phrase);
     $('prompt').append(make('span', 'meaning', lesson.sentenceTranslation));

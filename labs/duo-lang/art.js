@@ -1,9 +1,7 @@
 /*
  * Imagens do lab. As palavras usam o Fluent Emoji 3D (Microsoft, MIT), com o código do emoji
- * no nome do arquivo; as cidades são renders próprios e o mascote, o pássaro Toco, sai de tools/toco.py.
+ * no nome do arquivo; as cidades são renders próprios (tools/). O mascote fica em toco.js.
  */
-import { audio } from './audio.js';
-
 const source = (name) => `assets/words/${name}.webp`;
 
 export const art = (name, cls = '') => `<img class="art ${cls}" src="${source(name)}" width="88" height="88" alt="" draggable="false">`;
@@ -42,32 +40,3 @@ const UI = {
 export const icon = (name, size = 22) => `<svg class="ui" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${UI[name]}</svg>`;
 
 export const place = (code) => `<img class="place" src="assets/city/${code}.webp" width="280" height="280" alt="" decoding="async" draggable="false">`;
-
-/** Toco: um render por humor, empilhados; o CSS mostra o de data-mood. */
-const MOODS = ['idle', 'blink', 'happy', 'think', 'sad', 'cool'];
-export const mascot = (mood = 'idle', all = false) => `<span class="toco" data-mood="${mood}" aria-hidden="true">${(all ? MOODS : [mood]).map((m) => `<img class="toco-${m}" src="assets/toco/${m}.webp" width="512" height="512" alt="" draggable="false">`).join('')}</span>`;
-
-/** Toque no Toco: um pulo e um humor de surpresa; depois ele volta ao que estava fazendo. */
-let poked = 0;
-export function poke(el) {
-    const { mood } = el.dataset;
-    const next = ['happy', 'cool', 'think'].filter((m) => m !== mood)[poked++ % 2];
-    audio.pop(poked % 6);
-    el.classList.remove('hop', 'shiver');
-    void el.getBoundingClientRect();
-    el.classList.add('hop');
-    if (!el.querySelector(`.toco-${next}`)) return;
-    el.dataset.mood = next;
-    setTimeout(() => { if (el.dataset.mood === next) el.dataset.mood = mood; }, 1100);
-}
-
-export function setMood(root, mood) {
-    root?.querySelectorAll('.toco').forEach((el) => {
-        el.dataset.mood = mood;
-        el.classList.remove('hop', 'shiver');
-        if (mood === 'happy' || mood === 'sad') {
-            void el.getBoundingClientRect();
-            el.classList.add(mood === 'sad' ? 'shiver' : 'hop');
-        }
-    });
-}
