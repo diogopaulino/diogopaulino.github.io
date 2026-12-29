@@ -44,6 +44,11 @@ for (const path of ['/', '/labs/', ...paths]) {
     check(meta['og:url'] === base + path, 'og:url');
     check(meta.author === 'Diogo Paulino' && title?.includes('Diogo Paulino'), 'autoria');
     check(meta.viewport?.includes('viewport-fit=cover'), 'viewport');
+    if (path === '/labs/') {
+        const image = '/labs/previews/capa.jpg';
+        check(meta['og:image'] === base + image && (await stat(file(image.slice(1)))).size, 'imagem social');
+        check(meta['og:image:alt'] && meta['og:image:alt'] === meta['twitter:image:alt'], 'texto alternativo');
+    }
     if (paths.includes(path)) {
         const slug = path.split('/')[2];
         const image = '/labs/previews/full/' + slug + '.jpg';
