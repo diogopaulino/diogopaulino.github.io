@@ -2,8 +2,8 @@ import { BEAT, createScenes } from './acoes.js?v=1';
 import { bowls, dishes, endings, glasses, hands, moodFace, moods, portrait, rows, scholar, thermometer } from './telas.js?v=1';
 import { configureAlerts } from './avisos.js';
 import { HOUR_MS, WAKE, SLEEP, awakeTime, careDeadline, checkHealth, moveCareClock } from './ritmo.js';
-import { pressKey, releaseKey } from './carcaca.js?v=4';
-import { prepareRotation, rotateShell } from './giro.js?v=5';
+import { pressKey, releaseKey } from './carcaca.js?v=5';
+import { prepareRotation, refreshScreen, rotateShell } from './giro.js?v=6';
 
 (() => {
   'use strict';
@@ -423,14 +423,17 @@ import { prepareRotation, rotateShell } from './giro.js?v=5';
   let frame = 0;
   // Cada célula começa e termina em um ponto inteiro da tela, com vão
   // constante. Assim a matriz fica nítida em qualquer densidade de pixels.
-  let columns, lines, gap;
+  let columns, lines, gap, unit;
   function fitMatrix(width, height) {
     canvas.width = width;
     canvas.height = height;
     const edges = (count, size) => Array.from({ length: count + 1 }, (_, i) => Math.round(i * size / count));
-    columns = edges(GRID_W, width);
-    lines = edges(GRID_H, height);
-    gap = Math.max(1, Math.round(width / GRID_W * 0.13));
+    // O canvas vai até a borda da área clara para a sombra das células caber.
+    // A grade ocupa 326,41 × 268,02 dos 335,89 × 277,55 pontos dele.
+    columns = edges(GRID_W, width * 326.41 / 335.89);
+    lines = edges(GRID_H, height * 268.02 / 277.55);
+    unit = width / 335.89;
+    gap = Math.max(1, Math.round(columns[GRID_W] / GRID_W * 0.13));
   }
   fitMatrix(canvas.width, canvas.height);
   let audioContext = null;
@@ -567,14 +570,21 @@ import { prepareRotation, rotateShell } from './giro.js?v=5';
 
   function updateIconSelection(activeId = null) {
     // As duas setas da base acendem com um símbolo escolhido e nos menus. Nas
-    // páginas de estado e nas mãos do jogo, as fotos não têm ícone nem seta.
-    const bare = ['stats', 'rps'].includes(uiMode);
+    // fotos, o taco e a bola ficam acesos do começo ao fim do jogo, e as páginas
+    // de estado não têm ícone nem seta.
+    const bare = uiMode === 'stats';
     const chosen = bare ? null : currentIcon();
     lcd.classList.toggle('browsing', ['food', 'switch'].includes(uiMode) || !!chosen);
     for (const id of ALL_ICONS) {
       iconElements[id].classList.toggle('selected', id === chosen);
       iconElements[id].classList.toggle('active', !bare && id === activeId);
     }
+  }
+
+  function clearSelection() {
+    selectedSide = null;
+    selectedIndex = -1;
+    updateIconSelection();
   }
 
   function currentIcon() {
@@ -595,7 +605,7 @@ import { prepareRotation, rotateShell } from './giro.js?v=5';
     const marks = frames.map(([ms]) => end += ms);
     animation = { type, startedAt: performance.now(), duration: end, frames, marks, onDone, next, icon };
     uiMode = 'animation';
-    updateIconSelection(type === 'duel' ? null : icon);
+    updateIconSelection(icon);
   }
 
   function finishAnimation() {
@@ -723,9 +733,7 @@ import { prepareRotation, rotateShell } from './giro.js?v=5';
       uiMode = 'idle';
       rps = null;
       animation = null;
-      selectedSide = null;
-      selectedIndex = -1;
-      updateIconSelection();
+      clearSelection();
     }
     if (elapsed >= 3 && state.alive && !state.ending) {
       welcomeBack = { hours: elapsed, until: Date.now() + 9000 };
@@ -939,9 +947,11 @@ import { prepareRotation, rotateShell } from './giro.js?v=5';
     audioUnlocked = true;
     ensureAudio();
     if (animation) {
-      // Atalho do site. No brinquedo a cena vai até o fim.
-      if (code === 'ESC') finishAnimation();
-      return;
+      // Atalhos do site: ESC encerra a cena e as setas já fazem a próxima
+      // escolha. O nascimento só é interrompido por ESC.
+      const arrow = (code === 'LEFT' || code === 'RIGHT') && animation.type !== 'hatch';
+      if (code === 'ESC' || arrow) finishAnimation();
+      if (!arrow) return;
     }
     catchUp();
     if (state.ending || !state.alive) {
@@ -986,11 +996,11 @@ import { prepareRotation, rotateShell } from './giro.js?v=5';
     }
 
     if (uiMode === 'clock') {
-      if (code === 'CLOCK' || code === 'ESC' || code === 'ENTER') {
-        uiMode = 'idle';
+      uiMode = 'idle';
+      if (code !== 'LEFT' && code !== 'RIGHT') {
         sound.cancel();
+        return;
       }
-      return;
     }
 
     if (uiMode === 'stats') {
@@ -1053,16 +1063,12 @@ import { prepareRotation, rotateShell } from './giro.js?v=5';
     if (code === 'CLOCK') {
       uiMode = 'clock';
       clockShownAt = performance.now();
-      selectedSide = null;
-      selectedIndex = -1;
-      updateIconSelection();
+      clearSelection();
       sound.enter();
       return;
     }
     if (code === 'ESC') {
-      selectedSide = null;
-      selectedIndex = -1;
-      updateIconSelection();
+      clearSelection();
       sound.cancel();
       return;
     }
@@ -1084,7 +1090,6 @@ import { prepareRotation, rotateShell } from './giro.js?v=5';
   }
 
   const heldButtons = new Set();
-  const consumedButtons = new Set();
   let soundComboTimer = null;
   let clockComboTimer = null;
   let clockRepeatTimer = null;
@@ -1096,7 +1101,6 @@ import { prepareRotation, rotateShell } from './giro.js?v=5';
   // Um toque avança uma unidade. Segurar evita até 59 toques nos minutos.
   function repeatClock() {
     if (uiMode !== 'clock_set' || !heldButtons.has('LEFT') || heldButtons.size !== 1 || controlsBlocked()) return;
-    consumedButtons.add('LEFT');
     handleButton('LEFT');
     refreshDisplay();
     clockRepeatTimer = setTimeout(repeatClock, 130);
@@ -1112,6 +1116,10 @@ import { prepareRotation, rotateShell } from './giro.js?v=5';
     heldButtons.add(code);
     try { navigator.vibrate?.(8); } catch { /* vibração indisponível */ }
 
+    // Como no brinquedo, a tecla responde ao fechar o contato, não ao soltar.
+    handleButton(code);
+    refreshDisplay();
+
     clearTimeout(clockRepeatTimer);
     if (code === 'LEFT' && uiMode === 'clock_set' && heldButtons.size === 1) {
       clockRepeatTimer = setTimeout(repeatClock, 470);
@@ -1120,9 +1128,9 @@ import { prepareRotation, rotateShell } from './giro.js?v=5';
     if (heldButtons.has('LEFT') && heldButtons.has('RIGHT') && !soundComboTimer) {
       soundComboTimer = setTimeout(() => {
         if (controlsBlocked()) return;
-        consumedButtons.add('LEFT');
-        consumedButtons.add('RIGHT');
+        clearSelection();
         toggleSound();
+        refreshDisplay();
       }, 3000);
     }
 
@@ -1133,19 +1141,17 @@ import { prepareRotation, rotateShell } from './giro.js?v=5';
         clockHour = now.getHours();
         clockMinute = now.getMinutes();
         openClock();
-        selectedSide = null;
-        selectedIndex = -1;
-        updateIconSelection();
-        consumedButtons.add('ESC');
-        consumedButtons.add('ENTER');
+        clearSelection();
         sound.enter();
         refreshDisplay();
       }, 420);
     }
   }
 
-  function releaseButton(code, cancelled = false) {
+  function releaseButton(code) {
     if (!heldButtons.has(code)) return;
+    // No iPhone, só o fim do toque libera o áudio.
+    ensureAudio();
     buttons.get(code).classList.remove('pressed');
     releaseKey(code);
     sound.release();
@@ -1160,20 +1166,10 @@ import { prepareRotation, rotateShell } from './giro.js?v=5';
       clearTimeout(clockComboTimer);
       clockComboTimer = null;
     }
-
-    if (consumedButtons.has(code)) {
-      consumedButtons.delete(code);
-      return;
-    }
-    if (!cancelled && !controlsBlocked()) {
-      handleButton(code);
-      // Resposta imediata no LCD (o quadro de 1 s deixaria o toque “atrasado”).
-      refreshDisplay();
-    }
   }
 
-  // O último contato executa o toque. Cancelar um contato não pode soltar
-  // outro dedo nem disparar um comando quando o usuário mudou de janela.
+  // O primeiro contato aperta a tecla e o último solta. Cancelar um contato
+  // não pode soltar outro dedo.
   const buttons = new Map();
   const sources = new Map();
   function own(code, source) {
@@ -1182,35 +1178,43 @@ import { prepareRotation, rotateShell } from './giro.js?v=5';
     sources.set(source, code);
     if (!heldButtons.has(code)) pressButton(code);
   }
-  function free(source, cancelled = false) {
+  function free(source) {
     const code = sources.get(source);
     if (!code) return;
     sources.delete(source);
     for (const value of sources.values()) if (value === code) return;
-    releaseButton(code, cancelled);
+    releaseButton(code);
   }
   function cancelAll() {
     sources.clear();
-    for (const code of heldButtons) releaseButton(code, true);
+    for (const code of heldButtons) releaseButton(code);
   }
   document.querySelectorAll('[data-btn]').forEach(element => {
     const code = element.dataset.btn;
+    let touchedAt = -Infinity;
     buttons.set(code, element);
     element.addEventListener('pointerdown', event => {
       if (event.button !== 0) return;
       event.preventDefault();
+      touchedAt = event.timeStamp;
+      // Um gesto do sistema pode engolir o fim de um toque e deixar a tecla
+      // presa. Se este é o único dedo na tela, os anteriores já saíram.
+      if (event.isPrimary) {
+        for (const source of [...sources.keys()]) if (typeof source === 'number') free(source);
+      }
       try { element.setPointerCapture(event.pointerId); } catch { /* gesto já encerrado */ }
       own(code, event.pointerId);
     });
     element.addEventListener('pointerup', event => free(event.pointerId));
     for (const type of ['pointercancel', 'lostpointercapture']) {
-      element.addEventListener(type, event => free(event.pointerId, true));
+      element.addEventListener(type, event => free(event.pointerId));
     }
     element.addEventListener('pointerleave', event => {
-      if (!element.hasPointerCapture(event.pointerId)) free(event.pointerId, true);
+      if (!element.hasPointerCapture(event.pointerId)) free(event.pointerId);
     });
     element.addEventListener('click', event => {
-      if (event.detail === 0 && !heldButtons.has(code) && !controlsBlocked()) {
+      // Clique sem toque: teclado e leitor de tela.
+      if (event.detail === 0 && event.timeStamp - touchedAt > 700 && !heldButtons.has(code) && !controlsBlocked()) {
         pressKey(code);
         releaseKey(code);
         handleButton(code);
@@ -1234,7 +1238,7 @@ import { prepareRotation, rotateShell } from './giro.js?v=5';
     const source = event.code || shortcuts[event.key];
     if (!sources.has(source)) return;
     event.preventDefault();
-    free(source, event.ctrlKey || event.metaKey || event.altKey);
+    free(source);
   });
   window.addEventListener('blur', cancelAll);
   window.addEventListener('pagehide', cancelAll);
@@ -1764,6 +1768,7 @@ import { prepareRotation, rotateShell } from './giro.js?v=5';
   function render(timestamp, advance) {
     // Atualizar o LCD após uma tecla não deve acelerar o passo do Dino.
     if (advance) frame += 1;
+    refreshScreen();
     if (animation && timestamp - animation.startedAt >= animation.duration) finishAnimation();
     updateGuide();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -1791,8 +1796,6 @@ import { prepareRotation, rotateShell } from './giro.js?v=5';
     if (animation) {
       const elapsed = timestamp - animation.startedAt;
       const step = animation.marks.findIndex(end => elapsed < end);
-      // O taco só acende na reação, depois das duas mãos.
-      if (animation.type === 'duel') iconElements.play.classList.toggle('active', step > 1);
       animation.frames.at(step)[1]();
       return;
     }
@@ -1840,13 +1843,25 @@ import { prepareRotation, rotateShell } from './giro.js?v=5';
     }
     displayTimer = setTimeout(tickDisplay, delay);
   }
-  function refreshDisplay() {
-    render(performance.now(), false);
+  // Sombra do cristal líquido no fundo do visor. Fica no canvas porque o filtro
+  // CSS saía irregular no Safari. O desenho passa fora da área e só a sombra cai.
+  function castInk() {
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-over';
+    ctx.shadowColor = '#17303a52';
+    ctx.shadowBlur = 3.2 * unit;
+    ctx.shadowOffsetX = 2 * canvas.width + 2 * unit;
+    ctx.shadowOffsetY = 2.5 * unit;
+    ctx.drawImage(canvas, -2 * canvas.width, 0);
+    ctx.restore();
+  }
+  function refreshDisplay(advance = false) {
+    render(performance.now(), advance);
+    castInk();
     scheduleDisplay();
   }
   function tickDisplay() {
-    render(performance.now(), true);
-    scheduleDisplay();
+    refreshDisplay(true);
   }
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) { syncPet(); refreshDisplay(); }
@@ -1855,11 +1870,12 @@ import { prepareRotation, rotateShell } from './giro.js?v=5';
   window.addEventListener('pagehide', saveState);
   tickDisplay();
   // O navegador informa o tamanho exato em pontos físicos. Onde esse dado não
-  // existe ou ignora a densidade da tela, o arredondamento resolve.
+  // existe (Safari) ou ignora a densidade da tela, arredonde as bordas como ele.
   const matrixSize = new ResizeObserver(([entry]) => {
     const [exact] = entry.devicePixelContentBoxSize || [];
-    let width = Math.round(entry.contentRect.width * devicePixelRatio);
-    let height = Math.round(entry.contentRect.height * devicePixelRatio);
+    const { left, top, right, bottom } = canvas.getBoundingClientRect();
+    const span = (start, end) => Math.round(end * devicePixelRatio) - Math.round(start * devicePixelRatio);
+    let width = span(left, right), height = span(top, bottom);
     if (exact && Math.abs(exact.inlineSize - width) < 2) [width, height] = [exact.inlineSize, exact.blockSize];
     if (!width || !height || (width === canvas.width && height === canvas.height)) return;
     fitMatrix(width, height);
