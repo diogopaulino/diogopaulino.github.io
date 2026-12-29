@@ -253,13 +253,13 @@ void main(){
 void main(){
     float u = fract(aS.x + uPh), t = u*uL; vec3 g = -uUp*9.8, c = uO + uV*t + .5*g*t*t, d = uV + g*t; float sp = length(d); d /= sp + 1e-4;
     vec3 s = normalize(cross(d, abs(d.y) > .96 ? vec3(1., 0., 0.) : vec3(0., 1., 0.))), b = cross(s, d); float a = aS.y*6.28318, r = sqrt(aS.z), big = smoothstep(.16, .42, uR.x + uR.y);
-    // queda larga: a borda se desfaz em respingos, os fios se juntam em cordas e o volume pulsa enquanto desce
+    // queda larga: a borda se desfaz em respingos, os fios se juntam em cordas, o volume pulsa enquanto desce e vira névoa onde bate
     float born = uSeaT - t; r *= 1. + big*(.75*pow(aS.w, 5.) + .16*sin(born*3.1 + a*2.) + .12*sin(born*7.3 - a)); a += big*.3*sin(a*4. + born*1.7)*(.4 + u);
     float rope = smoothstep(.2, .85, .5 + .5*sin(a*3. + born*2.3 + 1.6*sin(born*5.1 + a*2.))); vL = mix(1., (.4 + .75*rope)*(.65 + .7*aS.w), big);
     c += (s*cos(a)*uR.x + b*sin(a)*uR.y)*r*(.8 + 1.7*u*(1. - .35*big));
     vZ = normalize(cameraPosition - c); vX = normalize(cross(d, vZ) + 1e-4); vY = cross(vZ, vX);
-    float w = (.035 + .15*(uR.x + uR.y))*(.5 + aS.w)*(.75 + 1.2*u), l = w*.9 + sp*.085*sqrt(max(.04, 1. - pow(dot(d, vZ), 2.)));
-    vQ = position.xy; vS = vec4(aS.yz*7.3, smoothstep(0., .06, u)*(1. - smoothstep(.86, 1., u))*(.55 + .45*aS.w)*smoothstep(.2, 1.1, distance(cameraPosition, c))*(1. - .55*big*smoothstep(.85, 1.35, r))*mix(1., .22 + .78*rope, big), w/l);
+    float mist = big*smoothstep(.82, 1., u); float w = (.035 + .15*(uR.x + uR.y))*(.5 + aS.w)*(.75 + 1.2*u)*(1. + 2.2*mist), l = w*.9 + sp*.085*sqrt(max(.04, 1. - pow(dot(d, vZ), 2.)));
+    vQ = position.xy; vS = vec4(aS.yz*7.3, smoothstep(0., .06, u)*(1. - smoothstep(mix(.86, .93, big), 1., u))*(1. - .72*mist)*(.55 + .45*aS.w)*smoothstep(.2, 1.1, distance(cameraPosition, c))*(1. - .55*big*smoothstep(.85, 1.35, r))*mix(1., .22 + .78*rope, big), w/l);
     vW = c + vX*position.x*w + vY*position.y*l; gl_Position = vS.z*uK < .012 ? vec4(2., 2., 2., 1.) : projectionMatrix*viewMatrix*vec4(vW, 1.);
 }`,
             fragmentShader: /* glsl */ `uniform sampler2D tFoam; uniform vec3 uFroth, uMurk, uUp; uniform vec4 uSea; uniform float uK, uB; varying vec3 vX, vY, vZ, vW; varying vec4 vS; varying vec2 vQ; varying float vL;
@@ -793,9 +793,10 @@ void main(){
         const tired = clamp((1 - p) * 1.35);
         SEA.uTint.value.setRGB(1, 1 - .3 * tired, 1 - .52 * tired);
         const dark = p < .1;
-        const glow = Math.max(p, dark ? .055 : 0);
+        const sight = (1 + .7 * ss(T_LIGHTS, T_LIGHTS + 12, T)) * (N.wood ? 1.8 : 1);          // o olho se adapta ao escuro; lambri escuro pede mais
+        const glow = Math.max(p, dark ? .055 * sight : 0);
         if (dark) SEA.uTint.value.setRGB(.55, .78, 1.15);
-        const lit = dark ? .1 : .12 + .88 * p;
+        const lit = dark ? .1 * sight : .12 + .88 * p;
         // espuma e turvo devolvem a luz média do próprio cômodo
         SEA.uFroth.value.copy(F.light).multiply(SEA.uTint.value).multiplyScalar(.62 * lit);
         SEA.uMurk.value.setRGB(.046, .064, .056).multiply(F.light).multiplyScalar(lit);

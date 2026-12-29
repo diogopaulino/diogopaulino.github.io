@@ -20,6 +20,8 @@ export const WATER = { dry: 'seco', wet: 'água no piso', deep: 'água na cintur
 
 /**
  * bow: para que lado do cômodo fica a proa. top: altura do teto. half: meia-medida na direção da proa. from/to: trecho que vale assistir.
+ * view: [x, z, giro] de quem chega à noite: lado alto do cômodo, de frente para onde a água entra.
+ * wood: lambri escuro, que some quando a luz apaga.
  * cards: [T, título, texto]. Portas (doors) e vidros (panes) que cedem: hora em que o mar os vence.
  */
 export const NIGHTS = {
@@ -56,7 +58,7 @@ export const NIGHTS = {
         ]
     },
     pool: {
-        s: 83, x: -9, h: 11.8, bow: '+z', top: 3, half: 7.5, from: at(15, 0, 22), to: at(15, 1, 20), full: -.3,
+        s: 83, x: -9, h: 11.8, bow: '+z', view: [1.6, -5.2, -.15], top: 3, half: 7.5, from: at(15, 0, 22), to: at(15, 1, 20), full: -.3,
         keys: [[T_HIT, -.3], [at(15, 0, 34), -.3], [at(15, 0, 48), .4], [at(15, 1, 2), 1.5], [at(15, 1, 18), 3.6]],
         doors: [['reception', .7], ['turkish', .9]],
         cards: [
@@ -95,7 +97,7 @@ export const NIGHTS = {
         ]
     },
     dining: {
-        s: 121.5, x: 0, h: 17.6, bow: '+z', top: 3.2, half: 12.5, from: at(15, 1, 52), to: T_BREAK + 14, lag: .1,
+        s: 121.5, x: 0, h: 17.6, bow: '+z', view: [-1, -7, .06], top: 3.2, half: 12.5, from: at(15, 1, 52), to: T_BREAK + 14, lag: .1,
         doors: [['reception', .1]],
         cards: [
             [at(15, 1, 52), 'Salão de Jantar', 'Cabiam 554 pessoas aqui. Não há mais ninguém.'],
@@ -123,7 +125,7 @@ export const NIGHTS = {
         ]
     },
     staircase: {
-        s: 100, x: 0, h: 26, bow: '+z', top: 6.8, half: 8, floor: -2.8, from: at(15, 2, 11), to: T_BREAK + 17, lag: -.35,
+        s: 100, x: 0, h: 26, bow: '+z', wood: true, top: 6.8, half: 8, floor: -2.8, from: at(15, 2, 11), to: T_BREAK + 17, lag: -.35,
         dome: at(15, 2, 16, 52), doors: [['reception', -2.3], ['deck', 3.2]],
         cards: [
             [at(15, 2, 11), 'Grande Escadaria', 'As luzes continuam acesas. O mar já tomou o Convés D e sobe por dentro do navio.'],
@@ -143,7 +145,7 @@ export const NIGHTS = {
         ]
     },
     writing: {
-        s: 113.5, x: 4.7, h: 26, bow: '+z', top: 3.7, half: 6.2, from: at(15, 2, 6), to: T_BREAK + 18, lag: 0, panes: 2, doors: [['lounge', .4]],
+        s: 113.5, x: 4.7, h: 26, bow: '+z', view: [.6, -5, 0], top: 3.7, half: 6.2, from: at(15, 2, 6), to: T_BREAK + 18, lag: 0, panes: 2, doors: [['lounge', .4]],
         cards: [
             [at(15, 2, 6), 'Salão de Leitura', 'A sala está vazia. O convés ao lado está cheio de gente que sobe em direção à popa.'],
             [at(15, 2, 14), 'O piso vira ladeira', 'Cadeiras e mesinhas escorregam para a proa.'],
@@ -151,7 +153,7 @@ export const NIGHTS = {
         ]
     },
     gym: {
-        s: 114, x: -4, h: 28.9, bow: '+z', top: 2.9, half: 6.7, from: at(15, 2, 6), to: T_BREAK + 20, lag: 0, doors: [['staircase', .3]],
+        s: 114, x: -4, h: 28.9, bow: '+z', view: [-.3, -5.2, .05], top: 2.9, half: 6.7, from: at(15, 2, 6), to: T_BREAK + 20, lag: 0, doors: [['staircase', .3]],
         cards: [
             [at(15, 2, 6), 'Ginásio', 'Horas antes, passageiros esperaram aqui dentro para fugir do frio. O instrutor McCawley ficou a bordo.'],
             [at(15, 2, 14), 'O piso vira ladeira', 'Do outro lado da parede, uma onda varre o Convés dos Botes.'],
@@ -159,7 +161,7 @@ export const NIGHTS = {
         ]
     },
     lounge: {
-        s: 131.5, x: 0, h: 26, bow: '+z', top: 3.7, half: 8.3, from: at(15, 2, 6), to: T_BREAK + 9, lag: 0, doors: [['staircase', .3]],
+        s: 131.5, x: 0, h: 26, bow: '+z', wood: true, view: [0, -6.8, 0], top: 3.7, half: 8.3, from: at(15, 2, 6), to: T_BREAK + 9, lag: 0, doors: [['staircase', .3]],
         cards: [
             [at(15, 2, 6), 'Lounge', 'A orquestra começou a tocar neste salão por volta de 00:15 e depois foi para o convés.'],
             [at(15, 2, 14), 'Tudo escorrega', 'Poltronas e mesas deslizam para a proa.'],
@@ -177,7 +179,7 @@ export const NIGHTS = {
         ]
     },
     smoking: {
-        s: 192.8, x: 0, h: 26, bow: '+z', top: 3.7, half: 7.5, from: at(15, 2, 4), to: T_BREAK + 62, lag: 0,
+        s: 192.8, x: 0, h: 26, bow: '+z', wood: true, view: [-2.6, -6.6, .25], top: 3.7, half: 7.5, from: at(15, 2, 4), to: T_BREAK + 62, lag: 0,
         cards: [
             [at(15, 2, 4), 'Salão de Fumar', 'O camareiro John Stewart contou que viu Thomas Andrews parado aqui, com o colete salva-vidas sobre a mesa.'],
             [at(15, 2, 14), 'Tudo escorrega', 'A popa sai da água. Cartas, copos e poltronas deslizam para a proa.'],
@@ -185,7 +187,7 @@ export const NIGHTS = {
         ]
     },
     restaurant: {
-        s: 180, x: 4, h: 23.25, bow: '+z', top: 3, half: 8, from: at(15, 2, 4), to: T_BREAK + 58, lag: 0, panes: 2, doors: [['cafe', .5]],
+        s: 180, x: 4, h: 23.25, bow: '+z', wood: true, view: [-1.5, -6.4, .1], top: 3, half: 8, from: at(15, 2, 4), to: T_BREAK + 58, lag: 0, panes: 2, doors: [['cafe', .5]],
         cards: [
             [at(15, 2, 4), 'Restaurante à la carte', 'Dos quase setenta funcionários de Luigi Gatti, só três sobreviveram.'],
             [at(15, 2, 14), 'Tudo escorrega', 'As mesas ainda estão postas. As cadeiras vão primeiro.'],
@@ -193,7 +195,7 @@ export const NIGHTS = {
         ]
     },
     cafe: {
-        s: 180, x: -10, h: 23.25, bow: '+z', top: 2.6, half: 9, from: at(15, 2, 4), to: T_BREAK + 58, lag: 0, panes: 1.6, doors: [['smoking', .3]],
+        s: 180, x: -10, h: 23.25, bow: '+z', view: [.7, -7.4, -.05], top: 2.6, half: 9, from: at(15, 2, 4), to: T_BREAK + 58, lag: 0, panes: 1.6, doors: [['smoking', .3]],
         cards: [
             [at(15, 2, 4), 'Café Parisien', 'Pelas janelas, só a noite sem lua e o mar parado.'],
             [at(15, 2, 14), 'Tudo escorrega', 'As cadeiras de vime deslizam pelo corredor em direção à proa.'],
@@ -209,7 +211,7 @@ export const NIGHTS = {
         ]
     },
     general: {
-        s: 241, x: 0, h: 20.5, bow: '+z', top: 2.6, half: 5.5, from: at(15, 2, 4), to: T_BREAK + 66, lag: 0,
+        s: 241, x: 0, h: 20.5, bow: '+z', view: [-1.4, -4.4, .15], top: 2.6, half: 5.5, from: at(15, 2, 4), to: T_BREAK + 66, lag: 0,
         cards: [
             [at(15, 2, 4), 'Salão geral, na popa', 'Logo acima, no tombadilho, centenas de pessoas se juntam na parte mais alta do navio.'],
             [at(15, 2, 14), 'O piso vira ladeira', 'Bancos e cadeiras escorregam para a proa.'],

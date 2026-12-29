@@ -135,7 +135,8 @@ export function createInterior(renderer, { tier = 'high', people = null } = {}) 
             sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${glsl.vdecl}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${glsl.vbody}`);
             sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 uScale, uTint; uniform float uAvg, uPower, uDark; ${glsl.fdecl}`)
                 .replace('#include <lights_fragment_maps>', `${CHUNK}\n${glsl.read}\nif (uDark > 0.) bk = mix(bk, vec3(uAvg*pow(dot(bk, vec3(.33))/uAvg + 1e-4, .3)), uDark);
-bk *= uPower*uTint;\nirradiance += bk*3.14159;\n${glass ? '' : 'radiance *= clamp(dot(bk, vec3(.33))/uAvg, mix(.12, .5, metalnessFactor), 1.4);'}\nradiance *= mix(vec3(1.), uTint*.35, uDark);`);
+bk *= uPower*uTint;\nirradiance += bk*3.14159;\n${glass ? '' : 'radiance *= clamp(dot(bk, vec3(.33))/uAvg, mix(.12, .5, metalnessFactor), 1.4);'}\nradiance *= mix(vec3(1.), uTint*.35, uDark);`)
+                .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, vec3(dot(outgoingLight, vec3(.25, .6, .15)))*vec3(.82, 1., 1.16), uDark*.6);\n#include <opaque_fragment>');  // no escuro o olho quase não vê cor
             soak(sh);
         };
         m.customProgramCacheKey = () => 'baked' + kind + glass;

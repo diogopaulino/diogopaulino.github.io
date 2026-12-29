@@ -309,7 +309,8 @@ async function openRoom(place, spawn, level) {
     try {
         if (id === 'deck') await ashore(state.T >= T_START ? state.T : DECK_T);
         if (id === 'deck') { deck ??= createDeck(voyage, inside); jump(state.T >= T_START && state.T <= DECK_END ? state.T : DECK_T); }
-        const r = await inside.enter(id, spawn ?? (id === 'deck' ? deck.spawn(place) : undefined));
+        const v = floods(id) && NIGHTS[id]?.view;
+        const r = await inside.enter(id, spawn ?? (id === 'deck' ? deck.spawn(place) : v ? [v[0], 0, v[1], v[2]] : undefined));
         if (r.probe) {
             await brew(r.scene, inside.camera);
             await settleTextures();
