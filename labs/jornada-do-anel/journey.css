@@ -319,3 +319,12 @@ body:is([data-state="playing"], [data-state="intro"]) .game-shell > header .app-
     #pauseOverlay .compact-card { padding-block: .75rem; }
     #pauseOverlay .card-actions { margin-top: .4rem; }
 }
+
+.spark-count { color: #ffd98a; white-space: nowrap; }
+.spark-count.is-on { animation: spark-in .25s ease-out; }
+@keyframes spark-in { from { color: #fff; text-shadow: 0 0 .8rem #ffb84a; } }
+.hud .stealth.is-hidden { color: #b9ecff; }
+.hud .stealth.is-hidden i { visibility: hidden; }
+@media (max-width: 860px) {
+    .score-row--sub { flex-direction: column; gap: .05rem; }
+}

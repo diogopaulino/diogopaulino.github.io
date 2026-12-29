@@ -10,11 +10,11 @@
 
 import * as THREE from 'three';
 import { smoothstep } from '../../shared/gfx/core.js';
-import { ChapterWorld, own, makePage, lightShaft, halo, addFire, addAmbient } from './world.js?v=40';
-import { Batch, mat, trs, block, column, arch, stairs, crystal, stoneBridge, addBrazier } from './build.js?v=40';
-import { makeGoblin, GoblinAI, makeWizard, turnTo, createCreature } from './actors.js?v=40';
-import { Duel } from './duel.js?v=40';
-import { makeStaff } from './ch-shire.js?v=40';
+import { ChapterWorld, own, makePage, lightShaft, halo, addFire, addAmbient } from './world.js?v=41';
+import { Batch, mat, trs, block, column, arch, stairs, crystal, stoneBridge, addBrazier } from './build.js?v=41';
+import { makeGoblin, GoblinAI, makeWizard, turnTo, createCreature } from './actors.js?v=41';
+import { Duel } from './duel.js?v=41';
+import { makeStaff } from './ch-shire.js?v=41';
 
 const HALF = 17; // meia largura do salão
 const LOW = -3;
@@ -27,7 +27,7 @@ export function buildMines(ctx) {
     world.spawn = { x: 0, z: 2, yaw: 0 };
     world.overview.set(5, 4, -9);
     world.overviewLook.set(0, 3, 18);
-    world.gear = { drawn: true };
+    world.gear = { drawn: true, lantern: true };
     world.fallY = -8;
     world.shadowZ = 72;
     world.fogBase = -30;
@@ -57,7 +57,7 @@ export function buildMines(ctx) {
     world.applyAtmosphere = (stage) => {
         // Reflexo frio dos cristais nas pedras escuras, inclusive na ponte
         // que fica fora do alcance da luz direta dos braseiros.
-        stage.fill.intensity = 0.46;
+        stage.fill.intensity = 0.95;
         stage.fill.color.set(0xa1beec);
     };
 
@@ -207,6 +207,11 @@ export function buildMines(ctx) {
         staffLight.shadow.bias = -0.004;
     }
     world.group.add(staffLight);
+    world.bodies.push(wizard.object);
+    // Lanterna do portador: o caminho continua legível se o mago ficar para trás.
+    const lamp = new THREE.PointLight(0xffc48a, 9, 15, 1.4);
+    world.group.add(lamp);
+    world.updateFns.push((t, dt, p) => { if (p) lamp.position.set(p.x - 0.3, p.y + 1.5, p.z + 0.5); });
     const w = { x: 1.6, z: 0.4, yaw: 0, st: { mode: 'idle', speed: 0 } };
     world.updateFns.push((t, dt, p) => {
         if (!p) return;
@@ -219,7 +224,7 @@ export function buildMines(ctx) {
         const dx = tx - w.x;
         const dz = tz - w.z;
         const d = Math.hypot(dx, dz);
-        const sp = d > 6 ? 6.4 : d > 0.7 ? Math.min(4.2, 1 + d * 1.4) : 0;
+        const sp = d > 6 ? 8 : d > 0.7 ? Math.min(4.2, 1 + d * 1.4) : 0;
         if (sp > 0) {
             const nx = w.x + (dx / d) * sp * dt;
             const nz = w.z + (dz / d) * sp * dt;
@@ -265,6 +270,7 @@ export function buildMines(ctx) {
         velocitySpread: new THREE.Vector3(0.12, 0.08, 0.12), turbulence: 0.7, size: [0.05, 0.05], color: 0xffd8a0, opacity: 0.45, additive: true
     }, { y: 1.8 });
 
+    world.route = [[0, 4], [-3, 16], [3, 30], [-2, 44], [0, 54], [3, 62], [0, 73], [0, 92], [0, 104]];
     makePage(world, 5, 14, 'mines-page');
     void smoothstep;
     return world;

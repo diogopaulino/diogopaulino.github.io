@@ -47,6 +47,13 @@ export const BEARER = {
     belt: 0x3a2618, fat: 0.18
 };
 
+/** Ilda, a faroleira do prólogo: casaco de oleado amarelo e tranças ruivas. */
+const KEEPER = {
+    preset: 'hobbit', sex: 'f', hair: 0xb4512a, hairStyle: 'braids', skin: 0xdba27c, eyeColor: 0x3f7a6a,
+    top: 'tunic', sleeves: 'long', topColor: 0xe0a62a, trimColor: 0x7a4a18, vest: null, bottom: 'pants', bottomColor: 0x2c4456,
+    shoes: 'boots', shoeColor: 0x3a2a20, cape: 'none', belt: 0x4a2c18, fat: 0.15
+};
+
 const VILLAGERS = [
     { preset: 'hobbit', hair: 0x8a5a2a, vest: 0x4a6a3a, topColor: 0xefe6cf, bottomColor: 0x6a4a2c, hat: 'straw', hatColor: 0xd4b56a },
     { preset: 'hobbit', sex: 'f', hair: 0xb07a3a, hairStyle: 'bun', top: 'dress', sleeves: 'puff', topColor: 0x8a5a78, trimColor: 0xe8dcc0, bottom: 'none', apron: 0xf0e8d4, vest: null },
@@ -87,6 +94,7 @@ const HUMANS = [
 const cast = (def, detail, extra = {}) => createHero({ ...def, ...extra, detail });
 
 export const makeBearer = (detail = 2) => cast(BEARER, detail);
+export const makeKeeper = (detail = 2) => cast(KEEPER, detail);
 export const makeVillager = (i, detail = 1) => cast(VILLAGERS[i % VILLAGERS.length], detail);
 export const makeWizard = (detail = 2) => cast(WIZARD, detail);
 export const makeGardener = (detail = 2) => cast(GARDENER, detail);
@@ -320,8 +328,8 @@ export class Rider {
         const facing = dist > 0.01 ? (dx * fx + dz * fz) / dist : 0;
         const k = player.sprinting ? 1.25 : 1;
         const clear = dist < this.vision * k && !sightBlocked(this.x, this.z, player.x, player.z, world.colliders);
-        const seen = clear && facing > this.fov && this.blindT <= 0;
-        const heard = player.sprinting && player.moving && dist < 5 && this.blindT <= 0;
+        const seen = clear && !player.hidden && facing > this.fov && this.blindT <= 0;
+        const heard = !player.hidden && player.sprinting && player.moving && dist < 5 && this.blindT <= 0;
 
         if (seen || heard) {
             this.state = 'chase';
@@ -331,7 +339,7 @@ export class Rider {
             this.lastZ = player.z;
         } else if (this.state === 'chase') {
             // perseguindo sem contato: ainda vê se olhar de lado (clear), senão perde o rastro
-            if (clear && this.blindT <= 0) {
+            if (clear && !player.hidden && this.blindT <= 0) {
                 this.lastX = player.x;
                 this.lastZ = player.z;
                 this.lostT = Math.max(0, this.lostT - dt);
@@ -340,7 +348,7 @@ export class Rider {
                 this.state = 'search';
                 this.lostT = 0;
             }
-        } else if (clear && facing > 0.2) {
+        } else if (clear && !player.hidden && facing > 0.2) {
             // na borda do campo de visão: o medidor sobe devagar, sem disparar a perseguição
             this.alert = Math.min(0.5, this.alert + dt * 0.5);
         }
@@ -393,7 +401,7 @@ export class Rider {
         this.hero.lookAt(this.state === 'chase' || halted ? this.look.set(player.x, player.y + 1, player.z) : null);
         this.hero.update(dt, this.heroState);
 
-        if (dist < this.catchR && this.blindT <= 0) {
+        if (dist < this.catchR && this.blindT <= 0 && !player.hidden) {
             // alcançou: perde o rastro por 4 s e para para farejar (o portador escapa)
             this.state = 'patrol';
             this.alert = 0.4;

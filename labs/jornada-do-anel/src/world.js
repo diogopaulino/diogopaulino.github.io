@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { clamp, smoothstep } from '../../shared/gfx/core.js';
 import { loadModel } from '../../shared/gfx/assets.js';
 import { createParticles } from '../../shared/gfx/particles.js';
-import { QUALITY } from './config.js?v=40';
+import { QUALITY } from './config.js?v=41';
 
 const _v = new THREE.Vector3();
 
@@ -30,6 +30,8 @@ export class ChapterWorld {
         this.goblins = [];
         this.extras = [];
         this.updateFns = [];
+        /** corpos que somem se entrarem na frente da câmera (aliados, inimigos, mago) */
+        this.bodies = [];
         this.decks = [];
         this.waters = [];
         this.scatters = [];

@@ -16,9 +16,9 @@
  */
 
 import * as THREE from 'three';
-import { PLAYER, CAMERA } from './config.js?v=40';
+import { PLAYER, CAMERA } from './config.js?v=41';
 import { clamp, damp } from '../../shared/gfx/core.js';
-import { makeBearer, turnTo } from './actors.js?v=40';
+import { makeBearer, makeKeeper, turnTo } from './actors.js?v=41';
 
 // Duração, instante de contato e alcance em metros. Um toque antecipa
 // o próximo corte durante os últimos 180 ms. Segurar mantém a sequência.
@@ -34,7 +34,8 @@ const LAND_TIME = 0.2;
 
 export class Player {
     constructor(scene) {
-        this.hero = makeBearer(2);
+        this.cast = { bearer: makeBearer(2) };
+        this.hero = this.cast.bearer;
         this.root = this.hero.object;
         scene.add(this.root);
 
@@ -76,6 +77,18 @@ export class Player {
         this.trample = { x: 0, y: 0, z: 0, radius: 0.7 };
         this.armed = null;
         this.lookTarget = new THREE.Vector3();
+    }
+
+    /** Quem está em cena: 'bearer' na jornada, 'keeper' (Ilda) no prólogo. */
+    wear(name = 'bearer') {
+        this.cast[name] ??= makeKeeper(2);
+        if (this.hero === this.cast[name]) return;
+        const scene = this.root.parent;
+        this.root.removeFromParent();
+        this.hero = this.cast[name];
+        this.root = this.hero.object;
+        scene.add(this.root);
+        this.armed = null;
     }
 
     /**
@@ -191,6 +204,7 @@ export class Player {
         if (active) {
             if (move.sprint) top = PLAYER.sprint * Math.max(0.6, len);
             else top = PLAYER.jog * ((len - .12) / .88);
+            if (world.pace) top *= world.pace(this.x, this.z); // gelo e outros pisos rápidos
             if (this.landT > 0) top *= 0.45; // recompõe a postura depois de uma queda alta
             if (this.attackT > 0 && this.grounded) top *= this.step === 4 ? .62 : .84;
         }

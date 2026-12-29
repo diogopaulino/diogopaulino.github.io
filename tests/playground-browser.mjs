@@ -477,7 +477,7 @@ async function checkControls(path, evaluate, reload) {
         await evaluate("document.querySelector('#startButton').click()");
         await waitFor("window.__lab.game.state !== 'menu'");
         // A jornada só monta o primeiro cenário depois da transição de abertura.
-        if (lab === 'jornada-do-anel') await waitFor("window.__lab.game.chapter?.id === 'shire'");
+        if (lab === 'jornada-do-anel') await waitFor("window.__lab.game.chapter?.id === 'cove'");
         await evaluate(`import('/tests/adventure-controls.mjs').then(({ adventureControls }) => {
             window.playBatch = adventureControls(${JSON.stringify(lab)}, window.__lab.game);
         })`);
@@ -485,7 +485,7 @@ async function checkControls(path, evaluate, reload) {
         let result;
         // O intervalo inclui a montagem dos cenários no WebGL por software.
         // Mantém o mesmo orçamento de 160 consultas por capítulo.
-        const maxBatches = 160 * (lab === 'jornada-do-anel' ? 13 : 5);
+        const maxBatches = 160 * (lab === 'jornada-do-anel' ? 14 : 5);
         for (let batch = 0; batch < maxBatches; batch++) {
             result = await evaluate('window.playBatch()');
             chapters.add(result.chapter);
@@ -495,7 +495,7 @@ async function checkControls(path, evaluate, reload) {
         }
         assert.equal(result.state, 'victory', result.destination);
         if (lab === 'jornada-do-anel') {
-            assert.deepEqual([...chapters], ['shire', 'forest', 'town', 'ruins', 'vale', 'battle', 'pass',
+            assert.deepEqual([...chapters], ['cove', 'shire', 'forest', 'town', 'ruins', 'vale', 'battle', 'pass',
                 'lake', 'mines', 'grove', 'river', 'summit', 'ambush']);
         } else assert.equal(chapters.size, 5);
         await evaluate("document.querySelector('#victoryMenuButton').click()");

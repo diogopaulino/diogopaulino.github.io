@@ -1,7 +1,7 @@
 /**
  * A Jornada do Anel — constantes, capítulos e presets de qualidade.
  *
- * Homenagem em treze capítulos à aventura clássica de fantasia: cada capítulo
+ * Um prólogo e treze capítulos de aventura clássica de fantasia: cada capítulo
  * tem um objetivo, uma atmosfera e um clima sonoro próprios. Textos, música,
  * mapas e figurinos são originais deste lab.
  */
@@ -124,7 +124,7 @@ export const ATMOSPHERES = {
     },
     // subterrâneo: sem sol, só fogo e cajado
     minas: {
-        hour: 12, clouds: 0, exposure: 1.45, sun: 0, env: 0.05, fog: 0.03, falloff: 0.02, haze: 0.006,
+        hour: 12, clouds: 0, exposure: 1.85, sun: 0, env: 0.05, fog: 0.03, falloff: 0.02, haze: 0.006,
         fogGlow: 0, bloom: 0.2, rays: 0, saturation: 0.96, contrast: 1.1, vignette: 0.5,
         fogTint: [0.02, 0.016, 0.014], gain: [1.05, 0.98, 0.9], lift: [0.002, 0.001, 0.0], wind: 0, fill: 0.03
     },
@@ -141,24 +141,44 @@ ATMOSPHERES.neve = {
     gain: [.9, .99, 1.08], fogTint: [.78, .88, 1.02], saturation: .7, exposure: .92
 };
 
+// noite de tempestade iluminada pela brasa
+ATMOSPHERES.farol = {
+    ...ATMOSPHERES.fuga, hour: 20.4, clouds: .75, fog: .006, haze: .0006, exposure: 2.2, env: 1.5, wind: 1.6, rays: 0,
+    gain: [1.06, .97, .96], fogTint: [.95, .7, .62], vignette: .34, saturation: 1, fill: .6
+};
+
 /**
  * A ordem é a da campanha. IDs são estáveis para migrar partidas antigas.
  * `goalName` é o rótulo curto da bússola do HUD (guide.js).
  */
 export const CHAPTERS = [
     {
+        id: 'cove',
+        roman: 'Prólogo',
+        title: 'A Noite do Farol',
+        goalName: 'Morvane',
+        subtitle: 'Sessenta anos antes',
+        blurb: 'Um colosso de cinza sobe do mar. Só a faroleira Ilda está entre ele e a vila.',
+        objective: 'Quebre os punhos de Morvane. Rachaduras: 0/3',
+        hint: 'Saia do círculo. Quando o punho prender na areia, segure J ou o botão esquerdo.',
+        hintTouch: 'Saia do círculo. Quando o punho prender na areia, segure o botão de ataque.',
+        music: 'battle',
+        atmosphere: 'farol',
+        loading: 'Sessenta anos antes, Morvane subiu do mar para apagar o farol. Você é Ilda, a faroleira.'
+    },
+    {
         id: 'shire',
         roman: 'I',
         title: 'O Condado',
         goalName: 'Toca',
         subtitle: 'A toca redonda',
-        blurb: 'Colinas verdes, a árvore da festa e um anel que não deveria existir.',
+        blurb: 'Colinas verdes, a árvore da festa e o Anel que Ilda escondeu.',
         objective: 'Encontre a toca de porta verde e pegue o Anel.',
         hint: 'WASD ou setas para andar. Siga a seta dourada até a porta verde.',
         hintTouch: 'Use o analógico para andar. Siga a seta dourada até a porta verde.',
         music: 'shire',
         atmosphere: 'condado',
-        loading: 'Dia de festa na colina. Alguém deixou um anel diante da sua porta, e o antigo dono já o procura.'
+        loading: 'Sessenta anos depois, dia de festa na colina. O Anel de Ilda dorme atrás da porta verde, e a brasa de Morvane voltou a chamar.'
     },
     {
         id: 'forest',
@@ -168,7 +188,7 @@ export const CHAPTERS = [
         subtitle: 'Cavaleiros na estrada',
         blurb: 'A floresta fecha. Capas negras farejam o Anel. Não seja visto.',
         objective: 'Alcance o vau do rio sem ser pego pelos Cavaleiros.',
-        hint: 'Esconda-se atrás das árvores. Eles enxergam à frente.',
+        hint: 'Siga as centelhas. Se um cavaleiro vier, entre numa moita azul.',
         music: 'forest',
         atmosphere: 'fuga',
         loading: 'O Anel não pode ficar em casa. Leve-o ao conselho do vale. Os cavaleiros já estão na estrada.'
@@ -220,7 +240,7 @@ export const CHAPTERS = [
         goalName: 'Portão',
         subtitle: 'A defesa do vale',
         blurb: 'Os invasores seguiram o Anel até o vale. Dois guardas lutam ao seu lado.',
-        objective: 'Abra caminho até o portão. Invasores vencidos: 0/5',
+        objective: 'Abra caminho até o portão. Invasores vencidos: 0/7',
         hint: 'Segure J ou o botão esquerdo para atacar. Q esquiva. Os guardas ajudam.',
         hintTouch: 'Segure ⚔ para atacar. Os guardas ajudam você.',
         music: 'battle',
@@ -235,7 +255,7 @@ export const CHAPTERS = [
         subtitle: 'Um caminho na neve',
         blurb: 'As encostas cedem. Do outro lado, a trilha desce até um lago.',
         objective: 'Alcance a passagem entre os archotes.',
-        hint: 'Saia da faixa vermelha antes da avalanche.',
+        hint: 'Saia da faixa vermelha antes da avalanche. No gelo azul você corre mais.',
         music: 'pass',
         atmosphere: 'neve',
         loading: 'O cerco ficou para trás. Para despistar os invasores, a companhia sobe a montanha.'
@@ -261,7 +281,7 @@ export const CHAPTERS = [
         subtitle: 'A ponte',
         blurb: 'Pilares sem fim, tambores na escuridão e uma fenda que não perdoa.',
         objective: 'Cruze o salão. Derrote o orc ou escape pela ponte.',
-        hint: 'Saia do círculo ou segure o pulo ao ver “Salte!”. O aro azul indica dano dobrado.',
+        hint: 'Siga as centelhas até a ponte. Contra o orc, saia do círculo ou salte.',
         music: 'mines',
         atmosphere: 'minas',
         loading: 'As portas se abrem. Tambores ecoam no fundo do salão.'
@@ -274,7 +294,7 @@ export const CHAPTERS = [
         subtitle: 'Entre as copas',
         blurb: 'Entre as folhas douradas, siga as luzes pelas passarelas até o rio.',
         objective: 'Siga as quatro luzes até o cais.',
-        hint: 'Alcance cada luz em até seis segundos para ganhar glória extra.',
+        hint: 'Siga as centelhas. Chegar rápido à próxima luz vale mais glória.',
         music: 'vale',
         atmosphere: 'condado',
         loading: 'Do outro lado da ponte, as passarelas levam até o rio.'
@@ -287,7 +307,7 @@ export const CHAPTERS = [
         subtitle: 'A viagem pelo rio',
         blurb: 'A correnteza ganha força entre as paredes de pedra.',
         objective: 'Desvie das rochas e alcance o porto.',
-        hint: 'Mova para os lados para virar, para frente para acelerar e para trás para frear.',
+        hint: 'As centelhas mostram a passagem livre. Para frente acelera, para trás freia.',
         music: 'river',
         atmosphere: 'vale',
         loading: 'A viagem continua de barco. A correnteza aperta entre os paredões.'
@@ -311,11 +331,32 @@ export const CHAPTERS = [
         title: 'A emboscada',
         goalName: 'Barcos',
         subtitle: 'À margem do rio',
-        blurb: 'A última defesa da companhia entre a floresta e o embarcadouro.',
+        blurb: 'Dois companheiros defendem o embarcadouro com você.',
         objective: 'Vença a primeira onda e abra caminho até os barcos.',
-        hint: 'Cada onda vencida recupera um coração. O terceiro golpe alcança o grupo inteiro.',
+        hint: 'Clarão laranja: o golpe vem aí. Esquive e revide.',
         music: 'battle',
         atmosphere: 'cume',
         loading: 'Os barcos estão à vista, mas a companhia foi cercada.'
     }
 ];
+
+/**
+ * Modelos e texturas mais pesados de cada capítulo. O menu adianta os do
+ * capítulo escolhido e cada capítulo adianta os do seguinte.
+ */
+export const PRELOAD = {
+    cove: { models: ['wooden_axe'], textures: ['dirt_floor', 'cliff_side', 'plastered_wall_04'] },
+    shire: { models: ['WoodenTable_01', 'brass_goblets', 'wine_barrel_01', 'wooden_crate_01', 'wooden_bucket_01', 'wicker_basket_01', 'shrub_03', 'flower_empodium', 'rock_moss_set_01', 'fern_02', 'weed_plant_02'], textures: ['leafy_grass', 'dirt_floor', 'cliff_side', 'brown_mud_leaves_01', 'bark_brown_02', 'plastered_wall_04', 'dark_wooden_planks'] },
+    forest: { models: ['rock_09', 'fern_02', 'tree_stump_01', 'shrub_03'], textures: ['forest_leaves_02', 'dirt_floor', 'mossy_rock', 'brown_mud_leaves_01', 'pine_bark', 'bark_brown_02'] },
+    town: { models: [], textures: ['cobblestone_floor_08', 'plastered_wall_04', 'castle_wall_slates', 'dark_wooden_planks'] },
+    ruins: { models: [], textures: ['castle_wall_slates', 'slate_floor_02', 'medieval_blocks_02', 'mossy_cobblestone'] },
+    vale: { models: ['rock_moss_set_01', 'fern_02', 'flower_empodium', 'shrub_03'], textures: ['leafy_grass', 'dirt_floor', 'cliff_side', 'slate_floor_02'] },
+    battle: { models: ['wooden_axe', 'ornate_war_hammer'], textures: ['cobblestone_floor_08', 'slate_floor_02', 'fabric_pattern_07'] },
+    pass: { models: [], textures: ['snow_02', 'cliff_side', 'aerial_rocks_02'] },
+    lake: { models: [], textures: ['mossy_rock', 'aerial_rocks_02', 'cliff_side', 'mossy_cobblestone'] },
+    mines: { models: ['wooden_axe', 'ornate_war_hammer'], textures: ['slate_floor_02', 'medieval_blocks_02', 'cliff_side'] },
+    grove: { models: [], textures: ['leafy_grass', 'dirt_floor', 'cliff_side', 'brown_mud_leaves_01', 'oak_wood_planks'] },
+    river: { models: [], textures: ['mossy_rock', 'dirt_floor', 'cliff_side', 'brown_mud_leaves_01', 'pine_bark'] },
+    summit: { models: ['rock_07', 'rock_moss_set_01', 'fern_02', 'marble_bust_01', 'horse_statue_01'], textures: ['leafy_grass', 'dirt_floor', 'cliff_side', 'brown_mud_leaves_01'] },
+    ambush: { models: ['wooden_axe', 'ornate_war_hammer'], textures: ['leafy_grass', 'dirt_floor', 'cliff_side', 'weathered_brown_planks'] }
+};

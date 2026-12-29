@@ -12,9 +12,9 @@ import { fbm2, ridged2, smoothstep, lerp, seeded } from '../../shared/gfx/core.j
 import {
     createCourse, createTerrain, createGrass, createForest, createWater, createPath, createFence, scatter, scatterModel
 } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, own, makeRing, lightShaft, makePage, halo, emitter, addAmbient } from './world.js?v=40';
-import { Batch, trs, block, turned, stoneBridge, addBurrow, addTent, TAU } from './build.js?v=40';
-import { makeVillager, makeWizard, Extra, Critter, createCreature } from './actors.js?v=40';
+import { ChapterWorld, own, makeRing, lightShaft, makePage, halo, emitter, addAmbient } from './world.js?v=41';
+import { Batch, trs, block, turned, stoneBridge, addBurrow, addTent, TAU } from './build.js?v=41';
+import { makeVillager, makeWizard, Extra, Critter, createCreature } from './actors.js?v=41';
 
 /** Tocas: centro da fachada (x, z), direção para onde a porta olha e cor da porta. */
 const MAIN_DEF = { x: -21.5, z: -6.5, face: Math.atan2(8, 7), door: 0x3f7f3a, H: 4.4, R: 10.5, w: 6.8 };
@@ -436,7 +436,7 @@ export function buildShire(ctx) {
     world.addInteract({
         x: WZ.x, z: WZ.z, r: 2.4, id: 'wizard', kind: 'talk', speaker: 'O Mago Errante', label: 'Falar com o Mago Errante', done: false,
         lines: [
-            'Um anel apareceu diante da sua porta esta manhã. Ele chama por quem o perdeu, e o dono já ouviu.',
+            'Ilda prendeu a brasa de Morvane neste anel e o escondeu na sua casa. Agora a brasa acordou e chama por ele.',
             'Os cavaleiros dele estão na estrada. Enquanto o Anel ficar aqui, a vila corre perigo.',
             'Pegue o Anel e leve-o ao conselho do vale. Eu encontro você no caminho.'
         ]
@@ -486,6 +486,7 @@ export function buildShire(ctx) {
         velocitySpread: new THREE.Vector3(0.2, 0.08, 0.2), turbulence: 0.8, size: [0.05, 0.05], color: 0xffe0a0, opacity: 0.5, additive: true
     }, { y: 1.6 });
 
+    world.route = [[17, 27], [10, 12], [-2, 6.5], [-12, 1], [-17.6, -3]];
     makePage(world, 3.5, 12.5, 'shire-page');
     return world;
 }

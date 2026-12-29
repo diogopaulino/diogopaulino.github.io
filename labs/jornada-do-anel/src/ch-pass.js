@@ -3,8 +3,8 @@
 import * as THREE from 'three';
 import { fbm2, ridged2, seeded, smoothstep } from '../../shared/gfx/core.js';
 import { createTerrain } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, own, makePage, addAmbient, addFire, lightShaft } from './world.js?v=40';
-import { Batch, trs, turned, mat, addBrazier } from './build.js?v=40';
+import { ChapterWorld, own, makePage, addAmbient, addFire, lightShaft } from './world.js?v=41';
+import { Batch, trs, turned, mat, addBrazier } from './build.js?v=41';
 
 const SLOPE = 0.115;
 const bends = [15, 34, 54, 73];
@@ -99,6 +99,45 @@ function rockfall(world) {
     };
 }
 
+/**
+ * Gelo entre as avalanches: quem pisa desliza 45 % mais rápido. As setas
+ * claras correm no sentido da subida.
+ */
+const ICE = [[21, 28], [40, 48], [60, 67]];
+function iceRuns(world) {
+    const material = new THREE.ShaderMaterial({
+        uniforms: { time: { value: 0 } }, transparent: true, depthWrite: false,
+        vertexShader: `
+            varying vec2 v;
+            void main() {
+                v = uv;
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0);
+            }`,
+        fragmentShader: `
+            varying vec2 v;
+            uniform float time;
+            void main() {
+                float side = abs(v.x - 0.5) * 2.0;
+                float arrow = fract(v.y * 4.0 + side * 0.45 - time * 1.1);
+                float mark = smoothstep(0.7, 0.78, arrow) * (1.0 - smoothstep(0.9, 0.98, arrow)) * (1.0 - smoothstep(0.55, 0.7, side));
+                float fade = (1.0 - smoothstep(0.78, 1.0, side)) * smoothstep(0.0, 0.08, v.y) * (1.0 - smoothstep(0.92, 1.0, v.y));
+                gl_FragColor = vec4(mix(vec3(0.16,0.5,0.78), vec3(0.95,1.0,1.0), mark), fade * (0.5 + 0.45 * mark));
+            }`
+    });
+    for (const [a, b] of ICE) {
+        const plane = own(new THREE.Mesh(new THREE.PlaneGeometry(5, (b - a) * Math.hypot(1, SLOPE)), material));
+        // O V da textura aponta para +Z, o sentido da travessia.
+        plane.rotation.set(-Math.PI / 2 - Math.atan(SLOPE), 0, 0);
+        plane.scale.y = -1;
+        plane.position.set(0, SLOPE * (a + b) / 2 + 0.06, (a + b) / 2);
+        world.group.add(plane);
+    }
+    material.side = THREE.DoubleSide;
+    world.disposers.push(() => material.dispose());
+    world.updateFns.push(t => { material.uniforms.time.value = t; });
+    world.pace = (x, z) => Math.abs(x) < 2.4 && ICE.some(([a, b]) => z > a && z < b) ? 1.45 : 1;
+}
+
 export function buildPass(ctx) {
     const world = new ChapterWorld(ctx);
     world.bounds = { minX: -6.6, maxX: 6.6, minZ: -4, maxZ: 90 };
@@ -149,6 +188,7 @@ export function buildPass(ctx) {
         batch.add('cloth', new THREE.PlaneGeometry(0.72, 0.24).translate(-0.36, 1.56, 0), pos, 0xc72e1c);
     }
     rockfall(world);
+    iceRuns(world);
     for (const x of [-2.5, 2.5]) {
         const y = world.ground(x, 86);
         addBrazier(batch, trs(x, y, 86));
@@ -171,6 +211,7 @@ export function buildPass(ctx) {
     world.disposers.push(() => beacon.material.dispose());
     world.goal = 'passage';
     world.goalItem = world.addInteract({ x: 0, z: 86, r: 2, id: world.goal, kind: 'goal', label: 'Descer a montanha', done: false });
+    world.route = [[0, 2], [2.6, 12], [-2, 22], [0, 30], [3, 38], [-1, 46], [-3, 54], [1, 63], [3, 72], [0, 85]];
     makePage(world, 4.3, 42, 'pass-page');
     return world;
 }

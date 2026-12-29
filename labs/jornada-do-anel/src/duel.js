@@ -1,6 +1,6 @@
 /** O último orc do salão baixo usa o martelo para golpear o piso. */
 import * as THREE from 'three';
-import { GoblinAI, turnTo } from './actors.js?v=40';
+import { GoblinAI, turnTo } from './actors.js?v=41';
 
 const RADIUS = 2.65;
 const WINDUP = 1.3;

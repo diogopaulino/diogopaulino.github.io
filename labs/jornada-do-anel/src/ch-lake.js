@@ -3,8 +3,8 @@
 import * as THREE from 'three';
 import { ridged2, smoothstep, seeded } from '../../shared/gfx/core.js';
 import { createTerrain, createWater } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, own, makePage, halo, addAmbient, lightShaft } from './world.js?v=40';
-import { Batch, trs, block, column, arch, turned, TAU } from './build.js?v=40';
+import { ChapterWorld, own, makePage, halo, addAmbient, lightShaft } from './world.js?v=41';
+import { Batch, trs, block, column, arch, turned, TAU } from './build.js?v=41';
 
 const FLOOR = 0.12;
 const SPEED = 8.4;
@@ -218,6 +218,8 @@ export function buildLake(ctx) {
         if (seals.length) world.goalItem = seals.reduce((a, b) => distance(a) <= distance(b) ? a : b);
         return event;
     };
+    world.route = [[0, 1], [-4, 10], [4, 21], [-3, 32], [0, 41]];
+    world.routeOptions = { step: 3.4, sway: 0.4 };
     makePage(world, 7.5, 16, 'lake-page');
     return world;
 }

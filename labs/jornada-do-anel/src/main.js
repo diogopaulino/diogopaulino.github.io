@@ -24,6 +24,7 @@
  *   cavaleiros      ao alcançar o portador perdem o rastro por 4 s (actors.js)
  *   queda na fenda  −1 coração e volta ao último chão firme (só derrota sem corações)
  *   fôlego          6 s sem dano → +1 coração, e mais um a cada 4 s
+ *   centelhas       dez recolhidas recuperam um coração (sparks.js)
  *   derrota         "Continuar daqui" levanta o portador no último chão firme,
  *                   com a vida cheia e o avanço do capítulo mantido
  *   dica            30 s sem progresso → repete a dica do capítulo
@@ -35,17 +36,19 @@ import { chapterNotes, readPage } from '../../shared/storybook.js';
 import { createStage, PRESETS } from '../../shared/gfx/stage.js';
 import { pickTier } from '../../shared/gfx/core.js';
 import { preload } from '../../shared/gfx/assets.js';
-import { CHAPTERS, ATMOSPHERES, STORAGE_KEY, CAMERA, LOAD_TIMEOUT } from './config.js?v=40';
-import { clamp, lerp, formatTime, wait, withTimeout } from './utils.js?v=40';
-import { CameraRig } from './camera.js?v=40';
-import { Input } from './input.js?v=40';
+import { CHAPTERS, PRELOAD, ATMOSPHERES, STORAGE_KEY, CAMERA, LOAD_TIMEOUT } from './config.js?v=41';
+import { clamp, lerp, formatTime, wait, withTimeout } from './utils.js?v=41';
+import { CameraRig } from './camera.js?v=41';
+import { Input } from './input.js?v=41';
 import { bindAdventurePad } from '../../shared/game-keyboard.js?v=2';
-import { GameAudio } from './audio.js?v=40';
-import { Hud, statsBlock } from './hud.js?v=40';
-import { Player } from './player.js?v=40';
-import { nearestInteractable } from './actors.js?v=40';
-import { buildChapter } from './chapters.js?v=40';
-import { BladeFX } from './blade.js?v=40';
+import { GameAudio } from './audio.js?v=41';
+import { Hud, statsBlock } from './hud.js?v=41';
+import { Player } from './player.js?v=41';
+import { nearestInteractable } from './actors.js?v=41';
+import { buildChapter } from './chapters.js?v=41';
+import { BladeFX } from './blade.js?v=41';
+import { Sparks } from './sparks.js?v=41';
+import { halo } from './world.js?v=41';
 import { Guide } from '../../shared/gfx/guide.js?v=1';
 
 Object.assign(PRESETS, ATMOSPHERES);
@@ -90,7 +93,10 @@ class Game {
         /** Último chão firme (para a queda na fenda não ser derrota direta). */
         this.safe = { x: 0, z: 0, t: 0 };
         /** Progresso ao entrar no capítulo (o "Tentar de novo" volta para cá). */
-        this.checkpoint = { pages: 0, score: 0, kills: 0, caught: 0, elapsed: 0 };
+        this.checkpoint = { pages: 0, score: 0, kills: 0, caught: 0, elapsed: 0, sparks: 0 };
+        this.sparks = 0;
+        /** tempo quase parado (s) logo depois de um impacto */
+        this.freeze = 0;
     }
 
     loadSettings() {
@@ -99,6 +105,8 @@ class Game {
             volume: 70,
             muted: false,
             best: 0,
+            /** melhor contagem de centelhas por capítulo: { id: [achadas, total] } */
+            found: {},
             unlocked: 0,
             /** progresso ao entrar no último capítulo jogado (menu → "Continuar") */
             saved: null
@@ -117,14 +125,22 @@ class Game {
             // Na rota 2 a batalha abria a campanha. Agora ela vem depois do conselho.
             if (raw && value.routeVersion === 2) {
                 const route2 = ['battle', 'shire', 'forest', 'town', 'ruins', 'vale'];
-                const moved = i => i < route2.length ? Math.max(0, i - 1) : i;
+                const moved = i => i < route2.length ? Math.max(1, i) : i + 1;
                 value.unlocked = moved(value.unlocked);
                 if (value.saved) value.saved.chapter = moved(value.saved.chapter);
             }
-            value.routeVersion = 3;
+            // Na rota 4 o prólogo entrou na frente de todos.
+            if (raw && value.routeVersion === 3) {
+                if (value.unlocked) value.unlocked++;
+                if (value.saved) {
+                    value.saved.chapter++;
+                    value.unlocked = Math.max(value.unlocked, value.saved.chapter);
+                }
+            }
+            value.routeVersion = 4;
             return value;
         } catch (err) {
-            return { ...fallback, routeVersion: 3 };
+            return { ...fallback, routeVersion: 4 };
         }
     }
 
@@ -191,13 +207,21 @@ class Game {
         this.state = 'menu';
         this.hud.setState('menu');
         if (DEBUG) this._debugHooks();
+        this._prefetch(this.pendingChapter);
+    }
+
+    /** Adianta o que o capítulo vai pedir. Tudo cai no cache dos kits. */
+    _prefetch(index) {
+        const next = PRELOAD[CHAPTERS[index]?.id];
+        if (next && !navigator.connection?.saveData) preload(next);
     }
 
     _refreshChapterList() {
         this.hud.fillChapters(this.settings.unlocked, CHAPTERS[this.pendingChapter].id, (i) => {
             this.pendingChapter = i;
             this._refreshChapterList();
-        });
+            this._prefetch(i);
+        }, this.settings.found);
         this.hud.setStartLabel(this._canContinue() ? `Continuar · ${CHAPTERS[this.pendingChapter].roman}` : 'Jogar');
     }
 
@@ -435,6 +459,13 @@ class Game {
             stage.sun.castShadow = PRESETS[ch.atmosphere].sun > 0;
             world = buildChapter(ch.id, { stage, tier: stage.tier });
             this.fx = new BladeFX(world);
+            world.sparks = world.route ? new Sparks(world, world.route, world.routeOptions) : null;
+            // Aviso de golpe: um clarão sobre quem está armando o ataque.
+            this.warn = halo(0xff5226, 1, 0.95);
+            this.warn.visible = false;
+            world.group.add(this.warn);
+            const warn = this.warn;
+            world.disposers.push(() => warn.material.dispose());
             world.tramplers.push(this.player.trample);
             this.scene.add(world.group);
             stage.follow(world.terrain || { heightAt: world.heightAt, bounds: { minY: world.fogBase ?? 0 } });
@@ -448,12 +479,15 @@ class Game {
         this.world = world;
         const s = world.spawn;
         document.body.dataset.chapter = ch.id;
+        this.player.wear(world.look);
         this.player.spawn(s.x, s.z, s.yaw, world.heightAt);
+        this.player.lowView = world.pitch ?? null;
+        if (world.pitch != null) this.player.camPitch = world.pitch;
         if (world.pilot) {
             this.player.setPose('row');
             this.player.camPitch = .38;
         }
-        this.player.setHasRing(ch.id !== 'shire');
+        this.player.setHasRing(ch.id !== 'shire' && ch.id !== 'cove');
         this.rig.snap(this.player);
         this.rig.update(1 / 60, this.player, world);
         this.trail.length = 0;
@@ -482,6 +516,7 @@ class Game {
             this.score = saved?.score ?? 0;
             this.caught = saved?.caught ?? 0;
             this.kills = saved?.kills ?? 0;
+            this.sparks = saved?.sparks ?? 0;
             this.player.maxHealth = 5;
             this.hud.hideDefeat();
             this.hud.hideVictory();
@@ -592,7 +627,7 @@ class Game {
         this.state = 'intro';
         this.hud.setState('intro');
         this.introT = 0;
-        this.checkpoint = { pages: this.pages, score: this.score, kills: this.kills, caught: this.caught, elapsed: this.elapsed };
+        this.checkpoint = { pages: this.pages, score: this.score, kills: this.kills, caught: this.caught, elapsed: this.elapsed, sparks: this.sparks };
         // salva onde a jornada está: o menu oferece "Continuar" daqui
         this.settings.saved = { chapter: this.chapterIndex, ...this.checkpoint };
         this.settings.unlocked = Math.max(this.settings.unlocked, this.chapterIndex);
@@ -618,6 +653,9 @@ class Game {
         this.comboEl.hidden = true;
         document.getElementById('unstuckButton').hidden = !!this.world.pilot;
         this.hud.setTime(this.elapsed);
+        this.hud.setSparks(this.sparks);
+        this.prefetched = false;
+        this.playT = 0;
         document.getElementById('skipChapterButton').hidden = this.chapterIndex === CHAPTERS.length - 1;
         this.hud.setPrompt('');
         this.hud.showChapterCard(this.chapter);
@@ -719,6 +757,11 @@ class Game {
     _update(dt) {
         // dt já vem limitado pelo palco; o jogo limita de novo a 1/20 s (física estável)
         dt = Math.min(dt, 0.05);
+        // Impacto: o golpe "pesa" por alguns quadros em câmera lenta.
+        if (this.freeze > 0 && this.state === 'playing') {
+            this.freeze -= dt;
+            dt *= 0.18;
+        }
         this.time += dt;
         this.hud.tick(dt);
         this.audio.update(dt);
@@ -778,6 +821,12 @@ class Game {
         }
 
         this._recover(dt);
+        this._collect(dt);
+        // Com o capítulo já rodando, adianta o próximo.
+        if (!this.prefetched && (this.playT += dt) > 6) {
+            this.prefetched = true;
+            this._prefetch(this.chapterIndex + 1);
+        }
         if (world.pilot) {
             this.input.consumeLook();
             this.input.consumeZoom();
@@ -816,7 +865,10 @@ class Game {
                 this.fx.swing(this.player, step);
                 this.audio.swish(step >= 3 ? .8 : 1.2);
             }
-            if (hits.length) this.audio.hit();
+            if (hits.length) {
+                this.audio.hit();
+                this._impact(step >= 3 ? 0.09 : 0.05, step >= 3 ? 0.07 : 0.035);
+            }
             for (const g of hits) {
                 this.fx.hit(g);
                 // O giro e o golpe pesado causam 2 de dano. O bônus cresce
@@ -852,7 +904,38 @@ class Game {
         this._checkHazards(dt);
         if (this.state !== 'playing') return;
         this._followCamera(dt);
+        this._clearView();
         this._updateGuide(dt);
+    }
+
+    /** Impacto: segura o tempo e dá um tranco curto na câmera. */
+    _impact(freeze, kick) {
+        this.freeze = Math.max(this.freeze, freeze);
+        if (!this.reducedMotion.matches) this.rig.kick = Math.max(this.rig.kick || 0, kick);
+    }
+
+    _collect(dt) {
+        const sparks = this.world.sparks;
+        const note = sparks?.update(dt, this.time, this.player);
+        if (!note) return;
+        this.sparks++;
+        this.score += 5;
+        this.audio.spark(note);
+        this.hud.setSparks(this.sparks);
+        const p = this.player;
+        if (sparks.taken % 10 === 0 && p.health < p.maxHealth) {
+            this.hud.setHearts(++p.health, p.maxHealth);
+            this.hud.say('Dez centelhas · +1 coração', 1.6);
+        }
+    }
+
+    /** Nada pode ficar entre a câmera e o portador: quem chega perto demais da lente some. */
+    _clearView() {
+        const c = this.camera.position;
+        const near = (o, r = 1.5) => Math.hypot(o.position.x - c.x, o.position.z - c.z) < r;
+        for (const o of this.world.bodies) o.visible = !near(o, 2.8);
+        for (const g of this.world.goblins) if (g.alive) g.group.visible = !near(g.group);
+        for (const r of this.world.riders) r.group.visible = Math.hypot(r.x - c.x, r.z - c.z) > 2.2;
     }
 
     _hint() {
@@ -876,7 +959,12 @@ class Game {
         if (!event) return;
         const p = this.player;
         if (event.thunder) this.audio.roar();
+        if (event.quake) {
+            this.audio.hit();
+            this._impact(0.05, event.quake);
+        }
         if (event.damage && p.hurt()) {
+            this._impact(0.06, 0.07);
             this.hud.flashHit();
             this.hud.setHearts(p.health, p.maxHealth);
             this.audio.danger();
@@ -1049,6 +1137,7 @@ class Game {
     _updateNpcs(dt) {
         const world = this.world;
         let maxAlert = 0;
+        this.player.hidden = world.hides?.some((h) => Math.hypot(this.player.x - h.x, this.player.z - h.z) < h.r);
         for (const r of world.riders) {
             const ev = r.update(dt, this.player, world);
             maxAlert = Math.max(maxAlert, r.alert, ev === 'chase' ? 0.85 : 0);
@@ -1074,9 +1163,16 @@ class Game {
                 this.audio.danger();
             }
         }
-        this.hud.setStealth(world.riders.length ? maxAlert : 0);
+        this.hud.setStealth(world.riders.length ? maxAlert : 0, Boolean(this.player.hidden));
         const previous = world.duel?.mode;
 
+        const striker = world.goblins.find((g) => g.alive && g.mode === 'attack' && !g.struck);
+        this.warn.visible = Boolean(striker);
+        if (striker) {
+            const at = striker.group.position;
+            this.warn.position.set(at.x, at.y + (striker.hero.height || 1.3) + 0.3, at.z);
+            this.warn.scale.setScalar(0.6 + 1.2 * striker.t);
+        }
         for (const g of world.goblins) {
             const ev = g.update(dt, this.player, world);
             if (ev === 'hit') {
@@ -1087,9 +1183,11 @@ class Game {
                     g.t = 0;
                     this.fx.hit(g);
                     this.audio.chime();
+                    this._impact(0.35, 0.03);
                     this.hud.say('Defesa perfeita · +35', 1);
                     this.score += 35;
                 } else if (this.player.hurt(1)) {
+                    this._impact(0.06, 0.07);
                     this.audio.hit();
                     this.hud.flashHit();
                     this.hud.setHearts(this.player.health, this.player.maxHealth);
@@ -1143,25 +1241,31 @@ class Game {
             return;
         }
         if (near.kind === 'goal') {
-            near.done = true;
-            this.audio.chime();
-            this.score += 100;
-            if (near.sit) {
-                // cena final: o portador se senta e a câmera gira devagar
-                this.player.x = near.sit.x;
-                this.player.z = near.sit.z;
-                this.player.y = near.sit.seatY - this.player.hero.seatHeight;
-                this.player.yaw = this.player.facing = near.sit.yaw;
-                this.player.setPose('sit');
-                this.player.sync();
-            }
-            if (this.world.departure) {
-                this.world.departure.started = true;
-                this.player.yaw = 0;
-                this.player.setPose('row');
-            }
-            this._completeChapter(this.world.departure ? 5400 : near.sit ? 2700 : 1000);
+            // Alguns destinos têm uma última conversa antes de seguir.
+            if (near.lines) this._openDialogue(near.speaker, near.lines, near);
+            else this._reachGoal(near);
         }
+    }
+
+    _reachGoal(near) {
+        near.done = true;
+        this.audio.chime();
+        this.score += 100;
+        if (near.sit) {
+            // cena final: o portador se senta e a câmera gira devagar
+            this.player.x = near.sit.x;
+            this.player.z = near.sit.z;
+            this.player.y = near.sit.seatY - this.player.hero.seatHeight;
+            this.player.yaw = this.player.facing = near.sit.yaw;
+            this.player.setPose('sit');
+            this.player.sync();
+        }
+        if (this.world.departure) {
+            this.world.departure.started = true;
+            this.player.yaw = 0;
+            this.player.setPose('row');
+        }
+        this._completeChapter(this.world.departure ? 5400 : near.sit ? 2700 : 1000);
     }
 
     _takePage(page) {
@@ -1197,7 +1301,8 @@ class Game {
             this.audio.chime();
             return;
         }
-        if (this.dialogue.item) this.dialogue.item.done = true;
+        const item = this.dialogue.item;
+        if (item) item.done = true;
         this.dialogue = null;
         this.hud.hideDialogue();
         this.dialogClosedAt = performance.now(); // E apertado várias vezes não reabre a conversa
@@ -1205,6 +1310,10 @@ class Game {
         this.hud.setState('playing');
         this.input.consumeAttack();
         this.input.consumeInteract();
+        if (item?.kind === 'goal') {
+            this._reachGoal(item);
+            return;
+        }
         if (!this.mobile) this.input.requestLock();
     }
 
@@ -1324,7 +1433,10 @@ class Game {
         this.input.release();
         this.input.exitLock();
         if (!skipped) this.score += 200;
-        this.hud.say(skipped ? 'Capítulo pulado.' : 'Capítulo ' + this.chapter.roman + ' concluído', this.outroDuration);
+        const { taken, total } = this.world.sparks || {};
+        if (total && taken >= (this.settings.found[this.chapter.id]?.[0] ?? 0)) this.settings.found[this.chapter.id] = [taken, total];
+        this.hud.say(skipped ? 'Capítulo pulado.' : (this.chapter.id === 'cove' ? 'Prólogo' : 'Capítulo ' + this.chapter.roman) + ' concluído'
+            + (total ? ` · ✦ ${taken}/${total}` : ''), this.outroDuration);
         await wait(this.reducedMotion.matches ? Math.min(hold, 600) : hold);
 
         const next = this.chapterIndex + 1;
@@ -1377,6 +1489,7 @@ class Game {
             ['Glória', String(total)],
             ['Tempo', formatTime(this.elapsed)],
             ['Páginas', `${this.pages}/${CHAPTERS.length}`],
+            ['Centelhas', String(this.sparks)],
             ['Inimigos derrotados', String(this.kills)]
         ]));
         this.hud.setBest(this.settings.best);

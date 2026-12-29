@@ -3,7 +3,7 @@
  */
 
 import { playFootfall } from '../../shared/footsteps.js';
-import { clamp } from './utils.js?v=40';
+import { clamp } from './utils.js?v=41';
 
 const THEMES = {
     battle: { base: 98, mode: [0, 2, 3, 7, 10], tempo: 0.32, filter: 640, drone: 49 },
@@ -157,6 +157,12 @@ export class GameAudio {
 
     pickup() {
         this._chime([523, 659, 784], 0.12);
+    }
+
+    /** Centelha: cada nota seguida sobe um grau da pentatônica, até duas oitavas. */
+    spark(n) {
+        const k = Math.min(n - 1, 10);
+        this._chime([587 * 2 ** ([0, 2, 4, 7, 9][k % 5] / 12 + Math.floor(k / 5))], 0.09);
     }
 
     chime() {

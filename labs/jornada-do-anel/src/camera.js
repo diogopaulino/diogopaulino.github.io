@@ -22,7 +22,7 @@
 
 import * as THREE from 'three';
 import { freeReach } from '../../shared/camera-collision.js';
-import { CAMERA } from './config.js?v=40';
+import { CAMERA } from './config.js?v=41';
 import { clamp, damp } from '../../shared/gfx/core.js';
 
 const TAU = Math.PI * 2;
@@ -71,6 +71,12 @@ export class CameraRig {
             const aim = Math.atan2(player.x - duel.x, player.z - duel.z);
             player.camYaw += wrap(aim - player.camYaw) * (1 - Math.exp(-4 * dt));
             player.camPitch = damp(player.camPitch, 0.39, 3, dt);
+            return;
+        }
+        // Inimigo gigante: câmera baixa e de frente para o mar, para ele caber no quadro.
+        if (player.lowView != null) {
+            player.camYaw += wrap(Math.PI - player.camYaw) * (1 - Math.exp(-2.2 * dt));
+            player.camPitch = damp(player.camPitch, player.lowView, 3, dt);
             return;
         }
         // Plano mais alto nas arenas deixa visível até quem chega por trás.
@@ -125,5 +131,12 @@ export class CameraRig {
         if (cb && POS.y > cb.maxY) POS.y = cb.maxY;
         this.camera.position.copy(POS);
         this.camera.lookAt(p);
+        // Tranco do golpe: até 7 cm, some em ~0,2 s.
+        if (this.kick > 0.002) {
+            this.shakeT = (this.shakeT || 0) + dt;
+            this.camera.position.x += Math.sin(this.shakeT * 71) * this.kick;
+            this.camera.position.y += Math.cos(this.shakeT * 83) * this.kick;
+            this.kick *= Math.exp(-14 * dt);
+        }
     }
 }

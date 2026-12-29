@@ -7,57 +7,10 @@
  * Os guardas tiram vida, mas deixam o último golpe para quem joga.
  */
 import * as THREE from 'three';
-import { ChapterWorld, addAmbient, addFire, makePage, own, halo } from './world.js?v=40';
-import { Batch, trs, block, arch, column, addBrazier } from './build.js?v=40';
-import { makeGoblin, makeElf, makeHuman, turnTo, Extra, GoblinAI } from './actors.js?v=40';
-
-/** Guarda aliado: acompanha o portador e golpeia o invasor mais próximo a cada 2,2 s. */
-function ally(w, hero, side) {
-    const a = { x: side * 2.4, z: -9.5, yaw: 0, t: 0, wait: 0 };
-    const st = { mode: 'idle', speed: 0, phase: undefined };
-    w.pending.push(hero.equip({ handR: 'sword' }));
-    w.disposers.push(() => hero.dispose());
-    w.group.add(hero.object);
-    w.updateFns.push((t, dt, p) => {
-        const foes = w.goblins.filter(g => g.alive);
-        const reach = g => Math.hypot(g.x - a.x, g.z - a.z);
-        const foe = foes.filter(g => Math.hypot(g.x - p.x, g.z - p.z) < 6).sort((f, g) => reach(f) - reach(g))[0];
-        st.speed = 0;
-        st.phase = undefined;
-        a.wait = Math.max(0, a.wait - dt);
-        if (a.t > 0) {
-            // 0,9 s de golpe, com contato na metade.
-            const before = a.t;
-            a.t = Math.max(0, a.t - dt);
-            st.mode = 'attack';
-            st.phase = 1 - a.t / .9;
-            if (before > .45 && a.t <= .45 && foe?.hp > 1 && reach(foe) < 2.2) foe.hit(a.x, a.z);
-        } else {
-            const goal = foe || { x: p.x + side * 1.9, z: p.z - 1.3 };
-            const d = reach(goal);
-            st.mode = foes.length ? 'idle' : 'cheer';
-            if (foe && d < 1.7) {
-                a.yaw = turnTo(a.yaw, Math.atan2(foe.x - a.x, foe.z - a.z), Math.min(1, dt * 7));
-                if (!a.wait) {
-                    a.t = .9;
-                    a.wait = 2.2;
-                }
-            } else if (d > (foe ? 1.5 : 1)) {
-                const speed = Math.min(4.4, 1.6 + d);
-                a.yaw = turnTo(a.yaw, Math.atan2(goal.x - a.x, goal.z - a.z), Math.min(1, dt * 7));
-                const x = a.x + Math.sin(a.yaw) * speed * dt;
-                const z = a.z + Math.cos(a.yaw) * speed * dt;
-                if (!w.blockedAt(x, a.z, .3)) a.x = THREE.MathUtils.clamp(x, -10, 10);
-                if (!w.blockedAt(a.x, z, .3)) a.z = THREE.MathUtils.clamp(z, -13, 15);
-                st.mode = 'run';
-                st.speed = speed;
-            }
-        }
-        hero.object.position.set(a.x, w.heightAt(a.x, a.z), a.z);
-        hero.object.rotation.y = a.yaw;
-        hero.update(dt, st);
-    });
-}
+import { ChapterWorld, addAmbient, addFire, makePage, own, halo } from './world.js?v=41';
+import { Batch, trs, block, arch, column, addBrazier } from './build.js?v=41';
+import { makeGoblin, makeElf, makeHuman, Extra, GoblinAI } from './actors.js?v=41';
+import { addAlly } from './ally.js?v=41';
 
 export function buildBattle(ctx) {
     const w = new ChapterWorld(ctx);
@@ -135,6 +88,7 @@ export function buildBattle(ctx) {
         });
     }
 
+    w.route = [[0, -9], [-3, -3], [3, 4], [-3, 11], [0, 15]];
     makePage(w, -6, 6, 'battle-page');
     w.goal = 'gate';
     const gate = w.addInteract({ id: w.goal, kind: 'goal', x: 0, z: 15.8, r: 2.5, label: 'Sair do vale', done: true });
@@ -143,8 +97,8 @@ export function buildBattle(ctx) {
     glow.visible = false;
     w.group.add(glow);
 
-    ally(w, makeElf(2, w.q.npc), -1);
-    ally(w, makeHuman(0, w.q.npc), 1);
+    addAlly(w, makeElf(2, w.q.npc), -1);
+    addAlly(w, makeHuman(0, w.q.npc), 1);
     const captain = makeElf(5, w.q.npc);
     w.pending.push(captain.equip({ handR: 'sword' }));
     w.disposers.push(() => captain.dispose());
@@ -159,9 +113,10 @@ export function buildBattle(ctx) {
         ]
     });
 
-    // Dois, dois e o chefe. A distância entre os grupos dá tempo de respirar.
-    for (const [i, [x, z]] of [[-2, 1.5], [2.4, 3], [-3.4, 9], [3.4, 9.6], [0, 14]].entries()) {
-        const big = i === 4;
+    // Dois, três e o chefe com escolta. A distância entre os grupos dá tempo de respirar.
+    const troop = [[-2, 0], [2.4, 1.4], [-4, 7], [0, 8], [4, 7.4], [-2.6, 13.6], [0.6, 14.4]];
+    for (const [i, [x, z]] of troop.entries()) {
+        const big = i === troop.length - 1;
         const hero = makeGoblin(i, w.q.npc, big);
         w.disposers.push(() => hero.dispose());
         w.pending.push(hero.equip({ handR: big ? 'hammer' : 'axe' }));
@@ -187,7 +142,7 @@ export function buildBattle(ctx) {
         w.goalItem = target ? { x: target.x, z: target.z, name: 'Invasor', r: 2 } : gate;
         if (alive === foes.length) return;
         alive = foes.length;
-        if (alive) return { objective: 'Abra caminho até o portão. Invasores vencidos: ' + (5 - alive) + '/5' };
+        if (alive) return { objective: 'Abra caminho até o portão. Invasores vencidos: ' + (troop.length - alive) + '/' + troop.length };
         gate.done = false;
         glow.visible = true;
         return { objective: 'Saia pelo portão.', reward: 100, message: 'O caminho está livre · +100' };
