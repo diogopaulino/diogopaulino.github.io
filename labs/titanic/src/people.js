@@ -6,7 +6,9 @@
  * (nav.bin) em velocidade humana. Se T salta, todos aparecem direto no alvo.
  *
  * Regras do naufrágio:
+ *  - do choque à meia-noite, uns poucos curiosos vão ver o gelo e voltam para dentro;
  *  - saem ao convés entre 00:10 e 02:12, conforme a classe; cerca de um terço dos que morrem nunca chega ao ar livre;
+ *  - parados, conversam em rodas de duas a quatro pessoas, frente a frente; o gesto segue a hora da noite (moods.js);
  *  - embarcam nos 5 a 12 min antes do lançamento de cada bote, na proporção da lotação: gestos e filas em boarding.js;
  *  - quando a água chega a menos de 8–40 m do lugar de alguém, a pessoa corre para a popa;
  *  - criança só anda de mão dada; as famílias que ficaram entram no navio antes de o convés empinar;
@@ -21,6 +23,7 @@ import { MID } from './ship.js?v=7';
 import { createFalls, createSlope, readSlope, rnd, temper } from './falls.js?v=7';
 import { createBoarding } from './boarding.js?v=7';
 import { createNav, loadNav, LOW } from './nav.js?v=7';
+import { gesture, closeness, fear } from './moods.js?v=7';
 
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -43,7 +46,7 @@ const BENCH = { boat: 1, cutter: .78, col: .42 };
  * Pontos em port-points.json, medidos a partir da face do cais. Quantidades de quem veio se despedir são estimativa.
  */
 function createPierCrowd(port, crowd, C, R, k) {
-    const TAU = Math.PI * 2;
+    const TAU = Math.PI * 2; const frac = (x) => x - Math.floor(x);
     const all = [];
     const mk = (kind, role, o) => { const p = { kind, look: wardrobe(kind, role, R), h: [R(), R(), R(), R()], clip: C.idle, phase: R(), prev: C.idle, prevPhase: 0, mix: 0, ...o }; all.push(p); return p; };
     const kindOf = () => { const r = R(); return r < .5 ? 'm' : r < .88 ? 'w' : 'c'; };
@@ -62,7 +65,12 @@ function createPierCrowd(port, crowd, C, R, k) {
         const n = Math.max(2, Math.round(L / 1.35 * Math.max(.6, k)));
         for (let i = 0; i < n; i++) mk(g.classe ? kindOf() : 'm', g.classe || 'crew', { gang: g, L, at: i / n * L, side: (R() - .5) * Math.max(0, g.w - .9) });
     }
-    const tones = [C.idle, C.talk, C.idle, C.lookout, C.talk];
+    // quem espera perto de alguém conversa com ele, frente a frente
+    const still = all.filter((p) => !p.gang && !p.porters && !p.line);
+    const nearest = (p) => { let b = null; let e = 1.9; for (const o of still) { if (o === p || Math.abs(o.y - p.y) > .5) continue; const d = Math.hypot(o.x - p.x, o.z - p.z); if (d < e) { e = d; b = o; } } return b; };
+    for (const p of still) p.near = nearest(p);
+    for (const p of still) { p.pal = p.near && p.near.near === p ? p.near : null; if (p.pal) p.lead = all.indexOf(p) < all.indexOf(p.pal); }
+    const tones = [C.idle, C.wait, C.rest, C.lookout, C.idle];
     return (T, t, o) => {
         const come = Math.min(1, .3 + .7 * Math.max(0, (T - T_START) / 5400));          // a borda vai enchendo até a hora da partida
         for (const p of all) {
@@ -73,7 +81,7 @@ function createPierCrowd(port, crowd, C, R, k) {
                 x = a[0] + (b[0] - a[0]) * f; y = a[1] + (b[1] - a[1]) * f; z = a[2] + p.side; yaw = -Math.PI / 2; clip = C.walk; pace = .62;
             } else if (p.line) {
                 if (T > -900) continue;
-                yaw = p.face + (p.h[2] - .5) * .9; clip = tones[Math.floor(p.h[0] * 5)];
+                yaw = p.face + (p.h[2] - .5) * .9; clip = tones[Math.floor(frac(p.h[0] + Math.floor(t / (13 + p.h[1] * 11) + p.h[3]) * .618) * 5)];
             } else if (p.porters) {
                 const L = 14; const u = (t * .9 + p.h[0] * 2 * L) % (2 * L); const back = u > L;
                 x += (back ? 2 * L - u : u) - 2; yaw = back ? -Math.PI / 2 : Math.PI / 2; clip = C.walk; pace = .9;
@@ -82,11 +90,15 @@ function createPierCrowd(port, crowd, C, R, k) {
                 const bye = T > -420 && !p.train;
                 const beat = Math.floor(t / (7 + p.h[0] * 8) + p.h[2] * 5);
                 const r = Math.abs(Math.sin(beat * 12.9898 + p.h[3] * 78.233) * 43758.5453) % 1;
-                clip = bye && r < (p.edge ? .8 : .55) ? C.wave : tones[Math.floor(r * 5)];
-                yaw = bye ? p.face + (p.h[2] - .5) * .7 : p.h[2] < .55 ? p.face + (p.h[3] - .5) * 1.2 : p.h[3] * TAU;
+                const pal = !bye && p.pal && !(p.pal.h[1] > come) ? p.pal : null;
+                if (pal) { const a = p.lead ? p : pal; const says = Math.floor(t / (6 + a.h[0] * 5) + a.h[2]) % 2 === (p.lead ? 0 : 1); clip = says ? (a.h[3] < .5 ? C.talk : C.tell) : C.listen; yaw = Math.atan2(pal.x - x, pal.z - z); } else {
+                    clip = bye && r < (p.edge ? .85 : .6) ? (r < .24 ? C.cheer : C.wave) : tones[Math.floor(r * 5)];
+                    yaw = bye || p.h[2] < .7 ? p.face + (p.h[2] - .5) * .9 : p.h[3] * TAU;
+                }
+                p.yaw = p.yaw === undefined ? yaw : p.yaw + Math.atan2(Math.sin(yaw - p.yaw), Math.cos(yaw - p.yaw)) * Math.min(1, Math.max(0, t - (p.tl ?? t)) * 2.2); p.tl = t; yaw = p.yaw;
             }
             if (p.clip !== clip) { p.prev = p.clip; p.prevPhase = p.phase; p.mix = 1; p.clip = clip; p.t0 = t; }
-            if (p.mix > 0) p.mix = Math.max(0, 1 - (t - p.t0) / .35);
+            if (p.mix > 0) p.mix = Math.max(0, 1 - (t - p.t0) / .6);
             p.phase = (t * (pace ? pace / (pace * .9) : 1) / clip.sec + p.h[0]) % 1;
             crowd.add(p.look, o.x + x, o.y + y, o.z + z, 0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2), p, 0);
         }
@@ -244,9 +256,31 @@ export async function createPeople({ ship, scene, tier = 'high', max }) {
         return c;
     };
     const hold = Object.fromEntries(REFUGE.map((k) => [k, shuffle(zone[k].filter((i) => nav.grab[i] === nav.grab[i] && (nav.type[i] !== LOW || Math.floor(nav.X[i] * 2) + Math.floor(nav.Z[i] * 2) & 1)), R)]));
+    /**
+     * Rodas de conversa: 6 em cada 10 pessoas ficam em duplas, trios ou quartetos, a 75–120 cm umas das outras, todas viradas para o centro.
+     * A primeira escolhe o lugar; as seguintes da mesma classe se juntam a ela enquanto houver vaga perto.
+     */
+    const open = {};
+    const join = (p) => {
+        const k = open[p.cls]; if (!k || k.l.length >= k.size) return -1;
+        const s = spare[k.z]; const c0 = k.l[0].slot; const cx = nav.X[c0]; const cz = nav.Z[c0];
+        for (let i = s.length - 1; i >= 0; i--) {
+            const c = s[i]; const d = Math.hypot(nav.X[c] - cx, nav.Z[c] - cz); if (d < .75 || d > 1.25 || Math.abs(nav.Y[c] - nav.Y[c0]) > .1) continue;
+            if (k.l.some((o) => Math.hypot(nav.X[c] - nav.X[o.slot], nav.Z[c] - nav.Z[o.slot]) < .72)) continue;
+            s.splice(i, 1); k.l.push(p); p.knot = k; return c;
+        }
+        k.size = 0; return -1;
+    };
     const seen = [];
     for (const p of people) {
-        if (p.slot < 0) p.slot = take(pick(ZONES[p.cls]), !!p.kid);
+        if (p.slot < 0) {
+            const social = p.watch === undefined && p.band === undefined && !p.gang && !p.kid && p.tOut < Infinity;
+            if (social) p.slot = join(p);
+            if (p.slot < 0) {
+                const z = pick(ZONES[p.cls]); p.slot = take(z, !!p.kid); const r = R();
+                if (social && spare[z].length > 60 && r < .62) { open[p.cls] = p.knot = { l: [p], size: r < .36 ? 2 : r < .52 ? 3 : 4, z, h: p.h[1], r: R(), x: 0, z0: 0 }; } else if (social) open[p.cls] = null;
+            }
+        }
         // refúgio na ré: quanto mais perto do fim, mais gente na popa
         const back = p.h[1] < .62 ? 'poop' : p.h[1] < .82 ? 'wellA' : 'bAft';
         p.aftSlot = p.boat >= 0 || p.tOut === Infinity ? p.slot : take(back);
@@ -260,6 +294,20 @@ export async function createPeople({ ship, scene, tier = 'high', max }) {
         p.near = bi < 0 ? -1 : around[bi][(p.nearK = (seen[bi] = (seen[bi] ?? -1) + 1)) % around[bi].length] ?? station[bi];
         if (p.boat >= 0) p.aftSlot = p.near;
     }
+    for (const p of people) {
+        const k = p.knot;
+        if (k && k.l[0] === p) {
+            if (k.l.length < 2) p.knot = null; else {
+                for (const o of k.l) { k.x += nav.X[o.slot] / k.l.length; k.z0 += nav.Z[o.slot] / k.l.length; }
+                k.pair = k.l.length === 2 && k.l[0].kind !== 'c' && k.l[1].kind !== 'c' && (k.l[0].kind !== k.l[1].kind || k.r < .3);
+                const t = Math.min(...k.l.filter((o) => o.boat < 0).map((o) => o.tOut)); if (isFinite(t)) k.l.forEach((o, i) => { if (o.boat < 0 && !o.safe) o.tOut = t + i * 4; });          // chegam juntos ao convés
+            }
+        }
+        // curiosos: terceira classe no poço de proa, onde caiu o gelo; primeira e segunda no passeio
+        if (p.boat < 0 && !p.safe && !p.kid && !p.gang && p.watch === undefined && p.band === undefined && p.cls !== 'crew' && rnd(p, 60) < (p.cls === 3 ? .11 : .07)) {
+            const z = p.cls === 3 ? 'wellF' : 'a'; p.peekSlot = zone[z][Math.floor(rnd(p, 61) * zone[z].length)]; p.peek = [T_HIT + 170 + rnd(p, 62) * 500, at(14, 23, 58) + rnd(p, 63) * 480];
+        }
+    }
     const byOut = people.map((p) => p.tOut).filter(isFinite).sort((a, b) => a - b);
 
     const share = { low: .28, medium: .6 }[tier] ?? 1;
@@ -272,6 +320,12 @@ export async function createPeople({ ship, scene, tier = 'high', max }) {
     const oars = new THREE.InstancedMesh(oarGeo, new THREE.MeshStandardMaterial({ color: 0xb58d5a, roughness: .6 }), 150);
     oars.frustumCulled = false; oars.castShadow = tier !== 'low';
     scene.add(oars);
+
+    // ---- instrumentos da orquestra: violinos e arcos presos ao queixo e às mãos
+    const wood = new THREE.MeshStandardMaterial({ color: 0xa24e1e, roughness: .3 }); const bowWood = new THREE.MeshStandardMaterial({ color: 0x5a2c14, roughness: .4 });
+    const fiddles = new THREE.InstancedMesh(fiddleGeometry(), wood, 8); const bows = new THREE.InstancedMesh(new THREE.BoxGeometry(.008, .012, .72).translate(0, 0, .3), bowWood, 8);
+    for (const o of [fiddles, bows]) { o.frustumCulled = false; o.count = 0; o.castShadow = tier !== 'low'; scene.add(o); }
+    const PLAYERS = 5;                                                       // violinos e viola; piano, violoncelos e contrabaixo não têm como tocar de pé no convés
 
     // ---- estado por quadro
     const m = new THREE.Matrix4(); const m2 = new THREE.Matrix4();
@@ -300,7 +354,7 @@ export async function createPeople({ ship, scene, tier = 'high', max }) {
         if (T < at(14, 23, 45)) return day(p, T);
         if (p.boat >= 0 && (p.bd ? p.bd.stage : T >= p.tb)) return 'boat';
         if (T >= p.tw) return 'sea';
-        if (T < p.tOut) return T < T_HIT + 900 && p.watch !== undefined ? 'slot' : 'in';
+        if (T < p.tOut) return T < T_HIT + 900 && p.watch !== undefined ? 'slot' : p.peek && T > p.peek[0] && T < p.peek[1] ? 'peek' : 'in';
         if (p.gang) { const g = p.gang.find((o) => T > o.t0 && T < o.t1); if (g) { p.duty = g; return 'gang'; } }
         if (p.bd) { if (p.bd.stay ? T > p.te - 420 && T < p.bd.e.d.b.t + 150 : T > p.tb - 420) return 'near'; } else if (p.boat >= 0 && T > p.tb - 420) return 'near';
         if (p.safe && T > p.tIn) return p.home ? 'in' : 'home';
@@ -317,24 +371,34 @@ export async function createPeople({ ship, scene, tier = 'high', max }) {
         const calls = (T > at(10, 18, 20) && T < at(10, 20, 20)) || (T > at(11, 11) && T < at(11, 13, 50)) ? .35 : 0;
         const share = Math.max(leaving * .44, calls, .15 * ss(8.4, 10.5, h) * (1 - ss(17.5, 19.2, h)) * (T > at(14, 9) ? .6 : 1), .008);
         if (p.cls === 'crew' && p.h[0] > .35) return 'in';
-        if (p.h[1] > share) return 'in';
+        if ((p.knot?.h ?? p.h[1]) > share) return 'in';
         p.wave = T > -900 && T < 1500 && p.h[2] < .6;
+        // rodas grandes ficam conversando; metade das duplas passeia lado a lado; dos sozinhos, um terço para no parapeito
+        const k = p.knot; p.walks = k ? k.l.length === 2 && k.r < .5 : p.h[3] < .66;
         return 'day';
     }
-    const strollCell = (p, T) => {
+    const strollCell = (p, T, side = 0) => {
         const per = 42 + p.h[2] * 55; const k = Math.floor(T / per + p.h[3] * 9);
         const l = (p.wave || (k + p.id) % 3 === 0) && rail[p.day].length ? rail[p.day] : zone[p.day];
-        return l[Math.floor(frac(Math.sin(p.id * 12.9898 + k * 78.233) * 43758.5453) * l.length)];
+        const c = l[Math.floor(frac(Math.sin(p.id * 12.9898 + k * 78.233) * 43758.5453) * l.length)];
+        if (!side) return c;
+        const step = (i) => { const j = nav.nb[i * 8 + (nav.X[c] > 0 ? 1 : 0)]; return j < 0 ? i : j; };                   // quem acompanha vai do lado de dentro
+        return step(step(c));
     };
     const frac = (x) => x - Math.floor(x);
 
     function target(p, T, mode) {
-        if (mode === 'day') return p.wave ? rail[p.day][Math.floor(p.h[3] * rail[p.day].length)] ?? p.slot : strollCell(p, T);
+        if (mode === 'day') {
+            if (p.wave) return rail[p.day][Math.floor(p.h[3] * rail[p.day].length)] ?? p.slot;
+            const a = p.knot?.l[0]; if (p.walks) return a && a !== p ? strollCell(a, T, 1) : strollCell(p, T);
+            return p.knot ? p.slot : rail[p.day][Math.floor(p.h[3] * rail[p.day].length)] ?? p.slot;
+        }
+        if (mode === 'peek') return p.peekSlot;
         if (mode === 'near') return p.near;
         if (T > p.leapT - 40 && p.cell >= 0) return p.leapSlot ??= brink(p);
         if (mode === 'aft') return T > at(15, 2, 11) && p.railSlot >= 0 ? p.railSlot : p.aftSlot;
         if (mode === 'gang') return p.duty.gates[p.hand];
-        if (mode === 'home') return p.doorCell ??= door(p.slot);
+        if (mode === 'home') return p.doorCell ?? (p.doorCell = door(p.cell >= 0 ? p.cell : p.slot));
         return p.slot;
     }
     /** Borda mais próxima, para quem decidiu pular. */
@@ -476,7 +540,7 @@ export async function createPeople({ ship, scene, tier = 'high', max }) {
         if (env.surge && T > SURGE) for (const b of ship.boats) if (b.afloat) b.g.updateMatrixWorld(true);          // a onda levantou os botes depois de ship.update: quem está sentado sobe junto
         falls.frame(dt, jump);
         boarding.frame(T, dt, jump, rate);
-        tail.length = 0;
+        tail.length = 0; fiddles.count = bows.count = 0;
         crowd.begin(camera, height);
         live.deck = 0; live.sea = 0; live.splash.length = 0; live.thud = 0;
         const night = env.night;
@@ -488,6 +552,8 @@ export async function createPeople({ ship, scene, tier = 'high', max }) {
             if (jump) p.home = p.safe && T > p.tIn;
             if (boarding.led(p)) { tail.push(p); continue; }
             let mode = wish(p, T);
+            if (mode === 'in' && !jump && p.cell >= 0 && (p.mode === 'day' || p.mode === 'peek' || p.mode === 'home')) mode = 'home';          // recolhe-se andando até uma porta
+            if (mode === 'home' && p.mode !== 'home') p.doorCell = null;
             if (mode === 'in' || (mode !== 'boat' && sunk && p.tw === Infinity)) { p.mode = 'in'; p.cell = -1; p.climb = null; p.free = false; continue; }
             if (p.boat >= 0 && mode === 'boat') { seat(p, T, st, dt, lampOn, jump); continue; }
             if (jump) { p.free = false; p.water = null; p.fly = false; p.act = null; p.up = 1; p.held = false; p.cell = -1; p.climb = null; }
@@ -505,7 +571,7 @@ export async function createPeople({ ship, scene, tier = 'high', max }) {
             if (goal === undefined || goal < 0) continue;
             if (post) p.gate = goal;
             if (entering) {
-                const c = !jump && p.cell === -1 && T > T_HIT ? door(goal) : goal;      // quem sai ao convés sai por uma porta
+                const c = !jump && p.cell === -1 ? door(goal) : goal;      // quem sai ao convés sai por uma porta
                 p.free = !!post && c === goal; p.climb = null; p.path = null;
                 p.cell = c; p.x = p.free ? post.x : nav.X[c] + (p.h[0] - .5) * .2; p.z = p.free ? post.z : nav.Z[c] + (p.h[1] - .5) * .2; p.y = nav.Y[c]; p.arrived = c === goal; p.v = 0; p.goal = goal; p.mode = mode;
                 if (mode !== 'day') p.yaw = post ? post.yaw : p.h[2] * TAU;
@@ -518,7 +584,8 @@ export async function createPeople({ ship, scene, tier = 'high', max }) {
             if (T > T_HIT && wy < .25) { v.set(p.x, p.y, p.z).applyMatrix4(sec); drop(p, v.x, v.z, Math.sign(v.x) * (.3 + p.h[0] * .8), -.2 - p.h[1] * .6); swimmer(p, T, dt, st, env); continue; }
             const hurry = T > at(15, 1, 30) && T < T_SINK ? ss(at(15, 1, 30), at(15, 2, 12), T) : 0;
             const run = mode === 'aft' && (T > at(15, 2, 8) || waterS > s - 14);
-            const pace = mode === 'day' ? 1.05 + p.h[0] * .35 : run ? 2.4 + p.h[0] * 1.1 : 1.25 + p.h[0] * .4 + hurry * .5;
+            const pal = mode === 'day' && p.walks && p.knot ? p.knot.l[0] : p;
+            const pace = mode === 'day' ? .82 + pal.h[0] * .4 : run ? 2.4 + p.h[0] * 1.1 : 1.1 + p.h[0] * .35 + hurry * .75;
             const sl = broken && s < 141 ? fore : aft;
             const deg = T > T_HIT ? sl.deg : 0;
             if (p.free) { p.up = 1; p.act = null; p.held = false; if (!boarding.stroll(p, post, dt) && post && p.arrived) boarding.stand(p, post, T, dt, st); }
@@ -543,14 +610,14 @@ export async function createPeople({ ship, scene, tier = 'high', max }) {
                 p.arrived = left < .16 && !p.climb;
                 if (goal !== p.goal) { p.goal = goal; p.arrived = p.arrived && entering; }
                 if (post && left < 1.1 && !p.climb) { p.free = true; p.arrived = false; }
-                if (p.arrived) { p.v = 0; if (mode === 'home') { p.home = true; p.cell = -1; p.mode = 'in'; continue; } }
+                if (p.arrived) { p.v = 0; if (mode === 'home') { p.home = p.safe && T > p.tIn; p.cell = -1; p.mode = 'in'; continue; } }
                 p.held = p.arrived && T > at(15, 1, 50) && nav.grab[p.cell] === nav.grab[p.cell] && (goal === p.railSlot || goal === p.leapSlot || rnd(p, 15) < .5);
                 // o ciclo do passo segue o chão percorrido, para o pé não patinar
                 const gone = Math.hypot(p.x - x0, p.y - y0, p.z - z0);
                 if (dt > 0) p.gait = p.gait + (gone / dt - p.gait) * Math.min(1, dt * 8) || 0;
-                if (!p.arrived) { setClip(p, crawl ? C.crawl : steep ? C.climb : run || pace > 2 ? C.run : mode === 'day' && p.h[3] < .3 && p.kind === 'm' ? C.stroll : C.walk, .3); if (crawl) p.up = Math.max(0, p.up - dt * 6); } else stand(p, T, mode, hurry, deg, cold);
+                if (!p.arrived) { setClip(p, crawl ? C.crawl : steep ? C.climb : run || pace > 2 ? (p.kind === 'w' || p.h[3] < .3 ? C.runhold : C.run) : pace > 1.55 ? C.rush : mode === 'day' ? (pace < 1.04 ? C.stroll : C.walk) : cold && p.h[3] < .55 ? C.walkcold : C.walk, .35); if (crawl) p.up = Math.max(0, p.up - dt * 6); } else stand(p, T, mode, deg, dt, entering);
                 const walking = p.clip.speed;
-                p.phase = (p.phase + (walking ? p.gait * dt / (walking * lib.rigs[p.look.rig].hip * p.look.scale) / p.clip.sec : dt * (1 + hurry * .35) / p.clip.sec)) % 1;
+                p.phase = (p.phase + (walking ? Math.abs(p.gait) * dt / (walking * lib.rigs[p.look.rig].hip * p.look.scale) / p.clip.sec : dt * (1 + hurry * .2) / p.clip.sec)) % 1;
             }
             falls.mark(p);
             p.mode = mode;
@@ -581,25 +648,59 @@ export async function createPeople({ ship, scene, tier = 'high', max }) {
         falls.hug(p, jumped); falls.attitude(p, sl, q, v);
         p.look.mask = belts && p.role !== 'band' && (p.bd || p.h[3] < ss(at(15, 0, 15), at(15, 1, 0), T) * .93) ? p.look.bare | BELT : p.look.bare;
         if (!p.free || env.near) aside(v, camera.position, env.near ? 1 : 1.7);
+        if (p.clip === C.violin && p.mix < .4) play(p);
         crowd.add(p.look, v.x, v.y, v.z, q.x, q.y, q.z, q.w, p, (s > 60 && s < 210 ? .62 : .34) * lampOn);
     }
 
-    function stand(p, T, mode, hurry, deg, cold) {
-        const f = frac(p.h[0] * 7 + Math.floor(clockT / (9 + p.h[1] * 9) + p.h[2] * 5) * .37);
-        const e = nav.edge[p.cell];
-        if (p.band !== undefined && T > at(15, 0, 15) && T < at(15, 2, 13)) { setClip(p, C.violin); face(p, 0, 1.6 + (p.band % 3) * .3); return; }
-        if (deg > 9 && p.held) { setClip(p, falls.grip(p), .4); p.yaw += Math.atan2(Math.sin(falls.gripYaw(p) - p.yaw), Math.cos(falls.gripYaw(p) - p.yaw)) * .12; return; }
-        if (deg > 6 && T > T_HIT && rnd(p, 18) < (deg - 6) / 11) { setClip(p, f < .3 ? C.panic : C.stagger, .4); return; }
-        if (mode === 'day') {
-            if (p.wave) { setClip(p, f < .62 ? C.wave : C.lookout); face(p, Math.sign(p.x) * Math.PI / 2); return; }
-            if (e) { setClip(p, C.lookout); face(p, e * Math.PI / 2); } else setClip(p, f < .4 ? C.talk : C.idle);
-            return;
-        }
-        if (mode === 'near' || (mode === 'slot' && p.boat >= 0)) { if (mode === 'near') face(p, Math.sign(p.x) * Math.PI / 2); setClip(p, f < hurry * .5 ? C.panic : f < .55 ? C.idle : f < .75 ? C.talk : C.huddle); return; }
-        setClip(p, f < hurry * .72 ? C.panic : e && f > .7 ? C.lookout : f < .5 ? C.talk : cold && f > .82 ? C.huddle : C.idle);
-        if (e && f > .7) face(p, e * Math.PI / 2);
+    const fa = new THREE.Vector3(); const fb = new THREE.Vector3(); const fc = new THREE.Vector3(); const fx = new THREE.Vector3();
+    /** Violino do queixo à mão esquerda; arco da mão direita às cordas. */
+    function play(p) {
+        const rig = lib.rigs[p.look.rig]; const J = rig.joints; const B = lib.bone; const at1 = (o, b, x, y, z) => lib.point(p.clip, p.phase, p.look.rig, B[b], o.set(J[B[b]][0] + x, J[B[b]][1] + y, J[B[b]][2] + z)).multiplyScalar(p.look.scale).applyQuaternion(q).add(v);
+        at1(fa, 'chest', .085, .2, .1); at1(fb, 'handL', .0, -.05, .03); at1(fc, 'handR', 0, -.08, .03);
+        const n = fiddles.count++; bows.count++;
+        fb.sub(fa).normalize(); fx.crossVectors(Y, fb).normalize(); const up = fc.clone(); up.crossVectors(fb, fx);
+        m.makeBasis(fx, up, fb).setPosition(fa); fiddles.setMatrixAt(n, m); fiddles.instanceMatrix.needsUpdate = true;
+        fx.copy(fa).addScaledVector(fb, .23).addScaledVector(up, .045).sub(fc).normalize(); fb.crossVectors(Y, fx).normalize(); up.crossVectors(fx, fb);
+        m.makeBasis(fb, up, fx).setPosition(fc); bows.setMatrixAt(n, m); bows.instanceMatrix.needsUpdate = true;
     }
-    const face = (p, a, jitter = 0) => { a += jitter ? (p.h[2] - .5) * jitter : (p.h[2] - .5) * .5; p.yaw += Math.atan2(Math.sin(a - p.yaw), Math.cos(a - p.yaw)) * .12; };
+    /**
+     * Parado no lugar. Turno de cada gesto: 13 a 26 s na calma, 6 a 12 s no medo. Em roda, fala um de cada vez, e os outros olham para o centro;
+     * casais se aproximam até 38 cm para o abraço.
+     */
+    function stand(p, T, mode, deg, dt, entering) {
+        const snap = jumped || entering; const e = nav.edge[p.cell];
+        const span = (13 + p.h[1] * 13) * (1 - .52 * fear(T));
+        const u = frac(Math.sin((p.id + 1) * 91.7 + Math.floor(clockT / span + p.h[2] * 5) * 37.31) * 43758.5453);
+        if (p.band !== undefined && T > at(15, 0, 15) && T < at(15, 2, 13)) { setClip(p, p.band < PLAYERS ? C.violin : C[gesture(T, u, 'hear')]); face(p, (p.h[2] - .5) * (1.6 + (p.band % 3) * .3), dt, snap); return; }
+        if (deg > 9 && p.held) { setClip(p, falls.grip(p), .4); face(p, falls.gripYaw(p), dt, snap, false); return; }
+        if (deg > 6 && T > T_HIT && rnd(p, 18) < (deg - 6) / 11) { setClip(p, u < .22 ? C.panic : C.stagger, .4); return; }
+        const own = (p.h[2] - .5) * .5;
+        if (mode === 'day' && p.wave) { if (face(p, Math.sign(p.x) * Math.PI / 2 + own, dt, snap)) setClip(p, u < .24 ? C.cheer : u < .6 ? C.wave : C.lookout, .5); return; }
+        const k = p.knot; const here = (o) => o.arrived && o.cell >= 0 && (o.mode === 'slot' || o.mode === 'day') && !o.act && !o.water && Math.hypot(o.x - k.x, o.z - k.z0) < 2;
+        if (k && (mode === 'slot' || (mode === 'day' && !p.walks)) && deg < 9 && Math.hypot(p.x - k.x, p.z - k.z0) < 2) {
+            let n = 0; let me = -1; for (const o of k.l) if (o === p || here(o)) { if (o === p) me = n; n++; }
+            if (n > 1) {
+                const hug = k.pair && n === 2 && frac(k.r * 7 + Math.floor(clockT / (24 + k.r * 16) + k.r) * .618) < closeness(T);
+                const dx = nav.X[p.slot] - k.x; const dz = nav.Z[p.slot] - k.z0; const l = Math.hypot(dx, dz) || 1; const r = hug ? .19 / l : 1; const tx = k.x + dx * r; const tz = k.z0 + dz * r;
+                const far = Math.hypot(tx - p.x, tz - p.z); const go = snap ? 1 : far > 1e-3 ? Math.min(1, dt * .55 / far) : 0; p.x += (tx - p.x) * go; p.z += (tz - p.z) * go;
+                if (!face(p, Math.atan2(k.x - p.x, k.z0 - p.z) + (hug ? 0 : own * .4), dt, snap)) return;
+                const turn = Math.floor(clockT / (7 + k.r * 5) * (1 + .5 * fear(T)) + k.r * 9) % n;
+                setClip(p, hug ? C.embrace : C[gesture(T, u, turn === me ? 'say' : 'hear', p.kind)], hug ? .8 : .55); return;
+            }
+        }
+        const g = gesture(T, u, '', p.kind);
+        const out = e && (g === 'lookout' || mode === 'peek' || mode === 'day'); const near = mode === 'near' || (mode === 'slot' && p.boat >= 0);
+        if (out ? !face(p, e * Math.PI / 2 + own, dt, snap) : near && !face(p, Math.sign(p.x) * Math.PI / 2 + own, dt, snap)) return;
+        setClip(p, C[g], .55);
+    }
+    /** Vira para a: até 2,4 rad/s, com passos no lugar se a volta é grande. true quando já dá para gesticular. */
+    function face(p, a, dt, snap, steps = true) {
+        const d = Math.atan2(Math.sin(a - p.yaw), Math.cos(a - p.yaw));
+        if (snap) { p.yaw = a; return true; }
+        const go = clamp(d * Math.min(1, dt * 4), -2.4 * dt, 2.4 * dt); p.yaw += go;
+        if (!steps || Math.abs(d) < (p.clip === C.walk ? .12 : .6)) return true;
+        setClip(p, C.walk, .3); p.gait = dt > 0 ? Math.min(.55, Math.abs(go) / dt * .3) : 0; return false;
+    }
 
     /** No ar, mergulhado ou boiando. */
     function swimmer(p, T, dt, st, env) {
@@ -725,6 +826,18 @@ export async function createPeople({ ship, scene, tier = 'high', max }) {
 }
 
 function shuffle(l, R) { for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; }
+
+/** Violino de 59 cm: queixeira em z = 0, voluta no fim. */
+function fiddleGeometry() {
+    const s = new THREE.Shape(); const w = [[0, .02], [.02, .07], [.08, .083], [.14, .06], [.18, .055], [.22, .058], [.28, .1], [.33, .085], [.355, .03]];
+    const half = new THREE.CatmullRomCurve3(w.map(([z, x]) => new THREE.Vector3(x, .355 - z, 0))).getPoints(26);
+    s.moveTo(half[0].x, half[0].y); for (const q of half) s.lineTo(q.x, q.y); for (const q of half.reverse()) s.lineTo(-q.x, q.y);
+    const body = new THREE.ExtrudeGeometry(s, { depth: .034, bevelEnabled: true, bevelSize: .004, bevelThickness: .005, bevelSegments: 1, steps: 1 }).rotateX(Math.PI / 2).translate(0, .017, 0).toNonIndexed();
+    const neck = new THREE.BoxGeometry(.026, .02, .24).translate(0, .022, .46).toNonIndexed(); const board = new THREE.BoxGeometry(.03, .008, .3).translate(0, .038, .37).toNonIndexed(); const scroll = new THREE.CylinderGeometry(.018, .018, .03, 9).rotateZ(Math.PI / 2).translate(0, .015, .585).toNonIndexed();
+    const g = new THREE.BufferGeometry(); const l = [body, neck, board, scroll];
+    for (const k of ['position', 'normal']) g.setAttribute(k, new THREE.Float32BufferAttribute(l.flatMap((o) => [...o.attributes[k].array]), 3));
+    return g;
+}
 
 /** Remo de freixo de 4,3 m: punho em x = 0, pá no fim. */
 function oarGeometry() {

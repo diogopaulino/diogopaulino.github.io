@@ -14,6 +14,7 @@
  */
 import * as THREE from 'three';
 import { FALLS } from './ship.js?v=7';
+import { fear, gesture } from './moods.js?v=7';
 
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const ease = (a, b, x) => { const u = clamp((x - a) / (b - a)); return u * u * (3 - 2 * u); };
@@ -255,10 +256,10 @@ export function createBoarding({ nav, ship, lib, R, setClip }) {
         const b = (p.duty ?? p.bd.e.d).b; const f = (Math.sin(p.id * 7.13 + Math.floor(clock / (6 + p.h[1] * 8) + p.h[2] * 5) * 2.39) * 43758.5) % 1; const g = Math.abs(f);
         let c = C.idle; let k = 1;
         if (s.kind === 'mark' || s.kind === 'back') c = C.idle;
-        else if (s.kind === 'line') c = g < .42 ? C.idle : g < .62 ? C.talk : g < .84 ? C.huddle : C.lookout;
-        else if (s.kind === 'stay') c = T > b.t - 30 && g < .5 ? C.wave : g < .8 ? C.lookout : C.talk;
+        else if (s.kind === 'line') c = C[gesture(T, g, p.id % 3 ? 'hear' : '', p.kind)];
+        else if (s.kind === 'stay') c = T > b.t - 30 && g < .5 ? C.wave : T > b.t && g < .5 + .4 * fear(T) ? C.despair : g < .8 ? C.lookout : C.worry;
         else if (s.kind === 'watch') c = g < .75 ? C.lookout : C.idle;
-        else if (s.kind === 'officer') c = T > b.t && g < .55 ? C.lookout : g < .7 ? C.point : C.talk;
+        else if (s.kind === 'officer') c = T > b.t && g < .55 ? C.lookout : g < .55 ? C.point : g < .55 + .4 * fear(T) ? C.shout : C.tell;
         else if (s.kind === 'crank') c = C.crank;
         else if (s.kind === 'rope') {
             // segura o cabo esticado; na descida, solta mão após mão, aos trancos e em compasso com o bote
@@ -269,7 +270,7 @@ export function createBoarding({ nav, ship, lib, R, setClip }) {
         } else if (s.kind === 'help') {
             const cur = p.duty.e[p.hand < 3 ? 0 : 1].cur;
             if (cur?.bd.stage === 1) { setClip(p, cur.kind === 'c' ? C.lift : C.assist, .22); p.phase = cur.bd.u; return; }
-            c = g < .6 ? C.idle : g < .8 ? C.lookout : C.talk;
+            c = g < .6 ? C.wait : g < .8 ? C.lookout : C.tell;
         }
         setClip(p, c, .4); p.phase = (p.phase + dt * k / p.clip.sec) % 1;
     }

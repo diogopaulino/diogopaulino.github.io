@@ -52,6 +52,28 @@ def ease(a, b, x):
     return u * u * (3 - 2 * u)
 
 
+def jerk(u):
+    """Trajetória de mínima aceleração: é assim que a mão humana sai de um ponto e chega a outro (Flash e Hogan, 1985)."""
+    u = min(1, max(0, u))
+    return u * u * u * (10 - 15 * u + 6 * u * u)
+
+
+def hold(t, keys, w=.06):
+    """Fica parado e muda em movimentos curtos, como gente faz: keys = [(fase em que a mudança começa, valor[, duração])], em laço."""
+    t %= 1; i = max((k for k in range(len(keys)) if keys[k][0] <= t), default=-1)
+    a, b = np.asarray(keys[i - 1][1], float), np.asarray(keys[i][1], float)
+    return a + (b - a) * jerk(((t - keys[i][0]) % 1) / (keys[i][2] if len(keys[i]) > 2 else w))
+
+
+def paces(t, keys, w=.05, h=.07):
+    """Pé que fica no chão e troca de lugar com um passo: como hold, com a sola no ar durante a mudança."""
+    t %= 1; i = max((k for k in range(len(keys)) if keys[k][0] <= t), default=-1); u = ((t - keys[i][0]) % 1) / w
+    p = hold(t, keys, w); d = np.linalg.norm(np.subtract(keys[i - 1][1], keys[i][1])[:3])
+    if u < 1:
+        p[1] += min(h, d * .5) * math.sin(math.pi * u)
+    return p
+
+
 class Rig:
     def __init__(self, J):
         self.J = np.asarray(J)
@@ -103,6 +125,17 @@ class Rig:
         A = frame(e, p) @ frame(d1, n0).T; F = frame(f, p) @ frame(d2, n0).T
         R['thigh' + side] = P.T @ A; R['shin' + side] = A.T @ F; R['foot' + side] = F.T @ E(pitch, yaw)
 
+    def twist(self, R, side, a):
+        """Gira o antebraço no próprio eixo (metade no antebraço, metade no punho). a > 0 vira a palma para cima."""
+        b, c = B['fore' + side], B['hand' + side]; u = self.J[c] - self.J[b]; u = u / np.linalg.norm(u); a *= D * .5 * (-1 if side == 'L' else 1)
+        K = np.array([[0, -u[2], u[1]], [u[2], 0, -u[0]], [-u[1], u[0], 0]]); M = np.eye(3) + math.sin(a) * K + (1 - math.cos(a)) * K @ K
+        R['fore' + side] = R['fore' + side] @ M; R['hand' + side] = R.get('hand' + side, np.eye(3)) @ M
+
+    def flat(self, R, side, yaw=0):
+        """Mão espalmada no chão, dedos para a frente."""
+        n = 1 if side == 'L' else -1
+        self.hand(R, side, rot('y', yaw * D) @ np.array([[0, 0, -n], [n, 0, 0], [0, -1, 0.]]))
+
     def hand(self, R, side, world):
         """Orientação global da mão."""
         G, _ = fk(self.J, R)
@@ -119,15 +152,45 @@ def skirts(rig, R, a=50, b=80):
     hi, lo = max(l, r), min(l, r)
     kn = lambda q: math.acos(np.clip((np.trace(R.get('shin' + q, np.eye(3))) - 1) / 2, -1, 1)) / D
     kf = kn('L') if l > r else kn('R')
-    sit = ease(a, b, lo)
+    down = {q: ease(62, 88, kn(q)) * ease(.62, .86, -(R.get('hips', np.eye(3)) @ R.get('thigh' + q, np.eye(3)) @ np.array([0, -1., 0]))[1]) for q in 'LR'}
+    knee, one = min(down.values()), max(down.values()); kb = max(kn(q) * down[q] for q in 'LR')         # de joelhos: coxas em pé e canelas no chão, com a barra deitada junto delas
+    sit = max(ease(a, b, lo), knee)
     R['skF'] = E(-hi * .92); R['skB'] = E(-(min(lo, 0) * .8 * (1 - sit) + sit * lo * .95))
     m = (l + r) / 2
     R['skL'] = E(-(l * (.6 + .34 * sit) + m * .3 * (1 - sit)), 0, max(0, out('L') / D) * .8); R['skR'] = E(-(r * (.6 + .34 * sit) + m * .3 * (1 - sit)), 0, min(0, out('R') / D) * .8)
-    k = kf * (.55 + .35 * sit)
-    R['hemF'] = E(k); R['hemB'] = E(k * sit + (1 - sit) * max(0, -lo) * -.2); R['hemL'] = E(k * (.5 + .5 * sit)); R['hemR'] = E(k * (.5 + .5 * sit))
+    k = kf * max(.55 + .35 * sit, .92 * knee)
+    R['hemF'] = E(k); R['hemB'] = E(max(kb * .95, k * sit + (1 - sit) * max(0, -lo) * -.2)); R['hemL'] = E(max(kn('L') * down['L'], k * (.5 + .5 * sit))); R['hemR'] = E(max(kn('R') * down['R'], k * (.5 + .5 * sit)))
 
 
 HANG = {'armL': E(2, 0, -11), 'armR': E(2, 0, 11), 'foreL': E(-10), 'foreR': E(-10)}
+
+
+def look(R, yaw=0, pitch=0, tilt=0):
+    """Olhar: o pescoço faz um terço do giro e a cabeça o resto."""
+    R['neck'] = E(pitch * .3, yaw * .35, tilt * .4); R['head'] = E(pitch * .7, yaw * .65, tilt * .6)
+
+
+# pontas dos pés abertas uns 10°, um pé meio passo atrás do outro
+FEET = {'L': (.125, .072, .015, 11), 'R': (-.125, .072, -.035, -14)}
+
+
+def stance(rig, side=0., lean=3., yaw=0., air=0., squat=.014, feet=FEET, z=0., bow=.5):
+    """Em pé com os dois pés plantados. side: perna que carrega o peso (1 esquerda, −1 direita): a bacia vai para cima dela, o outro joelho afrouxa e a coluna compensa.
+    air: respiração (−1 a 1). yaw: giro do tronco, dividido entre bacia, coluna e peito."""
+    hip = np.array([side * .04, -squat - .008 * abs(side), z])
+    R = base(hips=E(lean * (1 - bow), yaw * .28, side * 3.2), spine=E(lean * bow * .5 + air * .3, yaw * .3, -side * 2.8), chest=E(lean * bow * .5 + air * .8, yaw * .42, -side * 1.6))
+    for q in 'LR':
+        x, y, zz, a, *p = feet[q]; rig.plant(R, q, (x, y, zz), hip, p[0] if p else 0, a)
+    n = side * 1.2; R['armL'] = E(2 - lean * .8, 0, -11 + n); R['armR'] = E(2 - lean * .8, 0, 11 + n); R['foreL'] = E(-15); R['foreR'] = E(-13)
+    return R, hip
+
+
+def at(rig, x, up, z):
+    """Ponto diante do corpo, com a altura contada a partir do quadril."""
+    return np.array([x, rig.hip + up, z])
+
+
+ELBOW = {'L': (.42, -1, -.45), 'R': (-.42, -1, -.45)}          # cotovelo solto: para baixo, um pouco atrás e para fora
 
 
 def base(**k):
@@ -161,8 +224,21 @@ def walk(rig, t, sec):
 
 def stroll(rig, t, sec):
     """Passeio com mãos às costas."""
-    R, _ = gait(rig, t, .72, .85, 0, 1)
-    rig.reach(R, 'L', (-.03, rig.hip + .02, -.17), (.6, -.1, -.6)); rig.reach(R, 'R', (.02, rig.hip - .01, -.2), (-.6, -.1, -.6))
+    R, _ = gait(rig, t, .74, .88, 0, 1); q = .01 * s(t, 2)
+    rig.reach(R, 'L', (.05, rig.hip + .06 + q, -.2), (.7, -.35, -.5)); rig.reach(R, 'R', (-.05, rig.hip + .03 + q, -.225), (-.7, -.35, -.5))
+    look(R, 9 * s(t, 1, .1), 1)
+    return R, None
+
+
+def rush(rig, t, sec):
+    """Passo apertado de quem ainda não corre: tronco à frente, cotovelos dobrados."""
+    R, _ = gait(rig, t, 1.14, 1.08, 25, 9, 32); look(R, 7 * s(t, 1, .1), -7)
+    return R, None
+
+
+def walkcold(rig, t, sec):
+    """Andar encolhido de frio, braços cruzados."""
+    R, _ = gait(rig, t, .86, .95, 0, 7); fold(rig, R, .008 * s(t, 2)); look(R, 5 * s(t, 1, .1), 8)
     return R, None
 
 
@@ -172,71 +248,196 @@ RKNEE = [(0, 18), (.14, 40), (.3, 20), (.4, 16), (.55, 62), (.68, 102), (.82, 72
 
 def run(rig, t, sec):
     R = base()
-    for q, p in (('L', 0), ('R', .5)):
+    for q, p, n in (('L', 0, 1), ('R', .5, -1)):
         u = t + p
         R['thigh' + q] = E(-per(u, RHIP)); R['shin' + q] = E(per(u, RKNEE)); R['foot' + q] = E(per(u, [(0, -6), (.2, -14), (.4, 24), (.6, 12), (.85, 0)]))
         a = per(u + .5, [(0, 1), (.25, 0), (.5, -1), (.75, 0)])
-        R['arm' + q] = E(-a * 42 + 8, 0, (-6 if q == 'L' else 6)); R['fore' + q] = E(-78 - a * 16)
+        R['arm' + q] = E(-a * 32 + 14, -n * 16 * max(0, a), -n * 5); R['fore' + q] = E(-92 - a * 9)          # cotovelo a 90°, o punho vem até a altura do peito e não passa dela
     y = s(t, 1, .25)
-    R['hips'] = E(8, y * 7); R['spine'] = E(4, -y * 7); R['chest'] = E(5, -y * 9); R['head'] = E(-9, y * 6)
+    R['hips'] = E(8, y * 7, 2 * s(t, 1, .02)); R['spine'] = E(4, -y * 7); R['chest'] = E(5, -y * 9); look(R, y * 6, -10)
     fly = max(0, s(t, 2, .02)) * .045
     return R, (0, rig.ground(R) + fly, 0)
 
 
+def runhold(rig, t, sec):
+    """Correr com uma mão segurando o colete ou o chapéu e a outra aberta, abrindo caminho."""
+    R, _ = run(rig, t, sec); hip = np.zeros(3); a = s(t, 1, .3)
+    rig.reach(R, 'L', at(rig, .02, .33 + .015 * s(t, 2), .25), (.6, -1, .1)); rig.reach(R, 'R', at(rig, -.27, .22 + .05 * a, .3 + .05 * a), (-.6, -1, -.4)); rig.twist(R, 'R', -30)
+    look(R, 16 * s(t, 1, .1), -9)
+    return R, (0, rig.ground(R) + max(0, s(t, 2, .02)) * .045, 0)
+
+
+def fold(rig, R, q=0., hip=(0, 0, 0)):
+    """Braços cruzados junto ao corpo, mãos sob os braços."""
+    rig.reach(R, 'L', at(rig, -.075, .285 + q, .185), (.55, -1, .15), hip); rig.reach(R, 'R', at(rig, .06, .235 + q, .215), (-.55, -1, .15), hip)
+
+
 def idle(rig, t, sec):
-    w = s(t); b = s(t, 2)
-    R = base(hips=E(0, w * 2, w * 1.6), spine=E(b * .5, 0, -w * 1.2), chest=E(b * 1.2, w * 1.5, -w * .6), head=E(2 - b, s(t, 1, .13) * 14 + s(t, 2, .4) * 5, 0))
-    R['thighL'] = E(-2 - w * 1.2, 4, 2 - w * 1.6); R['thighR'] = E(-2 + w * 1.2, -4, -2 - w * 1.6); R['shinL'] = E(3 + w * 2); R['shinR'] = E(3 - w * 2)
-    R['armL'] = E(2 + b, 0, -11); R['armR'] = E(2 - b, 0, 11); R['foreL'] = E(-14 - b * 2); R['foreR'] = E(-14 + b * 2)
-    return R, None
+    """Parado de braços soltos: o peso troca de perna três vezes, o olhar passeia e a mão ajeita a manga."""
+    side = hold(t, [(0, .8), (.3, -.75), (.64, .2), (.82, .8)], .1); y = hold(t, [(.05, 16), (.2, 24), (.34, -8), (.47, -28), (.6, -6), (.78, 10), (.92, 0)], .04)
+    R, h = stance(rig, side, 2, hold(t, [(.08, 5), (.36, -4), (.5, -9), (.8, 0)], .09), s(t, 3))
+    look(R, y, hold(t, [(.1, 3), (.34, -3), (.52, 5), (.8, 1)], .05), side * 2)
+    k = hold(t, [(.66, 1), (.8, 0)], .08); R['foreR'] = E(-13 - 30 * k + 4 * k * s(t, 14)); R['armR'] = R['armR'] @ E(-8 * k); R['foreL'] = E(-16 - 5 * s(t, 1, .2))
+    return R, h
+
+
+def wait(rig, t, sec):
+    """Em pé com as mãos juntas à frente."""
+    side = hold(t, [(.12, -.8), (.45, .7), (.86, -.1)], .11); y = hold(t, [(0, -14), (.16, 6), (.3, 26), (.48, 8), (.62, -22), (.85, -3)], .045)
+    R, h = stance(rig, side, 2, y * .25, s(t, 3, .1)); look(R, y, hold(t, [(.2, 8), (.33, -2), (.7, 4)], .05), -side * 2)
+    q = .006 * s(t, 3, .1); a = hold(t, [(.36, 1), (.52, 0)], .05)
+    rig.reach(R, 'L', at(rig, .075, .04 + q, .175), ELBOW['L'], h); rig.reach(R, 'R', at(rig, -.07 - .02 * a, .055 + q + .03 * a, .195), ELBOW['R'], h)
+    return R, h
+
+
+def rest_(rig, t, sec):
+    """Parado com as mãos às costas, corpo para trás."""
+    side = hold(t, [(.2, .7), (.55, -.7)], .12); y = hold(t, [(.06, 20), (.28, 30), (.42, 4), (.6, -24), (.86, -6)], .045)
+    R, h = stance(rig, side, -2 + 2 * s(t), y * .3, s(t, 2)); look(R, y, -2 + 2 * s(t, 1, .4))
+    rig.reach(R, 'L', at(rig, .05, .05, -.19), (.7, -.35, -.5), h); rig.reach(R, 'R', at(rig, -.05, .02, -.215), (-.7, -.35, -.5), h)
+    return R, h
 
 
 def talk(rig, t, sec):
-    R, _ = idle(rig, t, sec)
-    g = ease(0, .15, t) * (1 - ease(.7, .9, t)); a = s(t, 5) * g
-    rig.reach(R, 'R', (-.2 - .06 * a, rig.hip + .2 + .1 * g + .05 * s(t, 4) * g, .12 + .16 * g + .04 * a), (-.7, -.5, -.3))
-    h = ease(.4, .55, t) * (1 - ease(.8, .97, t))
-    rig.reach(R, 'L', (.24, rig.hip + .02 + .24 * h + .04 * s(t, 6) * h, .06 + .2 * h), (.7, -.5, -.3))
-    R['head'] = E(3 + s(t, 6) * 3, s(t) * 10, s(t, 2) * 3)
-    return R, None
+    """Conversa: a mão direita marca a fala e descansa, a cabeça acompanha as pausas."""
+    side = hold(t, [(.1, .6), (.55, -.5)], .1); R, h = stance(rig, side, 3 + hold(t, [(.3, 3), (.55, 0)], .08), hold(t, [(.02, 5), (.5, -6), (.8, 0)], .08), s(t, 3))
+    low = (-.23, .02, .16)
+    r = hold(t, [(.04, (-.2, .2, .27)), (.12, (-.29, .16, .3)), (.19, (-.17, .22, .29)), (.27, (-.31, .19, .31), .05), (.38, low, .08), (.6, (-.16, .24, .25)), (.67, (-.3, .13, .31)), (.76, low, .08)], .045)
+    l = hold(t, [(.24, (.23, .17, .27)), (.31, (.31, .13, .29)), (.42, (.24, 0, .13), .08)], .05)
+    rig.reach(R, 'R', at(rig, r[0], r[1] + .008 * s(t, 9), r[2]), ELBOW['R'], h); rig.reach(R, 'L', at(rig, *l), ELBOW['L'], h)
+    rig.twist(R, 'R', hold(t, [(.12, 55), (.19, 10), (.27, 65), (.38, 0, .08), (.67, 50), (.76, 0, .08)], .05)); rig.twist(R, 'L', hold(t, [(.31, 55), (.42, 0, .08)], .05))
+    look(R, hold(t, [(.03, 6), (.25, -9), (.4, 3), (.58, 11), (.8, 0)], .04), 2 + hold(t, [(.05, 6), (.09, -1), (.2, 5), (.28, -3), (.45, 1), (.62, 6), (.68, -2), (.82, 1)], .035), hold(t, [(.15, 4), (.5, -4)], .06))
+    return R, h
+
+
+def tell(rig, t, sec):
+    """Conta uma história com as duas mãos, inclina-se e ri."""
+    side = hold(t, [(0, -.6), (.4, .3), (.7, -.6)], .1); laugh = hold(t, [(.58, 1), (.76, 0)], .07)
+    R, h = stance(rig, side, 4 - 8 * laugh + 1.2 * laugh * s(t, 18), 4 * s(t), s(t, 3))
+    for q, n in (('L', 1), ('R', -1)):
+        g = hold(t, [(.05, (.17, .2, .28)), (.14, (.31, .24, .27)), (.22, (.15, .17, .3)), (.33 + .015 * n, (.28, .3, .3)), (.42, (.2, .12, .24)), (.56, (.24, .01, .13), .09), (.86, (.2, .1, .2), .08)], .05)
+        rig.reach(R, q, at(rig, n * g[0], g[1], g[2]), ELBOW[q], h); rig.twist(R, q, hold(t, [(.14, 60), (.22, 0), (.33, 45), (.42, 15), (.56, 0, .09)], .05))
+    look(R, hold(t, [(.1, -8), (.3, 9), (.5, 0), (.8, 5)], .04), 2 - 9 * laugh + hold(t, [(.06, 5), (.13, -2), (.33, 6), (.4, 0)], .035), -4 * laugh)
+    return R, h
+
+
+def listen(rig, t, sec):
+    """Ouve com a mão no queixo e concorda com a cabeça."""
+    side = hold(t, [(.1, .8), (.6, -.6)], .11); R, h = stance(rig, side, 2, 3 * s(t), s(t, 3))
+    rig.reach(R, 'L', at(rig, -.06, .2, .2), (.5, -1, -.1), h); rig.reach(R, 'R', at(rig, -.075, .43 + .008 * s(t, 3), .215), (-.35, -1, .1), h); rig.twist(R, 'R', 35)
+    nod = ease(.2, .23, t) * (1 - ease(.32, .35, t)) + ease(.7, .73, t) * (1 - ease(.8, .83, t))
+    look(R, hold(t, [(.05, 4), (.42, -14), (.56, 2)], .05), 4 + 4 * nod * s(t, 14), hold(t, [(.0, 5), (.5, -3)], .07))
+    return R, h
 
 
 def wave(rig, t, sec):
-    R, _ = idle(rig, t, sec)
-    a = s(t, 2)
-    rig.reach(R, 'R', (-.3 - .13 * a, rig.hip + 1.02, .1), (-1, -.2, -.1))
-    R['chest'] = E(-3, 4, 2 * a); R['head'] = E(-10, 6, 0)
-    return R, None
+    """Adeus do convés: o braço erguido balança a partir do cotovelo, a outra mão na amurada."""
+    k = s(t); R, h = stance(rig, .35 * k, 1, 4, s(t, 1, .2)); a = s(t, 3) * (.75 + .25 * k)
+    rig.reach(R, 'R', at(rig, -.35 - .085 * a, .82 - .025 * abs(a), .15), (-1, -.55, .1), h); R['handR'] = E(0, 0, 12 * s(t, 3, -.09))
+    rig.reach(R, 'L', at(rig, .22, .13, .3), ELBOW['L'], h); look(R, 6 + 8 * s(t, 1, .1), -6, 3 * k)
+    return R, h
+
+
+def cheer(rig, t, sec):
+    """Acena com o lenço no alto, na ponta dos pés."""
+    k = max(0, s(t, 2)); f = {'L': (.12, .072 + .03 * k, 0, 8, 14 * k), 'R': (-.12, .072 + .03 * k, -.02, -10, 14 * k)}
+    R, h = stance(rig, .2 * s(t), -3, 5 * s(t), 0, .01 - .03 * k, f); a = s(t, 4)
+    rig.reach(R, 'R', at(rig, -.27 - .1 * a, .95 - .02 * abs(a), .12), (-1, -.3, .1), h); R['handR'] = E(0, 0, 16 * s(t, 4, -.1)); rig.reach(R, 'L', at(rig, .17, .3 + .02 * s(t, 2), .24), ELBOW['L'], h)
+    look(R, 9 * s(t, 1, .2), -9)
+    return R, h
+
+
+# passos no lugar de quem não sabe para onde ir: cada pé muda de apoio quando o corpo vira
+def dither(t, yaw, w):
+    out = {}
+    for q, n, d in (('L', 1, 0), ('R', -1, .035)):
+        out[q] = tuple(paces(t, [((a + d) % 1, (n * .14 * math.cos(b * D) + .03 * math.sin(b * D), .072, -n * .14 * math.sin(b * D) + (.03 if n > 0 else -.05), b + n * 11)) for a, b in yaw], w))
+    return out
 
 
 def panic(rig, t, sec):
-    """Em pé, sem saber para onde ir: vira o corpo, leva as mãos à cabeça, estende o braço."""
-    R, _ = idle(rig, t, sec)
-    y = s(t) * 26 + s(t, 2, .2) * 12; k = ease(.1, .25, t) * (1 - ease(.5, .65, t))
-    R['hips'] = E(4, y * .3, s(t, 3) * 2); R['spine'] = E(5, y * .3); R['chest'] = E(4 + s(t, 6) * 1.5, y * .35); R['head'] = E(-6, y * .7, s(t, 3) * 4)
-    for q, m in (('L', 1), ('R', -1)):
-        lo = np.array([m * .26, rig.hip + .24 + .06 * s(t, 3, m * .2), .28]); hi = np.array([m * .13, rig.hip + .73, .06])
-        rig.reach(R, q, lo * (1 - k) + hi * k, (m, -.35, -.1))
-    R['thighL'] = E(-10 - 6 * s(t, 3), 6, 4); R['thighR'] = E(2 + 6 * s(t, 3), -6, -4); R['shinL'] = E(16); R['shinR'] = E(12)
-    return R, None
+    """Sem saber para onde ir: vira o corpo com passos curtos, procura alguém, leva a mão à boca e estende o braço."""
+    turn = [(.02, 28), (.3, -34), (.55, 6), (.78, -12)]; y = hold(t, turn, .08); R, h = stance(rig, hold(t, [(.04, .5), (.32, -.6), (.58, .4), (.8, -.2)], .07), 9 + 2 * s(t, 2), y, 1.4 * s(t, 9), .032, dither(t, turn, .055), bow=.6)
+    R['hips'] = E(4, y * .8, 2 * s(t, 2)); f = dither(t, turn, .055)
+    for q in 'LR':
+        rig.plant(R, q, f[q][:3], h, 0, f[q][3])
+    look(R, hold(t, [(0, 38), (.12, 8), (.2, 44), (.28, -40), (.42, -12), (.5, 30), (.62, -20), (.72, 12), (.8, -44), (.92, 0)], .035) - y * .3, hold(t, [(.12, 6), (.2, -5), (.5, 2), (.62, -7)], .04))
+    c, q0 = math.cos(y * D), math.sin(y * D); T = rot('y', y * D)
+    r = hold(t, [(.03, (-.24, .06, .2)), (.12, (-.06, .47, .21)), (.27, (-.25, .1, .24)), (.5, (-.3, .36, .4)), (.64, (-.24, .05, .19)), (.8, (-.22, .22, .28))], .05)
+    l = hold(t, [(.0, (.25, .03, .17)), (.3, (.31, .3, .4)), (.42, (.22, .12, .22)), (.62, (.05, .46, .22)), (.76, (.25, .04, .18))], .05); q = .012 * s(t, 11)
+    rig.reach(R, 'R', T @ at(rig, r[0], r[1] + q, r[2]), T @ ELBOW['R'], h); rig.reach(R, 'L', T @ at(rig, l[0], l[1] - q, l[2]), T @ ELBOW['L'], h)
+    return R, h
+
+
+def despair(rig, t, sec):
+    """Mãos na cabeça, tronco cedendo, a cabeça nega."""
+    k = hold(t, [(.1, 1), (.55, 0)], .16); R, h = stance(rig, .5 * s(t), 8 + 12 * k, 6 * s(t, 1, .2), 1.2 * s(t, 5), .03 + .03 * k, bow=.75)
+    look(R, 13 * s(t, 4) * (.4 + .6 * k), 6 + 12 * k); G, _ = fk(rig.J, R); H0 = G[B['head']]
+    for q, n in (('L', 1), ('R', -1)):                                       # as mãos acompanham a cabeça
+        rig.reach(R, q, (H0 @ np.array([n * .13, .1, .05, 1]))[:3] + h, (n * .55, -.8, .75), h); R['hand' + q] = E(0, 0, n * -24)
+    return R, h
+
+
+def shout(rig, t, sec):
+    """Chama alguém: a mão em concha na boca, o outro braço acena para cima."""
+    k = hold(t, [(.06, 1), (.42, .15), (.56, 1), (.9, .15)], .06); R, h = stance(rig, .4 * s(t), 4 + 7 * k, 8 * s(t, 1, .1), 1.5 * k, .03)
+    look(R, hold(t, [(.04, -10), (.46, 34), (.54, 14), (.92, -24)], .05), -8 * k - 2)
+    rig.reach(R, 'L', at(rig, .075 + .17 * (1 - k), .49 - .43 * (1 - k), .25 - .07 * (1 - k)), (.5, -1, .1), h); rig.twist(R, 'L', -20 * k); a = s(t, 4) * k
+    rig.reach(R, 'R', at(rig, -.27 - .1 * a, .04 + .76 * k, .17 + .05 * k), (-.45 - .4 * k, -1, .1), h)
+    return R, h
+
+
+def worry(rig, t, sec):
+    """Apreensão: um braço cruzado, a outra mão vai à boca e volta, o olhar não para."""
+    side = hold(t, [(.08, .8), (.3, -.7), (.52, .6), (.74, -.7)], .07); y = hold(t, [(.02, 24), (.14, -10), (.24, -36), (.38, 6), (.5, 32), (.63, -14), (.75, 18), (.9, -4)], .035)
+    R, h = stance(rig, side, 5, y * .3, s(t, 4)); look(R, y, hold(t, [(.1, 6), (.24, -4), (.5, 5), (.76, -5)], .04))
+    m = hold(t, [(.12, 1), (.36, 0), (.6, 1), (.86, 0)], .06)
+    rig.reach(R, 'L', at(rig, -.07, .21, .2), (.5, -1, 0), h); rig.reach(R, 'R', at(rig, -.05 - .02 * (1 - m), .24 + .21 * m, .215 + .015 * m), (-.4, -1, .05), h); rig.twist(R, 'R', 25 * m)
+    return R, h
+
+
+def belt(rig, t, sec):
+    """Amarra as fitas do colete no peito, confere e olha em volta."""
+    R, h = stance(rig, hold(t, [(0, .6), (.5, -.5)], .1), 5, 3 * s(t), s(t, 2)); up = hold(t, [(.44, 1), (.6, 0), (.82, 1), (.95, 0)], .06); look(R, 22 * up * s(t, 1, .1), 24 - 26 * up)
+    pull = hold(t, [(.1, 1), (.16, 0), (.26, 1), (.33, 0), (.66, 1), (.74, 0)], .04)
+    for q, n in (('L', 1), ('R', -1)):
+        rig.reach(R, q, at(rig, n * (.075 + .06 * pull) + .015 * s(t, 7, .25 * n), .25 + .02 * s(t, 7, .2 * n) - .03 * pull, .215), ELBOW[q], h)
+    return R, h
+
+
+def embrace(rig, t, sec):
+    """Abraço, com outra pessoa a 38 cm: um braço por cima, outro por baixo, rosto de lado."""
+    k = s(t); R, h = stance(rig, .5 * k, 6, 0, s(t, 2) + .5 * s(t, 5), .02, {'L': (.13, .072, .03, 14), 'R': (-.13, .072, -.05, -16)}, bow=.7)
+    rig.reach(R, 'L', at(rig, .05, .37, .46), (1, -.55, 0), h); rig.reach(R, 'R', at(rig, -.08, .2 + .01 * k, .43), (-1, -.7, 0), h); look(R, -26, 10 + 2 * k, -12)
+    return R, h
+
+
+def pray(rig, t, sec):
+    """De joelhos, mãos postas."""
+    k = s(t); R = base(hips=E(2 + k), spine=E(5), chest=E(6 + s(t, 2) * .8)); look(R, 3 * k, 20 + 3 * s(t, 1, .2))
+    for q, n in (('L', 1), ('R', -1)):
+        R['thigh' + q] = E(-6, 0, n * 3); R['shin' + q] = E(92); R['foot' + q] = E(38)
+    h = (0, rest(rig, R), 0)
+    for q, n in (('L', 1), ('R', -1)):
+        rig.reach(R, q, at(rig, n * .034, .3 + .006 * k + h[1], .26), (n * .7, -1, -.1), h); rig.hand(R, q, rot('x', -22 * D) @ np.diag([1., -1, -1]))
+    return R, h
 
 
 def huddle(rig, t, sec):
-    """Encolhido de frio, braços cruzados."""
-    R, _ = idle(rig, t, sec); q = s(t, 18) * .7
-    R['spine'] = E(9 + q); R['chest'] = E(10); R['neck'] = E(10); R['head'] = E(6, s(t) * 9)
-    rig.reach(R, 'L', (-.13, rig.hip + .27, .19), (1, -.6, .1)); rig.reach(R, 'R', (.13, rig.hip + .23, .23), (-1, -.6, .1))
-    return R, None
+    """Encolhido de frio: braços cruzados, ombros altos, troca de pé e treme por instantes."""
+    q = s(t, 40) * .5 * (.3 + .7 * hold(t, [(.1, 1), (.3, 0), (.6, 1), (.8, .2)], .05)); R, h = stance(rig, hold(t, [(0, .7), (.25, -.7), (.5, .7), (.75, -.7)], .07), 11 + q, 5 * s(t, 1, .2), .6 * s(t, 3), .03, bow=.8)
+    R['clavL'] = E(0, 0, 7); R['clavR'] = E(0, 0, -7); fold(rig, R, .006 * s(t, 3), h); look(R, hold(t, [(.12, 20), (.34, -4), (.52, -24), (.7, 2)], .05), hold(t, [(.12, 4), (.34, 13), (.52, 2), (.7, 15)], .06))
+    return R, h
 
 
 def cling(rig, t, sec):
-    """Agarrado à balaustrada, corpo puxado para ré."""
-    k = s(t); R = base(hips=E(14 + k * 2), spine=E(6), chest=E(5, k * 5), head=E(-22, s(t, 1, .2) * 22))
-    R['thighL'] = E(-34, 6, 5); R['shinL'] = E(34); R['thighR'] = E(10, -5, -4); R['shinR'] = E(18); R['footL'] = E(-10); R['footR'] = E(-20)
-    y = rig.ground(R)
-    for q, m in (('L', 1), ('R', -1)):
-        rig.reach(R, q, (m * .24, 1.08, .43), (m, -.8, -.2), (0, y, 0))
-    return R, (0, y, -.04 + .015 * k)
+    """Agarrado à balaustrada, corpo puxado para ré, braços esticados."""
+    k = s(t); h = np.array([.012 * s(t, 2), -.075 + .012 * s(t, 2, .3), -.12 + .03 * k]); R = base(hips=E(10 + 3 * k, 0, 2 * s(t, 2)), spine=E(7), chest=E(7 - 2 * k, 6 * s(t, 1, .1)))
+    look(R, hold(t, [(.05, 34), (.3, -8), (.45, -38), (.7, 4)], .06), -12 + 4 * k)
+    rig.plant(R, 'L', (.15, .072, .16), h, 0, 10); rig.plant(R, 'R', (-.16, .08, -.22), h, 10, -16)
+    for q, n in (('L', 1), ('R', -1)):
+        rig.reach(R, q, (n * .22, 1.08, .4), (n * .5, -1, -.2), h)
+    return R, h
 
 
 def slide(rig, t, sec):
@@ -284,7 +485,7 @@ SEAT = .44
 
 
 def seated(rig, t, lean=4, spread=6):
-    R = base(hips=E(lean), spine=E(lean * .5), chest=E(2 + s(t, 2)), head=E(-lean + 2, s(t) * 16, 0))
+    R = base(hips=E(lean), spine=E(lean * .5), chest=E(2 + s(t, 2)), head=E(-lean + 2, hold(t, [(.05, 16), (.35, -4), (.55, -20), (.8, 0)], .05), 0))
     for q, n in (('L', 1), ('R', -1)):
         R['thigh' + q] = E(-86 - lean, n * spread, 0); R['shin' + q] = E(84); R['foot' + q] = E(2)
     return R, (0, SEAT + .1 - rig.hip, 0)
@@ -293,15 +494,15 @@ def seated(rig, t, lean=4, spread=6):
 def sit(rig, t, sec):
     R, o = seated(rig, t)
     for q, m in (('L', 1), ('R', -1)):
-        rig.reach(R, q, (m * .11, SEAT + .19, .3), (m, -.6, -.4), (0, o[1], 0))
+        rig.reach(R, q, (m * .1, SEAT + .19, .3), (m * .5, -1, -.4), (0, o[1], 0))
     return R, o
 
 
 def sitcold(rig, t, sec):
     """No bote: curvado, braços junto ao corpo, tremendo."""
-    R, o = seated(rig, t, 16, 2); q = s(t, 20) * .8
-    R['chest'] = E(12 + q); R['neck'] = E(12); R['head'] = E(-2 + 4 * s(t), 22 * s(t, 1, .2))
-    rig.reach(R, 'L', (-.1, SEAT + .4, .3), (1, -.8, 0), (0, o[1], 0)); rig.reach(R, 'R', (.1, SEAT + .36, .34), (-1, -.8, 0), (0, o[1], 0))
+    R, o = seated(rig, t, 16, 2); q = s(t, 36) * .5 * (.35 + .65 * hold(t, [(.1, 1), (.4, 0), (.6, 1), (.85, .2)], .06))
+    R['chest'] = E(12 + q); R['neck'] = E(12); R['head'] = E(hold(t, [(.05, -8), (.3, 4), (.6, -5), (.8, 6)], .06), hold(t, [(.05, 24), (.3, -4), (.6, -22), (.8, 2)], .05))
+    rig.reach(R, 'L', (-.06, SEAT + .4, .27), (.6, -1, .1), (0, o[1], 0)); rig.reach(R, 'R', (.05, SEAT + .355, .3), (-.6, -1, .1), (0, o[1], 0))
     return R, o
 
 
@@ -326,10 +527,9 @@ def row(rig, t, sec):
 
 def steer(rig, t, sec):
     """Timoneiro em pé à popa, mão na cana do leme."""
-    R, _ = idle(rig, t, sec); R['spine'] = E(6); R['head'] = E(-4, 24 * s(t, 1, .1))
-    y = rig.ground(R)
-    rig.reach(R, 'R', (-.16 + .05 * s(t), .92, -.26), (-1, -.2, -.6), (0, y, 0))
-    return R, (0, y, 0)
+    R, h = stance(rig, .4 * s(t), 5, 0, s(t, 2)); look(R, hold(t, [(.05, 24), (.4, -12), (.7, 4)], .06), -4)
+    rig.reach(R, 'R', (-.16 + .05 * s(t), .92, -.26), (-.8, -.6, -.6), h)
+    return R, h
 
 
 def haul(rig, t, sec):
@@ -343,10 +543,10 @@ def haul(rig, t, sec):
 
 
 def violin(rig, t, sec):
-    R, _ = idle(rig, t, sec); b = s(t, 3) * .5 + s(t, 1) * .5
-    R['spine'] = E(2, 3 * s(t)); R['chest'] = E(2, 6); R['head'] = E(8, 28, 14)
-    rig.reach(R, 'L', (.24, rig.hip + .5, .42), (.4, -1, .1)); rig.reach(R, 'R', (-.16 - .11 * b, rig.hip + .5 - .06 * b, .3 + .05 * b), (-1, -.1, 0))
-    return R, None
+    """Violino no ombro esquerdo; o arco vai e volta com o antebraço, em arcadas de durações diferentes."""
+    b = hold(t, [(0, 1), (.17, -1), (.34, .4), (.42, -.8), (.55, 1), (.75, -1), (.9, 0)], .15); R, h = stance(rig, .5 * s(t), 2, 6 + 3 * s(t), s(t, 2)); look(R, 28, 9 + 2 * s(t, 1, .3), 14)
+    d = .1 + .19 * (b + 1); rig.reach(R, 'L', at(rig, .36, .44, .35), (.5, -1, .1), h); rig.reach(R, 'R', at(rig, .2 - .64 * d, .45 - .16 * d, .29 + .52 * d), (-.9, -.75, 0), h)
+    return R, h
 
 
 def shovel(rig, t, sec):
@@ -368,12 +568,11 @@ def dine(rig, t, sec):
 
 
 def lookout(rig, t, sec):
-    """Debruçado na amurada, olhando o mar."""
-    R, _ = idle(rig, t, sec); R['hips'] = E(10); R['spine'] = E(10); R['head'] = E(-10, 26 * s(t) + 6 * s(t, 3))
-    R['thighL'] = E(-12, 4, 2); R['thighR'] = E(-10, -4, -2); R['shinL'] = E(3); R['shinR'] = E(6)
-    y = rig.ground(R)
-    rig.reach(R, 'L', (.22, 1.09, .36), (1, -.6, -.2), (0, y, 0)); rig.reach(R, 'R', (-.22, 1.09, .36), (-1, -.6, -.2), (0, y, 0))
-    return R, (0, y, 0)
+    """Debruçado na amurada, olhando o mar: olhares longos, o peso troca de perna."""
+    side = hold(t, [(.15, .8), (.6, -.8)], .1); y = hold(t, [(.05, 18), (.32, 30), (.45, -4), (.62, -30), (.85, -8)], .06); R, h = stance(rig, side, 15, y * .15, s(t, 3), .02, z=-.02, bow=.65)
+    look(R, y, -9 + hold(t, [(.3, 5), (.5, 14), (.6, 0)], .06))
+    rig.reach(R, 'L', (.2, 1.1, .36), ELBOW['L'], h); rig.reach(R, 'R', (-.17, 1.105, .37), ELBOW['R'], h)
+    return R, h
 
 
 # ---------------------------------------------------------------- navio inclinando: equilíbrio, queda e agarrar-se
@@ -396,34 +595,40 @@ def mix(a, b, k):
 
 
 def stagger(rig, t, sec):
-    """Busca de equilíbrio: pernas abertas, joelhos cedendo, braços contrabalançando."""
-    a, b = s(t), s(t, 2, .2)
-    R = base(hips=E(10 + 4 * b, 8 * a, 5 * a), spine=E(5, 0, -4 * a), chest=E(4, -6 * a, -5 * a), head=E(-10, 8 * a, 2 * a))
+    """Busca de equilíbrio: passos de recuperação, joelhos cedendo, um braço de cada vez abre para compensar."""
+    a = hold(t, [(.04, 1), (.52, -1)], .22); y = 10 * s(t, 1, .1)
+    f = {'L': tuple(paces(t, [(.02, (.27, .072, .1, 16)), (.5, (.17, .072, -.02, 10))], .14)), 'R': tuple(paces(t, [(.5, (-.27, .072, .08, -16)), (.0, (-.17, .072, -.06, -12))], .14))}
+    h = np.array([.075 * a, -.085 - .02 * s(t, 2, .1), .02]); R = base(hips=E(9, y * .5, 5 * a), spine=E(6, y * .4, -5 * a), chest=E(5, -y, -6 * a))
+    for q in 'LR':
+        rig.plant(R, q, f[q][:3], h, 0, f[q][3])
+    look(R, -y + 10 * a, -8, 3 * a)
     for q, n in (('L', 1), ('R', -1)):
-        R['thigh' + q] = E(-22 - 8 * b * n, 0, n * (13 + 3 * a * n)); R['shin' + q] = E(34 + 10 * b * n); R['foot' + q] = E(-8)
-        R['arm' + q] = E(-24 + 16 * s(t, 2, .1 * n), 0, n * (52 + 24 * a * n)); R['fore' + q] = E(-38 + 14 * s(t, 2, .3 * n))
-    return R, None
+        o = max(0, -a * n); rig.reach(R, q, at(rig, n * (.3 + .07 * o), .05 + .12 * o + .02 * s(t, 3, .2 * n), .22 - .04 * o), (n * .5, -1, -.5), h); rig.twist(R, q, -35 * o)
+    return R, h
 
 
 def climb(rig, t, sec):
-    """Subindo o convés: tronco à frente, passos curtos, mãos procurando apoio."""
-    R, _ = gait(rig, t, .8, 1.25, 0, 0)
-    for q, p in (('L', 0), ('R', .5)):
-        R['thigh' + q] = R['thigh' + q] @ E(-30); R['foot' + q] = E(-14)
-        R['arm' + q] = E(-46 - 26 * s(t, 1, p + .25), 0, (14 if q == 'L' else -14)); R['fore' + q] = E(-36 - 14 * s(t, 1, p))
-    R['hips'] = E(30, s(t, 1, .25) * 6, s(t) * 3); R['spine'] = E(9); R['chest'] = E(5, -s(t, 1, .25) * 7); R['head'] = E(-34, 5 * s(t))
-    return R, None
+    """Subindo o convés: tronco à frente, passos curtos com o pé inteiro no chão, mãos procurando apoio."""
+    h = np.array([.02 * s(t), -.075 + .015 * s(t, 2, .1), .03]); R = base(hips=E(16, s(t, 1, .25) * 6, s(t) * 3), spine=E(13), chest=E(10, -s(t, 1, .25) * 8)); look(R, 9 * s(t), -20)
+    for q, p, n in (('L', 0, 1), ('R', .5, -1)):
+        u = (t + p) % 1; k = min(1, u / .62); w = max(0, (u - .62) / .38); z = .25 - .5 * k if w == 0 else -.25 + .5 * jerk(w)
+        rig.plant(R, q, (n * .1, .072 + .13 * math.sin(math.pi * w) + .05 * ease(.8, 1, k) * (1 - w), z), h, 26 * ease(.75, 1, k) * (1 - ease(0, .5, w)), n * 9)
+        a = s(t, 1, p + .25); rig.reach(R, q, at(rig, n * .24, .13 + .07 * a, .33 + .1 * a), (n * .5, -1, -.4), h); rig.twist(R, q, -40)
+    return R, h
 
 
 def crawl(rig, t, sec):
-    """De quatro, morro acima."""
-    R = base(hips=E(74, 0, 4 * s(t)), spine=E(-2, 0, 3 * s(t)), chest=E(2), neck=E(-14), head=E(-34, 10 * s(t, 1, .2)))
+    """De quatro, morro acima: joelho de um lado e mão do outro avançam juntos; quem está no chão não escorrega."""
+    leg = rig.J[B['thighL']][1] - rig.J[B['shinL']][1]; h = np.array([.012 * s(t), .47 - rig.hip, 0]); P = E(76, 3 * s(t, 1, .2), 4 * s(t)); R = base(hips=P, spine=E(-4), chest=E(-2, 0, -3 * s(t)))
+    look(R, 12 * s(t, 1, .2), -46)
     for q, p, n in (('L', 0, 1), ('R', .5, -1)):
-        u = t + p; w = s(u); up = max(0, s(u, 1, .25))
-        R['thigh' + q] = E(-78 - 22 * w, 0, n * 5); R['shin' + q] = E(92 + 24 * w - 6 * up); R['foot' + q] = E(34)
-        w = s(u, 1, .5); up = max(0, s(u, 1, .75))
-        R['arm' + q] = E(-84 - 24 * w, 0, n * 8); R['fore' + q] = E(-14 - 30 * up); R['hand' + q] = E(-50)
-    return R, (0, rest(rig, R), 0)
+        def path(u):
+            u %= 1; w = max(0, (u - .6) / .4)
+            return (.15 - .3 * min(1, u / .6) if w == 0 else -.15 + .3 * jerk(w)), math.sin(math.pi * w)
+        z, up = path(t + p); G, _ = fk(rig.J, R); y0 = (G[B['thigh' + q]][:3, 3] + h); a = math.asin(max(-1, min(1, (z + .02 - y0[2]) / leg))); c = (y0[1] - .055 - .05 * up) / leg; c = min(math.cos(a), c); a = math.copysign(math.acos(max(-1, min(1, c))), a)
+        T = E(-a / D, n * 4, n * 2); R['thigh' + q] = P.T @ T; R['shin' + q] = T.T @ E(97 + 6 * up); R['foot' + q] = E(26)
+        z, up = path(t + p + .5); S = fk(rig.J, R)[0][B['arm' + q]][:3, 3] + h; rig.reach(R, q, (n * .19, .055 + .07 * up, S[2] + .02 + z * .95), (n * .5, -.2, -1), h); rig.flat(R, q, -n * 8)
+    return R, h
 
 
 def kneel(rig):
@@ -582,7 +787,7 @@ def sitdown(rig, t, sec):
     """Do passo curvado ao banco (uma vez). A raiz desce 0,44 m do banco até o piso do assento; o quadril recua e pousa."""
     A, _ = stoop(rig, 0, 0); a = rig.ground(A); S, o = seated(rig, 0, 16, 2)
     S['chest'] = E(12); S['neck'] = E(12); S['head'] = E(-2)
-    rig.reach(S, 'L', (-.1, SEAT + .4, .3), (1, -.8, 0), (0, o[1], 0)); rig.reach(S, 'R', (.1, SEAT + .36, .34), (-1, -.8, 0), (0, o[1], 0))
+    rig.reach(S, 'L', (-.06, SEAT + .4, .27), (.6, -1, .1), (0, o[1], 0)); rig.reach(S, 'R', (.05, SEAT + .355, .3), (-.6, -1, .1), (0, o[1], 0))
     M = base(hips=E(34), spine=E(12), chest=E(8), neck=E(-6), head=E(-8))                                    # agachado, mãos apoiadas no banco
     for q, n in (('L', 1), ('R', -1)):
         M['thigh' + q] = E(-112, 0, n * 9); M['shin' + q] = E(104); M['foot' + q] = E(-14); M['arm' + q] = E(16, 0, n * 30); M['fore' + q] = E(-20)
@@ -657,17 +862,18 @@ def led(rig, t, sec):
 
 def ledstand(rig, t, sec):
     """Criança parada, de mão dada, olhando em volta."""
-    R, _ = idle(rig, t, sec); rig.reach(R, 'L', (.36, rig.hip + .27, .05 + .015 * s(t)), (.3, -.8, -.4)); R['head'] = E(-8 + 4 * s(t, 1, .2), 12 + 26 * s(t))
-    return R, None
+    R, h = stance(rig, hold(t, [(.1, .7), (.6, -.6)], .09), 1, 0, s(t, 2)); rig.reach(R, 'L', at(rig, .36, .27, .05 + .015 * s(t)), (.3, -.8, -.4), h)
+    look(R, hold(t, [(.04, 34), (.28, 8), (.42, -26), (.66, 22), (.86, 6)], .06), hold(t, [(.04, -16), (.42, 2), (.66, -14)], .06))
+    return R, h
 
 
 def point(rig, t, sec):
     """Oficial: aponta o bote e chama o próximo."""
-    R, _ = idle(rig, t, sec); a = ease(.04, .16, t) * (1 - ease(.42, .54, t)); b = ease(.5, .6, t) * (1 - ease(.86, .97, t))
-    rig.reach(R, 'R', np.array([-.26, rig.hip - .1, .06]) * (1 - a) + np.array([-.32, rig.hip + .5, .5]) * a, (-.6, -.7, -.3))
-    rig.reach(R, 'L', np.array([.26, rig.hip - .1, .06]) * (1 - b) + np.array([.3 - .16 * s(t, 5) * b, rig.hip + .42, .36 - .1 * b * s(t, 5)]) * b, (.6, -.7, -.3))
-    R['head'] = E(-4, -24 * a + 20 * b); R['chest'] = E(2, -10 * a + 10 * b)
-    return R, None
+    a = ease(.04, .13, t) * (1 - ease(.42, .54, t)); b = ease(.5, .6, t) * (1 - ease(.86, .97, t)); R, h = stance(rig, .4 * a - .4 * b, 4, -12 * a + 12 * b, s(t, 2), .02)
+    rig.reach(R, 'R', at(rig, -.26, -.06, .1) * (1 - a) + at(rig, -.3, .46, .52) * a, (-.5, -1, -.3), h)
+    w = s(t, 5) * b; rig.reach(R, 'L', at(rig, .26, -.06, .1) * (1 - b) + at(rig, .27 - .1 * w, .36 + .05 * w, .34 - .08 * w) * b, (.5, -1, -.3), h); rig.twist(R, 'L', 45 * b)
+    look(R, -22 * a + 20 * b, -3)
+    return R, h
 
 
 def crank(rig, t, sec):
@@ -775,13 +981,14 @@ def roll(rig, t, sec):
 # sentados: o deslocamento é gravado a partir do assento, e cada corpo soma a própria altura
 SEATED = ('sit', 'sitcold', 'row', 'dine')
 # nome, função, duração (s) e, nos movimentos lentos, quadros por segundo (o shader interpola entre quadros)
-CLIPS = [('idle', idle, 5, 12), ('talk', talk, 5, 12), ('walk', walk, 1.08), ('stroll', stroll, 1.2), ('run', run, .7), ('wave', wave, 2), ('panic', panic, 4, 12), ('huddle', huddle, 4),
-         ('cling', cling, 3, 12), ('slide', slide, 1.4), ('tread', tread, 3), ('swim', swim, 1.8), ('drift', drift, 5, 8), ('sit', sit, 5, 12), ('sitcold', sitcold, 4), ('row', row, 2.75),
-         ('steer', steer, 4, 12), ('haul', haul, 1.7), ('violin', violin, 3), ('shovel', shovel, 2.6), ('dine', dine, 5, 12), ('lookout', lookout, 5, 12),
-         ('stagger', stagger, 1.7), ('climb', climb, 1.25), ('crawl', crawl, 1.5), ('stumble', stumble, 1.15), ('getup', getup, 1.9), ('topple', topple, 1.0), ('prone', prone, 1.1),
+CLIPS = [('idle', idle, 12, 10), ('wait', wait, 11, 10), ('rest', rest_, 10, 10), ('talk', talk, 9, 12), ('tell', tell, 8, 12), ('listen', listen, 10, 10), ('walk', walk, 1.08), ('stroll', stroll, 1.2), ('rush', rush, .92), ('walkcold', walkcold, 1.1),
+         ('run', run, .7), ('runhold', runhold, .7), ('wave', wave, 2.6, 16), ('cheer', cheer, 2.4, 16), ('panic', panic, 6, 14), ('despair', despair, 7, 10), ('shout', shout, 4.6, 14), ('worry', worry, 9, 12), ('belt', belt, 7, 12), ('embrace', embrace, 6, 8), ('pray', pray, 6, 8), ('huddle', huddle, 7, 16),
+         ('cling', cling, 4, 12), ('slide', slide, 1.4), ('tread', tread, 3), ('swim', swim, 1.8), ('drift', drift, 5, 8), ('sit', sit, 7, 10), ('sitcold', sitcold, 6, 16), ('row', row, 2.75),
+         ('steer', steer, 5, 12), ('haul', haul, 1.7), ('violin', violin, 5, 16), ('shovel', shovel, 2.6), ('dine', dine, 5, 12), ('lookout', lookout, 12, 10),
+         ('stagger', stagger, 2.3, 18), ('climb', climb, 1.25), ('crawl', crawl, 1.5), ('stumble', stumble, 1.15), ('getup', getup, 1.9), ('topple', topple, 1.0), ('prone', prone, 1.1),
          ('hang', hang, 2.2), ('slip', slip, 1.5), ('sprawl', sprawl, 3.2, 12), ('leap', leap, 1.1),
          ('embark', embark, 4), ('receive', receive, 4, 12), ('assist', assist, 4, 12), ('lift', lift, 3.6, 12), ('lifted', lifted, 3.6, 12), ('stoop', stoop, 1.3), ('sitdown', sitdown, 1.7),
-         ('led', led, 1), ('ledstand', ledstand, 4, 12), ('point', point, 4, 12), ('crank', crank, 1.6),
+         ('led', led, 1), ('ledstand', ledstand, 6, 12), ('point', point, 5, 12), ('crank', crank, 1.6),
          ('airstand', airstand, 1.9), ('airback', airback, 2.1), ('airbelly', airbelly, 1.8), ('airside', airside, 2), ('airball', airball, 1.6),
          ('brace', brace, 3, 12), ('hook', hook, 3.4, 8), ('kneelhold', kneelhold, 3, 8), ('sideslide', sideslide, 1.6), ('roll', roll, 1.4)]
 # tocam uma vez e param no último quadro
@@ -843,10 +1050,8 @@ def build(man, head, put):
             c['ramp'] = [round(SEATING[name](i / (k - 1)), 4) for i in range(k)]
         if name in ROOT:
             c['root'] = [[round(float(v), 4) for v in ROOT[name](i / 16)] for i in range(17)]
-        if name in ('walk', 'stroll', 'run', 'climb', 'stoop', 'led'):
+        if name in ('walk', 'stroll', 'rush', 'walkcold', 'run', 'runhold', 'climb', 'stoop', 'led', 'crawl'):
             c['speed'] = round(stride(rig, name, sec) / rig.hip, 4)
-        if name == 'crawl':
-            c['speed'] = .46
         if name in ONCE:
             c['once'] = True
         clips.append(c); n += k
