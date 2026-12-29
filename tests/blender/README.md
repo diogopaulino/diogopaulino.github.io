@@ -11,7 +11,7 @@ node tests/compact-models.mjs
 | --- | --- |
 | [forest.py](forest.py) | Coruja com quatro malhas, pivôs para a cabeça e os olhos, tronco, folhas e cogumelos. |
 | [aventuras.py](aventuras.py) | Sete peças de cenário, com madeiras, metais e cores de vértice. |
-| [astrolabio.py](astrolabio.py) | Aros, graduações e ornamentos do cenário de Quimera. |
+| [astrolabio.py](astrolabio.py) | Aros, graduações e ornamentos do Castelo Estelar. |
 | [driving.py](driving.py) | Bagageiro, alforjes e rosa dos ventos. |
 | [water-blender.py](water-blender.py) | Boias de salvamento em dois níveis de detalhe. |
 | [windmill.py](windmill.py) | Estrutura do moinho, rotor separado e balão. |
@@ -24,6 +24,7 @@ node tests/compact-models.mjs
 | [neon-rider/](neon-rider) | Moto e piloto, sete veículos e o mobiliário de rua do [Neon Rider](../../labs/neon-rider/). |
 | [futebol-de-botao/](futebol-de-botao) | Sala de 1986 do [Futebol de Botão](../../labs/futebol-de-botao/): móveis, impressos e luz assada no Cycles. |
 | [truco-locadora/](truco-locadora) | Boteco do [Truco](../../labs/truco/) e loja da [Locadora 1994](../../labs/locadora-1994/): cenas, pessoas, capas e vozes. |
+| [quimera/](quimera) | Cabeças, corpos e acessórios do [Quimera](../../labs/quimera/): corte, pose, texturas assadas e máscara de cor. |
 | [jurassic/](jurassic) | Animais, fósseis, ninho e a ilha do [Jurassic](../../labs/jurassic/): malha reduzida, texturas assadas, esqueleto e o voo de helicóptero. |
 
 ## Jurassic
