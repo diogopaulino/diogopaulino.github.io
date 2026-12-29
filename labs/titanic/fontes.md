@@ -53,7 +53,7 @@ O Titanic teve poucos interiores fotografados. Onde não há registro dele, a re
 - Mar: transformada de Fourier na GPU em três escalas (espectro JONSWAP com marulho), espuma por dobra da onda, reflexo com Fresnel médio de Bruneton e brilho do sol de Cox-Munk.
 - Céu: espalhamento atmosférico, posição do sol calculada para a data, a hora e a posição do navio, e estrelas de catálogo com magnitude real.
 - Interiores: iluminação global calculada em Blender Cycles e gravada em mapas de luz.
-- Cômodos alagando: superfície horizontal enquanto o navio inclina, com reflexo do próprio cômodo, absorção por profundidade, espuma e jatos; móveis soltos escorregam pelo atrito, boiam pela densidade e esbarram uns nos outros. Regras e fórmulas em `src/nights.js` e `src/flood.js`.
+- Cômodos alagando: superfície horizontal enquanto o navio inclina, com reflexo do próprio cômodo, absorção por profundidade, espuma e jatos; a velocidade de cada jato sai da altura de água do outro lado (Torricelli); móveis soltos escorregam pelo atrito, tombam quando o centro de massa passa da base, boiam pela densidade e esbarram uns nos outros. Regras e fórmulas em `src/nights.js` e `src/flood.js`.
 - Geradores dos modelos em [`tools/`](tools/).
 
 ## Modelos, texturas e fontes tipográficas
