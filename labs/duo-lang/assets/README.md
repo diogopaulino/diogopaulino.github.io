@@ -1,6 +1,7 @@
 # Imagens do Duo Lang
 
-- `city/`, `cast/`, `toco/` (o mascote), cenários e objetos: renders próprios em Blender (Cycles), gerados por `../tools/`.
+- `city/`, `cast/`, cenários e objetos: renders próprios em Blender (Cycles), gerados por `../tools/`.
+- `toco/` (o mascote): `../tools/toco.py` recorta as duas poses de `../tools/toco.webp` e monta as outras expressões. Não usa o Blender, só `opencv-python-headless` e `numpy`.
 - `words/`: [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) em 3D, da Microsoft, sob licença MIT, redimensionado para 176 px. O nome do arquivo é o código do emoji.
 
 Para gerar de novo, com o Blender 5.1 como módulo do Python (`pip install bpy pillow numpy`):
@@ -8,7 +9,7 @@ Para gerar de novo, com o Blender 5.1 como módulo do Python (`pip install bpy p
 ```sh
 python tools/cities.py us,en,es,fr,de,it
 python tools/cast.py nina idle,talk,happy,sad,blink   # e theo, iris, leo
-python tools/toco.py idle,happy,think,sad,cool,blink
+python tools/toco.py
 python tools/sets.py train,station,cafe               # os demais nomes estão em SETS
 python tools/pack.py <pasta do Fluent Emoji 3D>
 ```

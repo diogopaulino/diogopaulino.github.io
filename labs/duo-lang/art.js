@@ -1,6 +1,6 @@
 /*
  * Imagens do lab. As palavras usam o Fluent Emoji 3D (Microsoft, MIT), com o código do emoji
- * no nome do arquivo; cidades e o mascote, o tucano Toco, são renders próprios (tools/).
+ * no nome do arquivo; as cidades são renders próprios e o mascote, o pássaro Toco, sai de tools/toco.py.
  */
 import { audio } from './audio.js';
 
@@ -45,7 +45,7 @@ export const place = (code) => `<img class="place" src="assets/city/${code}.webp
 
 /** Toco: um render por humor, empilhados; o CSS mostra o de data-mood. */
 const MOODS = ['idle', 'blink', 'happy', 'think', 'sad', 'cool'];
-export const mascot = (mood = 'idle', all = false) => `<span class="toco" data-mood="${mood}" aria-hidden="true">${(all ? MOODS : [mood]).map((m) => `<img class="toco-${m}" src="assets/toco/${m}.webp" width="400" height="400" alt="" draggable="false">`).join('')}</span>`;
+export const mascot = (mood = 'idle', all = false) => `<span class="toco" data-mood="${mood}" aria-hidden="true">${(all ? MOODS : [mood]).map((m) => `<img class="toco-${m}" src="assets/toco/${m}.webp" width="512" height="512" alt="" draggable="false">`).join('')}</span>`;
 
 /** Toque no Toco: um pulo e um humor de surpresa; depois ele volta ao que estava fazendo. */
 let poked = 0;

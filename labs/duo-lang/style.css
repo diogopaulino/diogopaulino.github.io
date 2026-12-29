@@ -229,6 +229,7 @@ body:is([data-screen="home"], [data-screen="trail"]) header { margin-bottom: var
 .levels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .level { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .15rem; min-width: 0; min-height: 76px; padding: .5rem .2rem; line-height: 1.2; }
 .level .toco { flex: none; width: 44px; animation: none; }
+.level .toco img { transform: scale(1.22); }
 .level span:last-child { min-width: 0; }
 .level b { display: block; font-size: 1.08rem; font-weight: 900; }
 .level small { font-size: .88rem; font-weight: 700; color: var(--ink-2); }
@@ -903,7 +904,7 @@ body:is([data-screen="lesson"], [data-screen="story"], [data-screen="burst"], [d
     .play { --side: max(18px, env(safe-area-inset-right), env(safe-area-inset-left)); gap: 10px 20px; padding-block: 10px; }
     #lesson { display: grid; grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 5fr) minmax(0, 6fr); }
     #lesson .play-bar { grid-column: 1 / -1; }
-    /* Dica e palavra nova têm mais texto: o tucano sai para tudo caber. */
+    /* Dica e palavra nova têm mais texto: o Toco sai para tudo caber. */
     #lesson[data-type="tip"] .answers { max-height: 100%; overflow: hidden auto; }
     .dock { padding-top: 0; }
     #lesson:has(.line) .stage { grid-template-columns: 56px minmax(0, 1fr); gap: 10px; }

@@ -13,7 +13,6 @@ RAW = BASE / 'raw'
 SETS = 'train station rail cafe counter bread milk water bill street window dog stage crowd notebook bottle'.split()
 CAST = 'nina theo iris leo'.split()
 CITIES = 'us en es fr de it'.split()
-MOODS = 'idle happy think sad cool blink'.split()
 # Ilustrações da interface; as do curso saem dos emojis de course/pt.js.
 WORDS = {
     'flame': '1f525', 'star': '2b50', 'trophy': '1f3c6', 'lock': '1f512', 'moon': '1f315', 'notes': '1f3b6', 'heart': '2764', 'brain': '1f9e0',
@@ -82,9 +81,6 @@ if all(has(f'city-{code}') for code in CITIES):
     for code, view in views.items():
         box = round(side / 2 - half), round(y1 - 2 * half), round(side / 2 + half), round(y1)
         save(view.crop(box).resize((560, 560), Image.LANCZOS), BASE / 'city' / f'{code}.webp', 82)
-for mood in MOODS:
-    if has(f'toco-{mood}'):
-        save(load(f'toco-{mood}', (400, 400)), BASE / 'toco' / f'{mood}.webp', 86)
 for name, size, out in (('passing', (800, 420), 'passing'), ('cover', (300, 300), 'cover'), ('cloudy', (260, 260), 'cloud'), ('lantern-on', (200, 200), 'lantern-on'), ('lantern-off', (200, 200), 'lantern-off')):
     if has(name):
         save(load(name, size), BASE / f'{out}.webp')

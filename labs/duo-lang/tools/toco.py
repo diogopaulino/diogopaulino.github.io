@@ -1,210 +1,256 @@
-"""Toco, o tucano azul que conduz o curso, na linguagem do elenco: massa lisa, olho oval escuro e sobrancelha esculpida.
-Uso: python toco.py idle,happy,think,sad,cool,blink [rascunho]"""
-import sys
+"""Toco, o mascote: recorta as duas poses de toco.webp e monta as outras expressões em camadas.
 
-from cast import INK, on_face, surface
-from kit import *
+Uso: python toco.py  (pede opencv-python-headless e numpy; grava em ../assets/toco)
+"""
+from pathlib import Path
 
-BLUE, DEEP, WHITE, CREAM = '1f7cf2', '1557d0', 'fffaf0', 'ffe3b0'
-SIDES = 420
-ANGLES = np.linspace(0, tau, SIDES, endpoint=False)
+import cv2
+import numpy as np
 
+HERE = Path(__file__).parent
+OUT = HERE.parent / 'assets' / 'toco'
+SIZE = 512
 
-def step(a, b, x):
-    t = np.clip((x - a) / (b - a), 0, 1)
-    return t * t * (3 - 2 * t)
-
-
-def spline(points, n, soft=0):
-    """Catmull-Rom por todos os pontos; `soft` alisa a curva."""
-    p = np.array(points, float)
-    p = np.vstack([2 * p[0] - p[1], p, 2 * p[-1] - p[-2]])
-    at = np.linspace(0, len(points) - 1 - 1e-6, n)
-    i = at.astype(int)
-    t = (at - i)[:, None]
-    a, b, c, d = p[i], p[i + 1], p[i + 2], p[i + 3]
-    line = .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3)
-    for _ in range(soft):
-        line[1:-1] = (line[:-2] + 2 * line[1:-1] + line[2:]) / 4
-    return line
+source = cv2.imread(str(HERE / 'toco.webp')).astype(np.float32)
+paper = np.median(np.concatenate([source[:20], source[-20:]]).reshape(-1, 3), 0)
 
 
-def skin(grid, paint, material, parent):
-    """Malha a partir de uma grade (anéis × lados) de pontos."""
-    rows, cols, _ = grid.shape
-    faces = [(r * cols + c, (r + 1) * cols + c, (r + 1) * cols + (c + 1) % cols, r * cols + (c + 1) % cols) for r in range(rows - 1) for c in range(cols)]
-    mesh = bpy.data.meshes.new('pele')
-    mesh.from_pydata(grid.reshape(-1, 3).tolist(), [], faces)
-    mesh.update()
-    rgba = np.ones((rows * cols, 4), 'f')
-    rgba[:, :3] = paint(grid.reshape(-1, 3))
-    mesh.color_attributes.new('cor', 'FLOAT_COLOR', 'POINT').data.foreach_set('color', rgba.ravel())
-    return add(bpy.data.objects.new('pele', mesh), material, parent=parent)
+def cut(img, belly):
+    """Recorte com alfa real: o que falta para a cor do fundo vira transparência."""
+    far = np.abs(img - paper).max(2)
+    chroma = img.max(2) - img.min(2) - 15
+    warm = cv2.GaussianBlur(img[..., 2] - img[..., 0], (0, 0), 1.2)
+    solid = ((chroma > 45) | (far > 150) & (chroma > 18) | (warm > 9)).astype(np.uint8)
+    solid = cv2.morphologyEx(solid, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    # perto do chão só entra o laranja dos pés, nunca a sombra
+    solid[887:][chroma[887:] < 70] = 0
+    # a costura entre a barriga clara e o azul passa pelo cinza do fundo
+    box = solid[600:868, belly]
+    disc = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (25, 25))
+    solid[600:868, belly] = cv2.morphologyEx(cv2.copyMakeBorder(box, 30, 30, 30, 30, cv2.BORDER_CONSTANT), cv2.MORPH_CLOSE, disc)[30:-30, 30:-30]
+    lines = cv2.findContours(solid, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0]
+    solid = cv2.drawContours(np.zeros_like(solid), [max(lines, key=cv2.contourArea)], -1, 1, -1)
+    inner, outer = cv2.erode(solid, np.ones((5, 5))), cv2.dilate(solid, np.ones((7, 7)))
+    w = inner.astype(np.float32)
+    near = cv2.GaussianBlur(img * w[..., None], (0, 0), 4) / np.maximum(cv2.GaussianBlur(w, (0, 0), 4), 1e-4)[..., None]
+    d = near - paper
+    alpha = np.clip((((img - paper) * d).sum(2) / np.maximum((d * d).sum(2), 1) - .06) / .86, 0, 1)
+    alpha = np.where(inner == 1, 1, np.where((outer == 1) & ((chroma >= 14) | (warm >= 4)), alpha, 0))
+    a = alpha[..., None]
+    clean = np.clip((img - (1 - a) * paper) / np.maximum(a, .02), 0, 255) * .5 + near * .5
+    return np.dstack([np.where(inner[..., None] == 1, img, clean), alpha * 255]).clip(0, 255).astype(np.float32)
 
 
-def group(turn=(0, 0, 0), loc=(0, 0, 0), parent=None):
-    o = bpy.data.objects.new('grupo', None)
-    bpy.context.scene.collection.objects.link(o)
-    o.rotation_euler, o.location, o.parent = turn, loc, parent
-    return o
+def half(left):
+    img = source.copy()
+    img[:, 720:] = paper if left else img[:, 720:]
+    img[:, :720] = img[:, :720] if left else paper
+    return img
 
 
-def torso():
-    """Cabeça e corpo numa forma só, do alto à barriga: (raio, altura)."""
-    shape = spline([(.0, 1.2), (.52, 1.1), (.86, .8), (.98, .38), (.9, -.04), (.64, -.34), (.6, -.58), (.63, -.84), (.46, -1.08), (.0, -1.16)], 460, 420)
-    r, z = shape[:, :1], shape[:, 1:]
-    return np.stack([r * np.sin(ANGLES), -r * np.cos(ANGLES) * .96, np.repeat(z, SIDES, 1)], -1)
+idle, happy = cut(half(True), slice(290, 572)), cut(half(False), slice(1010, 1296))
+rgb = idle[..., :3]
+HW = rgb.shape[:2]
+yy, xx = np.mgrid[:HW[0], :HW[1]].astype(np.float32)
+# pontos medidos no recorte ampliado 4x do rosto
+Z = lambda pts: np.array([(230 + x / 4, 180 + y / 4) for x, y in pts], np.float32)
 
 
-def coat_paint(p):
-    x, y, z = p.T
-    n = len(p)
-    blue = mix(np.tile(rgb(BLUE), (n, 1)), rgb(DEEP), step(.1, -1.1, z) * .6)
-    # Máscara do rosto: um lóbulo por olho e as bochechas, unidos sem quina.
-    lobes = [np.exp(-(((np.abs(x) - .34) / .34) ** 2 + ((z - .5) / .4) ** 2) * 1.6), np.exp(-((x / .72) ** 2 + ((z - .1) / .32) ** 2) * 1.6)]
-    face = step(.262, .278, sum(lobes)) * (y < 0)
-    belly = step(1.006, .994, np.hypot(x / .43, (z + .82) / .4)) * (y < 0)
-    pale = mix(np.tile(rgb(WHITE), (n, 1)), rgb(CREAM), step(-.3, -.6, z) * .7)
-    blush = np.exp(-((np.abs(x) - .62) ** 2 + (z - .14) ** 2) / .014) * (y < 0)
-    return mix(blue, mix(pale, rgb('ff8f7c'), blush * .75), np.maximum(face, belly))
+def mask(poly, soft=.7):
+    m = np.zeros(HW, np.uint8)
+    cv2.fillPoly(m, [np.round(np.asarray(poly) * 16).astype(np.int32)], 255, cv2.LINE_AA, 4)
+    m = m.astype(np.float32) / 255
+    return cv2.GaussianBlur(m, (0, 0), soft) if soft else m
 
 
-def limb(path, wide, deep, color, parent):
-    """Massa alongada e lisa: asa e topete."""
-    t = 120
-    line = spline(path, t)
-    way = np.gradient(line, axis=0)
-    way /= np.linalg.norm(way, axis=1)[:, None]
-    side = np.cross(way, (0, 1, 0))
-    side /= np.linalg.norm(side, axis=1)[:, None]
-    out = np.cross(side, way)
-    # As duas pontas fecham redondas.
-    k = np.linspace(0, 1, t)
-    close = np.sqrt(np.clip(1 - np.clip((k - .8) / .2, 0, 1) ** 2, 0, 1)) * np.sqrt(np.clip(1 - np.clip((.1 - k) / .1, 0, 1) ** 2, 0, 1))
-    w, d = (spline([(0, v) for v in size], t)[:, 1] * close for size in (wide, deep))
-    grid = line[:, None] + side[:, None] * np.outer(w, np.cos(ANGLES))[..., None] + out[:, None] * np.outer(d, np.sin(ANGLES))[..., None]
-    return skin(grid, lambda p: np.tile(rgb(color), (len(p), 1)), painted('massa', .55, sss=.08), parent)
+def turned(pts, ang, c):
+    a = np.radians(ang)
+    return pts @ np.array([[np.cos(a), np.sin(a)], [-np.sin(a), np.cos(a)]]) + np.array(c)
 
 
-def bill(tilt, upper, parent):
-    """Metade do bico, em seções ovais. A linha da boca sobe na bochecha: é o sorriso."""
-    t = np.linspace(0, 1, 260)
-    if upper:
-        line = spline([(-.72, .14), (-.98, .17), (-1.2, .165), (-1.37, .095), (-1.45, .0)], len(t))
-        tall = spline([(0, .18), (0, .2), (0, .185), (0, .14), (0, .07)], len(t))[:, 1]
-    else:
-        line = spline([(-.72, .11), (-.96, .115), (-1.12, .09), (-1.25, .04), (-1.32, -.0)], len(t))
-        tall = spline([(0, .17), (0, .175), (0, .155), (0, .115), (0, .06)], len(t))[:, 1]
-    end = np.sqrt(np.clip(1 - np.clip((t - .9) / .1, 0, 1) ** 2, 0, 1))
-    tall, wide = tall * end, tall * end * (1.5 if upper else 1.5)
-    ring = np.cos(ANGLES)
-    ring = np.where(ring < 0, ring * .4, ring) if upper else np.where(ring > 0, ring * .3, ring)
-    across = np.outer(wide, np.sin(ANGLES))
-    smile = 1.25 * across ** 2 * (1 - t[:, None]) ** .8
-    grid = np.stack([across, np.repeat(line[:, :1], SIDES, 1), line[:, 1:] + np.outer(tall, ring) + smile], -1)
-    along, height = np.repeat(t, SIDES), np.tile(ring, len(t))
-
-    def paint(p):
-        c = np.tile(rgb('ff8412' if upper else 'f7930f'), (len(p), 1))
-        c = mix(c, rgb('ffb727'), step(.1, 1, height) * .7 if upper else step(-.2, -1, height) * .3)
-        return mix(c, rgb('1d2550'), step(.872, .884, along)) if upper else c
-    pivot = group((tilt, 0, 0), (0, -.8, .14), parent)
-    return skin(grid - np.array([0, -.8, .14]), paint, painted('bico', .38, coat=.3, sss=.08), pivot)
+def ell(c, r, ang=0):
+    t = np.linspace(0, 2 * np.pi, 120, endpoint=False)
+    return turned(np.stack([r[0] * np.cos(t), r[1] * np.sin(t)], 1), ang, c).astype(np.float32)
 
 
-def face(body, mood, parent):
-    ink, glint, deep = mat(INK, .12, coat=1), mat('ffffff', .3, glow=1.4), painted('olho', .1, coat=1)
-    x, z = .335, .53
-    for s in (-1, 1):
-        p, n = surface(body, s * x, z)
-        if mood in ('happy', 'blink'):
-            up = .17 if mood == 'happy' else -.09
-            tube(on_face(body, [(s * x - .17, z - .05), (s * x - .1, z + up), (s * x + .1, z + up), (s * x + .17, z - .05)], .016), .044, ink, parent=parent)
-        elif mood != 'cool':
-            drift, up = ((.045, .06) if mood == 'think' else (0, -.05) if mood == 'sad' else (0, 0))
-            p, n = surface(body, s * x + drift, z + up)
-            socket = group((-.1, 0, s * .34), p + n * .004, parent)
-            lat = np.linspace(0, pi, 200)[:, None]
-            grid = np.stack([.17 * np.sin(lat) * np.sin(ANGLES), -.085 * np.sin(lat) * np.cos(ANGLES), .222 * np.repeat(np.cos(lat), SIDES, 1)], -1)
-
-            def iris(q):
-                # Quase preto, com um azul que acende embaixo, como luz atravessando a íris.
-                d = np.hypot(q[:, 0] / .13, (q[:, 2] + .02) / .175)
-                c = mix(np.tile(rgb('0b0d1c'), (len(q), 1)), rgb('2f86f5'), step(.05, -.17, q[:, 2]) * step(1.02, .8, d) * step(.38, .62, d))
-                return c
-            skin(grid[::-1], iris, deep, socket)
-            ball((-.052, -.068, .088), (.05, .022, .058), glint, parent=socket)
-            ball((.056, -.07, -.078), (.022, .014, .025), glint, parent=socket)
-        lift, tilt = {'happy': (.06, .02), 'sad': (-.02, .12), 'think': (.07, .02) if s < 0 else (-.03, -.05), 'cool': (.09, .0) if s < 0 else (.03, -.04)}.get(mood, (0, .015))
-        brow = [(s * (x - .13), z + .3 + lift + tilt), (s * (x - .03), z + .345 + lift + tilt * .5), (s * (x + .09), z + .33 + lift), (s * (x + .18), z + .26 + lift - tilt * .5)]
-        tube(on_face(body, brow, .014), .042, mat('123a94', .6), taper=[.75, 1.15, 1, .5], parent=parent)
-    if mood == 'cool':
-        shades(body, x, z, parent)
+def mix(a, b, m):
+    return a * (1 - m[..., None]) + np.asarray(b, np.float32) * m[..., None]
 
 
-def shades(body, x, z, parent):
-    """Óculos com aro grosso, da mesma família dos da Iris."""
-    frame = mat('1d2550', .25, coat=.8)
-    soft = lambda v: np.sign(v) * abs(v) ** .7
-    for s in (-1, 1):
-        p, n = surface(body, s * x, z)
-        lens = group((-.06, 0, s * .22), p + Vector((s * .02, -.12, .0)), parent)
-        tube([(soft(sin(a)) * .285, 0, soft(cos(a)) * .22) for a in np.linspace(0, tau, 40, endpoint=False)], .03, frame, closed=True, parent=lens)
-        lat = np.linspace(0, 1, 40)[:, None]
-        ex, ez = soft(np.sin(ANGLES)) * .285, soft(np.cos(ANGLES)) * .22
-        grid = np.stack([lat * ex, -.04 * (1 - np.repeat(lat, SIDES, 1) ** 2), lat * ez], -1)
-        skin(grid, lambda q: mix(np.tile(rgb('0d1330'), (len(q), 1)), rgb('3f6be0'), step(.12, -.2, q[:, 2]) * .75), painted('lente', .06, coat=1), lens)
-    a, b = (surface(body, s * .05, z)[0] + Vector((0, -.14, .05)) for s in (-1, 1))
-    tube([a, (a + b) / 2 + Vector((0, -.01, .02)), b], .03, frame, parent=parent)
+def aff(im, M):
+    return cv2.warpAffine(im, np.float32(M), (HW[1], HW[0]), flags=cv2.INTER_CUBIC,
+                          borderMode=cv2.BORDER_CONSTANT).clip(0, 255 if im.ndim == 3 else 1)
 
 
-def wing(side, mood, parent):
-    """Asa em gota, colada ao corpo; abre quando comemora e vai ao queixo quando pensa."""
-    root = (side * .54, -.04, -.44)
-    wide, deep = (.13, .19, .22, .16), (.1, .12, .11, .08)
-    if mood == 'happy':
-        path = [(0, 0, -.06), (side * .28, -.08, .0), (side * .5, -.14, .2), (side * .62, -.18, .46)]
-    elif mood == 'think' and side < 0:
-        path = [(side * -.14, .1, -.06), (side * .16, -.2, -.12), (side * .1, -.56, -.04), (side * -.1, -.84, .14), (side * -.24, -.92, .3)]
-        wide, deep = (.14, .17, .17, .15, .12), (.11, .12, .12, .1, .08)
-    else:
-        path = [(0, 0, .04), (side * .18, -.05, -.1), (side * .3, -.09, -.28), (side * .36, -.13, -.5)]
-    limb(path, wide, deep, DEEP, group((0, 0, 0), root, parent))
+UPPER = Z([(690, 1010), (705, 990), (740, 968), (790, 938), (840, 885), (880, 840), (930, 803), (1000, 780), (1080, 778),
+           (1150, 795), (1210, 832), (1250, 885), (1272, 940), (1262, 988), (1240, 990), (1190, 985), (1100, 1006),
+           (1000, 1045), (900, 1066), (830, 1066), (740, 1040), (700, 1030)])
+LOWER = Z([(700, 1022), (740, 1035), (830, 1060), (900, 1060), (1000, 1036), (1100, 998), (1190, 978), (1230, 985),
+           (1226, 1080), (1200, 1180), (1160, 1245), (1110, 1282), (1050, 1296), (975, 1283), (880, 1230), (790, 1150), (730, 1070)])
+TOP = mask(UPPER, .6) * np.clip((rgb[..., 2] - rgb[..., 0] - 25) / 50, 0, 1)
+BROWS = (Z([(118, 470), (135, 405), (175, 335), (230, 275), (300, 230), (380, 202), (450, 192), (510, 196), (550, 215),
+            (577, 245), (574, 268), (545, 279), (490, 281), (420, 291), (340, 316), (260, 361), (185, 416)]),
+         Z([(956, 165), (965, 130), (995, 102), (1040, 89), (1100, 89), (1160, 105), (1215, 145), (1255, 190), (1283, 236),
+            (1240, 216), (1180, 186), (1110, 171), (1050, 173), (1000, 188), (970, 193)]))
+EL, ER = ell((341, 374), (74, 69), -10), ell((537, 335), (50, 71), -10)
+# a sombra do bico aberto sai junto com ele
+CHIN = np.concatenate([LOWER[:8], LOWER[8:] + np.float32([4, 26])])
 
 
-def toco(mood):
-    turn = {'think': .16, 'happy': .2}.get(mood, .26)
-    lean = {'think': .1, 'happy': -.05, 'cool': -.06, 'sad': .03}.get(mood, .035)
-    bird = group((.06 if mood == 'sad' else -.05 if mood == 'happy' else 0, lean, turn))
-    body = skin(torso(), coat_paint, painted('corpo', .55, sss=.08), bird)
-    for path, w in (([(0, .04, 1.05), (-.05, .0, 1.27), (.03, -.08, 1.45), (.22, -.14, 1.49)], .115), ([(-.1, .1, 1.02), (-.22, .1, 1.18), (-.27, .06, 1.33), (-.18, .0, 1.42)], .088), ([(.12, .08, 1.02), (.2, .06, 1.13), (.32, .02, 1.21), (.44, -.02, 1.2)], .08)):
-        limb(path, (w * 1.1, w * 1.25, w, w * .5), (w, w, w * .8, w * .45), '3c93ff', bird)
-    face(body, mood, bird)
-    # Lenço do viajante: esconde o pescoço e dá a cor quente do caderno.
-    cloth = mat('ff5a4a', .7, sss=.05)
-    tube([(sin(a) * .64, .02 - cos(a) * .62, -.36 + .03 * cos(a)) for a in np.linspace(0, tau, 24, endpoint=False)], .115, cloth, closed=True, parent=bird)
-    for dx, dz, w in ((-.13, -.3, .085), (.09, -.26, .075)):
-        tube([(.3, -.62, -.4), (.3 + dx * .5, -.72, -.4 + dz * .5), (.3 + dx, -.7, -.4 + dz)], w, cloth, taper=[.8, 1.2, 1], parent=bird)
-        ball((.3 + dx, -.7, -.4 + dz), w, cloth, parent=bird)
-    ball((.3, -.66, -.37), (.12, .09, .11), cloth, parent=bird)
-    for s in (-1, 1):
-        wing(s, mood, bird)
-        for k in (-1, 0, 1):
-            tube([(s * .25, -.2, -1.08), (s * .25 + k * .07, -.38, -1.14), (s * .25 + k * .11, -.5, -1.16)], .07, mat('ff8c1a', .5, sss=.08), taper=[1.1, 1, .85], parent=bird)
-            ball((s * .25 + k * .11, -.495, -1.16), .06, mat('ff8c1a', .5, sss=.08), parent=bird)
-    gape = {'happy': .5, 'think': .06, 'sad': 0, 'cool': .2}.get(mood, .3)
-    bill(-gape * .3, True, bird)
-    bill(gape * .72, False, bird)
-    if gape > .08:
-        ball((0, -.9, .09), (.23, .16, .1), mat('4a1613', .6), parent=bird)
-        ball((0, -1.06, .1 - gape * .2), (.15, .2, .05), mat('f0656a', .4, sss=.1), rot=(gape * .7, 0, 0), parent=bird)
-    studio((0, 0, 0), .8, key=600, fill=230)
-    camera((0, -13, .7), (.0, 0, .15), ortho=2.9)
+def skin(img, holes, blue=False):
+    """Pele por baixo do que sai: luz interpolada da borda e textura de pelo do queixo."""
+    hole = np.clip(sum(mask(h, 0) for h in holes), 0, 1)
+    hole = cv2.dilate((hole > 0).astype(np.uint8), np.ones((5, 5)))
+    bad = cv2.dilate(((TOP > .02) | (mask(LOWER, 0) > 0)).astype(np.uint8), np.ones((7, 7)))
+    if blue:
+        bad = bad * 0
+    ok = (img[..., 0] - img[..., 2] > 60) & (img[..., 0] > 165) & (img[..., 2] < 95) & (hole == 0) if blue else (img.min(2) > 118) & (img[..., 2] - img[..., 0] > 4) & (img[..., 2] - img[..., 0] < 80) & (hole == 0) & (bad == 0)
+    ok = cv2.erode(ok.astype(np.uint8), np.ones((3, 3))).astype(np.float32)
+    fill = None
+    for s in (60, 30, 15, 8, 4):
+        w = cv2.GaussianBlur(ok, (0, 0), s)[..., None]
+        f = cv2.GaussianBlur(img * ok[..., None], (0, 0), s) / np.maximum(w, 1e-6)
+        k = np.clip(w * 4, 0, 1)
+        fill = f if fill is None else fill * (1 - k) + f * k
+    base = np.where(ok[..., None] > 0, img, fill)
+    for _ in range(400):
+        base = np.where(ok[..., None] > 0, img, cv2.blur(base, (5, 5)))
+    base = cv2.GaussianBlur(base, (0, 0), 1.5)
+    chip = rgb[215:250, 400:450] if blue else rgb[455:535, 300:395]
+    chip = chip - cv2.GaussianBlur(chip, (0, 0), 5)
+    row = np.hstack([chip, chip[:, ::-1]])
+    t = np.vstack([row, row[::-1]])
+    t = np.tile(t, (HW[0] // t.shape[0] + 1, HW[1] // t.shape[1] + 1, 1))[:HW[0], :HW[1]]
+    return mix(img, base + t * .9, cv2.GaussianBlur(hole.astype(np.float32), (0, 0), 1.6)).clip(0, 255)
+
+
+def beak(img):
+    return mix(img, rgb, TOP)
+
+
+def lids(img):
+    """Pálpebras fechadas da pose feliz, recortadas pelo escuro e giradas para esta cabeça."""
+    H = happy[..., :3].astype(np.float32)
+    a = np.clip((185 - H.mean(2)) / 130, 0, 1) * (H.max(2) - H.min(2) < 48)
+    for (x0, y0, x1, y1), src, dst in (((968, 318, 1122, 412), (1047, 366), (339, 388)),
+                                       ((1192, 268, 1296, 350), (1243, 306), (537, 342))):
+        box = np.zeros(HW, np.float32)
+        box[y0:y1, x0:x1] = 1
+        M = cv2.getRotationMatrix2D(src, -5, 1)
+        M[:, 2] += np.array(dst, float) - src
+        img = mix(img, (34, 26, 24), aff(a * box, M))
+    return img
+
+
+def jaw(img, scale):
+    """Fecha o bico comprimindo a parte de baixo contra a linha do lábio."""
+    p = np.array([467., 436.])
+    u = np.array([1, -.06]) / np.hypot(1, .06)
+    n = np.array([-u[1], u[0]])
+    A = np.outer(u, u) * .97 + np.outer(n, n) * scale
+    M = np.hstack([A, (p - A @ p)[:, None]])
+    out = mix(skin(img, [LOWER, CHIN]), (22, 14, 70), cv2.erode(aff(mask(LOWER, 0), M), np.ones((5, 5))))
+    return beak(mix(out, aff(rgb, M), aff(mask(LOWER, .6) * (rgb.min(2) < 120), M)))
+
+
+def brows(img, left, right):
+    """Sobrancelhas como camada: pelo azul por baixo e a peça girada por cima."""
+    out, layers = img, []
+    for poly, (dx, dy, turn) in zip(BROWS, (left, right)):
+        mid = poly.mean(0)
+        out = skin(out, [mid + (poly - mid) * [1.06, 1.22]], True)
+        M = cv2.getRotationMatrix2D(tuple(map(float, mid)), turn, 1)
+        M[:, 2] += dx, dy
+        layers.append((aff(rgb, M), aff(mask(poly, .8), M)))
+    for c, a in layers:
+        out = mix(out, c, a)
+    return out
+
+
+def tear(img):
+    t = np.linspace(0, 2 * np.pi, 120)
+    drop = np.stack([9.5 * np.sin(t) * np.sin(t / 2), -13 * np.cos(t)], 1) + [292, 441]
+    a = mask(drop, .7)
+    g = np.clip((yy - 428) / 26, 0, 1)[..., None]
+    img = mix(img, img * np.array([.86, .8, .78]), cv2.GaussianBlur(aff(a, [[1, 0, 1], [0, 1, 3]]), (0, 0), 2))
+    img = mix(img, np.array([250, 214, 150.]) * (1 - g) + np.array([252, 178, 84.]) * g, a * .95)
+    return mix(img, (255, 255, 255), mask(ell((289, 445), (2.2, 3.6), 20), .6))
+
+
+IN_L, IN_R = ell((345.5, 380), (61.5, 55.5), -4), ell((536.5, 332), (38.5, 56), -10)
+IRIS_AT = (342.3, 380.5)
+IRIS = mask(ell(IRIS_AT, (48.5, 55)), .7)
+
+
+def look(img, left, right):
+    """Olhar: branco do olho refeito e a mesma íris reposicionada."""
+    for inn, c, move, sx in ((IN_L, IRIS_AT, left, 1), (IN_R, (527, 336), right, .76)):
+        y0, y1 = inn[:, 1].min(), inn[:, 1].max()
+        g = np.clip((yy - y0) / (y1 - y0) * 2.2, 0, 1)[..., None]
+        white = np.array([214, 208, 206.]) * (1 - g) + np.array([246, 243, 243.]) * g
+        M = np.array([[sx, 0, c[0] + move[0] - sx * IRIS_AT[0]], [0, .97, c[1] + move[1] - .97 * IRIS_AT[1]]])
+        img = mix(img, mix(white * np.ones_like(img), aff(rgb, M), aff(IRIS, M)), mask(inn, .7))
+    return beak(img)
+
+
+def shades(img):
+    K, x0, y0, W, Hh = 4, 170, 250, 470, 240
+    c = cv2.resize(img[y0:y0 + Hh, x0:x0 + W], None, fx=K, fy=K, interpolation=cv2.INTER_CUBIC)
+
+    def m(poly):
+        z = np.zeros(c.shape[:2], np.uint8)
+        cv2.fillPoly(z, [((np.asarray(poly, float) - [x0, y0]) * K).astype(np.int32)], 255, cv2.LINE_AA)
+        return cv2.GaussianBlur(z.astype(np.float32) / 255, (0, 0), 1.6)
+
+    def lens_at(ce, r):
+        t = np.linspace(0, 2 * np.pi, 200, endpoint=False)
+        f = lambda v: np.sign(v) * np.power(np.abs(v), .6)
+        q = np.stack([r[0] * f(np.cos(t)), r[1] * f(np.sin(t))], 1)
+        q[:, 0] *= 1 - .1 * (q[:, 1] / r[1])
+        return turned(q, -12, ce)
+
+    Y, X = np.mgrid[:c.shape[0], :c.shape[1]] / float(K)
+    pair = ((342, 374), (80, 59)), ((541, 330), (55, 57))
+    frame = (46, 30, 26)
+    shadow = np.clip(sum(m(lens_at((ce[0] + 2, ce[1] + 9), r)) for ce, r in pair), 0, 1)
+    c = mix(c, c * np.array([.55, .5, .5]), cv2.GaussianBlur(shadow, (0, 0), 22) * .7)
+    c = mix(c, frame, m([(268, 372), (180, 372), (178, 386), (268, 396)]) * np.clip((X + x0 - 182) / 34, 0, 1))
+    c = mix(c, frame, m([(414, 350), (455, 338), (492, 322), (492, 335), (456, 351), (414, 364)]))
+    for ce, r in pair:
+        c = mix(c, frame, m(lens_at(ce, r)))
+        inner = m(lens_at(ce, (r[0] - 8, r[1] - 8)))
+        g = np.clip((Y + y0 - (ce[1] - r[1])) / (2 * r[1]), 0, 1)
+        lens = np.array([44, 24, 20.]) + np.power(g, 1.6)[..., None] * np.array([150, 72, 16.])
+        c = mix(c, lens, inner)
+        u = (X + x0 - ce[0]) / r[0] + .42 * (Y + y0 - ce[1]) / r[1]
+        glint = (((u > -.62) & (u < -.22)) | ((u > -.12) & (u < 0))).astype(np.float32)
+        c = mix(c, (255, 246, 238), inner * cv2.GaussianBlur(glint, (0, 0), 3) * np.clip(1.15 - g * 1.1, 0, 1) * .55)
+        rim = m(lens_at(ce, (r[0] - 1.5, r[1] - 1.5))) - m(lens_at((ce[0] + 1, ce[1] + 2.5), (r[0] - 3, r[1] - 3)))
+        c = mix(c, (190, 150, 130), np.clip(rim, 0, 1) * .6)
+    out = img.copy()
+    out[y0:y0 + Hh, x0:x0 + W] = cv2.resize(c, (W, Hh), interpolation=cv2.INTER_AREA)
+    return beak(out)
+
+
+def moods():
+    bare = beak(skin(rgb, [EL, ER]))
+    yield 'blink', beak(lids(bare))
+    yield 'think', brows(jaw(look(rgb, (9, -9), (9, -9)), .42), (3, 8, -9), (0, -9, 4))
+    yield 'sad', tear(brows(jaw(look(rgb, (0, 4), (-1, 3)), .24), (4, -4, 13), (-3, -1, -13)))
+    yield 'cool', brows(shades(bare), (0, -6, 0), (1, -13, 4))
+
+
+def save(name, img, alpha, centre):
+    """Quadro comum às poses: pés no mesmo ponto para a troca não pular."""
+    im = np.dstack([img * alpha[..., None] / 255, alpha]).clip(0, 255)
+    im = cv2.copyMakeBorder(im, 0, 0, 200, 200, cv2.BORDER_CONSTANT)[10:950, centre - 270:centre + 670]
+    im = cv2.resize(im, (SIZE, SIZE), interpolation=cv2.INTER_AREA)
+    im[..., :3] = im[..., :3] * 255 / np.maximum(im[..., 3:], 1)
+    cv2.imwrite(str(OUT / f'{name}.webp'), im.clip(0, 255).round().astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 88])
 
 
 if __name__ == '__main__':
-    draft = len(sys.argv) > 2
-    for name in sys.argv[1].split(','):
-        reset()
-        toco(name)
-        render(f'toco-{name}', (440, 440) if draft else (800, 800), 20 if draft else 56, threads=2 if draft else 4)
+    save('idle', rgb, idle[..., 3], 393)
+    save('happy', happy[..., :3], happy[..., 3], 1130)
+    for name, img in moods():
+        save(name, img, idle[..., 3], 393)
