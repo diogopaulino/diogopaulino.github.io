@@ -98,10 +98,18 @@ export function buildBattle(ctx) {
         const enemy = new GoblinAI(hero, x, z, { big, hp: big ? 5 : 2, speed: big ? 2.45 : 3.45, heightAt: w.heightAt });
         enemy.yaw = enemy.group.rotation.y = Math.PI;
         enemy.wanderT = 1000;
+        // A tropa só avança depois do primeiro comando: quem ainda lia o
+        // aviso perdia os cinco corações em 8 s sem ter tocado em nada.
+        enemy.aggro = 0;
         w.goblins.push(enemy);
     }
+    let waiting = true;
     let alive = w.goblins.length;
-    w.play = (dt, p) => {
+    w.play = (dt, p, info) => {
+        if (waiting && (p.wantsMove || info.attacking || info.jump || info.dodge)) {
+            waiting = false;
+            for (const g of w.goblins) g.aggro = 11;
+        }
         if (!alive) return;
         const foes = w.goblins.filter(g => g.alive);
         for (const g of foes) {

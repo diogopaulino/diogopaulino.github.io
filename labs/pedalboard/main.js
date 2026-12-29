@@ -53,8 +53,18 @@ const lab = createIrLab({
     root: $('#ir'), state: () => state, commit,
     offline: async seconds => { await wake(); return offline(state, riff(state.riff), { ...rig(), cab: { on: false, level: 1 } }, seconds); }
 });
-const views = $$('.view'), tabs = $$('.tabs button');
+const views = $$('.view'), tabs = $$('.tabs button'), page = $('main');
+// No celular o instrumento é uma aba. Nas telas maiores ele fica sempre à vista e só
+// se recolhe no editor de IR, que precisa da altura; o botão "braço" muda isso.
+const phone = matchMedia('(max-width: 768px), (max-height: 520px) and (orientation: landscape)'), opened = { ir: false };
+function fold(open) {
+    if (open !== undefined) opened[page.dataset.view] = open;
+    const on = opened[page.dataset.view] ?? true, b = $('#fold');
+    page.dataset.neck = on ? 'aberto' : 'recolhido';
+    b.setAttribute('aria-expanded', String(on)); b.lastElementChild.textContent = b.title = on ? 'Recolher braço' : 'Mostrar braço';
+}
 function view(id) {
+    page.dataset.view = id; fold();
     views.forEach(v => { v.hidden = v.dataset.view !== id; });
     tabs.forEach(t => { const same = t.dataset.view === id; t.setAttribute('aria-selected', String(same)); t.tabIndex = same ? 0 : -1; });
     lab.visible(id === 'ir');
@@ -62,11 +72,12 @@ function view(id) {
     if (id === 'pedais') board.wire();
     if (id === 'estudio') studio.wire();
 }
-tabs.forEach(t => t.addEventListener('click', () => view(t.dataset.view)));
+tabs.forEach(t => t.addEventListener('click', () => { view(t.dataset.view); if (phone.matches) scrollTo(0, 0); }));
+phone.addEventListener('change', () => { if (!phone.matches && page.dataset.view === 'tocar') view('pedais'); });
 $('.tabs').addEventListener('keydown', e => {
     const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
     if (!d) return;
-    const next = tabs[(tabs.indexOf(document.activeElement) + d + tabs.length) % tabs.length];
+    const shown = tabs.filter(t => t.offsetWidth), next = shown[(shown.indexOf(document.activeElement) + d + shown.length) % shown.length];
     next.focus(); next.click();
 });
 
@@ -124,7 +135,8 @@ $('#lower').append(icon('left')); $('#higher').append(icon('right'));
 $('#lower').addEventListener('click', () => neck.move(-3)); $('#higher').addEventListener('click', () => neck.move(3));
 const vib = depth => { for (let s = 0; s < 6; s++) send({ type: 'note', s, vib: depth }); };
 $('#vibrato').addEventListener('pointerdown', () => vib(.45));
-for (const t of ['pointerup', 'pointerleave', 'pointercancel']) $('#vibrato').addEventListener(t, () => vib(0));
+$('#vibrato').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') vib(.45); });
+for (const t of ['pointerup', 'pointerleave', 'pointercancel', 'keyup', 'blur']) $('#vibrato').addEventListener(t, () => vib(0));
 
 // ——— Acordes ———
 let power = false;
@@ -240,7 +252,7 @@ $('#loop-set').append(
 let tape = null;
 const recorders = $$('.record');
 recorders.forEach(b => {
-    b.append(icon('rec'), el('span', {}, 'Gravar'));
+    b.append(icon('rec'), el('span', {}, 'Gravar')); b.setAttribute('aria-label', 'Gravar');
     b.addEventListener('click', guard(async () => {
         await wake();
         if (tape) return send({ type: 'record', on: false });
@@ -249,7 +261,7 @@ recorders.forEach(b => {
 });
 function paintTape() {
     const s = tape ? Math.floor(tape.n / audio.context.sampleRate) : 0;
-    recorders.forEach(b => { b.setAttribute('aria-pressed', String(!!tape)); b.lastChild.textContent = tape ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : 'Gravar'; });
+    recorders.forEach(b => { b.setAttribute('aria-pressed', String(!!tape)); b.setAttribute('aria-label', tape ? 'Parar gravação' : 'Gravar'); b.lastChild.textContent = tape ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : 'Gravar'; });
 }
 on('fita', m => {
     if (!tape) return;
@@ -285,6 +297,7 @@ const sendLive = () => send({ type: 'live', on: live.on, channel: prefs.channel,
 function paintLive() {
     const b = $('#live');
     b.setAttribute('aria-pressed', String(live.on || live.file)); b.lastElementChild.textContent = live.on ? 'Ao vivo' : live.file ? 'Arquivo' : 'Plugar';
+    b.setAttribute('aria-label', live.on ? 'Ao vivo: abrir a entrada' : live.file ? 'Arquivo: abrir a entrada' : 'Plugar instrumento');
 }
 function plug() {
     const info = el('p', { class: 'note', role: 'status' }), meter = el('div', { class: 'meter wide' });
@@ -415,8 +428,10 @@ addEventListener('pagehide', () => store.write('atual', state));
 document.addEventListener('visibilitychange', () => { if (document.hidden && playing && !tape) halt(); });
 
 $('#start-play').addEventListener('click', toggle);
-$('#start-neck').addEventListener('click', () => { greet(); wake(); $('#play-area').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+$('#start-neck').addEventListener('click', () => { greet(); wake(); if (phone.matches) view('tocar'); else { fold(true); $('#play-area').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } $('#neck').focus({ preventScroll: true }); });
 $('#start-plug').addEventListener('click', () => { greet(); plug(); });
+$('#fold').prepend(icon('neck')); $('#fold').addEventListener('click', () => fold(page.dataset.neck !== 'aberto'));
+$('#keys').prepend(icon('keys')); $('#keys').addEventListener('click', () => dialog('Atalhos do teclado', $('#keys-text').content.cloneNode(true)));
 $('#credits').addEventListener('click', () => dialog('Créditos das gravações', $('#credits-text').content.cloneNode(true)));
 
 setTempo(song.bpm); show(state); view('pedais'); paintLive();

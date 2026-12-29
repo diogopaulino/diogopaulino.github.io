@@ -50,10 +50,10 @@ Cada marca indica que abri a experiência nos quatro tamanhos. A prioridade comb
 | ✓ [rock-kombat](../labs/rock-kombat/) | M/M | Controle alternativo e pausa | 1.52 | 33 | 0.8 | 16.7 |
 | ✓ [santos-1908](../labs/santos-1908/) | A/A | Detalhe documentado do cais e da amarração | 1.33 | 363 | 22.9 | 16.7 |
 | ✓ [santos-orla-3d](../labs/santos-orla-3d/) | A/A | Balaustrada e arrebentação | 5.45 | 53 | 28.7 | 16.8 |
-| ✓ [snake](../labs/snake/) | A/M | Alcance do direcional e som | 0.12 | 131 | 1.1 | 16.8 |
+| ✓ snake | A/M | Alcance do direcional e som | 0.12 | 131 | 1.1 | 16.8 |
 | ✓ [space-shooter](../labs/space-shooter/) | M/M | Localização dos disparos e explosões | 0.15 | 49 | 1.3 | 16.7 |
 | ✓ [tamagotchi](../labs/tamagotchi/) | A/B | Teclas físicas em tela pequena | 0.16 | 35 | 1.2 | 16.8 |
-| ✓ [tetris](../labs/tetris/) | A/M | Direcional, resposta de áudio e toque | 0.15 | 27 | 1.3 | 16.8 |
+| ✓ tetris | A/M | Direcional, resposta de áudio e toque | 0.15 | 27 | 1.3 | 16.8 |
 | ✓ [videogame](../labs/videogame/) | A/M | Biblioteca indisponível e download de capas | 10.44 | 48 | 1.7 | 16.7 |
 | ✓ [winamp](../labs/winamp/) | M/M | Controles de reprodução e teclado | 0.18 | 146 | 1.1 | 16.8 |
 | ✓ [xadrez](../labs/xadrez/) | A/M | Enquadramento do tabuleiro e retorno visual | 5.66 | 1135 | 65.1 | 16.8 |
@@ -130,10 +130,10 @@ As setas mostram o antes e o depois da navegação de teste iniciada em 375×667
 | [rock-kombat](../labs/rock-kombat/) <br>[Entrada 1280×800](../.github/comparativos/playground/rock-kombat.webp) | O PR #226 trouxe turnê, treino e duelo local. Nesta revisão, adicionei dois gamepads independentes e pausa pelo controle. | 1.52 → 0.79 | 33 → 35 | 0.85 | 16.8 |
 | [santos-1908](../labs/santos-1908/) <br>[Entrada 1280×800](../.github/comparativos/playground/santos-1908.webp) | Inscrição de popa do Kasato Maru, alinhamento das espias com o cais e acesso ao dossiê. | 1.33 | 363 → 351 | 19.60 | 16.7 |
 | [santos-orla-3d](../labs/santos-orla-3d/) <br>[Cena 1280×800](../.github/comparativos/playground/santos-orla-3d.webp) | Balaustrada da Ponta da Praia com vãos reais na malha, pilares e moldura modelados a partir de fotografia. | 5.45 → 3.68 | 53 → 48 | 28.10 | 16.7 |
-| [snake](../labs/snake/) <br>[Entrada 375×667](../.github/comparativos/playground/snake.webp) | Posição estéreo do alimento e transição de volume sem salto brusco de ganho. | 0.12 | 131 → 135 | 1.06 | 16.7 |
+| snake <br>[Entrada 375×667](../.github/comparativos/playground/snake.webp) | Posição estéreo do alimento e transição de volume sem salto brusco de ganho. | 0.12 | 131 → 135 | 1.06 | 16.7 |
 | [space-shooter](../labs/space-shooter/) <br>[Entrada 375×667](../.github/comparativos/playground/space-shooter.webp) | Disparos e explosões posicionados no estéreo conforme a posição horizontal na arena. | 0.15 | 49 → 47 | 1.31 | 16.8 |
 | [tamagotchi](../labs/tamagotchi/) <br>[Entrada 375×667](../.github/comparativos/playground/tamagotchi.webp) | Ajuste das regiões tocáveis nas laterais e nos três botões inferiores. | 0.16 | 35 → 41 | 1.19 | 16.7 |
-| [tetris](../labs/tetris/) <br>[Entrada 375×667](../.github/comparativos/playground/tetris.webp) | Posição estéreo dos efeitos de movimento e encaixe da peça. | 0.15 | 27 → 42 | 1.26 | 16.7 |
+| tetris <br>[Entrada 375×667](../.github/comparativos/playground/tetris.webp) | Posição estéreo dos efeitos de movimento e encaixe da peça. | 0.15 | 27 → 42 | 1.26 | 16.7 |
 | [videogame](../labs/videogame/) <br>[Entrada 375×667](../.github/comparativos/playground/videogame.webp) | Busca mantém capas já carregadas, fila de download limitada à área próxima e nova tentativa de conexão com a biblioteca. | 10.44 → 2.87 | 48 → 45 | 1.68 | 16.8 |
 | [winamp](../labs/winamp/) <br>[Entrada 667×375](../.github/comparativos/playground/winamp.webp) | Reprodução aleatória sem repetir na mesma volta, histórico para voltar e respeito ao fim da lista sem repetição. | 0.18 | 146 → 160 | 1.15 | 16.7 |
 | [xadrez](../labs/xadrez/) <br>[Cena 1280×800](../.github/comparativos/playground/xadrez.webp) | Vista superior, redesenho do tabuleiro após rotação e proteção dos atalhos nativos. | 5.66 | 1135 → 1557 | 60.13 | 16.7 |

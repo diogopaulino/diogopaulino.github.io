@@ -12,7 +12,8 @@ body {
 
 .game-shell {
     width: 100%;
-    max-width: 1200px;
+    /* Em monitor alto o palco cresce em 16:9 em vez de parar nos 1200px. */
+    max-width: max(1200px, calc((100dvh - 9rem) * 16 / 9));
     /* Altura fechada no viewport: header e footer ficam à vista e o palco leva o resto. */
     height: 100dvh;
     display: flex;
@@ -26,9 +27,18 @@ body {
 }
 
 [data-lab-header] {
+    max-width: none;
     margin-bottom: 0;
     padding: 0;
     flex: 0 0 auto;
+}
+
+/* O rodapé vira uma linha só: a margem padrão tirava 100px de altura do palco. */
+[data-lab-footer] {
+    flex: 0 0 auto;
+    margin: 0 auto;
+    padding: 0;
+    border-top: 0;
 }
 
 /* O palco toma a altura que sobra; `min-height: 0` é o que permite ao flex
@@ -623,4 +633,11 @@ body {
 }
 @media (max-height: 620px) {
     .valley-postcard { display: none; }
+}
+/* Fora da partida o botão de pausa não teria o que pausar. */
+.game-shell:has(.overlay:not([hidden], [data-mode="paused"])) #btnPause { display: none; }
+/* Celular deitado: os gráficos cabem no cartão sem rolar. */
+@media (max-height: 520px) and (orientation: landscape) {
+    .stage .overlay { padding: .4rem; }
+    .stage .overlay-card { --inset: .7rem; gap: .35rem; }
 }

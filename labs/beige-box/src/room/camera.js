@@ -44,11 +44,12 @@ export class Camera {
         this.calcula('quarto', this.pos, this.alvo);
     }
 
-    // topo e base: pixels tampados pela interface
-    resize(w, h, topo = 0, base = 0) {
+    // topo e base: pixels tampados pela interface; `desliza` anda até o novo enquadramento
+    resize(w, h, topo = 0, base = 0, desliza = false) {
         this.cam.aspect = w / h;
-        this.util = Math.max(.45, 1 - (topo + base) / h);
-        this.sobra = (base - topo) / h;
+        this.mUtil = Math.max(.42, 1 - (topo + base) / h);
+        this.mSobra = (base - topo) / h;
+        if (!desliza) { this.util = this.mUtil; this.sobra = this.mSobra; }
         this.mexeu = true;
     }
 
@@ -100,12 +101,14 @@ export class Camera {
     centraliza() { this.mGiro = this.mIncl = 0; this.mZoom = 1; }
 
     update(dt) {
-        const k = 1 - Math.exp(-dt * 11), o = [this.giro, this.incl, this.zoom];
+        const k = 1 - Math.exp(-dt * 11), o = [this.giro, this.incl, this.zoom, this.util];
         this.giro += (this.mGiro - this.giro) * k;
         this.incl += (this.mIncl - this.incl) * k;
         this.zoom += (this.mZoom - this.zoom) * k;
-        for (const [a, b] of [['giro', 'mGiro'], ['incl', 'mIncl'], ['zoom', 'mZoom']]) if (Math.abs(this[a] - this[b]) < 2e-4) this[a] = this[b];
-        const moveu = o[0] !== this.giro || o[1] !== this.incl || o[2] !== this.zoom || this.t < 1 || this.mexeu;
+        this.util += (this.mUtil - this.util) * k;
+        this.sobra += (this.mSobra - this.sobra) * k;
+        for (const [a, b] of [['giro', 'mGiro'], ['incl', 'mIncl'], ['zoom', 'mZoom'], ['util', 'mUtil'], ['sobra', 'mSobra']]) if (Math.abs(this[a] - this[b]) < 2e-4) this[a] = this[b];
+        const moveu = o[0] !== this.giro || o[1] !== this.incl || o[2] !== this.zoom || o[3] !== this.util || this.t < 1 || this.mexeu;
         if (!moveu) return false;
         this.mexeu = false;
         let f = this.calcula(this.vista, this.pos, this.alvo);

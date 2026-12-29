@@ -576,6 +576,12 @@ dialog::backdrop { background: rgb(6 4 3 / .62); }
     .blind-word { display: none; }
 }
 
+/* Tela baixa: mão e blinds em duas linhas, para o aviso do Bruno não cair em cima. */
+@media (max-width: 480px) and (max-height: 620px) and (orientation: portrait) {
+    .top-title p { font-size: 0; line-height: 1.2; }
+    .top-title p span:not(.blind-word) { display: block; font-size: .9375rem; }
+}
+
 @media (max-width: 768px) {
     .tool { width: 48px; padding: 0; }
     .tool span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

@@ -779,9 +779,6 @@ body {
     padding-top: 0.2rem;
   }
 
-  .keyboard-map {
-    height: 36px;
-  }
 
   .audio-status {
     min-height: 36px;
@@ -878,10 +875,6 @@ body {
 
   .audio-status-extra {
     display: none;
-  }
-
-  .piano-fallboard {
-    height: 36px;
   }
 
   .piano {
@@ -1041,6 +1034,18 @@ body {
   .take { padding: .2rem .5rem 0; }
   .take-panel { padding: 2px; }
   .take-roll { height: 42px; }
-  .piano { --kh: clamp(124px, calc(100dvh - 249px), 240px); }
+  .piano-fallboard { height: 26px; }
+  .piano { --kh: clamp(124px, calc(100dvh - 252px), 240px); }
   #audio-status { position: static; transform: none; }
+}
+
+/* Notebook: teclado, pedal, volumes e oitavas juntos na primeira dobra. */
+@media (min-width: 1100px) and (min-height: 521px) and (max-height: 860px) {
+  body { padding-top: max(.75rem, env(safe-area-inset-top, 0px)); }
+  header { margin-bottom: 0; }
+  .container { gap: .7rem; }
+  .piano { --kh: clamp(220px, calc(100dvh - 350px), 290px); }
+  .controls { width: min(100%, 1240px); gap: .5rem 1rem; padding: .6rem 1rem; }
+  .sliders-group { gap: .25rem .9rem; }
+  .slider { grid-template-columns: auto clamp(70px, 6.6vw, 110px) 2.4rem; }
 }

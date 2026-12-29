@@ -41,9 +41,12 @@ button { background: none; border: 0; cursor: pointer; }
 .game-shell > header[data-lab-header] .header-actions .theme-toggle { display: none; }
 body[data-state="voo"] .game-shell > header[data-lab-header] .header-actions { display: none; }
 
-footer.lab-foot { position: absolute; left: auto; top: auto; right: calc(var(--edge) + var(--safe-right)); bottom: calc(.35rem + var(--safe-bottom)); width: auto; z-index: 55; margin: 0; padding: .3rem; border: 0; font-size: .74rem; color: var(--dim); pointer-events: none; }
-.lab-foot a { color: var(--soft); pointer-events: auto; }
-body:not([data-state="menu"]) .lab-foot { display: none; }
+/* Fecha a coluna do menu; no computador, com espaço de sobra, vai para o canto da cena. */
+footer.lab-foot { margin: 0; padding: 0; border: 0; font-size: .74rem; color: var(--dim); }
+.lab-foot a { color: var(--soft); }
+@media (min-width: 851px) and (min-height: 521px) {
+    footer.lab-foot { position: fixed; right: calc(var(--edge) + var(--safe-right)); bottom: calc(.35rem + var(--safe-bottom)); width: auto; padding: .3rem; }
+}
 
 /* ---------- em voo ---------- */
 .hud { position: absolute; inset: 0; z-index: 20; pointer-events: none; }
@@ -186,6 +189,16 @@ body:not([data-state="menu"]) .lab-foot { display: none; }
 .modo-principal b { font-size: 1.35rem; }
 .modo-principal span { color: #3d2c12; }
 .modo-principal:hover { padding-left: 1.4rem; background: #f2cc7b; color: #241a0c; }
+/* Em pé, a data fica sobre a Torre: sem sombra própria ela some na treliça. */
+@media (max-width: 850px) { .overlay[data-scene="paris"] .menu-card .menu-head .eyebrow { color: #ffe6ad; text-shadow: 0 1px 2px #1b140b, 0 0 6px #1b140b, 0 0 14px #1b140b; } }
+/* Notebook baixo: os seis modos, "Como voar" e "Ajustes" cabem sem rolar. */
+@media (min-width: 851px) and (min-height: 521px) and (max-height: 720px) {
+    #menuOverlay { padding-top: calc(3.6rem + var(--safe-top)); padding-bottom: calc(.6rem + var(--safe-bottom)); }
+    .overlay[data-scene="paris"] .menu-card .menu-head :is(.eyebrow, h1) { margin-bottom: .55rem; }
+    [data-scene="paris"] .menu-card .menu-head .lede { margin-bottom: .9rem; }
+    .modo { min-height: 48px; padding-block: .3rem; }
+    .modos { margin-bottom: .3rem; }
+}
 .fichas { display: flex; flex-wrap: wrap; gap: .4rem; margin: .5rem 0; }
 .ficha { flex: 1 1 auto; min-height: 44px; padding: .4rem .8rem; border: 1px solid rgb(251 241 218 / .34); border-radius: 6px; font-size: .92rem; line-height: 1.2; }
 .ficha small { display: block; font-size: .8rem; opacity: .85; }
@@ -210,7 +223,6 @@ kbd { display: inline-block; min-width: 1.6em; margin-right: .2rem; padding: .05
 .loading-bar { height: 5px; border-radius: 3px; overflow: hidden; }
 .loading-bar i { display: block; height: 100%; background: var(--brass); transform: scaleX(0); transform-origin: left; transition: transform .3s var(--ease); }
 
-body:has(#menuOverlay[hidden]) footer.lab-foot { display: none; }
 body[data-fim] :is(.painel, .comandos, .manche, .objetivo) { opacity: 0; pointer-events: none; transition: opacity .6s; }
 
 /* ---------- aparelhos ---------- */
@@ -247,7 +259,6 @@ body[data-fim] :is(.painel, .comandos, .manche, .objetivo) { opacity: 0; pointer
     #hangarSai { bottom: auto; top: calc(3.6rem + var(--safe-top)); }
     .album-card { padding-inline: 1rem; }
     .album-card > header { margin-inline: -1rem; padding-inline: 1rem; }
-    .menu-overlay { padding-bottom: calc(2.2rem + var(--safe-bottom)) !important; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
     .game-shell > header .app-logo { display: none; }
@@ -267,7 +278,6 @@ body[data-fim] :is(.painel, .comandos, .manche, .objetivo) { opacity: 0; pointer
     .pane h2 { font-size: 1.05rem; margin: 0; }
     .pane p { grid-area: 1 / 2; margin: 0; font-size: .85rem; }
     .pane .primary-button { margin: 0; min-height: 44px; }
-    footer.lab-foot { top: calc(.7rem + var(--safe-top)); bottom: auto; }
     #menuOverlay { padding-top: calc(.6rem + var(--safe-top)); }
     #menuOverlay h1 { margin-left: 3.6rem; }
     .overlay { padding-top: calc(3.3rem + var(--safe-top)); padding-bottom: calc(.5rem + var(--safe-bottom)); }
@@ -275,6 +285,8 @@ body[data-fim] :is(.painel, .comandos, .manche, .objetivo) { opacity: 0; pointer
     #fimJornal { width: 100%; }
     .hangar-ficha { width: min(20rem, 46vw); right: auto; padding: .7rem .9rem; }
     .hangar-ficha h2 { font-size: 1.25rem; }
+    .hangar-ficha .fichas { flex-wrap: nowrap; }
+    .hangar-ficha .ficha { padding-inline: .3rem; font-size: .84rem; }
     .hangar-ficha p { font-size: .9rem; }
     #hangarSai { top: auto; bottom: calc(.6rem + var(--safe-bottom)); }
     .modos > :is(.modo-principal, .fichas) { grid-column: span 2; }
@@ -287,5 +299,24 @@ body[data-fim] :is(.painel, .comandos, .manche, .objetivo) { opacity: 0; pointer
 /* O botão de largar subia por cima da narração no toque. */
 @media (pointer: coarse) {
     .hud:has(.largar:not([hidden])) .legenda { margin-bottom: 3.9rem; }
+}
+/* Em pé os relógios tapavam a barquinha: menores e colados nos comandos, o balão fica inteiro à vista. */
+@media (max-width: 768px) and (pointer: coarse) and (orientation: portrait) {
+    .comandos { gap: .35rem; bottom: calc(.6rem + var(--safe-bottom)); }
+    .relogio { width: 5.1rem; }
+    .relogio.grande { width: 6.2rem; }
+    .painel { bottom: calc(10.3rem + var(--safe-bottom)); }
+    .legenda, .largar { bottom: calc(17rem + var(--safe-bottom)); }
+}
+/* Fim no celular: jornal e números rolam, "Voar de novo" fica sempre à vista. */
+@media (max-width: 768px), (max-height: 520px) and (orientation: landscape) {
+    .fim-card { padding-bottom: 0; }
+    .fim-card .card-actions { position: sticky; bottom: 0; margin-inline: -.4rem; padding: .6rem .4rem .9rem; background: #1b140c; }
+}
+@media (max-width: 768px) and (max-height: 600px) and (orientation: portrait) {
+    #fimJornal { width: 7.5rem; }
+    .fim-card .numeros > div { padding: .3rem 0; }
+    /* O painel da pane para em cima do objetivo: um de cada vez. */
+    .hud:has(.pane:not([hidden])) .objetivo { visibility: hidden; }
 }
 @media (prefers-reduced-motion: reduce) { .cartao { animation: none; } .modo, .aviso { transition: none; } }

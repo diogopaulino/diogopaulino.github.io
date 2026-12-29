@@ -43,7 +43,8 @@ button { cursor: pointer; touch-action: manipulation; }
     --w: max(100vw, min(100dvh * var(--ar), 100vw * 1.33));
     position: absolute;
     left: calc(50% - var(--w) / 2);
-    top: 0;
+    /* O que não cabe na altura sai primeiro de cima, até rente às cabeças: embaixo está a mesa. */
+    top: clamp(var(--w) / var(--ar) * -.078, 100dvh - var(--w) / var(--ar), 0px);
     width: var(--w);
     aspect-ratio: var(--ar);
     background: #2a1c12;
@@ -436,7 +437,7 @@ kbd { padding: 2px 6px; border-radius: 5px; background: rgb(255 236 210 / .13); 
 @media (max-aspect-ratio: 4/5) {
     .stage { --room: tall; --ar: .5; }
 
-    .room { --w: max(100vw, 100dvh * var(--ar)); }
+    .room { --w: max(100vw, 100dvh * var(--ar)); top: 0; }
 
     .hand { --card: clamp(118px, 19dvh, 210px); bottom: calc(var(--sb) + 164px); }
 
@@ -447,6 +448,40 @@ kbd { padding: 2px 6px; border-radius: 5px; background: rgb(255 236 210 / .13); 
     .shade { background: linear-gradient(rgb(14 9 6 / .55), transparent 92px), linear-gradient(transparent calc(100% - 300px), rgb(14 9 6 / .9) calc(100% - 120px)); }
 
     .bubble--mine { bottom: calc(var(--sb) + 166px + 24dvh); }
+}
+
+/* Em pé e baixo (barras do navegador à vista): pedidos e sinais dividem uma linha só, para a
+   mão descer e as cartas jogadas aparecerem na mesa. Na resposta ao truco não há sinal a fazer. */
+@media (max-aspect-ratio: 4/5) and (max-height: 740px) {
+    .room { top: clamp(-45px, 11dvh - 107px, 0px); }
+
+    .hand { bottom: calc(var(--sb) + clamp(53px, 35dvh - 140px, 92px)); }
+
+    .dock { grid-template-columns: minmax(84px, 1fr) minmax(0, 3.2fr); gap: 6px; }
+
+    .status { grid-column: 1 / -1; justify-self: center; padding: 1px 12px; border-radius: 12px; background: rgb(14 9 6 / .72); }
+
+    .status:empty { visibility: hidden; }
+
+    .actions:empty { display: none; }
+
+    .actions:empty + .row { grid-column: 1 / -1; }
+
+    .row { gap: 6px; }
+
+    .act { padding-inline: 6px; }
+
+    .signals { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+
+    .signals button { font-size: .6875rem; }
+
+    .hint { padding-inline: 8px; }
+
+    .dock:has(.actions > :nth-child(2)) { grid-template-columns: 1fr auto; }
+
+    .actions:has(> :nth-child(2)) + .row .signals { display: none; }
+
+    .bubble--mine { bottom: calc(var(--sb) + 100px + 24dvh); }
 }
 
 @media (max-width: 768px) {
@@ -472,6 +507,9 @@ kbd { padding: 2px 6px; border-radius: 5px; background: rgb(255 236 210 / .13); 
 }
 
 @media (max-height: 520px) and (orientation: landscape) {
+    /* A barra do topo cobre mais da sala aqui: sobe menos, para os rostos aparecerem. */
+    .room { top: clamp(var(--w) / var(--ar) * -.05, 100dvh - var(--w) / var(--ar), 0px); }
+
     /* Só o topo da carta aparece: é onde estão o valor e o naipe. */
     .hand { --card: clamp(118px, 34dvh, 150px); bottom: calc(var(--card) * -.36); left: 44%; }
 

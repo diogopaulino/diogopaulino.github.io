@@ -8,8 +8,8 @@
  * Unidades em metros; proa na origem com o bico em +z, popa em z ≈ −600.
  */
 import * as THREE from 'three';
-import { loadGLB, tex } from './assets.js';
-import { glowTex } from './fx.js';
+import { loadGLB, tex } from './assets.js?v=7';
+import { glowTex } from './fx.js?v=7';
 
 const STERN = { x: -46, z: -640, yaw: 2.75 };
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));

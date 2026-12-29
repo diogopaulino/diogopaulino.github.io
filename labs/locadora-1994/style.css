@@ -322,7 +322,7 @@ dialog::backdrop { background: rgb(6 8 18 / .5); }
 /* Cinco estrelas pintadas até a nota: meia estrela é meia largura. */
 .folha .estrelas { --n: 0; justify-self: start; font-size: 2.25rem; line-height: 1; color: transparent; background: linear-gradient(90deg, var(--amarelo) calc(var(--n) * 20%), rgb(255 255 255 / .2) 0); background-clip: text; -webkit-background-clip: text; }
 
-.lab-footer { padding: 4px 0 0; text-align: center; font-size: .875rem; }
+.lab-footer { display: block; padding: 4px 0 0; text-align: center; font-size: .875rem; }
 
 .lab-footer a { display: inline-block; padding: 10px 6px; color: var(--suave); }
 
@@ -360,25 +360,37 @@ dialog::backdrop { background: rgb(6 8 18 / .5); }
 
     .sinopse { margin-top: 8px; font-size: .9375rem; line-height: 1.4; }
 
+    /* A conferência cabe inteira, com o botão de receber à vista. */
+    .ficha { max-height: 66dvh; gap: 10px; padding-top: 14px; }
+
+    .recibo { padding-block: 9px; }
+
+    .cobra { margin-top: 10px; }
+
     .acao { min-height: 46px; }
 }
 
 @media (max-height: 520px) and (orientation: landscape) {
     .dock { right: var(--sr); bottom: calc(var(--sb) + 8px); gap: 6px; width: max(240px, 34vw); }
 
+    /* No canto livre: acima do atendimento, a fala tapava o nome da reserva. */
+    .bilhete { position: fixed; left: var(--sl); bottom: calc(var(--sb) + 10px); }
+
     .acao { min-height: 44px; padding: 6px 12px; }
 
     .exame { grid-template-columns: minmax(0, 1fr) minmax(300px, 1.25fr); gap: 12px; padding: 8px var(--sr) 8px var(--sl); }
 
-    .ficha { gap: 8px; padding: 14px 16px; }
+    .ficha { gap: 8px; padding: 11px 16px; }
 
     .ficha h2 { font-size: 1.1875rem; }
 
     .sinopse { margin-top: 6px; font-size: .9375rem; line-height: 1.35; }
 
-    .recibo { gap: 1px 12px; padding: 8px 12px; }
+    .recibo { gap: 1px 12px; padding: 5px 12px; }
 
-    .cobra { margin-top: 8px; }
+    .cobra { gap: 5px; margin-top: 6px; }
+
+    .cobra legend { margin-bottom: 3px; }
 
     .opcoes span { min-height: 44px; }
 

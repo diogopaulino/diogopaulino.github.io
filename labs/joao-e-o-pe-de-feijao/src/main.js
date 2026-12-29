@@ -43,7 +43,7 @@ import { bindAdventurePad } from '../../shared/game-keyboard.js?v=2';
 import { GameAudio } from './audio.js?v=13';
 import { Hud, statsBlock } from './hud.js?v=13';
 import { Player } from './player.js?v=12';
-import { createWorld } from './world.js?v=13';
+import { createWorld } from './world.js?v=14';
 import { nearestInteractable } from './npcs.js?v=13';
 import { CameraRig } from './camera.js?v=12';
 import { createMarkers } from './markers.js?v=12';
@@ -191,6 +191,7 @@ class Game {
     _refreshChapterList() {
         this.hud.fillChapters(this.settings.unlocked, CHAPTERS[this.pendingChapter].id, (i) => {
             this.pendingChapter = i;
+            if (CHAPTERS[i].id === 'castle') this.worlds.loadHall();
             this._refreshChapterList();
         });
     }
@@ -224,14 +225,24 @@ class Game {
         });
         // tocar em qualquer lugar do diálogo também avança
         this.hud.el.dialogue.addEventListener('click', () => this._advanceDialogue());
+        // o toque em "usar" abre a conversa na descida; o click da subida cairia aqui e pularia a primeira página
+        let touched = false;
+        this.hud.el.dialogue.addEventListener('pointerdown', () => { touched = true; }, true);
+        this.hud.el.dialogue.addEventListener('click', (e) => {
+            if (e.detail && !touched) e.stopImmediatePropagation();
+            touched = false;
+        }, true);
         document.getElementById('dialogueBack').addEventListener('click', (event) => {
             event.stopPropagation();
             if (this.dialogue?.page > 0) readPage(this.hud, this.dialogue, this.dialogue.page - 1);
         });
         // o aviso "E …" é um botão: tocar nele interage
-        this.hud.el.prompt.addEventListener('click', () => {
+        const usePrompt = () => {
             if (this.state === 'playing') this.input.interactPressed = true;
-        });
+        };
+        // na descida do dedo, para valer com o outro no direcional; o click sem ponteiro é o do teclado
+        this.hud.el.prompt.addEventListener('pointerdown', usePrompt);
+        this.hud.el.prompt.addEventListener('click', (e) => { if (!e.detail) usePrompt(); });
         this.skipEl?.addEventListener('click', () => this._skip());
         // aba oculta ou janela sem foco: o palco para de desenhar, o conto pausa e nenhuma tecla fica presa
         document.addEventListener('visibilitychange', () => {
@@ -349,9 +360,9 @@ class Game {
         lookZone?.addEventListener('lostpointercapture', endLook);
         window.addEventListener('blur', () => { end(); endLook(); });
 
-        document.getElementById('btnInteract')?.addEventListener('click', () => {
-            this.input.interactPressed = true;
-        });
+        // na descida do dedo: com o outro no direcional, o iPhone não gera click
+        const use = document.getElementById('btnInteract');
+        if (use) LabControls.hold(use, down => { if (down) this.input.interactPressed = true; });
         // pulo no toque: segurar o botão = pulo alto, tocar rápido = pulo curto (como no teclado)
         const jumpBtn = document.getElementById('btnJump');
         if (jumpBtn) LabControls.hold(jumpBtn, down => this.input.controls.set('jump', jumpBtn, down));
@@ -369,6 +380,7 @@ class Game {
         this.clearing = null;
         this.shake = 0;
 
+        if (ch.id === 'night') this.worlds.loadHall();
         this.world = this.worlds.enter(ch.id);
         const w = this.world;
         // Só na primeira visita, antes que o caule ocupe o mesmo canteiro.
@@ -439,6 +451,12 @@ class Game {
             this.audio.setMuted(this.settings.muted);
         } catch (err) { /* segue sem som */ }
 
+        if (CHAPTERS[index].id === 'castle') {
+            this.hud.setLoading(0.6, 'Subindo às nuvens…');
+            this.hud.el.loading.hidden = false;
+            await this._hallReady();
+            this.hud.hideLoading();
+        }
         this.pendingChapter = index;
         this.chapterIndex = index;
         this.elapsed = 0;
@@ -460,6 +478,11 @@ class Game {
 
         this._loadChapter(index);
         this._beginIntro();
+    }
+
+    /** O salão tem no máximo 9 s: com a rede ruim, o jogo segue sem os móveis. */
+    _hallReady() {
+        return Promise.race([this.worlds.loadHall(), wait(9000)]);
     }
 
     /** Derrota → recomeça o capítulo atual com a glória e o tempo de quando entrou nele. */
@@ -1355,6 +1378,7 @@ class Game {
         this.hud.say(last ? 'E viveram com ouro, ovos e música.' : 'O conto continua…', 2.5);
         const from = this.chapterIndex;
         await wait(1400);
+        if (CHAPTERS[from + 1]?.id === 'castle') await this._hallReady();
         if (this.state !== 'transition' || this.chapterIndex !== from) return; // saiu para o menu no meio
 
         const next = this.chapterIndex + 1;

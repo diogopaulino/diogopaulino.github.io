@@ -38,7 +38,7 @@
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=22">
-    <link rel="stylesheet" href="css/style.css?v=14">
+    <link rel="stylesheet" href="css/style.css?v=15">
     <link rel="stylesheet" href="../shared/storybook.css?v=1">
 
     <script type="application/ld+json">
@@ -358,7 +358,7 @@
         <footer class="lab-foot" data-lab-footer data-home-href="/"></footer>
     </main>
 
-    <script src="/labs/shared.js?v=21" defer></script>
+    <script src="/labs/shared.js?v=22" defer></script>
     <script>
         window.guerreiroLoadError = function () {
             const loading = document.getElementById('loadingOverlay');
@@ -375,6 +375,8 @@
         }
     }
     </script>
+    <link rel="modulepreload" href="/labs/shared/vendor/three-0.185.1/build/three.module.min.js">
+    <link rel="modulepreload" href="/labs/shared/vendor/three-0.185.1/build/three.core.min.js">
     <script type="module" src="js/main.js?v=61" onerror="guerreiroLoadError()"></script>
 </body>
 

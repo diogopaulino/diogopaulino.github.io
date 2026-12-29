@@ -615,7 +615,10 @@ button:disabled { opacity: 0.4; cursor: default; }
   .cyber-lab-footer a::after { content: ""; position: absolute; inset: -14px 0 0; }
   .crt-screen > header[data-lab-header] { padding-block: 0.1rem; }
   .crt-screen .os-brand { font-size: 1.4rem; }
-  .mission-bar { min-height: 44px; padding-block: 0; }
+  /* A faixa começa ao lado do dock, que sobe até o header: 5 alvos de 44 px cabem na altura. */
+  .mission-bar { position: relative; z-index: 1; min-height: 45px; margin-left: 60px; padding-block: 0; }
+  .mission-bar:not([hidden]) ~ .desktop { margin-top: -45px; }
+  .mission-bar:not([hidden]) ~ .desktop > :is(.home, .window) { margin-top: 45px; }
 
   .desktop { grid-template: minmax(0, 1fr) / auto minmax(0, 1fr); }
   .dock { grid-area: 1 / 1; flex-direction: column; gap: 0; padding: 0; width: 60px; border-width: 0 1px 0 0; }

@@ -228,6 +228,44 @@
     [data-scene] :is(.settings-row,.settings-grid) { display: grid; grid-template-columns: 1fr 1fr; margin-block: 0; }
 }
 
+/* Tela pequena: começar fica sempre à vista, mesmo com um painel aberto ou o
+   texto passando da dobra. O véu sob o botão mostra que a coluna continua. */
+@media (max-width: 850px), (max-height: 900px) {
+    [data-scene] :is(.menu-card,.intro-card) :is(.menu-foot,.menu-start,.menu-actions,.card-actions):has(> .primary-button) {
+        position: sticky;
+        bottom: -.55rem;
+        z-index: 2;
+        padding-block: .7rem .55rem;
+        margin-block: .3rem 0;
+    }
+    [data-scene] :is(.menu-card,.intro-card) :is(.menu-foot,.menu-start,.menu-actions,.card-actions):has(> .primary-button)::before {
+        content: "";
+        position: absolute;
+        inset: 0 -1rem;
+        z-index: -1;
+        background: rgb(var(--veil) / .96);
+        mask: linear-gradient(transparent, #000 .7rem) intersect, linear-gradient(90deg, transparent, #000 1rem 72%, transparent);
+        pointer-events: none;
+    }
+    /* Quando tudo cabe não há o que cobrir: sem rolagem a linha do tempo fica parada e o véu some. */
+    @supports (animation-timeline: scroll()) {
+        [data-scene] :is(.menu-card,.intro-card) :is(.menu-foot,.menu-start,.menu-actions,.card-actions):has(> .primary-button)::before {
+            opacity: 0;
+            animation: menu-veil linear both;
+            animation-timeline: scroll();
+        }
+    }
+}
+@keyframes menu-veil {
+    from, 94% { opacity: 1; }
+}
+@media (max-width: 850px) {
+    [data-scene] :is(.menu-card,.intro-card) :is(.menu-foot,.menu-start,.menu-actions,.card-actions):has(> .primary-button)::before { mask: linear-gradient(transparent, #000 .7rem); }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+    [data-scene] :is(.menu-card,.intro-card):not(:has(details[open])) :is(.menu-foot,.menu-start,.menu-actions,.card-actions):has(> .primary-button)::before { content: none; }
+}
+
 /* O cabeçalho volta a exibir o nome assim que o título da cena sai. */
 .game-shell:has(> [data-scene]:not([hidden])) > header[data-lab-header] {
     position: absolute;
@@ -261,25 +299,38 @@
 }
 
 /* Pausa, fim de partida e retomada usam a paleta de cada mundo. */
-:is(#pauseOverlay,#victoryOverlay,#defeatOverlay) .compact-card {
+:is(#pauseOverlay,#victoryOverlay,#defeatOverlay,#gameOverOverlay,#caughtOverlay) .compact-card {
     border-radius: 10px;
     max-height: min(88dvh, 45rem);
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
 }
-:is(#pauseOverlay,#victoryOverlay,#defeatOverlay) .card-actions button {
+:is(#pauseOverlay,#victoryOverlay,#defeatOverlay,#gameOverOverlay,#caughtOverlay) .card-actions button {
     min-height: 44px;
     border-radius: 6px;
 }
 @media (max-height: 520px) and (orientation: landscape) {
-    :is(#pauseOverlay,#victoryOverlay,#defeatOverlay) .compact-card {
+    :is(#pauseOverlay,#victoryOverlay,#defeatOverlay,#gameOverOverlay,#caughtOverlay) .compact-card {
         max-height: calc(100dvh - 5rem - var(--safe-top) - var(--safe-bottom));
         padding: .9rem 1.25rem;
     }
-    :is(#pauseOverlay,#victoryOverlay,#defeatOverlay) .compact-card .card-actions {
+    :is(#pauseOverlay,#victoryOverlay,#defeatOverlay,#gameOverOverlay,#caughtOverlay) .compact-card .card-actions {
         display: grid;
         grid-template-columns: repeat(auto-fit,minmax(min(11rem, 100%),1fr));
         gap: .45rem;
     }
+    :is(#pauseOverlay,#victoryOverlay,#defeatOverlay,#gameOverOverlay,#caughtOverlay) .compact-card .card-actions > button { margin: 0; justify-content: center; }
+}
+
+/* O resultado pode passar da dobra: o texto rola, "Jogar de novo" não.
+   A sombra sólida tapa o que passaria no respiro abaixo dos botões. */
+:is(#victoryOverlay,#defeatOverlay,#gameOverOverlay,#caughtOverlay) .compact-card > .card-actions {
+    --foot: var(--book-ink, var(--card-foot, #0b1118));
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    padding-top: .7rem;
+    background: linear-gradient(transparent, var(--foot) .7rem);
+    box-shadow: 0 1.5rem 0 var(--foot);
 }

@@ -1229,7 +1229,8 @@ const App = {
                 observer.unobserve(target);
                 load(target);
             }
-        }, { rootMargin: '120px 0px' }) : null;
+            // No computador quem rola é a própria grade, que rootMargin não alcança.
+        }, { rootMargin: '120px 0px', scrollMargin: '120px 0px' }) : null;
         this.ui.grid.querySelectorAll('.game-cover img').forEach(img => {
             if (this.coverObserver) this.coverObserver.observe(img);
             else load(img);

@@ -26,16 +26,23 @@ export async function checkActionControls(path, evaluate, send) {
             return [afterFirst, held()];
         `), [true, false]);
     }
-    if (slug === 'snake') {
+    if (slug === 'game-boy') {
         assert.deepEqual(await run(`
-            initGame();
+            const s = gameBoy.sistema;
+            s.liga(gameBoy.jogos.snake);
+            s.comeca();
             key('ArrowUp');
             key('ArrowLeft');
             key('ArrowUp', 'keydown', true);
+            const curvas = s.partida.mapa().curvas.length;
+            ['ArrowUp', 'ArrowLeft'].forEach(code => key(code, 'keyup'));
+            ${left}
+            const preso = s.presos.has('left');
+            key('ArrowLeft', 'keyup');
             key('KeyP');
             key('KeyP', 'keydown', true);
-            return [turns.length, isPaused];
-        `), [2, true]);
+            return [curvas, preso, s.presos.has('left'), s.estado];
+        `), [2, true, false, 'pausa']);
     }
     if (slug === 'space-shooter') {
         assert.ok(await run(`
@@ -80,23 +87,6 @@ export async function checkActionControls(path, evaluate, send) {
             key('KeyX', 'keyup');
             return [out, lives, enemies.length, score - before, pulseCharge, enemyBullets.length, enemies[0].charge];
         `), [false, 2, 32, 50, 0, 0, 0]);
-    }
-    if (slug === 'tetris') {
-        assert.deepEqual(await run(`
-            startGame();
-            ${left}
-            const kept = input.left;
-            key('ArrowLeft', 'keyup');
-            queue = ['J','T','Z','I','L','S','O'];
-            clearing = { rows: [ROWS-1], timer: 80 };
-            player.type = null;
-            pressAction('cw');
-            pressAction('hold');
-            pressAction('ccw');
-            pressAction('hard');
-            finishClear();
-            return [kept, input.left, holdType, player.type, player.rot, holdUsed];
-        `), [true, false, 'J', 'T', 3, true]);
     }
     if (slug === 'lander') {
         assert.deepEqual(await run(`

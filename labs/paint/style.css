@@ -831,6 +831,7 @@ kbd {
     /* 8 alvos de 44 px cabem em 352 px: a mão sai (dois dedos já movem a tela). */
     .toolbar {
         gap: 0;
+        padding-inline: 2px;
         justify-content: space-between;
     }
 
@@ -955,6 +956,11 @@ kbd {
     .sheet-grip {
         display: none;
     }
+
+    /* Abaixo do botão de fechar, sem disputar o toque com ele. */
+    .color-row {
+        margin-top: 14px;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -969,7 +975,10 @@ kbd {
 .topbar, .toolbar, .side-panel { box-shadow: 0 4px 12px var(--shadow-sm); }
 .tool-btn.is-active { box-shadow: inset 0 1px #ffffff38, 0 3px 8px var(--shadow-accent); }
 @media (pointer: coarse) {
-    .layer-actions .icon-btn, .layer-eye { min-width: 44px; min-height: 44px; }
+    .layer-actions .icon-btn, .layer-eye, .sheet-close { min-width: 44px; min-height: 44px; }
+    input[type="range"] { height: 44px; }
+    /* O toque aproveita metade do vão entre as cores. */
+    .color-swatch::after { content: ""; position: absolute; inset: -4px; }
 }
 
 #layerMerge {
@@ -997,4 +1006,27 @@ kbd {
 @media (max-width: 899px) {
     .brush-library:not([hidden]) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .brush-library button { font-size: .72rem; }
+}
+
+/* Notebook: pontas em uma fileira e controles em uma linha deixam as camadas à vista. */
+@media (min-width: 900px) and (max-height: 860px) {
+    .panel-section { padding: 6px 0; }
+    .panel-title { margin-bottom: 6px; }
+    .brush-library:not([hidden]) { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin-bottom: 2px; }
+    .brush-library button { padding-inline: 2px; font-size: .74rem; }
+    .panel-section .switch-field { min-height: 34px; }
+    .property-group { margin: 0; }
+    .property-group:not(:has(#brushSize)) {
+        display: grid;
+        grid-template-columns: 5.4rem minmax(0, 1fr) 2.8rem;
+        align-items: center;
+        column-gap: 8px;
+        min-height: 36px;
+        font-size: 0.85rem;
+        line-height: 1.2;
+        color: var(--text-secondary);
+    }
+    .property-group:not(:has(#brushSize)) label { display: contents; }
+    .property-group:not(:has(#brushSize)) output { grid-area: 1 / 3; text-align: end; }
+    .property-group:not(:has(#brushSize)) input { grid-area: 1 / 2; }
 }

@@ -498,20 +498,10 @@ button {
     transition: width 0.25s var(--ease);
 }
 
-.lab-foot {
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    z-index: 25;
-    pointer-events: none;
-}
-
-body[data-state='playing'] .lab-foot,
-body[data-state='paused'] .lab-foot,
-body[data-state='ready'] .lab-foot,
-body[data-state='boot'] .lab-foot {
-    display: none !important;
+footer.lab-foot {
+    margin: 0;
+    padding: .35rem 0 0;
+    border: 0;
 }
 
 body[data-state='ready'] .loading-overlay {
@@ -737,11 +727,6 @@ body[data-state='ready'] .hud {
 
 .end-overlay {
     background: oklch(8% 0.02 70 / 0.55);
-}
-
-body[data-state='ended'] .lab-foot,
-body[data-state='error'] .lab-foot {
-    display: none !important;
 }
 
 body[data-state='error'] .hud {
@@ -992,7 +977,7 @@ body[data-state='error'] .hud {
     background: var(--ochre);
 }
 
-body[data-state='prologue'] :is(.hud, .lab-foot) { display: none !important; }
+body[data-state='prologue'] .hud { display: none !important; }
 .prologue {
     position: absolute;
     inset: 0;
@@ -1151,6 +1136,12 @@ body[data-state='prologue'] :is(.hud, .lab-foot) { display: none !important; }
     .end-card h2 { font-size: 1.3rem; margin-bottom: .4rem; }
     .end-card .card-actions { grid-template-columns: repeat(3, 1fr); margin-top: .7rem; }
     .end-card .card-actions .primary-button { grid-column: auto; padding-inline: .6rem; font-size: .88rem; }
+}
+/* Em pé, os dois botões secundários dividem a linha: volume e "O que é fato" cabem acima. */
+@media (max-width: 520px) and (orientation: portrait) {
+    #intro .card-actions { display: grid; grid-template-columns: 1fr 1fr; }
+    #intro .card-actions > button { width: auto; min-width: 0; padding-inline: .5rem; }
+    #intro .card-actions .primary-button { grid-column: 1 / -1; }
 }
 @media (prefers-reduced-motion: reduce) {
     .caption, .pro-body, .pro-ship, .title-card { animation: none; }

@@ -987,6 +987,21 @@
         }, { passive: true });
     }
 
+    /* Em tela baixa o botão de começar fica preso no rodapé do cartão, e um
+       painel aberto nasceria atrás dele: sem isto, tocar em “Como jogar”
+       parece não fazer nada. */
+    function revealOpenedPanel() {
+        document.addEventListener('toggle', (event) => {
+            const panel = event.target;
+            if (!panel.open || navigator.userActivation?.isActive === false) return;
+            const card = panel.closest?.('.menu-card, .intro-card');
+            if (!card) return;
+            const start = card.querySelector('.primary-button')?.getBoundingClientRect().top ?? innerHeight;
+            const box = panel.getBoundingClientRect();
+            if (box.bottom > (start > box.top ? start : innerHeight)) panel.scrollIntoView({ block: 'start' });
+        }, true);
+    }
+
     applySavedTheme();
     /* Registrado já na avaliação do script, não no init: o `error` do
        <script type="module"> pode disparar antes do DOMContentLoaded, e um
@@ -997,6 +1012,7 @@
     trackWebGL();
     watchLabErrors();
     trackSecondFinger();
+    revealOpenedPanel();
 
     window.LabShell = Object.freeze({ init, buildHeader, buildFooter });
     window.LabAudio = AudioAPI;

@@ -156,6 +156,8 @@ function hdriLightDir(texture, out) {
     return out;
 }
 
+const FLAT = new Set(['PlaneGeometry', 'CircleGeometry', 'RingGeometry', 'ShapeGeometry']);
+
 /**
  * @param {object} o
  * @param {HTMLCanvasElement} o.canvas
@@ -433,6 +435,38 @@ export function createStage({
     let contextLost = false;
 
     /**
+     * O three troca de programa toda vez que um material alterna entre tipos de malha ou de
+     * lado, e na sombra um só material de profundidade serve à cena inteira: eram dezenas de
+     * trocas por quadro. Aqui cada tipo de malha opaca ganha o seu, e as superfícies
+     * aditivas, planas ou de cor única, em que a ordem frente/verso não muda o resultado, são
+     * desenhadas uma vez só.
+     */
+    const depthPool = new Map();
+    let settleIn = 0;
+    function settle(mesh) {
+        if (!mesh.material) return;
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const m of mats) {
+            if (m.transparent && m.side === THREE.DoubleSide && !m.forceSinglePass
+                && (m.blending === THREE.AdditiveBlending || FLAT.has(mesh.geometry.type)
+                    || (m.isMeshBasicMaterial && !m.map && !m.vertexColors && !m.depthWrite))) m.forceSinglePass = true;
+        }
+        if (!mesh.castShadow) return;
+        const own = mesh.customDepthMaterial;
+        if (own && own.userData.pool !== depthPool) return;
+        const cutout = mats.some(m => m.alphaTest > 0 || m.alphaToCoverage || m.displacementMap || m.clipShadows);
+        const morphs = mesh.geometry.morphAttributes.position?.length || 0;
+        const kind = cutout ? '' : [mesh.isInstancedMesh && (mesh.instanceColor ? 'cor' : 'inst'), mesh.morphTexture && 'mt', mesh.isBatchedMesh && 'lote', mesh.isSkinnedMesh && 'osso', morphs && `m${morphs}`].filter(Boolean).join();
+        if (!kind) { mesh.customDepthMaterial = undefined; return; }
+        let depth = depthPool.get(kind);
+        if (!depth) {
+            depthPool.set(kind, depth = new THREE.MeshDepthMaterial());
+            depth.userData.pool = depthPool;
+        }
+        mesh.customDepthMaterial = depth;
+    }
+
+    /**
      * Desenha um quadro. Devolve false (sem tocar na GPU) se o canvas está sem
      * tamanho, a aba está oculta ou o contexto foi perdido.
      */
@@ -461,6 +495,7 @@ export function createStage({
         rig.sun.intensity *= state.sun * ldrK;
         updateWind(state.t, state.wind * (0.85 + Math.sin(state.t * 0.13) * 0.3));
         renderer.info.reset();
+        if (settleIn-- <= 0) { settleIn = 45; scene.traverse(settle); }
         pipeline.render(scene, camera, dt);
         return true;
     }
@@ -560,9 +595,15 @@ export function createStage({
         async warmup() {
             sky.flush();
             if (!resize()) return;
+            // O pós desenha a cena num alvo linear: compilar com o canvas ativo geraria a versão sRGB, nunca usada.
+            const probe = new THREE.WebGLRenderTarget(1, 1);
+            renderer.setRenderTarget(probe);
+            const compiling = renderer.compileAsync(scene, camera);
+            renderer.setRenderTarget(null);
             try {
-                await renderer.compileAsync(scene, camera);
+                await compiling;
             } catch { /* compila sob demanda */ }
+            probe.dispose();
         },
         /** { calls, triangles, fps, pixelRatio, tier } do último quadro (inclui sombra e passes de pós). */
         stats() {
@@ -585,6 +626,7 @@ export function createStage({
             rig.sun.shadow.map?.dispose();
             tierListeners.clear();
             releaseEnvironments(renderer);
+            depthPool.forEach(m => m.dispose());
             renderer.dispose();
         }
     };

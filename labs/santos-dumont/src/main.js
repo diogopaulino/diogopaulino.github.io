@@ -64,6 +64,7 @@ function menu() {
     $('hud').hidden = $('hangar').hidden = true; $('cartao').hidden = true;
     cartoes.mostra(false); quatorze.mostra(false); if (demoiselle) demoiselle.grupo.visible = false;
     balao.grupo.visible = true;
+    if (mundo.marcos.hangar) mundo.marcos.hangar.grupo.visible = true;
     povo.piloto.visible = true; povo.farman.visible = povo.motorista.visible = false;
     audio.musica(true);
     cams.corta(); cams.s.dist = 1;
@@ -82,7 +83,11 @@ function comandos(lista) {
         b.type = 'button'; b.className = 'comando'; b.id = c.id;
         b.innerHTML = `<span>${c.nome}</span>${c.valor !== undefined ? `<b>${c.valor}</b>` : ''}<kbd class="so-tecla">${c.tecla}</kbd>`;
         if (c.segura) { b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); c.segura(true); }); for (const n of ['pointerup', 'pointercancel']) b.addEventListener(n, () => c.segura(false)); }
-        else b.addEventListener('click', () => { b.blur(); c.faz(); });
+        else {
+            // com o polegar no manche, o segundo dedo não gera clique: o comando age ao encostar
+            b.addEventListener('pointerdown', (e) => { if (e.button) return; e.preventDefault(); c.faz(); });
+            b.addEventListener('click', (e) => { b.blur(); if (!e.detail) c.faz(); }); // Enter e leitor de tela
+        }
         return b;
     }));
 }
@@ -425,7 +430,11 @@ function quadroHangar(dt) {
     if (!g) return null;
     V.set(...h.alvo).applyMatrix4(g.matrixWorld);
     if (camera.aspect < 0.8) V.y -= h.raio * 0.28; // sobe a máquina para cima da ficha
+    if (innerHeight <= 520 && camera.aspect > 1) { const yaw = cams.s.orbita.yaw, k = h.raio * 0.24; V.x -= Math.cos(yaw) * k; V.z += Math.sin(yaw) * k; } // deitado, a ficha ocupa a esquerda
     cams.orbita(V, dt, J.ponto == null);
+    // Na volta a câmera passa por trás do galpão, que taparia a máquina: ele só aparece quando está ao fundo.
+    const galpao = mundo.marcos.hangar?.grupo;
+    if (galpao) galpao.visible = camera.position.distanceToSquared(galpao.position) > camera.position.distanceToSquared(g.position);
     const w = innerWidth, a = innerHeight;
     [...$('hangarPontos').children].forEach((b, i) => { A.set(...h.pontos[i].p).applyMatrix4(g.matrixWorld).project(camera); b.style.transform = `translate(${((A.x + 1) / 2 * w).toFixed(1)}px, ${((1 - A.y) / 2 * a).toFixed(1)}px)`; b.style.visibility = Math.abs(A.x) < 0.96 && Math.abs(A.y) < 0.86 ? '' : 'hidden'; });
     return g.position;
@@ -459,6 +468,7 @@ function retrato() { // o fotógrafo do jornal: balão na frente, Torre ao fundo
 }
 
 let quadros = 0, largura = 0, altura = 0;
+let mira = 3.4; // altura do ponto de mira no dirigível
 function quadro(dtBruto) {
     const dt = Math.min(0.05, dtBruto || 0.016);
     const { width, height } = stage.renderer.domElement;
@@ -499,10 +509,12 @@ function quadro(dtBruto) {
         balao.update(v, dt, J.t, camera.fov, camera.position.distanceTo(balao.grupo.position)); pilotoNoCesto();
         if (J.missao && !J.foto && J.minT < 200 && J.estado === 'voo') { mundo.update(camera.position, J.t); povo.update(camera, balao.grupo.position, J.t, dt); retrato(); }
         const falha = v.motor < 0.5;
+        // em pé os relógios ocupam o meio da tela: em voo a mira desce e o balão sobe para cima deles
+        mira += ((e !== 'solo' && camera.aspect < 0.8 ? -3 : 3.4) - mira) * (1 - Math.exp(-dt * 1.2));
         if ((J.estado === 'epilogo') && J.pontoCam && (J.fim === 'premio' || J.fim === 'tarde')) { V.copy(balao.grupo.position); V.y = J.pontoCam.y + (V.y + 3 - J.pontoCam.y) * 0.58; cams.parada(J.pontoCam, V, camera.aspect < 0.8 ? 74 : 58); }
         else if (J.cam === 'bordo') cams.bordo(balao.grupo, V.set(0, 0.93, -6.15), dt);
         else if (J.cam === 'cine') cams.cinema({ ...v }, dt, { centro: 4, raio: 85 });
-        else cams.segue(v, { tam: (camera.aspect < 0.8 ? 58 : 44) * (e === 'solo' ? 0.8 : 1), centro: 3.4, alto: e === 'solo' ? 0.1 : 0.2, lado: e === 'solo' ? -0.95 : 0.16, frente: 0.3, ritmo: 1 + J.k * 0.25 }, dt);
+        else cams.segue(v, { tam: (camera.aspect < 0.8 ? 58 : 44) * (e === 'solo' ? 0.8 : 1), centro: mira, alto: e === 'solo' ? 0.1 : 0.2, lado: e === 'solo' ? -0.95 : 0.16, frente: 0.3, ritmo: 1 + J.k * 0.25 }, dt);
         foco = balao.grupo.position;
         som = { m6: v.rpm, falha, dist: camera.position.distanceTo(foco), vento: v.v + 1, povo: povo.rumor(camera.position) };
         if (e === 'solo' || e === 'voo') {

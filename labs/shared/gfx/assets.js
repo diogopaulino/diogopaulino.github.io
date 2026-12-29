@@ -270,6 +270,8 @@ function prepareModel(root) {
         o.receiveShadow = true;
         const mats = Array.isArray(o.material) ? o.material : [o.material];
         for (const m of mats) {
+            // vidro de lampião: frente e verso num desenho só
+            if (m.transparent) m.forceSinglePass = true;
             for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) {
                 if (m[k]) m[k].anisotropy = maxAniso;
             }

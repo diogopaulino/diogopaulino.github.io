@@ -21,10 +21,10 @@ import { foreign, shown } from './lesson.js';
  * Fora de um pedido, todo objeto da cena pode ser tocado: ele diz o próprio nome.
  */
 const CAST = {
-    nina: { name: 'Nina', pitch: 1.12, focus: [262, 214, 1.18] },
-    theo: { name: 'Theo', pitch: 0.75, focus: [207, 172, 1.16] },
-    iris: { name: 'Iris', pitch: 1.2, focus: [262, 206, 1.16] },
-    leo: { name: 'Leo', pitch: 0.92, focus: [200, 206, 1.14] }
+    nina: { name: 'Nina', pitch: 1.12, focus: [262, 214, 1.18, 18] },
+    theo: { name: 'Theo', pitch: 0.75, focus: [207, 172, 1.16, 70] },
+    iris: { name: 'Iris', pitch: 1.2, focus: [262, 206, 1.16, 30] },
+    leo: { name: 'Leo', pitch: 0.92, focus: [200, 206, 1.14, 0] }
 };
 const VERSES = ['noite', 'música', 'amigo', 'feliz'];
 
@@ -124,19 +124,19 @@ export async function startStory({ lang, step, finish }) {
     /* ----- Câmera e personagens ----- */
 
     // A cena preenche a largura; em telas baixas sobra só uma faixa de `tall` da altura,
-    // então o quadro sobe para manter os rostos dentro dela.
+    // então o quadro sobe (`lift`, medido em cada personagem) para manter os rostos dentro dela.
     // O objeto pedido (`goal`) sempre cabe no quadro, mesmo em celular baixo ou deitado.
     let shot;
     let aim;
     function camera(to = [200, 200, 1], goal = null) {
         shot = to;
         aim = goal;
-        const [x, y, z] = to;
+        const [x, y, z, lift = 80] = to;
         const tall = Math.min(1, view.clientHeight / view.clientWidth || 1);
         const wide = Math.min(1, view.clientWidth / view.clientHeight || 1);
         const fit = (value, edge) => Math.max(edge, Math.min(400 - edge, value));
         const cx = fit(x, 200 * wide / z);
-        let cy = fit(y - (1 - tall) * 80, 200 * tall / z);
+        let cy = fit(y - (1 - tall) * lift, 200 * tall / z);
         if (goal) {
             const { y: top, height } = goal.getBBox();
             const toWorld = world.getCTM().inverse().multiply(goal.getCTM());

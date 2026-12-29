@@ -1210,3 +1210,22 @@ body[data-touch="true"] .skip-button {
 @media (max-height: 560px) and (orientation: landscape) {
     body[data-touch="true"] .skip-button { bottom: calc(5.2rem + var(--safe-bottom)); }
 }
+
+/* Celular: a Clara fica no meio da tela. A bússola encosta à esquerda e a dica
+   e o aviso descem para a faixa livre entre o analógico e o botão "usar". */
+@media (max-width: 600px), (max-height: 560px) and (orientation: landscape) {
+    .guide { margin-left: 0; }
+}
+@media (max-width: 600px) and (orientation: portrait) {
+    .message, button.prompt {
+        left: calc(50% - 2.5rem);
+        bottom: calc(9.4rem + var(--safe-bottom));
+        width: max-content;
+        max-width: calc(100vw - 6.8rem);
+    }
+    .hud:has(.prompt:not([hidden])) .message { bottom: calc(12.6rem + var(--safe-bottom)); }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+    button.prompt { bottom: calc(1rem + var(--safe-bottom)); }
+    .hud:has(.prompt:not([hidden])) .message { bottom: calc(4.2rem + var(--safe-bottom)); }
+}

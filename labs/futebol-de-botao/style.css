@@ -474,6 +474,21 @@ input[type="range"] { width: 100%; height: 44px; margin: 0; accent-color: var(--
 }
 @media (max-width: 359px) { .drills { grid-template-columns: 1fr; } }
 
+/* ---------- notebook baixo: o menu inteiro na primeira tela ---------- */
+@media (min-width: 900px) and (min-height: 521px) and (max-height: 800px) {
+    #menuOverlay .sheet { gap: .68rem; padding-top: calc(4.2rem + var(--safe-top)); padding-bottom: calc(.8rem + var(--safe-bottom)); }
+    #menuOverlay .sheet h1 { font-size: 2.35rem; white-space: nowrap; }
+    #menuOverlay .sheet h1 span { display: inline; }
+    #menuOverlay .panel { gap: .6rem; }
+    #menuOverlay .folds { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1.2rem; }
+    #menuOverlay .folds details[open] { grid-column: 1 / -1; }
+}
+@media (min-width: 900px) and (min-height: 521px) and (max-height: 700px) {
+    #menuOverlay .sheet { gap: .6rem; padding-top: calc(4rem + var(--safe-top)); padding-bottom: calc(.4rem + var(--safe-bottom)); }
+    #menuOverlay .team-pick b { min-height: 1.2em; }
+    #menuOverlay .primary-button { min-height: 52px; }
+}
+
 /* ---------- celular deitado ---------- */
 @media (max-height: 520px) and (orientation: landscape) {
     .side-overlay, #teamOverlay { place-items: stretch start; background: linear-gradient(90deg, rgb(24 14 8 / .96), rgb(24 14 8 / .86) 22rem, rgb(24 14 8 / 0) 34rem); }

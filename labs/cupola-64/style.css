@@ -171,26 +171,25 @@ button {
     50% { opacity: 0.6; transform: scale(1.2) rotate(18deg); }
 }
 
-.lab-foot {
-    position: absolute;
-    bottom: calc(0.35rem + var(--safe-bottom));
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 8;
-    pointer-events: none;
-    opacity: 0.4;
+/* Fecha a coluna do menu; no computador, com espaço de sobra, vai para o pé da cena. */
+footer.lab-foot {
+    margin: 0;
+    padding: 0;
+    border: 0;
 }
 
-body[data-state="play"] .lab-foot {
-    display: none;
+@media (min-width: 851px) and (min-height: 521px) {
+    footer.lab-foot {
+        position: fixed;
+        bottom: calc(0.35rem + var(--safe-bottom));
+        left: 50%;
+        transform: translateX(-50%);
+        opacity: 0.75;
+    }
 }
 
 body[data-state="play"] header .app-logo {
     visibility: hidden;
-}
-
-.lab-foot a {
-    pointer-events: auto;
 }
 
 .hud {
@@ -1106,12 +1105,20 @@ kbd {
     .pad small { font-size: 0.62rem; }
 
     /* telas finais: título e números em uma linha, com o botão à vista */
-    .compact-card h2 br { display: none; }
+    .compact-card h2 br, .compact-card .eyebrow { display: none; }
     .stats { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 0.5rem 0 0.7rem; }
 
     .star-row { max-width: 24rem; }
     .star-pick { min-height: 0; margin: 0.2rem 0 0.5rem; }
     .star-pick b { display: inline; }
+}
+
+/* iPhone SE: com a faixa menor, "Dicas e ajustes" e os números do fim não ficam atrás do botão fixo. */
+@media (max-width: 850px) and (max-height: 600px) and (orientation: portrait) {
+    :is(#menuOverlay, #gameOverOverlay, #victoryOverlay) .story-art { width: 11rem; }
+    .compact-card .card-actions { flex-flow: row nowrap; }
+    .compact-card .card-actions > button { flex: 1; width: auto; min-width: 0; }
+    .compact-card .card-actions > .primary-button { flex-grow: 2; }
 }
 
 @media (pointer: fine) {

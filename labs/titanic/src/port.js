@@ -3,8 +3,8 @@
  * O Titanic atracou de popa, com bombordo para o cais: a terra fica em +x e o eixo do navio a 16 m da face do cais.
  * Grupos do arquivo: quay, gang (passarelas e espias), town, north, west e south (docas e cidade, tools/town.py), tugs, oceanic, newyork, carpathia. */
 import * as THREE from 'three';
-import { tex } from './assets.js';
-import { at } from './history.js';
+import { tex } from './assets.js?v=7';
+import { at } from './history.js?v=7';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const ss = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };

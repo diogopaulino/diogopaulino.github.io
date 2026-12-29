@@ -16,7 +16,7 @@ await p.route('**/__nav.html', (r) => r.fulfill({ contentType: 'text/html', body
 await p.goto(root + '/__nav.html');
 const res = await p.evaluate(async () => {
     const THREE = await import('three');
-    const { createShip, MID } = await import('/labs/titanic/src/ship.js');
+    const { createShip, MID } = await import('/labs/titanic/src/ship.js?v=7');
     const ship = await createShip();
     const C = .5; const X0 = -15; const Z0 = -136; const NX = 60; const NZ = 544; const Y0 = 6; const DY = .25; const NY = 76;
     const occ = new Uint8Array(NX * NZ * NY);

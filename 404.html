@@ -31,6 +31,13 @@
   <link rel="stylesheet" href="/assets/css/tokens.css">
   <link rel="stylesheet" href="/labs/shared.css?v=22">
   <script>
+    // Tetris e Snake viraram cartuchos do Game Boy: os links antigos abrem já com o jogo encaixado.
+    (function () {
+      const antigo = location.pathname.match(/^\/labs\/(tetris|snake)(\/|$)/);
+      if (antigo) location.replace('/labs/game-boy/?cartucho=' + antigo[1]);
+    })();
+  </script>
+  <script>
     (function () {
       try {
         const savedTheme = localStorage.getItem('theme') || 'light';
@@ -213,7 +220,7 @@
     </main>
     <footer data-lab-footer data-home-href="/" data-home-label="← voltar para home"></footer>
   </div>
-  <script src="/labs/shared.js?v=21"></script>
+  <script src="/labs/shared.js?v=22"></script>
 </body>
 
 </html>

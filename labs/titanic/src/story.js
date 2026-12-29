@@ -3,13 +3,28 @@
  *
  * Cada cena aponta para um dos três mundos: a viagem (relógio T), um cômodo ou o destroço.
  * `rate` = segundos de 1912 por segundo real. `shots` = [segundos, câmera de, câmera até, alvo de, alvo até, fov],
- * em metros no referencial do navio (x bombordo, y altura sobre a água, z proa).
+ * em metros no referencial do navio (x bombordo, y altura sobre a água, z proa). Um sétimo valor `true` prende a câmera ao convés.
+ * `board` = abertura em tempo real, antes de `T`: pessoas embarcando num bote.
  * Opcionais: `quote` = relato com autor, `fact` = curiosidade em uma frase. Fontes em ../fontes.md.
  */
-import { at, clock, BOATS, ROCKETS, T_HIT, T_LIGHTS, T_BREAK, T_SINK } from './history.js';
+import { at, clock, BOATS, MID, BOARDING, FILM_BOARDING, boatStation, ROCKETS, T_HIT, T_LIGHTS, T_BREAK, T_SINK } from './history.js?v=7';
 
 const launch = (n) => BOATS.find((b) => b.n === n).t;
 const hour = (T) => clock(T).time.slice(0, 5);
+/**
+ * Abertura em tempo real: dois planos de quem embarca, no referencial do convés, com a hora em `BOARDING`.
+ * Primeiro de fora do costado, por cima do bote; depois de dentro do bote, na altura de quem está de pé.
+ */
+const entry = (n) => {
+    const s = BOATS.find((b) => b.n === n).side; const z = MID - boatStation(n);
+    return {
+        T: launch(n) - BOARDING[n], end: launch(n) - BOARDING[n] + BOARDING.span,
+        shots: [
+            [13, [s * 18.4, 21.9, z + 3.4], [s * 17.6, 21.5, z + 1.6], [s * 12.2, 19, z + .3], [s * 12.2, 18.9, z - .1], 40, true],
+            [13, [s * 15.7, 20.95, z - 3], [s * 15.4, 20.85, z - 2.7], [s * 12, 19.1, z + .7], [s * 11.9, 19, z + .8], 48, true]
+        ]
+    };
+};
 
 export const STORY = [
     {
@@ -188,14 +203,14 @@ export const STORY = [
         shots: [[14, [24, 36, 14], [20, 38, 22], [0, 33, 38], [0, 36, 46], 54], [13, [-120, 40, 70], [-104, 44, 30], [0, 34, 10], [0, 36, -10], 44]]
     },
     {
-        id: 'botes', act: 'O naufrágio', kind: 'voyage', T: at(15, 0, 45), rate: 14, until: at(15, 1, 12), when: '15 de abril · 00:45', title: 'Mulheres e crianças primeiro',
+        id: 'botes', act: 'O naufrágio', kind: 'voyage', T: at(15, 0, 45), board: entry('7'), rate: 14, until: at(15, 1, 12), when: '15 de abril · 00:45', title: 'Mulheres e crianças primeiro',
         text: 'O primeiro bote desce com 28 pessoas em 65 lugares. Muita gente prefere o calor do navio ao mar escuro. Sobe o primeiro foguete de socorro. A orquestra toca no convés.',
         quote: { text: 'Ponha o colete e ande por aí, para que os passageiros vejam.', who: 'Thomas Andrews à camareira Annie Robinson, que contou isso no inquérito britânico' },
         fact: 'O padeiro-chefe Charles Joughin mandou pão para os botes: treze homens, quatro pães cada um.',
         shots: [[15, [-46, 21, 62], [-40, 12, 50], [-14, 15, 42], [-15, 7, 38], 46], [13, [-11.4, 20.6, 76], [-11.2, 20.5, 66], [-13, 19.6, 30], [-13, 19.4, 20], 58], [15, [-150, 20, 110], [-130, 24, 60], [0, 56, 40], [0, 44, 20], 58]]
     },
     {
-        id: 'casal', act: 'O naufrágio', kind: 'voyage', T: launch('8') - 150, rate: 8, when: `15 de abril · ${hour(launch('8'))}`, title: 'Ida e Isidor Straus',
+        id: 'casal', act: 'O naufrágio', kind: 'voyage', T: launch('8') - 150, board: entry('8'), rate: 8, when: `15 de abril · ${hour(launch('8'))}`, title: 'Ida e Isidor Straus',
         text: 'Isidor Straus, um dos donos da loja Macy\'s, recusa um lugar enquanto houver mulheres e crianças a bordo. Ida quase entra no bote 8, volta e fica com ele. A criada, Ellen Bird, embarca.',
         quote: { text: 'Vivemos juntos por muitos anos. Aonde você for, eu vou.', who: 'Ida Straus, segundo o camareiro Alfred Crawford, ao Senado dos EUA' },
         fact: 'No bote 8, a condessa de Rothes assumiu o leme por boa parte da noite.',
@@ -225,7 +240,7 @@ export const STORY = [
         shots: [[14, [74, 8, 170], [66, 10, 130], [0, 12, 60], [0, 14, 30], 44], [13, [138, 20, 20], [120, 16, -20], [0, 16, 0], [0, 16, -10], 42], [13, [16, 7, 132], [15, 8, 118], [2, 14, 70], [1, 16, 40], 54]]
     },
     {
-        id: 'bote14', act: 'O naufrágio', kind: 'voyage', T: launch('14') - 90, rate: 8, when: `15 de abril · ${hour(launch('14'))}`, title: 'Tiros no convés',
+        id: 'bote14', act: 'O naufrágio', kind: 'voyage', T: launch('14') - 90, board: entry('14'), rate: 8, when: `15 de abril · ${hour(launch('14'))}`, title: 'Tiros no convés',
         text: 'A calma acabou. No bote 14, o quinto oficial Harold Lowe dispara três vezes ao lado do casco para conter quem tenta pular. Ninguém é atingido.',
         fact: 'Lowe contou ao Senado americano que atirou rente ao costado, para que todos vissem e ouvissem.',
         shots: [[14, [7.8, 23, -37.7], [8, 23, -41], [11.1, 23.1, -51.7], [11.6, 23, -54], 56], [14, [40, 14, -30], [36, 10, -34], [14, 19, -52], [14, 12, -53], 48]]
@@ -237,7 +252,7 @@ export const STORY = [
         shots: [[14, [-38, 8, -30], [-36, 5, -36], [-16, 10, -57], [-17, 6, -58], 48], [13, [-26, 3, -82], [-27, 3, -78], [-16, 10, -58], [-18, 5, -56], 58]]
     },
     {
-        id: 'bote4', act: 'O naufrágio', kind: 'voyage', T: launch('4') - 40, rate: 8, when: `15 de abril · ${hour(launch('4'))}`, title: 'Astor pergunta o número do bote',
+        id: 'bote4', act: 'O naufrágio', kind: 'voyage', T: launch('4') - 40, board: entry('4'), rate: 8, when: `15 de abril · ${hour(launch('4'))}`, title: 'Astor pergunta o número do bote',
         text: 'John Jacob Astor ajuda a mulher, Madeleine, que está grávida, a entrar no bote 4. Pergunta se pode ir junto. Lightoller diz que não. Astor pergunta o número do bote e volta para o convés.',
         fact: 'A bombordo, Lightoller só aceitava mulheres e crianças. A boreste, Murdoch deixava homens entrarem quando não havia mulheres por perto.',
         shots: [[14, [40, 9, 80], [36, 7, 74], [13, 9, 56], [15, 4, 56], 46], [13, [70, 5, 110], [60, 6, 90], [4, 12, 56], [4, 12, 44], 42]]
@@ -248,7 +263,7 @@ export const STORY = [
         shots: [[14, [-38, 8, 84], [-34, 6, 80], [-13, 10, 63], [-14, 5, 64], 46], [13, [-70, 6, 104], [-62, 7, 84], [-6, 12, 56], [-6, 13, 44], 42]]
     },
     {
-        id: 'ultimobote', act: 'O naufrágio', kind: 'voyage', T: launch('D') - 60, rate: 7, when: `15 de abril · ${hour(launch('D'))}`, title: 'O último bote',
+        id: 'ultimobote', act: 'O naufrágio', kind: 'voyage', T: launch('D') - 60, board: entry('D'), rate: 7, when: `15 de abril · ${hour(launch('D'))}`, title: 'O último bote',
         text: 'Tripulantes dão os braços em volta do desmontável D e só deixam passar mulheres e crianças. Um homem registrado como Hoffman entrega dois meninos pequenos. Era Michel Navratil, que os tinha levado da mãe.',
         fact: 'A versão tradicional põe os meninos neste bote; alguns pesquisadores apontam o 11. A mãe os reconheceu depois pelos jornais.',
         shots: [[14, [36, 7, 84], [32, 5, 80], [11, 9, 63], [12, 4, 64], 46], [13, [80, 8, 120], [68, 9, 98], [2, 14, 50], [2, 16, 36], 44]]
@@ -388,6 +403,8 @@ export const STORY = [
 /** Câmeras do modo livre, escolhidas pela hora. */
 export function shotsFor(T) {
     const scene = (id) => STORY.find((s) => s.id === id);
+    const open = STORY.find((s) => FILM_BOARDING.includes(s.board?.T) && T >= s.board.T && T < s.board.end);
+    if (open) return open.board.shots;
     let best = STORY[0];
     for (const s of STORY) if (s.kind === 'voyage' && s.T - 60 <= T) best = s;
     if (best.id === 'poente' && T > at(14, 19, 20)) best = scene('noite');

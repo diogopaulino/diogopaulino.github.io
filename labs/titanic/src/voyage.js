@@ -3,17 +3,19 @@
  * O navio fica na origem com a proa em +z; quem se move é a água (uFlow), o céu (rumo) e o cenário.
  */
 import * as THREE from 'three';
-import { createAtmosphere } from './atmosphere.js';
-import { createSea } from './sea.js';
-import { createShip, MID } from './ship.js';
-import { createPort, createCalls, landMaterial } from './port.js';
-import { createIce, iceLamp } from './ice.js';
-import { createCollision, swing } from './collision.js';
-import { createPlume, createRockets, createStars, glowTex } from './fx.js';
-import { loadGLB, loadJSON, tex } from './assets.js';
-import { createPeople } from './people.js';
-import { createBreakup } from './breakup.js';
-import { at, T_HIT, T_BREAK, T_SINK, T_LIGHTS, ROCKETS, navigate, astro, keys, power, breakPose, attitude } from './history.js';
+import { createAtmosphere } from './atmosphere.js?v=7';
+import { createSea } from './sea.js?v=7';
+import { createSurge } from './surge.js?v=7';
+import { createSplash } from './splash.js?v=7';
+import { createShip, MID } from './ship.js?v=7';
+import { createPort, createCalls, landMaterial } from './port.js?v=7';
+import { createIce, iceLamp } from './ice.js?v=7';
+import { createCollision, swing } from './collision.js?v=7';
+import { createPlume, createRockets, createStars, glowTex } from './fx.js?v=7';
+import { loadGLB, loadJSON, tex } from './assets.js?v=7';
+import { createPeople } from './people.js?v=7';
+import { createBreakup } from './breakup.js?v=7';
+import { at, T_HIT, T_BREAK, T_SINK, T_LIGHTS, ROCKETS, navigate, astro, keys, power, breakPose, attitude } from './history.js?v=7';
 
 const KN = .514444;
 const D2R = Math.PI / 180;
@@ -32,7 +34,8 @@ export async function createVoyage(renderer, opts) {
     ship.attach(scene);
     const stars = createStars(starList);
     scene.add(stars.pts);
-    const sea = createSea(renderer, scene, sky, { reflect: tier !== 'low', size: 1024, samples: software ? 0 : tier === 'high' ? 4 : 2, tier });
+    const surge = createSurge(renderer, { tier, time: 6000 });
+    const sea = createSea(renderer, scene, sky, { reflect: tier !== 'low', size: 1024, samples: software ? 0 : tier === 'high' ? 4 : 2, tier, surge });
 
     const sun = new THREE.DirectionalLight(0xffffff, 3);
     sun.castShadow = tier !== 'low';
@@ -84,10 +87,10 @@ export async function createVoyage(renderer, opts) {
     // ---- plumas
     const smoke = createPlume({ n: tier === 'low' ? 200 : 520, life: 30, size: [3.4, 24], color: 0x35312d, alpha: .5, vel: [0, 4.4, 0], spread: 1.7, wind: 1 });
     const steam = createPlume({ n: 170, life: 6, size: [1, 9], color: 0xe8ecee, alpha: .42, vel: [0, 13, 0], spread: .8, wind: 1 });
-    const spray = createPlume({ n: 260, life: 3.4, size: [1.2, 6.5], color: 0xf2f7fa, alpha: .5, vel: [0, 9, 0], spread: 6, gravity: -7, wind: .3 });
-    const dust = createPlume({ n: 170, life: 6, size: [2.5, 15], color: 0x5b554e, alpha: .5, vel: [0, 6, 0], spread: 9, gravity: -1.5, wind: .2 });
+    const splash = createSplash(scene, sea, surge, tier);
+    const dust = createPlume({ n: 90, life: 5, size: [1.6, 8], color: 0x2c2926, alpha: .22, vel: [0, 6, 0], spread: 9, gravity: -1.5, wind: .2 });
 
-    scene.add(smoke.mesh, steam.mesh, spray.mesh, dust.mesh);
+    scene.add(smoke.mesh, steam.mesh, dust.mesh);
     const rockets = createRockets(ROCKETS, tier);
     const breakup = createBreakup(scene, { tier, sea });
     const flare = new THREE.PointLight(0xffffff, 0, 0, 1.6);               // foguetes e arcos da quebra nunca coincidem: uma luz serve aos dois
@@ -180,6 +183,11 @@ export async function createVoyage(renderer, opts) {
         const w = wave(T);
         su.uAmp.value = w;
         ship.update(T, dt, su.uTime.value);
+        surge.solve(T, T >= T_BREAK ? 1 : ss(3, 6.5, attitude(T).trim));
+        // a água recebe a mesma luz de estrelas que ilumina o navio
+        su.uStar.value.copy(sun.color).multiplyScalar(surge.on && sky.daylight <= .02 ? sun.intensity * surge.ease(T) : 0);
+        su.uStarD.value.copy(sunDir);
+        if (surge.on) for (const b of ship.boats) if (b.afloat) b.g.position.y += surge.surge(b.g.position.x, b.g.position.z);
         ship.lod(camera, tier === 'high' ? 95 : tier === 'low' ? 28 : 60);
         const broken = T >= T_BREAK;
         const sunk = T > T_SINK + 6;
@@ -192,12 +200,8 @@ export async function createVoyage(renderer, opts) {
         halos.material.opacity = .2 * pw * state.night;
         halos.visible = halos.material.opacity > .01 && !broken;
 
-        // redemoinho da ponte, quebra e popa
         const t = T - T_BREAK;
-        if (T > at(15, 2, 12) && T < T_SINK + 300) {
-            if (!broken) su.uBoil.value.set(0, MID - lerp(95, 128, ss(at(15, 2, 12), T_BREAK, T)), 34, ss(at(15, 2, 12), at(15, 2, 15), T) * .7);
-            else su.uBoil.value.set(0, MID - (t < 20 ? 141 : 165), 26 + Math.min(46, t * .5), T < T_SINK ? 1 : Math.exp(-(T - T_SINK) / 90));
-        } else su.uBoil.value.w = 0;
+        splash.update(T);
 
         // iceberg, lascas, pó e borrifo
         state.hit = crash.update(ti, { night: state.night, lamp: pw, sky: iceSky.copy(sky.zenithColor).multiplyScalar(lerp(.9, 6, state.night)).add(tmpC2.copy(sky.horizonColor).multiplyScalar(.6)), ripple: sea.ripple });
@@ -216,12 +220,9 @@ export async function createVoyage(renderer, opts) {
         const blow = T > T_HIT + 300 && T < at(15, 0, 50) ? 1 - ss(at(15, 0, 40), at(15, 0, 50), T) : 0;
         for (let i = 0; i < 3; i++) org[i].set(0, 42.6, MID - FUN[i] + 1.4).applyMatrix4(ship.group.matrixWorld);
         steam.set(st, org, [blow, blow, blow, 0], wind, tmpColor(smokeLight, state.night * pw * .22));
-        const brk = broken ? Math.exp(-Math.max(0, t - 6) / 26) : 0;
-        const plunge = broken ? ss(60, 90, t) * (1 - ss(118, 150, t)) : ss(at(15, 2, 14), at(15, 2, 16), T) * .55;
-        org[0].set(9, .2, broken ? MID - 146 : MID - 104); org[1].set(-9, .2, broken ? MID - 158 : MID - 112); org[2].set(0, .2, broken ? MID - 150 : MID - 108); org[3].set(4, .2, MID - 170);
-        spray.set(st, org, [Math.max(brk, plunge), Math.max(brk, plunge), Math.max(brk, plunge), plunge], wind.set(0, 0, 0), tmpColor(smokeLight, state.night * .06));
+        // fuligem que a ruptura solta: pouca, escura e por poucos segundos
         org[0].set(0, 16, MID - 141); org[1].set(5, 10, MID - 143); org[2].set(-6, 12, MID - 139); org[3].set(0, 22, MID - 141);
-        dust.set(st, org, broken && t < 30 ? [1, 1, 1, 1].map((k) => k * (1 - ss(8, 30, t))) : [0, 0, 0, 0], wind, tmpColor(smokeLight, .02));
+        dust.set(st, org, broken && t < 16 ? [1, 1, 1, 1].map((k) => k * (1 - ss(3, 16, t))) : [0, 0, 0, 0], wind, tmpColor(smokeLight, .02));
 
         // foguetes: soquete na borda de boreste, junto à asa da ponte
         const tall = renderer.domElement.height;
@@ -234,8 +235,10 @@ export async function createVoyage(renderer, opts) {
         smokeLight.add(tmpC2.copy(flare.color).multiplyScalar(state.rocket * .1 + state.arc * .3));
         iceLamp.value.set(MID - 60, MID - 205, broken ? 0 : pw * state.night, sunk ? 0 : 1);
 
-        people.update(T, realDt, st, camera, tall, { night: state.night, power: pw, near: state.walking, quay: harbour?.quay });
-        for (const [x, z, k] of [...people.blades, ...people.live.splash]) if (Math.hypot(x - camera.position.x, z - camera.position.z) < 160) sea.ripple(x, z, k);
+        people.update(T, realDt, st, camera, tall, { night: state.night, power: pw, near: state.walking, quay: harbour?.quay, surge: surge.surge });
+        const close = (x, z) => Math.hypot(x - camera.position.x, z - camera.position.z) < 160;
+        for (const [x, z, k] of people.blades) if (close(x, z)) sea.ripple(x, z, k);
+        for (const [x, z, k, flat = .4] of people.live.splash) if (close(x, z)) sea.ripple(x, z, k * (.55 + 1.1 * flat));      // em pé corta fino; de chapa abre o anel
         updateScenery(T, nav);
         state.speed = v;
         sky.update(performance.now() / 1000, realDt);

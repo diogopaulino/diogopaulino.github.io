@@ -6,8 +6,8 @@
  * Movimento com rampa: acelera a 0,7 m/s² até 1,5 m/s e freia na mesma medida para parar no nível.
  */
 import * as THREE from 'three';
-import { loadGLB, loadJSON } from './assets.js';
-import { createGrid } from './collide.js';
+import { loadGLB, loadJSON } from './assets.js?v=7';
+import { createGrid } from './collide.js?v=7';
 
 const ACCEL = .7;
 const TOP = 1.5;

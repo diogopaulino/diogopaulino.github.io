@@ -292,7 +292,12 @@ export class Table {
     /** Onde ficam as cartas do jogador, em pixels do palco. Quem manda é a interface. */
     setHand({ x, bottom, height }) {
         this.hand = { x, bottom, height };
-        for (const card of this.cards) if (card.role === 'hero') this.apply(card, this.pose(card));
+        // Tela baixa: as cartas jogadas sobem na mesa até saírem de trás da mão.
+        const [seatX, seatY] = this.places.seats[0];
+        const edge = seatY - CARD.h / 2 * this.places.scale;
+        this.lift = 0;
+        while (this.lift < .15 && this.toScreen([seatX, edge + this.lift, 0]).y > bottom - height - 4) this.lift += .01;
+        for (const card of this.cards) if (card.role === 'hero' || card.role === 'table') this.apply(card, this.pose(card));
         this.invalidate();
     }
 
@@ -369,7 +374,8 @@ export class Table {
         const p = this.places;
         if (role === 'vira') return this.flat(...p.vira, .0012, 84);
         if (role === 'table') {
-            const [x, y, yaw] = p.seats[seat];
+            const [x, base, yaw] = p.seats[seat];
+            const y = base + (this.lift || 0) * (seat === 2 ? .4 : 1);
             return this.flat(x + jitter(slot * 4 + seat, 1) * .006, y + jitter(slot * 4 + seat, 2) * .006, .0012 + order * .0011, yaw + jitter(slot * 4 + seat, 3) * 7);
         }
         if (role === 'pile') {

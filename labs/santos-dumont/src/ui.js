@@ -80,10 +80,11 @@ export function marcador(camera, v, w, h, texto, dist) {
     const p = v.clone().project(camera), fora = p.z > 1 || Math.abs(p.x) > 0.92 || p.y > 0.97 || p.y < -0.5;
     $('alvo').hidden = fora; $('seta').hidden = !fora;
     if (!fora) {
-        const x = (p.x + 1) / 2 * w, y = Math.max(h * 0.2, (1 - p.y) / 2 * h);
+        const x = (p.x + 1) / 2 * w, y = Math.max(h * 0.2, 124, (1 - p.y) / 2 * h); // 124: abaixo do objetivo, também deitado
         $('alvo').style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
         if ($('alvoNome').textContent !== texto) $('alvoNome').textContent = texto;
-        $('alvoDist').textContent = dist > 950 ? `${(dist / 1000).toFixed(1).replace('.', ',')} km` : `${Math.round(dist / 10) * 10} m`;
+        const d = dist > 950 ? `${(dist / 1000).toFixed(1).replace('.', ',')} km` : `${Math.round(dist / 10) * 10} m`;
+        if ($('alvoDist').textContent !== d) $('alvoDist').textContent = d;
     } else {
         const k = p.z > 1 ? -1 : 1, a = Math.atan2(p.y * k * h, p.x * k * w), rx = w / 2 - 40, ry = h * 0.27;
         const m = Math.min(rx / Math.abs(Math.cos(a) || 1e-6), ry / Math.abs(Math.sin(a) || 1e-6));

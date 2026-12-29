@@ -1,6 +1,6 @@
 /** menu — janela única: lugares, mapa, momentos, curiosidades e ajustes. Só monta o conteúdo e avisa o que foi escolhido. */
-import { CENSUS_NOTES, FACTS, ROOM_FACTS } from './facts.js';
-import { STORY } from './story.js';
+import { CENSUS_NOTES, FACTS, ROOM_FACTS } from './facts.js?v=7';
+import { STORY } from './story.js?v=7';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => n.toLocaleString('pt-BR');

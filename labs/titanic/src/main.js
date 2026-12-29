@@ -8,24 +8,24 @@
 import * as THREE from 'three';
 import { createPipeline } from '/labs/shared/gfx/post.js';
 import { graphicsCapabilities } from '/labs/shared/gfx/capabilities.js';
-import { manager, setAnisotropy } from './assets.js';
-import { at, clock, navigate, filmRate, distNm, keys, ROCKETS, BOATS, WRECK, T_HIT, T_BREAK, T_LIGHTS, T_SINK, T_START, T_END } from './history.js';
-import { createVoyage } from './voyage.js';
-import { createInterior, ROOMS } from './interior.js';
-import { createWreck, SIGHTS } from './wreck.js';
-import { createMap, coords } from './map.js';
-import { createAudio } from './audio.js';
-import { createControls } from './controls.js';
-import { createFilm } from './film.js';
-import { createDeck, areaAt, OUTDOOR, DECK_T } from './deck.js';
-import { STORY, TOURS, shotsFor } from './story.js';
-import { EVENTS, FACTS, ROOM_FACTS } from './facts.js';
-import { createMenu } from './menu.js';
-import { createPlan } from './plan.js';
-import { createThings } from './things.js';
-import { FLOORS } from './lift.js';
-import { createVoice, spoken } from './voice.js';
-import { MID } from './ship.js';
+import { manager, setAnisotropy } from './assets.js?v=7';
+import { at, clock, navigate, filmRate, BOARDING, FILM_BOARDING, distNm, keys, ROCKETS, BOATS, WRECK, T_HIT, T_BREAK, T_LIGHTS, T_SINK, T_START, T_END } from './history.js?v=7';
+import { createVoyage } from './voyage.js?v=7';
+import { createInterior, ROOMS } from './interior.js?v=7';
+import { createWreck, SIGHTS } from './wreck.js?v=7';
+import { createMap, coords } from './map.js?v=7';
+import { createAudio } from './audio.js?v=7';
+import { createControls } from './controls.js?v=7';
+import { createFilm } from './film.js?v=7';
+import { createDeck, areaAt, OUTDOOR, DECK_T } from './deck.js?v=7';
+import { STORY, TOURS, shotsFor } from './story.js?v=7';
+import { EVENTS, FACTS, ROOM_FACTS } from './facts.js?v=7';
+import { createMenu } from './menu.js?v=7';
+import { createPlan } from './plan.js?v=7';
+import { createThings } from './things.js?v=7';
+import { FLOORS } from './lift.js?v=7';
+import { createVoice, spoken } from './voice.js?v=7';
+import { MID } from './ship.js?v=7';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -348,8 +348,9 @@ async function story(i) {
         if (s.kind === 'voyage') {
             await ashore(s.T);
             leaveRoom();
-            jump(s.T);
-            film.play(s.shots);
+            state.opening = !!s.board;
+            jump((s.board ?? s).T);
+            film.play((s.board ?? s).shots);
         } else if (s.kind === 'room') {
             await openRoom(s.room);
             state.T = SCENE_T[state.scene];
@@ -484,7 +485,7 @@ function cues(a, b) {
     if (BOATS.some((x) => hit(x.t)) || hit(T_SINK - 6)) audio.fx.splash();
     if ([at(15, 1, 20), at(15, 1, 40), at(15, 2, 3), at(15, 2, 14, 10), at(15, 2, 16), T_LIGHTS + 4, T_BREAK + 40, T_BREAK + 75].some(hit)) audio.fx.groan();
     // o som da queda começa antes para o baque cair junto com a chaminé
-    if (hit(at(15, 2, 15, 21.7)) || hit(at(15, 2, 17, 5.7))) audio.fx.funnel();
+    if (hit(at(15, 2, 15, 25.2)) || hit(at(15, 2, 17, 9.7))) audio.fx.funnel();
     if (hit(at(15, 2, 15, 20.5)) || hit(at(15, 2, 17, 4.5))) audio.fx.snap();
     if (hit(T_LIGHTS) || hit(T_BREAK + .3) || hit(T_BREAK + 1.6)) audio.fx.spark();
     if (hit(T_BREAK)) audio.fx.break_();
@@ -711,9 +712,19 @@ let dragging = false;
 function advance(dt) {
     if (!state.playing || state.busy) return;
     const before = state.T;
+    // Fim da abertura: corte para a cena. Quem está girando a câmera continua vendo o embarque.
+    if (state.opening && state.mode === 'story' && before >= STORY[state.scene].board.end && !film.touched) {
+        state.opening = false;
+        jump(STORY[state.scene].T);
+        film.play(STORY[state.scene].shots);
+        return;
+    }
     const until = state.mode === 'story' ? STORY[state.scene].until ?? T_END : T_END;
     const k = state.speed;
-    state.T = Math.min(until, before + dt * (k === 'real' ? 1 : k * (state.mode === 'time' ? filmRate(before) : STORY[state.scene].rate ?? 1)));
+    state.T = Math.min(until, before + dt * (k === 'real' ? 1 : k * (state.mode === 'time' ? filmRate(before) : state.opening ? 1 : STORY[state.scene].rate ?? 1)));
+    // O acelerado para no começo do trecho em tempo real; no corte de câmera, cada um volta ao lugar que a hora manda.
+    const stop = state.mode === 'time' ? FILM_BOARDING.find((t) => before < t && state.T > t) : 0;
+    if (stop) { if (state.T - before > .5) voyage.people.cut(); state.T = stop; }
     if (state.T >= T_END && state.mode === 'time') { state.playing = false; playIcon(); }
     cues(before, state.T);
 }
@@ -731,7 +742,7 @@ function frameVoyage(dt, input) {
     bodies();
     if (state.mode === 'time') film.play(shotsFor(state.T));
     const held = !state.playing && state.mode === 'story';
-    film.update(voyage.camera, held ? 0 : dt * (state.mode === 'story' ? tempo() : 1), input, { loop: state.mode === 'time' || !!STORY[state.scene].until, floor: 1.4, shake: quake(state.T), time: now, hold: state.mode === 'time' ? 25 : 6, anchor: (voyage.ship.stern?.visible ? voyage.ship.stern : voyage.ship.group).matrixWorld, boat: (n) => voyage.ship.boats.find((b) => b.n === n)?.g.position });
+    film.update(voyage.camera, held ? 0 : dt * (state.mode === 'story' ? tempo() : 1), input, { loop: state.mode === 'time' || !!STORY[state.scene].until, floor: 1.4 + Math.max(0, voyage.sea.surge(voyage.camera.position.x, voyage.camera.position.z)), shake: quake(state.T), time: now, hold: state.mode === 'time' ? 25 : 6, anchor: (voyage.ship.stern?.visible ? voyage.ship.stern : voyage.ship.group).matrixWorld, boat: (n) => voyage.ship.boats.find((b) => b.n === n)?.g.position });
     if (!state.intro) hud(dt);
     drawVoyage(dt);
     if (state.mode === 'time') showEvent();
@@ -809,7 +820,7 @@ function frame(stamp) {
 function progress(dt) {
     const s = STORY[state.scene];
     if (state.playing && !state.busy) state.elapsed += dt * tempo();
-    const need = film.length || (s.kind === 'room' ? 26 : 22);
+    const need = (state.opening ? film.length + s.shots.reduce((t, x) => t + x[0], 0) : film.length + (s.board ? BOARDING.span : 0)) || (s.kind === 'room' ? 26 : 22);
     const done = clamp(state.elapsed / need, 0, 1);
     $('playButton').style.setProperty('--p', done);
     const free = s.kind === 'voyage' ? film.touched : s.kind === 'room' && state.walked;
@@ -1161,7 +1172,9 @@ async function boot() {
         $('startButton').focus({ preventScroll: true });
     }
     $('loadingOverlay').hidden = true;
-    land().then(voyage.ship.loadNear).then(() => state.intro && inside.load('staircase')).catch(() => {});
+    // A escadaria pesa 30 MB: no celular ou com economia de dados, só desce quando a visita chega perto dela.
+    const leve = coarse || navigator.connection?.saveData;
+    land().then(voyage.ship.loadNear).then(() => state.intro && !leve && inside.load('staircase')).catch(() => {});
     last = performance.now();
     requestAnimationFrame(frame);
 }

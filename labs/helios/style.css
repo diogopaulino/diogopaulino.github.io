@@ -813,6 +813,43 @@ noscript {
     }
 }
 
+/* Notebook baixo: a ficha inteira, com os botões das luas, cabe acima do painel. */
+@media (min-width: 769px) and (min-height: 521px) and (max-height: 820px) {
+    .card {
+        top: calc(var(--safe-top) + 4rem);
+        width: 21rem;
+        max-height: calc(100dvh - var(--safe-top) - 5.5rem - var(--dock, 9rem));
+        padding: 0.75rem 1.125rem 0.875rem;
+    }
+
+    .card dl,
+    .moons {
+        margin-top: 0.5rem;
+    }
+
+    .card dl div {
+        padding: 0.0625rem 0;
+    }
+
+    .card .live {
+        padding-bottom: 0.375rem;
+    }
+
+    .card .live + dl {
+        margin-top: 0.375rem;
+    }
+
+    .moons {
+        gap: 0.375rem;
+    }
+
+    .moons button {
+        min-width: 44px;
+        padding: 0 0.5rem;
+        font-size: 0.875rem;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     *,
     *::before,

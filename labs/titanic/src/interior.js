@@ -6,10 +6,10 @@
  * capturado no próprio cômodo, entra apenas no reflexo especular, atenuado pela irradiância local.
  */
 import * as THREE from 'three';
-import { loadGLB, loadJSON, loadImage, tex, BICUBIC } from './assets.js';
-import { glowTex } from './fx.js';
-import { createGrid, pushTriangles } from './collide.js';
-import { buildLift } from './lift.js';
+import { loadGLB, loadJSON, loadImage, tex, BICUBIC } from './assets.js?v=7';
+import { glowTex } from './fx.js?v=7';
+import { createGrid, pushTriangles } from './collide.js?v=7';
+import { buildLift } from './lift.js?v=7';
 
 const EYE = 1.64;
 /**

@@ -289,6 +289,21 @@ section + section > .shelf-title { margin-top: 2.75rem; }
 
 .labs > footer { max-width: none; margin-top: 1.5rem; padding-block: 1.25rem max(1.25rem, var(--safe-bottom)); }
 
+/* Título, frase e busca na mesma linha: os primeiros labs aparecem inteiros na dobra. */
+@media (min-width: 900px) and (min-height: 521px) {
+  .labs-masthead {
+    grid-template: "back . actions" 44px "logo lead tools" minmax(3.5rem, auto) / auto minmax(0, 1fr) auto;
+    gap: .75rem 1.5rem;
+    align-items: center;
+    padding-bottom: 1rem;
+  }
+  .labs-masthead header { display: contents; }
+  .labs-masthead header .header-actions { grid-area: actions; justify-self: end; }
+  .labs-masthead header .back-link { grid-area: back; justify-self: start; }
+  .labs-masthead header .app-logo { grid-area: logo; margin: 0; font-size: 3.5rem; }
+  .labs-lead { padding-top: .9rem; font-size: 1.15rem; }
+  .labs > main { padding-top: 1.25rem; }
+}
 @media (max-width: 899px) {
   .labs-masthead { grid-template: "header" auto "lead" auto "tools" auto / minmax(0, 1fr); padding-bottom: 1rem; }
   .labs-search { flex: 1; width: auto; }

@@ -749,7 +749,7 @@ kbd {
 }
 
 .pad-atk { background: color-mix(in srgb, var(--bean) 35%, var(--panel-strong)); }
-.pad-use { background: color-mix(in srgb, var(--gold) 28%, var(--panel-strong)); color: var(--ink); }
+.pad-use { background: color-mix(in srgb, var(--gold) 28%, var(--panel-strong)); color: var(--cream); }
 
 @media (max-width: 860px) {
     .menu-grid { grid-template-columns: 1fr; }
@@ -1013,4 +1013,24 @@ body[data-state="dialogue"] .lab-foot { visibility: hidden; pointer-events: none
     left: 50%;
     transform: translateX(-50%);
     bottom: calc(0.7rem + var(--safe-bottom));
+}
+
+/* Celular: o João fica no meio da tela. A bússola encosta à esquerda e a dica
+   e o aviso descem para a faixa livre entre o analógico e a coluna de botões. */
+@media (max-width: 560px), (max-height: 520px) and (orientation: landscape) {
+    .guide { margin-left: 0; }
+}
+@media (max-width: 560px) {
+    .heart-panel .hud-label { display: none; }
+    .hearts { margin: 0 0 0.15rem; }
+    .message, button.prompt {
+        left: calc(50% - 2.8rem);
+        bottom: calc(8.4rem + var(--safe-bottom));
+        width: max-content;
+        max-width: calc(100vw - 7.6rem);
+    }
+    .hud:has(.prompt:not([hidden])) .message { bottom: calc(11.6rem + var(--safe-bottom)); }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+    .hud:has(.prompt:not([hidden])) .message { bottom: calc(6.9rem + var(--safe-bottom)); }
 }
