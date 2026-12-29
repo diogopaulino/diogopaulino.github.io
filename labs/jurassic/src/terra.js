@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { textura } from './motor.js';
+import { modelo, textura } from './motor.js';
 
 const RUIDO = `float h3(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float rd(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f); return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
@@ -21,9 +21,9 @@ export class Terra {
                 c *= .82 + .36 * fbm(n * 46.); c = mix(c, vec3(.55, .58, .62), frio * terra * .55 * smoothstep(.2, .6, fbm(n * 7.) + abs(n.y) * .4));
                 float ang = acos(clamp(dot(n, imp), -1., 1.)), rr = ang + (fbm(n * 30.) - .5) * .02; c = mix(c, vec3(.05, .035, .03), smoothstep(cratera * 2.4, cratera * .6, rr) * step(1e-4, cratera));
                 float l = dot(n, sol), dia = smoothstep(-.12, .22, l), luz = max(l, 0.);
-                vec3 h = normalize(sol + v); float esp = pow(max(dot(n, h), 0.), 260.) * (1. - terra) * .2 + pow(max(dot(n, h), 0.), 24.) * (1. - terra) * .022;
-                float nu = am(nuv, uv + vec2(t * .0009, 0.), dx, dy).r, so = am(nuv, uv + vec2(t * .0009 - .0022, .0016), dx, dy).r;
-                vec3 cor = c * (luz * 1.75 * (1. - so * .55) + .012) + vec3(1., .9, .75) * esp * (1. - nu); cor = mix(cor, vec3(luz * 1.55 + .012) * vec3(1., 1., 1.02), nu * .93); cor *= mix(vec3(1.), vec3(1.15, .72, .5), (1. - smoothstep(0., .3, l)) * dia * .8);
+                vec3 h = normalize(sol + v); float esp = pow(max(dot(n, h), 0.), 70.) * (1. - terra) * .07 * (.6 + .8 * fbm(n * 120.)) + pow(max(dot(n, h), 0.), 24.) * (1. - terra) * .012;
+                float nu = am(nuv, uv + vec2(t * .0009, 0.), dx, dy).r; nu = clamp(nu + (fbm(n * 58. + vec3(t * .01, 0., 0.)) - .5) * 1.1 * nu * (1.25 - nu), 0., 1.); float so = am(nuv, uv + vec2(t * .0009 - .0022, .0016), dx, dy).r;
+                vec3 cor = c * (luz * 1.75 * (1. - so * .55) + .012) + vec3(1., .9, .75) * esp * (1. - nu); float vol = clamp(1. + (nu - so) * 1.5, .45, 1.3); cor = mix(cor, vec3(luz * 1.5 * vol + .012) * vec3(1., 1., 1.02), nu * .93); cor *= mix(vec3(1.), vec3(1.15, .72, .5), (1. - smoothstep(0., .3, l)) * dia * .8);
                 /* onda de choque, chuva de ejeção incandescente e incêndios */
                 float fr = exp(-pow((ang - onda) / .035, 2.)) * step(0., onda) * smoothstep(3.1, .6, ang); cor += vec3(1.2, .55, .2) * fr * .8;
                 float br = pow(fbm(n * 24. + t * .15), 3.) * 5.; cor += vec3(1.6, .32, .05) * calor * (.25 + br) * (.35 + .65 * smoothstep(onda + .15, onda - .3, ang));
@@ -62,14 +62,15 @@ export class Terra {
     quadro(dt) { this.u.t.value += dt; }
 }
 
-/** Asteroide: rocha carbonácea irregular com crateras, sem cauda (condritos têm pouco gelo). */
-export function asteroide() {
-    const g = new THREE.IcosahedronGeometry(1, 48), m = new THREE.ShaderMaterial({ uniforms: { sol: { value: new THREE.Vector3() }, brasa: { value: 0 } },
-        vertexShader: `varying vec3 p, w; ${RUIDO} float al(vec3 d){ float h = fbm(d * 1.6) * .55 + fbm(d * 5.) * .12; for (int i = 0; i < 9; i++) { vec3 c = normalize(vec3(h3(vec3(i, 1, 3)), h3(vec3(i, 5, 2)), h3(vec3(i, 7, 9))) - .5); float r = .16 + .22 * h3(vec3(i, 2, 8)), q = distance(d, c) / r; h -= smoothstep(1., .2, q) * r * .32; h += exp(-pow((q - 1.05) * 6., 2.)) * r * .07; } return h; }
-            void main(){ vec3 d = normalize(position); d.y *= .8; vec3 q = d * (.72 + al(normalize(position))); p = q; w = (modelMatrix * vec4(q, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`,
-        fragmentShader: `varying vec3 p, w; uniform vec3 sol; uniform float brasa; ${RUIDO} void main(){ vec3 n = normalize(cross(dFdx(w), dFdy(w))); float a = fbm(p * 14.), b = fbm(p * 40.); vec3 e = vec3(.01, 0., 0.); vec3 g = vec3(fbm((p + e.xyy) * 30.), fbm((p + e.yxy) * 30.), fbm((p + e.yyx) * 30.)) - fbm(p * 30.); n = normalize(n - g * 3.); vec3 c = mix(vec3(.05, .046, .042), vec3(.13, .115, .10), a) * (.6 + b * .8); float l = max(dot(n, sol), 0.); gl_FragColor = vec4(c * (l * 3.4 + .02) + vec3(3., .7, .12) * brasa * pow(b, 2.), 1.);
+/** Asteroide: rocha fotoescaneada, escura como um condrito carbonáceo, sem cauda (condritos têm pouco gelo). */
+export async function asteroide() {
+    const g = await modelo('/labs/shared/assets/models/moon_rock_01/moon_rock_01.gltf'); let o; g.scene.updateMatrixWorld(true); g.scene.traverse((x) => { if (x.isMesh && !o) o = x; });
+    const q = o.geometry.clone().applyMatrix4(o.matrixWorld); q.computeBoundingSphere(); const { center: c, radius: r } = q.boundingSphere; q.translate(-c.x, -c.y, -c.z); q.computeBoundingBox(); const e = q.boundingBox.getSize(new THREE.Vector3()).toArray(), M = Math.max(...e); q.scale(...e.map((x) => Math.pow(M / x, .72) / r));
+    const m = new THREE.ShaderMaterial({ uniforms: { cor: { value: o.material.map }, rel: { value: o.material.normalMap }, sol: { value: new THREE.Vector3() }, brasa: { value: 0 } },
+        vertexShader: 'varying vec3 p, n, w; varying vec2 u; void main(){ p = position; u = uv; n = normalize(mat3(modelMatrix) * normal); w = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }',
+        fragmentShader: `varying vec3 p, n, w; varying vec2 u; uniform sampler2D cor, rel; uniform vec3 sol; uniform float brasa; ${RUIDO} void main(){ vec3 N = normalize(n), a = dFdx(w), b = dFdy(w); vec2 da = dFdx(u), db = dFdy(u); vec3 T = normalize(a * db.y - b * da.y + 1e-9), B = normalize(cross(N, T)), r = texture2D(rel, u).xyz * 2. - 1.; N = normalize(T * r.x * 1.4 - B * r.y * 1.4 + N * r.z); vec3 c = texture2D(cor, u).rgb; float t = dot(c, vec3(.3, .6, .1)), l = max(dot(N, sol), 0.); c = mix(vec3(t), c, .5) * vec3(.62, .56, .5); gl_FragColor = vec4(c * (l * 2.6 + .015) + vec3(3., .7, .12) * brasa * pow(fbm(p * 9.), 2.) * (.4 + t), 1.);
             #include <tonemapping_fragment>
             #include <colorspace_fragment>
         }` });
-    return new THREE.Mesh(g, m);
+    return new THREE.Mesh(q, m);
 }

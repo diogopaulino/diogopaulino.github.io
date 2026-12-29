@@ -40,5 +40,4 @@ export const MODELOS = [
     {"t": "peca", "id": "camarasaurus", "nome": "CAMARASAURS SKULL AND JAW", "autor": "ramon.gonzalez.cabrera", "url": "https://sketchfab.com/3d-models/a2753346bb3b4148b32af57ca7e48631", "lic": "CC BY 4.0"},
     {"t": "peca", "id": "ninho", "nome": "That's one big pile of stick", "autor": "Loïc Norgeot", "url": "https://sketchfab.com/3d-models/ded075151a294ad094b43903ba2f8f59", "lic": "CC BY 4.0"},
     {"t": "peca", "id": "embriao", "nome": "T.rex Egg", "autor": "Joel Anderson", "url": "https://sketchfab.com/3d-models/04f3d27fc7c145c4a95f7625faadec8b", "lic": "CC BY 4.0"},
-    {"t": "peca", "id": "helicoptero", "nome": "Helicopter", "autor": "irs1182", "url": "https://sketchfab.com/3d-models/91366449ce6842f784748a914e29d641", "lic": "CC BY 4.0"},
 ];

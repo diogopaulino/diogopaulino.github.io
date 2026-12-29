@@ -49,7 +49,7 @@ export class Palco {
     redimensiona() {
         const W = this.canvas.clientWidth, H = this.canvas.clientHeight;
         if (!W || !H) return;
-        renderer.setPixelRatio(this.dpr);
+        renderer.setPixelRatio(nivel.escala = this.dpr);
         renderer.setSize(W, H, false);
         this.aoMedir?.();
         this.lente();

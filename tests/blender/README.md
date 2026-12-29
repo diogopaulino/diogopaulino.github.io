@@ -25,7 +25,7 @@ node tests/compact-models.mjs
 | [futebol-de-botao/](futebol-de-botao) | Sala de 1986 do [Futebol de Botão](../../labs/futebol-de-botao/): móveis, impressos e luz assada no Cycles. |
 | [truco-locadora/](truco-locadora) | Boteco do [Truco](../../labs/truco/) e loja da [Locadora 1994](../../labs/locadora-1994/): cenas, pessoas, capas e vozes. |
 | [quimera/](quimera) | Cabeças, corpos e acessórios do [Quimera](../../labs/quimera/): corte, pose, texturas assadas e máscara de cor. |
-| [jurassic/](jurassic) | Animais, fósseis, ninho e a ilha do [Jurassic](../../labs/jurassic/): malha reduzida, texturas assadas, esqueleto e o voo de helicóptero. |
+| [jurassic/](jurassic) | Animais, fósseis, ninho e a ilha do [Jurassic](../../labs/jurassic/): malha reduzida, texturas assadas, esqueleto e o sobrevoo. |
 | [via-cassia/](via-cassia) | Personagem, roupa, cabelo, atlas de plantas e texturas da [Via Cássia](../../labs/via-cassia/). |
 
 ## Via Cássia
@@ -41,11 +41,15 @@ python plantas.py && python cicatriz.py && python texturas.py && python pele.py 
 
 ## Jurassic
 
-`elenco.py` lista cada peça e o ajuste de pose, `preparar.py` reduz a malha e assa as texturas, `rigs.py` e `montar.py` criam o esqueleto e o GLB, `umidade.py` separa dentes, bocas e olhos para o material molhado. As esculturas e os escaneamentos de origem não ficam no repositório: autores, licenças e endereços estão em `labs/jurassic/src/creditos.js`. A ilha é gerada do zero.
+`elenco.py` lista cada peça e o ajuste de pose, `preparar.py` reduz a malha e assa as texturas, `rigs.py` e `montar.py` criam o esqueleto e o GLB, `umidade.py` separa dentes, bocas e olhos para o material molhado. `proporcao.py` corrige comprimento e grossura de cada parte do corpo segundo os fósseis e `pele.py` gera as texturas de escama e couro. As esculturas e os escaneamentos de origem não ficam no repositório: autores, licenças e endereços estão em `labs/jurassic/src/creditos.js`. A ilha usa o relevo real da costa do Kauai (USGS 3DEP, domínio público), que `relevo.py` baixa, e a vegetação fotoescaneada do Poly Haven.
 
 ```sh
 cd tests/blender/jurassic
-python ilha.py <pasta-dos-hdris> <helicoptero.glb> <saida> mapa
+python relevo.py kauai.npy
+python ilha.py <pasta-poly-haven> kauai.npy <saida> mapa      # imagem da tela inicial
+python ilha.py <pasta-poly-haven> kauai.npy <saida> retrato   # versão para celular em pé
+python ilha.py <pasta-poly-haven> kauai.npy <saida> video 1 240
+python ilha.py <pasta-poly-haven> kauai.npy <saida> altomar   # fundo em 360 graus
 ```
 
 ## Neon Rider

@@ -1,46 +1,13 @@
 /** Posição de cada lugar no mapa da ilha, em fração da imagem com y para cima. */
 export const PONTOS = {
-    'mapa': {
-        'animais': [
-            0.515,
-            0.4699
-        ],
-        'bercario': [
-            0.3451,
-            0.5001
-        ],
-        'pegadas': [
-            0.865,
-            0.3351
-        ],
-        'safari': [
-            0.7401,
-            0.4497
-        ],
-        'museu': [
-            0.1899,
-            0.5599
-        ],
-        'tempo': [
-            0.415,
-            0.7999
-        ],
-        'impacto': [
-            0.537,
-            0.82
-        ],
-        'animal/tylosaurus': [
-            0.6,
-            0.1297
-        ],
-        'animal/quetzalcoatlus': [
-            0.7,
-            0.6899
-        ]
+    mapa: {
+        tempo: [.29, .635], impacto: [.592, .775], 'animal/quetzalcoatlus': [.80, .72],
+        museu: [.225, .55], bercario: [.36, .47], animais: [.52, .39], safari: [.70, .43],
+        pegadas: [.83, .265], 'animal/tylosaurus': [.55, .15],
     },
-    'retrato': {
-        'tempo': [.33, .735], 'impacto': [.52, .785], 'animal/quetzalcoatlus': [.70, .735],
-        'museu': [.235, .62], 'bercario': [.405, .605], 'animais': [.575, .60], 'safari': [.745, .625],
-        'pegadas': [.755, .505], 'animal/tylosaurus': [.50, .47]
-    }
+    retrato: {
+        tempo: [.277, .721], impacto: [.584, .782], 'animal/quetzalcoatlus': [.718, .687],
+        museu: [.233, .611], bercario: [.383, .581], animais: [.534, .556], safari: [.697, .589],
+        pegadas: [.765, .492], 'animal/tylosaurus': [.619, .355],
+    },
 };
