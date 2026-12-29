@@ -10,7 +10,7 @@
  *  - 02:00 em diante: poucos botes, corrida para a ré e desespero. Com o convés inclinado, quem manda é falls.js.
  * Quem fala e quem ouve se alternam em cada roda. O sorteio é fixo por pessoa e por turno: não depende da taxa de quadros.
  */
-import { at, T_HIT } from './history.js?v=7';
+import { at, T_HIT } from './history.js?v=8';
 
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 //             viagem   noite fria       choque       00:12          00:45          01:20          01:50          02:08

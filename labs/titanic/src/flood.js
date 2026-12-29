@@ -8,9 +8,9 @@
  * a força na vertical é g·(f/d − 1): boiam com f = d. No seco, escorregam quando tan(inclinação) passa do atrito.
  */
 import * as THREE from 'three';
-import { tex } from './assets.js?v=7';
-import { NIGHTS, nightAt, DRY } from './nights.js?v=7';
-import { T_HIT, T_BREAK, T_LIGHTS, at, power } from './history.js?v=7';
+import { tex } from './assets.js?v=8';
+import { NIGHTS, nightAt, DRY } from './nights.js?v=8';
+import { T_HIT, T_BREAK, T_LIGHTS, at, power } from './history.js?v=8';
 
 const G = 9.8;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -71,6 +71,7 @@ vec3 drown(`)
 
 /** Luz típica do cômodo, para o que não tem luz assada (água, gente, destroços): entre a mediana e o terço claro da luz assada, meio caminho entre a cor dela e o branco. */
 export function roomLight(r) {
+    if (!r.light) return new THREE.Color(.3, .28, .24);                       // elevador: sem mapa de luz
     const c = document.createElement('canvas');
     c.width = c.height = 48;
     const g = c.getContext('2d', { willReadFrequently: true });
@@ -248,31 +249,72 @@ void main(){
         mesh.visible = false;
         const white = new THREE.Mesh(tuft, new THREE.ShaderMaterial({
             uniforms: u, ...over,
-            vertexShader: /* glsl */ `attribute vec4 aS; uniform vec3 uUp, uO, uV; uniform vec2 uR; uniform float uL, uPh, uSeaT, uK; varying vec3 vX, vY, vZ, vW; varying vec4 vS; varying vec2 vQ;
+            vertexShader: /* glsl */ `attribute vec4 aS; uniform vec3 uUp, uO, uV; uniform vec2 uR; uniform float uL, uPh, uSeaT, uK; varying vec3 vX, vY, vZ, vW; varying vec4 vS; varying vec2 vQ; varying float vL;
 void main(){
     float u = fract(aS.x + uPh), t = u*uL; vec3 g = -uUp*9.8, c = uO + uV*t + .5*g*t*t, d = uV + g*t; float sp = length(d); d /= sp + 1e-4;
-    vec3 s = normalize(cross(d, abs(d.y) > .96 ? vec3(1., 0., 0.) : vec3(0., 1., 0.))), b = cross(s, d); float a = aS.y*6.28318, r = sqrt(aS.z), big = smoothstep(.25, .9, uR.x + uR.y);
+    vec3 s = normalize(cross(d, abs(d.y) > .96 ? vec3(1., 0., 0.) : vec3(0., 1., 0.))), b = cross(s, d); float a = aS.y*6.28318, r = sqrt(aS.z), big = smoothstep(.16, .42, uR.x + uR.y);
     // queda larga: a borda se desfaz em respingos, os fios se juntam em cordas e o volume pulsa enquanto desce
     float born = uSeaT - t; r *= 1. + big*(.75*pow(aS.w, 5.) + .16*sin(born*3.1 + a*2.) + .12*sin(born*7.3 - a)); a += big*.3*sin(a*4. + born*1.7)*(.4 + u);
+    float rope = smoothstep(.2, .85, .5 + .5*sin(a*3. + born*2.3 + 1.6*sin(born*5.1 + a*2.))); vL = mix(1., (.4 + .75*rope)*(.65 + .7*aS.w), big);
     c += (s*cos(a)*uR.x + b*sin(a)*uR.y)*r*(.8 + 1.7*u*(1. - .35*big));
     vZ = normalize(cameraPosition - c); vX = normalize(cross(d, vZ) + 1e-4); vY = cross(vZ, vX);
     float w = (.035 + .15*(uR.x + uR.y))*(.5 + aS.w)*(.75 + 1.2*u), l = w*.9 + sp*.085*sqrt(max(.04, 1. - pow(dot(d, vZ), 2.)));
-    vQ = position.xy; vS = vec4(aS.yz*7.3, smoothstep(0., .06, u)*(1. - smoothstep(.86, 1., u))*(.55 + .45*aS.w)*smoothstep(.2, 1.1, distance(cameraPosition, c))*(1. - .55*big*smoothstep(.85, 1.35, r)), w/l);
+    vQ = position.xy; vS = vec4(aS.yz*7.3, smoothstep(0., .06, u)*(1. - smoothstep(.86, 1., u))*(.55 + .45*aS.w)*smoothstep(.2, 1.1, distance(cameraPosition, c))*(1. - .55*big*smoothstep(.85, 1.35, r))*mix(1., .22 + .78*rope, big), w/l);
     vW = c + vX*position.x*w + vY*position.y*l; gl_Position = vS.z*uK < .012 ? vec4(2., 2., 2., 1.) : projectionMatrix*viewMatrix*vec4(vW, 1.);
 }`,
-            fragmentShader: /* glsl */ `uniform sampler2D tFoam; uniform vec3 uFroth, uMurk, uUp; uniform vec4 uSea; uniform float uK, uB; varying vec3 vX, vY, vZ, vW; varying vec4 vS; varying vec2 vQ;
+            fragmentShader: /* glsl */ `uniform sampler2D tFoam; uniform vec3 uFroth, uMurk, uUp; uniform vec4 uSea; uniform float uK, uB; varying vec3 vX, vY, vZ, vW; varying vec4 vS; varying vec2 vQ; varying float vL;
 void main(){
     float r = dot(vQ, vQ), wet = dot(uSea.xyz, vW) - uSea.w; if (r > 1. || wet < 0.) discard;
     float n = texture2D(tFoam, vS.xy + vQ*vec2(.1 + .1*vS.w, .11)).r, m = texture2D(tFoam, vS.yx + vQ*vec2(.3 + .2*vS.w, .3)).r, a = smoothstep(.1, .72, (1. - r) + (n*.65 + m*.45 - .62)*1.5)*vS.z*uK*smoothstep(0., .15, wet);
     vec3 N = normalize(vX*vQ.x + vY*vQ.y*.6 + vZ*sqrt(1. - r) + (n - .5)*vX); float lit = .5 + .5*clamp(dot(N, normalize(uUp + vX*.5))*.6 + .4, 0., 1.);
-    gl_FragColor = vec4(mix(uMurk*3., uFroth*uB*lit*(.7 + .55*m), smoothstep(0., .5, a))*a, a);
+    gl_FragColor = vec4(mix(uMurk*3., uFroth*uB*lit*vL*(.7 + .55*m), smoothstep(0., .5, a))*a, a);
 }`
         }));
         white.frustumCulled = false;
         white.renderOrder = 7;
         mesh.add(white);
-        return { mesh, u, land: new THREE.Vector3(), k: 0 };
+        return { mesh, u, land: new THREE.Vector3(), k: 0, floor: 0 };
     });
+
+    // ---------------------------------------------------------------- água que escorre pela escada
+    // lâmina sobre os degraus: corre com a ladeira que sobra depois que o navio inclina, v = .55·√(2·g·s·sen θ)
+    const wu = { ...SEA, tFoam: su.tFoam, uK: { value: 0 }, uPh: { value: 0 }, uHead: { value: 0 }, uB: { value: 3 } };
+    const wash = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
+        uniforms: wu, ...over,
+        vertexShader: /* glsl */ `attribute float aS; varying vec3 vP; varying float vS; void main(){ vP = position; vS = aS; gl_Position = projectionMatrix*viewMatrix*vec4(position, 1.); }`,
+        fragmentShader: /* glsl */ `uniform sampler2D tFoam; uniform vec3 uFroth, uMurk; uniform vec4 uSea; uniform float uK, uPh, uHead, uB; varying vec3 vP; varying float vS;
+void main(){
+    float wet = dot(uSea.xyz, vP) - uSea.w; if (wet < 0.) discard;
+    float s = vS - uPh, f = texture2D(tFoam, vec2(vP.x*.42, s*.17)).r, g = texture2D(tFoam, vec2(vP.x*1.3 + .3 + .12*f, s*.46)).r, h = texture2D(tFoam, vec2(vP.x*3.1, s*1.05)).b, e = f*.45 + g*.36 + h*.26;
+    // no piso a lâmina abre, afina e se desfaz em dedos
+    float open = smoothstep(.5, -1.2, vP.z), q = texture2D(tFoam, vP.xz*.31).r;
+    float edge = smoothstep(2.02, 1.35, abs(vP.x) + .55*(f - .5) + .9*open*(q - .35))*smoothstep(-1.75, -.1, vP.z + 1.5*(q - .55)), front = smoothstep(0., .9, uHead - vS + .8*(g - .5)), foam = smoothstep(.34 + .16*open, .72 + .1*open, e);
+    float a = edge*front*uK*(.24 + .7*foam); gl_FragColor = vec4(mix(uMurk*1.8 + uFroth*uB*.12*smoothstep(.62, .8, g), uFroth*uB*(.35 + .8*h), foam)*a, a);
+}`
+    }));
+    wash.frustumCulled = false;
+    wash.renderOrder = 4;
+    wash.visible = false;
+    /** Perfil da escada medido na colisão, do patamar até o piso. */
+    function slab(r) {
+        const pos = []; const arc = []; const idx = [];
+        const rows = 30; const cols = 10;
+        let s = 0; let last = 0;
+        for (let i = 0; i <= rows; i++) {
+            const z = 4.1 - i / rows * 6;
+            const y = (cast(r, 1.2, 5.4, z, 0, -1, 0, 8)?.y ?? 0) + .055;
+            if (i) s += Math.hypot(6 / rows, y - last);
+            last = y;
+            for (let k = 0; k <= cols; k++) {
+                pos.push(-2.05 + k / cols * 4.1, y, z);
+                arc.push(s);
+                if (i && k) { const a = i * (cols + 1) + k; const b = a - cols - 1; idx.push(a, a - 1, b, a - 1, b - 1, b); }
+            }
+        }
+        wash.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('aS', new THREE.Float32BufferAttribute(arc, 1)).setIndex(idx);
+        r.flood.stair = Math.atan2(1.68, 2.95);
+    }
+    const troupe = [surface, spray, wash, ...jets.map((j) => j.mesh)];
 
     // ---------------------------------------------------------------- objetos soltos
     /** Reúne os móveis que se soltam e marca, na colisão, os triângulos que são deles. */
@@ -294,7 +336,9 @@ void main(){
                 c.applyMatrix4(rest);
                 bodies.push({
                     name, set, i, spec, half, c, turn: q.clone(), back: new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z).multiply(rest), r: Math.max(.14, Math.min(half.x, half.z) * .55 + Math.max(half.x, half.z) * .4),
-                    p: c.clone(), q: new THREE.Quaternion(), to: new THREE.Quaternion(), v: new THREE.Vector3(), spin: 0, awake: false, floor: 0, moved: false, tris: [], seed: (i * 7.31 + name.length * 1.7) % 6.28, down: half.y, broken: false, perched: false
+                    p: c.clone(), q: new THREE.Quaternion(), to: new THREE.Quaternion(), v: new THREE.Vector3(), spin: 0, awake: false, floor: 0, moved: false, tris: [], seed: (i * 7.31 + name.length * 1.7) % 6.28, down: half.y, broken: false, perched: false,
+                    // tomba quando a vertical do centro de massa sai da base: tan θ > meia-base / altura do centro
+                    topple: Math.atan2(Math.min(half.x, half.z), half.y * .95) * 57.3 * (.86 + .1 * Math.sin(i * 3.7))
                 });
             }
         }
@@ -373,8 +417,10 @@ void main(){
                 const t = now * .05;
                 const fx = (Math.sin(b.p.z * .5 + t * 2.1 + b.seed) + Math.sin(b.p.x * .31 - t * 3.3)) * (.05 + stir * .22);
                 const fz = (Math.cos(b.p.x * .47 - t * 1.7 + b.seed) + Math.sin(b.p.z * .27 + t * 2.7)) * (.05 + stir * .22);
-                b.v.x += (fx - b.v.x) * drag * wet;
-                b.v.z += (fz - b.v.z) * drag * wet;
+                // arrasto da água: parcela viscosa mais ½·ρ·Cd·A·u²/m
+                const pull = dt * wet * (.6 + 8 * Math.hypot(fx - b.v.x, fz - b.v.z));
+                b.v.x += (fx - b.v.x) * pull / (1 + pull);
+                b.v.z += (fz - b.v.z) * pull / (1 + pull);
                 const rise = up.x * b.v.x + up.y * b.v.y + up.z * b.v.z;
                 b.v.addScaledVector(up, -rise * Math.min(1, dt * 3.4) * wet);
                 b.spin += ((Math.sin(b.seed + now * .11) * .22) * (.3 + stir) - b.spin) * drag;
@@ -414,7 +460,7 @@ void main(){
             b.p.z = clamp(b.p.z, bounds.min.z + b.r * .8, bounds.max.z - b.r * .8);
             // postura: em pé no piso, tombado quando boia ou quando a ladeira passa do ponto de tombar
             const floats = lift > 1 && !ground_;
-            const falls = slope > 19 + 6 * Math.sin(b.seed * 2) && tip > .6;
+            const falls = slope > b.topple && tip > .6;
             if (floats || falls) { q2.copy(b.to); if (falls && !floats) q2.setFromAxisAngle(w.set(-up.z, 0, up.x).normalize(), -1.45); b.q.slerp(q2, 1 - Math.exp(-dt * (falls && !floats ? 3 : .7))); }
             if (Math.abs(b.spin) > .001) { q.setFromAxisAngle(Y, b.spin * dt); b.q.premultiply(q); b.to.premultiply(q); }
             if (floats) { const a = now * 1.3 + b.seed; q.setFromAxisAngle(w.set(Math.sin(b.seed), 0, Math.cos(b.seed)), Math.cos(a) * .05 * dt * (1 + stir * 3)); b.q.premultiply(q); }
@@ -669,6 +715,7 @@ void main(){
                 }
             });
             if (r.flood.dome) { r.flood.dome.old.visible = false; r.scene.add(r.flood.dome.mesh); }
+            slab(r);
         }
         const size = Math.hypot(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z) + 3;
         r.flood.size = size;
@@ -697,7 +744,7 @@ void main(){
     /** Um quadro. T = hora; dt em segundos de tela; `leap` = a hora saltou (linha do tempo), refaz tudo já assentado. */
     function update(r, T, dt, { leap = false, eye = null, feet = null } = {}) {
         const night = T >= T_HIT && NIGHTS[r.id];
-        if (r !== here) { here?.scene.remove(surface, spray, ...jets.map((j) => j.mesh)); here = r; r.scene.add(surface, spray, ...jets.map((j) => j.mesh)); }
+        if (r !== here) { here?.scene.remove(...troupe); here = r; r.scene.add(...troupe); }
         now += dt;
         SEA.uSeaT.value = now % 3600;
         const hour = ((T / 3600 + 12) % 24 + 24) % 24;
@@ -705,7 +752,7 @@ void main(){
         if (!night) {
             if (r.flood?.T !== null && r.flood) { restore(r); r.flood.T = null; }
             up.set(0, 1, 0); lean.identity(); level = DRY; SEA.uSea.value.set(0, 1, 0, DRY); SEA.uOut.value = DRY; SEA.uTint.value.setRGB(1, 1, 1);
-            surface.visible = spray.visible = false;
+            surface.visible = spray.visible = wash.visible = false;
             for (const j of jets) j.mesh.visible = false;
             for (const o of r.flood?.pool ?? []) o.visible = true;
             for (const p of r.flood?.panes ?? []) p.mesh.visible = false;
@@ -810,18 +857,45 @@ void main(){
             const f = foamU[i];
             if (!j.mesh.visible) { f.w = 0; return; }
             const o = j.u.uO.value; const V = j.u.uV.value;
-            const drop = Math.max(-.05, up.dot(o) - Math.max(level, up.x * (o.x + V.x * .5) + up.z * (o.z + V.z * .5) + (j.src.floor ?? N.floor ?? 0) * up.y));
             const rise = up.dot(V);
-            const life = clamp((rise + Math.sqrt(Math.max(0, rise * rise + 2 * G * drop))) / G, .06, 2.2);
+            if (j.k < .05) j.land.copy(o);
+            // ponto de queda: parábola até o piso ou degrau que existe ali, ou até a água; converge em poucas voltas
+            let life = 0;
+            for (let n = fresh ? 4 : 1; n--;) {
+                const base = up.x * j.land.x + up.z * j.land.z + (j.src.fall ? j.floor : N.floor ?? 0) * up.y;
+                const drop = Math.max(-.05, up.dot(o) - Math.max(level, base));
+                life = clamp((rise + Math.sqrt(Math.max(0, rise * rise + 2 * G * drop))) / G, .06, 2.2);
+                j.land.copy(o).addScaledVector(V, life).addScaledVector(up, -.5 * G * life * life);
+                if (j.src.fall) j.floor = cast(r, j.land.x, 5.4, j.land.z, 0, -1, 0, 8)?.y ?? 0;
+            }
             j.u.uL.value = life;
             j.u.uK.value = j.k;
             j.u.uPh.value = (j.u.uPh.value + dt / life) % 1;
             j.u.uB.value = j.src.glow ?? 1.7;
-            j.land.copy(o).addScaledVector(V, life).addScaledVector(up, -.5 * G * life * life);
             f.set(j.land.dot(right), j.land.dot(ahead), .5 + 4 * Math.max(...j.src.r), wet && up.dot(j.land) < level + .15 ? j.k : 0);
-            const n = Math.ceil(j.k * (tier === 'low' ? 2 : 4) * (.4 + Math.max(...j.src.r) * 3));
-            if (dt) { emit(n, v.copy(o).addScaledVector(V, life * Math.random()), w.copy(V).multiplyScalar(.8).addScaledVector(up, -G * life * .4), .7, .02, .5); emit(n + 1, j.land, w.copy(up).multiplyScalar(1.7 + 1.3 * Math.random()), 1.4, .028, .7); if (Math.random() < .3 + Math.max(...j.src.r)) emit(1, j.land, w.copy(up).multiplyScalar(.7 + Math.max(...j.src.r)), .7 + 1.5 * Math.max(...j.src.r), .4 + .5 * Math.max(...j.src.r), 1.6); }
+            if (!dt) return;
+            // gotas por segundo, não por quadro; o respingo sobe com uma fração da velocidade de impacto
+            const wide = Math.max(...j.src.r);
+            const hit = w.copy(V).addScaledVector(up, -G * life).length();
+            const share = DROPS / Math.max(3, sources.length) * j.k * clamp(.35 + wide * 2.4);
+            const some = (x) => Math.floor(x * dt + Math.random());
+            const near = () => v.copy(j.land).addScaledVector(right, (Math.random() - .5) * wide * 4).addScaledVector(ahead, (Math.random() - .5) * wide * 4);
+            const t = life * Math.random();
+            emit(some(share * .3), v.copy(o).addScaledVector(V, t).addScaledVector(up, -.5 * G * t * t), w.copy(V).addScaledVector(up, -G * t).multiplyScalar(.85), .7, .02, .4);
+            for (let n = 0; n < 3; n++) emit(some(share * .3), near(), w.copy(up).multiplyScalar(hit * (.1 + .22 * Math.random())), hit * .17, .026, .65);
+            emit(some(share * .09), near(), w.copy(up).multiplyScalar(.4 + .06 * hit), .4 + .12 * hit, .3 + .9 * wide, 1.6);
         });
+        // água do domo descendo os degraus
+        const poured = F.stair ? T - N.dome - .8 : -1;
+        wash.visible = poured > 0;
+        if (wash.visible) {
+            const hill = up.y * Math.sin(F.stair) + up.z * Math.cos(F.stair);
+            const run = Math.sign(hill) * Math.sqrt(2 * G * 1.2 * Math.abs(hill)) * .55;
+            wu.uPh.value += run * dt;
+            wu.uHead.value = fresh ? poured * 1.6 : wu.uHead.value + Math.max(.5, run) * dt;
+            wu.uK.value = ss(0, 1.5, poured) * (.55 + .45 * ss(0, .12, hill));
+            if (dt && hill > 0) for (let n = 0; n < 4; n++) { const z = Math.random() * 2.95; emit(Math.floor(DROPS * .05 * dt + Math.random()), v.set((Math.random() - .5) * 3.4, .1 + z * .57, z), w.set(0, .7, -run), .7, .02, .4); }
+        } else wu.uHead.value = 0;
         // porta recém-arrombada: água branca no vão
         const loud = F.doors.reduce((a, d) => (d.burst > (a?.burst ?? .04) ? d : a), null);
         const f = foamU[JETS];
@@ -854,17 +928,22 @@ void main(){
         const F = r.flood;
         const out = [];
         const N = NIGHTS[r.id];
-        const add = (p, V, size, k, glow) => { if (k > .02) out.push({ p, v: V, r: size, k, glow }); };
+        const add = (p, V, size, k, glow, fall) => { if (k > .02) out.push({ p, v: V, r: size, k, glow, fall }); };
+        // Torricelli: v = C·√(2·g·h), com h entre o mar lá fora e a boca, ou a água de dentro se já a cobriu
+        const rush = (x, y, z, C) => C * Math.sqrt(2 * G * clamp(s.sea - Math.max(level, up.x * x + up.y * y + up.z * z), 0, 16));
         if (r.id === 'boiler') {
             // costuras abertas a boreste, a uns 60 cm do piso
             const k = ss(T_HIT, T_HIT + 1.5, T) * (1 - ss(2.6, 4.2, level) * .7);
-            for (const [z, kk] of [[-4.6, .8], [-1.2, 1], [2.4, .9]]) add([F.bounds.max.x - .15, .62, z], [-6.4 + z * .15, 1.3, .5], [.1, .3], k * kk);
+            const q = rush(F.bounds.max.x, .62, 0, .6);
+            for (const [z, kk] of [[-4.6, .8], [-1.2, 1], [2.4, .9]]) add([F.bounds.max.x - .15, .62, z], [-q + z * .15, q * .18, .5], [.1, .3], k * kk);
         } else if (r.id === 'staircase') {
-            const k = ss(N.dome - .4, N.dome + 2.5, T);
-            for (const [x, z, a] of [[0, 1.2, 1], [-.9, 2.8, .9], [.9, 0, .9], [.4, 3.6, .8]]) add([x, 6.1, z], [x * .5, -1.6, a * .6], [.36, .28], k * a, 6);
+            // cada gomo do domo cede num instante e vira uma queda própria: [x, z, força, raios]
+            [[.1, .6, 1, .27, .2], [-1.45, 1.4, .85, .15, .11], [1.4, -.2, .9, .18, .12], [.75, 1.9, .8, .12, .1], [-.7, -.6, .7, .1, .08]].forEach(([x, z, a, rx, rz], i) => {
+                add([x, 6.1, z], [x * .25, -1.8, .2], [rx, rz], ss(i * .7 - .4, i * .7 + 1.8, T - N.dome) * a * (.86 + .14 * Math.sin(now * (1.3 + i * .37) + i * 2)), 3.4, true);
+            });
         } else if (r.id === 'engine') {
             const k = ss(T_BREAK, T_BREAK + .8, T);
-            for (const x of [-5, -1.8, 1.8, 5]) add([x, 5 + Math.abs(x) * .3, F.bounds.max.z - .4], [-x * .2, .5, -9], [.7, .9], k);
+            for (const x of [-5, -1.8, 1.8, 5]) add([x, 5 + Math.abs(x) * .3, F.bounds.max.z - .4], [-x * .2, .5, -Math.max(7, rush(x, 5, F.bounds.max.z, .9))], [.7, .9], k);
         } else {
             // água que espirra pelos batentes antes de a porta ceder
             for (const d of F.doors) {
@@ -872,10 +951,15 @@ void main(){
                 const push = clamp((level - (up.x * d.at.x + up.y * d.at.y + up.z * d.at.z)) / d.h);
                 if (push <= .05) continue;
                 v.copy(F.mid).sub(d.at).setY(0).normalize();
-                add([d.at.x - v.x * .55, d.at.y + .5 + d.h * .5, d.at.z - v.z * .55], [v.x * 2.6, .4, v.z * 2.6], [.02, .3], push * .8);
+                const q = .8 * Math.sqrt(2 * G * push * d.h * .5);
+                add([d.at.x - v.x * .55, d.at.y + .3 + d.h * push * .3, d.at.z - v.z * .55], [v.x * q, .3, v.z * q], [.02, .3], push * .8);
             }
         }
-        for (const o of F.panes) if (o.age >= 0 && out.length < JETS) add([o.at.x, o.at.y, o.at.z], [o.inward.x * 5.5, .2, o.inward.z * 5.5], [Math.min(.5, o.wide * .4), .3], clamp(s.sea - level, 0, 1) * (1 - ss(-.2, .5, heightOn(o.at))));
+        for (const o of F.panes) {
+            if (o.age < 0 || out.length >= JETS) continue;
+            const q = Math.max(1.4, rush(o.at.x, o.at.y, o.at.z, .9));
+            add([o.at.x, o.at.y, o.at.z], [o.inward.x * q, .2, o.inward.z * q], [Math.min(.5, o.wide * .4), .3], clamp(s.sea - level, 0, 1) * (1 - ss(-.2, .5, heightOn(o.at))));
+        }
         return out;
     }
 
@@ -931,6 +1015,6 @@ void main(){
         get level() { return level; },
         /** Profundidade da água sobre um ponto do cômodo (negativa = seco). */
         depth: heightOn,
-        dispose(r) { if (here === r) { r.scene.remove(surface, spray, ...jets.map((j) => j.mesh)); here = null; } }
+        dispose(r) { if (here === r) { r.scene.remove(...troupe); here = null; } }
     };
 }

@@ -8,7 +8,7 @@
  * Cena de cômodo durante o naufrágio: a água sobe conforme nights.js, no ritmo de `rate`, e a câmera segue `tour`, no referencial do cômodo.
  * Opcionais: `quote` = relato com autor, `fact` = curiosidade em uma frase. Fontes em ../fontes.md.
  */
-import { at, clock, BOATS, MID, BOARDING, FILM_BOARDING, boatStation, ROCKETS, T_HIT, T_LIGHTS, T_BREAK, T_SINK } from './history.js?v=7';
+import { at, clock, BOATS, MID, BOARDING, FILM_BOARDING, boatStation, ROCKETS, T_HIT, T_LIGHTS, T_BREAK, T_SINK } from './history.js?v=8';
 
 const launch = (n) => BOATS.find((b) => b.n === n).t;
 const hour = (T) => clock(T).time.slice(0, 5);
@@ -271,9 +271,9 @@ export const STORY = [
         shots: [[14, [40, 9, 80], [36, 7, 74], [13, 9, 56], [15, 4, 56], 46], [13, [70, 5, 110], [60, 6, 90], [4, 12, 56], [4, 12, 44], 42]]
     },
     {
-        id: 'salaovazio', act: 'O naufrágio', kind: 'room', room: 'dining', T: at(15, 1, 54), rate: 9, when: '15 de abril · 01:55', title: 'O salão vazio',
+        id: 'salaovazio', act: 'O naufrágio', kind: 'room', room: 'dining', T: at(15, 1, 57), rate: 9, when: '15 de abril · perto das 02:00', title: 'O salão vazio',
         text: 'No salão onde a primeira classe jantou, não há mais ninguém. O mar passa pela porta da recepção e avança entre as mesas. As cadeiras começam a boiar com as luzes ainda acesas.',
-        tour: [[15, [-3.4, 1.7, -8], [-2.6, 1.7, -5.6], [0, 1, 6], [0, .9, 9], 58], [15, [1.6, 1.9, -1.6], [.8, 2, -3], [-.6, .9, 8], [-.4, 1, 9.6], 60]]
+        tour: [[15, [-3.4, 1.7, -8], [-2.6, 1.7, -5.6], [0, 1, 6], [0, .9, 9], 58], [15, [2.6, 1.8, 1.8], [3.6, 1.72, 3.4], [7.6, .5, 11], [8.4, .3, 12], 60]]
     },
     {
         id: 'ismay', act: 'O naufrágio', kind: 'voyage', T: launch('C') - 60, rate: 8, when: `15 de abril · ${hour(launch('C'))}`, title: 'O dono do navio embarca',
@@ -322,7 +322,7 @@ export const STORY = [
         id: 'domo', act: 'O naufrágio', kind: 'room', room: 'staircase', T: at(15, 2, 16, 44), rate: 1.4, when: '15 de abril · perto das 02:17', title: 'A Grande Escadaria',
         text: 'O mar sobe pelos degraus. O domo de vidro cede e a água desaba sobre a escada. Ninguém que estava aqui dentro sobreviveu para contar: esta cena é uma reconstituição.',
         fact: 'No destroço, o lugar da escadaria é um vão aberto por onde entram os robôs. A madeira pode ter se soltado e flutuado para fora.',
-        tour: [[13, [0, 1.7, -5.4], [0, 1.75, -4.6], [0, 5.6, 2], [0, 4.6, 2.6], 64], [16, [2.6, 1.9, -5.2], [2.2, 2, -4.6], [-.4, .9, 1.6], [-.3, .3, 1.4], 64]]
+        tour: [[13, [0, 1.7, -5.4], [0, 1.75, -4.6], [0, 5.6, 2], [0, 4.6, 2.6], 64], [16, [1.6, 1.7, -3.1], [1.05, 1.8, -2.2], [-.5, 1.9, 2], [-.6, 1.1, 2], 66]]
     },
     {
         id: 'quebra', act: 'O naufrágio', kind: 'voyage', T: T_LIGHTS - 14, rate: 1, until: T_SINK + 14, when: '15 de abril · 02:17', title: 'Partido ao meio',

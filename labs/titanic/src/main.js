@@ -8,25 +8,25 @@
 import * as THREE from 'three';
 import { createPipeline } from '/labs/shared/gfx/post.js';
 import { graphicsCapabilities } from '/labs/shared/gfx/capabilities.js';
-import { manager, setAnisotropy } from './assets.js?v=7';
-import { at, clock, navigate, filmRate, BOARDING, FILM_BOARDING, distNm, keys, ROCKETS, BOATS, WRECK, T_HIT, T_BREAK, T_LIGHTS, T_SINK, T_START, T_END } from './history.js?v=7';
-import { createVoyage } from './voyage.js?v=7';
-import { createInterior, ROOMS } from './interior.js?v=7';
-import { createWreck, SIGHTS } from './wreck.js?v=7';
-import { createMap, coords } from './map.js?v=7';
-import { createAudio } from './audio.js?v=7';
-import { createControls } from './controls.js?v=7';
-import { createFilm } from './film.js?v=7';
-import { createDeck, areaAt, OUTDOOR, DECK_T } from './deck.js?v=7';
-import { STORY, TOURS, shotsFor } from './story.js?v=7';
-import { EVENTS, FACTS, ROOM_FACTS } from './facts.js?v=7';
-import { NIGHTS, ORDER, WATER, moments, condition, nightRate } from './nights.js?v=7';
-import { createMenu } from './menu.js?v=7';
-import { createPlan } from './plan.js?v=7';
-import { createThings } from './things.js?v=7';
-import { FLOORS } from './lift.js?v=7';
-import { createVoice, spoken } from './voice.js?v=7';
-import { MID } from './ship.js?v=7';
+import { manager, setAnisotropy } from './assets.js?v=8';
+import { at, clock, navigate, filmRate, BOARDING, FILM_BOARDING, distNm, keys, ROCKETS, BOATS, WRECK, T_HIT, T_BREAK, T_LIGHTS, T_SINK, T_START, T_END } from './history.js?v=8';
+import { createVoyage } from './voyage.js?v=8';
+import { createInterior, ROOMS } from './interior.js?v=8';
+import { createWreck, SIGHTS } from './wreck.js?v=8';
+import { createMap, coords } from './map.js?v=8';
+import { createAudio } from './audio.js?v=8';
+import { createControls } from './controls.js?v=8';
+import { createFilm } from './film.js?v=8';
+import { createDeck, areaAt, OUTDOOR, DECK_T } from './deck.js?v=8';
+import { STORY, TOURS, shotsFor } from './story.js?v=8';
+import { EVENTS, FACTS, ROOM_FACTS } from './facts.js?v=8';
+import { NIGHTS, ORDER, WATER, moments, condition, nightRate } from './nights.js?v=8';
+import { createMenu } from './menu.js?v=8';
+import { createPlan } from './plan.js?v=8';
+import { createThings } from './things.js?v=8';
+import { FLOORS } from './lift.js?v=8';
+import { createVoice, spoken } from './voice.js?v=8';
+import { MID } from './ship.js?v=8';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -380,7 +380,7 @@ async function story(i) {
     hush();
     await fade(async () => {
         const deep = state.world === 'wreck';
-        Object.assign(state, { mode: 'story', scene: STORY.indexOf(s), elapsed: 0, walked: false, playing: true, seek: null });
+        Object.assign(state, { mode: 'story', scene: STORY.indexOf(s), elapsed: 0, walked: false, playing: true, opening: false, seek: null });
         film.reset();
         if (s.kind === 'voyage') {
             await ashore(s.T);
@@ -1273,12 +1273,14 @@ function wire() {
     $('todayButton').onclick = () => { if (!state.busy) today(0); };
     $('nextButton').onclick = () => next(1);
     $('prevButton').onclick = () => next(-1);
-    // arrastar o cartão para o lado passa de cena
+    // no toque, arrastar o cartão para o lado passa de cena; tocar nele abre o texto inteiro
     let grip = null;
     $('card').addEventListener('pointerdown', (e) => { grip = e.pointerType === 'mouse' ? null : { x: e.clientX, y: e.clientY }; });
     $('card').addEventListener('pointerup', (e) => {
         const dx = grip ? e.clientX - grip.x : 0;
-        if (Math.abs(dx) > 48 && Math.abs(dx) > 2 * Math.abs(e.clientY - grip.y)) next(dx < 0 ? 1 : -1);
+        const dy = grip ? e.clientY - grip.y : 0;
+        if (Math.abs(dx) > 48 && Math.abs(dx) > 2 * Math.abs(dy)) next(dx < 0 ? 1 : -1);
+        else if (grip && Math.hypot(dx, dy) < 10 && !e.target.closest('button, a')) { wake(); if ($('moreButton').offsetParent) $('moreButton').click(); }
         grip = null;
     });
     $('moreButton').onclick = () => readMore(!$('card').classList.contains('open'));

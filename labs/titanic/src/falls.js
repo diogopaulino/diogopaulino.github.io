@@ -22,8 +22,8 @@
  * O colete traz de volta em alguns segundos; a pessoa boia atordoada antes de nadar.
  */
 import * as THREE from 'three';
-import { LOW, RAIL, WALL } from './nav.js?v=7';
-import { MID } from './ship.js?v=7';
+import { LOW, RAIL, WALL } from './nav.js?v=8';
+import { MID } from './ship.js?v=8';
 
 const G = 9.81;
 const D = 180 / Math.PI;

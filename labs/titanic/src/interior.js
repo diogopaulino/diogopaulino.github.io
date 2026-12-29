@@ -6,21 +6,21 @@
  * capturado no próprio cômodo, entra apenas no reflexo especular, atenuado pela irradiância local.
  */
 import * as THREE from 'three';
-import { loadGLB, loadJSON, loadImage, tex, BICUBIC } from './assets.js?v=7';
-import { glowTex } from './fx.js?v=7';
-import { createGrid, pushTriangles } from './collide.js?v=7';
-import { buildLift } from './lift.js?v=7';
-import { createFlood, soak, outlook, roomLight, SEA } from './flood.js?v=7';
-import { createExtras } from './extras.js?v=7';
-import { NIGHTS } from './nights.js?v=7';
-import { T_HIT, T_SINK } from './history.js?v=7';
+import { loadGLB, loadJSON, loadImage, tex, BICUBIC } from './assets.js?v=8';
+import { glowTex } from './fx.js?v=8';
+import { createGrid, pushTriangles } from './collide.js?v=8';
+import { buildLift } from './lift.js?v=8';
+import { createFlood, soak, outlook, roomLight, SEA } from './flood.js?v=8';
+import { createExtras } from './extras.js?v=8';
+import { NIGHTS } from './nights.js?v=8';
+import { T_HIT, T_SINK } from './history.js?v=8';
 
 const EYE = 1.64;
 /**
  * Passo de jogo em primeira pessoa, em m/s e m/s²: o chão freia por atrito, a aceleração só soma velocidade
  * na direção desejada até o limite dela, e no ar o controle é mínimo. Degrau de até 0,48 m sobe sozinho.
  */
-const MOVE = { walk: 3.5, run: 6.6, sneak: 1.7, accel: 9, air: 1.2, friction: 8, stop: 1.6, jump: 4.3, gravity: 13, step: .36, radius: .3 };
+const MOVE = { walk: 3.5, run: 6.6, sneak: 1.7, accel: 9, air: 1.2, friction: 8, stop: 1.6, jump: 3.25, gravity: 9.81, step: .36, radius: .3 };
 const CHUNK = THREE.ShaderChunk.lights_fragment_maps.replace(/iblIrradiance \+= getIBLIrradiance\( geometryNormal \);/, '');
 
 export const ROOMS = {

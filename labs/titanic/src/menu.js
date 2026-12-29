@@ -1,8 +1,8 @@
 /** menu — janela única: lugares, mapa, momentos, curiosidades e ajustes. Só monta o conteúdo e avisa o que foi escolhido. */
-import { CENSUS_NOTES, FACTS, ROOM_FACTS } from './facts.js?v=7';
-import { STORY } from './story.js?v=7';
-import { NIGHTS, moments, condition, WATER } from './nights.js?v=7';
-import { clock, T_HIT } from './history.js?v=7';
+import { CENSUS_NOTES, FACTS, ROOM_FACTS } from './facts.js?v=8';
+import { STORY } from './story.js?v=8';
+import { NIGHTS, moments, condition, WATER } from './nights.js?v=8';
+import { clock, T_HIT } from './history.js?v=8';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => n.toLocaleString('pt-BR');

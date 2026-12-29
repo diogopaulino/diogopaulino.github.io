@@ -132,6 +132,7 @@ body[data-mode="rooms"] .hud-bottom::before { background: linear-gradient(transp
 
 /* ---------- história: legenda de documentário ---------- */
 .card { width: min(38rem, 100%); touch-action: pan-y; }
+@media (pointer: coarse) { .card { pointer-events: auto; } }
 .card.swap > * { animation: rise .7s var(--ease) backwards; }
 .card.swap h2 { animation-delay: .06s; }
 .card.swap .card-body { animation-delay: .14s; }
@@ -247,7 +248,7 @@ body[data-world="wreck"] .ways, body[data-world="room"] .ways { grid-column: -2;
 .calm .hud::before { opacity: .35; }
 .calm .hud-bottom::before { opacity: 0; }
 .calm :is(.clock, .census, .place) { opacity: .72; }
-.calm .card:not(.fresh) { opacity: 0; }
+.calm .card:not(.fresh) { opacity: 0; pointer-events: none; }
 .calm.playing .stage { cursor: none; }
 /* faixas de cinema enquanto a cena corre sozinha */
 .stage::before, .stage::after { content: ''; position: absolute; z-index: 1; inset-inline: 0; height: 5.5vh; background: #000; scale: 1 0; transition: scale .9s cubic-bezier(.3, 0, .2, 1); pointer-events: none; }
@@ -507,7 +508,7 @@ body[data-state="boot"] .game-shell > header { opacity: 1; }
     .calm .hud::before { opacity: 0; }
     .calm .hud-bottom::before { opacity: .45; }
     .calm :is(.clock, .census) { opacity: 1; }
-    .calm .card:not(.fresh) { opacity: 1; }
+    .calm .card:not(.fresh) { opacity: 1; pointer-events: auto; }
     .calm :is(.clock-date, .place, .more) { opacity: 0; }
     .calm[data-night="on"] .place { opacity: .8; }
     .calm .clock { translate: -54px 0; }
@@ -641,7 +642,7 @@ body[data-state="boot"] .game-shell > header { opacity: 1; }
     body[data-world="wreck"] .stick { --y: calc(100% - 9.5rem - var(--safe-bottom)); height: 72%; }
     body[data-world="wreck"] .pad-keys { bottom: calc(6.5rem + var(--safe-bottom)); grid-auto-flow: column; }
     .note { top: calc(3.4rem + var(--safe-top)); left: calc(12.5rem + var(--safe-left)); right: calc(4.6rem + var(--safe-right)); translate: none; width: fit-content; max-width: 23rem; margin-inline: auto; }
-    body[data-mode="rooms"][data-night="on"] .note { top: calc(3.6rem + var(--safe-top)); bottom: auto; margin-right: 7rem; }
+    body[data-mode="rooms"][data-night="on"] .note { top: calc(3.6rem + var(--safe-top)); bottom: auto; left: calc(17.5rem + var(--safe-left)); }
     body[data-mode="rooms"][data-night="on"] .enter-button { bottom: calc(5rem + var(--safe-bottom)); }
     .enter-button { bottom: calc(1rem + var(--safe-bottom)); }
     .toast { left: auto; right: max(1rem, var(--safe-right)); translate: none; top: calc(3.4rem + var(--safe-top)); max-width: calc(100% - 25rem); min-width: 17rem; font-size: .88rem; padding: .5rem .9rem; }

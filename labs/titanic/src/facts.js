@@ -4,7 +4,7 @@
  * EVENTS: [T, título, texto], em ordem de tempo. FACTS: [de, até, texto], para o modo Naufrágio.
  * Horários e lotação dos botes vêm de BOATS (history.js), para não divergir da simulação.
  */
-import { at, BOATS, ROCKETS, T_HIT, T_LIGHTS, T_BREAK, T_SINK, T_START } from './history.js?v=7';
+import { at, BOATS, ROCKETS, T_HIT, T_LIGHTS, T_BREAK, T_SINK, T_START } from './history.js?v=8';
 
 const boat = (n) => BOATS.find((b) => b.n === n);
 const go = (n, title, text) => [boat(n).t, title, text.replace('#', boat(n).people)];

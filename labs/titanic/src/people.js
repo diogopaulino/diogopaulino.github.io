@@ -16,14 +16,14 @@
  *  - na água, a −2 °C, os movimentos cessam entre 5 e 35 min. Nada é mostrado de perto nem depois das 03:20.
  */
 import * as THREE from 'three';
-import { loadJSON } from './assets.js?v=7';
-import { createCrowd, loadPeople, wardrobe, BELT } from './crowd.js?v=7';
-import { at, BOATS, T_START, T_BREAK, T_SINK, T_HIT, T_LIGHTS } from './history.js?v=7';
-import { MID } from './ship.js?v=7';
-import { createFalls, createSlope, readSlope, rnd, temper } from './falls.js?v=7';
-import { createBoarding } from './boarding.js?v=7';
-import { createNav, loadNav, LOW } from './nav.js?v=7';
-import { gesture, closeness, fear } from './moods.js?v=7';
+import { loadJSON } from './assets.js?v=8';
+import { createCrowd, loadPeople, wardrobe, BELT } from './crowd.js?v=8';
+import { at, BOATS, T_START, T_BREAK, T_SINK, T_HIT, T_LIGHTS } from './history.js?v=8';
+import { MID } from './ship.js?v=8';
+import { createFalls, createSlope, readSlope, rnd, temper } from './falls.js?v=8';
+import { createBoarding } from './boarding.js?v=8';
+import { createNav, loadNav, LOW } from './nav.js?v=8';
+import { gesture, closeness, fear } from './moods.js?v=8';
 
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;

@@ -12,9 +12,9 @@
  * Lugares e quantidades são estimativa, salvo os citados em fontes.md.
  */
 import * as THREE from 'three';
-import { createCrowd, wardrobe, indoors, BELT } from './crowd.js?v=7';
-import { gesture, fear } from './moods.js?v=7';
-import { at, T_HIT, T_LIGHTS } from './history.js?v=7';
+import { createCrowd, wardrobe, indoors, BELT } from './crowd.js?v=8';
+import { gesture, fear } from './moods.js?v=8';
+import { at, T_HIT, T_LIGHTS } from './history.js?v=8';
 
 const PI = Math.PI;
 const CALM = {

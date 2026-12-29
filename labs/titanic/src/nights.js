@@ -9,7 +9,7 @@
  *   `lag`   cômodos que se comunicam com o mar: profundidade externa menos um atraso, em metros, que some quando o casco se parte
  * Horas e níveis sem testemunho são estimativas da simulação (fontes.md).
  */
-import { at, attitude, breakPose, keys, T_HIT, T_BREAK, T_LIGHTS } from './history.js?v=7';
+import { at, attitude, breakPose, keys, T_HIT, T_BREAK, T_LIGHTS } from './history.js?v=8';
 
 const RAD = Math.PI / 180;
 const MID = 134.53;

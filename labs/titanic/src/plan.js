@@ -4,7 +4,7 @@
  * Os contornos e compartimentos vêm de decks.json (tools/decks.py), em metros: s conta da proa para a popa e x é positivo a bombordo.
  * Vista de cima com a proa à esquerda, então bombordo fica embaixo. O perfil lateral empilha os conveses pela altura do piso.
  */
-import { loadJSON } from './assets.js?v=7';
+import { loadJSON } from './assets.js?v=8';
 
 const SCALE = 5.4;                                                            // unidades por metro na planta
 const CHAR = 5.6;                                                             // largura média de um caractere de 11 px

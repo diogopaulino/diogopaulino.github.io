@@ -7,7 +7,7 @@
  * Roupas: todas as variantes estão na malha; a máscara de bits da pessoa diz quais aparecem. A tinta vem do alfa do atlas.
  */
 import * as THREE from 'three';
-import { BASE, loadImage } from './assets.js?v=7';
+import { BASE, loadImage } from './assets.js?v=8';
 
 const STRIDE = 20;
 const TEX = 81;
@@ -138,6 +138,14 @@ const BEGIN = /* glsl */ `
         #endif
     }
     vec4 pr = vec4(position/16000., 1.);
+    // ninguém tem o mesmo rosto: largura, queixo, altura, nariz e mento variam por pessoa; cabelo e chapéu acompanham
+    float hy = pr.y - (aM.y < 2. ? 1.606 : aM.y < 4. ? 1.475 : 1.22), head = smoothstep(-.1, -.03, hy);
+    if (head > 0.) {
+        vec4 own = fract(aP.w*97.31*vec4(3.7, 11.3, 23.1, 41.7)) - .5;
+        pr.x *= 1. + head*(own.x*.11 + own.y*.17*(1. - smoothstep(-.07, .05, hy)));
+        pr.y += head*(hy + .09)*own.z*.12;
+        pr.z += step(.09, pr.z)*(own.w*.016*exp(-pr.x*pr.x*4e3 - hy*hy*1.6e3) + own.y*.014*exp(-(hy + .068)*(hy + .068)*2.2e3));
+    }
     vec3 crowdP = gone ? vec3(0.) : aP.xyz + qrot(aQ, vec3(dot(bA, pr), dot(bB, pr), dot(bC, pr))*aP.w);`;
 
 /**
@@ -145,7 +153,7 @@ const BEGIN = /* glsl */ `
  * No rosto, a borda dos fios (sobrancelha, linha do cabelo) escurece antes de clarear, senão sobra uma franja cinza; a pele perde um quinto da saturação.
  */
 const STRANDS = `float dyed = clamp((1. - px.a)/.75, 0., 1.);
-    if (vMapUv.y < .25) { px.rgb = mix(mix(vec3(dot(px.rgb, vec3(.3, .55, .15))), px.rgb, .8), mix(vec3(.55), px.rgb, .42), dyed); dyed = smoothstep(0., .5, dyed); }
+    if (vMapUv.y < .25) { px.rgb = mix(mix(vec3(dot(px.rgb, vec3(.3, .55, .15))), px.rgb, .8), mix(vec3(.55), px.rgb, .42), dyed); vec2 ft = fract(vMapUv*4.); dyed = smoothstep(0., .5, dyed)*(1. - .16*step(.41, ft.x)*step(ft.x, .58)*step(.33, ft.y)*step(ft.y, .69)); float lid = smoothstep(.53, .56, ft.x)*(1. - smoothstep(.6, .63, ft.x))*(1. - dyed); px.rgb = mix(px.rgb, max(px.rgb, vec3(.5, .27, .17)), lid*.7); }
     else if (vMapUv.x > .25 && vMapUv.x < .375 && vMapUv.y > .75 && vMapUv.y < .875) px.rgb = mix(vec3(.55), px.rgb, .42);
     `;
 /** Foguista em mangas de camisa: o paletó do atlas vira algodão encardido, sem gravata. */
@@ -175,7 +183,7 @@ const FACE = /* glsl */ `
  */
 export function createCrowd(lib, { max = 2400, tier = 'high', uniforms = {}, wrap = null } = {}) {
     const group = new THREE.Group();
-    const lims = { high: [2.6, 9, 34], medium: [1.9, 6.5, 24], low: [1.1, 4, 14] }[tier] ?? [1.9, 6.5, 24];
+    const lims = { high: [2.6, 9, 34], medium: [2.3, 7, 25], low: [2.1, 5.5, 18] }[tier] ?? [1.9, 6.5, 24];
     const caps = [Math.min(max, tier === 'low' ? 30 : 90), Math.min(max, tier === 'low' ? 160 : 420), max, max];
     const U = { uBones: { value: lib.bones }, uLamp: { value: new THREE.Color(1, .72, .42) }, uClock: { value: 0 }, uBeard: { value: lib.beard }, ...uniforms };
     const inf = [4, 4, 2, 1];
@@ -187,20 +195,21 @@ export function createCrowd(lib, { max = 2400, tier = 'high', uniforms = {}, wra
             Object.assign(s.uniforms, U);
             s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + VERT)
                 .replace('#include <uv_vertex>', `#include <uv_vertex>
-                    if ((int(aD.w) & 1) != 0) { vMapUv.x += aM.y*.25;
+                    if ((int(aD.w) & 1) != 0) { vMapUv.x += mod(aM.y, 2.)*.25;
                     #ifdef USE_NORMALMAP
-                        vNormalMapUv.x += aM.y*.25;
+                        vNormalMapUv.x += mod(aM.y, 2.)*.25;
                     #endif
                     }`)
                 .replace('#include <beginnormal_vertex>', `${BEGIN}
                     vec3 objectNormal = qrot(aQ, vec3(dot(bA.xyz, normal), dot(bB.xyz, normal), dot(bC.xyz, normal)));
                     float sl = aD.y; vTint = sl < .5 ? vec3(1.) : unpack(sl < 1.5 ? aC.x : sl < 2.5 ? aC.y : sl < 3.5 ? aC.z : aC.w);
                     vAO = vec4(aD.x/255., aA.w*(.45 + .55*clamp(objectNormal.y*.6 + .5, 0., 1.)), aP.w*97.31, ((mask >> 9) & 1) != 0 ? 2. : ((mask >> 6) & 1) != 0 ? 1. : 0.);
+                    if ((flag & 1) != 0) vAO.x = max(vAO.x, .62);                  // a sombra da pálpebra de dentro não vaza para fora do olho
                     if (aD.w < .5 && sl < 3.5) vAO.w = 0.;
                     if (sl > .5 && sl < 1.5 && ((mask >> 10) & 1) != 0) vAO.w = 3.;`)
                 .replace('#include <begin_vertex>', 'vec3 transformed = crowdP;');
             s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying vec4 vAO; uniform vec3 uLamp; uniform float uClock;' + (k > 2 ? ' uniform sampler2D uBeard;' : ''))
-                .replace('#include <map_fragment>', 'vec4 px = texture2D(map, vMapUv); ' + STRANDS + 'diffuseColor = vec4(px.rgb*mix(vec3(1.), vTint, dyed), 1.);' + SHIRT + (k > 2 ? FACE : ''))
+                .replace('#include <map_fragment>', 'vec4 px = texture2D(map, vMapUv); ' + STRANDS + 'diffuseColor = vec4(px.rgb*mix(mix(vec3(.88, .8, .75), vec3(1.05, 1.04, 1.04), fract(vAO.z*5.3)), vTint, dyed), 1.);' + SHIRT + (k > 2 ? FACE : ''))
                 .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + (k > 2 ? '\nroughnessFactor = mix(roughnessFactor, skin > 1.5 ? .1 : .56, min(skin, 1.));' : ''))
                 .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n irradiance += uLamp*vAO.y;')
                 .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= vAO.x; reflectedLight.indirectSpecular *= vAO.x*vAO.x; reflectedLight.directDiffuse *= mix(.55, 1., vAO.x);');
@@ -280,7 +289,7 @@ export function createCrowd(lib, { max = 2400, tier = 'high', uniforms = {}, wra
             if (anim.mix > .001) { const q = anim.prev; const e = anim.mix; D[o + 18] = q.start + (q.once ? Math.round(Math.min(anim.prevPhase, 1) * (q.frames - 1)) : Math.floor(anim.prevPhase * q.frames) % q.frames); D[o + 19] = e * e * (3 - 2 * e); } else D[o + 19] = 0;
             D[o + 11] = lamp;
             D[o + 12] = look.tint[0]; D[o + 13] = look.tint[1]; D[o + 14] = look.tint[2]; D[o + 15] = look.tint[3];
-            D[o + 16] = look.mask; D[o + 17] = look.face;
+            D[o + 16] = look.mask; D[o + 17] = look.face + 2 * look.rig;
             stats.drawn++;
             return l;
         },

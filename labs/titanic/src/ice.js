@@ -9,7 +9,7 @@
  * Beer-Lambert. Assim ela aparece de cima, some em ângulo rasante e não exige que o mar seja transparente.
  */
 import * as THREE from 'three';
-import { tex } from './assets.js?v=7';
+import { tex } from './assets.js?v=8';
 
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 

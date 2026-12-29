@@ -13,8 +13,8 @@
  * O vão e a diferença de altura entre convés e bote vêm da posição real dos dois a cada quadro (adernado a bombordo, chegava a 0,6 m).
  */
 import * as THREE from 'three';
-import { FALLS } from './ship.js?v=7';
-import { fear, gesture } from './moods.js?v=7';
+import { FALLS } from './ship.js?v=8';
+import { fear, gesture } from './moods.js?v=8';
 
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const ease = (a, b, x) => { const u = clamp((x - a) / (b - a)); return u * u * (3 - 2 * u); };

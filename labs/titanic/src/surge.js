@@ -15,8 +15,8 @@
  */
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { at, T_BREAK, T_SINK } from './history.js?v=7';
-import { MID, FUNNELS, funnelPose, hullPose, createHullPose } from './ship.js?v=7';
+import { at, T_BREAK, T_SINK } from './history.js?v=8';
+import { MID, FUNNELS, funnelPose, hullPose, createHullPose } from './ship.js?v=8';
 
 const G = 9.81;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
