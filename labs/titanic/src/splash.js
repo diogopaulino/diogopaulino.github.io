@@ -135,6 +135,7 @@ export function createSplash(scene, sea, surge, tier) {
 
     return {
         get made() { return made; },
+        make: () => made ?? make(),
         update(T) {
             const t = T - T_BREAK;
             if (!surge.on || t > 260) { if (made) made.rain.visible = made.curtain.visible = false; return; }

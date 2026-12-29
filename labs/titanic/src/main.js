@@ -1376,6 +1376,7 @@ async function boot() {
     $('loadingOverlay').hidden = true;
     // A escadaria pesa 30 MB: no celular ou com economia de dados, só desce quando a visita chega perto dela.
     const leve = coarse || navigator.connection?.saveData;
+    voyage.onWaves(() => brew(voyage.scene, voyage.camera));
     brew(voyage.scene, voyage.camera).then(land).then(voyage.ship.loadNear).then(() => brew(voyage.scene, voyage.camera)).then(() => state.intro && !leve && inside.load('staircase')).catch(() => {});
     last = performance.now();
     requestAnimationFrame(frame);

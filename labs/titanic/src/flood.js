@@ -750,12 +750,14 @@ void main(){
         const hour = ((T / 3600 + 12) % 24 + 24) % 24;
         SEA.uNight.value = Math.max(ss(18.6, 19.6, hour), 1 - ss(4.6, 5.8, hour));
         if (!night) {
+            if (T > T_HIT - 180 && T < T_HIT) attach(r);                             // vidros, papéis e tábuas prontos antes da batida, não no instante dela
             if (r.flood?.T !== null && r.flood) { restore(r); r.flood.T = null; }
             up.set(0, 1, 0); lean.identity(); level = DRY; SEA.uSea.value.set(0, 1, 0, DRY); SEA.uOut.value = DRY; SEA.uTint.value.setRGB(1, 1, 1);
             surface.visible = spray.visible = wash.visible = false;
             for (const j of jets) j.mesh.visible = false;
             for (const o of r.flood?.pool ?? []) o.visible = true;
             for (const p of r.flood?.panes ?? []) p.mesh.visible = false;
+            for (const l of r.flood?.litter ?? []) l.im.visible = false;
             SEA.uDark.value = 0;
             Object.assign(state, { slope: 0, level: DRY, power: 1, lamp: 1, dark: false, depth: 0, under: -1, drowned: false, stir: 0 });
             return state;

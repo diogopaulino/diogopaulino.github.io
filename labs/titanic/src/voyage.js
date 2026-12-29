@@ -262,7 +262,9 @@ export async function createVoyage(renderer, opts) {
     /** Fora do reflexo: o céu, que já vem do mapa dele, e o que o cais esconde da água. */
     const unmirrored = () => harbour?.dry.length ? [...dry, ...harbour.dry] : dry;
 
-    return { dock, visit, unmirrored, scene, camera, sky, sea, ship, people, sun, state, update, berg, field, ice: frozen, crash, rockets, breakup, halos, stars, renderer, software, dispose() { sea.dispose(); sky.dispose(); } };
+    /** Avisa quando a onda e os respingos do naufrágio estão prontos, para compilá-los antes da cena. */
+    const onWaves = (fn) => { surge.ready = () => { splash.make(); fn(); }; };
+    return { onWaves, dock, visit, unmirrored, scene, camera, sky, sea, ship, people, sun, state, update, berg, field, ice: frozen, crash, rockets, breakup, halos, stars, renderer, software, dispose() { sea.dispose(); sky.dispose(); } };
 }
 
 /** Costas: faixas de colinas a 1,5–6 km. A forma vem daqui; pasto, sebes, bosque e rocha, do material. */
