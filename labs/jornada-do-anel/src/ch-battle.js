@@ -1,8 +1,16 @@
-/** Prólogo jogável. O guarda do vale luta na muralha antes da história do portador. */
+/**
+ * VI — O cerco. Os invasores seguiram o Anel até o vale. O portador abre
+ * caminho até o portão com dois guardas ao lado.
+ *
+ * Ritmo: cada invasor só avança com o portador a menos de 7,5 m, então dá
+ * para ler, conversar com a capitã e enfrentar um ou dois de cada vez.
+ * Os guardas tiram vida, mas deixam o último golpe para quem joga.
+ */
 import * as THREE from 'three';
-import { ChapterWorld, addAmbient, addFire, makePage, own, halo } from './world.js?v=36';
-import { Batch, trs, block, arch, column, addBrazier } from './build.js?v=35';
-import { makeGoblin, GoblinAI } from './actors.js?v=35';
+import { ChapterWorld, addAmbient, addFire, makePage, own, halo } from './world.js?v=41';
+import { Batch, trs, block, arch, column, addBrazier } from './build.js?v=41';
+import { makeGoblin, makeElf, makeHuman, Extra, GoblinAI } from './actors.js?v=41';
+import { addAlly } from './ally.js?v=41';
 
 export function buildBattle(ctx) {
     const w = new ChapterWorld(ctx);
@@ -80,36 +88,47 @@ export function buildBattle(ctx) {
         });
     }
 
+    w.route = [[0, -9], [-3, -3], [3, 4], [-3, 11], [0, 15]];
     makePage(w, -6, 6, 'battle-page');
     w.goal = 'gate';
-    const gate = w.addInteract({ id: w.goal, kind: 'goal', x: 0, z: 15.8, r: 2.5, label: 'Concluir a batalha', done: true });
+    const gate = w.addInteract({ id: w.goal, kind: 'goal', x: 0, z: 15.8, r: 2.5, label: 'Sair do vale', done: true });
     const glow = halo(0xffc664, 4, .88);
     glow.position.set(0, 1.6, 16);
     glow.visible = false;
     w.group.add(glow);
 
-    // Pares escalonados. Só o grupo mais próximo avança de imediato.
-    for (const [i, [x, z]] of [[-1, -2], [2, 0], [-4, 9], [4, 10], [0, 13]].entries()) {
-        const big = i === 4;
+    addAlly(w, makeElf(2, w.q.npc), -1);
+    addAlly(w, makeHuman(0, w.q.npc), 1);
+    const captain = makeElf(5, w.q.npc);
+    w.pending.push(captain.equip({ handR: 'sword' }));
+    w.disposers.push(() => captain.dispose());
+    w.group.add(captain.object);
+    w.extras.push(new Extra(captain, { x: 2.6, z: -5.4, yaw: Math.PI + .5, heightAt: w.heightAt, lookRange: 8 }));
+    w.addCollider(2.6, -5.4, .4, { top: 2 });
+    w.addInteract({
+        x: 2.6, z: -5.4, r: 1.9, id: 'captain', kind: 'talk', speaker: 'A capitã da guarda', label: 'Falar com a capitã', done: false,
+        lines: [
+            'Eles vieram pelo Anel. Se você ficar, o vale cai.',
+            'Meus guardas vão com você até o portão. Depois dele, suba a montanha.'
+        ]
+    });
+
+    // Dois, três e o chefe com escolta. A distância entre os grupos dá tempo de respirar.
+    const troop = [[-2, 0], [2.4, 1.4], [-4, 7], [0, 8], [4, 7.4], [-2.6, 13.6], [0.6, 14.4]];
+    for (const [i, [x, z]] of troop.entries()) {
+        const big = i === troop.length - 1;
         const hero = makeGoblin(i, w.q.npc, big);
         w.disposers.push(() => hero.dispose());
         w.pending.push(hero.equip({ handR: big ? 'hammer' : 'axe' }));
         w.group.add(hero.object);
-        const enemy = new GoblinAI(hero, x, z, { big, hp: big ? 5 : 2, speed: big ? 2.45 : 3.45, heightAt: w.heightAt });
+        const enemy = new GoblinAI(hero, x, z, { big, hp: big ? 4 : 2, speed: big ? 2.2 : 2.8, heightAt: w.heightAt });
         enemy.yaw = enemy.group.rotation.y = Math.PI;
         enemy.wanderT = 1000;
-        // A tropa só avança depois do primeiro comando: quem ainda lia o
-        // aviso perdia os cinco corações em 8 s sem ter tocado em nada.
-        enemy.aggro = 0;
+        enemy.aggro = 7.5;
         w.goblins.push(enemy);
     }
-    let waiting = true;
     let alive = w.goblins.length;
-    w.play = (dt, p, info) => {
-        if (waiting && (p.wantsMove || info.attacking || info.jump || info.dodge)) {
-            waiting = false;
-            for (const g of w.goblins) g.aggro = 11;
-        }
+    w.play = (dt, p) => {
         if (!alive) return;
         const foes = w.goblins.filter(g => g.alive);
         for (const g of foes) {
@@ -120,13 +139,13 @@ export function buildBattle(ctx) {
         }
         const d = g => Math.hypot(g.x - p.x, g.z - p.z);
         const target = foes.sort((a,b) => d(a) - d(b))[0];
-        w.goalItem = target ? { x: target.x, z: target.z, name: 'Inimigo', r: 2 } : gate;
+        w.goalItem = target ? { x: target.x, z: target.z, name: 'Invasor', r: 2 } : gate;
         if (alive === foes.length) return;
         alive = foes.length;
-        if (alive) return { objective: 'Defenda a muralha · ' + (5 - alive) + '/5' };
+        if (alive) return { objective: 'Abra caminho até o portão. Invasores vencidos: ' + (troop.length - alive) + '/' + troop.length };
         gate.done = false;
         glow.visible = true;
-        return { objective: 'Siga até o portão.', reward: 100, message: 'Muralha segura · +100' };
+        return { objective: 'Saia pelo portão.', reward: 100, message: 'O caminho está livre · +100' };
     };
     return w;
 }

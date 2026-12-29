@@ -42,12 +42,12 @@ export class BladeFX {
     }
 
     swing(p, step) {
-        this.origin.set(p.x, p.y + (p.guard ? 1.09 : .68), p.z);
-        this.height = p.guard ? 1.35 : 1;
+        this.origin.set(p.x, p.y + .68, p.z);
+        this.height = 1;
         this.yaw = p.yaw;
         this.step = step;
         this.duration = this.life = step >= 3 ? .31 : .22;
-        this.tint = p.guard || step === 4 ? gold : ice;
+        this.tint = step === 4 ? gold : ice;
     }
 
     hit(enemy) {
@@ -73,8 +73,8 @@ export class BladeFX {
         this.samples = 1;
         this.track[0].point.set(p.x, p.y, p.z);
         this.track[0].age = 0;
-        this.trailColor = p.guard ? gold : ice;
-        this.trailHeight = p.guard ? .76 : .48;
+        this.trailColor = ice;
+        this.trailHeight = .48;
     }
 
     vertex(x, y, z, color, intensity) {

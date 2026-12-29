@@ -1,9 +1,9 @@
 /** Pátio da fortaleza. Três fogueiras independentes, em qualquer ordem. */
 import * as THREE from 'three';
-import { ChapterWorld, own, makePage, addAmbient, addFire, halo, lightShaft } from './world.js?v=36';
-import { Batch, trs, block, turned, arch, column, addBrazier, TAU } from './build.js?v=35';
-import { makeDarkRider, GoblinAI } from './actors.js?v=35';
-import { highlands } from './ch-shire.js?v=36';
+import { ChapterWorld, own, makePage, addAmbient, addFire, halo, lightShaft } from './world.js?v=41';
+import { Batch, trs, block, turned, arch, column, addBrazier, TAU } from './build.js?v=41';
+import { makeDarkRider, GoblinAI } from './actors.js?v=41';
+import { highlands } from './ch-shire.js?v=41';
 
 /** Torres circulares com ameias perdidas e cintas de alvenaria. */
 function tower(batch, x, z, h, seed) {
@@ -184,6 +184,8 @@ export function buildRuins(ctx) {
         count: 40, life: 12, spread: new THREE.Vector3(18, 0.45, 18), velocity: new THREE.Vector3(0.6, 0.05, 0.1),
         velocitySpread: new THREE.Vector3(0.15, 0.1, 0.15), turbulence: 0.4, size: [3, 6], color: 0x95c0e7, opacity: 0.12
     }, { y: 0.4 });
+    world.route = [[0, -17], [-7, -6.5], [0, -1], [7, -6.5], [5, 4], [0, 7]];
+    world.routeOptions = { step: 3.2, sway: 0.3 };
     makePage(world, 10, 5, 'ruins-page');
     return world;
 }

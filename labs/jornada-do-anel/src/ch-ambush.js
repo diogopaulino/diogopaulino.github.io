@@ -2,10 +2,11 @@
 import * as THREE from 'three';
 import { fbm2, smoothstep, lerp } from '../../shared/gfx/core.js';
 import { createCourse, createTerrain, createGrass, createForest, createWater, createPath, scatter } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, own, makePage, addAmbient, lightShaft, addFire } from './world.js?v=36';
-import { Batch, trs, block, turned, column, arch, addBrazier } from './build.js?v=35';
-import { makeGoblin, makeGardener, GoblinAI } from './actors.js?v=35';
-import { highlands } from './ch-shire.js?v=36';
+import { ChapterWorld, own, makePage, addAmbient, lightShaft, addFire } from './world.js?v=41';
+import { Batch, trs, block, turned, column, arch, addBrazier } from './build.js?v=41';
+import { makeGoblin, makeGardener, makeElf, makeDwarf, GoblinAI } from './actors.js?v=41';
+import { addAlly } from './ally.js?v=41';
+import { highlands } from './ch-shire.js?v=41';
 
 /** Casco aberto com quilha, borda dourada e dois bancos. Proa em +Z, água em Y=0. */
 function skiff() {
@@ -128,7 +129,7 @@ function waves(world) {
         const hero = makeGoblin(i + wave * 2, big ? 2 : world.q.npc, big);
         world.pending.push(hero.equip({ handR: big ? 'hammer' : 'axe' }));
         world.disposers.push(() => hero.dispose());
-        const g = new GoblinAI(hero, x, z, { big, hp: big ? 6 : 2, speed: big ? 2.9 : 3.35, heightAt: world.heightAt });
+        const g = new GoblinAI(hero, x, z, { big, hp: big ? 4 : 2, speed: big ? 2.4 : 2.9, heightAt: world.heightAt });
         g.aggro = 60;
         g.yaw = g.group.rotation.y = Math.PI;
         g.group.visible = wave === 0;
@@ -192,7 +193,7 @@ export function buildAmbush(ctx) {
     const { stage, tier } = ctx;
     world.bounds = { minX: -13, maxX: 13, minZ: -21, maxZ: 24.25 };
     world.spawn = { x: 0, z: -18, yaw: 0 };
-    world.overview.set(-10, 9, -16);
+    world.overview.set(0, 5.2, -36);
     world.overviewLook.set(0, 0.9, 9);
     world.gear = { drawn: true };
     const river = createCourse([[-94, 34], [-38, 38], [0, 37], [50, 36], [94, 39]], { width: 32 });
@@ -266,10 +267,13 @@ export function buildAmbush(ctx) {
     pier(world, batch, water);
     world.group.add(own(batch.build({ name: 'Margem' })));
     waves(world);
+    addAlly(world, makeElf(2, world.q.npc), -1);
+    addAlly(world, makeDwarf(world.q.npc), 1);
     addAmbient(world, {
         count: 85, life: 6, spread: new THREE.Vector3(20, 6, 20), velocity: new THREE.Vector3(2.3, -0.7, 0.7),
         velocitySpread: new THREE.Vector3(0.9, 0.55, 0.7), turbulence: 1.2, size: [0.1, 0.08], color: 0xe29c38, opacity: 0.93
     }, { y: 4 });
+    world.route = [[0, -17], [-4, -8], [4, 0], [-4, 7], [0, 14], [0, 22]];
     makePage(world, -9, 13, 'ambush-page');
     return world;
 }

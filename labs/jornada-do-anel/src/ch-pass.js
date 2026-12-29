@@ -3,8 +3,8 @@
 import * as THREE from 'three';
 import { fbm2, ridged2, seeded, smoothstep } from '../../shared/gfx/core.js';
 import { createTerrain } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, own, makePage, addAmbient, addFire, lightShaft } from './world.js?v=36';
-import { Batch, trs, turned, mat, addBrazier } from './build.js?v=35';
+import { ChapterWorld, own, makePage, addAmbient, addFire, lightShaft } from './world.js?v=41';
+import { Batch, trs, turned, mat, addBrazier } from './build.js?v=41';
 
 const SLOPE = 0.115;
 const bends = [15, 34, 54, 73];
@@ -72,9 +72,9 @@ function rockfall(world) {
         flash.intensity = 175 * Math.exp(-time * 5);
         warning.uniforms.time.value = time;
         for (const { mesh, r, offset, delay } of rocks) {
-            // Aos 0,77 s começam a rolar. O centro da trilha é atingido em
-            // 1,72–1,96 s. A corrida cobre os 11 m em ~1,64 s, o trote não.
-            const t = time - 0.77 - delay;
+            // Aos 1,5 s começam a rolar. O centro da trilha é atingido em
+            // 2,45–2,69 s. O trote cobre os 11 m em ~2,5 s, a corrida sobra.
+            const t = time - 1.5 - delay;
             let x = 11.4 - 12 * t;
             // Aceleração na encosta, depois de sair da área percorrível.
             x -= 0.8 * Math.max(0, -7 - x) ** 2;
@@ -89,7 +89,7 @@ function rockfall(world) {
             }
         }
         // Uma queda termina antes de um corredor alcançar o aviso seguinte.
-        if (time >= 2.8) {
+        if (time >= 3.55) {
             strip.visible = false;
             flash.intensity = 0;
             time = 0;
@@ -97,6 +97,45 @@ function rockfall(world) {
         }
         return event;
     };
+}
+
+/**
+ * Gelo entre as avalanches: quem pisa desliza 45 % mais rápido. As setas
+ * claras correm no sentido da subida.
+ */
+const ICE = [[21, 28], [40, 48], [60, 67]];
+function iceRuns(world) {
+    const material = new THREE.ShaderMaterial({
+        uniforms: { time: { value: 0 } }, transparent: true, depthWrite: false,
+        vertexShader: `
+            varying vec2 v;
+            void main() {
+                v = uv;
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0);
+            }`,
+        fragmentShader: `
+            varying vec2 v;
+            uniform float time;
+            void main() {
+                float side = abs(v.x - 0.5) * 2.0;
+                float arrow = fract(v.y * 4.0 + side * 0.45 - time * 1.1);
+                float mark = smoothstep(0.7, 0.78, arrow) * (1.0 - smoothstep(0.9, 0.98, arrow)) * (1.0 - smoothstep(0.55, 0.7, side));
+                float fade = (1.0 - smoothstep(0.78, 1.0, side)) * smoothstep(0.0, 0.08, v.y) * (1.0 - smoothstep(0.92, 1.0, v.y));
+                gl_FragColor = vec4(mix(vec3(0.16,0.5,0.78), vec3(0.95,1.0,1.0), mark), fade * (0.5 + 0.45 * mark));
+            }`
+    });
+    for (const [a, b] of ICE) {
+        const plane = own(new THREE.Mesh(new THREE.PlaneGeometry(5, (b - a) * Math.hypot(1, SLOPE)), material));
+        // O V da textura aponta para +Z, o sentido da travessia.
+        plane.rotation.set(-Math.PI / 2 - Math.atan(SLOPE), 0, 0);
+        plane.scale.y = -1;
+        plane.position.set(0, SLOPE * (a + b) / 2 + 0.06, (a + b) / 2);
+        world.group.add(plane);
+    }
+    material.side = THREE.DoubleSide;
+    world.disposers.push(() => material.dispose());
+    world.updateFns.push(t => { material.uniforms.time.value = t; });
+    world.pace = (x, z) => Math.abs(x) < 2.4 && ICE.some(([a, b]) => z > a && z < b) ? 1.45 : 1;
 }
 
 export function buildPass(ctx) {
@@ -149,6 +188,7 @@ export function buildPass(ctx) {
         batch.add('cloth', new THREE.PlaneGeometry(0.72, 0.24).translate(-0.36, 1.56, 0), pos, 0xc72e1c);
     }
     rockfall(world);
+    iceRuns(world);
     for (const x of [-2.5, 2.5]) {
         const y = world.ground(x, 86);
         addBrazier(batch, trs(x, y, 86));
@@ -171,6 +211,7 @@ export function buildPass(ctx) {
     world.disposers.push(() => beacon.material.dispose());
     world.goal = 'passage';
     world.goalItem = world.addInteract({ x: 0, z: 86, r: 2, id: world.goal, kind: 'goal', label: 'Descer a montanha', done: false });
+    world.route = [[0, 2], [2.6, 12], [-2, 22], [0, 30], [3, 38], [-1, 46], [-3, 54], [1, 63], [3, 72], [0, 85]];
     makePage(world, 4.3, 42, 'pass-page');
     return world;
 }

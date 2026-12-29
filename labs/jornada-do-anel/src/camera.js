@@ -22,7 +22,7 @@
 
 import * as THREE from 'three';
 import { freeReach } from '../../shared/camera-collision.js';
-import { CAMERA } from './config.js?v=36';
+import { CAMERA } from './config.js?v=41';
 import { clamp, damp } from '../../shared/gfx/core.js';
 
 const TAU = Math.PI * 2;
@@ -73,6 +73,12 @@ export class CameraRig {
             player.camPitch = damp(player.camPitch, 0.39, 3, dt);
             return;
         }
+        // Inimigo gigante: câmera baixa e de frente para o mar, para ele caber no quadro.
+        if (player.lowView != null) {
+            player.camYaw += wrap(Math.PI - player.camYaw) * (1 - Math.exp(-2.2 * dt));
+            player.camPitch = damp(player.camPitch, player.lowView, 3, dt);
+            return;
+        }
         // Plano mais alto nas arenas deixa visível até quem chega por trás.
         if (player.inCombat && !player.sprinting) {
             player.camPitch = damp(player.camPitch, .5, 4, dt);
@@ -101,7 +107,7 @@ export class CameraRig {
         const tx = player.x;
         // Reserve espaço para o martelo acima do orc em telas baixas.
         const lift = world.duel?.active ? clamp(this.camera.aspect * .45, .25, .8) : 0;
-        const ty = player.y + CAMERA.pivotY + lift + (player.guard ? .46 : 0);
+        const ty = player.y + CAMERA.pivotY + lift;
         const tz = player.z;
         if (Math.abs(tx - p.x) + Math.abs(ty - p.y) + Math.abs(tz - p.z) > 4) p.set(tx, ty, tz);
         else {
@@ -125,5 +131,12 @@ export class CameraRig {
         if (cb && POS.y > cb.maxY) POS.y = cb.maxY;
         this.camera.position.copy(POS);
         this.camera.lookAt(p);
+        // Tranco do golpe: até 7 cm, some em ~0,2 s.
+        if (this.kick > 0.002) {
+            this.shakeT = (this.shakeT || 0) + dt;
+            this.camera.position.x += Math.sin(this.shakeT * 71) * this.kick;
+            this.camera.position.y += Math.cos(this.shakeT * 83) * this.kick;
+            this.kick *= Math.exp(-14 * dt);
+        }
     }
 }
