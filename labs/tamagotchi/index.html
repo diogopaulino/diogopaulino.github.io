@@ -31,9 +31,9 @@
   <meta name="twitter:description" content="Cuide de um dinossauro em um chaveiro virtual dos anos 90. Ajuste o relógio, escolha refeições e acompanhe o crescimento pelo visor LCD.">
   <link rel="stylesheet" href="/assets/css/tokens.css">
   <link rel="stylesheet" href="/assets/fonts/nunito/font.css">
-  <link rel="preload" href="assets/dinokun-red.webp" as="image">
+  <link rel="preload" href="assets/dinokun-red.webp?v=2" as="image">
   <link rel="stylesheet" href="/labs/shared.css?v=22">
-  <link rel="stylesheet" href="style.css?v=28">
+  <link rel="stylesheet" href="style.css?v=30">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -115,29 +115,40 @@
           <div class="tama-shell" id="tamaShell" data-color="vermelho" tabindex="-1" role="group" aria-label="RakuRaku Dinokun">
             <canvas class="turn-view" aria-hidden="true" hidden></canvas>
             <div class="front face">
-              <img src="assets/dinokun-red.webp" alt="" class="plastic" decoding="sync" width="1254" height="1254" draggable="false">
+              <img src="assets/dinokun-red.webp?v=2" alt="" class="plastic" decoding="sync" width="1254" height="1254" draggable="false">
               <button class="side-key side-key-left" data-btn="LEFT" type="button" aria-label="Seta esquerda"></button>
               <div class="lcd" id="lcd">
+                <svg class="lcd-print" aria-hidden="true" viewBox="336 573 504 338" preserveAspectRatio="none">
+                  <defs><g id="paw"><ellipse rx="21" ry="15"/><ellipse cx="-18.4" cy="-21.6" rx="5.8" ry="7.2" transform="rotate(-8 -18.4 -21.6)"/><ellipse cy="-26.7" rx="5.8" ry="7.4"/><ellipse cx="17.6" cy="-21.8" rx="5.8" ry="7.2" transform="rotate(8 17.6 -21.8)"/></g></defs>
+                  <path fill="var(--pale)" d="M336 573h504v338h-504Z"/>
+                  <path fill="var(--frame)" fill-rule="evenodd" d="M336 573h504v338h-504ZM418 604v286h341V604Z"/>
+                  <g fill="#c8b098"><use href="#paw" x="389" y="631"/><use href="#paw" x="388" y="745"/><use href="#paw" x="388" y="863"/><use href="#paw" x="806" y="686.5"/><use href="#paw" x="806" y="808"/></g><g fill="#cac787"><use href="#paw" x="367" y="687"/><use href="#paw" x="367" y="806"/><use href="#paw" x="785" y="633"/><use href="#paw" x="785" y="748.5"/><use href="#paw" x="785" y="862.5"/></g>
+                  <path class="printed-eyes" d="M583.8 670C575.9 664.2 568.1 657.2 560 652.5C551.9 647.8 545 643.4 535 641.5C525 639.6 510 639.4 500 641C490 642.6 482.9 645.3 475 651C467.1 656.7 458.8 666.5 452.5 675C446.2 683.5 441 692 437.5 702C434 712 432.5 725.8 431.5 735C430.5 744.2 430.5 747.8 431.5 757C432.5 766.2 434.4 779.9 437.5 790C440.6 800.1 444.2 808.8 450 817.5C455.8 826.2 464.2 836.2 472.5 842.5C480.8 848.8 491.2 853.5 500 855C508.8 856.5 516.7 854.2 525 851.5C533.3 848.8 542.5 844.7 550 839C557.5 833.3 564.3 825.2 570 817.5C575.7 809.8 579.3 801.2 584 793M583.8 670C591.7 663.8 599.4 656.2 607.5 651.5C615.6 646.8 623.3 643.2 632.5 641.5C641.7 639.8 652.5 639.4 662.5 641C672.5 642.6 683.6 645.8 692.5 651C701.4 656.2 709.6 664.3 716 672.5C722.4 680.7 727.2 690.8 731 700C734.8 709.2 737.5 718.8 739 727.5C740.5 736.2 740.5 743.3 740 752.5C739.5 761.7 738.5 772.9 736 782.5C733.5 792.1 730.6 801.1 725 810C719.4 818.9 711.2 828.9 702.5 836C693.8 843.1 682.9 849.5 672.5 852.5C662.1 855.5 649.6 856.1 640 854C630.4 851.9 622.1 845.7 615 840C607.9 834.3 602.7 827.8 597.5 820C592.3 812.2 588.5 802 584 793M490.5 755C491.7 750 491.9 744.2 494 740C496.1 735.8 498.7 732.1 503 729.5C507.3 726.9 514.6 724.4 520 724.5C525.4 724.6 531.9 727.2 535.5 730C539.1 732.8 540.4 737.2 541.5 741C542.6 744.8 541.8 749 542 753M621 753C622.3 748.5 622.7 743.7 625 739.5C627.3 735.3 630.8 730.8 635 728C639.2 725.2 645.1 722.9 650 722.8C654.9 722.7 661 724.8 664.5 727.5C668 730.2 669.8 734.8 671 739C672.2 743.2 671.7 748 672 752.5"/>
+                </svg>
                 <button class="lcd-icons lcd-icons-left" type="button" aria-haspopup="dialog" aria-label="Água, comida, luz, carinho e estado">
-                  <span class="lcd-icon" data-icon="drink"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 6h9l2-5h8v3h-6l-1 2h8l-3 17H5ZM6 10l2 10h8l2-10Z"/><path d="M8 13q2 2 4 0t4 0l-1 6H9Z"/></svg></span>
-                  <span class="lcd-icon" data-icon="food"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M1 10C1 5 5 1 12 1s11 4 11 9ZM7 6v2h2V6Zm4-2v2h2V4Zm4 2v2h2V6Z"/><path d="M2 12h20a2 2 0 0 1 0 4h-5l-3 2-4-2H2a2 2 0 0 1 0-4Zm0 6h7l5 2.5 4-2.5h4q-1 5-6 5H8q-5 0-6-5Z"/></svg></span>
-                  <span class="lcd-icon" data-icon="light"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M10.5 0h3v5L23 12v2h-6a5 5 0 0 1-10 0H1v-2l9.5-7ZM10 14a2 2 0 0 0 4 0Z"/><path d="m4 16 2 2-4 4-2-2Zm16 0 4 4-2 2-4-4Zm-9.5 4h3v4h-3Z"/></svg></span>
-                  <span class="lcd-icon" data-icon="discipline"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M23 1v8l-4 1-4 3-2-2 2-3-9 1 1-3 6-2 5-1Z"/><path fill-rule="evenodd" d="M2 13q2-3 8-3l2 3H8c-7 0-7 8 0 8h3q6 0 5-7l3-2q3 11-8 11H8Q-2 23 2 13Z"/><path d="M5 15h3v3H5Zm6 0h3v3h-3Z"/></svg></span>
-                  <span class="lcd-icon" data-icon="stats"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M8 1h8v2h5v20H3V3h5ZM6 7v13h12V7Z"/><path d="M8 9h8v3H8Zm0 5h8v3H8Z"/></svg></span>
+                  <span class="lcd-icon" data-icon="drink"><svg aria-hidden="true" viewBox="0 0 60 60"><path d="M10 18h37q2 0 2 2v6q0 2-2 2H10q-2 0-2-2v-6q0-2 2-2ZM12 28l4 28h25l4-28M26 18l5-8q1-2 3-2.5l9-3.5 2 5-8 3q-2 .7-3 2l-2.5 4"/></svg></span>
+                  <span class="lcd-icon" data-icon="food"><svg aria-hidden="true" viewBox="0 0 60 60"><path d="M9 27Q9 7 30 7t21 20ZM9 27h42q3 0 3 3t-3 3H9q-3 0-3-3t3-3ZM8 39h44q2.5 0 2.5 3.5T51 46q-3 0-4-2.5-3 3.5-6.5 0-3.5 3.5-7 0-3.5 3.5-7 0-3.5 3.5-7 0-3 3.5-6.5 0Q12 46 9 46q-3.5 0-3.5-3.5T8 39ZM10 46q0 8 7 8h26q7 0 7-8"/><path class="ink" d="M7 33h46v6H7Z"/><path d="M21 14.5h.1M30 13h.1M39 14.5h.1M17 20h.1M26 20h.1M35 20h.1M43 20h.1"/></svg></span>
+                  <span class="lcd-icon" data-icon="light"><svg aria-hidden="true" viewBox="0 0 60 60"><path d="M30 2v9M25 17q0-6 5-6t5 6M25 17h10l17 14H8ZM21 32q0 10 9 10t9-10M26 33q0 4 3 5M13 37l-4 1.5M15 43l-4 3.5M20 47l-2.5 5M27 49l-.5 5M33 49l.5 5M40 47l2.5 5M45 43l4 3.5M47 37l4 1.5"/></svg></span>
+                  <span class="lcd-icon" data-icon="discipline"><svg aria-hidden="true" viewBox="0 0 60 60"><path d="M31 21q-3-2-6-2-13 1-17 11-4 9 2 15 6 6 18 6t18-7q4-6-.5-15M17 21q1-8 7-9 4 2 4 7M26 34q-1-6-5-6t-5 6 5 6 5-6q1-6 5-6t5 6-5 6-5-6M18.5 34q2.5-3 5 0M28.5 34q2.5-3 5 0M31 20q7-8 14-9l8-7M31 20q-3 2-1.5 4t4 .5q-1.5 3 1 4.5t4-1.5q0 3 3 3.5t4-3q4 3 7-1.5l1-5 5-3M25 6q2-3 5-3M28 9.5q1.5-2 4-2M50 34q4 0 5-3M50 39q6 0 8-5"/></svg></span>
+                  <span class="lcd-icon" data-icon="stats"><svg aria-hidden="true" viewBox="0 0 60 60"><path d="M19 13h-5q-4 0-4 4v34q0 4 4 4h32q4 0 4-4V17q0-4-4-4h-5M19 19v-5q0-3 3-3h2q0-6 6-6t6 6h2q3 0 3 3v5ZM18 27h24M18 33.5h24M18 40h24M18 46.5h24"/></svg></span>
                 </button>
 
                 <div class="lcd-center">
-                  <span class="printed-eyes" aria-hidden="true"></span>
                   <canvas id="petCanvas" width="228" height="192" aria-label="Tela LCD do Dino"></canvas>
                 </div>
 
                 <button class="lcd-icons lcd-icons-right" type="button" aria-haspopup="dialog" aria-label="Brincar, estudar, banho, temperatura e remédio">
-                  <span class="lcd-icon" data-icon="play"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 3q-2-4-5-2T1 7l8 11-2 1 2 4 7-4-2-3-2 1Z"/><circle cx="17.5" cy="7.5" r="5" fill="none" stroke="currentColor" stroke-width="2.8"/><path d="M15 3q4 2 4 9" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>
-                  <span class="lcd-icon" data-icon="study"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M0 3q6-2 12 1 6-3 12-1v18q-6-2-12 1-6-3-12-1ZM3 5v12q4 0 7.5 1V6Q7 5 3 5Zm18 0v12q-4 0-7.5 1V6Q17 5 21 5Z"/><path d="M4 8h5v2H4Zm11 0h5v2h-5ZM4 12h5v2H4Zm11 0h5v2h-5Z"/></svg></span>
-                  <span class="lcd-icon" data-icon="bath"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M0 10h24l-2 8q-1 5-6 5H8q-5 0-6-5Zm4 3 1 4q.5 3 3 3h8q2.5 0 3-3l1-4Z"/><circle cx="5" cy="3" r="2.5"/><circle cx="7" cy="8" r="1.5"/><path fill-rule="evenodd" d="M10 10V7a6 6 0 0 1 12 0v3Zm2.5-2h7V7a3.5 3.5 0 0 0-7 0Z"/><path d="M13 6h2v2h-2Zm4 0h2v2h-2Z"/></svg></span>
-                  <span class="lcd-icon" data-icon="ac"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M4 1h16q3 0 3 3v8q0 3-3 3H4q-3 0-3-3V4q0-3 3-3Zm0 4v2h16V5Zm0 4v2h16V9Z"/><path d="M6 17h3q0 5-5 6l-1-2q3-1 3-4Zm6 0h3q0 5-5 6l-1-2q3-1 3-4Zm6 0h3q0 5-5 6l-1-2q3-1 3-4Z"/></svg></span>
-                  <span class="lcd-icon" data-icon="medicine"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M8 1h8v3h4q3 0 3 3v12q0 3-3 3H4q-3 0-3-3V7q0-3 3-3h4ZM4 7v12h16V7Z"/><path d="M10 8h4v3h3v4h-3v3h-4v-3H7v-4h3Z"/></svg></span>
+                  <span class="lcd-icon" data-icon="play"><svg aria-hidden="true" viewBox="0 0 60 60"><path d="M6 16q-1-9 6-10t9 7l9 31q0 2 3 2.5 3 1 2.5 4-1 4-8 4.5-6 .5-6.5-3.5 0-3 2-4.5Z"/><circle cx="41" cy="21" r="10.5"/><path d="M35 12.5q5 8.5 0 17M47 12.5q-5 8.5 0 17M50 7q4 2 5 6M53 3q5 3 6 8"/></svg></span>
+                  <span class="lcd-icon" data-icon="study"><svg aria-hidden="true" viewBox="0 0 60 60"><path d="M30 14Q20 8 8 12q-2 .6-2 3v32q0 2.5 2.5 2Q20 46 30 51q10-5 21.5-2 2.5.5 2.5-2V15q0-2.4-2-3-12-4-22 2ZM30 18v27M12 21q2-2.5 4 0t4 0 4 0M12 29q2-2.5 4 0t4 0 4 0M12 37q2-2.5 4 0t4 0 4 0M36 21q2-2.5 4 0t4 0 4 0M36 29q2-2.5 4 0t4 0 4 0M36 37q2-2.5 4 0t4 0 4 0"/></svg></span>
+                  <span class="lcd-icon" data-icon="bath"><svg aria-hidden="true" viewBox="0 0 60 60"><path d="M1 29h58v7h-4l-3 14q-1 5-6 5H14q-5 0-6-5L5 36H1ZM28 29q-5-8 1-14 4-5 9-6 0-6 5-6 3 2 3 7 8 5 6 19M41 19q-1-4-3.5-4T34 19t3.5 4T41 19q1-4 3.5-4T48 19t-3.5 4T41 19M20 28q1-4 5-3"/><circle cx="11" cy="10" r="5.5"/><circle cx="20" cy="20" r="3"/></svg></span>
+                  <span class="lcd-icon" data-icon="ac"><svg aria-hidden="true" viewBox="0 0 60 60"><path d="M12 7h36q7 0 7 7v18q0 7-7 7H12q-7 0-7-7V14q0-7 7-7ZM21 45q0 6-7 11M32 45q0 6-7 11M43 45q0 6-7 11"/><path d="M13 16h24M13 23h24M13 30h24" stroke-width="3.6"/><circle cx="46" cy="17" r="3"/><circle cx="46" cy="27" r="3"/></svg></span>
+                  <span class="lcd-icon" data-icon="medicine"><svg aria-hidden="true" viewBox="0 0 60 60"><path d="M14 17h32q5 0 5.5 5L54 47q.5 6-5 6H11q-5.5 0-5-6l2.5-25q.5-5 5.5-5ZM21 17v-4q0-5 5-5h8q5 0 5 5v4"/><path class="ink" d="M26 24h8v7h7v8h-7v7h-8v-7h-7v-8h7Z"/></svg></span>
                 </button>
+                <svg class="lcd-glass" aria-hidden="true" viewBox="336 573 504 338" preserveAspectRatio="none">
+                  <defs><filter id="lcdShade" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="6"/></filter><linearGradient id="lcdGlare" x2="1" y2=".72"><stop stop-color="#fff" stop-opacity=".17"/><stop offset=".34" stop-color="#fff" stop-opacity="0"/><stop offset=".72" stop-color="#30453a" stop-opacity="0"/><stop offset="1" stop-color="#30453a" stop-opacity=".1"/></linearGradient></defs>
+                  <path fill="url(#lcdGlare)" d="M336 573h504v338h-504Z"/>
+                  <path filter="url(#lcdShade)" fill="#0c1d24" fill-opacity=".78" fill-rule="evenodd" transform="translate(5 12)" d="M296 533h584v418H296ZM837.5 744.5L838.0 779.6L837.7 806.6L836.9 836.7L836.5 844.5L836.1 852.5L835.7 860.6L835.2 868.9L834.6 877.3L833.7 885.8L831.6 893.8L826.8 900.2L817.7 903.6L806.5 905.0L795.0 905.6L784.0 906.0L773.5 906.2L763.7 906.5L754.4 906.7L745.5 906.9L725.1 907.3L682.8 907.8L648.0 908.1L617.4 908.1L588.5 908.2L559.6 908.1L529.0 908.1L494.2 907.8L451.9 907.3L433.6 907.0L424.9 906.8L415.7 906.6L406.0 906.3L395.7 906.0L384.8 905.7L373.4 905.1L362.0 904.1L352.2 901.2L346.1 895.7L343.7 887.9L342.6 879.5L341.9 871.0L341.4 862.7L341.0 854.5L340.6 846.5L340.2 838.6L339.3 806.6L339.0 779.6L339.5 744.5L340.7 709.7L342.3 683.1L344.5 654.0L345.2 646.4L346.0 638.7L346.8 630.9L347.6 623.0L348.6 615.0L349.8 606.9L352.1 599.3L356.7 593.1L364.7 589.2L374.6 587.1L385.1 585.8L395.2 584.8L404.9 584.0L414.2 583.3L423.0 582.7L431.5 582.1L451.2 580.9L492.9 579.0L527.9 577.9L559.0 577.4L588.5 577.3L618.0 577.4L649.1 577.9L684.1 579.0L725.8 580.9L743.5 582.0L751.8 582.5L760.6 583.2L769.7 583.8L779.3 584.6L789.4 585.5L799.8 586.7L810.0 588.5L818.5 591.9L824.1 597.5L826.7 605.0L828.1 613.0L829.2 621.0L830.0 629.0L830.8 636.8L831.6 644.5L832.3 652.1L834.7 683.1L836.3 709.7Z"/>
+                </svg>
               </div>
               <button class="side-key side-key-right" data-btn="RIGHT" type="button" aria-label="Seta direita"></button>
               <button class="bottom-key" data-btn="ESC" type="button" aria-label="Esc"></button>
@@ -145,7 +156,7 @@
               <button class="bottom-key" data-btn="CLOCK" type="button" aria-label="Clock"></button>
             </div>
             <div class="back face" inert>
-              <img src="assets/dinokun-back.webp" class="plastic" alt="" decoding="sync" width="1254" height="1254" draggable="false" fetchpriority="low">
+              <img src="assets/dinokun-back.webp?v=2" class="plastic" alt="" decoding="sync" width="1254" height="1254" draggable="false" fetchpriority="low">
               <button id="resetButton" type="button" aria-label="Reset do aparelho" aria-haspopup="dialog"></button>
             </div>
           </div>
@@ -197,18 +208,18 @@
       <form method="dialog"><button class="close" aria-label="Fechar manual">×</button></form>
       <div class="edition">DB-01 &nbsp; / &nbsp; Manual de bolso</div>
       <h2 id="manualTitle">Como cuidar do Dino</h2>
-      <p>Toque em <b>Chocar agora</b> para usar a hora local ou aperte ENTER para escolher a hora do brinquedo.</p>
+      <p>Toque em <b>Chocar agora</b> para usar a hora local ou aperte ENTER para escolher a hora do brinquedo. Com o relógio andando, CLOCK faz o ovo aparecer.</p>
       <details id="timeline">
         <summary>Rotina do Dino</summary>
         <p id="today"></p>
         <dl>
           <div><dt>9h</dt><dd>O Dino acorda e a luz acende. Com pratos e copos cheios, ganha 1 kg antes da evolução.</dd></div>
           <div><dt>10h às 20h</dt><dd>A cada hora cheia, ganha 1 kg se estiver cheio. Depois consome dois pratos e dois copos no nível 1 e um de cada nos demais. O humor cai às 10h, 12h e 14h.</dd></div>
-          <div><dt>21h às 9h</dt><dd>Apague a luz. O sono pausa a fome, a sede e o prazo do remédio. Ao acordar, a contagem continua.</dd></div>
+          <div><dt>21h às 9h</dt><dd>Abra a lâmpada e escolha OFF. O sono pausa a fome, a sede e o prazo do remédio. Ao acordar, a contagem continua.</dd></div>
         </dl>
         <p><b>Quando cuidar</b></p>
         <p>Após 2 horas acordado sem comida ou água, ele adoece. Sem remédio por mais 2 horas acordado, ele morre. Esses prazos são estimativas. O remédio zera comida, água, humor e estudo.</p>
-        <p>Mantenha a temperatura perto de 25 °C e dê banho quando aparecer sujeira. Calor, frio, sujeira e luz acesa à noite aumentam o risco de doença.</p>
+        <p>Mantenha a temperatura perto de 25 °C com ON e OFF no ar-condicionado e dê banho quando aparecer sujeira. Calor, frio, sujeira e luz acesa à noite aumentam o risco de doença.</p>
         <p>Cada vitória do Dino melhora o humor. Empates dão um ponto a você. Depois de três partidas de cinco rodadas seguidas, a nota cai um nível. Estudo e carinho recuperam a nota até A+.</p>
       </details>
       <details id="meals">
@@ -243,10 +254,10 @@
         <p>Os níveis começam nos dias 1, 2, 3, 5, 7 e 9 do visor. Se faltar peso, a evolução espera. Depois de dois dias como adulto, o Dino vira anjo ou vampiro por um dia. Após a despedida, você pode chocar outro ovo.</p>
       </details>
       <dl>
-        <div><dt>◀ &nbsp; ▶</dt><dd>Percorra os cinco símbolos de cada lado. Toque na coluna para ver a lista.</dd></div>
-        <div><dt>ENTER</dt><dd>Confirme uma escolha. Ao acertar o relógio, segure ◀ para avançar e use ▶ para alternar entre horas e minutos.</dd></div>
-        <div><dt>ESC</dt><dd>Cancele a escolha e volte ao Dino.</dd></div>
-        <div><dt>CLOCK</dt><dd>Veja a hora. No teclado, pressione C.</dd></div>
+        <div><dt>◀ &nbsp; ▶</dt><dd>Percorra os cinco símbolos de cada lado. Toque na coluna para ver a lista. Na luz e no ar, ◀ marca ON, ▶ marca OFF e ENTER confirma.</dd></div>
+        <div><dt>ENTER</dt><dd>Confirme uma escolha. Ao acertar o relógio, segure ◀ para avançar, use ▶ para alternar entre horas e minutos e ENTER para terminar.</dd></div>
+        <div><dt>ESC</dt><dd>Cancele a escolha e volte ao Dino. Durante uma animação, pule para o fim.</dd></div>
+        <div><dt>CLOCK</dt><dd>Faça o ovo aparecer no começo da partida. Depois, veja a hora. No teclado, pressione C.</dd></div>
         <div><dt>ESC + ENTER</dt><dd>Segure juntos para reajustar o relógio.</dd></div>
         <div><dt>◀ + ▶</dt><dd>Segure por três segundos para alternar o som.</dd></div>
       </dl>
@@ -275,7 +286,7 @@
   </div>
 
   <script src="/labs/shared.js?v=22" defer></script>
-  <script type="module" src="script.js?v=23"></script>
+  <script type="module" src="script.js?v=25"></script>
 </body>
 
 </html>

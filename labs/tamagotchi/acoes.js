@@ -1,327 +1,374 @@
-// Desenhos próprios para os 19 × 16 segmentos. O cardápio ocupa a tela
-// inteira. A orientação do prato não depende do sentido da caminhada.
-// Fotos das ações: https://yuba-tarian.hatenablog.com/entry/2024/06/26/ラクラクダイノくんを育てたい！
-export const dishes = {
-  burger: [
-    '.....#######.....',
-    '...##.......##...',
-    '..#...#...#...#..',
-    '.#..#...#....#.#.',
-    '.#.............#.',
-    '..#############..',
-    '.#..##.#..##...#.',
-    '#.##..#.##..###.#',
-    '.###############.',
-    '.#.............#.',
-    '..#...........#..',
-    '...###########...'
-  ],
-  chicken: [
-    '...#####.......',
-    '..#.....##.....',
-    '.#..##....#....',
-    '#..#.......#...',
-    '#.#........#...',
-    '#..........#...',
-    '#.........#....',
-    '.#........#..#.',
-    '..##.....#.##.#',
-    '....#####.#...#',
-    '..........#..#.',
-    '...........##..'
-  ],
-  apple: [
-    '......#..####.',
-    '.......##..#..',
-    '.......####...',
-    '..#####..###..',
-    '.#.....##...#.',
-    '#...##.......#',
-    '#..#.........#',
-    '#.#..........#',
-    '#............#',
-    '.#..........#.',
-    '.#..........#.',
-    '..#........#..',
-    '...###..###...',
-    '......##......'
-  ],
-  carrot: [
-    '..........##..#',
-    '........#.#..#.',
-    '.........##.#.#',
-    '......###.##.#.',
-    '.....#...#.##.#',
-    '....#.##..#..#.',
-    '...#.......#...',
-    '...###....#....',
-    '..#.....##.....',
-    '..#.##.#.......',
-    '.#...##........',
-    '.#.##..........',
-    '#.#............',
-    '##.............'
-  ],
-  icecream: [
-    '.....###.....',
-    '....#...#....',
-    '...#.....#...',
-    '...#..###....',
-    '..#.##....#..',
-    '.#.......#.#.',
-    '#...#####...#',
-    '#############',
-    '.#..#...#..#.',
-    '..#..#.#..#..',
-    '...#..#..#...',
-    '....##.##....',
-    '.....#.#.....',
-    '......#......'
-  ],
-  noodles: [
-    '......##########',
-    '.....#.#........',
-    '.....###########',
-    '.....#.#.#......',
-    '......#.#.#.....',
-    '.....#.#.#......',
-    '...##.#.#.###...',
-    '.##..#.#.#...##.',
-    '################',
-    '.#............#.',
-    '..##........##..',
-    '....########....',
-    '.....#....#.....',
-    '.....######.....'
-  ]
-};
+import * as art from './telas.js?v=1';
 
-const palm = ['..###..', '.#...##', '#.##...', '#...###', '.#.#...', '..#####'];
-const syringe = ['.#####.', '...#...', '...#...', '#######', '.#...#.', '.###.#.', '.#...#.', '.#####.', '..###..', '..#....', '.#.....'];
-const shower = ['#######..', '......#..', '....#####', '...######'];
-const cap = ['....#####....', '..##.....##..', '##.........##', '..#########.#', '..#.......#.#'];
-const book = [
-  '.#####...#####.',
-  '#.....#.#.....#',
-  '#..##..#..##..#',
-  '#......#......#',
-  '#.###..#..###.#',
-  '#......#......#',
-  '.######.######.',
-  '.......#.......'
-];
-const zzz = ['#####', '...#.', '..#..', '.#...', '#####'];
-const angry = ['.#.#.', '##.##', '.....', '##.##', '.#.#.'];
-const faces = {
-  smile: ['#..#', '.##.'], frown: ['.##.', '#..#'],
-  bite: ['.##.', '####', '.##.'], chew: ['###'], gasp: ['###', '###']
-};
+// O brinquedo troca de quadro uma vez por segundo. Quadros medidos nos vídeos
+// de https://store.steampowered.com/app/4152370/Remagotchi/
+export const BEAT = 1000;
+const GRID_W = 19;
+const GRID_H = 16;
 
-// Compor primeiro em memória deixa o livro e as mãos cobrirem o corpo sem
+// Compor primeiro em memória deixa a mão e a seringa cobrirem o corpo sem
 // acender um ponto duas vezes. Um ponto aqui é sempre uma célula do LCD.
 export function createScenes(dot) {
-  const cells = new Uint8Array(19 * 16);
+  const cells = new Uint8Array(GRID_W * GRID_H);
   function point(x, y, on = true) {
-    if (x >= 0 && x < 19 && y >= 0 && y < 16) cells[y * 19 + x] = Number(on);
+    if (x >= 0 && x < GRID_W && y >= 0 && y < GRID_H) cells[y * GRID_W + x] = Number(on);
+  }
+  function points(list, dx = 0, dy = 0) {
+    for (const [x, y] of list) point(x + dx, y + dy);
   }
   function stamp(lines, x, y, opaque = false) {
     lines.forEach((line, row) => {
       for (let i = 0; i < line.length; i++) {
-        if (line[i] === '#') point(x + i, y + row);
+        if (line[i] === '#' || line[i] === 'o') point(x + i, y + row);
         else if (opaque) point(x + i, y + row, false);
       }
     });
   }
+  function put(image, dx = 0, dy = 0, opaque = false) {
+    stamp(image.rows, image.x + dx, image.y + dy, opaque);
+  }
   function show() {
     for (let i = 0; i < cells.length; i++) {
-      if (cells[i]) dot(i % 19, Math.floor(i / 19));
+      if (cells[i]) dot(i % GRID_W, Math.floor(i / GRID_W));
     }
     cells.fill(0);
   }
 
-  // Localizar os olhos na própria matriz mantém as feições no focinho em
-  // todas as espécies. A cauda sempre conserva a orientação da cartela.
-  function pose(sprite, x, bottom, eyes, mouth, dirty = false) {
-    // O filhote ergue o rosto para abrir a boca, sem esticar seus pixels.
-    if (sprite.length === 7 && (mouth && mouth !== 'chew' || eyes === 'cross')) {
-      sprite = [...sprite.slice(0, 5), '#......#', '#......#', ...sprite.slice(5)];
-    }
-    const top = bottom - sprite.length;
-    const eyeRow = sprite.findIndex(row => row.includes('o'));
-    const y = top + eyeRow;
-    const left = x + sprite[eyeRow].indexOf('o');
-    const right = x + sprite[eyeRow].lastIndexOf('o');
+  // Um dino abaixado perde uma linha do corpo e mantém os pés no lugar.
+  function dip(sprite) {
+    const eyes = sprite.findIndex(row => row.includes('o'));
+    return sprite.filter((row, i) => i !== eyes + 1);
+  }
+
+  // Chão do recém-nascido, dos redondos e dos que já têm patas.
+  const floor = stage => stage === 0 ? 13 : stage < 3 ? 15 : 16;
+  const middle = sprite => Math.floor((GRID_W - sprite[0].length) / 2);
+
+  // Dois quadros por fase: baixo e alto.
+  function gait({ stage, branch, sprite }) {
+    if (stage === 0) return [art.baby.low, sprite];
+    if (stage === 1) return [art.child.low, sprite];
+    if (stage === 2) return [art.youth.low, sprite];
+    const known = art.strides[branch]?.[stage - 2];
+    if (!known) return [dip(sprite), sprite];
+    return known.map(step => step || sprite);
+  }
+
+  function crest({ stage, branch }, x, y) {
+    if (stage === 2) points(art.crests[branch], x, y);
+  }
+
+  // A cabeça suja apaga os contornos e deixa só os olhos claros. Quem já tem
+  // patas escurece da cabeça ao pescoço.
+  function smear(sprite, x, y, whole) {
+    const eyes = sprite.findIndex(row => row.includes('o'));
     sprite.forEach((row, j) => {
-      const start = row.indexOf('#'), end = row.lastIndexOf('#');
-      for (let i = 0; i < row.length; i++) {
-        if (row[i] === '#' || (dirty && i > start && i < end)) point(i + x, top + j);
+      const below = j - eyes;
+      const start = row.indexOf('#');
+      let end = row.lastIndexOf('#');
+      if (!whole) {
+        if (below > 4) return;
+        if (below > 2) end = [...row].findIndex((mark, i) => mark === '#' && i > start + 3) - 2 * (below - 2);
       }
+      for (let i = start; i <= end; i++) point(x + i, y + j, row[i] !== 'o');
     });
-    for (const eye of [left, right]) {
-      if (eyes === 'cross') {
-        stamp(['#.#', '.#.', '#.#'], eye - 1, y - 1);
+  }
+
+  function body(pet, high, dx = 0, dirty = false) {
+    const sprite = gait(pet)[Number(high)];
+    const x = middle(sprite) + dx;
+    const y = floor(pet.stage) - sprite.length;
+    stamp(sprite, x, y);
+    if (!high) crest(pet, x + 1, y);
+    if (dirty) smear(sprite, x, y, pet.stage < 3);
+  }
+
+  // Rosto dos níveis 4 a 6. As fotos cobrem o tiranossauro bravo. Os demais
+  // seguem os traços vistos nos níveis menores.
+  const mouths = {
+    laugh: ['#####', '.###.'], shout: ['.###.', '#####', '#####'], flat: ['###'], smile: ['#...#', '.###.']
+  };
+  function face(sprite, x, y, eyes, mouth) {
+    const line = sprite.findIndex(row => row.includes('o'));
+    const left = sprite[line].indexOf('o');
+    const right = sprite[line].lastIndexOf('o');
+    stamp(sprite, x, y);
+    if (eyes === 'dash') {
+      point(x + left - 1, y + line);
+      point(x + right + 1, y + line);
+    } else if (eyes === 'cross') {
+      for (const eye of [left, right]) points([[-1, 0], [1, 0], [0, -1], [0, 1]], x + eye, y + line);
+    }
+    if (!mouth) return;
+    const shape = mouths[mouth];
+    stamp(shape, x + Math.round((left + right + 1 - shape[0].length) / 2), y + line + 2);
+  }
+  function grown(pet, eyes, mouth, dx = 0) {
+    const sprite = pet.sprite;
+    face(sprite, middle(sprite) + dx, GRID_H - sprite.length, eyes, mouth);
+  }
+
+  const shapes = [art.baby, art.child, art.youth];
+  // Altura e coluna em que a marca da espécie encosta no corpo do nível 3.
+  const crestAt = { joy: [1, 2], sulk: [1, 5], hot: [0, 2], cold: [3, 4] };
+  function mood(pet, name) {
+    const { stage } = pet;
+    if (stage > 2) {
+      const looks = { joy: ['open', 'laugh'], sulk: ['dash', 'flat'], hot: ['dash', 'shout'], cold: ['dash', 'flat'] };
+      if (name === 'hot' && stage === 5 && pet.branch === 'meat') return put(art.roar);
+      grown(pet, ...looks[name]);
+      if (name === 'joy') points([[13, 0], [14, 1], [17, 1], [16, 2], [18, 5], [17, 5]]);
+      if (name === 'cold') points([[14, 1], [15, 2], [16, 1], [17, 2]]);
+    } else if (name === 'sulk' && !stage) {
+      stamp(art.baby.sulk, 5, 6);
+    } else {
+      put(shapes[stage][name]);
+      if (stage === 2) crest(pet, ...crestAt[name]);
+    }
+    if (name === 'cold' && !stage) points([[3, 6], [2, 7], [15, 6], [16, 7]]);
+    if (name === 'sulk') points(stage ? art.marks.cloud : art.marks.cloudSmall);
+    if (name === 'hot') put(art.marks.anger);
+  }
+
+  const chevron = [[0, 0], [1, 1], [0, 2]];
+  function ill(pet, step) {
+    const { stage } = pet;
+    if (stage > 2) {
+      grown(pet, step ? 'cross' : 'dash');
+      for (const dx of [14, 17]) {
+        for (const [x, y] of chevron) point(dx + (step ? 1 - x : x), y);
+      }
+      return;
+    }
+    const small = stage === 0;
+    // O filhote se ergue uma linha quando os olhos viram cruz.
+    const [left, top] = small ? [4, 10 - step] : [3, 9];
+    stamp(small ? (step ? art.sick.smallHigh : art.sick.small) : art.sick.large, left, top);
+    const line = small ? 13 - step : 12;
+    if (stage === 2) {
+      crest(pet, left, top);
+      point(14, 13, false);
+      point(14, 14, false);
+      points([[15, 13], [16, 14], [14, 15], [15, 15]]);
+    }
+    for (const eye of small ? [7, 9] : [6, 11]) {
+      if (step) points([[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]], eye, line);
+    }
+    if (!step) {
+      const dashes = small ? [6, 7, 9, 10] : [5, 6, 7, 10, 11, 12];
+      for (const x of dashes) point(x, line);
+    }
+    const y = small ? 5 - 2 * step : 4;
+    for (const dx of small ? [6, 10] : [5, 10]) {
+      for (const [x, row] of chevron) point(dx + (step ? 1 - x : x), y + row);
+    }
+  }
+
+  // O Z sai de perto da cabeça e sobe para o canto.
+  function snore({ stage }, step) {
+    if (stage > 2) return stamp(art.marks.zee, step ? 15 : 14, step ? 0 : 1);
+    if (stage || !step) return stamp(art.marks.zee, stage && !step ? 13 : 11, 3);
+    stamp(art.marks.zee, 14, 1);
+    points([[12, 7], [11, 8]]);
+  }
+  const resting = ({ stage }, step) => (stage ? art.child : art.baby)[step ? 'sleepB' : 'sleepA'];
+
+  function asleep(pet, step) {
+    if (pet.stage > 2) {
+      const sprite = step ? dip(pet.sprite) : pet.sprite;
+      face(sprite, 0, GRID_H - sprite.length, 'dash');
+    } else {
+      const pose = resting(pet, step);
+      put(pose);
+      crest(pet, step ? 0 : 1, pose.y);
+    }
+    snore(pet, step);
+  }
+
+  // Com a luz apagada só os olhos, o focinho e o Z ficam claros.
+  function dark(pet, step) {
+    if (pet.stage > 2) {
+      const sprite = step ? dip(pet.sprite) : pet.sprite;
+      const line = sprite.findIndex(row => row.includes('o'));
+      const left = sprite[line].indexOf('o');
+      const right = sprite[line].lastIndexOf('o');
+      for (const eye of [left - 1, left, right, right + 1]) point(eye, GRID_H - sprite.length + line);
+    } else {
+      const { x, y, rows } = resting(pet, step);
+      rows.forEach((row, j) => {
+        for (let i = row.indexOf('#') + 1; i < row.lastIndexOf('#'); i++) {
+          if (j && j < rows.length - 1 && row[i] === '#' && row[0] === '#') point(x + i, y + j);
+        }
+      });
+    }
+    snore(pet, step);
+    show();
+  }
+
+  function idle(pet, beat) {
+    // Cinco tempos. Abaixa, pula para um lado, abaixa, pula para o outro.
+    const step = beat % 5;
+    const wide = pet.sprite[0].length > 17;
+    body(pet, step % 2 || step === 4, [0, wide ? 0 : -1, 0, 1, 0][step]);
+    show();
+  }
+
+  function condition(pet, status, beat) {
+    const step = beat % 2;
+    if (status === 'sleep') asleep(pet, step);
+    else if (status === 'sick') ill(pet, step);
+    else if (step) body(pet, true);
+    else if (status === 'dirty') body(pet, pet.stage === 0 || pet.stage > 2, 0, true);
+    else mood(pet, status);
+    show();
+  }
+
+  function farewell(kind, beat) {
+    stamp(kind === 'vampire' && beat % 2 ? art.vampireDown : art.endings[kind], 0, 0);
+    show();
+  }
+
+  const frame = (ms, draw) => [ms, () => { draw(); show(); }];
+  const react = (pet, name) => [0, 1, 0, 1].map(on => frame(BEAT, () => on ? mood(pet, name) : body(pet, true)));
+
+  function drink(pet) {
+    const bubbles = [[], [[7, 2], [3, 3]], [[7, 2], [3, 3]], [[1, 1], [7, 1]], [[1, 1], [7, 1]], [[0, 0], [7, 0]], [[0, 0], [7, 0]]];
+    return bubbles.map((air, i) => frame(i ? BEAT : BEAT / 2, () => {
+      const gulp = i % 2;
+      if (pet.stage === 0) {
+        stamp(gulp ? art.baby.gulp : art.baby.sip, 10, gulp ? 1 : 2);
       } else {
-        point(eye, y, !dirty);
-        if (eyes === 'closed') point(eye + (eye === left ? -1 : 1), y, !dirty);
-        if (eyes === 'joy') {
-          point(eye - 1, y + 1);
-          point(eye + 1, y + 1);
+        const sprite = gait(pet)[gulp];
+        stamp(sprite, 10, gulp ? 1 : 12 - Math.min(12, sprite.length));
+        if (gulp) {
+          const line = sprite.findIndex(row => row.includes('o'));
+          point(10 + sprite[line].indexOf('o') + 1, line + 3);
         }
       }
-    }
-    if (mouth) {
-      const shape = faces[mouth];
-      const row = Math.min(y + 2, bottom - shape.length - 1);
-      stamp(shape, Math.round((left + right - shape[0].length + 1) / 2), row);
-    }
-    return { right, y };
-  }
-  function center(image) {
-    stamp(image, Math.floor((19 - image[0].length) / 2), Math.floor((16 - image.length) / 2));
+      put(art.cup, 0, 0, true);
+      for (let y = 9 + i; y < 15; y++) for (let x = 2; x < 7; x++) if (y < 14 || (x > 2 && x < 6)) point(x, y);
+      put(art.straw);
+      points(air);
+    }));
   }
 
-  // A mordida avança pela direita. A tela apaga por um quadro antes da
-  // reação. Na massa, os fios sobem da tigela para os hashis.
-  // https://www.youtube.com/watch?v=AVIj7ptJVk0&t=431s
-  function meal(sprite, food, phase) {
-    const x = Math.floor((19 - sprite[0].length) / 2);
-    if (phase > 5) {
-      const open = phase === 7;
-      const { y } = pose(sprite, x, open ? 16 : 15, open ? 'joy' : 'open', open ? 'bite' : 'chew');
-      if (open) {
-        for (const side of [-1, 1]) {
-          const dx = Math.min(8, 10 - x);
-          const dy = x < 2 ? 2 : y;
-          point(9 + side * dx, dy - 1);
-          point(9 + side * (dx + 1), dy - 2);
-          point(9 + side * (dx + 1), dy + 1);
-        }
-      }
-      return;
-    }
-    if (phase === 5) return;
-    const image = dishes[food];
-    const eaten = phase;
-    if (food === 'icecream') {
-      const start = eaten * 2;
-      if (start < 7) stamp(image.slice(start, 7), 3, 1 + start);
-      stamp(image.slice(7), 3, 8);
-      if (eaten) {
-        point(2, start);
-        point(16, start - 1);
-      }
-      return;
-    }
-    if (food === 'noodles') {
-      stamp(image.slice(0, 3), 1, 1 - Math.min(1, eaten));
-      const first = 6 + eaten;
-      for (let i = 0; i < 3; i++) {
-        for (let y = 4; y <= 8 - eaten; y++) point(first + i * 2 + (y + phase) % 2, y);
-      }
-      stamp(image.slice(6), 1, 7);
-      return;
-    }
-    center(image);
-    if (!eaten) return;
-    const tip = 18 - eaten * 4;
-    for (let y = 0; y < 16; y++) {
-      const edge = tip + [1, 0, -1, 0][(y + eaten) % 4];
-      for (let x = edge; x < 19; x++) point(x, y, false);
-    }
-    point(tip + 2, 4 - eaten % 2);
-    point(tip + 4, 6);
-    point(tip + 1, 9);
+  function eat(pet, { food }) {
+    const [dish, first, second] = art.dishes[food.id];
+    const plate = image => frame(BEAT, () => image && put(image));
+    return [first, second, null, dish, first, second, null].map(plate).concat(react(pet, 'joy'));
   }
 
-  function activity(sprite, type, phase, data) {
-    const width = sprite[0].length;
-    const x = Math.floor((19 - width) / 2);
-    const step = phase % 2;
-    const end = phase === 7;
-    if (type === 'eat') {
-      meal(sprite, data.food.id, phase);
-    } else if (type === 'drink') {
-      // A cauda fica atrás do copo. O adulto olha para a direita para
-      // manter o focinho no alto mesmo quando ocupa as 19 colunas.
-      const drinking = width > 12 ? sprite.map(row => [...row].reverse().join('')) : sprite;
-      const { y, right } = pose(drinking, 19 - width, sprite.length, step ? 'closed' : 'open', 'chew');
-      const straw = right - 2;
-      for (let i = 0; i <= straw - 5; i++) point(straw - i, y + 2 + Math.round(i * (7 - y) / (straw - 5)));
-      stamp(['#.......#', '#.......#', '#.......#', '#.......#', '#.......#', '#.......#', '.#######.'], 0, 9, true);
-      for (let row = 0; row < 5 - Math.floor(phase / 2); row++) stamp(['#######'], 1, 14 - row);
-      stamp(['#', '#', '#'], 5, 9);
-      point(2, 7 - step);
-      point(4, 5 - step);
-    } else if (type === 'refuse') {
-      // Seco e curto, só vira o rosto para os dois lados.
-      const n = Math.floor(phase / 2) % 2;
-      pose(sprite, x ? x + (n ? -1 : 1) : 0, 16, n ? 'closed' : 'open', 'frown');
-    } else if (type === 'study') {
-      pose(sprite, x, 16, 'open');
-      stamp(['.#.........#.', '#..##...##..#', '#...........#', step ? '#....###....#' : '#.....#.....#'], 3, 4, true);
-      stamp(cap, 3, 0, true);
-      stamp(book, 2, 8, true);
-      if (step) stamp(['.#.', '#.#', '#.#', '#.#', '.#.'], 8, 7, true);
-    } else if (type === 'pet') {
-      const face = pose(sprite, Math.min(2, x), 15, step ? 'joy' : 'closed', 'smile');
-      const handX = Math.min(12, face.right + 2 + (step ? 0 : 2));
-      stamp(palm, handX, Math.max(2, face.y - 5 + 3 * step), true);
-      for (let i = handX + palm[0].length; i < 19; i++) {
-        point(i, face.y - 4 + 3 * step);
-        point(i, face.y + 3 * step);
+  function bathe(pet, { dirty }) {
+    const scene = (black, step) => frame(BEAT, () => {
+      if (pet.stage > 2) {
+        const sprite = pet.sprite;
+        const y = GRID_H - sprite.length;
+        face(sprite, 9, y, 'open', black ? null : 'smile');
+        if (black) smear(sprite, 9, y, false);
+      } else if (black) {
+        put(art.dirtyBath);
+      } else if (pet.stage) {
+        put(art.cleanBath);
+      } else {
+        stamp(art.baby.gulp, 10, 9);
       }
-    } else if (type === 'bath') {
-      pose(sprite, x, 16, 'closed', phase > 4 ? 'smile' : null, phase < 2);
-      stamp(shower, 0, 0, true);
-      for (let i = 0; i < 5; i++) {
-        const y = (phase * 2 + i * 3) % 9;
-        const dx = i * 4 + 1;
-        if (y < 5 || dx < x || dx >= x + width) point(dx, 4 + y);
+      stamp(art.shower.rows, 0, 1);
+      points(art.splashes[step]);
+    });
+    return [scene(dirty, 0), scene(dirty, 1), scene(dirty, 0), scene(false, 1), scene(false, 0), scene(false, 1)]
+      .concat(react(pet, 'joy'));
+  }
+
+  function caress(pet) {
+    const touch = near => frame(BEAT, () => {
+      if (!near) {
+        const sprite = pet.sprite;
+        stamp(sprite, pet.stage ? 0 : 1, 15 - Math.min(15, sprite.length));
+      } else if (pet.stage === 0) {
+        stamp(art.baby.sip, 1, 9);
+        points([[4, 13], [5, 13]]);
+      } else if (pet.stage < 3) {
+        put(art.youth.pet);
+        if (pet.stage === 2) crest(pet, 0, 4);
+      } else {
+        face(pet.sprite, 0, GRID_H - pet.sprite.length, 'open', 'smile');
       }
-      stamp([step ? '.##..##..##..##..##' : '#..##..##..##..##..', '###################'], 0, 14, true);
-    } else if (type === 'medicine') {
-      const jab = phase >= 2 && phase < 6;
-      pose(sprite, Math.min(x, 2), 16, 'closed', jab ? 'frown' : 'smile');
-      if (!end) stamp(syringe, jab ? Math.min(12, width + 1) : 12, jab ? 2 : 0, true);
-      if (jab) stamp(['#..#', '.#.#', '..#.'], 4, step, true);
-    } else if (type === 'ac') {
-      pose(sprite, x, 16, step ? 'closed' : 'open', end ? 'smile' : null);
-      stamp(['###############', '#..........##.#', '#.###########.#', '###############'], 2, 0, true);
-      if (data.on) {
-        for (const dx of [4, 9, 14]) stamp(['.#', '#.', '.#'], dx, 4 + step);
+      stamp(art.palm, near ? 10 : 12, 3, true);
+    });
+    return [touch(true), touch(false), touch(true), touch(false)].concat(react(pet, 'joy'));
+  }
+
+  function inject(pet) {
+    return [0, 1, 2, 3].map(step => frame(BEAT, () => {
+      if (pet.stage === 0) {
+        stamp(art.sick.small, 3, 10);
+        points([[5, 13], [6, 13], [8, 13], [9, 13]]);
+      } else if (pet.stage < 3) {
+        stamp(art.sick.large, 0, 9);
+        points([[2, 12], [3, 12], [4, 12], [7, 12], [8, 12], [9, 12]]);
+        crest(pet, 0, 9);
+      } else {
+        face(pet.sprite, -1, GRID_H - pet.sprite.length, 'dash');
       }
-    }
+      put(art.syringe, 0, 0, true);
+      for (let i = 0; i <= step; i++) point(16, 6 + i, false);
+      point(13, 9 + step % 2);
+    })).concat(react(pet, 'joy'));
+  }
+
+  function learn(pet) {
+    return [0, 1, 0, 1, 0, 1].map(step => frame(BEAT, () => {
+      put(art.desk);
+      if (step) points([[9, 8], [16, 5]]);
+      else {
+        for (let x = 7; x < 12; x++) points([[x, 6], [x, 7]]);
+        points([[18, 3], [17, 4]]);
+      }
+    })).concat(react(pet, 'joy'));
+  }
+
+  function refuse(pet) {
+    return [-1, 1, -1, 1].map(dx => frame(BEAT / 2, () => {
+      if (pet.stage === 0) stamp(art.baby.sulk, 5 + dx, 6);
+      else if (pet.stage < 3) put(shapes[pet.stage].sulk, dx);
+      else grown(pet, 'dash', 'flat', pet.sprite[0].length > 17 ? 0 : dx);
+      if (pet.stage === 2) crest(pet, 1 + dx, 5);
+    }));
+  }
+
+  function duel(pet, { player, dino, dinoWon }) {
+    const paw = () => stamp(art.paws[dino], 12, 2);
+    return [
+      frame(BEAT / 2, paw),
+      frame(BEAT, () => { paw(); put(art.hands[player]); })
+    ].concat(react(pet, dinoWon ? 'joy' : 'sulk'));
+  }
+
+  function hatch() {
+    return art.EGG_SHOW.map(([ms, image]) => frame(ms, () => {
+      if (!image) return;
+      if (image.rows) return put(image);
+      const [left, top, width, height] = image.fill || [0, 0, GRID_W, GRID_H];
+      for (let y = top; y < top + height; y++) {
+        for (let x = left; x < left + width; x++) if (image.fill || (x + y) % 2 === image.checker) point(x, y);
+      }
+    }));
+  }
+
+  const plays = {
+    hatch, drink, eat, study: learn, pet: caress, bath: bathe, medicine: inject, refuse, duel,
+    cheer: pet => pet.stage ? react(pet, 'joy') :
+      ['relief', 'joy', 'relief', 'joy'].map(name => frame(BEAT, () => mood(pet, name))),
+    hearts: () => [frame(BEAT, () => put(art.hearts))]
+  };
+  function timeline(type, pet, data) {
+    return plays[type](pet, data);
+  }
+
+  function draw(image) {
+    put(image);
     show();
   }
 
-  function condition(sprite, status, frame, dark) {
-    const x = Math.floor((19 - sprite[0].length) / 2);
-    const step = frame % 2;
-    if (status === 'win') {
-      pose(sprite, x, 16, 'joy', 'bite');
-      for (const dx of [0, 15]) stamp(['#..#', '.#..', '....', '##..'], dx, step);
-    } else if (status === 'sleep') {
-      // Repouso junto à base. A cabeça se abaixa e o Z sobe lentamente.
-      const rest = sprite.filter((row, i) => row.includes('o') || i === 0 || i === sprite.length - 1 || i % 2);
-      pose(rest, Math.min(x, 3), 16, 'closed');
-      stamp(zzz, 14, 2 - Math.floor(frame / 3) % 3);
-    } else if (status === 'sick') {
-      pose(sprite, x, 16, 'cross');
-      for (const dx of [3, 8, 13]) stamp(['.#', '#.', '.#'], dx + step, 0);
-    } else if (status === 'cold') {
-      pose(sprite, x + (x ? step : 0), 16, 'closed', 'chew');
-      for (const dx of [0, 17]) stamp(['#.', '.#', '#.', '.#'], dx, 4 + step);
-    } else if (status === 'hot') {
-      pose(sprite, x, 15 + step, 'open', step ? 'bite' : 'frown');
-      stamp(angry, 14, step);
-    } else if (status === 'sulk') {
-      pose(sprite, x, 16, 'closed', 'chew');
-      stamp(['..#.', '.#..', '#.##', '..#.'], 15, step);
-    } else if (status === 'dirty') {
-      pose(sprite, x, 15 + step, 'open', null, dark);
-    }
-    show();
-  }
-
-  return { activity, condition };
+  return { idle, condition, dark, farewell, timeline, draw };
 }

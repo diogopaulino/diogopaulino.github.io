@@ -1,4 +1,4 @@
-import { surfaceFor } from './carcaca.js?v=2';
+import { surfaceFor } from './carcaca.js?v=4';
 
 // A foto continua sendo a superfície em repouso. Só criamos a malha e as
 // texturas ao usar o controle de giro. Sem WebGL ou com movimento reduzido, a troca
@@ -111,12 +111,12 @@ void main() {
 // Raio da silhueta a cada 7,5°, a partir do topo e em sentido horário, medido
 // nas fotos de 1254 px. O verso está espelhado para casar com a frente.
 const silhouettes = [
-  [426,428,434,439,441,440,436,432,429,423,424,442,457,468,476,479,
-    478,473,465,454,444,436,430,425,423,426,431,437,445,455,465,473,
-    478,478,474,466,453,437,419,417,423,426,428,430,431,431,429,426],
-  [422,426,431,433,433,431,428,426,423,418,420,440,459,473,481,484,
-    483,477,468,458,447,438,429,423,421,422,427,434,443,454,465,475,
-    481,483,479,471,459,442,425,424,429,433,436,439,440,440,435,427]
+  [391,393,400,408,415,420,426,426,426,424,431,448,463,472,472,467,
+    457,445,430,418,404,396,390,387,386,387,390,396,404,418,430,446,
+    458,467,472,472,464,448,431,426,427,427,426,420,410,401,396,391],
+  [387,391,397,403,412,421,426,428,426,425,430,448,464,472,472,466,
+    458,446,430,418,405,396,390,387,385,387,390,396,406,418,432,446,
+    457,467,472,472,464,448,431,426,426,428,425,420,415,408,400,392]
 ];
 
 // A face plana acomoda o LCD. Arredondamos o ombro até a emenda, com
@@ -160,7 +160,7 @@ function geometry() {
       const normal = Math.sin(theta);
       const scale = level ? flat + (1-flat)*normal : 0;
       const [x,y,u,v,nx,ny] = points[point];
-      data.push(x*scale, 827 + y*scale, u*scale - 5.016, 827 + v*scale,
+      data.push(x*scale, 792 + y*scale, u*scale - 5.016, 792 + v*scale,
         face*150*Math.cos(theta), nx*normal, ny*normal, face*Math.cos(theta));
     };
     grid(17, count, row);
