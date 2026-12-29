@@ -116,12 +116,16 @@ class Membro {
     }
 }
 
+/** Fecha a gola que sobra onde a cabeça encaixa no pescoço: o raio em volta do eixo A→B cresce suave de r0 a r1. */
+const gola = ([A, B, r0, r1], k) => { const v = (p) => `vec3(${p.map((x) => x.toFixed(4)).join(',')})`; return `
+                { vec3 A = ${v(A)}, e = ${v(B.map((x, i) => x - A[i]))}; float u = dot(vB - A, e) / dot(e, e), lim = mix(${r0.toFixed(3)}, ${r1.toFixed(3)}, smoothstep(.1, 1., u)); vec3 q = vB - A - e * u; float r = length(q), x = max(r - lim * .8, 0.) / (lim * .2); if (u > -.1 && u < 1.05) transformed += q / max(r, .001) * (min(r, lim * .8) + lim * .2 * (1. - exp(-x)) - r) * smoothstep(-.1, .1, u) * smoothstep(1.05, .75, u) / ${k.toFixed(5)}; }`; };
+
 export class Animal {
     constructor(id, ficha) {
         this.id = id; this.f = ficha; this.g = new THREE.Group(); this.g.name = id;
         this.t = Math.random() * 20; this.fase = 0; this.vel = 0; this.velAlvo = 0; this.peso = 0;
         this.boca = 0; this.bocaAlvo = 0; this.olhar = new THREE.Vector2(); this.olharAlvo = new THREE.Vector2(); this.alerta = 0; this.gira = 0;
-        this.u = { uCorte: { value: -1e3 }, uDir: { value: 1 }, uTempo: { value: 0 }, uResp: { value: 0 }, uPeito: { value: V() }, uRaio: { value: 1 }, uEscama: { value: 1 }, uMicro: { value: .5 }, uMolhado: { value: 0 }, uFibra: { value: null }, uEsc: { value: null }, uDorso: { value: new THREE.Vector4(1, 1, 1, 0) }, uMancha: { value: new THREE.Vector4(1, 1, 1, 0) }, uMEsc: { value: 1 }, uClaro: { value: 1 }, uGanho: { value: 1 }, uSeco: { value: 0 }, uAgua: { value: 0 }, uMarT: { value: 0 } };
+        this.u = { uCorte: { value: -1e3 }, uDir: { value: 1 }, uTempo: { value: 0 }, uResp: { value: 0 }, uPeito: { value: V() }, uRaio: { value: 1 }, uEscama: { value: 1 }, uMicro: { value: .5 }, uMolhado: { value: 0 }, uFibra: { value: null }, uEsc: { value: null }, uDorso: { value: new THREE.Vector4(1, 1, 1, 0) }, uMancha: { value: new THREE.Vector4(1, 1, 1, 0) }, uMEsc: { value: 1 }, uClaro: { value: 1 }, uGanho: { value: 1 }, uSeco: { value: 0 }, uAgua: { value: 0 }, uSat: { value: 1 }, uOsso: { value: 0 }, uTodo: { value: 0 }, uLama: { value: new THREE.Vector4(.1, .08, .05, 0) }, uAlt: { value: 1 }, uMarT: { value: 0 } };
     }
 
     async carrega() {
@@ -147,7 +151,7 @@ export class Animal {
         const f = this.f, m = new THREE.MeshPhysicalMaterial({ map, normalMap, aoMap: orm, roughnessMap: orm, metalness: 0, roughness: 1, aoMapIntensity: 1, specularIntensity: f.brilho ?? .6, side: THREE.DoubleSide, shadowSide: f.dupla ? THREE.DoubleSide : THREE.BackSide });
         m.normalScale.setScalar(f.relevo ?? 1);
         const u = this.u, k = this.meta.k, lo = this.meta.lo;
-        u.uEscama.value = 1 / (f.escama ?? this.meta.dim[2] * .045); u.uMicro.value = f.micro ?? .45; u.uGanho.value = f.ganho ?? 1; u.uSeco.value = f.seco ?? .25; u.uClaro.value = f.claro ?? 1;
+        u.uEscama.value = 1 / (f.escama ?? this.meta.dim[2] * .045); u.uMicro.value = f.micro ?? .45; u.uGanho.value = f.ganho ?? 1; u.uSeco.value = f.seco ?? .25; u.uClaro.value = f.claro ?? 1; u.uSat.value = f.sat ?? 1; u.uOsso.value = f.osso ?? 0; u.uTodo.value = f.todo ?? 0; u.uAlt.value = this.alt;
         const cor4 = (q, o) => { if (q) { const k = new THREE.Color(q[0]); o.value.set(k.r, k.g, k.b, q[1]); } };
         cor4(f.dorso, u.uDorso); cor4(f.mancha, u.uMancha); u.uMEsc.value = 1 / (f.mancha?.[2] ?? this.alt * .16);
         m.onBeforeCompile = (s) => {
@@ -157,9 +161,9 @@ export class Animal {
                 .replace('#include <project_vertex>', `#include <project_vertex>\nvMundo = (modelMatrix * vec4(transformed, 1.)).xyz;`)
                 .replace('#include <begin_vertex>', `#include <begin_vertex>
                 vB = position * ${k.toFixed(5)} + vec3(${lo.map((x) => x.toFixed(5)).join(',')}); vNB = normal; vF = _fibra;
-                vec3 dp = vB - uPeito; transformed += normal * uResp * exp(-dot(dp, dp) / (uRaio * uRaio)) / ${k.toFixed(5)};`);
+                vec3 dp = vB - uPeito; transformed += normal * uResp * exp(-dot(dp, dp) / (uRaio * uRaio)) / ${k.toFixed(5)};${f.gola ? gola(f.gola, k) : ''}`);
             s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-                varying vec3 vB, vNB, vF, vMundo; uniform float uAgua, uMarT, uCorte, uDir, uTempo, uEscama, uMicro, uMolhado, uMEsc, uClaro, uGanho, uSeco; uniform vec4 uDorso, uMancha; uniform sampler2D uFibra, uEsc;
+                varying vec3 vB, vNB, vF, vMundo; uniform float uAgua, uMarT, uCorte, uDir, uTempo, uEscama, uMicro, uMolhado, uMEsc, uClaro, uGanho, uSeco, uSat, uOsso, uTodo, uAlt; uniform vec4 uDorso, uMancha, uLama; uniform sampler2D uFibra, uEsc;
                 float carne, borda, umido; vec3 fibraN; float fibraH; vec3 micro;
                 float h3(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
                 ${CAUSTICA}
@@ -175,10 +179,16 @@ export class Animal {
                 /* azul do ORM: .4 boca, .7 dente, 1 olho; essas partes ficam molhadas e sem escamas */
                 umido = texture2D(roughnessMap, vMapUv).b; float seca = 1. - smoothstep(.2, .34, umido); vec3 crua = diffuseColor.rgb; micro *= seca;
                 float lum = dot(diffuseColor.rgb, vec3(.3, .6, .1));
-                diffuseColor.rgb = mix(diffuseColor.rgb, uDorso.rgb * lum * 3.2, uDorso.a * alto);
-                diffuseColor.rgb = mix(diffuseColor.rgb, uMancha.rgb * lum * 3., uMancha.a * smoothstep(.50, .62, n0) * (.35 + .65 * alto));
+                diffuseColor.rgb = mix(diffuseColor.rgb, uDorso.rgb * lum * 3.2, uDorso.a * mix(alto, 1., uTodo));
+                diffuseColor.rgb = mix(diffuseColor.rgb, uMancha.rgb * lum * 3., uMancha.a * smoothstep(.50, .62, n0) * (.35 + .65 * mix(alto, 1., uTodo)));
                 diffuseColor.rgb = pow(diffuseColor.rgb, vec3(uClaro)) * uGanho * mix(1., .72 + .5 * alturaE, uMicro);
+                diffuseColor.rgb = max(mix(vec3(dot(diffuseColor.rgb, vec3(.3, .6, .1))), diffuseColor.rgb, uSat), 0.);
+                /* terra do cenário: grossa nas patas, fina na barriga e no que olha para cima */
+                float lama = uLama.a * clamp(smoothstep(.62, .0, vB.y / uAlt + (n0 - .5) * .7) * (.35 + .65 * smoothstep(.3, .62, rd(vB * uEscama * .55) * .6 + (1. - alturaE) * .4)) + .16 * alto * n0, 0., 1.);
+                diffuseColor.rgb = mix(diffuseColor.rgb, uLama.rgb * (.55 + .5 * n0), lama);
                 diffuseColor.rgb = mix(crua, diffuseColor.rgb, seca);
+                /* chifre, unha e placa envelhecem: base escura, veios e manchas de uso */
+                { float L = dot(diffuseColor.rgb, vec3(.3, .6, .1)), C = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)), o = uOsso * smoothstep(.22, .42, L) * smoothstep(.32, .12, C / max(L, .01) * .5); diffuseColor.rgb = mix(diffuseColor.rgb, L * vec3(.62, .47, .30) * (.55 + .75 * n0) * mix(.7, 1.1, alturaE), o); }
                 float n1 = rd(vB * uEscama * 1.3) * .6 + rd(vB * uEscama * 5.) * .4;
                 float sd = (vB.z - uCorte) * uDir + (n1 - .5) * .9 / uEscama;
                 carne = step(0., sd) * step(.5, seca); borda = smoothstep(.35 / uEscama, 0., abs(sd)) * seca;
@@ -196,6 +206,7 @@ export class Animal {
                 if (uAgua > 0.) { float ca = caustica(vMundo.xz * .8 + vMundo.y * .25, uMarT); reflectedLight.directDiffuse *= .45 + 2.6 * ca; reflectedLight.directSpecular *= .3 + ca; }`)
                 .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
                 roughnessFactor = mix(roughnessFactor, .88, uSeco);
+                roughnessFactor = mix(roughnessFactor, .95, lama);
                 roughnessFactor = mix(roughnessFactor + (alturaE - .5) * -.18 * uMicro, .30 + .22 * (1. - fibraH), carne);
                 roughnessFactor = clamp(mix(roughnessFactor, roughnessFactor * .42, uMolhado), .06, 1.);
                 roughnessFactor = mix(roughnessFactor, umido > .86 ? .07 : umido > .55 ? .24 : .33, smoothstep(.2, .34, umido));`)
@@ -208,6 +219,11 @@ export class Animal {
         };
         return m;
     }
+
+    /** Cobre as patas e a barriga com a terra do lugar. */
+    suja(cor, k) { this.u.uLama.value.set(cor.r, cor.g, cor.b, k); }
+
+    get ritmoResp() { return 1.5 / Math.pow(this.alt, .3); }
 
     prepara() {
         const o = this.ossos, r = this.repouso, h = this.alt, f = this.f;
@@ -284,7 +300,7 @@ export class Animal {
         }
         this.boca = rumo(this.boca, boca, this.mordida ? 30 : 9, dt);
         this.olhar.x = rumo(this.olhar.x, this.olharAlvo.x, 2.4, dt); this.olhar.y = rumo(this.olhar.y, this.olharAlvo.y, 2.4, dt);
-        const resp = Math.sin(t * (1.5 / Math.pow(h, .3)));
+        const resp = Math.sin(t * this.ritmoResp);
         this.u.uResp.value = h * (.011 * (resp + .2) + .024 * (this.papo || 0)); this.u.uTempo.value = t; if (this.tempoMar) this.u.uMarT.value = this.tempoMar.value;
         if (o.jaw) o.jaw.rotation.x = mistura(-(f.fecha ?? 0), f.abre ?? .5, this.boca * (f.boca ?? 1)) + resp * .006;
         this[f.modo ?? 'anda'](dt, ergue, treme);
