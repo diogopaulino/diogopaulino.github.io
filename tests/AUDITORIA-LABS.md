@@ -56,11 +56,47 @@ As imagens mostram a mesma ação em cada par. Horário, câmera e quadros de an
 
 ## Validação de jornada
 
-- **Home, galeria e 404.** Tema e persistência, animação do perfil, entrada na galeria, busca por vários termos com e sem acento, seis filtros, lista persistida, estado vazio, atalhos, recuperação de foco e galeria ampliada. A suíte abriu a imagem grande de cada card e conferiu tamanho, destino e texto alternativo. Simulei também falha da imagem ampliada. A página 404 devolve a navegação para a galeria e encaminha seis endereços antigos.
-- **Jogos 2D e retrô.** Em Ravi 1·2·3, usei o relógio acelerado de teste e os botões da interface para percorrer as 16 cenas até a foto e o fim da festa em desktop e celular. O modo normal do Neon Invaders foi exercitado com direcional em retrato, arraste em paisagem e teclado em desktop. Usei uma carga de pulso controlada para validar o botão sem depender da mira. No Lunar Lander, a suíte pousou em três missões seguidas. No Campo Minado, forcei um tabuleiro repetível, cheguei aos resultados de vitória e derrota e conferi o retorno do foco. No Videogame, validei favoritos, recarga, recentes, busca e escolha de arquivo local. Com o núcleo simulado, testei seleção SNES/Mega Drive, erro, pausa, gravação e restauração pelo IndexedDB, reinício e saída. Um save pendente de outro jogo preservou a nova sessão. A suíte do Game Boy aguardou o fim da abertura antes de testar os controles do aparelho.
+A suíte de navegador passou em 47 labs, em execuções por grupo. O CyberOS passou por uma verificação da interface com toque e clique nas mesmas dimensões.
+
+- **Home, galeria e 404.** Tema e persistência, animação do perfil, abertura dos três destinos sociais com resposta controlada, entrada na galeria, busca por vários termos com e sem acento, seis filtros, lista persistida, estado vazio, atalhos, recuperação de foco e galeria ampliada. A suíte abriu a imagem grande de cada card e conferiu tamanho, destino e texto alternativo. Simulei também falha da imagem ampliada. A página 404 devolve a navegação para a galeria e encaminha seis endereços antigos.
+- **Jogos 2D e retrô.** Em Ravi 1·2·3, usei o relógio acelerado de teste e os botões da interface para percorrer as 16 cenas até a foto e o fim da festa em desktop e celular. O modo normal do Neon Invaders foi exercitado com direcional em retrato, arraste em paisagem e teclado em desktop. Usei uma carga de pulso controlada para validar o botão sem depender da mira. No Lunar Lander, a suíte pousou em três missões seguidas. No Campo Minado, forcei um tabuleiro repetível, cheguei aos resultados de vitória e derrota e conferi o retorno do foco. No Videogame, validei favoritos, recarga, recentes, busca e escolha de arquivo local. Com o núcleo simulado, testei seleção SNES/Mega Drive, erro, pausa, gravação e restauração pelo IndexedDB, reinício e saída. Um save pendente de outro jogo preservou a nova sessão. A suíte de navegador do Game Boy aguardou o fim da abertura antes de testar os controles. A suíte do motor exerceu os sete cartuchos, a pausa e a gravação do recorde.
 - **Áudio e música.** A matriz de 25 combinações de lab e tamanho passou 129 verificações, sem exceções de página ou rolagem horizontal. Incluiu MIDI simulado, entrada simulada, exportação de IR em WAV, importação de playlist, sustain, troféus e pausa durante a inicialização. No Pedalboard, atrasar a troca de banco confirmou que o primeiro ataque só chega após o banco mais recente e que o editor de IR usa a mesma instância de áudio. O tap tempo do Pulsar passou em execução isolada e com timestamps controlados depois de oscilar sob concorrência.
 - **Ferramentas, arte e aprendizado.** A suíte passou em Aurora Flow, Calculator, Duo Lang, Image Editor, Image Optimizer, Matrix, Paint e Pomodoro. No CyberOS, testei cor, áudio, ajuda e limpeza do terminal, entrada nas telas de quebra-cabeça e o link do Oráculo para o Image Optimizer. As regressões adicionais incluem um corte de 900×16 para 16×16 px, dois JPEGs válidos em um ZIP de entradas de mesmo nome, uma importação atrasada descartada ao criar um desenho novo e o áudio ambiente voltando a ganho zero após duas prévias com som desligado.
 - **Catálogo.** `node tests/catalog.mjs` conferiu catálogo, metadados e prévias. Outra verificação local encontrou 415 caminhos internos em 51 páginas, com zero referências ausentes. O axe verificou regras automatizadas WCAG A e AA nas três páginas de entrada no Chromium. As páginas também foram exercitadas com teclado e ponteiro. No WebKit 26.5 para Linux, home, galeria, 404, Partitura, Image Editor e Campo Minado passaram nas quatro dimensões de referência, totalizando 24 combinações.
+
+## Cobertura dos mundos e jogos 3D
+
+As 25 rotas passaram na suíte de navegador do repositório. A suíte mede os quatro tamanhos de referência e executa as jornadas programadas de cada rota. O Poker passou numa nova rodada depois da correção de desempenho. A sondagem adicional de entrada abriu as 25 rotas no perfil leve em desktop. Nove delas também confirmaram mudanças de estado por ativação de controles no DOM em celular emulado.
+
+| Rota | Suíte padrão | Verificação adicional |
+| --- | --- | --- |
+| titanic | Passou | História, três abas do menu, 2×, narração e scanner do destroço no celular |
+| santos-orla-3d | Passou | Validação da suíte padrão |
+| santos-1908 | Passou | Prólogo, capítulos, história, pausa, velocidade e reinício no celular |
+| via-cassia | Passou | Retomada, relógio, câmera, som, foto e retorno ao começo |
+| santos-dumont | Passou | 14-Bis por teclado nos quatro perfis |
+| futebol-de-botao | Passou | Validação da suíte padrão |
+| xadrez | Passou | Controle inicial acionado por clique no desktop |
+| truco | Passou | Controle inicial acionado por clique no desktop |
+| poker | Passou | Mesa WebGL e segunda mão com a otimização |
+| rastro-vermelho | Passou | Validação da suíte padrão |
+| cupola-64 | Passou | Validação da suíte padrão |
+| menina-da-lanterna | Passou | Validação da suíte padrão |
+| nina | Passou | Transição após ativação pelo DOM no celular |
+| quimera | Passou | Controle inicial acionado por clique no desktop |
+| castelo-estelar | Passou | Transição após ativação pelo DOM no celular |
+| jurassic | Passou | Gaveta, rotação, teclado, toque e rota inválida |
+| universo | Passou | Controle inicial acionado por clique no desktop |
+| neon-rider | Passou | Transição após ativação pelo DOM no celular |
+| guerreiro-castelo | Passou | Transição após ativação pelo DOM no celular |
+| river-knight | Passou | Transição após ativação pelo DOM no celular |
+| jornada-do-anel | Passou | Todos os 17 capítulos na suíte e transição no celular |
+| joao-e-o-pe-de-feijao | Passou | Os cinco capítulos na suíte e transição no celular |
+| locadora-1994 | Passou | Estante, capa, setas, som e reinício nos quatro perfis |
+| beige-box | Passou | Transição após ativação pelo DOM no celular |
+| claude-bros | Passou | Transição após ativação pelo DOM no celular |
+
+Os testes de física, regras e recursos dos mundos passaram 49 verificações. Os testes de Game Boy, gamepad e ciclo de entrada passaram 16 verificações, incluindo os cartuchos e a pausa.
 
 ## Fidelidade e desempenho
 
