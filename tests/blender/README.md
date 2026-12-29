@@ -25,6 +25,18 @@ node tests/compact-models.mjs
 | [futebol-de-botao/](futebol-de-botao) | Sala de 1986 do [Futebol de Botão](../../labs/futebol-de-botao/): móveis, impressos e luz assada no Cycles. |
 | [truco-locadora/](truco-locadora) | Boteco do [Truco](../../labs/truco/) e loja da [Locadora 1994](../../labs/locadora-1994/): cenas, pessoas, capas e vozes. |
 | [jurassic/](jurassic) | Animais, fósseis, ninho e a ilha do [Jurassic](../../labs/jurassic/): malha reduzida, texturas assadas, esqueleto e o voo de helicóptero. |
+| [via-cassia/](via-cassia) | Personagem, roupa, cabelo, atlas de plantas e texturas da [Via Cássia](../../labs/via-cassia/). |
+
+## Via Cássia
+
+Aulo Vétio é montado em cadeia pelo módulo `bpy` 5 do Python (`pip install bpy numpy scipy opencv-python pillow`). `VIA_WORK` aponta para uma pasta fora do repositório com `mpfb/` (extensão [MPFB2](https://static.makehumancommunity.org/mpfb.html)), `packs/` (pacotes de pele CC0 do MakeHuman), `bvh/` (captura da CMU em BVH), `ph/` (originais do [Poly Haven](https://polyhaven.com)) e uma pasta `out/` vazia. `compacta.mjs` precisa de `@gltf-transform/core`, `extensions`, `functions` e `meshoptimizer`.
+
+```sh
+cd tests/blender/via-cassia
+python corpo.py && python pano.py && python manto.py && python roupa.py && python cabelo.py && python exporta.py
+node compacta.mjs $VIA_WORK/out/aulo_bruto.glb ../../../labs/via-cassia/assets/aulo.glb
+python plantas.py && python cicatriz.py && python texturas.py && python pele.py && python fios.py
+```
 
 ## Jurassic
 
