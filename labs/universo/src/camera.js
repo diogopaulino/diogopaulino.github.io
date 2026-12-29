@@ -12,7 +12,7 @@ import { wrapPi } from './orbits.js';
 
 const FOV = 40;
 const TAN = Math.tan(FOV * Math.PI / 360);
-const EDGE = 74; // raio da cena didática, logo depois de Netuno
+const EDGE = 39; // raio da cena didática, logo depois de Netuno
 const ORIGIN = new THREE.Vector3();
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const ease = (t) => t * t * t * (t * (6 * t - 15) + 10);
@@ -38,7 +38,7 @@ export class Orbit {
         this.look = new THREE.Vector3();
         this.theta = -0.9;
         this.phi = 0.5;
-        this.zoom = this.want = 130;
+        this.zoom = this.want = 65;
         this.spin = { x: 0, y: 0 };
         this.flight = null;
         this.held = false;
@@ -56,9 +56,9 @@ export class Orbit {
         this.moved = true;
     }
 
-    /** Cena por unidade de `zoom`: o raio do astro ou, na visão geral, 1/74 do sistema. */
+    /** Cena por unidade de `zoom`: o raio do astro ou, na visão geral, 1/37 do sistema. */
     unit(body = this.body) {
-        return body ? this.world.radius(body) : this.world.stretch(30.07) * 30.07 / 70.6;
+        return body ? this.world.radius(body) : this.world.stretch(30.07) * 30.07 / 37;
     }
 
     /** Ângulo do Sol visto do astro: referência da rotação da câmera. */
@@ -68,11 +68,30 @@ export class Orbit {
         return Math.atan2(s.z, s.x);
     }
 
-    /** Azimute que deixa os gigantes ao fundo, com a face iluminada para a câmera. */
+    /**
+     * Melhor azimute da visão geral: o que mostra mais planetas dentro da área
+     * livre, longe do Sol na tela e, de preferência, ao fundo, onde a face
+     * iluminada fica de frente.
+     */
     flatter() {
-        const giants = this.world.planets.slice(4, 8).map((b) => b.node.position).map((p) => Math.atan2(p.z, p.x));
-        const x = giants.reduce((sum, a) => sum + Math.cos(a), 0), z = giants.reduce((sum, a) => sum + Math.sin(a), 0);
-        this.theta = this.angle = Math.atan2(z, x) + Math.PI - 0.55;
+        const { view, free, world } = this, phi = this.goalPhi ?? this.phi, dist = this.fit(null) * this.unit(null);
+        const scale = view.height / 2 / TAN, half = [free.width / 2 - 34, free.height / 2 - 34];
+        let best = -Infinity;
+        for (let k = 0; k < 120; k++) {
+            const a = k / 120 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), spots = [[0, 0]];
+            let score = 0;
+            for (const { node: { position: p } } of world.planets.slice(0, 8)) {
+                const side = p.z * c - p.x * s, ahead = p.x * c + p.z * s;
+                const depth = dist - ahead * Math.cos(phi) - p.y * Math.sin(phi);
+                const x = side / depth * scale, y = (ahead * Math.sin(phi) - p.y * Math.cos(phi)) / depth * scale;
+                if (depth < 1 || Math.abs(x) > half[0] || Math.abs(y) > half[1]) continue;
+                const room = Math.min(...spots.map((q) => Math.hypot(q[0] - x, q[1] - y)));
+                spots.push([x, y]);
+                score += Math.min(1, room / 46) + (ahead < 0 ? 0.35 : 0);
+            }
+            if (score > best) [best, this.theta] = [score, a];
+        }
+        this.angle = this.theta;
     }
 
     fit(body) {
@@ -80,9 +99,9 @@ export class Orbit {
         const tan = (px) => px / (this.view.height / 2) * TAN;
         if (!body) {
             const wide = EDGE / tan(width / 2), tall = EDGE * Math.sin(this.goalPhi ?? this.phi) / tan(height / 2) * 1.12;
-            return clamp(Math.min(wide, tall) * 0.82, 80, 420);
+            return clamp(Math.min(wide, tall) * (this.world.gravity ? 1.1 : 0.9), 40, 220);
         }
-        const reach = body.def.rings?.map ? 2.4 : body.def.kind === 'hole' ? 7 : 1;
+        const reach = body.def.rings ? 2.4 : body.def.kind === 'hole' ? 7 : 1;
         const side = Math.min(width, height) / 2 * (reach > 1 ? 0.96 : 0.68);
         return Math.max(reach > 2 ? 3.4 : 2.2, reach / Math.sin(Math.atan(tan(side))));
     }
@@ -108,7 +127,7 @@ export class Orbit {
         this.spin.x = this.spin.y = 0;
         if (body) {
             this.theta = body.def.light || body.def.kind === 'hole' ? this.start.theta : 0.82;
-            this.goalPhi = body.def.rings?.map ? this.ringPhi(body, this.base() + this.theta) : body.def.light ? 0.12 : 0.2;
+            this.goalPhi = body.def.rings ? this.ringPhi(body, this.base() + this.theta) : body.def.light ? 0.12 : 0.2;
         } else {
             this.theta = this.start.theta;
             this.goalPhi = phi ?? (portrait ? 0.95 : 0.46);
@@ -133,7 +152,7 @@ export class Orbit {
     }
 
     dolly(factor) {
-        const far = 700 * this.unit(null) / this.unit();
+        const far = 360 * this.unit(null) / this.unit();
         const near = this.body ? (this.body.def.kind === 'hole' ? 3 : 1.16) : 3;
         this.want = clamp(this.want * factor, near, Math.max(far, near * 2));
         this.moved = true;

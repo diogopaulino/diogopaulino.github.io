@@ -1,9 +1,9 @@
-// Node 22+, sem dependências: node tests/helios-physics.mjs
-// Confere as efemérides do Helios com eventos reais e o integrador com as leis de conservação.
+// Node 22+, sem dependências: node tests/universo-physics.mjs
+// Confere as efemérides do Universo com eventos reais e o integrador com as leis de conservação.
 import assert from 'node:assert/strict';
-import { PLANETS, SUN } from '../labs/helios/src/data.js';
-import { AU_KM, daysFromMs, equator, moonOffset, msFromDays, orbitalPeriod, planetPosition, planetVelocity, spinAngle } from '../labs/helios/src/orbits.js';
-import { Gravity, KMS_PER_AU_DAY, SUN_KG } from '../labs/helios/src/gravity.js';
+import { PLANETS, SUN } from '../labs/universo/src/data.js';
+import { AU_KM, daysFromMs, equator, moonOffset, msFromDays, orbitalPeriod, planetPosition, planetVelocity, spinAngle } from '../labs/universo/src/orbits.js';
+import { Gravity, KMS_PER_AU_DAY, SUN_KG } from '../labs/universo/src/gravity.js';
 
 const day = (...utc) => daysFromMs(Date.UTC(...utc));
 const at = (id, d) => planetPosition(PLANETS.find((p) => p.id === id), d, {});
@@ -88,15 +88,4 @@ pair.advance(60);
 assert.equal(merged, 1);
 assert.equal(pair.bodies[0].m, 1.5);
 assert.ok(Math.abs(pair.bodies[0].vx * 1.5 + 0.005) < 1e-12);
-// Previsão: queda, órbita e fuga.
-const lone = new Gravity();
-lone.add({ id: 'sol', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, m: 1, reach: 0.05 });
-const path = new Float32Array(900), v1 = Math.sqrt(0.01720209895 ** 2);
-const launch = (f) => lone.predict({ x: 1, y: 0, z: 0, vx: 0, vy: v1 * f, vz: 0, m: 1e-10, reach: 0.01 }, 300, path);
-assert.equal(launch(0.05).end, 'fall');
-assert.equal(launch(1).end, 'orbit');
-assert.equal(launch(1.5).end, 'escape');
-assert.ok(Math.hypot(path[897], path[898]) > 2);
-launch(1);
-assert.ok(Math.hypot(path[0] - path[897], path[1] - path[898]) < 0.2, 'a órbita prevista fecha');
-console.log('Helios: efemérides, eclipses e gravidade conferidos (AU = ' + AU_KM + ' km).');
+console.log('Universo: efemérides, eclipses e gravidade conferidos (AU = ' + AU_KM + ' km).');

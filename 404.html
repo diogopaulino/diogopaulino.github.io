@@ -35,6 +35,8 @@
     (function () {
       const antigo = location.pathname.match(/^\/labs\/(tetris|snake)(\/|$)/);
       if (antigo) location.replace('/labs/game-boy/?cartucho=' + antigo[1]);
+      // Orbis, Gravity e Helios viraram o Universo.
+      if (/^\/labs\/(helios|orbis|gravity)(\/|$)/.test(location.pathname)) location.replace('/labs/universo/' + location.hash);
     })();
   </script>
   <script>

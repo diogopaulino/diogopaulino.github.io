@@ -1,6 +1,6 @@
 /**
- * Efemérides do Helios: onde cada astro está em uma data. Sem DOM nem Three,
- * então roda no Node (tests/helios-physics.mjs).
+ * Efemérides do Universo: onde cada astro está em uma data. Sem DOM nem Three,
+ * então roda no Node (tests/universo-physics.mjs).
  *
  * Referencial: heliocêntrico, eclíptica J2000 (x para o ponto vernal, z para o
  * norte). Tempo `d`: dias desde J2000.0 (2000-01-01 12:00). Distâncias em UA.
@@ -15,7 +15,6 @@
  */
 export const AU_KM = 149597870.7;
 export const DAY_MS = 86400000;
-export const LIGHT_DAY_AU = 173.1446326846693;
 const DEG = Math.PI / 180;
 const TAU = Math.PI * 2;
 const J2000_MS = Date.UTC(2000, 0, 1, 12);

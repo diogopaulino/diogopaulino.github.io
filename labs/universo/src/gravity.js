@@ -11,8 +11,6 @@
  *                dia. Encurta sozinho em encontros próximos.
  *   Fusão        m = m₁+m₂, com momento linear conservado
  *   Energia      E = Σ ½mv² − Σ G·mᵢ·mⱼ / √(r² + ε²)
- *
- * As partículas (cinturões e destroços) sentem os corpos, mas não os puxam.
  */
 export const G = 0.01720209895 ** 2;
 export const KMS_PER_AU_DAY = 1731.45683681;
@@ -21,31 +19,10 @@ const EPS2 = 1e-8;
 const ETA = 0.035;
 const MAX_STEP = 1;
 const MIN_STEP = 1e-3;
-const DUST_STEP = 6;
-
-/** Aceleração em (x, y, z) causada pelos corpos, exceto o de índice `skip`. */
-function pull(bodies, x, y, z, skip, out) {
-    let ax = 0, ay = 0, az = 0;
-    for (let j = 0; j < bodies.length; j++) {
-        if (j === skip) continue;
-        const b = bodies[j];
-        const dx = b.x - x, dy = b.y - y, dz = b.z - z;
-        const r2 = dx * dx + dy * dy + dz * dz + EPS2;
-        const f = G * b.m / (r2 * Math.sqrt(r2));
-        ax += dx * f;
-        ay += dy * f;
-        az += dz * f;
-    }
-    out.ax = ax;
-    out.ay = ay;
-    out.az = az;
-}
 
 export class Gravity {
     constructor() {
         this.bodies = [];
-        this.dust = null;
-        this.dustDebt = 0;
         this.step = MAX_STEP;
         this.fresh = false;
         this.onMerge = null;
@@ -67,11 +44,10 @@ export class Gravity {
     /** Zera o momento total: o centro de massa fica parado e o sistema não deriva. */
     settle() {
         const mass = this.bodies.reduce((sum, b) => sum + b.m, 0);
-        ['vx', 'vy', 'vz'].forEach((k, axis) => {
+        for (const k of ['vx', 'vy', 'vz']) {
             const drift = this.bodies.reduce((sum, b) => sum + b.m * b[k], 0) / mass;
             for (const b of this.bodies) b[k] -= drift;
-            if (this.dust) for (let i = axis; i < this.dust.n * 3; i += 3) this.dust.v[i] -= drift;
-        });
+        }
     }
 
     /** Acelerações por pares (3ª lei) e passo recomendado. */
@@ -126,7 +102,6 @@ export class Gravity {
             this.kick(h / 2);
             done += h;
         }
-        if (this.dust) this.advanceDust(done);
         return done;
     }
 
@@ -149,28 +124,6 @@ export class Gravity {
         }
     }
 
-    /** dust: { n, p: Float32Array(3n), v: Float32Array(3n) }, em UA e UA/dia. */
-    advanceDust(days) {
-        this.dustDebt += days;
-        const { p, v, n } = this.dust;
-        const pulls = this.bodies.filter((b) => b.m > 1e-7);
-        const a = { ax: 0, ay: 0, az: 0 };
-        const steps = Math.min(12, Math.ceil(this.dustDebt / DUST_STEP));
-        const h = Math.min(DUST_STEP * 2, this.dustDebt / steps);
-        this.dustDebt = 0;
-        for (let s = 0; s < steps; s++) {
-            for (let i = 0; i < n * 3; i += 3) {
-                pull(pulls, p[i], p[i + 1], p[i + 2], -1, a);
-                v[i] += a.ax * h;
-                v[i + 1] += a.ay * h;
-                v[i + 2] += a.az * h;
-                p[i] += v[i] * h;
-                p[i + 1] += v[i + 1] * h;
-                p[i + 2] += v[i + 2] * h;
-            }
-        }
-    }
-
     energy() {
         const list = this.bodies;
         let e = 0;
@@ -183,49 +136,5 @@ export class Gravity {
             }
         }
         return e;
-    }
-
-    /** Corpo que mais puxa um ponto: a referência para "órbita circular". */
-    anchor(x, y, z) {
-        let best = null, force = 0;
-        for (const b of this.bodies) {
-            const f = b.m / ((b.x - x) ** 2 + (b.y - y) ** 2 + (b.z - z) ** 2 + EPS2);
-            if (f > force) [best, force] = [b, f];
-        }
-        return best;
-    }
-
-    /**
-     * Trajetória prevista de um corpo novo. Os corpos pesados também se movem.
-     * Escreve até `n` pontos em `path` e diz como a história termina:
-     * { points, end: 'fall' | 'escape' | 'orbit', into, days }.
-     */
-    predict(body, n, path) {
-        const heavy = this.bodies.filter((b) => b.m > 1e-7);
-        const sim = new Gravity();
-        for (const b of heavy) sim.add({ ...b, source: b });
-        const probe = sim.add({ ...body });
-        const host = this.anchor(body.x, body.y, body.z);
-        let into = null, span = 4000, bound = false, days = 0, points = 0;
-        sim.onMerge = (big, small) => {
-            if (big === probe) into = small.source;
-            else if (small === probe) into = big.source;
-        };
-        if (host) {
-            const r = Math.hypot(body.x - host.x, body.y - host.y, body.z - host.z);
-            const v2 = (body.vx - host.vx) ** 2 + (body.vy - host.vy) ** 2 + (body.vz - host.vz) ** 2;
-            const mu = G * (host.m + body.m);
-            const a = 1 / (2 / r - v2 / mu);
-            bound = a > 0 && a < 200;
-            span = bound ? Math.min(60000, 1.02 * 2 * Math.PI * Math.sqrt(a ** 3 / mu)) : 9 * r / Math.sqrt(v2 + 2 * mu / r);
-        }
-        for (; points < n; points++) {
-            path[points * 3] = probe.x;
-            path[points * 3 + 1] = probe.y;
-            path[points * 3 + 2] = probe.z;
-            if (into) { points++; break; }
-            days += sim.advance(span / n, 60);
-        }
-        return { points, into, days, end: into ? 'fall' : bound ? 'orbit' : 'escape' };
     }
 }
