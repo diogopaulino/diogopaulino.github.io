@@ -271,6 +271,12 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://diogopaulino.com.br/labs/via-cassia/</loc>
+    <lastmod>2026-12-29</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://diogopaulino.com.br/labs/santos-dumont/</loc>
     <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>

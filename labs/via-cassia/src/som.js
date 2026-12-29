@@ -1,0 +1,239 @@
+/**
+ * Via Cássia · som, todo sintetizado na hora.
+ *
+ * VENTO     ruído rosa em duas bandas; a rajada abre o filtro.
+ * CIGARRAS  trem de pulsos a ~190 Hz modulando uma banda de 4,8 kHz, só de dia.
+ * PÁSSAROS  trinados curtos em posições sorteadas do estéreo.
+ * RIBEIRÃO  ruído com ressonâncias móveis, pela distância à água.
+ * MÚSICA    peça original: lira dedilhada (Karplus-Strong) em ré dórico, com nota longa
+ *           de aulo por cima. Frases sorteadas a partir de um passeio aleatório na escala.
+ */
+import { playFootfall } from '../../shared/footsteps.js';
+import { clamp, smoothstep } from '../../shared/gfx/core.js';
+
+export function criaSom() {
+    let ctx = null;
+    let mestre;
+    let nos;
+    let ligado = false;
+    let relogio = 0;
+    let proxima = 0;
+    let passaro = 2;
+    let grau = 4;
+    let compasso = 0;
+    const cordas = new Map();
+
+    function ruido(seg, rosa) {
+        const b = ctx.createBuffer(1, ctx.sampleRate * seg, ctx.sampleRate);
+        const d = b.getChannelData(0);
+        let a = 0;
+        let c = 0;
+        for (let i = 0; i < d.length; i++) {
+            const w = Math.random() * 2 - 1;
+            if (rosa) { a = 0.985 * a + 0.05 * w; c = 0.9 * c + 0.1 * w; d[i] = (a + c * 0.6 + w * 0.06) * 0.9; } else d[i] = w;
+        }
+        // emenda o fim no começo
+        const m = Math.floor(ctx.sampleRate * 0.05);
+        for (let i = 0; i < m; i++) d[d.length - m + i] = d[d.length - m + i] * (1 - i / m) + d[i] * (i / m);
+        return b;
+    }
+
+    function laco(buffer, tipo, hz, q, ganho) {
+        const s = ctx.createBufferSource();
+        s.buffer = buffer;
+        s.loop = true;
+        const f = ctx.createBiquadFilter();
+        f.type = tipo;
+        f.frequency.value = hz;
+        f.Q.value = q;
+        const g = ctx.createGain();
+        g.gain.value = ganho;
+        s.connect(f).connect(g).connect(mestre);
+        s.start();
+        return { f, g };
+    }
+
+    function monta() {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return false;
+        ctx = new AC();
+        mestre = ctx.createGain();
+        mestre.gain.value = 0;
+        const comp = ctx.createDynamicsCompressor();
+        comp.threshold.value = -14;
+        mestre.connect(comp).connect(ctx.destination);
+        const rosa = ruido(4, true);
+        const branco = ruido(2, false);
+        const cig = laco(branco, 'bandpass', 4800, 5, 0);
+        const am = ctx.createGain();
+        am.gain.value = 0;
+        const lfo = ctx.createOscillator();
+        lfo.type = 'square';
+        lfo.frequency.value = 38;
+        lfo.connect(am).connect(cig.g.gain);
+        lfo.start();
+        // sala aberta: eco curto e difuso para a lira
+        const eco = ctx.createConvolver();
+        const ir = ctx.createBuffer(2, ctx.sampleRate * 2.6, ctx.sampleRate);
+        for (let c = 0; c < 2; c++) {
+            const d = ir.getChannelData(c);
+            for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / ctx.sampleRate * 2.6) * 0.5;
+        }
+        eco.buffer = ir;
+        const mus = ctx.createGain();
+        mus.gain.value = 0.55;
+        const molhado = ctx.createGain();
+        molhado.gain.value = 0.22;
+        mus.connect(mestre);
+        mus.connect(eco).connect(molhado).connect(mestre);
+        nos = { vento: laco(rosa, 'lowpass', 320, 0.4, 0.2), folhas: laco(branco, 'bandpass', 3200, 0.5, 0), agua: laco(rosa, 'bandpass', 900, 0.7, 0), espuma: laco(branco, 'bandpass', 2400, 1.2, 0), cig, am, mus };
+        return true;
+    }
+
+    const ESCALA = [0, 2, 3, 5, 7, 9, 10];
+    const hz = g => 146.83 * 2 ** ((ESCALA[((g % 7) + 7) % 7] + 12 * Math.floor(g / 7)) / 12);
+
+    /** Corda dedilhada: ruído de um período realimentado por média de vizinhos. */
+    function corda(f) {
+        const k = Math.round(f);
+        if (!cordas.has(k)) {
+            const sr = ctx.sampleRate;
+            const b = ctx.createBuffer(1, sr * 2.4, sr);
+            const d = b.getChannelData(0);
+            const N = Math.round(sr / f);
+            const w = new Float32Array(N);
+            let y = 0;
+            for (let i = 0; i < N; i++) { y = 0.55 * y + 0.45 * (Math.random() * 2 - 1); w[i] = y; }
+            for (let i = 0; i < d.length; i++) {
+                const j = i % N;
+                d[i] = w[j];
+                w[j] = 0.4985 * (w[j] + w[(j + 1) % N]);
+            }
+            cordas.set(k, b);
+        }
+        return cordas.get(k);
+    }
+
+    function dedilha(g, t, v) {
+        const s = ctx.createBufferSource();
+        s.buffer = corda(hz(g));
+        const e = ctx.createGain();
+        e.gain.setValueAtTime(v, t);
+        e.gain.exponentialRampToValueAtTime(0.0008, t + 2.3);
+        s.connect(e).connect(nos.mus);
+        s.start(t);
+        s.stop(t + 2.4);
+    }
+
+    function sopro(g, t, dur) {
+        const e = ctx.createGain();
+        e.gain.setValueAtTime(0, t);
+        e.gain.linearRampToValueAtTime(0.030, t + 0.5);
+        e.gain.setValueAtTime(0.030, t + dur - 0.7);
+        e.gain.linearRampToValueAtTime(0, t + dur);
+        const f = ctx.createBiquadFilter();
+        f.type = 'lowpass';
+        f.frequency.value = 1500;
+        const vib = ctx.createOscillator();
+        const prof = ctx.createGain();
+        vib.frequency.value = 4.7;
+        prof.gain.setValueAtTime(0, t);
+        prof.gain.linearRampToValueAtTime(5, t + 1.3);
+        vib.connect(prof);
+        for (const d of [-3, 4]) {
+            const o = ctx.createOscillator();
+            o.type = 'sawtooth';
+            o.frequency.value = hz(g);
+            o.detune.value = d;
+            prof.connect(o.detune);
+            o.connect(f);
+            o.start(t);
+            o.stop(t + dur);
+        }
+        f.connect(e).connect(nos.mus);
+        vib.start(t);
+        vib.stop(t + dur);
+    }
+
+    /** Um compasso de 6 tempos: baixo no 1 e no 4, melodia andando por graus vizinhos. */
+    function frase(t) {
+        const T = 0.46;
+        const baixo = [0, 0, -2, -4, -3, 0, -2, -1][compasso % 8];
+        dedilha(baixo, t, 0.34);
+        dedilha(baixo + 4, t + 3 * T, 0.22);
+        dedilha(baixo + 2, t + 4 * T, 0.14);
+        if (compasso % 4 !== 3) {
+            for (const q of [0, 1, 2, 3, 4, 5]) {
+                if (Math.random() > (q === 0 ? 0.92 : 0.52)) continue;
+                grau = clamp(grau + [-2, -1, -1, 1, 1, 2][Math.floor(Math.random() * 6)], 4, 13);
+                dedilha(grau, t + q * T + Math.random() * 0.018, 0.20 + (q === 0 ? 0.08 : 0));
+            }
+        }
+        if (compasso % 8 === 4) sopro(baixo + 11, t, T * 11);
+        if (compasso % 8 === 6) sopro(baixo + 9, t, T * 11);
+        compasso++;
+        return T * 6;
+    }
+
+    function trina() {
+        const t = ctx.currentTime;
+        const p = ctx.createStereoPanner?.();
+        const e = ctx.createGain();
+        e.gain.value = 0;
+        if (p) { p.pan.value = Math.random() * 1.6 - 0.8; e.connect(p).connect(mestre); } else e.connect(mestre);
+        const o = ctx.createOscillator();
+        const b = 2500 + Math.random() * 1700;
+        const n = 2 + Math.floor(Math.random() * 6);
+        for (let i = 0; i < n; i++) {
+            const q = t + i * 0.115;
+            o.frequency.setValueAtTime(b * (1.12 + 0.1 * (i % 2)), q);
+            o.frequency.exponentialRampToValueAtTime(b * 0.86, q + 0.07);
+            e.gain.setValueAtTime(0.0001, q);
+            e.gain.linearRampToValueAtTime(0.020, q + 0.014);
+            e.gain.linearRampToValueAtTime(0.0001, q + 0.085);
+        }
+        o.connect(e);
+        o.start(t);
+        o.stop(t + n * 0.115 + 0.1);
+    }
+
+    return {
+        get ligado() { return ligado; },
+        alterna(v = !ligado) {
+            if (v && !ctx && !monta()) return false;
+            ligado = v;
+            if (!ctx) return ligado;
+            if (v) ctx.resume();
+            mestre.gain.cancelScheduledValues(ctx.currentTime);
+            mestre.gain.setTargetAtTime(v ? 0.85 : 0, ctx.currentTime, 0.35);
+            if (v) proxima = Math.max(proxima, ctx.currentTime + 1.5);
+            return ligado;
+        },
+        pausa(oculta) {
+            if (!ctx) return;
+            if (oculta) ctx.suspend();
+            else if (ligado) ctx.resume();
+        },
+        pisa(piso, forca) { if (ligado && ctx) playFootfall(ctx, mestre, piso, forca); },
+        atualiza(dt, { rajada, agua, hora, planta }) {
+            if (!ligado || !ctx || ctx.state !== 'running') return;
+            relogio += dt;
+            const t = ctx.currentTime;
+            const alvo = (p, v, k = 0.25) => p.setTargetAtTime(v, t, k);
+            alvo(nos.vento.g.gain, 0.13 + rajada * 0.30);
+            alvo(nos.vento.f.frequency, 220 + rajada * 520);
+            alvo(nos.folhas.g.gain, 0.004 + rajada * 0.022 * planta);
+            const perto = 1 - smoothstep(6, 75, agua);
+            alvo(nos.agua.g.gain, perto * perto * 0.34);
+            alvo(nos.espuma.g.gain, perto * perto * 0.028);
+            alvo(nos.agua.f.frequency, 800 + 260 * Math.sin(relogio * 3.1) * Math.sin(relogio * 1.7), 0.1);
+            const dia = smoothstep(7.5, 10, hora) * (1 - smoothstep(18.2, 19, hora));
+            const canto = dia * (0.55 + 0.45 * Math.sin(relogio * 0.21)) * (1 - 0.7 * perto);
+            alvo(nos.cig.g.gain, 0.011 * canto);
+            alvo(nos.am.gain, 0.011 * canto);
+            passaro -= dt;
+            if (passaro < 0 && dia > 0.1) { trina(); passaro = 1.5 + Math.random() * 7; }
+            while (proxima < t + 0.6) proxima += frase(Math.max(proxima, t + 0.05));
+        }
+    };
+}
