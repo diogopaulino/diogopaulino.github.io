@@ -140,6 +140,11 @@ const BEGIN = /* glsl */ `
     vec4 pr = vec4(position/16000., 1.);
     vec3 crowdP = gone ? vec3(0.) : aP.xyz + qrot(aQ, vec3(dot(bA, pr), dot(bB, pr), dot(bC, pr))*aP.w);`;
 
+/** Fios menos contrastados: o ladrilho do cabelo alterna claro e escuro demais e vira listra nos grisalhos. */
+const STRANDS = 'if ((vMapUv.y < .25 && px.a < .97) || (vMapUv.x > .25 && vMapUv.x < .375 && vMapUv.y > .75 && vMapUv.y < .875)) px.rgb = mix(vec3(.55), px.rgb, .42); ';
+/** Foguista em mangas de camisa: o paletó do atlas vira algodão encardido, sem gravata. */
+const SHIRT = ' if (vAO.w > 2.5 && vMapUv.y < .397) diffuseColor.rgb = vec3(.215, .19, .155)*(px.a > .95 ? 1. : px.r*1.55)*(.72 + .4*sin(vMapUv.x*71. + vAO.z)*sin(vMapUv.y*83. + vAO.z*.7));';
+
 /**
  * Rosto de perto. Pele com brilho próprio, barba e bigode pintados nos fios (beard.webp, por pessoa) e olhos calculados:
  * íris com cor e anel de cada um, e piscada de 0,15 s a cada 3 a 6 s. Ladrilhos do atlas: rosto na faixa de cima, olhos em (5, 9)/16.
@@ -160,8 +165,9 @@ const FACE = /* glsl */ `
 /**
  * Desenho imediato: begin(câmera) → add(...) por pessoa → end().
  * Limiares de detalhe em "altura na tela": distância × tan(fov/2).
+ * wrap(shader): acréscimo ao material, para quem está num cômodo que alaga (flood.js).
  */
-export function createCrowd(lib, { max = 2400, tier = 'high', uniforms = {} } = {}) {
+export function createCrowd(lib, { max = 2400, tier = 'high', uniforms = {}, wrap = null } = {}) {
     const group = new THREE.Group();
     const lims = { high: [2.6, 9, 34], medium: [1.9, 6.5, 24], low: [1.1, 4, 14] }[tier] ?? [1.9, 6.5, 24];
     const caps = [Math.min(max, tier === 'low' ? 30 : 90), Math.min(max, tier === 'low' ? 160 : 420), max, max];
@@ -184,15 +190,17 @@ export function createCrowd(lib, { max = 2400, tier = 'high', uniforms = {} } = 
                     vec3 objectNormal = qrot(aQ, vec3(dot(bA.xyz, normal), dot(bB.xyz, normal), dot(bC.xyz, normal)));
                     float sl = aD.y; vTint = sl < .5 ? vec3(1.) : unpack(sl < 1.5 ? aC.x : sl < 2.5 ? aC.y : sl < 3.5 ? aC.z : aC.w);
                     vAO = vec4(aD.x/255., aA.w*(.45 + .55*clamp(objectNormal.y*.6 + .5, 0., 1.)), aP.w*97.31, ((mask >> 9) & 1) != 0 ? 2. : ((mask >> 6) & 1) != 0 ? 1. : 0.);
-                    if (aD.w < .5 && sl < 3.5) vAO.w = 0.;`)
+                    if (aD.w < .5 && sl < 3.5) vAO.w = 0.;
+                    if (sl > .5 && sl < 1.5 && ((mask >> 10) & 1) != 0) vAO.w = 3.;`)
                 .replace('#include <begin_vertex>', 'vec3 transformed = crowdP;');
             s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying vec4 vAO; uniform vec3 uLamp; uniform float uClock;' + (k > 2 ? ' uniform sampler2D uBeard;' : ''))
-                .replace('#include <map_fragment>', 'vec4 px = texture2D(map, vMapUv); diffuseColor = vec4(px.rgb*mix(vec3(1.), vTint, clamp((1. - px.a)/.75, 0., 1.)), 1.);' + (k > 2 ? FACE : ''))
+                .replace('#include <map_fragment>', 'vec4 px = texture2D(map, vMapUv); ' + STRANDS + 'diffuseColor = vec4(px.rgb*mix(vec3(1.), vTint, clamp((1. - px.a)/.75, 0., 1.)), 1.);' + SHIRT + (k > 2 ? FACE : ''))
                 .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + (k > 2 ? '\nroughnessFactor = mix(roughnessFactor, skin > 1.5 ? .1 : .56, min(skin, 1.));' : ''))
                 .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n irradiance += uLamp*vAO.y;')
                 .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= vAO.x; reflectedLight.indirectSpecular *= vAO.x*vAO.x; reflectedLight.directDiffuse *= mix(.55, 1., vAO.x);');
+            wrap?.(s);
         };
-        m.customProgramCacheKey = () => 'crowd' + k;
+        m.customProgramCacheKey = () => 'crowd' + k + (wrap ? 'w' : '');
         return m;
     });
     const depth = [0, 1].map(() => {
@@ -315,7 +323,7 @@ export function wardrobe(kind, cls, r) {
         tint[0] = dye(pick(third ? SUIT3 : SUIT1));
         tint[1] = dye(pick(COATS));
         tint[2] = dye(0x1b1a1b);
-        if (cls === 'crew') { tint[0] = dye(0x1c2333); tint[1] = dye(0x1c2333); if (r() < .7) bit(4); tint[2] = dye(0x1c2333); } else if (cls === 'officer') { tint[0] = dye(0x141a28); tint[1] = dye(0x141a28); bit(1); bit(5); tint[2] = dye(0x141a28); } else if (cls === 'stoker') { tint[0] = dye(0x2d2a27); if (r() < .5) { bit(4); tint[2] = dye(0x2a2826); } } else if (cls === 'steward') tint[0] = dye(0x23262d); else if (cls === 'band') tint[0] = dye(0x20242f); else {
+        if (cls === 'crew') { tint[0] = dye(0x1c2333); tint[1] = dye(0x1c2333); if (r() < .7) bit(4); tint[2] = dye(0x1c2333); } else if (cls === 'officer') { tint[0] = dye(0x141a28); tint[1] = dye(0x141a28); bit(1); bit(5); tint[2] = dye(0x141a28); } else if (cls === 'stoker') { tint[0] = dye(0x2d2a27); bit(10); if (r() < .5) { bit(4); tint[2] = dye(0x2a2826); } } else if (cls === 'steward') tint[0] = dye(0x23262d); else if (cls === 'band') tint[0] = dye(0x20242f); else {
             if (r() < (first ? .62 : third ? .38 : .5)) bit(1);
             const h = r();
             if (first) { if (h < .5) bit(2); else if (h < .62) bit(3); else if (h < .78) { bit(4); tint[2] = dye(pick(SUIT3)); } } else if (third) { if (h < .68) { bit(4); tint[2] = dye(pick(SUIT3)); } else if (h < .82) bit(2); } else if (h < .55) bit(2); else if (h < .82) { bit(4); tint[2] = dye(pick(SUIT3)); }
@@ -340,3 +348,12 @@ export function wardrobe(kind, cls, r) {
     return { rig: kind === 'm' ? 0 : kind === 'w' ? 1 : 2, scale, tint, mask, face: kind === 'm' && r() < .5 ? 1 : 0, bare: mask };
 }
 export const BELT = 1 << 7;
+/** Dentro do navio: sem sobretudo nem pele; chapéu só para as senhoras no chá e bonés da terceira classe. `dinner`: à mesa, ninguém de chapéu. */
+export function indoors(look, kind, cls, r, dinner = false) {
+    const hats = 1 << 2 | 1 << 3 | 1 << 4;
+    let off = 1 << 1;
+    if (kind === 'w') { off |= 1 << 9; if (dinner || r() < .5) off |= hats; if (r() < .6) off |= 1 << 8; } else if (kind === 'm') { if (typeof cls === 'number' && (cls !== 3 || r() < .6)) off |= hats; if (dinner) off |= 1 << 5; }
+    look.mask &= ~off;
+    look.bare = look.mask;
+    return look;
+}

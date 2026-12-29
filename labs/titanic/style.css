@@ -221,8 +221,16 @@ body[data-mode="rooms"] .hud-bottom::before { background: linear-gradient(transp
 @media (min-width: 1181px) { #speedButton { display: none; } }
 
 /* cada mundo mostra só o que serve nele */
-body[data-mode="rooms"] .skip, body[data-world="wreck"] :is(.play, .track, .speed), body[data-mode="rooms"][data-world="room"]:not([data-room="deck"]) :is(.play, .track, .speed), body[data-world="room"]:not([data-room="deck"]) .track { display: none; }
-body[data-world="wreck"] .dock, body[data-world="room"]:not([data-room="deck"]) .dock { grid-template-columns: auto auto 1fr auto; }
+body[data-mode="rooms"]:not([data-night="on"]) .skip, body[data-world="wreck"] :is(.play, .track, .speed), body[data-mode="rooms"][data-world="room"]:not([data-room="deck"], [data-night="on"]) :is(.play, .track, .speed), body[data-mode="story"][data-world="room"] .track, body[data-mode="rooms"]:not([data-room="deck"]) .today { display: none; }
+body[data-world="wreck"] .dock, body[data-world="room"]:not([data-room="deck"], [data-night="on"]) .dock, body[data-mode="story"][data-world="room"] .dock { grid-template-columns: auto auto 1fr auto; }
+/* cômodo afundando: a linha do tempo dele, com play e passagem para o cômodo seguinte */
+body[data-mode="rooms"][data-night="on"] .track { margin-right: 0; }
+body[data-night="on"] #planButton { width: 52px; padding: 0; }
+body[data-night="on"] #planButton span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+body[data-mode="rooms"][data-night="on"] .note { top: auto; bottom: calc(8.2rem + var(--safe-bottom)); }
+.dive { background: rgb(74 132 158 / .5); }
+.dive:hover { background: rgb(74 132 158 / .75); }
+.place-deck.live { font-variant-numeric: tabular-nums; color: #a9dcec; }
 body[data-world="wreck"] .ways, body[data-world="room"] .ways { grid-column: -2; justify-self: end; }
 
 .chips { display: flex; gap: .5rem; max-width: 100%; overflow-x: auto; scrollbar-width: none; pointer-events: auto; }
@@ -232,6 +240,15 @@ body[data-world="wreck"] .ways, body[data-world="room"] .ways { grid-column: -2;
 .chips button[aria-pressed="true"] { background: var(--enamel); color: var(--ink); }
 .lift kbd { margin-right: .55rem; }
 @media (pointer: coarse) { .lift kbd { display: none; } }
+
+/* tela limpa: segundos depois do último movimento, os comandos somem e fica só a cena */
+.hud::before, .hud-bottom::before, .game-shell > header, .dock, .chips, .card, .census, .clock, .place { transition: opacity .7s; }
+.calm :is(.game-shell > header, .dock, .chips:not(.lift)) { opacity: 0; }
+.calm .hud::before { opacity: .35; }
+.calm .hud-bottom::before { opacity: 0; }
+.calm :is(.clock, .census, .place) { opacity: .72; }
+.calm .card:not(.fresh) { opacity: 0; }
+.calm.playing .stage { cursor: none; }
 
 /* ---------- toque: o direcional nasce onde o polegar esquerdo encosta; o resto da tela olha ---------- */
 .pads { display: none; }
@@ -263,12 +280,12 @@ body[data-world="wreck"] .ways, body[data-world="room"] .ways { grid-column: -2;
 .loading-scene { filter: blur(3px); }
 
 .intro { place-items: end start; padding-inline: max(5vw, var(--safe-left)) max(5vw, var(--safe-right)); padding-bottom: calc(5vh + var(--safe-bottom)); background: linear-gradient(70deg, rgb(4 9 17 / .92), rgb(4 9 17 / .5) 42%, transparent 70%); }
-.intro-card { width: min(39rem, 100%); }
+.intro-card { width: min(46rem, 100%); }
 /* mesmo espaçamento largo das letras gravadas na proa */
 .intro-card h2 { margin: 0 -.18em .9rem 0; font: 400 clamp(3rem, 9.5vw, 7.4rem)/.95 var(--sign); letter-spacing: .1em; text-transform: uppercase; text-shadow: 0 2px 30px rgb(0 0 0 / .45); }
 .intro-card .lede { max-width: 34em; font-size: clamp(1.08rem, 1.5vw, 1.25rem); text-shadow: 0 1px 10px rgb(0 0 0 / .5); }
 .primary.big { min-height: 60px; padding: .8rem 2.1rem; font-size: 1.15rem; }
-.intro-more { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .7rem; margin-top: 1.5rem; }
+.intro-more { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .7rem; margin-top: 1.5rem; }
 .intro-more button { position: relative; display: block; padding: 0; border-radius: 14px; overflow: hidden; text-align: left; background: var(--sheet); }
 .intro-more img { display: block; width: 100%; height: auto; aspect-ratio: 1.5; object-fit: cover; transition: transform .8s var(--ease); }
 .intro-more span { position: absolute; inset: auto 0 0; padding: 2.4rem .9rem .75rem; font-weight: 650; line-height: 1.2; background: linear-gradient(transparent, rgb(4 9 17 / .92)); }
@@ -380,6 +397,8 @@ body[data-world="wreck"] .ways, body[data-world="room"] .ways { grid-column: -2;
 .plan-rooms button:hover, .plan-rooms button[aria-current] { border-color: var(--buff); color: var(--buff); }
 
 #bigMap { display: block; width: 100%; height: min(44dvh, 26rem); border-radius: 18px; touch-action: none; cursor: grab; }
+.place-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem .8rem; margin-bottom: .4rem; }
+.room-list small.wet { color: #a9dcec; }
 .map-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1rem; margin: .8rem 0 0; }
 .map-info { margin: 0; font-size: .95rem; color: var(--soft); }
 .settings-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2rem 1.8rem; margin: .3rem 0 .8rem; }
@@ -437,7 +456,7 @@ body[data-state="boot"] .game-shell > header { opacity: 1; }
 @media (max-width: 768px), (max-height: 520px) and (orientation: landscape) {
     .hud { padding-top: max(.6rem, var(--safe-top)); }
     .hud::before { height: calc(7rem + var(--safe-top)); }
-    .hud::before, .hud-bottom::before, .game-shell > header, .dock, .chips, .more, .clock-date, .place { transition: opacity .45s; }
+    .hud::before, .hud-bottom::before, .game-shell > header, .dock, .chips, .more, .clock-date, .place, .census { transition: opacity .45s; }
     .clock { margin-left: 54px; min-height: 44px; transition: translate .5s var(--ease); }
     .clock-time { font-size: 1.45rem; }
     .clock-date { margin-top: .2rem !important; font-size: .84rem; }
@@ -470,16 +489,23 @@ body[data-state="boot"] .game-shell > header { opacity: 1; }
     body[data-mode="rooms"] #voiceButton { --slot: 2; }
     body[data-mode="rooms"] #planButton { --slot: 3; }
     body[data-mode="rooms"] #planButton svg { width: 23px; height: 23px; }
-    body[data-mode="rooms"] :is(.play, .track) { display: none; }
+    body[data-mode="rooms"]:not([data-night="on"]) :is(.play, .track) { display: none; }
+    body[data-mode="rooms"][data-night="on"] .skip, body[data-mode="rooms"][data-night="on"] .census { display: none; }
+    body[data-mode="rooms"][data-night="on"] .dock { pointer-events: auto; }
+    body[data-mode="rooms"][data-night="on"] .hud-bottom::before { opacity: 1; }
+    body[data-mode="rooms"][data-night="on"] #sinkButton { width: 44px; padding: 0; }
+    body[data-mode="rooms"][data-night="on"] #sinkButton span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     body[data-mode="rooms"] .dock { pointer-events: none; }
     body[data-mode="rooms"] .hud-bottom::before { opacity: 0; }
     body[data-mode="rooms"] .key b { background: rgb(8 16 26 / .5); color: var(--text); }
 
     .calm .hud::before { opacity: 0; }
     .calm .hud-bottom::before { opacity: .45; }
+    .calm :is(.clock, .census) { opacity: 1; }
+    .calm .card:not(.fresh) { opacity: 1; }
     .calm :is(.clock-date, .place, .more) { opacity: 0; }
+    .calm[data-night="on"] .place { opacity: .8; }
     .calm .clock { translate: -54px 0; }
-    .calm :is(.game-shell > header, .dock, .chips:not(.lift)) { opacity: 0; }
     .calm :is(.game-shell > header, .dock, .chips:not(.lift), .more) :is(a, button, input), .calm :is(.dock, .more, .chips:not(.lift)) { pointer-events: none; }
     .calm .card { transform: translateY(var(--drop)); }
     .calm .stick:not(.held) { opacity: .22; }
@@ -526,10 +552,16 @@ body[data-state="boot"] .game-shell > header { opacity: 1; }
     .speed-menu { left: auto; right: 0; translate: none; }
     body[data-world="wreck"] .dock, body[data-mode="rooms"][data-world="room"] .dock { grid-template: 'voice speed player ways' auto / auto auto auto minmax(0, 1fr); }
     body:is([data-mode="rooms"], [data-world="wreck"]) .ways { position: static; grid-area: ways; justify-self: end; }
+    body[data-mode="rooms"][data-night="on"] .dock { grid-template: 'track track track track' auto 'player speed . ways' auto / auto auto minmax(0, 1fr) auto; }
+    body[data-mode="rooms"][data-night="on"] .stick { --y: calc(100% - 13.5rem - var(--safe-bottom)); }
+    body[data-mode="rooms"][data-night="on"] .pad-keys { bottom: calc(10rem + var(--safe-bottom)); }
+    body[data-mode="rooms"][data-night="on"] .enter-button { bottom: calc(9.4rem + var(--safe-bottom)); }
     body[data-mode="rooms"] .speed-menu { right: auto; left: 0; }
+    body[data-mode="rooms"][data-night="on"] .speed-menu { left: -3.5rem; }
     body[data-mode="rooms"] .hud { --drop: 0px; }
     body[data-world="wreck"] .hud { --drop: 92px; }
     .note { top: calc(7rem + var(--safe-top)); width: calc(100% - 2rem); }
+    body[data-mode="rooms"][data-night="on"] .note { top: calc(9.9rem + var(--safe-top)); bottom: auto; }
     .toast { top: calc(6.4rem + var(--safe-top)); font-size: .92rem; padding: .55rem 1rem; }
     body[data-world="wreck"] .stick { --y: calc(100% - 21rem - var(--safe-bottom)); }
     body[data-world="wreck"] .pad-keys { bottom: calc(18rem + var(--safe-bottom)); }
@@ -538,8 +570,8 @@ body[data-state="boot"] .game-shell > header { opacity: 1; }
     .intro-card h2 { font-size: clamp(2.8rem, 15.2vw, 6rem); }
     .intro-card .lede { margin-bottom: 1rem; }
     .primary.big { width: 100%; }
-    .intro-more { gap: .5rem; margin-top: .8rem; }
-    .intro-more img { aspect-ratio: 1.05; }
+    .intro-more { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin-top: .8rem; }
+    .intro-more img { aspect-ratio: 2; }
     .intro-more span { padding: 2rem .6rem .6rem; font-size: .92rem; }
     .link-button { margin-top: .4rem; }
     footer.lab-foot { bottom: calc(1.2rem + var(--safe-bottom)); right: max(1.1rem, var(--safe-right)); }
@@ -560,6 +592,8 @@ body[data-state="boot"] .game-shell > header { opacity: 1; }
     .room-list img { aspect-ratio: 1.12; }
     .room-list span { padding: 2.4rem .75rem .65rem; font-size: .98rem; }
     .room-list small { font-size: .82rem; }
+    .place-row .switcher:first-child { width: 100%; }
+    .place-row .switcher:first-child button { flex: 1; padding: 0 .5rem; }
     .moment-list li::before { left: 6.4rem; }
     .moment-list li::after { left: calc(6.4rem - 4px); }
     .moment-list button { grid-template-columns: 5.6rem 1fr; gap: 1.6rem; }
@@ -593,13 +627,17 @@ body[data-state="boot"] .game-shell > header { opacity: 1; }
     .key { min-width: 58px; height: 48px; font-size: .74rem; gap: .15rem; }
     .way { min-height: 44px; padding: 0 .95rem 0 .7rem; font-size: .92rem; }
     body[data-world="wreck"] .dock, body[data-mode="rooms"][data-world="room"] .dock { grid-template: 'voice speed player ways' auto / auto auto auto minmax(0, 1fr); }
+    body[data-mode="rooms"][data-night="on"] .dock { grid-template: 'player track speed ways' auto / auto minmax(0, 1fr) auto auto; }
     body:is([data-mode="rooms"], [data-world="wreck"]) .ways { position: static; }
     body[data-mode="rooms"] .speed-menu { left: 0; translate: none; }
+    body[data-mode="rooms"][data-night="on"] .speed-menu { left: auto; right: 0; }
     .stick { --y: calc(100% - 7.6rem - var(--safe-bottom)); width: 40%; height: 72%; }
     .pad-keys { bottom: calc(4.2rem + var(--safe-bottom)); }
     body[data-world="wreck"] .stick { --y: calc(100% - 9.5rem - var(--safe-bottom)); height: 72%; }
     body[data-world="wreck"] .pad-keys { bottom: calc(6.5rem + var(--safe-bottom)); grid-auto-flow: column; }
     .note { top: calc(3.4rem + var(--safe-top)); left: calc(12.5rem + var(--safe-left)); right: calc(4.6rem + var(--safe-right)); translate: none; width: fit-content; max-width: 23rem; margin-inline: auto; }
+    body[data-mode="rooms"][data-night="on"] .note { top: calc(3.6rem + var(--safe-top)); bottom: auto; margin-right: 7rem; }
+    body[data-mode="rooms"][data-night="on"] .enter-button { bottom: calc(5rem + var(--safe-bottom)); }
     .enter-button { bottom: calc(1rem + var(--safe-bottom)); }
     .toast { left: auto; right: max(1rem, var(--safe-right)); translate: none; top: calc(3.4rem + var(--safe-top)); max-width: calc(100% - 25rem); min-width: 17rem; font-size: .88rem; padding: .5rem .9rem; }
     .intro { place-items: center start; padding-top: calc(3.2rem + var(--safe-top)); padding-bottom: 1rem; background: rgb(4 9 17 / .66); }
@@ -608,7 +646,8 @@ body[data-state="boot"] .game-shell > header { opacity: 1; }
     .intro-card .lede { grid-column: 1; font-size: .96rem; margin-bottom: .7rem; line-height: 1.45; }
     .primary.big { grid-column: 1; width: auto; min-height: 48px; padding: .5rem 1.3rem; font-size: 1.02rem; }
     .intro-more { grid-column: 2; grid-row: 1 / 4; margin: 0; }
-    .intro-more img { aspect-ratio: .82; }
+    .intro-more { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .intro-more img { aspect-ratio: 1.9; }
     .link-button { grid-column: 1; justify-self: start; margin-top: .2rem; }
     footer.lab-foot { bottom: .5rem; }
     .sheet { height: 100dvh; margin: 0; border-radius: 0; }

@@ -5,6 +5,7 @@
  * `rate` = segundos de 1912 por segundo real. `shots` = [segundos, câmera de, câmera até, alvo de, alvo até, fov],
  * em metros no referencial do navio (x bombordo, y altura sobre a água, z proa). Um sétimo valor `true` prende a câmera ao convés.
  * `board` = abertura em tempo real, antes de `T`: pessoas embarcando num bote.
+ * Cena de cômodo durante o naufrágio: a água sobe conforme nights.js, no ritmo de `rate`, e a câmera segue `tour`, no referencial do cômodo.
  * Opcionais: `quote` = relato com autor, `fact` = curiosidade em uma frase. Fontes em ../fontes.md.
  */
 import { at, clock, BOATS, MID, BOARDING, FILM_BOARDING, boatStation, ROCKETS, T_HIT, T_LIGHTS, T_BREAK, T_SINK } from './history.js?v=7';
@@ -52,24 +53,24 @@ export const STORY = [
         shots: [[13, [13.6, 23.4, 66], [13.6, 22.4, 52], [34, 6, 20], [22, 4, -36], 58], [13, [30, 8, -262], [27, 12, -318], [24, 9, -120], [20, 10, -150], 46]]
     },
     {
-        id: 'escadaria', act: 'A bordo', kind: 'room', room: 'staircase', when: 'Convés A · primeira classe', title: 'A Grande Escadaria',
+        id: 'escadaria', act: 'A bordo', kind: 'room', T: at(10, 14), room: 'staircase', when: 'Convés A · primeira classe', title: 'A Grande Escadaria',
         text: 'Carvalho entalhado, corrimão de ferro e bronze, um domo de vidro no alto. No patamar, duas figuras cercam o relógio: Honra e Glória coroando o Tempo.',
         fact: 'Não existe foto conhecida desta escadaria no Titanic. As imagens que circulam são do navio-irmão, o Olympic.',
         tip: 'Toque no chão para andar até lá. Arraste para olhar em volta.'
     },
     {
-        id: 'recepcao', act: 'A bordo', kind: 'room', room: 'reception', when: 'Convés D · primeira classe', title: 'Antes do jantar',
+        id: 'recepcao', act: 'A bordo', kind: 'room', T: at(10, 18), room: 'reception', when: 'Convés D · primeira classe', title: 'Antes do jantar',
         text: 'É aqui que a primeira classe se encontra antes de comer, entre cadeiras de vime e vasos de palmeira. O grupo de Wallace Hartley toca perto do piano. Atrás da escadaria ficam os elevadores.',
         fact: 'Eram quatro elevadores elétricos de passageiros, três na primeira classe e um na segunda. Cada um levava doze pessoas.'
     },
     {
-        id: 'jantar', act: 'A bordo', kind: 'room', room: 'dining', when: 'Convés D · primeira classe', title: 'O Salão de Jantar',
+        id: 'jantar', act: 'A bordo', kind: 'room', T: at(10, 18, 20), room: 'dining', when: 'Convés D · primeira classe', title: 'O Salão de Jantar',
         text: 'O maior salão flutuante do mundo recebe 554 pessoas de uma vez. Jantares de dez pratos, porcelana com friso azul e dourado, abajures em cada mesa.',
         fact: 'Na última noite serviram consomê Olga, salmão com molho mousseline e filé mignon Lili, entre outros pratos.',
         tip: 'Os círculos de luz no chão levam a outros cômodos.'
     },
     {
-        id: 'terceira', act: 'A bordo', kind: 'room', room: 'third', when: 'Convés F · terceira classe', title: 'Lá embaixo, outra viagem',
+        id: 'terceira', act: 'A bordo', kind: 'room', T: at(10, 18, 40), room: 'third', when: 'Convés F · terceira classe', title: 'Lá embaixo, outra viagem',
         text: 'Mais de 700 pessoas viajam na terceira classe: famílias inteiras deixando a Europa para sempre. As cabines são simples, limpas e têm luz elétrica. Para todos eles, há duas banheiras.',
         fact: 'A passagem de terceira custava em torno de 7 libras, com refeições incluídas.'
     },
@@ -80,7 +81,7 @@ export const STORY = [
         shots: [[11, [-82, 9, 104], [-54, 10, 74], [-14, 9, 20], [-14, 10, 12], 42], [11, [-128, 46, 150], [-104, 40, 128], [40, 12, -40], [70, 12, -90], 40], [8, [40, 30, -30], [34, 28, 4], [-640, 10, 60], [-640, 12, 40], 30]]
     },
     {
-        id: 'suite', act: 'A travessia', kind: 'room', room: 'suite', when: 'Convés B · suíte B-52', title: 'A suíte do dono',
+        id: 'suite', act: 'A travessia', kind: 'room', T: at(11, 10), room: 'suite', when: 'Convés B · suíte B-52', title: 'A suíte do dono',
         text: 'J. Bruce Ismay, presidente da White Star Line, viaja com quarto, sala e convés privativo. Do outro lado do navio, Charlotte Cardeza ocupa a suíte gêmea com o filho e os criados.',
         fact: 'O preço mais citado para essas suítes é 870 libras. O bilhete mais caro que se sabe ter sido vendido, o do grupo de Cardeza, custou 512.'
     },
@@ -97,30 +98,30 @@ export const STORY = [
         shots: [[13, [88, 13, 176], [70, 9, 120], [0, 14, 40], [0, 15, 10], 42], [12, [30, 46, -176], [18, 42, -140], [0, 14, 0], [0, 14, 40], 48], [12, [-46, 4.5, 150], [-34, 5, 128], [0, 12, 96], [0, 12, 70], 50]]
     },
     {
-        id: 'ginasio', act: 'Vida a bordo', kind: 'room', room: 'gym', when: 'Convés dos Botes · primeira classe', title: 'Camelo elétrico',
+        id: 'ginasio', act: 'Vida a bordo', kind: 'room', T: at(13, 15, 20), room: 'gym', when: 'Convés dos Botes · primeira classe', title: 'Camelo elétrico',
         text: 'Cavalo e camelo mecânicos, bicicletas com mostrador, aparelhos de remo. O instrutor Thomas McCawley recebe os passageiros de flanela branca. Homens, mulheres e crianças têm horários separados.',
         fact: 'McCawley morreu no naufrágio. Relatos dizem que dispensou o colete porque achava que atrapalharia a nadar.'
     },
     {
-        id: 'banho', act: 'Vida a bordo', kind: 'room', room: 'turkish', when: 'Convés F · primeira classe', title: 'O banho turco',
+        id: 'banho', act: 'Vida a bordo', kind: 'room', T: at(13, 15, 40), room: 'turkish', when: 'Convés F · primeira classe', title: 'O banho turco',
         text: 'Vapor, massagem e descanso sob lanternas de bronze, entre azulejos azuis e verdes. Custa um dólar, com a piscina incluída. Mulheres usam de manhã, homens à tarde.',
         fact: 'Em 2005, robôs da expedição de James Cameron entraram aqui e encontraram os azulejos e a teca ainda no lugar.'
     },
     {
-        id: 'piscina', act: 'Vida a bordo', kind: 'room', room: 'pool', when: 'Convés F · primeira classe', title: 'Piscina de água do mar',
+        id: 'piscina', act: 'Vida a bordo', kind: 'room', T: at(13, 16), room: 'pool', when: 'Convés F · primeira classe', title: 'Piscina de água do mar',
         text: 'Uma piscina coberta e aquecida, coisa rara em 1912. O mergulho custa um xelim, com traje de banho emprestado. Fica abaixo da linha d\'água, perto de onde o mar vai entrar.'
     },
     {
-        id: 'leitura', act: 'Vida a bordo', kind: 'room', room: 'writing', when: 'Convés A · primeira classe', title: 'Cartas para casa',
+        id: 'leitura', act: 'Vida a bordo', kind: 'room', T: at(13, 16, 20), room: 'writing', when: 'Convés A · primeira classe', title: 'Cartas para casa',
         text: 'Mesas claras, papel timbrado e silêncio. As cartas escritas aqui descem para o correio de bordo, onde cinco funcionários separam a correspondência durante a viagem.',
         fact: 'O navio levava 3.364 sacos de correio, segundo o Museu Postal dos Estados Unidos.'
     },
     {
-        id: 'cafe', act: 'Vida a bordo', kind: 'room', room: 'cafe', when: 'Convés B · primeira classe', title: 'Uma calçada de Paris',
+        id: 'cafe', act: 'Vida a bordo', kind: 'room', T: at(13, 16, 40), room: 'cafe', when: 'Convés B · primeira classe', title: 'Uma calçada de Paris',
         text: 'Treliça, hera e mesinhas de vime junto à janela, com garçons franceses. O Café Parisien era novidade do Titanic e virou ponto dos passageiros mais jovens.'
     },
     {
-        id: 'caldeiras', act: 'Vida a bordo', kind: 'room', room: 'boiler', when: 'Porão · Sala de Caldeiras 6', title: 'O coração de fogo',
+        id: 'caldeiras', act: 'Vida a bordo', kind: 'room', T: at(13, 17), room: 'boiler', when: 'Porão · Sala de Caldeiras 6', title: 'O coração de fogo',
         text: 'Vinte e nove caldeiras, 159 fornalhas e 600 toneladas de carvão por dia, jogadas à mão por turnos de foguistas cobertos de fuligem. É por aqui que a água vai entrar.',
         fact: 'O carvão de um depósito vizinho pegou fogo antes da partida. Os foguistas só terminaram de retirá-lo no sábado, 13 de abril.'
     },
@@ -142,27 +143,27 @@ export const STORY = [
         shots: [[15, [-2.6, 17, 113], [-2.4, 17.1, 121], [-3, 15.9, 160], [-5, 15.9, 162], 52], [14, [-38, 14, 92], [-30, 14, 112], [0, 13, 122], [0, 14, 128], 44], [13, [-14, 13.5, 146], [-24, 13, 152], [1, 14.5, 126], [0, 14, 118], 42]]
     },
     {
-        id: 'gatti', act: 'Domingo, 14 de abril', kind: 'room', room: 'restaurant', when: '14 de abril · à noite', title: 'O jantar do capitão',
+        id: 'gatti', act: 'Domingo, 14 de abril', kind: 'room', T: at(14, 20), room: 'restaurant', when: '14 de abril · à noite', title: 'O jantar do capitão',
         text: 'O restaurante de Luigi Gatti é pago à parte. Nesta noite os Widener, da Filadélfia, recebem o capitão Smith para jantar.',
         fact: 'Dos quase setenta funcionários de Gatti, só três sobreviveram: as caixas Ruth Bowker e Mabel Martin e o secretário Paul Maugé.'
     },
     {
-        id: 'calmaria', act: 'Domingo, 14 de abril', kind: 'room', room: 'bridge', when: '14 de abril · 21:00', title: 'Calmaria',
+        id: 'calmaria', act: 'Domingo, 14 de abril', kind: 'room', T: at(14, 21), room: 'bridge', when: '14 de abril · 21:00', title: 'Calmaria',
         text: 'Smith sobe à ponte e conversa com o segundo oficial, Charles Lightoller. Sem vento, não há espuma na base dos icebergs, e fica mais difícil vê-los. O capitão se recolhe e pede que o chamem se houver dúvida.',
         quote: { text: '"Não há muito vento." "Não, está uma calmaria."', who: 'Conversa de Smith e Lightoller, contada por Lightoller no inquérito britânico' }
     },
     {
-        id: 'salao', act: 'Domingo, 14 de abril', kind: 'room', room: 'lounge', when: 'Convés A · primeira classe', title: 'O salão mais bonito',
+        id: 'salao', act: 'Domingo, 14 de abril', kind: 'room', T: at(14, 22, 20), room: 'lounge', when: 'Convés A · primeira classe', title: 'O salão mais bonito',
         text: 'Carvalho entalhado no estilo de Versalhes, lareira de mármore, estante com livros para emprestar. Nesta noite de domingo, as luzes se apagam antes da meia-noite.',
         fact: 'Por volta de 00:15, já depois da colisão, a orquestra se reuniu aqui e começou a tocar.'
     },
     {
-        id: 'fumar', act: 'Domingo, 14 de abril', kind: 'room', room: 'smoking', when: '14 de abril · perto das 23:00', title: 'Cartas e charutos',
+        id: 'fumar', act: 'Domingo, 14 de abril', kind: 'room', T: at(14, 23), room: 'smoking', when: '14 de abril · perto das 23:00', title: 'Cartas e charutos',
         text: 'Mogno com madrepérola, vitrais e mesas de jogo. O salão é só dos homens, e ainda há gente acordada quando o navio bate. Muitos sentem apenas um tremor.',
         fact: 'Um camareiro contou ter visto Thomas Andrews sozinho aqui perto do fim. Mas ele saiu no bote 15, por volta de 01:40, e outros viram Andrews no convés depois disso.'
     },
     {
-        id: 'marconi', act: 'A noite', kind: 'room', room: 'marconi', when: '14 de abril · 23:00', title: 'O aviso ignorado',
+        id: 'marconi', act: 'A noite', kind: 'room', T: at(14, 23, 5), room: 'marconi', when: '14 de abril · 23:00', title: 'O aviso ignorado',
         text: 'O operador Jack Phillips está atolado de telegramas dos passageiros. O Californian, a poucas milhas, avisa que parou cercado de gelo. Phillips corta a conversa. Pouco depois, o operador do Californian desliga o rádio e vai dormir.',
         quote: { text: 'Cale-se, cale-se, estou ocupado. Estou trabalhando com Cape Race.', who: 'Resposta do Titanic, segundo Cyril Evans, operador do Californian, ao Senado dos EUA' }
     },
@@ -179,9 +180,14 @@ export const STORY = [
         shots: [[13, [-1, 34.4, 98.6], [-1.1, 34.3, 98.9], [-6, 16, 250], [-9, 15, 230], 40], [15, [30, 33, 24], [24, 29, 46], [2, 10, 330], [-14, 10, 210], 44], [14, [-7.5, 22.4, 58], [-7, 22, 56], [-26, 13, 108], [-32, 12, 82], 66], [16, [-78, 20, 176], [-96, 22, 130], [-14, 9, 74], [-12, 10, 40], 50], [14, [-7, 18, -108], [-9, 19, -95], [-20, 8, -140], [-60, 8, -330], 60]]
     },
     {
+        id: 'sala6', act: 'O naufrágio', kind: 'room', room: 'boiler', T: T_HIT - 11, rate: 1, when: '14 de abril · 23:40', title: 'Lá embaixo, a água entra',
+        text: 'Sala de Caldeiras 6, no mesmo minuto. O foguista-líder Frederick Barrett conversa com um engenheiro quando o costado cede e a água jorra por boreste. Os dois correm para a sala vizinha pouco antes de a porta estanque fechar.',
+        fact: 'Barrett contou ao Senado americano que a água entrou uns 60 centímetros acima do piso.',
+        tour: [[13, [-1.6, 1.62, 4.2], [-1.2, 1.6, 2.9], [2.4, 1.3, -1.4], [3.4, 1.3, -2], 58], [15, [-4.6, 1.66, 2.6], [-3.4, 1.62, 1.8], [7, .8, -1.6], [6.4, .7, -1.4], 56], [14, [1.6, 1.9, 2.8], [.6, 2, 2.2], [-3.4, 1, -4], [-1, 1, -4.4], 62]]
+    },
+    {
         id: 'gelo', act: 'O naufrágio', kind: 'voyage', T: at(14, 23, 46), rate: 12, when: '14 de abril · 23:46', title: 'Gelo no convés',
         text: 'Pedaços do iceberg caem no convés de proa, e alguns passageiros brincam de chutá-los. Lá embaixo ninguém brinca. Em dez minutos há mais de dois metros de água na Sala de Caldeiras 6.',
-        fact: 'Frederick Barrett, foguista-líder, contou ao Senado americano que a água entrou pelo costado, uns 60 centímetros acima do piso. Ele escapou pela porta estanque.',
         shots: [[13, [7, 15, 92], [5, 14, 92], [-6, 10, 86], [-8, 10, 80], 58], [13, [-60, 8, 150], [-46, 7, 136], [-6, 5, 92], [-8, 5, 76], 42]]
     },
     {
@@ -191,9 +197,10 @@ export const STORY = [
         shots: [[14, [-70, 30, 150], [-58, 34, 110], [0, 22, 40], [0, 26, 20], 46], [13, [112, 12, 88], [96, 14, 40], [0, 18, 10], [0, 20, -10], 40]]
     },
     {
-        id: 'correio', act: 'O naufrágio', kind: 'voyage', T: at(15, 0, 8), rate: 20, when: '15 de abril · 00:10', title: 'O correio alaga',
+        id: 'correio', act: 'O naufrágio', kind: 'room', room: 'mail', T: at(15, 0, 6, 30), rate: 16, when: '15 de abril · 00:10', title: 'O correio alaga',
         text: 'A sala do correio é das primeiras a encher. Os cinco funcionários tentam levar para cima uns duzentos sacos de cartas registradas, com a água subindo atrás deles. Nenhum dos cinco sobreviveu.',
         fact: 'Oscar Woody, um deles, fazia aniversário naquele 15 de abril.',
+        tour: [[15, [2.9, 1.6, 4.2], [2.4, 1.62, 2.6], [.4, 1, -1.6], [.2, .8, -2], 62], [14, [-1.6, 1.66, -3.6], [-.6, 1.7, -3], [2.6, .7, 1.2], [2.8, .6, 2.4], 60]],
         shots: [[14, [-52, 5, 158], [-40, 4, 140], [-2, 6, 96], [-4, 6, 90], 42], [12, [38, 6, 150], [30, 5, 128], [0, 8, 90], [0, 8, 80], 44]]
     },
     {
@@ -215,6 +222,12 @@ export const STORY = [
         quote: { text: 'Vivemos juntos por muitos anos. Aonde você for, eu vou.', who: 'Ida Straus, segundo o camareiro Alfred Crawford, ao Senado dos EUA' },
         fact: 'No bote 8, a condessa de Rothes assumiu o leme por boa parte da noite.',
         shots: [[14, [8.4, 15.6, 50], [8.4, 15.4, 47], [12.5, 14.4, 34.6], [12.8, 14.2, 32], 56], [14, [34, 12, 60], [30, 8, 48], [14, 10, 35], [15, 5, 35], 48], [13, [66, 8, 84], [58, 9, 60], [6, 14, 34], [6, 14, 24], 44]]
+    },
+    {
+        id: 'corredor', act: 'O naufrágio', kind: 'room', room: 'scotland', T: at(15, 1, 1, 30), rate: 12, when: '15 de abril · 01:02', title: 'O mar no corredor',
+        text: 'Scotland Road corre por dentro do navio, no Convés E. A água aparece na ponta de baixo e avança pelo piso. Famílias da terceira classe passam com o que conseguem carregar, no rumo da popa.',
+        fact: 'O apelido do corredor vem de uma rua operária de Liverpool.',
+        tour: [[15, [.1, 1.64, -9], [.1, 1.62, -6.6], [0, 1.2, 4], [0, 1.1, 8], 58], [14, [-.35, .95, 3.4], [-.3, 1.1, 1.6], [.1, .7, 9], [.1, .6, 10], 54]]
     },
     {
         id: 'bote1', act: 'O naufrágio', kind: 'voyage', T: launch('1') - 30, rate: 8, when: `15 de abril · ${hour(launch('1'))}`, title: 'Doze pessoas em quarenta lugares',
@@ -252,6 +265,11 @@ export const STORY = [
         shots: [[14, [-38, 8, -30], [-36, 5, -36], [-16, 10, -57], [-17, 6, -58], 48], [13, [-26, 3, -82], [-27, 3, -78], [-16, 10, -58], [-18, 5, -56], 58]]
     },
     {
+        id: 'salaovazio', act: 'O naufrágio', kind: 'room', room: 'dining', T: at(15, 1, 53), rate: 24, when: '15 de abril · 01:54', title: 'O salão vazio',
+        text: 'No salão onde a primeira classe jantou, não há mais ninguém. O mar passa pela porta da recepção e avança entre as mesas. As cadeiras começam a boiar com as luzes ainda acesas.',
+        tour: [[15, [-3.4, 1.7, -8], [-2.6, 1.7, -5.6], [0, 1, 6], [0, .9, 9], 58], [15, [1.6, 1.9, -1.6], [.8, 2, -3], [-.6, .9, 8], [-.4, 1, 9.6], 60]]
+    },
+    {
         id: 'bote4', act: 'O naufrágio', kind: 'voyage', T: launch('4') - 40, board: entry('4'), rate: 8, when: `15 de abril · ${hour(launch('4'))}`, title: 'Astor pergunta o número do bote',
         text: 'John Jacob Astor ajuda a mulher, Madeleine, que está grávida, a entrar no bote 4. Pergunta se pode ir junto. Lightoller diz que não. Astor pergunta o número do bote e volta para o convés.',
         fact: 'A bombordo, Lightoller só aceitava mulheres e crianças. A boreste, Murdoch deixava homens entrarem quando não havia mulheres por perto.',
@@ -282,9 +300,10 @@ export const STORY = [
         shots: [[14, [54, 16, -20], [46, 17, -8], [6, 19, 14], [6, 17, 22], 42], [13, [-60, 24, -40], [-50, 24, -20], [0, 21, 6], [0, 18, 20], 44]]
     },
     {
-        id: 'luzes', act: 'O naufrágio', kind: 'voyage', T: at(15, 2, 11), rate: 5, when: '15 de abril · 02:12', title: 'As luzes continuam acesas',
+        id: 'luzes', act: 'O naufrágio', kind: 'room', room: 'engine', T: at(15, 2, 11), rate: 4, when: '15 de abril · 02:12', title: 'As luzes continuam acesas',
         text: 'Lá embaixo, engenheiros, eletricistas e foguistas mantiveram o vapor e os dínamos. É por eles que ainda há luz, bombas e rádio. Nenhum dos engenheiros voltou.',
         fact: 'Dos 325 homens das máquinas, 72 se salvaram, segundo o relatório britânico.',
+        tour: [[14, [0, 1.7, -10], [0, 1.72, -8.6], [0, 2.6, 0], [0, 3.4, 4], 62], [13, [-2.4, 1.6, -7.2], [-1.6, 1.62, -7.6], [1.4, 1.3, -5.2], [1.4, 1.5, -4], 56]],
         shots: [[14, [120, 9, -150], [104, 9, -120], [0, 18, -20], [0, 18, -10], 44], [13, [-150, 6, 60], [-132, 7, 20], [0, 20, -10], [0, 22, -20], 40]]
     },
     {
@@ -298,6 +317,12 @@ export const STORY = [
         text: 'Quem ficou sobe o convés inclinado e se agarra a bancos, guinchos e grades. O padre Thomas Byles, que recusou lugar num bote duas vezes, reza com quem está em volta.',
         fact: 'Byles viajava para celebrar o casamento do irmão, em Nova York.',
         shots: [[14, [3.8, 47.5, -80.8], [3, 48, -84], [-0.8, 48.7, -111.9], [-0.8, 50, -114], 58], [15, [6.6, 15.9, -114], [6, 15.7, -111.5], [-3, 13.8, -99], [-3, 13.8, -97], 54, true], [13, [-90, 14, -150], [-80, 15, -136], [0, 34, -80], [0, 36, -74], 48]]
+    },
+    {
+        id: 'domo', act: 'O naufrágio', kind: 'room', room: 'staircase', T: at(15, 2, 16, 44), rate: 1.4, when: '15 de abril · perto das 02:17', title: 'A Grande Escadaria',
+        text: 'O mar sobe pelos degraus. O domo de vidro cede e a água desaba sobre a escada. Ninguém que estava aqui dentro sobreviveu para contar: esta cena é uma reconstituição.',
+        fact: 'No destroço, o lugar da escadaria é um vão aberto por onde entram os robôs. A madeira pode ter se soltado e flutuado para fora.',
+        tour: [[13, [0, 1.7, -5.4], [0, 1.75, -4.6], [0, 5.6, 2], [0, 4.6, 2.6], 64], [16, [-6.6, 4.6, -4.4], [-6.2, 4.6, -3.6], [1, 2.6, 2.4], [1, 1.4, 2.4], 62]]
     },
     {
         id: 'quebra', act: 'O naufrágio', kind: 'voyage', T: T_LIGHTS - 14, rate: 1, until: T_SINK + 14, when: '15 de abril · 02:17', title: 'Partido ao meio',
@@ -406,7 +431,7 @@ export function shotsFor(T) {
     const open = STORY.find((s) => FILM_BOARDING.includes(s.board?.T) && T >= s.board.T && T < s.board.end);
     if (open) return open.board.shots;
     let best = STORY[0];
-    for (const s of STORY) if (s.kind === 'voyage' && s.T - 60 <= T) best = s;
+    for (const s of STORY) if (s.shots && s.T - 60 <= T) best = s;
     if (best.id === 'poente' && T > at(14, 19, 20)) best = scene('noite');
     if (T > T_HIT + 40 && best.id === 'iceberg') best = scene('sentenca');
     if (T >= T_LIGHTS - 14 && T < T_BREAK + 125) best = scene('quebra');

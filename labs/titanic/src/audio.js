@@ -387,6 +387,35 @@ export function createAudio() {
             o.stop(t + .1);
             n.stop(t + .1);
         },
+        /** Vidro que estoura e cai em cacos, k de 0 a 1. */
+        glass(k = 1) {
+            if (!ctx || muted) return;
+            burst({ freq: 5200, to: 1500, dur: .5, g: .34 * k, type: 'highpass', attack: .002, dest: master });
+            burst({ freq: 900, to: 160, dur: .4, g: .4 * k, dest: blast.f });
+            for (let i = 0; i < 26; i++) { const at = .04 + Math.random() ** 1.6 * 1.7; tone(2300 + Math.random() * 5200, .12 + Math.random() * .2, .035 * k * (1 - at * .4), { type: 'triangle', at, attack: .001, dest: i % 3 ? master : wet }); }
+        },
+        /** Louça quebrando no piso. */
+        china(k = 1) {
+            if (!ctx || muted || ctx.currentTime - (last.china ?? -9) < .12) return;
+            last.china = ctx.currentTime;
+            burst({ freq: 3600, to: 1200, dur: .16, g: .2 * k, type: 'bandpass', q: 1.2, attack: .002, dest: master });
+            for (let i = 0; i < 7; i++) tone(1500 + Math.random() * 2600, .1, .04 * k, { type: 'triangle', at: Math.random() * .28, attack: .001, dest: master });
+        },
+        /** Móvel batendo em móvel ou parede, k de 0 a 1. */
+        knock(k = 1) {
+            if (!ctx || muted || ctx.currentTime - (last.knock ?? -9) < .14) return;
+            last.knock = ctx.currentTime;
+            const f = 150 + Math.random() * 130;
+            burst({ freq: 1100 * vary(.4), to: 180, dur: .14, g: .22 * k, attack: .002, dest: master });
+            tone(f, .16, .16 * k, { to: f * .6, dest: master });
+        },
+        /** Porta arrombada pela água: madeira, ferragem e o jorro que vem atrás. */
+        burst(k = 1) {
+            if (!ctx || muted) return;
+            thud(0, .5 * k);
+            for (let i = 0; i < 6; i++) burst({ freq: 1400 + Math.random() * 1200, to: 300, dur: .08, g: .24 * k, type: 'bandpass', q: 2, at: i * .035 + Math.random() * .03, dest: master });
+            burst({ freq: 2600, to: 480, dur: 3.6, g: .34 * k, attack: .12, at: .1, dest: master });
+        },
         sonar() { if (!ctx || muted) return; tone(1180, 1.7, .05, { dest: wet }); tone(1180, .9, .016, { at: 1.15, dest: wet }); }
     };
 

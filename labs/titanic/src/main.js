@@ -20,6 +20,7 @@ import { createFilm } from './film.js?v=7';
 import { createDeck, areaAt, OUTDOOR, DECK_T } from './deck.js?v=7';
 import { STORY, TOURS, shotsFor } from './story.js?v=7';
 import { EVENTS, FACTS, ROOM_FACTS } from './facts.js?v=7';
+import { NIGHTS, ORDER, WATER, moments, condition, nightRate } from './nights.js?v=7';
 import { createMenu } from './menu.js?v=7';
 import { createPlan } from './plan.js?v=7';
 import { createThings } from './things.js?v=7';
@@ -47,6 +48,7 @@ const ICON = {
     plan: svg('<path d="M2.5 12c3-4.5 6-5.5 9.5-5.5s6.5 1 9.5 5.5c-3 4.5-6 5.5-9.5 5.5S5.5 16.5 2.5 12zM9 7v10M15 7v10M9 12h6"/>'),
     ship: svg('<path d="M3 14.5h18l-2.5 4.5h-13zM6 14.5V11h12v3.5M9 11V7.5M12 11V6.5M15 11V7.5"/>'),
     route: svg('<circle cx="5.5" cy="17.5" r="2.2"/><circle cx="18.5" cy="6.5" r="2.2"/><path d="M7.7 17.5H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-5h7.3"/>'),
+    wave: svg('<path d="M3 9.5c1.5 0 1.5-1.6 3-1.6s1.5 1.6 3 1.6 1.5-1.6 3-1.6 1.5 1.6 3 1.6 1.5-1.6 3-1.6 1.5 1.6 3 1.6M3 15.5c1.5 0 1.5-1.6 3-1.6s1.5 1.6 3 1.6 1.5-1.6 3-1.6 1.5 1.6 3 1.6 1.5-1.6 3-1.6 1.5 1.6 3 1.6"/>'),
     star: svg('<path d="M12 4.5a5.5 5.5 0 0 0-3 10.1V17h6v-2.4a5.5 5.5 0 0 0-3-10.1zM10 20h4"/>'),
     tune: svg('<path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/>'),
     close: svg('<path d="m6 6 12 12M18 6 6 18"/>'),
@@ -133,8 +135,8 @@ const narrate = (s) => say(spoken(s.title, s.text), s.quote?.text);
 
 // ---------------------------------------------------------------- interface
 /**
- * Tela limpa no celular: alguns segundos depois do último toque os comandos somem e fica só a cena.
- * Um toque traz tudo de volta. O texto da cena aparece no começo, pelo tempo de leitura, e recolhe.
+ * Tela limpa: alguns segundos depois do último toque ou movimento do mouse os comandos somem e fica só a cena.
+ * Um toque ou o mouse traz tudo de volta. O texto da cena aparece no começo, pelo tempo de leitura, e recolhe.
  */
 const compact = matchMedia('(max-width: 768px), (max-height: 520px) and (orientation: landscape)');
 const reading = (text) => clamp(text.length / 13, 6, 20);
@@ -143,9 +145,9 @@ let fresh = 0;
 function wake(s = 4.5) { awake = Math.max(awake, now + s); settle(); }
 function settle() {
     const c = document.body.classList;
-    const busy = menu?.open || dragging || $('card').classList.contains('open') || $('speed').classList.contains('open') || !!document.querySelector('.hud :focus-visible');
-    const calm = compact.matches && !state.intro && now > awake && !busy && (state.playing || onFoot());
-    if (c.contains('calm') !== calm) c.toggle('calm', calm);
+    const busy = menu?.open || dragging || $('card').classList.contains('open') || $('speed').classList.contains('open') || !!document.querySelector('.hud :focus-visible') || (!coarse && !!document.querySelector('.dock :hover, .chips :hover'));
+    const calm = !state.intro && now > awake && !busy && (state.playing || onFoot());
+    if (c.contains('calm') !== calm) { c.toggle('calm', calm); c.toggle('playing', calm && !onFoot()); }
     if ($('card').classList.contains('fresh') !== now < fresh) $('card').classList.toggle('fresh', now < fresh);
 }
 let toastTimer = 0;
@@ -234,6 +236,15 @@ function chrome() {
     $('walkButton').firstElementChild.innerHTML = aboard || deep ? ICON.out : ICON.walk;
     $('walkButton').lastElementChild.textContent = deep ? 'Voltar a 1912' : aboard ? 'Ver de fora' : 'Andar';
     $('planButton').hidden = !ship;
+    // dentro de um cômodo: ligar ou desligar a noite do naufrágio; de fora, entrar onde o mar está chegando
+    const indoors = ship && NIGHTS[room];
+    document.body.dataset.night = sinking() ? 'on' : indoors ? 'off' : '';
+    const dive = !aboard && !ship && !deep && state.T >= T_HIT && state.T < T_BREAK - 5;
+    $('sinkButton').hidden = !(aboard && indoors) && !(mode === 'time' && dive);
+    $('sinkButton').firstElementChild.innerHTML = aboard && sinking() ? ICON.out : ICON.wave;
+    $('sinkButton').lastElementChild.textContent = !aboard ? 'Por dentro' : sinking() ? 'Em viagem' : 'Ver afundar';
+    $('nightBox').hidden = !(aboard && sinking() && state.T >= NIGHTS[room].to);
+    setAxis(aboard && indoors ? room : '');
     if (deep) census();
     footing();
     playIcon();
@@ -291,6 +302,7 @@ async function openRoom(place, spawn, level) {
         state.room = id;
         goal = null;
         nearPortal = null;
+        if (id !== 'deck') { inside.night(state.T, 0, true); cut = true; lastCard = null; }
         things.open(r);
         if (r.lift) ride(r.lift, level);
         placed(place);
@@ -352,9 +364,10 @@ async function story(i) {
             jump((s.board ?? s).T);
             film.play((s.board ?? s).shots);
         } else if (s.kind === 'room') {
-            await openRoom(s.room);
             state.T = SCENE_T[state.scene];
-            if (TOURS[s.room]) film.play(TOURS[s.room]); else state.walked = true;
+            await openRoom(s.room);
+            const tour = s.tour ?? TOURS[s.room];
+            if (tour) film.play(tour); else state.walked = true;
         } else await openWreck(s.sight, !deep);
         chrome();
         readMore(false);
@@ -366,20 +379,40 @@ async function story(i) {
         if (after?.kind === 'room') inside.load(after.room).catch(() => {});
     });
 }
-async function rooms(id, spawn) {
+/**
+ * `T`: hora em que a visita começa. Sem ela, vale o relógio: durante o naufrágio o cômodo aparece como estava naquele minuto;
+ * se o mar já o tomou, a noite volta até a hora em que a água chega ali.
+ */
+async function rooms(id, spawn, T = state.T) {
     hush();
+    const n = NIGHTS[id];
+    const back = n && T >= n.to && T < T_SINK;
+    if (n) T = T >= T_SINK || T < T_START ? CALM : back ? n.from : T;
     await fade(async () => {
+        if (n) state.T = T;
         await openRoom(id, spawn);
-        Object.assign(state, { mode: 'rooms', walked: true, playing: state.room === 'deck' });
+        Object.assign(state, { mode: 'rooms', walked: true, playing: state.room === 'deck' || sinking() });
         film.reset();
         $('card').hidden = true;
         chrome();
-        link(`#comodo=${id}`);
+        link(`#comodo=${id}${n && sinking() ? '=noite' : ''}`);
+        if (sinking()) nightCard();
     });
+    if (back) toast(`Às ${clock(n.from).time.slice(0, 5)}, quando o mar chega aqui.`, 4500);
+    if (n && sinking()) return;
     if (!store.get('walked', '')) {
         toast(coarse ? 'O polegar esquerdo anda, o direito olha. Os comandos somem sozinhos: um toque na tela mostra tudo.' : 'Clique na cena para olhar com o mouse. W A S D anda, Shift corre, E abre portas, Esc solta o mouse.', 9000);
         store.set('walked', '1');
     } else about(id);
+}
+/** Escolha no menu: o lugar em viagem ou na noite do naufrágio, na hora do relógio se o mar ainda não o tomou. */
+function visit(id, when) {
+    begin();
+    const n = NIGHTS[id];
+    const T = state.T;
+    if (when !== 'night') { if (!n) state.T = CALM; rooms(id, undefined, CALM); return; }
+    if (n) rooms(id, undefined, T >= n.from && T < n.to ? T : n.from);
+    else { if (T < T_HIT || T > DECK_END) state.T = at(15, 1, 10); rooms(id); }
 }
 /** Ao entrar, apresenta o lugar; depois as notas aparecem conforme a pessoa se aproxima das coisas. */
 let intro = 0;
@@ -394,6 +427,59 @@ function about(id) {
     intro = now + 9;
     if (!speech.talking) say(spoken(ROOMS[id].name, t));
 }
+// ---------------------------------------------------------------- naufrágio por dentro (nights.js)
+/** Hora de uma visita sem naufrágio: tarde de 12 de abril. */
+const CALM = DECK_T;
+/** Dentro de um cômodo o relógio só corre a partir daqui. */
+const DUSK = T_HIT - 60;
+const sinking = () => state.world === 'room' && !!NIGHTS[state.room] && state.T >= DUSK && state.T < T_SINK;
+let lastCard = null;
+/** Legenda do cômodo naquela hora, com narração. */
+function nightCard() {
+    const l = NIGHTS[state.room].cards;
+    let c = null;
+    for (const k of l) if (k[0] <= state.T + .5) c = k;
+    if (!c || c === lastCard) return;
+    lastCard = c;
+    $('noteTitle').textContent = `${clock(Math.max(c[0], T_HIT - 24)).time.slice(0, 5)} · ${c[1]}`;
+    $('noteText').textContent = c[2];
+    $('note').hidden = false;
+    intro = now + reading(c[2]) + 3;
+    noteEnd = 0;
+    say(spoken(c[1], c[2]));
+}
+/** Começa a noite neste cômodo, um pouco antes de o mar chegar. */
+function sink(id = state.room) { rooms(id, id === state.room ? here() : undefined, NIGHTS[id].from); }
+const here = () => [inside.pos.x, inside.feet, inside.pos.z, inside.yaw];
+/** Cômodo que mais vale ver naquela hora. */
+function where(T) {
+    const open = ORDER.slice(0, 10).filter((id) => NIGHTS[id].from <= T && T < NIGHTS[id].to - 25);
+    return open.at(-1) ?? ORDER.find((id) => NIGHTS[id].from > T) ?? 'staircase';
+}
+/** O botão "Próximo" segue a ordem em que o mar tomou o navio. */
+function nextRoom(d) { const i = ORDER.indexOf(state.room); return ORDER[(i + d + ORDER.length) % ORDER.length]; }
+function calmDown() { rooms(state.room, here(), CALM); }
+/** Fim do trecho: o cômodo está debaixo d'água ou o navio se partiu. */
+function nightEnd() {
+    state.playing = false;
+    playIcon();
+    const id = nextRoom(1);
+    $('nightBox').innerHTML = `<button type="button" data-night="next">Próximo: ${ROOMS[id].name}</button><button type="button" data-night="out">Ver de fora</button><button type="button" data-night="again">Rever</button>`;
+    chrome();
+}
+/** Relógio e sons dentro do cômodo. */
+function runNight(dt) {
+    if (!sinking()) return;
+    const n = NIGHTS[state.room];
+    const before = state.T;
+    if (state.playing && !state.busy && before < n.to) {
+        state.T = Math.min(n.to, before + dt * (state.speed === 'real' ? 1 : state.speed * (state.mode === 'story' ? STORY[state.scene].rate ?? 1 : nightRate(state.room, before))));
+        cues(before, state.T);
+        if (state.mode === 'rooms') nightCard();
+        if (state.T >= n.to && state.mode === 'rooms') nightEnd();
+    }
+}
+
 async function timeline(T) {
     hush();
     await fade(async () => {
@@ -413,6 +499,16 @@ async function timeline(T) {
 function seek(T) {
     if (state.busy) return;
     if (state.world === 'room' && state.room === 'deck') { jump(Math.min(T, DECK_END)); return; }
+    if (axis.id) {
+        const was = sinking();
+        state.T = T < DUSK ? CALM : T;
+        hush();
+        lastCard = null;
+        leap = true;
+        if (sinking()) { if (!was) state.playing = true; nightCard(); if (T >= NIGHTS[axis.id].to) { nightEnd(); return; } } else $('note').hidden = true;
+        chrome();
+        return;
+    }
     if (state.world !== 'voyage') leaveRoom();
     if (state.mode !== 'time') { hush(); state.mode = 'time'; state.playing = true; readMore(false); chrome(); link('#naufragio'); }
     jump(T);
@@ -444,11 +540,36 @@ function sightCard(i) {
 const KNOTS = [[0, T_START], [58, at(10, 12)], [104, at(10, 19)], [162, at(11, 12, 30)], [225, at(13, 12)], [272, at(14, 22, 30)], [305, T_HIT - 60], [335, T_HIT + 90], [500, at(15, 0, 40)], [690, at(15, 2, 5)], [748, T_LIGHTS - 20], [835, T_SINK + 20], [925, at(15, 4, 10)], [1000, T_END]];
 /** Paradas com nome na barra: [rótulo, T, destaque, some em barra curta]. */
 const STOPS = [['Embarque', T_START], ['Partida', at(10, 12), 0, 1], ['Cherbourg', at(10, 19), 0, 1], ['Queenstown', at(11, 12, 30), 0, 1], ['Atlântico', at(13, 12), 0, 1], ['Iceberg', T_HIT - 30, 1], ['Botes', at(15, 0, 40)], ['A proa some', at(15, 1, 27), 0, 1], ['Quebra', T_BREAK - 12, 1], ['Resgate', at(15, 4, 10)]];
+/** Eixo em uso: a viagem inteira ou, dentro de um cômodo (`id`), só a noite dele. */
+const axis = { id: null, knots: KNOTS, stops: STOPS };
+let leap = false;
+let cut = false;
+function setAxis(id) {
+    if (axis.id === id) return;
+    axis.id = id;
+    if (!id) Object.assign(axis, { knots: KNOTS, stops: STOPS }); else {
+        // passo da barra proporcional ao tempo de tela: o navio anda na linha em velocidade constante
+        const n = NIGHTS[id];
+        const m = moments(id);
+        const lap = [[0, n.from]];
+        for (let T = n.from, t = 0; T < n.to;) { t += .5; T = Math.min(n.to, T + nightRate(id, T) * .5); lap.push([t, T]); }
+        const end = lap.at(-1)[0];
+        axis.knots = [[0, CALM], [28, DUSK], [70, Math.max(DUSK + 1, n.from - 1)], ...lap.filter((_, i) => i % 4 === 0 || i === lap.length - 1).map(([t, T]) => [90 + 910 * t / end, T])];
+        axis.stops = [['Em viagem', CALM], n.from <= T_HIT && ['Colisão', T_HIT, 1], m.wet && m.wet > T_HIT + 60 && ['Água entra', m.wet, 1], m.deep && ['Na cintura', m.deep], n.dome && ['O domo cede', n.dome, 1], m.under && ['Até o teto', m.under, !n.dome], n.to > T_LIGHTS && ['Luzes', T_LIGHTS, 0, 1], n.to > T_BREAK && ['Quebra', T_BREAK, 1]].filter(Boolean).sort((a, b) => a[1] - b[1]);
+    }
+    lastStop = -1;
+    drawStops();
+}
+function drawStops() {
+    $('stops').innerHTML = axis.stops.map(([name, T, hot, far]) => `<b class="${hot ? 'hot ' : ''}${far ? 'far' : ''}" style="--t:${warp(T, 1, 0) / 1000}">${name}</b>`).join('');
+    fitStops();
+}
 function warp(x, a, b) {
+    const { knots } = axis;
     let i = 1;
-    while (i < KNOTS.length - 1 && x > KNOTS[i][a]) i++;
-    const s = KNOTS[i - 1];
-    const e = KNOTS[i];
+    while (i < knots.length - 1 && x > knots[i][a]) i++;
+    const s = knots[i - 1];
+    const e = knots[i];
     return s[b] + (e[b] - s[b]) * clamp((x - s[a]) / (e[a] - s[a]), 0, 1);
 }
 /** Hora de cada cena: as de cômodo ficam entre as cenas de viagem vizinhas. */
@@ -550,6 +671,17 @@ function ambience(dt) {
     const T = state.T;
     const indoors = state.world === 'room' && state.room !== 'deck';
     if (state.world === 'wreck') { audio.distance(0); audio.set({ deep: .5 }); audio.music('depths', .4); return; }
+    if (indoors && sinking()) {
+        const n = NIGHTS[state.room];
+        const high = n.h > 25;
+        const gone = wet?.drowned && wet.under > 0;
+        audio.distance(gone ? 260 : high ? 30 : 70);
+        const near = clamp((wet?.level ?? -9) + 3.5, 0, 3) / 3;
+        audio.set({ room: .13 * (T < T_LIGHTS ? 1 : 0), flood: clamp(.12 + (wet?.stir ?? 0) * .75, 0, .8) * near, creak: keys(TRACKS.creak, T) * 1.25, crowd: gone ? 0 : keys(TRACKS.crowd, T) * (high ? .8 : .3), panic: gone ? 0 : keys(TRACKS.panic, T) * (high ? .6 : .2), engine: state.room === 'engine' && T < T_LIGHTS ? .35 : T < T_HIT ? .3 : 0, steam: state.room === 'boiler' ? .3 : T < at(15, 0, 45) ? .06 : 0, deep: gone ? .5 : 0 });
+        const [song, v = 0] = score(T);
+        audio.music(song, gone ? v * .3 : ['galop', 'waltz', 'hymn'].includes(song) ? v * (high ? .5 : .16) : v);
+        return;
+    }
     if (indoors) {
         const dance = BALLROOM.has(state.room);
         audio.distance(0);
@@ -622,11 +754,12 @@ async function travel(portal) {
         inside.closeBehind(origin);
         state.walked = true;
         if (state.mode === 'rooms') {
-            if (indoors && state.room === 'deck') { state.playing = true; playIcon(); }
-            link(`#comodo=${portal.to}`);
+            if (state.room === 'deck' ? indoors : sinking() && state.T < NIGHTS[state.room].to) { state.playing = true; playIcon(); }
+            link(`#comodo=${portal.to}${sinking() ? '=noite' : ''}`);
         }
     });
-    if (state.mode === 'rooms') about(state.area);
+    if (state.mode !== 'rooms') return;
+    if (!sinking()) about(state.area); else if (state.T < NIGHTS[state.room].to) nightCard(); else nightEnd();
 }
 function walk(dt, input) {
     if (state.busy) { inside.update(dt, IDLE, now); return; }
@@ -655,14 +788,14 @@ function walk(dt, input) {
     if (label !== $('enterLabel').textContent) $('enterLabel').textContent = label;
     $('enterButton').hidden = !label;
     if (now < intro) return;
-    const n = !nearPortal ? info.note : null;
+    const n = !nearPortal && !sinking() ? info.note : null;
     if (n && noteAt !== n.t) noteEnd = now + reading(n.b) + 2;
     noteAt = n?.t ?? '';
     $('note').hidden = !n || (compact.matches && now > noteEnd);
     if (n && $('noteTitle').textContent !== n.t) {
         $('noteTitle').textContent = n.t;
         $('noteText').textContent = n.b;
-        if (state.mode === 'rooms' && !speech.talking) say(spoken(n.t, n.b));
+        if (state.mode === 'rooms' && !speech.talking && !sinking()) say(spoken(n.t, n.b));
     }
 }
 
@@ -670,10 +803,12 @@ function walk(dt, input) {
 const LOOK = {
     voyage: { fogDensity: .00002, haze: .000035, fogFalloff: .004, ao: .5, aoRadius: .8, rays: .3, bloom: .085, vignette: .34, contrast: 1.05, saturation: .98, grain: .034, dofRange: 0 },
     room: { fogDensity: 0, haze: 0, fogFalloff: .004, ao: 0, aoRadius: .5, rays: 0, bloom: .075, vignette: .3, contrast: 1.04, saturation: 1, grain: .03, dofRange: 0 },
+    under: { bloom: .16, vignette: .55, saturation: .92, contrast: .98, grain: .045, dofRange: 0 },
     wreck: { fogDensity: 0, haze: 0, fogFalloff: .004, ao: .8, aoRadius: 1.6, rays: 0, bloom: .11, vignette: .45, contrast: 1.04, saturation: .96, grain: .05, dofRange: 0 }
 };
 /** Autofoco: mede a distância no centro do quadro e acompanha com atraso, como um foquista. */
-const lens = { eye: 1, focus: 6, to: 6, clock: 0, ray: new THREE.Raycaster(), centre: new THREE.Vector2() };
+let wet = null;                                                               // água do cômodo neste quadro (flood.js)
+const lens = { eye: 1, dark: 0, focus: 6, to: 6, clock: 0, ray: new THREE.Raycaster(), centre: new THREE.Vector2() };
 function refocus(dt, cam, col) {
     lens.clock -= dt;
     if (lens.clock < 0) {
@@ -700,8 +835,15 @@ function drawRoom(dt, cine) {
     const cam = inside.camera;
     if (!cine) cam.fov = film.lens(66, cam.aspect * 1.25);
     frameLens(cam);
-    Object.assign(post.params, LOOK.room, { exposure: inside.room.meta.expo });
+    const w = wet;
+    // apagadas as luzes, o olho se adapta ao escuro
+    lens.dark += ((w?.dark ? 1 : 0) - lens.dark) * (1 - Math.exp(-dt * .5));
+    Object.assign(post.params, LOOK.room, { exposure: inside.room.meta.expo * (1 + 1.6 * lens.dark) });
+    if (w?.under > 0) Object.assign(post.params, LOOK.under);
     refocus(dt, cam, inside.room.col);
+    inside.company(cam, dt, cut, renderer.domElement.height, state.walked);
+    cut = false;
+    inside.reflect(cam);
     post.render(inside.room.scene, cam, dt);
 }
 
@@ -747,6 +889,12 @@ function frameVoyage(dt, input) {
     drawVoyage(dt);
     if (state.mode === 'time') showEvent();
 }
+/** Sons do que a água faz com o cômodo. */
+function gush() {
+    const l = inside.flood.events;
+    for (const [what, k] of l) audio.fx[what]?.(k);
+    l.length = 0;
+}
 /** O mar alcançou quem anda: sobe para o próximo lugar seco. */
 function flee() {
     const dry = ['deck', 'stern'].find((id) => { const [x, y, z] = deck.spawn(id); return deck.flooded(x, y, z) < -.3; });
@@ -778,11 +926,17 @@ function frameRoom(dt, input) {
     if (!state.walked && input.active) takeOver();
     if (state.room === 'deck') { frameDeck(dt, input); return; }
     const cine = !state.walked;
+    runNight(dt);
+    wet = inside.night(state.T, dt, leap);
+    if (leap) cut = true;
+    leap = false;
+    gush(dt);
     if (cine) {
         inside.update(0, IDLE, now);
         for (const m of inside.room.marks) m.group.visible = false;
-        film.update(inside.camera, state.playing ? dt * tempo() : 0, IDLE, { loop: false, floor: -50, shake: calm ? 0 : .5, time: now });
+        film.update(inside.camera, state.playing ? dt * tempo() : 0, IDLE, { loop: false, floor: -50, shake: calm ? 0 : .5 + 3 * (wet?.stir ?? 0) * (sinking() ? 1 : 0), time: now, up: inside.flood.up });
     } else walk(dt, input);
+    if (NIGHTS[state.room]) hud(dt);
     drawRoom(dt, cine);
 }
 function frameWreck(dt, input) {
@@ -836,7 +990,8 @@ function hud(dt) {
     $('clockDate').textContent = c.date;
     const kn = n.kn < .3 ? 'parado' : `${n.kn.toFixed(1).replace('.', ',')} nós`;
     $('clockInfo').textContent = state.T > T_SINK ? `${coords(WRECK.lat, WRECK.lon)} · 3.800 m` : `${coords(n.lat, n.lon)} · ${kn}`;
-    if (state.world === 'room') $('placeDeck').textContent = `${c.short} · ${c.time.slice(0, 5)} · ${n.kn < .3 ? 'navio parado' : kn}`;
+    if (state.world === 'room' && state.room !== 'deck') { $('placeDeck').textContent = sinking() ? `${c.short} · ${c.time} · ${WATER[condition(state.room, state.T)]}` : ROOMS[state.room].deck; $('placeDeck').classList.toggle('live', sinking()); }
+    else if (state.world === 'room') $('placeDeck').textContent = `${c.short} · ${c.time.slice(0, 5)} · ${n.kn < .3 ? 'navio parado' : kn}`;
     if (!dragging) placeThumb(warp(state.T, 1, 0));
     census();
 }
@@ -844,10 +999,10 @@ function placeThumb(x) {
     const bar = $('timeline');
     bar.value = x;
     bar.style.setProperty('--fill', `${x / 10}%`);
-    bar.classList.toggle('boats', state.T >= T_SINK);
+    bar.classList.toggle('boats', !axis.id && state.T >= T_SINK);
     bar.setAttribute('aria-valuetext', `${clock(state.T).short}, ${clock(state.T).time.slice(0, 5)}`);
     let k = 0;
-    STOPS.forEach((s, i) => { if (state.T >= s[1] - 5) k = i; });
+    axis.stops.forEach((s, i) => { if (state.T >= s[1] - 5) k = i; });
     if (k !== lastStop) { lastStop = k; [...$('stops').children].forEach((b, i) => b.classList.toggle('on', i === k)); }
 }
 let lastStop = -1;
@@ -855,7 +1010,7 @@ const nf = (v) => v.toLocaleString('pt-BR');
 /** Contagem ao vivo a partir da última escala. Lotação dos botes estimada; fecha em 712 sobreviventes e 1.496 mortos. */
 function census() {
     // no destroço, só faz sentido depois do naufrágio
-    const on = state.T >= at(11, 13, 30) && (state.world !== 'wreck' || state.T > T_SINK);
+    const on = state.T >= at(11, 13, 30) && (state.world !== 'wreck' || state.T > T_SINK) && (state.world !== 'room' || state.room === 'deck' || sinking());
     $('census').hidden = !on;
     if (!on) return;
     const c = voyage.people.census(state.T);
@@ -888,7 +1043,7 @@ function setView(kind) {
 let plan = null;
 /** Planta do navio: carrega ao abrir a aba e mostra onde o visitante está. */
 async function showPlan() {
-    plan ??= createPlan($('planBox'), { rooms: ROOMS, onRoom(id) { $('menuDialog').close(); begin(); rooms(id); } });
+    plan ??= createPlan($('planBox'), { rooms: ROOMS, onRoom(id) { $('menuDialog').close(); visit(id, menu.when); } });
     try { await plan; } catch { plan = null; $('planBox').innerHTML = '<p class="map-info">A planta não carregou. Verifique a conexão e abra de novo.</p>'; return; }
     const inRoom = state.world === 'room';
     const at = inRoom && state.area === 'deck' ? { s: MID - inside.pos.z, x: inside.pos.x } : null;
@@ -957,6 +1112,7 @@ function switchVoice() {
 /** Anterior e próximo andam pela história. Vindo da linha do tempo solta, entram na cena mais perto daquela hora. */
 function next(d) {
     if (state.busy) return;
+    if (axis.id) { sink(nextRoom(d)); return; }
     if (state.mode === 'wreck') {
         const i = (state.sight + d + SIGHTS.length) % SIGHTS.length;
         wreck.go(i);
@@ -968,6 +1124,8 @@ function next(d) {
     else story(state.scene + d);
 }
 function togglePlay() {
+    if (axis.id && !sinking()) { sink(); return; }
+    if (axis.id && !state.playing && state.T >= NIGHTS[state.room].to) { sink(); return; }
     if (state.mode === 'time' && !state.playing && state.T >= T_END) jump(T_START);
     state.playing = !state.playing;
     speech.hold(!state.playing);
@@ -1000,10 +1158,11 @@ function go(where) {
     begin();
     if (where === 'story') story(state.scene);
     else if (where === 'time') timeline(T_HIT - 60);
-    else if (where === 'rooms') rooms('staircase');
+    else if (where === 'rooms') rooms('staircase', undefined, CALM);
+    else if (where === 'inside') sink('boiler');
     else today(0);
 }
-function openMenu(tab) { menu.toggle(tab, { room: state.world === 'room' ? state.area : '', scene: state.mode === 'story' ? state.scene : -1 }); }
+function openMenu(tab) { menu.toggle(tab, { room: state.world === 'room' ? state.area : '', scene: state.mode === 'story' ? state.scene : -1, T: state.T, night: state.T >= DUSK && state.T < T_SINK }); }
 function onKey(code, target) {
     if (state.intro) return false;
     const onButton = !!target.closest?.('button, a, summary');
@@ -1011,6 +1170,8 @@ function onKey(code, target) {
     if (code === 'KeyP') { togglePlay(); return true; }
     if (code === 'KeyN') { switchVoice(); return true; }
     if (code === 'KeyE' && state.world === 'room') { use(); return true; }
+    if (code === 'KeyV') { walkToggle(); return true; }
+    if (code === 'KeyF' && !$('sinkButton').hidden) { $('sinkButton').click(); return true; }
     if (/^Digit[1-5]$/.test(code) && state.room === 'elevator') { callLift('ABCDE'[code.at(-1) - 1]); return true; }
     if (onFoot()) return false;
     if (code === 'Space' && !onButton) { togglePlay(); return true; }
@@ -1037,13 +1198,14 @@ function wireTimeline() {
         const x = +bar.value;
         const T = warp(x, 0, 1);
         const c = clock(T);
-        bubble.textContent = `${c.short}, ${c.time.slice(0, 5)} · ${EVENTS[eventAt(T)][1]}`;
+        const what = !axis.id ? EVENTS[eventAt(T)][1] : T < DUSK ? '' : NIGHTS[axis.id].cards.findLast((k) => k[0] <= T)?.[1] ?? WATER[condition(axis.id, T)];
+        bubble.textContent = what ? `${c.short}, ${c.time.slice(0, 5)} · ${what}` : 'Em viagem';
         bubble.style.setProperty('--t', x / 1000);
         bar.style.setProperty('--fill', `${x / 10}%`);
         bubble.hidden = false;
         return T;
     };
-    $('stops').innerHTML = STOPS.map(([name, T, hot, far]) => `<b class="${hot ? 'hot ' : ''}${far ? 'far' : ''}" style="--t:${warp(T, 1, 0) / 1000}">${name}</b>`).join('');
+    drawStops();
     new ResizeObserver(fitStops).observe(bar);
     document.fonts?.ready.then(fitStops);
     let pulled = false;
@@ -1053,7 +1215,7 @@ function wireTimeline() {
     // solta com o ponteiro perto de uma parada com nome, a barra encaixa nela; pelo teclado, ficaria presa ali
     bar.addEventListener('change', () => {
         const w = bar.clientWidth;
-        const s = pulled && STOPS.find((k) => Math.abs(warp(k[1], 1, 0) - bar.value) / 1000 * w < 16);
+        const s = pulled && axis.stops.find((k) => Math.abs(warp(k[1], 1, 0) - bar.value) / 1000 * w < 16);
         if (s) state.seek = s[1];
         dragging = false;
         bubble.hidden = true;
@@ -1067,7 +1229,7 @@ function wire() {
     places('photos');
     menu = createMenu({
         rooms: ROOMS, sights: SIGHTS,
-        onRoom(id) { begin(); rooms(id); },
+        onRoom: visit,
         onScene(i) { begin(); story(i); },
         onSight(i) { begin(); today(i); },
         onTab(tab) { if (tab === 'moments') chart(state.world === 'wreck' ? 'wreck' : 'whole'); },
@@ -1080,6 +1242,8 @@ function wire() {
     $('menuButton').onclick = () => { places('photos'); openMenu(); };
     $('planButton').onclick = () => { places('plan'); openMenu(); };
     $('walkButton').onclick = walkToggle;
+    $('sinkButton').onclick = () => { if (state.busy) return; if (!axis.id) rooms(where(state.T)); else if (sinking()) calmDown(); else sink(); };
+    $('nightBox').onclick = (e) => { const b = e.target.closest('[data-night]')?.dataset.night; if (state.busy || !b) return; if (b === 'next') next(1); else if (b === 'again') sink(); else timeline(state.T); };
     $('todayButton').onclick = () => { if (!state.busy) today(0); };
     $('nextButton').onclick = () => next(1);
     $('prevButton').onclick = () => next(-1);
@@ -1117,6 +1281,7 @@ function wire() {
         sightCard(+b.dataset.sight);
     };
     wireMap();
+    addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && !controls.locked() && Math.abs(e.movementX) + Math.abs(e.movementY) > 1 && awake < now + 2.5) wake(3.5); }, { passive: true });
     addEventListener('resize', resize);
     document.addEventListener('visibilitychange', () => {
         speech.away(document.hidden);
@@ -1125,13 +1290,13 @@ function wire() {
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); fail('O navegador liberou a memória de vídeo. Recarregue para continuar, ou abra na qualidade Leve.'); });
 }
 
-/** Links diretos: #historia=<id>, #comodo=<id>, #naufragio[=segundos], #hoje[=ponto]. */
+/** Links diretos: #historia=<id>, #comodo=<id>[=noite], #naufragio[=segundos], #hoje[=ponto]. */
 async function deepLink() {
-    const [key, value] = location.hash.slice(1).split('=');
+    const [key, value, extra] = location.hash.slice(1).split('=');
     if (!['historia', 'comodo', 'naufragio', 'hoje'].includes(key) || (key === 'comodo' && !ROOMS[value])) return false;
     begin();
     if (key === 'historia') await story(Math.max(0, STORY.findIndex((s) => s.id === value)));
-    else if (key === 'comodo') await rooms(value);
+    else if (key === 'comodo') await rooms(value, undefined, extra === 'noite' && NIGHTS[value] ? NIGHTS[value].from : CALM);
     else if (key === 'naufragio') await timeline(value ? clamp(+value || 0, T_START, T_END) : T_HIT - 60);
     else await today(clamp(+value || 0, 0, SIGHTS.length - 1));
     return true;
@@ -1153,7 +1318,7 @@ async function boot() {
     film = createFilm();
     controls = createControls(canvas, { stick: $('stick'), up: $('upButton'), down: $('downButton'), onTap: tapped, onUse: use, onKey });
     [voyage, map] = await Promise.all([createVoyage(renderer, { tier, software: caps.software }), createMap()]);
-    inside = createInterior(renderer, { tier });
+    inside = createInterior(renderer, { tier, people: voyage.people.lib });
     things = createThings({ inside, audio, toast, paper });
     post = createPipeline(renderer, { tier, sky: voyage.sky, software: caps.software, smooth: true });
     resize();

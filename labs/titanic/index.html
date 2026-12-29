@@ -133,6 +133,7 @@
                 </div>
 
                 <div id="sightBox" class="chips" hidden></div>
+                <div id="nightBox" class="chips" role="group" aria-label="Depois deste cômodo" hidden></div>
                 <div id="liftBox" class="chips lift" role="group" aria-label="Escolher o convés" hidden></div>
 
                 <article id="card" class="card" aria-live="polite">
@@ -176,6 +177,7 @@
                     </div>
                     <div class="ways">
                         <button id="planButton" class="way" type="button"><i></i><span>Planta</span></button>
+                        <button id="sinkButton" class="way dive" type="button" hidden><i></i><span>Ver afundar</span></button>
                         <button id="walkButton" class="way go" type="button"><i></i><span>Andar</span></button>
                     </div>
                 </div>
@@ -199,6 +201,7 @@
                 <div class="intro-more">
                     <button type="button" data-start="rooms"><img src="assets/thumbs/staircase.webp" alt="" width="480" height="282"><span>Andar pelo navio</span></button>
                     <button type="button" data-start="time"><img src="assets/thumbs/sinking.webp" alt="" width="480" height="282"><span>Ver o naufrágio</span></button>
+                    <button type="button" data-start="inside"><img src="assets/thumbs/flooding.webp" alt="" width="480" height="282"><span>Afundar por dentro</span></button>
                     <button type="button" data-start="wreck"><img src="assets/thumbs/wreck.webp" alt="" width="480" height="282"><span>O destroço hoje</span></button>
                 </div>
                 <button id="introMenu" class="link-button" type="button">Ajustes, controles e fontes</button>
@@ -217,9 +220,15 @@
                 <button class="close" type="button" data-close aria-label="Fechar"></button>
             </div>
             <section role="tabpanel" id="pane-places" aria-labelledby="tab-places">
-                <div class="switcher" role="group" aria-label="Ver os lugares em">
-                    <button type="button" data-places="photos">Fotos</button>
-                    <button type="button" data-places="plan">Planta</button>
+                <div class="place-row">
+                    <div class="switcher" role="group" aria-label="Momento da visita">
+                        <button type="button" data-when="calm">Em viagem</button>
+                        <button type="button" data-when="night">Na noite do naufrágio</button>
+                    </div>
+                    <div class="switcher" role="group" aria-label="Ver os lugares em">
+                        <button type="button" data-places="photos">Fotos</button>
+                        <button type="button" data-places="plan">Planta</button>
+                    </div>
                 </div>
                 <div id="placesList"></div>
                 <div id="planBox" class="plan" hidden></div>
@@ -257,6 +266,8 @@
                     <div><dt>Correr</dt><dd><kbd>Shift</kbd> ou direcional até a borda</dd></div>
                     <div><dt>Pular e agachar</dt><dd><kbd>Espaço</kbd> e <kbd>C</kbd></dd></div>
                     <div><dt>Abrir portas e usar objetos</dt><dd><kbd>E</kbd> ou toque no aviso</dd></div>
+                    <div><dt>Entrar e sair do navio</dt><dd><kbd>V</kbd></dd></div>
+                    <div><dt>Ver o cômodo afundar</dt><dd><kbd>F</kbd></dd></div>
                     <div><dt>Menu e pausa</dt><dd><kbd>M</kbd> e <kbd>P</kbd></dd></div>
                 </dl>
                 <h3>Sobre a reconstrução</h3>
