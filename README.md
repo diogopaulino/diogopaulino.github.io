@@ -100,7 +100,7 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 | ⚡ **[Image Optimizer](https://diogopaulino.com.br/labs/image-optimizer/)** | Compressão e conversão em lote com antes/depois e ZIP, 100% no cliente |
 | 📸 **[Image Editor](https://diogopaulino.com.br/labs/image-editor/)** | Recorte com proporções, filtros com intensidade, ajustes e desfazer ilimitado — tudo local |
 | ⏱️ **[Pomodoro](https://diogopaulino.com.br/labs/pomodoro/)** | Timer de foco com tarefas, sons ambientes e gráfico da semana |
-| 🗣️ **[Talk](https://diogopaulino.com.br/labs/english-duo/)** | Oito idiomas em três níveis dentro de uma história interativa em 3D, com lições curtas, conversa e pronúncia |
+| 🗣️ **[Duo Lang](https://diogopaulino.com.br/labs/duo-lang/)** | Inglês, espanhol, italiano, francês e alemão em três níveis com conteúdo próprio: dica de gramática, prática, revisão espaçada, provas, pronúncia e uma história interativa em 3D |
 | 🧮 **[Calculator](https://diogopaulino.com.br/labs/calculator/)** | Calculadora com precisão decimal exata, modo científico, fita de histórico e câmbio ao vivo em várias moedas |
 
 ### 🎧 Áudio & Música

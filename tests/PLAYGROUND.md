@@ -21,7 +21,7 @@ Cada marca indica que abri a experiência nos quatro tamanhos. A prioridade comb
 | ✓ [claude-bros](../labs/claude-bros/) | A/M | Texturas, sombras e resposta de áudio | 20.05 | 612 | 14.3 | 16.7 |
 | ✓ [cupola-64](../labs/cupola-64/) | M/B | Controles de qualidade e detalhe de água | 1.28 | 50 | 9.1 | 16.7 |
 | ✓ [cyberos](../labs/cyberos/) | M/B | Terminal em paisagem e atalhos | 0.21 | 32 | 1.1 | 16.7 |
-| ✓ [english-duo](../labs/english-duo/) | M/M | Acesso à escolha do idioma e hierarquia da lição | 0.30 | 16 | 1.1 | 16.7 |
+| ✓ [duo-lang](../labs/duo-lang/) | M/M | Acesso à escolha do idioma e hierarquia da lição | 0.30 | 16 | 1.1 | 16.7 |
 | ✓ gravity (hoje [helios](../labs/helios/)) | M/M | Avanço da simulação e leitura científica | 0.27 | 36 | 2.0 | 16.7 |
 | ✓ [guerreiro-castelo](../labs/guerreiro-castelo/) | A/M | Carga dos materiais e recuperação da cena | 45.60 | 352 | 12.6 | 16.7 |
 | ✓ [image-editor](../labs/image-editor/) | M/B | Fluxo de comparação e exportação | 0.36 | 34 | 1.1 | 16.8 |
@@ -101,7 +101,7 @@ As setas mostram o antes e o depois da navegação de teste iniciada em 375×667
 | [claude-bros](../labs/claude-bros/) <br>[Entrada 375×667](../.github/comparativos/playground/claude-bros.webp) | Gamepad padrão, teclas simultâneas e seleção de texturas pelo perfil de toque. | 20.05 → 10.69 | 612 → 676 | 11.19 | 16.7 |
 | [cupola-64](../labs/cupola-64/) <br>[Entrada 375×667](../.github/comparativos/playground/cupola-64.webp) | Área de toque dos ajustes de qualidade e volume, porcentagem anunciada e melhorias compartilhadas de pós-processamento. | 1.28 → 1.29 | 50 → 43 | 9.44 | 16.8 |
 | [cyberos](../labs/cyberos/) <br>[Entrada 667×375](../.github/comparativos/playground/cyberos.webp) | Histórico recupera o texto em edição, Tab libera o foco na linha vazia e Shift+Tab sai do terminal. | 0.21 | 32 → 29 | 1.15 | 16.8 |
-| [english-duo](../labs/english-duo/) <br>[Entrada 667×375](../.github/comparativos/playground/english-duo.webp) | Reprodução lenta quando há síntese de voz e escolha de idioma compacta em paisagem. | 0.30 | 16 → 41 | 1.11 | 16.7 |
+| [duo-lang](../labs/duo-lang/) <br>[Entrada 667×375](../.github/comparativos/playground/english-duo.webp) | Reprodução lenta quando há síntese de voz e escolha de idioma compacta em paisagem. | 0.30 | 16 → 41 | 1.11 | 16.7 |
 | gravity (hoje [helios](../labs/helios/)) <br>[Entrada 1280×800](../.github/comparativos/playground/gravity.webp) | Shift+N avança um passo físico do integrador, com indicação do tempo simulado. | 0.27 | 36 → 38 | 2.01 | 16.7 |
 | [guerreiro-castelo](../labs/guerreiro-castelo/) <br>[Cena 1280×800](../.github/comparativos/playground/guerreiro-castelo.webp) | Impacto dos passos por fase e postura, texturas por perfil de toque e tratamento de falhas na carga de materiais. | 45.60 → 33.27 | 352 → 350 | 17.02 | 16.7 |
 | [image-editor](../labs/image-editor/) <br>[Entrada 667×375](../.github/comparativos/playground/image-editor.webp) | Exportação usa o nome da imagem de origem e libera a URL temporária ao expirar o carregamento. | 0.36 | 34 → 22 | 1.10 | 16.8 |

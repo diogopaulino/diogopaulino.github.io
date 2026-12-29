@@ -290,13 +290,13 @@ async function checkControls(path, evaluate, reload) {
         await waitFor("(document.querySelector('#menuBtn').click(), __lab.screen === 'menu')");
         assert.ok(await evaluate("document.querySelector('#resumeSaveBtn').hidden"));
     }
-    if (lab === 'english-duo') {
+    if (lab === 'duo-lang') {
         await evaluate("localStorage.removeItem('talk-data-v1')");
         await reload();
-        // Oito idiomas; o inglês tem um cartão por país.
+        // Cinco idiomas; o inglês tem um cartão por país.
         const cards = await evaluate("Array.from(document.querySelectorAll('.language-card'), b => [b.dataset.lang, b.dataset.accent || ''])");
-        assert.equal(new Set(cards.map(([language]) => language)).size, 8);
-        assert.equal(cards.length, 9);
+        assert.equal(new Set(cards.map(([language]) => language)).size, 5);
+        assert.equal(cards.length, 6);
         const controls = "import('/tests/lesson-controls.mjs')";
         const levels = ['basico', 'intermediario', 'expert'];
         for (const [index, [language, accent]] of cards.entries()) {
@@ -307,13 +307,14 @@ async function checkControls(path, evaluate, reload) {
             else {
                 assert.equal(await evaluate('__lab.screen'), 'home', language);
                 await evaluate(`document.querySelector('#levels [data-level=${levels[index % 3]}]').click()`);
-                await waitFor("__lab.screen === 'story'");
-                await waitFor(`(__lab.screen === 'story' && ${controls}.then(m => m.advanceStory()), __lab.screen === 'result')`);
+                // O Básico abre com o prólogo; os outros níveis, com a primeira aula.
+                await waitFor("['story', 'lesson'].includes(__lab.screen)");
+                await waitFor(`(__lab.screen === 'story' && ${controls}.then(m => m.advanceStory()), __lab.screen === 'lesson' && ${controls}.then(m => m.answerExercise()), __lab.screen === 'result')`);
                 await evaluate("document.querySelector('#continue').click()");
                 await waitFor("__lab.screen === 'trail'");
             }
             if (accent) assert.equal(await evaluate('document.body.dataset.accent'), accent);
-            await evaluate("(document.querySelector('.node.now') || document.querySelector('.node.lesson')).click()");
+            await evaluate("(document.querySelector('.step.now') || document.querySelector('.step.lesson')).click()");
             for (let question = 0; question < 40; question++) {
                 if (await evaluate("__lab.screen === 'result'")) break;
                 await evaluate(`${controls}.then(m => m.answerExercise())`);
@@ -321,6 +322,12 @@ async function checkControls(path, evaluate, reload) {
             assert.equal(await evaluate('__lab.screen'), 'result', language);
             await evaluate("document.querySelector('#continue').click()");
             await waitFor("__lab.screen === 'trail'");
+            // Passar na prova libera a unidade inteira.
+            await evaluate("document.querySelector('.step.test').click()");
+            await waitFor(`(__lab.screen === 'lesson' && ${controls}.then(m => m.answerExercise()), __lab.screen === 'result')`);
+            await evaluate("document.querySelector('#continue').click()");
+            await waitFor("__lab.screen === 'trail'");
+            assert.ok(await evaluate("__lab.path().units[0].learned"), language);
             await evaluate("document.querySelector('#btn-back-lang').click()");
             await waitFor("__lab.screen === 'home'");
             assert.ok(await evaluate("!document.querySelector('#practice-again').hidden"));
