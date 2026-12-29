@@ -201,7 +201,7 @@ header.lab-topo :is(.back-link, .lab-icon-btn) { background: rgba(14, 17, 13, .6
 #app .obturador.boa { background: radial-gradient(circle, #7ee08a 0 57%, #10130e 59% 64%, transparent 65%), conic-gradient(#7ee08a var(--n), rgba(240, 230, 208, .22) var(--n)); }
 .visor.boa i { --k: #7ee08a !important; }
 #app .obturador:active { transform: scale(.92); }
-.dica { position: absolute; left: 0; width: var(--livre-x); top: calc(var(--topo) + var(--safe-top) + 8px); text-align: center; padding: 0 20px; text-shadow: 0 1px 8px #000; pointer-events: none !important; }
+.dica { position: absolute; left: calc(var(--livre-x) / 2); translate: -50%; width: max-content; max-width: calc(var(--livre-x) - 24px); top: calc(var(--topo) + var(--safe-top) + 8px); text-align: center; text-wrap: balance; padding: 8px 16px; border-radius: 14px; color: #fff; background: rgb(8 12 9 / .62); pointer-events: none !important; }
 .revelada { position: absolute; left: max(16px, var(--safe-left)); top: calc(var(--topo) + var(--safe-top) + 6px); display: flex; gap: 12px; align-items: center; padding: 8px 18px 8px 8px; background: #f3efe6; color: #17180f; border-radius: 6px; box-shadow: 0 14px 44px rgba(0, 0, 0, .5); animation: revela .5s var(--curva); max-width: calc(var(--livre-x) - 32px); }
 .revelada img { width: 132px; height: 88px; object-fit: cover; }
 .revelada div { display: grid; line-height: 1.25; }

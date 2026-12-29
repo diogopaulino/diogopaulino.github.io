@@ -11,7 +11,7 @@ from scipy.sparse.csgraph import connected_components
 # osso: (comprimento, grossura). `peca`: (filtro da base em metros, fator do comprimento, fator da largura) para o que é de osso ou queratina; `tam`: escala final; `espinho`: (onde começa a cauda armada, fator); `sulco`: passadas para fechar o vão entre coxa e tronco
 AJUSTES = {
     'triceratops': dict(tam=1.05, sulco=140, ossos={}, peca=[(lambda b, t: b[1] > 1.9 and b[2] < 1.9, .34, .8), (lambda b, t: b[1] > 1.9 and np.linalg.norm(t - b) > .7, .74, 1), (lambda b, t: b[2] > 2.7 and b[1] > 1.35, .62, .9), (lambda b, t: b[2] < 2.6 and b[1] > 1.2 and np.linalg.norm(t - b) < .5, .5, .8)]),
-    'stegosaurus': dict(tam=.958, ossos={'head jaw': (.70, .66), 'neck': (1, .86), 'neck3': (1, .74), 'tail': (1.22, 1)}, espinho=(-2.75, 4.6)),
+    'stegosaurus': dict(tam=.958, ossos={'head jaw': (.70, .66), 'neck': (1, .86), 'neck3': (1, .74), 'tail': (1.22, 1)}, espinho=(-2.75, 3.3)),
     'allosaurus': dict(tam=.847, ossos={'tail': (1.42, 1.04), 'uparm fore hand': (.94, .9)}),
     'velociraptor': dict(tam=.868, ossos={'tail': (1.3, .96), 'head jaw': (.95, .92)}),
     'carnotaurus': dict(tam=.934, ossos={'tail': (1.14, 1), 'head jaw': (.93, .93)}),
