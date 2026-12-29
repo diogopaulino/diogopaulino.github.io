@@ -29,7 +29,9 @@ def grava(p, a):
 
 src, out = sys.argv[1:3]; r = {}
 for n, k in C.items():
-    Image.open(f'{src}/{k}.jpg').convert('RGB').resize((6144, 3072), Image.LANCZOS).save(f'{out}/{n}.jpg', quality=80, optimize=True, progressive=True)
+    im = Image.open(f'{src}/{k}.jpg').convert('RGB')
+    for w, sufixo in ((6144, ''), (4096, '-m')):
+        im.resize((w, w // 2), Image.LANCZOS).save(f'{out}/{n}{sufixo}.webp', quality=68, method=4)
     a = le(f'{src}/{k}.hdr'); H, W = a.shape[:2]; L = a.mean(2); y, x = np.unravel_index(L[:H // 2 + 20].argmax(), (H // 2 + 20, W)); m = L > L[y, x] * .5; m[H // 2 + 20:] = 0; yy, xx = np.where(m); sel = (abs(yy - y) < 20) & (abs(xx - x) < 20); y, x = yy[sel].mean(), xx[sel].mean()
     ph, th = np.pi * (y + .5) / H, 2 * np.pi * (x + .5) / W; med = float(np.median(L)); w = np.sin(np.pi * (np.arange(H) + .5) / H)[:, None]; irr = float((np.minimum(L, L[y.astype(int), x.astype(int)] * .02 + med * 20) * w).sum() / w.sum() / W)
     b = a.reshape(H // 4, 4, W // 4, 4, 3).mean((1, 3)); b = np.minimum(b, med * 60); grava(f'{out}/{n}.hdr', b)

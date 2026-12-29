@@ -432,9 +432,9 @@ async function checkControls(path, evaluate, reload) {
     if (lab === 'jurassic') {
         const pronta = tela => waitFor(`document.querySelector('#app').dataset.pronta === '${tela}' && !document.querySelector('#veu').classList.contains('ativo')`);
         await evaluate("document.querySelector('.pular')?.click()");
-        for (const tela of ['animal', 'bercario', 'pegadas', 'museu', 'tempo', 'impacto', 'safari']) {
-            await evaluate(`location.hash = '#/${tela}'`);
-            await pronta(tela);
+        for (const rota of ['animal/trex', 'bercario', 'pegadas', 'museu', 'tempo', 'impacto', 'safari']) {
+            await evaluate(`location.hash = '#/${rota}'`);
+            await pronta(rota.split('/')[0]);
         }
         await waitFor("document.querySelector('.obturador')");
         await evaluate("document.querySelector('.obturador').click()");
