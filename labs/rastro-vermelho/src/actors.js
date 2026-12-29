@@ -207,7 +207,7 @@ function coatMaterials(meshes, coat) {
 let horseSource = null;
 async function horseAsset() {
     if (!horseSource) {
-        const gltf = await loadGLTF('assets/horse.glb');
+        const gltf = await loadGLTF(new URL('../assets/horse.glb', import.meta.url).href);
         const meshes = [];
         gltf.scene.traverse((o) => { if (o.isSkinnedMesh) meshes.push(o); });
         tessellate(meshes, 2);

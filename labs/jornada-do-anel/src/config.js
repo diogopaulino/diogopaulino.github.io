@@ -212,7 +212,18 @@ export const CHAPTERS = [
         loading: 'Os Nazgûl encurralam Frodo nas ruínas de Amon Sûl.'
     },
     {
-        id: 'vale', roman: 'V', hero: 'Frodo', art: 'rivendell',
+        id: 'ford', roman: 'V', hero: 'Arwen', art: 'pursuit',
+        title: 'O Vau do Bruinen', goalName: 'Margem de Valfenda',
+        subtitle: 'Arwen e os Cavaleiros Negros',
+        blurb: 'Carregue Frodo pela floresta, salte os troncos e atravesse o Bruinen antes dos Nazgûl.',
+        objective: 'Leve Frodo à outra margem do Bruinen.',
+        hint: 'Vire com A e D, acelere com Shift e pule os troncos com Espaço.',
+        hintTouch: 'Incline o analógico para os lados ou para acelerar. Use Pular sobre os troncos.',
+        music: 'forest', atmosphere: 'fuga',
+        loading: 'Arwen põe Frodo no cavalo. Os Nazgûl saem da floresta atrás dele.'
+    },
+    {
+        id: 'vale', roman: 'VI', hero: 'Frodo', art: 'rivendell',
         title: 'Valfenda', goalName: 'Conselho de Elrond',
         subtitle: 'O Conselho de Elrond',
         blurb: 'Encontre Elrond, Aragorn, Legolas e os outros companheiros no terraço de Valfenda.',
@@ -222,7 +233,7 @@ export const CHAPTERS = [
         loading: 'Em Valfenda, Elrond reúne os povos livres para decidir o destino do Anel.'
     },
     {
-        id: 'pass', roman: 'VI', hero: 'Frodo', art: 'rivendell',
+        id: 'pass', roman: 'VII', hero: 'Frodo', art: 'rivendell',
         title: 'Caradhras', goalName: 'Passagem',
         subtitle: 'A travessia da montanha',
         blurb: 'A neve fecha a passagem. Atravesse a encosta sem ser alcançado pelas avalanches.',
@@ -232,7 +243,7 @@ export const CHAPTERS = [
         loading: 'A Sociedade tenta cruzar Caradhras. O vento aumenta a cada passo.'
     },
     {
-        id: 'lake', roman: 'VII', hero: 'Frodo', art: 'moria',
+        id: 'lake', roman: 'VIII', hero: 'Frodo', art: 'moria',
         title: 'As Portas de Durin', goalName: 'Portas',
         subtitle: 'O lago sob a montanha',
         blurb: 'As portas de Moria estão escondidas junto ao lago. Desperte os selos sem ser arrastado pelas ondas.',
@@ -242,17 +253,39 @@ export const CHAPTERS = [
         loading: 'A rota de Caradhras se fechou. Gimli conduz a Sociedade à entrada de Moria.'
     },
     {
-        id: 'mines', roman: 'VIII', hero: 'Frodo', art: 'moria',
-        title: 'As Minas de Moria', goalName: 'Ponte de Khazad-dûm',
+        id: 'balin', roman: 'IX', hero: 'Gimli', art: 'moria',
+        title: 'A Tumba de Balin', goalName: 'Tumba de Balin',
+        subtitle: 'A defesa da Câmara de Mazarbul',
+        blurb: 'Defenda a tumba com o machado de Gimli e resista à chegada do Troll das Cavernas.',
+        objective: 'Vá até a tumba de Balin.',
+        hint: 'Use J para golpear. Esquive com Q quando o troll preparar o ataque.',
+        hintTouch: 'Segure o ataque para golpear. Esquive quando o troll erguer a arma.',
+        music: 'mines', atmosphere: 'minas',
+        loading: 'Gimli encontra a lápide de Balin. Vêm passos do outro lado das portas.'
+    },
+    {
+        id: 'mines', roman: 'X', hero: 'Frodo', art: 'moria',
+        title: 'A Fuga por Moria', goalName: 'Saída de Moria',
         subtitle: 'A ponte de Khazad-dûm',
-        blurb: 'Passe pelo Troll das Cavernas e fuja do Balrog pela ponte sobre o abismo.',
-        objective: 'Cruze o salão. Enfrente o troll ou escape pela ponte.',
-        hint: 'Siga as centelhas até a ponte. Saia do círculo do troll ou salte sobre o impacto.',
+        blurb: 'Corra pelo salão e atravesse a ponte enquanto Gandalf fica para trás para defender a passagem.',
+        objective: 'Atravesse o salão de Moria e alcance a ponte.',
+        hint: 'Siga as centelhas até a ponte e não pare quando o chão começar a tremer.',
         music: 'mines', atmosphere: 'minas',
         loading: 'O salão sob a montanha está escuro. Gandalf ergue o cajado e um tambor responde nas profundezas.'
     },
     {
-        id: 'grove', roman: 'IX', hero: 'Frodo', art: 'rivendell',
+        id: 'bridge', roman: 'XI', hero: 'Gandalf', art: 'moria',
+        title: 'Gandalf na Ponte de Khazad-dûm', goalName: 'Balrog',
+        subtitle: 'O abismo de Moria',
+        blurb: 'Use o cajado de Gandalf para resistir às ondas de fogo e abrir fendas na ponte sob o Balrog.',
+        objective: 'Enfrente o Balrog na ponte.',
+        hint: 'Segure F para aparar o fogo, ou pule com Espaço. Use J quando a guarda do Balrog baixar.',
+        hintTouch: 'Segure Defesa para aparar o fogo, ou pule. Use o cajado quando o Balrog baixar a guarda.',
+        music: 'mines', atmosphere: 'minas',
+        loading: 'A Sociedade chegou à saída. Gandalf permanece na ponte diante do Balrog.'
+    },
+    {
+        id: 'grove', roman: 'XII', hero: 'Frodo', art: 'rivendell',
         title: 'Lothlórien', goalName: 'Cais',
         subtitle: 'As passarelas dos mallorns',
         blurb: 'Siga as luzes de Lórien pelas passarelas douradas até os barcos.',
@@ -262,7 +295,7 @@ export const CHAPTERS = [
         loading: 'A Sociedade deixa Moria e encontra abrigo entre as árvores de Lothlórien.'
     },
     {
-        id: 'river', roman: 'X', hero: 'Frodo', art: 'amon-hen',
+        id: 'river', roman: 'XIII', hero: 'Frodo', art: 'amon-hen',
         title: 'O Anduin', goalName: 'Margem',
         subtitle: 'Rio abaixo, rumo ao Argonath',
         blurb: 'Conduza o barco pelas corredeiras enquanto as margens do Anduin se fecham.',
@@ -272,8 +305,18 @@ export const CHAPTERS = [
         loading: 'A Sociedade desce o Anduin em barcos rumo às estátuas de Argonath.'
     },
     {
-        id: 'ambush', roman: 'XI', hero: 'Legolas', art: 'amon-hen',
-        title: 'Amon Hen', goalName: 'Embarcadouro',
+        id: 'summit', roman: 'XIV', hero: 'Frodo', art: 'amon-hen',
+        title: 'O Assento da Visão', goalName: 'Trono de Amon Hen',
+        subtitle: 'Frodo no alto de Amon Hen',
+        blurb: 'Suba às ruínas de Amon Hen e descubra o que Frodo vê ao sentar no trono de pedra.',
+        objective: 'Alcance o assento de pedra no alto das ruínas.',
+        hint: 'Siga a trilha de terra. Use E para sentar quando alcançar o trono.',
+        music: 'summit', atmosphere: 'amon',
+        loading: 'Na margem do Anduin, Frodo sobe sozinho até as antigas ruínas de Amon Hen.'
+    },
+    {
+        id: 'ambush', roman: 'XV', hero: 'Legolas', art: 'amon-hen',
+        title: 'A Emboscada em Amon Hen', goalName: 'Boromir',
         subtitle: 'A separação da Sociedade',
         blurb: 'Empunhe o arco de Legolas e segure os Uruk-hai enquanto Frodo e Sam chegam à margem.',
         objective: 'Cubra a fuga de Frodo. Derrote os Uruk-hai.',
@@ -281,6 +324,17 @@ export const CHAPTERS = [
         hintTouch: 'Segure o botão de ataque para disparar. Esquive para abrir distância.',
         music: 'battle', atmosphere: 'amon',
         loading: 'Os Uruk-hai surgem entre as ruínas de Amon Hen. Legolas precisa ganhar tempo para Frodo e Sam.'
+    },
+    {
+        id: 'lurtz', roman: 'XVI', hero: 'Aragorn', art: 'amon-hen',
+        title: 'O Duelo com Lurtz', goalName: 'Lurtz',
+        subtitle: 'A última luta da Sociedade',
+        blurb: 'Aragorn enfrenta o capitão dos Uruk-hai enquanto Frodo e Sam tentam alcançar o Anduin.',
+        objective: 'Enfrente Lurtz e proteja a saída para o Anduin.',
+        hint: 'Segure F para guardar. Esquive com Q dos golpes que quebram a defesa.',
+        hintTouch: 'Segure Defesa. Use Esquiva contra golpes que quebram a guarda.',
+        music: 'battle', atmosphere: 'amon',
+        loading: 'O som da trompa de Boromir leva Aragorn a uma clareira. Lurtz já está ali.'
     }
 ];
 
@@ -289,16 +343,21 @@ export const CHAPTERS = [
  * capítulo escolhido e cada capítulo adianta os do seguinte.
  */
 export const PRELOAD = {
-    shire: { models: ['WoodenTable_01', 'brass_goblets', 'wine_barrel_01', 'wooden_crate_01', 'wooden_bucket_01', 'wicker_basket_01', 'shrub_03', 'flower_empodium', 'rock_moss_set_01', 'fern_02', 'weed_plant_02'], textures: ['leafy_grass', 'dirt_floor', 'cliff_side', 'brown_mud_leaves_01', 'bark_brown_02', 'plastered_wall_04', 'dark_wooden_planks'] },
+    shire: { models: ['WoodenTable_01', 'Lantern_01', 'brass_goblets', 'wine_barrel_01', 'wooden_crate_01', 'wooden_bucket_01', 'wicker_basket_01', 'shrub_03', 'flower_empodium', 'rock_moss_set_01', 'fern_02', 'weed_plant_02'], textures: ['leafy_grass', 'dirt_floor', 'cliff_side', 'brown_mud_leaves_01', 'bark_brown_02', 'plastered_wall_04', 'dark_wooden_planks'] },
     forest: { models: ['rock_09', 'fern_02', 'tree_stump_01', 'shrub_03'], textures: ['forest_leaves_02', 'dirt_floor', 'mossy_rock', 'brown_mud_leaves_01', 'pine_bark', 'bark_brown_02'] },
     town: { models: [], textures: ['cobblestone_floor_08', 'plastered_wall_04', 'castle_wall_slates', 'dark_wooden_planks'] },
     ruins: { models: [], textures: ['castle_wall_slates', 'slate_floor_02', 'medieval_blocks_02', 'mossy_cobblestone'] },
     vale: { models: ['rock_moss_set_01', 'fern_02', 'flower_empodium', 'shrub_03'], textures: ['leafy_grass', 'dirt_floor', 'cliff_side', 'slate_floor_02'] },
     battle: { models: ['wooden_axe', 'ornate_war_hammer'], textures: ['cobblestone_floor_08', 'slate_floor_02', 'fabric_pattern_07'] },
+    ford: { models: ['rock_07', 'fern_02'], textures: ['mossy_rock', 'dirt_floor', 'forest_leaves_02'] },
     pass: { models: [], textures: ['snow_02', 'cliff_side', 'aerial_rocks_02'] },
     lake: { models: [], textures: ['mossy_rock', 'aerial_rocks_02', 'cliff_side', 'mossy_cobblestone'] },
+    balin: { models: ['wooden_axe', 'ornate_war_hammer'], textures: ['slate_floor_02', 'medieval_blocks_02', 'cliff_side'] },
     mines: { models: ['wooden_axe', 'ornate_war_hammer'], textures: ['slate_floor_02', 'medieval_blocks_02', 'cliff_side'] },
+    bridge: { models: [], textures: ['cliff_side', 'brown_leather', 'rusty_metal_02', 'slate_floor_02'] },
     grove: { models: [], textures: ['leafy_grass', 'dirt_floor', 'cliff_side', 'brown_mud_leaves_01', 'oak_wood_planks'] },
     river: { models: [], textures: ['mossy_rock', 'dirt_floor', 'cliff_side', 'brown_mud_leaves_01', 'pine_bark'] },
+    summit: { models: ['rock_07', 'fern_02', 'marble_bust_01'], textures: ['leafy_grass', 'dirt_floor', 'cliff_side', 'brown_mud_leaves_01'] },
+    lurtz: { models: ['antique_estoc', 'kite_shield', 'rock_moss_set_01'], textures: ['forest_leaves_02', 'dirt_floor', 'medieval_blocks_02'] },
     ambush: { models: ['wooden_axe', 'ornate_war_hammer'], textures: ['leafy_grass', 'dirt_floor', 'cliff_side', 'weathered_brown_planks'] }
 };

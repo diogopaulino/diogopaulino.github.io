@@ -3,11 +3,11 @@
  * sobrevive ao ataque de Sauron e toma o Anel da manopla.
  */
 import * as THREE from 'three';
-import { ChapterWorld, makePage } from './world.js?v=42';
-import { makeElf, makeGoblin, makeHuman, GoblinAI } from './actors.js?v=42';
-import { addAlly } from './ally.js?v=42';
-import { buildBattleScene } from './battle-scene.js?v=42';
-import { createSauron } from './battle-sauron.js?v=42';
+import { ChapterWorld, makePage } from './world.js?v=43';
+import { makeElf, makeGoblin, makeHuman, GoblinAI } from './actors.js?v=43';
+import { addAlly } from './ally.js?v=43';
+import { buildBattleScene } from './battle-scene.js?v=43';
+import { createSauron } from './battle-sauron.js?v=43';
 
 export function buildBattle(ctx) {
     const world = new ChapterWorld(ctx);
@@ -25,14 +25,17 @@ export function buildBattle(ctx) {
     world.route = [[-.6, -10.6], [0, -6], [1.2, -.1], [-1.2, 6], [1.1, 13], [0, 22]];
     makePage(world, -4.35, 5.8, 'battle-page');
 
-    addAlly(world, makeElf(2, world.q.npc), -1);
-    addAlly(world, makeHuman(0, world.q.npc), 1);
+    // Este elenco cruza o primeiro plano até no perfil leve. A multidão
+    // distante usa recortes do mesmo rig, sem duplicar esse custo.
+    const detail = Math.max(1, world.q.npc);
+    addAlly(world, makeElf(2, detail), -1);
+    addAlly(world, makeHuman(0, detail), 1);
     // Três linhas sucessivas. Apenas os orcs próximos investem, e os aliados
     // diminuem a vida do alvo sem tirar o golpe decisivo de quem joga.
     const ranks = [[-1.9, -3.6], [2.2, -2.5], [-3.7, 5.8], [2.7, 6.9], [-3.2, 14.2], [1.5, 15.5]];
     const troop = ranks.map(([x, z], i) => {
         const big = i === ranks.length - 1;
-        const hero = makeGoblin(i, world.q.npc, big);
+        const hero = makeGoblin(i, detail, true);
         world.disposers.push(() => hero.dispose());
         world.pending.push(hero.equip({ handR: big ? 'hammer' : 'axe' }));
         world.group.add(hero.object);

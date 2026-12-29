@@ -3,9 +3,9 @@
 import * as THREE from 'three';
 import { fbm2, ridged2, seeded, smoothstep } from '../../shared/gfx/core.js';
 import { createTerrain } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, own, makePage, addAmbient, addFire, lightShaft } from './world.js?v=42';
+import { ChapterWorld, own, makePage, addAmbient, addFire, lightShaft } from './world.js?v=43';
 import { Batch, trs, turned, mat, addBrazier } from './build.js?v=41';
-import { Extra, makeHuman } from './actors.js?v=42';
+import { Extra, makeHuman } from './actors.js?v=43';
 
 const SLOPE = 0.115;
 const bends = [15, 34, 54, 73];

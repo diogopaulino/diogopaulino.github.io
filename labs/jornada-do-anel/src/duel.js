@@ -1,10 +1,11 @@
-/** O último orc do salão baixo usa o martelo para golpear o piso. */
+/** Inimigo pesado que prepara um golpe radial contra o piso. */
 import * as THREE from 'three';
-import { GoblinAI, turnTo } from './actors.js?v=42';
+import { GoblinAI, turnTo } from './actors.js?v=43';
 
 const RADIUS = 2.65;
 const WINDUP = 1.3;
 const RECOVER = 1.8;
+const BRIDGE = { minX: -9, maxX: 9, minZ: 60, maxZ: 74, chaseX: 4.5, chaseMinZ: 62, chaseMaxZ: 70 };
 
 /**
  * Uma única superfície para os dois sinais. A borda fixa marca o alcance
@@ -55,9 +56,11 @@ function groundSignal(world) {
 }
 
 export class Duel extends GoblinAI {
-    constructor(hero, x, z, world) {
-        super(hero, x, z, { big: true, hp: 6, speed: 2.1, heightAt: world.heightAt });
+    constructor(hero, x, z, world, { arena = BRIDGE, name = 'Orc', hp = 6, speed = 2.1 } = {}) {
+        super(hero, x, z, { big: true, hp, speed, heightAt: world.heightAt });
         this.maxHp = this.hp;
+        this.name = name;
+        this.arena = arena;
         this.homeX = x;
         this.homeZ = z;
         this.active = false;
@@ -95,7 +98,8 @@ export class Duel extends GoblinAI {
         const dx = player.x - this.x;
         const dz = player.z - this.z;
         const distance = Math.hypot(dx, dz);
-        this.active = player.alive && Math.abs(player.x) < 9 && player.z >= 60 && player.z < 74;
+        const { minX, maxX, minZ, maxZ, chaseX, chaseMinZ, chaseMaxZ } = this.arena;
+        this.active = player.alive && player.x > minX && player.x < maxX && player.z >= minZ && player.z < maxZ;
         if (!this.active && this.mode !== 'idle') this.enter('idle');
         if (this.active && this.mode === 'idle') this.enter('chase');
 
@@ -126,10 +130,9 @@ export class Duel extends GoblinAI {
             st.phase = recovering ? 0.5 + 0.5 * p : 0.3 * p + 0.2 * Math.max(0, (p - 0.87) / 0.13);
             if (!recovering) this.yaw = turnTo(this.yaw, Math.atan2(dx, dz), 1 - Math.exp(-8 * dt));
         } else {
-            // Este retângulo fica entre colunas, braseiros e a boca da ponte.
-            // Não há colisor móvel. Se o portador sair, o orc retorna ao posto.
-            const tx = this.active ? THREE.MathUtils.clamp(player.x, -4.5, 4.5) : this.homeX;
-            const tz = this.active ? THREE.MathUtils.clamp(player.z, 62, 70) : this.homeZ;
+            // Se o portador sair da arena, o inimigo volta ao posto.
+            const tx = this.active ? THREE.MathUtils.clamp(player.x, -chaseX, chaseX) : this.homeX;
+            const tz = this.active ? THREE.MathUtils.clamp(player.z, chaseMinZ, chaseMaxZ) : this.homeZ;
             const d = Math.hypot(tx - this.x, tz - this.z);
             let facing = this.active ? Math.atan2(dx, dz) : Math.PI;
             if (d > 0 && (!this.active || distance > 2.2)) {

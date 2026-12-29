@@ -1,5 +1,5 @@
 /**
- * XII — O Monte da Visão. Cume ao entardecer: ruínas de pedra clara (anel de
+ * O Assento da Visão. Cume ao entardecer: ruínas de pedra clara (anel de
  * colunas quebradas, arcos, estátuas), pinhal nas encostas, o grande rio a oeste,
  * vento e folhas. Objetivo: sentar-se no assento de pedra do cume.
  */
@@ -7,10 +7,10 @@
 import * as THREE from 'three';
 import { fbm2, smoothstep, lerp } from '../../shared/gfx/core.js';
 import { createCourse, createTerrain, createGrass, createForest, createWater, createPath, scatter, scatterModel } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, own, makePage, lightShaft, addAmbient } from './world.js?v=41';
+import { ChapterWorld, own, makePage, lightShaft, addAmbient } from './world.js?v=43';
 import { Batch, trs, block, turned, column, arch, addStoneSeat, TAU } from './build.js?v=41';
-import { highlands } from './ch-shire.js?v=41';
-import { makeGardener, Extra } from './actors.js?v=41';
+import { highlands } from './ch-shire.js?v=43';
+import { makeGardener, Extra } from './actors.js?v=43';
 
 export function buildSummit(ctx) {
     const world = new ChapterWorld(ctx);
@@ -132,14 +132,16 @@ export function buildSummit(ctx) {
         sit: { x: SEAT.x - 0.35, z: SEAT.z, seatY: y0 + 0.42 + 0.46 * SEAT.s, yaw: SEAT.yaw }
     });
     world.goal = 'seat';
+    world.ringVision = true;
 
     const friend = makeGardener(tier === 'low' ? 1 : 2);
     world.group.add(friend.object);
     world.extras.push(new Extra(friend, { x: 5.4, z: 6.6, yaw: 2.6, mode: 'idle', heightAt: world.heightAt, lookRange: 10 }));
     world.addCollider(5.4, 6.6, 0.4, { top: 1.3 });
     world.addInteract({
-        x: 5.4, z: 6.6, r: 2.1, id: 'gardener', kind: 'talk', speaker: 'O jardineiro', label: 'Falar com o jardineiro', done: false,
-        lines: ['Não posso carregar o Anel por você.', 'Mas posso ir até o fim. Não o deixe sozinho.']
+        x: 5.4, z: 6.6, r: 2.1, id: 'gardener', kind: 'talk', speaker: 'Sam', label: 'Falar com Sam', done: false,
+        lines: ['Eu vi sombras entre as árvores. Estão vindo pelas escadas, Frodo.',
+            'Quando descer, procure os barcos. Eu estarei lá.']
     });
 
     // folhas ao vento

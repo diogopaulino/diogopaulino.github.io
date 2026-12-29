@@ -13,7 +13,6 @@ import * as THREE from 'three';
 
 const M = new THREE.Matrix4();
 const Q = new THREE.Quaternion();
-const E = new THREE.Euler();
 const P = new THREE.Vector3();
 const S = new THREE.Vector3();
 
@@ -41,8 +40,28 @@ export class Sparks {
             rest -= length;
         }
         this.total = this.items.length;
-        const geometry = new THREE.OctahedronGeometry(0.13);
-        const material = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 1.7, 0.55), fog: false });
+        const geometry = new THREE.PlaneGeometry(.43, .43);
+        const material = new THREE.ShaderMaterial({
+            transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+            vertexShader: /* glsl */ `
+                varying vec2 point;
+                void main() {
+                    point = uv * 2.0 - 1.0;
+                    vec4 view = modelViewMatrix * instanceMatrix[3];
+                    view.xy += position.xy * instanceMatrix[0].x;
+                    gl_Position = projectionMatrix * view;
+                }
+            `,
+            fragmentShader: /* glsl */ `
+                varying vec2 point;
+                void main() {
+                    float range = dot(point, point);
+                    float core = exp(-range * 28.0);
+                    float halo = exp(-range * 7.0) * (1.0 - smoothstep(.6, 1.0, range));
+                    gl_FragColor = vec4(vec3(1.55, .89, .29), .78 * core + .34 * halo);
+                }
+            `
+        });
         this.mesh = new THREE.InstancedMesh(geometry, material, Math.max(1, this.total));
         this.mesh.count = this.total;
         this.mesh.frustumCulled = false;
@@ -77,8 +96,7 @@ export class Sparks {
                 }
             }
             P.set(s.x, s.y + 0.09 * Math.sin(t * 2.4 + i), s.z);
-            Q.setFromEuler(E.set(0, t * 2 + i, 0));
-            S.set(1, 1.55, 1).multiplyScalar(s.on ? 1 + 0.12 * Math.sin(t * 5 + i * 1.7) : 0);
+            S.setScalar(s.on ? 1 + 0.12 * Math.sin(t * 5 + i * 1.7) : 0);
             this.mesh.setMatrixAt(i, M.compose(P, Q, S));
         }
         this.mesh.instanceMatrix.needsUpdate = true;

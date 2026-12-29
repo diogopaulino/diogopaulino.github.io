@@ -10,71 +10,13 @@
 
 import * as THREE from 'three';
 import { smoothstep } from '../../shared/gfx/core.js';
-import { ChapterWorld, own, makePage, lightShaft, halo, addFire, addAmbient } from './world.js?v=42';
+import { ChapterWorld, own, makePage, lightShaft, halo, addFire, addAmbient } from './world.js?v=43';
 import { Batch, mat, trs, block, column, arch, stairs, crystal, stoneBridge, addBrazier } from './build.js?v=41';
-import { makeGoblin, GoblinAI, makeWizard, turnTo } from './actors.js?v=42';
-import { Duel } from './duel.js?v=42';
-import { makeStaff } from './ch-shire.js?v=42';
+import { makeGoblin, GoblinAI, makeWizard, turnTo } from './actors.js?v=43';
+import { makeStaff } from './ch-shire.js?v=43';
 
 const HALF = 17; // meia largura do salão
 const LOW = -3;
-
-/** Silhueta animada. O Balrog fica fora da ponte, que usa a própria colisão. */
-function makeBalrog(world) {
-    const body = new THREE.Group();
-    const rock = new THREE.MeshStandardMaterial({ color: 0x221b19, roughness: 0.86, metalness: 0.19, emissive: 0x30120b });
-    const ash = new THREE.MeshStandardMaterial({ color: 0x131217, roughness: 0.91, emissive: 0x290b06, side: THREE.DoubleSide });
-    const fire = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff6519).multiplyScalar(2.1), toneMapped: false });
-    const core = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffc36b).multiplyScalar(2.5), toneMapped: false });
-    const shard = new THREE.IcosahedronGeometry(1, 1);
-    const shape = (x, y, z, sx, sy, sz, rz = 0) => {
-        const part = new THREE.Mesh(shard, rock);
-        part.position.set(x, y, z);
-        part.scale.set(sx, sy, sz);
-        part.rotation.z = rz;
-        body.add(part);
-    };
-    const vein = (target, path, thickness, material) => {
-        const curve = new THREE.CatmullRomCurve3(path.map(point => new THREE.Vector3(...point)));
-        target.add(own(new THREE.Mesh(new THREE.TubeGeometry(curve, world.low ? 9 : 17, thickness, 5, false), material)));
-    };
-    shape(0, 0.65, 0.11, 0.64, 2.6, 0.69, -0.35);
-    shape(0.95, 0.9, -0.22, 0.63, 2.3, 0.69, 0.2);
-    shape(0, 2.5, -0.05, 1.12, 1.45, 0.81);
-    shape(0, 4.15, 0.01, 1.65, 1.95, 1.07);
-    shape(0, 5.99, 0.25, 0.73, 0.9, 0.67);
-    shape(0, 5.64, 0.53, 0.49, 0.54, 0.54);
-    vein(body, [[0.34, 5.32, 0.7], [-0.27, 4.88, 0.97], [0.35, 3.94, 1.02], [-0.07, 3.28, 0.91]], 0.064, fire);
-    vein(body, [[-0.32, 5.61, 0.94], [0, 5.48, 1.04], [0.33, 5.62, 0.94]], 0.04, core);
-    const wings = [];
-    for (const side of [-1, 1]) {
-        shape(side * 1.6, 4.52, -0.02, 0.87, 1.4, 0.81, side * 0.6);
-        shape(side * 2.34, 3.35, 0.14, 0.54, 1.32, 0.65, side * 0.48);
-        shape(side * 2.76, 2.55, 0.26, 0.42, 0.62, 0.42, side * 0.45);
-        vein(body, [[side * 0.49, 6.25, 0.48], [side * 0.99, 6.34, 0.39], [side * 1.25, 6.81, 0.18], [side * 1.05, 7.42, 0.04]], 0.19, rock);
-        vein(body, [[side * 1.04, 7.25, 0.04], [side * 0.98, 7.62, 0.04]], 0.085, rock);
-        vein(body, [[side * 0.11, 6.04, 0.93], [side * 0.39, 6.14, 0.89]], 0.07, core);
-        vein(body, [[side * 0.81, 4.61, 0.99], [side * 1.26, 4.29, 0.97], [side * 1.94, 3.63, 0.57]], 0.059, fire);
-        const wing = new THREE.Group();
-        wing.position.set(side * 0.78, 4.67, -0.54);
-        wing.scale.x = side;
-        const edge = new THREE.Shape();
-        edge.moveTo(0, 0);
-        edge.quadraticCurveTo(2.3, 3.7, 5.7, 3.05);
-        edge.quadraticCurveTo(4.57, 2.24, 6.2, 0.27);
-        edge.quadraticCurveTo(3.85, 1.39, 4.31, -1.71);
-        edge.quadraticCurveTo(2.31, -0.43, 2.38, -2.3);
-        edge.quadraticCurveTo(1.19, -0.92, 0, -0.7);
-        wing.add(own(new THREE.Mesh(new THREE.ShapeGeometry(edge, 12), ash)));
-        vein(wing, [[0, 0, 0.04], [1.7, 1.94, 0.37], [3.58, 2.91, 0.21], [5.7, 3.05, 0.04]], 0.1, rock);
-        vein(wing, [[1.36, 1.22, 0.37], [2.55, 1.93, 0.22], [3.88, 2.64, 0.1]], 0.037, fire);
-        body.add(wing);
-        wings.push(wing);
-    }
-    vein(body, [[2.74, 2.47, 0.41], [3.24, 2.82, 0.59], [3.83, 3.45, 0.38], [4.1, 4.41, 0.14], [4.35, 4.87, 0.13]], 0.17, fire);
-    vein(body, [[3.26, 2.87, 0.72], [3.77, 3.41, 0.5], [4.28, 4.58, 0.21]], 0.051, core);
-    return { body, wings, dispose: () => [rock, ash, fire, core, shard].forEach(asset => asset.dispose()) };
-}
 
 export function buildMines(ctx) {
     const world = new ChapterWorld(ctx);
@@ -86,7 +28,6 @@ export function buildMines(ctx) {
     world.overviewLook.set(0, 3, 18);
     world.gear = { drawn: true, lantern: true };
     world.fallY = -8;
-    world.shadowZ = 72;
     world.fogBase = -30;
     /* Câmera presa ao salão: paredes internas em |x| = 15,8 (pilastras), fundo em
        z = −4, portão em z ≈ 111 e teto em y = 16. Sem isso, com o portador no
@@ -162,13 +103,6 @@ export function buildMines(ctx) {
         addBrazier(batch, trs(x, y, z));
         world.addCollider(x, z, 0.5, { top: 1.5 });
     });
-    const tomb = { x: -11.4, z: 35.8, yaw: -0.16 };
-    batch.add('stoneDark', block(2.85, 0.69, 1.45, 0.1), trs(tomb.x, 0, tomb.z, tomb.yaw), 0xb3afa3, 1.55);
-    batch.add('stoneLight', block(3.06, 0.2, 1.6, 0.06), trs(tomb.x, 0.69, tomb.z, tomb.yaw), 0xd8cfbb);
-    batch.add('stoneBlock', block(2.22, 0.08, 0.64, 0.025), trs(tomb.x, 0.89, tomb.z, tomb.yaw), 0xb2a08c);
-    world.addCollider(tomb.x, tomb.z, 1.18, { top: 0.97 });
-    world.addInteract({ ...tomb, r: 2.8, id: 'balin', kind: 'talk', speaker: 'Túmulo de Balin', label: 'Ler a lápide de Balin', done: false,
-        lines: ['Balin, filho de Fundin, Senhor de Moria.', 'O diário ao lado da pedra termina durante o ataque. As marcas na porta ainda estão frescas.'] });
     // cristais nas paredes
     const gems = [[-15.2, 0, 17, 1], [15.3, 0, 35, 1.3], [-15, LOW, 63, 1.5], [15.2, LOW, 66, 1.1], [-12, LOW, 100, 1.2], [14.6, 0, 6, 0.9]];
     gems.forEach(([x, y, z, s], i) => {
@@ -232,8 +166,8 @@ export function buildMines(ctx) {
             velocitySpread: new THREE.Vector3(0.3, 1.1, 0.45), turbulence: 1.4,
             size: [0.15, 0.045], stretch: 1.2, color: 0xff9f36, opacity: 1, additive: true
         }, { follow: false });
-        world.updateFns.push(t => {
-            const heat = world.shadowAwake ? 1.5 : 1;
+        world.updateFns.push((t, dt, player) => {
+            const heat = 1 + 0.28 * smoothstep(70, 93, player?.z ?? 70);
             glow.material.opacity = (0.35 + 0.045 * Math.sin(t * 3.5 + side)) * heat;
             cinders.uniforms.uVel.value.y = 2.9 * heat;
         });
@@ -242,19 +176,14 @@ export function buildMines(ctx) {
     // ---------- goblins ----------
     const npc = q.npc;
     const horde = [
-        [-4, 22, 0], [4, 26, 0], [-6, 36, 0], [5, 40, 1], [-3, 50, 0], [4, 52, 0], [-5, 58, 0], [0, 68, 1]
+        [-4, 22, 0], [4, 26, 0], [-6, 36, 0], [5, 40, 1], [-3, 50, 0], [4, 52, 0], [-5, 58, 0]
     ];
     horde.forEach(([x, z, big], i) => {
         const hero = makeGoblin(i, big ? Math.max(npc, 1) : npc, !!big);
-        hero.equip({ handR: big ? 'hammer' : 'axe' });
+        world.pending.push(hero.equip({ handR: big ? 'hammer' : 'axe' }));
         world.group.add(hero.object);
-        if (i === horde.length - 1) {
-            hero.object.scale.setScalar(1.35);
-            world.duel = new Duel(hero, x, z, world);
-            world.goblins.push(world.duel);
-        } else {
-            world.goblins.push(new GoblinAI(hero, x, z, { hp: big ? 3 : 2, speed: big ? 2.3 : 2.75, big: !!big, heightAt: world.heightAt }));
-        }
+        world.disposers.push(() => hero.dispose());
+        world.goblins.push(new GoblinAI(hero, x, z, { hp: big ? 3 : 2, speed: big ? 2.3 : 2.75, big: !!big, heightAt: world.heightAt }));
     });
 
     // ---------- o mago e a luz do cajado ----------
@@ -281,13 +210,10 @@ export function buildMines(ctx) {
     const w = { x: 1.6, z: 0.4, yaw: 0, st: { mode: 'idle', speed: 0 } };
     world.updateFns.push((t, dt, p) => {
         if (!p) return;
-        // segue 2,4 m atrás e à direita do portador; não entra na ponte antes dele
-        // No duelo, afasta o mago do eixo da câmera. A luz do cajado
-        // ilumina lateralmente os dois combatentes, sem outra luz dinâmica.
-        const duel = world.duel.active;
-        const defendsBridge = world.shadowAwake && p.z >= 75;
-        const tx = defendsBridge ? -0.25 : duel ? world.duel.x + 3.25 : p.x - Math.sin(p.yaw) * 2.2 + Math.cos(p.yaw);
-        const tz = defendsBridge ? 79.1 : duel ? world.duel.z - 1.5 : p.z - Math.cos(p.yaw) * 2.2 - Math.sin(p.yaw);
+        // Gandalf segue Frodo somente até o começo da travessia.
+        const defendsBridge = p.z >= 74;
+        const tx = defendsBridge ? -0.45 : p.x - Math.sin(p.yaw) * 2.2 + Math.cos(p.yaw);
+        const tz = defendsBridge ? 77.2 : p.z - Math.cos(p.yaw) * 2.2 - Math.sin(p.yaw);
         const dx = tx - w.x;
         const dz = tz - w.z;
         const d = Math.hypot(dx, dz);
@@ -301,7 +227,7 @@ export function buildMines(ctx) {
             } else if (defendsBridge && world.ground(nx, w.z) > -10) w.x = nx;
             w.yaw = turnTo(w.yaw, Math.atan2(dx, dz), Math.min(1, dt * 6));
         }
-        if (defendsBridge && d < 0.8) w.yaw = turnTo(w.yaw, -Math.PI * 0.5, Math.min(1, dt * 6));
+        if (defendsBridge && d < 0.8) w.yaw = turnTo(w.yaw, Math.PI, Math.min(1, dt * 6));
         w.st.mode = sp > 3 ? 'run' : sp > 0 ? 'walk' : 'idle';
         w.st.speed = sp;
         const y = world.heightAt(w.x, w.z);
@@ -310,38 +236,15 @@ export function buildMines(ctx) {
         wizard.update(dt, w.st);
         staffLight.position.set(w.x + Math.sin(w.yaw) * 0.5, y + 2.9, w.z + Math.cos(w.yaw) * 0.5);
         const ward = defendsBridge ? 36 * (1 + Math.sin(t * 5.1) * 0.37) : 0;
-        staffLight.intensity = ((duel ? 54 : 30) + ward) * (1 + Math.sin(t * 3.1) * 0.05);
+        staffLight.intensity = (30 + ward) * (1 + Math.sin(t * 3.1) * 0.05);
     });
 
-    // ---------- Balrog: o clarão vem primeiro, seguido dos chifres e das asas ----------
-    const beast = makeBalrog(world);
-    beast.body.position.set(-6.5, -25, 80.5);
-    beast.body.rotation.y = 1.4;
-    beast.body.visible = false;
-    world.group.add(beast.body);
-    world.disposers.push(() => beast.dispose());
-    let escape = 0;
-    world.updateFns.push((t, dt, p) => {
-        if (!world.shadowAwake) return;
-        if (p?.z >= 92 || escape > 0) escape += dt;
-        beast.body.visible = escape < 2.3;
-        const k = 1 - Math.exp(-2.45 * dt);
-        beast.body.position.y += (LOW - 0.85 + Math.sin(t * 1.45) * 0.48 - Math.max(0, escape - 0.2) * 7 - beast.body.position.y) * k;
-        beast.body.rotation.y = turnTo(beast.body.rotation.y, Math.atan2(-beast.body.position.x, 78.8 - beast.body.position.z), k);
-        for (let i = 0; i < beast.wings.length; i++) {
-            const wing = beast.wings[i];
-            const side = i ? 1 : -1;
-            wing.rotation.y = side * (0.29 + Math.sin(t * 2.2) * 0.24);
-            wing.rotation.z = side * Math.sin(t * 1.6) * 0.16;
-        }
-        const falling = smoothstep(0.21, 1.37, escape);
-        if (falling > 0) {
-            wizard.object.position.y -= falling * 9;
-            wizard.object.visible = falling < 0.94;
-            staffLight.intensity *= 1 - falling;
-        }
-        emberLight.intensity = (260 + Math.sin(t * 7) * 60) * (1 - 0.65 * falling);
-    });
+    let warned = false;
+    world.play = (dt, player) => {
+        if (warned || player.z < 72) return;
+        warned = true;
+        return { message: 'Gandalf: atravesse a ponte, Frodo. Eu fico.', objective: 'Alcance a saída de Moria.' };
+    };
 
     // poeira suspensa
     addAmbient(world, {
@@ -351,6 +254,5 @@ export function buildMines(ctx) {
 
     world.route = [[0, 4], [-3, 16], [3, 30], [-2, 44], [0, 54], [3, 62], [0, 73], [0, 92], [0, 104]];
     makePage(world, 5, 14, 'mines-page');
-    void smoothstep;
     return world;
 }

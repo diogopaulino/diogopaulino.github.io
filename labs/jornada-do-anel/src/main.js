@@ -36,20 +36,22 @@ import { chapterNotes, readPage } from '../../shared/storybook.js';
 import { createStage, PRESETS } from '../../shared/gfx/stage.js';
 import { pickTier } from '../../shared/gfx/core.js';
 import { preload } from '../../shared/gfx/assets.js';
-import { CHAPTERS, PRELOAD, ATMOSPHERES, STORAGE_KEY, CAMERA, LOAD_TIMEOUT } from './config.js?v=42';
+import { CHAPTERS, PRELOAD, ATMOSPHERES, STORAGE_KEY, CAMERA, LOAD_TIMEOUT } from './config.js?v=43';
 import { clamp, lerp, formatTime, wait, withTimeout } from './utils.js?v=41';
-import { CameraRig } from './camera.js?v=42';
-import { Input } from './input.js?v=41';
+import { CameraRig } from './camera.js?v=43';
+import { Input } from './input.js?v=43';
 import { bindAdventurePad } from '../../shared/game-keyboard.js?v=2';
 import { GameAudio } from './audio.js?v=42';
-import { Hud, statsBlock } from './hud.js?v=42';
-import { Player } from './player.js?v=42';
-import { nearestInteractable } from './actors.js?v=42';
-import { buildChapter } from './chapters.js?v=42';
+import { Hud, statsBlock } from './hud.js?v=43';
+import { Player } from './player.js?v=43';
+import { nearestInteractable } from './actors.js?v=43';
+import { buildChapter } from './chapters.js?v=43';
 import { BladeFX } from './blade.js?v=41';
-import { Sparks } from './sparks.js?v=41';
-import { halo } from './world.js?v=42';
+import { Sparks } from './sparks.js?v=43';
+import { halo } from './world.js?v=43';
 import { Guide } from '../../shared/gfx/guide.js?v=1';
+import { prepareCast } from './cast-detail.js?v=43';
+import { addHorizon } from './horizon.js?v=43';
 
 Object.assign(PRESETS, ATMOSPHERES);
 
@@ -57,15 +59,16 @@ const LOOK = new THREE.Vector3();
 const CAM = new THREE.Vector3();
 const TMP = new THREE.Vector3();
 const DEBUG = new URLSearchParams(location.search).has('debug');
-const ROUTE_VERSION = 5;
+const ROUTE_VERSION = 6;
 const ROUTE_4 = ['cove', 'shire', 'forest', 'town', 'ruins', 'vale', 'battle', 'pass', 'lake', 'mines', 'grove', 'river', 'summit', 'ambush'];
 const LEGACY_ROUTES = {
     1: ['shire', 'forest', 'vale', 'mines', 'summit'],
     2: ['battle', ...ROUTE_4.slice(1, 6), ...ROUTE_4.slice(7)],
     3: ROUTE_4.slice(1),
-    4: ROUTE_4
+    4: ROUTE_4,
+    5: ['battle', ...ROUTE_4.slice(1, 6), ...ROUTE_4.slice(7, 12), 'ambush']
 };
-const MOVED_CHAPTERS = { cove: 'battle', summit: 'ambush' };
+const MOVED_CHAPTERS = { cove: 'battle' };
 
 class Game {
     constructor() {
@@ -73,7 +76,9 @@ class Game {
         this.comboEl = document.getElementById('combo');
         this.roleEl = document.getElementById('roleLabel');
         this.bowAim = document.getElementById('bowAim');
+        this.visionEl = document.getElementById('ringVision');
         this.attackButton = document.getElementById('btnAttack');
+        this.guardButton = document.getElementById('btnGuard');
         this.canvas = document.getElementById('scene');
         this.settings = this.loadSettings();
         this.state = 'loading';
@@ -185,8 +190,9 @@ class Game {
         stage.onTier((tier) => this.world?.grass?.setDensity(tier === 'low' ? 0.45 : 0.75));
 
         this.input = new Input(this.canvas);
-        bindAdventurePad(this, { jump: 0, attack: 1, interact: 2, dodge: 4, heavy: 7 });
+        bindAdventurePad(this, { jump: 0, attack: 1, interact: 2, dodge: 4, guard: 6, heavy: 7 });
         this.audio = new GameAudio();
+        await withTimeout(prepareCast(), 4500);
         this.player = new Player(this.scene);
         this.player.root.visible = false;
         this.rig = new CameraRig(this.camera);
@@ -217,7 +223,10 @@ class Game {
     /** Adianta o que o capítulo vai pedir. Tudo cai no cache dos kits. */
     _prefetch(index) {
         const next = PRELOAD[CHAPTERS[index]?.id];
-        if (next && !navigator.connection?.saveData) preload(next);
+        if (next && !navigator.connection?.saveData) {
+            preload(next);
+            prepareCast(CHAPTERS[index].id);
+        }
     }
 
     _refreshChapterList() {
@@ -430,9 +439,10 @@ class Game {
             else this.input.interactPressed = true;
         });
         // Toque responde na descida. Manter a espada pressionada encadeia os golpes.
-        for (const [id, key] of [['btnAttack','attack'], ['btnDodge','dodge']]) {
+        for (const [id, key] of [['btnAttack', 'attack'], ['btnDodge', 'dodge'], ['btnGuard', 'guard']]) {
             const button = document.getElementById(id);
             const reset = LabControls.hold(button, down => {
+                if (key === 'guard') button.classList.toggle('is-down', down);
                 if (!down || this.state === 'playing') this.input.controls.set(key, button, down);
             });
             this.input.on('released', reset);
@@ -458,10 +468,19 @@ class Game {
         this._disposeWorld();
         let world;
         try {
+            await withTimeout(prepareCast(ch.id), 4500);
+            if (token !== this.loadToken) return false;
             if (stage.tier !== this.wantedTier() && !stage.software) stage.setTier(this.wantedTier());
             stage.setPreset(ch.atmosphere);
             stage.sun.castShadow = PRESETS[ch.atmosphere].sun > 0;
             world = buildChapter(ch.id, { stage, tier: stage.tier });
+            addHorizon(world, ch.id);
+            const grass = world.grass?.uniforms;
+            if (grass) {
+                grass.uGfxWidth.value *= .67;
+                grass.uGfxHeight.value *= .75;
+                grass.uGfxTip.value.lerp(grass.uGfxBase.value, .21);
+            }
             this.fx = new BladeFX(world);
             world.sparks = world.route ? new Sparks(world, world.route, world.routeOptions) : null;
             // Aviso de golpe: um clarão sobre quem está armando o ataque.
@@ -488,11 +507,12 @@ class Game {
         this.player.lowView = world.pitch ?? null;
         const pitch = world.spawnPitch ?? world.pitch;
         if (pitch != null) this.player.camPitch = pitch;
+        this.input.canGuard = Boolean(world.gear?.shield);
         if (world.pilot) {
-            this.player.setPose('row');
-            this.player.camPitch = .38;
+            this.player.setPose(world.pilotPose || 'row');
+            this.player.camPitch = pitch ?? .38;
         }
-        this.player.setHasRing(ch.id !== 'shire' && ch.roman !== 'Prólogo' && ch.hero !== 'Legolas');
+        this.player.setHasRing(ch.id !== 'shire' && ch.roman !== 'Prólogo' && ch.hero === 'Frodo');
         this.rig.snap(this.player);
         this.rig.update(1 / 60, this.player, world);
         this.trail.length = 0;
@@ -543,7 +563,7 @@ class Game {
         const p = this.player;
         p.health = p.maxHealth;
         p.alive = true;
-        p.setPose(this.world.pilot ? 'row' : null);
+        p.setPose(this.world.pilot ? this.world.pilotPose || 'row' : null);
         if (!this.world.pilot) this._respawn(Math.min(2, this.trail.length - 1));
         p.invuln = 3;
         for (const r of this.world.riders) {
@@ -656,9 +676,12 @@ class Game {
             this.bowAim.style.top = '';
         }
         if (this.attackButton) {
-            this.attackButton.textContent = archery ? '➶' : '⚔';
-            this.attackButton.setAttribute('aria-label', archery ? 'Disparar flecha. Segure para continuar atirando' : 'Atacar. Segure para dar três golpes');
+            const staff = this.world.gear?.staff;
+            this.attackButton.textContent = archery ? '➶' : staff ? '✧' : '⚔';
+            this.attackButton.setAttribute('aria-label', archery ? 'Disparar flecha. Segure para continuar atirando'
+                : staff ? 'Atacar com o cajado' : 'Atacar. Segure para encadear golpes');
         }
+        if (this.guardButton) this.guardButton.hidden = !this.input.canGuard;
         this.hud.setHearts(this.player.health, this.player.maxHealth);
         this.hud.setRing(this.player.hasRing);
         this.hud.setPages(this.pages, CHAPTERS.length);
@@ -853,7 +876,7 @@ class Game {
             this._events(world.play(dt, this.player));
             if (this.state === 'playing') {
                 this._followCamera(dt);
-                if (this.seekPage && this.player.z <= page.z + page.r) this._updateGuide(dt);
+                if (this.seekPage && page && !page.done) this._updateGuide(dt);
                 else this.guide.hide();
             }
             return;
@@ -941,8 +964,10 @@ class Game {
      * A sequência de 1,65 s concede até 40 de glória por acerto. */
     _combatHit(foe, damage, origin) {
         this.fx.hit(foe);
+        const hp = foe.hp;
         const first = foe.hit(origin.x, origin.z);
         const defeated = first || (damage === 2 && foe.hit(origin.x, origin.z));
+        if (foe === this.world.duel && !defeated && foe.hp === hp) return;
         this.chain++;
         this.chainT = 1.65;
         if (this.chain > 1) {
@@ -956,7 +981,7 @@ class Game {
             this.score += foe === this.world.duel ? 240 : 40;
             if (foe === this.world.duel) {
                 this.audio.chime();
-                this.hud.say('Troll derrotado · +240 de glória', 3);
+                this.hud.say(`${foe.name || 'Troll das Cavernas'} derrotado · +240 de glória`, 3);
             }
         }
     }
@@ -1012,6 +1037,7 @@ class Game {
         if (!event) return;
         const p = this.player;
         if (event.thunder) this.audio.roar();
+        if (event.hit) this.audio.hit();
         if (event.quake) {
             this.audio.hit();
             this._impact(0.05, event.quake);
@@ -1057,7 +1083,7 @@ class Game {
         const page = this.seekPage && world.page && !world.page.done;
         // Até a travessia, a seta indica a entrada da ponte em vez de
         // apontar através da fenda. O combate no salão pode ser evitado.
-        const bridge = world.duel && this.player.z < 73;
+        const bridge = this.chapter.id === 'mines' && this.player.z < 73;
         if ((world.duel?.active || (this.player.inCombat && !goal?.kind)) && !page && !this.player.sprinting) {
             this.guide.hide();
             return;
@@ -1139,6 +1165,10 @@ class Game {
             return;
         }
         if (p.pose === 'sit') {
+            if (this.world.ringVision && this.visionEl) {
+                const strength = THREE.MathUtils.smoothstep(t, .19, .48) * (1 - THREE.MathUtils.smoothstep(t, .65, 1));
+                this.visionEl.style.opacity = String(strength * .92);
+            }
             // O encosto fica atrás do portador. O plano lateral gira dentro
             // do raio de 7 m das colunas, sem cruzar o encosto nem a estátua.
             const offset = Math.min(1, this.camera.aspect);
@@ -1255,8 +1285,8 @@ class Game {
                 if (duel.mode === 'recover') this.audio.hit();
             }
             this.hud.setDuel(duel);
-            if (!duel.alive || this.player.z >= 73) {
-                const objective = 'Atravesse a ponte e alcance o portão iluminado.';
+            if (!duel.alive && world.duelObjective) {
+                const objective = world.duelObjective;
                 if (this.hud.el.objective.textContent !== objective) this.hud.el.objective.textContent = objective;
             }
         }
@@ -1304,6 +1334,7 @@ class Game {
         this.audio.chime();
         this.score += 100;
         if (near.sit) {
+            if (this.visionEl) this.visionEl.style.opacity = '0';
             // cena final: o portador se senta e a câmera gira devagar
             this.player.x = near.sit.x;
             this.player.z = near.sit.z;

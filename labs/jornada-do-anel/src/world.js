@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { clamp, smoothstep } from '../../shared/gfx/core.js';
 import { loadModel } from '../../shared/gfx/assets.js';
 import { createParticles } from '../../shared/gfx/particles.js';
-import { QUALITY } from './config.js?v=42';
+import { QUALITY } from './config.js?v=43';
 
 const _v = new THREE.Vector3();
 
@@ -182,6 +182,7 @@ export class ChapterWorld {
         for (const w of this.waters) w.dispose?.();
         this.terrain?.dispose?.();
         this.group.traverse((o) => {
+            o.userData.disposeCast?.();
             // só o que o lab criou: geometrias de glTF e de heróis são cacheadas pelos kits
             if (o.userData.own && o.geometry) o.geometry.dispose();
             if (o.isLight && o.shadow?.map) o.shadow.map.dispose();

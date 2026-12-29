@@ -12,9 +12,9 @@ import { fbm2, ridged2, smoothstep, lerp, seeded } from '../../shared/gfx/core.j
 import {
     createCourse, createTerrain, createGrass, createForest, createWater, createPath, createFence, scatter, scatterModel
 } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, own, makeRing, lightShaft, makePage, halo, emitter, addAmbient } from './world.js?v=42';
+import { ChapterWorld, own, makeRing, lightShaft, makePage, halo, emitter, addAmbient } from './world.js?v=43';
 import { Batch, trs, block, turned, stoneBridge, addBurrow, addTent, TAU } from './build.js?v=41';
-import { makeGardener, makeVillager, makeWizard, Extra, Critter, createCreature } from './actors.js?v=42';
+import { makeGardener, makeVillager, makeWizard, Extra, Critter, createCreature } from './actors.js?v=43';
 
 /** Tocas: centro da fachada (x, z), direção para onde a porta olha e cor da porta. */
 const MAIN_DEF = { x: -21.5, z: -6.5, face: Math.atan2(8, 7), door: 0x3f7f3a, H: 4.4, R: 10.5, w: 6.8 };
@@ -43,7 +43,7 @@ export function highlands(world) {
     const haze = new THREE.Color(0x91a89f);
     const snow = new THREE.Color(0xffefd7);
     const color = new THREE.Color();
-    const elevation = [-14, 4, 13, 7, 2, 15, 28, 20, 0];
+    const elevation = [-14, 2, 5, 4, 2, 5, 7, 5, 0];
     for (let i = 0; i < pos.count; i++) {
         const a = (i % (n + 1)) * TAU / n;
         const row = Math.floor(i / (n + 1));
@@ -73,8 +73,11 @@ function bunting(world, batch) {
             const y = world.ground(x, z);
             const pole = trs(x, y, z);
             batch.add('woodDark', turned([[0.1, -0.25], [0.08, 0.3], [0.058, 2.2], [0.1, 2.25], [0.06, 2.5]], 9), pole);
-            batch.add('glow', turned([[0.06, 2.45], [0.14, 2.53], [0.14, 2.75], [0.05, 2.83]], 8), pole);
-            batch.add('brass', turned([[0.16, 2.76], [0.1, 2.83], [0.001, 2.94]], 8), pole);
+            world.prop('Lantern_01', x, z, { height: .43, y: y + 2.47, shadow: false, ry: Math.PI * side * .2 });
+            const lanternGlow = halo(0xffc384, .48, .29);
+            lanternGlow.position.set(x, y + 2.66, z);
+            world.group.add(lanternGlow);
+            world.disposers.push(() => lanternGlow.material.dispose());
             world.addCollider(x, z, 0.12, { top: 2.9 });
             const tip = new THREE.Vector3(x, y + 2.26, z);
             if (last) {
@@ -409,7 +412,7 @@ export function buildShire(ctx) {
     const ringY = () => world.heightAt(doorX, doorZ) + 1.12;
     ring.position.set(doorX, ringY(), doorZ);
     world.group.add(ring);
-    const ringIt = world.addInteract({ x: doorX, z: doorZ, r: 1.9, id: 'ring', kind: 'ring', label: 'Receber o Um Anel', mesh: ring, done: false });
+    const ringIt = world.addInteract({ x: doorX, z: doorZ, r: 1.9, id: 'ring', kind: 'ring', label: 'Receber o Anel', mesh: ring, done: false });
     world.goal = 'ring';
     const beacon = lightShaft(7.5, 0.55, 0xffcc66);
     beacon.position.set(doorX, world.heightAt(doorX, doorZ) + 0.1, doorZ);

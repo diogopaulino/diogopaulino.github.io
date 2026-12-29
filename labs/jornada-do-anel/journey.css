@@ -188,6 +188,22 @@ body[data-state="menu"] .lab-foot a { display: inline-flex; align-items: center;
     pointer-events: none;
 }
 .bow-aim[data-locked="true"] { border-color: #ffc372; box-shadow: 0 0 7px #1a0d04, inset 0 0 4px #ffc372a8; }
+.ring-vision {
+    display: none;
+    position: absolute;
+    inset: 0;
+    z-index: 18;
+    opacity: 0;
+    background: radial-gradient(ellipse, transparent 25%, #130907 91%), url("assets/mordor.webp") center / cover;
+    pointer-events: none;
+}
+body[data-state="scene"][data-chapter="summit"] .ring-vision { display: block; }
+.touch-buttons:has(.pad-guard:not([hidden])) { grid-template-areas: "run guard use" ". atk jump"; }
+.pad-guard { grid-area: guard; color: #eee6d0; border-color: #af9f7f; background: #252d29e0; }
+.pad-guard[hidden] { display: none; }
+.pad-guard.is-down { background: #655b42; outline: 2px solid #edc589; }
+body[data-chapter="ford"] :is(#btnAttack, #btnDodge, #btnInteract, #lookZone, #moveStick .on-foot) { display: none; }
+body[data-chapter="ford"] #moveStick .on-river { display: inline; }
 @media (max-width: 980px) {
     #menuOverlay .menu-card { width: min(100%, 26rem); }
 }
