@@ -13,7 +13,7 @@ O nome de cada pasta é o identificador do asset no Poly Haven (`https://polyhav
 
 ## Planetas
 
-Os mapas dos planetas ficam no [Helios](../../helios/assets/README.md), com as fontes de cada um. O [Lunar Lander](../../lander/assets/earth.webp) usa uma cópia reduzida do [Blue Marble](https://svs.gsfc.nasa.gov/2915/), da NASA, para desenhar um disco de 76 px.
+Os mapas dos planetas ficam no [Universo](../../universo/assets/README.md), com as fontes de cada um. O [Lunar Lander](../../lander/assets/earth.webp) usa uma cópia reduzida do [Blue Marble](https://svs.gsfc.nasa.gov/2915/), da NASA, para desenhar um disco de 76 px.
 
 ## Processamento
 

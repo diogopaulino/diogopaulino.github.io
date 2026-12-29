@@ -1,5 +1,5 @@
 /**
- * Shaders do Helios. Tudo é calculado no referencial do próprio astro: origem
+ * Shaders do Universo. Tudo é calculado no referencial do próprio astro: origem
  * no centro, eixos da cena e distâncias em raios equatoriais. Assim a precisão
  * de 32 bits basta tanto para Fobos quanto para o Sol.
  */
@@ -8,7 +8,7 @@ uniform float uReal;
 // UA na eclíptica → cena. Precisa ser igual a World.stretch().
 vec3 toScene(vec3 p) {
     float r = max(length(p), 1e-6);
-    float k = mix(13.65 * (sqrt(r + 0.1) - 0.3162278) / r, 10.0, uReal);
+    float k = mix(9.0 * log(1.0 + 2.0 * r) / r, 10.0, uReal);
     return vec3(p.x, p.z, -p.y) * k;
 }
 `;
@@ -173,25 +173,28 @@ void main() {
     float cloud = texture2D(uCloud, wind).r * uHasMap;
     // A sombra da nuvem cai deslocada na direção oposta à do Sol.
     vec3 s = uSun * uBasis;
-    vec2 away = vec2(dot(s, vec3(q.z, 0.0, -q.x)), s.y) * 0.0035;
+    vec2 away = vec2(dot(s, vec3(q.z, 0.0, -q.x)), s.y) * 0.0024;
     float shade = texture2D(uCloud, wind + away).r * uHasMap;
     float day = smoothstep(-0.06, 0.14, facing);
     float lit = max(dot(mix(N, G, sea), uSun), 0.0) * smoothstep(-0.02, 0.05, facing);
     // Perto do terminador a luz atravessa mais ar e chega avermelhada.
-    vec3 sunlight = mix(vec3(1.0, 0.5, 0.26), vec3(1.0, 0.985, 0.96), smoothstep(-0.02, 0.24, facing)) * light;
+    vec3 sunlight = mix(vec3(1.0, 0.62, 0.4), vec3(1.0, 0.985, 0.96), smoothstep(-0.02, 0.2, facing)) * light;
     vec3 H = normalize(uSun + V);
     float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(V, H), 0.0), 5.0);
+    // Reflexo do Sol no mar: distribuição GGX, larga por causa das ondas.
     float nh = max(dot(G, H), 0.0);
-    float glint = (pow(nh, 240.0) * 0.75 + pow(nh, 30.0) * 0.09) * (0.5 + 6.0 * fresnel) * sea * step(0.0, facing);
-    vec3 water = mix(ground * 0.8, vec3(0.004, 0.016, 0.036), 0.82);
+    float lobe = nh * nh * (0.05 - 1.0) + 1.0;
+    float glint = 0.05 / (3.14159 * lobe * lobe) * fresnel * 0.62 * sea * smoothstep(0.0, 0.2, facing);
+    vec3 water = mix(ground * 0.7, vec3(0.003, 0.012, 0.03), 0.6);
     vec3 color = mix(ground * 1.12, water, sea) * (lit * (1.0 - 0.62 * shade) + uAmbient);
     color = color * mix(vec3(uAmbient), sunlight, step(0.0, lit)) + glint * sunlight * (1.0 - cloud);
-    float puff = pow(max(facing * 0.93 + 0.07, 0.0), 0.8);
-    color = mix(color, vec3(0.93, 0.95, 0.98) * (puff * sunlight + uAmbient * 0.25), smoothstep(0.06, 0.92, cloud) * 0.96);
+    // Topo das nuvens: o lado voltado para o Sol clareia, o oposto escurece.
+    float puff = pow(max(facing * 0.95 + 0.05, 0.0), 0.85) * clamp(1.0 + 1.5 * (cloud - shade), 0.62, 1.2);
+    color = mix(color, vec3(0.9, 0.92, 0.95) * (puff * sunlight + uAmbient * 0.25), smoothstep(0.03, 0.8, cloud) * 0.97);
     vec3 night = texture2D(uNight, vMap).rgb;
     float city = max(0.0, night.r - 0.5 * night.b);
     color += vec3(1.0, 0.62, 0.27) * city * 5.0 * (1.0 - day) * (1.0 - 0.75 * cloud) * uHasMap;
-    gl_FragColor = film(color * 1.35, 1.0);
+    gl_FragColor = film(color * 1.6, 1.0);
     #else
 
     #ifdef GAS
@@ -204,7 +207,8 @@ void main() {
         albedo = mix(texture2D(uMap, vMap + vec2(jet * uShear * (a - 0.5), 0.0)).rgb,
                      texture2D(uMap, vMap + vec2(jet * uShear * (b - 0.5), 0.0)).rgb, abs(1.0 - 2.0 * a));
     } else albedo = texture2D(uMap, vMap).rgb;
-    float mu0 = max((facing + 0.035) / 1.035, 0.0);
+    // Nuvens profundas: a luz morre aos poucos na passagem para a noite.
+    float mu0 = max(facing, 0.0) * smoothstep(-0.02, 0.5, facing);
     vec3 color = albedo * (pow(mu0, uLimb) * pow(mu, uLimb - 1.0) * light + uAmbient * 0.6);
     gl_FragColor = film(color * 1.3, 1.0);
     #else
@@ -272,13 +276,15 @@ void main() {
         float c = dot(p, uSun) / r;
         float x = r / uH;
         vec3 sun = uBeta * uH * exp(-max(r - 1.0, 0.0) / uH) * chapman(x, c);
-        sum += rho * exp(-sun - view);
+        // O planeta tapa o Sol: sem isto sobra um arco de luz na borda da noite.
+        float graze = c < 0.0 ? r * sqrt(1.0 - c * c) : 2.0;
+        sum += rho * exp(-sun - view) * smoothstep(1.0 - 1.5 * uH, 1.0 + 1.5 * uH, graze) * smoothstep(-0.1, 0.3, c);
         view += uBeta * rho * 0.5;
     }
     float cs = dot(d, uSun);
     float rayleigh = 0.75 * (1.0 + cs * cs);
     float mie = (1.0 - uG * uG) / pow(1.0 + uG * uG - 2.0 * uG * cs, 1.5);
-    vec3 glow = sum * uBeta * 0.25 * (rayleigh + 0.14 * mie) * uLight * 1.6;
+    vec3 glow = sum * uBeta * 0.25 * (rayleigh + 0.14 * mie) * uLight * 1.6 * mix(0.42, 1.0, smoothstep(0.35, 1.0, c2));
     float a = dot(1.0 - exp(-view), vec3(0.3333));
     gl_FragColor = film(glow, a);
 }
@@ -329,7 +335,10 @@ void main() {
 }
 `;
 
-/** Fotosfera: grânulos em deriva e escurecimento de borda por canal de cor. */
+/**
+ * Fotosfera: manchas e regiões ativas do mapa, grânulos em convecção (células
+ * de Worley que derivam) e escurecimento de borda, mais forte no azul.
+ */
 export const STAR_FRAG = /* glsl */ `
 uniform sampler2D uMap;
 uniform vec3 uCam;
@@ -338,16 +347,40 @@ uniform float uTime;
 uniform float uBright;
 varying vec3 vP;
 varying vec3 vN;
+varying vec3 vB;
 varying vec2 vMap;
 ${FILM}
-float grain(vec2 p) { return dot(texture2D(uMap, p).rgb, vec3(0.5, 0.35, 0.15)); }
+vec3 hash3(vec3 p) {
+    p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+    p += dot(p, p.yxz + 33.33);
+    return fract((p.xxy + p.yxx) * p.zyx);
+}
+float cells(vec3 x) {
+    vec3 base = floor(x - 0.5);
+    float near = 1.0;
+    for (int i = 0; i < 8; i++) {
+        vec3 c = base + vec3(i & 1, (i >> 1) & 1, i >> 2);
+        vec3 h = hash3(c + 90.0);
+        vec3 d = c + 0.5 + 0.38 * sin(6.2831 * h + uTime * (0.25 + 0.35 * h.x)) - x;
+        near = min(near, dot(d, d));
+    }
+    return sqrt(near);
+}
+float heat(vec2 p) { return dot(texture2D(uMap, p).rgb, vec3(0.3, 0.55, 0.15)); }
 void main() {
     float mu = max(dot(normalize(vN), normalize(uCam - vP)), 0.0);
-    vec2 w = (vec2(grain(vMap * 1.7 + uTime * 0.0011), grain(vMap * 1.7 + 0.37 - uTime * 0.0013)) - 0.5) * 0.02;
-    float g = grain(vMap + w) * 0.62 + grain(vMap * 3.0 - w * 1.4) * 0.38;
-    g = clamp((g - 0.28) * 2.4, 0.0, 1.6);
-    vec3 dark = 1.0 - vec3(0.42, 0.62, 0.8) * (1.0 - mu) - vec3(0.1, 0.14, 0.12) * (1.0 - mu) * (1.0 - mu);
-    vec3 color = uTint * mix(vec3(0.92, 0.36, 0.08), vec3(1.0, 0.86, 0.62), g) * (0.55 + 0.75 * g) * max(dark, 0.0);
+    vec3 q = normalize(vB);
+    vec2 sway = (vec2(heat(vMap * 2.0 + uTime * 0.0009), heat(vMap * 2.0 + 0.37 - uTime * 0.0011)) - 0.3) * 0.006;
+    float t = heat(vMap + sway);
+    float detail = clamp(1.0 - fwidth(q.x + q.y + q.z) * 30.0, 0.0, 1.0);
+    float grain = (0.55 - cells(q * 42.0 + sway.xyx * 40.0)) * detail + (0.55 - cells(q * 17.0)) * 0.5;
+    t = clamp(t * 1.05 + grain * 0.22 * (0.4 + t), 0.0, 1.3);
+    vec3 hot = mix(vec3(0.42, 0.055, 0.004), vec3(1.0, 0.3, 0.03), smoothstep(0.02, 0.3, t));
+    hot = mix(hot, vec3(1.0, 0.66, 0.2), smoothstep(0.25, 0.6, t));
+    hot = mix(hot, vec3(1.0, 0.93, 0.72), smoothstep(0.55, 1.1, t));
+    vec3 limb = pow(vec3(max(mu, 0.02)), vec3(0.34, 0.72, 1.15));
+    // Visto de longe o Sol estoura a exposição e fica quase branco.
+    vec3 color = mix(hot * (0.6 + 0.9 * t), vec3(1.0, 0.96, 0.88), smoothstep(1.4, 4.0, uBright)) * uTint * limb;
     gl_FragColor = film(color * uBright, 1.0);
 }
 `;
@@ -365,21 +398,35 @@ export const GLARE_VERT = BILLBOARD_HEAD + `
 }
 `;
 
-/** Brilho da estrela na lente. Substitui um passe de bloom na tela inteira. */
+/**
+ * Coroa e brilho da estrela na lente. uCore é o raio do disco: perto aparecem
+ * os jatos da coroa; de longe, só o halo. Substitui um passe de bloom.
+ */
 export const GLARE_FRAG = /* glsl */ `
 uniform vec3 uTint;
 uniform float uPower;
 uniform float uCore;
+uniform float uNear;
+uniform float uTime;
 varying vec2 vUv2;
+float hash(float n) { return fract(sin(n) * 43758.5453); }
+float wave(float x, float n) {
+    float i = floor(x), f = fract(x);
+    return mix(hash(mod(i, n)), hash(mod(i + 1.0, n)), f * f * (3.0 - 2.0 * f));
+}
 void main() {
     float r = length(vUv2);
     if (r > 1.0) discard;
     float edge = (1.0 - r) * (1.0 - r);
     float near = uCore / (r + uCore);
-    float a = atan(vUv2.y, vUv2.x);
-    float rays = pow(abs(cos(a * 3.0 + 0.5)), 60.0) * 0.12 + pow(abs(sin(a * 2.0 + 1.1)), 90.0) * 0.08;
-    float v = (1.5 * pow(near, 1.7) + rays * near) * edge;
-    vec3 color = mix(uTint * uTint * uTint, vec3(1.0), clamp(near * near * 2.2, 0.0, 1.0)) * v * uPower;
+    float halo = 1.5 * pow(near, 1.7) * edge;
+    vec3 color = mix(uTint * uTint * uTint, vec3(1.0), clamp(near * near * 2.2, 0.0, 1.0)) * halo * uPower;
+    if (uNear > 0.0) {
+        float a = atan(vUv2.y, vUv2.x) / 6.2831853 + 0.5, h = max(r / uCore - 1.0, 0.0);
+        float jets = wave(a * 14.0 + uTime * 0.01, 14.0) * 0.6 + wave(a * 47.0 - uTime * 0.015, 47.0) * 0.4;
+        float corona = exp(-h * mix(4.6, 1.7, jets)) * 0.34 + exp(-h * 16.0) * 0.3;
+        color += vec3(1.0, 0.42, 0.13) * corona * uNear * edge * smoothstep(0.985, 1.0, r / uCore);
+    }
     gl_FragColor = vec4(color, 0.0);
 }
 `;
@@ -434,12 +481,14 @@ void main() {
     vec3 d = normalize((uRight * vUv2.x + uUp * vUv2.y) * uSize - uCam);
     float b = dot(uCam, d);
     float miss = length(uCam - d * b);
+    float fine = max(smoothstep(0.16, 0.05, fwidth(miss)), smoothstep(3.2, 4.0, miss));
     if (miss >= FAR) discard;
     vec3 p = uCam + d * max(0.0, -b - sqrt(FAR * FAR - miss * miss)), v = d;
     vec3 hv = cross(p, v);
     float h2 = dot(hv, hv);
     vec3 light = vec3(0.0);
     float open = 1.0;
+    int hits = 0;
     bool fell = false;
     for (int i = 0; i < 110; i++) {
         float r2 = dot(p, p), r = sqrt(r2);
@@ -449,8 +498,9 @@ void main() {
         v -= 1.5 * h2 * p / (r2 * r2 * r) * dt;
         vec3 q = p + v * dt;
         float s0 = dot(p, uPole), s1 = dot(q, uPole);
-        if (s0 * s1 < 0.0) {
-            vec4 c = disk(mix(p, q, s0 / (s0 - s1)), normalize(v));
+        // Imagens refletidas mais finas que um pixel virariam um anel pontilhado.
+        if (s0 * s1 < 0.0 && hits < 2) {
+            vec4 c = disk(mix(p, q, s0 / (s0 - s1)), normalize(v)) * (hits++ == 0 ? 1.0 : fine);
             light += c.rgb * open;
             open *= 1.0 - c.a;
         }
@@ -473,11 +523,11 @@ void main() {
     float flux = pow(10.0, -0.4 * (aStar.x - 2.4));
     vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0);
     gl_Position = p.xyww;
-    gl_PointSize = uDpr * clamp(1.25 + 1.5 * sqrt(flux), 1.3, 6.5);
+    gl_PointSize = uDpr * clamp(1.15 + 1.5 * sqrt(flux), 1.25, 6.5);
     // Índice de cor B−V: de azul (−0,3) a laranja (1,8).
     float t = clamp((aStar.y + 0.3) / 2.1, 0.0, 1.0);
     vec3 tint = t < 0.35 ? mix(vec3(0.62, 0.75, 1.0), vec3(1.0, 0.98, 0.95), t / 0.35) : mix(vec3(1.0, 0.98, 0.95), vec3(1.0, 0.66, 0.38), (t - 0.35) / 0.65);
-    vColor = tint * clamp(0.16 + 0.75 * sqrt(flux), 0.12, 1.25);
+    vColor = tint * clamp(0.05 + 0.95 * pow(flux, 0.42), 0.05, 1.3);
 }
 `;
 export const STARS_FRAG = /* glsl */ `
@@ -507,7 +557,7 @@ varying vec2 vMap;
 void main() {
     vec3 c = texture2D(uSky, vMap).rgb;
     float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
-    gl_FragColor = vec4(c * c * (0.38 * uFade) + grain / 255.0, 1.0);
+    gl_FragColor = vec4(c * c * (0.95 * uFade) + grain / 255.0, 1.0);
 }
 `;
 
@@ -543,37 +593,13 @@ uniform vec3 uColor;
 uniform float uHead;
 uniform float uAlpha;
 uniform float uFloor;
-uniform float uDash;
 varying float vT;
 varying float vSide;
 void main() {
     // 1 junto do astro, caindo para o passado da trajetória.
     float age = fract(vT - uHead);
     float a = mix(uFloor, 1.0, age * age * age) * uAlpha;
-    if (uDash > 0.0) a *= smoothstep(0.35, 0.5, abs(fract(vT * uDash) - 0.5) * 2.0) * (1.0 - 0.6 * vT);
     a *= 1.0 - smoothstep(0.3, 1.0, abs(vSide));
     gl_FragColor = vec4(uColor * a, 0.0);
-}
-`;
-
-export const DUST_VERT = /* glsl */ `
-attribute float aSeed;
-uniform float uDpr;
-uniform float uFade;
-varying vec3 vColor;
-${SCALE_GLSL}
-void main() {
-    vec4 p = modelViewMatrix * vec4(toScene(position), 1.0);
-    gl_Position = projectionMatrix * p;
-    float s = fract(aSeed * 7.31);
-    gl_PointSize = uDpr * clamp((0.8 + 1.6 * s * s) * 60.0 / max(-p.z, 1.0), 1.0, 2.6);
-    vColor = mix(vec3(0.62, 0.53, 0.44), vec3(0.6, 0.63, 0.68), fract(aSeed * 3.7)) * (0.25 + 0.6 * s) * uFade * smoothstep(1.0, 9.0, -p.z);
-}
-`;
-export const DUST_FRAG = /* glsl */ `
-varying vec3 vColor;
-void main() {
-    vec2 p = gl_PointCoord * 2.0 - 1.0;
-    gl_FragColor = vec4(vColor * max(0.0, 1.0 - dot(p, p)), 0.0);
 }
 `;

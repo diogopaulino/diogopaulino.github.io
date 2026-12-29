@@ -15,7 +15,7 @@ const actions = {
     'image-editor': '.sample-item',
     'duo-lang': '.level .language-card',
     matrix: '#bootSkip #cinema',
-    helios: '[data-go=saturno]',
+    universo: '[data-go=saturno]',
     pulsar: '#startBtn',
     quimera: '',
     pedalboard: '#start-play',

@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="pt-br" data-theme="dark">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+        content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#030407">
+    <title>Universo — Sistema Solar 3D realista | Diogo Paulino</title>
+    <meta name="description"
+        content="Viaje pelo Sistema Solar em 3D realista, com imagens da NASA e os planetas na posição de hoje: toque em um mundo para visitar e veja o que aconteceria se o Sol sumisse.">
+    <link rel="canonical" href="https://diogopaulino.com.br/labs/universo/">
+    <meta name="author" content="Diogo Paulino">
+    <meta name="robots" content="index, follow">
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/labs/marks/universo.svg">
+
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Diogo Paulino · Labs">
+    <meta property="og:url" content="https://diogopaulino.com.br/labs/universo/">
+    <meta property="og:title" content="Universo — Sistema Solar 3D realista | Diogo Paulino">
+    <meta property="og:description"
+        content="Viaje pelo Sistema Solar em 3D realista, com imagens da NASA e os planetas na posição de hoje: toque em um mundo para visitar e veja o que aconteceria se o Sol sumisse.">
+    <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/universo.jpg">
+    <meta property="og:image:alt" content="Saturno e seus anéis diante da Via Láctea no Universo">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="800">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:locale" content="pt_BR">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Universo — Sistema Solar 3D realista | Diogo Paulino">
+    <meta name="twitter:description"
+        content="Viaje pelo Sistema Solar em 3D realista, com imagens da NASA e os planetas na posição de hoje: toque em um mundo para visitar e veja o que aconteceria se o Sol sumisse.">
+    <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/universo.jpg">
+    <meta name="twitter:image:alt" content="Saturno e seus anéis diante da Via Láctea no Universo">
+
+    <link rel="stylesheet" href="/assets/fonts/space-grotesk/font.css">
+    <link rel="stylesheet" href="/assets/css/tokens.css">
+    <link rel="stylesheet" href="/labs/shared.css?v=22">
+    <link rel="stylesheet" href="style.css?v=3">
+    <link rel="preload" href="assets/atlas.webp" as="fetch" type="image/webp" crossorigin>
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "/labs/shared/vendor/three-0.185.1/build/three.module.min.js"
+        }
+    }
+    </script>
+    <link rel="modulepreload" href="/labs/shared/vendor/three-0.185.1/build/three.module.min.js">
+    <link rel="modulepreload" href="/labs/shared/vendor/three-0.185.1/build/three.core.min.js">
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebApplication",
+          "name": "Universo",
+          "url": "https://diogopaulino.com.br/labs/universo/",
+          "description": "Viaje pelo Sistema Solar em 3D realista, com imagens da NASA e os planetas na posição de hoje: toque em um mundo para visitar e veja o que aconteceria se o Sol sumisse.",
+          "applicationCategory": "EducationalApplication",
+          "operatingSystem": "Any",
+          "inLanguage": "pt-BR",
+          "isAccessibleForFree": true,
+          "author": {
+            "@type": "Person",
+            "name": "Diogo Paulino",
+            "url": "https://diogopaulino.com.br/"
+          },
+          "image": "https://diogopaulino.com.br/labs/previews/full/universo.jpg"
+        },
+        {
+          "@type": "BreadcrumbList",
+          "itemListElement": [
+            {
+              "@type": "ListItem",
+              "position": 1,
+              "name": "Diogo Paulino",
+              "item": "https://diogopaulino.com.br/"
+            },
+            {
+              "@type": "ListItem",
+              "position": 2,
+              "name": "Labs",
+              "item": "https://diogopaulino.com.br/labs/"
+            },
+            {
+              "@type": "ListItem",
+              "position": 3,
+              "name": "Universo",
+              "item": "https://diogopaulino.com.br/labs/universo/"
+            }
+          ]
+        }
+      ]
+    }
+    </script>
+</head>
+
+<body>
+    <main>
+        <canvas id="scene"
+            aria-label="Sistema Solar em 3D. Arraste para girar, use pinça ou roda para aproximar e toque em um astro para visitar."></canvas>
+        <div id="labels" aria-hidden="true"></div>
+
+        <header data-lab-header data-fullscreen data-title="Universo" data-back-label="Labs">
+            <template data-slot="logo">
+                <div class="app-logo">
+                    <img class="lab-mark" src="/labs/marks/universo.svg" width="24" height="24" alt="">
+                    <span>Universo</span>
+                </div>
+            </template>
+            <template data-slot="actions">
+                <button id="optionsBtn" class="lab-icon-btn" type="button" aria-expanded="false" aria-controls="options"
+                    aria-label="Opções" title="Opções">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" aria-hidden="true">
+                        <path d="M4 7h9m5 0h2M4 17h2m5 0h9" />
+                        <circle cx="15.5" cy="7" r="2.5" />
+                        <circle cx="8.5" cy="17" r="2.5" />
+                    </svg>
+                </button>
+            </template>
+        </header>
+
+        <div id="status" class="status" hidden>
+            <span id="statusText"></span>
+            <button id="restore" type="button">Voltar ao normal</button>
+        </div>
+
+        <section id="options" class="panel options" aria-label="Opções" hidden>
+            <div class="field">
+                <span>Velocidade<small id="paceText"></small></span>
+                <div id="paces" class="paces" role="group" aria-label="Velocidade do tempo">
+                    <button type="button" data-pace="0" aria-pressed="false">Devagar</button>
+                    <button type="button" data-pace="1" aria-pressed="true">Normal</button>
+                    <button type="button" data-pace="2" aria-pressed="false">Rápido</button>
+                </div>
+            </div>
+            <div class="field">
+                <label for="date">Data</label>
+                <input id="date" type="date" min="1800-01-01" max="2050-12-31">
+                <button id="today" class="text" type="button">Hoje</button>
+            </div>
+            <label class="field"><span>Nomes</span><input id="optLabels" type="checkbox" role="switch" checked></label>
+            <label class="field"><span>Linhas das órbitas</span><input id="optPaths" type="checkbox" role="switch"></label>
+            <label class="field"><span>Escala real<small>Tamanhos e distâncias proporcionais</small></span><input
+                    id="optReal" type="checkbox" role="switch"></label>
+            <details>
+                <summary>Sobre e créditos</summary>
+                <p>Os planetas ficam onde estão de verdade na data escolhida, pelos elementos orbitais do JPL. Nos
+                    cenários “E se…?”, a lei da gravidade de Newton move todos os corpos.</p>
+                <p>Sem a escala real, tamanhos e distâncias são comprimidos para caber na tela.</p>
+                <p>Mapas: USGS Astrogeology, NASA (MESSENGER, LRO, Viking, New Horizons, Galileo, Cassini, Voyager),
+                    NASA Blue Marble e Black Marble, <a href="https://www.solarsystemscope.com/textures/"
+                        rel="noopener">Solar System Scope</a> (CC BY 4.0). Via Láctea: <a
+                        href="https://svs.gsfc.nasa.gov/4851/" rel="noopener">NASA/Goddard Space Flight Center
+                        Scientific Visualization Studio</a>, com dados de ESA/Gaia/DPAC. Estrelas: catálogo de Olaf
+                    Frohn (BSD).</p>
+            </details>
+            <footer data-lab-footer data-home-href="/"></footer>
+        </section>
+
+        <section id="what" class="panel what" aria-labelledby="whatTitle" hidden>
+            <h2 id="whatTitle">E se…</h2>
+            <div id="whatList"></div>
+        </section>
+
+        <aside id="card" class="panel card" aria-label="Sobre o astro" hidden></aside>
+
+        <p id="toast" class="toast" role="status" aria-live="polite"></p>
+
+        <section id="dock" class="panel dock" aria-label="Controles">
+            <button id="play" class="round" type="button" aria-label="Pausar" title="Pausar (espaço)">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" />
+                </svg>
+            </button>
+            <div id="rail" class="rail" role="group" aria-label="Astros"></div>
+            <button id="whatBtn" class="ask" type="button" aria-expanded="false" aria-controls="what">E se…?</button>
+        </section>
+
+        <div id="loading" class="loading" role="status">
+            <span class="sun" aria-hidden="true"></span>
+            <p>Acendendo as estrelas</p>
+            <button id="retry" type="button" hidden>Tentar de novo</button>
+        </div>
+    </main>
+
+    <noscript>Ative o JavaScript para abrir o Universo.</noscript>
+    <script src="/labs/shared.js?v=22" defer></script>
+    <script type="module" src="./src/main.js?v=3"></script>
+</body>
+
+</html>

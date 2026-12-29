@@ -65,20 +65,3 @@ export function pixel(r, g, b, a = 255) {
     map.needsUpdate = true;
     return map;
 }
-
-/** Perfil radial dos anéis finos de Urano, a partir dos raios medidos (km). */
-export function bandTexture({ bands, span, color }, km) {
-    const n = 2048, data = new Uint8Array(n * 4);
-    for (let i = 0; i < n; i++) {
-        const r = (span[0] + (span[1] - span[0]) * (i + 0.5) / n) * km;
-        let a = 0;
-        for (const [at, depth] of bands) a += depth * Math.exp(-(((r - at) / 42) ** 2));
-        data.set([color[0] * 255, color[1] * 255, color[2] * 255, Math.min(1, a) * 255], i * 4);
-    }
-    const map = new THREE.DataTexture(data, n, 1);
-    map.minFilter = THREE.LinearMipmapLinearFilter;
-    map.magFilter = THREE.LinearFilter;
-    map.generateMipmaps = true;
-    map.needsUpdate = true;
-    return map;
-}

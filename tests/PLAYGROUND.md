@@ -22,7 +22,7 @@ Cada marca indica que abri a experiência nos quatro tamanhos. A prioridade comb
 | ✓ [cupola-64](../labs/cupola-64/) | M/B | Controles de qualidade e detalhe de água | 1.28 | 50 | 9.1 | 16.7 |
 | ✓ [cyberos](../labs/cyberos/) | M/B | Terminal em paisagem e atalhos | 0.21 | 32 | 1.1 | 16.7 |
 | ✓ [duo-lang](../labs/duo-lang/) | M/M | Acesso à escolha do idioma e hierarquia da lição | 0.30 | 16 | 1.1 | 16.7 |
-| ✓ gravity (hoje [helios](../labs/helios/)) | M/M | Avanço da simulação e leitura científica | 0.27 | 36 | 2.0 | 16.7 |
+| ✓ gravity (hoje [universo](../labs/universo/)) | M/M | Avanço da simulação e leitura científica | 0.27 | 36 | 2.0 | 16.7 |
 | ✓ [guerreiro-castelo](../labs/guerreiro-castelo/) | A/M | Carga dos materiais e recuperação da cena | 45.60 | 352 | 12.6 | 16.7 |
 | ✓ [image-editor](../labs/image-editor/) | M/B | Fluxo de comparação e exportação | 0.36 | 34 | 1.1 | 16.8 |
 | ✓ [image-optimizer](../labs/image-optimizer/) | M/M | Lote real e retorno sobre a compressão | 0.17 | 31 | 1.1 | 16.8 |
@@ -36,7 +36,7 @@ Cada marca indica que abri a experiência nos quatro tamanhos. A prioridade comb
 | ✓ [minesweeper](../labs/minesweeper/) | A/M | Precisão na grade pequena | 0.12 | 35 | 1.1 | 16.7 |
 | ✓ [neon-rider](../labs/neon-rider/) | A/M | Transferência de carga e precisão da pilotagem | 1.20 | 860 | 15.0 | 16.7 |
 | ✓ [nina](../labs/nina/) | A/M | Carga do vale, movimento e ajustes de som | 27.94 | 80 | 30.1 | 16.8 |
-| ✓ orbis (hoje [helios](../labs/helios/)) | M/M | Seleção de astro e relógio em paisagem | 1.13 | 82 | 7.8 | 16.8 |
+| ✓ orbis (hoje [universo](../labs/universo/)) | M/M | Seleção de astro e relógio em paisagem | 1.13 | 82 | 7.8 | 16.8 |
 | ✓ [paint](../labs/paint/) | A/M | Precisão da caneta e último ponto do traço | 0.19 | 28 | 0.8 | 16.8 |
 | ✓ [partitura](../labs/partitura/) | M/M | Espaço entre pauta e teclado e controles de áudio | 0.19 | 43 | 1.2 | 16.7 |
 | ✓ [piano](../labs/piano/) | M/M | Teclas, pedal e resposta do áudio | 0.12 | 27 | 1.1 | 16.7 |
@@ -102,7 +102,7 @@ As setas mostram o antes e o depois da navegação de teste iniciada em 375×667
 | [cupola-64](../labs/cupola-64/) <br>[Entrada 375×667](../.github/comparativos/playground/cupola-64.webp) | Área de toque dos ajustes de qualidade e volume, porcentagem anunciada e melhorias compartilhadas de pós-processamento. | 1.28 → 1.29 | 50 → 43 | 9.44 | 16.8 |
 | [cyberos](../labs/cyberos/) <br>[Entrada 667×375](../.github/comparativos/playground/cyberos.webp) | Histórico recupera o texto em edição, Tab libera o foco na linha vazia e Shift+Tab sai do terminal. | 0.21 | 32 → 29 | 1.15 | 16.8 |
 | [duo-lang](../labs/duo-lang/) <br>[Entrada 667×375](../.github/comparativos/playground/english-duo.webp) | Reprodução lenta quando há síntese de voz e escolha de idioma compacta em paisagem. | 0.30 | 16 → 41 | 1.11 | 16.7 |
-| gravity (hoje [helios](../labs/helios/)) <br>[Entrada 1280×800](../.github/comparativos/playground/gravity.webp) | Shift+N avança um passo físico do integrador, com indicação do tempo simulado. | 0.27 | 36 → 38 | 2.01 | 16.7 |
+| gravity (hoje [universo](../labs/universo/)) <br>[Entrada 1280×800](../.github/comparativos/playground/gravity.webp) | Shift+N avança um passo físico do integrador, com indicação do tempo simulado. | 0.27 | 36 → 38 | 2.01 | 16.7 |
 | [guerreiro-castelo](../labs/guerreiro-castelo/) <br>[Cena 1280×800](../.github/comparativos/playground/guerreiro-castelo.webp) | Impacto dos passos por fase e postura, texturas por perfil de toque e tratamento de falhas na carga de materiais. | 45.60 → 33.27 | 352 → 350 | 17.02 | 16.7 |
 | [image-editor](../labs/image-editor/) <br>[Entrada 667×375](../.github/comparativos/playground/image-editor.webp) | Exportação usa o nome da imagem de origem e libera a URL temporária ao expirar o carregamento. | 0.36 | 34 → 22 | 1.10 | 16.8 |
 | [image-optimizer](../labs/image-optimizer/) <br>[Entrada 1280×800](../.github/comparativos/playground/image-optimizer.webp) | Recompressão ao soltar o controle, bloqueio de downloads desatualizados e economia de bytes por lote. | 0.17 | 31 → 23 | 1.10 | 16.8 |
@@ -116,7 +116,7 @@ As setas mostram o antes e o depois da navegação de teste iniciada em 375×667
 | [minesweeper](../labs/minesweeper/) <br>[Entrada 375×667](../.github/comparativos/playground/minesweeper.webp) | Células de pelo menos 44 px no toque e rolagem interna para tabuleiros maiores. | 0.12 | 35 | 1.05 | 16.7 |
 | [neon-rider](../labs/neon-rider/) <br>[Cena 1280×800](../.github/comparativos/playground/neon-rider.webp) | Suspensão dianteira com mola e amortecimento e normais externas nos braços do piloto. | 1.20 → 1.21 | 860 → 1502 | 13.05 | 16.7 |
 | [nina](../labs/nina/) <br>[Entrada 1280×800](../.github/comparativos/playground/nina.webp) | Inclinação da raposa nas curvas e ajuste do carregamento para toque. | 27.94 → 16.76 | 80 → 114 | 18.55 | 16.8 |
-| orbis (hoje [helios](../labs/helios/)) <br>[Entrada 667×375](../.github/comparativos/playground/orbis.webp) | Page Up e Page Down avançam ou recuam um dia UTC, com Shift para uma hora. Controles maiores em paisagem. | 1.13 | 82 → 84 | 7.31 | 16.7 |
+| orbis (hoje [universo](../labs/universo/)) <br>[Entrada 667×375](../.github/comparativos/playground/orbis.webp) | Page Up e Page Down avançam ou recuam um dia UTC, com Shift para uma hora. Controles maiores em paisagem. | 1.13 | 82 → 84 | 7.31 | 16.7 |
 | [paint](../labs/paint/) <br>[Entrada 1280×800](../.github/comparativos/playground/paint.webp) | Suavização baseada no tempo das amostras da caneta e inclusão do ponto de soltura. | 0.19 | 28 → 29 | 0.81 | 16.8 |
 | [partitura](../labs/partitura/) <br>[Entrada 667×375](../.github/comparativos/playground/partitura.webp) | Cinco andamentos de 60 a 180 BPM para escalas ascendentes e descendentes, sincronizados com o realce na pauta. | 0.19 → 0.20 | 43 → 36 | 1.23 | 16.8 |
 | [piano](../labs/piano/) <br>[Entrada 375×667](../.github/comparativos/playground/piano.webp) | Pedais independentes por origem, dispositivo e canal MIDI. Soltura das notas na desconexão. | 0.12 → 0.13 | 27 → 33 | 1.13 | 16.7 |

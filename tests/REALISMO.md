@@ -25,7 +25,7 @@ O Chromium usou SwiftShader para WebGL. Nesse modo de renderização por CPU, Ra
 
 ## Cenas
 
-As sete duplas abaixo mostram os próprios apps. Posições de elementos aleatórios, fases de animação e temas do navegador podem variar. Os [mapas da NASA e os créditos](../labs/helios/assets/README.md) acompanham o projeto. Orbis solicita 478.136 bytes de mapas em WebP ao selecionar a Terra e preserva as texturas procedurais se as imagens falharem.
+As sete duplas abaixo mostram os próprios apps. Posições de elementos aleatórios, fases de animação e temas do navegador podem variar. Os [mapas da NASA e os créditos](../labs/universo/assets/README.md) acompanham o projeto. Orbis solicita 478.136 bytes de mapas em WebP ao selecionar a Terra e preserva as texturas procedurais se as imagens falharem.
 
 ### Orbis
 

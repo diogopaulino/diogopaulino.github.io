@@ -1,23 +1,23 @@
 /**
- * Cena do Helios: posiciona e desenha os astros.
+ * Cena do Universo: posiciona e desenha os astros.
  *
  * Dois estados, uma cena só:
  * - Efeméride: cada posição sai direto da data (orbits.js).
- * - Livre: depois de um lançamento, as posições passam ao integrador
+ * - Livre: num cenário "E se...?", as posições passam ao integrador
  *   (gravity.js), partindo do estado real daquele instante.
  *
  * Escala. A física usa sempre UA. Para caber na tela, a distância ao centro
- * passa por f(r) = 13,65·(√(r + 0,1) − √0,1), que preserva direção e ordem, e o
- * raio dos corpos cresce com km^0,45. Com `real` = 1 tudo fica proporcional:
+ * passa por f(r) = 9·ln(1 + 2r), que preserva direção e ordem, e o raio dos
+ * corpos cresce com km^0,45. Com `real` = 1 tudo fica proporcional:
  * 10 unidades por UA, inclusive os raios.
  */
 import * as THREE from 'three';
 import { PLANETS, SUN } from './data.js';
 import { AU_KM, equator, moonOffset, orbitPath, planetPosition, planetVelocity, spinAngle, wrapPi } from './orbits.js';
 import { G, Gravity, SUN_KG } from './gravity.js';
-import { bandTexture, loadAtlas, loadBinary, loadMap, pixel } from './textures.js';
+import { loadAtlas, loadBinary, loadMap, pixel } from './textures.js';
 import {
-    AIR_FRAG, DUST_FRAG, DUST_VERT, FLASH_FRAG, GLARE_FRAG, GLARE_VERT, GLOBE_FRAG, GLOBE_VERT, HOLE_FRAG, LINE_FRAG, LINE_VERT,
+    AIR_FRAG, FLASH_FRAG, GLARE_FRAG, GLARE_VERT, GLOBE_FRAG, GLOBE_VERT, HOLE_FRAG, LINE_FRAG, LINE_VERT,
     RING_FRAG, RING_VERT, SKY_FRAG, SKY_VERT, STARS_FRAG, STARS_VERT, STAR_FRAG
 } from './shaders.js';
 
@@ -41,9 +41,9 @@ const QUAD = new THREE.PlaneGeometry(2, 2);
 const scratch = { v: new THREE.Vector3(), w: new THREE.Vector3(), m: new THREE.Matrix4(), x: new THREE.Vector3(), z: new THREE.Vector3() };
 
 function didacticRadius(def, km = def.km) {
-    if (def.kind === 'star') return 1.9 * (km / SUN.km) ** 0.45;
+    if (def.kind === 'star') return 2.5 * (km / SUN.km) ** 0.45;
     if (def.kind === 'hole') return 0.42;
-    return 0.36 * (km / 6371) ** 0.45;
+    return 0.56 * (km / 6371) ** 0.45;
 }
 
 class Path {
@@ -57,7 +57,7 @@ class Path {
         geometry.setAttribute('aTo', new THREE.InterleavedBufferAttribute(this.buffer, 3, 3));
         this.uniforms = {
             uColor: { value: new THREE.Color(color).convertLinearToSRGB() }, uHead: { value: 0 }, uAlpha: { value: 0.5 },
-            uFloor: { value: 0.13 }, uDash: { value: 0 }, uCount: { value: PATH - 1 }, uWidth: Path.width, uView: Path.view, uReal: Path.real
+            uFloor: { value: 0.13 }, uCount: { value: PATH - 1 }, uWidth: Path.width, uView: Path.view, uReal: Path.real
         };
         this.mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
             vertexShader: LINE_VERT, fragmentShader: LINE_FRAG, uniforms: this.uniforms, side: THREE.DoubleSide, ...PREMULTIPLIED
@@ -150,7 +150,7 @@ export class Body {
             this.map = { uMap: { value: FLAT } };
             this.look = { uTint: { value: new THREE.Color(...(def.light || [1, 1, 1])) }, uTime: { value: 0 }, uBright: { value: 2 } };
             this.globe = mesh(GLOBE_VERT, STAR_FRAG, { ...u, ...this.map, ...this.look });
-            this.glare = mesh(GLARE_VERT, GLARE_FRAG, { uTint: this.look.uTint, uSize: { value: 1 }, uPower: { value: 1 }, uCore: { value: 0.1 } }, { ...PREMULTIPLIED, depthTest: false }, QUAD);
+            this.glare = mesh(GLARE_VERT, GLARE_FRAG, { uTint: this.look.uTint, uSize: { value: 1 }, uPower: { value: 1 }, uCore: { value: 0.1 }, uNear: { value: 0 }, uTime: this.look.uTime }, { ...PREMULTIPLIED, depthTest: false }, QUAD);
             this.glare.renderOrder = 8;
             return;
         }
@@ -182,7 +182,7 @@ export class Body {
         if (def.lunar) this.map.uShade.value.setRGB(0.2, 0.045, 0.015); // luz do pôr do sol terrestre na Lua eclipsada
         if (def.rings) {
             defines.RINGS = 1;
-            this.ringMap = { uRing: { value: def.rings.bands ? bandTexture(def.rings, def.km) : BLANK }, uSpan: { value: new THREE.Vector2(...def.rings.span) } };
+            this.ringMap = { uRing: { value: BLANK }, uSpan: { value: new THREE.Vector2(...def.rings.span) } };
             const geometry = new THREE.RingGeometry(...def.rings.span, 180, 1).rotateX(-Math.PI / 2);
             this.rings = mesh(RING_VERT, RING_FRAG, { ...u, ...this.ringMap }, { ...PREMULTIPLIED, side: THREE.DoubleSide }, geometry);
             this.rings.renderOrder = 3;
@@ -225,7 +225,7 @@ export class Body {
 }
 
 export class World {
-    constructor(renderer, { limit, dust }) {
+    constructor(renderer, limit) {
         this.renderer = renderer;
         this.limit = limit;
         this.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
@@ -248,15 +248,7 @@ export class World {
         });
         this.scene.add(this.sun.node);
         this.launched = [];
-        this.guide = new Path('#ffffff');
-        this.guide.uniforms.uFloor.value = 1;
-        this.guide.uniforms.uDash.value = 70;
-        this.guide.uniforms.uAlpha.value = 1;
-        this.guide.uniforms.uWidth = this.guide.mesh.material.uniforms.uWidth = { value: 2 };
-        this.guide.mesh.visible = false;
-        this.scene.add(this.guide.mesh);
         this.buildSky();
-        this.buildDust(dust);
     }
 
     get roots() { return [this.sun, ...this.planets, ...this.launched]; }
@@ -288,7 +280,8 @@ export class World {
         if (!root.map || root.def.kind === 'star') return;
         this.families = [root, ...this.families.filter((b) => b !== root)];
         for (const old of this.families.splice(3)) this.release(old);
-        for (const b of [body, root, ...root.moons]) this.sharpen(b);
+        // Primeiro o astro na tela, depois o resto da família.
+        this.sharpen(body).then(() => { for (const b of [root, ...root.moons]) if (this.families.includes(root)) this.sharpen(b); });
     }
 
     async sharpen(body) {
@@ -351,7 +344,7 @@ export class World {
         }
     }
 
-    /** 5.044 estrelas visíveis a olho nu, na direção, no brilho e na cor reais. */
+    /** 23.287 estrelas até a magnitude 7,4, na direção, no brilho e na cor reais. */
     fillStars(view) {
         const n = view.byteLength / 8, dir = new Float32Array(n * 3), star = new Float32Array(n * 2);
         for (let i = 0; i < n; i++) {
@@ -363,84 +356,14 @@ export class World {
         this.starPoints.geometry.setAttribute('aStar', new THREE.BufferAttribute(star, 2));
     }
 
-    /**
-     * Cinturão principal (com as lacunas de Kirkwood em 2,50, 2,82, 2,96 e
-     * 3,28 UA), troianos de Júpiter e Cinturão de Kuiper. Distribuição real,
-     * objetos ilustrativos. O fim do buffer fica reservado para destroços.
-     */
-    buildDust(count) {
-        let seed = 7;
-        const random = () => {
-            seed = (seed + 0x6d2b79f5) | 0;
-            let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-        };
-        const spare = 360, n = count + spare;
-        const orbits = this.dustOrbits = new Float64Array(count * 10);
-        const jupiter = PLANETS[4].el[3] * Math.PI / 180;
-        for (let i = 0; i < count; i++) {
-            const kind = i / count;
-            let a, L = random() * Math.PI * 2;
-            if (kind < 0.6) {
-                do a = 2.1 + 1.25 * random(); while ([2.5, 2.82, 2.96, 3.28].some((gap) => Math.abs(a - gap) < 0.028));
-            } else if (kind < 0.7) {
-                a = 5.2 + (random() - 0.5) * 0.24;
-                L = jupiter + (random() < 0.5 ? 1 : -1) * Math.PI / 3 + (random() + random() - 1) * 0.42;
-            } else a = 39.4 + 8.5 * random() ** 0.8;
-            const e = (kind < 0.7 ? 0.17 : 0.1) * random(), inc = (random() + random() * random()) * (kind < 0.7 ? 0.13 : 0.09);
-            const node = random() * Math.PI * 2, w = random() * Math.PI * 2;
-            const cw = Math.cos(w), sw = Math.sin(w), cn = Math.cos(node), sn = Math.sin(node), ci = Math.cos(inc), si = Math.sin(inc);
-            const b = a * Math.sqrt(1 - e * e);
-            orbits.set([L - w - node, Math.sqrt(G / a ** 3), e, 0,
-                a * (cw * cn - sw * sn * ci), a * (cw * sn + sw * cn * ci), a * sw * si,
-                b * (-sw * cn - cw * sn * ci), b * (-sw * sn + cw * cn * ci), b * cw * si], i * 10);
-        }
-        this.dust = { n, live: count, next: 0, p: new Float32Array(n * 3).fill(1e4), v: new Float32Array(n * 3) };
-        const geometry = new THREE.BufferGeometry();
-        geometry.setAttribute('position', new THREE.BufferAttribute(this.dust.p, 3).setUsage(THREE.DynamicDrawUsage));
-        geometry.setAttribute('aSeed', new THREE.BufferAttribute(new Float32Array(n).map(random), 1));
-        this.dustFade = { value: 1 };
-        this.dustPoints = new THREE.Points(geometry, new THREE.ShaderMaterial({
-            vertexShader: DUST_VERT, fragmentShader: DUST_FRAG, ...PREMULTIPLIED, uniforms: { uDpr: World.dpr, uReal: Path.real, uFade: this.dustFade }
-        }));
-        this.dustPoints.frustumCulled = false;
-        this.dustPoints.renderOrder = -3;
-        this.scene.add(this.dustPoints);
-    }
-
-    placeDust(d, target = this.dust.p) {
-        const o = this.dustOrbits;
-        for (let i = 0, k = 0; i < o.length; i += 10, k += 3) {
-            const M = o[i] + o[i + 1] * d, e = o[i + 2];
-            const E = M + e * Math.sin(M) * (1 + e * Math.cos(M)); // Kepler em 2ª ordem, basta para e < 0,2
-            const c = Math.cos(E) - e, s = Math.sin(E);
-            target[k] = o[i + 4] * c + o[i + 7] * s;
-            target[k + 1] = o[i + 5] * c + o[i + 8] * s;
-            target[k + 2] = o[i + 6] * c + o[i + 9] * s;
-        }
-    }
-
     /** Fator cena/UA a uma distância r do centro. Igual a toScene() no GLSL. */
     stretch(r) {
-        const s = r < 1e-5 ? 13.65 / (2 * Math.sqrt(0.1)) : 13.65 * (Math.sqrt(r + 0.1) - Math.sqrt(0.1)) / r;
+        const s = r < 1e-5 ? 18 : 9 * Math.log1p(2 * r) / r;
         return mix(s, KR, this.real);
     }
 
     toScene(p, out) {
         return turn(p, out).multiplyScalar(this.stretch(Math.hypot(p.x, p.y, p.z)));
-    }
-
-    /** Ponto do plano da eclíptica na cena → UA. */
-    fromScene(point) {
-        const R = Math.hypot(point.x, point.z);
-        let lo = 0, hi = 400;
-        for (let k = 0; k < 48; k++) {
-            const m = (lo + hi) / 2;
-            if (m * this.stretch(m) < R) lo = m; else hi = m;
-        }
-        const f = R > 1e-9 ? lo / R : 0;
-        return { x: point.x * f, y: -point.z * f, z: 0 };
     }
 
     radius(body) {
@@ -472,21 +395,8 @@ export class World {
         for (const s of g.bodies) s.body.state = s;
         for (const body of this.planets) {
             body.home = Math.hypot(body.at.x, body.at.y, body.at.z);
-            // O rastro começa com a última volta real, para não sumir de repente.
-            const n = PATH - 40, head = body.path.uniforms.uHead.value, ring = body.path.data.slice();
-            for (let k = 0; k < n; k++) {
-                const t = (((head + (k + 1) / n) % 1) + 1) % 1, i = Math.min(PATH - 2, Math.floor(t * (PATH - 1))), f = t * (PATH - 1) - i;
-                for (let c = 0; c < 3; c++) body.path.data[k * 3 + c] = mix(ring[i * 3 + c], ring[i * 3 + 3 + c], f);
-            }
-            body.path.count = n;
-            body.path.uniforms.uHead.value = 1e-4;
-            body.path.uniforms.uFloor.value = 0;
+            body.path.startTrace(body.at);
         }
-        const { p, v } = this.dust, h = 0.5, a = new Float32Array(p.length), b = new Float32Array(p.length);
-        this.placeDust(this.days - h, a);
-        this.placeDust(this.days + h, b);
-        for (let i = 0; i < this.dust.live * 3; i++) v[i] = (b[i] - a[i]) / (2 * h);
-        g.dust = this.dust;
         g.onMerge = (big, small) => this.merge(big.body, small.body);
     }
 
@@ -508,16 +418,12 @@ export class World {
         }
         this.sun.at = { x: 0, y: 0, z: 0 };
         this.days = this.since;
-        this.dust.p.fill(1e4);
-        this.dust.next = 0;
-        this.dustDay = null;
     }
 
     /** Corpo pronto para lançar: massa solar, posição em UA e velocidade em UA/dia. */
     launch(def, at, v) {
         this.free();
-        const base = def.like ? { ...this.planets.find((b) => b.id === def.like).def, moons: null } : {};
-        const body = new Body({ ...base, ...def, id: 'novo-' + (++World.serial) });
+        const body = new Body({ ...def, id: 'novo-' + (++World.serial) });
         body.at = { ...at };
         body.home = Math.max(0.3, Math.hypot(at.x, at.y, at.z));
         body.path = new Path(def.color);
@@ -528,7 +434,6 @@ export class World {
         this.launched.push(body);
         this.scene.add(body.path.mesh, body.node);
         if (def.kind === 'star') body.map.uMap.value = this.sunMap || FLAT;
-        else if (def.like) this.dress(body, this.atlas.get(base.map));
         return body;
     }
 
@@ -559,21 +464,7 @@ export class World {
         big.at = { x: big.state.x, y: big.state.y, z: big.state.z };
         const swallowed = big.def.kind === 'star' || big.def.kind === 'hole';
         this.flash({ ...small, at: small.state, def: small.def, km: small.km }, swallowed ? 1 : 2.4);
-        if (!swallowed || small.def.kind === 'gas') this.shatter(small.state, swallowed ? 26 : 90);
         this.onEvent?.('merge', big, small);
-    }
-
-    shatter(s, count) {
-        const { p, v, live, n } = this.dust;
-        for (let i = 0; i < count; i++) {
-            const k = (live + this.dust.next++ % (n - live)) * 3;
-            const z = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, r = Math.sqrt(1 - z * z);
-            const speed = 0.0015 + 0.009 * Math.random() ** 2, dir = [r * Math.cos(a), r * Math.sin(a), z * 0.5];
-            for (let c = 0; c < 3; c++) {
-                p[k + c] = s['xyz'[c]] + dir[c] * 0.02;
-                v[k + c] = s['v' + 'xyz'[c]] + dir[c] * speed;
-            }
-        }
     }
 
     flash(body, power) {
@@ -599,7 +490,6 @@ export class World {
             for (const b of this.roots) if (days && !b.dead && b.path) b.path.trace(b.at);
             for (const b of this.launched) if (b.dead) this.discard(b);
             this.launched = this.launched.filter((b) => !b.dead);
-            if (days) this.dustPoints.geometry.attributes.position.needsUpdate = true;
         }
         this.days += days;
         if (!this.gravity) {
@@ -611,11 +501,6 @@ export class World {
                     body.path.refresh();
                     body.pathDay = this.days;
                 }
-            }
-            if (this.dustFade.value > 0 && this.dustDay !== this.days) {
-                this.placeDust(this.days);
-                this.dustDay = this.days;
-                this.dustPoints.geometry.attributes.position.needsUpdate = true;
             }
         }
         return days;
@@ -694,7 +579,7 @@ export class World {
         for (const body of all) {
             const { def, uniforms: u, node } = body;
             node.visible = !body.dead;
-            if (body.path) body.path.mesh.visible = view.paths && !body.dead;
+            if (body.path) body.path.mesh.visible = (view.paths || Boolean(this.gravity)) && !body.dead && close < 0.99;
             if (body.dead) continue;
             const dist = body.dist = node.position.distanceTo(camera.position);
             let natural = this.radius(body);
@@ -745,10 +630,8 @@ export class World {
             f.mesh.material.dispose();
             this.flashes.splice(this.flashes.indexOf(f), 1);
         }
-        this.fade.value = mix(1, 0.62, close);
-        this.dustFade.value = focus && focus !== this.sun ? 1 - smooth(120, 30, camera.position.distanceTo(focus.node.position) / focus.size) : 1;
-        this.dustPoints.visible = this.dustFade.value > 0.01;
-        for (const b of roots) if (b.path) b.path.uniforms.uAlpha.value = (b.state && this.launched.includes(b) ? 0.9 : 0.55) * (family === b ? 1 - close : mix(1, 0.4, close));
+        this.fade.value = mix(1, 0.5, close);
+        for (const b of roots) if (b.path) b.path.uniforms.uAlpha.value = (this.gravity ? 0.9 : 0.4) * (1 - close);
     }
 
     /** Luz vinda de todas as estrelas vivas, normalizada pela distância habitual do astro. */
@@ -768,7 +651,8 @@ export class World {
         sum.normalize();
         const usual = this.gravity ? (host.home || 1) ** 2 : 1 / Math.max(power, 1e-9);
         u.uLight.value = Math.min(1.7, (power * usual) ** 0.4);
-        u.uAmbient.value = mix(0.075, 0.011, clamp(u.uLight.value, 0, 1)) + 0.075 * (1 - close);
+        // De perto a noite é preta: qualquer sobra de luz desenharia um arco atrás do lado iluminado.
+        u.uAmbient.value = mix(0.06, 0.0006, clamp(u.uLight.value, 0, 1)) + 0.06 * (1 - close);
         u.uSunSize.value = SUN.km / AU_KM / nearest;
         // Sombras com a geometria verdadeira (em raios do próprio astro), não a da tela.
         const casters = parent ? [[parent, -1]] : body.moons.map((m) => [m, 1]);
@@ -790,10 +674,12 @@ export class World {
         const { size, node, look, glare } = star;
         look.uTime.value = this.time;
         const ratio = dist / size;
-        look.uBright.value = mix(0.95, 4.2, smooth(6, 60, ratio));
+        look.uBright.value = mix(1.25, 4.2, smooth(8, 40, ratio));
         const span = Math.max(size * 13, 90 * dist / pixels);
         glare.material.uniforms.uSize.value = span;
-        glare.material.uniforms.uCore.value = Math.max(size / span, 0.045);
+        // A silhueta de uma esfera vista de perto é maior que o raio dela.
+        const edge = ratio / Math.sqrt(Math.max(ratio * ratio - 1, 0.05));
+        glare.material.uniforms.uCore.value = Math.max(size * edge / span, 0.045);
         // Planeta na frente apaga o brilho aos poucos, como num eclipse.
         let seen = 1;
         v.copy(node.position).sub(camera.position).normalize();
@@ -805,14 +691,14 @@ export class World {
             const apart = Math.acos(clamp(w.dot(v) / d, -1, 1)), own = Math.min(0.5, size / dist);
             seen *= smooth(-own, own, apart - Math.asin(Math.min(1, body.size / d)));
         }
-        glare.material.uniforms.uPower.value = seen * mix(0.09, 1, smooth(5, 45, ratio));
+        glare.material.uniforms.uPower.value = seen * mix(0.05, 1, smooth(8, 40, ratio));
+        glare.material.uniforms.uNear.value = seen * smooth(40, 12, ratio);
     }
 
     setView(width, height, dpr) {
         World.dpr.value = dpr;
         Path.view.value.set(width * dpr / 2, height * dpr / 2);
         Path.width.value = 1.05 * dpr;
-        this.guide.uniforms.uWidth.value = 2 * dpr;
     }
 
     setReal(value) {

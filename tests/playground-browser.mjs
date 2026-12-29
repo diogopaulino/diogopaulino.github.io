@@ -528,16 +528,18 @@ async function checkControls(path, evaluate, reload) {
         await evaluate("document.querySelector('#btnEndMenu').click()");
         await waitFor("document.querySelector('#btnNewGame').offsetWidth && !document.querySelector('#menuOverlay').hidden");
     }
-    if (path === '/labs/helios/') {
+    if (path === '/labs/universo/') {
         const maps = `performance.getEntriesByType('resource').filter(e =>
-            ['earth', 'earth-r', 'earth-night', 'clouds', 'moon'].some(id => e.name.endsWith('/helios/assets/' + id + '.webp')))`;
+            ['earth', 'earth-r', 'earth-night', 'clouds', 'moon'].some(id => e.name.endsWith('/universo/assets/' + id + '.webp')))`;
         await waitFor("document.querySelector('[data-go=terra]')");
         assert.equal(await evaluate(maps + '.length'), 0, 'Mapas carregados antes de visitar a Terra');
         await evaluate("document.querySelector('[data-go=terra]').click()");
         await waitFor("document.querySelector('#card h2')?.textContent === 'Terra' && location.hash === '#terra'");
         await waitFor(maps + '.filter(e => e.decodedBodySize > 0).length >= 5');
-        await evaluate("document.querySelector('[data-mode=gravidade]').click()");
+        await evaluate("document.querySelector('#whatBtn').click()");
+        assert.ok(await evaluate("!document.querySelector('#what').hidden && document.querySelectorAll('[data-what]').length === 5"));
         await evaluate("document.querySelector('[data-what=sem-sol]').click()");
+        assert.ok(await evaluate("document.querySelector('#what').hidden && document.querySelector('#card').hidden"));
         await waitFor("/^0 de 8/.test(document.querySelector('#statusText').textContent)");
         await evaluate("document.querySelector('#restore').click()");
         await waitFor("document.querySelector('#status').hidden");
