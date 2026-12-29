@@ -1,4 +1,4 @@
-import { turnTo } from './actors.js?v=41';
+import { turnTo } from './actors.js?v=42';
 
 /**
  * Companheiro de luta: acompanha o portador e golpeia o inimigo mais próximo a

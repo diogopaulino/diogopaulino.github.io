@@ -12,9 +12,9 @@ import { fbm2, ridged2, smoothstep, lerp, seeded } from '../../shared/gfx/core.j
 import {
     createCourse, createTerrain, createGrass, createForest, createWater, createPath, createFence, scatter, scatterModel
 } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, own, makeRing, lightShaft, makePage, halo, emitter, addAmbient } from './world.js?v=41';
+import { ChapterWorld, own, makeRing, lightShaft, makePage, halo, emitter, addAmbient } from './world.js?v=42';
 import { Batch, trs, block, turned, stoneBridge, addBurrow, addTent, TAU } from './build.js?v=41';
-import { makeVillager, makeWizard, Extra, Critter, createCreature } from './actors.js?v=41';
+import { makeGardener, makeVillager, makeWizard, Extra, Critter, createCreature } from './actors.js?v=42';
 
 /** Tocas: centro da fachada (x, z), direção para onde a porta olha e cor da porta. */
 const MAIN_DEF = { x: -21.5, z: -6.5, face: Math.atan2(8, 7), door: 0x3f7f3a, H: 4.4, R: 10.5, w: 6.8 };
@@ -409,7 +409,7 @@ export function buildShire(ctx) {
     const ringY = () => world.heightAt(doorX, doorZ) + 1.12;
     ring.position.set(doorX, ringY(), doorZ);
     world.group.add(ring);
-    const ringIt = world.addInteract({ x: doorX, z: doorZ, r: 1.9, id: 'ring', kind: 'ring', label: 'Pegar o Anel', mesh: ring, done: false });
+    const ringIt = world.addInteract({ x: doorX, z: doorZ, r: 1.9, id: 'ring', kind: 'ring', label: 'Receber o Um Anel', mesh: ring, done: false });
     world.goal = 'ring';
     const beacon = lightShaft(7.5, 0.55, 0xffcc66);
     beacon.position.set(doorX, world.heightAt(doorX, doorZ) + 0.1, doorZ);
@@ -427,19 +427,40 @@ export function buildShire(ctx) {
 
     // ---------- elenco ----------
     const wizard = makeWizard(tier === 'low' ? 1 : 2);
-    const WZ = { x: 6.5, z: -8.5 };
+    const WZ = { x: doorX - 2.7, z: doorZ + 2.2 };
     const staff = makeStaff();
     wizard.attach('handR', staff, { position: [0, -0.86, 0], upright: true });
     world.group.add(wizard.object);
     world.extras.push(new Extra(wizard, { x: WZ.x, z: WZ.z, yaw: -0.6, mode: 'idle', heightAt: world.heightAt, lookRange: 9 }));
     world.addCollider(WZ.x, WZ.z, 0.5, { top: 2 });
     world.addInteract({
-        x: WZ.x, z: WZ.z, r: 2.4, id: 'wizard', kind: 'talk', speaker: 'O Mago Errante', label: 'Falar com o Mago Errante', done: false,
+        x: WZ.x, z: WZ.z, r: 2.4, id: 'wizard', kind: 'talk', speaker: 'Gandalf', label: 'Falar com Gandalf', done: false,
         lines: [
-            'Ilda prendeu a brasa de Morvane neste anel e o escondeu na sua casa. Agora a brasa acordou e chama por ele.',
-            'Os cavaleiros dele estão na estrada. Enquanto o Anel ficar aqui, a vila corre perigo.',
-            'Pegue o Anel e leve-o ao conselho do vale. Eu encontro você no caminho.'
+            'Bilbo deixou o Anel em Bolsão. O fogo revelou o que estava gravado nele. Frodo, é o Um Anel de Sauron.',
+            'Sauron já mandou seus Cavaleiros Negros procurá-lo. Saia do Condado antes que encontrem esta porta.',
+            'Sam vai com você. Procurem abrigo no Pônei Saltitante, em Bri.'
         ]
+    });
+    const sam = makeGardener(q.npc);
+    const garden = { x: -2.9, z: 8.2, yaw: 0.8 };
+    world.group.add(sam.object);
+    world.extras.push(new Extra(sam, { ...garden, heightAt: world.heightAt, mode: 'idle' }));
+    world.disposers.push(() => sam.dispose());
+    world.addInteract({
+        x: garden.x, z: garden.z, r: 2, id: 'sam', kind: 'talk', speaker: 'Samwise Gamgee', label: 'Falar com Sam', done: false,
+        lines: ['Sua mochila está pronta, Frodo. Depois da festa, ainda tenho de regar a horta de Bolsão.',
+            'Se Gandalf mandar você pegar a estrada, eu vou junto. Até onde for preciso.']
+    });
+    const bilbo = makeVillager(4, q.npc);
+    const partyTree = { x: 1.6, z: 3.7, yaw: 0.5 };
+    world.group.add(bilbo.object);
+    world.extras.push(new Extra(bilbo, { ...partyTree, heightAt: world.heightAt, mode: 'wave' }));
+    world.disposers.push(() => bilbo.dispose());
+    world.addInteract({
+        x: partyTree.x, z: partyTree.z, r: 2.2, id: 'bilbo', kind: 'talk', speaker: 'Bilbo Bolseiro',
+        label: 'Falar com Bilbo', done: false,
+        lines: ['Centésimo décimo primeiro aniversário. Acho que já posso tirar férias deste lugar.',
+            'Deixei para você um envelope em Bolsão. Gandalf pode ajudá-lo a entender o que há dentro.']
     });
     // fogos do mago: fagulhas douradas subindo do cajado
     const sparks = emitter(world, {

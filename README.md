@@ -64,7 +64,7 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 | 🏍️ **[Neon Rider](https://diogopaulino.com.br/labs/neon-rider/)** | Corrida contra o relógio numa cidade molhada de 1984 — três bairros, trânsito nas duas mãos, física de moto real e fitas VHS que rebobinam a batida |
 | ⚔️ **[O Guerreiro e o Castelo](https://diogopaulino.com.br/labs/guerreiro-castelo/)** | Aventura 3D para crianças — Dico e o macaco Teco seguem as estrelas pelo mar até o castelo, com história narrada e modos Fácil e Aventura |
 | ⚔️ **[River Knight](https://diogopaulino.com.br/labs/river-knight/)** | Aventura medieval — drakkar com leme, inércia e ritmo de remo realistas, canhões e o resgate no castelo |
-| 💍 **[A Jornada do Anel](https://diogopaulino.com.br/labs/jornada-do-anel/)** | Aventura 3D com prólogo e 13 capítulos: colosso no farol, batalhas de espada, fuga dos cavaleiros e corredeiras |
+| 💍 **[A Jornada do Anel](https://diogopaulino.com.br/labs/jornada-do-anel/)** | Aventura 3D inspirada em A Sociedade do Anel. Lute como Isildur na Última Aliança, siga com Frodo do Condado a Moria e use o arco de Legolas em Amon Hen |
 | 🌱 **[João e o Pé de Feijão](https://diogopaulino.com.br/labs/joao-e-o-pe-de-feijao/)** | Conto 3D completo — venda a vaca, suba o pé, fuja do gigante e corte o caule |
 | 📼 **[Locadora 1994](https://diogopaulino.com.br/labs/locadora-1994/)** | Um sábado no balcão da videolocadora — filmes inventados com capa e sinopse, fregueses com voz, fita para rebobinar, fiado e um único lançamento disputado |
 | 💻 **[Beige Box](https://diogopaulino.com.br/labs/beige-box/)** | Quarto de 2004: ligue o PC bege, disque para a internet, grave um CD, jogue na TV de tubo e mexa em tudo |

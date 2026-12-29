@@ -1,8 +1,48 @@
 /** Uma corrida pelas ruas molhadas. Cada carroça fecha só metade da rua. */
 import * as THREE from 'three';
 import { Batch, trs, block } from './build.js?v=41';
-import { ChapterWorld, own, makePage, addFire, halo } from './world.js?v=41';
-import { makeBlackHorse, makeDarkRider, mount, Rider } from './actors.js?v=41';
+import { ChapterWorld, own, makePage, addFire, halo } from './world.js?v=42';
+import { Extra, makeBlackHorse, makeDarkRider, makeHuman, mount, Rider } from './actors.js?v=42';
+
+function innSign(world) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 640;
+    canvas.height = 256;
+    const brush = canvas.getContext('2d');
+    const stain = brush.createLinearGradient(0, 0, 0, canvas.height);
+    stain.addColorStop(0, '#412918');
+    stain.addColorStop(0.48, '#2f1a10');
+    stain.addColorStop(1, '#1e130d');
+    brush.fillStyle = stain;
+    brush.fillRect(0, 0, canvas.width, canvas.height);
+    for (let y = 0; y < canvas.height; y += 3) {
+        brush.fillStyle = y % 15 === 0 ? '#0e080550' : '#e39a5730';
+        brush.fillRect(Math.sin(y * 1.7) * 67, y, canvas.width, 1);
+    }
+    brush.strokeStyle = '#bc8c48';
+    brush.lineWidth = 3;
+    brush.strokeRect(12, 12, 616, 232);
+    brush.strokeRect(19, 19, 602, 218);
+    brush.lineWidth = 11;
+    brush.beginPath();
+    brush.arc(320, 64, 24, -0.42, Math.PI + 0.42);
+    brush.stroke();
+    brush.fillStyle = '#f5d6a0';
+    brush.textAlign = 'center';
+    brush.font = '22px Georgia, serif';
+    brush.fillText('E S T A L A G E M   D E   B R I', 320, 126);
+    brush.font = 'bold 48px Georgia, serif';
+    brush.fillText('PÔNEI SALTITANTE', 320, 188);
+
+    const paint = new THREE.CanvasTexture(canvas);
+    paint.colorSpace = THREE.SRGBColorSpace;
+    const material = new THREE.MeshStandardMaterial({ map: paint, emissive: 0xcc9966, emissiveMap: paint, emissiveIntensity: 0.32, roughness: 0.83 });
+    const board = own(new THREE.Mesh(new THREE.PlaneGeometry(3.4, 1.36), material));
+    board.rotation.y = Math.PI;
+    board.position.set(0, 4.35, 79.84);
+    world.group.add(board);
+    world.disposers.push(() => { paint.dispose(); material.dispose(); });
+}
 
 export function buildTown(ctx) {
     const w = new ChapterWorld(ctx);
@@ -65,6 +105,8 @@ export function buildTown(ctx) {
     for(const x of [-4,-2.2,2.2,4]) box('glow',x,3.8,82,1.1,1.85,.17);
     b.add('wood',block(2.65,3.5,.35),trs(0,1.7,82));
     box('woodDark',0,4,81,8,.34,2.6);
+    box('woodOld',0,4.35,79.94,3.48,1.42,.14);
+    for (const x of [-1.24, 1.24]) box('iron',x,5.15,79.97,.06,.52,.08);
     for(const x of [-2,2]) {
         box('iron',x,.72,80,.21,1.44,.21);
         addFire(w,x,1.42,80,{light:false});
@@ -72,6 +114,18 @@ export function buildTown(ctx) {
     const sign = halo(0xffd587, 3.7,.75);
     sign.position.set(0,1.5,81);
     w.group.add(sign,own(b.build()));
+    innSign(w);
+    const strider = makeHuman(1, w.q.npc);
+    const porch = { x: -2.75, z: 77.7, yaw: 2.45 };
+    w.group.add(strider.object);
+    w.extras.push(new Extra(strider, { ...porch, heightAt: w.heightAt, lookRange: 8 }));
+    w.disposers.push(() => strider.dispose());
+    w.addInteract({
+        x: porch.x, z: porch.z, r: 1.95, id: 'strider', kind: 'talk', speaker: 'Passolargo',
+        label: 'Falar com Passolargo', done: false,
+        lines: ['Gandalf devia encontrá-lo aqui. Os Cavaleiros chegaram antes dele.',
+            'Eu conheço uma saída de Bri. Quando estiver pronto, vamos seguir até o Topo do Vento.']
+    });
     // Chuva em um único lote de segmentos. O volume acompanha a rua no eixo z.
     const points = new Float32Array((w.low ? 460 : 1100)*6);
     for (let i = 0; i < points.length; i+=6) {
@@ -114,6 +168,6 @@ export function buildTown(ctx) {
     w.routeOptions = { step: 3.6, sway: .3 };
     makePage(w,3.2,41,'town-page');
     w.goal = 'inn';
-    w.addInteract({id:w.goal,kind:'goal',x:0,z:80,r:2.2,label:'Entrar na pousada',done:false});
+    w.addInteract({id:w.goal,kind:'goal',x:0,z:80,r:2.2,label:'Entrar no Pônei Saltitante',done:false});
     return w;
 }

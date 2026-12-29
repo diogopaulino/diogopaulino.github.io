@@ -9,9 +9,9 @@
 import * as THREE from 'three';
 import { fbm2, smoothstep, lerp } from '../../shared/gfx/core.js';
 import { createCourse, createTerrain, createGrass, createForest, createWater, createPath, scatter, scatterModel } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, own, makePage, halo, lightShaft, addAmbient } from './world.js?v=41';
+import { ChapterWorld, own, makePage, halo, lightShaft, addAmbient } from './world.js?v=42';
 import { Batch, trs, turned } from './build.js?v=41';
-import { makeDarkRider, makeBlackHorse, mount, Rider, makeElf, Extra, createCreature } from './actors.js?v=41';
+import { makeDarkRider, makeBlackHorse, mount, Rider, makeVillager, Extra } from './actors.js?v=42';
 
 export function buildForest(ctx) {
     const world = new ChapterWorld(ctx);
@@ -119,7 +119,7 @@ export function buildForest(ctx) {
         world.disposers.push(() => horse.dispose());
     });
 
-    // ---------- vau: marco de pedra, elfo e cavalo esperando na outra margem ----------
+    // ---------- vau: marco de pedra e Merry no fim da trilha ----------
     const batch = new Batch();
     const gy = terrain.heightAt(2.6, 125.6);
     batch.add('mossRock', turned([[0.42, -0.3], [0.36, 0.5], [0.3, 1.5], [0.24, 2.1], [0.1, 2.35], [0.001, 2.42]], 7), trs(2.6, gy, 125.6, 0.4, 1, 0.05), 0xd8dccc, 1.2);
@@ -152,18 +152,15 @@ export function buildForest(ctx) {
         }
     });
     world.disposers.push(() => moon.forEach(beam => beam.material.dispose()));
-    world.addInteract({ x: 0, z: 123.5, r: 3.4, id: 'ford', kind: 'goal', label: 'Atravessar o vau', done: false });
+    world.addInteract({ x: 0, z: 123.5, r: 3.4, id: 'ford', kind: 'goal', label: 'Cruzar o vau rumo a Bri', done: false });
     world.goal = 'ford';
-    const elf = makeElf(2, q.npc);
-    world.group.add(elf.object);
-    world.extras.push(new Extra(elf, { x: 4.6, z: 129.5, yaw: Math.PI, mode: 'wave', heightAt: world.heightAt, lookRange: 30 }));
-    const grey = createCreature('horse', { coat: 'grey', saddle: true, detail: q.npc });
-    grey.object.position.set(7.4, terrain.heightAt(7.4, 131), 131);
-    grey.object.rotation.y = -2.2;
-    world.group.add(grey.object);
-    const gs = { mode: 'idle', groundFn: terrain.heightAt };
-    world.updateFns.push((t, dt) => grey.update(dt, gs));
-    world.disposers.push(() => grey.dispose());
+    const merry = makeVillager(6, q.npc);
+    const at = { x: 4.6, z: 121.5, yaw: -2.25 };
+    world.group.add(merry.object);
+    world.extras.push(new Extra(merry, { ...at, mode: 'wave', heightAt: world.heightAt, lookRange: 12 }));
+    world.disposers.push(() => merry.dispose());
+    world.addInteract({ ...at, r: 2.55, id: 'merry', kind: 'talk', speaker: 'Merry', label: 'Falar com Merry', done: false,
+        lines: ['Os cavalos se perderam no nevoeiro. Pippin já cruzou. Venha pelo vau, Frodo.'] });
 
     // ---------- luz da lanterna do portador + vaga-lumes + bruma ----------
     const lamp = new THREE.PointLight(0xffb369, 3.6, 11, 1.7);

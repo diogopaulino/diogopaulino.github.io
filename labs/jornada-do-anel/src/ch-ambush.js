@@ -1,12 +1,14 @@
-/** Clareira à beira do rio. Três ondas de combate e o embarque no cais. */
+/** Amon Hen. Legolas defende as ruínas até Frodo e Sam alcançarem o Anduin. */
 import * as THREE from 'three';
+import { createHero } from '../../shared/gfx/hero.js';
 import { fbm2, smoothstep, lerp } from '../../shared/gfx/core.js';
 import { createCourse, createTerrain, createGrass, createForest, createWater, createPath, scatter } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, own, makePage, addAmbient, lightShaft, addFire } from './world.js?v=41';
-import { Batch, trs, block, turned, column, arch, addBrazier } from './build.js?v=41';
-import { makeGoblin, makeGardener, makeElf, makeDwarf, GoblinAI } from './actors.js?v=41';
-import { addAlly } from './ally.js?v=41';
-import { highlands } from './ch-shire.js?v=41';
+import { ChapterWorld, own, makePage, addAmbient, lightShaft, addFire } from './world.js?v=42';
+import { Batch, trs, block, turned, column, arch, addStoneSeat, addBrazier } from './build.js?v=41';
+import { makeBearer, makeGardener, makeHuman, makeDwarf, GoblinAI } from './actors.js?v=42';
+import { addAlly } from './ally.js?v=42';
+import { highlands } from './ch-shire.js?v=42';
+import { Arrows } from './archery.js?v=42';
 
 /** Casco aberto com quilha, borda dourada e dois bancos. Proa em +Z, água em Y=0. */
 function skiff() {
@@ -65,11 +67,9 @@ function oars(world) {
         paddle.quaternion.setFromUnitVectors(up, direction);
         paddle.visible = true;
     }
-    return (player, friend) => {
-        if (player.hero.mode !== 'row') return;
-        if (!left.visible) player.equip({});
-        stroke(left, player.hero, 1);
-        stroke(right, friend, -1);
+    return (frodo, sam) => {
+        stroke(left, frodo, 1);
+        stroke(right, sam, -1);
     };
 }
 
@@ -99,22 +99,24 @@ function pier(world, batch, water) {
     boat.position.set(0, y, 27);
     other.position.set(-4.5, y, 26.7);
     other.rotation.y = -0.45;
-    const friend = makeGardener(world.low ? 1 : 2);
-    friend.object.position.set(-1.06, 0.17, 22.3);
-    friend.object.rotation.y = Math.PI;
-    world.group.add(boat, other, friend.object);
-    world.disposers.push(() => friend.dispose());
-    world.departure = { boat, friend, y, started: false };
+    const frodo = makeBearer(world.low ? 1 : 2);
+    const sam = makeGardener(world.low ? 1 : 2);
+    frodo.object.position.set(-.65, .17, 22.1);
+    sam.object.position.set(.7, .17, 21.3);
+    frodo.object.rotation.y = Math.PI - .25;
+    sam.object.rotation.y = Math.PI + .25;
+    world.group.add(boat, other, frodo.object, sam.object);
+    world.disposers.push(() => frodo.dispose(), () => sam.dispose());
+    world.departure = { boat, frodo, sam, y, row: oars(world), started: false };
     const pose = { mode: 'idle' };
-    const row = oars(world);
-    world.updateFns.push((t, dt, player) => {
-        boat.rotation.x = Math.sin(t * 1.6) * 0.019;
-        boat.rotation.z = Math.sin(t * 1.14) * 0.047;
-        other.rotation.z = Math.cos(t * 1.5) * 0.055;
-        if (!world.departure.started) {
-            pose.mode = world.goalItem === world.exit ? 'wave' : 'idle';
-            friend.update(dt, pose);
-        } else row(player, friend);
+    world.updateFns.push((t, dt) => {
+        boat.rotation.x = Math.sin(t * 1.6) * .016;
+        boat.rotation.z = Math.sin(t * 1.14) * .029;
+        other.rotation.z = Math.cos(t * 1.5) * .045;
+        if (world.departure.started) return;
+        pose.mode = world.goalItem === world.exit ? 'wave' : 'idle';
+        frodo.update(dt, pose);
+        sam.update(dt, pose);
     });
 }
 
@@ -126,10 +128,16 @@ function waves(world) {
         [[-7, 5], [6, 4], [0, 10]],
         [[0, 14, true]]
     ].map((spawns, wave) => spawns.map(([x, z, big = false], i) => {
-        const hero = makeGoblin(i + wave * 2, big ? 2 : world.q.npc, big);
-        world.pending.push(hero.equip({ handR: big ? 'hammer' : 'axe' }));
+        const hero = createHero({
+            preset: 'orc', detail: big ? 2 : world.q.npc, height: big ? 2.03 : 1.73,
+            skin: big ? 0x625352 : [0x606251, 0x625550, 0x676457][i % 3],
+            hat: big ? 'none' : 'helm', hairStyle: big ? 'long' : 'bald', armor: big ? 'half' : 'leather',
+            armorColor: 0x413d37, topColor: 0x352c29, gloves: 'leather'
+        });
+        world.pending.push(hero.equip({ handR: big ? 'sword' : 'axe' }));
         world.disposers.push(() => hero.dispose());
-        const g = new GoblinAI(hero, x, z, { big, hp: big ? 4 : 2, speed: big ? 2.4 : 2.9, heightAt: world.heightAt });
+        const g = new GoblinAI(hero, x, z, { big, hp: big ? 6 : 2, speed: big ? 3.4 : 3.05, heightAt: world.heightAt });
+        g.solo = big; // Os companheiros seguram o restante da tropa.
         g.aggro = 60;
         g.yaw = g.group.rotation.y = Math.PI;
         g.group.visible = wave === 0;
@@ -141,7 +149,7 @@ function waves(world) {
     beacon.visible = false;
     world.group.add(beacon);
     world.disposers.push(() => beacon.material.dispose());
-    const target = { x: 0, z: -4, r: 1.4, name: 'Goblins' };
+    const target = { x: 0, z: -4, r: 1.4, name: 'Uruk-hai' };
     world.goalItem = target;
     world.wave = 1;
     world.goblins.push(...parties[0]);
@@ -159,7 +167,7 @@ function waves(world) {
                 nearest = d;
                 target.x = g.x;
                 target.z = g.z;
-                target.name = g.big ? 'Orc' : 'Goblins';
+                target.name = g.big ? 'Lurtz' : 'Uruk-hai';
             }
         }
         if (nearest < Infinity) return;
@@ -167,7 +175,7 @@ function waves(world) {
             world.goalItem = world.exit;
             world.exit.done = false;
             beacon.visible = true;
-            return { reward: 120, heal: 1, message: 'A margem está livre.', objective: 'Embarque no fim do cais.' };
+            return { reward: 120, heal: 1, message: 'Frodo e Sam chegaram ao rio.', objective: 'Vá até o cais para cobrir a partida.' };
         }
         const next = parties[world.wave++];
         for (const g of next) {
@@ -182,10 +190,77 @@ function waves(world) {
         const last = world.wave === parties.length;
         return {
             reward: 60, heal: 1,
-            message: last ? 'O último orc avança.' : 'Mais inimigos na clareira.',
-            objective: last ? 'Onda 3/3 · Derrube o orc do martelo.' : 'Onda 2/3 · Derrote os três goblins.'
+            message: last ? 'Boromir caiu. Lurtz avança pelo centro.' : 'Os Uruk-hai romperam a primeira linha.',
+            objective: last ? 'Onda 3/3 · Derrube Lurtz.' : 'Onda 2/3 · Detenha os reforços.'
         };
     };
+}
+
+/** Terraço em degraus truncados, trono e arcos partidos na encosta do monte.
+ * O centro mantém uma linha livre para o arco e a fuga dos portadores. */
+function buildRuinedSeat(world, batch) {
+    const rand = THREE.MathUtils.seededRandom;
+    rand(131);
+    for (const sign of [-1, 1]) {
+        for (let i = 0; i < 8; i++) {
+            const z = -11 + i * 2.2;
+            const x = sign * (9.85 + Math.sin(i * .9) * .74);
+            batch.add('mossStone', block(1.22, .26 + rand() * .14, 2.35, .09),
+                trs(x, world.ground(x, z) - .11, z, sign * .06), i % 3 ? 0xa8a89c : 0x848979);
+            for (let j = 0; j < 3; j++) {
+                const dx = x + sign * (1.1 + rand() * 3.1);
+                const dz = z + rand() * 2;
+                batch.add('mossStone', block(.42 + rand() * 1.35, .14 + rand() * .5, .7 + rand() * .9, .08),
+                    trs(dx, world.ground(dx, dz) - .12, dz, rand() * Math.PI), rand() > .5 ? 0xb3b4a7 : 0x7f8172);
+            }
+        }
+    }
+    for (let j = 0; j < 18; j++) {
+        const row = Math.floor(j / 3);
+        const x = (j % 3 - 1) * (2.13 + .13 * Math.cos(row));
+        const z = -14 + row * 2.35;
+        batch.add('mossStone', block(1.55 + rand() * .3, .11, 1.12 + rand() * .28, .04),
+            trs(x, world.ground(x, z) - .045, z, (rand() - .5) * .15), j % 4 ? 0x9eaa9a : 0xb5b39d);
+    }
+
+    const x = -15;
+    const z = 5.5;
+    const y = world.ground(x, z);
+    // Degraus em Z local, voltados para o centro da clareira.
+    for (let i = 0; i < 12; i++) {
+        const stepX = x + 5.1 - i * .42;
+        const base = world.ground(stepX, z) - .22;
+        const top = y + i * .17;
+        batch.add('mossStone', block(.49, Math.max(.22, top - base), 4.85 - .055 * i, .045), trs(stepX, base, z),
+            i % 3 ? 0xa9aba1 : 0x8f978e);
+    }
+    batch.add('mossStone', block(2.2, 2, 5.7, .14), trs(x - 1, y, z), 0xa7aa98);
+    addStoneSeat(batch, trs(x - 1, y + 1.96, z, Math.PI / 2), { tint: 0xa9ae9d, back: 2.5, scale: 1.5 });
+    world.addWall(-10.5, 3, -10.5, 8, .37, { top: 1.5 });
+}
+
+/** O primeiro plano da emboscada é a defesa dos dois hobbits na escadaria. */
+function addBoromir(world) {
+    const hero = createHero({
+        preset: 'guard', detail: world.q.npc, height: 1.85, beard: 'stubble', hairStyle: 'long', hair: 0x65452b,
+        tabard: 0x58312c, cape: 'long', capeColor: 0x4a262a, hat: 'none', trimColor: 0xaca087
+    });
+    const { object } = hero;
+    object.position.set(-8.9, world.heightAt(-8.9, 5.5), 5.5);
+    object.rotation.y = 1.45;
+    world.group.add(object);
+    world.pending.push(hero.equip({ handR: 'sword', handL: 'shield' }));
+    world.disposers.push(() => hero.dispose());
+    const pose = { mode: 'block', phase: 0 };
+    let fallen = 0;
+    world.updateFns.push((time, dt) => {
+        if (world.wave >= 3) {
+            fallen += dt;
+            pose.mode = 'die';
+            pose.phase = Math.min(1, fallen / 1.55);
+        } else pose.phase = time;
+        hero.update(dt, pose);
+    });
 }
 
 export function buildAmbush(ctx) {
@@ -193,9 +268,11 @@ export function buildAmbush(ctx) {
     const { stage, tier } = ctx;
     world.bounds = { minX: -13, maxX: 13, minZ: -21, maxZ: 24.25 };
     world.spawn = { x: 0, z: -18, yaw: 0 };
-    world.overview.set(0, 5.2, -36);
+    world.overview.set(7.5, 6.5, -37);
     world.overviewLook.set(0, 0.9, 9);
-    world.gear = { drawn: true };
+    world.look = 'legolas';
+    world.gear = { bow: true };
+    world.arrows = new Arrows(world);
     const river = createCourse([[-94, 34], [-38, 38], [0, 37], [50, 36], [94, 39]], { width: 32 });
     const trail = createCourse([[2, -66], [0, -19], [-1, -9], [1, 5], [0, 17], [0, 22]], { width: 3 });
     const heightFn = (x, z) => {
@@ -212,6 +289,7 @@ export function buildAmbush(ctx) {
     // Terra batida na área de combate deixa os pés e as armas à vista.
     terrain.paint({ minX: -11, maxX: 11, minZ: -14, maxZ: 14 }, (x, z, h, slope, w) => {
         w[0] = Math.max(w[0], 0.84 * (1 - smoothstep(4, 11, Math.hypot(x, z * 0.78))));
+        w[3] = Math.max(w[3], .44 * (1 - smoothstep(4, 11, Math.hypot(x, z * .63))));
         return w;
     });
     const water = createWater({ terrain, river, depth: 1.75, shallow: 0x7eaa9d, deep: 0x124c58, flow: 1.15 });
@@ -261,14 +339,16 @@ export function buildAmbush(ctx) {
     }
     world.exit = world.addInteract({
         x: 0, z: 24, r: 2.25, id: 'boats', kind: 'goal', name: 'Barcos',
-        label: 'Embarcar', done: true
+        label: 'Cobrir a partida', done: true
     });
     world.goal = world.exit.id;
+    buildRuinedSeat(world, batch);
     pier(world, batch, water);
     world.group.add(own(batch.build({ name: 'Margem' })));
     waves(world);
-    addAlly(world, makeElf(2, world.q.npc), -1);
+    addAlly(world, makeHuman(1, world.q.npc), -1);
     addAlly(world, makeDwarf(world.q.npc), 1);
+    addBoromir(world);
     addAmbient(world, {
         count: 85, life: 6, spread: new THREE.Vector3(20, 6, 20), velocity: new THREE.Vector3(2.3, -0.7, 0.7),
         velocitySpread: new THREE.Vector3(0.9, 0.55, 0.7), turbulence: 1.2, size: [0.1, 0.08], color: 0xe29c38, opacity: 0.93

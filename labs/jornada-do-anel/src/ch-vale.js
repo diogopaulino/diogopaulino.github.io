@@ -9,10 +9,11 @@
 import * as THREE from 'three';
 import { fbm2, ridged2, smoothstep, lerp } from '../../shared/gfx/core.js';
 import { createCourse, carveBasin, createTerrain, createGrass, createForest, createWater, createPath, scatter, scatterModel } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, own, makeRing, makePage, lightShaft, addAmbient, emitter } from './world.js?v=41';
+import { ChapterWorld, own, makeRing, makePage, lightShaft, addAmbient, emitter } from './world.js?v=42';
 import { Batch, trs, block, turned, column, arch, stoneBridge, addStoneSeat, TAU } from './build.js?v=41';
-import { makeElf, makeDwarf, makeHuman, makeWizard, Extra } from './actors.js?v=41';
-import { makeStaff } from './ch-shire.js?v=41';
+import { makeElf, makeDwarf, makeGardener, makeHuman, makeVillager, makeWizard, Extra } from './actors.js?v=42';
+import { makeBow, makeLegolas } from './archery.js?v=42';
+import { makeStaff } from './ch-shire.js?v=42';
 
 /** Queda livre a partir da borda. u é a fração do tempo de queda:
  * avanço horizontal = alcance · u, desnível = altura · u². Assim os veios
@@ -121,6 +122,15 @@ export function buildVale(ctx) {
     const fy = T.y + 0.4;
     // pedestal do Anel
     batch.add('stoneLight', turned([[0.5, 0], [0.5, 0.1], [0.32, 0.18], [0.22, 0.5], [0.2, 0.8], [0.3, 0.9], [0.42, 0.95], [0.42, 1.02], [0.001, 1.04]], 20), trs(T.x, fy, T.z), 0xffffff, 1);
+    for (const radius of [2.9, 3.45]) {
+        const inlay = new THREE.RingGeometry(radius - 0.025, radius, 72).rotateX(-Math.PI / 2);
+        batch.add('brass', inlay, trs(T.x, fy + 0.012, T.z), 0xb69562);
+    }
+    for (let i = 0; i < 16; i++) {
+        const angle = i * TAU / 16;
+        const diamond = new THREE.CircleGeometry(0.16, 4).rotateX(-Math.PI / 2).scale(0.56, 1, 1.4);
+        batch.add('brass', diamond, trs(T.x + Math.sin(angle) * 3.15, fy + 0.014, T.z + Math.cos(angle) * 3.15, angle), 0xc8a870);
+    }
     world.addCollider(T.x, T.z, 0.5, { top: 1.2 });
     // assentos em arco (abertura voltada para o sul, por onde se chega)
     const seats = [];
@@ -260,12 +270,12 @@ export function buildVale(ctx) {
     const beacon = lightShaft(8, 0.6, 0xffd890);
     beacon.position.set(T.x, fy + 1.0, T.z);
     world.group.add(beacon);
-    world.addInteract({ x: T.x, z: T.z - 0.6, r: 2.6, id: 'oath', kind: 'goal', label: 'Aceitar levar o Anel', ask: true, mesh: ring, done: false,
-        speaker: 'O conselho',
+    world.addInteract({ x: T.x, z: T.z - 0.6, r: 2.6, id: 'oath', kind: 'goal', label: 'Aceitar levar o Anel a Mordor', ask: true, mesh: ring, done: false,
+        speaker: 'Elrond',
         lines: [
-            'Morvane já sabe onde o Anel está. Se a brasa se soltar, nenhuma vila ficará de pé.',
-            'O rio corre para o leste, até o mar aberto. Lá a brasa se apaga para sempre.',
-            'Você o trouxe até aqui sem ceder a ele. Leve-o até os barcos, e nossa gente vai ao seu lado.'
+            'O Um Anel foi forjado na Montanha da Perdição. Só o fogo de lá pode destruí-lo.',
+            'Frodo se oferece para levá-lo a Mordor. Ao lado dele irão Gandalf, Aragorn, Boromir, Legolas, Gimli, Sam, Merry e Pippin.',
+            'A Sociedade do Anel parte de Valfenda. Sigam pela montanha antes que as estradas se fechem.'
         ] });
     world.goal = 'oath';
     world.updateFns.push((t) => {
@@ -274,24 +284,35 @@ export function buildVale(ctx) {
         beacon.material.uniforms.uOpacity.value = 0.18 + Math.sin(t * 2.2) * 0.05;
     });
     const npc = q.npc;
-    const council = [makeElf(0, Math.max(1, npc)), makeElf(1, npc), makeDwarf(npc), makeElf(3, npc), makeHuman(0, npc), makeElf(4, npc), makeElf(5, npc), makeHuman(1, npc), makeElf(2, npc)];
-    const order = [4, 3, 5, 2, 6, 1, 7, 0, 8];
-    council.slice(0, world.low ? 5 : 9).forEach((h, i) => {
-        const s = seats[order[i]];
-        world.group.add(h.object);
-        // em `sit` a pelve desce até seatHeight: a raiz sobe o que falta para o assento de 0,46 m
-        world.extras.push(new Extra(h, { x: s.x, z: s.z, yaw: s.yaw, mode: i === 0 ? 'talk' : 'sit', heightAt: world.heightAt, y: fy + (i === 0 ? 0 : 0.46 - h.seatHeight), lookRange: 7 }));
+    const gandalf = makeWizard(npc);
+    gandalf.attach('handR', makeStaff(), { position: [0, -0.86, 0], upright: true });
+    // Frodo é o jogador. Os outros oito integrantes se reúnem com Elrond.
+    const legolas = makeLegolas(npc);
+    const bow = makeBow(legolas);
+    world.disposers.push(() => bow.dispose());
+    const council = [
+        { name: 'Sam', hero: makeGardener(npc) },
+        { name: 'Aragorn', hero: makeHuman(1, npc), gear: { back: 'sword' } },
+        { name: 'Gimli', hero: makeDwarf(npc), gear: { handR: 'axe' }, line: 'Conheço o caminho pelas montanhas, e o machado vai comigo.' },
+        { name: 'Gandalf', hero: gandalf, standing: true },
+        { name: 'Elrond', hero: makeElf(0, Math.max(1, npc)), standing: true },
+        { name: 'Legolas', hero: legolas, line: 'Meu arco irá com você. Ficarei de vigia quando pararmos para descansar.' },
+        { name: 'Boromir', hero: makeHuman(0, npc), gear: { back: 'shield' }, line: 'Gondor guarda os caminhos de Mordor. Posso mostrar onde a estrada se torna perigosa.' },
+        { name: 'Merry', hero: makeVillager(6, npc) },
+        { name: 'Pippin', hero: makeVillager(0, npc) }
+    ];
+    council.forEach(({ name, hero, standing, gear, line }, i) => {
+        const { x, z, yaw } = seats[i];
+        const ahead = standing ? 1.1 : 0;
+        world.group.add(hero.object);
+        if (gear) world.pending.push(hero.equip(gear));
+        world.extras.push(new Extra(hero, { x: x + Math.sin(yaw) * ahead, z: z + Math.cos(yaw) * ahead, yaw,
+            mode: name === 'Elrond' ? 'talk' : standing ? 'idle' : 'sit', heightAt: world.heightAt,
+            y: standing ? fy : fy + 0.46 - hero.seatHeight, lookRange: 7 }));
+        world.disposers.push(() => hero.dispose());
+        if (line) world.addInteract({ x, z, r: 1.95, id: `council-${i}`, kind: 'talk', speaker: name,
+            label: `Falar com ${name}`, lines: [line], done: false });
     });
-    // quem fala fica de pé à frente do próprio assento
-    const speaker = world.extras[world.extras.length - (world.low ? 5 : 9)];
-    speaker.x += Math.sin(speaker.yaw) * 1.1;
-    speaker.z += Math.cos(speaker.yaw) * 1.1;
-    speaker.sync();
-    const wizard = makeWizard(1);
-    wizard.attach('handR', makeStaff(), { position: [0, -0.86, 0], upright: true });
-    world.group.add(wizard.object);
-    world.extras.push(new Extra(wizard, { x: T.x + 3.4, z: T.z - 5.6, yaw: -0.5, mode: 'idle', heightAt: world.heightAt, lookRange: 8 }));
-    world.addCollider(T.x + 3.4, T.z - 5.6, 0.4, { top: 2 });
 
     // pólen e bruma dourada
     addAmbient(world, {

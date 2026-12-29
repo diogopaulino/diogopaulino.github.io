@@ -6,34 +6,34 @@
     <meta name="viewport"
         content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
     <meta name="theme-color" content="#0c0a08">
-    <title>A Jornada do Anel — aventura 3D | Diogo Paulino</title>
+    <title>A Jornada do Anel — A Sociedade do Anel em 3D | Diogo Paulino</title>
     <meta name="description"
-        content="Enfrente um colosso no farol, leve um anel perigoso para longe de casa e desça o rio em uma aventura 3D com prólogo e 13 capítulos.">
+        content="Lute como Isildur na Última Aliança, leve o Anel com Frodo por Valfenda e Moria, e empunhe o arco de Legolas em Amon Hen numa aventura 3D inspirada em A Sociedade do Anel.">
     <link rel="canonical" href="https://diogopaulino.com.br/labs/jornada-do-anel/">
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" type="image/svg+xml" href="/labs/marks/jornada-do-anel.svg">
     <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/jornada-do-anel.jpg">
-    <meta property="og:image:alt" content="Viajante na estrada de terra entre campos e colinas">
+    <meta property="og:image:alt" content="Frodo e Legolas diante de um vale montanhoso ao entardecer">
     <meta property="og:image:width" content="1280">
     <meta property="og:image:height" content="800">
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
     <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/jornada-do-anel.jpg">
-    <meta name="twitter:image:alt" content="Viajante na estrada de terra entre campos e colinas">
+    <meta name="twitter:image:alt" content="Frodo e Legolas diante de um vale montanhoso ao entardecer">
 
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
     <meta property="og:url" content="https://diogopaulino.com.br/labs/jornada-do-anel/">
-    <meta property="og:title" content="A Jornada do Anel — aventura 3D | Diogo Paulino">
+    <meta property="og:title" content="A Jornada do Anel — A Sociedade do Anel em 3D | Diogo Paulino">
     <meta property="og:description"
-        content="Enfrente um colosso no farol, leve um anel perigoso para longe de casa e desça o rio em uma aventura 3D com prólogo e 13 capítulos.">
+        content="Lute como Isildur na Última Aliança, leve o Anel com Frodo por Valfenda e Moria, e empunhe o arco de Legolas em Amon Hen numa aventura 3D inspirada em A Sociedade do Anel.">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="A Jornada do Anel — aventura 3D | Diogo Paulino">
-    <meta name="twitter:description" content="Enfrente um colosso no farol, leve um anel perigoso para longe de casa e desça o rio em uma aventura 3D com prólogo e 13 capítulos.">
+    <meta name="twitter:title" content="A Jornada do Anel — A Sociedade do Anel em 3D | Diogo Paulino">
+    <meta name="twitter:description" content="Lute como Isildur na Última Aliança, leve o Anel com Frodo por Valfenda e Moria, e empunhe o arco de Legolas em Amon Hen numa aventura 3D inspirada em A Sociedade do Anel.">
 
-    <link rel="preload" as="image" href="assets/condado.webp">
+    <link rel="preload" as="image" href="assets/sociedade.webp">
     <link rel="stylesheet" href="/assets/fonts/cinzel/font.css">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <link rel="stylesheet" href="../shared/loading.css">
@@ -42,7 +42,7 @@
     <link rel="stylesheet" href="style.css?v=11">
     <link rel="stylesheet" href="../shared/world-menu.css?v=3">
     <link rel="stylesheet" href="../shared/storybook.css?v=2">
-    <link rel="stylesheet" href="journey.css?v=5">
+    <link rel="stylesheet" href="journey.css?v=6">
 
     <script type="importmap">
     {
@@ -62,7 +62,7 @@
           "@type": "WebApplication",
           "name": "A Jornada do Anel",
           "url": "https://diogopaulino.com.br/labs/jornada-do-anel/",
-          "description": "Enfrente um colosso no farol, leve um anel perigoso para longe de casa e desça o rio em uma aventura 3D com prólogo e 13 capítulos.",
+          "description": "Lute como Isildur na Última Aliança, leve o Anel com Frodo por Valfenda e Moria, e empunhe o arco de Legolas em Amon Hen numa aventura 3D inspirada em A Sociedade do Anel.",
           "applicationCategory": "GameApplication",
           "operatingSystem": "Any",
           "inLanguage": "pt-BR",
@@ -133,7 +133,7 @@
         <div id="hud" class="hud" hidden>
             <div class="hud-top">
                 <div class="panel heart-panel">
-                    <span class="hud-label" id="roleLabel">Portador</span>
+                    <span class="hud-label" id="roleLabel">Isildur</span>
                     <div id="hearts" class="hearts" aria-label="Vida"></div>
                     <span id="ringBadge" class="ring-badge" data-on="false" title="O Anel">○ Anel</span>
                     <span id="combo" hidden></span>
@@ -142,14 +142,14 @@
                     <span id="chapterTag" class="hud-label">I · O Condado</span>
                     <p id="objective" class="objective">Encontre a toca de porta verde e pegue o Anel.</p>
                     <div id="duel" hidden>
-                        <div><strong>Orc</strong><span id="duelCue"></span></div>
-                        <progress id="duelHp" aria-label="Vida do orc" value="1" max="1"></progress>
+                        <div><strong id="duelName">Troll das Cavernas</strong><span id="duelCue"></span></div>
+                        <progress id="duelHp" aria-label="Vida do adversário" value="1" max="1"></progress>
                     </div>
                 </div>
                 <div class="panel score-panel">
                     <div class="score-row">
                         <span class="hud-label">Crônica</span>
-                        <strong id="pagesValue" class="mono">0/14</strong>
+                        <strong id="pagesValue" class="mono">0/12</strong>
                     </div>
                     <div class="score-row score-row--sub">
                         <span id="timeValue" class="mono">0:00</span>
@@ -168,6 +168,7 @@
                 <span><b data-guide-name></b><small data-guide-dist>0 m</small></span>
             </div>
 
+            <div id="bowAim" class="bow-aim" aria-hidden="true" hidden></div>
             <p id="message" class="message" role="status" aria-live="polite" data-show="false"></p>
             <button id="prompt" class="prompt" type="button" hidden></button>
             <button id="skipButton" class="skip-button" type="button" hidden>Pular <i aria-hidden="true">»</i></button>
@@ -197,9 +198,8 @@
         </div>
 
         <div id="loadingOverlay" class="overlay loading-overlay">
-            <img class="loading-scene" src="assets/condado.webp" alt="" decoding="async" fetchpriority="high">
+            <img class="loading-scene" src="assets/sociedade.webp" alt="" decoding="async" fetchpriority="high">
             <div class="loading-card">
-                <img class="story-art" src="landscape.svg" width="480" height="112" alt="">
                 <span class="ring-loader" aria-hidden="true"></span>
                 <h1>A Jornada do Anel</h1>
                 <p id="loadingText" role="status">Acendendo as lanternas…</p>
@@ -210,30 +210,29 @@
         <div id="menuOverlay" data-scene="anel" class="overlay menu-overlay" hidden>
             <div class="overlay-card menu-card">
                 <div class="menu-head">
-                    <div class="insignia" aria-hidden="true"><i></i></div>
+                    <p class="eyebrow">A Sociedade do Anel</p>
                     <h1>A Jornada <span>do Anel</span></h1>
-                    <p class="eyebrow">Um prólogo e 13 capítulos</p>
                 </div>
 
                 <div class="menu-foot">
                     <p id="menuNotice" class="menu-notice" role="status" hidden></p>
                     <button id="startButton" class="primary-button" type="button">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 3v18l15-9Z"/></svg>
-                        <span>Jogar</span>
+                        <span>Jogar o prólogo</span>
                     </button>
                 </div>
 
                 <div class="menu-grid">
-                    <details class="menu-section menu-disclosure">
+                    <details name="journey-menu" class="menu-section menu-disclosure">
                         <summary>
                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15"/></svg>
-                            Capítulo <span id="chapterName"></span>
+                            Capítulos <span id="chapterName"></span>
                         </summary>
                         <p id="chapterBlurb" class="chapter-blurb"></p>
                         <div id="chapterList" class="chapter-list" role="group" aria-label="Escolher capítulo"></div>
                     </details>
 
-                    <details class="menu-section menu-disclosure howto">
+                    <details name="journey-menu" class="menu-section menu-disclosure howto">
                         <summary id="howtoTitle">
                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h8c4 0 5 6 6 12 .4 3-2.5 4-4.6 1.8L14.7 16H9.3l-2.7 2.8C4.5 21 1.6 20 2 17 3 11 4 5 8 5Z"/><path d="M8 9v4m-2-2h4m5 1h.3M18 10h.3"/></svg>
                             Como jogar
@@ -243,20 +242,21 @@
                             <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> ou setas para andar · <kbd>Shift</kbd> para correr</span>
                             <span>Segure <kbd>Espaço</kbd> para pular mais alto. Use <kbd>E</kbd> para pegar itens ou falar.</span>
                             <span>Segure <kbd>J</kbd> ou o botão esquerdo para atacar. Use <kbd>K</kbd> para um golpe forte ou alterne com <kbd>J</kbd>.</span>
+                            <span>Com Legolas, os mesmos botões disparam flechas. Olhe na direção do inimigo para mirar.</span>
                             <span>Use <kbd>Q</kbd> ou o botão direito para esquivar.</span>
                             <span>Mova o mouse para olhar · <kbd>C</kbd> câmera · <kbd>P</kbd> pausa · <kbd>M</kbd> som</span>
                             <span><b>Controle</b> · Os analógicos movem e giram a câmera. A pula, X interage e Y muda a vista. Segure B para combinar golpes. RT dá o golpe forte, LB esquiva, RB corre e Start pausa.</span>
                         </div>
                         <div class="keys keys--touch">
                             <span>Use o <b>analógico</b> para andar. Empurre até a borda para correr. Arraste a tela para olhar.</span>
-                            <span>Segure <b>⚔</b> para atacar. Toque em <b>Esquiva</b> para escapar de um golpe.</span>
+                            <span>Segure o botão de ataque para golpear ou atirar com Legolas. Toque em <b>Esquiva</b> para escapar de um golpe.</span>
                             <span>Segure <b>Pular</b> para ir mais alto. Toque em <b>Usar</b> ou no aviso para pegar itens e conversar.</span>
                         </div>
                         <p class="howto-note">No rio, vire para os lados. Empurre para a frente para acelerar ou para trás para frear.</p>
                         <p class="howto-note">Cada capítulo esconde uma página da crônica. Na pausa, você pode marcar a página ou voltar ao caminho.</p>
                     </details>
 
-                    <details class="menu-section menu-disclosure">
+                    <details name="journey-menu" class="menu-section menu-disclosure">
                         <summary>
                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.3"/><circle cx="15" cy="17" r="2.3"/></svg>
                             Ajustes
@@ -304,7 +304,7 @@
 
         <div id="dialogueOverlay" class="overlay dialogue-overlay" hidden>
             <div class="dialogue-card">
-                <p id="dialogueSpeaker" class="dialogue-speaker">O Mago Errante</p>
+                <p id="dialogueSpeaker" class="dialogue-speaker">Gandalf</p>
                 <p aria-live="polite" id="dialogueText" class="dialogue-text"></p>
                 <div class="dialogue-actions">
                     <button id="dialogueBack" class="ghost-button" type="button" disabled>Anterior</button>
@@ -316,7 +316,6 @@
 
         <div id="gameOverOverlay" class="overlay" hidden>
             <div class="overlay-card compact-card defeat-card">
-                <img class="story-art" src="landscape.svg" width="480" height="112" alt="">
                 <p class="eyebrow eyebrow--danger"><i></i> A sombra alcançou você</p>
                 <h2>Você caiu,<br>mas não acabou.</h2>
                 <p id="defeatReason" class="lede"></p>
@@ -332,10 +331,9 @@
 
         <div id="victoryOverlay" class="overlay" hidden>
             <div class="overlay-card compact-card victory-card">
-                <img class="story-art" src="landscape.svg" width="480" height="112" alt="">
                 <p class="eyebrow eyebrow--gold"><i></i> A companhia se parte</p>
                 <h2>O Anel segue<br>para o leste.</h2>
-                <p class="lede">Os barcos deixaram a margem. O portador e o jardineiro seguem juntos.</p>
+                <p class="lede">Frodo e Sam cruzaram o Anduin. Aragorn, Legolas e Gimli partem em busca de Merry e Pippin.</p>
                 <div id="victoryStats" class="stats"></div>
                 <div class="card-actions">
                     <button id="replayButton" class="primary-button" type="button">
@@ -366,7 +364,7 @@
     <script src="/labs/shared.js?v=22" defer></script>
     <script type="module" src="../shared/gfx/check-webgl.js"></script>
     <script src="/labs/shared/controls.js?v=1" defer></script>
-    <script type="module" src="src/main.js?v=41"></script>
+    <script type="module" src="src/main.js?v=42"></script>
 </body>
 
 </html>

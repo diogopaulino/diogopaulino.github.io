@@ -3,8 +3,9 @@
 import * as THREE from 'three';
 import { fbm2, ridged2, seeded, smoothstep } from '../../shared/gfx/core.js';
 import { createTerrain } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, own, makePage, addAmbient, addFire, lightShaft } from './world.js?v=41';
+import { ChapterWorld, own, makePage, addAmbient, addFire, lightShaft } from './world.js?v=42';
 import { Batch, trs, turned, mat, addBrazier } from './build.js?v=41';
+import { Extra, makeHuman } from './actors.js?v=42';
 
 const SLOPE = 0.115;
 const bends = [15, 34, 54, 73];
@@ -52,6 +53,12 @@ function rockfall(world) {
         return { mesh, r, offset, delay: i * 0.06 };
     });
     const flash = world.addLight(0, 9, 0, 0xd0eaff, 0, 34);
+    const powder = addAmbient(world, {
+        count: 74, life: 1.65, size: [0.55, 3.65], spread: new THREE.Vector3(0.75, 0.55, 2.5),
+        velocity: new THREE.Vector3(-6.6, 1.2, 0.1), velocitySpread: new THREE.Vector3(1.9, 1.2, 0.66),
+        opacity: 0.16, color: 0xc1d4e4, turbulence: 1.5
+    }, { follow: false });
+    powder.mesh.visible = false;
     const target = new THREE.Vector3();
     let index = 0, time = 0, hit = false;
     world.play = (dt, p) => {
@@ -71,6 +78,10 @@ function rockfall(world) {
         // Um único clarão local, sem alternar a exposição da tela inteira.
         flash.intensity = 175 * Math.exp(-time * 5);
         warning.uniforms.time.value = time;
+        const snowX = 11.3 - (time - 1.55) * 9.5;
+        powder.mesh.visible = time > 1.55 && snowX > -8;
+        powder.uniforms.uOrigin.value.set(snowX, world.ground(snowX, z) + 0.73, z);
+        powder.uniforms.uOpacity.value = 0.18 * smoothstep(1.52, 1.86, time) * (1 - smoothstep(3, 3.55, time));
         for (const { mesh, r, offset, delay } of rocks) {
             // Aos 1,5 s começam a rolar. O centro da trilha é atingido em
             // 2,45–2,69 s. O trote cobre os 11 m em ~2,5 s, a corrida sobra.
@@ -209,8 +220,16 @@ export function buildPass(ctx) {
     beacon.position.set(0, world.ground(0, 86), 86);
     world.group.add(beacon);
     world.disposers.push(() => beacon.material.dispose());
+    const boromir = makeHuman(0, world.q.npc);
+    const at = { x: -3.7, z: 81.5, yaw: 2.5 };
+    world.group.add(boromir.object);
+    world.extras.push(new Extra(boromir, { ...at, heightAt: world.heightAt, lookRange: 7 }));
+    world.disposers.push(() => boromir.dispose());
+    world.addInteract({ ...at, r: 2.25, id: 'boromir', kind: 'talk', speaker: 'Boromir', label: 'Falar com Boromir', done: false,
+        lines: ['A trilha adiante sumiu. Os hobbits mal conseguem andar com a neve até o peito.',
+            'Gandalf acha que Saruman está por trás da tempestade. Temos de descer enquanto ainda há luz.'] });
     world.goal = 'passage';
-    world.goalItem = world.addInteract({ x: 0, z: 86, r: 2, id: world.goal, kind: 'goal', label: 'Descer a montanha', done: false });
+    world.goalItem = world.addInteract({ x: 0, z: 86, r: 2, id: world.goal, kind: 'goal', label: 'Recuar para Moria', done: false });
     world.route = [[0, 2], [2.6, 12], [-2, 22], [0, 30], [3, 38], [-1, 46], [-3, 54], [1, 63], [3, 72], [0, 85]];
     makePage(world, 4.3, 42, 'pass-page');
     return world;

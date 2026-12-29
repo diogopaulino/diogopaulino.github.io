@@ -2,8 +2,9 @@
 import * as THREE from 'three';
 import { fbm2, ridged2, seeded, smoothstep } from '../../shared/gfx/core.js';
 import { createCourse, createTerrain, createWater, createForest, scatter } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, addAmbient, lightShaft, makePage, own } from './world.js?v=41';
-import { Batch, trs, turned } from './build.js?v=41';
+import { createHero, poseHero } from '../../shared/gfx/hero.js';
+import { ChapterWorld, addAmbient, lightShaft, makePage, own } from './world.js?v=42';
+import { Batch, block, trs, turned } from './build.js?v=41';
 
 const END = 210;
 const LIMIT = 5.5;
@@ -11,6 +12,29 @@ const clamp = THREE.MathUtils.clamp;
 // Duas descidas mais íngremes. A lâmina é gerada sobre o mesmo perfil
 // e water.levelAt fornece a altura suavizada usada pela canoa e pelas pedras.
 const surface = z => -.024 * z - 2.8 * smoothstep(43, 64, z) - 3.1 * smoothstep(127, 151, z);
+
+/** Congela os ossos na postura de guarda. O lote aplica o mesmo material
+ * mineral e a mesma escala de textura das rochas em toda a estátua. */
+function sentinel(batch, x, y, z, detail) {
+    const side = Math.sign(x);
+    const hero = createHero({ preset: 'king', detail, top: 'robe', cape: 'long', beard: 'long',
+        hat: 'crown', proportions: { shoulders: 1.27, hands: 1.19, depth: 1.15 } });
+    const { mesh } = hero;
+    poseHero(hero, 'wave', 0.23, 1);
+    hero.object.updateMatrixWorld(true);
+    const stone = mesh.geometry.clone();
+    const positions = stone.attributes.position;
+    const vertex = new THREE.Vector3();
+    for (let i = 0; i < positions.count; i++) {
+        mesh.getVertexPosition(i, vertex).applyMatrix4(mesh.matrixWorld);
+        positions.setXYZ(i, vertex.x, vertex.y, vertex.z);
+    }
+    stone.computeVertexNormals();
+    batch.add('rock', stone, trs(x, y, z, Math.PI + side * 0.21, [9.4, 10.5, 9.4]), 0xb9b4a4, 2.8);
+    batch.add('mossRock', block(6.6, 4.9, 6.15, 0.53), trs(x, y - 4.9, z, side * 0.17), 0xa3a18e, 2.7);
+    batch.add('mossRock', block(7.1, 0.67, 6.6, 0.25), trs(x, y - 0.67, z, side * 0.17), 0xa7a28d, 2.7);
+    hero.dispose();
+}
 
 function canoe(world) {
     const batch = new Batch();
@@ -127,9 +151,14 @@ export function buildRiver(ctx) {
     const stones = new Batch();
     const foam = new THREE.MeshBasicMaterial({ color: 0xc5f7ff, transparent: true, opacity: .68, depthWrite: false });
     world.disposers.push(() => foam.dispose());
-    // Agulhas irregulares de basalto nas duas margens.
+    // Agulhas irregulares de basalto nas duas margens e os dois reis do Argonath.
+    const kings = [[-13.3, 187], [13.3, 180]];
+    for (const [x, z] of kings) {
+        sentinel(stones, x, Math.max(surface(z) + 3, terrain.heightAt(x, z)), z, world.low ? 0 : 1);
+    }
     for (let z = -5; z < END + 15; z += 3.6) {
         for (const s of [-1, 1]) {
+            if (kings.some(([x, at]) => Math.sign(x) === s && Math.abs(z - at) < 4.3)) continue;
             const x = s * rnd.range(11, 15);
             const h = rnd.range(3, 12) * (.4 + .6 * Math.abs(Math.cos(z * .04)));
             stones.add('rock', new THREE.DodecahedronGeometry(1), trs(x, surface(z), z, rnd() * 3, [rnd.range(2, 4), h, 4.3], .08, -.13 * s), 0xc9c1a7, 3);
@@ -168,7 +197,7 @@ export function buildRiver(ctx) {
     marker.position.set(0, dockY, END + 3);
     world.group.add(own(stones.build({ name: 'garganta' })), marker);
     world.disposers.push(() => marker.material.dispose());
-    const berth = world.addInteract({ x: 0, z: END, id: 'harbor', r: 1.6, name: 'Porto', kind: 'goal', label: 'Desembarcar', done: true });
+    const berth = world.addInteract({ x: 0, z: END, id: 'harbor', r: 1.6, name: 'Amon Hen', kind: 'goal', label: 'Desembarcar em Amon Hen', done: true });
     world.goal = berth.id;
     world.goalItem = berth;
     // As centelhas desenham a passagem livre entre cada grupo de rochas.
