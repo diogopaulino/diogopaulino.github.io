@@ -492,7 +492,7 @@ async function checkControls(path, evaluate, reload) {
         let result;
         // O intervalo inclui a montagem dos cenários no WebGL por software.
         // Mantém o mesmo orçamento de 160 consultas por capítulo.
-        const maxBatches = 160 * (lab === 'jornada-do-anel' ? 12 : 5);
+        const maxBatches = 160 * (lab === 'jornada-do-anel' ? 17 : 5);
         for (let batch = 0; batch < maxBatches; batch++) {
             result = await evaluate('window.playBatch()');
             chapters.add(result.chapter);
@@ -502,8 +502,8 @@ async function checkControls(path, evaluate, reload) {
         }
         assert.equal(result.state, 'victory', result.destination);
         if (lab === 'jornada-do-anel') {
-            assert.deepEqual([...chapters], ['battle', 'shire', 'forest', 'town', 'ruins', 'vale', 'pass',
-                'lake', 'mines', 'grove', 'river', 'ambush']);
+            assert.deepEqual([...chapters], ['battle', 'shire', 'forest', 'town', 'ruins', 'ford', 'vale', 'pass',
+                'lake', 'balin', 'mines', 'bridge', 'grove', 'river', 'summit', 'ambush', 'lurtz']);
         } else assert.equal(chapters.size, 5);
         await evaluate("document.querySelector('#victoryMenuButton').click()");
         await waitFor("window.__lab.game.state === 'menu'");

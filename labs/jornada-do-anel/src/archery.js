@@ -1,6 +1,6 @@
 /** Arco, assistência de mira e flechas com trajetória balística. */
 import * as THREE from 'three';
-import { createHero } from '../../shared/gfx/hero.js';
+import { createDetailedHero } from './cast-detail.js?v=43';
 
 const GRAVITY = 9.81;
 const RANGE = 24;
@@ -16,7 +16,7 @@ const steel = new THREE.MeshStandardMaterial({ color: 0xb2a796, metalness: 0.8, 
 const flight = new THREE.MeshStandardMaterial({ color: 0xe1debf, roughness: 0.93 });
 
 export function makeLegolas(detail) {
-    return createHero({
+    return createDetailedHero({
         preset: 'elf', detail, height: 1.85, build: -0.3, hair: 0xdcc691, hairStyle: 'long',
         skin: 0xe8cbb2, eyeColor: 0x6b8798, vest: 0x526145, topColor: 0x73846e, trimColor: 0xa4a98e,
         cape: 'short', capeColor: 0x445048, hood: 'none', gloves: 'leather', gloveColor: 0x554b3a,

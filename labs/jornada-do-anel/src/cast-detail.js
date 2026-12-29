@@ -1,0 +1,316 @@
+/** Malhas faciais MakeHuman, tecidos escaneados e placas de armadura sobre o esqueleto do palco. */
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { createHero } from '../../shared/gfx/hero.js';
+
+const asset = path => new URL(path, import.meta.url).href;
+const viaCassia = file => asset('../../via-cassia/assets/' + file);
+const quimera = file => asset('../../quimera/assets/' + file);
+const loader = new GLTFLoader();
+const maps = new THREE.TextureLoader();
+const armor = new Map();
+const armorRequests = new Map();
+const clothMaterials = new WeakMap();
+const bodies = new WeakMap();
+const axes = new THREE.Vector3();
+const transform = new THREE.Matrix4();
+const normalMatrix = new THREE.Matrix3();
+let face;
+let textiles;
+let common;
+
+async function texture(url, color = false, repeat = 1) {
+    const map = await maps.loadAsync(url);
+    map.flipY = repeat !== 1;
+    map.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    map.anisotropy = 4;
+    if (repeat !== 1) {
+        map.wrapS = map.wrapT = THREE.RepeatWrapping;
+        map.repeat.set(repeat, repeat);
+    }
+    return map;
+}
+
+async function loadFace() {
+    const [gltf, skin, pores, eyes, lashes] = await Promise.all([
+        loader.loadAsync(asset('../assets/elenco/rosto.glb')),
+        texture(viaCassia('pele.webp'), true),
+        texture(viaCassia('pele_n.webp')),
+        texture(viaCassia('olho.webp'), true),
+        texture(viaCassia('cilios.webp'))
+    ]);
+    const mesh = name => gltf.scene.getObjectByName(name).geometry;
+    face = {
+        skin: mesh('pele'),
+        eyes: mesh('olhos'),
+        lashes: mesh('cilios'),
+        skinMaps: { map: skin, normalMap: pores },
+        eyeMap: eyes,
+        lashMaterial: new THREE.MeshStandardMaterial({
+            alphaMap: lashes, alphaTest: .45, color: 0x332b24, roughness: .94, side: THREE.DoubleSide
+        })
+    };
+}
+
+async function loadTextiles() {
+    const [wool, weave, linen, thread] = await Promise.all([
+        texture(viaCassia('wool_boucle/diff.webp'), true, 2.4),
+        texture(viaCassia('wool_boucle/nor.webp'), false, 2.4),
+        texture(viaCassia('rough_linen/diff.webp'), true, 2.7),
+        texture(viaCassia('rough_linen/nor.webp'), false, 2.7)
+    ]);
+    textiles = { wool, weave, linen, thread };
+}
+
+/** Une as costuras de UV só para identificar as peças da armadura.
+ * Cada peça conserva os vértices, UVs e bordas originais. */
+function armorIslands(points, index) {
+    const representatives = new Map();
+    const parent = points.map((point, i) => {
+        const key = point.toArray().map(n => Math.round(n * 5000)).join(',');
+        if (!representatives.has(key)) representatives.set(key, i);
+        return representatives.get(key);
+    });
+    const root = i => {
+        while (parent[i] !== i) {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
+        }
+        return i;
+    };
+    for (let i = 0; i < index.count; i += 3) {
+        const first = root(index.getX(i));
+        parent[root(index.getX(i + 1))] = first;
+        parent[root(index.getX(i + 2))] = first;
+    }
+    const ids = points.map((_, i) => root(i));
+    const parts = new Map();
+    for (let i = 0; i < points.length; i++) {
+        const k = ids[i];
+        if (!parts.has(k)) parts.set(k, { count: 0, box: new THREE.Box3() });
+        const part = parts.get(k);
+        part.count++;
+        part.box.expandByPoint(points[i]);
+    }
+    return { ids, parts };
+}
+
+async function loadArmor(id) {
+    const { scene } = await loader.loadAsync(quimera(id + '-body.glb'));
+    scene.updateMatrixWorld(true);
+    const group = new THREE.Group();
+    scene.traverse(part => {
+        if (!part.isMesh || part.material.transparent || !part.geometry.index) return;
+        const source = part.geometry;
+        const { position, normal, uv } = source.attributes;
+        if (!uv || !normal) return;
+        const points = Array.from({ length: position.count }, (_, i) =>
+            new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(part.matrixWorld));
+        const { ids, parts } = armorIslands(points, source.index);
+        const torso = [...parts].find(([, { count, box }]) => count > 250
+            && box.max.x - box.min.x > .3 && box.max.x - box.min.x < .54
+            && box.max.y - box.min.y > .31 && box.min.y > 1.01 && box.max.y < 1.61
+            && box.min.z < .04 && box.max.z > .15);
+        if (!torso) return;
+        const [torsoId, { box }] = torso;
+        const centerX = id === 'knight' ? .033 : .012;
+        const include = new Set([torsoId]);
+        for (const [key, { count, box: detail }] of parts) {
+            if (count > 20 && count < 400 && detail.min.z > .09 && box.containsBox(detail)) include.add(key);
+        }
+        const coords = [];
+        const normals = [];
+        const uvs = [];
+        const triangles = [];
+        const remapped = new Map();
+        normalMatrix.getNormalMatrix(part.matrixWorld);
+        for (let i = 0; i < source.index.count; i += 3) {
+            if (!include.has(ids[source.index.getX(i)])) continue;
+            for (let j = 0; j < 3; j++) {
+                const index = source.index.getX(i + j);
+                if (!remapped.has(index)) {
+                    remapped.set(index, remapped.size);
+                    const point = points[index];
+                    coords.push(point.x - centerX, point.y - 1.26, point.z);
+                    axes.fromBufferAttribute(normal, index).applyNormalMatrix(normalMatrix);
+                    normals.push(axes.x, axes.y, axes.z);
+                    uvs.push(uv.getX(index), uv.getY(index));
+                }
+                triangles.push(remapped.get(index));
+            }
+        }
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(coords, 3));
+        geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+        geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        geometry.setIndex(triangles);
+        const material = part.material.clone();
+        material.roughness = id === 'knight' ? .86 : .93;
+        material.envMapIntensity = .8;
+        material.metalness = id === 'knight' ? .75 : .42;
+        material.color.multiplyScalar(id === 'knight' ? .79 : .59);
+        if (id === 'knight') material.onBeforeCompile = shader => {
+            shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',
+                '#include <map_fragment>\nfloat wornSteel = dot(diffuseColor.rgb, vec3(.2126, .7152, .0722));\n'
+                + 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(wornSteel), .74);');
+        };
+        const plate = new THREE.Mesh(geometry, material);
+        plate.castShadow = plate.receiveShadow = true;
+        group.add(plate);
+    });
+    armor.set(id, group);
+}
+
+const armoredScenes = new Set(['battle', 'vale', 'balin', 'mines', 'bridge', 'ambush', 'lurtz']);
+
+/** Reaproveita os assets das primeiras fases. O palco ainda tem prazo próprio
+ * para não bloquear quem joga numa conexão lenta. */
+export function prepareCast(id) {
+    if (!common) common = Promise.allSettled([loadFace(), loadTextiles()]);
+    if (!armoredScenes.has(id)) return common;
+    for (const kit of ['knight', 'viking']) {
+        if (!armorRequests.has(kit)) armorRequests.set(kit, loadArmor(kit).catch(() => {}));
+    }
+    return Promise.all([common, ...armorRequests.values()]);
+}
+
+function textileMaterial(base, kind) {
+    let variants = clothMaterials.get(base);
+    if (!variants) clothMaterials.set(base, variants = {});
+    if (variants[kind]) return variants[kind];
+    const material = base.clone();
+    const wool = kind === 'wool';
+    material.map = wool ? textiles.wool : textiles.linen;
+    material.normalMap = wool ? textiles.weave : textiles.thread;
+    material.normalScale.setScalar(wool ? .89 : .73);
+    material.onBeforeCompile = base.onBeforeCompile;
+    material.customProgramCacheKey = base.customProgramCacheKey;
+    return variants[kind] = material;
+}
+
+/** Mantém a malha animada do figurino e exclui apenas a pele do rosto antigo.
+ * Cabelo, barba, capuz, acessórios e o pescoço continuam no rig original. */
+function withoutFace(hero) {
+    const source = hero.mesh.geometry;
+    const original = bodies.get(source);
+    if (original) return original;
+    const skeleton = hero.mesh.skeleton;
+    const head = skeleton.bones.indexOf(hero.bones.head);
+    const bottom = transform.copy(skeleton.boneInverses[head]).invert().elements[13] - .047 * hero.opts.P.head;
+    const { position } = source.attributes;
+    const index = [];
+    const trimmed = new THREE.BufferGeometry();
+    for (const [key, attribute] of Object.entries(source.attributes)) trimmed.setAttribute(key, attribute);
+    for (const { start, count, materialIndex } of source.groups) {
+        const skin = hero.mesh.material[materialIndex].name.startsWith('gfxHero:skin');
+        const offset = index.length;
+        for (let i = start; i < start + count; i += 3) {
+            const a = source.index.getX(i);
+            const b = source.index.getX(i + 1);
+            const c = source.index.getX(i + 2);
+            if (skin && Math.min(position.getY(a), position.getY(b), position.getY(c)) > bottom) continue;
+            index.push(a, b, c);
+        }
+        trimmed.addGroup(offset, index.length - offset, materialIndex);
+    }
+    trimmed.setIndex(index);
+    bodies.set(source, trimmed);
+    return trimmed;
+}
+
+/** Mantém o UV de foto da malha anatômica. A cabeça inteira segue o rig. A malha
+ * toda é deformada de forma contínua para variar mandíbula, testa e nariz. */
+function expressionShape(geometry, hero) {
+    const { F, P, species, sex } = hero.opts;
+    const orc = ['goblin', 'orc', 'ogre'].includes(species);
+    const width = F.jaw * (orc ? 1.17 : sex === 'f' ? .87 : 1);
+    const cheek = orc ? 1.17 : (F.cheek + 2) / 3;
+    const mouth = F.mouthW || 1;
+    const depth = orc ? .88 : sex === 'f' ? .88 : .95;
+    const scale = P.head;
+    const copy = geometry.clone();
+    const p = copy.getAttribute('position');
+    const smooth = THREE.MathUtils.smoothstep;
+    for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+        const jaw = (1 - smooth(y, .022, .094)) * smooth(y, -.059, -.01);
+        const nose = smooth(z, .059, .129) * smooth(y, .019, .056) * (1 - smooth(y, .061, .099));
+        const lips = smooth(z, .059, .113) * (1 - smooth(Math.abs(y - .019), .007, .027));
+        const scalp = smooth(y, .098, .173);
+        const cap = hero.opts.hairStyle === 'bald' ? 0 : scalp * .13;
+        const headWidth = cheek + (width - cheek) * jaw - cap;
+        p.setXYZ(i, x * (headWidth + (mouth - 1) * lips * .4) * scale,
+            (y * 1.055 - .018) * scale, (z * (depth - cap * .72) - (orc ? .022 * nose : 0)) * scale);
+    }
+    // Os vértices estão separados na emenda do UV. Preserve as normais lisas da malha-base.
+    copy.computeBoundingSphere();
+    return copy;
+}
+
+function addFace(hero, warpaint) {
+    const { skin, species, eyeColor } = hero.opts;
+    const enemy = ['orc', 'ogre', 'goblin'].includes(species);
+    const complexion = new THREE.Color(skin).lerp(new THREE.Color(0xffffff), enemy ? .19 : .67);
+    const material = new THREE.MeshPhysicalMaterial({
+        ...face.skinMaps, color: complexion, roughness: enemy ? .77 : .56, normalScale: new THREE.Vector2(.47, .47),
+        sheen: .18, sheenColor: new THREE.Color(enemy ? 0x7f654c : 0xc08066),
+        sheenRoughness: .58, envMapIntensity: .66
+    });
+    const eyeMaterial = new THREE.MeshPhysicalMaterial({
+        map: face.eyeMap, color: new THREE.Color(eyeColor).lerp(new THREE.Color(0xfff2df), .77),
+        roughness: .23, clearcoat: .6, clearcoatRoughness: .14
+    });
+    const skinGeometry = expressionShape(face.skin, hero);
+    if (warpaint) {
+        const { position, normal } = skinGeometry.attributes;
+        const colors = new Float32Array(position.count * 3);
+        for (let i = 0; i < position.count; i++) {
+            const x = position.getX(i), y = position.getY(i);
+            const angle = y + x * .63 - .066;
+            const patch = Math.max(0, normal.getZ(i)) * (1 - THREE.MathUtils.smoothstep(Math.abs(angle), .014, .044));
+            const grain = .84 + .16 * Math.sin(x * 361 - y * 551);
+            colors.set([1 + patch * grain * .72, 1 + patch * grain * .99, 1 + patch * grain * 1.28], i * 3);
+        }
+        skinGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        material.vertexColors = true;
+    }
+    const meshes = [
+        new THREE.Mesh(skinGeometry, material),
+        new THREE.Mesh(expressionShape(face.eyes, hero), eyeMaterial),
+        new THREE.Mesh(expressionShape(face.lashes, hero), face.lashMaterial)
+    ];
+    meshes[0].castShadow = meshes[0].receiveShadow = true;
+    for (const part of meshes) hero.bones.head.add(part);
+    hero.mesh.geometry = withoutFace(hero);
+    const dispose = hero.dispose;
+    let released = false;
+    const disposeFace = () => {
+        if (released) return;
+        released = true;
+        for (const part of meshes) part.geometry.dispose();
+        material.dispose();
+        eyeMaterial.dispose();
+    };
+    hero.object.userData.disposeCast = disposeFace;
+    hero.dispose = () => {
+        disposeFace();
+        dispose();
+    };
+}
+
+export function createDetailedHero(options) {
+    const { armorScan, warpaint, ...base } = options;
+    const hero = createHero({ ...base, detail: Math.max(1, base.detail ?? 2) });
+    if (textiles) hero.mesh.material = hero.mesh.material.map(material => material.name === 'gfxHero:fabric:weave'
+        ? textileMaterial(material, base.preset === 'wizard' || base.cape === 'long' ? 'wool' : 'linen') : material);
+    if (face && base.skin !== 0x030303 && hero.opts.hat !== 'greathelm') addFace(hero, warpaint);
+    const plate = armor.get(armorScan);
+    if (plate) {
+        const worn = plate.clone(true);
+        const bulk = hero.opts.P.bulk;
+        worn.scale.set(hero.opts.P.shoulders * .91, hero.opts.P.torso * .98, Math.max(1, bulk) * .86);
+        worn.position.z = .006 + Math.max(0, bulk - 1) * .036;
+        hero.bones.chest.add(worn);
+    }
+    return hero;
+}

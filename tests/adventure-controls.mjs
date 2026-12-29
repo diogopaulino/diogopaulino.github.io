@@ -41,7 +41,7 @@ export function adventureControls(lab, game) {
         const kind = name => items.find(item => item.kind === name);
         const id = name => items.find(item => item.id === name);
         if (ring) {
-            if (chapter === 'battle' || chapter === 'ambush') {
+            if (['battle', 'ambush', 'balin'].includes(chapter)) {
                 const enemies = world.goblins.filter(g => g.alive);
                 const enemy = enemies.sort((a, b) => distance(a) - distance(b))[0];
                 if (enemy) return { kind: 'enemy', id: 'combate', x: enemy.x, z: enemy.z, r: 1.5 };
@@ -139,6 +139,36 @@ export function adventureControls(lab, game) {
                 paddle();
                 continue;
             }
+            if (ring && game.chapter.id === 'ford') {
+                destination = 'ford/vau';
+                const jump = [29, 55.5, 86].some(z => player.z >= z && player.z < z + 1.2);
+                press(jump ? ['KeyW', 'Space'] : ['KeyW']);
+                advance(4);
+                continue;
+            }
+            if (ring && game.chapter.id === 'bridge') {
+                destination = 'bridge/balrog';
+                const windup = document.getElementById('message').textContent === 'O Balrog ergue a espada.';
+                press(windup ? ['KeyF'] : player.z < 17.4 ? ['KeyW'] : ['KeyJ']);
+                advance(4);
+                continue;
+            }
+            if (ring && game.chapter.id === 'lurtz' && game.world.duel.alive) {
+                const duel = game.world.duel;
+                destination = 'lurtz/' + duel.mode;
+                if (duel.mode === 'windup') {
+                    if (duel.unblockable && duel.duration - duel.t < .13 && !player.dodgeCooldown) tap('KeyQ');
+                    press(duel.unblockable ? [] : ['KeyF']);
+                    advance(4);
+                } else if (duel.mode === 'recover' && distance(duel) < 2.12) {
+                    press(['KeyJ']);
+                    advance(4);
+                } else if (distance(duel) < 1.75) {
+                    press([]);
+                    advance(4);
+                } else walk({ x: duel.x, z: duel.z });
+                continue;
+            }
             const target = objective();
             if (!target) { advance(4); continue; }
             const name = [game.chapter.id, target.id || target.label || target.name, Math.round(target.x), Math.round(target.z)].join('/');
@@ -155,7 +185,11 @@ export function adventureControls(lab, game) {
                 const threatened = world.shadows.some(shadow => !shadow.stun && distance(shadow) < 3.7);
                 if (threatened || (world.night && !world.night.stun && distance(world.night) < 4.2)) tap('Space');
             }
-            if (ring && target.kind === 'enemy' && distance(target) < target.r) {
+            if (ring && game.chapter.id === 'balin' && world.duel?.jumpNow && player.grounded
+                && world.duel.duration - world.duel.t < .19 && distance(world.duel) < 3) {
+                press(['Space', 'KeyJ']);
+                advance(4);
+            } else if (ring && target.kind === 'enemy' && distance(target) < target.r) {
                 route = [];
                 press(['KeyJ']);
                 advance(4);

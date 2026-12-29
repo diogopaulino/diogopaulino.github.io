@@ -23,8 +23,8 @@
  */
 
 import * as THREE from 'three';
-import { createHero } from '../../shared/gfx/hero.js';
 import { createCreature } from '../../shared/gfx/creature.js';
+import { createDetailedHero } from './cast-detail.js?v=43';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -44,7 +44,7 @@ export function turnTo(cur, target, k) {
 export const BEARER = {
     preset: 'hobbit', hair: 0x3d2716, hairStyle: 'curly', skin: 0xe9bd9a, eyeColor: 0x4a7a9a,
     topColor: 0xe9e0c8, vest: 0x8a3f2b, bottomColor: 0x5a4028, cape: 'short', capeColor: 0x45603a, hood: 'down',
-    belt: 0x3a2618, fat: 0.18
+    belt: 0x3a2618, fat: 0.18, proportions: { feet: .79, head: .96 }
 };
 
 /** Ilda, a faroleira do prólogo: casaco de oleado amarelo e tranças ruivas. */
@@ -68,13 +68,13 @@ const VILLAGERS = [
 /** Gandalf, o Cinzento: lã gasta, chapéu de viagem e barba prateada. */
 export const WIZARD = {
     preset: 'wizard', topColor: 0x777772, hatColor: 0x656663, trimColor: 0xb0a899, belt: 0x6a4424, hair: 0xe8e4da,
-    cape: 'long', capeColor: 0x555650, height: 1.86
+    cape: 'long', capeColor: 0x797b75, height: 1.86
 };
 
 /** Samwise, jardineiro e amigo de Frodo. */
 export const GARDENER = {
     preset: 'hobbit', hair: 0xb8863a, skin: 0xe6b48c, vest: 0x5a6a34, topColor: 0xe2d6b8, bottomColor: 0x6a5234, fat: 0.5,
-    cape: 'short', capeColor: 0x6a5a3a, hood: 'down'
+    cape: 'short', capeColor: 0x6a5a3a, hood: 'down', proportions: { feet: .83 }
 };
 
 const ELVES = [
@@ -91,35 +91,51 @@ const HUMANS = [
     { preset: 'peasant', hat: 'none', top: 'tunic', topColor: 0x4a5a44, cape: 'long', capeColor: 0x2f3a30, hood: 'down', hair: 0x2a1c14, beard: 'full', shoes: 'tall' }
 ];
 
-const cast = (def, detail, extra = {}) => createHero({ ...def, ...extra, detail });
+const cast = (def, detail, extra = {}) => createDetailedHero({ ...def, ...extra, detail });
 
 export const makeBearer = (detail = 2) => cast(BEARER, detail);
 export const makeKeeper = (detail = 2) => cast(KEEPER, detail);
 export const makeIsildur = (detail = 2) => cast({
     preset: 'knight', height: 1.88, skin: 0xcaa786, hair: 0x32261c, hairStyle: 'long', beard: 'full',
     top: 'mail', armor: 'half', armorColor: 0x777065, tabard: 0x413333, trimColor: 0x9c7a47,
-    hat: 'none', cape: 'long', capeColor: 0x372e36, belt: 0x2f2318
+    hat: 'none', cape: 'long', capeColor: 0x372e36, belt: 0x2f2318, armorScan: 'knight'
+}, detail);
+export const makeAragorn = (detail = 2) => cast({
+    ...HUMANS[1], height: 1.86, skin: 0xc69d81, eyeColor: 0x56636a, hairStyle: 'long',
+    beard: 'stubble', bottomColor: 0x312d26, topColor: 0x4b4a39,
+    gloves: 'leather', gloveColor: 0x463a2a, cape: 'long', capeColor: 0x354337,
+    face: { jaw: 1.06, cheek: .98, nose: 1.02 }
+}, detail);
+export const makeArwen = (detail = 2) => cast({
+    ...ELVES[4], height: 1.74, hair: 0x392b26, hairStyle: 'long', top: 'tunic',
+    topColor: 0x71777b, trimColor: 0xaea79c, bottom: 'pants', bottomColor: 0x49494b,
+    shoes: 'tall', capeColor: 0x515b68, face: { jaw: .89, cheek: 1.06, lips: 1.1 }
 }, detail);
 export const makeVillager = (i, detail = 1) => cast(VILLAGERS[i % VILLAGERS.length], detail);
 export const makeWizard = (detail = 2) => cast(WIZARD, detail);
 export const makeGardener = (detail = 2) => cast(GARDENER, detail);
 export const makeElf = (i, detail = 1) => cast(ELVES[i % ELVES.length], detail);
-export const makeHuman = (i, detail = 1) => cast(HUMANS[i % HUMANS.length], detail);
-export const makeDwarf = (detail = 1) => cast({ preset: 'dwarf', hair: 0x8a3a18, armorColor: 0x9a968c, topColor: 0x5a2f24 }, detail);
+export const makeHuman = (i, detail = 1) => i % HUMANS.length ? makeAragorn(detail)
+    : cast(HUMANS[0], detail, { armorScan: 'knight' });
+export const makeDwarf = (detail = 1) => cast({
+    preset: 'dwarf', hair: 0x8a3a18, armorColor: 0x9a968c, topColor: 0x5a2f24,
+    armorScan: 'viking', face: { jaw: 1.12, cheek: 1.14 }
+}, detail);
 
 /** Cavaleiro sombrio: manto, capa longa e capuz erguido, tudo preto; pele preta = rosto oculto. */
 export function makeDarkRider(detail = 1) {
-    return createHero({
+    return createDetailedHero({
         height: 1.92, build: 0.2, skin: 0x030303, hair: 0x030303, hairStyle: 'bald', eyeColor: 0x000000, lipColor: 0x030303, brows: 0,
         top: 'robe', sleeves: 'wide', topColor: 0x0b0b0d, trimColor: 0x141416, bottom: 'none', shoes: 'tall', shoeColor: 0x060606,
         cape: 'long', capeColor: 0x08080a, mantle: true, hood: 'up', gloves: 'gauntlet', gloveColor: 0x1a1a1e, belt: 0x101012, detail
     });
 }
 
-const GOBLIN_SKINS = [0x86a05a, 0x7a9462, 0x93a86a, 0x6f8a58, 0x8a9a52];
+const GOBLIN_SKINS = [0x79685a, 0x6d6b58, 0x897467, 0x675a50, 0x736451];
 export function makeGoblin(i, detail = 1, big = false) {
-    if (big) return createHero({ preset: 'orc', skin: 0x5f7a50, height: 1.78, armorColor: 0x3a3028, detail });
-    return createHero({
+    if (big) return createDetailedHero({ preset: 'orc', skin: 0x62554c, height: 1.78,
+        armorColor: 0x44372e, armorScan: 'viking', detail });
+    return createDetailedHero({
         preset: 'goblin', skin: GOBLIN_SKINS[i % GOBLIN_SKINS.length], topColor: [0x5a4a32, 0x4a3a3a, 0x3f4a3a][i % 3],
         vest: [0x3a2a1c, 0x2a2a30, null][i % 3], hat: i % 4 === 1 ? 'bandana' : 'none', hatColor: 0x5a1c1c, detail
     });

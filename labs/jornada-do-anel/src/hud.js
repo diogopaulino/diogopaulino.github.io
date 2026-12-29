@@ -2,7 +2,7 @@
  * HUD, menus e overlays — tudo que é DOM.
  */
 
-import { CHAPTERS } from './config.js?v=42';
+import { CHAPTERS } from './config.js?v=43';
 import { formatTime } from './utils.js?v=41';
 
 const $ = (id) => document.getElementById(id);
@@ -18,6 +18,7 @@ export class Hud {
             message: $('message'),
             duel: $('duel'),
             duelHp: $('duelHp'),
+            duelName: $('duelName'),
             duelCue: $('duelCue'),
             stealth: $('stealthMeter'),
             stealthFill: $('stealthFill'),
@@ -148,22 +149,26 @@ export class Hud {
         this.el.vignette.style.opacity = String(Math.min(0.55, alert * 0.6));
     }
 
-    setDuel(orc) {
-        const active = Boolean(orc?.active && orc.alive);
-        const cue = !active ? '' : orc.mode === 'windup'
-            ? (orc.jumpNow ? 'Salte!' : 'Saia do círculo')
-            : orc.mode === 'recover' ? 'Ataque · dano duplo' : 'Ataque ou fuja';
-        if (this.duelCue === cue && this.duelHp === orc?.hp) return;
+    setDuel(foe) {
+        const active = Boolean(foe?.active && foe.alive);
+        const cue = !active ? '' : foe.cue ?? (foe.mode === 'windup'
+            ? (foe.jumpNow ? 'Salte!' : 'Saia do círculo')
+            : foe.mode === 'recover' ? 'Agora, ataque' : 'Observe a arma');
+        const name = foe?.name || 'Troll das Cavernas';
+        if (this.duelCue === cue && this.duelHp === foe?.hp && this.duelName === name
+            && this.el.duel.dataset.mode === (foe?.mode || '')) return;
         this.duelCue = cue;
-        this.duelHp = orc?.hp;
+        this.duelHp = foe?.hp;
+        this.duelName = name;
+        this.el.duel.dataset.mode = foe?.mode || '';
         this.el.duel.hidden = !active;
         this.el.objective.hidden = active;
         this.el.chapterTag.hidden = active;
         if (!active) return;
-        this.el.duelHp.max = orc.maxHp;
-        this.el.duelHp.value = orc.hp;
+        this.el.duelName.textContent = name;
+        this.el.duelHp.max = foe.maxHp;
+        this.el.duelHp.value = foe.hp;
         this.el.duelCue.textContent = cue;
-        this.el.duel.dataset.mode = orc.mode;
     }
 
     setRing(has) {

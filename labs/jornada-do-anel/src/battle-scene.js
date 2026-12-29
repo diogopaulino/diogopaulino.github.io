@@ -1,37 +1,46 @@
 /** Mordor: campo de cinzas, lava e tropas instanciadas fora da arena. */
 import * as THREE from 'three';
 import { fbm2, seeded, smoothstep } from '../../shared/gfx/core.js';
-import { createTerrain } from '../../shared/gfx/terrain.js';
-import { addAmbient, addFire, emitter, own } from './world.js?v=42';
-import { Batch, block, trs } from './build.js?v=41';
+import { createTerrain, scatterModel } from '../../shared/gfx/terrain.js';
+import { instanceModel, pbrMaterial } from '../../shared/gfx/assets.js';
+import { addAmbient, addFire, emitter, own } from './world.js?v=43';
+import { Batch, block, trs } from './build.js?v=42';
+import { makeGoblin, makeHuman } from './actors.js?v=43';
 
 const CRATER_X = 15;
 const CRATER_Z = 112;
-const ASH = 0x706b6a;
+const ASH = 0x8b8987;
 const SUNSET = 0xff7133;
 
 function relief(x, z) {
-    const gust = fbm2(x * .13 + 7, z * .13, 4);
+    const ash = .13 * fbm2(x * .61, z * .52, 3) + .5 * fbm2(x * .13 + 7, z * .13, 4);
     const dx = x - CRATER_X;
-    const dz = (z - CRATER_Z) * 1.11;
+    const dz = (z - CRATER_Z) * 1.14;
     const angle = Math.atan2(dz, dx);
-    const distance = Math.hypot(dx, dz) * (1 + .13 * Math.sin(angle * 5) + .10 * Math.cos(angle * 3));
-    // Cratera rebaixada no interior de um cone assimétrico de escória.
-    const cone = 51 * Math.pow(Math.max(0, 1 - distance / 67), 1.34);
-    const bowl = 22 * (1 - smoothstep(0, 12, distance));
-    const spur = smoothstep(30, 49, z) * (4 + 6 * gust) * Math.sin(x * .15 + z * .08);
-    const shelf = smoothstep(22, 57, Math.abs(x)) * (7 + 27 * fbm2(x * .057, z * .046, 4));
-    return .034 * (z + 10) + .39 * gust + cone - bowl + spur + shelf;
+    const distance = Math.hypot(dx, dz);
+    const edge = 68 + 8 * Math.sin(angle * 3 + .2) + 6 * Math.sin(angle * 5 - .63) + 2 * Math.sin(angle * 11);
+    const uplift = 33 * Math.pow(Math.max(0, 1 - distance / edge), 1.26);
+    const caldera = 15 * (1 - smoothstep(2, 13, distance + 2 * Math.sin(angle * 6)));
+    // Ravinas radiais e estratos rompidos pela erosão das encostas.
+    const slope = smoothstep(9, 21, distance) * (1 - smoothstep(43, 69, distance));
+    const ravines = slope * (4.4 * Math.abs(Math.sin(angle * 12 + distance * .05))
+        - 13 * Math.pow(.5 + .5 * Math.sin(angle * 7 + distance * .025), 8));
+    const terraces = slope * (2.9 * fbm2(x * .37, z * .22, 4) + 5.8 * fbm2(x * .054, z * .066, 5));
+    const west = smoothstep(23, 51, -x + 4 * Math.sin(z * .052)) * (6 + 17 * fbm2(x * .067 + 12, z * .057, 4));
+    const east = smoothstep(25, 52, x + 2.9 * Math.sin(z * .038)) * (4.2 + 13 * fbm2(x * .06 - 4, z * .051 + 2, 4));
+    const south = smoothstep(22, 69, -z) * (7.8 + 13 * fbm2(x * .040 - 2, z * .061, 4)
+        + 4.4 * fbm2(x * .14 + .29*z, z * .072, 4));
+    return .027 * (Math.max(z, -24) + 10) + ash + uplift - caldera + ravines + terraces + west + east + south;
 }
 
 function terrain(world) {
     const field = createTerrain({
-        tier: world.tier, size: [211, 210], center: [0, 68],
-        segments: world.low ? 122 : 192, chunks: 2, heightFn: relief,
+        tier: world.tier, size: [244, 316], center: [0, 19],
+        segments: world.low ? 136 : 216, chunks: 2, heightFn: relief,
         layers: [
             { set: 'aerial_rocks_02', tint: ASH, scale: 2.2 },
-            { set: 'dirt_floor', tint: 0xa39f9d, scale: 3.8 },
-            { set: 'cliff_side', tint: 0x716967, scale: 5.1 },
+            { set: 'dirt_floor', tint: 0xa5a09d, scale: 3.8 },
+            { set: 'cliff_side', tint: 0x8d8580, scale: 5.1 },
             { set: 'slate_floor_02', tint: 0x857775, scale: 3.9 }
         ],
         splatFn(x, z, height, slope, w) {
@@ -39,7 +48,7 @@ function terrain(world) {
             w[0] = (1 - smoothstep(.1, .47, slope)) * smoothstep(-.3, .51, fractured);
             w[1] = smoothstep(.05, .58, slope);
             w[2] = .34 * smoothstep(.2, .52, fbm2(x * .12, z * .12, 3));
-            w[3] = .13 * (1 - smoothstep(-.2, .65, fractured));
+            w[3] = .032 * (1 - smoothstep(-.2, .65, fractured));
             return w;
         }
     });
@@ -128,10 +137,12 @@ function banners(world, batch) {
         const p = flag.attributes.position;
         const base = p.array.slice();
         // A bainha no mastro fica presa. A extremidade rasgada carrega a onda.
-        const material = new THREE.MeshStandardMaterial({
-            color: tint, roughness: .94, side: THREE.DoubleSide,
+        const material = pbrMaterial('fabric_pattern_07', {
+            color: tint, roughness: .95, side: THREE.DoubleSide, repeat: [3.4, 2.1], normalScale: .62,
             alphaMap: standardTexture(), alphaTest: .5
         });
+        // O recorte usa o UV da bandeira inteira, independente das tramas.
+        material.alphaMap.repeat.set(1, 1);
         world.disposers.push(() => material.dispose());
         const mesh = own(new THREE.Mesh(flag, material));
         mesh.position.set(x + .93, y + 3.71, z);
@@ -174,109 +185,318 @@ function standardTexture() {
     return alphaMap;
 }
 
-function debris(world, random) {
-    const batch = new Batch();
-    const stones = world.low ? 115 : 230;
-    for (let i = 0; i < stones; i++) {
-        const x = (i % 2 ? 1 : -1) * (3 + random() * 40);
-        const z = -21 + random() * 72;
-        const s = (.08 + random() ** 2 * 1.4) * (Math.abs(x) > 13 ? 2.3 : 1);
-        if (Math.abs(x) < 5 && s > .35) continue;
-        const y = world.heightAt(x, z);
-        batch.add('rockDark', new THREE.DodecahedronGeometry(1, s > .5 ? 1 : 0),
-            trs(x, y + .12 * s, z, random() * 6, [s, s * (.5 + .5 * random()), s * 1.17], random()),
-            i % 4 ? 0xbdb2a9 : 0x807776, Math.max(.25, s * .8));
-        if (s > .82 && Math.abs(x) < 11.8) world.addCollider(x, z, .69 * s, { top: .86 * s });
-    }
-    for (const [x, z] of [[-5.9, -6.7], [7.6, 1.8], [-6.4, 10.5], [6.2, 22.5], [-16, 19], [16.5, 34], [-18, 40]]) {
-        const y = world.heightAt(x, z);
-        for (let j = 0; j < 4; j++) {
-            batch.add('woodOld', block(1 + random() * 1.5, .11, .10), trs(x, y + .12, z, j * 1.8, 1, .16, .12));
-        }
-        addFire(world, x, y + .18, z, { size: 1.16 + .6 * random(), intensity: 40, distance: 18 });
-    }
-    for (let i = 0; i < 41; i++) {
-        const z = -10 + 37 * random();
-        const x = (i % 2 ? 1 : -1) * (4.3 + 9.1 * random());
-        const y = world.heightAt(x, z);
-        if (i % 4 === 0) {
-            // Escudos abandonados, com rebordo de ferro e botão central.
-            const tilt = .94 + .5 * random();
-            const shield = new THREE.CylinderGeometry(.37, .41, .058, 10);
-            batch.add('iron', shield, trs(x, y + .13, z, i, [1.04, 1, 1.31], tilt));
-            batch.add('woodDark', new THREE.CylinderGeometry(.348, .34, .065, 10), trs(x, y + .15, z, i, [1.02, 1, 1.32], tilt));
-            batch.add('iron', new THREE.SphereGeometry(.078, 8, 6), trs(x, y + .19, z + .05, i));
-        } else {
-            batch.add('woodOld', new THREE.CylinderGeometry(.013, .016, .67, 5), trs(x, y + .21, z, i, 1, .60 + random() * .6));
-        }
-    }
-    banners(world, batch);
-    world.group.add(own(batch.build({ name: 'estilhaços e estandartes' })));
+function addScans(world, model, placements, options) {
+    world.pending.push(scatterModel({ model, placements, terrain: world.terrain, tier: world.tier, ...options }).then(group => {
+        if (!group) return;
+        const materials = new Map();
+        group.traverse(mesh => {
+            if (!mesh.isInstancedMesh) return;
+            if (world.disposed) { mesh.dispose(); return; }
+            if (!materials.has(mesh.material)) {
+                const surface = mesh.material.clone();
+                surface.color.set(options.tint);
+                surface.roughness = Math.max(.79, surface.roughness);
+                materials.set(mesh.material, surface);
+                world.disposers.push(() => surface.dispose());
+            }
+            mesh.material = materials.get(mesh.material);
+            world.disposers.push(() => mesh.dispose());
+        });
+        if (!world.disposed) world.group.add(group);
+    }));
 }
 
-/** Tropas em três instâncias por figura, sem esqueleto ou sombra dinâmica. */
+function debris(world, random) {
+    const batch = new Batch();
+    const positions = { lunar: [], shale: [], faces: [] };
+    const stones = world.low ? 130 : 220;
+    for (let i = 0; i < stones; i++) {
+        const x = (i % 2 ? 1 : -1) * (3.6 + random() * 37);
+        const z = -23 + random() * 82;
+        const s = .07 + random() ** 2.1 * (Math.abs(x) > 13 ? 1.45 : .65);
+        if (Math.abs(x) < 5.6 && s > .30) continue;
+        positions[i % 3 === 0 ? 'lunar' : 'shale'].push({ x, z, s, ry: random() * Math.PI * 2 });
+        if (s > .62 && Math.abs(x) < 11.8) world.addCollider(x, z, .72 * s, { top: .77 * s });
+    }
+    // Grandes placas expostas em degraus dos dois lados da linha de combate.
+    for (const [x, z, height, yaw] of [
+        [-11.7,-6.8,1.9,.52], [11.8,1.3,2.3,2.7], [-13.7,11.4,2.5,.8], [15.1,17.5,2.7,2.17],
+        [-18.6,24.7,2.7,.4], [19.8,31.8,4.6,1.9], [-21.1,39.7,4.1,.8],
+        [26.2,46.5,7.0,2.5], [-25.2,65.1,8.4,.6], [38.6,73.6,9.3,2.9], [-34.8,78.4,10.7,.66],
+        [-16.3,-23.8,4.1,2.44], [13.9,-31.2,4.4,.52], [-24.7,-47.2,5.7,.7],
+        [30.7,-60.3,7.8,3.3], [-29.5,-69.6,8.1,1.36], [7.6,-72,6.2,2.16]
+    ]) {
+        positions.faces.push({ x, z, s: height, ry: yaw });
+        if (Math.abs(x) <= 12.2 && z >= world.bounds.minZ) world.addCollider(x, z, .72 * height, { top: .91 * height });
+    }
+    addScans(world, 'moon_rock_01', positions.lunar, {
+        height: 1.1, maxTriangles: world.low ? 650 : 1680, lodDistance: 23, range: 107, sink: .16, tint: 0x8c8280, shadow: false
+    });
+    addScans(world, 'rock_09', positions.shale, {
+        height: .91, maxTriangles: world.low ? 660 : 1560, lodDistance: 23, range: 103, sink: .20, tint: 0x777575, shadow: false
+    });
+    addScans(world, 'rock_face_01', positions.faces, {
+        height: 1, maxTriangles: world.low ? 2650 : 5750, lodDistance: 107, range: 155, sink: .20, tint: 0x847571
+    });
+    const wreckage = [];
+    for (const [x, z, size] of [[-7.9,-8,.83], [8.5,2,1.08], [-8.7,10.5,.82], [8.3,22.5,1.1], [-17,23,1.5], [16.8,34,1.14], [-18,40,1.6]]) {
+        const y = world.heightAt(x, z);
+        for (let j = 0; j < 6; j++) {
+            const a = j * 1.85;
+            const px = x + .35 * size * Math.sin(a);
+            const pz = z + .38 * size * Math.cos(a);
+            batch.add('woodOld', block(size * (.9 + random()), .09, .14, .019),
+                trs(px, y + .10 + .047 * j, pz, a, 1, .13 * Math.sin(j), .10 * j), j % 3 ? 0x5f4c3f : 0xa78066, .6);
+        }
+        addFire(world, x, y + .15, z, { size, intensity: 23 * size, distance: 12 + size * 3.5, light: true });
+    }
+    for (let i = 0; i < 52; i++) {
+        const z = -11 + 42 * random();
+        const x = (i % 2 ? 1 : -1) * (4.5 + 9.6 * random());
+        const y = world.heightAt(x, z);
+        if (i % 8 === 0) {
+            wreckage.push({ x, y: y - .03, z, ry: i + random(), s: .92 + random() * .22, sy: .13 });
+        } else {
+            batch.add('woodOld', new THREE.CylinderGeometry(.0135, .0186, .6 + random() * .37, 7),
+                trs(x, y + .13, z, i, 1, .80 + random() * .54), 0x6c5140, .48);
+        }
+    }
+    world.pending.push(instanceModel('kite_shield', wreckage, { fit: .84, castShadow: false }).then(group => {
+        if (!group) return;
+        if (!world.disposed) world.group.add(group);
+        group.traverse(mesh => {
+            if (!mesh.isInstancedMesh) return;
+            if (world.disposed) mesh.dispose();
+            else world.disposers.push(() => mesh.dispose());
+        });
+    }));
+    banners(world, batch);
+    world.group.add(own(batch.build({ name: 'restos da linha de frente' })));
+}
+
+/**
+ * Planos de detalhe montados numa textura de recortes: cada quadro é uma
+ * pose renderizada pelo mesmo rig dos combatentes. A distância permite
+ * preservar a silhueta da armadura sem desenhar dezenas de rigs completos.
+ */
 function army(world, random) {
-    const troops = [];
-    const n = world.low ? 64 : world.tier === 'medium' ? 100 : 144;
+    const n = world.low ? 65 : world.tier === 'medium' ? 104 : 155;
+    const atlasSize = 768;
+    const columns = 12, rows = 2;
+    const frameHeight = atlasSize / (rows * 2);
+    const frameWidth = atlasSize / columns;
+    const sentry = [makeHuman(0, 0), makeGoblin(3, 0, true)];
+    const stage = world.stage;
+    const renderer = stage.renderer;
+    const atlas = new THREE.WebGLRenderTarget(atlasSize, frameHeight * rows, {
+        minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter
+    });
+    world.disposers.push(() => atlas.dispose());
+
+    const base = new THREE.PlaneGeometry(1.30, 2.62);
+    const geometry = new THREE.InstancedBufferGeometry().copy(base);
+    base.dispose();
+    const bases = new Float32Array(n * 3), traits = new Float32Array(n * 4);
+    const place = new THREE.Vector3();
     for (let i = 0; i < n; i++) {
         const side = i % 2 ? 1 : -1;
-        const invader = i % 4 >= 2;
-        troops.push({
-            side, invader, x: side * (13.8 + random() * 18.5), z: 5 + random() * 56 + Number(invader) * 6,
-            phase: random() * Math.PI * 2, scale: .80 + random() * .35
-        });
+        const invader = Number(i % 4 >= 2);
+        const x = side * (13.8 + random() * 19);
+        const z = 7 + random() * 54 + invader * 6;
+        place.set(x, world.heightAt(x, z), z);
+        place.toArray(bases, i * 3);
+        traits.set([invader, random(), .81 + random() * .32, invader ? .46 : -.50], i * 4);
     }
-    const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .86, vertexColors: true });
-    const batch = new Batch();
-    batch.add(material, new THREE.CylinderGeometry(.28, .18, .69, 6), trs(0, 1.23, 0), 0x32333a);
-    batch.add(material, new THREE.IcosahedronGeometry(.171, 0), trs(0, 1.72, 0, .4, [1.08, 1.28, .96]), 0x65656a);
-    batch.add(material, new THREE.CylinderGeometry(.24, .24, .08, 7), trs(-.33, 1.14, .16, -.18, [1, 1, 1.27], 1.52), 0x596068);
-    batch.add(material, new THREE.CylinderGeometry(.07, .085, .45, 5), trs(-.27, 1.23, .02, 0, 1, -.39), 0x45434a);
-    const rig = batch.build({ castShadow: false }).children[0].geometry;
-    const limb = new Batch();
-    limb.add(material, new THREE.CylinderGeometry(.092, .069, .78, 6), trs(0, -.37, 0), 0x353230);
-    limb.add(material, block(.16, .15, .22), trs(0, -.70, .05), 0x292725);
-    const boot = limb.build({ castShadow: false }).children[0].geometry;
-    const weapon = new Batch();
-    weapon.add(material, new THREE.CylinderGeometry(.081, .069, .56, 6), trs(0, -.21, 0, 0, 1, -.24), 0x474248);
-    weapon.add(material, block(.053, 1.11, .035), trs(.07, .17, .24, 0, 1, .86, -.2), 0x939294);
-    const blade = weapon.build({ castShadow: false }).children[0].geometry;
-    const torsos = own(new THREE.InstancedMesh(rig, material, n));
-    const legs = own(new THREE.InstancedMesh(boot, material, n * 2));
-    const swords = own(new THREE.InstancedMesh(blade, material, n));
-    for (const mesh of [torsos, legs, swords]) {
-        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-        mesh.frustumCulled = false;
-        world.group.add(mesh);
-    }
-    world.disposers.push(() => {
-        material.dispose();
-        torsos.dispose();
-        legs.dispose();
-        swords.dispose();
+    geometry.setAttribute('soldierOrigin', new THREE.InstancedBufferAttribute(bases, 3));
+    geometry.setAttribute('soldier', new THREE.InstancedBufferAttribute(traits, 4));
+    geometry.instanceCount = n;
+    const material = new THREE.ShaderMaterial({
+        uniforms: { uAtlas: { value: atlas.texture }, uTime: { value: 0 } },
+        vertexShader: `
+            uniform float uTime;
+            attribute vec3 soldierOrigin;
+            attribute vec4 soldier;
+            varying vec2 vUv;
+            varying vec2 vPose;
+            void main() {
+                vec3 c = soldierOrigin;
+                float f = uTime * .58 + soldier.y * 6.283185;
+                c.x += .55 * sin(f);
+                c.z += .72 * cos(f);
+                vec3 axis = normalize(vec3(cameraPosition.x - c.x, 0.0, cameraPosition.z - c.z));
+                vec3 right = vec3(axis.z, 0.0, -axis.x);
+                vec3 p = c + right * position.x * soldier.z + vec3(0.0, (position.y + 1.31) * soldier.z, 0.0);
+                float angle = atan(axis.x, axis.z) + soldier.w + soldier.x * 3.1415927;
+                float view = mod(floor(angle * .63661977 + .5) + 4.0, 4.0);
+                float motion = floor(fract(uTime * 1.45 + soldier.y) * 3.0);
+                vUv = uv;
+                vPose = vec2(view * 3.0 + motion, soldier.x);
+                gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+            }
+        `,
+        fragmentShader: `
+            uniform sampler2D uAtlas;
+            varying vec2 vUv;
+            varying vec2 vPose;
+            void main() {
+                vec2 uv = (vPose + mix(vec2(.012), vec2(.988), vUv)) / vec2(12.0, 2.0);
+                vec4 soldier = texture2D(uAtlas, uv);
+                if (soldier.a < .48) discard;
+                gl_FragColor = vec4(soldier.rgb * vec3(.39,.37,.39), 1.0);
+            }
+        `
     });
-    const matrix = new THREE.Matrix4();
-    const bodyTint = new THREE.Color();
-    troops.forEach(({invader}, i) => torsos.setColorAt(i, bodyTint.set(invader ? 0xc18c7d : 0xcbdef2)));
-    world.updateFns.push(t => {
-        for (const [i, troop] of troops.entries()) {
-            const stride = t * (troop.invader ? 4.1 : 4.8) + troop.phase;
-            const shift = .78 * Math.sin(stride * .37) + .35 * Math.sin(stride * .68);
-            const x = troop.x + troop.side * shift;
-            const z = troop.z + 1.15 * Math.cos(stride * .5) * (troop.invader ? -1 : 1);
-            const y = world.heightAt(x, z);
-            const yaw = (troop.invader ? Math.PI : 0) + .42 * Math.cos(stride * .37) + troop.side * .32;
-            const root = trs(x, y + .052 * Math.cos(stride * 2), z, yaw, troop.scale, .12);
-            torsos.setMatrixAt(i, root);
-            matrix.multiplyMatrices(root, trs(-.119, .83, 0, 0, 1, .57 * Math.sin(stride)));
-            legs.setMatrixAt(2 * i, matrix);
-            matrix.multiplyMatrices(root, trs(.119, .83, 0, 0, 1, -.57 * Math.sin(stride)));
-            legs.setMatrixAt(2 * i + 1, matrix);
-            matrix.multiplyMatrices(root, trs(.29, 1.47, 0, 0, 1, -.48 + .73 * Math.sin(stride * .62)));
-            swords.setMatrixAt(i, matrix);
+    const crowd = own(new THREE.Mesh(geometry, material));
+    crowd.frustumCulled = false;
+    crowd.visible = false;
+    world.group.add(crowd);
+    world.disposers.push(() => material.dispose());
+    world.updateFns.push(t => { material.uniforms.uTime.value = t; });
+
+    const equips = sentry.map((actor, i) => actor.equip({ handR: i ? 'axe' : 'sword', ...(!i ? { handL: 'shield' } : {}) }));
+    world.pending.push(Promise.allSettled(equips).then(() => {
+        if (world.disposed) return;
+        const scene = new THREE.Scene();
+        const ortho = new THREE.OrthographicCamera(-.65,.65,1.31,-1.31,.1,8);
+        ortho.position.set(0,1.36,3.4);
+        ortho.lookAt(0,1.31,0);
+        const sky = new THREE.HemisphereLight(0xe1dce3, 0x34241e, 2.10);
+        const light = new THREE.DirectionalLight(0xffc1a1, 2.3);
+        light.position.set(2,3,4);
+        scene.add(sky, light);
+        const target = renderer.getRenderTarget();
+        const viewport = renderer.getViewport(new THREE.Vector4());
+        const scissor = renderer.getScissor(new THREE.Vector4());
+        const checkScissor = renderer.getScissorTest();
+        const alpha = renderer.getClearAlpha();
+        const clear = renderer.getClearColor(new THREE.Color());
+        const previousClear = renderer.autoClear;
+        try {
+            renderer.setRenderTarget(atlas);
+            renderer.setScissorTest(false);
+            renderer.setClearColor(0x000000, 0);
+            renderer.clear();
+            renderer.autoClear = false;
+            for (const [row, actor] of sentry.entries()) {
+                scene.add(actor.object);
+                for (let direction = 0; direction < 4; direction++) {
+                    actor.object.rotation.y = -direction * Math.PI / 2;
+                    for (let i = 0; i < 3; i++) {
+                        actor.update(.16, {
+                            mode: 'attack', speed: 0, phase: [.11,.42,.64][i], duration: .80, blend: 0
+                        });
+                        const left = (direction * 3 + i) * frameWidth;
+                        atlas.viewport.set(left,row * frameHeight,frameWidth,frameHeight);
+                        atlas.scissor.copy(atlas.viewport);
+                        atlas.scissorTest = true;
+                        renderer.setRenderTarget(atlas);
+                        renderer.render(scene, ortho);
+                    }
+                }
+                actor.object.removeFromParent();
+            }
+            crowd.visible = true;
+        } finally {
+            renderer.setRenderTarget(target);
+            renderer.setViewport(viewport);
+            renderer.setScissor(scissor);
+            renderer.setScissorTest(checkScissor);
+            renderer.setClearColor(clear, alpha);
+            renderer.autoClear = previousClear;
         }
-        for (const mesh of [torsos, legs, swords]) mesh.instanceMatrix.needsUpdate = true;
+    }).finally(() => sentry.forEach(actor => actor.dispose())));
+}
+
+/**
+ * Fumaça turbulenta em camadas ao longo da linha de fogo. A
+ * densidade mistura quatro escalas de ruído, e a luz se espalha no contorno.
+ */
+function smokeVolumes(world, columns) {
+    const random = seeded(6134);
+    const origins = [], traits = [], counts = [];
+    for (const { x, z, scale, count, lift } of columns) {
+        for (let i = 0; i < count; i++) {
+            origins.push(x + (random() - .5) * scale, world.heightAt(x,z) + .4 * scale,
+                z + (random() - .5) * scale);
+            traits.push(random(), random(), .87 + random() * .28, .73 + random() * .54);
+            counts.push(scale, lift);
+        }
+    }
+    const plane = new THREE.PlaneGeometry(1, 1);
+    const geo = new THREE.InstancedBufferGeometry().copy(plane);
+    plane.dispose();
+    geo.setAttribute('aOrigin', new THREE.InstancedBufferAttribute(new Float32Array(origins), 3));
+    geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(new Float32Array(traits), 4));
+    geo.setAttribute('aColumn', new THREE.InstancedBufferAttribute(new Float32Array(counts), 2));
+    geo.instanceCount = origins.length / 3;
+    const material = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false,
+        uniforms: { uTime: { value: 0 } },
+        vertexShader: `
+            uniform float uTime;
+            attribute vec3 aOrigin;
+            attribute vec4 aSeed;
+            attribute vec2 aColumn;
+            varying vec2 vP;
+            varying vec4 vTraits;
+            void main() {
+                float life = (7.7 + aSeed.y * 4.5) * aColumn.y;
+                float age = fract(uTime / life + aSeed.x);
+                float tau = age * life;
+                vec3 p = aOrigin + vec3(-1.04, .84 * aColumn.y, .24) * tau;
+                p.x += sin(tau * 1.49 + aSeed.y * 36.0) * age * .78;
+                p.z += cos(tau * .77 + aSeed.x * 27.0) * age * .64;
+                p.y += sin(tau * 1.18 + aSeed.x * 42.0) * .44 * age;
+                vec4 mv = viewMatrix * vec4(p, 1.0);
+                float size = (.47 + 4.25 * pow(age, .68)) * aColumn.x * aSeed.z;
+                float a = aSeed.y * 6.283185 - .67 * age;
+                vec2 q = mat2(cos(a), -sin(a), sin(a), cos(a)) * position.xy;
+                mv.xy += q * size;
+                gl_Position = projectionMatrix * mv;
+                vP = q * 2.0;
+                vTraits = vec4(age, aSeed.y, smoothstep(2.2,6.3,-mv.z), aSeed.w);
+            }
+        `,
+        fragmentShader: `
+            varying vec2 vP;
+            varying vec4 vTraits;
+            float hash(vec2 p) {
+                vec3 q = fract(vec3(p.xyx) * .1031);
+                q += dot(q, q.yzx + 33.33);
+                return fract((q.x + q.y) * q.z);
+            }
+            float noise(vec2 p) {
+                vec2 i = floor(p), f = fract(p);
+                f = f*f*(3.0 - 2.0*f);
+                return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),
+                    mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);
+            }
+            float detail(vec2 p) {
+                return .52*noise(p)+.25*noise(p*2.09)+.14*noise(p*4.13)+.09*noise(p*8.87);
+            }
+            void main() {
+                float age = vTraits.x;
+                vec2 p = vP*.98 + vec2(.08*age,-.14*age);
+                float r = length(p);
+                vec2 uv = p*2.9+vec2(vTraits.y * 51.0, -age*.94);
+                float shape = detail(uv + vec2(noise(uv*.94 + 8.0)-.5, noise(uv*.89-7.0)-.5));
+                float shift = detail(uv + vec2(.18,-.12));
+                float density = smoothstep(.21,.55,shape) * (1.0-smoothstep(.21,1.07,r + (1.0-shape)*.27));
+                float a = .66*density*smoothstep(.015,.19,age)*pow(1.0-age,.97)*vTraits.z*vTraits.w;
+                if (a < .006) discard;
+                vec3 cool = vec3(.025,.025,.033);
+                vec3 rim = vec3(.34,.183,.121);
+                float scatter = clamp(.15+(shape-shift)*3.7 + .42*max(0.0,p.x)*density,0.0,1.0);
+                gl_FragColor = vec4(mix(cool,rim,scatter)*(.68+.32*density), a);
+            }
+        `
     });
+    const mesh = own(new THREE.Mesh(geo, material));
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 12;
+    world.group.add(mesh);
+    world.disposers.push(() => material.dispose());
+    world.updateFns.push(t => { material.uniforms.uTime.value = t; });
 }
 
 function smoke(world) {
@@ -290,24 +510,16 @@ function smoke(world) {
         velocity: new THREE.Vector3(-2.4, 1.1, .75), velocitySpread: new THREE.Vector3(.4, .5, .5),
         turbulence: .7, size: [.071, .039], color: 0xff8835, opacity: .9, additive: true, stretch: .58
     }, { y: 1.1 });
-    const sources = [
-        [CRATER_X - 1, CRATER_Z - 3, 38, 35, 19, .41, 0x24212a],
-        [-19, 20, 0, 17, 11, .30, 0x29242d],
-        [23, 36, 0, 18, 15, .31, 0x3a292a],
-        [-25, 49, 0, 15, 13, .25, 0x2e292e]
-    ];
-    for (const [x, z, elevation, n, size, opacity, color] of sources) {
-        const y = elevation || world.heightAt(x, z);
-        const p = emitter(world, {
-            origin: new THREE.Vector3(x, y + 1, z), count: world.low ? Math.ceil(n / 2) : n,
-            life: 9.5, size: [size * .26, size], spread: new THREE.Vector3(1.8, 1, 1.4),
-            velocity: new THREE.Vector3(-1.55, elevation ? 4.0 : 1.18, .66),
-            velocitySpread: new THREE.Vector3(.8, .66, .8), turbulence: 1.43, color, opacity
-        });
-        world.updateFns.push(t => p.update(t));
-    }
+    const count = world.low ? 8 : 14;
+    smokeVolumes(world, [
+        { x: -13.2, z: 10.2, scale: 1.8, count, lift: .84 },
+        { x: 20.3, z: 24.8, scale: 2.2, count, lift: 1.10 },
+        { x: -20.7, z: 32, scale: 3.4, count, lift: 1.08 },
+        { x: 23.3, z: 52.3, scale: 4.2, count, lift: 1.26 },
+        { x: -30, z: 49.1, scale: 5.2, count, lift: .98 }
+    ]);
     const plume = emitter(world, {
-        origin: new THREE.Vector3(CRATER_X - 1, 40, CRATER_Z - 4), count: world.low ? 17 : 32, life: 4.5,
+        origin: new THREE.Vector3(CRATER_X - 1, world.heightAt(CRATER_X - 1, CRATER_Z - 4) + 7, CRATER_Z - 4), count: world.low ? 17 : 32, life: 4.5,
         spread: new THREE.Vector3(1.4, 2, 1.25), velocity: new THREE.Vector3(-.7,7.4,-.5),
         velocitySpread: new THREE.Vector3(2.8,2,2.1), accel: new THREE.Vector3(0,-3.4,0),
         turbulence: .75, size: [.38, .18], color: SUNSET, opacity: .93, additive: true
@@ -317,7 +529,7 @@ function smoke(world) {
 
 function volleys(world) {
     const material = new THREE.MeshBasicMaterial({ color: 0xffb468 });
-    const geo = new THREE.ConeGeometry(.033, 1.38, 5);
+    const geo = new THREE.CylinderGeometry(.010,.016,.79,7);
     const n = world.low ? 10 : 18;
     const arrows = own(new THREE.InstancedMesh(geo, material, n));
     arrows.frustumCulled = false;
@@ -343,18 +555,80 @@ function volleys(world) {
     });
 }
 
+/** Matte atmosférico distante. A malha física abaixo ainda recebe luz e sombras. */
+function skyline(world) {
+    const material = new THREE.ShaderMaterial({
+        name: 'horizonte de Mordor', side: THREE.BackSide, transparent: true,
+        depthWrite: false, depthFunc: THREE.LessEqualDepth,
+        uniforms: { uPlate: { value: null }, uTime: { value: 0 } },
+        vertexShader: `
+            varying vec3 vDir;
+            void main() {
+                vDir = position;
+                vec4 p = projectionMatrix * viewMatrix * vec4(cameraPosition + position * 110.0, 1.0);
+                gl_Position = p.xyww;
+            }
+        `,
+        fragmentShader: `
+            uniform sampler2D uPlate;
+            uniform float uTime;
+            varying vec3 vDir;
+            void main() {
+                vec3 d = normalize(vDir);
+                float azimuth = atan(d.x, d.z);
+                float elevation = asin(d.y);
+                float u = .50 + azimuth * .56;
+                float v = .185 + elevation * .97;
+                float horizontal = smoothstep(.008,.135,u) * (1.0 - smoothstep(.865,.992,u));
+                float vertical = smoothstep(-.014,.13,v) * (1.0 - smoothstep(.89,1.05,v));
+                float drift = .008 * sin(uTime * .035 + v * 3.2) * smoothstep(.27,.76,v);
+                vec3 north = texture2D(uPlate, vec2(u + drift, v)).rgb;
+                // Recorte das nuvens altas nas direções sem a cratera. A
+                // névoa de cinzas fecha o horizonte até atrás da arena.
+                vec2 cloudUV = vec2(.5 + .40 * cos(azimuth + .59) + drift,
+                    clamp(.67 + elevation * .46, .58, .994));
+                vec3 overcast = texture2D(uPlate, cloudUV).rgb * vec3(.61,.66,.79);
+                float low = 1.0 - smoothstep(-.23,.25,elevation);
+                vec3 distant = mix(overcast, vec3(.087,.054,.049), low);
+                vec3 col = mix(distant, north * vec3(.66,.68,.76), horizontal * vertical);
+                gl_FragColor = vec4(col,1.0);
+            }
+        `
+    });
+    const mesh = own(new THREE.Mesh(new THREE.IcosahedronGeometry(1, 4), material));
+    mesh.frustumCulled = false;
+    // Depois do céu do palco e antes dos demais transparentes da cena.
+    mesh.renderOrder = -16;
+    mesh.visible = false;
+    world.group.add(mesh);
+    world.disposers.push(() => {
+        material.uniforms.uPlate.value?.dispose();
+        material.dispose();
+    });
+    world.updateFns.push(t => { material.uniforms.uTime.value = t; });
+    world.pending.push(new THREE.TextureLoader()
+        .loadAsync(new URL('../assets/mordor-sky.webp', import.meta.url).href).then(texture => {
+            if (world.disposed) { texture.dispose(); return; }
+            texture.colorSpace = THREE.SRGBColorSpace;
+            texture.anisotropy = 2;
+            material.uniforms.uPlate.value = texture;
+            mesh.visible = true;
+        }));
+}
+
 export function buildBattleScene(world) {
     const random = seeded(2841);
     terrain(world);
+    skyline(world);
     lava(world);
     debris(world, random);
     army(world, random);
     smoke(world);
     volleys(world);
     // Contraluz vulcânica nas armaduras e recorte frio sobre as cinzas.
-    const rim = new THREE.DirectionalLight(SUNSET, 1.08);
+    const rim = new THREE.DirectionalLight(0xff723c, 1.19);
     rim.position.set(6, 11, 25);
-    const fill = new THREE.DirectionalLight(0xc7d4ec, .37);
+    const fill = new THREE.DirectionalLight(0xc0d1f6, .88);
     fill.position.set(-8, 12, -10);
     world.group.add(rim, fill);
 }

@@ -22,7 +22,7 @@
 
 import * as THREE from 'three';
 import { freeReach } from '../../shared/camera-collision.js';
-import { CAMERA } from './config.js?v=42';
+import { CAMERA } from './config.js?v=43';
 import { clamp, damp } from '../../shared/gfx/core.js';
 
 const TAU = Math.PI * 2;
@@ -47,7 +47,7 @@ export class CameraRig {
 
     /** Encaixa pivô e distância (início de capítulo, respawn). */
     snap(player) {
-        this.pivot.set(player.x, player.y + CAMERA.pivotY, player.z);
+        this.pivot.set(player.x, player.y + (player.cameraHeight ?? CAMERA.pivotY), player.z);
         this.free = player.camDist;
         this.extra = 0;
     }
@@ -107,7 +107,7 @@ export class CameraRig {
         const tx = player.x;
         // Reserve espaço para o martelo acima do orc em telas baixas.
         const lift = world.duel?.active ? clamp(this.camera.aspect * .45, .25, .8) : 0;
-        const ty = player.y + CAMERA.pivotY + lift;
+        const ty = player.y + (player.cameraHeight ?? CAMERA.pivotY) + (world.pilotCameraLift || 0) + lift;
         const tz = player.z;
         if (Math.abs(tx - p.x) + Math.abs(ty - p.y) + Math.abs(tz - p.z) > 4) p.set(tx, ty, tz);
         else {
@@ -120,7 +120,7 @@ export class CameraRig {
         const combat = player.inCombat || world.duel?.active;
         const extra = combat ? 1.2 : player.sprinting ? .7 : 0;
         this.extra = damp(this.extra || 0, extra, 4, dt);
-        const distance = world.pilot ? 6.7 : player.camDist + this.extra;
+        const distance = world.pilot ? world.pilotDistance ?? 6.7 : player.camDist + this.extra;
         const free = this.freeDistance(player, world, distance + pullback * 2.8);
         // encolhe na hora (nunca atravessa parede); volta devagar
         this.free = free < this.free ? free : Math.min(free, this.free + CAMERA.regrow * dt);

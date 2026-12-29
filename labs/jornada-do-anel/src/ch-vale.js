@@ -9,11 +9,11 @@
 import * as THREE from 'three';
 import { fbm2, ridged2, smoothstep, lerp } from '../../shared/gfx/core.js';
 import { createCourse, carveBasin, createTerrain, createGrass, createForest, createWater, createPath, scatter, scatterModel } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, own, makeRing, makePage, lightShaft, addAmbient, emitter } from './world.js?v=42';
+import { ChapterWorld, own, makeRing, makePage, lightShaft, addAmbient, emitter } from './world.js?v=43';
 import { Batch, trs, block, turned, column, arch, stoneBridge, addStoneSeat, TAU } from './build.js?v=41';
-import { makeElf, makeDwarf, makeGardener, makeHuman, makeVillager, makeWizard, Extra } from './actors.js?v=42';
-import { makeBow, makeLegolas } from './archery.js?v=42';
-import { makeStaff } from './ch-shire.js?v=42';
+import { makeElf, makeDwarf, makeGardener, makeHuman, makeVillager, makeWizard, Extra } from './actors.js?v=43';
+import { makeBow, makeLegolas } from './archery.js?v=43';
+import { makeStaff } from './ch-shire.js?v=43';
 
 /** Queda livre a partir da borda. u é a fração do tempo de queda:
  * avanço horizontal = alcance · u, desnível = altura · u². Assim os veios

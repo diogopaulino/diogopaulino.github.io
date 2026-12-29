@@ -1,7 +1,7 @@
 /**
  * Teclado, mouse (pointer lock), toque e atalhos de HUD.
  *
- * Mapa:  WASD/setas andar · Shift correr · Espaço pular · E/F usar e falar
+ * Mapa:  WASD/setas andar · Shift correr · Espaço pular · E usar e falar · F defender
  *        clique/J atacar · K golpe forte · Q/botão direito esquivar · P/Esc pausa · M som · C distância da câmera
  *
  * Pulo: `jumpPressed` é a borda de descida (consumida pelo Player com buffer
@@ -29,7 +29,7 @@ const MOVE = {
     KeyK: 'heavy',
     KeyQ: 'dodge',
     KeyE: 'interact',
-    KeyF: 'interact'
+    KeyF: 'guard'
 };
 
 const ACTIONS = {
@@ -50,6 +50,7 @@ export class Input {
         this.zoomDelta = 0;
         this.locked = false;
         this.enabled = true;
+        this.canGuard = false;
         this.listeners = new Map();
         this.touchMove = { x: 0, y: 0 };
         this.touchJump = false;
@@ -108,6 +109,10 @@ export class Input {
 
     get attackHeld() {
         return this.keys.has('attack');
+    }
+
+    get guardHeld() {
+        return this.canGuard && this.keys.has('guard');
     }
 
     consumeAttack() {
@@ -170,7 +175,7 @@ export class Input {
             enabled: () => this.enabled,
             onAction: action => this.emit(action),
             onPress: key => {
-                if (key === 'interact') this.interactPressed = true;
+                if (key === 'interact' || (key === 'guard' && !this.canGuard)) this.interactPressed = true;
                 if (key === 'attack') this.attackPressed = true;
                 if (key === 'heavy') this.heavyPressed = true;
                 if (key === 'dodge') this.dodgePressed = true;

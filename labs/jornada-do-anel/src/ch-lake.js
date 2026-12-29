@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { ridged2, smoothstep, seeded } from '../../shared/gfx/core.js';
 import { createTerrain, createWater } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, own, makePage, halo, addAmbient, lightShaft } from './world.js?v=42';
+import { ChapterWorld, own, makePage, halo, addAmbient, lightShaft } from './world.js?v=43';
 import { Batch, trs, block, column, arch, turned, TAU } from './build.js?v=41';
 
 const FLOOR = 0.12;

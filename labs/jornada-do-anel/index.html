@@ -8,30 +8,30 @@
     <meta name="theme-color" content="#0c0a08">
     <title>A Jornada do Anel — A Sociedade do Anel em 3D | Diogo Paulino</title>
     <meta name="description"
-        content="Lute como Isildur na Última Aliança, leve o Anel com Frodo por Valfenda e Moria, e empunhe o arco de Legolas em Amon Hen numa aventura 3D inspirada em A Sociedade do Anel.">
+        content="Campanha 3D em 17 fases inspiradas em A Sociedade do Anel. Enfrente Sauron como Isildur, o Balrog como Gandalf e Lurtz como Aragorn.">
     <link rel="canonical" href="https://diogopaulino.com.br/labs/jornada-do-anel/">
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" type="image/svg+xml" href="/labs/marks/jornada-do-anel.svg">
     <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/jornada-do-anel.jpg">
-    <meta property="og:image:alt" content="Frodo e Legolas diante de um vale montanhoso ao entardecer">
+    <meta property="og:image:alt" content="Gandalf com o cajado e a barreira de luz diante do Balrog na ponte de Khazad-dûm">
     <meta property="og:image:width" content="1280">
     <meta property="og:image:height" content="800">
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
     <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/jornada-do-anel.jpg">
-    <meta name="twitter:image:alt" content="Frodo e Legolas diante de um vale montanhoso ao entardecer">
+    <meta name="twitter:image:alt" content="Gandalf com o cajado e a barreira de luz diante do Balrog na ponte de Khazad-dûm">
 
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
     <meta property="og:url" content="https://diogopaulino.com.br/labs/jornada-do-anel/">
     <meta property="og:title" content="A Jornada do Anel — A Sociedade do Anel em 3D | Diogo Paulino">
     <meta property="og:description"
-        content="Lute como Isildur na Última Aliança, leve o Anel com Frodo por Valfenda e Moria, e empunhe o arco de Legolas em Amon Hen numa aventura 3D inspirada em A Sociedade do Anel.">
+        content="Campanha 3D em 17 fases inspiradas em A Sociedade do Anel. Enfrente Sauron como Isildur, o Balrog como Gandalf e Lurtz como Aragorn.">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="A Jornada do Anel — A Sociedade do Anel em 3D | Diogo Paulino">
-    <meta name="twitter:description" content="Lute como Isildur na Última Aliança, leve o Anel com Frodo por Valfenda e Moria, e empunhe o arco de Legolas em Amon Hen numa aventura 3D inspirada em A Sociedade do Anel.">
+    <meta name="twitter:description" content="Campanha 3D em 17 fases inspiradas em A Sociedade do Anel. Enfrente Sauron como Isildur, o Balrog como Gandalf e Lurtz como Aragorn.">
 
     <link rel="preload" as="image" href="assets/sociedade.webp">
     <link rel="stylesheet" href="/assets/fonts/cinzel/font.css">
@@ -42,7 +42,7 @@
     <link rel="stylesheet" href="style.css?v=11">
     <link rel="stylesheet" href="../shared/world-menu.css?v=3">
     <link rel="stylesheet" href="../shared/storybook.css?v=2">
-    <link rel="stylesheet" href="journey.css?v=6">
+    <link rel="stylesheet" href="journey.css?v=7">
 
     <script type="importmap">
     {
@@ -62,7 +62,7 @@
           "@type": "WebApplication",
           "name": "A Jornada do Anel",
           "url": "https://diogopaulino.com.br/labs/jornada-do-anel/",
-          "description": "Lute como Isildur na Última Aliança, leve o Anel com Frodo por Valfenda e Moria, e empunhe o arco de Legolas em Amon Hen numa aventura 3D inspirada em A Sociedade do Anel.",
+          "description": "Campanha 3D em 17 fases inspiradas em A Sociedade do Anel. Enfrente Sauron como Isildur, o Balrog como Gandalf e Lurtz como Aragorn.",
           "applicationCategory": "GameApplication",
           "operatingSystem": "Any",
           "inLanguage": "pt-BR",
@@ -114,6 +114,7 @@
         </header>
 
         <canvas id="scene" aria-label="Mundo 3D da jornada"></canvas>
+        <div id="ringVision" class="ring-vision" aria-hidden="true"></div>
         <div id="fade" class="fade" aria-hidden="true"></div>
         <div id="travelCard" class="travel-card" hidden role="status" aria-live="polite">
             <span id="travelRoman" class="chapter-roman">I</span>
@@ -149,7 +150,7 @@
                 <div class="panel score-panel">
                     <div class="score-row">
                         <span class="hud-label">Crônica</span>
-                        <strong id="pagesValue" class="mono">0/12</strong>
+                            <strong id="pagesValue" class="mono">0/17</strong>
                     </div>
                     <div class="score-row score-row--sub">
                         <span id="timeValue" class="mono">0:00</span>
@@ -190,6 +191,7 @@
                 <div id="lookZone" class="look-zone" aria-label="Olhar"></div>
                 <div class="touch-buttons">
                     <button type="button" id="btnDodge" class="pad pad-run" aria-label="Esquiva">Esquiva</button>
+                    <button type="button" id="btnGuard" class="pad pad-guard" aria-label="Defender. Segure para manter a guarda" hidden>Defesa</button>
                     <button type="button" id="btnInteract" class="pad pad-use" aria-label="Usar e falar">usar</button>
                     <button type="button" id="btnAttack" class="pad pad-atk" aria-label="Atacar. Segure para dar três golpes">⚔</button>
                     <button type="button" id="btnJump" class="pad pad-jump" aria-label="Pular">pular</button>
@@ -244,12 +246,14 @@
                             <span>Segure <kbd>J</kbd> ou o botão esquerdo para atacar. Use <kbd>K</kbd> para um golpe forte ou alterne com <kbd>J</kbd>.</span>
                             <span>Com Legolas, os mesmos botões disparam flechas. Olhe na direção do inimigo para mirar.</span>
                             <span>Use <kbd>Q</kbd> ou o botão direito para esquivar.</span>
+                            <span>No duelo de Aragorn, segure <kbd>F</kbd> ou LT para defender. Levantar a guarda no último instante rebate o golpe.</span>
                             <span>Mova o mouse para olhar · <kbd>C</kbd> câmera · <kbd>P</kbd> pausa · <kbd>M</kbd> som</span>
                             <span><b>Controle</b> · Os analógicos movem e giram a câmera. A pula, X interage e Y muda a vista. Segure B para combinar golpes. RT dá o golpe forte, LB esquiva, RB corre e Start pausa.</span>
                         </div>
                         <div class="keys keys--touch">
                             <span>Use o <b>analógico</b> para andar. Empurre até a borda para correr. Arraste a tela para olhar.</span>
                             <span>Segure o botão de ataque para golpear ou atirar com Legolas. Toque em <b>Esquiva</b> para escapar de um golpe.</span>
+                            <span>No duelo de Aragorn, segure <b>Defesa</b> para levantar o escudo.</span>
                             <span>Segure <b>Pular</b> para ir mais alto. Toque em <b>Usar</b> ou no aviso para pegar itens e conversar.</span>
                         </div>
                         <p class="howto-note">No rio, vire para os lados. Empurre para a frente para acelerar ou para trás para frear.</p>
@@ -364,7 +368,7 @@
     <script src="/labs/shared.js?v=22" defer></script>
     <script type="module" src="../shared/gfx/check-webgl.js"></script>
     <script src="/labs/shared/controls.js?v=1" defer></script>
-    <script type="module" src="src/main.js?v=42"></script>
+    <script type="module" src="src/main.js?v=43"></script>
 </body>
 
 </html>

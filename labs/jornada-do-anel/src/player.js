@@ -16,10 +16,11 @@
  */
 
 import * as THREE from 'three';
-import { PLAYER, CAMERA } from './config.js?v=42';
+import { PLAYER, CAMERA } from './config.js?v=43';
 import { clamp, damp } from '../../shared/gfx/core.js';
-import { makeBearer, makeIsildur, turnTo } from './actors.js?v=42';
-import { aimAtEnemy, makeBow, makeLegolas, poseBow } from './archery.js?v=42';
+import { makeAragorn, makeArwen, makeBearer, makeDwarf, makeIsildur, makeWizard, turnTo } from './actors.js?v=43';
+import { aimAtEnemy, makeBow, makeLegolas, poseBow } from './archery.js?v=43';
+import { makeStaff } from './ch-shire.js?v=43';
 
 // Duração, instante de contato e alcance em metros. Um toque antecipa
 // o próximo corte durante os últimos 180 ms. Segurar mantém a sequência.
@@ -80,13 +81,21 @@ export class Player {
         this.trample = { x: 0, y: 0, z: 0, radius: 0.7 };
         this.armed = null;
         this.bow = null;
+        this.shield = false;
+        this.guardAge = Infinity;
+        this.guarding = false;
         this.bowTarget = null;
         this.lookTarget = new THREE.Vector3();
     }
 
+    get cameraHeight() {
+        return Math.max(CAMERA.pivotY, this.hero.eyeHeight * .88);
+    }
+
     /** Troca o corpo e o figurino preservando o mesmo controlador. */
     wear(name = 'bearer') {
-        const create = { bearer: makeBearer, isildur: makeIsildur, legolas: makeLegolas };
+        const create = { bearer: makeBearer, isildur: makeIsildur, legolas: makeLegolas,
+            aragorn: makeAragorn, arwen: makeArwen, gimli: makeDwarf, gandalf: makeWizard };
         this.cast[name] ??= (create[name] || makeBearer)(2);
         if (this.hero === this.cast[name]) return;
         const scene = this.root.parent;
@@ -102,18 +111,31 @@ export class Player {
      * Itens por capítulo. `drawn`: espada na mão (capítulos de perigo) ou nas costas.
      * `lantern`: lanterna pendurada no cinto (a luz é do capítulo).
      */
-    async equip({ drawn = false, lantern = false, bow = false } = {}) {
-        const key = `${drawn}:${lantern}:${bow}`;
+    async equip({ drawn = false, lantern = false, bow = false, shield = false, weapon = 'sword',
+        unarmed = false, staff = false, magicGuard = false } = {}) {
+        const key = `${drawn}:${lantern}:${bow}:${shield}:${weapon}:${unarmed}:${staff}:${magicGuard}`;
         if (this.armed === key) return;
         this.armed = key;
+        this.shield = shield;
         if (bow) {
             this.archerGear ??= makeBow(this.hero);
             this.bow = this.archerGear;
             return;
         }
-        for (const socket of ['handR', 'back', 'hipR']) this.hero.detach(socket);
-        const sword = this.hero === this.cast.isildur ? { item: 'sword', load: { height: 1.17 } } : 'sword';
-        await this.hero.equip({ [drawn ? 'handR' : 'back']: sword, ...(lantern ? { hipR: 'lantern' } : {}) });
+        for (const socket of ['handR', 'handL', 'back', 'hipR']) this.hero.detach(socket);
+        if (staff) {
+            this.staff ??= makeStaff();
+            this.staff.scale.setScalar(1);
+            this.hero.attach('handR', this.staff, { position: [0, -.84, 0] });
+            return;
+        }
+        const arm = weapon === 'sword' ? { item: 'sword',
+            load: { height: this.hero === this.cast.bearer ? .66 : 1.13 } } : weapon;
+        await this.hero.equip({
+            ...(!unarmed ? { [drawn ? 'handR' : 'back']: arm } : {}),
+            ...(shield && !magicGuard ? { handL: 'shield' } : {}),
+            ...(lantern ? { hipR: 'lantern' } : {})
+        });
     }
 
     spawn(x, z, yaw, heightAt) {
@@ -146,6 +168,8 @@ export class Player {
         this.step = this.linkT = this.dodgeT = this.dodgeCooldown = 0;
         this.heavy = this.inCombat = false;
         this.bowTarget = null;
+        this.guardAge = Infinity;
+        this.guarding = false;
         this.hurtT = 0;
         this.struck = true;
         this.moving = this.sprinting = this.wantsMove = false;
@@ -195,6 +219,10 @@ export class Player {
         this.dodgeT = Math.max(0, this.dodgeT - dt);
         this.dodgeCooldown = Math.max(0, this.dodgeCooldown - dt);
         this.linkT = Math.max(0, this.linkT - dt);
+        const defending = this.shield && input.guardHeld && this.alive && this.grounded
+            && !this.pose && !this.attackT && !this.dodgeT;
+        this.guardAge = defending ? (this.guarding ? this.guardAge + dt : 0) : Infinity;
+        this.guarding = Boolean(defending);
         const heavy = input.consumeHeavy?.();
         const attack = input.consumeAttack();
         if (heavy || attack) {
@@ -220,6 +248,7 @@ export class Player {
             else top = PLAYER.jog * ((len - .12) / .88);
             if (world.pace) top *= world.pace(this.x, this.z); // gelo e outros pisos rápidos
             if (this.landT > 0) top *= 0.45; // recompõe a postura depois de uma queda alta
+            if (this.guarding) top *= .49;
             if (this.attackT > 0 && this.grounded) top *= this.step === 4 || this.bow ? .62 : .84;
         }
         const sin = Math.sin(this.camYaw);
@@ -235,6 +264,8 @@ export class Player {
             this.vx = (active ? dx : -Math.sin(this.yaw)) * 10;
             this.vz = (active ? dz : -Math.cos(this.yaw)) * 10;
             this.attackT = this.attackBuffer = 0;
+            this.guarding = false;
+            this.guardAge = Infinity;
             info.dodge = true;
         }
         const tvx = dx * top;
@@ -264,8 +295,8 @@ export class Player {
                     ? Math.atan2(this.bowTarget.x - this.x, this.bowTarget.z - this.z)
                     : this.camYaw + Math.PI;
             }
-        } else if (this.inCombat && (this.attackT > 0 || this.attackBuffer || input.attackHeld)) {
-            let reach = 2.8;
+        } else if (this.inCombat && (this.guarding || this.attackT > 0 || this.attackBuffer || input.attackHeld)) {
+            let reach = this.guarding ? 5 : 2.8;
             for (const enemy of world.goblins) {
                 if (!enemy.alive) continue;
                 const d = Math.hypot(enemy.x - this.x, enemy.z - this.z);
@@ -376,7 +407,7 @@ export class Player {
                 info.strike = true;
             }
         }
-        if (!this.pose && this.alive && !this.dodgeT && !this.attackT && (this.attackBuffer || input.attackHeld)) {
+        if (!this.pose && this.alive && !this.dodgeT && !this.attackT && !this.guarding && (this.attackBuffer || input.attackHeld)) {
             const heavyCut = this.attackBuffer && this.heavy;
             if (this.bow) this.step = heavyCut ? 6 : 5;
             else this.step = heavyCut ? 4 : (this.linkT && this.step < 3 ? this.step + 1 : 1);
@@ -427,6 +458,9 @@ export class Player {
             if (this.dodgeT) {
                 st.upper = 'block';
                 st.upperAmount = .72;
+            } else if (this.guarding) {
+                st.upper = 'block';
+                st.upperAmount = 1;
             } else if (this.attackT > 0 && !this.bow) {
                 st.upper = 'attack';
                 st.upperPhase = 1 - this.attackT / CUTS[this.step].time;
@@ -438,6 +472,7 @@ export class Player {
             }
         }
         st.groundFn = this.grounded ? this.terrainHeight : null;
+        if (this.shield) this.hero.guardL = this.guarding;
         this.hero.update(dt, st);
         if (this.bow) {
             const cut = CUTS[this.step];
