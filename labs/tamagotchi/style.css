@@ -188,12 +188,12 @@ header :is(.back-link,.lab-icon-btn,.theme-toggle):hover { color: var(--pen); ba
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+  touch-action: manipulation;
 }
 .tama-shell {
   position: absolute;
   inset: 0;
   outline: none;
-  filter: drop-shadow(.28cqw .42cqw .3cqw #2717145c) drop-shadow(.9cqw 1.2cqw .9cqw #3021143b);
 }
 .face, .turn-view, .plastic {
   position: absolute;
@@ -204,17 +204,21 @@ header :is(.back-link,.lab-icon-btn,.theme-toggle):hover { color: var(--pen); ba
 .face { transition-property: none; }
 .front { left: 3.1%; left: round(3.1cqw, 1px); }
 .plastic, .turn-view { pointer-events: none; object-fit: contain; }
-.face[inert], .turning .face { visibility: hidden; }
+.face[inert] { visibility: hidden; }
+/* Até a carcaça ser composta com as sombras no canvas. */
+img.plastic { filter: drop-shadow(.28cqw .42cqw .3cqw #2717145c) drop-shadow(.9cqw 1.2cqw .9cqw #3021143b); }
+/* A argola passa da borda do palco, então a cena do giro também passa. */
+.turn-view { z-index: 1; width: 103.1%; width: calc(100% + round(3.1cqw, 1px)); visibility: hidden; }
+.turning .turn-view { visibility: visible; }
 .turning .front { pointer-events: none; }
-/* A caixa é mais alta do que a argola, por isso projeta uma segunda sombra. */
-.stage::before {
-  content: "";
+/* A caixa é mais alta do que a argola, por isso projeta uma segunda sombra.
+   O degradê já reproduz o desfoque, sem filtro para refazer durante o giro. */
+.ground {
   position: absolute;
-  inset: 37% 12% 3.4% 15%;
-  background: radial-gradient(ellipse closest-side, #2b1b0b9c 40%, #33180aac 82%, transparent 100%);
-  border-radius: 48%;
-  filter: blur(3cqw);
-  transform: scaleX(var(--shadow-width, 1));
+  inset: 32% 6% -1.6% 9%;
+  pointer-events: none;
+  background: radial-gradient(ellipse closest-side, #2f190a9c, #2f190a9d 30%, #2f190aa3 50% 60%, #2f190a91 68%, #2f190a62 76%, #2f190a2a 84%, #2f190a0a 92%, #2f190a00);
+  will-change: transform;
 }
 
 /* A impressão atrás do cristal foi medida em quatro fotos: moldura azulada,
@@ -330,9 +334,8 @@ header :is(.back-link,.lab-icon-btn,.theme-toggle):hover { color: var(--pen); ba
   position: absolute;
   left: 1.5%;
   top: 2.97%;
-  width: 95.72%;
-  height: 93.7%;
-  filter: drop-shadow(calc(2 * var(--unit)) calc(2.5 * var(--unit)) calc(1.6 * var(--unit)) #17303a52);
+  width: 98.5%;
+  height: 97.03%;
 }
 
 .screen-off .lcd-center { background: #1d302de8; }
@@ -365,6 +368,15 @@ header :is(.back-link,.lab-icon-btn,.theme-toggle):hover { color: var(--pen); ba
 [data-btn="ESC"]   { --x: 451; --y: 1058; --shift: min(0px, 10.8cqw - 45px); }
 [data-btn="ENTER"] { --x: 588; --y: 1073; }
 [data-btn="CLOCK"] { --x: 725; --y: 1058; --shift: max(0px, 45px - 10.8cqw); }
+
+/* No toque, o alvo cresce para fora do visor: o polegar costuma cair abaixo das
+   teclas de baixo e na lateral das setas. */
+@media (pointer: coarse) {
+  [data-btn="LEFT"], [data-btn="RIGHT"] { width: max(45px, 17cqw); height: max(60px, 21cqw); }
+  [data-btn="LEFT"]  { --x: 212; }
+  [data-btn="RIGHT"] { --x: 964; }
+  .bottom-key { height: max(60px, 20cqw); margin-top: 3cqw; }
+}
 
 @media (hover: hover) {
   .lcd-icons:enabled:hover .lcd-icon:not(.selected,.active) svg { opacity: .28; }
@@ -609,9 +621,11 @@ footer a:hover { color: var(--pen); }
   }
   header[data-lab-header] { padding-inline: 0; }
   body:not(.pocket) .game-container::before {
-    width: clamp(96px, 29vw, 138px);
-    top: calc(50% - var(--case) * .39 - 94px);
-    left: max(4%, 50% - var(--case) * .46);
+    /* No canto de baixo, como no desktop. Em cima, a argola passava sobre ele
+       quando o aparelho virava. */
+    width: clamp(60px, 100svh - var(--case) - 370px, 112px);
+    left: max(12px, var(--safe-left));
+    bottom: max(4px, var(--safe-bottom));
   }
   body { padding-block: max(8px,var(--safe-top)) max(4px,var(--safe-bottom)); }
   .game-container { grid-template-rows: auto 118px; gap: 8px; }
@@ -650,7 +664,7 @@ footer a:hover { color: var(--pen); }
   body { padding-block: max(4px, var(--safe-top)) max(4px, var(--safe-bottom)); }
   body:not(.pocket) .game-container::before { display: none; }
   .container { max-width: 800px; }
-  footer { position: absolute; left: 0; top: 46px; width: auto; }
+  footer { position: absolute; left: calc(max(12px, var(--safe-left)) + 52px); top: max(4px, var(--safe-top)); width: auto; }
   footer a { font-size: 11px; }
   header[data-lab-header] { height: 44px; }
   .game-container {

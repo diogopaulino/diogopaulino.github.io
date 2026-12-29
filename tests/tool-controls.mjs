@@ -111,6 +111,35 @@ export async function checkTools(lab, evaluate, waitFor, reload) {
                 await waitFor("!document.querySelector('[data-care=food]').disabled");
             }
 
+            // O comando vale ao encostar o dedo. O ícone lateral acende logo,
+            // também com o relógio na tela e no meio de uma animação.
+            const lit = () => evaluate("[...document.querySelectorAll('.lcd-icon.active, .lcd-icon.selected')].map(icon => icon.dataset.icon).join()");
+            const finger = (code, type) => evaluate(`document.querySelector('[data-btn=${code}]').dispatchEvent(
+                new PointerEvent('pointer${type}', { pointerId: 5, isPrimary: true, button: 0, bubbles: true }))`);
+            const tap = async code => {
+                await finger(code, 'down');
+                const icon = await lit();
+                await finger(code, 'up');
+                assert.equal(await lit(), icon, code + ' ao soltar');
+                return icon;
+            };
+            await press('ESC');
+            assert.deepEqual([await tap('LEFT'), await tap('LEFT'), await tap('RIGHT')], ['drink', 'food', 'play']);
+            assert.deepEqual([await tap('ESC'), await tap('CLOCK'), await tap('LEFT')], ['', '', 'drink']);
+            await press('ESC');
+            await evaluate("document.querySelector('[data-care=play]').click()");
+            assert.deepEqual([await lit(), await tap('RIGHT')], ['play', 'play'], 'Jogo');
+            await press('ESC');
+            await press('ESC');
+            await evaluate("document.querySelector('.lcd-icons-left').click()");
+            await evaluate("document.querySelector('[data-choice=discipline]').click()");
+            assert.deepEqual([await lit(), await tap('RIGHT')], ['discipline', 'play'], 'Animação');
+            // Um toque sem fim, engolido por um gesto do sistema, não prende a tecla.
+            await finger('LEFT', 'down');
+            assert.equal(await tap('LEFT'), 'food');
+            assert.ok(await evaluate("!document.querySelector('.pressed')"));
+            await press('ESC');
+
             // Depois do aperto, a tecla volta ponto a ponto ao desenho de repouso.
             assert.ok(await evaluate(`(async () => {
                 const face = document.querySelector('.front canvas.plastic');
@@ -282,8 +311,13 @@ export async function checkTools(lab, evaluate, waitFor, reload) {
             assert.deepEqual([cured.alive, cured.sick, cured.sickAt], [true, false, null]);
 
             // A tecla rebaixada do verso nunca apaga um Dino vivo no primeiro toque.
+            // Filtros CSS sobre o WebGL deixavam a sombra dobrada no Safari.
+            const shown = () => evaluate("['.front', '.back', '.turn-view'].filter(name => getComputedStyle(document.querySelector(name)).visibility === 'visible').join()");
             await evaluate("document.querySelector('#flipDevice').click()");
             assert.ok(await evaluate("document.querySelector('.front').inert"));
+            assert.ok(await evaluate("[tamaShell, ...tamaShell.querySelectorAll('canvas')].every(item => getComputedStyle(item).filter === 'none')"));
+            await waitFor("!document.querySelector('#tamaShell.turning')");
+            assert.equal(await shown(), '.back');
             await evaluate("document.querySelector('#resetButton').click()");
             assert.ok(await evaluate("document.querySelector('#confirmReset').open"));
             await evaluate("document.querySelector('#keepPet').click()");
