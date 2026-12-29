@@ -248,15 +248,17 @@ void main(){
         mesh.visible = false;
         const white = new THREE.Mesh(tuft, new THREE.ShaderMaterial({
             uniforms: u, ...over,
-            vertexShader: /* glsl */ `attribute vec4 aS; uniform vec3 uUp, uO, uV; uniform vec2 uR; uniform float uL, uPh; varying vec3 vX, vY, vZ, vW; varying vec4 vS; varying vec2 vQ;
+            vertexShader: /* glsl */ `attribute vec4 aS; uniform vec3 uUp, uO, uV; uniform vec2 uR; uniform float uL, uPh, uSeaT, uK; varying vec3 vX, vY, vZ, vW; varying vec4 vS; varying vec2 vQ;
 void main(){
     float u = fract(aS.x + uPh), t = u*uL; vec3 g = -uUp*9.8, c = uO + uV*t + .5*g*t*t, d = uV + g*t; float sp = length(d); d /= sp + 1e-4;
-    vec3 s = normalize(cross(d, abs(d.y) > .96 ? vec3(1., 0., 0.) : vec3(0., 1., 0.))), b = cross(s, d); float a = aS.y*6.28318, r = sqrt(aS.z);
-    c += (s*cos(a)*uR.x + b*sin(a)*uR.y)*r*(.8 + 1.7*u);
+    vec3 s = normalize(cross(d, abs(d.y) > .96 ? vec3(1., 0., 0.) : vec3(0., 1., 0.))), b = cross(s, d); float a = aS.y*6.28318, r = sqrt(aS.z), big = smoothstep(.25, .9, uR.x + uR.y);
+    // queda larga: a borda se desfaz em respingos, os fios se juntam em cordas e o volume pulsa enquanto desce
+    float born = uSeaT - t; r *= 1. + big*(.75*pow(aS.w, 5.) + .16*sin(born*3.1 + a*2.) + .12*sin(born*7.3 - a)); a += big*.3*sin(a*4. + born*1.7)*(.4 + u);
+    c += (s*cos(a)*uR.x + b*sin(a)*uR.y)*r*(.8 + 1.7*u*(1. - .35*big));
     vZ = normalize(cameraPosition - c); vX = normalize(cross(d, vZ) + 1e-4); vY = cross(vZ, vX);
     float w = (.035 + .15*(uR.x + uR.y))*(.5 + aS.w)*(.75 + 1.2*u), l = w*.9 + sp*.085*sqrt(max(.04, 1. - pow(dot(d, vZ), 2.)));
-    vQ = position.xy; vS = vec4(aS.yz*7.3, smoothstep(0., .06, u)*(1. - smoothstep(.86, 1., u))*(.55 + .45*aS.w)*smoothstep(.2, 1.1, distance(cameraPosition, c)), w/l);
-    vW = c + vX*position.x*w + vY*position.y*l; gl_Position = projectionMatrix*viewMatrix*vec4(vW, 1.);
+    vQ = position.xy; vS = vec4(aS.yz*7.3, smoothstep(0., .06, u)*(1. - smoothstep(.86, 1., u))*(.55 + .45*aS.w)*smoothstep(.2, 1.1, distance(cameraPosition, c))*(1. - .55*big*smoothstep(.85, 1.35, r)), w/l);
+    vW = c + vX*position.x*w + vY*position.y*l; gl_Position = vS.z*uK < .012 ? vec4(2., 2., 2., 1.) : projectionMatrix*viewMatrix*vec4(vW, 1.);
 }`,
             fragmentShader: /* glsl */ `uniform sampler2D tFoam; uniform vec3 uFroth, uMurk, uUp; uniform vec4 uSea; uniform float uK, uB; varying vec3 vX, vY, vZ, vW; varying vec4 vS; varying vec2 vQ;
 void main(){
@@ -818,7 +820,7 @@ void main(){
             j.land.copy(o).addScaledVector(V, life).addScaledVector(up, -.5 * G * life * life);
             f.set(j.land.dot(right), j.land.dot(ahead), .5 + 4 * Math.max(...j.src.r), wet && up.dot(j.land) < level + .15 ? j.k : 0);
             const n = Math.ceil(j.k * (tier === 'low' ? 2 : 4) * (.4 + Math.max(...j.src.r) * 3));
-            if (dt) { emit(n, v.copy(o).addScaledVector(V, life * Math.random()), w.copy(V).multiplyScalar(.8).addScaledVector(up, -G * life * .4), .7, .02, .5); emit(n + 1, j.land, w.copy(up).multiplyScalar(1.7 + 1.3 * Math.random()), 1.4, .028, .7); if (Math.random() < .3) emit(1, j.land, w.copy(up).multiplyScalar(.7), .7, .4, 1.6); }
+            if (dt) { emit(n, v.copy(o).addScaledVector(V, life * Math.random()), w.copy(V).multiplyScalar(.8).addScaledVector(up, -G * life * .4), .7, .02, .5); emit(n + 1, j.land, w.copy(up).multiplyScalar(1.7 + 1.3 * Math.random()), 1.4, .028, .7); if (Math.random() < .3 + Math.max(...j.src.r)) emit(1, j.land, w.copy(up).multiplyScalar(.7 + Math.max(...j.src.r)), .7 + 1.5 * Math.max(...j.src.r), .4 + .5 * Math.max(...j.src.r), 1.6); }
         });
         // porta recém-arrombada: água branca no vão
         const loud = F.doors.reduce((a, d) => (d.burst > (a?.burst ?? .04) ? d : a), null);

@@ -11,6 +11,8 @@ export function createControls(canvas, { stick, up, down, onTap, onUse, onKey })
     const pad = { x: 0, z: 0 };
     const hold = { up: false, down: false, jump: false, crouch: false };
     const pointers = new Map();
+    // embalo do olhar: solto o dedo ou o mouse no meio do gesto, o giro continua e se apaga em meio segundo
+    const fling = { x: 0, y: 0, t: 0, on: false };
     const fine = matchMedia('(pointer: fine)').matches;
     let pinch = 0;
     let tap = null;
@@ -28,7 +30,7 @@ export function createControls(canvas, { stick, up, down, onTap, onUse, onKey })
         }
     });
     addEventListener('keyup', (e) => keys.delete(e.code));
-    const clear = () => { keys.clear(); pad.x = pad.z = 0; hold.up = hold.down = hold.jump = hold.crouch = false; down.setAttribute('aria-pressed', 'false'); };
+    const clear = () => { fling.on = false; keys.clear(); pad.x = pad.z = 0; hold.up = hold.down = hold.jump = hold.crouch = false; down.setAttribute('aria-pressed', 'false'); };
     addEventListener('blur', clear);
 
     const spread = () => { const [a, b] = [...pointers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
@@ -37,6 +39,7 @@ export function createControls(canvas, { stick, up, down, onTap, onUse, onKey })
         if (locked()) { onUse(); return; }
         canvas.setPointerCapture(e.pointerId);
         pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        Object.assign(fling, { x: 0, y: 0, t: e.timeStamp, on: false });
         tap = pointers.size === 1 ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null;
         if (pointers.size === 2) pinch = spread();
         canvas.classList.add('grabbing');
@@ -53,10 +56,15 @@ export function createControls(canvas, { stick, up, down, onTap, onUse, onKey })
         if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 9) tap = null;
         drag.x += dx;
         drag.y += dy;
+        const span = Math.max(4, e.timeStamp - fling.t);
+        const k = Math.min(1, span / 40);
+        fling.x += (dx / span - fling.x) * k;
+        fling.y += (dy / span - fling.y) * k;
+        fling.t = e.timeStamp;
     });
     const release = (e) => {
         if (!pointers.delete(e.pointerId)) return;
-        if (!pointers.size) canvas.classList.remove('grabbing');
+        if (!pointers.size) { canvas.classList.remove('grabbing'); fling.on = !tap && e.timeStamp - fling.t < 70 && Math.hypot(fling.x, fling.y) > .08; fling.t = performance.now(); }
         if (e.type === 'pointerup' && tap && e.timeStamp - tap.t < 420) {
             // o navegador pode recusar a trava logo depois do Esc: nesse caso o arraste continua valendo
             if (walking && fine && e.pointerType === 'mouse' && canvas.requestPointerLock) Promise.resolve(canvas.requestPointerLock()).catch(() => {});
@@ -119,6 +127,17 @@ export function createControls(canvas, { stick, up, down, onTap, onUse, onKey })
             input.y = k('KeyE', 'Space') - k('KeyQ', 'KeyC') + hold.up - hold.down;
             const l = Math.hypot(input.x, input.z);
             if (l > 1) { input.x /= l; input.z /= l; }
+            if (fling.on) {
+                const t = performance.now();
+                const dt = Math.min(50, t - fling.t);
+                fling.t = t;
+                drag.x += fling.x * dt;
+                drag.y += fling.y * dt;
+                const k = Math.exp(-dt / 170);
+                fling.x *= k;
+                fling.y *= k;
+                fling.on = Math.hypot(fling.x, fling.y) > .02;
+            }
             input.dx = drag.x * sens;
             input.dy = drag.y * sens;
             input.zoom = drag.zoom;

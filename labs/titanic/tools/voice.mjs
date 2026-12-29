@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import { STORY } from '../src/story.js';
 import { EVENTS, ROOM_FACTS } from '../src/facts.js';
+import { NIGHTS } from '../src/nights.js';
 import { spoken, voiceId } from '../src/voice.js';
 
 const here = new URL('..', import.meta.url).pathname;
@@ -12,6 +13,7 @@ const out = new Map();
 const add = (text, who = 'narrador') => { if (text) out.set(voiceId(text), { text, who }); };
 for (const s of STORY) { add(spoken(s.title, s.text)); if (s.quote) add(s.quote.text, 'relato'); }
 for (const [, title, text] of EVENTS) add(spoken(title, text));
+for (const { cards } of Object.values(NIGHTS)) for (const [, title, text] of cards) add(spoken(title, text));
 for (const [id, list] of Object.entries(ROOM_FACTS)) { const n = nameOf(id); if (n) add(spoken(n, list[0])); }
 floors.forEach((f) => add(f));
 for (const [, t, b] of fs.readFileSync(`${here}src/wreck.js`, 'utf8').matchAll(/t: '([^']+)', b: '([^']+)', at:/g)) add(spoken(t, b));

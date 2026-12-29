@@ -86,7 +86,7 @@ export const STORY = [
         fact: 'O preço mais citado para essas suítes é 870 libras. O bilhete mais caro que se sabe ter sido vendido, o do grupo de Cardeza, custou 512.'
     },
     {
-        id: 'queenstown', act: 'A travessia', kind: 'voyage', T: at(11, 13, 0), rate: 60, when: '11 de abril · 13:30', title: 'A última terra',
+        id: 'queenstown', act: 'A travessia', kind: 'voyage', T: at(11, 13, 0), rate: 60, when: '11 de abril · pouco depois das 13:00', title: 'A última terra',
         text: 'Em Queenstown, na Irlanda, sobem os últimos 123 passageiros. Quando a âncora é recolhida, há cerca de 2.208 pessoas a bordo. E lugar nos botes para 1.178.',
         fact: 'Eugene Daly, da terceira classe, tocou "Erin\'s Lament" na gaita irlandesa enquanto a costa sumia. Ele sobreviveu e depois pediu 50 dólares pela gaita perdida.',
         shots: [[11, [78, 20, 214], [62, 26, 176], [-14, 15, 0], [-24, 16, -30], 42], [8, [-56, 8.5, 86], [-42, 7.5, 64], [-18, 5.5, 36], [-18, 6, 30], 44], [8, [9, 24.3, -91], [7, 24, -97], [-150, 26, -1075], [-150, 26, -1075], 34]]
@@ -126,7 +126,7 @@ export const STORY = [
         fact: 'O carvão de um depósito vizinho pegou fogo antes da partida. Os foguistas só terminaram de retirá-lo no sábado, 13 de abril.'
     },
     {
-        id: 'domingo', act: 'Domingo, 14 de abril', kind: 'voyage', T: at(14, 10, 35), rate: 60, when: '14 de abril · 10:30', title: 'O exercício que não houve',
+        id: 'domingo', act: 'Domingo, 14 de abril', kind: 'voyage', T: at(14, 10, 30), rate: 60, when: '14 de abril · 10:30', title: 'O exercício que não houve',
         text: 'O capitão Smith conduz o culto da manhã no salão de jantar. O exercício de botes previsto para o domingo não acontece. Os passageiros não sabem em que bote deveriam entrar.',
         fact: 'Doze cães viajavam a bordo. Três se salvaram, todos pequenos.',
         shots: [[13, [10.4, 20.2, 50], [10.4, 20.2, 40], [10.8, 19.6, 20], [10.8, 19.6, 8], 54], [13, [26, 26, -120], [22, 25, -108], [0, 16, -90], [0, 16, -80], 46]]
@@ -158,12 +158,12 @@ export const STORY = [
         fact: 'Por volta de 00:15, já depois da colisão, a orquestra se reuniu aqui e começou a tocar.'
     },
     {
-        id: 'fumar', act: 'Domingo, 14 de abril', kind: 'room', T: at(14, 23), room: 'smoking', when: '14 de abril · perto das 23:00', title: 'Cartas e charutos',
+        id: 'fumar', act: 'Domingo, 14 de abril', kind: 'room', T: at(14, 22, 50), room: 'smoking', when: '14 de abril · perto das 23:00', title: 'Cartas e charutos',
         text: 'Mogno com madrepérola, vitrais e mesas de jogo. O salão é só dos homens, e ainda há gente acordada quando o navio bate. Muitos sentem apenas um tremor.',
         fact: 'Um camareiro contou ter visto Thomas Andrews sozinho aqui perto do fim. Mas ele saiu no bote 15, por volta de 01:40, e outros viram Andrews no convés depois disso.'
     },
     {
-        id: 'marconi', act: 'A noite', kind: 'room', T: at(14, 23, 5), room: 'marconi', when: '14 de abril · 23:00', title: 'O aviso ignorado',
+        id: 'marconi', act: 'A noite', kind: 'room', T: at(14, 23), room: 'marconi', when: '14 de abril · 23:00', title: 'O aviso ignorado',
         text: 'O operador Jack Phillips está atolado de telegramas dos passageiros. O Californian, a poucas milhas, avisa que parou cercado de gelo. Phillips corta a conversa. Pouco depois, o operador do Californian desliga o rádio e vai dormir.',
         quote: { text: 'Cale-se, cale-se, estou ocupado. Estou trabalhando com Cape Race.', who: 'Resposta do Titanic, segundo Cyril Evans, operador do Californian, ao Senado dos EUA' }
     },
@@ -191,16 +191,16 @@ export const STORY = [
         shots: [[13, [7, 15, 92], [5, 14, 92], [-6, 10, 86], [-8, 10, 80], 58], [13, [-60, 8, 150], [-46, 7, 136], [-6, 5, 92], [-8, 5, 76], 42]]
     },
     {
-        id: 'sentenca', act: 'O naufrágio', kind: 'voyage', T: at(15, 0, 0), rate: 30, when: '15 de abril · 00:05', title: 'Uma hora, uma hora e meia',
+        id: 'sentenca', act: 'O naufrágio', kind: 'voyage', T: at(15, 0, 2), rate: 12, when: '15 de abril · 00:05', title: 'Uma hora, uma hora e meia',
         text: 'Seis compartimentos estão abertos ao mar. O navio aguentaria quatro. Thomas Andrews, que o projetou, dá a notícia ao capitão Smith. O vapor ruge pelas chaminés.',
         quote: { text: 'O senhor Andrews dá ao navio de uma hora a uma hora e meia.', who: 'Capitão Smith, segundo o quarto oficial Joseph Boxhall, no inquérito britânico' },
         shots: [[14, [-70, 30, 150], [-58, 34, 110], [0, 22, 40], [0, 26, 20], 46], [13, [112, 12, 88], [96, 14, 40], [0, 18, 10], [0, 20, -10], 40]]
     },
     {
-        id: 'correio', act: 'O naufrágio', kind: 'room', room: 'mail', T: at(15, 0, 6, 30), rate: 16, when: '15 de abril · 00:10', title: 'O correio alaga',
+        id: 'correio', act: 'O naufrágio', kind: 'room', room: 'mail', T: at(15, 0, 7, 30), rate: 14, when: '15 de abril · 00:10', title: 'O correio alaga',
         text: 'A sala do correio é das primeiras a encher. Os cinco funcionários tentam levar para cima uns duzentos sacos de cartas registradas, com a água subindo atrás deles. Nenhum dos cinco sobreviveu.',
         fact: 'Oscar Woody, um deles, fazia aniversário naquele 15 de abril.',
-        tour: [[15, [2.9, 1.6, 4.2], [2.4, 1.62, 2.6], [.4, 1, -1.6], [.2, .8, -2], 62], [14, [-1.6, 1.66, -3.6], [-.6, 1.7, -3], [2.6, .7, 1.2], [2.8, .6, 2.4], 60]],
+        tour: [[15, [.3, 1.62, 4], [.6, 1.64, 2.9], [.7, 1, -1.6], [.4, .8, -2], 62], [14, [-1.4, 1.7, -2.4], [-.9, 1.74, -1.8], [2.4, .6, 1.6], [2.7, .7, 2.6], 60]],
         shots: [[14, [-52, 5, 158], [-40, 4, 140], [-2, 6, 96], [-4, 6, 90], 42], [12, [38, 6, 150], [30, 5, 128], [0, 8, 90], [0, 8, 80], 44]]
     },
     {
@@ -210,7 +210,7 @@ export const STORY = [
         shots: [[14, [24, 36, 14], [20, 38, 22], [0, 33, 38], [0, 36, 46], 54], [13, [-120, 40, 70], [-104, 44, 30], [0, 34, 10], [0, 36, -10], 44]]
     },
     {
-        id: 'botes', act: 'O naufrágio', kind: 'voyage', T: at(15, 0, 45), board: entry('7'), rate: 14, until: at(15, 1, 12), when: '15 de abril · 00:45', title: 'Mulheres e crianças primeiro',
+        id: 'botes', act: 'O naufrágio', kind: 'voyage', T: launch('7') - 30, board: entry('7'), rate: 14, until: at(15, 0, 54), when: '15 de abril · 00:40', title: 'Mulheres e crianças primeiro',
         text: 'O primeiro bote desce com 28 pessoas em 65 lugares. Muita gente prefere o calor do navio ao mar escuro. Sobe o primeiro foguete de socorro. A orquestra toca no convés.',
         quote: { text: 'Ponha o colete e ande por aí, para que os passageiros vejam.', who: 'Thomas Andrews à camareira Annie Robinson, que contou isso no inquérito britânico' },
         fact: 'O padeiro-chefe Charles Joughin mandou pão para os botes: treze homens, quatro pães cada um.',
@@ -227,7 +227,7 @@ export const STORY = [
         id: 'corredor', act: 'O naufrágio', kind: 'room', room: 'scotland', T: at(15, 1, 1, 30), rate: 12, when: '15 de abril · 01:02', title: 'O mar no corredor',
         text: 'Scotland Road corre por dentro do navio, no Convés E. A água aparece na ponta de baixo e avança pelo piso. Famílias da terceira classe passam com o que conseguem carregar, no rumo da popa.',
         fact: 'O apelido do corredor vem de uma rua operária de Liverpool.',
-        tour: [[15, [.1, 1.64, -9], [.1, 1.62, -6.6], [0, 1.2, 4], [0, 1.1, 8], 58], [14, [-.35, .95, 3.4], [-.3, 1.1, 1.6], [.1, .7, 9], [.1, .6, 10], 54]]
+        tour: [[15, [.88, 1.74, -9.7], [.86, 1.7, -8.4], [-.1, 1.25, 1], [0, 1.1, 6], 58], [14, [.86, 1.5, 3.1], [.8, 1.62, 2.2], [-.1, .7, 8], [0, .6, 9.6], 60]]
     },
     {
         id: 'bote1', act: 'O naufrágio', kind: 'voyage', T: launch('1') - 30, rate: 8, when: `15 de abril · ${hour(launch('1'))}`, title: 'Doze pessoas em quarenta lugares',
@@ -248,32 +248,32 @@ export const STORY = [
         shots: [[14, [2.8, 28.2, -109.7], [2.4, 27, -104], [-0.8, 19.9, -86.4], [-0.8, 20, -80], 58], [13, [44, 26, -128], [36, 27, -112], [0, 20, -90], [0, 21, -80], 46]]
     },
     {
-        id: 'proa', act: 'O naufrágio', kind: 'voyage', T: at(15, 1, 27), rate: 20, until: at(15, 1, 55), when: '15 de abril · 01:30', title: 'A proa desaparece',
-        text: 'O nome na proa já está sob a água. O chão inclina. Os botes agora saem lotados, e restam cada vez menos. Na sala de rádio, Phillips continua transmitindo: CQD, SOS.',
-        shots: [[14, [74, 8, 170], [66, 10, 130], [0, 12, 60], [0, 14, 30], 44], [13, [138, 20, 20], [120, 16, -20], [0, 16, 0], [0, 16, -10], 42], [13, [16, 7, 132], [15, 8, 118], [2, 14, 70], [1, 16, 40], 54]]
-    },
-    {
         id: 'bote14', act: 'O naufrágio', kind: 'voyage', T: launch('14') - 90, board: entry('14'), rate: 8, when: `15 de abril · ${hour(launch('14'))}`, title: 'Tiros no convés',
         text: 'A calma acabou. No bote 14, o quinto oficial Harold Lowe dispara três vezes ao lado do casco para conter quem tenta pular. Ninguém é atingido.',
         fact: 'Lowe contou ao Senado americano que atirou rente ao costado, para que todos vissem e ouvissem.',
         shots: [[14, [7.8, 23, -37.7], [8, 23, -41], [11.1, 23.1, -51.7], [11.6, 23, -54], 56], [14, [40, 14, -30], [36, 10, -34], [14, 19, -52], [14, 12, -53], 48]]
     },
     {
-        id: 'bote15', act: 'O naufrágio', kind: 'voyage', T: launch('15') + 60, rate: 8, when: `15 de abril · ${hour(launch('15'))}`, title: 'Um bote sobre o outro',
+        id: 'proa', act: 'O naufrágio', kind: 'voyage', T: at(15, 1, 28), rate: 20, until: at(15, 1, 40), when: '15 de abril · 01:30', title: 'A proa desaparece',
+        text: 'O nome na proa já está sob a água. O chão inclina. Os botes agora saem lotados, e restam cada vez menos. Na sala de rádio, Phillips continua transmitindo: CQD, SOS.',
+        shots: [[14, [74, 8, 170], [66, 10, 130], [0, 12, 60], [0, 14, 30], 44], [13, [138, 20, 20], [120, 16, -20], [0, 16, 0], [0, 16, -10], 42], [13, [16, 7, 132], [15, 8, 118], [2, 14, 70], [1, 16, 40], 54]]
+    },
+    {
+        id: 'bote15', act: 'O naufrágio', kind: 'voyage', T: launch('15') + 60, rate: 8, when: `15 de abril · ${hour(launch('15') + 60)}`, title: 'Um bote sobre o outro',
         text: 'A água que o navio despeja pelo costado empurra o bote 13 para baixo do 15, que vem descendo. Os gritos não chegam ao convés. Alguém corta os cabos a tempo, e o 13 escapa por pouco.',
         fact: 'O professor Lawrence Beesley estava no bote 13. Publicou seu relato ainda em 1912.',
         shots: [[14, [-38, 8, -30], [-36, 5, -36], [-16, 10, -57], [-17, 6, -58], 48], [13, [-26, 3, -82], [-27, 3, -78], [-16, 10, -58], [-18, 5, -56], 58]]
-    },
-    {
-        id: 'salaovazio', act: 'O naufrágio', kind: 'room', room: 'dining', T: at(15, 1, 53), rate: 24, when: '15 de abril · 01:54', title: 'O salão vazio',
-        text: 'No salão onde a primeira classe jantou, não há mais ninguém. O mar passa pela porta da recepção e avança entre as mesas. As cadeiras começam a boiar com as luzes ainda acesas.',
-        tour: [[15, [-3.4, 1.7, -8], [-2.6, 1.7, -5.6], [0, 1, 6], [0, .9, 9], 58], [15, [1.6, 1.9, -1.6], [.8, 2, -3], [-.6, .9, 8], [-.4, 1, 9.6], 60]]
     },
     {
         id: 'bote4', act: 'O naufrágio', kind: 'voyage', T: launch('4') - 40, board: entry('4'), rate: 8, when: `15 de abril · ${hour(launch('4'))}`, title: 'Astor pergunta o número do bote',
         text: 'John Jacob Astor ajuda a mulher, Madeleine, que está grávida, a entrar no bote 4. Pergunta se pode ir junto. Lightoller diz que não. Astor pergunta o número do bote e volta para o convés.',
         fact: 'A bombordo, Lightoller só aceitava mulheres e crianças. A boreste, Murdoch deixava homens entrarem quando não havia mulheres por perto.',
         shots: [[14, [40, 9, 80], [36, 7, 74], [13, 9, 56], [15, 4, 56], 46], [13, [70, 5, 110], [60, 6, 90], [4, 12, 56], [4, 12, 44], 42]]
+    },
+    {
+        id: 'salaovazio', act: 'O naufrágio', kind: 'room', room: 'dining', T: at(15, 1, 54), rate: 9, when: '15 de abril · 01:55', title: 'O salão vazio',
+        text: 'No salão onde a primeira classe jantou, não há mais ninguém. O mar passa pela porta da recepção e avança entre as mesas. As cadeiras começam a boiar com as luzes ainda acesas.',
+        tour: [[15, [-3.4, 1.7, -8], [-2.6, 1.7, -5.6], [0, 1, 6], [0, .9, 9], 58], [15, [1.6, 1.9, -1.6], [.8, 2, -3], [-.6, .9, 8], [-.4, 1, 9.6], 60]]
     },
     {
         id: 'ismay', act: 'O naufrágio', kind: 'voyage', T: launch('C') - 60, rate: 8, when: `15 de abril · ${hour(launch('C'))}`, title: 'O dono do navio embarca',
@@ -303,17 +303,17 @@ export const STORY = [
         id: 'luzes', act: 'O naufrágio', kind: 'room', room: 'engine', T: at(15, 2, 11), rate: 4, when: '15 de abril · 02:12', title: 'As luzes continuam acesas',
         text: 'Lá embaixo, engenheiros, eletricistas e foguistas mantiveram o vapor e os dínamos. É por eles que ainda há luz, bombas e rádio. Nenhum dos engenheiros voltou.',
         fact: 'Dos 325 homens das máquinas, 72 se salvaram, segundo o relatório britânico.',
-        tour: [[14, [0, 1.7, -10], [0, 1.72, -8.6], [0, 2.6, 0], [0, 3.4, 4], 62], [13, [-2.4, 1.6, -7.2], [-1.6, 1.62, -7.6], [1.4, 1.3, -5.2], [1.4, 1.5, -4], 56]],
+        tour: [[14, [.7, 1.7, 9.2], [.5, 1.74, 7.4], [0, 2.8, 0], [0, 3.4, -3], 62], [13, [-1.3, 1.6, -8.6], [-.9, 1.62, -8.2], [1.2, 1.3, -5.6], [1.2, 1.4, -4.4], 56]],
         shots: [[14, [120, 9, -150], [104, 9, -120], [0, 18, -20], [0, 18, -10], 44], [13, [-150, 6, 60], [-132, 7, 20], [0, 20, -10], [0, 22, -20], 40]]
     },
     {
-        id: 'ponte', act: 'O naufrágio', kind: 'voyage', T: at(15, 2, 13, 40), rate: 5, until: T_LIGHTS - 16, when: '15 de abril · 02:14', title: 'O mar chega à ponte',
+        id: 'ponte', act: 'O naufrágio', kind: 'voyage', T: at(15, 2, 13, 40), rate: 3, until: at(15, 2, 16, 8), when: '15 de abril · 02:14', title: 'O mar chega à ponte',
         text: 'O último bote partiu há dez minutos. Mais de 1.500 pessoas continuam a bordo, subindo para a popa. A água toma o Convés dos Botes. A primeira chaminé cai.',
         quote: { text: 'Vocês não podem fazer mais nada. Cuidem de si.', who: 'Capitão Smith aos operadores de rádio, segundo Harold Bride, ao Senado dos EUA' },
         shots: [[14, [58, 18, 120], [48, 16, 96], [0, 16, 50], [0, 18, 30], 52], [13, [-128, 24, 40], [-112, 22, 0], [0, 20, 10], [0, 24, -20], 46], [13, [-42, 30, 96], [-36, 28, 80], [-2, 18, 30], [0, 22, 10], 54]]
     },
     {
-        id: 'multidao', act: 'O naufrágio', kind: 'voyage', T: at(15, 2, 16, 10), rate: 2, until: T_LIGHTS - 16, when: '15 de abril · 02:16', title: 'Todos para a popa',
+        id: 'multidao', act: 'O naufrágio', kind: 'voyage', T: at(15, 2, 16, 8), rate: 1, until: T_LIGHTS - 16, when: '15 de abril · 02:16', title: 'Todos para a popa',
         text: 'Quem ficou sobe o convés inclinado e se agarra a bancos, guinchos e grades. O padre Thomas Byles, que recusou lugar num bote duas vezes, reza com quem está em volta.',
         fact: 'Byles viajava para celebrar o casamento do irmão, em Nova York.',
         shots: [[14, [3.8, 47.5, -80.8], [3, 48, -84], [-0.8, 48.7, -111.9], [-0.8, 50, -114], 58], [15, [6.6, 15.9, -114], [6, 15.7, -111.5], [-3, 13.8, -99], [-3, 13.8, -97], 54, true], [13, [-90, 14, -150], [-80, 15, -136], [0, 34, -80], [0, 36, -74], 48]]
@@ -322,7 +322,7 @@ export const STORY = [
         id: 'domo', act: 'O naufrágio', kind: 'room', room: 'staircase', T: at(15, 2, 16, 44), rate: 1.4, when: '15 de abril · perto das 02:17', title: 'A Grande Escadaria',
         text: 'O mar sobe pelos degraus. O domo de vidro cede e a água desaba sobre a escada. Ninguém que estava aqui dentro sobreviveu para contar: esta cena é uma reconstituição.',
         fact: 'No destroço, o lugar da escadaria é um vão aberto por onde entram os robôs. A madeira pode ter se soltado e flutuado para fora.',
-        tour: [[13, [0, 1.7, -5.4], [0, 1.75, -4.6], [0, 5.6, 2], [0, 4.6, 2.6], 64], [16, [-6.6, 4.6, -4.4], [-6.2, 4.6, -3.6], [1, 2.6, 2.4], [1, 1.4, 2.4], 62]]
+        tour: [[13, [0, 1.7, -5.4], [0, 1.75, -4.6], [0, 5.6, 2], [0, 4.6, 2.6], 64], [16, [2.6, 1.9, -5.2], [2.2, 2, -4.6], [-.4, .9, 1.6], [-.3, .3, 1.4], 64]]
     },
     {
         id: 'quebra', act: 'O naufrágio', kind: 'voyage', T: T_LIGHTS - 14, rate: 1, until: T_SINK + 14, when: '15 de abril · 02:17', title: 'Partido ao meio',
@@ -332,7 +332,7 @@ export const STORY = [
         shots: [[24, [-172, 26, 8], [-146, 24, -6], [0, 22, -26], [0, 18, -14], 46], [16, [-66, 22, 30], [-60, 18, 20], [0, 12, -10], [0, 8, -8], 54], [28, [150, 20, -30], [138, 17, -42], [0, 14, -56], [0, 22, -56], 44], [30, [21, 27, -131], [18, 25, -127], [2, 14, -108], [1, 13, -106], 42, true], [25, [-132, 10, -52], [-120, 9, -46], [0, 26, -50], [0, 24, -48], 44], [40, [92, 7, -20], [84, 6, -30], [0, 26, -40], [0, 4, -40], 48]]
     },
     {
-        id: 'silencio', act: 'O naufrágio', kind: 'voyage', T: at(15, 2, 21), rate: 1, when: '15 de abril · 02:20', title: 'Dois graus abaixo de zero',
+        id: 'silencio', act: 'O naufrágio', kind: 'voyage', T: at(15, 2, 21), rate: 1, when: '15 de abril · depois das 02:20', title: 'Dois graus abaixo de zero',
         text: 'O navio levou duas horas e quarenta minutos para afundar. Na água a menos dois graus, poucos resistem mais do que meia hora. Morrem cerca de 1.496 pessoas. Dos vinte botes, só dois resgatam alguém da água.',
         quote: { text: 'Acho que minha cabeça nem chegou a afundar. Pode ter molhado, só isso.', who: 'Charles Joughin, padeiro-chefe, que desceu com a popa e sobreviveu. Inquérito britânico' },
         shots: [[26, [-168, 3.6, 40], [-158, 4.6, 26], [-60, 5, -10], [-50, 9, -30], 46], [30, [140, 30, 90], [150, 60, 100], [0, 0, 0], [0, 0, -10], 50]]

@@ -39,7 +39,7 @@ export const EVENTS = [
     [at(15, 0, 5), 'Botes descobertos', 'Smith manda preparar os botes. Thomas Andrews calcula que o navio dura de uma hora a uma hora e meia.'],
     [at(15, 0, 10), 'O correio alaga', 'Os cinco funcionários do correio tentam salvar cerca de duzentos sacos de cartas registradas. Nenhum deles sobrevive.'],
     [at(15, 0, 15), 'CQD', 'Phillips transmite o primeiro pedido de socorro. A orquestra se reúne no salão e começa a tocar.'],
-    [at(15, 0, 35), 'O Carpathia responde', 'A 58 milhas, Arthur Rostron manda dar meia-volta e chama mais foguistas. Ele chega a 17 nós e meio.'],
+    [at(15, 0, 25), 'O Carpathia responde', 'A 58 milhas, Arthur Rostron manda dar meia-volta e chama mais foguistas. Ele chega a 17 nós e meio.'],
     go('7', 'Bote 7, o primeiro', 'Desce com # pessoas em 65 lugares. A atriz Dorothy Gibson e a mãe estão nele.'),
     [ROCKETS[0], 'Foguetes', 'Joseph Boxhall solta o primeiro de cerca de oito foguetes brancos. As luzes de um navio no horizonte não respondem.'],
     go('5', 'Bote 5', 'Cerca de # pessoas, sob o terceiro oficial Herbert Pitman. O oficial Lowe grita com um passageiro que atrapalhava. Era Ismay.'),

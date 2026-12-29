@@ -588,7 +588,7 @@ normal = normalize((viewMatrix*vec4(-slope.x, 1., -slope.y, 0.)).xyz);`)
     /** Gente do cômodo neste quadro, vista por `cam`. `me` = quem visita, se anda. */
     function company(cam, dt, leap, height, me) {
         if (!extras || !room?.uPower) return;
-        extras.update(room, hour, dt, { dark: hour >= T_HIT - 60 && hour < T_SINK, leap, camera: cam, height, lean: flood.lean, power: room.power, tint: hour < T_HIT ? LIT : SEA.uTint.value, deep: (x, y, z) => flood.depth(from.set(x, y, z)), me: me ? pos : null });
+        extras.update(room, hour, dt, { dark: hour >= T_HIT - 60 && hour < T_SINK, leap, camera: cam, height, lean: flood.lean, power: room.power, tint: hour < T_HIT ? LIT : SEA.uTint.value, deep: (x, y, z) => flood.depth(from.set(x, y, z)), me: me ? cam.position : null });
     }
 
     /** Senta quem anda num ponto do cômodo: { x, y (olhos), z, yaw, swing: [altura, avanço, inclinação, Hz] }. Qualquer passo levanta. */

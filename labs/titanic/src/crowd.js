@@ -140,8 +140,14 @@ const BEGIN = /* glsl */ `
     vec4 pr = vec4(position/16000., 1.);
     vec3 crowdP = gone ? vec3(0.) : aP.xyz + qrot(aQ, vec3(dot(bA, pr), dot(bB, pr), dot(bC, pr))*aP.w);`;
 
-/** Fios menos contrastados: o ladrilho do cabelo alterna claro e escuro demais e vira listra nos grisalhos. */
-const STRANDS = 'if ((vMapUv.y < .25 && px.a < .97) || (vMapUv.x > .25 && vMapUv.x < .375 && vMapUv.y > .75 && vMapUv.y < .875)) px.rgb = mix(vec3(.55), px.rgb, .42); ';
+/**
+ * `dyed` = quanto da cor da pessoa entra no ponto. Fios menos contrastados: o ladrilho do cabelo alterna claro e escuro demais e vira listra nos grisalhos.
+ * No rosto, a borda dos fios (sobrancelha, linha do cabelo) escurece antes de clarear, senão sobra uma franja cinza; a pele perde um quinto da saturação.
+ */
+const STRANDS = `float dyed = clamp((1. - px.a)/.75, 0., 1.);
+    if (vMapUv.y < .25) { px.rgb = mix(mix(vec3(dot(px.rgb, vec3(.3, .55, .15))), px.rgb, .8), mix(vec3(.55), px.rgb, .42), dyed); dyed = smoothstep(0., .5, dyed); }
+    else if (vMapUv.x > .25 && vMapUv.x < .375 && vMapUv.y > .75 && vMapUv.y < .875) px.rgb = mix(vec3(.55), px.rgb, .42);
+    `;
 /** Foguista em mangas de camisa: o paletó do atlas vira algodão encardido, sem gravata. */
 const SHIRT = ' if (vAO.w > 2.5 && vMapUv.y < .397) diffuseColor.rgb = vec3(.215, .19, .155)*(px.a > .95 ? 1. : px.r*1.55)*(.72 + .4*sin(vMapUv.x*71. + vAO.z)*sin(vMapUv.y*83. + vAO.z*.7));';
 
@@ -194,7 +200,7 @@ export function createCrowd(lib, { max = 2400, tier = 'high', uniforms = {}, wra
                     if (sl > .5 && sl < 1.5 && ((mask >> 10) & 1) != 0) vAO.w = 3.;`)
                 .replace('#include <begin_vertex>', 'vec3 transformed = crowdP;');
             s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying vec4 vAO; uniform vec3 uLamp; uniform float uClock;' + (k > 2 ? ' uniform sampler2D uBeard;' : ''))
-                .replace('#include <map_fragment>', 'vec4 px = texture2D(map, vMapUv); ' + STRANDS + 'diffuseColor = vec4(px.rgb*mix(vec3(1.), vTint, clamp((1. - px.a)/.75, 0., 1.)), 1.);' + SHIRT + (k > 2 ? FACE : ''))
+                .replace('#include <map_fragment>', 'vec4 px = texture2D(map, vMapUv); ' + STRANDS + 'diffuseColor = vec4(px.rgb*mix(vec3(1.), vTint, dyed), 1.);' + SHIRT + (k > 2 ? FACE : ''))
                 .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + (k > 2 ? '\nroughnessFactor = mix(roughnessFactor, skin > 1.5 ? .1 : .56, min(skin, 1.));' : ''))
                 .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n irradiance += uLamp*vAO.y;')
                 .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= vAO.x; reflectedLight.indirectSpecular *= vAO.x*vAO.x; reflectedLight.directDiffuse *= mix(.55, 1., vAO.x);');

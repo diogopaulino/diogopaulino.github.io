@@ -110,15 +110,21 @@ function frameLens(cam) {
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
 }
-/** Resolução adaptativa: só desce, em degraus, quando a média de 50 quadros passa de 25 ms. */
-const pace = { n: 0, sum: 0 };
+/**
+ * Resolução adaptativa: desce em degraus quando a média de 50 quadros passa de 25 ms e volta, no máximo três vezes, depois de uns oito segundos de folga.
+ * O piso evita menos de um ponto desenhado por ponto da página: abaixo disso a borda serrilha.
+ */
+const pace = { n: 0, sum: 0, easy: 0, rises: 0 };
 function adapt(ms) {
     if (caps.software || quality !== 'auto' || document.hidden || ms > 400) return;
     pace.sum += ms;
     if (++pace.n < 50) return;
     const avg = pace.sum / pace.n;
     pace.n = pace.sum = 0;
-    if (avg > 25 && scaleK > .7) { scaleK *= .87; resize(); }
+    pace.easy = avg < 18 ? pace.easy + 1 : 0;
+    const floor = tier === 'low' ? .8 : .7;
+    if (avg > 25 && scaleK > floor) { scaleK = Math.max(floor, scaleK * .87); resize(); }
+    else if (pace.easy > 9 && scaleK < 1 && pace.rises < 3) { scaleK = Math.min(1, scaleK / .87); pace.easy = 0; pace.rises++; resize(); }
 }
 /** Espera a fila de texturas zerar. */
 async function settleTextures() {
@@ -281,6 +287,19 @@ async function ashore(T) {
     clearTimeout(slow);
     if ($('toast').textContent === 'Chegando ao porto…') $('toast').hidden = true;
 }
+/**
+ * Compila os programas de uma cena sem travar a tela. Um programa novo no meio de uma cena custa um engasgo de até um segundo.
+ * O alvo de ponto flutuante é o mesmo tipo do desenho de verdade: sem ele o three.js faria outra versão de cada programa.
+ */
+let kettle = null;
+const brewed = new Set();
+function brew(scene, camera) {
+    if (caps.software) return Promise.resolve();
+    renderer.setRenderTarget(kettle ??= new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }));
+    const job = renderer.compileAsync(scene, camera);
+    renderer.setRenderTarget(null);
+    return Promise.race([job, new Promise((ok) => setTimeout(ok, 8000))]).catch(() => {});
+}
 /** O Convés dos Botes a pé acompanha a hora da linha do tempo, até o mar chegar à ponte. */
 const DECK_END = at(15, 2, 11);
 async function openRoom(place, spawn, level) {
@@ -292,9 +311,15 @@ async function openRoom(place, spawn, level) {
         if (id === 'deck') { deck ??= createDeck(voyage, inside); jump(state.T >= T_START && state.T <= DECK_END ? state.T : DECK_T); }
         const r = await inside.enter(id, spawn ?? (id === 'deck' ? deck.spawn(place) : undefined));
         if (r.probe) {
-            renderer.compile(r.scene, inside.camera);
+            await brew(r.scene, inside.camera);
             await settleTextures();
             inside.prepare();
+        }
+        if (id !== 'deck') {
+            inside.night(state.T, 0, true);
+            inside.company(inside.camera, 0, true, canvas.height, false);
+            const key = `${id}${floods(id) ? ' noite' : ''}`;
+            if (!brewed.has(key)) { brewed.add(key); await brew(r.scene, inside.camera); }
         }
         deck?.show(id === 'deck');
         inside.forget(id);
@@ -302,7 +327,7 @@ async function openRoom(place, spawn, level) {
         state.room = id;
         goal = null;
         nearPortal = null;
-        if (id !== 'deck') { inside.night(state.T, 0, true); cut = true; lastCard = null; }
+        if (id !== 'deck') { cut = true; lastCard = null; }
         things.open(r);
         if (r.lift) ride(r.lift, level);
         placed(place);
@@ -336,7 +361,7 @@ async function openWreck(i, settle) {
         try {
             wreck = await createWreck(renderer, { tier });
             resize();
-            renderer.compile(wreck.scene, wreck.camera);
+            await brew(wreck.scene, wreck.camera);
             await settleTextures();
         } finally { clearTimeout(slow); toast(''); }
     }
@@ -432,7 +457,8 @@ function about(id) {
 const CALM = DECK_T;
 /** Dentro de um cômodo o relógio só corre a partir daqui. */
 const DUSK = T_HIT - 60;
-const sinking = () => state.world === 'room' && !!NIGHTS[state.room] && state.T >= DUSK && state.T < T_SINK;
+const floods = (id) => !!NIGHTS[id] && state.T >= DUSK && state.T < T_SINK;
+const sinking = () => state.world === 'room' && floods(state.room);
 let lastCard = null;
 /** Legenda do cômodo naquela hora, com narração. */
 function nightCard() {
@@ -841,7 +867,7 @@ function drawRoom(dt, cine) {
     Object.assign(post.params, LOOK.room, { exposure: inside.room.meta.expo * (1 + 1.6 * lens.dark) });
     if (w?.under > 0) Object.assign(post.params, LOOK.under);
     refocus(dt, cam, inside.room.col);
-    inside.company(cam, dt, cut, renderer.domElement.height, state.walked);
+    inside.company(cam, dt, cut, renderer.domElement.height, true);
     cut = false;
     inside.reflect(cam);
     post.render(inside.room.scene, cam, dt);
@@ -1176,7 +1202,7 @@ function onKey(code, target) {
     if (onFoot()) return false;
     if (code === 'Space' && !onButton) { togglePlay(); return true; }
     if (code === 'Enter' && !onButton) { next(1); return true; }
-    if (state.world === 'voyage' && (code === 'ArrowRight' || code === 'ArrowLeft')) { next(code === 'ArrowRight' ? 1 : -1); return true; }
+    if ((state.world === 'voyage' || state.mode === 'story') && (code === 'ArrowRight' || code === 'ArrowLeft')) { next(code === 'ArrowRight' ? 1 : -1); return true; }
     return false;
 }
 /** Rótulo que encostaria no vizinho vira só um risco; ficam primeiro as pontas e os momentos marcados. */
@@ -1247,6 +1273,14 @@ function wire() {
     $('todayButton').onclick = () => { if (!state.busy) today(0); };
     $('nextButton').onclick = () => next(1);
     $('prevButton').onclick = () => next(-1);
+    // arrastar o cartão para o lado passa de cena
+    let grip = null;
+    $('card').addEventListener('pointerdown', (e) => { grip = e.pointerType === 'mouse' ? null : { x: e.clientX, y: e.clientY }; });
+    $('card').addEventListener('pointerup', (e) => {
+        const dx = grip ? e.clientX - grip.x : 0;
+        if (Math.abs(dx) > 48 && Math.abs(dx) > 2 * Math.abs(e.clientY - grip.y)) next(dx < 0 ? 1 : -1);
+        grip = null;
+    });
     $('moreButton').onclick = () => readMore(!$('card').classList.contains('open'));
     $('playButton').onclick = togglePlay;
     $('enterButton').onclick = use;
@@ -1339,7 +1373,7 @@ async function boot() {
     $('loadingOverlay').hidden = true;
     // A escadaria pesa 30 MB: no celular ou com economia de dados, só desce quando a visita chega perto dela.
     const leve = coarse || navigator.connection?.saveData;
-    land().then(voyage.ship.loadNear).then(() => state.intro && !leve && inside.load('staircase')).catch(() => {});
+    brew(voyage.scene, voyage.camera).then(land).then(voyage.ship.loadNear).then(() => brew(voyage.scene, voyage.camera)).then(() => state.intro && !leve && inside.load('staircase')).catch(() => {});
     last = performance.now();
     requestAnimationFrame(frame);
 }

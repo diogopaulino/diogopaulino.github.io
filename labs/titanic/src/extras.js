@@ -7,6 +7,7 @@
  *   ['talk', x, z, 'mw', classe, desde, até, saída]                   roda de conversa; o gesto segue a hora (moods.js)
  *   ['post', x, z, giro, movimento, 'm', classe, desde, até, saída]   parado no posto; '?' escolhe o gesto pela hora
  *   ['walk', [[x, z]…], quantos, m/s, classes, desde, até]            fluxo de gente entre duas passagens
+ * Nas caldeiras, a conversa para no instante da batida: todos se viram para o jato, encolhem e correm para a porta estanque.
  * Quem tem hora de sair anda até a passagem e some por ela. Ninguém aparece dentro d'água nem depois que a sala é abandonada.
  * Lugares e quantidades são estimativa, salvo os citados em fontes.md.
  */
@@ -40,10 +41,10 @@ const h = (H, M, S = 0) => at(H > 12 ? 14 : 15, H, M, S);
 const FLED = h(1, 14);
 const NIGHT = {
     boiler: [['post', -5.6, -2.3, PI, 'shovel', 'm', 'stoker', 0, T_HIT + 3, [[-3, .4], [0, 3], [0, 6.6]], 2.9], ['post', .3, -2.3, PI, 'shovel', 'm', 'stoker', 0, T_HIT + 2, [[0, 1], [0, 6.6]], 3], ['post', 4.4, -2.3, PI, 'shovel', 'm', 'stoker', 0, T_HIT + 1, [[2, .6], [0, 3], [0, 6.6]], 3.1],
-        ['post', 1.7, 1.6, 3.9, 'talk', 'm', 'stoker', 0, T_HIT + 12, [[.3, 3], [0, 6.6]], 2.8], ['post', .9, .9, .85, 'listen', 'm', 'officer', 0, T_HIT + 10, [[0, 3], [0, 6.6]], 2.8]],
+        ['post', 1.7, 1.6, 3.9, 'talk', 'm', 'stoker', 0, T_HIT + 4.6, [[.6, 3], [0, 6.6]], 3], ['post', .9, .9, .85, 'listen', 'm', 'officer', 0, T_HIT + 3.4, [[0, 3], [0, 6.6]], 3]],
     mail: [['post', 2.6, 3, 2.8, 'stoop', 'm', 'steward', 0, h(0, 15), [[2.4, 0], [1, -2.6], [-2.9, -4.4]], 1.2], ['talk', -.4, -2.2, 'mm', 'steward', 0, h(0, 9), [[-2.9, -4.4]], 1.4], ['walk', [[1.9, -1.8], [.6, -2.8], [-2.9, -4.4]], 2, 1.1, ['steward'], h(0, 3), h(0, 16)]],
     third: [['post', .1, 1, PI, 'belt', 'm', 3, 0, h(0, 11), [[0, 0], [0, -1.6]], 1.3]],
-    scotland: [['walk', [[.25, 10.2], [.25, 0], [.25, -11.2]], 8, 1.5, [3, 3, 'steward'], 0, FLED], ['walk', [[-.4, 8.4], [-.4, 0], [-.4, -11.2]], 5, 1.75, [3], 0, FLED - 30], ['post', -.7, -8, .5, 'point', 'm', 'steward', 0, FLED, [[0, -11.2]], 2]],
+    scotland: [['walk', [[.12, 10.2], [.12, 0], [.12, -11.2]], 8, 1.5, [3, 3, 'steward'], 0, FLED], ['walk', [[-.5, 8.4], [-.5, 0], [-.5, -11.2]], 5, 1.75, [3], 0, FLED - 30], ['post', -.7, -8, .5, 'point', 'm', 'steward', 0, FLED, [[0, -11.2]], 2]],
     turkish: [['post', 1.6, .3, 1.8, 'idle', 'm', 'steward', 0, h(1, 4), [[4.4, 0]], 1.6]],
     bridge: [['post', -.9, -1.1, .1, 'wait', 'm', 'officer', 0, h(2, 11), [[2.4, -1.2], [4.6, 0]], 1.1]],
     marconi: [['sit', 'chair', 1, ['officer'], 'dine', 0, h(2, 16, 10), [[1.1, -1.3]], 1.8], ['post', -.7, -.4, .9, '?', 'm', 'officer', 0, h(2, 16, 5), [[-1.4, -1.1]], 1.8]],
@@ -155,6 +156,7 @@ export function createExtras(lib, { tier = 'high', soak } = {}) {
         return false;
     };
     const o = { x: 0, z: 0, yaw: 0 };
+    const jolt = (p, T) => night && room.id === 'boiler' && T > T_HIT + .35 && T < p.to + .1;
     function clipFor(p, T, dark) {
         if (p.pace > .1) return p.pace > 2.3 ? (p.kind === 'w' ? C.runhold : C.run) : p.pace > 1.55 ? C.rush : p.pace < 1.04 ? C.stroll : C.walk;
         if (p.ring) {
@@ -163,6 +165,7 @@ export function createExtras(lib, { tier = 'high', soak } = {}) {
             const turn = Math.floor(clock / span + shift * 7);
             return C[gesture(T, frac(Math.sin((i + 1) * 91.7 + turn * 37.31 + shift * 9) * 43758.5453), turn % n === i ? 'say' : 'hear', p.kind)];
         }
+        if (jolt(p, T)) return p.r[1] < .5 ? C.brace : C.shout;
         if (p.act === '?') return C[gesture(T, frac(Math.sin(Math.floor(clock / 8 + p.r[2] * 5) * 37.31 + p.r[0] * 50) * 43758.5453), '', p.kind)];
         // o garçom e o oficial trocam de postura de vez em quando
         if (p.act === 'idle') return [C.idle, C.wait, C.rest][Math.floor(frac(p.r[0] + Math.floor(clock / (14 + p.r[1] * 9)) * .618) * 3)];
@@ -205,7 +208,7 @@ export function createExtras(lib, { tier = 'high', soak } = {}) {
                     p.pace = p.v;
                     if (!along(p.trail, p.k, o)) { p.gone = true; continue; }
                     p.x = o.x; p.z = o.z; yaw = o.yaw;
-                } else p.pace = 0;
+                } else { p.pace = 0; if (jolt(p, T)) yaw = Math.atan2(7.4 - p.x, -1.6 - p.z); }
                 // abre espaço para quem visita
                 let x = p.x; let z = p.z;
                 if (me && !p.seat) { const dx = x - me.x; const dz = z - me.z; const l = Math.hypot(dx, dz); if (l < .75 && p.pace) { const k = (.75 - l) * .9; x += Math.cos(yaw) * k * (dx * Math.cos(yaw) - dz * Math.sin(yaw) < 0 ? -1 : 1); z -= Math.sin(yaw) * k * (dx * Math.cos(yaw) - dz * Math.sin(yaw) < 0 ? -1 : 1); } }

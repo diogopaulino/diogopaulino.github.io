@@ -131,7 +131,7 @@ kbd { display: inline-grid; place-items: center; min-width: 1.75em; height: 1.75
 body[data-mode="rooms"] .hud-bottom::before { background: linear-gradient(transparent, rgb(5 11 19 / .72) calc(100% - 3rem)); }
 
 /* ---------- história: legenda de documentário ---------- */
-.card { width: min(38rem, 100%); }
+.card { width: min(38rem, 100%); touch-action: pan-y; }
 .card.swap > * { animation: rise .7s var(--ease) backwards; }
 .card.swap h2 { animation-delay: .06s; }
 .card.swap .card-body { animation-delay: .14s; }
@@ -249,6 +249,11 @@ body[data-world="wreck"] .ways, body[data-world="room"] .ways { grid-column: -2;
 .calm :is(.clock, .census, .place) { opacity: .72; }
 .calm .card:not(.fresh) { opacity: 0; }
 .calm.playing .stage { cursor: none; }
+/* faixas de cinema enquanto a cena corre sozinha */
+.stage::before, .stage::after { content: ''; position: absolute; z-index: 1; inset-inline: 0; height: 5.5vh; background: #000; scale: 1 0; transition: scale .9s cubic-bezier(.3, 0, .2, 1); pointer-events: none; }
+.stage::before { top: 0; transform-origin: top; }
+.stage::after { bottom: 0; transform-origin: bottom; }
+@media (min-width: 769px) and (min-height: 521px) { .calm.playing .stage::before, .calm.playing .stage::after { scale: 1 1; } }
 
 /* ---------- toque: o direcional nasce onde o polegar esquerdo encosta; o resto da tela olha ---------- */
 .pads { display: none; }
