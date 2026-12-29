@@ -14,5 +14,5 @@ E.update(
     f_cranio_tri=dict(_m, glb='00099f', comp=2.2, tri=60000), f_teratophoneus=dict(_m, glb='2d7c4e', comp=.7, tri=70000), f_edmontosaurus=dict(_m, glb='2055d7', comp=1.1, tri=70000), f_archaeopteryx=dict(_m, glb='eea4d6', comp=.46, tri=60000),
     f_garra=dict(_m, glb='ba0ed7', comp=.12, tri=20000), f_amonite=dict(_m, glb='a54f99', comp=.2, tri=30000), f_trilobita=dict(_m, glb='668108', comp=.06, tri=20000), f_pegada=dict(_m, glb='3919e7', comp=.25, tri=30000),
     f_umero=dict(_m, glb='319305', comp=.3, tri=20000), f_nadadeira=dict(_m, glb='aeac1d', comp=.3, tri=40000), f_iguanodonte=dict(_m, glb='16b0bc', comp=9, tri=70000), f_ambar=dict(_m, glb='53a61d', comp=.03, tri=14000),
-    f_camarasaurus=dict(_m, glb='a27533', comp=.55, tri=60000),
+    f_ninho=dict(_m, glb='ded075', comp=1.5, tri=60000), f_camarasaurus=dict(_m, glb='a27533', comp=.55, tri=60000),
 )

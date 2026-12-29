@@ -24,6 +24,16 @@ node tests/compact-models.mjs
 | [neon-rider/](neon-rider) | Moto e piloto, sete veículos e o mobiliário de rua do [Neon Rider](../../labs/neon-rider/). |
 | [futebol-de-botao/](futebol-de-botao) | Sala de 1986 do [Futebol de Botão](../../labs/futebol-de-botao/): móveis, impressos e luz assada no Cycles. |
 | [truco-locadora/](truco-locadora) | Boteco do [Truco](../../labs/truco/) e loja da [Locadora 1994](../../labs/locadora-1994/): cenas, pessoas, capas e vozes. |
+| [jurassic/](jurassic) | Animais, fósseis, ninho e a ilha do [Jurassic](../../labs/jurassic/): malha reduzida, texturas assadas, esqueleto e o voo de helicóptero. |
+
+## Jurassic
+
+`elenco.py` lista cada peça e o ajuste de pose, `preparar.py` reduz a malha e assa as texturas, `rigs.py` e `montar.py` criam o esqueleto e o GLB. As esculturas e os escaneamentos de origem não ficam no repositório: autores, licenças e endereços estão em `labs/jurassic/src/creditos.js`. A ilha é gerada do zero.
+
+```sh
+cd tests/blender/jurassic
+python ilha.py <pasta-dos-hdris> <helicoptero.glb> <saida> mapa
+```
 
 ## Neon Rider
 

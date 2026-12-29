@@ -88,12 +88,12 @@ def material(nome):
     m = bpy.data.materials.new(nome); m.use_nodes = True; return m, m.node_tree, m.node_tree.nodes['Principled BSDF']
 
 
-c = (np.arange(N) / (N - 1) - .5) * L; X, Y = np.meshgrid(c, c, indexing='ij'); I = np.arange(N * N).reshape(N, N); F = np.stack([I[:-1, :-1], I[1:, :-1], I[1:, 1:], I[:-1, 1:]], -1).reshape(-1, 4); F = F[H.ravel()[F].max(1) > -25]
-UV = np.stack([X / L + .5, Y / L + .5], -1).reshape(-1, 2); terra = malha('terra', np.stack([X, Y, H], -1).reshape(-1, 3), F, UV)
+c = (np.arange(N) / (N - 1) - .5) * L; X, Y = np.meshgrid(c, c, indexing='ij'); M = 1100; cm_ = (np.arange(M) / (M - 1) - .5) * L; Xm, Ym = np.meshgrid(cm_, cm_, indexing='ij'); Hm = alt(Xm.ravel(), Ym.ravel()); I = np.arange(M * M).reshape(M, M); F = np.stack([I[:-1, :-1], I[1:, :-1], I[1:, 1:], I[:-1, 1:]], -1).reshape(-1, 4); F = F[Hm[F].max(1) > -25]
+us, inv = np.unique(F, return_inverse=True); V_ = np.stack([Xm.ravel(), Ym.ravel(), Hm], -1)[us]; terra = malha('terra', V_, inv.reshape(-1, 4), V_[:, :2] / L + .5)
 # cor do solo: mata rasteira, rocha nas escarpas, areia na praia
 rg = np.random.RandomState(4); n1, n2 = ruido(X / 90, Y / 90, 21, 6), ruido(X / 420, Y / 420, 22, 4); lf = gaussian_filter(H, 10) - H
-k_r = np.clip((inc - .95 - n1 * .5) / .35, 0, 1); k_a = np.clip((5.2 + n1 * 3 - H) / 1.8, 0, 1) * np.clip((.5 - inc) / .2, 0, 1)
-gr = np.array([.040, .072, .018]) * (1 + .5 * n1[..., None]) + np.array([.03, .028, .004]) * np.clip(n2, 0, 1)[..., None]; ro = np.array([.115, .088, .066]) * (1 + .7 * ruido(X / 25, H / 12, 23, 5)[..., None]) * np.clip(1 - lf / 30, .5, 1.3)[..., None]; ar = np.array([.62, .50, .35]) * (1 + .12 * n1[..., None]) * np.where(H < 1.0, .62, 1)[..., None]
+k_r = np.clip((inc - 1.55 - n1 * .9 - n2 * .5) / .6, 0, 1); k_a = np.clip((5.2 + n1 * 3 - H) / 1.8, 0, 1) * np.clip((.5 - inc) / .2, 0, 1)
+gr = np.array([.085, .15, .030]) * (1 + .5 * n1[..., None]) + np.array([.07, .055, .01]) * np.clip(n2, 0, 1)[..., None]; ro = np.array([.20, .145, .105]) * (1 + .7 * ruido(X / 25, H / 12, 23, 5)[..., None]) * np.clip(1 - lf / 30, .5, 1.3)[..., None]; ar = np.array([.62, .50, .35]) * (1 + .12 * n1[..., None]) * np.where(H < 1.0, .62, 1)[..., None]
 cor = gr * (1 - k_r[..., None]) + ro * k_r[..., None]; cor = cor * (1 - k_a[..., None]) + ar * k_a[..., None]
 m, t, b = material('terra'); ti = t.nodes.new('ShaderNodeTexImage'); ti.image = imagem('cor', np.clip(cor, 0, 1).transpose(1, 0, 2)); t.links.new(ti.outputs[0], b.inputs['Base Color']); b.inputs['Roughness'].default_value = .92
 no = t.nodes.new('ShaderNodeTexNoise'); no.inputs['Scale'].default_value = .22; no.inputs['Detail'].default_value = 10; ge = t.nodes.new('ShaderNodeNewGeometry'); t.links.new(ge.outputs['Position'], no.inputs['Vector']); bu = t.nodes.new('ShaderNodeBump'); bu.inputs['Strength'].default_value = 1; bu.inputs['Distance'].default_value = 5; t.links.new(no.outputs[0], bu.inputs['Height']); t.links.new(bu.outputs[0], b.inputs['Normal']); terra.data.materials.append(m)
@@ -123,13 +123,18 @@ def arvore(n, altura, fica=.2, folha=2.1):
     partes = []
     for o in [o for o in importa(f'{ph}/{n}/{n}.gltf') if o.type == 'MESH']:
         me = o.data; me.calc_loop_triangles(); nv = len(me.vertices); co_ = np.zeros(nv * 3); me.vertices.foreach_get('co', co_); co_ = (np.c_[co_.reshape(-1, 3), np.ones(nv)] @ np.array(o.matrix_world).T)[:, :3]; T_ = np.zeros(len(me.loop_triangles) * 3, np.int32); me.loop_triangles.foreach_get('loops', T_); lv = np.zeros(len(me.loops), np.int32); me.loops.foreach_get('vertex_index', lv); uv = np.zeros(len(me.loops) * 2); me.uv_layers[0].data.foreach_get('uv', uv); uv = uv.reshape(-1, 2)
-        vu = np.zeros((nv, 2)); vu[lv] = uv; F_ = lv[T_].reshape(-1, 3); mt = o.material_slots[0].material
-        if 'leaves' in mt.name:
-            e = np.r_[F_[:, [0, 1]], F_[:, [1, 2]]]; _, lb = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (nv, nv)), False); nc = lb.max() + 1; cen = np.stack([np.bincount(lb, co_[:, k], nc) / np.bincount(lb, minlength=nc) for k in range(3)], 1); co_ = cen[lb] + (co_ - cen[lb]) * folha; F_ = F_[(rg.rand(nc) < fica)[lb[F_[:, 0]]]]
-        us, inv = np.unique(F_, return_inverse=True); q = malha(n + '_p', co_[us], inv.reshape(-1, 3), vu[us]); q.data.materials.append(mt); m0 = bpy.data.meshes[me.name]; bpy.data.objects.remove(o); bpy.data.meshes.remove(m0)
-        if 'leaves' not in mt.name and len(F_) > 15000:
-            d = q.modifiers.new('d', 'DECIMATE'); d.ratio = 15000 / len(F_); bpy.context.view_layer.objects.active = q; bpy.ops.object.modifier_apply(modifier='d')
-        partes.append(q)
+        vu = np.zeros((nv, 2)); vu[lv] = uv; FF = lv[T_].reshape(-1, 3); mi = np.zeros(len(FF), np.int32); me.loop_triangles.foreach_get('material_index', mi); C0 = co_
+        for ms_, sl in enumerate(o.material_slots):
+            mt = sl.material; F_ = FF[mi == ms_]; co_ = C0.copy()
+            if not len(F_):
+                continue
+            if 'leaves' in mt.name:
+                e = np.r_[F_[:, [0, 1]], F_[:, [1, 2]]]; _, lb = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (nv, nv)), False); nc = lb.max() + 1; cen = np.stack([np.bincount(lb, co_[:, k], nc) / np.bincount(lb, minlength=nc) for k in range(3)], 1); co_ = cen[lb] + (co_ - cen[lb]) * folha; F_ = F_[(rg.rand(nc) < fica)[lb[F_[:, 0]]]]
+            us, inv = np.unique(F_, return_inverse=True); q = malha(n + '_p', co_[us], inv.reshape(-1, 3), vu[us]); q.data.materials.append(mt)
+            if 'leaves' not in mt.name and len(F_) > 15000:
+                d = q.modifiers.new('d', 'DECIMATE'); d.ratio = 15000 / len(F_); bpy.context.view_layer.objects.active = q; bpy.ops.object.modifier_apply(modifier='d')
+            partes.append(q)
+        bpy.data.objects.remove(o); bpy.data.meshes.remove(me)
     bpy.ops.object.select_all(action='DESELECT')
     for q in partes:
         q.select_set(True)
@@ -148,10 +153,35 @@ def planta(o, P, esc):
 
 
 esp_ = [arvore('island_tree_01', 15), arvore('island_tree_02', 13), arvore('island_tree_03', 14), arvore('tree_small_02', 16)]
-q = 9.0; g = np.arange(-L / 2, L / 2, q); PX, PY = np.meshgrid(g, g, indexing='ij'); PX = PX.ravel() + rg.rand(PX.size) * q; PY = PY.ravel() + rg.rand(PY.size) * q; pz = alt(PX, PY); pi = map_coordinates(gaussian_filter(inc, 1.5), [(PX / L + .5) * (N - 1), (PY / L + .5) * (N - 1)], order=1, mode='nearest'); dn = ruido(PX / 260, PY / 260, 41, 4) + .35 * ruido(PX / 60, PY / 60, 42, 3)
-ok = (pz > 5.5) & (pi < 1.25) & (dn + rg.rand(len(dn)) * .35 > -.12) & (rg.rand(len(dn)) < np.clip(1.5 - pi * .75, 0, 1)); P = np.stack([PX, PY, pz - .6], -1)[ok]; print('arvores', len(P), flush=True); w = np.array([.3, .27, .25, .18]); es = rg.choice(4, len(P), p=w)
+q = 7.2; g = np.arange(-L / 2, L / 2, q); PX, PY = np.meshgrid(g, g, indexing='ij'); PX = PX.ravel() + rg.rand(PX.size) * q; PY = PY.ravel() + rg.rand(PY.size) * q; pz = alt(PX, PY); pi = map_coordinates(gaussian_filter(inc, 1.5), [(PX / L + .5) * (N - 1), (PY / L + .5) * (N - 1)], order=1, mode='nearest'); dn = ruido(PX / 260, PY / 260, 41, 4) + .35 * ruido(PX / 60, PY / 60, 42, 3)
+ok = (pz > 5.5) & (pi < 1.9) & (dn + rg.rand(len(dn)) * .35 > -.2) & (rg.rand(len(dn)) < np.clip(1.7 - pi * .7, 0, 1)); P = np.stack([PX, PY, pz - .6], -1)[ok]; print('arvores', len(P), flush=True); w = np.array([.3, .27, .25, .18]); es = rg.choice(4, len(P), p=w)
 for i, o in enumerate(esp_):
     k = es == i; planta(o, P[k], (.75 + .6 * rg.rand(k.sum())) * (1 + .15 * np.clip(dn[ok][k], -1, 1)))
+# cachoeiras: descem pela linha de maior declive das escarpas que cercam o vale
+from scipy.ndimage import gaussian_filter as gf
+Hs = gf(H, 2); sx, sy = np.gradient(Hs, passo); am = lambda a, x, y: float(map_coordinates(a, [[(x / L + .5) * (N - 1)], [(y / L + .5) * (N - 1)]], order=1)[0]); cand = []
+for _ in range(500):
+    x, y = rg.uniform(-700, 800), rg.uniform(-300, 700)
+    if am(Hs, x, y) < 260:
+        continue
+    ps = []
+    for _k in range(400):
+        ps.append((x, y, am(H, x, y))); g_ = np.array([am(sx, x, y), am(sy, x, y)]); n_ = np.linalg.norm(g_)
+        if n_ < .7 or ps[-1][2] < 40:
+            break
+        x, y = np.array([x, y]) - g_ / n_ * 4
+    if len(ps) > 20 and ps[-1][1] < ps[0][1] - 60:
+        cand.append((ps[0][2] - ps[-1][2], ps))
+cand.sort(key=lambda c_: -c_[0]); esc_ = []
+for c_ in cand:
+    if all(np.hypot(c_[1][-1][0] - o_[1][-1][0], c_[1][-1][1] - o_[1][-1][1]) > 260 for o_ in esc_):
+        esc_.append(c_)
+    if len(esc_) == 4:
+        break
+print('cachoeiras', [round(c_[0]) for c_ in esc_], flush=True)
+ma_, ta_, ba_ = material('agua'); ba_.inputs['Base Color'].default_value = (.85, .9, .93, 1); ba_.inputs['Roughness'].default_value = .5; no_ = ta_.nodes.new('ShaderNodeTexNoise'); no_.inputs['Scale'].default_value = 1; no_.inputs['Detail'].default_value = 6; uv_ = ta_.nodes.new('ShaderNodeUVMap'); ta_.links.new(uv_.outputs[0], no_.inputs['Vector']); rp_ = ta_.nodes.new('ShaderNodeMapRange'); rp_.inputs[1].default_value = .36; rp_.inputs[2].default_value = .7; ta_.links.new(no_.outputs[0], rp_.inputs[0]); ta_.links.new(rp_.outputs[0], ba_.inputs['Alpha'])
+for _, ps in esc_:
+    p_ = np.array(ps); p_ = p_[p_[:, 2] < p_[-1, 2] + 330]; d_ = np.gradient(p_[:, :2], axis=0); d_ /= np.linalg.norm(d_, axis=1, keepdims=True) + 1e-6; lg = (np.linspace(1.6, 5.5, len(p_)) * (1 + .35 * np.sin(np.arange(len(p_)) * .9) * rg.uniform(.4, 1, len(p_)))); n_ = np.stack([-d_[:, 1], d_[:, 0]], 1); a_ = np.c_[p_[:, :2] + n_ * lg[:, None] + d_ * 3, p_[:, 2] + 3]; b_ = np.c_[p_[:, :2] - n_ * lg[:, None] + d_ * 3, p_[:, 2] + 3]; m_ = len(p_); V_ = np.r_[a_, b_]; F_ = np.stack([np.arange(m_ - 1), np.arange(1, m_), np.arange(m_ + 1, 2 * m_), np.arange(m_, 2 * m_ - 1)], 1); q_ = malha('queda', V_, F_, np.r_[np.c_[np.zeros(m_), np.arange(m_) * .12], np.c_[np.full(m_, 9.0), np.arange(m_) * .12]]); q_.data.materials.append(ma_)
 # helicóptero
 hs = importa(heli); raiz = bpy.data.objects.new('heli', None); sc.collection.objects.link(raiz); bpy.context.view_layer.update(); ms = [o for o in hs if o.type == 'MESH']; pts = np.array([o.matrix_world @ Vector(c_) for o in ms for c_ in o.bound_box]); lo, hi = pts.min(0), pts.max(0); esc = 13.5 / max(hi - lo); print('heli', [(o.name, [round(x, 1) for x in o.dimensions]) for o in ms], (hi - lo), flush=True)
 aj = bpy.data.objects.new('aj', None); sc.collection.objects.link(aj); aj.parent = raiz; aj.scale = (esc,) * 3; aj.location = -Vector((lo + hi) / 2) * esc
@@ -159,18 +189,18 @@ for o in hs:
     if o.parent is None:
         o.parent = aj
 # luz e céu
-w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; nt = w.node_tree; ev = nt.nodes.new('ShaderNodeTexEnvironment'); ev.image = bpy.data.images.load(f'{ph}/ceu.hdr'); mp = nt.nodes.new('ShaderNodeMapping'); tc = nt.nodes.new('ShaderNodeTexCoord'); nt.links.new(tc.outputs['Generated'], mp.inputs[0]); nt.links.new(mp.outputs[0], ev.inputs[0]); nt.links.new(ev.outputs[0], nt.nodes['Background'].inputs[0]); nt.nodes['Background'].inputs[1].default_value = 1; mp.inputs['Rotation'].default_value = (0, 0, math.radians(float(os.environ.get('GIRO', 200))))
+w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; nt = w.node_tree; ev = nt.nodes.new('ShaderNodeTexEnvironment'); ev.image = bpy.data.images.load(f'{ph}/ceu.hdr'); mp = nt.nodes.new('ShaderNodeMapping'); tc = nt.nodes.new('ShaderNodeTexCoord'); nt.links.new(tc.outputs['Generated'], mp.inputs[0]); nt.links.new(mp.outputs[0], ev.inputs[0]); nt.links.new(ev.outputs[0], nt.nodes['Background'].inputs[0]); nt.nodes['Background'].inputs[1].default_value = 1; mp.inputs['Rotation'].default_value = (0, 0, math.radians(float(os.environ.get('GIRO', 60))))
 # câmera: persegue o helicóptero pela baía, entra no vale e sobe até o quadro do mapa
 cam = bpy.data.cameras.new('c'); co = bpy.data.objects.new('c', cam); sc.collection.objects.link(co); sc.camera = co; cam.clip_end = 1e5; cam.sensor_width = 36
 def spl(ps, t):
     ps = np.array(ps, float); n = len(ps) - 1; x = min(max(t, 0), .99999) * n; i = int(x); f = x - i; p = lambda k: ps[min(max(k, 0), n)]; a, b_, c_, d = p(i - 1), p(i), p(i + 1), p(i + 2); return .5 * (2 * b_ + (c_ - a) * f + (2 * a - 5 * b_ + 4 * c_ - d) * f * f + (3 * b_ - a - 3 * c_ + d) * f ** 3)
-VOO = [(420, -3900, 95), (300, -3050, 80), (190, -2250, 95), (110, -1500, 190), (80, -800, 330), (-60, -200, 480), (-420, 500, 620), (-1200, 1300, 800)]
+VOO = [(440, -3890, 101), (312, -3040, 84), (200, -2240, 99), (110, -1500, 190), (80, -800, 330), (-60, -200, 480), (-420, 500, 620), (-1200, 1300, 800)]
 CAMS = [(452, -3962, 108), (322, -3112, 90), (214, -2318, 108), (150, -1580, 215), (190, -960, 420), (420, -1250, 800), (560, -2250, 1130), (620, -3050, 1280)]; ALVO = [(300, -2600, 95), (220, -1800, 100), (140, -1000, 160), (60, -400, 260), (-20, 100, 330), (0, 200, 240), (20, 60, 90), (30, -60, 20)]; FOC = [30, 30, 29, 28, 27, 27, 28, 29]
 
 
 def quadro(f, T=240):
     t = (f - 1) / (T - 1); t = t * .98 + .02 * t * t; p, p2 = spl(VOO, t), spl(VOO, min(t + .012, 1)); d = Vector(p2 - p).normalized(); raiz.location = p; raiz.rotation_euler = (0, 0, 0); q_ = d.to_track_quat('Y', 'Z'); pr_ = spl(VOO, min(t + .05, 1)) - p; ro_ = -(d.x * pr_[1] - d.y * pr_[0]) / (np.hypot(*pr_[:2]) + 1) * -1.6
-    raiz.rotation_mode = 'QUATERNION'; raiz.rotation_quaternion = q_ @ Matrix.Rotation(math.radians(-7), 4, 'X').to_quaternion() @ Matrix.Rotation(float(np.clip(ro_, -.4, .4)), 4, 'Y').to_quaternion() @ Matrix.Rotation(math.radians(float(os.environ.get('HG', 0))), 4, 'Z').to_quaternion()
+    raiz.rotation_mode = 'QUATERNION'; raiz.rotation_quaternion = q_ @ Matrix.Rotation(math.radians(-7), 4, 'X').to_quaternion() @ Matrix.Rotation(float(np.clip(ro_, -.4, .4)), 4, 'Y').to_quaternion() @ Matrix.Rotation(math.radians(float(os.environ.get('HG', -90))), 4, 'Z').to_quaternion()
     e = spl(CAMS, t) + np.array([math.sin(f * .13) * .3, math.sin(f * .09) * .3, math.sin(f * .17) * .35]) * (1 - t); co.location = e; co.rotation_euler = (Vector(spl(ALVO, t)) - Vector(e)).to_track_quat('-Z', 'Y').to_euler(); cam.lens = float(spl([(x,) for x in FOC], t)[0])
     for o in ms:
         if 'rotor' in o.name.lower() or o.get('rotor'):
@@ -182,7 +212,7 @@ r = sc.render; r.engine = 'CYCLES'; cy = sc.cycles; cy.use_denoising = True; cy.
 
 def neblina(m, alfa=1.0):
     """Perspectiva aérea: mistura o material com a cor do horizonte conforme a distância da câmera."""
-    t = m.node_tree; o = next(n for n in t.nodes if n.type == 'OUTPUT_MATERIAL' and n.is_active_output); s = o.inputs[0].links[0].from_socket; cd = t.nodes.new('ShaderNodeCameraData'); lp = t.nodes.new('ShaderNodeLightPath'); ma = t.nodes.new('ShaderNodeMath'); ma.operation = 'MULTIPLY_ADD'; ma.inputs[1].default_value = -1 / 13000; ma.inputs[2].default_value = .03; ex = t.nodes.new('ShaderNodeMath'); ex.operation = 'EXPONENT'; su = t.nodes.new('ShaderNodeMath'); su.operation = 'SUBTRACT'; su.inputs[0].default_value = 1; su.use_clamp = True; mu = t.nodes.new('ShaderNodeMath'); mu.operation = 'MULTIPLY'; mx = t.nodes.new('ShaderNodeMixShader'); em = t.nodes.new('ShaderNodeEmission'); em.inputs[0].default_value = (.42, .56, .72, 1); em.inputs[1].default_value = 1
+    t = m.node_tree; o = next(n for n in t.nodes if n.type == 'OUTPUT_MATERIAL' and n.is_active_output); s = o.inputs[0].links[0].from_socket; cd = t.nodes.new('ShaderNodeCameraData'); lp = t.nodes.new('ShaderNodeLightPath'); ma = t.nodes.new('ShaderNodeMath'); ma.operation = 'MULTIPLY_ADD'; ma.inputs[1].default_value = -1 / float(os.environ.get('NEVOA', 13000)); ma.inputs[2].default_value = .03; ex = t.nodes.new('ShaderNodeMath'); ex.operation = 'EXPONENT'; su = t.nodes.new('ShaderNodeMath'); su.operation = 'SUBTRACT'; su.inputs[0].default_value = 1; su.use_clamp = True; mu = t.nodes.new('ShaderNodeMath'); mu.operation = 'MULTIPLY'; mx = t.nodes.new('ShaderNodeMixShader'); em = t.nodes.new('ShaderNodeEmission'); em.inputs[0].default_value = (.42, .56, .72, 1); em.inputs[1].default_value = 1
     t.links.new(cd.outputs['View Distance'], ma.inputs[0]); t.links.new(ma.outputs[0], ex.inputs[0]); t.links.new(ex.outputs[0], su.inputs[1]); t.links.new(su.outputs[0], mu.inputs[0]); t.links.new(lp.outputs['Is Camera Ray'], mu.inputs[1]); f = mu
     b = next((n for n in t.nodes if n.type == 'BSDF_PRINCIPLED'), None)
     if b and b.inputs['Alpha'].links:
@@ -206,13 +236,18 @@ if modo == 'teste':
 elif modo == 'video':
     for f in range(int(arg[0]), int(arg[1]) + 1, int(arg[2]) if len(arg) > 2 else 1):
         if not os.path.exists(f'{out}/v{f:03d}.jpg'):
-            tira(f, f'v{f:03d}.jpg', 1280, 720, 10)
+            tira(f, f'v{f:03d}.jpg', 1152, 648, 5)
 elif modo in ('mapa', 'retrato'):
-    W_, H_ = (2560, 1440) if modo == 'mapa' else (1440, 2160)
+    # quadro final do voo (paisagem) e vista mais alta, em que a ilha enche a tela do celular (retrato)
     for o in ms:
         o.hide_render = True
+    r.resolution_x, r.resolution_y = (2560, 1440) if modo == 'mapa' else (1440, 2160); sc.frame_set(240); quadro(240); cy.samples = int(arg[0]) if arg else 16; r.resolution_percentage = int(arg[1]) if len(arg) > 1 else 100
     if modo == 'retrato':
-        sc.frame_set(240); quadro(240); cam.sensor_fit = 'VERTICAL'; cam.sensor_height = 36
-    tira(240, modo + '.jpg', W_, H_, 40)
-    from bpy_extras.object_utils import world_to_camera_view as wv
-    PT = dict(json.loads(os.environ.get('PONTOS', '{}'))); print('PONTOS', json.dumps({k: [round(x, 4) for x in wv(sc, co, Vector((*v, float(alt(*v)[0]))))[:2]] for k, v in PT.items()}))
+        cam.sensor_fit = 'VERTICAL'; cam.sensor_height = 36; cam.lens = 29; cam.shift_y = -.13; co.location = (130, -3560, 3850); co.rotation_euler = (Vector((0, -100, 50)) - co.location).to_track_quat('-Z', 'Y').to_euler()
+    r.filepath = f'{out}/{modo}.jpg'; bpy.ops.render.render(write_still=True)
+elif modo == 'altomar':
+    for o in ms:
+        o.hide_render = True
+    # alto-mar em 360 graus: a foto para o fundo e a luz em HDR pequeno
+    cam.type = 'PANO'; cam.panorama_type = 'EQUIRECTANGULAR'; co.location = (900, -2100, 240); co.rotation_euler = (math.pi / 2, 0, 0); r.resolution_x, r.resolution_y = 1024, 512; cy.samples = 24; cy.sample_clamp_indirect = 0; r.image_settings.file_format = 'HDR'; r.filepath = f'{out}/altomar.hdr'; bpy.ops.render.render(write_still=True)
+    r.image_settings.file_format = 'JPEG'; r.image_settings.quality = 95; r.resolution_x, r.resolution_y = 4096, 2048; cy.samples = 8; r.filepath = f'{out}/altomar.jpg'; bpy.ops.render.render(write_still=True)

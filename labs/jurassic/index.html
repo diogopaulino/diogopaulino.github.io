@@ -3,43 +3,37 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport"
-        content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-    <meta name="theme-color" content="#0c120e">
-    <title>Jurassic — safari 3D | Diogo Paulino</title>
-    <meta name="description"
-        content="Safari 3D hiper-realista em three.js: dirija o jipe por uma ilha jurássica, observe dinossauros PBR e complete o diário de campo.">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#0b0d0a">
+    <title>Jurassic — dinossauros vivos em 3D | Diogo Paulino</title>
+    <meta name="description" content="Chegue de helicóptero a uma ilha de dinossauros em 3D: 22 animais vivos, músculos, fósseis reais, ovos, pegadas, safári, linha do tempo e o impacto.">
     <link rel="canonical" href="https://diogopaulino.com.br/labs/jurassic/">
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" type="image/svg+xml" href="/labs/marks/jurassic.svg">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Diogo Paulino · Labs">
+    <meta property="og:url" content="https://diogopaulino.com.br/labs/jurassic/">
+    <meta property="og:title" content="Jurassic — dinossauros vivos em 3D | Diogo Paulino">
+    <meta property="og:description" content="Chegue de helicóptero a uma ilha de dinossauros em 3D: 22 animais vivos, músculos, fósseis reais, ovos, pegadas, safári, linha do tempo e o impacto.">
     <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/jurassic.jpg">
-    <meta property="og:image:alt" content="Veículo de safári diante da entrada do parque">
+    <meta property="og:image:alt" content="Tyrannosaurus rex rugindo numa floresta com neblina">
     <meta property="og:image:width" content="1280">
     <meta property="og:image:height" content="800">
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
-    <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/jurassic.jpg">
-    <meta name="twitter:image:alt" content="Veículo de safári diante da entrada do parque">
-
-    <meta property="og:type" content="website">
-    <meta property="og:site_name" content="Diogo Paulino · Labs">
-    <meta property="og:url" content="https://diogopaulino.com.br/labs/jurassic/">
-    <meta property="og:title" content="Jurassic — safari 3D | Diogo Paulino">
-    <meta property="og:description"
-        content="Parque jurássico hiper-realista: braquiossauros no lago, rex no paddock, raptors com crânios orgânicos. three.js.">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Jurassic — safari 3D | Diogo Paulino">
-    <meta name="twitter:description" content="Parque jurássico hiper-realista: braquiossauros no lago, rex no paddock, raptors com crânios orgânicos. three.js.">
+    <meta name="twitter:title" content="Jurassic — dinossauros vivos em 3D | Diogo Paulino">
+    <meta name="twitter:description" content="Chegue de helicóptero a uma ilha de dinossauros em 3D: 22 animais vivos, músculos, fósseis reais, ovos, pegadas, safári, linha do tempo e o impacto.">
+    <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/jurassic.jpg">
+    <meta name="twitter:image:alt" content="Tyrannosaurus rex rugindo numa floresta com neblina">
 
     <link rel="stylesheet" href="/assets/fonts/cormorant-garamond/font.css">
     <link rel="stylesheet" href="/assets/fonts/barlow/font.css">
-    <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=22">
-    <link rel="stylesheet" href="style.css?v=12">
-    <link rel="stylesheet" href="../shared/world-menu.css?v=3">
+    <link rel="stylesheet" href="style.css?v=20">
 
     <script type="importmap">
     {
@@ -59,8 +53,8 @@
           "@type": "WebApplication",
           "name": "Jurassic",
           "url": "https://diogopaulino.com.br/labs/jurassic/",
-          "description": "Safari 3D hiper-realista em three.js: dirija o jipe por uma ilha jurássica, observe dinossauros PBR e complete o diário de campo.",
-          "applicationCategory": "GameApplication",
+          "description": "Chegue de helicóptero a uma ilha de dinossauros em 3D: 22 animais vivos, músculos, fósseis reais, ovos, pegadas, safári, linha do tempo e o impacto.",
+          "applicationCategory": "EducationalApplication",
           "operatingSystem": "Any",
           "inLanguage": "pt-BR",
           "isAccessibleForFree": true,
@@ -74,24 +68,9 @@
         {
           "@type": "BreadcrumbList",
           "itemListElement": [
-            {
-              "@type": "ListItem",
-              "position": 1,
-              "name": "Diogo Paulino",
-              "item": "https://diogopaulino.com.br/"
-            },
-            {
-              "@type": "ListItem",
-              "position": 2,
-              "name": "Labs",
-              "item": "https://diogopaulino.com.br/labs/"
-            },
-            {
-              "@type": "ListItem",
-              "position": 3,
-              "name": "Jurassic",
-              "item": "https://diogopaulino.com.br/labs/jurassic/"
-            }
+            { "@type": "ListItem", "position": 1, "name": "Início", "item": "https://diogopaulino.com.br/" },
+            { "@type": "ListItem", "position": 2, "name": "Labs", "item": "https://diogopaulino.com.br/labs/" },
+            { "@type": "ListItem", "position": 3, "name": "Jurassic", "item": "https://diogopaulino.com.br/labs/jurassic/" }
           ]
         }
       ]
@@ -100,237 +79,34 @@
 </head>
 
 <body>
-    <main class="game-shell">
-        <header data-lab-header data-fullscreen data-title="Jurassic" data-back-label="Labs">
-            <template data-slot="logo">
-                <div class="app-logo">
-                    <img class="lab-mark" src="/labs/marks/jurassic.svg" width="24" height="24" alt="">
-                    <span>Jurassic</span>
-                </div>
-            </template>
-        </header>
+    <main id="app" data-tela="ilha">
+        <header class="lab-topo" data-lab-header data-fullscreen data-title="Jurassic" data-back-label="Labs"></header>
+        <button id="som" class="lab-icon-btn" type="button" hidden></button>
 
-        <canvas id="scene" aria-label="Ilha jurássica em 3D"></canvas>
-        <div id="vignette" class="vignette" aria-hidden="true"></div>
-        <div id="binoculars" class="binoculars" hidden aria-hidden="true"></div>
-        <div id="shake" class="shake" aria-hidden="true"></div>
-        <div id="hitFlash" class="hit-flash" aria-hidden="true"></div>
+        <canvas id="palco" aria-label="Cena 3D interativa. Arraste para girar, use a roda ou a pinça para aproximar."></canvas>
+        <div id="folha" hidden></div>
+        <div id="acoes"></div>
 
-        <div id="hud" class="hud" hidden>
-            <div class="hud-top">
-                <div class="panel speed-panel">
-                    <span class="hud-label">Unidade 4</span>
-                    <div class="speed-row">
-                        <strong id="speedValue" class="mono">0</strong>
-                        <span>km/h</span>
-                        <b id="gearValue" class="gear mono" aria-label="Marcha">N</b>
-                    </div>
-                    <div id="hull" class="hull" role="img" aria-label="Integridade do jipe: 3 de 3"><i></i><i></i><i></i></div>
-                    <span id="todLabel" class="meta">Manhã</span>
-                    · <span id="rainLabel" class="meta">Limpo</span>
-                </div>
-                <div class="panel radio-panel">
-                    <span class="hud-label">Rádio da central</span>
-                    <p id="radioText" class="radio" data-show="false">—</p>
-                </div>
-                <div class="panel time-panel">
-                    <span class="hud-label">Turno</span>
-                    <strong id="timeValue" class="mono">0:00</strong>
-                    <span id="fpsCounter" class="fps mono">—</span>
-                </div>
-            </div>
+        <aside id="painel" data-alto="meio" aria-label="Informações" hidden>
+            <button id="alca" type="button" aria-expanded="true" aria-controls="painelConteudo"><i aria-hidden="true"></i><span id="alcaRotulo"></span></button>
+            <div id="painelConteudo"></div>
+        </aside>
 
-            <div id="catalog" class="catalog" role="list" aria-label="Diário de espécies"></div>
-            <div id="guide" class="guide" role="status" aria-live="polite" hidden>
-                <i id="guideArrow" class="guide-arrow" aria-hidden="true"></i>
-                <span><small id="guideLabel">Próximo dinossauro</small><b id="guideName">—</b></span>
-                <span id="guideDist" class="mono guide-dist">— m</span>
-            </div>
-            <div id="observeRing" class="observe-ring" hidden aria-hidden="true"><i id="observeFill"></i></div>
+        <nav id="menu" aria-label="Seções"></nav>
 
-            <aside id="dossier" class="dossier" hidden>
-                <p class="hud-label">Observação</p>
-                <h2 id="dossierName">—</h2>
-                <p id="dossierLatin" class="latin">—</p>
-                <p id="dossierNote" class="note"></p>
-            </aside>
-
-            <p id="prompt" class="prompt" hidden></p>
-            <p id="danger" class="danger" role="alert" hidden data-level="0">O rex está caçando! Acelere para longe</p>
-            <p id="coach" class="coach" role="status" aria-live="polite" hidden></p>
-
-            <div class="hud-actions">
-                <button id="soundButton" class="icon-button" type="button" aria-pressed="true"
-                    title="Som (M)" aria-label="Alternar som">♪</button>
-                <button id="pauseButton" class="icon-button" type="button" title="Pausar (P)"
-                    aria-label="Pausar">II</button>
-            </div>
-
-            <div id="touchControls" class="touch-controls" hidden>
-                <div id="moveStick" class="stick" aria-label="Dirigir">
-                    <i id="moveKnob"></i>
-                    <span>dirigir</span>
-                </div>
-                <div id="lookZone" class="look-zone" aria-label="Olhar"></div>
-                <button type="button" id="btnObserve" class="pad pad-observe">observar</button>
-            </div>
+        <div id="veu" class="ativo" role="status" aria-label="Carregando"><span><i id="veuBarra"></i></span></div>
+        <p id="aviso" role="status" hidden></p>
+        <div id="errorOverlay" class="erro" role="alert" hidden>
+            <h2>A cena 3D não abriu</h2>
+            <p>Este app precisa de WebGL 2. Atualize o navegador ou ative a aceleração de hardware.</p>
+            <a class="primario" href="#/animais">Ver o catálogo</a>
         </div>
-
-        <div id="loadingOverlay" class="overlay loading-overlay">
-            <img class="loading-scene" src="../previews/jurassic.webp" alt="" decoding="async" fetchpriority="low">
-            <div class="loading-card">
-                <span class="amber-loader" aria-hidden="true"></span>
-                <h1>Jurassic</h1>
-                <p id="loadingText" role="status">Acendendo os geradores…</p>
-                <div class="loading-bar"><i id="loadingFill"></i></div>
-                <div id="loadingStuck" class="loading-stuck" hidden>
-                    <p>Está demorando mais que o normal. Conexão lenta ou aparelho sem aceleração gráfica?</p>
-                    <button class="ghost-button" type="button" data-reload>Recarregar</button>
-                </div>
-            </div>
-        </div>
-
-        <div id="menuOverlay" data-scene="safari" class="overlay menu-overlay" hidden>
-            <div class="overlay-card menu-card">
-                <header class="menu-head">
-                    <p class="eyebrow">Diário de campo</p>
-                    <h1><span>Jurassic</span></h1>
-                    <p class="lede">Dirija pela reserva, encontre as seis espécies e observe cada uma de perto.</p>
-                </header>
-                <details class="menu-disclosure field-guide">
-                    <summary>Como jogar</summary>
-                    <ol class="howto" aria-label="Como jogar">
-                        <li><b class="howto-icon" aria-hidden="true">➜</b><span><strong>Siga a seta</strong><small>ou escolha uma espécie no diário de pausa</small></span></li>
-                        <li><b class="howto-icon" aria-hidden="true">◉</b><span><strong>Chegue perto e observe</strong><small class="only-board">segure E (ou botão direito)</small><small class="only-touch">segure o botão OBSERVAR</small></span></li>
-                        <li><b class="howto-icon howto-icon--danger" aria-hidden="true">!</b><span><strong>Cuidado com o rex</strong><small>ele avisa antes do bote · 3 mordidas e o turno acaba</small></span></li>
-                    </ol>
-                </details>
-                <div class="menu-foot menu-foot--top">
-                    <button id="startButton" class="primary-button primary-button--big" type="button">
-                        <span>Começar o safári</span>
-                        <i aria-hidden="true">→</i>
-                    </button>
-                </div>
-                <div class="menu-grid">
-                    <details class="menu-section menu-disclosure">
-                        <summary>Atlas das espécies</summary>
-                        <ul class="species-preview">
-                            <li>Braquiossauro no lago</li>
-                            <li>Tiranossauro no paddock</li>
-                            <li>Raptors na trilha sul</li>
-                            <li>Tricerátops no prado</li>
-                            <li>Estegossauro na crista</li>
-                            <li>Pteranodontes no farol</li>
-                        </ul>
-                    </details>
-                    <details class="menu-section menu-disclosure">
-                        <summary>Comandos</summary>
-                        <div class="keys keys--board">
-                            <span><kbd>W</kbd> acelera · <kbd>S</kbd> freia / ré · <kbd>A</kbd><kbd>D</kbd> esterça</span>
-                            <span><kbd>Espaço</kbd> freio de mão</span>
-                            <span><kbd>Mouse</kbd> olhar · scroll zoom</span>
-                            <span><kbd>E</kbd> / direito observar</span>
-                            <span><kbd>T</kbd> hora · <kbd>R</kbd> chuva · <kbd>L</kbd> faróis</span>
-                            <span><kbd>C</kbd> câmera · <kbd>P</kbd> pausa · <kbd>M</kbd> som</span>
-                            <span>Controle · A observa, B aciona o freio de mão e X liga os faróis. Analógicos movem e giram a câmera. RT acelera, LT freia, Y muda a vista e Start pausa.</span>
-                        </div>
-                        <div class="keys keys--touch">
-                            <span>Direcional da esquerda: para cima acelera, para baixo freia e dá ré, para os lados esterça. Arraste a área da direita para olhar.</span>
-                            <span>Perto de um dinossauro, segure OBSERVAR até a barra encher.</span>
-                        </div>
-                    </details>
-
-                    <details class="menu-section menu-disclosure">
-                        <summary>Ajustes</summary>
-                        <div class="settings-grid">
-                            <label class="field">
-                                <span>Qualidade</span>
-                                <select id="qualitySelect">
-                                    <option value="auto">Automática</option>
-                                    <option value="low">Performance</option>
-                                    <option value="medium">Equilibrada</option>
-                                    <option value="high">Cinemática</option>
-                                </select>
-                            </label>
-                            <label class="field">
-                                <span>Volume <b id="volumeValue">70</b></span>
-                                <input id="volumeSlider" type="range" min="0" max="100" step="1" value="70">
-                            </label>
-                        </div>
-                        <p class="section-note">Sombra, pós e capim mudam na hora; selva e fauna, ao recarregar. Clique a cena para travar o mouse.</p>
-                    </details>
-                </div>
-
-            </div>
-        </div>
-
-        <div id="pauseOverlay" class="overlay" hidden>
-            <div class="overlay-card compact-card">
-                <p class="eyebrow"><i></i> Turno pausado</p>
-                <h2>Diário de campo</h2>
-                <div id="pauseJournal" class="field-plates"></div>
-                <p id="journalStatus" role="status"></p>
-                <div class="card-actions">
-                    <button id="resumeButton" class="primary-button" type="button">
-                        <span>Continuar</span><i aria-hidden="true">→</i>
-                    </button>
-                    <button id="restartButton" class="ghost-button" type="button">Reiniciar turno</button>
-                    <button id="pauseMenuButton" class="ghost-button" type="button">Voltar ao portão</button>
-                </div>
-            </div>
-        </div>
-
-        <div id="caughtOverlay" class="overlay" hidden>
-            <div class="overlay-card compact-card defeat-card">
-                <p class="eyebrow eyebrow--danger"><i></i> Contenção falhou</p>
-                <h2>O rex<br>parou o jipe!</h2>
-                <p class="lede">Ufa, foi só um susto. Dica: quando o aviso “bote” piscar, vire e acelere — e não pare perto da cerca quebrada.</p>
-                <div id="caughtJournal" class="field-plates"></div>
-                <div id="caughtStats" class="stats"></div>
-                <div class="card-actions">
-                    <button id="retryButton" class="primary-button primary-button--big" type="button">
-                        <span>Jogar de novo</span><i aria-hidden="true">↻</i>
-                    </button>
-                    <button id="caughtMenuButton" class="ghost-button" type="button">Voltar ao portão</button>
-                </div>
-            </div>
-        </div>
-
-        <div id="victoryOverlay" class="overlay" hidden>
-            <div class="overlay-card compact-card victory-card">
-                <p class="eyebrow eyebrow--gold"><i></i> Missão cumprida</p>
-                <h2>Diário<br>completo!</h2>
-                <p class="lede">Você encontrou os seis dinossauros da ilha. A central registrou o seu safári.</p>
-                <div id="victoryJournal" class="field-plates"></div>
-                <div id="victoryStats" class="stats"></div>
-                <div class="card-actions">
-                    <button id="replayButton" class="primary-button primary-button--big" type="button">
-                        <span>Jogar de novo</span><i aria-hidden="true">↻</i>
-                    </button>
-                    <button id="victoryMenuButton" class="ghost-button" type="button">Voltar ao portão</button>
-                </div>
-            </div>
-        </div>
-
-        <div id="errorOverlay" class="overlay" hidden>
-            <div class="overlay-card compact-card">
-                <p class="eyebrow eyebrow--danger"><i></i> O lab não abriu</p>
-                <h2>Os geradores<br>não ligaram.</h2>
-                <p class="lede" id="errorText">Este laboratório precisa de WebGL. Tente um navegador
-                    atualizado ou reative a aceleração de hardware.</p>
-                <div class="card-actions">
-                    <button class="primary-button" type="button" data-reload><span>Tentar de novo</span><i aria-hidden="true">↻</i></button>
-                </div>
-            </div>
-        </div>
-
-        <footer class="lab-foot" data-lab-footer data-home-href="/"></footer>
+        <noscript><p class="erro">Ative o JavaScript para visitar a ilha.</p></noscript>
+        <footer class="lab-foot rodape" data-lab-footer data-home-href="/"></footer>
     </main>
 
     <script src="/labs/shared.js?v=22" defer></script>
-    <script type="module" src="../shared/gfx/check-webgl.js"></script>
-    <script src="/labs/shared/controls.js?v=1" defer></script>
-    <script type="module" src="src/main.js?v=30"></script>
+    <script type="module" src="src/main.js?v=40"></script>
 </body>
 
 </html>

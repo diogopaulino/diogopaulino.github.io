@@ -113,7 +113,7 @@ class Glb:
     def malha(self, nome, V, N, F, uv, J=None, W=None, fib=None):
         """Ordena para o cache da placa e grava posição em 16 bits; devolve (origem, escala)."""
         f = np.zeros(F.size, np.uint32); mo.optimize_vertex_cache(f, F.astype(np.uint32).ravel(), F.size, len(V)); od = np.full(len(V), -1, np.int64); _, first = np.unique(f, return_index=True); u = f[np.sort(first)]; od[u] = np.arange(len(u)); F = od[f].reshape(-1, 3); V, N, uv = V[u], N[u], uv[u]
-        lo, k = V.min(0), float(np.ptp(V, 0).max()); q = np.zeros((len(V), 4), np.uint16); q[:, :3] = np.round((V - lo) / k * 65535); at = dict(POSITION=self.attr(q, 'VEC3', 5123, True, ([0, 0, 0], ((V.max(0) - lo) / k).tolist())))
+        lo, k = V.min(0), float(np.ptp(V, 0).max()); q = np.zeros((len(V), 4), np.uint16); q[:, :3] = np.round((V - lo) / k * 65535); at = dict(POSITION=self.attr(q, 'VEC3', 5123, True, ([0, 0, 0], q[:, :3].max(0).tolist())))
         n = np.zeros((len(V), 4), np.int8); n[:, :3] = np.round(N / (np.linalg.norm(N, axis=1, keepdims=True) + 1e-9) * 127); at['NORMAL'] = self.attr(n, 'VEC3', 5120, True); at['TEXCOORD_0'] = self.attr(np.round(np.clip(uv, 0, 1) * 65535).astype(np.uint16), 'VEC2', 5123, True)
         if J is not None:
             w = np.round(W[u] * 255).astype(int); w[np.arange(len(w)), w.argmax(1)] += 255 - w.sum(1); at['JOINTS_0'] = self.attr(J[u].astype(np.uint8), 'VEC4', 5121); at['WEIGHTS_0'] = self.attr(w.astype(np.uint8), 'VEC4', 5121, True)

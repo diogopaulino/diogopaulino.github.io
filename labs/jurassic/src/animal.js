@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CAUSTICA } from './mar.js';
 import { modelo, textura, mistura, limita, suave, rumo } from './motor.js';
 
 const V = () => new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0), ID = new THREE.Quaternion();
@@ -12,6 +13,16 @@ function sombraMacia() {
     for (let i = 0; i < n * n; i++) { const x = (i % n) / (n - 1) * 2 - 1, y = Math.floor(i / n) / (n - 1) * 2 - 1, r = Math.min(Math.hypot(x, y), 1); d[i * 4 + 3] = 255 * Math.pow(1 - r * r, 2); }
     macia = new THREE.DataTexture(d, n, n); macia.magFilter = macia.minFilter = THREE.LinearFilter; macia.needsUpdate = true;
     return macia;
+}
+
+/** Globo ocular: íris com fibras, pupila em fenda e córnea brilhante. */
+function globo(r, cor) {
+    const m = new THREE.MeshPhysicalMaterial({ color: cor, roughness: .12, clearcoat: 1, clearcoatRoughness: .03 });
+    m.onBeforeCompile = (s) => {
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO = normalize(position);');
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <map_fragment>', 'float a = atan(vO.y, vO.x), d = acos(clamp(vO.z, -1., 1.)), fi = .75 + .25 * sin(a * 41. + sin(a * 13.) * 2.); float pup = smoothstep(.34, .26, length(vec2(vO.x * 2.6, vO.y))); diffuseColor.rgb *= fi * mix(.55, 1.15, smoothstep(.75, .3, d)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.012, .01, .008), max(pup, smoothstep(.72, .88, d)));');
+    };
+    return new THREE.Mesh(new THREE.SphereGeometry(r, 40, 28), m);
 }
 
 /** Passada relativa de Alexander (1976) para achar o comprimento do passo a uma velocidade dada. */
@@ -78,7 +89,7 @@ export class Animal {
         this.id = id; this.f = ficha; this.g = new THREE.Group(); this.g.name = id;
         this.t = Math.random() * 20; this.fase = 0; this.vel = 0; this.velAlvo = 0; this.peso = 0;
         this.boca = 0; this.bocaAlvo = 0; this.olhar = new THREE.Vector2(); this.olharAlvo = new THREE.Vector2(); this.alerta = 0; this.gira = 0;
-        this.u = { uCorte: { value: -1e3 }, uDir: { value: 1 }, uTempo: { value: 0 }, uResp: { value: 0 }, uPeito: { value: V() }, uRaio: { value: 1 }, uEscama: { value: 1 }, uMicro: { value: .5 }, uMolhado: { value: 0 }, uFibra: { value: null }, uEsc: { value: null }, uDorso: { value: new THREE.Vector4(1, 1, 1, 0) }, uMancha: { value: new THREE.Vector4(1, 1, 1, 0) }, uMEsc: { value: 1 }, uClaro: { value: 1 }, uGanho: { value: 1 }, uSeco: { value: 0 } };
+        this.u = { uCorte: { value: -1e3 }, uDir: { value: 1 }, uTempo: { value: 0 }, uResp: { value: 0 }, uPeito: { value: V() }, uRaio: { value: 1 }, uEscama: { value: 1 }, uMicro: { value: .5 }, uMolhado: { value: 0 }, uFibra: { value: null }, uEsc: { value: null }, uDorso: { value: new THREE.Vector4(1, 1, 1, 0) }, uMancha: { value: new THREE.Vector4(1, 1, 1, 0) }, uMEsc: { value: 1 }, uClaro: { value: 1 }, uGanho: { value: 1 }, uSeco: { value: 0 }, uAgua: { value: 0 }, uMarT: { value: 0 } };
     }
 
     async carrega() {
@@ -101,7 +112,7 @@ export class Animal {
     }
 
     material(map, normalMap, orm) {
-        const f = this.f, m = new THREE.MeshPhysicalMaterial({ map, normalMap, aoMap: orm, roughnessMap: orm, metalness: 0, roughness: 1, aoMapIntensity: 1, specularIntensity: f.brilho ?? .6, side: f.dupla ? THREE.DoubleSide : THREE.FrontSide });
+        const f = this.f, m = new THREE.MeshPhysicalMaterial({ map, normalMap, aoMap: orm, roughnessMap: orm, metalness: 0, roughness: 1, aoMapIntensity: 1, specularIntensity: f.brilho ?? .6, side: THREE.DoubleSide, shadowSide: f.dupla ? THREE.DoubleSide : THREE.BackSide });
         m.normalScale.setScalar(f.relevo ?? 1);
         const u = this.u, k = this.meta.k, lo = this.meta.lo;
         u.uEscama.value = 1 / (f.escama ?? this.meta.dim[2] * .045); u.uMicro.value = f.micro ?? .45; u.uGanho.value = f.ganho ?? 1; u.uSeco.value = f.seco ?? .25; u.uClaro.value = f.claro ?? 1;
@@ -110,14 +121,16 @@ export class Animal {
         m.onBeforeCompile = (s) => {
             Object.assign(s.uniforms, u);
             s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-                attribute vec3 _fibra; varying vec3 vB, vNB, vF; uniform float uResp, uRaio; uniform vec3 uPeito;`)
+                attribute vec3 _fibra; varying vec3 vB, vNB, vF, vMundo; uniform float uResp, uRaio; uniform vec3 uPeito;`)
+                .replace('#include <project_vertex>', `#include <project_vertex>\nvMundo = (modelMatrix * vec4(transformed, 1.)).xyz;`)
                 .replace('#include <begin_vertex>', `#include <begin_vertex>
                 vB = position * ${k.toFixed(5)} + vec3(${lo.map((x) => x.toFixed(5)).join(',')}); vNB = normal; vF = _fibra;
                 vec3 dp = vB - uPeito; transformed += normal * uResp * exp(-dot(dp, dp) / (uRaio * uRaio)) / ${k.toFixed(5)};`);
             s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-                varying vec3 vB, vNB, vF; uniform float uCorte, uDir, uTempo, uEscama, uMicro, uMolhado, uMEsc, uClaro, uGanho, uSeco; uniform vec4 uDorso, uMancha; uniform sampler2D uFibra, uEsc;
+                varying vec3 vB, vNB, vF, vMundo; uniform float uAgua, uMarT, uCorte, uDir, uTempo, uEscama, uMicro, uMolhado, uMEsc, uClaro, uGanho, uSeco; uniform vec4 uDorso, uMancha; uniform sampler2D uFibra, uEsc;
                 float carne, borda; vec3 fibraN; float fibraH; vec3 micro;
                 float h3(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+                ${CAUSTICA}
                 float rd(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
                     return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
                                mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
@@ -137,12 +150,15 @@ export class Animal {
                 vec3 T = normalize(vF + 1e-4), B = normalize(cross(nb, T));
                 vec2 fu = vec2(dot(vB, T) * .35, dot(vB, B)) * uEscama * .55;
                 vec3 ft = texture2D(uFibra, fu).xyz; fibraH = ft.z; fibraN = B * (ft.y - .5) + T * (ft.x - .5) * .3;
-                float tend = smoothstep(.52, .8, rd(vB * uEscama * .55) * .7 + rd(vB * uEscama * 2.4) * .3 + .12 * (1. - smoothstep(0., ${(this.alt * .55).toFixed(3)}, vB.y)));
-                vec3 musc = mix(vec3(.045, .004, .004), vec3(.20, .022, .017), fibraH) * (.7 + .6 * n1);
-                musc = mix(musc, vec3(.30, .235, .18) * (.5 + .6 * fibraH), tend * .7);
+                float junta = 1. - smoothstep(0., ${(this.alt * .5).toFixed(3)}, vB.y), feixe = rd(vec3(fu.x * .9, fu.y * 5., nb.y * 2.)), sulco = smoothstep(0., .07, abs(rd(vB * uEscama * .34 + 7.) - .5));
+                float tend = smoothstep(.62, .86, feixe * .55 + n1 * .25 + junta * .34);
+                vec3 musc = mix(vec3(.030, .0035, .003), vec3(.135, .017, .012), fibraH * .75 + feixe * .35) * (.65 + .6 * n1) * (.38 + .62 * sulco);
+                musc = mix(musc, vec3(.235, .175, .125) * (.45 + .6 * fibraH), tend * .62);
                 diffuseColor.rgb = mix(diffuseColor.rgb, musc, carne);
                 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.32, .13, .08), borda * .4);
                 diffuseColor.rgb *= 1. - .35 * uMolhado * (1. - carne);`)
+                .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+                if (uAgua > 0.) { float ca = caustica(vMundo.xz * .8 + vMundo.y * .25, uMarT); reflectedLight.directDiffuse *= .45 + 2.6 * ca; reflectedLight.directSpecular *= .3 + ca; }`)
                 .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
                 roughnessFactor = mix(roughnessFactor, .88, uSeco);
                 roughnessFactor = mix(roughnessFactor + (alturaE - .5) * -.18 * uMicro, .30 + .22 * (1. - fibraH), carne);
@@ -172,13 +188,14 @@ export class Animal {
                 m.centro = mistura(m.centro, m.r[0].z + (q ? .05 : .12) * h, .6);
             }
         }
-        if (this.membros.length) {
+        if (this.membros.length && f.modo !== 'nada' && f.modo !== 'voa') {
             const base = new THREE.MeshBasicMaterial({ map: sombraMacia(), color: 0x000000, transparent: true, depthWrite: false, toneMapped: false });
             this.contatos = this.membros.map((mb) => {
                 const q = new THREE.Mesh(PLANO, base.clone()); q.renderOrder = 2; q.userData.m = mb; q.userData.r = (mb.dedo * 1.5 + h * .10); this.raiz.add(q); return q;
             });
             this.corpoSombra = new THREE.Mesh(PLANO, base.clone()); this.corpoSombra.renderOrder = 2; this.corpoSombra.material.opacity = f.sombraCorpo ?? .42; this.corpoSombra.scale.set(this.meta.dim[0] * 1.5, 1, h * 2.4); this.raiz.add(this.corpoSombra);
         }
+        for (const [x, y, z, raio, cor] of f.olhos ? [f.olhos, [-f.olhos[0], ...f.olhos.slice(1)]] : []) { const e = globo(raio, cor); e.position.set(x, y, z).sub(r.head); e.rotation.set(0, Math.sign(x) * 1.32, 0); o.head.add(e); }
         this.guina = {};
         const fio = (ns, sinal, ini) => ns.reduce((ant, n, i) => {
             const A = r[n], B = i + 1 < ns.length ? r[ns[i + 1]] : new THREE.Vector3(...this.fim[n]), y = sinal > 0 ? -Math.atan2(B.x - A.x, B.z - A.z) : Math.atan2(B.x - A.x, A.z - B.z);
@@ -198,16 +215,19 @@ export class Animal {
             });
         }
         const p = this.corpo.at(-1) ? r[this.corpo.at(-1).name] : r.hips;
-        this.u.uPeito.value.set(0, p.y - h * .12, p.z - h * .1); this.u.uRaio.value = h * .42;
+        this.u.uPeito.value.set(0, p.y - h * .12, p.z + h * .1); this.u.uRaio.value = h * .27;
         this.quadril0 = o.hips.position.clone();
         this.centroCorpo = new THREE.Vector3(0, r.hips.y, (r.hips.z + p.z) / 2);
-        this.comp = this.meta.dim[2];
+        this.comp = this.meta.dim[2] * (f.tam ?? 1); this.camada = 0;
+        this.g.scale.setScalar(f.tam ?? 1);
     }
 
     /** Camadas: 0 mostra a pele inteira, 1 a musculatura inteira. */
-    set camada(k) { const L = this.comp, z0 = this.meta.base[2]; this.u.uDir.value = 1; this.u.uCorte.value = z0 + L * (1.12 - 1.24 * k); }
+    set camada(k) { const L = this.meta.dim[2], z0 = this.meta.base[2], m = .5 / this.u.uEscama.value + L * .02; this.u.uDir.value = 1; this.u.uCorte.value = k <= 0 ? 1e6 : z0 + L + m - (L + 2 * m) * k; }
 
     ruge(forca = 1) { this.rugido = { t: 0, f: forca }; }
+    /** Vocalização de boca fechada: o papo infla e a cabeça baixa. */
+    murmura() { this.rugido = { t: 0, f: -.6, fechada: true }; }
     morde() { this.mordida = { t: 0 }; }
 
     update(dt) {
@@ -217,7 +237,7 @@ export class Animal {
         let boca = this.bocaAlvo, ergue = 0, treme = 0;
         if (this.rugido) {
             const r = this.rugido; r.t += dt; const k = suave(0, .35, r.t) * (1 - suave(1.9, 2.7, r.t));
-            boca = Math.max(boca, k); ergue = k * .22 * r.f; treme = k * Math.sin(t * 46) * .006; if (r.t > 2.8) this.rugido = null;
+            if (!r.fechada) boca = Math.max(boca, k); ergue = k * .22 * r.f; this.papo = r.fechada ? k : 0; treme = k * Math.sin(t * 46) * .006; if (r.t > 2.8) this.rugido = null;
         }
         if (this.mordida) {
             const m = this.mordida; m.t += dt; const ab = suave(0, .35, m.t), fe = suave(.42, .5, m.t);
@@ -226,13 +246,13 @@ export class Animal {
         this.boca = rumo(this.boca, boca, this.mordida ? 30 : 9, dt);
         this.olhar.x = rumo(this.olhar.x, this.olharAlvo.x, 2.4, dt); this.olhar.y = rumo(this.olhar.y, this.olharAlvo.y, 2.4, dt);
         const resp = Math.sin(t * (1.5 / Math.pow(h, .3)));
-        this.u.uResp.value = h * .011 * (resp + .2); this.u.uTempo.value = t;
+        this.u.uResp.value = h * (.011 * (resp + .2) + .024 * (this.papo || 0)); this.u.uTempo.value = t; if (this.tempoMar) this.u.uMarT.value = this.tempoMar.value;
         if (o.jaw) o.jaw.rotation.x = mistura(-(f.fecha ?? 0), f.abre ?? .5, this.boca) + resp * .006;
         this[f.modo ?? 'anda'](dt, ergue, treme);
     }
 
     anda(dt, ergue, treme) {
-        const { t, ossos: o, peso: w, vel, f } = this, h = this.alt, S = Math.min(passadaDe(vel, h), h * 3), beta = mistura(.66, .5, suave(.5, 3, (vel * vel) / (G * h) * 4));
+        const { t, ossos: o, peso: w, f } = this, vel = this.vel / (f.tam ?? 1), h = this.alt, S = Math.min(passadaDe(vel, h), h * 3), beta = mistura(.66, .5, suave(.5, 3, (vel * vel) / (G * h) * 4));
         this.fase = (this.fase + (dt * vel) / Math.max(S, .01)) % 1; this.passada = S;
         const F = this.fase * 2 * Math.PI, quad = this.membros.length > 2, c2 = Math.cos(2 * F), s1 = Math.sin(F);
         o.hips.position.copy(this.quadril0);
