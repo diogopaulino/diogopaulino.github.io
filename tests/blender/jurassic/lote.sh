@@ -1,0 +1,3 @@
+#!/bin/bash
+# Monta todos os animais já preparados. Uso: lote.sh <pasta npz> <saída> nomes...
+s=$1; o=$2; shift 2; for n in "$@"; do python3 "$(dirname "$0")/montar.py" $n $s $o 2>&1 | grep -E "^ok|Error"; done

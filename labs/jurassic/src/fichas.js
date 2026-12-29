@@ -1,0 +1,22 @@
+/** Ajustes visuais e de movimento de cada animal; medidas em metros, ângulos em radianos. */
+export const FICHAS = {
+    trex: { cena: 'pinheiral', h: 3.4, escama: .5, micro: .5, abre: .5, ganho: .62, dorso: ['#4a3a26', .75], mancha: ['#2e251a', .45, .55], v: 1.5 },
+    triceratops: { cena: 'vale', h: 3, escama: .35, micro: .5, abre: .2, seco: .5, claro: .8, desce: [.2, 0], v: 1.2 },
+    velociraptor: { cena: 'mata', h: 1.4, escama: .1, micro: .5, fecha: .18, abre: .3, ganho: .8, v: 1.2 },
+    spinosaurus: { cena: 'riacho', h: 3.6, escama: .4, micro: .4, abre: .35, modo: 'nada', onda: .16, ritmo: 1.5, v: 1.4, agua: 2.6 },
+    stegosaurus: { cena: 'campo', h: 2.6, escama: .3, micro: .55, abre: .25, ganho: 1.6, dorso: ['#5c4a30', .5], mancha: ['#8a7448', .4, .4], v: 1.1 },
+    carnotaurus: { cena: 'deserto', h: 2.6, escama: .3, micro: .5, fecha: .3, abre: .2, ganho: .8, v: 1.8 },
+    allosaurus: { cena: 'floresta', h: 2.8, escama: .3, micro: .5, fecha: .42, abre: .1, v: 1.7 },
+    pachycephalosaurus: { cena: 'mata', h: 2, escama: .18, micro: .35, abre: .25, v: 1.3 },
+    acrocanthosaurus: { cena: 'floresta', h: 3.4, escama: .4, micro: .4, fecha: .3, abre: .15, ganho: 1, claro: .72, seco: .75, v: 1.7 },
+    carcharodontosaurus: { cena: 'deserto', h: 3.4, escama: .4, micro: .4, fecha: .3, abre: .15, ganho: 1.1, claro: .66, seco: .8, dorso: ['#5a4630', .55], v: 1.7 },
+    deinocheirus: { cena: 'riacho', h: 3.2, escama: .4, micro: .3, abre: .25, seco: .6, v: 1.4 },
+    dilophosaurus: { cena: 'riacho', h: 2.4, escama: .2, micro: .4, fecha: .5, abre: .1, v: 1.6 },
+    ankylosaurus: { cena: 'charco', h: 2.8, escama: .3, micro: .4, abre: .1, reta: 1, v: .9 },
+    sauroposeidon: { cena: 'vale', h: 6, escama: .7, micro: .5, abre: .25, ganho: .55, seco: .6, v: 1.4 },
+    regaliceratops: { cena: 'campo', h: 2.4, escama: .28, micro: .4, abre: .2, claro: .7, seco: .8, v: 1.1 },
+    quetzalcoatlus: { cena: 'praia', h: 5, escama: .2, micro: .25, modo: 'voa', arfagem: .72, pescoco: .35, cabeca: -.62, fecha: .3, abre: 0, ritmo: 2.6, y: 5, dupla: true, v: 14 },
+    pteranodon: { cena: 'praia', h: 5, escama: .1, micro: .25, modo: 'voa', abre: .3, ritmo: 3.6, cabeca: .1, y: 3.2, dupla: true, v: 12 },
+    tylosaurus: { cena: 'praia', escama: .25, micro: .25, modo: 'nada', onda: .3, ritmo: 1.7, remo: .12, abre: .45, seco: .2, y: 3, v: 2.4 },
+    styxosaurus: { cena: 'praia', escama: .2, micro: .2, modo: 'nada', onda: .03, ritmo: 2, remo: .55, batida: .7, pescocoSolto: .8, abre: .4, y: 3, v: 1.6 },
+};

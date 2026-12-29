@@ -1,0 +1,13 @@
+<!DOCTYPE html><meta charset=utf8><style>body{margin:0;background:#000}canvas{display:block;width:100vw;height:100vh}</style><canvas id=c></canvas>
+<script type="importmap">{"imports":{"three":"/labs/shared/vendor/three-0.185.1/build/three.module.min.js","three/addons/":"/labs/shared/vendor/three-0.185.1/examples/jsm/"}}</script>
+<script type=module>
+import * as THREE from 'three'; import {criaRenderer,renderer} from './src/motor.js'; import {Cenario} from './src/cenario.js'; import {Animal} from './src/animal.js'; import {FICHAS} from './src/fichas.js';
+const p=new URLSearchParams(location.search), g=(k,d)=>p.has(k)?+p.get(k):d, id=p.get('id')||'trex'; criaRenderer(document.getElementById('c')); renderer.setPixelRatio(g('dpr',1)); renderer.setSize(innerWidth,innerHeight,false);
+window.erros=[]; addEventListener('error',e=>erros.push(e.message)); const s=new THREE.Scene(), cam=new THREE.PerspectiveCamera(g('fov',32),innerWidth/innerHeight,.05,2000);
+try{ const f=FICHAS[id]||{}, ce=new Cenario(s); const an=new Animal(id,f); await an.carrega(); const L=an.comp,h=an.alt; await ce.usa(p.get('cena')||f.cena||'pinheiral',{h:g('h',f.h||3),alcance:L*.75,giro:g('giro',f.giro||0)}); s.add(an.g);
+if(p.has('y'))an.g.position.y=g('y',0);
+an.velAlvo=an.vel=g('v',0); an.peso=an.vel?1:0; an.camada=g('camada',0); an.bocaAlvo=an.boca=g('boca',0); if(p.has('fase'))an.fase=g('fase',0);
+for(let i=0;i<g('n',20);i++)an.update(1/60); if(p.has('fase')){an.fase=g('fase',0);an.update(1e-5);}
+const az=g('az',40)*Math.PI/180, D=g('d',1)*L*1.25, al=new THREE.Vector3(g('tx',0)*L,g('ty',.9)*h,g('tz',0)*L); cam.position.set(al.x+Math.sin(az)*D,Math.max(.3,g('cy',.75)*h),al.z+Math.cos(az)*D); cam.lookAt(al);
+renderer.render(s,cam); window.info=renderer.info.render; }catch(e){erros.push(e.stack||String(e))} window.pronto=1;
+</script>
