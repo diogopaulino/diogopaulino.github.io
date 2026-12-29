@@ -36,7 +36,7 @@ def celulas(n, s, tam=None, volta=6, ax=1, warp=0):
 
 def salva(nome, h, azul, forca):
     gx, gy = [(np.roll(h, -1, a) - np.roll(h, 1, a)) * forca for a in (1, 0)]; k = 1 / np.sqrt(1 + gx * gx + gy * gy)
-    im = np.stack([.5 + gx * k * .5, .5 + gy * k * .5, azul], -1); Image.fromarray((np.clip(im, 0, 1) * 255 + .5).astype(np.uint8)).save(f'{out}/{nome}.jpg', quality=84, subsampling=0)
+    im = np.stack([.5 + gx * k * .5, .5 + gy * k * .5, azul], -1); im = Image.fromarray((np.clip(im, 0, 1) * 255 + .5).astype(np.uint8)); im.save(f'{out}/{nome}.webp', quality=84, method=6); im.resize((1024, 1024), Image.LANCZOS).save(f'{out}/{nome}-m.webp', quality=80, method=6)
 
 
 tam = 1 + 1.1 * macio(.45, .75, onda(1, 2, 3))

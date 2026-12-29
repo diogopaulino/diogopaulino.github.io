@@ -273,7 +273,8 @@ header.lab-topo :is(.back-link, .lab-icon-btn) { background: rgba(14, 17, 13, .6
 .ilha picture img { transform: scale(1.08); transition: transform 3.4s var(--curva); }
 .ilha.chegou picture img { transform: none; }
 .nevoa { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(6, 9, 7, .28), transparent 30%, transparent 62%, rgba(6, 9, 7, .66)); pointer-events: none; }
-.boas { position: absolute; left: max(32px, var(--safe-left)); bottom: calc(var(--nav) + var(--safe-bottom) + 44px); width: min(430px, 42vw); margin: 0; padding: 0; border: 0; display: grid; gap: 10px; opacity: 0; transform: translateY(18px); transition: opacity 1s .5s, transform 1.2s .5s var(--curva); text-shadow: 0 1px 14px rgba(0, 0, 0, .6); }
+.boas { isolation: isolate; position: absolute; left: max(32px, var(--safe-left)); bottom: calc(var(--nav) + var(--safe-bottom) + 44px); width: min(430px, 42vw); margin: 0; padding: 0; border: 0; display: grid; gap: 10px; opacity: 0; transform: translateY(18px); transition: opacity 1s .5s, transform 1.2s .5s var(--curva); text-shadow: 0 1px 14px rgba(0, 0, 0, .6); }
+.boas::before { content: ""; position: absolute; z-index: -1; inset: -90px -130px -120px -90px; background: radial-gradient(closest-side, rgb(4 12 16 / .82), rgb(4 12 16 / .5) 55%, transparent); pointer-events: none; }
 .boas h2 { font-size: clamp(2.4rem, 4.6vw, 4rem); line-height: .95; }
 .boas p { font-size: 1.08rem; line-height: 1.45; }
 .boas .primario { text-shadow: none; }
@@ -367,7 +368,7 @@ header.lab-topo :is(.back-link, .lab-icon-btn) { background: rgba(14, 17, 13, .6
     .ficha h2 { font-size: 1.45rem; } .guia { font-size: .98rem; }
     #app .acao { min-width: 44px; min-height: 44px; padding: 0 9px; } .acao span { display: none; } .palco-base { bottom: calc(var(--livre-y) + 4px); gap: 4px; flex-wrap: nowrap; } .grupo { padding: 2px; }
     .palco-topo { padding-top: 0; justify-items: start; } #app .camadas button { min-height: 44px; padding: 0 11px; } .camadas { padding: 1px; } .palco-topo .regua { display: none; }
-    .boas { bottom: calc(var(--nav) + var(--safe-bottom) + 10px); width: min(320px, 44vw); gap: 5px; right: auto; } .boas h2 { font-size: 1.8rem; } .boas p:not(.olho) { display: none; }
+    .boas { bottom: calc(var(--nav) + var(--safe-bottom) + 10px); width: min(320px, 44vw); gap: 5px; right: auto; } .boas::before, .boas h2, .boas p { display: none; } #app .boas .linha { flex-direction: column; align-items: flex-start; } #app .boas .linha > a { flex: none; } #app .boas .rever { display: none; }
     .lugar small { display: none; } .lugar b { font-size: .84rem; } .lugar { gap: 6px; }
     .legenda { bottom: 78px; font-size: 1.4rem; } #app .pular { bottom: 62px; }
     #app .obturador { width: 64px; height: 64px; } .palco-base:has(.camera) { left: auto; right: max(10px, var(--safe-right)); width: auto; padding: 0; } .camera { flex-direction: column-reverse; padding: 6px; gap: 6px; border-radius: 34px; } .camera .regua { width: 96px; } .dica { top: auto; bottom: 56px; font-size: .86rem; } #app .larga .primario { font-size: 0; gap: 0; padding: 0 15px; } .eras { display: none; } .tempo-barra { padding: 4px 12px 0; flex-basis: 200px; }

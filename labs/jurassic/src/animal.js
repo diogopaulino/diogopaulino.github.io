@@ -17,7 +17,8 @@ function sombraMacia() {
 
 /** Pálpebras de pele em volta de olho saltado: casca com abertura em amêndoa, escamas, dobras em anel e borda úmida. `fecha` vai de 0 a 1. */
 function palpebras(r, pele) {
-    const m = new THREE.MeshStandardMaterial({ color: pele, roughness: .8, side: THREE.DoubleSide }), fecha = { value: 0 };
+    const m = new THREE.MeshPhysicalMaterial({ color: pele, roughness: .9, specularIntensity: .12, side: THREE.DoubleSide }), fecha = { value: 0 };
+    m.customProgramCacheKey = () => `palpebra${r}`;
     m.onBeforeCompile = (s) => {
         s.uniforms.fecha = fecha;
         s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO = normalize(position);');
@@ -31,8 +32,8 @@ function palpebras(r, pele) {
                 return smoothstep(0., .3, f2 - f1) + .5 * smoothstep(-1., 1., sin(borda(v) * 24. + v.x * 2.));
             }`)
             .replace('#include <map_fragment>', `float b = borda(vO); if (b < 0.) discard; float h = dobra(vO);
-            diffuseColor.rgb *= (.6 + .3 * h) * mix(.25, 1., smoothstep(0., .12, b)) * mix(.3, 1., smoothstep(.1, .62, vO.z));`)
-            .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(.35, roughnessFactor, smoothstep(0., .05, b));')
+            diffuseColor.rgb *= (.6 + .3 * h) * mix(.25, 1., smoothstep(0., .12, b)) * mix(.12, 1., smoothstep(.25, .75, vO.z));`)
+            .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(.5, roughnessFactor, smoothstep(0., .05, b));')
             .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
             { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1), e = ${(r * .02).toFixed(5)};
             normal = normalize(abs(det) * normal - sign(det) * e * ((dobra(vO + dFdx(vO)) - h) * r1 + (dobra(vO + dFdy(vO)) - h) * r2)); }`);
@@ -42,7 +43,8 @@ function palpebras(r, pele) {
 
 /** Globo ocular: íris com fibras, pupila redonda (0) ou em fenda (1), córnea molhada e pálpebra que pisca. */
 function globo(r, cor, fenda, pele, capa) {
-    const m = new THREE.MeshPhysicalMaterial({ color: cor, roughness: .4, specularIntensity: .4, clearcoat: .34, clearcoatRoughness: .04 }), g = new THREE.Group();
+    const m = new THREE.MeshPhysicalMaterial({ color: cor, roughness: .4, specularIntensity: .12, clearcoat: .22, clearcoatRoughness: .04 }), g = new THREE.Group();
+    m.customProgramCacheKey = () => `olho${fenda}`;
     m.onBeforeCompile = (s) => {
         s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO = normalize(position);');
         s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <map_fragment>', `float a = atan(vO.y, vO.x), d = acos(clamp(vO.z, -1., 1.));
@@ -130,7 +132,7 @@ export class Animal {
 
     async carrega() {
         const p = `animais/${this.id}`;
-        const [g, cor, rel, orm, esc, fib, couro] = await Promise.all([modelo(`${p}.glb`), textura(`${p}-cor.webp`, { cor: true }), textura(`${p}-relevo.jpg`), textura(`${p}-orm.jpg`), textura('tex/escamas.jpg', { repete: true }), textura('tex/fibra.jpg', { repete: true }), textura('tex/couro.jpg', { repete: true })]);
+        const [g, cor, rel, orm, esc, fib, couro] = await Promise.all([modelo(`${p}.glb`), textura(`${p}-cor.webp`, { cor: true }), textura(`${p}-relevo.jpg`), textura(`${p}-orm.jpg`), textura(`tex/escamas${nivel.leve ? '-m' : ''}.webp`, { repete: true }), textura('tex/fibra.jpg', { repete: true }), textura(`tex/couro${nivel.leve ? '-m' : ''}.webp`, { repete: true })]);
         const { SkeletonUtils } = await import('./esqueleto.js');
         const raiz = SkeletonUtils.clone(g.scene), ex = g.parser.json.extras;
         this.meta = ex; this.alt = ex.alt; this.fim = ex.fim; this.ossos = {}; this.repouso = {};
@@ -155,6 +157,7 @@ export class Animal {
         u.uEscama.value = 1 / (f.escama ?? this.meta.dim[2] * .045); u.uMicro.value = f.micro ?? .45; u.uGanho.value = f.ganho ?? 1; u.uSeco.value = f.seco ?? .25; u.uClaro.value = f.claro ?? 1; u.uSat.value = f.sat ?? 1; u.uOsso.value = f.osso ?? 0; u.uTodo.value = f.todo ?? 0; u.uAlt.value = this.alt; u.uCEsc.value = 1 / (f.couro ?? this.alt * .5); u.uDobra.value = f.dobra ?? .7;
         const cor4 = (q, o) => { if (q) { const k = new THREE.Color(q[0]); o.value.set(k.r, k.g, k.b, q[1]); } };
         cor4(f.dorso, u.uDorso); cor4(f.mancha, u.uMancha); u.uMEsc.value = 1 / (f.mancha?.[2] ?? this.alt * .16);
+        m.customProgramCacheKey = () => `pele${this.id}`;
         m.onBeforeCompile = (s) => {
             Object.assign(s.uniforms, u);
             s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
@@ -184,7 +187,7 @@ export class Animal {
                 vec2 px1 = vec2(1.6 / float(textureSize(normalMap, 0).x), 0.); float crista = clamp((texture2D(normalMap, vMapUv + px1).x - texture2D(normalMap, vMapUv - px1).x - texture2D(normalMap, vMapUv + px1.yx).y + texture2D(normalMap, vMapUv - px1.yx).y) * 1.5, -1., 1.);
                 float n0 = rd(vB * uMEsc) * .65 + rd(vB * uMEsc * 2.7) * .25 + rd(vB * uMEsc * 9.) * .1, alto = smoothstep(-.15, .75, nb.y + (n0 - .5) * .8);
                 /* azul do ORM: .4 boca, .7 dente, 1 olho; essas partes ficam molhadas e sem escamas */
-                umido = texture2D(roughnessMap, vMapUv).b; float seca = 1. - smoothstep(.2, .34, umido); vec3 crua = diffuseColor.rgb; micro *= seca; ruga *= seca;
+                umido = texture2D(roughnessMap, vMapUv).b;${this.f.olhos?.capa ? ' if (umido > .8) { umido = 0.; diffuseColor.rgb = vec3(.03, .024, .018); }' : ''} float seca = 1. - smoothstep(.2, .34, umido); vec3 crua = diffuseColor.rgb; micro *= seca; ruga *= seca;
                 float lum = dot(diffuseColor.rgb, vec3(.3, .6, .1));
                 diffuseColor.rgb = mix(diffuseColor.rgb, uDorso.rgb * lum * 3.2, uDorso.a * mix(alto, 1., uTodo));
                 diffuseColor.rgb = mix(diffuseColor.rgb, uMancha.rgb * lum * 3., uMancha.a * smoothstep(.50, .62, n0) * (.35 + .65 * mix(alto, 1., uTodo)));
