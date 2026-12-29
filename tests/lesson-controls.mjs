@@ -6,6 +6,10 @@ export async function answerExercise(advance = true) {
     const answers = $('answers');
     const buttons = selector => [...answers.querySelectorAll(selector)];
     const shown = lesson.display || lesson.word;
+    if (type === 'tip') {
+        $('check').click();
+        return;
+    }
     if (type === 'speak') {
         // Sem microfone no teste: o aluno pula e a palavra volta em outro formato.
         $('skip').click();
@@ -22,12 +26,12 @@ export async function answerExercise(advance = true) {
         }
     } else if (type === 'orderWords' || type === 'listenBuild') {
         for (const word of lesson.sentenceWords) {
-            buttons('.bank .chip').find(b => b.textContent === word).click();
+            buttons('.bank .chip').find(b => b.dataset.word === word).click();
         }
         $('check').click();
-    } else if (type === 'writeWord' || type === 'listenWrite') {
+    } else if (['writeWord', 'typeGap', 'listenWrite'].includes(type)) {
         const input = answers.querySelector('input');
-        input.value = type === 'writeWord' ? shown : lesson.sentence;
+        input.value = { writeWord: shown, typeGap: lesson.fillAnswer, listenWrite: lesson.sentence }[type];
         input.dispatchEvent(new Event('input'));
         $('check').click();
     } else {
@@ -35,7 +39,9 @@ export async function answerExercise(advance = true) {
         const answer = {
             introduce: shown,
             translate: shown,
-            situation: shown,
+            guess: lesson.translation,
+            context: lesson.translation,
+            understand: lesson.sentenceTranslation,
             findWord: lesson.fillAnswer,
             reverse: lesson.translation,
             listenPick: lesson.translation,
@@ -62,7 +68,7 @@ export function advanceStory() {
     if (go) return go.click();
     if (expect === 'lights') {
         const verse = panel.querySelector('.verses span:not(.on)')?.textContent;
-        const lessons = window.__lab.lessons();
+        const lessons = window.__lab.course().items;
         const lesson = lessons.find(l => l.translation === verse);
         const target = lesson && [...document.querySelectorAll('.lantern')].find(l => l.getAttribute('aria-label') === (lesson.display || lesson.word));
         return target && click(target);

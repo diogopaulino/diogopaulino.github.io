@@ -13,7 +13,7 @@ const actions = {
     'space-shooter': '#startBtn',
     'rock-kombat': '#quick-fight-button #versus-start',
     'image-editor': '.sample-item',
-    'english-duo': '.level .language-card',
+    'duo-lang': '.level .language-card',
     matrix: '#bootSkip #cinema',
     helios: '[data-go=saturno]',
     pulsar: '#startBtn',
