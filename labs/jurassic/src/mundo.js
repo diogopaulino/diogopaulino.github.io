@@ -55,7 +55,7 @@ export class Mundo {
         if (q === 'cabeca') { const r = dim('head') * 1.05; palco.enquadra(p, r, r * .9, a + (this.meio === 'ar' ? .95 : 1.05), .08, dur); }
         else if (q === 'pata') { const r = an.alt * (this.meio === 'terra' ? .34 : .5); p.y = Math.max(p.y, this.meio === 'terra' ? r * .55 : p.y); palco.enquadra(p, r, r * .8, a + 1.1, .16, dur); }
         else if (this.meio === 'ar') palco.enquadra(p, Math.max(d[0] * .36, d[2] * .5) * (this.f.longe || 1), d[0] * .30, a + (this.f.lado || .62), -.10, dur);
-        else palco.enquadra(p, d[2] * .485, d[1] * .62, a + (this.meio === 'agua' ? 1.0 : .95), this.meio === 'agua' ? -.04 : .07, dur);
+        else palco.enquadra(p, d[2] * .485, d[1] * .62, a + (this.meio === 'agua' ? 1.0 : .95), this.meio === 'agua' ? -.04 : limita((1.65 - p.y) / (d[2] * 1.5), -.13, .07), dur);
     }
 
     set andando(v) { this.anda = v; this.an.velAlvo = v ? this.f.v : 0; }
@@ -79,7 +79,7 @@ export class Mundo {
         }
         if (!this.solta && this.onde === 'cabeca' && !palco.voo) { const p = this.ponto('cabeca'), t = palco.orbita.target.clone(); palco.acompanha(p.sub(t).multiplyScalar(1 - Math.exp(-3 * dt))); }
         this.mar?.quadro(dt, palco.cam, an.g.position, this.L * .8); this.cen?.segue(an.g.position.x, an.g.position.z, palco.cam);
-        this.cen?.foca(palco.cam.position.distanceTo(palco.orbita.target), this.L * .0105);
+        this.cen?.foca(palco.cam.position.distanceTo(palco.orbita.target), this.L * .0044);
     }
 
     /** O animal nota a câmera quando ela chega perto, dentro do que o pescoço alcança. */

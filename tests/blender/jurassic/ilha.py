@@ -1,5 +1,6 @@
-"""Ilha em Cycles: relevo real do Kauai recortado em ilha, floresta com árvores fotoescaneadas (Poly Haven, CC0) e mar.\nO relevo vem de `relevo.py`.
-Uso: python3 ilha.py <pasta poly haven> <relevo.npy> <saída> <modo: teste|video|mapa|retrato> [quadros]"""
+"""Ilha em Cycles: relevo real do Kauai recortado em ilha, floresta com árvores fotoescaneadas (Poly Haven, CC0) e mar.
+O relevo vem de `relevo.py`.
+Uso: python3 ilha.py <pasta poly haven> <relevo.npy> <saída> <modo: teste|video|mapa|retrato|altomar> [quadros]"""
 import sys, os, math, json
 import numpy as np
 ph, dem, out, modo = sys.argv[1:5]; os.makedirs(out, exist_ok=True)

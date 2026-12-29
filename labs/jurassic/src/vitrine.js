@@ -11,7 +11,7 @@ export async function peca(id, dir = 'fosseis') {
 
 const FUNDO = 'vec3(.0125, .0112, .0098)';
 
-/** Salão de museu: luz difusa de claraboia, refletor quente com sombra suave, parede em penumbra e piso de pedra. */
+/** Salão de museu: luz difusa de claraboia, refletor quente com sombra suave, parede em penumbra e piso de tábuas. */
 export class Vitrine {
     constructor(scene) {
         this.scene = scene; scene.background = null; scene.fog = null;
@@ -19,11 +19,11 @@ export class Vitrine {
         s.background = new THREE.Color(0x24211d); cx(3, 6, 3, 5, 4, 0xfff4e6, 8); cx(-6, 3, 1.5, 3, 5, 0xdfe8ff, 4); cx(0, 4, -6, 7, 2, 0xffffff, 5); cx(0, -5, 0, 14, 14, 0x4a4038, .7);
         const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(s, .03).texture; scene.environmentIntensity = 1; scene.environmentRotation.set(0, 0, 0); pm.dispose();
         this.foco = new THREE.SpotLight(0xfff0de, 60, 0, .5, .8, 2); this.foco.castShadow = true; this.foco.shadow.mapSize.setScalar(nivel.sombra); this.foco.shadow.radius = 3; this.foco.shadow.bias = -.0004; this.foco.shadow.normalBias = .02;
-        this.piso = new THREE.Mesh(new THREE.CircleGeometry(1, 96).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x6f6b66, roughness: .5, metalness: 0 })); this.piso.receiveShadow = true;
+        this.piso = new THREE.Mesh(new THREE.CircleGeometry(1, 96).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x77767a, roughness: 1, metalness: 0 })); this.piso.receiveShadow = true;
         this.piso.material.onBeforeCompile = (q) => { q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position.xz;'); q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vP;').replace('#include <dithering_fragment>', `#include <dithering_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, pow(${FUNDO} * 1.55, vec3(1. / 2.2)), smoothstep(.22, .95, length(vP)));`); };
         this.parede = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, toneMapped: false, vertexShader: 'varying vec3 v; void main(){ v = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `varying vec3 v; void main(){ vec3 d = normalize(v); float y = d.y; vec3 c = ${FUNDO} * (1. + 2.1 * exp(-pow((y - .20) / .26, 2.)) * (.72 + .28 * cos(atan(d.x, d.z) * 5.))) * smoothstep(1.1, .25, y); c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.99, 78.23))) * 43758.5) - .5) / 400.; gl_FragColor = vec4(c, 1.);\n#include <colorspace_fragment>\n}` })); this.parede.renderOrder = -2;
         scene.add(this.foco, this.foco.target, this.piso, this.parede);
-        const dir = `/labs/shared/assets/tex/rough_plaster_03/${nivel.leve ? '512/' : ''}`, m = this.piso.material; Promise.all([textura(`${dir}diff.${nivel.leve ? 'webp' : 'jpg'}`, { cor: true, repete: true }), textura(`${dir}nor.jpg`, { repete: true }), textura(`${dir}arm.jpg`, { repete: true })]).then(([a, b, c]) => { const v = (t) => { const q = t.clone(); q.repeat.setScalar(5); q.needsUpdate = true; return q; }; m.map = v(a); m.normalMap = v(b); m.roughnessMap = m.aoMap = v(c); m.normalScale.setScalar(.7); m.needsUpdate = true; }).catch(() => {});
+        const dir = `/labs/shared/assets/tex/oak_wood_planks/${nivel.leve ? '512/' : ''}`, m = this.piso.material; Promise.all([textura(`${dir}diff.${nivel.leve ? 'webp' : 'jpg'}`, { cor: true, repete: true }), textura(`${dir}nor.jpg`, { repete: true }), textura(`${dir}arm.jpg`, { repete: true })]).then(([a, b, c]) => { const v = (t) => { const q = t.clone(); q.repeat.setScalar(13); q.needsUpdate = true; return q; }; m.map = v(a); m.normalMap = v(b); m.roughnessMap = m.aoMap = v(c); m.normalScale.setScalar(.5); m.needsUpdate = true; }).catch(() => {});
     }
 
     poe(r) {

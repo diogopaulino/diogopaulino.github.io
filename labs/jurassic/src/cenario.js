@@ -15,7 +15,7 @@ export const CENAS = {
     praia: { nome: 'Praia rochosa', fi: 1.012, teta: 4.034, sol: 4.2, luz: 2.6, raio: 1.4, sombra: .7, corSol: 0xffe9c9, chao: 'coast_sand_rocks_02', relva: ['pedra'], ar: 'poeira' },
     vale: { nome: 'Vale aberto', fi: .9, teta: 2.118, sol: 1.5, luz: 3.4, raio: 8, sombra: .5, corSol: 0xffe6d2, chao: 'leafy_grass', relva: ['capim', 'flor', 'pedra'], ar: 'polen' },
     charco: { nome: 'Planície ao entardecer', fi: 1.38, teta: 3.77, sol: 2.6, luz: 1.1, raio: 3, sombra: .5, corSol: 0xffb070, chao: 'dirt_floor', relva: ['seco', 'pedra'], ar: 'poeira' },
-    altomar: { nome: 'Alto-mar', fi: .735, teta: .075, sol: 3.6, luz: 2.6, raio: 1.4, sombra: .5, corSol: 0xfff3df },
+    altomar: { nome: 'Alto-mar', fi: .733, teta: 1.089, sol: 3.6, luz: 2.6, raio: 1.4, sombra: .5, corSol: 0xfff3df },
     campo: { nome: 'Campo com árvores', fi: 1.12, teta: 3.774, sol: 4.0, luz: 1.8, raio: 1.8, sombra: .68, corSol: 0xffe7c4, chao: 'leafy_grass', relva: ['seco', 'capim', 'flor'], ar: 'polen' },
 };
 
@@ -28,7 +28,7 @@ vec3 foto(){
     vec2 uv = vec2(atan(d.z, d.x) / 6.28318530718 + .5 + giro, acos(clamp(d.y, -1., 1.)) / 3.14159265359), dx = dFdx(uv), dy = dFdy(uv);
     dx.x -= floor(dx.x + .5); dy.x -= floor(dy.x + .5);
     vec3 c = textureGrad(mapa, vec2(fract(uv.x), uv.y), dx, dy).rgb * ganho;
-    if (plano > 0. && vD.y < -plano * .999) {
+    if (plano > 0. && vD.y < -plano * .9) {
         /* a foto dá a cor; a textura de perto devolve o grão, as folhas e o relevo que a ampliação apaga */
         vec2 p = vD.xz / malha, q = mat2(.8, .6, -.6, .8) * p * .37; float some = 1. - smoothstep(malha * 6., malha * 22., length(vL));
         vec3 t = texture2D(solo, p).rgb / max(textureLod(solo, p, 12.).rgb, .02), t2 = texture2D(solo, q).rgb / max(textureLod(solo, q, 12.).rgb, .02), n = texture2D(soloN, p).xyz * 2. - 1.;
@@ -95,8 +95,8 @@ export class Cenario {
         this.g.add(this.chao);
     }
 
-    /** @param h altura da projeção em metros; @param giro rotação do mundo em radianos. */
-    async usa(id, { h = 3, alcance = 10, giro = 0, livre = false, malha = 0 } = {}) {
+    /** @param h altura da projeção em metros; @param aba distância em que o chão plano começa a subir e vira paisagem; @param giro rotação do mundo em radianos. */
+    async usa(id, { h = 3, alcance = 10, giro = 0, livre = false, malha = 0, aba = Math.min(Math.max(alcance * 5, 14), 62) } = {}) {
         const c = CENAS[id];
         this.id = id; this.giro = giro; this.livre = livre; this.teta = c.teta; this.fi = c.fi;
         const dir = `/labs/shared/assets/tex/${c.chao}/${nivel.leve ? '512/' : ''}`, chao = malha && c.chao;
@@ -106,13 +106,11 @@ export class Cenario {
         if (this.id !== id) return;
         Object.assign(this, { h, mapa, corChao: tomDoChao(mapa.image) }); this.u.mapa.value = mapa; this.u.solo.value = solo; this.u.soloN.value = soloN; this.u.plano.value = solo ? h : 0; this.u.malha.value = malha || 1;
         if (this.domo) { this.domo.geometry.dispose(); this.domo.removeFromParent(); }
-        const R = 420, geo = new THREE.SphereGeometry(R, 160, 96), p = geo.attributes.position, y1 = -h * 1.5;
+        const R = 420, geo = new THREE.SphereGeometry(R, 160, 96), p = geo.attributes.position, t0 = h / aba;
         for (let i = 0; i < p.count; i++) {
-            const y = p.getY(i);
-            if (y < 0 && !livre) {
-                const f = y < y1 ? -h / y : 1 - (y * y) / (3 * y1 * y1);
-                p.setXYZ(i, p.getX(i) * f, y * f, p.getZ(i) * f);
-            }
+            if (livre) break;
+            const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = Math.max(Math.hypot(x, z), 1e-3), t = Math.max(-y / r, 0), f = y < 0 ? h / Math.pow(t ** 4 + t0 ** 4, .25) / r : aba / R;
+            p.setXYZ(i, x * f, y * f, z * f);
         }
         geo.addEventListener('dispose', () => { this.fundo.dispose(); this.disco.dispose(); });
         this.domo = new THREE.Mesh(geo, this.mat);
@@ -153,7 +151,7 @@ export class Cenario {
     vira(a) { this.giro += a; this.aponta(); }
 
     /** @param d distância em foco; @param r abertura relativa ao tamanho do animal. */
-    foca(d, r) { this.u.foco.value = d; this.u.lente.value = Math.max(r, d * .0075); }
+    foca(d, r) { this.u.foco.value = d; this.u.lente.value = Math.max(r, d * .0022); }
 
     /** Desenha só o cenário em meia resolução e o desfoca; a cena principal usa o resultado fora do foco. */
     desfoca(rd, cam) {

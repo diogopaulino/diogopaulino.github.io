@@ -19,13 +19,17 @@ const hemis = (a, b, c) => {
     s.add(new THREE.Mesh(g, m)); return s;
 };
 
-/** Silhueta de peixe fechada: corpo achatado, dorsal e cauda em forquilha. Nada para +z, comprimento 1. */
+/** Peixe prateado: corpo liso em fuso, dorsal, anal, peitorais e cauda em forquilha com raios. Nada para +z, comprimento 1; `parte` separa corpo (0) de nadadeira (0 a 1 da raiz à ponta, somado de 1). */
 function peixe() {
-    const S = [[.5, .008, .012], [.42, .05, .07], [.28, .085, .125], [.08, .095, .15], [-.14, .07, .12], [-.3, .035, .06], [-.38, .018, .04]], N = 8, p = [], ix = [];
-    S.forEach(([z, l, a]) => { for (let i = 0; i < N; i++) { const t = i / N * 6.2832; p.push(Math.cos(t) * l, Math.sin(t) * a, z); } });
-    for (let s = 0; s < S.length - 1; s++) for (let i = 0; i < N; i++) { const a = s * N + i, b = s * N + (i + 1) % N; ix.push(a, a + N, b, b, a + N, b + N); }
-    const f = (...v) => { const b = p.length / 3; p.push(...v); ix.push(b, b + 1, b + 2); }; f(0, 0, -.33, 0, .17, -.54, 0, .0, -.44); f(0, 0, -.33, 0, 0, -.44, 0, -.17, -.54); f(0, .13, .14, 0, .1, -.12, 0, .2, -.06); f(0, -.12, .05, 0, -.09, -.14, 0, -.17, -.08);
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.computeVertexNormals(); return g;
+    const M = 22, N = 14, p = [], t = [], ix = [], alt = (k) => .148 * Math.pow(Math.sin(Math.PI * Math.pow(k, .62)), .9) + .019 * k + .004, V = (x, y, z, q) => { p.push(x, y, z); t.push(q); return p.length / 3 - 1; };
+    for (let s = 0; s <= M; s++) { const k = s / M, h = alt(k), l = h * (.56 - .3 * k * k), z = .5 - k * .9; for (let i = 0; i < N; i++) { const a = i / N * 6.2832; V(Math.cos(a) * l, Math.sin(a) * h * (Math.sin(a) < 0 ? 1.12 : 1), z, 0); } }
+    for (let s = 0; s < M; s++) for (let i = 0; i < N; i++) { const a = s * N + i, b = s * N + (i + 1) % N; ix.push(a, a + N, b, b, a + N, b + N); }
+    /* nadadeira: leque de raios entre uma raiz e uma borda curva */
+    const leque = (raiz, ponta, n = 7) => { const b = p.length / 3; for (let i = 0; i <= n; i++) { const k = i / n, A = raiz(k), B = ponta(k); for (let q = 0; q < 3; q++) { const e = q / 2; V(...A.map((v, c) => v + (B[c] - v) * e), 1 + e); } if (i) for (let q = 0; q < 2; q++) { const c = b + i * 3 + q; ix.push(c - 3, c - 2, c, c - 2, c + 1, c); } } };
+    for (const s of [1, -1]) leque((k) => [0, s * .018 * k, -.385], (k) => [0, s * (.015 + .175 * k), -.43 - .13 * Math.pow(k, 1.4) - .02 * Math.sin(k * 3.1)]);
+    leque((k) => [0, .128 - .045 * k, .10 - .24 * k], (k) => [0, .235 - .13 * Math.pow(k, .6), .03 - .24 * k]); leque((k) => [0, -.118 + .06 * k, -.12 - .18 * k], (k) => [0, -.185 + .10 * k, -.19 - .16 * k]);
+    for (const s of [1, -1]) leque((k) => [s * .062, -.045 - .02 * k, .235 - .02 * k], (k) => [s * (.12 - .02 * k), -.085 - .05 * k, .10 + .02 * k], 4);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('parte', new THREE.Float32BufferAttribute(t, 1)); g.setIndex(ix); g.computeVertexNormals(); return g;
 }
 /** Fita de alga com base em y = 0 e altura 1, em moitas. */
 function alga(folhas, r) {
@@ -115,13 +119,19 @@ export class Mar {
         const cf = mp.clone(); cf.side = THREE.FrontSide; poe(cf, false); for (const q of gs) espalha(q, cf, leve ? 34 : 70, rio ? .7 : .9);
 
         const NP = leve ? 46 : 110, pg = new THREE.InstancedBufferGeometry(), base = peixe(); pg.index = base.index; for (const k in base.attributes) pg.setAttribute(k, base.attributes[k]); const sm = new Float32Array(NP * 4); for (let i = 0; i < NP; i++) sm.set([r(), r(), r(), r()], i * 4); pg.setAttribute('sem', new THREE.InstancedBufferAttribute(sm, 4)); pg.instanceCount = NP;
-        const pm = new THREE.MeshPhysicalMaterial({ color: rio ? 0x8a8058 : 0x9fb4bd, roughness: .32, metalness: .35, side: THREE.DoubleSide }), bando = this.bando = { value: new THREE.Vector4() };
+        const pm = new THREE.MeshPhysicalMaterial({ color: rio ? 0x8a8058 : 0x9fb4bd, roughness: .38, metalness: .15, side: THREE.DoubleSide }), bando = this.bando = { value: new THREE.Vector4() };
         pm.onBeforeCompile = (s) => { Object.assign(s.uniforms, { uT: u.t, bando }); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-                attribute vec4 sem; uniform float uT; uniform vec4 bando; varying float vY;
+                attribute vec4 sem; attribute float parte; uniform float uT; uniform vec4 bando; varying vec3 vP; varying float vParte;
                 vec3 rota(float t){ float a = t * .11 + sem.x * 1.1, r = bando.w * (1.25 + .22 * sem.y + .18 * sin(t * .23 + sem.x * 2.)); return vec3(cos(a) * r, (sem.z - .5) * 1.9 + .5 * sin(t * .31 + sem.x * 3.), sin(a) * r * .85) + vec3(sin(t * .9 + sem.w * 40.), cos(t * .7 + sem.y * 40.), sin(t * .8 + sem.z * 40.)) * .10; }`)
             .replace('#include <beginnormal_vertex>', 'vec3 c0 = rota(uT), ft = normalize(rota(uT + .12) - c0), ld = normalize(cross(vec3(0., 1., 0.), ft)); mat3 gira = mat3(ld, cross(ft, ld), ft); vec3 objectNormal = gira * normal;')
-            .replace('#include <begin_vertex>', 'float tm = .26 + .2 * sem.w; vec3 pp = position; vY = position.y; pp.x += sin(uT * (9. + 4. * sem.y) + sem.w * 30. - position.z * -4.) * .09 * smoothstep(.3, -.5, position.z); vec3 transformed = bando.xyz + c0 + gira * pp * tm;');
-            s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vY;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= mix(1.25, .22, smoothstep(-.02, .09, vY));'); };
+            .replace('#include <begin_vertex>', 'float tm = .26 + .2 * sem.w; vec3 pp = position; vP = position; vParte = parte; tm *= smoothstep(1.6, 3.2, distance(bando.xyz + c0, cameraPosition)); pp.x += sin(uT * (9. + 4. * sem.y) + sem.w * 30. - position.z * -4.) * .09 * smoothstep(.3, -.5, position.z); vec3 transformed = bando.xyz + c0 + gira * pp * tm;');
+            s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vP; varying float vParte;').replace('#include <map_fragment>', `#include <map_fragment>
+                float nad = step(.5, vParte), raioN = .5 + .5 * sin(atan(vP.y, vP.z + .3) * 90. + vP.z * 60.);
+                vec2 e = vec2(vP.z * 62., vP.y * 74.); e.x += .5 * step(1., mod(floor(e.y), 2.) + .5); vec2 f = fract(e) - vec2(.5, .5); float esc = smoothstep(.62, .3, length(f * vec2(1., .9))) * smoothstep(.26, .2, vP.z);
+                float dorso = smoothstep(.0, .085, vP.y + .012 * sin(vP.z * 46.)), olho = length(vec2(vP.z - .405, vP.y - .016)), guelra = smoothstep(.006, .0, abs(length(vec2(vP.z - .36, vP.y * .85)) - .105)) * step(vP.z, .33);
+                diffuseColor.rgb *= mix(1.45, .20, dorso) * mix(1., .72 + .5 * esc, .8) * (1. - .55 * guelra) * (1. - .25 * smoothstep(.006, .0, abs(vP.y - .02)));
+                diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .40, .30), smoothstep(.019, .016, olho)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.01), smoothstep(.011, .009, olho));
+                diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * vec3(.42, .44, .40) * (.55 + .6 * raioN), nad); if (vParte > 1.72 + .26 * raioN) discard;`); };
         const cd = new THREE.Mesh(pg, pm); cd.frustumCulled = false; g.add(cd);
     }
 
