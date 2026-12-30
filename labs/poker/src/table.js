@@ -8,6 +8,7 @@
  */
 
 import * as THREE from '../../shared/vendor/three-0.185.1/build/three.module.min.js';
+import { detectSoftwareGL } from '../../shared/gfx/capabilities.js';
 import { CARD, CHIP, LAMP, PLACES, ROOM } from './layout.js?v=1';
 import { drawBack, drawChip, drawDealer, drawFace } from './faces.js?v=1';
 
@@ -18,6 +19,7 @@ const PILE = { stack: 12, bet: 4, pot: 9 };
 const COLUMN = { stack: 7, bet: 6, pot: 6 };
 const MAX_CHIPS = 90;
 const RAD = Math.PI / 180;
+const MIN_PIXEL_RATIO = .55;
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const at = (x, y, z = 0) => new THREE.Vector3(x, z, -y);
@@ -180,15 +182,16 @@ export class Table {
         this.count = 3;
         this.speed = 1;
 
-        this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
+        const software = detectSoftwareGL();
+        this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: !software, powerPreference: 'high-performance' });
         this.renderer.toneMapping = THREE.NeutralToneMapping;
         this.renderer.shadowMap.enabled = true;
         this.renderer.shadowMap.type = THREE.PCFShadowMap;
         this.scene = new THREE.Scene();
         this.camera = new THREE.PerspectiveCamera(40, 1, .2, 6);
         this.canvas = canvas;
-        this.lowEnd = matchMedia('(pointer: coarse)').matches;
-        this.quality = 1;
+        this.lowEnd = software || matchMedia('(pointer: coarse)').matches;
+        this.quality = software ? .7 : 1;
 
         this.buildLight();
         this.buildCards();
@@ -328,7 +331,7 @@ export class Table {
     setResolution() {
         const { w, h } = this.view;
         const budget = Math.sqrt((this.lowEnd ? 3e6 : 5.6e6) / (w * h));
-        this.renderer.setPixelRatio(Math.max(1, Math.min(devicePixelRatio, 3, budget) * this.quality));
+        this.renderer.setPixelRatio(Math.max(MIN_PIXEL_RATIO, Math.min(devicePixelRatio, 3, budget) * this.quality));
         this.renderer.setSize(w, h, false);
     }
 
@@ -370,8 +373,8 @@ export class Table {
         if (!gap || gap > 200) return;
         this.average = lerp(this.average ?? gap, gap, .08);
         this.samples = (this.samples || 0) + 1;
-        if (this.samples > 40 && this.average > 26 && this.quality > .55) {
-            this.quality -= .2;
+        if (this.samples > 40 && this.average > 26 && this.quality > MIN_PIXEL_RATIO) {
+            this.quality = Math.max(MIN_PIXEL_RATIO, this.quality - .2);
             this.samples = 0;
             this.average = undefined;
             this.setResolution();

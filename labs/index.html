@@ -33,7 +33,7 @@
   <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
   <link rel="stylesheet" href="/assets/css/tokens.css">
   <link rel="stylesheet" href="/labs/shared.css?v=22">
-  <link rel="stylesheet" href="/labs/style.css?v=16">
+  <link rel="stylesheet" href="/labs/style.css?v=17">
   <script type="application/ld+json">
   {
   "@context": "https://schema.org",
@@ -355,13 +355,13 @@
       "itemListElement": [
         {
           "@type": "ListItem",
-          "position": 49,
+          "position": 1,
           "name": "Diogo Paulino",
           "item": "https://diogopaulino.com.br/"
         },
         {
           "@type": "ListItem",
-          "position": 50,
+          "position": 2,
           "name": "Labs",
           "item": "https://diogopaulino.com.br/labs/"
         }
@@ -402,13 +402,15 @@
       </div>
     </div>
 
-    <div class="labs-filters" role="group" aria-label="Filtrar labs">
-      <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">Todos</button>
-      <button type="button" class="filter-btn" data-filter="game" aria-pressed="false">Jogos</button>
-      <button type="button" class="filter-btn" data-filter="3d" aria-pressed="false">3D</button>
-      <button type="button" class="filter-btn" data-filter="creative" aria-pressed="false">Experimentos</button>
-      <button type="button" class="filter-btn" data-filter="tools" aria-pressed="false">Ferramentas</button>
-      <button type="button" class="filter-btn" data-filter="music" aria-pressed="false">Música</button>
+    <div class="labs-filters">
+      <div class="filters-rail" role="group" aria-label="Filtrar labs">
+        <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">Todos</button>
+        <button type="button" class="filter-btn" data-filter="game" aria-pressed="false">Jogos</button>
+        <button type="button" class="filter-btn" data-filter="3d" aria-pressed="false">3D</button>
+        <button type="button" class="filter-btn" data-filter="creative" aria-pressed="false">Experimentos</button>
+        <button type="button" class="filter-btn" data-filter="tools" aria-pressed="false">Ferramentas</button>
+        <button type="button" class="filter-btn" data-filter="music" aria-pressed="false">Música</button>
+      </div>
       <button type="button" class="search-shortcut" id="searchShortcut" aria-label="Buscar labs" hidden>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <circle cx="11" cy="11" r="7"></circle>
@@ -969,7 +971,7 @@
             <img class="lab-mark" src="./marks/calculator.svg" width="32" height="32" alt="" decoding="async" loading="lazy">
             <div class="project-content">
               <h3>Calculator</h3>
-              <p>Calculadora com o histórico das expressões à vista e conversão de um valor em várias moedas.</p>
+              <p>Calculadora com o histórico das expressões à vista e conversão de moedas com data e fonte da cotação.</p>
               <div class="project-tags">
                 <span class="tag">Utilitário</span>
                 <span class="tag">API</span>
@@ -1093,7 +1095,7 @@
     </div>
   </dialog>
   <script src="/labs/shared.js?v=22"></script>
-  <script src="/labs/index.js?v=13"></script>
+  <script src="/labs/index.js?v=14"></script>
 </body>
 
 </html>

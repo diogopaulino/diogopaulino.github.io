@@ -6,7 +6,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const list = document.getElementById('listMode');
     const previews = document.getElementById('showPreviews');
     const main = document.getElementById('labs');
-    const filters = [...document.querySelectorAll('.filter-btn[data-filter]')];
+    const rail = document.querySelector('.filters-rail');
+    const filters = [...rail.querySelectorAll('.filter-btn[data-filter]')];
 
     function normalize(text) {
         return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -70,9 +71,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Em telas estreitas os filtros rolam na horizontal: mantém o escolhido à vista sem mexer na página.
     function showFilter(button) {
-        const row = button.parentElement;
-        row.scrollLeft = button.offsetLeft - (row.clientWidth - button.offsetWidth) / 2;
+        rail.scrollLeft = button.offsetLeft - (rail.clientWidth - button.offsetWidth) / 2;
     }
+
+    function updateRail() {
+        rail.classList.toggle('can-scroll-right', rail.scrollLeft + rail.clientWidth < rail.scrollWidth - 1);
+    }
+    rail.addEventListener('scroll', updateRail, { passive: true });
+    new ResizeObserver(updateRail).observe(rail);
+    document.fonts.ready.then(updateRail);
+    rail.addEventListener('focusin', ({ target }) => {
+        if (target.matches('.filter-btn:focus-visible')) showFilter(target);
+    });
 
     function setList(enabled) {
         list.setAttribute('aria-pressed', String(enabled));
@@ -97,7 +107,8 @@ document.addEventListener('DOMContentLoaded', () => {
         search.focus();
     });
     document.addEventListener('keydown', event => {
-        if (dialog.open || event.key !== '/' || event.altKey || event.ctrlKey || event.metaKey || event.target === search) return;
+        if (dialog.open || event.key !== '/' || event.altKey || event.ctrlKey || event.metaKey ||
+            event.isComposing || event.target.closest?.('input, textarea, select, [contenteditable]')) return;
         event.preventDefault();
         search.focus();
         search.select();
@@ -143,27 +154,35 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('openLab').href = card.href;
         error.hidden = true;
         image.hidden = false;
-        const thumbnail = card.querySelector('img');
+        const thumbnail = thumbnailOf(selection[current]);
         image.alt = thumbnail.dataset.fullAlt || thumbnail.alt || name;
         image.parentElement.style.setProperty('--thumb', `url("${thumbnail.src}")`);
         image.style.opacity = '0';
         image.src = fullImage(selection[current]);
     }
 
-    function fullImage({ card, slug }) {
-        return `./previews/full/${slug}.jpg` + new URL(card.querySelector('img').src).search;
+    function thumbnailOf({ card }) {
+        return card.querySelector('.lab-preview');
+    }
+
+    function fullImage(entry) {
+        return `./previews/full/${entry.slug}.jpg` + new URL(thumbnailOf(entry).src).search;
     }
 
     image.addEventListener('load', () => {
         image.style.opacity = '1';
         image.parentElement.style.removeProperty('--thumb');
-        if (dialog.open) new Image().src = fullImage(selection[(current + 1) % selection.length]);
+        if (dialog.open && selection.length > 1 && !navigator.connection?.saveData && image.src !== thumbnailOf(selection[current]).src) {
+            new Image().src = fullImage(selection[(current + 1) % selection.length]);
+        }
     });
     image.addEventListener('error', () => {
         if (!dialog.open) return;
-        const fallback = selection[current].card.querySelector('img').src;
-        if (image.src !== fallback) image.src = fallback;
-        else {
+        const thumbnail = thumbnailOf(selection[current]);
+        if (image.src !== thumbnail.src) {
+            image.alt = thumbnail.alt;
+            image.src = thumbnail.src;
+        } else {
             image.hidden = true;
             error.hidden = false;
         }
@@ -178,7 +197,7 @@ document.addEventListener('DOMContentLoaded', () => {
             new Option(card.querySelector('h3').textContent, index)));
         jump.selectedIndex = 0;
         // Começa pelo primeiro card à vista, e não sempre pelo primeiro da página.
-        const top = filters[0].parentElement.getBoundingClientRect().bottom;
+        const top = rail.getBoundingClientRect().bottom;
         opened = Math.max(0, selection.findIndex(({ card }) => {
             const box = card.getBoundingClientRect();
             return box.top + box.height / 2 > top;

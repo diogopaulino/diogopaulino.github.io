@@ -8,28 +8,69 @@ const $ = (s) => document.querySelector(s), raiz = $('#app'), painel = $('#paine
 const MENU = [['ilha', 'Ilha', 'ilha'], ['animais', 'Animais', 'animais'], ['safari', 'Safári', 'camera'], ['descobrir', 'Descobrir', 'lupa']];
 const ROTAS = {
     ilha: ['./telas/ilha.js', 'abre', false], animais: ['./telas/animais.js', 'abre', false], acervo: ['./telas/animais.js', 'acervo', false], creditos: ['./telas/creditos.js', 'abre', false], descobrir: ['./telas/descobrir.js', 'abre', false],
-    animal: ['./telas/especie.js', 'abre', true], bercario: ['./telas/bercario.js', 'abre', true], pegadas: ['./telas/pegadas.js', 'abre', true], safari: ['./telas/safari.js', 'abre', true], museu: ['./telas/museu.js', 'abre', true], tempo: ['./telas/tempo.js', 'abre', true], impacto: ['./telas/impacto.js', 'abre', true],
+    animal: ['./telas/especie.js', 'abre', true], bercario: ['./telas/bercario.js', 'abre', true], pegadas: ['./telas/pegadas.js?v=2', 'abre', true], safari: ['./telas/safari.js', 'abre', true], museu: ['./telas/museu.js', 'abre', true], tempo: ['./telas/tempo.js', 'abre', true], impacto: ['./telas/impacto.js', 'abre', true],
 };
+const paisagemCurta = matchMedia('(max-height: 520px) and (orientation: landscape)');
 let palco, atual, vez = 0;
 
 const menu = $('#menu'); menu.append(...MENU.map(([r, n, i]) => h('a', { href: `#/${r}`, 'data-r': r }, icone(i, 22), h('span', n))));
 
 /** Área livre do palco: tela menos cabeçalho, menu e painel. */
 function areaLivre() {
-    if (!palco) return; const W = palco.canvas.clientWidth, H = palco.canvas.clientHeight, topo = $('.lab-topo').getBoundingClientRect().bottom, nav = menu.getBoundingClientRect(), p = painel.hidden ? null : painel.getBoundingClientRect(); let x1 = W, y1 = nav.top || H; const lado = p && p.height > H * .5 && p.width < W * .7;
+    if (!palco) return;
+    const W = palco.canvas.clientWidth, H = palco.canvas.clientHeight;
+    const topo = $('.lab-topo').getBoundingClientRect().bottom, nav = menu.getBoundingClientRect();
+    const recolhidoAoLado = paisagemCurta.matches && painel.dataset.alto === 'baixo';
+    const p = painel.hidden || recolhidoAoLado ? null : painel.getBoundingClientRect();
+    let x1 = W, y1 = nav.top || H;
+    const lado = p && p.height > H * .5 && p.width < W * .7;
     if (p) { if (lado) x1 = p.left; else y1 = Math.min(y1, H - (painel.dataset.alto === 'baixo' ? 62 : p.height) - (H - nav.top)); }
     const bs = [...acoes.querySelectorAll('.palco-base')].reduce((a, e) => Math.max(a, e.offsetHeight), 0), tp = [...acoes.querySelectorAll('.palco-topo')].reduce((a, e) => Math.max(a, e.offsetHeight), 0); document.documentElement.style.setProperty('--livre-x', `${x1}px`); document.documentElement.style.setProperty('--livre-y', `${H - y1}px`);
     const y0 = topo + tp; palco.area(12, y0, x1 - 24, Math.max(y1 - bs - 14 - y0, 70));
 }
 const mede = () => { areaLivre(); atual?.mede?.(); };
-const altura = (a) => { painel.dataset.alto = a; alca.setAttribute('aria-expanded', a !== 'baixo'); alca.setAttribute('aria-label', a === 'baixo' ? 'Abrir painel' : 'Recolher painel'); mede(); };
-alca.addEventListener('click', () => altura(painel.dataset.alto === 'baixo' ? 'meio' : 'baixo'));
-{ let y0 = null; alca.addEventListener('pointerdown', (e) => { y0 = e.clientY; alca.setPointerCapture(e.pointerId); }); alca.addEventListener('pointerup', (e) => { const d = e.clientY - (y0 ?? e.clientY); y0 = null; if (Math.abs(d) < 24) return; const n = ['baixo', 'meio', 'alto'], i = Math.max(0, Math.min(2, n.indexOf(painel.dataset.alto) + (d < 0 ? 1 : -1))); altura(n[i]); alca.addEventListener('click', (c) => c.stopImmediatePropagation(), { capture: true, once: true }); }); }
+function altura(a) {
+    painel.dataset.alto = a;
+    alca.setAttribute('aria-expanded', a !== 'baixo');
+    alca.setAttribute('aria-label', a === 'baixo' ? 'Abrir painel' : 'Recolher painel');
+    mede();
+}
+const niveis = ['baixo', 'meio', 'alto'];
+let arraste = null, arrastou = false;
+alca.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || arraste) return;
+    arraste = { id: e.pointerId, y: e.clientY };
+    arrastou = false;
+    alca.setPointerCapture(e.pointerId);
+});
+alca.addEventListener('pointerup', (e) => {
+    if (arraste?.id !== e.pointerId) return;
+    const delta = e.clientY - arraste.y;
+    arraste = null;
+    if (Math.abs(delta) < 24) return;
+    arrastou = true;
+    // Deitado, o painel já ocupa a lateral inteira: não existe nível "alto".
+    const maximo = paisagemCurta.matches ? 1 : 2;
+    const nivel = Math.min(niveis.indexOf(painel.dataset.alto), maximo) + (delta < 0 ? 1 : -1);
+    altura(niveis[Math.max(0, Math.min(maximo, nivel))]);
+});
+for (const tipo of ['pointercancel', 'lostpointercapture']) {
+    alca.addEventListener(tipo, (e) => {
+        if (arraste?.id === e.pointerId) arraste = null;
+    });
+}
+alca.addEventListener('click', (e) => {
+    if (arrastou && e.detail > 0) {
+        arrastou = false;
+        return;
+    }
+    altura(painel.dataset.alto === 'baixo' ? 'meio' : 'baixo');
+});
 
 const ctx = {
     reduzido, som, get palco() { return palco; },
     vai: (r) => { location.hash = `#/${r}`; return null; },
-    painel(no, rot) { const p = passagem(raiz.dataset.tela); if (p) no.prepend(p); conteudo.replaceChildren(no); conteudo.scrollTop = 0; alcaRot.textContent = rot || ''; painel.hidden = false; painel.dataset.alto = 'meio'; alca.setAttribute('aria-expanded', 'true'); areaLivre(); },
+    painel(no, rot) { const p = passagem(raiz.dataset.tela); if (p) no.prepend(p); conteudo.replaceChildren(no); conteudo.scrollTop = 0; alcaRot.textContent = rot || ''; painel.hidden = false; altura('meio'); },
     painelAbre: () => altura('meio'), painelFecha: () => altura('baixo'),
     acoes(...nos) { acoes.replaceChildren(...nos); areaLivre(); },
     folha(no, cheia) { folha.replaceChildren(no); folha.classList.toggle('cheia', !!cheia); if (!cheia) no.append(h('footer.lab-foot', h('a', { href: '#/creditos' }, 'Créditos e fontes'), h('a', { href: '/' }, '← voltar para home'))); folha.hidden = false; folha.scrollTop = 0; },
@@ -44,7 +85,15 @@ function progride() { const t = Math.max(1, andamento.total - base), f = andamen
 function semWebgl(e) { console.error(e); $('#errorOverlay').hidden = false; veu.classList.remove('ativo'); }
 
 async function rota() {
-    const [r0, ...args] = decodeURIComponent(location.hash.replace(/^#\/?/, '')).split('/').filter(Boolean), r = ROTAS[r0] ? r0 : 'ilha', [mod, fn, tresD] = ROTAS[r], eu = ++vez;
+    let partes;
+    try {
+        partes = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
+    } catch {
+        partes = [];
+    }
+    const [r0, ...args] = partes;
+    const r = Object.hasOwn(ROTAS, r0) ? r0 : 'ilha';
+    const [mod, fn, tresD] = ROTAS[r], eu = ++vez;
     try { atual?.fecha?.(); } catch (e) { console.error(e); } atual = null; document.querySelectorAll('dialog[open]').forEach((d) => d.close()); raiz.dataset.tela = r;
     const ativo = r === 'animal' || r === 'acervo' ? 'animais' : DESCOBERTAS.some((d) => d[0] === r) ? 'descobrir' : r; menu.querySelectorAll('a').forEach((a) => { if (a.dataset.r === ativo) { a.setAttribute('aria-current', 'page'); if (menu.scrollWidth > menu.clientWidth) menu.scrollTo({ left: a.offsetLeft - menu.clientWidth / 2 + a.offsetWidth / 2, behavior: 'smooth' }); } else a.removeAttribute('aria-current'); });
     acoes.replaceChildren(); carrega(true);

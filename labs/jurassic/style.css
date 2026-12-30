@@ -319,6 +319,7 @@ header.lab-topo :is(.back-link, .lab-icon-btn) { background: rgba(14, 17, 13, .6
     #menu a { flex: 1 0 44px; min-width: 44px; min-height: 50px; padding: 3px 0; font-size: clamp(.62rem, 2.75vw, .8rem); border-radius: 10px; }
     #painel { inset: auto 0 calc(var(--nav) + var(--safe-bottom)); width: auto; height: 38dvh; border-radius: 18px 18px 0 0; border-width: 1px 0 0; background: rgba(14, 17, 13, .93); transition: height .42s var(--curva); }
     #painel[data-alto='baixo'] { height: 48px; }
+    #painel[data-alto='baixo'] #painelConteudo { display: none; }
     #painel[data-alto='alto'] { height: calc(100dvh - var(--nav) - var(--safe-bottom) - var(--safe-top) - 74px); }
     #app:has(#painel[data-alto='alto']:not([hidden])) #acoes { visibility: hidden; }
     #alca { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-height: 48px; flex: none; width: 100%; font-weight: 600 !important; touch-action: none; }
@@ -362,8 +363,13 @@ header.lab-topo :is(.back-link, .lab-icon-btn) { background: rgba(14, 17, 13, .6
     header.lab-topo { padding-top: max(4px, var(--safe-top)); padding-bottom: 4px; } header.lab-topo .app-logo { font-size: 1.2rem; }
     #menu { left: 50%; right: auto; bottom: 0; transform: translateX(-50%); border-radius: 14px 14px 0 0; border-width: 1px 1px 0; padding: 2px 4px max(2px, var(--safe-bottom)); max-width: 100%; }
     #menu a { grid-auto-flow: column; flex: none; min-width: 48px; min-height: 44px; padding: 0 10px; } #menu a span { display: none; } #menu a[aria-current] span { display: inline; }
-    #painel { inset: calc(var(--topo) + var(--safe-top)) max(8px, var(--safe-right)) calc(var(--nav) + var(--safe-bottom) + 6px) auto; width: min(320px, 43vw); height: auto !important; border-radius: 12px; border-width: 1px; } #alca { display: none; } #painelConteudo { padding: 14px; }
-    #painel[data-alto='baixo'] { display: none; }
+    #painel { inset: calc(var(--topo) + var(--safe-top)) max(8px, var(--safe-right)) calc(var(--nav) + var(--safe-bottom) + 6px) auto; width: min(320px, 43vw); height: auto !important; border-radius: 12px; border-width: 1px; }
+    #painel[data-alto='baixo'] { top: auto; width: auto; max-width: 43vw; }
+    #app:has(#painel[data-alto='alto']:not([hidden])) #acoes { visibility: visible; }
+    #painel[data-alto='baixo'] #painelConteudo { display: none; }
+    #alca { display: flex; flex: none; flex-direction: row; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 12px; touch-action: none; }
+    #alca i { width: 20px; height: 3px; border-radius: 2px; background: rgba(240, 230, 208, .4); flex: none; }
+    #painelConteudo { padding: 10px 14px 14px; }
     .abas:not(.camadas) { margin-inline: -14px; padding-inline: 6px; }
     .ficha h2 { font-size: 1.45rem; } .guia { font-size: .98rem; }
     #app .acao { min-width: 44px; min-height: 44px; padding: 0 9px; } .acao span { display: none; } .palco-base { bottom: calc(var(--livre-y) + 4px); gap: 4px; flex-wrap: nowrap; } .grupo { padding: 2px; }

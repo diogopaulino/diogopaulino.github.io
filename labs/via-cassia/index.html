@@ -33,7 +33,7 @@
     <link rel="stylesheet" href="/assets/fonts/barlow/font.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=22">
-    <link rel="stylesheet" href="style.css?v=1">
+    <link rel="stylesheet" href="style.css?v=2">
 
     <script type="importmap">
     {
@@ -101,10 +101,10 @@
 
         <div id="alavanca" aria-hidden="true"><i id="manche"></i></div>
 
-        <div id="barra" role="group" aria-label="Controles">
+        <div id="barra" role="group" aria-label="Controles" inert>
             <button id="marcha" type="button" aria-pressed="true"><span>Parar</span></button>
             <button id="cinema" type="button" aria-pressed="false">Cinema</button>
-            <label id="dia"><span class="sr-only">Hora do dia</span><input id="hora" type="range" min="7" max="18.4" step="0.05" value="16.9"><output id="horaValor" for="hora">16h50</output></label>
+            <label id="dia"><span class="sr-only">Hora do dia</span><input id="hora" type="range" min="7" max="18.4" step="0.05" value="16.9"><output id="horaValor" for="hora">16h54</output></label>
             <button id="som" class="icone" type="button" aria-pressed="false" aria-label="Ligar o som"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="ondas" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path class="corte" d="M16 9.5l5 5m0-5l-5 5"/></svg></button>
             <button id="foto" class="icone" type="button" aria-label="Salvar foto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8h4l1.6-2.5h5.8L16.5 8h4v11h-17z"/><circle cx="12" cy="13.2" r="3.4"/></svg></button>
         </div>
@@ -123,7 +123,7 @@
     </main>
 
     <script src="/labs/shared.js?v=22" defer></script>
-    <script type="module" src="src/main.js?v=1"></script>
+    <script type="module" src="src/main.js?v=2"></script>
 </body>
 
 </html>

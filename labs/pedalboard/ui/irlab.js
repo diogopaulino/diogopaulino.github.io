@@ -7,7 +7,7 @@ import { readWav, writeWav } from '../ir/wav.js';
 import * as library from '../ir/library.js';
 import { LAYER_COLORS, NAMES, createGraph } from './graph.js';
 import { $, $$, button, dialog, download, el, field, fill, guard, icon, iconButton, pickFile, pt, segmented, select, slider, slug, toast } from './dom.js';
-import { audio, boot, closeInput, decode, on, openInput, send, useIr } from '../audio.js';
+import { audio, boot, closeInput, decode, on, openInput, send, useIr } from '../audio.js?v=2';
 
 const ART = new URL('../assets/ir/', import.meta.url), clone = v => structuredClone(v);
 const hz = f => f < 1000 ? `${Math.round(f)} Hz` : `${pt(f / 1000, f < 9995 ? 2 : 1)} kHz`, dB = v => `${v > 0 ? '+' : ''}${pt(v)} dB`, pct = v => `${Math.round(v * 100)}%`;

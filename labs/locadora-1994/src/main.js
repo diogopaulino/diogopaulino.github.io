@@ -199,6 +199,7 @@ function vista(nome) {
     const fim = sobraDaParede();
     area.scrollLeft = Math.min(...caixas.map((c) => c.offsetLeft)) - 20;
     area.scrollTop = innerWidth > innerHeight ? Math.min(fim + 8 - document.querySelector('.lembrete').offsetTop, area.clientHeight * .05) : 0;
+    caixas[0]?.focus({ preventScroll: true });
 }
 
 // --- Exame ----------------------------------------------------------------------

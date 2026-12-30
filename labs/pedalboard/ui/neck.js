@@ -109,7 +109,7 @@ export function createNeck({ canvas, state, play, label }) {
         if (t.bend) play({ type: 'note', s: t.s, bend: 0 });
         if (![...touches.values()].some(o => o.s === t.s)) { play({ type: 'note', s: t.s, off: true, ms: 160 }); mark(t.s, null, ring[t.s] * .5); }
     };
-    canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(type, lift);
 
     // Teclado: cada fileira é uma corda; as setas mudam a posição da mão.
     const held = new Map();
@@ -126,7 +126,12 @@ export function createNeck({ canvas, state, play, label }) {
     }
     return {
         key, mark, pluck, size,
-        release: () => { held.clear(); touches.clear(); lit.clear(); redraw(); },
+        release: () => {
+            const strings = new Set([...held.values()].map(([s]) => s));
+            for (const touch of touches.values()) if (!touch.strum) strings.add(touch.s);
+            for (const s of strings) play({ type: 'note', s, off: true, ms: 120 });
+            held.clear(); touches.clear(); lit.clear(); redraw();
+        },
         move: d => { first = Math.min(21 - frets, Math.max(0, first + d)); redraw(); label?.(first, frets); },
         chord: c => { chord = c; redraw(); },
         art: a => { art = a; }, force: v => { force = v; }, redraw,

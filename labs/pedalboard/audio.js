@@ -41,17 +41,17 @@ export function boot() {
 }
 
 const KEEP = matchMedia('(pointer: coarse)').matches ? 2 : 5;
-let kept = [], wanted = '', loaded = '';
+let kept = [], requested = 0, loaded = '';
 export async function useBank({ bank, kind, tuning }, progress) {
     if (!audio.node) return;
-    wanted = bank;
+    const request = ++requested;
     const open = TUNINGS[kind][tuning] || TUNINGS[kind].std;
     if (loaded === bank) { send({ type: 'tuning', open }); return; }
     let data = null;
     if (!kept.includes(bank)) {
         if (!loading.has(bank)) loading.set(bank, loadBank(new URL(`${bank}.bank`, FILES), audio.context, progress).finally(() => loading.delete(bank)));
         data = await loading.get(bank);
-        if (wanted !== bank || loaded === bank) return;
+        if (request !== requested) return;
     }
     kept = [...kept.filter(id => id !== bank), bank];
     const drop = kept.length > KEEP ? kept.shift() : '';
@@ -72,17 +72,27 @@ export function useIr({ left, right }) {
 
 // Entrada ao vivo, sem os tratamentos de voz do navegador, que destroem o timbre.
 export async function openInput(deviceId) {
-    closeInput();
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('Este navegador não dá acesso à entrada de áudio.');
     const stream = await navigator.mediaDevices.getUserMedia({
         audio: { deviceId: deviceId ? { exact: deviceId } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 }, latency: { ideal: 0 } }
     }).catch(e => { throw new Error(e.name === 'NotAllowedError' ? 'O navegador bloqueou a entrada de áudio. Libere o microfone nas permissões do site.' : e.name === 'NotFoundError' ? 'Nenhuma entrada de áudio encontrada.' : 'Não foi possível abrir essa entrada. Outro programa pode estar usando.'); });
-    const source = audio.context.createMediaStreamSource(stream);
-    source.connect(audio.node);
+    let source;
+    try {
+        source = audio.context.createMediaStreamSource(stream);
+        source.connect(audio.node);
+    } catch (error) {
+        stream.getTracks().forEach(track => track.stop());
+        throw error;
+    }
+    closeInput();
     const track = stream.getAudioTracks()[0];
-    audio.live = { stream, source, settings: track.getSettings() };
-    track.addEventListener('ended', () => { closeInput(); emit('entrada', null); });
-    return audio.live;
+    const input = audio.live = { stream, source, deviceId, settings: track.getSettings() };
+    track.addEventListener('ended', () => {
+        if (audio.live !== input) return;
+        closeInput();
+        emit('entrada', null);
+    });
+    return input;
 }
 export function closeInput() {
     if (!audio.live) return;

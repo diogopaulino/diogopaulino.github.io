@@ -1164,6 +1164,7 @@
     pedalBtn.addEventListener('keyup', (e) => {
       if (e.key === 'Enter') { e.preventDefault(); setPedal(false, 'enter'); }
     });
+    pedalBtn.addEventListener('blur', () => setPedal(false, 'enter'));
 
     ui.lockBtn.addEventListener('click', () => {
       Engine.unlock();

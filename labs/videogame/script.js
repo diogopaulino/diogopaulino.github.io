@@ -4,7 +4,7 @@ const App = {
     currentCore: null,
     currentRomId: null,
     isManualFullscreen: false,
-    basePath: window.location.href.substring(0, window.location.href.lastIndexOf('/') + 1),
+    basePath: new URL('.', window.location.href).href,
     allGames: [],
     shelf: 'all',
     favorites: new Set(),
@@ -528,12 +528,15 @@ const App = {
         // O RetroArch tira a pausa sozinho ao carregar estado ou resetar, e PAUSE_TOGGLE é um
         // "inverte": pedir resume depois deixava o jogo congelado. Por isso retoma ANTES.
         if (action === 'load') {
-            if (!(await this.db.get(this.currentRomId))) {
+            const emulator = this.emulator;
+            const state = await this.db.get(this.currentRomId);
+            if (this.emulator !== emulator || !this.isMenuOpen()) return;
+            if (!state) {
                 this.showToast('Você ainda não salvou este jogo.', 'info');
                 return;
             }
             this.closeMenu();
-            await this.loadGame();
+            await this.loadGame(state);
             return;
         }
         if (action === 'restart') {
@@ -856,8 +859,7 @@ const App = {
         retry.focus();
     },
 
-    // Sonda leve do servidor de ROMs: um HEAD sem CORS falha (TypeError) só se o host não
-    // responder (DNS/rede). Após 8 s a pessoa pode repetir o teste.
+    // Usa o mesmo endereço e as mesmas exigências de CORS do carregamento de uma ROM.
     async probeLibrary() {
         const first = this.allGames.find(g => typeof g.file === 'string');
         if (!first || typeof fetch !== 'function') return;
@@ -868,8 +870,10 @@ const App = {
         retry.textContent = 'Verificando…';
         const timer = setTimeout(() => ctrl?.abort(), 8000);
         try {
-            await fetch(first.file, { method: 'HEAD', mode: 'no-cors', cache: 'no-store', signal: ctrl?.signal });
-            this.setLibraryOnline(true);
+            const response = await fetch(this.resolveRomPath(first.file), {
+                method: 'HEAD', cache: 'no-store', signal: ctrl?.signal
+            });
+            this.setLibraryOnline(response.ok);
         } catch (err) {
             if (err?.name !== 'AbortError' || this.libraryOnline !== true) this.setLibraryOnline(false);
         } finally {
@@ -955,11 +959,12 @@ const App = {
             this.showToast('Erro ao criar save.', 'error');
         }
     },
-    async loadGame() {
+    async loadGame(knownState) {
         if (!this.ensureEmulator('Abra um jogo para carregar um save.')) return;
         const emulator = this.emulator;
         try {
-            const state = await this.db.get(this.currentRomId);
+            const state = knownState ?? await this.db.get(this.currentRomId);
+            if (this.emulator !== emulator) return;
             if (state) {
                 let stateBlob = state;
                 if (typeof state === 'string') {

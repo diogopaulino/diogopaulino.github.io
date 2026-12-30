@@ -34,7 +34,7 @@
   <link rel="stylesheet" href="/assets/fonts/space-mono/font.css">
   <link rel="stylesheet" href="/assets/css/tokens.css">
   <link rel="stylesheet" href="/labs/shared.css?v=22">
-  <link rel="stylesheet" href="style.css?v=8">
+  <link rel="stylesheet" href="style.css?v=9">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -264,11 +264,11 @@
     </main>
 
     <!-- Modal de troféus -->
-    <div class="modal-backdrop hidden" id="modal-badges">
-      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="badges-title">
+    <dialog class="modal-backdrop" id="modal-badges" aria-labelledby="badges-title">
+      <div class="modal-card">
         <header class="modal-header">
           <h2 id="badges-title">🏆 Conquistas</h2>
-          <button class="close-btn" id="btn-close-badges" type="button" aria-label="Fechar">✕</button>
+          <button class="close-btn" id="btn-close-badges" type="button" aria-label="Fechar" autofocus>✕</button>
         </header>
         <div class="modal-body">
           <p class="modal-desc">Seu progresso fica salvo neste navegador.</p>
@@ -286,7 +286,7 @@
           <button class="action-btn danger" id="btn-reset-data" type="button">Zerar progresso</button>
         </footer>
       </div>
-    </div>
+    </dialog>
 
     <div id="toast-container" class="toast-container" aria-live="polite"></div>
   </div>
@@ -294,7 +294,7 @@
   <footer data-lab-footer data-home-href="/"></footer>
 
   <script src="/labs/shared.js?v=22" defer></script>
-  <script src="script.js?v=7" defer></script>
+  <script src="script.js?v=8" defer></script>
 </body>
 
 </html>

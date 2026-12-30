@@ -65,8 +65,8 @@ const paths = filters.length ? filters.map(slug => {
 }) : mode === 'scene' ? pages : ['/', '/labs/', ...pages];
 
 async function checkControls(path, evaluate, reload) {
-    async function waitFor(expression) {
-        for (let attempt = 0; attempt < 240; attempt++) {
+    async function waitFor(expression, attempts = 240) {
+        for (let attempt = 0; attempt < attempts; attempt++) {
             if (await evaluate(expression)) return;
             await delay(125);
         }
@@ -100,6 +100,7 @@ async function checkControls(path, evaluate, reload) {
     }
     await checkGameSettings(evaluate, reload, waitFor);
     const lab = path.split('/')[2];
+    if (lab === 'game-boy') await waitFor("Boolean(window.gameBoy)");
     await checkTools(lab, evaluate, waitFor, reload);
     if (lab === 'castelo-estelar') {
         await waitFor("document.querySelector('#exploreStart')?.offsetWidth");
@@ -227,6 +228,13 @@ async function checkControls(path, evaluate, reload) {
             jump.dispatchEvent(new Event('change'));
             await image.decode();
             if (document.querySelector('#openLab').pathname !== paths.at(-2)) throw Error('Seleção de prévia');
+            const card = document.querySelector('.project-card[href="' + paths[0] + '"]');
+            jump.value = '0';
+            jump.dispatchEvent(new Event('change'));
+            await image.decode();
+            image.dispatchEvent(new Event('error'));
+            await image.decode();
+            if (image.alt !== card.querySelector('.lab-preview').alt) throw Error('Texto da miniatura em caso de falha');
             document.querySelector('#closePreview').click();
             return paths.sort();
         })()`);
@@ -262,6 +270,21 @@ async function checkControls(path, evaluate, reload) {
             document.querySelector('#undoBtn').click();
             return before !== adjusted && sliders() === before;
         })()`));
+        // Clique com ponteiro em Cortar e Enter aplica o corte. Pelo teclado, Enter fica com o botão.
+        assert.deepEqual(await evaluate(`(() => {
+            const tab = document.querySelector('[data-tab=crop]');
+            const overlay = document.querySelector('#cropOverlay');
+            const enter = () => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+            const applied = [1, 0].map(detail => {
+                tab.focus();
+                tab.dispatchEvent(new MouseEvent('click', { detail, bubbles: true }));
+                enter();
+                const closed = document.querySelector('[data-tab=adjust]').classList.contains('active');
+                document.querySelector('#cropApplyBtn').click();
+                return closed;
+            });
+            return applied;
+        })()`), [true, false]);
         await evaluate("document.getElementById('changeImageBtn').click()");
         assert.ok(await evaluate("document.getElementById('controlsArea').inert"));
     }
@@ -567,13 +590,20 @@ async function checkControls(path, evaluate, reload) {
                 tight: seen.filter(el => el.matches('button, a') && Math.min(box(el).width, box(el).height) < 44).map(el => el.className)
             };
         })()`), { scroll: false, small: [], outside: [], tight: [] });
-        for (let attempt = 0; attempt < 140; attempt++) {
-            if (await evaluate("!!document.querySelector('[data-action=nexthand]')")) break;
-            await evaluate("document.querySelector('[data-action=call], [data-action=check]')?.click()");
-            await delay(150);
-        }
-        await evaluate("document.querySelector('[data-action=nexthand]').click()");
-        assert.equal(await evaluate("document.querySelector('#handNumber').textContent"), 'Mão #2');
+        // Uma mão com vários rivais pode levar mais de 21 s quando o WebGL roda por software.
+        await waitFor(`(() => {
+            if (document.querySelector('[data-action=nexthand]')) return true;
+            document.querySelector('[data-action=call]:not(:disabled), [data-action=check]:not(:disabled)')?.click();
+            return false;
+        })()`, 600);
+        const expected = await evaluate(`(() => {
+            const next = document.querySelector('[data-action=nexthand]');
+            const restart = next.textContent === 'Jogar de novo';
+            const button = document.querySelector('#sessionOverlay').open ? document.querySelector('#sessionAgain') : next;
+            button.click();
+            return restart ? 'Mão #1' : 'Mão #2';
+        })()`);
+        assert.equal(await evaluate("document.querySelector('#handNumber').textContent"), expected);
     }
     if (path === '/labs/winamp/') {
         const lit = key => `document.querySelector('#wa-lamp-${key}').classList.contains('is-lit')`;
@@ -602,6 +632,18 @@ async function checkControls(path, evaluate, reload) {
         await press('prev');
         assert.equal(await current(), order.at(-2));
         await shuffle();
+        // "#" no começo do nome não transforma a música em comentário da lista.
+        assert.equal(await evaluate(`(async () => {
+            const sound = name => new File([new Uint8Array(64)], name, { type: 'audio/wav' });
+            const load = files => {
+                const data = new DataTransfer();
+                files.forEach(file => data.items.add(file));
+                window.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+                return new Promise(resolve => setTimeout(resolve, 400));
+            };
+            await load([sound('#1 Hit.wav'), sound('Outra.wav'), new File(['#EXTM3U\\n#EXTINF:1,Hit\\n#1 Hit.wav\\nOutra.wav'], 'lista.m3u')]);
+            return document.querySelectorAll('.wa-pl-item').length;
+        })()`), 2);
     }
 }
 

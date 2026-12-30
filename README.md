@@ -36,7 +36,7 @@ Um laboratório aberto de experimentos que rodam direto no navegador — HTML, C
 
 Use a busca com várias palavras ou a tecla `/`. Os filtros ficam no endereço, como em [mundos 3D](https://diogopaulino.com.br/labs/?grupo=3d). A visualização em lista fica salva neste navegador.
 
-Veja a [revisão dos apps com capturas antes e depois](tests/REVISAO-46.md), as [medições de modelos e movimento](tests/REALISMO.md), as [imagens e medições dos labs](tests/IMAGENS.md), a [segunda revisão](tests/REFINO.md) e a [auditoria inicial](tests/PLAYGROUND.md).
+Veja a [auditoria de uso com comparativos em desktop e celular](tests/AUDITORIA-LABS.md), a [revisão dos apps com capturas antes e depois](tests/REVISAO-46.md), as [medições de modelos e movimento](tests/REALISMO.md), as [imagens e medições dos labs](tests/IMAGENS.md), a [segunda revisão](tests/REFINO.md) e a [auditoria inicial](tests/PLAYGROUND.md).
 
 Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaixo e da URL `https://diogopaulino.com.br/labs/<slug>/`.
 
@@ -98,10 +98,10 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 | Projeto | O que é? |
 | :--- | :--- |
 | ⚡ **[Image Optimizer](https://diogopaulino.com.br/labs/image-optimizer/)** | Compressão e conversão em lote com antes/depois e ZIP, 100% no cliente |
-| 📸 **[Image Editor](https://diogopaulino.com.br/labs/image-editor/)** | Recorte com proporções, filtros com intensidade, ajustes e desfazer ilimitado — tudo local |
+| 📸 **[Image Editor](https://diogopaulino.com.br/labs/image-editor/)** | Recorte com proporções, filtros com intensidade, ajustes e histórico de até 300 ações — tudo local |
 | ⏱️ **[Pomodoro](https://diogopaulino.com.br/labs/pomodoro/)** | Timer de foco com tarefas, sons ambientes e gráfico da semana |
 | 🗣️ **[Duo Lang](https://diogopaulino.com.br/labs/duo-lang/)** | Inglês, espanhol, italiano, francês e alemão em três níveis com conteúdo próprio: dica de gramática, prática, revisão espaçada, provas, pronúncia e uma história interativa em 3D |
-| 🧮 **[Calculator](https://diogopaulino.com.br/labs/calculator/)** | Calculadora com precisão decimal exata, modo científico, fita de histórico e câmbio ao vivo em várias moedas |
+| 🧮 **[Calculator](https://diogopaulino.com.br/labs/calculator/)** | Calculadora com precisão decimal exata, modo científico, fita de histórico e conversão de moedas com data e fonte da cotação |
 
 ### 🎧 Áudio & Música
 

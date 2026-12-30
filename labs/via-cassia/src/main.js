@@ -134,12 +134,17 @@ async function inicia() {
     alavanca.addEventListener('contextmenu', e => e.preventDefault());
 
     /* ---------------- interface */
-    function marcha(v = !jogo.anda) {
+    function atualizaMarcha() {
+        const andando = jogo.anda && jogo.parada < 0 && !jogo.fim;
+        $('marcha').setAttribute('aria-pressed', String(andando));
+        $('marcha').querySelector('span').textContent = andando ? 'Parar' : 'Andar';
+    }
+    function marcha(v = !jogo.anda || jogo.parada >= 0 || jogo.fim) {
         if (jogo.fim && v) { recomeca(); return; }
+        if (v && jogo.parada >= 0) esconde();
         jogo.anda = v;
         jogo.espera = 0;
-        $('marcha').setAttribute('aria-pressed', String(v));
-        $('marcha').querySelector('span').textContent = v ? 'Parar' : 'Andar';
+        atualizaMarcha();
     }
     function alternaCinema() { camera.define(camera.estado.modo === 'cinema' ? 'seguir' : 'cinema'); }
     camera.aoTrocar = m => {
@@ -165,8 +170,9 @@ async function inicia() {
     function defineHora(h) {
         jogo.hora = h;
         stage.setTimeOfDay(h);
-        const hh = Math.floor(h);
-        const mm = Math.floor((h - hh) * 60 / 5) * 5;
+        const minutos = Math.round(h * 60);
+        const hh = Math.floor(minutos / 60);
+        const mm = minutos % 60;
         const txt = `${hh}h${String(mm).padStart(2, '0')}`;
         $('horaValor').textContent = txt;
         $('hora').setAttribute('aria-valuetext', txt);
@@ -188,6 +194,7 @@ async function inicia() {
         $('nome').textContent = q.nome;
         $('texto').textContent = q.texto;
         $('cartao').hidden = false;
+        $('cartao').inert = false;
         requestAnimationFrame(() => $('cartao').classList.add('visivel'));
         trilha.children[i + 1]?.classList.add('vista');
         const v = new THREE.Vector3(eixo(q.z) + q.lado, 0, q.z);
@@ -197,7 +204,10 @@ async function inicia() {
     function esconde() {
         jogo.parada = -1;
         jogo.espera = 0;
+        if ($('cartao').contains(document.activeElement)) canvas.focus({ preventScroll: true });
+        $('cartao').inert = true;
         $('cartao').classList.remove('visivel');
+        atualizaMarcha();
         aulo.olha(null);
         setTimeout(() => { if (jogo.parada < 0) $('cartao').hidden = true; }, 400);
     }
@@ -215,7 +225,7 @@ async function inicia() {
     $('cinema').addEventListener('click', alternaCinema);
     $('som').addEventListener('click', alternaSom);
     $('foto').addEventListener('click', foto);
-    $('segue').addEventListener('click', () => { esconde(); marcha(true); });
+    $('segue').addEventListener('click', () => marcha(true));
     $('hora').addEventListener('input', e => defineHora(parseFloat(e.target.value)));
 
     /* ---------------- movimento */
@@ -287,7 +297,7 @@ async function inicia() {
             jogo.fim = true;
             $('segue').textContent = 'Voltar ao começo';
         } else $('segue').textContent = 'Seguir';
-        $('marcha').querySelector('span').textContent = 'Andar';
+        atualizaMarcha();
     }
 
     aulo.aoPisar = (_, v) => {
@@ -338,6 +348,8 @@ async function inicia() {
         if (jogo.iniciado) return;
         jogo.iniciado = true;
         document.body.classList.add('andando');
+        $('barra').inert = false;
+        $('abertura').inert = true;
         $('abertura').classList.add('sai');
         setTimeout(() => { $('abertura').hidden = true; }, 700);
         camera.reto(p.z);
@@ -362,8 +374,10 @@ async function inicia() {
 
     document.addEventListener('visibilitychange', () => { som.pausa(document.hidden); if (document.hidden) limpa(); });
     p.y = piso(p.x, p.z);
-    defineHora(parseFloat(params.get('h')) || 16.9);
-    $('hora').value = jogo.hora;
+    const hora = $('hora');
+    const horaInicial = Number.parseFloat(params.get('h'));
+    if (Number.isFinite(horaInicial)) hora.value = horaInicial;
+    defineHora(Number(hora.value));
     quadro(0, 0);
     arvores.atualiza(stage.camera.position, true);
     await stage.warmup();

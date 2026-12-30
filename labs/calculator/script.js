@@ -513,10 +513,17 @@ const KEYMAP = {
 };
 
 document.addEventListener('keydown', (e) => {
-    if (prefs.mode === 'currency') return;
     const t = e.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
-    if (e.altKey) return;
+    if (e.altKey || e.isComposing || e.defaultPrevented) return;
+
+    if (prefs.mode === 'currency') {
+        if (!e.ctrlKey && !e.metaKey && !e.repeat && e.key.toLowerCase() === 's') {
+            e.preventDefault();
+            $('#swap').click();
+        }
+        return;
+    }
 
     if (e.ctrlKey || e.metaKey) {
         if (e.key.toLowerCase() === 'c' && !String(window.getSelection() || '')) {
@@ -549,7 +556,7 @@ document.addEventListener('keydown', (e) => {
     // Funções científicas por letra só no modo científico.
     if (/^[a-z]$/.test(e.key.toLowerCase()) && e.key !== 'x' && prefs.mode !== 'scientific') return;
     // Enter num botão focado já dispara o clique nativo.
-    if (e.key === 'Enter' && t && t.tagName === 'BUTTON' && !t.closest('#keypad')) return;
+    if (e.key === 'Enter' && t?.closest?.('button, a, summary')) return;
     e.preventDefault();
     entry[1]();
     flash(keyFind(entry[0]));
@@ -683,7 +690,7 @@ historyClear.addEventListener('click', () => {
 });
 // Clicou com o mouse e voltou a digitar: Enter precisa calcular, não repetir o botão focado.
 calcPanel.addEventListener('click', (e) => {
-    if (e.detail && e.target.closest('.history-item, .examples, .memory-bank, .toggle-chip, #recall, #btn-copy')) {
+    if (e.detail && e.target.closest('#keypad button, .history-item, .examples, .memory-bank, .toggle-chip, #recall, #btn-copy')) {
         document.activeElement.blur();
     }
 });
@@ -815,6 +822,8 @@ const refreshBtn = $('#refresh-rates');
 const boardTitle = $('#board-title');
 const boardList = $('#board-list');
 const TOP_CURRENCIES = ['BRL', 'USD', 'EUR', 'GBP', 'JPY', 'ARS', 'CAD', 'CHF', 'CNY', 'AUD', 'CLP'];
+const EXCHANGE_SOURCE = 'ExchangeRate-API';
+const DAILY_SOURCE = 'fawazahmed0/currency-api';
 const RATES_TIMEOUT_MS = 8000;
 const RATES_FRESH_MS = 60 * 60 * 1000;
 
@@ -865,7 +874,7 @@ async function fetchPrimary() {
     if (!data || data.result !== 'success' || !data.rates) throw new Error('sem taxas');
     return {
         rates: normalizeRates(data.rates),
-        meta: { source: 'ExchangeRate-API', updatedAt: (data.time_last_update_unix || 0) * 1000 || Date.now() }
+        meta: { source: EXCHANGE_SOURCE, updatedAt: (data.time_last_update_unix || 0) * 1000 || null }
     };
 }
 
@@ -874,17 +883,17 @@ async function fetchFallback() {
     if (!data || !data.usd) throw new Error('sem taxas');
     return {
         rates: normalizeRates(data.usd),
-        meta: { source: 'fawazahmed0/currency-api', updatedAt: data.date ? Date.parse(`${data.date}T00:00:00Z`) : Date.now() }
+        meta: { source: DAILY_SOURCE, updatedAt: data.date ? Date.parse(`${data.date}T00:00:00Z`) : null }
     };
 }
 
-const fmtWhen = (ts) => {
-    try {
-        return new Date(ts).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-    } catch {
-        return '';
-    }
-};
+function rateDate({ updatedAt, source }) {
+    if (!Number.isFinite(updatedAt)) return 'Data indisponível';
+    const options = source === DAILY_SOURCE
+        ? { dateStyle: 'short', timeZone: 'UTC' }
+        : { dateStyle: 'short', timeStyle: 'short' };
+    return `Cotação de ${new Date(updatedAt).toLocaleString('pt-BR', options)}`;
+}
 
 function setStatus(text, tone = '') {
     ratesStatus.textContent = text;
@@ -921,8 +930,7 @@ function applyRates(payload, { cached = false } = {}) {
     ratesMeta = payload.meta;
     populateSelects();
     convert('one');
-    const when = fmtWhen(ratesMeta.updatedAt);
-    setStatus(`${cached ? 'Cache · ' : ''}Cotação de ${when} · ${ratesMeta.source}`);
+    setStatus(`${cached ? 'Cache · ' : ''}${rateDate(ratesMeta)} · ${ratesMeta.source}`);
 }
 
 function loadCache() {
@@ -934,11 +942,11 @@ function loadCache() {
 async function refreshRates({ force = false } = {}) {
     if (loadingRates) return loadingRates;
     const cached = loadCache();
-    if (cached && !rates) applyRates(cached, { cached: true });
     if (!force && cached && Date.now() - cached.fetchedAt < RATES_FRESH_MS) {
-        applyRates(cached);
+        applyRates(cached, { cached: true });
         return null;
     }
+    if (cached && !rates) applyRates(cached, { cached: true });
     refreshBtn.disabled = true;
     refreshBtn.classList.add('is-loading');
     if (!rates) setStatus('Carregando cotações…');
@@ -957,7 +965,7 @@ async function refreshRates({ force = false } = {}) {
             // Previsto (offline, bloqueador): o app segue com o cache.
             console.warn('Cotações indisponíveis:', err);
             if (rates) {
-                setStatus(`Sem conexão — usando cotação de ${fmtWhen(ratesMeta.updatedAt)}`, 'warn');
+                setStatus(`Sem conexão · Cache · ${rateDate(ratesMeta)} · ${ratesMeta.source}`, 'warn');
             } else {
                 setStatus('Cotações indisponíveis. Verifique a conexão e toque em atualizar.', 'error');
                 rateEl.textContent = '—';
@@ -976,7 +984,8 @@ function parseAmount(text) {
     if (!clean) return null;
     try {
         const v = evaluateText(clean);
-        return v.toNumber();
+        const amount = v.toNumber();
+        return Number.isFinite(amount) ? amount : NaN;
     } catch {
         return NaN;
     }

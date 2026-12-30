@@ -1426,9 +1426,20 @@ noscript {
     .task-button,
     .tray-speaker { display: none; }
 
+    .task-button:not(.is-active):not([hidden]) {
+        display: flex;
+        flex: 0 0 44px;
+        justify-content: center;
+    }
+
+    .task-button span { display: none; }
     .task-transport { flex: 1 1 auto; justify-content: center; }
     .task-transport button { flex: 0 1 56px; min-width: 44px; }
     .system-tray { padding-inline: 5px; }
+}
+
+@media (max-width: 420px) and (pointer: coarse) {
+    .taskbar:has(.task-button:not(.is-active):not([hidden])) .system-tray { display: none; }
 }
 
 @media (max-height: 520px) and (orientation: landscape) {
