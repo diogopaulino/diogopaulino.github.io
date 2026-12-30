@@ -14,27 +14,39 @@ import { EPOCAS } from './roma.js';
 
 const $ = id => document.getElementById(id);
 const volta = a => Math.atan2(Math.sin(a), Math.cos(a));
+const INAUGURACAO = EPOCAS.findIndex(e => e.ano === '80');
 
 /** Quem aparece junto com a cena principal. */
 const JUNTOS = { prata: ['prata', 'cesar'], cesar: ['prata', 'cesar'], par1: ['par1', 'par2'], par2: ['par1', 'par2'] };
 
-export function criaMuseu({ stage, canvas, arena, aulo, tempo, camera, som, defineHora, respira, aoAbrir, aoFechar }) {
-    const est = { aberto: false, i: 0, pronto: false, montando: false, corte: 0.5, sujo: true, parado: 9, puxa: null };
+export function criaMuseu({ stage, canvas, arena, aulo, carregaAulo, tempo, camera, som, defineHora, respira, aoAbrir, aoFechar }) {
+    const est = { aberto: false, i: INAUGURACAO, corte: 0.5, sujo: true, parado: 9, puxa: null };
     const orb = { alvo: new THREE.Vector3(), raio: 100, alto: 0.3, giro: 0, fov: 40, q: { alvo: new THREE.Vector3(), raio: 100, alto: 0.3, giro: 0 } };
     const antes = $('antes');
     const tinta = antes.getContext('2d');
     const funde = $('funde');
     const pincel = funde.getContext('2d');
     const calmo = matchMedia('(prefers-reduced-motion: reduce)');
+    const recursos = { cenarios: 'novo', elenco: 'novo' };
+    const descricaoCanvas = canvas.getAttribute('aria-label');
+    let retorno;
+    let arenaGuardada;
+    let auloVisivel;
     let pares = {};
     let clamor = 0.2;
 
-    /* ---------------------------------------------------- montagem, só na primeira visita */
+    /* ---------------------------------------------------- montagem, só quando a ficha pede a cena */
 
-    async function monta() {
-        const [{ criaEpocas, TRIBUNA }, { criaElenco, criaCombate }] = await Promise.all([import('./ruina.js'), import('./luta.js')]);
-        if (!arena.extra.ruina) await criaEpocas(stage, tempo, arena, respira);
-        const elenco = await criaElenco(aulo.molde);
+    async function montaCenarios() {
+        const { criaEpocas } = await import('./ruina.js');
+        await criaEpocas(stage, tempo, arena, respira);
+    }
+
+    async function montaElenco() {
+        const [{ TRIBUNA }, { criaElenco, criaCombate }] = await Promise.all([
+            import('./ruina.js'), import('./luta.js'), carregaAulo()
+        ]);
+        const elenco = await criaElenco(aulo().molde);
         await respira();
         const eventos = {
             clamor: v => { clamor = Math.min(1, clamor + v * 0.5); },
@@ -51,14 +63,45 @@ export function criaMuseu({ stage, canvas, arena, aulo, tempo, camera, som, defi
         pares.par2.grupo.add(rede);
         pares.cesar = criaCesar(elenco.cesar(), TRIBUNA);
         for (const p of Object.values(pares)) { p.grupo.visible = false; stage.scene.add(p.grupo); }
-        // compila cada época atrás do letreiro
-        for (const e of ['cesar', 'obra', 'fogo', 'ruina', 'hoje', 'auge']) {
-            arena.epoca(e);
-            for (const p of Object.values(pares)) p.grupo.visible = true;
-            await stage.warmup();
-            await respira();
+    }
+
+    const usaElenco = e => e.cena && e.camera.raio < 40;
+    const temCenario = e => e.epoca === 'auge' || recursos.cenarios === 'pronto';
+
+    async function pede(recurso, monta) {
+        if (recursos[recurso] !== 'novo') return;
+        recursos[recurso] = 'carregando';
+        try {
+            await monta();
+            recursos[recurso] = 'pronto';
+        } catch (erro) {
+            console.error(erro);
+            recursos[recurso] = 'falhou';
         }
-        est.pronto = true;
+        if (!est.aberto) return;
+        const e = EPOCAS[est.i];
+        if (recurso === 'cenarios' && e.epoca !== 'auge' && temCenario(e)) mostraCena(e);
+        if (recurso === 'elenco' && usaElenco(e)) mostraElenco(e);
+        atualizaNota(e);
+    }
+
+    function atualizaNota(e) {
+        const estado = !temCenario(e) ? recursos.cenarios : usaElenco(e) ? recursos.elenco : 'pronto';
+        const ajuda = {
+            carregando: ' Preparando a cena 3D…',
+            falhou: ' A cena 3D está indisponível. Você pode continuar pela linha do tempo.'
+        };
+        const nota = $('fichaNota');
+        const texto = e.nota + (ajuda[estado] || '');
+        if (nota.textContent !== texto) nota.textContent = texto;
+    }
+
+    function mostraElenco(e) {
+        const quem = temCenario(e) ? JUNTOS[e.cena] || [] : [];
+        for (const [nome, par] of Object.entries(pares)) {
+            par.grupo.visible = quem.includes(nome);
+        }
+        if (quem.includes(e.cena)) pares[e.cena]?.inicia?.();
     }
 
     function criaCesar(c, [x, y, z]) {
@@ -85,14 +128,26 @@ export function criaMuseu({ stage, canvas, arena, aulo, tempo, camera, som, defi
     const dedos = new Map();
     let pinca = 0;
     /** [raio mínimo, raio máximo, altura mínima, altura máxima] */
-    const limites = () => {
-        const e = EPOCAS[est.i];
-        return e.camera.raio < 40 ? [1.7, 34, -0.02, 1] : [e.vistas ? 34 : 105, 330, -0.24, 1.25];
+    const limites = config => {
+        if (config.limites) return config.limites;
+        const perto = config.raio < 40;
+        const estreito = canvas.clientWidth < canvas.clientHeight * 0.8;
+        return perto ? [config.raio < 3 ? 1.7 : 3.2, 34, -0.02, 1] : [config.raio < 110 ? 34 : 105, estreito ? 365 : 330, -0.24, 1.25];
     };
-    const zoom = f => { const [a, b] = limites(); orb.q.raio = clamp(orb.q.raio * f, a, b); };
-    const gira = (dx, dy) => { const [, , a, b] = limites(); orb.q.giro += dx; orb.q.alto = clamp(orb.q.alto + dy, a, b); };
+    let enquadramento = EPOCAS[INAUGURACAO].camera;
+    const zoom = f => { const [a, b] = limites(enquadramento); orb.q.raio = clamp(orb.q.raio * f, a, b); };
+    const gira = (dx, dy) => { const [, , a, b] = limites(enquadramento); orb.q.giro += dx; orb.q.alto = clamp(orb.q.alto + dy, a, b); };
 
-    canvas.addEventListener('pointerdown', ev => { if (est.aberto) dedos.set(ev.pointerId, [ev.clientX, ev.clientY]); });
+    canvas.addEventListener('pointerdown', ev => {
+        if (!est.aberto || ev.button !== 0 || dedos.size >= 2) return;
+        dedos.set(ev.pointerId, [ev.clientX, ev.clientY]);
+        if (dedos.size === 2) pinca = distanciaDedos();
+        canvas.setPointerCapture(ev.pointerId);
+    });
+    function distanciaDedos() {
+        const [p, q] = dedos.values();
+        return Math.hypot(p[0] - q[0], p[1] - q[1]);
+    }
     canvas.addEventListener('pointermove', ev => {
         const a = dedos.get(ev.pointerId);
         if (!a || !est.aberto) return;
@@ -101,17 +156,27 @@ export function criaMuseu({ stage, canvas, arena, aulo, tempo, camera, som, defi
         dedos.set(ev.pointerId, [ev.clientX, ev.clientY]);
         est.parado = 0;
         if (dedos.size === 2) {
-            const [p, q] = [...dedos.values()];
-            const d = Math.hypot(p[0] - q[0], p[1] - q[1]);
-            if (pinca) zoom(pinca / d);
+            const d = distanciaDedos();
+            if (pinca > 2 && d > 2) zoom(pinca / d);
             pinca = d;
         } else gira(-dx * 0.005, dy * 0.004);
     });
     for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) window.addEventListener(t, ev => { dedos.delete(ev.pointerId); pinca = 0; });
     canvas.addEventListener('wheel', ev => { if (est.aberto) { est.parado = 0; zoom(Math.exp(clamp(ev.deltaY, -80, 80) * 0.0018)); } }, { passive: true });
+    canvas.addEventListener('keydown', ev => {
+        if (!est.aberto || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+        const vertical = { ArrowUp: -0.1, ArrowDown: 0.1 }[ev.key];
+        const fator = { '+': 0.86, '=': 0.86, '-': 1.16 }[ev.key];
+        if (!vertical && !fator) return;
+        ev.preventDefault();
+        est.parado = 0;
+        if (vertical) gira(0, vertical);
+        else zoom(fator);
+    });
 
     function enquadra(c, corta) {
-        const estreito = stage.camera.aspect < 0.8;
+        const estreito = canvas.clientWidth < canvas.clientHeight * 0.8;
+        enquadramento = c;
         orb.q.alvo.set(c.alvo[0], c.alvo[1], c.alvo[2] + CENTRO_Z);
         orb.q.raio = c.raio * (estreito ? (c.raio > 40 ? 1.5 : 1.35) : 1);
         orb.q.alto = c.alto;
@@ -143,10 +208,11 @@ export function criaMuseu({ stage, canvas, arena, aulo, tempo, camera, som, defi
 
     /** Guarda o último quadro por cima e o dissolve sobre a época seguinte. */
     function congela() {
-        if (calmo.matches) return;
-        funde.width = canvas.width;
-        funde.height = canvas.height;
-        stage.render(0, 0);
+        if (calmo.matches || stage.tier === 'low' || !pincel || !stage.render(0, 0)) return;
+        if (funde.width !== canvas.width || funde.height !== canvas.height) {
+            funde.width = canvas.width;
+            funde.height = canvas.height;
+        }
         pincel.drawImage(canvas, 0, 0);
         funde.classList.remove('some');
         void funde.offsetWidth;
@@ -154,14 +220,13 @@ export function criaMuseu({ stage, canvas, arena, aulo, tempo, camera, som, defi
     }
 
     function vai(i, primeira = false) {
-        if (i < 0 || i >= EPOCAS.length) return;
+        if (i < 0 || i >= EPOCAS.length || (!primeira && i === est.i)) return;
         if (!primeira) congela();
         est.i = i;
         const e = EPOCAS[i];
         $('fichaAno').textContent = e.ano;
         $('fichaNome').textContent = e.nome;
         $('fichaTexto').textContent = e.texto;
-        $('fichaNota').textContent = e.nota;
         $('ficha').scrollTop = 0;
         [...lista.children].forEach((li, k) => {
             if (k === i) li.firstChild.setAttribute('aria-current', 'step');
@@ -171,21 +236,29 @@ export function criaMuseu({ stage, canvas, arena, aulo, tempo, camera, som, defi
         lista.scrollTo({ left: b.offsetLeft - lista.clientWidth / 2 + b.clientWidth / 2, behavior: primeira || calmo.matches ? 'auto' : 'smooth' });
         $('anoAntes').disabled = i === 0;
         $('anoDepois').disabled = i === EPOCAS.length - 1;
-        $('compara').hidden = antes.hidden = $('vistas').hidden = !e.compara;
-        document.body.classList.toggle('comparando', Boolean(e.compara));
-        arena.epoca(e.epoca);
-        const quem = JUNTOS[e.cena] || [];
-        for (const k in pares) pares[k].grupo.visible = quem.includes(k);
-        pares[e.cena]?.inicia?.();
-        stage.shadowRadius = e.sombra;
-        defineHora(e.hora);
-        enquadra(e.camera, true);
+        if (!temCenario(e)) pede('cenarios', montaCenarios);
+        if (usaElenco(e)) pede('elenco', montaElenco);
+        atualizaNota(e);
+        mostraCena(e);
+    }
+
+    function mostraCena(e) {
+        const visivel = temCenario(e) ? e : EPOCAS[INAUGURACAO];
+        const compara = Boolean(visivel.compara && tinta);
+        est.compara = compara;
+        $('compara').hidden = antes.hidden = $('vistas').hidden = !compara;
+        document.body.classList.toggle('comparando', compara);
+        arena.epoca(visivel.epoca);
+        mostraElenco(e);
+        stage.shadowRadius = visivel.sombra;
+        defineHora(visivel.hora);
+        enquadra(visivel.camera, true);
         est.corta = true;
-        clamor = e.ano === '80' ? 0.7 : 0.25;
-        if (e.vistas) {
+        clamor = visivel.ano === '80' ? 0.7 : 0.25;
+        if (compara) {
             marcaVista(0);
             // deitado, a ficha cobre a metade esquerda: a linha começa mais à direita
-            defineCorte(innerHeight <= 520 ? 0.7 : 0.5);
+            defineCorte(matchMedia('(max-height: 520px) and (orientation: landscape)').matches ? 0.7 : 0.5);
         }
         est.sujo = true;
     }
@@ -206,13 +279,24 @@ export function criaMuseu({ stage, canvas, arena, aulo, tempo, camera, som, defi
         linha.setAttribute('aria-valuetext', `${Math.round(est.corte * 100)}% da tela no ano 80`);
     }
     defineCorte(0.5);
-    linha.addEventListener('pointerdown', ev => { ev.preventDefault(); linha.focus({ preventScroll: true }); linha.setPointerCapture(ev.pointerId); est.puxa = ev.pointerId; });
+    const moveCorte = ev => {
+        const r = canvas.getBoundingClientRect();
+        if (r.width) defineCorte((ev.clientX - r.left) / r.width);
+    };
+    linha.addEventListener('pointerdown', ev => {
+        if (ev.button !== 0 || est.puxa !== null) return;
+        ev.preventDefault();
+        linha.focus({ preventScroll: true });
+        linha.setPointerCapture(ev.pointerId);
+        est.puxa = ev.pointerId;
+    });
     linha.addEventListener('pointermove', ev => {
         if (est.puxa !== ev.pointerId) return;
-        const r = canvas.getBoundingClientRect();
-        defineCorte((ev.clientX - r.left) / r.width);
+        moveCorte(ev);
     });
-    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) linha.addEventListener(t, () => { est.puxa = null; });
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) linha.addEventListener(t, ev => {
+        if (est.puxa === ev.pointerId) est.puxa = null;
+    });
     linha.addEventListener('keydown', ev => {
         const d = { ArrowLeft: -0.04, ArrowRight: 0.04, Home: -1, End: 1 }[ev.code];
         if (!d) return;
@@ -223,43 +307,32 @@ export function criaMuseu({ stage, canvas, arena, aulo, tempo, camera, som, defi
 
     function copia() {
         arena.epoca('auge');
-        stage.render(0, 0);
-        if (antes.width !== canvas.width || antes.height !== canvas.height) { antes.width = canvas.width; antes.height = canvas.height; }
-        tinta.drawImage(canvas, 0, 0);
-        arena.epoca('hoje');
+        try {
+            if (!stage.render(0, 0)) return false;
+            if (antes.width !== canvas.width || antes.height !== canvas.height) { antes.width = canvas.width; antes.height = canvas.height; }
+            tinta.drawImage(canvas, 0, 0);
+            return true;
+        } finally {
+            arena.epoca('hoje');
+        }
     }
 
     /* ---------------------------------------------------- abrir e fechar */
 
-    async function abre() {
-        if (est.aberto || est.montando) return false;
-        const letreiro = $('letreiro');
-        if (!est.pronto) {
-            est.montando = true;
-            $('letreiroNome').textContent = 'Roma, antes e depois';
-            $('letreiroTexto').textContent = 'Dois mil anos no mesmo lugar.';
-            letreiro.classList.add('visivel');
-            await new Promise(r => setTimeout(r, calmo.matches ? 60 : 1050));
-            aoAbrir();
-            try {
-                await monta();
-            } catch (erro) {
-                console.error(erro);
-                for (const p of Object.values(pares)) p.grupo.visible = false;
-                arena.presente();
-                aoFechar();
-                letreiro.classList.remove('visivel');
-                return false;
-            } finally {
-                est.montando = false;
-            }
-        } else aoAbrir();
+    function abre() {
+        if (est.aberto) return false;
+        retorno = document.activeElement;
+        const { aberto, abre, clamor, onda } = arena.estado;
+        arenaGuardada = { aberto, abre, clamor, onda };
+        aoAbrir();
         est.aberto = true;
-        aulo.objeto.visible = false;
+        const jogador = aulo();
+        auloVisivel = jogador?.objeto.visible ?? false;
+        if (jogador) jogador.objeto.visible = false;
+        canvas.setAttribute('aria-label', 'Vista 3D do Coliseu. Arraste para girar. Use a roda, a pinça ou as teclas mais e menos para aproximar e afastar.');
         document.body.classList.add('historia');
         $('historia').hidden = false;
         vai(est.i, true);
-        letreiro.classList.remove('visivel');
         $('fechaHistoria').focus({ preventScroll: true });
         return true;
     }
@@ -268,31 +341,46 @@ export function criaMuseu({ stage, canvas, arena, aulo, tempo, camera, som, defi
         if (!est.aberto) return;
         est.aberto = false;
         dedos.clear();
+        pinca = 0;
+        est.puxa = null;
         for (const p of Object.values(pares)) p.grupo.visible = false;
         $('historia').hidden = antes.hidden = linha.hidden = true;
         document.body.classList.remove('historia', 'comparando');
-        aulo.objeto.visible = true;
+        const jogador = aulo();
+        if (jogador) jogador.objeto.visible = auloVisivel;
+        if (descricaoCanvas === null) canvas.removeAttribute('aria-label');
+        else canvas.setAttribute('aria-label', descricaoCanvas);
         arena.presente();
+        Object.assign(arena.estado, arenaGuardada);
         aoFechar();
+        if (retorno?.getClientRects().length) retorno.focus({ preventScroll: true });
     }
     $('fechaHistoria').addEventListener('click', fecha);
     $('anoAntes').addEventListener('click', () => vai(est.i - 1));
     $('anoDepois').addEventListener('click', () => vai(est.i + 1));
     window.addEventListener('keydown', ev => {
-        if (!est.aberto || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+        if (!est.aberto || ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.altKey) return;
         const f = { Escape: fecha, ArrowRight: () => vai(est.i + 1), ArrowLeft: () => vai(est.i - 1) }[ev.code];
         if (!f) return;
         ev.preventDefault();
         f();
     });
-    window.addEventListener('resize', () => { est.sujo = true; });
+    window.addEventListener('resize', () => {
+        if (!est.aberto) return;
+        enquadra(enquadramento, true);
+        est.sujo = true;
+    });
 
     const pos = new THREE.Vector3();
-    const soma = () => orb.giro + orb.alto * 3 + orb.raio * 0.02 + orb.alvo.x * 0.02 + orb.alvo.z * 0.02;
+    const precisaMover = () => orb.alvo.distanceToSquared(orb.q.alvo) > 0.00002
+        || Math.abs(orb.raio - orb.q.raio) > 0.005
+        || Math.abs(orb.alto - orb.q.alto) > 0.00002
+        || Math.abs(orb.giro - orb.q.giro) > 0.00002;
 
     /** Um quadro do modo história. Devolve o volume da plateia. */
     function quadro(dt, foco) {
-        const e = EPOCAS[est.i];
+        const atual = EPOCAS[est.i];
+        const e = temCenario(atual) ? atual : EPOCAS[INAUGURACAO];
         for (const k in pares) if (pares[k].grupo.visible) pares[k].atualiza(dt);
         clamor = damp(clamor, e.ano === '80' ? 0.5 : 0.22, 0.6, dt);
         arena.estado.clamor = clamor;
@@ -302,7 +390,7 @@ export function criaMuseu({ stage, canvas, arena, aulo, tempo, camera, som, defi
         if (luta) {
             const c = luta.centro();
             orb.q.alvo.set(c.x, e.camera.alvo[1], c.z);
-            if (est.parado > 3.5) {
+            if (est.parado > 3.5 && !calmo.matches) {
                 // os dois de perfil, vistos do lado oposto ao do árbitro
                 const { eixo, juiz } = luta.estado;
                 const perfil = eixo + Math.PI / 2;
@@ -315,10 +403,9 @@ export function criaMuseu({ stage, canvas, arena, aulo, tempo, camera, som, defi
         } else if (est.parado > 3.5 && !calmo.matches) orb.q.giro += e.camera.anda * dt;
 
         const k = est.parado < 1 ? 12 : 3.2;
-        const era = soma();
+        const mexe = precisaMover();
         for (const n of ['x', 'y', 'z']) orb.alvo[n] = damp(orb.alvo[n], orb.q.alvo[n], k, dt);
         for (const n of ['raio', 'alto', 'giro']) orb[n] = damp(orb[n], orb.q[n], k, dt);
-        const mexe = Math.abs(soma() - era) > 2e-5;
 
         const c = Math.cos(orb.alto) * orb.raio;
         pos.set(orb.alvo.x + Math.sin(orb.giro) * c, Math.max(0.35, orb.alvo.y + Math.sin(orb.alto) * orb.raio), orb.alvo.z + Math.cos(orb.giro) * c);
@@ -335,7 +422,7 @@ export function criaMuseu({ stage, canvas, arena, aulo, tempo, camera, som, defi
         f.dofFocus = orb.raio;
         f.dofRange = smoothstep(40, 12, orb.raio) > 0.5 ? 16 : 0;
         foco.copy(orb.alvo);
-        if (e.compara && (mexe || est.sujo || antes.width !== canvas.width || antes.height !== canvas.height)) { est.sujo = false; copia(); }
+        if (est.compara && (mexe || est.sujo || antes.width !== canvas.width || antes.height !== canvas.height)) est.sujo = !copia();
         return e.epoca === 'auge' || e.epoca === 'cesar' ? 0.25 + 0.75 * clamor : 0;
     }
 

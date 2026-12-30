@@ -1,6 +1,6 @@
 # Via Cássia
 
-Despedida no Coliseu, caminhada por uma estrada romana na Etrúria e linha do tempo do anfiteatro. O personagem Aulo Vétio, a roupa, o roteiro e a música foram criados para este lab.
+Despedida no Coliseu, caminhada pela Via Cássia na Etrúria e linha do tempo interativa do anfiteatro, com vista em corte do hipogeu e comparação do ano 80 com o presente. Aulo Vétio é um personagem fictício criado para este lab.
 
 | Material | Origem | Licença |
 | --- | --- | --- |
@@ -14,9 +14,9 @@ O anfiteatro é procedural (`src/arena.js`), assim como a ruína e as outras ép
 
 ## Fontes históricas
 
-- [Museu do Coliseu](https://colosseum.museum/the-museum/the-colosseum) e [Structurae](https://structurae.net/en/structures/colosseum): obra, incêndio de 217, terremoto de 1349 e materiais
-- [Metropolitan Museum](https://www.metmuseum.org/essays/gladiators-types-and-training): tipos de gladiador e treino
-- [Encyclopaedia Romana](https://penelope.uchicago.edu/encyclopaedia_Romana/gladiators/gladiators.html): combates, árbitros e mortalidade
+- [Parco archeologico del Colosseo](https://colosseo.it/en/area/the-colosseum/) e [Structurae](https://structurae.net/en/structures/colosseum) para a obra, as reformas e os materiais
+- [Arquibancadas e acessos](https://colosseo.it/en/marvels/the-cavea-of-the-colosseum-and-the-belvedere-terrace/) e [subsolo do Coliseu](https://colosseo.it/en/marvels/the-underground-levels-of-the-colosseum/), Parco archeologico del Colosseo
+- [Metropolitan Museum](https://www.metmuseum.org/essays/gladiators-types-and-training) e [Encyclopaedia Romana](https://penelope.uchicago.edu/encyclopaedia_Romana/gladiators/gladiators.html) para o equipamento, o treino e a arbitragem dos duelos
 - [Suetônio, Júlio César 45](https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Suetonius/12Caesars/Julius*.html) e [Plutarco, César 5](https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Plutarch/Lives/Caesar*.html)
-- [Public Domain Review](https://publicdomainreview.org/collection/richard-deakin-flora-of-the-colosseum-of-rome): as 420 plantas de Deakin
-- [Artribune](https://www.artribune.com/professioni-e-professionisti/politica-e-pubblica-amministrazione/2026/12/rapporto-minicifre-2026-attivita-culturale-italia/): público do parque em 2025
+- [Public Domain Review](https://publicdomainreview.org/collection/richard-deakin-flora-of-the-colosseum-of-rome) para o catálogo botânico de Richard Deakin
+- [Enciclopedia Treccani](https://www.treccani.it/enciclopedia/via-cassia/) para o percurso da Via Cássia

@@ -24,6 +24,7 @@ const VAO = 2.2;
 const ABERTURA = 14;
 const ALTO_TOLDO = 44;
 const FIM_TUNEL = AZ + FORA + 0.6;
+const SOL_SEM_TOLDO = { value: 0 };
 /** Distância ao centro em que Aulo deixa Roma. */
 export const SAIDA = 91;
 
@@ -76,9 +77,7 @@ export function angulos(n, bordas = []) {
     const lista = Array.from({ length: n }, (_, i) => i / n * TAU);
     for (const b of bordas) {
         const alvo = ((b % TAU) + TAU) % TAU;
-        let k = 0;
-        for (let i = 1; i < n; i++) if (Math.abs(lista[i] - alvo) < Math.abs(lista[k] - alvo)) k = i;
-        lista[k] = alvo;
+        if (alvo > 0.0001 && TAU - alvo > 0.0001 && !lista.some(t => Math.abs(t - alvo) < 0.0001)) lista.push(alvo);
     }
     lista.sort((a, b) => a - b);
     lista.push(lista[0] + TAU);
@@ -92,6 +91,7 @@ export function varre(perfil, ts, { pula = null, uv = 2.4, sombra = true } = {})
     const cor = [];
     const tex = [];
     const idx = [];
+    const porFace = [0];
     let v = 0;
     for (let k = 0; k < perfil.length - 1; k++) {
         const [s0, y0] = perfil[k];
@@ -119,6 +119,7 @@ export function varre(perfil, ts, { pula = null, uv = 2.4, sombra = true } = {})
             const a = base + i * 2;
             idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
         }
+        porFace.push(idx.length);
         v += l;
     }
     // confere o sentido pela primeira face
@@ -131,6 +132,7 @@ export function varre(perfil, ts, { pula = null, uv = 2.4, sombra = true } = {})
     g.setAttribute('color', new THREE.Float32BufferAttribute(cor, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(tex, 2));
     g.setIndex(idx);
+    g.userData.porFace = porFace;
     return g;
 }
 
@@ -138,13 +140,16 @@ export function varre(perfil, ts, { pula = null, uv = 2.4, sombra = true } = {})
 
 const GLSL_TOLDO = /* glsl */ `
     uniform vec3 uSol;
+    uniform float uVelario;
     varying vec3 vAr;
     float solNoToldo(vec3 P) {
         float h = max(${ALTO_TOLDO.toFixed(1)} - P.y, 0.0);
         vec2 q = P.xz + uSol.xz / max(uSol.y, 0.06) * h;
         float e = length(q / vec2(${(AX + ABERTURA).toFixed(1)}, ${(AZ + ABERTURA).toFixed(1)}));
-        float m = 0.012 + h * 0.0007;
-        return 1.0 - smoothstep(1.0 - m, 1.0 + m, e);
+        float fora = length(P.xz / vec2(${(AX + FORA).toFixed(1)}, ${(AZ + FORA).toFixed(1)}));
+        float m = 0.010 + h * 0.00065;
+        float sombra = smoothstep(1.0 - m, 1.0 + m, e) * (1.0 - smoothstep(0.92, 1.0, fora));
+        return 1.0 - uVelario * sombra;
     }
 `;
 
@@ -157,7 +162,8 @@ const VERT_AR = `
 
 export function sobToldo(m, sol, chave, { cor = '', luz = '', topo = '' } = {}) {
     m.onBeforeCompile = shader => {
-        shader.uniforms.uSol = sol;
+        shader.uniforms.uSol = sol.direcao;
+        shader.uniforms.uVelario = sol.velario;
         shader.vertexShader = shader.vertexShader
             .replace('#include <common>', '#include <common>\nvarying vec3 vAr;')
             .replace('#include <project_vertex>', `#include <project_vertex>\n${VERT_AR}`);
@@ -166,10 +172,10 @@ export function sobToldo(m, sol, chave, { cor = '', luz = '', topo = '' } = {}) 
             .replace('#include <color_fragment>', `#include <color_fragment>\n${cor}`)
             .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
                 float passa = solNoToldo(vAr);
-                reflectedLight.directDiffuse *= mix(0.05, 1.0, passa);
+                reflectedLight.directDiffuse *= mix(0.10, 1.0, passa);
                 reflectedLight.directSpecular *= passa;
                 // luz coada pelo linho: quente e mais fraca que o céu aberto
-                reflectedLight.indirectDiffuse *= mix(vec3(2.05, 1.62, 1.16), vec3(1.15, 1.08, 1.0), passa);
+                reflectedLight.indirectDiffuse *= mix(vec3(1.66, 1.42, 1.19), vec3(1.04, 1.02, 1.0), passa);
                 ${luz}`);
     };
     m.customProgramCacheKey = () => `cassia-arena-${chave}`;
@@ -185,7 +191,7 @@ const GRAO = `
 
 /* ---------------------------------------------------------------- público */
 
-function pessoa(fina) {
+function pessoa(fina, caminha = false, silhueta = false) {
     const pos = [];
     const nor = [];
     const tipo = [];
@@ -195,13 +201,25 @@ function pessoa(fina) {
         nor.push(...q.attributes.normal.array);
         for (let i = 0; i < q.attributes.position.count; i++) tipo.push(t);
     };
-    const lados = fina ? 7 : 4;
-    const corpo = (fina ? [[0.25, 0], [0.27, 0.35], [0.20, 0.72], [0.235, 1.10], [0.17, 1.27], [0.06, 1.33]] : [[0.25, 0], [0.22, 1.1], [0.07, 1.32]]).map(([r, y]) => new THREE.Vector2(r, y));
-    add(new THREE.LatheGeometry(corpo, lados).scale(1, 1, 0.72), 0);
-    add(new THREE.IcosahedronGeometry(0.112, fina ? 1 : 0).scale(0.92, 1.2, 1).translate(0, 1.46, 0.01), 1);
+    const lados = fina ? 8 : silhueta ? 3 : 4;
+    const base = caminha ? 0.61 : 0;
+    const perfil = fina ? [[0.23, base], [0.25, (base + 0.72) * 0.5], [0.185, 0.79], [0.23, 1.10], [0.19, 1.24], [0.076, 1.31]]
+        : silhueta ? [[0.25, 0], [0.22, 1.16], [0.075, 1.30]]
+        : [[0.22, base], [0.19, 0.75], [0.222, 1.16], [0.075, 1.30]];
+    const corpo = perfil.map(([r, y]) => new THREE.Vector2(r, y));
+    add(new THREE.LatheGeometry(corpo, lados).scale(1, 1, 0.69), 0);
+    const cabeca = silhueta ? new THREE.OctahedronGeometry(0.135) : new THREE.IcosahedronGeometry(0.113, fina ? 1 : 0);
+    add(cabeca.scale(0.90, 1.16, 0.94).translate(0, 1.447, 0.018), 1);
+    if (fina) add(new THREE.SphereGeometry(0.058, 6, 4).scale(1, 1.12, 1).translate(0, 1.322, 0.005), 1);
     for (const l of [-1, 1]) {
-        const b = new THREE.CylinderGeometry(0.036, 0.055, 0.56, fina ? 5 : 3, 1, true).translate(l * 0.235, 0.94, 0.02);
+        const b = silhueta ? new THREE.PlaneGeometry(0.10, 0.52) : new THREE.CylinderGeometry(0.055, 0.029, 0.54, fina ? 5 : 3, 1, true);
+        b.translate(l * 0.221, 0.915, 0.023);
         add(b, l < 0 ? 2 : 3);
+        if (!caminha) continue;
+        const perna = new THREE.CylinderGeometry(0.075, 0.043, 0.63, fina ? 5 : 4, 1, !fina).translate(l * 0.104, 0.351, 0.003);
+        const sandalia = new THREE.IcosahedronGeometry(0.09).scale(0.62, 0.45, 1.35).translate(l * 0.104, 0.060, 0.063);
+        add(perna, l < 0 ? 4 : 5);
+        add(sandalia, l < 0 ? 4 : 5);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -210,10 +228,11 @@ function pessoa(fina) {
     return g;
 }
 
-function materialGente(sol, uni) {
+function materialGente(sol, uni, caminha = false) {
     const m = new THREE.MeshLambertMaterial();
+    if (caminha) m.defines = { CAMINHA: 1 };
     m.onBeforeCompile = shader => {
-        Object.assign(shader.uniforms, uni, { uSol: sol });
+        Object.assign(shader.uniforms, uni, { uSol: sol.direcao, uVelario: sol.velario });
         shader.vertexShader = shader.vertexShader
             .replace('#include <common>', `#include <common>
                 attribute float aTipo;
@@ -231,48 +250,72 @@ function materialGente(sol, uni) {
                     vec4 perto = max(vec4(cos(th), sin(th), -cos(th), -sin(th)), 0.0);
                     float e = dot(perto * perto, uQuadra);
                     float o = mod(th - uOnda + 6.2831853, 6.2831853);
+                    o = min(o, 6.2831853 - o);
                     return clamp(max(e, uGeral) + 0.9 * step(0.0, uOnda) * exp(-o * o * 9.0), 0.0, 1.0);
                 }`)
             .replace('#include <beginnormal_vertex>', `
+                float rumo = iPos.w;
+                vec3 objectNormal = normal;
+                #ifdef CAMINHA
+                    float passo = uT * 5.9 + iDat.x * 24.0;
+                    float perna = aTipo > 3.5 ? 1.0 : 0.0;
+                    float braco = step(1.5, aTipo) * (1.0 - perna);
+                    float ladoB = mod(aTipo, 2.0) * 2.0 - 1.0;
+                    float ab = ladoB * sin(passo) * (perna * 0.30 - braco * 0.22);
+                    float volta = uT * (0.18 + iDat.w * 0.13) + iPos.w;
+                    rumo = atan(cos(volta), -sin(volta));
+                    objectNormal.yz = gira(ab) * objectNormal.yz;
+                #else
                 animo = smoothstep(iDat.x * 0.86, iDat.x * 0.86 + 0.14, energia(iDat.y));
                 float ab = 0.0;
                 float ladoB = aTipo > 2.5 ? 1.0 : -1.0;
                 if (aTipo > 1.5) ab = 0.16 + animo * (iDat.w > 0.5 || aTipo > 2.5 ? 1.0 : 0.25) * (2.35 + 0.45 * sin(uT * (5.0 + iDat.x * 3.0) + iDat.x * 40.0));
-                vec3 objectNormal = normal;
                 if (aTipo > 1.5) objectNormal.xy = gira(-ab * ladoB) * objectNormal.xy;
-                objectNormal.xz = gira(iPos.w) * objectNormal.xz;`)
+                #endif
+                objectNormal.xz = gira(rumo) * objectNormal.xz;`)
             .replace('#include <begin_vertex>', `
                 vec3 q = position;
+                vec3 deslocamento = iPos.xyz;
+                #ifdef CAMINHA
+                    float articula = perna * 0.63 + braco * 1.13;
+                    q.yz = vec2(articula, 0.0) + gira(ab) * (q.yz - vec2(articula, 0.0));
+                    q.y = (q.y + 0.018 * abs(sin(passo))) * iDat.z;
+                    deslocamento.xz += vec2(sin(volta), cos(volta)) * (1.5 + iDat.w * 2.6);
+                #else
                 if (aTipo > 1.5) {
                     vec2 ombro = vec2(0.20 * ladoB, 1.18);
                     q.xy = ombro + gira(-ab * ladoB) * (q.xy - ombro);
                 }
-                // sentado, o pano cobre os joelhos à frente
+                // O tecido cai sobre os joelhos quando o espectador se senta.
                 float senta = (1.0 - animo) * step(iDat.z, 1.1);
-                if (aTipo < 0.5) q.z += senta * 0.30 * (1.0 - smoothstep(0.30, 0.62, q.y));
+                if (aTipo < 0.5) q.z += senta * 0.25 * (1.0 - smoothstep(0.20, 0.64, q.y));
                 q.y *= iDat.z * mix(1.0, 0.76, senta);
-                vDobra = vec3(atan(position.x, position.z), position.y, iDat.x);
                 q.y += animo * 0.09 * abs(sin(uT * (5.5 + iDat.x * 2.0) + iDat.x * 25.0));
                 q.x += sin(uT * (0.7 + iDat.x) + iDat.x * 50.0) * 0.035 * q.y;
-                q.xz = gira(iPos.w) * q.xz;
-                vec3 transformed = iPos.xyz + q;
-                vec3 pele = mix(vec3(0.30, 0.165, 0.095), vec3(0.50, 0.32, 0.21), iDat.x);
-                vec3 cabelo = mix(vec3(0.018, 0.013, 0.010), vec3(0.14, 0.10, 0.07), iDat.w * iDat.w);
+                #endif
+                q.xz = gira(rumo) * q.xz;
+                vec3 transformed = deslocamento + q;
+                vDobra = vec3(atan(position.x, position.z + 0.0001), position.y, iDat.x);
+                vec3 pele = mix(vec3(0.13, 0.055, 0.027), vec3(0.53, 0.33, 0.22), pow(iDat.w, 0.64));
+                vec3 cabelo = mix(vec3(0.016, 0.011, 0.008), vec3(0.15, 0.095, 0.046), iDat.x * iDat.x);
                 vRoupa = aTipo < 0.5 ? iCor : aTipo < 1.5 ? mix(pele, cabelo, smoothstep(1.47, 1.52, position.y - position.z * 0.7)) : mix(pele, iCor, step(1.02, position.y));
+                #ifdef CAMINHA
+                    if (perna > 0.5) vRoupa = mix(vec3(0.075, 0.040, 0.024), pele, smoothstep(0.08, 0.15, position.y));
+                #endif
                 vPe = position.y;`)
             .replace('#include <project_vertex>', `#include <project_vertex>\n${VERT_AR}`);
         shader.fragmentShader = shader.fragmentShader
             .replace('#include <common>', `#include <common>\n${GLSL_TOLDO}\nvarying vec3 vRoupa;\nvarying float vPe;\nvarying vec3 vDobra;`)
             .replace('#include <color_fragment>', `
                 float dobra = 0.5 + 0.5 * sin(vDobra.x * 7.0 + vDobra.y * (3.0 + vDobra.z * 9.0) + vDobra.z * 40.0);
-                float faixa = smoothstep(0.10, 0.0, abs(vDobra.x + 0.9 - vDobra.y * 1.5)) * step(0.45, vDobra.z) * step(vDobra.y, 1.3);
+                float faixa = (1.0 - smoothstep(0.0, 0.12, abs(vDobra.x + 0.9 - vDobra.y * 1.5))) * step(0.45, vDobra.z) * step(vDobra.y, 1.3);
                 diffuseColor.rgb = vRoupa * mix(0.40, 1.0, smoothstep(0.0, 0.95, vPe)) * mix(0.80 + 0.22 * dobra, 1.0, step(1.33, vDobra.y)) * (1.0 - 0.45 * faixa);`)
             .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
                 float passa = solNoToldo(vAr);
-                reflectedLight.directDiffuse *= mix(0.05, 1.0, passa);
-                reflectedLight.indirectDiffuse *= mix(vec3(2.05, 1.62, 1.16), vec3(1.15, 1.08, 1.0), passa);`);
+                reflectedLight.directDiffuse *= mix(0.10, 1.0, passa);
+                reflectedLight.indirectDiffuse *= mix(vec3(1.66, 1.42, 1.19), vec3(1.04, 1.02, 1.0), passa);`);
     };
-    m.customProgramCacheKey = () => 'cassia-gente';
+    m.customProgramCacheKey = () => caminha ? 'cassia-passantes' : 'cassia-gente';
     return m;
 }
 
@@ -288,11 +331,12 @@ const CUNHAS = 16;
 export function criaGente(filas, sol, uni, tier, vago = null) {
     const grupo = new THREE.Group();
     const mat = materialGente(sol, uni);
-    const finas = pessoa(true);
     const simples = pessoa(false);
+    const finas = tier === 'low' ? null : pessoa(true);
+    const silhueta = pessoa(false, false, true);
     const rnd = seeded(80);
     const setores = Array.from({ length: 24 }, () => ({ pos: [], dat: [], cor: [] }));
-    const passo = tier === 'high' ? 0.80 : tier === 'medium' ? 1.12 : 1.85;
+    const passo = tier === 'high' ? 0.84 : tier === 'medium' ? 1.24 : 1.90;
     const assenta = (x, y, z, r, classe, t, altura = rnd.range(0.94, 1.08)) => {
         const k = setores[Math.floor((((t % TAU) + TAU) % TAU) / TAU * 24) % 24];
         const c = ROUPAS[classe][Math.floor(rnd() * ROUPAS[classe].length)];
@@ -302,7 +346,7 @@ export function criaGente(filas, sol, uni, tier, vago = null) {
         k.cor.push(c[0] * f, c[1] * f, c[2] * f);
     };
     for (const { s, y, classe } of filas) {
-        const dist = passo * (classe === 0 ? 1.5 : 1);
+        const dist = passo * (classe === 0 ? 1.35 : classe === 3 && tier === 'low' ? 1.25 : 1);
         for (let t = rnd() * 0.01; t < TAU;) {
             const l = arco(s, t);
             const cunha = Math.abs(((t / TAU * CUNHAS + 0.5) % 1) - 0.5) / CUNHAS * TAU * l;
@@ -335,40 +379,48 @@ export function criaGente(filas, sol, uni, tier, vago = null) {
             g.boundingSphere = esfera;
             return g;
         };
-        const perto = faz(finas);
-        const longe = faz(simples);
+        const perto = finas ? faz(finas) : null;
+        const meio = faz(simples);
+        const longe = faz(silhueta);
         const o = new THREE.Mesh(longe, mat);
         grupo.add(o);
-        return { o, perto, longe, esfera, n };
+        return { o, perto, meio, longe, esfera, n };
     });
     return {
         grupo,
         total: pecas.reduce((s, p) => s + p.n, 0),
         /** As cunhas vizinhas da câmera usam a figura detalhada. */
-        nivel(cx, cz) {
-            const lim = tier === 'high' ? 22 : tier === 'medium' ? 12 : 0;
-            for (const p of pecas) p.o.geometry = Math.hypot(p.esfera.center.x - cx, p.esfera.center.z - cz) - p.esfera.radius < lim ? p.perto : p.longe;
+        nivel(cx, cy, cz) {
+            const lim = tier === 'high' ? 22 : 12;
+            const limiteDistante = tier === 'low' ? 30 : tier === 'medium' ? 54 : 92;
+            for (const p of pecas) {
+                const d = Math.hypot(p.esfera.center.x - cx, p.esfera.center.y - cy, p.esfera.center.z - cz) - p.esfera.radius;
+                const margem = p.o.geometry === p.meio || p.o.geometry === p.perto ? 3 : 0;
+                if (p.perto && d < lim + margem) p.o.geometry = p.perto;
+                else p.o.geometry = d < limiteDistante + margem ? p.meio : p.longe;
+            }
         }
     };
 }
 
 /** Gente a pé na praça: a mesma figura, sem arquibancada. */
-export function criaPassantes(sol, uni) {
+export function criaPassantes(sol, uni, leve) {
     const rnd = seeded(31);
-    const base = pessoa(true);
+    const base = pessoa(!leve, true);
     const g = new THREE.InstancedBufferGeometry();
     for (const k of Object.keys(base.attributes)) g.setAttribute(k, base.attributes[k]);
     const pos = [];
     const dat = [];
     const cor = [];
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < (leve ? 42 : 90); i++) {
         const lado = rnd.sign();
         const z = rnd.range(AZ + FORA + 5, 190);
-        const x = lado * rnd.range(4.6, 26);
+        const x = lado * rnd.range(7.6, 26);
         const c = ROUPAS[2][Math.floor(rnd() * 7)];
-        for (let k = 0; k < rnd.int(1, 3); k++) {
+        const pessoas = rnd.int(1, 3);
+        for (let k = 0; k < pessoas; k++) {
             pos.push(x + rnd.range(-0.9, 0.9), 0, z + rnd.range(-0.9, 0.9), rnd() * TAU);
-            dat.push(1, 0, rnd.range(1.12, 1.25), rnd());
+            dat.push(rnd(), 0, rnd.range(0.94, 1.19), rnd());
             cor.push(...c.map(v => v * rnd.range(0.8, 1.1)));
         }
     }
@@ -376,8 +428,8 @@ export function criaPassantes(sol, uni) {
     g.setAttribute('iDat', new THREE.InstancedBufferAttribute(new Float32Array(dat), 4));
     g.setAttribute('iCor', new THREE.InstancedBufferAttribute(new Float32Array(cor), 3));
     g.instanceCount = pos.length / 4;
-    const m = new THREE.Mesh(g, materialGente({ value: new THREE.Vector3(0, 1, 0) }, uni));
-    m.frustumCulled = false;
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 145), 61);
+    const m = new THREE.Mesh(g, materialGente({ direcao: sol.direcao, velario: SOL_SEM_TOLDO }, uni, true));
     m.castShadow = false;
     return m;
 }
@@ -385,23 +437,31 @@ export function criaPassantes(sol, uni) {
 /* ---------------------------------------------------------------- fachada */
 
 /** Um vão da fachada: pilar com arco, meia-coluna e entablamento. */
-export function vao(h, largura, ordem) {
+export function vao(h, largura, ordem, leve = false) {
     const w = largura;
     const r = 2.15;
     const nasce = h * 0.66 - r;
     const forma = new THREE.Shape([[-w / 2, 0], [-r, 0], [-r, nasce]].map(([x, y]) => new THREE.Vector2(x, y)));
     forma.absarc(0, nasce, r, Math.PI, 0, true);
     for (const [x, y] of [[r, 0], [w / 2, 0], [w / 2, h], [-w / 2, h]]) forma.lineTo(x, y);
-    const pecas = [new THREE.ExtrudeGeometry(forma, { depth: 2.3, bevelEnabled: false, curveSegments: 7 }).translate(0, 0, -2.3)];
+    const segmentos = leve ? 5 : 7;
+    const pecas = [new THREE.ExtrudeGeometry(forma, { depth: 2.3, bevelEnabled: false, curveSegments: segmentos }).translate(0, 0, -2.3)];
     // arquivolta e impostas
     const volta = new THREE.Shape();
     volta.absarc(0, 0, r + 0.42, Math.PI, 0, true);
     volta.absarc(0, 0, r, 0, Math.PI, false);
-    pecas.push(new THREE.ExtrudeGeometry(volta, { depth: 0.12, bevelEnabled: false, curveSegments: 7 }).translate(0, nasce, 0));
+    pecas.push(new THREE.ExtrudeGeometry(volta, { depth: 0.12, bevelEnabled: false, curveSegments: segmentos }).translate(0, nasce, 0));
     for (const l of [-1, 1]) pecas.push(caixa(0.7, 0.26, 0.2, l * (r + 0.28), nasce - 0.12, 0.08));
     const fuste = h - 2.3;
-    pecas.push(new THREE.CylinderGeometry(0.42, 0.50, fuste, 9, 1, true, -Math.PI / 2, Math.PI).translate(-w / 2, 0.5 + fuste / 2, 0.02));
-    pecas.push(caixa(1.24, 0.5, 0.66, -w / 2, 0.25, 0.3), caixa(1.16, ordem ? 0.52 : 0.3, 0.62, -w / 2, h - 1.62, 0.28));
+    pecas.push(new THREE.CylinderGeometry(0.42, 0.50, fuste, leve ? 7 : 12, 1, true, -Math.PI / 2, Math.PI).translate(-w / 2, 0.5 + fuste / 2, 0.02));
+    pecas.push(caixa(1.24, 0.42, 0.66, -w / 2, 0.21, 0.3), caixa(1.16, 0.24, 0.64, -w / 2, h - 1.44, 0.28));
+    const capitel = new THREE.LatheGeometry([[0.44, 0], [ordem ? 0.52 : 0.47, 0.22], [0.55, 0.34], [0.55, 0.41]].map(p => new THREE.Vector2(...p)), leve ? 6 : 10, -Math.PI / 2, Math.PI);
+    pecas.push(capitel.translate(-w / 2, h - 1.94, 0.04));
+    if (ordem === 1) {
+        for (const x of [-0.43, 0.43]) pecas.push(new THREE.TorusGeometry(0.135, 0.051, leve ? 3 : 5, leve ? 6 : 9).translate(-w / 2 + x, h - 1.67, 0.44));
+    } else if (ordem === 2) {
+        for (const x of [-0.32, 0, 0.32]) pecas.push(new THREE.IcosahedronGeometry(0.145).scale(0.57, 1.61, 0.45).rotateZ(-x).translate(-w / 2 + x, h - 1.72, 0.47));
+    }
     pecas.push(caixa(w, 0.62, 0.42, 0, h - 1.08, 0.2), caixa(w, 0.24, 0.95, 0, h - 0.62, 0.45), caixa(w, 0.5, 0.3, 0, h - 0.25, 0.14));
     return junta(pecas, 3.2);
 }
@@ -414,19 +474,35 @@ export function atico(h, w) {
     return junta(pecas, 3.2);
 }
 
-function estatua() {
-    const pts = [[0.62, 0], [0.62, 0.7], [0.42, 0.72], [0.44, 1.0], [0.36, 1.9], [0.40, 2.5], [0.30, 2.75], [0.10, 2.86], [0.10, 2.95], [0.17, 3.08], [0.15, 3.28], [0.01, 3.36]];
-    const g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 10);
+function estatua(gesto, leve) {
+    const pts = [[0.38, 0.12], [0.41, 0.75], [0.34, 1.29], [0.28, 1.66], [0.31, 2.02], [0.39, 2.42], [0.31, 2.58], [0.12, 2.67]];
+    const g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), leve ? 8 : 16);
     const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) {
         const y = p.getY(i);
-        if (y < 0.75 || y > 2.7) continue;
         const a = Math.atan2(p.getX(i), p.getZ(i));
-        const f = 1 + 0.13 * Math.sin(a * 5 + y * 1.6);
-        p.setXYZ(i, p.getX(i) * f + 0.08 * Math.sin(y * 1.5), y, p.getZ(i) * f * 0.8);
+        const f = 1 + 0.11 * Math.sin(a * 7 + y * 2.4) + 0.068 * Math.sin(a * 11 + y * 3.8);
+        const queda = Math.sin(a + y * 1.45) * smoothstep(1.02, 2.52, y);
+        p.setXYZ(i, p.getX(i) * f + 0.12 * Math.sin(y * 1.55), y + 0.11 * queda, p.getZ(i) * f * 0.72);
     }
     g.computeVertexNormals();
-    return junta([g], 2);
+    const membros = (a, b, r0, r1) => {
+        const origem = new THREE.Vector3(...a);
+        const d = new THREE.Vector3(...b).sub(origem);
+        const comprimento = d.length();
+        const giro = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+        return new THREE.CylinderGeometry(r1, r0, comprimento, leve ? 5 : 8, 1, leve).translate(0, comprimento * 0.5, 0).applyQuaternion(giro).translate(...a);
+    };
+    const face = leve ? new THREE.IcosahedronGeometry(0.195) : new THREE.SphereGeometry(0.195, 12, 8);
+    const cabeca = face.scale(0.88, 1.20, 0.93).rotateZ(gesto * 0.10).translate(-0.10, 2.98, 0.023);
+    return junta([
+        g, cabeca, caixa(1.12, 0.34, 0.94, 0, -0.07, 0), caixa(1.26, 0.11, 1.02, 0, -0.30, 0),
+        membros([-0.11, 2.53, 0], [-0.11, 2.83, 0.03], 0.112, 0.105),
+        membros([0.29, 2.43, 0.01], [0.52, 1.97, 0.14], 0.12, 0.084),
+        membros([0.52, 1.97, 0.14], [0.24, 1.91 + gesto * 0.26, 0.33], 0.085, 0.059),
+        membros([-0.33, 2.38, 0.00], [-0.52, 1.83 + gesto * 0.24, 0.055], 0.13, 0.086),
+        membros([-0.52, 1.83 + gesto * 0.24, 0.055], [-0.5 - gesto * 0.12, 1.49 + gesto * 1.1, 0.24], 0.086, 0.058)
+    ], 2);
 }
 
 /** Travertino: fiadas de bloco, poros alongados na horizontal, escorridos de chuva e pátina. */
@@ -450,14 +526,18 @@ export function travertino(m, velho = 0) {
                 float fiada = vLoc.y / 0.92;
                 float bloco = lado / 1.7 + 0.5 * mod(floor(fiada), 2.0);
                 float perto = 1.0 - smoothstep(45.0, 160.0, length(vViewPosition));
-                float rej = smoothstep(0.500, 0.478, abs(fract(fiada) - 0.5)) * smoothstep(0.500, 0.488, abs(fract(bloco) - 0.5));
+                float ef = min(fwidth(fiada), 0.28);
+                float eb = min(fwidth(bloco), 0.28);
+                float vf = abs(fract(fiada) - 0.5);
+                float vb = abs(fract(bloco) - 0.5);
+                float rej = (1.0 - smoothstep(0.48 - ef * 0.5, 0.496 + ef * 0.5, vf)) * (1.0 - smoothstep(0.486 - eb * 0.5, 0.5 + eb * 0.5, vb));
                 float tomB = gfxHash(vec2(floor(bloco), floor(fiada)) + vId * 17.0);
                 float poro = smoothstep(0.62, 0.80, gfxNoise(vec2(lado * 5.0, vLoc.y * 26.0)) * (0.6 + 0.6 * gfxNoise(vec2(lado * 0.9, vLoc.y * 2.0))));
                 float chuva = smoothstep(0.45, 0.85, gfxNoise(vec2(lado * 1.9, vLoc.y * 0.13 + vId * 9.0))) * smoothstep(0.3, 0.8, gfxNoise(vec2(lado * 0.4, vLoc.y * 0.2)));
-                diffuseColor.rgb *= 0.86 + 0.24 * tomB;
-                diffuseColor.rgb *= mix(1.0, 0.52, poro * perto);
+                diffuseColor.rgb *= mix(vec3(0.82, 0.80, 0.77), vec3(1.13, 1.13, 1.10), tomB);
+                diffuseColor.rgb *= mix(1.0, 0.65, poro * perto);
                 diffuseColor.rgb *= mix(vec3(1.0), vec3(0.50, 0.44, 0.38), chuva * ${(0.42 + velho * 0.5).toFixed(2)});
-                diffuseColor.rgb *= mix(1.0, mix(0.80, 0.42, perto), 1.0 - rej);
+                diffuseColor.rgb *= mix(1.0, mix(0.88, 0.55, perto), 1.0 - rej);
                 ${velho ? `
                 // furos dos grampos de ferro arrancados na Idade Média, junto às juntas
                 vec2 fu = abs(vec2(fract(bloco) - 0.5, fract(fiada) - 0.5)) - vec2(0.40, 0.34);
@@ -480,18 +560,21 @@ export function instancia(g, m, lista, sombra = false) {
 
 export const M4 = (p, ry = 0, sx = 1, sy = 1, sz = 1, rx = 0) => new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, 0, 'YXZ')), new THREE.Vector3(sx, sy, sz));
 
-function criaFachada(pedra, marmore, escuro) {
+/** Cada frente plana usa a corda real da elipse e encontra a ponta do vão vizinho. */
+export function encaixaVao(s, t, y, largura, passo) {
+    const a = ponto(s, t - passo * 0.5, y);
+    const b = ponto(s, t + passo * 0.5, y);
+    const v = b.clone().sub(a);
+    return M4(a.lerp(b, 0.5), Math.atan2(-v.z, v.x), v.length() / largura);
+}
+
+function criaFachada(pedra, marmore, escuro, leve) {
     const g = new THREE.Group();
     const N = 80;
     const W = 6.8;
     const niveis = [[0, 11.6, 0], [11.6, 11.9, 1], [23.5, 11.6, 2]];
-    const nas = y => Array.from({ length: N }, (_, i) => {
-        const t = i / N * TAU;
-        const n = normalDe(FORA, t);
-        const corda = ponto(FORA, t - TAU / N / 2).distanceTo(ponto(FORA, t + TAU / N / 2));
-        return M4(ponto(FORA, t, y), Math.atan2(n.x, n.z), corda / W * 1.004);
-    });
-    const partes = { andar: niveis.map(([y, h, o]) => instancia(vao(h, W, o), pedra, nas(y))), resto: [] };
+    const nas = y => Array.from({ length: N }, (_, i) => encaixaVao(FORA, i / N * TAU, y, W, TAU / N));
+    const partes = { andar: niveis.map(([y, h, o]) => instancia(vao(h, W, o, leve), pedra, nas(y))), resto: [] };
     partes.resto.push(instancia(atico(13.4, W), pedra, nas(35.1)));
     g.add(...partes.andar);
     const janelas = nas(35.1 + 13.4 * 0.29).filter((_, i) => i % 2);
@@ -501,13 +584,14 @@ function criaFachada(pedra, marmore, escuro) {
     const ts = angulos(160, [-1, 1].map(l => Math.asin(l * VAO / (AX + 49.4))));
     g.add(new THREE.Mesh(varre(dentro, ts, { sombra: false, pula: t => Math.abs(Math.sin(t) * (AX + 49.4)) < VAO + 0.05 && Math.cos(t) > 0 }), escuro));
     for (const y of [11.4, 23.3]) g.add(new THREE.Mesh(varre([[49.4, y], [52.2, y]], angulos(160), { sombra: false }), escuro));
-    const figuras = [];
+    const figuras = [[], []];
     for (const y of [11.6, 23.5]) for (let i = 0; i < N; i++) {
         const t = i / N * TAU;
         const n = normalDe(FORA, t);
-        figuras.push(M4(ponto(FORA - 1.1, t, y), Math.atan2(n.x, n.z), 1.15, 1.15, 1.15));
+        const escala = 1.0 + noise2(i * 3.17, y) * 0.19;
+        figuras[(i + (y > 20 ? 1 : 0)) % 2].push(M4(ponto(FORA - 1.1, t, y + 0.42), Math.atan2(n.x, n.z), escala, escala, escala));
     }
-    partes.resto.push(instancia(estatua(), marmore, figuras));
+    figuras.forEach((l, i) => partes.resto.push(instancia(estatua(i, leve), marmore, l)));
     g.add(...partes.resto);
     return { g, partes };
 }
@@ -524,20 +608,21 @@ function criaVelario(tempo, simples) {
     const L = simples ? 6 : 10;
     const C = 4;
     for (let i = 0; i < N; i++) {
-        const t0 = (i + 0.03) / N * TAU;
-        const t1 = (i + 0.97) / N * TAU;
+        const t0 = i / N * TAU;
+        const t1 = (i + 1) / N * TAU;
         const tinto = i % 8 === 0 ? [0.42, 0.11, 0.06] : i % 4 === 0 ? [0.62, 0.38, 0.13] : [0.70, 0.62, 0.48];
         const b = pos.length / 3;
         for (let j = 0; j <= L; j++) {
             for (let k = 0; k <= C; k++) {
                 const v = j / L;
                 const u = k / C;
-                const s = lerp(ABERTURA + noise2(i * 1.7, 3) * 0.8, 50.6, v);
+                const borda = lerp(noise2(i * 1.7, 3), noise2(((i + 1) % N) * 1.7, 3), u);
+                const s = lerp(ABERTURA + borda * 0.28, 50.6, v);
                 const y = lerp(ALTO_TOLDO, 49.2, v) - 1.5 * Math.sin(Math.PI * v) - (0.55 - 0.3 * v) * Math.sin(Math.PI * u);
                 const p = ponto(s, lerp(t0, t1, u), y);
                 pos.push(p.x, p.y, p.z);
                 cor.push(...tinto);
-                sol.push(Math.sin(Math.PI * v) * Math.sin(Math.PI * u), i);
+                sol.push(Math.sin(Math.PI * v) * Math.sin(Math.PI * u), i, u, v);
             }
         }
         for (let j = 0; j < L; j++) for (let k = 0; k < C; k++) {
@@ -548,24 +633,33 @@ function criaVelario(tempo, simples) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(cor, 3));
-    geo.setAttribute('aSolto', new THREE.Float32BufferAttribute(sol, 2));
+    geo.setAttribute('aSolto', new THREE.Float32BufferAttribute(sol, 4));
     geo.setIndex(idx);
     geo.computeVertexNormals();
-    const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.5 });
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.68 });
     m.onBeforeCompile = shader => {
         shader.uniforms.uT = tempo;
         shader.vertexShader = shader.vertexShader
-            .replace('#include <common>', '#include <common>\nattribute vec2 aSolto;\nuniform float uT;\nvarying vec2 vPano;')
+            .replace('#include <common>', '#include <common>\nattribute vec4 aSolto;\nuniform float uT;\nvarying vec3 vPano;')
             .replace('#include <begin_vertex>', `#include <begin_vertex>
-                transformed.y += aSolto.x * (0.32 * sin(uT * 1.3 + aSolto.y * 0.7) + 0.16 * sin(uT * 2.7 + aSolto.y * 1.9 + position.x * 0.3));
-                vPano = position.xz;`);
+                float vento = sin(uT * 1.13 + aSolto.y * 0.45) + 0.45 * sin(uT * 2.5 + aSolto.y * 0.99 + aSolto.w * 8.0);
+                transformed.y += aSolto.x * 0.27 * vento;
+                vPano = aSolto.yzw;`);
         shader.fragmentShader = shader.fragmentShader
-            .replace('#include <common>', '#include <common>\nvarying vec2 vPano;')
+            .replace('#include <common>', '#include <common>\nvarying vec3 vPano;')
+            .replace('#include <color_fragment>', `#include <color_fragment>
+                float lado = min(vPano.y, 1.0 - vPano.y);
+                float largura = min(fwidth(vPano.y), 0.12);
+                float bainha = smoothstep(0.017 - largura * 0.5, 0.053 + largura * 0.5, lado);
+                float costura = smoothstep(0.008, 0.040, abs(fract(vPano.z * 4.0 + 0.5) - 0.5));
+                float trama = sin(vPano.y * 93.0) * sin(vPano.z * 283.0);
+                float nitido = 1.0 - smoothstep(0.01, 0.047, fwidth(vPano.y));
+                float mancha = 0.96 + 0.04 * sin(vPano.x * 1.16 + vPano.z * 16.0) * sin(vPano.y * 9.0 + vPano.z * 7.0);
+                diffuseColor.rgb *= (0.82 + 0.18 * bainha) * (0.94 + 0.06 * costura + 0.04 * trama * nitido) * mancha;`)
             .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
                 #if NUM_DIR_LIGHTS > 0
-                    // linho contra o sol: o lado de baixo acende
-                    float trama = 0.92 + 0.08 * sin(length(vPano) * 5.0);
-                    reflectedLight.directDiffuse = max(reflectedLight.directDiffuse, directLight.color * diffuseColor.rgb * diffuseColor.rgb * 0.24 * trama);
+                    // A trama mais fina do linho deixa passar parte da luz do céu.
+                    reflectedLight.directDiffuse = max(reflectedLight.directDiffuse, directLight.color * diffuseColor.rgb * 0.16 * bainha);
                 #endif`);
     };
     m.customProgramCacheKey = () => 'cassia-velario';
@@ -577,17 +671,16 @@ function criaVelario(tempo, simples) {
     const cordas = [];
     for (let i = 0; i < N; i++) {
         const t = i / N * TAU;
-        const n = normalDe(FORA, t);
         for (const k of [0, 0.5]) mastros.push(M4(ponto(FORA + 0.75, t + k / N * TAU, 46.5)));
         const a = ponto(ABERTURA, t, ALTO_TOLDO + 0.06);
         const b = ponto(FORA + 0.7, t, 51.6);
         const d = b.clone().sub(a);
         const c = d.length();
         cordas.push(new THREE.Matrix4().compose(a.clone().lerp(b, 0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()), new THREE.Vector3(1, c, 1)));
-        void n;
     }
     g.add(instancia(new THREE.CylinderGeometry(0.11, 0.16, 13, 6), madeira, mastros));
-    g.add(instancia(new THREE.CylinderGeometry(0.035, 0.035, 1, 4, 1, true), madeira, cordas));
+    const fibra = new THREE.MeshStandardMaterial({ color: 0x8e7352, roughness: 0.94 });
+    g.add(instancia(new THREE.CylinderGeometry(0.027, 0.027, 1, 4, 1, true), fibra, cordas));
     const anel = new THREE.CatmullRomCurve3(Array.from({ length: 64 }, (_, i) => ponto(ABERTURA, i / 64 * TAU, ALTO_TOLDO)), true);
     g.add(new THREE.Mesh(new THREE.TubeGeometry(anel, 160, 0.09, 5, true), madeira));
     return g;
@@ -764,7 +857,7 @@ export function arvoresDeRoma() {
 
 /* ---------------------------------------------------------------- portões e túnel */
 
-function criaTunel(sol) {
+function criaTunel(sol, tempo) {
     const alto = 2.35;
     const de = -0.55;
     const ate = 49.6;
@@ -796,23 +889,36 @@ function criaTunel(sol) {
     const chao = new THREE.PlaneGeometry(VAO * 2, ate - de).rotateX(-Math.PI / 2).translate(0, 0.02, AZ + (de + ate) / 2);
     applyWorldUV(chao, 2.4);
     const tochas = Array.from({ length: 5 }, (_, i) => AZ + 5 + i * 9.6);
-    const escurece = (m, chave) => sobToldo(m, sol, chave, {
+    const escurece = m => {
+        sobToldo(m, sol, 'tunel', {
+        topo: 'uniform float uTochaTempo;',
+        cor: `
+            float umidade = (1.0 - smoothstep(0.08, 1.30, vAr.y)) * gfxFbm(vAr.xz * 0.5);
+            diffuseColor.rgb *= mix(vec3(1.0), vec3(0.67, 0.56, 0.43), umidade * 0.7);`,
         luz: `
             float boca = min(abs(vAr.z - ${(AZ - 0.5).toFixed(1)}), abs(${(AZ + ate).toFixed(1)} - vAr.z));
             float fundo = exp(-boca * 0.26);
             reflectedLight.directDiffuse *= 0.0;
             reflectedLight.directSpecular *= 0.0;
-            reflectedLight.indirectDiffuse *= mix(0.05, 0.85, fundo);
+            reflectedLight.indirectDiffuse *= mix(0.12, 0.90, fundo);
             reflectedLight.indirectSpecular *= fundo * 0.5;
             for (int i = 0; i < 5; i++) {
                 vec3 dt = vec3((mod(float(i), 2.0) < 0.5 ? -1.0 : 1.0) * 1.75, 2.35, ${tochas[0].toFixed(1)} + float(i) * 9.6) - vAr;
-                float bruxo = 0.88 + 0.12 * gfxNoise(vec2(uSol.x * 0.0 + float(i) * 7.0, vAr.z * 0.02));
-                reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.0, 0.42, 0.13) * bruxo * 0.85 / (0.35 + dot(dt, dt));
+                float bruxo = 0.84 + 0.26 * gfxNoise(vec2(float(i) * 7.0 + uTochaTempo * 6.3, uTochaTempo * 2.4));
+                vec3 fogo = vec3(1.0, 0.48, 0.19) * bruxo / (0.48 + dot(dt, dt));
+                reflectedLight.indirectDiffuse += diffuseColor.rgb * fogo;
             }`
-    });
+        });
+        const prepara = m.onBeforeCompile;
+        m.onBeforeCompile = shader => {
+            prepara(shader);
+            shader.uniforms.uTochaTempo = tempo;
+        };
+        return m;
+    };
     const grupo = new THREE.Group();
-    grupo.add(new THREE.Mesh(g, escurece(pbrMaterial('medieval_blocks_02', { color: 0xcbb391, side: THREE.DoubleSide }), 'tunel')));
-    grupo.add(new THREE.Mesh(chao, escurece(pbrMaterial('slate_floor_02', { color: 0xc4b08e }), 'tunel')));
+    grupo.add(new THREE.Mesh(g, escurece(pbrMaterial('medieval_blocks_02', { color: 0xcbb391, side: THREE.DoubleSide }))));
+    grupo.add(new THREE.Mesh(chao, escurece(pbrMaterial('slate_floor_02', { color: 0xc4b08e }))));
     return { grupo, tochas };
 }
 
@@ -855,10 +961,13 @@ function criaPortal(pedra, madeira, bronze, z, sentido) {
 
 export function criaArena(stage, tempo) {
     const tier = stage.tier;
-    const sol = { value: stage.sky.lightDir };
+    const sol = { direcao: { value: stage.sky.lightDir }, velario: { value: 1 } };
     const uni = { uT: tempo, uGeral: { value: 0.16 }, uOnda: { value: -99 }, uQuadra: { value: new THREE.Vector4() } };
     const grupo = new THREE.Group();
     grupo.position.z = CENTRO_Z;
+    const rebote = new THREE.HemisphereLight(0xd5e0ed, 0xb98256, 0.35);
+    const luzRebatida = () => (stage.pipeline.hdr ? 0.28 : 0.55) * (0.22 + stage.sky.daylight * 0.78);
+    grupo.add(rebote);
     stage.scene.add(grupo);
     const { P, filas, portico } = corte();
 
@@ -871,7 +980,7 @@ export function criaArena(stage, tempo) {
         diffuseColor.rgb *= mix(vec3(1.0), vec3(0.72, 0.64, 0.54), smoothstep(0.45, 0.75, gfxNoise(vec2(lt * 0.5, vAr.y * 1.4))) * 0.6);
         // o pódio é revestido de mármore, com faixa vermelha embaixo
         vec3 marmore = mix(vec3(0.36, 0.315, 0.255), vec3(0.50, 0.455, 0.385), smoothstep(0.25, 0.7, veio))
-            * (1.0 - 0.42 * smoothstep(0.035, 0.0, abs(gfxFbm(vec2(lt * 0.55, vAr.y * 0.75) + 3.0) - 0.5)))
+            * (1.0 - 0.42 * (1.0 - smoothstep(0.0, 0.035, abs(gfxFbm(vec2(lt * 0.55, vAr.y * 0.75) + 3.0) - 0.5))))
             * (1.0 - 0.30 * smoothstep(0.5, 0.8, gfxNoise(vec2(lt * 1.7, vAr.y * 0.25))));
         float junta = smoothstep(0.012, 0.03, abs(fract(atan(vAr.x, vAr.z) * 12.732) - 0.5));
         marmore = mix(vec3(0.23, 0.062, 0.038) * (0.7 + 0.5 * veio), marmore, smoothstep(0.78, 0.80, vAr.y));
@@ -893,8 +1002,15 @@ export function criaArena(stage, tempo) {
             float raio = length(vAr.xz / vec2(24.0, 41.5));
             float grande = gfxFbm(vAr.xz * 0.16);
             float rastelo = sin(raio * 520.0 + 5.0 * gfxNoise(vAr.xz * 0.35)) * smoothstep(0.42, 0.62, gfxNoise(vAr.xz * 0.11 + 4.0));
-            float pisada = smoothstep(0.66, 0.80, gfxNoise(vAr.xz * 2.6)) * smoothstep(0.35, 0.7, grande);
-            diffuseColor.rgb *= (0.86 + 0.24 * grande) * (1.0 + 0.045 * rastelo) * (1.0 - 0.18 * pisada);
+            vec2 passo = vAr.xz * vec2(2.2, 1.65);
+            vec2 ilha = floor(passo);
+            float dir = gfxHash(ilha + 7.0) * 6.2831853;
+            vec2 marca = fract(passo) - vec2(0.5) - 0.36 * (vec2(gfxHash(ilha), gfxHash(ilha + 2.0)) - vec2(0.5));
+            marca = mat2(cos(dir), -sin(dir), sin(dir), cos(dir)) * marca;
+            float contorno = length(marca * vec2(6.5, 3.5));
+            float pisada = (1.0 - smoothstep(0.64, 1.06, contorno)) * smoothstep(0.68, 0.92, gfxHash(ilha + 18.0));
+            pisada *= smoothstep(0.32, 0.62, grande) * (1.0 - smoothstep(11.0, 25.0, length(vViewPosition)));
+            diffuseColor.rgb *= (0.86 + 0.24 * grande) * (1.0 + 0.037 * rastelo) * (1.0 - 0.19 * pisada);
             diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.60, 0.52, 0.46), smoothstep(0.93, 1.0, raio) * 0.7);`
     }));
     areia.receiveShadow = true;
@@ -997,7 +1113,7 @@ export function criaArena(stage, tempo) {
     /* portões */
     const saida = criaPortal(claro, madeira, bronze, AZ - 0.7, 1);
     const entrada = criaPortal(claro, madeira, bronze, -(AZ - 0.7), -1);
-    const tunel = criaTunel(sol);
+    const tunel = criaTunel(sol, tempo);
     miolo.add(saida.g, entrada.g, tunel.grupo);
 
     /* chamas do túnel */
@@ -1022,22 +1138,23 @@ export function criaArena(stage, tempo) {
     miolo.add(instancia(junta([new THREE.CylinderGeometry(0.10, 0.05, 0.5, 8).translate(0, -0.52, 0), caixa(0.3, 0.05, 0.05, 0, -0.5, 0)], 1), bronze, tunel.tochas.map((z, i) => M4(new THREE.Vector3((i % 2 ? 1 : -1) * (VAO - 0.24), 2.42, z)))));
 
     /* fachada, velário, cidade e gente */
-    const { g: fachada, partes } = criaFachada(pedra, marmore, escuro);
+    const { g: fachada, partes } = criaFachada(pedra, marmore, escuro, tier === 'low');
     const velario = criaVelario(tempo, tier === 'low');
     const hoje = { value: 0 };
     const { g: roma, casas, rua } = criaRoma(tier, hoje);
     const { praca } = roma.userData;
     const gente = criaGente(filas, sol, uni, tier);
-    const passantes = criaPassantes(sol, uni);
+    const passantes = criaPassantes(sol, uni, tier === 'low');
     grupo.add(fachada, velario, roma, gente.grupo, passantes);
 
     /* épocas: o que aparece em cada uma. `extra` são grupos que a história acrescenta */
     const extra = {};
     const arcos = P.length - 1;
-    const porFila = bacia.geometry.index.count / arcos;
+    const porFace = bacia.geometry.userData.porFace;
     const EPOCAS = {
         auge: { fora: 1, dentro: 1, gente: 1, velario: 1, casas: 1 },
         obra: { fora: 1, casas: 1, obra: 1, passantes: 1, alto: 0.42, dentro: 1, nu: 1 },
+        hipogeu: { fora: 1, dentro: 1, casas: 1, hipogeu: 1 },
         fogo: { fora: 1, dentro: 1, casas: 1, fogo: 1 },
         cesar: { casas: 1, forum: 1 },
         ruina: { ruina: 1, casas: 0, mato: 1 },
@@ -1051,10 +1168,12 @@ export function criaArena(stage, tempo) {
         partes.andar[2].count = e.obra ? 34 : 80;
         for (const o of partes.resto) o.visible = !e.obra;
         interior.visible = Boolean(e.dentro);
-        miolo.visible = Boolean(e.dentro);
+        miolo.visible = Boolean(e.dentro) && !e.hipogeu;
         for (const o of outros) o.visible = !e.nu;
-        bacia.geometry.setDrawRange(0, e.nu ? Math.floor(arcos * 0.56) * porFila : Infinity);
+        bacia.geometry.setDrawRange(0, e.nu ? porFace[Math.floor(arcos * 0.56)] : Infinity);
         velario.visible = Boolean(e.velario);
+        sol.velario.value = Number(velario.visible);
+        rebote.intensity = luzRebatida();
         gente.grupo.visible = Boolean(e.gente);
         passantes.visible = Boolean(e.gente || e.passantes);
         casas.visible = Boolean(e.casas);
@@ -1062,7 +1181,7 @@ export function criaArena(stage, tempo) {
         praca.visible = !e.forum;
         roma.visible = true;
         hoje.value = e.hoje ? 1 : e.mato ? 0.45 : 0;
-        for (const [k, g] of Object.entries(extra)) g.visible = Boolean(e[k]);
+        for (const [k, g] of Object.entries(extra)) g.visible = k === 'plataforma' ? Boolean(e.hoje) : Boolean(e[k]);
     }
 
     const estado = { epoca: null, aberto: 0, abre: false, clamor: 0.16, onda: -99, feitos: [0, 0, 0, 0] };
@@ -1118,13 +1237,20 @@ export function criaArena(stage, tempo) {
         },
         atualiza(dt, cam) {
             const z = cam.z - CENTRO_Z;
+            const boca = Math.min(z - AZ, FIM_TUNEL - z);
+            rebote.intensity = luzRebatida() * (1 - 0.78 * smoothstep(0, 9, boca));
             const alto = cam.y > 6;
             const dentro = Math.hypot(cam.x / (AX + 46), z / (AZ + 46)) < 1;
             if (!estado.epoca) {
-                fachada.visible = roma.visible = passantes.visible = !dentro || alto || estado.aberto > 0;
+                const veSaida = estado.aberto > 0 && z > AZ - 12 && Math.abs(cam.x) < 12;
+                fachada.visible = roma.visible = passantes.visible = !dentro || alto || veSaida;
                 interior.visible = gente.grupo.visible = dentro || alto;
             }
-            if (gente.grupo.visible) gente.nivel(cam.x, z);
+            if (estado.epoca === 'auge') {
+                fachada.visible = roma.visible = !dentro || alto;
+                passantes.visible = !dentro && cam.y < 35;
+            }
+            if (gente.grupo.visible) gente.nivel(cam.x, cam.y, z);
             estado.aberto = estado.abre ? Math.min(1, estado.aberto + dt / 3.2) : 0;
             saida.abre(smoothstep(0, 1, estado.aberto));
             uni.uGeral.value = damp(uni.uGeral.value, estado.clamor, 1.6, dt);

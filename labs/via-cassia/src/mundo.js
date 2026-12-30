@@ -99,12 +99,12 @@ function materialChao(sol) {
     return m;
 }
 
-function criaTerreno(sol) {
+function criaTerreno(sol, leve) {
     const cols = colunas();
     const linhas = [];
     for (let z = Z0; z < Z1;) {
         linhas.push(z);
-        z += Math.abs(z - RIO) < 22 ? 0.8 : 2;
+        z += Math.abs(z - RIO) < 22 ? 0.8 : leve ? 3 : 2;
     }
     linhas.push(Z1);
     const n = cols.length;
@@ -153,7 +153,7 @@ function criaTerreno(sol) {
                 peso.set([clamp(c.capim * 0.95 + c.trigo), c.verde * (1 - c.trigo) * (1 - via), via, smoothstep(30, 75, d)], o * 4);
             }
         }
-        const idx = new Uint32Array((m - 1) * (n - 1) * 6);
+        const idx = new Uint16Array((m - 1) * (n - 1) * 6);
         let q = 0;
         for (let j = 0; j < m - 1; j++) {
             for (let i = 0; i < n - 1; i++) {
@@ -177,9 +177,9 @@ function criaTerreno(sol) {
 }
 
 /** Colinas ao fundo: mesma fórmula de altura; o desenho dos campos nasce no fragmento. */
-function criaLonge() {
+function criaLonge(leve) {
     const R = 2600;
-    const N = 150;
+    const N = leve ? 100 : 150;
     const g = new THREE.PlaneGeometry(1, 1, N, N);
     const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) {
@@ -233,8 +233,8 @@ function corta(pol, mx, my, nx, ny) {
     return out;
 }
 
-function criaCalcada(simples) {
-    const rnd = seeded(753);
+function criaCalcada(simples, zInicial) {
+    const matriz = seeded(753);
     const L = 0.60;
     const nu = 7;
     const du = MEIA_PISTA * 2 / nu;
@@ -243,7 +243,7 @@ function criaCalcada(simples) {
     const P = [];
     for (let j = 0; j < nz; j++) {
         for (let i = 0; i < nu; i++) {
-            P.push([-MEIA_PISTA + (i + 0.5 + ((j % 2) - 0.5) * 0.42 + rnd.range(-0.27, 0.27)) * du, inicio + (j + 0.5 + rnd.range(-0.27, 0.27)) * L]);
+            P.push([-MEIA_PISTA + (i + 0.5 + ((j % 2) - 0.5) * 0.42 + matriz.range(-0.27, 0.27)) * du, inicio + (j + 0.5 + matriz.range(-0.27, 0.27)) * L]);
         }
     }
     const grupo = new THREE.Group();
@@ -251,7 +251,10 @@ function criaCalcada(simples) {
     const mat = new THREE.MeshStandardMaterial({ map: base.map, normalMap: base.normalMap, roughnessMap: base.arm, roughness: 1, envMapIntensity: 0.8, vertexColors: true });
     mat.normalScale.set(0.8, 0.8);
     const porTrecho = Math.round(20 / L);
-    for (let j0 = 0; j0 < nz; j0 += porTrecho) {
+    const comprimentoTrecho = porTrecho * L;
+    const trechos = Array.from({ length: Math.ceil(nz / porTrecho) }, (_, i) => ({ z: inicio + (i + 0.5) * comprimentoTrecho, malha: null, j0: i * porTrecho }));
+    const monta = ({ j0 }) => {
+        const rnd = seeded(86177 + j0);
         const pos = [];
         const nor = [];
         const cor = [];
@@ -342,10 +345,27 @@ function criaCalcada(simples) {
         g.computeBoundingSphere();
         const malha = new THREE.Mesh(g, mat);
         malha.receiveShadow = true;
-        malha.userData.z = inicio + (j0 + porTrecho / 2) * L;
         grupo.add(malha);
-    }
-    return grupo;
+        return malha;
+    };
+    // Os centros de Voronoi são fixos. A malha de cada trecho independe da ordem de visita.
+    for (const trecho of trechos) if (Math.abs(trecho.z - zInicial) < 52) trecho.malha = monta(trecho);
+    return {
+        grupo,
+        atualiza(z, alcance) {
+            let proximo = null;
+            let distancia = alcance;
+            for (const trecho of trechos) {
+                const d = Math.abs(trecho.z - z);
+                if (trecho.malha) trecho.malha.visible = d < alcance;
+                else if (d < distancia) {
+                    proximo = trecho;
+                    distancia = d;
+                }
+            }
+            if (proximo) proximo.malha = monta(proximo);
+        }
+    };
 }
 
 /** Ribeirão: normais em duas correntes, fundo que aparece de cima e céu refletido de lado. */
@@ -361,28 +381,44 @@ function criaAgua(sky, tempo) {
         transparent: true,
         depthWrite: false,
         uniforms: { uT: tempo, uSol: { value: sky.lightDir }, uSolCor: { value: new THREE.Color() }, uCeu: { value: sky.zenithColor }, uHor: { value: sky.horizonColor } },
-        vertexShader: 'varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
+        vertexShader: `varying vec3 vP;
+            varying float vMargem;
+            void main() {
+                vec4 mundo = modelMatrix * vec4(position, 1.0);
+                vP = mundo.xyz;
+                vMargem = abs(uv.y * 2.0 - 1.0);
+                gl_Position = projectionMatrix * viewMatrix * mundo;
+            }`,
         fragmentShader: `
             varying vec3 vP;
+            varying float vMargem;
             uniform float uT;
             uniform vec3 uSol, uSolCor, uCeu, uHor;
             ${GLSL_NOISE}
-            float onda(vec2 p) {
-                return gfxNoise(p * vec2(1.3, 2.6) - vec2(uT * 0.9, 0.0)) * 0.6 + gfxNoise(p * vec2(3.4, 5.2) - vec2(uT * 1.5, uT * 0.2)) * 0.3 + gfxNoise(p * 9.0 - vec2(uT * 2.2, 0.0)) * 0.12;
-            }
             void main() {
                 vec3 V = normalize(cameraPosition - vP);
-                float e = 0.06;
-                float a = onda(vP.xz), b = onda(vP.xz + vec2(e, 0.0)), c = onda(vP.xz + vec2(0.0, e));
-                vec3 N = normalize(vec3((a - b) * 1.2, 1.0, (a - c) * 1.2));
-                float F = 0.03 + 0.97 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
+                vec2 p = vP.xz;
+                float redemoinho = gfxNoise(p * 0.38 - vec2(uT * 0.21, 0.0));
+                vec2 a = vec2(2.7, -4.2);
+                vec2 b = vec2(6.8, 2.1);
+                vec2 c = vec2(9.3, -15.4);
+                float fa = dot(p, a) - uT * 2.5 + redemoinho * 4.0;
+                float fb = dot(p, b) - uT * 3.7 + redemoinho * 3.0;
+                float fc = dot(p, c) - uT * 5.2;
+                float perto = 1.0 - smoothstep(0.35, 1.2, fwidth(fc));
+                vec2 d = a * (0.019 * cos(fa)) + b * (0.011 * cos(fb)) + c * (0.0026 * cos(fc) * perto);
+                vec3 N = normalize(vec3(-d.x, 1.0, -d.y));
+                float F = 0.020 + 0.980 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
                 vec3 R = reflect(-V, N);
                 vec3 ceu = mix(uHor, uCeu, smoothstep(0.0, 0.6, R.y));
-                vec3 margem = vec3(0.030, 0.036, 0.014);
-                ceu = mix(margem, ceu, smoothstep(0.10, 0.34, R.y));
-                vec3 fundo = vec3(0.040, 0.043, 0.021);
-                float brilho = pow(max(dot(R, uSol), 0.0), 380.0) * 10.0;
-                gl_FragColor = vec4(mix(fundo, ceu, F) + uSolCor * brilho * 0.4, mix(0.66, 0.97, F));
+                ceu = mix(vec3(0.037, 0.048, 0.025), ceu, smoothstep(0.01, 0.26, R.y));
+                vec3 fundo = mix(vec3(0.021, 0.051, 0.040), vec3(0.080, 0.084, 0.047), smoothstep(0.38, 0.80, vMargem));
+                float caustica = pow(0.5 + 0.5 * sin(fa * 1.8 + cos(fb)), 5.0) * perto;
+                fundo *= 0.76 + 0.62 * redemoinho + 0.44 * caustica;
+                float reflexo = max(dot(R, uSol), 0.0);
+                float brilho = pow(reflexo, 260.0) * 3.2 + pow(reflexo, 38.0) * 0.22;
+                float transparencia = mix(0.70, 0.44, smoothstep(0.44, 0.86, vMargem));
+                gl_FragColor = vec4(mix(fundo, ceu, F) + uSolCor * brilho, mix(transparencia, 0.98, F));
             }`
     });
     const malha = new THREE.Mesh(g, m);
@@ -391,18 +427,19 @@ function criaAgua(sky, tempo) {
     return malha;
 }
 
-export function criaMundo(stage, tempo) {
+export function criaMundo(stage, tempo, zInicial = 0) {
     const sol = { value: stage.sky.lightDir };
     const grupo = new THREE.Group();
-    const calcada = criaCalcada(stage.tier === 'low');
-    grupo.add(criaTerreno(sol), criaLonge(), calcada, criaAgua(stage.sky, tempo));
+    const leve = stage.tier === 'low';
+    const calcada = criaCalcada(leve, zInicial);
+    grupo.add(criaTerreno(sol, leve), criaLonge(leve), calcada.grupo, criaAgua(stage.sky, tempo));
     stage.scene.add(grupo);
     return {
         grupo,
         /** Só os trechos de calçada próximos valem os triângulos. */
         atualiza(z) {
             const alcance = stage.tier === 'high' ? 170 : stage.tier === 'medium' ? 110 : 70;
-            for (const t of calcada.children) t.visible = Math.abs(t.userData.z - z) < alcance;
+            calcada.atualiza(z, alcance);
         }
     };
 }

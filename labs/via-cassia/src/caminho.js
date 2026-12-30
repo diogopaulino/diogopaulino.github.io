@@ -18,6 +18,14 @@ export const MEIA_PISTA = 2.05;
 export const NIVEL_AGUA = -2.35;
 
 const PERFIL = [[-120, 1], [0, 2], [70, 4.5], [140, 7], [240, 9.5], [320, 12], [400, 10], [470, 5.5], [525, 1.2], [560, 0], [595, 1], [660, 7], [740, 13], [820, 19], [880, 22], [930, 22.4], [1100, 24]];
+const TANGENTES = PERFIL.map(([z, y], i) => {
+    if (i === 0 || i === PERFIL.length - 1) return 0;
+    const [za, ya] = PERFIL[i - 1];
+    const [zb, yb] = PERFIL[i + 1];
+    const a = (y - ya) / (z - za);
+    const b = (yb - y) / (zb - z);
+    return a * b <= 0 ? 0 : 2 * a * b / (a + b);
+});
 
 export const eixo = z => 15 * Math.sin(z * 0.0105) + 6 * Math.sin(z * 0.026 + 1.3) - 5.8;
 export const rumo = z => Math.atan(0.1575 * Math.cos(z * 0.0105) + 0.156 * Math.cos(z * 0.026 + 1.3));
@@ -28,16 +36,10 @@ export function perfil(z) {
     while (i < PERFIL.length - 1 && PERFIL[i][0] < z) i++;
     const [z0, y0] = PERFIL[i - 1];
     const [z1, y1] = PERFIL[i];
-    const inclina = j => {
-        if (j <= 0 || j >= PERFIL.length - 1) return 0;
-        const a = (PERFIL[j][1] - PERFIL[j - 1][1]) / (PERFIL[j][0] - PERFIL[j - 1][0]);
-        const b = (PERFIL[j + 1][1] - PERFIL[j][1]) / (PERFIL[j + 1][0] - PERFIL[j][0]);
-        return a * b <= 0 ? 0 : 2 * a * b / (a + b);
-    };
     const l = z1 - z0;
     const t = clamp((z - z0) / l);
-    const m0 = inclina(i - 1) * l;
-    const m1 = inclina(i) * l;
+    const m0 = TANGENTES[i - 1] * l;
+    const m1 = TANGENTES[i] * l;
     const t2 = t * t;
     const t3 = t2 * t;
     return (2 * t3 - 3 * t2 + 1) * y0 + (t3 - 2 * t2 + t) * m0 + (3 * t2 - 2 * t3) * y1 + (t3 - t2) * m1;

@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
     <meta name="theme-color" content="#17120b">
     <title>Via Cássia — o Coliseu em 3D, antes e depois | Diogo Paulino</title>
-    <meta name="description" content="Viva o Coliseu em 3D: saúde o público com Aulo, veja como eram os combates, compare o ano 80 com hoje e siga pela Via Cássia colhendo trigo e papoulas.">
+    <meta name="description" content="Despeça-se do Coliseu com Aulo, percorra a Via Cássia e explore a história do anfiteatro em 3D, com o hipogeu em corte e uma comparação entre 80 d.C. e hoje.">
     <link rel="canonical" href="https://diogopaulino.com.br/labs/via-cassia/">
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
@@ -16,7 +16,7 @@
     <meta property="og:site_name" content="Diogo Paulino · Labs">
     <meta property="og:url" content="https://diogopaulino.com.br/labs/via-cassia/">
     <meta property="og:title" content="Via Cássia — o Coliseu em 3D, antes e depois | Diogo Paulino">
-    <meta property="og:description" content="Viva o Coliseu em 3D: saúde o público com Aulo, veja como eram os combates, compare o ano 80 com hoje e siga pela Via Cássia colhendo trigo e papoulas.">
+    <meta property="og:description" content="Despeça-se do Coliseu com Aulo, percorra a Via Cássia e explore a história do anfiteatro em 3D, com o hipogeu em corte e uma comparação entre 80 d.C. e hoje.">
     <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/via-cassia.jpg">
     <meta property="og:image:alt" content="Aulo Vétio de manto índigo ergue o braço na areia do Coliseu, diante da arquibancada lotada">
     <meta property="og:image:width" content="1280">
@@ -25,7 +25,7 @@
     <meta property="og:locale" content="pt_BR">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Via Cássia — o Coliseu em 3D, antes e depois | Diogo Paulino">
-    <meta name="twitter:description" content="Viva o Coliseu em 3D: saúde o público com Aulo, veja como eram os combates, compare o ano 80 com hoje e siga pela Via Cássia colhendo trigo e papoulas.">
+    <meta name="twitter:description" content="Despeça-se do Coliseu com Aulo, percorra a Via Cássia e explore a história do anfiteatro em 3D, com o hipogeu em corte e uma comparação entre 80 d.C. e hoje.">
     <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/via-cassia.jpg">
     <meta name="twitter:image:alt" content="Aulo Vétio de manto índigo ergue o braço na areia do Coliseu, diante da arquibancada lotada">
 
@@ -33,7 +33,7 @@
     <link rel="stylesheet" href="/assets/fonts/barlow/font.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=22">
-    <link rel="stylesheet" href="style.css?v=4">
+    <link rel="stylesheet" href="style.css?v=5">
 
     <script type="importmap">
     {
@@ -43,9 +43,6 @@
         }
     }
     </script>
-    <link rel="modulepreload" href="/labs/shared/vendor/three-0.185.1/build/three.module.min.js">
-    <link rel="modulepreload" href="/labs/shared/vendor/three-0.185.1/build/three.core.min.js">
-    <link rel="preload" href="assets/aulo.glb?v=1" as="fetch" crossorigin>
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -54,7 +51,7 @@
           "@type": "WebApplication",
           "name": "Via Cássia",
           "url": "https://diogopaulino.com.br/labs/via-cassia/",
-          "description": "Viva o Coliseu em 3D: saúde o público com Aulo, veja como eram os combates, compare o ano 80 com hoje e siga pela Via Cássia colhendo trigo e papoulas.",
+          "description": "Despeça-se do Coliseu com Aulo, percorra a Via Cássia e explore a história do anfiteatro em 3D, com o hipogeu em corte e uma comparação entre 80 d.C. e hoje.",
           "applicationCategory": "GameApplication",
           "operatingSystem": "Any",
           "inLanguage": "pt-BR",
@@ -85,21 +82,40 @@
 
         <canvas id="palco" tabindex="0" aria-label="Cena 3D. Aulo se despede do Coliseu e caminha pela estrada romana. Arraste para girar a câmera; use WASD ou as setas para guiar e E para usar a mão."></canvas>
 
+        <div id="capa" aria-hidden="true">
+            <picture>
+                <source media="(max-width: 680px) and (orientation: portrait)" srcset="assets/roma-capa-retrato.webp">
+                <img src="assets/roma-capa.webp" width="1600" height="900" alt="" fetchpriority="high">
+            </picture>
+        </div>
+
         <section id="abertura" aria-labelledby="titulo">
-            <h2 id="titulo">Aulo ganhou a liberdade.<br>Agora vai a pé.</h2>
-            <p>Depois de onze anos de arena, ele se despede do Coliseu e segue pela Via Cássia até Clúsio, onde quer aprender a fundir bronze.</p>
-            <div class="entradas">
-                <button id="comeca" class="primario" type="button" disabled>Entrar na arena</button>
-                <button id="pulaArena" class="secundario" type="button" disabled>Ir direto para a estrada</button>
-                <button id="abreHistoria" class="secundario" type="button" disabled>Coliseu: antes e depois</button>
+            <p class="local">Roma, 80 d.C.</p>
+            <h1 id="titulo">Via Cássia</h1>
+            <p class="sinopse">O Coliseu acaba de abrir. Na pele de Aulo Vétio, um gladiador fictício que conquistou a liberdade, despeça-se da arena e siga a pé pela estrada romana.</p>
+            <div class="entradas" aria-label="Escolha por onde começar">
+                <button id="comeca" class="primario" type="button">Entrar na arena <span aria-hidden="true">→</span></button>
+                <button id="pulaArena" class="secundario" type="button">Seguir pela estrada</button>
+                <button id="abreHistoria" class="secundario" type="button">Explorar a história</button>
             </div>
-            <p class="ajuda ajuda-teclado"><kbd>WASD</kbd> guia <kbd>E</kbd> usa a mão <kbd>Shift</kbd> corre <kbd>Espaço</kbd> para</p>
-            <p class="ajuda ajuda-toque">Ele anda sozinho. Arraste para olhar em volta e toque no botão da mão para agir.</p>
+            <p class="ajuda ajuda-teclado"><kbd>WASD</kbd> para guiar <kbd>E</kbd> para agir. Arraste para olhar.</p>
+            <p class="ajuda ajuda-toque">Aulo anda sozinho. Arraste para olhar e toque no botão da mão para agir.</p>
+            <div id="preparo" hidden>
+                <p id="estadoEntrada" role="status"></p>
+                <button id="cancelaEntrada" class="secundario" type="button">Voltar ao menu</button>
+            </div>
+            <details id="leitura" open hidden>
+                <summary>Ler a história do Coliseu</summary>
+                <p>Vespasiano começou a construir o Anfiteatro Flávio na década de 70, no lugar do lago artificial da residência de Nero. Tito o inaugurou em 80 d.C. Sob Domiciano, corredores subterrâneos e elevadores passaram a servir ao piso da arena.</p>
+                <p>O anfiteatro mudou com o fim dos espetáculos, os terremotos e o reaproveitamento da pedra ao longo dos séculos. As ruínas ainda permitem distinguir as arquibancadas, as entradas em arco e o hipogeu.</p>
+                <p><a href="https://colosseo.it/en/area/the-colosseum/" target="_blank" rel="noopener">Parque Arqueológico do Coliseu ↗</a></p>
+            </details>
         </section>
 
         <div id="faixas" aria-hidden="true"></div>
         <button id="historiaTopo" type="button" title="Coliseu: antes e depois (H)">História</button>
         <p id="objetivo" role="status"></p>
+        <button id="pulaVoo" class="secundario" type="button" hidden>Pular apresentação <span aria-hidden="true">→</span></button>
         <div id="clamor" role="img" aria-label="Arquibancada de pé: 0 de 4 lados"><i></i><i></i><i></i><i></i></div>
         <ul id="cesto" aria-label="Coroa">
             <li data-tipo="espiga"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22V9M12 9c-2-1-2-4 0-6 2 2 2 5 0 6zM12 13c-3 0-4-2-4-4 2 0 4 1 4 4zm0 0c3 0 4-2 4-4-2 0-4 1-4 4zM12 18c-3 0-4-2-4-4 2 0 4 1 4 4zm0 0c3 0 4-2 4-4-2 0-4 1-4 4z"/></svg><b class="sr-only">Espigas</b><span>0/10</span></li>
@@ -150,18 +166,12 @@
         <span id="metros" aria-hidden="true">0 m</span>
 
         <p id="aviso" role="status" hidden></p>
-        <div id="veu" role="status" aria-label="Carregando a estrada"><span><i id="veuBarra"></i></span></div>
-        <div id="erro" role="alert" hidden>
-            <h2>A cena 3D não abriu</h2>
-            <p>Recarregue a página. Se continuar, confira se a aceleração de hardware do navegador está ligada.</p>
-            <a class="primario" href="/labs/via-cassia/">Tentar de novo</a>
-        </div>
         <noscript><p class="semjs">Ative o JavaScript para caminhar pela Via Cássia.</p></noscript>
         <footer class="rodape" data-lab-footer data-home-href="/"></footer>
     </main>
 
     <script src="/labs/shared.js?v=22" defer></script>
-    <script type="module" src="src/main.js?v=4"></script>
+    <script src="src/inicio.js?v=2" defer></script>
 </body>
 
 </html>

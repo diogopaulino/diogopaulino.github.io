@@ -3,63 +3,67 @@
  * `epoca` escolhe o cenário (arena.js), `cena` o elenco (museu.js). Câmera em órbita: alvo em metros a
  * partir do centro da arena, raio, altura do olhar (rad) e ângulo.
  *
- * Fontes: Plutarco, César 5 · Plínio, História Natural 33 · Suetônio, César 45 · Dião Cássio 66
- * · Metropolitan Museum, Gladiators: Types and Training · Structurae · Deakin, Flora of the Colosseum (1855)
- * · Artribune, Minicifre 2026 (público do parque arqueológico em 2025).
+ * Fontes e leituras complementares no README do lab.
  */
 export const EPOCAS = [
     {
         ano: '65 a.C.', nome: 'Os jogos de César', epoca: 'cesar', cena: 'prata', hora: 14.4, sombra: 26,
-        texto: 'O Coliseu ainda não existe. Os combates acontecem em arenas de madeira montadas no Fórum. Júlio César, então edil, apresenta 320 pares de gladiadores.',
-        nota: 'Os autores antigos contam que o equipamento daqueles jogos era de prata. César gastou uma fortuna para conquistar o povo.',
+        texto: 'Mais de um século antes do Coliseu, Roma já assistia a combates no Fórum. Em 65 a.C., Júlio César ocupava o cargo de edil e organizou jogos para o público.',
+        nota: 'Plutarco conta que César apresentou 320 pares de gladiadores. Plínio descreve a prata usada no equipamento. A cena reconstitui uma arena temporária de madeira.',
         camera: { alvo: [2, 1.5, 0], raio: 9, alto: 0.16, giro: -1.15, fov: 44, anda: 0.02 }
     },
     {
         ano: '46 a.C.', nome: 'César no poder', epoca: 'cesar', cena: 'cesar', hora: 15.4, sombra: 9,
-        texto: 'Ele celebra quatro triunfos e manda escavar um lago no Campo de Marte só para encenar uma batalha naval. É assassinado em 44 a.C., mais de um século antes de o Coliseu abrir.',
-        nota: 'Suetônio diz que a calvície o incomodava. De todas as honras que recebeu, a que mais usou foi o direito de levar sempre a coroa de louros.',
+        texto: 'De volta das campanhas militares, César celebra quatro triunfos. Manda escavar um lago no Campo de Marte para encenar uma batalha naval.',
+        nota: 'O Coliseu pertenceria a outra Roma, governada pela dinastia Flávia. César foi assassinado em 44 a.C. A coroa de louros da cena foi uma das honras que recebeu, segundo Suetônio.',
         camera: { alvo: [15.4, 4.42, 0], raio: 2.7, alto: 0.02, giro: -1.25, fov: 34, anda: 0 }
     },
     {
-        ano: '72', nome: 'Vespasiano constrói', epoca: 'obra', hora: 9.6, sombra: 150,
-        texto: 'Neste vale ficava o lago artificial do palácio de Nero. Vespasiano elimina o lago e devolve o terreno ao povo em forma de anfiteatro. Morre em 79, com três andares prontos.',
-        nota: 'Foram perto de 100 mil metros cúbicos de travertino, presos com umas 300 toneladas de grampos de ferro.',
+        ano: 'c. 72', nome: 'Do lago ao anfiteatro', epoca: 'obra', hora: 9.6, sombra: 150,
+        texto: 'Neste vale existia o lago artificial do palácio de Nero. O novo imperador, Vespasiano, mandou drenar o lago e usar o terreno para um anfiteatro público. Seu filho Tito inauguraria o edifício.',
+        nota: 'Repare na fachada em construção. Seus blocos de travertino eram unidos com grampos de ferro. O interior combinava pedra, tijolo e concreto romano.',
         camera: { alvo: [0, 14, 0], raio: 205, alto: 0.30, giro: 0.95, fov: 40, anda: 0.02 }
     },
     {
         ano: '80', nome: 'Tito inaugura', epoca: 'auge', cena: 'par1', hora: 14.2, sombra: 150,
-        texto: 'Cem dias de festa abrem o Anfiteatro Flávio, com caçadas e combates. Um toldo puxado por cordas faz sombra na plateia.',
-        nota: 'Dião Cássio fala em nove mil animais mortos na inauguração. O subsolo com elevadores veio depois, com Domiciano.',
+        texto: 'Tito inaugura o Anfiteatro Flávio com jogos, caçadas e combates. O público entra pelos arcos numerados e segue para os lugares reservados à sua posição social. Os senadores sentam perto da areia.',
+        nota: 'Acima das arquibancadas, o velário oferece sombra. É nessa Roma que acontece a despedida de Aulo Vétio, personagem fictício do jogo.',
         camera: { alvo: [0, 13, 0], raio: 222, alto: 0.46, giro: -0.75, fov: 40, anda: 0.03 }
     },
     {
         ano: 'Século I', nome: 'Murmilo contra trácio', epoca: 'auge', cena: 'par1', hora: 14.2, sombra: 9,
-        texto: 'Um duelo com regras e árbitro. O murmilo se fecha atrás do escudo grande e avança em linha reta. O trácio leva escudo pequeno e espada curva, feita para contornar a guarda.',
-        nota: 'Na estimativa do historiador Georges Ville, morriam 19 gladiadores a cada 100 combates do século I. A maioria voltava para lutar de novo.',
+        texto: 'O murmilo leva um escudo grande e uma espada curta. O trácio usa escudo pequeno, grevas altas para proteger as pernas e uma lâmina curva. O treino ensinava a lutar com as vantagens e os limites de cada equipamento.',
+        nota: 'O árbitro da cena mostra que os duelos tinham regras. A vida do derrotado podia ser poupada, e alguns gladiadores voltavam à arena durante anos.',
         camera: { alvo: [0, 1.02, 0], raio: 4.6, alto: 0.07, giro: 0.4, fov: 40, anda: 0.05 }
     },
     {
+        ano: '81–96', nome: 'Debaixo da areia', epoca: 'hipogeu', hora: 11.8, sombra: 75,
+        texto: 'No reinado de Domiciano, os bastidores de madeira deram lugar a um subsolo de alvenaria. Ali, trabalhadores preparavam os espetáculos. Guinchos e roldanas moviam plataformas até os alçapões da arena.',
+        nota: 'A vista em corte remove o piso para revelar os corredores. O traçado se inspira no que restou das sucessivas reformas do hipogeu.',
+        camera: { alvo: [0, -2.5, 0], raio: 55, alto: 0.85, giro: 0.65, fov: 49, anda: 0.025, limites: [27, 120, 0.38, 1.42] }
+    },
+    {
         ano: 'Século II', nome: 'Reciário contra secutor', epoca: 'auge', cena: 'par2', hora: 14.2, sombra: 9,
-        texto: 'O reciário luta quase sem armadura: rede, tridente e punhal. Aqui a rede já está no chão. O secutor usa elmo liso, sem aba onde ela prenda, com dois furos para enxergar.',
-        nota: 'Quem não aguentava mais erguia a mão, e o árbitro parava a luta. O polegar para baixo se popularizou com um quadro de Gérôme, de 1872: ninguém sabe ao certo qual era o gesto.',
+        texto: 'O reciário usa rede, tridente e punhal. O secutor carrega um escudo grande e usa elmo liso com duas aberturas pequenas para os olhos. O elmo podia escapar da rede, mas restringia a visão.',
+        nota: 'O árbitro podia interromper o duelo quando um lutador se rendia. O significado exato dos gestos com o polegar ainda é discutido.',
         camera: { alvo: [0, 1.02, 0], raio: 5.0, alto: 0.07, giro: -0.5, fov: 40, anda: 0.05 }
     },
     {
         ano: '217', nome: 'O incêndio', epoca: 'fogo', hora: 18.0, sombra: 150,
-        texto: 'Um raio atinge o anfiteatro e o fogo consome a madeira dos andares de cima. O Coliseu fica anos fechado.',
-        nota: 'As caçadas ainda duram três séculos. A última registrada é de 523, no reinado de Teodorico.',
+        texto: 'Um raio provoca um incêndio que danifica o anfiteatro e destrói os equipamentos de madeira e corda sob a arena. O edifício fica anos fechado.',
+        nota: 'O Coliseu reabre em 222 com os corredores subterrâneos reconstruídos. A última caçada registrada ali é de 523.',
         camera: { alvo: [0, 32, 0], raio: 215, alto: 0.16, giro: -1.0, fov: 42, anda: 0.02 }
     },
     {
         ano: '1349', nome: 'O terremoto', epoca: 'ruina', hora: 16.2, sombra: 150,
-        texto: 'O lado sul do anel externo desaba. Por séculos Roma busca ali a pedra das suas construções, e o mato toma as abóbadas.',
-        nota: 'Em 1855 o médico Richard Deakin catalogou 420 espécies de plantas crescendo na ruína.',
+        texto: 'Um terremoto derruba parte do anel externo. Ao longo dos séculos, blocos do anfiteatro também são retirados e reutilizados em outras construções de Roma.',
+        nota: 'A vegetação se espalha pelas pedras. Em 1855, o médico Richard Deakin publicou um catálogo de cerca de 420 espécies de plantas que cresciam na ruína.',
         camera: { alvo: [0, 11, 0], raio: 185, alto: 0.34, giro: 1.05, fov: 40, anda: 0.02 }
     },
     {
         ano: 'Hoje', nome: 'Antes e depois', epoca: 'hoje', compara: true, hora: 15.2, sombra: 150,
-        texto: 'Arraste a linha para comparar o ano 80 com agora. Menos da metade do anel externo segue de pé, escorada por contrafortes do século XIX. O piso sumiu e deixou o subsolo à vista.',
-        nota: 'Os furos na fachada são dos grampos de ferro arrancados para reaproveitar o metal. Em 2025 o parque arqueológico recebeu 15,5 milhões de visitas.',
+        texto: 'Arraste a linha para comparar o Coliseu de hoje com a reconstrução do ano 80. Por dentro, os corredores sob o piso são visíveis. Da rua, os contrafortes do século XIX sustentam o que restou da fachada.',
+        nota: 'Os furos nas pedras da fachada marcam pontos onde os grampos de ferro foram retirados para reaproveitar o metal.',
         camera: { alvo: [6, 11, 0], raio: 178, alto: 0.40, giro: -0.15, fov: 42, anda: 0 },
         vistas: [
             { nome: 'De cima', alvo: [6, 11, 0], raio: 178, alto: 0.40, giro: -0.15, fov: 42 },

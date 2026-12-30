@@ -111,17 +111,19 @@ function materialPlanta(uni, cobre) {
                 uniform sampler2D tN;`)
             .replace('#include <map_fragment>', `
                 vec4 txl = texture2D(map, vMapUv);
-                vec2 dx = dFdx(vMapUv) * 2048.0, dy = dFdy(vMapUv) * 2048.0;
-                float mip = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))));
-                txl.a *= 1.0 + mip * 0.30;
+                vec2 atlas = vec2(textureSize(map, 0));
+                vec2 dx = dFdx(vMapUv) * atlas, dy = dFdy(vMapUv) * atlas;
+                float mip = 0.5 * log2(max(1.0, max(dot(dx, dx), dot(dy, dy))));
+                txl.a *= 1.0 + min(0.52, mip * 0.20);
                 txl.rgb = mix(vec3(dot(txl.rgb, vec3(0.35, 0.5, 0.15))), txl.rgb, vSat);
                 diffuseColor *= txl;
                 diffuseColor.rgb *= vTom * ${cobre ? 'mix(0.48, 1.0, smoothstep(0.0, 0.5, vAlto))' : '1.25'};`)
             .replace('#include <normal_fragment_begin>', `
-                float faceDirection = 1.0;
+                float faceDirection = gl_FrontFacing ? 1.0 : -1.0;
                 vec3 normal = normalize(vNormal);
                 vec3 nt = texture2D(tN, vMapUv).xyz * 2.0 - 1.0;
-                normal = normalize(normal + (viewMatrix * vec4(vLado * nt.x + vec3(0.0, nt.y, 0.0), 0.0)).xyz * 0.65);
+                vec3 relevo = vLado * nt.x * faceDirection + vec3(0.0, nt.y, 0.0);
+                normal = normalize(normal + (viewMatrix * vec4(relevo, 0.0)).xyz * 0.48);
                 vec3 nonPerturbedNormal = normal;`)
             .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
                 #if NUM_DIR_LIGHTS > 0

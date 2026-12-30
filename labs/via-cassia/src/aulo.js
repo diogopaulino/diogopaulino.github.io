@@ -15,13 +15,14 @@
  * ALCANCE — braços e pernas têm cinemática inversa de dois ossos por cima da captura. Com
  * comprimentos a, b e distância d até o alvo, a dobra (cotovelo ou joelho) fica a
  *   q = (a² + d² − b²) / 2d  ao longo da linha e  h = √(a² − q²)  para o lado do polo.
- * O braço colhe ou saúda; o pé sobe ou desce o que o terreno muda debaixo dele.
+ * O braço colhe ou saúda. Na fase de apoio, o pé conserva uma âncora no mundo, acompanha o
+ * desnível do piso e retorna à captura quando começa a levantar.
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clamp, damp, GLSL_NOISE, lerp, smoothstep, TAU } from '../../shared/gfx/core.js';
-import { conjunto, textura, url } from './texturas.js';
+import { conjunto, repeteTextura, textura, url } from './texturas.js';
 
 /** Trecho (s) em que a captura "parado" fica ereta e de frente; percorrido em vaivém. */
 const PAUSA = [1.7, 2.7];
@@ -67,24 +68,12 @@ const liso = (nome, srgb = false) => {
     return t;
 };
 
-function repetida(t, r) {
-    const c = t.clone();
-    c.repeat.set(r, r);
-    c.wrapS = c.wrapT = THREE.RepeatWrapping;
-    if (t.image) c.needsUpdate = true;
-    else {
-        c.version = 0;
-        const espera = setInterval(() => { if (t.image) { clearInterval(espera); c.needsUpdate = true; } }, 50);
-    }
-    return c;
-}
-
 function materiais() {
     const couro = conjunto('brown_leather');
     const linho = conjunto('rough_linen');
     const la = conjunto('wool_boucle');
     const peca = (set, r, extra) => {
-        const m = new (extra.sheen ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)({ map: repetida(set.map, r), normalMap: repetida(set.normalMap, r), roughnessMap: repetida(set.arm, r), ...extra });
+        const m = new (extra.sheen ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)({ map: repeteTextura(set.map, r), normalMap: repeteTextura(set.normalMap, r), roughnessMap: repeteTextura(set.arm, r), ...extra });
         return m;
     };
     const gasto = 'float gt = gfxNoise(vRep.xy * 23.0 + vRep.z * 31.0) * 0.6 + gfxNoise(vRep.zy * 71.0 + vRep.x * 40.0) * 0.4;';
@@ -93,12 +82,12 @@ function materiais() {
         float rz = clamp(razao(map, vMapUv), 0.35, 1.9);
         vec3 cb = mix(vec3(${base}), vec3(${claro}), smoothstep(0.52, 0.80, gt) * 0.65);
         diffuseColor.rgb = cb * mix(1.0, rz, 0.75);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.235, 0.16) * rz, 0.22 * smoothstep(0.9, 0.0, vRep.y) * gt);`;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.235, 0.16) * rz, 0.22 * (1.0 - smoothstep(0.0, 0.9, vRep.y)) * gt);`;
     const M = {
         preto: veste(peca(couro, 2.2, { roughness: 0.72, side: THREE.DoubleSide }), 'preto', { cor: couroGLSL('0.030, 0.026, 0.024', '0.085, 0.066, 0.050') }),
         vinho: veste(peca(couro, 2.6, { roughness: 0.80, side: THREE.DoubleSide }), 'ruivo', { cor: couroGLSL('0.155, 0.058, 0.022', '0.290, 0.130, 0.055') }),
         couro: veste(peca(couro, 2.4, { roughness: 0.85, side: THREE.DoubleSide }), 'couro', { cor: couroGLSL('0.080, 0.044, 0.024', '0.175, 0.105, 0.060') }),
-        bronze: veste(new THREE.MeshStandardMaterial({ metalness: 1, roughness: 0.36, side: THREE.DoubleSide, normalMap: repetida(couro.normalMap, 5) }), 'bronze', {
+        bronze: veste(new THREE.MeshStandardMaterial({ metalness: 1, roughness: 0.38, side: THREE.DoubleSide, normalMap: repeteTextura(couro.normalMap, 5), normalScale: new THREE.Vector2(0.30, 0.30) }), 'bronze', {
             cor: `${gasto}
                 vec3 br = mix(vec3(0.55, 0.335, 0.125), vec3(0.72, 0.50, 0.235), gt);
                 diffuseColor.rgb = mix(vec3(0.115, 0.105, 0.062), br, smoothstep(0.22, 0.72, vColor.a * (0.65 + 0.6 * gt)));`
@@ -110,10 +99,15 @@ function materiais() {
                 if (bainha > 0.972 + 0.028 * fio) discard;
                 float rz = clamp(razao(map, vMapUv), 0.4, 1.7);
                 float velho = gfxFbm(vCru * vec2(9.0, 7.0));
-                vec3 indigo = mix(vec3(0.0095, 0.0175, 0.041), vec3(0.022, 0.036, 0.068), velho);
+                float trama = 0.52 + 0.48 * sin(vCru.x * 630.0 + 0.7 * fio);
+                float urdume = 0.54 + 0.46 * sin(vCru.y * 580.0 + 0.6 * fio);
+                float tecido = mix(1.0, 0.86 + 0.20 * trama * urdume, 1.0 - smoothstep(0.15, 1.0, fwidth(vCru.x) * 100.0));
+                vec3 indigo = mix(vec3(0.015, 0.023, 0.057), vec3(0.037, 0.048, 0.091), velho) * tecido;
                 float barra = smoothstep(0.880, 0.883, bainha) * (1.0 - smoothstep(0.917, 0.920, bainha));
                 barra = max(barra, smoothstep(0.928, 0.930, bainha) * (1.0 - smoothstep(0.936, 0.938, bainha)));
-                vec3 ocre = vec3(0.215, 0.115, 0.028) * (0.75 + 0.4 * step(0.5, fract(vCru.x * 150.0)));
+                float ponto = fract(vCru.x * 150.0 + vCru.y * 7.0);
+                float linha = smoothstep(0.1, 0.35, ponto) * (1.0 - smoothstep(0.66, 0.94, ponto));
+                vec3 ocre = vec3(0.245, 0.135, 0.038) * (0.73 + 0.45 * linha) * tecido;
                 diffuseColor.rgb = mix(indigo, ocre, barra * 0.9) * mix(1.0, rz, 0.6);
                 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.155, 0.105) * rz, 0.38 * smoothstep(0.80, 1.0, bainha + 0.12 * velho));`,
             luz: `
@@ -122,8 +116,12 @@ function materiais() {
                     reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * ct * 0.35 * oc;
                 #endif`
         }),
-        pele: veste(new THREE.MeshPhysicalMaterial({ map: liso('pele.webp', true), normalMap: liso('pele_n.webp'), roughness: 0.56, specularIntensity: 0.75, clearcoat: 0.10, clearcoatRoughness: 0.42 }), 'pele', {
-            cor: 'diffuseColor.rgb *= mix(vec3(1.0), vec3(0.80, 0.72, 0.62), 0.55 * smoothstep(0.55, 0.05, vRep.y + 0.14 * gfxNoise(vRep.xy * 30.0)));',
+        pele: veste(new THREE.MeshPhysicalMaterial({ map: liso('pele.webp', true), normalMap: liso('pele_n.webp'), normalScale: new THREE.Vector2(0.74, 0.74), roughness: 0.58, specularIntensity: 0.68, clearcoat: 0.08, clearcoatRoughness: 0.42 }), 'pele', {
+            cor: `
+                float poeira = 1.0 - smoothstep(0.05, 0.55, vRep.y + 0.14 * gfxNoise(vRep.xy * 30.0));
+                float tom = gfxNoise(vRep.xy * 18.0 + vRep.z * 21.0);
+                diffuseColor.rgb *= mix(vec3(0.94, 0.89, 0.87), vec3(1.06, 1.03, 0.99), tom);
+                diffuseColor.rgb *= mix(vec3(1.0), vec3(0.80, 0.72, 0.62), 0.55 * poeira);`,
             luz: `
                 #if NUM_DIR_LIGHTS > 0
                     float nl = dot(normal, directLight.direction);
@@ -167,6 +165,7 @@ class Pano {
         this.p = this.rep.map(() => new THREE.Vector3());
         this.a = this.rep.map(() => new THREE.Vector3());
         this.alvo = this.rep.map(() => new THREE.Vector3());
+        this.anterior = this.rep.map(() => new THREE.Vector3());
         this.liga = [];
         const id = (i, j) => j * nu + (anel ? (i + nu) % nu : i);
         const une = (a, b, k) => this.liga.push([a, b, this.rep[a].distanceTo(this.rep[b]), k]);
@@ -197,8 +196,8 @@ class Pano {
         this.n = n;
     }
 
-    passo(h, T, ar) {
-        const { p, a, alvo, nu, nv, n } = this;
+    passo(h, T, ar, interpolacao) {
+        const { p, a, alvo, anterior, nu, nv, n } = this;
         const h2 = h * h;
         const f = 1 - this.atrito;
         for (let k = nu; k < n; k++) {
@@ -209,9 +208,9 @@ class Pano {
             p[k].y += (p[k].y - a[k].y) * f + (G.y + ar.y * raj) * h2;
             p[k].z += (p[k].z - a[k].z) * f + ar.z * raj * h2;
             a[k].copy(_v);
-            p[k].lerp(alvo[k], 1 - Math.exp(-this.rigidez(v) * h));
+            p[k].lerp(_f.lerpVectors(anterior[k], alvo[k], interpolacao), 1 - Math.exp(-this.rigidez(v) * h));
         }
-        for (let k = 0; k < nu; k++) p[k].copy(alvo[k]);
+        for (let k = 0; k < nu; k++) p[k].lerpVectors(anterior[k], alvo[k], interpolacao);
         for (let it = 0; it < 3; it++) {
             for (const [i, j, L, r] of this.liga) {
                 const pi = p[i];
@@ -234,8 +233,8 @@ class Pano {
                     const t = pontoSeg(p[k], cap.a, cap.b);
                     _c.lerpVectors(cap.a, cap.b, t);
                     _d.subVectors(p[k], _c);
-                    const l = _d.length();
-                    if (l < r && l > 1e-5) p[k].addScaledVector(_d, (r - l) / l);
+                    const d2 = _d.lengthSq();
+                    if (d2 < r * r && d2 > 1e-10) p[k].addScaledVector(_d, r / Math.sqrt(d2) - 1);
                 }
             }
         }
@@ -245,18 +244,25 @@ class Pano {
         const k0 = this.ancoras;
         for (let k = 0; k < this.n; k++) {
             const v = Math.floor(k / this.nu) / (this.nv - 1);
+            this.anterior[k].copy(this.alvo[k]);
             k0(this.rep[k], v, this.alvo[k]);
         }
-        if (!this.pronto || dt <= 0 || this.p[this.n - 1].distanceToSquared(this.alvo[this.n - 1]) > 9) {
-            if (dt > 0 || !this.pronto) for (let k = 0; k < this.n; k++) { this.p[k].copy(this.alvo[k]); this.a[k].copy(this.alvo[k]); }
+        if (!this.pronto || this.p[0].distanceToSquared(this.alvo[0]) > 1) {
+            for (let k = 0; k < this.n; k++) {
+                this.p[k].copy(this.alvo[k]);
+                this.a[k].copy(this.alvo[k]);
+                this.anterior[k].copy(this.alvo[k]);
+            }
             this.pronto = true;
+            this.resto = 0;
         }
         const h = 1 / 90;
         this.resto = Math.min(this.resto + dt, h * 5);
         while (this.resto >= h) {
-            this.passo(h, T, ar);
             this.resto -= h;
+            this.passo(h, T - this.resto, ar, clamp(1 - this.resto / Math.max(h, dt)));
         }
+        for (let k = 0; k < this.nu; k++) this.p[k].copy(this.alvo[k]);
         _inv.copy(this.raiz.matrixWorld).invert();
         _qi.setFromRotationMatrix(_inv);
         for (let k = 0; k < this.n; k++) {
@@ -343,7 +349,18 @@ function moldeDe(corpo, quadril, materiais) {
 
 export async function criaAulo(stage) {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    const gltf = await loader.loadAsync(url('aulo.glb'));
+    const caminho = url('aulo.glb');
+    const controle = new AbortController();
+    const limite = setTimeout(() => controle.abort(), 25000);
+    let dados;
+    try {
+        const resposta = await fetch(caminho, { signal: controle.signal });
+        if (!resposta.ok) throw new Error(`Aulo indisponível (${resposta.status})`);
+        dados = await resposta.arrayBuffer();
+    } finally {
+        clearTimeout(limite);
+    }
+    const gltf = await loader.parseAsync(dados, new URL('.', caminho).href);
     const corpo = gltf.scene;
     const objeto = new THREE.Group();
     objeto.add(corpo);
@@ -423,7 +440,7 @@ export async function criaAulo(stage) {
     const capsulas = {
         torso: [cap('LowerBack', 'Spine1', 0.175, [0.07, 0, 0], [0.07, 0.18, 0]), cap('LowerBack', 'Spine1', 0.175, [-0.07, 0, 0], [-0.07, 0.18, 0])],
         pernas: [cap('LeftUpLeg', 'LeftLeg', 0.165, [0, 0.03, 0]), cap('RightUpLeg', 'RightLeg', 0.165, [0, 0.03, 0]), cap('LeftLeg', 'LeftFoot', 0.10), cap('RightLeg', 'RightFoot', 0.10)],
-        bracos: [cap('RightArm', 'RightForeArm', 0.085), cap('RightForeArm', 'RightHand', 0.075), cap('LeftForeArm', 'LeftHand', 0.075)]
+        bracos: [cap('RightArm', 'RightForeArm', 0.085), cap('RightForeArm', 'RightHand', 0.075), cap('LeftArm', 'LeftForeArm', 0.085), cap('LeftForeArm', 'LeftHand', 0.075)]
     };
     const todas = Object.values(capsulas).flat();
     const _t1 = new THREE.Vector3();
@@ -453,15 +470,17 @@ export async function criaAulo(stage) {
     const eX = new THREE.Vector3(1, 0, 0);
     const qw = new THREE.Quaternion();
     const qp = new THREE.Quaternion();
+    const qi = new THREE.Quaternion();
     const pende = (de, ate) => {
         de.getWorldPosition(_t1);
         ate.getWorldPosition(_t3).sub(_t1);
         return Math.atan2(_t3.x * Math.sin(objeto.rotation.y) + _t3.z * Math.cos(objeto.rotation.y), _t3.y);
     };
     const giraMundo = (o, eixo, ang) => {
+        if (Math.abs(ang) < 1e-5) return;
         o.parent.getWorldQuaternion(qp);
         qw.setFromAxisAngle(eixo, ang);
-        o.quaternion.premultiply(qp.clone().invert().multiply(qw).multiply(qp));
+        o.quaternion.premultiply(qi.copy(qp).invert().multiply(qw).multiply(qp));
         o.updateMatrixWorld(true);
     };
     /* ---- cinemática inversa */
@@ -500,7 +519,8 @@ export async function criaAulo(stage) {
     }
     const membro = (nome, sigla, s) => ({
         s, braco: ossos.get(`${nome}Arm`), ante: ossos.get(`${nome}ForeArm`), mao: ossos.get(`${nome}Hand`), dedos: ossos.get(`${nome}FingerBase`), polegar: ossos.get(`${sigla}Thumb`),
-        coxa: ossos.get(`${nome}UpLeg`), perna: ossos.get(`${nome}Leg`), pe: ossos.get(`${nome}Foot`), bico: ossos.get(`${nome}ToeBase`), plantado: plantado[nome], peso: 0, alvo: 0, pisa: 0, palma: new THREE.Vector3()
+        coxa: ossos.get(`${nome}UpLeg`), perna: ossos.get(`${nome}Leg`), pe: ossos.get(`${nome}Foot`), bico: ossos.get(`${nome}ToeBase`), plantado: plantado[nome],
+        peso: 0, alvo: 0, pisa: 0, palma: new THREE.Vector3(), apoio: new THREE.Vector3(), apoiado: false, rumoApoio: 0
     });
     const esq = membro('Left', 'L', 1);
     const dir = membro('Right', 'R', -1);
@@ -598,6 +618,25 @@ export async function criaAulo(stage) {
         return L.pisa;
     }
 
+    function fixaApoio(L, v) {
+        const fase = (estado.fase + (L.s > 0 ? 0 : 0.5)) % 1;
+        const solta = lerp(0.49, 0.33, estado.peso.trote);
+        if (fase >= solta || v <= 0.1) { L.apoiado = false; return; }
+        if (!L.apoiado) {
+            L.apoiado = true;
+            L.apoio.copy(alvoM);
+            L.apoio.y = chaoEm(alvoM.x, alvoM.z) + L.plantado.alto;
+            L.rumoApoio = objeto.rotation.y;
+        }
+        // A planta do pé fica onde tocou. O apoio cede se a captura ou a curva exceder o alcance.
+        const giro = Math.atan2(Math.sin(L.rumoApoio - objeto.rotation.y), Math.cos(L.rumoApoio - objeto.rotation.y));
+        const folga = Math.hypot(L.apoio.x - alvoM.x, L.apoio.z - alvoM.z);
+        const peso = smoothstep(0, 0.075, fase) * (1 - smoothstep(solta - 0.16, solta, fase))
+            * smoothstep(0.1, 0.45, v) * (1 - smoothstep(0.10, 0.26, folga)) * (1 - smoothstep(0.26, 0.8, Math.abs(giro)));
+        alvoM.lerp(L.apoio, peso);
+        q2.premultiply(q1.setFromAxisAngle(eY, giro * peso));
+    }
+
     const NOS = [['parado', 0], ['calmo', CLIPES.calmo.vel], ['passo', CLIPES.passo.vel], ['trote', CLIPES.trote.vel]];
 
     return {
@@ -624,10 +663,21 @@ export async function criaAulo(stage) {
         /** Ponto do mundo que ele acompanha com a cabeça, ou null. */
         olha(p) { estado.olharK = p ? 1 : 0; if (p) estado.olhar.copy(p); },
         cabeca: v => cabeca.getWorldPosition(v),
-        reinicia() { manto.pronto = saia.pronto = false; },
+        reinicia() {
+            manto.pronto = saia.pronto = false;
+            bacia = giroV = 0;
+            rAntes = null;
+            estado.fase = estado.vel = estado.olharK = estado.giroY = estado.giroX = 0;
+            for (const L of [esq, dir]) { L.pisa = L.peso = L.alvo = 0; L.apoiado = false; }
+        },
         atualiza(dt, vel, ar) {
             estado.t += dt;
-            estado.vel = damp(estado.vel, vel, 5.5, dt);
+            const dr = rAntes === null ? 0 : Math.atan2(Math.sin(objeto.rotation.y - rAntes), Math.cos(objeto.rotation.y - rAntes));
+            rAntes = objeto.rotation.y;
+            if (dt > 0) giroV = damp(giroV, clamp(dr / dt, -3.8, 3.8), 7, dt);
+            // Ao virar sem sair do lugar, os pés dão passos curtos em torno do quadril.
+            const cadencia = Math.max(vel, Math.abs(giroV) * 0.28);
+            estado.vel = damp(estado.vel, cadencia, 8.5, dt);
             const v = estado.vel < 0.02 ? 0 : estado.vel;
             let i = 1;
             while (i < NOS.length - 1 && NOS[i][1] < v) i++;
@@ -641,7 +691,7 @@ export async function criaAulo(stage) {
             for (const k of ['calmo', 'passo', 'trote']) { passada += estado.peso[k] * CLIPES[k].vel * CLIPES[k].dur; soma += estado.peso[k]; }
             passada = soma > 0 ? passada / soma * lerp(0.45, 1, smoothstep(0, 1, soma)) : 1;
             const antes = estado.fase;
-            if (v > 0.02) estado.fase = (estado.fase + dt * v / passada) % 1;
+            if (cadencia > 0.02) estado.fase = (estado.fase + dt * cadencia / passada) % 1;
             if (dt > 0 && v > 0.15) {
                 if (estado.fase < antes) this.aoPisar?.('Left', v);
                 if (antes < 0.5 && estado.fase >= 0.5) this.aoPisar?.('Right', v);
@@ -652,6 +702,7 @@ export async function criaAulo(stage) {
                 a.time = k === 'parado' ? PAUSA[0] + (PAUSA[1] - PAUSA[0]) * (0.5 - 0.5 * Math.cos(estado.t * 0.55)) : ((estado.fase + defasa[k]) % 1) * D;
             }
             mixer.update(0);
+            corpo.position.y = 0;
             objeto.updateMatrixWorld(true);
 
             // cabeça: 35 % no pescoço, o resto na cabeça; limite de 62° para os lados e 24° na vertical
@@ -685,9 +736,6 @@ export async function criaAulo(stage) {
             // corpo: cai para dentro da curva, baixa um ombro para alcançar a planta e assenta os pés
             frente.set(Math.sin(objeto.rotation.y), 0, Math.cos(objeto.rotation.y));
             esquerda.set(frente.z, 0, -frente.x);
-            const dr = rAntes === null ? 0 : Math.atan2(Math.sin(objeto.rotation.y - rAntes), Math.cos(objeto.rotation.y - rAntes));
-            rAntes = objeto.rotation.y;
-            if (dt > 0) giroV = damp(giroV, clamp(dr / dt, -2.5, 2.5), 4, dt);
             const colhe = gesto.tipo === 'colhe' ? esq.peso - dir.peso : 0;
             const inclina = clamp(giroV * v * 0.045, -0.12, 0.12) + colhe * 0.07;
             if (Math.abs(inclina) > 0.002) giraMundo(tronco, frente, -inclina);
@@ -701,6 +749,7 @@ export async function criaAulo(stage) {
                     endireita(L);
                     L.pe.getWorldPosition(alvoM);
                     alvoM.y = lerp(alvoM.y + L.pisa - bacia, objeto.position.y + L.pisa + L.plantado.alto, estado.peso.parado);
+                    fixaApoio(L, v);
                     // o joelho aponta para onde aponta o bico do pé
                     polo.copy(frente).addScaledVector(esquerda, L.s * 0.14);
                     dobra(L.coxa, L.perna, L.pe, alvoM, polo);

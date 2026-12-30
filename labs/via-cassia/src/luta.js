@@ -23,7 +23,9 @@ const UP = V3(0, 1, 0);
 /* ---------------------------------------------------------------- corpo */
 
 async function leTronco() {
-    const b = await (await fetch(url('tronco.bin'))).arrayBuffer();
+    const resposta = await fetch(url('tronco.bin'));
+    if (!resposta.ok) throw new Error(`Modelo do elenco indisponível (${resposta.status})`);
+    const b = await resposta.arrayBuffer();
     const [n, ni] = new Uint32Array(b, 0, 2);
     const c = new Float32Array(b, 8, 6);
     let o = 32;
@@ -170,7 +172,10 @@ function pano(cor, { asp = 0.95, trama = 1, metal = 0, faixa = '', chave = 'pano
             .replace('#include <color_fragment>', `#include <color_fragment>
                 if (vCorte < 0.0) discard;
                 float mg = gfxFbm(vUv * vec2(3.0, 9.0));
-                float fio = 0.5 + 0.25 * sin(vUv.x * 900.0) + 0.25 * sin(vUv.y * 2600.0);
+                vec2 escala = vec2(900.0, 2600.0);
+                vec2 fibra = vUv * escala;
+                vec2 filtro = vec2(1.0) - smoothstep(vec2(0.75), vec2(3.5), fwidth(fibra));
+                float fio = 0.5 + 0.25 * sin(fibra.x) * filtro.x + 0.25 * sin(fibra.y) * filtro.y;
                 float perto = 1.0 - smoothstep(2.0, 7.0, length(vViewPosition));
                 diffuseColor.rgb *= (0.78 + 0.40 * mg) * mix(1.0, 0.80 + 0.34 * fio, ${trama.toFixed(2)} * perto);
                 ${faixa}`);
@@ -526,11 +531,11 @@ class Lutador {
     }
 
     poe(x, z, r) {
-        Object.assign(this, { x, z, r, vx: 0, vz: 0, acao: null, pose: {}, joelho: 0, cansado: 0 });
+        Object.assign(this, { x, z, r, rumo: r, vx: 0, vz: 0, acao: null, pose: {}, solta: 0, joelho: 0, cansado: 0, largou: false });
         this.alvo.set(x, 0, z);
+        for (const k of VETORES) { this.canal[k].p.set(...this.g[k]); this.canal[k].v.set(0, 0, 0); this.canal[k].w = 9; }
+        for (const k of ['bacia', 'giro', 'incl', 'avanca']) { this.canal[k].p = this.g[k] || 0; this.canal[k].v = 0; this.canal[k].w = 7; }
         for (const n of ['Left', 'Right']) { this.casa(n, this.pes[n].p); this.pes[n].t = 1; }
-        for (const k of VETORES) { this.canal[k].p.set(...this.g[k]); this.canal[k].v.set(0, 0, 0); }
-        for (const k of ['bacia', 'giro', 'incl', 'avanca']) { this.canal[k].p = this.g[k] || 0; this.canal[k].v = 0; }
     }
 
     casa(n, out) {
@@ -620,16 +625,19 @@ class Lutador {
         const h = dt / n;
         for (const [k, c] of Object.entries(this.canal)) {
             const alvo = this.pose[k] ?? this.g[k] ?? 0;
-            for (let i = 0; i < n; i++) {
-                const w2 = c.w * c.w;
-                if (Array.isArray(alvo) || alvo.isVector3) {
-                    const [ax, ay, az] = alvo.isVector3 ? [alvo.x, alvo.y, alvo.z] : alvo;
-                    c.v.x += (w2 * (ax - c.p.x) - 1.56 * c.w * c.v.x) * h;
-                    c.v.y += (w2 * (ay - c.p.y) - 1.56 * c.w * c.v.y) * h;
-                    c.v.z += (w2 * (az - c.p.z) - 1.56 * c.w * c.v.z) * h;
+            const rigidez = c.w * c.w * h;
+            const atrito = 1 - 1.56 * c.w * h;
+            if (Array.isArray(alvo) || alvo.isVector3) {
+                const [ax, ay, az] = alvo.isVector3 ? [alvo.x, alvo.y, alvo.z] : alvo;
+                for (let i = 0; i < n; i++) {
+                    c.v.x = c.v.x * atrito + (ax - c.p.x) * rigidez;
+                    c.v.y = c.v.y * atrito + (ay - c.p.y) * rigidez;
+                    c.v.z = c.v.z * atrito + (az - c.p.z) * rigidez;
                     c.p.addScaledVector(c.v, h);
-                } else {
-                    c.v += (w2 * (alvo - c.p) - 1.56 * c.w * c.v) * h;
+                }
+            } else {
+                for (let i = 0; i < n; i++) {
+                    c.v = c.v * atrito + (alvo - c.p) * rigidez;
                     c.p += c.v * h;
                 }
             }

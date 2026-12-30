@@ -346,7 +346,7 @@ function casa({ reboco, telha, madeira, tijolo, travertino }, simples) {
     return g;
 }
 
-export async function criaConstrucoes(stage) {
+export function criaConstrucoes(stage) {
     const simples = stage.tier === 'low';
     const travertino = pbrMaterial('rough_plaster_03', { color: 0xc9b99c, normalScale: 1.3 });
     const cantaria = pedra('rock_wall_10', 0xd8c8ac, 1.2);
@@ -379,7 +379,7 @@ export async function criaConstrucoes(stage) {
         const o = await loadModel(nome, op).catch(() => null);
         if (o) pousa(o, z, d, ry, op.dy || 0);
     };
-    await Promise.all([
+    void Promise.all([
         poe('wicker_basket_01', 640, -6.2, 0.4, { height: 0.36 }),
         poe('wicker_basket_01', 879, 7.0, 1.3, { height: 0.4 }),
         poe('tree_stump_01', 505, 5.6, 0.9, { height: 0.55, dy: -0.05 }),

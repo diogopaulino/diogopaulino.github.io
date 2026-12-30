@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { applyWorldUV, clamp, GLSL_NOISE, lerp, noise2, seeded, smoothstep, TAU } from '../../shared/gfx/core.js';
 import { pbrMaterial } from '../../shared/gfx/assets.js';
-import { angulos, arco, atico, AX, AZ, caixa, criaCasas, criaGente, FORA, instancia, junta, M4, normalDe, ponto, tom, travertino, vao, varre } from './arena.js';
+import { angulos, arco, atico, AX, AZ, caixa, criaCasas, criaGente, encaixaVao, FORA, instancia, junta, M4, normalDe, ponto, tom, travertino, vao, varre } from './arena.js';
 import { atlasPlantas } from './texturas.js';
 
 const N = 80;
@@ -36,19 +36,19 @@ function alvenaria(cor, chave = 'tijolo') {
         s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;\nvarying vec3 vNw;')
             .replace('#include <begin_vertex>', `#include <begin_vertex>
                 vec4 pw = vec4(position, 1.0);
-                vec3 nw = normal;
                 #ifdef USE_INSTANCING
                     pw = instanceMatrix * pw;
-                    nw = mat3(instanceMatrix) * nw;
                 #endif
                 vW = pw.xyz;
-                vNw = nw;`);
+                vNw = inverseTransformDirection(normalize(transformedNormal), viewMatrix);`);
         s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW;\nvarying vec3 vNw;\n${GLSL_NOISE}`)
             .replace('#include <map_fragment>', '')
             .replace('#include <color_fragment>', `#include <color_fragment>
                 vec3 an = abs(normalize(vNw));
                 float at = atan(vW.x, vW.z) * 46.0;
-                vec3 muro = texture2D(map, vec2(an.x > an.z ? vW.z : vW.x, vW.y) * 0.36).rgb;
+                vec3 muroX = texture2D(map, vec2(vW.z, vW.y) * 0.36).rgb;
+                vec3 muroZ = texture2D(map, vW.xy * 0.36).rgb;
+                vec3 muro = mix(muroX, muroZ, smoothstep(-0.15, 0.15, an.z - an.x));
                 vec3 topo = texture2D(map, vW.xz * 0.10).rgb;
                 float cima = smoothstep(0.55, 0.85, an.y);
                 float g = gfxFbm(vW.xz * 0.33 + vW.y * 0.21);
@@ -146,12 +146,18 @@ function criaHipogeu(mat, piso) {
     for (const x of [-10.4, -7.0, -2.4, 2.4, 7.0, 10.4]) {
         const lim = (AZ - 3) * Math.sqrt(Math.max(0, 1 - (x / (AX - 2.5)) ** 2)) - 1;
         for (let z = -lim; z < lim; z += 3.1) {
-            if (rnd() < 0.10) continue;
-            const h = 5.7 - 2.6 * smoothstep(0.45, 0.8, noise2(x * 0.7 + 3, z * 0.16, 0, 2)) - rnd() * 0.35;
-            // muro com porta em arco a cada dois módulos
-            poe(x, z + 0.72, 0.9, 1.46, h, 0);
-            poe(x, z + 2.32, 0.9, 1.6, rnd() < 0.55 ? h : h * 0.42, 0);
+            if (rnd() < 0.07) continue;
+            const h = 5.1 - 2.3 * smoothstep(0.40, 0.81, noise2(x * 0.7 + 3, z * 0.16, 0, 2)) - rnd() * 0.25;
+            poe(x, z + 0.72, 0.9, 1.52, h, 0);
+            poe(x, z + 2.32, 0.9, 1.66, rnd() < 0.82 ? h - rnd() * 0.24 : h * 0.56, 0);
         }
+    }
+    const parede = new THREE.Shape([[-2.38, 0], [-0.78, 0], [-0.78, 1.48]].map(p => new THREE.Vector2(...p)));
+    parede.absarc(0, 1.48, 0.78, Math.PI, 0, true);
+    for (const [x, y] of [[0.78, 0], [2.38, 0], [2.38, 2.68], [-2.38, 2.68]]) parede.lineTo(x, y);
+    const arcoBaixo = new THREE.ExtrudeGeometry(parede, { depth: 0.79, bevelEnabled: false, curveSegments: 6 });
+    for (const [x, z] of [[0, -21.6], [0, 18.1], [-4.7, -9.2], [-4.7, 27.1], [4.7, -28.7], [4.7, 11.6]]) {
+        pecas.push(arcoBaixo.clone().translate(x, -6, z));
     }
     for (const s of [-1.7, -4.4, -6.9]) {
         const n = 92;
@@ -166,9 +172,13 @@ function criaHipogeu(mat, piso) {
     }
     const muros = new THREE.Mesh(junta(pecas, 3), mat);
     muros.castShadow = muros.receiveShadow = true;
-    const fundo = new THREE.Mesh(new THREE.CircleGeometry(1, 80).rotateX(-Math.PI / 2).scale(AX, 1, AZ).translate(0, -6, 0), piso);
+    const fundoG = new THREE.CircleGeometry(1, 80).rotateX(-Math.PI / 2).scale(AX, 1, AZ).translate(0, -6, 0);
+    applyWorldUV(fundoG, 3.2);
+    const fundo = new THREE.Mesh(fundoG, piso);
     fundo.receiveShadow = true;
-    g.add(muros, fundo);
+    const contencao = new THREE.Mesh(varre([[0, -6], [0, 0]], angulos(100), { sombra: false, uv: 3 }), mat);
+    contencao.receiveShadow = true;
+    g.add(muros, fundo, contencao);
     // plataforma moderna numa das pontas
     const f = new THREE.Shape();
     const K = 40;
@@ -180,8 +190,31 @@ function criaHipogeu(mat, piso) {
     applyWorldUV(tabuado, 2.2);
     const plat = new THREE.Mesh(tabuado, pbrMaterial('sand_01', { color: 0xd9bf9c }));
     plat.castShadow = plat.receiveShadow = true;
-    g.add(plat);
     return { g, plat };
+}
+
+/** Maquete de um alçapão e do guincho de corda para a cena em corte. */
+function criaGuinchos() {
+    const conjunto = new THREE.Group();
+    const madeira = pbrMaterial('weathered_brown_planks', { color: 0xbd9b6d });
+    const ferro = pbrMaterial('rusty_metal_02', { color: 0x574531 });
+    const pecas = [];
+    for (const l of [-1, 1]) {
+        pecas.push(caixa(0.15, 5.6, 0.15, l * 0.86, 2.8, -0.64));
+        pecas.push(caixa(0.15, 5.6, 0.15, l * 0.86, 2.8, 0.64));
+        pecas.push(caixa(0.15, 2.9, 0.14, l * 0.85, 3.9, 0).rotateZ(l * 0.14));
+        pecas.push(caixa(1.92, 0.17, 0.15, 0, 5.4, l * 0.70));
+    }
+    pecas.push(caixa(0.16, 0.16, 1.4, 0, 5.31, 0));
+    for (let i = -4; i <= 4; i++) pecas.push(caixa(0.172, 0.11, 1.37, i * 0.18, 2.87, 0));
+    const roldana = new THREE.CylinderGeometry(0.19, 0.19, 0.12, 12).rotateZ(Math.PI / 2).translate(0, 5.17, 0);
+    const eixo = new THREE.CylinderGeometry(0.06, 0.06, 1.98, 8).rotateZ(Math.PI / 2).translate(0, 1.0, 0.73);
+    const sarilho = new THREE.CylinderGeometry(0.24, 0.24, 0.55, 12).rotateZ(Math.PI / 2).translate(0, 1.0, 0.73);
+    const corda = new THREE.CylinderGeometry(0.018, 0.018, 2.28, 4).translate(0, 4.0, 0.12);
+    const vises = [M4(new THREE.Vector3(-4.8, -6, -14.4)), M4(new THREE.Vector3(4.8, -6, 15.6), Math.PI)];
+    conjunto.add(instancia(junta([...pecas, roldana, sarilho], 1.35), madeira, vises, true));
+    conjunto.add(instancia(junta([eixo, corda], 1.25), ferro, vises));
+    return conjunto;
 }
 
 function criaMato(leve) {
@@ -233,24 +266,21 @@ function criaRuina(leve, escuro) {
         const l = [];
         for (let i = 0; i < N; i++) {
             if (!filtro(i)) continue;
-            const t = i / N * TAU;
-            const n = normalDe(s, t);
-            const corda = ponto(s, t - TAU / N / 2).distanceTo(ponto(s, t + TAU / N / 2));
-            l.push(M4(ponto(s, t, y), Math.atan2(n.x, n.z), corda / W * 1.004));
+            l.push(encaixaVao(s, i / N * TAU, y, W, TAU / N));
         }
         return l;
     };
     // anel externo em pé, com o segundo anel logo atrás
     for (const [y, h, o] of [[0, 11.6, 0], [11.6, 11.9, 1], [23.5, 11.6, 2]]) {
-        g.add(instancia(vao(h, W, o), pedra, vaos(FORA, y, resta), true));
-        g.add(instancia(vao(h, W, 0), pedra, vaos(47.6, y, resta), true));
+        g.add(instancia(vao(h, W, o, leve), pedra, vaos(FORA, y, resta), true));
+        g.add(instancia(vao(h, W, 0, leve), pedra, vaos(47.6, y, resta), true));
     }
     g.add(instancia(atico(13.4, W), pedra, vaos(FORA, 35.1, resta), true));
     g.add(instancia(caixa(1.05, 1.7, 0.1, 0, 0, 0.03), escuro, vaos(FORA, 39, i => resta(i) && i % 2 === 1)));
     // o que sobrou do lado de dentro: dois andares inteiros e pedaços do terceiro
-    g.add(instancia(vao(11.6, W, 0), pedra, vaos(42.2, 0, () => true), true));
-    g.add(instancia(vao(11.9, W, 0), pedra, vaos(42.2, 11.6, i => resta(i) || noise2(i * 0.23, 3, 0, 2) > 0.40), true));
-    g.add(instancia(vao(8.5, W, 0), tijolo, vaos(42.2, 23.5, i => resta(i) && noise2(i * 0.4, 8, 0, 2) > 0.42), true));
+    g.add(instancia(vao(11.6, W, 0, leve), pedra, vaos(42.2, 0, () => true), true));
+    g.add(instancia(vao(11.9, W, 0, leve), pedra, vaos(42.2, 11.6, i => resta(i) || noise2(i * 0.23, 3, 0, 2) > 0.40), true));
+    g.add(instancia(vao(8.5, W, 0, leve), tijolo, vaos(42.2, 23.5, i => resta(i) && noise2(i * 0.4, 8, 0, 2) > 0.42), true));
     // contrafortes de tijolo de 1807 e 1826
     const cunha = new THREE.Shape([[0, 0], [8.8, 0], [8.4, 11], [6.2, 11.6], [5.4, 23], [3.4, 23.8], [2.8, 34], [1.2, 35], [0.6, 46], [0, 46]].map(q => new THREE.Vector2(...q)));
     const geoC = new THREE.ExtrudeGeometry(cunha, { depth: 4.8, bevelEnabled: false }).translate(0, 0, -4.6);
@@ -262,13 +292,13 @@ function criaRuina(leve, escuro) {
         g.add(instancia(c, tijolo, [M4(ponto(FORA, t), Math.atan2(n.x, n.z))], true));
     }
     g.add(criaRelevo(leve, tijolo));
-    const hip = criaHipogeu(alvenaria([1.18, 0.90, 0.67]), pbrMaterial('dirt_floor', { color: 0xb09c80, repeat: 14 }));
-    g.add(hip.g);
+    const hip = criaHipogeu(alvenaria([1.18, 0.90, 0.67]), pbrMaterial('dirt_floor', { color: 0xb09c80 }));
+    g.add(hip.g, hip.plat);
     // marca no chão dos pilares que sumiram
     const cotos = [];
     for (let i = 0; i < N; i++) if (!resta(i)) { const t = (i + 0.5) / N * TAU; const n = normalDe(FORA, t); cotos.push(M4(ponto(FORA - 1, t, 0.12), Math.atan2(n.x, n.z), 2.3, 0.3, 2.3)); }
     g.add(instancia(new THREE.BoxGeometry(1, 1, 1), pedra, cotos));
-    return { g, plataforma: hip.plat };
+    return { g, plataforma: hip.plat, hipogeu: hip.g };
 }
 
 /** Blocos soltos do lado que caiu: a pedreira de Roma por quatro séculos. */
@@ -377,9 +407,9 @@ function criaFogo(chamaM, tempo) {
             void main() {
                 vec2 p = vU * 2.0 - 1.0;
                 float n = gfxFbm(p * 1.7 + vS * 40.0 + vec2(0.0, -uT * 0.12));
-                float a = smoothstep(1.0, 0.15, length(p) + (n - 0.5) * 1.1) * smoothstep(0.0, 0.10, vK) * (1.0 - smoothstep(0.45, 1.0, vK));
+                float a = (1.0 - smoothstep(0.15, 1.0, length(p) + (n - 0.5) * 1.1)) * smoothstep(0.0, 0.10, vK) * (1.0 - smoothstep(0.45, 1.0, vK));
                 vec3 c = mix(vec3(0.012, 0.010, 0.009), vec3(0.105, 0.098, 0.094), n * 0.7 + vK * 0.4);
-                c += vec3(1.0, 0.30, 0.06) * smoothstep(0.16, 0.0, vK) * n * 0.9;
+                c += vec3(1.0, 0.30, 0.06) * (1.0 - smoothstep(0.0, 0.16, vK)) * n * 0.9;
                 gl_FragColor = vec4(c, a * 0.86);
             }`
     });
@@ -395,7 +425,7 @@ function criaFogo(chamaM, tempo) {
 /** Tribuna de César em coordenadas do anfiteatro: [x, altura, z]. */
 export const TRIBUNA = [17.2, 2.9, 0];
 
-function criaForum(uni, tier) {
+function criaForum(uni, tier, sol) {
     const g = new THREE.Group();
     const madeira = pbrMaterial('weathered_brown_planks', { color: 0xc2a27c, side: THREE.DoubleSide });
     const laje = pbrMaterial('slate_floor_02', { color: 0xc9bda6 });
@@ -417,7 +447,7 @@ function criaForum(uni, tier) {
     P.push([s, 0]);
     const arq = new THREE.Mesh(varre(P, angulos(150, [Math.PI / 2 - 0.09, Math.PI / 2 + 0.09]), { uv: 1.7 }), madeira);
     arq.castShadow = arq.receiveShadow = true;
-    const gente = criaGente(filas.map(f => ({ ...f, classe: f.classe || 1 })), { value: new THREE.Vector3(0, 1, 0) }, uni, tier, p => p.x > 0 && Math.abs(p.z) < 6.6);
+    const gente = criaGente(filas, { direcao: sol.direcao, velario: { value: 0 } }, uni, tier, p => p.x > 0 && Math.abs(p.z) < 6.6);
     // tribuna de César
     const [tx, ty, tz] = TRIBUNA;
     const t = [caixa(5, ty, 7, tx + 1.4, ty / 2, tz)];
@@ -470,11 +500,15 @@ function criaForum(uni, tier) {
 /** Constrói as épocas aos poucos: `respira` devolve o controle ao navegador entre os blocos. */
 export async function criaEpocas(stage, tempo, arena, respira) {
     const leve = stage.tier === 'low';
-    const { uni, escuro, chamaM } = arena.materiais;
+    const { uni, escuro, chamaM, sol } = arena.materiais;
     const E = arena.extra;
     const guarda = (k, g) => { g.visible = false; E[k] = g; arena.grupo.add(g); };
-    const { g: ruina } = criaRuina(leve, escuro);
+    const { g: ruina, hipogeu, plataforma } = criaRuina(leve, escuro);
     guarda('ruina', ruina);
+    const corte = hipogeu.clone();
+    corte.add(criaGuinchos());
+    guarda('hipogeu', corte);
+    E.plataforma = plataforma;
     await respira();
     const mato = new THREE.Group();
     mato.add(criaMato(leve), criaEntulho());
@@ -490,5 +524,5 @@ export async function criaEpocas(stage, tempo, arena, respira) {
     guarda('obra', criaObra());
     guarda('fogo', criaFogo(chamaM, tempo));
     await respira();
-    guarda('forum', criaForum(uni, stage.tier));
+    guarda('forum', criaForum(uni, stage.tier, sol));
 }
