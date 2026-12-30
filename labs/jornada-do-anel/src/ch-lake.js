@@ -232,7 +232,7 @@ export function buildLake(ctx) {
     });
     addAmbient(world, {
         count: 34, life: 8, size: [2, 8], spread: new THREE.Vector3(20, 0.28, 18),
-        velocity: new THREE.Vector3(0.55, 0.02, 0.12), opacity: 0.11, color: 0x729ab0
+        velocity: new THREE.Vector3(0.55, 0.02, 0.12), opacity: 0.16, color: 0x729ab0, floor: FLOOR
     }, { y: 0.35 });
     world.goalItem = seals[0];
     world.play = (dt, p) => {
