@@ -4,7 +4,8 @@
  * SEGUIR   órbita em torno do peito: arrastar gira, roda ou pinça aproxima. Sem toque por 4 s,
  *          volta devagar para trás de Aulo.
  * CINEMA   planos de 8 a 11 s presos ao caminhante, com lente e profundidade de campo próprias.
- * Nos dois, a câmera nunca desce a menos de 28 cm do chão.
+ * VOO      curva por pontos-chave que termina fundida na câmera de seguir; qualquer toque pula.
+ * Nos dois primeiros, a câmera nunca desce a menos de 28 cm do chão.
  */
 import * as THREE from 'three';
 import { clamp, damp, lerp, smoothstep } from '../../shared/gfx/core.js';
@@ -21,16 +22,33 @@ const PLANOS = [
     { dur: 10, fov: 42, de: t => [lerp(4.8, 4.0, t), lerp(2.6, 1.7, t), lerp(3.8, -1.2, t)], para: () => [0, 1.15, 0.5] }
 ];
 
+/** Na arena os planos olham para cima: o público e o velário fazem parte do quadro. */
+const PLANOS_ARENA = [
+    { dur: 9, fov: 44, de: t => [lerp(1.6, 0.6, t), 0.55, lerp(4.4, 3.6, t)], para: () => [0, 1.9, 0] },
+    { dur: 10, fov: 52, de: t => [lerp(-2.6, 2.2, t), lerp(1.1, 2.2, t), lerp(-5.4, -6.4, t)], para: () => [0, 2.9, 6] },
+    { dur: 11, fov: 58, de: t => [lerp(9, 3, t), lerp(9, 5.2, t), lerp(-11, -10, t)], para: () => [0, 3.4, 5] },
+    { dur: 8, fov: 28, de: t => [lerp(1.9, 1.3, t), 1.6, lerp(2.3, 2.7, t)], para: () => [0, 1.62, 0] }
+];
+
+/** O que muda de um ato para o outro: chão, balanço do ângulo, inclinação de repouso, planos e limites. */
+const ESTRADA = { chao: (x, z) => Math.max(altura(x, z), Math.abs(x - eixo(z)) < 3 ? piso(x, z) : -99), balanco: z => Math.sin(z * 0.02) * 0.42, pitch: 0.10, planos: PLANOS, limita: () => {} };
+export const terrenoArena = arena => ({ chao: arena.chao, balanco: () => 0.28, pitch: -0.03, planos: PLANOS_ARENA, limita: arena.camera });
+
 export function criaCamera(stage, canvas) {
+    let terreno = ESTRADA;
+    let voo = null;
     const cam = stage.camera;
-    const s = { segue: 2.4, modo: 'seguir', yaw: 0.34, pitch: 0.10, dist: 4.3, distA: 4.3, parado: 9, plano: 0, t: 0, corte: true, fov: 42, reto: 0 };
+    const s = { segue: 2.4, modo: 'seguir', yaw: 0.34, pitch: 0.10, dist: 4.3, distA: 4.3, parado: 9, plano: 0, t: 0, corte: true, fov: 42, reto: 0, mao: 0 };
     const alvo = new THREE.Vector3();
     const pos = new THREE.Vector3();
     const foco = new THREE.Vector3();
+    const vp = new THREE.Vector3();
+    const va = new THREE.Vector3();
+    const olho = new THREE.Vector3();
     const dedos = new Map();
     let pinca = 0;
 
-    const mexe = () => { s.parado = 0; if (s.modo === 'cinema') api.define('seguir'); };
+    const mexe = () => { voo = null; s.parado = 0; if (s.modo === 'cinema') api.define('seguir'); };
     canvas.addEventListener('pointerdown', e => {
         dedos.set(e.pointerId, [e.clientX, e.clientY]);
         try { canvas.setPointerCapture(e.pointerId); } catch { /* toque já encerrado */ }
@@ -82,14 +100,23 @@ export function criaCamera(stage, canvas) {
             if (s.modo === 'cinema') api.define('seguir');
         },
         gira(dx, dy) { mexe(); s.yaw -= dx; s.pitch = clamp(s.pitch + dy, -0.28, 1.15); },
-        proximoPlano() { s.plano = (s.plano + 1) % PLANOS.length; s.t = 0; s.corte = true; },
+        /** Troca o ato; null volta à estrada. */
+        set terreno(t) { terreno = t || ESTRADA; s.plano = 0; s.t = 0; s.corte = true; },
+        get voando() { return Boolean(voo); },
+        pula() { voo = null; },
+        /** pontos: lista de { p, a, fov } com posição, alvo e lente. */
+        voa(pontos, dur) {
+            const curva = k => new THREE.CatmullRomCurve3(pontos.map(q => new THREE.Vector3().fromArray(q[k])), false, 'centripetal');
+            voo = { pos: curva('p'), alvo: curva('a'), fov: pontos.map(q => q.fov), dur, t: 0 };
+        },
+        proximoPlano() { s.plano = (s.plano + 1) % terreno.planos.length; s.t = 0; s.corte = true; },
         atualiza(dt, aulo, vel) {
             const p = aulo.position;
             const estreito = cam.aspect < 0.8;
             let fov;
             let dofF = 0;
             if (s.modo === 'cinema') {
-                const plano = PLANOS[s.plano];
+                const plano = terreno.planos[s.plano];
                 s.t += dt;
                 const t = clamp(s.t / plano.dur);
                 const r = aulo.rotation.y;
@@ -108,8 +135,9 @@ export function criaCamera(stage, canvas) {
             } else {
                 s.parado += dt;
                 if (s.parado > 4 && vel > 0.3) {
-                    s.yaw = damp(s.yaw, Math.sin(p.z * 0.02) * 0.42, 0.5, dt);
-                    s.pitch = damp(s.pitch, 0.10, 0.5, dt);
+                    // com a mão nas plantas a câmera passa para o outro lado e mostra o gesto
+                    s.yaw = damp(s.yaw, s.mao ? s.mao * 0.62 : terreno.balanco(p.z), s.mao ? 1.1 : 0.5, dt);
+                    s.pitch = damp(s.pitch, s.mao ? 0.15 : terreno.pitch, 0.5, dt);
                 }
                 s.reto = damp(s.reto, Math.atan2(Math.sin(aulo.rotation.y - s.reto), Math.cos(aulo.rotation.y - s.reto)) + s.reto, s.segue, dt);
                 s.distA = damp(s.distA, s.dist, 7, dt);
@@ -126,8 +154,24 @@ export function criaCamera(stage, canvas) {
                 pos.set(alvo.x + Math.sin(a) * Math.cos(s.pitch) * d, alvo.y + Math.sin(s.pitch) * d + 0.12, alvo.z + Math.cos(a) * Math.cos(s.pitch) * d);
                 fov = lerp(42, 34, perto) * (estreito ? 1.2 : 1);
             }
-            const chao = Math.max(altura(pos.x, pos.z), Math.abs(pos.x - eixo(pos.z)) < 3 ? piso(pos.x, pos.z) : -99) + 0.28;
-            pos.y = Math.max(pos.y, chao);
+            terreno.limita(pos, p);
+            pos.y = Math.max(pos.y, terreno.chao(pos.x, pos.z) + 0.28);
+            if (voo) {
+                voo.t = Math.min(1, voo.t + dt / voo.dur);
+                const e = smoothstep(0, 1, voo.t);
+                const trecho = e * (voo.fov.length - 1);
+                const i = Math.min(voo.fov.length - 2, Math.floor(trecho));
+                const k = smoothstep(0.72, 1, e);
+                olho.copy(pos).lerp(voo.pos.getPoint(e, vp), 1 - k);
+                va.copy(alvo).lerp(voo.alvo.getPoint(e, foco), 1 - k);
+                cam.fov = s.fov = lerp(lerp(voo.fov[i], voo.fov[i + 1], trecho - i), fov, k);
+                cam.position.copy(olho);
+                cam.lookAt(va);
+                cam.updateProjectionMatrix();
+                stage.pipeline.params.dofRange = 0;
+                if (voo.t >= 1) voo = null;
+                return;
+            }
             cam.position.copy(pos);
             cam.lookAt(alvo);
             s.fov = s.corte ? fov : damp(s.fov, fov, s.modo === 'cinema' && s.t < 0.1 ? 60 : 5, dt);
@@ -148,7 +192,9 @@ export function criaCamera(stage, canvas) {
             cam.updateProjectionMatrix();
             cam.lookAt(alvo);
         },
-        reto(z) { s.reto = rumo(z); }
+        reto(z) { s.reto = rumo(z); },
+        /** Põe a câmera atrás de quem olha para r, sem transição. */
+        alinha(r) { Object.assign(s, { reto: r, yaw: 0.28, pitch: terreno.pitch, parado: 9, corte: true, t: 0 }); alvo.set(1e6, 0, 0); }
     };
     return api;
 }

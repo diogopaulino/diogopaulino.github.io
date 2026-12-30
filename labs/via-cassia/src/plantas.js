@@ -5,6 +5,8 @@
  * trechos de 12 m. A densidade cai com a distância lateral d e o tamanho compensa:
  *   passo da malha: 0,30 m (d < 7) · 0,46 m (d < 17) · 0,95 m (d < 44), ajustado pelo tier.
  * VENTO — uma frente de rajada corre o campo: curvatura ∝ (0,12 + 0,55·rajada)·y².
+ * MÃO — a palma em uMao empurra as pontas para a frente (uPasso). Atrás dela, a x metros,
+ *   a haste volta oscilando: e^(−1,9·x)·cos(7,5·x).
  * CONTRALUZ — folha fina deixa passar luz: soma albedo·sol·(−V·L)³, já com a sombra aplicada.
  * ÁRVORES — cipreste, oliveira, pinheiro-manso: tronco em tubos e copa de ramos do atlas,
  * com normais esféricas. Dois níveis de detalhe trocados pela distância à câmera.
@@ -37,6 +39,8 @@ function materialPlanta(uni, cobre) {
             ${GLSL_NOISE}
             ${VENTO}
             uniform vec3 uAulo;
+            uniform vec4 uMao;
+            uniform vec2 uPasso;
             varying float vAlto;
             varying vec3 vLado;
             varying vec3 vTom;
@@ -68,13 +72,21 @@ function materialPlanta(uni, cobre) {
                     float emp = (1.0 - smoothstep(0.25, 0.95, df)) * y;
                     transformed.xz += foge / max(df, 0.05) * emp * 0.42;
                     transformed.y -= emp * 0.22 * iDat.y;
+                    // a mão deita as pontas para a frente; atrás dela as hastes voltam balançando
+                    vec2 dm = iPos.xz - uMao.xz;
+                    float atras = -dot(dm, uPasso);
+                    float largo = length(dm + uPasso * clamp(atras, 0.0, 2.2));
+                    float toque = uMao.w * (1.0 - smoothstep(0.10, 0.46, largo)) * y * y;
+                    float volta = exp(-max(atras, 0.0) * 1.9) * cos(max(atras, 0.0) * 7.5) * smoothstep(-0.34, 0.02, atras);
+                    transformed.xz += (uPasso * 0.30 + dm / max(length(dm), 0.08) * 0.07) * toque * volta;
+                    transformed.y -= abs(volta) * toque * 0.10;
                     vAlto = y;
-                    vSat = tipo < 1.5 ? 0.60 : tipo < 2.5 ? 0.52 : tipo > 6.5 ? 0.86 : 0.95;
+                    vSat = tipo < 1.5 ? 0.64 : tipo < 2.5 ? 0.66 : tipo > 6.5 ? 0.86 : 0.95;
                     float r1 = gfxHash(iPos.xz * 7.13), r2 = gfxHash(iPos.zx * 3.77);
                     float mancha = gfxNoise(iPos.xz * 0.085);
                     vTom = vec3(0.80 + 0.40 * r1);
-                    if (tipo < 1.5) vTom *= mix(vec3(1.0, 1.02, 0.86), vec3(0.90, 0.95, 0.70), mancha) * (0.88 + 0.30 * g);
-                    else if (tipo < 2.5) vTom *= 1.25 * mix(vec3(0.98, 0.96, 0.84), vec3(0.62, 0.92, 0.50), clamp(iDat.w > 0.5 ? iDat.w * 2.0 - 1.0 : iDat.w * 2.0, 0.0, 1.0));`);
+                    if (tipo < 1.5) vTom *= mix(vec3(1.10, 1.12, 0.74), vec3(0.92, 1.02, 0.58), mancha) * (0.84 + 0.30 * g);
+                    else if (tipo < 2.5) vTom *= mix(vec3(0.92, 0.88, 0.62), vec3(0.56, 0.80, 0.36), clamp(iDat.w > 0.5 ? iDat.w * 2.0 - 1.0 : iDat.w * 2.0, 0.0, 1.0));`);
         } else {
             shader.vertexShader = shader.vertexShader
                 .replace('#include <begin_vertex>', `
@@ -114,7 +126,7 @@ function materialPlanta(uni, cobre) {
             .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
                 #if NUM_DIR_LIGHTS > 0
                     float contra = pow(max(dot(-geometryViewDir, directLight.direction), 0.0), 3.0);
-                    reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(1.0, 0.92, 0.62) * (contra * ${cobre ? '0.52 * vAlto' : '0.42'} + 0.05);
+                    reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(1.0, 0.80, 0.42) * (contra * ${cobre ? '0.44 * vAlto' : '0.42'} + 0.05);
                 #endif`);
     };
     m.customProgramCacheKey = () => `cassia-planta-${cobre}`;
@@ -254,6 +266,37 @@ export function criaCobertura(stage, uni) {
                 if (t.longe) t.longe.visible = d < a * 1.25;
             }
         }
+    };
+}
+
+/** Plantas maduras da colheita: os mesmos tufos da lavoura, um a um. */
+export function criaColheita(stage, uni, lista) {
+    const base = cartao(true, 3);
+    const g = new THREE.InstancedBufferGeometry();
+    g.index = base.index;
+    for (const nome of ['position', 'normal', 'uv']) g.setAttribute(nome, base.attributes[nome]);
+    const tipos = { espiga: [TIPO.trigo1, 1.16], papoula: [TIPO.papoula, 1.14], giesta: [TIPO.giesta, 1.12], oliveira: [TIPO.oliveira, 1.28] };
+    const pos = new Float32Array(lista.length * 4);
+    const dat = new Float32Array(lista.length * 4);
+    lista.forEach((c, i) => {
+        const [t, e] = tipos[c.tipo];
+        const [w, h] = MEDIDA[t];
+        pos.set([c.x, c.y - 0.03, c.z, i * 1.7], i * 4);
+        dat.set([w * e, h * e, t, (i * 0.37) % 1], i * 4);
+    });
+    const cheio = dat.slice();
+    const atr = new THREE.InstancedBufferAttribute(dat, 4);
+    g.setAttribute('iPos', new THREE.InstancedBufferAttribute(pos, 4));
+    g.setAttribute('iDat', atr);
+    g.instanceCount = lista.length;
+    const malha = new THREE.Mesh(g, materialPlanta(uni, true));
+    malha.frustumCulled = false;
+    malha.receiveShadow = true;
+    stage.scene.add(malha);
+    return {
+        malha,
+        corta(i) { dat[i * 4] = cheio[i * 4] * 0.6; dat[i * 4 + 1] = cheio[i * 4 + 1] * 0.42; atr.needsUpdate = true; },
+        repoe() { dat.set(cheio); atr.needsUpdate = true; }
     };
 }
 
@@ -492,14 +535,13 @@ function pomar() {
     return L;
 }
 
-export function criaArvores(stage, uni) {
+export function criaArvores(stage, uni, L = pomar()) {
     const folha = materialPlanta(uni, false);
     const casca = { cipreste: 'bark_brown_02', oliveira: 'bark_brown_02', pinheiro: 'pine_bark' };
     const tomCasca = { cipreste: 0xb8a68f, oliveira: 0xb9b3a4, pinheiro: 0xc9a688 };
     const faz = { cipreste, oliveira, pinheiro };
     const quantas = { cipreste: 46, oliveira: 34, pinheiro: 9 };
     const limite = { cipreste: 62, oliveira: 34, pinheiro: 80 };
-    const L = pomar();
     const grupo = new THREE.Group();
     stage.scene.add(grupo);
     const M = new THREE.Matrix4();
