@@ -12,8 +12,8 @@
 import * as THREE from 'three';
 import { applyWorldUV, clamp, GLSL_NOISE, lerp, noise2, seeded, smoothstep, TAU } from '../../shared/gfx/core.js';
 import { pbrMaterial } from '../../shared/gfx/assets.js';
-import { angulos, arco, atico, AX, AZ, caixa, criaCasas, criaGente, encaixaVao, FORA, instancia, junta, M4, normalDe, ponto, tom, travertino, vao, varre } from './arena.js';
-import { atlasPlantas } from './texturas.js';
+import { angulos, arco, atico, AX, AZ, caixa, criaCasas, criaGente, criaMetaSudans, encaixaVao, FORA, instancia, junta, M4, normalDe, ponto, tom, travertino, vao, varre } from './arena.js';
+import { atlasPlantas, conjunto, repeteTextura } from './texturas.js';
 
 const N = 80;
 const W = 6.8;
@@ -62,7 +62,21 @@ function alvenaria(cor, chave = 'tijolo') {
                 float cal = smoothstep(0.63, 0.77, gfxFbm(vec2(at * 0.23, vW.y * 0.41) + 9.0));
                 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.39, 0.34, 0.27), cal * (0.53 - 0.25 * cima));
                 float limo = 0.40 * smoothstep(0.56, 0.76, g) * cima;
-                diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.091, 0.103, 0.065), limo);`);
+                diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.091, 0.103, 0.065), limo);
+                float perto = 1.0 - smoothstep(20.0, 110.0, length(vViewPosition));
+                float facePedra = dot(muro, vec3(0.36, 0.52, 0.12));
+                float nivel = (1.0 - cima) * facePedra * 0.037 + cima * (0.016 * graos + 0.008 * g);
+                float patina = smoothstep(0.45, 0.87, f) * (0.68 + 0.32 * graos);
+                diffuseColor.rgb *= mix(1.0, 0.71, patina * perto);
+                float relevo = nivel * perto;`)
+            .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+                vec3 dxMuro = dFdx(-vViewPosition);
+                vec3 dyMuro = dFdy(-vViewPosition);
+                vec3 rxMuro = cross(dyMuro, nonPerturbedNormal);
+                vec3 ryMuro = cross(nonPerturbedNormal, dxMuro);
+                float detMuro = dot(dxMuro, rxMuro);
+                vec3 gradMuro = dFdx(relevo) * rxMuro + dFdy(relevo) * ryMuro;
+                normal = normalize(normal - sign(detMuro) * gradMuro / max(abs(detMuro), 0.000001));`);
     };
     m.customProgramCacheKey = () => `cassia-${chave}`;
     return m;
@@ -141,19 +155,43 @@ function criaRelevo(leve, mat) {
     return o;
 }
 
-/** Corredores do subsolo: muros retos no eixo maior e anéis que seguem a elipse. */
-function criaHipogeu(mat, piso) {
+/** O eixo longitudinal, as passagens laterais e as salas nas duas pontas. */
+function criaHipogeu(mat, piso, arqueologico = true) {
     const g = new THREE.Group();
     const rnd = seeded(90);
     const pecas = [];
-    const poe = (x, z, w, d, h, ry) => pecas.push(caixa(w, h, d, 0, h / 2, 0).rotateY(ry).translate(x, -6, z));
-    for (const x of [-10.4, -7.0, -2.4, 2.4, 7.0, 10.4]) {
-        const lim = (AZ - 3) * Math.sqrt(Math.max(0, 1 - (x / (AX - 2.5)) ** 2)) - 1;
-        for (let z = -lim; z < lim; z += 3.1) {
-            if (rnd() < 0.07) continue;
-            const h = 5.1 - 2.3 * smoothstep(0.40, 0.81, noise2(x * 0.7 + 3, z * 0.16, 0, 2)) - rnd() * 0.25;
-            poe(x, z + 0.72, 0.9, 1.52, h, 0);
-            poe(x, z + 2.32, 0.9, 1.66, rnd() < 0.82 ? h - rnd() * 0.24 : h * 0.56, 0);
+    const poe = (x, z, w, d, h, ry = 0) => {
+        const g = caixa(w, h, d, 0, h / 2, 0);
+        if (arqueologico) {
+            const p = g.attributes.position;
+            const desgaste = Array.from({ length: 4 }, () => rnd.range(0, 0.32));
+            for (let k = 0; k < p.count; k++) if (p.getY(k) > 0.1) {
+                const canto = Number(p.getX(k) > 0) + 2 * Number(p.getZ(k) > 0);
+                p.setY(k, h - desgaste[canto]);
+            }
+            g.computeVertexNormals();
+        }
+        pecas.push(g.rotateY(ry).translate(x, -6, z));
+    };
+    for (const sign of [-1, 1]) for (const [i, distancia] of [3.28, 5.58, 7.98, 10.41, 12.99, 15.53, 18.08, 20.53].entries()) {
+        const x = distancia * sign;
+        const lim = Math.min(34.0, (AZ - 1.5) * Math.sqrt(Math.max(0, 1 - (x / (AX - 0.8)) ** 2)) - 0.5);
+        for (let z = -lim; z < lim - 0.15;) {
+            const tamanho = Math.min(2.55, lim - z);
+            const centro = z + tamanho * 0.5;
+            z += tamanho;
+            if (i > 0 && Math.abs(centro - Math.sin(i * 2.7) * 2.0) < 1.4) continue;
+            if (arqueologico && rnd() < (i < 2 ? 0.045 : 0.12)) continue;
+            const variacao = noise2(x * 0.7 + 3, centro * 0.16, 0, 2);
+            const h = arqueologico ? 5.12 - 2.87 * smoothstep(0.28, 0.78, variacao) - rnd() * 0.36 : 4.91 + (i % 2) * 0.12;
+            const desvio = i > 3 ? sign * smoothstep(9, lim, Math.abs(centro)) * (i - 3) * 0.22 : 0;
+            poe(x - desvio, centro, i === 0 ? 1.06 : 0.72, tamanho + 0.027, h);
+        }
+    }
+    for (const l of [-1, 1]) {
+        for (const x of [-5.2, 5.2]) {
+            poe(x, l * 35.5, 0.9, 5.3, arqueologico ? 2.7 : 4.98);
+            poe(x * 0.82, l * 37.2, 0.8, 3.2, arqueologico ? 2.8 : 4.74, -Math.sign(x) * l * 0.52);
         }
     }
     const parede = new THREE.Shape([[-2.38, 0], [-0.78, 0], [-0.78, 1.48]].map(p => new THREE.Vector2(...p)));
@@ -163,16 +201,33 @@ function criaHipogeu(mat, piso) {
     for (const [x, z] of [[-8.7, -21.6], [8.7, 18.1], [-4.7, -9.2], [-4.7, 27.1], [4.7, -28.7], [4.7, 11.6]]) {
         pecas.push(arcoBaixo.clone().translate(x, -6, z));
     }
-    for (const s of [-1.7, -4.4, -6.9]) {
-        const n = 92;
-        for (let i = 0; i < n; i++) {
-            const t = i / n * TAU;
-            const p = ponto(s, t);
-            if (Math.abs(p.x) < 12 && s < -5 && Math.abs(p.z) < 30 || i % 6 === 3) continue;
-            const h = 5.8 - 2.2 * smoothstep(0.5, 0.8, noise2(i * 0.31, s, 0, 2)) - rnd() * 0.3;
-            const q = normalDe(s, t);
-            poe(p.x, p.z, arco(s, t) * TAU / n * 1.03, 0.85, h, Math.atan2(q.x, q.z));
-        }
+    const rebordo = (r, curvatura = 1) => {
+        const q = new THREE.Shape();
+        q.absarc(0, 0, r + 0.29, Math.PI, 0, true);
+        q.absarc(0, 0, r, 0, Math.PI, false);
+        return new THREE.ExtrudeGeometry(q, { depth: 0.55, bevelEnabled: false, curveSegments: 9 }).scale(1, curvatura, 1);
+    };
+    const nervura = rebordo(0.94);
+    // As nervuras de tijolo interrompem a repetição das paredes e deixam os longos vãos visíveis.
+    const vaos = arqueologico
+        ? [[-6.79, -17], [9.20, 8], [11.7, 14], [11.7, 16.6], [11.7, 19.2], [-14.2, -13]]
+        : [[-4.41, -28], [-4.41, -21], [-4.41, -6], [-6.79, 14], [4.41, 16], [4.41, 26], [6.79, -18],
+            [6.79, -10], [9.20, 8], [11.7, 11.4], [11.7, 14], [11.7, 16.6], [11.7, 19.2], [-14.2, -13], [-14.2, -10.4]];
+    for (const [x, z] of vaos) pecas.push(nervura.clone().translate(x, arqueologico ? -3.48 : -2.64, z - 0.27));
+    if (!arqueologico) {
+        const grande = rebordo(2.87, 0.53);
+        pecas.push(grande.clone().translate(0, -3.25, -31.4), grande.clone().translate(0, -3.25, 31.4));
+        for (const s of [-1, 1]) for (const z of [-31.4, 31.67]) poe(s * 2.95, z, 0.54, 0.75, 2.76);
+    }
+    const n = 92;
+    for (let i = 0; i < n; i++) {
+        const s = -1.1;
+        const t = i / n * TAU;
+        const p = ponto(s, t);
+        if (Math.abs(p.x) < 3.3 || i % 11 === 3) continue;
+        const h = arqueologico ? 5.48 - 2.2 * smoothstep(0.35, 0.83, noise2(i * 0.31, s, 0, 2)) - rnd() * 0.25 : 5.3;
+        const q = normalDe(s, t);
+        poe(p.x, p.z, arco(s, t) * TAU / n * 1.03, 0.68, h, Math.atan2(q.x, q.z));
     }
     const muros = new THREE.Mesh(junta(pecas, 3), mat);
     muros.castShadow = muros.receiveShadow = true;
@@ -183,6 +238,7 @@ function criaHipogeu(mat, piso) {
     const contencao = new THREE.Mesh(varre([[0, -6], [0, 0]], angulos(100), { sombra: false, uv: 3 }), mat);
     contencao.receiveShadow = true;
     g.add(muros, fundo, contencao);
+    if (!arqueologico) return { g };
     // plataforma moderna numa das pontas
     const f = new THREE.Shape();
     const K = 40;
@@ -192,9 +248,15 @@ function criaHipogeu(mat, piso) {
     f.closePath();
     const tabuado = new THREE.ExtrudeGeometry(f, { depth: 0.45, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, -0.42, 0);
     applyWorldUV(tabuado, 2.2);
-    const plat = new THREE.Mesh(tabuado, pbrMaterial('sand_01', { color: 0xd9bf9c }));
+    const plat = new THREE.Mesh(tabuado, pbrMaterial('weathered_brown_planks', { color: 0xc0aa8d }));
     plat.castShadow = plat.receiveShadow = true;
-    return { g, plat };
+    const plataforma = new THREE.Group();
+    const vao = Math.sin(lim) * (AX - 0.2);
+    const grade = [caixa(vao * 2, 0.044, 0.05, 0, 1.01, z0), caixa(vao * 2, 0.034, 0.038, 0, 0.52, z0)];
+    for (let x = -vao; x <= vao; x += vao / 6) grade.push(caixa(0.04, 1.02, 0.04, x, 0.51, z0));
+    const corrimao = new THREE.Mesh(junta(grade, 2), new THREE.MeshStandardMaterial({ color: 0x484039, metalness: 0.66, roughness: 0.62 }));
+    plataforma.add(plat, corrimao);
+    return { g, plat: plataforma };
 }
 
 /** Maquete de um alçapão e do guincho de corda para a cena em corte. */
@@ -262,9 +324,55 @@ function criaMato(leve) {
     return g;
 }
 
+function pedraAntiga() {
+    const mapas = conjunto('travertine_009');
+    const arm = repeteTextura(mapas.arm, 2.25);
+    return travertino(new THREE.MeshStandardMaterial({
+        map: repeteTextura(mapas.map, 2.25), normalMap: repeteTextura(mapas.normalMap, 2.25),
+        roughnessMap: arm, aoMap: arm, roughness: 0.99, aoMapIntensity: 0.72, normalScale: new THREE.Vector2(0.88, 0.88),
+        color: 0xbcb1a1
+    }), 1, true);
+}
+
+function galeriasDaCavea(tijolo, reforcos) {
+    const g = new THREE.Group();
+    const geo = new THREE.Shape();
+    const w = 4.4;
+    const r = 1.38;
+    const ym = 1.54;
+    const h = 3.42;
+    geo.moveTo(-w / 2, 0);
+    geo.lineTo(-r, 0);
+    geo.lineTo(-r, ym);
+    geo.absarc(0, ym, r, Math.PI, 0, true);
+    for (const [x, y] of [[r, 0], [w / 2, 0], [w / 2, h], [-w / 2, h]]) geo.lineTo(x, y);
+    geo.closePath();
+    const aberturas = junta([new THREE.ExtrudeGeometry(geo, { depth: 1.1, bevelEnabled: false, curveSegments: 8 }).translate(0, 0, -0.88),
+        caixa(w, 0.16, 1.3, 0, h + 0.01, -0.33)], 2.2);
+    const topo = junta([caixa(4.04, 0.04, 0.04, 0, h + 0.92, -0.46), caixa(4.04, 0.037, 0.037, 0, h + 0.48, -0.46),
+        ...[-1.82, 0, 1.82].map(x => caixa(0.045, 0.93, 0.045, x, h + 0.46, -0.46))], 1.4);
+    const ferro = new THREE.MeshStandardMaterial({ color: 0x48413a, metalness: 0.46, roughness: 0.68 });
+    const l = [];
+    const protecoes = [];
+    for (const [s, y] of [[12.86, 7.15], [31.86, 20.72]]) for (let i = 0; i < N; i++) {
+        const t = i / N * TAU;
+        const alto = s > 20;
+        if (alto && lado(t) < 0.60 || noise2(i * 0.17 + 31, s, 0, 2) < (alto ? 0.45 : 0.32)) continue;
+        const n = normalDe(s, t);
+        const sx = arco(s, t) * TAU / N / w * 0.96;
+        const m = M4(ponto(s, t, y), Math.atan2(-n.x, -n.z), sx);
+        l.push(m);
+        if (alto) protecoes.push(m);
+    }
+    g.add(instancia(aberturas, tijolo, l, true));
+    reforcos.add(instancia(topo, ferro, protecoes));
+    return g;
+}
+
 function criaRuina(leve, escuro) {
     const g = new THREE.Group();
-    const pedra = travertino(tom(pbrMaterial('plastered_wall_04', { normalScale: 0.64 }), 1.78, 1.57, 1.36), 1);
+    const reforcos = new THREE.Group();
+    const pedra = pedraAntiga();
     const tijolo = alvenaria([1.29, 1.01, 0.81]);
     const vaos = (s, y, filtro) => {
         const l = [];
@@ -295,16 +403,14 @@ function criaRuina(leve, escuro) {
         const n = normalDe(FORA, t);
         const c = geoC.clone();
         if (s < 0) { c.scale(-1, 1, 1); const ix = c.attributes.position; for (let k = 0; k < ix.count; k += 3) for (const a of ['position', 'normal', 'uv']) { const at = c.attributes[a]; const q = at.itemSize; for (let e = 0; e < q; e++) { const v = at.array[(k + 1) * q + e]; at.array[(k + 1) * q + e] = at.array[(k + 2) * q + e]; at.array[(k + 2) * q + e] = v; } } c.computeVertexNormals(); }
-        g.add(instancia(c, tijolo, [M4(ponto(FORA, t), Math.atan2(n.x, n.z))], true));
+        reforcos.add(instancia(c, tijolo, [M4(ponto(FORA, t), Math.atan2(n.x, n.z))], true));
     }
-    g.add(criaRelevo(leve, tijolo));
-    const hip = criaHipogeu(alvenaria([1.18, 0.90, 0.67]), pbrMaterial('dirt_floor', { color: 0xb09c80 }));
-    g.add(hip.g, hip.plat);
+    g.add(criaRelevo(leve, tijolo), galeriasDaCavea(tijolo, reforcos));
     // marca no chão dos pilares que sumiram
     const cotos = [];
     for (let i = 0; i < N; i++) if (!resta(i)) { const t = (i + 0.5) / N * TAU; const n = normalDe(FORA, t); cotos.push(M4(ponto(FORA - 1, t, 0.12), Math.atan2(n.x, n.z), 2.3, 0.3, 2.3)); }
     g.add(instancia(new THREE.BoxGeometry(1, 1, 1), pedra, cotos));
-    return { g, plataforma: hip.plat, hipogeu: hip.g };
+    return { g, reforcos };
 }
 
 /** Blocos soltos do lado que caiu: a pedreira de Roma por quatro séculos. */
@@ -316,10 +422,35 @@ function criaEntulho() {
         if (lado(t) > 0.35 + rnd() * 0.3) continue;
         const s = 43 + rnd() ** 1.6 * 24;
         const e = rnd.range(0.7, 2.3);
-        const alto = Math.max(0, 5 - (s - 43) * 0.55) * rnd();
-        l.push(new THREE.Matrix4().compose(ponto(s, t, alto + e * 0.25), new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd() * 0.8, rnd() * TAU, rnd() * 0.7)), new THREE.Vector3(e * 1.5, e, e)));
+        l.push(new THREE.Matrix4().compose(ponto(s, t, e * 0.17), new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd() * 0.8, rnd() * TAU, rnd() * 0.7)), new THREE.Vector3(e * 1.5, e, e)));
     }
-    return instancia(new THREE.BoxGeometry(1, 1, 1), travertino(tom(pbrMaterial('plastered_wall_04'), 1.7, 1.42, 1.05), 1), l, true);
+    const lasca = new THREE.DodecahedronGeometry(0.78);
+    const p = lasca.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+        const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+        p.setXYZ(i, x * (0.8 + 0.43 * noise2(y * 64, z * 93)), y * (0.74 + 0.31 * noise2(x * 85, z * 71)), z * (0.8 + 0.35 * noise2(x * 81, y * 93)));
+    }
+    lasca.computeVertexNormals();
+    return instancia(lasca, pedraAntiga(), l, true);
+}
+
+/** O nível medieval recobre o subsolo. As escavações que o expuseram são posteriores. */
+function criaAterro() {
+    const g = new THREE.Group();
+    const sedimento = new THREE.CircleGeometry(1, 96).rotateX(-Math.PI / 2).scale(AX + 0.05, 1, AZ + 0.05).translate(0, -0.54, 0);
+    applyWorldUV(sedimento, 2.8);
+    const chao = new THREE.Mesh(sedimento, pbrMaterial('dirt_floor', { color: 0x9b8c67, normalScale: 0.88 }));
+    chao.receiveShadow = true;
+    const rnd = seeded(1349);
+    const resto = [];
+    for (let i = 0; i < 145; i++) {
+        const t = rnd() * TAU;
+        const s = -rnd.range(0.85, 8.2);
+        const e = rnd.range(0.12, 1.03);
+        resto.push(M4(ponto(s, t, -0.52 + e * 0.25), rnd() * TAU, e * 1.18, e * 0.76, e * 0.9, rnd.range(-0.4, 0.4)));
+    }
+    g.add(chao, instancia(new THREE.DodecahedronGeometry(0.68), pedraAntiga(), resto, true));
+    return g;
 }
 
 function arcoTriunfal() {
@@ -454,6 +585,7 @@ function criaForum(uni, tier, sol) {
     const arq = new THREE.Mesh(varre(P, angulos(150, [Math.PI / 2 - 0.09, Math.PI / 2 + 0.09]), { uv: 1.7 }), madeira);
     arq.castShadow = arq.receiveShadow = true;
     const gente = criaGente(filas, { direcao: sol.direcao, velario: { value: 0 } }, uni, tier, p => p.x > 0 && Math.abs(p.z) < 6.6);
+    g.userData.nivelPublico = gente.nivel;
     // tribuna de César
     const [tx, ty, tz] = TRIBUNA;
     const t = [caixa(5, ty, 7, tx + 1.4, ty / 2, tz)];
@@ -509,23 +641,28 @@ export async function criaEpocas(stage, tempo, arena, respira) {
     const { uni, escuro, chamaM, sol } = arena.materiais;
     const E = arena.extra;
     const guarda = (k, g) => { g.visible = false; E[k] = g; arena.grupo.add(g); };
-    const { g: ruina, hipogeu, plataforma } = criaRuina(leve, escuro);
+    const { g: ruina, reforcos } = criaRuina(leve, escuro);
     guarda('ruina', ruina);
-    const corte = hipogeu.clone();
-    corte.add(criaGuinchos());
-    guarda('hipogeu', corte);
-    E.plataforma = plataforma;
+    const hipPiso = pbrMaterial('dirt_floor', { color: 0xb09c80 });
+    const hipMuro = alvenaria([1.18, 0.90, 0.67]);
+    const presente = criaHipogeu(hipMuro, hipPiso);
+    const corte = criaHipogeu(alvenaria([1.33, 1.01, 0.78]), hipPiso, false);
+    corte.g.add(criaGuinchos());
+    guarda('hipogeu', corte.g);
     await respira();
     const mato = new THREE.Group();
-    mato.add(criaMato(leve), criaEntulho());
+    mato.add(criaMato(leve), criaEntulho(), criaAterro(), criaMetaSudans(tempo, 'ruina', pedraAntiga()),
+        criaCasas({ semente: 1349, quantos: leve ? 122 : 340, de: 151, ate: 465, medieval: true }));
     guarda('mato', mato);
     await respira();
     const moderna = new THREE.Group();
     const arcoC = arcoTriunfal();
     arcoC.position.set(-52, 0, 146);
     arcoC.rotation.y = -0.35;
-    moderna.add(criaCasas({ semente: 2026, quantos: leve ? 420 : 1500, moderna: true, de: 185, ate: 980 }), arcoC);
+    moderna.add(criaCasas({ semente: 2026, quantos: leve ? 420 : 1500, moderna: true, de: 185, ate: 980 }),
+        presente.g, presente.plat, reforcos, criaMetaSudans(tempo, 'fundacao', pedraAntiga()));
     guarda('moderna', moderna);
+    guarda('arcoC', arcoC);
     await respira();
     guarda('obra', criaObra());
     guarda('fogo', criaFogo(chamaM, tempo));

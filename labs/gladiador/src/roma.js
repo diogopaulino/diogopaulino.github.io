@@ -25,9 +25,9 @@ export const EPOCAS = [
         camera: { alvo: [0, 14, 0], raio: 205, alto: 0.30, giro: 0.95, fov: 40, anda: 0.02 }
     },
     {
-        ano: '80', nome: 'Tito inaugura', epoca: 'auge', cena: 'par1', hora: 14.2, sombra: 150,
+        ano: '80', nome: 'Tito inaugura', epoca: 'inauguracao', cena: 'par1', hora: 14.2, sombra: 150,
         texto: 'Tito inaugura o Anfiteatro Flávio com jogos, caçadas e combates. O público entra pelos arcos numerados e segue para os lugares reservados à sua posição social. Os senadores sentam perto da areia.',
-        nota: 'O velário sombreava as arquibancadas. Aulo Vétio, personagem fictício, se despede no ano da inauguração. A fachada reconstituída inclui o ático concluído sob Domiciano.',
+        nota: 'Aulo Vétio é fictício. A reconstrução apresenta um coroamento provisório e um velário ilustrativo. O contorno preciso do ático em 80 é incerto. Domiciano prosseguiu as obras e refez em alvenaria as estruturas subterrâneas, originalmente de madeira.',
         camera: { alvo: [0, 13, 0], raio: 222, alto: 0.46, giro: -0.75, fov: 40, anda: 0.03 }
     },
     {
@@ -39,7 +39,7 @@ export const EPOCAS = [
     {
         ano: '81–96', nome: 'Debaixo da areia', epoca: 'hipogeu', hora: 11.8, sombra: 75,
         texto: 'No reinado de Domiciano, os bastidores de madeira deram lugar a um subsolo de alvenaria. Ali, trabalhadores preparavam os espetáculos. Guinchos e roldanas moviam plataformas até os alçapões da arena.',
-        nota: 'A vista em corte remove o piso para revelar os corredores. O traçado se inspira no que restou das sucessivas reformas do hipogeu.',
+        nota: 'A vista em corte revela o eixo central e as passagens laterais. O traçado simplifica o que restou de várias reformas. O equipamento de madeira ilustra um princípio de funcionamento.',
         camera: { alvo: [0, -2.5, 0], raio: 55, alto: 0.85, giro: 0.65, fov: 49, anda: 0.025, limites: [27, 120, 0.38, 1.42] }
     },
     {
@@ -57,7 +57,7 @@ export const EPOCAS = [
     {
         ano: '1349', nome: 'O terremoto', epoca: 'ruina', hora: 16.2, sombra: 150,
         texto: 'Um terremoto derruba parte do anel externo. Ao longo dos séculos, blocos do anfiteatro também são retirados e reutilizados em outras construções de Roma.',
-        nota: 'A vegetação se espalha pelas pedras. Em 1855, o médico Richard Deakin publicou um catálogo de cerca de 420 espécies de plantas que cresciam na ruína.',
+        nota: 'A cena condensa o declínio medieval, com sedimentos sobre o hipogeu, blocos caídos e vegetação. Em 1855, Richard Deakin registrou cerca de 420 espécies de plantas na ruína.',
         camera: { alvo: [0, 11, 0], raio: 185, alto: 0.34, giro: 1.05, fov: 40, anda: 0.02 }
     },
     {

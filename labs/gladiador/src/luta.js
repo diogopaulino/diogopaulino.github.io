@@ -8,7 +8,7 @@
  * BRAÇOS    cada mão persegue um alvo como mola de segunda ordem,
  *             a = ω²·(alvo − p) − 2·ζ·ω·v,  ζ = 0,78
  *           golpe tem ω alto, volta à guarda tem ω baixo; o atraso entre quadril, tronco e mão vem disso.
- * GOLPE     mira o escudo do outro: a mão para a um comprimento de lâmina do ponto de contato.
+ * GOLPE     mira a superfície do escudo ou a haste; o impacto usa a posição final das duas peças.
  * COMBATE   sorteio de trocas até um dos dois cansar. Quem perde baixa a guarda e ergue o dedo; o
  *           árbitro entra com a vara e o público decide. Ninguém morre em cena.
  *
@@ -19,6 +19,7 @@ import * as THREE from 'three';
 import { applyWorldUV, clamp, damp, GLSL_NOISE, lerp, seeded, smoothstep, TAU } from '../../shared/gfx/core.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { repeteTextura, url } from './texturas.js';
+import { criaPiscada, preparaPalpebras } from './rosto.js';
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const UP = V3(0, 1, 0);
@@ -181,7 +182,18 @@ function pano(cor, { asp = 0.95, trama = 1, metal = 0, faixa = '', chave = 'pano
                 float fio = 0.5 + 0.38 * sin(fibra.x) * sin(fibra.y) * filtro.x * filtro.y;
                 float perto = 1.0 - smoothstep(1.7, 5.2, length(vViewPosition));
                 diffuseColor.rgb *= (0.87 + 0.25 * mg) * mix(1.0, 0.87 + 0.25 * fio, ${trama.toFixed(2)} * perto);
-                ${faixa}`)
+                ${faixa}
+                ${metal ? `
+                    float ferrugem = gfxFbm(vUv * vec2(13.0, 9.0) + 4.0);
+                    float oxido = smoothstep(0.26, 0.57, ferrugem) * (0.78 - 0.39 * mg);
+                    vec2 marcas = vec2(vUv.x * 320.0 + vUv.y * 47.0, vUv.y * 12.0);
+                    float risco = (1.0 - smoothstep(0.13, 0.84, gfxNoise(marcas)));
+                    float brilho = risco * risco * perto * (1.0 - smoothstep(0.4, 1.4, fwidth(marcas.x)));
+                    diffuseColor.rgb *= (1.05 - 0.49 * oxido) * (1.0 + 0.31 * brilho);` : ''}`)
+            .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+                ${metal ? 'roughnessFactor = clamp(roughnessFactor + 0.42 * oxido - 0.16 * brilho, 0.25, 0.81);' : ''}`)
+            .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+                ${metal ? 'metalnessFactor *= 1.0 - 0.67 * oxido;' : ''}`)
             .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
                 ${trama > 0 && metal === 0 ? `
                     float cruzamento = sin(fibra.x) * sin(fibra.y);
@@ -297,7 +309,7 @@ function espada(curva) {
     g.add(peca(fio, FERRO()));
     const cabo = pano(0x8d6a43, { asp: 0.6, trama: 0, chave: 'osso' });
     g.add(peca(geo([new THREE.CylinderGeometry(0.015, 0.017, 0.10, 10), new THREE.SphereGeometry(0.027, 12, 8).translate(0, -0.068, 0), new THREE.CylinderGeometry(0.036, 0.030, 0.022, 14).scale(1, 1, 0.7).translate(0, 0.055, 0)]), cabo));
-    g.userData.alcance = curva ? 0.44 : 0.53;
+    g.userData.ponta = V3(e.at(-1)[1], e.at(-1)[0], 0);
     return g;
 }
 
@@ -307,7 +319,7 @@ function tridente() {
     const p = [new THREE.CylinderGeometry(0.021, 0.021, 0.14, 8).translate(0, 1.02, 0), new THREE.TorusGeometry(0.085, 0.010, 6, 16, Math.PI).rotateZ(Math.PI).translate(0, 1.19, 0)];
     for (const x of [-0.085, 0, 0.085]) p.push(new THREE.CylinderGeometry(0.008, 0.011, 0.17, 6).translate(x, x ? 1.26 : 1.21, 0), new THREE.ConeGeometry(0.018, 0.075, 4).translate(x, x ? 1.375 : 1.36, 0));
     g.add(peca(geo(p), FERRO()));
-    g.userData.alcance = 1.36;
+    g.userData.ponta = V3(0, 1.3975, 0);
     return g;
 }
 
@@ -375,6 +387,7 @@ function escudo({ w = 0.66, h = 1.02, raio = 0.42, fundo = '#7d1f17', tinta = '#
     for (const l of [-1, 1]) pega.push(new THREE.BoxGeometry(0.021, 0.048, 0.062).translate(l * 0.095, 0, -0.046));
     const couro = new THREE.MeshStandardMaterial({ color: 0x705739, roughness: 0.9 });
     g.add(o, peca(geo(borda), couro), peca(geo(guarnicao), metal()), peca(geo(pega), verso));
+    g.userData.placa = { w, h, raio };
     return g;
 }
 
@@ -513,7 +526,15 @@ const _p = V3();
 const _q = new THREE.Quaternion();
 const _r = new THREE.Quaternion();
 const _s = new THREE.Quaternion();
+const _qIK = new THREE.Quaternion();
 const _m = new THREE.Matrix4();
+
+/** Profundidade da face e do umbo no sistema local do escudo. */
+function faceEscudo(x, y, { h, raio }) {
+    const curva = Math.sqrt(Math.max(0, raio * raio - x * x)) - raio + 0.007;
+    const radial = Math.hypot(x, y / (h > 0.7 ? 1.25 : 1));
+    return radial < 0.092 ? Math.max(curva, 0.006 + 0.75 * Math.sqrt(0.092 * 0.092 - radial * radial)) : curva;
+}
 
 class Lutador {
     constructor(molde, malhas, { guarda, altura = 1, objetos = {}, materiais, roupas = [], alcance = 0.5 }) {
@@ -543,11 +564,13 @@ class Lutador {
         this.esqueleto = new THREE.Skeleton(this.lista);
         this.medidas();
         this.corpo.scale.setScalar(esc);
+        const palpebras = [];
         for (const [g, m] of malhas.concat(roupas)) {
             const o = new THREE.SkinnedMesh(g, m);
             o.bind(this.esqueleto, new THREE.Matrix4());
-            o.castShadow = o.receiveShadow = true;
+            o.castShadow = o.receiveShadow = !m.userData.semSombra;
             o.frustumCulled = false;
+            if (g.morphAttributes.position) palpebras.push(o);
             this.corpo.add(o);
         }
         this.materiais = materiais;
@@ -575,6 +598,7 @@ class Lutador {
         this.vx = this.vz = 0;
         this.alvo = V3();
         this.olha = null;
+        this.giroOlhar = 0;
         this.canal = {};
         for (const k of VETORES) this.canal[k] = { p: V3(...this.g[k]), v: V3(), w: 9 };
         for (const k of ['bacia', 'giro', 'incl', 'avanca']) this.canal[k] = { p: this.g[k] || 0, v: 0, w: 7 };
@@ -582,6 +606,9 @@ class Lutador {
         this.acao = null;
         this.cansado = 0;
         this.t = Math.random() * 10;
+        this.pisca = criaPiscada(palpebras, this.t);
+        this.carga = 0;
+        this.choque = V3();
         this.pes = { Left: { p: V3(), de: V3(), t: 1, s: 1 }, Right: { p: V3(), de: V3(), t: 1, s: -1 } };
         this.mundo = { me: V3(), md: V3(), escudo: V3(), ponta: V3() };
         this.joelho = 0;
@@ -604,7 +631,12 @@ class Lutador {
         this.alvo.set(x, 0, z);
         for (const k of VETORES) { this.canal[k].p.set(...this.g[k]); this.canal[k].v.set(0, 0, 0); this.canal[k].w = 9; }
         for (const k of ['bacia', 'giro', 'incl', 'avanca']) { this.canal[k].p = this.g[k] || 0; this.canal[k].v = 0; this.canal[k].w = 7; }
-        for (const n of ['Left', 'Right']) { this.casa(n, this.pes[n].p); this.pes[n].t = 1; }
+        this.carga = this.giroOlhar = 0;
+        for (const n of ['Left', 'Right']) {
+            this.casa(n, this.pes[n].p);
+            this.pes[n].t = 1;
+            this.pes[n].r = r;
+        }
     }
 
     casa(n, out) {
@@ -616,8 +648,18 @@ class Lutador {
         return out.set(this.x + c[0] * k + f * s, 0, this.z - c[0] * s + f * k);
     }
 
-    age(nome, contra) { this.acao = { ...GOLPES[nome], nome, t: 0, k: -1, contra, bateu: false }; }
-    defende(alto) { this.pose = { ...DEFESAS[alto] }; this.solta = 0.62; for (const k of ['me', 'bacia', 'incl']) this.canal[k].w = 20; }
+    age(nome, contra) { this.acao = { ...GOLPES[nome], nome, t: 0, k: -1, contra, bateu: false, anterior: null }; }
+    defende(alto) {
+        this.pose = { ...DEFESAS[alto] };
+        this.solta = 0.62;
+        for (const k of ['me', 'bacia', 'incl']) this.canal[k].w = 20;
+        if (this.dois) {
+            // Na coreografia, a haste cruza o enquadramento à altura do encontro.
+            const h = clamp(alto - 0.10, 0.88, 1.27);
+            Object.assign(this.pose, { me: [0.16, h, 0.44], md: [-0.29, h - 0.19, 0.21], le: [0.73, 0.30, 0.57], ld: [0.73, 0.30, 0.57] });
+            for (const k of ['md', 'le', 'ld']) this.canal[k].w = 17;
+        }
+    }
     postura(p, w = 6) { this.pose = p; this.solta = 0; for (const c of Object.values(this.canal)) c.w = w; }
     /** Solta a arma: ela fica deitada na areia, ao lado do joelho. */
     larga() {
@@ -662,11 +704,11 @@ class Lutador {
         const h = Math.sqrt(Math.max(0, a * a - q * q));
         _e.copy(polo).addScaledVector(_d, -polo.dot(_d)).normalize();
         _f.copy(_d).multiplyScalar(q).addScaledVector(_e, h).normalize();
-        this.giraQ(oa, new THREE.Quaternion().setFromUnitVectors(_b.sub(_a).normalize(), _f));
+        this.giraQ(oa, _qIK.setFromUnitVectors(_b.sub(_a).normalize(), _f));
         ob.getWorldPosition(_b);
         oc.getWorldPosition(_c);
         _e.copy(_a).addScaledVector(_d, d).sub(_b).normalize();
-        this.giraQ(ob, new THREE.Quaternion().setFromUnitVectors(_c.sub(_b).normalize(), _e));
+        this.giraQ(ob, _qIK.setFromUnitVectors(_c.sub(_b).normalize(), _e));
     }
 
     /** Orienta a mão: dedos em z, costas em y; depois fecha o punho. */
@@ -725,11 +767,61 @@ class Lutador {
         const dz = p.z - this.base.position.z;
         const s = Math.sin(this.r);
         const k = Math.cos(this.r);
-        return out.set(dx * k - dz * s, (p.y - this.y) / this.altura, dx * s + dz * k);
+        return out.set(dx * k - dz * s, p.y - this.y, dx * s + dz * k).divideScalar(this.altura);
+    }
+
+    /** Verifica o encontro das malhas após atualizar os dois lutadores. */
+    contato(eventos) {
+        const A = this.acao;
+        if (!A || A.bateu || !A.contra || A.t < A.bate - 0.14 || A.t > A.bate + 0.14) return;
+        const empurra = A.nome === 'empurra';
+        const origem = empurra ? this.mundo.escudo : this.mundo.ponta;
+        const ante = A.anterior;
+        A.anterior = ante || V3();
+        const escudo = A.contra.nada.escudo;
+        const contato = this.choque;
+        if (escudo) {
+            const placa = escudo.userData.placa;
+            const p = escudo.worldToLocal(_a.copy(origem));
+            const de = ante ? escudo.worldToLocal(_b.copy(ante)) : _b.copy(p);
+            const f = faceEscudo(p.x, p.y, placa);
+            const delta = p.z - f;
+            const antes = de.z - faceEscudo(de.x, de.y, placa);
+            // A varredura da ponta evita perder o instante entre dois quadros.
+            if (delta < 0 && antes > 0) p.lerp(de, -delta / (antes - delta));
+            const folga = empurra ? 0.091 : 0.063;
+            if (Math.abs(p.x) > Math.sin(placa.w / (2 * placa.raio)) * placa.raio + folga * 0.45 ||
+                Math.abs(p.y) > placa.h / 2 + folga * 0.45 || Math.abs(p.z - faceEscudo(p.x, p.y, placa)) > folga) {
+                A.anterior.copy(origem);
+                return;
+            }
+            contato.copy(p);
+            contato.z = faceEscudo(p.x, p.y, placa);
+            escudo.localToWorld(contato);
+        } else {
+            // O reciário apara com a haste; testa a distância ao segmento que ele segura.
+            const vara = A.contra.nada.arma;
+            if (!vara || A.contra.largou) return;
+            const p = vara.worldToLocal(_a.copy(origem));
+            if (!empurra) {
+                const cabo = this.dois ? this.mundo.me : this.mundo.md;
+                const fio = vara.worldToLocal(_c.copy(cabo)).sub(p);
+                const largura = fio.x * fio.x + fio.z * fio.z;
+                if (largura > 1e-8) p.addScaledVector(fio, clamp(-(p.x * fio.x + p.z * fio.z) / largura, 0, 0.72));
+            }
+            const h = clamp(p.y, -0.59, 1.05);
+            if (Math.hypot(p.x, p.y - h, p.z) > (empurra ? 0.12 : 0.082)) return;
+            vara.localToWorld(contato.set(0, h, 0));
+        }
+        A.bateu = true;
+        this.canal.avanca.v -= empurra ? 0.44 : 0.18;
+        this.canal[this.dois ? 'me' : 'md'].v.z -= empurra ? 0.4 : 1.1;
+        eventos.bate(this, A.contra, A.nome, contato);
     }
 
     atualiza(dt, eventos) {
         this.t += dt;
+        this.pisca(dt);
         const T = this.t;
         if (this.queda) {
             const q = this.queda;
@@ -758,12 +850,25 @@ class Lutador {
             const m = this.pose.mira;
             if (m && A.contra) {
                 // ponto do escudo do outro na altura do golpe
-                const alvo = A.contra.mundo.escudo;
-                this.local(_p.set(alvo.x, this.y + clamp(m[1], alvo.y - this.y - 0.42, alvo.y - this.y + 0.42) * this.altura, alvo.z), _p);
+                const escudo = A.contra.nada.escudo;
+                if (escudo) {
+                    const placa = escudo.userData.placa;
+                    const x = m[0] * 0.7;
+                    const y = clamp(this.y + m[1] - escudo.position.y, -placa.h * 0.41, placa.h * 0.41);
+                    escudo.localToWorld(_p.set(x, y, faceEscudo(x, y, placa)));
+                } else _p.copy(A.contra.mundo.escudo);
+                this.local(_p, _p);
                 const mao = this.dois ? this.canal.me.p : this.canal.md.p;
                 const dir = this.pose.ldMira ? V3(...this.pose.ldMira).normalize() : V3(_p.x - mao.x + m[0], _p.y - mao.y, _p.z - mao.z).normalize();
-                const punho = _p.clone().addScaledVector(dir, -this.alcance);
-                punho.z = clamp(punho.z, 0.15, 0.62);
+                const arma = this.nada.arma;
+                const ponta = arma.userData.ponta;
+                const lateral = _c.set(1, 0, 0).applyQuaternion(arma.quaternion);
+                const sen = Math.sin(this.r), cos = Math.cos(this.r);
+                _c.set(lateral.x * cos - lateral.z * sen, lateral.y, lateral.x * sen + lateral.z * cos);
+                const punho = _p.clone().addScaledVector(dir, -ponta.y / this.altura).addScaledVector(_c, -ponta.x / this.altura);
+                // A peça está deslocada alguns centímetros dentro dos dedos do modelo.
+                punho.x += this.dois ? -0.055 : 0.055;
+                punho.z = clamp(punho.z, 0.12, 0.78);
                 if (this.dois) {
                     this.pose.me = punho;
                     this.pose.md = punho.clone().addScaledVector(dir, -0.55);
@@ -771,7 +876,6 @@ class Lutador {
                 } else this.pose.md = punho;
                 this.pose.ld = dir;
             }
-            if (!A.bateu && A.t >= A.bate) { A.bateu = true; eventos?.bate(this, A.contra, A.nome); }
             if (A.t >= A.dur) { this.acao = null; this.pose = {}; }
         } else if (this.solta > 0) {
             this.solta -= dt;
@@ -806,7 +910,9 @@ class Lutador {
             const lim = vel > 0.25 ? 0.17 : 0.085;
             if (Math.max(fl, fr) > lim) { const n = fl > fr ? 'Left' : 'Right'; this.pes[n].t = 0; this.pes[n].de.copy(this.pes[n].p); }
         }
-        const dur = clamp(0.30 - vel * 0.05, 0.19, 0.30);
+        const dur = clamp(0.32 - vel * 0.052, 0.20, 0.32);
+        const carga = (L.t < 1 ? -1 : R.t < 1 ? 1 : 0) * (0.027 + 0.035 * Math.min(1, vel));
+        this.carga = damp(this.carga, carga, 9, dt);
         for (const n of ['Left', 'Right']) {
             const p = this.pes[n];
             if (p.t >= 1) continue;
@@ -818,7 +924,7 @@ class Lutador {
             const e = smoothstep(0, 1, p.t);
             p.p.lerpVectors(p.de, _p, e);
             p.p.y = Math.sin(Math.PI * p.t) * (0.045 + 0.05 * Math.min(1, vel));
-            if (p.t >= 1 && antes < 1) { p.p.y = 0; eventos?.pisa(this, p.p); }
+            if (p.t >= 1 && antes < 1) { p.p.y = 0; p.r = this.r; eventos?.pisa(this, p.p); }
         }
 
         /* corpo: volta ao repouso e monta a pose por cima */
@@ -826,7 +932,7 @@ class Lutador {
         const f = V3(Math.sin(this.r), 0, Math.cos(this.r));
         const l = V3(f.z, 0, -f.x);
         const resp = Math.sin(T * (2.0 + this.cansado * 2.6)) * (0.004 + 0.012 * this.cansado);
-        const balanco = 0.012 * Math.sin(T * 3.3) * (1 - this.joelho);
+        const balanco = (this.carga + 0.009 * Math.sin(T * 3.3)) * (1 - this.joelho);
         this.base.position.set(this.x + f.x * C.avanca.p * 0.62 + l.x * balanco, this.y, this.z + f.z * C.avanca.p * 0.62 + l.z * balanco);
         this.base.rotation.y = this.r;
         this.corpo.position.y = lerp(C.bacia.p + 0.010 * Math.sin(T * 6.6) * Math.min(1, vel), -0.44, this.joelho) * this.altura;
@@ -834,6 +940,7 @@ class Lutador {
         const O = this.o;
         this.gira(O.Hips, UP, C.giro.p * 0.45);
         this.gira(O.Hips, l, C.incl.p * 0.35);
+        this.gira(O.Hips, f, -balanco * 0.75);
         this.gira(O.LowerBack, l, C.incl.p * 0.30 - resp);
         this.gira(O.Spine, UP, C.giro.p * 0.30);
         this.gira(O.Spine1, UP, C.giro.p * 0.25);
@@ -843,7 +950,9 @@ class Lutador {
         for (const n of ['Left', 'Right']) {
             const p = this.pes[n];
             const c = n === 'Left' ? this.g.pe : this.g.pd;
-            const ang = this.r + c[2] + C.giro.p * 0.12;
+            const giro = Math.atan2(Math.sin(this.r - p.r), Math.cos(this.r - p.r));
+            const transicao = p.t < 1 ? giro * smoothstep(0, 1, p.t) : clamp(giro, -0.26, 0.26) * smoothstep(0.18, 0.52, Math.abs(giro));
+            const ang = p.r + transicao + c[2] + C.giro.p * 0.12;
             const fora = V3(Math.sin(ang), 0, Math.cos(ang));
             let alto = this.y + p.p.y + this.tornozelo * this.altura;
             const alvo = V3(p.p.x, alto, p.p.z);
@@ -867,11 +976,14 @@ class Lutador {
         this.gira(O.Neck, UP, -C.giro.p * 0.45);
         this.gira(O.Head, UP, -C.giro.p * 0.50);
         this.gira(O.Head, l, -C.incl.p * 0.75 + (this.queixo || 0) - 0.12);
+        let alvoOlhar = 0;
         if (this.olha) {
             O.Head.getWorldPosition(_a);
             const y = Math.atan2(this.olha.x - _a.x, this.olha.z - _a.z) - this.r;
-            this.gira(O.Head, UP, clamp(Math.atan2(Math.sin(y), Math.cos(y)), -0.8, 0.8) * 0.8);
+            alvoOlhar = clamp(Math.atan2(Math.sin(y), Math.cos(y)), -0.8, 0.8) * 0.8;
         }
+        this.giroOlhar = damp(this.giroOlhar, alvoOlhar, 6.5, dt);
+        if (Math.abs(this.giroOlhar) > 0.002) this.gira(O.Head, UP, this.giroOlhar);
 
         /* braços */
         const mundo = (v, out) => out.set(this.base.position.x + (l.x * v.x + f.x * v.z) * this.altura, this.y + v.y * this.altura + (this.corpo.position.y + 0.115 * this.altura) * (this.joelho || 0) + resp, this.base.position.z + (l.z * v.x + f.z * v.z) * this.altura);
@@ -891,14 +1003,16 @@ class Lutador {
             const escudo = n === 'Left' && this.nada.escudo;
             const seg = this.largou ? null : n === 'Left' ? (this.dois ? this.nada.arma : null) : this.nada.arma;
             if (escudo) {
-                const costas = V3().copy(UP).addScaledVector(D, 0.2);
-                this.punho(n, ante, costas, 1);
-                escudo.position.copy(m).addScaledVector(D, 0.085).addScaledVector(ante, 0.05);
                 const x = V3().crossVectors(UP, D).normalize();
                 const y = V3().crossVectors(D, x);
+                const dedos = V3().copy(ante).addScaledVector(x, -ante.dot(x)).addScaledVector(y, -0.37).normalize();
+                const costas = V3().crossVectors(x, dedos).normalize();
+                this.punho(n, dedos, costas, 1);
+                escudo.position.copy(m).addScaledVector(dedos, 0.066 * this.altura).addScaledVector(costas, -0.021).addScaledVector(D, 0.074 * this.altura);
                 escudo.quaternion.setFromRotationMatrix(_m.makeBasis(x, y, D));
                 escudo.scale.setScalar(this.altura);
-                this.mundo.escudo.copy(escudo.position).addScaledVector(D, 0.03);
+                const umbo = faceEscudo(0, 0, escudo.userData.placa) * this.altura;
+                this.mundo.escudo.copy(escudo.position).addScaledVector(D, umbo);
             } else if (seg) {
                 // a haste cruza a palma: polegar para o lado da ponta
                 const dedo = V3().copy(ante).addScaledVector(D, -ante.dot(D)).addScaledVector(D, 0.12);
@@ -913,7 +1027,7 @@ class Lutador {
                     const z = V3().crossVectors(D, dedo).normalize();
                     const x = V3().crossVectors(D, z).normalize();
                     arma.quaternion.setFromRotationMatrix(_m.makeBasis(x, D, V3().crossVectors(x, D)));
-                    this.mundo.ponta.copy(m).addScaledVector(D, this.alcance);
+                    this.mundo.ponta.copy(arma.userData.ponta || UP).applyQuaternion(arma.quaternion).add(m);
                     if (this.dois) this.mundo.escudo.copy(m).addScaledVector(D, 0.30);
                 }
             } else {
@@ -932,6 +1046,8 @@ const SEGMENTO = (a, b) => { const d = V3().subVectors(b, a); const L = d.length
 export async function criaElenco(molde) {
     const tronco = await leTronco();
     const corpo = inteira(molde.malhas.pele, tronco);
+    preparaPalpebras(corpo);
+    preparaPalpebras(molde.malhas.cilios);
     const id = Object.fromEntries(molde.ossos.map((o, i) => [o.nome, i]));
     const prova = new Lutador(molde, [], { guarda: 'escudo', materiais: {} });
     const onde = n => V3().setFromMatrixPosition(prova.repouso[n]);
@@ -945,15 +1061,14 @@ export async function criaElenco(molde) {
                 .replace('#include <common>', '#include <common>\nuniform float uPessoa;')
                 .replace('#include <alphamap_fragment>', `
                     float peleFrente = smoothstep(0.045, 0.135, vRep.z);
-                    float bochecha = exp(-length((vec2(abs(vRep.x), vRep.y) - vec2(0.074, 1.694)) * vec2(27.0, 42.0)));
+                    float rubor = exp(-length((vec2(abs(vRep.x), vRep.y) - vec2(0.074, 1.694)) * vec2(27.0, 42.0)));
                     float frio = gfxNoise(vRep.xy * vec2(28.0, 21.0) + vRep.z * 27.0 + uPessoa * 13.0);
-                    float pertoPele = 1.0 - smoothstep(2.7, 6.5, length(vViewPosition));
+                    float pertoDetalhe = 1.0 - smoothstep(2.7, 6.5, length(vViewPosition));
                     diffuseColor.rgb *= mix(vec3(0.89, 0.89, 0.88), vec3(1.07, 1.05, 1.02), frio);
-                    diffuseColor.rgb *= mix(vec3(1.0), vec3(1.08, 0.94, 0.91), (0.22 + 0.78 * pertoPele) * bochecha * peleFrente);
+                    diffuseColor.rgb *= mix(vec3(1.0), vec3(1.08, 0.94, 0.91), (0.22 + 0.78 * pertoDetalhe) * rubor * peleFrente);
                     #include <alphamap_fragment>`)
                 .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-                    float zonaT = (1.0 - smoothstep(0.015, 0.055, abs(vRep.x))) * smoothstep(1.61, 1.68, vRep.y) * peleFrente;
-                    roughnessFactor = clamp(roughnessFactor + (frio - 0.50) * 0.12 - zonaT * 0.07, 0.51, 0.81);`);
+                    roughnessFactor = clamp(roughnessFactor + (frio - 0.50) * 0.12, 0.43, 0.81);`);
         };
         m.customProgramCacheKey = () => 'gladiador-pele-detalhe';
         m.color.setRGB(...tom);
@@ -965,8 +1080,10 @@ export async function criaElenco(molde) {
     iris.roughness = 0.23;
     iris.clearcoat = 0.67;
     iris.clearcoatRoughness = 0.075;
+    iris.userData.semSombra = true;
     const cilios = M.cilios.clone();
-    cilios.alphaTest = 0.46;
+    cilios.alphaTest = 0.56;
+    cilios.userData.semSombra = true;
 
     const fiosAulo = molde.malhas.cabelo;
     const pFios = fiosAulo.attributes.position;
@@ -1242,21 +1359,30 @@ export function criaCombate(a, b, arbitro, { x = 0, z = 0, semente = 1, dura = 3
     const luta = longo ? 2.25 : 1.52;
     // agenda no tempo da cena, não no do relógio: pausar a aba não solta golpes atrasados
     const agenda = [];
+    const ultimoContato = V3();
+    let vigia = 0;
     const depois = (t, f) => agenda.push({ t, f });
     const ev = {
         pisa: (_, p) => eventos.pisa?.(p),
-        bate(quem, contra, nome) {
+        bate(quem, contra, nome, ponto) {
             const f = nome === 'empurra' ? 1.2 : nome === 'alto' ? 1 : 0.75;
             contra.recua(f);
             contra.x += Math.sin(quem.r) * 0.03 * f;
             contra.z += Math.cos(quem.r) * 0.03 * f;
             if (nome === 'empurra') est.dist = guarda + 0.25;
-            eventos.choque?.(contra.mundo.escudo, f);
+            if (arbitro) {
+                vigia = 0.85;
+                arbitro.olha = ultimoContato.copy(ponto);
+                arbitro.canal.incl.v -= 0.15 * f;
+            }
+            eventos.choque?.(ponto, f);
             eventos.clamor?.(0.25 * f);
         }
     };
     const inicia = () => {
         agenda.length = 0;
+        vigia = 0;
+        if (arbitro) arbitro.olha = null;
         Object.assign(est, { t: 0, prox: 1.4, eixo: rnd() * TAU, vEixo: 0.16 * rnd.sign(), dist: guarda, fase: 'luta', tf: 0, trocas: 0 });
         [est.perde, est.vence] = rnd() < 0.5 ? [a, b] : [b, a];
         const s = Math.sin(est.eixo) * guarda / 2;
@@ -1285,7 +1411,9 @@ export function criaCombate(a, b, arbitro, { x = 0, z = 0, semente = 1, dura = 3
                 const cansa = clamp(est.t / dura);
                 a.cansado = b.cansado = cansa * 0.6;
                 est.perde.cansado = cansa;
-                if (est.prox < 0.55 && est.dist > luta) est.dist = luta;
+                // O enquadramento alterna o encontro aberto da haste e a troca curta do secutor.
+                const encontro = longo && !est.vez.dois ? 1.79 : luta;
+                if (est.prox < 0.55 && est.dist > encontro) est.dist = encontro;
                 if (est.prox < 0 && !a.acao && !b.acao) {
                     if (est.t > dura) muda('cede');
                     else {
@@ -1308,7 +1436,7 @@ export function criaCombate(a, b, arbitro, { x = 0, z = 0, semente = 1, dura = 3
                 // o vencedor desarma, o outro cai de joelho e ergue o dedo
                 const P = est.perde;
                 const V = est.vence;
-                if (est.tf - dt <= 0) { V.age(V.dois ? 'fisga' : 'empurra', P); est.dist = luta; }
+                if (est.tf - dt <= 0) { V.age(V.dois ? 'fisga' : 'empurra', P); est.dist = longo && !V.dois ? 1.79 : luta; }
                 if (est.tf > 0.42) {
                     est.dist = guarda * 0.82;
                     P.joelho = damp(P.joelho, 1, 3.4, dt);
@@ -1337,7 +1465,11 @@ export function criaCombate(a, b, arbitro, { x = 0, z = 0, semente = 1, dura = 3
                 k.rumo = Math.atan2(o.x - k.x, o.z - k.z);
                 k.atualiza(dt, ev);
             }
+            a.contato(ev);
+            b.contato(ev);
             if (arbitro) {
+                vigia -= dt;
+                if (vigia <= 0) arbitro.olha = null;
                 const perto = est.fase === 'luta' ? 2.6 : 1.45;
                 const lado = est.fase === 'luta' ? 0 : (est.perde === a ? -0.35 : 0.35);
                 arbitro.alvo.set(x + c * perto + s * lado, 0, z - s * perto + c * lado);

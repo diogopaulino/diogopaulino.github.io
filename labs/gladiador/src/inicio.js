@@ -30,6 +30,7 @@
         painel.classList.add('preparando');
         estado.textContent = textos[modo];
         preparo.hidden = false;
+        painel.setAttribute('aria-busy', 'true');
         for (const nome in escolhas) $(nome).disabled = true;
         botao.classList.add('ativo');
         $('cancelaEntrada').hidden = false;
@@ -38,7 +39,7 @@
             // Aguarda uma pintura do menu antes de importar e montar o 3D.
             await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
             if (aborta.signal.aborted) return;
-            jogo ??= import('./main.js?v=7').then(m => m.inicia()).catch(erro => { jogo = null; throw erro; });
+            jogo ??= import('./main.js?v=9').then(m => m.inicia()).catch(erro => { jogo = null; throw erro; });
             const sessao = await jogo;
             if (aborta.signal.aborted) return;
             await sessao.abrir(modo, aborta.signal);
@@ -63,6 +64,7 @@
     function volta() {
         entrando = null;
         painel.classList.remove('preparando');
+        painel.removeAttribute('aria-busy');
         for (const nome in escolhas) {
             $(nome).disabled = false;
             $(nome).classList.remove('ativo');

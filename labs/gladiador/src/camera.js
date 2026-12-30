@@ -10,7 +10,7 @@
  */
 import * as THREE from 'three';
 import { clamp, damp, lerp, smoothstep } from '../../shared/gfx/core.js';
-import { AZ, CENTRO_Z, FORA } from './arena.js';
+import { AZ, CENTRO_Z, FORA } from './medidas-arena.js';
 import { altura, eixo, piso, rumo } from './caminho.js';
 
 /** Cada plano devolve posição e alvo no referencial de Aulo: x à esquerda dele, z à frente. */
@@ -45,6 +45,12 @@ export const terrenoArena = arena => ({
 });
 const angulo = r => Math.atan2(Math.sin(r), Math.cos(r));
 
+/** Three.js usa FOV vertical. Em retrato, preserva um ângulo horizontal mínimo para o assunto. */
+function lentePorFormato(fov, proporcao, minimoHorizontal) {
+    const vertical = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(minimoHorizontal) * 0.5) / Math.max(0.38, proporcao)));
+    return Math.min(68, Math.max(fov, vertical));
+}
+
 export function criaCamera(stage, canvas) {
     let terreno = ESTRADA;
     let voo = null;
@@ -53,6 +59,9 @@ export function criaCamera(stage, canvas) {
     const alvo = new THREE.Vector3();
     const pos = new THREE.Vector3();
     const foco = new THREE.Vector3();
+    const trilho = new THREE.Vector3();
+    const saidaCinema = new THREE.Vector3();
+    const alvoCinema = new THREE.Vector3();
     const vp = new THREE.Vector3();
     const va = new THREE.Vector3();
     const olho = new THREE.Vector3();
@@ -70,6 +79,7 @@ export function criaCamera(stage, canvas) {
     let aberturaAtual = 0;
     let distanciaAtual = 0;
     let campoAtual = 3.8;
+    let voltaOrbita = 0;
 
     const mexe = () => { voo = null; s.parado = 0; if (s.modo === 'cinema') api.define('seguir'); };
     function medePinca() {
@@ -82,7 +92,7 @@ export function criaCamera(stage, canvas) {
         pinca = medePinca();
         try { canvas.setPointerCapture(e.pointerId); } catch { /* toque já encerrado */ }
     });
-    canvas.addEventListener('pointermove', e => {
+    window.addEventListener('pointermove', e => {
         const a = dedos.get(e.pointerId);
         if (!a || api.bloqueiaEntrada?.()) return;
         const dx = e.clientX - a[0];
@@ -100,7 +110,7 @@ export function criaCamera(stage, canvas) {
         s.pitch = clamp(s.pitch + dy * 0.0042, -0.28, 1.15);
     });
     const solta = e => { if (dedos.delete(e.pointerId)) pinca = medePinca(); };
-    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(t, solta);
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) window.addEventListener(t, solta);
     window.addEventListener('blur', () => { dedos.clear(); pinca = 0; });
     canvas.addEventListener('wheel', e => {
         e.preventDefault();
@@ -129,13 +139,14 @@ export function criaCamera(stage, canvas) {
             }
         }
         let pisoLivre = 0;
-        for (let i = 1; i <= 8; i++) {
-            const t = i / 8 * limite;
+        const amostras = Math.min(16, Math.max(6, Math.ceil(braco.length() / 0.7)));
+        for (let i = 1; i <= amostras; i++) {
+            const t = i / amostras * limite;
             ponto.copy(alvo).addScaledVector(braco, t);
             if (ponto.y < terreno.chao(ponto.x, ponto.z) + 0.18) { limite = pisoLivre; break; }
             pisoLivre = t;
         }
-        limite = Math.max(0.65 / Math.max(0.65, braco.length()), limite);
+        limite = Math.max(0.35 / Math.max(0.35, braco.length()), limite);
         oclusao = corte || limite < oclusao ? limite : damp(oclusao, limite, 4.8, dt);
         pos.copy(alvo).addScaledVector(braco, oclusao);
     }
@@ -177,7 +188,13 @@ export function criaCamera(stage, canvas) {
                 peD = aulo.getObjectByName('RightFoot');
             }
             if (plano?.foco === 'pes' && peE && peD) assunto.copy(peE.getWorldPosition(pontoFoco)).lerp(peD.getWorldPosition(pontoFoco), 0.5);
-            else if (cabeca) cabeca.getWorldPosition(assunto);
+            else if (cabeca) {
+                const face = aulo.rotation.y;
+                cabeca.getWorldPosition(assunto);
+                assunto.x += Math.sin(face) * 0.07;
+                assunto.y += 0.075;
+                assunto.z += Math.cos(face) * 0.07;
+            }
         }
         eixoOptico.subVectors(alvo, pos).normalize();
         const distancia = Math.max(cam.near + 0.3, assunto.sub(pos).dot(eixoOptico));
@@ -203,7 +220,14 @@ export function criaCamera(stage, canvas) {
             return s.modo === 'seguir' && !voo ? azimute + angulo(vista - azimute) * corredor : vista;
         },
         define(modo) {
-            if (modo === 'seguir' && s.modo === 'cinema') s.reto = api.frente - s.yaw;
+            if (modo === 'seguir' && s.modo === 'cinema') {
+                s.reto = api.frente - s.yaw;
+                if (!movimentoReduzido.matches) {
+                    saidaCinema.copy(cam.position);
+                    alvoCinema.copy(alvo);
+                    voltaOrbita = 0.38;
+                }
+            } else voltaOrbita = 0;
             s.modo = modo;
             s.t = 0;
             s.corte = true;
@@ -221,7 +245,7 @@ export function criaCamera(stage, canvas) {
         },
         gira(dx, dy) { mexe(); s.yaw = angulo(s.yaw - dx); s.pitch = clamp(s.pitch + dy, -0.28, 1.15); },
         /** Troca o ato; null volta à estrada. */
-        set terreno(t) { terreno = t || ESTRADA; s.plano = 0; s.t = 0; s.corte = true; },
+        set terreno(t) { terreno = t || ESTRADA; s.plano = 0; s.t = 0; s.corte = true; voltaOrbita = 0; },
         get voando() { return Boolean(voo); },
         pula() { voo = null; },
         /** pontos: lista de { p, a, fov } com posição, alvo e lente. */
@@ -243,13 +267,13 @@ export function criaCamera(stage, canvas) {
                 const r = aulo.rotation.y;
                 const poe = ([x, y, z], out) => out.set(p.x + x * Math.cos(r) + z * Math.sin(r), p.y + y, p.z - x * Math.sin(r) + z * Math.cos(r));
                 poe(plano.de(t), foco);
-                if (corte) pos.copy(foco);
-                else pos.set(damp(pos.x, foco.x, 7, dt), damp(pos.y, foco.y, 7, dt), damp(pos.z, foco.z, 7, dt));
+                if (corte) trilho.copy(foco);
+                else trilho.lerp(foco, 1 - Math.exp(-7 * dt));
+                pos.copy(trilho);
                 poe(plano.para(t), foco);
                 if (corte) alvo.copy(foco);
                 else alvo.set(damp(alvo.x, foco.x, 9, dt), damp(alvo.y, foco.y, 9, dt), damp(alvo.z, foco.z, 9, dt));
-                // no retrato a lente abre para o corpo não sair do quadro
-                fov = plano.fov * (estreito ? 1.23 : 1);
+                fov = lentePorFormato(plano.fov, cam.aspect, plano.foco === 'rosto' ? 16 : 25);
             } else {
                 s.parado += dt;
                 if (!s.guiando && s.parado > 4 && vel > 0.3 && !reduzir) {
@@ -275,7 +299,13 @@ export function criaCamera(stage, canvas) {
                 if (corte || alvo.distanceToSquared(foco) > 25) alvo.copy(foco);
                 pos.set(alvo.x + Math.sin(a) * Math.cos(s.pitch) * d, alvo.y + Math.sin(s.pitch) * d + 0.12, alvo.z + Math.cos(a) * Math.cos(s.pitch) * d);
                 const lente = reduzir ? 42 : lerp(42, 35, perto) + 5 * smoothstep(6, 12, s.distA);
-                fov = lente * (estreito ? 1.18 : 1);
+                fov = lentePorFormato(lente, cam.aspect, 24);
+            }
+            if (voltaOrbita > 0) {
+                voltaOrbita = Math.max(0, voltaOrbita - dt);
+                const peso = smoothstep(0, 0.38, voltaOrbita);
+                pos.lerp(saidaCinema, peso);
+                alvo.lerp(alvoCinema, peso);
             }
             corredor = terreno.corredor?.(p) ?? 0;
             enquadraCorredor(p);
@@ -290,12 +320,14 @@ export function criaCamera(stage, canvas) {
             if (voo) {
                 voo.t = Math.min(1, voo.t + dt / voo.dur);
                 const e = smoothstep(0, 1, voo.t);
-                const trecho = e * (voo.fov.length - 1);
+                const u = voo.pos.getUtoTmapping(e);
+                const trecho = u * (voo.fov.length - 1);
                 const i = Math.min(voo.fov.length - 2, Math.floor(trecho));
                 const k = smoothstep(0.72, 1, e);
-                olho.copy(pos).lerp(voo.pos.getPoint(e, vp), 1 - k);
-                va.copy(alvo).lerp(voo.alvo.getPoint(e, foco), 1 - k);
-                cam.fov = s.fov = lerp(lerp(voo.fov[i], voo.fov[i + 1], trecho - i), fov, k);
+                olho.copy(pos).lerp(voo.pos.getPoint(u, vp), 1 - k);
+                va.copy(alvo).lerp(voo.alvo.getPoint(u, foco), 1 - k);
+                const lenteVoo = lentePorFormato(lerp(voo.fov[i], voo.fov[i + 1], trecho - i), cam.aspect, 31);
+                cam.fov = s.fov = lerp(lenteVoo, fov, k);
                 cam.position.copy(olho);
                 cam.lookAt(va);
                 cam.updateProjectionMatrix();
@@ -324,7 +356,7 @@ export function criaCamera(stage, canvas) {
         },
         reto(z) { s.reto = rumo(z); },
         /** Põe a câmera atrás de quem olha para r, sem transição. */
-        alinha(r) { voo = null; Object.assign(s, { reto: r, yaw: 0.16, pitch: terreno.pitch, parado: 9, corte: true, t: 0, guiando: false }); oclusao = 1; corredor = 0; }
+        alinha(r) { voo = null; voltaOrbita = 0; Object.assign(s, { reto: r, yaw: 0.16, pitch: terreno.pitch, parado: 9, corte: true, t: 0, guiando: false }); oclusao = 1; corredor = 0; }
     };
     return api;
 }

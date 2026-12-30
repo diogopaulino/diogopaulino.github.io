@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import { clamp, GLSL_NOISE, lerp, noise2, seeded, smoothstep } from '../../shared/gfx/core.js';
-import { altura, cobertura, COMPRIMENTO, eixo, leito, MEIA_PISTA, NIVEL_AGUA, PONTE, RIO, tabuleiro } from './caminho.js';
+import { abaulamento, altura, cobertura, COMPRIMENTO, curvaLeito, eixo, leito, MEIA_PISTA, NIVEL_AGUA, PONTE, RIO, tabuleiro } from './caminho.js';
 import { conjunto } from './texturas.js';
 
 const Z0 = -70;
@@ -45,13 +45,16 @@ vec3 lavouras(vec3 P, float dv) {
 `;
 
 /** Material do chão: terra, palha e relva misturadas por peso de vértice, sem repetição visível. */
-function materialChao(sol) {
+function materialChao() {
     const terra = conjunto('farm_soil');
     const palha = conjunto('withered_grass');
     const estrada = conjunto('stony_dirt_path');
     const m = new THREE.MeshStandardMaterial({ roughness: 1, map: palha.map, normalMap: palha.normalMap, vertexColors: true });
     m.onBeforeCompile = shader => {
-        Object.assign(shader.uniforms, { tTerra: { value: terra.map }, tEstrada: { value: estrada.map }, tTerraN: { value: terra.normalMap }, uSolDir: sol });
+        Object.assign(shader.uniforms, {
+            tTerra: { value: terra.map }, tEstrada: { value: estrada.map },
+            tTerraN: { value: terra.normalMap }, tEstradaN: { value: estrada.normalMap }
+        });
         shader.vertexShader = shader.vertexShader
             .replace('#include <common>', `#include <common>
                 attribute vec4 peso;
@@ -62,7 +65,7 @@ function materialChao(sol) {
                 vMundo = (modelMatrix * vec4(position, 1.0)).xyz;`);
         shader.fragmentShader = shader.fragmentShader
             .replace('#include <common>', `#include <common>
-                uniform sampler2D tTerra, tEstrada, tTerraN;
+                uniform sampler2D tTerra, tEstrada, tTerraN, tEstradaN;
                 varying vec4 vPeso;
                 varying vec3 vMundo;
                 ${GLSL_NOISE}
@@ -83,7 +86,8 @@ function materialChao(sol) {
                 vec3 cVia = semRepetir(tEstrada, pm * 0.9) * vec3(1.05, 0.96, 0.84);
                 vec3 chao = mix(cTerra, cPalha, smoothstep(0.18, 0.90, vPeso.x + (macro - 0.5) * 0.85));
                 chao = mix(chao, cVerde, smoothstep(0.14, 0.82, vPeso.y + (macro - 0.5) * 0.65));
-                chao = mix(chao, cVia, vPeso.z);
+                float poeira = smoothstep(0.06, 0.90, vPeso.z + (gfxNoise(vMundo.xz * 2.2) - 0.5) * 0.21);
+                chao = mix(chao, cVia, poeira);
                 chao *= 0.80 + 0.42 * macro;
                 diffuseColor.rgb *= chao;
                 if (vPeso.w > 0.001) {
@@ -92,17 +96,24 @@ function materialChao(sol) {
                     diffuseColor.rgb = mix(diffuseColor.rgb, campo, vPeso.w);
                 }`)
             .replace('#include <normal_fragment_maps>', `
-                vec3 nT = texture2D(tTerraN, vMundo.xz * 0.34).xyz * 2.0 - 1.0;
-                vec3 nP = texture2D(normalMap, vMundo.xz * 0.42).xyz * 2.0 - 1.0;
-                vec3 nd = mix(nT, nP, clamp(vPeso.x + vPeso.y, 0.0, 1.0)) * (1.0 - smoothstep(20.0, 90.0, length(vViewPosition)));
-                normal = normalize(normal + (viewMatrix * vec4(nd.x, 0.0, -nd.y, 0.0)).xyz * 0.75);`);
+                float perto = 1.0 - smoothstep(20.0, 90.0, length(vViewPosition));
+                if (perto > 0.0) {
+                    vec2 nT = texture2D(tTerraN, vMundo.xz * 0.34).xy * 2.0 - 1.0;
+                    vec2 nP = texture2D(normalMap, vMundo.xz * 0.42).xy * 2.0 - 1.0;
+                    vec2 nd = mix(nT, nP, clamp(vPeso.x + vPeso.y, 0.0, 1.0));
+                    if (poeira > 0.0) nd = mix(nd, texture2D(tEstradaN, pm * 0.9).xy * 2.0 - 1.0, poeira);
+                    normal = normalize(normal + (viewMatrix * vec4(nd.x, 0.0, -nd.y, 0.0)).xyz * (0.63 * perto));
+                }`)
+            .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+                float umidade = 1.0 - smoothstep(-2.30, -1.68, vMundo.y);
+                roughnessFactor = mix(0.94, 0.69, umidade * (0.7 + 0.3 * macro));`);
     };
     m.customProgramCacheKey = () => 'cassia-chao';
     m.defines = { USE_UV: '' };
     return m;
 }
 
-function criaTerreno(sol, leve) {
+function criaTerreno(leve) {
     const cols = colunas();
     const linhas = [];
     for (let z = Z0; z < Z1;) {
@@ -118,10 +129,11 @@ function criaTerreno(sol, leve) {
         const k = j * n + i;
         xs[k] = x;
         const naPonte = Math.abs(u) < 2.6 && z > PONTE.z0 - 1 && z < PONTE.z1 + 1;
-        // a terra socada enche a junta: só o tampo das pedras fica de fora
-        alt[k] = altura(x, z) - (naPonte ? 0.6 : 0) + (Math.abs(u) < 2.2 && !naPonte ? 0.028 : 0);
+        // A terra compactada sustenta as pedras, inclusive na curva transversal da pista.
+        const aterro = (0.028 + abaulamento(u)) * (1 - smoothstep(2.1, 2.55, Math.abs(u)));
+        alt[k] = altura(x, z) - (naPonte ? 0.6 : 0) + (naPonte ? 0 : aterro);
     }));
-    const mat = materialChao(sol);
+    const mat = materialChao();
     const grupo = new THREE.Group();
     const passo = 48;
     for (let j0 = 0; j0 < linhas.length - 1; j0 += passo) {
@@ -139,11 +151,17 @@ function criaTerreno(sol, leve) {
                 const x = xs[k];
                 const z = linhas[jj];
                 pos.set([x, alt[k], z], o * 3);
-                const e = Math.max(0.4, Math.abs(cols[i]) * 0.04);
-                const nx = altura(x - e, z) - altura(x + e, z);
-                const nz = altura(x, z - e) - altura(x, z + e);
-                const l = Math.hypot(nx, 2 * e, nz);
-                nor.set([nx / l, 2 * e / l, nz / l], o * 3);
+                // Deriva a normal da grade já amostrada, corrigindo a curva no eixo longitudinal.
+                const esq = Math.max(0, i - 1);
+                const dir = Math.min(n - 1, i + 1);
+                const antes = Math.max(0, jj - 1);
+                const depois = Math.min(linhas.length - 1, jj + 1);
+                const k0 = antes * n + i;
+                const k1 = depois * n + i;
+                const dx = (alt[jj * n + dir] - alt[jj * n + esq]) / (cols[dir] - cols[esq]);
+                const dz = (alt[k1] - alt[k0] - dx * (xs[k1] - xs[k0])) / (linhas[depois] - linhas[antes]);
+                const l = Math.hypot(dx, 1, dz);
+                nor.set([-dx / l, 1 / l, -dz / l], o * 3);
                 const c = cobertura(x, z);
                 const d = Math.abs(cols[i]);
                 const umido = 1 - smoothstep(3, 11, Math.abs(z - leito(x)));
@@ -304,12 +322,12 @@ function criaCalcada(simples, zInicial) {
                 for (const q of r) { gx += q[0]; gz += q[1]; }
                 gx /= r.length;
                 gz /= r.length;
-                const sulco = Math.exp(-(((Math.abs(gx) - 0.72) / 0.26) ** 2));
-                const alto = 0.055 + rnd.range(-0.018, 0.018) - 0.012 * sulco + (Math.abs(gx) > 1.75 ? 0.013 : 0);
+                const alto = 0.052 + rnd.range(-0.017, 0.017) + (Math.abs(gx) > 1.75 ? 0.013 : 0);
                 const tx = rnd.range(-0.034, 0.034);
                 const tz = rnd.range(-0.034, 0.034);
-                const poeira = smoothstep(1.36, 2.14, Math.abs(gx));
-                const tom = rnd.range(0.82, 1.26) * (1 + 0.20 * poeira);
+                const poeira = smoothstep(1.32, 2.14, Math.abs(gx));
+                const veio = noise2(gx * 0.51 + 7, gz * 0.21, 0, 38);
+                const tom = rnd.range(0.78, 1.20) * (0.78 + veio * 0.45) * (1 + 0.23 * poeira);
                 const quente = rnd.range(-0.05, 0.05) + 0.04 * poeira;
                 const c = [tom * (1 + quente), tom, tom * (1 - 0.8 * quente)];
                 const borda = [c[0] * 0.81, c[1] * 0.77, c[2] * 0.73];
@@ -333,11 +351,11 @@ function criaCalcada(simples, zInicial) {
                         const l = Math.hypot(dx, dz) || 1;
                         const nn = [dx / l * inc - tx, Math.sqrt(1 - inc * inc), dz / l * inc - tz];
                         const h = Math.hypot(...nn);
-                        poe(u, z, tabuleiro(z) + alto + y + (u - gx) * tx + (z - gz) * tz, nn.map(v => v / h), y < -0.01 ? borda : c, ox, oz, cos, sen);
+                        poe(u, z, tabuleiro(z) + abaulamento(u) + alto + y + (u - gx) * tx + (z - gz) * tz, nn.map(v => v / h), y < -0.01 ? borda : c, ox, oz, cos, sen);
                     }
                 }
                 const n = Math.hypot(tx, 1, tz);
-                poe(gx, gz, tabuleiro(gz) + alto + 0.004, [-tx / n, 1 / n, -tz / n], c, ox, oz, cos, sen);
+                poe(gx, gz, tabuleiro(gz) + abaulamento(gx) + alto + 0.004, [-tx / n, 1 / n, -tz / n], c, ox, oz, cos, sen);
                 const centro = pos.length / 3 - 1;
                 for (let a = 0; a < aneis.length - 1; a++) {
                     for (let k = 0; k < m; k++) {
@@ -349,6 +367,31 @@ function criaCalcada(simples, zInicial) {
                 const ult = ini + (aneis.length - 1) * m;
                 for (let k = 0; k < m; k++) idx.push(ult + k, centro, ult + (k + 1) % m);
             }
+        }
+        // Lascas de basalto sem uma chamada de desenho extra.
+        const grao = seeded(14087 + j0);
+        const total = simples ? 48 : 93;
+        for (let i = 0; i < total; i++) {
+            const z = inicio + (j0 + grao() * porTrecho) * L;
+            if (z > inicio + nz * L || z > PONTE.z0 - 1 && z < PONTE.z1 + 1) continue;
+            const u = grao.range(2.12, 2.98) * grao.sign();
+            const y = altura(eixo(z) + u, z) - 0.035;
+            const raio = grao.range(0.045, 0.113);
+            const tom = grao.range(0.92, 1.42);
+            const corGrao = [tom * 1.05, tom * 0.96, tom * 0.84];
+            const b = pos.length / 3;
+            const fase = grao() * Math.PI * 2;
+            const ox = 0.25 - u * escalaUv;
+            const oz = 0.25 - z * escalaUv;
+            for (let j = 0; j < 5; j++) {
+                const a = fase + j * Math.PI * 0.4;
+                const c = Math.cos(a);
+                const s = Math.sin(a);
+                const r = raio * grao.range(0.76, 1.16);
+                poe(u + c * r, z + s * r, y, [c * 0.8, 0.6, s * 0.8], corGrao, ox, oz, 1, 0);
+            }
+            poe(u + raio * 0.19, z, y + raio * grao.range(0.52, 0.83), [0, 1, 0], corGrao, ox, oz, 1, 0);
+            for (let j = 0; j < 5; j++) idx.push(b + j, b + 5, b + (j + 1) % 5);
         }
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -371,7 +414,11 @@ function criaCalcada(simples, zInicial) {
             let distancia = alcance;
             for (const trecho of trechos) {
                 const d = Math.abs(trecho.z - z);
-                if (trecho.malha) trecho.malha.visible = d < alcance;
+                if (trecho.malha && d > alcance + 75) {
+                    grupo.remove(trecho.malha);
+                    trecho.malha.geometry.dispose();
+                    trecho.malha = null;
+                } else if (trecho.malha) trecho.malha.visible = d < alcance;
                 else if (d < distancia) {
                     proximo = trecho;
                     distancia = d;
@@ -385,13 +432,18 @@ function criaCalcada(simples, zInicial) {
 /** Ribeirão: normais em duas correntes, fundo que aparece de cima e céu refletido de lado. */
 function criaAgua(stage, tempo) {
     const { sky } = stage;
-    const g = new THREE.PlaneGeometry(420, 20, 210, 6);
+    const g = new THREE.PlaneGeometry(420, 20, 210, 16);
     g.rotateX(-Math.PI / 2);
     const p = g.attributes.position;
+    const canal = new Float32Array(p.count * 3);
     for (let i = 0; i < p.count; i++) {
         const x = p.getX(i);
-        p.setXYZ(i, x, NIVEL_AGUA, leito(x) + p.getZ(i));
+        const transversal = p.getZ(i);
+        const z = leito(x) + transversal;
+        p.setXYZ(i, x, NIVEL_AGUA, z);
+        canal.set([transversal, curvaLeito(x), NIVEL_AGUA - altura(x, z)], i * 3);
     }
+    g.setAttribute('aCanal', new THREE.BufferAttribute(canal, 3));
     // A câmera refletida só é renderizada perto do rio e no perfil alto.
     const captura = stage.tier === 'high' ? new THREE.WebGLRenderTarget(640, 360, {
         type: stage.pipeline.hdr ? THREE.HalfFloatType : THREE.UnsignedByteType
@@ -404,20 +456,19 @@ function criaAgua(stage, tempo) {
             uReflexo: { value: captura?.texture ?? null }, uProjReflexo: { value: projecao }, uReflete: { value: 0 },
             uT: tempo, uSol: { value: sky.lightDir }, uSolCor: { value: new THREE.Color() }, uCeu: { value: sky.zenithColor }, uHor: { value: sky.horizonColor }
         },
-        vertexShader: `varying vec3 vP;
-            varying float vMargem;
+        vertexShader: `attribute vec3 aCanal;
+            varying vec3 vP, vCanal;
             varying vec4 vReflexo;
             uniform mat4 uProjReflexo;
             void main() {
                 vec4 mundo = modelMatrix * vec4(position, 1.0);
                 vP = mundo.xyz;
-                vMargem = abs(uv.y * 2.0 - 1.0);
+                vCanal = aCanal;
                 vReflexo = uProjReflexo * mundo;
                 gl_Position = projectionMatrix * viewMatrix * mundo;
             }`,
         fragmentShader: `
-            varying vec3 vP;
-            varying float vMargem;
+            varying vec3 vP, vCanal;
             varying vec4 vReflexo;
             uniform sampler2D uReflexo;
             uniform float uT, uReflete;
@@ -425,19 +476,23 @@ function criaAgua(stage, tempo) {
             ${GLSL_NOISE}
             void main() {
                 vec3 V = normalize(cameraPosition - vP);
-                vec2 p = vP.xz;
-                float redemoinho = gfxNoise(p * 0.38 - vec2(uT * 0.21, 0.0));
+                float profundidade = max(0.0, vCanal.z);
+                vec2 p = vec2(vP.x, vCanal.x);
+                float velocidade = 0.30 + 0.32 * smoothstep(0.12, 0.84, profundidade);
+                vec2 deriva = vec2(uT * velocidade, 0.0);
+                float redemoinho = gfxNoise(p * vec2(0.48, 0.82) - vec2(uT * 0.28, 0.0));
                 vec2 a = vec2(2.7, -4.2);
                 vec2 b = vec2(6.8, 2.1);
                 vec2 c = vec2(9.3, -15.4);
-                float fa = dot(p, a) - uT * 2.5 + redemoinho * 4.0;
-                float fb = dot(p, b) - uT * 3.7 + redemoinho * 3.0;
-                float fc = dot(p, c) - uT * 5.2;
+                float fa = dot(p - deriva, a) + redemoinho * 4.0;
+                float fb = dot(p - deriva * 0.9, b) + redemoinho * 3.0;
+                float fc = dot(p - deriva * 1.15, c);
                 // Ondas menores que um pixel viram brilho difuso, em vez de cintilar à distância.
                 float wa = 1.0 - smoothstep(0.65, 2.4, fwidth(fa));
                 float wb = 1.0 - smoothstep(0.55, 2.0, fwidth(fb));
                 float perto = 1.0 - smoothstep(0.35, 1.2, fwidth(fc));
                 vec2 d = a * (0.017 * cos(fa) * wa) + b * (0.009 * cos(fb) * wb) + c * (0.0026 * cos(fc) * perto);
+                d.x -= d.y * vCanal.y;
                 vec3 N = normalize(vec3(-d.x, 1.0, -d.y));
                 float F = 0.020 + 0.980 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
                 vec3 R = reflect(-V, N);
@@ -449,13 +504,19 @@ function criaAgua(stage, tempo) {
                     float borda = smoothstep(0.0, 0.06, min(limite.x, limite.y));
                     ceu = mix(ceu, texture2D(uReflexo, clamp(uvReflexo, 0.0, 1.0)).rgb, borda * 0.90);
                 }
-                vec3 fundo = mix(vec3(0.021, 0.051, 0.040), vec3(0.080, 0.084, 0.047), smoothstep(0.38, 0.80, vMargem));
-                float caustica = pow(0.5 + 0.5 * sin(fa * 1.8 + cos(fb)), 5.0) * perto;
-                fundo *= 0.76 + 0.62 * redemoinho + 0.44 * caustica;
+                float percurso = profundidade / max(0.24, V.y);
+                vec3 transmissao = exp(-vec3(2.1, 1.12, 0.72) * percurso);
+                vec3 fundo = vec3(0.022, 0.065, 0.052) * (1.0 - transmissao);
+                float caustica = pow(0.5 + 0.5 * sin(fa * 1.8 + cos(fb)), 5.0) * perto * exp(-profundidade * 2.9);
+                fundo += vec3(0.090, 0.102, 0.066) * transmissao * (0.68 + 0.35 * redemoinho + 0.33 * caustica);
                 float reflexo = max(dot(R, uSol), 0.0);
                 float brilho = pow(reflexo, 265.0) * 1.5 + pow(reflexo, 52.0) * 0.095;
-                float transparencia = mix(0.70, 0.44, smoothstep(0.44, 0.86, vMargem));
-                gl_FragColor = vec4(mix(fundo, ceu, F) + uSolCor * brilho, mix(transparencia, 0.98, F));
+                float espuma = smoothstep(0.71, 0.91, redemoinho) * smoothstep(0.05, 0.19, profundidade) *
+                    (1.0 - smoothstep(0.22, 0.48, profundidade)) * perto;
+                float opacidade = mix(0.22, 0.76, 1.0 - exp(-percurso * 1.65));
+                float margem = smoothstep(-0.08, 0.15, vCanal.z);
+                vec3 cor = mix(fundo, ceu, F) + uSolCor * (brilho + espuma * 0.067);
+                gl_FragColor = vec4(cor, margem * mix(opacidade, 0.98, F));
             }`
     });
     const malha = new THREE.Mesh(g, m);
@@ -525,12 +586,58 @@ function criaAgua(stage, tempo) {
     return malha;
 }
 
+/** Seixos rolados, com a base enterrada no cascalho das duas margens. */
+function criaSeixos(leve) {
+    const geo = new THREE.IcosahedronGeometry(1, leve ? 0 : 1);
+    const p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i);
+        const y = p.getY(i);
+        const z = p.getZ(i);
+        const d = 0.94 + 0.14 * noise2(x * 3 + y, z * 4 - y, 0, 66);
+        p.setXYZ(i, x * d + y * 0.08, y * d, z * d);
+    }
+    geo.computeVertexNormals();
+    const pedra = conjunto('rock_boulder_dry');
+    const mat = new THREE.MeshStandardMaterial({
+        map: pedra.map, normalMap: pedra.normalMap, roughnessMap: pedra.arm, roughness: 0.78, color: 0x999188
+    });
+    mat.normalScale.setScalar(0.38);
+    const total = leve ? 36 : 96;
+    const pedras = new THREE.InstancedMesh(geo, mat, total);
+    const marca = new THREE.Object3D();
+    const cor = new THREE.Color();
+    const rnd = seeded(21091);
+    let i = 0;
+    for (let q = 0; q < total * 3 && i < total; q++) {
+        const x = rnd.range(-76, 76);
+        if (Math.abs(x - eixo(RIO)) < 3.0) continue;
+        const z = leito(x) + rnd.sign() * rnd.range(4.4, 8.9);
+        const y = altura(x, z);
+        if (y < NIVEL_AGUA - 0.53 || y > NIVEL_AGUA + 0.75) continue;
+        const r = rnd.range(0.09, 0.43);
+        const molhada = y < NIVEL_AGUA + 0.12;
+        marca.position.set(x, y - r * 0.17, z);
+        marca.rotation.set(rnd.range(-0.24, 0.24), rnd.range(0, Math.PI * 2), rnd.range(-0.24, 0.24));
+        marca.scale.set(r * rnd.range(1, 1.48), r * rnd.range(0.6, 0.88), r);
+        marca.updateMatrix();
+        pedras.setMatrixAt(i, marca.matrix);
+        const v = rnd.range(0.69, 1.25) * (molhada ? 0.63 : 1);
+        pedras.setColorAt(i, cor.setRGB(v * 1.03, v, v * 0.94));
+        i++;
+    }
+    pedras.count = i;
+    pedras.receiveShadow = true;
+    pedras.computeBoundingSphere();
+    return pedras;
+}
+
 export function criaMundo(stage, tempo, zInicial = 0) {
-    const sol = { value: stage.sky.lightDir };
     const grupo = new THREE.Group();
     const leve = stage.tier === 'low';
     const calcada = criaCalcada(leve, zInicial);
-    grupo.add(criaTerreno(sol, leve), criaLonge(leve), calcada.grupo, criaAgua(stage, tempo));
+    const seixos = criaSeixos(leve);
+    grupo.add(criaTerreno(leve), criaLonge(leve), calcada.grupo, seixos, criaAgua(stage, tempo));
     stage.scene.add(grupo);
     return {
         grupo,
@@ -538,6 +645,7 @@ export function criaMundo(stage, tempo, zInicial = 0) {
         atualiza(z) {
             const alcance = stage.tier === 'high' ? 170 : stage.tier === 'medium' ? 110 : 70;
             calcada.atualiza(z, alcance);
+            seixos.visible = Math.abs(z - RIO) < 145;
         }
     };
 }

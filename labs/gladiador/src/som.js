@@ -3,7 +3,8 @@
  *
  * VENTO     ruído rosa em duas bandas; a rajada abre o filtro.
  * CIGARRAS  trem de pulsos a ~190 Hz modulando uma banda de 4,8 kHz, só de dia.
- * PÁSSAROS  trinados curtos em posições sorteadas do estéreo.
+ * PÁSSAROS  trinados curtos posicionados em torno da câmera.
+ * ESPAÇO    passagem de arena aberta a galeria de alvenaria com reflexões antecipadas.
  * RIBEIRÃO  ruído com ressonâncias móveis, pela distância à água.
  * PLATEIA   ruído rosa em três formantes de vogal aberta; o clamor abre a banda e sobe o ganho.
  * MÃO       roçar seco de hastes enquanto a palma corre pelas plantas.
@@ -23,6 +24,8 @@ export function criaSom() {
     let passaro = 2;
     let grau = 4;
     let compasso = 0;
+    let atualizaEm = 0;
+    let ruidoPassos;
     const cordas = new Map();
 
     function ruido(seg, rosa) {
@@ -40,7 +43,7 @@ export function criaSom() {
         return b;
     }
 
-    function laco(buffer, tipo, hz, q, ganho) {
+    function laco(buffer, tipo, hz, q, ganho, espacial = false) {
         const s = ctx.createBufferSource();
         s.buffer = buffer;
         s.loop = true;
@@ -50,9 +53,12 @@ export function criaSom() {
         f.Q.value = q;
         const g = ctx.createGain();
         g.gain.value = ganho;
-        s.connect(f).connect(g).connect(mestre);
+        const pan = espacial && ctx.createStereoPanner?.();
+        s.connect(f).connect(g);
+        if (pan) g.connect(pan).connect(mestre);
+        else g.connect(mestre);
         s.start();
-        return { f, g };
+        return { f, g, pan };
     }
 
     function monta() {
@@ -66,6 +72,7 @@ export function criaSom() {
         mestre.connect(comp).connect(ctx.destination);
         const rosa = ruido(4, true);
         const branco = ruido(2, false);
+        ruidoPassos = branco;
         const cig = laco(branco, 'bandpass', 4800, 5, 0);
         const am = ctx.createGain();
         am.gain.value = 0;
@@ -88,7 +95,35 @@ export function criaSom() {
         molhado.gain.value = 0.22;
         mus.connect(mestre);
         mus.connect(eco).connect(molhado).connect(mestre);
-        nos = { vento: laco(rosa, 'lowpass', 320, 0.4, 0.2), folhas: laco(branco, 'bandpass', 3200, 0.5, 0), agua: laco(rosa, 'bandpass', 900, 0.7, 0), espuma: laco(branco, 'bandpass', 2400, 1.2, 0), cig, am, mus, povo: laco(rosa, 'bandpass', 520, 0.9, 0), povo2: laco(rosa, 'bandpass', 1150, 1.6, 0), povo3: laco(branco, 'bandpass', 2700, 1.1, 0), rocar: laco(branco, 'bandpass', 5200, 0.8, 0) };
+        const parede = ctx.createConvolver();
+        const resposta = ctx.createBuffer(2, Math.ceil(ctx.sampleRate * 1.35), ctx.sampleRate);
+        for (let canal = 0; canal < 2; canal++) {
+            const d = resposta.getChannelData(canal);
+            const inicio = Math.floor(ctx.sampleRate * 0.014);
+            let difuso = 0;
+            for (let i = inicio; i < d.length; i++) {
+                difuso = difuso * 0.64 + (Math.random() * 2 - 1) * 0.36;
+                d[i] = difuso * Math.exp(-i / ctx.sampleRate * 6.1) * 0.21;
+            }
+            for (const [seg, volume] of [[0.021, 0.91], [0.039, 0.66], [0.068, 0.36], [0.104, 0.19]]) {
+                d[Math.floor((seg + (canal === 0 ? 0 : 0.004)) * ctx.sampleRate)] += volume;
+            }
+        }
+        parede.buffer = resposta;
+        const reflexo = ctx.createGain();
+        reflexo.gain.value = 0.03;
+        parede.connect(reflexo).connect(mestre);
+        nos = {
+            vento: laco(rosa, 'lowpass', 320, 0.4, 0.2),
+            folhas: laco(branco, 'bandpass', 3200, 0.5, 0),
+            agua: laco(rosa, 'bandpass', 900, 0.7, 0, true),
+            espuma: laco(branco, 'bandpass', 2400, 1.2, 0, true),
+            povo: laco(rosa, 'bandpass', 520, 0.9, 0, true),
+            povo2: laco(rosa, 'bandpass', 1150, 1.6, 0, true),
+            povo3: laco(branco, 'bandpass', 2700, 1.1, 0),
+            rocar: laco(branco, 'bandpass', 5200, 0.8, 0, true),
+            cig, am, mus, parede, reflexo
+        };
         return true;
     }
 
@@ -199,6 +234,33 @@ export function criaSom() {
         o.stop(t + n * 0.115 + 0.1);
     }
 
+    function pontoSonoro(pan = 0) {
+        const p = ctx.createStereoPanner?.() ?? ctx.createGain();
+        if (p.pan) p.pan.value = clamp(pan, -1, 1);
+        p.connect(mestre);
+        p.connect(nos.parede);
+        return p;
+    }
+
+    function raspado(forca, saida, { frequencia, duracao, volume }) {
+        const t = ctx.currentTime;
+        const s = ctx.createBufferSource();
+        s.buffer = ruidoPassos;
+        const f = ctx.createBiquadFilter();
+        f.type = 'bandpass';
+        f.frequency.value = frequencia * (0.88 + Math.random() * 0.24);
+        f.Q.value = 0.72;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(volume * forca, t + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + duracao);
+        s.connect(f).connect(g).connect(saida);
+        s.start(t, Math.random() * 1.4, duracao);
+    }
+
+    const areia = { frequencia: 1280, duracao: 0.17, volume: 0.125 };
+    const couro = { frequencia: 2740, duracao: 0.095, volume: 0.026 };
+
     /** Aplauso ou batida de asas: rajada de estalos curtos de ruído. */
     function estalos(n, dur, hz, vol, pan = 0) {
         if (!ligado || !ctx) return;
@@ -217,8 +279,7 @@ export function criaSom() {
         f.Q.value = 0.8;
         const g = ctx.createGain();
         g.gain.value = vol;
-        const p = ctx.createStereoPanner?.();
-        if (p) { p.pan.value = pan; s.connect(f).connect(g).connect(p).connect(mestre); } else s.connect(f).connect(g).connect(mestre);
+        s.connect(f).connect(g).connect(pontoSonoro(pan));
         s.start(t);
     }
 
@@ -227,19 +288,20 @@ export function criaSom() {
         colhe(i) { if (!ligado || !ctx) return; const t = ctx.currentTime; dedilha(7 + i % 5, t, 0.30); dedilha(11 + i % 5, t + 0.09, 0.26); },
         /** Acorde aberto para os momentos de conquista. */
         festa() { if (!ligado || !ctx) return; const t = ctx.currentTime; [0, 4, 7, 9, 11, 14].forEach((g, i) => dedilha(g, t + i * 0.09, 0.34)); sopro(11, t + 0.2, 3.4); sopro(7, t + 0.2, 3.4); },
-        palmas(v) { estalos(Math.round(260 * v), 2.2, 1500, 0.10 * v); },
+        palmas(v, pan) { estalos(Math.round(210 * v), 2.2, 1500, 0.10 * v, pan); },
         /** Ferro no escudo: parciais inarmônicos curtos e um baque de madeira. */
         choque(v) {
             if (!ligado || !ctx) return;
             const t = ctx.currentTime;
             const base = 880 + Math.random() * 520;
+            const saida = pontoSonoro();
             for (const [k, dur, vol] of [[1, 0.34, 0.05], [2.76, 0.22, 0.035], [5.4, 0.12, 0.022], [0.16, 0.09, 0.22]]) {
                 const o = ctx.createOscillator();
                 const g = ctx.createGain();
                 o.frequency.value = base * k;
                 g.gain.setValueAtTime(vol * v, t);
                 g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-                o.connect(g).connect(mestre);
+                o.connect(g).connect(saida);
                 o.start(t);
                 o.stop(t + dur);
             }
@@ -261,7 +323,7 @@ export function criaSom() {
             g.gain.setValueAtTime(0, t);
             g.gain.linearRampToValueAtTime(0.16, t + 0.3);
             g.gain.linearRampToValueAtTime(0, t + 3.1);
-            o.connect(f).connect(g).connect(mestre);
+            o.connect(f).connect(g).connect(pontoSonoro());
             o.start(t);
             o.stop(t + 3.2);
         },
@@ -270,7 +332,7 @@ export function criaSom() {
             if (v && !ctx && !monta()) return false;
             ligado = v;
             if (!ctx) return ligado;
-            if (v) ctx.resume();
+            if (v) ctx.resume().catch(() => {});
             mestre.gain.cancelScheduledValues(ctx.currentTime);
             mestre.gain.setTargetAtTime(v ? 0.85 : 0, ctx.currentTime, 0.35);
             if (v) proxima = Math.max(proxima, ctx.currentTime + 1.5);
@@ -278,22 +340,45 @@ export function criaSom() {
         },
         pausa(oculta) {
             if (!ctx) return;
-            if (oculta) ctx.suspend();
-            else if (ligado) ctx.resume();
+            if (oculta) ctx.suspend().catch(() => {});
+            else if (ligado) ctx.resume().catch(() => {});
         },
-        pisa(piso, forca) { if (ligado && ctx) playFootfall(ctx, mestre, piso, forca); },
-        atualiza(dt, { rajada, agua, hora, planta, plateia = 0, mao = 0 }) {
-            if (!ligado || !ctx || ctx.state !== 'running') return;
+        retoma() {
+            if (ligado && ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
+        },
+        pisa(piso, forca, pan) {
+            if (!ligado || ctx?.state !== 'running') return;
+            const saida = pontoSonoro(pan);
+            if (piso === 'sand') {
+                playFootfall(ctx, saida, 'grass', forca * 0.58);
+                raspado(forca, saida, areia);
+            } else playFootfall(ctx, saida, piso, forca);
+            if (Math.random() < 0.48) raspado(forca, saida, couro);
+        },
+        atualiza(dt, { rajada, agua, hora, planta, plateia = 0, mao = 0, recinto = 0, panAgua = 0, panPovo = 0, panMao = 0 }) {
+            if (!ligado || ctx?.state !== 'running') return;
             relogio += dt;
+            passaro -= dt;
+            atualizaEm -= dt;
+            if (atualizaEm > 0) return;
+            atualizaEm = 0.05;
             const t = ctx.currentTime;
             const alvo = (p, v, k = 0.25) => p.setTargetAtTime(v, t, k);
+            alvo(nos.reflexo.gain, 0.025 + 0.16 * Math.min(1, plateia + recinto * 1.8), 0.35);
+            if (nos.agua.pan) {
+                alvo(nos.agua.pan.pan, panAgua);
+                alvo(nos.espuma.pan.pan, panAgua);
+                alvo(nos.povo.pan.pan, panPovo * 0.32);
+                alvo(nos.povo2.pan.pan, panPovo * 0.56);
+                alvo(nos.rocar.pan.pan, panMao * 0.75, 0.08);
+            }
             const urro = plateia * (0.86 + 0.14 * Math.sin(relogio * 1.7) * Math.sin(relogio * 0.63));
-            alvo(nos.povo.g.gain, urro * 0.95, 0.4);
+            alvo(nos.povo.g.gain, urro * 0.95 * (1 - recinto * 0.27), 0.4);
             alvo(nos.povo2.g.gain, urro * urro * 0.60, 0.3);
             alvo(nos.povo3.g.gain, urro * urro * 0.05, 0.3);
-            alvo(nos.povo.f.frequency, 430 + 330 * plateia, 0.5);
+            alvo(nos.povo.f.frequency, 430 + 330 * plateia - recinto * 215, 0.5);
             alvo(nos.rocar.g.gain, mao * (0.020 + 0.012 * Math.sin(relogio * 9) * Math.sin(relogio * 5.3)), 0.06);
-            alvo(nos.vento.g.gain, 0.13 + rajada * 0.30);
+            alvo(nos.vento.g.gain, (0.13 + rajada * 0.30) * (1 - recinto * 0.72));
             alvo(nos.vento.f.frequency, 220 + rajada * 520);
             alvo(nos.folhas.g.gain, 0.004 + rajada * 0.022 * planta);
             const perto = 1 - smoothstep(6, 75, agua);
@@ -304,8 +389,8 @@ export function criaSom() {
             const canto = dia * (0.55 + 0.45 * Math.sin(relogio * 0.21)) * (1 - 0.7 * perto);
             alvo(nos.cig.g.gain, 0.011 * canto);
             alvo(nos.am.gain, 0.011 * canto);
-            passaro -= dt;
             if (passaro < 0 && dia > 0.1) { trina(); passaro = 1.5 + Math.random() * 7; }
+            if (proxima < t - 1) proxima = t + 0.15;
             while (proxima < t + 0.6) proxima += frase(Math.max(proxima, t + 0.05));
         }
     };

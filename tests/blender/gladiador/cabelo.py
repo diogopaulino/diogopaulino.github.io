@@ -109,21 +109,10 @@ for v in D['Corpo'].data.vertices:
     elif z<np.interp(x,[0,.028,.045,.060,.072],[1.674,1.682,1.690,1.712,1.76]) and z>1.622 and y<-.055 and not(x<.026 and 1.675<z): ca.data[v.index].color=(.52,.46,.44,1)
 me=bpy.data.meshes.new('Cabelo'); me.from_pydata([tuple(map(float,v)) for v in V],[],F); u=me.uv_layers.new(name='UVMap'); q=np.empty(len(me.loops),int); me.loops.foreach_get('vertex_index',q); u.data.foreach_set('uv',np.array(U)[q].ravel()); a=me.color_attributes.new('Col','FLOAT_COLOR','POINT'); a.data.foreach_set('color',np.c_[np.array(C),np.ones(len(V))].ravel()); me.polygons.foreach_set('use_smooth',[True]*len(me.polygons))
 o=D.new('Cabelo',me); S.collection.objects.link(o); g=o.vertex_groups.new(name='Head'); g.add(range(len(V)),1,'REPLACE')
-# atlas de fios
-import cv2
-H=512; A=np.zeros((H,H)); K=np.full((H,H),.5); 
-for l in range(4):
-    for i in range([150,110,80,55][l]):
-        x0=l*128+R.normal(64,24+3*l); x0=np.clip(x0,l*128+6,l*128+122); L=R.uniform(.55,1.)*H; am=R.normal(0,5); ph=R.uniform(0,6); b=R.uniform(.45,1.25); pr=None
-        y0=int(abs(R.normal(0,22)))
-        for y in range(y0,int(L),4):
-            t=y/H; x=x0+am*math.sin(t*3+ph)+(x0-l*128-64)*(.12*math.sin(t*3.1)); x=np.clip(x,l*128+3,l*128+125)
-            if pr is not None:
-                w=1.35*(1-.75*t); cv2.line(A,(int(pr[0]*16),int(pr[1]*16)),(int(x*16),y*16),1.0 if w>1 else max(.35,w),1,cv2.LINE_AA,4); cv2.line(K,(int(pr[0]*16),int(pr[1]*16)),(int(x*16),y*16),b,2,cv2.LINE_AA,4)
-            pr=(x,y)
-A=np.clip(cv2.GaussianBlur(A,(0,0),.55)*1.5,0,1); K=cv2.GaussianBlur(K,(0,0),.5)
-import os; os.makedirs(W+'/out',exist_ok=True)
-im=np.dstack([K,K,K,A]); im[...,:3]=np.clip(im[...,:3],0,1); cv2.imwrite(W+'/out/fios.png',(im*255).astype('uint8'))
+# Usa o mesmo atlas original que o navegador recebe em WebP.
+from fios import atlas_fios
+os.makedirs(W + '/out', exist_ok=True)
+atlas_fios().save(W + '/out/fios.png')
 m=bpy.data.materials.new('cabelo2'); m.use_nodes=True; N=m.node_tree.nodes; Lk=m.node_tree.links; b=N['Principled BSDF']; t=N.new('ShaderNodeTexImage'); t.image=bpy.data.images.load(W+'/out/fios.png'); vc=N.new('ShaderNodeAttribute'); vc.attribute_name='Col'; mx=N.new('ShaderNodeVectorMath'); mx.operation='MULTIPLY'; Lk.new(t.outputs[0],mx.inputs[0]); Lk.new(vc.outputs['Color'],mx.inputs[1]); mv=N.new('ShaderNodeVectorMath'); mv.operation='SCALE'; mv.inputs['Scale'].default_value=1.7; Lk.new(mx.outputs[0],mv.inputs[0]); Lk.new(mv.outputs[0],b.inputs['Base Color']); Lk.new(t.outputs[1],b.inputs['Alpha']); b.inputs['Roughness'].default_value=.5; me.materials.append(m)
 fl=N.new('ShaderNodeUVMap'); mp=N.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value=(1,-1,1); mp.inputs['Location'].default_value=(0,1,0); Lk.new(fl.outputs[0],mp.inputs[0]); Lk.new(mp.outputs[0],t.inputs[0])
 # pele: textura para conferir

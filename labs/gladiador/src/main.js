@@ -15,18 +15,17 @@
  */
 import * as THREE from 'three';
 import { createStage } from '../../shared/gfx/stage.js';
-import { clamp, damp, noise2, pickTier, smoothstep } from '../../shared/gfx/core.js';
+import { clamp, damp, detectMobile, noise2, pickTier, smoothstep } from '../../shared/gfx/core.js';
 import { createPad } from '../../shared/gamepad.js';
 import { saveCanvas } from '../../shared/save-canvas.js';
 import { altura, cobertura, COMPRIMENTO, eixo, leito, MEIA_PISTA, piso, PONTE, RIO, rumo } from './caminho.js';
 import { preparaTexturas } from './texturas.js';
-import { CENTRO_Z, SAIDA } from './arena.js';
+import { AZ, CENTRO_Z, SAIDA } from './medidas-arena.js';
 import { ALCANCE, criaVida, plantaColheita, RECEITA } from './vida.js';
 import { criaAulo, RITMO } from './aulo.js';
-import { criaCamera, terrenoArena } from './camera.js';
+import { criaCamera, terrenoArena } from './camera.js?v=2';
 import { criaSom } from './som.js';
 import { PARADAS } from './historia.js';
-import { criaMuseu } from './museu.js';
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -55,7 +54,7 @@ export function inicia() {
     const stage = createStage({
         canvas,
         tier,
-        pixelRatio: tier === 'low' ? 1 : null,
+        pixelRatio: tier === 'low' ? (detectMobile() ? 0.9 : 1) : null,
         msaa: tier === 'low' ? 0 : null,
         smooth: tier === 'high',
         preset: 'dia-claro',
@@ -80,6 +79,7 @@ export function inicia() {
     const inicio = clamp(parseFloat(params.get('z')) || 0, 0, COMPRIMENTO - 20);
     const camera = criaCamera(stage, canvas);
     const som = criaSom();
+    const pularApresentacao = $('pulaVoo');
     const colheita = plantaColheita();
     const vida = criaVida(stage, tempo, CENTRO_Z);
     let aulo, arena, bosque, mundo, arvores, construcoes, plantio, maduras;
@@ -200,8 +200,9 @@ export function inicia() {
         try { alavanca.setPointerCapture(e.pointerId); } catch { /* toque já encerrado */ }
         leStick(e);
     });
-    alavanca.addEventListener('pointermove', e => { if (e.pointerId === stick.id) leStick(e); });
-    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) alavanca.addEventListener(t, e => { if (e.pointerId === stick.id) soltaAlavanca(); });
+    // O arrasto termina mesmo quando o Safari libera a captura fora da alavanca.
+    window.addEventListener('pointermove', e => { if (e.pointerId === stick.id) leStick(e); });
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) window.addEventListener(t, e => { if (e.pointerId === stick.id) soltaAlavanca(); });
     alavanca.addEventListener('contextmenu', e => e.preventDefault());
 
     /* ---------------- atos */
@@ -293,7 +294,7 @@ export function inicia() {
 
     /* ---------------- história: a caminhada espera, com a hora e o lugar guardados */
     let guardada = null;
-    function instalaMuseu() {
+    function instalaMuseu(criaMuseu) {
         museu = criaMuseu({
             stage, canvas, arena, aulo: () => aulo, carregaAulo, tempo, camera, som, defineHora, respira,
             aoAbrir() {
@@ -317,9 +318,9 @@ export function inicia() {
     }
     camera.bloqueiaEntrada = () => museu.estado.aberto || jogo.troca;
     async function abreMuseu(sinal) {
-        await carregaArena();
+        const [, { criaMuseu }] = await Promise.all([carregaArena(), import('./museu.js?v=2')]);
         if (sinal?.aborted) throw new DOMException('Entrada cancelada', 'AbortError');
-        if (!museu.abre) instalaMuseu();
+        if (!museu.abre) instalaMuseu(criaMuseu);
         return museu.abre();
     }
     async function alternaHistoria() {
@@ -374,7 +375,7 @@ export function inicia() {
             jogo.saudados++;
             arena.estado.clamor = 0.16 + jogo.saudados * 0.09;
             vida.celebra(jogo.quadrante);
-            som.palmas(0.4 + jogo.saudados * 0.15);
+            som.palmas(0.4 + jogo.saudados * 0.15, panorama(Math.sin(p.r) * 39, CENTRO_Z + Math.cos(p.r) * 45));
             atualizaClamor();
             if (jogo.saudados === 4) {
                 arena.onda(p.r);
@@ -472,10 +473,39 @@ export function inicia() {
         $('som').setAttribute('aria-pressed', String(v));
         $('som').setAttribute('aria-label', v ? 'Desligar o som' : 'Ligar o som');
     }
-    async function foto() {
-        stage.render(0);
-        try { await saveCanvas(canvas, 'gladiador.jpg', 'image/jpeg', 0.94); } catch { avisa('Não foi possível salvar a foto.'); }
+    const arquivoFoto = $('arquivoFoto');
+    let urlFoto;
+    let prazoFoto = 0;
+    function escondeFoto() {
+        arquivoFoto.hidden = true;
+        arquivoFoto.removeAttribute('href');
+        if (urlFoto) URL.revokeObjectURL(urlFoto);
+        urlFoto = null;
+        clearTimeout(prazoFoto);
     }
+    async function foto() {
+        try {
+            if (!stage.render(0)) throw new Error('Quadro indisponível');
+            if (!detectMobile()) {
+                await saveCanvas(canvas, 'gladiador.jpg', 'image/jpeg', 0.94);
+                return;
+            }
+            // No Safari móvel, o clique real no link preserva a ativação após o toBlob assíncrono.
+            const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.94));
+            if (!blob) throw new Error('Imagem indisponível');
+            escondeFoto();
+            arquivoFoto.href = urlFoto = URL.createObjectURL(blob);
+            arquivoFoto.hidden = false;
+            prazoFoto = setTimeout(escondeFoto, 45_000);
+        } catch {
+            avisa('Não foi possível salvar a foto.');
+        }
+    }
+    arquivoFoto.addEventListener('click', () => {
+        arquivoFoto.hidden = true;
+        clearTimeout(prazoFoto);
+        prazoFoto = setTimeout(escondeFoto, 45_000);
+    });
     let relogioAviso = 0;
     function avisa(t) {
         $('aviso').textContent = t;
@@ -508,6 +538,7 @@ export function inicia() {
     function mostra(i) {
         const q = PARADAS[i];
         jogo.parada = i;
+        document.body.classList.add('parada');
         $('nome').textContent = q.nome;
         $('texto').textContent = q.texto;
         if (i === PARADAS.length - 1) {
@@ -516,7 +547,9 @@ export function inicia() {
         }
         $('cartao').hidden = false;
         $('cartao').inert = false;
-        requestAnimationFrame(() => $('cartao').classList.add('visivel'));
+        requestAnimationFrame(() => {
+            if (jogo.parada === i) $('cartao').classList.add('visivel');
+        });
         trilha.children[i + 1]?.classList.add('vista');
         const v = new THREE.Vector3(eixo(q.z) + q.lado, 0, q.z);
         v.y = altura(eixo(q.z), q.z) + q.alto;
@@ -528,6 +561,7 @@ export function inicia() {
     }
     function esconde() {
         jogo.parada = -1;
+        document.body.classList.remove('parada');
         jogo.espera = 0;
         if ($('cartao').contains(document.activeElement)) canvas.focus({ preventScroll: true });
         $('cartao').inert = true;
@@ -663,10 +697,27 @@ export function inicia() {
         atualizaMarcha();
     }
 
-    function passo(_, v) {
-        const d = Math.abs(p.x - eixo(p.z));
-        const areia = jogo.ato === 'arena' && p.z - CENTRO_Z < 41;
-        som.pisa(areia || jogo.ato === 'estrada' && d > MEIA_PISTA + 0.2 ? 'grass' : 'stone', clamp(0.35 + v * 0.3, 0.4, 1.2));
+    const eixoOuvinte = new THREE.Vector3();
+    function panorama(x, z) {
+        const c = stage.camera;
+        c.getWorldDirection(eixoOuvinte);
+        const dx = x - c.position.x;
+        const dz = z - c.position.z;
+        const norma = Math.hypot(eixoOuvinte.x, eixoOuvinte.z) * Math.max(1.2, Math.hypot(dx, dz));
+        return norma ? clamp((dz * eixoOuvinte.x - dx * eixoOuvinte.z) / norma, -1, 1) : 0;
+    }
+
+    function passo(lado, v, contato) {
+        const { x, z } = contato?.ponto ?? p;
+        const naArena = jogo.ato === 'arena';
+        const areia = naArena && z - CENTRO_Z < AZ - 0.2;
+        const foraVia = Math.abs(x - eixo(z)) > MEIA_PISTA + 0.2;
+        const solo = areia ? 'sand' : !naArena && foraVia ? 'grass' : 'stone';
+        const forca = clamp(0.22 + v * 0.24 + (contato?.forca ?? 0.6) * 0.33, 0.38, 1.24);
+        if (areia && contato) arena.registraPegada?.(x, z, p.r, forca);
+        if (!som.ligado) return;
+        const estereo = panorama(x, z) * 0.65 + (lado === 'Left' ? -0.08 : 0.08);
+        som.pisa(solo, forca, estereo);
     }
 
     /* ---------------- quadro */
@@ -701,20 +752,21 @@ export function inicia() {
         uni.uAulo.value.set(p.x, p.y, p.z);
         const roca = mao(dt);
         camera.atualiza(dt, aulo.objeto, p.velReal);
-        $('pulaVoo').hidden = !camera.voando;
+        if (pularApresentacao.hidden === camera.voando) pularApresentacao.hidden = !camera.voando;
         const c = stage.camera.position;
         const fx = Math.sin(camera.frente);
         const fz = Math.cos(camera.frente);
         foco.set(p.x + fx * 13, p.y, p.z + fz * 13);
+        let escuro = 0;
         if (naArena) {
             arena.atualiza(dt, c);
             bosque.atualiza(c);
             // o olho leva um tempo para se acostumar com o túnel
-            const escuro = arena.penumbra(p.z);
+            escuro = arena.penumbra(p.z);
             stage.shadowRadius = camera.voando ? clamp(c.y * 1.5, 30, stage.tier === 'low' ? 82 : 130) : 30;
             const ambiente = luzExterior * (1 - 0.75 * escuro);
             stage.scene.environmentIntensity = damp(stage.scene.environmentIntensity, ambiente, 4.0, dt);
-            aulo.olha(jogo.sauda > 0 || jogo.saudados === 4 ? null : foco.clone().setY(p.y + 9));
+            aulo.olha(jogo.sauda > 0 || jogo.saudados === 4 ? null : olhar.copy(foco).setY(p.y + 9));
         } else {
             mundo.atualiza(c.z);
             if (plantio.falta(p.z)) plantio.proximo(p.z);
@@ -728,7 +780,22 @@ export function inicia() {
         const pan = vida.atualiza({ x: p.x, y: p.y, z: p.z, naArena, papoulas: cob.papoula + cob.giesta });
         if (pan !== null) som.revoada(pan);
         const longe = naArena ? 1 - 0.85 * smoothstep(44, 92, p.z - CENTRO_Z) : 0;
-        som.atualiza(dt, { rajada: raj * (naArena ? 0.4 : 1), agua: naArena ? 999 : Math.abs(p.z - leito(p.x)), hora: jogo.hora, planta: cob.trigo + cob.capim, plateia: naArena ? longe * (0.22 + 0.78 * arena.estado.clamor) : 0, mao: roca });
+        if (som.ligado) {
+            const aguaZ = leito(p.x);
+            const palma = uni.uMao.value;
+            som.atualiza(dt, {
+                rajada: raj * (naArena ? 0.4 : 1),
+                agua: naArena ? 999 : Math.abs(p.z - aguaZ),
+                hora: jogo.hora,
+                planta: naArena ? 0 : cob.trigo + cob.capim,
+                plateia: naArena ? longe * (0.22 + 0.78 * arena.estado.clamor) : 0,
+                recinto: escuro,
+                mao: roca,
+                panAgua: naArena ? 0 : panorama(p.x, aguaZ),
+                panPovo: naArena ? panorama(0, CENTRO_Z) : 0,
+                panMao: roca ? panorama(palma.x, palma.z) : 0
+            });
+        }
         if (naArena) return;
         const m = Math.round(clamp(p.z / COMPRIMENTO) * 1000);
         if (m !== marcador) {
@@ -738,19 +805,22 @@ export function inicia() {
         }
     }
 
-    function comeca() {
+    function comeca(exibe = true) {
         if (jogo.iniciado) return;
         jogo.iniciado = true;
         aulo.objeto.visible = true;
-        document.body.classList.add('andando');
-        $('barra').inert = false;
-        $('abertura').hidden = true;
         if (jogo.ato === 'arena') entraArena();
         else {
             camera.alinha(p.r);
             objetivo('Ative Colher para pegar flores, espigas e ramos. A coroa fica na pousada.');
         }
-        canvas.focus({ preventScroll: true });
+        if (exibe) revelaJogo();
+    }
+    function revelaJogo() {
+        document.body.classList.add('andando');
+        $('barra').inert = false;
+        $('abertura').hidden = true;
+        if (!matchMedia('(pointer: coarse)').matches) canvas.focus({ preventScroll: true });
     }
     /** Do alto de Roma, por dentro da abertura do velário, até as costas de Aulo. */
     function entraArena(apresenta = true) {
@@ -767,11 +837,24 @@ export function inicia() {
         ], 5.2);
         objetivo('Saúde os quatro lados da arquibancada para abrir o portão.', 0);
     }
-    $('pulaVoo').addEventListener('click', () => {
+    pularApresentacao.addEventListener('click', () => {
         camera.pula();
+        pularApresentacao.hidden = true;
         canvas.focus({ preventScroll: true });
     });
     document.addEventListener('visibilitychange', () => { som.pausa(document.hidden); if (document.hidden) limpa(); });
+    document.querySelector('#app').addEventListener('click', som.retoma);
+    canvas.addEventListener('pointerup', som.retoma);
+    canvas.addEventListener('webglcontextlost', () => {
+        limpa();
+        $('aviso').textContent = 'Restaurando a cena 3D…';
+        $('aviso').hidden = false;
+        clearTimeout(relogioAviso);
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+        camera.alinha(p.r);
+        $('aviso').hidden = true;
+    });
 
     async function abrir(modo, sinal) {
         if (modo === 'historia') {
@@ -782,7 +865,7 @@ export function inicia() {
             if (sinal?.aborted) throw new DOMException('Entrada cancelada', 'AbortError');
             if (modo === 'arena') vaiArena();
             else vaiEstrada(inicio);
-            comeca();
+            comeca(false);
         }
         if (params.has('teste')) window.__cassia = {
             stage, camera, aulo, p, jogo, quadro, comeca, marcha, defineHora, mostra, acao,
@@ -791,12 +874,20 @@ export function inicia() {
         };
         if (!emCena) {
             // Mantém a capa até o primeiro quadro de verdade, sem esperar texturas opcionais.
-            stage.resize();
-            quadro(0, 0);
-            stage.render(0, 0);
-            stage.start(quadro);
-            emCena = true;
+            try {
+                stage.resize();
+                quadro(0, 0);
+                stage.render(0, 0);
+                stage.start(quadro);
+                emCena = true;
+            } catch (erro) {
+                if (museu.estado.aberto) museu.fecha();
+                jogo.iniciado = false;
+                if (aulo) aulo.objeto.visible = false;
+                throw erro;
+            }
         }
+        if (jogo.iniciado && modo !== 'historia') revelaJogo();
         document.body.classList.add('em-cena');
     }
 

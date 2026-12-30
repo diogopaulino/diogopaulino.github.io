@@ -165,6 +165,10 @@ function ponte(material) {
             pecas.push(gasta(new THREE.BoxGeometry(0.20, h, 2 * abre * (R + 0.25) / n - 0.025, 1, 2, 2), 0.02, 4).translate(0, R + h / 2 - 0.02, 0).rotateX(a).translate(lado * (largura / 2 + 0.03), yc, 0));
         }
         // parapeito em lajes que acompanham o lombo
+        // A argamassa recuada fecha as juntas contra a luz do céu.
+        for (let z = -L / 2 + 0.48; z < L / 2 - 0.5; z += 0.68) {
+            pecas.push(caixa(0.18, 0.50, 0.71, lado * (largura / 2 - 0.17), topo(z) + 0.2, z));
+        }
         for (let z = -L / 2 + 0.5; z < L / 2 - 0.4; z += 1.24) {
             const h = 0.66 + noise2(z * 3, lado * 5, 0, 4) * 0.10;
             const inc = Math.atan((topo(z + 0.3) - topo(z - 0.3)) / 0.6);
@@ -274,9 +278,35 @@ function casa({ reboco, telha, madeira, tijolo, travertino }, simples) {
     const g = new THREE.Group();
     const paredes = [];
     const vaos = [];
-    const bloco = (w, h, d, x, z, alt, virado = false) => {
-        const b = gasta(new THREE.BoxGeometry(w, h + 1.6, d, Math.ceil(w * 1.4), 8, Math.ceil(d * 1.4)), 0.05, 0.9).translate(x, h / 2 - 0.8, z);
-        paredes.push(b);
+    const aberturas = [
+        { x: -2.4, y: 2.6, w: 0.75, h: 1.00 },
+        { x: 0.6, y: 1.28, w: 1.30, h: 2.56 },
+        { x: 3.6, y: 2.6, w: 0.75, h: 1.00 }
+    ];
+    const bloco = (w, h, d, x, z, alt, virado = false, interior = false) => {
+        if (interior) {
+            const t = 0.46;
+            paredes.push(
+                caixa(w, h + 1.6, t, x, h / 2 - 0.8, z - (d - t) / 2),
+                caixa(t, h + 1.6, d - 2 * t, x - (w - t) / 2, h / 2 - 0.8, z),
+                caixa(t, h + 1.6, d - 2 * t, x + (w - t) / 2, h / 2 - 0.8, z)
+            );
+            let esquerda = -w / 2;
+            const painel = (a, b, base, topo) => caixa(b - a, topo - base, t, (a + b) / 2, (base + topo) / 2, (d - t) / 2);
+            for (const a of aberturas) {
+                const inicio = a.x - a.w / 2;
+                const fim = a.x + a.w / 2;
+                paredes.push(
+                    painel(esquerda, inicio, -1.6, h),
+                    painel(inicio, fim, -1.6, a.y - a.h / 2),
+                    painel(inicio, fim, a.y + a.h / 2, h)
+                );
+                esquerda = fim;
+            }
+            paredes.push(painel(esquerda, w / 2, -1.6, h));
+        } else {
+            paredes.push(gasta(new THREE.BoxGeometry(w, h + 1.6, d, Math.ceil(w * 1.4), 8, Math.ceil(d * 1.4)), 0.05, 0.9).translate(x, h / 2 - 0.8, z));
+        }
         // oitões
         for (const s of [-1, 1]) {
             const t = new THREE.Shape([new THREE.Vector2(-(virado ? w : d) / 2, 0), new THREE.Vector2((virado ? w : d) / 2, 0), new THREE.Vector2(0, alt - 0.06)]);
@@ -291,10 +321,33 @@ function casa({ reboco, telha, madeira, tijolo, travertino }, simples) {
         g.add(r);
     };
     // corpo principal, ala e torre do pombal
-    bloco(13.5, 4.6, 6.4, 0, 0, 1.75);
+    bloco(13.5, 4.6, 6.4, 0, 0, 1.75, false, true);
     bloco(6.0, 3.3, 9.5, -7.2, 6.4, 1.35, true);
     bloco(4.2, 8.2, 4.2, 6.0, -1.4, 1.1);
-    // porta e janelas afundadas, com verga de madeira
+    // Umbral de pedra. A folha se abre para dentro da sala.
+    const guarnicoes = [];
+    const folhas = [];
+    for (const { x, y, w, h } of aberturas) {
+        const porta = h > 2;
+        const borda = porta ? 0.14 : 0.075;
+        const face = 3.23;
+        guarnicoes.push(
+            caixa(w + borda * 2, borda + 0.07, 0.22, x, y + h / 2 + borda / 2, face),
+            caixa(w + borda * 2, 0.12, 0.28, x, y - h / 2, face),
+            ...[-1, 1].map(l => caixa(borda, h, 0.19, x + l * (w + borda) / 2, y, face))
+        );
+        for (const l of [-1, 1]) {
+            const a = porta ? (l === -1 ? 0 : -1.47) : (l === -1 ? -0.38 : 0.94);
+            const largura = w / 2 - 0.026;
+            const px = x + l * (w / 2 - 0.015);
+            const z = porta ? 3.28 : 3.25;
+            folhas.push(caixa(largura, h - 0.065, 0.049, -l * largura / 2, 0, 0).rotateY(a).translate(px, y, z));
+            for (const t of [-1, 1]) {
+                folhas.push(caixa(largura, 0.095, 0.045, -l * largura / 2, t * h * 0.30, 0.04).rotateY(a).translate(px, y, z));
+            }
+        }
+    }
+    // As aberturas secundárias do pombal e da ala conservam os postigos fechados.
     const vao = (x, y, z, w, h, ry = 0) => {
         const e = new THREE.Group();
         const fundo = malha(new THREE.BoxGeometry(w, h, 0.06), madeira);
@@ -305,9 +358,6 @@ function casa({ reboco, telha, madeira, tijolo, travertino }, simples) {
         e.rotation.y = ry;
         vaos.push(e);
     };
-    vao(0.6, 1.25, 3.22, 1.3, 2.5);
-    vao(3.6, 2.6, 3.22, 0.75, 1.0);
-    vao(-2.4, 2.6, 3.22, 0.75, 1.0);
     vao(-4.17, 1.7, 7.2, 0.8, 1.05, Math.PI / 2);
     vao(-7.2, 1.7, 11.17, 0.8, 1.05);
     vao(6.0, 6.7, 0.73, 0.6, 0.8);
@@ -316,6 +366,25 @@ function casa({ reboco, telha, madeira, tijolo, travertino }, simples) {
     const p = junta(paredes);
     applyWorldUV(p, 2.4);
     g.add(malha(p, reboco));
+    const pedra = junta([
+        ...guarnicoes, caixa(13.3, 0.16, 6.18, 0, -0.045, 0),
+        caixa(1.92, 0.15, 0.51, 0.60, -0.14, 3.51),
+        caixa(1.93, 0.15, 0.77, 0.60, -0.27, 3.63)
+    ]);
+    applyWorldUV(pedra, 1.55);
+    g.add(malha(pedra, travertino));
+    // Sala comum: bancos, mesa de travessas e um banco baixo junto à parede.
+    const moveis = [...folhas];
+    const mesa = (x, z, w, d, h) => {
+        moveis.push(caixa(w, 0.078, d, x, h, z), caixa(w - 0.14, 0.082, 0.09, x, h * 0.47, z));
+        for (const a of [-1, 1]) for (const b of [-1, 1]) {
+            moveis.push(caixa(0.092, h, 0.092, x + a * (w / 2 - 0.09), h / 2, z + b * (d / 2 - 0.065)));
+        }
+    };
+    mesa(0.92, 0.92, 2.0, 0.82, 0.80);
+    mesa(1.0, 1.63, 1.85, 0.32, 0.46);
+    mesa(-1.6, -2.45, 2.24, 0.38, 0.46);
+    g.add(malha(junta(moveis), madeira));
     // alpendre de quatro colunas
     const cols = [];
     for (let i = 0; i < 4; i++) {
@@ -336,9 +405,9 @@ function casa({ reboco, telha, madeira, tijolo, travertino }, simples) {
     const dolio = new THREE.LatheGeometry([[0.10, 0], [0.30, 0.12], [0.48, 0.45], [0.50, 0.75], [0.38, 1.05], [0.27, 1.14], [0.33, 1.20], [0.30, 1.22], [0.24, 1.12]].map(([r, y]) => new THREE.Vector2(r, y)), 26);
     const barro = new THREE.MeshStandardMaterial({ map: tijolo.map, normalMap: tijolo.normalMap, color: 0xc98a62, roughness: 0.9 });
     barro.normalScale.setScalar(0.4);
-    for (const [x, z, s, i] of [[-3.3, 4.2, 1, 0], [-3.2, 5.5, 0.86, 0.05], [6.4, 4.4, 1.05, 0], [7.4, 4.9, 0.8, -0.08]]) {
+    for (const [x, z, s, i, y = 0.10] of [[-2.40, 4.17, 1, 0], [-2.37, 5.33, 0.86, 0.03], [6.12, 4.4, 1.05, 0], [6.22, 5.54, 0.8, -0.03], [0.54, 0.82, 0.28, 0, 0.84]]) {
         const d = malha(dolio, barro);
-        d.position.set(x, 0, z);
+        d.position.set(x, y, z);
         d.scale.setScalar(s);
         d.rotation.set(i, x, i);
         g.add(d);
@@ -464,7 +533,7 @@ export function criaConstrucoes(stage) {
             if (exibe && !coroa) {
                 coroa = coroaDaPousada();
                 coroa.name = 'coroa-da-pousada';
-                coroa.position.set(0.6, 1.66, 3.31);
+                coroa.position.set(0.28, 1.66, 3.33);
                 coroa.rotation.z = -0.075;
                 vila.add(coroa);
             }

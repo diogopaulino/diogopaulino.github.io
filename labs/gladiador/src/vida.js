@@ -77,7 +77,8 @@ function passaro() {
         tri([[0, 0.005, -0.09], [l * 0.045, 0.005, -0.20], [0, 0.005, -0.17]], [0, 0, 0]);
         tri([[l * 0.02, 0.01, 0.07], [l * 0.12, 0.01, 0.06], [l * 0.02, 0.01, -0.05]], [0, 0.5, 0]);
         tri([[l * 0.12, 0.01, 0.06], [l * 0.13, 0.01, -0.045], [l * 0.02, 0.01, -0.05]], [0.5, 0.5, 0]);
-        tri([[l * 0.12, 0.01, 0.06], [l * 0.25, 0.01, -0.03], [l * 0.13, 0.01, -0.045]], [0.5, 1, 0.5]);
+        tri([[l * 0.12, 0.01, 0.06], [l * 0.235, 0.01, 0.021], [l * 0.13, 0.01, -0.051]], [0.5, 1, 0.5]);
+        tri([[l * 0.235, 0.01, 0.021], [l * 0.252, 0.004, -0.032], [l * 0.13, 0.01, -0.051]], [1, 1, 0.5]);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
@@ -136,6 +137,7 @@ export function criaVida(stage, tempo, centroArena) {
     gp.setAttribute('position', pb.attributes.position);
     gp.setAttribute('aAsa', pb.attributes.aAsa);
     const pouso = new Float32Array(total * 4);
+    const rumo = new Float32Array(total);
     const partida = new Float32Array(total).fill(-1);
     let k = 0;
     for (const b of bandos) {
@@ -143,10 +145,12 @@ export function criaVida(stage, tempo, centroArena) {
         for (let i = 0; i < b.n; i++, k++) {
             const x = b.x + rnd.range(-3.2, 3.2);
             const z = b.z + rnd.range(-3.2, 3.2);
-            pouso.set([x, altura(x, z) + 0.16, z, rnd()], k * 4);
+            pouso.set([x, altura(x, z) + 0.055, z, rnd()], k * 4);
+            rumo[k] = b.lado * 1.07 + rnd.range(-0.63, 0.63);
         }
     }
     gp.setAttribute('iPouso', new THREE.InstancedBufferAttribute(pouso, 4));
+    gp.setAttribute('iRumo', new THREE.InstancedBufferAttribute(rumo, 1));
     const atrPart = new THREE.InstancedBufferAttribute(partida, 1);
     atrPart.setUsage(THREE.DynamicDrawUsage);
     gp.setAttribute('iPart', atrPart);
@@ -154,23 +158,29 @@ export function criaVida(stage, tempo, centroArena) {
     const aves = new THREE.Mesh(gp, new THREE.ShaderMaterial({
         side: THREE.DoubleSide, uniforms: { uT: tempo, uLuz: luz },
         vertexShader: `
-            attribute float aAsa, iPart; attribute vec4 iPouso; uniform float uT; varying float vC;
+            attribute float aAsa, iPart, iRumo; attribute vec4 iPouso; uniform float uT; varying float vC;
             ${GIRA}
             void main() {
                 float s = iPouso.w;
                 float tau = iPart < 0.0 ? 0.0 : max(0.0, uT - iPart - s * 0.7);
                 float voa = smoothstep(0.0, 0.25, tau);
-                float a = s * 2.4 - 1.2 + tau * (0.5 * sin(s * 30.0));
+                float curva = 0.28 * sin(s * 30.0);
+                float a = iRumo + tau * curva;
+                float f = 3.4 + s * 1.8;
+                float avanco = tau - 0.32 * (1.0 - exp(-3.0 * tau));
+                float curvaSegura = abs(curva) > 0.001 ? curva : 0.001;
+                vec2 voo = vec2(cos(iRumo) - cos(a), sin(a) - sin(iRumo)) / curvaSegura;
+                voo = abs(curva) > 0.001 ? voo : vec2(sin(iRumo), cos(iRumo)) * tau;
                 vec3 p = position * 1.25;
                 // bate, plana um instante e volta a bater
-                float bate = sin(uT * 46.0 + s * 60.0) * smoothstep(-0.5, 0.1, sin(uT * 3.1 + s * 20.0));
+                float bate = sin(uT * mix(42.0, 51.0, s) + s * 60.0) * smoothstep(-0.5, 0.1, sin(uT * 3.1 + s * 20.0));
                 p.y += abs(p.x) * aAsa * (bate * 1.1 * voa);
                 p.x *= mix(1.0 - 0.62 * step(0.01, aAsa), 1.0, voa);
-                p.yz = gira(-0.35 * voa) * p.yz;
-                p.xz = gira(-a) * p.xz;
-                vec3 c = iPouso.xyz + vec3(sin(a), 0.0, cos(a)) * tau * (3.4 + s * 1.8);
-                c.y += tau * 2.3 + 0.32 * tau * tau;
-                c.x += sin(tau * 1.7 + s * 9.0) * 0.8 * voa;
+                p.yz = gira(0.35 * voa) * p.yz;
+                p.xy = gira(-curva * voa) * p.xy;
+                p.xz = gira(a) * p.xz;
+                vec3 c = iPouso.xyz + vec3(voo.x, 0.0, voo.y) * (avanco / max(tau, 0.001)) * f;
+                c.y += avanco * 2.3 + 0.32 * tau * tau;
                 vC = 0.55 + 0.45 * smoothstep(-0.03, 0.04, position.y) + aAsa * 0.2;
                 gl_Position = (tau > 9.0) ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(c + p, 1.0);
             }`,
@@ -179,13 +189,17 @@ export function criaVida(stage, tempo, centroArena) {
     aves.frustumCulled = false;
     grupo.add(aves);
 
-    /* borboletas */
+    /* Borboletas se mantêm nas manchas de flores, com voo em torno de cada planta. */
+    const manchas = [[47, 5.8], [162, 6.6], [451, 6.1], [474, -6.8], [507, 5.9]].map(([z, lado]) => {
+        const x = eixo(z) + lado;
+        return new THREE.Vector3(x, altura(x, z), z);
+    });
     const borb = quads(stage.tier === 'low' ? 14 : 34, `
         attribute vec4 aS; uniform float uT; uniform vec3 uC; varying vec2 vU; varying vec3 vCor;
         ${GIRA}
         void main() {
             float t = uT * (0.35 + aS.w * 0.2) + aS.x * 60.0;
-            vec3 c = uC + vec3((aS.y - 0.5) * 15.0 + sin(t * 1.3) * 1.4, 0.75 + aS.z * 0.6 + 0.28 * sin(t * 5.1) + 0.2 * sin(t * 2.3), (aS.x - 0.5) * 20.0 + cos(t) * 1.4);
+            vec3 c = uC + vec3((aS.y - 0.5) * 7.0 + sin(t * 1.3) * 1.4, 0.66 + aS.z * 0.7 + 0.28 * sin(t * 5.1) + 0.2 * sin(t * 2.3), (aS.x - 0.5) * 15.0 + cos(t) * 1.4);
             vec3 p = vec3(position.xy, 0.0) * vec3(0.085, 0.062, 1.0);
             float b = 0.35 + 0.95 * abs(sin(uT * 13.0 + aS.x * 50.0));
             p.z = abs(p.x) * sin(b); p.x *= cos(b);
@@ -269,14 +283,20 @@ export function criaVida(stage, tempo, centroArena) {
         },
         /** Repõe os bandos no pouso. */
         reinicia() { partida.fill(-1); atrPart.needsUpdate = true; bandos.forEach(b => { b.voou = -1; }); },
-        atualiza({ x, y, z, naArena, papoulas }) {
+        atualiza({ x, z, naArena }) {
             const s = stage.sky;
             luz.value.copy(s.lightColor).multiplyScalar(Math.min(3, s.lightIntensity) * 0.30).add(_cor.setRGB(0.22, 0.24, 0.28));
             petalas.visible = naArena && tempo.value - ultimaSaudacao < 16.4;
             aves.visible = sementes.visible = !naArena;
-            borb.visible = !naArena && papoulas > 0.05;
-            if (naArena) return null;
-            borb.material.uniforms.uC.value.set(eixo(z + 5), y, z + 5);
+            if (naArena) { borb.visible = false; return null; }
+            let mancha = null;
+            let perto = 36 ** 2;
+            for (const q of manchas) {
+                const d = (q.x - x) ** 2 + (q.z - z) ** 2;
+                if (d < perto) { mancha = q; perto = d; }
+            }
+            borb.visible = Boolean(mancha);
+            if (mancha) borb.material.uniforms.uC.value.copy(mancha);
             for (const b of bandos) {
                 if (b.voou >= 0 || Math.hypot(b.x - x, b.z - z) > 11) continue;
                 b.voou = tempo.value;

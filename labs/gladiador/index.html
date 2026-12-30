@@ -3,10 +3,10 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#17120b">
     <title>Gladiador — Roma e o Coliseu em 3D | Diogo Paulino</title>
-    <meta name="description" content="Despeça-se do Coliseu com Aulo, percorra a Via Cássia e explore a história do anfiteatro em 3D, com o hipogeu em corte e uma comparação entre o Coliseu romano e o atual.">
+    <meta name="description" content="Despeça-se do Coliseu com Aulo Vétio, percorra oito paradas na Via Cássia e explore em 3D a inauguração, o hipogeu e a ruína atual do anfiteatro.">
     <link rel="canonical" href="https://diogopaulino.com.br/labs/gladiador/">
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
@@ -16,24 +16,24 @@
     <meta property="og:site_name" content="Diogo Paulino · Labs">
     <meta property="og:url" content="https://diogopaulino.com.br/labs/gladiador/">
     <meta property="og:title" content="Gladiador — Roma e o Coliseu em 3D | Diogo Paulino">
-    <meta property="og:description" content="Despeça-se do Coliseu com Aulo, percorra a Via Cássia e explore a história do anfiteatro em 3D, com o hipogeu em corte e uma comparação entre o Coliseu romano e o atual.">
+    <meta property="og:description" content="Despeça-se do Coliseu com Aulo Vétio, percorra oito paradas na Via Cássia e explore em 3D a inauguração, o hipogeu e a ruína atual do anfiteatro.">
     <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/gladiador.jpg">
-    <meta property="og:image:alt" content="Aulo Vétio de manto índigo ergue o braço na areia do Coliseu, diante da arquibancada lotada">
+    <meta property="og:image:alt" content="Aulo Vétio em armadura e manto índigo saúda a plateia do Coliseu, diante das arquibancadas e dos estandartes vermelhos">
     <meta property="og:image:width" content="1280">
     <meta property="og:image:height" content="800">
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Gladiador — Roma e o Coliseu em 3D | Diogo Paulino">
-    <meta name="twitter:description" content="Despeça-se do Coliseu com Aulo, percorra a Via Cássia e explore a história do anfiteatro em 3D, com o hipogeu em corte e uma comparação entre o Coliseu romano e o atual.">
+    <meta name="twitter:description" content="Despeça-se do Coliseu com Aulo Vétio, percorra oito paradas na Via Cássia e explore em 3D a inauguração, o hipogeu e a ruína atual do anfiteatro.">
     <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/gladiador.jpg">
-    <meta name="twitter:image:alt" content="Aulo Vétio de manto índigo ergue o braço na areia do Coliseu, diante da arquibancada lotada">
+    <meta name="twitter:image:alt" content="Aulo Vétio em armadura e manto índigo saúda a plateia do Coliseu, diante das arquibancadas e dos estandartes vermelhos">
 
     <link rel="stylesheet" href="/assets/fonts/cinzel/font.css">
     <link rel="stylesheet" href="/assets/fonts/barlow/font.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=22">
-    <link rel="stylesheet" href="style.css?v=6">
+    <link rel="stylesheet" href="style.css?v=7">
 
     <script type="importmap">
     {
@@ -51,7 +51,7 @@
           "@type": "WebApplication",
           "name": "Gladiador",
           "url": "https://diogopaulino.com.br/labs/gladiador/",
-          "description": "Despeça-se do Coliseu com Aulo, percorra a Via Cássia e explore a história do anfiteatro em 3D, com o hipogeu em corte e uma comparação entre o Coliseu romano e o atual.",
+          "description": "Despeça-se do Coliseu com Aulo Vétio, percorra oito paradas na Via Cássia e explore em 3D a inauguração, o hipogeu e a ruína atual do anfiteatro.",
           "applicationCategory": "GameApplication",
           "operatingSystem": "Any",
           "inLanguage": "pt-BR",
@@ -129,7 +129,7 @@
         </div>
         <canvas id="antes" aria-hidden="true" hidden></canvas>
         <canvas id="funde" aria-hidden="true"></canvas>
-        <div id="compara" role="slider" tabindex="0" aria-label="Linha entre o século I e hoje" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" hidden><span>Século I</span><i aria-hidden="true"></i><span>Hoje</span></div>
+        <div id="compara" role="slider" tabindex="0" aria-label="Linha entre o século I e hoje" aria-valuemin="2" aria-valuemax="98" aria-valuenow="50" hidden><span>Século I</span><i aria-hidden="true"></i><span>Hoje</span></div>
         <section id="historia" aria-label="História do Coliseu" hidden>
             <button id="fechaHistoria" type="button">Fechar</button>
             <div id="vistas" role="group" aria-label="Ponto de vista" hidden></div>
@@ -166,12 +166,13 @@
         <span id="metros" aria-hidden="true">0 m</span>
 
         <p id="aviso" role="status" hidden></p>
+        <a id="arquivoFoto" class="secundario" download="gladiador.jpg" hidden>Baixar foto</a>
         <noscript><p class="semjs">Ative o JavaScript para jogar Gladiador.</p></noscript>
         <footer class="rodape" data-lab-footer data-home-href="/"></footer>
     </main>
 
     <script src="/labs/shared.js?v=22" defer></script>
-    <script src="src/inicio.js?v=3" defer></script>
+    <script src="src/inicio.js?v=5" defer></script>
 </body>
 
 </html>
