@@ -6,3 +6,5 @@
 - Texturas de lã, linho, couro, metal e modelos fotogramétricos de rocha do [Poly Haven](https://polyhaven.com/), CC0. Veja o [inventário compartilhado](../../../shared/assets/README.md).
 
 O arquivo `rosto.glb` é regenerado por `node tests/blender/jornada-do-anel/rosto.mjs` na raiz do projeto.
+
+`jovens.glb` e `pele-jovem.webp` são as cabeças jovens (elfos, hobbits e mulheres). A forma vem dos alvos de idade, sexo e orelha do [MPFB2](https://github.com/makehumancommunity/mpfb2), CC0, aplicados sobre `rosto.glb` pelo UV. A pele parte de `pele.webp` do Gladiador, sem barba, manchas e rugas. Para refazer: `python3 tests/blender/jornada-do-anel/jovens.py <mpfb2/src/mpfb/data>`, com `numpy` e `pillow`.

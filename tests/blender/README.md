@@ -26,6 +26,7 @@ node tests/compact-models.mjs
 | [quimera/](quimera) | Cabeças, corpos e acessórios do [Quimera](../../labs/quimera/): corte, pose, texturas assadas e máscara de cor. |
 | [jurassic/](jurassic) | Animais, fósseis, ninho e a ilha do [Jurassic](../../labs/jurassic/): malha reduzida, texturas assadas, esqueleto e o sobrevoo. |
 | [gladiador/](gladiador) | Personagem, roupa, cabelo, atlas de plantas e texturas do [Gladiador](../../labs/gladiador/). |
+| [jornada-do-anel/](jornada-do-anel) | Rostos do elenco da [Jornada do Anel](../../labs/jornada-do-anel/): `rosto.mjs` recorta a cabeça adulta e `jovens.py` gera as jovens e a pele lisa. |
 
 ## Gladiador
 

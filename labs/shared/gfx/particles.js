@@ -22,7 +22,9 @@ export function createParticles({
     color = 0xffffff,
     opacity = 0.5,
     additive = false,
-    stretch = 0
+    stretch = 0,
+    floor = -1e5,      // altura do chão: a bruma se desfaz ao encostar nele em vez de ser cortada
+    floorFade = 1.1
 } = {}) {
     const base = new THREE.PlaneGeometry(1, 1);
     const geo = new THREE.InstancedBufferGeometry();
@@ -48,7 +50,8 @@ export function createParticles({
         uColor: { value: new THREE.Color(color) },
         uOpacity: { value: opacity },
         uStretch: { value: stretch },
-        uRate: { value: 1 }
+        uRate: { value: 1 },
+        uFloor: { value: new THREE.Vector2(floor, floorFade) }
     };
 
     const mat = new THREE.ShaderMaterial({
@@ -60,7 +63,8 @@ export function createParticles({
             attribute vec4 aSeed;
             uniform float uTime, uLife, uTurb, uStretch;
             uniform vec3 uOrigin, uSpread, uVel, uVelSpread, uAccel;
-            uniform vec2 uSize;
+            uniform vec2 uSize, uFloor;
+            varying float vRise;
             varying vec2 vUv;
             varying float vAge;
             varying float vSeed;
@@ -80,6 +84,7 @@ export function createParticles({
                 q = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));
                 q.y *= 1.0 + uStretch;
                 mv.xy += q * s;
+                vRise = (p.y + s * (q.x * viewMatrix[1][0] + q.y * viewMatrix[1][1]) - uFloor.x) / uFloor.y;
                 gl_Position = projectionMatrix * mv;
                 vUv = uv;
                 vAge = age;
@@ -92,6 +97,7 @@ export function createParticles({
             varying vec2 vUv;
             varying float vAge;
             varying float vSeed;
+            varying float vRise;
             float h(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
             float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
                 return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
@@ -100,7 +106,7 @@ export function createParticles({
                 float d = length(c) * 2.0;
                 float puff = n(vUv * 4.0 + vSeed * 31.0) * 0.6 + n(vUv * 9.0 + vSeed * 17.0) * 0.4;
                 float a = smoothstep(1.0, 0.25, d + (1.0 - puff) * 0.55);
-                a *= smoothstep(0.0, 0.08, vAge) * pow(1.0 - vAge, 1.4) * uOpacity;
+                a *= smoothstep(0.0, 0.08, vAge) * pow(1.0 - vAge, 1.4) * uOpacity * smoothstep(0.0, 1.0, vRise);
                 if (a < 0.003) discard;
                 // leve volume: topo mais claro
                 vec3 col = uColor * (0.82 + 0.3 * (vUv.y - 0.3) + 0.12 * puff);

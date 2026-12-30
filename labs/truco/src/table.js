@@ -203,7 +203,13 @@ export class Table {
     buildCards() {
         const surface = { roughness: .44, clearcoat: .25, clearcoatRoughness: .3 };
         this.geometry = cardGeometry();
-        this.newFront = (map) => new THREE.MeshPhysicalMaterial({ map, ...surface });
+        // o AgX lava vermelho e preto sob a luz do bar: a tinta entra mais funda e o papel reflete menos
+        const ink = (shader) => {
+            shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+    float paper = smoothstep(.45, .92, min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)));
+    diffuseColor.rgb = mix(diffuseColor.rgb * diffuseColor.rgb * .9, diffuseColor.rgb, paper);`);
+        };
+        this.newFront = (map) => Object.assign(new THREE.MeshPhysicalMaterial({ map, roughness: .62, clearcoat: .08, clearcoatRoughness: .4, specularIntensity: .45 }), { onBeforeCompile: ink, customProgramCacheKey: () => 'carta' });
         this.back = new THREE.MeshPhysicalMaterial({ color: 0x7d1420, ...surface });
         this.edge = new THREE.MeshStandardMaterial({ color: 0xded6c4, roughness: .8 });
         this.plane = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);

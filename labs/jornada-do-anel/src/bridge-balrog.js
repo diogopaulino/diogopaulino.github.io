@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { pbrMaterial } from '../../shared/gfx/assets.js';
 import { createHero } from '../../shared/gfx/hero.js';
-import { addAmbient, own } from './world.js?v=44';
+import { addAmbient, own } from './world.js?v=45';
 
 function coalMaterial() {
     const heating = { value: 0.78 };

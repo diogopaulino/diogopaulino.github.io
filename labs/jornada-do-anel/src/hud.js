@@ -2,7 +2,7 @@
  * HUD, menus e overlays — tudo que é DOM.
  */
 
-import { CHAPTERS } from './config.js?v=44';
+import { CHAPTERS } from './config.js?v=45';
 import { formatTime } from './utils.js?v=41';
 
 const $ = (id) => document.getElementById(id);

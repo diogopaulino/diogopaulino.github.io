@@ -15,7 +15,7 @@ import { CALL_NAME, GOAL, MANILHA_NAME, Match, NEXT, cardName, power, team } fro
 import { Mind, STYLE, chance } from './ai.js?v=1';
 import { FALAS } from './falas.js?v=1';
 import { People } from './people.js?v=1';
-import { Table } from './table.js?v=2';
+import { Table } from './table.js?v=3';
 import { drawFace } from './faces.js?v=1';
 import { isMuted, say, setMuted, sfx, wake } from './audio.js?v=1';
 

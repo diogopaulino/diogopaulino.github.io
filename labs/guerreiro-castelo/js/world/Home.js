@@ -16,6 +16,7 @@ import { loadModel } from '../../../shared/gfx/assets.js';
 import { pbrMaterial } from '../../../shared/gfx/assets.js';
 import { Kit, block, wallGeo, mat, shadowAll } from './Build.js?v=50';
 import { makeFire } from './Environment.js?v=50';
+import { makeHearth } from './Hearth.js?v=1';
 
 /* Adereços pequenos e muito densos (o baú tem ~95 mil triângulos) não projetam sombra:
    a sombra deles mal aparece e custava um passe inteiro a mais por luz (×6 na lareira). */
@@ -72,8 +73,16 @@ export async function buildHomeInterior(game) {
     // ---- lareira ----
     const fz = -D + 0.34;
     kit.put('blocks', wallGeo(2.5, H, 0.68, [{ at: 1.25, w: 1.2, h: 1.15, arch: true }]), -1.25, 0, fz);
-    kit.put('brick', block(1.5, 1.4, 0.06, 0.01), 0, 0.7, -D + 0.03); // fundo chamuscado
-    kit.put('blocks', block(2.7, 0.14, 1.25, 0.03), 0, 0.07, -D + 0.62); // soleira
+    // fundo e soleira levam fuligem: a pedra clara estourava com a luz do fogo tão perto
+    const sooty = (name, geo, y, z, color) => {
+        const k = new Kit();
+        k.put(name, geo, 0, y, z);
+        const [m] = k.build(g);
+        m.material = m.material.clone();
+        m.material.color.set(color);
+    };
+    sooty('brick', block(1.5, 1.4, 0.06, 0.01), 0.7, -D + 0.03, 0x3b2e27);
+    sooty('blocks', block(2.7, 0.14, 1.25, 0.03), 0.07, -D + 0.62, 0x6f645a);
     kit.put('oak', block(2.8, 0.12, 0.95, 0.03), 0, 1.5, -D + 0.47); // console
     kit.put('oak', block(0.16, 0.22, 0.2, 0.02), -1.1, 1.34, -D + 0.76);
     kit.put('oak', block(0.16, 0.22, 0.2, 0.02), 1.1, 1.34, -D + 0.76);
@@ -83,10 +92,6 @@ export async function buildHomeInterior(game) {
         kit.put('iron', block(0.03, 0.3, 0.03, 0.008), sx, 0.29, -D + 0.66);
         kit.put('iron', new THREE.SphereGeometry(0.035, 10, 8), sx, 0.46, -D + 0.66);
     }
-    const logGeo = () => new THREE.CylinderGeometry(0.06, 0.07, 0.78, 10).rotateZ(Math.PI / 2);
-    kit.put('darkwood', logGeo(), 0, 0.32, -D + 0.4, 0.12);
-    kit.put('darkwood', logGeo(), 0.02, 0.33, -D + 0.56, -0.2);
-    kit.put('darkwood', logGeo(), -0.03, 0.44, -D + 0.48, 0.5);
 
     // ---- banco de Dico e banquinho de Ravi (assento na altura do `seatHeight` de cada um) ----
     const bench = (x, z, w, h, ry) => {
@@ -150,10 +155,13 @@ export async function buildHomeInterior(game) {
     const toy = await put('horse_statue_01', { height: 0.24 }, HOME_MARKS.toy.x, HOME_MARKS.toy.y, HOME_MARKS.toy.z, 0.8);
 
     // ---- luzes ----
-    const fire = makeFire(g, HOME_MARKS.fire.x, HOME_MARKS.fire.y, HOME_MARKS.fire.z, {
-        size: 0.62, intensity: 12, distance: 11, shadow: q.pointShadows > 0, shadowMap: Math.max(512, q.pointShadowMap), smoke: true
+    const fire = makeFire(g, HOME_MARKS.fire.x, HOME_MARKS.fire.y + 0.1, HOME_MARKS.fire.z, {
+        size: 0.62, intensity: 12, distance: 11, color: 0xffbd84, shadow: q.pointShadows > 0, shadowMap: Math.max(512, q.pointShadowMap), smoke: true
     });
-    if (fire.light) fire.light.position.set(0, 0.75, -D + 0.95);
+    // as labaredas em partículas dão lugar às da lenha; ficam as fagulhas e a fumaça
+    for (const p of fire.parts.splice(0, 2)) p.mesh.removeFromParent();
+    fire.parts.push(makeHearth(g, 0, 0, -D + 0.48));
+    if (fire.light) fire.light.position.set(0, 0.82, -D + 1.12);
 
     const moon = new THREE.SpotLight(0x8fb0ff, 90, 16, 0.26, 0.6, 1.2);
     moon.position.set(W + 5.5, 5.2, wz + 1.4);

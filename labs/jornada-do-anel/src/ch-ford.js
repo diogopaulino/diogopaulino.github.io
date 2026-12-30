@@ -2,10 +2,10 @@
 import * as THREE from 'three';
 import { fbm2, ridged2, seeded, smoothstep } from '../../shared/gfx/core.js';
 import { createCourse, createForest, createPath, createTerrain, createWater, scatter, scatterModel } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, addAmbient, lightShaft, makePage, own } from './world.js?v=44';
+import { ChapterWorld, addAmbient, lightShaft, makePage, own } from './world.js?v=45';
 import { loadGLTF } from '../../rastro-vermelho/src/assets.js?v=14';
-import { makeBearer, makeDarkRider, mount, turnTo } from './actors.js?v=44';
-import { fordHorse } from './horse-detail.js?v=44';
+import { makeBearer, makeDarkRider, mount, turnTo } from './actors.js?v=45';
+import { fordHorse } from './horse-detail.js?v=45';
 
 const END = 147;
 const BANK = 128;

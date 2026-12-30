@@ -22,7 +22,7 @@
 
 import * as THREE from 'three';
 import { freeReach } from '../../shared/camera-collision.js';
-import { CAMERA } from './config.js?v=44';
+import { CAMERA } from './config.js?v=45';
 import { clamp, damp } from '../../shared/gfx/core.js';
 
 const TAU = Math.PI * 2;

@@ -1,6 +1,6 @@
 /** Montarias de Bruinen: malha Quaternius CC0 suavizada no Rastro Vermelho. */
 import * as THREE from 'three';
-import { createHorse } from '../../rastro-vermelho/src/actors.js?v=44';
+import { createHorse } from '../../rastro-vermelho/src/actors.js?v=45';
 import { createCreature } from '../../shared/gfx/creature.js';
 import { damp, smoothstep } from '../../shared/gfx/core.js';
 import { pbrMaterial } from '../../shared/gfx/assets.js';

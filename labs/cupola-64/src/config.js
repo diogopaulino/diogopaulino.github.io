@@ -118,9 +118,9 @@ export const QUEST = {
  * que segue o Nico; `grass`/`flowers` são instâncias; `terrain` são segmentos por lado.
  */
 export const QUALITY = {
-    low: { id: 'low', pr: 1, shadows: true, shadowSize: 1024, shadowRadius: 30, terrain: 128, grass: 10000, flowers: 220, rocks: 0.6, trees: 0.6, far: 420 },
-    medium: { id: 'medium', pr: 1.5, shadows: true, shadowSize: 2048, shadowRadius: 40, terrain: 184, grass: 18000, flowers: 460, rocks: 0.85, trees: 0.85, far: 520 },
-    high: { id: 'high', pr: 2, shadows: true, shadowSize: 4096, shadowRadius: 46, terrain: 240, grass: 38000, flowers: 760, rocks: 1, trees: 1, far: 620 }
+    low: { id: 'low', pr: 1, shadows: true, shadowSize: 1024, shadowRadius: 30, terrain: 128, grass: 16000, flowers: 220, rocks: 0.6, trees: 0.6, far: 420 },
+    medium: { id: 'medium', pr: 1.5, shadows: true, shadowSize: 2048, shadowRadius: 40, terrain: 184, grass: 27000, flowers: 460, rocks: 0.85, trees: 0.85, far: 520 },
+    high: { id: 'high', pr: 2, shadows: true, shadowSize: 4096, shadowRadius: 46, terrain: 240, grass: 48000, flowers: 760, rocks: 1, trees: 1, far: 620 }
 };
 
 /** Na ordem sugerida, da mais fácil para a mais difícil. A bússola segue esta lista. */

@@ -15,9 +15,9 @@
 
 import * as THREE from 'three';
 import { freeReach } from '../../shared/camera-collision.js';
-import { PLAYER, CAMERA, ISLAND } from './config.js?v=16';
+import { PLAYER, CAMERA, ISLAND } from './config.js?v=17';
 import { clamp, damp, wrapPi, lerpAngle } from './utils.js?v=13';
-import { createNico } from './models.js?v=16';
+import { createNico } from './models.js?v=17';
 
 /** Pulos que só sobem o quanto o botão ficar apertado; os demais sempre completam. */
 const HELD_JUMPS = new Set(['single', 'double']);

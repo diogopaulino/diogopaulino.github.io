@@ -2,7 +2,38 @@
 
 O catálogo tem 46 apps. Esta revisão concentra as mudanças em 21 jogos e simulações e no kit gráfico compartilhado. As imagens comparam a [base `da7add9`](https://github.com/diogopaulino/diogopaulino.github.io/tree/da7add9420ca4a5dac6ffa045210b08809c1dc92) com capturas feitas durante a revisão.
 
-[Pradaria, grama e aldeia](#pradaria-grama-e-aldeia) · [Gladiador no celular](#gladiador-no-celular) · [Florestas, elenco e fumaça](#rodada-de-dezembro-de-2026--florestas-elenco-e-fumaça) · [Ver as cenas](#cenas) · [Comparar os modelos](#modelos-em-estúdio) · [Reproduzir os testes](#como-testar)
+[Elenco, lareira e calçada](#elenco-lareira-e-calçada) · [Pradaria, grama e aldeia](#pradaria-grama-e-aldeia) · [Gladiador no celular](#gladiador-no-celular) · [Florestas, elenco e fumaça](#rodada-de-dezembro-de-2026--florestas-elenco-e-fumaça) · [Ver as cenas](#cenas) · [Comparar os modelos](#modelos-em-estúdio) · [Reproduzir os testes](#como-testar)
+
+## Elenco, lareira e calçada
+
+Base das capturas: `2ed8641`. Esta rodada passou por todos os labs 3D em 390 × 844 e 1280 × 800. Só mudaram os que tinham defeito visível.
+
+| Antes | Depois |
+| --- | --- |
+| ![Elenco da Jornada antes](../.github/comparativos/labs-3d/jornada-rostos-antes.webp) | ![Elenco da Jornada depois](../.github/comparativos/labs-3d/jornada-rostos-depois.webp) |
+| ![Lareira do Guerreiro antes](../.github/comparativos/labs-3d/lareira-antes.webp) | ![Lareira do Guerreiro depois](../.github/comparativos/labs-3d/lareira-depois.webp) |
+| ![Calçada da Cupola antes](../.github/comparativos/labs-3d/cupola-antes.webp) | ![Calçada da Cupola depois](../.github/comparativos/labs-3d/cupola-depois.webp) |
+| ![Pirata do Quimera antes](../.github/comparativos/labs-3d/quimera-antes.webp) | ![Pirata do Quimera depois](../.github/comparativos/labs-3d/quimera-depois.webp) |
+
+- **Jornada do Anel, defeito grave.** No detalhe 1, usado por quase todo o elenco, o cabelo divide o material com a pele. O recorte do rosto antigo levava os dois: Galadriel, Elrond e o Condado inteiro estavam carecas e sem sobrancelhas. O kit agora marca as faixas de cabelo na malha, e `character-motion.mjs` confere essas faixas.
+- **Jornada do Anel, rostos.** Elfos, hobbits e mulheres usavam o rosto de um homem mais velho. Ganharam duas cabeças jovens, feitas dos alvos CC0 do MakeHuman, com pele lisa e orelha pontuda. A íris segue a cor de cada personagem.
+- **Jornada do Anel, cenários.** A neve de Caradhras perdeu os riscos pretos da textura, e a névoa das Portas de Durin não é mais cortada em linha reta pelo chão. Os 17 capítulos foram abertos e conferidos.
+- **Cabelo e barba (kit).** A barba tem costeleta, tufos e transição na pele. Cabelo comprido para na gola quando há capa.
+- **Guerreiro do Castelo.** A lareira tinha toras lisas e fogo quase invisível. Agora tem lenha com casca, brasas que pulsam, labaredas e fuligem.
+- **Cupola 64.** A borda da calçada segue as pedras em vez de desbotar na grama, e a grama ficou mais cheia nos três perfis.
+- **Quimera.** As luvas de couro do mago e do pirata pareciam mãos de outra pessoa. Ficaram claras.
+- **Santos-Dumont.** A flâmula P.M.N.D.N. lê certo dos dois lados.
+- **Truco.** As cartas recuperaram o vermelho e o preto que o tom do filme lavava.
+- **Santos 1908.** Os textos usam a fonte do lab em vez de Georgia.
+
+| Um quadro, 390 × 844, perfil leve | Desenhos | Triângulos antes | Triângulos depois |
+| --- | ---: | ---: | ---: |
+| Cupola 64 | 199 | 545.775 | 604.494 |
+| Jornada do Anel (abertura) | 188 | 615.920 | 623.135 |
+
+As cabeças jovens somam 240 KB ao download da Jornada. As imagens e contagens vêm do SwiftShader. FPS, calor e memória em aparelho físico não foram medidos.
+
+Próximo passo: a escolha automática de qualidade no celular, que depende de medir aparelhos físicos.
 
 ## Pradaria, grama e aldeia
 
@@ -36,8 +67,6 @@ Base das capturas: `4092728`. O antes e o depois usam o mesmo quadro, com relóg
 As contagens vêm do SwiftShader. FPS, calor e memória em aparelho físico não foram medidos.
 
 Cuidado ao capturar: pular desenhos entre quadros quebra o céu que se recalcula aos poucos. No Rastro isso apagava a névoa e escurecia as mesas, um defeito que o jogo não tem.
-
-Próximos passos: um rosto mais jovem para os elfos e a escolha automática de qualidade no celular, que depende de medir aparelhos físicos.
 
 ## Gladiador no celular
 

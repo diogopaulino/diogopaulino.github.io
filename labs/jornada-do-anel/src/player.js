@@ -16,11 +16,11 @@
  */
 
 import * as THREE from 'three';
-import { PLAYER, CAMERA } from './config.js?v=44';
+import { PLAYER, CAMERA } from './config.js?v=45';
 import { clamp, damp } from '../../shared/gfx/core.js';
-import { makeAragorn, makeArwen, makeBearer, makeDwarf, makeIsildur, makeWizard, turnTo } from './actors.js?v=44';
-import { aimAtEnemy, makeBow, makeLegolas, poseBow } from './archery.js?v=44';
-import { makeStaff } from './ch-shire.js?v=44';
+import { makeAragorn, makeArwen, makeBearer, makeDwarf, makeIsildur, makeWizard, turnTo } from './actors.js?v=45';
+import { aimAtEnemy, makeBow, makeLegolas, poseBow } from './archery.js?v=45';
+import { makeStaff } from './ch-shire.js?v=45';
 
 // Duração, instante de contato e alcance em metros. Um toque antecipa
 // o próximo corte durante os últimos 180 ms. Segurar mantém a sequência.

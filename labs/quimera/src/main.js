@@ -10,7 +10,7 @@
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { SLOTS, SLOT_NAMES, STORAGE_KEY, START, COLOR_BY_ID, neighbor, nextColor, surprise, pieceName, mixTitle, parseHash, toHash } from './config.js?v=7';
+import { SLOTS, SLOT_NAMES, STORAGE_KEY, START, COLOR_BY_ID, neighbor, nextColor, surprise, pieceName, mixTitle, parseHash, toHash } from './config.js?v=8';
 import { StudioAudio } from './audio.js?v=83';
 
 const $ = (sel) => document.querySelector(sel);
@@ -71,7 +71,7 @@ class Quimera {
     }
 
     async _boot() {
-        const [{ Figure }, { createStudio }] = await Promise.all([import('./figure.js?v=2'), import('./studio.js?v=85')]);
+        const [{ Figure }, { createStudio }] = await Promise.all([import('./figure.js?v=3'), import('./studio.js?v=85')]);
         const studio = createStudio({ canvas: this.canvas, theme: window.LabTheme?.current() || 'dark', tier: QUERY.get('tier') || 'auto' });
         if (!studio) {
             this._fail('Seu navegador não liberou o 3D (WebGL). Tente outro navegador ou recarregue.');

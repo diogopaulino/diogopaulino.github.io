@@ -159,7 +159,9 @@ export async function criaDirigivel({ scene }) {
     { const p = gf.attributes.position; for (let i = 0; i < p.count; i++) { const u = (p.getX(i) + 4) / 8; p.setY(i, p.getY(i) * (1 - 0.82 * u)); p.setXYZ(i, 0, p.getY(i), u * 8); } }
     const uf = { value: 0 };
     const mf = new THREE.MeshStandardMaterial({ map: tx, roughness: 0.75, side: THREE.DoubleSide });
-    mf.onBeforeCompile = (s) => { s.uniforms.uT = uf; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', 'vec3 transformed = position; transformed.x += sin(position.z * 1.7 - uT * 5.0) * 0.045 * position.z; transformed.y += sin(position.z * 1.1 - uT * 3.4) * 0.03 * position.z - position.z * 0.03;'); };
+    mf.onBeforeCompile = (s) => { s.uniforms.uT = uf; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', 'vec3 transformed = position; transformed.x += sin(position.z * 1.7 - uT * 5.0) * 0.045 * position.z; transformed.y += sin(position.z * 1.1 - uT * 3.4) * 0.03 * position.z - position.z * 0.03;');
+        // letras costuradas dos dois lados: no avesso a textura espelha em torno do centro do texto
+        s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', 'vec2 uvF = gl_FrontFacing ? vMapUv : vec2(0.84 - vMapUv.x, vMapUv.y); diffuseColor *= texture2D(map, uvF);'); };
     const flam = new THREE.Mesh(gf, mf);
     flam.position.set(0, 1.1, 8.2);
     flam.castShadow = true;

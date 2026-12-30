@@ -223,6 +223,7 @@ class Builder {
         this.sw = [];
         this.idx = {};
         this.pieces = [];
+        this.hair = [];   // faixas [início, fim) de vértices de cabelo, barba e sobrancelha
         this.nt = [];   // [índice, nx, ny, nz, peso]: normal-alvo para esconder emendas entre peças
         this.n = 0;
         this.slotMap = slotMap;
@@ -318,6 +319,7 @@ class Builder {
             }
         }
         this.pieces.push([base, this.n, o.weld || null]);
+        if (o.slot === 'hair') this.hair.push([base, this.n]);
     }
 
     build() {
@@ -328,6 +330,7 @@ class Builder {
         geo.setAttribute('aPbr', new THREE.Float32BufferAttribute(this.pbr, 3));
         geo.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(this.si, 4));
         geo.setAttribute('skinWeight', new THREE.Uint16BufferAttribute(this.sw, 4, true));
+        geo.userData.hair = this.hair;
         const slots = Object.keys(this.idx);
         const all = [];
         for (const s of slots) {
@@ -524,6 +527,7 @@ const DEFAULTS = {
     hairStyle: 'short',   // short | buzz | bald | balding | long | bob | braids | bun | ponytail | curly | wild | mohawk
     beard: 'none',        // none | stubble | mustache | goatee | full | long | braided
     brows: 1,             // espessura das sobrancelhas (0 = sem)
+    browMesh: false,      // sobrancelha em malha também no detalhe 1 (rosto trocado por fora)
     eyeColor: 0x5b7c8e,
     lipColor: null,
     top: 'tunic',         // none | shirt | tunic | dress | robe | mail
@@ -1010,6 +1014,11 @@ function buildGeometry(o) {
     const browY = (ax) => 0.1352 + (o.sex === 'f' ? 0.002 : 0) + 0.0034 * Math.sin(clamp((ax - 0.01) / 0.04) * PI * 0.9) - 0.0045 * ss(0.04, 0.057, ax);
     const scalpHair = !['bald'].includes(o.hairStyle) && o.hat !== 'greathelm';
     const stub = o.beard === 'stubble' ? 0.55 : o.beard !== 'none' ? 0.4 : (o.sex === 'm' && o.age !== 'child' ? 0.12 : 0);
+    const fullBeard = ['full', 'long', 'braided'].includes(o.beard);
+    /** Meia-abertura da barba cheia (rad) e altura da borda; k = |θ| / BEARD_TH (0 no queixo, 1 na costeleta).
+     *  Cabelo comprido e elmo já cobrem a frente da orelha: ali a costeleta para antes. */
+    const BEARD_TH = ['short', 'balding', 'buzz', 'bald'].includes(o.hairStyle) && !/helm/.test(o.hat) ? 1.56 : 1.24;
+    const beardTop = (k) => lerp(0.0365, 0.112, Math.pow(k, 2.5));
     const hairSkin = hairC.clone().multiplyScalar(0.55).lerp(skin, 0.4);
     const scalpC = hairC.clone().lerp(skin, 0.22);
     const browC = hairC.clone().multiplyScalar(0.85).lerp(skin, 0.28);
@@ -1036,6 +1045,12 @@ function buildGeometry(o) {
             V.r = lerp(V.r, 0.5, lm);
         }
         V.c.multiplyScalar(1 - 0.5 * gs(y - MOUTH_Y, 0.0013) * (1 - ss(0.02 * mW, 0.026 * mW, ax)) * fm);
+        // fios ralos na pele em volta da barba: a massa não começa de repente
+        if (fullBeard) {
+            const k = Math.min(1, Math.abs(th) / BEARD_TH);
+            const top = beardTop(k);
+            V.c.lerp(hairSkin, 0.75 * ss(top + 0.013, top - 0.001, y) * ss(0.12, 0.3, k) * ss(BEARD_TH + 0.14, BEARD_TH - 0.04, Math.abs(th)) * ss(0.012, 0.03, y + 0.05 * (1 - k)) * (1 - lm));
+        }
         if (stub > 0) V.c.lerp(hairSkin, stub * ss(0.07, 0.05, y) * ss(-0.03, -0.006, y) * ss(-0.35, 0.1, c) * (1 - lm));
         if (o.brows > 0 && fm > 0) {
             V.c.lerp(browC, 0.9 * gs(y - browY(ax), 0.0032 * (0.6 + 0.4 * o.brows)) * ss(0.006, 0.013, ax) * ss(0.059, 0.049, ax) * fm);
@@ -1254,7 +1269,7 @@ function buildGeometry(o) {
     }
 
     // ---- sobrancelhas em relevo (herói); a ponta afunda na têmpora, onde a malha do rosto corta a curva ----
-    if (hi && o.brows > 0) {
+    if ((hi || o.browMesh) && o.brows > 0) {
         for (const side of [1, -1]) {
             bd.grid(6, 6, (V, s, t) => {
                 const ax = lerp(0.008, 0.056, t);
@@ -1878,9 +1893,11 @@ function buildGeometry(o) {
         const a_ = Math.abs;
         const tight = HS === 'bun' || HS === 'ponytail' || HS === 'braids';
         let T = HS === 'buzz' ? 0.0035 : tight ? 0.009 : HS === 'curly' ? 0.026 : HS === 'wild' ? 0.03 : HS === 'bob' || HS === 'long' ? 0.019 : 0.015;
-        if (covered) T = Math.min(T, helmet ? 0.004 : 0.012);
+        if (covered) T = Math.min(T, helmet ? (hi ? 0.004 : -0.003) : 0.012);
+        // Com capa, a ponta para na gola em vez de atravessar o pano nas costas.
+        const tips = o.cape === 'long' || o.cape === 'short' ? (o.age === 'elder' ? -0.045 : -0.085) : -0.2;
         let edge;
-        if (HS === 'long') edge = (th) => lerp(lerp(hl(th) + 0.004 - 0.034 * ss(0.08, 0.66, a_(th)), 0.0, ss(0.68, 1.0, a_(th))), -0.2, ss(1.2, 2.0, a_(th))) + 0.008 * jit(th) + 0.006 * jit(th, 5.5) * ss(1.0, 0.4, a_(th));
+        if (HS === 'long') edge = (th) => lerp(lerp(hl(th) + 0.004 - 0.034 * ss(0.08, 0.66, a_(th)), 0.0, ss(0.68, 1.0, a_(th))), tips, ss(1.2, 2.0, a_(th))) + 0.008 * jit(th) + 0.006 * jit(th, 5.5) * ss(1.0, 0.4, a_(th));
         else if (HS === 'bob') edge = (th) => lerp(hl(th) + 0.004 - 0.03 * ss(0.08, 0.66, a_(th)), 0.006, ss(0.68, 1.0, a_(th))) + 0.006 * jit(th);
         else if (HS === 'wild') edge = (th) => lerp(hl(th) - 0.012, -0.04, ss(1.25, 1.9, a_(th))) + 0.03 * jit(th, 4.5);
         else if (HS === 'buzz' || tight) edge = (th) => hl(th) + 0.002;
@@ -1933,7 +1950,7 @@ function buildGeometry(o) {
                 const r2 = rnd(k * 3.3 + 2);
                 if (HS === 'long' || HS === 'bob' || HS === 'wild') {
                     const th = (k % 2 ? 1 : -1) * lerp(0.82, 3.05, (k + r1) / n);
-                    lock(th, edge(th) + 0.05, 0.08 + 0.05 * r2, 0.03, (r1 - 0.5) * 0.14, 0.001);
+                    lock(th, edge(th) + 0.05, (0.08 + 0.05 * r2) * (tips > -0.2 ? 0.5 : 1), 0.03, (r1 - 0.5) * 0.14, 0.001);
                 } else if (!covered) {
                     if (k % 2) continue;
                     const th = lerp(-0.8, 0.75, (k + r1 * 1.4) / n);
@@ -1983,34 +2000,38 @@ function buildGeometry(o) {
     const bd_ = o.beard;
     const beardC = hairC;
     if (bd_ === 'goatee' || bd_ === 'full' || bd_ === 'long' || bd_ === 'braided') {
-        const thM = bd_ === 'goatee' ? 0.5 : 1.28;
+        const thM = bd_ === 'goatee' ? 0.5 : BEARD_TH;
         const len = bd_ === 'long' ? 0.24 : bd_ === 'braided' ? 0.16 : bd_ === 'full' ? 0.03 : 0.022;
         const Tb = bd_ === 'goatee' ? 0.008 : bd_ === 'full' ? 0.014 : 0.024;
         const rows = hi ? [0, 0.08, 0.18, 0.3, 0.42, 0.55, 0.68, 0.8, 0.9, 0.97, 1] : [0, 0.2, 0.45, 0.7, 0.9, 1];
         const _bp = V3();
-        bd.grid(hi ? 20 : 10, rows.length - 1, (V, s, t, i, j) => {
+        const cols = hi ? 60 : 10;
+        const tip = bd_ === 'full' ? 0.52 : 0.12;   // a curta termina arredondada; a longa, em ponta
+        bd.grid(cols, rows.length - 1, (V, s, t, i, j) => {
             const th = (s * 2 - 1) * thM;
             const k = Math.abs(th) / thM;
             const tt = rows[j];
-            // borda de cima: logo abaixo do lábio no centro, sobe até a costeleta nos lados
-            const yTop = lerp(0.0365, 0.102, Math.pow(k, 1.5)) * (bd_ === 'goatee' ? 0.9 : 1);
-            const yBot = lerp(-0.012 - len, 0.035, Math.pow(k, 1.3)) + (0.008 + 0.12 * len) * (vnoise(th * 8 + o.seed) - 0.5) * (1 - k);
+            // borda de cima: logo abaixo do lábio no centro, baixa na bochecha e sobe até a costeleta;
+            // colunas alternadas terminam em alturas diferentes, como tufos, e não numa linha reta
+            const tuft = hi ? (i % 2 ? 0.0052 : -0.002) * (0.05 + 1.5 * vnoise(i * 2.71 + o.seed) ** 1.6) * ss(0.06, 0.2, k) : 0;
+            const yTop = beardTop(k) * (bd_ === 'goatee' ? 0.9 : 1) + tuft;
+            const yBot = lerp(-0.012 - len, bd_ === 'goatee' ? 0.035 : 0.066, Math.pow(k, 1.6)) + (0.008 + 0.12 * len) * (vnoise(th * 8 + o.seed) - 0.5) * (1 - k);
             const y = lerp(yTop, yBot, tt);
             const yy = Math.max(y, -0.008);
             const c = headBase(th, yy, V.p);
             const fm = ss(0, 0.4, c);
             V.p.z += faceDz(V.p.x, yy) * fm * (1 - ss(0.04, 0.03, yy) * 0.5);
             const cl = 0.5 + 0.5 * Math.sin(th * 15 + tt * 3 + 2 * vnoise(th * 4));
-            const tk = Tb * Math.sin(PI * clamp(tt * 0.92 + 0.02)) ** 0.7 * (0.75 + 0.4 * cl) * (1 - 0.6 * k * k);
+            const tk = Tb * Math.sin(PI * clamp(tt * 0.92 + 0.02)) ** 0.7 * (0.75 + 0.4 * cl) * (1 - 0.78 * k * k) * (hi ? 0.9 + 0.2 * (i % 2) : 1);
             _bp.set(V.p.x, (yy - 0.03) * 0.6, V.p.z).normalize();
             V.p.addScaledVector(_bp, tk + 0.0008);
             if (y < -0.008) {
                 // barba que pende: afunila e avança um pouco
                 const d = -0.008 - y;
                 V.p.y = y;
-                V.p.x *= Math.max(0.12, 1 - d / (len * 1.15));
+                V.p.x *= Math.max(tip, 1 - d / (len * 1.15));
                 V.p.z = lerp(V.p.z, 0.075 + 0.02, ss(0, 0.06, d)) - (c < 0.5 ? d * 0.4 : 0);
-                V.p.z -= 0.012 * Math.cos(th * 1.2) * (1 - Math.max(0.12, 1 - d / (len * 1.15)));
+                V.p.z -= 0.012 * Math.cos(th * 1.2) * (1 - Math.max(tip, 1 - d / (len * 1.15)));
             }
             HT(V.p);
             V.c.copy(beardC).multiplyScalar((0.72 + 0.45 * cl) * (tt < 0.05 || tt > 0.98 ? 0.6 : 1));

@@ -2,10 +2,10 @@
 import * as THREE from 'three';
 import { fbm2, smoothstep, lerp } from '../../shared/gfx/core.js';
 import { createCourse, createTerrain, createGrass, createForest, createWater, createPath, scatter } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, own, addFire } from './world.js?v=44';
+import { ChapterWorld, own, addFire } from './world.js?v=45';
 import { Batch, trs, block, turned, column, arch, addStoneSeat, addBrazier } from './build.js?v=41';
-import { makeBearer, makeGardener } from './actors.js?v=44';
-import { highlands } from './ch-shire.js?v=44';
+import { makeBearer, makeGardener } from './actors.js?v=45';
+import { highlands } from './ch-shire.js?v=45';
 
 /** Casco aberto com quilha, borda dourada e dois bancos. Proa em +Z, água em Y=0. */
 function skiff() {

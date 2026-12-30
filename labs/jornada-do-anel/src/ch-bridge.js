@@ -1,9 +1,9 @@
 /** Khazad-dûm: Gandalf enfrenta o Balrog e sustenta a ponte com o cajado. */
 import * as THREE from 'three';
 import { seeded, smoothstep } from '../../shared/gfx/core.js';
-import { ChapterWorld, addAmbient, addFire, halo, lightShaft, makePage, own } from './world.js?v=44';
+import { ChapterWorld, addAmbient, addFire, halo, lightShaft, makePage, own } from './world.js?v=45';
 import { Batch, addBrazier, arch, block, column, stoneBridge, trs } from './build.js?v=41';
-import { createBalrog } from './bridge-balrog.js?v=44';
+import { createBalrog } from './bridge-balrog.js?v=45';
 
 const BOSS_Z = 28.8;
 const CANTILEVER = 22.3;

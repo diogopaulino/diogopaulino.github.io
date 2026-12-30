@@ -7,10 +7,10 @@
 import * as THREE from 'three';
 import { fbm2, smoothstep, lerp } from '../../shared/gfx/core.js';
 import { createCourse, createTerrain, createGrass, createForest, createWater, createPath, scatter, scatterModel } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, own, makePage, lightShaft, addAmbient } from './world.js?v=44';
+import { ChapterWorld, own, makePage, lightShaft, addAmbient } from './world.js?v=45';
 import { Batch, trs, block, turned, column, arch, addStoneSeat, TAU } from './build.js?v=41';
-import { highlands } from './ch-shire.js?v=44';
-import { makeGardener, Extra } from './actors.js?v=44';
+import { highlands } from './ch-shire.js?v=45';
+import { makeGardener, Extra } from './actors.js?v=45';
 
 export function buildSummit(ctx) {
     const world = new ChapterWorld(ctx);

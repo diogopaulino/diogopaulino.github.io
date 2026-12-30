@@ -21,9 +21,9 @@ import { createOcean } from '../../shared/gfx/ocean.js';
 import { createSunRig } from '../../shared/gfx/rig.js';
 import { createTreeKit, createPalmKit, createShrubKit, instanceKit, updateWind } from '../../shared/gfx/flora.js';
 import { seeded, fbm2 } from '../../shared/gfx/core.js';
-import { ISLAND, PLAYER, DECKS, SIGNS } from './config.js?v=16';
+import { ISLAND, PLAYER, DECKS, SIGNS } from './config.js?v=17';
 import { heightAt, surfaceAt, HEIGHT_GLSL, clamp } from './utils.js?v=13';
-import { createTerrain, normalAt, splatAt } from './terrain.js?v=16';
+import { createTerrain, normalAt, splatAt } from './terrain.js?v=17';
 import {
     createCastle,
     createCannon,
@@ -34,7 +34,7 @@ import {
     createLedge,
     createSkyIsland,
     createCaveEntrance
-} from './models.js?v=16';
+} from './models.js?v=17';
 
 // cede a vez ao navegador entre etapas pesadas (a barra de carregamento anda de verdade)
 const nextFrame = () => new Promise((r) => setTimeout(r, 0));
