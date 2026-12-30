@@ -27,6 +27,16 @@ export function criaMuseu({ stage, canvas, arena, aulo, carregaAulo, tempo, came
     const funde = $('funde');
     const pincel = funde.getContext('2d');
     const calmo = matchMedia('(prefers-reduced-motion: reduce)');
+    const ficha = $('ficha');
+    const painel = { direita: 0, altura: 0 };
+    function medeFicha() {
+        if (!est.aberto) return;
+        const tela = canvas.getBoundingClientRect();
+        const cartao = ficha.getBoundingClientRect();
+        painel.direita = tela.width ? clamp((cartao.right - tela.left) / tela.width) : 0;
+        painel.altura = tela.height ? clamp((tela.bottom - cartao.top) / tela.height) : 0;
+    }
+    new ResizeObserver(medeFicha).observe(ficha);
     const recursos = { cenarios: 'novo', elenco: 'novo' };
     const descricaoCanvas = canvas.getAttribute('aria-label');
     let retorno;
@@ -101,7 +111,11 @@ export function criaMuseu({ stage, canvas, arena, aulo, carregaAulo, tempo, came
         for (const [nome, par] of Object.entries(pares)) {
             par.grupo.visible = quem.includes(nome);
         }
-        if (quem.includes(e.cena)) pares[e.cena]?.inicia?.();
+        if (quem.includes(e.cena)) {
+            const cena = pares[e.cena];
+            cena?.inicia?.();
+            if (cena?.centro && e.camera.raio < 40) est.corta = true;
+        }
     }
 
     function criaCesar(c, [x, y, z]) {
@@ -245,6 +259,7 @@ export function criaMuseu({ stage, canvas, arena, aulo, carregaAulo, tempo, came
     function mostraCena(e) {
         const visivel = temCenario(e) ? e : EPOCAS[INAUGURACAO];
         const compara = Boolean(visivel.compara && tinta);
+        medeFicha();
         est.compara = compara;
         $('compara').hidden = antes.hidden = $('vistas').hidden = !compara;
         document.body.classList.toggle('comparando', compara);
@@ -390,6 +405,7 @@ export function criaMuseu({ stage, canvas, arena, aulo, carregaAulo, tempo, came
         if (luta) {
             const c = luta.centro();
             orb.q.alvo.set(c.x, e.camera.alvo[1], c.z);
+            if (est.corta) orb.alvo.copy(orb.q.alvo);
             if (est.parado > 3.5 && !calmo.matches) {
                 // os dois de perfil, vistos do lado oposto ao do árbitro
                 const { eixo, juiz } = luta.estado;
@@ -397,9 +413,9 @@ export function criaMuseu({ stage, canvas, arena, aulo, carregaAulo, tempo, came
                 const mesmo = juiz && Math.sin(perfil) * (juiz.x - c.x) + Math.cos(perfil) * (juiz.z - c.z) > 0;
                 const falta = volta(perfil + (mesmo ? Math.PI : 0) + 0.3 - orb.q.giro);
                 orb.q.giro += falta * (est.corta ? 1 : Math.min(1, dt * 0.9));
-                if (est.corta) { orb.giro = orb.q.giro; orb.alvo.copy(orb.q.alvo); }
-                est.corta = false;
+                if (est.corta) orb.giro = orb.q.giro;
             }
+            est.corta = false;
         } else if (est.parado > 3.5 && !calmo.matches) orb.q.giro += e.camera.anda * dt;
 
         const k = est.parado < 1 ? 12 : 3.2;
@@ -411,12 +427,15 @@ export function criaMuseu({ stage, canvas, arena, aulo, carregaAulo, tempo, came
         pos.set(orb.alvo.x + Math.sin(orb.giro) * c, Math.max(0.35, orb.alvo.y + Math.sin(orb.alto) * orb.raio), orb.alvo.z + Math.cos(orb.giro) * c);
         // a ficha ocupa um lado da tela: o assunto vai para o espaço livre
         const estreito = stage.camera.aspect < 0.8;
-        const meia = orb.raio * Math.tan(orb.fov * Math.PI / 360);
-        const lado = estreito || e.compara ? 0 : -meia * 0.30;
+        const compensa = !estreito && luta ? Math.max(1, 0.78 / Math.max(0.46, 1 - painel.direita)) : 1;
+        const tangente = Math.tan(orb.fov * Math.PI / 360) * compensa;
+        const fov = 2 * Math.atan(tangente) * 180 / Math.PI;
+        const meia = orb.raio * tangente;
+        const lado = estreito || e.compara ? 0 : -meia * stage.camera.aspect * painel.direita;
         const px = Math.cos(orb.giro) * lado;
         const pz = -Math.sin(orb.giro) * lado;
-        const py = estreito ? -meia * 0.34 : 0;
-        camera.fixa([pos.x + px, pos.y, pos.z + pz], [orb.alvo.x + px, orb.alvo.y + py, orb.alvo.z + pz], orb.fov);
+        const py = estreito ? -meia * painel.altura : 0;
+        camera.fixa([pos.x + px, pos.y, pos.z + pz], [orb.alvo.x + px, orb.alvo.y + py, orb.alvo.z + pz], fov);
 
         const f = stage.pipeline.params;
         f.dofFocus = orb.raio;

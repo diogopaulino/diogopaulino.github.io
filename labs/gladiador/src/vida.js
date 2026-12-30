@@ -1,7 +1,7 @@
 /**
  * Gladiador · o que se mexe em volta de Aulo.
  *
- * PÉTALAS    quads sem estado: posição = função do tempo, em volta de um centro móvel.
+ * PÉTALAS    cada setor lança uma rajada. O arrasto reduz a velocidade horizontal, e as pétalas acabam na areia.
  * COTOVIAS   bandos pousados na lavoura. Levantam quando Aulo chega a 11 m e somem subindo:
  *            p(τ) = pouso + fuga·(4,2·τ) + (0, 2,6·τ + 0,35·τ², 0) + volta espiral
  * BORBOLETAS passeio de senos perto das papoulas e da giesta.
@@ -85,26 +85,41 @@ function passaro() {
     return g;
 }
 
-export function criaVida(stage, tempo, colheita) {
+export function criaVida(stage, tempo, centroArena) {
     const grupo = new THREE.Group();
     stage.scene.add(grupo);
     const luz = { value: new THREE.Color() };
 
-    /* pétalas da arena */
-    const petU = { uT: tempo, uC: { value: new THREE.Vector3() }, uQtd: { value: 0 }, uLuz: luz };
+    /* Pétalas lançadas da arquibancada que acabou de receber a saudação. */
+    const inicios = new THREE.Vector4(-99, -99, -99, -99);
+    let ultimaSaudacao = -99;
+    const petU = { uT: tempo, uCentro: { value: centroArena }, uInicio: { value: inicios }, uLuz: luz };
     const petalas = quads(stage.tier === 'low' ? 260 : 620, `
-        attribute vec4 aS; uniform float uT, uQtd; uniform vec3 uC; varying vec2 vU; varying vec3 vCor; varying float vL;
+        attribute vec4 aS; uniform float uT, uCentro; uniform vec4 uInicio; varying vec2 vU; varying vec3 vCor; varying float vL;
         ${GIRA}
         void main() {
-            float q = fract(uT / (7.0 + aS.w * 4.0) + aS.x);
-            vec3 c = uC + vec3((aS.y - 0.5) * 34.0, 15.0 * (1.0 - q), (aS.z - 0.5) * 34.0);
-            c.x += sin(uT * (1.1 + aS.w) + aS.x * 40.0) * 0.6;
-            c.z += cos(uT * (0.9 + aS.y) + aS.w * 40.0) * 0.6;
-            vec3 p = vec3(position.x * 0.62, position.y, 0.22 * position.x * position.x) * (0.055 + 0.035 * aS.w) * step(aS.w, uQtd);
-            p.xy = gira(aS.x * 40.0 + uT * 1.7) * p.xy;
-            p.yz = gira(aS.y * 40.0 + uT * (1.5 + aS.z * 2.0)) * p.yz;
-            vU = uv; vL = 0.55 + 0.45 * abs(sin(aS.y * 40.0 + uT * (1.5 + aS.z * 2.0)));
-            vCor = mix(vec3(0.62, 0.045, 0.05), vec3(0.86, 0.52, 0.46), step(0.62, aS.z));
+            int setor = int(floor(aS.x * 4.0));
+            float ang = float(setor) * 1.5707963 + (aS.y - 0.5) * 0.95;
+            float t = uT - uInicio[setor] - aS.w * 1.4;
+            if (t < 0.0 || t > 15.0) {
+                gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+                return;
+            }
+            vec2 direcao = vec2(sin(ang), cos(ang));
+            float origem = 5.2 + 3.5 * aS.w;
+            float queda = 0.72 + 0.38 * aS.z;
+            float voo = min(t, (origem - 0.035) / queda);
+            float distancia = (9.0 + 10.0 * aS.z) * (1.0 - exp(-0.34 * voo));
+            vec2 xz = direcao * (vec2(29.0, 47.0) - distancia) + vec2(0.09, 0.16) * voo;
+            xz += vec2(sin(voo * 2.1 + aS.x * 22.0), cos(voo * 1.9 + aS.y * 20.0)) * 0.45 * smoothstep(0.0, 1.0, voo);
+            float altura = origem + 0.65 * t * exp(-0.75 * t) - queda * t;
+            float noAr = smoothstep(0.01, 0.16, altura);
+            vec3 c = vec3(xz.x, max(0.035, altura), xz.y + uCentro);
+            vec3 p = vec3(position.x * 0.72, position.y, 0.18 * position.x * position.x) * (0.040 + 0.033 * aS.w);
+            p.xy = gira(aS.x * 40.0 + voo * 2.3) * p.xy;
+            p.yz = gira(mix(1.5707963, aS.y * 20.0 + t * (1.5 + aS.z * 2.0), noAr)) * p.yz;
+            vU = uv; vL = 0.58 + 0.42 * abs(sin(aS.y * 40.0 + voo * (1.5 + aS.z * 2.0)));
+            vCor = mix(vec3(0.44, 0.032, 0.04), vec3(0.78, 0.48, 0.40), step(0.62, aS.z));
             gl_Position = projectionMatrix * viewMatrix * vec4(c + p, 1.0);
         }`, `
         varying vec2 vU; varying vec3 vCor; varying float vL; uniform vec3 uLuz;
@@ -189,49 +204,8 @@ export function criaVida(stage, tempo, colheita) {
         }`, { uT: tempo, uC: { value: new THREE.Vector3(0, -99, 0) }, uLuz: luz });
     grupo.add(borb);
 
-    /* brilho das plantas maduras */
-    const gB = new THREE.InstancedBufferGeometry();
+    /* Fragmentos pequenos que se soltam do talo no contato com os dedos. */
     const plano = new THREE.PlaneGeometry(1, 1);
-    gB.index = plano.index;
-    gB.setAttribute('position', plano.attributes.position);
-    gB.setAttribute('uv', plano.attributes.uv);
-    const onde = new Float32Array(colheita.length * 4);
-    const atrOnde = new THREE.InstancedBufferAttribute(onde, 4);
-    atrOnde.setUsage(THREE.DynamicDrawUsage);
-    gB.setAttribute('iOnde', atrOnde);
-    gB.instanceCount = colheita.length;
-    const brilho = new THREE.Mesh(gB, new THREE.ShaderMaterial({
-        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uT: tempo },
-        vertexShader: `
-            attribute vec4 iOnde; uniform float uT; varying vec2 vU; varying float vF;
-            void main() {
-                vU = uv;
-                vec4 c = viewMatrix * vec4(iOnde.xyz, 1.0);
-                float d = -c.z;
-                vF = iOnde.w * smoothstep(34.0, 20.0, d) * smoothstep(0.8, 2.2, d) * (0.55 + 0.45 * sin(uT * 2.6 + iOnde.x * 3.0));
-                c.xy += position.xy * (0.30 + d * 0.012) * iOnde.w;
-                gl_Position = projectionMatrix * c;
-            }`,
-        fragmentShader: `
-            varying vec2 vU; varying float vF;
-            void main() {
-                vec2 p = abs(vU * 2.0 - 1.0);
-                float raio = max(0.0, 1.0 - length(p));
-                float estrela = 0.012 / (p.x * p.y * 6.0 + 0.012) * raio * raio;
-                float f = (estrela * 0.9 + pow(raio, 5.0)) * vF;
-                gl_FragColor = vec4(vec3(1.0, 0.80, 0.42) * f * 1.7, f);
-            }`
-    }));
-    brilho.frustumCulled = false;
-    grupo.add(brilho);
-    const ALTO = { espiga: 1.12, papoula: 0.82, giesta: 1.02, oliveira: 1.08 };
-    function marca() {
-        colheita.forEach((c, i) => onde.set([c.x, c.y + ALTO[c.tipo], c.z, c.colhida ? 0 : 1], i * 4));
-        atrOnde.needsUpdate = true;
-    }
-    marca();
-
-    /* sementes que saltam da mão */
     const N = 90;
     const gs = new THREE.InstancedBufferGeometry();
     gs.index = plano.index;
@@ -253,21 +227,30 @@ export function criaVida(stage, tempo, colheita) {
                 vU = uv; vT = iV.w; vA = (iP.w < 0.0 ? 0.0 : 1.0) * (1.0 - smoothstep(0.7, 1.7, t));
                 vec3 c = iP.xyz + iV.xyz * (1.0 - exp(-2.2 * t)) / 2.2 + vec3(0.32 * t, -0.42 * t * t, 0.2 * t);
                 vec4 v = viewMatrix * vec4(c, 1.0);
-                v.xy += position.xy * (iV.w > 0.5 ? 0.030 : 0.015) * step(0.01, vA);
+                v.xy += vec2(position.x * 0.010, position.y * (iV.w < 0.5 ? 0.016 : 0.024)) * step(0.01, vA);
                 gl_Position = projectionMatrix * v;
             }`,
         fragmentShader: `
             varying vec2 vU; varying float vA, vT; uniform vec3 uLuz;
-            void main() { float d = length(vU * 2.0 - 1.0); if (d > 1.0) discard; gl_FragColor = vec4((vT > 0.5 ? vec3(0.95, 0.70, 0.32) : vec3(0.85, 0.68, 0.40)) * uLuz * 1.2, vA * (1.0 - d * d)); }`
+            void main() {
+                float d = length(vU * 2.0 - 1.0);
+                if (d > 1.0) discard;
+                vec3 cor = vT < 0.5 ? vec3(0.57, 0.39, 0.18) : vT < 1.5 ? vec3(0.49, 0.048, 0.031)
+                    : vT < 2.5 ? vec3(0.57, 0.42, 0.13) : vec3(0.23, 0.31, 0.16);
+                gl_FragColor = vec4(cor * uLuz, vA * (1.0 - d * d));
+            }`
     }));
     sementes.frustumCulled = false;
     grupo.add(sementes);
-    function solta(p, n, festa) {
+    const especies = Object.keys(RECEITA);
+    function solta(p, especie) {
+        const tipo = especies.indexOf(especie);
+        const n = tipo === 0 ? 7 : 4;
         for (let i = 0; i < n; i++) {
             const a = Math.random() * TAU;
-            const f = festa ? 0.5 + Math.random() * 0.9 : 0.15 + Math.random() * 0.35;
-            sP.setXYZW(prox, p.x + (Math.random() - 0.5) * 0.14, p.y + (Math.random() - 0.3) * 0.1, p.z + (Math.random() - 0.5) * 0.14, tempo.value);
-            sV.setXYZW(prox, Math.cos(a) * f, (festa ? 0.9 : 0.35) * Math.random() + 0.15, Math.sin(a) * f, festa ? 1 : 0);
+            const f = 0.13 + Math.random() * 0.31;
+            sP.setXYZW(prox, p.x + (Math.random() - 0.5) * 0.08, p.y + (Math.random() - 0.5) * 0.08, p.z + (Math.random() - 0.5) * 0.08, tempo.value);
+            sV.setXYZW(prox, Math.cos(a) * f, 0.13 + Math.random() * 0.22, Math.sin(a) * f, tipo);
             prox = (prox + 1) % N;
         }
         sP.needsUpdate = sV.needsUpdate = true;
@@ -275,17 +258,22 @@ export function criaVida(stage, tempo, colheita) {
 
     return {
         grupo,
-        petalas: petU,
-        marca,
         solta,
+        celebra(setor) {
+            ultimaSaudacao = tempo.value;
+            inicios.setComponent(setor, ultimaSaudacao);
+        },
+        limpaPetalas() {
+            ultimaSaudacao = -99;
+            inicios.set(-99, -99, -99, -99);
+        },
         /** Repõe os bandos no pouso. */
-        reinicia() { partida.fill(-1); atrPart.needsUpdate = true; bandos.forEach(b => { b.voou = -1; }); marca(); },
+        reinicia() { partida.fill(-1); atrPart.needsUpdate = true; bandos.forEach(b => { b.voou = -1; }); },
         atualiza({ x, y, z, naArena, papoulas }) {
             const s = stage.sky;
             luz.value.copy(s.lightColor).multiplyScalar(Math.min(3, s.lightIntensity) * 0.30).add(_cor.setRGB(0.22, 0.24, 0.28));
-            petU.uC.value.set(x, 0, z);
-            petalas.visible = naArena && petU.uQtd.value > 0.01;
-            aves.visible = brilho.visible = !naArena;
+            petalas.visible = naArena && tempo.value - ultimaSaudacao < 16.4;
+            aves.visible = sementes.visible = !naArena;
             borb.visible = !naArena && papoulas > 0.05;
             if (naArena) return null;
             borb.material.uniforms.uC.value.set(eixo(z + 5), y, z + 5);

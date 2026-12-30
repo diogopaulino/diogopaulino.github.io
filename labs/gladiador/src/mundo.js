@@ -250,9 +250,13 @@ function criaCalcada(simples, zInicial) {
         }
     }
     const grupo = new THREE.Group();
-    const base = conjunto('rock_boulder_dry');
-    const mat = new THREE.MeshStandardMaterial({ map: base.map, normalMap: base.normalMap, roughnessMap: base.arm, roughness: 1, envMapIntensity: 0.69, vertexColors: true });
-    mat.normalScale.set(0.66, 0.66);
+    const base = conjunto('basalto');
+    const mat = new THREE.MeshStandardMaterial({
+        map: base.map, normalMap: base.normalMap, roughnessMap: base.arm, aoMap: base.arm,
+        aoMapIntensity: 0.62, roughness: 0.93, envMapIntensity: 0.78, vertexColors: true
+    });
+    mat.normalScale.setScalar(0.72);
+    const escalaUv = 0.26;
     const porTrecho = Math.round(20 / L);
     const comprimentoTrecho = porTrecho * L;
     const trechos = Array.from({ length: Math.ceil(nz / porTrecho) }, (_, i) => ({ z: inicio + (i + 0.5) * comprimentoTrecho, malha: null, j0: i * porTrecho }));
@@ -268,7 +272,7 @@ function criaCalcada(simples, zInicial) {
             pos.push(x, y, z);
             nor.push(...n);
             cor.push(c[0], c[1], c[2]);
-            uv.push((u * cos - z * sen) * 0.72 + ox, (u * sen + z * cos) * 0.72 + oz);
+            uv.push((u * cos - z * sen) * escalaUv + ox, (u * sen + z * cos) * escalaUv + oz);
         };
         for (let j = j0; j < Math.min(nz, j0 + porTrecho); j++) {
             for (let i = 0; i < nu; i++) {
@@ -305,15 +309,18 @@ function criaCalcada(simples, zInicial) {
                 const tx = rnd.range(-0.034, 0.034);
                 const tz = rnd.range(-0.034, 0.034);
                 const poeira = smoothstep(1.36, 2.14, Math.abs(gx));
-                const tom = rnd.range(0.48, 0.79) * (1 + 0.14 * poeira);
-                const quente = rnd.range(-0.07, 0.07) + 0.05 * poeira;
-                const c = [tom * (0.49 + quente), tom * (0.51 + quente * 0.43), tom * (0.53 - 0.21 * quente)];
-                const borda = [c[0] * 0.67, c[1] * 0.62, c[2] * 0.56];
-                const ox = rnd();
-                const oz = rnd();
+                const tom = rnd.range(0.82, 1.26) * (1 + 0.20 * poeira);
+                const quente = rnd.range(-0.05, 0.05) + 0.04 * poeira;
+                const c = [tom * (1 + quente), tom, tom * (1 - 0.8 * quente)];
+                const borda = [c[0] * 0.81, c[1] * 0.77, c[2] * 0.73];
+                // Amostra só a superfície de uma pedra fotografada, sem a junta da textura original.
+                const amostra = rnd.int(0, 3);
+                rnd(); // preserva a sequência de forma e desgaste das pedras seguintes
                 const giro = rnd() * Math.PI * 2;
                 const cos = Math.cos(giro);
                 const sen = Math.sin(giro);
+                const ox = (amostra % 2 + 0.5) * 0.5 - (gx * cos - gz * sen) * escalaUv;
+                const oz = (Math.floor(amostra / 2) + 0.5) * 0.5 - (gx * sen + gz * cos) * escalaUv;
                 const m = r.length;
                 const ini = pos.length / 3;
                 const aneis = simples ? [[1, -0.042, 0.69], [0.958, 0, 0.21]] : [[1, -0.07, 0.95], [1, -0.019, 0.72], [0.954, -0.005, 0.37], [0.84, 0.002, 0.08]];
@@ -376,7 +383,8 @@ function criaCalcada(simples, zInicial) {
 }
 
 /** Ribeirão: normais em duas correntes, fundo que aparece de cima e céu refletido de lado. */
-function criaAgua(sky, tempo) {
+function criaAgua(stage, tempo) {
+    const { sky } = stage;
     const g = new THREE.PlaneGeometry(420, 20, 210, 6);
     g.rotateX(-Math.PI / 2);
     const p = g.attributes.position;
@@ -384,22 +392,35 @@ function criaAgua(sky, tempo) {
         const x = p.getX(i);
         p.setXYZ(i, x, NIVEL_AGUA, leito(x) + p.getZ(i));
     }
+    // A câmera refletida só é renderizada perto do rio e no perfil alto.
+    const captura = stage.tier === 'high' ? new THREE.WebGLRenderTarget(640, 360, {
+        type: stage.pipeline.hdr ? THREE.HalfFloatType : THREE.UnsignedByteType
+    }) : null;
+    const projecao = new THREE.Matrix4();
     const m = new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
-        uniforms: { uT: tempo, uSol: { value: sky.lightDir }, uSolCor: { value: new THREE.Color() }, uCeu: { value: sky.zenithColor }, uHor: { value: sky.horizonColor } },
+        uniforms: {
+            uReflexo: { value: captura?.texture ?? null }, uProjReflexo: { value: projecao }, uReflete: { value: 0 },
+            uT: tempo, uSol: { value: sky.lightDir }, uSolCor: { value: new THREE.Color() }, uCeu: { value: sky.zenithColor }, uHor: { value: sky.horizonColor }
+        },
         vertexShader: `varying vec3 vP;
             varying float vMargem;
+            varying vec4 vReflexo;
+            uniform mat4 uProjReflexo;
             void main() {
                 vec4 mundo = modelMatrix * vec4(position, 1.0);
                 vP = mundo.xyz;
                 vMargem = abs(uv.y * 2.0 - 1.0);
+                vReflexo = uProjReflexo * mundo;
                 gl_Position = projectionMatrix * viewMatrix * mundo;
             }`,
         fragmentShader: `
             varying vec3 vP;
             varying float vMargem;
-            uniform float uT;
+            varying vec4 vReflexo;
+            uniform sampler2D uReflexo;
+            uniform float uT, uReflete;
             uniform vec3 uSol, uSolCor, uCeu, uHor;
             ${GLSL_NOISE}
             void main() {
@@ -412,25 +433,95 @@ function criaAgua(sky, tempo) {
                 float fa = dot(p, a) - uT * 2.5 + redemoinho * 4.0;
                 float fb = dot(p, b) - uT * 3.7 + redemoinho * 3.0;
                 float fc = dot(p, c) - uT * 5.2;
+                // Ondas menores que um pixel viram brilho difuso, em vez de cintilar à distância.
+                float wa = 1.0 - smoothstep(0.65, 2.4, fwidth(fa));
+                float wb = 1.0 - smoothstep(0.55, 2.0, fwidth(fb));
                 float perto = 1.0 - smoothstep(0.35, 1.2, fwidth(fc));
-                vec2 d = a * (0.019 * cos(fa)) + b * (0.011 * cos(fb)) + c * (0.0026 * cos(fc) * perto);
+                vec2 d = a * (0.017 * cos(fa) * wa) + b * (0.009 * cos(fb) * wb) + c * (0.0026 * cos(fc) * perto);
                 vec3 N = normalize(vec3(-d.x, 1.0, -d.y));
                 float F = 0.020 + 0.980 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
                 vec3 R = reflect(-V, N);
                 vec3 ceu = mix(uHor, uCeu, smoothstep(0.0, 0.6, R.y));
                 ceu = mix(vec3(0.037, 0.048, 0.025), ceu, smoothstep(0.01, 0.26, R.y));
+                if (uReflete > 0.5 && vReflexo.w > 0.0) {
+                    vec2 uvReflexo = 0.5 + 0.5 * vReflexo.xy / vReflexo.w + d * vec2(0.025, 0.017);
+                    vec2 limite = min(uvReflexo, 1.0 - uvReflexo);
+                    float borda = smoothstep(0.0, 0.06, min(limite.x, limite.y));
+                    ceu = mix(ceu, texture2D(uReflexo, clamp(uvReflexo, 0.0, 1.0)).rgb, borda * 0.90);
+                }
                 vec3 fundo = mix(vec3(0.021, 0.051, 0.040), vec3(0.080, 0.084, 0.047), smoothstep(0.38, 0.80, vMargem));
                 float caustica = pow(0.5 + 0.5 * sin(fa * 1.8 + cos(fb)), 5.0) * perto;
                 fundo *= 0.76 + 0.62 * redemoinho + 0.44 * caustica;
                 float reflexo = max(dot(R, uSol), 0.0);
-                float brilho = pow(reflexo, 260.0) * 3.2 + pow(reflexo, 38.0) * 0.22;
+                float brilho = pow(reflexo, 265.0) * 1.5 + pow(reflexo, 52.0) * 0.095;
                 float transparencia = mix(0.70, 0.44, smoothstep(0.44, 0.86, vMargem));
                 gl_FragColor = vec4(mix(fundo, ceu, F) + uSolCor * brilho, mix(transparencia, 0.98, F));
             }`
     });
     const malha = new THREE.Mesh(g, m);
+    malha.name = 'ribeirao';
     malha.renderOrder = 2;
-    malha.onBeforeRender = () => m.uniforms.uSolCor.value.copy(sky.lightColor).multiplyScalar(Math.min(3, sky.lightIntensity));
+    const espelho = new THREE.PerspectiveCamera();
+    const olhar = new THREE.Vector3();
+    const corte = new THREE.Plane(new THREE.Vector3(0, 1, 0), -NIVEL_AGUA + 0.015);
+    const planoCamera = new THREE.Plane();
+    const recorte = new THREE.Vector4();
+    const canto = new THREE.Vector4();
+    let anterior = -1;
+    malha.onBeforeRender = (renderer, scene, camera) => {
+        m.uniforms.uSolCor.value.copy(sky.lightColor).multiplyScalar(Math.min(3, sky.lightIntensity));
+        if (!captura || stage.tier !== 'high' || Math.abs(camera.position.z - RIO) > 90 || camera.position.y <= NIVEL_AGUA + 0.1) {
+            m.uniforms.uReflete.value = 0;
+            return;
+        }
+        const t = tempo.value;
+        if (t >= anterior && t - anterior < 0.075) return;
+        anterior = t;
+        espelho.position.copy(camera.position);
+        espelho.position.y = 2 * NIVEL_AGUA - espelho.position.y;
+        camera.getWorldDirection(olhar);
+        olhar.y *= -1;
+        espelho.up.setFromMatrixColumn(camera.matrixWorld, 1);
+        espelho.up.y *= -1;
+        espelho.lookAt(olhar.add(espelho.position));
+        espelho.projectionMatrix.copy(camera.projectionMatrix);
+        espelho.updateMatrixWorld();
+
+        // A superfície do rio vira o plano próximo oblíquo da câmera refletida.
+        // O fundo do rio fica fora do espelho sem recompilar os materiais da cena.
+        planoCamera.copy(corte).applyMatrix4(espelho.matrixWorldInverse);
+        recorte.set(planoCamera.normal.x, planoCamera.normal.y, planoCamera.normal.z, planoCamera.constant);
+        const p = espelho.projectionMatrix.elements;
+        canto.set((Math.sign(recorte.x) + p[8]) / p[0], (Math.sign(recorte.y) + p[9]) / p[5], -1, (1 + p[10]) / p[14]);
+        const tamanho = recorte.dot(canto);
+        if (Math.abs(tamanho) < 0.001) { m.uniforms.uReflete.value = 0; return; }
+        recorte.multiplyScalar(2 / tamanho);
+        p[2] = recorte.x;
+        p[6] = recorte.y;
+        p[10] = recorte.z + 1;
+        p[14] = recorte.w;
+        espelho.projectionMatrixInverse.copy(espelho.projectionMatrix).invert();
+        projecao.multiplyMatrices(espelho.projectionMatrix, espelho.matrixWorldInverse);
+
+        const alvo = renderer.getRenderTarget();
+        const sombras = renderer.shadowMap.autoUpdate;
+        const xr = renderer.xr.enabled;
+        try {
+            malha.visible = false;
+            renderer.xr.enabled = false;
+            renderer.shadowMap.autoUpdate = false;
+            renderer.setRenderTarget(captura);
+            renderer.state.buffers.depth.setMask(true);
+            renderer.clear();
+            renderer.render(scene, espelho);
+            m.uniforms.uReflete.value = 1;
+        } finally {
+            renderer.setRenderTarget(alvo);
+            renderer.shadowMap.autoUpdate = sombras;
+            renderer.xr.enabled = xr;
+            malha.visible = true;
+        }
+    };
     return malha;
 }
 
@@ -439,7 +530,7 @@ export function criaMundo(stage, tempo, zInicial = 0) {
     const grupo = new THREE.Group();
     const leve = stage.tier === 'low';
     const calcada = criaCalcada(leve, zInicial);
-    grupo.add(criaTerreno(sol, leve), criaLonge(leve), calcada.grupo, criaAgua(stage.sky, tempo));
+    grupo.add(criaTerreno(sol, leve), criaLonge(leve), calcada.grupo, criaAgua(stage, tempo));
     stage.scene.add(grupo);
     return {
         grupo,

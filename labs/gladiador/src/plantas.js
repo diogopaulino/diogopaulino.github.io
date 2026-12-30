@@ -8,7 +8,7 @@
  * MÃO — a palma em uMao empurra as pontas para a frente (uPasso). Atrás dela, a x metros,
  *   a haste volta oscilando: e^(−1,9·x)·cos(7,5·x).
  * CONTRALUZ — folha fina deixa passar luz: soma albedo·sol·(−V·L)³, já com a sombra aplicada.
- * ÁRVORES — cipreste, oliveira, pinheiro-manso: tronco em tubos e copa de ramos do atlas,
+ * ÁRVORES — cipreste, oliveira, pinheiro-manso e salgueiro: tronco em tubos e copa de ramos do atlas,
  * com normais esféricas. Dois níveis de detalhe trocados pela distância à câmera.
  */
 import * as THREE from 'three';
@@ -29,7 +29,7 @@ const VENTO = /* glsl */ `
     }
 `;
 
-function materialPlanta(uni, cobre) {
+function materialPlanta(uni, cobre, colheita = false) {
     const m = new THREE.MeshStandardMaterial({
         map: atlasPlantas(), alphaTest: cobre ? 0.30 : 0.36, side: THREE.DoubleSide, roughness: 0.82, vertexColors: !cobre, envMapIntensity: 0.88
     });
@@ -45,7 +45,8 @@ function materialPlanta(uni, cobre) {
             varying vec3 vLado;
             varying vec3 vTom;
             varying float vSat;
-            ${cobre ? 'attribute vec4 iPos; attribute vec4 iDat;' : 'attribute float aVento;'}`);
+            ${cobre ? 'attribute vec4 iPos; attribute vec4 iDat;' : 'attribute float aVento;'}
+            ${colheita ? 'attribute float iCorte; varying float vCorte;' : ''}`);
         if (cobre) {
             shader.vertexShader = shader.vertexShader
                 .replace('#include <uv_vertex>', `
@@ -81,6 +82,7 @@ function materialPlanta(uni, cobre) {
                     transformed.xz += (uPasso * 0.30 + dm / max(length(dm), 0.08) * 0.07) * toque * volta;
                     transformed.y -= abs(volta) * toque * 0.10;
                     vAlto = y;
+                    ${colheita ? 'vCorte = iCorte;' : ''}
                     vSat = tipo < 1.5 ? 0.64 : tipo < 2.5 ? 0.66 : tipo > 6.5 ? 0.86 : 0.95;
                     float r1 = gfxHash(iPos.xz * 7.13), r2 = gfxHash(iPos.zx * 3.77);
                     float mancha = gfxNoise(iPos.xz * 0.085);
@@ -98,7 +100,7 @@ function materialPlanta(uni, cobre) {
                     transformed += normal * sin(uT * 3.4 + ph + position.y * 1.9 + position.x * 2.3) * 0.028 * aVento * uVento * (0.4 + g);
                     vAlto = 1.0;
                     vSat = 0.85;
-                    vLado = normalize(cross(vec3(0.0, 1.0, 0.0), normal + vec3(0.001)));
+                    vLado = normalize(mat3(instanceMatrix) * cross(vec3(0.0, 1.0, 0.0), normal + vec3(0.001)));
                     float r1 = gfxHash(raiz.xz * 0.713);
                     vTom = vec3(0.86 + 0.28 * r1);`);
         }
@@ -108,8 +110,10 @@ function materialPlanta(uni, cobre) {
                 varying vec3 vLado;
                 varying vec3 vTom;
                 varying float vSat;
-                uniform sampler2D tN;`)
+                uniform sampler2D tN;
+                ${colheita ? 'varying float vCorte;' : ''}`)
             .replace('#include <map_fragment>', `
+                ${colheita ? 'if (vAlto > vCorte) discard;' : ''}
                 vec4 txl = texture2D(map, vMapUv);
                 vec2 atlas = vec2(textureSize(map, 0));
                 vec2 dx = dFdx(vMapUv) * atlas, dy = dFdy(vMapUv) * atlas;
@@ -131,7 +135,7 @@ function materialPlanta(uni, cobre) {
                     reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(1.0, 0.80, 0.42) * (contra * ${cobre ? '0.44 * vAlto' : '0.42'} + 0.05);
                 #endif`);
     };
-    m.customProgramCacheKey = () => `cassia-planta-${cobre}`;
+    m.customProgramCacheKey = () => `gladiador-planta-${cobre}-${colheita}`;
     return m;
 }
 
@@ -288,19 +292,25 @@ export function criaColheita(stage, uni, lista) {
         pos.set([c.x, c.y - 0.03, c.z, i * 1.7], i * 4);
         dat.set([w * e, h * e, t, (i * 0.37) % 1], i * 4);
     });
-    const cheio = dat.slice();
-    const atr = new THREE.InstancedBufferAttribute(dat, 4);
+    const corte = new Float32Array(lista.length).fill(1);
+    const atrCorte = new THREE.InstancedBufferAttribute(corte, 1);
+    atrCorte.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('iPos', new THREE.InstancedBufferAttribute(pos, 4));
-    g.setAttribute('iDat', atr);
+    g.setAttribute('iDat', new THREE.InstancedBufferAttribute(dat, 4));
+    g.setAttribute('iCorte', atrCorte);
     g.instanceCount = lista.length;
-    const malha = new THREE.Mesh(g, materialPlanta(uni, true));
+    const malha = new THREE.Mesh(g, materialPlanta(uni, true, true));
     malha.frustumCulled = false;
     malha.receiveShadow = true;
     stage.scene.add(malha);
+    const cortes = { espiga: 0.28, papoula: 0.31, giesta: 0.51, oliveira: 0.59 };
     return {
         malha,
-        corta(i) { dat[i * 4] = cheio[i * 4] * 0.6; dat[i * 4 + 1] = cheio[i * 4 + 1] * 0.42; atr.needsUpdate = true; },
-        repoe() { dat.set(cheio); atr.needsUpdate = true; }
+        corta(i) {
+            corte[i] = cortes[lista[i].tipo];
+            atrCorte.needsUpdate = true;
+        },
+        repoe() { corte.fill(1); atrCorte.needsUpdate = true; }
     };
 }
 
@@ -499,10 +509,39 @@ function pinheiro(detalhe, rnd) {
     return { folhas: c.geometria(), madeira: mergeGeometries(madeira.map(limpa)), folhagem: mergeGeometries(massas) };
 }
 
+/** O salgueiro branco da várzea tem fustes delgados, ramagem baixa e extremidades pendentes. */
+function salgueiro(detalhe, rnd) {
+    const copa = new Copa();
+    const madeira = [];
+    const ramos = [];
+    for (let i = 0; i < 6; i++) {
+        const ang = i * OURO + rnd.range(-0.22, 0.22);
+        const x = Math.cos(ang);
+        const z = Math.sin(ang);
+        const saida = V(x * 0.25, rnd.range(0.65, 1.25), z * 0.23);
+        const alto = V(x * rnd.range(1.0, 1.95), rnd.range(3.7, 4.8), z * rnd.range(1.1, 1.9));
+        const ponta = alto.clone().add(V(x * 1.25, -0.82, z * 1.2));
+        madeira.push(galho([V(x * 0.14, -0.44, z * 0.14), saida, alto, ponta], 0.19, 0.035, detalhe < 0.6 ? 5 : 8, rnd));
+        ramos.push([saida.clone().lerp(alto, 0.64), alto, ponta]);
+    }
+    const n = Math.round(385 * detalhe);
+    const escala = detalhe < 0.5 ? 1.55 : 1;
+    for (let i = 0; i < n; i++) {
+        const [base, alto, ponta] = ramos[i % ramos.length];
+        const t = rnd();
+        const ramo = t < 0.55 ? base.clone().lerp(alto, t / 0.55) : alto.clone().lerp(ponta, (t - 0.55) / 0.45);
+        ramo.add(V(rnd.range(-0.75, 0.75), rnd.range(-0.13, 0.38), rnd.range(-0.75, 0.75)));
+        const d = V(rnd.range(-0.7, 0.7), rnd.range(-1.0, -0.12), rnd.range(-0.7, 0.7)).normalize();
+        const norm = V(-d.z, rnd.range(0.35, 0.8), d.x).normalize();
+        copa.ramo(ramo, d, norm, 0.34 * escala, rnd.range(0.61, 1.19) * escala, TIPO.oliveira, rnd.range(0.86, 1.24), 1.25);
+    }
+    return { folhas: copa.geometria(), madeira: mergeGeometries(madeira.map(limpa)) };
+}
+
 /** Onde nasce cada árvore. s é a escala, sy estica a altura. */
 function pomar() {
     const rnd = seeded(44);
-    const L = { cipreste: [], oliveira: [], pinheiro: [] };
+    const L = { cipreste: [], oliveira: [], pinheiro: [], salgueiro: [] };
     const poe = (k, x, z, s, sy = 1, tom = 1) => L[k].push({ x, y: altura(x, z) - 0.05, z, s, sy, ry: rnd() * TAU, tom });
     for (let z = 266, i = 0; z < 408; z += 7.4, i++) {
         for (const l of [-1, 1]) poe('cipreste', eixo(z) + l * rnd.range(4.7, 5.0), z + rnd.range(-0.4, 0.4), rnd.range(0.88, 1.08), rnd.range(0.95, 1.18));
@@ -520,7 +559,7 @@ function pomar() {
     for (let i = 0; i < 26; i++) {
         const l = rnd.sign();
         const x = eixo(RIO) + l * rnd.range(11, 100);
-        poe('oliveira', x, leito(x) + rnd.sign() * rnd.range(9.5, 13), rnd.range(1.1, 1.7), rnd.range(1, 1.25), 0.72);
+        poe('salgueiro', x, leito(x) + rnd.sign() * rnd.range(9.5, 13), rnd.range(1.1, 1.7), rnd.range(1, 1.25), 0.72);
     }
     for (const [z, d] of [[846, 9], [854, 9.5], [862, 9], [870, 9.4], [878, 9], [852, -9], [861, -9.4], [870, -9]]) poe('cipreste', eixo(z) + d, z, rnd.range(0.8, 0.95), 1.05);
     // fileiras nas cristas e casas distantes
@@ -544,11 +583,11 @@ function pomar() {
 export function criaArvores(stage, uni, L = pomar()) {
     const folha = materialPlanta(uni, false);
     const miolos = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, envMapIntensity: 0.94 });
-    const casca = { cipreste: 'bark_brown_02', oliveira: 'bark_brown_02', pinheiro: 'pine_bark' };
-    const tomCasca = { cipreste: 0xb8a68f, oliveira: 0xb9b3a4, pinheiro: 0xc9a688 };
-    const faz = { cipreste, oliveira, pinheiro };
-    const quantas = { cipreste: 46, oliveira: 34, pinheiro: 9 };
-    const limite = { cipreste: 62, oliveira: 34, pinheiro: 80 };
+    const casca = { cipreste: 'bark_brown_02', oliveira: 'bark_brown_02', pinheiro: 'pine_bark', salgueiro: 'bark_brown_02' };
+    const tomCasca = { cipreste: 0xb8a68f, oliveira: 0xb9b3a4, pinheiro: 0xc9a688, salgueiro: 0xafa998 };
+    const faz = { cipreste, oliveira, pinheiro, salgueiro };
+    const quantas = { cipreste: 46, oliveira: 34, pinheiro: 9, salgueiro: 10 };
+    const limite = { cipreste: 62, oliveira: 34, pinheiro: 80, salgueiro: 52 };
     const grupo = new THREE.Group();
     stage.scene.add(grupo);
     const M = new THREE.Matrix4();

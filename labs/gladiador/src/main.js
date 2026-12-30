@@ -57,6 +57,7 @@ export function inicia() {
         tier,
         pixelRatio: tier === 'low' ? 1 : null,
         msaa: tier === 'low' ? 0 : null,
+        smooth: tier === 'high',
         preset: 'dia-claro',
         time: HORA_ARENA,
         fov: 42,
@@ -65,9 +66,13 @@ export function inicia() {
         shadowRadius: 34,
         // Latitude de Roma e declinação de uma tarde de verão.
         sky: { latitude: 41.89, declination: 20, north: norte, east: leste, turbidity: 2.7, ground: 0x796b55 },
-        post: { fogDensity: 0.0009, fogFalloff: 0.018, haze: 0.00018, fogSunGlow: 0.08, rays: 0.15, bloom: 0.035, saturation: 1.0, contrast: 1.03, vignette: 0.09, grain: 0.004, ao: 0.58 }
+        post: { fogDensity: 0.0009, fogFalloff: 0.018, haze: 0.00018, fogSunGlow: 0.08, rays: 0.15, bloom: 0.035, saturation: 1.0, contrast: 1.03, vignette: 0.09, grain: 0.004, ao: 0.63, aoRadius: 0.76 }
     });
     if (!stage) throw Object.assign(new Error('WebGL 2 indisponível'), { code: 'WEBGL' });
+    if (stage.tier === 'high') {
+        const mapa = Math.min(3072, stage.renderer.capabilities.maxTextureSize);
+        stage.sun.shadow.mapSize.setScalar(mapa);
+    }
     preparaTexturas(stage.renderer, stage.tier);
     stage.pipeline.params.fogBase = -3;
     const tempo = { value: 0 };
@@ -76,7 +81,7 @@ export function inicia() {
     const camera = criaCamera(stage, canvas);
     const som = criaSom();
     const colheita = plantaColheita();
-    const vida = criaVida(stage, tempo, colheita);
+    const vida = criaVida(stage, tempo, CENTRO_Z);
     let aulo, arena, bosque, mundo, arvores, construcoes, plantio, maduras;
     let circulos = [];
     let instalaAulo, instalaArena, instalaEstrada;
@@ -227,7 +232,7 @@ export function inicia() {
         Object.assign(jogo, { sauda: 0, saudados: 0, quadrante: 0, anda: true, fim: false });
         Object.assign(p, { x: 0, z: CENTRO_Z - 15, y: arena.chao(), r: 0, vel: 0, alvo: 0 });
         arena.reinicia();
-        vida.petalas.uQtd.value = 0;
+        vida.limpaPetalas();
         mostraAto();
         defineHora(HORA_ARENA);
         $('hora').value = HORA_ARENA;
@@ -368,7 +373,7 @@ export function inicia() {
             arena.estado.feitos[jogo.quadrante] = 1;
             jogo.saudados++;
             arena.estado.clamor = 0.16 + jogo.saudados * 0.09;
-            vida.petalas.uQtd.value = jogo.saudados * 0.25;
+            vida.celebra(jogo.quadrante);
             som.palmas(0.4 + jogo.saudados * 0.15);
             atualizaClamor();
             if (jogo.saudados === 4) {
@@ -429,8 +434,7 @@ export function inicia() {
             c.colhida = true;
             cesto[c.tipo]++;
             maduras.corta(i);
-            vida.marca();
-            vida.solta(m.ponto, 14, true);
+            vida.solta(m.ponto, c.tipo);
             som.colhe(colhidas++);
             navigator.vibrate?.(12);
             atualizaCesto();
@@ -506,7 +510,10 @@ export function inicia() {
         jogo.parada = i;
         $('nome').textContent = q.nome;
         $('texto').textContent = q.texto;
-        if (i === PARADAS.length - 1) $('texto').textContent += fecho();
+        if (i === PARADAS.length - 1) {
+            construcoes.exibeCoroa(jogo.coroa);
+            $('texto').textContent += fecho();
+        }
         $('cartao').hidden = false;
         $('cartao').inert = false;
         requestAnimationFrame(() => $('cartao').classList.add('visivel'));
@@ -540,6 +547,7 @@ export function inicia() {
             for (const k of Object.keys(cesto)) cesto[k] = 0;
             colhidas = 0;
             jogo.coroa = jogo.mao = false;
+            construcoes.exibeCoroa(false);
             document.body.classList.remove('coroa');
             maduras.repoe();
             vida.reinicia();
@@ -703,6 +711,7 @@ export function inicia() {
             bosque.atualiza(c);
             // o olho leva um tempo para se acostumar com o túnel
             const escuro = arena.penumbra(p.z);
+            stage.shadowRadius = camera.voando ? clamp(c.y * 1.5, 30, stage.tier === 'low' ? 82 : 130) : 30;
             const ambiente = luzExterior * (1 - 0.75 * escuro);
             stage.scene.environmentIntensity = damp(stage.scene.environmentIntensity, ambiente, 4.0, dt);
             aulo.olha(jogo.sauda > 0 || jogo.saudados === 4 ? null : foco.clone().setY(p.y + 9));
@@ -750,9 +759,10 @@ export function inicia() {
         if (!apresenta || matchMedia('(prefers-reduced-motion: reduce)').matches) camera.pula();
         else camera.voa([
             { p: [150, 92, Z - 175], a: [0, 14, Z], fov: 40 },
-            { p: [92, 78, Z - 108], a: [0, 10, Z], fov: 44 },
-            { p: [26, 50, Z - 44], a: [0, 6, Z + 6], fov: 52 },
-            { p: [7, 20, Z - 30], a: [0, 3, Z + 4], fov: 50 },
+            { p: [82, 75, Z - 106], a: [0, 12, Z], fov: 44 },
+            { p: [20, 63, Z - 59], a: [0, 7, Z + 6], fov: 50 },
+            { p: [4, 49, Z - 31], a: [0, 5, Z + 5], fov: 52 },
+            { p: [2, 22, Z - 27], a: [0, 3, Z + 4], fov: 49 },
             { p: [1.5, 3, Z - 20], a: [0, 1.8, Z - 8], fov: 42 }
         ], 5.2);
         objetivo('Saúde os quatro lados da arquibancada para abrir o portão.', 0);

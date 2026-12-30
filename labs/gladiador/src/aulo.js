@@ -551,7 +551,7 @@ export async function criaAulo(stage) {
         by.crossVectors(bz, bx);
         return q.setFromRotationMatrix(_m.makeBasis(bx, by, bz));
     };
-    const gesto = { tipo: 'colhe', altura: 1 };
+    const gesto = { tipo: 'colhe', altura: 1, nivel: 1, t: 0 };
     let chaoEm = null;
     let bacia = 0;
     let rAntes = null;
@@ -568,17 +568,19 @@ export async function criaAulo(stage) {
             const onda = 0.018 * Math.sin(T * 5.3) + 0.012 * Math.sin(T * 8.9 + 1);
             const vaivem = 0.05 * Math.sin((estado.fase + (L.s > 0 ? 0.5 : 0)) * TAU) * Math.min(1, vel);
             alvoM.copy(kS).addScaledVector(esquerda, L.s * 0.36).addScaledVector(frente, 0.10 + vaivem);
-            alvoM.y = objeto.position.y + clamp(gesto.altura + 0.03, 0.96, 1.16) + onda;
+            alvoM.y = objeto.position.y + clamp(gesto.nivel + 0.03, 0.96, 1.16) + onda;
             polo.set(0, -0.35, 0).addScaledVector(frente, -0.9).addScaledVector(esquerda, L.s * 0.35);
             dDedo.copy(frente).multiplyScalar(0.66).addScaledVector(esquerda, L.s * 0.62);
             dDedo.y = -0.30 + 0.10 * Math.sin(T * 5.3 + 0.8);
             dPalma.set(0, 1, 0).addScaledVector(esquerda, L.s * 0.18 + 0.1 * Math.sin(T * 3.1));
         } else {
-            const aceno = Math.sin(T * 3.4);
-            alvoM.copy(kS).addScaledVector(esquerda, L.s * (0.20 + 0.05 * aceno)).addScaledVector(frente, 0.12);
-            alvoM.y += 0.49;
-            polo.copy(esquerda).multiplyScalar(L.s).addScaledVector(frente, 0.25);
-            dDedo.set(0, 1, 0).addScaledVector(esquerda, L.s * (0.10 + 0.22 * aceno));
+            // O cotovelo abre na subida; o pulso só acena depois que a palma passa do rosto.
+            const sobe = smoothstep(0.04, 0.63, gesto.t);
+            const aceno = Math.sin((gesto.t - 0.52) * 6.2) * smoothstep(0.48, 0.76, gesto.t);
+            alvoM.copy(kS).addScaledVector(esquerda, L.s * (0.23 + (1 - sobe) * 0.23 + 0.048 * aceno)).addScaledVector(frente, 0.15 + (1 - sobe) * 0.07);
+            alvoM.y += 0.36 + 0.13 * sobe;
+            polo.copy(esquerda).multiplyScalar(L.s).addScaledVector(frente, 0.20).addScaledVector(eY, -0.18 * (1 - sobe));
+            dDedo.set(0, 1, 0).addScaledVector(esquerda, L.s * (0.13 + 0.21 * aceno));
             dPalma.copy(frente).negate();
         }
         alvoM.lerpVectors(kW, alvoM, w);
@@ -666,7 +668,11 @@ export async function criaAulo(stage) {
             dir.alvo = lado < 0 ? 1 : 0;
         },
         /** Braço esquerdo ao alto, para o público: o direito fica sob o manto. */
-        sauda(v) { if (v) gesto.tipo = 'sauda'; dir.alvo = 0; esq.alvo = v ? 1 : 0; },
+        sauda(v) {
+            if (v && (gesto.tipo !== 'sauda' || esq.alvo === 0)) { gesto.tipo = 'sauda'; gesto.t = 0; }
+            dir.alvo = 0;
+            esq.alvo = v ? 1 : 0;
+        },
         /** Mão que está nas plantas: ponto do mundo, peso 0–1 e lado. */
         mao() { const L = esq.peso > dir.peso ? esq : dir; return { ponto: L.palma, peso: gesto.tipo === 'colhe' ? L.peso : 0, lado: L.s }; },
         /** Ponto do mundo que ele acompanha com a cabeça, ou null. */
@@ -677,10 +683,14 @@ export async function criaAulo(stage) {
             bacia = giroV = 0;
             rAntes = null;
             estado.fase = estado.vel = estado.olharK = estado.giroY = estado.giroX = 0;
+            gesto.t = 0;
+            gesto.altura = gesto.nivel = 1;
             for (const L of [esq, dir]) { L.pisa = L.peso = L.alvo = 0; L.apoiado = false; }
         },
         atualiza(dt, vel, ar) {
             estado.t += dt;
+            gesto.t += dt;
+            gesto.nivel = damp(gesto.nivel, gesto.altura, 8, dt);
             const dr = rAntes === null ? 0 : Math.atan2(Math.sin(objeto.rotation.y - rAntes), Math.cos(objeto.rotation.y - rAntes));
             rAntes = objeto.rotation.y;
             if (dt > 0) giroV = damp(giroV, clamp(dr / dt, -3.8, 3.8), 7, dt);

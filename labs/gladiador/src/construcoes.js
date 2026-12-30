@@ -346,6 +346,76 @@ function casa({ reboco, telha, madeira, tijolo, travertino }, simples) {
     return g;
 }
 
+/** Três vimes entrelaçados recebem ramos, espigas e flores presas por linho. */
+function coroaDaPousada() {
+    const g = new THREE.Group();
+    const rnd = seeded(22);
+    const r = 0.23;
+    const vimes = [];
+    for (let n = 0; n < 3; n++) {
+        const fase = n * TAU / 3;
+        const pontos = Array.from({ length: 48 }, (_, i) => {
+            const a = i / 48 * TAU;
+            const curva = r + 0.007 * Math.cos(5 * a + fase) + 0.012 * Math.sin(2 * a);
+            return new THREE.Vector3(Math.cos(a) * curva, Math.sin(a) * curva, 0.008 * Math.sin(5 * a + fase));
+        });
+        vimes.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pontos, true), 56, 0.005, 4, true));
+    }
+    g.add(malha(junta(vimes), new THREE.MeshStandardMaterial({ color: 0x766040, roughness: 0.95 }), false));
+
+    const folha = new THREE.BufferGeometry();
+    folha.setAttribute('position', new THREE.Float32BufferAttribute([
+        0, 0, 0, -0.012, 0.031, 0, 0, 0.047, 0.006, 0.012, 0.031, 0, 0, 0.074, 0.003
+    ], 3));
+    folha.setIndex([0, 2, 1, 0, 3, 2, 1, 2, 4, 2, 3, 4]);
+    folha.computeVertexNormals();
+    const ramos = [];
+    const avesso = [];
+    for (let i = 0; i < 62; i++) {
+        const a = i * TAU / 62 + rnd.range(-0.055, 0.055);
+        const raio = r + rnd.range(-0.017, 0.019);
+        const o = folha.clone().rotateY(rnd.range(-1.07, 1.07)).rotateZ(a - 1.15 + rnd.range(-0.7, 0.7));
+        o.translate(Math.cos(a) * raio, Math.sin(a) * raio, rnd.range(0.001, 0.038));
+        (i % 4 === 0 ? avesso : ramos).push(o);
+    }
+    const verde = color => new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide, roughness: 0.88 });
+    g.add(malha(junta(ramos), verde(0x62724b), false), malha(junta(avesso), verde(0xa0a785), false));
+
+    const graos = [];
+    for (const a of [-0.2, 0.12, 0.27, 2.72, 2.93, 3.21]) {
+        const x = Math.cos(a) * (r + 0.02);
+        const y = Math.sin(a) * (r + 0.02);
+        for (let i = 0; i < 6; i++) for (const l of [-1, 1]) {
+            graos.push(new THREE.SphereGeometry(1, 5, 3).scale(0.003, 0.008, 0.003).rotateZ(a + 0.54 * l)
+                .translate(x + Math.sin(a) * i * 0.006 + 0.004 * l, y - Math.cos(a) * i * 0.006, 0.032));
+        }
+    }
+    const flores = (angulos, escala) => {
+        const pecas = [];
+        for (const a of angulos) for (let j = 0; j < 4; j++) {
+            const giro = j * Math.PI / 2 + rnd.range(-0.21, 0.21);
+            const petala = new THREE.SphereGeometry(1, 6, 4, 0, TAU, 0, Math.PI / 2)
+                .scale(0.010 * escala, 0.014 * escala, 0.0055 * escala)
+                .translate(0, 0.008 * escala, 0).rotateZ(giro);
+            petala.translate(Math.cos(a) * r, Math.sin(a) * r, 0.038);
+            pecas.push(petala);
+        }
+        return junta(pecas);
+    };
+    g.add(malha(junta(graos), verde(0xab8651), false));
+    g.add(malha(flores([0.76, 2.05, 4.14, 5.5], 1.0), verde(0x9e3226), false));
+    g.add(malha(flores([0.56, 1.03, 2.40, 4.55, 5.11], 0.44), verde(0xcf9e2b), false));
+    const linho = new THREE.MeshStandardMaterial({ color: 0xac9680, roughness: 1 });
+    const laco = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.017, r - 0.013, 0.02),
+        new THREE.Vector3(-0.019, r + 0.046, -0.011),
+        new THREE.Vector3(0.013, r + 0.054, -0.009),
+        new THREE.Vector3(0.017, r - 0.013, 0.02)
+    ]);
+    g.add(malha(new THREE.TubeGeometry(laco, 12, 0.003, 4, false), linho, false));
+    return g;
+}
+
 export function criaConstrucoes(stage) {
     const simples = stage.tier === 'low';
     const travertino = pbrMaterial('rough_plaster_03', { color: 0xc9b99c, normalScale: 1.3 });
@@ -387,7 +457,20 @@ export function criaConstrucoes(stage) {
         poe('rock_07', RIO - 7, -8.5, 1.4, { height: 0.8, dy: -0.2 }),
         poe('rock_09', 452, -6.4, 0.7, { height: 0.75, dy: -0.15 })
     ]);
-    return { grupo: g, m1, m2, tumba, vila };
+    let coroa;
+    return {
+        grupo: g, m1, m2, tumba, vila,
+        exibeCoroa(exibe) {
+            if (exibe && !coroa) {
+                coroa = coroaDaPousada();
+                coroa.name = 'coroa-da-pousada';
+                coroa.position.set(0.6, 1.66, 3.31);
+                coroa.rotation.z = -0.075;
+                vila.add(coroa);
+            }
+            if (coroa) coroa.visible = exibe;
+        }
+    };
 }
 
 /** Círculos e caixas em que não se entra: [x, z, raio]. */

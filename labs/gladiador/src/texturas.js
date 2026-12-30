@@ -9,7 +9,7 @@ const imagens = new Map();
 const pedidos = new WeakMap();
 const coresTerra = {
     farm_soil: '#6d4b34', withered_grass: '#7f7049', stony_dirt_path: '#897b68',
-    rock_boulder_dry: '#79756d', rock_wall_10: '#82796f', roof_09: '#774d39'
+    basalto: '#433c37', rock_boulder_dry: '#79756d', rock_wall_10: '#82796f', roof_09: '#774d39'
 };
 let anis = 4;
 let leve = false;
@@ -75,7 +75,7 @@ export function repeteTextura(t, repeticoes) {
     return copia;
 }
 
-const PEQUENAS = new Set(['rough_linen', 'wool_boucle']);
+const PEQUENAS = new Set(['rough_linen', 'wool_boucle', 'basalto']);
 
 /** Cor, normal e arm (oclusão, aspereza, metal) de um conjunto ladrilhável. */
 export function conjunto(nome) {

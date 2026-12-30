@@ -11,11 +11,14 @@
  * GOLPE     mira o escudo do outro: a mão para a um comprimento de lâmina do ponto de contato.
  * COMBATE   sorteio de trocas até um dos dois cansar. Quem perde baixa a guarda e ergue o dedo; o
  *           árbitro entra com a vara e o público decide. Ninguém morre em cena.
+ *
+ * Os perfis do equipamento seguem "Gladiators: Types and Training" do Metropolitan Museum of Art.
+ * Os motivos pintados e a combinação de tecidos são escolhas da reconstituição.
  */
 import * as THREE from 'three';
 import { applyWorldUV, clamp, damp, GLSL_NOISE, lerp, seeded, smoothstep, TAU } from '../../shared/gfx/core.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { url } from './texturas.js';
+import { repeteTextura, url } from './texturas.js';
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const UP = V3(0, 1, 0);
@@ -175,20 +178,28 @@ function pano(cor, { asp = 0.95, trama = 1, metal = 0, faixa = '', chave = 'pano
                 vec2 escala = vec2(900.0, 2600.0);
                 vec2 fibra = vUv * escala;
                 vec2 filtro = vec2(1.0) - smoothstep(vec2(0.75), vec2(3.5), fwidth(fibra));
-                float fio = 0.5 + 0.25 * sin(fibra.x) * filtro.x + 0.25 * sin(fibra.y) * filtro.y;
-                float perto = 1.0 - smoothstep(2.0, 7.0, length(vViewPosition));
-                diffuseColor.rgb *= (0.78 + 0.40 * mg) * mix(1.0, 0.80 + 0.34 * fio, ${trama.toFixed(2)} * perto);
-                ${faixa}`);
+                float fio = 0.5 + 0.38 * sin(fibra.x) * sin(fibra.y) * filtro.x * filtro.y;
+                float perto = 1.0 - smoothstep(1.7, 5.2, length(vViewPosition));
+                diffuseColor.rgb *= (0.87 + 0.25 * mg) * mix(1.0, 0.87 + 0.25 * fio, ${trama.toFixed(2)} * perto);
+                ${faixa}`)
+            .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+                ${trama > 0 && metal === 0 ? `
+                    float cruzamento = sin(fibra.x) * sin(fibra.y);
+                    vec2 relevoLinho = vec2(dFdx(cruzamento), dFdy(cruzamento)) * filtro.x * filtro.y;
+                    normal = normalize(normal - vec3(relevoLinho, 0.0) * (0.027 * perto * ${trama.toFixed(2)}));` : ''}`);
     };
     m.customProgramCacheKey = () => `cassia-luta-${chave}-${metal}`;
     return m;
 }
 
-const BRONZE = () => pano(0xb98544, { asp: 0.30, metal: 1, trama: 0, chave: 'bronze', faixa: 'diffuseColor.rgb *= mix(0.50, 1.10, smoothstep(0.25, 0.7, gfxFbm(vUv * vec2(9.0, 6.0) + 3.0)));' });
-const PRATA = () => pano(0xc9c6bd, { asp: 0.26, metal: 1, trama: 0, chave: 'prata', faixa: 'diffuseColor.rgb *= mix(0.62, 1.05, smoothstep(0.25, 0.7, gfxFbm(vUv * vec2(9.0, 6.0) + 3.0)));' });
-const FERRO = () => pano(0xa9aaa8, { asp: 0.28, metal: 1, trama: 0, chave: 'ferro' });
+const BRONZE = () => pano(0xb68a53, { asp: 0.41, metal: 0.89, trama: 0, chave: 'bronze', faixa: `
+    float uso = gfxFbm(vUv * vec2(12.0, 8.0));
+    float martelo = gfxNoise(vUv * vec2(112.0, 160.0));
+    diffuseColor.rgb *= mix(0.62, 1.10, smoothstep(0.22, 0.72, uso)) * (0.94 + 0.09 * martelo);` });
+const PRATA = () => pano(0xc9c6bd, { asp: 0.37, metal: 0.9, trama: 0, chave: 'prata', faixa: 'diffuseColor.rgb *= mix(0.62, 1.05, smoothstep(0.25, 0.7, gfxFbm(vUv * vec2(9.0, 6.0) + 3.0)));' });
+const FERRO = () => pano(0x9b9e9d, { asp: 0.37, metal: 0.90, trama: 0, chave: 'ferro', faixa: 'diffuseColor.rgb *= mix(0.67, 1.13, gfxFbm(vUv * vec2(13.0, 9.0)));' });
 
-/** Emblema do escudo grande: moldura, louros e raio pintados à mão. */
+/** Pintura interpretativa sobre a cobertura de fibra do escudo. */
 function pintaEscudo(fundo, tinta, estilo) {
     const c = document.createElement('canvas');
     c.width = 384;
@@ -198,6 +209,7 @@ function pintaEscudo(fundo, tinta, estilo) {
     x.fillRect(0, 0, 384, 576);
     const r = seeded(estilo + 3);
     x.strokeStyle = x.fillStyle = tinta;
+    x.globalAlpha = 0.68;
     x.lineWidth = 7;
     x.strokeRect(26, 26, 332, 524);
     x.lineWidth = 3;
@@ -208,9 +220,15 @@ function pintaEscudo(fundo, tinta, estilo) {
         x.save();
         x.scale(sx, sy);
         if (estilo === 0) {
-            // asas
-            for (let i = 0; i < 6; i++) { x.beginPath(); x.moveTo(34, 66 + i * 4); x.quadraticCurveTo(62 + i * 14, 92 + i * 22, 128 - i * 7, 112 + i * 19); x.quadraticCurveTo(70 + i * 5, 112 + i * 16, 34, 84 + i * 4); x.fill(); }
-            x.beginPath(); x.moveTo(0, 70); x.lineTo(13, 120); x.lineTo(5, 118); x.lineTo(18, 205); x.lineTo(0, 150); x.fill();
+            // ramos simples, sem insígnia de legião
+            x.lineWidth = 4;
+            x.beginPath(); x.moveTo(27, 58); x.quadraticCurveTo(57, 104, 109, 162); x.stroke();
+            for (let i = 0; i < 5; i++) {
+                const px = 32 + i * 14;
+                const py = 70 + i * 18;
+                x.beginPath(); x.ellipse(px - 7, py + 7, 13, 4, 0.18, 0, TAU); x.fill();
+                x.beginPath(); x.ellipse(px + 8, py - 3, 12, 4, 1.03, 0, TAU); x.fill();
+            }
         } else {
             // ramo de louro
             x.lineWidth = 5;
@@ -220,17 +238,25 @@ function pintaEscudo(fundo, tinta, estilo) {
         x.restore();
     }
     x.restore();
-    // riscos e tinta lascada
-    for (let i = 0; i < 130; i++) {
-        x.strokeStyle = r() < 0.5 ? 'rgba(20,12,6,.35)' : 'rgba(214,186,140,.35)';
-        x.lineWidth = 0.6 + r() * 2;
+    x.globalAlpha = 1;
+    // fibras, riscos curtos e pigmento gasto nas bordas
+    for (let i = 0; i < 100; i++) {
+        x.strokeStyle = r() < 0.5 ? 'rgba(20,12,6,.20)' : 'rgba(214,186,140,.24)';
+        x.lineWidth = 0.7 + r() * 1.5;
         const px = r() * 384;
         const py = r() * 576;
         const a = r() * TAU;
-        const l = 8 + r() * 60;
+        const l = 4 + r() * 34;
         x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l); x.stroke();
     }
-    for (let i = 0; i < 500; i++) { x.fillStyle = `rgba(${40 + r() * 60},${26 + r() * 30},14,${r() * 0.35})`; x.beginPath(); x.ellipse(r() * 384, r() * 576, 1 + r() * 7, 1 + r() * 4, r() * 3, 0, TAU); x.fill(); }
+    for (let i = 0; i < 360; i++) {
+        const s = i % 4;
+        const t = 28 * r() ** 1.8;
+        const px = s === 0 ? t : s === 1 ? 384 - t : r() * 384;
+        const py = s === 2 ? t : s === 3 ? 576 - t : r() * 576;
+        x.fillStyle = `rgba(186,155,111,${r() * 0.28})`;
+        x.fillRect(px, py, 0.6 + r() * 3, 0.6 + r() * 3);
+    }
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 8;
@@ -285,6 +311,24 @@ function tridente() {
     return g;
 }
 
+function bainhaRetiario() {
+    const g = new THREE.Group();
+    const couro = new THREE.MeshStandardMaterial({ color: 0x4f3523, roughness: 0.83 });
+    const cabo = new THREE.MeshStandardMaterial({ color: 0xb49c74, roughness: 0.71 });
+    const corpo = new THREE.BoxGeometry(0.040, 0.21, 0.029, 1, 4, 1).translate(0, -0.075, 0);
+    const p = corpo.attributes.position;
+    for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) * (1 - 0.55 * smoothstep(-0.07, -0.18, p.getY(i))));
+    corpo.computeVertexNormals();
+    g.add(
+        peca(corpo, couro),
+        peca(new THREE.CylinderGeometry(0.012, 0.014, 0.061, 8).translate(0, 0.066, 0), cabo),
+        peca(new THREE.BoxGeometry(0.048, 0.012, 0.030).translate(0, 0.035, 0), cabo)
+    );
+    g.position.set(-0.188, 1.025, 0.056);
+    g.rotation.z = 0.29;
+    return g;
+}
+
 function vara() {
     const g = new THREE.Group();
     g.add(peca(new THREE.CylinderGeometry(0.011, 0.014, 1.75, 8).translate(0, 0.25, 0), pano(0x7a5a35, { asp: 0.75, chave: 'osso', trama: 0 })));
@@ -310,8 +354,11 @@ function placa(w, h, raio, esp, arred = 0) {
 
 function escudo({ w = 0.66, h = 1.02, raio = 0.42, fundo = '#7d1f17', tinta = '#d9a441', estilo = 0, metal = BRONZE }) {
     const g = new THREE.Group();
-    const face = new THREE.MeshStandardMaterial({ map: pintaEscudo(fundo, tinta, estilo), roughness: 0.62 });
-    const verso = pano(0x7a5937, { asp: 0.85, chave: 'osso', trama: 0 });
+    const face = new THREE.MeshStandardMaterial({ map: pintaEscudo(fundo, tinta, estilo), roughness: 0.81 });
+    const verso = pano(0x795739, { asp: 0.86, chave: 'veioEscudo', trama: 0, faixa: `
+        float veio = gfxFbm(vUv * vec2(96.0, 3.0));
+        float junta = smoothstep(0.0, 0.05, abs(fract(vUv.x * 5.0) - 0.5));
+        diffuseColor.rgb *= mix(0.65, 1.08, veio) * mix(0.76, 1.0, junta);` });
     const lados = new THREE.MeshStandardMaterial({ color: 0x5a4028, roughness: 0.8 });
     const o = new THREE.Mesh(placa(w, h, raio, 0.014, 0.12), [lados, lados, lados, lados, face, verso]);
     o.castShadow = o.receiveShadow = true;
@@ -319,8 +366,15 @@ function escudo({ w = 0.66, h = 1.02, raio = 0.42, fundo = '#7d1f17', tinta = '#
     const a = w / 2 / raio;
     for (const l of [-1, 1]) borda.push(new THREE.BoxGeometry(0.022, h, 0.024).rotateY(l * a).translate(Math.sin(a) * raio * l, 0, Math.cos(a) * raio - raio));
     const umbo = new THREE.SphereGeometry(0.092, 20, 10, 0, TAU, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(1, h > 0.7 ? 1.25 : 1, 0.75).translate(0, 0, 0.006);
-    borda.push(umbo, new THREE.TorusGeometry(0.10, 0.008, 6, 24).scale(1, h > 0.7 ? 1.25 : 1, 1).translate(0, 0, 0.008));
-    g.add(o, peca(geo(borda), metal()));
+    const guarnicao = [umbo, new THREE.TorusGeometry(0.10, 0.006, 6, 24).scale(1, h > 0.7 ? 1.25 : 1, 1).translate(0, 0, 0.008)];
+    for (let i = 0; i < 6; i++) {
+        const q = i / 6 * TAU;
+        guarnicao.push(new THREE.SphereGeometry(0.006, 6, 4).translate(Math.cos(q) * 0.112, Math.sin(q) * 0.112 * (h > 0.7 ? 1.25 : 1), 0.009));
+    }
+    const pega = [new THREE.CylinderGeometry(0.017, 0.017, 0.17, 9).rotateZ(Math.PI / 2).translate(0, 0, -0.074)];
+    for (const l of [-1, 1]) pega.push(new THREE.BoxGeometry(0.021, 0.048, 0.062).translate(l * 0.095, 0, -0.046));
+    const couro = new THREE.MeshStandardMaterial({ color: 0x705739, roughness: 0.9 });
+    g.add(o, peca(geo(borda), couro), peca(geo(guarnicao), metal()), peca(geo(pega), verso));
     return g;
 }
 
@@ -328,16 +382,19 @@ function escudo({ w = 0.66, h = 1.02, raio = 0.42, fundo = '#7d1f17', tinta = '#
 
 function grade() {
     const c = document.createElement('canvas');
-    c.width = c.height = 128;
+    c.width = 192;
+    c.height = 96;
     const x = c.getContext('2d');
     x.fillStyle = '#fff';
-    x.fillRect(0, 0, 128, 128);
+    x.fillRect(0, 0, c.width, c.height);
     x.fillStyle = '#000';
-    for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { x.beginPath(); x.arc(i * 16 + 8, j * 16 + 8, 5.6, 0, TAU); x.fill(); }
-    const t = new THREE.CanvasTexture(c);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(2, 1.2);
-    return t;
+    for (const olho of [63, 129]) for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
+        if (Math.hypot(i, j) > 2.28) continue;
+        x.beginPath();
+        x.arc(olho + i * 9, 52 + j * 13, 3.9, 0, TAU);
+        x.fill();
+    }
+    return new THREE.CanvasTexture(c);
 }
 
 function crista(pontos, esp, m) {
@@ -348,21 +405,30 @@ function crista(pontos, esp, m) {
 function elmo(tipo, metal) {
     const g = new THREE.Group();
     const m = metal();
-    const cupula = new THREE.SphereGeometry(0.128, 28, 14, 0, TAU, 0, Math.PI * 0.56).scale(0.90, 1.06, 1.10).translate(0, 0.022, -0.004);
-    const nuca = new THREE.CylinderGeometry(0.122, 0.135, 0.15, 24, 1, true, Math.PI * 0.42, Math.PI * 1.16).scale(0.92, 1, 1.10).translate(0, -0.075, -0.004);
-    g.add(peca(geo([cupula]), m), peca(geo([nuca]), m));
-    const escuro = new THREE.MeshBasicMaterial({ color: 0x050302, side: THREE.BackSide });
     if (tipo === 'secutor') {
-        // liso como ovo, só dois furos para os olhos: nada em que a rede prenda
-        const rosto = new THREE.SphereGeometry(0.136, 28, 20, 0, TAU, Math.PI * 0.30, Math.PI * 0.55).scale(0.86, 1.18, 1.06).translate(0, -0.01, 0.002);
-        g.add(peca(rosto, m));
-        for (const l of [-1, 1]) {
-            const furo = new THREE.Mesh(new THREE.CircleGeometry(0.0135, 16).rotateY(l * 0.33).translate(l * 0.041, 0.020, 0.1385), new THREE.MeshBasicMaterial({ color: 0x030201 }));
-            g.add(furo, peca(new THREE.TorusGeometry(0.0155, 0.003, 6, 18).rotateY(l * 0.33).translate(l * 0.041, 0.020, 0.138), m));
-        }
-        g.add(crista([[-0.135, 0.0], [-0.115, 0.09], [-0.05, 0.158], [0.03, 0.172], [0.10, 0.125], [0.135, 0.05], [0.12, 0.05], [0.07, 0.11], [0, 0.135], [-0.07, 0.11], [-0.115, 0.03]], 0.012, m));
+        // Perfil arredondado e dois orifícios na própria chapa, sem discos à frente.
+        const rosto = new THREE.SphereGeometry(0.139, 36, 26, 0, TAU, 0, Math.PI * 0.82).scale(0.91, 1.18, 1.095).translate(0, -0.006, 0.002);
+        const mascara = m.clone();
+        mascara.defines = { ...m.defines };
+        mascara.onBeforeCompile = s => {
+            m.onBeforeCompile(s);
+            s.vertexShader = s.vertexShader
+                .replace('#include <common>', '#include <common>\nvarying vec3 vElmo;')
+                .replace('#include <begin_vertex>', '#include <begin_vertex>\nvElmo = position;');
+            s.fragmentShader = s.fragmentShader
+                .replace('#include <common>', '#include <common>\nvarying vec3 vElmo;')
+                .replace('#include <alphatest_fragment>', `#include <alphatest_fragment>
+                    vec2 olho = vec2(abs(vElmo.x) - 0.041, vElmo.y - 0.018);
+                    if (vElmo.z > 0.070 && dot(olho, olho) < 0.000192) discard;`);
+        };
+        mascara.customProgramCacheKey = () => `${m.customProgramCacheKey()}-aberturas`;
+        g.add(peca(rosto, mascara));
+        g.add(crista([[-0.141, 0.010], [-0.118, 0.095], [-0.064, 0.152], [0.013, 0.173], [0.086, 0.144], [0.126, 0.085], [0.141, 0.020], [0.113, 0.076], [0.075, 0.125], [0.006, 0.155], [-0.055, 0.138], [-0.102, 0.087]], 0.011, m));
         return g;
     }
+    const cupula = new THREE.SphereGeometry(0.128, 28, 14, 0, TAU, 0, Math.PI * 0.56).scale(0.90, 1.06, 1.10).translate(0, 0.022, -0.004);
+    const nuca = new THREE.CylinderGeometry(0.122, 0.135, 0.15, 24, 1, true, Math.PI * 0.42, Math.PI * 1.16).scale(0.92, 1, 1.10).translate(0, -0.075, -0.004);
+    g.add(peca(geo([cupula, nuca]), m));
     // aba larga, mais baixa atrás
     const aba = new THREE.RingGeometry(0.118, 0.205, 40, 3).rotateX(-Math.PI / 2);
     const p = aba.attributes.position;
@@ -378,13 +444,12 @@ function elmo(tipo, metal) {
     const viseira = m.clone();
     viseira.defines = { ...m.defines };
     viseira.onBeforeCompile = m.onBeforeCompile;
-    viseira.customProgramCacheKey = () => 'cassia-viseira';
+    viseira.customProgramCacheKey = () => `${m.customProgramCacheKey()}-viseira`;
     viseira.alphaMap = grade();
     viseira.alphaTest = 0.5;
     const vis = new THREE.CylinderGeometry(0.121, 0.113, 0.088, 28, 1, true, -Math.PI * 0.44, Math.PI * 0.88).scale(0.95, 1, 1.12).translate(0, -0.016, 0.004);
     const queixo = new THREE.CylinderGeometry(0.114, 0.082, 0.085, 28, 1, true, -Math.PI * 0.5, Math.PI).scale(0.96, 1, 1.13).translate(0, -0.102, 0.004);
     g.add(peca(vis, viseira), peca(queixo, m), peca(new THREE.BoxGeometry(0.012, 0.09, 0.008).translate(0, -0.016, 0.139), m));
-    g.add(new THREE.Mesh(new THREE.SphereGeometry(0.112, 16, 12).scale(0.9, 1.1, 1.0), escuro));
     if (tipo === 'murmilo') {
         // crista angulosa de peixe, com penacho
         g.add(crista([[-0.15, 0.03], [-0.17, 0.17], [-0.12, 0.215], [0.13, 0.215], [0.165, 0.165], [0.125, 0.06], [0.08, 0.12], [-0.08, 0.13]], 0.016, m));
@@ -491,7 +556,11 @@ class Lutador {
         this.altura = altura;
         this.alcance = alcance;
         this.nada = objetos;
-        for (const [k, o] of Object.entries(objetos)) if (k !== 'elmo' && k !== 'coroa') this.grupo.add(o);
+        for (const o of [objetos.arma, objetos.escudo]) if (o) this.grupo.add(o);
+        if (objetos.bainha) {
+            objetos.bainha.applyMatrix4(this.repouso.Hips.clone().invert());
+            this.o.Hips.add(objetos.bainha);
+        }
         const cab = objetos.elmo || objetos.coroa;
         if (cab) {
             // o adereço acompanha o osso da cabeça a partir da pose de repouso
@@ -531,7 +600,7 @@ class Lutador {
     }
 
     poe(x, z, r) {
-        Object.assign(this, { x, z, r, rumo: r, vx: 0, vz: 0, acao: null, pose: {}, solta: 0, joelho: 0, cansado: 0, largou: false });
+        Object.assign(this, { x, z, r, rumo: r, vx: 0, vz: 0, acao: null, pose: {}, solta: 0, joelho: 0, cansado: 0, largou: false, queda: null });
         this.alvo.set(x, 0, z);
         for (const k of VETORES) { this.canal[k].p.set(...this.g[k]); this.canal[k].v.set(0, 0, 0); this.canal[k].w = 9; }
         for (const k of ['bacia', 'giro', 'incl', 'avanca']) { this.canal[k].p = this.g[k] || 0; this.canal[k].v = 0; this.canal[k].w = 7; }
@@ -555,8 +624,14 @@ class Lutador {
         if (this.largou) return;
         this.largou = true;
         const a = this.nada.arma;
-        a.position.set(this.x + Math.cos(this.r) * -0.62, this.y + 0.025, this.z + Math.sin(this.r) * 0.62);
-        a.quaternion.setFromEuler(new THREE.Euler(Math.PI / 2, 0, -this.r - 0.5, 'YXZ'));
+        if (!a) return;
+        this.queda = {
+            t: 0,
+            de: a.position.clone(),
+            para: V3(this.x - Math.cos(this.r) * 0.62, this.y + 0.029, this.z + Math.sin(this.r) * 0.62),
+            giroDe: a.quaternion.clone(),
+            giroPara: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, -this.r - 0.5, 0, 'YXZ'))
+        };
     }
     recua(f) { this.canal.me.v.z -= f * 2.4; this.canal.incl.v -= f * 1.6; this.canal.giro.v += f * 2.2; }
 
@@ -656,6 +731,16 @@ class Lutador {
     atualiza(dt, eventos) {
         this.t += dt;
         const T = this.t;
+        if (this.queda) {
+            const q = this.queda;
+            q.t += dt;
+            const v = clamp(q.t / 0.46);
+            const a = this.nada.arma;
+            a.position.lerpVectors(q.de, q.para, v);
+            a.position.y = lerp(q.de.y, q.para.y, v * v);
+            a.quaternion.slerpQuaternions(q.giroDe, q.giroPara, smoothstep(0, 1, v));
+            if (v === 1) this.queda = null;
+        }
         /* ação em curso */
         const A = this.acao;
         if (A) {
@@ -851,14 +936,79 @@ export async function criaElenco(molde) {
     const prova = new Lutador(molde, [], { guarda: 'escudo', materiais: {} });
     const onde = n => V3().setFromMatrixPosition(prova.repouso[n]);
     const M = molde.materiais;
-    const pelePropria = tom => {
+    const pelePropria = (tom, fase) => {
         const m = M.pele.clone();
-        m.onBeforeCompile = M.pele.onBeforeCompile;
-        m.customProgramCacheKey = M.pele.customProgramCacheKey;
+        m.onBeforeCompile = s => {
+            M.pele.onBeforeCompile(s);
+            s.uniforms.uPessoa = { value: fase };
+            s.fragmentShader = s.fragmentShader
+                .replace('#include <common>', '#include <common>\nuniform float uPessoa;')
+                .replace('#include <alphamap_fragment>', `
+                    float peleFrente = smoothstep(0.045, 0.135, vRep.z);
+                    float bochecha = exp(-length((vec2(abs(vRep.x), vRep.y) - vec2(0.074, 1.694)) * vec2(27.0, 42.0)));
+                    float frio = gfxNoise(vRep.xy * vec2(28.0, 21.0) + vRep.z * 27.0 + uPessoa * 13.0);
+                    float pertoPele = 1.0 - smoothstep(2.7, 6.5, length(vViewPosition));
+                    diffuseColor.rgb *= mix(vec3(0.89, 0.89, 0.88), vec3(1.07, 1.05, 1.02), frio);
+                    diffuseColor.rgb *= mix(vec3(1.0), vec3(1.08, 0.94, 0.91), (0.22 + 0.78 * pertoPele) * bochecha * peleFrente);
+                    #include <alphamap_fragment>`)
+                .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+                    float zonaT = (1.0 - smoothstep(0.015, 0.055, abs(vRep.x))) * smoothstep(1.61, 1.68, vRep.y) * peleFrente;
+                    roughnessFactor = clamp(roughnessFactor + (frio - 0.50) * 0.12 - zonaT * 0.07, 0.51, 0.81);`);
+        };
+        m.customProgramCacheKey = () => 'gladiador-pele-detalhe';
         m.color.setRGB(...tom);
+        m.normalScale.multiplyScalar(0.84);
         return m;
     };
-    const cabeca = tom => [[corpo, pelePropria(tom)], [molde.malhas.olhos, M.olhos], [molde.malhas.cilios, M.cilios]];
+    const iris = M.olhos.clone();
+    iris.color.setHex(0xe9ddd0);
+    iris.roughness = 0.23;
+    iris.clearcoat = 0.67;
+    iris.clearcoatRoughness = 0.075;
+    const cilios = M.cilios.clone();
+    cilios.alphaTest = 0.46;
+
+    const fiosAulo = molde.malhas.cabelo;
+    const pFios = fiosAulo.attributes.position;
+    const uvFios = fiosAulo.attributes.uv;
+    const iFios = fiosAulo.index.array;
+    const penteado = (entrada, nobre) => {
+        const indices = [];
+        for (let i = 0; i < iFios.length; i += 3) {
+            const a = iFios[i], b = iFios[i + 1], c = iFios[i + 2];
+            const x = (pFios.getX(a) + pFios.getX(b) + pFios.getX(c)) / 3;
+            const y = (pFios.getY(a) + pFios.getY(b) + pFios.getY(c)) / 3;
+            const z = (pFios.getZ(a) + pFios.getZ(b) + pFios.getZ(c)) / 3;
+            const linha = z > 0.050 ? 1.755 + entrada * (1 - smoothstep(0.018, 0.078, Math.abs(x))) : 1.66;
+            if (y < linha || nobre && z > 0.105 && Math.abs(x) < 0.06) continue;
+            // O atlas exportado para glTF põe a raiz do cartão no V alto.
+            if (!nobre && Math.max(uvFios.getY(a), uvFios.getY(b), uvFios.getY(c)) <= 0.44) continue;
+            indices.push(a, b, c);
+        }
+        const g = new THREE.BufferGeometry();
+        for (const [nome, at] of Object.entries(fiosAulo.attributes)) g.setAttribute(nome, at);
+        g.setIndex(indices);
+        return g;
+    };
+    const cabeca = (tom, fase, cabelo) => {
+        const malhas = [[corpo, pelePropria(tom, fase)], [molde.malhas.olhos, iris], [molde.malhas.cilios, cilios]];
+        if (cabelo) malhas.push(cabelo);
+        return malhas;
+    };
+    const corteCurto = M.cabelo.clone();
+    corteCurto.map = repeteTextura(M.cabelo.map, 1);
+    corteCurto.map.wrapS = corteCurto.map.wrapT = THREE.ClampToEdgeWrapping;
+    corteCurto.map.repeat.y = -1;
+    corteCurto.map.offset.y = 1;
+    corteCurto.onBeforeCompile = s => {
+        M.cabelo.onBeforeCompile(s);
+        s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', `
+            diffuseColor.a *= smoothstep(0.44, 0.58, vCru.y);
+            #include <alphatest_fragment>`);
+    };
+    corteCurto.customProgramCacheKey = () => 'gladiador-cabelo-curto';
+    const cabeloRetiario = [penteado(0.008, false), corteCurto];
+    const cabeloArbitro = [penteado(0.020, false), corteCurto];
 
     /* roupas de casca */
     const braco = (l, de, ate, folga) => {
@@ -897,15 +1047,41 @@ export async function criaElenco(molde) {
         return pele(pos, null, uv, J, W, I);
     })();
     const cinto = casca(corpo, (x, y) => Math.min(y - 1.02, 1.112 - y, 0.23 - Math.abs(x)), () => 0.027);
-    const tunicaT = manga => casca(corpo, (x, y, z) => {
-        const n = x > 0 ? 'Left' : 'Right';
-        const [t, d] = SEGMENTO(onde(`${n}Arm`), onde(`${n}ForeArm`))(x, y, z);
-        const [u, e] = SEGMENTO(onde(`${n}ForeArm`), onde(`${n}Hand`))(x, y, z);
-        const noBraco = Math.abs(x) > 0.15 && (d < 0.085 || e < 0.085 && u > 0);
-        const gola = y > 1.42 ? Math.hypot(x, (z - 0.035) * 0.9) - 0.088 : 0.1;
-        return Math.min(y - 1.0, 1.60 - y, gola, noBraco ? (e < d && u > 0 ? -0.1 : manga - t) : 0.1);
-    }, (x, y, z) => 0.017 + 0.007 * Math.sin(Math.atan2(x, z) * 11 + y * 14) * smoothstep(1.45, 1.1, y));
-    const ombreira = casca(corpo, (x, y, z) => Math.min(x - 0.12, y - 1.25, 1.55 - y, 0.55 - SEGMENTO(onde('LeftArm'), onde('LeftForeArm'))(x, y, z)[0]), () => 0.024);
+    const tunicaT = manga => {
+        const segmentos = Object.fromEntries(['Left', 'Right'].map(n => {
+            const cotovelo = onde(`${n}ForeArm`);
+            return [n, [SEGMENTO(onde(`${n}Arm`), cotovelo), SEGMENTO(cotovelo, onde(`${n}Hand`))]];
+        }));
+        const tunica = casca(corpo, (x, y, z) => {
+            const [sup, inf] = segmentos[x > 0 ? 'Left' : 'Right'];
+            const [t, d] = sup(x, y, z);
+            const [u, e] = inf(x, y, z);
+            const noBraco = Math.abs(x) > 0.15 && (d < 0.085 || e < 0.085 && u > 0);
+            const gola = y > 1.42 ? Math.hypot(x, (z - 0.034) * 0.9) - 0.084 : 0.1;
+            return Math.min(y - 1.0, 1.60 - y, gola, noBraco ? (e < d && u > 0 ? -0.1 : manga - t) : 0.1);
+        }, (x, y, z) => 0.024 + 0.007 * Math.sin(Math.atan2(x, z) * 11 + y * 14) * smoothstep(1.45, 1.1, y));
+        const p = tunica.attributes.position;
+        for (let i = 0; i < p.count; i++) {
+            const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+            const frente = smoothstep(0.063, 0.124, z);
+            const altura = smoothstep(1.03, 1.18, y) * (1 - smoothstep(1.40, 1.49, y));
+            const folga = (1 - smoothstep(0.035, 0.15, Math.abs(x))) * altura * frente;
+            p.setZ(i, z + folga * (0.028 + 0.005 * Math.sin(x * 54 + y * 15)));
+        }
+        tunica.computeVertexNormals();
+        return tunica;
+    };
+    // O galerus cobre o ombro esquerdo do reciário e se arqueia para fora do pescoço.
+    const ombroE = SEGMENTO(onde('LeftArm'), onde('LeftForeArm'));
+    const ombreira = casca(corpo,
+        (x, y, z) => Math.min(x - 0.12, y - 1.24, 1.55 - y, 0.54 - ombroE(x, y, z)[0]),
+        (x, y) => 0.025 + 0.045 * smoothstep(1.32, 1.53, y) * (1 - smoothstep(0.24, 0.38, x)));
+
+    const faixasPerna = (l, topo) => {
+        const eixo = onde(l > 0 ? 'LeftLeg' : 'RightLeg');
+        return casca(corpo, (x, y) => Math.min(x * l, y - 0.085, topo - y), () => 0.009,
+            (x, y, z) => [Math.atan2(z - eixo.z, x - eixo.x), y * 4]);
+    };
 
     const linho = c => pano(c, { chave: 'linho' });
     const acolchoado = pano(0x8f7c5a, { chave: 'manica', faixa: `
@@ -918,6 +1094,11 @@ export async function criaElenco(molde) {
     const manicaE = braco(1, 0.10, 1.92, 0.014);
     const grevaE = [canela(1, 0.50), canela(1, 0.60)];
     const grevaD = canela(-1, 0.60);
+    const faixaE = faixasPerna(1, 0.48);
+    const faixasTracio = [faixasPerna(1, 0.63), faixasPerna(-1, 0.63)];
+    const linhoAtado = pano(0xa89875, { chave: 'linhoAtado', faixa: `
+        float volta = abs(fract(vUv.y * 7.5 + vUv.x * 0.15) - 0.5);
+        diffuseColor.rgb *= 1.0 - 0.35 * smoothstep(0.37, 0.47, volta);` });
 
     const sorteia = seeded(65);
     /** tipo: murmilo, tracio, reciario ou secutor. `prata` troca o bronze pela armadura prateada de 65 a.C. */
@@ -925,35 +1106,42 @@ export async function criaElenco(molde) {
         const metal = prata ? PRATA : BRONZE;
         const mt = metal();
         const tons = [[1, 0.94, 0.88], [0.80, 0.70, 0.62], [0.92, 0.84, 0.76], [0.62, 0.50, 0.42]];
-        const tom = tons[{ murmilo: 0, tracio: 1, reciario: 2, secutor: 3 }[tipo]];
+        const rosto = { murmilo: 0, tracio: 1, reciario: 2, secutor: 3 }[tipo];
+        const tom = tons[rosto];
         const ln = linho(tecido);
         const roupas = [[tanga, ln], [avental, ln], [cinto, couro]];
         const objetos = {};
         let guarda = 'escudo';
         let alcance = 0.5;
         if (tipo === 'murmilo' || tipo === 'secutor') {
-            roupas.push([manicaD, acolchoado], [grevaE[0], mt]);
+            roupas.push([manicaD, acolchoado], [faixaE, linhoAtado], [grevaE[0], mt]);
             objetos.escudo = escudo(tipo === 'murmilo' ? { metal } : { fundo: '#24405a', tinta: '#d8c08a', estilo: 1, metal });
             objetos.arma = espada(false);
         } else if (tipo === 'tracio') {
             guarda = 'trace';
-            roupas.push([manicaD, acolchoado], [grevaE[1], mt], [grevaD, mt]);
-            objetos.escudo = escudo({ w: 0.50, h: 0.56, raio: 0.5, fundo: '#2f4a2a', tinta: '#d9b25c', estilo: 1, metal });
+            roupas.push([manicaD, acolchoado], [faixasTracio[0], linhoAtado], [faixasTracio[1], linhoAtado], [grevaE[1], mt], [grevaD, mt]);
+            objetos.escudo = escudo({ w: 0.50, h: 0.52, raio: 0.85, fundo: '#3f4d30', tinta: '#b59d68', estilo: 1, metal });
             objetos.arma = espada(true);
             alcance = 0.44;
         } else {
             guarda = 'tridente';
             roupas.push([manicaE, acolchoado], [ombreira, mt]);
             objetos.arma = tridente();
+            objetos.bainha = bainhaRetiario();
             alcance = 1.36;
         }
         if (tipo !== 'reciario') objetos.elmo = elmo(tipo, metal);
-        return new Lutador(molde, cabeca(tom), { guarda, altura: sorteia.range(0.965, 1.03), objetos, roupas, alcance, materiais: {} });
+        return new Lutador(molde, cabeca(tom, rosto, tipo === 'reciario' ? cabeloRetiario : null), { guarda, altura: sorteia.range(0.965, 1.03), objetos, roupas, alcance, materiais: {} });
     }
 
     function arbitro() {
-        const m = pano(0xb3a68c, { chave: 'clavo', faixa: 'float cl = smoothstep(0.075, 0.05, abs(abs(vUv.x) - 0.42)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.28, 0.035, 0.04), cl * step(abs(vUv.x), 1.5));' });
-        return new Lutador(molde, cabeca([0.90, 0.80, 0.72]), { guarda: 'arbitro', roupas: [[tunicaT(0.55), m], [saia(id, { baixo: 0.50, r0: 0.175, r1: 0.27 }), m], [casca(corpo, (x, y) => Math.min(y - 1.02, 1.055 - y, 0.23 - Math.abs(x)), () => 0.032), couro]], objetos: { arma: vara() }, materiais: {} });
+        const m = pano(0xb3a68c, { chave: 'clavo', faixa: `
+            float angulo = atan(sin(vUv.x), cos(vUv.x));
+            float cl = 1.0 - smoothstep(0.055, 0.074, abs(abs(angulo) - 0.42));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.21, 0.037, 0.047), cl * 0.77);
+            float barra = smoothstep(0.502, 0.507, vUv.y) * (1.0 - smoothstep(0.517, 0.525, vUv.y));
+            diffuseColor.rgb *= 1.0 - 0.15 * barra;` });
+        return new Lutador(molde, cabeca([0.90, 0.80, 0.72], 4, cabeloArbitro), { guarda: 'arbitro', roupas: [[tunicaT(0.55), m], [saia(id, { baixo: 0.50, r0: 0.175, r1: 0.27 }), m], [casca(corpo, (x, y) => Math.min(y - 1.02, 1.055 - y, 0.23 - Math.abs(x)), () => 0.032), couro]], objetos: { arma: vara() }, materiais: {} });
     }
 
     /** César de toga: túnica longa, pano enrolado no tronco e coroa de louros sobre o cabelo ralo. */
@@ -961,21 +1149,7 @@ export async function criaElenco(molde) {
         const branco = pano(0xbcb09a, { chave: 'toga' });
         const barra = pano(0xbcb09a, { chave: 'togaB', faixa: 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.155, 0.018, 0.055), smoothstep(0.80, 0.83, vUv.y));' });
         // fios só na nuca e nas têmporas, sem barba
-        const c = molde.malhas.cabelo;
-        const p = c.attributes.position;
-        const I = [];
-        const ix = c.index.array;
-        for (let i = 0; i < ix.length; i += 3) {
-            const x = p.getX(ix[i]);
-            const y = p.getY(ix[i]);
-            const z = p.getZ(ix[i]);
-            const barba = z > 0.045 && y < 1.755 || y < 1.665 && z > 0.02;
-            const entrada = z > 0.105 && Math.abs(x) < 0.06;
-            if (!barba && !entrada) I.push(ix[i], ix[i + 1], ix[i + 2]);
-        }
-        const fios = new THREE.BufferGeometry();
-        for (const k of Object.keys(c.attributes)) fios.setAttribute(k, c.attributes[k]);
-        fios.setIndex(I);
+        const fios = penteado(0.014, true);
         const grisalho = M.cabelo.clone();
         grisalho.onBeforeCompile = s => { M.cabelo.onBeforeCompile(s); s.fragmentShader = s.fragmentShader.replace('vec3(1.05, 1.0, 0.94)', 'vec3(3.4, 3.2, 3.0) + 0.02'); };
         grisalho.customProgramCacheKey = () => 'cassia-grisalho';
@@ -1015,7 +1189,7 @@ export async function criaElenco(molde) {
             louro.push(new THREE.SphereGeometry(0.021, 6, 4).scale(0.42, 1.25, 0.14).rotateZ(s * (0.9 + 0.35 * (i % 2))).rotateY(a).translate(Math.sin(a) * 0.098, 0.045 + (i % 2) * 0.014, Math.cos(a) * 0.122 - 0.012));
         }
         const coroa = peca(geo(louro), pano(0x5d6b2c, { asp: 0.55, trama: 0, chave: 'louro' }));
-        const o = new Lutador(molde, [...cabeca([1, 0.95, 0.90]), [fios, grisalho]], {
+        const o = new Lutador(molde, cabeca([1, 0.95, 0.90], 5, [fios, grisalho]), {
             guarda: 'cesar', altura: 1.0, objetos: { coroa }, materiais: {},
             roupas: [[tunicaT(0.75), branco], [saia(id, { baixo: 0.16, r0: 0.18, r1: 0.27, pregas: 15, fundo: 0.022, canela: true }), branco], [pele(pos, null, uv, J, W, II), barra]]
         });

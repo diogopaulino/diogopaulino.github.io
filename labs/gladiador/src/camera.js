@@ -3,21 +3,23 @@
  *
  * SEGUIR   órbita em torno do peito: arrastar gira, roda ou pinça aproxima. Sem toque por 4 s,
  *          volta devagar para trás de Aulo.
- * CINEMA   planos de 8 a 11 s presos ao caminhante, com lente e profundidade de campo próprias.
+ * CINEMA   planos de 8 a 11 s presos ao caminhante. Retratos focam o rosto, detalhes focam os pés;
+ *          os planos abertos preservam a leitura das construções e do caminho.
  * VOO      curva por pontos-chave que termina fundida na câmera de seguir; qualquer toque pula.
  * Nos dois primeiros, a câmera nunca desce a menos de 28 cm do chão.
  */
 import * as THREE from 'three';
 import { clamp, damp, lerp, smoothstep } from '../../shared/gfx/core.js';
+import { AZ, CENTRO_Z, FORA } from './arena.js';
 import { altura, eixo, piso, rumo } from './caminho.js';
 
 /** Cada plano devolve posição e alvo no referencial de Aulo: x à esquerda dele, z à frente. */
 const PLANOS = [
-    { dur: 10, fov: 32, de: t => [lerp(1.5, 0.7, t), 1.25, lerp(4.6, 3.9, t)], para: () => [0, 1.42, 0] },
+    { dur: 10, fov: 32, de: t => [lerp(1.5, 0.7, t), 1.25, lerp(4.6, 3.9, t)], para: () => [0, 1.42, 0], foco: 'rosto', abertura: 0.61, nitidez: 3.8 },
     { dur: 9, fov: 40, de: t => [lerp(-4.6, -3.7, t), lerp(0.9, 1.15, t), lerp(-1.8, 1.4, t)], para: () => [0, 1.18, 0.4] },
     { dur: 11, fov: 46, de: t => [lerp(0.7, -0.6, t), lerp(2.0, 4.6, smoothstep(0, 1, t)), lerp(-4.2, -7.6, t)], para: t => [0, 1.3, lerp(3, 9, t)] },
-    { dur: 8, fov: 24, de: t => [lerp(2.2, 1.7, t), 1.62, lerp(2.0, 2.4, t)], para: () => [0, 1.60, 0] },
-    { dur: 8, fov: 38, de: t => [lerp(1.5, 1.1, t), 0.34, lerp(1.9, 0.9, t)], para: () => [0, 0.36, 0] },
+    { dur: 8, fov: 24, de: t => [lerp(2.2, 1.7, t), 1.62, lerp(2.0, 2.4, t)], para: () => [0, 1.60, 0], foco: 'rosto', abertura: 0.78, nitidez: 2.7 },
+    { dur: 8, fov: 38, de: t => [lerp(1.5, 1.1, t), 0.34, lerp(1.9, 0.9, t)], para: () => [0, 0.36, 0], foco: 'pes', abertura: 0.55, nitidez: 2.8 },
     { dur: 11, fov: 22, de: t => [lerp(-1.6, 1.2, t), lerp(1.8, 2.3, t), lerp(-15, -13, t)], para: () => [0, 1.5, 6] },
     { dur: 10, fov: 42, de: t => [lerp(4.8, 4.0, t), lerp(2.6, 1.7, t), lerp(3.8, -1.2, t)], para: () => [0, 1.15, 0.5] }
 ];
@@ -27,12 +29,20 @@ const PLANOS_ARENA = [
     { dur: 9, fov: 44, de: t => [lerp(1.6, 0.6, t), 0.55, lerp(4.4, 3.6, t)], para: () => [0, 1.9, 0] },
     { dur: 10, fov: 52, de: t => [lerp(-2.6, 2.2, t), lerp(1.1, 2.2, t), lerp(-5.4, -6.4, t)], para: () => [0, 2.9, 6] },
     { dur: 11, fov: 58, de: t => [lerp(9, 3, t), lerp(9, 5.2, t), lerp(-11, -10, t)], para: () => [0, 3.4, 5] },
-    { dur: 8, fov: 28, de: t => [lerp(1.9, 1.3, t), 1.6, lerp(2.3, 2.7, t)], para: () => [0, 1.62, 0] }
+    { dur: 8, fov: 28, de: t => [lerp(1.9, 1.3, t), 1.6, lerp(2.3, 2.7, t)], para: () => [0, 1.62, 0], foco: 'rosto', abertura: 0.73, nitidez: 3.25 }
 ];
 
 /** O que muda de um ato para o outro: chão, balanço do ângulo, inclinação de repouso, planos e limites. */
 const ESTRADA = { chao: (x, z) => Math.abs(x - eixo(z)) < 3 ? piso(x, z) : altura(x, z), balanco: 0.16, pitch: 0.10, planos: PLANOS, limita: () => {} };
-export const terrenoArena = arena => ({ chao: arena.chao, balanco: 0.22, pitch: -0.03, planos: PLANOS_ARENA, limita: arena.camera });
+export const terrenoArena = arena => ({
+    chao: arena.chao, balanco: 0.22, pitch: -0.03, planos: PLANOS_ARENA, limita: arena.camera,
+    corredor(p) {
+        const z = p.z - CENTRO_Z;
+        const entrada = smoothstep(AZ - 10, AZ - 2, z);
+        const saida = 1 - smoothstep(AZ + FORA, AZ + FORA + 7, z);
+        return entrada * saida * (1 - smoothstep(1.8, 6, Math.abs(p.x))) * smoothstep(0.42, 0.65, arena.estado.aberto);
+    }
+});
 const angulo = r => Math.atan2(Math.sin(r), Math.cos(r));
 
 export function criaCamera(stage, canvas) {
@@ -48,10 +58,18 @@ export function criaCamera(stage, canvas) {
     const olho = new THREE.Vector3();
     const braco = new THREE.Vector3();
     const ponto = new THREE.Vector3();
+    const eixoOptico = new THREE.Vector3();
+    const assunto = new THREE.Vector3();
+    const pontoFoco = new THREE.Vector3();
     const dedos = new Map();
     const movimentoReduzido = matchMedia('(prefers-reduced-motion: reduce)');
     let pinca = 0;
     let oclusao = 1;
+    let corredor = 0;
+    let modelo, cabeca, peE, peD;
+    let aberturaAtual = 0;
+    let distanciaAtual = 0;
+    let campoAtual = 3.8;
 
     const mexe = () => { voo = null; s.parado = 0; if (s.modo === 'cinema') api.define('seguir'); };
     function medePinca() {
@@ -122,12 +140,68 @@ export function criaCamera(stage, canvas) {
         pos.copy(alvo).addScaledVector(braco, oclusao);
     }
 
+    /** A órbita entra na galeria atrás de Aulo, antes de alcançar a alvenaria. */
+    function enquadraCorredor(p) {
+        if (!corredor) return;
+        const afastamento = clamp(p.z - pos.z + 0.75, 2.15, 5.1);
+        pos.x = lerp(pos.x, clamp(pos.x, -1.02, 1.02), corredor);
+        pos.y = lerp(pos.y, clamp(pos.y, p.y + 0.94, p.y + 2.75), corredor);
+        pos.z = lerp(pos.z, p.z - afastamento, corredor);
+        alvo.x = lerp(alvo.x, clamp(alvo.x, -1.37, 1.37), corredor);
+    }
+
+    function limpaLente() {
+        aberturaAtual = 0;
+        distanciaAtual = 0;
+        const pp = stage.pipeline.params;
+        pp.dofRange = 0;
+        pp.dofMax = 1;
+    }
+
+    /** O pós lê profundidade no eixo da lente. A faixa central mantém o assunto inteiro legível. */
+    function atualizaLente(dt, aulo, plano, vel, corte) {
+        if (stage.tier === 'low' || movimentoReduzido.matches || s.guiando || s.mao || corredor > 0.45) {
+            limpaLente();
+            return;
+        }
+        const perto = smoothstep(2.95, 1.55, s.distA) * smoothstep(1.15, 0.14, vel) * smoothstep(0.76, 0.99, oclusao);
+        const qualidade = stage.tier === 'high' ? 1 : 0.76;
+        const abertura = (plano ? plano.abertura || 0 : 0.43 * perto) * qualidade * (1 - smoothstep(0.12, 0.45, corredor));
+        const campo = plano?.nitidez ?? lerp(5.0, 3.0, perto);
+        assunto.copy(alvo);
+        if (abertura > 0.01) {
+            if (modelo !== aulo) {
+                modelo = aulo;
+                cabeca = aulo.getObjectByName('Head');
+                peE = aulo.getObjectByName('LeftFoot');
+                peD = aulo.getObjectByName('RightFoot');
+            }
+            if (plano?.foco === 'pes' && peE && peD) assunto.copy(peE.getWorldPosition(pontoFoco)).lerp(peD.getWorldPosition(pontoFoco), 0.5);
+            else if (cabeca) cabeca.getWorldPosition(assunto);
+        }
+        eixoOptico.subVectors(alvo, pos).normalize();
+        const distancia = Math.max(cam.near + 0.3, assunto.sub(pos).dot(eixoOptico));
+        const ajustaDireto = corte || !distanciaAtual;
+        distanciaAtual = ajustaDireto ? distancia : damp(distanciaAtual, distancia, 8, dt);
+        campoAtual = ajustaDireto ? campo : damp(campoAtual, campo, 7, dt);
+        aberturaAtual = ajustaDireto ? abertura : damp(aberturaAtual, abertura, abertura < aberturaAtual ? 11 : 4.5, dt);
+        const pp = stage.pipeline.params;
+        pp.dofFocus = distanciaAtual;
+        pp.dofRange = aberturaAtual > 0.012 ? campoAtual : 0;
+        pp.dofMax = pp.dofRange > 0 ? aberturaAtual : 1;
+    }
+
     const api = {
         estado: s,
         obstaculos: [],
         bloqueiaEntrada: null,
         /** Ângulo do mundo para onde a câmera olha: base do controle livre. */
-        get frente() { return s.modo === 'seguir' && !voo ? s.reto + s.yaw : Math.atan2(alvo.x - cam.position.x, alvo.z - cam.position.z); },
+        get frente() {
+            const azimute = s.reto + s.yaw;
+            if (s.modo === 'seguir' && !voo && !corredor) return azimute;
+            const vista = Math.atan2(alvo.x - cam.position.x, alvo.z - cam.position.z);
+            return s.modo === 'seguir' && !voo ? azimute + angulo(vista - azimute) * corredor : vista;
+        },
         define(modo) {
             if (modo === 'seguir' && s.modo === 'cinema') s.reto = api.frente - s.yaw;
             s.modo = modo;
@@ -160,11 +234,11 @@ export function criaCamera(stage, canvas) {
             const p = aulo.position;
             const estreito = cam.aspect < 0.8;
             const corte = s.corte;
+            const reduzir = movimentoReduzido.matches;
+            const plano = s.modo === 'cinema' ? terreno.planos[s.plano] : null;
             let fov;
-            let dofF = 0;
-            if (s.modo === 'cinema') {
-                const plano = terreno.planos[s.plano];
-                s.t += dt;
+            if (plano) {
+                if (!reduzir) s.t += dt;
                 const t = clamp(s.t / plano.dur);
                 const r = aulo.rotation.y;
                 const poe = ([x, y, z], out) => out.set(p.x + x * Math.cos(r) + z * Math.sin(r), p.y + y, p.z - x * Math.sin(r) + z * Math.cos(r));
@@ -175,20 +249,20 @@ export function criaCamera(stage, canvas) {
                 if (corte) alvo.copy(foco);
                 else alvo.set(damp(alvo.x, foco.x, 9, dt), damp(alvo.y, foco.y, 9, dt), damp(alvo.z, foco.z, 9, dt));
                 // no retrato a lente abre para o corpo não sair do quadro
-                fov = plano.fov * (estreito ? 1.35 : 1);
-                dofF = Math.hypot(pos.x - p.x, pos.z - p.z);
+                fov = plano.fov * (estreito ? 1.23 : 1);
             } else {
                 s.parado += dt;
-                if (!s.guiando && s.parado > 4 && vel > 0.3 && !movimentoReduzido.matches) {
+                if (!s.guiando && s.parado > 4 && vel > 0.3 && !reduzir) {
                     // com a mão nas plantas a câmera passa para o outro lado e mostra o gesto
                     s.yaw = damp(s.yaw, s.mao ? s.mao * 0.48 : terreno.balanco, s.mao ? 1.0 : 0.65, dt);
                     s.pitch = damp(s.pitch, s.mao ? 0.15 : terreno.pitch, 0.5, dt);
                 }
                 if (!s.guiando) {
                     const giro = angulo(aulo.rotation.y - s.reto);
-                    s.reto += giro * (1 - Math.exp(-(movimentoReduzido.matches ? 0.8 : 2.2) * dt));
+                    s.reto += giro * (1 - Math.exp(-(reduzir ? 0.8 : 2.2) * dt));
                 }
-                s.distA = damp(s.distA, s.dist, 7, dt);
+                // A mesma rolagem muda a distância na mesma proporção, perto ou longe.
+                s.distA = reduzir ? s.dist : s.distA * Math.exp(damp(0, Math.log(s.dist / s.distA), 7, dt));
                 const a = s.reto + Math.PI + s.yaw;
                 const d = s.distA * (estreito ? 1.22 : 1);
                 const perto = smoothstep(3.2, 1.6, s.distA);
@@ -200,8 +274,11 @@ export function criaCamera(stage, canvas) {
                 alvo.set(damp(alvo.x, foco.x, 14, dt), damp(alvo.y, foco.y, 9, dt), damp(alvo.z, foco.z, 14, dt));
                 if (corte || alvo.distanceToSquared(foco) > 25) alvo.copy(foco);
                 pos.set(alvo.x + Math.sin(a) * Math.cos(s.pitch) * d, alvo.y + Math.sin(s.pitch) * d + 0.12, alvo.z + Math.cos(a) * Math.cos(s.pitch) * d);
-                fov = lerp(42, 34, perto) * (estreito ? 1.2 : 1);
+                const lente = reduzir ? 42 : lerp(42, 35, perto) + 5 * smoothstep(6, 12, s.distA);
+                fov = lente * (estreito ? 1.18 : 1);
             }
+            corredor = terreno.corredor?.(p) ?? 0;
+            enquadraCorredor(p);
             terreno.limita(pos, p);
             pos.y = Math.max(pos.y, terreno.chao(pos.x, pos.z) + 0.28);
             if (terreno === ESTRADA) {
@@ -209,7 +286,7 @@ export function criaCamera(stage, canvas) {
                 pos.y = Math.max(pos.y, terreno.chao(pos.x, pos.z) + 0.28);
             }
             s.corte = false;
-            if (s.modo === 'cinema' && s.t >= terreno.planos[s.plano].dur) api.proximoPlano();
+            if (plano && !reduzir && s.t >= plano.dur) api.proximoPlano();
             if (voo) {
                 voo.t = Math.min(1, voo.t + dt / voo.dur);
                 const e = smoothstep(0, 1, voo.t);
@@ -222,7 +299,7 @@ export function criaCamera(stage, canvas) {
                 cam.position.copy(olho);
                 cam.lookAt(va);
                 cam.updateProjectionMatrix();
-                stage.pipeline.params.dofRange = 0;
+                limpaLente();
                 if (voo.t >= 1) voo = null;
                 return;
             }
@@ -233,12 +310,11 @@ export function criaCamera(stage, canvas) {
                 cam.fov = s.fov;
                 cam.updateProjectionMatrix();
             }
-            const pp = stage.pipeline.params;
-            pp.dofFocus = dofF ? Math.hypot(pos.x - p.x, pos.z - p.z) : pos.distanceTo(alvo);
-            pp.dofRange = s.modo === 'cinema' && fov < 34 ? 9 : 0;
+            atualizaLente(dt, aulo, plano, vel, corte);
         },
         /** Enquadramento fixo, usado na abertura e nas prévias. */
         fixa(p, a, fov) {
+            limpaLente();
             pos.set(...p);
             alvo.set(...a);
             cam.position.copy(pos);
@@ -248,7 +324,7 @@ export function criaCamera(stage, canvas) {
         },
         reto(z) { s.reto = rumo(z); },
         /** Põe a câmera atrás de quem olha para r, sem transição. */
-        alinha(r) { voo = null; Object.assign(s, { reto: r, yaw: 0.16, pitch: terreno.pitch, parado: 9, corte: true, t: 0, guiando: false }); oclusao = 1; }
+        alinha(r) { voo = null; Object.assign(s, { reto: r, yaw: 0.16, pitch: terreno.pitch, parado: 9, corte: true, t: 0, guiando: false }); oclusao = 1; corredor = 0; }
     };
     return api;
 }
