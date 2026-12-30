@@ -256,8 +256,8 @@ export class Player {
         // A esteira nasce na popa real (segue o rumo) e cresce com a velocidade sobre a água.
         const rx = Math.cos(this.heading);
         const rz = Math.sin(this.heading);
-        const sternX = this.x - fx * 8.6;
-        const sternZ = this.z - fz * 8.6;
+        const sternX = this.x - fx * 7.2;
+        const sternZ = this.z - fz * 7.2;
         const wakeW = 1.2 + speedRatio * 1.5;
         const wakeA = 0.35 + speedRatio * 0.75;
         // Um ponto por seção da esteira. Alternar os bordos do casco
@@ -572,7 +572,6 @@ export class Player {
                 fireLights.request(tmpMuzzleWorld.x, tmpMuzzleWorld.y, tmpMuzzleWorld.z, 0xffb060, 160, 16);
                 ctx.effects.muzzle?.(tmpMuzzleWorld.x, tmpMuzzleWorld.y, tmpMuzzleWorld.z, dirX, dirZ);
                 ctx.effects.explosion(tmpMuzzleWorld.x, tmpMuzzleWorld.y, tmpMuzzleWorld.z, 0.22, 0.12);
-                ctx.effects.smokePuff(tmpMuzzleWorld.x, tmpMuzzleWorld.y + 0.2, tmpMuzzleWorld.z, 5, 0.85);
                 ctx.effects.fire(tmpMuzzleWorld.x, tmpMuzzleWorld.y, tmpMuzzleWorld.z, 2, 0.9);
             }
         }
