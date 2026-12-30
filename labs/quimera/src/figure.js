@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { SLOTS, KIT_BY_ID, COLOR_BY_ID, pieceUrl } from './config.js?v=7';
+import { SLOTS, KIT_BY_ID, COLOR_BY_ID, pieceUrl } from './config.js?v=8';
 
 const POP = 0.34;                 // s do assentamento da peça nova
 const HEAD_YAW = 0.34;            // rad: até onde a cabeça segue o olhar

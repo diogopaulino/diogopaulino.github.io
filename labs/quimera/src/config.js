@@ -45,7 +45,7 @@ export const COLOR_BY_ID = Object.fromEntries(COLORS.map((c) => [c.id, c]));
 export const START = { head: 'wizard', body: 'wizard', accessory: 'wizard', color: 'original' };
 
 export const pieceName = (slot, id) => KIT_BY_ID[id][slot];
-export const pieceUrl = (slot, id) => new URL(`../assets/${id}-${slot}.glb?v=2`, import.meta.url).href;
+export const pieceUrl = (slot, id) => new URL(`../assets/${id}-${slot}.glb?v=3`, import.meta.url).href;
 export const mixTitle = (ids) => SLOTS.map((s) => pieceName(s, ids[s])).join(' + ');
 
 /** Peça vizinha na lista, com volta nas pontas. */

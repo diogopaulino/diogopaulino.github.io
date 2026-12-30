@@ -13,3 +13,5 @@ Gera as peças de `labs/quimera/assets/` com o módulo `bpy` do Python (`pip ins
 | 7 | `instalar.sh` | Copia `out/` para os nomes do lab. |
 
 A máscara de tecido viaja no canal de emissão do glTF, com a luminância média em `emissiveFactor.r`. O `src/figure.js` tira os dois do material e usa para trocar a cor.
+
+Depois de `instalar.sh`, `luvas.py ../../../labs/quimera/assets` clareia as luvas do mago e do pirata. Rode uma vez só por GLB novo: o script age sobre o couro escuro original.
