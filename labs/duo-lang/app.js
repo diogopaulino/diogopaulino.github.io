@@ -1,5 +1,5 @@
 import { ACCENTS, CHAPTERS, LANGUAGES, course, openCourse, setAccent } from './lessons.js';
-import { UNITS, wordTotal } from './course.js';
+import { UNITS } from './course.js';
 import { art, icon, place } from './art.js';
 import { flash, mascot, poke, seat } from './toco.js';
 import { audio, mic, speech } from './audio.js';
@@ -60,7 +60,7 @@ async function load(code, onError) {
         console.warn('Could not load the course', e);
         if (mine === visit) {
             onError?.();
-            toast(art('globe'), 'Não deu para baixar o idioma', 'Confira a conexão e tente de novo.');
+            toast(art('globe'), 'Não deu para baixar o idioma', 'Confira a conexão.');
         }
         return false;
     }
@@ -137,6 +137,7 @@ addEventListener('popstate', route);
  */
 const cards = $('cards');
 const levels = $('levels');
+const percent = (part) => `${Math.round(part * 100)}%`;
 const choice = { code: null, accent: null, level: null };
 
 setAccent(appData.accent);
@@ -177,20 +178,14 @@ CITIES.forEach(({ code, accent }) => {
     cards.append(card);
 });
 
-const levelButtons = (current) => Object.entries(PROFILES).map(([id, { name, text, mood }]) => `
-    <button type="button" class="key level" data-level="${id}" aria-pressed="${id === current}"><span class="face-of">${mascot(mood)}</span><span><b>${name}</b><small>${text}</small></span></button>`).join('');
+/** Um botão por nível. Com `lang` aberto, mostra também quanto do nível já foi. */
+const levelButtons = (current, code) => Object.entries(PROFILES).map(([id, { name, mood }]) => `
+    <button type="button" class="key level" data-level="${id}" aria-pressed="${id === current}"><span class="face-of">${mascot(mood)}</span><b>${name}</b>${code ? `<span class="bar" role="img" aria-label="${percent(levelProgress(code, id))} concluído"><i style="width:${percent(levelProgress(code, id))}"></i></span>` : ''}</button>`).join('');
 
-levels.innerHTML = `${levelButtons()}<button type="button" class="probe-link" data-level="test" aria-pressed="false">${icon('target', 20)}<span>Não sei: fazer um teste rápido</span></button>`;
+levels.innerHTML = `${levelButtons()}<button type="button" class="probe-link" data-level="test" aria-pressed="false">${icon('target', 20)}<span>Não sei meu nível</span></button>`;
 levels.addEventListener('click', (ev) => {
     const id = ev.target.closest('[data-level]')?.dataset.level;
     if (!id) return;
-    if (choice.code && isStarted(choice.code)) {
-        if (id === 'test') { openTest(choice.code); return; }
-        audio.click();
-        setLevel(choice.code, id);
-        renderHome();
-        return;
-    }
     choice.level = id;
     if (choice.code) { begin(); return; }
     audio.click();
@@ -225,8 +220,11 @@ function paintChoice(ask) {
         $(id).innerHTML = `${back ? '' : `<i>${done ? icon('check', 16) : number}</i>`}<span>${text}</span>`;
         $(id).classList.toggle('now', now && !back);
     };
-    question('level-title', 1, back ? `Seu nível em ${name}` : code ? `Qual é o seu nível em ${name}?` : 'Qual é o seu nível?', !!level, !level);
-    question('cards-title', 2, back ? 'Trocar de idioma' : 'O que você quer aprender?', !!code, !!level);
+    // O nível de quem já começou muda na trilha, nos ajustes do idioma.
+    levels.hidden = $('level-title').hidden = back;
+    $('daily').hidden = !back || !appData.daily.lastDate;
+    question('level-title', 1, code ? `Qual é o seu nível em ${name}?` : 'Qual é o seu nível?', !!level, !level);
+    question('cards-title', 2, back ? 'Idiomas' : 'O que você quer aprender?', !!code, !!level);
     $('home').classList.toggle('back', back);
     levels.querySelectorAll('[data-level]').forEach((btn) => btn.setAttribute('aria-pressed', btn.dataset.level === level));
     cards.querySelectorAll('.language-card').forEach((card) => card.setAttribute('aria-pressed', card.dataset.lang === code && (card.dataset.accent || null) === (accent || null)));
@@ -291,57 +289,61 @@ hero.addEventListener('click', (ev) => {
     else paintChoice(choice.level ? cards : levels);
 });
 
-function weekDots() {
-    const labels = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
-    let html = '';
-    for (let i = 6; i >= 0; i--) {
+/* ---------- Widgets do dia ---------- */
+
+/** Anel de progresso, de 0 a 1, com o que vier dentro. */
+const ring = (part, inside) => `<span class="ring${part >= 1 ? ' full' : ''}"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16"/>${part ? `<circle cx="18" cy="18" r="16" pathLength="100" stroke-dasharray="${part * 100} 100"/>` : ''}</svg>${inside}</span>`;
+
+const xpOn = (date) => appData.daily.history[formatLocalDate(date)] || 0;
+
+/** Sete barras: a altura é o XP do dia, e a barra cheia é a meta. */
+function weekChart() {
+    let active = 0;
+    const days = Array.from({ length: 7 }, (_, i) => {
         const d = new Date();
-        d.setDate(d.getDate() - i);
-        const active = (appData.daily.history[formatLocalDate(d)] || 0) > 0;
-        html += `<span class="day${active ? ' on' : ''}${i ? '' : ' today'}"><i>${active ? icon('check', 16) : ''}</i>${labels[d.getDay()]}</span>`;
-    }
-    return `<div class="week" role="img" aria-label="Dias praticados na última semana">${html}</div>`;
+        d.setDate(d.getDate() - 6 + i);
+        const xp = xpOn(d);
+        if (xp) active++;
+        const part = Math.min(1, xp / appData.daily.goalXp);
+        return `<span class="day${i === 6 ? ' today' : ''}" title="${xp} XP"><i><b style="height:${xp ? Math.max(18, part * 100) : 0}%"></b></i>${'DSTQQSS'[d.getDay()]}</span>`;
+    });
+    return `<div class="week" role="img" aria-label="${active} de 7 dias praticados na última semana">${days.join('')}</div>`;
 }
 
-function goalMeter() {
+function goalRing() {
     const goal = appData.daily.goalXp;
-    const today = appData.daily.history[todayStr()] || 0;
-    const pct = Math.min(1, today / goal);
-    return `<div class="goal${pct >= 1 ? ' full' : ''}">
-        <svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15"/><circle cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="${pct * 100} 100"/></svg>
-        <span><b>${today}<small>/${goal} XP</small></b>${pct >= 1 ? 'Meta de hoje batida' : 'Meta de hoje'}</span></div>`;
+    const today = xpOn(new Date());
+    return `<div class="goal" role="img" aria-label="${today} de ${goal} XP da meta de hoje">${ring(Math.min(1, today / goal), `<span><b>${today}</b><small>/${goal} XP</small></span>`)}</div>`;
 }
 
-function streakBadge() {
+function streakFlame() {
     const days = getEffectiveStreak();
-    const today = !!appData.daily.history[todayStr()];
-    return `<div class="streak${today ? ' lit' : ''}">${art('flame')}<span><b>${days} ${days === 1 ? 'dia' : 'dias'}</b>${today ? 'de sequência' : 'pratique hoje para manter'}</span></div>`;
+    const today = xpOn(new Date()) > 0;
+    return `<div class="streak${today ? ' lit' : ''}" role="img" aria-label="${days} ${days === 1 ? 'dia' : 'dias'} de sequência${today ? '' : ', pratique hoje para manter'}">${art('flame')}<span><b>${days}</b><small>${days === 1 ? 'dia' : 'dias'}</small></span></div>`;
 }
 
-const stepName = ({ kind, unit, title }) => (['story', 'exam'].includes(kind) ? title : `${unit.title}: ${title}`);
+const dailyWidget = () => `<div class="today-card">${streakFlame()}${weekChart()}${goalRing()}</div>`;
 
 function renderHome() {
     const last = appData.lastLanguage;
     const code = last && isStarted(last) ? last : null;
     Object.assign(choice, { code, accent: code === 'en' ? appData.accent : null, level: code ? null : appData.level });
 
-    const practiced = !!appData.daily.lastDate;
-    $('daily').hidden = !practiced;
-    if (practiced) $('daily').innerHTML = streakBadge() + goalMeter();
+    $('daily').innerHTML = dailyWidget();
 
     $('practice-again').hidden = !code;
     if (code) {
         const name = LANGUAGES[code].pt.toLowerCase();
-        $('home-title').textContent = 'Bom ver você de novo';
-        $('home-lead').textContent = 'Seu próximo passo';
+        $('home-title').textContent = 'Vamos lá?';
+        $('home-lead').textContent = PROFILES[levelOf(code)].name;
         $('practice-again').dataset.lang = code;
         $('practice-again').textContent = `Continuar ${name}`;
         // O nome do próximo passo entra quando o curso chega; o botão já funciona antes.
         openCourse(code).then(() => {
             if (choice.code !== code || !isStarted(code)) return;
             const { current } = buildPath(code);
-            $('home-title').textContent = current ? stepName(current) : `${PROFILES[levelOf(code)].name} completo!`;
-            if (!current) $('home-lead').textContent = 'Agora é manter a memória em dia.';
+            $('home-title').textContent = current ? current.title : 'Nível completo!';
+            if (current?.unit) $('home-lead').textContent = current.unit.title;
         }, () => {});
     }
     cards.querySelectorAll('.language-card').forEach((card) => {
@@ -364,11 +366,9 @@ $('practice-again').addEventListener('click', () => {
 /* ---------- Trilha ---------- */
 
 const levelIds = Object.keys(PROFILES);
-const percent = (part) => `${Math.round(part * 100)}%`;
 
 function renderTicket(path) {
     const info = LANGUAGES[lang];
-    const data = appData.languages[lang] || {};
     const words = course(lang).levels[path.level];
     const seen = words.filter((l) => isSeen(lang, l)).length;
     const memory = Math.round(mastery(lang, words) * 100);
@@ -376,19 +376,16 @@ function renderTicket(path) {
     const ticket = $('ticket');
     ticket.innerHTML = `
         <div class="ticket-top">
-            <button type="button" class="round" id="btn-back-lang" aria-label="Trocar de idioma">${icon('back')}</button>
-            <div class="ticket-art">${place(mark(lang))}</div>
-            <button type="button" class="round tune-open" id="tune-open" aria-haspopup="dialog" aria-label="Ajustes do idioma">${icon('tune', 22)}</button>
-            <div class="ticket-name"><strong lang="${info.voice}">${info.name}</strong><span>${info.city}</span></div>
-            <div class="ticket-level"><b>${seen}/${words.length} palavras</b><div class="bar" role="img" aria-label="Memória do nível em ${memory}%"><i style="width:${Math.max(4, memory)}%"></i></div></div>
+            <button type="button" class="ticket-lang" id="btn-back-lang" aria-label="${info.pt}: trocar de idioma"><span class="ticket-art">${place(mark(lang))}</span><strong lang="${info.voice}">${info.name}</strong>${icon('down', 20)}</button>
+            <button type="button" class="ticket-pill" id="tune-open" aria-haspopup="dialog" aria-label="Nível ${PROFILES[path.level].name}: ajustar">${PROFILES[path.level].name}${icon('down', 18)}</button>
+            <div class="ticket-level" role="img" aria-label="${seen} de ${words.length} palavras vistas, memória em ${memory}%"><div class="bar"><i style="width:${Math.max(3, seen / words.length * 100)}%"></i></div><b>${seen}/${words.length}</b></div>
         </div>
+        ${appData.daily.lastDate ? dailyWidget() : ''}
         <div class="modes">
-            <button type="button" class="key mode" data-mode="review">${art('brain')}<b>Revisar</b><small>${due ? `${due} na fila` : 'em dia'}</small></button>
-            <button type="button" class="key mode" data-mode="speak">${art('mic')}<b>Falar</b><small>6 frases</small></button>
-            <button type="button" class="key mode" data-mode="burst">${art('bubbles')}<b>Estouro</b><small>${data.burstBest ? `recorde ${data.burstBest}` : '45 segundos'}</small></button>
-        </div>
-        <div class="ticket-daily" ${appData.daily.lastDate ? '' : 'hidden'}>${streakBadge()}${goalMeter()}${weekDots()}</div>`;
-    ticket.querySelector('[data-mode="review"]').classList.toggle('due', due > 0);
+            <button type="button" class="key mode" data-mode="review">${art('brain')}<b>Revisar</b>${due ? `<span class="count-badge" aria-label="${due} na fila">${due}</span>` : ''}</button>
+            <button type="button" class="key mode" data-mode="speak">${art('mic')}<b>Falar</b></button>
+            <button type="button" class="key mode" data-mode="burst">${art('bubbles')}<b>Estouro</b></button>
+        </div>`;
     ticket.querySelector('#btn-back-lang').onclick = () => { audio.click(); openHome(); };
     ticket.querySelector('#tune-open').onclick = () => { audio.click(); openTune(); };
     ticket.querySelector('.modes').onclick = (ev) => {
@@ -397,24 +394,33 @@ function renderTicket(path) {
     };
 }
 
-/* Ajustes do idioma: país do inglês e o teste de nível. */
+/* Ajustes do idioma: nível, país do inglês e o teste. */
 const tune = $('tune');
 
-const pickRow = (title, name, options, current) => `<h3>${title}</h3><div class="pick" role="group" aria-label="${title}">${options.map(([id, text]) => `<button type="button" data-${name}="${id}" aria-pressed="${id === current}">${text}</button>`).join('')}</div>`;
+const pickRow = (title, name, options, current) => `<div class="pick" role="group" aria-label="${title}">${options.map(([id, text]) => `<button type="button" data-${name}="${id}" aria-pressed="${id === current}">${text}</button>`).join('')}</div>`;
 
 function openTune() {
-    $('tune-title').textContent = `Ajustes de ${LANGUAGES[lang].pt.toLowerCase()}`;
+    $('tune-title').textContent = LANGUAGES[lang].pt;
     $('tune-body').innerHTML = `
-        ${lang === 'en' ? pickRow('Inglês de onde?', 'accent', Object.entries(ACCENTS).map(([id, a]) => [id, a.pt]), appData.accent) : ''}
-        <button type="button" class="key probe">${art('target')}<span><b>Testar meu nível</b><small>Até 12 perguntas, sem perder nada</small></span>${icon('next', 22)}</button>`;
+        <div class="levels" role="group" aria-label="Nível">${levelButtons(levelOf(lang), lang)}</div>
+        ${lang === 'en' ? pickRow('Sotaque', 'accent', Object.entries(ACCENTS).map(([id, a]) => [id, a.pt]), appData.accent) : ''}
+        <button type="button" class="key probe">${art('target')}<b>Testar meu nível</b>${icon('next', 22)}</button>`;
     tune.showModal();
 }
 
 $('tune-body').addEventListener('click', (ev) => {
-    const { accent } = ev.target.closest('button')?.dataset || {};
+    const { accent, level } = ev.target.closest('button')?.dataset || {};
     if (ev.target.closest('.probe')) {
         tune.close();
         startMode('placement');
+        return;
+    }
+    if (level) {
+        audio.click();
+        tune.close();
+        setLevel(lang, level);
+        renderTrail();
+        $('tune-open').focus({ preventScroll: true });
         return;
     }
     if (!accent) return;
@@ -431,11 +437,11 @@ $('tune-body').addEventListener('click', (ev) => {
 
 function startMode(mode) {
     if (mode === 'review' && !seenLessons(lang).length) {
-        toast(art('brain'), 'Nada para revisar ainda', 'Faça a primeira aula e volte aqui.');
+        toast(art('brain'), 'Nada para revisar ainda', 'Faça a primeira aula.');
         return;
     }
     if (mode === 'speak' && !mic.supported) {
-        toast(art('mic'), 'Seu navegador não transcreve voz', 'Abra no Chrome, no Edge ou no Safari para falar.');
+        toast(art('mic'), 'Seu navegador não transcreve voz', 'Use Chrome, Edge ou Safari.');
         return;
     }
     audio.click();
@@ -473,26 +479,10 @@ function wordRow(lesson, missed = false) {
     return row;
 }
 
-function renderLevels(level) {
-    $('level-tabs').innerHTML = levelIds.map((id) => {
-        const part = levelProgress(lang, id);
-        return `<button type="button" data-level="${id}" aria-pressed="${id === level}"><b>${PROFILES[id].name}</b><small>${part ? percent(part) : `${wordTotal(id)} palavras`}</small></button>`;
-    }).join('');
-}
-$('level-tabs').addEventListener('click', (ev) => {
-    const id = ev.target.closest('[data-level]')?.dataset.level;
-    if (!id || id === levelOf(lang)) return;
-    audio.click();
-    setLevel(lang, id);
-    renderTrail();
-    $('level-tabs').querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
-});
-
 /** Só a unidade da vez fica aberta. O conteúdo das outras é montado quando alguém abre. */
 function renderTrail(from = null) {
     const course = buildPath(lang);
     renderTicket(course);
-    renderLevels(course.level);
     const path = $('path');
     const here = course.current?.unit || (course.current ? null : course.units[0]);
     path.replaceChildren(...course.units.map((unit) => unitCard(unit, course.current, unit.id === here?.id)), examCard(course));
@@ -512,7 +502,7 @@ function unitCard(unit, current, open) {
     details.innerHTML = `
         <summary>
             <span class="unit-mark" style="--part:${done / main.length}"><i>${done === main.length ? icon('check', 24) : unit.index + 1}</i></span>
-            <span class="unit-name"><strong>${unit.title}</strong><small>${unit.goal}</small></span>
+            <strong>${unit.title}</strong>
             ${icon('down', 24)}
         </summary>
         <div class="unit-body"></div>`;
@@ -530,15 +520,16 @@ function unitCard(unit, current, open) {
 function guideButton(unit) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'guide';
-    btn.innerHTML = `${icon('book', 22)}<span>Guia da unidade</span><small>3 regras, ${unit.items.length} palavras</small>`;
+    btn.className = 'step guide';
+    btn.innerHTML = `<span class="step-mark">${icon('book', 24)}</span><strong>Guia</strong>`;
+    btn.setAttribute('aria-label', `Guia da unidade ${unit.title}`);
     btn.onclick = () => {
         audio.click();
         $('tip-title').textContent = unit.title;
         const words = document.createElement('ul');
         words.className = 'words';
         words.append(...unit.items.map((l) => wordRow(l)));
-        $('tip-body').replaceChildren(...unit.lessons.map((lesson) => tipCard(lesson, lang)), words);
+        $('tip-body').replaceChildren(Object.assign(document.createElement('p'), { className: 'tip-goal', textContent: unit.goal }), ...unit.lessons.map((lesson) => tipCard(lesson, lang)), words);
         $('tip').showModal();
         $('tip').scrollTop = 0;
     };
@@ -560,7 +551,6 @@ function memoryPips(step) {
 
 const statusOf = (step) => (step.done ? ', concluído' : step.open ? '' : ', bloqueado');
 const STEP_ICON = { burst: 'burst', test: 'target', exam: 'cap' };
-const testText = ({ size, hearts }) => `${size} questões, ${hearts} vidas`;
 
 function stepRow(step, current) {
     const btn = document.createElement('button');
@@ -571,13 +561,9 @@ function stepRow(step, current) {
     btn.classList.toggle('done', step.done);
     btn.classList.toggle('shut', !step.open);
     const mark = step.done ? 'check' : !step.open ? 'lock' : STEP_ICON[step.kind] || 'star';
-    const text = step.kind === 'lesson' ? step.items.map(shown).join(', ') : step.kind === 'burst' ? '45 segundos contra o relógio' : step.skips ? 'Já sabe? Passe e pule as aulas' : testText(TESTS.test);
-    btn.innerHTML = `<span class="step-mark">${current ? '' : icon(mark, 26)}</span><span class="step-text"><strong>${step.title}</strong><small></small></span>${current ? '<em>Começar</em>' : step.kind === 'lesson' && step.done ? memoryPips(step) : ''}`;
+    btn.innerHTML = `<span class="step-mark">${current ? '' : icon(mark, 26)}</span><strong>${step.title}</strong>${current ? '<em>Começar</em>' : step.kind === 'lesson' && step.done ? memoryPips(step) : step.kind === 'test' && step.skips && !step.done ? '<small>pular aulas</small>' : ''}`;
     if (current) seat(btn.querySelector('.step-mark'), 'idle', 'show');
-    const small = btn.querySelector('small');
-    small.textContent = text;
-    if (step.kind === 'lesson') small.lang = LANGUAGES[lang].voice;
-    btn.setAttribute('aria-label', `${step.unit.title}, ${step.title}${statusOf(step)}`);
+    btn.setAttribute('aria-label', `${step.unit.title}, ${step.title}${statusOf(step)}${step.skips && !step.done ? ', passe e pule as aulas' : ''}`);
     btn.onclick = () => openStep(step, btn);
     return btn;
 }
@@ -593,7 +579,7 @@ function chapterCard(step, current) {
     btn.classList.toggle('shut', !step.open);
     const label = step.chapter ? `Capítulo ${step.chapter}` : 'Prólogo';
     btn.innerHTML = `<span class="chapter-art">${scene(name, mark(lang), true)}</span>
-        <span class="chapter-text"><small>${label}</small><strong>${step.title}</strong><em>${!step.open ? `${icon('lock', 18)}Depois das aulas` : step.done ? `${icon('check', 18)}Rever a cena` : `${icon('next', 18)}Entrar na cena`}</em></span>`;
+        <span class="chapter-text"><small>${label}</small><strong>${step.title}</strong><em>${icon(!step.open ? 'lock' : step.done ? 'check' : 'next', 24)}</em></span>`;
     btn.setAttribute('aria-label', `${label}, ${step.title}${statusOf(step)}`);
     btn.onclick = () => openStep(step, btn);
     return btn;
@@ -609,7 +595,7 @@ function examCard({ exam, level, current }) {
     btn.classList.toggle('now', exam === current);
     btn.classList.toggle('done', exam.done);
     btn.classList.toggle('shut', !exam.open);
-    btn.innerHTML = `${art(exam.done ? 'trophy' : 'cap')}<span><strong>${exam.done ? `${PROFILES[level].name} concluído` : exam.title}</strong><small>${exam.done ? (next ? `Pronto para o ${PROFILES[next].name}` : 'Você chegou ao fim da trilha') : exam.open ? testText(TESTS.exam) : 'Abre com todas as aulas do nível'}</small></span>`;
+    btn.innerHTML = `${art(exam.done ? 'trophy' : 'cap')}<span><strong>${exam.done ? `${PROFILES[level].name} concluído` : exam.title}</strong>${exam.done && next ? `<small>Próximo nível: ${PROFILES[next].name}</small>` : ''}</span>${exam.open ? '' : icon('lock', 24)}`;
     btn.setAttribute('aria-label', `${exam.title}${statusOf(exam)}`);
     btn.onclick = () => openStep(exam, btn);
     return btn;
@@ -621,7 +607,7 @@ function openStep(step, btn) {
         btn.classList.remove('shake');
         void btn.offsetWidth;
         btn.classList.add('shake');
-        const text = step.kind === 'lesson' ? 'Termine a aula anterior ou passe na prova da unidade.' : step.kind === 'exam' ? 'Conclua as aulas ou passe na prova de cada unidade.' : 'Faça as três aulas da unidade primeiro. Elas têm as palavras que você vai usar.';
+        const text = step.kind === 'lesson' ? 'Termine a aula anterior.' : step.kind === 'exam' ? 'Termine todas as unidades.' : 'Termine as três aulas da unidade.';
         toast(art('lock'), 'Ainda não', text);
         return;
     }
@@ -635,25 +621,22 @@ function openStep(step, btn) {
 /* ---------- Resultado ---------- */
 
 const RESULT_TITLES = {
-    lesson: ['Aula concluída!', 'Quatro palavras novas e uma regra a mais na bagagem.'],
-    test: ['Unidade dominada!', 'Você provou que sabe usar o que aprendeu aqui.'],
-    exam: ['Nível concluído!', 'Tudo o que este nível ensina, você mostrou que sabe.'],
-    review: ['Memória em dia!', 'Revisar na hora certa é o que faz a palavra ficar.'],
-    speak: ['Voz aquecida!', 'Falar em voz alta é metade do caminho.'],
-    story: ['Fim do capítulo', ''],
-    burst: ['Tempo!', 'Cada estouro deixa a leitura mais rápida.']
+    lesson: 'Aula concluída!', test: 'Unidade dominada!', exam: 'Nível concluído!', review: 'Memória em dia!',
+    speak: 'Voz aquecida!', story: 'Fim do capítulo', burst: 'Tempo!'
 };
 
 function finish(result) {
     const { won, kind, step } = result;
     if (won && step) completeNode(lang, step);
     const [title, text] = kind === 'placement' ? [`Seu nível: ${PROFILES[levelOf(lang)].name}`, '']
-        : won ? RESULT_TITLES[kind]
-        : kind === 'burst' ? ['Quase lá!', 'Cinco acertos já concluem o desafio.']
-        : TESTS[kind] ? ['Ainda não foi', 'Reveja abaixo o que escapou, faça as aulas e tente de novo.'] : ['As vidas acabaram', 'Errar faz parte. O que você errou volta primeiro na próxima.'];
+        : won ? [RESULT_TITLES[kind], '']
+        : kind === 'burst' ? ['Quase lá!', 'Faça cinco acertos.']
+        : TESTS[kind] ? ['Ainda não foi', 'Reveja as palavras e tente de novo.'] : ['As vidas acabaram', 'O que você errou volta primeiro.'];
+    const lead = result.hook || text;
+    const back = won && ['lesson', 'review'].includes(kind) && nextReview(lang);
     const tiles = kind === 'placement' ? [] : [`<div class="tile-stat xp">${art('star')}<b data-count="${result.xp}">${result.xp}</b><span>XP</span></div>`];
     if (kind === 'burst') tiles.unshift(`<div class="tile-stat score">${art('bubbles')}<b data-count="${result.score}">${result.score}</b><span>${result.record && result.score ? 'novo recorde' : 'pontos'}</span></div>`);
-    if (result.accuracy !== null) tiles.push(`<div class="tile-stat hit">${art('target')}<b data-count="${result.accuracy}" data-suffix="%">${result.accuracy}%</b><span>de primeira</span></div>`);
+    if (result.accuracy !== null) tiles.push(`<div class="tile-stat hit">${ring(result.accuracy / 100, art('target'))}<b data-count="${result.accuracy}" data-suffix="%">${result.accuracy}%</b><span>de primeira</span></div>`);
     if (result.combo) tiles.push(`<div class="tile-stat combo-stat">${art('flame')}<b data-count="${result.combo}">${result.combo}</b><span>seguidas</span></div>`);
 
     const root = $('result');
@@ -661,11 +644,11 @@ function finish(result) {
         <div class="result-card">
             ${kind === 'story' ? `<div class="result-scene">${scene(CHAPTERS[step.chapter].scene, mark(lang), true)}</div>` : '<div class="result-toco"></div>'}
             <h2>${result.perfect ? 'Sem nenhum erro!' : title}</h2>
-            <p>${result.hook || (kind === 'lesson' && won && !result.news ? 'Voltar depois de um tempo é o que faz a palavra ficar.' : text)}${won && ['lesson', 'review'].includes(kind) && nextReview(lang) ? ` Próxima revisão em ${waitText(nextReview(lang))}.` : ''}</p>
+            ${lead ? `<p>${lead}</p>` : ''}
             <div class="tiles">${tiles.join('')}</div>
             <ul class="phrases" ${result.phrases?.length ? '' : 'hidden'}></ul>
-            <div class="result-week" ${kind === 'placement' ? 'hidden' : ''}>${streakBadge()}${weekDots()}</div>
-            <details class="review-words" ${result.words.length ? '' : 'hidden'}><summary>${icon('book', 24)}<span><strong>Rever palavras</strong></span><em>${result.words.length}</em></summary><ul class="words"></ul></details>
+            ${kind === 'placement' ? '' : dailyWidget()}
+            <details class="review-words" ${result.words.length ? '' : 'hidden'}><summary>${icon('book', 24)}<span><strong>Palavras</strong></span>${back ? `<small>Revisar em ${waitText(back)}</small>` : ''}<em>${result.words.length}</em></summary><ul class="words"></ul></details>
             <div class="result-actions">
                 <button type="button" class="btn" id="onward"></button>
                 <button type="button" class="btn ghost" id="again">${won ? 'Jogar de novo' : 'Tentar de novo'}</button>
@@ -733,7 +716,8 @@ $('trophies').addEventListener('click', () => {
     audio.click();
     $('badges').innerHTML = ACHIEVEMENTS.map((a) => {
         const has = appData.achievements.includes(a.id);
-        return `<div class="badge${has ? ' on' : ''}"><span>${art(has ? a.art : 'lock')}</span><strong>${a.title}</strong><small>${a.desc}</small></div>`;
+        const part = has ? 1 : Math.min(1, a.have(appData, {}) / a.need);
+        return `<div class="badge${has ? ' on' : ''}">${ring(part, art(a.art))}<strong>${a.desc}</strong><span class="sr-only">${has ? 'conquistada' : `${percent(part)} do caminho`}</span></div>`;
     }).join('');
     $('achievements').showModal();
 });
