@@ -26,7 +26,12 @@ Base das capturas: `2ed8641`. Esta rodada passou por todos os labs 3D em 390 × 
 - **Truco.** As cartas recuperaram o vermelho e o preto que o tom do filme lavava.
 - **Santos 1908.** Os textos usam a fonte do lab em vez de Georgia.
 
-As imagens vêm do SwiftShader. FPS, calor e memória em aparelho físico não foram medidos.
+| Um quadro, 390 × 844, perfil leve | Desenhos | Triângulos antes | Triângulos depois |
+| --- | ---: | ---: | ---: |
+| Cupola 64 | 199 | 545.775 | 604.494 |
+| Jornada do Anel (abertura) | 188 | 615.920 | 623.135 |
+
+As cabeças jovens somam 240 KB ao download da Jornada. As imagens e contagens vêm do SwiftShader. FPS, calor e memória em aparelho físico não foram medidos.
 
 Próximo passo: a escolha automática de qualidade no celular, que depende de medir aparelhos físicos.
 
