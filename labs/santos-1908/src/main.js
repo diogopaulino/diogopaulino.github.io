@@ -9,6 +9,7 @@
  */
 import * as THREE from 'three';
 import { pickTier, detectSoftwareGL } from '../../shared/gfx/core.js';
+import { sharpRatio, ratioFloor } from '../../shared/gfx/resolution.js';
 import { configureTextures } from '../../shared/gfx/textures.js';
 import { configureAssets } from '../../shared/gfx/assets.js';
 import { createPipeline } from '../../shared/gfx/post.js';
@@ -277,9 +278,10 @@ class Santos1908 {
             const software = detectSoftwareGL(renderer);
             this.tier = software ? 'low' : pickTier(this.settings.quality);
             this.quality = QUALITY[this.tier];
-            this.pixelRatio = Math.min(window.devicePixelRatio || 1, this.quality.pr);
-            renderer.setPixelRatio(this.pixelRatio);
             const stage = this.canvas.parentElement;
+            this.maxPixelRatio = Math.max(Math.min(window.devicePixelRatio || 1, this.quality.pr), software ? 0 : sharpRatio(stage.clientWidth, stage.clientHeight));
+            this.pixelRatio = this.maxPixelRatio;
+            renderer.setPixelRatio(this.pixelRatio);
             renderer.setSize(stage.clientWidth, stage.clientHeight, false);
             renderer.shadowMap.enabled = this.quality.shadows;
             renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -538,8 +540,8 @@ class Santos1908 {
     adapt(fps) {
         if (this.settings.quality !== 'auto') return;
         let next = this.pixelRatio;
-        if (fps < 42) next = Math.max(0.7, next - 0.1);
-        else if (fps > 57) next = Math.min(Math.min(window.devicePixelRatio || 1, this.quality.pr), next + 0.05);
+        if (fps < 42) next = Math.max(ratioFloor(this.canvas.clientWidth, this.canvas.clientHeight, this.maxPixelRatio), next - 0.1);
+        else if (fps > 57) next = Math.min(this.maxPixelRatio, next + 0.05);
         if (Math.abs(next - this.pixelRatio) < 0.04) return;
         this.pixelRatio = next;
         this.renderer.setPixelRatio(next);

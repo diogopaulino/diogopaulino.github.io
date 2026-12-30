@@ -398,7 +398,7 @@ function frame(now) {
     if (!drawn || raw > 400) return;
     spent += raw;
     if (++frames < 45) return;
-    if (spent / frames > 22 && state.adaptive !== false && state.ratio > 0.5) {
+    if (spent / frames > 22 && state.adaptive !== false && Math.min(devicePixelRatio || 1, 2) * state.ratio > 0.85) {
         state.ratio *= 0.82;
         layout();
     }

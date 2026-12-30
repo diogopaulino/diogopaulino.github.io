@@ -157,19 +157,14 @@ button {
     display: flex;
 }
 
-.lab-foot {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: calc(0.4rem + var(--safe-bottom));
-    z-index: 30;
+footer.lab-foot {
+    flex: 0 0 auto;
+    max-width: none;
     margin: 0;
-    padding: 0.4rem;
+    padding: 0.35rem 0 0;
     border: 0;
-    font-size: 0.72rem;
+    font-size: 0.8rem;
     color: var(--text-dim);
-    opacity: 0.55;
-    pointer-events: none;
 }
 
 .lab-foot a {
@@ -1283,7 +1278,6 @@ input[type="range"]::-moz-range-thumb {
         gap: 1rem;
     }
 
-    .lab-foot { display: none; }
 }
 
 @media (max-height: 520px) and (orientation: landscape) {
@@ -1835,8 +1829,8 @@ body:not([data-state="playing"]) .nav-panel { display: none; }
     #menuOverlay .menu-head h1 { font-size: 3.1rem; white-space: nowrap; margin-bottom: .6rem; }
     #menuOverlay .menu-head .eyebrow { margin-bottom: .5rem; }
     #menuOverlay .menu-head .lede { margin-bottom: .75rem; line-height: 1.45; }
-    #menuOverlay .menu-start { padding-top: 0; margin-block: .5rem; gap: .65rem 1rem; }
-    #menuOverlay .menu-start .section-note { margin-top: .35rem; }
-    #menuOverlay #sails { margin: .5rem 0; }
+    #menuOverlay .menu-start { padding-top: 0; margin-block: .75rem; gap: .9rem 1rem; }
+    #menuOverlay .menu-start .section-note { margin-top: .5rem; }
+    #menuOverlay #sails { margin: .8rem 0; }
     #menuOverlay .menu-grid:not(:has(details[open])) { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1.2rem; }
 }

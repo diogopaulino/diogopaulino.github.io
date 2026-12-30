@@ -51,6 +51,7 @@ import { configureAssets, loadHDRI, releaseEnvironments } from './assets.js';
 import { configureTextures } from './textures.js';
 import { updateWind } from './flora.js';
 import { pickTier, detectSoftwareGL, lerp } from './core.js';
+import { sharpRatio, ratioFloor } from './resolution.js';
 
 /** Orçamento por tier (ver COMMON: high ≤ 1,5 M tri · 250 draws · sombra 2048; low ≤ 300 k tri · sombra 1024). */
 export const STAGE_TIERS = {
@@ -169,7 +170,7 @@ const FLAT = new Set(['PlaneGeometry', 'CircleGeometry', 'RingGeometry', 'ShapeG
  * @param {object|false} [o.post]    parâmetros extras do pipeline (ver post.js) ou false = pós mínimo (sem AO/DOF/raios)
  * @param {number} [o.fov] [o.near] [o.far] [o.shadowRadius]
  * @param {number} [o.pixelRatio]    teto de densidade no lugar do teto do tier (cenas leves que precisam de nitidez no celular)
- * @param {number} [o.minPixelRatio] piso da resolução dinâmica e do teto de pixels (padrão 0,6)
+ * @param {number} [o.minPixelRatio] piso da resolução dinâmica e do teto de pixels (padrão 0,6; em GPU real vale também ratioFloor)
  * @param {number} [o.msaa]          amostras de MSAA no lugar das do tier
  * @param {boolean} [o.smooth]       FXAA depois da curva de tom, além do MSAA
  * @param {boolean} [o.adaptive]     resolução dinâmica + queda de tier (padrão true)
@@ -339,7 +340,8 @@ export function createStage({
     const pixelBudget = { low: 1_500_000, medium: 2_500_000, high: 4_000_000 };
     function ratioLimit(w, h) {
         const cap = adaptive ? Math.max(Math.sqrt(pixelBudget[tier] / (w * h)), minPixelRatio > 0.6 ? minPixelRatio : 0) : Infinity;
-        return Math.min(window.devicePixelRatio || 1, maxRatio ?? cfg.pixelRatio, cap);
+        const top = maxRatio ?? (software ? cfg.pixelRatio : Math.max(cfg.pixelRatio, sharpRatio(w, h)));
+        return Math.min(window.devicePixelRatio || 1, top, cap);
     }
     let pixelRatio = ratioLimit(canvas.clientWidth, canvas.clientHeight);
     let appliedRatio = 0;
@@ -412,7 +414,7 @@ export function createStage({
         perf.frames = 0;
         if (!adaptive) return;
         const maxPR = ratioLimit(state.width, state.height);
-        const minPR = Math.min(minPixelRatio, maxPR);
+        const minPR = Math.min(software ? minPixelRatio : Math.max(minPixelRatio, ratioFloor(state.width, state.height, maxPR)), maxPR);
         let next = pixelRatio;
         // Aumentar o tamanho dos alvos HDR a cada meio segundo causava
         // oscilações. Exige 2 s de folga contínua antes de recuperar detalhe.

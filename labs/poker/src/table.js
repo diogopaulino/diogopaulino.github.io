@@ -19,7 +19,7 @@ const PILE = { stack: 12, bet: 4, pot: 9 };
 const COLUMN = { stack: 7, bet: 6, pot: 6 };
 const MAX_CHIPS = 90;
 const RAD = Math.PI / 180;
-const MIN_PIXEL_RATIO = .55;
+const MIN_PIXEL_RATIO = .75;
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const at = (x, y, z = 0) => new THREE.Vector3(x, z, -y);

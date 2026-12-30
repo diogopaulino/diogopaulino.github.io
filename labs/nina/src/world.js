@@ -350,6 +350,7 @@ export class Valley {
         this.homeGlow = glow;
 
         prop('wicker_basket_01', { height: 0.38 }, HOME.x + 0.1, HOME.z - 0.05, 0.5, 0.04);
+        this.colliders.push({ x: HOME.x + 0.1, z: HOME.z - 0.05, r: 0.3 });
         const apples = [[0.62, 0.2], [0.5, -0.42], [-0.45, 0.36], [-0.62, -0.2], [0.05, 0.66], [-0.2, -0.62], [0.9, -0.1]].map(([dx, dz], i) => ({
             x: HOME.x + dx, z: HOME.z + dz, y: ground(HOME.x + dx, HOME.z + dz) + 0.045, ry: i * 1.3, s: 0.9 + (i % 3) * 0.12, nx: 0, ny: 1, nz: 0
         }));

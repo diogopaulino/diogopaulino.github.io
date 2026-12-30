@@ -651,6 +651,7 @@ function loop(now) {
     last = now;
     step(dt);
     paint();
+    ui.painted?.();
   }
   // Depois do quadro ir para a tela, na folga até o próximo.
   if (jobs.length) setTimeout(() => advanceJobs(performance.now() + 4));

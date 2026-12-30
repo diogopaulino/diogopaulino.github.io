@@ -170,19 +170,14 @@ button { background: none; border: 0; cursor: pointer; }
     box-shadow: 0 0 12px oklch(62% 0.16 142 / 0.55);
 }
 
-.lab-foot {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: calc(0.4rem + var(--safe-bottom));
-    z-index: 30;
+footer.lab-foot {
+    flex: 0 0 auto;
+    max-width: none;
     margin: 0;
-    padding: 0.4rem;
+    padding: 0.35rem 0 0;
     border: 0;
-    font-size: 0.72rem;
+    font-size: 0.8rem;
     color: var(--text-dim);
-    opacity: 0.5;
-    pointer-events: none;
 }
 
 .lab-foot a { color: var(--text-soft); pointer-events: auto; }

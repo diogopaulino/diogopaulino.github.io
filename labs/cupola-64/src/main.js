@@ -14,6 +14,7 @@ import { chooseRoute } from '../../shared/storybook.js';
 import { createPipeline } from '../../shared/gfx/post.js';
 import { configureTextures } from '../../shared/gfx/textures.js';
 import { detectSoftwareGL as softwareGL } from '../../shared/gfx/core.js';
+import { sharpRatio, ratioFloor } from '../../shared/gfx/resolution.js';
 import { STORAGE_KEY, QUALITY, QUEST, QUOTES, STAR_META, DECKS, SUMMIT_PATH, BUTTONS } from './config.js?v=16';
 import { detectMobile, pick, formatTime } from './utils.js?v=13';
 import { Input } from './input.js?v=4';
@@ -200,7 +201,7 @@ class Game {
 
         this.software = softwareGL(this.renderer);
         this.quality = this.qualityPreset();
-        this.maxPr = Math.min(window.devicePixelRatio || 1, this.quality.pr);
+        this.maxPr = Math.max(Math.min(window.devicePixelRatio || 1, this.quality.pr), this.software ? 0 : sharpRatio(innerWidth, innerHeight));
         this.pr = this.maxPr;
         this.renderer.setPixelRatio(this.pr);
         this.renderer.shadowMap.enabled = !!this.quality.shadows;
@@ -654,7 +655,7 @@ class Game {
         this._frames = 0;
         if (this.state !== 'play' || this.software) return;
         let next = this.pr;
-        if (this.fps < 50) next = Math.max(this.maxPr * 0.62, this.pr * 0.9);
+        if (this.fps < 50) next = Math.max(this.maxPr * 0.62, ratioFloor(innerWidth, innerHeight, this.maxPr), this.pr * 0.9);
         else if (this.fps > 58) next = Math.min(this.maxPr, this.pr * 1.05);
         if (Math.abs(next - this.pr) < 0.03) return;
         this.pr = next;

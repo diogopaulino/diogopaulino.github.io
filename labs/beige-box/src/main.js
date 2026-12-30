@@ -596,7 +596,7 @@ async function comeca() {
         // aparelho sem fôlego: baixa a resolução em degraus, e a soma de quadros recupera a nitidez parado
         if (img.modo === 'camera' && !teste) {
             ritmo.push(real);
-            if (ritmo.length >= 40) { const m = ritmo.sort((a, b) => a - b)[20]; ritmo = []; if (m > .027 && escala > .55) { escala = Math.max(.55, escala * .84); mede(); } }
+            if (ritmo.length >= 40) { const m = ritmo.sort((a, b) => a - b)[20]; ritmo = []; if (m > .027 && escala > .72) { escala = Math.max(.72, escala * .84); mede(); } }
         }
     }
 

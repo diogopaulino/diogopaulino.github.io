@@ -125,7 +125,7 @@ kbd { display: inline-grid; min-width: 1.45rem; height: 1.35rem; place-items: ce
 .primary-button { color: #21170d; background: linear-gradient(120deg, #f1cf83, #bd6936); box-shadow: 0 8px 22px rgba(161,83,37,.24); }
 .primary-button:hover { filter: brightness(1.08); transform: translateY(-1px); }
 .ghost-button { border: 1px solid var(--line-soft); color: var(--paper-soft); background: rgba(239,225,193,.04); }
-.section-note { margin: .75rem 0 0; color: var(--paper-dim); font-size: .7rem; }
+.section-note { margin: .75rem 0 1rem; color: var(--paper-dim); font-size: .7rem; }
 .settings { margin-top: 1.3rem; border-top: 1px solid var(--line-soft); padding-top: .85rem; }
 .settings summary { display: flex; justify-content: space-between; cursor: pointer; color: var(--paper-soft); font-size: .75rem; list-style: none; }
 .settings summary::-webkit-details-marker { display: none; }

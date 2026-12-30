@@ -114,6 +114,8 @@ export function createWindows({ workspace, stage, elements, compactQuery, onLayo
 
     function paint() {
         stage.style.transform = `scale(${scale})`;
+        const device = scale * (window.devicePixelRatio || 1);
+        stage.classList.toggle("is-uneven", Math.abs(device - Math.round(device)) > 0.01);
         stage.hidden = minimized;
         let bottom = 0;
         for (const name of names) {

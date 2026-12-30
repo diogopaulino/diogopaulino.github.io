@@ -1,4 +1,5 @@
 import { detectSoftwareGL } from '../../shared/gfx/capabilities.js';
+import { sharpRatio, ratioFloor } from '../../shared/gfx/resolution.js';
 /**
  * Xadrez — atelier 3D em Babylon.js.
  * Cena PBR, seleção por raycast, animações em arco e o mestre comentando.
@@ -67,7 +68,7 @@ function isMobile() {
 function pickQuality(mode) {
     if (detectSoftwareGL()) return QUALITY.low;
     if (QUALITY[mode]) return QUALITY[mode];
-    if (isMobile()) return { ...QUALITY.low, pr: 1.5 };
+    if (isMobile()) return { ...QUALITY.low, pr: Math.max(1.5, sharpRatio(innerWidth, innerHeight)) };
     if ((window.devicePixelRatio || 1) >= 2 && window.innerWidth >= 1400) return QUALITY.high;
     return QUALITY.medium;
 }
@@ -1278,8 +1279,9 @@ class Atelier {
         }
         // Histerese: só reduz resolução após 120 quadros caros. A UI conserva
         // sua resolução nativa; modelos e regras nunca perdem qualidade.
-        if (this.settings.quality === 'auto' && this.adaptiveTime / this.adaptiveFrames > 23 && this.renderScale > 0.8) {
-            this.renderScale = Math.max(0.8, this.renderScale - 0.15);
+        const floor = Math.max(0.8, ratioFloor(innerWidth, innerHeight, this.quality.pr));
+        if (this.settings.quality === 'auto' && this.adaptiveTime / this.adaptiveFrames > 23 && this.renderScale > floor) {
+            this.renderScale = Math.max(floor, this.renderScale - 0.15);
             this.engine.setHardwareScalingLevel(1 / this.renderScale);
             this.dofDisabled = true;
             this.updateDepthOfField();

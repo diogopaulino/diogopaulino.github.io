@@ -213,7 +213,8 @@ body[data-mode="academy"] .history-panel, body[data-mode="puzzles"] .history-pan
     #intro .howto span { display: none; }
     #intro .howto li::before { left: 50%; transform: translateX(-50%); width: 20px; height: 20px; font-size: 11px; }
     #intro .settings-row { grid-template-columns: 1fr 1fr; }
-    #intro .settings-row > .field, #intro .settings-row > .field:nth-child(-n+2) { grid-column: auto; }
+    #intro .settings-row > .field { grid-column: auto; }
+    #intro .settings-row > .field:nth-child(-n+2), #intro .settings-row > .field:last-child { grid-column: 1 / -1; }
     /* top: auto desfaz o top: 8px do retrato — sem isso a barra esticava
        do teto ao chão e cobria o tabuleiro inteiro. */
     .camera-bar { inset: auto auto 8px max(8px, env(safe-area-inset-left, 0px)); display: grid; transform: none; }
@@ -376,6 +377,7 @@ body[data-mode="academy"] .history-panel, body[data-mode="puzzles"] .history-pan
 /* Janela baixa de computador: tudo da partida cabe sem rolar o painel, e
    "Nova partida" e "Ajustes" ficam à mão mesmo com o Mestre aberto. */
 @media (min-width: 761px) and (min-height: 541px) {
+    #intro .settings-row > .field:last-child { grid-column: 1 / -1; }
     .hud { scroll-padding-bottom: 72px; }
     .dock { position: sticky; bottom: calc(-1 * max(16px, var(--safe-bottom))); z-index: 1; margin-bottom: calc(-1 * max(16px, var(--safe-bottom))); padding-bottom: max(12px, var(--safe-bottom)); background: var(--surface); }
 }

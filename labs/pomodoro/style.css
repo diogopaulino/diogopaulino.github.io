@@ -1509,7 +1509,7 @@ input[type="range"]::-moz-range-thumb {
     }
 
     .header-actions {
-        gap: 4px;
+        gap: 6px;
     }
 
     .timer {

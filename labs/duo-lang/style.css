@@ -783,7 +783,7 @@ body:is([data-screen="lesson"], [data-screen="story"], [data-screen="burst"], [d
 }
 @media (max-width: 600px), (max-height: 520px) and (orientation: landscape) {
     .home:not(.back) .hero-text p { display: none; }
-    .card-art { inset: 4px 0 38px; }
+    .card-art { inset: 6px 0 44px; }
     .card-text { padding: 0 .2rem .4rem; }
     .card-text strong { font-size: 1.12rem; }
     .card-text small { font-size: .84rem; }
@@ -796,6 +796,8 @@ body:is([data-screen="lesson"], [data-screen="story"], [data-screen="burst"], [d
     .home:not(.back) .level { min-height: 78px; gap: .1rem; }
     .start .face-of { width: 44px; }
     .start .probe-link { min-height: 44px; }
+    .cards { grid-auto-rows: minmax(102px, 1fr); }
+    .question { margin-bottom: 4px; }
 }
 @media (max-width: 600px) and (max-height: 600px) {
     .back .hero-text p { display: none; }

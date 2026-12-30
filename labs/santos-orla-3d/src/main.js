@@ -23,6 +23,7 @@ import { configureAssets } from '../../shared/gfx/assets.js';
 import { configureTextures } from '../../shared/gfx/textures.js';
 import { pickTier, detectSoftwareGL, detectMobile, smoothstep } from '../../shared/gfx/core.js';
 import { Guide } from '../../shared/gfx/guide.js';
+import { sharpRatio, ratioFloor } from '../../shared/gfx/resolution.js';
 
 import { STORAGE_KEY, QUALITY, VIEW_MODES, LANDMARKS, DAY_STOPS, DISCOVER_RADIUS, LAND_Y, ZONES, worldGroundY, warpZ, shoreline, hasSand, onIsland } from './config.js';
 import { boatAt } from './palmas.js';
@@ -195,7 +196,7 @@ class App {
         const tier = software ? 'low' : pickTier(this.settings.quality);
         this.quality = QUALITY[tier];
         const deviceCap = detectMobile() || coarsePointer() ? 1.5 : 2;
-        this.maxPixelRatio = Math.min(window.devicePixelRatio || 1, this.quality.pixelRatio, deviceCap);
+        this.maxPixelRatio = Math.max(Math.min(window.devicePixelRatio || 1, this.quality.pixelRatio, deviceCap), software ? 0 : sharpRatio(window.innerWidth, window.innerHeight));
         this.pixelRatio = this.maxPixelRatio;
         this.renderer.setPixelRatio(this.pixelRatio);
         this.renderer.setSize(window.innerWidth, window.innerHeight, false);
@@ -745,7 +746,7 @@ class App {
     adaptResolution(fps) {
         if (this.settings.quality !== 'auto') return;
         let next = this.pixelRatio;
-        if (fps < 42) next = Math.max(0.75, next - 0.1);
+        if (fps < 42) next = Math.max(0.75, ratioFloor(window.innerWidth, window.innerHeight, this.maxPixelRatio), next - 0.1);
         else if (fps > 57) next = Math.min(this.maxPixelRatio, next + 0.05);
         if (Math.abs(next - this.pixelRatio) < 0.04) return;
         this.pixelRatio = next;
