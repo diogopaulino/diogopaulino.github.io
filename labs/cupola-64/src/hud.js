@@ -3,7 +3,7 @@
  */
 
 import { formatTime } from './utils.js?v=13';
-import { QUEST, PLAYER, STAR_META } from './config.js?v=16';
+import { QUEST, PLAYER, STAR_META } from './config.js?v=17';
 
 export class Hud {
     constructor() {

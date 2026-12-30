@@ -7,9 +7,9 @@
  */
 
 import * as THREE from 'three';
-import { QUEST, STAR_META, DECKS } from './config.js?v=16';
+import { QUEST, STAR_META, DECKS } from './config.js?v=17';
 import { randRange } from './utils.js?v=13';
-import { createCoin, createStar, createFungus, createKingBomb } from './models.js?v=16';
+import { createCoin, createStar, createFungus, createKingBomb } from './models.js?v=17';
 
 /** Uma moeda em cada deque mostra o caminho; o resto se espalha pelo gramado. */
 const YELLOW = [

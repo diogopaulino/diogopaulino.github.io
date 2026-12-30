@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import { textureSet } from '../../shared/gfx/textures.js';
 import { wind } from '../../shared/gfx/flora.js';
 import { seeded, fbm2, ridged2, smoothstep, clamp, GLSL_NOISE, applyWorldUV } from '../../shared/gfx/core.js';
-import { ISLAND } from './config.js?v=16';
+import { ISLAND } from './config.js?v=17';
 import { surfaceAt, GORGE } from './utils.js?v=13';
 
 const SIZE = 124;
@@ -102,18 +102,23 @@ function terrainMaterial(low) {
                     // quebra as fronteiras entre camadas com ruído e afia a mistura
                     vec4 w = vSplat;
                     w.x *= 0.55 + 0.9 * fine;
-                    w.y *= 0.6 + 0.8 * gfxNoise(p * 2.3 + 9.0);
                     w.z *= 0.7 + 0.6 * gfxNoise(p * 1.1 + 4.0);
                     w.w *= 0.7 + 0.6 * macro;
+                    // calçada: cada pedra fica inteira ou some, e a grama entra pelas juntas da borda
+                    vec3 c = texture2D(tPath, p * 0.36).rgb;
+                    float pedra = dot(c, vec3(0.333));
+                    float borda = vSplat.y + (gfxNoise(p * 2.3 + 9.0) - 0.5) * 0.5 + (gfxNoise(p * 9.0) - 0.5) * 0.22 + (pedra - 0.4) * 0.35;
+                    float calcada = smoothstep(0.44, 0.56, borda) * step(0.001, vSplat.y);
                     w = pow(max(w, 0.0), vec4(2.2));
                     w /= max(dot(w, vec4(1.0)), 1e-4);
+                    w = mix(vec4(w.x, 0.0, w.zw) / max(1.0 - w.y, 1e-3), vec4(0.0, 1.0, 0.0, 0.0), calcada);
                     cuW = w;
 
                     // grama em duas escalas (mata a repetição) + manchas secas/trevo
                     vec3 g = texture2D(tGrass, p * 0.42).rgb * 0.62 + texture2D(tGrass, p * 0.087 + 0.37).rgb * 0.5;
                     g *= mix(vec3(0.72, 0.98, 0.52), vec3(1.22, 1.16, 0.62), smoothstep(0.3, 0.72, macro));
                     g *= 0.86 + 0.28 * gfxNoise(p * 0.31 + 20.0);
-                    vec3 c = texture2D(tPath, p * 0.36).rgb * vec3(1.04, 0.96, 0.86);
+                    c *= vec3(1.04, 0.96, 0.86);
                     vec3 s = texture2D(tSand, p * 0.3).rgb * mix(vec3(0.84, 0.75, 0.58), vec3(0.93, 0.85, 0.68), macro);
                     // rocha triplanar (paredes da gruta e encostas não esticam)
                     vec3 bw = pow(abs(wn), vec3(4.0));
@@ -421,7 +426,7 @@ export function createTerrain(q, blocked = () => false) {
         splatAt(x, z, y, n.y, w);
         // densidade segue o peso de grama e manchas de ruído (clareiras naturais)
         const patch = fbm2(x * 0.21 + 9, z * 0.21 + 3, 3);
-        if (w[0] < 0.55 || rnd() > w[0] * (0.35 + patch * 0.9)) continue;
+        if (w[0] < 0.42 || rnd() > w[0] * (0.35 + patch * 0.9)) continue;
         const cx = clamp(Math.floor((x + 48) / cellSize), 0, CELLS - 1);
         const cz = clamp(Math.floor((z + 48) / cellSize), 0, CELLS - 1);
         const s = 0.7 + rnd() * 0.5 + patch * 0.45;
