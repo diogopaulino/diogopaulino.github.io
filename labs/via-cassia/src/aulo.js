@@ -11,17 +11,22 @@
  * seguido de distâncias entre vizinhos, atração à forma de repouso e colisão com cápsulas
  * do corpo. O raio de cada par nó–cápsula nunca passa da folga que existe no repouso.
  * Cada nó também gira com a malha vizinha, para a luz acompanhar as dobras.
+ *
+ * ALCANCE — braços e pernas têm cinemática inversa de dois ossos por cima da captura. Com
+ * comprimentos a, b e distância d até o alvo, a dobra (cotovelo ou joelho) fica a
+ *   q = (a² + d² − b²) / 2d  ao longo da linha e  h = √(a² − q²)  para o lado do polo.
+ * O braço colhe ou saúda; o pé sobe ou desce o que o terreno muda debaixo dele.
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { clamp, damp, GLSL_NOISE, lerp, smoothstep } from '../../shared/gfx/core.js';
+import { clamp, damp, GLSL_NOISE, lerp, smoothstep, TAU } from '../../shared/gfx/core.js';
 import { conjunto, textura, url } from './texturas.js';
 
 /** Trecho (s) em que a captura "parado" fica ereta e de frente; percorrido em vaivém. */
 const PAUSA = [1.7, 2.7];
 const CLIPES = { parado: { vel: 0, dur: 8 }, calmo: { vel: 1.0687, dur: 1.4333 }, passo: { vel: 1.3815, dur: 1.1333 }, trote: { vel: 3.1702, dur: 0.8 } };
-export const RITMO = { calmo: 1.05, passo: 1.42, trote: 3.2 };
+export const RITMO = { calmo: 1.05, passo: 1.42, largo: 2, trote: 3.2 };
 
 /* ---------------------------------------------------------------- materiais */
 
@@ -292,6 +297,48 @@ function pontoSeg(p, a, b) {
 }
 const distSeg = (p, a, b) => new THREE.Vector3().lerpVectors(a, b, pontoSeg(p, a, b)).distanceTo(p);
 
+/** Esqueleto e malhas em repouso, em metros: o elenco da arena nasce daqui. */
+function moldeDe(corpo, quadril, materiais) {
+    const lista = [];
+    quadril.traverse(o => { if (o.isBone) lista.push(o); });
+    const malhas = {};
+    corpo.traverse(o => {
+        if (!o.isSkinnedMesh || !['pele', 'olhos', 'cilios', 'cabelo'].includes(o.name)) return;
+        const a = o.geometry.attributes;
+        const g = new THREE.BufferGeometry();
+        const n = a.position.count;
+        const nor = new Float32Array(n * 3);
+        const cor = new Float32Array(n * 4);
+        const jun = new Uint8Array(n * 4);
+        const pes = new Float32Array(n * 4);
+        const m = new THREE.Matrix3().getNormalMatrix(new THREE.Matrix4().multiplyMatrices(o.skeleton.bones[0].matrixWorld, o.skeleton.boneInverses[0]));
+        const mapa = o.skeleton.bones.map(b => Math.max(0, lista.indexOf(b)));
+        for (let i = 0; i < n; i++) {
+            _v.fromBufferAttribute(a.normal, i).applyMatrix3(m).normalize().toArray(nor, i * 3);
+            for (let k = 0; k < 4; k++) {
+                cor[i * 4 + k] = a.color ? a.color.getComponent(i, k) : 1;
+                jun[i * 4 + k] = mapa[a.skinIndex.getComponent(i, k)];
+                pes[i * 4 + k] = a.skinWeight.getComponent(i, k);
+            }
+        }
+        g.setAttribute('position', new THREE.BufferAttribute(a.aRepouso.array, 3));
+        g.setAttribute('aRepouso', a.aRepouso);
+        g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+        g.setAttribute('uv', a.uv);
+        g.setAttribute('color', new THREE.BufferAttribute(cor, 4));
+        g.setAttribute('skinIndex', new THREE.BufferAttribute(jun, 4));
+        g.setAttribute('skinWeight', new THREE.BufferAttribute(pes, 4));
+        g.setIndex(o.geometry.index);
+        malhas[o.name] = g;
+    });
+    return {
+        malhas,
+        materiais,
+        raiz: quadril.parent.matrixWorld.clone(),
+        ossos: lista.map(o => ({ nome: o.name, pai: lista.indexOf(o.parent), pos: o.position.clone(), quat: o.quaternion.clone(), esc: o.scale.clone() }))
+    };
+}
+
 /* ---------------------------------------------------------------- personagem */
 
 export async function criaAulo(stage) {
@@ -355,11 +402,21 @@ export async function criaAulo(stage) {
     // Skeleton.pose() não serve: na malha comprimida a matriz inversa inclui a escala da quantização
     for (const [o, t, q] of repouso) { o.position.copy(t); o.quaternion.copy(q); }
     corpo.updateMatrixWorld(true);
+    const molde = moldeDe(corpo, quadril, M);
     // matriz que leva um ponto do repouso à pose atual, por osso
     const doRepouso = new Map();
     for (const nome of ['Spine1', 'Spine', 'LowerBack', 'Hips']) {
         const o = ossos.get(nome);
         doRepouso.set(nome, { o, inv: o.matrixWorld.clone().invert().multiply(armadura.matrixWorld), m: new THREE.Matrix4() });
+    }
+    // pé plantado: tornozelo e sola como no repouso, com o bico virado para a frente
+    const plantado = {};
+    for (const nome of ['Left', 'Right']) {
+        const o = ossos.get(`${nome}Foot`);
+        const alto = o.getWorldPosition(new THREE.Vector3());
+        const bico = ossos.get(`${nome}ToeBase`).getWorldPosition(new THREE.Vector3()).sub(alto);
+        const q = o.getWorldQuaternion(new THREE.Quaternion()).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.atan2(bico.x, bico.z)));
+        plantado[nome] = { alto: alto.y, q };
     }
     const local = nome => armadura.worldToLocal(ossos.get(nome).getWorldPosition(new THREE.Vector3()));
     const cap = (a, b, r, da = [0, 0, 0], db = da) => ({ na: a, nb: b, r, da: new THREE.Vector3(...da), db: new THREE.Vector3(...db), a0: local(a).add(new THREE.Vector3(...da)), b0: local(b).add(new THREE.Vector3(...db)), a: new THREE.Vector3(), b: new THREE.Vector3() });
@@ -407,6 +464,140 @@ export async function criaAulo(stage) {
         o.quaternion.premultiply(qp.clone().invert().multiply(qw).multiply(qp));
         o.updateMatrixWorld(true);
     };
+    /* ---- cinemática inversa */
+    const qa = new THREE.Quaternion();
+    const qb = new THREE.Quaternion();
+    const giraQ = (o, q) => {
+        o.parent.getWorldQuaternion(qp);
+        o.quaternion.premultiply(qa.copy(qp).invert().multiply(q).multiply(qp));
+        o.updateMatrixWorld(true);
+    };
+    const kS = new THREE.Vector3();
+    const kE = new THREE.Vector3();
+    const kW = new THREE.Vector3();
+    const kD = new THREE.Vector3();
+    const kP = new THREE.Vector3();
+    const kN = new THREE.Vector3();
+    /** Leva a ponta oc ao alvo dobrando em ob, com a dobra apontada para o polo. */
+    function dobra(oa, ob, oc, alvo, polo) {
+        oa.getWorldPosition(kS);
+        ob.getWorldPosition(kE);
+        oc.getWorldPosition(kW);
+        const a = kS.distanceTo(kE);
+        const b = kE.distanceTo(kW);
+        kD.subVectors(alvo, kS);
+        const d = clamp(kD.length(), Math.abs(a - b) + 0.01, (a + b) * 0.992);
+        kD.normalize();
+        const q = (a * a + d * d - b * b) / (2 * d);
+        const h = Math.sqrt(Math.max(0, a * a - q * q));
+        kP.copy(polo).addScaledVector(kD, -polo.dot(kD)).normalize();
+        kN.copy(kS).addScaledVector(kD, q).addScaledVector(kP, h);
+        giraQ(oa, qb.setFromUnitVectors(kE.sub(kS).normalize(), kP.copy(kN).sub(kS).normalize()));
+        ob.getWorldPosition(kE);
+        oc.getWorldPosition(kW);
+        kP.copy(kS).addScaledVector(kD, d).sub(kE).normalize();
+        giraQ(ob, qb.setFromUnitVectors(kW.sub(kE).normalize(), kP));
+    }
+    const membro = (nome, sigla, s) => ({
+        s, braco: ossos.get(`${nome}Arm`), ante: ossos.get(`${nome}ForeArm`), mao: ossos.get(`${nome}Hand`), dedos: ossos.get(`${nome}FingerBase`), polegar: ossos.get(`${sigla}Thumb`),
+        coxa: ossos.get(`${nome}UpLeg`), perna: ossos.get(`${nome}Leg`), pe: ossos.get(`${nome}Foot`), bico: ossos.get(`${nome}ToeBase`), plantado: plantado[nome], peso: 0, alvo: 0, pisa: 0, palma: new THREE.Vector3()
+    });
+    const esq = membro('Left', 'L', 1);
+    const dir = membro('Right', 'R', -1);
+    const frente = new THREE.Vector3();
+    const esquerda = new THREE.Vector3();
+    const alvoM = new THREE.Vector3();
+    const polo = new THREE.Vector3();
+    const dDedo = new THREE.Vector3();
+    const dPalma = new THREE.Vector3();
+    const bx = new THREE.Vector3();
+    const by = new THREE.Vector3();
+    const bz = new THREE.Vector3();
+    const q1 = new THREE.Quaternion();
+    const q2 = new THREE.Quaternion();
+    /** Base da mão: z nos dedos, y nas costas da mão. */
+    const baseMao = (dedo, costas, q) => {
+        bz.copy(dedo).normalize();
+        bx.crossVectors(costas, bz).normalize();
+        by.crossVectors(bz, bx);
+        return q.setFromRotationMatrix(_m.makeBasis(bx, by, bz));
+    };
+    const gesto = { tipo: 'colhe', altura: 1 };
+    let chaoEm = null;
+    let bacia = 0;
+    let rAntes = null;
+    let giroV = 0;
+    function braco(L, dt, vel) {
+        L.peso = damp(L.peso, L.alvo, 3.4, dt);
+        if (L.peso < 0.004) return;
+        const w = L.peso * L.peso * (3 - 2 * L.peso);
+        const T = estado.t;
+        L.braco.getWorldPosition(kS);
+        L.mao.getWorldPosition(kW);
+        if (gesto.tipo === 'colhe') {
+            // a mão corre rente ao topo das plantas, sobe e desce com elas e balança de leve no passo
+            const onda = 0.018 * Math.sin(T * 5.3) + 0.012 * Math.sin(T * 8.9 + 1);
+            const vaivem = 0.05 * Math.sin((estado.fase + (L.s > 0 ? 0.5 : 0)) * TAU) * Math.min(1, vel);
+            alvoM.copy(kS).addScaledVector(esquerda, L.s * 0.36).addScaledVector(frente, 0.10 + vaivem);
+            alvoM.y = objeto.position.y + clamp(gesto.altura + 0.03, 0.96, 1.16) + onda;
+            polo.set(0, -0.35, 0).addScaledVector(frente, -0.9).addScaledVector(esquerda, L.s * 0.35);
+            dDedo.copy(frente).multiplyScalar(0.66).addScaledVector(esquerda, L.s * 0.62);
+            dDedo.y = -0.30 + 0.10 * Math.sin(T * 5.3 + 0.8);
+            dPalma.set(0, 1, 0).addScaledVector(esquerda, L.s * 0.18 + 0.1 * Math.sin(T * 3.1));
+        } else {
+            const aceno = Math.sin(T * 3.4);
+            alvoM.copy(kS).addScaledVector(esquerda, L.s * (0.20 + 0.05 * aceno)).addScaledVector(frente, 0.12);
+            alvoM.y += 0.49;
+            polo.copy(esquerda).multiplyScalar(L.s).addScaledVector(frente, 0.25);
+            dDedo.set(0, 1, 0).addScaledVector(esquerda, L.s * (0.10 + 0.22 * aceno));
+            dPalma.copy(frente).negate();
+        }
+        alvoM.lerpVectors(kW, alvoM, w);
+        dobra(L.braco, L.ante, L.mao, alvoM, polo);
+        // orientação atual da mão, medida pelos dedos e pelo polegar
+        L.mao.getWorldPosition(kW);
+        L.dedos.getWorldPosition(kE).sub(kW);
+        L.polegar.getWorldPosition(kS).sub(kW);
+        kN.crossVectors(kE, kS).multiplyScalar(-L.s);
+        if (kN.lengthSq() > 1e-9) {
+            baseMao(kE, kN, q1);
+            baseMao(dDedo, dPalma, q2);
+            q2.multiply(q1.invert());
+            q1.identity().slerp(q2, w);
+            giraQ(L.mao, q1);
+        }
+        L.dedos.getWorldPosition(L.palma);
+    }
+    /**
+     * Abertura do pé: a captura parada larga o esquerdo a mais de 45°. O ângulo entre o bico e o rumo
+     * do corpo fica entre −2° e 11° para fora; a perna gira junto no eixo quadril–tornozelo.
+     */
+    function endireita(L) {
+        L.pe.getWorldPosition(kW);
+        L.bico.getWorldPosition(kE).sub(kW);
+        const plano = Math.hypot(kE.x, kE.z) / (kE.length() || 1);
+        const fora = L.s * Math.atan2(kE.x * esquerda.x + kE.z * esquerda.z, kE.x * frente.x + kE.z * frente.z);
+        const c = L.s * (clamp(fora, -0.03, 0.19) - fora) * smoothstep(0.45, 0.8, plano);
+        L.pe.getWorldQuaternion(q2);
+        if (Math.abs(c) > 0.004) {
+            L.coxa.getWorldPosition(kS);
+            giraMundo(L.coxa, kD.subVectors(kS, kW).normalize(), c * 0.85);
+            q2.premultiply(q1.setFromAxisAngle(eY, c));
+        }
+        // parado, a sola inteira encosta no chão
+        const reto = estado.peso.parado;
+        if (reto > 0.01) {
+            q1.setFromAxisAngle(eY, objeto.rotation.y + L.s * 0.15).multiply(L.plantado.q);
+            q2.slerp(q1, reto);
+        }
+        return q2;
+    }
+    function assenta(L, dt) {
+        L.pe.getWorldPosition(kW);
+        L.pisa = damp(L.pisa, clamp(chaoEm(kW.x, kW.z) - objeto.position.y, -0.16, 0.16), 14, dt);
+        return L.pisa;
+    }
+
     const NOS = [['parado', 0], ['calmo', CLIPES.calmo.vel], ['passo', CLIPES.passo.vel], ['trote', CLIPES.trote.vel]];
 
     return {
@@ -414,8 +605,22 @@ export async function criaAulo(stage) {
         estado,
         ossos,
         malhas: corpo,
+        molde,
         /** Chamado no apoio de cada pé: fn('Left' | 'Right', velocidade). */
         aoPisar: null,
+        /** Altura do chão em (x, z), para assentar cada pé. */
+        set chao(fn) { chaoEm = fn; },
+        /** lado: 1 mão esquerda, −1 direita, 0 recolhe. `altura` é o topo das plantas acima do chão. */
+        estende(lado, altura = 1) {
+            if (lado) gesto.tipo = 'colhe';
+            gesto.altura = altura;
+            esq.alvo = lado > 0 ? 1 : 0;
+            dir.alvo = lado < 0 ? 1 : 0;
+        },
+        /** Braço esquerdo ao alto, para o público: o direito fica sob o manto. */
+        sauda(v) { if (v) gesto.tipo = 'sauda'; dir.alvo = 0; esq.alvo = v ? 1 : 0; },
+        /** Mão que está nas plantas: ponto do mundo, peso 0–1 e lado. */
+        mao() { const L = esq.peso > dir.peso ? esq : dir; return { ponto: L.palma, peso: gesto.tipo === 'colhe' ? L.peso : 0, lado: L.s }; },
         /** Ponto do mundo que ele acompanha com a cabeça, ou null. */
         olha(p) { estado.olharK = p ? 1 : 0; if (p) estado.olhar.copy(p); },
         cabeca: v => cabeca.getWorldPosition(v),
@@ -476,6 +681,36 @@ export async function criaAulo(stage) {
             giraMundo(pescoco, eY, estado.giroY * 0.35);
             giraMundo(cabeca, eY, estado.giroY * 0.65);
             giraMundo(cabeca, lado, estado.giroX * 0.8 - 0.20 + 0.015 * Math.sin(estado.t * 0.7));
+
+            // corpo: cai para dentro da curva, baixa um ombro para alcançar a planta e assenta os pés
+            frente.set(Math.sin(objeto.rotation.y), 0, Math.cos(objeto.rotation.y));
+            esquerda.set(frente.z, 0, -frente.x);
+            const dr = rAntes === null ? 0 : Math.atan2(Math.sin(objeto.rotation.y - rAntes), Math.cos(objeto.rotation.y - rAntes));
+            rAntes = objeto.rotation.y;
+            if (dt > 0) giroV = damp(giroV, clamp(dr / dt, -2.5, 2.5), 4, dt);
+            const colhe = gesto.tipo === 'colhe' ? esq.peso - dir.peso : 0;
+            const inclina = clamp(giroV * v * 0.045, -0.12, 0.12) + colhe * 0.07;
+            if (Math.abs(inclina) > 0.002) giraMundo(tronco, frente, -inclina);
+            if (chaoEm) {
+                const e = assenta(esq, dt);
+                const d = assenta(dir, dt);
+                bacia = damp(bacia, Math.min(0, e, d), 12, dt);
+                corpo.position.y = bacia;
+                corpo.updateMatrixWorld(true);
+                for (const L of [esq, dir]) {
+                    endireita(L);
+                    L.pe.getWorldPosition(alvoM);
+                    alvoM.y = lerp(alvoM.y + L.pisa - bacia, objeto.position.y + L.pisa + L.plantado.alto, estado.peso.parado);
+                    // o joelho aponta para onde aponta o bico do pé
+                    polo.copy(frente).addScaledVector(esquerda, L.s * 0.14);
+                    dobra(L.coxa, L.perna, L.pe, alvoM, polo);
+                    L.pe.parent.getWorldQuaternion(qp);
+                    L.pe.quaternion.copy(qp.invert().multiply(q2));
+                    L.pe.updateMatrixWorld(true);
+                }
+            }
+            braco(esq, dt, v);
+            braco(dir, dt, v);
 
             for (const r of doRepouso.values()) r.m.multiplyMatrices(r.o.matrixWorld, r.inv);
             armadura.getWorldQuaternion(qp);

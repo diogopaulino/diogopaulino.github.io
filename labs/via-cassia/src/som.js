@@ -5,6 +5,8 @@
  * CIGARRAS  trem de pulsos a ~190 Hz modulando uma banda de 4,8 kHz, só de dia.
  * PÁSSAROS  trinados curtos em posições sorteadas do estéreo.
  * RIBEIRÃO  ruído com ressonâncias móveis, pela distância à água.
+ * PLATEIA   ruído rosa em três formantes de vogal aberta; o clamor abre a banda e sobe o ganho.
+ * MÃO       roçar seco de hastes enquanto a palma corre pelas plantas.
  * MÚSICA    peça original: lira dedilhada (Karplus-Strong) em ré dórico, com nota longa
  *           de aulo por cima. Frases sorteadas a partir de um passeio aleatório na escala.
  */
@@ -86,7 +88,7 @@ export function criaSom() {
         molhado.gain.value = 0.22;
         mus.connect(mestre);
         mus.connect(eco).connect(molhado).connect(mestre);
-        nos = { vento: laco(rosa, 'lowpass', 320, 0.4, 0.2), folhas: laco(branco, 'bandpass', 3200, 0.5, 0), agua: laco(rosa, 'bandpass', 900, 0.7, 0), espuma: laco(branco, 'bandpass', 2400, 1.2, 0), cig, am, mus };
+        nos = { vento: laco(rosa, 'lowpass', 320, 0.4, 0.2), folhas: laco(branco, 'bandpass', 3200, 0.5, 0), agua: laco(rosa, 'bandpass', 900, 0.7, 0), espuma: laco(branco, 'bandpass', 2400, 1.2, 0), cig, am, mus, povo: laco(rosa, 'bandpass', 520, 0.9, 0), povo2: laco(rosa, 'bandpass', 1150, 1.6, 0), povo3: laco(branco, 'bandpass', 2700, 1.1, 0), rocar: laco(branco, 'bandpass', 5200, 0.8, 0) };
         return true;
     }
 
@@ -197,7 +199,72 @@ export function criaSom() {
         o.stop(t + n * 0.115 + 0.1);
     }
 
+    /** Aplauso ou batida de asas: rajada de estalos curtos de ruído. */
+    function estalos(n, dur, hz, vol, pan = 0) {
+        if (!ligado || !ctx) return;
+        const t = ctx.currentTime;
+        const b = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * dur), ctx.sampleRate);
+        const d = b.getChannelData(0);
+        for (let k = 0; k < n; k++) {
+            const i0 = Math.floor(Math.random() ** 1.3 * (d.length - 800));
+            for (let i = 0; i < 700; i++) d[i0 + i] += (Math.random() * 2 - 1) * Math.exp(-i / 110);
+        }
+        const s = ctx.createBufferSource();
+        s.buffer = b;
+        const f = ctx.createBiquadFilter();
+        f.type = 'bandpass';
+        f.frequency.value = hz;
+        f.Q.value = 0.8;
+        const g = ctx.createGain();
+        g.gain.value = vol;
+        const p = ctx.createStereoPanner?.();
+        if (p) { p.pan.value = pan; s.connect(f).connect(g).connect(p).connect(mestre); } else s.connect(f).connect(g).connect(mestre);
+        s.start(t);
+    }
+
     return {
+        /** Planta colhida: duas notas da lira subindo, mais agudas a cada item. */
+        colhe(i) { if (!ligado || !ctx) return; const t = ctx.currentTime; dedilha(7 + i % 5, t, 0.30); dedilha(11 + i % 5, t + 0.09, 0.26); },
+        /** Acorde aberto para os momentos de conquista. */
+        festa() { if (!ligado || !ctx) return; const t = ctx.currentTime; [0, 4, 7, 9, 11, 14].forEach((g, i) => dedilha(g, t + i * 0.09, 0.34)); sopro(11, t + 0.2, 3.4); sopro(7, t + 0.2, 3.4); },
+        palmas(v) { estalos(Math.round(260 * v), 2.2, 1500, 0.10 * v); },
+        /** Ferro no escudo: parciais inarmônicos curtos e um baque de madeira. */
+        choque(v) {
+            if (!ligado || !ctx) return;
+            const t = ctx.currentTime;
+            const base = 880 + Math.random() * 520;
+            for (const [k, dur, vol] of [[1, 0.34, 0.05], [2.76, 0.22, 0.035], [5.4, 0.12, 0.022], [0.16, 0.09, 0.22]]) {
+                const o = ctx.createOscillator();
+                const g = ctx.createGain();
+                o.frequency.value = base * k;
+                g.gain.setValueAtTime(vol * v, t);
+                g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+                o.connect(g).connect(mestre);
+                o.start(t);
+                o.stop(t + dur);
+            }
+        },
+        revoada(pan) { estalos(46, 0.9, 900, 0.16, pan); },
+        portao() {
+            if (!ligado || !ctx) return;
+            const t = ctx.currentTime;
+            const o = ctx.createOscillator();
+            const f = ctx.createBiquadFilter();
+            const g = ctx.createGain();
+            o.type = 'sawtooth';
+            o.frequency.setValueAtTime(46, t);
+            o.frequency.linearRampToValueAtTime(71, t + 1.2);
+            o.frequency.linearRampToValueAtTime(52, t + 3);
+            f.type = 'bandpass';
+            f.frequency.value = 430;
+            f.Q.value = 4;
+            g.gain.setValueAtTime(0, t);
+            g.gain.linearRampToValueAtTime(0.16, t + 0.3);
+            g.gain.linearRampToValueAtTime(0, t + 3.1);
+            o.connect(f).connect(g).connect(mestre);
+            o.start(t);
+            o.stop(t + 3.2);
+        },
         get ligado() { return ligado; },
         alterna(v = !ligado) {
             if (v && !ctx && !monta()) return false;
@@ -215,11 +282,17 @@ export function criaSom() {
             else if (ligado) ctx.resume();
         },
         pisa(piso, forca) { if (ligado && ctx) playFootfall(ctx, mestre, piso, forca); },
-        atualiza(dt, { rajada, agua, hora, planta }) {
+        atualiza(dt, { rajada, agua, hora, planta, plateia = 0, mao = 0 }) {
             if (!ligado || !ctx || ctx.state !== 'running') return;
             relogio += dt;
             const t = ctx.currentTime;
             const alvo = (p, v, k = 0.25) => p.setTargetAtTime(v, t, k);
+            const urro = plateia * (0.86 + 0.14 * Math.sin(relogio * 1.7) * Math.sin(relogio * 0.63));
+            alvo(nos.povo.g.gain, urro * 0.95, 0.4);
+            alvo(nos.povo2.g.gain, urro * urro * 0.60, 0.3);
+            alvo(nos.povo3.g.gain, urro * urro * 0.05, 0.3);
+            alvo(nos.povo.f.frequency, 430 + 330 * plateia, 0.5);
+            alvo(nos.rocar.g.gain, mao * (0.020 + 0.012 * Math.sin(relogio * 9) * Math.sin(relogio * 5.3)), 0.06);
             alvo(nos.vento.g.gain, 0.13 + rajada * 0.30);
             alvo(nos.vento.f.frequency, 220 + rajada * 520);
             alvo(nos.folhas.g.gain, 0.004 + rajada * 0.022 * planta);
@@ -227,7 +300,7 @@ export function criaSom() {
             alvo(nos.agua.g.gain, perto * perto * 0.34);
             alvo(nos.espuma.g.gain, perto * perto * 0.028);
             alvo(nos.agua.f.frequency, 800 + 260 * Math.sin(relogio * 3.1) * Math.sin(relogio * 1.7), 0.1);
-            const dia = smoothstep(7.5, 10, hora) * (1 - smoothstep(18.2, 19, hora));
+            const dia = (plateia > 0 ? 0 : 1) * smoothstep(7.5, 10, hora) * (1 - smoothstep(18.2, 19, hora));
             const canto = dia * (0.55 + 0.45 * Math.sin(relogio * 0.21)) * (1 - 0.7 * perto);
             alvo(nos.cig.g.gain, 0.011 * canto);
             alvo(nos.am.gain, 0.011 * canto);
